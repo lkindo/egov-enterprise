@@ -62,3 +62,8 @@ management:
       exposure:
         include: none
 
+nuri:
+  scheduler:
+    lock:
+      allow-local-test-fallback: true
+

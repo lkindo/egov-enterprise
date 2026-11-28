@@ -5,16 +5,19 @@ import nuri.business.domain.log.PrivacyLogRepository;
 import nuri.business.domain.log.SysLogRepository;
 import nuri.business.domain.log.UserLogRepository;
 import nuri.business.domain.log.WebLogRepository;
-import lombok.RequiredArgsConstructor;
+import nuri.foundation.core.persistence.DistributedSchedulerLock;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.IntConsumer;
+import java.util.Objects;
 
 /**
  * 로그 보존기간 만료 정리 배치.
@@ -34,11 +37,15 @@ import java.util.function.IntConsumer;
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "nuri.log.retention.enabled", havingValue = "true")
-@RequiredArgsConstructor
 public class LogRetentionScheduler {
 
+    static final String LOCK_NAME = "log-retention";
     /** 접속기록 법정 최소 보존월(안전성 확보조치 기준 제8조 기본 1년). 이 미만 설정은 삭제하지 않는다. */
     static final int LEGAL_MIN_MONTHS = 12;
+    /** D13 승인 민감 작업 감사 원장 최소 보존월(2년). */
+    static final int SENSITIVE_MIN_MONTHS = 24;
+
+    private record RetentionTarget(String table, int months, int minMonths, Runnable deleter) { }
 
     private final WebLogRepository webLogRepository;
     private final SysLogRepository sysLogRepository;
@@ -54,6 +61,28 @@ public class LogRetentionScheduler {
      */
     private final PrivacyLogRepository privacyLogRepository;
     private final nuri.business.domain.log.SensitiveAuditLogRepository sensitiveAuditLogRepository;
+    private final TransactionTemplate transactionTemplate;
+    private final DistributedSchedulerLock schedulerLock;
+
+    @Autowired
+    public LogRetentionScheduler(
+            WebLogRepository webLogRepository,
+            SysLogRepository sysLogRepository,
+            LoginLogRepository loginLogRepository,
+            UserLogRepository userLogRepository,
+            PrivacyLogRepository privacyLogRepository,
+            nuri.business.domain.log.SensitiveAuditLogRepository sensitiveAuditLogRepository,
+            PlatformTransactionManager transactionManager,
+            DistributedSchedulerLock schedulerLock) {
+        this.webLogRepository = Objects.requireNonNull(webLogRepository, "webLogRepository");
+        this.sysLogRepository = Objects.requireNonNull(sysLogRepository, "sysLogRepository");
+        this.loginLogRepository = Objects.requireNonNull(loginLogRepository, "loginLogRepository");
+        this.userLogRepository = Objects.requireNonNull(userLogRepository, "userLogRepository");
+        this.privacyLogRepository = Objects.requireNonNull(privacyLogRepository, "privacyLogRepository");
+        this.sensitiveAuditLogRepository = Objects.requireNonNull(sensitiveAuditLogRepository, "sensitiveAuditLogRepository");
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.schedulerLock = Objects.requireNonNull(schedulerLock, "schedulerLock");
+    }
 
     @Value("${nuri.log.retention.sensitive-months:24}")
     private int sensitiveMonths;
@@ -76,20 +105,31 @@ public class LogRetentionScheduler {
      */
     @Scheduled(cron = "${nuri.log.retention.cron:0 0 4 * * *}", zone = "Asia/Seoul")
     public void purgeExpiredLogs() {
+        schedulerLock.runExclusive(LOCK_NAME, this::doPurgeExpiredLogs);
+    }
+
+    private void doPurgeExpiredLogs(DistributedSchedulerLock.LockLease lease) {
         log.info("[log-retention] 만료 로그 정리 시작 (web={}m sys={}m login={}m user={}m privacy={}m)",
                 webMonths, sysMonths, loginMonths, userMonths, privacyMonths);
         List<RuntimeException> failures = new ArrayList<>();
-        attemptPurge(failures, () -> purge("web_log", webMonths, webLogRepository::deleteOldLogs));
-        attemptPurge(failures, () -> purge("sys_log", sysMonths, sysLogRepository::deleteOldLogs));
-        attemptPurge(failures, () -> purge("login_log", loginMonths, loginLogRepository::deleteOldLogs));
-        attemptPurge(failures, () -> purge("user_log", userMonths, userLogRepository::deleteOldLogs));
-        attemptPurge(failures, () -> purge("privacy_log", privacyMonths, privacyLogRepository::deleteOldLogs));
-        // D13 approved minimum is 24 months; never shorten this journal to the legacy 12-month floor.
-        if (sensitiveMonths >= 24) {
-            attemptPurge(failures, () -> sensitiveAuditLogRepository.deleteBefore(
-                    java.time.LocalDateTime.now().minusMonths(sensitiveMonths)));
-        } else {
-            log.warn("[log-retention] sys_adt_log 보존월={} < 24, 삭제 건너뜀", sensitiveMonths);
+        List<RetentionTarget> targets = List.of(
+                new RetentionTarget("web_log", webMonths, LEGAL_MIN_MONTHS, () -> webLogRepository.deleteOldLogs(webMonths)),
+                new RetentionTarget("sys_log", sysMonths, LEGAL_MIN_MONTHS, () -> sysLogRepository.deleteOldLogs(sysMonths)),
+                new RetentionTarget("login_log", loginMonths, LEGAL_MIN_MONTHS, () -> loginLogRepository.deleteOldLogs(loginMonths)),
+                new RetentionTarget("user_log", userMonths, LEGAL_MIN_MONTHS, () -> userLogRepository.deleteOldLogs(userMonths)),
+                new RetentionTarget("privacy_log", privacyMonths, LEGAL_MIN_MONTHS, () -> privacyLogRepository.deleteOldLogs(privacyMonths)),
+                new RetentionTarget("sys_adt_log", sensitiveMonths, SENSITIVE_MIN_MONTHS,
+                        () -> sensitiveAuditLogRepository.deleteBefore(java.time.LocalDateTime.now().minusMonths(sensitiveMonths))));
+        for (RetentionTarget target : targets) {
+            if (target.months() < target.minMonths()) {
+                log.warn("[log-retention] {} 보존월={} 이 법정 최저({}) 미만 → 삭제 건너뜀(전량파기 방지)",
+                        target.table(), target.months(), target.minMonths());
+                continue;
+            }
+            if (!runTableTransaction(lease, failures, target)) {
+                log.warn("[log-retention] 분산 잠금 세션 상실 또는 배리어 확보 실패 — 남은 로그 테이블 정리를 중단");
+                break;
+            }
         }
         if (!failures.isEmpty()) {
             var failure = new IllegalStateException("Log retention failed for " + failures.size() + " table(s)");
@@ -98,22 +138,24 @@ public class LogRetentionScheduler {
         }
     }
 
-    private void attemptPurge(List<RuntimeException> failures, Runnable purge) {
+    private boolean runTableTransaction(DistributedSchedulerLock.LockLease lease,
+            List<RuntimeException> failures, RetentionTarget target) {
         try {
-            purge.run();
+            Boolean proceeded = transactionTemplate.execute(status -> {
+                if (!lease.acquireTransactionBarrier(status)) {
+                    return Boolean.FALSE;
+                }
+                target.deleter().run();
+                return Boolean.TRUE;
+            });
+            if (!Boolean.TRUE.equals(proceeded)) {
+                return false;
+            }
+            log.info("[log-retention] {} {}개월 이전 로그 정리 완료", target.table(), target.months());
+            return true;
         } catch (RuntimeException failure) {
             failures.add(failure);
+            return true;
         }
-    }
-
-    private void purge(String table, int months, IntConsumer deleter) {
-        if (months < LEGAL_MIN_MONTHS) {
-            // 미설정(0)·음수·법정 최저 미만 → 전량파기 방지. skip.
-            log.warn("[log-retention] {} 보존월={} 이 법정 최저({}) 미만 → 삭제 건너뜀(전량파기 방지)",
-                    table, months, LEGAL_MIN_MONTHS);
-            return;
-        }
-        deleter.accept(months);
-        log.info("[log-retention] {} {}개월 이전 로그 정리 완료", table, months);
     }
 }
