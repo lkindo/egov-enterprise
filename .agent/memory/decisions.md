@@ -5,8 +5,8 @@ status: active
 authority: adr-index
 scope: repository
 sensitivity: public-repo-safe
-verified_at: 2026-11-26
-verified_against: b4a98d72d6723bbf66a063c86ebb77d20238f025
+verified_at: 2026-11-29
+verified_against: 13892445fe439d9f3de59cc1381702e9b9870b14
 canonical_sources:
   - ../../AGENTS.md
   - ../../docs/02-architecture/decisions/README.md
@@ -22,7 +22,7 @@ refresh_triggers:
 
 # 공용 결정 인덱스
 
-`verified_at`·`verified_against`는 인덱스 구조·참조를 점검한 날짜와 기준 커밋이다. 아키텍처·제품 경계 정본은 [ADR 정본 목록](../../docs/02-architecture/decisions/README.md)에, 운영 결정 전문·이유·근거·역사 결정은 [운영 결정 보관 원문](../../docs/archived/operational-decisions-history.md)에 둔다. 이 파일은 매 세션 자동 로드되는 `Do-Not-Break` 체크리스트와 저장소 공통 활성 운영 결정만 싣는다. 원시 세션 로그를 이관하지 않으며 실시간 claim/lock 조정 버스로 쓰지 않는다.
+`verified_at`·`verified_against`는 인덱스 구조·참조를 점검한 날짜와 기준 커밋이다. 아키텍처·제품 경계 정본은 [ADR 정본 목록](../../docs/02-architecture/decisions/README.md)에, 운영 결정 번호(DEC)는 규칙·경계에 새로 만들지 않고 번호가 필요한 사용자 승인에만 쓰며([AGENTS.md](../../AGENTS.md#documentation-and-memory)), 아직 규범 문서로 옮기지 않은 결정의 원문은 [운영 결정 보관 원문](../../docs/archived/operational-decisions-history.md)에 남아 있다. 이 파일은 매 세션 자동 로드되는 `Do-Not-Break` 체크리스트와 저장소 공통 활성 운영 결정만 싣는다. 원시 세션 로그를 이관하지 않으며 실시간 claim/lock 조정 버스로 쓰지 않는다.
 
 ## Do-Not-Break 체크리스트 (자동 게이트 미커버 확정 규칙)
 
@@ -64,7 +64,7 @@ refresh_triggers:
 
 ## 저장소 공통 활성 운영 결정
 
-아래는 저장소 전역 작업에 적용되는 핵심 활성 운영 결정(DEC) 요약이다. 전체 결정 원문·이유·영역별 결정·과거 결정은 [운영 결정 보관 원문](../../docs/archived/operational-decisions-history.md)의 `#<id 소문자>` 절을, 아키텍처·제품 결정은 [ADR 정본 목록](../../docs/02-architecture/decisions/README.md)을 직접 조회한다.
+아래는 저장소 전역 작업에 적용되는 핵심 활성 운영 결정(DEC) 요약이다. 이 표에 새 번호를 더하지 않는다 — 새 규칙은 규범 문서에, 게이트가 못 잡는 경계는 위 체크리스트에 쓴다. 남은 결정의 원문은 [운영 결정 보관 원문](../../docs/archived/operational-decisions-history.md)의 `#<id 소문자>` 절을, 아키텍처·제품 결정은 [ADR 정본 목록](../../docs/02-architecture/decisions/README.md)을 직접 조회한다.
 
 | ID | 상태 | 결정 | 시행일 | supersedes |
 |---|---|---|---|---|
