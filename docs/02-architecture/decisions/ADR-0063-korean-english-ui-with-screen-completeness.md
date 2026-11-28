@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-11-26
-- 승인: 2026-11-25 사용자가 품질 평가 개선 과제의 결정 충돌(ADR-0002 한국어 단일 언어 ↔ 다국어 개선 과제) 질문에 "다국어만 진행"을 골랐다([DEC-OPS-432](../../archived/operational-decisions-history.md#dec-ops-432) ⑤).
+- 승인: 2026-11-25 사용자가 품질 평가 개선 과제의 결정 충돌(ADR-0002 한국어 단일 언어 ↔ 다국어 개선 과제) 질문에 "다국어만 진행"을 골랐다.
 - 대체: [ADR-0002](ADR-0002-korean-first-frontend.md) 의 "프런트 UI 의 지원 언어는 한국어 하나다·`html[lang]` 을 `ko` 로 고정한다·`next-intl` 과 프런트 카탈로그를 제거한다" 부분. ADR-0002 의 백엔드 ko/en MessageSource·`Accept-Language` 오류 응답 계약과 "부분 번역을 다국어 지원으로 오인시키지 않는다"는 결정 요인은 유지한다.
 - 관련: [화면 번역 원장](../../../frontend/src/i18n/surfaces.ts), [로케일 경계](../../../frontend/src/i18n/LocaleBoundary.tsx), [카탈로그](../../../frontend/messages/), [완결성 계약](../../../frontend/src/__tests__/i18n-catalog-contract.test.ts), [렌더링 시험](../../../frontend/src/i18n/__tests__/i18n-rendering.test.tsx), [영어 로그인 렌더 증거](../../../frontend/src/app/login/__tests__/login-english.test.tsx), [화면 용어 원장](../../../config/frontend-visible-terms.json)
 

@@ -218,7 +218,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
   /*
     [2026-10-01] 이미 추천한 글(서버 판정 recommended)을 알아 409 를 미리 막는다.
     [2026-10-23 ADR-0040 결정 6] 추천은 토글이다 — 내가 추천한 글에서 다시 누르면 추천을 거둔다(cancelLikePost). 이름은 '게시글 추천'
-    으로 두고 상태는 aria-pressed 로 전한다. 단추는 추천 권한(BOARD_LIKE)이 있을 때만 보인다(DEC-OPS-185). 게시판이 추천을 받지
+    으로 두고 상태는 aria-pressed 로 전한다. 단추는 추천 권한(BOARD_LIKE)이 있을 때만 보인다. 게시판이 추천을 받지
     않으면(rcmdtnUseYn 'N') 새 추천 단추 대신 수만 보이고, 이미 내가 추천한 글에는 거두는 단추를 남긴다 — 서버가 새 추천만 막고
     취소는 받는다. 메타를 모르면 받는 쪽으로 두고 판정은 서버가 한다.
     낙관 값은 그 값을 만든 글 응답에만 붙는다 — 글을 다시 읽으면(새 응답) 서버 값이 이긴다. 성공하면 서버가 돌려준 수를 쓰고,
@@ -396,7 +396,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
           </h1>
           {/*
             [결정 23·2026-10-23 ADR-0040 결정 3] 게시 종료일이 지났거나 시작일 전인 글 — 작성자·조회 대행 권한자에게만 온다. 상태는 서버
-            판정(postingStatus)을 그대로 쓴다(DEC-OPS-140). 제목(h1)의 이름은 바꾸지 않는다. [결정 5] 상단 고정도 서버 판정(pinned)만 그린다.
+            판정(postingStatus)을 그대로 쓴다. 제목(h1)의 이름은 바꾸지 않는다. [결정 5] 상단 고정도 서버 판정(pinned)만 그린다.
           */}
           <PinnedBadge pinned={article.pinned} endYmd={article.upendFixEndYmd} />
           <PostingStatusBadge status={article.postingStatus} startYmd={article.pstBgngYmd} />
@@ -443,7 +443,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
             엔드포인트를 여는 대신 어포던스를 걷은 이유: **화면에 답글 계층 표현이 전혀 없다** —
             목록·상세 어디도 답글을 원글 아래에 묶어 보이지 않는다(운영 게시물 목록이 upPstSn 을
             읽는 것은 상단 고정 가능 여부 판정뿐이다). 엔드포인트만 열면
-            답글이 일반 글과 구분되지 않는 반쪽 기능이 된다. [2026-11-25 DEC-OPS-431] 남아 있던
+            답글이 일반 글과 구분되지 않는 반쪽 기능이 된다. 남아 있던
             서버 구현(BoardService.replyPost)도 걷었다 — 답글을 다시 두려면 계층 표현과 함께
             설계부터 한다.
           */}
@@ -526,7 +526,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
       {/* --- Meta Info Bar --- */}
       {/* 감사 P1-5: 'Integrity: Verified Node' 는 어떤 검증도 수행하지 않는 고정 문구라 카드 자체를 삭제하고,
           실제 응답 필드로 계산 가능한 3개만 남긴다. */}
-      {/* [2026-10-26 ADR-0043 1차 UX-16] 등록일은 'yyyy-MM-dd HH:mm' 이다(DEC-OPS-100 — 초는 뜻이 없다). 전송 원문('T')을 보이지 않는다. */}
+      {/* [2026-10-26 ADR-0043 1차 UX-16] 등록일은 'yyyy-MM-dd HH:mm' 이다(초는 뜻이 없다). 전송 원문('T')을 보이지 않는다. */}
       <dl className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md border border-border bg-card px-3 py-2">
         <MetaItem icon={<User size={14} />} label="작성자" value={article.userNm || '-'} />
         <MetaItem icon={<Calendar size={14} />} label="등록일" value={formatPostedAt(article.crtDt)} />

@@ -7,7 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * 커뮤니티 운영자 요청(GAP-CMTY-001, DEC-OPS-416). 컨트롤러는 api-server 에 있지만 요청 DTO 는 커뮤니티 기능 패키지에 둔다 —
+ * 커뮤니티 운영자 요청(GAP-CMTY-001). 컨트롤러는 api-server 에 있지만 요청 DTO 는 커뮤니티 기능 패키지에 둔다 —
  * 커뮤니티 기능이 빠진 생성물에 참조처 없이 남지 않게 한다(결재 임시저장 요청 선례).
  */
 public final class CommunityOperatorRequests {

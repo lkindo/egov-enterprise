@@ -4,7 +4,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * 대상 schema 의 빈 표준 메타(meta_standard_terms·meta_standard_domains, V2_128 의 확장 컬럼 포함). 원장의 비표준 대상
- * 확정(DEC-OPS-317 U1)은 live 메타에 그 컬럼의 용어가 없다는 증명이 필요하다 — 메타가 없으면 증명할 수 없어 멈춘다.
+ * 확정(ADR-0031 결정 2)은 live 메타에 그 컬럼의 용어가 없다는 증명이 필요하다 — 메타가 없으면 증명할 수 없어 멈춘다.
  */
 final class StandardMetaFixture {
 

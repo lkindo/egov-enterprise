@@ -96,7 +96,7 @@ export type ApprovalSavedLine = components['schemas']['ApprovalSavedLineDto'];
  * 빈 값이고 상세 제목에는 문자열 `#undefined` 가 그대로 렌더됐다.
  *
  * 같은 결함을 관리자 화면(ISM)이 이미 겪고 고쳤다 — 그 이력과 "로컬 인터페이스 재선언 금지" 는
- * `./informal-sanction-vocabulary` 주석이 잇는다(DEC-OPS-040 으로 ISM 화면이 통합되며 서비스는 걷혔다).
+ * `./informal-sanction-vocabulary` 주석이 잇는다(ISM 화면이 결재 허브로 통합되며 서비스는 걷혔다).
  */
 export type { InformalSanctionDto } from './informal-sanction-vocabulary';
 export {
@@ -399,7 +399,7 @@ class ApprovalUserService extends ApiService {
 
 /**
  * 임시저장 요청의 실패는 기안 창이 화면 안에서 알린다(목록은 상태 문구, 저장·이어 쓰기·삭제는 오류 안내). 전역 오류 토스트를
- * 겹쳐 띄우지 않도록 선언한다(DEC-OPS-184). 결재자의 참조자 추가(D4)도 상세의 참조자 영역이 사유를 보이므로 같다.
+ * 겹쳐 띄우지 않도록 선언한다. 결재자의 참조자 추가(D4)도 상세의 참조자 영역이 사유를 보이므로 같다.
  */
 const QUIET = { suppressErrorToast: true } as const;
 

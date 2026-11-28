@@ -30,7 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * 설문 응답 제출·통계 API 검증 — 컨트롤러 테스트가 <b>하나도 없던</b> 엔드포인트다.
  *
- * <p>인가 축이 이 도메인의 핵심이다. DEC-OPS-010 은 설문 <b>열람·제출을 인증 사용자에게
+ * <p>인가 축이 이 도메인의 핵심이다. 설문은 <b>열람·제출을 인증 사용자에게
  * 개방</b>하고 관리 뮤테이션만 ADMIN/SYSTEM 으로 좁히기로 결정했다. 종전에는 컨트롤러에
  * 메서드 인가가 없어 URL 게이트 한 겹에만 의존했고, 제출 엔드포인트가 핸들러에 닿기도 전에
  * 403 으로 죽어 애노테이션의 의미와 실행 의미가 어긋나 있었다(GAP-AUTH-001).

@@ -1,7 +1,7 @@
 # ADR-0029 — 레거시 표준화 이관은 도구가 후보와 근거를 만들고 사람이 용어 매핑 원장으로 확정한다
 
 - 상태: Accepted
-- 후속 결정: 원장 확정·비표준 대상·허용값 미확인 조건, 쓰기 실패 처리 시점과 L3 실행 경계는 [ADR-0031](ADR-0031-migration-ledger-confirmation-followup.md)을 따른다. L2 단계 표의 '결정 5의 가드 포함'은 [DEC-OPS-313](../../archived/operational-decisions-history.md#dec-ops-313)이 외부 LLM 전송 경로를 둘 때 함께 만드는 것으로 대체했고, 그 경로는 [ADR-0041](ADR-0041-local-migration-workspace-and-ai.md)이 로컬 이관 작업공간에 둔다(`term-suggest` CLI는 외부 LLM을 쓰지 않는다). 결정 5 가운데 이름·코멘트만 보내는 문맥 제한은 ADR-0041의 승인된 확장 모드에 한해, 외부 전송 승인을 이관 승인 원장에 기록한다는 부분은 그 경로에서 기관 AI 전송 승인 파일과 작업공간 전송 기록으로 대체됐다. 보낸 범위 digest 기록·전송 전 검사·사람 확정은 그대로다. 실행 단계 규칙 '각 단계는 앞 단계가 병합된 뒤 시작한다'의 L4 착수 시점은 [DEC-OPS-323](../../archived/operational-decisions-history.md#dec-ops-323)이 예외로 승인했다. 「관련」의 이관 설계 둘은 생성 애플리케이션 프로젝트에 싣지 않고 독립 이관 제품(`npm run migration:export`)의 `docs/` 같은 경로에 싣는다([DEC-OPS-428](../../archived/operational-decisions-history.md#dec-ops-428), 경로는 [재사용 Base 가이드 §3.5](../../03-guides/reusable-base-guide.md#35-소스-projection)). 아래 본문은 당시 승인 기록이며 후속 결정의 대체 범위를 함께 읽는다.
+- 후속 결정: 원장 확정·비표준 대상·허용값 미확인 조건, 쓰기 실패 처리 시점과 L3 실행 경계는 [ADR-0031](ADR-0031-migration-ledger-confirmation-followup.md)을 따른다. L2 단계 표의 '결정 5의 가드 포함'은 용어 후보 `term-suggest`(L2b-2)가 외부 LLM 전송 경로를 두지 않으면서 그 경로를 둘 때 함께 만드는 것으로 대체했고, 그 경로는 [ADR-0041](ADR-0041-local-migration-workspace-and-ai.md)이 로컬 이관 작업공간에 둔다(`term-suggest` CLI는 외부 LLM을 쓰지 않는다). 결정 5 가운데 이름·코멘트만 보내는 문맥 제한은 ADR-0041의 승인된 확장 모드에 한해, 외부 전송 승인을 이관 승인 원장에 기록한다는 부분은 그 경로에서 기관 AI 전송 승인 파일과 작업공간 전송 기록으로 대체됐다. 보낸 범위 digest 기록·전송 전 검사·사람 확정은 그대로다. 실행 단계 규칙 '각 단계는 앞 단계가 병합된 뒤 시작한다'의 L4 착수 시점은 사용자가 2026-10-15 에 예외로 승인했다(L3 전체 병합 전 L4 착수). 「관련」의 이관 설계 둘은 생성 애플리케이션 프로젝트에 싣지 않고 독립 이관 제품(`npm run migration:export`)의 `docs/` 같은 경로에 싣는다(경로는 [재사용 Base 가이드 §3.5](../../03-guides/reusable-base-guide.md#35-소스-projection)). 아래 본문은 당시 승인 기록이며 후속 결정의 대체 범위를 함께 읽는다.
 - 결정일: 2026-10-13
 - 승인 범위: 사용자 결정(2026-10-13 — 설계 초안을 ADR 로 채택, 결정 대기 Q1~Q4, 같은 날 17:50 의 Q5 제어 테이블 변경 승인과 Q8~Q10)과
   위임 결정(Q5 의 표현 방식·Q6·Q7, 표준 스키마 메타 불일치의 gap 등록 — Claude 권고안).
@@ -57,7 +57,7 @@
    - 암호화 대상으로 표시된 컬럼에 평문이 오면 쓰기 전에 실패한다. 대상 표시는 승인 digest 에 들어간다.
    - 문자열 값만 암호화한다(숫자 표기는 앞자리 0 을 지워 다른 값을 암호화한다). 암호화할 소스 값은 정렬·식별자·참조 키로 쓰지 못한다 —
      키는 도구 제어 테이블에 평문으로 남기 때문이다. 주민번호만 키인 테이블은 [GAP-MIG-002](../../../.agent/memory/known-gaps.md)다.
-   - 키 회전과 레거시 암호문 처분은 기관 채택 통제 `crypto-lifecycle`([DEC-OPS-107](../../archived/operational-decisions-history.md#dec-ops-107))에 그대로 둔다.
+   - 키 회전과 레거시 암호문 처분은 기관 채택 통제 `crypto-lifecycle`([DEC-OPS-107](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-107))에 그대로 둔다.
    - 도구가 eGovFrame 암호 라이브러리를 직접 쓰는 것도 이 범위 안이다(사용자 확인). L1 은 의존을 늘리지 않으려고 같은 암호를
      독자 구현했고, 그 라이브러리는 계약 시험 범위에만 있다([DEC-OPS-308](../../archived/operational-decisions-history.md#dec-ops-308)).
    - 주민등록번호를 이관해도 되는지의 법적 근거는 기관이 판단한다. 기관 이관 통제 `mapping-schema-driver`([검토 수명 가이드](../../03-guides/governance-review-lifecycle.md))가
@@ -94,7 +94,7 @@
     메타에는 지금 이 정보가 없고, 저장소의 행정안전부 공통표준 CSV 에만 있다. 공유 OCI DB 적용은 그때 따로 승인받는다.
 11. **JPA 전용 시퀀스(Q9, 사용자).** `@SequenceGenerator` 로만 쓰는 시퀀스에 지금은 `OWNED BY` 를 두지 않는다. 대상 카탈로그에
     연결이 없으므로 매핑이 `identity.targetSequences` 로 선언하고(`preserve`·`remap` 정수 키), 선언이 없으면 도구가 COMMIT 적재를 시작하지 않는다
-    ([DEC-OPS-306](../../archived/operational-decisions-history.md#dec-ops-306)). plan·dry-run 은 대상 시퀀스를 읽지 않으므로 이 누락은 COMMIT 시작에서 드러난다.
+    ([DEC-OPS-306](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-306)). plan·dry-run 은 대상 시퀀스를 읽지 않으므로 이 누락은 COMMIT 시작에서 드러난다.
 12. **비 PostgreSQL 소스의 외부 드라이버(Q10, 사용자).** 번들 드라이버는 PostgreSQL 뿐이고 외부 드라이버는 격리 규칙 때문에 증거
     등급과 무관하게 COMMIT 할 수 없다. 기관 환경·라이선스가 생기면 L3 에서 외부 드라이버를 별도 프로세스로 실행하는 경로를 둔다.
     그때까지 외부 드라이버 공개 COMMIT 차단을 유지한다.

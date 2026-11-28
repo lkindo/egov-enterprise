@@ -9,7 +9,7 @@ import {
 } from '@/types/generated-operations';
 
 /**
- * 커뮤니티 운영자 서비스(GAP-CMTY-001, DEC-OPS-416). 소속 커뮤니티의 승인 회원이면서 운영자(mngrYn=Y)인 사람만 서버가 받아 준다 —
+ * 커뮤니티 운영자 서비스(GAP-CMTY-001). 소속 커뮤니티의 승인 회원이면서 운영자(mngrYn=Y)인 사람만 서버가 받아 준다 —
  * 다른 커뮤니티나 운영자가 아닌 회원의 요청은 403 이다. 회원 식별자는 esntlId 축이다(tb_cmnty_user_map.user_id).
  */
 interface Page<T> {

@@ -20,7 +20,7 @@ import { join, relative, sep } from 'node:path';
  *   동작이 준다) registrationOnly.contributions 에 사유와 함께 있다(그 기능 자신의 진입점만 사라진다) — 정확히 한쪽이다.
  *   anchor 를 둘 수 없는 연동(이벤트 — 근거가 계산된다)이 기여를 함께 덮을 때는 integrates 의 contributions 에 그 기여 경로를 적는다
  *   (ports 와 같은 방식 — 이 연동이 기여를 값으로 읽는 화면의 저하를 함께 말한다).
- *   그 분류는 사람의 주장이라 소스로 대조한다(GAP-COMPOSE-001, DEC-OPS-353): 기여를 값으로 읽는 다른 기능의 화면(slotReaders —
+ *   그 분류는 사람의 주장이라 소스로 대조한다(GAP-COMPOSE-001): 기여를 값으로 읽는 다른 기능의 화면(slotReaders —
  *   project-composer-slot-readers.mjs 가 import 그래프로 계산한다)이 있고 그 기능이 기여 기능 없이 구성될 수 있으면 그 기여는
  *   registrationOnly 일 수 없고, 읽는 기능 → 기여 기능의 연동이 그 기여를 anchor 나 contributions 로 덮어야 한다. 반대로 기여를
  *   덮는 연동의 from 기능은 그 기여의 reader 여야 한다.
@@ -202,7 +202,7 @@ export function requiresClosure(capabilities) {
 }
 
 /**
- * api-server 생산 소스의 디렉터리 소유 기능(Phase 2 커뮤니티 후속, DEC-OPS-280). `api-server/src/main/java/nuri/api/` 아래
+ * api-server 생산 소스의 디렉터리 소유 기능(Phase 2 커뮤니티 후속). `api-server/src/main/java/nuri/api/` 아래
  * 디렉터리 구간 가운데 기능 id 인 마지막 구간이다(`controller/business/admin/content/community/…` 는 community). 없으면 null.
  * 카탈로그 간선·수동 삭제 판정·소스 생존 검사·이벤트 소유 판정이 이 하나를 쓴다.
  */

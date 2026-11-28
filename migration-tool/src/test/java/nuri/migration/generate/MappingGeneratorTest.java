@@ -746,7 +746,7 @@ public class MappingGeneratorTest {
                         + " 에 그 표를 두세요")
                 .hasMessageNotContaining("APPROVED_IGNORE");
 
-        // [DEC-OPS-321 U2] 사람 확인 없는 외부 보관 행은 원장 검증에서 멈춘다(plan 도 같은 검증이다).
+        // [U2] 사람 확인 없는 외부 보관 행은 원장 검증에서 멈춘다(plan 도 같은 검증이다).
         String unacknowledged = LEDGER.replace("  - id: H1\n", archiveRows("legacy.USER_MST", "U7", "ETC1",
                 "2031-12-31").replace(", personalData: acknowledged", "") + "  - id: H1\n");
         assertThatThrownBy(() -> generator.generate(SKELETON, unacknowledged, "ledger.yml", inventory("ETC1")))

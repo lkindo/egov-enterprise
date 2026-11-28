@@ -73,7 +73,7 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     /**
-     * 담당에서 빠진 사람에게 알린다. 등록자가 업무를 자기에게 되돌리면 내용까지 고칠 수 있으므로(DEC-OPS-205), 맡았던 사람이 모르는
+     * 담당에서 빠진 사람에게 알린다. 등록자가 업무를 자기에게 되돌리면 내용까지 고칠 수 있으므로, 맡았던 사람이 모르는
      * 사이 업무가 바뀌지 않게 한다. 스스로 넘긴 경우는 알리지 않는다.
      */
     private void notifyPreviousAssignee(String previousEsntlId, String actorEsntlId, DeptJob deptJob) {
@@ -223,7 +223,7 @@ public class DeptJobService extends BaseAbstractService {
 
     /**
      * [2026-10-01 결정 22] 담당자를 다시 지정한다. 등록자는 맡긴 업무의 담당자만 바꿀 수 있고 내용 수정·삭제는
-     * 담당자·관리자에게 남는다(DEC-OPS-138 의 쓰기 규칙 유지). 새 담당자는 사용 중 계정이어야 하고 알림을 받는다.
+     * 담당자·관리자에게 남는다. 새 담당자는 사용 중 계정이어야 하고 알림을 받는다.
      */
     @Transactional
     public void reassignDeptJob(Long deptTaskSn, String picId, Integer expectedVersion) {

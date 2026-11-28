@@ -1326,10 +1326,10 @@ function expectedSummary(records, summary) {
  *   1. 오버레이가 없으면 빈 집합(승인이 생겼다고 추정하지 않는다)
  *   2. 파싱 실패·형식 이상도 빈 집합(깨진 오버레이가 승인을 만들면 안 된다)
  *   3. 오버레이·승인축·검토 일정·selector가 불완전하거나, selector.recordIds 가 지금 census 에 없는 기록을
- *      가리키면 빈 목록 — **승인은 사람이 기록 ID 로 고른 관측에만 유효하다**(DEC-OPS-403 ②). 기록 ID 는 라우트·키·
+ *      가리키면 빈 목록 — **승인은 사람이 기록 ID 로 고른 관측에만 유효하다**. 기록 ID 는 라우트·키·
  *      위험 신호·근거의 해시라 관측이 바뀌면 ID 가 바뀌고 승인이 풀린다. 자유 입력은 exact recordIds 없이 이름만으로
  *      승인할 수 없다. ADR-0018에 따라 reviewBy 경과만으로 승인을 폐기하지 않는다.
- *      [2026-11-18 DEC-OPS-420] census 전체 해시(manifestRef.sha256) 결속은 걷었다 — regen 이 기계적으로 다시 묶을
+ *      census 전체 해시(manifestRef.sha256) 결속은 걷었다 — regen 이 기계적으로 다시 묶을
  *      뿐 사람의 판단이 아니었고(승인 파일 변경의 91%가 해시뿐), 실제 승인 경계는 위 기록 ID 고정이다.
  *
  * 계약은 scripts/ui-url-state-approval-contract.test.mjs 가 별도로 검사한다.
@@ -1391,7 +1391,7 @@ export function approvedStateItemSelectors(overlay, census) {
         || JSON.stringify([...stateItemNames].sort()) !== JSON.stringify(URL_SEARCH_STATE_ITEM_NAMES))) return empty;
 
     const declaredRecordIds = cls?.selector?.recordIds;
-    // 승인은 사람이 고른 기록 ID 로만 한다 — census 해시 결속을 걷은 뒤(DEC-OPS-420) 이름만으로 고른 승인은 새 기록까지 조용히 넓힌다.
+    // 승인은 사람이 고른 기록 ID 로만 한다 — census 해시 결속을 걷은 뒤 이름만으로 고른 승인은 새 기록까지 조용히 넓힌다.
     if (declaredRecordIds === undefined) return empty;
     if (cls.dataClass === 'user-typed-free-text'
       && (!Array.isArray(cls?.selector?.routeKeyBindings)
@@ -1412,7 +1412,7 @@ export function approvedStateItemSelectors(overlay, census) {
 
 /**
  * 승인 부류가 묶은 기록 ID 가운데 census 에서 사라진 것. 하나라도 있으면 승인 선택자 전체가 비어(fail-closed) 다른 부류의
- * 오류(예: 검색어 허용 목록)로 번져 보이므로, 원인을 먼저 이름으로 알리는 데 쓴다(2026-11-08 DEC-OPS-403).
+ * 오류(예: 검색어 허용 목록)로 번져 보이므로, 원인을 먼저 이름으로 알리는 데 쓴다.
  */
 export function stalePinnedApprovalRecords(overlay, census) {
   const censusRecordIds = new Set((census?.records ?? []).map((record) => record?.id));

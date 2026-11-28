@@ -12,7 +12,7 @@ public interface MenuRowLockRepository {
 
     /**
      * [2026-10-02] 메뉴 구조 편집기가 읽는 한 행. 구조 버전은 이 일곱 칸의 요약값이다.
-     * [2026-10-05] 레거시 연결 프로그램(prgrm_file_nm)은 앱이 읽지 않으므로 뺐다(DEC-OPS-231).
+     * [2026-10-05] 레거시 연결 프로그램(prgrm_file_nm)은 앱이 읽지 않으므로 뺐다.
      */
     interface StructureRow {
         Long getMenuSn();

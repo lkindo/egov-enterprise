@@ -49,7 +49,7 @@ public class BoardMasterApiController {
     public ResponseEntity<ApiResponse<PageResponse<BoardMasterSummaryResponse>>> getBoardMasterList(
             @Valid @ModelAttribute BaseSearchDto searchDto) {
         Pageable pageable = searchDto.toPageable();
-        // 검색 축은 게시판명 하나라 searchCondition 은 읽지 않는다(DEC-OPS-332).
+        // 검색 축은 게시판명 하나라 searchCondition 은 읽지 않는다.
         Page<BoardMasterDto> page = boardMasterService.getBoardMasterList(
                 searchDto.getSearchKeyword(), searchDto.getSearchUseYn(), pageable);
         // [2026-10-26 ADR-0043 결정 3] 한 쪽의 귀속 커뮤니티 요약을 커뮤니티마다 한 번만 묻는다.

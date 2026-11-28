@@ -147,7 +147,7 @@ export function Sidebar({
         tabIndex={-1}
       />
 
-      {/* [2026-10-05 DEC-OPS-228] data-app-sidebar — 넓은 화면에서 경계선 단추로 접으면 globals.css 가 이 상자를 좁은 띠
+      {/* data-app-sidebar — 넓은 화면에서 경계선 단추로 접으면 globals.css 가 이 상자를 좁은 띠
           (--app-sidebar-rail-width)로 줄이고 안쪽 내용 컨테이너(data-app-sidebar-content)만 display:none 으로 숨긴다 — 메뉴는
           탭 순서·접근성 트리에서 빠지고, 상자와 그 경계선의 단추(SidebarEdgeToggle)는 남는다. 상자는 overflow 를 자르지 않는다
           (스크롤은 안쪽 컨테이너가 한다) — 단추가 경계선 밖으로 반쯤 나간다. lg 미만 서랍은 이 표지와 무관하다. */}

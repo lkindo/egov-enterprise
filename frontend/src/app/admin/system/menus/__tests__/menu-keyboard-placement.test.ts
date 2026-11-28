@@ -4,7 +4,7 @@ import { treeDndAnnouncements, treeDndInstructions } from '@/lib/dnd/tree-dnd-ac
 /**
  * [2026-10-01] 트리의 한국어 드래그 안내.
  *
- * [2026-10-07] 메뉴 상위 변경의 키보드 대안(menuParentCandidates) 계약을 걷었다. DEC-OPS-209 보드 재작성 뒤
+ * [2026-10-07] 메뉴 상위 변경의 키보드 대안(menuParentCandidates) 계약을 걷었다. 메뉴 보드 재작성 뒤
  * 그 선택지는 menuBoardModel 의 moveDestinations 와 menuDraft 의 placementProblem 이 같은 규칙(자기·하위 제외,
  * 3단계 상한)으로 만들고, menuBoardModel.test.ts·menuDraft.test.ts 가 검증한다.
  */

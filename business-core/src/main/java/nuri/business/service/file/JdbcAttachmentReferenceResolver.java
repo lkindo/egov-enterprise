@@ -235,7 +235,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
      * 그대로 둔다(작성자는 자기 첨부를 계속 받는다). 판정할 수 없는 값({@code NULL})은 사용 중으로 보지 않는다.
      *
      * <p>[2026-10-23 ADR-0040] 게시 종료일이 지난 글은 조회 대행 권한({@code BOARD_READ_ALL}) 보유자에게만 공유 근거가
-     * 된다. 본문은 종료 글을 작성자·조회 대행 권한자에게만 여는데(DEC-OPS-206 ①), 첨부는 이 조건이 없어 번호만 알면 받을 수
+     * 된다. 본문은 종료 글을 작성자·조회 대행 권한자에게만 여는데, 첨부는 이 조건이 없어 번호만 알면 받을 수
      * 있었다. 조회 대행 권한은 종료일만 면제한다 — 비밀글·논리 삭제 글의 관리자 경로는 지금처럼 {@code FILE_READ_ALL} 하나다.
      * 기준일은 본문({@code BoardPolicySupport})과 같은 Asia/Seoul 오늘이며, 두 판정의 일치는 {@code BoardAttachmentAccessTest} 가
      * 대조한다.
@@ -358,7 +358,7 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
     /**
      * DeptJobService 의 상세 열람·수정과 같은 조건이다. 공유는 등록자·담당자·업무함과 같은 부서·전체 수정 권한자이고, 업무함이 없는
      * 업무는 부서를 알 수 없어 같은 부서 근거가 없다. 소유(삭제 근거)는 담당자이고 공석이면 등록자다 — 담당자를 둔 뒤의 등록자는
-     * 내용을 고칠 수 없으므로(DEC-OPS-205) 열람만 한다. FILE_READ_ALL 우회는 그대로 둔다(readDenied 를 만들지 않는다).
+     * 내용을 고칠 수 없으므로 열람만 한다. FILE_READ_ALL 우회는 그대로 둔다(readDenied 를 만들지 않는다).
      */
     private SourceHit queryDeptTask(Long fileId, String loginId, String esntlId) {
         var references = jdbcTemplate.query("""

@@ -29,7 +29,7 @@ import { DEFAULT_SURVEY_TAB, parseSurveyTab, type SurveyTab } from './survey-hub
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 탭 하나만 읽는다.
  *
  * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다(DEC-OPS-029 Q2). 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
+ * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
  * 빠뜨리면 이동 시 조용히 사라진다.
  */
 const HUB_PARAM_KEYS = ['tab'] as const;
@@ -170,7 +170,7 @@ export function SurveyHubClient() {
             panelId={SURVEY_HUB_PANEL_ID}
             className="overflow-x-auto scrollbar-hide"
           />
-          {/* [2026-09-06 DEC-OPS-041] 온라인 투표(항목 하나 고르기)는 문항형 설문조사와 다른 제품이라 허브 탭이 아니라
+          {/* 온라인 투표(항목 하나 고르기)는 문항형 설문조사와 다른 제품이라 허브 탭이 아니라
      별도 화면으로 안내한다(감사 D12-02 — 종전에는 허브 어디에도 투표로 가는 길이 없었다). */}
           {canOpenPolls && (
             <Link
@@ -209,11 +209,11 @@ export function SurveyHubClient() {
           <motion.div
             variants={hubItemVariants}
             role="alert"
-            // palette-frozen: border-rose-500/20 bg-rose-500/5 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420)
+            // palette-frozen: border-rose-500/20 bg-rose-500/5 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
             className="mx-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-lg border-2 border-rose-500/20 bg-rose-500/5 px-6 py-5"
           >
             <div className="flex items-start gap-3">
-              {/* palette-frozen: text-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420) */}
+              {/* palette-frozen: text-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
               <AlertTriangle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="text-sm font-bold text-foreground">요약 지표를 불러오지 못했습니다.</p>
@@ -275,9 +275,9 @@ function MetricCard({
   color: 'rose' | 'emerald' | 'primary';
 }) {
   const colorMap: Record<string, string> = {
-    // palette-frozen: text-rose-500 bg-rose-500/5 border-rose-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420)
+    // palette-frozen: text-rose-500 bg-rose-500/5 border-rose-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
     rose: "text-rose-500 bg-rose-500/5 border-rose-500/10",
-    // palette-frozen: text-emerald-500 bg-emerald-500/5 border-emerald-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420)
+    // palette-frozen: text-emerald-500 bg-emerald-500/5 border-emerald-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
     emerald: "text-emerald-500 bg-emerald-500/5 border-emerald-500/10",
     primary: "text-primary bg-primary/5 border-primary/10"
   };

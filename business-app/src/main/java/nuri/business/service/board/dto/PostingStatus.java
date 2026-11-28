@@ -1,7 +1,7 @@
 package nuri.business.service.board.dto;
 
 /**
- * 게시 상태 — 서버가 Asia/Seoul 오늘(요청마다 한 번 계산한 기준일)로 판정한다(ADR-0040 결정 3, DEC-OPS-140). 화면은 날짜를 다시
+ * 게시 상태 — 서버가 Asia/Seoul 오늘(요청마다 한 번 계산한 기준일)로 판정한다(ADR-0040 결정 3). 화면은 날짜를 다시
  * 계산하지 않고 이 값을 그린다.
  *
  * <p>우선순위: 게시 종료일이 지났으면 {@link #ENDED}, 아니고 게시 시작일 전이면 {@link #SCHEDULED}, 그 밖은 {@link #POSTING} 이다.

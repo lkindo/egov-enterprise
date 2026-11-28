@@ -175,7 +175,7 @@ test/load-tests/results/
 .agent/temp/
 !**/.agent/knowledge/
 !**/.agent/skills/
-# [2026-09-30 DEC-OPS-182] 재배포가 제한된 스킬(© Anthropic, All rights reserved)은 공개 저장소에 두지 않는다.
+# 재배포가 제한된 스킬(© Anthropic, All rights reserved)은 공개 저장소에 두지 않는다.
 #   Claude Code 는 같은 기능을 기본 스킬로 갖는다. 다시 추적되면 project-composer-source 계약이 red 다.
 .agent/skills/docx/
 .agent/skills/pdf/
@@ -193,7 +193,7 @@ test/load-tests/results/
 !**/.claude/settings.json
 !/.claude/skills/
 **/.claude/settings.local.json
-# Codex 는 프로젝트 훅과 가드가 만든 실행 규칙만 공유한다(config.toml 등 로컬 설정은 추적하지 않는다, DEC-OPS-414).
+# Codex 는 프로젝트 훅과 가드가 만든 실행 규칙만 공유한다(config.toml 등 로컬 설정은 추적하지 않는다).
 **/.codex/*
 !/.codex/hooks.json
 !/.codex/rules/

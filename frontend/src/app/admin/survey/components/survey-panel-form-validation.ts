@@ -119,7 +119,7 @@ const surveyPurposeSchema = SurveyInfoDtoSchema.shape.srvyPrps
   .trim()
   .max(4000, '설문 목적은 최대 4000자까지 입력할 수 있습니다.');
 
-// 일반 등록·수정은 빈 경계를 허용한다(DEC-OPS-031). 복제의 필수 기간과 구분한다.
+// 일반 등록·수정은 빈 경계를 허용한다. 복제의 필수 기간과 구분한다.
 const surveyPeriodFields = {
   srvyBgngYmd: SurveyInfoDtoSchema.shape.srvyBgngYmd.unwrap().trim()
     .refine((value) => !value || isStorageYmd(value), '올바른 시작일을 선택해 주세요.').optional(),

@@ -338,7 +338,7 @@ class ExternalHrServiceTest {
         verify(externalHrRepository, never()).save(any());
     }
 
-    // [2026-09-05 DEC-OPS-036] 수정·삭제 경로 — 종전에는 등록만 되고 고칠 수 없었다.
+    // 수정·삭제 경로 — 종전에는 등록만 되고 고칠 수 없었다.
     // [2026-09-06 병합] 등록(#568)과 같은 관리자 경계·fail-closed 감사자 해석을 수정·삭제에도 적용한다.
     @Test
     @DisplayName("외부 인력 수정 — 식별자는 두고 정보만 갱신하며, 수정자는 요청값이 아니라 인증 주체다")

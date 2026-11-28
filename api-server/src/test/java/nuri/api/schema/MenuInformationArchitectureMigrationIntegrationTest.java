@@ -124,18 +124,18 @@ class MenuInformationArchitectureMigrationIntegrationTest extends SharedPostgres
                     .isEqualTo(menus.navigation("ROLE_USER"));
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='NAVIGATION'"))
                     .isEqualTo(menus.navigation(null));
-            // 최신까지 올리면 V2_104 가 퇴역한 NETWORK_* 기능 권한 8행을 지우고 REMOVE 이력 8행을 남긴다(DEC-OPS-129).
+            // 최신까지 올리면 V2_104 가 퇴역한 NETWORK_* 기능 권한 8행을 지우고 REMOVE 이력 8행을 남긴다.
             //   V2_120 이 ROLE_USER 의 들어갈 수 없는 설문·투표 관리 메뉴 5행과 비게 된 관리 센터 1행을 지우고 REMOVE 이력 6행을 남긴다.
             //   V2_124 가 퇴역한 PROGRAM_* 기능 권한 8행(ROLE_ADMIN·ROLE_SYSTEM × 4)을 지우고 REMOVE 이력 8행을 남긴다.
             //   V2_125 가 지운 마이페이지 관리 메뉴의 ROLE_ADMIN 메뉴 배정 1행에 REMOVE 이력 1행을 남긴다.
             //   V2_130 이 집행 지점 없는 INFORMAL_* 25행(ROLE_ADMIN 10·ROLE_SYSTEM 10·ROLE_USER 5)과 INST_CODE 쓰기 6행
             //   (ROLE_ADMIN·ROLE_SYSTEM × 3)을 지우고 REMOVE 이력 31행을 남긴다(ADR-0034).
-            //   V2_134 가 지운 보고서 통계 메뉴의 ROLE_ADMIN 메뉴 배정 1행에 REMOVE 이력 1행을 남긴다(DEC-OPS-368).
+            //   V2_134 가 지운 보고서 통계 메뉴의 ROLE_ADMIN 메뉴 배정 1행에 REMOVE 이력 1행을 남긴다.
             //   V2_135 가 퇴역한 인터넷 서비스 안내의 SERVICE_* 기능 권한 8행(ROLE_ADMIN·ROLE_SYSTEM × 4)을 지우고 REMOVE 이력 8행을 남긴다.
             //   V2_137 이 콘텐츠 페이지 관리 메뉴의 ROLE_ADMIN 메뉴 배정 1행과 CMS 기능 권한 8행(ROLE_ADMIN·ROLE_SYSTEM × 4)을
             //   더하고 ADD 이력 9행을 남긴다(ADR-0039).
             //   V2_152 가 EVENT_APPLY·COMMUNITY_OPERATE 기능 권한 6행(ROLE_ADMIN·ROLE_SYSTEM·ROLE_USER × 2)과 행사 참가 메뉴의
-            //   NAVIGATION 2행(참여 분류를 보는 ROLE_ADMIN·ROLE_USER)을 더하고 ADD 이력 8행을 남긴다(DEC-OPS-416).
+            //   NAVIGATION 2행(참여 분류를 보는 ROLE_ADMIN·ROLE_USER)을 더하고 ADD 이력 8행을 남긴다.
             //   V2_100 자신의 효과(NAV 추가 4·제거 13)는 아래 식별자별 단언이 그대로 본다.
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_grnt_map WHERE authrt_type_cd='OPERATION'")).isEqualTo(566-8-8-31-8+8+6);
             assertThat(number(statement,"SELECT count(*) FROM tb_authrt_chg_hstry")).isEqualTo(auditsBefore+17+8+6+8+1+31+1+8+1+8+8);

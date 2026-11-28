@@ -38,7 +38,7 @@ if (!allowedScopes.has(scope)) {
   process.exit(2);
 }
 
-// [DEC-OPS-413] 단독 실행 대상(SOP §6.3)은 대기열에서 차례를 기다린다(비Windows·Git 밖·시험 안은 그대로 돈다).
+// 단독 실행 대상(SOP §6.3)은 대기열에서 차례를 기다린다(비Windows·Git 밖·시험 안은 그대로 돈다).
 // ops 는 원격 정책 조회 하나라 무거운 검증이 아니다.
 if (scope !== 'ops') ensureQueued('verify');
 

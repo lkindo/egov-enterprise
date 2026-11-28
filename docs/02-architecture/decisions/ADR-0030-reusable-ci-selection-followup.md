@@ -3,7 +3,7 @@
 - 상태: Accepted
 - 기록일: 2026-10-17
 - 기존 결정일: 2026-10-13
-- 승인 근거: [DEC-OPS-296](../../archived/operational-decisions-history.md#dec-ops-296)의 U15와 Phase 2 마무리 결정. 2026-10-17 사용자의 문서 감사 후 정리 요청으로 기존 결정을 후속 ADR에 옮긴다.
+- 승인 근거: 2026-10-12 결정 U15(새 인증 시작 구성은 PR 에서 빼고 main·야간 시험에서 검증 — [ADR-0028](ADR-0028-presets-are-named-domain-lists.md) 승인 범위)와 Phase 2 마무리 결정. 2026-10-17 사용자의 문서 감사 후 정리 요청으로 기존 결정을 후속 ADR에 옮긴다.
 - 대체: [ADR-0027](ADR-0027-ci-reusable-admission-layout-and-nightly.md) 결정 2의 모든 시작 구성에 PR 레이아웃을 배정하는 부분, 결정 4의 시작 구성과 같은 기능 목록인 단독 폐포도 실행하는 부분.
 - 관련: [ADR-0028](ADR-0028-presets-are-named-domain-lists.md), [CI 가이드](../../03-guides/cicd-pipeline.md).
 

@@ -93,9 +93,9 @@ class MenuAdminService extends ApiService {
   /*
    * [2026-10-02 D2] 메뉴 한 건 수정·순서 일괄 수정·삭제 메서드는 걷었다 — 메뉴 화면은 구조·속성·그룹 표시를 한 초안으로
    * saveMenuStructure 한 번에 저장한다. 서버 API(updateMenu·updateMenuOrder·deleteMenu)는 남아 있고 operation 원장에
-   * 대체된 표면으로 적혀 있다(DEC-OPS-208).
+   * 대체된 표면으로 적혀 있다.
    *
-   * [2026-10-16 DEC-OPS-336] 페이지 검색 목록(getMenuList)과 권한별 메뉴 생성 관리(getMenuCreationManageList·
+   * 페이지 검색 목록(getMenuList)과 권한별 메뉴 생성 관리(getMenuCreationManageList·
    * saveMenuCreation)도 걷었다 — 화면은 전체 트리(getAllMenus·getMenuStructure)로 그리고, 권한별 메뉴는
    * 권한 화면(getAuthors·getAuthorMenus)이 읽으며, 권한별 메뉴 할당 저장은 서버가 늘 거부한다(통합 권한 화면 저장).
    *

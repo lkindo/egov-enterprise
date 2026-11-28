@@ -55,7 +55,7 @@ test.describe('Enterprise Mail System E2E', () => {
         await page.getByTestId('mail-content-textarea').fill('Recipient is intentionally empty.');
         await page.getByTestId('mail-send-btn').click();
         const recipientInput = page.getByTestId('mail-recipient-input');
-        // [2026-09-05 DEC-OPS-035] 수신자 필드 키가 recptnPerson(100자 문자열) → recipients[] 로 바뀌었다.
+        // 수신자 필드 키가 recptnPerson(100자 문자열) → recipients[] 로 바뀌었다.
         await expect(page.locator('#recipients-error')).toHaveText('수신자를 선택해 주세요.');
         await expect(recipientInput).toHaveAttribute('aria-invalid', 'true');
         await expect(recipientInput).toHaveAttribute('aria-errormessage', 'recipients-error');
@@ -67,7 +67,7 @@ test.describe('Enterprise Mail System E2E', () => {
         console.log('>>> Empty recipient submission blocked correctly');
     });
     /**
-     * [2026-09-05 DEC-OPS-035] 수신자 찾기 — 사용자 탭에서 이름으로 고르면 화면은 esntlId 만 싣고
+     * 수신자 찾기 — 사용자 탭에서 이름으로 고르면 화면은 esntlId 만 싣고
      * 서버가 등록된 이메일로 해석한다. 시드 사용자에는 이메일이 없으므로(R__seed_framework 는 연락처를
      * 넣지 않는다) 테스트가 먼저 내 프로필에 이메일을 등록한다 — 등록이 없으면 서버가 이름을 밝히며
      * 거부하는 것이 계약이다.

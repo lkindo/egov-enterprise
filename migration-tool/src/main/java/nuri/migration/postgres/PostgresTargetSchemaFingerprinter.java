@@ -36,7 +36,7 @@ public final class PostgresTargetSchemaFingerprinter {
      * 승인 workflow는 schema뿐 아니라 실제 접속 환경과 허용 스키마를 함께 검증한다.
      *
      * <p>[ADR-0029 L4 D2] 형식 4 는 매핑 대상 표의 FK·유일 인덱스·CHECK 이름·FK 자식 쪽 RI 트리거 상태도 같은 연결에서 읽어
-     * digest 에 결속한다. plan 뒤 제약이 빠지거나 RI 트리거가 꺼지면 load 가 digest 불일치로 쓰기 전에 멈추고(H1, DEC-OPS-324),
+     * digest 에 결속한다. plan 뒤 제약이 빠지거나 RI 트리거가 꺼지면 load 가 digest 불일치로 쓰기 전에 멈추고(H1),
      * 대사는 이 스냅숏을 적재 시작의 제약 상태로 쓴다.
      */
     public TargetSchemaFingerprint fingerprintBound(Connection connection, MappingSpec mapping,
@@ -56,7 +56,7 @@ public final class PostgresTargetSchemaFingerprinter {
         }
         String environment = nuri.migration.artifact.TargetEndpointBinding.capture(connection, mapping.target());
         TargetSchemaFingerprint schema = fingerprint(connection, mapping);
-        // 표준 검증이 쓰는 live 컬럼 계약·표준 사전을 같은 연결에서 읽고 digest 에 결속한다(DEC-OPS-307).
+        // 표준 검증이 쓰는 live 컬럼 계약·표준 사전을 같은 연결에서 읽고 digest 에 결속한다.
         TargetStandardSnapshot standard = standardReader.read(connection, standardTables(schema), jdbcColumns(schema));
         TargetConstraintSnapshot constraints = constraintReader.read(connection, schema.tables());
         String digest = boundDigest(environment, schema.digest(), standard, constraints, allowedSchemas);

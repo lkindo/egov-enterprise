@@ -31,7 +31,7 @@ import java.util.Objects;
  * <p>격리 어휘 대응표(설계서 표준 도메인 변환기와 nullify 절): {@code DOMAIN_VIOLATION(<코드>)} → 그 코드
  * ({@code UNSUPPORTED_VALUE_TYPE} 제외), {@code TYPE_CONVERSION_FAILED} → {@code FORMAT}, 내장 date·timestamp 의
  * {@code TRANSFORM_FAILED(FORMAT)} → {@code FORMAT}, {@code CODEMAP_UNMAPPED} → {@code CODEMAP_UNMAPPED}. 나머지는 격리할
- * 수 없다 — 쓰기 단계 실패는 이 판정에 오지 않는다(DEC-OPS-310).</p>
+ * 수 없다 — 쓰기 단계 실패는 이 판정에 오지 않는다.</p>
  */
 public final class RowIsolationPolicy {
 

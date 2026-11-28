@@ -84,7 +84,7 @@ class EtlAtomicKeyMapIntegrationTest {
 
         EtlExecutor.TableResult parentResult = resultFor(results, "LEGACY_ITEM");
         EtlExecutor.TableResult childResult = resultFor(results, "LEGACY_CHILD");
-        // [DEC-OPS-310] NOT NULL 위반 행('bad', ITEM_ID 정렬로 1번째)이 있는 chunk 는 정상 행('good')까지 커밋하지 않고 run 을 멈춘다.
+        // NOT NULL 위반 행('bad', ITEM_ID 정렬로 1번째)이 있는 chunk 는 정상 행('good')까지 커밋하지 않고 run 을 멈춘다.
         assertThat(parentResult.written()).isZero();
         assertThat(parentResult.errors()).containsExactly(
                 "행 쓰기 실패(LEGACY_ITEM, target=tb_item, row=1): ATOMIC_WRITE_FAILED(SQLSTATE=23502)"

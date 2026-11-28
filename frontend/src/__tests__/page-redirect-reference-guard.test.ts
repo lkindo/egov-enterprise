@@ -166,7 +166,7 @@ describe('page-redirect 라우트로의 역참조 차단', () => {
 
   it('문자열 속 주석 기호 뒤의 역참조도 잡는다', () => {
     // 실측 모양(FE-CONTRACT-01): 게시글 상세의 목록 출처 '/cop/cmy/selectCommunityDetail/*' 뒤에 둔 router.push 를 종전 문자 상태
-    //   기계가 블록 주석으로 보고 놓쳤다(같은 줄을 파일 맨 위에 두면 잡았다). DEC-OPS-081 이 실제로 잡았던 결함 형태다.
+    //   기계가 블록 주석으로 보고 놓쳤다(같은 줄을 파일 맨 위에 두면 잡았다). 이 가드가 실제로 잡았던 결함 형태다.
     const redirect = patterns.find((p) => p.kind === 'page-redirect' && !p.segs.some(isDynamic));
     expect(redirect).toBeDefined();
     const source = [

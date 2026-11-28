@@ -42,14 +42,14 @@ function assertRegenerationOrder(ids) {
   const at = id => ids.indexOf(id);
   const lastGenerator = Math.max(...generatorIds.map(at));
   assert.ok(at('sast-exceptions') > lastGenerator, 'SAST 예외 해시 확인은 생성기 사슬 뒤다');
-  // 하네스 기준선은 재사용 생성물에만 있다(DEC-OPS-420). 있으면 SAST 확인 뒤다.
+  // 하네스 기준선은 재사용 생성물에만 있다. 있으면 SAST 확인 뒤다.
   if (!ids.includes('harness-baseline')) return;
   assert.ok(at('harness-baseline') > at('sast-exceptions'), '하네스 기준선은 손 결속(SAST 예외) 확인 뒤다 — 기준선이 그 원장의 해시를 담는다');
   assert.equal(at('harness-baseline'), ids.length - 1, '하네스 기준선은 나머지 재생성 뒤 마지막이다');
 }
 
 test('재생성 순서: 생성기 사슬 → SAST 예외 해시 확인 → (생성물만) 하네스 기준선', () => {
-  // 원본 저장소는 하네스 기준선 매니페스트를 두지 않는다(DEC-OPS-420) — 기준선 단계가 없다.
+  // 원본 저장소는 하네스 기준선 매니페스트를 두지 않는다 — 기준선 단계가 없다.
   assert.ok(!regenerationSteps().some(step => step.id === 'harness-baseline'), '원본 저장소의 regen 이 하네스 기준선을 쓴다');
   assertRegenerationOrder(regenerationSteps().map(step => step.id));
   const steps = regenerationSteps(GENERATORS, { harnessBaseline: true });
@@ -57,7 +57,7 @@ test('재생성 순서: 생성기 사슬 → SAST 예외 해시 확인 → (생�
   const harness = steps.find(step => step.id === 'harness-baseline');
   assert.deepEqual(harness.command, ['node', [HARNESS_MANIFEST_TOOL, '--write']]);
   assert.deepEqual(harness.files(), [HARNESS_MANIFEST]);
-  // URL 승인은 다시 결속하지 않는다 — 기록 ID 고정이 승인이다(DEC-OPS-420). 어느 단계도 승인 파일을 쓰지 않는다.
+  // URL 승인은 다시 결속하지 않는다 — 기록 ID 고정이 승인이다. 어느 단계도 승인 파일을 쓰지 않는다.
   assert.ok(steps.every(step => !step.files().includes(URL_APPROVAL)), 'regen 이 URL 승인 파일을 쓴다');
   // 불변식 자체가 순서 위반을 잡는다.
   const ids = steps.map(step => step.id);

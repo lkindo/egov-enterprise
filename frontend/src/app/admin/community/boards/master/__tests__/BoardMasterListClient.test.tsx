@@ -28,7 +28,7 @@ const mocks = vi.hoisted(() => ({
     {
       bbsId: 'BBSMSTR_AAAAAAAAAAAA',
       bbsTtl: '공지사항',
-      // [2026-10-16 DEC-OPS-332] 서버는 유형 이름을 싣지 않는다 — 코드와 템플릿만 온다.
+      // 서버는 유형 이름을 싣지 않는다 — 코드와 템플릿만 온다.
       bbsTypeCd: 'BBST02',
       bbsAtrbCd: 'BBSA01',
       tmpltId: 'TMPLT_LIST',

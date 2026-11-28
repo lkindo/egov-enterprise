@@ -7,7 +7,7 @@ import java.util.List;
  *
  * <p>[2026-10-26 ADR-0043 결정 5] 게시판 생성 요청은 이 일곱 값만 받는다. 종전에는 아무 문자열이나 받아, 화면이 그릴 수 없는
  * 템플릿으로 만든 게시판이 남았다(만든 뒤에는 바꿀 수 없다). 템플릿 원장의 참조 판정({@code BoardTemplateReferenceContributor})도
- * 같은 목록을 쓴다 — 목록은 이 클래스 하나다. 화면 쪽 정본 표는 {@code frontend/src/lib/board/board-types.ts} 다(DEC-OPS-332).
+ * 같은 목록을 쓴다 — 목록은 이 클래스 하나다. 화면 쪽 정본 표는 {@code frontend/src/lib/board/board-types.ts} 다.
  */
 public final class BoardLayoutIds {
 

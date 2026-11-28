@@ -19,7 +19,7 @@ export const PROJECTION_PATH = 'config/governance/reusable-governance-projection
 const URL_PATH = 'config/ui-url-state-census.json';
 const APPROVAL_PATH = 'config/ui-url-state-approval.json';
 const ROUTE_PATH = 'config/ui-route-capabilities.json';
-// [2026-09-25 DEC-OPS-130] 검색어를 URL 에 싣던 same-view 훅(use-search-state.ts)은 유일한 소비자
+// 검색어를 URL 에 싣던 same-view 훅(use-search-state.ts)은 유일한 소비자
 //   (/admin/community/[id])가 정본으로의 redirect 가 되며 함께 걷었다. 없는 파일을 통제 소스로 두면
 //   "바뀌었다" 로 판정돼 모든 URL 승인이 파생 제품으로 넘어가지 않는다.
 const CONTROL_SOURCES = [
@@ -190,7 +190,7 @@ export function projectReusableGovernance({ sourceRoot, outputRoot, profile, sou
   if (!compositionProfiles().includes(profile) || !/^[a-f0-9]{40}$/u.test(sourceCommit)) {
     throw new Error('Governance projection requires a known profile and exact upstream commit');
   }
-  // 프리셋도 구성 경로로 생성한다(DEC-OPS-239). 구성 스냅숏 없는 투영은 어느 프로필에서도 만들지 않는다.
+  // 프리셋도 구성 경로로 생성한다. 구성 스냅숏 없는 투영은 어느 프로필에서도 만들지 않는다.
   if (!composition) throw new Error('Governance projection requires a resolved composition');
   const catalog = loadProjectComposerCatalog(sourceRoot);
   const verified = verifyProjectComposition(composition, catalog);

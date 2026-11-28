@@ -69,7 +69,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * <p>매핑된 표는 읽은 행을 모두(재개로 건너뛴 행·격리한 행 포함) 덤프하고, 덤프만 하는 표는 같은 세션에서 매핑된 표들
  * 다음에 읽는다. 덤프 행 수 = 조회 수를 검증이 대조하고, 실행 증거에는 파일 이름·행 수·SHA-256·개인정보 모양 수만 남는다
- * — 값·키·디렉터리 경로는 남지 않는다. 주민등록번호 모양 값은 덤프에 그대로 두고 컬럼별 수만 보고한다(DEC-OPS-321 U2).</p>
+ * — 값·키·디렉터리 경로는 남지 않는다. 주민등록번호 모양 값은 덤프에 그대로 두고 컬럼별 수만 보고한다(U2).</p>
  */
 @Testcontainers
 class ArchiveInLoadPostgresIntegrationTest {

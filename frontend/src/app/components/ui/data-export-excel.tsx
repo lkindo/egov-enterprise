@@ -32,7 +32,7 @@ const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
  * 측정값의 음수를 글자로 바꾸지 않기 위해서다.
  */
 export function toCsvCell(value: unknown): string {
-  const raw = value ?? ''; // [2026-09-15 DEC-OPS-100] 측정값 0 을 빈 칸으로 바꾸지 않는다 — 값이 없을 때(null·undefined)만 비운다
+  const raw = value ?? ''; // 측정값 0 을 빈 칸으로 바꾸지 않는다 — 값이 없을 때(null·undefined)만 비운다
   let text = String(raw);
   if (typeof raw !== 'number' && FORMULA_TRIGGER.test(text)) {
     text = `'${text}`;

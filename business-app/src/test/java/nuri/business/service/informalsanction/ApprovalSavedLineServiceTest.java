@@ -57,7 +57,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * 나의 결재선 계약(2026-10-16 결재 동선 개선 D2, DEC-OPS-328).
+ * 나의 결재선 계약(2026-10-16 결재 동선 개선 D2).
  *
  * <p>주인 본인만 다루고(남의 번호는 404), 저장과 불러오기 모두 결재자 자격(본인 아님·사용 중·결재 권한)을 지금 기준으로 다시
  * 판정하며, 1인 20개 상한을 사용자 행을 잠근 뒤 센다. 불러올 때 자격을 잃은 사람은 이름 없이 빼고 그 수만 싣는다.

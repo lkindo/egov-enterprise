@@ -270,7 +270,7 @@ class BaseAdminBootstrapSeedIntegrationTest extends SharedPostgresMigrationTestS
     }
 
     /**
-     * 그룹마다 표시하는 메뉴는 그 그룹의 기능 권한으로 들어갈 수 있어야 한다(DEC-OPS-186·215).
+     * 그룹마다 표시하는 메뉴는 그 그룹의 기능 권한으로 들어갈 수 있어야 한다.
      * 판정은 라우트 게이트(proxy.ts → page-authorization.ts)와 같다: {@code /admin} 밖은 열려 있고,
      * 등록되지 않은 {@code /admin} 경로는 닫혀 있으며, ALL 모드는 모든 권한을 요구한다.
      */

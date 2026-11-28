@@ -17,7 +17,7 @@ import {
 
 // Mock dependencies
 vi.mock('@/app/actions/commentActions');
-// [2026-09-06 DEC-OPS-038] 네이티브 confirm 이 useConfirm 모달로 바뀌었다 — 모듈 mock 으로 응답을 준다.
+// 네이티브 confirm 이 useConfirm 모달로 바뀌었다 — 모듈 mock 으로 응답을 준다.
 const confirmHarness = vi.hoisted(() => ({ confirm: vi.fn() }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => confirmHarness.confirm }));
 vi.mock('framer-motion', () => ({

@@ -27,10 +27,10 @@ const ALLOWED: Record<string, string> = {
   'src/app/components/ui/global-command-center.tsx':
     '커맨드 팔레트 오버레이 등장 — 열림/닫힘 상태 전환 신호',
   // 아래 항목은 next.config 리다이렉트로 도달 불가한 화면이라 사용자에게 보이는 변화가 없다.
-  // 손대지 않는다는 판단을 기록으로 남긴다(DEC-OPS-023).
+  // 손대지 않는다는 판단을 기록으로 남긴다.
   //
   // ⚠ [2026-09-20] 여기 있던 LoginPolicyAdminClient 를 걷었다. 사유가 '도달 불가(리다이렉트)' 였는데
-  //   DEC-OPS-024(2026-08-27)가 그 config redirect 를 제거해 정본 경로로 복원한 뒤였다 —
+  //   2026-08-27 에 그 config redirect 를 제거해 정본 경로로 복원한 뒤였다 —
   //   e2e(26-security-admin-coverage)가 "리다이렉트되지 않는다" 를 단언하고 있으니 사유가 사실과
   //   반대였다. 도달 가능한 업무 화면이므로 예외가 아니라 이행 대상이고, 실제로 이행하며
   //   진입 애니메이션을 걷었다. 아래 항목의 리다이렉트는 next.config 에 그대로 살아 있다(실측).

@@ -287,9 +287,9 @@ export default function OnlinePollParticipateClient() {
                       <PollItem
                         key={item.pollArtclSn || `poll-item-${idx}`}
                         item={item}
-                        /* [DEC-OPS-046] 진행 중 투표의 득표는 비관리자·미참여자에게 null 로 내려온다.
+                        /* 진행 중 투표의 득표는 비관리자·미참여자에게 null 로 내려온다.
                            null 을 0 으로 접으면 "말하지 않았다" 가 "아무도 고르지 않았다" 라는 사실 주장이 된다 —
-                           하나라도 null 이면 집계 자체를 말하지 않는다(DEC-OPS-080 의 표기와 같은 어휘). */
+                           하나라도 null 이면 집계 자체를 말하지 않는다(설문 관리 상세가 숨긴 득표를 적는 표기와 같은 어휘). */
                         countsHidden={pollItems.some((i) => i.pollIemCo == null)}
                         totalVotes={pollItems.reduce((sum, i) => sum + (i.pollIemCo || 0), 0)}
                         isSelected={selectedItemSn === item.pollArtclSn}

@@ -72,8 +72,8 @@ describe('게시판 선택지는 서버 목록에서 온다', () => {
   });
 
   it('게시판을 고르게 하는 화면은 useBoardOptions 로 목록을 받는다', () => {
-    // [2026-09-05 DEC-OPS-034] 종전 세 화면 중 boards/[id] 작성 폼은 정본 작성 화면으로 수렴돼 삭제됐다.
-    // [2026-09-25 DEC-OPS-130] /admin/community/[id] 도 정본 커뮤니티 상세로의 redirect 가 되어 선택 화면이
+    // 종전 세 화면 중 boards/[id] 작성 폼은 정본 작성 화면으로 수렴돼 삭제됐다.
+    // /admin/community/[id] 도 정본 커뮤니티 상세로의 redirect 가 되어 선택 화면이
     //   하나 남는다. 목록 위치로 자르지 않고 이름으로 적는다 — 앞 항목이 빠지면 서버 기본값 화면이 끌려온다.
     const selectScreens = [
       'app/admin/community/board/CommunityBoardClient.tsx',

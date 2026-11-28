@@ -7,7 +7,7 @@ import { dispatchNotificationsOperation } from '@/types/generated-operations';
 export type NotificationDispatchInput = GeneratedOperationRequest<'dispatchNotifications'>;
 
 /**
- * 관리자 알림 발송 서비스(2026-09-06 DEC-OPS-042, 감사 D09-05 후속).
+ * 관리자 알림 발송 서비스(감사 D09-05 후속).
  *
  * `POST /api/v1/notifications` 는 로그인한 본인의 알림을 만드는 개인 API 라 다른 사용자에게 보낼 수 없었다.
  * 이 서비스는 `/api/v1/admin/notifications/dispatch` 로 수신자(esntlId)·제목·내용을 보내고 서버가 수신자

@@ -2,7 +2,7 @@
  * 밀도 축(data-density)의 서버 측 결정자 — brand-theme.ts 와 같은 패턴.
  *
  * 밀도는 브랜드 프로필과 **직교**하는 배포 단위 축이다(사용자 위임 2026-08-23, D1 —
- * DEC-OPS-015): comfortable(기본, KRDS 대민 — 넉넉한 타깃)과 compact(ERP 업무 —
+ * comfortable(기본, KRDS 대민 — 넉넉한 타깃)과 compact(ERP 업무 —
  * 고밀도)를 한 저장소에서 동시에 지원한다. comfortable 은 오버라이드가 전혀 없어
  * 프로필 선언값 그대로다 — 미설정 배포의 렌더링 무변경이 계약이다.
  *

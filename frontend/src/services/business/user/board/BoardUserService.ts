@@ -116,7 +116,7 @@ class BoardUserService extends ApiService {
 
     넷 다 호출부가 0 이었고(축 2 실측), 같은 일을 하는 경로가 이미 정본이다 —
       · 상세 조회: BoardDetailServer 가 knowledgeService·boardAdminService 로 가져온다.
-      · 등록·수정: boardActions.saveBoardArticle (DEC-OPS-044 로 첨부 multipart 를 포함한 정본 경로).
+      · 등록·수정: boardActions.saveBoardArticle (첨부 multipart 를 포함한 정본 경로).
       · 삭제: boardActions.deleteBoardArticle.
     남긴 셋(searchPosts·getPosts·likePost)은 화면이 실제로 부른다.
   */

@@ -17,7 +17,7 @@ import java.util.Map;
  * {@link JsonAnyGetter}로 기존 wire 호환성을 유지한다.</p>
  *
  * <p>[2026-10-20] 결재 대기 건수({@code pendingApprovalCount})를 걷었다. 요청마다 결재선을 셌지만 읽는 화면이 없었다 —
- * 업무 홈의 결재 대기 카드는 결재 기능이 자기 API(결재 대기 목록의 전체 건수)로 센다(DEC-OPS-281).</p>
+ * 업무 홈의 결재 대기 카드는 결재 기능이 자기 API(결재 대기 목록의 전체 건수)로 센다.</p>
  */
 @Schema(name = "DashboardResponse")
 public final class DashboardResponse {

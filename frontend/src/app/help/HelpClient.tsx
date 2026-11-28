@@ -180,7 +180,7 @@ export default function HelpClient() {
   const retryLoad = () => {
     void listQuery.refetch();
   };
-  // [2026-09-15 DEC-OPS-100] 탭을 바꾼 직후 300ms 지연 조회가 시작되기 전에도 다른 탭의 실패를 보이지 않는다.
+  // 탭을 바꾼 직후 300ms 지연 조회가 시작되기 전에도 다른 탭의 실패를 보이지 않는다.
   const currentLoadError = !isWaitingForDebounce && listQuery.isError && debouncedQuery?.tab === tab
     ? (tab === 'faq'
       ? '자주 묻는 질문을 불러오지 못했습니다.'

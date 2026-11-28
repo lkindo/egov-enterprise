@@ -5,7 +5,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import OutcomeReporter, { collectOutcome, main, rerunPlan } from './vitest-timeout-rerun.mjs';
 
-// [2026-10-29 DEC-OPS-390] pre-push Vitest 단계는 실패가 모두 Vitest 시간 초과일 때만 그 파일을 단독으로 한 번 다시 돈다.
+// pre-push Vitest 단계는 실패가 모두 Vitest 시간 초과일 때만 그 파일을 단독으로 한 번 다시 돈다.
 //   실제 Vitest 를 띄우지 않고(운영 계약 동시 실행 부하 회피) 판정·재실행 인자·종료 코드를 고정한다. 실제 Vitest 증명(첫 실행에서만
 //   16초 걸리는 동기 시험 등)은 PR 설명에 남긴다.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');

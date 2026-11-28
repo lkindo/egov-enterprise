@@ -242,7 +242,7 @@ describe('SurveyTemplatesPanel validation contract', () => {
   });
 
   /*
-    [2026-09-12] 요청·응답 스키마 **방향 비대칭** 회귀 계약(DEC-OPS-028).
+    [2026-09-12] 요청·응답 스키마 **방향 비대칭** 회귀 계약.
 
     srvyTmpltPathNm 은 요청에서 `.optional()`(null 거부), 응답에서 `.optional().nullable()` 이다.
     이 화면에는 그 입력칸이 없고 등록 폼은 유형 코드·설명 2개만 보내므로 서버 insertTmplat 이

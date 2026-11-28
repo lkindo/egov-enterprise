@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * 실제 PostgreSQL 의 information_schema·표준 사전으로 표준 계약을 읽고 검증한다(DEC-OPS-307).
+ * 실제 PostgreSQL 의 information_schema·표준 사전으로 표준 계약을 읽고 검증한다.
  *
  * <p>단위 시험의 fixture 가 실제 카탈로그와 같은 모양인지, 그리고 계약이 승인 digest 에 결속돼
  * plan 뒤의 스키마·사전 변경이 드러나는지를 여기서 확인한다.

@@ -192,7 +192,7 @@ export function registerProfileProjectionTests(shard) {
           writeFileSync(join(output, 'api-server/src/main/resources/db/migration/V1_0__baseline.sql'), 'CREATE TABLE tb_fixture (id bigint);\n');
         }
         const copied = walk(output, () => true).map(path => normalize(relative(output, path)));
-        // 프리셋도 구성 경로로 생성한다(DEC-OPS-239) — 모든 프로필이 해석된 구성을 갖는다. 해석기는 카탈로그를 바꾸지 않으므로 모듈의
+        // 프리셋도 구성 경로로 생성한다 — 모든 프로필이 해석된 구성을 갖는다. 해석기는 카탈로그를 바꾸지 않으므로 모듈의
         // 원본 카탈로그를 그대로 쓴다(시험마다 다시 적재하지 않는다).
         const composition = resolveProjectRecipe({ schemaVersion: 1, project: { name: 'governance-probe' }, sourceRef: 'v1.0.0',
           selection: profileName === 'custom' ? { domains: [] } : { preset: profileName } }, catalog);
@@ -363,7 +363,7 @@ export function registerProfileProjectionTests(shard) {
         const catalogCodes = new Set(composition.permissionCodes);
         assert.ok(projectedRegistry.screens.every(screen => screen.permissions.every(row => catalogCodes.has(row.code))));
         assert.ok(projectedRegistry.bundles.length > 0 && projectedRegistry.bundles.every(bundle => bundle.permissions.every(code => catalogCodes.has(code))));
-        // GAP-COMPOSE-001(DEC-OPS-330): 권한이 하나라도 빠진 묶음은 원본 이름·설명을 들고 가지 않는다 — 원본 문장은 빠진 기능을 맡긴다고 말할
+        // GAP-COMPOSE-001: 권한이 하나라도 빠진 묶음은 원본 이름·설명을 들고 가지 않는다 — 원본 문장은 빠진 기능을 맡긴다고 말할
         // 수 있다. 이름은 원본 이름에 남은 권한 표시를 붙이고 설명은 고정 문장이다. 빠진 것이 없는 묶음은 원본과 같고, 화면 목록도 같은 문장이다.
         const sourceBundles = new Map(readJson(ROOT, PERMISSION_BUNDLES_PATH).bundles.map(bundle => [bundle.id, bundle]));
         const projectedBundles = readJson(output, PERMISSION_BUNDLES_PATH).bundles;

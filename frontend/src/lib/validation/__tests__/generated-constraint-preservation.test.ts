@@ -56,7 +56,7 @@ describe('generated DTO constraints stay attached to form schemas', () => {
     expect(administCodeSchema.safeParse({ ...validCode, useYn: 'YN' }).success).toBe(false);
   });
 
-  // [2026-09-06 DEC-OPS-040] 약식 결재 화면(IsmClient·ismSchema)은 /approvals 로 통합돼 사라졌다. 결재 반려 사유의
+  // 약식 결재 화면(IsmClient·ismSchema)은 /approvals 로 통합돼 사라졌다. 결재 반려 사유의
   //   길이·필수 계약은 정본 결재 허브의 계약 테스트(frontend/src/app/approvals/__tests__)가 맡는다.
   // [10단계 10c-1] 배너·팝업 생성 길이 사례는 홍보 소유 시험(admin/system/banner/__tests__/banner-generated-constraints)으로 옮겼다.
 });

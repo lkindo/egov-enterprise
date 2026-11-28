@@ -316,7 +316,7 @@ axiosInstance.interceptors.response.use(
     }
 
     const backendMessage = error.response?.data?.message;
-    // [2026-09-15 DEC-OPS-100] axios 의 transport 문구(연결 실패·시간 초과·상태 코드만 있는 실패)는
+    // axios 의 transport 문구(연결 실패·시간 초과·상태 코드만 있는 실패)는
     //   사용자에게 보여 줄 문장이 아니다(콘텐츠 가이드 §5). 서버가 준 문구만 그대로 싣고, 나머지는
     //   실패 형태에 맞는 한국어 안내로 바꾼다. 아래 finalError.message 는 원문을 유지한다 —
     //   admin/error.tsx 가 그 원문에서 401·403·404 를 판정한다.

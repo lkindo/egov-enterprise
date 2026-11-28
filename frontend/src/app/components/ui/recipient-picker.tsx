@@ -31,7 +31,7 @@ const StandardModal = dynamic(() => import('./standard-modal').then((mod) => mod
 
 /** 어떤 연락처가 필요한 채널인가 — 메일은 이메일, 문자는 휴대전화 번호. */
 /**
- * 발송 채널. `notification` 은 앱 내 알림(2026-09-06 DEC-OPS-042) — 계정(esntlId)으로 전달되므로 연락처가 필요 없고
+ * 발송 채널. `notification` 은 앱 내 알림 — 계정(esntlId)으로 전달되므로 연락처가 필요 없고
  * 주소록(명함)은 계정이 아니라 선택할 수 없다. 이 채널에서는 사용자 검색 탭만 보인다.
  */
 export type RecipientChannel = 'mail' | 'sms' | 'notification';
@@ -91,7 +91,7 @@ function contactFor(channel: RecipientChannel, card: RecipientAddressBookContact
 /**
  * 🎯 수신자 피커 — 메일·문자 발송이 공유하는 사람 고르기 모달.
  *
- * [2026-09-05 DEC-OPS-035] 쪽지는 사용자 검색 피커로 사람을 고르는데 메일·문자는 이메일 주소와 번호를 손으로
+ * 쪽지는 사용자 검색 피커로 사람을 고르는데 메일·문자는 이메일 주소와 번호를 손으로
  * 치게 했고(D09-02·D09-04), 주소록은 어떤 발송 화면에서도 쓰이지 않는 고립된 CRUD 였다(D09-03). 두 탭으로
  * 그 셋을 잇는다 — '사용자 검색'(성명 부분일치, 다중 선택) · '주소록'(내 주소록의 명함, 채널에 맞는 연락처가
  * 있는 것만 선택 가능). 주소록 탭은 호출부가 `addressBook` 을 주입할 때만 보인다.

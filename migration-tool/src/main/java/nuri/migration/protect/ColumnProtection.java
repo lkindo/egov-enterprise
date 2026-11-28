@@ -3,7 +3,7 @@ package nuri.migration.protect;
 import java.util.Optional;
 
 /**
- * 온라인 앱이 대상 컬럼을 보호하는 방식(DEC-OPS-308). mapping 의 {@code encrypt} 값이 이 id 다.
+ * 온라인 앱이 대상 컬럼을 보호하는 방식. mapping 의 {@code encrypt} 값이 이 id 다.
  *
  * <p>{@code migratable} 이 false 인 방식은 이관 도구가 만들지 않는다. 그 컬럼은 매핑할 수 없고, 온라인 앱에서
  * 다시 만든다(예: MFA 비밀은 사용자가 다시 등록한다).

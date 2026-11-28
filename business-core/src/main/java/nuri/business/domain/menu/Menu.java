@@ -27,7 +27,7 @@ public class Menu extends BaseEntity {
     @Column(nullable = false, length = 100)
     private String menuNm;
 
-    // [2026-10-05] 레거시 연결 프로그램 컬럼(prgrm_file_nm)은 V2_127 이 외래 키·프로그램 원장과 함께 지웠다(DEC-OPS-231).
+    // [2026-10-05] 레거시 연결 프로그램 컬럼(prgrm_file_nm)은 V2_127 이 외래 키·프로그램 원장과 함께 지웠다.
 
     @Column(name = "up_menu_sn")
     private Long upMenuSn;

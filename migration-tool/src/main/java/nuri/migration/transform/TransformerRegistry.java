@@ -61,7 +61,7 @@ public class TransformerRegistry {
                 v -> v == null ? null : LocalDate.parse(v.toString().trim(), DateTimeFormatter.ISO_LOCAL_DATE));
         registerBuiltin("timestamp", "builtin:timestamp:iso-local-date-time:v1",
                 TransformerRegistry::parseTimestamp);
-        // [2026-10-13 DEC-OPS-309] type: date 는 자정이 아닌 시각을 거부한다. 시각을 버리는 것이 의도일 때만
+        // type: date 는 자정이 아닌 시각을 거부한다. 시각을 버리는 것이 의도일 때만
         //   이 변환기로 밝힌다 — 선택한 변환기는 실행 계약 digest 에 결속돼 승인 대상이 된다.
         // [ADR-0029 L3a-1] v2 는 ymd8 의 입력을 더 받고 자리표시 날짜를 거부한다. 계약 id 가 바뀌어 v1 로 승인한 plan 은
         //   다시 승인해야 한다.

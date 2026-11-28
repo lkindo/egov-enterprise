@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * PostgreSQL 이 아닌 대상(H2)의 시퀀스 판정 경계(DEC-OPS-306). 카탈로그 경로는
+ * PostgreSQL 이 아닌 대상(H2)의 시퀀스 판정 경계. 카탈로그 경로는
  * {@code EtlSequenceResetPostgresIntegrationTest} 가 실제 PostgreSQL 로 검증한다.
  */
 class TargetSequenceSynchronizerTest {

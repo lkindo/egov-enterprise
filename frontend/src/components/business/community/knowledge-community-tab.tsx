@@ -12,7 +12,7 @@ import { CommunityManageDialog } from './CommunityManageDialog';
 
 /**
  * 지식 허브의 커뮤니티 탭 머리 동작(커뮤니티 소유, 허브 분해 H2). 커뮤니티를 찾고 가입하는 목록 화면으로 가는 길은 누구에게나,
- * 커뮤니티 생성·수정·폐쇄 대화상자는 COMMUNITY_READ_ALL 보유자에게만 보인다(DEC-OPS-037). 대화상자는 열릴 때만 마운트한다 —
+ * 커뮤니티 생성·수정·폐쇄 대화상자는 COMMUNITY_READ_ALL 보유자에게만 보인다. 대화상자는 열릴 때만 마운트한다 —
  * 닫으면 폼·선택 상태가 함께 버려지고, 대화상자의 조회 훅이 허브 렌더에 끼지 않는다.
  */
 export function KnowledgeCommunityActions() {

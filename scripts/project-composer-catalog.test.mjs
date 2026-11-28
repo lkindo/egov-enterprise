@@ -163,9 +163,9 @@ test('a declared tab menu must match an active menu row of an existing screen', 
 test('all producer domains and tables have one verified ownership or an explicit shared contract', () => {
   const expectedDomains = Object.keys(modules.declarations.features).sort();
   assert.deepEqual(catalog.capabilities.map(capability => capability.id), expectedDomains);
-  // 통계는 고를 수 있는 기능이 아니라 core 다(Phase 0c). 게시물·자료 이용 화면은 게시판이 소유한다. 기능 분할은 DEC-OPS-273 이다.
+  // 통계는 고를 수 있는 기능이 아니라 core 다(Phase 0c). 게시물·자료 이용 화면은 게시판이 소유한다.
   // [2026-10-19] 쓰임이 없던 인터넷 서비스 안내(isg)를 퇴역했다 — 남는 물리 테이블 tb_intrn_svc 는 core 가 소유한다.
-  // 기능 수는 위의 정확한 집합 대조가 기능 선언(config/modules)에서 얻는다 — 수를 따로 적지 않는다(DEC-OPS-340).
+  // 기능 수는 위의 정확한 집합 대조가 기능 선언(config/modules)에서 얻는다 — 수를 따로 적지 않는다.
   assert.ok(!catalog.capabilities.some(capability => capability.id === 'stats'));
   assert.ok(!catalog.capabilities.some(capability => capability.id === 'isg'));
   assert.ok(catalog.core.tables.includes('tb_intrn_svc'));
@@ -207,7 +207,7 @@ test('new undeclared domain, table and UI ownership become visible failures', t 
   writeFileSync(board, original);
   // [11단계 C7] v1 pack 의 우산 디렉터리(removePaths)와 그 안의 파일이 기능 규칙에 덮이는지 보던 검사('no capability refinement')는
   //   우산과 함께 걷었다. 시작 구성도 직접 선택과 같은 기능 규칙으로 지우므로(C2) 둘이 갈라질 우산이 없다. 기능이 선언하지 않은
-  //   화면 파일은 core 이고 모든 구성에 남는다 — 그 파일이 빠진 기능을 부르면 생성기의 연쇄 제거와 화면 생존 대조(DEC-OPS-265)가 잡는다.
+  //   화면 파일은 core 이고 모든 구성에 남는다 — 그 파일이 빠진 기능을 부르면 생성기의 연쇄 제거와 화면 생존 대조(reusable-page-survival.mjs)가 잡는다.
   const unowned = join(root, 'frontend/src/app/admin/operation/UnknownFeature.tsx');
   writeFileSync(unowned, 'export default function Feature() { return null; }');
   const withUnowned = loadProjectComposerCatalog(root);
@@ -216,7 +216,7 @@ test('new undeclared domain, table and UI ownership become visible failures', t 
 });
 
 /*
- * 나눈 기능의 권한 도메인은 각각 정확히 한 선택 기능에 있고 core 필수 권한으로 넘어가지 않는다(H3, DEC-OPS-273).
+ * 나눈 기능의 권한 도메인은 각각 정확히 한 선택 기능에 있고 core 필수 권한으로 넘어가지 않는다(H3).
  * 카탈로그는 기능 파일(owns.permissionDomains)이 주장하지 않은 권한 도메인을 core 필수 권한으로 본다 — 도메인을 빠뜨려도 적재는 실패하지 않으므로
  * 이 단언이 없으면 행사·포상 권한이 모든 구성에 조용히 남는다.
  */
@@ -234,7 +234,7 @@ test('split capabilities keep each permission domain in exactly one optional cap
 });
 
 /*
- * 시연 화면은 프런트 전용 기능이다(DEC-OPS-273). 기능 파일의 backend.frontendOnly 인 기능만 소스 없이 적재되고,
+ * 시연 화면은 프런트 전용 기능이다. 기능 파일의 backend.frontendOnly 인 기능만 소스 없이 적재되고,
  * 그 표지가 서랍이 되지 않도록 소스·테이블을 가진 기능에 붙이면 실패한다. 표지를 다른 자리가 선언하는 경우(v1 의
  * 다른 pack)는 기능 파일이 자기 자신만 선언하므로 생길 수 없다. 권한은 화면 진입·기존 배정 호환용으로 가질 수 있다.
  * WORKFLOW_READ는 ADR-0049로 퇴역한 목업의 호환 코드다. 아래 시험은 이 코드가 서버 인가에 쓰이지 않는지 대조한다.
@@ -311,7 +311,7 @@ test('domain support is owned and fingerprinted with its consumer', t => {
 
 /*
  * 다른 기능 디렉터리의 지원 파일 선언은 소비 기능이 그 기능을 요구한다는 간선이 된다. 실례(커뮤니티가 쓰던 템플릿 배정 구현)는
- * DEC-OPS-280 에서 포트가 되어 사라졌으므로 합성 선언으로 본다. 그 쌍에는 사용자 문장이 없어, 간선이 계산되면 문장 대조가 붉다.
+ * 포트가 되어 사라졌으므로 합성 선언으로 본다. 그 쌍에는 사용자 문장이 없어, 간선이 계산되면 문장 대조가 붉다.
  */
 test('a support file in another feature directory becomes a requires edge of its consumer', t => {
   const root = fixture(t);
@@ -388,7 +388,7 @@ test('registration-only cleanup listeners must still exist and an api-server sou
     'public void onUserDeletion(UserDeletionEvent event)', 'public void onUserDeletion(RetiredCleanupEvent event)');
   assert.throws(() => loadProjectComposerCatalog(root), /registration-only event has no publisher and listener: core -> addressbook via UserDeletionEvent/);
 
-  // 소유 디렉터리 없이 두 기능을 참조하는 api-server 파일은 이벤트 소유 판정 전에 간선 판정(DEC-OPS-280)이 거부한다 — 어느 기능이
+  // 소유 디렉터리 없이 두 기능을 참조하는 api-server 파일은 이벤트 소유 판정 전에 간선 판정이 거부한다 — 어느 기능이
   // 그 파일을 요구하는지 정할 수 없다. 이벤트 소유의 모호성 자체는 아래 sourceOwner 단위 시험이 본다.
   const ambiguous = fixture(t);
   const probe = 'api-server/src/main/java/nuri/api/ProbePublisher.java';
@@ -399,7 +399,7 @@ test('registration-only cleanup listeners must still exist and an api-server sou
 });
 
 /*
- * api-server 컨트롤러의 기능 결합(DEC-OPS-280). 생성기는 지운 기능의 타입을 참조하는 api-server 파일을 연쇄로 지운다. 업무 앱만 세면
+ * api-server 컨트롤러의 기능 결합. 생성기는 지운 기능의 타입을 참조하는 api-server 파일을 연쇄로 지운다. 업무 앱만 세면
  * 커뮤니티 사용자 API(게시판 목록·가입·탈퇴)가 게시판 참조로 지워지는 결합이 간선에 없어, 다른 간선이 빠지는 순간 커뮤니티만 고른
  * 생성물이 그 API 없이 생성·검증을 통과한다. 디렉터리 소유 기능이 나머지 참조 기능을 요구한다고 센다.
  */
@@ -507,7 +507,7 @@ test('event-source ownership follows support declarations, the module and the do
   assert.equal(owner('api-server/src/main/java/nuri/api/C.java', 'import nuri.business.service.system.S; import nuri.business.service.board.B;'), 'system');
   assert.throws(() => owner('api-server/src/main/java/nuri/api/D.java', 'import nuri.business.service.mail.M; import nuri.business.service.note.N;'),
     /Event source ownership is ambiguous/);
-  // api-server 파일은 참조한 기능 가운데 디렉터리 소유 기능이 소유자다(DEC-OPS-280) — 카탈로그 간선과 같은 판정이다.
+  // api-server 파일은 참조한 기능 가운데 디렉터리 소유 기능이 소유자다 — 카탈로그 간선과 같은 판정이다.
   //   폐포만 보면 서로 끌어오는 게시판·댓글 가운데 정렬 첫째(게시판)가 되어, 댓글 컨트롤러가 게시판 소유로 잘못 셌다.
   assert.equal(owner('api-server/src/main/java/nuri/api/controller/business/comment/E.java', 'import nuri.business.service.comment.C; import nuri.business.service.board.B;'), 'comment');
   assert.equal(owner('api-server/src/main/java/nuri/api/controller/business/mail/F.java', 'import nuri.business.service.mail.M; import nuri.business.service.note.N;'), 'mail');
@@ -597,7 +597,7 @@ test('every computed Java port connection is an integration or a registration-on
     'core>board (PostStatisticsContributor)', 'core>cms (AttachmentSourceContributor)', 'core>comment (LoginIdReferenceContributor)',
     'core>community (CommunityBoardAccessPort)', 'core>informalsanction (AttachmentSourceContributor)',
     'core>informalsanction (CommonCodeUsageContributor)',
-    // [2026-11-25] 결재 결과의 문자·메일 요청이 영속 작업이 됐다(SanctionExternalNotificationWorkHandler, DEC-OPS-429).
+    // [2026-11-25] 결재 결과의 문자·메일 요청이 영속 작업이 됐다(SanctionExternalNotificationWorkHandler).
     'core>informalsanction (DurableWorkHandler)',
     'core>mail (AttachmentSourceContributor)', 'core>mail (DurableWorkHandler)', 'core>mail (LoginIdReferenceContributor)',
     'core>memoreport (AttachmentSourceContributor)', 'core>memoreport (LoginIdReferenceContributor)',
@@ -704,7 +704,7 @@ test('every slot contribution is classified exactly once: an integration it evid
 });
 
 /*
- * 기여 분류의 소스 대조(GAP-COMPOSE-001, DEC-OPS-353). 기여를 값으로 읽는 다른 기능의 화면이 있으면 그 기여는 registrationOnly 일 수 없고,
+ * 기여 분류의 소스 대조(GAP-COMPOSE-001). 기여를 값으로 읽는 다른 기능의 화면이 있으면 그 기여는 registrationOnly 일 수 없고,
  * 읽는 기능 → 기여 기능의 연동이 그 기여를 anchor 나 contributions 로 덮어야 한다. 반대로 기여를 덮는 연동의 from 기능은 reader 여야 한다.
  */
 test('a contribution that another feature screen reads as a value is an integration, never a registration-only entry', () => {
@@ -720,7 +720,7 @@ test('a contribution that another feature screen reads as a value is an integrat
   const { contributions: _covered, ...uncovered } = edge;
   // 올바른 선언: 읽는 기능의 연동이 기여를 덮는다.
   assert.equal(resolveIntegrations({ ...base, declared: [edge], registrationOnlyContributions: [], slotReaders: readers }).length, 1);
-  // 틀린 선언 ①: 읽는 화면이 있는데 registrationOnly 로 적었다(DEC-OPS-327 이 사람의 검토로 잡았던 실수).
+  // 틀린 선언 ①: 읽는 화면이 있는데 registrationOnly 로 적었다(사람의 검토로 잡았던 실수).
   assert.throws(() => resolveIntegrations({ ...base, declared: [], registrationOnlyContributions: registered, slotReaders: readers }),
     /slot contribution is read by another feature but classified registration-only: frontend\/src\/extensions\/notification\/delivery-channels\.ts \(read by informalsanction through frontend\/src\/lib\/delivery-channels\.ts: src\/app\/approvals\/ApprovalHubClient\.tsx\)/);
   // 틀린 선언 ②: 연동은 있지만 그 기여를 덮지 않는다.
@@ -827,7 +827,7 @@ test('every dependency edge carries one Korean sentence per feature pair and the
   const board = catalog.capabilities.find(capability => capability.id === 'board').requires.filter(edge => edge.domain === 'comment');
   assert.deepEqual(board.map(edge => edge.kind).sort(), ['java', 'manifest']);
   assert.equal(new Set(board.map(edge => edge.userReason)).size, 1);
-  // 근거 없는 묶음 간선은 걷었다(DEC-OPS-272). 스크랩·행사는 코드로 게시판·결재를 요구하지만 그 반대는 없다.
+  // 근거 없는 묶음 간선은 걷었다. 스크랩·행사는 코드로 게시판·결재를 요구하지만 그 반대는 없다.
   const requires = (from, to) => catalog.capabilities.find(capability => capability.id === from).requires.filter(edge => edge.domain === to).map(edge => edge.kind).sort();
   assert.deepEqual(requires('scrap', 'board'), ['java']);
   assert.deepEqual(requires('reward', 'informalsanction'), ['java']);

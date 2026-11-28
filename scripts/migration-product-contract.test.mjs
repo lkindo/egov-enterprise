@@ -78,7 +78,7 @@ test('standalone migration export retains independent verification and clears in
   assert.equal(readFileSync(resolve(generatedRoot, 'db_columns.json'), 'utf8'),
     readFileSync(resolve(root, 'db_columns.json'), 'utf8'),
     'default standalone export includes upstream db_columns.json for target standard validation');
-  // 이관 문서는 이 제품으로 나간다(DEC-OPS-428). 기대값은 이 시험이 따로 든다 — 생성기의 목록을 기대값으로 쓰면 목록에서 한 줄을 빼도 통과한다.
+  // 이관 문서는 이 제품으로 나간다. 기대값은 이 시험이 따로 든다 — 생성기의 목록을 기대값으로 쓰면 목록에서 한 줄을 빼도 통과한다.
   // 생성 애플리케이션 프로젝트에서 뺀 이관 문서(이관 제거 원장)는 여기 실려야 한다. 작업공간 실행 안내만 예외다 — 그 도구는 원본 저장소에서만 돈다.
   const workspaceGuide = 'docs/03-guides/migration-workspace-guide.md';
   const removedFromApplications = readMigrationAssetLedger(root).assets.filter(asset => asset.startsWith('docs/'));

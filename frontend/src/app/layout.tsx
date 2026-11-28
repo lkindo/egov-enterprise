@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 // [2026-11-15] 본문 글꼴 Nuri Sans — Pretendard 가변 글꼴을 글자 범위별 조각으로 나눈 OFL 수정본(scripts/fonts/build-nuri-sans.py).
 //   한글 전체를 담은 2MB 한 벌은 모든 화면이 받아 첫 방문이 느렸다(Lighthouse 모의 첫 그림 11초). 브라우저는 unicode-range 가
 //   화면 글자와 겹치는 조각만 받는다 — 로그인은 기본 라틴·화면 문구 음절 세 조각(185KB)이다. next/font/local 은
-//   unicode-range 를 지원하지 않아 @font-face 를 생성 CSS 로 둔다. 미리 불러오지 않고(DEC-OPS-191) font-display 는 optional 이다 —
+//   unicode-range 를 지원하지 않아 @font-face 를 생성 CSS 로 둔다. 미리 불러오지 않고 font-display 는 optional 이다 —
 //   느린 첫 방문은 대체 글꼴을 유지해 늦은 글꼴 전환을 막고, 받은 조각은 다음 방문에 쓴다.
 import './fonts/nuri-sans.css';
 import './globals.css';
@@ -119,7 +119,7 @@ export default async function RootLayout({
   // 브랜드 프로필은 배포 단위 서버 설정이다 — allowlist 검증을 거쳐 <html> 한 곳에만 배선한다
   // (라우트별 배정은 ADR-0004 금지, 미설정 시 premium). theme-token-contract 가 이 배선을 강제한다.
   const brandTheme = resolveBrandTheme(process.env.BRAND_THEME);
-  // 밀도 축은 브랜드와 직교하는 배포 단위 서버 설정이다(D1, DEC-OPS-015) — 같은 규칙으로
+  // 밀도 축은 브랜드와 직교하는 배포 단위 서버 설정이다(D1) — 같은 규칙으로
   // allowlist 검증 뒤 <html> 한 곳에만 배선한다(미설정 시 comfortable = 렌더링 무변경).
   const density = resolveDensity(process.env.UI_DENSITY);
   // [2026-11-26 ADR-0063] 화면 로케일은 쿠키로 고르고 <html lang> 과 카탈로그가 같은 값을 쓴다. 미번역 화면 영역은 ApplicationFrame 이 ko 로 다시 감싼다.

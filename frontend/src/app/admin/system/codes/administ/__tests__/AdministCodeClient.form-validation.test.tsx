@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 // 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 폼 검증 계약이 대상이라 행정 구역 코드 쓰기 권한을 모두 가진 관리자로 렌더한다.
-// 이 파일은 core 화면만 읽는다. 배너·팝업 폼 계약은 홍보 기능 시험(system/banner)에 있다(DEC-OPS-273).
+// 이 파일은 core 화면만 읽는다. 배너·팝업 폼 계약은 홍보 기능 시험(system/banner)에 있다.
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
     user: {

@@ -455,7 +455,7 @@ class ReconciliationPostgresIntegrationTest {
     }
 
     /**
-     * {@code NOT VALID} 로 더한 FK(DEC-OPS-106)도 RI 트리거가 이번 run 의 쓰기를 검사하므로 증명한다. 그 전부터 있던 고아는
+     * {@code NOT VALID} 로 더한 FK도 RI 트리거가 이번 run 의 쓰기를 검사하므로 증명한다. 그 전부터 있던 고아는
      * 검사하지 않았다는 메모만 남기고, 이번 run 이 쓰지 않은 그 행 때문에 load 가 실패하지 않는다.
      */
     @Test
@@ -738,7 +738,7 @@ class ReconciliationPostgresIntegrationTest {
     }
 
     /**
-     * 사용자 결정 L4-P2(DEC-OPS-325): 원장이 확정한 코드 컬럼에 대조할 원천(쓰기 검증 바인딩·읽을 수 있는 메타 허용값)이 없으면
+     * 사용자 결정 L4-P2: 원장이 확정한 코드 컬럼에 대조할 원천(쓰기 검증 바인딩·읽을 수 있는 메타 허용값)이 없으면
      * load 는 지나가고 원장 행 id 를 붙인 UNRECONCILED 로 남긴다 — 컷오버 전에 업무 소유자가 확인·서명한다. 허용값을 읽을 수
      * 있으면 그 밖의 코드(앞 run 이 남긴 행 포함)가 load 를 실패시킨다.
      */

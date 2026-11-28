@@ -19,7 +19,7 @@ import {
 } from './e2e-shard-plan.mjs';
 
 test('a pattern gallery edit selects only the shell and quality consumers, and a new sample file stays full', () => {
-  // [2026-10-24 DEC-OPS-382] 갤러리는 axe·반응형 검사가 방문하는 정적 표본이다 — 업무 journey 는 그 화면에 닿지 않는다.
+  // 갤러리는 axe·반응형 검사가 방문하는 정적 표본이다 — 업무 journey 는 그 화면에 닿지 않는다.
   const edit = buildImpactShadowPlan([{ status: 'M', path: 'frontend/src/app/admin/patterns/PatternGalleryClient.tsx' }]);
   assert.equal(edit.fullFallback, false, edit.reasons.join('; '));
   assert.ok(edit.selectedSpecs.includes('quality/route-accessibility.spec.ts'));

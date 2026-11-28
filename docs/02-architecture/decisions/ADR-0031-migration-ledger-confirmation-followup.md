@@ -3,7 +3,7 @@
 - 상태: Accepted
 - 기록일: 2026-10-17
 - 기존 결정일: 2026-10-14~15
-- 승인 근거: [DEC-OPS-310](../../archived/operational-decisions-history.md#dec-ops-310)의 2026-10-14 사용자 승인, 2026-08-23 결정 위임과 2026-10-14 L3 진행 지시, [DEC-OPS-317](../../archived/operational-decisions-history.md#dec-ops-317)의 U1·U3 사전 승인, [319](../../archived/operational-decisions-history.md#dec-ops-319)의 분할 구현·PR 통합 결정, [325](../../archived/operational-decisions-history.md#dec-ops-325)의 L4-P2 사용자 결정. 2026-10-17 문서 정리 요청으로 이 결정들을 승격한다.
+- 승인 근거: 2026-10-14 사용자 승인(쓰기 단계 실패의 chunk 단위 중단), 2026-08-23 결정 위임과 2026-10-14 L3 진행 지시, 2026-10-14 U1·U3 사전 승인, 2026-10-15 분할 구현·PR 통합 결정(사용자의 시간 단축 요청), 2026-10-15 의 L4-P2 사용자 결정. 2026-10-17 문서 정리 요청으로 이 결정들을 승격한다.
 - 대체: [ADR-0029](ADR-0029-legacy-standardization-migration.md) 결정 3의 적합률 100%·표준 용어 전제, 결정 8의 쓰기 실패 처리 적용 시점과 실행 단계 표의 L3 PR 경계. 결정 7의 제어 테이블 변경은 기존 승인 안에서 구현한 좁은 범위를 명시한다.
 - 관련: [이관 도구 설계](../legacy-migration-tool-design.md)(결정 4 가 말하는 예외 격리의 현행 제한은 [예외 행 격리](../legacy-migration-tool-design.md#예외-행-격리)), [복구 런북](../../04-operations/migration-recovery-runbook.md).
 

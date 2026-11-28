@@ -87,7 +87,7 @@ public class OpenApiConfig {
      * 맞춘다. 스펙의 {@code page}·{@code size} 는 목록 연산에만 있다(PageableConstructionLinterTest 가 스펙으로 확인).
      *
      * <p>정렬({@code sort})은 {@link nuri.api.support.SortableBy} 가 붙은 {@code Pageable}·{@code Sort} 에만 싣고 허용 속성을 설명에 적는다 —
-     * 표시가 없거나 {@link nuri.api.support.UnsortedPageable} 이면 서버가 정렬을 받지 않으므로 뺀다(DEC-OPS-433). 받지 않는 파라미터를
+     * 표시가 없거나 {@link nuri.api.support.UnsortedPageable} 이면 서버가 정렬을 받지 않으므로 뺀다. 받지 않는 파라미터를
      * 광고하지 않는다.
      */
     @Bean
@@ -164,7 +164,7 @@ public class OpenApiConfig {
      *   <li>{@code 401}·{@code 403} — <b>operation binding에서 PUBLIC이 아닌</b> method/path만. 공개 경로는
      *       미인증으로 401 을 내지 않으므로 붙이면 오히려 틀린 문서가 된다.</li>
      *   <li>{@code security: []} — <b>PUBLIC</b> 연산은 빈 보안 요구로 전역 {@code bearerAuth} 를 지운다(2026-10-24
-     *       DEC-OPS-382 ⑦). 그대로 두면 공개 연산을 토큰이 필요한 연산으로 광고해 생성 클라이언트·API 스캐너가 틀리게 읽는다.
+     *       그대로 두면 공개 연산을 토큰이 필요한 연산으로 광고해 생성 클라이언트·API 스캐너가 틀리게 읽는다.
      *       판정은 401·403 과 같은 operation binding 이다.</li>
      *   <li>{@code 404} — <b>경로 변수를 가진</b> 오퍼레이션만. 식별자로 조회하지 않는 목록 API 에
      *       404 를 광고할 이유가 없다.</li>

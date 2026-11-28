@@ -6,7 +6,7 @@ import { useSidebarCollapsed } from '@/lib/layout/use-sidebar-collapsed';
 import { SIDEBAR_CONTENT_ID, SIDEBAR_TOGGLE_LABEL } from '@/lib/layout/sidebar-collapse-script';
 
 /**
- * 넓은 화면(lg 이상)의 사이드바 접기·펼치기 — 사이드바 오른쪽 경계선에 반쯤 걸친 원형 아이콘 단추 하나(2026-10-05 DEC-OPS-228).
+ * 넓은 화면(lg 이상)의 사이드바 접기·펼치기 — 사이드바 오른쪽 경계선에 반쯤 걸친 원형 아이콘 단추 하나(2026-10-05).
  *
  * 사용자 결정: 머리글 로고 옆 아이콘은 보지 못했고, 사이드바 맨 위 글자 단추·접힘 막대의 '펼치기'보다 경계선의 아이콘이
  * 직관적이다 — 접기 단추는 이것 하나만 남긴다. 그래서 다음을 지킨다.

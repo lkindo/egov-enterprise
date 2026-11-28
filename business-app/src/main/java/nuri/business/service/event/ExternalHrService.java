@@ -92,7 +92,7 @@ public class ExternalHrService {
     }
 
     /**
-     * 외부인사 수정 — 식별자(evntSn·otsdHrId)는 바꾸지 않는다(2026-09-05 DEC-OPS-036).
+     * 외부인사 수정 — 식별자(evntSn·otsdHrId)는 바꾸지 않는다.
      * 등록과 같은 ADMIN/SYSTEM 서비스 경계를 지나며, 수정자는 요청 본문이 아니라 인증 주체에서 fail-closed 로
      * 해석한다({@link #currentLoginId()}) — 클라이언트가 스스로를 다른 사람이라 주장할 수 없다.
      */
@@ -130,7 +130,7 @@ public class ExternalHrService {
     /**
      * 값이 있을 때의 형식만 본다(2026-11-14). 화면(ExternalHrClient)은 이메일 형식과 전화번호 숫자를 검사하지만 서버는 길이만 봐서,
      * API·이관으로 들어온 값은 형식이 틀린 채 저장됐다. 필수 여부는 강제하지 않는다 — 최소 필드만 가진 행도 고칠 수 있어야 한다는
-     * 결정(DEC-OPS-045)을 지킨다.
+     * 규칙을 지킨다(그 필수는 서버 DTO·엔티티·물리 컬럼 어디에도 없다).
      */
     private static void requireContactFormats(ExternalHrDto dto) {
         if (filled(dto.getBrdtYmd())) {

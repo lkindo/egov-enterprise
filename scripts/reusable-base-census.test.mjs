@@ -203,7 +203,7 @@ test('declared table and sequence counts follow the measured source schema snaps
 });
 
 /*
- * 프런트 전용 기능(DEC-OPS-273): 시연 화면은 business-app 소스 없이 기능 파일의 backend.frontendOnly 로 둔다. 표지가 서랍이 되지
+ * 프런트 전용 기능: 시연 화면은 business-app 소스 없이 기능 파일의 backend.frontendOnly 로 둔다. 표지가 서랍이 되지
  * 않도록 표지를 걷거나, 표지가 있는 기능에 main·test 소스가 생기면 붉다.
  */
 test('frontend-only features are accepted without source and refused in every other direction', () => {

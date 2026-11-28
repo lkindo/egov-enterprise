@@ -24,7 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * [DEC-OPS-010] 설문 별칭의 인가 — 열람은 일반 사용자에게 열리고 관리 뮤테이션은 막힌다.
+ * 설문 별칭의 인가 — 열람은 일반 사용자에게 열리고 관리 뮤테이션은 막힌다.
  *
  * <p>[2026-10-10 Phase 2 D6] 종전에는 core 보안 테스트({@link SecurityAuthorityAccessControlTest}) 안에 URL 문자열로만
  * 있어, 설문이 없는 core·collaboration 생성물에서 404 로 처음부터 붉었다. 별칭 경로를 컨트롤러의 매핑에서 읽으므로

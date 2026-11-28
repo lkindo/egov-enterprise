@@ -118,7 +118,7 @@ public record BoardDto(
     Boolean recommended,
 
     // [2026-10-23 ADR-0040 결정 3] 서버가 오늘(Asia/Seoul) 기준으로 판정한 게시 상태 — 화면은 날짜를 다시 계산하지 않는다
-    //   (DEC-OPS-140). 게시판 목록·상세에서만 싣고, 그 밖의 경로(통합 검색·공개 FAQ)는 null 이다.
+    //   (서버 판정 그대로 그린다). 게시판 목록·상세에서만 싣고, 그 밖의 경로(통합 검색·공개 FAQ)는 null 이다.
     @Schema(description = "게시 상태(서버 판정, Asia/Seoul 오늘 기준) — SCHEDULED 시작일 전·POSTING 게시 중·ENDED 종료일 지남. "
             + "게시판 목록·상세에서만 싣고 그 밖은 null", nullable = true, types = {"string", "null"},
             accessMode = Schema.AccessMode.READ_ONLY)
@@ -132,7 +132,7 @@ public record BoardDto(
     Integer version,
 
     // [ADR-0040 결정 5] 서버가 오늘(Asia/Seoul) 기준으로 판정한 '지금 목록 맨 위에 고정 중' 여부 — 고정 표시가 있어도 종료일이 지났으면
-    //   false 다. 화면은 날짜를 다시 계산하지 않는다(DEC-OPS-140). 게시판 목록·상세에서만 싣고 그 밖은 null 이다.
+    //   false 다. 화면은 날짜를 다시 계산하지 않는다. 게시판 목록·상세에서만 싣고 그 밖은 null 이다.
     @Schema(description = "지금 게시판 목록 맨 위에 고정 중인지(서버 판정, Asia/Seoul 오늘 기준). 게시판 목록·상세에서만 싣고 그 밖은 null",
             nullable = true, types = {"boolean", "null"}, accessMode = Schema.AccessMode.READ_ONLY)
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)

@@ -156,7 +156,7 @@ describe('BoardListClient like pending contract', () => {
   });
 
   /*
-    [2026-10-23 ADR-0040 결정 6·DEC-OPS-185] 추천 단추는 추천 권한(BOARD_LIKE)이 있고 게시판이 사용 중이며 추천을 받을 때만 연다.
+    [2026-10-23 ADR-0040 결정 6] 추천 단추는 추천 권한(BOARD_LIKE)이 있고 게시판이 사용 중이며 추천을 받을 때만 연다.
     템플릿은 거짓이면 수만 보인다(BoardTemplates.like.test). 단추가 없는데 남은 경로로 요청이 나가지 않는 것도 본다.
   */
   it('추천 권한이 있고 사용 중이며 추천을 받는 게시판이면 추천을 연다', async () => {

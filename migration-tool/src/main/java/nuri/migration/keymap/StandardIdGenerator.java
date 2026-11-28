@@ -9,9 +9,9 @@ import java.util.UUID;
  * <p>온라인 앱의 {@code IdGenerationUtil.generateId(prefix, length)}(foundation)와 같은 형식을 만든다 —
  * 접두사를 그대로 앞에 두고, UUID 를 하이픈 없는 hex 로 펼쳐 {@code length} 자리로 자른 뒤 대문자로 쓴다.
  * 알파벳은 {@code [0-9A-F]} 이고 {@code length} 는 1..32 다. migration-tool 은 실행 시 foundation 에
- * 의존하지 않으므로(DEC-OPS-005, build.gradle: "foundation 미의존 = lean") 여기서 독립 구현하고, 두 구현이
+ * 의존하지 않으므로(build.gradle: "foundation 미의존 = lean") 여기서 독립 구현하고, 두 구현이
  * 같은 형식을 만드는지는 시험 범위의 계약 시험({@code StandardIdGeneratorTest})이 foundation 원본을 직접
- * 컴파일해 대조한다(DEC-OPS-306). 2026-10-13 까지는 소문자 hex 를 만들어 주석의 "동일한 형태"가 사실이 아니었다.
+ * 컴파일해 대조한다. 2026-10-13 까지는 소문자 hex 를 만들어 주석의 "동일한 형태"가 사실이 아니었다.
  *
  * <p>UUID 는 비결정적이라 레거시 키에서 재도출 불가 — 그래서 {@link KeyMapRegistry}가 레거시키→신규키 대응을
  * 반드시 영속한다.

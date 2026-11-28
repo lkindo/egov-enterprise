@@ -12,7 +12,7 @@ const harness = vi.hoisted(() => ({
   permissions: ['SCHEDULE_CREATE'] as string[],
 }));
 
-// [2026-11-24] 일정 등록 단추는 등록 기능 권한이 있어야 보인다(DEC-OPS-185) — 기본은 권한을 쥔 주체다.
+// [2026-11-24] 일정 등록 단추는 등록 기능 권한이 있어야 보인다 — 기본은 권한을 쥔 주체다.
 vi.mock('@/contexts/AuthContext', () => {
   const auth = () => ({ user: { role: 'ROLE_USER', permissions: harness.permissions, authorizationVersion: 'v1' } });
   return { useAuth: auth, useOptionalAuth: auth };
@@ -25,7 +25,7 @@ vi.mock('@/services/business/schedule/deptScheduleService', () => ({
   deleteDeptSchedule: harness.deleteDeptSchedule,
 }));
 
-// [2026-09-06 DEC-OPS-038] 네이티브 confirm → useConfirm 모달(모듈 mock).
+// 네이티브 confirm → useConfirm 모달(모듈 mock).
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => harness.confirm }));
 vi.mock('@/app/components/ui/toast', () => ({
   useToast: () => ({ toast: vi.fn(), error: harness.toastError, success: vi.fn() }),

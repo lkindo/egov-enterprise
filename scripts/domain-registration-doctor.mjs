@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 새 업무 기능의 등록 지점을 점검한다 — 읽기 전용(DEC-OPS-382).
+ * 새 업무 기능의 등록 지점을 점검한다 — 읽기 전용.
  *
  * 새 기능 하나는 소스 밖에서도 여러 원장·생성물에 등록돼야 한다(cms 기능 f370d969c 는 127파일 가운데 수십 개가 등록·원장·
  * 생성물이었다). 빠진 등록은 push 뒤 게이트에서야 드러난다. 이 도구는 빠진 지점을 원장 경로와 함께 보이고, 지점마다
@@ -103,7 +103,7 @@ export function loadRegistrationInputs(featureId, root = ROOT) {
   const entityFileCount = entitySources.length;
   const entityTableCount = new Set(entitySources
     .map((source) => source.match(/@Table\s*\(\s*name\s*=\s*"([^"]+)"/u)?.[1]?.toLowerCase()).filter(Boolean)).size;
-  // schema-validation 태그 시험은 게이트 원장에 손으로 등록한다(DEC-OPS-371 ②). 태그 판정은 거버넌스 계약과 같은 함수를 쓴다.
+  // schema-validation 태그 시험은 게이트 원장에 손으로 등록한다. 태그 판정은 거버넌스 계약과 같은 함수를 쓴다.
   const schemaGate = readJson(root, 'config/governance/gates.json').gateSets?.find((set) => set.id === SCHEMA_VALIDATION_GATESET);
   const selector = schemaGate?.selector ?? {};
   const schemaValidation = {

@@ -14,14 +14,14 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * 결재 기안 임시저장 요청(2026-10-03 결재 동선 개선 D3, DEC-OPS-219).
+ * 결재 기안 임시저장 요청(2026-10-03 결재 동선 개선 D3).
  *
  * <p>상신 요청({@code ApprovalDraftRequest})과 따로 둔다 — 미완성 기안을 저장하므로 업무 구분·결재선이 없어도 된다.
  * 길이는 {@code tb_ifml_atrz_tmpr_strg} 컬럼(12·256·4000)의 미러다. 결재선은 상신과 같은 단계 모양을 쓰며, 결재자가 없는
  * 단계는 저장하지 않는다(화면이 저장 전에 빼고 알린다). 결재자 자격은 저장할 때 보지 않고 다시 열 때 판정한다.
  *
  * <p>[pack 경계] 컨트롤러는 api-server 에 있지만 이 DTO 는 결재 도메인 패키지에 둔다 — 결재 타입을 참조하지 않는 요청
- * DTO 가 api-server 에 있으면 축소 프로필에 참조처 없이 남는다(DEC-OPS-122 의 메모 지시 DTO 선례).
+ * DTO 가 api-server 에 있으면 축소 프로필에 참조처 없이 남는다(메모 지시 DTO 를 business-app memoreport 에 둔 것과 같은 이유).
  */
 @Data
 @Builder

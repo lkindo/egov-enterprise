@@ -9,7 +9,7 @@
  * [2026-09-20] 업무 화면 문법(docs/02-architecture/work-screen-grammar-catalog.md §3·§4)에 맞춰
  * 장식을 걷고 밀도 토큰으로 이행했다. 이 파일이 지키는 규칙은 셋이다.
  *   - 치수는 토큰에서 온다(--filter-pad·--font-size-body·--control-h-sm). 하드코딩 p-8·text-2xl 을
- *     두지 않는다. 그래야 data-density 축(DEC-OPS-015)이 이 화면을 그대로 관통한다.
+ *     두지 않는다. 그래야 data-density 축이 이 화면을 그대로 관통한다.
  *   - 색은 시맨틱 토큰만 쓴다. ⚠ `--warning-emphasis` 는 이 저장소에 **정의돼 있지 않다** —
  *     `text-warning-emphasis` 를 쓰면 Tailwind 가 클래스를 만들지 않아 색이 조용히 사라진다
  *     (퇴역한 네트워크 관리 화면이 처음 기록한 함정이다). 경고 상태는 배경 틴트로 말한다.

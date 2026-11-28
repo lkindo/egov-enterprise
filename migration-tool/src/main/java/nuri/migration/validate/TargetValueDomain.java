@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
  * 매핑 한 컬럼이 타깃에 쓰는 값의 종류와 선언 한계. 행 값을 보지 않고 매핑 선언과 승인 inventory 의
  * 소스 컬럼 선언만으로 정한다.
  *
- * <p>적용 순서는 ETL 과 같다: const → (source → transform → codemap → type 힌트) → fkRef(DEC-OPS-309).
+ * <p>적용 순서는 ETL 과 같다: const → (source → transform → codemap → type 힌트) → fkRef.
  * const 는 type 힌트 없이 문자열로 바인딩되고, fkRef 는 생성된 표준 ID 문자열로 바뀐다.
  * 등록되었지만 내장이 아닌 변환기는 출력 계약을 그 변환기가 소유하므로 검증하지 않는다(exempt).
  */
@@ -233,7 +233,7 @@ record TargetValueDomain(
     }
 
     /**
-     * 보호 컬럼({@code encrypt})이 실제로 쓰는 값 — 평문이 아니라 Base64 암호문이다(DEC-OPS-308). 평문 길이를
+     * 보호 컬럼({@code encrypt})이 실제로 쓰는 값 — 평문이 아니라 Base64 암호문이다. 평문 길이를
      * 모르면 길이도 모른다.
      */
     TargetValueDomain encrypted() {

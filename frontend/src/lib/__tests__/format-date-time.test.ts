@@ -16,7 +16,7 @@ function inEveryZone(check: () => void) {
 }
 
 /**
- * [2026-09-15 DEC-OPS-100] 시스템 표준 날짜·시각은 'yyyy-MM-dd HH:mm:ss' 다(formatRules.time.dateTimeDisplay).
+ * 시스템 표준 날짜·시각은 'yyyy-MM-dd HH:mm:ss' 다(formatRules.time.dateTimeDisplay).
  * 한 번도 받지 않은 조회의 `dataUpdatedAt` 은 0 이라, 그 값을 1970년 시각으로 그리면 없는 시각을 지어내게 된다.
  */
 describe('toDisplayDateTime', () => {
@@ -48,7 +48,7 @@ describe('todayStorageYmd', () => {
   });
 });
 
-/** 서버의 시각은 한국 표준시다(DEC-OPS-396). 표시는 브라우저 시간대와 무관하다. */
+/** 서버의 시각은 한국 표준시다. 표시는 브라우저 시간대와 무관하다. */
 describe('toSeoulDisplayDateTime', () => {
   it('시간대 표기가 없는 값은 이미 한국 시각이라 그대로 쓴다', () => {
     inEveryZone(() => {

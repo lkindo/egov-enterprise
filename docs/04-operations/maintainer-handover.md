@@ -6,13 +6,13 @@
 
 | 무엇 | 현재 | 정본 |
 |---|---|---|
-| 제품·IA·보안/개인정보 owner | 저장소 소유자 한 사람이 세 역할을 겸한다. 승인 채널은 PR 리뷰다 | [DEC-OPS-013](../archived/operational-decisions-history.md#dec-ops-013) |
-| main 병합 리뷰 정책 | 단독 운영 기간이라 승인 0·code owner 비활성으로 동결했다. 사람이 늘면 이 결정부터 바꾼다 | [DEC-OPS-009](../archived/operational-decisions-history.md#dec-ops-009), [required checks](../../.github/required-checks.json) |
+| 제품·IA·보안/개인정보 owner | 저장소 소유자 한 사람이 세 역할을 겸한다. 승인 채널은 PR 리뷰다 | [IA §13 지명 기록](../01-product/information-architecture.md#13-open-input와-reviewby) |
+| main 병합 리뷰 정책 | 단독 운영 기간이라 승인 0·code owner 비활성으로 동결했다. 사람이 늘면 이 결정부터 바꾼다 | [required checks](../../.github/required-checks.json), [결정 상수](../../scripts/required-checks-contract.mjs) |
 | 사람의 승인이 필요한 작업 | 대량 삭제, 운영·코어 데이터 변경, DB 스키마·인프라 변경, 외부 발행, 강제 push | [AGENTS.md 공통 작업 원칙](../../AGENTS.md#공통-작업-원칙) |
 | 에이전트가 승인 없이 끝내는 범위 | 맡은 작업 브랜치의 PR·required CI·병합·브랜치 정리 | [AGENTS.md 공유 워킹트리와 Git](../../AGENTS.md#공유-워킹트리와-git) |
 | 결정을 기다리는 항목 | 제품·운영 판단이 필요한 열린 결정 | [pending-decisions.md](pending-decisions.md) |
 
-넘겨받는 사람이 둘 이상이면 먼저 정할 것: 세 owner 역할을 누구에게 나눌지, 리뷰 정책(DEC-OPS-009)을 승인 1 이상으로 올릴지, 공유 OCI DB 적용 승인을 누가 할지.
+넘겨받는 사람이 둘 이상이면 먼저 정할 것: 세 owner 역할을 누구에게 나눌지, 리뷰 정책을 승인 1 이상으로 올릴지, 공유 OCI DB 적용 승인을 누가 할지.
 
 ## 2. 정기적으로 도는 것
 
@@ -31,7 +31,7 @@
 
 | 상황 | 할 일 | 정본 |
 |---|---|---|
-| 마이그레이션·엔티티·쿼리·빌드 파일을 바꾼다 | 인증 벤더의 증거가 낡는다(`VENDOR_EVIDENCE_STALE`). 바꾼 것을 모아 한 번에 증거를 다시 기록한다(벤더마다 수십 분). 2026-11-21 부터 PostgreSQL 외 인증을 멈춰 걸리지 않는다([DEC-OPS-422](../archived/operational-decisions-history.md#dec-ops-422)) | [다중 DB 설계 §7](../02-architecture/multi-database-composer-design.md#7-인증과-검증d-9-d-10), [벤더 원장](../../config/db-vendors.json) |
+| 마이그레이션·엔티티·쿼리·빌드 파일을 바꾼다 | 인증 벤더의 증거가 낡는다(`VENDOR_EVIDENCE_STALE`). 바꾼 것을 모아 한 번에 증거를 다시 기록한다(벤더마다 수십 분). 2026-11-21 부터 PostgreSQL 외 인증을 멈춰 걸리지 않는다([중단과 재개](vendor-rerecord-batch.md#인증-중단과-재개)) | [다중 DB 설계 §7](../02-architecture/multi-database-composer-design.md#7-인증과-검증d-9-d-10), [벤더 원장](../../config/db-vendors.json) |
 | 새 Flyway 마이그레이션을 공유 OCI DB 에 적용한다 | 적용마다 승인을 받고 결과를 적용 로그에 남긴다 | [shared-oci-migration-apply-log.md](shared-oci-migration-apply-log.md) |
 | 게이트가 붉은데 원인을 모른다 | 검증 사각지대 런북의 판정 절차를 따른다. 로컬 훅은 빠른 피드백이고 병합 권위는 required CI 다 | [verification-blindspots.md](verification-blindspots.md), [.githooks/README.md](../../.githooks/README.md) |
 | 비밀 키를 바꾼다(JWT·암호화·MFA) | 키 교체 절차와 백업을 따른다 — 잃으면 암호문을 읽지 못한다 | [crypto-key-rotation.md](crypto-key-rotation.md), [mfa-operations.md](mfa-operations.md) |
@@ -49,6 +49,6 @@
 
 ## 5. 한 사람 운영에서 오는 위험
 
-- 리뷰 정책이 승인 0 이다 — 사람의 두 번째 눈은 PR 독립 검토(다른 회사 모델, [DEC-OPS-386](../archived/operational-decisions-history.md#dec-ops-386))와 required CI 뿐이다.
+- 리뷰 정책이 승인 0 이다 — 사람의 두 번째 눈은 PR 독립 검토(다른 회사 모델, [SOP §2.3](../03-guides/orchestration-protocol.md#23-audit-귀속-원칙-및-위임-산출물-직접-재검증))와 required CI 뿐이다.
 - 운영 비밀(키링·배포 자격·외부 서비스 키)의 보관 위치와 복구 수단을 둘 이상이 알고 있어야 한다. 값은 저장소에 두지 않는다.
 - 이 문서가 낡으면 정본 링크가 깨진다 — 문서 링크 검사가 잡는다. 주기·담당이 바뀌면 이 표를 함께 고친다.

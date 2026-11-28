@@ -158,7 +158,7 @@ describe('KnowledgeHubClient accessibility semantics', () => {
   });
 
   /**
-   * [2026-09-15 DEC-OPS-100] 게시판 이용 현황은 불러오는 동안 0 을 쓰지 않는다.
+   * 게시판 이용 현황은 불러오는 동안 0 을 쓰지 않는다.
    * 종전에는 조회 중 상태를 받지 않아 "게시글 수 0 · 누적 조회수 0" 이 먼저 보였다.
    */
   it('게시판 이용 현황은 불러오는 동안 0 이 아니라 불러오는 중을 말한다', () => {
@@ -175,7 +175,7 @@ describe('KnowledgeHubClient accessibility semantics', () => {
   });
 
   /**
-   * [2026-09-15 DEC-OPS-100] 조회 실패 패널은 axios 가 만든 전송 오류 원문을 보이지 않는다.
+   * 조회 실패 패널은 axios 가 만든 전송 오류 원문을 보이지 않는다.
    * 서버가 준 문장이나, axios 오류가 아닌 오류의 문장만 덧붙인다(server-error mustNotImply).
    */
   it('문서 목록 조회 실패 패널은 전송 오류 원문을 보이지 않고 사용자 문장만 보인다', () => {

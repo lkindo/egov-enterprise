@@ -25,7 +25,7 @@ export const UNKNOWN_SCREEN_LABEL = '이름 미확인';
 
 /**
  * 화면 목록 모집단. 생성 목록 순서(경로 코드 포인트 순)를 그대로 쓴다.
- * 시연(라우트 원장 status demo) 화면은 업무 화면이 아니므로 뺀다(DEC-OPS-382) — 목록에는 남아 기존 메뉴의 경로 해석은 그대로다.
+ * 시연(라우트 원장 status demo) 화면은 업무 화면이 아니므로 뺀다 — 목록에는 남아 기존 메뉴의 경로 해석은 그대로다.
  */
 export function listedScreens(registry: readonly ScreenRegistryEntry[] = SCREEN_REGISTRY): ScreenRegistryEntry[] {
   return registry.filter((screen) => !screen.demo && registeredPagePermissions(screen.route) !== null);

@@ -63,7 +63,7 @@ function judgesAdministrativeRole(source: string, fileName: string): boolean {
     BoardDetailClient 가 정확히 그랬다 — 관리자 역할 4종을 담은 Set 을 따로 두고
     원문으로 비교했다. 값은 같았지만 SSOT·proxy 가 흡수하는 대소문자를 흡수하지
     않아, 서버 표기가 흔들리면 **라우트는 열어 주는데 화면에서만 기능이 사라진다**
-    (DEC-OPS-023 ② 가 기록한 조용히 죽는 결함과 같은 방향).
+    (파일 머리가 기록한 게시판 마스터 생성 마법사 결함과 같은 방향).
 
     그래서 "관리자 역할 리터럴을 둘 이상 모아 둔 컬렉션" 자체를 금지한다. 값 하나를
     가진 fixture(role: 'ROLE_ADMIN' 같은 목 응답)는 판정이 아니므로 대상이 아니다.

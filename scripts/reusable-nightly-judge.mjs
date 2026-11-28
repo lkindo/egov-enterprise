@@ -1,5 +1,5 @@
 /**
- * T2 야간 검증의 판정(DEC-OPS-283). 종료 코드가 아니라 작업별 JUnit XML 과 vitest JSON 으로 판정한다.
+ * T2 야간 검증의 판정. 종료 코드가 아니라 작업별 JUnit XML 과 vitest JSON 으로 판정한다.
  * 보고서가 없거나 모집단이 0이면 실패다 — 공집합 통과는 통과가 아니다.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';

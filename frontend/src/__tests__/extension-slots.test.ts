@@ -13,7 +13,7 @@ import type { RecipientAddressBookSource } from '@/types/recipient-address-book'
 
 /**
  * 확장 슬롯 장치(슬롯 단계 PR-4)의 노출·순서 판정. 노출 술어는 라우트 게이트·기능권한과 같은 함수(canPermission·canOpenPage)로
- * 판정한다 — 다른 판정을 두면 버튼은 보이는데 누르면 튕기는 비대칭이 생긴다(DEC-OPS-023 ②).
+ * 판정한다 — 다른 판정을 두면 버튼은 보이는데 누르면 튕기는 비대칭이 생긴다.
  * 생성 레지스트리는 import 하지 않는다 — 레지스트리를 읽는 모듈은 경계 계약의 소비자 표에 있는 것뿐이다. 실제 기여의 노출은 그 소비자의
  * 시험이 본다. 예시 권한은 core 코드(DEPT_READ·USER_READ)다 — 생성물은 권한 목록을 구성 코드로 줄이므로(Phase 2 10단계 10b) 기능의
  * 코드를 쓰면 그 기능이 빠진 구성에서 타입 검사와 판정이 함께 깨진다.

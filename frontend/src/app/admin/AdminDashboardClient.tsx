@@ -79,7 +79,7 @@ const SIGNAL_VIEW: Record<OperationalSignalKind, { title: string; description: s
  *
  * [2026-10-20] ① 보는 사람에게 권한이 있는 조회만 부르고, 권한이 없는 카드는 그리지 않는다 — 종전에는 관리자 홈 권한
  * (DASHBOARD_ADMIN_READ)만 있으면 사용자·권한·시스템 로그 조회를 무조건 불러, 그 권한이 없는 묶음(감사 담당 log-audit-viewer 의
- * 사용자·권한 조회)에 카드가 '조회 실패' 로 보이고 경고까지 떴다(DEC-OPS-152·185 의 '권한으로 보인다' 원칙). 노출일 뿐 인가는 서버가
+ * 사용자·권한 조회)에 카드가 '조회 실패' 로 보이고 경고까지 떴다('권한으로 보인다' 원칙). 노출일 뿐 인가는 서버가
  * 한다(H3). ② 이름을 원천에 맞춘다 — 그 목록은 시스템 로그(tb_sys_log, 4xx 이상 실패 요청)이지 보안 감사가 아니다. 카드 링크는
  * 리다이렉트 스텁(/admin/system/audit) 대신 실제 시스템 로그 화면이다. ③ 운영 신호(실패한 후속 작업·잠긴 계정·오늘 실패 요청)를
  * 서버 요약 하나로 보인다(관측 시각 함께).
@@ -181,7 +181,7 @@ export default function AdminDashboardClient() {
     return list.slice(0, 5).map((log, i) => {
       const entityName = [log.srvcNm, log.methodNm].filter(Boolean).join('.') || '시스템 활동';
 
-      // [2026-09-15 DEC-OPS-100] 서비스·메서드 이름의 키워드로 동작과 중요도를 추측해 영문 대문자 등급으로 그렸다.
+      // 서비스·메서드 이름의 키워드로 동작과 중요도를 추측해 영문 대문자 등급으로 그렸다.
       //   저장된 판정이 아니므로 운영 상태처럼 보이면 안 된다(term-operational-status). 이 로그에는 동작·중요도
       //   코드가 없어 둘 다 비워 둔다.
       const row: UIAuditLog = {

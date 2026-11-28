@@ -68,13 +68,13 @@ const PROVISIONAL_HYBRID_UNRESOLVED = [
 ];
 
 // D5 웨이브 1 (2026-08-23): 저위험 8건만 owner PR 리뷰로 개별 approved 전이
-// (ADR-0007 §Decision 4, 승인 채널 DEC-OPS-013). 종전의 "승인 0건" 고정은 이 값으로
+// (ADR-0007 §Decision 4). 종전의 "승인 0건" 고정은 이 값으로
 // 갱신하고, 잔여 113건에는 기존 population·null 검사를 그대로 유지한다.
 // ADR-0049: 종료한 워크플로우 목업 3개는 현행 승인 모집단에서 제외한다.
 const WAVE1_APPROVED_ROUTES = [
   '/admin/survey/polls/manage',
-  // '/admin/system/network' 은 DEC-OPS-129 로 퇴역했다(2026-09-25, 경로·API·권한 삭제).
-  // '/approvals/draft' 의 웨이브 1 승인은 DEC-OPS-302 로 거뒀다(2026-10-13) — 2026-09-16 부터 실제 기안 창을 열게 되어
+  // '/admin/system/network' 은 퇴역했다(2026-09-25, 경로·API·권한 삭제).
+  // '/approvals/draft' 의 웨이브 1 승인은 2026-10-13 에 거뒀다 — 2026-09-16 부터 실제 기안 창을 열게 되어
   // demo-isolated 의 근거(목업·미전송 고지·e2e 11)가 사라졌고, 인증 시작 구성 '공통 기반 + 결재' 가 이 화면을 싣는다.
   // 정본 /approvals 로의 consolidate-to-canonical 로 다시 제안한다(리다이렉트는 하지 않았다).
 ];
@@ -94,9 +94,9 @@ function isWave1Approval(approval) {
     && approval.evidence.every((entry) => typeof entry === 'string' && entry.trim() !== '');
 }
 
-// D5 웨이브 2 (2026-09-06, DEC-OPS-040): 2026-09-05 감사가 남긴 overlay 제안 11건을 owner 승인으로 확정했다
+// D5 웨이브 2 (2026-09-06): 2026-09-05 감사가 남긴 overlay 제안 11건을 owner 승인으로 확정했다
 // (사용자 위임 2026-09-06). consolidate 7건은 정본으로의 page-redirect(4건 신규 이행·3건은 이미 config redirect),
-// demo-isolated 1건(/admin/system/layout), DEC-OPS-034 의 boards/write·[id] 2건과 login-policy 1건은 승인 기록만이다.
+// demo-isolated 1건(/admin/system/layout), 이미 정본 작성 화면으로 보내던 boards/write·[id] 2건과 login-policy 1건은 승인 기록만이다.
 // 메뉴 노출 검토는 별칭이 리다이렉트로 흡수되는 consolidate 에서 'verified', demo 격리에서 'not-applicable' 이다.
 const WAVE2_APPROVED_ROUTES = [
   '/admin/community',
@@ -122,9 +122,9 @@ function isWave2Approval(approval) {
     && approval.evidence.every((entry) => typeof entry === 'string' && entry.trim() !== '');
 }
 // overlay 는 manifest(파일시스템 스캔) 순서를 따르므로 승인 집합도 같은 정렬로 비교한다.
-// 웨이브 3 (2026-09-12, DEC-OPS-079): 업무 화면 문법 §A3-1(인라인 ≥ 모달 > 전용 페이지) 이행이다.
+// 웨이브 3 (2026-09-12): 업무 화면 문법 §A3-1(인라인 ≥ 모달 > 전용 페이지) 이행이다.
 // 전용 입력 페이지를 목록 위 모달로 옮기면 그 라우트는 입력 기능을 잃고 정본 목록으로 보내는
-// page-redirect 가 된다 — DEC-OPS-034·040 과 같은 형태이므로 같은 처분(consolidate-to-canonical)을 쓴다.
+// page-redirect 가 된다 — 웨이브 2 의 별칭들과 같은 형태이므로 같은 처분(consolidate-to-canonical)을 쓴다.
 // ⚠ 이 웨이브의 근거는 IA 재편이 아니라 **맥락 손실 실측**이다: 목록의 조회 상태가 useState·URL
 //   미탑재라 페이지 이동만으로 검색어·페이지가 전손됐다.
 const WAVE3_APPROVED_ROUTES = [
@@ -151,7 +151,7 @@ function isWave3Approval(approval) {
   승인 대상은 "통합하자" 는 제안이 아니라 **이미 통합된 사실** 이다 — 각 라우트의 리다이렉트 실물과
   route census 의 routing.kind 가 근거다. 아직 page 인 3건(/admin/collaboration/scraps·/admin/help/faq·
   /admin/help/qna)은 통합이 일어나지 않았으므로 proposed 로 남는다. 그 셋은 메뉴 시드가 정본으로
-  선언하는지부터 판정해야 하며(DEC-OPS-024 의 login-policy 선례), 그 판정은 별도 변경이다.
+  선언하는지부터 판정해야 하며(2026-08-27 login-policy 리다이렉트 제거 선례), 그 판정은 별도 변경이다.
 */
 const WAVE4_APPROVED_ROUTES = [
   '/admin/collaboration/address-book',
@@ -176,7 +176,7 @@ function isWave4Approval(approval) {
 }
 
 /*
-  웨이브 5(2026-09-25, DEC-OPS-130): /admin/community/[id] 는 이름이 '커뮤니티 상세' 인데 경로의 id 를
+  웨이브 5(2026-09-25): /admin/community/[id] 는 이름이 '커뮤니티 상세' 인데 경로의 id 를
   읽지 않고 선택한 게시판 글 목록을 보여 줬다. id 를 보존해 정본 커뮤니티 상세로 보내는 page-redirect 로
   통합했다. 근거는 route census 의 routing.kind 다.
 */
@@ -194,7 +194,7 @@ function isWave5Approval(approval) {
 }
 
 /*
-  웨이브 6(2026-11-08, DEC-OPS-404): 정기 검토 2차 행별 승인. 정본 유지 62·메뉴 밖 하위 10·시연 격리 1 을 그대로,
+  웨이브 6(2026-11-08): 정기 검토 2차 행별 승인. 정본 유지 62·메뉴 밖 하위 10·시연 격리 1 을 그대로,
   4건은 처분을 바꿔 승인했다(약도 미지원 숨김, 투표 참여 정본 유지, 공통코드 하위 정본 통합, 개인정보 정책 메뉴 밖 하위).
   개인정보 검토는 처분 변경분만 본 것이다 — 승인 근거가 그 범위를 밝혀야 한다(화면 전체 검토 완료로 읽히지 않게).
 */
@@ -290,7 +290,7 @@ function isWave6Approval(approval) {
 }
 
 /*
-  웨이브 7(2026-11-08, DEC-OPS-407): 결재 기안은 독립 기안 진입을 지켜 정본 유지(retain-canonical)로 처분을 바꿨다 — 통합하면
+  웨이브 7(2026-11-08): 결재 기안은 독립 기안 진입을 지켜 정본 유지(retain-canonical)로 처분을 바꿨다 — 통합하면
   결재함에 새 주소 키가 필요하다. 함께 남았던 Q&A 옛 경로의 통합은 기존 진입을 정확히 보존할 수 없어 보류했다(proposed).
 */
 const WAVE7_APPROVED_ROUTES = ['/approvals/draft'];
@@ -307,9 +307,9 @@ function isWave7Approval(approval) {
 }
 
 /*
-  웨이브 8(2026-11-08, DEC-OPS-408): 옛 camelCase 별칭 넷을 퇴역 후보로 승인했다(소유자의 외부 공개·운영 배포 없음 확인, 삭제는 재기록
+  웨이브 8(2026-11-08): 옛 camelCase 별칭 넷을 퇴역 후보로 승인했다(소유자의 외부 공개·운영 배포 없음 확인, 삭제는 재기록
   묶음). 모니터링 허브는 표본 위젯 일부가 공통 허브 화면에 있어 모든 구성에 실리므로 소유 미확인·보류를 유지한다. 나머지 보류 행의
-  방향(메뉴·권한 원장과 함께 승인할 일곱, 보류를 유지할 넷)은 DEC-OPS-408 보관 원문에 있다. 모니터링 허브는 웨이브 9 가 정했다.
+  방향은 메뉴·권한 원장과 함께 승인할 일곱이 docs/04-operations/vendor-rerecord-batch.md 「메뉴·IA」에, 보류를 유지할 넷이 IA §8.4 에 있다. 모니터링 허브는 웨이브 9 가 정했다.
 */
 const WAVE8_DISPOSITIONS = {
   '/cop/sms/selectSmsList': 'retire-candidate',
@@ -330,7 +330,7 @@ function isWave8Approval(approval) {
 }
 
 /*
-  웨이브 9(2026-11-09, DEC-OPS-409): 감시 허브의 고정 배열 표본(추세·다차원 상태)을 공통 가동 상태 탭에서 시연 기능의 하네스 탭 기여로
+  웨이브 9(2026-11-09): 감시 허브의 고정 배열 표본(추세·다차원 상태)을 공통 가동 상태 탭에서 시연 기능의 하네스 탭 기여로
   옮긴 뒤 시작 구성 소유를 다섯 구성으로 정하고 처분(retain-canonical)을 승인했다. 시연 역량이 공통 화면에 남는 조건은 라우트 계약이 본다.
 */
 const WAVE9_DISPOSITIONS = { '/admin/system/monitoring/hub': 'retain-canonical' };
@@ -413,7 +413,7 @@ test('the proposed overlay drafts dispositions over the discovered pages and ext
   assert.equal(overlay.externalAliases.length, 2);
   assert.ok(overlay.routes.every((record, index) => {
     // 라우트 원장에 남은 미확인 필드가 있으면 그 검토의 담당자·기한을 처분이 그대로 쓴다. 원장 검토가 끝나 검토 메타가
-    // 없어진 행(2026-11-08 DEC-OPS-404 부터)은 라우트 담당자와 같고 처분 기한이 날짜여야 한다.
+    // 없어진 행(2026-11-08 부터)은 라우트 담당자와 같고 처분 기한이 날짜여야 한다.
     const ledgerReview = manifest.routes[index].review;
     const shared = record.disposition !== 'blocked-review'
       && (ledgerReview
@@ -697,7 +697,7 @@ test('invalid disposition and manifest/schema drift are semantic red fixtures', 
 });
 
 /*
-  [2026-10-13 DEC-OPS-302] demo-isolated 는 시연 기능만 싣는 화면의 처분이다(IA §8.2). 결재 기안 화면은 실제 기안 창을 열게 되고
+  demo-isolated 는 시연 기능만 싣는 화면의 처분이다(IA §8.2). 결재 기안 화면은 실제 기안 창을 열게 되고
   인증 시작 구성 '공통 기반 + 결재' 가 그 화면을 실었는데도 웨이브 1 의 demo-isolated 승인이 남아 있었다. 처분 계약은 그 화면을
   싣는 시작 구성(라우트 원장의 directProjectionProfiles)을 보고, 시연이 아닌 구성이 하나라도 있으면 붉다.
 */

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * 🏘 지식 허브 '커뮤니티 관리' 진입 계약 (DEC-OPS-037, 감사 D07-01).
+ * 🏘 지식 허브 '커뮤니티 관리' 진입 계약 (감사 D07-01).
  *
  * [허브 분해 H2] 커뮤니티 탭과 그 머리 동작은 커뮤니티의 hub-tabs-knowledge 기여다. 그래서 이 시험은 커뮤니티 디렉터리에 두고 실제 레지스트리로
  * 지식 허브를 그린다 — 커뮤니티가 빠진 구성에서는 기능과 함께 지워진다.

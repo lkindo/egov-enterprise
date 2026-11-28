@@ -100,7 +100,7 @@ public class MailService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "발송 결과 조건은 P, S, F 중 하나여야 합니다.");
         }
         log.debug("Searching sent mails");
-        // 본문 검색은 발신자 본인만 허용한다(DEC-OPS-134). 응답에서 본문을 지워도 검색 결과·전체 건수가
+        // 본문 검색은 발신자 본인만 허용한다. 응답에서 본문을 지워도 검색 결과·전체 건수가
         // 타인 본문에 따라 달라지면 내용을 추론할 수 있으므로, 페이지와 count 쿼리의 공통 스코프를 제한한다.
         boolean searchesBody = "2".equals(searchCondition) && hasText(searchKeyword);
         String senderLoginId = searchesBody
@@ -126,7 +126,7 @@ public class MailService {
      *
      * <p>{@code MAIL_READ_ALL} 관리자는 전 사용자의 발송 이력을 조회하지만, 그 권한은 "누가 누구에게 언제
      * 보냈는가" 를 보는 권한이지 남의 편지를 읽는 권한이 아니다. 화면은 이미 본문을 보여 주지 않는데
-     * (DEC-OPS-022·046) API 가 본문을 실어 보내면 발신 메일 첨부를 PERSONAL 로 막아 둔 경계
+     * API 가 본문을 실어 보내면 발신 메일 첨부를 PERSONAL 로 막아 둔 경계
      * (FileAccessPolicy §5)를 옆으로 돌아가게 된다. 소유 축은 조회 스코프와 같은 {@code frstRgtrId}(loginId)다.
      */
     private SentMailDto toResponse(SentMail sentMail) {
@@ -165,7 +165,7 @@ public class MailService {
      * 실패했거나 대기에 멈춘 본인 메일을 다시 보낸다(2026-09-26 DIP B5 F7).
      *
      * <p>같은 이력 행을 대기로 되돌려 다시 보낸다 — 새 행을 만들면 멈춘 'P' 행이 영원히 남고 같은 메일이 두 줄이 된다.
-     * 사용자 수신자는 저장된 식별자로 <b>지금</b> 등록된 주소를 다시 해석한다(주소는 이력에 저장하지 않는다 — DEC-OPS-134).
+     * 사용자 수신자는 저장된 식별자로 <b>지금</b> 등록된 주소를 다시 해석한다(주소는 이력에 저장하지 않는다).
      * 식별자가 없는 이 변경 전의 사용자 수신자 행은 누구에게 보냈는지 이름만 남아 다시 보낼 수 없다.
      * 상태 확인과 전환은 한 번의 UPDATE 로 한다 — 두 번 누른 재발송은 하나만 이긴다.
      */
@@ -371,7 +371,7 @@ public class MailService {
     /**
      * 수신 주소 목록을 확정한다 — 요청 순서 보존, 같은 주소는 한 번만.
      *
-     * <p>[2026-09-05 DEC-OPS-035] {@code recipients} 의 사용자(esntlId)는 코어 {@link UserContactService} 로
+     * <p>{@code recipients} 의 사용자(esntlId)는 코어 {@link UserContactService} 로
      * 이메일을 해석한다. 등록된 이메일이 없는 사용자가 하나라도 있으면 <b>이름을 밝히고 전체를 거부</b>한다 —
      * 일부만 보낸 뒤 "발송 요청되었습니다" 로 끝나는 것이 가장 나쁜 결과다. 종전 계약인
      * {@code recptnPerson}(주소 문자열 1건)은 그대로 받으며 발송 1건이 된다.
@@ -395,7 +395,7 @@ public class MailService {
                         (first, second) -> first));
 
         // [2026-10-01] 연락처가 없는 수신자를 한 번에 모두 알린다 — 첫 사람에서 멈추면 부서 전체를 담은 사용자는
-        //   한 명씩 빼며 다시 보내야 했다. 전체 거부(부분 발송 금지, DEC-OPS-035)는 그대로다.
+        //   한 명씩 빼며 다시 보내야 했다. 전체 거부(부분 발송 금지)는 그대로다.
         List<String> missing = new ArrayList<>();
         for (MailRecipientDto recipient : recipients) {
             if (!hasText(recipient.getEsntlId())) continue;

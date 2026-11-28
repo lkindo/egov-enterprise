@@ -1,4 +1,4 @@
-// GAP-FE-002 / DEC-OPS-333 — 유휴 연결은 서버보다 클라이언트가 먼저 닫아야 한다.
+// GAP-FE-002 — 유휴 연결은 서버보다 클라이언트가 먼저 닫아야 한다.
 //
 // (A) Next 16 rewrite 프록시(httpxy)는 timeout 없는 keep-alive Agent 를 쓰고 주입할 수 없다. Node 22 Agent 는 자기 timeout 이
 //     0 이면 서버의 `Keep-Alive: timeout=20` 힌트를 무시하므로 유휴 소켓이 Tomcat(20초)보다 오래 풀에 남는다 — 클라이언트 유휴 수명이

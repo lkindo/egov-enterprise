@@ -323,7 +323,7 @@ class ConfigSafetyLinterTest {
         // ── 13) [2026-10-21] 운영 컨테이너 격리 — 권한 제거·권한 상승 차단·메모리 상한과 그 상한을 따르는 api 힙
         violations.addAll(prodContainerHardeningViolations(composeProdSrc));
 
-        // ── 14) [2026-11-11 DEC-OPS-415] 운영 보호계정 MFA 기본 강제와 배포 사전 키링 검증
+        // ── 14) [ADR-0054] 운영 보호계정 MFA 기본 강제와 배포 사전 키링 검증
         Path deployScriptPath = root.resolve(DEPLOY_SCRIPT);
         if (Files.isRegularFile(deployScriptPath)) {
             String deployStripped = stripComments(HarnessSourceIndex.read(deployScriptPath));

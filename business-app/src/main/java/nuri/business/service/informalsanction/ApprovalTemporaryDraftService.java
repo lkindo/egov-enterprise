@@ -37,9 +37,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 결재 기안 서버 임시저장(2026-10-03 결재 동선 개선 D3, DEC-OPS-219).
+ * 결재 기안 서버 임시저장(2026-10-03 결재 동선 개선 D3).
  *
- * <p>기안자 본인만 자기 임시저장을 읽고 고친다 — 관리자 열람 경로는 없다(DEC-OPS-134 와 같은 방향). 남의 임시저장 번호는
+ * <p>기안자 본인만 자기 임시저장을 읽고 고친다 — 관리자 열람 경로는 없다(메일 본문을 발신자 본인 응답에만 싣는 것과 같은 방향). 남의 임시저장 번호는
  * 없는 번호와 같이 404 다(존재를 드러내지 않는다). 한 사람이 20건까지 두며, 만료는 없고 사용자 행이 지워지면 함께 지워진다
  * (V2_122 의 ON DELETE CASCADE).
  *
@@ -73,7 +73,7 @@ public class ApprovalTemporaryDraftService {
     private final UserRepository userRepository;
     private final ApprovalLineAssistService lineAssistService;
     private final InformalSanctionService informalSanctionService;
-    /** [V2_151] 첨부 묶음 할당은 원 업로더만, 임시저장을 지우면 남은 참조가 없는 묶음을 수거한다(DEC-OPS-394). */
+    /** [V2_151] 첨부 묶음 할당은 원 업로더만, 임시저장을 지우면 남은 참조가 없는 묶음을 수거한다. */
     private final nuri.business.service.file.AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
     /** 형식을 확인하고 빈 문자열을 비운 저장 내용. [V2_151] 첨부 묶음은 저장할 때 원 업로더인지 따로 확인한다. */
@@ -184,7 +184,7 @@ public class ApprovalTemporaryDraftService {
     }
 
     /**
-     * 결재선 행은 FK(ON DELETE CASCADE)가 함께 지운다. [V2_151] 지운 뒤 다른 업무 참조가 남지 않은 첨부 묶음을 수거한다(DEC-OPS-394)
+     * 결재선 행은 FK(ON DELETE CASCADE)가 함께 지운다. [V2_151] 지운 뒤 다른 업무 참조가 남지 않은 첨부 묶음을 수거한다
      * — 행 삭제를 먼저 내보내야 참조 판정이 이 임시저장을 세지 않는다.
      */
     @Transactional

@@ -350,7 +350,7 @@ describe('BoardDetailClient action pending contract', () => {
     expect(mocks.likePost).not.toHaveBeenCalled();
   });
 
-  // [2026-10-23 ADR-0040 결정 6·DEC-OPS-185] 추천 단추는 추천 권한(BOARD_LIKE)으로 보인다. 없으면 쌓인 수만 보인다.
+  // [2026-10-23 ADR-0040 결정 6] 추천 단추는 추천 권한(BOARD_LIKE)으로 보인다. 없으면 쌓인 수만 보인다.
   it('추천 권한이 없으면 추천 단추 없이 수만 보인다', async () => {
     mocks.user = { id: 'writer', esntlId: 'owner-id', role: 'USER', permissions: ['BOARD_UPDATE', 'BOARD_DELETE'], authorizationVersion: 'v1' };
     await renderDetail({ recommended: true });

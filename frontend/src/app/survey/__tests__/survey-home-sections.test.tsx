@@ -10,7 +10,7 @@ import { HOME_SECTION_PERMISSIONS, expectedVisibleWhen } from '@/__tests__/cross
  *
  * - 노출: 카드가 부르는 설문 목록 API 의 권한(SURVEY_READ)이 있는 주체에게만 보인다. 서버 바인딩 대조는
  *   cross-stack/home-section-permission-bindings.test.ts 가 같은 기대값으로 본다.
- * - 내용: 설문 참여 화면과 같은 판정이다 — 진행 중이고(기간), 서버가 실어 준 응답 여부(responded, DEC-OPS-197)가 '응답함' 이 아니고,
+ * - 내용: 설문 참여 화면과 같은 판정이다 — 진행 중이고(기간), 서버가 실어 준 응답 여부(responded)가 '응답함' 이 아니고,
  *   작성 중(rlsYn 'N')이 아닌 설문을 센다. 설문이 한 번에 읽는 상한보다 많으면 범위를 밝힌다.
  */
 const api = vi.hoisted(() => ({ getSurveys: vi.fn() }));

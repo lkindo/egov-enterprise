@@ -401,7 +401,7 @@ test('/search?q producer는 명시된 두 구현으로 고정되고 값은 인�
 });
 
 /*
-  [2026-09-25 DEC-OPS-130] /admin/community/[id] 는 정본 커뮤니티 상세로 보내는 page-redirect 가 됐고, 그 화면이
+  /admin/community/[id] 는 정본 커뮤니티 상세로 보내는 page-redirect 가 됐고, 그 화면이
   검색어를 URL 에 싣던 유일한 same-view 훅(useSearchState)의 유일한 소비자였다. 소비자가 사라진 훅은 함께 걷었다.
   검색어를 URL 에 싣는 새 훅·새 소비자는 ADR-0009 allowlist 검토 없이 들어올 수 없다.
 */

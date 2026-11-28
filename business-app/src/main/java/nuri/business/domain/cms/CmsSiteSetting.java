@@ -37,7 +37,7 @@ public class CmsSiteSetting extends BaseEntity {
     /** 가리키는 콘텐츠. 게시 중지·보관 때 같은 트랜잭션에서 비운다. */
     private Long contsSn;
 
-    /** 낙관적 잠금(DEC-OPS-378). 페이지 버전과 따로 센다. */
+    /** 낙관적 잠금. 페이지 버전과 따로 센다. */
     @Version
     private Integer version;
 

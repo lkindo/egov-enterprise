@@ -5,7 +5,7 @@ export class CommunityPage {
 
     async goto() {
         console.log('>>> [Community] Navigating to Community Matrix');
-        // [2026-09-06 DEC-OPS-040] /admin/community 는 /admin/help?tab=COMMUNITY 로의 page-redirect 별칭이 됐다
+        // /admin/community 는 /admin/help?tab=COMMUNITY 로의 page-redirect 별칭이 됐다
         //   (같은 KnowledgeHubClient COMMUNITY 탭을 중복 렌더하던 주소). 정본으로 직접 들어간다.
         await this.page.goto('/admin/help?tab=COMMUNITY');
         // 선택한 지식 카테고리가 페이지의 유일한 h1이다.

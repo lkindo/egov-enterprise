@@ -34,7 +34,7 @@ import nuri.foundation.core.persistence.DistributedSchedulerLock;
 import org.slf4j.LoggerFactory;
 
 /**
- * NotificationRetentionScheduler 안전 가드 단위 테스트 (DEC-OPS-038).
+ * NotificationRetentionScheduler 안전 가드 단위 테스트.
  * 핵심: read-months 가 1 미만이면 삭제를 건너뛰어 '읽은 알림 전량파기 사고'를 막고,
  * 설정되면 분산 잠금 안에서 읽은 알림만 보존월 이전 cutoff 로 지운다.
  */

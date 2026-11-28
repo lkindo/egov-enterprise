@@ -602,7 +602,7 @@ test.describe('레거시 진입 경로', () => {
      */
     test.describe('Business Extensions & Identity Governance', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
-        // [2026-09-06 DEC-OPS-040] /admin/system/ism 은 /approvals 로 통합됐다(DEC-OPS-039 제안의 owner 승인).
+        // /admin/system/ism 은 /approvals 로 통합됐다(통합 제안의 owner 승인).
         //   결재 완주(상신→대기함→승인→처리함)는 11-enterprise-workflow 가 검증하므로 여기서는 별칭이 정본
         //   결재 허브에 도달하는지만 본다.
         test('ISM alias redirects to the approval hub', async ({ businessPage }) => {

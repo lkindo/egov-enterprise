@@ -39,7 +39,7 @@ vi.mock('@/app/components/layout/DynamicBreadcrumb', () => ({ DynamicBreadcrumb:
 import HelpClient from '../HelpClient';
 
 /**
- * [2026-09-15 DEC-OPS-100] 도움말 센터는 조회 중·조회 실패를 "등록된 … 없습니다"로 말하지 않는다.
+ * 도움말 센터는 조회 중·조회 실패를 "등록된 … 없습니다"로 말하지 않는다.
  *
  * 종전에는 실패하면 토스트만 뜨고 목록이 빈 채로 남아, 토스트가 사라지면 데이터가 없는 것으로 읽혔다.
  * 검색어가 있으면 "검색 결과가 없습니다"로 읽혔고, FAQ 첫 조회 중에도 없음 문구가 먼저 보였다.

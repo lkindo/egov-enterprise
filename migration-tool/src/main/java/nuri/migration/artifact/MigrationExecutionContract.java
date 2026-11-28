@@ -83,7 +83,7 @@ public record MigrationExecutionContract(
             MappingLiveMetadataValidator.class,
             MigrationVerifier.class,
             SourceLoadSurfaceGate.class,
-            // 보호 컬럼 암호화(DEC-OPS-308). 승인 뒤 암호 구현이 바뀌면 같은 승인으로 적재하지 않는다.
+            // 보호 컬럼 암호화. 승인 뒤 암호 구현이 바뀌면 같은 승인으로 적재하지 않는다.
             ColumnProtector.class,
             EgovAriaColumnCipher.class,
             // 표준 도메인 변환기(ADR-0029 L3a-1). 승인 뒤 받는 값·거부 사유가 바뀌면 같은 승인으로 적재하지 않는다.

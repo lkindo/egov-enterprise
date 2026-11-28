@@ -98,7 +98,7 @@ export function failureMessage(error: unknown, fallback: string): string {
   return userFacingErrorMessage(error) ?? fallback;
 }
 
-// [2026-09-15 DEC-OPS-100] axios 가 만드는 전송 오류 문구다. 호출부가 error.message 를 문자열로 넘겨도
+// axios 가 만드는 전송 오류 문구다. 호출부가 error.message 를 문자열로 넘겨도
 //   사용자 문장으로 쓰지 않는다(server-error mustNotImply).
 const TRANSPORT_MESSAGE = /^(?:Request failed with status code \d{3}|Network Error|timeout of \d+ms exceeded|canceled|Unknown Network\/System Error)$/;
 

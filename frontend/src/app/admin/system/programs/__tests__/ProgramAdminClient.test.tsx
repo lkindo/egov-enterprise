@@ -129,7 +129,7 @@ function structure(menus: ReturnType<typeof structureMenu>[]) {
   return { version: 'v-structure', menus };
 }
 
-// [DEC-OPS-382] 화면 목록은 시연(라우트 원장 status demo) 화면을 싣지 않는다 — screenList.test 가 그 규칙을 고정한다.
+// 화면 목록은 시연(라우트 원장 status demo) 화면을 싣지 않는다 — screenList.test 가 그 규칙을 고정한다.
 const LISTED_SCREENS = SCREEN_REGISTRY.filter((entry) => !entry.demo);
 
 /** 동적 경로가 아닌 화면 중 except 를 뺀 모두를 사용 중인 메뉴에 건다. */

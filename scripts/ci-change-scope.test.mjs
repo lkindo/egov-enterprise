@@ -47,7 +47,7 @@ test('documentation-only changes run governance without heavy leaves', () => {
   assert.equal(result.mutation, false);
 });
 
-// [2026-10-27 DEC-OPS-387] 에이전트 하네스만 바꾼 변경은 미분류 전수가 아니다 — 이관·PIT 는 돌지 않고, 읽는 시험의 축과 운영 계약만 돈다.
+// 에이전트 하네스만 바꾼 변경은 미분류 전수가 아니다 — 이관·PIT 는 돌지 않고, 읽는 시험의 축과 운영 계약만 돈다.
 test('agent harness guard, skill adapter generator and hook adapters select only their reader axes', () => {
   const guard = classifyChangedFiles(['scripts/agent-guard.mjs', 'scripts/agent-guard.test.mjs', 'scripts/agent-skill-adapters.mjs']);
   assert.deepEqual(guard.unknownFiles, []);
@@ -231,7 +231,7 @@ test('shared ID contract changes select both modules and both PIT scopes', () =>
 
 test('online encryption sources select the migration suite that holds their compatibility contract', () => {
   // OnlineRrnoConverterContractTest compiles the online converter, its crypto
-  // and the entities that declare protected columns (DEC-OPS-308).
+  // and the entities that declare protected columns.
   for (const file of [
     'business-core/src/main/java/nuri/business/domain/common/RrnoEncryptionConverter.java',
     'business-core/src/main/java/nuri/business/domain/common/RrnoKeyring.java',
@@ -261,7 +261,7 @@ test('online encryption sources select the migration suite that holds their comp
 
 test('an online source that newly declares a protected column selects the migration suite by its content', () => {
   // A new entity can attach the existing converter without touching any path the
-  // contract names; a service can call the online ciphers directly (DEC-OPS-308).
+  // contract names; a service can call the online ciphers directly.
   const entity = 'business-app/src/main/java/nuri/business/domain/x/Resident.java';
   const service = 'business-core/src/main/java/nuri/business/service/x/SecretService.java';
   const sources = {
@@ -576,7 +576,7 @@ test('mixed reusable-base inputs take the conservative union and docs do not exp
 test('pull requests verify one layout per preset while every other event keeps both layouts', () => {
   const common = ['foundation/src/main/java/nuri/foundation/core/util/IdGenerationUtil.java'];
   const pullRequest = classifyChangedFiles(common, { event: 'pull_request' });
-  // 설문·결재 시작 구성(13b)은 ci.pr 이 null 이라 PR 에서 빠지고 main 에서 두 레이아웃이다(DEC-OPS-296, 아래 시험).
+  // 설문·결재 시작 구성(13b)은 ci.pr 이 null 이라 PR 에서 빠지고 main 에서 두 레이아웃이다(아래 시험).
   assert.deepEqual(pullRequest.reusableMatrix.include, [
     { profile: 'core', layout: 'single-module' },
     { profile: 'collaboration', layout: 'multi-module' },
@@ -616,7 +616,7 @@ test('a preset outside the PR layout table falls back to both layouts and the ta
   const presets = JSON.parse(fs.readFileSync(path.join(repoRoot, 'config', 'modules', 'presets.json'), 'utf8')).presets;
   assert.deepEqual(PR_REUSABLE_LAYOUT, Object.fromEntries(presets.filter(preset => preset.ci).map(preset => [preset.id, preset.ci.pr])));
   // ADR-0027 의 PR 레이아웃: 제거가 가장 많은 core 와 Java 제거가 없는 demo 는 단일 모듈, collaboration 은 멀티 모듈이다.
-  // 13b 의 인증 시작 구성은 PR 에서 뺀다(null, DEC-OPS-296).
+  // 13b 의 인증 시작 구성은 PR 에서 뺀다(null).
   assert.deepEqual(PR_REUSABLE_LAYOUT, { core: 'single-module', collaboration: 'multi-module', demo: 'single-module', survey: null, approval: null });
   for (const [preset, layout] of Object.entries(PR_REUSABLE_LAYOUT)) {
     assert.ok(presets.some(entry => entry.id === preset), `PR layout table names a preset presets.json no longer has: ${preset}`);
@@ -676,7 +676,7 @@ test('a preset whose PR layout declaration is removed falls back to both layouts
   ]);
 });
 
-// DEC-OPS-296(U15): 13b 의 인증 시작 구성은 PR 에서 빼고 main·수동 실행에서 두 레이아웃으로 돈다(T2 는 카탈로그에서 따로 고른다).
+// ADR-0030 결정 1: 13b 의 인증 시작 구성은 PR 에서 빼고 main·수동 실행에서 두 레이아웃으로 돈다(T2 는 카탈로그에서 따로 고른다).
 // PR 에 뜨면 PR 러너가 늘고, main 에서 빠지면 그 구성을 어떤 required 검증도 생성하지 않는다 — 둘 다 붉다.
 test('presets kept out of pull requests run on main and manual runs in both layouts', () => {
   const presets = JSON.parse(fs.readFileSync(path.join(repoRoot, 'config', 'modules', 'presets.json'), 'utf8')).presets;
@@ -866,7 +866,7 @@ test('GitHub outputs are explicit strings for job conditions', () => {
     reusable: 'false',
     reusable_custom: 'false',
     reusable_vendor: 'false',
-    // 인증 중단(DEC-OPS-422) 동안 원장에 ci 벤더가 없어 비어 있다. 다시 열면 원장 순서의 벤더 × 두 레이아웃이 돌아온다.
+    // 인증 중단 동안 원장에 ci 벤더가 없어 비어 있다. 다시 열면 원장 순서의 벤더 × 두 레이아웃이 돌아온다.
     reusable_vendor_matrix: JSON.stringify({ include: [] }),
     reusable_matrix: JSON.stringify({
       include: [
@@ -930,7 +930,7 @@ const POSTGRES_PORT = `${PERSISTENCE}/PostgresqlSqlDialect.java`;
 const ORACLE_PORT = `${PERSISTENCE}/OracleSqlDialect.java`;
 const ENTITY_FILE = 'business-app/src/main/java/nuri/business/domain/demo/DemoEntity.java';
 const vendorLedger = () => JSON.parse(fs.readFileSync(path.join(repoRoot, 'config/db-vendors.json'), 'utf8'));
-// 2026-11-21 다중 DB 인증을 멈춰(DEC-OPS-422) 실제 원장에는 ci 벤더가 없다. 잡 선택 규칙은 실제 원장의 벤더를 승격 전 모양(ci 열림)으로 연 계획과
+// 2026-11-21 다중 DB 인증을 멈춰 실제 원장에는 ci 벤더가 없다. 잡 선택 규칙은 실제 원장의 벤더를 승격 전 모양(ci 열림)으로 연 계획과
 // 실제 인증 입력으로 시험하고, 실제 원장이 잡을 켜지 않는 것은 아래 별도 시험이 단언한다. 인증을 다시 열면 그 시험만 고친다.
 const openedLedger = () => asPreviewVendors(vendorLedger());
 const VENDOR_PLAN = vendorCiPlan(repoRoot, { ledger: openedLedger() });
@@ -945,7 +945,7 @@ const VENDOR_JOB_SELECTORS = ['gradle/libs.versions.toml', 'gradle/wrapper/gradl
   'config/db-vendors.json', 'scripts/vendor-evidence-inputs.mjs', 'scripts/ci-change-scope.mjs', 'scripts/composition-profiles.mjs'];
 
 test('while certification is suspended the real ledger opens no vendor job, even where every layout would run', () => {
-  // 인증 중단(DEC-OPS-422). 돌 벤더가 없으면 전수 조건(비교 범위 없음·입력 삭제)에서도 잡을 켜지 않는다 — 빈 matrix 로 켜면 잡이 시작도 못 하고 required 집계가 붉다.
+  // 인증 중단 기간. 돌 벤더가 없으면 전수 조건(비교 범위 없음·입력 삭제)에서도 잡을 켜지 않는다 — 빈 matrix 로 켜면 잡이 시작도 못 하고 required 집계가 붉다.
   assert.deepEqual(vendorLedger().vendors.filter(vendor => vendor.ci === true).map(vendor => vendor.id), []);
   const none = { reusableVendor: false, reusableVendorMatrix: { include: [] } };
   assert.deepEqual(vendorFields(classifyChangedFiles([ORACLE_PORT], PR)), none);

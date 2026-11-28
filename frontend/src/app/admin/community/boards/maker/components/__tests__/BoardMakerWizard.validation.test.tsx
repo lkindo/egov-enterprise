@@ -178,7 +178,7 @@ describe('BoardMakerWizard validation', () => {
     await waitFor(() => expect(createBoardMaster).toHaveBeenCalledTimes(1));
     // [2026-10-23 ADR-0040 §5.3] 파일당 크기는 비워 두면 0(전역 상한)이다.
     expect(createBoardMaster.mock.calls[0]![0]).toMatchObject({ ansYn: 'Y', stsfdgYn: 'N', fileAtchPsbltyYn: 'N', atchPsbltyFileSz: 0 });
-    // 실패는 화면이 사유와 함께 보인다 — 같은 실패를 전역 토스트로 한 번 더 띄우지 않는다(DEC-OPS-184).
+    // 실패는 화면이 사유와 함께 보인다 — 같은 실패를 전역 토스트로 한 번 더 띄우지 않는다.
     expect(createBoardMaster.mock.calls[0]![1]).toEqual({ suppressErrorToast: true });
   });
 

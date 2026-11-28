@@ -37,7 +37,7 @@ push/PR / workflow_dispatch
         │   └─ migration-scope (세 결과 집계·JaCoCo 병합·bootJar·85/70 커버리지)
         ├─ reusable-base (frontend-scope 완료 뒤 영향받는 시작 구성 profile 동시 생성·기술 검증 — PR 은 profile마다 한 layout(survey·approval 은 PR 에서 뺀다), 그 밖에는 두 layout)
         ├─ reusable-custom (분류 직후 core 영향 시 custom composition 두 layout 검증)
-        ├─ reusable-vendor (분류 직후, 인증 입력이나 ciOnly 경로가 바뀐 변경만 PostgreSQL 외 DB 로 대표 구성 검증 — PR 은 한 layout, 입력 삭제·입력이 바뀐 main·수동은 두 layout. 인증 중단 동안은 ci 벤더가 없어 돌지 않는다 — DEC-OPS-422)
+        ├─ reusable-vendor (분류 직후, 인증 입력이나 ciOnly 경로가 바뀐 변경만 PostgreSQL 외 DB 로 대표 구성 검증 — PR 은 한 layout, 입력 삭제·입력이 바뀐 main·수동은 두 layout. 인증 중단 동안은 ci 벤더가 없어 돌지 않는다)
         ├─ backend-build (온라인·스키마·이관·재사용 profile·custom·벤더 결과를 집계)
         ├─ frontend-scope (codegen·typecheck·lint·audit·Next build·bundle budget)
         ├─ frontend-coverage-scope (frontend-scope와 병렬로 전체 Vitest coverage)
@@ -123,7 +123,7 @@ BRANCH 70% 게이트를 병합 데이터로 실행한다. 프로필에 없는 �
 
 PIT 분류는 production/test Java뿐 아니라 `src/testFixtures/**`, `src/main/resources/**`, `src/test/resources/**`를 포함한다. 온라인 4모듈의 의존 관계는 한 범위로 유지하며 개별 Java 파일별 시험 선택은 하지 않는다. 이관 전용 소스·리소스·build 변경은 이관 build/PIT를 선택하고 온라인 build/PIT·frontend·schema·E2E를 선택하지 않는다. 공용 Gradle 입력과 양쪽 ID 생성 의미 계약(`IdGenerationUtil`, `Constants`, `StandardIdGenerator`)은 두 모듈을 선택한다. 미지 입력·빈 비교는 전수이며(미지 경로가 켜지 않는 `reusable-vendor` 는 예외다) 루트 `db_columns.json`도 기존 전수 fallback을 유지한다. 정확한 경계는 [분류기](../../scripts/ci-change-scope.mjs)와 [회귀 계약](../../scripts/ci-change-scope.test.mjs)이 소유한다.
 
-생성기·도구 전용 경로(`config/modules/**`, `config/project-composer-menus.json`, `scripts/` 의 `project-composer*`·`reusable-*`·`generate-reusable-base-*`·`verify-reusable-*`·`verify-project-composer*`·`composer-modules*`·`domain-deletion-plan*`, `tools/project-composer/**`, operation 소비 원장 `config/governance/operation-consumer-census.json`, 로컬 이관 작업공간 `tools/migration-workspace/**`, 에이전트 하네스의 실행 전 가드 `scripts/agent-guard*`·스킬 안내 생성기 `scripts/agent-skill-adapters*`·훅 어댑터 `.claude/settings.json`·`.codex/hooks.json`·`.agents/hooks.json`)는 미분류 전수 대신 모든 시작 구성의 재사용 검증과 표에 적힌 축만 고른다(11단계 C11, 이관 작업공간 경로는 DEC-OPS-383을 따르되 엔진 `engine.mjs`·`store.mjs`·`inputs.mjs` 3파일은 backend·E2E·이관·이관 PIT도 고른다. 나머지 작업공간 파일은 축 없이 늘 도는 운영 계약과 CodeQL에서 본다. 에이전트 하네스 다섯 경로는 DEC-OPS-387 — 가드·스킬 안내 생성기는 `scripts/` 를 읽는 하네스·생성기 시험 때문에 backend·schema·E2E 가 남고 이관·PIT 를 건너뛴다. 훅 어댑터는 읽는 시험이 늘 도는 운영 계약뿐이라 축이 없다(표 계약은 저장소 루트만 가리키는 상대 경로를 읽기로 세지 않고, `.claude/`·`.codex/`·`.agents/` 문자열은 읽기로 센다). 파이프·프로세스 분류 보조(`scripts/heavy-run-pipes.mjs`)는 `heavy-run-queue.mjs` 가 import 하는 실행 경로라 전수다). 축은 그 경로를 문자열로 가리키거나 디렉터리째 읽거나 실행하는 시험·조건부 CI 진입점이 도는 축이며, [표 계약](../../scripts/ci-change-scope-tool-paths.test.mjs)이 Java·프런트 시험 소스와 `ci.yml` 에서 다시 계산해 항목마다 정확히 같은지 본다. `scripts/` 는 하네스 두 개가 디렉터리째 읽어 backend 를, 기본 관리자 시드 스키마 검증과 생성기 화면 시험이 생성기를 실행해 schema·E2E 를 끄지 못한다 — 이 경로만 바꾼 변경이 건너뛰는 것은 이관·PIT·frontend 다. 생성기 화면(`tools/project-composer/**`)만 바꾼 변경은 재사용 검증과 E2E 축만 고른다. E2E 축은 생성기 화면 시험(`tools/project-composer/ui.test.mjs`, E2E 첫 샤드에서 돈다) 때문에 켜지지만, 켜지면 Playwright 전체 샤드가 돈다 — E2E 영향 선별이 이 경로를 화면 spec 에 잇지 못해 전수로 물러난다. 화면 시험만 가벼운 잡에서 돌려 E2E 축을 끄는 일은 후속이다. 소비 원장은 backend 가 남고 E2E·schema 는 꺼진다. 분류기 자신이 읽는 `scripts/composition-profiles.mjs` 와 표 밖 스크립트는 종전대로 전수다.
+생성기·도구 전용 경로(`config/modules/**`, `config/project-composer-menus.json`, `scripts/` 의 `project-composer*`·`reusable-*`·`generate-reusable-base-*`·`verify-reusable-*`·`verify-project-composer*`·`composer-modules*`·`domain-deletion-plan*`, `tools/project-composer/**`, operation 소비 원장 `config/governance/operation-consumer-census.json`, 로컬 이관 작업공간 `tools/migration-workspace/**`, 에이전트 하네스의 실행 전 가드 `scripts/agent-guard*`·스킬 안내 생성기 `scripts/agent-skill-adapters*`·훅 어댑터 `.claude/settings.json`·`.codex/hooks.json`·`.agents/hooks.json`)는 미분류 전수 대신 모든 시작 구성의 재사용 검증과 표에 적힌 축만 고른다(11단계 C11, 이관 작업공간 경로 가운데 엔진 `engine.mjs`·`store.mjs`·`inputs.mjs` 3파일은 backend·E2E·이관·이관 PIT도 고른다. 나머지 작업공간 파일은 축 없이 늘 도는 운영 계약과 CodeQL에서 본다. 에이전트 하네스 다섯 경로 가운데 가드·스킬 안내 생성기는 `scripts/` 를 읽는 하네스·생성기 시험 때문에 backend·schema·E2E 가 남고 이관·PIT 를 건너뛴다. 훅 어댑터는 읽는 시험이 늘 도는 운영 계약뿐이라 축이 없다(표 계약은 저장소 루트만 가리키는 상대 경로를 읽기로 세지 않고, `.claude/`·`.codex/`·`.agents/` 문자열은 읽기로 센다). 파이프·프로세스 분류 보조(`scripts/heavy-run-pipes.mjs`)는 `heavy-run-queue.mjs` 가 import 하는 실행 경로라 전수다). 축은 그 경로를 문자열로 가리키거나 디렉터리째 읽거나 실행하는 시험·조건부 CI 진입점이 도는 축이며, [표 계약](../../scripts/ci-change-scope-tool-paths.test.mjs)이 Java·프런트 시험 소스와 `ci.yml` 에서 다시 계산해 항목마다 정확히 같은지 본다. `scripts/` 는 하네스 두 개가 디렉터리째 읽어 backend 를, 기본 관리자 시드 스키마 검증과 생성기 화면 시험이 생성기를 실행해 schema·E2E 를 끄지 못한다 — 이 경로만 바꾼 변경이 건너뛰는 것은 이관·PIT·frontend 다. 생성기 화면(`tools/project-composer/**`)만 바꾼 변경은 재사용 검증과 E2E 축만 고른다. E2E 축은 생성기 화면 시험(`tools/project-composer/ui.test.mjs`, E2E 첫 샤드에서 돈다) 때문에 켜지지만, 켜지면 Playwright 전체 샤드가 돈다 — E2E 영향 선별이 이 경로를 화면 spec 에 잇지 못해 전수로 물러난다. 화면 시험만 가벼운 잡에서 돌려 E2E 축을 끄는 일은 후속이다. 소비 원장은 backend 가 남고 E2E·schema 는 꺼진다. 분류기 자신이 읽는 `scripts/composition-profiles.mjs` 와 표 밖 스크립트는 종전대로 전수다.
 
 제품 PIT는 종전 대상의 정확한 합집합을 겹치지 않는 범위로 나눠 실행하고(범위 목록은 [gate registry](../../config/governance/gates.json)가 정본) `mutation-scope`의 `max-parallel: 6`을 사용한다. 처음에는 분류 직후 custom composition 두 layout의 입장 여유를 남기려고 4슬롯이었다(5슬롯 실행은 backend 완료 뒤 custom이 최대 1분 54초 runner를 기다리게 했다). PIT 21범위 구성 뒤 full 실행 7건에서는 이 잡이 매번 마지막(종료 중앙값 16.7분)이었고, 9분 이후에는 runner가 14개 이상 비어 있는데 PIT는 4~6개만 돌았다. 같은 7건의 범위별 job 시간 중앙값으로 선언 순서를 빈 슬롯에 채우면 4슬롯 904초, 6슬롯 657초(가장 긴 범위 하나가 하한, runner 대기 제외)이며, custom은 그 사이 약 7.8분에 끝나 꼬리가 아니다. 실행 근거와 7건의 run ID는 [ci.yml](../../.github/workflows/ci.yml)의 `mutation-scope` 주석에 있다. 슬롯 수와 선언 순서는 벽시계 튜닝값이라 ADR 규범이 아니다([ADR-0044](../02-architecture/decisions/ADR-0044-ci-tuning-values-and-pit-scope-floors.md)). 값의 정본은 ci.yml 과 [PIT 실측 profile](../../config/pit-duration-profile.json)(범위별 job 시간 중앙값과 그 run ID)이고, 선언 순서는 profile 의 긴 순서다. 바꾸면 PR 설명에 실측 run ID 를 남기고 ADR·DEC 는 만들지 않는다. 필수 체크 계약은 `max-parallel` 이 양의 정수로 한 번 선언됐는지, 순서와 범위 집합이 profile 과 맞는지만 본다. 이 순서와 동시 수는 모집단·테스트·하한 게이트를 바꾸지 않는다. `business-app` 세 분할과 이관 네 분할은 기존 성공 보고서에서 각 집합이 75%를 넘는 것을 확인했으며, 새 required 실행의 성공과 시간은 별도로 확인한다. 관측값을 관리 설정의 runner 상한으로 해석하지 않는다.
 
@@ -177,7 +177,7 @@ Java 컴파일·하네스·실 DB 스키마·프런트 타입·lint·build를 �
 profile 전부로 돌아간다(11단계 C5 — 종전 v1 manifest 의 pack). layout은 이벤트로 나뉜다([ADR-0027](../02-architecture/decisions/ADR-0027-ci-reusable-admission-layout-and-nightly.md)).
 PR은 profile마다 한 layout(`config/modules/presets.json` 의 `ci.pr` — core 단일·collaboration 멀티·demo 단일)만 검증하고,
 main push·수동 실행·이벤트 미상과 `ci.pr` 이 없는 profile은 두 layout 전수다. `ci.pr` 이 `null` 인 인증 시작 구성
-(13b 의 survey·approval)은 PR 에서 빼고 `ci.main` 의 두 layout 으로 main·수동 실행과 T2 에서만 돈다([DEC-OPS-296](../../.agent/memory/decisions.md)).
+(13b 의 survey·approval)은 PR 에서 빼고 `ci.main` 의 두 layout 으로 main·수동 실행과 T2 에서만 돈다([ADR-0030](../02-architecture/decisions/ADR-0030-reusable-ci-selection-followup.md)).
 두 구성의 기능은 demo 에 모두 있어 PR 의 demo 가 같은 코드를 생성·검증하고, 두 구성의 생성기 계획(연쇄·게이트·화면·차단)은
 PR 의 운영 계약이 매번 대조한다. `ci.main` 은 두 layout 전부여야 하며, PR 에서 빼면서 적지 않거나 하나로 줄이면 스키마와
 분류기가 멈춘다. PR 에서 고른 시작 구성이 모두 PR 제외면 재사용 검증을 고르지 않는다(빈 matrix 를 넘기지 않는다). PR이 놓친 layout 고유 회귀는 병합 뒤 main이 붉은 동안만 보이므로,
@@ -186,7 +186,7 @@ core가 선택되면 custom composition의 두 layout은 `reusable-custom`에서
 빈 runner를 쓴다. profile은 frontend production 완료 뒤 함께 입장한다. 문서 전용 변경은 둘 다 명시적으로 skip하며 실패·취소·예상 밖 skip은 `backend-build`의 독립
 집계에서 통과하지 않는다. 원본 제품 회귀 테스트는 기존 실행 경로에 남는다.
 
-PostgreSQL 외 DB 는 `reusable-vendor` 가 본다. [원장](../../config/db-vendors.json)의 `ci: true` 벤더(2026-11-21 인증 중단 뒤로는 없다 — [DEC-OPS-422](../archived/operational-decisions-history.md#dec-ops-422))로 대표 구성을 생성해 전체 검증을 돌리고 `backend-build` 에 집계한다.
+PostgreSQL 외 DB 는 `reusable-vendor` 가 본다. [원장](../../config/db-vendors.json)의 `ci: true` 벤더(2026-11-21 인증 중단 뒤로는 없다 — [중단과 재개](../04-operations/vendor-rerecord-batch.md#인증-중단과-재개))로 대표 구성을 생성해 전체 검증을 돌리고 `backend-build` 에 집계한다.
 고르는 기준은 인증 입력과 원장의 `ciOnly` 경로다. 다른 벤더의 입력, PostgreSQL 포트, 미지 경로, 벤더 분기가 없는 공통 생성기 코드, 표지 없는 파생 쿼리·서비스 코드만 고친 변경은 고르지 않는다. 비교 범위가 없는 실행과 입력을 고친 main 은 두 layout 이고, PR 도 입력을 지우면 두 layout 전수다. 시간·슬롯의 근거와 경계는 [설계서 §10](../02-architecture/multi-database-composer-design.md#10-cid-14)이 소유하고, 러너 소요는 아직 어림이다.
 
 로컬 진입점은 `npm run base:verify -- --profile core`이며 [생성 가이드](reusable-base-guide.md)를 따른다.
@@ -206,7 +206,7 @@ required가 아니고 병합을 막지 않는다. 매일 06:17 KST(`17 21 * * *`
 시험이 투영을 거르지 않은 원인이었고, 원인마다 담당 커밋으로 고친 뒤 예약을 켰다(Phase 2 B8).
 
 - **계획**: [러너](../../scripts/reusable-nightly.mjs)의 `plan`이 카탈로그에서 시작 구성과 서로 다른 단독 폐포를 계산한다.
-  시작 구성은 두 레이아웃, 폐포는 UTC 날짜로 번갈아 한 레이아웃이다. 기능 목록이 어떤 시작 구성과 같은 폐포는 그 시작 구성이 두 레이아웃으로 덮으므로 돌지 않는다(같은 목록은 같은 결과 — ADR-0028, [ADR-0030](../02-architecture/decisions/ADR-0030-reusable-ci-selection-followup.md)). 2026-10-13 기준 시작 구성 5개 × 2 + 단독 폐포 19개 = 29잡이다 — 서로 다른 단독 폐포 21개 가운데 설문·결재는 13b 의 설문·결재 시작 구성이 덮는다. ADR-0027 결정 당시 계획은 26잡, 커뮤니티 폐포가 생긴 뒤(DEC-OPS-280) 27잡이었다.
+  시작 구성은 두 레이아웃, 폐포는 UTC 날짜로 번갈아 한 레이아웃이다. 기능 목록이 어떤 시작 구성과 같은 폐포는 그 시작 구성이 두 레이아웃으로 덮으므로 돌지 않는다(같은 목록은 같은 결과 — ADR-0028, [ADR-0030](../02-architecture/decisions/ADR-0030-reusable-ci-selection-followup.md)). 2026-10-13 기준 시작 구성 5개 × 2 + 단독 폐포 19개 = 29잡이다 — 서로 다른 단독 폐포 21개 가운데 설문·결재는 13b 의 설문·결재 시작 구성이 덮는다. ADR-0027 결정 당시 계획은 26잡, 커뮤니티 폐포가 생긴 뒤 27잡이었다.
   이름을 손으로 쓰지 않는다.
 - **생성**: 시작 구성은 PR CI와 같은 `verify-reusable-base.mjs`, 단독 선택은 composer 엔진으로 생성·산출물 검증한다.
   생성기가 생성물의 API 계약을 원본 frontend 도구로 다시 만들므로 생성 전에 원본 frontend 의존성을 설치한다.
@@ -236,7 +236,7 @@ gh workflow run reusable-nightly.yml --ref <브랜치> -f compositions="board+su
 - **Push**: `main`, `master` 브랜치, PR과 같은 영향 분류·fail-closed fallback 적용
 - **Pull Request**: base 브랜치 제한 없이 모든 PR, 변경 범위 분류와 fail-closed fallback 적용
 - **Workflow Dispatch**: GitHub UI / CLI 에서 수동 실행 지원 (`workflow_dispatch`)
-- **Concurrency**: main 밖의 ref(PR 등)는 연속 푸시 시 이전 실행을 자동 중단한다(`ci-${{ github.ref }}`). main 은 커밋마다 따로 끝까지 검증한다(`ci-main-${{ github.sha }}`, 취소 없음) — push 범위가 직전 main SHA 와의 차이라, 앞 실행이 취소되거나 대기 중에 교체되면 그 커밋의 코드가 어떤 main 실행에서도 검사되지 않는다(GAP-CI-001·DEC-OPS-178). GitHub 가 push 이벤트 자체를 누락해 직전 main SHA 에 실행이 아예 없을 수도 있다(#795 병합 `ac2508c96`). 그래서 `change-scope` 는 push 일 때 Actions API(`actions: read`)로 직전 SHA 에 그 커밋을 판정한 main push 실행(성공·실패·시간 초과, 또는 진행 중)이 있는지 확인하고, 없거나 확인하지 못하면 diff 대신 전수 검증을 고른다(DEC-OPS-183). 취소·시작 실패·승인 대기·건너뜀처럼 어느 축도 판정하지 않은 실행은 있음으로 보지 않는다(2026-10-26). [required-check 계약](../../scripts/required-checks-contract.test.mjs)이 이 형태를 고정한다.
+- **Concurrency**: main 밖의 ref(PR 등)는 연속 푸시 시 이전 실행을 자동 중단한다(`ci-${{ github.ref }}`). main 은 커밋마다 따로 끝까지 검증한다(`ci-main-${{ github.sha }}`, 취소 없음) — push 범위가 직전 main SHA 와의 차이라, 앞 실행이 취소되거나 대기 중에 교체되면 그 커밋의 코드가 어떤 main 실행에서도 검사되지 않는다(GAP-CI-001). GitHub 가 push 이벤트 자체를 누락해 직전 main SHA 에 실행이 아예 없을 수도 있다(#795 병합 `ac2508c96`). 그래서 `change-scope` 는 push 일 때 Actions API(`actions: read`)로 직전 SHA 에 그 커밋을 판정한 main push 실행(성공·실패·시간 초과, 또는 진행 중)이 있는지 확인하고, 없거나 확인하지 못하면 diff 대신 전수 검증을 고른다. 취소·시작 실패·승인 대기·건너뜀처럼 어느 축도 판정하지 않은 실행은 있음으로 보지 않는다(2026-10-26). [required-check 계약](../../scripts/required-checks-contract.test.mjs)이 이 형태를 고정한다.
 
 ---
 
@@ -522,7 +522,7 @@ open build/reports/jacoco/aggregated/index.html
 
 ### 생성물 재생성 (`npm run regen`)
 
-생성물과 해시 결속은 정해진 순서로 다시 만든다 — 생성기 사슬(생성 계약·권한·슬롯·경계 census·화면 목록·URL census·스킬 안내) → SAST 예외 해시 확인 → (재사용 생성물만) 하네스 기준선(`--check`, DEC-OPS-420). 원본 저장소는 하네스 기준선 매니페스트를 두지 않는다(DEC-OPS-420). 순서와 근거의 정본은 [스크립트](../../scripts/regenerate.mjs) 머리 주석과 [오케스트레이션 프로토콜 §6.4](orchestration-protocol.md#64-main-최신화-뒤-생성물-재생성)다.
+생성물과 해시 결속은 정해진 순서로 다시 만든다 — 생성기 사슬(생성 계약·권한·슬롯·경계 census·화면 목록·URL census·스킬 안내) → SAST 예외 해시 확인 → (재사용 생성물만) 하네스 기준선(`--check`). 원본 저장소는 하네스 기준선 매니페스트를 두지 않는다. 순서와 근거의 정본은 [스크립트](../../scripts/regenerate.mjs) 머리 주석과 [오케스트레이션 프로토콜 §6.4](orchestration-protocol.md#64-main-최신화-뒤-생성물-재생성)다.
 
 ```bash
 npm run regen              # 다시 쓰고 바뀐 파일을 보인다 — diff 를 확인한 뒤 함께 커밋한다
@@ -568,7 +568,7 @@ git config core.hooksPath .githooks
 
 이 검증은 빈 DB에서 별도 cutover 없이 `prod`가 자동 설치된다는 주장, 과거 v0.1.0 데이터의 forward upgrade, 구 이미지 rollback, 운영 RTO/RPO, TLS 브라우저 E2E 또는 SMTP 실발송을 증명하지 않는다. HTTP loopback의 쿠키는 테스트 컨텍스트만 재전송하며 Secure/HttpOnly 정책을 완화하지 않는다. 실제 Next→Spring 경로의 이중 인코딩·잘못된 percent 입력은 유효한 폐기용 로그인·refresh 대조군을 사용해 상태와 토큰 노출 여부만 기록한다. DB·첨부 복구의 범위는 [복구 runbook](../04-operations/backup-and-restore-runbook.md)을 따른다.
 
-이미지는 **GHCR**(`ghcr.io/<owner>/egov-api`·`ghcr.io/<owner>/egov-frontend`)로 발행한다(DEC-OPS-103). 태그 대상은 계속 main 이력과 required-checks.json의 성공한 필수 체크를 모두 요구한다. 2026-10-26부터는 직전 발행 릴리스(main first-parent 위에서 GitHub Release 가 발행된 `v*` 태그, 없으면 규칙이 들어온 커밋) 이후 main 커밋마다 실패·취소·판정 없음·진행 중인 main 실행이 남지 않아야 한다. 일시 실패는 실패 잡을 다시 돌려 초록을 만들고, 같은 코드로는 다시 돌려도 실패하는 결함은 고친 뒤 main 에서 CI 를 수동 실행(전수)해 초록을 만든 다음 태그한다 — 그 수동 전수가 앞 커밋들을 덮는다([릴리스 이력 검증](../../scripts/release-main-history.mjs), DEC-OPS-384). 두 API URL의 공용 검증기를 Gradle·Docker 빌드보다 먼저 실행하고, 두 이미지를 로컬에 적재한 뒤 이미지 ID와 revision을 검증한다. 이어 `node scripts/release-images.mjs scan`으로 두 이미지의 취약점과 SBOM을 검사한 뒤, 그 동일 이미지만 `GITHUB_TOKEN`으로 push한다. 두 registry digest를 확보한 경우에만 `release-manifest.json`을 생성해 GitHub Release 자산으로 게시한다. 두 번째 push 실패 시 첫 이미지가 레지스트리에 남을 수 있지만 완성 manifest와 GitHub Release는 생성되지 않는다. 이 절차는 registry의 두 push를 원자적으로 만들지 않는다.
+이미지는 **GHCR**(`ghcr.io/<owner>/egov-api`·`ghcr.io/<owner>/egov-frontend`)로 발행한다. 태그 대상은 계속 main 이력과 required-checks.json의 성공한 필수 체크를 모두 요구한다. 2026-10-26부터는 직전 발행 릴리스(main first-parent 위에서 GitHub Release 가 발행된 `v*` 태그, 없으면 규칙이 들어온 커밋) 이후 main 커밋마다 실패·취소·판정 없음·진행 중인 main 실행이 남지 않아야 한다. 일시 실패는 실패 잡을 다시 돌려 초록을 만들고, 같은 코드로는 다시 돌려도 실패하는 결함은 고친 뒤 main 에서 CI 를 수동 실행(전수)해 초록을 만든 다음 태그한다 — 그 수동 전수가 앞 커밋들을 덮는다([릴리스 이력 검증](../../scripts/release-main-history.mjs)). 두 API URL의 공용 검증기를 Gradle·Docker 빌드보다 먼저 실행하고, 두 이미지를 로컬에 적재한 뒤 이미지 ID와 revision을 검증한다. 이어 `node scripts/release-images.mjs scan`으로 두 이미지의 취약점과 SBOM을 검사한 뒤, 그 동일 이미지만 `GITHUB_TOKEN`으로 push한다. 두 registry digest를 확보한 경우에만 `release-manifest.json`을 생성해 GitHub Release 자산으로 게시한다. 두 번째 push 실패 시 첫 이미지가 레지스트리에 남을 수 있지만 완성 manifest와 GitHub Release는 생성되지 않는다. 이 절차는 registry의 두 push를 원자적으로 만들지 않는다.
 
 스캐너는 [공식 Trivy 0.74.0 이미지](https://github.com/aquasecurity/trivy/pkgs/container/trivy/1132805973?tag=0.74.0)의 digest로 고정한다. `docker save`의 대상은 검증한 이미지 ID이고 scanner에는 archive를 읽기 전용으로 전달한다. Docker socket·작업 트리·자격 파일을 마운트하지 않으며 전용 cache/output만 쓸 수 있다. 런타임 이미지의 HIGH/CRITICAL은 미수정 취약점도 포함해 `--exit-code 1`로 차단한다. CycloneDX에도 [공식 문서](https://github.com/aquasecurity/trivy/blob/v0.74.0/docs/guide/supply-chain/sbom.md)에 따라 `--scanners vuln`를 명시한다. 두 이미지 검사·SBOM 생성이 모두 성공해야 `release-scan-evidence.json`이 생기며, 발행기는 이미지 ID·소스 revision·실행 회차·스캐너와 DB metadata·report/SBOM 해시를 재검증한다. 승인된 태그 발행의 기존 Release 단계에만 완료 receipt, 두 SBOM과 그 해시가 참조하는 vulnerability JSON 두 개를 함께 보존한다. 이 계약 테스트의 성공은 실제 이미지의 취약점 검사 결과가 아니다.
 
@@ -652,7 +652,7 @@ export NVD_API_KEY=your-key
 
 ## 시큐어코딩 정적 분석 (SAST)
 
-[`sast-policy.json`](../../config/security/sast-policy.json)이 CodeQL 버전·보안 점수 임계값·언어를 정의한다. Java는 5개 모듈의 production `compileJava`를 캐시 없이 추적하여 Lombok 생성 코드까지 분석한다. JavaScript/TypeScript는 [`codeql.yml`](../../config/security/codeql.yml)의 프론트엔드·운영 스크립트와 로컬 이관 작업공간(`tools/migration-workspace`, DEC-OPS-383) 경로를 분석한다. `security-extended`는 기본 보안 쿼리와 추가 보안 쿼리를 포함한다([GitHub 공식 설명](https://docs.github.com/en/code-security/reference/code-scanning/workflow-configuration-options)).
+[`sast-policy.json`](../../config/security/sast-policy.json)이 CodeQL 버전·보안 점수 임계값·언어를 정의한다. Java는 5개 모듈의 production `compileJava`를 캐시 없이 추적하여 Lombok 생성 코드까지 분석한다. JavaScript/TypeScript는 [`codeql.yml`](../../config/security/codeql.yml)의 프론트엔드·운영 스크립트와 로컬 이관 작업공간(`tools/migration-workspace`) 경로를 분석한다. `security-extended`는 기본 보안 쿼리와 추가 보안 쿼리를 포함한다([GitHub 공식 설명](https://docs.github.com/en/code-security/reference/code-scanning/workflow-configuration-options)).
 
 - PR과 main/master push의 코드·설정 변경에서는 두 언어의 전체 대상 소스를 분석하며, 명시적인 문서 전용 변경만 생략한다. 이관만 바뀌어도 양언어 분석을 유지한다. 분류 실패·언어 누락·분석 실패는 통과로 처리하지 않는다.
 - 보안 점수 7.0 이상(High/Critical)은 기존·신규 여부와 관계없이 실패시킨다. 예외는 [승인 목록](../04-operations/sast-findings-review.md)에 정확한 위치·fingerprint·소스/방어 해시·만료일로 묶인 탐지뿐이다(2026-10-21 부터 목록은 비어 있다). 그 미만의 탐지도 리포트에 남긴다. 리포트 누락·잘못된 버전·빈 쿼리 집합·실행 오류·예외 건수 불일치는 별도 오류로 실패한다.

@@ -26,7 +26,7 @@ import static org.mockito.Mockito.*;
  * <p>[왜 게시판 시험 디렉터리인가] 판정 SQL 은 business-core 의 {@link JdbcAttachmentReferenceResolver} 에 있지만, 이 권한은
  * 게시판 기능 소유다. 생성기는 구성마다 권한 코드 상수를 다시 만들고 원장에 없는 코드는 늘 거부하므로, 게시판이 빠진 생성물에서는
  * 이 단언이 제품 결함 없이 붉었다(T2, 2026-10-23~). 그 구성에서는 게시판 참조원을 등록하는 기여자도 없어 이 분기에 닿지 않는다.
- * 그래서 게시판과 함께 빠지는 이 디렉터리로 옮겼다(DEC-OPS-257 ①, 일정의 {@code ScheduleAttachmentAccessTest} 와 같은 배치).
+ * 그래서 게시판과 함께 빠지는 이 디렉터리로 옮겼다(일정의 {@code ScheduleAttachmentAccessTest} 와 같은 배치).
  * 권한을 보지 않는 나머지 도달성 단언은 business-core 의 {@code BoardAttachmentReachabilityTest} 에 남는다.
  */
 class BoardAttachmentReadAllReachabilityTest {

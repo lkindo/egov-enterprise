@@ -1,15 +1,15 @@
 /**
  * 응답에서 읽은 값을 **요청으로 되돌려 실을 때** null 필드를 떨어뜨린다.
  *
- * [왜 필요한가] 생성 계약의 요청·응답 방향이 비대칭이다. DEC-OPS-028 이 **응답** 방향의
- * non-required 필드에만 `.nullable()` 을 붙였기 때문이다(springdoc 이 Java DTO 의 nullability 를
+ * [왜 필요한가] 생성 계약의 요청·응답 방향이 비대칭이다. 생성기가 nullable 선언이 없는 **응답** 방향의
+ * 선택 필드에만 `null` 을 더 허용하기 때문이다(명시한 nullable 은 요청·응답 모두 따른다. springdoc 이 Java DTO 의 nullability 를
  * 추론하지 못해 정상 응답이 런타임에 throw 하던 것을 고친 결정). 그 결과 같은 필드가
  *
  *   요청: `z.string().optional()`            ← null 을 **거부**한다
  *   응답: `z.string().optional().nullable()` ← null 을 허용한다
  *
  * 로 갈린다. 그래서 "전체 치환 PUT 이라 화면이 묻지 않는 필드도 상세에서 읽어 되돌려 보낸다"
- * 는 이 저장소의 확립된 왕복 패턴(DEC-OPS-045·058·071)이, **그 필드가 null 인 행**에서는
+ * 는 이 저장소의 확립된 왕복 패턴(외부인사·설문 수정)이, **그 필드가 null 인 행**에서는
  * 요청 스키마 파싱에 걸려 실패한다. 차단은 `parseGeneratedOperationRequest` 안에서 일어나므로
  * **HTTP 요청이 나가기 전**이고, 서버 로그에는 아무 흔적도 남지 않는다.
  *

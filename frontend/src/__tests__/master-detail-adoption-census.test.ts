@@ -14,7 +14,7 @@ const FORBIDDEN_SELECTION_IDS = new Set(['menuId', 'menuNo', 'ognzId', 'deptId',
 const inFrontend = (file: string) => join(FRONTEND_DIR, file);
 const EXPECTED_IMPORTERS = keepInProjection([
   'src/app/admin/collaboration/mail-history/MailHistoryHubClient.tsx',
-  // [2026-10-24 DEC-OPS-382] 패턴 갤러리의 A2 + A3 인라인 편집 표본(정적 표본, 시연 기능 소유).
+  // 패턴 갤러리의 A2 + A3 인라인 편집 표본(정적 표본, 시연 기능 소유).
   'src/app/admin/patterns/MasterDetailSample.tsx',
   'src/app/admin/security/dept-authority/SecurityDeptAuthorityClient.tsx',
   'src/app/admin/system/common-code/CommonCodeClient.tsx',

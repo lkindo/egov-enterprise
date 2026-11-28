@@ -18,7 +18,7 @@
 | 첨부 | 메타데이터 행 적재(일반 매핑) | 실물 파일 복사, 경로 계산, 본문 속 첨부 URL 수정, 출처 대조 | §5 |
 | view·routine·trigger·job 등 | disposition 분류와 미분류 차단 | 대상 객체 생성·재구현 | §6.1 |
 | 시퀀스 | 도구가 키를 넣은 컬럼의 시퀀스 재설정 | 스크립트·화면으로 넣은 행의 시퀀스 | §6.2 |
-| 공통코드 | codemap 변환, 쓰기 검증 컬럼의 쓰기 전 게이트, 적재 뒤 공통코드·허용값 대사(DEC-OPS-325) | 상세코드 공급, 대조 원천 없는 코드 컬럼(`UNRECONCILED`)의 값 확인 | §6.3 |
+| 공통코드 | codemap 변환, 쓰기 검증 컬럼의 쓰기 전 게이트, 적재 뒤 공통코드·허용값 대사 | 상세코드 공급, 대조 원천 없는 코드 컬럼(`UNRECONCILED`)의 값 확인 | §6.3 |
 | 암호·해시 컬럼 | 주민등록번호 호환 암호화 | 키 일치 증명, 레거시 암호문 복호화, 비밀번호 해시 변환 | §6.4 |
 | 예약 작업·후속 작업 | `JOB`·`EVENT` 를 재구현 대상으로 분류 | 레거시 작업·대기열 이관, 보존 스케줄러 조정 | §6.5 |
 
@@ -64,8 +64,8 @@ HTTP 대응은 [정책 원장](../../config/governance/authorization-policies.js
 2. **기본 그룹이 없는 권한.** `NOTICE_EDIT`·`FAQ_EDIT`·`BOARD_PIN`·`DWORK_READ`·`DWORK_RETRY`·`MFA_RECOVER`·`ADT_LOG_READ`·`CMS_PURGE` 는 어느 기본 그룹에도 없다. 공지·FAQ 쓰기와 게시글 상단 고정은 배정 전까지 관리자도 거부되므로 담당 그룹을 정해 배정한다([검토 수명 가이드 §3](governance-review-lifecycle.md#3-온라인-제품의-기관-도입) `authorization`).
 3. **사용자 키.** 배정은 esntlId 로 한다. 도구가 esntlId 를 새로 만들었으면 `migration_control.tb_migration_key_map`(레거시 키 → 새 키)에서 얻는다. 이 대응은 식별자라 작업 파일로만 두고 커밋하지 않는다.
 4. **배정은 앱 API 로 한다.** 부트스트랩 관리자로 로그인해 [권한 관리 API](../../api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorizationApiController.java)를 부른다. 그룹 쪽 일괄 추가 `PATCH /api/v1/admin/authorization/groups/{code}/members`(한 번에 500명), 부서 단위 `PUT …/departments/{departmentId}/memberships`, 사용자 단위 `PUT …/users/{userId}/groups` 가 있다. 이 경로는 동시 변경 확인·변경 이력(같은 트랜잭션)·마지막 관리자 보호를 지나고 민감 작업으로 기록된다. 접속 토큰은 명령행·로그·근거 파일에 남기지 않는다.
-5. **SQL 로 할 수밖에 없을 때**(예: 수만 명). 사전 설명과 승인을 받고, 배정 행과 `tb_authrt_chg_hstry` 행(`chg_trgt_type_cd='USER_GROUP'`, `chg_type_cd='MIGRATE'`, `dmnd_idntfr` 에 실행 식별자, `plcy_ver_no` 에 카탈로그 버전)을 한 트랜잭션에 쓴다. V2_98 이 같은 형태로 이력을 남겼다. 카탈로그에 없는 `OPERATION` 코드는 넣지 않는다 — 그 그룹 사용자의 권한 스냅숏이 인증을 막는다(DEC-OPS-224).
-6. **로그인 정책.** 레거시 IP·시간 제한은 로그인 정책 화면으로 옮긴다. 접속 제한(`lmt_yn='Y'`)은 마지막 관리자 수에서 빠지므로 관리자 계정에 걸 때 §3 검증 Q-A4 를 다시 본다(DEC-OPS-213).
+5. **SQL 로 할 수밖에 없을 때**(예: 수만 명). 사전 설명과 승인을 받고, 배정 행과 `tb_authrt_chg_hstry` 행(`chg_trgt_type_cd='USER_GROUP'`, `chg_type_cd='MIGRATE'`, `dmnd_idntfr` 에 실행 식별자, `plcy_ver_no` 에 카탈로그 버전)을 한 트랜잭션에 쓴다. V2_98 이 같은 형태로 이력을 남겼다. 카탈로그에 없는 `OPERATION` 코드는 넣지 않는다 — 그 그룹 사용자의 권한 스냅숏이 인증을 막는다.
+6. **로그인 정책.** 레거시 IP·시간 제한은 로그인 정책 화면으로 옮긴다. 접속 제한(`lmt_yn='Y'`)은 마지막 관리자 수에서 빠지므로 관리자 계정에 걸 때 §3 검증 Q-A4 를 다시 본다.
 
 ### 검증(읽기 전용)
 
@@ -123,7 +123,7 @@ SELECT count(*) AS memberships_without_history
 ```
 
 화면에서는 권한 작업대의 그룹 비교와 메뉴 미리보기로 대표 사용자의 실제 메뉴·기능을 확인한다. 그룹 편집기는 배정한 메뉴 가운데 그 그룹의
-기능 권한으로 들어갈 수 없는 화면을 저장 전에 알린다(DEC-OPS-186).
+기능 권한으로 들어갈 수 없는 화면을 저장 전에 알린다.
 
 ### 승인 경계
 
@@ -134,7 +134,7 @@ SELECT count(*) AS memberships_without_history
 ## 4. 메뉴와 레거시 URL
 
 메뉴는 제품 정보구조의 일부다([ADR-0017](../02-architecture/decisions/ADR-0017-task-oriented-menu-navigation.md)). `tb_menu_info` 의 연결 라우트
-`modern_route` 는 절대경로 또는 레거시 `.do` 경로이고 쿼리 키는 `tab`·`bbsId` 만 받는다([MenuDto](../../business-core/src/main/java/nuri/business/service/menu/dto/MenuDto.java), DEC-OPS-029 Q3).
+`modern_route` 는 절대경로 또는 레거시 `.do` 경로이고 쿼리 키는 `tab`·`bbsId` 만 받는다([MenuDto](../../business-core/src/main/java/nuri/business/service/menu/dto/MenuDto.java)).
 메뉴는 3단계까지이고([MenuStructurePlan](../../business-core/src/main/java/nuri/business/service/menu/MenuStructurePlan.java)), 메뉴 행에는 감사 표가 없다.
 
 ### 도구가 하지 않는 것
@@ -145,7 +145,7 @@ SELECT count(*) AS memberships_without_history
 ### 절차
 
 1. `app-scan` 의 요청 경로·메뉴 목록으로 레거시 메뉴마다 처분을 정한다. (a) 제품 메뉴로 대체(새 행 없음, 필요하면 이름만 바꿈) (b) 새 화면이 필요(제품 개발 PR — 화면 없이 메뉴만 만들지 않는다) (c) 폐기.
-2. 기관 메뉴는 메뉴 관리 화면에서 만든다. 화면 저장은 라우트 형식·3단계·그룹별 표시를 한 초안으로 확인한다(DEC-OPS-208). 많아서 Flyway(기관 저장소의 반복 시드)로 넣는다면 DB 변경 승인을 받고, `menu_sn` 을 명시해 넣었으면 §6.2 로 `sq_menu_sn` 을 맞춘다.
+2. 기관 메뉴는 메뉴 관리 화면에서 만든다. 화면 저장은 라우트 형식·3단계·그룹별 표시를 한 초안으로 확인한다. 많아서 Flyway(기관 저장소의 반복 시드)로 넣는다면 DB 변경 승인을 받고, `menu_sn` 을 명시해 넣었으면 §6.2 로 `sq_menu_sn` 을 맞춘다.
 3. 메뉴 표시(`NAVIGATION`)는 §3 의 그룹 배정과 함께 정한다. 메뉴 표시는 API 권한을 주지 않는다.
 4. 레거시 URL 리다이렉트가 필요하면 제품 코드 변경(`next.config.ts` 리다이렉트와 라우트 원장·URL-state census 갱신)으로 한다. 메뉴의 `.do` 라우트는 대상 앱에 처리기가 없으면 404 다.
 5. 메뉴 즐겨찾기(`tb_bkmk_menu_mng_rslt`)는 이관하지 않는다. 사용자가 다시 고른다.
@@ -180,7 +180,7 @@ SELECT count(*) AS legacy_do_menus
  WHERE use_yn = 'Y' AND modern_route ~ '\.do([?#]|$)';
 ```
 
-메뉴가 실제 화면으로 이어지는지는 화면 관리 화면의 메뉴→화면 판정으로 본다(DEC-OPS-209). Q-A3 이 메뉴 배정 쪽을 본다.
+메뉴가 실제 화면으로 이어지는지는 화면 관리 화면의 메뉴→화면 판정으로 본다. Q-A3 이 메뉴 배정 쪽을 본다.
 
 ### 승인 경계
 
@@ -204,7 +204,7 @@ SELECT count(*) AS legacy_do_menus
 - 경로를 계산하지 않는다. 내장 변환기에 문자열 결합이 없어 `general/<atch_file_sn>` 처럼 키로 만든 경로를 쓸 수 없다.
 - 레거시 본문 HTML 속 첨부·이미지 URL(예: `*.do?atchFileId=…`)과 팝업·배너의 URL 문자열을 바꾸지 않는다.
 - 업로드 검사(확장자 허용 목록·10MB·서명 확인)를 지나지 않는다.
-- 업로더와 참조 행 작성자가 같은 사람인지 대조하지 않는다(GAP-SEC-003 은 기관 통제 `attachment-operations` 로 이전했다, DEC-OPS-111).
+- 업로더와 참조 행 작성자가 같은 사람인지 대조하지 않는다(GAP-SEC-003 은 기관 통제 `attachment-operations` 로 이전했다).
 
 ### 절차
 
@@ -315,7 +315,7 @@ SELECT e.name,
 
 도구가 `preserve`·`remap` 키나 직접 매핑으로 identity·serial·`nextval` 기본값 컬럼에 값을 넣으면 적재 뒤 그 시퀀스를 최댓값 뒤로 옮긴다.
 카탈로그로 연결되지 않은 정수 키는 `identity.targetSequences` 선언이 있어야 COMMIT 을 시작한다
-([TargetSequenceSynchronizer](../../migration-tool/src/main/java/nuri/migration/etl/TargetSequenceSynchronizer.java), DEC-OPS-306).
+([TargetSequenceSynchronizer](../../migration-tool/src/main/java/nuri/migration/etl/TargetSequenceSynchronizer.java)).
 도구 밖에서 키를 명시해 넣은 행(SQL 로 넣은 메뉴 등)의 시퀀스는 사람이 맞춘다.
 
 엔티티의 `@SequenceGenerator` 로만 쓰고 컬럼에 소유되지 않은 시퀀스는 카탈로그로 찾을 수 없다. 이 표의 컬럼에 원본 키를 넣으면 mapping 에 선언한다.
@@ -366,7 +366,7 @@ SELECT ps.sequencename, ps.last_value
 ### 6.3 공통코드
 
 공통코드는 분류(`tb_com_clsf_cd`) → 그룹(`tb_com_cd`) → 상세(`tb_com_dtl_cd`, `use_yn`)다. 그룹 머리는 제품이 시드하고(재사용 제품은 선택한 기능의
-그룹만, DEC-OPS-262) 상세코드는 기관이 공급한다(PD-DB-003). 업무 컬럼에서 상세코드로 가는 물리 FK 는 없다.
+그룹만) 상세코드는 기관이 공급한다(PD-DB-003). 업무 컬럼에서 상세코드로 가는 물리 FK 는 없다.
 
 | 업무 컬럼 | 그룹 | 앱이 하는 일 |
 |---|---|---|
@@ -375,10 +375,10 @@ SELECT ps.sequencename, ps.last_value
 | `tb_sys_log.prcs_se_cd` | `COM033` | 이름 표시만 한다 |
 
 게시판 유형(`tb_bbs_master.bbs_type_cd`)은 공통코드가 아니다. 유형 코드와 이름의 정본은 화면의
-[게시판 유형 표](../../frontend/src/lib/board/board-types.ts)다(`BBST01`~`BBST07`, 템플릿과 1:1, DEC-OPS-332). 레거시 유형 코드는 codemap 으로
+[게시판 유형 표](../../frontend/src/lib/board/board-types.ts)다(`BBST01`~`BBST07`, 템플릿과 1:1). 레거시 유형 코드는 codemap 으로
 이 코드 가운데 하나로 옮기되, 그 게시판의 템플릿(`tmplt_id`)과 짝이 맞게 `bbs_type_cd` 와 `tmplt_id` 를 함께 정하는 것은 이관 설계자의 몫이다(도구는 짝을 검증하지 않는다). 표에 없거나 짝이 다른 코드는 화면에 이름 없이 코드 그대로 보인다.
 
-**도구가 하는 것**(ADR-0029 L4, DEC-OPS-325, [설계](../02-architecture/legacy-migration-tool-design.md#공통코드-대사adr-0029-l4-d7)).
+**도구가 하는 것**(ADR-0029 L4, [설계](../02-architecture/legacy-migration-tool-design.md#공통코드-대사adr-0029-l4-d7)).
 위 표의 바인딩을 이관 도구도 카탈로그로 갖는다. plan·load 는 쓰기 전에 `COM075` 결재 본표 컬럼이 codemap(미매핑 그대로 쓰기 아님)이나 상수로 채워지고
 그 출력이 사용 중 상세코드인지 본다 — 그룹이 없거나 출력이 사용 중이 아니면 행을 쓰지 않고 멈춘다. 다만 같은 mapping 이 같은 schema 의
 `tb_com_cd`·`tb_com_dtl_cd` 를 함께 적재하면 그룹·상세코드 판정을 미루고(`deferred`) 적재 뒤 대사가 FAIL 로 알린다 — 행은 이미 커밋된 뒤다.
@@ -389,7 +389,7 @@ SELECT ps.sequencename, ps.last_value
 이관 역할에 `tb_com_cd`·`tb_com_dtl_cd` SELECT 가 필요하다.
 
 **도구가 하지 않는 것.** 상세코드를 공급하지 않는다. mapping 이 쓰지 않은 컬럼(스크립트·화면으로 넣은 값)은 세지 않는다 — 그런 바인딩 컬럼은 아래 Q-C3 으로 대조한다.
-적재분은 공통코드 변경 이력에 남지 않는다 — 이력은 앱 화면의 변경만 기록하고 소급하지 않는다(DEC-OPS-176).
+적재분은 공통코드 변경 이력에 남지 않는다 — 이력은 앱 화면의 변경만 기록하고 소급하지 않는다.
 
 **절차.** 상세코드는 업무 데이터보다 먼저 넣는다. 건수가 적으면 공통코드 화면으로 넣는다(이력이 함께 남는다). 많으면 도구 매핑으로
 `tb_com_dtl_cd` 에 넣는다. 앱은 공통코드 상세를 캐시하지 않아(2026-10-20 캐시 제거) 떠 있는 앱도 다음 요청부터 넣은 값을 읽는다. codemap 의 출력값은 이 상세코드 집합 안에서 고른다.
@@ -426,7 +426,7 @@ SELECT a.task_se_cd, count(*) AS rows
 
 도구는 온라인 앱이 암호화하는 컬럼을 같은 암호문으로 쓴다. 지금 목록은 `tb_user_info.user_enrrno`(ARIA, `encrypt` 선언 필수)와
 `tb_auth_otp_cert.otp_secret_encpt_cn`(이관 불가)이고, 평문이 오거나 키가 없으면 쓰기 전에 멈춘다
-([ProtectedTargetColumns](../../migration-tool/src/main/java/nuri/migration/protect/ProtectedTargetColumns.java), DEC-OPS-308). 해시로 저장하는 값은 이 목록에 없다.
+([ProtectedTargetColumns](../../migration-tool/src/main/java/nuri/migration/protect/ProtectedTargetColumns.java)). 해시로 저장하는 값은 이 목록에 없다.
 
 **도구가 하지 않는 것**
 
@@ -505,7 +505,7 @@ SELECT 'tb_sys_log', count(*) FROM tb_sys_log WHERE crt_dt < date_trunc('day', n
 ## 8. 한계와 갱신 조건
 
 - 쿼리는 2026-10-15 main 의 스키마 기준이다. 표·컬럼이 바뀌면 이 문서를 함께 고친다. Q-M1 은 `MenuDto` 패턴의 옮김이라 둘이 다르면 `MenuDto` 가 맞다.
-- ADR-0029 L4 의 load 안 대사(DEC-OPS-324)와 공통코드 대사(DEC-OPS-325)가 들어왔다. mapping 이 쓴 바인딩 컬럼의 상세코드 대조는 실행 JSON 의 `reconciliation.codeSets` 로 바뀌었고, Q-C2 는 `UNRECONCILED` 값 확인용, Q-C3 은 mapping 밖 바인딩 컬럼용으로 남긴다. 고아 참조는 mapping 이 적재한 표의 물리 FK·선언 참조만 도구가 세므로, 이 문서의 나머지 쿼리(배정·메뉴·첨부·시퀀스)는 그대로 쓴다.
+- ADR-0029 L4 의 load 안 대사와 공통코드 대사가 들어왔다. mapping 이 쓴 바인딩 컬럼의 상세코드 대조는 실행 JSON 의 `reconciliation.codeSets` 로 바뀌었고, Q-C2 는 `UNRECONCILED` 값 확인용, Q-C3 은 mapping 밖 바인딩 컬럼용으로 남긴다. 고아 참조는 mapping 이 적재한 표의 물리 FK·선언 참조만 도구가 세므로, 이 문서의 나머지 쿼리(배정·메뉴·첨부·시퀀스)는 그대로 쓴다.
 - 이 문서의 쿼리 결과는 그 시점의 실측이다. 운영 승인이나 cutover 완료를 뜻하지 않는다.
 
 *검토: 2026-10-15(그날 main 의 스키마 기준).*

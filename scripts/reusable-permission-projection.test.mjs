@@ -25,7 +25,7 @@ const compose = selection => resolveProjectRecipe({ schemaVersion: 1, project: {
   composerCatalog);
 
 /*
- * 재사용 생성물의 권한 투영(10단계 10b-2, DEC-OPS-287). 카탈로그·인가 원장 바인딩·묶음 원장·화면 목록을 구성으로 함께 줄인다.
+ * 재사용 생성물의 권한 투영(10단계 10b-2). 카탈로그·인가 원장 바인딩·묶음 원장·화면 목록을 구성으로 함께 줄인다.
  * 판정 함수 하나하나의 규칙을 작은 입력으로 고정하고, 모든 기능을 고른 구성이 원본과 바이트가 같다는 것(원본 parity)을 실제 원본으로
  * 대조한다. 생성기·정밀 점검·무결성 검사가 이 모듈을 frontend 설치 없이 적재한다는 것은 진입점의 모든 참조 종류(정적·동적 import,
  * require, createRequire)를 따라가는 폐포 계약(frontend-reachability-census.test.mjs)이 본다 — 이 모듈들은 생성기·정밀 점검 폐포 안에 있다.

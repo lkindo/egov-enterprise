@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommunityMembersPanel } from '../CommunityMembersPanel';
 
 /**
- * 🏘 커뮤니티 회원 관리 패널 계약 (DEC-OPS-043, GAP-CMTY-001).
+ * 🏘 커뮤니티 회원 관리 패널 계약 (GAP-CMTY-001).
  *
  * 가입 신청(REQUESTED)만 승인·반려 버튼을 갖고, 회원(APPROVED)에는 탈퇴 처리만 있다(2026-09-25 — 수정 대행 권한이
  * 있을 때만). 승인은 확인 없이 한 번, 반려·탈퇴 처리는 destructive 확인 뒤 한 번 부르며, 처리 중에는 모든 행의 버튼이

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * main 최신화 뒤 생성물 재생성(오케스트레이션 프로토콜 §6.4, DEC-OPS-178).
+ * main 최신화 뒤 생성물 재생성(오케스트레이션 프로토콜 §6.4).
  *
  * 사용법:
  *   node scripts/merge-main-regenerate.mjs [--base origin/main] [--no-fetch]
@@ -11,7 +11,7 @@
  *   2. 공용 메모리 표(.agent/memory/decisions.md·known-gaps.md)의 충돌은 행 단위로 합친다. 같은 ID 를 양쪽이 다르게
  *      고쳤거나 같은 새 ID 를 썼으면 합치지 않고 멈춘다(프로토콜 §6.4 — 사람이 한 행으로 합치거나 번호를 바꾼다).
  *   3. 다시 만들 생성물의 충돌은 한쪽을 고르지 않고 재생성 결과로 덮는다. URL 승인 파일은 사람이 고르는 기록 ID 원장이라 손으로 푼다.
- *      원본 저장소는 하네스 manifest 를 두지 않으므로(DEC-OPS-420) 그 파일의 충돌은 지워서 푼다. 그 밖의 충돌(api-docs.json·
+ *      원본 저장소는 하네스 manifest 를 두지 않으므로 그 파일의 충돌은 지워서 푼다. 그 밖의 충돌(api-docs.json·
  *      메뉴 snapshot·소스)은 목록을 보이고 멈춘다.
  *   4. 양쪽이 입력을 바꾼 생성기만 의존 순서대로 실행한다. 줄 끝만 바뀐 파일은 되돌리고 결과를 stage 한다.
  *   5. 충돌 표기가 남아 있으면 실패한다. 커밋은 하지 않는다 — `git diff --cached` 로 결과가 두 쪽 변경의
@@ -58,7 +58,7 @@ export const MEMORY_TABLES = new Map([
 
 export const URL_CENSUS = 'config/ui-url-state-census.json';
 export const URL_APPROVAL = 'config/ui-url-state-approval.json';
-/** 원본 저장소에서 걷은 하네스 manifest(DEC-OPS-420). 그 전에 갈라진 브랜치가 고친 이 파일은 병합에서 지워서 푼다. */
+/** 원본 저장소에서 걷은 하네스 manifest. 그 전에 갈라진 브랜치가 고친 이 파일은 병합에서 지워서 푼다. */
 export const HARNESS_MANIFEST = MANIFEST_PATH;
 
 const anyPath = () => true;
@@ -323,7 +323,7 @@ export function mergeMainAndRegenerate({
   for (const file of lines(git(cwd, 'diff', '--name-only', '--diff-filter=U'))) {
     const absolute = path.join(cwd, file);
     if (file === HARNESS_MANIFEST) {
-      // 원본은 manifest 를 두지 않는다 — 걷기 전에 갈라진 브랜치의 수정/삭제 충돌은 지워서 푼다(DEC-OPS-420).
+      // 원본은 manifest 를 두지 않는다 — 걷기 전에 갈라진 브랜치의 수정/삭제 충돌은 지워서 푼다.
       git(cwd, 'rm', '-q', '--', file);
       resolved.push(file);
       continue;

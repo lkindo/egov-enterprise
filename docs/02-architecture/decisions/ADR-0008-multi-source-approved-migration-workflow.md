@@ -8,7 +8,7 @@
 
 **Deciders:** lkindo
 
-**Supersedes:** - (`DEC-OPS-005`의 독립·선택형 offline ETL 경계를 구체화한다)
+**Supersedes:** - (`migration-tool` 을 온라인 런타임에 넣지 않는 독립·선택형 offline ETL 경계를 구체화한다)
 
 ## Context
 

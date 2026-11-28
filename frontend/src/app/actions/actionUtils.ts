@@ -35,7 +35,7 @@ export function extractFieldErrors(error: unknown): Record<string, string> | und
 /**
  * Server Action 이 사용자에게 돌려줄 오류 문장을 고른다.
  *
- * [2026-09-15 DEC-OPS-100] 서버가 준 문구가 있으면 그것을, axios 오류지만 서버 문구가 없으면 호출부의
+ * 서버가 준 문구가 있으면 그것을, axios 오류지만 서버 문구가 없으면 호출부의
  * 과업별 안내(`fallbackMessage`)를 쓴다. 종전에는 axios 의 transport 원문(`Network Error`·
  * `Request failed with status code 500`)을 그대로 돌려줘 화면 토스트가 영어 원문을 보였다.
  */

@@ -21,7 +21,7 @@ export class OperationalExtensionPage {
         await this.page.waitForLoadState('networkidle');
     }
 
-    /** [2026-09-05 DEC-OPS-036] 행 액션 — 수정 모달을 열어 포상 명칭을 바꾼다. */
+    /** 행 액션 — 수정 모달을 열어 포상 명칭을 바꾼다. */
     async renameReward(currentName: string, nextName: string) {
         console.log(`>>> Renaming reward: ${currentName} -> ${nextName}`);
         await this.page.getByRole('button', { name: `${currentName} 수정` }).first().click();
@@ -34,7 +34,7 @@ export class OperationalExtensionPage {
         await expect(modal).toBeHidden();
     }
 
-    /** [2026-09-05 DEC-OPS-036] 행 액션 — 확인 모달을 거쳐 포상을 삭제한다. */
+    /** 행 액션 — 확인 모달을 거쳐 포상을 삭제한다. */
     async deleteReward(name: string) {
         console.log(`>>> Deleting reward: ${name}`);
         await this.page.getByRole('button', { name: `${name} 삭제` }).first().click();

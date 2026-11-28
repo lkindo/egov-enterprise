@@ -338,7 +338,7 @@ class JwtTokenProviderTest {
     }
 
     /**
-     * [2026-09-14 DEC-OPS-094] 비밀번호를 바꾸면 그 전에 발급된 access token 은 만료 전이라도 거부한다.
+     * 비밀번호를 바꾸면 그 전에 발급된 access token 은 만료 전이라도 거부한다.
      * JWT 발급 시각은 초 단위로 내림 저장되므로 같은 초의 토큰은 통과시키는 경계를 함께 고정한다.
      */
     @Nested

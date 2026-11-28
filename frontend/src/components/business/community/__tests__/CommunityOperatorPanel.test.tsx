@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommunityOperatorPanel } from '../CommunityOperatorPanel';
 
 /**
- * 커뮤니티 운영자 패널 계약(GAP-CMTY-001, DEC-OPS-416).
+ * 커뮤니티 운영자 패널 계약(GAP-CMTY-001).
  *
  * 가입 신청은 승인·반려, 일반 회원은 운영자 지정·탈퇴 처리, 운영자는 해제만 갖는다(운영자는 먼저 해제해야 탈퇴시킬 수 있다).
  * 반려·탈퇴·해제는 확인을 거치고, 서버 거부(마지막 운영자 409 등)는 서버 문구 그대로 토스트로 보인다. 소개 저장은 읽은 버전을

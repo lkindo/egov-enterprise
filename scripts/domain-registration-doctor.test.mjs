@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { evaluateRegistration, formatReport, KINDS, loadRegistrationInputs, proposeSchemaRuleId } from './domain-registration-doctor.mjs';
 
-// 등록 점검기(DEC-OPS-382)의 판정 논리. 점검기는 게이트가 아니라 안내 도구다 — 실제 저장소의 등록 상태는 각 원장의 계약이
+// 등록 점검기의 판정 논리. 점검기는 게이트가 아니라 안내 도구다 — 실제 저장소의 등록 상태는 각 원장의 계약이
 // 이미 검사하므로, 여기서는 합성 입력으로 '빠진 지점을 빠졌다고 말하는가'만 고정한다(같은 불변식을 두 번 검사하지 않는다).
 
 function inputs(overrides = {}) {

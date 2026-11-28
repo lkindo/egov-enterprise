@@ -225,7 +225,7 @@ const SystemLogsLoginClient = () => {
                         filename="로그인로그"
                         className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
                     />
-                    {/* 전체 결과 xlsx — 로그 5종 공통 서버 스트리밍 export(DEC-OPS-016). */}
+                    {/* 전체 결과 xlsx — 로그 5종 공통 서버 스트리밍 export. */}
                     <button
                         type="button"
                         onClick={handleFullExport}

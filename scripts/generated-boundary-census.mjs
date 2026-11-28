@@ -1176,7 +1176,7 @@ export function owningMethodAt(ts, sourceFile, line) {
 }
 
 function semanticRecord(record) {
-  // 위치(줄·열)는 싣지 않는다(DEC-OPS-420 — 줄만 밀린 커밋의 39%가 이 원장을 다시 썼다). 소유 메서드 이름(enclosingMethod)은 owner 와
+  // 위치(줄·열)는 싣지 않는다(줄만 밀린 커밋의 39%가 이 원장을 다시 썼다). 소유 메서드 이름(enclosingMethod)은 owner 와
   // 같은 위치 맥락이라 식별자 해시에서 빼고, 스냅숏 대조가 따로 본다(compareBoundaryCensus).
   const {
     column: _column,
@@ -1369,7 +1369,7 @@ export function validateBoundaryCensus(census) {
  * 위 census 는 요청 경계가 생성 실행기를 지나는지만 본다. 응답은 생성 타입으로 오지만, 서비스가 그 결과를
  * 손으로 쓴 타입으로 캐스팅하거나(`as Promise<T>`) 선택 필드가 섞인 반환 타입에 담으면 TypeScript 는 막지
  * 않는다 — 선택 필드는 대입 호환이다. 그래서 서버가 한 번도 보내지 않는 필드(`frstRegisterNm`·`knoNm` 등)를
- * 화면이 읽고, 테스트 표본도 그 필드를 넣어 초록이었다(DEC-OPS-140).
+ * 화면이 읽고, 테스트 표본도 그 필드를 넣어 초록이었다.
  *
  * 이 검사는 타입 검사기로 생성 실행기 호출마다 **코드가 결과를 무엇으로 다루는가**(캐스트 대상·선언된 반환
  * 타입·타입 주석 변수·함수 인자 타입, 또는 타입 주석 없는 변수의 그런 쓰임)를 찾아, 그 타입의 필드가 생성

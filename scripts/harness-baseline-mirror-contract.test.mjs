@@ -18,7 +18,7 @@ const META_GATE_SOURCE = 'api-server/src/test/java/nuri/api/harness/HarnessBasel
  * 하네스 기준선 매니페스트의 계산은 scripts/harness-baseline-manifest.mjs 하나다(2026-10-19 — 그 전에는 메타 게이트(Java)와 재사용 투영
  * 생성기(node)가 같은 계산을 따로 구현하고 이 파일이 거울로 맞췄다 — 파일 이름은 그때 것이고, 결정 보관본이 이 경로를 가리켜 그대로 둔다).
  *
- * [2026-11-18 DEC-OPS-420] 매니페스트는 재사용 생성물에만 둔다. 생성기가 생성물마다 계산해 쓰고, 생성물 하네스의 메타 게이트
+ * 매니페스트는 재사용 생성물에만 둔다. 생성기가 생성물마다 계산해 쓰고, 생성물 하네스의 메타 게이트
  * HarnessBaselineIntegrityTest 가 `--check` 로 대조하며, 도입자 등록(ADR-0057)이 원본 규칙·예외·임계값이 그대로인지 이 계산으로 본다.
  * 원본 저장소에서는 `--check` 가 매니페스트가 없음을 확인할 뿐이다. 이 계약은 원본의 그 동작과, 고정물 트리로 계산의 정의·검사 동작을 본다.
  */
@@ -67,7 +67,7 @@ test('the manifest tool checks drift, shows conflicted keys without writing, and
   });
   const file = join(root, MANIFEST_PATH);
   mkdirSync(dirname(file), { recursive: true });
-  // 생성 잠금이 있는 트리만 생성물이다 — 매니페스트를 대조·기록한다(DEC-OPS-420).
+  // 생성 잠금이 있는 트리만 생성물이다 — 매니페스트를 대조·기록한다.
   writeFileSync(join(root, REUSABLE_LOCK_PATH), '{}\n');
   const scanRoot = 'api-server/src/test/java';
   const committed = ['# 머리 1', '# 머리 2', `${UNREGISTERED_CLASS_PREFIX}api-server/A=${scanRoot}`, `${UNREGISTERED_CLASS_PREFIX}api-server/B=${scanRoot}`,

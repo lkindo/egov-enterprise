@@ -32,7 +32,7 @@ interface Candidate { id: string; name: string; loginId: string }
  * 골라 한 번에 추가한다. 이미 구성원인 사람은 표시하고 고를 수 없다 — 구성원 여부를 아직 모르면 확인될 때까지 고를 수 없다.
  * 고른 사람은 탭을 바꿔도 남는다. 서버가 그 사이 바뀐 구성원을 사람 이름으로 밝혀 거부하면(409) 목록을 다시 읽는다.
  *
- * 고른 사람이 있으면 Esc·배경·X·'추가 취소'로 닫을 때 확인한다(DEC-OPS-188) — 고르기는 폼 입력이 아니라 모달의 자동 가드가
+ * 고른 사람이 있으면 Esc·배경·X·'추가 취소'로 닫을 때 확인한다 — 고르기는 폼 입력이 아니라 모달의 자동 가드가
  * 세지 못한다. 여러 페이지·부서를 오가며 고른 사람이 실수 한 번에 사라지지 않게 한다. 추가에 성공해 닫는 것은 묻지 않는다.
  */
 export function GroupMemberAddDialog({ code, name, onClose }: { code: string; name: string; onClose: () => void }) {

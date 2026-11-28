@@ -175,7 +175,7 @@ public class NoteService {
 
     @Transactional
     public Long sendNote(String dsptchUserId, NoteDto dto) {
-        // [2026-09-14 DEC-OPS-092] 수신자 필드가 아예 없으면 아래 파싱 블록을 건너뛰어 수신자 없는 쪽지가
+        // 수신자 필드가 아예 없으면 아래 파싱 블록을 건너뛰어 수신자 없는 쪽지가
         // 200 으로 저장됐다. 공백 수신자는 이미 거부하므로(V2_21) 같은 입력 오류로 저장 전에 거부한다.
         if (dto.getRcverId() == null || dto.getRcverId().isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
@@ -205,7 +205,7 @@ public class NoteService {
                 .map(User::getEsntlId)
                 .collect(Collectors.toSet());
         if (!activeReceiverIds.containsAll(receiverIds)) {
-            // [2026-10-01] 사용 중이 아닌 수신자는 이름을 밝혀 거부한다 — 결재자 지정과 같은 규칙(DEC-OPS-155).
+            // [2026-10-01] 사용 중이 아닌 수신자는 이름을 밝혀 거부한다 — 결재자 지정과 같은 규칙.
             //   없는 식별자는 종전 문구로 거부하고 식별자를 되돌려 주지 않는다.
             List<String> inactiveNames = receivers.stream()
                     .filter(user -> !"P".equals(user.getUserSttsCd()))

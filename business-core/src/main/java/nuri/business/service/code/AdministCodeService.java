@@ -139,7 +139,7 @@ public class AdministCodeService {
      * <p><b>저장은 NULL</b> — 화면은 최상위를 빈 문자열로 보내는데(등록 폼의 {@code upAdmdstCd}
      * 기본값이 {@code ''}), 빈 문자열은 NULL 이 아니므로 V2_102 가 추가한
      * {@code fk_tb_admdst_cd_up_admdst_cd} 가 그것을 거부한다. 정규화하지 않으면 상위 없는
-     * 시·도를 등록할 수 없게 된다 — DEC-OPS-061 이 푼 필수 제약을 DB 가 다시 거는 셈이다.
+     * 시·도를 등록할 수 없게 된다 — 빈 문자열을 그대로 저장하면 최상위 시·도에도 사실상 상위 코드를 요구하게 된다.
      *
      * <p><b>응답은 빈 문자열</b> — 프런트 목록 파서({@code CodeAdminService.requireAdministCode})가
      * {@code upAdmdstCd} 를 문자열로 요구해, null 을 내보내면 행정코드 목록 화면 전체가 예외로 죽는다.
@@ -161,7 +161,7 @@ public class AdministCodeService {
      * 기존 데이터에는 존재하지 않는 조상을 가리키는 행이 남아 있을 수 있다.
      *
      * <p>⚠ 빈 값은 최상위다. 이 화면은 상위 없는 시·도를 등록할 수 있어야 하므로 그대로 통과시킨다
-     * (DEC-OPS-061 이 푼 필수 제약을 다시 걸지 않는다). 저장은 {@link #blankToNull}, 응답은
+     * (상위 코드 필수 제약을 다시 걸지 않는다). 저장은 {@link #blankToNull}, 응답은
      * {@link #nullToBlank} 로 변환해 프런트 문자열 계약과 DB 의 NULL 표현을 함께 지킨다.
      *
      * <p>순환은 FK 로 막지 못한다. 조상 사슬을 거슬러 자기 자신에 닿으면 거부하며, 이미 순환이

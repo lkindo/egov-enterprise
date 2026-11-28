@@ -9,7 +9,7 @@ import { redirect } from 'next/navigation';
  * 등록 폼은 목록의 `AddressBookCreateDialog` 모달로 옮겼다 — 저장 후 현재 페이지·검색어 그대로
  * 목록만 다시 읽는다.
  *
- * 라우트를 지우지 않고 보내는 이유는 DEC-OPS-034 선례와 같다 — 문자열 URL 참조는 정적 분석으로
+ * 라우트를 지우지 않고 보내는 이유 — 문자열 URL 참조는 정적 분석으로
  * 잡히지 않아 물리 삭제에 오삭제 전례가 있다(V2_30).
  */
 export default function AddressBookInsertRedirectPage() {

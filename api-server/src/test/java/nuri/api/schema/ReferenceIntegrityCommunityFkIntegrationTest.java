@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * <p>[어떻게 함께 사라지는가] 표 이름을 문자열로 적지 않고 두 엔티티의 {@code @Table} 에서 읽는다.
  * 그래서 어느 한쪽 pack 이 빠지면 이 클래스도 타입 참조를 따라 투영에서 제거된다 — 남아서 없는
- * 테이블을 조회하는 일이 구조적으로 불가능하다(DEC-OPS-085 와 같은 방식). 문자열로 적으면 생성기가
+ * 테이블을 조회하는 일이 구조적으로 불가능하다. 문자열로 적으면 생성기가
  * 의존을 볼 수 없어 그대로 살아남는다.
  */
 @Tag("schema-validation")

@@ -58,7 +58,7 @@ test('code group owners match the capability that owns every production file rea
   assert.deepEqual([...readers.keys()].sort(), declared, '생산 코드가 읽는 그룹과 기능 선언(owns.commonCodeGroups)이 다르다');
   assert.deepEqual([...contributions.keys()].sort(), declared, '사용처 기여(CommonCodeUsageContributor)와 기능 선언이 다르다');
   // 빈 스캔은 통과가 아니다 — core 그룹(COM033)과 표의 두 그룹(COM009·COM075)을 읽는다. 2026-10-10 실측은 네 그룹이었고
-  //   2026-10-16 게시판 목록이 COM004 를 걷어 셋이 됐다(DEC-OPS-332 — 유형 이름은 화면 상수가 정본이다).
+  //   2026-10-16 게시판 목록이 COM004 를 걷어 셋이 됐다(유형 이름은 화면 상수가 정본이다).
   assert.ok(readers.has('COM033') && readers.size >= 3, `읽힌 코드 그룹: ${[...readers.keys()].join(', ')}`);
   assert.ok(contributions.has('COM033') && contributions.size >= 3, `사용처를 기여한 코드 그룹: ${[...contributions.keys()].join(', ')}`);
   // 게시판 유형 이름은 공통코드에서 읽지 않는다 — 다시 읽으면 화면 상수와 정본이 둘이 된다(GAP-BOARD-002).
@@ -67,7 +67,7 @@ test('code group owners match the capability that owns every production file rea
   for (const owner of Object.values(CODE_GROUP_OWNERS)) assert.ok(catalog.capabilities.some(capability => capability.id === owner), owner);
 });
 
-// [ADR-0029 L4 D7, DEC-OPS-325] 이관 도구의 공통코드 바인딩 카탈로그 — 생산 Java 가 읽는 그룹과 양방향으로 맞춘다.
+// [ADR-0029 L4 D7] 이관 도구의 공통코드 바인딩 카탈로그 — 생산 Java 가 읽는 그룹과 양방향으로 맞춘다.
 const BINDINGS = 'migration-tool/src/main/java/nuri/migration/validate/ProductCodeBindings.java';
 const BINDING_ROW = /new Binding\("([a-z0-9_]+)", "([a-z0-9_]+)", "(COM\d{3})", Use\.(VALIDATE|DISPLAY), (true|false)\)/g;
 
@@ -99,7 +99,7 @@ test('the migration tool code bindings cover every production code group and onl
   // 쓰기 검증 바인딩은 결재 본표의 업무 구분 하나다(InformalSanctionService 의 상신 검증). 손으로 동결한 목록이다.
   assert.deepEqual(rows.filter(row => row.use === 'VALIDATE').map(row => `${row.table}.${row.column}`), ['tb_ifml_atrz_info.task_se_cd']);
   // 역방향: 이 구성에 있는 표의 바인딩은 실제 컬럼을 가리키고, 그 그룹을 앱이 읽으며, 표와 그룹의 소유 기능이 같다
-  //   (같이 남고 같이 빠져야 생성물에서 표만 남고 그룹 헤더가 빠지는 일이 없다 — DEC-OPS-262).
+  //   (같이 남고 같이 빠져야 생성물에서 표만 남고 그룹 헤더가 빠지는 일이 없다).
   const columns = JSON.parse(readFileSync(join(root, 'db_columns.json'), 'utf8'));
   const catalog = loadProjectComposerCatalog(root);
   const tableOwner = table => catalog.capabilities.find(capability => capability.database.tables.includes(table))?.id

@@ -82,7 +82,7 @@ class TmplatInfoServiceTest {
         verify(templateRepository, times(1)).findAll();
     }
 
-    /** 템플릿 배정 포트(DEC-OPS-280) — 종전 TemplateAssignmentPolicyService 시험을 옮겼다. */
+    /** 템플릿 배정 포트 — 종전 TemplateAssignmentPolicyService 시험을 옮겼다. */
     @Test
     @DisplayName("새 지정은 존재하는 사용 중 템플릿만 받고 행을 잠가 확인한다")
     void onlyExistingActiveTemplateCanBeNewlyAssigned() {
@@ -236,7 +236,7 @@ class TmplatInfoServiceTest {
         verify(boardReferences, never()).sourceLabel();
     }
 
-    // [2026-09-05 DEC-OPS-036] 수정 경로 신설 — 종전에는 등록·조회만 가능했다.
+    // 수정 경로 신설 — 종전에는 등록·조회만 가능했다.
     @Test
     @DisplayName("템플릿 수정 — ID 는 두고 명칭·구분·경로·사용여부를 갱신한다")
     void updateTmplatInfo() {

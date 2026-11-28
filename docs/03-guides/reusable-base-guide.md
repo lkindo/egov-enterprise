@@ -42,7 +42,7 @@ clean v* release tag
 
 시작 구성은 이름 붙은 기능 목록이다([ADR-0028](../02-architecture/decisions/ADR-0028-presets-are-named-domain-lists.md)). 지금 `core` ⊂ `collaboration` ⊂ `demo` 는 포함 관계지만
 규칙이 아니다. `survey`·`approval` 은 공통 기반에 기능 하나를 더한 구성이라 `collaboration` 에
-들지 않는다(DEC-OPS-295). 결재 구성에는 알림이 없어, 알림 행까지 보는 결재 시험 하나(`ApprovalReferenceNotificationIntegrationTest`)만
+들지 않는다. 결재 구성에는 알림이 없어, 알림 행까지 보는 결재 시험 하나(`ApprovalReferenceNotificationIntegrationTest`)만
 그 구성에서 빠지고 나머지 결재 통합 시험(`ApprovalWorkflowIntegrationTest`)은 남는다. 시작 구성의 기능 목록은 필수 의존 폐포에 닫혀 있어야 하고(카탈로그 적재가 검사한다 — 11단계 C5 에서
 pack 순위 검사를 대신했다), 물리 테이블·독립 시퀀스는 한 기능만 소유한다. `board`·`comment`처럼 함께 선택해야 하는
 묶음(`dependsOn` 의 `bundle`)과 `tb_tmplt_info`처럼 공유되는 테이블 계약(`owns.sharedTables`)도 기능 파일에 명시한다. 수동 도메인 삭제 스크립트
@@ -75,7 +75,7 @@ pack 순위 검사를 대신했다), 물리 테이블·독립 시퀀스는 한 �
 모두 별도 `frontend` 애플리케이션이다.
 
 이 가이드의 명령은 위 다섯 시작 구성과 PostgreSQL을 대상으로 한다. 프로필도 도메인 선택형 생성기와
-같은 해석기로 구성을 만든다(DEC-OPS-239). 구성 식별자에 출력 레이아웃이 들어가므로 DB 번들은 레이아웃마다
+같은 해석기로 구성을 만든다. 구성 식별자에 출력 레이아웃이 들어가므로 DB 번들은 레이아웃마다
 만든다. 레이아웃이 달라도 테이블·메뉴·권한 내용은 같다. 개별 도메인 선택과 별도 로컬 UI는
 [도메인 선택형 생성기 가이드](project-composer-guide.md)를 따른다. 추가 DB는
 [프로젝트 생성기 상세 설계](../02-architecture/project-composer-design.md)의 후속 범위다.
@@ -108,7 +108,7 @@ npm run base:generate-db -- --profile collaboration --layout single-module --con
 - `db/migration/V1_0__baseline.sql`
 - `db/migration/V1_1__seed_meta_standard.sql`
 - `db/migration/R__seed_framework.sql`
-- `db/migration/R__seed_reference_data.sql` — 원본 마이그레이션이 넣은 공통코드 그룹과 앱이 하드코딩한 게시판 마스터 가운데 선택한 기능의 몫([선언](../../scripts/reusable-reference-data.mjs), [DEC-OPS-262](../../.agent/memory/decisions.md))
+- `db/migration/R__seed_reference_data.sql` — 원본 마이그레이션이 넣은 공통코드 그룹과 앱이 하드코딩한 게시판 마스터 가운데 선택한 기능의 몫([선언](../../scripts/reusable-reference-data.mjs))
 - `db/migration/R__zz_seed_base_admin.sql`
 - `schema-contract.json`, `schema-reapplied.json`, `README.md`
 - `profile-lock.json` — 재적용 검증을 모두 통과한 뒤에만 `validated: true`와 파일 해시를 담아 기록한다
@@ -117,7 +117,7 @@ npm run base:generate-db -- --profile collaboration --layout single-module --con
 그룹별 메뉴·권한 배정, 참조 데이터(공통코드 그룹·게시판 마스터) 집합과 day-1 관리자 부트스트랩(§3.3)의 SQL 단언이 모두 성립해야만 PASS한다.
 소스 생성기는 검증된 같은 구성의 번들만 받는다.
 `R__seed_demo.sql` 자체는 번들에 복사하지 않는다. 그 안의 게시판 마스터 행은 게시판 기능을 고른 구성에서만 참조 데이터 시드에 들어간다.
-공통코드 그룹은 core 소유가 기본이고, 게시판(COM009)·결재(COM075) 그룹은 그 기능을 고를 때만 싣는다(게시판 유형은 공통코드가 아니다 — DEC-OPS-332). 상세 코드는 원본도 시드하지 않는다(PD-DB-003).
+공통코드 그룹은 core 소유가 기본이고, 게시판(COM009)·결재(COM075) 그룹은 그 기능을 고를 때만 싣는다(게시판 유형은 공통코드가 아니다). 상세 코드는 원본도 시드하지 않는다(PD-DB-003).
 데이터 seed(표준 메타·참조 데이터)는 덤프 직전에 표를 기본 키 순서로 다시 써서(`CLUSTER`) 행 순서가 실행·구성과 무관하다. 그래서 내용이 같으면 파일 해시도 같다. 기본 키가 없는 표는 seed 로 덤프할 수 없다.
 
 ### 3.3 day-1 관리자 부트스트랩
@@ -185,11 +185,11 @@ DB 번들의 기본 경로(`build/reusable-base/<profile>-<sha>-<timestamp>`)에
 `node scripts/reusable-migration-catalog.mjs --db-bundle <DB번들경로> --output <외부경로/db_columns.json>` 로
 생성 앱 밖 경로에 카탈로그를 생성한 뒤 독립 이관 CLI 실행 시 `java -Dmigration.db-columns-path=<외부경로/db_columns.json> -jar <JAR> ...` 형태로 전달한다.
 
-생성 프로젝트에 없는 도구만 다루는 문서도 그 도구의 제거 처분에 적어 걷는다(DEC-OPS-427) — 프로젝트 생성기 가이드·설계와 벤더 재기록 대기 목록(생산자 원장), 요구사항 스튜디오 안내(요구사항 원장), 이관 도구 설계·복구 런북·비데이터 객체 이관 가이드·표준화 방법론·작업공간 안내(이관 원장)다. 새 문서가 그런 도구만 다루면 같은 곳에 더한다 — 이 분류는 사람이 하며, 빠뜨리면 없는 도구를 설명하는 문서가 생성 프로젝트에 남는다. 이관 문서 가운데 도구 설계(`docs/02-architecture/legacy-migration-tool-design.md`)·복구 런북(`docs/04-operations/migration-recovery-runbook.md`)·비데이터 객체 이관 가이드(`docs/03-guides/legacy-non-data-migration-guide.md`)·표준화 방법론(`docs/archived/legacy-standardization-migration-design.md`)은 독립 이관 제품(`npm run migration:export`)의 같은 경로에 싣는다(DEC-OPS-428) — 그 제품에는 기관 도입 검토 가이드와 ADR-0008·0018·0029·0031 도 함께 실린다. 생성 프로젝트에서 뺀 이관 문서는 그 제품에 있어야 하고 계약이 대조한다. 작업공간 실행 안내(`docs/03-guides/migration-workspace-guide.md`)만 어느 쪽에도 싣지 않는다 — 그 도구는 원본 저장소에서만 돈다. 생성 프로젝트에 남은 문서가 이 문서들을 글자로만 가리키면 이 문단의 경로에서 찾는다. 생성 프로젝트의 코드·안내가 가리키는 문서는 원본 기록이 섞여 있어도 빼지 않는다: 공유 DB 적용 로그(개발 실행기와 실행 전 가드가 절차로 안내한다)는 절차만 싣고 원본의 적용 기록은 표 머리만 남기며(`projectSharedDbApplyLog`), readiness 실측·인가 전환 런북·표준 메타 처분은 머리에 적용 범위를 적어 둔다. 생성기는 문서를 모두 쓴 뒤 남은 문서의 링크를 정리한다([문서 링크 정리](../../scripts/reusable-source-docs.mjs)): 대상 파일이 없는 인라인 링크·이미지는 글자만 남기고, 절만 없는 링크는 절을 떼고, 문서 인덱스에서 없어진 문서를 소개하는 행은 지운다. 그 뒤 원본과 같은 검사기로 다시 보아 남은 문서에 끊긴 링크가 있으면 생성을 멈춘다. 링크의 범위는 원본 링크 검사기의 해석기를 그대로 쓴다. 풀지 못하는 것은 인라인이 아닌 링크(참조형·`<a href>`)와 생성기가 다시 쓰는 공용 메모리의 링크다 — 앞의 것은 원본 문서가 인라인 링크만 쓰도록 운영 계약이 막고, 공용 메모리는 `buildGeneratedMemory` 의 본문을 고친다. 네 칸 들여쓴 코드 블록 안의 링크는 예시로 가리지 않는다(검사기도 같다). 보관 폴더(`docs/archived/`)의 문서는 원본 저장소의 기록이라 모두 제거 원장에 두고 생성 프로젝트에 싣지 않는다(문서 계약이 대조한다) — 결정 보관 원문도 그렇다. 생성 프로젝트의 코드·문서에 남은 `DEC-OPS-nnn` 번호는 원본 저장소의 이력 식별자이고, 원본은 그 번호 인용을 규범 문서의 문장으로 바꿔 가고 있다([AGENTS.md](../../AGENTS.md#documentation-and-memory)).
+생성 프로젝트에 없는 도구만 다루는 문서도 그 도구의 제거 처분에 적어 걷는다 — 프로젝트 생성기 가이드·설계와 벤더 재기록 대기 목록(생산자 원장), 요구사항 스튜디오 안내(요구사항 원장), 이관 도구 설계·복구 런북·비데이터 객체 이관 가이드·표준화 방법론·작업공간 안내(이관 원장)다. 새 문서가 그런 도구만 다루면 같은 곳에 더한다 — 이 분류는 사람이 하며, 빠뜨리면 없는 도구를 설명하는 문서가 생성 프로젝트에 남는다. 이관 문서 가운데 도구 설계(`docs/02-architecture/legacy-migration-tool-design.md`)·복구 런북(`docs/04-operations/migration-recovery-runbook.md`)·비데이터 객체 이관 가이드(`docs/03-guides/legacy-non-data-migration-guide.md`)·표준화 방법론(`docs/archived/legacy-standardization-migration-design.md`)은 독립 이관 제품(`npm run migration:export`)의 같은 경로에 싣는다 — 그 제품에는 기관 도입 검토 가이드와 ADR-0008·0018·0029·0031 도 함께 실린다. 생성 프로젝트에서 뺀 이관 문서는 그 제품에 있어야 하고 계약이 대조한다. 작업공간 실행 안내(`docs/03-guides/migration-workspace-guide.md`)만 어느 쪽에도 싣지 않는다 — 그 도구는 원본 저장소에서만 돈다. 생성 프로젝트에 남은 문서가 이 문서들을 글자로만 가리키면 이 문단의 경로에서 찾는다. 생성 프로젝트의 코드·안내가 가리키는 문서는 원본 기록이 섞여 있어도 빼지 않는다: 공유 DB 적용 로그(개발 실행기와 실행 전 가드가 절차로 안내한다)는 절차만 싣고 원본의 적용 기록은 표 머리만 남기며(`projectSharedDbApplyLog`), readiness 실측·인가 전환 런북·표준 메타 처분은 머리에 적용 범위를 적어 둔다. 생성기는 문서를 모두 쓴 뒤 남은 문서의 링크를 정리한다([문서 링크 정리](../../scripts/reusable-source-docs.mjs)): 대상 파일이 없는 인라인 링크·이미지는 글자만 남기고, 절만 없는 링크는 절을 떼고, 문서 인덱스에서 없어진 문서를 소개하는 행은 지운다. 그 뒤 원본과 같은 검사기로 다시 보아 남은 문서에 끊긴 링크가 있으면 생성을 멈춘다. 링크의 범위는 원본 링크 검사기의 해석기를 그대로 쓴다. 풀지 못하는 것은 인라인이 아닌 링크(참조형·`<a href>`)와 생성기가 다시 쓰는 공용 메모리의 링크다 — 앞의 것은 원본 문서가 인라인 링크만 쓰도록 운영 계약이 막고, 공용 메모리는 `buildGeneratedMemory` 의 본문을 고친다. 네 칸 들여쓴 코드 블록 안의 링크는 예시로 가리지 않는다(검사기도 같다). 보관 폴더(`docs/archived/`)의 문서는 원본 저장소의 기록이라 모두 제거 원장에 두고 생성 프로젝트에 싣지 않는다(문서 계약이 대조한다) — 결정 보관 원문도 그렇다. 생성 프로젝트의 코드·문서에 남은 `DEC-OPS-nnn` 번호는 원본 저장소의 이력 식별자이고, 원본은 그 번호 인용을 규범 문서의 문장으로 바꿔 가고 있다([AGENTS.md](../../AGENTS.md#documentation-and-memory)).
 
 루트 README 는 원본을 실은 뒤 이 프로젝트의 것으로 줄인다. 원본 README 는 생성 프로젝트에 없는 것(생성기·오프라인 이관 도구·요구사항 도구와 그 명령, 원본 저장소의 검증 진입점·CI·기여 절차, 전체 제품의 기능 소개)을 원본 전용 구간 표지(`<!-- upstream-only:start -->` … `<!-- upstream-only:end -->`)로 감싼다. 생성기는 구간째 걷고 머리에 「이 프로젝트」 절(원본 릴리스·기능·배치·데이터베이스와 `REUSABLE_BASE.md`·`REUSABLE_VERIFICATION.md`·도입자 가이드 안내)을 넣으며, 표에서 첫 칸이 없어진 문서의 링크뿐인 행은 행째 지운다(그 밖의 끊긴 링크는 글자로 남긴다). 단일모듈 배치에서는 진입점 태스크의 Gradle 프로젝트 경로(`:api-server:bootRun`)를 그 배치의 것(`bootRun`)으로 바꾼다. 그 뒤에도 README 가 걷은 별칭이나 걷은 자산·시험의 경로를 말하거나, 생성 프로젝트의 루트 `package.json` 에 없는 `npm run <이름>` 대상을 안내하거나(옵션이 이름보다 앞서면 판정하지 못해 멈춘다 — 이름을 먼저 쓴다), 단일모듈인데 Gradle 프로젝트 경로(`:모듈:태스크`, `gradlew 모듈:태스크`)를 말하면 생성을 멈춘다. 걷은 별칭·자산의 모집단은 상시 제거 원장 셋과 규칙으로 걷는 별칭이다(벤더 프로젝트는 벤더 원장 포함). 검사가 보지 않는 것도 있다 — 구성에 따라 빠지는 소스·화면·스킬·비활성 워크플로의 경로, `pnpm`·`make`·`npm --prefix`·`npm run-script` 대상, 구성에 없는 기능을 말하는 문장이다. README 만 고친 변경에는 재사용 생성 잡이 돌지 않으므로 [원본 문서 계약](../../scripts/reusable-source-docs.test.mjs)이 같은 판정을 원본 README 에 미리 돌린다(PostgreSQL·벤더, 두 배치, 벤더가 덧붙이는 「데이터베이스」 절까지). 계약은 생성 프로젝트의 별칭을 계산해서 보므로, 생성기는 그 계산이 말한 별칭이 실제 `package.json` 에 모두 있는지 대조한다. 표지는 들여쓰지 않고 한 줄을 통째로 쓰고, 겹치지 않으며, 코드 예시 안이나 표의 행(`|` 로 시작하는 줄) 사이에 두지 않는다(어기면 생성과 계약이 멈춘다). 본문의 모듈 구조 서술과 선택 도메인 예시는 배치·구성에 맞춰 줄이지 않는다 — 머리의 기능·배치 줄과 `REUSABLE_BASE.md` 가 그 차이를 알린다.
 
-권한 정의는 구성으로 함께 투영한다([권한 투영](../../scripts/reusable-permission-projection.mjs), DEC-OPS-287).
+권한 정의는 구성으로 함께 투영한다([권한 투영](../../scripts/reusable-permission-projection.mjs)).
 권한 카탈로그는 구성의 권한 코드만 남기고, Java·TS 코드 상수와 시드의 생성 블록도 그 카탈로그에서 다시 만든다.
 인가 원장의 연산 바인딩은 핸들러 소스가 지워진 행을 빼고 외부(`EXTERNAL#`) 행은 남긴다. 런타임 바인딩은 이 원장에서 그대로 나온다.
 권한 묶음은 구성 코드로 줄이고, 여는 화면이나 관련 화면이 남을 때만 둔다. 줄인 권한 집합이 앞 묶음과 같으면 뺀다.
@@ -198,7 +198,7 @@ DB 번들의 기본 경로(`build/reusable-base/<profile>-<sha>-<timestamp>`)에
 원본 설명은 빠진 기능을 맡긴다고 말할 수 있다(core 의 '기본 업무'는 권한 72개 중 11개만 남는데 설명은 결재·게시판·쪽지를 말했다).
 맡기는 일은 권한 작업대의 묶음 대화상자가 권한 수와 여는 화면·관련 화면의 이름으로 보인다. 화면 이름을 설명에 옮겨 적지 않는다 —
 화면 이름에는 묶음 문구가 쓰면 안 되는 용어가 있다. 권한이 그대로인 묶음은 이름·설명이 원본과 같다. 계획의 '생성 뒤 직접 배정할
-권한' 안내도 묶음을 생성물에 실릴 이름으로 부른다(DEC-OPS-330).
+권한' 안내도 묶음을 생성물에 실릴 이름으로 부른다.
 화면 목록(`generated-screen-registry.ts`)은 TypeScript 없이 데이터로 투영한다.
 화면·별칭·라벨은 생성물 트리에서 화면 목록 생성기와 같은 뼈대로 정하고, 쓰기·표시 귀속은 원본 행에서 구성 밖 코드만 뺀다.
 생성물의 라우트 원장은 검토 전이라, 화면 라벨은 같은 page 파일이면 원본 라우트 원장 스냅숏에서 가져온다.
@@ -248,7 +248,7 @@ springdoc 별칭(`_N`) 가운데 기본 연산이 다른 기능과 함께 빠지
 [`reusable-source-tree.mjs`](../../scripts/reusable-source-tree.mjs)의 `SKILL_DISTRIBUTION`이 정하며, 외부에서 들여온
 범용 스킬(SKILL.md 머리에 출처·라이선스를 적고 LICENSE 파일을 둔다)과 이 저장소에서 쓴 범용 스킬, 분류표에 없는 스킬은
 복사하지 않는다. 분류되지 않은 스킬이 생기면 `project-composer-source` 계약이 red 다. 재배포 제한이 확인된
-`docx`, `pdf`, `pptx`, `xlsx`는 2026-09-30부터 원본 저장소도 추적하지 않으며(DEC-OPS-182, `.gitignore`), 다시 추적되면
+`docx`, `pdf`, `pptx`, `xlsx`는 2026-09-30부터 원본 저장소도 추적하지 않으며(`.gitignore`), 다시 추적되면
 같은 계약이 red 다. 로컬에 남은 사본은 분류표에 없으므로 산출물로 새지 않는다. Git 이력은 재작성하지 않았고, 이 분류가
 나머지 자산의 배포 권리를 보증하지는 않는다. 기존 산출물에는 소급 적용되지 않으므로 재사용·게시 전에 다시 생성해야 한다.
 개발용 `--allow-dirty` 생성은 그 밖의 추적 파일과 gitignore에 걸리지 않는 새 로컬 파일을 계속 포함한다.
@@ -311,7 +311,7 @@ HEAD commit이나 ref가 생기면 [보호 migration 이력 검사](../02-archit
 - 승인은 삭제를 **허용**하는 장치가 아니라 **조용할 수 없게** 만드는 장치다. 게이트가 사라지는 변경에서는
   기능 파일·`presets.json` 과 커밋 메시지가 함께 움직여 diff 에 의도가 드러난다.
 
-**연쇄로 지운 Java(DEC-OPS-264).** 게이트가 아닌 Java 도 선언이 아니라 타입 참조 연쇄로 빠진다 — core 는 106개다
+**연쇄로 지운 Java.** 게이트가 아닌 Java 도 선언이 아니라 타입 참조 연쇄로 빠진다 — core 는 106개다
 (api-server main 50개 — 컨트롤러 34·요청·응답 DTO 11·연동·리스너 5 — 와 api-server 시험 53개, business-app 시험 3개).
 소유는 코드에서 도출되므로, 잘못 들어간 import 한 줄은 컨트롤러를 지우면서 기대치까지 함께 바꾼다(개인정보 census·컨트롤러
 하한이 지키는 일부만 따로 붉어진다). 그래서 프리셋마다 연쇄로 지울 비게이트 Java 경로를 `presets.json` 의
@@ -325,7 +325,7 @@ HEAD commit이나 ref가 생기면 [보호 migration 이력 검사](../02-archit
 사유는 기계적("<타입> 참조")이라 목록에 적지 않고 생성물 lock 의 `java.cascadeRemoved` 에
 남는다. 직접 선택 구성은 기대치가 없어 lock 기록만 남긴다.
 
-생산 저장소 CI의 `reusable-base` 시작 구성 × 2레이아웃 matrix(PR 은 `ci.pr` 레이아웃 하나, survey·approval 은 PR 에서 빼고 main·T2 에서만 — DEC-OPS-296)가 실제 DB 번들과 소스 생성·산출물 검증을 실행하고 결과를 required
+생산 저장소 CI의 `reusable-base` 시작 구성 × 2레이아웃 matrix(PR 은 `ci.pr` 레이아웃 하나, survey·approval 은 PR 에서 빼고 main·T2 에서만)가 실제 DB 번들과 소스 생성·산출물 검증을 실행하고 결과를 required
 `backend-build`에 집계한다. 게이트 승인 목록 **자체**의 건전성(형식·중복·대상 실재)은
 `npm run test:base-profile`(CI의 `test:operational-contracts`에 포함)이 별도로 지킨다.
 
@@ -333,11 +333,11 @@ HEAD commit이나 ref가 생기면 [보호 migration 이력 검사](../02-archit
 역사 검증 규칙 45건을 제외했다. 현재 파일 게이트 목록은 `presets.json` 의 `expected.gates` 로 확인한다. 역사 규칙은 V2 migration 파일 검증 42건과 구 인가 전환 검증 3건이며, 새 V1 baseline의 현재
 PostgreSQL 스키마 검증은 계속 실행한다. 파일 게이트(예: `SurveySubmissionConcurrencyIntegrationTest`·`RbacDemoSurfaceAuthorizationMatrixTest`·`ApprovalWorkflowIntegrationTest`·`CommunityDecisionConcurrencyIntegrationTest`·`TemplateCreationIntegrityIntegrationTest`·`ReferenceIntegrityCommunityFkIntegrationTest`)은 빠진
 기능의 표면만 검사하는 게이트라 검사 대상 자체가 없다. **남는 코드도 검사하던 횡단 게이트는 모두 되살렸다** —
-`QueryCountGuardrailIntegrationTest`(DEC-OPS-084)와 `RbacAuthorizationMatrixTest`(DEC-OPS-085)는 당시 pack 경계(지금은 기능 경계)로 옮겼고,
-`PrivacyAccessCensusLinterTest`(DEC-OPS-089)·`InputContractMirrorLinterTest`·`CrossDomainCouplingLinterTest`(DEC-OPS-090)는
+`QueryCountGuardrailIntegrationTest`와 `RbacAuthorizationMatrixTest`는 당시 pack 경계(지금은 기능 경계)로 옮겼고,
+`PrivacyAccessCensusLinterTest`·`InputContractMirrorLinterTest`·`CrossDomainCouplingLinterTest`는
 판정 원장을 JSON 으로 옮겼다. 승인 목록의 정본은 `presets.json` 의 `expected` 다.
 
-**횡단 게이트를 되살리는 방식(DEC-OPS-089·090, 11단계 C4).** 표적 목록을 게이트 소스의 상수·타입 참조에서 JSON 원장으로
+**횡단 게이트를 되살리는 방식(11단계 C4).** 표적 목록을 게이트 소스의 상수·타입 참조에서 JSON 원장으로
 옮긴다. 원장은 셋이다 — `config/governance/privacy-access-census.json`, `input-contract-mirror-census.json`,
 `cross-domain-coupling-census.json`. 원장에 소유를 적지 않는다 — 2026-10-13 항목마다 적던 pack 태그 230개를 걷고, 남고 빠지는
 기대를 소스의 기능 소유에서 계산한다.
@@ -354,7 +354,7 @@ PostgreSQL 스키마 검증은 계속 실행한다. 파일 게이트(예: `Surve
   가른다. 13b 전에는 협업 시작 구성에 설문만 더한 합성 구성을 따로 돌았다. 계약이 '설문을 다른 기능과 가르는 시작 구성이 있다'를
   요구하므로 그 구성을 걷으면 붉다.
 - api-server 의 기능 디렉터리 밖 파일은 참조하는 업무 패키지로 소유가 정해진다 — 생성기 연쇄와 같은 import 관계다. 그런 항목에서
-  '잘못 들어간 import 로 코어 항목이 사라지는' 신호(DEC-OPS-089)는 이 대조가 아니라 시작 구성의 Java 연쇄 exact 목록이 받친다.
+  '잘못 들어간 import 로 코어 항목이 사라지는' 신호는 이 대조가 아니라 시작 구성의 Java 연쇄 exact 목록이 받친다.
   지금 원장에서 그런 소스 파일은 셋이다(행사 외부인사 컨트롤러, 결재 기안·승인 요청 DTO — 항목 6개). 다른 api-server 파일을 거쳐 닿는 간접 참조는
   소유 규칙이 core 로 보므로 이 대조가 붉다.
 - 표적 하한(anti-vacuity)은 프로필과 무관하게 원장 **전체**에 적용한다.
@@ -440,7 +440,7 @@ PostgreSQL 스키마 검증은 계속 실행한다. 파일 게이트(예: `Surve
    점검은 SOURCE_SURVIVAL, 무결성 검사는 일반 실패이고, 구성에 없는 화면이 남아도 실패다. 기대값은 기능의 라우트 소유(카탈로그)에서
    계산하고 화면 제외 경로(`owns.frontend`)로 거르지 않으므로, 화면 생존을 바꾸는 잘못된 배치(경로를 다른 기능의 `owns.frontend` 에
    넣는 실수)는 잡힌다. 비화면 파일의 소유는 이 대조 밖이고, 시작 구성에서는 preset 동치 계약이 같은 목록의 직접 선택과
-   대조한다(DEC-OPS-265, ADR-0028).
+   대조한다(ADR-0028).
 8. **판정은 실제 투영본의 타입·lint·build와 적용범위 계약이다.** 마커 편집은 전체 제품 빌드만으로 확인할 수 없다.
    - 마커 블록을 더하거나 걷으면 그 기능 파일 `owns.markerBlocks` 의 파일별 블록 수·이행 단계(step)·사유(reason)를 함께 고친다.
      운영 계약(`project-composer-source.test.mjs`)이 공용 파서로 센 원본 블록 수와 기능 파일 선언을 정확히 대조한다(마커 래칫).
@@ -478,7 +478,7 @@ PostgreSQL 스키마 검증은 계속 실행한다. 파일 게이트(예: `Surve
    리터럴이 아니면 붉다. 술어는 그 기여가 부르는 API 의 권한과 맞춘다 — 다르면 보이는데 열면 403 이거나, 쓸 수 있는데
    감춘다. 수신자 피커의 주소록 출처는 목록·단건 API 와 같은 `{ permissions: ['ADBK_READ'] }` 다(PR-5). `always` 는 판정할
    권한이 없을 때만 쓴다. 전달 채널(`delivery-channels`)은 구성의 사실이라 `always` 하나만 쓰고(타입이 묶는다), 화면은 core
-   도우미 `hasDeliveryChannel` 로 채널이 있는지만 묻는다(GAP-COMPOSE-001). 이렇게 값을 읽는 화면이 다른 기능 소유면 그 기여는 '등록만 하는 기여'가 아니라 읽는 기능의 연동이 `contributions` 나 anchor 로 덮어야 한다. 값을 넘기는 소비자는 소비자 종류 표(`SLOT_CONSUMER_KINDS`)에 value 로 적고(넘기는 export·읽는 기여), 카탈로그가 그 선언과 import 그래프로 대조한다(DEC-OPS-353). 셸 링크(`shell-links`)는 `{ page: 자기 href }` 만 쓰고, 목적지는 앱 안 경로다(`//`·`/\` 로
+   도우미 `hasDeliveryChannel` 로 채널이 있는지만 묻는다(GAP-COMPOSE-001). 이렇게 값을 읽는 화면이 다른 기능 소유면 그 기여는 '등록만 하는 기여'가 아니라 읽는 기능의 연동이 `contributions` 나 anchor 로 덮어야 한다. 값을 넘기는 소비자는 소비자 종류 표(`SLOT_CONSUMER_KINDS`)에 value 로 적고(넘기는 export·읽는 기여), 카탈로그가 그 선언과 import 그래프로 대조한다. 셸 링크(`shell-links`)는 `{ page: 자기 href }` 만 쓰고, 목적지는 앱 안 경로다(`//`·`/\` 로
    시작하면 브라우저가 외부 주소로 읽는다). 주체 없이 거르는 바닥글·오류 화면 배치는 `/admin` 밖 목적지만 둔다. 머리글·명령 센터 배치는 아이콘이 있는 목록이라 아이콘이
    필요하다(협업 허브 머리 배치는 필요 없다). 업무 보고 머리 배치(`work-report`)도 아이콘 단추라 아이콘이 필요하다.
    나의 업무 탭 줄 배치(`work-hub`)는 글자 탭이라 아이콘을 두지 않고, id·목적지가 core 탭(업무 관리)과 겹치지 않는다 — id 가
@@ -534,7 +534,7 @@ UI 시나리오·화면 용어 pilot·KRDS의 적용범위는 [review scope 계�
 upstream snapshot에 보존하고 기관의 사실로 복제하지 않는다. 기관의 실제 상태는 현재 승인 원장이 정본이다.
 
 [무결성 검사](../../scripts/reusable-governance-integrity.mjs)는 snapshot·소스 결속·승계 selector·원장 모집단·
-메모리·프로필 lock을 대조한다. 이는 생성된 출시 산출물의 인증 검사다. 도입 후 개발로 소스가 바뀌면 기존
+메모리·프로필 lock을 대조한다. 이는 생성된 출시 산출물의 인증 검사다. 이 검사는 생성물의 소스 범위를 매번 다시 읽어 해시한다 — 실행 범위를 디스크에 캐시하거나 투영 입력의 복사를 줄이는 최적화는 이득에 비해 위험이 커서 채택하지 않았다. 도입 후 개발로 소스가 바뀌면 기존
 승계 증거의 적용범위를 재검토해야 하며, 해시만 다시 기록하여 기존 승인을 유지해서는 안 된다.
 
 ## 4. 산출물 검증
@@ -662,7 +662,7 @@ retained/removed Java 소스·FQCN 집합을 실제 산출물과 정확히 대�
    소스를, springdoc 동기화 게이트가 cascade 로 제거된 `OpenApiDocumentationTest` 를 요구한다.
    대상 소유권과 검증 실행 경로를 함께 수정해야 하는 문제다.
 
-2026-09-14의 이번 프로필 검증 확장 **이전** 재측정(DEC-OPS-090 적용 후, 실제 생성기 투영): core 는 java 432개가 제거되고 harnessTest 90건 중
+2026-09-14의 이번 프로필 검증 확장 **이전** 재측정(횡단 게이트 원장 이행 후, 실제 생성기 투영): core 는 java 432개가 제거되고 harnessTest 90건 중
 19건 red 다 — 되살린 횡단 게이트 3종(개인정보 3·입력 계약 10·결합 4건)은 core·collaboration 투영본에서 모두 통과했고
 red 수는 그대로다(남은 red 는 위 세 부류). `demo` 는 90건 전부 green 이다.
 
@@ -681,16 +681,16 @@ red 수는 그대로다(남은 red 는 위 세 부류). `demo` 는 90건 전부 
 25잡이 일반 테스트에서 붉었다(vitest 93건·JUnit 4건). core 생성물은 vitest 312개 파일(suite 841) 2,673건, 전체 구성은 백엔드 4,800건·vitest
 4,518건이다. 원인과 수리는 아래와 같다(GAP-BASE-002, 2026-10-16 종료).
 
-백엔드 9건은 [DEC-OPS-257](../../.agent/memory/decisions.md)로 닫았다. 기능 단언은 기능 타입을 참조하는 클래스로 옮겨 기능과 함께 빠지게 하고,
+백엔드 9건은 이렇게 닫았다. 기능 단언은 기능 타입을 참조하는 클래스로 옮겨 기능과 함께 빠지게 하고,
 생성기가 지운 ErrorCode 가 소유한 메시지 키를 번들에서 걷고 메시지 번들 계약의 하한을 지운 코드·참조 수만큼 내린다(lock `java.prunedMessageKeys`·`java.messageContractFloors`). 원본 하한은 그대로라 여유 폭이 원본과 같다. 런타임 문서를 세는 자격증명 검사의 하한은 core 아래로 둔다.
 Bean Validation 키(`message = "{키}"`)도 지운 스캔 대상 소스만 참조했고 남는 소스·ErrorCode·handler 키 어느 것도 읽지 않으면 걷는다(lock `java.prunedValidationMessageKeys`, 2026-10-29 — 게시판 DTO 만 쓰는 `validation.pattern` 이 게시판 없는 생성물에서 고아 키로 붉었다). 원본에서 이미 고아인 키는 계속 붉다. 투영한 core 트리의 고아·빠진 키는 `scripts/reusable-source-messages.test.mjs` 가 PR 시점에 본다.
-프런트 계약은 생성기가 남기는 투영 원장(`reusable-projection-ledger.json`, lock `projectionLedger`)으로 투영이 지운 기능 파일을 거른다([DEC-OPS-258](../../.agent/memory/decisions.md)).
+프런트 계약은 생성기가 남기는 투영 원장(`reusable-projection-ledger.json`, lock `projectionLedger`)으로 투영이 지운 기능 파일을 거른다.
 시험은 `@/test-utils/projection` 의 `inProjection`·`keepInProjection`·`readInProjection` 을 쓰고, 원장에 있고 실제로 없는 파일만 뺀다.
 원장에 없는 부재는 그대로 ENOENT 로 붉고, 원장에 있는데 파일이 있으면 실패한다. skip 대신 그 시험을 등록하지 않으며, 대상 전체가 빠질 수 있는
 파일은 `missingOutsideLedger` 로 "남아 있거나 투영으로 빠졌다" 를 확인하는 시험 하나를 늘 둔다. 여러 기능의 파일을 읽는 시험은 시험 전체가 아니라
 파일마다 단언을 거른다. 원본에는 원장이 없으므로 원본의 계약은 그대로다. 생성기는 파일을 지우는 마지막 단계 뒤에 원장을 쓰고 `base:verify` 가
 생성 직후 원본과 대조하며, skip 금지 게이트는 원장 판정이 아닌 조건부 등록(`if (…) it(…)`)을 skip 과 같이 막는다.
-총계·허용 목록·예시도 같은 원장으로 거른다([DEC-OPS-259](../../.agent/memory/decisions.md)). 총계 동결은 파일(화면)별 표를 함께 두어 합이 총계와 같게 하고,
+총계·허용 목록·예시도 같은 원장으로 거른다. 총계 동결은 파일(화면)별 표를 함께 두어 합이 총계와 같게 하고,
 생성물에서는 `frozenInProjection`·`keepInProjection` 으로 원장으로 빠진 파일 몫만 뺀다. 빈 스캔을 막는 하한은 원본 값을 두고 원장이 있을 때만
 가장 작은 생성물에서도 성립하는 값으로 내리며, 실측을 주석에 남긴다. 빠진 화면을 예시로 쓰는 시험은 `pageInProjection(경로)` 로 거르되, core 계약은 모든 생성물에 남는 예시로 늘 등록하고,
 마커 블록으로 걷히거나 다른 기능이 넘기는 화면 부분은 그 블록과 함께 빠지는 같은 기능 파일로 거른다(마커 블록 자체는 원장에 남지 않는다).

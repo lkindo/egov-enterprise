@@ -1,9 +1,9 @@
 # 프로젝트 생성기 다중 DB 설계
 
-- 상태: 승인([ADR-0047](decisions/ADR-0047-multi-database-composer-and-vendor-sql-boundary.md)). 단계 0~5 완료. Oracle(23·19c)·MariaDB(11.4)·MySQL(8.4)·SQL Server(2022)·CUBRID(11.4, 제한 지원)를 인증했고, 2026-11-21 사용자 결정으로 인증을 멈춰 지금은 `preview` 다 — PostgreSQL 만 고를 수 있고 벤더 잡도 닫았다([DEC-OPS-422](../archived/operational-decisions-history.md#dec-ops-422), 재개 절차는 [재기록 묶음](../04-operations/vendor-rerecord-batch.md#인증-중단과-재개)). 다음은 Tibero 다(D-15, §16~§20)
+- 상태: 승인([ADR-0047](decisions/ADR-0047-multi-database-composer-and-vendor-sql-boundary.md)). 단계 0~5 완료. Oracle(23·19c)·MariaDB(11.4)·MySQL(8.4)·SQL Server(2022)·CUBRID(11.4, 제한 지원)를 인증했고, 2026-11-21 사용자 결정으로 인증을 멈춰 지금은 `preview` 다 — PostgreSQL 만 고를 수 있고 벤더 잡도 닫았다(재개 절차는 [재기록 묶음](../04-operations/vendor-rerecord-batch.md#인증-중단과-재개)). 다음은 Tibero 다(D-15, §16~§20)
 - 기준 커밋: 수정안 실측 `ce06495c7`(V2_146까지 포함).
 - 실측: 2026-10-30~31, 이 기계의 일회용 컨테이너. 저장소 변경 없음.
-- 관련: [생성기 설계](project-composer-design.md) §6·§8 E, ADR-0020, ADR-0008, DEC-OPS-239·262
+- 관련: [생성기 설계](project-composer-design.md) §6·§8 E, ADR-0020, ADR-0008
 
 ## 결론
 
@@ -199,7 +199,7 @@ flowchart TD
 | NULL 순서 | 맞추지 않는다. PostgreSQL·Oracle 은 NULL 을 가장 큰 값으로, MySQL·MariaDB·SQL Server 는 가장 작은 값으로 정렬한다. 처음 적은 `hibernate.order_by.default_null_ordering=last` 는 오름차순만 맞추고 내림차순을 PostgreSQL 과 반대로 만들어 넣지 않았다(2026-11-04 단계 3 결정). §6.1 의 한계로 두고, 생성기 화면과 생성물 README 가 저하 안내(`null-order`)로 알린다 | - |
 | 오류 분류 | 409·400 분기가 SQLState 에 묶여 있다. SQLState 로 갈리지 않는 벤더는 오류 번호 표(`VendorSqlDialect.errorCodes()`)로 같은 응답을 낸다. 번호 표는 그 벤더에서만 쓴다 — Oracle 번호(1400·1722 등)가 MySQL·MariaDB 의 다른 오류 번호와 겹친다(단계 3 실측). 드라이버가 SQLState 를 바꿔 올리는 서버 오류(MySQL 의 0 나누기 1365 → 22001)는 번호로 먼저 500 으로 가른다. SQL Server 는 CHECK 와 FK 위반이 같은 547 이라 메시지에서 제약 이름 바로 앞의 종류 자리(`CHECK constraint "`·`CHECK 제약 조건 "`)로 가른다 — 서버 메시지 언어가 한국어여도 그 낱말은 영어이고, 자리를 보지 않으면 DB·표 이름에 든 같은 낱말에 걸린다(단계 4 실측·독립 검토) | 벤더별 위반 시험 |
 | JSON | Oracle 은 19c 기준 CLOB + `IS JSON` 과 Hibernate 매핑을 맞춘다. 23 계열 기능에 기대지 않는다 | 스키마 검증 |
-| UUID·시각 | 저장 범위가 같으면 DDL 을 Hibernate 벤더 기본 매핑에 맞추고, 다르면 ORM 매핑을 바꾼다. 시각은 시간대 없는 컬럼에 한국 벽시계 값으로 저장하고 엔티티는 `LocalDateTime` 이다(DEC-OPS-396). `Instant` 를 매핑하면 Oracle 드라이버가 읽기를 거부한다(ORA-18716) | 스키마 검증, 재로그인 |
+| UUID·시각 | 저장 범위가 같으면 DDL 을 Hibernate 벤더 기본 매핑에 맞추고, 다르면 ORM 매핑을 바꾼다. 시각은 시간대 없는 컬럼에 한국 벽시계 값으로 저장하고 엔티티는 `LocalDateTime` 이다. `Instant` 를 매핑하면 Oracle 드라이버가 읽기를 거부한다(ORA-18716) | 스키마 검증, 재로그인 |
 | CLOB 비교 | Oracle 의 CLOB 은 `<>` 로 비교할 수 없고(ORA-22848) `COALESCE(clob, '')` 도 형이 맞지 않는다(ORA-00932). JPQL 은 `function('text_differs', a, b)` 를 쓰고 `COALESCE` 를 뺀다. 네이티브 조회의 CLOB 은 방언이 문자열로 읽는다 | 콘텐츠 페이지 목록·검색 |
 
 ## 6. 스키마 호환 처리(D-8)
@@ -335,7 +335,7 @@ Oracle 은 19c 를 기준으로 삼는다. 공식 19c 이미지는 내려받을 
 
 야간 벤더 실행은 넣지 않았다. `reusable-nightly.yml` 수정과 생성물 T2 첫 실행이 따로 필요하고 `certified` 조건도 아니다. 19c 는 CI 에서 돌지 않고 증거 실행(§7)에서만 돈다.
 
-required context 수는 늘리지 않는다. 벤더 잡이 required 안에 없는 벤더는 `certified` 가 될 수 없다(원장 적재가 `ci` 를 본다). `certified` 로 올리는 것은 이 잡을 넣은 첫 PR 이 병합되고, main 에서 `reusable-vendor` 잡이 선택돼 러너에서 통과하는 것을 확인한 뒤다. 승격은 그 다음 PR 에서 한다(DEC-OPS-400).
+required context 수는 늘리지 않는다. 벤더 잡이 required 안에 없는 벤더는 `certified` 가 될 수 없다(원장 적재가 `ci` 를 본다). `certified` 로 올리는 것은 이 잡을 넣은 첫 PR 이 병합되고, main 에서 `reusable-vendor` 잡이 선택돼 러너에서 통과하는 것을 확인한 뒤다. 승격은 그 다음 PR 에서 한다.
 
 선택은 [분류기](../../scripts/ci-change-scope.mjs)가 증거 판정과 같은 [입력 계산](../../scripts/vendor-evidence-inputs.mjs)으로 한다.
 
@@ -453,7 +453,7 @@ Oracle 을 먼저 하는 이유는 공공 수요가 가장 크고, 빈 문자열
 
 | 찾은 곳 | 오류 | 처리 |
 |---|---|---|
-| 재로그인 | 첫 로그인은 통과하고 두 번째가 500 이다. 첫 로그인이 만든 갱신 토큰 행을 `Instant` 로 읽다 드라이버가 거부했다(ORA-18716). 스키마 검증과 첫 쓰기로는 잡히지 않는다 | 갱신 토큰 만료를 `LocalDateTime` 으로 바꿨다(DEC-OPS-396) |
+| 재로그인 | 첫 로그인은 통과하고 두 번째가 500 이다. 첫 로그인이 만든 갱신 토큰 행을 `Instant` 로 읽다 드라이버가 거부했다(ORA-18716). 스키마 검증과 첫 쓰기로는 잡히지 않는다 | 갱신 토큰 만료를 `LocalDateTime` 으로 바꿨다 |
 | 권한 화면 | `REPEATABLE READ` 를 드라이버가 거부해(ORA-17030) 503 이다 | 연결에서 `SERIALIZABLE` 로 변환 |
 | 콘텐츠 목록·검색 | CLOB 비교(ORA-22848)와 `COALESCE`(ORA-00932) | `text_differs` 함수, `COALESCE` 제거 |
 | 메뉴 구조 | 네이티브 인터페이스 투영이 CLOB 을 문자열로 못 바꾼다 | 방언이 네이티브 CLOB 을 문자열로 읽는다 |
@@ -545,7 +545,7 @@ Hibernate validate 는 프로필 문자열을 증거로 쓰지 않는다. 실행
 
 Oracle 두 엔진의 증거는 이 기계(Windows 한국어 로캘)에서 기록했다. 로캘에 기대는 결함은 증거가 아니라 영어 지역인 CI 벤더 잡이 본다(위 CI 경로). 두 이미지는 공식 이미지가 아니어서 증거의 `imageOrigin` 에 출처를 적었다.
 
-승격은 원장의 `status` 를 `certified` 로 바꾸고 사유를 걷은 것과 승격 표시 시험 한 줄이다. 제품 코드는 바꾸지 않았다. 화면·서버·엔진·두 생성기 입구가 원장을 그대로 읽어 Oracle 이 선택지에 열린다. 선택지는 벤더 하나이고 19c 는 증거만 둔다(DEC-OPS-400 ②). 생성물의 개발 compose 는 23 계열 이미지를 쓴다.
+승격은 원장의 `status` 를 `certified` 로 바꾸고 사유를 걷은 것과 승격 표시 시험 한 줄이다. 제품 코드는 바꾸지 않았다. 화면·서버·엔진·두 생성기 입구가 원장을 그대로 읽어 Oracle 이 선택지에 열린다. 선택지는 벤더 하나이고 19c 는 증거만 둔다. 생성물의 개발 compose 는 23 계열 이미지를 쓴다.
 
 승격 뒤로는 Oracle 인증 입력을 바꾼 변경이 `regen --check` 와 계약 시험에서 `VENDOR_EVIDENCE_STALE` 로 붉다. 입력은 Oracle 승격 때 507개 파일이었다: 마이그레이션, 업무 코드의 엔티티와 쿼리 호출 지점, 벤더에서 도는 시험과 대표 E2E, 설정 등(§7). 그런 변경은 증거를 다시 기록하거나(이 기계에서 생성과 두 엔진 기록에 약 76분) Oracle 을 `preview` 로 내리고 사유를 적는다. 내릴 때는 승격 표시 시험(`project-composer-vendor.test.mjs` 의 `selectableVendors` 기대값)에서도 Oracle 을 뺀다. 안내 문구(`ledger-precheck.mjs`)가 둘을 함께 말한다.
 
@@ -566,7 +566,7 @@ Oracle 두 엔진의 증거는 이 기계(Windows 한국어 로캘)에서 기록
 
 ## 18. 단계 3 진행 결과(MariaDB·MySQL)
 
-MariaDB 11.4 와 MySQL 8.4 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상태는 `preview`). 인증은 이 변경이 main 에서 벤더 잡을 통과한 뒤의 PR 이다(DEC-OPS-400). 이미지는 공식 이미지를 digest 로 고정했다.
+MariaDB 11.4 와 MySQL 8.4 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상태는 `preview`). 인증은 이 변경이 main 에서 벤더 잡을 통과한 뒤의 PR 이다. 이미지는 공식 이미지를 digest 로 고정했다.
 
 ### 실측(2026-11-04, 일회용 컨테이너)
 
@@ -600,7 +600,7 @@ MariaDB 11.4 와 MySQL 8.4 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상
 
 ## 19. 단계 4 진행 결과(SQL Server)
 
-SQL Server 2022 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상태는 `preview`). 인증은 이 변경이 main 에서 벤더 잡을 통과한 뒤의 PR 이다(DEC-OPS-400). 이미지는 공식 MCR 이미지를 digest 로 고정했다.
+SQL Server 2022 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상태는 `preview`). 인증은 이 변경이 main 에서 벤더 잡을 통과한 뒤의 PR 이다. 이미지는 공식 MCR 이미지를 digest 로 고정했다.
 
 ### 실측(2026-11-04, 일회용 컨테이너)
 
@@ -637,7 +637,7 @@ SQL Server 2022 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상태는 `pre
 
 ## 20. 단계 5 진행 결과(CUBRID, 제한 지원)
 
-CUBRID 11.4 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상태는 `preview`). 인증은 이 변경이 main 에서 벤더 잡을 통과한 뒤의 PR 이다(DEC-OPS-400). 사용자는 2026-11-05 에 아래 저하 가운데 앞의 넷을 받아들이는 제한 지원과, Maven Central 에 없는 공식 JDBC 드라이버를 CUBRID 저장소에서 `cubrid` 그룹으로만 받는 것을 승인했다. 뒤의 둘(NULL 정렬, 부모 행 잠금 대기)은 구현 중 실측해 더한 것으로, 사용자가 2026-11-06 에 확인해 받아들였다. 이미지는 CUBRID 프로젝트가 올린 Docker Hub 이미지(공식 라이브러리 아님)를 digest 로 고정했다.
+CUBRID 11.4 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상태는 `preview`). 인증은 이 변경이 main 에서 벤더 잡을 통과한 뒤의 PR 이다. 사용자는 2026-11-05 에 아래 저하 가운데 앞의 넷을 받아들이는 제한 지원과, Maven Central 에 없는 공식 JDBC 드라이버를 CUBRID 저장소에서 `cubrid` 그룹으로만 받는 것을 승인했다. 뒤의 둘(NULL 정렬, 부모 행 잠금 대기)은 구현 중 실측해 더한 것으로, 사용자가 2026-11-06 에 확인해 받아들였다. 이미지는 CUBRID 프로젝트가 올린 Docker Hub 이미지(공식 라이브러리 아님)를 digest 로 고정했다.
 
 | 저하 | 내용 |
 |---|---|

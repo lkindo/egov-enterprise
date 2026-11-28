@@ -407,7 +407,7 @@ async function main() {
   // 공유 DB 적용 로그: 남는 개발 스크립트·실행 전 가드가 절차로 가리키므로 문서는 싣되, 원본 저장소의 적용 기록은 표 머리만 남긴다.
   const applyLogPath = join(output, SHARED_DB_APPLY_LOG);
   writeFileSync(applyLogPath, projectSharedDbApplyLog(readFileSync(applyLogPath, 'utf8')).text, 'utf8');
-  // 문서 링크 정리(DEC-OPS-427): 걷은 도구·문서를 가리키던 링크를 글자로 남기고, 남은 문서에 끊긴 링크가 있으면 멈춘다.
+  // 문서 링크 정리: 걷은 도구·문서를 가리키던 링크를 글자로 남기고, 남은 문서에 끊긴 링크가 있으면 멈춘다.
   //   생성기가 쓰는 문서(REUSABLE_BASE.md·README)까지 모두 쓴 뒤여야 마지막 상태를 검사한다. 문서는 증거 범위(codeScope)·
   //   하네스 기준선·잠금의 해시 밖이라 그 뒤에 고쳐도 그 값들이 바뀌지 않는다.
   const generatedDocs = projectGeneratedDocs(output);
@@ -438,7 +438,7 @@ async function main() {
 
 /* 계약 테스트가 이 모듈을 import 해도 생성이 시작되면 안 된다(부작용 있는 import 금지). */
 const isMain = process.argv[1] && resolve(process.argv[1]) === resolve(SCRIPT_PATH);
-// [DEC-OPS-413] 단독 실행 대상(SOP §6.3) — 무엇이든 시작하기 전에 대기열에서 차례를 기다린다(검증 안에서 부르면 같은 실행이다).
+// 단독 실행 대상(SOP §6.3) — 무엇이든 시작하기 전에 대기열에서 차례를 기다린다(검증 안에서 부르면 같은 실행이다).
 if (isMain) {
   ensureQueued('base-source');
   runReportingChild({ argv: process.argv.slice(2), root: ROOT, stage: CHILD_STAGE, label: 'base-source', main });

@@ -585,7 +585,7 @@ public final class MigrationWorkflowRunner implements ApplicationRunner {
         try {
             return Objects.requireNonNull(loader.loadContent(content), "mapping");
         } catch (MappingSpec.CodemapFormatException format) {
-            // [2026-10-13 DEC-OPS-309] 옛 codemap 형식은 옮겨 쓸 방법을 그대로 보여 준다(고정 문구 + codemap 이름).
+            // 옛 codemap 형식은 옮겨 쓸 방법을 그대로 보여 준다(고정 문구 + codemap 이름).
             throw gate(format.getMessage());
         }
     }
@@ -746,7 +746,7 @@ public final class MigrationWorkflowRunner implements ApplicationRunner {
     }
 
     /**
-     * [2026-10-13 DEC-OPS-309] 처음 PASS 가 아닌 테이블과 그 판정을 붙인다. 판정 문구는 테이블·컬럼 이름,
+     * 처음 PASS 가 아닌 테이블과 그 판정을 붙인다. 판정 문구는 테이블·컬럼 이름,
      * 행 순번, 건수, 고정 코드와 키 digest(이 프로세스에서만 쓰는 무작위 키의 HMAC, {@code KeyDiagnostics})로만
      * 만들어지며 행 값·키 원문·예외 원문을 담지 않는다.
      */
@@ -764,7 +764,7 @@ public final class MigrationWorkflowRunner implements ApplicationRunner {
             Set<String> sourceSchemas, MigrationMode mode, String status, java.time.Instant started, MigrationReport report,
             List<EtlExecutor.TableResult> results, ArchiveOutcome archives,
             MigrationExecutionArtifact.ControlSchemaRecord controlSchema) {
-        // 시퀀스 재설정 기록(DEC-OPS-306)도 이름과 결과만 실린다 — 키 값은 실리지 않는다. 보관 덤프(ADR-0029 L3e)는 파일
+        // 시퀀스 재설정 기록도 이름과 결과만 실린다 — 키 값은 실리지 않는다. 보관 덤프(ADR-0029 L3e)는 파일
         //   이름(디렉터리 제외)·행 수·SHA-256·개인정보 모양 수만 실린다. 제어 스키마 버전(ADR-0029 L3c)은 적용 전후만 실린다.
         String artifact = MigrationExecutionArtifact.encode(plan, mode, status, started, report, results, archives,
                 controlSchema);
@@ -888,12 +888,12 @@ public final class MigrationWorkflowRunner implements ApplicationRunner {
     }
 
     /**
-     * [ADR-0029 결정 3, DEC-OPS-312·317] mapping 은 용어 매핑 원장을 선언해야 한다. 그 파일은 mapping 과 같은 디렉터리나
+     * [ADR-0029 결정 3] mapping 은 용어 매핑 원장을 선언해야 한다. 그 파일은 mapping 과 같은 디렉터리나
      * 그 아래에 있고 바이트가 선언한 digest 와 같아야 한다. 원장 형식·전이 이력, mapping 과 원장의 inventory 기준 대응
      * (정방향·역방향·소스 단위 완전성·load 일치), codemap, 확정 행의 표준 용어가 live 메타에 있고 폐기되지 않았는지를
-     * 본다. 원장 없는 mapping 은 plan·load 하지 않는다(DEC-OPS-317).
+     * 본다. 원장 없는 mapping 은 plan·load 하지 않는다.
      *
-     * <p>[ADR-0029 L4 D7, DEC-OPS-325] 같은 읽기 전용 연결에서 mapping 이 쓰는 공통코드 바인딩 컬럼의 그룹을 읽어 쓰기 전
+     * <p>[ADR-0029 L4 D7] 같은 읽기 전용 연결에서 mapping 이 쓰는 공통코드 바인딩 컬럼의 그룹을 읽어 쓰기 전
      * 게이트({@link CodeSetPrecheck})를 돈다 — 쓰기 검증 바인딩은 codemap(미매핑 그대로 쓰기 아님)이나 상수로 채우고 그 출력이
      * 사용 중 상세코드여야 한다. 오류는 원장 오류와 같은 목록으로 멈춘다. 공통코드 표를 읽지 못하면 SQLSTATE 만 밝혀 멈춘다.
      */
@@ -1034,8 +1034,8 @@ public final class MigrationWorkflowRunner implements ApplicationRunner {
     }
 
     /**
-     * 산출물에 접속 URL·사용자 이름·비밀번호·endpointId 가 없는지 본다. 원천 사용자 이름만 예외가 하나 있다(GAP-MIG-001,
-     * DEC-OPS-326) — Oracle 처럼 owner 가 곧 접속 사용자인 DB 는 schema 한정 이름이 사용자 이름을 담는다. 그래서 원천 사용자
+     * 산출물에 접속 URL·사용자 이름·비밀번호·endpointId 가 없는지 본다. 원천 사용자 이름만 예외가 하나 있다(GAP-MIG-001)
+     * — Oracle 처럼 owner 가 곧 접속 사용자인 DB 는 schema 한정 이름이 사용자 이름을 담는다. 그래서 원천 사용자
      * 이름이 원천 schema 이름(inventory 의 discovery scope·객체 schema, term-suggest 는 프로파일의 표 schema) 중 하나와
      * 대소문자 없이 같으면 그 이름은 inventory 가 이미 싣는 schema 이름이고 사용자 이름으로는 검사하지 않는다. 쓰려는 산출물
      * 자체에는 그 이름이 없을 수 있다(scope 에만 있는 schema 등) — 산출물 전체로는 새 값이 아니다. 종전에는 소문자로 적은 설정이 대소문자만 달라 통과하고 대문자로 적은 설정은 멈췄다. 비밀번호·URL·

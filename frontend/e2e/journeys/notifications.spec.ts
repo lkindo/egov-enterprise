@@ -225,7 +225,7 @@ test.describe('Notification & Communication Intelligence', () => {
         }
     });
     /*
-     * [2026-11-10] 관리자 발송(DEC-OPS-042) — 화면에서 수신자를 고르고 보내면 서버가 수신자마다 알림을 만든다. 수신자는 일반 사용자
+     * [2026-11-10] 관리자 발송 — 화면에서 수신자를 고르고 보내면 서버가 수신자마다 알림을 만든다. 수신자는 일반 사용자
      * (TEST1)이고, 그 사람의 알림함은 그 사람의 자격(userRequest)으로 읽는다. 수신자 로그인을 새로 하지 않는다(공유 세션 보존).
      */
     test('Notification: 관리자가 화면에서 보낸 알림이 수신자 알림함에 남는다', async ({ page, userRequest }) => {

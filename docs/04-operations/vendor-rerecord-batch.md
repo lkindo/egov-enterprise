@@ -4,10 +4,10 @@
 
 ## 인증 중단과 재개
 
-2026-11-21 부터 PostgreSQL 외 다섯 벤더(Oracle·MariaDB·MySQL·SQL Server·CUBRID)의 인증을 멈췄다([DEC-OPS-422](../archived/operational-decisions-history.md#dec-ops-422)). 원장에서 `preview` 이고 `ci`·증거가 없어 생성기는 PostgreSQL 만 고르고, `reusable-vendor` 잡은 돌지 않으며, `VENDOR_EVIDENCE_STALE` 은 나지 않는다. 화면·서버는 원장만 보므로 열리지 않고, 명령줄 도구 실행만 `COMPOSER_PREVIEW_VENDOR=<벤더 id>` 를 켜면 preview 벤더의 생성물을 만든다([판정](../../scripts/project-composer-recipe.mjs)) — 벤더 잡과 재개 때의 증거용 생성물이 쓰는 경로이며 인증을 뜻하지 않는다.
+2026-11-21 부터 PostgreSQL 외 다섯 벤더(Oracle·MariaDB·MySQL·SQL Server·CUBRID)의 인증을 멈췄다. 원장에서 `preview` 이고 `ci`·증거가 없어 생성기는 PostgreSQL 만 고르고, `reusable-vendor` 잡은 돌지 않으며, `VENDOR_EVIDENCE_STALE` 은 나지 않는다. 화면·서버는 원장만 보므로 열리지 않고, 명령줄 도구 실행만 `COMPOSER_PREVIEW_VENDOR=<벤더 id>` 를 켜면 preview 벤더의 생성물을 만든다([판정](../../scripts/project-composer-recipe.mjs)) — 벤더 잡과 재개 때의 증거용 생성물이 쓰는 경로이며 인증을 뜻하지 않는다.
 
 - **중단 동안**: 아래 목록의 항목은 벤더 입력이라는 이유로 기다리지 않는다. 스키마·데이터·공유 OCI·인가 같은 다른 승인만 지켜 바로 처리하고, 처리한 항목은 목록에서 지운다. 번역 게이트·벤더 SQL 린터·앱 SQL 포트는 그대로 돈다 — 기본 코드에 PostgreSQL 전용 SQL 이 쌓이지 않게 하는 것이 재개 비용을 줄인다.
-- **재개(사용자가 정한 때)** — [DEC-OPS-400](../archived/operational-decisions-history.md#dec-ops-400) ② 순서를 따른다.
+- **재개(사용자가 정한 때)** — [다중 DB 설계서 §10](../02-architecture/multi-database-composer-design.md#10-cid-14)의 승격 순서(벤더 잡을 넣은 PR 이 main 에서 통과한 뒤 별도 PR 로 승격)를 따른다.
   1. 한 브랜치에서 다섯 벤더에 `ci: true` 를 되돌리고(승격 전 모양 — `preview`·사유 유지), 중단을 단언한 시험을 고친다: `scripts/project-composer-vendor.test.mjs` 의 ci 목록·preview 목록, `scripts/ci-change-scope.test.mjs` 의 인증 중단 시험과 출력 문자열 시험의 벤더 matrix. PR 과 main 의 벤더 잡이 그동안의 깨짐을 드러내면 그 브랜치에서 고친다.
   2. main 에서 두 레이아웃의 벤더 잡이 통과한 뒤 그 커밋의 demo 멀티모듈 생성물(아직 preview 라 `COMPOSER_PREVIEW_VENDOR` 를 켠 도구 실행으로 만든다)로 엔진마다 증거를 기록한다(`node scripts/project-composer-vendor-evidence.mjs --vendor <id> --version <엔진 버전> --artifact <생성물>`, 다섯 벤더·여섯 엔진에 약 4시간, 기록 중 트리 변경 금지). 그리고 `status` 를 `certified` 로 올리고 사유를 걷으며 선택 표시 시험(`selectableVendors`)을 고친다.
   3. 같은 변경에서 AGENTS.md 의 중단 문장, 이 절, 생성기 가이드·생성기 설계서(단계 표 E)·CI 가이드·다중 DB 설계서·인수인계 문서·공용 메모리 CTX-019 의 중단 문장을 걷는다.
@@ -40,7 +40,7 @@
 
 - **설문 응답 진입 권한** — `permission-catalog.json` 의 `pagePermissions` 에서 `/survey/response`·`/survey/response/[id]` 를 `SURVEY_RSP_READ` 로 바꾸고, regen 뒤 라우트 원장 두 행(shell `admin-system`, surface `admin-console`, roles `ADMIN·SYSTEM`)과 처분 해시를 맞춘다. 권한 생성물은 regen 으로 다시 만들고, 두 경로의 허용·거부·권한 조회 실패를 시험으로 고정하며, `admin-link-visibility-census` 의 범위를 점검한다.
 - **구 권한 API 7개 제거** — 권한 원장 변경.
-- **메일 수신주소의 키링 이전** — 메일 수신주소는 ARIA 와 두 갈래 복호로 옮긴다. (주민번호 키링 운영 필수화는 2026-11-25 변환기 밖 — `ProdRequiredPropertiesGuard`·`application-prod.yml`·운영 오버레이 — 에서 끝냈고, JWT 2차 배포도 같은 날 반영했다. 인증 중단 중이라 벤더 증거 보류가 걸리지 않았다, DEC-OPS-422.)
+- **메일 수신주소의 키링 이전** — 메일 수신주소는 ARIA 와 두 갈래 복호로 옮긴다. (주민번호 키링 운영 필수화는 2026-11-25 변환기 밖 — `ProdRequiredPropertiesGuard`·`application-prod.yml`·운영 오버레이 — 에서 끝냈고, JWT 2차 배포도 같은 날 반영했다. 인증 중단 중이라 벤더 증거 보류가 걸리지 않았다.)
 - **`GlobalExceptionHandler` 의 `IllegalArgumentException` 원문 응답을 고정 문구로** — 먼저 그 문구를 화면 안내로 쓰는 호출부를 `BusinessException` 으로 옮긴다.
 
 ### 업무 도메인
@@ -54,19 +54,19 @@
 - **부서 업무함 FK** — `tb_dept_job_bx.dept_id` → `tb_ognz_info`(NOT VALID → 고아 0건이면 VALIDATE). 스키마 승인 필요.
 - **도움말·온라인 매뉴얼 공개 상태(초안/공개)** — 새 컬럼과 공개 목록 필터. 스키마 승인과 제품 판단이 먼저다.
 - **인덱스 마이그레이션 둘** — `tb_ifml_atrz_info(aplcnt_id, ifml_atrz_sn DESC)`, `tb_note_rcptn(rcvr_id)`. 넣기 전에 EXPLAIN 으로 사용을 확인하고, 공유 OCI 적용은 병합 뒤 따로 승인받는다.
-- **서버 메시지 어미(DEC-OPS-417)** — 화면과 짝인 네 곳의 '~하십시오' 를 '~해 주세요' 로(`BoardMasterService`·`XlsxExport`·`LoginLogApiController`·`GlobalExceptionHandler`·`messages_ko.properties`), 화면 시험의 흉내 문구도 맞춘다.
+- **서버 메시지 어미** — 화면과 짝인 네 곳의 '~하십시오' 를 '~해 주세요' 로(`BoardMasterService`·`XlsxExport`·`LoginLogApiController`·`GlobalExceptionHandler`·`messages_ko.properties`), 화면 시험의 흉내 문구도 맞춘다.
 
 ### 메뉴·IA
 
 - **로그·모니터링 메뉴 정리 마이그레이션(2026-11-08 승인)** — 9040310 숨김 전에 그 메뉴만 배정된 그룹에 9040320 NAVIGATION 을 옮기고(V2_137 형식), 이름 여덟 개를 바꾼다. 병합 뒤 공유 OCI 적용.
-- **IA 보류 행 결정(DEC-OPS-408)** — 조건 전문은 보관 원문 DEC-OPS-408 ③. `/admin` 관리 현황, `/admin/stats/data-usage` 숨김, `/survey/response` 응답 관리, `/admin/community/board` 게시판 둘러보기, `/admin/work-hub` → `/smart-toolkit/dept-job` 리다이렉트, `/smart-toolkit/schedule/dept` 일정 목록, 옛 별칭 네 건 삭제. 각 처분 행은 그 PR 에서 승인으로 바꾼다.
+- **IA 보류 행 결정(2026-11-08 사용자 승인)** — 메뉴·권한 원장과 함께 승인할 방향: `/admin` 정본 유지('관리 센터' 아래 '관리 현황' 메뉴, 부모와 같은 ROLE_ADMIN), `/admin/stats/data-usage` unavailable-hidden(메뉴 9040106 과 통계 허브 탭을 함께 숨기고 직접 주소의 미수집 고지는 유지, 재개 조건은 자료 이용 기록을 쓰는 기능), `/survey/response` 정본 유지·`/survey/response/[id]` 메뉴 밖 하위(`SURVEY_RSP_READ` 화면 등록과 함께 '설문·투표 관리' 아래 '응답 관리' 메뉴, ROLE_ADMIN — API 인가·개인정보 접근 기록·조회와 삭제의 분리는 그대로), `/admin/community/board` 정본 유지('소통·지식' 아래 '게시판 둘러보기', ROLE_ADMIN·ROLE_USER), `/admin/work-hub` 정본 통합(`/smart-toolkit/dept-job` 서버 리다이렉트 — 그 탭의 조회 조건을 옮기고 메뉴 활성 표시·상세 복귀·대표 E2E 를 함께 고친다), `/smart-toolkit/schedule/dept` 정본 유지('일정' 아래 '일정 목록' 메뉴, ROLE_ADMIN·ROLE_USER). 퇴역 후보로 승인한 옛 camelCase 별칭 네 건(`/cop/sms/selectSmsList`, `/smart-toolkit/dept-job/insertDeptJob`·`selectDeptJobDetail/[id]`·`selectDeptJobList`)은 리다이렉트·권한 원장 `pagePermissions` 행·라우트·처분 원장 행·SMS 미도달 화면·정적 가드 기준선을 함께 지우고, 리다이렉트를 검증하는 SMS E2E 를 정본 경로로 옮기며, rollback 은 그 커밋을 되돌린다. 각 처분 행은 그 PR 에서 승인으로 바꾼다.
 - **게시판 생성기 권한 문구** — 화면 용어 원장의 열린 지적. 대표 E2E `board-articles.spec.ts` 가 고정한다.
 
 ### 검증·CI·도구
 
 - **백엔드 JaCoCo 하한 상향(2026-11-10 승인)** — LINE 0.85→0.88, BRANCH 0.70→0.75(세 검증 태스크 모두). 새 ADR 로 하한의 정본을 게이트 원장으로 옮긴다. 묶음 시점에 실측을 다시 재고 여유가 줄었으면 다시 묻는다.
 - **표준 메타 1차 등록(GAP-STD-001)** — 처분안의 준비 항목을 메타 전용 마이그레이션으로 등록하고, C 항목은 이관 원장에서 `nonStandardTarget` 으로 확정한다. 묶음 시점에 같은 쿼리로 다시 대조하고 공유 OCI 적용은 따로 승인받는다.
-- **무거운 검증 대기열의 남은 연결(DEC-OPS-413)** — `run-isolated-e2e.mjs`·`generate-reusable-base-db.mjs` 의 CLI 분기에 `ensureQueued` 를 넣고, 가드의 해당 항목과 SOP §6.3·GAP-AGENT-001 의 '재기록 묶음에서 연결' 문구를 걷는다.
+- **무거운 검증 대기열의 남은 연결** — `run-isolated-e2e.mjs`·`generate-reusable-base-db.mjs` 의 CLI 분기에 `ensureQueued` 를 넣고, 가드의 해당 항목과 SOP §6.3·GAP-AGENT-001 의 '재기록 묶음에서 연결' 문구를 걷는다.
 - **벤더 잡의 Gradle 데몬 재사용(ADR-0061 「하지 않은 것」 R2)** — `project-composer-vendor-integration.mjs` 의 `--no-daemon` 을 CI 에서만 걷고 끝에 `--stop` 한다.
 - **`VendorTestSql.java` 의 CUBRID 관측 임시 파일** — 시험 스레드가 중단되면 프로세스를 끝내지 않고 지우며 실패를 무시해 임시 파일이 남는다.
 - **벤더 대표 E2E 앱 기동 대기 하한(`240초`) 보장** — `scripts/run-isolated-e2e.mjs` 가 `vendorRuntime.engine.maxWaitSeconds * 1000`(`cubrid` `120초`)을 그대로 넘겨 기본값(`180초`)보다 짧아지면서 Windows Docker TCP 의 CUBRID Flyway(`77~92초`)+기동(`~60초`)이 시간 초과되는 문제를 `applicationReadyTimeoutMs`(`Math.max(240_000, maxWaitSeconds * 1000)`) 로 해소(`scripts/project-composer-vendor.test.mjs` 로 고정).

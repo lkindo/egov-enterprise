@@ -54,7 +54,7 @@ const KNOWN_ROUTE_CAPABILITIES = {
       ],
     },
     {
-      // [2026-09-06 DEC-OPS-042] 관리자 발송이 실기능이 됐다 — POST /api/v1/admin/notifications/dispatch(ADMIN/SYSTEM).
+      // 관리자 발송이 실기능이 됐다 — POST /api/v1/admin/notifications/dispatch(ADMIN/SYSTEM).
       // 관리자 발송은 브라우저 요청과 수신자 알림함을 함께 확인한 왕복 시험에 결속한다.
       id: 'notifications.dispatch', status: 'live', dataSource: 'admin-notifications-dispatch-api', actions: ['send'],
       unsupportedVisibleActions: [], actorScope: 'ADMIN|SYSTEM', visibleLabel: '알림 보내기', primaryTask: false,
@@ -63,7 +63,7 @@ const KNOWN_ROUTE_CAPABILITIES = {
       evidence: ['frontend/e2e/journeys/notifications.spec.ts', 'frontend/src/app/admin/notifications/NotificationDispatchDialog.tsx', 'frontend/src/app/admin/notifications/__tests__/NotificationDispatchDialog.test.tsx', 'frontend/src/services/foundation/system/NotificationAdminService.ts', 'api-server/src/main/java/nuri/api/controller/business/notification/NotificationAdminApiController.java', 'api-server/src/test/java/nuri/api/controller/business/notification/NotificationAdminApiControllerTest.java'],
     },
     // [2026-11-08] notifications.health-metrics('98.2% / ACTIVE')는 화면에 없다(코드 검색 0건) — 원장과 함께 걷었다.
-    // [2026-09-23] notifications.dispatch-preview 는 DEC-OPS-038(2026-09-06)이 데모 발송 뷰와 함께
+    // [2026-09-23] notifications.dispatch-preview 는 데모 발송 뷰와 함께
     //   걷었고 원장에서도 사라졌는데 이 동결 목록에만 남아 있었다. 종전에는 동결과 커밋본을
     //   대조하지 않아 그 드리프트가 보이지 않았다 — 아래 프런트 라우트 검증이 이제 양방향으로 본다.
   ],
@@ -71,7 +71,7 @@ const KNOWN_ROUTE_CAPABILITIES = {
     {
       // [2026-09-05] 기안 다이얼로그(POST /approvals)·처리한 결재 탭(GET /approvals/processed)·새로고침이
       // 실제 API 로 배선됐다. 종전 unsupported 였던 archive-filter 는 '내가 처리한 결재' 탭이 대신한다.
-      // [2026-10-13 DEC-OPS-302] 'server-search' 를 지원하지 않는다는 판정은 DEC-OPS-165(2026-09-26)가 제목·요청일 기간·문서
+      // 'server-search' 를 지원하지 않는다는 판정은 2026-09-26 에 제목·요청일 기간·문서
       //   상태 조건을 서버 조회로 넣은 뒤에도 남아 있었다 — 그 조건은 search·filter 로 옮긴다. 같은 화면의
       //   'approvals.visualization-metrics'(워크플로우·무결성 지표, demo)도 걷는다 — 결재 허브에 지표 화면이 없어 아무것도 가리키지 않았다.
       id: 'approvals.pending-history', status: 'partial', candidateStatus: 'live', dataSource: 'approvals-api', actions: ['list', 'select-detail', 'confirm', 'reject', 'create', 'refresh', 'search', 'filter'],
@@ -79,7 +79,7 @@ const KNOWN_ROUTE_CAPABILITIES = {
       evidenceLevel: 'E3', evidence: ['frontend/src/app/approvals/ApprovalHubClient.tsx', 'frontend/src/app/approvals/ApprovalDraftDialog.tsx', 'frontend/src/app/approvals/__tests__/ApprovalHubClient.actions.test.tsx', 'frontend/src/services/business/user/approval/ApprovalUserService.ts', 'frontend/e2e/journeys/approvals.spec.ts'],
     },
     {
-      // [V2_151, DEC-OPS-416] 결재 첨부(기안 때 올리고 결재선·참조자·유효 대리결재자가 내려받는다)와 부재 대리결재(차례인 결재자가 부재
+      // [V2_151] 결재 첨부(기안 때 올리고 결재선·참조자·유효 대리결재자가 내려받는다)와 부재 대리결재(차례인 결재자가 부재
       //   기간에 맡긴 사람이 대신 승인·반려). 대표 결재 시험(approvals.spec.ts — 벤더 인증 증거 입력)과 따로 왕복 시험을 둔다.
       id: 'approvals.attachments-substitute', status: 'live', dataSource: 'approvals-api+files-api',
       actions: ['attach-file', 'download-attachment', 'substitute-confirm'],
@@ -95,7 +95,7 @@ const KNOWN_ROUTE_CAPABILITIES = {
   ],
   '/approvals/draft': [
     {
-      // [2026-10-13 DEC-OPS-302] 2026-09-16(434c2111f) 부터 이 화면은 결재함과 같은 기안 창(ApprovalDraftDialog)을 연다 — 기안
+      // 2026-09-16(434c2111f) 부터 이 화면은 결재함과 같은 기안 창(ApprovalDraftDialog)을 연다 — 기안
       //   권한이 있으면 들어오자마자 열리고 상신하면 결재함으로 간다. 격리 브라우저가 이 화면에서 임시저장·결재함 복귀·이어 쓰기·상신과
       //   실제 결재 목록을 확인했다(2026-11-19).
       id: 'draft.compose', status: 'live', dataSource: 'approvals-api', actions: ['create', 'back'],
@@ -117,7 +117,7 @@ const KNOWN_ROUTE_CAPABILITIES = {
   ],
   '/admin/user/absences': [
     {
-      // [2026-09-23] DEC-OPS-049 가 이 기능을 배선했는데 원장은 2026-08-21 판정(미연동)에 머물러 있었다.
+      // [2026-09-23] 이 기능은 이미 배선됐는데 원장은 2026-08-21 판정(미연동)에 머물러 있었다.
       //   live 는 E4(UI→서버 왕복 산출물)가 있어야 하므로 알림 발송과 같게 partial + candidateStatus live 로 둔다.
       id: 'absence-management', status: 'partial', candidateStatus: 'live', dataSource: 'admin-user-absences-api',
       // [V2_151] 부재 기간과 대리결재자 지정(대리결재 지정 창)을 더한다 — 지정 규칙은 서버가 판정한다(UserAbsenceServiceImpl).
@@ -259,7 +259,7 @@ const JOURNEY_SPEC_PREFIX = 'frontend/e2e/journeys/';
 const E2E_SOURCE_PREFIX = 'frontend/e2e/';
 // Playwright 의 네트워크 가로채기 — 어떤 객체에서든 이 이름의 멤버 호출이면 센다(page·context·browserContext·route 인자 모두).
 const NETWORK_STUB_MEMBERS = new Set(['route', 'routeFromHAR', 'routeWebSocket', 'fulfill']);
-// [2026-11-09] 리다이렉트 별칭은 의미가 목적지를 따른다(DEC-OPS-404) — 상태·출처·동작·이름을 목적지 화면 행에서 가져온다.
+// [2026-11-09] 리다이렉트 별칭은 의미가 목적지를 따른다 — 상태·출처·동작·이름을 목적지 화면 행에서 가져온다.
 export const REDIRECT_CAPABILITY_ID = 'redirect-destination';
 const REDIRECT_DERIVED_FIELDS = ['status', 'dataSource', 'supportedActions', 'visibleLabel'];
 const UNREADABLE_SOURCE = /^UNTERMINATED_/;
@@ -1000,7 +1000,7 @@ export function pageLoadsModule(repoRoot, pageSource, target) {
 }
 
 /**
- * 시연 역량이 시연 밖 구성이 싣는 화면에 있어도 되는가(2026-11-09 DEC-OPS-409) — 화면은 여러 구성에 남고 시연 기능이 슬롯 기여로 패널만
+ * 시연 역량이 시연 밖 구성이 싣는 화면에 있어도 되는가 — 화면은 여러 구성에 남고 시연 기능이 슬롯 기여로 패널만
  * 붙일 때뿐이다. 원본 저장소(모든 시작 구성의 투영을 아는 곳)에서 다음을 모두 만족해야 한다.
  * - 역량의 증거가 모두 정규 경로의, 시험이 아닌 frontend/src 파일이고, 시연은 싣지만 시연 밖의 어떤 시작 구성도 싣지 않는다(화면 제외
  *   경로로 계산한다). 공통 파일(허브 셸·배지)을 적으면 허용하지 않는다 — 표본이 공통 파일에 있으면 실제로 실린다(2026-11-08 허브 승인
@@ -1368,7 +1368,7 @@ export function validateRouteCapabilities(manifest, repository) {
   }
 
   /*
-   * [2026-11-09] 리다이렉트 별칭은 목적지를 따른다(DEC-OPS-404 — 의미는 목적지). 별칭 행의 상태·출처·동작·이름은 최종 목적지 화면 행과
+   * [2026-11-09] 리다이렉트 별칭은 목적지를 따른다(의미는 목적지). 별칭 행의 상태·출처·동작·이름은 최종 목적지 화면 행과
    * 같아야 하고, 기능은 목적지에서 만든 redirect-destination 하나다. 별칭이나 목적지가 그 필드를 아직 미확인으로 두면 대조하지 않는다 —
    * 생성물에서 목적지가 원본 증거를 잃어 미확인이 되면, 별칭은 다른 복사된 행처럼 원본 관찰을 그대로 들고 있다.
    * 목적지는 경로 단위로 푼다(쿼리·탭은 화면 행을 나누지 않는다).

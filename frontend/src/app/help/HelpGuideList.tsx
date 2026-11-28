@@ -8,7 +8,7 @@ export type GuideTab = 'guide' | 'manual';
 
 /**
  * 도움말 센터의 읽기 전용 두 탭 문구(2026-10-19). 관리 화면이 등록한 도움말(HPCM)·온라인 매뉴얼을 로그인한 사용자 누구나 읽는다.
- * 비어 있으면 '아직 등록된 … 이 없다' 는 사실만 말한다 — 조회 실패·조회 중을 빈 상태로 말하지 않는다(DEC-OPS-100).
+ * 비어 있으면 '아직 등록된 … 이 없다' 는 사실만 말한다 — 조회 실패·조회 중을 빈 상태로 말하지 않는다.
  */
 export const GUIDE_TAB_COPY: Record<GuideTab, {
   label: string;

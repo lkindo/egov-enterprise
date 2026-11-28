@@ -357,8 +357,8 @@ test('excluded permissions stay excluded only while the facts their reasons cite
   assert.equal(proxy.permissions.some(code => /^FILE_/u.test(code)), false, 'the proxy bundle grants no attachment permission');
   assert.match(proxy.description, /메모 보고·업무 보고에 붙은 첨부파일은 작성자 개인 자료라 이 묶음으로도 열 수 없습니다/u);
   // ③ 메모 보고 전체 수정(MEMO_RPT_UPDATE_ALL) — 2026-10-03 에는 서버가 같은 권한으로 지시 작성도 허용해서(지시에는 작성자
-  //    칸이 없어 수신자의 지시처럼 보였다) 묶음에서 뺐다(DEC-OPS-214). 2026-10-16 GAP-MEMO-001 로 지시가 수신자 전용이 되어
-  //    이 권한은 남의 메모 보고 본문만 대행해 고친다 — 그래서 '다른 사람 업무 자료 대행'에 넣었다(DEC-OPS-331). 서버가 이 권한으로
+  //    칸이 없어 수신자의 지시처럼 보였다) 묶음에서 뺐다. 2026-10-16 GAP-MEMO-001 로 지시가 수신자 전용이 되어
+  //    이 권한은 남의 메모 보고 본문만 대행해 고친다 — 그래서 '다른 사람 업무 자료 대행'에 넣었다. 서버가 이 권한으로
   //    지시를 다시 열면(가드·힌트·다른 Java 판정 어디서든) 아래 단언이 실패해 다시 분류하게 한다.
   assert.equal(excluded.has('MEMO_RPT_UPDATE_ALL'), false, 'the memo full update permission is bundled, not excluded');
   for (const code of ['MEMO_RPT_UPDATE', 'MEMO_RPT_UPDATE_ALL']) {
@@ -1096,7 +1096,7 @@ test('permission bundles keep ledger order, sort their permissions, and open the
   assert.deepEqual(validateScreenRegistry(readScreenRegistryArtifact(registry.text), dir), []);
 });
 
-// [2026-10-24 DEC-OPS-382] 시연(status demo) 화면은 목록에 남되(기존 메뉴의 경로 해석) 묶음이 여는 화면으로 세지 않는다.
+// 시연(status demo) 화면은 목록에 남되(기존 메뉴의 경로 해석) 묶음이 여는 화면으로 세지 않는다.
 test('a demo screen stays in the registry with its marker and no bundle opens it', t => {
   const { dir, mutate } = fixture(t);
   mutate(SCREEN_REGISTRY_INPUTS.routes, ledger => {

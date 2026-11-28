@@ -446,7 +446,7 @@ export function BoardMakerWizard() {
       // 사용 여부는 목록만의 값이 아니다 — 운영 화면 상세·이용 화면 메타·선택지·변경 이력도 다시 읽는다.
       void invalidateBoardCaches(queryClient);
     } catch (error: unknown) {
-      // 화면이 실패의 주인이다 — 전역 실패 알림을 이 문구로 바꾸고 서버 사유는 설명 줄에 싣는다(DEC-OPS-184).
+      // 화면이 실패의 주인이다 — 전역 실패 알림을 이 문구로 바꾸고 서버 사유는 설명 줄에 싣는다.
       //   응답이 없거나 5xx 면 서버에서 바뀌었을 수 있다 — '그대로'라고 단정하지 않고 상태를 다시 읽는다(WIZ-15 와 같은 판정).
       if (writeOutcomeUnknown(error)) {
         toast('사용 전환 결과를 확인하지 못했습니다. 운영 화면에서 상태를 확인하거나 다시 시도하세요.', 'error');

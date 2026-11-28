@@ -12,7 +12,7 @@ import { pendingApprovalCountQuery } from '@/queries/approval-home-query';
  */
 
 /**
- * [2026-09-15 DEC-OPS-100] 셀 수 없는 결재 대기를 0건으로 말하지 않는다(unknownAsZero). 대기 수 조회가 실패해도 업무 홈 전체를
+ * 셀 수 없는 결재 대기를 0건으로 말하지 않는다(unknownAsZero). 대기 수 조회가 실패해도 업무 홈 전체를
  * 오류 화면으로 바꾸지 않는다 — 종전 대시보드 응답의 결재 대기 null 과 같이 이 카드만 '조회 실패' 라고 말한다.
  */
 export function ApprovalPendingCard() {

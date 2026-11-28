@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 보호 컬럼 암호화의 실행 경계(DEC-OPS-308): 키 부재·선언 위반은 실행 전에, 평문·되읽기 실패는 그 행을 쓰기 전에
+ * 보호 컬럼 암호화의 실행 경계: 키 부재·선언 위반은 실행 전에, 평문·되읽기 실패는 그 행을 쓰기 전에
  * 멈춘다. 오류 문구에는 키·값이 없고 테이블·컬럼 이름만 있다.
  */
 @DisplayName("보호 컬럼 암호화 실행 경계")

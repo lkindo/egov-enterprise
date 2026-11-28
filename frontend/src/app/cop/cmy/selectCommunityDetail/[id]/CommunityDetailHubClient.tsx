@@ -51,7 +51,7 @@ export default function CommunityDetailHubClient({
   });
 
   /**
-   * [2026-09-06 DEC-OPS-043] 내 멤버십 상태. 승인 절차가 생겼으므로(관리자 '커뮤니티 관리 → 회원 관리') 화면이
+   * 내 멤버십 상태. 승인 절차가 생겼으므로(관리자 '커뮤니티 관리 → 회원 관리') 화면이
    * 신청 뒤 상태를 말할 수 있다 — NONE 이면 신청 버튼, REQUESTED 면 '승인 대기', MEMBER 면 '회원' 과 탈퇴 버튼,
    * WITHDRAWN 이면 다시 신청 버튼(2026-09-25 — 탈퇴한 사용자는 새 신청으로 돌아온다).
    * 아직 모르는 동안(로딩·조회 실패)은 버튼을 연다: 서버가 중복·비활성을 409 로 막으므로 열어 두는 쪽이 안전하고,
@@ -63,7 +63,7 @@ export default function CommunityDetailHubClient({
   });
   const membershipStatus = membership?.status;
   /*
-   * [GAP-CMTY-001, DEC-OPS-416] 이 커뮤니티의 운영자(승인 회원이면서 운영자로 지정됨)에게만 운영 패널을 보인다. 표시 판정일 뿐이고,
+   * [GAP-CMTY-001] 이 커뮤니티의 운영자(승인 회원이면서 운영자로 지정됨)에게만 운영 패널을 보인다. 표시 판정일 뿐이고,
    * 서버가 요청마다 그 커뮤니티의 운영자인지 다시 본다 — 다른 커뮤니티의 운영자는 403 이다.
    */
   const isOperator = membershipStatus === 'MEMBER' && membership?.operator === true
@@ -108,7 +108,7 @@ export default function CommunityDetailHubClient({
    *
    * [2026-08-28] 성공 문구에서 '관리자 승인 후 이용할 수 있습니다' 를 뺐었다 — 당시에는 그 승인 절차가
    * 존재하지 않았다(가입이 만드는 `mbrSttsCd='A'` 를 읽거나 옮기는 코드가 0건).
-   * [2026-09-06 DEC-OPS-043] 승인·반려 API 와 관리자 화면이 생겨 이제는 사실이다 — 문구를 되살리되
+   * 승인·반려 API 와 관리자 화면이 생겨 이제는 사실이다 — 문구를 되살리되
    * 화면이 실제로 하는 일만 말한다(관리자가 승인하면 회원이 된다). 회원이 되어도 열리는 기능은 아직 없으므로
    * '이용할 수 있다' 고는 말하지 않는다.
    */
@@ -253,7 +253,7 @@ export default function CommunityDetailHubClient({
 
                     [2026-09-26 DIP V9] 그 '등록자' 칸도 걷었다. 로그인 ID 는 사람에게 보여 줄 이름이 아니라
                     계정 식별자이고, 모든 회원에게 개설자의 로그인 ID 를 알리는 것은 계정 열거 표면이다
-                    (DEC-OPS-071 이 메모보고 응답에 식별자를 싣지 않은 것과 같은 이유). 이름이 필요하면
+                    (메모보고 응답에 식별자를 싣지 않은 것과 같은 이유). 이름이 필요하면
                     서버가 이름을 싣도록 계약을 넓히는 것이 먼저다.
                   */}
                   <DetailBlock icon={<Calendar size={18} />} label="등록일" value={community.crtDt?.substring(0, 10) || '알 수 없음'} />
@@ -351,7 +351,7 @@ export default function CommunityDetailHubClient({
                     [2026-08-28] '_ SECURITY POLICY / 가입 승인 필요 / 내부 임직원 전용' 을 걷어냈다.
                     당시에는 승인 절차가 없었고, '내부 임직원 전용' 을 집행하는 게이트도 없었다(가입 API 는
                     인증 사용자면 통과한다 — 지금도 그렇다).
-                    [2026-09-06 DEC-OPS-043] 승인 절차가 생겼다(관리자 '커뮤니티 관리 → 회원 관리'). 화면은
+                    승인 절차가 생겼다(관리자 '커뮤니티 관리 → 회원 관리'). 화면은
                     실제 절차만 말한다 — 임직원 전용 같은 집행되지 않는 정책은 여전히 표방하지 않는다.
                   */}
                   <h4 className="text-2xl font-bold tracking-tight leading-tight">가입 신청</h4>

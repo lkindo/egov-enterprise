@@ -216,7 +216,7 @@ export function canEnterMenuRoute(route, granted, { pagePermissions, pagePermiss
   return required.length === 0 || required.some(code => granted.has(code));
 }
 
-/** 그룹마다 표시하는 메뉴는 그 그룹의 기능 권한으로 들어갈 수 있어야 한다(DEC-OPS-186·215). */
+/** 그룹마다 표시하는 메뉴는 그 그룹의 기능 권한으로 들어갈 수 있어야 한다. */
 export function assertNavigationEnterable({ menus, navigation, operationGrants, pageAccess }) {
   const byId = new Map(menus.map(menu => [menu.menu_sn, menu]));
   const granted = new Map();

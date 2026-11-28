@@ -452,7 +452,7 @@ export async function proxy(request: NextRequest) {
     if (!isTrustedEdgeProxyEnabled()) {
       for (const name of ['x-forwarded-for', 'x-real-ip', 'forwarded']) requestHeaders.delete(name);
     }
-    // 백엔드 연결을 유휴 상태로 다시 쓰지 않는다(GAP-FE-002·DEC-OPS-333). Next 16 rewrite(httpxy)의 keep-alive Agent 는 유휴 소켓을
+    // 백엔드 연결을 유휴 상태로 다시 쓰지 않는다(GAP-FE-002). Next 16 rewrite(httpxy)의 keep-alive Agent 는 유휴 소켓을
     //   Tomcat(20초)보다 오래 들고 있어 닫힌 소켓에 요청이 실리면 `socket hang up` → 500 이 된다. `Connection: close` 면 요청마다 새
     //   연결이다(edge 운영 형상은 이미 이 헤더를 싣는다). WebSocket 업그레이드는 `Connection: upgrade` 가 있어야 해 건드리지 않는다.
     if (!isUpgradeRequest(requestHeaders)) requestHeaders.set('Connection', 'close');
@@ -507,7 +507,7 @@ export async function proxy(request: NextRequest) {
   //    실제 무효 토큰은 백엔드 401 로도 처리된다.
   if (!userSubject) {
     const loginUrl = new URL('/login', request.url);
-    // 경로와 자리를 가리키는 구조 키만 넘긴다 — 자유 입력은 /login URL 에 싣지 않는다(DEC-OPS-200).
+    // 경로와 자리를 가리키는 구조 키만 넘긴다 — 자유 입력은 /login URL 에 싣지 않는다.
     loginUrl.searchParams.set('redirect', loginReturnPath(pathname, request.nextUrl.search));
     // 리다이렉트는 문서를 렌더하지 않지만, 헤더 일관성을 위해 CSP 를 함께 싣는다.
     const redirect = withNonce(NextResponse.redirect(loginUrl));

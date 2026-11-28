@@ -25,7 +25,7 @@ import { parseCollaborationTab } from './collaboration-tabs';
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 탭 하나만 읽는다.
  *
  * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다(DEC-OPS-029 Q2). 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
+ * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
  * 빠뜨리면 이동 시 조용히 사라진다.
  */
 const HUB_PARAM_KEYS = ['tab'] as const;

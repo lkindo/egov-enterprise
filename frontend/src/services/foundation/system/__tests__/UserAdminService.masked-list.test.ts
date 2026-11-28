@@ -4,7 +4,7 @@ import { getUsersOperation } from '@/types/generated-operations';
 import { UserDtoResponseSchema } from '@/types/generated-zod';
 
 /**
- * [2026-10-19 DEC-OPS-355] 관리자 사용자 목록은 휴대전화·이메일을 가린 값으로 온다.
+ * 관리자 사용자 목록은 휴대전화·이메일을 가린 값으로 온다.
  *
  * 목록이 등록·수정용 UserDto 를 그대로 내보내던 첫 구현은 그 입력 규칙(이메일 형식 @Pattern)이 응답 스키마에도 실려,
  * 가린 이메일(ho***@egov.kr)을 화면의 응답 검증이 거부했다 — 목록 전체가 사라지고 E2E 사용자 관리 여정만 붉었다.

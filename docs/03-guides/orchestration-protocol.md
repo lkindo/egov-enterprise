@@ -40,7 +40,7 @@
 #### 2.3 Audit 귀속 원칙 및 위임 산출물 직접 재검증
 - **위임한 구현이라도 감사(Stage 3)와 검증(Stage 4) 책임은 메인 에이전트에 있다.**
 - 서브에이전트/CLI/워크플로우가 자체 내부 검증 통과를 보고하더라도 완료 증거로 신뢰하지 않고, **메인 에이전트가 현재 디스크에서 Diff를 직접 검토하고 게이트(§4.1)를 직접 재실행**한다.
-- **H1·H2·H3 변경의 필수 독립 검토(그 외 L2 는 위험에 따라 선택 적용)**: H1(물리 스키마·식별자 축)·H2(게이트/신호·동결 기준선·거버넌스 경계)·H3(인증·인가·개인정보)에 해당하는 변경은 병합 전 1회 독립 적대 검토를 둔다(가능하면 메인 에이전트와 다른 회사 모델 사용 — CLI가 아니라 모델 기준, `DEC-OPS-386 ⑥`·`DEC-OPS-436`). 그 외 L2 변경의 타사 독립 검토는 위험에 따라 선택 적용한다. 검토자에게는 Task Spec 재진술보다 먼저 **사용자 원문 요청과 diff**를 주어 반례 1~2개를 먼저 도출하게 한다. 비밀·토큰·개인정보·운영 데이터·`.env`는 전송하지 않는다([AGENTS.md 안전 경계 예외](../../AGENTS.md#공통-작업-원칙)). 설계서 사전 검토(§7)는 구현 diff 검토를 대신하지 않는다.
+- **H1·H2·H3 변경의 필수 독립 검토(그 외 L2 는 위험에 따라 선택 적용)**: H1(물리 스키마·식별자 축)·H2(게이트/신호·동결 기준선·거버넌스 경계)·H3(인증·인가·개인정보)에 해당하는 변경은 병합 전 1회 독립 적대 검토를 둔다(가능하면 메인 에이전트와 다른 회사 모델 사용 — CLI가 아니라 모델 기준, `DEC-OPS-436`). 그 외 L2 변경의 타사 독립 검토는 위험에 따라 선택 적용한다. 검토자에게는 Task Spec 재진술보다 먼저 **사용자 원문 요청과 diff**를 주어 반례 1~2개를 먼저 도출하게 한다. 비밀·토큰·개인정보·운영 데이터·`.env`는 전송하지 않는다([AGENTS.md 안전 경계 예외](../../AGENTS.md#공통-작업-원칙)). 설계서 사전 검토(§7)는 구현 diff 검토를 대신하지 않는다.
 
 #### 2.4 실패 복구 프로토콜 (3회 실패 중단 원칙)
 - 오류는 `원인 가설 → 표적 증거 → 최소 수정 → 재검증` 순으로 복구한다.
@@ -93,12 +93,12 @@
 - 작업 중에는 영향 테스트(`node scripts/impact-tests.mjs --diff origin/main`)와 바꾼 계약만 돌리고, `pre-push`가 곧 실행할 묶음 전체를 같은 커밋에서 중복 실행하지 않는다. `verify:docs`는 문서 변경의 넓은 경로이지 작업 중 최소 검사가 아니다.
 - 같은 커밋의 검증 결과를 재사용하는 `pre-push` 검증 캐시와 merge queue 는 도입하지 않았다. 반복 검증을 줄이라는 요청은 그 도입의 승인이 아니며, 둘 다 구현과 별도 승인이 필요하다.
 - 단, 위임 산출물 재검증(§2.3)·게이트 red 증명(H5)·신규/수정 계약 단독 확인과 `pre-push`가 안 보는 검사(컨트롤러 변경 시 `api-docs.json`, DDL 변경 시 `schemaValidationTest`, RSC 변경 시 `pnpm -C frontend build`, 날짜 경계 시 `TZ=UTC`)는 생략하지 않는다.
-- `[DEC-OPS-434]` 작업 브랜치(`refs/heads/*`, `main`/`master` 제외) push 시 `pre-push`는 로컬 운영 계약을 생략하고 PR Required CI(`secret-scan` — 일반 PR `:core`, 생성기/`frontend/src`/`business-app/src`/스킬/`docs/README.md`/정책/미지/`main` 전체)로 일원화한다(`GAP-WIN-001` Windows 분기 스크립트/훅 변경 시 수동 검증).
+- 작업 브랜치(`refs/heads/*`, `main`/`master` 제외) push 시 `pre-push`는 로컬 운영 계약을 생략하고 PR Required CI(`secret-scan` — 일반 PR `:core`, 생성기/`frontend/src`/`business-app/src`/스킬/`docs/README.md`/정책/미지/`main` 전체)로 일원화한다(`GAP-WIN-001` Windows 분기 스크립트/훅 변경 시 수동 검증).
 - **훅 비우회**: `--no-verify`·`SKIP_HARNESS=1` 등 훅 우회는 사용자가 명시적으로 지시한 경우 외에는 금지한다. CI red 시 실패 잡 로그로 원인을 판정한다(인프라 장애만 재실행, 예약 워크플로 2회 연속 실패 시 `known-gaps.md` 추적).
 
 ### 6.3 무거운 검증은 하나씩
 - 한 기계에서 전체 Vitest, Gradle 전체 테스트/`harnessTest`/`schemaValidationTest`, `npm run verify`(운영 계약 분할 포함), 재사용 base 생성/검증, 격리 E2E, `pre-push`는 동시에 하나만 실행한다.
-- Windows에서는 `scripts/heavy-run-queue.mjs`가 대기열을 직렬화한다(`DEC-OPS-413`: 관측 가능한 남은 실행 대기, 미확인 시 `confirm-idle` 대기, **대기열은 증거를 만들거나 면제하지 않음**, 관측 밖 실행은 `GAP-AGENT-001` 수용 위험, 에이전트 임의 `EGOV_HEAVY_RUN_QUEUE=off` 금지).
+- Windows에서는 `scripts/heavy-run-queue.mjs`가 대기열을 직렬화한다(관측 가능한 남은 실행 대기, 미확인 시 `confirm-idle` 대기, **대기열은 증거를 만들거나 면제하지 않음**, 관측 밖 실행은 `GAP-AGENT-001` 수용 위험, 에이전트 임의 `EGOV_HEAVY_RUN_QUEUE=off` 금지).
 - 병렬 에이전트·검토 중에는 메인도 무거운 검증을 돌리지 않으며, **다른 무거운 실행과 겹쳤던 실행은 green이든 red든 증거로 쓰지 않고 단독 재실행한다**.
 
 ### 6.4 main 최신화 뒤 생성물 재생성
@@ -106,7 +106,7 @@
 - 생성물(`api-docs.json`, `config/ui-url-state-approval.json` 수동 원장, `operation-consumer-census.json`, `config/project-composer-menus.json`의 `sourceMigrationHash`)은 임의 손병합 없이 정본 입력을 기준으로 다시 만든다(래칫 상승은 H2 판단). 여러 갈래 통합 시 `npm run verify:integrate`를 푸시 전에 실행한다.
 
 ### 6.6 작업 트리
-작업 트리는 동시 작업 분리 수단이며 배정에 별도 잠금 파일을 두지 않고 무거운 검증만 §6.3 대기열을 쓴다(`DEC-OPS-413`·`414`).
+작업 트리는 동시 작업 분리 수단이며 배정에 별도 잠금 파일을 두지 않고 무거운 검증만 §6.3 대기열을 쓴다.
 
 | 작업 주체 | 고정 작업 트리 |
 |---|---|
@@ -122,7 +122,7 @@
 
 ## 7. 설계 검토 예산 (Design Review Budget)
 
-설계서(결정 카드 `D-n`) 사전 검토에 적용하며 H1~H5·red 증명·승인 경계는 그대로다(`DEC-OPS-382`·`385`).
+설계서(결정 카드 `D-n`) 사전 검토에 적용하며 H1~H5·red 증명·승인 경계는 그대로다.
 
 ### 7.2 결정 유형별 확정 수단
 - **시안 확인은 스키마·코어 데이터·인가 의미·IA 처분·메뉴 노출·운영 적용의 승인이 아니다.** 화면 확인(시안·캡처)과 계약/의미 검토(H1·H3·H5·file:line 근거), 정직성 계약 시험을 분리한다.
@@ -136,4 +136,4 @@
 ## 8. 전 생명주기 연결: 정보공학(IE) 뼈대와 애자일 실행 (Lifecycle Integration)
 
 - **사업 앞단(`P0~P3`)과 구현(`P4`, SOP §1~§6)**: 원시 근거·Fit-Gap·백로그·IE 바인딩은 checkout 밖 `--workspace`(`scripts/export-deliverables-workspace.mjs`)에서 관리하고, `P4` 구현 전 L1/L2·의미 변경은 대상 식별자·인가 의미·식별자 축·Green/Red AC를 먼저 확정한다.
-- **수직 슬라이스·전환(`P5`)**: `scripts/domain-registration-doctor.mjs` 점검 + `npm run regen` 동기화 후, 실제 운영 적용/이관은 개별 명시 승인 아래 `adoption:check`·`--execute`·`export-deliverables.mjs`(`DEC-OPS-397`) 절차를 따른다.
+- **수직 슬라이스·전환(`P5`)**: `scripts/domain-registration-doctor.mjs` 점검 + `npm run regen` 동기화 후, 실제 운영 적용/이관은 개별 명시 승인 아래 `adoption:check`·`--execute`·`export-deliverables.mjs`([산출물 가이드](design-to-deliverables-guide.md)) 절차를 따른다.

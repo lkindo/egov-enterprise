@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 온라인 앱과 같은 주민번호 암호문 규칙(DEC-OPS-308).
+ * 온라인 앱과 같은 주민번호 암호문 규칙.
  *
  * <p>고정 벡터는 eGovFrame 5.0.0 {@code ARIACipher}(온라인 앱이 쓰는 구현)로 만든 값이다. 같은 대조를 온라인 원본으로
  * 직접 하는 시험은 {@link OnlineRrnoConverterContractTest} 다. 이 시험은 그 계약 없이도(이관 단독 제품 등) 규칙의

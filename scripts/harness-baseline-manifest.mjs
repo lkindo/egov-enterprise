@@ -10,7 +10,7 @@
  *
  * 쓰는 곳: 재사용 투영 생성기(reusable-source-harness.mjs)가 이 계산으로 생성물의 매니페스트를 쓰고, 생성물 하네스의 메타 게이트
  * (HarnessBaselineIntegrityTest)가 `--check` 를 실행하며, 도입자 등록(adopter-project.mjs, ADR-0057)이 원본 규칙·예외·임계값이 그대로인지
- * 이 계산으로 본다. **원본 저장소에는 매니페스트를 두지 않는다(DEC-OPS-420)** — 원본에서 `--check` 는 매니페스트가 없음을 확인하고
+ * 이 계산으로 본다. **원본 저장소에는 매니페스트를 두지 않는다** — 원본에서 `--check` 는 매니페스트가 없음을 확인하고
  * 완료 문장 ORIGINAL_CHECKED 를 내며, `--write`·`--keys` 는 거부한다. 운영 계약(harness-baseline-mirror-contract.test.mjs)은 계산의
  * 정의와 검사 동작을 고정물 트리로 시험한다. 종전에는 같은 계산을 메타 게이트(Java)와 생성기(node)가 따로 구현하고 거울 계약이 둘을
  * 맞췄다(2026-10-19 하나로 모았다).
@@ -369,9 +369,9 @@ export function formatHarnessBaselineDiff(diff) {
 const USAGE = '사용법: node scripts/harness-baseline-manifest.mjs --check | --write | --keys <키…>';
 
 /**
- * 재사용 생성물의 표지 — 생성기가 쓰는 생성 잠금이다. 매니페스트는 생성물에만 둔다(DEC-OPS-420): 원본에서는 regen 이 기계적으로 다시
+ * 재사용 생성물의 표지 — 생성기가 쓰는 생성 잠금이다. 매니페스트는 생성물에만 둔다: 원본에서는 regen 이 기계적으로 다시
  * 묶을 뿐 사람이 읽는 신호가 아니었고(실측: 커밋 288건이 매니페스트를 고쳤고 잡은 완화는 0건), 같은 변경은 게이트 소스 diff 와 의미 변경
- * 독립 검토(DEC-OPS-385 ③)가 드러낸다. 생성물에서는 도입자 등록이 원본 하네스 규칙·예외·임계값을 바꾸지 않았음을 보이는 기준이다(ADR-0057).
+ * 독립 검토가 드러낸다. 생성물에서는 도입자 등록이 원본 하네스 규칙·예외·임계값을 바꾸지 않았음을 보이는 기준이다(ADR-0057).
  */
 export const REUSABLE_LOCK_PATH = 'reusable-base-lock.json';
 

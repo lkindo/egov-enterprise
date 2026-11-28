@@ -968,7 +968,7 @@ test('only certified vendors can be chosen and the ledger names every vendor', (
   const ledger = loadVendorLedger(ROOT);
   assert.deepEqual(ledger.vendors.map(vendor => vendor.id).sort(), [...VENDOR_IDS].sort());
   // 승격 표시다. 벤더를 올리는 변경이 이 줄을 함께 고친다(설계서 §17). 원장과 대조하면 selectableVendors 를 그 자신과 비교하게 된다.
-  // 2026-11-21 다중 DB 인증을 멈췄다(DEC-OPS-422). 다시 여는 변경이 이 줄을 함께 고친다.
+  // 2026-11-21 다중 DB 인증을 멈췄다. 다시 여는 변경이 이 줄을 함께 고친다.
   assert.deepEqual(selectableVendors(ledger), ['postgresql']);
   for (const id of Object.keys(VENDOR_ADAPTERS)) assert.ok(ledger.vendors.some(vendor => vendor.id === id));
   // 사유는 화면에 그대로 나간다.
@@ -1060,7 +1060,7 @@ test('every adapter vendor shows exactly the degradations its own translation ca
   const ledger = loadVendorLedger(ROOT);
   const branches = everyDegradationModel();
   const reached = vendorId => [...new Set(VENDOR_ADAPTERS[vendorId].emitSchema(branches).degradations.map(row => degradationKind(row.name)))].sort();
-  // 인증을 멈춘 동안(DEC-OPS-422)에도 문장을 맞춰 둔다. 다시 열 때 문장부터 고치지 않게 한다.
+  // 인증을 멈춘 동안에도 문장을 맞춰 둔다. 다시 열 때 문장부터 고치지 않게 한다.
   const adapterVendors = ledger.vendors.filter(vendor => VENDOR_ADAPTERS[vendor.id]);
   assert.deepEqual(adapterVendors.map(vendor => vendor.id), ['oracle', 'mariadb', 'mysql', 'mssql', 'cubrid']);
   for (const vendor of adapterVendors) {
@@ -1696,8 +1696,8 @@ test('the MySQL family signs a unique with its sorted key list, and its session 
 
 test('the CI vendor job is a certification condition and only opens a vendor whose integration engine exists', () => {
   const ledger = JSON.parse(readFileSync(join(ROOT, 'config/db-vendors.json'), 'utf8'));
-  // 단계 5-1 은 CUBRID 의 벤더 잡을 승격 전(preview)에 열었고, 5-2 가 main 의 벤더 잡 통과 뒤 증거를 기록해 올렸다(DEC-OPS-400·402).
-  // 2026-11-21 인증을 멈추며 벤더 잡도 닫았다(DEC-OPS-422). 다시 열 때는 같은 순서로 ci 를 먼저 열고 main 통과 뒤 증거를 기록해 올린다 — 그 변경이 이 두 줄을 고친다.
+  // 단계 5-1 은 CUBRID 의 벤더 잡을 승격 전(preview)에 열었고, 5-2 가 main 의 벤더 잡 통과 뒤 증거를 기록해 올렸다.
+  // 2026-11-21 인증을 멈추며 벤더 잡도 닫았다. 다시 열 때는 같은 순서로 ci 를 먼저 열고 main 통과 뒤 증거를 기록해 올린다 — 그 변경이 이 두 줄을 고친다.
   assert.deepEqual(ledger.vendors.filter(vendor => vendor.ci).map(vendor => vendor.id), []);
   assert.deepEqual(ledger.vendors.filter(vendor => VENDOR_ADAPTERS[vendor.id]).map(vendor => vendor.status), ['preview', 'preview', 'preview', 'preview', 'preview']);
   const gate = JSON.parse(readFileSync(join(ROOT, 'config/governance/gates.json'), 'utf8')).gateSets.find(set => set.id === 'GATESET-VENDOR-CONFORMANCE');

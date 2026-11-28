@@ -11,7 +11,7 @@ import { projectionRemovedFiles } from '@/test-utils/projection';
  *
  * 라우트 게이트(proxy.ts)는 `/admin/**` 을 `canEnterRegisteredPage` 로 막는다. 화면이 그 길을 다른 판정으로
  * 보이면, 버튼은 있는데 누르면 홈으로 튕기는 조용한 결함이 된다 — 워크허브 '메모보고 관리' 는 업무함 권한으로
- * 버튼을 보였고 목적지는 메모보고 전체 조회 권한을 요구했다(DEC-OPS-023 ②).
+ * 버튼을 보였고 목적지는 메모보고 전체 조회 권한을 요구했다.
  *
  * 규칙: 코드에 적힌 `/admin/...` 목적지(href·link·moreHref·url 속성, router.push/replace)는 다음 중 하나여야 한다.
  *   1. 목적지가 인증된 누구에게나 열린다(요구 권한이 비어 있다).

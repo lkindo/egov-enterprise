@@ -25,20 +25,20 @@ base 저장소의 게이트 다수는 "현재 실측값과 정확히 같아야 �
 
 | # | 축 | 동결 위치 | 재동결 방법 |
 |---|---|---|---|
-| 1 | 팔레트 원색 하드코딩 | `frontend/eslint.config.mjs` 의 `local-theme/enforce-design-tokens` — 남은 동결분은 그 줄의 동결 표지 `palette-frozen:`(DEC-OPS-420) | 동결표 없음 — 고친 클래스만 표지에서 지운다 (§3) |
+| 1 | 팔레트 원색 하드코딩 | `frontend/eslint.config.mjs` 의 `local-theme/enforce-design-tokens` — 남은 동결분은 그 줄의 동결 표지 `palette-frozen:` | 동결표 없음 — 고친 클래스만 표지에서 지운다 (§3) |
 | 2 | 흐린 보조 글자 불투명도 | [hardcoded-color-guard.test.ts](../../frontend/src/__tests__/hardcoded-color-guard.test.ts) 의 `MUTED_OPACITY_BASELINE` 파일별 표 | red 실측 → 표만 갱신 (§3) |
 | 3 | URL 상태 census | [config/ui-url-state-census.json](../../config/ui-url-state-census.json) | `node scripts/ui-url-state-census.mjs --write` (§4) |
 | 4 | 거버넌스 게이트 exact census | [config/governance/gates.json](../../config/governance/gates.json) | manifest 를 실제 게이트 소스와 함께 갱신 (§5) |
 | 5 | 브랜드 프로필 키 패리티 | [theme-token-contract.test.ts](../../frontend/src/__tests__/theme-token-contract.test.ts) | 프로필 CSS·allowlist 3방향 패리티 충족 (§6) |
 | 6 | e2e shard 시간 프로필 | [frontend/e2e/shard-duration-profile.json](../../frontend/e2e/shard-duration-profile.json) | 자기 CI 성공 run 실측으로 재작성 (§7) |
 | 7 | 컨트롤 고정 높이 덮어쓰기 | [work-screen-grammar-contract.test.ts](../../frontend/src/__tests__/work-screen-grammar-contract.test.ts) 의 `CONTROL_HEIGHT_OVERRIDES` 파일별 수 | red 실측 → 파일별 수 갱신 (§3) |
-| 8 | 메시지 번들 계약 | [MessageBundleContractTest](../../foundation/src/test/java/nuri/foundation/core/config/MessageBundleContractTest.java) 의 `MIN_ERROR_CODES`·`MIN_BEAN_VALIDATION_REFS` 하한과 고아 키 단언 | 생성기가 빠진 기능의 ErrorCode 번들 키를 걷고 하한을 지운 몫만큼 내린다([reusable-source-messages.mjs](../../scripts/reusable-source-messages.mjs), DEC-OPS-257). 기관이 이후 ErrorCode·요청 DTO 를 더하거나 지운 변경분만 red 실측으로 고아 키를 정리하고 하한을 다시 정한다 — 하한을 낮추는 이유를 커밋에 남긴다 |
+| 8 | 메시지 번들 계약 | [MessageBundleContractTest](../../foundation/src/test/java/nuri/foundation/core/config/MessageBundleContractTest.java) 의 `MIN_ERROR_CODES`·`MIN_BEAN_VALIDATION_REFS` 하한과 고아 키 단언 | 생성기가 빠진 기능의 ErrorCode 번들 키를 걷고 하한을 지운 몫만큼 내린다([reusable-source-messages.mjs](../../scripts/reusable-source-messages.mjs)). 기관이 이후 ErrorCode·요청 DTO 를 더하거나 지운 변경분만 red 실측으로 고아 키를 정리하고 하한을 다시 정한다 — 하한을 낮추는 이유를 커밋에 남긴다 |
 
 마지막으로 required checks 결속(§8)을 adopter 자신의 원격 저장소에 다시 건다.
 
 ## 3. 색 기준선 — 팔레트 원색과 흐린 보조 글자
 
-팔레트 원색(상태·중립·브랜드 액센트)은 `frontend/eslint.config.mjs` 의 `local-theme/enforce-design-tokens` 가 막고, 남은 동결분은 그 줄 바로 위의 동결 표지 `palette-frozen: <클래스…> -- <사유>` 다(2026-11-18 DEC-OPS-420 — 종전 파일별 동결표 두 개를 걷었다). 투영으로 빠진 파일의 표지는 파일과 함께 사라지므로 재동결할 표가 없다. 기관이 리터럴을 토큰으로 고치면 그 클래스를 표지에서 지운다 — 남겨 두면 lint 가 붉다.
+팔레트 원색(상태·중립·브랜드 액센트)은 `frontend/eslint.config.mjs` 의 `local-theme/enforce-design-tokens` 가 막고, 남은 동결분은 그 줄 바로 위의 동결 표지 `palette-frozen: <클래스…> -- <사유>` 다(종전 파일별 동결표 두 개를 걷었다). 투영으로 빠진 파일의 표지는 파일과 함께 사라지므로 재동결할 표가 없다. 기관이 리터럴을 토큰으로 고치면 그 클래스를 표지에서 지운다 — 남겨 두면 lint 가 붉다.
 
 흐린 보조 글자 불투명도는 [hardcoded-color-guard.test.ts](../../frontend/src/__tests__/hardcoded-color-guard.test.ts) 의 파일별 `MUTED_OPACITY_BASELINE` 표가 실측과 같아야 green 이다(감소도 red). 현재 동결값은 이 문서가 아니라 테스트 파일이 정본이다.
 
@@ -71,7 +71,7 @@ node scripts/ui-url-state-census.mjs --write
 
 - **수기 편집 금지** — 이 파일은 생성물이다. `--write` 로만 재생성한다.
 - 재생성 후 diff 를 리뷰한다: 새로 잡힌 URL 상태가 개인정보·프라이버시 분류 대상인지 확인한다(검색 상태 URL 허용 경계는 [ADR-0009](../02-architecture/decisions/ADR-0009-controlled-url-search-state.md), 승인 원장은 [config/ui-url-state-approval.json](../../config/ui-url-state-approval.json)).
-- census 재생성은 사람의 승인을 갱신하지 않는다. 승인 부류가 고정한 기록 ID가 census에서 사라지면 관련 분류·범위·근거를 다시 확인한 뒤 원장의 `selector.recordIds`를 고친다(census 전체 해시 결속은 DEC-OPS-420으로 걷었다). 새 검색 surface·자격증명 key는 즉시 차단 대상이며 날짜 연장으로 해결할 수 없다.
+- census 재생성은 사람의 승인을 갱신하지 않는다. 승인 부류가 고정한 기록 ID가 census에서 사라지면 관련 분류·범위·근거를 다시 확인한 뒤 원장의 `selector.recordIds`를 고친다(census 전체 해시 결속은 걷었다). 새 검색 surface·자격증명 key는 즉시 차단 대상이며 날짜 연장으로 해결할 수 없다.
 - `reviewBy`는 기존 정기 검토 일정으로 유지한다. 경과는 `npm run review:status`의 운영 신호이며 정상 코드 계약을 자동 무효화하지 않는다. 원본 snapshot과 기관 `pending` 검토는 별도 자료다.
 
 ## 5. 거버넌스 게이트 exact census — gates.json
@@ -90,7 +90,7 @@ adopter 가 자기 브랜드 프로필 CSS 를 추가/교체하면 [theme-token-
 
 - 프로필 파일마다 `:root[data-brand-theme="<profile>"]` 라이트 블록과 `:root[data-brand-theme="<profile>"].dark` 다크 블록이 있어야 한다.
 - **시맨틱 키 집합 패리티**: 모든 프로필의 라이트·다크 토큰 키 집합이 기준 프로필과 완전히 같아야 한다. 밀도·구조 토큰 12종(`--control-h` 등)도 이 패리티에 포함된다 — 새 프로필은 값만 바꾸고 키는 전부 재선언한다.
-- **3방향 완전 패리티**: 프로필 CSS 파일 ↔ [globals.css](../../frontend/src/app/globals.css) `@import` ↔ resolver allowlist 가 일치해야 한다. 밀도 축(`data-density`) 배선은 [density.ts](../../frontend/src/lib/theme/density.ts)·globals.css 의 compact 오버라이드 블록 계약을 따른다(DEC-OPS-015).
+- **3방향 완전 패리티**: 프로필 CSS 파일 ↔ [globals.css](../../frontend/src/app/globals.css) `@import` ↔ resolver allowlist 가 일치해야 한다. 밀도 축(`data-density`) 배선은 [density.ts](../../frontend/src/lib/theme/density.ts)·globals.css 의 compact 오버라이드 블록 계약을 따른다.
 
 검증:
 
@@ -130,5 +130,5 @@ adopter 절차:
 
 - 기관 배포·이관의 운영 승인. [온라인·이관 전용 preflight](../03-guides/governance-review-lifecycle.md)가 실제 환경·소유자·UTC 유효기간·현재 scope digest·통제별 근거를 검사한다. 기준선 재동결만으로 기관 사용이 승인되지 않는다.
 - base 저장소 자체의 baseline 변경 정책(그건 각 게이트 파일 상단 주석과 AGENTS.md 가 정본).
-- 시각 회귀 스냅샷(리눅스 기준선은 update-visual-baseline workflow 경로, DEC-OPS-017 참조)과 UI quality evidence(r12, ADR-0005) — adopter 가 해당 축을 승계할 때는 각 정본 문서를 따른다.
+- 시각 회귀 스냅샷(리눅스 기준선은 update-visual-baseline workflow 경로, `frontend/e2e/quality/visual-baselines.spec.ts` 머리 주석 참조)과 UI quality evidence(r12, ADR-0005) — adopter 가 해당 축을 승계할 때는 각 정본 문서를 따른다.
 - KRDS/KWCAG 등 외부 표준 준수 판정 — 이 절차는 저장소 내부 게이트 재동결만 다룬다.

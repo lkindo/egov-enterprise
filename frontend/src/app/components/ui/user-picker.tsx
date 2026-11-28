@@ -27,7 +27,7 @@ export function UserPicker({
   const [keyword, setKeyword] = useState('');
   const [results, setResults] = useState<UserSearchResult[]>([]);
   const [loading, setLoading] = useState(false);
-  // [2026-09-15 DEC-OPS-100] 검색하기 전의 빈 결과를 "검색 결과 없음"으로, 검색 실패를 결과 없음으로 말하지 않는다.
+  // 검색하기 전의 빈 결과를 "검색 결과 없음"으로, 검색 실패를 결과 없음으로 말하지 않는다.
   const [searchedKeyword, setSearchedKeyword] = useState<string | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
   const requestGeneration = useRef(0);

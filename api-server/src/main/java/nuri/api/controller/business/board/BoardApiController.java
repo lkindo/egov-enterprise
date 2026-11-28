@@ -185,7 +185,7 @@ public class BoardApiController {
     /**
      * 첨부를 함께 올리는 게시글 등록.
      *
-     * <p>[2026-09-06 DEC-OPS-044] 종전에는 {@code /api/v1/bbs/{bbsId}} 였고 태그가 "Board Legacy" 였다.
+     * <p>종전에는 {@code /api/v1/bbs/{bbsId}} 였고 태그가 "Board Legacy" 였다.
      * 그러나 이 경로는 레거시가 아니라 <b>첨부를 붙일 수 있는 유일한 등록 경로</b>이고 정본 작성 화면이
      * 실제로 이것을 부른다. 이름이 사실과 달랐으므로 같은 {@code /api/v1/boards} 네임스페이스로 옮겼다.
      * 첨부를 함께 보내는 쓰기는 등록·수정 모두 경로 끝이 {@code /with-files} 다. JSON 등록만 {@code bbsId} 를
@@ -237,7 +237,7 @@ public class BoardApiController {
     /**
      * 첨부를 함께 올리는 게시글 수정 — {@code /api/v1/bbs/{bbsId}/posts/{pstSn}} 에서 옮겨 왔다.
      *
-     * <p>[2026-09-06 DEC-OPS-044] JSON 수정과 같은 URL 에 {@code consumes} 만 다르게 두는 안은 실측으로 폐기했다 —
+     * <p>JSON 수정과 같은 URL 에 {@code consumes} 만 다르게 두는 안은 실측으로 폐기했다 —
      * springdoc 이 두 핸들러를 <b>하나의 operation 으로 병합</b>해 requestBody 에 두 미디어 타입을 싣고,
      * 생성기(codegen-zod)가 "must declare exactly one requestBody content type" 로 fail-closed 한다.
      * 그래서 첨부 동반 쓰기는 경로 끝의 {@code /with-files} 로 구분한다(등록·수정 대칭).

@@ -14,7 +14,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 /*
  * 두 항목을 required 로 명시한다 — 서버는 언제나 둘 다 싣는다. 명시하지 않으면 생성 타입이 optional 이 되고
- * 소비자가 `?? 0` 으로 메워 "세지 않은 것" 과 "0" 이 화면에서 같아진다(DEC-OPS-100).
+ * 소비자가 `?? 0` 으로 메워 "세지 않은 것" 과 "0" 이 화면에서 같아진다.
  */
 @Schema(description = "일자별 집계 한 칸")
 public record StatsPoint(

@@ -13,7 +13,7 @@ import java.util.TreeSet;
  * 적재 뒤 대사({@code CodeSetReconciler})가 대상 컬럼 전체를 DB 안에서 센다.
  *
  * <p>원천은 셋이다. {@link Source#COMMON_CODE} 는 제품 바인딩({@link ProductCodeBindings})의 그룹, {@link Source#ALLOWED_VALUES}
- * 는 읽을 수 있는 메타 허용값, {@link Source#UNRECONCILED} 는 대조할 원천이 없는 코드 컬럼이다(L4-P2, DEC-OPS-325 — 컷오버
+ * 는 읽을 수 있는 메타 허용값, {@link Source#UNRECONCILED} 는 대조할 원천이 없는 코드 컬럼이다(L4-P2 — 컷오버
  * 전에 업무 소유자가 확인·서명한다). 허용값 집합은 메모리에만 두고 {@code toString} 으로 내지 않는다.</p>
  *
  * @param table       대상 표({@code schema.table}, 소문자)

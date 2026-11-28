@@ -157,7 +157,7 @@ export function UserOrgDeptMaster({
                           )}
                       </DndContext>
                       {/* 이전 검색어가 0건이었으면 새 검색어의 응답이 오기 전에도 행이 비어 있다 — 그때 새 검색어에 대해
-                          '없습니다' 라고 말하지 않고 조회 중임을 알린다(G15, DEC-OPS-195 ③의 갱신 중 상태 문장). */}
+                          '없습니다' 라고 말하지 않고 조회 중임을 알린다(G15, 공용 표가 다시 불러오는 동안 거는 상태 문장과 같다). */}
                       {flattenedDepts.length === 0 && !isDeptsLoading && (
                           <p
                             className="py-10 text-center text-[length:var(--font-size-body)] text-muted-foreground"

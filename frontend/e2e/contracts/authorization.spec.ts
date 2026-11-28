@@ -62,7 +62,7 @@ test.describe('RBAC negative at API (authenticated non-admin forbidden)', () => 
 //   네 파일이 같은 한 줄(미들웨어 §4)을 서로 모르게 중복 검증하면서, 정작 아래 것들은
 //   **한 번도 검증된 적이 없었다**:
 //     · 일반 사용자에게 열려 있어야 하는 화면(`/admin/work-hub` — 당시 로그인 기본 착지점이었다.
-//       2026-09-12 DEC-OPS-083 으로 착지는 `/` 로 옮겼고, 이 화면은 인증 전용 표본으로 남는다)
+//       2026-09-12 착지는 `/` 로 옮겼고, 이 화면은 인증 전용 표본으로 남는다)
 //     · 커뮤니티 안의 개별 관리 화면(`boards/maker`, `templates`)
 //     · 대소문자 우회(`/Admin/...`) — middleware 가 toLowerCase() 로 막고 있다고 주석에 적힌 방어
 //     · 접두사 오매칭(`/admin/helpdesk` 가 허용경로 `/admin/help` 에 편승하지 못하는가)
@@ -129,7 +129,7 @@ test.describe('Middleware /admin path policy (deny-by-default matrix)', () => {
     // ── 열려 있어야 하는 경로(과잉차단 회귀 방어) ───────────────────────────
     // PAGE_PERMISSIONS에 인증 전용([])으로 등록된 대표 화면이다. 하위 경로로 권한을 상속하지 않는다.
     // [2026-09-12] 종전 주석은 `/admin/work-hub` 를 "로그인 기본 착지점" 이라 설명했으나 착지는 `/` 로
-    // 옮겼다(DEC-OPS-083 — 워크허브는 demo 소유라 파생 제품에서 404 였다). 이 목록에 남는 이유는
+    // 옮겼다(워크허브는 demo 소유라 파생 제품에서 404 였다). 이 목록에 남는 이유는
     // 여전히 **인증 전용으로 등록된 대표 화면**이라 과잉차단 회귀를 재는 표본이기 때문이다.
     const allowedPaths = [
         '/admin/work-hub',

@@ -37,7 +37,7 @@ public class BoardMasterRepositoryImpl implements BoardMasterRepositoryCustom {
         }
 
         /*
-         * [2026-10-16 GAP-BOARD-002, DEC-OPS-332] 검색 축은 게시판명 하나다.
+         * [GAP-BOARD-002] 검색 축은 게시판명 하나다.
          * 종전에는 searchCnd '0' 이면 게시판명, '1' 이면 공통코드 COM004 의 유형 이름으로 걸렀다. 그런데 COM004 는
          * 원본·공유 DB 어디에도 없어 유형 이름은 늘 비었고('1' 은 늘 0건), 화면은 searchCnd 를 보내지 않아 검색어가
          * 아예 무시됐다. 유형 이름의 정본은 이제 화면 상수(frontend/src/lib/board/board-types.ts)라 서버는 코드만 다룬다.

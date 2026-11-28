@@ -29,7 +29,7 @@ public class RealTimeDashboardService {
     /*
      * [2026-10-20] 전 사용자의 읽지 않은 알림 합계(알림 도메인이 구현하던 대기 알림 수 포트)를 걷었다. 인스턴스마다 5초에 한 번
      * 인덱스 없는 read_yn 으로 전수 COUNT 를 돌렸지만, 보는 사람이 처리할 수 있는 숫자가 아니었고 그 카드만 이 값을 읽었다.
-     * 내 알림은 머리글 알림함이 개인 큐 구독 하나로 보인다(DEC-OPS-153).
+     * 내 알림은 머리글 알림함이 개인 큐 구독 하나로 보인다.
      */
     private final ObjectProvider<PostStatisticsContributor> postStatistics;
     private final ApplicationEventPublisher eventPublisher;

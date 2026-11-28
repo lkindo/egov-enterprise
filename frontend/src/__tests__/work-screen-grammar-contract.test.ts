@@ -125,7 +125,7 @@ const NON_TEXT_INPUT_TYPES = new Set(['checkbox', 'radio', 'hidden', 'range', 'c
 const FIXED_HEIGHT = /^h-(\d+(\.\d+)?|px|\[[\d.]+(px|rem)\])$/;
 
 /**
- * 2026-09-23 동결. 남은 항목은 옮기지 않기로 판단한 것이다 — 도달할 수 없는 화면(DEC-OPS-023 ①, SmsHubClient),
+ * 2026-09-23 동결. 남은 항목은 옮기지 않기로 판단한 것이다 — 도달할 수 없는 화면(SmsHubClient),
  * 테마 CSS 없이 뜨는 전역 오류 화면(토큰이 정의되지 않는다), 목록 안 소형 아이콘 버튼·수신자 칩 삭제·배너 점 같은
  * 의도적 소형. 새 항목은 넣지 않는다. 파일의 수가 줄면 여기서도 내리고, 0 이 되면 지운다.
  */
@@ -300,7 +300,7 @@ describe('Control height ↔ density token contract', () => {
  * 물려받지 못하므로, 같은 훅(또는 화면이 dirty 를 넘기는 useDirtyCloseGuard)을 직접 써야 한다. 종전에는 폼 모달
  * 약 20곳이 Esc 한 번에 입력을 경고 없이 잃었다.
  *
- * 도달할 수 없는 화면(next.config 리다이렉트)은 이행 대상이 아니다(DEC-OPS-023 ①).
+ * 도달할 수 없는 화면(next.config 리다이렉트)은 이행 대상이 아니다.
  */
 const UNREACHABLE_FORM_DIALOGS = new Set(['src/app/cop/sms/selectSmsList/SmsHubClient.tsx']);
 

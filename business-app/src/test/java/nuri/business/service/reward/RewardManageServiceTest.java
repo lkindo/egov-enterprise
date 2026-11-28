@@ -382,7 +382,7 @@ class RewardManageServiceTest {
         verify(rewardManageRepository).flush();
     }
 
-    // [2026-09-05 DEC-OPS-036] 수정·삭제 경로 — 종전에는 등록만 되고 고칠 수 없었다.
+    // 수정·삭제 경로 — 종전에는 등록만 되고 고칠 수 없었다.
     @Test
     @DisplayName("포상 수정 — 화면이 편집하는 필드와 첨부파일을 갱신하고 식별자는 유지한다")
     void updateReward_Success() {

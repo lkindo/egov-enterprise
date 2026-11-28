@@ -14,7 +14,7 @@ export type QnaStatusCode = 'OPEN' | 'SOLVED';
 
 /**
  * [2026-10-26 ADR-0043 1차 OPS-02·UX-05] Q&A 상태 이름의 정본. 두 상태(OPEN/SOLVED)는 '작성자·전체 수정 권한자가 해결로 표시했는가'
- * 이지 답변이 달렸는가가 아니다(DEC-OPS-137 ③, 결정 20). 그래서 OPEN 을 '답변 대기'·'접수' 로 부르지 않고 '미해결' 이라 부른다 —
+ * 이지 답변이 달렸는가가 아니다(결정 20). 그래서 OPEN 을 '답변 대기'·'접수' 로 부르지 않고 '미해결' 이라 부른다 —
  * 답이 달린 질문도 해결로 표시하기 전까지는 미해결이다. 화면마다 이름을 따로 두지 않고 이 표를 읽는다.
  */
 export const QNA_STATUS_LABELS: Readonly<Record<QnaStatusCode, string>> = {

@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   invalidateQueries: vi.fn(),
   cancelQueries: vi.fn(async () => undefined),
-  // [2026-09-06 DEC-OPS-043] useQuery 목은 queryKey 로 갈라 답한다 — 상세는 initialData, 내 멤버십은 여기 값.
+  // useQuery 목은 queryKey 로 갈라 답한다 — 상세는 initialData, 내 멤버십은 여기 값.
   membership: undefined as undefined | { cmntySn: number; status: 'NONE' | 'REQUESTED' | 'MEMBER' | 'WITHDRAWN' | 'UNKNOWN'; joinYmd: string | null; operator?: boolean },
   // [2026-09-08 PD-CMTY-001] 커뮤니티 귀속 게시판.
   getCommunityBoards: vi.fn(),
@@ -144,7 +144,7 @@ describe('CommunityDetailHubClient join pending contract', () => {
  * 그런데도 화면은 '관리자 승인 후 이용할 수 있습니다' 를 말했다. 그때 이 계약은 **없는 절차를 약속하지
  * 않는 것**을 고정했다.
  *
- * [2026-09-06 DEC-OPS-043] 승인·반려 API 와 관리자 화면('커뮤니티 관리 → 회원 관리')이 생겼다. 계약의
+ * 승인·반려 API 와 관리자 화면('커뮤니티 관리 → 회원 관리')이 생겼다. 계약의
  * 방향은 같다 — 화면이 하는 말이 실제 절차와 일치해야 한다. 이제는 (1) 승인 절차를 말하되 회원이 되어도
  * 열리는 기능이 없으므로 '이용할 수 있다' 고는 말하지 않고, (2) 집행되지 않는 '내부 임직원 전용' 은 여전히
  * 표방하지 않으며, (3) 서버가 알려 준 멤버십 상태에 따라 신청 버튼을 상태 표시로 바꾼다(신청 중·회원에게

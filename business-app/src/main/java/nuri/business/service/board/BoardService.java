@@ -199,7 +199,7 @@ public class BoardService extends BaseAbstractService {
 
         /**
          * 한 글의 서버 판정 값을 싣는다 — 게시 상태(ADR-0040 결정 3), 지금 고정 중인지와 그 종료일(결정 5). 같은 기준일로
-         * 판정하고 화면은 날짜를 다시 계산하지 않는다(DEC-OPS-140). 고정 중이 아니면(종료일이 지난 옛 고정 포함) 종료일을 비운다.
+         * 판정하고 화면은 날짜를 다시 계산하지 않는다. 고정 중이 아니면(종료일이 지난 옛 고정 포함) 종료일을 비운다.
          * 게시판 목록·상세에서만 부른다 — 통합 검색·공개 FAQ 응답은 이 값들을 싣지 않는다.
          */
         private static BoardDto decorate(BoardDto dto, String upendFixYn, String upendFixEndYmd, String today) {
@@ -383,7 +383,7 @@ public class BoardService extends BaseAbstractService {
                 return createPost(userId, newRequest);
         }
 
-        // 답글 등록(replyPost·replyPostWithFiles)은 걷었다(DEC-OPS-431). 되살리려면 목록·상세의 계층 표현과 함께 설계부터 다시 한다.
+        // 답글 등록(replyPost·replyPostWithFiles)은 걷었다. 되살리려면 목록·상세의 계층 표현과 함께 설계부터 다시 한다.
         //   이미 저장된 답글 행(up_pst_sn)은 그대로 두며 상단 고정 판정은 여전히 답글을 거부한다.
 
         /**
@@ -583,7 +583,7 @@ public class BoardService extends BaseAbstractService {
         public void updatePostWithFiles(@NonNull String bbsId, @NonNull Long pstSn, @NonNull BoardSaveRequest request,
                         List<MultipartFile> files)
                         throws IOException {
-                // JSON 수정(updatePost)과 같은 커뮤니티·사용 여부 가드다(DEC-OPS-092, ADR-0040 결정 1).
+                // JSON 수정(updatePost)과 같은 커뮤니티·사용 여부 가드다(ADR-0040 결정 1).
                 BoardMaster master = accessGate.loadWritableMaster(bbsId, false);
                 Board board = findOwnedPost(bbsId, pstSn);
                 // Q&A 상태·버전·게시 기간 규칙을 첨부 판정과 파일 저장보다 먼저 본다(ADR-0040 결정 3·10).

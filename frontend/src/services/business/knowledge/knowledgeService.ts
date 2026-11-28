@@ -56,11 +56,11 @@ export interface KnowledgeDto {
   pstBgngYmd?: string;
   /** 게시 종료일(yyyyMMdd). 지난 글은 작성자·전체 열람 권한자에게만 온다(결정 23). */
   pstEndYmd?: string;
-  /** 게시 상태(서버 판정, ADR-0040 결정 3). 화면은 날짜로 다시 계산하지 않는다(DEC-OPS-140). */
+  /** 게시 상태(서버 판정, ADR-0040 결정 3). 화면은 날짜로 다시 계산하지 않는다. */
   postingStatus?: BoardPostingStatus | null;
   /** 게시글 버전(ADR-0040 결정 10). 수정 화면이 저장 요청에 그대로 돌려보낸다. */
   version?: number | null;
-  /** 지금 게시판 목록 맨 위에 고정 중인지(서버 판정, ADR-0040 결정 5). 화면은 날짜로 다시 계산하지 않는다(DEC-OPS-140). */
+  /** 지금 게시판 목록 맨 위에 고정 중인지(서버 판정, ADR-0040 결정 5). 화면은 날짜로 다시 계산하지 않는다. */
   pinned?: boolean | null;
   /** 상단 고정 종료일(yyyyMMdd). 지금 고정 중일 때만 온다. */
   upendFixEndYmd?: string | null;

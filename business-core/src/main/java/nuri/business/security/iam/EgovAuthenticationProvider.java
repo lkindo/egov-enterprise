@@ -86,7 +86,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
         try {
             log.debug(">>> [EgovAuthenticationProvider] DB identity lookup started");
 
-            // [2026-09-27 DEC-OPS-179] 로그인 입력은 로그인 ID 로만 찾는다. 로그인 정책·OTP 는 입력값을 로그인 ID 로
+            // 로그인 입력은 로그인 ID 로만 찾는다. 로그인 정책·OTP 는 입력값을 로그인 ID 로
             //   조회하므로(AuthServiceImpl), 여기서 PK·esntlId 로도 찾으면 비밀번호를 아는 사용자가 esntlId 를 넣어
             //   관리자가 건 IP·시간대·접속 제한과 OTP 를 빈 정책으로 통과한다. 토큰 subject(esntlId)의 해석은
             //   이 경로가 아니라 JpaUserAuthAdapter 가 맡는다.
@@ -198,10 +198,10 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             log.warn(">>> Account locked for user: {} (연속 실패 {}회 도달, {}분 후 자동 해제)",
                     userId, failures, lockMinutes);
         }
-        // [2026-11-17 DEC-OPS-419] 로그인 실패로 건 잠금은 비밀번호·MFA 대조만 막고 이미 받은 세션은 끊지 않는다.
+        // 로그인 실패로 건 잠금은 비밀번호·MFA 대조만 막고 이미 받은 세션은 끊지 않는다.
         //   로그인 실패는 인증 없이 누구나 낼 수 있다 — 종전처럼 여기서 세션차수를 올리면 로그인 ID 만 아는 사람이
         //   잠금 시간마다 다섯 번 틀려 관리자를 계속 쫓아낼 수 있었다. 세션을 가진 쪽이 현재 비밀번호를 대입해 건
-        //   잠금(비밀번호 변경, DEC-OPS-418)은 그 세션이 의심스러우므로 UserService 가 세션차수를 올린다.
+        //   잠금(비밀번호 변경)은 그 세션이 의심스러우므로 UserService 가 세션차수를 올린다.
         userRepository.save(userEntity);
         return null;
     }

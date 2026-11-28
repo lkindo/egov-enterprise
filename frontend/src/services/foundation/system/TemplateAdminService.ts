@@ -38,7 +38,7 @@ class TemplateAdminService extends ApiService {
     return this.executeGenerated(insertTmplatInfoOperation, { body: tmplatInfo, config });
   }
 
-  /* [2026-09-05 DEC-OPS-036] 정정 경로 — 종전에는 등록·조회만 가능했다(감사 D11-02). ID 는 경로에 싣고 본문의 ID 는 무시된다. */
+  /* 정정 경로 — 종전에는 등록·조회만 가능했다(감사 D11-02). ID 는 경로에 싣고 본문의 ID 는 무시된다. */
   async updateTemplate(tmpltId: string, tmplatInfo: TmplatInfo, config?: AxiosRequestConfig) {
     return this.executeGenerated(updateTmplatInfoOperation, { path: { tmpltId }, body: tmplatInfo, config });
   }

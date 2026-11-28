@@ -28,7 +28,7 @@ describe('RealTimeDashboard', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  // [2026-10-20 DEC-OPS-153 원칙] 개인 알림 큐는 머리글(use-notifications.ts) 한 곳만 구독한다. 종전에는 이 구역이 같은 큐를
+  // 개인 알림 큐는 머리글(use-notifications.ts) 한 곳만 구독한다. 종전에는 이 구역이 같은 큐를
   //   한 번 더 구독하고 브라우저 알림까지 띄웠다 — 같은 알림이 두 곳에 두 번 들어왔다.
   it('통계 방송 하나만 구독하고 개인 알림 큐는 구독하지 않으며, 언마운트 시 해제한다', () => {
     const view = render(<RealTimeDashboard />);

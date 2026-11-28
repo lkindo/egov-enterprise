@@ -72,7 +72,7 @@ export default function MemoReportManagementClient() {
   // (백엔드 GET /memo-reports 에 관리자 인가가 걸려 있어, 비관리자에게 노출하면 403 으로 무언 실패한다)
   // [2026-08-28] 판정을 SSOT 로 옮긴다. 종전 리터럴 비교는 SYSTEM·ROLE_SYSTEM 을 빠뜨려
   //   **권한 있는 SYSTEM 관리자에게 '전체' 탭이 사라졌다** — 라우트는 열어 주는데 화면만
-  //   막히는 비대칭이고, 조용히 죽는 결함이다(DEC-OPS-023).
+  //   막히는 비대칭이고, 조용히 죽는 결함이다.
   const isAdmin = canPermission(user, 'MEMO_RPT_READ_ALL');
   const canDownloadAttachments = canPermission(user, 'FILE_DOWNLOAD');
   const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
@@ -259,7 +259,7 @@ export default function MemoReportManagementClient() {
     차단은 여전히 서버가 집행한다(백엔드 헌법 제8조 — 이중 검증).
 
     ⚠ 서버 update 는 **전체 치환**이다(entity.update 가 인자를 무조건 대입). 그래서 수정 폼은
-    바꾸지 않는 필드도 상세에서 읽어 함께 싣는다 — 설문 수정(DEC-OPS-058)과 같은 형태다.
+    바꾸지 않는 필드도 상세에서 읽어 함께 싣는다 — 설문 수정과 같은 형태다.
   */
   const [isEditing, setIsEditing] = useState(false);
   const editingRef = useRef(false);

@@ -133,7 +133,7 @@ type NullableMemberFields = {
 /**
  * 구성원 목록 PUT 에 싣는 한 줄. 서버는 목록에 없는 구성원을 지우고 번호가 있는 구성원을 고치므로, 이 화면이 묻지 않는
  * 집 전화·사무실 전화·팩스도 조회한 값 그대로 되돌려 보낸다. 연결된 사용자(userId)는 서버 소유라 싣지 않으며,
- * 응답의 null 필드는 요청 계약(DEC-OPS-028: 요청 스키마는 non-nullable)에 맞춰 undefined 로 정규화한다.
+ * 응답의 null 필드는 요청 계약(요청 스키마는 non-nullable)에 맞춰 undefined 로 정규화한다.
  */
 export function toMemberRequest(member: NullableMemberFields): NameCard {
   return {

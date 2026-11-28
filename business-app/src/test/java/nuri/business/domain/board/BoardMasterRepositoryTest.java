@@ -127,7 +127,7 @@ class BoardMasterRepositoryTest {
     @Test
     @DisplayName("검색어는 게시판명에만 걸리고 검색 조건 없이도 적용된다 — 유형 이름 축(COM004)은 없다")
     void searchTest() {
-        // Given — 공통코드 COM004 가 있는 환경을 흉내 낸다. 목록은 그 이름을 읽지도 검색하지도 않는다(DEC-OPS-332).
+        // Given — 공통코드 COM004 가 있는 환경을 흉내 낸다. 목록은 그 이름을 읽지도 검색하지도 않는다.
         BoardMaster master = BoardMaster.builder()
                 .bbsId("BBS_TEST_002")
                 .bbsTtl("Searchable Board")

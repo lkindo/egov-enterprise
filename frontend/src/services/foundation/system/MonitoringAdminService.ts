@@ -103,7 +103,7 @@ class MonitoringAdminService {
    * CPU 사용률 조회
    */
   async getCpuUsage(): Promise<number | null> {
-    // [2026-09-15 DEC-OPS-100] 조회 실패·측정값 부재를 0% 로 돌려주지 않는다 — 유휴와 실패가 같은 값이 된다.
+    // 조회 실패·측정값 부재를 0% 로 돌려주지 않는다 — 유휴와 실패가 같은 값이 된다.
     try {
       const data = await this.getMetric('system.cpu.usage');
       const ratio = data.measurements[0]?.value;

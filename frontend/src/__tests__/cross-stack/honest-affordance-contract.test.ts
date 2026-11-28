@@ -84,7 +84,7 @@ if (repoPresent(
 
   it('승인 상태를 바꾸는 갱신 경로가 실제로 없다 — 있는데도 열을 지웠다면 이 계약이 틀린 것이다', () => {
     /*
-     * [2026-09-05 DEC-OPS-036] 포상에 PUT(수정)·DELETE 가 생겼다. 그러나 열을 지운 근거였던 "승인 상태를
+     * 포상에 PUT(수정)·DELETE 가 생겼다. 그러나 열을 지운 근거였던 "승인 상태를
      * 바꾸는 경로가 없다" 는 그대로다 — PUT 은 화면이 편집하는 다섯 필드(수상자·코드·일자·명칭·공적)만
      * 갱신하고 승인 필드(confmYn·aprvDt·atrzrId·rtnRsnCn)는 건드리지 않는다. 승인 기능을 만들 때 열을 되살린다.
      */
@@ -212,7 +212,7 @@ describe('통계: 수집되지 않는 지표를 기간 탓으로 돌리지 않�
     expect(body, '자료 이용 통계가 자료 이용 포트를 부르지 않는다').toContain('dataUsageStatistics');
     expect(body).toContain('countDataUsageByDate');
     expect(body).not.toContain('postStatistics');
-    // [2026-10-20] 쓰는 쪽이 없는 계열은 빈 날을 0 으로 채우지 않는다(DEC-OPS-100) — 채우면 화면의 '미수집' 고지 옆에서 서버가
+    // [2026-10-20] 쓰는 쪽이 없는 계열은 빈 날을 0 으로 채우지 않는다 — 채우면 화면의 '미수집' 고지 옆에서 서버가
     //   측정하지 않은 0 을 날마다 지어낸다. 쓰는 쪽이 생기면 측정 계열로 옮기고 화면의 uninstrumented 를 함께 거둔다.
     expect(body, '자료 이용 통계가 빈 날을 0 으로 채운다').toContain('range.recorded(');
     expect(body).not.toContain('range.measured(');
@@ -424,7 +424,7 @@ describe('커뮤니티 상세: 지어낸 지표와 죽은 버튼을 두지 않�
     ]) {
       expect(client).not.toContain(pseudo);
     }
-    // [2026-09-26 DIP V9] '등록자' 칸은 개설자 로그인 ID 를 보여 걷었다(DEC-OPS-144) — 계정 식별자는 이름이
+    // [2026-09-26 DIP V9] '등록자' 칸은 개설자 로그인 ID 를 보여 걷었다 — 계정 식별자는 이름이
     //   아니다. 의사코드 대신 한국어 라벨을 쓴다는 대조군은 같은 블록에 남은 '등록일' 이 맡고, 로그인 ID
     //   칸이 되살아나는 것은 따로 막는다.
     expect(client).toContain('등록일');
@@ -459,7 +459,7 @@ describe('커뮤니티 상세: 지어낸 지표와 죽은 버튼을 두지 않�
       'api-server/src/main/java/nuri/api/controller/business/community/CommunityUserApiController.java',
     );
     /*
-     * [2026-09-06 DEC-OPS-043] 사용자 API 에 **내 멤버십 상태**(/{cmntySn}/membership — principal 자신의 행 하나)가
+     * 사용자 API 에 **내 멤버십 상태**(/{cmntySn}/membership — principal 자신의 행 하나)가
      * 생겼다. 그것은 회원 수도 회원 목록도 아니다 — 회원 수·목록을 사용자에게 내려주는 경로는 여전히 없으므로
      * 화면은 회원 수를 계속 지어내지 않는다. 종전의 부분 문자열 검사('members')는 'membership' 까지 잡아
      * 실제 절차를 막았으므로 매핑 경로·필드 이름으로 정밀화한다.
@@ -576,7 +576,7 @@ describe('없는 것을 있다고 말하지 않는다', () => {
 
     const layout = readRepoInProjection('frontend/src/app/admin/system/layout/LayoutManagerClient.tsx');
     // '[콘텐츠 운영]' 이라는 메뉴는 시드에 없다. 배너·팝업 관리 화면도 안내하지 않는다 — 그 화면은 다른 기능(홍보)의 것이라 시연
-    //   기능만 고른 생성물에는 없는 메뉴가 된다(DEC-OPS-273 분리 뒤 T2 첫 실행, run 38275695802).
+    //   기능만 고른 생성물에는 없는 메뉴가 된다(홍보·시연 기능 분리 뒤 T2 첫 실행, run 38275695802).
     if (layout !== undefined) {
       expect(layout).not.toContain('콘텐츠 운영');
       expect(layout).not.toContain('/admin/system/banner');
@@ -1160,7 +1160,7 @@ describe('생성 마법사가 만드는 상태를 사실대로 말한다', () =>
    * [2026-10-01 결정 23] 종료일만 집행하고 시작일은 기록만 했다 — 그때의 계약은 술어에 시작일이 들어오는 순간 red 가 되어 문구를
    * 바꿀 시점을 알렸다. [2026-10-23 ADR-0040 결정 3] 그 집행이 생겼다. 이제는 반대 방향을 고정한다 — 서버가 시작일을 집행하는데 화면이
    * '기록만' 이라고 말하거나, 화면이 예약을 받지 않는다고 말하는데 서버가 설정을 보지 않거나, 예약 글의 첨부가 본문보다 먼저 열리거나,
-   * 이용 화면이 서버 판정 대신 브라우저의 오늘로 상태를 다시 계산하면(DEC-OPS-140) red 다.
+   * 이용 화면이 서버 판정 대신 브라우저의 오늘로 상태를 다시 계산하면 red 다.
    */
   if (repoPresent(
     'frontend/src/app/admin/community/boards/insert-board-article/BoardRegistClient.tsx',
@@ -1194,7 +1194,7 @@ describe('생성 마법사가 만드는 상태를 사실대로 말한다', () =>
     const attachments = codeOfRepo('business-core/src/main/java/nuri/business/service/file/JdbcAttachmentReferenceResolver.java');
     expect(attachments, '첨부 판정이 게시 시작일을 보지 않는다 — 예약 글의 첨부가 본문보다 먼저 열린다.').toContain('pst_bgng_ymd');
 
-    // 이용 화면의 게시 상태 표지는 서버 판정 그대로다 — 브라우저의 오늘로 다시 계산하지 않는다(DEC-OPS-140).
+    // 이용 화면의 게시 상태 표지는 서버 판정 그대로다 — 브라우저의 오늘로 다시 계산하지 않는다.
     for (const screen of [
       'app/admin/community/boards/select-board-list/components/BoardTemplates.tsx',
       'app/admin/community/boards/detail/BoardDetailClient.tsx',
@@ -1264,7 +1264,7 @@ describe('생성 마법사가 만드는 상태를 사실대로 말한다', () =>
     expect(detail).toContain('내 추천은 거둘 수 있습니다');
     const list = codeOfSrc('app/admin/community/boards/select-board-list/BoardListClient.tsx');
     expect(list, '목록 화면이 추천 받기 설정을 읽지 않는다').toContain('rcmdtnUseYn');
-    // 추천 단추는 추천 권한으로 보인다(DEC-OPS-185) — 쓰기 권한 census 축 3 이 같은 리터럴을 센다.
+    // 추천 단추는 추천 권한으로 보인다 — 쓰기 권한 census 축 3 이 같은 리터럴을 센다.
     for (const code of [detail, list]) expect(code).toContain("canPermission(user, 'BOARD_LIKE')");
   });
 

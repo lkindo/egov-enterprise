@@ -20,14 +20,14 @@
  *   - 갤러리의 288px 이미지 영역은 **채울 데이터가 없었다** — `BoardPost` 에 썸네일 필드가 없어
  *     모든 글이 같은 아이콘과 그라데이션을 보여 주는 영구 플레이스홀더였다. 갤러리인 척하는 대신
  *     실제로 아는 사실(첨부 수)을 말한다.
- *   - 날짜가 `2026.09.20` 처럼 점 구분이었다. 시스템 표준은 `yyyy-MM-dd` 다(DEC-OPS-100).
+ *   - 날짜가 `2026.09.20` 처럼 점 구분이었다. 시스템 표준은 `yyyy-MM-dd` 다.
  *
  * ⚠ e2e(03-board-community)가 각 글을 `a[href*="pstSn="]` + 제목 텍스트로 찾는다 — 제목을 감싸는
  *   `Link` 와 그 href 형태를 바꾸지 않는다.
  *
  * [2026-10-26 ADR-0043 1차 UX-02·03·14] 일곱 템플릿 모두 글 상태 표지(비밀글·상단 고정·예약·게시 종료)를 같은 묶음(PostStateBadges)
  *   으로 보인다. 종전에는 허브형·캘린더·FAQ 가 표지를 그리지 않았고, 나머지는 표지를 제목 링크 안(잘림 영역)에 넣어 긴 제목에서
- *   표지가 잘렸다. 표지는 링크 밖, 잘림 영역 밖에 둔다. 값은 서버 판정만 읽는다(DEC-OPS-140 — 날짜를 다시 계산하지 않는다).
+ *   표지가 잘렸다. 표지는 링크 밖, 잘림 영역 밖에 둔다. 값은 서버 판정만 읽는다(날짜를 다시 계산하지 않는다).
  */
 import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
@@ -121,7 +121,7 @@ export const hasPostState = (item: PostStateFields): boolean =>
 
 /**
  * 글 상태 표지 묶음 — 비밀글·상단 고정·예약·게시 종료. 제목 링크 밖, 잘림 영역 밖에 둔다(UX-14). 지식 허브 목록도 같은 묶음을 쓴다.
- * 게시 상태와 고정은 서버 판정(postingStatus·pinned)만 그리고 날짜로 다시 계산하지 않는다(DEC-OPS-140).
+ * 게시 상태와 고정은 서버 판정(postingStatus·pinned)만 그리고 날짜로 다시 계산하지 않는다.
  */
 export function PostStateBadges({ item, className }: { item: PostStateFields; className?: string }) {
   if (!hasPostState(item)) return null;
@@ -602,7 +602,7 @@ export const DefaultTemplate = ({ list, bbsId, querySearchWrd, handleLike, pendi
               <TableCell className="text-center text-muted-foreground">
                 <HighlightText text={item.userNm} highlight={querySearchWrd} />
               </TableCell>
-              {/* 점 구분(2026.09.20)을 쓰지 않는다 — 시스템 표준은 yyyy-MM-dd 다(DEC-OPS-100). */}
+              {/* 점 구분(2026.09.20)을 쓰지 않는다 — 시스템 표준은 yyyy-MM-dd 다. */}
               <TableCell className="text-center tabular-nums text-muted-foreground">
                 {toDisplayDate(item.crtDt)}
               </TableCell>

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeptJobBoxManageDialog } from '../DeptJobBoxManageDialog';
 
 /**
- * 🗂 업무함 관리 다이얼로그 계약 (DEC-OPS-037, 감사 D10-01).
+ * 🗂 업무함 관리 다이얼로그 계약 (감사 D10-01).
  *
  * 판정은 "어느 식별자로 어떤 sink 를 부르는가" 다 — 등록은 이름·부서·정렬을 그대로 보내고(빈 정렬은 보내지
  * 않는다), 수정은 행의 deptTaskBoxSn 을 경로로 보내며, 삭제는 확인 후 한 번만 부르고 pending 동안

@@ -194,9 +194,9 @@ export function validateReusableBase(files, repository) {
     생성기는 빠진 기능의 백엔드를 지우고, 화면은 그 기능의 owns.frontend 로 함께 지운다. 화면 소유를 선언하지 않으면 파생
     생성물이 **API 없는 화면을 그대로 배포**한다 — 메뉴는 있는데 진입 즉시 실패한다. 2026-09-12 실측: collaboration pack 이
     appDomains 8개를 선언하면서 frontend 키가 없어 core 프로필에 게시판·댓글·메일·쪽지·스크랩·문자·알림 화면이 API 없이
-    남았다(생존 파일 15개가 제거된 operation 을 호출). DEC-OPS-018·DEC-OPS-048 ⑤ 와 같은 원칙이다.
+    남았다(생존 파일 15개가 제거된 operation 을 호출).
 
-    ⚠ 이 검사는 '선언했는가' 만 본다. 목록이 **옳은가**(빠진 화면이 없는가)는 화면 생존 대조(DEC-OPS-265)와 생성기 실제 실행이 본다.
+    ⚠ 이 검사는 '선언했는가' 만 본다. 목록이 **옳은가**(빠진 화면이 없는가)는 화면 생존 대조(reusable-page-survival.mjs)와 생성기 실제 실행이 본다.
   */
   for (const module of modules) {
     if (!module.backend?.frontendOnly && !(module.owns?.frontend ?? []).length) {
@@ -211,7 +211,7 @@ export function validateReusableBase(files, repository) {
     if (!featureIds.has(domain)) errors.push(`business-app domain '${domain}'의 기능 파일(${MODULES_DIRECTORY}/${domain}.json)이 없다.`);
   }
   /*
-    [프런트 전용 기능] backend.frontendOnly 기능은 business-app 소스 없이 둘 수 있다(DEC-OPS-273). 표지가 서랍이 되지 않도록
+    [프런트 전용 기능] backend.frontendOnly 기능은 business-app 소스 없이 둘 수 있다. 표지가 서랍이 되지 않도록
     양방향으로 본다 — 그 기능의 business-app main·test 디렉터리가 생기면 오류다. 표지가 없는 기능은 소스가 있어야 한다.
   */
   const testDomains = new Set((repository.testSources ?? [])

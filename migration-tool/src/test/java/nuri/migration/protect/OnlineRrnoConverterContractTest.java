@@ -43,12 +43,12 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 이관 도구 암호문과 온라인 주민번호 변환기의 호환 계약(DEC-OPS-308).
+ * 이관 도구 암호문과 온라인 주민번호 변환기의 호환 계약.
  *
- * <p>migration-tool 은 실행 시 foundation·business-core 에 의존하지 않는다(DEC-OPS-005). 그래서 Gradle 프로젝트 의존을
+ * <p>migration-tool 은 실행 시 foundation·business-core 에 의존하지 않는다. 그래서 Gradle 프로젝트 의존을
  * 더하지 않고, 같은 저장소의 온라인 원본({@code RrnoEncryptionConverter}·{@code CryptoUtil}·{@code ProjectCryptoConfig})을
  * 시험 안에서 직접 컴파일해 온라인과 같은 Spring 설정으로 돌린다. 프로젝트 의존은 생성 제품의 "이관 모듈은 온라인
- * 프로젝트에 의존하지 않는다" 검사와 이관 단독 제품의 시험 컴파일을 깨므로 쓰지 않는다(DEC-OPS-306 의 ID 계약과 같다).
+ * 프로젝트에 의존하지 않는다" 검사와 이관 단독 제품의 시험 컴파일을 깨므로 쓰지 않는다(표준 ID 형식 계약 {@code StandardIdGeneratorTest} 와 같은 방식이다).
  * 시험 범위 의존은 그 원본이 쓰는 외부 라이브러리(eGovFrame 암호·JPA API·Lombok)뿐이다.
  *
  * <p>원본을 컴파일하므로 온라인 쪽이 알고리즘·키 속성·인코딩·빈 값 처리를 바꾸면 이 시험이 붉어진다. 온라인

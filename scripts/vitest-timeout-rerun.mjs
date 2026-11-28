@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// [2026-10-29 DEC-OPS-390] pre-push 의 Vitest 단계(불변식·원문 계약·cross-stack)를 감싼다. 실패가 모두 Vitest 자신의 시간 초과
+// pre-push 의 Vitest 단계(불변식·원문 계약·cross-stack)를 감싼다. 실패가 모두 Vitest 자신의 시간 초과
 //   (시험·훅)일 때만 그 파일을 단독으로 한 번 다시 돈다. 동기 시험의 시간 초과는 본문의 단언이 모두 통과한 뒤 늦었다는 뜻이고
 //   비동기 시험의 시간 초과는 결과 미정이라, 어느 쪽도 정합성 판정 정보가 없다 — 같은 기계의 다른 실행(다른 오퍼레이터의 Gradle·
 //   node --test·IDE)이 만든 부하로 나던 거짓 red 다(2026-10-28 eslint-mutation-render-state 17.5초·단독 3초, 10-29 cross-stack

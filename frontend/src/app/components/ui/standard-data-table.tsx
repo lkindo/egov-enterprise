@@ -391,7 +391,7 @@ export function StandardDataTable<T extends object>({
     else search?.onSearch("");
   };
 
-  // [2026-09-15 DEC-OPS-100] G15 문구는 공용 관문(emptyResultMessage) 하나가 만든다. 검색 조건 안내는 이 표가 소유한
+  // G15 문구는 공용 관문(emptyResultMessage) 하나가 만든다. 검색 조건 안내는 이 표가 소유한
   //   검색어가 실제로 적용됐을 때만 붙인다 — 검색이 없는 표의 빈 목록을 검색 결과 없음으로 읽히게 하지 않는다.
   const appliedSearchKeyword = search ? appliedKeyword : '';
   const resolvedEmptyMessage = emptyResultMessage(appliedSearchKeyword, emptyMessage);
@@ -562,7 +562,7 @@ export function StandardDataTable<T extends object>({
         {...desktopScrollRegionProps}
       >
         <div className="w-full">
-          {/* [2026-09-15 DEC-OPS-100] 로딩 스켈레톤은 aria-hidden 이라 보조기술에는 빈 표로 읽혔다 — 진행 상태를 말한다. */}
+          {/* 로딩 스켈레톤은 aria-hidden 이라 보조기술에는 빈 표로 읽혔다 — 진행 상태를 말한다. */}
           {loading ? <p role="status" className="sr-only">{`${accessibleLabel}을(를) 불러오는 중…`}</p> : null}
           {/* [2026-10-01] 좁은 화면(md 미만)에서는 머리글 행을 숨기고 그 안의 컨트롤을 탭 순서에서 뺀다(globals.css) —
               보이지 않는 포커스 정지점이었다. 대신 카드 위에 보이는 전체 선택·정렬을 한 번 둔다. 데이터가 아니라 컨트롤이라

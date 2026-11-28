@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { userFacingErrorMessage } from '../safe-error-log';
 
 /**
- * [2026-09-15 DEC-OPS-100] 사용자에게 보여 줄 오류 문장의 단일 규칙.
+ * 사용자에게 보여 줄 오류 문장의 단일 규칙.
  *
  * 오류 패널·Server Action·토스트가 이 함수 하나를 쓴다. axios 의 transport 원문은 사용자 문장이 아니고
  * (콘텐츠 가이드 §5, ADR-0002), 서버가 준 문구만 그대로 보여 준다.

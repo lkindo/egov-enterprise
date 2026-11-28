@@ -138,7 +138,7 @@ class TemplateApiControllerTest extends ControllerTestSupport {
                 .andExpect(status().isBadRequest());
     }
 
-    // [2026-09-05 DEC-OPS-036] 수정·삭제 경로.
+    // 수정·삭제 경로.
     @Test
     @WithMockCustomUser(role = "ADMIN")
     @DisplayName("템플릿 수정 — 경로의 ID 와 본문을 서비스에 위임한다")

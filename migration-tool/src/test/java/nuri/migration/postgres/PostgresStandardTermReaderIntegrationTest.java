@@ -15,7 +15,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 용어 매핑 원장이 대조하는 live 표준 용어를 실제 PostgreSQL 에서 읽는다(DEC-OPS-312). */
+/** 용어 매핑 원장이 대조하는 live 표준 용어를 실제 PostgreSQL 에서 읽는다. */
 @Testcontainers
 class PostgresStandardTermReaderIntegrationTest {
 

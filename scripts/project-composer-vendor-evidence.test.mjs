@@ -143,7 +143,7 @@ test('the input set holds the design list: model sources, adapter, ports, vendor
     'business-core/src/main/java/nuri/business/domain/log/LoginLogRepositoryImpl.java', 'business-core/src/main/java/nuri/business/domain/log/SysLogRepositoryImpl.java',
     'business-core/src/main/java/nuri/business/domain/log/WebLogRepositoryImpl.java',
   ]) assert.ok(inputs.includes(path), `입력에 없다: ${path}`);
-  // [2026-11-21 DEC-OPS-423] 소프트 삭제 필터 정의를 걷었다 — 표지가 없는 package-info 는 입력이 아니다.
+  // 소프트 삭제 필터 정의를 걷었다 — 표지가 없는 package-info 는 입력이 아니다.
   assert.ok(!inputs.includes(FILTER_DEF), '표지 없는 package-info 가 입력이다');
   for (const path of Object.keys(ledger.evidenceInputs.excludedModelTools)) assert.ok(!inputs.includes(path), `빼기로 적은 도구가 입력이다: ${path}`);
   assert.ok(!inputs.includes('scripts/frontend-module-graph.mjs'), '뺀 도구가 혼자 가져오는 모듈은 따라 빠진다');
@@ -517,7 +517,7 @@ test('the CI vendor images are pinned by digest and the compose projection pulls
     assert.ok(VENDOR_SOURCE[id].composeService.includes(`image: ${VENDOR_ENGINES[id].image}\n`), `${id}: 개발 compose 와 검증 엔진의 이미지가 갈라졌다`);
     assert.deepEqual(vendorEvidenceProblems(fixtureEvidence(id)), [], `${id}: 엔진 값으로 만든 증거가 형식을 통과한다`);
   }
-  // ci 를 열 수 있는 벤더는 모두 digest 로 고정한다. 고정하지 않으면 같은 태그의 다른 이미지가 CI 결과가 된다. 인증을 멈춘 동안(DEC-OPS-422)에도 열 때의 값을 지킨다.
+  // ci 를 열 수 있는 벤더는 모두 digest 로 고정한다. 고정하지 않으면 같은 태그의 다른 이미지가 CI 결과가 된다. 인증을 멈춘 동안에도 열 때의 값을 지킨다.
   const ledger = asPreviewVendors(JSON.parse(readFileSync(join(ROOT, VENDOR_LEDGER_PATH), 'utf8')));
   assert.ok(ledger.vendors.filter(row => row.ci).length >= 5, 'CI 를 열 수 있는 벤더가 사라지면 이 대조가 비어 초록이 된다');
   for (const vendor of ledger.vendors.filter(row => row.ci)) {

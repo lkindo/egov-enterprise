@@ -35,7 +35,7 @@ test('required cross-domain foreign keys are reported without auto-inclusion whe
   assert.deepEqual(reward.foreignKeyViolations.map(row => row.name), ['fk_tb_rward_manage_tb_ifml_atrz_info']);
   assert.ok(!reward.resolvedDomains.includes('informalsanction'), 'a violation must not silently pull the parent domain');
   assert.deepEqual(resolveProjectRecipe(recipe({ domains: ['reward', 'informalsanction'] }), loose).foreignKeyViolations, []);
-  // 행사·포상을 나눈 뒤(DEC-OPS-273) 행사는 혼자 풀리고, 포상만 결재를 끌어온다.
+  // 행사·포상을 나눈 뒤 행사는 혼자 풀리고, 포상만 결재를 끌어온다.
   assert.deepEqual(resolveProjectRecipe(recipe({ domains: ['event'] }), catalog).resolvedDomains, ['event']);
   assert.deepEqual(resolveProjectRecipe(recipe({ domains: ['reward'] }), catalog).resolvedDomains, ['informalsanction', 'reward']);
   // 배너·팝업과 프런트 전용 시연 화면도 혼자 풀린다.
@@ -69,7 +69,7 @@ test('core plus board and survey includes required UI/domain closure without mai
   const plan = resolveProjectRecipe(recipe({ domains: ['board', 'survey'] }), catalog);
   assert.equal(plan.profile, 'custom');
   assert.deepEqual(plan.selectedDomains, ['board', 'survey']);
-  // 게시판은 스크랩 없이 생성된다(DEC-OPS-272). 협업 허브는 core 셸이고 쪽지·스크랩은 그 탭 기여라 둘 다 들어오지 않는다(허브 분해 H1).
+  // 게시판은 스크랩 없이 생성된다. 협업 허브는 core 셸이고 쪽지·스크랩은 그 탭 기여라 둘 다 들어오지 않는다(허브 분해 H1).
   // 지식 허브는 게시판 셸이고 커뮤니티 탭은 커뮤니티 기여다(허브 분해 H2) — 게시판은 커뮤니티·도움말·템플릿을 끌어오지 않는다.
   assert.deepEqual(plan.resolvedDomains, ['board', 'comment', 'survey']);
   for (const absent of ['promotion', 'showcase']) assert.ok(!plan.resolvedDomains.includes(absent), absent);
@@ -307,7 +307,7 @@ test('both generators take their composition only from the shared resolver', () 
     // 벤더 판정은 원장에서 온다. 입구에서 값을 고정하면 원장을 올려도 생성 단계에서만 거부된다.
     assert.match(code, /selectable: selectableVendors\(loadVendorLedger\(ROOT\)\)/, `${file}: the vendor judgement comes from the ledger`);
     assert.doesNotMatch(code, /verifyResolvedDbComposition\(|resolveProjectRecipe\(|verifyProjectComposition\(/, `${file}: no second resolver`);
-    // 프리셋 전용 분기가 돌아오면 같은 선택이 진입 경로에 따라 다른 결과를 낸다(DEC-OPS-239).
+    // 프리셋 전용 분기가 돌아오면 같은 선택이 진입 경로에 따라 다른 결과를 낸다.
     assert.doesNotMatch(code, /if \(!?composition\)|(?<![.\w])composition \? |(?<![.\w])!composition\b/, `${file}: no profile-only branch`);
   }
 });

@@ -8,7 +8,7 @@ import java.util.Optional;
  * <p>{@code tb_bbs_master.cmnty_sn} 은 게시판을 커뮤니티에 귀속시키지만 물리 FK 가 없다(V2_0).
  * 그 게시판의 글은 <b>승인된 회원만</b> 볼 수 있어야 하는데, 게시판 도메인이 커뮤니티 도메인을 직접
  * import 하면 서비스 계층 교차 결합(GAP-ARCH-001)이 늘어난다. 템플릿 참조 포트
- * ({@code TemplateReferenceContributor}, DEC-OPS-047)와 같은 방식으로 판정 소유권은 커뮤니티에 두고
+ * ({@code TemplateReferenceContributor})와 같은 방식으로 판정 소유권은 커뮤니티에 두고
  * 게시판은 이 포트만 본다.
  *
  * <p><b>구현이 없을 때는 열지 않는다.</b> 커뮤니티 도메인이 base projection 에서 빠진 파생 제품에는

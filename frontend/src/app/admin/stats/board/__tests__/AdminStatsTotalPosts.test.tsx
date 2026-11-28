@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
  *
  * 칸은 게시판이 있을 때만 있다. 종전에는 요약 화면이 pack 마커로 직접 두었고, 이제 게시판 기여의 overview-card 를 셸이 그린다.
  * 셸 전용 시험(AdminStatsClient.summary-values)은 레지스트리를 빈 배열로 대역하므로, 이 칸의 값 규칙은 여기서 본다 — 조회 실패와
- * 읽을 수 없는 값을 0 으로 쓰지 않는다(DEC-OPS-100). 노출 술어가 로그인 주체를 보므로 통계 조회 권한을 가진 주체를 대역한다.
+ * 읽을 수 없는 값을 0 으로 쓰지 않는다. 노출 술어가 로그인 주체를 보므로 통계 조회 권한을 가진 주체를 대역한다.
  */
 const auth = vi.hoisted(() => ({ user: { permissions: ['STATS_ADMIN_READ'], authorizationVersion: 'test' } as unknown }));
 vi.mock('@/contexts/AuthContext', async (importOriginal) => ({

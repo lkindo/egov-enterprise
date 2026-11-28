@@ -44,7 +44,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 표준화 적재가 대상 표준을 조용히 깨지 않는지 보는 live 계약 검증(DEC-OPS-307).
+ * 표준화 적재가 대상 표준을 조용히 깨지 않는지 보는 live 계약 검증.
  *
  * <p>fixture 는 information_schema 행과 승인 inventory 의 JDBC 컬럼 선언을 그대로 흉내 낸다.
  * 각 위반은 오류 메시지의 문구까지 단언한다 — 다른 이유로 실패해도 통과하는 거짓 red 를 막기 위해서다.
@@ -313,7 +313,7 @@ class TargetStandardValidatorTest {
             assertThat(errors(spec(unregistered), target)).isEmpty();
             assertThat(errors(spec(builtinDate), target)).singleElement().asString().contains("값 DATE");
             assertThat(errors(spec(builtinTimestamp), target)).singleElement().asString().contains("값 TIMESTAMP");
-            // date-truncate 는 날짜를 낸다(DEC-OPS-309) — 문자열 컬럼에 쓰면 종류가 다르다.
+            // date-truncate 는 날짜를 낸다 — 문자열 컬럼에 쓰면 종류가 다르다.
             assertThat(errors(spec(builtinTruncate), target)).singleElement().asString().contains("값 DATE");
         }
 

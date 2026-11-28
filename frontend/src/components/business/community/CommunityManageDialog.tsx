@@ -64,14 +64,14 @@ interface CommunityManageDialogProps {
 /**
  * 🏘 커뮤니티 관리 다이얼로그 — 지식 허브 커뮤니티 탭의 관리자 액션.
  *
- * [2026-09-06 DEC-OPS-037] 관리자 CRUD API(/admin/content/community)와 프런트 서비스 메서드는 있었는데 호출부가
+ * 관리자 CRUD API(/admin/content/community)와 프런트 서비스 메서드는 있었는데 호출부가
  * 0건이라 커뮤니티 생성이 시드에 의존했다(감사 D07-01). 여기서 생성·수정·폐쇄를 배선한다.
  *
  * 서버의 DELETE 는 물리 삭제가 아니라 `useYn='N'` 논리 삭제다(Community.delete). 그래서 화면 동사는 '삭제' 가
  * 아니라 **'폐쇄'** 이고, 폐쇄된 커뮤니티는 이 목록에 '사용 안 함' 으로 남아 수정에서 다시 열 수 있다 —
  * 화면이 없는 일(영구 삭제)을 약속하지 않는다.
  *
- * [2026-09-06 DEC-OPS-043] 행마다 '회원' 버튼으로 {@link CommunityMembersPanel} 을 연다 — 가입 신청 승인·반려와
+ * 행마다 '회원' 버튼으로 {@link CommunityMembersPanel} 을 연다 — 가입 신청 승인·반려와
  * 회원 목록(GAP-CMTY-001 의 dead write 를 읽는 첫 화면). 패널이 열린 동안 목록·폼은 감추고 footer 는 돌아가기만 둔다.
  */
 export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialogProps) {
@@ -99,7 +99,7 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
     queryFn: () => communityAdminService.getCommunityList({ page, size: PAGE_SIZE }),
     enabled: isOpen,
   });
-  // 템플릿은 커뮤니티의 선택 연동이다(DEC-OPS-280). 후보는 커뮤니티 API 로 받는다 — 템플릿 관리 API 를 직접 부르면 템플릿이
+  // 템플릿은 커뮤니티의 선택 연동이다. 후보는 커뮤니티 API 로 받는다 — 템플릿 관리 API 를 직접 부르면 템플릿이
   // 빠진 구성에서 없는 API 를 부른다. 템플릿 기능이 없으면(available=false) 칸을 그리지 않고 편집 대상의 기존 값을 그대로 보낸다.
   // 템플릿 조회 권한이 없으면(403) 종전처럼 '템플릿 없음'과 기존 선택만 남는다.
   const { data: templateOptions } = useQuery({

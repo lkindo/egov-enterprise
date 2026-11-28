@@ -68,7 +68,7 @@ class SqlServerValueTypesIntegrationTest extends SqlServerPostgresTestSupport {
         assertThat(results).singleElement().satisfies(result -> {
             assertThat(result.read()).isEqualTo(2);
             assertThat(result.written()).isZero();
-            // [2026-10-13 DEC-OPS-309] 첫 실패 행에서 chunk 를 쓰지 않고 멈추므로 오류는 하나다.
+            // 첫 실패 행에서 chunk 를 쓰지 않고 멈추므로 오류는 하나다.
             assertThat(result.errors()).singleElement().asString()
                     .contains("ROW_TRANSFORM_FAILED", "row=1").doesNotContain(overflow.toPlainString(), fractional.toPlainString());
         });

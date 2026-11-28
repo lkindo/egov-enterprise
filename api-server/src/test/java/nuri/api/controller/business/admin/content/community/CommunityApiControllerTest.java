@@ -157,7 +157,7 @@ class CommunityApiControllerTest {
                 .andExpect(jsonPath("$.success").value(true));
     }
 
-    // ─── 멤버십 (2026-09-06 DEC-OPS-043) ────────────────────────────────────────────────────────
+    // ─── 멤버십 ────────────────────────────────────────────────────────
 
     @Test
     @DisplayName("회원·가입 신청 목록 — status 는 enum 이름으로 받아 서비스에 그대로 넘긴다")
@@ -237,7 +237,7 @@ class CommunityApiControllerTest {
                 .andExpect(jsonPath("$.success").value(true));
     }
 
-    /** [DEC-OPS-280] 템플릿 후보는 커뮤니티 API 가 준다 — 템플릿 기능이 없으면 available=false 와 빈 목록이다. */
+    /** 템플릿 후보는 커뮤니티 API 가 준다 — 템플릿 기능이 없으면 available=false 와 빈 목록이다. */
     @Test
     @DisplayName("템플릿 후보를 커뮤니티 API 로 준다")
     void getTemplateOptions() throws Exception {

@@ -25,7 +25,7 @@ import java.util.stream.Collectors;
 /**
  * 템플릿 정보 서비스.
  *
- * <p>커뮤니티가 쓰는 템플릿 배정 포트({@link TemplateAssignmentPolicy})도 이 서비스가 구현한다(DEC-OPS-280). 종전에는 템플릿
+ * <p>커뮤니티가 쓰는 템플릿 배정 포트({@link TemplateAssignmentPolicy})도 이 서비스가 구현한다. 종전에는 템플릿
  * 디렉터리의 별도 구현을 커뮤니티 지원 파일로 묶어 커뮤니티가 템플릿 기능을 늘 끌어왔다. 이제 템플릿 기능이 빠지면 구현도
  * 함께 빠지고 커뮤니티는 포트가 없는 것으로 판정한다. 템플릿만 고른 구성에서도 이 서비스는 템플릿 API 가 쓰므로 소비자 없는
  * 구현이 남지 않는다.
@@ -96,7 +96,7 @@ public class TmplatInfoService extends BaseAbstractService implements TemplateAs
         templateRepository.insert(templateDto.toEntity());
     }
 
-    /** 템플릿 수정 — ID 는 바꾸지 않는다(2026-09-05 DEC-OPS-036 — 종전에는 등록·조회만 가능했다, 감사 D11-02). */
+    /** 템플릿 수정 — ID 는 바꾸지 않는다(종전에는 등록·조회만 가능했다, 감사 D11-02). */
     @Transactional
     public TemplateDto updateTmplatInfo(String tmplatId, TemplateDto templateDto) {
         SecurityUtil.assertPermission("TEMPLATE_UPDATE");

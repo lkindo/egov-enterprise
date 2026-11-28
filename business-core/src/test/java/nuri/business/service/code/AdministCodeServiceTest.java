@@ -257,7 +257,7 @@ class AdministCodeServiceTest {
      * 상위 행정구역 지정의 무결성. [2026-09-17]
      *
      * <p>{@code tb_admdst_cd} 에는 자기참조 FK 가 없어 DB 가 아무것도 막지 않는다. 삭제 방향은
-     * 하위 코드 가드가 닫았지만(DEC-OPS-061) 쓰기 방향은 통째로 열려 있었다 — 존재하지 않는 상위,
+     * 하위 코드 가드가 닫았지만 쓰기 방향은 통째로 열려 있었다 — 존재하지 않는 상위,
      * 자기 자신, 순환 중 어느 것도 거부되지 않았다.
      *
      * <p>분기마다 부정 테스트를 두는 이유는 이 클래스가 CI 뮤테이션 하드 게이트 범위이기 때문이다.
@@ -288,7 +288,7 @@ class AdministCodeServiceTest {
                 () -> administCodeService.createAdministCode(dto("1111000000", "2200000000"), "admin"));
         assertThat(cycle.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
 
-        // (라) 대조군 — 빈 값은 최상위다. 시·도 등록을 막으면 안 된다(DEC-OPS-061 이 푼 제약).
+        // (라) 대조군 — 빈 값은 최상위다. 시·도 등록을 막으면 안 된다(상위 코드는 필수가 아니다).
         administCodeService.createAdministCode(dto("1111000000", ""), "admin");
         verify(administCodeRepository).insert(any());
     }

@@ -5,7 +5,7 @@ import { userFacingErrorMessage } from '@/lib/safe-error-log';
 
 /**
  * 에러 객체에서 사용자에게 보여 줄 수 있는 문장만 뽑는다(없으면 undefined — 아래 기본 안내가 말한다).
- * [2026-09-15 DEC-OPS-100] 규칙은 `userFacingErrorMessage` 한 곳이 소유한다: 서버가 준 문구는 그대로,
+ * 규칙은 `userFacingErrorMessage` 한 곳이 소유한다: 서버가 준 문구는 그대로,
  * axios 가 만든 transport 원문(`Network Error` 등)은 버린다.
  */
 function extractErrorMessage(error: unknown): string | undefined {
@@ -32,18 +32,18 @@ export function ErrorStateDisplay({
       aria-live="assertive"
       className={cn("flex flex-col items-center justify-center gap-3 py-8 text-center", className)}
     >
-      {/* palette-frozen: bg-rose-50 bg-rose-900/10 border-rose-100 border-rose-900/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420) */}
+      {/* palette-frozen: bg-rose-50 bg-rose-900/10 border-rose-100 border-rose-900/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
       <div className="w-16 h-16 bg-rose-50 dark:bg-rose-900/10 rounded-full flex items-center justify-center mb-2 relative border-4 border-rose-100 dark:border-rose-900/20 shadow-xl">
-        {/* palette-frozen: text-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420) */}
+        {/* palette-frozen: text-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
         <AlertCircle size={36} className="text-rose-500" aria-hidden="true" />
       </div>
       <div className="space-y-2">
-        {/* palette-frozen: text-rose-900 text-rose-400 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420) */}
+        {/* palette-frozen: text-rose-900 text-rose-400 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
         <p className="text-xl font-bold text-rose-900 dark:text-rose-400 tracking-tighter whitespace-pre-line">데이터를 불러오지 못했습니다</p>
         {detailMessage ? (
-          // palette-frozen: bg-rose-50/50 bg-rose-900/5 border-rose-100 border-rose-900/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420)
+          // palette-frozen: bg-rose-50/50 bg-rose-900/5 border-rose-100 border-rose-900/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
           <div className="p-4 bg-rose-50/50 dark:bg-rose-900/5 rounded-lg border border-rose-100 dark:border-rose-900/20 inline-block">
-            {/* palette-frozen: text-rose-800 text-rose-300 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420) */}
+            {/* palette-frozen: text-rose-800 text-rose-300 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
             <p className="text-xs font-medium text-rose-800 dark:text-rose-300 tracking-tight opacity-80">
               {detailMessage}
             </p>
@@ -89,7 +89,7 @@ export function EmptyStateDisplay({
   message?: string;
   /**
    * 보조 안내 문구. 실패를 암시하지 않는 중립 문구를 유지한다.
-   * [2026-09-15 DEC-OPS-100] 기본값을 두지 않는다. 종전 기본값은 검색이 없는 표에도 "검색 조건을 변경하거나"를 말해
+   * 기본값을 두지 않는다. 종전 기본값은 검색이 없는 표에도 "검색 조건을 변경하거나"를 말해
    * 처음부터 빈 목록을 검색 결과 없음으로 읽히게 했다(first-use-empty). 조건 안내는 조건이 적용된 곳만 넘긴다.
    */
   description?: string;

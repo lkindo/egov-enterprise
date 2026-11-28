@@ -88,7 +88,7 @@ describe('app shell accessibility source contract', () => {
   });
 
   it('넓은 화면 사이드바 접기는 그리기 전에 복원되고 CSS 로만 상자를 띠로 줄이며 사이드바는 셸과 함께 온다', () => {
-    // [2026-10-05 DEC-OPS-228] 접힘의 화면 표현은 전부 CSS 다 — JS 로 aside 를 언마운트하거나 뷰포트를 재지 않는다(ADR-0006).
+    // 접힘의 화면 표현은 전부 CSS 다 — JS 로 aside 를 언마운트하거나 뷰포트를 재지 않는다(ADR-0006).
     //   ① 복원 스크립트는 요청 nonce 를 달고 본문(ThemeProvider)보다 먼저 실행돼야 첫 화면이 펼쳤다가 접히지 않는다.
     //   ② 접힘 규칙은 lg 이상 미디어쿼리 안에만 있다 — lg 미만 서랍형 사이드바는 이 표지와 무관해야 한다.
     //   ③ 머리글·사이드바는 따로 Suspense 자리표시를 두지 않고 셸과 함께 온다(2026-10-21 GAP-FE-003) — 따로 스트리밍하면 늦게
@@ -147,7 +147,7 @@ describe('app shell accessibility source contract', () => {
   });
 
   it('접기·펼치기 단추는 사이드바 경계선의 하나뿐이고, 사이드바 상자 안·내용 컨테이너 밖에 늘 있다', () => {
-    // [2026-10-05 DEC-OPS-228] 사용자 결정 — 머리글 로고 옆 아이콘·사이드바 맨 위 글자 단추·접힘 막대를 걷고 경계선의 원형
+    // 사용자 결정 — 머리글 로고 옆 아이콘·사이드바 맨 위 글자 단추·접힘 막대를 걷고 경계선의 원형
     //   아이콘 단추 하나만 남긴다.
     //   ① 단추는 사이드바 상자(aside '주 메뉴', 랜드마크) 안에서 안쪽 내용 컨테이너보다 앞·밖에 그린다 — 접어도 사라지지 않는다.
     //   ② 머리글에는 접기 단추가 없다(같은 기능의 단추가 둘이 되지 않는다). '메뉴 보기'가 접힌 사이드바를 펴는 일은 남는다.
@@ -290,7 +290,7 @@ describe('app shell accessibility source contract', () => {
       // 제목 소유 계약은 아래 '모달 이행' 검사로 옮겼다(지운 것이 아니다).
       ['admin', 'community', 'boards', 'select-board-list', 'BoardListClient.tsx'],
       ['admin', 'survey', 'manage', '[id]', 'SurveyManageDetailClient.tsx'],
-      // [2026-11-08 DEC-OPS-404] 공통코드 하위 화면(CommonCodeCodesClient)은 서버 리다이렉트로 바꿨다 — 아래 '정본 통합' 검사로 옮겼다.
+      // 공통코드 하위 화면(CommonCodeCodesClient)은 서버 리다이렉트로 바꿨다 — 아래 '정본 통합' 검사로 옮겼다.
       ['smart-toolkit', 'dept-job', 'create', 'DeptJobCreateClient.tsx'],
       ['smart-toolkit', 'dept-job', '[id]', 'DeptJobDetailClient.tsx'],
       ['smart-toolkit', 'schedule', 'dept', 'ScheduleDeptClient.tsx'],
@@ -312,7 +312,7 @@ describe('app shell accessibility source contract', () => {
   });
 
   /*
-    [2026-09-12 §A3-1 · DEC-OPS-079] 스크랩 등록·수정과 설문 등록은 전용 페이지를 떠나 목록 위
+    [§A3-1] 스크랩 등록·수정과 설문 등록은 전용 페이지를 떠나 목록 위
     모달로 이행했다. 제목 계약은 사라진 것이 아니라 **소유자가 옮겨 갔다** — 라우트에는 redirect 만
     남고, 제목은 `StandardModal` 의 `title`(Radix `DialogTitle`)이 갖는다. 두 축을 함께 고정하지
     않으면 "페이지가 없어졌으니 제목 검사도 지운다" 가 되어 신호가 조용히 줄어든다(H2).
@@ -352,7 +352,7 @@ describe('app shell accessibility source contract', () => {
     }
   });
 
-  // [2026-11-08 DEC-OPS-404] 정본으로 통합한 옛 화면은 서버 리다이렉트만 남긴다 — 제목은 정본 화면이 갖는다.
+  // 정본으로 통합한 옛 화면은 서버 리다이렉트만 남긴다 — 제목은 정본 화면이 갖는다.
   //   종전에는 클라이언트 화면이 sr-only 제목을 그린 뒤 router.replace 로 넘겼다.
   it('정본으로 통합한 공통코드 하위 화면은 서버 리다이렉트만 남긴다', () => {
     for (const pathParts of presentParts([['admin', 'system', 'common-code', 'codes', 'page.tsx']])) {
@@ -473,7 +473,7 @@ describe('app shell accessibility source contract', () => {
       ['admin', 'help', 'page.tsx'],
       ['admin', 'help', 'faq', 'page.tsx'],
       ['admin', 'help', 'qna', 'page.tsx'],
-      // [2026-09-06 DEC-OPS-038] admin/notifications/page.tsx 는 목록에서 뺐다 — ?view= 상태가 사라져 useSearchParams 도
+      // admin/notifications/page.tsx 는 목록에서 뺐다 — ?view= 상태가 사라져 useSearchParams 도
       //   route-local Suspense 도 없어졌고, h1 은 PageHeader 가 최종 화면에서 그린다(fallback 자체가 존재하지 않는다).
       ['admin', 'operation', 'events', 'page.tsx'],
       ['admin', 'operation', 'external-hr', 'page.tsx'],
@@ -485,7 +485,7 @@ describe('app shell accessibility source contract', () => {
       //   route-local fallback 이 없다(감사 타임라인 화면 코드를 지웠다 — next.config 리다이렉트가 처음부터 그 화면을 가리고 있었다).
       ['admin', 'system', 'banner', 'page.tsx'],
       ['admin', 'system', 'common-code', 'page.tsx'],
-      // [2026-09-06 DEC-OPS-040] admin/system/ism/page.tsx 는 /approvals 로의 page-redirect 가 되어 route-local fallback 이 없다.
+      // admin/system/ism/page.tsx 는 /approvals 로의 page-redirect 가 되어 route-local fallback 이 없다.
       ['admin', 'system', 'logs', 'page.tsx'],
       ['admin', 'system', 'logs', 'login', 'page.tsx'],
       ['admin', 'system', 'logs', 'privacy', 'page.tsx'],

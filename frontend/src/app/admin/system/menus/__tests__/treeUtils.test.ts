@@ -42,7 +42,7 @@ describe('menu treeUtils', () => {
 
   /*
     [2026-10-07] 구 트리 끌기 헬퍼(buildTree·removeItem·insertItem·getProjection)와 그 계약을 걷었다.
-    DEC-OPS-209 보드 재작성 뒤 끌기·놓을 곳 판정은 menuBoardModel 과 menuDraft(moveBlock·placementProblem)가
+    메뉴 보드 재작성 뒤 끌기·놓을 곳 판정은 menuBoardModel 과 menuDraft(moveBlock·placementProblem)가
     맡고 menuBoardModel.test.ts·menuDraft.test.ts 가 검증한다.
   */
 

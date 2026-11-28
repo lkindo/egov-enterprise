@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * <p>[왜 필요한가] 새 설정은 {@code NOT NULL DEFAULT} 컬럼이라, 이미 있는 게시판과 이 컬럼을 모르는 이전 앱의 INSERT 가 모두
  * 지금 동작을 뜻하는 기본값으로 채워져야 Expand 로서 안전하다. 허용값 밖의 값은 CHECK 가 막아야 하고, 컬럼 이름의 표준 용어는
- * 같은 마이그레이션이 정확히 한 건 등록해야 한다(DB 헌법 제9조, 승인 목록의 신규 용어 6건 — DEC-OPS-379).
+ * 같은 마이그레이션이 정확히 한 건 등록해야 한다(DB 헌법 제9조, ADR-0040 결정 6 의 신규 용어 6건).
  *
  * <p>[왜 별도 클래스인가] V2 체인의 이력 검증이다. 투영본은 V2 체인을 V1 번들로 바꾸므로 생성기가
  * {@code *MigrationIntegrationTest} 를 제거한다.

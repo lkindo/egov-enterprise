@@ -275,7 +275,7 @@ class ExternalHrApiControllerTest extends ControllerTestSupport {
         nuri.security.support.MethodPermissionContract.assertOperation(handler, "EXT_HR_CREATE", false);
     }
 
-    // [2026-09-05 DEC-OPS-036] 수정·삭제 경로(복합키는 경로에 둘 다 싣는다).
+    // 수정·삭제 경로(복합키는 경로에 둘 다 싣는다).
     @Test
     @WithMockCustomUser(username = "admin", esntlId = "admin", role = "ADMIN")
     @DisplayName("외부인사를 수정한다 — 경로의 복합키와 본문을 그대로 서비스에 위임한다")

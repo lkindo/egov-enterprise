@@ -1,11 +1,11 @@
 # ADR-0018: 기술 계약·정기 검토·기관 도입 승인 분리
 
 - 상태: Accepted
-- 후속 결정: 결정 7의 '세 프로필' 산출물 검증과 결정 8의 '원본 pack 계약' 모집단은 시작 구성과 기능 소유(`config/modules`)로 바뀌었다 — [ADR-0028](ADR-0028-presets-are-named-domain-lists.md), [DEC-OPS-289](../../archived/operational-decisions-history.md#dec-ops-289)·[291](../../archived/operational-decisions-history.md#dec-ops-291)·[295](../../archived/operational-decisions-history.md#dec-ops-295). 생성 후 기술 게이트와 명시 소유권 원칙은 유지한다. 아래 본문은 당시 승인 기록이다.
+- 후속 결정: 결정 7의 '세 프로필' 산출물 검증과 결정 8의 '원본 pack 계약' 모집단은 시작 구성과 기능 소유(`config/modules`)로 바뀌었다 — [ADR-0028](ADR-0028-presets-are-named-domain-lists.md), [재사용 가이드 §2](../../03-guides/reusable-base-guide.md#2-프로필). 생성 후 기술 게이트와 명시 소유권 원칙은 유지한다. 아래 본문은 당시 승인 기록이다.
 - 결정일: 2026-09-14
 - 승인 근거: 사용자가 재사용 프레임워크와 레거시 이관 도구의 장기 사용을 위해 제시된 “D + E, 이후 F 확대”를 명시 승인했다. 후속 정합 감사에서 확인한 산출물 하네스·원장·메모리·실행 경계의 권장 수정 순서도 승인했다.
 - 범위: URL-state, route capabilities, UI quality, KRDS 매핑, 화면 용어·E2E duration profile의 일반 최신성, 프로필별 산출물 검증과 원장·메모리 투영, 온라인 제품·독립 migration-tool의 기관 도입·실행 검증.
-- 대체: DEC-OPS-027 ③과 KRDS 매핑·화면 용어 계약의 review 기한을 실시간 시계에 결속한 규칙의 **일반 검토 일정 경과를 기술 CI 실패로 처리하는 부분**, UI quality의 같은 달력 기반 차단. 원래 결정의 다른 통제와 승인 이력은 유지한다.
+- 대체: route capabilities·URL-state census 의 reviewBy 와 KRDS 매핑·화면 용어 계약의 review 기한을 실시간 시계에 결속한 규칙의 **일반 검토 일정 경과를 기술 CI 실패로 처리하는 부분**, UI quality의 같은 달력 기반 차단. 원래 결정의 다른 통제와 승인 이력은 유지한다.
 - 관계: [ADR-0007](ADR-0007-reference-default-ia-approval.md)의 참조 구현과 기관 검증 분리를 구체화한다. [ADR-0009](ADR-0009-controlled-url-search-state.md)의 검색 범위·잔여 위험, [ADR-0008](ADR-0008-multi-source-approved-migration-workflow.md)의 이관 쓰기 승인·무결성 계약은 유지한다.
 
 ## 배경과 선택지

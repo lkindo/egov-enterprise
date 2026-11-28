@@ -50,7 +50,7 @@ import { canPermission } from '@/lib/auth/permissions';
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 페이지 하나만 읽는다.
  *
  * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다(DEC-OPS-029 Q2). 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
+ * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
  * 빠뜨리면 이동 시 조용히 사라진다.
  */
 const LIST_PARAM_KEYS = ['page'] as const;
@@ -87,7 +87,7 @@ export const externalHrSchema = ExternalHrDtoRequestSchema.extend({
 /**
  * 수정 폼 — 등록 규칙을 그대로 강제하지 않는다.
  *
- * [2026-09-06 DEC-OPS-045] 종전에는 등록·수정이 같은 스키마 하나를 썼다. 그런데 성명·소속기관·지역번호·
+ * 종전에는 등록·수정이 같은 스키마 하나를 썼다. 그런데 성명·소속기관·지역번호·
  * 국번·종번·이메일·생년월일 7개는 <b>서버 어디에도 필수가 아니다</b> — 요청 DTO 에 `@NotBlank` 가 없고,
  * 엔티티에 `nullable = false` 가 없으며, 물리 컬럼도 NULL 을 받는다. 즉 화면이 서버에 없는 규칙을 스스로
  * 만들어 강제하고 있었고, 그 결과 API·이관으로 최소 필드만 들어온 행은 <b>이름 오타 하나를 고치려 해도
@@ -192,13 +192,13 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   const confirm = useConfirm();
   /**
    * 수정 대상. null 이면 등록 모달이다.
-   * [2026-09-05 DEC-OPS-036] 종전에는 등록만 되고 고칠 수 없었다(감사 D11-01) — 같은 폼을 두 모드로 쓴다.
+   * 종전에는 등록만 되고 고칠 수 없었다(감사 D11-01) — 같은 폼을 두 모드로 쓴다.
    * 식별자(소속 행사·외부인사 ID)는 복합키라 수정 모드에서 잠근다.
    */
   const [editing, setEditing] = useState<ExternalHr | null>(null);
   const deleteFlight = useSingleFlight<string>();
 
-  // 등록·수정이 요구하는 것이 다르므로 모드에 맞는 스키마를 준다(DEC-OPS-045).
+  // 등록·수정이 요구하는 것이 다르므로 모드에 맞는 스키마를 준다.
   const form = useAppForm(editing ? externalHrEditSchema : externalHrSchema, {
     defaultValues: EMPTY_FORM,
   });

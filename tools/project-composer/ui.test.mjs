@@ -345,7 +345,7 @@ test('automatic inclusions from the real catalog show a chain, a user sentence, 
   await expect(summary).toBeFocused();
   await board.getByText('개발자 근거').click();
   await expect(board.locator('code', { hasText: 'nuri/business/domain/scrap/Scrap.java' })).toBeVisible();
-  // 스크랩 → 게시판은 코드 참조로만 남는다. 생성 묶음 선언(게시판 묶음의 스크랩)은 간선 제거(DEC-OPS-272)에서 걷었다.
+  // 스크랩 → 게시판은 코드 참조로만 남는다. 생성 묶음 선언(게시판 묶음의 스크랩)은 간선 제거에서 걷었다.
   await expect(board).toContainText('코드 참조');
   await expect(board).not.toContainText('생성 묶음 선언');
   // 요약은 생성 중 잠기는 구성 영역 밖에 있다. 생성이 도는 동안 해제 버튼도 잠기고, 끝나면 다시 풀린다.
@@ -458,7 +458,7 @@ test('automatic cards stay reachable by keyboard, open their reason when pressed
   await expect(page.locator('#plan-status')).toContainText('해제로 함께 포함되던 기능');
   await expect(page.locator('#plan-status')).toContainText('게시판·지식');
   // 시작 구성을 고르면 그 구성 이름으로 말한다. 새 구성이 직접 포함하는 기능(게시판·댓글)은 '빠졌다' 고 말하지 않는다.
-  //   커뮤니티는 게시판·댓글을, 포상은 약식 전자결재를 끌어오고, 협업 기본에는 약식 전자결재만 없다(템플릿은 DEC-OPS-280 뒤 선택 연동이다).
+  //   커뮤니티는 게시판·댓글을, 포상은 약식 전자결재를 끌어오고, 협업 기본에는 약식 전자결재만 없다(템플릿은 선택 연동이다).
   await page.locator('#capability-community').focus();
   await page.keyboard.press('Space');
   await expect(page.locator('#plan-status')).toContainText('커뮤니티 선택으로');

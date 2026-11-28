@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
  * <p>[왜 콘텐츠 페이지 시험 디렉터리인가] 판정 SQL 은 business-core 에 있지만 관리 열람 권한({@link PermissionCodes#CMS_ADMIN_READ})은
  * 콘텐츠 페이지 기능 소유다. 생성기는 구성마다 권한 코드 상수를 다시 만들고 원장에 없는 코드는 늘 거부하므로, 콘텐츠 페이지가 빠진
  * 생성물에서는 이 단언이 제품 결함 없이 붉었다(T2, 2026-10-23~). 그 구성에서는 CMS 참조원을 등록하는 기여자도 없어 이 분기에 닿지
- * 않는다. 그래서 기능과 함께 빠지는 이 디렉터리로 옮겼다(DEC-OPS-257 ①). 권한을 보지 않는 CMS 단언
+ * 않는다. 그래서 기능과 함께 빠지는 이 디렉터리로 옮겼다. 권한을 보지 않는 CMS 단언
  * ({@code cmsImageInCurrentRevisionIsShared})은 business-core 의 {@code JdbcAttachmentReferenceResolverTest} 에 남는다.
  */
 @DisplayName("JdbcAttachmentReferenceResolver — 콘텐츠 페이지 이미지의 관리 열람")

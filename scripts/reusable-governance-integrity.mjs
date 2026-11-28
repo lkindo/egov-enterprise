@@ -178,7 +178,7 @@ export function inspectReusableGovernance(root = ROOT, { requireLock = true, ado
         'Composition catalog differs from upstream permission snapshot');
       for (const key of ['catalogHash', 'recipeHash', 'compositionHash']) check(metadata.composition[key] === composition[key], `Composition ${key} mismatch`);
     } else {
-      // 프리셋도 구성 경로로 생성한다(DEC-OPS-239). 구성 스냅숏이 없으면 어느 프로필이든 출처를 증명할 수 없다.
+      // 프리셋도 구성 경로로 생성한다. 구성 스냅숏이 없으면 어느 프로필이든 출처를 증명할 수 없다.
       check(false, 'Generated projection requires a resolved composition snapshot');
     }
     // 활성 구성은 매니페스트 v2 의 표지(presets.json 의 active)이고, 표지·구조가 구성과 맞는지 본다. 생성물 표지 판정이 실패하면

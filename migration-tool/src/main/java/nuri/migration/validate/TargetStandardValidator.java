@@ -38,7 +38,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 표준화 적재가 대상 표준을 조용히 깨지 않는지 live 대상 계약으로 검증한다(DEC-OPS-307).
+ * 표준화 적재가 대상 표준을 조용히 깨지 않는지 live 대상 계약으로 검증한다.
  *
  * <ul>
  *   <li>타깃 컬럼의 live 타입·길이·정밀도와 매핑이 만드는 값의 타입·선언 길이를 대조한다.</li>
@@ -55,7 +55,7 @@ import java.util.regex.Pattern;
  *   <li>[ADR-0029 L3b] 문자 소스를 type decimal·numeric 으로 바꾸는 컬럼은 선언 정밀도를 알 수 없어도 정적으로 막지
  *       않고 행마다 값 한계 가드({@link TargetValueGuard})로 판정한다({@link #rowGuards}). isolate 를 선언한 컬럼도
  *       같은 가드를 받는다. 그 밖의 정밀도·길이 판정은 그대로 정적이다.</li>
- *   <li>[DEC-OPS-322] 원장이 LENGTH_EXCEEDED·PRECISION_EXCEEDED 를 승인한 isolate 컬럼은 그 코드의 선언 길이·정밀도
+ *   <li>[ADR-0029 L3e] 원장이 LENGTH_EXCEEDED·PRECISION_EXCEEDED 를 승인한 isolate 컬럼은 그 코드의 선언 길이·정밀도
  *       정적 판정을 값 한계 가드로 옮긴다 — 소스 선언이 대상보다 길거나 모르는 컬럼도 상한 안의 행을 격리하고, 넘으면
  *       멈춘다. 가드가 길이를 재지 않는 값 종류(날짜·UUID 등)와 그 코드를 승인하지 않은 컬럼은 그대로 정적이다.</li>
  * </ul>
@@ -72,7 +72,7 @@ public final class TargetStandardValidator {
     /** 내장 {@code upper} 를 거친 원천 Boolean 의 codemap 대조 키. */
     private static final Set<String> UPPER_BOOLEAN_CODES = Set.of("TRUE", "FALSE");
     /**
-     * 시간대가 있는 소스 값을 옮기는 길 — 시간대 있는 컬럼뿐이다. 원장 load 는 내장 변환기만 받아(ADR-0029 L3a-2, DEC-OPS-317)
+     * 시간대가 있는 소스 값을 옮기는 길 — 시간대 있는 컬럼뿐이다. 원장 load 는 내장 변환기만 받아(ADR-0029 L3a-2)
      * 시간대를 정하는 프로젝트 변환기는 승인 workflow 에서 쓸 수 없고, 그 일을 하는 내장 변환기는 아직 없다.
      */
     private static final String ZONED_ESCAPE = "그대로 시간대 있는 컬럼(timestamptz·timetz)에 옮기세요(시간대를 정하는"
@@ -216,7 +216,7 @@ public final class TargetStandardValidator {
             checkBooleanCodemap(mapping, codemap, sourceLocation, errors);
         }
         if (mapping.encrypt() != null) {
-            // [DEC-OPS-308] 숫자·날짜를 문자열로 바꾸면 앞자리 0·표기가 달라져 다른 값이 암호화된다. 내장 변환기는
+            // 숫자·날짜를 문자열로 바꾸면 앞자리 0·표기가 달라져 다른 값이 암호화된다. 내장 변환기는
             //   toString 으로 바꾸므로 정규화가 아니다 — 정규화는 내장이 아닌 변환기로 선언한다(그때는 위에서 exempt).
             if (value.family() != Family.TEXT || sourceFamily != Family.TEXT) {
                 errors.add("암호화 컬럼은 문자열 소스 값만 암호화합니다 — 숫자·날짜는 앞자리 0·표기가 바뀌므로"
@@ -233,7 +233,7 @@ public final class TargetStandardValidator {
         }
         TargetLimit physical = TargetLimit.physical(column);
         // [ADR-0029 L3b] 문자 소스 → decimal·numeric 의 정밀도는 행마다 값 한계 가드가 판정한다(rowGuards).
-        // [DEC-OPS-322] 원장이 LENGTH_EXCEEDED·PRECISION_EXCEEDED 를 승인한 isolate 컬럼은 선언 길이·정밀도 판정을 통째로
+        // [ADR-0029 L3e] 원장이 LENGTH_EXCEEDED·PRECISION_EXCEEDED 를 승인한 isolate 컬럼은 선언 길이·정밀도 판정을 통째로
         //   값 한계 가드로 옮긴다 — 상한 안의 행만 격리하고 넘으면 멈춘다(fail-closed). 승인하지 않은 컬럼은 그대로 정적이다.
         RowJudged rowJudged = new RowJudged(rowJudgedPrecision(spec, mapping, source, sourceProduct),
                 lengthToRowGuard(mapping, value), precisionToRowGuard(mapping, value));
@@ -450,14 +450,14 @@ public final class TargetStandardValidator {
 
     /**
      * 정적 판정 가운데 행마다 값 한계 가드로 옮긴 몫. {@code unknownPrecision} 은 선언 정밀도를 모르는 것만(ADR-0029 L3b),
-     * {@code length}·{@code precision} 은 선언 길이·정밀도 판정 전부다(DEC-OPS-322).
+     * {@code length}·{@code precision} 은 선언 길이·정밀도 판정 전부다(ADR-0029 L3e).
      */
     private record RowJudged(boolean unknownPrecision, boolean length, boolean precision) {
         static final RowJudged NONE = new RowJudged(false, false, false);
     }
 
     /**
-     * [DEC-OPS-322] 원장이 LENGTH_EXCEEDED 를 승인한 isolate 컬럼인가 — 그 컬럼의 선언 길이 판정을 값 한계 가드로 옮긴다.
+     * [ADR-0029 L3e] 원장이 LENGTH_EXCEEDED 를 승인한 isolate 컬럼인가 — 그 컬럼의 선언 길이 판정을 값 한계 가드로 옮긴다.
      * 가드가 길이를 재는 값(문자·정확한 수)만 옮긴다. 날짜·UUID 처럼 가드가 길이를 재지 않는 값은 정적 판정을 그대로 받는다
      * — 옮기면 판정 없이 쓰기 단계까지 간다.
      */
@@ -466,7 +466,7 @@ public final class TargetStandardValidator {
                 && (value.family() == Family.TEXT || value.isExactNumeric());
     }
 
-    /** [DEC-OPS-322] 원장이 PRECISION_EXCEEDED 를 승인한 isolate 컬럼의 정확한 수인가 — 정밀도 판정을 값 한계 가드로 옮긴다. */
+    /** [ADR-0029 L3e] 원장이 PRECISION_EXCEEDED 를 승인한 isolate 컬럼의 정확한 수인가 — 정밀도 판정을 값 한계 가드로 옮긴다. */
     private static boolean precisionToRowGuard(ColumnMapping mapping, TargetValueDomain value) {
         return approvesIsolation(mapping, TargetValueGuard.Violation.PRECISION_EXCEEDED) && value.isExactNumeric();
     }
@@ -617,7 +617,7 @@ public final class TargetStandardValidator {
         return parent == null ? null : generatedIdLength(parent);
     }
 
-    /** 표준 ID 길이를 물리 컬럼과, 사전이 있으면 표준 도메인 중 좁은 쪽과 대조한다(DEC-OPS-307 ②). */
+    /** 표준 ID 길이를 물리 컬럼과, 사전이 있으면 표준 도메인 중 좁은 쪽과 대조한다. */
     private static void checkGeneratedId(TableMapping table, ColumnContract column, long length,
                                          boolean standardPresent, List<String> errors) {
         String location = location(table, column.name());

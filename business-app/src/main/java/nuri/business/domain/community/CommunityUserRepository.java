@@ -19,7 +19,7 @@ public interface CommunityUserRepository
 
     List<CommunityUser> findByIdCmntySn(Long cmntySn);
 
-    // [2026-09-06 DEC-OPS-043] 관리자 회원·가입 신청 목록. 정렬은 서비스가 Pageable 로 넘긴다.
+    // 관리자 회원·가입 신청 목록. 정렬은 서비스가 Pageable 로 넘긴다.
     Page<CommunityUser> findByIdCmntySn(Long cmntySn, Pageable pageable);
 
     Page<CommunityUser> findByIdCmntySnAndMbrSttsCd(Long cmntySn, String mbrSttsCd, Pageable pageable);

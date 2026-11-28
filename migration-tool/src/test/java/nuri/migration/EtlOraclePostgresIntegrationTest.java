@@ -47,7 +47,7 @@ class EtlOraclePostgresIntegrationTest extends OraclePostgresTestSupport {
         var partial = execute(mapping, MigrationMode.COMMIT);
         assertThat(verifier.verify(mapping, partial, target).ok()).isFalse();
         assertThat(partial.getFirst().errors()).isNotEmpty();
-        // [DEC-OPS-310] ID 501 이 든 두 번째 chunk(501~1000)는 통째로 롤백하고 run 을 멈춘다. 첫 chunk 만 남는다.
+        // ID 501 이 든 두 번째 chunk(501~1000)는 통째로 롤백하고 run 을 멈춘다. 첫 chunk 만 남는다.
         long durable = target.queryForObject("SELECT count(*) FROM public.tb_oracle_resume", Long.class);
         assertThat(durable).isEqualTo(500);
         assertThat(partial.getFirst().read()).isEqualTo(1000);
@@ -246,7 +246,7 @@ class EtlOraclePostgresIntegrationTest extends OraclePostgresTestSupport {
         long largeObjectsBefore = largeObjects();
 
         var failed = execute(mapping, MigrationMode.COMMIT);
-        // [DEC-OPS-310] 거부된 행(id=2)이 든 chunk 는 정상 행까지 롤백하고 run 을 멈춘다.
+        // 거부된 행(id=2)이 든 chunk 는 정상 행까지 롤백하고 run 을 멈춘다.
         assertThat(failed.getFirst().written()).isZero();
         assertThat(failed.getFirst().errors()).singleElement().asString()
                 .contains("row=2): ATOMIC_WRITE_FAILED(SQLSTATE=23514)", "이 chunk 는 기록하지 않고 적재를 멈췄습니다");

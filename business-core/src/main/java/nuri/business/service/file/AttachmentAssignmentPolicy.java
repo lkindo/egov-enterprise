@@ -57,7 +57,7 @@ public class AttachmentAssignmentPolicy {
     }
 
     /**
-     * 업무 행을 물리 삭제하고 flush 한 뒤, 다른 업무 참조가 남아 있지 않은 첨부를 수거한다(DEC-OPS-394).
+     * 업무 행을 물리 삭제하고 flush 한 뒤, 다른 업무 참조가 남아 있지 않은 첨부를 수거한다.
      */
     public boolean releaseIfUnreferenced(@Nullable Long atchFileSn) {
         if (atchFileSn == null || fileService == null) {

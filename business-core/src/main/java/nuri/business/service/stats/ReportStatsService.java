@@ -41,7 +41,7 @@ import java.util.TreeMap;
  *   <li>모든 계열은 {@link StatsPoint}({@code yyyy-MM-dd}, 건수)의 날짜 오름차순 목록이다.</li>
  *   <li><b>측정하는 계열</b>(성공 로그인·사용자 활동·게시글 — 쓰는 쪽이 있다)은 기간 안의 날마다 한 칸이고 기록이 없는 날은
  *       0 이다. 오늘(Asia/Seoul) 뒤의 날은 아직 오지 않아 싣지 않는다.</li>
- *   <li><b>쓰는 쪽이 없는 계열</b>(자료 이용)은 빈 날을 채우지 않는다 — 측정하지 않는 값을 0 으로 지어내지 않는다(DEC-OPS-100).</li>
+ *   <li><b>쓰는 쪽이 없는 계열</b>(자료 이용)은 빈 날을 채우지 않는다 — 측정하지 않는 값을 0 으로 지어내지 않는다.</li>
  *   <li>기간을 비우면 오늘까지 최근 1개월이다. 한 번에 {@value #MAX_PERIOD_DAYS}일(시작·종료일 포함)까지 묻고, 넘으면 400 이다.</li>
  * </ul>
  */
@@ -141,7 +141,7 @@ public class ReportStatsService {
      * 날짜별 자료 이용 건수. 기록이 있는 날만 싣는다.
      *
      * <p>빈 날을 0 으로 채우지 않는 것은 의도다 — 자료 이용 기록({@code tb_dta_use_stats})에는 제품 코드가 쓰는 경로가 없어
-     * (writer 0) 어떤 날도 측정되지 않는다. 0 을 채우면 측정하지 않은 값을 0 건으로 말한다(DEC-OPS-100). 화면은 이 계열을
+     * (writer 0) 어떤 날도 측정되지 않는다. 0 을 채우면 측정하지 않은 값을 0 건으로 말한다. 화면은 이 계열을
      * 미수집으로 고지한다(게시판 기여의 uninstrumented). 쓰는 쪽이 생기면 그때 측정하는 계열로 옮긴다.
      */
     public List<StatsPoint> getDtaUseStatsByDate(String fromDate, String toDate) {

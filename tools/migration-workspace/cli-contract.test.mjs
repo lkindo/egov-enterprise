@@ -1,4 +1,4 @@
-// 실행기(engine.mjs)와 실제 migration-tool CLI 의 계약을 Java 소스와 대조한다(DEC-OPS-383).
+// 실행기(engine.mjs)와 실제 migration-tool CLI 의 계약을 Java 소스와 대조한다.
 // - engine 이 만드는 명령·옵션·시스템 속성·값이 WorkflowCliOptions 의 명령별 허용 옵션과 Java 해석 규칙 안에 있는가
 //   (엔진을 가짜 spawn 으로 실제로 돌려 받은 인자로 본다. engine 의 옵션 리터럴 집합과 관측 집합은 정확히 같아야 한다)
 // - engine 이 알아보는 진단 코드가 WorkflowFailureDiagnostic 의 공개 코드와 정확히 같고 화면이 코드마다 안내를 갖는가

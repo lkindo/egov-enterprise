@@ -14,7 +14,7 @@
  * - 만든 컨테이너·볼륨·네트워크는 실행 id 라벨로만 찾고 지운다(`cleanup` 확인이 남은 자원 0 을 본다).
  * - 앱 이미지를 띄우지 않는다. PII 복호화·로그인·화면의 첨부 정합 점검(런북 §3 의 확인 4가지)은 전체 훈련(§5.2)의 몫이다.
  * - 결과 JSON 에는 건수·해시·시간·확인 결과만 담는다. 덤프 값·키·도구의 원문 출력은 담지 않는다(--verbose 는 콘솔에만 쓴다).
- * - 통과는 기관 `backup-recovery` 통제의 승인이 아니다(DEC-OPS-107). 운영 규모·RTO/RPO 는 기관 훈련 기록이 증명한다.
+ * - 통과는 기관 `backup-recovery` 통제의 승인이 아니다. 운영 규모·RTO/RPO 는 기관 훈련 기록이 증명한다.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';

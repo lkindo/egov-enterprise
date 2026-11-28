@@ -348,7 +348,7 @@ public class OnlinePollService {
      * <p>0 은 "아무도 고르지 않았다" 는 사실 주장이라, 은닉을 0 으로 표현하면 화면이
      * 전원 0표라고 <b>거짓말</b>하게 된다(만족도 평균이 '평가 없음'을 0.0 으로 뭉개던
      * GAP-API-001 과 같은 모양). {@code null} 은 "말하지 않았다" 이며, 응답 zod 계약이
-     * non-required 응답 필드를 nullable 로 받는다(DEC-OPS-028).
+     * non-required 응답 필드를 nullable 로 받는다.
      */
     private void maskVoteCounts(List<OnlinePollArticleDto> items) {
         if (items == null) {

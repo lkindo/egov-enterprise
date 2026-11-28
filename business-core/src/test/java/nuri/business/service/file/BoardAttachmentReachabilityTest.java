@@ -14,7 +14,7 @@ import static org.mockito.Mockito.*;
  * Actual reference SQL plus the same community membership port used by board reads.
  *
  * <p>조회 대행 권한(BOARD_READ_ALL)에 기대는 논리 삭제·게시 종료·예약 글 단언은 게시판 소유 권한이라 게시판과 함께 빠지는
- * business-app 의 {@code BoardAttachmentReadAllReachabilityTest} 로 옮겼다(T2 2026-10-23~, DEC-OPS-257 ①). 이 클래스는 권한 원장을
+ * business-app 의 {@code BoardAttachmentReadAllReachabilityTest} 로 옮겼다(T2 2026-10-23~). 이 클래스는 권한 원장을
  * 보지 않는 단언만 둬 모든 생성물에서 그대로 돈다. 그 가운데 권한 없이 보는 게시 기간·사용 여부 경계는 business-core PIT 가 resolver 의
  * 비교 변이를 잡도록 여기에도 둔다(app 시험은 core PIT 에서 돌지 않는다).
  */

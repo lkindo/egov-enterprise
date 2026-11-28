@@ -17,7 +17,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * [2026-09-14 DEC-OPS-094] 비밀번호 변경 전 발급된 access token 거부는 이 어댑터가 변경 시각을 인증 주체에 실어야
+ * 비밀번호 변경 전 발급된 access token 거부는 이 어댑터가 변경 시각을 인증 주체에 실어야
  * 동작한다. 매핑이 빠지면 JwtTokenProvider 의 비교가 늘 "시각 모름" 으로 통과해 기능이 오류 없이 꺼진다.
  */
 class JpaUserAuthAdapterTest {

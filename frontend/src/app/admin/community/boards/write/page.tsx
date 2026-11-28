@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 /**
  * `/admin/community/boards/write` 는 정본 작성 화면(`insert-board-article`)으로 보낸다.
  *
- * [2026-09-05 DEC-OPS-034] 게시글 작성 화면이 셋이었다 — 이 라우트의 `CommunityBoardsWriteClient`
+ * 게시글 작성 화면이 셋이었다 — 이 라우트의 `CommunityBoardsWriteClient`
  * (첨부 0·임시저장 0·편집기 0, multipart `/boards/{bbsId}/posts/with-files`), `[id]` 의 `CommunityBoardsDetailClient`
  * (이름은 Detail 인데 작성 폼, id 미사용), 그리고 정본 `BoardRegistClient`(편집기·임시저장·서버 액션).
  * 어디서 들어왔느냐에 따라 첨부·임시저장이 있거나 없었다. 정본 하나에 첨부(추가·삭제)와 이 화면이

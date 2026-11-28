@@ -7,7 +7,7 @@
  * 공통코드 그룹은 core 소유가 기본이다. 기능 파일의 owns.commonCodeGroups 에 적은 그룹만 그 기능이 선택될 때 싣는다(로더의
  * extras.codeGroupOwners — 11단계 C7 에서 이 모듈의 상수를 걷었다). 소유는 생산 Java 에서 그 그룹을 읽는 파일의 소유 기능과 같아야
  * 한다(reusable-reference-data.test.mjs 가 카탈로그와 같은 소유 판정으로 대조한다).
- * 상세 코드(tb_com_dtl_cd)는 원본도 시드하지 않는다(결재 업무 구분은 기관이 등록한다 — DEC-OPS-030, PD-DB-003).
+ * 상세 코드(tb_com_dtl_cd)는 원본도 시드하지 않는다(결재 업무 구분은 기관이 등록한다 — PD-DB-003).
  */
 export const REFERENCE_SEED_NAME = 'R__seed_reference_data.sql';
 

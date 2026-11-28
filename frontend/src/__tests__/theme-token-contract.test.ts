@@ -12,7 +12,7 @@ const GLOBALS = join(FRONTEND_DIR, 'src', 'app', 'globals.css');
  * 브랜드 프로필 × 컬러 모드 2축 토큰 계약 (ADR-0003 §2, ADR-0006 이후 후속 작업).
  *
  * 시맨틱 이름(--background·--primary·--hub-*·--surface-inverse …)은 3층 토큰 구조의 **2층**이며,
- * 110개 .tsx 소비자와 팔레트 원색 ESLint 규칙(local-theme/enforce-design-tokens — 2026-11-18 DEC-OPS-420 로 종전 색 가드
+ * 110개 .tsx 소비자와 팔레트 원색 ESLint 규칙(local-theme/enforce-design-tokens — 종전 색 가드
  * 2종의 동결표를 합쳤다)이 이 이름에 결속돼 있다.
  * 브랜드 프로필은 그 이름들의 **값만** 갈아끼운다 — 이름을 바꾸는 순간 소비자와 가드가 함께 깨진다.
  *
@@ -153,7 +153,7 @@ describe('브랜드 프로필 토큰 계약', () => {
   });
 
   /**
-   * 밀도 축(data-density) 계약 (D1, DEC-OPS-015 — 사용자 위임 2026-08-23).
+   * 밀도 축(data-density) 계약 (D1 — 사용자 위임 2026-08-23).
    *
    * 밀도는 브랜드 프로필과 **직교**하고 컬러 모드 **불변**인 배포 단위 축이다:
    * comfortable(기본)은 오버라이드가 전혀 없어 프로필 선언값 그대로이고(기본 배포

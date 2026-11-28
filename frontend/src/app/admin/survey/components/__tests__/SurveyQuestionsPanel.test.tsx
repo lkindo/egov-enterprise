@@ -776,7 +776,7 @@ describe('SurveyQuestionsPanel 수정 배선', () => {
 
     ⚠ 서버의 update 는 전부 전체 치환이므로 바꾸는 필드만 보내면 나머지가 null 이 된다.
     아래 단언들은 **바꾸지 않는 필드가 기존 값 그대로 함께 실려 가는지**를 고정한다 —
-    그것이 이 배선의 안전 조건이다(DEC-OPS-045 와 같은 함정).
+    그것이 이 배선의 안전 조건이다(외부인사 수정의 성별·구분 코드 왕복과 같은 함정).
   */
   beforeEach(() => {
     vi.clearAllMocks();
@@ -953,7 +953,7 @@ describe('SurveyQuestionsPanel 전체 치환 왕복의 null 안전', () => {
   /*
     [2026-09-12] 요청·응답 스키마 **방향 비대칭** 회귀 계약.
 
-    DEC-OPS-028 은 응답 방향의 non-required 필드에만 `.nullable()` 을 붙였다. 그래서 같은 필드가
+    생성 계약은 스키마가 명시한 nullable 은 요청·응답 모두 따르고, 선언이 없으면 응답의 선택 필드에만 `null` 을 더 허용한다. 그래서 그런 필드가
     요청에서는 `z.string().optional()`(null 거부), 응답에서는 `.optional().nullable()` 이다.
     화면이 상세·목록에서 읽은 값을 전체 치환 PUT 에 되돌려 싣는 이 저장소의 왕복 패턴은,
     **그 값이 null 인 행**에서 `parseGeneratedOperationRequest` 에 걸려 HTTP 요청 전에 죽는다.

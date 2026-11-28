@@ -177,7 +177,7 @@ class MigrationPipelineTest {
         assertThat(CodeTranslator.map(cm, "9")).isEqualTo("P"); // 명시한 fallback
     }
 
-    // [2026-10-13 DEC-OPS-309] codemap 형식. 옛 평면 형식은 의미가 바뀌었으므로 조용히 다르게 읽지 않고,
+    // codemap 형식. 옛 평면 형식은 의미가 바뀌었으므로 조용히 다르게 읽지 않고,
     //   옮겨 쓸 방법을 알리며 거부한다. 표준 코드(값)는 문자열만 받는다 — Jackson YAML 은 따옴표 없는 yes·true 를
     //   boolean, 01 을 정수 1 로 읽는다(2026-10-13 2.21.7 실측, Y·N 은 문자열로 남는다). 키(레거시 코드)는 적은 그대로다.
 

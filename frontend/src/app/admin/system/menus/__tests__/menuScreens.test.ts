@@ -14,7 +14,7 @@ describe('연결 화면 목록', () => {
     expect(LINKABLE_SCREENS.length).toBeGreaterThan(0);
     expect(LINKABLE_SCREENS.every((screen) => !screen.dynamic && !screen.demo)).toBe(true);
     expect(LINKABLE_SCREENS.length).toBe(SCREEN_REGISTRY.filter((screen) => !screen.dynamic && !screen.demo).length);
-    // [DEC-OPS-382] 시연 화면은 새로 연결할 수 없지만, 이미 연결된 경로는 그대로 화면으로 풀린다.
+    // 시연 화면은 새로 연결할 수 없지만, 이미 연결된 경로는 그대로 화면으로 풀린다.
     const demo = SCREEN_REGISTRY.find((screen) => screen.demo && !screen.dynamic);
     if (demo) {
       expect(LINKABLE_SCREENS.some((screen) => screen.route === demo.route)).toBe(false);

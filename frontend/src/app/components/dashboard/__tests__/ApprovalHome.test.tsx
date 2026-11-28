@@ -5,7 +5,7 @@ import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { ApprovalOpenAction, ApprovalPendingCard } from '../ApprovalHome';
 
 /**
- * 업무 홈의 결재 조각(Phase 2 9단계). 대기 수는 결재 대기 API 의 전체 건수다. 셀 수 없으면 0건이 아니라 '조회 실패' 이고(DEC-OPS-100),
+ * 업무 홈의 결재 조각(Phase 2 9단계). 대기 수는 결재 대기 API 의 전체 건수다. 셀 수 없으면 0건이 아니라 '조회 실패' 이고,
  * 그 실패가 업무 홈 전체를 오류 화면으로 바꾸지 않는다 — 앱 기본은 최초 조회의 5xx 를 오류 경계로 올리지만 이 카드는 스스로 말한다.
  */
 const harness = vi.hoisted(() => ({ getPending: vi.fn() }));

@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 커뮤니티 운영자 API(GAP-CMTY-001, DEC-OPS-416). 경로 권한(COMMUNITY_OPERATE)은 화면에 들어가는 문만 연다 — 무엇을 할 수 있는지는
+ * 커뮤니티 운영자 API(GAP-CMTY-001). 경로 권한(COMMUNITY_OPERATE)은 화면에 들어가는 문만 연다 — 무엇을 할 수 있는지는
  * 서비스가 판정한다: 그 커뮤니티가 사용 중이고 요청자가 그 커뮤니티의 승인 회원이면서 운영자(mngrYn=Y)여야 하며, 관리자 권한
  * 보유자는 운영자가 아니어도 통과한다. 다른 커뮤니티의 운영자·탈퇴(W)·신청(A) 상태·일반 회원은 403 이다.
  */

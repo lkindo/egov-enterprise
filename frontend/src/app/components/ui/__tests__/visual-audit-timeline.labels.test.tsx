@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { VisualAuditTimeline, type AuditLog } from '../visual-audit-timeline';
 
 /**
- * [2026-09-15 DEC-OPS-100] 최근 감사 이력은 저장된 판정만 그린다.
+ * 최근 감사 이력은 저장된 판정만 그린다.
  *
  * 관리자 홈은 서비스·메서드 이름의 키워드로 동작과 중요도를 추측해 넘겼고, 타임라인은 그 값을
  * 영문 대문자 등급(HIGH·MEDIUM·LOW)으로, 맞지 않는 기록을 '수정'으로 그렸다. 추측이 운영 판정처럼

@@ -262,7 +262,7 @@ public class SurveyResultService {
                 throw new BusinessException("기타 답은 '기타' 항목을 고를 때만 적을 수 있습니다: " + q.getQstnCn(),
                         CommonErrorCode.INVALID_INPUT_VALUE);
             }
-            // 주관식은 답변 칸을 고르는 것이 아니라 그 칸에 글로 답한다 — 빈 답은 답하지 않은 것과 같다(전 문항 필수, DEC-OPS-157).
+            // 주관식은 답변 칸을 고르는 것이 아니라 그 칸에 글로 답한다 — 빈 답은 답하지 않은 것과 같다(전 문항 필수).
             if (q.isFreeText() && (a.rspdntAnsCn() == null || a.rspdntAnsCn().isBlank())) {
                 throw new BusinessException("주관식 문항에 답을 적어 주세요: " + q.getQstnCn(),
                         CommonErrorCode.INVALID_INPUT_VALUE);
@@ -356,7 +356,7 @@ public class SurveyResultService {
     public List<SurveyStatsDto> getStats(Long srvySn) {
         SurveyInfo survey = infoRepository.findById(Objects.requireNonNull(srvySn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        // [2026-10-01 결정 21] 작성 중인 설문은 설문을 고치는 사람에게만 보인다(DEC-OPS-204).
+        // [2026-10-01 결정 21] 작성 중인 설문은 설문을 고치는 사람에게만 보인다.
         if (!survey.isReleased() && !nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_UPDATE_ALL")) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }

@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
 /**
- * [ADR-0029 L3d, DEC-OPS-320] 조회 조인을 실제 PostgreSQL 에서 적재·재개한다. 주문(BIGINT 키)이 고객(NUMERIC 키)을 같은 읽기
+ * [ADR-0029 L3d] 조회 조인을 실제 PostgreSQL 에서 적재·재개한다. 주문(BIGINT 키)이 고객(NUMERIC 키)을 같은 읽기
  * 세션에서 단일 키로 조회해 고객명을 옮긴다. 짝이 둘 이상이면(fan-out) 멈추고, 짝이 없으면 exactly_one 은 멈추며
  * at_most_one 은 NULL 을 넣되 상한까지만 받는다. COMMIT 은 조회 표의 키 유일성을 행을 읽기 전에 확인하고, 조회 값이
  * 바뀐 뒤 재개하면 checksum 대조로 멈춘다.

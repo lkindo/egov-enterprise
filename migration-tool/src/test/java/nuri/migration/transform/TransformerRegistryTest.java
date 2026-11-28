@@ -92,7 +92,7 @@ class TransformerRegistryTest {
     }
 
     /**
-     * [2026-10-13 DEC-OPS-309] type: date 가 시각을 거부하므로, 시각을 버리는 것은 이 변환기로만 밝힌다.
+     * type: date 가 시각을 거부하므로, 시각을 버리는 것은 이 변환기로만 밝힌다.
      * 8자리 yyyyMMdd 는 type: date 가 받는 무손실 표기라 같은 컬럼에 일시와 섞여 있어도 이 변환기 하나로 받는다.
      */
     @Test

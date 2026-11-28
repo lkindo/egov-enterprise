@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 /*
-  [2026-09-05] ADR-0009 및 DEC-OPS-029 Q1 결정의 회귀 방지 계약.
+  [2026-09-05] ADR-0009 결정의 회귀 방지 계약.
 
   owner 판단으로 "현재 URL 에 실리는 검색어를 전부 유지한다" 가 결정됐고, 그 결과 저장소에는
   **의도된 비대칭**이 남는다:
@@ -17,7 +17,7 @@ import { test } from 'node:test';
   누군가 한쪽에 맞추면 두 방향 다 승인된 결정을 되돌린다:
 
     · 로그 화면 검색어를 URL 에 넣으면 → 그 화면이 피하기로 한 노출이 생긴다.
-    · export 의 searchKeyword 를 빼면 → POST + Blob 전환과 binary GET 계약(DEC-OPS-016)
+    · export 의 searchKeyword 를 빼면 → POST + Blob 전환과 binary GET 계약(백엔드 헌법 제6조 3항)
       영향 확인 없이 기능이 축소된다.
 
   그래서 두 방향을 모두 red 로 잡는다. 결정을 바꾸려면 이 계약을 **사유와 함께** 고쳐야 하고,
@@ -119,7 +119,7 @@ test('결정을 되돌리는 편집은 재현 가능한 red 다', () => {
 });
 
 /*
-  [2026-09-05] ADR-0009 및 DEC-OPS-029 Q2 — 게시판 목록의 copy-all 캐리어 제거를 고정한다.
+  [2026-09-05] ADR-0009 — 게시판 목록의 copy-all 캐리어 제거를 고정한다.
 
   Q1 이 "URL 에 실리는 검색어를 전부 유지" 로 결정되면서, 이 화면의
   `searchCnd=2`(작성자) + `searchWrd` 조합은 URL 에 사람 이름을 싣는 것이 승인된 상태가 됐다.

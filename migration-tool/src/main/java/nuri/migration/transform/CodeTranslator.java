@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 /**
  * 코드값 매핑 적용: 레거시 코드 → 표준 코드.
  *
- * <p>[2026-10-13 DEC-OPS-309] 미매핑 코드는 기본으로 실패한다. 그대로 통과({@code passthrough})와
+ * <p>미매핑 코드는 기본으로 실패한다. 그대로 통과({@code passthrough})와
  * 대체값({@code fallback})은 codemap 이 명시할 때만 쓴다. NULL 은 코드가 아니므로 NULL 그대로 둔다 —
  * NULL 도 대체값으로 바꾸려면 codemap 이 {@code nullAs: fallback} 으로 밝힌다(옛 {@code default} 의 의미).
  * 숫자 원천값은 표기를 정규화한 뒤 찾는다 — {@code NUMBER(5,1)} 의 {@code 1.0} 과 {@code NUMBER(1)} 의 {@code 1}

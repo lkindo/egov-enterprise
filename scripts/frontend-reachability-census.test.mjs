@@ -721,7 +721,7 @@ test('known live-chain misclassification is a reproducible red in a temp fixture
   [2026-10-11 슬롯 단계 PR-2 판정 통일]
   census·생성기·정밀 점검이 같은 투영(createFrontendProjector)과 같은 연쇄 계획(planFrontendRemoval)을 같은 모집단(Git 복사 목록)에
   쓴다. 간선은 주석·문자열을 건너뛰는 토크나이저(frontend-module-graph.mjs)로 읽고, 넘겨받은 파일 목록 안에서만 정확한 표기로
-  잇는다(frontend-module-resolver.mjs). 그래서 종전 C5 측정(DEC-OPS-264 ②)의 차이 목록·래칫과 두 판정 대조 시험은 동어반복이 되어
+  잇는다(frontend-module-resolver.mjs). 그래서 종전 C5 측정의 차이 목록·래칫과 두 판정 대조 시험은 동어반복이 되어
   걷었다. 대신 하나가 된 판정의 규칙을 아래 시험이 양방향으로 고정하고, 토크나이저가 읽는 지정자는 TypeScript AST 와 파일마다
   대조한다(아래 'AST 오라클' 시험 — 걷은 원문 정규식 대조가 잡던 오판을 독립 파서로 잡는다).
 */

@@ -65,7 +65,7 @@ describe('notification controls accessibility', () => {
     expect(onMarkRead).not.toHaveBeenCalled();
   });
 
-  // [2026-09-06 DEC-OPS-038] 발송 미리보기 데모(NotificationSender)와 알림 페이지 히어로 블록을 걷었다 — 두 스펙도 함께 제거.
+  // 발송 미리보기 데모(NotificationSender)와 알림 페이지 히어로 블록을 걷었다 — 두 스펙도 함께 제거.
   it('업무 링크가 있는 알림은 중첩 button이 아니며 Enter 탐색을 가로막지 않는다', () => {
     const onClose = vi.fn();
     const onMarkRead = vi.fn();

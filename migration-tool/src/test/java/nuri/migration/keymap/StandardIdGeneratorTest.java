@@ -28,9 +28,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 이관 도구의 표준 ID 와 온라인 앱 {@code IdGenerationUtil} 의 형식 동등성 계약(DEC-OPS-306).
+ * 이관 도구의 표준 ID 와 온라인 앱 {@code IdGenerationUtil} 의 형식 동등성 계약.
  *
- * <p>migration-tool 은 실행 시 foundation 에 의존하지 않는다(DEC-OPS-005). 그래서 Gradle 의존을 더하지 않고,
+ * <p>migration-tool 은 실행 시 foundation 에 의존하지 않는다. 그래서 Gradle 의존을 더하지 않고,
  * 같은 저장소의 foundation 원본({@code IdGenerationUtil}·{@code Constants})을 시험 안에서 직접 컴파일해 두 구현이
  * 만든 ID 를 나란히 대조한다. Gradle 프로젝트 의존은 생성 제품의 "이관 모듈은 온라인 프로젝트에 의존하지 않는다"
  * 검사와 이관 단독 제품(온라인 모듈 없음)의 시험 컴파일을 깨므로 쓰지 않는다.

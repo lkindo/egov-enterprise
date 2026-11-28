@@ -9,7 +9,7 @@ import java.util.HexFormat;
 import java.util.List;
 
 /**
- * 시험 mapping 이 선언할 용어 매핑 원장(ADR-0029 L3a-2, DEC-OPS-317). plan·load 는 원장 없는 mapping 을 받지 않으므로
+ * 시험 mapping 이 선언할 용어 매핑 원장(ADR-0029 L3a-2). plan·load 는 원장 없는 mapping 을 받지 않으므로
  * workflow·packaged CLI 시험은 이것으로 원장을 함께 둔다.
  *
  * <p>fixture 대상 표는 표준 용어가 없는 컬럼이라 확정 행은 비표준 대상(U1)이다. live 대조가 그 컬럼에 용어가 없음을

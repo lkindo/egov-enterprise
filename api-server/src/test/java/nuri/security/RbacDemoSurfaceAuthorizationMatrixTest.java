@@ -145,7 +145,7 @@ class RbacDemoSurfaceAuthorizationMatrixTest {
         String path = surface.path() + "/" + id;
         assertStoredName(surface, path, "RBAC initial");
 
-        // [2026-10-19 DEC-OPS-359] 버전을 둔 표면은 읽은 버전을 수정 요청에 함께 보낸다 — 없으면 400, 다르면 409 다.
+        // 버전을 둔 표면은 읽은 버전을 수정 요청에 함께 보낸다 — 없으면 400, 다르면 409 다.
         //   생성기 투영(project-composer-source.mjs)이 관리 표면 전용 메서드를 이름으로 걷으므로 새 메서드를 두지 않고 여기서 읽는다.
         var versionReader = RbacAuthorizationMatrixTest.explicit(List.of("CONTENT_READERS"), List.of(surface.readPermission()));
         var stored = objectMapper.readTree(mockMvc.perform(surface.prefix().equals("REWARD")

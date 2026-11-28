@@ -59,7 +59,7 @@ public class CmsContent extends BaseEntity {
     @Column(length = 1, nullable = false)
     private String kpngYn;
 
-    /** 낙관적 잠금(DEC-OPS-378). 게시·게시 중지도 이 값을 올리므로 열어 둔 편집기는 409 로 최신 상태를 다시 읽는다. */
+    /** 낙관적 잠금. 게시·게시 중지도 이 값을 올리므로 열어 둔 편집기는 409 로 최신 상태를 다시 읽는다. */
     @Version
     private Integer version;
 

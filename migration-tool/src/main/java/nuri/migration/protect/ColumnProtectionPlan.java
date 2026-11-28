@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * mapping 의 보호 컬럼 선언을 {@link ProtectedTargetColumns} 와 대조한다(DEC-OPS-308).
+ * mapping 의 보호 컬럼 선언을 {@link ProtectedTargetColumns} 와 대조한다.
  *
  * <p>매핑 검증({@code MappingValidator})과 적재 시작({@code EtlExecutor}) 두 곳이 같은 판정을 쓴다. 위반 문구는
  * 대상 테이블·컬럼 이름만 담고 값·키·선언 원문을 담지 않는다.

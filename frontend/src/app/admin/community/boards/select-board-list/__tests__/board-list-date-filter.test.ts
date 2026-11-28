@@ -100,7 +100,7 @@ describe('기간 필터를 ISO 문자열로 되돌리지 않는다', () => {
  * ⚠ 종전에는 `new Date(searchParams.get('startDate')!)` 로 검증 없이 받았다. **`new Date('bogus')` 는
  *   Invalid Date 를 돌려주고 그 값은 truthy** 라, `startDate ? format(startDate, …) : …` 의 참
  *   가지로 들어가 date-fns 가 `RangeError: Invalid time value` 를 던졌다. 전 페이지가
- *   force-dynamic SSR 이라(DEC-OPS-011) 그 예외는 **서버 렌더 단계에서** 터진다 —
+ *   force-dynamic SSR 이라 그 예외는 **서버 렌더 단계에서** 터진다 —
  *   `?startDate=bogus` 링크 하나로 화면이 통째로 죽었다.
  *
  * ⚠ 이 테스트가 red 인데 `fromQueryDate` 를 느슨하게 만들어 통과시키는 것은 수정이 아니다.

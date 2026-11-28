@@ -14,7 +14,7 @@ export default defineConfig({
     include: ['**/*.test.{ts,tsx}'],
     exclude: [...configDefaults.exclude],
     testTimeout: 15000,
-    // [2026-10-24 DEC-OPS-382 ⑤] CI 에서만 시험 결과 XML 을 남긴다(ci.yml 이 보관한다). reporters 를 적으면 Vitest 가 GitHub Actions 에서
+    // CI 에서만 시험 결과 XML 을 남긴다(ci.yml 이 보관한다). reporters 를 적으면 Vitest 가 GitHub Actions 에서
     //   스스로 붙이던 github-actions(실패 주석) 보고가 빠지므로 함께 적는다. CI 밖에서는 적지 않아 Vitest 의 기본 선택을 그대로 둔다.
     ...(process.env.CI
       ? {
@@ -150,7 +150,7 @@ export default defineConfig({
       //
       // 거버넌스 registry는 유일한 coverage 블록의 직접 thresholds 객체와 숫자 literal을 읽는다.
       //   coverage·thresholds 블록 안의 중복 속성·간접 변수·spread는 거부한다(scripts/governance-gates-contract.mjs).
-      // [2026-10-19 DEC-OPS-369] CI 실측(statements 86.01 · branches 80.18 · functions 83.15 · lines 88.31, PR #940)의 정수 내림에서 1포인트 여유를 두고 올렸다 — 종전 71/63/64/73.
+      // CI 실측(statements 86.01 · branches 80.18 · functions 83.15 · lines 88.31, PR #940)의 정수 내림에서 1포인트 여유를 두고 올렸다 — 종전 71/63/64/73.
       thresholds: {
         statements: 85,
         branches: 79,

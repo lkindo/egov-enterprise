@@ -100,7 +100,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   const registerSubmitLock = useRef(false);
   const [size, setSize] = useState(initialPage?.size || 10);
   const confirm = useConfirm();
-  /** 수정 대상. null 이면 등록 모달이다(2026-09-05 DEC-OPS-036 — 종전에는 등록만 되고 고칠 수 없었다, 감사 D11-01). */
+  /** 수정 대상. null 이면 등록 모달이다(종전에는 등록만 되고 고칠 수 없었다, 감사 D11-01). */
   const [editing, setEditing] = useState<Reward | null>(null);
   // 수정 권한 없이 연 행은 조회 전용이다 — 같은 창으로 공적 내용을 읽기만 한다.
   const isViewOnly = editing !== null && !canUpdateReward;

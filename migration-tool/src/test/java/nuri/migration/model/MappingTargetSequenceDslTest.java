@@ -19,7 +19,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** identity.targetSequences 선언 계약(DEC-OPS-306). */
+/** identity.targetSequences 선언 계약. */
 class MappingTargetSequenceDslTest {
 
     @TempDir

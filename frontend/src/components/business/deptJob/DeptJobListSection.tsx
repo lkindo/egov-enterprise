@@ -103,7 +103,7 @@ export function DeptJobListSection({
   const jobActionPendingRef = React.useRef(false);
   const confirm = useConfirm();
   const { user } = useAuth();
-  // [2026-09-06 DEC-OPS-037] '업무함 관리' 버튼은 업무함 조회 권한(DEPT_BOX_READ) 보유자에게 보인다 — 기본 배정상
+  // '업무함 관리' 버튼은 업무함 조회 권한(DEPT_BOX_READ) 보유자에게 보인다 — 기본 배정상
   //   ROLE_USER 도 이 권한을 가지므로 일반 사용자에게도 보인다. 다이얼로그 안의 등록·수정·삭제 버튼은 각 쓰기
   //   권한(DEPT_BOX_CREATE·UPDATE·DELETE)으로 가리고, 서버도 같은 권한을 집행한다. 표시 판정일 뿐 인가가 아니다(H3).
   const canManageBoxes = canPermission(user, 'DEPT_BOX_READ');

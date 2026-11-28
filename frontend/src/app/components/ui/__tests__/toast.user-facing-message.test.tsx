@@ -18,7 +18,7 @@ async function loadUseToast() {
 }
 
 /**
- * [2026-09-15 DEC-OPS-100] 토스트는 문자열이 아닌 값을 받으면 사용자 문장만 뽑는다.
+ * 토스트는 문자열이 아닌 값을 받으면 사용자 문장만 뽑는다.
  * 종전에는 객체를 JSON 원문으로, axios 오류는 transport 원문으로 보여 줬다.
  */
 describe('useToast 문구', () => {

@@ -227,7 +227,7 @@ export function succeedJob(job, result, now = Date.now()) {
     progress: 100, result, finishedAtMs: now });
   delete job.estimate;
 }
-/** 작업 실패. 검증 실패만 실패한 단계와 가린 로그 끝부분을 함께 보인다(DEC-OPS-249). 취소를 요청한 작업의 취소는 취소로 끝낸다. */
+/** 작업 실패. 검증 실패만 실패한 단계와 가린 로그 끝부분을 함께 보인다. 취소를 요청한 작업의 취소는 취소로 끝낸다. */
 export function failJob(job, error, now = Date.now()) {
   const failure = safeFailure(error?.failure, job);
   if (job.cancelRequested && error instanceof ComposerError && error.code === 'CANCELLED') {

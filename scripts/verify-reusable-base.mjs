@@ -69,7 +69,7 @@ export async function verifyReusableBase({ root, profile, layout = 'multi-module
     if (!ready) throw new Error('isolated PostgreSQL readiness failed');
     const generate = (script, args) => run('node', [`scripts/${script}`, '--profile', profile, ...args,
       '--allow-dirty', '--allow-non-release-ref'], { root });
-    // 구성 해시에 출력 레이아웃이 들어가므로 DB 번들도 같은 레이아웃으로 만든다(DEC-OPS-239).
+    // 구성 해시에 출력 레이아웃이 들어가므로 DB 번들도 같은 레이아웃으로 만든다.
     generate('generate-reusable-base-db.mjs', ['--container', name, '--output', database, '--layout', layout]);
     generate('generate-reusable-base-source.mjs', ['--db-bundle', database, '--output', output, '--layout', layout]);
     const lock = JSON.parse(readFileSync(resolve(output, 'reusable-base-lock.json'), 'utf8'));
@@ -94,7 +94,7 @@ export async function verifyReusableBase({ root, profile, layout = 'multi-module
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  // [DEC-OPS-413] 단독 실행 대상(SOP §6.3) — 무엇이든 시작하기 전에 대기열에서 차례를 기다린다.
+  // 단독 실행 대상(SOP §6.3) — 무엇이든 시작하기 전에 대기열에서 차례를 기다린다.
   ensureQueued('base-verify');
   try {
     await verifyReusableBase({ root: resolve(dirname(fileURLToPath(import.meta.url)), '..'), ...parseBaseVerificationArgs(process.argv.slice(2)) });

@@ -71,7 +71,7 @@ export const SLOT_REGISTRY_CONSUMERS = Object.freeze({
 export const SLOT_CONSUMER_PARTITION_KEYS = Object.freeze({ 'stats-panels': 'placement' });
 
 /**
- * 슬롯 소비자의 종류(GAP-COMPOSE-001, DEC-OPS-353). 소비자 표(SLOT_REGISTRY_CONSUMERS)의 파일마다 정확히 하나를 적는다 — 표와 이 목록이
+ * 슬롯 소비자의 종류(GAP-COMPOSE-001). 소비자 표(SLOT_REGISTRY_CONSUMERS)의 파일마다 정확히 하나를 적는다 — 표와 이 목록이
  * 어긋나면 카탈로그가 로드되지 않는다(project-composer-slot-readers.mjs 의 slotConsumerKindProblems).
  * - shell: 항목을 스스로 그린다. 그 파일을 import 하는 화면은 셸을 배치할 뿐 항목을 읽지 않으므로, 빠진 기여는 그 기능 자신의 진입점만
  *   잃는다(registrationOnly).

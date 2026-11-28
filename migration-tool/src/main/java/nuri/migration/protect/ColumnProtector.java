@@ -18,7 +18,7 @@ import java.util.WeakHashMap;
 import java.util.function.Function;
 
 /**
- * 적재 한 번의 보호 컬럼 암호화(DEC-OPS-308).
+ * 적재 한 번의 보호 컬럼 암호화.
  *
  * <p>{@link #forRun} 은 행을 읽거나 실행 상태를 만들기 전에 부른다. 선언 위반이나 키 부재는 그 자리에서 멈춘다.
  * 키는 실행 때 {@value #KEY_ENVIRONMENT} 로만 받는다 — mapping·plan·inventory·실행 산출물·로그 어디에도 쓰지 않는다.
@@ -27,7 +27,7 @@ import java.util.function.Function;
  * 다른 값을 조용히 암호화하므로 멈춘다 — 정규화하는 변환기를 선언해 문자열로 넘긴다. 빈 문자열은 온라인 변환기처럼
  * NULL 로 두고, 그 밖의 값을 암호화한 뒤 두 가지를 확인한다. 같은 키로 되읽어 원래 값이 나오는지(채움 규칙 때문에
  * 같은 키로도 되읽지 못하는 값을 막는다 — 키가 온라인 ALGORITHM_KEY 와 같은지는 증명하지 않는다), 쓰려는 값이
- * 평문 형태가 아니고 암호문 형식인지. 하나라도 어긋나면 그 행이 든 chunk 를 쓰지 않고 적재를 멈춘다(DEC-OPS-309).
+ * 평문 형태가 아니고 암호문 형식인지. 하나라도 어긋나면 그 행이 든 chunk 를 쓰지 않고 적재를 멈춘다.
  * 오류 문구는 테이블·컬럼 이름과 고정 사유만 담는다.
  */
 public final class ColumnProtector {

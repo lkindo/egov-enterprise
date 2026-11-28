@@ -50,7 +50,7 @@ const OUTPUT_AXIS = {
 };
 const JS_SOURCE = /\.(?:mjs|cjs|js|ts|tsx|mts|cts)$/;
 const DEPENDENCY_CACHE = new Map();
-// 에이전트 하네스의 훅 어댑터(`.claude/`·`.codex/`·`.agents/`)도 표 경로다 — 그 문자열을 가리키는 시험도 읽기로 센다(DEC-OPS-387).
+// 에이전트 하네스의 훅 어댑터(`.claude/`·`.codex/`·`.agents/`)도 표 경로다 — 그 문자열을 가리키는 시험도 읽기로 센다.
 const ROOT_PATH = /(?:scripts|config|tools|\.(?:claude|codex|agents))\/[\w.\-*$/]*/g;
 const DIRECTORIES = new Set(['scripts', 'config/modules', 'tools', 'tools/project-composer']);
 
@@ -403,7 +403,7 @@ const OFF_VENDOR_JOB_PATH = {
 };
 /**
  * ci 를 연 모든 벤더의 입력. 벤더 하나의 입력만 보면 다른 벤더가 선언한 포트·어댑터가 잡을 켜는지 보지 못한다.
- * 인증을 멈춘 동안(DEC-OPS-422) 원장에는 ci 벤더가 없어 실제 원장으로는 입력이 비고 대조가 초록이 된다. 그래서 벤더를 승격 전 모양(ci 열림)으로 연다.
+ * 인증을 멈춘 동안 원장에는 ci 벤더가 없어 실제 원장으로는 입력이 비고 대조가 초록이 된다. 그래서 벤더를 승격 전 모양(ci 열림)으로 연다.
  */
 const VENDOR_PLAN = openedVendorCiPlan(repoRoot);
 const vendorInputs = () => {
@@ -465,7 +465,7 @@ test('the table cannot declare the vendor axis: certification inputs select that
 
 const PRESET_IDS = presetIds();
 const HEAVY_UNRELATED = ['migration', 'mutation', 'mutationMigrationTool', 'frontend'];
-// PR 은 `ci.pr` 이 null 인 시작 구성(13b 의 인증 시작 구성)을 빼고 나머지를 한 레이아웃씩 돈다(DEC-OPS-296). 뺀 시작 구성은 main·T2 몫이다.
+// PR 은 `ci.pr` 이 null 인 시작 구성(13b 의 인증 시작 구성)을 빼고 나머지를 한 레이아웃씩 돈다. 뺀 시작 구성은 main·T2 몫이다.
 const PR_VERIFIED_PRESETS = PRESET_IDS.filter(id => PR_REUSABLE_LAYOUT[id] !== null);
 
 test('a synthetic PR touching only generator-tool paths skips backend, migration and PIT where no test reads them', () => {

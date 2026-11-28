@@ -46,7 +46,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 커뮤니티 운영자(GAP-CMTY-001, DEC-OPS-416) — mngrYn='Y' 는 그 커뮤니티 하나의 관리 권한이다(H3).
+ * 커뮤니티 운영자(GAP-CMTY-001) — mngrYn='Y' 는 그 커뮤니티 하나의 관리 권한이다(H3).
  *
  * <p>운영자는 사용 중인 커뮤니티의 승인 회원(P)이면서 운영자 표시가 있어야 하고, 다른 커뮤니티·신청(A)·탈퇴(W)·일반 회원은 403 이다.
  * 신원 축은 esntlId 다(tb_cmnty_user_map.user_id). 운영자를 0명으로 만드는 탈퇴·해제는 관리자만 한다.

@@ -271,7 +271,7 @@ public class SmsService {
     /**
      * 수신 번호와 그 수신자를 확정한다(값은 사용자를 골랐을 때의 esntlId) — 요청 순서 보존, 같은 번호는 한 번만(수신자 PK 가 (전송번호, 수신번호)다).
      *
-     * <p>[2026-09-05 DEC-OPS-035] 수신자는 번호 직접 입력({@code rcptnTelno}) 또는 사용자({@code esntlId}) 중
+     * <p>수신자는 번호 직접 입력({@code rcptnTelno}) 또는 사용자({@code esntlId}) 중
      * 하나다. 사용자는 코어 {@link UserContactService} 로 휴대전화 번호를 해석하고, 등록 번호가 없는 사용자가
      * 하나라도 있으면 <b>이름을 밝히고 전체를 거부</b>한다 — 일부만 접수된 발송이 가장 나쁜 결과다.
      */
@@ -294,7 +294,7 @@ public class SmsService {
                         (first, second) -> first));
 
         // [2026-10-01] 번호가 없는 수신자를 한 번에 모두 알린다 — 부서 전체를 담으면 한 명씩 빼며 다시 보내야 했다.
-        //   전체 거부(부분 발송 금지, DEC-OPS-035)는 그대로다.
+        //   전체 거부(부분 발송 금지)는 그대로다.
         List<String> missing = new ArrayList<>();
         for (SmsRecptnDto recipient : recipients) {
             if (!hasText(recipient.getEsntlId())) continue;

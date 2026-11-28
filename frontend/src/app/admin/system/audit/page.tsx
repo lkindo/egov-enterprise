@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 /**
  * `/admin/system/audit` 는 '보안 감사 타임라인' 화면(`AuditTimelineClient` + `TimelineItem`)을 렌더했다. 그러나
  * next.config 의 리다이렉트가 이 경로를 이미 감시 허브의 시스템 로그 탭으로 보내고 있었다(2026-08 통합, 처분은
- * DEC-OPS-040 consolidate-to-canonical). next.config 는 화면 파일보다 먼저 적용되므로 이 파일은 실행된 적이 없다 —
+ * consolidate-to-canonical). next.config 는 화면 파일보다 먼저 적용되므로 이 파일은 실행된 적이 없다 —
  * V2_48 이 이 경로에 메뉴(9040400)를 주었을 때도 그 메뉴는 허브에 닿았고, 그 메뉴는 V2_100(ADR-0017)이 9040320 으로
  * 합쳐 걷었다. 같은 시스템 감사 로그는 그 탭이 보여 준다. 2026-10-18 사용자 결정으로 도달할 수 없던 화면 코드를 지우고
  * 이 스텁만 남긴다.

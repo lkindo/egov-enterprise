@@ -30,7 +30,7 @@ Write-Host "=============================================" -ForegroundColor Cyan
 #   ⚠ 컨트롤러만 api-server 모듈에 생성한다(아래 6번 참조) — 도메인/서비스/리포지토리는 business-app.
 #     아키텍처 흐름(api-server Controller → business-* Service)과 인가 린터의 스캔 범위가 모두
 #     그 배치를 전제한다.
-#   [2026-10-24 DEC-OPS-382] 기능 소유 판정(project-composer-catalog.mjs appSourceDomain)은 business-app 의
+#   기능 소유 판정(project-composer-catalog.mjs appSourceDomain)은 business-app 의
 #     domain/<d>·service/<d> 만 기능 디렉터리로 본다. 종전 repository/<d> 는 '소유 미상 소스'였다. 저장소 관례대로
 #     리포지토리는 엔티티와 같은 domain/<d>, DTO 는 service/<d>/dto 에 둔다.
 $baseDir = "business-app/src/main/java/nuri/business"

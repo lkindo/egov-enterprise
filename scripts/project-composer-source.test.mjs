@@ -132,7 +132,7 @@ test('SMS API support follows the optional domain in the real generator removal 
     'removing the exact support declaration reproduces the isolated Properties survivor');
 });
 
-// 템플릿 배정 포트(DEC-OPS-280). 구현은 템플릿 기능의 서비스이고 커뮤니티는 포트를 선택 주입으로 받는다.
+// 템플릿 배정 포트. 구현은 템플릿 기능의 서비스이고 커뮤니티는 포트를 선택 주입으로 받는다.
 const templatePort = 'foundation/src/main/java/nuri/foundation/core/template/TemplateAssignmentPolicy.java';
 const templateService = 'business-app/src/main/java/nuri/business/service/template/TmplatInfoService.java';
 
@@ -302,7 +302,7 @@ test('API support is removed or survives with its exact consumer and cannot sile
 });
 
 /*
- * 디렉터리 소유 기능이 선택된 api-server 컨트롤러는 남아야 한다(DEC-OPS-280). 커뮤니티 사용자 API 는 게시판 타입을 참조해, 게시판 없이
+ * 디렉터리 소유 기능이 선택된 api-server 컨트롤러는 남아야 한다. 커뮤니티 사용자 API 는 게시판 타입을 참조해, 게시판 없이
  * 커뮤니티를 고르면 생성기가 그 컨트롤러를 연쇄로 지운다. 참조 기능이 모두 선택됐을 때만 생존을 요구하던 검사는 이 손실을 통과시켰다.
  * 카탈로그가 그 참조를 간선으로 세므로 실제 해석에서는 게시판이 함께 들어온다. 간선을 메모리에서 걷어 손실을 재현한다.
  */
@@ -574,7 +574,7 @@ function inspectFrontendSurvival(selection, currentCatalog = catalog) {
   return { expectedCount: expected.length, missing: expected.filter(file => removed.has(file)), screens };
 }
 
-// [2026-09-30 DEC-OPS-182] 제한 스킬은 산출물에서 빼는 것만으로 부족하다 — 공개 원본 저장소가 추적하면 그 자체가 배포다.
+// 제한 스킬은 산출물에서 빼는 것만으로 부족하다 — 공개 원본 저장소가 추적하면 그 자체가 배포다.
 test('restricted Anthropic skills are neither tracked nor re-addable in the source repository', () => {
   const restricted = ['docx', 'pdf', 'pptx', 'xlsx'].map(skill => `.agent/skills/${skill}`);
   const tracked = spawnSync('git', ['ls-files', '--', ...restricted], { cwd: root, encoding: 'utf8' });
@@ -663,7 +663,7 @@ test('every repository skill is classified and only project skills reach generat
  * 화면 생존 대조(슬롯 단계 PR-1)를 커밋된 그물로 돈다: 시작 구성마다, 빈 선택, 기능마다의 단독 선택, CI 대표 직접 선택 2개, 그리고 주소록이
  * 수신자 피커에 기여하는 {mail, sms, addressbook}. 판정 통일(PR-2)의 골든 diff 를 이 대조가 화면 단위로 지킨다.
  * 기능 모집단은 기능 선언(config/modules)이 정본이고 project-composer-catalog.test.mjs 가 카탈로그와 정확한 집합으로 대조한다 —
- * 여기서는 그 수를 다시 적지 않고 비지 않았는지만 본다(DEC-OPS-340).
+ * 여기서는 그 수를 다시 적지 않고 비지 않았는지만 본다.
  */
 test('every selectable capability preserves its declared frontend and the screens its composition expects through actual import projection', () => {
   assert.ok(catalog.capabilities.length > 1, 'the declared capability population must not be empty');
@@ -688,7 +688,7 @@ test('presets and representative selections keep exactly the screens their compo
 
 test('removing a shared UI dependency exposes the selected page loss instead of silently passing', () => {
   // Phase 0c: 통계는 core 라 설문·게시판과 통계 사이의 화면 의존이 사라졌다(survey <-> stats 삭제).
-  // 커뮤니티 → 템플릿은 선택 연동(포트)이 되어 화면 의존이 아니다(DEC-OPS-280). 남은 화면 의존은 도움말 → 게시판이다.
+  // 커뮤니티 → 템플릿은 선택 연동(포트)이 되어 화면 의존이 아니다. 남은 화면 의존은 도움말 → 게시판이다.
   for (const [from, dependency, lostRoute] of [['help', 'board', '/help']]) {
     const changed = structuredClone(catalog);
     const feature = changed.capabilities.find(row => row.id === from);

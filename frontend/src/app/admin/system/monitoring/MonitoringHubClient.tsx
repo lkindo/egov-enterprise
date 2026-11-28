@@ -53,7 +53,7 @@ import { TabList, TabPanel } from '@/app/components/ui/standard-tabs';
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. `updateQuery` 호출부가 쓰는 키는 `tab`·`page` 둘뿐이다.
  *
  * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다(DEC-OPS-029 Q2). 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
+ * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
  * 빠뜨리면 이동 시 조용히 사라진다.
  */
 const HUB_PARAM_KEYS = ['tab', 'page'] as const;
@@ -226,11 +226,11 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   /**
    * [P1-1] 액추에이터 조회 실패를 '0%'/'정상'으로 위장하지 않는다.
    * CPU·메모리 게이지는 서비스가 조회 실패·미측정을 `null` 로 돌려주고 게이지가 측정값 없음을 그린다
-   *   ([2026-09-15 DEC-OPS-100] 종전에는 0 으로 폴백해 실패와 유휴가 구분되지 않았다).
+   *   (종전에는 0 으로 폴백해 실패와 유휴가 구분되지 않았다).
    *   여기서는 health 조회 실패를 근거로 액추에이터 미가용을 화면에 명시한다.
    */
   const isActuatorUnavailable = activeTab === 'OBSERVABILITY' && !isHealthLoading && (Boolean(healthError) || !healthData);
-  // [2026-09-15 DEC-OPS-100] 조회 중·실패는 장애 단정(점검 필요)도 근거 없는 최상급(최적 상태)도 아니다.
+  // 조회 중·실패는 장애 단정(점검 필요)도 근거 없는 최상급(최적 상태)도 아니다.
   //   받은 health 응답과 받은 시각만 말한다(term-operational-status).
   const healthStatus = typeof healthData?.status === 'string' && healthData.status ? healthData.status : null;
   const isHealthKnown = !isHealthLoading && !healthError && healthStatus !== null;

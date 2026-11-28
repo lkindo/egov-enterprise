@@ -609,7 +609,7 @@ class SecurityAuthAnnotationLinterTest {
           ⚠ 그리고 건너뛰지 않는다. 투영본에서는 같은 의미의 인가 anchor 를 base 부트스트랩 시드에서
             검사한다 — 그 파일마저 없으면 읽기 실패로 fail-closed 다. 설문·도움말 별칭 토큰은
             요구하지 않는다: 부트스트랩 시드는 ADMIN_ALL·ACTUATOR_ALL 만 심으며(별칭 없음),
-            설문 별칭 게이트는 V2_84 가 제거한 것이 제품 결정이다(DEC-OPS-010).
+            설문 별칭 게이트는 V2_84 가 제거한 것이 제품 결정이다.
         */
         if (isProjectedReusableBase()) {
             String bootstrap = normalizedSource(resolveFromRepoRoot(BASE_BOOTSTRAP_SEED_FILE));
