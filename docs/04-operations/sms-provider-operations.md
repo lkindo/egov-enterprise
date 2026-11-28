@@ -15,6 +15,9 @@
 | `NURI_SMS_SENS_REGISTERED_SENDER` | 등록된 발신번호, 숫자만 사용 |
 | `NURI_SMS_CONNECT_TIMEOUT` | 연결 제한, 기본 `3s` |
 | `NURI_SMS_REQUEST_TIMEOUT` | 요청 제한, 기본 `10s` |
+| `SMS_RATE_LIMIT_DISPATCHES_PER_HOUR` | 사용자당 시간당 발송 한도(수신자 건수 기준), 기본 `30` (1 이상 필수) |
+
+사용자 직접 발송(`SmsService.sendSms`)은 `SmsUserRateLimiter`가 발송 주체별 단조 시계 기반 롤링 1시간 슬라이딩 창으로 수신자 건수를 제한하며 초과 시 HTTP 429(`C015`, `TOO_MANY_REQUESTS`)를 반환한다. 한도 상태는 단일 API 노드 프로세스 메모리에 유지되므로 프로세스 재시작 시 초기화되며, 다중 API 노드 환경에서는 별도 공유 집계가 필요하다. 작업 등록 실패·트랜잭션 롤백 시 예약 한도는 반환되며, `SmsRequestedEvent` 기반 시스템 업무 알림(`sendSmsOnce`·`sendSystemSms`)은 한도 제한에서 제외된다.
 
 `sens` 선택 시 필수 설정 누락은 기동 실패로 드러난다. 공급자 주소는 `https://sens.apigw.ntruss.com`으로 고정하고 redirect를 따라가지 않는다. 운영 설정에 임의 endpoint를 제공하지 않는다. 인증 헤더·본문을 출력하는 HTTP 디버그 로깅은 사용할 수 없다.
 

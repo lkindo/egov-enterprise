@@ -49,6 +49,14 @@ public class SmsService {
     private final SmsSender smsSender;
     /** esntlId → 휴대전화 번호 해석(코어). 결과는 발송에만 쓰고 응답으로 내보내지 않는다. */
     private final UserContactService userContactService;
+    /** 사용자별 문자 발송 한도 제한기. Spring 컨텍스트에서는 설정 빈이 주입된다. */
+    private SmsUserRateLimiter smsUserRateLimiter =
+            new SmsUserRateLimiter(SmsUserRateLimiter.DEFAULT_DISPATCHES_PER_HOUR);
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setSmsUserRateLimiter(SmsUserRateLimiter smsUserRateLimiter) {
+        this.smsUserRateLimiter = Objects.requireNonNull(smsUserRateLimiter);
+    }
 
     /** 배포에 등록된 기본 발신 번호. 문자 이벤트 발송({@code SmsRequestListener})과 같은 설정이다. */
     @Value("${nuri.notification.sender.tel:}")
@@ -138,8 +146,32 @@ public class SmsService {
     public Long sendSms(String userId, @Valid SmsDto dto) {
         log.info("SMS dispatch requested");
         assertDeliverable(dto);
-        // 수신 번호를 먼저 확정한다 — 해석이 실패하면 수신자 없는 발송 헤더가 남지 않아야 한다.
+        // 수신 번호를 먼저 확정한다 — 해석이 실패하면 수신자 없는 발송 헤더가 남지 않고 한도도 소모하지 않는다.
         Map<String, String> recipients = resolveRecipients(dto);
+        SmsUserRateLimiter.Reservation reservation =
+                reserveRateLimit(resolveRateLimitActor(userId), recipients.size());
+        try {
+            return acceptAndEnqueue(dto, recipients);
+        } catch (RuntimeException | Error ex) {
+            reservation.release();
+            throw ex;
+        }
+    }
+
+    /**
+     * 업무 이벤트({@code SmsRequestedEvent})의 비-키 발송 경로.
+     *
+     * <p>결재 결과 등 시스템 업무 알림이 사용자 수동 발송 한도에 막혀 누락되지 않도록 사용자 한도 제한을 적용하지 않는다.
+     */
+    @Transactional
+    public Long sendSystemSms(String requesterId, @Valid SmsDto dto) {
+        log.info("System SMS dispatch requested");
+        assertDeliverable(dto);
+        Map<String, String> recipients = resolveRecipients(dto);
+        return acceptAndEnqueue(dto, recipients);
+    }
+
+    private Long acceptAndEnqueue(SmsDto dto, Map<String, String> recipients) {
         Long smsTrsmSn = acceptBatch(dto, recipients);
         if (!recipients.isEmpty()) {
             // Header, recipients and the bounded delivery reference commit together. A restarted
@@ -148,6 +180,31 @@ public class SmsService {
         }
         log.info("SMS request registered successfully for transmission serial number: {}", smsTrsmSn);
         return smsTrsmSn;
+    }
+
+    private SmsUserRateLimiter.Reservation reserveRateLimit(String actor, int dispatchCount) {
+        SmsUserRateLimiter limiter = Objects.requireNonNull(smsUserRateLimiter);
+        SmsUserRateLimiter.Reservation reservation = limiter.reserveOrThrow(actor, dispatchCount);
+        if (dispatchCount > 0
+                && org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+            org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                    new org.springframework.transaction.support.TransactionSynchronization() {
+                        @Override
+                        public void afterCompletion(int status) {
+                            if (status != STATUS_COMMITTED) {
+                                reservation.release();
+                            }
+                        }
+                    });
+        }
+        return reservation;
+    }
+
+    private static String resolveRateLimitActor(String fallbackUserId) {
+        return nuri.business.security.util.SecurityUtil.getCurrentEsntlId()
+                .or(nuri.business.security.util.SecurityUtil::getCurrentLoginId)
+                .filter(SmsService::hasText)
+                .orElseGet(() -> hasText(fallbackUserId) ? fallbackUserId.trim() : null);
     }
 
     /**
