@@ -160,6 +160,9 @@ nuri:
       enabled: ${SMS_RETENTION_ENABLED:false}
       cron: "0 45 4 * * *"      # 매일 04:45 (Asia/Seoul) — 읽은 알림 정리(04:30) 뒤
       months: ${SMS_RETENTION_MONTHS:6}
+    # 사용자당 시간당 문자 발송 한도(수신자 건수 기준, 기본 30건).
+    rate-limit:
+      dispatches-per-hour: ${SMS_RATE_LIMIT_DISPATCHES_PER_HOUR:30}
 
   # 메일 발신 주소(SMTP From). 화면은 발신자를 입력받지 않으므로 이 설정이 유일한 원천이다.
   # 종전에는 요청 본문의 dsptchPerson 을 그대로 From 으로 썼는데 화면이 그 값을 채우지 않아
