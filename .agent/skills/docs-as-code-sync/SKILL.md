@@ -16,7 +16,7 @@ version: 2.0.0
 2. 정본을 하나만 정하고 다른 문서는 요약과 링크만 둔다.
 3. 흐름이나 경계가 바뀌었을 때만 Mermaid와 예시를 갱신한다.
 4. accepted 아키텍처 결정은 ADR에 기록하고 [ADR 색인](../../../docs/02-architecture/decisions/README.md)에 링크한다. 모든 변경에 걸리는 일반 규칙이나 미커버 확정 금지 사항일 때만 [decisions.md](../../memory/decisions.md)에 1줄로 올린다. 색인·공용 메모리가 바뀌면 `node scripts/regenerate.mjs --check` 로 결정·원장 정합성을 확인한다.
-5. 지속적인 사실·gap이 달라졌을 때만 `.agent/memory/` 3종을, 운영 결정은 [AGENTS.md 기록 기준](../../../AGENTS.md#documentation-and-memory)에 따라 [보관 원문](../../../docs/archived/operational-decisions-history.md)(필요 시 [decisions.md](../../memory/decisions.md))을 같은 변경 세트로 갱신한다.
+5. 지속적인 사실·gap이 달라졌을 때만 `.agent/memory/` 3종을 같은 변경 세트로 갱신한다. 새 규칙·경계·승인은 [AGENTS.md 기록 기준](../../../AGENTS.md#documentation-and-memory)에 따라 그것이 속한 규범 문서·원장에 쓰고, 운영 결정 번호(DEC)는 원장·계약이 번호를 요구하는 사용자 승인에만 새로 쓴다.
 6. 헌법 변경이 필요하면 제안과 근거를 먼저 제시하고 사용자의 명시 승인 전에는 본문을 수정하지 않는다.
 7. 링크·문서 계약과 관련 코드 검증을 실행하고, 확인하지 못한 외부 상태를 분리한다.
 

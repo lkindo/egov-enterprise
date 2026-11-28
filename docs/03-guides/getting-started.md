@@ -148,7 +148,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 운영에서 반드시 설정하지만 fail-fast 는 아닌 값: `CORS_ORIGIN_1` / `CORS_ORIGIN_2`(운영 CORS 오리진). 미설정 시 `application-prod.yml` 의 `example.com` 기본값으로 **기동은 된다**. `docker-compose.prod.yml` 은 이 값과 메일 발신자·로그인 잠금·첨부 점검 등 운영 조정 변수를 값 없는 형태로 전달하며, 호스트/`.env` 에 값이 있을 때만 컨테이너에 들어간다(빈 값 `VAR=` 은 앱 기본값을 덮으므로 쓰지 않는다). 전달 목록은 `scripts/deploy-env-forwarding-contract.test.mjs` 가 앱이 읽는 변수와 대조한다.
 
-운영 오버레이는 api·frontend·edge 컨테이너의 리눅스 권한을 모두 빼고(`cap_drop: ALL`, `no-new-privileges`) 메모리 상한을 둔다. 상한은 `API_MEM_LIMIT`(기본 `1536m`)·`FRONTEND_MEM_LIMIT`(`768m`)·`EDGE_MEM_LIMIT`(`128m`)로 바꾼다. api 힙은 상한에 비례해(시작 35%·최대 70%) 정해지며, JVM 옵션은 호스트 환경으로 받지 않는다(`ConfigSafetyLinterTest` 가 고정한다). 번들 db 는 대상이 아니다.
+운영 오버레이는 api·frontend·edge 컨테이너의 리눅스 권한을 모두 빼고(`cap_drop: ALL`, `no-new-privileges`) 메모리 상한을 둔다. 상한은 `API_MEM_LIMIT`(기본 `1536m`)·`FRONTEND_MEM_LIMIT`(`768m`)·`EDGE_MEM_LIMIT`(`128m`)로 바꾼다. api 힙은 상한에 비례해(시작 35%·최대 70%) 정해지며, JVM 옵션은 호스트 환경으로 받지 않는다(`ConfigSafetyLinterTest` 가 고정한다). 번들 db 는 대상이 아니다. 컨테이너 루트 파일 시스템을 읽기 전용(`read_only`)으로 두는 것은 아직 적용하지 않은 후속 과제다.
  
 > 로컬/개발은 `application.yml`의 개발용 기본값으로 동작하거나, `bootstrap`이 템플릿에서 만드는 루트 `.env`·`frontend/.env.local`로 구동되지만, **운영(`prod`) 프로필은 위 값이 없으면 기동을 거부**한다. 시크릿은 절대 커밋하지 말 것(`.gitignore`가 `*.key`/`*.pem` 차단, `pre-commit`에 gitleaks 훅 — 설치 시 스테이징 시크릿 차단).
 
