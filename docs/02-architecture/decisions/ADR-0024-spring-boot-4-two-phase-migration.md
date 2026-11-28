@@ -1,7 +1,7 @@
 # ADR-0024 — Spring Boot 4.1 두 단계 전환
 
 - 상태: Accepted
-- 후속 결정: 결정 3의 '본체·테스트의 Jackson 2 사용을 걷는다' 범위에서 `migration-tool`은 [DEC-OPS-124](../../archived/operational-decisions-history.md#dec-ops-124)가 제외한다. Jackson 3 이행은 온라인 앱에 한정한다. 아래 본문은 당시 승인 기록이다.
+- 후속 결정: 결정 3의 '본체·테스트의 Jackson 2 사용을 걷는다' 범위에서 `migration-tool`은 제외한다 — Boot 변환기를 쓰지 않는 독립 CLI이고 승인 산출물이 정규화 JSON digest 에 결속돼 있어, 옮기면 얻는 것 없이 기존 승인을 깰 위험만 생긴다. Jackson 3 이행은 온라인 앱에 한정한다. 아래 본문은 당시 승인 기록이다.
 - 결정일: 2026-09-24
 - 승인 범위: GAP-DEP-002 라인 결정 ⓐ(OSS 라인 전환)를 두 단계로 나눈 권장안 — 사용자 승인(2026-09-24 "권장안으로 진행")
 - 관련: [GAP-DEP-002](../../../.agent/memory/known-gaps.md), Boot 4 호환 실측(`docs/archived/readiness-followups-closed.md` 「Spring Boot 4 호환 실측」, 2026-11-23 삭제 — Git 이력에 있다), SAST 예외 재검토(`docs/archived/sast-findings-review-log.md`, 2026-11-23 삭제 — Git 이력에 있다)

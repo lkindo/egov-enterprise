@@ -3,7 +3,7 @@
 - 상태: Accepted
 - 결정일: 2026-11-01
 - 승인: 사용자가 목업의 필요성을 질문한 뒤 "정리하고 메인에 머지까지 진행해줘"로 화면 정리와 병합을 요청했다.
-- 대체 범위: `/admin/workflow`, `/admin/sanctn/workflow`, `/admin/sanctn/forms`의 V2_45 화면 보존 판단, 2026-08-23 `demo-isolated` 처분 승인과 [DEC-OPS-300](../../archived/operational-decisions-history.md#dec-ops-300)의 해당 화면 소유 선언을 대체한다. 시연 기능의 프런트 전용 경계와 권한 소유·서버 비사용 검사는 유지한다.
+- 대체 범위: `/admin/workflow`, `/admin/sanctn/workflow`, `/admin/sanctn/forms`의 V2_45 화면 보존 판단, 2026-08-23 `demo-isolated` 처분 승인과 그 화면을 시연 기능 소유로 옮긴 2026-10-13 선언을 대체한다. 시연 기능의 프런트 전용 경계와 권한 소유·서버 비사용 검사는 유지한다.
 
 ## 맥락
 

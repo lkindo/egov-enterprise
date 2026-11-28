@@ -3,7 +3,7 @@
 - 상태: 승인([ADR-0047](decisions/ADR-0047-multi-database-composer-and-vendor-sql-boundary.md)). 단계 0~5 완료. Oracle(23·19c)·MariaDB(11.4)·MySQL(8.4)·SQL Server(2022)·CUBRID(11.4, 제한 지원)를 인증했고, 2026-11-21 사용자 결정으로 인증을 멈춰 지금은 `preview` 다 — PostgreSQL 만 고를 수 있고 벤더 잡도 닫았다([DEC-OPS-422](../archived/operational-decisions-history.md#dec-ops-422), 재개 절차는 [재기록 묶음](../04-operations/vendor-rerecord-batch.md#인증-중단과-재개)). 다음은 Tibero 다(D-15, §16~§20)
 - 기준 커밋: 수정안 실측 `ce06495c7`(V2_146까지 포함).
 - 실측: 2026-10-30~31, 이 기계의 일회용 컨테이너. 저장소 변경 없음.
-- 관련: [생성기 설계](project-composer-design.md) §6·§8 E, ADR-0020, ADR-0008, DEC-OPS-239·262·263
+- 관련: [생성기 설계](project-composer-design.md) §6·§8 E, ADR-0020, ADR-0008, DEC-OPS-239·262
 
 ## 결론
 
@@ -405,7 +405,7 @@ Oracle 을 먼저 하는 이유는 공공 수요가 가장 크고, 빈 문자열
 
 ## 14. 사용자가 정할 것
 
-권고한 결정은 [ADR-0047](decisions/ADR-0047-multi-database-composer-and-vendor-sql-boundary.md) 결정 3·7·8·10 으로 승인됐다. CUBRID 저하는 DEC-OPS-401·402 가 받아들였다(§20).
+권고한 결정은 [ADR-0047](decisions/ADR-0047-multi-database-composer-and-vendor-sql-boundary.md) 결정 3·7·8·10 으로 승인됐다. CUBRID 저하는 사용자가 2026-11-05·06 에 받아들였다(§20).
 
 
 ## 15. Codex 독립 검토 결과
@@ -637,7 +637,7 @@ SQL Server 2022 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상태는 `pre
 
 ## 20. 단계 5 진행 결과(CUBRID, 제한 지원)
 
-CUBRID 11.4 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상태는 `preview`). 인증은 이 변경이 main 에서 벤더 잡을 통과한 뒤의 PR 이다(DEC-OPS-400). 사용자는 2026-11-05 에 아래 저하 가운데 앞의 넷을 받아들이는 제한 지원과, Maven Central 에 없는 공식 JDBC 드라이버를 CUBRID 저장소에서 `cubrid` 그룹으로만 받는 것을 승인했다(DEC-OPS-401). 뒤의 둘(NULL 정렬, 부모 행 잠금 대기)은 구현 중 실측해 더한 것으로, 사용자가 2026-11-06 에 확인해 받아들였다(DEC-OPS-402). 이미지는 CUBRID 프로젝트가 올린 Docker Hub 이미지(공식 라이브러리 아님)를 digest 로 고정했다.
+CUBRID 11.4 를 벤더 CI 잡에 넣었다(원장 `ci: true`, 상태는 `preview`). 인증은 이 변경이 main 에서 벤더 잡을 통과한 뒤의 PR 이다(DEC-OPS-400). 사용자는 2026-11-05 에 아래 저하 가운데 앞의 넷을 받아들이는 제한 지원과, Maven Central 에 없는 공식 JDBC 드라이버를 CUBRID 저장소에서 `cubrid` 그룹으로만 받는 것을 승인했다. 뒤의 둘(NULL 정렬, 부모 행 잠금 대기)은 구현 중 실측해 더한 것으로, 사용자가 2026-11-06 에 확인해 받아들였다. 이미지는 CUBRID 프로젝트가 올린 Docker Hub 이미지(공식 라이브러리 아님)를 digest 로 고정했다.
 
 | 저하 | 내용 |
 |---|---|

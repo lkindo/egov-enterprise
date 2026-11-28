@@ -117,7 +117,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [verification-blindspots.md](04-operations/verification-blindspots.md) | **검증 사각지대** — "빌드 성공"과 "실제 작동"의 차이 |
 | [secure-coding-weakness-baseline.md](04-operations/secure-coding-weakness-baseline.md) | 행안부 구현단계 보안약점 49개를 CWE·OWASP·현재 탐지 수단과 대응시킨 사전 점검 기준선(공식 진단을 대신하지 않음) |
 | [pending-decisions.md](04-operations/pending-decisions.md) | 사용자 결정 대기 항목 트래커 |
-| [vendor-rerecord-batch.md](04-operations/vendor-rerecord-batch.md) | 벤더 증거 재기록 묶음 대기 목록 — 인증 벤더의 증거 입력을 바꾸는 작업은 모아서 한 번에(DEC-OPS-421, 모든 에이전트 공용) |
+| [vendor-rerecord-batch.md](04-operations/vendor-rerecord-batch.md) | 벤더 증거 재기록 묶음 대기 목록 — 인증 벤더의 증거 입력을 바꾸는 작업은 모아서 한 번에(모든 에이전트 공용) |
 | [maintainer-handover.md](04-operations/maintainer-handover.md) | **유지보수자 인수인계 지도** — 결정 권한, 정기 실행(한국 시간), 일이 생길 때의 정본, 처음 맡았을 때 확인 순서 |
 | [url-state-class-approval-evidence.md](04-operations/url-state-class-approval-evidence.md) | URL-state 부류별 owner 승인 근거와 현재 판정 — 비규범 컨테이너 안의 4개 독립 승인(`search-input`만 ADR-0009 `accepted-risk`), 3개 미해결 |
 | [ui-ux-baseline-protocol.md](04-operations/ui-ux-baseline-protocol.md) | 긴급 수리 후·파일럿 전 8개 대표 시나리오 reference baseline·접근성·성능·증거 수집 프로토콜 |
@@ -163,7 +163,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | 문서 | 내용 |
 |---|---|
 | [legacy-standardization-migration-design.md](archived/legacy-standardization-migration-design.md) | 레거시 표준화 이관의 채택 전 진단(2026-10-13)과 표준용어 식별 방법론 — [ADR-0029](02-architecture/decisions/ADR-0029-legacy-standardization-migration.md)·0031로 채택, 현행 동작은 이관 도구 설계 |
-| [constitution-compaction-2026-11-22.md](archived/constitution-compaction-2026-11-22.md) | 2026-11-22 헌법 조문 축약에서 줄이거나 고친 항의 직전 원문(DEC-OPS-425) — 현행 규범이 아님 |
+| [constitution-compaction-2026-11-22.md](archived/constitution-compaction-2026-11-22.md) | 2026-11-22 헌법 조문 축약에서 줄이거나 고친 항의 직전 원문 — 현행 규범이 아님 |
 | [operational-decisions-history.md](archived/operational-decisions-history.md) | 운영 결정(DEC) 가운데 아직 규범 문서로 옮기지 않은 절의 원문 — 새 절은 번호가 필요한 사용자 승인만 한 행으로 더하고, 절을 지울 때는 살아 있는 규칙을 규범 문서로 먼저 옮긴다([AGENTS.md](../AGENTS.md#documentation-and-memory)). 결정의 현재 효력은 후속 ADR과 `supersedes`를 함께 확인한다 |
 | [operational-decisions-index-historical.md](archived/operational-decisions-index-historical.md) | 종료된 결정의 과거 분류표가 있던 자리 — 기준 커밋 링크만 남았다 |
 

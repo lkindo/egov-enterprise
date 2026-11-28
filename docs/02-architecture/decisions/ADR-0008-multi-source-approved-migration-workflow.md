@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 
-**후속 결정:** §1·§6의 소스 adapter 6종 열거는 [DEC-OPS-110](../../archived/operational-decisions-history.md#dec-ops-110)이 CUBRID를 포함한 7종으로 대체한다. 아래 본문은 당시 승인 기록이다.
+**후속 결정:** §1·§6의 소스 adapter 6종 열거는 CUBRID를 포함한 7종으로 대체한다([SourceAdapterRegistry](../../../migration-tool/src/main/java/nuri/migration/adapter/SourceAdapterRegistry.java)). 아래 본문은 당시 승인 기록이다.
 
 **Date:** 2026-08-31
 

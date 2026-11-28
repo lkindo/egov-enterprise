@@ -55,7 +55,7 @@ eGov Enterprise는 Java 21·eGovFrame 5 기반 재사용 엔터프라이즈 애�
 | ID | 사실 | 정본/근거 | 검증일 |
 |---|---|---|---|
 | CTX-001 | Gradle 포함 5모듈(`foundation`, `business-core`, `business-app`, `api-server`, `migration-tool`) + `frontend` 구성이다. | [settings.gradle](../../settings.gradle) | 2026-11-26 |
-| CTX-002 | Java 21, Spring Boot 4.1.2(Framework 7/Security 7/Hibernate 7/JUnit 6), eGovFrame 5.0.0; 온라인은 Jackson 3, `migration-tool`은 Jackson 2(`DEC-OPS-124`)다. | [version catalog](../../gradle/libs.versions.toml), [build.gradle](../../build.gradle) | 2026-11-26 |
+| CTX-002 | Java 21, Spring Boot 4.1.2(Framework 7/Security 7/Hibernate 7/JUnit 6), eGovFrame 5.0.0; 온라인은 Jackson 3, `migration-tool`은 Jackson 2([ADR-0024](../../docs/02-architecture/decisions/ADR-0024-spring-boot-4-two-phase-migration.md))다. | [version catalog](../../gradle/libs.versions.toml), [build.gradle](../../build.gradle) | 2026-11-26 |
 | CTX-003 | 프런트엔드/스크립트 런타임은 Node 22+, 루트 npm, 프런트 pnpm 9, Next.js 16, React 19다. | [package.json](../../package.json), [frontend/package.json](../../frontend/package.json) | 2026-11-26 |
 | CTX-004 | 프런트 API 계약은 `codegen:file` → `codegen:zod`가 정본이며, `npm run regen -- --check`(pre-push 선두)가 `api-docs.json`↔TS/Zod 드리프트를 검사한다. | [frontend/package.json](../../frontend/package.json), [verify-generated-contracts](../../scripts/verify-generated-contracts.mjs) | 2026-10-19 |
 | CTX-005 | main 병합 명세는 `backend-build`, `frontend-build`, `secret-scan`, `e2e-test`, `mutation-test`, `secure-coding` 6개 required context와 `DEC-OPS-009` 단독 운영 리뷰 정책이다. CodeQL은 Java/JS High+ 차단, 원격 검증은 `verify:ops`. | [.github/required-checks.json](../../.github/required-checks.json), [branch verifier](../../scripts/verify-branch-protection.mjs) | 2026-11-26 |

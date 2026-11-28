@@ -148,7 +148,7 @@ SELECT count(*) AS memberships_without_history
 2. 기관 메뉴는 메뉴 관리 화면에서 만든다. 화면 저장은 라우트 형식·3단계·그룹별 표시를 한 초안으로 확인한다(DEC-OPS-208). 많아서 Flyway(기관 저장소의 반복 시드)로 넣는다면 DB 변경 승인을 받고, `menu_sn` 을 명시해 넣었으면 §6.2 로 `sq_menu_sn` 을 맞춘다.
 3. 메뉴 표시(`NAVIGATION`)는 §3 의 그룹 배정과 함께 정한다. 메뉴 표시는 API 권한을 주지 않는다.
 4. 레거시 URL 리다이렉트가 필요하면 제품 코드 변경(`next.config.ts` 리다이렉트와 라우트 원장·URL-state census 갱신)으로 한다. 메뉴의 `.do` 라우트는 대상 앱에 처리기가 없으면 404 다.
-5. 메뉴 즐겨찾기(`tb_bkmk_menu_mng_rslt`)는 이관하지 않는다. 사용자가 다시 고른다(DEC-OPS-163).
+5. 메뉴 즐겨찾기(`tb_bkmk_menu_mng_rslt`)는 이관하지 않는다. 사용자가 다시 고른다.
 
 ### 검증(읽기 전용)
 
@@ -437,7 +437,7 @@ SELECT a.task_se_cd, count(*) AS rows
 **절차**
 
 1. 주민등록번호 이관의 법적 근거와 키 일치 확인을 기관 이관 통제 `mapping-schema-driver` 에 남긴다. 키 값은 적지 않는다.
-2. 레거시 해시가 위 형식이 아니거나 salt 가 남지 않으면 관리자 비밀번호 초기화로 임시 비밀번호를 주고, 첫 로그인에서 바꾸게 한다(DEC-OPS-201).
+2. 레거시 해시가 위 형식이 아니거나 salt 가 남지 않으면 관리자 비밀번호 초기화로 임시 비밀번호를 주고, 첫 로그인에서 바꾸게 한다.
 3. MFA 비밀, 복구 코드, 인증 요청, 리프레시 토큰은 이관하지 않는다. MFA 는 사용자가 다시 등록한다([MFA 운영](../04-operations/mfa-operations.md)).
 4. 키 회전과 레거시 암호문 처분은 기관 통제 `crypto-lifecycle` 이다([키 로테이션 런북](../04-operations/crypto-key-rotation.md)).
 

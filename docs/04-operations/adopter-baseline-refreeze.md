@@ -1,6 +1,6 @@
 # Adopter 기준선 재동결 절차 (Baseline Refreeze Runbook)
 
-> 2026-08-23 사용자 위임으로 도입한 절차다(DEC-OPS-019, 당시 전환 계획의 D10). 재동결 diff 검토 의무는 그 결정의 채택 조건이다.
+> 2026-08-23 사용자 위임으로 도입한 절차다(당시 전환 계획의 D10). 재동결 diff 검토 의무는 이 절차의 채택 조건이다(§1).
 > 이 문서는 파생 제품(adopter)이 이 저장소를 base 로 채택한 뒤, 자체 밀도·브랜드·래칫 **기준선을 자기 제품의 실측값으로 재동결**하는 절차를 정의한다.
 
 ## 1. 배경과 원칙
@@ -89,7 +89,7 @@ adopter 절차:
 adopter 가 자기 브랜드 프로필 CSS 를 추가/교체하면 [theme-token-contract.test.ts](../../frontend/src/__tests__/theme-token-contract.test.ts) 의 다음 계약을 충족해야 한다.
 
 - 프로필 파일마다 `:root[data-brand-theme="<profile>"]` 라이트 블록과 `:root[data-brand-theme="<profile>"].dark` 다크 블록이 있어야 한다.
-- **시맨틱 키 집합 패리티**: 모든 프로필의 라이트·다크 토큰 키 집합이 기준 프로필과 완전히 같아야 한다. DEC-OPS-014 의 밀도·구조 토큰 12종(`--control-h` 등)도 이 패리티에 포함된다 — 새 프로필은 값만 바꾸고 키는 전부 재선언한다.
+- **시맨틱 키 집합 패리티**: 모든 프로필의 라이트·다크 토큰 키 집합이 기준 프로필과 완전히 같아야 한다. 밀도·구조 토큰 12종(`--control-h` 등)도 이 패리티에 포함된다 — 새 프로필은 값만 바꾸고 키는 전부 재선언한다.
 - **3방향 완전 패리티**: 프로필 CSS 파일 ↔ [globals.css](../../frontend/src/app/globals.css) `@import` ↔ resolver allowlist 가 일치해야 한다. 밀도 축(`data-density`) 배선은 [density.ts](../../frontend/src/lib/theme/density.ts)·globals.css 의 compact 오버라이드 블록 계약을 따른다(DEC-OPS-015).
 
 검증:
@@ -109,7 +109,7 @@ adopter 절차:
 
 1. adopter 의 e2e spec 집합이 안정된 뒤, **자기 CI 의 최근 성공 run** 에서 spec 별 실행시간을 수집한다.
 2. 프로필 JSON 을 재작성한다 — `schemaVersion: 1`, `source` 증거 필드(`workflowRunId`·`commit`·`capturedAt`(ISO, 미래 불가)·`runner`·`workers`), 전체 spec 의 `durationsMs`. source 증거 없는 임의 숫자는 검증기가 거부한다.
-3. 생산 저장소는 shard 수와 무관한 안정 context `e2e-test`를 사용한다([CI workflow](../../.github/workflows/ci.yml), DEC-OPS-008). 생성물의 기본 CI에는 E2E 실행이 없으므로, 기관은 자기 spec·서비스·집계 job을 먼저 구성하고 실제 context를 ruleset에 연결한다. 원본 context 이름만 복사해 검증이 결속됐다고 판단하지 않는다.
+3. 생산 저장소는 shard 수와 무관한 안정 context `e2e-test`를 사용한다([CI workflow](../../.github/workflows/ci.yml)). 생성물의 기본 CI에는 E2E 실행이 없으므로, 기관은 자기 spec·서비스·집계 job을 먼저 구성하고 실제 context를 ruleset에 연결한다. 원본 context 이름만 복사해 검증이 결속됐다고 판단하지 않는다.
 
 ## 8. required checks 결속 재확인
 
