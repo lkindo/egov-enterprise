@@ -19,7 +19,7 @@
 | `tb_menu_crt_dtl` | 현재 그룹별 메뉴 노출 | 그룹 권한 매핑의 NAVIGATION 유형으로 이관 후 제거 |
 | `tb_role_hierarchy` | 현재 SYSTEM→ADMIN→USER 상속 | 실제 실행 경로별 권한을 명시적으로 펼친 후 제거 |
 | `tb_menu_info` | 메뉴 트리·노출 상태·화면 경로 | 유지 |
-| `tb_prgrm_lst` | 프로그램 관리·메뉴의 선택적 프로그램 참조 | 설계 당시 유지(URL 인가 기능만 분리). 2026-10-04 프로그램 목록 화면·API·권한 코드를 퇴역했고, 2026-10-05 [V2_127](../../api-server/src/main/resources/db/migration/V2_127__drop_retired_program_ledger_and_personal_page_contents.sql)이 이 테이블과 메뉴의 참조 컬럼 `prgrm_file_nm`·외래 키를 지웠다(DEC-OPS-231·234) |
+| `tb_prgrm_lst` | 프로그램 관리·메뉴의 선택적 프로그램 참조 | 설계 당시 유지(URL 인가 기능만 분리). 2026-10-04 프로그램 목록 화면·API·권한 코드를 퇴역했고, 2026-10-05 [V2_127](../../api-server/src/main/resources/db/migration/V2_127__drop_retired_program_ledger_and_personal_page_contents.sql)이 이 테이블과 메뉴의 참조 컬럼 `prgrm_file_nm`·외래 키를 지웠다(DEC-OPS-231) |
 | `tb_authrt_group_info` | 사용자 분류 그룹 | 유지; 권한그룹과 명칭·화면 설명을 구분 |
 
 **개수의 분모**: 현재 인가 관련 7개를 핵심 3개로 줄이고 감사 1개를 추가한다. 이번 조사 대상 10개 중 비인가 기능 3개까지 포함하면 **10개 → 7개**다. 사용자·조직·토큰·업무 관계·일반 로그 테이블은 별도로 존속한다. 이행 중 구·신 구조가 공존하는 기간에는 테이블 수가 일시적으로 증가한다.

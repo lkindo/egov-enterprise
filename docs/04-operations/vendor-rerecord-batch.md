@@ -1,6 +1,6 @@
 # 벤더 증거 재기록 묶음 — 대기 목록
 
-인증 벤더의 증거 입력을 바꾸는 작업은 바로 하지 않고 이 목록에 모았다가 한 브랜치에서 한 번에 처리한다([DEC-OPS-421](../archived/operational-decisions-history.md#dec-ops-421)). 모든 에이전트(Claude Code·Codex·Gemini)와 사람이 같은 목록을 쓴다. 이 문서는 대기 작업 목록이며 규범이 아니다 — 규칙은 [AGENTS.md 「연속 작업의 시간 예산」](../../AGENTS.md#연속-작업의-시간-예산)이 정본이다.
+인증 벤더의 증거 입력을 바꾸는 작업은 바로 하지 않고 이 목록에 모았다가 한 브랜치에서 한 번에 처리한다. 모든 에이전트(Claude Code·Codex·Gemini)와 사람이 같은 목록을 쓴다. 이 문서는 대기 작업 목록이며 규범이 아니다 — 규칙은 [AGENTS.md 「연속 작업의 시간 예산」](../../AGENTS.md#연속-작업의-시간-예산)이 정본이다.
 
 ## 인증 중단과 재개
 
@@ -38,7 +38,7 @@
 
 ### 인증·권한·보안
 
-- **설문 응답 진입 권한(DEC-OPS-405)** — `permission-catalog.json` 의 `pagePermissions` 에서 `/survey/response`·`/survey/response/[id]` 를 `SURVEY_RSP_READ` 로 바꾸고, regen 뒤 라우트 원장 두 행(shell `admin-system`, surface `admin-console`, roles `ADMIN·SYSTEM`)과 처분 해시를 맞춘다. 권한 생성물은 regen 으로 다시 만들고, 두 경로의 허용·거부·권한 조회 실패를 시험으로 고정하며, `admin-link-visibility-census` 의 범위를 점검한다.
+- **설문 응답 진입 권한** — `permission-catalog.json` 의 `pagePermissions` 에서 `/survey/response`·`/survey/response/[id]` 를 `SURVEY_RSP_READ` 로 바꾸고, regen 뒤 라우트 원장 두 행(shell `admin-system`, surface `admin-console`, roles `ADMIN·SYSTEM`)과 처분 해시를 맞춘다. 권한 생성물은 regen 으로 다시 만들고, 두 경로의 허용·거부·권한 조회 실패를 시험으로 고정하며, `admin-link-visibility-census` 의 범위를 점검한다.
 - **구 권한 API 7개 제거** — 권한 원장 변경.
 - **메일 수신주소의 키링 이전** — 메일 수신주소는 ARIA 와 두 갈래 복호로 옮긴다. (주민번호 키링 운영 필수화는 2026-11-25 변환기 밖 — `ProdRequiredPropertiesGuard`·`application-prod.yml`·운영 오버레이 — 에서 끝냈고, JWT 2차 배포도 같은 날 반영했다. 인증 중단 중이라 벤더 증거 보류가 걸리지 않았다, DEC-OPS-422.)
 - **`GlobalExceptionHandler` 의 `IllegalArgumentException` 원문 응답을 고정 문구로** — 먼저 그 문구를 화면 안내로 쓰는 호출부를 `BusinessException` 으로 옮긴다.
@@ -65,7 +65,7 @@
 ### 검증·CI·도구
 
 - **백엔드 JaCoCo 하한 상향(2026-11-10 승인)** — LINE 0.85→0.88, BRANCH 0.70→0.75(세 검증 태스크 모두). 새 ADR 로 하한의 정본을 게이트 원장으로 옮긴다. 묶음 시점에 실측을 다시 재고 여유가 줄었으면 다시 묻는다.
-- **표준 메타 1차 등록(GAP-STD-001, DEC-OPS-412 ③)** — 처분안의 준비 항목을 메타 전용 마이그레이션으로 등록하고, C 항목은 이관 원장에서 `nonStandardTarget` 으로 확정한다. 묶음 시점에 같은 쿼리로 다시 대조하고 공유 OCI 적용은 따로 승인받는다.
+- **표준 메타 1차 등록(GAP-STD-001)** — 처분안의 준비 항목을 메타 전용 마이그레이션으로 등록하고, C 항목은 이관 원장에서 `nonStandardTarget` 으로 확정한다. 묶음 시점에 같은 쿼리로 다시 대조하고 공유 OCI 적용은 따로 승인받는다.
 - **무거운 검증 대기열의 남은 연결(DEC-OPS-413)** — `run-isolated-e2e.mjs`·`generate-reusable-base-db.mjs` 의 CLI 분기에 `ensureQueued` 를 넣고, 가드의 해당 항목과 SOP §6.3·GAP-AGENT-001 의 '재기록 묶음에서 연결' 문구를 걷는다.
 - **벤더 잡의 Gradle 데몬 재사용(ADR-0061 「하지 않은 것」 R2)** — `project-composer-vendor-integration.mjs` 의 `--no-daemon` 을 CI 에서만 걷고 끝에 `--stop` 한다.
 - **`VendorTestSql.java` 의 CUBRID 관측 임시 파일** — 시험 스레드가 중단되면 프로세스를 끝내지 않고 지우며 실패를 무시해 임시 파일이 남는다.

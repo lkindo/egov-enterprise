@@ -80,7 +80,7 @@
 |---|---|
 | A03 소프트웨어 공급망 실패 | OWASP Dependency-Check(주간), `pnpm audit` 정책, PR 의존성 검토, GitHub Actions 커밋 SHA 고정 |
 | A06 안전하지 않은 설계 | ADR과 인가 원장. 위협 모델링은 별도 활동이다 |
-| A09 보안 로깅·경보 실패 | 감사 원장과 그 수정 차단 트리거(DEC-OPS-357), [관측성 기준](observability-baseline.md) |
+| A09 보안 로깅·경보 실패 | 감사 원장과 그 [수정 차단 트리거](log-retention-policy.md), [관측성 기준](observability-baseline.md) |
 
 ## 다음 단계
 

@@ -44,6 +44,8 @@
 ## 결정과 별개로 남은 실행 조건
 
 - CSP의 `style-src 'unsafe-inline'`은 2026-08-30 런타임 style 주입 검토 후 accepted-risk로 유지한다. nonce 기반 `script-src`는 적용돼 있으며 style 세분화 재개 조건은 [GAP-FE-001](../../.agent/memory/known-gaps.md)을 따른다.
-- 격리 PostgreSQL의 혼합 100 VU k6와 장애 복구는 [검증 기록](readiness-followups.md#혼합-부하와-장애-복구)에 있다. 운영 규모 부하·NVD 전체 스캔·운영 환경의 인증 ZAP(저장소의 주간 인증 API 스캔은 DEC-OPS-126)은 [검증 사각지대 런북](verification-blindspots.md)의 외부 증거 경계로 관리한다.
+- 격리 PostgreSQL의 혼합 100 VU k6와 장애 복구는 [검증 기록](readiness-followups.md#혼합-부하와-장애-복구)에 있다. 운영 규모 부하·NVD 전체 스캔·운영 환경의 인증 ZAP(원본 저장소는 [ZAP 워크플로](../../.github/workflows/zap-scan.yml)로 주간 인증 API 스캔을 돌린다 — 도입 환경의 실행 증거는 그 환경에서 따로 확보한다)은 [검증 사각지대 런북](verification-blindspots.md)의 외부 증거 경계로 관리한다.
 - 서버 입력 검증 강화(팝업 게시 종료일이 시작일보다 앞서면 거부, 포상의 수상자·포상 코드 필수, 일정의 시작일 필수)에는 "새 규칙에 맞지 않는 기존 행을 공유 OCI 적용 전에 읽기 집계로 확인한다"는 조건이 붙어 있었는데, 그 집계를 한 기록이 없다. 새 규칙을 위반하는 기존 행만 수정 저장 때 400 으로 거부된다. 공유 OCI DB 에서 그런 행을 읽기 집계로 확인하고, 보정은 별도 승인을 받는다.
+- spring-retry 는 유지하고 Spring Framework 7 core retry 로 옮기지 않는다(백엔드 헌법 제10조 1항). 다시 볼 조건은 Framework 7 minor 에서 spring-retry 호환이 깨지거나 spring-retry 가 bootJar 에서도 빠질 때다 — 2026-10-19 Spring Batch 를 걷은 뒤에도 `foundation`·`business-core`·`business-app` 이 직접 선언해 bootJar 에 남으므로 둘째 조건은 아직 성립하지 않는다(2026-11-22 확인). 옮길 때는 `@Recover` 가 없어 달라지는 의미(문자 루프의 Error 처리·백오프 중 인터럽트·지연값 해석 실패)를 시험으로 먼저 고정한다.
+- 설문 허브 요약(`/admin/survey/hub`)의 사용자·접속 수는 통계 요약 API 라 `STATS_ADMIN_READ` 를 요구한다. 설문 권한만 있는 관리자에게는 그 칸이 '일부 조회 실패'로 보이는 알려진 불일치이며, 권한을 맞출지는 정하지 않았다.
 - 단순 리팩터 아이디어나 완료 항목은 이 레지스트리에 두지 않는다. 필요해지면 구체적 목표·근거·소유자를 갖춘 이슈로 새로 만든다.

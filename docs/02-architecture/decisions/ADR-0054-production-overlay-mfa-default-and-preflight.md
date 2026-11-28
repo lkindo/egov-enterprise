@@ -3,7 +3,7 @@
 - 상태: Accepted
 - 결정일: 2026-11-11
 - 승인: 사용자가 프로젝트 품질 평가 후속 권고안 중 운영 오버레이 `MFA_REQUIRE_PROTECTED` 기본 `true` 상향 및 배포 사전 검증 권고안(#3)을 승인하고 구현·검증·리뷰 후 병합을 지시했다.
-- 대체 범위: [ADR-0025](ADR-0025-enterprise-completeness-and-durable-operations.md) D11의 운영 배포 오버레이 기본 비활성(opt-in) 활성화 방식과 [DEC-OPS-412](../../archived/operational-decisions-history.md#dec-ops-412) ①의 운영 오버레이 기본값 `false` 유지 판단. 애플리케이션 템플릿 기본값(`false`), `MFA_RECOVER` 미배정 원칙, 복구·키 준비 선행 조건, 기관 도입 점검(`authorization`) 확인 의무는 유지한다.
+- 대체 범위: [ADR-0025](ADR-0025-enterprise-completeness-and-durable-operations.md) D11의 운영 배포 오버레이 기본 비활성(opt-in) 활성화 방식과 2026-11-10 사용자 결정의 운영 오버레이 기본값 `false` 유지 판단. 애플리케이션 템플릿 기본값(`false`), `MFA_RECOVER` 미배정 원칙, 복구·키 준비 선행 조건, 기관 도입 점검(`authorization`) 확인 의무는 유지한다.
 
 ## 배경
 

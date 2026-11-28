@@ -14,7 +14,7 @@
 
 **기술 스택:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, TanStack Query 5, React Hook Form/Zod, Vitest/Testing Library, Playwright, axe-core, Spring Boot API, Flyway.
 
-**상태(2026-10-17 현행화):** Recommended · ADR-0007 reference-default IA 승인 · 기반 계약·긴급 접근성 수리·컴포넌트 경계 2개 배치 구현 · 원안 그대로의 착수는 거부 · 업무 화면의 대규모 이행은 이 계획의 웨이브가 아니라 [업무 화면 문법 카탈로그](work-screen-grammar-catalog.md#7-이행-순서와-소비-계약) W1~W5로 진행해 완료했다(DEC-OPS-022·026) · brand profile은 `BRAND_THEME`(`premium`·`krds-aligned`, 기본 `premium`) 배포 단위 배선과 직교 밀도 축(DEC-OPS-014·015)까지 구현했고 `krds-standard`는 구현하지 않았다 · G0와 기관 채택 G1 미통과, route별 disposition 미완결 · 아래 본문은 2026-08-20 검토 기록이다
+**상태(2026-10-17 현행화):** Recommended · ADR-0007 reference-default IA 승인 · 기반 계약·긴급 접근성 수리·컴포넌트 경계 2개 배치 구현 · 원안 그대로의 착수는 거부 · 업무 화면의 대규모 이행은 이 계획의 웨이브가 아니라 [업무 화면 문법 카탈로그](work-screen-grammar-catalog.md#7-이행-순서와-소비-계약) W1~W5로 진행해 완료했다(DEC-OPS-022) · brand profile은 `BRAND_THEME`(`premium`·`krds-aligned`, 기본 `premium`) 배포 단위 배선과 직교 밀도 축(DEC-OPS-015)까지 구현했고 `krds-standard`는 구현하지 않았다 · G0와 기관 채택 G1 미통과, route별 disposition 미완결 · 아래 본문은 2026-08-20 검토 기록이다
 
 **검토일:** 2026-08-20
 
@@ -867,7 +867,7 @@ priority = (task value × frequency × failure cost × accessibility risk × rea
 
 **Files:**
 
-- Modify: 기능 선언 `config/modules`(작성 당시 `config/reusable-base-profiles.json` — DEC-OPS-294 로 대체돼 지금은 없다)
+- Modify: 기능 선언 `config/modules`(작성 당시 `config/reusable-base-profiles.json` — 매니페스트 v2 전환(11단계 C7)으로 대체돼 지금은 없다)
 - Modify: reusable-base generator/verifier scripts
 - Create/Modify: route ownership and static reference contracts
 - Modify: `docs/03-guides/reusable-base-guide.md`
@@ -1216,11 +1216,11 @@ ERP·공공 업무시스템 화면에 필요한 밀도와 그리드·조회 기�
 
 | 마스터플랜 항목 | 상태 | 근거 |
 |---|---|---|
-| 밀도·구조 토큰과 직교 `data-density` 축(D1·D2) | 완료 | [density.ts](../../frontend/src/lib/theme/density.ts), 카탈로그 §4, DEC-OPS-014·015·117~121 |
+| 밀도·구조 토큰과 직교 `data-density` 축(D1·D2) | 완료 | [density.ts](../../frontend/src/lib/theme/density.ts), 카탈로그 §4, DEC-OPS-015 |
 | 표 내부의 headless TanStack 교체, 열 정렬, 페이지당 건수 선택(D3 일부) | 완료 | [standard-data-table.tsx](../../frontend/src/app/components/ui/standard-data-table.tsx) |
-| 서버 전체 결과 xlsx 내보내기(D4) | 완료 | DEC-OPS-016·170 |
-| 파일럿 클러스터(로그·사용자 관리·공통코드·결재·권한 매트릭스)와 A1·A2·A5 이행(W1~W5) | 완료 | 카탈로그 §6·§7, DEC-OPS-022·023·026 |
-| IA·메뉴 disposition(D5), 재사용 base·릴리스 태그·재동결 절차(Track B) | 완료 | ADR-0007, DEC-OPS-019~021·040 |
+| 서버 전체 결과 xlsx 내보내기(D4) | 완료 | DEC-OPS-016 |
+| 파일럿 클러스터(로그·사용자 관리·공통코드·결재·권한 매트릭스)와 A1·A2·A5 이행(W1~W5) | 완료 | 카탈로그 §6·§7, DEC-OPS-022·023 |
+| IA·메뉴 disposition(D5), 재사용 base·릴리스 태그·재동결 절차(Track B) | 완료 | ADR-0007, [재동결 절차](../04-operations/adopter-baseline-refreeze.md), DEC-OPS-020·040 |
 | 공통코드 선택 팝업(CodePicker) | 1차 | [code-picker.tsx](../../frontend/src/app/components/ui/code-picker.tsx), 소비 화면은 공통코드 관리 1곳 |
 | 페이지네이션 수렴 | 부분 | 표 내장 페이지네이션과 `PagePagination` 두 가지가 남았고, 소비자 없는 `components/ui/pagination.tsx` 가 있다 |
 | 업무 단축키 확장(조회 Enter 외 신규·저장 등) | 부분 | [단축키 등록 장치](../../frontend/src/app/components/ui/global-shortcut-provider.tsx)는 있으나 전역 소비는 명령 센터(Ctrl+K)뿐이다. 화면별로 저장(Ctrl+S, 마스터·디테일)·되돌리기(Ctrl+Z, 메뉴 관리)가 있다 |

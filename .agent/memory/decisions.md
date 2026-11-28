@@ -46,12 +46,12 @@ refresh_triggers:
 11. `GAP-LOGIN-001`: 로그인·세션·쿠키 `Secure` 예외는 명시적 평문 loopback(격리 E2E)에 한정(`ADR-0010`)하고 단일 세션을 유지(`dpcn_prm_yn` 미개방)하며, 운영 edge·백엔드 로그인 rate limit(`ADR-0059`)을 유지한다.
 12. `GAP-LOGIN-002`: 보호계정·마지막 관리자 잠금/비활성화/권한 박탈 차단 가드 우회 금지; `MFA_REQUIRE_PROTECTED`는 앱 기본 `false`·운영 오버레이 기본 `true`(`ADR-0054`)이며, 로그인 잠금이 기존 세션을 끊지 않는 정책을 유지한다.
 13. `GAP-CODE-001`: 기관코드 원장·수신 로그에는 앱 쓰기 경로를 열지 않고 수신 확인은 `procSe`만 변경하며, 공통코드·행정코드 마스터는 참조 무결성 및 낙관적 잠금 버전을 유지한다.
-14. `GAP-WIRING-001`: [배선 원장](../../config/governance/operation-consumer-census.json)의 unwired·화면 고아·ungated write 상한 악화 금지; 목록과 같은 값을 주는 단건 조회는 래칫을 내리기 위해 억지로 배선하지 않으며 발신 메일 이력 등 개인정보 경계를 보존한다(`DEC-OPS-062`).
+14. `GAP-WIRING-001`: [배선 원장](../../config/governance/operation-consumer-census.json)의 unwired·화면 고아·ungated write 상한 악화 금지; 화면 고아(`screenOrphanMax`) 래칫은 신규 유입을 막는 것이 목적이고 남은 건수를 0 으로 만드는 것은 목표가 아니므로, 목록과 같은 값을 주는 단건 조회는 래칫을 내리기 위해 억지로 배선하지 않으며 발신 메일 이력 등 개인정보 경계를 보존한다.
 15. `GAP-UI-001`: 반응형 표는 단일 SSR DOM 위 CSS 전환 유지(`ADR-0006`); 서버 정렬은 `ServerSortWhitelist`와 인덱스 기반 `@SortableBy` 허용 목록만 연다(`DEC-OPS-433`).
 16. `GAP-COPY-001`: [화면 용어 원장](../../config/frontend-visible-terms.json)의 규범·결함 기준을 유지하며 일괄 치환 및 과장 표현(`100%`, `수기 0%`, `현행화 0시간`)을 금지한다.
 17. `GAP-UIQ-001`: UI 품질 기준선·폼 검증 경계([전용 폼 census](../../config/governance/a3-1-form-container-census.json))의 `measured` 허위 선언·hash 소급 대입·수동 접근성 자동 충족 및 부채 래칫 악화를 금지한다.
 18. `GAP-UIF-001` / `DEC-OPS-403`: URL 상태 승인 파일(`config/ui-url-state-approval.json`)은 사람이 고르는 기록 ID 원장이므로 생성기로 덮어쓰지 않고, 폰트·CI 크로미움 렌더링 결과를 다른 OS·브라우저 증거로 승격하지 않는다.
-19. `DEC-OPS-431` / `ADR-0043` / `DEC-OPS-430 ③` / `DEC-OPS-416` / `GAP-PACK-001`: 게시판 답글 등록 퇴역 유지(`ans_psblty_yn` DB 값 보존·지정 게시판 영구 삭제 거부·유형/템플릿 불일치 시드 데이터 임의 수정 금지), 리다이렉트 페이지 제거 시 동거 테스트 연쇄 금지(목적지 소실 은폐 방지), 정책 upsert(`DEC-OPS-430 ③`)·설문/투표 마스터 버전(`DEC-OPS-416`)·기능 소유(`config/modules`, pack 축 없음) 경계를 보존한다.
+19. `DEC-OPS-431` / `ADR-0043` / `DEC-OPS-416` / `GAP-PACK-001`: 게시판 답글 등록 퇴역 유지(`ans_psblty_yn` DB 값 보존·지정 게시판 영구 삭제 거부·유형/템플릿 불일치 시드 데이터 임의 수정 금지), 리다이렉트 페이지 제거 시 동거 테스트 연쇄 금지(목적지 소실 은폐 방지), 정책 upsert(없는 유형의 첫 저장은 버전을 보지 않는다 — [도메인 회복탄력성](../../docs/02-architecture/domain-resilience.md))·설문/투표 마스터 버전(`DEC-OPS-416`)·기능 소유(`config/modules`, pack 축 없음) 경계를 보존한다.
 20. `DEC-OPS-382 ②` / `DEC-OPS-397` / `DEC-OPS-415 ④` / `ADR-0018`: 산출물 내보내기(`export-deliverables`)는 `.agent/memory/`·`docs/archived/`·ADR 색인·`.env`·`upstream-review/` 입력을 거부하며, `--compare` 기준 해시 분리·검수 CSV 14열 `uatBaseDecisionHash`·덮어쓰기 차단(`--allow-decision-overwrite` 명시 시만 허용)을 보존하고, 미확정/시안 산출물을 기관 승인으로 승격하지 않는다.
 
 ### C. 인프라·운영·CI·이관·에이전트 경계 (5건)
@@ -64,7 +64,7 @@ refresh_triggers:
 
 ## 저장소 공통 활성 운영 결정
 
-아래는 저장소 전역 작업에 적용되는 핵심 활성 운영 결정(DEC) 요약이다. 이 표에 새 번호를 더하지 않는다 — 새 규칙은 규범 문서에, 게이트가 못 잡는 경계는 위 체크리스트에 쓴다. 남은 결정의 원문은 [운영 결정 보관 원문](../../docs/archived/operational-decisions-history.md)의 `#<id 소문자>` 절을, 아키텍처·제품 결정은 [ADR 정본 목록](../../docs/02-architecture/decisions/README.md)을 직접 조회한다.
+아래는 저장소 전역 작업에 적용되는 핵심 활성 운영 결정(DEC) 요약이다. 이 표에 새 번호를 더하지 않는다 — 새 규칙은 규범 문서에, 게이트가 못 잡는 경계는 위 체크리스트에 쓴다. 남은 결정의 원문은 [운영 결정 보관 원문](../../docs/archived/operational-decisions-history.md)의 `#<id 소문자>` 절을(절이 없는 번호는 이 표의 행과 그 규칙이 실린 규범 문서가 전부다), 아키텍처·제품 결정은 [ADR 정본 목록](../../docs/02-architecture/decisions/README.md)을 직접 조회한다.
 
 | ID | 상태 | 결정 | 시행일 | supersedes |
 |---|---|---|---|---|

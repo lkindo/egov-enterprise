@@ -43,7 +43,7 @@ clean v* release tag
 시작 구성은 이름 붙은 기능 목록이다([ADR-0028](../02-architecture/decisions/ADR-0028-presets-are-named-domain-lists.md)). 지금 `core` ⊂ `collaboration` ⊂ `demo` 는 포함 관계지만
 규칙이 아니다. `survey`·`approval` 은 공통 기반에 기능 하나를 더한 구성이라 `collaboration` 에
 들지 않는다(DEC-OPS-295). 결재 구성에는 알림이 없어, 알림 행까지 보는 결재 시험 하나(`ApprovalReferenceNotificationIntegrationTest`)만
-그 구성에서 빠지고 나머지 결재 통합 시험(`ApprovalWorkflowIntegrationTest`)은 남는다(DEC-OPS-303). 시작 구성의 기능 목록은 필수 의존 폐포에 닫혀 있어야 하고(카탈로그 적재가 검사한다 — 11단계 C5 에서
+그 구성에서 빠지고 나머지 결재 통합 시험(`ApprovalWorkflowIntegrationTest`)은 남는다. 시작 구성의 기능 목록은 필수 의존 폐포에 닫혀 있어야 하고(카탈로그 적재가 검사한다 — 11단계 C5 에서
 pack 순위 검사를 대신했다), 물리 테이블·독립 시퀀스는 한 기능만 소유한다. `board`·`comment`처럼 함께 선택해야 하는
 묶음(`dependsOn` 의 `bundle`)과 `tb_tmplt_info`처럼 공유되는 테이블 계약(`owns.sharedTables`)도 기능 파일에 명시한다. 수동 도메인 삭제 스크립트
 `scripts/delete-domain.ps1`은 기능 파일(`config/modules/<기능>.json`)로 도메인을 확인하고, 동반 삭제는 생성기와 같은 카탈로그
@@ -216,7 +216,7 @@ page·화면 수·남는/빠지는 묶음·생성 제외 권한이 같은지 대
 그런 DB 에 새로 만든 소스를 배포하기 전에 구성 밖 OPERATION 배정을 정리하고 이력을 남긴다.
 이 절차는 업그레이드 키트(Phase 3)의 선행 조건이고, 기관 채택 `authorization` 통제의 확인 항목이다.
 
-API 계약 사슬도 구성으로 다시 만든다(Phase 2 10c-2, DEC-OPS-286). ① `api-docs.json` 은 인가 원장의 연산 바인딩으로
+API 계약 사슬도 구성으로 다시 만든다(Phase 2 10c-2). ① `api-docs.json` 은 인가 원장의 연산 바인딩으로
 핸들러 소스를 찾아, 투영이 지운 핸들러의 연산을 빼고 남는 문서에서 닿는 스키마와 쓰이는 태그만 남긴다([계약 투영](../../scripts/reusable-contract-projection.mjs)).
 바인딩이 없거나 소스를 찾지 못한 연산은 판정할 수 없어 생성이 실패하고, 정밀 점검이 같은 판정으로 미리 막는다.
 ② 같은 단계에서 생성 타입 3종(`generated-zod`·`generated-operations`·`generated-api.d.ts`)을 원본의 생성기와
@@ -321,7 +321,7 @@ HEAD commit이나 ref가 생기면 [보호 migration 이력 검사](../02-archit
 생성기 계획과 대조한다 — 수가 아니라 목록이라 게이트 하나가 사라지고 다른 하나가 살아나는 교체도 GATE_UNACKNOWLEDGED·GATE_STALE 로 붉다.
 목록의 형식·중복·누락·낡은 항목도 이 대조가 본다. 차단 코드별 red 증명은 `scripts/project-composer-deep-failure-points.test.mjs` 에 있다
 (승인 목록만 바꾼 변이는 첫 실측의 제거 집합으로 승인 대조만 한다). 투영본(생성물)에서는 `scripts/pack-tagged-registry.test.mjs` 가
-승인·연쇄 목록에 적힌 파일이 실제로 없는지만 본다. 이 소유 이동은 DEC-OPS-335 가 정했다(2026-10-17).
+승인·연쇄 목록에 적힌 파일이 실제로 없는지만 본다.
 사유는 기계적("<타입> 참조")이라 목록에 적지 않고 생성물 lock 의 `java.cascadeRemoved` 에
 남는다. 직접 선택 구성은 기대치가 없어 lock 기록만 남긴다.
 
@@ -679,7 +679,7 @@ red 수는 그대로다(남은 red 는 위 세 부류). `demo` 는 90건 전부 
 표의 파일 열은 vitest `numTotalTestSuites` 로 센 값으로 보인다(2026-10-13 T2 의 core 는 파일 312·suite 841 — T2 판정기는 둘을 나눠 적는다).
 2026-10-13 T2 첫 실행(main `52527499a`)은 시작 구성 두 레이아웃과 단독 폐포 21개(27잡)를 돌았다. 모든 잡이 생성·산출물 검증을 통과했고
 25잡이 일반 테스트에서 붉었다(vitest 93건·JUnit 4건). core 생성물은 vitest 312개 파일(suite 841) 2,673건, 전체 구성은 백엔드 4,800건·vitest
-4,518건이다. 원인과 수리는 [GAP-BASE-002](../../.agent/memory/known-gaps.md)와 [DEC-OPS-298](../../.agent/memory/decisions.md)에 있다.
+4,518건이다. 원인과 수리는 아래와 같다(GAP-BASE-002, 2026-10-16 종료).
 
 백엔드 9건은 [DEC-OPS-257](../../.agent/memory/decisions.md)로 닫았다. 기능 단언은 기능 타입을 참조하는 클래스로 옮겨 기능과 함께 빠지게 하고,
 생성기가 지운 ErrorCode 가 소유한 메시지 키를 번들에서 걷고 메시지 번들 계약의 하한을 지운 코드·참조 수만큼 내린다(lock `java.prunedMessageKeys`·`java.messageContractFloors`). 원본 하한은 그대로라 여유 폭이 원본과 같다. 런타임 문서를 세는 자격증명 검사의 하한은 core 아래로 둔다.

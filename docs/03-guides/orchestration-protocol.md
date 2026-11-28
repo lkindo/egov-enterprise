@@ -84,13 +84,14 @@
 
 ## 6. 연속 배치 작업의 시간 예산 (Batch Time Budget)
 
-반복 비용만 줄이고 권한 범위·H1~H5·훅·required CI 병합 권위·위임 재검증(§2.3)·red 증명은 그대로 유지한다([AGENTS.md](../../AGENTS.md#연속-작업의-시간-예산), `DEC-OPS-177`).
+반복 비용만 줄이고 권한 범위·H1~H5·훅·required CI 병합 권위·위임 재검증(§2.3)·red 증명은 그대로 유지한다([AGENTS.md](../../AGENTS.md#연속-작업의-시간-예산)).
 
 ### 6.1 PR 묶기
 - 응집된 배치는 PR 하나로 묶는다. 스택 PR은 푸시 전에 끝 PR의 base를 `main`으로 바꾼 뒤(`gh pr edit <N> --base main`) 한 번에 병합한다.
 
 ### 6.2 검증은 한 커밋에 한 번
 - 작업 중에는 영향 테스트(`node scripts/impact-tests.mjs --diff origin/main`)와 바꾼 계약만 돌리고, `pre-push`가 곧 실행할 묶음 전체를 같은 커밋에서 중복 실행하지 않는다. `verify:docs`는 문서 변경의 넓은 경로이지 작업 중 최소 검사가 아니다.
+- 같은 커밋의 검증 결과를 재사용하는 `pre-push` 검증 캐시와 merge queue 는 도입하지 않았다. 반복 검증을 줄이라는 요청은 그 도입의 승인이 아니며, 둘 다 구현과 별도 승인이 필요하다.
 - 단, 위임 산출물 재검증(§2.3)·게이트 red 증명(H5)·신규/수정 계약 단독 확인과 `pre-push`가 안 보는 검사(컨트롤러 변경 시 `api-docs.json`, DDL 변경 시 `schemaValidationTest`, RSC 변경 시 `pnpm -C frontend build`, 날짜 경계 시 `TZ=UTC`)는 생략하지 않는다.
 - `[DEC-OPS-434]` 작업 브랜치(`refs/heads/*`, `main`/`master` 제외) push 시 `pre-push`는 로컬 운영 계약을 생략하고 PR Required CI(`secret-scan` — 일반 PR `:core`, 생성기/`frontend/src`/`business-app/src`/스킬/`docs/README.md`/정책/미지/`main` 전체)로 일원화한다(`GAP-WIN-001` Windows 분기 스크립트/훅 변경 시 수동 검증).
 - **훅 비우회**: `--no-verify`·`SKIP_HARNESS=1` 등 훅 우회는 사용자가 명시적으로 지시한 경우 외에는 금지한다. CI red 시 실패 잡 로그로 원인을 판정한다(인프라 장애만 재실행, 예약 워크플로 2회 연속 실패 시 `known-gaps.md` 추적).
@@ -105,7 +106,7 @@
 - 생성물(`api-docs.json`, `config/ui-url-state-approval.json` 수동 원장, `operation-consumer-census.json`, `config/project-composer-menus.json`의 `sourceMigrationHash`)은 임의 손병합 없이 정본 입력을 기준으로 다시 만든다(래칫 상승은 H2 판단). 여러 갈래 통합 시 `npm run verify:integrate`를 푸시 전에 실행한다.
 
 ### 6.6 작업 트리
-작업 트리는 동시 작업 분리 수단이며 배정에 별도 잠금 파일을 두지 않고 무거운 검증만 §6.3 대기열을 쓴다(`DEC-OPS-395`·`413`·`414`).
+작업 트리는 동시 작업 분리 수단이며 배정에 별도 잠금 파일을 두지 않고 무거운 검증만 §6.3 대기열을 쓴다(`DEC-OPS-413`·`414`).
 
 | 작업 주체 | 고정 작업 트리 |
 |---|---|
