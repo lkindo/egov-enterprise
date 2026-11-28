@@ -28,7 +28,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 
-// 차트 대역은 받은 라벨·제목·점 수를 data 속성으로 남긴다 — 탭마다 어떤 차트가 그려지는지 본다(DEC-OPS-409, Codex 22차).
+// 차트 대역은 받은 라벨·제목·점 수를 data 속성으로 남긴다 — 탭마다 어떤 차트가 그려지는지 본다.
 vi.mock('next/dynamic', () => ({
   default: () => function DynamicPanel({ label, title, data }: { label?: string; title?: string; data?: unknown[] }) {
     return <div data-testid="dynamic-panel" data-chart={label ?? title} data-points={data?.length}>동적 관측 패널</div>;
@@ -370,7 +370,7 @@ describe('MonitoringHubClient', () => {
     expect(await screen.findByText(/점검을 실행하지 못했습니다/)).toBeInTheDocument();
   });
 
-  // [DEC-OPS-129] 인프라 구성도 탭은 계측 소스 없이 늘 빈 화면이라 네트워크 모니터링과 함께 걷었다.
+  // 인프라 구성도 탭은 계측 소스 없이 늘 빈 화면이라 네트워크 모니터링과 함께 걷었다.
   //   예전 주소는 없는 탭을 그리지 않고 기본 탭으로 떨어진다.
   it('퇴역한 인프라 구성도 탭 주소는 기본 탭으로 떨어지고 탭 목록에 없다', () => {
     renderHub('tab=topology');
@@ -379,7 +379,7 @@ describe('MonitoringHubClient', () => {
   });
 
   /*
-   * [2026-09-15 DEC-OPS-100] 시스템 상태는 받은 health 응답과 받은 시각만 말한다. 조회 중·실패는 장애 단정(점검 필요)도
+   * 시스템 상태는 받은 health 응답과 받은 시각만 말한다. 조회 중·실패는 장애 단정(점검 필요)도
    * 근거 없는 최상급(최적 상태)도 아니다.
    */
   it('health 응답이 UP 이면 받은 시각과 함께 정상이라고 말하고 최상급 표현을 쓰지 않는다', async () => {

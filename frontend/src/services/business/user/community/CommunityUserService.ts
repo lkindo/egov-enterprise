@@ -56,7 +56,7 @@ class CommunityUserService extends ApiService {
     }
 
     /**
-     * 내 멤버십 상태 (2026-09-06 DEC-OPS-043) — 상세 화면이 가입 버튼의 상태를 정하는 근거.
+     * 내 멤버십 상태 — 상세 화면이 가입 버튼의 상태를 정하는 근거.
      */
     async getMyMembership(cmntySn: number): Promise<CommunityMembership> {
         const response = await this.executeGenerated(getMyMembershipOperation, {

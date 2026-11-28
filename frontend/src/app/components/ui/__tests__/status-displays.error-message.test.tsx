@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ErrorStateDisplay } from '../status-displays';
 
 /**
- * [2026-09-15 DEC-OPS-100] 오류 상태의 상세 문구에는 사용자에게 보여 줄 문장만 싣는다.
+ * 오류 상태의 상세 문구에는 사용자에게 보여 줄 문장만 싣는다.
  *
  * 서버 문구가 없는 axios 오류의 message 는 transport 원문(`Network Error`,
  * `Request failed with status code 500`)이다. 그 문장은 사용자가 무엇을 해야 하는지 말하지 않고

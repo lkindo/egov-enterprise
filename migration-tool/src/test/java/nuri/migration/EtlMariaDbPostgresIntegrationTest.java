@@ -101,7 +101,7 @@ class EtlMariaDbPostgresIntegrationTest extends MariaDbPostgresTestSupport {
 
         var partial = execute(spec, MigrationMode.COMMIT);
         assertThat(partial).singleElement().satisfies(result -> {
-            // [DEC-OPS-310] id=501 이 든 두 번째 chunk(501~1000)는 통째로 롤백하고 run 을 멈춘다.
+            // id=501 이 든 두 번째 chunk(501~1000)는 통째로 롤백하고 run 을 멈춘다.
             assertThat(result.read()).isEqualTo(1000);
             assertThat(result.written()).isEqualTo(500);
             assertThat(result.errors()).singleElement().asString()
@@ -236,7 +236,7 @@ class EtlMariaDbPostgresIntegrationTest extends MariaDbPostgresTestSupport {
                 column("id", "long", null), column("body", null, null), column("payload", null, null)), null);
         var spec = spec(table, "mariadb-lob-retry");
         var failed = execute(spec, MigrationMode.COMMIT);
-        // [DEC-OPS-310] 거부된 행(id=2)이 든 chunk 는 정상 행까지 롤백하고 run 을 멈춘다.
+        // 거부된 행(id=2)이 든 chunk 는 정상 행까지 롤백하고 run 을 멈춘다.
         assertThat(failed.getFirst().written()).isZero();
         assertThat(failed.getFirst().errors()).singleElement().asString()
                 .contains("row=2): ATOMIC_WRITE_FAILED(SQLSTATE=23514)", "이 chunk 는 기록하지 않고 적재를 멈췄습니다");

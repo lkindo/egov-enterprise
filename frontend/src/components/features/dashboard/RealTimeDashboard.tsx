@@ -47,7 +47,7 @@ function parseStats(body: string): RealTimeStats | null {
 /**
  * 업무 홈 '실시간 상태' 구역의 본문 — 통계 방송(/topic/dashboard/stats) 하나만 구독한다.
  *
- * [2026-10-20 DEC-OPS-153 원칙] 종전에는 이 구역이 개인 알림 큐(/user/queue/notifications)를 머리글 알림함과 따로 한 번 더 구독하고,
+ * 종전에는 이 구역이 개인 알림 큐(/user/queue/notifications)를 머리글 알림함과 따로 한 번 더 구독하고,
  * 받은 알림을 브라우저 알림으로 띄우며, 그 목록을 여는 종 단추를 따로 두었다. 같은 알림이 두 곳에 두 번 들어오고 브라우저 알림까지
  * 겹쳤다. 실시간 구독은 머리글 한 곳(use-notifications.ts)만 둔다 — 내 알림은 머리글 알림함이 보인다. 모든 사용자의 읽지 않은 알림
  * 합계 카드('전체 미읽음 알림')도 걷었다: 보는 사람이 처리할 수 있는 숫자가 아니었고 서버가 5초마다 전수 COUNT 를 돌렸다.
@@ -101,7 +101,7 @@ export function RealTimeDashboard() {
       <div className="flex items-center gap-2">
         <div className={cn(
           "w-2 h-2 rounded-full",
-          // palette-frozen: bg-green-500 bg-gray-300 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420)
+          // palette-frozen: bg-green-500 bg-gray-300 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
           isConnected ? "bg-green-500 animate-pulse" : "bg-gray-300"
         )} />
         <span className="text-sm font-bold text-muted-foreground" role="status" aria-live="polite">

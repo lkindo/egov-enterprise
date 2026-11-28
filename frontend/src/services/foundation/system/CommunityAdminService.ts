@@ -36,7 +36,7 @@ export interface Community {
 }
 
 /**
- * 관리 창의 템플릿 후보(DEC-OPS-280). 템플릿은 커뮤니티의 선택 연동이라 이 구성에 템플릿 기능이 없으면 available 이 false 다.
+ * 관리 창의 템플릿 후보. 템플릿은 커뮤니티의 선택 연동이라 이 구성에 템플릿 기능이 없으면 available 이 false 다.
  * 후보는 사용 중인 항목만 온다(서버가 거른다).
  */
 export interface CommunityTemplateOptions {
@@ -188,7 +188,7 @@ class CommunityAdminService extends ApiService {
     return this.executeGenerated(deleteCommunityOperation, { path: { cmntySn }, config });
   }
 
-  // ─── 멤버십 (2026-09-06 DEC-OPS-043) ────────────────────────────────────────────────────────
+  // ─── 멤버십 ────────────────────────────────────────────────────────
 
   /** 회원·가입 신청 목록. status 를 생략하면 전체. */
   async getMembers(

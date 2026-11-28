@@ -396,7 +396,7 @@ describe('proxy 인증 게이트', () => {
 });
 
 /**
- * GAP-FE-002 · DEC-OPS-333 — rewrite 프록시는 백엔드 연결을 유휴 상태로 다시 쓰지 않는다.
+ * GAP-FE-002 — rewrite 프록시는 백엔드 연결을 유휴 상태로 다시 쓰지 않는다.
  *
  * 불변식: 유휴 연결은 클라이언트가 서버보다 먼저 닫아야 한다. Next 16 rewrite(httpxy)의 keep-alive Agent 는 timeout 이
  * 없고 주입할 수 없으며, Node 22 Agent 는 그때 서버의 `Keep-Alive: timeout=N` 힌트를 무시한다 — 클라이언트 유휴 수명이

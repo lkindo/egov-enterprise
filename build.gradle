@@ -171,7 +171,7 @@ subprojects { subproject ->
         // 모듈에서 root/build/jacoco/test.exec로 수렴한다. 나머지 -D 속성은 전달하되 작업 디렉터리는
         // Gradle Test 태스크의 프로젝트별 기본값을 유지한다.
         systemProperties System.properties.findAll { key, ignored -> key != 'user.dir' }
-        // [운영 패리티] 앱은 어디서 돌든 JVM 기본 시간대를 한국 표준시로 고정한다(DEC-OPS-396). 시험도 러너의 시간대가 아니라
+        // [운영 패리티] 앱은 어디서 돌든 JVM 기본 시간대를 한국 표준시로 고정한다. 시험도 러너의 시간대가 아니라
         // 같은 값으로 고정해 로컬·CI·운영이 같은 조건이 된다. UTC 로 돌리던 때는 DB 의 CURRENT_DATE 가 한국 날짜보다 하루 뒤처지는
         // 한국 0시~9시마다 날짜 경계 시험이 붉었고, 낮에 도는 CI 는 그것을 보지 못했다. 다른 시간대 확인: -Dtest.timezone=UTC
         systemProperty 'user.timezone', testJvmZone
@@ -272,7 +272,7 @@ subprojects { subproject ->
     //     Dependabot 경고 4건(#251~#254 — CVE-2026-55856/55857/55858/61700, 범위 >=3.5.0 <3.5.9, 수정 3.5.9)은
     //     manifest settings.gradle 의 그 BOM 좌표를 본다. 실제 해석은 migration-tool 의 testRuntimeOnly 직접 선언
     //     3.5.10 이라 런타임 노출은 없지만, dependency graph 제출은 BOM 관리 좌표를 함께 싣는다.
-    //     제거 조건: BOM 관리 좌표가 3.5.9+ 로 오르면(undici override 와 같은 형태, DEC-OPS-086).
+    //     제거 조건: BOM 관리 좌표가 3.5.9+ 로 오르면(undici override 와 같은 형태).
     //   [2026-09-24 Boot 4.1.1 전환, ADR-0024] 제거 조건 충족 — 4.1.1 BOM 이 3.5.10 을 관리한다.
 
     dependencyManagement {

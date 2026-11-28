@@ -3,7 +3,7 @@
  * 모듈이라 서버와 브라우저가 같은 값을 읽는다.
  *
  * [2026-10-20] 조회마다 그 API 의 권한을 둔다. 서버는 그 권한이 있을 때만 미리 채우고 화면은 그 권한이 있을 때만 부르고 그린다 —
- * 관리자 홈 권한(DASHBOARD_ADMIN_READ)만으로 사용자·권한·시스템 로그 조회를 부르지 않는다(H3, DEC-OPS-152·185).
+ * 관리자 홈 권한(DASHBOARD_ADMIN_READ)만으로 사용자·권한·시스템 로그 조회를 부르지 않는다(H3).
  */
 export const ADMIN_DASHBOARD_QUERY_KEYS = {
   recentFailedRequests: ['admin-dashboard-recent-failed-requests'],

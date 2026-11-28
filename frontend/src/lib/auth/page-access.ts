@@ -5,7 +5,7 @@ import { canEnterRegisteredPage, registeredPageEntry, requiresRegisteredPermissi
  *
  * [2026-09-26 DIP B4 P1] 종전에는 화면마다 버튼 노출을 제각각 판정했다. 워크허브의 '메모보고 관리' 는 `DEPT_BOX_READ` 로
  * 버튼을 보였지만 목적지 라우트는 `MEMO_RPT_READ_ALL` 을 요구해, 버튼을 누르면 홈으로 튕겼다. 라우트는 막는데 화면만
- * 보이는 비대칭은 조용히 죽는 결함이다(DEC-OPS-023 ②).
+ * 보이는 비대칭은 조용히 죽는 결함이다.
  *
  * 판정 구현은 page-authorization.ts 한 곳에 둔다 — 라우트 capability 계약이 그 파일의 판정을 결속한다.
  */

@@ -149,7 +149,7 @@ class MigrationWorkflowRunnerTest {
                 List.of(new ColumnMapping("USER_ID", "user_id", null, null, null, null, null)), null);
         unbound = new MappingSpec(
                 source, target, List.of(table), Map.of(), new RunContext("workflow-run", "legacy-source"));
-        // [ADR-0029 L3a-2, DEC-OPS-317] plan·load 는 원장을 선언한 mapping 만 받는다 — 기본 mapping 은 원장을 선언한다.
+        // [ADR-0029 L3a-2] plan·load 는 원장을 선언한 mapping 만 받는다 — 기본 mapping 은 원장을 선언한다.
         mapping = bind(unbound, ledgerText("CONFIRMED", CONFIRMED_HISTORY));
         liveTerm("N");
         snapshot = snapshot(List.of(
@@ -253,7 +253,7 @@ class MigrationWorkflowRunnerTest {
 
     @Test
     void aSourceUsernameThatNamesASourceSchemaIsNotACredentialButAPasswordThatDoesStillIs() throws Exception {
-        // [GAP-MIG-001, DEC-OPS-326] Oracle 처럼 owner 가 곧 접속 사용자면 schema 한정 이름이 사용자 이름을 담는다. 원천
+        // [GAP-MIG-001] Oracle 처럼 owner 가 곧 접속 사용자면 schema 한정 이름이 사용자 이름을 담는다. 원천
         //   사용자 이름이 원천 schema 이름과 같으면 사용자 이름 검사에서 뺀다. 비밀번호는 schema 이름과 같아도 막는다.
         DbConfig source = mapping.source();
         DbConfig owner = new DbConfig(source.url(), "legacy", source.password(), source.driver(), source.endpointId());
@@ -592,7 +592,7 @@ class MigrationWorkflowRunnerTest {
 
     @Test
     void aSourceUsernameThatIsNotASourceSchemaIsStillRefusedOnItsOwn() throws Exception {
-        // [DEC-OPS-326] 예외는 원천 schema 이름과 같은 원천 사용자 이름뿐이다 — schema 가 아닌 사용자 이름은 비밀번호 없이
+        // 예외는 원천 schema 이름과 같은 원천 사용자 이름뿐이다 — schema 가 아닌 사용자 이름은 비밀번호 없이
         //   혼자 실려도 plan 이 멈춘다. inventory 의 schema 집합으로 판정하는 plan 경로다.
         CatalogObject view = object(ObjectKind.VIEW, "legacy_view");
         CatalogSnapshot withView = snapshot(List.of(snapshot.objects().get(0), snapshot.objects().get(1), view));
@@ -617,7 +617,7 @@ class MigrationWorkflowRunnerTest {
 
     @Test
     void aTargetUsernameThatNamesASourceSchemaIsStillRefused() throws Exception {
-        // [DEC-OPS-326] 대상 접속 정보에는 예외가 없다 — 대상 사용자 이름이 원천 schema 이름과 같으면 discover 가 멈춘다.
+        // 대상 접속 정보에는 예외가 없다 — 대상 사용자 이름이 원천 schema 이름과 같으면 discover 가 멈춘다.
         DbConfig target = mapping.target();
         DbConfig named = new DbConfig(target.url(), "legacy", target.password(), target.driver(), target.endpointId());
         given(loader.loadContent(any(String.class))).willReturn(
@@ -724,7 +724,7 @@ class MigrationWorkflowRunnerTest {
 
     @Test
     void failedVerificationGateNamesTheFirstNonPassingTableWithoutRowValues() throws Exception {
-        // [2026-10-13 DEC-OPS-309] 행 변환 실패는 테이블·컬럼·행 순번으로 밝혀진다. 종전 gate 는 그것을 버렸다.
+        // 행 변환 실패는 테이블·컬럼·행 순번으로 밝혀진다. 종전 gate 는 그것을 버렸다.
         Path inventory = temp.resolve("inventory.json");
         Path plan = temp.resolve("plan.json");
         writeApprovedArtifacts(inventory, plan, snapshot, mapping);
@@ -1324,7 +1324,7 @@ class MigrationWorkflowRunnerTest {
     }
 
     /**
-     * [ADR-0029 L4 D7, DEC-OPS-325] 쓰기 검증 공통코드 컬럼을 codemap 없이 채우는 mapping 은 plan 이 원장 검증과 같은 읽기 전용
+     * [ADR-0029 L4 D7] 쓰기 검증 공통코드 컬럼을 codemap 없이 채우는 mapping 은 plan 이 원장 검증과 같은 읽기 전용
      * 연결에서 그룹을 읽어 멈춘다. 그룹 읽기 오류는 SQLSTATE 만 밝힌다.
      */
     @Test

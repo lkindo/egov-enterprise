@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { codeWithoutComments, productionSourceFiles } from '../../../scripts/code-without-comments.mjs';
 
 /**
- * 🚫 네이티브 `confirm()` 재유입 차단 게이트 (DEC-OPS-038, 감사 D06-03).
+ * 🚫 네이티브 `confirm()` 재유입 차단 게이트 (감사 D06-03).
  *
  * 저장소는 확인 대화를 `useConfirm` 모달로 통일했다 — 문구·키보드·보조기술 동작이 화면마다 갈리지 않게 하기
  * 위해서다. 2026-09-06 에 마지막 네이티브 호출 3곳(댓글 삭제·부서 일정 삭제·설문 응답 삭제)을 옮겼고, 이 게이트는

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { extractErrorMessage } from '../actionUtils';
 
 /**
- * [2026-09-15 DEC-OPS-100] Server Action 이 돌려주는 오류 문장은 화면 토스트에 그대로 뜬다.
+ * Server Action 이 돌려주는 오류 문장은 화면 토스트에 그대로 뜬다.
  * 서버 문구가 없는 axios 오류의 transport 원문을 돌려주면 사용자가 영어 원문을 보게 된다.
  */
 describe('extractErrorMessage (Server Action)', () => {

@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { authorizationVersion: 'test-v1', permissions: mocks.permissions } }) }));
 
-// [2026-09-06 DEC-OPS-038] 네이티브 confirm → useConfirm 모달(모듈 mock).
+// 네이티브 confirm → useConfirm 모달(모듈 mock).
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/lib/api/survey', () => ({
   cancelSurveySubmission: (...args: unknown[]) => mocks.deleteResponse(...args),
@@ -190,7 +190,7 @@ describe('SurveyResponseClient destructive boundary', () => {
   });
 
   /*
-   * [2026-09-15 DEC-OPS-100] 목록 조회 실패는 0건도 전송 오류 원문도 아니다. 조건 없이 비어 있는 목록은
+   * 목록 조회 실패는 0건도 전송 오류 원문도 아니다. 조건 없이 비어 있는 목록은
    * 검색 결과 없음이 아니다(G15).
    */
   it('목록 조회가 실패하면 0건과 오류 원문 대신 실패와 다시 불러오기를 보인다', async () => {

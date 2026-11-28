@@ -7,7 +7,7 @@ import { anonymousCsrfRequestState } from '../fixtures/csrf';
 type Actor = Awaited<ReturnType<typeof createVisualAdmin>>;
 
 /**
- * [V2_151] 약식결재 첨부와 부재 대리결재(DEC-OPS-416 ②). 대표 결재 시험(approvals.spec.ts — DB 벤더 인증 증거의 입력)은 건드리지
+ * [V2_151] 약식결재 첨부와 부재 대리결재. 대표 결재 시험(approvals.spec.ts — DB 벤더 인증 증거의 입력)은 건드리지
  * 않고 이 흐름만 따로 본다. 기안자가 첨부를 붙여 올리고, 차례인 결재자가 부재 기간에 맡긴 대리결재자가 첨부를 내려받고 대신
  * 승인한다. 결재선 밖 사람은 첨부를 열지 못한다(403). 네트워크를 가로채지 않는다 — 실제 서버 왕복이다.
  */

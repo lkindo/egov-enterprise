@@ -89,7 +89,7 @@ public class MappingLoader {
     }
 
     /**
-     * [2026-10-13 DEC-OPS-309] codemap 형식 오류는 일반 YAML 실패로 뭉개지 않고 옮겨 쓸 방법을 알린다.
+     * codemap 형식 오류는 일반 YAML 실패로 뭉개지 않고 옮겨 쓸 방법을 알린다.
      * 메시지는 고정 문구와 codemap 이름(식별자 형식일 때만)뿐이다.
      */
     private static void rethrowCodemapFormat(IOException failure) {

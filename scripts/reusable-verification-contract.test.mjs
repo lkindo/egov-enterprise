@@ -172,7 +172,7 @@ test('producer generates all stages into a fresh artifact and only removes its o
     // 원장 대조는 생성 직후 원본과 생성물을 함께 본다(Phase 2 D6).
     assert.deepEqual(ledgerChecked, [root, output]);
     const dbArgs = calls.find(([cmd, args]) => cmd === 'node' && args[0].endsWith('db.mjs'))[1];
-    // 구성 해시에 출력 레이아웃이 들어가므로 DB 번들도 같은 레이아웃으로 만든다(DEC-OPS-239).
+    // 구성 해시에 출력 레이아웃이 들어가므로 DB 번들도 같은 레이아웃으로 만든다.
     assert.equal(dbArgs[dbArgs.indexOf('--layout') + 1], layout, 'the database bundle is generated for the same layout');
     const sourceArgs = calls.find(([cmd, args]) => cmd === 'node' && args[0].endsWith('source.mjs'))[1];
     assert.equal(sourceArgs[sourceArgs.indexOf('--layout') + 1], layout);

@@ -82,7 +82,7 @@ import { UserOrgBulkMoveDialog, UserOrgBulkStatusDialog } from './UserOrgBulkDia
  */
 
 /**
- * 이 라우트가 URL 에 싣는 쿼리 키 전수 — 모르는 이름이 이동마다 다시 붙지 않게 허용 키만 남긴다(DEC-OPS-029 Q2).
+ * 이 라우트가 URL 에 싣는 쿼리 키 전수 — 모르는 이름이 이동마다 다시 붙지 않게 허용 키만 남긴다.
  * 새 파라미터를 도입하면 이 목록에 함께 넣는다. 빠뜨리면 이동 시 조용히 사라진다.
  */
 const LIST_PARAM_KEYS = ['page'] as const;
@@ -533,7 +533,7 @@ function useUserOrgNavigation({ defaultTab, setSelectedItemId }: {
     const raw = Number(searchParams.get('page'));
     return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
   });
-  /** 페이지당 건수(A1 필수)는 URL 에 싣지 않는다 — PD-UX-002 의 census 승인 경계 밖에서 새 URL producer 를 만들지 않는다(DEC-OPS-033). */
+  /** 페이지당 건수(A1 필수)는 URL 에 싣지 않는다 — PD-UX-002 의 census 승인 경계 밖에서 새 URL producer 를 만들지 않는다. */
   const [userPageSize, setUserPageSize] = useState(10);
 
   /** 라우트(=탭) 이동 시 서버가 내려준 defaultTab 으로 동기화한다. */

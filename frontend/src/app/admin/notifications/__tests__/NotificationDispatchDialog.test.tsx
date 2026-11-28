@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NotificationDispatchDialog } from '../NotificationDispatchDialog';
 
 /**
- * 🔔 관리자 알림 발송 다이얼로그 계약 (DEC-OPS-042, 감사 D09-05 후속).
+ * 🔔 관리자 알림 발송 다이얼로그 계약 (감사 D09-05 후속).
  *
  * 판정은 "어느 식별자로 어떤 sink 를 부르는가" 다 — 수신자는 피커가 준 esntlId 만 싣고, 수신자가 없으면 서버를
  * 부르지 않으며, 제출은 동기 잠금으로 한 번만 가고, 서버 필드 오류는 입력에 귀속되고 값은 보존된다.

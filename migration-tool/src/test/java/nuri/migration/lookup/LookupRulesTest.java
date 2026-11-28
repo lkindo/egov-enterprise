@@ -14,7 +14,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** [ADR-0029 L3d, DEC-OPS-320] 조회 조인 선언의 정적 규칙 — 정적 검증기와 실행기가 같은 판정을 쓴다. */
+/** [ADR-0029 L3d] 조회 조인 선언의 정적 규칙 — 정적 검증기와 실행기가 같은 판정을 쓴다. */
 class LookupRulesTest {
 
     private static final Lookup CUST = new Lookup("cust", "legacy.customer", "USE_YN = 'Y'",

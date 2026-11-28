@@ -393,7 +393,7 @@ test('generation reuses the preset verification and the composer engine with the
 const WORKFLOW = '.github/workflows/reusable-nightly.yml';
 
 /**
- * T2 워크플로의 모양(DEC-OPS-283). 수동 실행과 매일 예약 하나, 읽기 권한만, 비밀 0, 캐시는 읽기만, 계획이 matrix 를 만든다.
+ * T2 워크플로의 모양. 수동 실행과 매일 예약 하나, 읽기 권한만, 비밀 0, 캐시는 읽기만, 계획이 matrix 를 만든다.
  * 계약 대조는 기본으로 켠다(Phase 2 B8 — 예약 실행은 입력이 없어 러너의 기본값을 쓴다).
  * run 줄에 `${{ }}` 를 두지 않는다 — 입력은 env 로만 넘겨 셸 주입을 막는다.
  */

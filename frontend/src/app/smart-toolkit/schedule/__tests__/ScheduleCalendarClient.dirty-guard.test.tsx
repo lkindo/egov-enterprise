@@ -124,7 +124,7 @@ describe('ScheduleCalendarClient 모달 기본 일자와 미저장 이탈 보호
     mocks.scheduleRows = [];
     mocks.scheduleLoading = false;
     mocks.schedulePaused = false;
-    // 일정 등록 단추는 등록 기능 권한이 있어야 보인다(DEC-OPS-185).
+    // 일정 등록 단추는 등록 기능 권한이 있어야 보인다.
     mocks.permissions = ['SCHEDULE_CREATE'];
   });
 

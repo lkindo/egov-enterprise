@@ -13,7 +13,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** [DEC-OPS-312] 원장 선언은 mapping digest 에 원장 바이트 digest 로만 들어가고, 선언이 없으면 digest 가 종전과 같다. */
+/** 원장 선언은 mapping digest 에 원장 바이트 digest 로만 들어가고, 선언이 없으면 digest 가 종전과 같다. */
 class MappingLedgerBindingTest {
 
     private static final String SHA_A = "a".repeat(64);

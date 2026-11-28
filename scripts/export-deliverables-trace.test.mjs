@@ -8,7 +8,7 @@ import {
   routeOwnerResolver, scriptTests, traceSheet, uatScenarioSheet,
 } from './export-deliverables-trace.mjs';
 
-/* 산출물 추적 표(DEC-OPS-382)의 고정 입력 시험 — 실제 저장소의 원장·시험 파일을 읽지 않는다. */
+/* 산출물 추적 표의 고정 입력 시험 — 실제 저장소의 원장·시험 파일을 읽지 않는다. */
 
 test('route ownership is a path prefix unless the route is declared exact', () => {
   const ownersOf = routeOwnerResolver({

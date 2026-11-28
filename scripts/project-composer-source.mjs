@@ -10,7 +10,7 @@ import { describeRoutes, pageSurvivalViolations } from './reusable-page-survival
 /** Exact support files follow their optional consumer while module dependencies stay unchanged. */
 /*
  * 선택 업무만 쓰는 지원 파일. 업무 앱의 다른 도메인 디렉터리 파일도 선언할 수 있다 — 그 도메인이 제공하고
- * 선언한 도메인만 쓰는 구현이다(지금 실례는 없다 — 커뮤니티가 쓰던 템플릿 배정 구현은 DEC-OPS-280 에서 포트가 됐다). 그런 파일은 두 도메인이 모두 있을 때만
+ * 선언한 도메인만 쓰는 구현이다(지금 실례는 없다 — 커뮤니티가 쓰던 템플릿 배정 구현은 포트가 됐다). 그런 파일은 두 도메인이 모두 있을 때만
  * 남고, 카탈로그는 선언 도메인이 디렉터리 도메인을 요구한다고 기록한다.
  */
 export function supportFileDirectoryDomain(file) {
@@ -257,7 +257,7 @@ function collectComposerSourceLosses(sourceRoot, composition, ownership, present
   const features = new Set(ownership.domains);
   // 참조 기능이 모두 선택된 컨트롤러는 남아야 한다. 디렉터리 소유 기능(apiSourceOwner)이 선택된 컨트롤러도 남아야 한다 —
   // 소유 기능만 고른 구성에서 다른 기능 타입 참조로 컨트롤러가 연쇄 제거되면, 참조 기능이 모두 선택된 것이 아니라 앞 규칙은
-  // 통과시킨다(커뮤니티 사용자 API 가 게시판 참조로 조용히 지워지던 경로, DEC-OPS-280). 카탈로그가 그 참조를 간선으로 세면 둘은 같다.
+  // 통과시킨다(커뮤니티 사용자 API 가 게시판 참조로 조용히 지워지던 경로). 카탈로그가 그 참조를 간선으로 세면 둘은 같다.
   function assertControllers(directory) {
     if (!existsSync(directory)) return;
     for (const entry of readdirSync(directory, { withFileTypes: true })) {

@@ -5,7 +5,7 @@ import java.util.Arrays;
 import java.util.Base64;
 
 /**
- * 온라인 앱의 주민번호 암호문과 같은 값을 만드는 컬럼 암호({@code aria-egov-v1}, DEC-OPS-308).
+ * 온라인 앱의 주민번호 암호문과 같은 값을 만드는 컬럼 암호({@code aria-egov-v1}).
  *
  * <p>온라인 앱은 {@code RrnoEncryptionConverter} → {@code CryptoUtil} → eGovFrame {@code EgovARIACryptoServiceImpl}
  * → {@code ARIACipher} 로 암호화한다. 이 클래스는 그 결과를 실행 의존 없이 같은 규칙으로 재현한다.

@@ -7,7 +7,7 @@ import { PASSWORD_MAX_LENGTH, PASSWORD_RULE_HELP } from '@/lib/validations/passw
  * 🔑 본인 비밀번호 변경 폼 계약.
  *
  * [2026-09-08] 서버(`PUT /api/v1/users/me/password`)와 `userService.changePassword` 는 갖춰져
- * 있었는데 호출부가 0 이었다(operation-consumer-census 축 2 실측). DEC-OPS-032 가 관리자
+ * 있었는데 호출부가 0 이었다(operation-consumer-census 축 2 실측). 2026-09-05 결정이 관리자
  * 초기화만 열면서 "로그인 화면에 비밀번호 찾기는 두지 않는다" 를 명시했는데, 조사해 보니
  * **본인이 자기 비밀번호를 바꾸는 경로도 없었다** — 정책이 아니라 누락이었다.
  *

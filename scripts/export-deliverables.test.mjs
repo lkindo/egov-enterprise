@@ -12,7 +12,7 @@ import {
 } from './export-deliverables.mjs';
 
 /*
- * 산출물 내보내기(DEC-OPS-382 ②)의 고정 입력 시험. 실제 저장소로 묶음을 만들거나 두 번 만들어 대조하는 일은
+ * 산출물 내보내기의 고정 입력 시험. 실제 저장소로 묶음을 만들거나 두 번 만들어 대조하는 일은
  * 비필수 workflow_dispatch(.github/workflows/deliverables.yml)가 한다 — 운영 계약 묶음에는 원장 값에 묶이지 않는 시험만 둔다.
  */
 

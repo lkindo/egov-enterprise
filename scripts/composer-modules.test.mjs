@@ -139,7 +139,7 @@ test('a preset kept out of pull requests must state that main verifies both layo
 });
 
 test('copy in config/modules stays outside the catalog hash, while a user sentence is inside it', () => {
-  // 화면 문구·미배정 권한 안내는 v1 에서도 해시 밖이었다(DEC-OPS-242 ④·244). 출처 해시가 기능 파일 전체를 덮으면 문구만 고쳐도
+  // 화면 문구·미배정 권한 안내는 v1 에서도 해시 밖이었다. 출처 해시가 기능 파일 전체를 덮으면 문구만 고쳐도
   // 카탈로그 해시·모든 구성 해시와 로컬 DB 번들 lock 이 바뀐다. 카탈로그 본문에 문구 문자열이 없다는 것만으로는 이를 보지 못한다.
   const root = modulesFixture();
   const hashOf = () => buildProjectComposerCatalog(root, loadComposerModules(root).declarations).catalogHash;

@@ -7,7 +7,7 @@ import { deptAdminService, type Department } from '@/services/foundation/system/
 import { useDeptTree } from '../useDeptTree';
 
 /*
-  부서 트리는 배열 응답이라 앱 QueryClient 의 목록 규칙(DEC-OPS-147 C1·C2, 페이지 모양에만 적용)이 닿지 않는다.
+  부서 트리는 배열 응답이라 앱 QueryClient 의 목록 규칙(list-query-defaults.ts 의 C1·C2, 페이지 모양에만 적용)이 닿지 않는다.
   2026-10-06 정비(PR #846)로 페이지 응답에서 배열 응답으로 바뀌면서 그 보호가 조용히 빠졌고, 같은 파일의 다른
   테스트는 기본값 없는 QueryClient 를 써서 이를 보지 못했다. 그래서 여기서는 반드시 앱 QueryClient 로 렌더한다.
 */

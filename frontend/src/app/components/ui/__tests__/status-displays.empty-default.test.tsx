@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EmptyStateDisplay } from '../status-displays';
 
 /**
- * [2026-09-15 DEC-OPS-100] 빈 상태의 기본 설명은 검색 조건 안내가 아니다.
+ * 빈 상태의 기본 설명은 검색 조건 안내가 아니다.
  *
  * 종전 기본 설명("검색 조건을 변경하거나 초기화한 뒤 다시 확인해 주세요.")은 검색이 없는 표에도 붙어,
  * 처음부터 비어 있는 목록을 검색 결과 없음으로 읽히게 했다(first-use-empty mustNotImply). 조건 안내는

@@ -68,7 +68,7 @@ export const toQueryDate = (date: Date) => {
  *   `startDate ? format(startDate, 'yyyy.MM.dd') : …` 의 참 가지로 들어가 date-fns 가
  *   `RangeError: Invalid time value` 를 던졌다(설치본 4.4.0 실측).
  *
- *   이 저장소는 전 페이지가 force-dynamic SSR 이라(DEC-OPS-011) 그 예외는 브라우저가 아니라
+ *   이 저장소는 전 페이지가 force-dynamic SSR 이라 그 예외는 브라우저가 아니라
  *   **서버 렌더 단계에서 터진다.** 즉 `?startDate=bogus` 링크 하나로 화면이 통째로 죽었다.
  *
  * 형식이 어긋나면 **없는 것으로 취급한다.** 이 화면의 다른 URL 파라미터와 같은 규약이다
@@ -101,7 +101,7 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
  const { user } = useAuth();
  const queryClient = useQueryClient();
  // [2026-08-28] 판정 SSOT 사용. 리터럴 비교는 SYSTEM 관리자에게 '게시판 관리' 진입점을
- //   지워 버린다(DEC-OPS-023 ②가 e2e 로 잡았던 것과 같은 결함).
+ //   지워 버린다(게시판 마스터 생성 마법사 진입이 e2e 로 잡혔던 것과 같은 결함).
  // [2026-09-26 DIP B4 P1] 라우트 게이트와 같은 판정(canOpenPage)을 쓴다.
  const canReadBoardMasters = canOpenPage(user, '/admin/community/boards/master');
  const bbsId = searchParams.get('bbsId') || (typeof initialParams.bbsId === 'string' ? initialParams.bbsId : undefined) || NOTICE_BOARD_ID;
@@ -142,7 +142,7 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
   }
 
  /*
-   [2026-09-04] 목록 URL 조립을 이 헬퍼 하나로 모았다(DEC-OPS-029 Q2, ADR-0009).
+   [2026-09-04] 목록 URL 조립을 이 헬퍼 하나로 모았다(ADR-0009).
 
    종전에는 네 곳(조회·페이지 이동·이전달·다음달)이 각자
    `new URLSearchParams(searchParams.toString())` 로 **들어온 쿼리를 이름을 묻지 않고 전부 복사**한
@@ -218,7 +218,7 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
  */
  const canCreateArticle = canPermission(user, 'BOARD_CREATE') && canEditConfiguredBoard(user, masterInfo) && masterInfo?.inUse !== false;
  /*
-  [2026-10-23 ADR-0040 결정 6] 목록의 추천 단추는 추천 권한(BOARD_LIKE)이 있고(DEC-OPS-185) 게시판이 사용 중이며 추천을 받을 때만
+  [2026-10-23 ADR-0040 결정 6] 목록의 추천 단추는 추천 권한(BOARD_LIKE)이 있고 게시판이 사용 중이며 추천을 받을 때만
   연다 — 그 밖에는 쌓인 수만 보인다. 서버가 사용 안 함 게시판과 추천을 받지 않는 게시판의 새 추천을 거부한다. 메타를 모르면 열린
   쪽으로 두고 판정은 서버가 한다. 추천 취소는 상세 화면에서 한다(목록은 토글하지 않는다).
  */

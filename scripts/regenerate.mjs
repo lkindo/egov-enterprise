@@ -10,12 +10,12 @@
  *
  * 순서의 근거(실패한 push 의 대부분이 이 순서를 어겼다):
  *   1. 생성기 사슬은 scripts/merge-main-regenerate.mjs 의 GENERATORS 를 그 순서로 돈다. 생성기 목록·검사 명령을 이 파일에 다시 적지
- *      않는다(같은 불변식을 두 곳에 두지 않는다). URL 승인은 census 해시를 결속하지 않는다 — 승인은 기록 ID 고정이다(DEC-OPS-420).
+ *      않는다(같은 불변식을 두 곳에 두지 않는다). URL 승인은 census 해시를 결속하지 않는다 — 승인은 기록 ID 고정이다.
  *   2. SAST 예외 원장(config/security/false-positive-review.json)은 자동으로 다시 결속하지 않는다(H2). 지원 소스 해시가 낡았으면
  *      그 항목과 파일을 보이고 그 뒤 단계를 쓰기 전에 멈춘다 — 생성물의 하네스 기준선이 그 원장의 해시를 담기 때문이다. 사람이 방어 경계를
  *      재검토하고 --rebind-sast 로 그 항목만 결속한 뒤 이 명령을 다시 돌린다(몇 번 돌려도 결과가 같다).
  *   3. 하네스 기준선(baseline-manifest.properties)은 손 결속 원장(gates.json·SAST 예외)과 훅·게이트 소스의 해시라 그 뒤에 쓴다. 재사용
- *      생성물(생성 잠금이 있는 트리)에만 있다 — 원본 저장소는 매니페스트를 두지 않는다(DEC-OPS-420).
+ *      생성물(생성 잠금이 있는 트리)에만 있다 — 원본 저장소는 매니페스트를 두지 않는다.
  *
  * 하지 않는 것: api-docs.json 추출(Gradle)과 메뉴 snapshot(일회용 PostgreSQL)은 §6.3 의 무거운 실행이라 따로 돌린다(--check 는 메뉴
  * snapshot 이 낡았는지만 본다). 새 시험의 게이트 등록(gates.json)과 고정 수 시험의 값은 사람이 정한다 — 이 명령은 그 결과를 해시하고,
@@ -41,7 +41,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 
 export const SAST_LEDGER = 'config/security/false-positive-review.json';
 
-/** 하네스 기준선 도구 — 재사용 생성물에서만 regen 단계다(DEC-OPS-420). */
+/** 하네스 기준선 도구 — 재사용 생성물에서만 regen 단계다. */
 const HARNESS_MANIFEST_TOOL = 'scripts/harness-baseline-manifest.mjs';
 const REVIEW_NOTE = /^Re-reviewed \d{4}-\d{2}-\d{2}: \S.{19,}$/s;
 
@@ -128,7 +128,7 @@ function generatorStep(generator) {
 
 /**
  * 재생성 단계 — GENERATORS 를 그 순서로 두고, 그 뒤에 SAST 예외 해시 확인과 (생성물이면) 하네스 기준선을 둔다(머리 주석의 순서 근거).
- * 원본 저장소에는 기준선 단계가 없다(DEC-OPS-420).
+ * 원본 저장소에는 기준선 단계가 없다.
  */
 export function regenerationSteps(generators = GENERATORS, { harnessBaseline = fs.existsSync(path.join(repoRoot, REUSABLE_LOCK_PATH)) } = {}) {
   return [

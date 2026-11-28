@@ -191,7 +191,7 @@ public class DeptJobApiController {
             @jakarta.validation.constraints.Size(max = 20)
             @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED)
             String picId,
-            // DEC-OPS-359: 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull을 붙이지 않는다.
+            // 누락 버전은 서비스가 인가 판정 뒤 거부하므로 @NotNull을 붙이지 않는다.
             @jakarta.validation.constraints.Min(0)
             @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED)
             Integer version) {

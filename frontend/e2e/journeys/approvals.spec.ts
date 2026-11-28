@@ -4,7 +4,7 @@ import { expect, test as baseTest } from '../fixtures/browser-test';
 import { createVisualAdmin } from '../fixtures/visual-admin';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
 type ApprovalActor = Awaited<ReturnType<typeof createVisualAdmin>>;
-// 결재자는 신청자와 다른 계정이어야 한다(DEC-OPS-095 — 자기 결재 금지). 일회용 관리자는 현재 관리자와
+// 결재자는 신청자와 다른 계정이어야 한다(자기 결재 금지). 일회용 관리자는 현재 관리자와
 // 표시 이름이 같아(동명이인) 검색 결과 순서에 의존하지 않고 고유 ID 로 고르는 경로도 함께 검증한다.
 const test = baseTest.extend<{
     approver: ApprovalActor;
@@ -77,7 +77,7 @@ test.describe('Enterprise Workflow & Productivity', () => {
      * 결재함의 '새 결재 기안' 다이얼로그가 `POST /api/v1/approvals` 로 저장하고, 세 탭(대기·내가 올린·
      * 내가 처리한)이 각각 자기 축의 API 를 부른다.
      *
-     * [2026-09-14 DEC-OPS-095] 종전에는 결재자를 **자기 자신**으로 골라 한 계정으로 완주했다. 그 경로가 곧
+     * 종전에는 결재자를 **자기 자신**으로 골라 한 계정으로 완주했다. 그 경로가 곧
      * 결함(스스로 승인)이었으므로 서버가 막는다. 이제 신청자(관리자)가 다른 계정(일회용 관리자)을 결재자로
      * 올리고, 그 계정의 세션이 대기함에서 승인한다. 본인에게 올리는 상신은 400 이어야 한다.
      *
@@ -129,7 +129,7 @@ test.describe('Enterprise Workflow & Productivity', () => {
         await page.getByRole('option', { name: taskName }).click();
         await dialog.getByRole('button', { name: '다음', exact: true }).click();
         const pickActor = async (stage: number, actor: ApprovalActor) => {
-            // [2026-10-03 DEC-OPS-218] 결재자는 단계 안에 펼친 피커에서 고른다. 임시 결재자는 이름이 같아 ID 로 가른다.
+            // 결재자는 단계 안에 펼친 피커에서 고른다. 임시 결재자는 이름이 같아 ID 로 가른다.
             await dialog.getByRole('button', { name: `${stage}단계 결재자 선택`, exact: true }).click();
             const picker = dialog.getByRole('group', { name: `${stage}단계 결재자 고르기` });
             await picker.getByRole('textbox', { name: '결재자 이름 검색' }).fill(me.userNm!);

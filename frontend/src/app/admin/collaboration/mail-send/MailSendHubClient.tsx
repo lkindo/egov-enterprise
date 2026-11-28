@@ -39,7 +39,7 @@ import { useRecipientAddressBook } from '@/app/components/ui/recipient-picker-so
 /**
  * 직접 입력 수신자 검증용. 서버가 이 값을 그대로 SMTP 수신 주소로 쓰므로, 주소 형태가 아닌 값은
  * 애초에 받지 않는다. 사람을 고르려면 '수신자 찾기'(사용자 검색, 주소록 기능과 주소록 조회 권한이 있으면 주소록 포함)를 쓴다 — 그쪽은
- * esntlId 를 실어 서버가 주소를 해석한다(DEC-OPS-035).
+ * esntlId 를 실어 서버가 주소를 해석한다.
  */
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -48,7 +48,7 @@ const MAX_RECIPIENTS = 100;
 
 /**
  * SentMail 물리 컬럼 계약: 제목 256자, 본문 4,000자. 수신자는 종전 `recptnPerson`(100자 문자열) 대신
- * `recipients[]` 로 보낸다 — 인원 제한이 컬럼 폭이 아니라 요청당 상한이 됐다(2026-09-05 DEC-OPS-035).
+ * `recipients[]` 로 보낸다 — 인원 제한이 컬럼 폭이 아니라 요청당 상한이 됐다.
  */
 export const mailSendSchema = SentMailDtoSchema.pick({
   sj: true,
@@ -257,7 +257,7 @@ export default function MailSendHubClient() {
               </div>
               <div className="flex items-center gap-3">
                 {selectedRecipients.length > 0 && (
-                  // palette-frozen: bg-emerald-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420)
+                  // palette-frozen: bg-emerald-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
                   <Badge className="bg-emerald-500 text-white border-none font-bold text-xs px-3 py-1.5 rounded-lg tracking-tight animate-in zoom-in duration-300">
                     {selectedRecipients.length}명 선택됨
                   </Badge>
@@ -308,7 +308,7 @@ export default function MailSendHubClient() {
                               validation.clearError('recipients');
                               setSelectedRecipients(prev => prev.filter((r) => recipientKey(r) !== key));
                             }}
-                            // palette-frozen: bg-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420)
+                            // palette-frozen: bg-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
                             className="w-5 h-5 rounded-md flex items-center justify-center hover:bg-rose-500 transition-colors"
                           >
                             <X size={12} />

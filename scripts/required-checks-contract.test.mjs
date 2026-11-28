@@ -399,7 +399,7 @@ test('mutation aggregate keeps its always condition so failures become a complet
 
 
 test('a scope condition cannot reference a classifier output that is never declared', () => {
-  // [DEC-OPS-104] 출력 선언만 지우면 조건이 영구 거짓이 되어 그 잡이 초록인 채로 영영 안 돈다.
+  // 출력 선언만 지우면 조건이 영구 거짓이 되어 그 잡이 초록인 채로 영영 안 돈다.
   //   조건 문자열은 그대로라 잡 조건 대조로는 잡히지 않는다 — 선언 자체를 확인해야 한다.
   const undeclared = ciContent.replace(
     /\n {6}mutation-migration-tool: \$\{\{ steps\.scope\.outputs\.mutation_migration_tool \}\}/,
@@ -411,7 +411,7 @@ test('a scope condition cannot reference a classifier output that is never decla
 });
 
 test('PIT source jobs keep fail-fast disabled so one broken scope cannot cancel the rest', () => {
-  // [DEC-OPS-104] 두 잡 모두에 적용된다 — 한쪽만 되돌려도 red 여야 한다.
+  // 두 잡 모두에 적용된다 — 한쪽만 되돌려도 red 여야 한다.
   for (const jobId of ['mutation-scope', 'mutation-scope-migration']) {
     const cancelled = mutateWorkflowJob(ciContent, jobId,
       block => block.replace('      fail-fast: false', '      fail-fast: true'));
@@ -421,7 +421,7 @@ test('PIT source jobs keep fail-fast disabled so one broken scope cannot cancel 
 });
 
 test('a second aggregate source is validated with the same strictness as the first', () => {
-  // [DEC-OPS-104] 새 소스 잡을 needs 에만 달고 매니페스트 소스로 등록하지 않으면 그 잡은 무검사가 된다.
+  // 새 소스 잡을 needs 에만 달고 매니페스트 소스로 등록하지 않으면 그 잡은 무검사가 된다.
   assert.deepEqual(validateStaticContract({ manifest, ciContent }), []);
 
   // (a) 두 번째 소스의 STRICT_MUTATION 을 빼면 red — 한쪽만 느슨해지는 경로를 막는다.
@@ -676,7 +676,7 @@ test('integration pushes and PRs share impact mapping with full fallback for unk
   }
 });
 
-// GAP-CI-001·DEC-OPS-178: main push 의 검사 범위는 직전 main SHA 와의 차이다. main 실행이 취소되거나 대기 중에
+// GAP-CI-001: main push 의 검사 범위는 직전 main SHA 와의 차이다. main 실행이 취소되거나 대기 중에
 // 교체되면 그 커밋의 코드는 어떤 main 실행에서도 검사되지 않고, 다음 실행은 새 차이만 보고 success 가 된다.
 // 취소를 꺼도 같은 그룹의 대기 실행은 다음 실행으로 교체되므로, main 은 커밋마다 자기 그룹에서 끝까지 돈다.
 const MAIN_CONCURRENCY = [
@@ -1030,7 +1030,7 @@ test('aggregate result vocabulary is canonical rather than unused manifest decor
   }
 });
 
-// [DEC-OPS-009 · 2026-08-20] 종전 이름은 'cannot be weakened to presence-only protection' 였고
+// 종전 이름은 'cannot be weakened to presence-only protection' 였고
 // weak={0,false,…} 를 위반 표본으로 썼다. 단독 운영 결정으로 그 값이 **결정된 정책 자체**가
 // 되면서 판정 방향이 바뀌었다: manifest ↔ live 는 여전히 정확 일치를 요구하되(어느 방향의
 // drift 든 red), manifest 자체는 결정 상수와의 정확 일치로 동결된다.
@@ -2229,7 +2229,7 @@ test('secret scanning verifies the gitleaks tarball against a pinned SHA-256 bef
   const pin = /^SHA256=[0-9a-f]{64}$/m;
   const check = /^echo "\$\{SHA256\} {2}\$\{ARCHIVE\}" \| sha256sum -c -$/m;
   const extract = /^tar -xzf "\$ARCHIVE" gitleaks$/m;
-  // 내려받기 옵션(제한 재시도 등)은 -o 앞에 온다 — 확인 대상은 -o 로 쓴 파일이다(DEC-OPS-410).
+  // 내려받기 옵션(제한 재시도 등)은 -o 앞에 온다 — 확인 대상은 -o 로 쓴 파일이다.
   const download = /^curl ((?:\S+ )+)-o "\$ARCHIVE" (\S+)$/m;
   for (const [label, from, to, detail] of [
     ['former pipe', /^SHA256=[\s\S]*^tar -xzf "\$ARCHIVE" gitleaks$/m,
@@ -2292,7 +2292,7 @@ test('release evidence remains success-only for every stable manifest context', 
   assert.doesNotMatch(release, /\$3 == "skipped"/);
 });
 
-// [2026-10-26 DEC-OPS-384] 태그 SHA 의 초록은 앞 main 커밋의 실패를 덮지 않는다 — verify 잡이 직전 릴리스 이후 main 이력을 본다.
+// 태그 SHA 의 초록은 앞 main 커밋의 실패를 덮지 않는다 — verify 잡이 직전 릴리스 이후 main 이력을 본다.
 test('release verify checks every main commit since the previous release before publishing', () => {
   const release = fs.readFileSync(path.join(repoRoot, '.github', 'workflows', 'release.yml'), 'utf8');
   // 최상위 permissions 블록을 줄로 읽는다(반복 안팎이 같은 글자를 읽는 정규식은 역추적이 지수로 는다).

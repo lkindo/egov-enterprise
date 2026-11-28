@@ -46,8 +46,8 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
   const links = useWorkReportLinks();
   const { user } = useAuth();
   /*
-    [2026-11-24] 쓰기 버튼은 그 동작의 기능 권한으로 보인다(DEC-OPS-185). 등록은 기능 권한 하나로 정해지고, 수정·삭제는 작성자 본인 또는
-    전체 권한이 함께 필요해 서버가 행마다 싣는 힌트(editable·deletable)로 그린다 — 일정·부서 업무와 같은 방식(DEC-OPS-156).
+    [2026-11-24] 쓰기 버튼은 그 동작의 기능 권한으로 보인다. 등록은 기능 권한 하나로 정해지고, 수정·삭제는 작성자 본인 또는
+    전체 권한이 함께 필요해 서버가 행마다 싣는 힌트(editable·deletable)로 그린다 — 일정·부서 업무와 같은 방식.
     종전에는 권한이 없거나 전체 열람 권한만 가진 사람에게도 단추가 보여 누르면 403 이었다. 인가는 서버가 그대로 집행한다.
   */
   const canCreateReport = canPermission(user, 'WORK_RPT_CREATE');
@@ -216,7 +216,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
             <Button
               variant="ghost"
               size="sm"
-              // palette-frozen: text-rose-600 text-rose-700 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420)
+              // palette-frozen: text-rose-600 text-rose-700 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
               className="font-bold text-[11px] text-rose-600 hover:text-rose-700 h-[var(--control-h)]"
               aria-label={`${item.rptTtl || '제목 없음'} 보고 ${reportAction?.type === 'delete' && reportAction.id === item.rptpSn ? '삭제 중' : '삭제'}`}
               aria-busy={reportAction?.type === 'delete' && reportAction.id === item.rptpSn || undefined}
@@ -259,7 +259,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
         <div className="flex flex-wrap items-center gap-2">
           {tabs.strip}
           {/* [게이트] 링크 기여는 라우트 게이트와 같은 판정(visibleWhen 의 page)으로만 보인다 — 라우트는 막는데 화면만 보이는
-              비대칭은 조용히 죽는 결함이다(DEC-OPS-023 ②). */}
+              비대칭은 조용히 죽는 결함이다. */}
           {links.map(({ id, href, label, icon: Icon }) => (
             <Button key={id} asChild size="sm" variant="outline">
               <Link href={href}>

@@ -1,7 +1,7 @@
 /**
  * 화면이 다음 URL 을 만들 때 **이름을 아는 키만** 다시 조립한다.
  *
- * [2026-09-23 DEC-OPS-029 Q2 이행] 종전 관용구 `new URLSearchParams(searchParams.toString())` 는
+ * 종전 관용구 `new URLSearchParams(searchParams.toString())` 는
  * 들어온 쿼리를 이름을 묻지 않고 전부 복사한 뒤 자기 키만 덮어썼다. 그 형태는 **모르는 이름이
  * URL 에 한 번 들어오면 탭·페이지 클릭마다 재발행하는 캐리어**이고, URL-state census 가 그런
  * record 를 `copy-existing-query` + `unknown-query-passthrough`·`repeated-query-passthrough`·

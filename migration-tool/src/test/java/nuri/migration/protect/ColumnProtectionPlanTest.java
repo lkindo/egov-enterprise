@@ -22,7 +22,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** mapping 의 보호 컬럼 선언과 온라인 보호 목록의 대조(DEC-OPS-308). 문구는 테이블·컬럼 이름만 담는다. */
+/** mapping 의 보호 컬럼 선언과 온라인 보호 목록의 대조. 문구는 테이블·컬럼 이름만 담는다. */
 @DisplayName("보호 컬럼 선언 대조")
 class ColumnProtectionPlanTest {
 

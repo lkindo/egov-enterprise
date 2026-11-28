@@ -50,7 +50,7 @@ import java.util.regex.Pattern;
  * <p>확정 규칙(형식 2): 적합률은 참고값이다. 확정하려면 적합률 또는 셀 수 없었던 이유({@code unmeasured})와 사유가
  * 있어야 하고, 기록된 위반마다 실행 시점 처리(nullify·승인 예외·codemap)가, 셀 수 없었던 위반마다 행 단위 판정이
  * 있어야 한다({@link LoadCapabilities}). 허용값을 확인하지 못한 코드 컬럼은 사유와 함께 codemap 없이 확정할 수 있다 —
- * 허용값 대사는 L4 가 맡는다(DEC-OPS-317 U3).</p>
+ * 허용값 대사는 L4 가 맡는다(ADR-0031 결정 3).</p>
  */
 public final class TermLedgerValidator {
 
@@ -232,7 +232,7 @@ public final class TermLedgerValidator {
         }
     }
 
-    /** 비표준 대상은 사유와 함께, 표준 용어 대신, 대상이 있는 행에만 둔다(DEC-OPS-317 U1). */
+    /** 비표준 대상은 사유와 함께, 표준 용어 대신, 대상이 있는 행에만 둔다(ADR-0031 결정 2). */
     private static void nonStandardTarget(Entry entry, List<String> errors) {
         if (entry.nonStandardTarget() == null) {
             return;
@@ -350,7 +350,7 @@ public final class TermLedgerValidator {
                 if (entry.archive() == null || date(entry.archive().retainUntil()) == null) {
                     errors.add(id + ": 외부 보관에는 보존 기한(archive.retainUntil, yyyy-MM-dd)이 필요합니다");
                 }
-                // [DEC-OPS-321 U2] 덤프는 원시 값을 담고 주민등록번호 모양은 과잉 탐지라 가리지 않는다 — 사람이 확인해야 한다.
+                // [U2] 덤프는 원시 값을 담고 주민등록번호 모양은 과잉 탐지라 가리지 않는다 — 사람이 확인해야 한다.
                 if (entry.archive() == null
                         || !TermLedger.Archive.PERSONAL_DATA_ACKNOWLEDGED.equals(entry.archive().personalData())) {
                     errors.add(id + ": 외부 보관에는 덤프(정렬 키 값 포함)가 주민등록번호·전화번호·이메일 모양 값을 가리지 않고"
@@ -468,11 +468,11 @@ public final class TermLedgerValidator {
             case "UNSUPPORTED_VALUE_TYPE" -> capabilities.judgesValueType(load) ? null
                     : "추정기가 판정하지 못한 값 종류(UNSUPPORTED_VALUE_TYPE)가 있어 load 가 행마다 판정해야 합니다 —"
                     + " 표준 도메인 변환기나 type 을 두세요";
-            // 길이·자릿수 초과는 쓰기 단계와 정적 판정이 멈춘다(fail-closed). [DEC-OPS-322] 승인 예외에 LENGTH_EXCEEDED·
+            // 길이·자릿수 초과는 쓰기 단계와 정적 판정이 멈춘다(fail-closed). 승인 예외에 LENGTH_EXCEEDED·
             //   PRECISION_EXCEEDED 가 있으면 그 컬럼의 선언 길이·정밀도 정적 판정을 값 한계 가드로 옮겨 상한 안의 행을
             //   격리한다. 그 코드를 승인하지 않은 컬럼은 정적 판정이 그대로 멈춘다(TargetStandardValidator).
             case "LENGTH_EXCEEDED", "LENGTH_UNVERIFIED" -> null;
-            // DEC-OPS-317 U3: codemap(unmapped: fail)이 없으면 사유로 확정한다 — 허용값 대사는 L4 가 맡는다.
+            // 허용값 미확인(ADR-0031 결정 3): codemap(unmapped: fail)이 없으면 사유로 확정한다 — 허용값 대사는 L4 가 맡는다.
             case "ALLOWED_VALUES_UNVERIFIED" -> (load != null && load.codemap() != null) || !blank(entry.note()) ? null
                     : "허용값을 확인하지 못한(ALLOWED_VALUES_UNVERIFIED) 컬럼은 codemap 이나 사유(note)가 있어야 확정할 수"
                     + " 있습니다";
@@ -505,7 +505,7 @@ public final class TermLedgerValidator {
     }
 
     /**
-     * mapping 과 원장을 승인 inventory 의 표·컬럼으로 맞춘다(ADR-0029 L3a-2, DEC-OPS-317). 표·컬럼 표기는
+     * mapping 과 원장을 승인 inventory 의 표·컬럼으로 맞춘다(ADR-0029 L3a-2). 표·컬럼 표기는
      * {@link InventoryTables} 규칙으로 해석하므로 원장과 mapping 이 같은 표를 다르게 적어도 같은 컬럼으로 본다.
      *
      * <ol>
@@ -537,7 +537,7 @@ public final class TermLedgerValidator {
     /**
      * 확정 행이 쓰는 codemap 을 mapping 의 정의와 live 허용값으로 본다. codemap 이 mapping 에 있어야 하고, 기록된 위반
      * (허용값 밖 코드·형식 밖 값)이나 확인하지 못한 허용값을 codemap 으로 처리하면 {@code unmapped: fail} 이어야 한다. 허용값을
-     * 읽을 수 있으면 codemap 이 내는 표준 코드(값과 쓰이는 fallback)가 그 안에 있어야 한다(DEC-OPS-317 U3). 코드값은
+     * 읽을 수 있으면 codemap 이 내는 표준 코드(값과 쓰이는 fallback)가 그 안에 있어야 한다(ADR-0031 결정 3). 코드값은
      * 싣지 않는다.
      */
     public List<String> codemaps(TermLedger ledger, Map<String, CodeMap> codemaps, Map<TermKey, StandardTermRecord> terms) {

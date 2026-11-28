@@ -146,7 +146,7 @@ class AuthServiceImplTest {
         given(refreshTokenRepository.findByRfshTkn(digest)).willReturn(Optional.of(captured.getValue()));
         given(refreshTokenRepository.rotateIfCurrent(eq(ESNTL_ID), eq(digest), anyString(), any(), any())).willReturn(1);
         TokenResponse rotated = service.reissue(issued.getRefreshToken(), CLIENT_IP);
-        // DEC-OPS-102: 같은 초의 회전은 동일 토큰일 수 있다. 이 회귀의 불변식은 절대 만료다.
+        // 같은 초의 회전은 동일 토큰일 수 있다. 이 회귀의 불변식은 절대 만료다.
         assertThat(realProvider.getExpiration(rotated.getRefreshToken()).toInstant()).isEqualTo(signedExpiry);
         assertThat(captured.getValue().getExprtnDt()).isEqualTo(ServiceTime.toLocal(signedExpiry));
     }

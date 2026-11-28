@@ -424,7 +424,7 @@ test('registry keeps the ten authoritative gate sets and seven runner catalogs',
   assert.equal(byId.get('GATESET-FRONTEND-INVARIANTS').selector.forbidSkips, true);
   assert.equal(byId.get('GATESET-FRONTEND-FORM-VALIDATION').selector.forbidSkips, true);
   assert.equal(byId.get('GATESET-CROSS-STACK-CONTRACTS').selector.forbidSkips, true);
-  // [2026-10-18 DEC-OPS-344 ①] frontend 축이 켜지면 커버리지 전체 스위트(frontend-build 집계)가, 꺼지면 secret-scan 이 돈다.
+  // frontend 축이 켜지면 커버리지 전체 스위트(frontend-build 집계)가, 꺼지면 secret-scan 이 돈다.
   assert.deepEqual(byId.get('GATESET-CROSS-STACK-CONTRACTS').requiredCiContext, ['secret-scan', 'frontend-build']);
   // [2026-08-31] 최대 카탈로그(FRONTEND-VITEST)에도 skip 금지를 동결한다 — 종전에는 이 카탈로그만
   //   it.skip/describe.only 가 자유였다(당시 위반 0건이라 무비용으로 켰다). Playwright .spec.ts 의
@@ -1192,14 +1192,14 @@ test('PIT remains bound to the strict source matrix and stable aggregate context
 test('PIT registry and CI keep the same exact matrix catalog, and its size is pinned only here', () => {
   const registry = loadGovernanceRegistry(registryPath);
   const pit = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE');
-  // 스코프는 두 잡에 나뉘어 산다(DEC-OPS-104) — union 이 원장과 정확히 같아야 한다.
+  // 스코프는 두 잡에 나뉘어 산다 — union 이 원장과 정확히 같아야 한다.
   const ci = readFileSync(path.join(repoRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
   const product = parseMutationScopeMatrix(ci, 'mutation-scope');
   const migration = parseMutationScopeMatrix(ci, 'mutation-scope-migration');
 
   assert.deepEqual(product.errors, []);
   assert.deepEqual(migration.errors, []);
-  // PIT 범위 수의 유일한 확인 지점이다. 범위를 더하거나 걷는 변경은 이 수와 원장·ci.yml 을 함께 고친다(ledger-pin(DEC-OPS-371)).
+  // PIT 범위 수의 유일한 확인 지점이다. 범위를 더하거나 걷는 변경은 이 수와 원장·ci.yml 을 함께 고친다.
   assert.equal(pit.selector.matrixScopes.length, 26, 'PIT matrix scope count changed — update this pin with the registry and ci.yml');
   assert.deepEqual(pit.selector.sourceJobIds, ['mutation-scope', 'mutation-scope-migration']);
   const byScope = (a, b) => a.scope.localeCompare(b.scope);
@@ -1228,7 +1228,7 @@ test('PIT critical security targets cannot disappear by narrowing both matching 
   const added = ['nuri.business.service.menu.MenuService', 'nuri.business.service.menu.MenuStructurePlan',
     'nuri.business.security.iam.EgovAuthenticationProvider', 'nuri.business.security.filter.RateLimitFilter'];
   const survey = 'nuri.business.service.survey.SurveyResultService';
-  // [2026-10-19 DEC-OPS-366] 설문 결과는 설문 범위가, 사용자 관리의 보안 부작용은 사용자·조직 범위가 지킨다.
+  // 설문 결과는 설문 범위가, 사용자 관리의 보안 부작용은 사용자·조직 범위가 지킨다.
   const userOrg = ['nuri.business.service.user.UserService', 'nuri.business.service.user.LoginIdReuseGuard'];
   const mfa = 'nuri.foundation.security.mfa.*';
   const scope = classes => [
@@ -1283,7 +1283,7 @@ test('PIT critical security targets cannot disappear by narrowing both matching 
 });
 
 test('a PIT scope declared under the wrong job is rejected', () => {
-  // [DEC-OPS-104] 태그만 바꾸면 그 스코프가 다른 잡에서 도는 것처럼 보인다 — 조건이 달라 실행 시점이 바뀐다.
+  // 태그만 바꾸면 그 스코프가 다른 잡에서 도는 것처럼 보인다 — 조건이 달라 실행 시점이 바뀐다.
   const registry = clone(loadGovernanceRegistry(registryPath));
   const pit = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE');
   const entry = pit.selector.matrixScopes.find(({ scope }) => scope === 'migration-validate');

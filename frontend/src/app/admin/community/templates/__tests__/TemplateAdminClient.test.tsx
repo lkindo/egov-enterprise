@@ -219,7 +219,7 @@ describe('TemplateAdminClient validation', () => {
 });
 
 /**
- * [2026-09-05 DEC-OPS-036] 정정 경로 — 종전에는 등록·조회만 가능했다(감사 D11-02).
+ * 정정 경로 — 종전에는 등록·조회만 가능했다(감사 D11-02).
  * 수정은 같은 다이얼로그를 재사용하되 템플릿 ID(PK)를 잠그고 update 를 경로 ID 로 부른다.
  * 삭제는 확인 후 한 번만 부르고 pending 동안 disabled·aria-busy, 실패는 토스트다.
  */

@@ -82,7 +82,7 @@ public class CommunityApiController {
     }
 
     /**
-     * [DEC-OPS-280] 관리 창의 템플릿 후보. 템플릿은 커뮤니티의 선택 연동이라, 관리 창이 템플릿 관리 API 를 직접 부르면 템플릿이
+     * 관리 창의 템플릿 후보. 템플릿은 커뮤니티의 선택 연동이라, 관리 창이 템플릿 관리 API 를 직접 부르면 템플릿이
      * 빠진 구성에서 그 호출이 남는다. 후보는 커뮤니티 API 로 받고, 템플릿 기능이 템플릿 조회 권한을 다시 확인한다.
      */
     @Operation(summary = "커뮤니티 템플릿 후보",
@@ -93,7 +93,7 @@ public class CommunityApiController {
         return ResponseEntity.ok(ApiResponse.success(communityService.getTemplateOptions()));
     }
 
-    // ─── 멤버십 (2026-09-06 DEC-OPS-043) ──────────────────────────────────────────────────────────
+    // ─── 멤버십 ──────────────────────────────────────────────────────────
     //   가입 신청(mbrSttsCd='A')을 읽고 승인·반려로 옮기는 첫 경로다(GAP-CMTY-001). 이 컨트롤러의 다른 핸들러처럼
     //   HTTP·메서드 계층이 같은 operation binding 을 집행하고, 멤버십 전이는 사람의 소속을 바꾸는 쓰기라
     //   서비스 2차 가드(SecurityUtil.assertPermission — COMMUNITY_READ_ALL·COMMUNITY_APPROVE·COMMUNITY_REJECT,

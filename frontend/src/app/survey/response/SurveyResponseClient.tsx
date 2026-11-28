@@ -77,7 +77,7 @@ export default function SurveyResponseClient() {
       toast.success('전체 제출을 취소했습니다.');
     },
     onError: () => {
-      // [2026-09-15 DEC-OPS-100] 오류 원문을 붙이지 않는다 — 서버 문구는 API 공통 토스트가 이미 알리고,
+      // 오류 원문을 붙이지 않는다 — 서버 문구는 API 공통 토스트가 이미 알리고,
       //   원문이 transport 문구면 사용자 문장이 아니다. 여기서는 실패한 작업과 다음 행동만 말한다.
       toast.error('전체 제출을 취소하지 못했습니다. 응답 상태와 권한을 확인해 주세요.');
     },
@@ -95,7 +95,7 @@ export default function SurveyResponseClient() {
   const handleDelete = async (srvyRspnsSn: number, name: string) => {
     if (!canCancel || deletingResponseIdRef.current !== null) return;
     deletingResponseIdRef.current = srvyRspnsSn;
-    // [2026-09-06 DEC-OPS-038] 네이티브 confirm → useConfirm 모달. 동기 잠금(ref)은 확인 대기 중에도 유지된다.
+    // 네이티브 confirm → useConfirm 모달. 동기 잠금(ref)은 확인 대기 중에도 유지된다.
     const ok = await confirm({
       title: '전체 제출 취소',
       message: `${name || '선택한 응답자'}님의 이 설문에 대한 모든 문항·선택 답변을 함께 취소합니다. 취소한 답변은 복구할 수 없습니다. 설문 기간 안이고 참여 권한이 있으면 다시 제출할 수 있습니다.`,
@@ -156,7 +156,7 @@ export default function SurveyResponseClient() {
             </div>
           </div>
           <CardDescription>
-            {/* [2026-09-15 DEC-OPS-100] 조회 실패·조회 중의 총 건수는 0 이 아니라 아직 모르는 값이다. */}
+            {/* 조회 실패·조회 중의 총 건수는 0 이 아니라 아직 모르는 값이다. */}
             {isError ? '응답 수를 확인하지 못했습니다.' : isLoading ? '응답 수를 확인하는 중…' : `총 ${totalCount}건의 응답이 조회되었습니다.`}
           </CardDescription>
         </CardHeader>
@@ -184,7 +184,7 @@ export default function SurveyResponseClient() {
                 ) : isError ? (
                   <TableRow>
                     <TableCell colSpan={4} className="h-48 text-center">
-                      {/* [2026-09-15 DEC-OPS-100] 전송 오류 원문을 붙이지 않는다 — 실패한 작업과 다음 행동만 말한다. */}
+                      {/* 전송 오류 원문을 붙이지 않는다 — 실패한 작업과 다음 행동만 말한다. */}
                       <div className="flex flex-col items-center gap-3">
                         <p className="text-destructive-emphasis">응답 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
                         <Button type="button" variant="outline" size="sm" onClick={() => { void refetch(); }}>

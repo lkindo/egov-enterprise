@@ -56,10 +56,10 @@ interface NotificationDispatchDialogProps {
 }
 
 /**
- * 🔔 관리자 알림 발송 다이얼로그(2026-09-06 DEC-OPS-042, 감사 D09-05 후속).
+ * 🔔 관리자 알림 발송 다이얼로그(감사 D09-05 후속).
  *
  * 종전 알림 센터의 '발송 미리보기' 는 "서버에는 어떤 내용도 저장하거나 전송하지 않습니다" 라고 스스로 밝히는 데모였고
- * DEC-OPS-038 이 걷었다. 이 다이얼로그는 실제 API(`/admin/notifications/dispatch`)를 부른다 — 수신자는 메일·문자와
+ * 걷어 냈다. 이 다이얼로그는 실제 API(`/admin/notifications/dispatch`)를 부른다 — 수신자는 메일·문자와
  * 같은 공용 피커(사용자 검색 탭)로 고르고 esntlId 만 싣는다. 서버가 존재를 확인하며 하나라도 없으면 전체를 거부한다.
  */
 export function NotificationDispatchDialog({ isOpen, onClose }: NotificationDispatchDialogProps) {

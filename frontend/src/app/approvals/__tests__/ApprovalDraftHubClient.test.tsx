@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * 결재 기안 화면(/approvals/draft) 계약 — 2026-10-13 DEC-OPS-302.
+ * 결재 기안 화면(/approvals/draft) 계약.
  *
  * 2026-09-16 부터 이 화면은 목업이 아니라 결재함(/approvals)과 같은 기안 창(ApprovalDraftDialog)을 연다. 기안 권한이 있으면
  * 들어오자마자 창이 열리고, 상신하면 결재함으로 간다. 권한이 없으면 창과 '기안 작성' 단추 대신 사유를 말한다.

@@ -34,7 +34,7 @@ public class SentMail extends BaseEntity {
     private String rcvrNm;
 
     /**
-     * 사용자 수신자의 esntlId(2026-09-26 DIP B5 F7). 이력은 주소를 저장하지 않으므로(DEC-OPS-134) 재발송은 이 값으로
+     * 사용자 수신자의 esntlId(2026-09-26 DIP B5 F7). 이력은 주소를 저장하지 않으므로 재발송은 이 값으로
      * 현재 등록 주소를 다시 해석한다. 직접 입력한 주소 수신자와 이 변경 전의 행은 null 이다.
      */
     @Column(length = 20)

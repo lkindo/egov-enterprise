@@ -158,7 +158,7 @@ import { canPermission } from '@/lib/auth/permissions';
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 페이지 하나만 읽는다.
  *
  * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다(DEC-OPS-029 Q2). 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
+ * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
  * 빠뜨리면 이동 시 조용히 사라진다.
  */
 const LIST_PARAM_KEYS = ['page'] as const;
@@ -274,7 +274,7 @@ export default function EventManagementClient() {
 
           ⚠ 원본의 null 은 **떨어뜨려야** 한다. 생성 계약의 요청 스키마는 이 필드들을
           `.optional()`(null 거부)로, 응답 스키마는 `.optional().nullable()` 로 선언한다
-          (DEC-OPS-028 의 방향 비대칭). 이 화면의 등록 경로는 evntTypeCd 등을
+          (방향 비대칭). 이 화면의 등록 경로는 evntTypeCd 등을
           보내지 않아 서버가 null 로 저장하므로, 그렇게 만든 행을 수정하려
           하면 null 이 그대로 요청에 실려 `parseGeneratedOperationRequest` 가 **HTTP 전에**
           throw 했다 — 즉 이 화면으로 만든 행사는 이름 한 글자도 고칠 수 없었고, 서버에

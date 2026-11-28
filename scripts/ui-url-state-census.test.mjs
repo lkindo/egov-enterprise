@@ -55,7 +55,7 @@ test('current URL-state census exactly covers critical route and URL producer po
     filesystemRoutes: FILESYSTEM_ROUTE_COUNT,
     dynamicRoutePatterns: 13,
     configRedirects: 12, // ADR-0049 removes the retired workflow alias and its query passthrough surface.
-    // DEC-OPS-404: the common-code child page now redirects on the server instead of a client router.replace (same target, no query).
+    // The common-code child page now redirects on the server instead of a client router.replace (same target, no query).
     pageRedirects: 18,
   });
   assert.equal(actual.summary.records, actual.records.length);

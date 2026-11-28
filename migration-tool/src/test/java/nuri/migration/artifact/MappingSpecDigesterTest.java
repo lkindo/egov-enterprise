@@ -79,7 +79,7 @@ class MappingSpecDigesterTest {
 
     @Test
     void bindsCodemapUnmappedPolicyAndFallbackSoAChangedPolicyNeedsReapproval() {
-        // [2026-10-13 DEC-OPS-309] 미매핑 처리 방식도 승인 의미다 — 정책·대체값이 바뀌면 plan 을 다시 승인한다.
+        // 미매핑 처리 방식도 승인 의미다 — 정책·대체값이 바뀌면 plan 을 다시 승인한다.
         MappingSpec baseline = spec(null, null, null, "ACTIVE");
         Map<String, MappingSpec.CodeMap> values = Map.of("status", MappingSpec.CodeMap.of(Map.of("A", "ACTIVE")));
         assertThat(MappingSpecDigester.sha256(new MappingSpec(null, null, baseline.tables(), values, null)))

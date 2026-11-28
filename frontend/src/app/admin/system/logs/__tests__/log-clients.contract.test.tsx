@@ -273,7 +273,7 @@ describe('dedicated system log clients generated-DTO contracts', () => {
     // [2026-09-02] '출력'(otptCnt) 은 렌더 목록에서 뺐다 — 집계기가 OUTPUT 을 어떤 HTTP 메서드에도
     //   매핑하지 않아 구조적으로 항상 0 인 값이다. 숫자로 그리면 "출력이 없었다" 로 읽히므로
     //   화면은 '측정 안 함' 표식을 그리고, 아래에서 원시 숫자가 새어 나오지 않는지도 함께 본다.
-    // [2026-09-15 DEC-OPS-100] 발생일자는 저장 형식이 아니라 yyyy-MM-dd 로 보인다. 행 식별자(rowKey)는 원문 그대로다.
+    // 발생일자는 저장 형식이 아니라 yyyy-MM-dd 로 보인다. 행 식별자(rowKey)는 원문 그대로다.
     for (const value of ['2026-08-13', 'UserService', 'updateUser', 'Alice Kim', '1', '2', '3', '4', '6']) {
       expect(table.getByText(value)).toBeInTheDocument();
     }
@@ -518,7 +518,7 @@ describe('logs cluster modernization (m-1): LGN full-result xlsx export wiring',
   /*
    * [2026-08-26] 종전 이 테스트는 **엔드포인트가 없다는 사실**을 고정하고 있었다 — 로그인 로그
    * 외에는 서버측 전량 export 가 없었으므로 "가짜 버튼을 만들지 마라"가 옳은 계약이었다.
-   * 나머지 4종에도 `/export.xlsx` 가 생겼으므로(DEC-OPS-016 census 등재) 계약을 뒤집는다:
+   * 나머지 4종에도 `/export.xlsx` 가 생겼으므로(binary census 등재) 계약을 뒤집는다:
    * 이제 **다섯 화면 모두** 전량 export 를 제공해야 하고, 그 버튼이 사라지면 red 다.
    */
   it('다섯 로그 화면 모두 서버측 전량 export 를 제공한다', () => {

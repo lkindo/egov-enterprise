@@ -12,7 +12,7 @@ import { boardMasterKeys } from '@/queries/board-master-query-options';
 import { boardUserService } from '@/services/business/user/board/BoardUserService';
 
 const WRITE_ROUTE = '/admin/community/boards/insert-board-article';
-/** 게시판별 메타 실패는 이 화면 안(확인하지 못한 게시판 안내)으로 드러난다 — 전역 실패 토스트를 띄우지 않는다(DEC-OPS-184). */
+/** 게시판별 메타 실패는 이 화면 안(확인하지 못한 게시판 안내)으로 드러난다 — 전역 실패 토스트를 띄우지 않는다. */
 const QUIET = { suppressErrorToast: true } as const;
 
 /**

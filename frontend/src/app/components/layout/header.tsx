@@ -94,13 +94,13 @@ export function Header({
   const visibleHeaderWidgets = useMemo(() => visibleEntries(user, headerWidgets), [user]);
   const { isSidebarOpen, toggleSidebar, activeMenuNo, setActiveMenuNo } = useLayout();
   // [2026-10-05] 넓은 화면의 사이드바 접힘(이 브라우저에 기억). 서랍형(lg 미만)의 열림 상태와는 별개다. 접고 펴는 단추는
-  //   사이드바 경계선의 원형 아이콘 하나다(DEC-OPS-228, sidebar-edge-toggle.tsx) — 머리글은 '메뉴 보기'가 펼 때만 읽는다.
+  //   사이드바 경계선의 원형 아이콘 하나다(sidebar-edge-toggle.tsx) — 머리글은 '메뉴 보기'가 펼 때만 읽는다.
   const { collapsed: isSidebarCollapsed } = useSidebarCollapsed();
   /*
     [2026-09-08] 본인 비밀번호 변경. 서버(PUT /users/me/password)와 userService.changePassword 는
-    있었는데 호출부가 0 이었다 — DEC-OPS-032 가 관리자 초기화만 열었고, 정작 사용자가 자기
+    있었는데 호출부가 0 이었다 — 2026-09-05 결정이 관리자 초기화만 열었고, 정작 사용자가 자기
     비밀번호를 바꿀 경로는 어디에도 없었다. 계정 메뉴에 두는 이유는 새 라우트·URL 상태를 만들지
-    않기 위해서다(DEC-OPS-037 의 다이얼로그 선례).
+    않기 위해서다.
   */
   const { toast } = useToast();
   const [isPasswordOpen, setPasswordOpen] = useState(false);

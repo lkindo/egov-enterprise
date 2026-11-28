@@ -93,7 +93,7 @@ public class UserLogApiController {
         searchDto.setPageUnit(Math.max(totalCount, 1));
         List<UserLogDto> rows = userLogManageService.selectUserLogList(searchDto).getContent();
 
-        // [2026-09-15 DEC-OPS-099] 출력 건수는 측정되지 않는다 — ProcessTypeCode 가 채우지 않아 otpt_cnt 는 늘 0 이다.
+        // 출력 건수는 측정되지 않는다 — ProcessTypeCode 가 채우지 않아 otpt_cnt 는 늘 0 이다.
         //   화면은 미측정으로 고지하는데 엑셀만 숫자를 쓰면 "출력이 한 번도 없었다" 로 읽힌다(화면 용어 원장의
         //   unknownAsZero 금지). 머리글이 미측정을 밝히고 칸은 비운다. 측정이 생기면 둘을 함께 되돌린다.
         // [2026-11-07 화면 용어 원장 검토] 요청자 칸은 사용자 고유 ID(tb_user_log.dmnd_user_id → tb_user_info.esntl_id)다.

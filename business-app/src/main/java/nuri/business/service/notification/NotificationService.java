@@ -31,7 +31,7 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final NotificationMapper notificationMapper;
-    /** 관리자 발송의 수신자 존재 확인 — 코어 사용자 도메인만 esntlId 를 해석할 수 있다(DEC-OPS-035 와 같은 축). */
+    /** 관리자 발송의 수신자 존재 확인 — 코어 사용자 도메인만 esntlId 를 해석할 수 있다(메일·문자 수신자 해석과 같은 축). */
     private final UserContactService userContactService;
     private final DurableWorkPort durableWork;
     private final ObjectMapper objectMapper;
@@ -89,7 +89,7 @@ public class NotificationService {
     }
 
     /**
-     * 관리자 알림 발송 — 선택한 사용자마다 같은 제목·내용의 알림을 만든다(2026-09-06 DEC-OPS-042, 감사 D09-05 후속).
+     * 관리자 알림 발송 — 선택한 사용자마다 같은 제목·내용의 알림을 만든다(감사 D09-05 후속).
      *
      * <p>수신자는 esntlId 로 받고 코어 사용자 도메인({@link UserContactService})이 존재를 확인한다 — 하나라도 없으면
      * RESOURCE_NOT_FOUND 로 <b>전체를 거부</b>한다(부분 발송 금지, 메일·문자와 같은 규칙). 생성은 개인 알림과 같은

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Next CLI 진입점 — frontend/package.json 의 dev·build·start·type-check(typegen) 가 이 파일을 지난다(2026-11-25 DEC-OPS-432, Codex 2·3차 검토).
+ * Next CLI 진입점 — frontend/package.json 의 dev·build·start·type-check(typegen) 가 이 파일을 지난다(Codex 2·3차 검토).
  * 어느 경로로 띄워도(`npm run dev`·`npm run frontend`·`pnpm -C frontend build`·`cd frontend && pnpm dev`) 같은 규칙이다.
  *
  * ① 서명 비밀을 넘기지 않는다 — 백엔드용 ES256 개인키 키링(JWT_SIGNING_*)과 퇴역한 HMAC 비밀(JWT_SECRET·JWT_ACCEPT_LEGACY_HMAC)이

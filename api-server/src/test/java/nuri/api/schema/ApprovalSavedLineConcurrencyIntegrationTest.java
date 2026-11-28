@@ -47,7 +47,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
- * 나의 결재선(DEC-OPS-328)의 1인 20개 상한과 이름 중복 거부를 실제 PostgreSQL 경합으로 확인한다.
+ * 나의 결재선의 1인 20개 상한과 이름 중복 거부를 실제 PostgreSQL 경합으로 확인한다.
  *
  * <p>순서를 운에 맡기지 않는다. 선행 저장이 사용자 행 잠금을 쥔 채 커밋을 미루고, 후행 저장들이 같은 사용자 행 잠금을 실제로
  * 기다리는 것을 {@code pg_stat_activity} 로 확인한 뒤에야 선행을 커밋시킨다. 후행은 잠금을 얻은 뒤 선행이 커밋한 행을 세므로

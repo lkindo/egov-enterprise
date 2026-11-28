@@ -4,7 +4,7 @@ import { getAdminBearerToken } from '../utils/admin-token';
 test.describe('Operational Extension & Uncovered Modules', () => {
     test.use({ storageState: 'playwright/.auth/admin.json' });
     /**
-     * [2026-09-05 DEC-OPS-036] 포상 정정 경로 — 종전에는 등록만 되고 고칠 수 없었다(감사 D11-01).
+     * 포상 정정 경로 — 종전에는 등록만 되고 고칠 수 없었다(감사 D11-01).
      * API 로 만든 기록을 화면에서 찾아 이름을 고치고, 삭제까지 완주한다.
      */
     test("포상 검색 결과 건수를 표시하고 수정·삭제를 반영한다", async ({ operationalPage, request }) => {

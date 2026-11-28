@@ -170,7 +170,7 @@ test('accepted policy and approved r12 historical publication remain non-measure
   assert.match(adr, /versioned-compact-summary/u);
   assert.match(runbook, /\| 3 \| UA-03 [^\n]*\| `DONE` \|/u);
   assert.match(runbook, /\| 4 \| UA-04 [^\n]*\| `DONE` \|/u);
-  // [2026-08-22 DEC-OPS-012] UA-05 는 사용자 결정으로 보류됐다. 값 교체이지 신호 완화가 아니므로
+  // UA-05 는 사용자 결정으로 보류됐다. 값 교체이지 신호 완화가 아니므로
   //   같은 변경에서 아래 assert 3건을 **추가**해 게이트 수를 늘린다:
   //   ① 보류 어휘가 §2 에 실제로 정의돼 있을 것(정의 없는 상태값 남용 차단)
   //   ② 보류가 뒤 단계 잠금을 풀지 않았을 것(UA-06~10 이 LOCKED 유지)

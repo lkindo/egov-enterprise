@@ -221,7 +221,7 @@ public class UserService extends BaseAbstractService {
 
         /**
          * 관리 경로의 사용자 식별자 해석 — 로그인 ID 로 먼저, 없으면 esntlId 로 찾는다. 조회만 하며 인가는 호출 메서드가 자기 순서로 한다(H3).
-         * 인증 제공자의 로그인 ID 전용 해석(DEC-OPS-179)·{@link #assertLoginIdAvailable} 와는 의미가 다르다.
+         * 인증 제공자의 로그인 ID 전용 해석·{@link #assertLoginIdAvailable} 와는 의미가 다르다.
          */
         private Optional<User> findByLoginIdOrEsntlId(String id) {
                 return userRepository.findByUserId(id).or(() -> userRepository.findById(id));
@@ -302,7 +302,7 @@ public class UserService extends BaseAbstractService {
                 User user = findByLoginIdOrEsntlIdOrThrow(userId);
 
                 // 본인 또는 USER_UPDATE 만 수정한다(인가를 전역 잠금보다 먼저 판정). 보호계정 가드는 걸지 않는다 — 이 경로는
-                //   비밀번호 힌트·정답·역할을 못 바꾸고, 보호 관리자의 이름·연락처·부서 수정은 허용한다(DEC-OPS-375).
+                //   비밀번호 힌트·정답·역할을 못 바꾸고, 보호 관리자의 이름·연락처·부서 수정은 허용한다.
                 nuri.business.security.util.SecurityUtil.assertOwnerOrPermissionByEsntlId(user.getEsntlId(), "USER_UPDATE");
 
                 boolean isSelf = Optional.ofNullable(user.getEsntlId())
@@ -432,9 +432,9 @@ public class UserService extends BaseAbstractService {
         }
 
         /**
-         * 현재 비밀번호 불일치를 전용 횟수에 더하고 한도에 닿으면 잠근다(로그인과 같은 규칙, DEC-OPS-354).
+         * 현재 비밀번호 불일치를 전용 횟수에 더하고 한도에 닿으면 잠근다(로그인과 같은 규칙).
          * 횟수는 행 잠금 아래 현재 값으로 올려 동시 요청이 서로를 덮지 않게 하고, 이미 잠겼으면 더 올리지 않는다(고정창).
-         * 잠글 때만 세션 차수를 올려 기존 세션을 끊는다(V2_153) — 로그인과 달리 대입한 쪽이 이미 세션을 가졌기 때문이다(DEC-OPS-419).
+         * 잠글 때만 세션 차수를 올려 기존 세션을 끊는다(V2_153) — 로그인과 달리 대입한 쪽이 이미 세션을 가졌기 때문이다.
          * 기다리는 사이 비밀번호가 바뀌었으면 옛 해시와 대조한 실패라 세지 않는다.
          */
         private void applyCurrentPasswordFailure(User user, String observedPassword) {
@@ -603,7 +603,7 @@ public class UserService extends BaseAbstractService {
                                         .sbscrbYmd(todaySignupYmd())
                                         .pswdHint(request.getPswdHint())
                                         .pswdCrans(request.getPswdCrans())
-                                        // 권한은 요청에서 받지 않고 USER 로 고정한다. 추가 그룹은 버전 검증된 배정 API 로 준다(DEC-OPS-135).
+                                        // 권한은 요청에서 받지 않고 USER 로 고정한다. 추가 그룹은 버전 검증된 배정 API 로 준다.
                                         .role(Role.USER)
                                         .build();
 

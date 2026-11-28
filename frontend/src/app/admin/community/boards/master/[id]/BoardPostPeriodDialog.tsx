@@ -23,7 +23,7 @@ import type { BoardPost } from '@/types/business/board';
  * 빠른 편집 입력(ADR-0040 결정 3·10, D12). 날짜 형식·달력은 생성 스키마(@Pattern Ymd)를 그대로 쓰고, 시작≤종료(서버의 클래스 단위
  * @YmdRange)와 이 대화상자의 규칙 — 이미 있는 날짜를 비우지 않는다(단건 경로는 해제를 받지 않는다, D-13), 게시 중인 글의 시작일을
  * 바꾸면 숨겨질 수 있음을 확인받는다 — 를 더한다. 오늘과의 비교는 하지 않는다 — 예약 설정·과거 종료일은 서버가 오늘(Asia/Seoul)
- * 기준으로 판정해 사유를 돌려준다(D-11, DEC-OPS-140).
+ * 기준으로 판정해 사유를 돌려준다(D-11).
  */
 export const postPeriodFormSchema = BoardPostPeriodRequestSchema.pick({ pstBgngYmd: true, pstEndYmd: true }).extend({
   storedBgngYmd: z.string(),

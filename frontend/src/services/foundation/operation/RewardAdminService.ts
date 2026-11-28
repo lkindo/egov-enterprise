@@ -30,7 +30,7 @@ class RewardAdminService extends ApiService {
     return this.executeGenerated(createRewardOperation, { body: data, config });
   }
 
-  /* [2026-09-05 DEC-OPS-036] 정정 경로 — 종전에는 포상이 등록만 되고 고칠 수 없었다(감사 D11-01). */
+  /* 정정 경로 — 종전에는 포상이 등록만 되고 고칠 수 없었다(감사 D11-01). */
   async updateReward(rwrdSn: number, data: Reward, config?: AxiosRequestConfig): Promise<Reward> {
     return this.executeGenerated(updateRewardOperation, { path: { rwrdSn }, body: data, config });
   }

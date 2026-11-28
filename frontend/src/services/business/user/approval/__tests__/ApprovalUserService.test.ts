@@ -177,7 +177,7 @@ describe('ApprovalUserService generated contract', () => {
 
   /**
    * [2026-10-04 D4] '참조된 결재' 는 다른 탭과 같은 조건으로 자기 경로(/approvals/referenced)를 부른다. 결재자의 참조자 추가는
-   * 버전을 함께 보내고, 실패는 상세의 참조자 영역이 화면 안에서 알리므로 전역 오류 토스트를 끈다(DEC-OPS-184).
+   * 버전을 함께 보내고, 실패는 상세의 참조자 영역이 화면 안에서 알리므로 전역 오류 토스트를 끈다.
    */
   it('참조된 결재는 자기 경로로 조건을 보내고 페이지 계약이 깨지면 받지 않는다 (D4)', async () => {
     const page = { list: [{ ifmlAtrzSn: 5, taskSeCd: '01', aplcntId: 'drafter', referenceViewer: true }], total: 1, page: 1, size: 20, totalPage: 1 };

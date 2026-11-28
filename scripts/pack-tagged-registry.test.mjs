@@ -78,7 +78,7 @@ test('저장소 모집단이 생성기 판정을 대표할 만큼 크고 구성�
   assert.deepEqual(presets.map((row) => row.preset), catalog.presets.map((preset) => preset.id), '시작 구성을 하나도 빠뜨리지 않는다');
   assert.ok(presets.length >= 2, '시작 구성이 둘 이상이어야 남고 빠지는 기대를 가를 수 있다');
   assert.equal(compositions, presets, '대조 구성은 시작 구성뿐이다(13b 전의 설문 합성 구성은 공통 기반 + 설문 시작 구성이 대신한다)');
-  // 설문 소유를 다른 기능으로 잘못 정한 원장 항목은 설문과 그 기능을 가르는 구성에서만 드러난다(DEC-OPS-090). 13b 전에는 시작 구성
+  // 설문 소유를 다른 기능으로 잘못 정한 원장 항목은 설문과 그 기능을 가르는 구성에서만 드러난다. 13b 전에는 시작 구성
   // 셋이 설문을 다른 demo 전용 기능과 늘 함께 넣거나 빼서 합성 구성을 따로 돌았다. 이제 시작 구성 가운데 하나가 그 일을 해야 한다.
   const unsplit = catalog.capabilities.map((capability) => capability.id).filter((domain) => domain !== 'survey')
     .filter((domain) => presets.every((row) => row.selected.has(domain) === row.selected.has('survey')));
@@ -286,7 +286,7 @@ test('소유 파생 기대 생존 대조: 구성 안 소유는 남아야 하고,
 
 /*
  * 합성 트리: 기능 디렉터리 밖의 api-server 컨트롤러가 다른 api-server 지원 타입을 거쳐 게시판 타입에 닿는다. 소유 규칙은 업무 패키지를
- * 직접 참조하지 않는 이 컨트롤러를 core 로 보지만 생성기는 연쇄로 지운다 — 'core 항목이 잘못 들어간 import 로 사라지는' 경로다(DEC-OPS-089).
+ * 직접 참조하지 않는 이 컨트롤러를 core 로 보지만 생성기는 연쇄로 지운다 — 'core 항목이 잘못 들어간 import 로 사라지는' 경로다.
  * 업무 패키지를 직접 참조하는 대조군은 소유가 그 기능이 되어 계획과 같다 — 그 경우의 신호는 시작 구성의 Java 연쇄 exact 목록이 받친다.
  */
 test('합성 트리 부정 증명: 코어 소유 항목이 간접 참조로 지워지면 expected to survive 가 붉다', () => {

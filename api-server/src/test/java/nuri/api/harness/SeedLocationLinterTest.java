@@ -87,7 +87,7 @@ class SeedLocationLinterTest {
     private static final int MIGRATION_SQL_FLOOR = 25;
 
     /**
-     * 감사·로그 테이블({@code tb_*_log})에 행을 넣는 INSERT. [2026-09-14 DEC-OPS-092]
+     * 감사·로그 테이블({@code tb_*_log})에 행을 넣는 INSERT.
      *
      * <p>종전 R__seed_demo.sql 이 실제로 일어나지 않은 요청 12건을 {@code tb_sys_log} 에 넣어 운영 감사
      * 로그에 섞었다. 로그 행은 시스템이 실제 사건으로 남기는 기록이므로 운영 마이그레이션 경로에서는

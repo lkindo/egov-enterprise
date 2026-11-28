@@ -9,7 +9,7 @@ test.describe('사용자와 권한 관리', () => {
             const testName = `E2E User ${suffix.toUpperCase()}`;
             // [2026-09-25] 소속 부서는 이 테스트가 직접 만들어 고른다. 종전에는 목록의 첫 부서(index 1)를 골랐는데,
             //   CI 의 새 DB 에는 부서가 없어 그 자리를 동시에 도는 다른 스펙의 임시 부서가 차지했다. 사용자 등록은
-            //   부서 존재를 확인하므로(DEC-OPS-105) 그 스펙이 먼저 부서를 지우면 등록 POST 가 404 로 끝났다
+            //   부서 존재를 확인하므로 그 스펙이 먼저 부서를 지우면 등록 POST 가 404 로 끝났다
             //   (PR #740 CI 에서 재시도 통과 1건). 사용자를 지운 뒤 부서도 지운다.
             const auth = () => ({ Authorization: `Bearer ${getAdminBearerToken()}` });
             let ownedDeptId: string | undefined;

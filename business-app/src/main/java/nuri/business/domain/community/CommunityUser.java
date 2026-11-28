@@ -62,7 +62,7 @@ public class CommunityUser extends BaseEntity implements Serializable, Persistab
         return new CommunityUser(id, mngrYn, joinYmd, whdwlYmd, mbrSttsCd, useYn);
     }
 
-    /** 가입 신청 → 회원. 상태 어휘는 {@link CommunityMemberStatus} 가 정본이다(DEC-OPS-043). */
+    /** 가입 신청 → 회원. 상태 어휘는 {@link CommunityMemberStatus} 가 정본이다. */
     public void approve() {
         this.mbrSttsCd = CommunityMemberStatus.APPROVED.code();
     }
@@ -80,7 +80,7 @@ public class CommunityUser extends BaseEntity implements Serializable, Persistab
     }
 
     /**
-     * 그 커뮤니티의 운영자인가(GAP-CMTY-001, DEC-OPS-416) — 승인된 회원({@code P})이면서 {@code mngrYn='Y'} 일 때만이다.
+     * 그 커뮤니티의 운영자인가(GAP-CMTY-001) — 승인된 회원({@code P})이면서 {@code mngrYn='Y'} 일 때만이다.
      * 탈퇴(W)·신청(A) 행에 남은 표시는 운영 권한이 아니다(탈퇴·재신청이 표시를 지우지만 직접 DML 행도 막는다).
      */
     public boolean isOperator() {

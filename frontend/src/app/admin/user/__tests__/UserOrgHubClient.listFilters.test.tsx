@@ -262,7 +262,7 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
   });
 
   it('0건 검색 뒤 다음 검색어의 응답을 기다리는 동안 새 검색어에 대해 없다고 말하지 않는다', async () => {
-    // 부서 트리는 검색어가 바뀌는 동안 이전 결과를 유지한다(DEC-OPS-147 C1). 이전 결과가 0건이면 그 빈 목록이
+    // 부서 트리는 검색어가 바뀌는 동안 이전 결과를 유지한다. 이전 결과가 0건이면 그 빈 목록이
     // 새 검색어의 결과처럼 보이므로, 응답 전에는 조회 중임을 알린다(G15).
     let resolveNext: (value: typeof DEPTS) => void = () => {};
     vi.mocked(deptAdminService.getDeptTree).mockImplementation(async (keyword?: string) => {

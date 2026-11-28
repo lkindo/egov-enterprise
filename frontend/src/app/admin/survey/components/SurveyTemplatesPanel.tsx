@@ -72,7 +72,7 @@ export default function SurveyTemplatesPanel() {
             빠뜨리면 지워진다.
 
             ⚠ null 이면 **보내지 않는다.** 생성 계약이 이 필드를 요청에서 `.optional()`(null
-            거부), 응답에서 `.optional().nullable()` 로 선언하기 때문이다(DEC-OPS-028 의 방향
+            거부), 응답에서 `.optional().nullable()` 로 선언하기 때문이다(방향
             비대칭 — omit-nulls.ts). 등록 폼은 유형 코드·설명 2개만 보내고 서버
             `insertTmplat` 이 경로를 dto 값 그대로(=null) 저장하므로, **이 화면으로 만든
             템플릿은 전부 null 이다** — 걸러 내지 않으면 그 템플릿은 수정이 영영 막힌다.

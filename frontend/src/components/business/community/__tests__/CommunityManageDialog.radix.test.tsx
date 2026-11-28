@@ -28,7 +28,7 @@ describe('CommunityManageDialog 실제 Radix 템플릿 선택', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.updateCommunity.mockResolvedValue(undefined);
-    // 후보는 서버가 사용 중인 항목만 준다(DEC-OPS-280). 기존 비활성 값 OLD_OFF 는 후보에 없다.
+    // 후보는 서버가 사용 중인 항목만 준다. 기존 비활성 값 OLD_OFF 는 후보에 없다.
     mocks.getTemplateOptions.mockResolvedValue({ available: true, templates: [{ tmpltId: 'ACTIVE', tmpltNm: '활성 템플릿' }] });
   });
 

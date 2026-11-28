@@ -15,7 +15,7 @@ import { REPO_ROOT } from '@/test-utils/projection';
 
 /**
  * 알림 카드에서 바로 승인(2026-10-16). 결재 차례 알림만 고르고, 누른 순간 상세를 다시 읽어 지금 차례·버전을 확인한 뒤 결재함과 같은
- * 되돌리기 대기열에 올린다(확인 대화상자 없이 10초 되돌리기, DEC-OPS-218 ②).
+ * 되돌리기 대기열에 올린다(확인 대화상자 없이 10초 되돌리기).
  */
 const TURN = { ifmlAtrzSn: 41, docTtl: '출장 승인 요청', aprvYn: 'A', canApprove: true, version: 3,
   stages: [{ order: 1, kind: 'APPROVAL', status: 'ACTIVE', approvers: [] }] };

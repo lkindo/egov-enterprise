@@ -234,7 +234,7 @@ test('proxy shell access is measured separately from unresolved capability roles
   const redirectRules = { pagePermissions: { '/admin/zz-target': ['SMS_READ'] } };
   assert.equal(expectedShellAccess('/zz-legacy/source', redirectRules), 'authenticated');
   assert.equal(expectedEffectiveShellAccess('/zz-legacy/source', { kind: 'config-redirect', target: '/admin/zz-target?tab=a' }, redirectRules), 'admin-system');
-  // [2026-11-08 DEC-OPS-404] 셸 입장은 역할이 아니다. 확정한 roles 는 기본 설치 페르소나 — 페이지 권한의 기본 그룹(ANY 는 합,
+  // 셸 입장은 역할이 아니다. 확정한 roles 는 기본 설치 페르소나 — 페이지 권한의 기본 그룹(ANY 는 합,
   //   ALL 은 교집합, 권한이 없으면 AUTHENTICATED, 리다이렉트는 목적지, 공개 셸은 ANONYMOUS)과 같아야 한다. 셸 값을 그대로
   //   옮기면 관리자 셸의 일반 사용자 화면(메모 보고 등)에서 어긋난다. 기본 그룹이 없는 권한의 화면은 UNVERIFIED 로 남는다.
   const catalog = JSON.parse(fs.readFileSync(path.join(ROOT, 'config', 'governance', 'permission-catalog.json'), 'utf8'));
@@ -378,7 +378,7 @@ test('notification stream separates API failure from empty and the dispatch demo
   assert.match(hub, /onClick=\{refresh\}/);
   assert.doesNotMatch(hub, /98\.2%|value="ACTIVE"/);
 
-  // [2026-09-06 DEC-OPS-038] '발송 미리보기 (데모)' 뷰와 히어로 블록을 걷었다(감사 D09-05). 종전 계약은 데모가
+  // '발송 미리보기 (데모)' 뷰와 히어로 블록을 걷었다(감사 D09-05). 종전 계약은 데모가
   // "스스로 데모라고 말하는지" 를 봤지만, 이제는 데모 자체와 그 진입(?view=dispatch)·장식 히어로가 없어야 한다.
   assert.ok(
     !fs.existsSync(path.join(ROOT, 'frontend', 'src', 'app', 'components', 'ui', 'notification-sender.tsx')),
@@ -390,7 +390,7 @@ test('notification stream separates API failure from empty and the dispatch demo
   assert.match(client, /<SmartNotificationHub \/>/);
   const notification = currentAnalysis().manifest.routes.find(({ route }) => route === '/admin/notifications');
   assert.equal(notification.capabilities.some(({ id }) => id === 'notifications.dispatch-preview'), false);
-  // [2026-09-06 DEC-OPS-042] 'send' 는 데모의 부활이 아니라 실기능이다 — POST /api/v1/admin/notifications/dispatch
+  // 'send' 는 데모의 부활이 아니라 실기능이다 — POST /api/v1/admin/notifications/dispatch
   //   (ADMIN/SYSTEM, 수신자 esntlId 서버 해석)를 부르는 notifications.dispatch capability 다. 데모 preview 부재 검사는 그대로다.
   assert.deepEqual(notification.supportedActions,
     ['delete', 'mark-all-read', 'mark-read', 'navigate', 'paginate', 'refresh', 'send', 'server-search', 'tab-filter', 'view-list']);
@@ -577,7 +577,7 @@ test('unverified fields require a bounded review and demo cannot leak to core pr
 });
 
 /*
-  [2026-11-09 DEC-OPS-409] 시연 역량이 시연 밖 구성이 싣는 화면에 있어도 되는 경우는 시연 기능만 싣는 슬롯 기여로 붙을 때뿐이다. 감시 허브의
+  시연 역량이 시연 밖 구성이 싣는 화면에 있어도 되는 경우는 시연 기능만 싣는 슬롯 기여로 붙을 때뿐이다. 감시 허브의
   표본(추세·다차원 상태)을 공통 가동 상태 탭에서 하네스 탭 기여로 옮기고 허브 소유를 다섯 구성으로 정했다. 허용 조건이 풀리는 반례마다 누수
   가드가 다시 붉어야 한다 — 2026-11-08 의 첫 허용 조건은 지워지는 시험 파일만 적어도 통과했다(Codex 20차).
 */
@@ -791,7 +791,7 @@ test('route ledger profile projections follow the preset compositions and fail c
 });
 
 /*
-  [2026-11-09] 리다이렉트 별칭은 목적지를 따른다(DEC-OPS-404). 별칭의 상태·출처·동작·이름이 목적지 화면 행과 어긋나면 붉고, 목적지가 아직
+  [2026-11-09] 리다이렉트 별칭은 목적지를 따른다. 별칭의 상태·출처·동작·이름이 목적지 화면 행과 어긋나면 붉고, 목적지가 아직
   미확인이면(생성물에서 원본 증거를 잃은 경우) 대조하지 않는다.
 */
 test('a redirect alias follows its destination page and fails when it drifts', () => {

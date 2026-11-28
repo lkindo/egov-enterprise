@@ -20,7 +20,7 @@ import type { BoardPost } from '@/types/business/board';
 /**
  * 상단 고정 한 건 입력(ADR-0040 결정 5). 고정 여부와 날짜 형식·달력은 생성 스키마(@Pattern Ymd)를 그대로 쓰고, 해제할 때는 고정
  * 종료일을 보내지 않는다는 서버 규칙(보내면 400)만 더한다. 오늘과의 비교는 하지 않는다 — 오늘보다 이른 고정 종료일·상한·게시판 설정은
- * 서버가 오늘(Asia/Seoul) 기준으로 판정해 사유를 돌려준다(D-11, DEC-OPS-140).
+ * 서버가 오늘(Asia/Seoul) 기준으로 판정해 사유를 돌려준다(D-11).
  */
 export const postPinFormSchema = BoardPostPinRequestSchema.superRefine((value, context) => {
   if (value.upendFixYn === 'N' && value.upendFixEndYmd) {

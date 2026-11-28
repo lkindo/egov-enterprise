@@ -54,7 +54,7 @@ class CommunityServiceImplTest {
     @Mock
     private CommunityRepository communityRepository;
 
-    /** 템플릿은 선택 연동이다(DEC-OPS-280) — 서비스는 포트를 선택 주입으로 받는다. 기본은 템플릿 기능이 있는 구성이다. */
+    /** 템플릿은 선택 연동이다 — 서비스는 포트를 선택 주입으로 받는다. 기본은 템플릿 기능이 있는 구성이다. */
     @Mock
     private org.springframework.beans.factory.ObjectProvider<nuri.foundation.core.template.TemplateAssignmentPolicy> templateAssignmentPolicyProvider;
 
@@ -572,7 +572,7 @@ class CommunityServiceImplTest {
         assertThat(communityService.getCommunity(101L).getCmntySn()).isEqualTo(101L);
     }
 
-    // ─── 멤버십 전이 (2026-09-06 DEC-OPS-043, GAP-CMTY-001) ─────────────────────────────────────
+    // ─── 멤버십 전이 (GAP-CMTY-001) ─────────────────────────────────────
     //   종전에는 가입이 만드는 mbrSttsCd='A' 를 읽거나 옮기는 코드가 없었다. 여기서는 승인·반려가
     //   '신청' 상태에서만 일어나고, 회원 행을 반려로 조용히 지우지 않으며, 관리자 아닌 주체는 세 경로
     //   전부에서 거부됨을 고정한다.

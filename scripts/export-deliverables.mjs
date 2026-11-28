@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * 감리·검수에 넣는 입력 자료의 초안을 저장소 원장에서 계산한다 — 비규범 파생물(DEC-OPS-382).
+ * 감리·검수에 넣는 입력 자료의 초안을 저장소 원장에서 계산한다 — 비규범 파생물.
  *
  * 산출물은 감리(감리법인의 제3자 점검)와 검수(발주기관의 시험·검사)를 대신하지 않는다. 표의 값은 템플릿 원장의 현재 값이고
  * 기관 DB 의 실제 배정·운영 실측이 아니다. 빈칸은 '(값 없음)' 으로, 검토 전 값은 원장 표기(UNVERIFIED·E0~E3) 그대로 싣는다.
  * 도구는 초안만 내고 사람이 확정한다 — 어느 원장에도 쓰지 않는다.
  *
- * 경계(DEC-OPS-382 ②)
+ * 경계
  *   · 저장소 원장만 쓸 때는 커밋하지 않는 build/deliverables/ 에 쓴다. --backlog 기관 자료는 ADR-0050 에 따라 모든 Git 트리 밖 새 디렉터리에 쓴다.
  *     regen 사슬·required CI·frontend/public 에 넣지 않는다.
  *   · 실행은 수동 또는 workflow_dispatch(.github/workflows/deliverables.yml — 실행 요약에 다이제스트만 남기고 묶음은 올리지 않는다).
@@ -37,7 +37,7 @@ export const OUTPUT_ROOT = 'build/deliverables';
 export const BLANK = '(값 없음)';
 export const NO_SEMANTIC_ROW = '의미 행 없음(조회)';
 
-/** 읽지 않는 입력 — 경로 접두로 판정한다(DEC-OPS-382 ②). */
+/** 읽지 않는 입력 — 경로 접두로 판정한다. */
 export const FORBIDDEN_INPUTS = Object.freeze([
   { prefix: '.agent/memory/', reason: '공용 메모리는 비규범 파생 인덱스다' },
   { prefix: 'docs/archived/', reason: '보관 기록은 현행 원장이 아니다' },

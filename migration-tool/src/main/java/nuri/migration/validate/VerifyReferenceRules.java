@@ -33,7 +33,7 @@ import java.util.Set;
  *       fingerprint 밖이라 plan 뒤 변경을 잡지 못한다({@code VERIFY_REFERENCE_PARENT_NOT_MAPPED}).</li>
  *   <li>{@code referencedBy} 는 {@code none} 만 받고 사유가 있어야 하며, 다른 매핑이 이 표를 가리키면 안 된다
  *       ({@code VERIFY_REFERENCED_BY_INVALID}).</li>
- *   <li>P3(DEC-OPS-324): isolate 가 있고 키를 그대로 쓰는 표(idStrategy 없음, identity 없음이나 preserve)는 이 표를 가리키는
+ *   <li>P3: isolate 가 있고 키를 그대로 쓰는 표(idStrategy 없음, identity 없음이나 preserve)는 이 표를 가리키는
  *       {@code verify.references} 나 {@code referencedBy: none} 과 사유가 있어야 한다({@code VERIFY_REFERENCES_REQUIRED}) —
  *       격리한 행을 가리키는 자식(물리 FK 없이 키를 복사한 표)을 load 의 대사가 찾게 한다. fkRef·foreignKeys 의 부모에는
  *       isolate 를 둘 수 없으므로(RowIsolationPolicy) 남는 자식은 키를 복사한 표뿐이다. 격리할 수 없는 표(분할한 소스 등)는

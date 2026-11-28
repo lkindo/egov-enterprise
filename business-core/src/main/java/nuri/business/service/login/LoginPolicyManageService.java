@@ -239,7 +239,7 @@ public class LoginPolicyManageService {
      * <p>로그인 정책은 로그인·재발급 때만 판정한다. 종전에는 접속 제한·IP·허용 시간을 걸어도 이미 받은 access token 이 만료(기본
      * 1시간)까지 통과했다 — 계정 비활성은 즉시 끊기는데 같은 효과의 접속 제한만 늦게 들었다. 조건이 바뀌면 다시 로그인하게 해 새
      * 조건으로 판정받게 한다. 조건을 모두 푸는 변경(정책 삭제 포함)은 세션을 끊지 않는다. 로그인 실패 잠금이 세션을 끊지 않는
-     * 결정(DEC-OPS-419)은 관리자가 거는 이 제한과 별개다.
+     * 결정은 관리자가 거는 이 제한과 별개다.
      */
     private void revokeSessionsWhenRestrictionChanges(User target, LoginRestriction before, LoginRestriction after) {
         if (after == null || after.equals(before)) {
@@ -331,7 +331,7 @@ public class LoginPolicyManageService {
 
           ⚠ 수정 경로에는 null→'N' 보정을 두지 않는다 — 화면이 이 값을 보내지 않으므로 저장마다
             'Y'(중복 허용)를 'N' 으로 뒤집게 된다. 소실을 더 나쁜 결함으로 바꾸는 셈이다.
-            DEC-OPS-082(온라인 투표 pollAtmcDsuseYn)가 같은 형태에서 같은 해법을 택했다.
+            온라인 투표 수정(OnlinePollService#updatePoll 의 pollAtmcDsuseYn)이 같은 형태에서 같은 해법을 택했다.
             등록 경로(insertLoginPolicy)는 2026-09-22 부터 값이 없으면 'N' 을 저장하므로 새 행은 NULL 로
             시작하지 않는다 — 종전 주석은 등록에 보정이 있다고 전제했으나 실제로는 없었다.
 

@@ -18,7 +18,7 @@ export const BOARD_MASTER_LIST_ROUTE = '/admin/community/boards/master';
 
 /**
  * [2026-10-26 ADR-0043] 마법사의 요청은 실패를 화면 안(오류 상자)에서 사유와 함께 보인다 — 같은 실패를 전역 토스트로 한 번 더 띄우지
- * 않는다(DEC-OPS-184 실패 한 번에 알림 하나).
+ * 않는다(실패 한 번에 알림 하나).
  */
 export const QUIET = { suppressErrorToast: true } as const;
 

@@ -17,7 +17,7 @@ public class BoardMasterDto {
 
     /**
      * 게시판 첨부 파일 수 상한의 최댓값 — 서버 전역 상한(요청당 20개, {@code FileService.MAX_FILES_PER_REQUEST})과 같다.
-     * [2026-10-26 ADR-0043, ATTR-15] 종전에는 범위 검사가 없어 음수·전역보다 큰 값이 저장됐다. 0 은 '게시판 상한 없음'이다(DEC-OPS-173 ②).
+     * [2026-10-26 ADR-0043, ATTR-15] 종전에는 범위 검사가 없어 음수·전역보다 큰 값이 저장됐다. 0 은 '게시판 상한 없음'이다.
      */
     public static final int MAX_ATTACHMENT_FILE_COUNT = 20;
 
@@ -42,7 +42,7 @@ public class BoardMasterDto {
     private String bbsExpln;
     @Size(max = 12)
     @NotBlank
-    /** 게시판 유형 코드. 이름은 서버가 싣지 않는다 — 정본은 frontend/src/lib/board/board-types.ts 다(DEC-OPS-332). */
+    /** 게시판 유형 코드. 이름은 서버가 싣지 않는다 — 정본은 frontend/src/lib/board/board-types.ts 다. */
     private String bbsTypeCd;
     @Size(max = 12)
     @NotBlank

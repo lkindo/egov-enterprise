@@ -102,7 +102,7 @@ class ZeroDowntimeMigrationLinterTest {
             "ZDM-2026-0040|api-server/src/main/resources/db/migration/V2_96__contract_institution_times_and_encrypted_rrno.sql|api-server/src/main/resources/db/migration/V2_94__expand_program_keys_and_encrypted_rrno.sql");
 
     /**
-     * 사용자가 관측 기간 없이 승인한 Contract waiver 다(DEC-OPS-233, 2026-10-05 — "이번만 내 승인하에 규칙을 무시하고
+     * 사용자가 관측 기간 없이 승인한 Contract waiver 다(2026-10-05 — "이번만 내 승인하에 규칙을 무시하고
      * 진행해"). 템플릿 프로젝트라 선행 Expand 와 같은 릴리스에 싣는다. 운영 중인 도입 기관은 승계하지 않는다.
      *
      * <p>정책 완화가 아니라 <b>이름 붙은 한 건의 예외</b>다. {@code id|대상|expandMigration} 조합이 정확히 일치할 때만
@@ -1767,7 +1767,7 @@ class ZeroDowntimeMigrationLinterTest {
             return; // 정책 시행 전 동결분 — 소급 승인이 아니다.
         }
         if (USER_APPROVED_SAME_RELEASE_CONTRACTS.contains(id + "|" + waivedPath + "|" + expandPath)) {
-            return; // 사용자가 이 한 건만 관측 기간 없이 승인했다(DEC-OPS-233).
+            return; // 사용자가 이 한 건만 관측 기간 없이 승인했다.
         }
 
         JsonNode release = entry.path("expandRelease");

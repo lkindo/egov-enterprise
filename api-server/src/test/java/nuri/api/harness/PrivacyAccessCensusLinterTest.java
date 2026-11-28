@@ -86,7 +86,7 @@ class PrivacyAccessCensusLinterTest {
      * "부착 0건 == 선언 0건" 으로 vacuous 통과할 수 있다. 가장 작은 프로필(core)에서도 이 하한을 넘는지는
      * 계약 테스트가 생성기의 제거 계획으로 확인한다.
      */
-    // 하한은 core 의 남는 컨트롤러 수와 같게 둔다(DEC-OPS-089 — 하한 판단을 강제한다). core 에서 컨트롤러를 걷어 내리면 스캔 파손이 아니라
+    // 하한은 core 의 남는 컨트롤러 수와 같게 둔다(하한 판단을 강제한다). core 에서 컨트롤러를 걷어 내리면 스캔 파손이 아니라
     //   표면 제거임을 변경 설명에 남긴다.
     private static final int CONTROLLER_FLOOR = 29;
 

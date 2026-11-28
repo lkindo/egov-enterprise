@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { PinnedBadge, PostingStatusBadge, PostingStatusLabel, QnaStatusLabel } from '../PostingStatusBadge';
 
 /**
- * 게시 상태 표지(ADR-0040 결정 3·DEC-OPS-140). 상태는 서버 판정 그대로다 — 화면이 날짜로 다시 계산하면, 서버가 게시 중이라고 한 글의
+ * 게시 상태 표지(ADR-0040 결정 3). 상태는 서버 판정 그대로다 — 화면이 날짜로 다시 계산하면, 서버가 게시 중이라고 한 글의
  * 종료일이 브라우저 기준으로 지났을 때 '게시 종료' 를 붙인다(종전 PostingEndedBadge 의 동작).
  */
 describe('PostingStatusBadge', () => {

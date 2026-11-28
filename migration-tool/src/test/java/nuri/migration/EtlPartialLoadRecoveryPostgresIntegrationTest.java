@@ -62,7 +62,7 @@ class EtlPartialLoadRecoveryPostgresIntegrationTest {
     }
 
     /**
-     * [2026-10-13 DEC-OPS-309] 행 변환 실패(미매핑 코드)는 그 chunk 를 한 행도 쓰지 않고 run 을 멈춘다.
+     * 행 변환 실패(미매핑 코드)는 그 chunk 를 한 행도 쓰지 않고 run 을 멈춘다.
      * 실제 PostgreSQL 에서 실패 chunk 의 행·keymap·checkpoint 가 하나도 남지 않고, mapping 을 고친 뒤
      * 같은 run 을 재개하면 마지막 커밋 checkpoint 다음부터 중복 없이 끝까지 적재되는 것을 증명한다.
      * 원천 코드는 char(24) 라 PostgreSQL 이 공백을 채워 돌려준다 — trim 이 codemap 보다 먼저여야 대응한다.

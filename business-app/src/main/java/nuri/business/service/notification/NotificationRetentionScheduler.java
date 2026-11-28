@@ -19,7 +19,7 @@ import nuri.foundation.core.persistence.DistributedSchedulerLock;
 /**
  * 읽은 알림({@code tb_user_noti}, {@code read_yn='Y'}) 보존·정리 스케줄러.
  *
- * <p>[2026-09-06 DEC-OPS-038] 알림은 사용자 탈퇴 때만 일괄 정리되고({@code NotificationUserDeletionCleanupListener})
+ * <p>알림은 사용자 탈퇴 때만 일괄 정리되고({@code NotificationUserDeletionCleanupListener})
  * 읽은 알림도 영구 누적됐다(감사 D09-06). 로그 5종의 {@code LogRetentionScheduler} 와 같은 모양으로 파기 경로를
  * 두되, <b>기본 비활성</b>({@code nuri.notification.retention.enabled=false})이다 — 보존 개월 수치는 인수처가
  * 정하는 결정(PD-NOTE-003)이지 코드가 지어낼 값이 아니다.

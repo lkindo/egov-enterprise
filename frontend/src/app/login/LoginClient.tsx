@@ -243,7 +243,7 @@ function LoginContent() {
                                     {authStep === 1 ? (
                                         <Loader2 className="w-10 h-10 text-primary animate-spin" />
                                     ) : (
-                                        // palette-frozen: text-emerald-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420)
+                                        // palette-frozen: text-emerald-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
                                         <ShieldCheck className="w-10 h-10 text-emerald-500" />
                                     )}
                                 </motion.div>
@@ -272,7 +272,7 @@ function LoginContent() {
                         <h1 id="login-title" lang={contentLang(SITE_IDENTITY.siteShortName)} className="text-2xl font-bold tracking-tight text-foreground">
                             {SITE_IDENTITY.siteShortName}
                         </h1>
-                        {/* [2026-09-15 DEC-OPS-099] 제목 아래 설명 문구를 두지 않는다. 종전 문구는 검증되지 않은 제품
+                        {/* 제목 아래 설명 문구를 두지 않는다. 종전 문구는 검증되지 않은 제품
                             포지셔닝이었고(화면 용어 원장 content-login), 사이트 소개 한 줄은 프로필에 따라 참이 아닌 기능을
                             말할 수 있어(core 프로필에는 협업 pack 이 없다) 로그인 카드로 옮기지 않는다.
                             ⚠ 제거한 문구를 이 주석에 인용하지 않는다 — 원장 검증기는 주석을 거르지 않고 부재를 검사한다. */}

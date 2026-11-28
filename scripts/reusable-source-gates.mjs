@@ -140,7 +140,7 @@ export function assertRemovedGatesAcknowledged(profileName, profile, java, front
  * 프리셋의 Java 연쇄 제거(게이트 제외)와 presets.json 의 {@code expected.javaCascade}(프로필의 acknowledgedJavaCascade)의 대조(설계서 C4).
  *
  * <p>[왜] 연쇄 제거는 선언이 아니라 타입 참조로 정해진다. 잘못 들어간 import 한 줄이 core 컨트롤러나 동작 시험을 조용히
- * 지울 수 있고(DEC-OPS-084·085 는 이런 손실을 손으로 찾았다), 소유는 코드에서 도출되므로 그 import 가 기대치까지 함께
+ * 지울 수 있고, 소유는 코드에서 도출되므로 그 import 가 기대치까지 함께
  * 움직인다. 그래서 기대치는 커밋된 경로 목록이다 — 연쇄가 바뀌는 변경에서 목록이 함께 움직여 diff 에 의도가 남는다.
  * 사유는 기계적("<타입> 참조")이라 목록에 적지 않고 생성물 lock 의 {@code java.cascadeRemoved} 에 남긴다.
  * 승인 목록은 양방향이다. 직접 선택 구성은 기대치가 없어 대조하지 않는다.

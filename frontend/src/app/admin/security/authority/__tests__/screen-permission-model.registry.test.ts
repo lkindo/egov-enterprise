@@ -20,7 +20,7 @@ const entryCodes = new Set<string>(SCREEN_REGISTRY.flatMap((screen) => screen.en
 
 /*
  * [10단계 10a — 이 파일에서 특정 화면을 단언하는 유일한 예외] 슬롯 기여 항목의 노출 술어(visibleWhen.permissions)가 그 항목을 그리는
- * 화면의 표시 권한이 되면서(DEC-OPS-284) '그 밖의 기능' 칸과 영역·섹션 줄의 일괄 대상이 넓어졌다. 그 변화를 화면별로 고정한다 — 술어
+ * 화면의 표시 권한이 되면서 '그 밖의 기능' 칸과 영역·섹션 줄의 일괄 대상이 넓어졌다. 그 변화를 화면별로 고정한다 — 술어
  * 귀속을 걷거나 엉뚱한 화면으로 넓히면 여기서 붉다. 노출일 뿐 인가는 그대로다(H3). 투영으로 빠진 화면과, 생성물의 권한 목록(구성
  * 코드, 10단계 10b)에 없는 코드는 보지 않는다 — 그 코드를 노출 술어로 둔 기여는 그 기능과 함께 빠진다.
  *   · 일괄 대상에 드는 것: 메일·문자의 주소록 조회(ADBK_READ), 협업 허브 두 화면의 쪽지·스크랩 조회(NOTE_READ·SCRAP_READ),
@@ -34,7 +34,7 @@ const PREDICATE_DISPLAY: ReadonlyArray<{ route: string; bulk: readonly string[];
   { route: '/admin/collaboration/scraps', bulk: ['NOTE_READ', 'SCRAP_READ'], cellOnly: [] },
   { route: '/admin/collaboration/mail-send', bulk: ['ADBK_READ'], cellOnly: [] },
   { route: '/admin/uss/ion/sms', bulk: ['ADBK_READ'], cellOnly: [] },
-  // [2026-10-19 DEC-OPS-368] 보고서 통계 화면(/admin/stats/report)은 퇴역했다 — 남은 통계 셸 화면은 넷이다.
+  // 보고서 통계 화면(/admin/stats/report)은 퇴역했다 — 남은 통계 셸 화면은 넷이다.
   // [2026-10-20] 통계 개요(/admin/stats)도 통계 셸이 같은 내비게이션과 함께 그린다 — 설문 탭 단추가 개요에도 보인다.
   ...['', '/board', '/data-usage', '/screen', '/user'].map((tab) => ({ route: `/admin/stats${tab}`, bulk: [], cellOnly: ['SURVEY_READ_ALL'] })),
 ];

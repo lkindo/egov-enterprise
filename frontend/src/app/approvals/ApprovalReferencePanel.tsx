@@ -19,7 +19,7 @@ import { ApproverInlinePicker } from './ApproverInlinePicker';
 
 /** 한 문서의 참조자 상한 — 서버(InformalSanctionService.MAX_REFERENCES)와 같은 값이다. */
 const REFERENCE_LIMIT = 20;
-/** 이름을 받지 못한 사람. 식별자를 이름 자리에 보이지 않는다(DEC-OPS-141·193). */
+/** 이름을 받지 못한 사람. 식별자를 이름 자리에 보이지 않는다. */
 const UNKNOWN_USER = '알 수 없는 사용자';
 
 interface ApprovalReferencePanelProps {

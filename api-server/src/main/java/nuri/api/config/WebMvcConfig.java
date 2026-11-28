@@ -51,7 +51,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
                 .addPathPatterns("/api/**");
 
         // 형식이 아닌 sort 값을 저장소에 닿기 전에 400 으로 끝낸다(2026-09-24 ZAP API 스캔).
-        // [2026-11-25 DEC-OPS-433] 정렬 허용 목록 — 핸들러가 실제로 받을 정렬을 Spring Data 의 정렬 리졸버로 만들어 본다.
+        // 정렬 허용 목록 — 핸들러가 실제로 받을 정렬을 Spring Data 의 정렬 리졸버로 만들어 본다.
         registry.addInterceptor(new nuri.api.interceptor.SortParameterGuard(
                 sortResolver.getIfAvailable(() -> {
                     // 웹 지원 빈이 없는 구성 — 같은 파라미터 이름을 쓰는 기본 리졸버로 본다.

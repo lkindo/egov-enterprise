@@ -229,7 +229,7 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
                 ? <ChevronRight size={14} aria-hidden="true" className={cn('transition-transform', isExpanded && 'rotate-90')} />
                 : null}
             </span>
-            {/* ⚠ 이 화면의 금지 어휘를 주석에도 쓰지 않는다 — DEC-OPS-100 이 이 파일에서 걷어낸 기술 용어를
+            {/* ⚠ 이 화면의 금지 어휘를 주석에도 쓰지 않는다 — 이 파일에서 걷어낸 기술 용어를
      frontend-visible-terms 계약이 **주석을 포함한 원문**에서 막기 때문에, 그 규칙을 설명하려고
      그 단어를 적는 것만으로 red 가 된다(금지 목록은 계약 파일에 있다).
      e2e(06-ops-governance)는 lucide-folder·lucide-file 클래스로 메뉴 항목이 그려졌는지 확인한다. */}

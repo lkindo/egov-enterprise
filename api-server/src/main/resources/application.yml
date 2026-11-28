@@ -187,8 +187,8 @@ nuri:
       external:
         publish-url: ${NOTIFICATION_PUSH_PUBLISH_URL:}
         secret: ${NOTIFICATION_PUSH_SECRET:}
-    # [2026-09-06 DEC-OPS-038] 읽은 알림 보존·정리. tb_user_noti 는 사용자 탈퇴 때만 정리돼 읽은 알림도 영구 누적된다(감사 D09-06).
-    #   [2026-09-24 DEC-OPS-128] 보존 기간은 6개월로 정했다. 켜는 순간 배포 환경의 알림을 지우므로 스위치는 기본 꺼짐이고
+    # 읽은 알림 보존·정리. tb_user_noti 는 사용자 탈퇴 때만 정리돼 읽은 알림도 영구 누적된다(감사 D09-06).
+    #   보존 기간은 6개월로 정했다. 켜는 순간 배포 환경의 알림을 지우므로 스위치는 기본 꺼짐이고
     #   운영자가 NOTIFICATION_RETENTION_ENABLED 하나로 켠다. 켜져 있어도 read-months 가 1 미만이면 삭제하지 않는다
     #   (전량파기 방지 — 스케줄러 하한 가드). 읽지 않은 알림은 대상이 아니다.
     retention:

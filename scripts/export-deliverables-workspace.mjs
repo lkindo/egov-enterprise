@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * 앞단 요구사항·백로그·Fit-Gap 작업공간 CLI (DEC-OPS-382 ②, DEC-OPS-397, DEC-OPS-399).
+ * 앞단 요구사항·백로그·Fit-Gap 작업공간 CLI.
  *
  * 아키텍처 원칙:
- * 1. 기관 고유 요구사항(RFP·인터뷰·현행 장표·백로그)은 공개 원본 저장소 안에 커밋하지 않는다(DEC-OPS-382 ②).
+ * 1. 기관 고유 요구사항(RFP·인터뷰·현행 장표·백로그)은 공개 원본 저장소 안에 커밋하지 않는다.
  *    저장소 안 비무시 폴더에 미추적 파일(*.csv, *.md)을 두면 project:ui(generate-reusable-base-source.mjs --allow-dirty)나
  *    git add -A 경로에 노출되므로, 이 도구의 작업공간(--workspace)은 반드시 어느 Git 작업 트리에도 속하지 않는
  *    checkout 밖 경로여야 한다.

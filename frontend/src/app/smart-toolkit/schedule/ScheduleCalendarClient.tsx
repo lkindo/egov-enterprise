@@ -57,7 +57,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   const queryClient = useQueryClient();
   const tabs = useWorkHubTabStrip(ROUTE);
   const { user } = useAuth();
-  // [2026-11-24] 등록 단추는 등록 기능 권한으로 보인다(DEC-OPS-185). 수정·삭제는 서버 힌트(editable·deletable)가 기능 권한까지 본다.
+  // [2026-11-24] 등록 단추는 등록 기능 권한으로 보인다. 수정·삭제는 서버 힌트(editable·deletable)가 기능 권한까지 본다.
   const canCreateSchedule = canPermission(user, 'SCHEDULE_CREATE');
 
   // 표시 기준 월. 월 이동 시 해당 월의 일정을 다시 조회한다.

@@ -91,7 +91,7 @@ test('conflict markers are found by line, markdown rules are not mistaken for th
 });
 
 test('the URL approval is never rewritten by regeneration: no generator writes or touches it', () => {
-  // 승인은 사람이 고른 기록 ID 다(DEC-OPS-403 ②). census 해시 재결속을 걷은 뒤(DEC-OPS-420) 생성기가 이 파일을 쓰면 승인이 조용히 바뀐다.
+  // 승인은 사람이 고른 기록 ID 다. census 해시 재결속을 걷은 뒤 생성기가 이 파일을 쓰면 승인이 조용히 바뀐다.
   assert.ok(GENERATORS.every(generator => ![...generator.outputs, ...(generator.touches ?? [])].includes('config/ui-url-state-approval.json')));
 });
 
@@ -212,7 +212,7 @@ test('a real merge resolves memory rows and generated conflicts, regenerates, st
   assert.equal(r.git('rev-list', '--count', 'HEAD').trim(), '2');
 });
 
-// 공용 결정 인덱스(decisions.md)와 활성 gap 인덱스(known-gaps.md)만 행 단위 병합 테이블에 둔다(DEC-OPS-435).
+// 공용 결정 인덱스(decisions.md)와 활성 gap 인덱스(known-gaps.md)만 행 단위 병합 테이블에 둔다.
 test('memory tables merge decisions in ID order and known-gaps in append order', () => {
   assert.deepEqual(MEMORY_TABLES.get('.agent/memory/decisions.md'), { order: 'id' });
   assert.deepEqual(MEMORY_TABLES.get('.agent/memory/known-gaps.md'), { order: 'keep' });
@@ -276,7 +276,7 @@ test('an unrelated source conflict is reported, and leftover markers fail the ru
 });
 
 test('no generator rewrites the retired harness manifest', () => {
-  // 원본은 manifest 를 두지 않는다(DEC-OPS-420). 생성기 출력으로 두면 걷은 파일이 재생성으로 되살아난다.
+  // 원본은 manifest 를 두지 않는다. 생성기 출력으로 두면 걷은 파일이 재생성으로 되살아난다.
   assert.ok(GENERATORS.every(generator => ![...generator.outputs, ...(generator.touches ?? [])].includes(HARNESS_MANIFEST)));
 });
 
@@ -299,7 +299,7 @@ function manifestDivergedRepo(ours, theirs, { otherConflict = false } = {}) {
 }
 
 test('a branch that still edits the retired harness manifest merges by deleting it, as main did', () => {
-  // main 이 manifest 를 걷은 뒤(DEC-OPS-420) 그 전에 갈라진 브랜치가 고친 manifest 는 수정/삭제 충돌이 된다 — 지워서 푼다.
+  // main 이 manifest 를 걷은 뒤 그 전에 갈라진 브랜치가 고친 manifest 는 수정/삭제 충돌이 된다 — 지워서 푼다.
   const r = manifestDivergedRepo(repoState => repoState.write(HARNESS_MANIFEST, '# 머리\nk=1\nother=1\n'),
     repoState => repoState.git('rm', '-q', HARNESS_MANIFEST));
   const result = mergeMainAndRegenerate({ cwd: r.dir, base: 'main', fetch: false, generators: [fakeGenerator], log: () => {} });

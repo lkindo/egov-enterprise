@@ -72,7 +72,7 @@ const toError = (value: unknown): Error => {
 export default function ScheduleDeptClient() {
     const toast = useToast();
     const { user } = useAuth();
-    // [2026-11-24] 등록 단추는 등록 기능 권한으로 보인다(DEC-OPS-185). 수정·삭제는 서버 힌트(editable·deletable)가 기능 권한까지 본다.
+    // [2026-11-24] 등록 단추는 등록 기능 권한으로 보인다. 수정·삭제는 서버 힌트(editable·deletable)가 기능 권한까지 본다.
     const canCreateSchedule = canPermission(user, 'SCHEDULE_CREATE');
     const [schedules, setSchedules] = useState<DeptSchedule[]>([]);
     const [loading, setLoading] = useState(true);
@@ -218,7 +218,7 @@ export default function ScheduleDeptClient() {
         deletePendingRef.current = true;
         setDeletingScheduleSn(schdlSn);
         try {
-            // [2026-09-06 DEC-OPS-038] 네이티브 confirm → useConfirm 모달.
+            // 네이티브 confirm → useConfirm 모달.
             const ok = await confirm({
                 title: '일정 삭제',
                 message: '이 일정을 삭제하시겠습니까? 삭제한 일정은 복구할 수 없습니다.',

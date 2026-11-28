@@ -52,7 +52,7 @@ function javaCode(source) {
 export const API_SOURCE_ROOT = API_ROOT;
 
 /**
- * api-server 생산 소스 하나가 만드는 기능 간선(DEC-OPS-280). 생성기는 지운 기능의 타입을 참조하는 api-server 파일을 연쇄로
+ * api-server 생산 소스 하나가 만드는 기능 간선. 생성기는 지운 기능의 타입을 참조하는 api-server 파일을 연쇄로
  * 지우므로, 디렉터리 소유 기능(apiSourceOwner)의 컨트롤러가 다른 기능 타입을 참조하면 소유 기능은 그 기능을 요구한다.
  * 이 간선이 없으면 소유 기능만 고른 생성물에서 그 컨트롤러가 조용히 지워진다(커뮤니티 사용자 API 가 게시판 참조로 사라지던 경로).
  * 소유 디렉터리 없이 둘 이상을 참조하면 어느 기능에 속하는지 정할 수 없어 실패한다. `features` 는 기능 id 집합이다.
@@ -141,7 +141,7 @@ export function buildProjectComposerCatalog(root, declarations) {
   }
   const domains = sorted(domainOwners.keys());
   if (canonicalJson(domains) !== canonicalJson(Object.keys(features).sort())) fail(`capability declarations differ from ${source.domainsLabel}`);
-  // 프런트 전용 기능(DEC-OPS-273). Java·테이블·권한 도메인이 없어야 하고, 선언한 기능 파일이 그 기능을 소유해야 한다.
+  // 프런트 전용 기능. Java·테이블·권한 도메인이 없어야 하고, 선언한 기능 파일이 그 기능을 소유해야 한다.
   const frontendOnlyDomains = new Set();
   for (const { domain, owner } of declarations.frontendOnly) {
     if (domainOwners.get(domain) !== owner) fail(`frontend-only capability is not an appDomain of its ${source.ownerNoun}: ${domain}`);
@@ -187,7 +187,7 @@ export function buildProjectComposerCatalog(root, declarations) {
       if (referenced !== domain && inventory.has(referenced)) owner.edges.push({ domain: referenced, evidence: path });
     }
   }
-  // api-server 컨트롤러가 다른 기능 타입을 참조하는 결합도 간선이다(DEC-OPS-280). 업무 앱 순회만으로는 보이지 않는다.
+  // api-server 컨트롤러가 다른 기능 타입을 참조하는 결합도 간선이다. 업무 앱 순회만으로는 보이지 않는다.
   const selectable = new Set(inventory.keys());
   for (const absolute of walk(join(root, API_ROOT)).filter(path => path.endsWith('.java'))) {
     const path = slash(relative(root, absolute));

@@ -44,7 +44,7 @@ describe('Hub 공통 컴포넌트', () => {
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
   });
 
-  // [2026-09-15 DEC-OPS-100] 상태를 넘기지 않은 지표 카드에 근거 없는 'NOMINAL' 배지를 붙이지 않는다.
+  // 상태를 넘기지 않은 지표 카드에 근거 없는 'NOMINAL' 배지를 붙이지 않는다.
   it('지표 카드는 넘겨받은 상태만 배지로 그린다', () => {
     const DotIcon = (() => null) as unknown as LucideIcon;
     const { rerender } = render(<HubMetricCard title="처리 건수" value={3} icon={DotIcon} />);

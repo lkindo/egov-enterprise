@@ -138,7 +138,7 @@ try {
       });
       /*
         투영에 없는 파라미터는 비교되지 않는다 — GitHub 가 승인 축을 새로 추가해도 조용히 통과한다.
-        `require_extra_approval_for_unattributed_changes` 가 정확히 그렇게 들어와 있었다(DEC-OPS-108).
+        `require_extra_approval_for_unattributed_changes` 가 정확히 그렇게 들어와 있었다.
         그래서 모르는 키를 만나면 보고한다. 아래 두 키는 보호 축이 아니라 의도적으로 비교하지 않는다:
         `required_reviewers`(승인자 지명 — 단독 운영에서 비어 있고 approval 0 이 이미 결속),
         `allowed_merge_methods`(병합 방식 선호이지 보호가 아니다).

@@ -323,7 +323,7 @@ test('records carry no source position, and a call moved to another method under
   }, (root) => {
     const baseline = buildBoundaryCensus({ repoRoot: root });
     const [record] = baseline.records;
-    // 줄·열을 싣지 않는다(DEC-OPS-420) — 줄만 밀린 편집이 원장을 다시 쓰지 않는다.
+    // 줄·열을 싣지 않는다 — 줄만 밀린 편집이 원장을 다시 쓰지 않는다.
     assert.equal(Object.hasOwn(record, 'line') || Object.hasOwn(record, 'column'), false);
     assert.equal(record.owner, '<anonymous-function>');
     assert.equal(record.enclosingMethod, 'createOne', '소비 census 가 서비스 메서드로 귀속하는 이름');

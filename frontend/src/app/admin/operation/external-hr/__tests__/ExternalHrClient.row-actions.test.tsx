@@ -7,7 +7,7 @@ import ExternalHrClient from '../ExternalHrClient';
 /**
  * 🛠 운영 도메인 정정 경로 — 외부인사의 행 액션(수정·삭제) 계약.
  *
- * [2026-09-05 DEC-OPS-036] 종전에는 외부인사가 등록만 되고 고칠 수 없었다(감사 D11-01). 판정은
+ * 종전에는 외부인사가 등록만 되고 고칠 수 없었다(감사 D11-01). 판정은
  * "어느 식별자로 어떤 sink 를 부르는가" 다 — 복합키(evntSn·otsdHrId)를 경로로 보내고 그 두 입력은 수정 모달에서 잠긴다. 삭제는 확인 후 한 번만 부르고, pending 동안 disabled·aria-busy 이며,
  * 실패는 토스트로 드러난다(폼 검증 census 의 destructive action 계약).
  *
@@ -110,7 +110,7 @@ const HR = {
 };
 /**
  * 식별자만 있는 행 — API·이관으로 최소 필드만 들어오면 이 모습이다.
- * 서버 DTO·엔티티·물리 컬럼 어디에도 나머지 값이 필수라는 선언이 없다(DEC-OPS-045).
+ * 서버 DTO·엔티티·물리 컬럼 어디에도 나머지 값이 필수라는 선언이 없다.
  * 응답에서 값이 없는 필드는 Jackson 이 생략하므로 부재(undefined)로 온다 — 화면은 `?? ''` 로 받는다.
  */
 const SPARSE_HR = { evntSn: 1, otsdHrId: 'HR-002' };

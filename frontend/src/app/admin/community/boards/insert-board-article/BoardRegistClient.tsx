@@ -73,7 +73,7 @@ const SAVE_TOTAL_MAX_MB = 50;
 /*
   [2026-10-23 ADR-0040 D12] 게시 기간 폼 값은 저장 포맷(yyyyMMdd)이고 생성 Zod(@Pattern Ymd)가 형식·달력을 본다. 시작≤종료는 서버의
   클래스 단위 @YmdRange 라 생성 스키마로 내려오지 않아 여기서 같은 규칙을 둔다. 오늘과의 비교(예약 설정·공개 뒤 시작일 변경)는
-  하지 않는다 — 서버가 오늘(Asia/Seoul) 기준으로 판정하고 그 사유를 해당 날짜 칸에 붙인다(D-11, DEC-OPS-140).
+  하지 않는다 — 서버가 오늘(Asia/Seoul) 기준으로 판정하고 그 사유를 해당 날짜 칸에 붙인다(D-11).
 */
 const boardSchema = BoardSaveRequestSchema.extend({
   pstSn: z.coerce.number().int().positive().optional(),
@@ -248,7 +248,7 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
   const activeRecordId = pstSn ?? initialData?.pstSn;
 
   /*
-   * [2026-09-05 DEC-OPS-034] 첨부는 두 갈래다.
+   * 첨부는 두 갈래다.
    *  - 새 파일: 저장 시 서버 액션 FormData 의 `files` 로 실어 보낸다. 서버 액션은 이미 그 키를 읽어
    *    multipart(`/boards/{bbsId}/posts/with-files`)로 넘기고 있었지만 이 화면에는 파일 입력이 없어 한 번도 실린 적이 없었다.
    *  - 기존 파일(수정 모드): 목록을 보여 주고 건별로 지운다. 삭제 인가는 서버(FileAccessPolicy#assertDeletable)

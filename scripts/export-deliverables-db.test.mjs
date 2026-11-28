@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { assertReferenceSchema, baseType, dbSheets, deliverablesSchemaSql, erdMarkdown, tableOwners, typeContrast } from './export-deliverables-db.mjs';
 
 /*
- * 산출물 DB 모드(DEC-OPS-382)의 고정 입력 시험. 일회용 컨테이너에 Flyway 를 단계 적용하는 실제 실행은 비필수
+ * 산출물 DB 모드의 고정 입력 시험. 일회용 컨테이너에 Flyway 를 단계 적용하는 실제 실행은 비필수
  * workflow_dispatch(.github/workflows/deliverables.yml)가 한다.
  */
 

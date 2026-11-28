@@ -429,7 +429,7 @@ describe('API 클라이언트 인터셉터', () => {
     });
 
     it('서버 문구가 없는 실패는 axios 원문 대신 한국어 안내로 알리고, 원문은 오류 객체에 남긴다', async () => {
-      // [2026-09-15 DEC-OPS-100] 연결 실패·시간 초과·상태 코드만 있는 실패의 axios 원문은 사용자 문장이 아니다.
+      // 연결 실패·시간 초과·상태 코드만 있는 실패의 axios 원문은 사용자 문장이 아니다.
       //   원문을 지우면 admin/error.tsx 의 401·403·404 판정이 죽으므로 오류 객체에는 그대로 둔다.
       const dispatchEvent = vi.fn();
       Object.defineProperty(globalThis, 'window', {
@@ -474,7 +474,7 @@ describe('API 클라이언트 인터셉터', () => {
     });
 
     it('Error 가 아닌 거절 값도 영어 기본 문구 대신 한국어 안내를 담아 다시 던진다', async () => {
-      // [2026-09-15 DEC-OPS-100] 종전 기본값은 'Unknown Network/System Error' 였다.
+      // 종전 기본값은 'Unknown Network/System Error' 였다.
       const dispatchEvent = vi.fn();
       Object.defineProperty(globalThis, 'window', {
         value: { location: { pathname: '/admin', href: '' }, dispatchEvent },

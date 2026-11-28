@@ -11,7 +11,7 @@ import lombok.NoArgsConstructor;
 /**
  * 메일 수신자 1명 — <b>사용자(esntlId) 또는 이메일 주소(emlAddr) 중 정확히 하나</b>로 지정한다.
  *
- * <p>[2026-09-05 DEC-OPS-035] 종전 화면은 수신자 이메일을 손으로 치고 쉼표로 이어 100자 컬럼
+ * <p>종전 화면은 수신자 이메일을 손으로 치고 쉼표로 이어 100자 컬럼
  * ({@code recptnPerson})에 넣었다 — 주소 셋이면 검증에서 막혔다. 이제 수신자마다 발송 이력 1건이
  * 생기므로 인원 제한은 컬럼 폭이 아니라 요청당 상한({@code SentMailDto.recipients} 의 {@code @Size})이다.
  * esntlId 는 서버가 코어 사용자 연락처로 해석하며, 그 주소는 응답으로 되돌아가지 않는다.

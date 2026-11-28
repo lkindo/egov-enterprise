@@ -66,7 +66,7 @@ public class ExternalHrApiController {
     }
 
     /*
-     * [2026-09-05 DEC-OPS-036] 수정·삭제 신설. 종전에는 GET·POST 뿐이라 이름 오타 하나도 정정할 수 없었다(감사 D11-01).
+     * 수정·삭제 신설. 종전에는 GET·POST 뿐이라 이름 오타 하나도 정정할 수 없었다(감사 D11-01).
      * 식별자는 복합키(evnt_sn, otsd_hr_id)라 경로에 둘 다 싣는다.
      */
     @Operation(summary = "외부인사 수정", description = "외부인사 정보를 수정한다. 식별자(evntSn·otsdHrId)는 바꾸지 않는다.")

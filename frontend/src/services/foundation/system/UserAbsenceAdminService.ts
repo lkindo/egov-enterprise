@@ -12,7 +12,7 @@ import {
  *
  * <p>[2026-09-07] 백엔드 3본은 완비돼 있었으나 호출부가 0 이라 `/admin/user/absences` 화면이
  * "부재 정보는 아직 이 화면에 연동되지 않았습니다" 라고 고지만 하고 있었다
- * (operation-consumer-census 의 `unwired` 부채 — DEC-OPS-048).
+ * (operation-consumer-census 의 `unwired` 부채).
  *
  * <p>⚠ <b>키 축은 `esntlId` 다.</b> `tb_user_absn.user_id` 는 이름과 달리 로그인 ID 가 아니라
  * 사용자 PK 이며 FK 도 `tb_user_info(esntl_id)` 를 가리킨다(V2_14). loginId 로 맞추면 어떤 행도

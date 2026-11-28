@@ -336,7 +336,7 @@ class ArchiveFileWriterTest {
 
     @Test
     void orderKeyValuesAreCountedForPersonalShapesInDumpsAndIsolatedKeys() throws Exception {
-        // 정렬 키 원값도 덤프 행마다·격리 키 파일에 그대로 실린다 — 키 컬럼마다 모양 수를 센다(DEC-OPS-321 U2).
+        // 정렬 키 원값도 덤프 행마다·격리 키 파일에 그대로 실린다 — 키 컬럼마다 모양 수를 센다(U2).
         Written dump;
         try (ArchiveSession session = new ArchiveFileWriter().openArchive(directory, header())) {
             session.append(List.of("9101011234567"), values("x", null));

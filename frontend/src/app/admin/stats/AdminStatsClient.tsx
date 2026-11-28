@@ -177,7 +177,7 @@ export default function AdminStatsClient({
 }
 
 /**
- * 요약 지표 칸의 표시 문구. [2026-09-15 DEC-OPS-100] 조회 실패와 읽을 수 없는 값을 0 으로 쓰지 않는다 —
+ * 요약 지표 칸의 표시 문구. 조회 실패와 읽을 수 없는 값을 0 으로 쓰지 않는다 —
  * 종전에는 실패 경고 바로 옆에 "누적 사용자 0" 을 그렸다.
  */
 function summaryText(value: number | null | undefined, loadError: string | null | undefined): string {

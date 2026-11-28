@@ -466,7 +466,7 @@ export default function MailHistoryHubClient() {
           </dl>
 
           {/*
-            [DEC-OPS-022] 이 화면은 메일 본문·첨부를 표시하지 않는다.
+            이 화면은 메일 본문·첨부를 표시하지 않는다.
             목록은 관리자에게 전 사용자의 발신 이력을 내려주는데(MailService#getSentMailList 는
             ADMIN/SYSTEM 이면 소유자 필터를 걸지 않는다), 같은 저장소가 발신 메일 첨부를
             `AttachmentSource.SENT_MAIL = PERSONAL` 로 분류해 **관리자의 열람을 명시적으로 거부**한다

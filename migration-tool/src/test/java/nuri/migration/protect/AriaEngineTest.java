@@ -9,7 +9,7 @@ import java.util.Random;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** 독자 구현 ARIA-256 이 표준 시험 벡터(RFC 5794 부록 A.3)와 같은 값을 내는지 본다(DEC-OPS-308). */
+/** 독자 구현 ARIA-256 이 표준 시험 벡터(RFC 5794 부록 A.3)와 같은 값을 내는지 본다. */
 @DisplayName("ARIA-256 블록 암호 — RFC 5794 시험 벡터")
 class AriaEngineTest {
 

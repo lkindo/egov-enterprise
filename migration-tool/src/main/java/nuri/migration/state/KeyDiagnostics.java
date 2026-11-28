@@ -13,7 +13,7 @@ import java.util.HexFormat;
  * <p>값은 이 프로세스에서만 쓰는 무작위 키의 HMAC-SHA256 이다. 같은 실행 안에서는 같은 키가 같은 digest 를 내
  * 오류끼리 대조할 수 있지만, 무작위 키는 어디에도 남지 않으므로 주민번호·전화번호처럼 경우의 수가 적은 키를
  * digest 에서 전수 대입으로 되찾을 수 없다. 2026-10-13 까지는 소금 없는 SHA-256 이었다 — 오류가 검증 보고와
- * gate 문구로 이어지면서(DEC-OPS-309) 그 digest 가 CLI·로그에 나갔다.
+ * gate 문구로 이어지면서 그 digest 가 CLI·로그에 나갔다.
  */
 public final class KeyDiagnostics {
 

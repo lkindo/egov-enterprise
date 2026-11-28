@@ -179,7 +179,7 @@ test('content review metadata rejects impossible dates, missing owners, and revi
 });
 
 /*
-  [2026-09-15 DEC-OPS-100] 계약 수준 규범의 지위·하한·검토 경계는 기계로 선다. 필수 정보를 지우거나 형식 금지를
+  계약 수준 규범의 지위·하한·검토 경계는 기계로 선다. 필수 정보를 지우거나 형식 금지를
   풀거나 승인 경계를 부풀리면 각각 red 여야 하고, 규범을 검토하지 않고 기한만 옮기는 것도 red 다.
 */
 test('contract-level norms keep their approved reading, floors, format bans and review bounds', () => {
@@ -212,7 +212,7 @@ test('contract-level norms keep their approved reading, floors, format bans and 
     ['missing approval', (f) => { delete f.approval; }, /approval boundary is missing/],
     ['inflated claim', (f) => { f.approval.allowedCompletionClaim = 'content review complete'; }, /approval completion claim must stay bounded/],
     ['changed population', (f) => { f.population.kind = 'full-visible-string-census'; }, /population must stay a bounded pilot census/],
-    // [2026-11-16] 원장은 이제 DEC-OPS-417 로 소유자를 지정했다 — 근거를 지운 지정이 붉은지 본다.
+    // [2026-11-16] 원장은 이제 결정 근거(ownerAssignmentRef)와 함께 소유자를 지정했다 — 근거를 지운 지정이 붉은지 본다.
     ['unrecorded owner', (f) => { f.ownerAssignment = 'assigned'; delete f.ownerAssignmentRef; }, /ownerAssignment other than unassigned/],
     ['norm review after evidence review', (f) => { f.normsReviewedAt = '2099-01-01'; }, /normsReviewedAt must be a real date on or before lastReviewedAt/],
     ['unbounded norm review', (f) => { f.reviewBy = '2036-01-01'; }, /within 120 days after normsReviewedAt/],
@@ -301,7 +301,7 @@ test('home route sources are bound to their real entry points and do not expose 
   assert.deepEqual(adminPilot.sources, [
     'frontend/src/app/admin/page.tsx',
     'frontend/src/app/admin/AdminDashboardClient.tsx',
-    // [2026-09-15 DEC-OPS-100] 최근 감사 이력 목록을 그리는 공용 타임라인도 이 화면의 문구 증거다.
+    // 최근 감사 이력 목록을 그리는 공용 타임라인도 이 화면의 문구 증거다.
     'frontend/src/app/components/ui/visual-audit-timeline.tsx',
   ]);
   assert.doesNotMatch(rootSources, /실시간 피드|보안 지수|value="안전"|시스템 활성 지표|CPU 사용률|24%|42%|홍길동|이순신 과장/);
@@ -313,7 +313,7 @@ test('home route sources are bound to their real entry points and do not expose 
 
 /**
  * 생성물에서 투영으로 빠진 파일(원장에 있고 실제로 없는 파일)을 거른다. 원본에는 원장이 없어 아무것도 거르지 않는다 — 원장에 없는데
- * 파일이 없으면 거르지 않으므로 읽기가 그대로 실패한다(DEC-OPS-258 의 시험 도우미와 같은 규칙).
+ * 파일이 없으면 거르지 않으므로 읽기가 그대로 실패한다(frontend/src/test-utils/projection.ts 시험 도우미와 같은 규칙).
  */
 function presentUnlessProjected(files) {
   const ledgerPath = path.join(ROOT, 'reusable-projection-ledger.json');
@@ -416,7 +416,7 @@ test('duplicate, missing, misordered, and falsely approved content evidence are 
 });
 
 /*
-  [2026-09-15 DEC-OPS-099] 소유자 결정 종결은 산문 사유가 아니라 결정 참조·결정일·결정 대상 문자열로 선다.
+  소유자 결정 종결은 산문 사유가 아니라 결정 참조·결정일·결정 대상 문자열로 선다.
   결정 뒤 문구가 바뀌면 그 결정은 지금 화면에 대한 것이 아니므로 red 여야 하고, 닫힌 pilot 아래 활성
   finding 이 남으면 pilot 상태만 보고 "끝났다"고 읽게 된다.
 */
@@ -463,7 +463,7 @@ test('owner decisions close findings only with a real decision reference and the
   [2026-10-02 관리 콘솔 UX] 화면이 여러 파일로 나뉘면 파일 목록으로 고정한 검사는 새 파일을 보지 못한다 — 메뉴 편집기는
   MenuAdminClient 하나에서 보드·인스펙터·변경 목록·대화상자로 갈라졌고, 권한 작업대·화면 관리도 새 컴포넌트가 생겼다.
   그래서 이 세 화면은 디렉터리 단위로 본다(테스트 파일과 __tests__ 는 제외, 화면이 쓰는 .ts 모델도 포함).
-    · 메뉴: '상위 노드'·'그룹 노드' 를 메뉴·상위 메뉴로 바꿨다(DEC-OPS-100). by-authority 는 아래에서 '노드' 전체를 더
+    · 메뉴: '상위 노드'·'그룹 노드' 를 메뉴·상위 메뉴로 바꿨다. by-authority 는 아래에서 '노드' 전체를 더
       엄격하게 보므로 하위 디렉터리로 내려가지 않는다.
     · 권한 작업대: 걷어 낸 역할 × 메뉴 격자가 '권한 매트릭스'·'메뉴 노드' 라고 불렀다(term-matrix·term-node).
     · 화면 관리: 종전 문서 제목·목록 이름이 '시스템 프로그램 미들웨어'·'시스템 프로그램 관리' 였다.
@@ -484,7 +484,7 @@ const REPLACED_IN_DIRECTORIES = [
 ];
 
 /*
-  [2026-09-15 DEC-OPS-100] 기능을 과장하거나 대상을 잘못 부르던 용어를 고친 화면에 같은 말이 되돌아오지 않게 한다.
+  기능을 과장하거나 대상을 잘못 부르던 용어를 고친 화면에 같은 말이 되돌아오지 않게 한다.
   인텔리전스·지능형·AI 기반은 검증된 기능 근거가 없는 한 금지(forbidden-unless-source-proven)라 파일 전체에서 막고,
   노드·스트림·매트릭스는 도메인 명사로 바꾼 자리의 문구만 막는다 — 인프라 topology 의 노드는 가이드 §2.2 예외다.
 */

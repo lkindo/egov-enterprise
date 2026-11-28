@@ -48,7 +48,7 @@ public class BoardDashboardProvider implements DashboardItemProvider {
      * [2026-10-26 ADR-0043, SET-07] 지정 게시판을 사용 안 함으로 둔(또는 없는) 상태는 장애가 아니라 운영 상태다. 종전에는 조회 실패와
      * 같이 다뤄 카드가 '불러오지 못했습니다·잠시 후 다시'로 오안내했고 요청마다 오류 로그를 남겼다. 게시판 없음(BOARD_NOT_FOUND)만
      * 따로 잡아 목록을 비우고 '이용할 수 없음' 표지를 싣고 경고로만 남긴다. 전체 글 수는 비운다 — 0 은 '글이 없다'는 사실 주장이다.
-     * 그 밖의 실패는 지금처럼 오류로 남기고 표지는 false 다(DEC-OPS-140 — 실패를 0건이나 운영 상태로 위장하지 않는다).
+     * 그 밖의 실패는 지금처럼 오류로 남기고 표지는 false 다(실패를 0건이나 운영 상태로 위장하지 않는다).
      */
     private void putRecentPosts(Map<String, Object> result, String listKey, String totalKey, String unavailableKey,
             String bbsId) {

@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
 /**
- * [ADR-0029 L3d, DEC-OPS-320] 조회 조인의 짝 판정 — 키 정규화(계열·뒤 0), 짝 둘 이상(fan-out), 짝 없음(exactly_one 은 멈춤,
+ * [ADR-0029 L3d] 조회 조인의 짝 판정 — 키 정규화(계열·뒤 0), 짝 둘 이상(fan-out), 짝 없음(exactly_one 은 멈춤,
  * at_most_one 은 NULL), DB 비교 의미가 다른 조회 행, 상한 집계. DB 를 읽지 않는다.
  */
 class LookupResolverTest {

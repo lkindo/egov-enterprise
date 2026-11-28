@@ -229,7 +229,7 @@ test.describe('게시판과 커뮤니티', () => {
                     const responseHandler = async (response: import('@playwright/test').Response) => {
                         const url = response.url();
                         const method = response.request().method();
-                        // 게시글 등록은 첨부 유무로 JSON 과 multipart 두 경로로 갈린다(DEC-OPS-044).
+                        // 게시글 등록은 첨부 유무로 JSON 과 multipart 두 경로로 갈린다.
                         if (method === 'POST' && (url.includes('/api/v1/boards/posts') || url.includes('/posts/with-files'))) {
                             try {
                                 const body = await response.json();
@@ -683,7 +683,7 @@ test.describe('게시판과 커뮤니티', () => {
                 await expect(page.locator('p.whitespace-pre-wrap').filter({ hasText: edited }).first(), '수정 결과가 화면에 반영되어야 한다').toBeVisible({ timeout: 15000 });
                 await expect.poll(serverComments, { timeout: 15000, message: 'UI 수정이 서버에 반영되어야 한다' })
                     .toContain(edited);
-                // ── 삭제 ([2026-09-06 DEC-OPS-038] 네이티브 confirm → useConfirm 모달. 모달의 '삭제' 를 누른다 — 228행과 같은 패턴)
+                // ── 삭제 (네이티브 confirm → useConfirm 모달. 모달의 '삭제' 를 누른다 — 228행과 같은 패턴)
                 const deleteBtn = page.getByTestId('comment-delete-button').first();
                 await expect(deleteBtn).toBeEnabled({ timeout: 15000 });
                 await deleteBtn.hover();

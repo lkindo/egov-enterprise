@@ -17,7 +17,7 @@ const PROTECTED_HOW = " 보호 권한이라 권한 관리의 '기능·메뉴 권
 
 /**
  * 순수 판정. 원장·묶음과 안내 표가 어긋나면 실패한다. `permissionCodes`(구성의 권한 코드)를 주면 묶음 이름을 생성물에 실릴 이름으로
- * 말한다 — 그 구성에서 권한이 하나라도 빠지는 묶음은 생성물에서 남은 권한 표시를 붙인 이름이 된다(권한 투영과 같은 판정, DEC-OPS-330).
+ * 말한다 — 그 구성에서 권한이 하나라도 빠지는 묶음은 생성물에서 남은 권한 표시를 붙인 이름이 된다(권한 투영과 같은 판정).
  */
 export function validateUnassignedGuidance({ guidance, permissions, bundles, permissionCodes }) {
   const fail = message => { throw new Error(`project-composer unassigned permissions: ${message}`); };

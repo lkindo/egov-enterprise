@@ -116,7 +116,7 @@ public class ExternalHr implements Persistable<ExternalHrId> {
     }
 
     /**
-     * 식별자(evntSn·otsdHrId)를 제외한 정보를 갱신한다(2026-09-05 DEC-OPS-036 — 종전에는 등록만 되고
+     * 식별자(evntSn·otsdHrId)를 제외한 정보를 갱신한다(종전에는 등록만 되고
      * 고칠 수 없었다). 이 엔티티는 BaseEntity 감사를 쓰지 않는 수동 감사 필드라 여기서 수정자·수정일을 찍는다.
      */
     public void update(String gndrCd, String otsdHrNm, String crTypeCd, String ogdpInstNm, String brdtYmd,

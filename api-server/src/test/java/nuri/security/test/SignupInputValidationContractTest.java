@@ -91,7 +91,7 @@ class SignupInputValidationContractTest extends BaseSecurityTest {
     }
 
     /**
-     * [2026-09-25 DIP D1] 가입은 공개하지 않는다(DEC-OPS-069) — 사용자 등록 권한(USER_CREATE)이 필요하다.
+     * [2026-09-25 DIP D1] 가입은 공개하지 않는다 — 사용자 등록 권한(USER_CREATE)이 필요하다.
      * 입력 검증 계약은 권한이 있는 호출자에 대해 그대로 유효하므로, 아래 검증은 관리자 주체로 부른다.
      */
     private static org.springframework.test.web.servlet.request.RequestPostProcessor asUserAdministrator() {

@@ -1,5 +1,5 @@
 /**
- * 재사용 생성물의 권한 투영(Phase 2 10단계 10b-2, 설계서 12.3·16.4, DEC-OPS-287).
+ * 재사용 생성물의 권한 투영(Phase 2 10단계 10b-2, 설계서 12.3·16.4).
  *
  * 생성물은 권한 정의를 원본 그대로 실었다 — core 생성물의 권한 작업대가 246개 권한을 보였지만 구성이 실제로 가진 권한은 85개였고,
  * 묶음은 없는 기능의 권한을 더하거나(협업 '기본 업무') 남는 결재 권한을 숨겼으며, 생성물에서 화면 목록을 다시 만들 수 없었다
@@ -129,7 +129,7 @@ export const generatedExclusionReason = names => `생성 제외: 원본 묶음($
   + '관련 화면이 남지 않았다. 필요하면 권한 작업대의 기능별 권한 표에서 직접 준다.';
 
 /*
- * 권한이 줄어든 묶음의 이름·설명(GAP-COMPOSE-001, DEC-OPS-330). 원본 이름·설명은 원본 묶음의 권한 전부를 두고 쓴 문장이라, 권한이
+ * 권한이 줄어든 묶음의 이름·설명(GAP-COMPOSE-001). 원본 이름·설명은 원본 묶음의 권한 전부를 두고 쓴 문장이라, 권한이
  * 하나라도 빠지면 빠진 기능을 맡긴다고 말할 수 있다(core 의 '기본 업무'는 권한 72개 중 11개만 남는데 설명은 결재·게시판·쪽지를 말했다).
  * 그래서 줄어든 묶음은 기능을 열거하지 않는 고정 문장을 쓴다 — 새 기능 설명을 지어내지 않는다. 이름은 원본 이름을 출처로만 남기고
  * 남은 권한이라는 표시를 붙인다. 묶음이 실제로 맡기는 일은 권한 작업대가 그 묶음의 권한 수와 여는 화면·관련 화면(화면 목록의 이름)으로
@@ -163,7 +163,7 @@ export function projectPermissionBundleLedger(ledger, { codes, screens }) {
     const permissions = (bundle.permissions ?? []).filter(code => allowed.has(code));
     if (permissions.length === 0) { dropped.push({ id: bundle.id, reason: 'no-permission-in-composition' }); continue; }
     const granted = new Set(permissions);
-    // 시연 화면은 묶음이 열지 않는다(buildPermissionBundles 와 같은 판정, DEC-OPS-382).
+    // 시연 화면은 묶음이 열지 않는다(buildPermissionBundles 와 같은 판정).
     const opens = live.some(screen => grantsScreenEntry(granted, screen.entry));
     const relates = live.some(screen => relatesToOpenScreen(granted, screen));
     if (!opens && !relates) {

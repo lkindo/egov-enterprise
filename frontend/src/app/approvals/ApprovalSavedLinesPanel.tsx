@@ -63,7 +63,7 @@ interface ApprovalSavedLinesPanelProps {
 }
 
 /**
- * 나의 결재선(2026-10-16 결재 동선 개선 D2, DEC-OPS-328). 기안 창의 결재선 단계에 둔다.
+ * 나의 결재선(2026-10-16 결재 동선 개선 D2). 기안 창의 결재선 단계에 둔다.
  *
  * <p>'나의 결재선 ▾' 를 펼치면 이름을 붙여 저장해 둔 결재선을 가져오거나 지운다. '이 결재선 저장' 은 지금 결재선을 이름을 붙여
  * 서버에 저장한다 — 한 사람이 20개까지, 같은 이름은 둘 수 없으며 같은 이름으로 저장하면 묻고 그 결재선을 바꾼다.
@@ -271,7 +271,7 @@ export type LineSuggestion = components['schemas']['ApprovalLineSuggestionDto'];
 export const TEMPORARY_DRAFT_LIMIT = 20;
 /** 한 문서의 참조자 상한 — 서버(InformalSanctionService.MAX_REFERENCES)와 같은 값이다. 문서에 누적된 서로 다른 사람 수다. */
 export const REFERENCE_LIMIT = 20;
-/** 이름을 받지 못한 결재자. 식별자를 이름 자리에 보이지 않는다(DEC-OPS-141·193). */
+/** 이름을 받지 못한 결재자. 식별자를 이름 자리에 보이지 않는다. */
 export const UNKNOWN_USER = '알 수 없는 사용자';
 
 /** 마지막으로 고른 업무 구분 — 이 브라우저에만 사용자별로 둔다. 쓸 수 없으면 기억하지 않을 뿐이다. */

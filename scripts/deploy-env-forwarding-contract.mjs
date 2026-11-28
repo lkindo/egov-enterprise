@@ -8,7 +8,7 @@ import path from 'node:path';
  *   application-prod.yml 이 `${ATTACHMENT_INTEGRITY_ENABLED:true}` 를 읽고 운영 문서가 "이 변수로 끄라"
  *   고 안내해도, docker-compose.prod.yml 에 그 줄이 없으면 호스트에 값을 넣어도 닿지 않는다. 같은 누락이
  *   메일 발신자·문자 발신번호·CORS·로그인 잠금·DB 풀·브랜드/밀도 등 20건 넘게 조용히 쌓여 있었다.
- *   DEC-OPS-045 가 보존 변수 3개(알림 2·로그 1)를 같은 이유로 전달한 뒤에도 규칙이 없어 재발했다.
+ *   보존 변수 3개(알림 2·로그 1)를 같은 이유로 전달한 뒤에도 규칙이 없어 재발했다.
  *
  * [원천] api — application.yml·application-prod.yml·globals.properties(@PropertySource 로 적재)의
  *   `${UPPER_NAME[:기본값]}`(중첩 포함), 백엔드 main 소스의 `@Value("${UPPER_NAME...}")`,

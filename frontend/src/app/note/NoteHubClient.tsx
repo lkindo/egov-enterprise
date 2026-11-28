@@ -113,7 +113,7 @@ export default function NoteHubClient() {
 
   const [isWriteModalOpen, setWriteOpen] = useState(false);
   const [isPickerOpen, setPickerOpen] = useState(false);
-  // 부서 탭은 조직·사용자 조회 권한이 있을 때만 보인다(메일·문자와 같은 출처, DEC-OPS-172).
+  // 부서 탭은 조직·사용자 조회 권한이 있을 때만 보인다(메일·문자와 같은 출처).
   const departmentSource = useRecipientDepartmentSource();
   const [isDetailModalOpen, setDetailOpen] = useState(false);
   const [selectedNote, setSelectedNote] = useState<Note | null>(null);

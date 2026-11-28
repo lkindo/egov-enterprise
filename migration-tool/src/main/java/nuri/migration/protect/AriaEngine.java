@@ -1,11 +1,11 @@
 package nuri.migration.protect;
 
 /**
- * ARIA-256 블록 암호(KS X 1213-1, RFC 5794)의 이관 도구 독자 구현(DEC-OPS-308).
+ * ARIA-256 블록 암호(KS X 1213-1, RFC 5794)의 이관 도구 독자 구현.
  *
  * <p>16바이트 블록 하나를 암호화·복호화한다. 운영 모드·패딩·키 유도·인코딩은 {@link EgovAriaColumnCipher} 가 정한다.
  * 온라인 앱(eGovFrame {@code ARIAEngine})의 코드를 쓰지 않는다 — 실행 시 foundation·business-core·eGovFrame 에
- * 의존하지 않기 위해서다(DEC-OPS-005). 같은 결과는 RFC 5794 시험 벡터와 온라인 변환기 호환 계약 시험이 증명한다.
+ * 의존하지 않기 위해서다. 같은 결과는 RFC 5794 시험 벡터와 온라인 변환기 호환 계약 시험이 증명한다.
  *
  * <p>S-box 는 표를 옮겨 적지 않고 정의식으로 만든다. SB1 은 GF(2^8)(기약 다항식 0x11B)의 역원에 AES 아핀 변환을,
  * SB2 는 x^247 에 ARIA 의 아핀 행렬 B 와 상수 0xE2 를 적용한다. SB3·SB4 는 각각의 역치환이다.

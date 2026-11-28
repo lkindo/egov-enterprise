@@ -6,7 +6,7 @@ import { stripComments } from './project-composer-integrations.mjs';
 import { SLOT_CONSUMER_KINDS, SLOT_REGISTRY_CONSUMERS, slotConsumerFiles, slotRegistryPath } from './slot-registry.mjs';
 
 /*
- * 슬롯 기여를 값으로 읽는 다른 기능 계산(GAP-COMPOSE-001, DEC-OPS-353). 기여 F 가 빠지면 줄어드는 동작은 두 갈래다.
+ * 슬롯 기여를 값으로 읽는 다른 기능 계산(GAP-COMPOSE-001). 기여 F 가 빠지면 줄어드는 동작은 두 갈래다.
  *   (1) 셸이 항목을 그린다 — 사라지는 것은 F 자신의 진입점·카드·탭뿐이다. 이 기여는 registrationOnly 다.
  *   (2) 값 소비자가 항목을 값으로 돌려주고 다른 기능의 화면이 그 값으로 문구·단추·탭을 바꾼다 — 예: 알림 채널 유무로 재알림 단추를 가리는
  *       결재 화면. F 가 빠지면 그 화면의 동작이 줄어드는 연동이다.

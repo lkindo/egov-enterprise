@@ -119,7 +119,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 /**
- * Oracle Free 를 원천으로 표준화 이관 전체를 한 번 돌리는 리허설(ADR-0029 L4-B, DEC-OPS-323).
+ * Oracle Free 를 원천으로 표준화 이관 전체를 한 번 돌리는 리허설(ADR-0029 L4-B).
  *
  * <p>한글 코멘트와 더러운 값(자리표시·달력에 없는 날짜·공백·플래그 코드·공백으로 채운 CHAR 코드)이 든 합성 표를
  * discover → profile → term-suggest → 원장 확정(시험이 사람 역할) → mapping-generate → plan·review·validate → 공개 DRY_RUN
@@ -760,7 +760,7 @@ class OracleStandardizationRehearsalIntegrationTest extends OraclePostgresTestSu
      * ({@code DECIMAL(38,s)}), DATE·TIMESTAMP(6)(R1) 최소·최대, {@code ''} 를 NULL 로 저장하는 Oracle 의 NULL 계정, 표본 재계산,
      * 날짜와 일시의 종류만 바꾸는 옮김의 판정 사유. 원천 집계 문장이 실패하면 같은 읽기 트랜잭션에서 COUNT 전용 문장으로 물러나는
      * 길(Oracle 읽기 전용 트랜잭션의 savepoint)도 본다. 접속 사용자 이름을 Oracle 이 저장한 대문자로 적은 설정도 discover 를
-     * 통과하는지 본다(DEC-OPS-326).
+     * 통과하는지 본다.
      *
      * <p>공개 COMMIT 은 Oracle 이 {@code UNVERIFIED} 라 막힌다(위 O1 리허설이 본다). 증거 등급은 바꾸지 않는다. fixture 는 수천 행이라
      * ORA-01555(snapshot too old)는 재지 않는다 — 운영 규모 검증 몫이다. 값은 단언에만 쓰고 출력하지 않는다.</p>
@@ -777,7 +777,7 @@ class OracleStandardizationRehearsalIntegrationTest extends OraclePostgresTestSu
             assertThat(inventory.objects()).filteredOn(object -> object.kind() == ObjectKind.TABLE)
                     .extracting(CatalogObject::name)
                     .contains(r.sourceName(), o.deptName(), o.gradeName(), o.logName());
-            // 접속 설정의 사용자 이름을 Oracle 이 저장한 꼴(대문자)로 적어도 discover 가 통과한다(DEC-OPS-326) — 원천 사용자
+            // 접속 설정의 사용자 이름을 Oracle 이 저장한 꼴(대문자)로 적어도 discover 가 통과한다 — 원천 사용자
             //   이름이 원천 schema(owner) 이름과 대소문자 없이 같으면 inventory 가 이미 싣는 schema 이름으로 보고 사용자 이름
             //   검사에서 뺀다. 같은 원천이므로 inventory 의 객체도 같다. 비밀번호·URL·endpointId 는 그대로 막는다(러너 단위 시험).
             Rehearsal upperUser = withSourceUser(r, sourceConfig().username().toUpperCase(Locale.ROOT));

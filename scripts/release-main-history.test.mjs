@@ -9,7 +9,7 @@ import {
   blockingCommits, commitRunVerdict, ruleChain, RULE_SOURCE, verifyReleaseHistory,
 } from './release-main-history.mjs';
 
-// [2026-10-26 DEC-OPS-384] 릴리스는 직전 발행 릴리스(또는 이 규칙이 들어온 커밋) 이후 main 커밋마다 빨간 채 남은 실행이 없어야 한다.
+// 릴리스는 직전 발행 릴리스(또는 이 규칙이 들어온 커밋) 이후 main 커밋마다 빨간 채 남은 실행이 없어야 한다.
 
 const run = overrides => ({ head_sha: 'x', event: 'push', head_branch: 'main', status: 'completed', conclusion: 'success', ...overrides });
 

@@ -31,7 +31,7 @@ public record TermLedger(Integer schemaVersion, List<Entry> entries) {
      *
      * <p>{@code mapping}·{@code via} 는 확정 행에만 둔다. {@code mapping} 을 생략하면 그 소스의 기본 매핑이고, {@code via}
      * 는 조회 표의 컬럼을 다른 매핑이 조회 조인으로 읽을 때다. {@code nonStandardTarget} 은 표준 용어가 없는 대상 컬럼을
-     * {@code term} 대신 확정할 때다 — live 대상 계약이 그 컬럼에 용어가 없음을 증명해야 한다(DEC-OPS-317 U1).</p>
+     * {@code term} 대신 확정할 때다 — live 대상 계약이 그 컬럼에 용어가 없음을 증명해야 한다(ADR-0031 결정 2).</p>
      */
     public record Entry(
             String id,
@@ -66,7 +66,7 @@ public record TermLedger(Integer schemaVersion, List<Entry> entries) {
     /** 표준 용어. {@code engAbbr} 는 live 메타 {@code meta_standard_terms.eng_abbr} 와 대조한다. */
     public record StandardTerm(String name, String engAbbr, String domain) {}
 
-    /** 표준 용어가 없는 대상 컬럼으로 확정하는 사유(DEC-OPS-317 U1). */
+    /** 표준 용어가 없는 대상 컬럼으로 확정하는 사유(ADR-0031 결정 2). */
     public record NonStandardTarget(String reason) {}
 
     /**
@@ -117,7 +117,7 @@ public record TermLedger(Integer schemaVersion, List<Entry> entries) {
     }
 
     /**
-     * 외부 보관(ARCHIVE)의 보존 기한(yyyy-MM-dd)과 개인정보 모양 값의 사람 확인(ADR-0029 L3e, DEC-OPS-321 U2).
+     * 외부 보관(ARCHIVE)의 보존 기한(yyyy-MM-dd)과 개인정보 모양 값의 사람 확인(ADR-0029 L3e, U2).
      *
      * <p>덤프는 원시 값을 그대로 담는다 — 보관 컬럼 값과, 행마다 붙는 정렬 키 원값(덤프만 하는 표의 정렬 키가 이관 제외
      * 컬럼이어도)이다. 주민등록번호 모양 값은 탐지가 넓어(과잉 탐지) 덤프에서 가리거나 막지 않고 기관 통제 아래 그대로

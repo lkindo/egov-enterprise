@@ -25,7 +25,7 @@ import java.util.List;
  * {@code LOGIN_POL_CREATE}·{@code LOGIN_POL_UPDATE}·{@code LOGIN_POL_DELETE}(기본 그룹 ROLE_ADMIN·ROLE_SYSTEM).
  * HTTP 계층({@code OperationAuthorizationManager})과 메서드 계층
  * ({@code @PreAuthorize("@permissionPolicy.allowed(...)")})이 같은 binding 을 이중 집행하고,
- * 보호 계정 대상 쓰기는 서비스가 한 번 더 막는다(DEC-OPS-213).
+ * 보호 계정 대상 쓰기는 서비스가 한 번 더 막는다.
  *
  * <p>개인정보 증적처럼 열람 자체가 통제 대상인 자원이 아니므로 {@code ROLE_SYSTEM} 강제 제외
  * ({@code excludedGroups})는 두지 않는다 — 인가 의미를 넓히지도 좁히지도 않는다(H3).

@@ -26,7 +26,7 @@ export interface OnlinePollManageVO {
  */
 export interface OnlinePollManageDetailVO extends OnlinePollManageVO {
   pollArticles?: OnlinePollItemVO[];
-  /** 현재 사용자가 이미 참여했는지(응답 전용, DEC-OPS-046). 참여 화면이 결과 모드로 연다(DIP V7). */
+  /** 현재 사용자가 이미 참여했는지(응답 전용). 참여 화면이 결과 모드로 연다(DIP V7). */
   hasVoted?: boolean;
 }
 
@@ -47,7 +47,7 @@ export interface OnlinePollPartcptnVO {
 
 /**
  * 관리 화면(OnlinePollAdminClient·SurveyStatsClient)이 쓰는 투표 DTO 형태.
- * [2026-09-06 DEC-OPS-041] 종전 OnlinePollAdminService 에 있던 인터페이스를 옮겼다 — 중복 컨트롤러
+ * 종전 OnlinePollAdminService 에 있던 인터페이스를 옮겼다 — 중복 컨트롤러
  * (/api/v1/admin/system/polls)를 지우고 관리 화면도 /api/v1/polls(PollUserService)를 쓴다.
  */
 export interface OnlinePollDto {

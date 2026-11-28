@@ -28,8 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 주민번호 컬럼 적재 경로(H2, DEC-OPS-308): 선언한 컬럼은 온라인 앱과 같은 암호문으로 쓰고, 키 부재·선언 누락은 행을
- * 쓰거나 실행 상태를 만들기 전에 멈추며, 온라인 앱이 되읽을 수 없는 값이 있으면 그 chunk 를 쓰지 않고 멈춘다(DEC-OPS-309).
+ * 주민번호 컬럼 적재 경로(H2): 선언한 컬럼은 온라인 앱과 같은 암호문으로 쓰고, 키 부재·선언 누락은 행을
+ * 쓰거나 실행 상태를 만들기 전에 멈추며, 온라인 앱이 되읽을 수 없는 값이 있으면 그 chunk 를 쓰지 않고 멈춘다.
  */
 @DisplayName("보호 컬럼 적재 — 평문을 대상 DB 에 쓰지 않는다")
 class EtlProtectedColumnIntegrationTest {

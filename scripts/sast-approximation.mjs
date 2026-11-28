@@ -6,7 +6,7 @@
  * incomplete-sanitization 3회), 이 PC 에는 CodeQL CLI 가 없어 실패 한 번이 CI 왕복 한 번이었다. 여기서는 그 세 규칙이 잡는 모양만
  * 구문 트리로 근사한다. 근사는 CodeQL 의 데이터 흐름 분석이 아니다.
  * - 근사가 통과해도 CodeQL 은 다른 이유로 막을 수 있다. 근사를 통과했다는 이유로 CodeQL 예외 원장(config/security/false-positive-review.json,
- *   DEC-OPS-075)을 늘리지 않는다(H2).
+ *   사용자가 승인한 확실한 오탐만 싣는다)을 늘리지 않는다(H2).
  * - 근사가 CodeQL 이 통과시키는 코드를 막으면 근사 규칙을 좁힌다. 이 파일에 예외 목록·무시 표기를 두지 않는다.
  *
  * 모집단은 CodeQL 이 JavaScript 로 읽는 경로(config/security/codeql.yml 의 paths)의 JS·TS 파일이다 — 근사가 CodeQL 이 보지 않는

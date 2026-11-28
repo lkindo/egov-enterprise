@@ -620,7 +620,7 @@ function SurveyEditForm({ selectedSurvey, editing, editSurvey }: {
 
                   ⚠ 그중 **null 인 값은 떨어뜨려야 한다.** 생성 계약은 이 5필드를 요청에서
                   `.optional()`(null 거부), 응답에서 `.optional().nullable()` 로 선언한다
-                  (DEC-OPS-028 의 방향 비대칭 — omit-nulls.ts). 선택 입력을 비운 채 **등록**하면
+                  (방향 비대칭 — omit-nulls.ts). 선택 입력을 비운 채 **등록**하면
                   서버는 그 값을 null 로 저장한다. 종전에는 이 화면으로 만든 설문지를
                   수정하려 하면 null 이 그대로 요청에 실려
                   `parseGeneratedOperationRequest` 가 **HTTP 요청 전에** throw 했다 — 제목 한

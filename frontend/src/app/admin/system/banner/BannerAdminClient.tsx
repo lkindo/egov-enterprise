@@ -13,7 +13,7 @@ import { usePromotionWriteCoordination, type PromotionAssetKind } from './promot
 
 /*
   [2026-10-20] 배너/팝업 관리 셸. 종전에는 이 한 파일(1,140줄)이 배너·팝업의 조회·표·등록 창·삭제를 토글로 오가며 모두 들고 있었다.
-  자산별 조각을 BannerAssetsPanel·PopupAssetsPanel 로 나눴고(DEC-OPS-346·361 선례, 동작 변경 없음), 이 셸은 URL(탭·페이지)·페이지
+  자산별 조각을 BannerAssetsPanel·PopupAssetsPanel 로 나눴고(동작 변경 없음), 이 셸은 URL(탭·페이지)·페이지
   크기·쓰기 잠금과 업무 목록 셸 조립만 소유한다. 셸 하나가 그대로 남으므로 탭을 바꿔도 머리글·토글이 다시 그려지지 않는다(초점이 남는다).
 */
 
@@ -21,7 +21,7 @@ import { usePromotionWriteCoordination, type PromotionAssetKind } from './promot
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 탭과 페이지를 함께 읽는다.
  *
  * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다(DEC-OPS-029 Q2). 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
+ * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
  * 빠뜨리면 이동 시 조용히 사라진다.
  */
 const LIST_PARAM_KEYS = ['page', 'tab'] as const;

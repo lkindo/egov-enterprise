@@ -44,7 +44,7 @@ import { knowledgeKeys } from '@/queries/knowledge-keys';
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. `bbsId` 는 진입 전용이라 카테고리를 바꾸면 버린다(종전 delete 와 같은 결과).
  *
  * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다(DEC-OPS-029 Q2). 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
+ * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
  * 빠뜨리면 이동 시 조용히 사라진다.
  */
 const HUB_PARAM_KEYS = ['tab'] as const;
@@ -79,7 +79,7 @@ const BOARD_LIST_ROUTE = '/admin/community/boards/select-board-list';
  */
 type KnowledgeRow = KnowledgeDto & Pick<BoardPost, 'scrtYn'>;
 
-/** 메타 조회 실패는 화면 안(글쓰기 단추를 열지 않음·일반 설명)으로 드러난다 — 전역 실패 토스트를 띄우지 않는다(DEC-OPS-184). */
+/** 메타 조회 실패는 화면 안(글쓰기 단추를 열지 않음·일반 설명)으로 드러난다 — 전역 실패 토스트를 띄우지 않는다. */
 const QUIET = { suppressErrorToast: true } as const;
 
 export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: KnowledgeShellTab }) {
@@ -90,11 +90,11 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
 
   // [2026-08-28] 리터럴 비교는 SYSTEM·ROLE_SYSTEM 을 빠뜨려 **권한 있는 관리자에게 기능이
   //   사라진다**. proxy 의 /admin 게이트는 4종을 전부 통과시키므로, 라우트는 열어 주는데
-  //   화면만 막히는 비대칭이 된다 — DEC-OPS-023 ②가 계약으로 막으려던 형태다.
+  //   화면만 막히는 비대칭이 된다 — 화면 판정을 라우트 게이트와 맞추는 계약이 막는 형태다.
   // [2026-09-26 DIP B4 P1] 다른 화면으로 가는 버튼은 라우트 게이트와 같은 판정(canOpenPage)을 쓴다.
   const canReadBoardMasters = canOpenPage(user, '/admin/community/boards/master');
   // [허브 분해 H2] 셸 고유 탭 뒤에 이 구성에서 보이는 기여 탭을 order 순으로 붙인다. 커뮤니티 관리 버튼·대화상자는 커뮤니티 기여의
-  //   머리 동작이 소유한다(DEC-OPS-037 의 노출 규칙 그대로 — 커뮤니티 탭에서, COMMUNITY_READ_ALL 보유자에게만).
+  //   머리 동작이 소유한다(커뮤니티 탭에서, COMMUNITY_READ_ALL 보유자에게만).
   //   레지스트리는 지식 허브 전용이다(hub-tabs-knowledge, GAP-SLOT-001) — 다른 허브의 탭 뷰는 이 화면의 번들에 실리지 않는다.
   const contributedTabs = useMemo(() => visibleEntries(user, hubTabsKnowledge), [user]);
   const tabs: readonly KnowledgeTab[] = useMemo(
@@ -259,7 +259,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
       header: '제목',
       className: 'w-full max-w-0',
       // [2026-10-26 ADR-0043 UX-02·03·14] 비밀글·상단 고정·예약·게시 종료 표지를 이용 목록과 같은 묶음으로 보인다. 표지는 잘리는 제목
-      //   밖에 둔다 — 긴 제목이 표지를 가리지 않는다. 서버 값만 읽는다(DEC-OPS-140).
+      //   밖에 둔다 — 긴 제목이 표지를 가리지 않는다. 서버 값만 읽는다.
       accessor: (item: KnowledgeRow) => (
         <div className="flex min-w-0 items-center">
           <button
@@ -404,7 +404,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
             <div role="alert" className="flex flex-col items-center justify-center gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-8">
               <AlertTriangle size={24} className="text-destructive-emphasis" aria-hidden="true" />
               <p className="text-[length:var(--font-size-body)] font-semibold text-foreground">지식 목록을 불러오지 못했습니다.</p>
-              {/* [2026-09-15 DEC-OPS-100] axios 전송 오류 원문은 보이지 않는다 — 서버가 준 문장이나, axios 오류가 아닌 오류의 문장만 덧붙인다. */}
+              {/* axios 전송 오류 원문은 보이지 않는다 — 서버가 준 문장이나, axios 오류가 아닌 오류의 문장만 덧붙인다. */}
               {userFacingErrorMessage(articlesError) ? (
                 <p className="text-xs text-muted-foreground">{userFacingErrorMessage(articlesError)}</p>
               ) : null}
@@ -543,7 +543,7 @@ function FilterButton({ active, onClick, label }: { active: boolean; onClick: ()
 }
 
 /**
- * 게시판 이용 현황 수치 칸의 표시 문구. [2026-09-15 DEC-OPS-100] 조회 중이거나 값을 읽을 수 없을 때
+ * 게시판 이용 현황 수치 칸의 표시 문구. 조회 중이거나 값을 읽을 수 없을 때
  * 0 을 쓰지 않는다 — 종전에는 불러오는 동안 "게시글 수 0" 이 보였다.
  */
 function statsCardValue(value: number | null | undefined, isError: boolean, isLoading: boolean): string {

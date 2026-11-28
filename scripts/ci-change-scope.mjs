@@ -59,7 +59,7 @@ const REUSABLE_LAYOUTS = Object.freeze(['multi-module', 'single-module']);
 
 /**
  * PR 은 시작 구성마다 presets.json 의 `ci.pr` 레이아웃 하나만 생성·검증한다(ADR-0027, 11단계 C5 에서 이 파일의 표를 시작 구성
- * 선언으로 옮겼다). `ci.pr` 이 null 이면 그 시작 구성은 PR 에서 빼고 main·T2 에서만 돈다(DEC-OPS-296 — 13b 의 인증 시작 구성은
+ * 선언으로 옮겼다). `ci.pr` 이 null 이면 그 시작 구성은 PR 에서 빼고 main·T2 에서만 돈다(13b 의 인증 시작 구성은
  * 기능이 모두 demo 에 있어 PR 의 demo 가 같은 코드를 생성·검증하고, 그 구성의 생성기 계획은 PR 의 운영 계약이 대조한다).
  * main push·수동 실행·이벤트 미상과 `ci.pr` 이 없는 시작 구성(새로 더한 시작 구성 포함)은 두 레이아웃 전수다 — 선언이 빠져도
  * 덮개가 줄지 않는 쪽으로 닫힌다. PR 이 놓친 회귀는 병합 뒤 main 전수가 잡는다(ADR-0023 의 E2E 와 같은 수용 위험). 값의 검사는
@@ -70,7 +70,7 @@ export const PR_REUSABLE_LAYOUT = Object.freeze(Object.fromEntries((COMPOSER_MOD
   .map(preset => [preset.id, preset.ci.pr])));
 
 /**
- * main push·수동 실행에서 검증할 레이아웃(`ci.main`, DEC-OPS-296). main 은 늘 두 레이아웃 전수라(ADR-0027 결정 2) 선언은 그 사실을
+ * main push·수동 실행에서 검증할 레이아웃(`ci.main`). main 은 늘 두 레이아웃 전수라(ADR-0027 결정 2) 선언은 그 사실을
  * 적을 뿐이고, 하나라도 빠지거나 모르는 값이면 분류를 멈춘다. PR 에서 빼는 시작 구성(`ci.pr: null`)은 이것을 적어야 한다 —
  * 'PR 에서 뺀다' 가 'CI 에서 뺀다' 로 바뀌지 않게, 빠뜨리면 그 시작 구성을 고르는 순간 분류가 멈춘다.
  */
@@ -169,7 +169,7 @@ const SHARED_ID_CONTRACT = [
 ];
 
 // EgovAriaColumnCipher independently mirrors the online RRNO encryption and
-// ProtectedTargetColumns mirrors the online encrypted columns (DEC-OPS-308).
+// ProtectedTargetColumns mirrors the online encrypted columns.
 // OnlineRrnoConverterContractTest compiles these online sources inside the
 // migration suite, so an online-side change must run the migration suite too.
 // The migration-side files already select it through migration-tool/.
@@ -432,7 +432,7 @@ export const GENERATOR_TOOL_PATHS = Object.freeze([
   // scripts/ 는 하네스 두 개(FlywaySchemaOwnershipLinterTest·SecretLiteralLinterTest)가 디렉터리째 읽어 backend 를 끄지 못한다.
   { path: 'scripts/composer-modules', axes: ['backend', 'e2e', 'schema'] },
   { path: 'scripts/domain-deletion-plan', axes: ['backend', 'e2e', 'schema'] },
-  // [2026-10-24 DEC-OPS-382] 새 기능 등록 점검기, 도메인 스캐폴더, 감리·검수 입력 자료 초안 내보내기 — 읽기 전용·비커밋 도구다.
+  // 새 기능 등록 점검기, 도메인 스캐폴더, 감리·검수 입력 자료 초안 내보내기 — 읽기 전용·비커밋 도구다.
   { path: 'scripts/domain-registration-doctor', axes: ['backend', 'e2e', 'schema'] },
   { path: 'scripts/export-deliverables', axes: ['backend', 'e2e', 'schema'] },
   { path: 'scripts/generate-domain', axes: ['backend', 'e2e', 'schema'] },
@@ -443,7 +443,7 @@ export const GENERATOR_TOOL_PATHS = Object.freeze([
   { path: 'scripts/verify-reusable-', axes: ['backend', 'e2e', 'schema'] },
   // 생성기 화면. 화면 시험(ui.test.mjs)은 e2e 0번 샤드에서만 돈다.
   { path: 'tools/project-composer/', axes: ['e2e'] },
-  // [DEC-OPS-383] 로컬 이관 작업공간(ADR-0041). 시험은 핵심 운영 계약(secret-scan :core)에서, 코드는 SAST 에서 본다.
+  // 로컬 이관 작업공간(ADR-0041). 시험은 핵심 운영 계약(secret-scan :core)에서, 코드는 SAST 에서 본다.
   // 실제 packaged workspace 시험의 엔진 3파일은 이관 축, 생성 Groovy의 경로를 따라가는 보수적 reader는 backend/e2e도 고른다.
   // backend/e2e의 정적 참조를 엔진 바이트의 직접 실행 증거로 해석하지 않는다. 나머지 UI/server/AI 는
   // 기존 운영 계약·SAST·재사용 검증 경계를 유지한다. 파일 접두가 같은 다른 이름까지 새 축에 포함하지 않는다.
@@ -453,7 +453,7 @@ export const GENERATOR_TOOL_PATHS = Object.freeze([
   { path: 'tools/migration-workspace/', axes: [] },
   // 요구분석 작업공간은 독립 Node 실행기다. 운영 계약·SAST·재사용 검증이 해당 소스를 확인한다.
   { path: 'tools/requirements-workspace/', axes: [] },
-  // [2026-10-27 DEC-OPS-387] 에이전트 하네스(DEC-OPS-386) — 실행 전 가드·스킬 안내 생성기와 세 도구의 훅 어댑터. 시험은 늘 도는 운영
+  // 에이전트 하네스 — 실행 전 가드·스킬 안내 생성기와 세 도구의 훅 어댑터. 시험은 늘 도는 운영
   // 계약(agent-guard·agent-skill-adapters·project-composer-source)이고, 생성물에 복사되므로 재사용 검증은 남는다. 축은 운영 계약이
   // 그 경로를 읽는 시험에서 계산한 값이다(훅 어댑터를 읽는 시험은 운영 계약뿐이다). 이관·PIT 는 켜지 않는다. 명명된 파이프·프로세스 분류 보조
   // (heavy-run-pipes.mjs)은 heavy-run-queue.mjs 가 import 하는 실행 경로라 넣지 않는다.
@@ -461,7 +461,7 @@ export const GENERATOR_TOOL_PATHS = Object.freeze([
   { path: 'scripts/agent-skill-adapters', axes: ['backend', 'e2e', 'schema'] },
   { path: '.claude/settings.json', axes: [] },
   { path: '.codex/hooks.json', axes: [] },
-  // [2026-11-11 DEC-OPS-414] Codex 가 훅 대신 승인 창으로 묻는 실행 규칙 — 가드 규칙 표에서 만들고 운영 계약(agent-guard 시험)이 대조한다.
+  // Codex 가 훅 대신 승인 창으로 묻는 실행 규칙 — 가드 규칙 표에서 만들고 운영 계약(agent-guard 시험)이 대조한다.
   { path: '.codex/rules/agent-guard.rules', exact: true, axes: [] },
   { path: '.agents/hooks.json', axes: [] },
 ].map(entry => Object.freeze({ ...entry, axes: Object.freeze(entry.axes) })));
@@ -590,7 +590,7 @@ function loadVendorPlan() {
  * 고르지 않아도 matrix 는 비우지 않는다 — 빈 matrix 를 넘기면 잡이 시작도 못 하고 실패한다.
  */
 function reusableVendorSelection(files, { noRange, docsOnly, event, readSource, readBaseSource, plan }) {
-  // 원장에 ci 벤더가 없으면(인증 중단 기간, DEC-OPS-422) 돌 벤더가 없다. 전수 조건에서도 빈 matrix 로 잡을 켜면 시작도 못 하고 실패한다.
+  // 원장에 ci 벤더가 없으면(인증 중단 기간) 돌 벤더가 없다. 전수 조건에서도 빈 matrix 로 잡을 켜면 시작도 못 하고 실패한다.
   if (!plan || plan.vendors.length === 0) return { selected: false, matrix: { include: [] } };
   const matrixOf = (vendors, exhaustive) => {
     const layouts = event === 'pull_request' && !exhaustive ? [plan.pullRequestLayout] : REUSABLE_LAYOUTS;
@@ -723,7 +723,7 @@ export function githubOutputs(result) {
 }
 
 /**
- * 그 커밋의 축을 실제로 돌려 결과를 남긴 결론. 성공·실패·시간 초과는 초록이든 빨강이든 그 커밋에 보이는 판정이다(DEC-OPS-183).
+ * 그 커밋의 축을 실제로 돌려 결과를 남긴 결론. 성공·실패·시간 초과는 초록이든 빨강이든 그 커밋에 보이는 판정이다.
  * [2026-10-26] 시작하지 못했거나(startup_failure) 승인을 기다리거나(action_required) 잡이 모두 건너뛰어진(skipped) 실행,
  * stale·neutral, 끝났는데 결론이 없는 실행은 어느 축도 판정하지 않았다 — 종전에는 취소만 걸러 이들도 검증으로 셌다.
  */

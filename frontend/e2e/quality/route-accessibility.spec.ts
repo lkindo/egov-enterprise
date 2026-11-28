@@ -41,7 +41,7 @@ test.describe('Quality & Resilience', () => {
             // 'E2E' 접두사는 전역 정리(e2e/scripts/cleanup-db.ts)가 이 게시판에서 거두는 표식이다 — 중간에 죽어도 남지 않는다.
             const title = `E2E 접근성 감사 FAQ ${randomBytes(4).toString('hex')}`;
             const answer = '접근성 감사가 펼친 답변까지 함께 검사합니다.';
-            // 비밀 여부를 보내지 않는다 — 서버가 빈 값을 공개('N')로 저장하고 옛 NULL 행도 'N' 으로 낸다(DEC-OPS-388 ⑦). 이 감사가 그 경로도 함께 지킨다.
+            // 비밀 여부를 보내지 않는다 — 서버가 빈 값을 공개('N')로 저장하고 옛 NULL 행도 'N' 으로 낸다. 이 감사가 그 경로도 함께 지킨다.
             const created = await adminRequest.post('/api/v1/boards/posts', {
                 data: { bbsId: HELP_FAQ_BOARD_ID, pstTtl: title, pstCn: `<p>${answer}</p>` },
             });
@@ -90,7 +90,7 @@ test.describe('Quality & Resilience', () => {
                 // [2026-10-26 ADR-0043 0차 NAV-01] 허브 탭 화면의 제목은 '탭 · 지식 허브' 다(관리 전용 화면이 아니다).
                 [FAQ_HUB_ROUTE, '자주 묻는 질문 · 지식 허브'],
                 ['/admin/community/boards/maker', '게시판 생성'],
-                // [2026-10-24 DEC-OPS-382] 패턴 갤러리 — 실제 토큰·셸로 그린 표본의 렌더 결과 대비를 본다(정적 표본이라 결정적이다).
+                // 패턴 갤러리 — 실제 토큰·셸로 그린 표본의 렌더 결과 대비를 본다(정적 표본이라 결정적이다).
                 ['/admin/patterns', '업무 화면 패턴 갤러리'],
             ]) {
                 test(`${route} 에 axe 위반이 없다`, async ({ page, adminRequest }) => {

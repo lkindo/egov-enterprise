@@ -32,7 +32,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 실행 artifact 가 시퀀스 재설정(DEC-OPS-306)과 nullify 건수를 이름과 결과로만 남기는지 확인한다. */
+/** 실행 artifact 가 시퀀스 재설정과 nullify 건수를 이름과 결과로만 남기는지 확인한다. */
 class MigrationExecutionArtifactSequenceResetTest {
 
     @Test

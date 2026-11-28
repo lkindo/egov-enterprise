@@ -78,10 +78,10 @@ import java.util.function.Function;
  * (3) {@link TypeConverter}로 {@code type} 활성화, (4) {@link KeyMapRegistry}로 {@code idStrategy} 채번 +
  * {@code fkRef} FK 번역(참조 무결성), (5) JDBC 배치 + 청크 트랜잭션(배치 실패 시 행단위로 다시 써 실패 행을 찾는다).
  *
- * <p>[2026-10-13 DEC-OPS-309] 행 변환(transform·codemap·type·fkRef·identity·보호 컬럼) 실패는 격리하지 않는다 —
+ * <p>행 변환(transform·codemap·type·fkRef·identity·보호 컬럼) 실패는 격리하지 않는다 —
  * 그 chunk 를 쓰지 않고 테이블과 run 을 멈춘다.
  *
- * <p>[2026-10-14 DEC-OPS-310] 쓰기 단계 실패도 격리하지 않는다. batch 가 실패하면 같은 chunk 를 한 transaction 안에서
+ * <p>쓰기 단계 실패도 격리하지 않는다. batch 가 실패하면 같은 chunk 를 한 transaction 안에서
  * 행마다 다시 쓴다 — 모두 성공하면 한 번에 커밋하고, 한 행이라도 SQL 오류({@code ATOMIC_WRITE_FAILED})나 재변환
  * 실패({@code ROW_RETRY_TRANSFORM_FAILED})가 나면 chunk 전체를 롤백하고 테이블과 run 을 멈춘다. TARGET_GENERATED
  * 행({@code TARGET_GENERATED_WRITE_FAILED})도 chunk 단위로 커밋한다. 오류는 행 순번과 SQLSTATE 만 밝힌다.
@@ -90,10 +90,10 @@ import java.util.function.Function;
  * 공백 문자는 변환 전에 {@code DOMAIN_VIOLATION(BLANK)} 로 멈춘다. mapping 이 {@code nullify} 로 밝힌 위반만 NULL 로
  * 바꾸고 컬럼별로 세며, 상한을 넘으면 그 chunk 를 롤백하고 {@code NULLIFY_CAP_EXCEEDED} 로 멈춘다.
  *
- * <p>[ADR-0029 L3b] DEC-OPS-309 의 예외는 하나다 — 원장이 승인한 위반으로만 실패한 행은 mapping 의 {@code isolate} 가
+ * <p>[ADR-0029 L3b] 행 변환 실패를 격리하지 않는 위 규칙의 예외는 하나다 — 원장이 승인한 위반으로만 실패한 행은 mapping 의 {@code isolate} 가
  * 선언한 상한 안에서 적재하지 않고 격리한다(순번과 함께 센다). 판정은 행의 모든 실패를 모아서 하고, 승인 밖 실패·이미
  * 커밋된 행·상한 초과는 종전처럼 멈춘다. 격리·완화 컬럼은 쓰기 전에 값 한계 가드({@link TargetValueGuard})를 받는다.
- * 쓰기 단계 실패는 여전히 격리하지 않는다(DEC-OPS-310).
+ * 쓰기 단계 실패는 여전히 격리하지 않는다.
  *
  * <p>[ADR-0029 L3e] 보관 덤프는 적재와 같은 원천 읽기 세션에서 쓴다({@link ArchiveRun}). 매핑된 표는 보관 컬럼을 같은 SELECT
  * 에 더해 읽은 행을 모두(재개로 건너뛴 행·격리한 행 포함) 덤프하고, 덤프만 하는 표는 매핑된 표들 다음에 keyset 으로 읽는다.
@@ -121,7 +121,7 @@ public class EtlExecutor {
     private final SourceIntrospector introspector;
     private final TransformerRegistry transformers;
     private final JdbcTypedValueCodec identityCodec = new JdbcTypedValueCodec();
-    /** 보호 컬럼 암호화 키를 주는 환경(DEC-OPS-308). 키는 이 경계로만 들어오고 어디에도 기록하지 않는다. */
+    /** 보호 컬럼 암호화 키를 주는 환경. 키는 이 경계로만 들어오고 어디에도 기록하지 않는다. */
     private final Function<String, String> environment;
 
     @Autowired
@@ -138,7 +138,7 @@ public class EtlExecutor {
     }
 
     /**
-     * 테이블별 적재 결과. {@code sequenceResets} 는 원본 키를 쓴 컬럼의 시퀀스 재설정 기록이다(DEC-OPS-306) —
+     * 테이블별 적재 결과. {@code sequenceResets} 는 원본 키를 쓴 컬럼의 시퀀스 재설정 기록이다 —
      * 이름과 결과만 담고 키 값은 담지 않는다. {@code nullified} 는 대상 컬럼마다 {@code nullify} 로 NULL 이 된 행 수다
      * (ADR-0029 L3a-1) — 실행마다 표 전체를 다시 읽으므로 표 전체의 수이고, 값은 담지 않는다. {@code mappingId} 는 한
      * 소스를 나눈 매핑의 id 다(ADR-0029 L3c) — 기본 매핑은 null 이다. {@code lookupMisses} 는 {@code at_most_one} 조회
@@ -365,7 +365,7 @@ public class EtlExecutor {
         if (commit) {
             requireCommitContract(spec);
         }
-        // 보호 컬럼 선언 위반·키 부재는 연결을 열거나 실행 상태를 만들기 전에 멈춘다(DEC-OPS-308).
+        // 보호 컬럼 선언 위반·키 부재는 연결을 열거나 실행 상태를 만들기 전에 멈춘다.
         ColumnProtector protector = ColumnProtector.forRun(spec, environment);
         requireNullifyRules(spec);
         Map<String, Map<String, TargetValueGuard.Limit>> guards = EtlContractSupport.normalizeGuards(rowGuards);
@@ -396,7 +396,7 @@ public class EtlExecutor {
                         stateInitialized = true;
                     }
                 } else {
-                    // 원본 키를 쓰는 컬럼의 시퀀스를 행을 쓰기 전에 정한다. 정할 수 없으면 여기서 멈춘다(DEC-OPS-306).
+                    // 원본 키를 쓰는 컬럼의 시퀀스를 행을 쓰기 전에 정한다. 정할 수 없으면 여기서 멈춘다.
                     List<TargetSequenceSynchronizer.Target> sequencePlan = commit
                             ? planTargetSequences(targetDs, orderedTables)
                             : List.of();
@@ -445,7 +445,7 @@ public class EtlExecutor {
                                 TableMapping stoppedAt = null;
                                 for (TableMapping table : orderedTables) {
                                     if (stoppedAt != null) {
-                                        // [2026-10-13 DEC-OPS-309·2026-10-14 DEC-OPS-310] 앞 테이블의 행 변환·쓰기 실패로 run 을 멈췄다.
+                                        // 앞 테이블의 행 변환·쓰기 실패로 run 을 멈췄다.
                                         //   남은 테이블은 읽지도 쓰지도 않고, 처리하지 않았다는 사실을 결과에 남긴다.
                                         results.add(notProcessed(table, stoppedAt, state));
                                         continue;
@@ -1173,17 +1173,17 @@ public class EtlExecutor {
     /**
      * chunk 를 변환한 뒤 한 transaction 으로 쓴다.
      *
-     * <p>[2026-10-13 DEC-OPS-309] 행 하나라도 변환(transform·codemap·type·fkRef·identity)에 실패하면
+     * <p>행 하나라도 변환(transform·codemap·type·fkRef·identity)에 실패하면
      * 그 chunk 는 한 행도 쓰지 않는다. 이 chunk 에서 새로 만든 keymap 도 버리고 테이블과 run 을 멈춘다.
      * 종전에는 실패 행만 건너뛰고 나머지를 커밋해, 승인 없는 누락이 적재된 채 run 만 FAIL 로 끝났다.
      * 재개는 마지막으로 커밋된 checkpoint 에서 시작한다.
-     * [2026-10-14 DEC-OPS-310] 쓰기 단계 실패도 같다 — 이 chunk 는 한 행도 커밋하지 않고 멈춘다.
+     * 쓰기 단계 실패도 같다 — 이 chunk 는 한 행도 커밋하지 않고 멈춘다.
      *
      * <p>[ADR-0029 L3b] isolate 를 선언한 표는 수집 모드로 돈다. 행마다 모든 컬럼 단계와 idStrategy 채번·복합 FK·typed
      * identity 까지 평가해 실패를 모두 모으고, 실패가 있으면 그 행의 채번을 되돌린다 — 승인된 컬럼 위반 뒤에 식별자·FK
      * 실패가 숨지 않는다. 모든 실패가 그 컬럼의 승인 위반이면 행을 적재하지 않고 원장 행마다 센다({@link #isolateRow}).
      * 하나라도 아니면, 이미 커밋된 행이면, 원장 행의 상한을 넘으면 지금처럼 chunk 를 쓰지 않고 멈춘다. isolate 가 없는 표는
-     * 종전 경로 그대로다. 쓰기 단계 실패는 격리하지 않는다(DEC-OPS-310).
+     * 종전 경로 그대로다. 쓰기 단계 실패는 격리하지 않는다.
      *
      * @return 계속 진행하면 true, 행 변환·쓰기 실패로 멈추면 false
      */
@@ -1552,10 +1552,10 @@ public class EtlExecutor {
     /**
      * generated identity는 JDBC batch가 반환값을 증명하지 못하므로 행별 INSERT ... RETURNING 경로만 사용한다.
      *
-     * <p>[2026-10-13 DEC-OPS-309] chunk 의 모든 행을 먼저 변환한 뒤에 쓴다. 한 행이라도 변환에 실패하면 이 chunk 의
+     * <p>chunk 의 모든 행을 먼저 변환한 뒤에 쓴다. 한 행이라도 변환에 실패하면 이 chunk 의
      * 어느 행도 쓰지 않고 멈춘다.
      *
-     * <p>[2026-10-14 DEC-OPS-310] 쓰기도 chunk 를 한 transaction 으로 커밋한다. 한 행이라도 INSERT RETURNING·keymap·
+     * <p>쓰기도 chunk 를 한 transaction 으로 커밋한다. 한 행이라도 INSERT RETURNING·keymap·
      * checkpoint 기록에 실패하면 chunk 전체를 롤백하고 멈춘다.
      *
      * @return 계속 진행하면 true, 행 변환·쓰기 실패로 멈추면 false
@@ -1806,7 +1806,7 @@ public class EtlExecutor {
                     value = null;
                 }
                 // [ADR-0029 L3b] 격리·완화 컬럼은 변환을 마친 값(보호 컬럼 암호화 뒤)이 대상 한계에 드는지 쓰기 전에 본다.
-                //   쓰기 단계 오류(SQLSTATE)는 격리하지 않으므로(DEC-OPS-310) 격리할 수 있는 위반은 여기서 코드로 알린다.
+                //   쓰기 단계 오류(SQLSTATE)는 격리하지 않으므로 격리할 수 있는 위반은 여기서 코드로 알린다.
                 guardValue(plan.guards(), col, value);
                 out.put(col.target(), value);
             } catch (RuntimeException failure) {
@@ -1870,7 +1870,7 @@ public class EtlExecutor {
 
     /**
      * 보호 컬럼이면 온라인 앱과 같은 암호문으로 바꾼다. 쓰지 않기로 한 판정은 고정 사유만 남기고,
-     * 그 밖의 실패(원문에 값이 들어갈 수 있다)는 사유 없이 PROTECTED_COLUMN 으로만 알린다(DEC-OPS-308·309).
+     * 그 밖의 실패(원문에 값이 들어갈 수 있다)는 사유 없이 PROTECTED_COLUMN 으로만 알린다.
      */
     private static Object protectColumn(ColumnProtector protector, TableMapping table, ColumnMapping col, Object value) {
         try {
@@ -2147,7 +2147,7 @@ public class EtlExecutor {
     /**
      * batch 가 실패한 chunk 를 같은 transaction 안에서 행마다 다시 쓴다. 드라이버가 batch 결과를 증명하지 못한
      * 경우처럼 행마다 쓰면 성공하는 chunk 는 그대로 한 번에 커밋한다. 한 행이라도 실패하면 chunk 전체를
-     * 롤백하고 처음 실패한 행만 밝힌 뒤 멈춘다 — 그 행을 빼고 나머지를 커밋하지 않는다(DEC-OPS-310).
+     * 롤백하고 처음 실패한 행만 밝힌 뒤 멈춘다 — 그 행을 빼고 나머지를 커밋하지 않는다.
      */
     private WriteOutcome writeRowsAtomically(Connection connection, String sql, List<PreparedRow> rows,
                                              MappingSpec spec, TableMapping table, WritePlan writePlan,

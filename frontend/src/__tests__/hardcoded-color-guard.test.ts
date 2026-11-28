@@ -9,7 +9,7 @@ import { codeWithoutComments, productionSourceFiles } from '../../../scripts/cod
 /**
  * 색 관련 생산 소스 불변식 가운데 ESLint 로 옮기지 않은 둘 — 흐린 보조 글자의 장식 한정과 HEX 리터럴 금지.
  *
- * [2026-11-18 DEC-OPS-420] 팔레트 원색(중립·브랜드 액센트·상태색)의 파일별 동결표는 걷었다. 판정은 eslint.config.mjs 의
+ * 팔레트 원색(중립·브랜드 액센트·상태색)의 파일별 동결표는 걷었다. 판정은 eslint.config.mjs 의
  * local-theme/enforce-design-tokens 하나이고, 남은 동결분은 그 줄 바로 위의 동결 표지(palette-frozen)로 남는다
  * (eslint-palette-color.test.ts 가 실제 설정으로 확인한다).
  */

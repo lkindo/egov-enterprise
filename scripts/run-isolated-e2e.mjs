@@ -126,7 +126,7 @@ export function discoveryArguments(selection, fullInventory = false) {
   return [...(fullInventory ? ['--project=api-contract', '--project=full-suite'] : selection), '--list', '--reporter=json'];
 }
 
-// [GAP-FE-002 · DEC-OPS-333] Playwright 1.63 request contexts use `new http.Agent({ keepAlive: true })` without a
+// [GAP-FE-002] Playwright 1.63 request contexts use `new http.Agent({ keepAlive: true })` without a
 // timeout, and a Node 22 agent without a timeout ignores the server's Keep-Alive hint: an idle socket lives as long
 // as its context, i.e. at most one run. Next's Node server closes idle sockets after 5 s (+1 s buffer), so a context
 // that rested ~6 s sent its next request into the closing socket (ECONNRESET). The server must outlive every client

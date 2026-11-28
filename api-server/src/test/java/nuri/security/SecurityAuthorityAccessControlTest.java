@@ -84,6 +84,6 @@ class SecurityAuthorityAccessControlTest {
                 .andExpect(status().isUnauthorized());
     }
 
-    // [DEC-OPS-010] 설문 별칭 인가 단언은 SurveyAliasAccessControlTest 로 옮겼다(Phase 2 D6) — 설문 컨트롤러를 참조해
+    // 설문 별칭 인가 단언은 SurveyAliasAccessControlTest 로 옮겼다(Phase 2 D6) — 설문 컨트롤러를 참조해
     //   설문을 고르지 않은 생성물에서 함께 빠진다. 여기 두면 설문이 없는 생성물에서 404 로 처음부터 붉었다.
 }

@@ -48,7 +48,7 @@ class ExternalHrAdminService extends ApiService {
   }
 
   /*
-   * [2026-09-05 DEC-OPS-036] 정정 경로 — 종전에는 외부인사가 등록만 되고 고칠 수 없었다(감사 D11-01).
+   * 정정 경로 — 종전에는 외부인사가 등록만 되고 고칠 수 없었다(감사 D11-01).
    * 외부인사 식별자는 복합키(evntSn·otsdHrId)라 경로에 둘 다 싣는다.
    */
   async updateExternalHr(evntSn: number, otsdHrId: string, data: ExternalHrRequestInput, config?: AxiosRequestConfig): Promise<ExternalHr> {

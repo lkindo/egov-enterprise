@@ -179,7 +179,7 @@ public class MappingValidator {
         errors.addAll(VerifyReferenceRules.violations(spec));
         validateArchives(spec, errors);
         validateCrossTableCycles(spec.tables(), sourceTables, errors);
-        // 온라인 앱이 암호화해 저장하는 컬럼은 encrypt 선언이 같아야 한다(DEC-OPS-308). 문구는 테이블·컬럼 이름만 담는다.
+        // 온라인 앱이 암호화해 저장하는 컬럼은 encrypt 선언이 같아야 한다. 문구는 테이블·컬럼 이름만 담는다.
         errors.addAll(ColumnProtectionPlan.of(spec).violations());
         validateCodemaps(spec.codemaps(), errors, warnings);
         return new ValidationResult(errors, warnings);
@@ -427,7 +427,7 @@ public class MappingValidator {
     }
 
     /**
-     * [2026-10-13 DEC-OPS-309] 실행기와 같은 판정으로 codemap 정의의 결함을 적재 전에 알린다.
+     * 실행기와 같은 판정으로 codemap 정의의 결함을 적재 전에 알린다.
      * 숫자처럼 보이지만 정규형이 아닌 키(1.0·01)는 숫자 열에서 닿지 않으므로 경고한다 — 문자열 열의 정상 코드일 수
      * 있어 오류로 막지 않는다. 경고는 키 값 대신 values 안의 위치만 밝힌다.
      */
@@ -727,7 +727,7 @@ public class MappingValidator {
     }
 
     /**
-     * plan·load 에서 live 대상 컬럼 계약과 표준 사전으로 매핑을 대조한다(DEC-OPS-307). 계약은 승인 workflow 가
+     * plan·load 에서 live 대상 컬럼 계약과 표준 사전으로 매핑을 대조한다. 계약은 승인 workflow 가
      * target schema digest 에 결속한 {@link TargetSchemaFingerprint#standard()} 이며, 없으면 실패한다.
      */
     public ValidationResult validateTargetStandard(MappingSpec spec, TargetSchemaFingerprint target,

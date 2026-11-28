@@ -36,7 +36,7 @@ public class SentMailDto {
     private String recptnPerson;
 
     /**
-     * 수신자 목록 — 수신자마다 발송 이력 1건이 생긴다(2026-09-05 DEC-OPS-035).
+     * 수신자 목록 — 수신자마다 발송 이력 1건이 생긴다.
      * {@code recptnPerson} 과 함께 오면 둘 다 발송한다(중복 주소는 한 번만).
      */
     @io.swagger.v3.oas.annotations.media.ArraySchema(

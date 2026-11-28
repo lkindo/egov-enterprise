@@ -72,7 +72,7 @@ class RewardManageApiControllerTest extends ControllerTestSupport {
                 .andExpect(jsonPath("$.success").value(true));
     }
 
-    // [2026-09-05 DEC-OPS-036] 수정·삭제 경로 — 종전에는 GET·POST 뿐이었다.
+    // 수정·삭제 경로 — 종전에는 GET·POST 뿐이었다.
     @Test
     @WithMockCustomUser(username = "admin", esntlId = "admin", role = "ADMIN")
     @DisplayName("포상을 수정한다")

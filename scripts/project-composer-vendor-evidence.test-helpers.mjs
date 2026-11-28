@@ -31,7 +31,7 @@ export const fixtureEvidence = (engineId, inputHash = 'a'.repeat(64)) => ({
 
 /**
  * 실제 원장에서 고를 수 있거나 고를 수 있게 될 벤더(기준인 PostgreSQL·blocked 밖)를 모두 승격 전 모양(preview·CI 벤더 잡 열림·무증거·사유 있음)으로 맞춘다.
- * 원장을 복사해 쓰는 사례는 이 출발점에서 편집하므로, 어느 벤더의 증거를 기록하거나 승격하거나 인증을 멈춰도(DEC-OPS-422 — 원장에 ci 가 없다) 같은 판정을 시험한다.
+ * 원장을 복사해 쓰는 사례는 이 출발점에서 편집하므로, 어느 벤더의 증거를 기록하거나 승격하거나 인증을 멈춰도(원장에 ci 가 없다) 같은 판정을 시험한다.
  * CI 잡은 통합 시험 엔진이 있는 벤더만 연다(원장 적재 규칙과 같다).
  */
 export function asPreviewVendors(ledger) {
@@ -50,7 +50,7 @@ export const openedVendorCiPlan = root => vendorCiPlan(root, { ledger: asPreview
 /** 원장 객체의 벤더를 certified 로 올린다. inputHash 는 낡음 판정 시험이 실제 값을 넣는다. */
 export function certifyVendor(vendor, inputHash) {
   vendor.status = 'certified';
-  vendor.ci = true; // CI 벤더 잡은 인증 조건이다. 인증 중단 기간(DEC-OPS-422)의 원장에는 없다.
+  vendor.ci = true; // CI 벤더 잡은 인증 조건이다. 인증 중단 기간의 원장에는 없다.
   delete vendor.reason;
   for (const engine of vendor.engines) engine.evidence = fixtureEvidence(engine.engine, inputHash);
   return vendor;

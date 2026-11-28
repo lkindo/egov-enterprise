@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * codemap 적용 규칙(2026-10-13 DEC-OPS-309).
+ * codemap 적용 규칙.
  *
  * <p>코드 매핑이 틀리면 예외가 아니라 표준 코드 컬럼의 조용한 오염으로 끝난다. 그래서 미매핑은 기본 실패,
  * 통과·대체값은 명시할 때만, 숫자 원천값은 표기를 정규화해 찾는다는 경계를 하나씩 고정한다.

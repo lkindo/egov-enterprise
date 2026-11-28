@@ -59,7 +59,7 @@ public class HelpService {
 
     /**
      * 일반 사용자의 도움말 목록(2026-10-19). 관리 목록과 같은 표를 읽되 응답은 {@link PublicHpcmDto} 로 좁히고 순서는 서버가
-     * 정한다 — 제목(정의) 가나다순, 같으면 등록 순. 화면이 보낸 정렬은 쓰지 않는다(DEC-OPS-148).
+     * 정한다 — 제목(정의) 가나다순, 같으면 등록 순. 화면이 보낸 정렬은 쓰지 않는다.
      */
     public Page<PublicHpcmDto> getPublicHpcmList(String keyword, Pageable pageable) {
         Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), PUBLIC_HPCM_ORDER);

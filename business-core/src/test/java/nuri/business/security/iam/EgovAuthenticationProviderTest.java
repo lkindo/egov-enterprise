@@ -362,7 +362,7 @@ class EgovAuthenticationProviderTest {
     @DisplayName("로그인 입력은 로그인 ID로만 찾는다 — esntlId를 넣으면 로그인 정책을 우회할 수 있어 거부한다")
     void authenticate_esntlIdInput_isNotAccepted() {
         // 로그인 정책·OTP 는 입력값을 로그인 ID 로 조회한다(AuthServiceImpl). 인증이 esntlId 로도 사용자를 찾으면
-        // 비밀번호를 아는 사용자가 esntlId 를 넣어 IP·시간대·접속 제한을 빈 정책으로 통과한다(DEC-OPS-179).
+        // 비밀번호를 아는 사용자가 esntlId 를 넣어 IP·시간대·접속 제한을 빈 정책으로 통과한다.
         Authentication auth = new UsernamePasswordAuthenticationToken(testUser.getEsntlId(), "password");
         when(userRepository.findByUserId(testUser.getEsntlId())).thenReturn(Optional.empty());
         lenient().when(userRepository.findById(testUser.getEsntlId())).thenReturn(Optional.of(testUser));
@@ -535,7 +535,7 @@ class EgovAuthenticationProviderTest {
         assertThat(testUser.getLckLastPnttm()).isNotNull();
         // 잠금 상태가 반드시 영속되어야 한다 (@Transactional 롤백에 휩쓸리면 기능 자체가 무음 실패)
         verify(userRepository, times(MAX_FAILURES)).save(any(User.class));
-        // [2026-11-17 DEC-OPS-419] 로그인 실패 잠금은 새 로그인만 막는다 — 세션차수를 올려 이미 로그인한 사람을 쫓아내지 않는다.
+        // 로그인 실패 잠금은 새 로그인만 막는다 — 세션차수를 올려 이미 로그인한 사람을 쫓아내지 않는다.
         //   (뮤턴트: 잠글 때 advanceSessionCycle 을 되살리면 킬 — 로그인 ID 만 아는 사람이 관리자를 계속 쫓아낼 수 있다)
         verify(userRepository, never()).advanceSessionCycle(org.mockito.ArgumentMatchers.anyList());
 

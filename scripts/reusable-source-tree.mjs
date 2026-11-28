@@ -11,7 +11,7 @@ export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /*
  * `.agent/skills/` 아래는 이 저장소 전용 스킬(`project`)만 생성물로 복사한다. 외부에서 들여온 범용 스킬(`external`, SKILL.md 머리에
  * source·license 를 적고 LICENSE 파일을 둔다)과 이 저장소에서 쓴 범용 스킬(`repository-only`)은 복사하지 않는다. 표에 없는 스킬도
- * 복사하지 않으며 project-composer-source 계약이 분류를 요구한다. 재배포 제한 스킬(docx·pdf·pptx·xlsx, DEC-OPS-182)은 원본도
+ * 복사하지 않으며 project-composer-source 계약이 분류를 요구한다. 재배포 제한 스킬(docx·pdf·pptx·xlsx)은 원본도
  * 추적하지 않고, 로컬에 남은 사본은 표에 없으므로 산출물로 새지 않는다. 이 표는 나머지 자산의 라이선스 검토를 대신하지 않는다.
  * 에이전트별 스킬 안내 파일(`.agents/skills/`·`.claude/skills/`, scripts/agent-skill-adapters.mjs)도 같은 표를 따른다 — 정본이
  * 복사되지 않는 스킬의 안내 파일만 산출물에 남으면 가리킬 곳이 없다.

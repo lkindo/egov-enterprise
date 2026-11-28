@@ -99,10 +99,10 @@ services:
       #     ConfigSafetyLinterTest 가 그 정합을 기계로 고정한다.
       #   ⚠ 앞단에 LB·nginx·CDN 을 추가하면 홉이 늘어난다 — 그때 이 값을 다시 판정할 것.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.28.0.10/32}
-      # [2026-09-06 DEC-OPS-045] 읽은 알림 보존·정리(PD-NOTE-003). 스케줄러·삭제 술어·하한 가드는 이미
+      # 읽은 알림 보존·정리(PD-NOTE-003). 스케줄러·삭제 술어·하한 가드는 이미
       #   있는데 이 두 줄이 없어 **호스트 환경에 값을 넣어도 컨테이너에 닿지 않았다** — compose 는 여기
       #   나열된 변수만 전달한다. 즉 인수처가 보존 개월을 정해도 이미지를 고치지 않고는 켤 수 없었다.
-      #   기본은 그대로 꺼짐이다. [2026-09-24 DEC-OPS-128] 보존 기간은 앱 기본값 6개월이라 켤 때는
+      #   기본은 그대로 꺼짐이다. 보존 기간은 앱 기본값 6개월이라 켤 때는
       #   ENABLED 하나면 된다 — 개월 수는 값 없이 전달해 호스트에 없으면 앱 기본값을 쓴다(종전 `:-0` 은
       #   기본값을 0 으로 덮어 켜도 하한 가드에 걸렸다). 읽지 않은 알림은 대상이 아니다.
       NOTIFICATION_RETENTION_ENABLED: ${NOTIFICATION_RETENTION_ENABLED:-false}
@@ -114,7 +114,7 @@ services:
       #   application-prod.yml 또는 SPRING_APPLICATION_JSON 으로 nuri.log.retention.* 을 준다.
       LOG_RETENTION_ENABLED: ${LOG_RETENTION_ENABLED:-true}
       # [2026-09-13] 운영 조정 변수 전달. 아래는 앱이 `${VAR:기본값}` 등으로 읽는데 이 오버레이에 줄이 없어
-      #   **호스트에 값을 넣어도 컨테이너에 닿지 않던** 변수들이다(DEC-OPS-045 가 보존 변수 3개를 고친 뒤의 재발).
+      #   **호스트에 값을 넣어도 컨테이너에 닿지 않던** 변수들이다(보존 변수 3개를 고친 뒤의 재발).
       #   예: 첨부 점검은 문서가 "ATTACHMENT_INTEGRITY_ENABLED 로 끈다" 고 안내했지만 끌 수 없었고,
       #   결재 결과 문자는 NOTIFICATION_SENDER_TEL 을 줄 방법이 없어 운영에서 늘 건너뛰었다.
       #
@@ -159,7 +159,7 @@ services:
       NOTIFICATION_PUSH_TYPE:
       NOTIFICATION_PUSH_PUBLISH_URL:
       NOTIFICATION_PUSH_SECRET:
-      # [2026-11-11 ADR-0054·DEC-OPS-415] 앱/로컬/격리 E2E 기본값은 false 이나 운영 배포 오버레이는 보호계정 MFA 등록 의무를 기본 true 로 켠다.
+      # [ADR-0054] 앱/로컬/격리 E2E 기본값은 false 이나 운영 배포 오버레이는 보호계정 MFA 등록 의무를 기본 true 로 켠다.
       #   켜진 상태에서 키링 두 변수(MFA_ACTIVE_KEY_ID·MFA_KEYS_JSON)가 비면 deploy.sh 사전 검증과 앱 기동이 모두 즉시 중단하며,
       #   운영 강제 전 MFA_RECOVER 담당 배정·암호화 키 백업·복구코드 보관 준비가 선행돼야 한다.
       #   승인된 전환 유예 기간이 필요한 기관은 deploy.sh 실행 시 셸 export MFA_REQUIRE_PROTECTED=false 를(직접 docker compose 실행 시 셸 환경 또는 .env 에) 명시한다.
@@ -235,7 +235,7 @@ services:
       # [2026-09-14 ADR-0019] edge 가 X-Forwarded-For 를 접속 주소로 덮어쓰는 형상에서만 켠다. 켜면 로그인·재발급·
       #   로그아웃 BFF 와 서버 측 API 호출이 그 값을 백엔드로 넘긴다. base compose(개발·E2E)에서는 켜지 않는다.
       TRUSTED_EDGE_PROXY: "true"
-      # 브랜드 프로필·밀도 축(DEC-OPS-015, docs/03-guides/design-tokens.md). 미설정이면 기본 프로필·comfortable.
+      # 브랜드 프로필·밀도 축(docs/03-guides/design-tokens.md). 미설정이면 기본 프로필·comfortable.
       BRAND_THEME:
       UI_DENSITY:
       # [ADR-0060] Next 는 공개키(SPKI)만 받으며 서명 개인키 키링도, 서명 비밀(JWT_SECRET — 2차 배포로 걷음)도 받지 않는다.

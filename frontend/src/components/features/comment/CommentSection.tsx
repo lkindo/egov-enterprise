@@ -169,7 +169,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
   const handleDelete = async (id: number) => {
     if (deletePendingRef.current || editPendingRef.current || createPendingRef.current) return;
     deletePendingRef.current = true;
-    // [2026-09-06 DEC-OPS-038] 네이티브 confirm → useConfirm 모달. 확인은 transition 밖(onClick)에서 먼저 받는다.
+    // 네이티브 confirm → useConfirm 모달. 확인은 transition 밖(onClick)에서 먼저 받는다.
     const ok = await confirm({
       title: '댓글 삭제',
       message: '댓글을 삭제하시겠습니까? 삭제한 댓글은 복구할 수 없습니다.',

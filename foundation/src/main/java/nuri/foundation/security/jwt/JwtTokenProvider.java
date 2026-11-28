@@ -621,9 +621,9 @@ public class JwtTokenProvider {
     }
 
     /**
-     * 비밀번호가 바뀌기 전에 발급된 access token 을 거부한다. [2026-09-14 DEC-OPS-094]
+     * 비밀번호가 바뀌기 전에 발급된 access token 을 거부한다.
      *
-     * <p>비밀번호 변경은 refresh token 을 폐기하지만(DEC-OPS-091), access token 은 서명 기반이라 자기 만료(기본
+     * <p>비밀번호 변경은 refresh token 을 폐기하지만, access token 은 서명 기반이라 자기 만료(기본
      * 1시간)까지 계속 통과했다 — 탈취된 토큰이 비밀번호를 바꾼 뒤에도 쓰였다. 사용자 정보는 요청마다 저장소에서
      * 다시 읽으므로 추가 조회 없이 마지막 변경 시각과 발급 시각을 비교할 수 있다.
      *

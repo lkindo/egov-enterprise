@@ -7,7 +7,7 @@ import RewardManageClient from '../RewardManageClient';
 /**
  * 🛠 운영 도메인 정정 경로 — 포상의 행 액션(수정·삭제) 계약.
  *
- * [2026-09-05 DEC-OPS-036] 종전에는 포상가 등록만 되고 고칠 수 없었다(감사 D11-01). 판정은
+ * 종전에는 포상가 등록만 되고 고칠 수 없었다(감사 D11-01). 판정은
  * "어느 식별자로 어떤 sink 를 부르는가" 다 — 포상 일련번호(rwrdSn)로 수정·삭제하고 승인 상태는 건드리지 않는다. 삭제는 확인 후 한 번만 부르고, pending 동안 disabled·aria-busy 이며,
  * 실패는 토스트로 드러난다(폼 검증 census 의 destructive action 계약).
  *

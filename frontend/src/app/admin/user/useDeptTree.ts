@@ -49,7 +49,7 @@ export function useDeptTree({
     enabled,
     initialData: !deptKeyword ? (initialDepts ?? undefined) : undefined,
     /*
-      [2026-10-07] 응답이 배열이라 전역 목록 규칙(DEC-OPS-147 C1·C2, 페이지 모양 응답에만 적용)이 이 쿼리에
+      [2026-10-07] 응답이 배열이라 전역 목록 규칙(list-query-defaults.ts 의 C1·C2, 페이지 모양 응답에만 적용)이 이 쿼리에
       닿지 않는다. 그 규칙이 막던 두 일을 여기서 직접 막는다.
       - C1: 검색어를 바꾸는 동안 이전 트리를 유지한다. 비우면 트리 영역이 깜빡인다.
       - C2: 검색 조회의 5xx 는 부서 탭의 인라인 오류(다시 시도)로 보인다. 오류 경계로 올리면 허브 전체가

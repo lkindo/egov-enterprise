@@ -98,7 +98,7 @@ export default function SmsHubClient({
 
         이 화면에는 수신자별 결과를 볼 경로가 없어 '문자 메시지 발송 관리' 로 안내한다.
         (현재 이 경로는 next.config 리다이렉트로 도달 불가라 사용자 피해는 없지만,
-         DEC-OPS-024 처럼 리다이렉트가 걷히면 그대로 되살아나므로 소스에서 지운다.)
+         로그인 정책 화면처럼 리다이렉트가 걷히면 그대로 되살아나므로 소스에서 지운다.)
       */
       toast('발송 요청을 접수했습니다. 전달 결과는 ‘문자 메시지 발송 관리’에서 확인하세요.', 'info');
       setIsDialogOpen(false);
@@ -338,7 +338,7 @@ export default function SmsHubClient({
                                 type="submit"
                                 disabled={isSending || sendMutation.isPending}
                                 aria-busy={(isSending || sendMutation.isPending) || undefined}
-                                // palette-frozen: bg-slate-900 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계, DEC-OPS-420)
+                                // palette-frozen: bg-slate-900 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
                                 className="flex-1 rounded-[var(--radius-hub-item)] bg-slate-900 text-white font-bold text-xs tracking-tight shadow-2xl hover:bg-primary transition-all gap-4 group"
                             >
                                 {isSending || sendMutation.isPending ? 'PROCESSING...' : (

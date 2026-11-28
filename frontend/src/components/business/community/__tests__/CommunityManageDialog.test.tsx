@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CommunityManageDialog } from '../CommunityManageDialog';
 
 /**
- * 🏘 커뮤니티 관리 다이얼로그 계약 (DEC-OPS-037, 감사 D07-01).
+ * 🏘 커뮤니티 관리 다이얼로그 계약 (감사 D07-01).
  *
  * 서버 DELETE 는 useYn='N' 논리 삭제라 화면 동사는 '폐쇄' 이고, 폐쇄된 커뮤니티는 '사용 안 함' 으로 남아
  * 다시 폐쇄할 수 없다(버튼 disabled). 등록은 useYn='Y' 를 싣고, 수정은 cmntySn 경로로 사용 여부까지 보낸다.
@@ -103,7 +103,7 @@ describe('CommunityManageDialog', () => {
     expect(mocks.deleteCommunity).not.toHaveBeenCalled();
   });
 
-  // 후보는 서버가 사용 중인 항목만 준다(DEC-OPS-280, TmplatInfoServiceTest). 화면은 후보와 편집 대상의 기존 값만 보인다.
+  // 후보는 서버가 사용 중인 항목만 준다(TmplatInfoServiceTest). 화면은 후보와 편집 대상의 기존 값만 보인다.
   it('새 선택은 활성 원장만 보이고 기존 비활성 선택은 정정할 때 유지할 수 있다', async () => {
     mocks.getTemplateOptions.mockResolvedValue({ available: true, templates: [{ tmpltId: 'ACTIVE', tmpltNm: '새 활성 템플릿' }] });
     renderDialog();
@@ -115,7 +115,7 @@ describe('CommunityManageDialog', () => {
     await waitFor(() => expect(mocks.updateCommunity).toHaveBeenCalledWith(11, expect.objectContaining({ tmpltId: 'TMPL01' })));
   });
 
-  // [DEC-OPS-280] 템플릿 기능이 없는 구성: 칸을 그리지 않고, 정정은 기존 값을 그대로 보낸다(서버는 같은 값이면 검증하지 않는다).
+  // 템플릿 기능이 없는 구성: 칸을 그리지 않고, 정정은 기존 값을 그대로 보낸다(서버는 같은 값이면 검증하지 않는다).
   it('템플릿 기능이 없으면 템플릿 칸이 없고 정정은 기존 값을 그대로 보낸다', async () => {
     mocks.getTemplateOptions.mockResolvedValue({ available: false, templates: [] });
     renderDialog();
@@ -149,7 +149,7 @@ describe('CommunityManageDialog', () => {
     expect(within(list).getByRole('button', { name: '폐쇄된 모임 회원 관리' })).toBeInTheDocument();
   });
 
-  // [2026-09-06 DEC-OPS-043] 행의 '회원 관리' 가 같은 다이얼로그 안에서 회원 패널로 바꿔 끼우고, 돌아오면 목록·폼이 복원된다.
+  // 행의 '회원 관리' 가 같은 다이얼로그 안에서 회원 패널로 바꿔 끼우고, 돌아오면 목록·폼이 복원된다.
   it('회원 관리 버튼은 그 커뮤니티의 회원 패널을 열고, 돌아오면 목록으로 복원된다', async () => {
     const user = userEvent.setup();
     renderDialog();

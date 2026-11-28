@@ -40,7 +40,7 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 원장 형식 2 의 정적 검사·coverage·codemap·live 대조(ADR-0029 L3a-2, DEC-OPS-317 U1·U3). */
+/** 원장 형식 2 의 정적 검사·coverage·codemap·live 대조(ADR-0029 L3a-2, ADR-0031 결정 2·3). */
 class TermLedgerValidatorTest {
 
     private static final StandardTerm USER_ID = new StandardTerm("사용자ID", "USER_ID", "ID V20");
@@ -154,7 +154,7 @@ class TermLedgerValidatorTest {
 
     @Test
     void anArchiveRowNeedsTheHumanAcknowledgementThatTheDumpKeepsPersonalLookingValues() {
-        // [DEC-OPS-321 U2] 덤프는 주민등록번호 모양(과잉 탐지)을 가리지 않는다 — 사람의 확인 없이는 plan 이 멈춘다.
+        // [U2] 덤프는 주민등록번호 모양(과잉 탐지)을 가리지 않는다 — 사람의 확인 없이는 plan 이 멈춘다.
         Entry missing = archiveRow("P1", "a", new Archive("2031-12-31")).build();
         Entry other = archiveRow("P2", "b", new Archive("2031-12-31", "yes")).build();
         Entry none = archiveRow("P3", "c", null).build();
@@ -334,7 +334,7 @@ class TermLedgerValidatorTest {
                 List.of("UNSUPPORTED_VALUE_TYPE"), "transform:ymd8")).note("이진 값은 멈춘다").build();
         Entry length = row("U4", "d").load(NONE).conformance(conformance(null,
                 List.of("LENGTH_EXCEEDED", "LENGTH_UNVERIFIED"), null)).note("쓰기 단계가 길이를 막는다").build();
-        // DEC-OPS-317 U3: 허용값을 확인하지 못한 코드 컬럼은 codemap 없이 사유로 확정한다.
+        // 허용값을 확인하지 못한 코드 컬럼은 codemap 없이 사유로 확정한다.
         Entry unverifiedNoted = row("U5", "e").term(STTS_CD).load(NONE).conformance(conformance(null,
                 List.of("ALLOWED_VALUES_UNVERIFIED"), null)).note("허용값 대사는 L4").build();
         Entry unverifiedMapped = row("U6", "f").term(USE_YN).load(new Load(null, null, "flags", List.of()))

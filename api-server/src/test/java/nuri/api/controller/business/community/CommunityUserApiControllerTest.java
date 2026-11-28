@@ -87,7 +87,7 @@ class CommunityUserApiControllerTest extends ControllerTestSupport {
                 .andExpect(status().isNotFound());
     }
 
-    /** [2026-09-06 DEC-OPS-043] 내 멤버십은 principal(esntlId) 축으로만 조회한다 — 경로에 다른 사용자를 지정할 수 없다. */
+    /** 내 멤버십은 principal(esntlId) 축으로만 조회한다 — 경로에 다른 사용자를 지정할 수 없다. */
     @Test
     @WithMockCustomUser(username = "user01", esntlId = "user01")
     @DisplayName("내 멤버십 상태 — principal 의 esntlId 로 조회한다")

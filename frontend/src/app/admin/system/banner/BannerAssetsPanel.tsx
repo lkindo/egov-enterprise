@@ -52,7 +52,7 @@ import {
 /*
   [2026-10-20] 배너 관리 패널 — 종전 BannerAdminClient(1,140줄)에서 배너의 조회·표·등록/수정 창·삭제를 그대로 옮겼다(동작 변경 없음).
   URL(탭·페이지)·페이지 크기·업무 목록 셸은 셸(BannerAdminClient)이 소유하고, 이 패널은 그 셸에 조립할 조각을 돌려준다.
-  쓰기 처리기와 그 권한 판정은 같은 파일에 둔다 — 쓰기 권한 표시 census 가 파일 단위로 읽는다(DEC-OPS-361).
+  쓰기 처리기와 그 권한 판정은 같은 파일에 둔다 — 쓰기 권한 표시 census 가 파일 단위로 읽는다.
 */
 
 export const bannerSchema = BannerDtoSchema.extend({

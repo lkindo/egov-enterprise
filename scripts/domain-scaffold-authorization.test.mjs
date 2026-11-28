@@ -30,7 +30,7 @@ function assertScaffold(source) {
   assert.doesNotMatch(source, /INSERT\s+INTO\s+tb_authrt_(?:grnt|user)_map|Set-Content[^\n]*(?:permission-catalog|authorization-policies)/i);
 }
 
-// [2026-10-24 DEC-OPS-382] 스캐폴드 산출물이 저장소의 엔티티 규칙과 기능 소유 레이아웃을 따른다.
+// 스캐폴드 산출물이 저장소의 엔티티 규칙과 기능 소유 레이아웃을 따른다.
 //   종전 템플릿은 class-level @Builder·@AllArgsConstructor(GH-ENTITY-LOMBOK-SOURCE 위반)와 repository/<d>
 //   (기능 소유 판정 밖)를 찍었다. 이 저장소에서 스캐폴드가 실제로 쓰인 적이 없어 드러나지 않았다.
 function assertScaffoldLayout(source) {

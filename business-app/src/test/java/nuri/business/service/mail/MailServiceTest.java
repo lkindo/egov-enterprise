@@ -500,7 +500,7 @@ class MailServiceTest {
     }
 
     /*
-     * [2026-09-05 DEC-OPS-035] 수신자 피커 공용화 — recipients(esntlId|emlAddr) 계약.
+     * 수신자 피커 공용화 — recipients(esntlId|emlAddr) 계약.
      */
     @Test
     @DisplayName("수신자 목록은 사용자(esntlId)를 서버가 이메일로 해석하고, 수신자마다 발송 이력 1건을 만든다")

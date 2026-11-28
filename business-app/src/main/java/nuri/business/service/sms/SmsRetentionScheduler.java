@@ -23,7 +23,7 @@ import nuri.foundation.core.util.ServiceTime;
  * SMS 발송 이력({@code tb_sms_info}·{@code tb_sms_rcptn}) 보존·파기 스케줄러.
  *
  * <p>[2026-11-21] 발송 이력에는 수신 번호(수신자 표의 기본 키)와 본문(최대 4000자)이 남는데, 지우거나 보존 기간으로
- * 파기하는 경로가 앱에 없었다. 읽은 알림 정리({@code NotificationRetentionScheduler}, DEC-OPS-038)와 같은 모양으로
+ * 파기하는 경로가 앱에 없었다. 읽은 알림 정리({@code NotificationRetentionScheduler})와 같은 모양으로
  * 파기 경로를 두되 <b>기본 비활성</b>({@code nuri.sms.retention.enabled=false})이다 — 보존 기간은 도입 기관이
  * 개인정보 처리방침으로 정할 값이다.
  *

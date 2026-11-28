@@ -35,7 +35,7 @@ import { StatsHubNavigationProvider } from './StatsHubParts';
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 탭 하나만 읽는다.
  *
  * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다(DEC-OPS-029 Q2). 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
+ * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
  * 빠뜨리면 이동 시 조용히 사라진다.
  */
 const HUB_PARAM_KEYS = ['tab'] as const;
@@ -412,7 +412,7 @@ export default function IntelligenceHubClient({
 
 /**
  * 통계 내비게이션. 탭이 곧 라우트이므로(각 항목이 서로 다른 URL 로 이동) role="tablist" 가 아니라 내비게이션 시맨틱 + aria-current 가
- * 정확한 표현이다(감사 P2 탭 시맨틱, DEC-OPS-361 의 '라우트 링크는 탭이 아니다').
+ * 정확한 표현이다(감사 P2 탭 시맨틱 — 라우트 링크는 탭이 아니다).
  */
 function StatsHubNavigation({ tabs, activeTab, onSelect }: {
   tabs: readonly { id: string; label: string; icon: LucideIcon }[];

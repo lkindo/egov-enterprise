@@ -54,7 +54,7 @@ import { PopupPreview } from './PopupPreview';
 /*
   [2026-10-20] 팝업 관리 패널 — 종전 BannerAdminClient(1,140줄)에서 팝업의 조회·표·등록/수정 창·삭제를 그대로 옮겼다(동작 변경 없음).
   더한 것은 편집 창의 사용자 화면 미리보기 하나다(PopupPreview — 사용자 화면과 같은 패널을 그린다).
-  쓰기 처리기와 그 권한 판정은 같은 파일에 둔다 — 쓰기 권한 표시 census 가 파일 단위로 읽는다(DEC-OPS-361).
+  쓰기 처리기와 그 권한 판정은 같은 파일에 둔다 — 쓰기 권한 표시 census 가 파일 단위로 읽는다.
 */
 
 const popupNumberSchema = (

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pickAllowedParams } from '../allowlist-params';
 
 /*
- * [2026-09-23 DEC-OPS-029 Q2 이행] 이 헬퍼가 닫는 것은 "모르는 이름" 하나가 아니다.
+ * 이 헬퍼가 닫는 것은 "모르는 이름" 하나가 아니다.
  * copy-all 캐리어가 통과시키던 세 축(미지·반복·인코딩)을 각각 대조군과 함께 고정한다.
  * 하나라도 풀리면 URL-state census 가 그 record 를 다시 `opaque` 로 분류한다.
  */

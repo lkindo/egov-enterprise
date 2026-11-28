@@ -123,7 +123,7 @@ export function fromDateInputValue(value: string | null | undefined): string {
 /**
  * 시각 → 표시 문자열 'yyyy-MM-dd HH:mm:ss'(한국 시각).
  *
- * [2026-09-15 DEC-OPS-100] 시스템 표준 날짜·시각 형식이다(formatRules.time.dateTimeDisplay). epoch 밀리초와
+ * 시스템 표준 날짜·시각 형식이다(formatRules.time.dateTimeDisplay). epoch 밀리초와
  * Date 를 받는다. 비었거나 0 이하(한 번도 받지 않은 조회의 dataUpdatedAt)·해석할 수 없는 값이면 `fallback` 이다 —
  * 없는 시각을 지어내지 않는다.
  */
@@ -146,7 +146,7 @@ const ZONE_DESIGNATOR = /(?:Z|[+-]\d{2}:?\d{2})$/i;
 /**
  * 서버 일시 문자열 → 한국 시각 표시 'yyyy-MM-dd HH:mm:ss'.
  *
- * 서버의 시각은 한국 표준시다(DEC-OPS-396). 시간대 표기가 없는 값은 이미 한국 시각이고, 순간 값(`Instant`)은 `Z` 가 붙어 오므로
+ * 서버의 시각은 한국 표준시다. 시간대 표기가 없는 값은 이미 한국 시각이고, 순간 값(`Instant`)은 `Z` 가 붙어 오므로
  * 그 표기를 따른다. 브라우저 시간대와 무관하다. 비었거나 해석할 수 없으면 `fallback` 이다.
  */
 export function toSeoulDisplayDateTime(value: string | null | undefined, fallback = '-'): string {

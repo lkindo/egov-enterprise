@@ -540,7 +540,7 @@ class JdbcAttachmentReferenceResolverTest {
 
     /**
      * 권한을 보지 않는 CMS 단언만 둔다. 관리 열람 권한(CMS_ADMIN_READ)에 기대는 단언은 콘텐츠 페이지 기능 소유라 그 기능과 함께 빠지는
-     * business-app 의 {@code CmsAttachmentAdminReadTest} 에 있다(T2 2026-10-23~, DEC-OPS-257 ①).
+     * business-app 의 {@code CmsAttachmentAdminReadTest} 에 있다(T2 2026-10-23~).
      */
     @Test
     @DisplayName("콘텐츠 페이지 이미지는 현재 게시본이 쓰면 공유 근거이고, 소유 근거·개인 귀속·열람 거부를 만들지 않는다(ADR-0039)")

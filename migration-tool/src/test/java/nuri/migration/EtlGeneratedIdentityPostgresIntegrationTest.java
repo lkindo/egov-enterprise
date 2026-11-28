@@ -131,7 +131,7 @@ class EtlGeneratedIdentityPostgresIntegrationTest {
     }
 
     /**
-     * [2026-10-13 DEC-OPS-309] TARGET_GENERATED 는 행마다 커밋하므로, chunk 의 모든 행을 먼저 변환한 뒤에 쓴다.
+     * TARGET_GENERATED 는 행마다 커밋하므로, chunk 의 모든 행을 먼저 변환한 뒤에 쓴다.
      * 둘째 행이 변환에 실패하면 이미 변환된 첫째 행도 쓰지 않는다. mapping 을 고쳐 재개하면 셋 다 적재된다.
      */
     @Test
@@ -235,7 +235,7 @@ class EtlGeneratedIdentityPostgresIntegrationTest {
                 TargetIdentityPolicy.PRESERVE,
                 List.of(component("CHILD_NO", IdentityValueType.SIGNED_INTEGER)),
                 List.of(component("child_id", IdentityValueType.SIGNED_INTEGER)),
-                // 시험 대상 child_id 는 시퀀스로 채번되지 않는다(DEC-OPS-306 none 선언).
+                // 시험 대상 child_id 는 시퀀스로 채번되지 않는다(identity.targetSequences 의 none 선언).
                 Map.of("child_id", IdentityStrategy.NO_SEQUENCE));
         CompositeForeignKey parentReference = new CompositeForeignKey(
                 fixture.parentSource(),

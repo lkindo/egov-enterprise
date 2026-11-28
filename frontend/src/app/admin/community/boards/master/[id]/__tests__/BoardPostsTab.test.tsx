@@ -50,7 +50,7 @@ const DETAIL = {
   upendFixPsbltyYn: 'Y', upendFixUplmtNocs: 5, upendFixBscDayCnt: 30,
 };
 const POSTS = [
-  // 서버가 게시 중이라고 판정한 글 — 종료일 값이 브라우저 기준으로 지났어도 화면은 게시 중으로 그린다(DEC-OPS-140).
+  // 서버가 게시 중이라고 판정한 글 — 종료일 값이 브라우저 기준으로 지났어도 화면은 게시 중으로 그린다.
   { pstSn: 7, bbsId: BBS_ID, pstTtl: '연차 안내', userNm: '홍길동', crtDt: '2026-10-01T09:00:00', pstBgngYmd: '20261001', pstEndYmd: '20200101', scrtYn: 'Y', useYn: 'Y', userId: 'u', pstCn: '', postingStatus: 'POSTING', version: 2, pinned: true, upendFixEndYmd: '20261130' },
   { pstSn: 8, bbsId: BBS_ID, pstTtl: '다음 달 공지', userNm: '김', crtDt: '2026-10-02T09:00:00', pstBgngYmd: '20261201', useYn: 'Y', userId: 'u', pstCn: '', postingStatus: 'SCHEDULED', version: 0, pinned: false },
 ];

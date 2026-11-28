@@ -131,7 +131,7 @@ public class AuthServiceImpl implements AuthService {
         
         // [정체성 경계] 인증 principal 의 이름(getName()==CustomUserDetails.getUsername()) 은 esntlId 이고,
         // 사용자가 입력한 로그인 ID 는 request.getUserId() 다. 둘은 서로 다른 식별자이므로 명시적으로 분리한다.
-        // 인증 제공자는 입력을 로그인 ID 로만 해석하므로(DEC-OPS-179), 인증을 통과한 입력은 곧 그 사용자의 로그인 ID 다 —
+        // 인증 제공자는 입력을 로그인 ID 로만 해석하므로, 인증을 통과한 입력은 곧 그 사용자의 로그인 ID 다 —
         // 위 정책 검사와 아래 OTP 조회가 같은 키를 본다.
         String esntlId = authentication.getName();   // User @Id · JWT subject · RefreshToken key
         String loginId = request.getUserId();        // TB_LOGIN_POLICY @Id
@@ -394,7 +394,7 @@ public class AuthServiceImpl implements AuthService {
      * 세션차수를 올려 같은 초에 발급된 토큰까지 끊고, 로그아웃 시각도 함께 남긴다(JwtTokenProvider).
      *
      * <p>종전에는 refresh token 행만 지워, 이미 받은 access token 은 로그아웃 뒤에도 만료(기본 1시간)까지 통과했다.
-     * 한 사용자는 세션이 하나(재발급 토큰 행이 사용자당 하나, DEC-OPS-158)이므로 그 사용자의 모든 access token 을 끊는다.
+     * 한 사용자는 세션이 하나(재발급 토큰 행이 사용자당 하나)이므로 그 사용자의 모든 access token 을 끊는다.
      * 차수 증가와 시각 기록은 로그아웃의 같은 트랜잭션에서 커밋한다. 시각은 토큰을 서명하는 이 애플리케이션의 시계로 남긴다 — DB 시계로 남기면 두 시계의 차이만큼 로그아웃 직후
      * 다시 받은 토큰까지 거부될 수 있다. 신원(쿠키의 재발급 토큰 또는 인증 주체)이 확인된 사용자에게만 기록한다.
      */

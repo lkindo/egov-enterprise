@@ -27,7 +27,7 @@ export const MIGRATION_PRODUCT_INPUTS = Object.freeze([
 ]);
 
 /**
- * 독립 이관 제품에 함께 싣는 문서(DEC-OPS-428). 생성 애플리케이션 프로젝트는 이관 도구를 싣지 않으므로(ADR-0062) 도구의 계약·복구 절차·
+ * 독립 이관 제품에 함께 싣는 문서. 생성 애플리케이션 프로젝트는 이관 도구를 싣지 않으므로(ADR-0062) 도구의 계약·복구 절차·
  * 방법론은 이 제품으로만 나간다. 생성 프로젝트에서 뺀 이관 문서(이관 제거 원장)는 여기 있어야 한다 — 계약이 대조한다.
  * 기관 도입 검토 가이드와 ADR-0018 은 생성 프로젝트에도 남지만, 이 제품의 승인 원장·실행 descriptor 절차라 함께 싣는다.
  */
@@ -165,7 +165,7 @@ export function generateMigrationProduct({ sourceRoot, outputRoot, dbBundle } = 
     + '이 제품을 내보낼 당시 원본 저장소의 HEAD 는 `migration-product-lock.json` 의 `durationProfileProvenance.producerCommit` 이다'
     + '(내보낼 때 커밋하지 않은 수정이 있었다면 그 SHA 로 재현되지 않는다).\n\n'
     + '원본 저장소에만 있는 문서·결정 기록·소스를 가리키던 링크는 글자만 남겼다. 수치와 실측은 원본 저장소 환경의 것이다.\n');
-  // 제품에 없는 대상을 가리키는 문서 링크를 글자로 남기고, 끊긴 링크가 남으면 내보내기를 멈춘다(DEC-OPS-428).
+  // 제품에 없는 대상을 가리키는 문서 링크를 글자로 남기고, 끊긴 링크가 남으면 내보내기를 멈춘다.
   projectGeneratedDocs(outputRoot);
   if (process.platform !== 'win32') { chmodSync(join(outputRoot, 'gradlew'), 0o755); chmodSync(join(outputRoot, '.githooks/pre-push'), 0o755); }
   return { outputRoot, scope };

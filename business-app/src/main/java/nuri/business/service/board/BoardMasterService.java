@@ -148,7 +148,7 @@ public class BoardMasterService extends BaseAbstractService {
     private EntityManager entityManager;
 
     /**
-     * 게시판 마스터 목록. 검색어는 게시판명에 건다(DEC-OPS-332 — 검색 축은 게시판명 하나다). 사용 여부는 비우면 전체, Y·N 이면
+     * 게시판 마스터 목록. 검색어는 게시판명에 건다(검색 축은 게시판명 하나다). 사용 여부는 비우면 전체, Y·N 이면
      * 그 상태만이고 그 밖의 값은 400 이다(ADR-0040 §5.2 — 잘못된 조건으로 조용히 전체를 주지 않는다, ADR-0036).
      */
     public Page<BoardMasterDto> getBoardMasterList(String searchKeyword, @Nullable String useYn, @NonNull Pageable pageable) {

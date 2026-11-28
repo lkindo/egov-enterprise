@@ -76,7 +76,7 @@ public class UserApiController {
     }
 
 
-    // [2026-09-25 DIP D1] 공개 가입을 두지 않는다(DEC-OPS-069 — 관리자 프로비저닝만). 이 경로는 미인증 요청을
+    // [2026-09-25 DIP D1] 공개 가입을 두지 않는다(관리자 프로비저닝만). 이 경로는 미인증 요청을
     //   받아 즉시 활성 계정을 만들고 있었다. 제거 대신 사용자 등록 권한(USER_CREATE)에 결속한다 — 역할을 USER 로
     //   고정하는 계약(SignupContractLinterTest)은 그대로 유효하다.
     @Operation(summary = "일반 사용자 계정 생성(관리자)", description = "일반 사용자(USER) 계정을 생성합니다. "

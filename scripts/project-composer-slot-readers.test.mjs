@@ -11,7 +11,7 @@ import {
 import { SLOT_CONSUMER_KINDS, SLOT_REGISTRY_CONSUMERS } from './slot-registry.mjs';
 
 /*
- * 슬롯 기여를 값으로 읽는 다른 기능 계산(GAP-COMPOSE-001, DEC-OPS-353). 합성 트리로 판정 규칙을, 실제 저장소로 결과를 고정한다.
+ * 슬롯 기여를 값으로 읽는 다른 기능 계산(GAP-COMPOSE-001). 합성 트리로 판정 규칙을, 실제 저장소로 결과를 고정한다.
  * 소비자의 종류(shell·value)와 값 소비자가 읽는 기여는 SLOT_CONSUMER_KINDS 에 선언하고, 여기서는 그 선언을 소스와 대조하는 규칙을 본다.
  * 분류 대조(registrationOnly 금지·덮는 연동 요구)는 project-composer-catalog.test.mjs 가 본다.
  */

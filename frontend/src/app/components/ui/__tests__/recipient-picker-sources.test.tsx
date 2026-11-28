@@ -149,7 +149,7 @@ if (addressBookInProjection) {
       const required = [...new Set(called.map((row) => row.permission))];
       expect(required).toEqual(['ADBK_READ']);
       expect((state.actual as Registry).flat().map((entry) => entry.visibleWhen)).toEqual([{ permissions: required }]);
-      // 기본 그룹은 모두 이 권한을 가져 화면이 바뀌지 않는다(DEC-OPS-268). 기본 그룹에서 빠지면 이 노출 결정을 다시 본다.
+      // 기본 그룹은 모두 이 권한을 가져 화면이 바뀌지 않는다. 기본 그룹에서 빠지면 이 노출 결정을 다시 본다.
       const catalog = readConfig('config/governance/permission-catalog.json') as { permissions: Array<{ code: string; defaultGroups: string[] }> };
       expect(catalog.permissions.find((row) => row.code === 'ADBK_READ')?.defaultGroups).toEqual(['ROLE_ADMIN', 'ROLE_SYSTEM', 'ROLE_USER']);
     });

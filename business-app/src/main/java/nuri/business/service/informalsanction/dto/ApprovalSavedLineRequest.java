@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 import java.util.List;
 
 /**
- * 나의 결재선 저장 요청(2026-10-16 결재 동선 개선 D2, DEC-OPS-328).
+ * 나의 결재선 저장 요청(2026-10-16 결재 동선 개선 D2).
  *
  * <p>이름 길이는 {@code tb_ifml_atrz_indv_apln.apln_nm}(결재선명 명V200)의 미러다. 결재선은 상신과 같은 단계 모양을 쓰며,
  * 결재자가 없는 단계는 받지 않는다. 결재자 자격(본인 아님·사용 중·결재 권한)은 서비스가 저장할 때 판정한다.

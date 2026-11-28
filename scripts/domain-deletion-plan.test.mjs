@@ -26,7 +26,7 @@ const APP = 'business-app/src/main/java/nuri/business';
  * 기능 파일과 고른 기능의 업무 앱 생산 소스만 둔 임시 트리. 화면·권한 원장이 없어 카탈로그는 적재되지 않는다.
  * 기능 파일(매니페스트 v2)은 `modules` 가 주어지면 그 기능의 파일만(생성물처럼 — 생성기는 config/modules 를 구성으로 투영한다,
  * 11단계 C3), 아니면 원본 것을 모두 둔다(원본 트리·이미 지운 트리). 기능 집합은 기능 파일이 정한다. `edit` 로 기능 파일을 고친다.
- * `api` 면 api-server 생산 소스도 둔다 — api-server 디렉터리 소유 간선(DEC-OPS-280)도 카탈로그 없이 계산된다.
+ * `api` 면 api-server 생산 소스도 둔다 — api-server 디렉터리 소유 간선도 카탈로그 없이 계산된다.
  */
 function treeWith({ domains, modules, api = false, edit = () => {} }) {
   const root = mkdtempSync(join(tmpdir(), 'domain-deletion-'));
@@ -51,7 +51,7 @@ const synthetic = capabilities => ({ capabilities: Object.entries(capabilities).
 // 단독 삭제마다 함께 지워지는 도메인. 바뀌면 delete-domain 이 지우는 범위가 바뀐 것이다.
 const SINGLE_DELETIONS = {
   addressbook: ['addressbook'],
-  // 커뮤니티 사용자 API(게시판 목록)는 게시판 타입을 참조한다 — api-server 디렉터리 소유 간선(DEC-OPS-280).
+  // 커뮤니티 사용자 API(게시판 목록)는 게시판 타입을 참조한다 — api-server 디렉터리 소유 간선.
   //   실시간 대시보드는 게시판을 포트로 읽는다(Phase 2 9단계) — 게시판을 지워도 남는다.
   board: ['board', 'comment', 'community', 'scrap'],
   comment: ['board', 'comment', 'community', 'scrap'],
@@ -61,7 +61,7 @@ const SINGLE_DELETIONS = {
   dashboard: ['dashboard'],
   event: ['event'],
   help: ['help'],
-  // 포상은 결재를 요구하지만(포상의 결재 참조) 결재는 포상을 요구하지 않는다(DEC-OPS-272). 행사는 결재와 무관하다(DEC-OPS-273).
+  // 포상은 결재를 요구하지만(포상의 결재 참조) 결재는 포상을 요구하지 않는다. 행사는 결재와 무관하다.
   informalsanction: ['informalsanction', 'reward'],
   mail: ['mail'],
   memoreport: ['memoreport'],
@@ -72,13 +72,13 @@ const SINGLE_DELETIONS = {
   report: ['report'],
   reward: ['reward'],
   schedule: ['schedule'],
-  // 스크랩은 게시판을 요구하지만 게시판은 스크랩 없이 선다(DEC-OPS-272).
+  // 스크랩은 게시판을 요구하지만 게시판은 스크랩 없이 선다.
   scrap: ['scrap'],
-  // 시연 화면은 프런트 전용 기능이라 지울 백엔드가 없다(DEC-OPS-273). 화면은 pack 단위로만 지운다.
+  // 시연 화면은 프런트 전용 기능이라 지울 백엔드가 없다. 화면은 pack 단위로만 지운다.
   showcase: ['showcase'],
   sms: ['sms'],
   survey: ['survey'],
-  // 템플릿 배정 구현은 템플릿 기능의 서비스이고 커뮤니티는 그 포트를 선택 주입으로 받는다(DEC-OPS-280). 템플릿을 지워도 커뮤니티는 선다.
+  // 템플릿 배정 구현은 템플릿 기능의 서비스이고 커뮤니티는 그 포트를 선택 주입으로 받는다. 템플릿을 지워도 커뮤니티는 선다.
   template: ['template'],
 };
 
@@ -125,7 +125,7 @@ test('the tree judgement yields exactly the catalog edges that deletion follows'
     .map(row => `${capability.id}>${row.domain} ${row.kind} ${row.userReason}`)))].sort();
   const tree = treeDeletionCatalog(ROOT);
   // 실제 표에 있는 세 종류 — 묶음(게시판↔댓글), 업무 앱 Java 참조(스크랩→게시판), api-server 디렉터리 소유 기능의 Java 참조
-  // (커뮤니티→게시판, DEC-OPS-280). 다른 기능 디렉터리의 지원 파일 간선은 실례가 없어 아래 합성 트리로 본다. 묶음 requiresDomains 의
+  // (커뮤니티→게시판). 다른 기능 디렉터리의 지원 파일 간선은 실례가 없어 아래 합성 트리로 본다. 묶음 requiresDomains 의
   //   실례였던 대시보드 묶음은 업무 홈 이행에서 걷었다(Phase 2 9단계).
   for (const pair of ['board>comment manifest', 'scrap>board java', 'community>board java']) {
     assert.ok(edges(catalog.capabilities).some(row => row.startsWith(`${pair} `)), pair);
@@ -138,7 +138,7 @@ test('the tree judgement yields exactly the catalog edges that deletion follows'
   }
 });
 
-// 다른 기능 디렉터리에 있는 지원 파일은 그 기능을 요구한다. 실례(커뮤니티가 쓰던 템플릿 배정 구현)는 DEC-OPS-280 에서 포트로
+// 다른 기능 디렉터리에 있는 지원 파일은 그 기능을 요구한다. 실례(커뮤니티가 쓰던 템플릿 배정 구현)는 포트로
 // 바뀌어 사라졌으므로 합성 선언으로 규칙을 본다 — 실례만 바꾸고 단언을 지우면 이 간선 규칙의 red 가 사라진다.
 test('a support file declared in another feature directory makes its consumer require that feature', () => {
   // 판정은 기능 파일(매니페스트 v2)의 지원 파일 선언을 읽는다. 함께 지울 Java(planDomainJavaFiles)도 같은 선언을 쓴다(11단계 C3).

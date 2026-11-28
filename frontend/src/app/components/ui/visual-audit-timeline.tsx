@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 
 export interface AuditLog {
   id: string;
-  // [2026-09-15 DEC-OPS-100] 동작과 중요도는 저장된 판정이 있을 때만 싣는다. 키워드 추측을 넣지 않는다.
+  // 동작과 중요도는 저장된 판정이 있을 때만 싣는다. 키워드 추측을 넣지 않는다.
   action?: 'CREATE' | 'UPDATE' | 'DELETE' | 'RESTORE';
   entityName: string;
   performedBy: string;

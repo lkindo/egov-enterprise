@@ -204,7 +204,7 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     @DisplayName("담당자 재지정은 인가 후 서비스가 거절한 누락 버전을 400으로 응답한다")
     @WithMockCustomUser(username = "registrar", esntlId = "USR_REGISTRAR")
     void reassignDeptJob_missingVersion_BadRequest() throws Exception {
-        // DEC-OPS-359 keeps authorization before a missing-version error, so null reaches the service.
+        // The service checks authorization before rejecting a missing version, so null reaches the service.
         doThrow(new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE))
                 .when(deptJobService).reassignDeptJob(1L, "USR_NEW", null);
 

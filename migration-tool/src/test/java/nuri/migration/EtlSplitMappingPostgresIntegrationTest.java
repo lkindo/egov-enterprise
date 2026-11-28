@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * [ADR-0029 L3c, DEC-OPS-319] 한 소스 표를 두 대상으로 나눈 매핑을 실제 PostgreSQL 에서 적재·재개한다. keymap 은 소스 단위로
+ * [ADR-0029 L3c] 한 소스 표를 두 대상으로 나눈 매핑을 실제 PostgreSQL 에서 적재·재개한다. keymap 은 소스 단위로
  * 소유 매핑 하나가 만들고, 확장 매핑은 자기 소스를 fkRef 로 가리켜 같은 대리키를 쓴다. checkpoint 는 매핑마다 따로 남는다.
  */
 @Testcontainers

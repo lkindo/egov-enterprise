@@ -23,7 +23,7 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * 원본 키를 그대로 쓴 대상 컬럼의 시퀀스를 적재 뒤에 앞으로 맞춘다(DEC-OPS-306).
+ * 원본 키를 그대로 쓴 대상 컬럼의 시퀀스를 적재 뒤에 앞으로 맞춘다.
  *
  * <p>{@code preserve} 나 직접 컬럼 매핑으로 원본 키를 넣으면 대상 PK 의 identity·serial·{@code nextval} 기본값
  * 시퀀스는 그대로 1 에 머문다. 그대로 두면 온라인 앱의 첫 INSERT 가 이미 이관한 키와 충돌한다. 그래서 적재 계약
@@ -117,7 +117,7 @@ public final class TargetSequenceSynchronizer {
         List<Target> planned = new ArrayList<>();
         for (TableMapping table : tables) {
             IdentityStrategy identity = table.identity();
-            // [DEC-OPS-306 · 사용자 Q9] remap 도 대상 키 값을 mapping 이 넣는다 — 시퀀스 판정은 preserve 와 같다.
+            // [ADR-0029 결정 11, Q9] remap 도 대상 키 값을 mapping 이 넣는다 — 시퀀스 판정은 preserve 와 같다.
             boolean keyed = identity != null && (identity.policy() == TargetIdentityPolicy.PRESERVE
                     || identity.policy() == TargetIdentityPolicy.REMAP);
             Set<String> integerKeys = keyed ? integerKeyColumns(identity) : Set.of();

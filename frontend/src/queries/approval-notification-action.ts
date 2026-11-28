@@ -9,7 +9,7 @@ import { approvalKeys, approvalQueryOptions } from './approval-query-options';
  * 알림 카드에서 바로 승인(2026-10-16 결재 동선 개선). 결재 기능 소유이고, 기여(src/extensions/informalsanction/notification-actions.ts)는
  * 이 두 이름만 가리킨다. 잠금·상태 문구·토스트·되돌리기 단추는 호스트(머리글 알림 드로어)가 한다 — 여기서는 판정과 보내기만 한다.
  *
- * <p>결재함의 단건 승인과 같은 의미다(DEC-OPS-218 ②). 확인 대화상자 없이 결재함과 같은 되돌리기 대기열(approval-undo-queue)에 올리고
+ * <p>결재함의 단건 승인과 같은 의미다. 확인 대화상자 없이 결재함과 같은 되돌리기 대기열(approval-undo-queue)에 올리고
  * 10초 안에 되돌리지 않으면 서버로 보낸다. 대기열이 같으므로 결재함을 열어 두었으면 그쪽 '처리 예정' 에도 보이고 되돌릴 수 있다.
  *
  * <p>알림은 지난 사실이다 — 누른 순간 문서 상세를 서버에서 다시 읽어 지금 버전과 '지금 내 차례인가'(서버 힌트 canApprove: 진행 중·

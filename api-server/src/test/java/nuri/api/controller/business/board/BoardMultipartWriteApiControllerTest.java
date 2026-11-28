@@ -23,7 +23,7 @@ import nuri.business.support.ControllerTestSupport;
 /**
  * 첨부를 함께 올리는 게시글 등록·수정(multipart) 계약.
  *
- * <p>[2026-09-06 DEC-OPS-044] 종전 {@code BbsApiControllerTest} 를 대체한다. 그 컨트롤러의 목록·상세·삭제
+ * <p>종전 {@code BbsApiControllerTest} 를 대체한다. 그 컨트롤러의 목록·상세·삭제
  * 3본은 {@code /api/v1/boards} 와 같은 서비스 메서드를 부르는 순수 복제였고 소비자가 0건이라 제거했으므로
  * 해당 테스트도 함께 사라졌다. 남은 것은 <b>첨부를 붙일 수 있는 유일한 쓰기 경로</b>인 multipart 2본이며,
  * 이 테스트가 그 경로가 {@code /api/v1/boards} 네임스페이스에 있고 JSON 쓰기와 공존함을 고정한다.

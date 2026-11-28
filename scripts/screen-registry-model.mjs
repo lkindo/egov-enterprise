@@ -216,7 +216,7 @@ export function buildScreenFrame(root = repoRoot, { ledger: ledgerOverride, upst
       labelSource: menuLabel ? 'menu' : ledgerLabel ? 'route-ledger' : null,
       shellAccess: row.shellAccess,
       dynamic: route.split('/').some(segment => DYNAMIC_SEGMENT.test(segment)),
-      // [2026-10-24 DEC-OPS-382] 라우트 원장이 시연(status demo)으로 판정한 화면. 목록에는 남겨 기존 메뉴의 경로 해석을 지키고,
+      // 라우트 원장이 시연(status demo)으로 판정한 화면. 목록에는 남겨 기존 메뉴의 경로 해석을 지키고,
       //   메뉴 연결 선택지·화면 관리 목록·권한 묶음이 여는 화면에서는 뺀다.
       demo: statusRow.status === 'demo',
       entry: { permissions: required.map(code => known(code, `page permissions of ${entryKey}`)), mode },
@@ -405,7 +405,7 @@ export function buildPermissionBundles(ledger, { screens, catalogCodes, findRepl
       throw new Error(`Permission bundles ${signatures.get(signature)} and ${bundle.id} grant the same permissions`);
     }
     signatures.set(signature, bundle.id);
-    // 시연 화면은 묶음이 '여는' 화면으로 세지 않는다(DEC-OPS-382) — 묶음을 더해도 업무 화면이 열린다고 말하지 않게.
+    // 시연 화면은 묶음이 '여는' 화면으로 세지 않는다 — 묶음을 더해도 업무 화면이 열린다고 말하지 않게.
     const live = screens.filter(screen => !screen.demo);
     const opened = live.filter(screen => grantsScreenEntry(granted, screen.entry)).map(screen => screen.route).sort(byCodePoint);
     const related = live.filter(screen => relatesToOpenScreen(granted, screen)).map(screen => screen.route).sort(byCodePoint);

@@ -129,7 +129,7 @@ test('every generator failure point becomes a labelled blocker before Docker sta
   assert.deepEqual(codes(deep), ['JAVA_PROJECTION']);
   assert.equal(deep.blockers[0].message, `Missing domain support file: ${supportFile}`);
 
-  // 요구가 빠지면 선택한 기능의 API·화면이 연쇄로 지워진다. 생존 검사가 지워질 파일을 밝힌다(커뮤니티 → 게시판, DEC-OPS-280).
+  // 요구가 빠지면 선택한 기능의 API·화면이 연쇄로 지워진다. 생존 검사가 지워질 파일을 밝힌다(커뮤니티 → 게시판).
   const broken = structuredClone(catalog);
   const community = broken.capabilities.find(row => row.id === 'community');
   assert.ok(community.requires.some(edge => edge.domain === 'board'), 'community -> board must exist');

@@ -297,7 +297,7 @@ class BoardCommunityAccessTest {
             verify(boardRepository, never()).findById(any());
         }
 
-        /** [2026-09-14 DEC-OPS-092] 첨부를 싣는 수정 경로에만 이 경계가 빠져 있었다. 파일 I/O 전에 막아야 한다. */
+        /** 첨부를 싣는 수정 경로에만 이 경계가 빠져 있었다. 파일 I/O 전에 막아야 한다. */
         @Test
         @DisplayName("첨부를 싣는 수정도 같은 경계다 — 파일을 만들거나 바꾸기 전에 거부한다")
         void multipartUpdateDenied() {
@@ -351,7 +351,7 @@ class BoardCommunityAccessTest {
         }
 
         /**
-         * [2026-09-14 DEC-OPS-092] 가드는 URL 의 게시판 ID 로 판정한다. 글을 번호로만 읽으면 커뮤니티 게시판의 글을
+         * 가드는 URL 의 게시판 ID 로 판정한다. 글을 번호로만 읽으면 커뮤니티 게시판의 글을
          * 일반 게시판 ID 로 요청해 가드를 건너뛸 수 있었다. 여기서는 작성자 본인이라 소유권 검사가 통과하므로,
          * 게시판 대조가 없으면 세 요청 모두 성공한다.
          */

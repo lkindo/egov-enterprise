@@ -57,7 +57,7 @@ import { canPermission } from '@/lib/auth/permissions';
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 페이지 하나만 읽는다.
  *
  * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다(DEC-OPS-029 Q2). 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
+ * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
  * 빠뜨리면 이동 시 조용히 사라진다.
  */
 const LIST_PARAM_KEYS = ['page'] as const;
@@ -71,7 +71,7 @@ const smsValidationLabels: Record<string, string> = {
 /**
  * 작성 다이얼로그의 폼 스키마. 공유 `smsSchema` 는 수신 번호 1건 필수 축(다른 화면)을 그대로 두고,
  * 이 화면만 **수신 번호 직접 입력 또는 수신자 찾기(사용자, 주소록 기능과 주소록 조회 권한이 있으면 주소록 포함)** 중 하나면 되도록 번호를 선택 항목으로
- * 낮춘다(2026-09-05 DEC-OPS-035). "둘 다 없음" 은 제출 핸들러가 수신 번호 필드 오류로 드러낸다.
+ * 낮춘다. "둘 다 없음" 은 제출 핸들러가 수신 번호 필드 오류로 드러낸다.
  */
 const smsComposeSchema = smsSchema.extend({
   rcptnTelno: z.string().trim().pipe(smsRecipientNumberSchema.or(z.literal(''))),
@@ -282,7 +282,7 @@ export default function SmsAdminClient({
       // 백엔드 SmsDto 는 최상위 rcptnTelno 를 받지 않는다 — 수신자는 recipients 배열로 전달해야
       // SmsService 가 수신자 행을 만들고 비동기 발송을 기동한다. 종전에는 top-level 로 보내
       // ignoreUnknown 에 의해 조용히 버려졌고, 수신자 0명인 발송 이력만 남았다.
-      // [2026-09-05 DEC-OPS-035] 사용자 수신자는 esntlId 만 싣고 서버가 휴대전화 번호를 해석한다.
+      // 사용자 수신자는 esntlId 만 싣고 서버가 휴대전화 번호를 해석한다.
       await smsAdminService.sendSms({
         sndngTelno: values.sndngTelno,
         sndngCn: values.sndngCn,

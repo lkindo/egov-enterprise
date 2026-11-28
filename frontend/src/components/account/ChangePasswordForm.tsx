@@ -50,7 +50,7 @@ interface ChangePasswordFormProps {
  * 본인 비밀번호 변경.
  *
  * <p>[2026-09-08] 서버는 `PUT /api/v1/users/me/password` 와 `userService.changePassword` 를 갖췄는데
- * <b>호출부가 0건</b>이었다(operation-consumer-census 축 2 실측). DEC-OPS-032 가 관리자 초기화만
+ * <b>호출부가 0건</b>이었다(operation-consumer-census 축 2 실측). 2026-09-05 결정이 관리자 초기화만
  * 열면서 "로그인 화면에 비밀번호 찾기는 두지 않는다(엔터프라이즈 정책)" 를 명시했는데, 조사해 보니
  * <b>본인이 자기 비밀번호를 바꾸는 경로도 없었다</b> — 정책 선택이 아니라 누락이었고, 사용자는
  * 관리자에게 초기화를 부탁하는 길밖에 없었다.

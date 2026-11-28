@@ -63,7 +63,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 /**
- * 결재 기안 서버 임시저장 계약(2026-10-03 결재 동선 개선 D3, DEC-OPS-219).
+ * 결재 기안 서버 임시저장 계약(2026-10-03 결재 동선 개선 D3).
  *
  * <p>본인만 다루고(남의 번호는 404), 형식만 보고 저장하며(자격은 다시 열 때 판정), 1인 20건 상한을 사용자 행을 잠근 뒤
  * 세고, 상신은 번호·기안자·버전이 맞는 임시저장을 먼저 지운 뒤 같은 트랜잭션에서 올린다.

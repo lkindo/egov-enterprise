@@ -4,7 +4,7 @@ import type { components } from '@/types/generated-api';
  * 약식결재(비정형 결재) 도메인 어휘.
  *
  * <p>[2026-09-07] 종전에는 이 어휘가 `IsmAdminService.ts` 안에 살았고 결재 도메인이 그 파일에서
- * 재수출했다. 그 서비스 클래스는 `/admin/system/ism` 화면을 위해 존재했는데, DEC-OPS-040 이
+ * 재수출했다. 그 서비스 클래스는 `/admin/system/ism` 화면을 위해 존재했는데,
  * 그 화면을 `/approvals` 로 통합하며 `IsmClient` 를 삭제하자 <b>7메서드가 통째로 죽었다</b>
  * (유일한 소비자가 자기 단위 테스트 — operation-consumer-census 축 2 실측).
  * 죽은 클래스를 걷으면서 살아 있는 어휘만 실제 소비자(결재 도메인) 옆으로 옮긴다.

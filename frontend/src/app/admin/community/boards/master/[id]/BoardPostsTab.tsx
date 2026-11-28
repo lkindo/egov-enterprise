@@ -101,10 +101,10 @@ const filterKey = (filter: AppliedFilter) =>
  * 수, 유효 고정 수, 변경 이력, Q&A 해결 상태 열·조건, 글마다 댓글 관리 바로가기를 더했다.
  *
  * 조회 대행 권한(BOARD_READ_ALL)이 있을 때만 이 탭이 보인다. 그 권한이면 서버가 사용 안 함 게시판과 예약·게시 종료 글까지 연다(결정 1).
- * 게시 상태·상단 고정·해결 상태는 서버 값(postingStatus·pinned·qnaSttsCd)을 그대로 그리고 날짜로 다시 계산하지 않는다(DEC-OPS-140).
+ * 게시 상태·상단 고정·해결 상태는 서버 값(postingStatus·pinned·qnaSttsCd)을 그대로 그리고 날짜로 다시 계산하지 않는다.
  * 조회 조건은 `조회`·Enter 로만 적용하고(G2) URL 밖 상태다(결정 2 — 운영 화면의 URL 키는 탭뿐이다). 쪽은 1 기반 page·size 다(ADR-0036).
  *
- * 쓰기 단추는 그 동작의 기능 권한으로 보인다(DEC-OPS-185) — 일정 바꾸기·종료일 일괄 처리는 게시글 전체 수정 권한(BOARD_UPDATE_ALL),
+ * 쓰기 단추는 그 동작의 기능 권한으로 보인다 — 일정 바꾸기·종료일 일괄 처리는 게시글 전체 수정 권한(BOARD_UPDATE_ALL),
  * 상단 고정·해제는 게시글 상단 고정 권한(BOARD_PIN)이 있어야 하고, 공지·FAQ 지정 게시판이면 그 편집 권한(서버가 계산한
  * requiredEditPermissions)도 모두 있어야 한다. 두 동작은 권한이 달라 단추·대화상자·요청을 나눈다(D-12, H3). 서버가 같은 규칙으로 최종
  * 판정한다.
@@ -315,7 +315,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
       className: 'tabular-nums',
     },
     {
-      // 서버가 지금 고정 중이라고 판정한 글만 고정이다 — 종료일이 지난 옛 고정은 서버가 싣지 않는다(DEC-OPS-140).
+      // 서버가 지금 고정 중이라고 판정한 글만 고정이다 — 종료일이 지난 옛 고정은 서버가 싣지 않는다.
       header: '상단 고정',
       accessor: (post) => (post.pinned === true ? `고정 · ~${toDisplayYmd(post.upendFixEndYmd, '종료일 모름')}` : '—'),
       className: 'tabular-nums whitespace-nowrap',

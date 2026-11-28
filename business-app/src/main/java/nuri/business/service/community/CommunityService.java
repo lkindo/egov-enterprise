@@ -48,14 +48,14 @@ public class CommunityService {
     private final CommunityUserRepository communityUserRepository;
     private final JPAQueryFactory queryFactory;
     /**
-     * [2026-09-06 DEC-OPS-043] 회원 목록의 이름 해석용 — app→core 결합 +1(community → user).
+     * 회원 목록의 이름 해석용 — app→core 결합 +1(community → user).
      * {@code tb_cmnty_user_map.user_id} 는 esntlId 라 화면이 이름을 알 수 없고, 사용자 검색 응답은 개인정보를
-     * 의도적으로 빼므로 해석은 코어 사용자 도메인만 할 수 있다(DEC-OPS-035 와 같은 이유). 이름만 싣고 연락처는
+     * 의도적으로 빼므로 해석은 코어 사용자 도메인만 할 수 있다. 이름만 싣고 연락처는
      * 내보내지 않는다(H3).
      */
     private final UserRepository userRepository;
     /**
-     * [DEC-OPS-280] 템플릿은 커뮤니티의 선택 연동이다. 템플릿 기능이 빠진 구성에는 구현이 없으므로 선택 주입으로 받고,
+     * 템플릿은 커뮤니티의 선택 연동이다. 템플릿 기능이 빠진 구성에는 구현이 없으므로 선택 주입으로 받고,
      * 구현이 없으면 새 템플릿 지정을 거부한다(fail-closed). 기존 값을 그대로 두는 수정과 템플릿 없음은 구현 없이 통과한다.
      */
     private final org.springframework.beans.factory.ObjectProvider<nuri.foundation.core.template.TemplateAssignmentPolicy> templateAssignmentPolicy;
@@ -208,7 +208,7 @@ public class CommunityService {
                 .useYn("Y")
                 .build();
         Community saved = Objects.requireNonNull(communityRepository.save(Objects.requireNonNull(community)));
-        // [GAP-CMTY-001, DEC-OPS-416] 개설자는 그 커뮤니티의 첫 운영자다 — 승인 회원(P)이면서 mngrYn='Y' 로 등록한다.
+        // [GAP-CMTY-001] 개설자는 그 커뮤니티의 첫 운영자다 — 승인 회원(P)이면서 mngrYn='Y' 로 등록한다.
         //   신원 축은 esntlId(tb_cmnty_user_map.user_id → tb_user_info.esntl_id)다.
         SecurityUtil.getCurrentEsntlId().ifPresent(creator -> communityUserRepository.save(CommunityUser.builder()
                 .id(new CommunityUserId(saved.getCmntySn(), creator))
@@ -277,7 +277,7 @@ public class CommunityService {
     }
 
     /**
-     * 관리 창의 템플릿 후보(DEC-OPS-280). 템플릿 기능이 없으면 {@code available=false} 와 빈 목록이다 — 화면은 템플릿 칸을
+     * 관리 창의 템플릿 후보. 템플릿 기능이 없으면 {@code available=false} 와 빈 목록이다 — 화면은 템플릿 칸을
      * 그리지 않는다. 후보는 템플릿 기능이 템플릿 조회 권한을 다시 확인해 준다(종전 관리 창과 같은 주체만 본다).
      */
     public CommunityTemplateOptionsDto getTemplateOptions() {
@@ -383,9 +383,9 @@ public class CommunityService {
                 new nuri.foundation.core.event.NotificationRequestedEvent(receiver, title, content, link));
     }
 
-    // ─── 멤버십 전이 (2026-09-06 DEC-OPS-043, 2026-09-25 DEC-OPS-131, GAP-CMTY-001) ─────────────────────
+    // ─── 멤버십 전이 (GAP-CMTY-001) ─────────────────────
     //   신청(A) → 승인(P) 또는 반려(행 삭제), 회원(P) → 탈퇴(W), 탈퇴(W) → 재신청(A).
-    //   승인·반려·강제 탈퇴는 명시 operation 권한 보유자 또는 그 커뮤니티의 운영자가 한다(GAP-CMTY-001, DEC-OPS-416).
+    //   승인·반려·강제 탈퇴는 명시 operation 권한 보유자 또는 그 커뮤니티의 운영자가 한다(GAP-CMTY-001).
     //   운영자 = 사용 중·정식 등록 커뮤니티의 승인 회원(P)이면서 mngrYn='Y'. 운영 범위는 그 커뮤니티 하나다 —
     //   다른 커뮤니티의 운영자·신청(A)·탈퇴(W)·일반 회원은 403 이다. 운영자가 없어지는 변경(마지막 운영자의 탈퇴·해제)은
     //   관리자(COMMUNITY_UPDATE_ALL)만 한다.
@@ -457,7 +457,7 @@ public class CommunityService {
         member.withdraw(today());
     }
 
-    // ─── 커뮤니티 운영자(GAP-CMTY-001, DEC-OPS-416) ────────────────────────────────────────────────
+    // ─── 커뮤니티 운영자(GAP-CMTY-001) ────────────────────────────────────────────────
 
     /**
      * 운영자 회원·가입 신청 목록 — 그 커뮤니티의 운영자 또는 {@code COMMUNITY_READ_ALL} 보유자. 이름만 싣고 연락처는 싣지 않는다.

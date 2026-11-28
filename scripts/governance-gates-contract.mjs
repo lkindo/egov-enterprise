@@ -270,7 +270,7 @@ function yamlScalar(value) {
   return trimmed === '' ? null : trimmed;
 }
 
-// 이관 스코프가 전용 잡으로 갈라지면서 잡 이름을 받는다(DEC-OPS-104). 기본값은 종전 잡이다.
+// 이관 스코프가 전용 잡으로 갈라지면서 잡 이름을 받는다. 기본값은 종전 잡이다.
 export function parseMutationScopeMatrix(source, jobName = 'mutation-scope') {
   const lines = source.split(/\r?\n/);
   const jobStart = lines.findIndex((line) => new RegExp(`^  ${jobName}:\\s*$`).test(line));
@@ -336,7 +336,7 @@ export function validateCriticalMutationTargets(scopes) {
       'nuri.business.security.iam.EgovAuthenticationProvider',
       'nuri.business.security.filter.RateLimitFilter',
     ],
-    // [2026-10-19 DEC-OPS-366] 설문 결과는 설문 범위로 옮겼다. 사용자 관리의 보안 부작용은 사용자·조직 범위가 지킨다.
+    // 설문 결과는 설문 범위로 옮겼다. 사용자 관리의 보안 부작용은 사용자·조직 범위가 지킨다.
     'business-app-survey': ['nuri.business.service.survey.SurveyResultService'],
     'business-core-user-org': ['nuri.business.service.user.UserService', 'nuri.business.service.user.LoginIdReuseGuard'],
     // [2026-11-17] TOTP 대조·재사용 차단과 MFA 비밀 암호화는 백엔드 헌법 제16조의 '보안' 핵심 경계다 — 범위를 걷거나 좁혀 빠지지 않게 한다.
@@ -393,7 +393,7 @@ function validateMutationScopeCatalog(selector, repoRoot, errors, setLabel, snap
     }
   }
 
-  // 스코프가 두 잡에 나뉘어 산다(DEC-OPS-104). 원장이 선언한 소유 잡 전부를 읽어 union 으로 대조하고,
+  // 스코프가 두 잡에 나뉘어 산다. 원장이 선언한 소유 잡 전부를 읽어 union 으로 대조하고,
   //   각 항목이 **선언한 잡에 실제로 있는지**까지 본다 — 한 잡만 읽으면 다른 잡의 스코프가 통째로
   //   사라져도 양방향 exact-match 가 둘 다 초록이 된다.
   const workflowPath = path.join(repoRoot, '.github', 'workflows', 'ci.yml');
@@ -617,7 +617,7 @@ function nodeSkipOptions(mask) {
 
 /**
  * 조건부 등록(`if (cond) it(...)`)은 skip 과 같다 — 시험이 조용히 사라진다. 등록 여부는 생성물의 투영 원장
- * 도우미(frontend/src/test-utils/projection.ts)로만 가른다(Phase 2 D6, DEC-OPS-258). 조건이 원장 판정을 부르거나 그 결과를
+ * 도우미(frontend/src/test-utils/projection.ts)로만 가른다(Phase 2 D6). 조건이 원장 판정을 부르거나 그 결과를
  * 담은 `*InProjection` 변수·`PROJECTED_SOURCE` 를 쓸 때만 허용한다. 원본에는 원장이 없어 이 조건들은 늘 참이다.
  */
 // 정규식은 반복 그룹 안팎에서 공백 수량자가 겹치지 않게 쓴다(js/redos) — 각 반복은 '.' 로 시작한다.
@@ -770,7 +770,7 @@ function validateWorkflowBindingContext({ binding, content, setLabel, errors }) 
  * 그 몫은 scripts/pre-push-ref-contract.test.mjs 가 verify.mjs 를 범위마다 실제로 실행해 정확한 명령 목록과 process.exit 부재로 본다.
  */
 const VERIFY_RUNNER_SOURCE = 'scripts/verify.mjs';
-/** 로컬 tier 가 뜻하는 verify.mjs 범위 분기(DEC-OPS-027 ②: local-full = verify:full). */
+/** 로컬 tier 가 뜻하는 verify.mjs 범위 분기(local-full = verify:full). */
 const VERIFY_TIER_SCOPES = new Map([['local-full', 'full'], ['local-e2e', 'e2e']]);
 const CONDITIONAL_PREFIX = /(?<![\w$])(?:if|else|for|while|do|switch|case|catch)(?![\w$])|&&|\|\||\?|=>/;
 const IDENTIFIER = /[A-Za-z_$][\w$]*/y;
@@ -2464,7 +2464,7 @@ export function validateGovernanceRegistry({ registry, repoRoot, analysis, snaps
     if (selector?.type === 'required-check-aggregate') {
       if (set.rules !== undefined) errors.push(`${setLabel}: aggregate runners must not enumerate individual test rules`);
       const check = requiredChecks.find(({ context }) => context === selector.context);
-      // 한 context 가 소스 잡을 여럿 가질 수 있다(DEC-OPS-104). 선언 집합이 매니페스트와 정확히 같아야 하고,
+      // 한 context 가 소스 잡을 여럿 가질 수 있다. 선언 집합이 매니페스트와 정확히 같아야 하고,
       //   strictEnvironment 는 **모든** 소스에서 성립해야 한다 — 한 잡에서만 STRICT_MUTATION 을 빼는 경로를 막는다.
       const declaredSources = Array.isArray(check?.aggregate)
         ? check.aggregate

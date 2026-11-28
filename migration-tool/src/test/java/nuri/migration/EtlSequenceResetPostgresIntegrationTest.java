@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 원본 키를 보존한 적재 뒤 대상 시퀀스 재설정(DEC-OPS-306)을 실제 PostgreSQL 로 검증한다 — 온라인 앱의 다음
+ * 원본 키를 보존한 적재 뒤 대상 시퀀스 재설정을 실제 PostgreSQL 로 검증한다 — 온라인 앱의 다음
  * INSERT 가 이관한 키와 충돌하지 않는 것이 이 시험의 목적이다.
  */
 @Testcontainers(disabledWithoutDocker = true)

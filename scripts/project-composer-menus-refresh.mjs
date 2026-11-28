@@ -56,7 +56,7 @@ export async function refreshComposerMenus({ root = ROOT, run = runComposerComma
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  // [DEC-OPS-413] 단독 실행 대상(SOP §6.3) — 무엇이든 시작하기 전에 대기열에서 차례를 기다린다.
+  // 단독 실행 대상(SOP §6.3) — 무엇이든 시작하기 전에 대기열에서 차례를 기다린다.
   ensureQueued('menus-refresh');
   const shown =path => relative(ROOT, path).replaceAll('\\', '/');
   try {

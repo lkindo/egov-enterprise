@@ -80,7 +80,7 @@ const noop = () => {};
 export const useToast = () => {
   const toast = useCallback((message: unknown, type: ToastType = 'info') => {
     // Failsafe: format message as string to prevent rendering errors
-    // [2026-09-15 DEC-OPS-100] 문자열을 포함한 모든 값에서 사용자 문장만 뽑는다 — 종전에는 객체를 JSON 원문으로,
+    // 문자열을 포함한 모든 값에서 사용자 문장만 뽑는다 — 종전에는 객체를 JSON 원문으로,
     //   axios 오류는 transport 원문으로 보여 줬고, error.message 를 문자열로 넘긴 호출부의 transport 원문도 그대로 보였다.
     const displayMessage = userFacingErrorMessage(message) ?? GENERIC_FAILURE;
 

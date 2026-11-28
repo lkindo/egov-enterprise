@@ -73,7 +73,7 @@ interface GaugeChartProps {
 export function GaugeChart({ value, title, unit = '%', color, className }: GaugeChartProps) {
   const c = useChartColors();
   const activeColor = color ?? c.accent;
-  // [2026-09-15 DEC-OPS-100] 조회 실패·미측정을 0% 로 그리지 않는다(formatRules.number.unknownAsZero).
+  // 조회 실패·미측정을 0% 로 그리지 않는다(formatRules.number.unknownAsZero).
   const measured = typeof value === 'number' && Number.isFinite(value) ? value : null;
 
   const data = [

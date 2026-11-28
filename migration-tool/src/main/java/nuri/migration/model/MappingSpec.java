@@ -53,7 +53,7 @@ public record MappingSpec(
     }
 
     /**
-     * [ADR-0029 결정 3, DEC-OPS-312] 용어 매핑 원장 결속. {@code path} 는 mapping 파일이 있는 디렉터리 기준이고
+     * [ADR-0029 결정 3] 용어 매핑 원장 결속. {@code path} 는 mapping 파일이 있는 디렉터리 기준이고
      * {@code sha256} 은 원장 파일 바이트의 SHA-256(소문자 hex)이다. 선언하면 mapping digest 에 들어가 plan·load 가
      * 같은 원장을 요구하고, mapping 이 옮기는 모든 컬럼이 원장의 확정 행을 가리켜야 한다.
      */
@@ -361,7 +361,7 @@ public record MappingSpec(
      * [ADR-0029 L4 D2] 표 하나의 대사 선언. {@code references} 는 이 매핑의 대상 표가 물리 FK 없이 다른 대상 표의 키를
      * 복사한 컬럼이다 — load 의 대사가 대상 DB 안에서 짝 없는 행을 센다. {@code referencedBy: none} 과 {@code reason} 은
      * 이 표의 키를 복사하는 표가 없다는 업무 확인이다. isolate 가 있고 키를 그대로 쓰는 표는 둘 중 하나가 있어야 plan 이
-     * 통과한다(P3, DEC-OPS-324). 형식은 검증기({@code VerifyReferenceRules})가 본다.
+     * 통과한다(P3). 형식은 검증기({@code VerifyReferenceRules})가 본다.
      *
      * <pre>
      * verify:
@@ -410,12 +410,12 @@ public record MappingSpec(
      * 컬럼 매핑. {@code source} 없이 {@code constant} 만 있으면 상수 주입(표준 감사컬럼 등).
      * {@code transform}(변환기명)·{@code codemap}(코드맵명)·{@code type}(타입변환 힌트)은 선택.
      * 적용 순서는 {@code transform → codemap → type → fkRef} 다 — {@code trim} 같은 정리가 코드 대조보다
-     * 먼저 와야 CHAR 패딩 코드가 미매핑으로 빠지지 않는다(2026-10-13 DEC-OPS-309).
+     * 먼저 와야 CHAR 패딩 코드가 미매핑으로 빠지지 않는다.
      * {@code fkRef}(부모 소스 테이블명)가 있으면 이 컬럼의 소스 값을 그 부모의 키맵으로 번역해
      * 신규 대리키(esntl_id 등)로 재작성한다 — 부모 PK 재생성 시 자식 FK 무결성 보존의 핵심.
      *
      * <p>{@code encrypt}(보호 방식 id, 예: {@code aria-egov-v1})는 온라인 앱이 암호화해 저장하는 대상 컬럼에 쓴다.
-     * 이관 도구가 온라인 앱과 같은 암호문을 만들어 쓰며, 키는 실행 때 환경 변수로만 받는다(DEC-OPS-308). 비어 있으면
+     * 이관 도구가 온라인 앱과 같은 암호문을 만들어 쓰며, 키는 실행 때 환경 변수로만 받는다. 비어 있으면
      * 직렬화하지 않아 선언 없는 mapping 의 digest 가 바뀌지 않는다.
      *
      * <p>{@code nullify}(ADR-0029 L3a-1)는 표준 도메인 변환기나 비문자 {@code type} 이 거부한 값 가운데 선언한 위반
@@ -610,7 +610,7 @@ public record MappingSpec(
     /**
      * 레거시 코드 → 표준 코드 대응. {@code values} 에 없는 코드는 {@code unmapped} 정책을 따른다.
      *
-     * <p>[2026-10-13 DEC-OPS-309] 기본은 {@link UnmappedPolicy#FAIL} 이다. 종전에는 미매핑 코드가 그대로
+     * <p>기본은 {@link UnmappedPolicy#FAIL} 이다. 종전에는 미매핑 코드가 그대로
      * 통과해 표준 코드 컬럼에 비표준 코드가 조용히 들어갔고, 대체값을 {@code default} 라는 키로 두어
      * 레거시 코드값 {@code default} 와 겹쳤다. 이제 대체값은 {@code fallback} 필드로, 그대로 통과는
      * {@code unmapped: passthrough} 로 따로 선언한다. 옛 평면 형식(코드를 바로 나열)은 읽지 않는다 —
@@ -805,7 +805,7 @@ public record MappingSpec(
      * <p>{@code targetSequences} 는 mapping 이 대상 키 값을 넣는 {@code preserve}·{@code remap} 에서만 쓰는 선택
      * 선언이다 — 그 대상 컬럼이 카탈로그로 연결되지 않은 시퀀스(예: 온라인 앱의 {@code @SequenceGenerator} 전용
      * 시퀀스)로 채번되면 그 이름을, 시퀀스로 채번되지 않으면 {@value #NO_SEQUENCE} 를 적는다. 적재가 끝나면 이
-     * 시퀀스를 대상 키 최댓값 뒤로 맞춘다(DEC-OPS-306). 비어 있으면 직렬화하지 않아 선언 없는 mapping 의 digest 가
+     * 시퀀스를 대상 키 최댓값 뒤로 맞춘다. 비어 있으면 직렬화하지 않아 선언 없는 mapping 의 digest 가
      * 바뀌지 않는다.
      */
     public record IdentityStrategy(

@@ -3,9 +3,9 @@ const WORKFLOW_PATH = '.github/workflows/ci.yml';
   이 목록 하나가 두 가지를 구동한다 — 명세가 정확히 이 필드들만 선언해야 하고(누락·잉여 모두 오류),
   원격 ruleset 과의 비교 대상도 이 목록이다. 즉 여기 없는 필드는 **원격에 있어도 비교되지 않는다.**
 
-  `requireExtraApprovalForUnattributedChanges` 는 GitHub 가 DEC-OPS-009 이후 추가한 승인 축인데
+  `requireExtraApprovalForUnattributedChanges` 는 GitHub 가 리뷰 정책 결정 뒤에 추가한 승인 축인데
   목록에 없어 검증기가 보지 못했다 — 원격이 true 로 켜져 있어도 `verify:ops` 는 green 이었다.
-  단독 운영에서 승인 요구는 병합을 막을 수 있는 축이므로 선언·비교 대상에 넣는다(DEC-OPS-108).
+  단독 운영에서 승인 요구는 병합을 막을 수 있는 축이므로 선언·비교 대상에 넣는다.
   ⚠ 현재 값을 명세에 적는 것은 그 값을 옳다고 판정하는 것이 아니라 **드리프트를 보이게** 하는 것이다.
 */
 const PULL_REQUEST_POLICY_FIELDS = [
@@ -18,13 +18,13 @@ const PULL_REQUEST_POLICY_FIELDS = [
 ];
 
 /**
- * 결정된 review policy (DEC-OPS-009, 2026-08-20 — DEC-OPS-007 대체).
+ * 결정된 review policy(단독 운영 기간 값).
  *
  * 단독 운영이라 작성자 외 reviewer 가 없다. approval ≥ 1 을 원격에 적용하면 자기 PR 을
  * 자기가 승인할 수 없어 **모든 병합이 막히고**, 명세만 강하게 두면 verify:ops 가 영구
  * red 로 남아 신호로서 죽는다. 그래서 명세를 현실에 맞추되 이 상수에 **양방향으로 동결**
- * 한다 — 완화든 (reviewer 확보 전의) 강화든 이 상수와 공용 결정 인덱스/보관 원문(DEC-OPS-009)을 함께 고쳐야 한다.
- * reviewer 가 생기면 이 값을 DEC-OPS-007 수준으로 올리는 후속 DEC 를 만든다.
+ * 한다 — 완화든 (reviewer 확보 전의) 강화든 사용자 승인을 받아 이 상수와 명세를 함께 고쳐야 한다.
+ * reviewer 가 생기면 사용자 승인을 받아 이 상수·명세·원격 ruleset 을 approval 1·code-owner review·last-push approval·thread resolution 수준으로 함께 올린다(그 밖의 축은 그 승인 없이 바꾸지 않는다).
  */
 const DECIDED_PULL_REQUEST_POLICY = {
   requiredApprovingReviewCount: 0,
@@ -33,10 +33,10 @@ const DECIDED_PULL_REQUEST_POLICY = {
   dismissStaleReviewsOnPush: false,
   requiredReviewThreadResolution: false,
   /*
-    [DEC-OPS-108 · 2026-09-21] GitHub 가 DEC-OPS-009 이후 추가한 여섯 번째 승인 축이다.
+    GitHub 가 리뷰 정책 결정 뒤에 추가한 여섯 번째 승인 축이다.
     값 `true` 는 **원격 실측치를 기록한 것이지 "그래야 한다" 는 판정이 아니다** — 비교 목록에만
     넣고 여기서 빼면 이 필드만 양방향 동결을 못 받아 반쪽으로 결속되므로 함께 적는다.
-    ⚠ 끄는 것이 DEC-OPS-009 의 취지(단독 운영에서 승인 요구는 병합을 막는다)에 맞을 수 있으나
+    ⚠ 끄는 것이 단독 운영 리뷰 정책의 취지(단독 운영에서 승인 요구는 병합을 막는다)에 맞을 수 있으나
       원격 ruleset 변경은 승인 경계라 별도 결정이다. 그때 이 값과 명세를 함께 고친다.
   */
   requireExtraApprovalForUnattributedChanges: true,
@@ -300,7 +300,7 @@ export const GRADLE_CACHE_READ_ONLY = Object.freeze({
   '.github/workflows/dependency-check.yml': { 'dependency-check': 'true' },
   '.github/workflows/migration-tool.yml': { 'migration-tool': 'true' },
   '.github/workflows/release.yml': { verify: 'true' },
-  // T2 야간 검증(DEC-OPS-283)은 matrix 잡마다 캐시를 읽기만 한다. 저장소 캐시가 한도를 넘었다.
+  // T2 야간 검증은 matrix 잡마다 캐시를 읽기만 한다. 저장소 캐시가 한도를 넘었다.
   '.github/workflows/reusable-nightly.yml': { verify: 'true' },
 });
 
@@ -429,7 +429,7 @@ export function validatePinnedWorkflowUses(workflowFiles) {
 }
 
 /**
- * 한 required context 가 소스 잡을 여럿 가질 수 있다(2026-09-16 DEC-OPS-104).
+ * 한 required context 가 소스 잡을 여럿 가질 수 있다.
  *
  * <p>⚠ 빈 배열을 허용하면 "소스를 한 번도 돌지 않는" 무검사 통과가 된다 — 루프 기반 일반화에서
  * 가장 흔한 약화 경로라 명시적으로 거부한다. 단수 객체 형태는 나머지 context 를 위해 유지한다.
@@ -777,8 +777,8 @@ export function validateStaticContract({ manifest, ciContent, workflowPath = WOR
         errors.push(`manifest pullRequestPolicy '${field}' must be boolean`);
       }
     }
-    // [DEC-OPS-009 · 2026-08-20] 종전 규칙은 'approval ≥ 1 + 3개 플래그 true 미만은 전부 오류'
-    // 였다(= DEC-OPS-007 의 집행부). 단독 운영 결정으로 그 목표가 대체됐다 — reviewer 가
+    // 종전 규칙은 'approval ≥ 1 + 3개 플래그 true 미만은 전부 오류'
+    // 였다. 단독 운영 결정으로 그 목표가 대체됐다 — reviewer 가
     // 없는 상태에서 그 정책을 원격에 적용하면 자기 PR 을 자기가 승인할 수 없어 모든 병합이
     // 막히고, 명세만 강하게 두면 verify:ops 가 영구 red 로 남아 신호 가치가 죽는다.
     // '약화 금지' 를 '결정된 정책과 정확 일치' 로 바꾼다: 어느 방향의 drift 든 red 다.
@@ -830,7 +830,7 @@ export function validateStaticContract({ manifest, ciContent, workflowPath = WOR
     errors.push(...checkoutProvenanceErrors(changeScopeJob, 'change-scope'));
   }
 
-  // [2026-09-16 DEC-OPS-104] 조건이 참조하는 분류기 출력이 실제로 선언돼 있어야 한다.
+  // 조건이 참조하는 분류기 출력이 실제로 선언돼 있어야 한다.
   //   ⚠ 선언이 없으면 표현식은 빈 값으로 평가돼 조건이 **영구 거짓**이 되고, 그 잡은 초록인 채로
   //   영영 건너뛰어진다 — 잡 조건 문자열만 대조하는 검사로는 절대 잡히지 않는 경로다.
   const declaredScopeOutputs = new Set([...(changeScopeJob ?? '')

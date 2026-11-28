@@ -19,7 +19,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * 이 앱의 모든 날짜와 시각은 한국 표준시다(DEC-OPS-396).
+ * 이 앱의 모든 날짜와 시각은 한국 표준시다.
  *
  * <p>[왜 필요한가] 시간대 실수는 시험을 통과한다. 내구 작업과 MFA 가 UTC 벽시계 값을, 나머지가 한국 벽시계 값을 같은 형식의 컬럼에 쌓았고,
  * 시험 데이터가 UTC 날짜로 만들어진 시험은 한국 0시~9시에만 붉어서 낮에 도는 CI 를 지나 main 을 붉혔다.

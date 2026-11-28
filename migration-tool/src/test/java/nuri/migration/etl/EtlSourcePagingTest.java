@@ -88,7 +88,7 @@ class EtlSourcePagingTest {
                         List.of(
                                 new IdentityComponentSpec("tenant_id", IdentityValueType.TEXT),
                                 new IdentityComponentSpec("row_seq", IdentityValueType.SIGNED_INTEGER)),
-                        // 시험 대상 PK 는 시퀀스로 채번되지 않는다(DEC-OPS-306 none 선언).
+                        // 시험 대상 PK 는 시퀀스로 채번되지 않는다(identity.targetSequences 의 none 선언).
                         Map.of("row_seq", IdentityStrategy.NO_SEQUENCE)),
                 List.of(new CompositeForeignKey(
                         "LEGACY_PARENT",

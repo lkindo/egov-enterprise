@@ -7,7 +7,7 @@ import { anonymousCsrfRequestState } from '../fixtures/csrf';
 type Actor = Awaited<ReturnType<typeof createVisualAdmin>>;
 
 /**
- * [V2_152] 행사 참가 신청·정원(DEC-OPS-416 ②). 담당자가 정원 1명인 행사를 열면 일반 사용자 두 사람 가운데 먼저 신청한 사람만 자리를
+ * [V2_152] 행사 참가 신청·정원. 담당자가 정원 1명인 행사를 열면 일반 사용자 두 사람 가운데 먼저 신청한 사람만 자리를
  * 얻는다 — 정원이 차면 다른 사람의 신청 단추가 잠기고 서버도 409 로 막는다. 먼저 신청한 사람이 취소하면 자리가 돌아오고, 담당자가
  * 남은 신청을 승인한다. 네트워크를 가로채지 않는다 — 실제 서버 왕복이다.
  */

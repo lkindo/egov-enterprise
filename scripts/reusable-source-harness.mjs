@@ -79,7 +79,7 @@ export function writeHarnessBaseline(output, projection) {
     '# 자동 산출 — reusable-base source projection 기준.',
     '# 남은 게이트/동결 목록을 생성 시점에 고정한다.',
   ];
-  // 원본 저장소에는 매니페스트(와 그 폴더)가 없다(DEC-OPS-420) — 생성물에서 처음 만든다.
+  // 원본 저장소에는 매니페스트(와 그 폴더)가 없다 — 생성물에서 처음 만든다.
   const manifest = join(output, ...MANIFEST_PATH.split('/'));
   mkdirSync(dirname(manifest), { recursive: true });
   const options = projection?.allowedAbsentScanRoots !== undefined

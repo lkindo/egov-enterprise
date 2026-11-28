@@ -19,7 +19,7 @@ import java.util.Map;
 /**
  * 행 값·키·예외 원문 없이 승인 digest와 실제 검증 건수만 남기는 실행 증거.
  *
- * <p>{@code sequenceResets} 는 원본 키를 쓴 대상 컬럼의 시퀀스 재설정 기록이다(DEC-OPS-306) — 테이블·컬럼·시퀀스
+ * <p>{@code sequenceResets} 는 원본 키를 쓴 대상 컬럼의 시퀀스 재설정 기록이다 — 테이블·컬럼·시퀀스
  * 이름과 결과만 담고 키 최댓값이나 시퀀스 값은 담지 않는다.
  *
  * <p>{@code nullified} 는 {@code nullify} 로 NULL 이 된 값의 대상 테이블·컬럼별 행 수다(ADR-0029 L3a-1) — 바꾼 값은
@@ -65,7 +65,7 @@ public record MigrationExecutionArtifact(int schemaVersion, String planDigest, S
      */
     public static final int CURRENT_SCHEMA_VERSION = 5;
 
-    /** 덤프를 쓴 실행이 남기는 keymap 보존 의무(ADR-0029 L3e, DEC-OPS-321). */
+    /** 덤프를 쓴 실행이 남기는 keymap 보존 의무(ADR-0029 L3e). */
     public static final String KEYMAP_RETENTION_DUTY = "keymap 은 덤프의 가장 늦은 retainUntil 까지 보존";
 
     public MigrationExecutionArtifact {
@@ -110,7 +110,7 @@ public record MigrationExecutionArtifact(int schemaVersion, String planDigest, S
     /**
      * 보관 덤프 하나(ADR-0029 L3e). {@code file} 은 디렉터리를 뺀 파일 이름이고 dry-run 에서는 비어 있다.
      * {@code personalData} 는 보관 컬럼마다(선언 순서), {@code keyPersonalData} 는 덤프 행마다 원값을 싣는 정렬 키 컬럼마다
-     * 개인정보 모양이 든 행 수다 — 값은 담지 않는다(DEC-OPS-321 U2).
+     * 개인정보 모양이 든 행 수다 — 값은 담지 않는다(U2).
      */
     public record ArchiveRecord(String id, String source, boolean dumpOnly, String file, long rows, long bytes,
                                 String sha256, String retainUntil, List<String> ledgerEntries,

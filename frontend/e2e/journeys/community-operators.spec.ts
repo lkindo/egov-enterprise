@@ -5,7 +5,7 @@ import { anonymousCsrfRequestState } from '../fixtures/csrf';
 type Actor = Awaited<ReturnType<typeof createVisualAdmin>>;
 
 /**
- * 커뮤니티 운영자(GAP-CMTY-001, DEC-OPS-416). 운영자로 지정된 일반 사용자가 자기 커뮤니티의 상세 화면에서 가입 신청을 승인하고 소개를
+ * 커뮤니티 운영자(GAP-CMTY-001). 운영자로 지정된 일반 사용자가 자기 커뮤니티의 상세 화면에서 가입 신청을 승인하고 소개를
  * 고친다. 운영 범위는 그 커뮤니티 하나다 — 다른 커뮤니티를 다루거나 운영자가 아닌 회원이 운영 API 를 부르면 403 이다(H3). 네트워크를
  * 가로채지 않는다 — 실제 서버 왕복이다.
  */

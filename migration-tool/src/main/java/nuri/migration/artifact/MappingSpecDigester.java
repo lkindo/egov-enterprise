@@ -24,7 +24,7 @@ public final class MappingSpecDigester {
             // 원장이 없는 mapping 의 digest 는 원장 도입 전과 같다.
             return CanonicalArtifactDigest.sha256(material);
         }
-        // [DEC-OPS-312] 원장 파일 위치가 아니라 그 바이트의 digest 를 결속한다 — 같은 원장을 옮겨도 승인이 깨지지 않는다.
+        // 원장 파일 위치가 아니라 그 바이트의 digest 를 결속한다 — 같은 원장을 옮겨도 승인이 깨지지 않는다.
         return CanonicalArtifactDigest.sha256(new LedgerBoundMappingMaterial(material, mapping.ledger().sha256()));
     }
 

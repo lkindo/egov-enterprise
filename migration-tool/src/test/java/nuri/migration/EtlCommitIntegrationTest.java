@@ -90,7 +90,7 @@ class EtlCommitIntegrationTest {
         JdbcTemplate tgtJt = jdbc(tgt);
         MigrationReport report = verifier.verify(spec, results, tgtJt);
 
-        // [2026-10-13 DEC-OPS-309] 고아 행 하나 때문에 같은 chunk 의 u1·u2 도 쓰지 않는다(종전: u1·u2 커밋).
+        // 고아 행 하나 때문에 같은 chunk 의 u1·u2 도 쓰지 않는다(종전: u1·u2 커밋).
         assertThat(report.overall()).isEqualTo(MigrationReport.Status.FAIL);
         assertThat(count(tgtJt, "tb_org")).isEqualTo(2);
         assertThat(count(tgtJt, "tb_user_info")).isZero();
@@ -279,7 +279,7 @@ class EtlCommitIntegrationTest {
         TableMapping typed = new TableMapping("LEGACY_TYPED", "tb_typed", null, null, List.of("ID"), null, List.of(
                 new ColumnMapping("OTHER_ID", "id", null, null, null, null, null),
                 new ColumnMapping("PAYLOAD", "payload", null, null, null, null, null)), null,
-                // 시험 대상 PK 는 시퀀스로 채번되지 않는다(DEC-OPS-306 none 선언). 선언이 없으면 PostgreSQL 이
+                // 시험 대상 PK 는 시퀀스로 채번되지 않는다(identity.targetSequences 의 none 선언). 선언이 없으면 PostgreSQL 이
                 // 아닌 대상은 시퀀스를 판정할 수 없어 행을 읽기 전에 멈추므로 identity 단계까지 가지 못한다.
                 new IdentityStrategy(TargetIdentityPolicy.PRESERVE, List.of(sourceId), List.of(targetId),
                         Map.of("id", IdentityStrategy.NO_SEQUENCE)), List.of());

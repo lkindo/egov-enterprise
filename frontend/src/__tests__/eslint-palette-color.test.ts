@@ -10,7 +10,7 @@ const FRONTEND_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const RULE = 'local-theme/enforce-design-tokens';
 
 /**
- * 팔레트 원색 판정은 eslint.config.mjs 의 local-theme/enforce-design-tokens 하나다(2026-11-18 DEC-OPS-420). 종전에는 이 규칙이
+ * 팔레트 원색 판정은 eslint.config.mjs 의 local-theme/enforce-design-tokens 하나다. 종전에는 이 규칙이
  * className 의 일부 원색만 보고, 상태색·중립·브랜드 액센트와 cva 변형·조건식의 문자열은 vitest 가드 두 개(status-color-guard·
  * hardcoded-color-guard)가 파일별 동결표로 셌다. 그 두 가드가 실제로 잡던 형태와, 동결 표지(palette-frozen)가 허용한 것만 푸는지를
  * 실제 설정으로 확인한다.

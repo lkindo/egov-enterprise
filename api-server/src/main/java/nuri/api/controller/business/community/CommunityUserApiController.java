@@ -64,7 +64,7 @@ public class CommunityUserApiController {
     }
 
     /**
-     * [2026-09-06 DEC-OPS-043] 상세 화면이 가입 버튼의 상태(신청 가능·승인 대기·회원)를 정하는 근거.
+     * 상세 화면이 가입 버튼의 상태(신청 가능·승인 대기·회원)를 정하는 근거.
      * 자기 자신의 행만 돌려주며(principal = esntlId), 다른 사용자의 멤버십은 조회할 수 없다.
      */
     @Operation(summary = "내 커뮤니티 멤버십 상태", description = "현재 사용자의 특정 커뮤니티 멤버십 상태(NONE·REQUESTED·MEMBER·WITHDRAWN)를 조회합니다.")

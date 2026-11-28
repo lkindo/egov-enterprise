@@ -14,7 +14,7 @@ import { isConflictError } from '@/lib/query/list-query-defaults';
   종전에는 이 파일만 `executeGeneratedOperation(insertBannerOperation, ...)` 처럼 디스크립터를
   직접 불렀고, 그 결과 BannerAdminService·PopupAdminService 의 등록·수정·삭제 6메서드가
   **같은 일을 하는 두 번째 경로로 살아 있으면서 아무도 부르지 않는 상태**가 됐다
-  (operation-consumer-census 축 2 가 고아로 집계 — DEC-OPS-051).
+  (operation-consumer-census 축 2 가 고아로 집계).
 
   저장소의 다른 action 6개(code·comment·dept·menu·network·user)는 이미 서비스에 위임한다.
   서비스 메서드가 모두 `config?: AxiosRequestConfig` 를 받으므로 서버 컨텍스트의 쿠키 주입도
