@@ -9,9 +9,11 @@ import { VENDOR_SCHEMA_ALIAS, vendorReadme } from './project-composer-vendor-pro
 import { VENDOR_ADAPTERS, loadVendorLedger } from './project-composer-vendors.mjs';
 import {
   UPSTREAM_ONLY_END, UPSTREAM_ONLY_START, dropDanglingIndexRows, dropUpstreamOnlyBlocks, expectedGeneratedAliases, generatedReadmeIntro,
-  insertGeneratedReadmeIntro, nonInlineLinks, ownedDocFiles, projectGeneratedDocs, projectReadmeLayout, readmeMentionErrors, rewriteDanglingLinks,
-  simulateGeneratedReadme, upstreamOnlySubjects,
+  SHARED_DB_APPLY_LOG, insertGeneratedReadmeIntro, nonInlineLinks, ownedDocFiles, projectGeneratedDocs, projectReadmeLayout, projectSharedDbApplyLog,
+  readmeMentionErrors, rewriteDanglingLinks, simulateGeneratedReadme, upstreamOnlySubjects,
 } from './reusable-source-docs.mjs';
+import { readProducerAssetLedger } from './reusable-product-assets.mjs';
+import { isCopyableSourceFile, trackedAndUntrackedFiles } from './reusable-source-tree.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -281,7 +283,8 @@ test('the generated README states its own composition before the first section',
   assert.ok(!/(?<!\r)\n/.test(out), '머리의 줄 끝은 본문을 따른다');
   for (const expected of ['`v1.2.3`', '- 기능: board, survey — ', 'single-module — Gradle 프로젝트는 루트 하나다', '- 데이터베이스: oracle',
     '[REUSABLE_BASE.md](./REUSABLE_BASE.md)', '[REUSABLE_VERIFICATION.md](./REUSABLE_VERIFICATION.md)',
-    '[도입자 가이드](./docs/03-guides/generated-project-additions.md)']) assert.ok(out.includes(expected), expected);
+    '[도입자 가이드](./docs/03-guides/generated-project-additions.md)',
+    '원본 `v1.2.3` 의 `docs/archived/` 아래 운영 결정 보관 기록에서 찾는다']) assert.ok(out.includes(expected), expected);
   const plain = generatedReadmeIntro({ source: 'abc', features: [], layout: 'multi-module' }).join('\n');
   for (const expected of ['- 기능: (공통 기반만) — ', '- backend layout: multi-module\n', '- 데이터베이스: PostgreSQL\n']) assert.ok(plain.includes(expected), expected);
   assert.equal(insertGeneratedReadmeIntro('제목 없는 글\n', ['## 이 프로젝트', '']), '제목 없는 글\n\n## 이 프로젝트\n\n');
@@ -431,4 +434,96 @@ test('the root README drops only the table rows whose first cell introduces a re
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+const APPLY_LOG_SAMPLE = ['# 공유 DB 적용 로그', '', '적용할 때마다 이 표에 한 행을 남긴다. 최근 적용은 V2_137 이다.', '', '## 기록 규칙', '',
+  '- 적용 전에 승인을 받는다.', '',
+  '## 적용 기록', '', '| 적용일 | 마이그레이션 |', '|---|---|', '| 2026-10-20 | V2_135 |', '| 2026-10-22 | V2_137 |', '',
+  '## 이전 기록', '', '- V2_112: [옛 결정](../archived/gone.md#x)', ''];
+const APPLY_LOG_NOTE = '생성 시점에는 적용 기록이 없다. 원본 저장소가 자기 공유 DB 에 적용한 기록은 이 프로젝트의 사실이 아니라 싣지 않았다.';
+
+test('the shared DB apply log carries only its title, procedure and table header from the origin', () => {
+  const projected = projectSharedDbApplyLog(APPLY_LOG_SAMPLE.join('\n'));
+  assert.equal(projected.droppedRows, 2);
+  const lines = projected.text.split('\n');
+  assert.equal(lines[0], '# 공유 DB 적용 로그');
+  // 원본에서 온 것은 제목·기록 규칙·표 머리뿐이다. 머리말의 적용 요약, 적용 행, 뒤의 절은 넘어가지 않는다.
+  assert.deepEqual(lines.slice(lines.indexOf('## 기록 규칙')), ['## 기록 규칙', '', '- 적용 전에 승인을 받는다.', '',
+    '## 적용 기록', '', '| 적용일 | 마이그레이션 |', '|---|---|', '', APPLY_LOG_NOTE, '']);
+  for (const origin of ['최근 적용은 V2_137', 'V2_135', '이전 기록', 'V2_112']) assert.ok(!projected.text.includes(origin), origin);
+  const intro = lines.slice(1, lines.indexOf('## 기록 규칙')).join('\n');
+  assert.match(intro, /이 프로젝트의 공유 개발 DB/u);
+  // 기록 PR 이 아직 병합되지 않았으면 마지막 행은 지금 적용된 버전이 아니다 — 머리말이 그렇게 말하지 않는다.
+  assert.match(intro, /마지막으로 기록한 적용이다 — 지금 적용된 버전은 `flyway_schema_history`/u);
+  // 줄 끝은 본문을 따른다.
+  const crlf = projectSharedDbApplyLog(APPLY_LOG_SAMPLE.join('\r\n')).text;
+  assert.ok(crlf.includes('\r\n') && !/[^\r]\n/.test(crlf));
+  assert.equal(crlf.replaceAll('\r\n', '\n'), projected.text);
+  // 자리를 못 찾으면 원본 기록을 싣지 않고 멈춘다.
+  const without = dropped => APPLY_LOG_SAMPLE.filter(line => !dropped.includes(line)).join('\n');
+  const sample = APPLY_LOG_SAMPLE.join('\n');
+  assert.throws(() => projectSharedDbApplyLog(without(['## 적용 기록'])), /「## 적용 기록」 제목이 정확히 하나여야 한다\(0개\)/u);
+  assert.throws(() => projectSharedDbApplyLog([...APPLY_LOG_SAMPLE, '## 적용 기록', ''].join('\n')), /「## 적용 기록」 제목이 정확히 하나여야 한다\(2개\)/u);
+  assert.throws(() => projectSharedDbApplyLog(without(['## 기록 규칙'])), /「## 기록 규칙」 제목이 정확히 하나여야 한다\(0개\)/u);
+  assert.throws(() => projectSharedDbApplyLog(without(['|---|---|'])), /표 머리\(머리 행과 구분 행\)가 아니다/u);
+  assert.throws(() => projectSharedDbApplyLog(sample.replace('| 적용일 | 마이그레이션 |', '표 앞의 문단.\n\n| 적용일 | 마이그레이션 |')),
+    /표 머리\(머리 행과 구분 행\)가 아니다/u);
+  assert.throws(() => projectSharedDbApplyLog(sample.replace('## 적용 기록', '## 요약\n\n- 최근 적용 V2_137\n\n## 적용 기록')),
+    /사이에 다른 절이 있다/u);
+  assert.throws(() => projectSharedDbApplyLog(sample.replace('## 기록 규칙', '## 자리 바꿈').replace('## 이전 기록', '## 기록 규칙')),
+    /보다 앞에 있어야 한다/u);
+  assert.throws(() => projectSharedDbApplyLog(`머리말\n${sample}`), /첫 줄이 문서 제목/u);
+  // 「기록 규칙」은 그대로 실린다 — 운영자가 그 절에 적용 사실(버전·PR 번호·날짜)을 예로 적으면 멈춘다.
+  for (const fact of ['- 직전 적용 확인 예시: V2_136', '- 기록은 PR #943 처럼 싣는다.', '- 2026-10-20 적용분부터 적는다.']) {
+    assert.throws(() => projectSharedDbApplyLog(sample.replace('- 적용 전에 승인을 받는다.', `- 적용 전에 승인을 받는다.\n${fact}`)),
+      /「## 기록 규칙」 에 적용 사실\(버전·PR 번호·날짜\)이 있다/u, fact);
+  }
+});
+
+test('the origin apply log projects to a log without origin records, and the generator projects it before the link check', () => {
+  const origin = readFileSync(join(ROOT, SHARED_DB_APPLY_LOG), 'utf8').replaceAll('\r\n', '\n');
+  // 작업 사본의 줄 끝(LF·CRLF)과 상관없이 같은 판정이어야 한다 — 두 줄 끝 모두에서 본다.
+  for (const eol of ['\n', '\r\n']) {
+    const source = origin.replaceAll('\n', eol);
+    const { text, droppedRows } = projectSharedDbApplyLog(source);
+    assert.ok(droppedRows > 0, '원본 로그에 적용 기록이 있어야 이 시험이 무엇을 걷는지 본다');
+    assert.doesNotMatch(text, /^\| ?\d{4}-\d{2}-\d{2}/mu, '원본의 적용 행이 남았다');
+    assert.doesNotMatch(text, /## 이전 기록|docs\/archived|\.\.\/archived/u, '원본의 이전 기록 색인이 남았다');
+    // 절차(기록 규칙)는 원본 그대로다.
+    const rules = body => body.slice(body.indexOf('## 기록 규칙'), body.indexOf('## 적용 기록')).trimEnd();
+    assert.ok(rules(source).length > 100);
+    assert.equal(rules(text), rules(source));
+    // 운영자가 원본 로그의 머리말에 최근 적용을 요약해도 생성 프로젝트로 넘어가지 않는다.
+    const summarized = source.replace('## 기록 규칙', `최근 적용: V2_136 / PR #943${eol}${eol}## 기록 규칙`);
+    assert.notEqual(summarized, source);
+    assert.equal(projectSharedDbApplyLog(summarized).text, text);
+  }
+  // 남는 개발 스크립트와 실행 전 가드가 이 문서를 절차로 가리킨다 — 그래서 제거 원장이 아니라 투영으로 다룬다.
+  for (const pointer of ['scripts/dev.mjs', 'scripts/agent-guard.mjs']) {
+    assert.ok(readFileSync(join(ROOT, pointer), 'utf8').includes(SHARED_DB_APPLY_LOG), `${pointer} 가 적용 로그를 가리킨다`);
+  }
+  const generator = readFileSync(join(ROOT, 'scripts/generate-reusable-base-source.mjs'), 'utf8');
+  const main = generator.indexOf('async function main');
+  const projected = generator.indexOf('projectSharedDbApplyLog(', main);
+  assert.ok(main > 0 && projected > main && projected < generator.indexOf('projectGeneratedDocs(output)', main));
+});
+
+/** 보관 폴더의 파일 가운데 상시 제거 원장 어디에도 없는 것. 보관 폴더는 원본 저장소의 기록이라 생성 프로젝트에 싣지 않는다. */
+function archivedFilesOutsideLedgers(files, removedAssets) {
+  const removed = file => removedAssets.some(asset => file === asset || file.startsWith(`${asset}/`));
+  return files.filter(file => file.startsWith('docs/archived/') && !removed(file));
+}
+
+test('every file the generator would copy from the archive folder is removed from generated projects', () => {
+  const removedAssets = upstreamOnlySubjects(ROOT).assets;
+  // 모집단은 생성기가 복사하는 파일 그대로다(추적 파일 + 무시되지 않은 새 파일, 같은 복사 판정) — 형식을 가리지 않는다.
+  const copied = trackedAndUntrackedFiles(ROOT).map(file => file.replaceAll('\\', '/')).filter(file => isCopyableSourceFile(file, ROOT));
+  assert.ok(copied.includes('docs/README.md'), '복사 대상 모집단이 비정상이다');
+  assert.deepEqual(archivedFilesOutsideLedgers(copied, removedAssets), []);
+  // 원장에서 빠진 보관 파일은 형식과 상관없이 잡힌다.
+  assert.deepEqual(archivedFilesOutsideLedgers(['docs/archived/kept.md', 'docs/archived/new-history.md', 'docs/archived/plan.html',
+    'docs/archived/sub/data.json', 'docs/03-guides/guide.md'], ['docs/archived/kept.md', 'docs/archived/sub']),
+  ['docs/archived/new-history.md', 'docs/archived/plan.html']);
+  const producer = readProducerAssetLedger(ROOT).assets;
+  assert.ok(!producer.includes(SHARED_DB_APPLY_LOG), '적용 로그를 걷으면 남는 스크립트·가드의 절차 안내가 끊긴다');
 });
