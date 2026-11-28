@@ -141,7 +141,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [load-test-guide.md](04-operations/load-test-guide.md) | k6 부하 테스트 |
 | [dependabot-alert-census.md](04-operations/dependabot-alert-census.md) | 의존성 취약점 판정 절차 |
 | [third-party-notices.md](04-operations/third-party-notices.md) | 서드파티 오픈소스·표준프레임워크(Apache-2.0)·외부 스킬·DB 벤더 드라이버/이미지 라이선스 고지 |
-| [readiness-followups.md](04-operations/readiness-followups.md) | 운영 후속 실측 기록 — 의존성, 날짜 입력·화면 연결·화면 문구 편차, 첨부 점검·혼합 부하, 이관 vendor 리허설(Oracle·MySQL·MariaDB·SQL Server·CUBRID·표준화), IP 신뢰 경계, ZAP 경고 분류, 도메인 정합성, 운영 계약 비용 실측 |
+| [readiness-followups.md](04-operations/readiness-followups.md) | 운영 검증 경계 — 날짜·입력, 화면 연결·문구 편차, 첨부 점검, IP 신뢰, ZAP, 이관 리허설 범위와 실측 원문 |
 | [standard-metadata-disposition.md](04-operations/standard-metadata-disposition.md) | 표준 용어가 없거나 도메인과 물리 타입이 다른 컬럼마다 등록·정정·예외 처분 후보와 승인 단위(GAP-STD-001, 승인 전 검토 자료) |
 | [project-safe-deletion-analysis.md](04-operations/project-safe-deletion-analysis.md) | 프레임워크 간접 소비를 포함한 안전 삭제 절차 |
 | [adopter-baseline-refreeze.md](04-operations/adopter-baseline-refreeze.md) | 파생 제품(adopter)이 base 채택 후 밀도·브랜드·래칫 기준선을 자기 실측으로 재동결하는 절차 (D10) |
@@ -156,7 +156,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 - 날짜가 붙은 검토·평가 의견은 후속 처리가 끝나면 통째로 지운다.
 - 실측·재검토를 쌓는 로그형 문서는, 그 절을 근거로 삼는 열린 gap·설정·결정이 없어지면 그 절을 지운다. 열린 gap 의 근거인 절은 지우지 않는다.
 - 지우기 전에 그 문서를 통독해, 지금도 판단에 쓰이는 문장 — 닫힌 gap 의 재개 조건, 결정의 후속 정정, 고치지 않고 남긴 관찰 — 이 그 문서에만 있으면 현행 문서([known-gaps.md](../.agent/memory/known-gaps.md)·가이드)로 먼저 올린다. 제목과 요약만 보고 지우지 않는다.
-- 이곳에 남기는 것은 지금의 판단·절차가 의존하는 기록뿐이다 — 현행 문서·ADR·헌법 산출물·열린 gap·설정·워크플로가 근거로 가리키는 기록과, 결정의 본문인 결정 보관 원문·역사 색인. 가리키는 것이 없어지면 지운다. 보관 문서의 절차를 "따른다"고 가리키는 현행 문장은 남기지 않는다 — 그 절차를 현행 문서로 올린다.
+- 현행 문서·ADR·헌법 산출물·열린 gap·설정·워크플로가 사용하는 기록과 효력이 있는 결정 전문을 남긴다. 종료된 결정과 실측의 전문은 기준 커밋에서 확인하고, 기존 인용을 따라갈 수 있도록 필요한 ID·절과 고정 링크를 둔다. 가리키는 것이 없어지면 지운다. 보관 문서의 절차를 "따른다"고 가리키는 현행 문장은 남기지 않는다 — 그 절차를 현행 문서로 올린다.
 - 지우는 변경에서 들어오는 링크를 함께 걷는다(결정 보관 원문과 ADR 은 링크만 풀고 문장은 그대로 둔다). 옛 경로에 제목을 남기는 것은 고칠 수 없는 참조 — 적용이 끝난 Flyway 주석 등 — 가 그 경로를 가리킬 때뿐이다(위 「참조 보존 tombstone」).
 - 함께 볼 것: 헌법 `metadata.json` 의 references, 그 문서의 본문을 읽는 계약.
 
@@ -167,9 +167,9 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 
 ### 운영 결정 원문 보존
 
-[operational-decisions-history.md](archived/operational-decisions-history.md)는 저장소의 모든 운영 결정(DEC) 전문과 종료 gap 근거다. 위치 이동은 승인 취소를 뜻하지 않는다. 결정의 현재 효력은 후속 ADR과 `supersedes`를 함께 확인하며, 당시 실행 결과·수치를 현재 상태로 사용하지 않는다.
+[operational-decisions-history.md](archived/operational-decisions-history.md)는 운영 결정(DEC)의 진입점이다. 현재 적용하거나 검증에서 참조하는 결정의 전문과 종료된 결정의 기준 커밋 링크를 제공한다. 결정의 현재 효력은 후속 ADR과 `supersedes`를 함께 확인한다.
 
-[operational-decisions-index-historical.md](archived/operational-decisions-index-historical.md)는 과거 운영 결정의 역사 색인 보관본이며, 에이전트 진입점은 자동으로 읽지 않는다.
+[operational-decisions-index-historical.md](archived/operational-decisions-index-historical.md)에서 종료된 결정의 과거 분류표와 근거를 확인할 수 있다.
 
 ---
 

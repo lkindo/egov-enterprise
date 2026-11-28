@@ -2,7 +2,7 @@
 
 > 상태: accepted 결정의 원문 보관 — 각 행의 상태·supersedes를 따라 현행 여부를 판단한다. 현재 운영 상태는 [프로젝트 컨텍스트](../../.agent/memory/project-context.md)·[현재 Gap 인덱스](../../.agent/memory/known-gaps.md)가 정본이다.
 
-2026-10-17 문서 정리에서 `.agent/memory/decisions.md`의 DEC-OPS-001~334 전문과 종료·이전 Gap 서술을 옮겼다. 원본 기준 커밋은 `55a4539569494036788db468296f7ca1eea38d45`이다. 결정 본문·이유·승인 근거·시행일·대체 범위는 보존했고, 상대 링크만 현재 문서 위치와 함께 이동한 자료에 맞췄다. 당시 수치·실행 결과·계획을 현재 상태로 해석하지 않는다.
+현재 효력이 있거나 검증이 참조하는 결정은 이곳에 전문을 둔다. 퇴역·전부 대체·일회성 실행·구현 기록으로 분류된 결정은 ID와 기준 커밋의 원문 링크를 남긴다. 정리 전 전체 본문과 종료 기록은 [기준 커밋](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md)에서 읽을 수 있다.
 
 활성 진입점은 [결정 인덱스](../../.agent/memory/decisions.md)와 [현재 Gap 인덱스](../../.agent/memory/known-gaps.md)다. 제품·아키텍처 규범의 정본은 [Accepted ADR](../02-architecture/decisions/README.md)이며, 과거 승인 기록은 새 승인이나 기관 적용 증거를 부여하지 않는다. 새 결정의 상세 근거는 해당 ADR·변경 문서에 두고 이 보관 기록을 새 세션 로그로 늘리지 않는다.
 
@@ -44,9 +44,7 @@
 
 ## DEC-OPS-007
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-007 | superseded | main 목표 review policy는 approval 1, code-owner review, last-push approval, thread resolution을 요구하고 stale review 자동 dismiss는 끈다. | 독립 검토와 최신 push 책임을 보장하면서 매 push마다 모든 과거 승인을 지우는 비용은 피하기 위해서다. 실제 적용은 작성자 외 reviewer와 관리자 권한을 전제로 한다. | [.github/required-checks.json](../../.github/required-checks.json), [branch verifier](../../scripts/verify-branch-protection.mjs) | 2026-08-19 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-007)
 
 ## DEC-OPS-008
 
@@ -86,9 +84,7 @@
 
 ## DEC-OPS-014
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-014 | accepted | 밀도·구조 토큰 어휘 12종(`--control-h`·`--control-h-sm`·`--cell-px`·`--cell-py`·`--font-size-body`·`--form-gap`·`--page-max-w`·`--page-pad`·`--page-pad-md`·`--page-pad-lg`·`--radius-control`·`--filter-pad`)을 두 브랜드 프로필의 라이트·다크 4개 블록에 신설한다(Phase 1, ERP 전환 마스터플랜 D2 — 마스터플랜 정본 문서는 아직 저장소 미반영이라 링크하지 않는다). | 사용자 위임(2026-08-23)에 따른 D2 집행이다. 값은 전부 현행 등가(h-9·px-6·max-w-7xl 등)로 선언해 시각 무변경이며, 소비자 이행은 후속 PR 범위다. 밀도는 컬러 모드 불변이므로 다크 블록도 같은 값을 재선언해 프로필 키 패리티를 유지한다. | [premium.css](../../frontend/src/styles/themes/premium.css), [krds-aligned.css](../../frontend/src/styles/themes/krds-aligned.css), [theme-token-contract](../../frontend/src/__tests__/theme-token-contract.test.ts) | 2026-08-23 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-014)
 
 ## DEC-OPS-015
 
@@ -110,9 +106,7 @@
 
 ## DEC-OPS-018
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-018 | accepted | survey/poll 도메인을 재사용 pack으로 승격한다(D7 집행) — ① 패키지를 `nuri.business.(domain\|service).system.service.survey`에서 1급 `nuri.business.(domain\|service).survey`로 이동하고 ② reusable-base manifest에 `survey` pack(rank 2, appDomains·전용 테이블 9·frontend removePaths 9)을 신설해 demo pack(rank 3으로 이동)에서 분리하며 demo 프로필 구성에 survey pack을 포함한다. API URL·컨트롤러 FQN·인가 애노테이션·DB 스키마·기존 3개 프로필의 projection 결과는 전부 무변경이고, `ServiceLayerIsolationTest`의 코어 금지 패키지 목록은 새 경로로 갱신했다. 별도 Gradle 모듈 분리와 survey 전용 프로필 신설은 이번 범위가 아니다. | 사용자 위임(2026-08-23)에 따른 ERP 마스터플랜 D7(business-app system 분할 — survey/poll pack 승격) 집행이다. survey는 실측상 자기 도메인·foundation·`SecurityUtil`만 참조하는 자기완결 도메인인데 `system` 우산 아래 3단 중첩 경로에 있어 pack 단위로 제외·채택할 수 없었다. 이동 직후 reusable-base census가 pack 소유자 부재 red를 실측으로 냈고 manifest pack 신설로 green이 됐다. CrossDomainCouplingLinter census는 app→app 5·app→core 8 그대로(survey 기여 0), DomainIsolationTest survey 슬라이스 형제 의존 0으로 결합 상수 변경이 없다. | [survey pack manifest](https://github.com/lkindo/egov-enterprise/blob/52527499a62d/config/reusable-base-profiles.json), [reusable-base census](../../scripts/reusable-base-census.mjs), [survey 도메인](../../business-app/src/main/java/nuri/business/domain/survey), [ServiceLayerIsolationTest](../../business-core/src/test/java/nuri/business/ServiceLayerIsolationTest.java) | 2026-08-24 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-018)
 
 ## DEC-OPS-019
 
@@ -128,9 +122,7 @@
 
 ## DEC-OPS-021
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-021 | accepted | 저장소 첫 v* 릴리스 태그 `v0.1.0`을 main 커밋 fa2a79386 에 부여하고, core·collaboration·demo 3 프로필의 공식 reusable-base 산출물을 그 태그에서 생성한다(생성 로그는 릴리스 자산). 원격 태그 push·GitHub 릴리스 발행은 외부 발행이라 사용자 승인 경계에 남긴다. | 사용자 위임(2026-08-23)에 따른 Track B D9 집행이다. `generate-reusable-base-source.mjs`는 "공식 source artifact는 v* 릴리스 태그에서만 생성한다"로 fail-closed 게이트돼 있어 태그 부재 상태에서는 3 프로필 공식 생성이 원리적으로 불가능했고(종전 산출물은 전부 `--allow-non-release-ref` 로컬 빌드), 태그가 distributionMode `release-tag-generated`의 유일한 배포 참조다. 생성은 dev 서버 드리프트와 격리된 clean worktree(태그 체크아웃)에서 `--allow-*` 플래그 없이 수행했고, 세 산출물의 `reusable-base-lock.json`이 `sourceReleaseTag: v0.1.0`·`localDevelopmentBuild: false`로 공식성을 증명한다. | [소스 생성기](../../scripts/generate-reusable-base-source.mjs), [DB 번들 생성기](../../scripts/generate-reusable-base-db.mjs), [프로필 manifest](https://github.com/lkindo/egov-enterprise/blob/52527499a62d/config/reusable-base-profiles.json), ERP 전환 마스터플랜(`docs/archived/erp-transformation-master-plan.html`, 2026-11-23 삭제 — Git 이력에 있다) | 2026-08-24 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-021)
 
 ## DEC-OPS-022
 
@@ -152,9 +144,7 @@
 
 ## DEC-OPS-025
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-025 | accepted | ADR-0007의 2026-08-23 G1 워크숍과 참조-기본 IA 승인으로 DEC-OPS-013의 **G1 날짜 보류·T0 미성립·SLA 미개시 부분만** 종료한다. Product·IA·Security/Privacy owner를 lkindo로 둔 지명과 저장소 PR 리뷰 승인 채널은 계속 유효하다. | accepted 결정을 소급 편집하지 않으면서, ADR-0007이 바꾼 일정·게이트 상태와 그대로 유지한 의사결정 권한을 구분하기 위해서다. | [ADR-0007](../02-architecture/decisions/ADR-0007-reference-default-ia-approval.md), [IA decision log](../01-product/information-architecture.md) | 2026-08-31 | DEC-OPS-013의 G1 날짜·T0 보류 부분만 종료(owner·PR 채널은 유지) |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-025)
 
 ## DEC-OPS-026
 
@@ -200,9 +190,7 @@
 
 ## DEC-OPS-033
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-033 | accepted | 쪽지함(`/note`)과 결재함(`/approvals`)에 **서버 페이징**을 붙인다(감사 4순위). 쪽지함은 `StandardDataTable` 의 pagination 계약(기본 20건, 페이지당 건수 변경·탭 전환 시 1페이지 복귀)으로, 결재함은 `PagePagination`(고정 20건, 탭 전환·기안 등록 시 1페이지 복귀)으로 배선하고, 결재함은 페이지가 바뀌면 이전 페이지의 선택·반려 사유·오류를 함께 해제한다. 백엔드 API 는 이미 `Pageable` 계약이라 서버 변경은 없다. | 사용자 지시(2026-09-05 "모두 순서대로 진행")와 결정 위임(2026-08-23)에 따른 집행이다. 감사 실측: 쪽지함은 `{ page: 0, size: 100 }`, 결재함은 `{ page: 0, size: 50 }` 을 한 번만 조회하고 페이저가 없어 그 뒤 항목은 어떤 경로로도 도달 불가였다(P1) — 서버는 total 을 내려주는데 화면이 버리고 있었다. 결재함이 표 pagination 이 아니라 `PagePagination` 을 쓰는 이유는 A2 `MasterDetailPage` 의 master 가 표가 아닌 선택 목록이고, 선택이 페이지에 종속돼 stale 선택 해제를 페이지 변경과 같은 핸들러에 결속해야 하기 때문이다(페이지 넘긴 뒤 이전 페이지 문서를 승인·반려하는 오조작 차단). URL 에 page 를 싣지 않는다 — PD-UX-002 의 census 승인 경계 밖에서 새 URL producer 를 만들지 않기 위해서다. | [note/page.tsx](../../frontend/src/app/note/page.tsx), [ApprovalHubClient](../../frontend/src/app/approvals/ApprovalHubClient.tsx), [쪽지 페이징 계약](../../frontend/src/app/note/__tests__/NotePage.validation.test.tsx), [결재함 페이징 계약](../../frontend/src/app/approvals/__tests__/ApprovalHubClient.actions.test.tsx) | 2026-09-05 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-033)
 
 ## DEC-OPS-034
 
@@ -218,15 +206,11 @@
 
 ## DEC-OPS-036
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-036 | accepted | 운영 도메인 3종(외부인사·포상·템플릿)에 **정정 경로**를 연다(감사 7순위, D11-01·D11-02). 백엔드에 `PUT/DELETE`(외부인사 `/{evntSn}/{otsdHrId}` 복합키, 포상 `/{rwrdSn}`, 템플릿 `/{tmpltId}`)와 서비스 `update/delete`(없는 대상은 `RESOURCE_NOT_FOUND` — 종전 템플릿 `deleteById` 는 없는 ID 도 조용히 성공했다)를 신설하고, 화면 3종에 행 액션(수정 모달 재사용·식별자 잠금, 확인 후 삭제·동기 잠금·`aria-busy`)을 붙인다. 외부인사 DTO 를 물리 컬럼과 정합(`gndrCd` 30→12, `emlAddr` 50→320)하고 `InputContractMirrorLinter` 표적에 편입한다(GAP-CONTRACT-001 확장, 13→14 묶음). 포상 DTO 에 컬럼 폭 `@Size` 8종을 추가한다(레거시 필드명이라 이름 기반 바인딩은 불가). 템플릿 삭제는 참조 차단을 두지 않는다 — `tb_bbs_master.tmplt_id`·`tb_blog_info.tmplt_id` 는 물리 FK 없는 문자열 참조라 DB 도 막지 않으며, 차단하려면 board/blog 도메인 결합이 필요해 이번 범위 밖이다(확인 모달이 그 사실을 고지). | 사용자 지시(2026-09-05 "모두 순서대로 진행")와 결정 위임(2026-08-23)에 따른 집행이다. 감사 실측: 행사는 완전한 CRUD 인데 같은 메뉴의 외부인사·포상은 GET·POST 뿐이었고 템플릿은 GET·GET/{id}·POST 뿐이라 이름 오타 하나도 정정할 수 없었다 — 데이터가 쌓일수록 신뢰도가 떨어지는 축이다. ⚠ 표적 편입이 실제 결함을 드러냈다: 외부인사 DTO 는 `gndrCd` 를 30자까지 받아 12자 컬럼에 넣으려 했고, `emlAddr` 은 컬럼(320)보다 좁은 임의 제한(50)이었다. 포상 DTO 는 검증 애노테이션이 0개였다(13자 코드가 12자 컬럼에서 DB 오류로 죽는 경로). 수정자(`lastMdfrId`)는 요청 본문이 아니라 인증 주체에서 온다(게시글·메일과 같은 규칙). 하네스 갱신: 인가 정책 census 6행(RBAC URL 게이트) + registry 해시, `LENGTH_BINDINGS` 동결 69→79 재결속, 생성 계약 374→380 + boundary census, 폼 검증 census(destructive action 3건 compliant), e2e 는 포상 등록→검색→이름 정정→삭제 완주를 추가했다. | [ExternalHrService](../../business-app/src/main/java/nuri/business/service/event/ExternalHrService.java), [RewardManageService](../../business-app/src/main/java/nuri/business/service/reward/RewardManageService.java), [TmplatInfoService](../../business-app/src/main/java/nuri/business/service/template/TmplatInfoService.java), [행 액션 계약](../../frontend/src/app/admin/operation/external-hr/__tests__/ExternalHrClient.row-actions.test.tsx), [포상 행 액션 계약](../../frontend/src/app/admin/operation/rewards/__tests__/RewardManageClient.row-actions.test.tsx), [TemplateAdminClient](../../frontend/src/app/admin/community/templates/TemplateAdminClient.tsx), [InputContractMirrorLinterTest](../../api-server/src/test/java/nuri/api/harness/InputContractMirrorLinterTest.java) | 2026-09-05 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-036)
 
 ## DEC-OPS-037
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-037 | accepted | 업무함·커뮤니티에 **관리 화면**을 잇는다(감사 8순위, D10-01·D07-01). ① 워크허브 업무 탭에 관리자 전용 '업무함 관리' 다이얼로그(목록·등록·수정·삭제, `/dept-jobs/boxes` CRUD 5본 소비)를 붙이고, 만든 함은 업무 등록 폼 선택지(`['dept-job-boxes']`)와 업무 목록(`['work-jobs']`)이 즉시 다시 읽는다. 삭제는 서버가 산하 업무가 남아 있으면 409 로 거부하는 규칙을 화면이 미리 고지하고 실패 메시지를 그대로 드러낸다. ② 지식 허브 커뮤니티 탭에 관리자 전용 '커뮤니티 관리' 다이얼로그(목록·등록·수정·폐쇄, `/admin/content/community` CRUD 소비)를 붙인다. 서버 DELETE 가 `useYn='N'` 논리 삭제이므로 화면 동사는 **'폐쇄'** 이고, 폐쇄된 커뮤니티는 '사용 안 함' 으로 남아 수정에서 다시 열 수 있다. ③ 두 DTO 의 이름에 `@NotBlank` 를 둔다 — 컬럼은 nullable 이라 물리 미러가 아닌 **제품 규칙**이며(`@Size(100)` 만 컬럼 미러), 이름 없는 함·커뮤니티는 선택지·목록에서 빈칸이 된다. ④ 두 버튼의 표시 판정은 라우트 게이트와 같은 역할 집합(DEC-OPS-023 ②)이고 다이얼로그는 열릴 때만 마운트한다. 가입 승인 전이(GAP-CMTY-001)는 이 결정에 포함하지 않는다. | 사용자 지시(2026-09-05 "모두 순서대로 진행")와 결정 위임(2026-08-23)에 따른 집행이다. 감사 실측: 업무함 CRUD 5본과 커뮤니티 관리 CRUD 는 서버·프런트 서비스에 다 있었는데 화면 호출부가 0건이라, 시드가 없으면 모든 업무가 '업무함 미지정' 으로 남고 커뮤니티 생성이 시드에 의존했다(A. API 는 있는데 화면이 없다). 허브 화면이 아니라 다이얼로그로 둔 이유는 두 자원이 각 허브의 부속 구조물이고 새 URL·라우트·query 상태를 만들지 않기 위해서다(PD-UX-002 census 경계). 커뮤니티 '삭제' 를 '폐쇄' 로 부른 것은 화면이 없는 일(영구 삭제)을 약속하지 않기 위해서다(C. 화면이 사실과 다른 말을 한다 — 의 예방). ⚠ 폼 검증 census 는 pending 상태 식별자를 어휘(`PENDING_STATE_NAME`)로 거르므로 커뮤니티 폐쇄의 상태 이름을 `pendingCloseSn` 으로 맞췄다 — 어휘 밖 이름(`closingSn`)은 구현이 같아도 red 였다(가설 2개 실험으로 확정). 하네스 갱신: 폼 검증 census +4(native-form 2 compliant · destructive action 2 compliant, 각각 단일 테스트 안에 중복 차단·pending·실패 피드백 증거), OpenAPI 재export(두 이름 필드 required 화) + 계약 동기화 + boundary census, 컨트롤러 400 테스트 2건. e2e 는 추가하지 않았다(다이얼로그 단위 계약 13건 + 허브 진입 계약 7건으로 대체). | [DeptJobBoxManageDialog](../../frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx), [CommunityManageDialog](../../frontend/src/components/business/community/CommunityManageDialog.tsx), [WorkHubClient (당시 소스)](https://github.com/lkindo/egov-enterprise/blob/0fab2c7980cab38b3ae99f8b7ea262abf2daf73d/frontend/src/app/admin/work-hub/WorkHubClient.tsx), [KnowledgeHubClient](../../frontend/src/app/admin/help/KnowledgeHubClient.tsx), [업무함 계약](../../frontend/src/components/business/deptJob/__tests__/DeptJobBoxManageDialog.test.tsx), [커뮤니티 계약](../../frontend/src/components/business/community/__tests__/CommunityManageDialog.test.tsx), [DeptJobBoxDto](../../business-core/src/main/java/nuri/business/service/deptjob/dto/DeptJobBoxDto.java), [CommunityDto](../../business-app/src/main/java/nuri/business/service/community/dto/CommunityDto.java) | 2026-09-06 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-037)
 
 ## DEC-OPS-038
 
@@ -248,9 +232,7 @@
 
 ## DEC-OPS-041
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-041 | accepted | 온라인 투표 API 의 중복 컨트롤러를 정리한다(감사 D12-02 후속, 사용자 위임 2026-09-06). `OnlinePollApiController`(`/api/v1/admin/system/polls` — 목록·상세·등록·투표 4본)는 `PollApiController`(`/api/v1/polls` — 같은 `OnlinePollService` 를 감싸는 CRUD·투표·항목 7본)의 부분집합이라 제거하고, 관리 화면(`OnlinePollAdminClient`·`SurveyStatsClient`)과 프런트 `OnlinePollAdminService` 소비를 `PollUserService`(/polls)로 옮긴다. 인가 의미는 변하지 않는다 — `/polls` 의 등록·수정·삭제는 서비스 가드(`OnlinePollService#insertPoll` 등 assertAdmin)가 ADMIN/SYSTEM 을 강제하고 투표는 인증 사용자다(H3). 설문 허브에 '온라인 투표 관리로 이동' 링크를 두어 투표가 문항형 설문조사와 다른 제품임을 안내한다. | 감사 실측: 두 컨트롤러가 같은 서비스를 감싸 API 표면이 둘이었고 프런트 서비스도 둘이었다(D12-02). 하위집합을 지우는 쪽이 소비자 이행 비용이 가장 적고, 관리 화면이 이미 `/polls` 와 같은 DTO 를 쓴다. 게이트: 인가 정책 census −2행(registry 해시), 읽기 인가 표면 178→176(hash 재결속), 생성 계약 380→376 + boundary census, survey pack removePaths −1, GeneratedAdminBoundaryWave4 12/22→10/20. | [PollApiController](../../api-server/src/main/java/nuri/api/controller/business/poll/PollApiController.java), [PollUserService](../../frontend/src/services/business/user/poll/PollUserService.ts), [OnlinePollAdminClient](../../frontend/src/app/admin/survey/polls/OnlinePollAdminClient.tsx), [SurveyHubClient](../../frontend/src/app/admin/survey/hub/SurveyHubClient.tsx) | 2026-09-06 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-041)
 
 ## DEC-OPS-042
 
@@ -272,9 +254,7 @@
 
 ## DEC-OPS-045
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-045 | accepted | 감사 잔여 소규모 정정 2건(사용자 승인 2026-09-06). ① **외부인사 수정 폼이 서버에 없는 필수 규칙을 강제하던 것을 푼다** — 등록·수정이 스키마 하나를 공유해 성명·소속기관·지역번호·국번·종번·이메일·생년월일 7필드가 수정에도 필수였다. 수정 전용 `externalHrEditSchema` 를 두어 필수만 해제하고 **형식은 그대로 본다**(이메일 형식·생년월일 8자리는 값이 있을 때만 검사). 식별자 2필드는 등록·수정 공통으로 유지하며 수정 모드에서는 입력이 잠긴다. 등록 폼 규칙은 무변경이다. ② **읽은 알림 파기 설정을 운영 컨테이너에 전달한다** — `docker-compose.prod.yml` 의 api `environment` 에 `NOTIFICATION_RETENTION_ENABLED`·`NOTIFICATION_RETENTION_READ_MONTHS`(그리고 명시성을 위해 `LOG_RETENTION_ENABLED`)를 추가한다. 기본값은 그대로 꺼짐이고 보존 개월 수치는 PD-NOTE-003 결정으로 남긴다. 파기 술어용 인덱스는 신설하지 않는다. | ① 실측: 요청 DTO `ExternalHrDto` 에 그 7필드의 `@NotBlank` 가 없고, 엔티티에 `nullable = false` 가 없으며, 물리 컬럼도 NULL 을 받는다. 즉 필수는 **화면이 스스로 만든 규칙**이었고, API·이관으로 최소 필드만 들어온 행은 이름 오타 하나를 고치려 해도 나머지 값을 지어내야 저장됐다. 반대 방향(서버를 조여 실제 필수로 만들기)은 기존 NULL 행 정리와 Flyway 스키마 변경을 동반해 승인 경계로 넘어가므로 화면을 사실에 맞추는 쪽을 택했다. 값을 비우는 것은 사용자의 의도로 받아들인다(PUT 은 전체 치환) — 화면이 묻지 않는 성별·구분 코드만 종전대로 기존 값을 되돌려 보내 NULL 덮어쓰기를 막는다(DEC-OPS-036). red 실측: 단일 스키마로 되돌리면 '빈 칸이 많은 행 수정' 계약이 red 다. ② 실측: 스케줄러·JPQL 삭제 술어·하한 가드·단위 테스트는 DEC-OPS-038 로 이미 갖춰져 있는데 compose 가 **나열된 변수만 전달**하므로 호스트 환경에 값을 넣어도 컨테이너에 닿지 않았다. 즉 인수처가 보존 개월을 정해도 이미지를 고치지 않고는 켤 수 없는 상태였다. 게이트: 폼 검증 census 의 `schemaSource` 를 두 스키마로 명시하고 행 액션 계약을 증거에 추가(총계 144 불변), 문서 2건(보존 정책 켜는 방법·PD-NOTE-003 주석). | [ExternalHrClient](../../frontend/src/app/admin/operation/external-hr/ExternalHrClient.tsx), [수정 모드 계약](../../frontend/src/app/admin/operation/external-hr/__tests__/ExternalHrClient.row-actions.test.tsx), [docker-compose.prod.yml](../../docker-compose.prod.yml), [보존 정책](../04-operations/log-retention-policy.md) | 2026-09-06 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-045)
 
 ## DEC-OPS-046
 
@@ -314,9 +294,7 @@
 
 ## DEC-OPS-052
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-052 | accepted | **server action 의 생성 실행기 직접 호출을 서비스 위임으로 통일한다**(DEC-OPS-051 축 2 가 드러낸 부채의 첫 배치). `promotionActions.ts` 의 배너·팝업 등록·수정·삭제 6건이 `executeGeneratedOperation(insertBannerOperation, ...)` 처럼 디스크립터를 직접 불러, 같은 일을 하는 `BannerAdminService`·`PopupAdminService` 의 6메서드가 **살아 있으면서 아무도 부르지 않는 두 번째 경로**로 남아 있었다. action 은 서버 관심사(쿠키·`revalidatePath`·오류 정형화)만 갖고 operation 결속은 서비스 한 곳이 소유한다. 화면 도달성 래칫 77→71. | 저장소의 action 8개 중 **6개(code·comment·dept·menu·network·user)는 이미 서비스에 위임**하고 `promotionActions`·`boardActions` 만 직접 호출한다 — 즉 관례가 이미 있었고 이 파일이 이탈이었다. 서비스 메서드가 모두 `config?: AxiosRequestConfig` 를 받으므로 서버 컨텍스트의 쿠키 주입이 그대로 통과해 위임에 기술적 장애가 없었다. ⚠ 축 2 의 부채는 "기능이 없다" 가 아니라 **"같은 일을 하는 경로가 둘인데 하나가 죽었다"** 가 많다는 것이 이 배치로 확인된다 — 해소가 배선이 아니라 중복 정리다(DEC-OPS-041·044 의 프런트 판본). `boardActions` 는 이번 범위 밖이다 — 5건 중 2건이 `executeGeneratedMultipartOperation` 이라 서비스 기반 클래스의 multipart 지원 여부 판정이 선행이다. `getBanner`·`getPopup`(단건 조회)은 위임 후에도 고아로 남는다 — 화면이 목록 projection 만 쓰고 단건을 부르지 않기 때문이며, 이는 중복이 아니라 별개 축이다. 동작 불변 증거: 기존 `promotionActions.test.ts` 14건이 수정 없이 통과한다. | [promotionActions](../../frontend/src/app/actions/promotionActions.ts), [BannerAdminService](../../frontend/src/services/foundation/system/BannerAdminService.ts), [PopupAdminService](../../frontend/src/services/foundation/system/PopupAdminService.ts), [census 원장](../../config/governance/operation-consumer-census.json) | 2026-09-07 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-052)
 
 ## DEC-OPS-053
 
@@ -326,27 +304,19 @@
 
 ## DEC-OPS-054
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-054 | accepted | **축 2 의 화면 소비 판정에 직접 호출 형태를 편입한다.** 종전에는 멤버 호출(`.<메서드명>(`)만 봤고, 서비스가 클래스 메서드를 `.bind()` 로 모듈 레벨 named export 에 다시 내보내고 화면이 점 없이 부르는 형태를 놓쳤다. 래칫 64→59(거짓 양성 5건 제거). | ⚠ **제가 만든 게이트가 잘못된 사실을 주장하고 있었다.** `deptScheduleService` 의 `getDeptScheduleList`·`getDeptScheduleMonthList`·`createDeptSchedule`·`updateDeptSchedule`·`deleteDeptSchedule` 5건은 `WorkHubClient`·`ScheduleDeptClient` 가 **실제로 부르는데** 고아로 집계됐다 — 그 서비스는 `export const getDeptScheduleMonthList = deptScheduleService.getDeptScheduleMonthList.bind(deptScheduleService)` 로 재수출하고 화면은 `getDeptScheduleMonthList({ yearMonth })` 처럼 점 없이 부른다. DEC-OPS-051·053 이 보고한 77·64 라는 수치에 이 5건이 섞여 있었으므로 그 수치는 과대였다. ⚠ 이 발견의 경위 자체가 게이트의 값이다 — 다음 배치(`deptScheduleService` 7건 정리)를 조사하다 "화면이 부르는데 왜 고아지" 를 확인하면서 드러났다. 수치를 사실로 믿고 바로 삭제했다면 **살아 있는 코드를 지웠을 것**이다. 판정은 여전히 관대하다(놓치는 방향) — 흔한 이름은 다른 모듈 동명 심볼과 겹쳐 통과할 수 있으나 거짓 red 를 만들지 않는다. red 증명: 직접 호출 인정을 되돌리면 신설 계약이 red 다. 접두만 겹치는 이름(`loadMonthlyTotals`)과 접미가 겹치는 속성 접근(`x.somethingLoadMonthly`)을 소비로 오인하지 않는 것도 함께 고정했다. | [census 스크립트](../../scripts/operation-consumer-census.mjs), [계약](../../scripts/operation-consumer-census.test.mjs), [deptScheduleService](../../frontend/src/services/business/schedule/deptScheduleService.ts) | 2026-09-07 | DEC-OPS-051·053 이 보고한 화면 고아 수치를 정정(게이트 설계는 유지) |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-054)
 
 ## DEC-OPS-055
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-055 | accepted | **`BoardUserService` 의 대체된 4메서드(`getPost`·`createPost`·`updatePost`·`deletePost`)를 걷는다**(축 2 부채 3차 배치). 정본 경로는 이미 셋이다 — 상세는 `BoardDetailServer` 가 `knowledgeService`·`boardAdminService` 로, 등록·수정은 `boardActions.saveBoardArticle`(첨부 multipart 포함, DEC-OPS-044), 삭제는 `boardActions.deleteBoardArticle` 이다. 남긴 셋(`searchPosts`·`getPosts`·`likePost`)은 화면이 실제로 부른다. 계약 테스트도 남은 셋으로 좁히고, 걷은 계약의 소유자가 `boardActions` 테스트로 옮겨 갔음을 주석으로 남겼다. 화면 고아 래칫 59→55. | ⚠ **같은 배치에서 `CodeAdminService` 8건은 걷지 않았다** — 성격이 다르기 때문이다. 그 8건(`getClCode`·`getCmmnCode`·`getDetailCode`·`getAdministCodeDetail` 단건 조회 4 + `deleteClCode`·`deleteCmmnCode`·`deleteAdministCode` 삭제 3 + `updateAdministCode` 1)은 "다른 경로가 이미 한다" 가 아니라 **"공통코드 분류·그룹·행정코드를 지우거나 고치는 기능이 화면에 없다"** 는 뜻이다. 지우면 나중에 그 기능을 만들 때 다시 써야 하고, 지금 지우면 부재 사실만 사라진다. 즉 축 2 의 고아는 최소 두 부류이며(**대체된 표면** vs **기능 부재**) 해소 방법이 반대다 — 전자는 삭제, 후자는 배선이다. ⚠ 축 1 은 불변이다(consumed 321) — 걷은 4메서드가 부르던 operation 중 `createPost`·`updatePost`·`deletePost` 는 `boardActions` 가 계속 부르고 `getPost` 도 다른 소비자가 있었다. 즉 이 삭제는 표면을 줄인 게 아니라 **같은 표면을 부르는 죽은 두 번째 경로**를 없앤 것이다. | [BoardUserService](../../frontend/src/services/business/user/board/BoardUserService.ts), [계약 테스트](../../frontend/src/services/business/user/board/BoardUserService.generated-contract.test.ts), [boardActions](../../frontend/src/app/actions/boardActions.ts) | 2026-09-07 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-055)
 
 ## DEC-OPS-056
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-056 | accepted | **중복 구현 파일 `services/foundation/security/SecurityAdminService.ts` 를 통째로 걷는다**(축 2 부채 4차 배치). 그 파일은 `AuthorityAdminService`·`RoleAdminService`·`GroupAdminService` 세 클래스를 담고 있었는데, 같은 이름의 정본이 `services/foundation/system/` 에 있고 **보안 화면 전부가 정본 쪽을 쓴다**. 전용 계약 테스트(319줄)도 함께 삭제하고, 참조하던 테스트 3곳을 정본으로 옮기거나 정리했다. 화면 고아 래칫 55→51. | ⚠ **저장소가 이미 이 중복을 알고 있었다** — `GroupAdminService.test.ts` 와 `RoleAdminService.test.ts` 의 주석이 "`security/SecurityAdminService.ts` 에 **같은 이름의** 형제 구현이 있다", "형제 구현의 본문 기반 치환이 이식되면 이 단언이 깨진다" 로 경고하고 있었다. 즉 **두 구현의 동작이 다를 수 있다는 것까지 알면서 둘 다 두고 있었다.** 축 2 가 그 중 하나가 죽었음을 수치로 드러냈다. ⚠ 삭제 안전 근거: 걷은 파일이 부르는 operation 16개가 **정본 3개 서비스에 모두 포함**되고(정본이 오히려 `deleteAuthors`·`getAuthorRoles`·`saveAuthorRoles`·`deleteRoles`·`deleteGroups` 를 더 갖는다), 유일한 named export `getAuthorList` 도 소비처가 0 이었다(화면은 정본의 동명 메서드를 쓴다). 실제로 축 1 은 불변이다(consumed 321). | [AuthorAdminService](../../frontend/src/services/foundation/system/AuthorAdminService.ts), [RoleAdminService](https://github.com/lkindo/egov-enterprise/blob/23bdc811459dce5c3b3f8d77592b8450a7eafa38/frontend/src/services/foundation/system/RoleAdminService.ts), [GroupAdminService](../../frontend/src/services/foundation/system/GroupAdminService.ts), [census 원장](../../config/governance/operation-consumer-census.json) | 2026-09-07 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-056)
 
 ## DEC-OPS-057
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-057 | accepted | **`UserAuthorityAdminService.saveUserAuthority`(단수) 편의 래퍼를 걷는다**(축 2 부채 5차 배치). 복수 메서드 `saveUserAuthorities` 를 `[data]` 로 감싸기만 했고 호출부가 0 이었다 — 화면은 처음부터 복수를 부른다. 단수로 검증하던 계약 2건(void 응답 오인 차단·transport 오류 전파)은 살아 있는 복수 메서드로 옮겨 커버리지를 보존했다. 화면 고아 래칫 51→50. | 축 2 부채 전수 분류(51건) 중 유일하게 남은 ①형(대체된 표면)이었다. 한 건만 저장할 때도 배열로 보내면 되므로 래퍼가 없어도 표현력이 줄지 않는다. ⚠ 같은 분류에서 확인한 사실 — **잔여 50건은 사실상 전부 ②형(기능 부재)이다.** 대표 3축: ① **설문 수정 3건**(`updateSurvey`·`updateQuestion`·`updateItem`) — 등록·삭제는 배선돼 있는데 수정만 없다. `SurveyQuestionsPanel` 의 2026-08-28 주석이 "createSurvey/updateSurvey/deleteSurvey 는 소비자가 0건" 이라 적고 등록만 배선한 잔여이며, DEC-OPS-036(외부인사·포상·템플릿 정정 경로)과 같은 유형이다. ② **마이페이지 콘텐츠 추가·삭제 2건**(`createContent`·`deleteContent`) — 화면은 `updateContent` 만 부른다. ③ **내 정보 수정·비밀번호 변경 2건**(`updateMe`·`changePassword`) — 마이페이지가 `userService` 를 아예 쓰지 않는다. DEC-OPS-032 가 관리자 초기화만 열었으므로 **본인이 비밀번호를 바꾸는 경로는 여전히 없다**. 나머지는 단건 조회 미사용(화면이 목록 projection 만 씀)과 삭제 기능 부재다. **이 축의 다음 작업은 삭제가 아니라 배선 우선순위 판정이다.** | [UserAuthorityAdminService](https://github.com/lkindo/egov-enterprise/blob/23bdc811459dce5c3b3f8d77592b8450a7eafa38/frontend/src/services/foundation/system/UserAuthorityAdminService.ts), [SurveyQuestionsPanel](../../frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx), [census 원장](../../config/governance/operation-consumer-census.json) | 2026-09-07 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-057)
 
 ## DEC-OPS-058
 
@@ -356,9 +326,7 @@
 
 ## DEC-OPS-059
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-059 | accepted | **본인 비밀번호 변경을 배선한다** — 헤더 계정 메뉴에 `ChangePasswordForm` 다이얼로그를 두고 `PUT /api/v1/users/me/password` 를 부른다(화면 고아 래칫 47→46). 현재 비밀번호를 함께 요구하는 것은 서버 계약이며(`PasswordChangeRequest.oldPassword` 필수) 세션만 탈취한 공격자가 비밀번호를 바꿔 계정을 잠그는 경로를 막는다. 화면은 확인 불일치·현재와 동일·8~20자 위반을 transport 전에 막고, 실패해도 세 칸의 입력을 보존한다. 새 라우트·URL 상태를 만들지 않는다(DEC-OPS-037 의 다이얼로그 선례). | ⚠ **DEC-OPS-032 가 남긴 빈 자리였다.** 그 결정은 관리자 초기화만 열면서 "로그인 화면에 비밀번호 찾기는 두지 않는다(엔터프라이즈 정책)" 를 명시했는데, 축 2 조사에서 **본인이 자기 비밀번호를 바꾸는 경로도 없다**는 것이 드러났다 — 정책 선택이 아니라 누락이었고, 사용자는 관리자에게 초기화를 부탁하는 길밖에 없었다. 서버 3본(`getMe`·`updateMe`·`changePassword`)과 `userService` 메서드는 완비돼 있었고 마이페이지가 그 서비스를 아예 import 하지 않았다. ⚠ 붙일 자리를 헤더 계정 메뉴로 정한 이유: `/admin/workspace/my-page` 는 이름과 달리 **개인 프로필이 아니라 콘텐츠 관리 목록**이고(`getContents`·`updateContent` 만 소비), 관리자에게만 노출된다. 비밀번호 변경은 모든 인증 사용자의 기능이므로 관리자 조건 밖에 둔다. 부수: `userService` 주석의 인코딩 손상(`님정보 조회`·`비밀번호 蹂寃`)을 함께 고쳤다. | [ChangePasswordForm](../../frontend/src/components/account/ChangePasswordForm.tsx), [폼 계약](../../frontend/src/components/account/__tests__/ChangePasswordForm.test.tsx), [header](../../frontend/src/app/components/layout/header.tsx), [userService](../../frontend/src/services/business/user/userService.ts) | 2026-09-08 | DEC-OPS-032 가 열지 않은 본인 변경 경로를 보완(관리자 초기화 결정은 유지) |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-059)
 
 ## DEC-OPS-060
 
@@ -380,9 +348,7 @@
 
 ## DEC-OPS-063
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-063 | accepted | **만족도 수정을 배선한다**(축 1 unwired 래칫 18→17). 게시글 만족도 목록의 각 항목에 수정 액션을 두고 `SatisfactionEditForm`(신설)이 점수·의견을 편집해 `PUT /api/v1/boards/{bbsId}/posts/{pstSn}/satisfactions/{dgstfnSn}` 를 부른다. 권한은 **화면이 추측하지 않는다** — 버튼을 항상 노출하고 서버 판정(`assertCanModify` = owner-or-admin)을 그대로 보여준다(같은 화면의 삭제가 이미 채택한 방침). 편집 중에는 그 행의 삭제를 잠근다. 부수로 별점 표시(`Stars`)를 공용 파일로 추출했다. | 사용자 지시(2026-09-08 "남은작업 모두 완료할때까지 계속")에 따른 집행이다. **ADR-0011 이 만족도 수정을 인증된 owner-or-admin 으로 열어 뒀는데 화면에는 등록·삭제만 있었다** — 별을 잘못 누르면 지우고 다시 매기는 수밖에 없었고, 그러면 작성일도 바뀐다. 축 1 census 가 `update` 를 소비 0 으로 지목하며 남긴 사유("no screen offers editing an existing rating yet")가 그대로 이 작업을 가리켰다 — 게이트가 작업 순서를 만들어 준 두 번째 사례다(첫 사례는 부재 관리, DEC-OPS-049). ⚠ 서버가 갱신하는 것은 **점수와 내용 둘뿐**이다(`entity.update(dgstfnScr, dgstfnCn)`) — 나머지 필드는 본문에 실려도 반영되지 않으므로 편집도 그 둘만 다루고, 계약 주석이 그 사실을 명시한다. ⚠ 편집 폼을 **별도 컴포넌트로 추출한 것은 폼 검증 census 때문이 아니라 그것이 드러낸 실제 문제 때문이다** — 처음에는 목록 `map` 안에 인라인 폼을 뒀는데 census 가 owner 를 `<anonymous>` 로, validation 을 `manual-or-native`·`unverified` 로 잡았다. 소유자가 없는 폼은 계약을 걸 수도, 나중에 누가 고칠 때 찾을 수도 없다. 추출하니 owner·schema·오류 경로가 전부 정확히 인식됐다. | [SatisfactionEditForm](../../frontend/src/components/features/satisfaction/SatisfactionEditForm.tsx), [폼 계약](../../frontend/src/components/features/satisfaction/__tests__/SatisfactionEditForm.test.tsx), [통합 계약](../../frontend/src/components/features/satisfaction/__tests__/SatisfactionSection.test.tsx), [SatisfactionService](../../frontend/src/services/business/board/SatisfactionService.ts), [ADR-0011](../02-architecture/decisions/ADR-0011-retire-anonymous-satisfaction-password-proof.md) | 2026-09-08 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-063)
 
 ## DEC-OPS-064
 
@@ -398,15 +364,11 @@
 
 ## DEC-OPS-066
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-066 | accepted | **로그인 정책 신규 등록 경로를 연다**(축 1 unwired 래칫 15→14). 정책이 없는 사용자(`regYn !== 'Y'`)를 저장하면 `POST /admin/system/login-policies/{userId}` 로, 있으면 종전대로 `PUT` 으로 나간다. 모달 제목과 안내가 그 사실을 **저장 전에** 말한다("아직 로그인 정책이 없습니다. 저장하면 새로 등록됩니다"). | 사용자 지시(2026-09-08 "남은작업 모두 완료할때까지 계속")에 따른 집행이다. ⚠ **보안 기능이 절반만 동작하고 있었다.** 목록 쿼리(`searchLoginPolicies`)는 `tb_user_info` 를 기준으로 `tb_login_policy` 를 **좌측 조인**해 **전체 사용자**를 돌려주고 `CASE WHEN loginPolicy.userId IS NULL THEN 'N' ELSE 'Y' END` 로 `regYn` 을 계산한다. 즉 목록에는 정책이 없는 사용자도 나온다. 그런데 화면의 저장 경로는 `updateLoginPolicy` 하나뿐이고 서버는 `findById(...).orElseThrow(RESOURCE_NOT_FOUND)` 다 — **정책이 없는 사용자를 골라 IP 제한·허용 시간대·2단계 인증을 걸려고 하면 404 였다.** 화면은 저장을 시도하기 전까지 그 사실을 말하지 않았다. ⚠ 프런트 메서드 이름 `saveLoginPolicy` 가 upsert 를 암시했지만 실제로는 수정 전용이었다 — 주석으로 그 사실을 명시하고 신규는 `createLoginPolicy` 로 분리했다. 이름이 계약과 어긋나면 다음 사람이 같은 함정에 빠진다. | [LoginPolicyAdminService](../../frontend/src/services/foundation/system/LoginPolicyAdminService.ts), [LoginPolicyAdminClient](../../frontend/src/app/admin/security/login-policy/LoginPolicyAdminClient.tsx), [등록 경로 계약](../../frontend/src/app/admin/security/login-policy/__tests__/LoginPolicyAdminClient.behavior.test.tsx), [목록 쿼리](../../business-core/src/main/java/nuri/business/domain/login/LoginPolicyRepositoryImpl.java) | 2026-09-08 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-066)
 
 ## DEC-OPS-067
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-067 | accepted | **보안 3화면(권한·롤·그룹)에 일괄 삭제 UI 를 신설한다**(화면 도달성 래칫 43→40). `StandardDataTable` 의 기존 `enableSelection`·`bulkActions` 계약을 소비해 다중 선택 후 복수 API (`deleteAuthors`·`deleteRoles`·`deleteGroups`)로 **한 번에** 보낸다. 확인 문구는 각 서버의 실제 의미를 말한다 — 권한은 "하나라도 배정돼 있으면 아무것도 삭제되지 않습니다", 그룹은 "배정된 사용자의 그룹 지정이 해제됩니다". | 사용자 지시(2026-09-08 "잔여항목 마저작업해줘" · "판단을 맡길테니 권장안으로 모두 처리")에 따른 집행이다. 축 2 census 가 이 3건을 "일괄 삭제 UI 부재" 로 분류하고 **삭제하지 말라고 판단해 둔 항목**이다(DEC-OPS-062 C형) — 이번에 반대 방향(UI 신설)으로 해소했다. ⚠ **단수 반복으로 대체할 수 없는 이유가 서버 코드에 있다.** `deleteAuthors` 는 선택 전 건에 대해 `assertNoAssignedUsers`·`assertNoHierarchyReferences` 를 먼저 돌리고 하나라도 걸리면 아무것도 지우지 않는 **all-or-nothing** 이며, 그 근거를 서비스 주석이 남겼다("일부만 지우면 어느 것이 남았는지 화면이 말할 수 없다"). `deleteGroups` 는 사용자 그룹 지정 해제(`clearGroupIdByGroupIdIn`)와 삭제를 한 트랜잭션에 묶는다 — 단수 N회면 일부 사용자만 그룹이 풀린 채 남을 수 있다. 화면 문구와 계약이 그 보장을 그대로 옮긴다. ⚠ **폼 검증 census 가 실제 결함을 하나 잡았다** — 권한 화면은 composed 경계라 자식 폼(`AuthorForm`) 제출과 부모 write action 이 **서로** 잠가야 하는데, 신설한 일괄 삭제가 한 방향만 보고 있었다(액션은 폼 저장을 봤지만 폼은 일괄 삭제를 보지 않았다). 그대로 뒀다면 권한을 저장하는 도중 일괄 삭제가 나가 **방금 만든 권한이 지워질** 수 있었다. 상호 잠금은 ref 끼리 매칭돼야 인정되므로 액션의 조건도 state(`authorSavePending`)에서 ref(`authorSaveRequestRef`)로 바꿨다. | [SecurityHubClient](../../frontend/src/app/admin/security/authority/SecurityHubClient.tsx), [SecurityRoleClient](https://github.com/lkindo/egov-enterprise/blob/23bdc811459dce5c3b3f8d77592b8450a7eafa38/frontend/src/app/admin/security/role/SecurityRoleClient.tsx), [SecurityGroupClient](../../frontend/src/app/admin/security/group/SecurityGroupClient.tsx), [AuthorManageService](../../business-core/src/main/java/nuri/business/service/auth/AuthorManageService.java), [폼 검증 census](../../config/governance/frontend-form-validation-census.json) | 2026-09-08 | DEC-OPS-062 의 C형(일괄 삭제 UI 부재) 3건을 해소 |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-067)
 
 ## DEC-OPS-068
 
@@ -422,9 +384,7 @@
 
 ## DEC-OPS-070
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-070 | accepted | **설문 응답자·마이페이지 콘텐츠 두 표면을 걷는다**(2026-09-08 사용자 결정 PD-SRVY-001·PD-MYPG-001). 각각 API·화면·서비스·DTO 를 제거하고 **물리 테이블은 남긴다**(파괴적 DB 변경은 별도 승인 경계). 엔티티 처분은 갈렸다 — 설문 응답자는 **엔티티·리포지토리를 남기고**(설문 템플릿 변경 가드가 `existsBySrvySn` 을 쓴다), 마이페이지는 **함께 걷었다**(쓰는 코드가 남지 않아 `UnreachableServiceLinter` 가 도달 불가로 잡았다). | 사용자 결정(2026-09-08)이다. 두 도메인 모두 **행을 만드는 코드 경로가 저장소에 없어 구조적으로 비어 있었다.** ⚠ **결정 자료보다 상황이 나빴다 — 둘 다 화면이 이미 있었다.** 응답자는 조회·삭제 화면(`/admin/survey/respondents` + 허브 탭)이, 마이페이지는 목록·토글 화면이 있었고 둘 다 **항상 빈 목록**이었다. 응답자 쪽은 게다가 `next.config.ts` 리다이렉트가 그 라우트를 허브 탭으로 삼키고 있어 **원래 도달 불가**였다 — 탭을 걷으면 존재하지 않는 탭으로 보내므로 리다이렉트도 함께 제거했다. ⚠ 마이페이지는 더 근본적이었다 — 등록·삭제가 없을 뿐 아니라 **그 값을 읽는 화면이 없다**(대시보드 위젯 SPI 구현 2개가 이 값을 쓰지 않는다). 켜고 꺼도 어디에도 나타나지 않으므로 소비처를 먼저 정하는 것이 결정 내용이다. ⚠ **e2e 테스트 하나가 위장이었다** — `toggleContentStatus` 가 `if (count > 0) {…클릭…} else { console.log(...) }` 로 두 갈래가 모두 통과 경로였고 시드가 없어 항상 else 였다. 남는 검증은 "페이지가 열린다" 뿐이다. 같은 파일의 검색 테스트가 2026-08-10 에 정확히 그 이유로 제거됐는데("동전던지기 단언을 커버리지로 세지 않는다") 이건 남아 있었다. 화면과 함께 걷었다. | [pending-decisions](../04-operations/pending-decisions.md), [SurveyResultDto](../../business-app/src/main/java/nuri/business/service/survey/dto/SurveyResultDto.java), [EntityTableOwnershipLinterTest](../../api-server/src/test/java/nuri/api/harness/EntityTableOwnershipLinterTest.java), [전역 검색 여정](../../frontend/e2e/journeys/global-search.spec.ts) | 2026-09-08 | PD-SRVY-001·PD-MYPG-001 종료 |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-070)
 
 ## DEC-OPS-071
 
@@ -440,15 +400,11 @@
 
 ## DEC-OPS-073
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-073 | accepted | 블로그 도메인의 전체 제거를 ADR-0012로 확정한다. GAP-BLOG-001을 활성 gap에서 종료하고, 블로그 유지 결정을 후속 결정으로 대체한다. | 사용자 명시 요청(2026-09-08 “블로그 도메인을 모두 제거해줘”)에 따른 제품 범위 축소다. 커뮤니티와 게시판의 기존 인가·템플릿 참조 차단은 유지한다. | [ADR-0012](../02-architecture/decisions/ADR-0012-retire-blog-domain.md) | 2026-09-08 | DEC-OPS-072의 ⑥ 및 DEC-OPS-047의 블로그 기여자 부분만 종료 |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-073)
 
 ## DEC-OPS-074
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-074 | accepted | 사용자 요청에 따라 CI/CD에 CodeQL SAST를 추가하고 `secure-coding`을 여섯 번째 required context로 정의한다. High/Critical 차단·언어별 실제 red 증명·소스 제거 SARIF 보관을 연결한다. | 시크릿·의존성 검사로 소스 시큐어코딩 검증을 대신하지 않기 위해서다. 원격 집행은 대상 SHA의 CI와 `verify:ops` 실측으로 별도 확인한다. | [ADR-0015](../02-architecture/decisions/ADR-0015-secure-coding-ci.md), [CI 가이드](../03-guides/cicd-pipeline.md) | 2026-09-09 | — |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-074)
 
 ## DEC-OPS-075
 
@@ -482,9 +438,7 @@
 
 ## DEC-OPS-080
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-080 | accepted | **§A3-1 마지막 부채를 이행하고 래칫을 0 으로 내린다.** `/admin/survey/manage/[id]` 는 **라우트를 남기고**(항목별 득표라는 진짜 열람 표면이 있다) 입력 컨트롤만 `SurveyFormDialog` 수정 모드로 올린다. 모달은 **열릴 때만 마운트**한다. 같은 변경에서 셋을 함께 고친다 — ① 2026-09-12 1차 모달 이행에서 **빠졌던 `설문 유형` 컨트롤을 복원**한다(그동안 새 설문의 유형이 전부 `001` 로 굳었다). ⚠ 다만 **현재 이 값에 분기하는 코드는 없다** — 백엔드는 길이 검증만, 프런트는 라벨만 쓴다. 즉 손실은 런타임 동작이 아니라 **기록**이며, 온라인 투표 관리 화면이 같은 컬럼에 `POLL01` 을 쓰는 어휘 불일치도 그대로 남는다(별건). 모달은 목록에 없는 레거시 코드가 실려 와도 formData 로 보존해 저장 시 유실시키지 않는다 — 종전 상세 라우트와 같은 성질이다, ② 숨겨진 득표를 `0표` 로 적던 것을 **`집계 비공개`** 로 바꾼다, ③ 저장 뒤 목록과 상세를 **둘 다** 무효화한다(전역 staleTime 60초). `pollAtmcDsuseYn` 의 NULL 소실은 **이 변경에서 고치지 않는다** — GAP-POLL-001 로 분리한다. | ⚠ **이행의 실질은 "무엇을 잃지 않는가" 였다.** 상세 라우트에는 모달에 없는 컨트롤이 둘 있었고(`pollKndCd`·`pollDsuseYn`), 그대로 옮겼다면 `updatePoll` 이 **전체 치환**이라 **폐기해 둔 설문이 제목 오타 하나 고치는 김에 조용히 다시 열렸다**(서버 `vote` 가 실제로 집행하는 값이다). 같은 함정을 저장소는 이미 네 번 만났다(DEC-OPS-045·058·060·071). 그래서 가드를 **존재 단언이 아니라 payload 왕복**으로 세웠다 — 왕복을 끊으면 `expected 'N' to be 'Y'` 로 red 다(실측). ⚠ **탐지기 실측이 지름길을 닫았다** — a3-1 census 의 `MODAL` 정규식은 `StandardModal|<Dialog|DialogContent` 라 `<SurveyFormDialog` 를 모른다. 즉 "라우트에 모달만 달기" 로는 후보에서 빠지지 않고, 라우트가 `useManualFormValidation` 을 **실제로 놓아야** 한다(후보 5→4 로 실측 확인). ⚠ **목록이 아니라 상세가 모달을 소유하는 이유**: `StandardDataTable` 은 행 액션을 하나만 렌더하고 이미 '상세 열기'가 쓴다 — 목록에 '수정'을 더할 자리가 없다. 카탈로그 remedy 와도 같다. 삭제는 라우트가 계속 소유한다(확인 대화만 있는 액션은 §A3-1 판정 대상이 아니다). | [SurveyFormDialog](../../frontend/src/app/admin/survey/manage/SurveyFormDialog.tsx), [상세 라우트](../../frontend/src/app/admin/survey/manage/[id]/SurveyManageDetailClient.tsx), [왕복 계약](../../frontend/src/app/admin/survey/manage/__tests__/SurveyFormDialog.edit.test.tsx), [A3-1 census](../../config/governance/a3-1-form-container-census.json) | 2026-09-12 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-080)
 
 ## DEC-OPS-081
 
@@ -500,21 +454,15 @@
 
 ## DEC-OPS-083
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-083 | accepted | **축소 프로필(core·collaboration)에서 404 가 되는 링크 4축을 닫는다** (GAP-PACK-001 ③). ① 로그인 기본 착지 `DEFAULT_POST_LOGIN_PATH` 를 `/admin/work-hub` → **`/`**. ② 관리자 오류 화면의 '메인으로' 3곳을 같은 값으로. ③ 헤더·푸터·전역 오류의 `/help` 링크 3곳을 **demo 마커 블록**으로 감싼다(core 에 대응 화면이 없어 목적지를 바꿀 수 없다 — 링크가 demo 와 함께 빠져야 한다). ④ `admin/community/boards/page.tsx` 를 demo `removePaths` 에 편입한다 — 그 파일은 `/admin/help?tab=COMMUNITY` 로 보내는 redirect 인데 목적지가 demo 소유라 **축소 프로필에서 리다이렉트가 404 로 보냈다**(형제 `admin/community/page.tsx` 는 이미 같은 이유로 편입돼 있었다). | ⚠ **가장 심각한 것은 ①이었다** — 워크허브는 demo pack 소유라 제거되는데 `generated-permissions` 에는 항목이 남아 프록시가 통과시키고 Next 가 404 를 낸다. 즉 **파생 제품은 첫 로그인부터 깨져 있었고** 아무것도 실패하지 않아 조용했다. `/` 를 고른 근거는 셋이다 — 모든 프로필에 남고, **프록시가 이미 권한 부족 시 보내는 곳이며**(proxy.ts `/admin` 게이트가 `/?auth_error=unauthorized` 로 보낸다), `/admin` 게이트 밖이라 403 복구 목적지로도 더 안전하다. 종전 값이 통했던 이유는 워크허브의 페이지 권한이 `[]`(인증된 누구나)여서인데, 그것은 전체 제품에서만 참이다. ⚠ **④ 는 조사 중 새로 드러났다** — PR #628 의 page-redirect 역참조 가드는 "목적지가 redirect 인가" 를 보지 "목적지가 이 프로필에서 살아남는가" 를 보지 않는다. 축이 다르며 후자는 프로필 인지 도달성 게이트(GAP-PACK-001 ③(i))의 영역이다. ⚠ 값을 고정하던 계약 2개는 **성질이 드러나도록** 고쳤다 — 로그인 open-redirect 표는 안전 착지를 상수로 빼고 "정상 내부 경로는 그대로 통과" 대조군을 유지했으며(보안 성질 무변경), 403 복구 계약은 값과 함께 **`/admin` 밖인지**도 단언한다. ⚠ 오탐 주의로 기록한다 — `ManualAdminService.ts` 의 `super('/help')` 는 API base path 이지 프런트 라우트가 아니다. 도달성 게이트를 만들 때 반드시 걸러야 한다. | [LoginClient](../../frontend/src/app/login/LoginClient.tsx), [admin/error](../../frontend/src/app/admin/error.tsx), [pack manifest](https://github.com/lkindo/egov-enterprise/blob/52527499a62d/config/reusable-base-profiles.json), [GAP-PACK-001](../../.agent/memory/known-gaps.md) | 2026-09-12 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-083)
 
 ## DEC-OPS-084
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-084 | accepted | **쿼리 수 계측 가드레일을 core 도메인 표적으로 돌려 축소 프로필에 살린다**(GAP-PACK-001 ④ 의 첫 배치). `QueryCountGuardrailIntegrationTest` 의 표적을 `AddressBookService`(demo 소유)에서 `DeptManageService`(business-core)로 바꾼다. 주소록 고유의 쿼리 상한은 버리지 않고 `AddressBookQueryCountIntegrationTest` 로 분리해 **주소록과 함께 빠지게** 둔다. core·collaboration 의 `acknowledgedRemovedGates` 에서 해당 항목을 **삭제**한다. | ⚠ **게이트의 목적과 표적이 어긋나 있었다** — 파일의 javadoc·DisplayName 이 말하듯 이 테스트가 보는 것은 특정 도메인의 N+1 상한이 아니라 **계측 인프라가 동작하는가**다(카운터가 실제 쿼리를 세는가, 비동기 스레드 풀의 쿼리까지 따라가는가). 도메인은 그것을 굴리는 수단일 뿐인데 그 수단이 demo 소유라, **타입 참조 한 줄 때문에 축소 프로필에는 계측 가드레일이 아예 없었다.** ⚠ **실제 생성기 실행이 내 가정 하나를 반증했다** — 처음에는 승인 항목을 새 주소록 파일로 *교체*했는데, 생성기가 "더 이상 제거되지 않는 항목" 으로 FAIL 했다. 생성기의 제거 게이트 집계는 **cascade 제거**(제거된 타입을 참조해 따라 빠지는 파일)만 세고, 주소록 테스트 디렉터리처럼 pack 이 **직접** 지우는 파일은 승인 대상이 아니다. 그래서 교체가 아니라 삭제가 맞다. `reusable-base-census` 는 승인 목록의 형식만 보므로 이 오류를 잡지 못했다 — 저장소 메모리가 "시뮬레이터 말고 생성기를 돌려라" 로 기록해 둔 교훈이 그대로 재현됐다. ⚠ 실측 증거: core·collaboration 두 프로필 생성 **PASS**, cascade 제거 게이트 6건 → **5건**, 투영본에 `QueryCountGuardrailIntegrationTest.java` 실재 확인. | [계측 가드레일](../../business-app/src/test/java/nuri/business/harness/QueryCountGuardrailIntegrationTest.java), [주소록 상한](../../business-app/src/test/java/nuri/business/service/addressbook/AddressBookQueryCountIntegrationTest.java), [pack manifest](https://github.com/lkindo/egov-enterprise/blob/52527499a62d/config/reusable-base-profiles.json), [GAP-PACK-001](../../.agent/memory/known-gaps.md) | 2026-09-13 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-084)
 
 ## DEC-OPS-085
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-085 | accepted | **RBAC 매트릭스를 pack 경계로 두 클래스로 가른다**(GAP-PACK-001 ④ 둘째 배치). `RbacAuthorizationMatrixTest` 는 모든 프로필에 남는 표면만 본다 — 사용자 관리·로그인 정책, 익명 접근, 미등록 라우트, 그룹 이름과 실제 권한의 분리. demo 소유 표면(통계·배너/팝업·약식결재·**설문·투표**)은 신설 `RbacDemoSurfaceAuthorizationMatrixTest` 가 가져가며 `ReportStatsService` `@MockitoBean` 을 함께 들고 간다. 두 클래스는 **서로 다른 H2 DB 이름**을 쓴다(`rbac_core_testdb` / `rbac_demo_testdb`). | ⚠ **매트릭스 전체를 지우던 것은 `@MockitoBean` 한 줄이었다** — 투영은 타입 참조로 연쇄 제거를 판정하므로 `nuri.business.service.stats.ReportStatsService` 선언 하나 때문에 core·collaboration 에 **RBAC 게이트가 하나도 남지 않았다**. ⚠ **설문·투표 단언을 demo 클래스에 함께 둔 것이 설계의 핵심이다** — 그 단언들은 URL 문자열만 쓰므로 자체로는 어떤 타입도 참조하지 않는다. 따로 "survey 클래스" 로 빼면 엔드포인트가 없는 프로필에 **살아남아 404 로 죽는다**(cascade 는 문자열을 보지 않는다). 프로필 구성상 survey pack 은 demo 프로필에만 들어가므로(core=[core] · collaboration=[core,collaboration] · demo=[core,collaboration,survey,demo]) stats 참조에 묶어 함께 제거되는 것이 정확하다. ⚠ **H2 DB 이름 분리는 선택이 아니다** — 같은 이름에 `create-drop` + `@DirtiesContext` 면 컨텍스트 축출 순서에 따라 앞 클래스가 스키마를 지운 뒤 다른 클래스가 그 DB 를 만나 42S02 로 죽는다(저장소 실측 이력). ⚠ 실측 증거: 격리 postgres + **실제 생성기**로 core·collaboration 두 프로필 **PASS**, 제거 목록에 `RbacDemoSurfaceAuthorizationMatrixTest`(stats 참조)만 오르고 투영본에 `RbacAuthorizationMatrixTest.java` **실재 확인**. | [core 매트릭스](../../api-server/src/test/java/nuri/security/RbacAuthorizationMatrixTest.java), [demo 표면 매트릭스](../../api-server/src/test/java/nuri/security/RbacDemoSurfaceAuthorizationMatrixTest.java), [pack manifest](https://github.com/lkindo/egov-enterprise/blob/52527499a62d/config/reusable-base-profiles.json), [GAP-PACK-001](../../.agent/memory/known-gaps.md) | 2026-09-13 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-085)
 
 ## DEC-OPS-086
 
@@ -656,9 +604,7 @@
 
 ## DEC-OPS-109
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-109 | accepted | **PD-RBAC-001(DB 인가 전환의 사후 shadow 증명 여부)을 전제 소멸로 종료한다.** 행이 인용한 `rbac.db-auth.enabled`·`rbac.shadow.enabled`는 ADR-0016 이행(`f4eda1407`)에서 제거돼 설정에 0건이고, `ApiSecurityConfig`는 `OperationAuthorizationManager` 단일 배선이며, 설계 문서는 구·신 평가기를 동시에 돌리는 온라인 shadow 모드를 제공하지 않는다고 못박았다. 위험 수용 결정이 아니라 선택지 자체가 사라진 기록이다. | 결정 대기 레지스트리는 현재 구현에 실제 영향을 주는 선택지만 둔다(문서 규칙). 존재하지 않는 설정을 근거로 남은 행은 다음 사람을 낡은 전환 계획으로 보낸다. | [ADR-0016](../02-architecture/decisions/ADR-0016-explicit-permissions-and-multiple-groups.md), [ApiSecurityConfig](../../api-server/src/main/java/nuri/api/config/ApiSecurityConfig.java), [설계 문서 롤백 절](../02-architecture/authorization-simplification-design.md) | 2026-09-22 | PD-RBAC-001 종료 |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-109)
 
 ## DEC-OPS-110
 
@@ -674,9 +620,7 @@
 
 ## DEC-OPS-112
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-112 | accepted | **게시판 통계 응답에서 `intelligenceScore` 를 걷는다.** 측정값이 아니라 `min(100, 글수×2+70)` 이고 소비처가 0이다. 새 게이트를 만들지 않고 기존 정직성 계약을 넓혀 화면 소스뿐 아니라 `BoardService` 소스도 보게 해 서버 쪽 재유입을 막는다. | 2026-08-29 에 유일한 소비처(지식 허브의 「지식 지수 NN/100」 칸)를 걷으면서 서버 필드는 "응답 계약 변경은 별건" 으로 유보했고, 그 뒤 아무도 읽지 않는 채 계약에 남아 있었다. 남겨 두면 다음 소비자가 100 점 만점 지표를 측정값으로 읽는다 — 글이 없는 게시판이 70 이고 15건이면 100 에 붙어 더 이상 움직이지 않는다. 서비스 주석이 스스로 "Logic derived from frontend" 라고 적어 화면이 지어낸 식임을 기록하고 있었다. operation 수는 불변이다(필드 제거이지 표면 제거가 아니다). red 증명: 계산·빌더 호출을 되돌리면 새 단언이 죽는다. | [BoardStatsResponse](../../business-app/src/main/java/nuri/business/service/board/dto/BoardStatsResponse.java), [BoardService](../../business-app/src/main/java/nuri/business/service/board/BoardService.java), [정직성 계약](../../frontend/src/__tests__/cross-stack/honest-affordance-contract.test.ts) | 2026-09-23 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-112)
 
 ## DEC-OPS-113
 
@@ -698,9 +642,7 @@
 
 ## DEC-OPS-116
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-116 | accepted | **CI 실패 annotation 의 JUnit 메시지 추출을 ci.yml 셸에서 테스트 가능한 모듈로 옮긴다.** `scripts/ci-annotate-test-failures.mjs` 가 닫는 따옴표를 창 안에서 요구하지 않고 읽은 뒤 자르며, 메시지가 없으면 예외 타입으로, 그것도 없으면 명시적 표지로 물러나 **본문이 빈 annotation 을 만들지 않는다.** | 종전 셸 패턴은 `message="[^"]{0,300}"` 였다 — 닫는 따옴표가 300자 안에 있어야 매칭된다. 메시지가 길면 추출이 빈 문자열이 되고 본문 없는 annotation 은 GitHub 가 버린다. 결과가 정확히 거꾸로였다: **짧은 단언 실패는 보이고, Flyway·SQL 예외처럼 길어서 정말 진단이 필요한 실패는 보이지 않았다.** 2026-09-23 schemaValidationTest 간헐 실패에서 실패 클래스 annotation 이 하나도 뜨지 않은 원인이며 로컬에서 재현했다(400자 메시지 → 추출 0자, 짧은 메시지 → 정상). 그 잡은 리포트 아티팩트도 올리지 않아 CI 만으로는 원인을 알 수 없었다. red 증명 3종 — 유계 패턴 복귀·폴백 제거·ci.yml 미호출이 각각 red 다. | [모듈](../../scripts/ci-annotate-test-failures.mjs), [계약](../../scripts/ci-annotate-test-failures.test.mjs), [CI 워크플로](../../.github/workflows/ci.yml) | 2026-09-23 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-116)
 
 ## DEC-OPS-117
 
@@ -710,27 +652,19 @@
 
 ## DEC-OPS-118
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-118 | accepted | **컨트롤 높이 2차 — 화면별 판단이 필요하던 17곳을 뜻에 맞게 옮긴다.** 아이콘 전용 버튼 4곳은 고정 폭·높이를 걷고 `size="icon"`으로, 큰 글꼴 입력칸 8곳은 `h-11`과 `text-lg`~`text-3xl`을, 텍스트 버튼 2곳은 `h-11`을 걷는다. 오류 화면의 버튼 쌍은 `lg` 크기를 따르고, 조회조건 바의 초기화·조회는 같은 바의 `--filter-control-h`를 쓴다. 도달할 수 없는 화면 3곳(DEC-OPS-023 ①)과 색상 선택기는 대상이 아니다. | 1차 뒤 36px가 된 입력칸·버튼과 남은 44px 요소가 한 줄·한 쌍 안에서 어긋났다(커뮤니티 검색 줄, 프로그램 저장·삭제, 설문 수정·삭제, 레이아웃 복원·저장). 글꼴을 두면 36px 칸에서 글자가 잘린다. 메일 제목 칸은 테두리와 포커스 링을 함께 지워 키보드 포커스가 보이지 않았고(WCAG 2.4.7) 자리표시자 불투명도가 10%라 그 덮어쓰기도 걷었다. 남은 `h-11` 19건은 VRT 화면·공통 레이아웃 16과 도달 불가 3이다. 사용자 지시("계속")와 위임(2026-08-23). | [밀도 계약](../../frontend/src/__tests__/work-screen-grammar-contract.test.ts), [조회조건 바 (당시 소스)](https://github.com/lkindo/egov-enterprise/blob/e0066946cb55c2135d9df3a66baa739f6ba8211b/frontend/src/app/components/ui/standard-search-filter.tsx), [메일 작성](../../frontend/src/app/admin/collaboration/mail-send/MailSendHubClient.tsx) | 2026-09-23 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-118)
 
 ## DEC-OPS-119
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-119 | accepted | **컨트롤 높이 3차 — VRT 기준선 화면과 공통 레이아웃의 `h-11` 16곳을 걷고 기준선을 다시 만든다.** 로그인 입력칸·버튼, 공통코드 폼·대화상자 버튼, 헤더 계정 버튼, 온보딩 버튼이 대상이며 모두 예외 없이 `h-11`만 걷는다. 기준선은 Linux 워크플로(`update-visual-baseline`)로만 다시 만든다(DEC-OPS-017). | 모든 관리 화면에 보이는 변화라 마지막 차수로 미뤘다. 헤더 계정 버튼은 아바타 28px와 두 줄 이름이 36px 안에 들어가고 compact 32px에서도 넘치지 않는다. 이로써 `h-11` 이행이 끝났고 남은 3건은 도달 불가 화면이다. 다른 고정 높이(`h-10`·`h-8` 등)는 같은 동결 아래 GAP-UIDENSITY-001 로 남긴다. 사용자 지시("계속")와 위임(2026-08-23). | [밀도 계약](../../frontend/src/__tests__/work-screen-grammar-contract.test.ts), [VRT 스펙](../../frontend/e2e/quality/visual-baselines.spec.ts), [기준선 워크플로](../../.github/workflows/update-visual-baseline.yml) | 2026-09-23 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-119)
 
 ## DEC-OPS-120
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-120 | accepted | **기본 밀도에서 값이 같은 고정 높이 35곳을 토큰으로 옮긴다.** `h-8`(2rem)은 `--control-h-sm`, `h-9`(2.25rem)은 `--control-h`, 표 검색칸의 `h-12`(3rem)는 `--filter-control-h` 와 값이 같다. `size="sm"` 에 겹친 `h-8` 과 기본 크기에 붙은 `h-9` 는 지우고, `size="icon"`+`h-8 w-8` 은 `size="icon-sm"` 으로, 나머지는 토큰 클래스로 바꾼다. | 기본 밀도의 모양이 그대로라 VRT 기준선은 바뀌지 않고, compact 밀도가 `h-9` 컨트롤(36→32px)과 표 검색칸(48→32px)에 닿는다. `h-8` 은 compact 에서도 값이 같아 모양은 그대로이며 앞으로의 토큰 변경만 따라간다. 수신자 피커 탭은 클래스가 템플릿 문자열 앞머리에 있어 스크립트가 건너뛰었고 따로 옮겼다. 남은 67건(`h-10`·`h-12` 등)은 같은 값의 토큰이 없어 화면이 바뀌므로 별도 차수로 둔다. 사용자 지시("계속")와 위임(2026-08-23). | [밀도 계약](../../frontend/src/__tests__/work-screen-grammar-contract.test.ts), [버튼 크기](../../frontend/src/components/ui/button.tsx) | 2026-09-23 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-120)
 
 ## DEC-OPS-121
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-121 | accepted | **컨트롤 높이 5차 — 같은 값의 토큰이 없는 `h-10`·`h-12` 56곳을 36px 로 옮기고 남은 11건을 비대상으로 확정한다.** 정사각 아이콘 버튼 31곳은 `size="icon"`(네이티브는 `size-[var(--control-h)]`), 텍스트 컨트롤 25곳은 기본 크기면 지우고 네이티브·`sm` 은 `--control-h` 로 바꾼다. 로그인 비밀번호 표시 버튼은 입력칸 안에 들어가도록 `icon-sm` 이다. 남은 11건은 도달 불가 화면 4, 테마 CSS 없이 뜨는 전역 오류 화면 1, 의도적 소형 6이다. | 40·48px 는 같은 값의 토큰이 없어 화면이 바뀌며 기준은 1~3차와 같다(WCAG 2.2 AA 24px). 로그인 표시 버튼은 3차 뒤 36px 입력칸에서 위아래 2px 씩 삐져나와 있었다. 전역 오류 화면은 루트 레이아웃을 대체해 `--control-h` 가 정의되지 않으므로 고정 높이가 맞다. VRT 기준선은 Linux 워크플로로 다시 만든다. 이로써 GAP-UIDENSITY-001 을 닫는다. 사용자 지시("계속")와 위임(2026-08-23). | [밀도 계약](../../frontend/src/__tests__/work-screen-grammar-contract.test.ts), [로그인](../../frontend/src/app/login/LoginClient.tsx), [전역 오류](../../frontend/src/app/global-error.tsx) | 2026-09-23 | GAP-UIDENSITY-001 의 활성 gap 지위 |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-121)
 
 ## DEC-OPS-122
 
@@ -740,9 +674,7 @@
 
 ## DEC-OPS-123
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-123 | accepted | **Spring Boot 4.1 1단계를 적용한다(ADR-0024).** Boot 4.1.1·Framework 7·Security 7·JUnit 6으로 올리고 HTTP 변환기는 Jackson 2 호환 모듈에 둔다. 테스트가 통과한 채 바뀌는 동작 — Jackson 설정 키, 추적·Flyway starter, WebSocket 브로커 풀로 옮겨 가던 `@Scheduled`, 컨테이너 `@Valid`(HV000271) — 를 코드와 계약으로 고정하고 BOM과 같아진 버전 고정을 걷는다. | 사용자 결정(2026-09-24 "권장안으로 진행")이다. ⚠ JSpecify 이행이 두 도구의 판정을 조용히 바꿨다 — springdoc이 TYPE_USE `@NonNull`을 읽지 못해 required 하나가 빠졌고(명시로 보존), `pkg.@NonNull Type` 형태가 결합 스캐너의 edge를 가렸다(import로 복원). api-docs 대조와 결합 원장이 잡았다. api-server 테스트 `application.yml`이 main을 가려 테스트만 Jackson 3 변환기를 쓰던 불일치도 드러나 동등성 테스트로 고정했다. | [ADR-0024](../02-architecture/decisions/ADR-0024-spring-boot-4-two-phase-migration.md), [AsyncConfig](../../foundation/src/main/java/nuri/foundation/core/config/AsyncConfig.java), [입력 계약 게이트](../../api-server/src/test/java/nuri/api/harness/InputContractMirrorLinterTest.java) | 2026-09-24 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-123)
 
 ## DEC-OPS-124
 
@@ -776,9 +708,7 @@
 
 ## DEC-OPS-129
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-129 | accepted | **네트워크 모니터링을 퇴역한다.** 전용 화면 `/admin/system/network`, 네트워크 모니터링 API 4개(조회 1·501 쓰기 3), 모니터링 허브의 인프라 구성도 탭을 걷고 권한 코드 NETWORK_READ·CREATE·UPDATE·DELETE 와 그 페이지 권한을 원장에서 뺀다. 기존 DB 의 배정 행은 V2_104 가 지우고 지운 행마다 변경 이력을 남긴다. | 사용자 결정(2026-09-25, DB 배정 정리와 탭 삭제까지 선택)이다. 저장 테이블·계측 소스가 없어 조회는 늘 빈 목록, 쓰기는 501 이었고, 전용 화면은 메뉴 시드·OCI 메뉴·화면 링크 어디에도 없었다. 권한 코드만 빼면 DB 에 남은 배정 때문에 관리자 그룹 권한 저장이 '알 수 없는 기능 권한' 으로 막히므로 배정 삭제를 같은 변경에 둔다. V2_99 스냅샷은 고치지 않는다. | [V2_104](../../api-server/src/main/resources/db/migration/V2_104__retire_network_monitoring_grants.sql), [마이그레이션 계약](../../api-server/src/test/java/nuri/api/schema/NetworkGrantRetirementMigrationIntegrationTest.java), [권한 원장](../../config/governance/permission-catalog.json), [모니터링 허브](../../frontend/src/app/admin/system/monitoring/MonitoringHubClient.tsx) | 2026-09-25 | PD-OPS-002 |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-129)
 
 ## DEC-OPS-130
 
@@ -794,15 +724,11 @@
 
 ## DEC-OPS-132
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-132 | accepted | **게시글 작성일에 인덱스를 둔다(V2_105).** `ix_tb_bbs_item_crt_dt` 를 V2_97 과 같이 잠금 5초·실행 60초 제한 안에서 원자적으로 만든다. 마이그레이션 검증이 잠금 경합 롤백·행 보존과, 대시보드 오늘 건수·게시물 통계 날짜별 집계 조건의 실행 계획이 인덱스를 쓰는 것을 확인한다. | 사용자가 판단을 맡기고 필요하면 진행하라고 했다(2026-09-25). OCI 는 378행이라 지금은 순차 스캔이 싸지만, 대시보드가 인스턴스마다 30초에 한 번 모든 게시판의 오늘 건수를 세어 사용자 활동과 무관한 전체 스캔이 게시글 수에 비례해 커진다. 채택 기관의 규모가 판단 기준이다. red 증명: 인덱스를 다른 컬럼에 만들면 계획 단언이 실패한다. | [V2_105](../../api-server/src/main/resources/db/migration/V2_105__index_board_post_created_date.sql), [마이그레이션 검증](../../api-server/src/test/java/nuri/api/schema/BoardPostDateIndexMigrationIntegrationTest.java), 검토 기록(`docs/archived/readiness-followups-closed.md` 「게시글 작성일 인덱스 (2026-09-25)」, 2026-11-23 삭제 — Git 이력에 있다) | 2026-09-25 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-132)
 
 ## DEC-OPS-133
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-133 | accepted | **헌법 3종·공용 메모리·문서를 현재 코드와 결정에 맞춘다.** 백엔드 헌법은 app→app 0건과 포트 목록, FQN 인가 키, 메일·문자 재시도, Hibernate 7의 `@SQLRestriction`·`@Filter`, `@Valid` 게이트, 두 뮤테이션 잡을 현행으로 적는다. 프런트 헌법은 밀도 축과 페이지 권한 게이트를 적고 보안 헤더 기준선에 CORP·COEP·Permissions-Policy·Reporting-Endpoints·COOP 를 더한다. DB 헌법은 자기참조 FK 이름, 선행 Expand 배포·관측 기록, 인덱스 `ix_` 검사 범위를 적는다. 평가에서 확인한 결함은 GAP-SEC-005·GAP-DOMAIN-001 로 올린다. | 사용자 요청(2026-09-25 "헌법 등 상세 분석해서 현행화")이다. 보안 헤더 기준선 추가와 자기참조 FK 규칙은 이미 구현된 것을 조문에 올리지만, 약화를 헌법 위반으로 만드는 정책 성격이 있어 따로 적는다. DEC-OPS-128 ②가 DEC-OPS-038 의 보존 개월 인수처 이관 부분을 이미 대체했음을 여기서 연결한다. | [백엔드 헌법](../../.agent/knowledge/backend-api-constitution/artifacts/constitution.md), [프런트 헌법](../../.agent/knowledge/frontend-ux-constitution/artifacts/constitution.md), [DB 헌법](../../.agent/knowledge/db-standard-constitution/artifacts/constitution.md), [활성 Gap](../../.agent/memory/known-gaps.md) | 2026-09-25 | DEC-OPS-038 의 보존 개월 인수처 이관 부분(DEC-OPS-128 ②) |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-133)
 
 ## DEC-OPS-134
 
@@ -866,9 +792,7 @@
 
 ## DEC-OPS-144
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-144 | accepted | **화면 문구·상태를 서버 판정과 같게 말한다(DIP B2, 화면 10건).** ① 하위 메뉴가 있는 메뉴는 삭제를 묻지 않고 거부 이유를 알린다. ② 팝업 '게시 중' 은 게시 기간까지 보고, '오늘 하루' 숨김은 자정까지이며 저장소 예외가 팝업을 막지 않는다. ③ 커뮤니티 상세에서 개설자 로그인 ID 를 걷는다. ④ 지식 허브 검색 안내는 제목, 템플릿 분류는 모르는 코드를 원문으로 말한다. ⑤ 통계 새로고침 표시는 실제 재조회에 묶는다. ⑥ 게시글 저장 실패는 403·413·415·400 필드·기타 4xx 사유를, 상세 403 은 재시도 대신 권한 안내를 보인다. ⑦ 명령 센터는 통합 검색 제안을 늘 두고 combobox 로 선택을 알리며, 통합 검색은 1글자면 2자 이상이 필요하다고 안내한다. | 사용자 위임(2026-09-25)이다. 화면이 서버가 거부할 삭제를 약속했고, 끝난 팝업을 게시 중이라 했으며, 모든 회원에게 개설자 계정 ID 를 보였다. 저장 실패 사유와 403 이 한 문장으로 뭉개져 사용자가 다음 행동을 고를 수 없었다. 서버가 1글자에 빈 목록을 줘 '결과 없음' 으로 보였다. transport 원문은 계속 숨긴다. | [MenuAdminClient](../../frontend/src/app/admin/system/menus/MenuAdminClient.tsx), [popup-status](../../frontend/src/lib/popup-status.ts), [boardActions](../../frontend/src/app/actions/boardActions.ts), [명령 센터](../../frontend/src/app/components/ui/global-command-center.tsx), [통합 검색](../../frontend/src/app/search/SearchClient.tsx) | 2026-09-26 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-144)
 
 ## DEC-OPS-145
 
@@ -968,9 +892,7 @@
 
 ## DEC-OPS-161
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-161 | accepted | **반복 조회를 줄인다(DIP B5 F10).** ① 일별 로그인 통계는 `CRT_DT` 범위로 걸러 V2_97 작성일 인덱스를 쓴다. ② 부서 업무 목록은 업무함·부서·담당자 이름을 페이지 단위로 한 번씩 읽는다. ③ 사이드바 메뉴 트리는 프록시를 거쳐 메뉴 쓰기 때 비우는 `allMenus` 캐시를 읽고, 권한 필터는 매번 새로 본다. ④ 통합 검색·명령 센터는 상위 메뉴 응답의 `children` 을 쓰고 상위 메뉴마다 다시 요청하지 않는다. ⑤ 지식 허브 최근 활동은 기본 목록과 같은 조회를 공유한다. ⑥ 통계 허브는 자료 이용 통계를 그 탭에서만 부른다. 권한 버전 계산은 `tb_authrt_user_map` 기본 키가 대상 컬럼으로 시작해 새 인덱스를 두지 않는다. | 사용자 위임(2026-09-25). 로그인 통계는 컬럼을 문자열로 바꿔 인덱스를 못 썼고, 목록 한 쪽이 최대 60번 더 조회했으며, 메뉴 캐시는 선언만 있고 호출처가 없었다. 호출처 없는 개인별 로그인 통계 3개는 OCI 에 없는 컬럼(LOGIN_ID)을 가리키지만 범위 밖이라 두었다. 캐시는 인스턴스별(10분)이다. red 증명: 여섯 수정을 되돌리면 새 테스트만 실패한다. | [로그인 통계](../../business-core/src/main/java/nuri/business/domain/log/LoginLogRepository.java), [DeptJobService](../../business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java), [MenuService](../../business-core/src/main/java/nuri/business/service/menu/MenuService.java) | 2026-09-26 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-161)
 
 ## DEC-OPS-162
 
@@ -1082,9 +1004,7 @@
 
 ## DEC-OPS-180
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-180 | accepted | **CI 검증 강도를 유지하며 임계 경로를 병렬화한다.** backend/schema, frontend build/coverage, 재사용 profile/custom을 병렬 source로 둔다. pack 소유 profile만 선택해 독립 집계한다. PIT는 history 없이 제품 10·이관 4개 scope와 각 75%를 유지하고, 제품은 4-slot 실측 LPT 순서, 이관 targetTests는 실제 killing test를 쓴다. 20개 runner에서 SAST·이관 PIT는 각 한 슬롯, secret-scan은 분류 직후, profile 6개는 frontend 뒤, custom 2개는 backend 뒤 실행한다. 이관 테스트 123개는 3개 leaf로 분배하고 aggregate가 XML·manifest·세 JaCoCo 데이터를 검증·병합해 85/70을 적용한다. | 사용자 요청(2026-09-29). 1·2차는 21분 4초·17분 21초였다. 3·4차에서 이관 분할·재사용·frontend·PIT·E2E 병목을 교정했고 5·6차에서 runner 대기를 확인했다. 7차 profile 제한은 14분 42초, 8차는 12분 16초였다. 9차 green 두 표본은 12분 21초·13분 30초였고 custom 입장이 최대 1분 54초 늦었다. 제품 PIT를 4-slot LPT로 바꾸고 긴 custom layout을 먼저 선언했다. 최종 판정은 같은 SHA의 연속 green CI 중앙값이다. | [ADR-0026](../02-architecture/decisions/ADR-0026-ci-critical-path-and-reusable-impact.md), [CI](../../.github/workflows/ci.yml), [profile](../../config/migration-test-duration-profile.json) | 2026-09-29 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-180)
 
 ## DEC-OPS-181
 
@@ -1244,9 +1164,7 @@
 
 ## DEC-OPS-207
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-207 | accepted | **결정 17~23의 마이그레이션 V2_116~118 을 공유 OCI DB 에 적용한다(2026-10-01 사용자 승인).** pg_dump 백업 뒤 앱과 같은 Flyway 12.4.0 으로 2.115→2.118 을 적용했고 validate 가 136개 마이그레이션에서 성공했다. 읽기 확인: Q&A 상태 QA01 잔여 0(OPEN 378), 기존 설문 1건 공개(rls_yn Y)·새 설문 기본 N, 사용자 2명 tmpr_pswd_yn N·기본 N·NOT NULL. 권한 배정(ADT_LOG_READ 등)은 하지 않았다. | 결정 17~23 을 승인하며 스키마·데이터 변경 적용도 함께 승인받았다. dev 스택이 OCI 를 보므로 적용하지 않으면 다음 기동이 승인 경계 밖에서 마이그레이션을 실행한다. 기존 설문을 공개로 둔 것은 이미 응답자에게 보이던 설문이 사라지지 않게 하기 위해서다(V2_117). | [V2_116](../../api-server/src/main/resources/db/migration/V2_116__normalize_qna_open_status.sql), [V2_117](../../api-server/src/main/resources/db/migration/V2_117__add_survey_release_flag.sql), [V2_118](../../api-server/src/main/resources/db/migration/V2_118__add_temporary_password_flag.sql) | 2026-10-01 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-207)
 
 ## DEC-OPS-208
 
@@ -1268,15 +1186,11 @@
 
 ## DEC-OPS-211
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-211 | accepted | **V2_119 가 메뉴 이름 '프로그램 관리'를 '화면 관리'로 바꾸고 메뉴가 참조하지 않는 레거시 프로그램 행을 지운다(사용자 사전 승인 2026-10-02).** ① 이름은 경로가 `/admin/system/programs` 이고 이름이 '프로그램 관리'인 행만 바꾼다(다른 이름으로 고친 환경은 두지 않는다). ② 삭제는 시드가 넣은 레거시 프로그램 17건과 표지 두 개(저장 경로·자동생성 이름)가 모두 맞는 자동생성 게시판 프로그램 1건 중 어떤 메뉴도 참조하지 않는 행만이다. 도입 기관이 등록한 프로그램은 건드리지 않는다. 지운 행을 남기는 감사 테이블이 없어 복원 원본은 적용 직전 백업이다. | 메뉴가 화면 경로로 연결되며 프로그램 원장이 화면 목록과 이름이 겹쳤고, URL 인가 시절의 서술자 행이 소비처 없이 남아 화면 관리의 이전 프로그램 탭을 채우고 있었다. | [V2_119](../../api-server/src/main/resources/db/migration/V2_119__rename_screen_menu_and_retire_legacy_programs.sql), [마이그레이션 검증](../../api-server/src/test/java/nuri/api/schema/ScreenMenuRenameProgramRetirementMigrationIntegrationTest.java) | 2026-10-02 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-211)
 
 ## DEC-OPS-212
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-212 | accepted | **V2_119 를 공유 OCI DB 에 적용한다(2026-10-02 사용자 사전 승인, PR #824 병합 뒤).** pg_dump 백업(목차 확인) 뒤 Flyway 12.4.0 으로 2.118→2.119 를 적용했고 validate 가 138개 마이그레이션에서 성공했다. 함께 돈 반복 시드 `R__zz_seed_base_admin` 은 구 매핑 표가 없고 메뉴·배정이 이미 있어 아무것도 바꾸지 않는다(적용 전 읽기 확인). 읽기 확인: 메뉴 9010230 '화면 관리'(수정자 SYSTEM), `tb_prgrm_lst` 18→0행(적용 전 18행 모두 메뉴 참조 0 — 시드 17건과 표지가 맞는 EgovBBSMaster 1건), 메뉴 77·권한 배정 662행 불변. | DEC-OPS-211 의 데이터 변경을 사용자가 미리 승인했다. dev 스택이 OCI 를 보므로 적용하지 않으면 다음 기동이 승인 경계 밖에서 마이그레이션을 실행한다. 지운 행의 원본은 적용 직전 백업이다. | [V2_119](../../api-server/src/main/resources/db/migration/V2_119__rename_screen_menu_and_retire_legacy_programs.sql), [DEC-OPS-211](../../.agent/memory/decisions.md) | 2026-10-03 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-212)
 
 ## DEC-OPS-213
 
@@ -1292,9 +1206,7 @@
 
 ## DEC-OPS-215
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-215 | accepted | **V2_120 이 ROLE_USER 의 들어갈 수 없는 설문 관리 메뉴 표시를 회수한다.** ROLE_USER 가 설문 관리 화면 진입 권한(SURVEY_READ_ALL·SURVEY_RSP_READ, ANY)이 없을 때만, 경로가 그대로인 '설문·투표 관리' 묶음 메뉴 5개를 회수한다. 그 뒤 '관리 센터' 아래에 남는 표시가 없으면 그것도 회수하고 배정마다 GROUP_GRANT REMOVE 이력을 남긴다. 다른 그룹으로 진입 권한을 받았거나 그 메뉴를 ROLE_USER 에서만 받는 구성원이 있으면 지우지 않는다(사용자의 모든 그룹 합집합으로 메뉴를 보이므로). 참여 메뉴(설문·투표 참여)와 다른 그룹 배정은 그대로다. | 옛 역할-메뉴 매핑을 옮긴 V2_98~100 이 남긴 배정이다. 메뉴가 배정됐지만 진입 권한이 없어 들어갈 수 없었다(DEC-OPS-186 이 화면에서는 숨겼다). 2026-10-03 OCI 읽기 dry-run: 6행 회수, 영향 구성원 0명. 사용자 지시(2026-10-03). | [V2_120](../../api-server/src/main/resources/db/migration/V2_120__revoke_unenterable_survey_admin_menus_from_user.sql), [마이그레이션 검증](../../api-server/src/test/java/nuri/api/schema/UserSurveyAdminNavigationRetirementMigrationIntegrationTest.java) | 2026-10-03 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-215)
 
 ## DEC-OPS-216
 
@@ -1304,9 +1216,7 @@
 
 ## DEC-OPS-217
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-217 | accepted | **V2_120 을 공유 OCI DB 에 적용한다(2026-10-03, PR #830 병합 뒤).** 읽기 dry-run(회수 6행·영향 구성원 0명) → pg_dump 백업(목차 확인) → Flyway 12.4.0 으로 2.119→2.120 적용 → validate(마이그레이션 139개) 순서로 했다. 반복 시드는 체크섬이 그대로라 다시 돌지 않았다. 읽기 확인: ROLE_USER 의 설문 관리 메뉴 표시 5개와 관리 센터 1개가 0건, 변경 이력 `migration:2.120` 6행, 전체 배정 662→656행, 메뉴 77개 그대로, 참여 메뉴(설문 참여·투표 참여·참여) 배정 유지. | 사용자 지시(2026-10-03 "따로 판단이 필요한 부분도 해결")에 따른 DEC-OPS-215 의 집행이다. dev 스택이 OCI 를 보므로, 적용하지 않으면 다음 기동이 승인 경계 밖에서 마이그레이션을 실행한다. 지운 배정의 원본은 적용 직전 백업과 변경 이력에 있다. | [V2_120](../../api-server/src/main/resources/db/migration/V2_120__revoke_unenterable_survey_admin_menus_from_user.sql), [DEC-OPS-215](../../.agent/memory/decisions.md) | 2026-10-03 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-217)
 
 ## DEC-OPS-218
 
@@ -1322,15 +1232,11 @@
 
 ## DEC-OPS-220
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-220 | accepted | **V2_121 을 공유 OCI DB 에 적용한다(2026-10-03 사용자 사전 승인 — 이 결재 작업의 V2_121·V2_122 에 한정).** 병합된 main(f63b93e2a)에서 꺼낸 마이그레이션 폴더로 info(대기 2.121 하나, 반복 시드 변화 없음) → pg_dump 백업(목차 확인) → Flyway 12.4.0 migrate → validate(140개) 순서로 했다. 읽기 확인: `tb_ifml_atrz_prcs_hstry` 열 10개·제약 4개·주석(표준 단어 '비공식결재')·0행. V2_122 는 DEC-OPS-219 병합 직후 같은 절차로 적용한다. | 작업 트리에는 아직 병합되지 않은 마이그레이션이 있을 수 있어, 병합본에서 꺼낸 폴더로만 돌렸다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용한다. | [V2_121](../../api-server/src/main/resources/db/migration/V2_121__add_approval_process_history.sql), [DEC-OPS-218](../../.agent/memory/decisions.md) | 2026-10-03 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-220)
 
 ## DEC-OPS-221
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-221 | accepted | **V2_122 를 공유 OCI DB 에 적용한다(2026-10-03 사용자 사전 승인 — 이 결재 작업의 V2_121·V2_122 에 한정, PR #833 병합 뒤).** 병합본(d325646cd)에서 꺼낸 마이그레이션 폴더로 info(대기 2.122 하나) → 사전 확인(두 표·용어 없음) → pg_dump 백업(목차 확인) → Flyway 12.4.0 migrate → validate(141개) 순서로 했다. 읽기 확인: `tb_ifml_atrz_tmpr_strg`(열 10)·`_dtl`(열 8)과 주석, FK 두 개 모두 CASCADE, CHECK 3개, 용어 `IFML_ATRZ_TMPR_STRG_SN`(일련번호N19) 등록(13230→13231), 0행. | DEC-OPS-219 의 서버 임시저장 표다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용한다. 사전 승인은 이 두 마이그레이션으로 끝난다. | [V2_122](../../api-server/src/main/resources/db/migration/V2_122__add_approval_temporary_drafts.sql), [DEC-OPS-219](../../.agent/memory/decisions.md) | 2026-10-04 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-221)
 
 ## DEC-OPS-222
 
@@ -1340,9 +1246,7 @@
 
 ## DEC-OPS-223
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-223 | accepted | **V2_123 을 공유 OCI DB 에 적용한다(2026-10-04 사용자 사전 승인 — V2_123 에 한정, PR #835 병합 뒤).** 병합본(1be293475)에서 꺼낸 마이그레이션 폴더로 info(대기 2.123 하나) → 사전 확인(두 표 없음·용어 13231) → pg_dump 백업(목차 확인) → Flyway 12.4.0 migrate → validate(142개) 순서로 했다. 읽기 확인: `tb_ifml_atrz_rfpr`·`tb_ifml_atrz_tmpr_strg_rfpr`(각 열 6)와 주석, PK `(ifml_atrz_sn, atrz_cycl, user_id)`·`(ifml_atrz_tmpr_strg_sn, user_id)`, 결재 이력 FK 와 임시저장 FK(CASCADE), 0행, 새 용어 없음(13231 유지). | DEC-OPS-222 의 참조자 표다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용한다. 사전 승인은 이 마이그레이션으로 끝난다. | [V2_123](../../api-server/src/main/resources/db/migration/V2_123__add_approval_references.sql), [DEC-OPS-222](../../.agent/memory/decisions.md) | 2026-10-04 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-223)
 
 ## DEC-OPS-224
 
@@ -1358,15 +1262,11 @@
 
 ## DEC-OPS-226
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-226 | accepted | **V2_124 를 공유 OCI DB 에 적용한다(2026-10-04 사용자 승인 — 프로그램 목록 퇴역의 배정 정리, PR #837 병합 뒤).** 병합본(3faade995)에서 꺼낸 마이그레이션 폴더로 info(대기 2.124 와 체크섬이 바뀐 반복 시드) → 사전 읽기(PROGRAM_* 배정 8행, 가드 대상 0) → pg_dump 백업(목차 확인) → Flyway 12.4.0 migrate → validate(144개) 순서로 했다. 읽기 확인: PROGRAM_* 배정 0(전체 656→648), 변경 이력 `migration:2.124` REMOVE 8행(ROLE_ADMIN·ROLE_SYSTEM 각 4, 원장 버전 2b7eac07…), 메뉴 77·그룹 4 불변. 반복 시드는 메뉴가 있어 배정 블록을 건너뛰었다. | DEC-OPS-224 의 배정 정리다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용하고, 남은 배정은 권한 스냅샷을 원장에 없는 코드로 막는다. 지운 행의 원본은 적용 직전 백업과 변경 이력에 있다. | [V2_124](../../api-server/src/main/resources/db/migration/V2_124__retire_program_permission_grants.sql), [DEC-OPS-224](../../.agent/memory/decisions.md) | 2026-10-05 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-226)
 
 ## DEC-OPS-227
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-227 | accepted | **넓은 화면의 사이드바 접기를 찾기 쉽게 한다.** ① 사이드바 맨 위(메뉴 탐색·즐겨찾기 앞)에 글자가 보이는 '사이드바 접기' 단추(lg 이상)를 둔다 — 즐겨찾기가 많아도 밀리지 않는다. ② 접으면 사이드바 자리에 폭 3rem 막대가 남아 '사이드바 펼치기' 단추(아이콘 아래 글자 '펼치기')를 보이고, 본문 왼쪽 여백은 0 이 아니라 막대 폭이다. 막대는 `<html data-sidebar-collapsed>` 를 보는 CSS 로만 보이며(단일 DOM, ADR-0006) 펼친 상태·lg 미만에서는 표시하지 않고, 인쇄에서는 막대도 여백도 남기지 않는다. ③ 두 단추는 누르면 자신이 사라지므로 포커스를 서로에게 넘긴다. 머리글 단추와 '메뉴 보기'의 펼치기는 그대로다. | 사용자가 "접었다 펴는 기능이 적용 안 된 것 같다"고 보고했다 — 머리글 맨 왼쪽의 작은 아이콘 하나뿐이었고, 접으면 사이드바가 통째로 사라져 되돌리는 길도 그 아이콘뿐이었다. 대시보드·로그인 로그 시각 회귀 기준선은 Linux 워크플로로 다시 만든다. | [카탈로그 §4](../02-architecture/work-screen-grammar-catalog.md#4-밀도-계약), [접힘 막대](https://github.com/lkindo/egov-enterprise/blob/119b12a08d3968ccb75e6781fd1611c657df0c70/frontend/src/app/components/layout/sidebar-rail.tsx), [셸 계약](../../frontend/src/app/components/layout/__tests__/shell-accessibility-contract.test.ts) | 2026-10-05 | DEC-OPS-225 ⑤가 시행한 접힘 표현 중 사이드바 전체 숨김·본문 여백 0(카탈로그 §4 종전 서술) |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-227)
 
 ## DEC-OPS-228
 
@@ -1376,21 +1276,15 @@
 
 ## DEC-OPS-229
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-229 | accepted | **꺼진 '마이페이지관리' 메뉴 행과 남은 메뉴 배정을 정리한다(2026-10-05 사용자 결정).** V2_125 가 메뉴 2030100(경로 `/admin/workspace/my-page`)이 사용 안 함이고 하위가 없을 때만 그 행과 모든 그룹의 메뉴 배정·즐겨찾기를 지운다. 지운 배정마다 REMOVE 이력(`migration:2.125`)을 남긴다. 다시 켰거나 다른 화면으로 바꾼 행은 건너뛰고, 이미 없으면 아무것도 하지 않는다. 빈 테이블 `tb_indv_pg_conts` 는 남긴다(스키마 변경은 별도 승인). 프로젝트 생성기 메뉴 snapshot 에서도 그 행이 빠진다. 새 '내 계정' 화면은 이 결정의 범위가 아니다 — 지금 개인 설정은 계정 메뉴(내 정보·비밀번호·추가 인증)가 맡고, 필요하면 별도 결정으로 정한다. | 화면은 DEC-OPS-070 으로 걷혀 404 인데 메뉴 관리와 그룹 배정에 존재하지 않는 화면을 가리키는 행이 남았다. 2026-10-05 OCI 읽기: 그 행 1개(use_yn N·하위 없음)와 ROLE_ADMIN 배정 1건. 메뉴 행에는 감사 표가 없어 복원 원본은 적용 직전 백업이다. | [V2_125](../../api-server/src/main/resources/db/migration/V2_125__retire_my_page_menu.sql), [마이그레이션 검증](../../api-server/src/test/java/nuri/api/schema/MyPageMenuRetirementMigrationIntegrationTest.java), [런북](../04-operations/authorization-cutover-runbook.md#마이페이지-관리-메뉴-퇴역v2_125) | 2026-10-05 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-229)
 
 ## DEC-OPS-230
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-230 | accepted | **V2_125 를 공유 OCI DB 에 적용한다(2026-10-05 사용자 승인 — 꺼진 마이페이지관리 메뉴 행 정리, PR #841 병합 뒤).** 병합본(b8c793bde)에서 꺼낸 마이그레이션 폴더로 사전 읽기(2030100 1행: 사용 안 함·하위 0, ROLE_ADMIN 메뉴 배정 1건, 즐겨찾기 0, 행·배정 to_jsonb 출력 보존) → info(대기 2.125 하나) → pg_dump 백업(목차 확인) → Flyway 12.4.0 migrate → validate(147개) 순서로 했다. 읽기 확인: 2030100 행·배정·즐겨찾기 0, 전체 메뉴 77→76(활성 71 불변), 배정 648→647, 변경 이력 `migration:2.125` REMOVE 1행(ROLE_ADMIN·NAVIGATION, 원장 버전 2b7eac07…), 즐겨찾기 3 불변. | DEC-OPS-229 의 집행이다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용한다. 지운 행의 원본은 적용 직전 백업·to_jsonb 출력과 변경 이력에 있다. | [V2_125](../../api-server/src/main/resources/db/migration/V2_125__retire_my_page_menu.sql), [DEC-OPS-229](../../.agent/memory/decisions.md) | 2026-10-05 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-230)
 
 ## DEC-OPS-231
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-231 | accepted | **레거시 연결 프로그램과 빈 마이페이지 콘텐츠 테이블을 앱과 DB 에서 걷는다(GAP-PROGRAM-001 종료, 2026-10-05 사용자 승인).** ① 메뉴 엔티티·요청·응답·구조 행에서 `prgrm_file_nm` 을 걷고 구조 버전 표지를 v2 로 올린다. 경로가 없는 메뉴의 chkURL 은 `#` 다. ② 기동 때 레거시 파일명으로 경로를 채우던 일을 V2_126 이 같은 규칙으로 한 번 한다(NULL 만 — 빈 문자열은 관리자가 비운 경로). ③ 화면 해석기의 목적지는 `modernRoute` 뿐이다. ④ 생성기 메뉴 snapshot 을 형식 2(프로그램 원장·파일명 제외)로 바꾼다. ⑤ V2_127 이 그 컬럼·외래 키와 `tb_prgrm_lst`, 빈 `tb_indv_pg_conts`(행이 있으면 멈춘다)를 지운다. 시드의 구 모델 분기는 표가 있을 때만 돈다. | 앱은 DEC-OPS-224 이후 원장을 읽지 않았다. 매핑을 남긴 채 지우면 메뉴 조회가 깨지므로 매핑 해제를 같은 변경에 둔다. 관측 기간 없이 같은 릴리스에 싣는 예외는 DEC-OPS-233 이다. 이관 카탈로그 `db_columns.json` 은 코드젠 스냅샷이라 두었다. | [V2_126](../../api-server/src/main/resources/db/migration/V2_126__backfill_menu_routes_from_legacy_program_names.sql), [V2_127](../../api-server/src/main/resources/db/migration/V2_127__drop_retired_program_ledger_and_personal_page_contents.sql), [MenuService](../../business-core/src/main/java/nuri/business/service/menu/MenuService.java), [해석기](../../frontend/src/lib/navigation/internal-route.ts), [런북](../04-operations/authorization-cutover-runbook.md#프로그램-원장과-빈-마이페이지-콘텐츠-테이블-폐기v2_126-v2_127) | 2026-10-05 | DEC-OPS-224 ②의 연결 프로그램 400 거부·수정 시 레거시 연결 해제 |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-231)
 
 ## DEC-OPS-232
 
@@ -1406,9 +1300,7 @@
 
 ## DEC-OPS-234
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-234 | accepted | **V2_126·V2_127 을 공유 OCI DB 에 적용한다(2026-10-05 사용자 승인 — 프로그램 원장과 빈 마이페이지 콘텐츠 테이블 폐기, PR #843 병합 뒤).** 병합본(16eccf0ea)에서 꺼낸 마이그레이션 폴더로 사전 읽기(V2_126 이 채울 메뉴 0행, `tb_prgrm_lst`·`tb_indv_pg_conts` 0행, 구 매핑 표 없음, 연결 프로그램을 가진 메뉴 0개) → info(대기 2.126·2.127, 반복 시드 체크섬 변경) → pg_dump 백업(목차에 세 테이블 구조·데이터와 지울 외래 키 확인) → Flyway 12.4.0 migrate → validate(150개) 순서로 했다. 읽기 확인: 두 테이블·`sq_conts_sn`·`tb_menu_info.prgrm_file_nm`·`fk_tb_menu_info_tb_prgrm_lst` 없음, 메뉴 76(활성 71)·배정 647·즐겨찾기 3 불변. 반복 시드는 메뉴가 있어 배정 블록을 건너뛰었다. | DEC-OPS-231·233 의 집행이다. 적용 전 OCI 를 보는 앱이 떠 있지 않음을 확인했다 — 지운 컬럼을 매핑하는 구버전 앱이 있으면 메뉴 조회가 깨진다. 지운 구조와 행의 원본은 적용 직전 백업이다. | [V2_126](../../api-server/src/main/resources/db/migration/V2_126__backfill_menu_routes_from_legacy_program_names.sql), [V2_127](../../api-server/src/main/resources/db/migration/V2_127__drop_retired_program_ledger_and_personal_page_contents.sql), [DEC-OPS-231](../../.agent/memory/decisions.md) | 2026-10-05 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-234)
 
 ## DEC-OPS-235
 
@@ -1418,9 +1310,7 @@
 
 ## DEC-OPS-236
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-236 | accepted | **소스 간결화 재점검(PR #848) 병합 뒤 점검이 찾은 결함을 고치고 기록을 바로잡는다.** ① DEC-OPS-235 ④ 가 바뀐 대상을 잘못 적었다 — 바뀐 것은 배너가 아니라 팝업 탭의 '현재 페이지 게시 예정' 건수이며 팝업 '게시 여부' 열과 같은 판정·로컬 오늘을 쓴다(브라우저 시간대에 따라 줄거나 늘 수 있다). ② 부서 트리가 이전 검색어의 결과를 보이는 동안에는 새 검색어에 대해 '없습니다'·건수를 말하지 않고 조회 중임을 알린다. ③ 메뉴 관리 E2E 는 대화상자의 포커스 복귀를 확인한 뒤 진행한다. ④ rename-project.ps1 이 다단계 구명칭의 지표 이름을 바꾸고 붙은 구명칭을 경고로 보고하며, 소스 여덟 곳과 이관 카탈로그 재생성 스위치(`dbColumns.write`)를 이름 바꾸기에 안전하게 고친다. | 병합 뒤 조사·반증 각 5개 점검이 실행 중인 시스템을 깨는 회귀는 찾지 못했고, 이 PR 이 만든 작은 결함과 기록 오기를 찾았다. main CI e2e 실패(run 37530322956)는 이 PR 과 무관한 테스트 경합이며 격리 E2E 에서 결정적으로 재현해 정정을 확인했다. | 후속 정정(`docs/archived/source-simplification-recheck-2026-10-07.md` 「병합 뒤 점검과 후속 정정」, 2026-11-23 삭제 — Git 이력에 있다) | 2026-10-07 | DEC-OPS-235 ④의 대상 서술 |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-236)
 
 ## DEC-OPS-237
 
@@ -1448,9 +1338,7 @@
 
 ## DEC-OPS-241
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-241 | accepted | **생성기를 단계 모듈로 나누고, 골든 비교가 드러낸 기존 결함 넷을 고친다(Phase 1-1).** ① 소스 생성기(1,489줄)와 DB 생성기(686줄)를 본체와 단계 모듈 7개로 나눈다. 함수 본문은 줄 단위로 옮기고 최대 파일은 398줄이다. ② 결재 흐름 검증의 게이트 소유에 알림을 더해 결재·운영 단독 선택이 생성된다. 단독 선택 19개마다 지워지는 Java 게이트와 승인 목록이 정확히 같은지 계약이 본다. ③ 소유 pack 이 구성에 없는 공유 테이블은 선택된 소비자의 pack 으로 넘기고, 커뮤니티만 쓰는 템플릿 활성 검증 포트·구현을 커뮤니티 소유 지원 파일로 선언해 템플릿 단독 선택이 생성·검증된다. ④ 생성물 Git 경계와 원본 덮어쓰기 가드는 경로를 실제 표기로 비교한다(Windows 소문자 드라이브). | 설계서 16.5 의 "기능을 더하기 전에 큰 파일부터 나눈다"이다. 같은 HEAD 에서 26개 구성을 분할 전후로 실제 생성해 설명되지 않는 차이 0건을 확인했다. 그 과정에서 main 의 단독 선택 3개가 DB 단계 뒤에야 실패하고 소문자 드라이브에서 생성 마지막 단계가 실패하는 것이 드러났다. 테스트의 게이트 목록이 생성기 표를 손으로 옮긴 사본이라 결함을 놓쳤다. 메타 시드 행 순서는 GAP-REPRO-001 로 남긴다. 사용자 지시(2026-10-08 "다음 phase로 넘어가자"). | [생성기](../../scripts/generate-reusable-base-source.mjs), [게이트 소유](../../scripts/project-composer-source.mjs), [Git 경계](../../scripts/reusable-source-tree.mjs) | 2026-10-08 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-241)
 
 ## DEC-OPS-242
 
@@ -1532,9 +1420,7 @@
 
 ## DEC-OPS-255
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-255 | accepted | **Phase 1 종료 조건을 대조하고 시안과 어긋난 표시 둘을 맞춘다(설계서 16장 Phase 1 종료).** ① Foundation + Core 상자가 공통 기반의 테이블·권한·메뉴 경로 수를 보인다(카탈로그가 알려 주지 않으면 비운다). ② 최종 확인 창은 테이블·권한 수와 메뉴 목적지 수를 공통 기반과 나란히 보인다. ③ 종료 조건: 시안 18~20장의 동작을 갖췄고, 의도적 차이는 셋이다 — 예상 시간은 CI 범위 대신 이 컴퓨터에서 마친 기록으로만 말한다(DEC-OPS-250), 생성물 정리 버튼은 두지 않는다(삭제 API 없음, DEC-OPS-251), SMTP 같은 외부 설정은 생성물에 없으므로 사전 점검하지 않고 최종 확인에 요구 사항으로 보인다. UI 시험은 주요 흐름을 실제 카탈로그로 돌린다. 생성기 스크립트 최대 423줄, 화면 app.js 487줄이다. | Phase 2 는 사용자 결정(설계서 16.1 #3·#5·#6·#10·#12, preset=recipe ADR)이 선행이라 여기서 멈춘다. red 증명 7종. | [최종 확인](../../tools/project-composer/public/confirm.js), [생성기 화면](../../tools/project-composer/public/app.js), [생성기 가이드](../03-guides/project-composer-guide.md) | 2026-10-10 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-255)
 
 ## DEC-OPS-256
 
@@ -1562,9 +1448,7 @@
 
 ## DEC-OPS-260
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-260 | accepted | **명령 센터(Ctrl+K)의 방향키가 고르는 순서를 화면에 그린 순서와 맞춘다.** 결과는 분류(즐겨찾기·최근 방문·메뉴·액션·시스템·검색)별로 묶어 그리는데, 고르는 순서는 만든 순서([빠른 이동…, 메뉴…]) 그대로였다. 분류 순서 하나(`CATEGORY_ORDER`)로 그리고 고르며, 같은 분류 안의 순서는 그대로 둔다. | D6 검토 중 찾았다. 메뉴가 있으면 '협업 통합 허브'에서 방향키를 한 번 내릴 때 바로 아래 메뉴가 아니라 맨 아래 '로그아웃'이 골라졌고, 그 상태로 Enter 를 누르면 로그아웃됐다. 화면 낭독기는 다음 항목으로 로그아웃을 읽었다. 시험은 메뉴가 있는 목록에서 보이는 순서대로 내려가며 선택 알림과 Enter 결과를 본다. 수정 전 이 시험이 붉은 것을 확인했다. | [명령 센터](../../frontend/src/app/components/ui/global-command-center.tsx), [시험](../../frontend/src/app/components/ui/__tests__/global-command-center.test.tsx) | 2026-10-10 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-260)
 
 ## DEC-OPS-261
 
@@ -1634,9 +1518,7 @@
 
 ## DEC-OPS-272
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-272 | accepted | **근거 없는 묶음 간선 4개를 걷는다(Phase 2 간선 제거 E2).** ① manifest 게시판 묶음을 [게시판, 댓글]로 줄이고 결재 묶음을 지운다. 게시판·댓글→스크랩, 스크랩→댓글, 결재→행사·포상 간선이 사라진다. 코드·필수 외래 키가 지키는 간선(게시판⇄댓글, 스크랩→게시판, 행사·포상→결재)과 대시보드 묶음은 그대로다. ② 사유 표에서 네 쌍의 문장과 묶음 상수를 걷는다. ③ 묶음 형식(방향 없는 domains)은 바꾸지 않는다 — 남는 대칭은 코드가 실제로 양방향인 게시판⇄댓글뿐이고, 매니페스트 v2 가 소유 선언을 다시 쓴다. | 묶음 간선은 코드·화면 근거 없이 게시판만 고른 생성물에 스크랩을, 결재만 고른 생성물에 행사·포상을 끌어왔다. 게시글 상세의 스크랩 import 를 슬롯 기여로 먼저 옮겨(DEC-OPS-269) 게시판 단독 생성에서 화면이 사라지지 않는다. 실측: 단독 선택 평균 포함 수 3.53→2.95, 혼자 풀리는 기능 8→9, 게시판·댓글·도움말·커뮤니티 7→5, 대시보드 9→7, 결재 2→1, CI 대표(게시판+설문) 8→6, 정밀 점검 차단 0. 수동 삭제에서 스크랩·행사가 이제 혼자 지워진다(DEC-OPS-271). 명령 센터의 협업 허브 바로가기는 허브를 소유한 쪽지·스크랩에 묶고, 마커 블록의 라우트가 블록이 남는 구성에 있는지 계약이 본다. 대시보드만 고르면 쪽지가 빠져 업무 홈의 안 읽은 쪽지 카드도 빠진다(쪽지 자신의 진입점). 구성 해시가 바뀐다. 사용자 위임(2026-08-23)과 2026-10-11 권고안 진행 지시. red 증명 7종. | [manifest](https://github.com/lkindo/egov-enterprise/blob/52527499a62d/config/reusable-base-profiles.json), [사유 표](../../scripts/project-composer-reasons.mjs), [설계 §5](../02-architecture/project-composer-design.md) | 2026-10-12 | manifest clusters 의 게시판 묶음 스크랩 포함과 결재 묶음 |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-272)
 
 ## DEC-OPS-273
 
@@ -1796,9 +1678,7 @@
 
 ## DEC-OPS-299
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-299 | accepted | **Phase 2(모듈 선택 고도화)의 종료 조건을 기능 22개 기준으로 다시 정하고 실측으로 닫는다(U11).** ① 종료 KPI 는 단독 선택 평균 포함 수 ≤1.46·혼자 풀리는 기능 15·서로 다른 단독 폐포 21·프런트 마커 블록 ≤14·소유 선언 위치 1(`config/modules`)·v1 소유 상수 0 이다. 설계서의 1.26 은 기능 19개 시점 목표이고 1.26 급은 도움말·커뮤니티가 게시판 없이 서야 가능해, 커뮤니티가 게시판을 요구한다는 결정(DEC-OPS-280)과 어긋난다. ② 2026-10-13 측정: 1.455(32/22)·15·21·11블록/2파일·1·0. 시작 구성 5개와 단독 선택 22개의 정밀 점검 차단은 0 이다. ③ 남은 일은 Phase 3 범위다 — 슬롯 연동 기계 대조와 저하 생성물 문구(GAP-COMPOSE-001), 수리 뒤 T2 녹색 확인(GAP-BASE-002), 허브 탭 레지스트리 분리(GAP-SLOT-001), 재현성(GAP-REPRO-001), 업그레이드 키트. | 기능을 22개로 나눈 뒤(DEC-OPS-273) 옛 목표는 도달할 수 없는 기준이 됐고, 사용자가 권고안(U11)으로 다시 정하기로 했다(2026-10-12). | [설계 문서 §9](../02-architecture/project-composer-design.md#9-검증과-실패-처리), [기능 선언](../../config/modules), [ADR-0028](../02-architecture/decisions/ADR-0028-presets-are-named-domain-lists.md) | 2026-10-13 | 설계서 16.2 의 KPI 목표값(저장소 밖 문서라 이 행이 대체를 기록한다) |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-299)
 
 ## DEC-OPS-300
 
@@ -1820,15 +1700,11 @@
 
 ## DEC-OPS-303
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-303 | accepted | **결재 통합 시험에서 알림 행을 보는 시험 하나를 떼어 '공통 기반 + 결재' 생성물에서도 나머지 13건이 돌게 한다(GAP-BASE-003).** ① 지워진 참조자 계정 시험을 `ApprovalReferenceNotificationIntegrationTest` 로 옮기고 결재 기능 파일의 게이트로 적는다(`alsoRequires: notification`). ② 남은 `ApprovalWorkflowIntegrationTest` 는 알림 타입을 참조하지 않는다. 알림이 있는 구성에서는 이름에 TestConfig 가 든 중첩 설정이 알림 요청 리스너의 bean 정의를 클래스 이름 문자열로 걷고, 시험마다 리스너 클래스와 알림 테이블이 함께 있거나 없는지와 bean 부재를 확인한다. 이 게이트의 `alsoRequires` 는 걷는다. ③ 제거 게이트 기대치는 생성기 계획으로 재서 approval 12건(교체)·core 14·collaboration 11·survey 12건이다. 연쇄 목록은 그대로이고 구성 해시는 바뀐다. | 목(@MockitoBean)은 타입 참조라 생성기가 알림과 함께 클래스 전체를 지웠는데, 알림 행을 보는 검사는 하나뿐이었다. red 증명 8종 — 알림 import 나 옮긴 시험의 단순 이름 한 줄이면 approval 에서 클래스가 다시 지워지고, 리스너 bean 이 남거나 이름이 어긋나면 13건이 가드에서 실패한다. | [결재 통합 시험](../../api-server/src/test/java/nuri/api/schema/ApprovalWorkflowIntegrationTest.java), [게이트 선언](../../config/modules/informalsanction.json), [시작 구성](../../config/modules/presets.json) | 2026-10-13 | DEC-OPS-295 ④의 '결재 통합 시험이 통째로 빠진다' |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-303)
 
 ## DEC-OPS-304
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-304 | accepted | **2026-10-13 Dependabot 배치를 한 PR 로 적용한다.** ① #887(액션 6건 — setup-node 7.1.0·codeql-action 4.38.3·upload-artifact 7.0.2·download-artifact 8.0.2)·#874(프런트 10건, next 16.4.0·radix-ui 1.7.0)·#853(pg 8.23.1)·#854(api-server 빌더 이미지 gradle 9.8.0-jdk21)를 가져온다. ② 새 SHA 는 각 릴리스 태그가 가리키는 서명된 커밋이다. required-check manifest 의 CodeQL 핀과 재사용 제품 CI 템플릿의 setup-node·upload-artifact 핀을 같은 SHA 로 옮긴다. 템플릿의 액션 핀이 원본 ci.yml 의 핀과 같은지는 기존 진입점 계약이 본다. CodeQL 번들은 `tools:` 로 2.26.4 에 고정돼 있다. ③ #854 의 이미지 gradle 은 실행되지 않는다 — Dockerfile 은 `./gradlew`(wrapper 9.7.1)로 `classes`·`bootJar` 만 돌린다. 바뀌는 것은 빌드 JDK(21.0.12+8 → 21.0.12.1+1)이고 wrapper 9.8.0 차단(DEC-OPS-237)은 그대로다. | Dependabot 은 계약이 만드는 템플릿 문자열을 고치지 않아, 템플릿 핀은 사람이 기억해 맞출 때만 원본과 같았다. 린트 경고는 같은 20건이고, JS gzip 합계는 main CI 의 1,968,504B 에서 이 배치 로컬 빌드 1,874,835B 로 줄었다. | [CI 가이드](../03-guides/cicd-pipeline.md), [required 계약](../../scripts/required-checks-contract.mjs), [진입점 계약](../../scripts/reusable-artifact-entrypoints-contract.test.mjs) | 2026-10-13 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-304)
 
 ## DEC-OPS-305
 
@@ -1886,9 +1762,7 @@
 
 ## DEC-OPS-314
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-314 | accepted | **V2_128 을 공유 OCI DB 에 적용한다(2026-10-14 사용자 사전 승인 — L3 착수 때 승인 필요 항목을 한꺼번에 승인, PR #897 병합 뒤).** 병합본(ddbc8add9)에서 꺼낸 마이그레이션 폴더로 사전 읽기(스키마 2.127, 확장 컬럼 없음) → info(대기 2.128 하나, 반복 시드 변화 없음) → pg_dump 백업(목차에 `meta_standard_terms` 구조·데이터 확인) → Flyway 12.4.0 migrate → validate(151개) 순서로 했다. 읽기 확인: 확장 컬럼 3개(`synonyms`·`allowed_values` text NULL 허용, `deprecated_yn` varchar NOT NULL DEFAULT 'N'), 용어 13,231행 가운데 채운 행 5,683(동의어 759·허용값 5,033·폐기 5), `deprecated_yn` NULL 0. | DEC-OPS-312 가 공유 OCI 적용을 별도 승인으로 남겼다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용한다. 지운 행은 없고 원본은 적용 직전 백업이다. | [V2_128](../../api-server/src/main/resources/db/migration/V2_128__extend_meta_standard_terms.sql), [DEC-OPS-312](../../.agent/memory/decisions.md) | 2026-10-14 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-314)
 
 ## DEC-OPS-315
 
@@ -1976,9 +1850,7 @@
 
 ## DEC-OPS-329
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-329 | accepted | **V2_129 를 공유 OCI DB 에 적용한다(2026-10-16 사용자 승인 — 나의 결재선 새 테이블, PR #912 병합 뒤).** 병합본(c4fd2e14c)에서 꺼낸 마이그레이션 폴더로 사전 읽기(스키마 2.128, 두 표 없음, 용어 13,231) → info(대기 2.129 하나, 반복 시드 변화 없음) → pg_dump 백업(목차 확인) → Flyway 12.4.0 migrate → validate(152개) 순서로 했다. 읽기 확인: `tb_ifml_atrz_indv_apln`(열 7)·`_dtl`(열 8)과 주석, 사용자·부모 FK 두 개 모두 CASCADE, 용어 `IFML_ATRZ_INDV_APLN_SN`(일련번호N19) 등록(13,231→13,232), 0행. | DEC-OPS-328 의 저장 결재선 표다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용한다. 지운 행은 없고 원본은 적용 직전 백업이다. | [V2_129](../../api-server/src/main/resources/db/migration/V2_129__add_approval_saved_lines.sql), [DEC-OPS-328](../../.agent/memory/decisions.md) | 2026-10-16 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-329)
 
 ## DEC-OPS-330
 
@@ -2078,39 +1950,27 @@
 
 ## DEC-OPS-346
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-346 | accepted | **대형 화면·서비스·이관 도구 클래스를 동작을 바꾸지 않고 나누며, 단일 파일을 읽던 계약은 나뉜 파일 전체로 넓힌다.** ① 화면: 노트, 사용자·조직, 공통코드, 결재 기안의 표시·순수 함수 조각만 옮기고 쓰기 호출과 권한 판정은 화면 파일에 둔다. ② 서비스: 결재·게시판·인가 관리의 읽기 조립·정책 헬퍼를 같은 패키지의 정적 협력 클래스로 옮기고, 트랜잭션·권한 집행·조회는 서비스에 둔다. ③ 이관 도구: 매핑·원장 검증기와 ETL 실행기의 보조 책임을 나누고 실행 계약 핵심 클래스에 결속한다. 실행 계약 digest 가 바뀌므로 기존에 승인한 이관 plan 은 다시 승인한다. ④ 옮긴 코드를 읽던 원장·계약(폼 검증·라우트 기능·URL 상태·정직성·접근성·민감 콘솔·게시판 통계)은 새 파일까지 읽는다. ⑤ A1 채택 census 는 같은 폴더의 셸 화면이 `./조각` 으로 불러 쓰는 파일을 그 화면의 일부로 센다 — 화면을 나눠도 직접 조립 판정이 바뀌지 않는다. ⑥ 쓰기 권한 표시 census 는 판정을 마친 importer 의 결과를 기억한다 — 권한을 보는 화면이 직접과 중간 조각을 거쳐 두 길로 여는 조각(결재 기안 → 저장 결재선 패널 → 결재자 선택기)을 두 번째 길에서 순환으로 보고 부채로 세지 않는다. 판정 중인 파일로 되돌아오는 순환만 거짓이다. | 한 파일에 1천 줄 넘게 모인 화면·서비스·실행기를 기능 변경과 섞지 않고 분해한다(제미나이 계획의 사용자 검토 판정). 파일을 옮기면 단일 파일 계약이 빈 검사가 될 수 있다(H2). 제미나이 작업분(Track A-4·B·C), 통합 검토가 좁아진 계약 2건(접근성 미선택 안내·게시판 통계), 분리로 셸 화면의 조각을 직접 조립 화면으로 센 census 오탐 2건(공통코드 상세 표·사용자·조직 조각), 마름모 import 를 순환으로 본 쓰기 권한 표시 census 의 결함, 지워진 설계 근거 주석을 바로잡았다. red 증명: 확장한 계약마다 의도적 위반(제미나이 기록), 접근성·게시판 통계 계약은 통합 검토 변이로 재확인, census 는 조각을 부르는 화면이 셸을 떠나면 조각과 화면이 함께 직접 조립으로 붉어짐을 확인, 마름모 회귀 시험은 고치기 전 판정에서 붉고 중간 조각을 권한 없는 화면도 열면 여전히 부채로 센다. | [노트 화면](../../frontend/src/app/note/NoteHubClient.tsx), [게시판 정책 조각](../../business-app/src/main/java/nuri/business/service/board/BoardPolicySupport.java), [이관 실행 계약](../../migration-tool/src/main/java/nuri/migration/artifact/MigrationExecutionContract.java), [복구 런북](../04-operations/migration-recovery-runbook.md) | 2026-10-18 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-346)
 
 ## DEC-OPS-347
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-347 | accepted | **410만 돌려주던 구 롤·롤 권한·권한 쓰기 API 12개 operation 을 경로째 걷는다(ADR-0034).** ① `RoleApiController`(6)·`AuthorRoleApiController`(2)와 권한 API 의 등록·수정·삭제·일괄 삭제(4)를 걷는다. 화면이 쓰는 권한 목록·단건·메뉴 조회는 남긴다. ② 정책 원장·operation 원장·API 계약에서 함께 빼고, 걷은 서비스·DTO·시험과 던지는 곳이 없어진 오류 코드 C015(`AUTHORIZATION_ENDPOINT_RETIRED`)·메시지 키도 지운다. ③ `AuthorManageDto` 는 조회 응답으로 남아 입력 계약 원장과 하한은 그대로다. ④ 걷은 경로는 원장에 없는 연산이라 디스패치 전에 거부된다 — 관리자도 403, 미인증 401 을 RBAC 시험이 고정하고, 권한 상승 시험은 남은 관리자 전용 쓰기 경로(권한 그룹 삭제)로 옮긴다. ⑤ 전환 런북의 '구 관리 API 410' smoke 항목을 이 응답으로 고친다. | 410 은 호출자를 새 API 로 옮기라는 신호였고 저장소의 프런트·E2E 에는 호출자가 없다. 실제 동작 없는 표면이 API 계약·정책 원장에 계속 집계됐다. red 증명: 걷은 경로 자리에 살아 있는 경로를 넣으면 RBAC 시험이 200 을 잡아 실패한다. 2026-10-18 사용자 선택("둘 다 정리"). | [ADR-0034](../02-architecture/decisions/ADR-0034-retire-ended-authorization-surfaces.md), [전환 런북](../04-operations/authorization-cutover-runbook.md), [입력 계약 게이트](../../api-server/src/test/java/nuri/api/harness/InputContractMirrorLinterTest.java) | 2026-10-18 | ADR-0016 '영향과 검증'의 종료 API 무변경 거부(410) 부분(ADR-0034) |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-347)
 
 ## DEC-OPS-348
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-348 | accepted | **결재 API 로 대체된 비공식결재(ISM) API 를 걷고 INFORMAL_* 권한 10개를 퇴역한다(ADR-0034).** ① `InformalSanctionApiController` 의 두 기본 경로(`/api/v1/informal-sanctions`·`/api/v1/admin/system/ism`) 6개 operation 과, 그 API 만 쓰던 서비스 메서드(제자리 수정·받은 목록)를 걷는다. 화면 별칭 `/admin/system/ism` → `/approvals` 는 그대로다. ② INFORMAL_* 10개를 권한 카탈로그·정책·묶음·기본 시드에서 뺀다. APPROVAL_* 를 묵시로 주지 않는다(H3). ③ V2_130 이 기존 배정을 지우고 같은 트랜잭션에 REMOVE 이력을 남긴다(V2_124 선례). ④ 결재 기능은 RBAC demo 매트릭스의 소유 기능에서 빠진다 — 그 몫이던 ISM 승인 단언이 API 와 함께 사라졌고, 결재 시작 구성의 기대 게이트에 그 시험 제외를 사유와 함께 둔다. | 결재 API 가 같은 서비스로 목록·상세·등록·승인·삭제를 덮고, 프런트·E2E 의 ISM API 호출은 0건이었다. 원장에 없는 권한 배정이 남으면 권한 스냅샷이 fail-closed 로 실패해 그 그룹 구성원의 인증이 막힌다. 2026-10-18 OCI 읽기: 25행(ROLE_ADMIN 10, ROLE_SYSTEM 10, ROLE_USER 5). 공유 OCI 적용은 병합 뒤 별도 승인이다. red 증명: V2_130 의 삭제를 무력화하면 마이그레이션 시험이 남은 25행을 잡는다. 2026-10-18 사용자 선택("둘 다 정리"). | [ADR-0034](../02-architecture/decisions/ADR-0034-retire-ended-authorization-surfaces.md), [V2_130](../../api-server/src/main/resources/db/migration/V2_130__retire_unenforced_permission_grants.sql), [권한 원장](../../config/governance/permission-catalog.json) | 2026-10-18 | DEC-OPS-053 의 ISM API superseded-surface 등재(표면 제거로 종료) |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-348)
 
 ## DEC-OPS-349
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-349 | accepted | **집행 지점이 없던 기관코드 쓰기 권한 INST_CODE_CREATE·UPDATE·DELETE 를 퇴역한다.** ① 권한 카탈로그·정책·묶음·기본 시드에서 빼고 V2_130 이 기존 배정을 지우며 REMOVE 이력을 남긴다. ② 조회(INST_CODE_READ)와 수신 반영(INST_CODE_IMPORT)은 그대로다. ③ 로그인 정책의 `dpcn_prm_yn` 컬럼은 유지한다(GAP-LOGIN-001 그대로). | 2026-10-07 기관코드 원장 쓰기 경로를 걷은 뒤 어느 연산도 이 권한을 요구하지 않았다(GAP-CODE-001). 2026-10-18 OCI 읽기: 6행(ROLE_ADMIN·ROLE_SYSTEM × 3). 컬럼 제거는 Expand-Contract 와 관측 기간이 필요한 스키마 변경이라 이번에 하지 않는다. 2026-10-18 사용자 선택("INST_CODE 권한만 퇴역"). | [V2_130](../../api-server/src/main/resources/db/migration/V2_130__retire_unenforced_permission_grants.sql), [GAP-CODE-001](../../.agent/memory/known-gaps.md) | 2026-10-18 | GAP-CODE-001 의 '쓰기 권한 퇴역은 별도 결정' 부분 |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-349)
 
 ## DEC-OPS-350
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-350 | accepted | **next.config 리다이렉트 뒤에서 실행될 수 없던 `/admin/observability`·`/admin/system/audit` 를 redirect 스텁으로 바꾸고 그 화면 전용 코드를 지운다.** ① 두 `page.tsx` 는 next.config 와 같은 목적지(감시 허브의 관측·시스템 탭)로 보내는 `redirect()` 스텁이다. 라우트 원장 행은 남기고 스텁 목적지를 기록한다. ② 전용 코드(`ServiceTopology`·`AuditTimelineClient`·`TimelineItem`·관측성 대시보드 지표 조회)와 그 시험을 지운다. 감시·통계 허브가 쓰는 차트와 대시보드의 감사 타임라인은 남긴다. ③ 그 코드를 읽던 가드(상태 색·진입 애니메이션·단일 머리글·고정 높이·셸 접근성)는 표면 제거만큼 맞추고, P2 일관성 단언은 같은 불변식을 지닌 감시 허브 관측 탭으로 옮긴다. | next.config 의 무조건 리다이렉트가 먼저 적용돼 두 화면은 실행될 수 없었는데, 코드·가드·원장은 살아 있는 화면처럼 셌다. 라우트를 지우지 않는 것은 문자열 URL 참조의 오삭제 선례(V2_30) 때문이다. red 증명: 남은 화면에 상태 색 리터럴을 넣으면 상태 색 가드가, 스텁 목적지를 바꾸면 라우트 원장 계약이 실패한다. 2026-10-18 사용자 선택("redirect 스텁 + 전용 코드 제거"). | [관측성 스텁](../../frontend/src/app/admin/observability/page.tsx), [감사 스텁](../../frontend/src/app/admin/system/audit/page.tsx), [라우트 원장](../../config/ui-route-capabilities.json) | 2026-10-18 | V2_48 주석의 /admin/system/audit 실기능 판정과 "추측으로 지우지 않는다"(실행 불가 실측으로 종료) |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-350)
 
 ## DEC-OPS-351
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-351 | accepted | **V2_130 을 공유 OCI DB 에 적용한다(2026-10-18 사용자 승인 — 집행 지점 없는 권한 배정 정리, PR #932 병합 뒤).** 병합본(347e616ac)에서 꺼낸 마이그레이션 폴더로 사전 읽기(스키마 2.129, 퇴역 배정 31행: INFORMAL_* 25·INST_CODE 쓰기 6) → info(대기 2.130 과 반복 시드 하나) → pg_dump 백업(목차 확인) → Flyway 12.4.0 migrate → validate(154개) 순서로 했다. dev 시드 위치(`db/seed-dev`)는 OCI 에 적용한 적이 없어 넣지 않았다. 읽기 확인: 남은 퇴역 배정 0, `migration:2.130` 이력 31행(DEC-OPS-348 25·349 6, 권한 원장 버전 1개), INST_CODE_READ·IMPORT 배정 4행 유지. | DEC-OPS-348·349 의 배정 정리다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용한다. 반복 시드는 권한 배정이 빈 새 DB 에서만 배정을 넣어 OCI 데이터를 바꾸지 않았다. 원본은 적용 직전 백업이다. | [V2_130](../../api-server/src/main/resources/db/migration/V2_130__retire_unenforced_permission_grants.sql), [전환 런북](../04-operations/authorization-cutover-runbook.md), [DEC-OPS-348](../../.agent/memory/decisions.md) | 2026-10-18 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-351)
 
 ## DEC-OPS-352
 
@@ -2174,27 +2034,21 @@
 
 ## DEC-OPS-362
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-362 | accepted | **쓰지 않는 백엔드 의존성 7종을 걷는다.** Spring Batch(infrastructure·starter)·egovframe-rte-bat-core·starter-quartz·commons-net·jdom2·commons-dbcp2·scribejava(apis·core)는 소스 import·설정·자동 구성 제외 목록 어디에도 쓰는 곳이 없었다. 배치·예약 작업은 `@Scheduled` 와 `tb_sys_job` 내구 원장(ADR-0025)이, 커넥션 풀은 HikariCP 가 맡는다. 되살릴 때는 쓰는 코드와 함께 넣는다. | 선언만 있는 의존성은 공급망 노출과 운영 jar 크기만 늘렸다(2026-10-19 품질 평가 과제 7). api-server runtimeClasspath 비교에서 빠진 것은 이들과 이들만 끌어오던 전이 의존성 18개(운영 jar 에 섞여 있던 spring-batch-test 포함)이고, 남은 라이브러리의 버전 변화는 0건이다. 전체 컨텍스트 시험이 그대로 뜬다. spring-retry 는 백엔드 모듈들이 직접 선언해 남으므로 유지 판단(DEC-OPS-125)은 바뀌지 않는다. SAST-FP-007 은 빌드 파일 변경을 재검토해 다시 결속했다. | [api-server 빌드](../../api-server/build.gradle), [버전 카탈로그](../../gradle/libs.versions.toml), spring-retry 판단(`docs/archived/readiness-followups-closed.md` 「후속 정리 (2026-09-24)」, 2026-11-23 삭제 — Git 이력에 있다) | 2026-10-19 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-362)
 
 ## DEC-OPS-363
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-363 | accepted | **V2_131·V2_132 를 공유 OCI DB 에 적용한다(2026-10-19 사용자 승인, PR #936 병합 뒤).** 병합본(bffa8be8d)에서 꺼낸 마이그레이션 폴더로 사전 읽기(스키마 2.130, 두 컬럼·트리거·`fn_adt_log_chg_prhb` 없음, 용어 TRPR_ID 없음·LAST_LGT_DT 있음, 감사 세 표 130·834·6행) → info(대기 2.131·2.132 뿐, 반복 시드는 다시 돌지 않음) → pg_dump 백업(목차에 영향 표 확인) → Flyway 12.4.0 migrate → validate(156개) 순서로 했다. dev 시드 위치는 넣지 않았다. 읽기 확인: 두 컬럼 nullable(`timestamp`·`varchar(20)`), 트리거 3개 활성, 용어 TRPR_ID(대상자아이디·명V20) 1행, 감사 세 표 행 수 불변, 로그아웃 시각이 있는 사용자 0. | DEC-OPS-355·356·357 의 스키마다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용한다. 트리거가 걸린 뒤로 세 감사 표의 UPDATE 와 보존 정리 밖의 DELETE 는 OCI 에서도 거부된다 — 표 소유자의 트리거 해제·TRUNCATE 는 막지 않는다(DEC-OPS-357). 원본은 적용 직전 백업이다. | [V2_131](../../api-server/src/main/resources/db/migration/V2_131__add_logout_cutoff_and_privacy_log_subject.sql), [V2_132](../../api-server/src/main/resources/db/migration/V2_132__protect_audit_ledgers_from_modification.sql), [보존 정책](../04-operations/log-retention-policy.md) | 2026-10-19 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-363)
 
 ## DEC-OPS-364
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
 |---|---|---|---|---|---|---|
-| DEC-OPS-364 | accepted | **운영 계약 비용을 실측하고, 문서 전용 푸시의 계약 범위를 줄이지 않는다.** ① 계약 125개의 최상위 시험 시간 합은 68.3분, 로컬 벽시계는 8.2분, 가장 긴 시험은 core 시작 구성 투영(295초)이다. CI 에서는 secret-scan 잡 안의 약 6분으로 임계 경로가 아니다. ② 문서 전용 푸시도 전체 계약을 그대로 돈다 — 무거운 투영·생성기 시험이 `docs` 트리를 통째로 입력으로 복사해 생성물의 문서·메모리 투영을 대조하므로, 정적 참조나 읽기 추적으로 건너뛸 수 있는 무거운 시험이 없다. ③ 투영 시험은 이미 시작 구성마다 나뉘어 가장 긴 단위가 시험 하나라 파일을 더 나누지 않는다. ④ 재개 조건과 후보(변경하지 않는 투영 시험의 준비물·투영 공유)는 실측 기록에 둔다. | 2026-10-19 품질 평가 과제 9 가 문서 하나에도 운영 계약 전체가 돈다는 비용을 지적했다. 범위를 고르는 선택기를 새로 두면 그 자체가 거버넌스 코드를 늘리고(AGENTS 거버넌스 총량 관리), 문서 트리를 입력으로 쓰는 투영 시험을 건너뛰면 생성물 문서 투영의 회귀를 로컬에서 놓친다. 실측으로 줄일 구조적 여지가 없음을 확인하고 신호를 유지한다. | [실측 기록](../04-operations/readiness-followups.md#운영-계약-비용-실측-2026-10-19), [투영 시험 준비물](../../scripts/reusable-governance-projection.test-helpers.mjs), [pre-push 훅](../../.githooks/pre-push) | 2026-10-19 | - |
+| DEC-OPS-364 | accepted | **운영 계약 비용을 실측하고, 문서 전용 푸시의 계약 범위를 줄이지 않는다.** ① 계약 125개의 최상위 시험 시간 합은 68.3분, 로컬 벽시계는 8.2분, 가장 긴 시험은 core 시작 구성 투영(295초)이다. CI 에서는 secret-scan 잡 안의 약 6분으로 임계 경로가 아니다. ② 문서 전용 푸시도 전체 계약을 그대로 돈다 — 무거운 투영·생성기 시험이 `docs` 트리를 통째로 입력으로 복사해 생성물의 문서·메모리 투영을 대조하므로, 정적 참조나 읽기 추적으로 건너뛸 수 있는 무거운 시험이 없다. ③ 투영 시험은 이미 시작 구성마다 나뉘어 가장 긴 단위가 시험 하나라 파일을 더 나누지 않는다. ④ 재개 조건과 후보(변경하지 않는 투영 시험의 준비물·투영 공유)는 실측 기록에 둔다. | 2026-10-19 품질 평가 과제 9 가 문서 하나에도 운영 계약 전체가 돈다는 비용을 지적했다. 범위를 고르는 선택기를 새로 두면 그 자체가 거버넌스 코드를 늘리고(AGENTS 거버넌스 총량 관리), 문서 트리를 입력으로 쓰는 투영 시험을 건너뛰면 생성물 문서 투영의 회귀를 로컬에서 놓친다. 실측으로 줄일 구조적 여지가 없음을 확인하고 신호를 유지한다. | [실측 기록](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/04-operations/readiness-followups.md#운영-계약-비용-실측-2026-10-19), [투영 시험 준비물](../../scripts/reusable-governance-projection.test-helpers.mjs), [pre-push 훅](../../.githooks/pre-push) | 2026-10-19 | - |
 
 ## DEC-OPS-365
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-365 | accepted | **V2_133 을 공유 OCI DB 에 적용한다(2026-10-19 사용자 사전 승인, PR #937 병합 뒤).** 병합본(1c0becb74)에서 꺼낸 마이그레이션 폴더로 사전 읽기(스키마 2.132, 대상 10개 표에 `version` 없음 — 기존 3개 표만 있음, 새 검증에 걸리는 기존 행 0: 팝업 기간 역전 0·일정 시작일 공백 0) → info(대기 2.133 뿐) → pg_dump 백업(목차에 10개 표 확인) → Flyway 12.4.0 migrate → validate(157개) 순서로 했다. 읽기 확인: 10개 표 모두 `version integer NOT NULL DEFAULT 0`, CHECK 10개 추가(기존 1개와 합쳐 11), 행 수 불변(공통코드 76·상세 415 등), 모든 행 버전 0. | DEC-OPS-359 의 스키마다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용한다. 같은 날 표준 메타 집계를 다시 셌다 — 컬럼 1,023개 중 용어 없는 컬럼 286개(늘어난 10개는 모두 `version`), 폐기 용어 0, V2_131 의 두 컬럼은 용어·도메인과 맞는다. 원본은 적용 직전 백업이다. | [V2_133](../../api-server/src/main/resources/db/migration/V2_133__add_optimistic_version_columns.sql), [처분안](../04-operations/standard-metadata-disposition.md) | 2026-10-19 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-365)
 
 ## DEC-OPS-366
 
@@ -2204,15 +2058,11 @@
 
 ## DEC-OPS-367
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-367 | accepted | **처리 흐름 없는 상태 표면 넷을 걷는다(물리 컬럼은 남긴다).** ① 업무보고 상태(`rptSttsCd`) — 어디서도 쓰지 않고 응답에서 늘 null 이었다. ② 포상 승인 필드 다섯(`sanctnerId`·`confmAt`·`sanctnDt`·`returnResn`·`ifmlAtrzSn`)과 등록의 대기(`N`) 기록 — 승인 상태를 바꾸는 경로가 없었다. 새 포상의 `confm_yn` 은 NULL 로 들어간다(CHECK 는 NULL 을 통과시킨다). ③ 행사 승인 여부·일자와 승인 값 변경을 400 으로 막던 가드 — 등록의 `N` 말고 쓰는 곳이 없었다. ④ 인터넷 서비스 안내 반영 여부(`rfltYn`) — 저장만 되고 읽는 공개 화면·처리가 없었다. DTO·요청·서비스·화면의 열·폼·안내문에서 걷고, 엔티티는 그 컬럼을 `insertable=false, updatable=false` 로 매핑해 다시 저장해도 DB 값을 덮지 않는다. 엔드포인트는 걷지 않아 operation·권한 원장은 그대로다. | 상태 필드만 있고 처리 흐름이 비어, 화면이 없는 업무 흐름을 암시했다(2026-10-19 품질 평가 과제 11, 사용자 선택 "쓰지 않는 표면을 걷기"·물리 컬럼 유지). 입력 계약 원장의 길이 251→246·읽기 전용 68→62·날짜 13→12 를 실측대로 내렸다. 걷지 않은 것: 늘 null 인 `WorkReportDto.rptTypeCd`·저장소의 쓰이지 않는 검색 인자는 범위 밖이다. | [입력 계약 원장](../../config/governance/input-contract-mirror-census.json), [포상 서비스](../../business-app/src/main/java/nuri/business/service/reward/RewardManageService.java), [행사 서비스](../../business-app/src/main/java/nuri/business/service/event/EventInfoService.java) | 2026-10-19 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-367)
 
 ## DEC-OPS-368
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-368 | accepted | **보고서 통계 화면을 퇴역한다(2026-10-19 사용자 승인 "메뉴와 탭을 걷기", 마이그레이션 저장소 반영도 같은 날 승인).** ① 통계 허브의 운영 보고서 탭·`/admin/stats/report` 페이지·`GET /api/v1/admin/system/statistics/report`·`ReportStatsService` 의 조회·등록 경로·`ReprtStats` 엔티티를 걷는다. 메뉴가 사라지고 가리키는 곳이 없어 redirect 를 남기지 않는다(마이페이지 퇴역 선례). ② V2_134(데이터만, Contract DML)가 메뉴 9040105 「보고서통계」 한 행과 그 메뉴를 가리키는 NAVIGATION 배정·즐겨찾기를 지우고, 지운 배정마다 REMOVE 이력을 남긴다. 경로가 다르거나 하위가 있거나 다른 행이 같은 경로를 가리키면 아무것도 지우지 않고 실패한다. 이미 지운 환경에서는 아무것도 하지 않는다. ③ 물리 표 `tb_rptp_stats` 는 남긴다(스키마 변경은 별도 승인). `STATS_ADMIN_READ` 는 다른 통계 탭이 계속 쓴다. | 원장 `tb_rptp_stats` 에 쓰는 제품 경로가 없어(등록 메서드는 자기 단위 시험만 불렀다) 탭이 어떤 기간에도 비어 있었다(2026-10-19 품질 평가 과제 11). 탭만 걷으면 활성 메뉴가 없는 화면을 가리키므로 메뉴 행도 걷는다. operation 수 411→410, 권한 원장 버전이 바뀐다. 실행 순서·되돌리기는 인가 전환 런북의 V2_134 절을 따른다. red 증명: 즐겨찾기 삭제 조건을 빗나가게 하면 "형제 메뉴의 즐겨찾기만 남는다" 단언이 실패한다. 공유 OCI 적용은 병합 뒤다. | [V2_134](../../api-server/src/main/resources/db/migration/V2_134__retire_report_stats_menu.sql), [전환 런북](../04-operations/authorization-cutover-runbook.md), [마이그레이션 시험](../../api-server/src/test/java/nuri/api/schema/ReportStatsMenuRetirementMigrationIntegrationTest.java) | 2026-10-19 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-368)
 
 ## DEC-OPS-369
 
@@ -2222,9 +2072,7 @@
 
 ## DEC-OPS-370
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-370 | accepted | **V2_134 를 공유 OCI DB 에 적용한다(2026-10-19 사용자 사전 승인, PR #940 병합 뒤).** 병합본(f5a0c63f3)에서 꺼낸 마이그레이션 폴더로 사전 읽기(스키마 2.133, 메뉴 9040105 「보고서통계」 한 행 — 경로 /admin/stats/report·사용 중·하위 0, 같은 경로의 다른 행 0, NAVIGATION 배정 ROLE_ADMIN 1건, 즐겨찾기 0, 전체 메뉴 76) → info(대기 2.134 뿐) → pg_dump 백업(목차에 메뉴·배정·이력 표 확인) → Flyway 12.4.0 migrate → validate(158개) 순서로 했다. 읽기 확인: 메뉴 9040105 없음, 그 배정 0·REMOVE 이력 1건(migration:2.134), 전체 메뉴 75·활성 70, `tb_rptp_stats` 그대로. | DEC-OPS-368 의 데이터 정리다. dev 스택이 OCI 를 보므로 적용해 두지 않으면 다음 기동이 백업 없이 적용한다. 메뉴 행과 즐겨찾기에는 감사 표가 없어 되돌리는 원본은 적용 직전 백업이고, 배정은 REMOVE 이력으로 되살린다(인가 전환 런북 V2_134 절). | [V2_134](../../api-server/src/main/resources/db/migration/V2_134__retire_report_stats_menu.sql), [전환 런북](../04-operations/authorization-cutover-runbook.md) | 2026-10-19 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-370)
 
 ## DEC-OPS-371
 
@@ -2283,9 +2131,7 @@
 
 ## DEC-OPS-380
 
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-380 | accepted | 공유 OCI DB 의 ROLE_ADMIN 그룹에 상단 고정 권한 `BOARD_PIN` 을 배정하고 같은 트랜잭션에 GROUP_GRANT/ADD 이력 1건(`ops:2026-10-23:board-pin`, 정책 버전은 그때의 카탈로그 버전)을 남긴다(2026-10-23 사용자 승인). 템플릿 기본값(기본 그룹 없음, ADR-0040 결정 5)과 도입 기관 DB 의 자동 미배정은 그대로다. | V2_140~V2_142 를 적용한 뒤 공유 OCI 에서는 아무도 글을 고정할 수 없었다. [DEC-OPS-181](#dec-ops-181)(공지·FAQ 편집 권한)과 같은 방식으로 개발 환경에서만 기능을 쓰게 했다. 사전 읽기는 ROLE_ADMIN 배정 305·`BOARD_PIN` 0, 사후는 306·1(이력 1행)이다. 이 배정 뒤에는 #966 이전 코드(카탈로그에 `BOARD_PIN` 없음)로 공유 OCI 를 보는 앱에서 ROLE_ADMIN 사용자의 권한 스냅숏이 fail-closed 로 막힌다 — 공유 OCI 는 병합마다 main 을 따른다. 되돌리기는 그 배정 행을 지우고 GROUP_GRANT/REMOVE 이력을 남긴다. | [ADR-0040](../02-architecture/decisions/ADR-0040-board-operations-management.md), [권한 원장](../../config/governance/permission-catalog.json) | 2026-10-23 | - |
+[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-380)
 
 ## DEC-OPS-381
 
