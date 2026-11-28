@@ -15,11 +15,13 @@ import jakarta.persistence.Query;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import nuri.foundation.core.persistence.VendorSqlDialect.LedgerDeletionPermit;
 import nuri.foundation.core.persistence.VendorSqlDialect.RowLock;
+import nuri.foundation.core.persistence.VendorSqlDialect.SessionLockAttempt;
 import nuri.foundation.core.persistence.VendorSqlDialect.UpsertColumn;
 import org.hibernate.Session;
 import org.hibernate.jdbc.ReturningWork;
@@ -136,6 +138,128 @@ class PostgresqlSqlDialectTest {
         setter.getValue().setValues(pair);
         verify(pair).setInt(1, 3);
         verify(pair).setInt(2, 4);
+    }
+
+    @Test
+    @DisplayName("세션 자문 잠금은 PostgreSQL·H2·기타 벤더를 구분해 잠금·보유확인·해제를 수행한다")
+    void sessionAdvisoryLocksTargetPostgresH2AndFailClosedElsewhere() throws SQLException {
+        Connection pg = mock(Connection.class);
+        DatabaseMetaData pgMeta = mock(DatabaseMetaData.class);
+        when(pg.getMetaData()).thenReturn(pgMeta);
+        when(pgMeta.getDatabaseProductName()).thenReturn("PostgreSQL");
+        when(pg.getAutoCommit()).thenReturn(false);
+
+        PreparedStatement tryStmt = mock(PreparedStatement.class);
+        ResultSet tryRs = mock(ResultSet.class);
+        when(pg.prepareStatement("SELECT pg_try_advisory_lock(?, ?)")).thenReturn(tryStmt);
+        when(tryStmt.executeQuery()).thenReturn(tryRs);
+        when(tryRs.next()).thenReturn(true);
+        when(tryRs.getBoolean(1)).thenReturn(true, false);
+
+        assertThat(dialect.tryLockSession(pg, 11, 22)).isEqualTo(SessionLockAttempt.ACQUIRED);
+        assertThat(dialect.tryLockSession(pg, 11, 22)).isEqualTo(SessionLockAttempt.BUSY);
+        verify(tryStmt, org.mockito.Mockito.times(2)).setInt(1, 11);
+        verify(tryStmt, org.mockito.Mockito.times(2)).setInt(2, 22);
+        verify(pg, org.mockito.Mockito.times(2)).commit();
+
+        PreparedStatement heldStmt = mock(PreparedStatement.class);
+        ResultSet heldRs = mock(ResultSet.class);
+        when(pg.prepareStatement(org.mockito.ArgumentMatchers.contains("pg_locks"))).thenReturn(heldStmt);
+        when(heldStmt.executeQuery()).thenReturn(heldRs);
+        when(heldRs.next()).thenReturn(true);
+        when(heldRs.getBoolean(1)).thenReturn(true, false);
+
+        assertThat(dialect.isSessionLockHeld(pg, 11, 22)).isTrue();
+        assertThat(dialect.isSessionLockHeld(pg, 11, 22)).isFalse();
+        verify(heldStmt, org.mockito.Mockito.times(2)).setInt(1, 11);
+        verify(heldStmt, org.mockito.Mockito.times(2)).setInt(2, 22);
+        verify(pg, org.mockito.Mockito.times(4)).commit();
+
+        PreparedStatement unlockStmt = mock(PreparedStatement.class);
+        ResultSet unlockRs = mock(ResultSet.class);
+        when(pg.prepareStatement("SELECT pg_advisory_unlock(?, ?)")).thenReturn(unlockStmt);
+        when(unlockStmt.executeQuery()).thenReturn(unlockRs);
+        when(unlockRs.next()).thenReturn(true);
+        when(unlockRs.getBoolean(1)).thenReturn(true, false);
+        when(pg.getAutoCommit()).thenReturn(true, false);
+
+        assertThat(dialect.unlockSession(pg, 11, 22)).isTrue();
+        assertThat(dialect.unlockSession(pg, 11, 22)).isFalse();
+        verify(unlockStmt, org.mockito.Mockito.times(2)).setInt(1, 11);
+        verify(unlockStmt, org.mockito.Mockito.times(2)).setInt(2, 22);
+        verify(pg, org.mockito.Mockito.times(5)).commit();
+
+        Connection h2 = mock(Connection.class);
+        DatabaseMetaData h2Meta = mock(DatabaseMetaData.class);
+        when(h2.getMetaData()).thenReturn(h2Meta);
+        when(h2Meta.getDatabaseProductName()).thenReturn("H2");
+        when(h2Meta.getURL()).thenReturn("jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1");
+
+        assertThat(dialect.tryLockSession(h2, 11, 22)).isEqualTo(SessionLockAttempt.LOCAL_TEST_FALLBACK);
+        assertThat(dialect.isSessionLockHeld(h2, 11, 22)).isTrue();
+        assertThat(dialect.unlockSession(h2, 11, 22)).isTrue();
+        verify(h2, never()).prepareStatement(anyString());
+
+        for (String nonEmbeddedUrl : List.of(
+                "jdbc:h2:tcp://localhost/mem:testdb",
+                "jdbc:h2:ssl://localhost/mem:testdb",
+                "jdbc:h2:file:/tmp/testdb",
+                "jdbc:h2:file:/tmp/testdb;AUTO_SERVER=TRUE",
+                "jdbc:h2:mem:testdb;AUTO_SERVER=TRUE")) {
+            Connection sharedH2 = mock(Connection.class);
+            DatabaseMetaData sharedMeta = mock(DatabaseMetaData.class);
+            when(sharedH2.getMetaData()).thenReturn(sharedMeta);
+            when(sharedMeta.getDatabaseProductName()).thenReturn("H2");
+            when(sharedMeta.getURL()).thenReturn(nonEmbeddedUrl);
+
+            assertThat(dialect.tryLockSession(sharedH2, 11, 22))
+                    .as("url=%s", nonEmbeddedUrl)
+                    .isEqualTo(SessionLockAttempt.UNSUPPORTED);
+            assertThat(dialect.isSessionLockHeld(sharedH2, 11, 22)).isFalse();
+            assertThat(dialect.unlockSession(sharedH2, 11, 22)).isFalse();
+            verify(sharedH2, never()).prepareStatement(anyString());
+        }
+
+        Connection nullUrlH2 = mock(Connection.class);
+        DatabaseMetaData nullUrlMeta = mock(DatabaseMetaData.class);
+        when(nullUrlH2.getMetaData()).thenReturn(nullUrlMeta);
+        when(nullUrlMeta.getDatabaseProductName()).thenReturn("H2");
+        when(nullUrlMeta.getURL()).thenReturn(null);
+        assertThat(dialect.tryLockSession(nullUrlH2, 11, 22)).isEqualTo(SessionLockAttempt.UNSUPPORTED);
+        assertThat(dialect.isSessionLockHeld(nullUrlH2, 11, 22)).isFalse();
+        assertThat(dialect.unlockSession(nullUrlH2, 11, 22)).isFalse();
+
+        Connection oracle = mock(Connection.class);
+        DatabaseMetaData oracleMeta = mock(DatabaseMetaData.class);
+        when(oracle.getMetaData()).thenReturn(oracleMeta);
+        when(oracleMeta.getDatabaseProductName()).thenReturn("Oracle");
+
+        assertThat(dialect.tryLockSession(oracle, 11, 22)).isEqualTo(SessionLockAttempt.UNSUPPORTED);
+        assertThat(dialect.isSessionLockHeld(oracle, 11, 22)).isFalse();
+        assertThat(dialect.unlockSession(oracle, 11, 22)).isFalse();
+        verify(oracle, never()).prepareStatement(anyString());
+
+        VendorSqlDialect minimalDefaultDialect = new VendorSqlDialect() {
+            @Override public String paginate(String orderedSelect, long limit, long offset) { return orderedSelect; }
+            @Override public String limit(String select, long limit) { return select; }
+            @Override public String existsQuery(String subquery) { return subquery; }
+            @Override public String concat(String... operands) { return ""; }
+            @Override public String containsText(String needle, String haystack) { return ""; }
+            @Override public String castToVarchar(String expression, int length) { return expression; }
+            @Override public String selectForLock(String columns, String table, String tail, RowLock lock) { return ""; }
+            @Override public String upsertAddingCounters(String table, String pk, List<UpsertColumn> keys,
+                    List<UpsertColumn> counters, String createdAtColumn, String modifiedAtColumn) { return ""; }
+            @Override public String transactionLockWaitSql(Duration wait) { return ""; }
+            @Override public void lockForTransaction(JdbcOperations jdbc, long key) { }
+            @Override public void lockForTransaction(JdbcOperations jdbc, int namespace, int key) { }
+            @Override public void permitLedgerDeletion(EntityManager em, LedgerDeletionPermit permit) { }
+            @Override public String countTablesQuery(List<String> tables) { return ""; }
+            @Override public String databaseProductName() { return "CUSTOM"; }
+            @Override public VendorErrorCodes errorCodes() { return VendorErrorCodes.NONE; }
+        };
+        assertThat(minimalDefaultDialect.tryLockSession(oracle, 11, 22)).isEqualTo(SessionLockAttempt.UNSUPPORTED);
+        assertThat(minimalDefaultDialect.isSessionLockHeld(oracle, 11, 22)).isFalse();
+        assertThat(minimalDefaultDialect.unlockSession(oracle, 11, 22)).isFalse();
     }
 
     @Test

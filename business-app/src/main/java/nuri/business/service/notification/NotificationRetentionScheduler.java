@@ -2,16 +2,19 @@ package nuri.business.service.notification;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.Objects;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.notification.NotificationRepository;
+import nuri.foundation.core.persistence.DistributedSchedulerLock;
 
 /**
  * 읽은 알림({@code tb_user_noti}, {@code read_yn='Y'}) 보존·정리 스케줄러.
@@ -30,30 +33,59 @@ import nuri.business.domain.notification.NotificationRepository;
 @Slf4j
 @Component
 @ConditionalOnProperty(name = "nuri.notification.retention.enabled", havingValue = "true")
-@RequiredArgsConstructor
 public class NotificationRetentionScheduler {
+    static final String LOCK_NAME = "notification-retention";
     /** 이 미만의 보존월은 미설정으로 본다 — 삭제하지 않는다. */
     static final int MIN_MONTHS = 1;
     private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
 
     private final NotificationRepository notificationRepository;
+    private final TransactionTemplate transactionTemplate;
+    private final DistributedSchedulerLock schedulerLock;
 
     @Value("${nuri.notification.retention.read-months:0}")
     private int readMonths;
+
+    @Autowired
+    public NotificationRetentionScheduler(NotificationRepository notificationRepository,
+            PlatformTransactionManager transactionManager,
+            DistributedSchedulerLock schedulerLock) {
+        this.notificationRepository = Objects.requireNonNull(notificationRepository, "notificationRepository");
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.schedulerLock = Objects.requireNonNull(schedulerLock, "schedulerLock");
+    }
+
+    public NotificationRetentionScheduler(NotificationRepository notificationRepository,
+            PlatformTransactionManager transactionManager) {
+        this(notificationRepository, transactionManager, DistributedSchedulerLock.inJvmOnly());
+    }
 
     /**
      * 매일 04:30(Asia/Seoul) — 로그 파기(04:00) 뒤에 돈다. cron 은 {@code nuri.notification.retention.cron} 으로 재정의 가능.
      */
     @Scheduled(cron = "${nuri.notification.retention.cron:0 30 4 * * *}", zone = "Asia/Seoul")
-    @Transactional
     public void purgeReadNotifications() {
         if (readMonths < MIN_MONTHS) {
             log.warn("[notification-retention] read-months={} 가 {} 미만 → 읽은 알림 정리를 건너뜀(전량파기 방지)",
                     readMonths, MIN_MONTHS);
             return;
         }
+        schedulerLock.runExclusive(LOCK_NAME, this::doPurgeReadNotifications);
+    }
+
+    private void doPurgeReadNotifications(DistributedSchedulerLock.LockLease lease) {
         LocalDateTime cutoff = LocalDateTime.now(ZONE).minusMonths(readMonths);
-        int deleted = notificationRepository.deleteReadBefore(cutoff);
-        log.info("[notification-retention] {} 이전에 생성된 읽은 알림 {}건 정리 (read-months={})", cutoff, deleted, readMonths);
+        Integer deleted = transactionTemplate.execute(status -> {
+            if (!lease.acquireTransactionBarrier(status)) {
+                return null;
+            }
+            return notificationRepository.deleteReadBefore(cutoff);
+        });
+        if (deleted == null) {
+            log.warn("[notification-retention] 분산 잠금 세션 상실 또는 배리어 확보 실패 — 읽은 알림 정리를 중단");
+            return;
+        }
+        log.info("[notification-retention] {} 이전에 생성된 읽은 알림 {}건 정리 (read-months={})",
+                cutoff, deleted, readMonths);
     }
 }

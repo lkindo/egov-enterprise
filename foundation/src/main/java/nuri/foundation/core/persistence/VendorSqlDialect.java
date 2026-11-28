@@ -1,6 +1,8 @@
 package nuri.foundation.core.persistence;
 
 import jakarta.persistence.EntityManager;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcOperations;
@@ -80,6 +82,38 @@ public interface VendorSqlDialect {
 
     /** {@link #lockForTransaction(JdbcOperations, long)} 과 키 공간이 겹치지 않는 두 정수 키 잠금. */
     void lockForTransaction(JdbcOperations jdbc, int namespace, int key);
+
+    /** 세션 범위 비차단 응용 잠금 시도의 결과. 미지원 운영 DB 는 fail-closed 를 위해 임베디드 H2 와 구분한다. */
+    enum SessionLockAttempt {
+        ACQUIRED,
+        BUSY,
+        LOCAL_TEST_FALLBACK,
+        UNSUPPORTED
+    }
+
+    /**
+     * 세션 범위 비차단 응용 잠금을 시도한다.
+     *
+     * <p>트랜잭션 경계 밖에서 배치를 조율하므로 잠금 수명은 호출자가 전달한 {@code connection} 세션에 묶인다. 호출자는
+     * 동일 연결에서 {@link #unlockSession(Connection, int, int)} 으로 해제하고, 해제에 실패하면 연결을 풀에 돌려주지
+     * 않고 폐기해야 다른 노드가 다음 주기에 굶지 않는다.
+     *
+     * <p>임베디드 H2 테스트 DB 에서는 {@link SessionLockAttempt#LOCAL_TEST_FALLBACK} 을, 세션 자문 잠금을 구현하지 않은
+     * 운영 벤더에서는 {@link SessionLockAttempt#UNSUPPORTED} 를 반환해 호출자가 다중 노드에서 fail-closed 로 멈추게 한다.
+     */
+    default SessionLockAttempt tryLockSession(Connection connection, int namespace, int key) throws SQLException {
+        return SessionLockAttempt.UNSUPPORTED;
+    }
+
+    /** 현재 세션 연결이 {@link #tryLockSession(Connection, int, int)} 으로 잡은 자문 잠금을 계속 보유 중인지 확인한다. */
+    default boolean isSessionLockHeld(Connection connection, int namespace, int key) throws SQLException {
+        return false;
+    }
+
+    /** {@link #tryLockSession(Connection, int, int)} 로 획득한 세션 범위 응용 잠금을 같은 연결에서 해제한다. */
+    default boolean unlockSession(Connection connection, int namespace, int key) throws SQLException {
+        return false;
+    }
 
     /** 이 트랜잭션에서만 불변 원장의 삭제를 허용한다. 호출자는 쓰기 트랜잭션 안에 있어야 한다. */
     void permitLedgerDeletion(EntityManager entityManager, LedgerDeletionPermit permit);

@@ -4,20 +4,31 @@ import nuri.business.domain.log.LoginLogRepository;
 import nuri.business.domain.log.SysLogRepository;
 import nuri.business.domain.log.UserLogRepository;
 import nuri.business.domain.log.WebLogRepository;
+import nuri.foundation.core.persistence.DistributedSchedulerLock;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * LogRetentionScheduler 안전 가드 단위 테스트.
@@ -35,7 +46,25 @@ class LogRetentionSchedulerTest {
     @Mock private nuri.business.domain.log.PrivacyLogRepository privacyLogRepository;
 
     @Mock private nuri.business.domain.log.SensitiveAuditLogRepository sensitiveAuditLogRepository;
-    @InjectMocks private LogRetentionScheduler scheduler;
+    @Mock private PlatformTransactionManager transactionManager;
+    private LogRetentionScheduler scheduler;
+
+    @BeforeEach
+    void setUp() {
+        scheduler = new LogRetentionScheduler(
+                webLogRepository,
+                sysLogRepository,
+                loginLogRepository,
+                userLogRepository,
+                privacyLogRepository,
+                sensitiveAuditLogRepository,
+                transactionManager,
+                DistributedSchedulerLock.inJvmOnly());
+    }
+
+    private void stubTransactions() {
+        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+    }
 
     private void setMonths(int web, int sys, int login, int user, int privacy) {
         ReflectionTestUtils.setField(scheduler, "webMonths", web);
@@ -73,6 +102,7 @@ class LogRetentionSchedulerTest {
     @Test
     @DisplayName("법정 최저 이상(12/24) — 해당 월수로 삭제 수행")
     void atOrAboveLegalMin_deletes() {
+        stubTransactions();
         setMonths(12, 24, 12, 13, 24);
         scheduler.purgeExpiredLogs();
         verify(webLogRepository).deleteOldLogs(12);
@@ -85,6 +115,7 @@ class LogRetentionSchedulerTest {
     @Test
     @DisplayName("첫 테이블 정리가 실패해도 나머지 정리를 시도한 뒤 실패를 전달한다")
     void firstFailureDoesNotSkipRemainingRetentionPolicies() {
+        stubTransactions();
         setMonths(12, 24, 12, 13, 24);
         ReflectionTestUtils.setField(scheduler, "sensitiveMonths", 24);
         var webFailure = new IllegalStateException("web retention unavailable");
@@ -105,6 +136,7 @@ class LogRetentionSchedulerTest {
     @Test
     @DisplayName("여러 테이블의 정리 실패를 마지막 민감 감사 정리까지 모아 전달한다")
     void multipleFailuresArePreservedAfterEveryTableIsAttempted() {
+        stubTransactions();
         setMonths(24, 24, 24, 24, 24);
         ReflectionTestUtils.setField(scheduler, "sensitiveMonths", 24);
         var webFailure = new IllegalStateException("web retention unavailable");
@@ -129,6 +161,7 @@ class LogRetentionSchedulerTest {
     @Test
     @DisplayName("다른 테이블이 실패해도 12개월·24개월 보존 하한은 그대로 지킨다")
     void failureDoesNotBypassRetentionMinimums() {
+        stubTransactions();
         setMonths(12, 11, 0, -1, 11);
         ReflectionTestUtils.setField(scheduler, "sensitiveMonths", 23);
         var webFailure = new IllegalStateException("web retention unavailable");
@@ -152,6 +185,7 @@ class LogRetentionSchedulerTest {
     @Test
     @DisplayName("개인정보 로그만 미설정이면 그 테이블만 건너뛰고 나머지는 정리한다")
     void privacyUnset_skipsOnlyPrivacy() {
+        stubTransactions();
         setMonths(24, 24, 24, 24, 0);
         scheduler.purgeExpiredLogs();
         verify(webLogRepository).deleteOldLogs(24);
@@ -166,11 +200,68 @@ class LogRetentionSchedulerTest {
 
     @Test
     void sensitiveRetentionUses24CalendarMonths() {
+        stubTransactions();
         var before = java.time.LocalDateTime.now().minusMonths(24);
         ReflectionTestUtils.setField(scheduler, "sensitiveMonths", 24);
         scheduler.purgeExpiredLogs();
         var cutoff = org.mockito.ArgumentCaptor.forClass(java.time.LocalDateTime.class);
         verify(sensitiveAuditLogRepository).deleteBefore(cutoff.capture());
         org.assertj.core.api.Assertions.assertThat(cutoff.getValue()).isBetween(before, java.time.LocalDateTime.now().minusMonths(24));
+    }
+
+    @Test
+    @DisplayName("다른 노드가 분산 잠금을 보유 중이면 모든 로그 테이블 정리를 건너뛴다")
+    void skipsAllRetentionDeletesWhenDistributedLockBusy() {
+        DistributedSchedulerLock lock = mock(DistributedSchedulerLock.class);
+        when(lock.runExclusive(eq(LogRetentionScheduler.LOCK_NAME),
+                ArgumentMatchers.<Consumer<DistributedSchedulerLock.LockLease>>any())).thenReturn(false);
+        var lockedScheduler = new LogRetentionScheduler(
+                webLogRepository, sysLogRepository, loginLogRepository,
+                userLogRepository, privacyLogRepository, sensitiveAuditLogRepository, transactionManager, lock);
+        ReflectionTestUtils.setField(lockedScheduler, "webMonths", 24);
+        ReflectionTestUtils.setField(lockedScheduler, "sysMonths", 24);
+        ReflectionTestUtils.setField(lockedScheduler, "loginMonths", 24);
+        ReflectionTestUtils.setField(lockedScheduler, "userMonths", 24);
+        ReflectionTestUtils.setField(lockedScheduler, "privacyMonths", 24);
+        ReflectionTestUtils.setField(lockedScheduler, "sensitiveMonths", 24);
+
+        lockedScheduler.purgeExpiredLogs();
+
+        verify(lock).runExclusive(eq(LogRetentionScheduler.LOCK_NAME),
+                ArgumentMatchers.<Consumer<DistributedSchedulerLock.LockLease>>any());
+        verifyNoInteractions(webLogRepository, sysLogRepository, loginLogRepository,
+                userLogRepository, privacyLogRepository, sensitiveAuditLogRepository);
+    }
+
+    @Test
+    @DisplayName("작업 도중 분산 잠금 세션을 잃으면 남은 테이블 정리를 즉시 중단한다")
+    void stopsRemainingTablesWhenLockLeaseLostMidRun() {
+        stubTransactions();
+        DistributedSchedulerLock lock = mock(DistributedSchedulerLock.class);
+        DistributedSchedulerLock.LockLease lease = mock(DistributedSchedulerLock.LockLease.class);
+        when(lease.acquireTransactionBarrier(any())).thenReturn(true, false);
+        doAnswer(invocation -> {
+            invocation.<Consumer<DistributedSchedulerLock.LockLease>>getArgument(1).accept(lease);
+            return true;
+        }).when(lock).runExclusive(eq(LogRetentionScheduler.LOCK_NAME),
+                ArgumentMatchers.<Consumer<DistributedSchedulerLock.LockLease>>any());
+
+        var lockedScheduler = new LogRetentionScheduler(
+                webLogRepository, sysLogRepository, loginLogRepository,
+                userLogRepository, privacyLogRepository, sensitiveAuditLogRepository, transactionManager, lock);
+        ReflectionTestUtils.setField(lockedScheduler, "webMonths", 24);
+        ReflectionTestUtils.setField(lockedScheduler, "sysMonths", 24);
+        ReflectionTestUtils.setField(lockedScheduler, "loginMonths", 24);
+        ReflectionTestUtils.setField(lockedScheduler, "userMonths", 24);
+        ReflectionTestUtils.setField(lockedScheduler, "privacyMonths", 24);
+        ReflectionTestUtils.setField(lockedScheduler, "sensitiveMonths", 24);
+
+        lockedScheduler.purgeExpiredLogs();
+
+        verify(webLogRepository).deleteOldLogs(24);
+        verify(lease, times(2)).acquireTransactionBarrier(any());
+        verify(transactionManager, times(2)).getTransaction(any());
+        verifyNoInteractions(sysLogRepository, loginLogRepository,
+                userLogRepository, privacyLogRepository, sensitiveAuditLogRepository);
     }
 }

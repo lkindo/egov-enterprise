@@ -5,7 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.math.BigInteger;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -14,9 +17,15 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import nuri.business.domain.log.LoginLogRepository;
 import nuri.business.domain.log.UserLogRepository;
 import nuri.business.domain.menu.MenuRepository;
@@ -26,6 +35,8 @@ import nuri.business.domain.user.repository.DeptManageRepository;
 import nuri.business.service.system.job.DurableWorkMetrics;
 import nuri.foundation.core.job.DurableWork;
 import nuri.foundation.core.job.DurableWorkPort;
+import nuri.foundation.core.persistence.DistributedSchedulerLock;
+import nuri.foundation.core.persistence.VendorSqlDialect;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,6 +99,8 @@ class VendorSqlPortPostgresIntegrationTest {
     @Autowired private DurableJobRepository jobs;
     @Autowired private DurableWorkPort durableWork;
     @Autowired private DurableWorkMetrics metrics;
+    @Autowired private DistributedSchedulerLock schedulerLock;
+    @Autowired private VendorSqlDialect vendorSql;
     @Autowired private PlatformTransactionManager manager;
     @Autowired private DataSource dataSource;
     @Autowired private JdbcTemplate jdbc;
@@ -245,6 +258,402 @@ class VendorSqlPortPostgresIntegrationTest {
         assertThat(jdbc.queryForList("SELECT crt_cnt, mdfcn_cnt, inq_cnt, del_cnt, otpt_cnt, err_cnt FROM tb_user_log WHERE srvc_nm = 'VSQL_SERVICE'"))
                 .singleElement().satisfies(row -> assertThat(row.values().stream().map(value -> ((Number) value).intValue()).toList())
                         .containsExactly(1, 3, 3, 1, 0, 1));
+    }
+
+    @Test
+    @DisplayName("스케줄러 분산 자문 잠금은 정확한 키로 다른 인스턴스 실행을 차단하고 수동 커밋에서도 idle in transaction 을 남기지 않는다")
+    void schedulerAdvisoryLockSerializesAcrossConnectionsAndReleasesCleanly() throws Exception {
+        String lockName = "pg-it-scheduler-" + UUID.randomUUID();
+        int key = DistributedSchedulerLock.lockKey(lockName);
+        DistributedSchedulerLock peerNodeLock = new DistributedSchedulerLock(dataSource, vendorSql, null);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean peerRanWhileHeld = new AtomicBoolean();
+        AtomicBoolean peerRanAfterRelease = new AtomicBoolean();
+
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> owner = executor.submit(() -> schedulerLock.runExclusive(lockName, lease -> {
+                assertThat(lease.isHeld()).isTrue();
+                entered.countDown();
+                try {
+                    assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }));
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+
+            Integer heldCount = jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid "
+                            + "WHERE l.locktype = 'advisory' AND l.classid = ? AND l.objid = ? AND l.objsubid = 2 "
+                            + "AND l.granted = true AND a.state = 'idle'",
+                    Integer.class,
+                    DistributedSchedulerLock.SCHEDULER_NAMESPACE,
+                    key);
+            assertThat(heldCount).isEqualTo(1);
+
+            boolean peerOutcome = peerNodeLock.runExclusive(lockName, () -> peerRanWhileHeld.set(true));
+            assertThat(peerOutcome).isFalse();
+            assertThat(peerRanWhileHeld).isFalse();
+
+            release.countDown();
+            assertThat(owner.get(5, TimeUnit.SECONDS)).isTrue();
+
+            boolean afterReleaseOutcome = peerNodeLock.runExclusive(lockName, () -> peerRanAfterRelease.set(true));
+            assertThat(afterReleaseOutcome).isTrue();
+            assertThat(peerRanAfterRelease).isTrue();
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+
+        // 수동 커밋(autoCommit=false) 연결에서도 자문 잠금·보유확인·해제 직후 트랜잭션이 열려 남지 않아야 한다.
+        String manualLock = "pg-it-manual-" + UUID.randomUUID();
+        int manualKey = DistributedSchedulerLock.lockKey(manualLock);
+        try (Connection manualConn = dataSource.getConnection()) {
+            manualConn.setAutoCommit(false);
+            assertThat(vendorSql.tryLockSession(manualConn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, manualKey))
+                    .isEqualTo(VendorSqlDialect.SessionLockAttempt.ACQUIRED);
+            assertThat(vendorSql.isSessionLockHeld(manualConn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, manualKey))
+                    .isTrue();
+            Integer ownerPid = jdbc.queryForObject(
+                    "SELECT l.pid FROM pg_locks l WHERE l.locktype = 'advisory' "
+                            + "AND l.classid = ? AND l.objid = ? AND l.objsubid = 2 AND l.granted = true",
+                    Integer.class,
+                    DistributedSchedulerLock.SCHEDULER_NAMESPACE,
+                    manualKey);
+            String state = jdbc.queryForObject("SELECT state FROM pg_stat_activity WHERE pid = ?", String.class, ownerPid);
+            assertThat(state).isEqualTo("idle");
+            assertThat(vendorSql.unlockSession(manualConn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, manualKey))
+                    .isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("자문 잠금 보유 세션이 DB 측에서 강제 종료되면 LockLease 가 즉시 상실을 감지하고 다른 노드가 새 잠금을 획득할 수 있다")
+    void schedulerAdvisoryLockDetectsTerminatedSessionAndAllowsPeerRecovery() throws Exception {
+        String lockName = "pg-it-terminate-" + UUID.randomUUID();
+        int key = DistributedSchedulerLock.lockKey(lockName);
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch terminated = new CountDownLatch(1);
+        AtomicBoolean leaseAfterKill = new AtomicBoolean(true);
+
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Boolean> owner = executor.submit(() -> schedulerLock.runExclusive(lockName, lease -> {
+                entered.countDown();
+                try {
+                    assertThat(terminated.await(5, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                leaseAfterKill.set(lease.isHeld());
+            }));
+            assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+
+            Integer ownerPid = jdbc.queryForObject(
+                    "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND classid = ? AND objid = ? AND objsubid = 2 AND granted = true",
+                    Integer.class,
+                    DistributedSchedulerLock.SCHEDULER_NAMESPACE,
+                    key);
+            assertThat(ownerPid).isNotNull();
+            assertThat(jdbc.queryForObject("SELECT pg_terminate_backend(?)", Boolean.class, ownerPid)).isTrue();
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(5)).until(() ->
+                    jdbc.queryForObject(
+                            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = ? AND objid = ? AND objsubid = 2",
+                            Integer.class,
+                            DistributedSchedulerLock.SCHEDULER_NAMESPACE,
+                            key) == 0);
+
+            terminated.countDown();
+            assertThat(owner.get(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(leaseAfterKill).isFalse();
+
+            DistributedSchedulerLock peerNode = new DistributedSchedulerLock(dataSource, vendorSql, null);
+            AtomicBoolean peerRan = new AtomicBoolean();
+            assertThat(peerNode.runExclusive(lockName, () -> peerRan.set(true))).isTrue();
+            assertThat(peerRan).isTrue();
+        } finally {
+            terminated.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("자문 잠금 해제에 실패하면 연결을 풀에서 폐기해 pg_locks 에서 잠금이 사라지고 다른 노드가 획득할 수 있다")
+    void schedulerAdvisoryLockEvictsConnectionWhenUnlockFails() {
+        String lockName = "pg-it-evict-" + UUID.randomUUID();
+        int key = DistributedSchedulerLock.lockKey(lockName);
+        VendorSqlDialect failingUnlockDialect = new VendorSqlDialect() {
+            private final VendorSqlDialect delegate = vendorSql;
+
+            @Override public String paginate(String orderedSelect, long limit, long offset) { return delegate.paginate(orderedSelect, limit, offset); }
+            @Override public String limit(String select, long limit) { return delegate.limit(select, limit); }
+            @Override public String existsQuery(String subquery) { return delegate.existsQuery(subquery); }
+            @Override public String concat(String... operands) { return delegate.concat(operands); }
+            @Override public String containsText(String needle, String haystack) { return delegate.containsText(needle, haystack); }
+            @Override public String castToVarchar(String expression, int length) { return delegate.castToVarchar(expression, length); }
+            @Override public String selectForLock(String columns, String table, String tail, RowLock lock) { return delegate.selectForLock(columns, table, tail, lock); }
+            @Override public String upsertAddingCounters(String table, String primaryKeyConstraint, List<UpsertColumn> keys, List<UpsertColumn> counters, String createdAtColumn, String modifiedAtColumn) { return delegate.upsertAddingCounters(table, primaryKeyConstraint, keys, counters, createdAtColumn, modifiedAtColumn); }
+            @Override public String transactionLockWaitSql(Duration wait) { return delegate.transactionLockWaitSql(wait); }
+            @Override public void lockForTransaction(org.springframework.jdbc.core.JdbcOperations jdbcOps, long key) { delegate.lockForTransaction(jdbcOps, key); }
+            @Override public void lockForTransaction(org.springframework.jdbc.core.JdbcOperations jdbcOps, int namespace, int key) { delegate.lockForTransaction(jdbcOps, namespace, key); }
+            @Override public void permitLedgerDeletion(jakarta.persistence.EntityManager entityManager, LedgerDeletionPermit permit) { delegate.permitLedgerDeletion(entityManager, permit); }
+            @Override public String countTablesQuery(List<String> tables) { return delegate.countTablesQuery(tables); }
+            @Override public String databaseProductName() { return delegate.databaseProductName(); }
+            @Override public nuri.foundation.core.persistence.VendorErrorCodes errorCodes() { return delegate.errorCodes(); }
+
+            @Override
+            public SessionLockAttempt tryLockSession(Connection connection, int namespace, int lockKey) throws SQLException {
+                return delegate.tryLockSession(connection, namespace, lockKey);
+            }
+
+            @Override
+            public boolean isSessionLockHeld(Connection connection, int namespace, int lockKey) throws SQLException {
+                return delegate.isSessionLockHeld(connection, namespace, lockKey);
+            }
+
+            @Override
+            public boolean unlockSession(Connection connection, int namespace, int lockKey) {
+                return false;
+            }
+        };
+
+        DistributedSchedulerLock failingUnlockNode = new DistributedSchedulerLock(dataSource, failingUnlockDialect, null);
+        assertThat(failingUnlockNode.runExclusive(lockName, () -> { })).isTrue();
+
+        DistributedSchedulerLock peerNode = new DistributedSchedulerLock(dataSource, vendorSql, null);
+        AtomicBoolean peerRan = new AtomicBoolean();
+        org.awaitility.Awaitility.await()
+                .atMost(Duration.ofSeconds(5))
+                .pollInterval(Duration.ofMillis(25))
+                .untilAsserted(() -> {
+                    Integer remainingLocks = jdbc.queryForObject(
+                            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = ? AND objid = ? AND objsubid = 2",
+                            Integer.class,
+                            DistributedSchedulerLock.SCHEDULER_NAMESPACE,
+                            key);
+                    assertThat(remainingLocks).isZero();
+                });
+        assertThat(peerNode.runExclusive(lockName, () -> peerRan.set(true))).isTrue();
+        assertThat(peerRan).isTrue();
+    }
+
+    @Test
+    @DisplayName("실제 PostgreSQL 소형 풀(max=2)에서 잠금 연결과 작업 연결이 기아 없이 공존하고 max=1 은 즉시 fail-closed 로 건너뛴다")
+    void schedulerLockPreventsPoolStarvationAgainstRealPostgres() throws Exception {
+        HikariDataSource mainHikari = dataSource.unwrap(HikariDataSource.class);
+        HikariConfig twoConfig = new HikariConfig();
+        twoConfig.setJdbcUrl(mainHikari.getJdbcUrl());
+        twoConfig.setUsername(mainHikari.getUsername());
+        twoConfig.setPassword(mainHikari.getPassword());
+        twoConfig.setMaximumPoolSize(2);
+        twoConfig.setMinimumIdle(1);
+        twoConfig.setConnectionTimeout(1500);
+
+        HikariConfig oneConfig = new HikariConfig();
+        oneConfig.setJdbcUrl(mainHikari.getJdbcUrl());
+        oneConfig.setUsername(mainHikari.getUsername());
+        oneConfig.setPassword(mainHikari.getPassword());
+        oneConfig.setMaximumPoolSize(1);
+        oneConfig.setMinimumIdle(1);
+        oneConfig.setConnectionTimeout(1500);
+
+        try (HikariDataSource pool2 = new HikariDataSource(twoConfig);
+             HikariDataSource pool1 = new HikariDataSource(oneConfig)) {
+            DistributedSchedulerLock lockOnOne = new DistributedSchedulerLock(pool1, vendorSql, null);
+            assertThat(lockOnOne.runExclusive("pg-it-pool1-" + UUID.randomUUID(), () -> { })).isFalse();
+
+            DistributedSchedulerLock lockOnTwo = new DistributedSchedulerLock(pool2, vendorSql, null);
+            CountDownLatch entered = new CountDownLatch(1);
+            CountDownLatch release = new CountDownLatch(1);
+            AtomicInteger workResult = new AtomicInteger();
+
+            var executor = Executors.newSingleThreadExecutor();
+            try {
+                Future<Boolean> first = executor.submit(() -> lockOnTwo.runExclusive("pg-it-pool2-a-" + UUID.randomUUID(), lease -> {
+                    try (Connection workConn = pool2.getConnection();
+                         PreparedStatement ps = workConn.prepareStatement("SELECT 1");
+                         ResultSet rs = ps.executeQuery()) {
+                        assertThat(rs.next()).isTrue();
+                        workResult.set(rs.getInt(1));
+                    } catch (SQLException e) {
+                        throw new AssertionError(e);
+                    } finally {
+                        entered.countDown();
+                    }
+                    try {
+                        assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }));
+                assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(workResult.get()).isEqualTo(1);
+
+                // maxPoolSize=2 이므로 동시 잠금 슬롯 1개가 사용 중인 동안 두 번째 다른 잠금은 작업용 연결을 굶기지 않도록 건너뛴다.
+                assertThat(lockOnTwo.runExclusive("pg-it-pool2-b-" + UUID.randomUUID(), () -> { })).isFalse();
+
+                release.countDown();
+                assertThat(first.get(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(lockOnTwo.runExclusive("pg-it-pool2-b-" + UUID.randomUUID(), () -> { })).isTrue();
+            } finally {
+                release.countDown();
+                executor.shutdownNow();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("배치 트랜잭션 도중 SCHD 세션이 강제 종료되어도 SCHW 배리어가 두 노드의 DML 중첩을 막고 직렬화한다")
+    void schedulerBarrierSerializesInFlightBatchTransactionWhenSessionTerminatedMidBatch() throws Exception {
+        String lockName = "pg-it-barrier-" + UUID.randomUUID();
+        int key = DistributedSchedulerLock.lockKey(lockName);
+
+        // 테스트 프로파일 기본 풀(max=4)에서 두 노드가 각 2연결씩 쓰면 관측 쿼리가 풀 고갈로 막히므로
+        // 실제 다중 인스턴스와 동일하게 두 번째 노드는 별도 Hikari 풀을 사용한다.
+        HikariDataSource mainHikari = dataSource.unwrap(HikariDataSource.class);
+        HikariConfig peerConfig = new HikariConfig();
+        peerConfig.setJdbcUrl(mainHikari.getJdbcUrl());
+        peerConfig.setUsername(mainHikari.getUsername());
+        peerConfig.setPassword(mainHikari.getPassword());
+        peerConfig.setMaximumPoolSize(4);
+        peerConfig.setMinimumIdle(1);
+        peerConfig.setConnectionTimeout(3000);
+
+        CountDownLatch workerAEnteredTx = new CountDownLatch(1);
+        CountDownLatch allowWorkerACommit = new CountDownLatch(1);
+        CountDownLatch workerBStarted = new CountDownLatch(1);
+        CopyOnWriteArrayList<String> events = new CopyOnWriteArrayList<>();
+        AtomicBoolean workerBEnteredDml = new AtomicBoolean();
+        AtomicBoolean workerASecondBatchProceeded = new AtomicBoolean(true);
+        AtomicBoolean workerBBarrierSucceeded = new AtomicBoolean();
+
+        var executor = Executors.newFixedThreadPool(2);
+        try (HikariDataSource peerDataSource = new HikariDataSource(peerConfig)) {
+            DistributedSchedulerLock peerNode = new DistributedSchedulerLock(peerDataSource, vendorSql, null);
+            TransactionTemplate peerTransaction = new TransactionTemplate(
+                    new org.springframework.jdbc.datasource.DataSourceTransactionManager(peerDataSource));
+
+            Future<Boolean> workerA = executor.submit(() -> schedulerLock.runExclusive(lockName, lease -> {
+                transaction.executeWithoutResult(status -> {
+                    assertThat(lease.acquireTransactionBarrier(status)).isTrue();
+                    events.add("A:batch1-start");
+                    workerAEnteredTx.countDown();
+                    try {
+                        assertThat(allowWorkerACommit.await(10, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(e);
+                    }
+                    events.add("A:batch1-commit");
+                });
+                transaction.executeWithoutResult(status -> {
+                    boolean proceeded = lease.acquireTransactionBarrier(status);
+                    workerASecondBatchProceeded.set(proceeded);
+                    if (proceeded) {
+                        events.add("A:batch2-unexpected");
+                    } else {
+                        assertThat(status.isRollbackOnly()).isTrue();
+                    }
+                });
+            }));
+
+            assertThat(workerAEnteredTx.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = ? AND objid = ? AND objsubid = 2 AND granted = true",
+                    Integer.class, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key)).isEqualTo(1);
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = ? AND objid = ? AND objsubid = 2 AND granted = true",
+                    Integer.class, DistributedSchedulerLock.SCHEDULER_WORK_NAMESPACE, key)).isEqualTo(1);
+
+            Integer workerASessionPid = jdbc.queryForObject(
+                    "SELECT pid FROM pg_locks WHERE locktype = 'advisory' AND classid = ? AND objid = ? AND objsubid = 2 AND granted = true",
+                    Integer.class, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key);
+            assertThat(jdbc.queryForObject("SELECT pg_terminate_backend(?)", Boolean.class, workerASessionPid)).isTrue();
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(5)).until(() ->
+                    jdbc.queryForObject(
+                            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = ? AND objid = ? AND objsubid = 2",
+                            Integer.class, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key) == 0);
+
+            Future<Boolean> workerB = executor.submit(() -> peerNode.runExclusive(lockName, lease -> {
+                workerBStarted.countDown();
+                peerTransaction.executeWithoutResult(status -> {
+                    boolean acquired = lease.acquireTransactionBarrier(status);
+                    workerBBarrierSucceeded.set(acquired);
+                    if (acquired) {
+                        workerBEnteredDml.set(true);
+                        events.add("B:batch1-dml");
+                    }
+                });
+            }));
+
+            assertThat(workerBStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            org.awaitility.Awaitility.await().atMost(Duration.ofSeconds(3)).until(() ->
+                    jdbc.queryForObject(
+                            "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = ? AND objid = ? AND objsubid = 2 AND granted = false",
+                            Integer.class, DistributedSchedulerLock.SCHEDULER_WORK_NAMESPACE, key) == 1);
+            assertThat(workerBEnteredDml).isFalse();
+
+            allowWorkerACommit.countDown();
+            assertThat(workerA.get(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(workerB.get(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(workerASecondBatchProceeded).isFalse();
+            assertThat(workerBBarrierSucceeded).isTrue();
+            assertThat(events).containsExactly("A:batch1-start", "A:batch1-commit", "B:batch1-dml");
+        } finally {
+            allowWorkerACommit.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("다른 트랜잭션이 SCHW 배리어를 오래 점유해 lock_timeout 이 초과되면 배치를 롤백 전용으로 표시하고 예외 없이 종료한다")
+    void schedulerBarrierRollsBackCleanlyOnLockTimeout() throws Exception {
+        String lockName = "pg-it-barrier-timeout-" + UUID.randomUUID();
+        int key = DistributedSchedulerLock.lockKey(lockName);
+        CountDownLatch holderLocked = new CountDownLatch(1);
+        CountDownLatch releaseHolder = new CountDownLatch(1);
+        AtomicBoolean holderSawRollback = new AtomicBoolean();
+
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> holder = executor.submit(() -> transaction.executeWithoutResult(status -> {
+                vendorSql.lockForTransaction(jdbc, DistributedSchedulerLock.SCHEDULER_WORK_NAMESPACE, key);
+                holderLocked.countDown();
+                try {
+                    assertThat(releaseHolder.await(12, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    holderSawRollback.set(true);
+                }
+            }));
+            assertThat(holderLocked.await(5, TimeUnit.SECONDS)).isTrue();
+
+            AtomicBoolean barrierAcquired = new AtomicBoolean(true);
+            AtomicBoolean statusRollbackOnly = new AtomicBoolean(false);
+            AtomicBoolean bodyReached = new AtomicBoolean(false);
+            assertThat(schedulerLock.runExclusive(lockName, lease -> transaction.executeWithoutResult(status -> {
+                boolean acquired = lease.acquireTransactionBarrier(status);
+                barrierAcquired.set(acquired);
+                statusRollbackOnly.set(status.isRollbackOnly());
+                if (acquired) {
+                    bodyReached.set(true);
+                }
+            }))).isTrue();
+
+            assertThat(barrierAcquired).isFalse();
+            assertThat(statusRollbackOnly).isTrue();
+            assertThat(bodyReached).isFalse();
+
+            releaseHolder.countDown();
+            holder.get(5, TimeUnit.SECONDS);
+            assertThat(holderSawRollback).isFalse();
+        } finally {
+            releaseHolder.countDown();
+            executor.shutdownNow();
+        }
     }
 
     private void enqueue() {

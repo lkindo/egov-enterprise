@@ -1,8 +1,15 @@
 package nuri.foundation.core.persistence;
 
 import jakarta.persistence.EntityManager;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.hibernate.Session;
@@ -18,6 +25,8 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 public class PostgresqlSqlDialect implements VendorSqlDialect {
 
     private static final String PRODUCT_NAME = "PostgreSQL";
+    private static final String H2_PRODUCT_NAME = "H2";
+    private static final String EMBEDDED_H2_MEM_PREFIX = "jdbc:h2:mem:";
 
     @Override
     public String paginate(String orderedSelect, long limit, long offset) {
@@ -93,6 +102,98 @@ public class PostgresqlSqlDialect implements VendorSqlDialect {
             statement.setInt(1, namespace);
             statement.setInt(2, key);
         }, (RowCallbackHandler) row -> { });
+    }
+
+    @Override
+    public SessionLockAttempt tryLockSession(Connection connection, int namespace, int key) throws SQLException {
+        Objects.requireNonNull(connection, "connection");
+        if (isEmbeddedInMemoryH2(connection)) {
+            return SessionLockAttempt.LOCAL_TEST_FALLBACK;
+        }
+        DatabaseMetaData metaData = connection.getMetaData();
+        String product = metaData != null ? metaData.getDatabaseProductName() : null;
+        if (!PRODUCT_NAME.equalsIgnoreCase(product)) {
+            return SessionLockAttempt.UNSUPPORTED;
+        }
+        boolean acquired;
+        try (PreparedStatement statement = connection.prepareStatement("SELECT pg_try_advisory_lock(?, ?)")) {
+            statement.setInt(1, namespace);
+            statement.setInt(2, key);
+            try (ResultSet rs = statement.executeQuery()) {
+                acquired = rs.next() && rs.getBoolean(1);
+            }
+        }
+        commitIfManual(connection);
+        return acquired ? SessionLockAttempt.ACQUIRED : SessionLockAttempt.BUSY;
+    }
+
+    @Override
+    public boolean isSessionLockHeld(Connection connection, int namespace, int key) throws SQLException {
+        Objects.requireNonNull(connection, "connection");
+        if (isEmbeddedInMemoryH2(connection)) {
+            return true;
+        }
+        DatabaseMetaData metaData = connection.getMetaData();
+        String product = metaData != null ? metaData.getDatabaseProductName() : null;
+        if (!PRODUCT_NAME.equalsIgnoreCase(product)) {
+            return false;
+        }
+        boolean held;
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid()"
+                        + " AND locktype = 'advisory' AND classid = ? AND objid = ? AND objsubid = 2 AND granted = true)")) {
+            statement.setInt(1, namespace);
+            statement.setInt(2, key);
+            try (ResultSet rs = statement.executeQuery()) {
+                held = rs.next() && rs.getBoolean(1);
+            }
+        }
+        commitIfManual(connection);
+        return held;
+    }
+
+    @Override
+    public boolean unlockSession(Connection connection, int namespace, int key) throws SQLException {
+        Objects.requireNonNull(connection, "connection");
+        if (isEmbeddedInMemoryH2(connection)) {
+            return true;
+        }
+        DatabaseMetaData metaData = connection.getMetaData();
+        String product = metaData != null ? metaData.getDatabaseProductName() : null;
+        if (!PRODUCT_NAME.equalsIgnoreCase(product)) {
+            return false;
+        }
+        boolean released;
+        try (PreparedStatement statement = connection.prepareStatement("SELECT pg_advisory_unlock(?, ?)")) {
+            statement.setInt(1, namespace);
+            statement.setInt(2, key);
+            try (ResultSet rs = statement.executeQuery()) {
+                released = rs.next() && rs.getBoolean(1);
+            }
+        }
+        commitIfManual(connection);
+        return released;
+    }
+
+    private static boolean isEmbeddedInMemoryH2(Connection connection) throws SQLException {
+        DatabaseMetaData metaData = connection.getMetaData();
+        if (metaData == null || !H2_PRODUCT_NAME.equalsIgnoreCase(metaData.getDatabaseProductName())) {
+            return false;
+        }
+        String url = metaData.getURL();
+        if (url == null) {
+            return false;
+        }
+        String normalized = url.trim().toLowerCase(Locale.ROOT);
+        // TCP/SSL/file/AUTO_SERVER 모드는 다중 프로세스 공유가 가능하므로 단일 JVM 테스트용 mem 모드만 폴백을 허용한다.
+        return normalized.startsWith(EMBEDDED_H2_MEM_PREFIX) && !normalized.contains("auto_server=true");
+    }
+
+    private static void commitIfManual(Connection connection) throws SQLException {
+        if (!connection.getAutoCommit()) {
+            // 수동 커밋 풀 연결이 자문 잠금 질의 뒤 idle in transaction 상태로 남아 장기 실행 배치를 막지 않게 바로 종료한다.
+            connection.commit();
+        }
     }
 
     @Override
