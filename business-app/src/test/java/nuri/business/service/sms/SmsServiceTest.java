@@ -596,6 +596,105 @@ class SmsServiceTest {
         assertThat(smsService.getDeliveryStatus().defaultSenderTelno()).isNull();
     }
 
+    @Test
+    @DisplayName("사용자별 시간당 문자 발송 한도는 정규화된 수신자 건수 기준으로 적용되며, 입력 거절에는 소모되지 않고 시스템 발송은 제외된다")
+    void sendSms_enforcesPerUserRateLimitWithoutBlockingSystemNotifications() {
+        authenticateAs("sender-limit", "USER");
+        smsService.setSmsUserRateLimiter(new SmsUserRateLimiter(2));
+        when(smsRecptnRepository.save(any(SmsRecptn.class))).thenAnswer(i -> i.getArgument(0));
+
+        // 1. 게이트웨이 본문 거절·번호 누락 입력 오류는 한도를 소모하지 않는다.
+        when(smsSender.rejectsMessage("거절 본문")).thenReturn(true);
+        assertThatThrownBy(() -> smsService.sendSms("other-fallback", SmsDto.builder()
+                .sndngTelno("0212345678").sndngCn("거절 본문")
+                .recipients(List.of(SmsRecptnDto.builder().rcptnTelno("01011110000").build())).build()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+
+        // 2. 중복 번호 정규화 뒤 실제 수신자 2건으로 2건 한도를 소진한다(SecurityContext 주체 ESNTL_sender-limit 기준).
+        when(userContactService.resolve(List.of("USR_A"))).thenReturn(List.of(
+                new UserContactService.UserContact("USR_A", "갑", null, "010-1111-2222")));
+        smsService.sendSms("ignored-fallback-id", SmsDto.builder()
+                .sndngTelno("0212345678").sndngCn("정상 발송")
+                .recipients(List.of(
+                        SmsRecptnDto.builder().esntlId("USR_A").build(),
+                        SmsRecptnDto.builder().rcptnTelno("01011112222").build(),
+                        SmsRecptnDto.builder().rcptnTelno("01033334444").build()))
+                .build());
+        verify(smsRepository, times(1)).save(any(Sms.class));
+        verify(smsRecptnRepository, times(2)).save(any(SmsRecptn.class));
+
+        // 3. 같은 사용자(fallback userId 를 달리 주더라도 SecurityContext ESNTL_sender-limit 로 귀속)는 한도 초과 429 거부.
+        assertThatThrownBy(() -> smsService.sendSms("different-fallback", SmsDto.builder()
+                .sndngTelno("0212345678").sndngCn("초과 발송")
+                .recipients(List.of(SmsRecptnDto.builder().rcptnTelno("01055556666").build())).build()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(CommonErrorCode.TOO_MANY_REQUESTS);
+        verify(smsRepository, times(1)).save(any(Sms.class));
+        verify(durableWork, times(1)).enqueue(any());
+
+        // 4. 시스템 업무 이벤트 경로(sendSystemSms · sendSmsOnce)는 사용자 한도 소진 후에도 정상 발송된다.
+        smsService.sendSystemSms("ESNTL_sender-limit", SmsDto.builder()
+                .sndngTelno("0212345678").sndngCn("시스템 알림")
+                .recipients(List.of(SmsRecptnDto.builder().rcptnTelno("01077778888").build())).build());
+        verify(smsRepository, times(2)).save(any(Sms.class));
+        verify(durableWork, times(2)).enqueue(any());
+    }
+
+    @Test
+    @DisplayName("발송 등록 실패 및 트랜잭션 롤백 시 예약한 문자 발송 한도를 반환한다")
+    void sendSms_releasesRateLimitOnEnqueueFailureAndTransactionRollback() {
+        smsService.setSmsUserRateLimiter(new SmsUserRateLimiter(1));
+        when(smsRecptnRepository.save(any(SmsRecptn.class))).thenAnswer(i -> i.getArgument(0));
+        SmsDto dto = SmsDto.builder().sndngTelno("0212345678").sndngCn("테스트")
+                .recipients(List.of(SmsRecptnDto.builder().rcptnTelno("01033334444").build())).build();
+
+        // 1. durableWork.enqueue 예외 시 한도 반환
+        doThrow(new IllegalStateException("enqueue error")).when(durableWork).enqueue(any());
+        assertThatThrownBy(() -> smsService.sendSms("user-release", dto))
+                .isInstanceOf(IllegalStateException.class);
+        reset(durableWork);
+
+        // 2. 트랜잭션 롤백(STATUS_ROLLED_BACK) 시 한도 반환, 커밋(STATUS_COMMITTED) 시 한도 유지
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            smsService.sendSms("user-release", dto);
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
+        try {
+            smsService.sendSms("user-release", dto);
+            for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED);
+            }
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        assertThatThrownBy(() -> smsService.sendSms("user-release", dto))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(CommonErrorCode.TOO_MANY_REQUESTS);
+    }
+
+    @Test
+    @DisplayName("인증 주체와 fallback userId 가 모두 비어 있으면 401 UNAUTHORIZED 로 차단한다")
+    void sendSms_rejectsUnauthenticatedBlankActor() {
+        SecurityContextHolder.clearContext();
+        SmsDto dto = SmsDto.builder().sndngTelno("0212345678").sndngCn("테스트")
+                .recipients(List.of(SmsRecptnDto.builder().rcptnTelno("01033334444").build())).build();
+
+        assertThatThrownBy(() -> smsService.sendSms("  ", dto))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(CommonErrorCode.UNAUTHORIZED);
+        verify(smsRepository, never()).save(any());
+        verifyNoInteractions(durableWork);
+    }
+
     private Sms sms(Long smsTrsmSn, String sndngTelno, String sndngCn) {
         Sms sms = Sms.builder().sndngTelno(sndngTelno).sndngCn(sndngCn).build();
         ReflectionTestUtils.setField(sms, "smsTrsmSn", smsTrsmSn);

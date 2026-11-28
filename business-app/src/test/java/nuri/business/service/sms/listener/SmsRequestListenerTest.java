@@ -35,7 +35,8 @@ class SmsRequestListenerTest {
                 "SANCTIONER_001", "01011112222", "결재(번호 1)가 승인되었습니다."));
 
         ArgumentCaptor<SmsDto> captor = ArgumentCaptor.forClass(SmsDto.class);
-        verify(smsService).sendSms(eq("SANCTIONER_001"), captor.capture());
+        verify(smsService).sendSystemSms(eq("SANCTIONER_001"), captor.capture());
+        verify(smsService, never()).sendSms(anyString(), any());
         // 발신 번호는 설정값이다 — 코드에 박힌 대표번호가 아니다.
         assertThat(captor.getValue().getSndngTelno()).isEqualTo(SENDER_TEL);
         assertThat(captor.getValue().getSndngCn()).isEqualTo("결재(번호 1)가 승인되었습니다.");
@@ -52,7 +53,7 @@ class SmsRequestListenerTest {
         listener.onSmsRequested(new SmsRequestedEvent("SANCTIONER_001", "01011112222", "본문", "USR_A"));
 
         ArgumentCaptor<SmsDto> captor = ArgumentCaptor.forClass(SmsDto.class);
-        verify(smsService).sendSms(eq("SANCTIONER_001"), captor.capture());
+        verify(smsService).sendSystemSms(eq("SANCTIONER_001"), captor.capture());
         assertThat(captor.getValue().getRecipients()).singleElement().satisfies(recipient -> {
             assertThat(recipient.getEsntlId()).isEqualTo("USR_A");
             assertThat(recipient.getRcptnTelno()).isNull();
@@ -71,6 +72,7 @@ class SmsRequestListenerTest {
         new SmsRequestListener(smsService, null)
                 .onSmsRequested(new SmsRequestedEvent("SANCTIONER_001", "01011112222", "본문"));
 
+        verify(smsService, never()).sendSystemSms(anyString(), any());
         verify(smsService, never()).sendSms(anyString(), any());
     }
 
@@ -82,6 +84,7 @@ class SmsRequestListenerTest {
         listener.onSmsRequested(new SmsRequestedEvent("SANCTIONER_001", "  ", "본문"));
         listener.onSmsRequested(new SmsRequestedEvent("SANCTIONER_001", null, "본문"));
 
+        verify(smsService, never()).sendSystemSms(anyString(), any());
         verify(smsService, never()).sendSms(anyString(), any());
     }
 
@@ -123,7 +126,7 @@ class SmsRequestListenerTest {
     void absorbsSendFailure() {
         SmsRequestListener listener = new SmsRequestListener(smsService, SENDER_TEL);
         doThrow(new IllegalStateException("gateway down"))
-                .when(smsService).sendSms(anyString(), any(SmsDto.class));
+                .when(smsService).sendSystemSms(anyString(), any(SmsDto.class));
 
         assertThatCode(() -> listener.onSmsRequested(
                 new SmsRequestedEvent("SANCTIONER_001", "01011112222", "본문")))

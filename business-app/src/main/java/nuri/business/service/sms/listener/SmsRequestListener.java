@@ -74,7 +74,7 @@ public class SmsRequestListener {
             return;
         }
         try {
-            smsService.sendSms(event.requesterId(), sms);
+            smsService.sendSystemSms(event.requesterId(), sms);
             log.info("요청된 문자를 발송했습니다");
         } catch (Exception e) {
             log.error("문자 발송 실패(업무 처리에는 영향 없음) — 예외유형={}", e.getClass().getSimpleName());
