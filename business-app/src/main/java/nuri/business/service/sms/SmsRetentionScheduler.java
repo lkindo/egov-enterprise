@@ -2,7 +2,9 @@ package nuri.business.service.sms;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.PageRequest;
@@ -14,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.sms.SmsRecptnRepository;
 import nuri.business.domain.sms.SmsRepository;
+import nuri.foundation.core.persistence.DistributedSchedulerLock;
 import nuri.foundation.core.util.ServiceTime;
 
 /**
@@ -35,6 +38,7 @@ import nuri.foundation.core.util.ServiceTime;
 @Component
 @ConditionalOnProperty(name = "nuri.sms.retention.enabled", havingValue = "true")
 public class SmsRetentionScheduler {
+    static final String LOCK_NAME = "sms-retention";
     /** 이 미만의 보존월은 미설정으로 본다 — 지우지 않는다. */
     static final int MIN_MONTHS = 1;
     static final int BATCH_SIZE = 500;
@@ -43,15 +47,24 @@ public class SmsRetentionScheduler {
     private final SmsRepository smsRepository;
     private final SmsRecptnRepository recipientRepository;
     private final TransactionTemplate transaction;
+    private final DistributedSchedulerLock schedulerLock;
 
     @Value("${nuri.sms.retention.months:0}")
     private int months;
 
+    @Autowired
     public SmsRetentionScheduler(SmsRepository smsRepository, SmsRecptnRepository recipientRepository,
-                                 PlatformTransactionManager transactionManager) {
+                                 PlatformTransactionManager transactionManager,
+                                 DistributedSchedulerLock schedulerLock) {
         this.smsRepository = smsRepository;
         this.recipientRepository = recipientRepository;
         this.transaction = new TransactionTemplate(transactionManager);
+        this.schedulerLock = Objects.requireNonNull(schedulerLock, "schedulerLock");
+    }
+
+    public SmsRetentionScheduler(SmsRepository smsRepository, SmsRecptnRepository recipientRepository,
+                                 PlatformTransactionManager transactionManager) {
+        this(smsRepository, recipientRepository, transactionManager, DistributedSchedulerLock.inJvmOnly());
     }
 
     /** 매일 04:45(Asia/Seoul) — 로그 파기(04:00)·읽은 알림 정리(04:30) 뒤에 돈다. */
@@ -61,12 +74,25 @@ public class SmsRetentionScheduler {
             log.warn("[sms-retention] months={} 가 {} 미만 → SMS 발송 이력 정리를 건너뜀(전량파기 방지)", months, MIN_MONTHS);
             return;
         }
+        schedulerLock.runExclusive(LOCK_NAME, this::doPurgeExpiredHistory);
+    }
+
+    private void doPurgeExpiredHistory(DistributedSchedulerLock.LockLease lease) {
         LocalDateTime cutoff = ServiceTime.now().minusMonths(months);
         long transmissions = 0;
         long recipients = 0;
         for (int batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
-            int[] deleted = transaction.execute(status -> purgeBatch(cutoff));
-            if (deleted == null || deleted[0] == 0) {
+            int[] deleted = transaction.execute(status -> {
+                if (!lease.acquireTransactionBarrier(status)) {
+                    return null;
+                }
+                return purgeBatch(cutoff);
+            });
+            if (deleted == null) {
+                log.warn("[sms-retention] 분산 잠금 세션 상실 또는 배리어 확보 실패 — 남은 SMS 이력 정리를 중단");
+                break;
+            }
+            if (deleted[0] == 0) {
                 break;
             }
             transmissions += deleted[0];

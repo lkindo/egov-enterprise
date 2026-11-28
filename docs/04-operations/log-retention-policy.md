@@ -46,6 +46,7 @@
 - 어느 보존월이든 12 미만이면 해당 삭제를 건너뛰고 WARN을 남긴다. 이 하한은 오설정에 의한 대량 파기를
   줄이는 안전장치이지, 인수처가 12개월만 설정해도 항상 적법하다는 판정기가 아니다.
 - 민감 작업 원장(`sensitive-months`)은 이번 승인 범위의 24개월을 하한으로 지키며, 그보다 작으면 삭제하지 않는다.
+- **PostgreSQL 분산 자문 잠금(다중 인스턴스 중복 실행 차단)**: [`DistributedSchedulerLock`](../../foundation/src/main/java/nuri/foundation/core/persistence/DistributedSchedulerLock.java)이 DDL/별도 잠금 테이블 없이 2계층 자문 잠금으로 DB 보존 삭제 배치 4종(`LogRetentionScheduler`·`NotificationRetentionScheduler`·`SmsRetentionScheduler`·`DurableJobRetentionScheduler`)의 동시 중복 실행을 막는다. (`AttachmentIntegrityScheduler`는 JVM 로컬 진단 상태·`health.json`과 노드별 `max` 경보에 묶인 읽기 전용 점검이므로 노드별로 유지한다.) 먼저 `SCHD` 네임스페이스에서 세션 범위 비차단 잠금(`pg_try_advisory_lock`/`pg_advisory_unlock`)을 획득해 대기 노드를 즉시 건너뛰고, 각 배치 트랜잭션 내부에서는 DML 직전에 `LockLease#acquireTransactionBarrier(TransactionStatus)`로 `SCHW` 네임스페이스 트랜잭션 배리어(`pg_advisory_xact_lock`, 대기 상한 5초 적용 후 이전 `lock_timeout` 즉시 복원)와 `SCHD` 세션 임대 유지를 함께 검증한다. 따라서 작업 중 `SCHD` 세션이 끊겨 다른 노드가 잠금을 잡더라도 진행 중인 배치 트랜잭션이 끝날 때까지 후속 노드의 배리어가 대기해 두 노드의 DML 이 동시에 겹치지 않으며, 후속 보존 DELETE 문이 배리어용 5초 `lock_timeout` 에 묶이지 않는다. 다른 노드가 보유 중이거나 미지원 운영 벤더·`DB_POOL_MAX_SIZE < 2`·잠금 연결 확보 실패에서는 fail-closed로 건너뛰며(`nuri.scheduler.lock.allow-local-test-fallback=true`로 켠 테스트 프로파일의 임베디드 인메모리 H2(`jdbc:h2:mem:`, `AUTO_SERVER=TRUE` 제외)만 프로세스 내 잠금 폴백 허용, H2 TCP/SSL/file 모드는 거부), 해제 실패 시 연결을 폐기한다. 시계 오차로 인한 순차 재실행과 이전 구버전 노드 혼재 롤링 배포 과도기는 현 경계로 남긴다.
 - 삭제 술어와 index는 현재 repository·Flyway가 정본이다. 문서에 복사한 SQL을 임의 실행하지 않는다.
 
 ## 감사 원장의 수정·삭제 차단 (2026-10-18, V2_132)
@@ -149,7 +150,7 @@ SELECT min(crt_dt), max(crt_dt), count(*) FROM tb_login_log;
 
 - `[log-retention]` 시작·완료·하한 skip 로그를 확인한다.
 - 배치 전후 대상 건수가 cutoff와 일치하는지 확인한다.
-- scheduler가 여러 인스턴스에서 동시에 실행되는 형상인지 확인한다. DELETE가 멱등이어도 DB 부하는 중복될 수 있다.
+- 다중 인스턴스 배포에서는 [`DistributedSchedulerLock`](../../foundation/src/main/java/nuri/foundation/core/persistence/DistributedSchedulerLock.java)(`nuri.scheduler.lock.attempts` 메트릭 `lock`/`outcome` 태그)으로 동시 중복 실행이 건너뛰어졌는지 확인한다.
 - 보존 대상에 대한 관리자 임의 삭제 API를 만들지 않는다.
 - 로그 저장소 접근권한, 백업, 위·변조 방지, 점검 결과를 내부 관리계획에 따라 별도 보관한다.
 

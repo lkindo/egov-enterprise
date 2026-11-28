@@ -69,6 +69,11 @@ jwt:
 cors:
   allowed-origins: "http://localhost:3000"
 
+nuri:
+  scheduler:
+    lock:
+      allow-local-test-fallback: true
+
 # 로깅 설정
 logging:
   level:
