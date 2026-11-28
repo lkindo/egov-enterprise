@@ -1,5 +1,8 @@
 package nuri.business.service.log;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import nuri.business.domain.log.LoginLogRepository;
 import nuri.business.domain.log.SysLogRepository;
 import nuri.business.domain.log.UserLogRepository;
@@ -13,8 +16,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -100,16 +105,50 @@ class LogRetentionSchedulerTest {
     }
 
     @Test
-    @DisplayName("법정 최저 이상(12/24) — 해당 월수로 삭제 수행")
+    @DisplayName("법정 최저 이상(12/24) — 해당 월수로 삭제 수행 후 커밋 뒤에 완료 로그를 남긴다")
     void atOrAboveLegalMin_deletes() {
-        stubTransactions();
-        setMonths(12, 24, 12, 13, 24);
-        scheduler.purgeExpiredLogs();
-        verify(webLogRepository).deleteOldLogs(12);
-        verify(sysLogRepository).deleteOldLogs(24);
-        verify(loginLogRepository).deleteOldLogs(12);
-        verify(userLogRepository).deleteOldLogs(13);
-        verify(privacyLogRepository).deleteOldLogs(24);
+        Logger logger = (Logger) LoggerFactory.getLogger(LogRetentionScheduler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            stubTransactions();
+            setMonths(12, 24, 12, 13, 24);
+            scheduler.purgeExpiredLogs();
+            verify(webLogRepository).deleteOldLogs(12);
+            verify(sysLogRepository).deleteOldLogs(24);
+            verify(loginLogRepository).deleteOldLogs(12);
+            verify(userLogRepository).deleteOldLogs(13);
+            verify(privacyLogRepository).deleteOldLogs(24);
+            assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .anyMatch(msg -> msg.contains("web_log 12개월 이전 로그 정리 완료"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    @Test
+    @DisplayName("트랜잭션 커밋이 실패하면 완료 로그를 남기지 않고 실패를 전달한다")
+    void commitFailureDoesNotLogCompletionAndRecordsFailure() {
+        Logger logger = (Logger) LoggerFactory.getLogger(LogRetentionScheduler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            stubTransactions();
+            doThrow(new TransactionSystemException("commit failed")).when(transactionManager).commit(any());
+            setMonths(24, 0, 0, 0, 0);
+
+            Throwable failure = catchThrowable(scheduler::purgeExpiredLogs);
+
+            assertThat(failure).isInstanceOf(IllegalStateException.class);
+            assertThat(failure.getSuppressed()).hasSize(1);
+            assertThat(failure.getSuppressed()[0]).isInstanceOf(TransactionSystemException.class);
+            assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .noneMatch(msg -> msg.contains("정리 완료"));
+        } finally {
+            logger.detachAppender(appender);
+        }
     }
 
     @Test

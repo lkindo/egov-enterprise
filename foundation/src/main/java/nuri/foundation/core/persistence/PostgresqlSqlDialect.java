@@ -105,6 +105,20 @@ public class PostgresqlSqlDialect implements VendorSqlDialect {
     }
 
     @Override
+    public void lockForTransaction(JdbcOperations jdbc, int namespace, int key, Duration wait) {
+        String waitSql = transactionLockWaitSql(wait);
+        String previousTimeout = jdbc.queryForObject("SELECT current_setting('lock_timeout')", String.class);
+        jdbc.execute(waitSql);
+        // 잠금 획득이 55P03 으로 실패하면 트랜잭션이 이미 aborted 상태라 후속 set_config 없이 즉시 예외를 전파한다.
+        lockForTransaction(jdbc, namespace, key);
+        if (previousTimeout != null) {
+            jdbc.query("SELECT set_config('lock_timeout', ?, true)",
+                    statement -> statement.setString(1, previousTimeout),
+                    (RowCallbackHandler) row -> { });
+        }
+    }
+
+    @Override
     public SessionLockAttempt tryLockSession(Connection connection, int namespace, int key) throws SQLException {
         Objects.requireNonNull(connection, "connection");
         if (isEmbeddedInMemoryH2(connection)) {

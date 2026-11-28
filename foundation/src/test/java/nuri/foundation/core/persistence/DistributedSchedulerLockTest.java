@@ -19,7 +19,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
@@ -390,17 +389,13 @@ class DistributedSchedulerLockTest {
     void transactionBarrierEnforcesActiveTxChecksSessionAndRollsBackOnTimeoutOrLoss() throws SQLException {
         DataSource ds = mock(DataSource.class);
         Connection lockConn = mock(Connection.class);
-        Connection workConn = mock(Connection.class);
-        Statement workStmt = mock(Statement.class);
         VendorSqlDialect dialect = mock(VendorSqlDialect.class);
         SimpleMeterRegistry registry = new SimpleMeterRegistry();
         int key = DistributedSchedulerLock.lockKey("sms-retention");
 
-        when(ds.getConnection()).thenReturn(lockConn, workConn);
-        when(workConn.createStatement()).thenReturn(workStmt);
+        when(ds.getConnection()).thenReturn(lockConn);
         when(dialect.tryLockSession(lockConn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key))
                 .thenReturn(SessionLockAttempt.ACQUIRED);
-        when(dialect.transactionLockWaitSql(Duration.ofSeconds(5))).thenReturn("SET LOCAL lock_timeout = '5000ms'");
         when(dialect.isSessionLockHeld(lockConn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key))
                 .thenReturn(true, true, false);
         when(dialect.unlockSession(lockConn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key))
@@ -427,25 +422,22 @@ class DistributedSchedulerLockTest {
             }
         })).isTrue();
 
-        verify(workStmt).execute("SET LOCAL lock_timeout = '5000ms'");
-        verify(dialect).lockForTransaction(any(), eq(DistributedSchedulerLock.SCHEDULER_WORK_NAMESPACE), eq(key));
+        verify(dialect).lockForTransaction(
+                any(), eq(DistributedSchedulerLock.SCHEDULER_WORK_NAMESPACE), eq(key), eq(Duration.ofSeconds(5)));
         verify(lockConn).abort(any());
 
         // 배리어 대기 중 타임아웃이 나면 barrier_failed 메트릭과 롤백 전용 표시를 남긴다.
         DataSource timeoutDs = mock(DataSource.class);
         Connection timeoutLockConn = mock(Connection.class);
-        Connection timeoutWorkConn = mock(Connection.class);
-        Statement timeoutWorkStmt = mock(Statement.class);
         VendorSqlDialect timeoutDialect = mock(VendorSqlDialect.class);
-        when(timeoutDs.getConnection()).thenReturn(timeoutLockConn, timeoutWorkConn);
-        when(timeoutWorkConn.createStatement()).thenReturn(timeoutWorkStmt);
+        when(timeoutDs.getConnection()).thenReturn(timeoutLockConn);
         when(timeoutDialect.tryLockSession(timeoutLockConn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key))
                 .thenReturn(SessionLockAttempt.ACQUIRED);
         when(timeoutDialect.isSessionLockHeld(timeoutLockConn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key))
                 .thenReturn(true);
-        when(timeoutDialect.transactionLockWaitSql(Duration.ofSeconds(5))).thenReturn("SET LOCAL lock_timeout = '5000ms'");
         doThrow(new CannotAcquireLockException("lock timeout"))
-                .when(timeoutDialect).lockForTransaction(any(), eq(DistributedSchedulerLock.SCHEDULER_WORK_NAMESPACE), eq(key));
+                .when(timeoutDialect).lockForTransaction(
+                        any(), eq(DistributedSchedulerLock.SCHEDULER_WORK_NAMESPACE), eq(key), eq(Duration.ofSeconds(5)));
         when(timeoutDialect.unlockSession(timeoutLockConn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key))
                 .thenReturn(true);
 

@@ -83,6 +83,12 @@ public interface VendorSqlDialect {
     /** {@link #lockForTransaction(JdbcOperations, long)} 과 키 공간이 겹치지 않는 두 정수 키 잠금. */
     void lockForTransaction(JdbcOperations jdbc, int namespace, int key);
 
+    /** 대기 상한을 이 잠금 호출에만 적용해 트랜잭션 응용 잠금을 잡는다. */
+    default void lockForTransaction(JdbcOperations jdbc, int namespace, int key, Duration wait) {
+        jdbc.execute(transactionLockWaitSql(wait));
+        lockForTransaction(jdbc, namespace, key);
+    }
+
     /** 세션 범위 비차단 응용 잠금 시도의 결과. 미지원 운영 DB 는 fail-closed 를 위해 임베디드 H2 와 구분한다. */
     enum SessionLockAttempt {
         ACQUIRED,

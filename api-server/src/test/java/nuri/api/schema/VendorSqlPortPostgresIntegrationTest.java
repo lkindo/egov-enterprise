@@ -656,6 +656,24 @@ class VendorSqlPortPostgresIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("SCHW 배리어 획득 직후 트랜잭션의 기존 lock_timeout 설정이 그대로 복원되어 후속 삭제 DML 에 5초 제한이 새지 않는다")
+    void schedulerBarrierRestoresPreviousLockTimeoutInsideTransaction() {
+        String lockName = "pg-it-timeout-restore-" + UUID.randomUUID();
+        assertThat(schedulerLock.runExclusive(lockName, lease -> {
+            transaction.executeWithoutResult(status -> {
+                assertThat(jdbc.queryForObject("SELECT current_setting('lock_timeout')", String.class)).isEqualTo("0");
+                assertThat(lease.acquireTransactionBarrier(status)).isTrue();
+                assertThat(jdbc.queryForObject("SELECT current_setting('lock_timeout')", String.class)).isEqualTo("0");
+            });
+            transaction.executeWithoutResult(status -> {
+                jdbc.execute("SET LOCAL lock_timeout = '250ms'");
+                assertThat(lease.acquireTransactionBarrier(status)).isTrue();
+                assertThat(jdbc.queryForObject("SELECT current_setting('lock_timeout')", String.class)).isEqualTo("250ms");
+            });
+        })).isTrue();
+    }
+
     private void enqueue() {
         transaction.executeWithoutResult(status ->
                 durableWork.enqueue(new DurableWork(UUID.randomUUID(), JOB_TYPE, "vendor-sql-claim")));

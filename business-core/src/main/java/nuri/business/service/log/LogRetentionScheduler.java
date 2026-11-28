@@ -146,10 +146,13 @@ public class LogRetentionScheduler {
                     return Boolean.FALSE;
                 }
                 target.deleter().run();
-                log.info("[log-retention] {} {}개월 이전 로그 정리 완료", target.table(), target.months());
                 return Boolean.TRUE;
             });
-            return Boolean.TRUE.equals(proceeded);
+            if (!Boolean.TRUE.equals(proceeded)) {
+                return false;
+            }
+            log.info("[log-retention] {} {}개월 이전 로그 정리 완료", target.table(), target.months());
+            return true;
         } catch (RuntimeException failure) {
             failures.add(failure);
             return true;

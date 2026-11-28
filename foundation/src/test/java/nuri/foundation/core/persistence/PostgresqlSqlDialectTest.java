@@ -138,6 +138,26 @@ class PostgresqlSqlDialectTest {
         setter.getValue().setValues(pair);
         verify(pair).setInt(1, 3);
         verify(pair).setInt(2, 4);
+
+        JdbcOperations scopedJdbc = mock(JdbcOperations.class);
+        when(scopedJdbc.queryForObject("SELECT current_setting('lock_timeout')", String.class)).thenReturn("250ms");
+        dialect.lockForTransaction(scopedJdbc, 3, 4, Duration.ofSeconds(5));
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(scopedJdbc);
+        order.verify(scopedJdbc).queryForObject("SELECT current_setting('lock_timeout')", String.class);
+        order.verify(scopedJdbc).execute("SET LOCAL lock_timeout = '5000ms'");
+        order.verify(scopedJdbc).query(eq("SELECT pg_advisory_xact_lock(?, ?)"), setter.capture(), any(RowCallbackHandler.class));
+        order.verify(scopedJdbc).query(eq("SELECT set_config('lock_timeout', ?, true)"), setter.capture(), any(RowCallbackHandler.class));
+        PreparedStatement restoreStmt = mock(PreparedStatement.class);
+        setter.getValue().setValues(restoreStmt);
+        verify(restoreStmt).setString(1, "250ms");
+
+        JdbcOperations nullTimeoutJdbc = mock(JdbcOperations.class);
+        when(nullTimeoutJdbc.queryForObject("SELECT current_setting('lock_timeout')", String.class)).thenReturn(null);
+        dialect.lockForTransaction(nullTimeoutJdbc, 3, 4, Duration.ofSeconds(5));
+        verify(nullTimeoutJdbc, never()).query(eq("SELECT set_config('lock_timeout', ?, true)"), any(PreparedStatementSetter.class), any(RowCallbackHandler.class));
+
+        assertThatThrownBy(() -> dialect.lockForTransaction(scopedJdbc, 3, 4, Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -260,6 +280,9 @@ class PostgresqlSqlDialectTest {
         assertThat(minimalDefaultDialect.tryLockSession(oracle, 11, 22)).isEqualTo(SessionLockAttempt.UNSUPPORTED);
         assertThat(minimalDefaultDialect.isSessionLockHeld(oracle, 11, 22)).isFalse();
         assertThat(minimalDefaultDialect.unlockSession(oracle, 11, 22)).isFalse();
+        JdbcOperations defaultJdbc = mock(JdbcOperations.class);
+        minimalDefaultDialect.lockForTransaction(defaultJdbc, 3, 4, Duration.ofSeconds(5));
+        verify(defaultJdbc).execute("");
     }
 
     @Test

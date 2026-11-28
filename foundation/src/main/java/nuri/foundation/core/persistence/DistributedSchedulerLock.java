@@ -35,9 +35,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * <p>두 키 계층으로 동시 실행과 중간 세션 종료 경합을 모두 막는다. 먼저 {@link #SCHEDULER_NAMESPACE}({@code "SCHD"})에서
  * 세션 범위 비차단 잠금을 전용 {@link Connection} 으로 획득해 대기 노드를 즉시 건너뛰고, 각 배치 트랜잭션 내부에서는 DML
  * 직전에 {@link LockLease#acquireTransactionBarrier(TransactionStatus)} 로 {@link #SCHEDULER_WORK_NAMESPACE}({@code "SCHW"})
- * 트랜잭션 자문 잠금(대기 상한 {@value #TRANSACTION_LOCK_WAIT})과 세션 임대 유지 여부를 원자적으로 확인한다. 따라서 실행 중
- * {@code SCHD} 세션이 끊겨 새 노드가 잠금을 획득하더라도, 진행 중이던 기존 배치 트랜잭션이 커밋 또는 롤백될 때까지 새 노드의
- * {@code SCHW} 배리어가 대기해 두 노드의 DML 이 동시에 겹치지 않는다.
+ * 트랜잭션 자문 잠금(이 잠금 획득 구간에만 대기 상한 {@value #TRANSACTION_LOCK_WAIT} 적용 후 이전 {@code lock_timeout} 즉시 복원)과
+ * 세션 임대 유지 여부를 원자적으로 확인한다. 따라서 실행 중 {@code SCHD} 세션이 끊겨 새 노드가 잠금을 획득하더라도,
+ * 진행 중이던 기존 배치 트랜잭션이 커밋 또는 롤백될 때까지 새 노드의 {@code SCHW} 배리어가 대기해 두 노드의 DML 이 동시에 겹치지 않는다.
  *
  * <p>임베디드 인메모리 H2 폴백은 {@code nuri.scheduler.lock.allow-local-test-fallback=true} 로 명시적으로 켠 테스트
  * 프로파일에서만 허용되며, 운영 기본값은 {@code false} 로 미지원 벤더·H2 원격/파일 모드와 함께 fail-closed 건너뛴다.
@@ -298,8 +298,7 @@ public class DistributedSchedulerLock {
             return false;
         }
         try {
-            jdbcTemplate.execute(vendorSql.transactionLockWaitSql(TRANSACTION_LOCK_WAIT));
-            vendorSql.lockForTransaction(jdbcTemplate, SCHEDULER_WORK_NAMESPACE, key);
+            vendorSql.lockForTransaction(jdbcTemplate, SCHEDULER_WORK_NAMESPACE, key, TRANSACTION_LOCK_WAIT);
         } catch (DataAccessException failure) {
             status.setRollbackOnly();
             recordOutcome(keyName, "barrier_failed");
