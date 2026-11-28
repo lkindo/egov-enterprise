@@ -77,7 +77,7 @@ DB 전환 승인: [ADR-0046](02-architecture/decisions/ADR-0046-empty-numeric-tr
 
 ### 02-architecture/decisions — ADR
 
-ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decisions/README.md)가 정본이며, 저장소 전역 활성 운영 결정과 `Do-Not-Break` 체크리스트는 [공용 결정 인덱스](../.agent/memory/decisions.md), 모든 운영 결정(DEC) 전문은 [운영 결정 보관 원문](archived/operational-decisions-history.md)에 있다.
+ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decisions/README.md)가 정본이며, 저장소 전역 활성 운영 결정과 `Do-Not-Break` 체크리스트는 [공용 결정 인덱스](../.agent/memory/decisions.md)에 있다. 운영 결정 번호(DEC)는 규칙·경계에 새로 만들지 않고 번호가 필요한 사용자 승인에만 쓰며([AGENTS.md](../AGENTS.md#documentation-and-memory)), 아직 규범 문서로 옮기지 않은 결정의 원문은 [운영 결정 보관 원문](archived/operational-decisions-history.md)에 남아 있다.
 
 ## 03-guides — 개발 지침
 
@@ -148,9 +148,9 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 
 ## archived — 구버전 보관
 
-> 아래 문서의 수치·환경 상태·평가는 **적힌 시점의 것**이다. 현재 실측이나 현행 규칙으로 인용하지 말 것. 결정 보관 원문의 유효한 결정은 예외로, 결정의 본문이다.
+> 아래 문서의 수치·환경 상태·평가는 **적힌 시점의 것**이다. 현재 실측이나 현행 규칙으로 인용하지 말 것. 결정 보관 원문에 남은 결정 가운데 아직 규범 문서로 옮기지 않은 것은 예외로, 옮길 때까지 결정의 본문이다.
 
-**끝난 기록은 지운다(문서 수명, DEC-OPS-426).** 이 저장소는 다른 프로젝트의 베이스다. 여기까지 온 경위는 Git 이력·PR·결정 보관 원문에 있고, 문서로 따로 두면 링크 검사·인덱스·생성물 복사 비용만 남는다. 이곳은 끝난 문서를 모으는 곳이 아니라 아래 예외만 두는 곳이다.
+**끝난 기록은 지운다(문서 수명).** 이 저장소는 다른 프로젝트의 베이스다. 여기까지 온 경위는 Git 이력·PR 에 있고, 문서로 따로 두면 링크 검사·인덱스 비용만 남는다. 이곳은 끝난 문서를 모으는 곳이 아니라 아래 예외만 두는 곳이며, 이곳의 문서는 생성 프로젝트에 싣지 않는다(제거 원장, [문서 계약](../scripts/reusable-source-docs.test.mjs)).
 
 - 설계서·제안서는 구현이 끝나면 현행 동작의 사양과 열린 조건만 남기고, 구현 기록·경위·당시 실측은 지운다.
 - 날짜가 붙은 검토·평가 의견은 후속 처리가 끝나면 통째로 지운다.
@@ -164,12 +164,8 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 |---|---|
 | [legacy-standardization-migration-design.md](archived/legacy-standardization-migration-design.md) | 레거시 표준화 이관의 채택 전 진단(2026-10-13)과 표준용어 식별 방법론 — [ADR-0029](02-architecture/decisions/ADR-0029-legacy-standardization-migration.md)·0031로 채택, 현행 동작은 이관 도구 설계 |
 | [constitution-compaction-2026-11-22.md](archived/constitution-compaction-2026-11-22.md) | 2026-11-22 헌법 조문 축약에서 줄이거나 고친 항의 직전 원문(DEC-OPS-425) — 현행 규범이 아님 |
-
-### 운영 결정 원문 보존
-
-[operational-decisions-history.md](archived/operational-decisions-history.md)는 운영 결정(DEC)의 진입점이다. 현재 적용하거나 검증에서 참조하는 결정의 전문과 종료된 결정의 기준 커밋 링크를 제공한다. 결정의 현재 효력은 후속 ADR과 `supersedes`를 함께 확인한다.
-
-[operational-decisions-index-historical.md](archived/operational-decisions-index-historical.md)에서 종료된 결정의 과거 분류표와 근거를 확인할 수 있다.
+| [operational-decisions-history.md](archived/operational-decisions-history.md) | 운영 결정(DEC) 가운데 아직 규범 문서로 옮기지 않은 절의 원문 — 새 절은 번호가 필요한 사용자 승인만 한 행으로 더하고, 절을 지울 때는 살아 있는 규칙을 규범 문서로 먼저 옮긴다([AGENTS.md](../AGENTS.md#documentation-and-memory)). 결정의 현재 효력은 후속 ADR과 `supersedes`를 함께 확인한다 |
+| [operational-decisions-index-historical.md](archived/operational-decisions-index-historical.md) | 종료된 결정의 과거 분류표가 있던 자리 — 기준 커밋 링크만 남았다 |
 
 ---
 

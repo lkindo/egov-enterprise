@@ -177,6 +177,62 @@ export function nonInlineLinks(source) {
   ].sort((left, right) => left.line - right.line);
 }
 
+export const SHARED_DB_APPLY_LOG = 'docs/04-operations/shared-oci-migration-apply-log.md';
+const APPLY_LOG_RULES_HEADING = '## 기록 규칙';
+const APPLY_LOG_RECORDS_HEADING = '## 적용 기록';
+const APPLY_LOG_GENERATED_INTRO = Object.freeze([
+  '> 상태: 운영 기록 — 이 프로젝트의 공유 개발 DB 에 Flyway 마이그레이션을 적용한 사실을 적는다. 적용 권한을 주지 않는다.',
+  '',
+  '공유 DB 에 마이그레이션을 적용할 때마다 아래 「적용 기록」 표에 한 행을 남긴다. 표의 마지막 행은 마지막으로 기록한 적용이다 — 지금 적용된 버전은 `flyway_schema_history` 읽기 질의로 확인한다.',
+]);
+/** 「기록 규칙」에 있으면 안 되는 적용 사실의 꼴: Flyway 버전(V2_136), PR 번호(#943), 날짜(2026-10-20). */
+const APPLY_LOG_FACT = /\bV\d+(?:_\d+)+\b|#\d+|\d{4}-\d{2}-\d{2}/u;
+const APPLY_LOG_EMPTY_NOTE = '생성 시점에는 적용 기록이 없다. 원본 저장소가 자기 공유 DB 에 적용한 기록은 이 프로젝트의 사실이 아니라 싣지 않았다.';
+
+/**
+ * 공유 DB 적용 로그의 투영. 이 문서는 적용 절차(기록 규칙)와 원본 저장소가 자기 공유 DB 에 적용한 기록을 함께 담는다.
+ * 생성 프로젝트에 남는 개발 스크립트와 실행 전 가드가 이 문서를 절차로 가리키므로 문서는 싣되, 원본의 기록은 도입 프로젝트의
+ * 사실이 아니다. 그래서 원본에서 가져오는 것을 제목 줄, 「기록 규칙」 절, 「적용 기록」의 표 머리로 한정하고 나머지는 여기서 쓴다 —
+ * 원본 문서의 머리말이나 다른 절에 적용 요약을 적어도 생성 프로젝트로 넘어가지 않는다.
+ * 첫 줄이 제목이고 두 절 제목이 그 순서로 정확히 하나씩이며 「적용 기록」 아래 첫 글이 표 머리(머리 행 + 구분 행)여야 한다.
+ * 「기록 규칙」은 그대로 실리므로 절차만 적어야 한다 — 적용 사실의 꼴(Flyway 버전·PR 번호·날짜)이 있으면 던진다.
+ * 문서 꼴이 달라 자리를 못 찾으면 던진다. 조용히 넘기면 원본의 기록이 실리거나 절차가 빠진다.
+ */
+export function projectSharedDbApplyLog(source) {
+  const eol = /\r\n/.test(source) ? '\r\n' : '\n';
+  const lines = source.split(/\r?\n/);
+  if (!/^# \S/.test(lines[0] ?? '')) throw new Error('적용 로그: 첫 줄이 문서 제목(`# …`)이 아니다');
+  const only = (heading) => {
+    const found = lines.flatMap((line, index) => (line.trimEnd() === heading ? [index] : []));
+    if (found.length !== 1) throw new Error(`적용 로그: 「${heading}」 제목이 정확히 하나여야 한다(${found.length}개)`);
+    return found[0];
+  };
+  const rulesAt = only(APPLY_LOG_RULES_HEADING);
+  const recordsAt = only(APPLY_LOG_RECORDS_HEADING);
+  if (rulesAt > recordsAt) throw new Error(`적용 로그: 「${APPLY_LOG_RULES_HEADING}」 이 「${APPLY_LOG_RECORDS_HEADING}」 보다 앞에 있어야 한다`);
+  const rules = lines.slice(rulesAt, recordsAt);
+  while (rules.length && rules.at(-1).trim() === '') rules.pop();
+  if (rules.some((line, index) => index > 0 && /^## /.test(line))) {
+    throw new Error(`적용 로그: 「${APPLY_LOG_RULES_HEADING}」 과 「${APPLY_LOG_RECORDS_HEADING}」 사이에 다른 절이 있다`);
+  }
+  const fact = rules.find(line => APPLY_LOG_FACT.test(line));
+  if (fact !== undefined) {
+    throw new Error(`적용 로그: 「${APPLY_LOG_RULES_HEADING}」 에 적용 사실(버전·PR 번호·날짜)이 있다 — 이 절은 생성 프로젝트에 그대로 실리므로 절차만 적는다: ${fact.trim().slice(0, 80)}`);
+  }
+  let cursor = recordsAt + 1;
+  while (cursor < lines.length && lines[cursor].trim() === '') cursor += 1;
+  const header = lines[cursor] ?? '';
+  const divider = lines[cursor + 1] ?? '';
+  if (!/^\|.+\|\s*$/.test(header) || !/^\|(?:\s*:?-{3,}:?\s*\|)+\s*$/.test(divider)) {
+    throw new Error(`적용 로그: 「${APPLY_LOG_RECORDS_HEADING}」 아래 첫 글이 표 머리(머리 행과 구분 행)가 아니다`);
+  }
+  let end = cursor + 2;
+  while (end < lines.length && /^\|/.test(lines[end])) end += 1;
+  const text = [lines[0], '', ...APPLY_LOG_GENERATED_INTRO, '', ...rules, '', APPLY_LOG_RECORDS_HEADING, '', header, divider, '',
+    APPLY_LOG_EMPTY_NOTE, ''].join(eol);
+  return { text, droppedRows: end - (cursor + 2) };
+}
+
 /*
  * 생성 프로젝트의 루트 README 투영.
  *
@@ -294,6 +350,7 @@ export function generatedReadmeIntro({ source, features, layout, vendor = null }
       ? ' — Gradle 프로젝트는 루트 하나다. 아래의 구조도는 논리 소스 영역이고 모듈별 빌드 서술은 멀티모듈 기준이며, 이 배치의 실행·테스트 명령은 [REUSABLE_BASE.md](./REUSABLE_BASE.md)를 따른다.'
       : ''}`,
     `- 데이터베이스: ${vendor ? `${vendor} — 끝의 「데이터베이스」 절이 아래의 PostgreSQL 안내보다 우선한다` : 'PostgreSQL'}`,
+    `- 코드·문서에 남은 \`DEC-OPS-nnn\` 번호: 원본 저장소의 운영 결정 번호다. 그 원문은 이 프로젝트에 싣지 않았다 — 원본 \`${source}\` 의 \`docs/archived/\` 아래 운영 결정 보관 기록에서 찾는다.`,
     '- 구성·배치·제거 내역: [REUSABLE_BASE.md](./REUSABLE_BASE.md)',
     '- 검증 명령과 CI 범위: [REUSABLE_VERIFICATION.md](./REUSABLE_VERIFICATION.md)',
     '- Java·권한을 더하기 전에: [도입자 가이드](./docs/03-guides/generated-project-additions.md)의 init → register 절차부터 따른다. '

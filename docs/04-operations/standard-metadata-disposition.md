@@ -196,7 +196,7 @@ SELECT count(*) AS total_columns, count(DISTINCT table_name) AS tables,
 | `pswd` | 비밀번호(암호화번호V256) | C | 기존 ~PSWD 관례(번호V25)와 다르다. 게시글·댓글·만족도의 pswd 는 미사용·제거 후보다(GAP-BOARD-001) |
 | `rfsh_tkn` | 리프레시토큰(내용V4000) | C | 해시를 저장해 뜻은 해시값V64 이지만 길이가 다르다(DEC-OPS-136) |
 | `rpt_ttl` | 보고제목(명V100) | C | 제목 관례 명V256 과 길이가 다르다 |
-| `rspns_nm` | 응답명(명V100) | C | 응답자 이름을 저장한다(SurveyResultService — 인증 주체의 이름, 없으면 로그인 ID). 같은 뜻의 기존 용어 RSPDNT_NM 응답자명(명V100)이 있어 이름 정정(B) 대상이지만, 이름 정정은 Expand-and-Contract 와 엔티티·API 변경이 따라 1차에서는 C 로 둔다 |
+| `rspns_nm` | 응답명(명V100) | C | 응답자 이름을 저장한다(SurveyResultService — 인증 주체의 이름, 없으면 로그인 ID). 같은 뜻의 기존 용어 RSPDNT_NM 응답자명(명V100)이 있어 이름 정정(B) 대상이지만, 이름 정정은 Expand-and-Contract 와 엔티티·API 변경이 따라 1차에서는 C 로 둔다. 이름을 채우기 전에 저장된 응답의 빈 이름은 소급해 채우지 않는다 |
 | `sndng_telno` | 발송전화번호(번호C13) | C | 전화번호 관례 전화번호V11 과 다르다 |
 
 2026-11-10 사용자가 이 권고대로 승인했다("권고대로 승인") — 1차 등록은 97개(준비 94 + A 3)이고, C 9개는 이관 원장에서 `nonStandardTarget` 과 사유로 확정하는 대상이다. 등록은 Boot 4.1.3 재기록 묶음에서 한다.
