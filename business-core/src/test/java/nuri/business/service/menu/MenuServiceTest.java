@@ -65,10 +65,6 @@ class MenuServiceTest {
     @Spy
     private LoginUserAuditorAware loginUserAuditorAware = new LoginUserAuditorAware();
 
-    /** 기본은 빈 공급자(getIfAvailable = null) — 저장소를 직접 읽는 경로다. */
-    @Mock
-    private org.springframework.beans.factory.ObjectProvider<MenuService> selfProvider;
-
     @InjectMocks
     private MenuService menuService;
 
@@ -156,18 +152,23 @@ class MenuServiceTest {
     }
 
     @Test
-    @DisplayName("[DIP B5 F10] 사이드바 트리는 프록시를 거쳐 메뉴 캐시를 읽고 저장소를 직접 읽지 않는다 — 권한 필터는 매번 새로 본다")
-    void menuTreeReadsCachedMenusThroughProxy() {
-        MenuService proxy = org.mockito.Mockito.mock(MenuService.class);
-        when(selfProvider.getIfAvailable()).thenReturn(proxy);
-        Menu menu = Menu.builder().menuSn(1L).menuNm("Menu").useYn("Y").build();
-        when(proxy.getAllMenusCached()).thenReturn(List.of(menu));
+    @DisplayName("사이드바 메뉴 트리는 로컬 캐시 없이 매 조회마다 DB 에서 읽고 권한·메뉴 변경을 즉시 반영한다")
+    void menuTreeReadsRepositoryEveryTimeWithoutLocalCache() {
+        Menu first = Menu.builder().menuSn(1L).menuNm("Initial Menu").useYn("Y").build();
+        Menu updated = Menu.builder().menuSn(1L).menuNm("Renamed Menu").useYn("Y").build();
+        when(menuRepository.findAllByOrderByUpMenuSnAscMenuOrdrAsc())
+                .thenReturn(List.of(first))
+                .thenReturn(List.of(updated));
         when(navigationGrantRepository.findAllowedMenuIds(List.of("ROLE_ADMIN")))
-                .thenReturn(java.util.Set.of(1L)).thenReturn(java.util.Set.of());
+                .thenReturn(java.util.Set.of(1L))
+                .thenReturn(java.util.Set.of(1L));
 
-        assertThat(menuService.getMenuHierarchy()).hasSize(1);
-        assertThat(menuService.getMenuHierarchy()).isEmpty();
-        verify(menuRepository, never()).findAllByOrderByUpMenuSnAscMenuOrdrAsc();
+        List<MenuDto> firstResult = menuService.getMenuHierarchy();
+        List<MenuDto> secondResult = menuService.getMenuHierarchy();
+
+        assertThat(firstResult).extracting(MenuDto::getMenuNm).containsExactly("Initial Menu");
+        assertThat(secondResult).extracting(MenuDto::getMenuNm).containsExactly("Renamed Menu");
+        verify(menuRepository, org.mockito.Mockito.times(2)).findAllByOrderByUpMenuSnAscMenuOrdrAsc();
     }
 
     @Test
@@ -598,9 +599,7 @@ class MenuServiceTest {
     void simpleGetterCoverage() {
         Menu menu = Menu.builder().menuSn(1L).upMenuSn(0L).menuOrdr(1).build();
         when(menuRepository.findAllByOrderByUpMenuSnAscMenuOrdrAsc()).thenReturn(List.of(menu));
-        
-        assertThat(menuService.getAllMenusCached()).hasSize(1);
-        assertThat(menuService.getMenuParentMapCached()).containsKey(1L);
+
         assertThat(menuService.getAllMenus()).hasSize(1);
     }
 
@@ -965,16 +964,6 @@ class MenuServiceTest {
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getMenuNm()).isEqualTo("M1");
         assertThat(result.get(0).getChkURL()).isEqualTo("/p1");
-    }
-
-    @Test
-    @DisplayName("메뉴 부모 맵 캐시 데이터 조회")
-    void getMenuParentMapCached() {
-        Menu menu1 = Menu.builder().menuSn(2L).upMenuSn(1L).build();
-        when(menuRepository.findAllByOrderByUpMenuSnAscMenuOrdrAsc()).thenReturn(List.of(menu1));
-
-        Map<Long, Long> parentMap = menuService.getMenuParentMapCached();
-        assertThat(parentMap).containsEntry(2L, 1L);
     }
 
     // ── [2026-10-02 D1·D2] 메뉴 구조 읽기·저장 ─────────────────────────────────────────────────

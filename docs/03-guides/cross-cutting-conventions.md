@@ -80,20 +80,16 @@
 
 | 항목 | 내용 |
 |---|---|
-| **관례(지향 — 현재 미확립)** | ① 캐노니컬 CacheManager는 `foundation/.../config/CacheConfig.java`(Caffeine, `@Profile("!test")`, expireAfterWrite 10분·maxSize 500) 단일. ② **캐시명은 중앙 상수(SSOT)에서만 참조** — 현재 미확립(아래 갭). ③ 무효화는 `allEntries=true`(coarse, 안전측) 기본. ④ 교차서비스 무효화는 소유 서비스가 공개한 상수를 통해서만. |
-| **근거** | `foundation/.../config/CacheConfig.java`와 현재 서비스의 `@Cacheable`/`@CacheEvict` 선언. |
-| **집행 게이트** | `CachingInvalidationMatrixLinterTest`(pre-push `harnessTest`)가 `NO_EVICT`(채우지만 지우지 않음)와 `DEAD_EVICT`(지우지만 채우지 않음)를 양방향으로 검사한다. TTL만으로 충분한 캐시는 테스트 소스의 `TTL_ONLY_CACHES`에 사유를 명시한다. |
-| **잔여 갭(상수화)** | ① 캐시명 **문자열 리터럴 산발**(`MenuService "allMenus"/"menuParentMap"/"allMenuDtos"`). 공통코드 그룹 조회 캐시(`commonCodes`)는 2026-10-20 걷었다 — 로컬 캐시의 `@CacheEvict` 가 쓴 인스턴스만 비워 서버가 여러 대면 최대 10분 낡았고, 소비처(결재 업무 구분 COM075)는 요청마다 키 앞부분 조회 한 번이라 캐시 이득이 없었다(`CommonCodeService#getCodesByGroup` 주석). 정책 조회 캐시도 2026-10-30 걷었다 — 늦은 reader가 변경 완료 뒤 옛 상세·목록·빈 결과를 다시 캐시하는 경합을 실제 PostgreSQL과 Caffeine에서 재현했다. 정책 조회는 DB를 읽으며 요청량·응답 지연 영향은 별도 측정 대상이다. ② **교차서비스 evict 결합**: 2026-10-04 프로그램 목록 퇴역으로 Menu 소유 캐시를 문자열로 중복 evict 하던 `ProgramService`와 URL→메뉴 역조회 캐시 `rootMenuIdByUrl`을 함께 걷어 지금은 없다. 새로 생기면 rename 무음 미스를 막도록 소유 서비스의 상수를 인용한다. ③ `CaffeineCacheManager` 동적 생성 → 오타 시 조용히 새 캐시 생성. <br>위 매트릭스 게이트가 한쪽에만 나타난 이름을 차단하더라도 상수화는 가독성·응집도 개선에 유효하다. 변경 대상별 캐시 의미와 소유자를 확인해 단계적으로 적용한다. |
+| **관례(지향 — 현재 운영 캐시 0건)** | ① 캐노니컬 CacheManager는 `foundation/.../config/CacheConfig.java`(Caffeine, `@Profile("!test")`, expireAfterWrite 10분·maxSize 500) 단일. ② 다중 노드 환경에서 로컬 `@CacheEvict` 가 쓴 인스턴스만 비우는 문제를 막기 위해 공통코드(`CommonCodeService`)·정책(`PolicyService`)에 이어 메뉴(`MenuService`: `allMenus`·`menuParentMap`·`allMenuDtos`) 로컬 Caffeine 캐시도 제거해 현재 생산 `@Cacheable`/`@CacheEvict` 는 0건이다. ③ 향후 공유 캐시·버전 키와 함께 `@Cacheable`/`@CacheEvict` 를 다시 도입할 때는 중앙 상수(SSOT) 참조, `allEntries=true` 기본 무효화, 소유 서비스 상수 인용을 따른다. |
+| **근거** | `foundation/.../config/CacheConfig.java` 및 `CommonCodeService`·`PolicyService`·`MenuService` 직접 DB 조회 전환. |
+| **집행 게이트** | `CachingInvalidationMatrixLinterTest`(pre-push `harnessTest`)가 4개 생산 모듈의 소스·클래스패스 전수 스캔(하한 및 투영 `retained` 목록 대조), 프록시 불가 선언(비-public·static·final·무명) 차단, `NO_EVICT`/`DEAD_EVICT` 양방향 대조 및 합성 불균형 red 증거를 함께 검사한다. TTL만으로 충분한 캐시는 테스트 소스의 `TTL_ONLY_CACHES`에 사유를 명시한다. |
+| **잔여 갭(상수화)** | ① `MenuService` 캐시 제거로 현재 운영 `@Cacheable`/`@CacheEvict` 선언이 0건이라 리터럴 산발은 해소됐으나, 향후 다중 인스턴스 공유 캐시 도입 시 아래 상수 SSOT 규칙을 적용해야 한다. ② **교차서비스 evict 결합**: 프로그램 목록 퇴역 및 `MenuService` 캐시 제거로 현재 없다. ③ `CaffeineCacheManager` 동적 생성 → 오타 시 조용히 새 캐시 생성. <br>새 캐시를 다시 도입할 때는 캐시 의미·무효화 전파 전략과 소유자를 먼저 확정하고 단계적으로 적용한다. |
 
-### 6.1 캐시명 SSOT / 무효화 매트릭스 (권장 도입)
+### 6.1 캐시명 SSOT / 무효화 매트릭스 (재도입 시 권장 규칙)
 
-| 캐시명 상수(권장) | 소유 서비스 | 무효화 트리거 | 교차 evict |
-|---|---|---|---|
-| `ALL_MENUS="allMenus"` | MenuService | menu CUD | — |
-| `MENU_PARENT_MAP="menuParentMap"` | MenuService | menu CUD | — |
-| `ALL_MENU_DTOS="allMenuDtos"` | MenuService | menu CUD | — |
+현재 `MenuService`(`ALL_MENUS`, `MENU_PARENT_MAP`, `ALL_MENU_DTOS`)를 포함한 로컬 Caffeine `@Cacheable`/`@CacheEvict` 사용처는 모두 DB 직접 조회로 전환되어 0건이다. 다중 노드 무효화가 보장된 캐시를 새로 둘 때는 아래 규칙을 따른다.
 
-> **실행 지침**: 위 상수를 단일 `CacheNames` 클래스로 승격하고 모든 `@Cacheable/@CacheEvict(value=...)`를 상수 참조로 치환한다.
+> **실행 지침**: 캐시명은 단일 `CacheNames` 상수 클래스에서 관리하고 모든 `@Cacheable/@CacheEvict(value=...)`를 상수 참조로 둔다.
 > 교차서비스 evict 가 다시 생기면 소유 서비스가 노출한 상수만 인용해 rename-무음미스를 막는다.
 
 *Last reviewed against current sources: 2026-08-19.*

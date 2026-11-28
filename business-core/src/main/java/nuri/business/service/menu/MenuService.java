@@ -19,8 +19,6 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.security.service.CustomUserDetails;
 import lombok.RequiredArgsConstructor;
 
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.PageRequest;
@@ -53,14 +51,6 @@ public class MenuService {
     private final NavigationGrantRepository navigationGrantRepository;
     private final AuthorizationAdministrationService authorizationAdministrationService;
     private final SensitiveAuditPort sensitiveAudit;
-    /**
-     * [2026-09-26 DIP B5 F10] 같은 빈 안에서 {@link #getAllMenusCached} 를 부르면 프록시를 거치지 않아 캐시가 적용되지 않는다.
-     * 사이드바 트리는 이 공급자로 프록시를 거쳐 캐시를 읽는다. 없으면(단위 테스트) 저장소를 직접 읽는다.
-     */
-    private final org.springframework.beans.factory.ObjectProvider<MenuService> selfProvider;
-
-    // [2026-10-05] 기동 때 경로가 없는 메뉴에 레거시 파일명으로 추정한 경로를 채우던 일은 V2_126 이 SQL 로 한 번 한다.
-    //   그 컬럼(prgrm_file_nm)은 V2_127 이 지웠다(DEC-OPS-231).
 
     /**
      * 현재 그룹의 NAVIGATION 권한으로 메뉴 계층을 조회한다. 권한 회수를 숨기는 장기 캐시는 두지 않는다.
@@ -104,7 +94,8 @@ public class MenuService {
 
     private List<MenuDto> buildMenuTree(Long rootMenuNo, List<String> groups) {
         Set<Long> allowedMenuIds = navigationGrantRepository.findAllowedMenuIds(groups);
-        List<Menu> filteredMenus = menusInTreeOrder().stream()
+        // 다중 노드 환경에서 로컬 @Cacheable/@CacheEvict 는 쓴 인스턴스만 비워 최대 10분간 분리된 옛 메뉴(@Entity)를 남기므로 DB 에서 직접 읽는다.
+        List<Menu> filteredMenus = menuRepository.findAllByOrderByUpMenuSnAscMenuOrdrAsc().stream()
                 .filter(m -> allowedMenuIds.contains(m.getMenuSn()) && "Y".equals(m.getUseYn()))
                 .collect(Collectors.toList());
 
@@ -157,32 +148,7 @@ public class MenuService {
         return rootNodes;
     }
 
-    /**
-     * 메뉴 전체(상위·순서 정렬). 요청마다 모든 메뉴를 다시 읽던 사이드바 트리가 메뉴 쓰기 때 비우는 {@code allMenus} 캐시를 쓴다.
-     * 권한 필터는 캐시하지 않는다 — 그룹 배정이 바뀌면 다음 요청부터 바로 반영돼야 한다.
-     */
-    private List<Menu> menusInTreeOrder() {
-        MenuService proxy = selfProvider == null ? null : selfProvider.getIfAvailable();
-        return proxy != null && proxy != this ? proxy.getAllMenusCached() : menuRepository.findAllByOrderByUpMenuSnAscMenuOrdrAsc();
-    }
-
-    @Cacheable(value = "allMenus", unless = "#result == null")
-    public List<Menu> getAllMenusCached() {
-        return menuRepository.findAllByOrderByUpMenuSnAscMenuOrdrAsc();
-    }
-
-    @Cacheable(value = "menuParentMap")
-    public Map<Long, Long> getMenuParentMapCached() {
-        List<Menu> allMenus = menuRepository.findAllByOrderByUpMenuSnAscMenuOrdrAsc();
-        Map<Long, Long> parentMap = new HashMap<>();
-        for (Menu m : allMenus) {
-            parentMap.put(m.getMenuSn(), m.getUpMenuSn());
-        }
-        return Collections.unmodifiableMap(parentMap);
-    }
-
-
-    @Cacheable(value = "allMenuDtos")
+    /** 전체 메뉴 DTO 목록을 DB 에서 직접 조회한다. 다중 노드 일관성을 위해 로컬 캐시를 두지 않는다. */
     public List<MenuDto> getAllMenus() {
         return menuRepository.findAllByOrderByUpMenuSnAscMenuOrdrAsc().stream()
                 .map(this::toManageDto)
@@ -232,14 +198,12 @@ public class MenuService {
     }
 
     @Transactional
-    @CacheEvict(value = { "allMenus", "menuParentMap", "allMenuDtos" }, allEntries = true)
     public void insertMenuCreatList(String authorCode, String checkedMenuNos) {
         throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                 "권한 전체 목록과 버전을 다시 조회한 뒤 통합 권한 화면에서 저장해 주세요.");
     }
 
     @Transactional
-    @CacheEvict(value = { "allMenus", "menuParentMap", "allMenuDtos" }, allEntries = true)
     public void insertMenuCreatList(String authorCode, String checkedMenuNos, String expectedVersion) {
         SecurityUtil.assertPermission("AUTHRT_GRANT");
         if (expectedVersion == null || expectedVersion.isBlank()) {
@@ -251,7 +215,6 @@ public class MenuService {
     }
 
     @Transactional
-    @CacheEvict(value = { "allMenus", "menuParentMap", "allMenuDtos" }, allEntries = true)
     public Long insertMenuManage(@NonNull MenuDto vo) {
         SecurityUtil.assertPermission("MENU_CREATE");
         Map<Long, Long> parents = lockParentGraph();
@@ -278,7 +241,6 @@ public class MenuService {
 
 
     @Transactional
-    @CacheEvict(value = { "allMenus", "menuParentMap", "allMenuDtos" }, allEntries = true)
     public void updateMenuManage(@NonNull MenuDto vo) {
         SecurityUtil.assertPermission("MENU_UPDATE");
         Map<Long, Long> parents = lockParentGraph();
@@ -306,7 +268,6 @@ public class MenuService {
      * 정렬 저장은 상위메뉴/순서만 건드리도록 전용 경로로 분리한다.
      */
     @Transactional
-    @CacheEvict(value = { "allMenus", "menuParentMap", "allMenuDtos" }, allEntries = true)
     public void updateMenuOrders(@NonNull List<MenuDto> menuList) {
         SecurityUtil.assertPermission("MENU_UPDATE");
         Map<Long, MenuOrderChange> changes = new LinkedHashMap<>();
@@ -343,8 +304,7 @@ public class MenuService {
     private record MenuOrderChange(Long parentId, Integer order) {}
 
     /**
-     * [2026-10-02 D1] 메뉴 구조 편집기가 읽는 전체 메뉴와 그 버전. 캐시를 거치지 않고 DB 에서 읽는다 — 메뉴 목록 캐시
-     * ({@code allMenuDtos})는 인스턴스마다 따로 10분이라 그 값으로 버전을 만들면 다른 인스턴스에서 저장할 때 409 가 반복된다.
+     * 메뉴 구조 편집기가 읽는 전체 메뉴와 그 버전. 다중 인스턴스 간 버전 일관성을 위해 캐시를 거치지 않고 DB 에서 읽는다.
      */
     public MenuStructure getMenuStructure() {
         return MenuStructurePlan.structureOf(menuRepository.findStructureRows());
@@ -359,7 +319,6 @@ public class MenuService {
      * 새 상위의 표시를 갖지 않으면 사이드바가 그 메뉴를 조용히 버리므로 저장 전에 그룹 이름을 밝혀 거부한다.
      */
     @Transactional
-    @CacheEvict(value = { "allMenus", "menuParentMap", "allMenuDtos" }, allEntries = true)
     public MenuStructure saveMenuStructure(@NonNull MenuStructureSave request) {
         SecurityUtil.assertPermission("MENU_UPDATE");
         if (MenuStructurePlan.hasItems(request.creations())) SecurityUtil.assertPermission("MENU_CREATE");
@@ -502,7 +461,6 @@ public class MenuService {
 
 
     @Transactional
-    @CacheEvict(value = { "allMenus", "menuParentMap", "allMenuDtos" }, allEntries = true)
     public void deleteMenuManage(@NonNull MenuDto vo) {
         SecurityUtil.assertPermission("MENU_DELETE");
         Long menuNo = Objects.requireNonNull(vo.getMenuNo());

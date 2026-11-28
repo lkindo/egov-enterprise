@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.CacheManager;
 import nuri.business.security.annotation.WithMockCustomUser;
 
 import java.util.List;
@@ -35,22 +34,9 @@ class MenuServiceIntegrationTest {
     private JdbcTemplate jdbc;
     @Autowired
     private jakarta.persistence.EntityManager entityManager;
-    @Autowired
-    private CacheManager cacheManager;
 
     @BeforeEach
     void setUp() {
-        // 캐시 초기화
-        if (cacheManager.getCache("menuHierarchy") != null) {
-            cacheManager.getCache("menuHierarchy").clear();
-        }
-        if (cacheManager.getCache("allMenus") != null) {
-            cacheManager.getCache("allMenus").clear();
-        }
-        if (cacheManager.getCache("menuParentMap") != null) {
-            cacheManager.getCache("menuParentMap").clear();
-        }
-        
         jdbc.update("DELETE FROM tb_authrt_grnt_map");
         menuRepository.deleteAll();
         entityManager.flush();
@@ -93,6 +79,10 @@ class MenuServiceIntegrationTest {
         // Then
         assertThat(hierarchy).isNotEmpty();
         assertThat(hierarchy.get(0).getChildren()).extracting(MenuDto::getMenuNo).containsExactly(child.getMenuSn());
+        jdbc.update("UPDATE tb_menu_info SET menu_nm = ? WHERE menu_sn = ?", "ROOT-EXTERNAL", root.getMenuSn());
+        entityManager.clear();
+        assertThat(menuService.getMenuHierarchy().get(0).getMenuNm()).isEqualTo("ROOT-EXTERNAL");
+        assertThat(menuService.getAllMenus()).extracting(MenuDto::getMenuNm).contains("ROOT-EXTERNAL");
         jdbc.update("DELETE FROM tb_authrt_grnt_map WHERE authrt_cd=? AND authrt_type_cd=? AND authrt_grnt_cd=?",
                 "ROLE_ADMIN", "NAVIGATION", child.getMenuSn().toString());
         assertThat(menuService.getMenuHierarchy().get(0).getChildren()).isEmpty();
