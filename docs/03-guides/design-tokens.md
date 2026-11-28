@@ -116,7 +116,7 @@
 
 ### 4.1 하드코딩 차단 게이트
 
-팔레트 원색은 `eslint.config.mjs`의 `local-theme/enforce-design-tokens` 하나가 막는다(2026-11-18 DEC-OPS-420 — 종전 vitest 가드 두 개의 파일별 동결표를 이 규칙으로 합쳤다). 규칙은 `error` 이고 게이트 원장 `QUALITY-FRONTEND-DESIGN-TOKEN-SEVERITY` 가 그 심각도를 고정한다.
+팔레트 원색은 `eslint.config.mjs`의 `local-theme/enforce-design-tokens` 하나가 막는다(종전 vitest 가드 두 개의 파일별 동결표를 이 규칙으로 합쳤다). 규칙은 `error` 이고 게이트 원장 `QUALITY-FRONTEND-DESIGN-TOKEN-SEVERITY` 가 그 심각도를 고정한다.
 
 - **범위**: 화면을 그리는 생산 소스(`.tsx`·`.jsx`, 시험 제외)의 모든 문자열과 정규식 — className 리터럴뿐 아니라 `cn(...)`·cva 변형·조건식·템플릿 문자열. 주석은 보지 않는다.
 - **팔레트**: 상태(red·green·emerald·rose·amber·orange·yellow·lime·pink)와 중립·브랜드 액센트(slate·gray·zinc·neutral·stone·blue·indigo·sky·violet·purple·cyan·teal·fuchsia) 전부, utility 는 `text·bg·border·ring·divide·from·to·via·placeholder·fill·stroke·shadow·ring-offset·caret·outline·decoration·accent`, 투명도 접미사 포함. 투명도 접미사가 없는 불투명 `bg-white` 도 같은 규칙이 잡는다.
@@ -138,7 +138,7 @@ pnpm -C frontend exec vitest run src/__tests__/eslint-palette-color.test.ts
 
 ## 5. 밀도 축 (data-density) — 브랜드와 직교
 
-브랜드 프로필과 **직교**하는 배포 단위 축이다(DEC-OPS-015). allowlist는 `comfortable`(기본)·`compact` 2값이며, 서버 env `UI_DENSITY`를 [density.ts](../../frontend/src/lib/theme/density.ts)가 allowlist 검증한 뒤 `<html data-density>` **전역 한 곳**에만 배선한다. **라우트별 밀도 배정은 브랜드 축과 동일하게 ADR-0004가 금지한다.**
+브랜드 프로필과 **직교**하는 배포 단위 축이다. allowlist는 `comfortable`(기본)·`compact` 2값이며, 서버 env `UI_DENSITY`를 [density.ts](../../frontend/src/lib/theme/density.ts)가 allowlist 검증한 뒤 `<html data-density>` **전역 한 곳**에만 배선한다. **라우트별 밀도 배정은 브랜드 축과 동일하게 ADR-0004가 금지한다.**
 
 - **comfortable**: 오버라이드가 전혀 없다 — 밀도·구조 토큰(`--control-h`·`--cell-py`·`--page-max-w`·`--filter-pad`·`--filter-control-h` 등)은 프로필 CSS 선언값 그대로이며, `UI_DENSITY` 미설정 배포는 렌더링이 1px도 변하지 않는다.
 - **compact**: [globals.css](../../frontend/src/app/globals.css)의 `:root[data-density="compact"]` 블록 **한 곳**이 같은 토큰을 고밀도 값으로 덮어쓴다. 이 블록은 의도적으로 **무레이어**다 — 프로필 선언은 전부 `@layer base` 안이라, 무레이어 규칙이 특이성·순서와 무관하게 두 프로필 × 라이트·다크 4개 블록을 전부 이긴다. 밀도는 컬러 모드에도 불변이므로 다크 재선언이 필요 없다.

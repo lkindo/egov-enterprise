@@ -6,7 +6,7 @@
 
 **Deciders:** lkindo (repository owner · product owner)
 
-**Supersedes:** `DEC-OPS-072`의 블로그 현 상태 유지 결정과 `DEC-OPS-047`의 블로그 템플릿 참조 기여자 유지 부분. 커뮤니티 회원 전용 게시판과 게시판의 템플릿 참조 차단은 유지한다.
+**Supersedes:** 블로그 도메인을 현 상태로 유지하던 2026-09-08 결정과 템플릿 삭제 참조 차단의 블로그 참조 기여자(`BlogTemplateReferenceContributor`) 유지 부분. 커뮤니티 회원 전용 게시판과 게시판의 템플릿 참조 차단은 유지한다.
 
 **Origin:** 사용자 명시 요청 “블로그 도메인을 모두 제거해줘”. `GAP-BLOG-001`의 제품 범위를 이 결정으로 종료한다.
 

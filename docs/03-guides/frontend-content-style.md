@@ -5,7 +5,7 @@
 - **Reviewers:** product/UX, domain owner, accessibility, security/privacy — 담당자 미지정
 - **Review by:** 2027-02-05
 - **Last evidence review:** 2026-11-07 — 파일럿 8개 route 의 정적 소스 재검토(결함 14건 수정, 열린 지적 1건)
-- **Last norm review:** 2026-11-07 — 규범 원천(이 가이드·업무 화면 문법 카탈로그·헌법·ADR)의 2026-09-15 이후 변경과 원장의 상태·action·형식·용어 대조, 바뀐 규범 없음. 직전: 2026-09-15 계약 수준 규범 전체, [DEC-OPS-100](../../.agent/memory/decisions.md)
+- **Last norm review:** 2026-11-07 — 규범 원천(이 가이드·업무 화면 문법 카탈로그·헌법·ADR)의 2026-09-15 이후 변경과 원장의 상태·action·형식·용어 대조, 바뀐 규범 없음. 직전: 2026-09-15 계약 수준 규범 전체, [DEC-OPS-100](../archived/operational-decisions-history.md#dec-ops-100)
 - **URL-state policy review:** 2026-09-05 — [ADR-0009](../02-architecture/decisions/ADR-0009-controlled-url-search-state.md)
 - **Structured inventory:** [`config/frontend-visible-terms.json`](../../config/frontend-visible-terms.json)
 
@@ -46,7 +46,7 @@
 
 ### 2.4 쉬운 한국어와 접근 가능한 이름을 함께 설계한다
 
-- 한 문장에는 한 가지 주요 행동 또는 상태를 둔다. 불필요한 명사화와 존칭을 줄이고 같은 역할 안에서 종결형을 통일한다. 종결형은 서술이 합쇼체(`~니다`), 요청이 `~해 주세요`·`~하세요` 이고 `~하십시오` 는 쓰지 않는다 — 화면 문자열은 ESLint 가 막고, 화면과 같은 사유를 내는 서버 메시지도 같은 어미를 쓴다(DEC-OPS-417 — 서버 메시지 4곳은 벤더 증거 재기록 묶음에서 옮긴다).
+- 한 문장에는 한 가지 주요 행동 또는 상태를 둔다. 불필요한 명사화와 존칭을 줄이고 같은 역할 안에서 종결형을 통일한다. 종결형은 서술이 합쇼체(`~니다`), 요청이 `~해 주세요`·`~하세요` 이고 `~하십시오` 는 쓰지 않는다 — 화면 문자열은 ESLint 가 막고, 화면과 같은 사유를 내는 서버 메시지도 같은 어미를 쓴다(서버 메시지 4곳은 벤더 증거 재기록 묶음에서 옮긴다).
 - visible label과 accessible name의 핵심 단어를 일치시킨다. 음성 입력 사용자가 화면의 말을 그대로 말해 작동할 수 있어야 한다.
 - 색, icon, 위치만으로 상태를 전달하지 않는다. screen reader가 이름·상태·오류·진행 변화를 들을 수 있게 semantic element와 live region을 사용한다.
 - placeholder는 label이나 지속되는 도움말을 대신하지 않는다.
@@ -87,7 +87,7 @@
 
 `config/frontend-visible-terms.json`의 `stateVocabulary`가 machine-readable ID와 최소 정보를 소유한다. 컴포넌트는 모든 상태를 무조건 렌더하는 것이 아니라 적용 가능한 상태를 명시하고, route 시나리오에서 role·data·network 상태별로 확인한다.
 
-**규범의 지위(DEC-OPS-100).** 이 절과 `stateVocabulary`는 작성 기준이자 필수 정보 규범이다. `canonicalLabel`은 새 문구의 기본 문구이며 `{대상}`은 채울 자리, `{닫으면|이동하면}`은 하나를 고르는 자리다. 공용 컴포넌트·패턴이 합의한 문구가 `requiredInformation`을 말하고 `mustNotImply`를 암시하지 않으면 그대로 쓴다. `requiredInformation`·`mustNotImply`는 규범이며 코드에 맞추려고 줄이지 않는다. 전체 문구 이관은 없다. `mustNotImply` 위반, 미측정의 0 표시, 기능을 과장하거나 대상을 잘못 부르는 용어는 결함으로 고친다. 필수 정보가 빠졌지만 잘못 암시하지는 않는 기존 문구와 그 밖의 용어·형식 편차는 [편차 목록](../04-operations/readiness-followups.md#화면-문구-규범-편차)에 기록하고 다음 규범 검토에서 처분한다.
+**규범의 지위.** 이 절과 `stateVocabulary`는 작성 기준이자 필수 정보 규범이다. `canonicalLabel`은 새 문구의 기본 문구이며 `{대상}`은 채울 자리, `{닫으면|이동하면}`은 하나를 고르는 자리다. 공용 컴포넌트·패턴이 합의한 문구가 `requiredInformation`을 말하고 `mustNotImply`를 암시하지 않으면 그대로 쓴다. `requiredInformation`·`mustNotImply`는 규범이며 코드에 맞추려고 줄이지 않는다. 전체 문구 이관은 없다. `mustNotImply` 위반, 미측정의 0 표시, 기능을 과장하거나 대상을 잘못 부르는 용어는 결함으로 고친다. 필수 정보가 빠졌지만 잘못 암시하지는 않는 기존 문구와 그 밖의 용어·형식 편차는 [편차 목록](../04-operations/readiness-followups.md#화면-문구-규범-편차)에 기록하고 다음 규범 검토에서 처분한다.
 
 **하나의 G15.** `first-use-empty`는 G15의 `데이터 없음`(조건 없는 조회), `filtered-zero`는 `결과 없음`이다. 공용 구현은 [`emptyResultMessage`](../../frontend/src/app/components/patterns/empty-result-message.ts)이고 [G15 census](../../frontend/src/__tests__/empty-state-distinction-census.test.ts)는 공용 조회 조건 화면만 센다. 검색어 외 조건만 적용된 화면의 기본 문구는 중립으로 쓰고, 검색 조건 변경 안내는 조건이 적용됐을 때만 보인다.
 
@@ -113,7 +113,7 @@
 - `알 수 없는 오류`만 표시하고 가능한 회복 action을 제공하지 않음.
 - 같은 mutation을 반복 클릭할 수 있게 두거나 실패 여부가 불명확한 상태에서 자동 재시도.
 
-**실패 한 번에 알림 하나(DEC-OPS-184).** 화면이 실패를 토스트로 알리면 전역 실패 토스트는 뜨지 않고, 서버가 준 사유는 같은 토스트의 설명 줄에 실린다. 화면 안(오류 패널·배지)에서 실패를 보이는 조회는 요청에 `suppressErrorToast`를 선언한다. 토스트는 [`useToast`](../../frontend/src/app/components/ui/toast.tsx)로만 띄우고(`sonner` 직접 import는 lint가 막는다), 과업별 기본 문구는 [`failureMessage`](../../frontend/src/lib/safe-error-log.ts)로 만든다. 4xx 조회는 재시도하지 않는다.
+**실패 한 번에 알림 하나.** 화면이 실패를 토스트로 알리면 전역 실패 토스트는 뜨지 않고, 서버가 준 사유는 같은 토스트의 설명 줄에 실린다. 화면 안(오류 패널·배지)에서 실패를 보이는 조회는 요청에 `suppressErrorToast`를 선언한다. 토스트는 [`useToast`](../../frontend/src/app/components/ui/toast.tsx)로만 띄우고(`sonner` 직접 import는 lint가 막는다), 과업별 기본 문구는 [`failureMessage`](../../frontend/src/lib/safe-error-log.ts)로 만든다. 4xx 조회는 재시도하지 않는다.
 
 서버 메시지를 그대로 보여 주지 않는다. 허용된 domain error code를 사용자 문구에 매핑하고, 알 수 없는 오류는 안전한 기본 문구로 수렴한다. 개인정보나 자유 입력은 console·analytics·오류 로그 payload에 기록하지 않는다. URL은 예외적으로 ADR-0009의 화면별 route/query key allowlist에 든 일반 업무 검색어만 허용하며 unknown query를 재전파하지 않고 same-view 변경에 `replace`를 우선한다. 앱은 자격증명·token·고유식별정보·고위험 개인정보·응답 본문을 위한 URL field를 만들거나 일반 검색창에서 입력을 요구·유도하지 않는다. 자유 입력에 예상 밖 값이 들어올 가능성은 내용 기반으로 완전 차단할 수 없는 잔여 위험이며, 이를 다른 화면의 URL 동기화나 고위험 검색 용도의 승인으로 해석하지 않는다.
 
@@ -156,7 +156,7 @@
 - `normPolicy`·`status`·`owner`·`ownerAssignment`(`unassigned`가 아니면 `ownerAssignmentRef`에 `DEC-OPS-###`)·`lastReviewedAt`·`normsReviewedAt`·`reviewBy`: 규범 지위·승인 경계·검토 일정([ADR-0018](../02-architecture/decisions/ADR-0018-governance-review-lifecycle-and-adoption.md)). `normsReviewedAt`은 규범 검토일이며 `reviewBy`는 그로부터 120일 안이고, 규범을 검토하지 않으면 옮기지 않는다.
 - `approval`: 콘텐츠·제품 owner 승인과 사용자 검증 여부.
 
-게시글 작성 파일럿의 canonical route는 `/admin/community/boards/insert-board-article`이다. `/admin/community/boards/write`는 2026-09-05부터 canonical 화면으로 보내는 page-redirect다(DEC-OPS-034). 파일럿 route의 대체 근거로 사용하지 않는다.
+게시글 작성 파일럿의 canonical route는 `/admin/community/boards/insert-board-article`이다. `/admin/community/boards/write`는 2026-09-05부터 canonical 화면으로 보내는 page-redirect다. 파일럿 route의 대체 근거로 사용하지 않는다.
 
 정적 regex는 영어 후보와 금지 phrase를 찾는 보조 수단이다. `API`, 코드 샘플, hidden developer identifier, 합법적인 제품명까지 일괄 위반으로 판정하지 않는다. 후보는 실제 route reachability, role, 렌더 여부, 기능 상태를 사람이 대조한다. 반대로 regex에 잡히지 않는 한국어 내부 은유와 과장도 검토 대상이다.
 
@@ -177,7 +177,7 @@
 
 ## 10. 승인·완료 경계
 
-현재 완료된 것은 가이드, 구조화 inventory, 8-route 정적 census, canonical 게시글 composer와 설문 등록 모달의 로컬 진실성 수정, 그리고 2026-09-15 계약 수준 규범 검토(DEC-OPS-100)다. `/write`는 §8에 적은 page-redirect다. 다음은 완료되지 않았다.
+현재 완료된 것은 가이드, 구조화 inventory, 8-route 정적 census, canonical 게시글 composer와 설문 등록 모달의 로컬 진실성 수정, 그리고 2026-09-15 계약 수준 규범 검토다. `/write`는 §8에 적은 page-redirect다. 다음은 완료되지 않았다.
 
 - 콘텐츠 소유자와 제품 소유자 지정·승인.
 - role별 실제 렌더 및 backend 오류 문구 census.

@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-08-23
-**Deciders:** lkindo (Product owner · IA owner · Security/Privacy owner — DEC-OPS-013 지명)
+**Deciders:** lkindo (Product owner · IA owner · Security/Privacy owner — 2026-08-23 지명, [IA §13](../../01-product/information-architecture.md#13-open-input와-reviewby))
 **Supersedes:** - (ADR-0004의 하이브리드 방향을 유지·확정하며, 그 "잠정" 지위와 승인 대기 경계를 참조-기본 범위에서 종료한다)
 
 ## Context

@@ -14,7 +14,7 @@
 
 **기술 스택:** Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, TanStack Query 5, React Hook Form/Zod, Vitest/Testing Library, Playwright, axe-core, Spring Boot API, Flyway.
 
-**상태(2026-10-17 현행화):** Recommended · ADR-0007 reference-default IA 승인 · 기반 계약·긴급 접근성 수리·컴포넌트 경계 2개 배치 구현 · 원안 그대로의 착수는 거부 · 업무 화면의 대규모 이행은 이 계획의 웨이브가 아니라 [업무 화면 문법 카탈로그](work-screen-grammar-catalog.md#7-이행-순서와-소비-계약) W1~W5로 진행해 완료했다(DEC-OPS-022) · brand profile은 `BRAND_THEME`(`premium`·`krds-aligned`, 기본 `premium`) 배포 단위 배선과 직교 밀도 축(DEC-OPS-015)까지 구현했고 `krds-standard`는 구현하지 않았다 · G0와 기관 채택 G1 미통과, route별 disposition 미완결 · 아래 본문은 2026-08-20 검토 기록이다
+**상태(2026-10-17 현행화):** Recommended · ADR-0007 reference-default IA 승인 · 기반 계약·긴급 접근성 수리·컴포넌트 경계 2개 배치 구현 · 원안 그대로의 착수는 거부 · 업무 화면의 대규모 이행은 이 계획의 웨이브가 아니라 [업무 화면 문법 카탈로그](work-screen-grammar-catalog.md#7-이행-순서와-소비-계약) W1~W5로 진행해 완료했다 · brand profile은 `BRAND_THEME`(`premium`·`krds-aligned`, 기본 `premium`) 배포 단위 배선과 직교 밀도 축까지 구현했고 `krds-standard`는 구현하지 않았다 · G0와 기관 채택 G1 미통과, route별 disposition 미완결 · 아래 본문은 2026-08-20 검토 기록이다
 
 **검토일:** 2026-08-20
 
@@ -66,7 +66,7 @@
 | modal·focus | 로그인, 모바일 sidebar, 글로벌 커맨드 센터에 background isolation, focus trap, 초기/복귀 focus 계약을 추가했다. 로그인 route에서는 전역 overlay를 렌더하지 않는다. | NVDA·VoiceOver·iOS 실기기 검증은 아직 없다. |
 | 오류 회복 | root/admin 오류의 무범위 `refetchQueries()`를 제거해 실패한 route boundary의 `reset()`만 수행한다. raw 오류·비신뢰 digest는 사용자 UI와 인증 경계 console에 노출하지 않는다. | 도메인별 retry key는 파일럿에서 실제 query ownership이 확인될 때만 추가한다. |
 | reference baseline | current authoritative r12는 synthetic setup 2/2, proxy 3/3, 대상 E2E 15건 통과·Windows VRT 1건 의도적 skip 뒤 exact 8 scenario·96/96 state·48/48 performance를 완료했다. state/performance invalid는 0이고 assertion은 156/156다. r12 automated-only compact summary는 PR #434 head required CI run `32502622801`을 통과해 merge commit `f39ba9930df973710318088ccb00a2800643d9a3`에 병합됐고, 병합 뒤 Java CI run `32504902346`과 dependency graph run `32504902338`도 성공해 durable historical evidence로 발행됐다. | user 12·FAQ 18·board deploy 6의 mutation evidence 36건은 case-bound 실행·authoritative readback·rollback·cleanup·active residue 0으로 닫혔다. execution-captured protocol hash와 manual 48건이 없어 8개 `currentBaseline`은 모두 `unmeasured`다. |
-| r13 evidence readiness | fresh UUID attempt의 run-scoped staging, exact 282 자동 JSON + 마지막 `automated-run-seal.json`, source/protocol/tooling finish verification, rollback-safe canonical swap과 combined summary v2 계약을 구현했다. clean-checkout measured 판정은 ignored raw 파일이 아니라 tracked current summary의 exact 8 scenario projection을 사용한다. | 계약 86/86과 TSC/plan은 green이지만 runtime은 아직 시작하지 않았다. protocol·tooling·production input이 실행 commit과 exact 일치하는 clean snapshot을 commit 승인으로 먼저 만들어야 하며, 실제 수동 접근성 48건은 자동으로 채우지 않는다. **2026-08-22 DEC-OPS-012 로 r13 런타임 실행을 보류했고 구현물은 그대로 보존한다 — 보류는 measured 승격이 아니다.** |
+| r13 evidence readiness | fresh UUID attempt의 run-scoped staging, exact 282 자동 JSON + 마지막 `automated-run-seal.json`, source/protocol/tooling finish verification, rollback-safe canonical swap과 combined summary v2 계약을 구현했다. clean-checkout measured 판정은 ignored raw 파일이 아니라 tracked current summary의 exact 8 scenario projection을 사용한다. | 계약 86/86과 TSC/plan은 green이지만 runtime은 아직 시작하지 않았다. protocol·tooling·production input이 실행 commit과 exact 일치하는 clean snapshot을 commit 승인으로 먼저 만들어야 하며, 실제 수동 접근성 48건은 자동으로 채우지 않는다. **2026-08-22 사용자 결정으로 r13 런타임 실행을 보류했고 구현물은 그대로 보존한다 — 보류는 measured 승격이 아니다.** |
 | axe·responsive | `color-contrast` 비활성화를 제거했고 reduced-motion은 axe 대상에만 한정했다. r12 exact 자동 모집단에서 axe violation·horizontal overflow·failed assertion은 0이었다. | 정의된 자동 state의 후보 0건일 뿐 WCAG 준수나 실기기 reflow 완료가 아니다. 수동 keyboard·NVDA·zoom·forced-colors·reduced-motion 증거가 남았다. |
 | 데모 정직성 | 당시 `/admin/workflow`의 고정 수치·행동을 정적 데모로 명시하고 미지원 mutation을 disabled 처리했다. 해당 목업은 이후 ADR-0049로 퇴역한다. dashboard의 가짜 활동·가짜 운영 수치를 제거하고 오류와 0건을 분리했다. | 당시 나머지 108개 unverified route를 live로 승격하지 않았다. |
 | 컴포넌트 경계 | skeleton 호환 shim과 status badge를 작은 batch로 공용 경계에 이식했다. | 서로 다른 수직 파일럿 3개 전에는 대규모 이동을 금지한다. |
@@ -573,7 +573,7 @@ node scripts/run-isolated-e2e.mjs -- --project=api-contract --project=full-suite
 1. reference-default에서는 route별 disposition과 정적 menu 근거를 검토하고, 기관 채택 시 role×task×route matrix와 live menu census를 다시 작성한다.
 2. 기관 채택 시 open card sort로 사용자 용어, closed card sort/tree test로 목표 구조를 검증한다.
 3. URL 유지와 navigation label/group/order 변경을 별도 결정한다.
-4. URL parameter는 화면별 route/query key allowlist로 관리한다. 현재 주소창 검색 승인은 `/search?q`와 `/admin/community/boards/select-board-list`의 `searchCnd`·`searchWrd`다(`/admin/community/[id]`는 2026-09-25 page-redirect가 되어 빠졌다, DEC-OPS-130).
+4. URL parameter는 화면별 route/query key allowlist로 관리한다. 현재 주소창 검색 승인은 `/search?q`와 `/admin/community/boards/select-board-list`의 `searchCnd`·`searchWrd`다(`/admin/community/[id]`는 2026-09-25 page-redirect가 되어 빠졌다).
 5. 허용된 일반 업무 검색어는 caller가 선언한 key만 재조립하고 unknown query를 버리며 same-view 변경에 `replace`를 사용한다. client log·analytics에는 복제하지 않는다. 앱은 자격증명·token·고유식별정보·고위험 개인정보·응답 본문 용도의 전용 URL field/state를 설계하거나 일반 검색창에서 입력을 요구·유도하지 않는다. 자유 입력값의 예상 밖 붙여넣기는 accepted residual risk이며 고위험 용도 승인이 아니다. credential-name gate는 key 차단이지 DLP가 아니다. 허용은 다른 화면의 URL 동기화를 의무화하지 않는다.
 6. [라우트 원장](../../config/ui-route-capabilities.json)의 route와 별칭의 disposition 및 redirect/deep-link/back contract를 owner PR review로 route별 개별 승인한다.
 
@@ -1216,11 +1216,11 @@ ERP·공공 업무시스템 화면에 필요한 밀도와 그리드·조회 기�
 
 | 마스터플랜 항목 | 상태 | 근거 |
 |---|---|---|
-| 밀도·구조 토큰과 직교 `data-density` 축(D1·D2) | 완료 | [density.ts](../../frontend/src/lib/theme/density.ts), 카탈로그 §4, DEC-OPS-015 |
+| 밀도·구조 토큰과 직교 `data-density` 축(D1·D2) | 완료 | [density.ts](../../frontend/src/lib/theme/density.ts), 카탈로그 §4 |
 | 표 내부의 headless TanStack 교체, 열 정렬, 페이지당 건수 선택(D3 일부) | 완료 | [standard-data-table.tsx](../../frontend/src/app/components/ui/standard-data-table.tsx) |
-| 서버 전체 결과 xlsx 내보내기(D4) | 완료 | DEC-OPS-016 |
-| 파일럿 클러스터(로그·사용자 관리·공통코드·결재·권한 매트릭스)와 A1·A2·A5 이행(W1~W5) | 완료 | 카탈로그 §6·§7, DEC-OPS-022·023 |
-| IA·메뉴 disposition(D5), 재사용 base·릴리스 태그·재동결 절차(Track B) | 완료 | ADR-0007, [재동결 절차](../04-operations/adopter-baseline-refreeze.md), DEC-OPS-020·040 |
+| 서버 전체 결과 xlsx 내보내기(D4) | 완료 | [백엔드 헌법 제6조 3항](../../.agent/knowledge/backend-api-constitution/artifacts/constitution.md), [XlsxExport](../../api-server/src/main/java/nuri/api/support/XlsxExport.java) |
+| 파일럿 클러스터(로그·사용자 관리·공통코드·결재·권한 매트릭스)와 A1·A2·A5 이행(W1~W5) | 완료 | 카탈로그 §6·§7 |
+| IA·메뉴 disposition(D5), 재사용 base·릴리스 태그·재동결 절차(Track B) | 완료 | ADR-0007, [재동결 절차](../04-operations/adopter-baseline-refreeze.md), [disposition 계약](../../scripts/ui-navigation-disposition-contract.test.mjs) |
 | 공통코드 선택 팝업(CodePicker) | 1차 | [code-picker.tsx](../../frontend/src/app/components/ui/code-picker.tsx), 소비 화면은 공통코드 관리 1곳 |
 | 페이지네이션 수렴 | 부분 | 표 내장 페이지네이션과 `PagePagination` 두 가지가 남았고, 소비자 없는 `components/ui/pagination.tsx` 가 있다 |
 | 업무 단축키 확장(조회 Enter 외 신규·저장 등) | 부분 | [단축키 등록 장치](../../frontend/src/app/components/ui/global-shortcut-provider.tsx)는 있으나 전역 소비는 명령 센터(Ctrl+K)뿐이다. 화면별로 저장(Ctrl+S, 마스터·디테일)·되돌리기(Ctrl+Z, 메뉴 관리)가 있다 |

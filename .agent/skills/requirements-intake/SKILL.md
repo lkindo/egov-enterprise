@@ -14,13 +14,13 @@ version: 1.0.0
 
 ## 1. Core Boundary & Security Rules (Mandatory)
 
-1. **Workspace Outside Checkout (`DEC-OPS-382 ②`, `DEC-OPS-399`)**:
+1. **Workspace Outside Checkout**:
    - Institutional requirements, RFP excerpts, and project backlogs must **never** be committed inside the public repository checkout or any Git working tree.
    - Always operate on an external workspace path (`--workspace <path-outside-any-git-worktree>`).
 2. **PII & Secret Redaction Before Persistence**:
    - Before writing any excerpt, requirement, or UAT sign-off metadata to `backlog.json`, redact personal data (resident/foreigner registration numbers, mobile numbers, personal emails), credentials/tokens/JWTs, and specific internal host IPv4 addresses (use network CIDR notation like `10.10.0.0/24` for policy ranges).
    - `validateBacklogPack` blocks persistence when PII or secret patterns are detected.
-3. **4-Layer Status Separation (`DEC-OPS-399`)**:
+3. **4-Layer Status Separation**:
    - Never write manual completion flags (`status: "done"`, `implemented: true`, `progress: "100%"`) into `backlog.json`.
    - Keep the 4 layers distinct:
      1. **Plan & Scope Layer**: `solutionDisposition` (`fit` / `config` / `gap-dev` / `hybrid` / `undecided`), `scopeDisposition` (`proposed` / `included` / `deferred` / `excluded`), `linkIntent` (`candidate` / `planned` / `existing`)

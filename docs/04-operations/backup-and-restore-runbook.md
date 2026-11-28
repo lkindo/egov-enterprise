@@ -1,7 +1,7 @@
 # 백업·복원 런북
 
 > 이 문서는 **절차와 템플릿 권장 시작값**이다. 실제 백업이 존재하는지, 복원이 성공하는지는 저장소가 증명할 수 없다 —
-> 그 증거는 기관 승인 통제 `backup-recovery`의 몫이다([DEC-OPS-107](../archived/operational-decisions-history.md#dec-ops-107)로
+> 그 증거는 기관 승인 통제 `backup-recovery`의 몫이다([기관 채택 통제](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)로
 > GAP-OPS-002에서 이전). 아래 절차를 승인된 격리 환경에서 실행하고 §5.3 양식으로 기록한 뒤에야 "백업이 있다"고 말할 수 있다.
 
 > **지원 경계:** 현재 공식 Compose·`scripts/deploy.sh`·이 런북은 `db` 서비스로 함께 기동하는

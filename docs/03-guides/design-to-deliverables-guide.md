@@ -1,7 +1,7 @@
 # 시안에서 산출물까지 — 설계 검토·시안·산출물 초안 가이드
 
-> **이 문서는 규칙을 새로 두지 않는다.** 규칙의 원본은 [DEC-OPS-382](../archived/operational-decisions-history.md#dec-ops-382),
-> [DEC-OPS-397](../archived/operational-decisions-history.md#dec-ops-397), [DEC-OPS-399](../archived/operational-decisions-history.md#dec-ops-399),
+> **산출물 내보내기·시안·스캐폴더의 경계(2026-10-24 사용자 승인)는 이 문서가 정본이다.** 나머지 규칙의 원본은
+> [ADR-0050](../02-architecture/decisions/ADR-0050-local-requirements-workspace.md),
 > [오케스트레이션 프로토콜 §7·§8](orchestration-protocol.md#7-설계-검토-예산-design-review-budget)이고,
 > 여기서는 그 결정이 만든 장치를 어디서 어떻게 쓰는지와 각 장치가 증명하지 않는 것을 잇는다.
 
@@ -9,7 +9,7 @@
 
 | 단계 | 장치 | 하는 일 | 증명하지 않는 것 |
 |---|---|---|---|
-| 앞단 요구사항 작업공간(저장소 밖) | [`scripts/export-deliverables-workspace.mjs`](../../scripts/export-deliverables-workspace.mjs) (`init`·`verify`·`export-context`·`match`·`plan`·`sheets-export`·`sheets-import`·`uat-export`·`uat-import`·`check-composition --workspace <checkout 밖 경로>`) + [`requirements-intake` 스킬](../../.agent/skills/requirements-intake/SKILL.md) | 어느 Git 작업 트리에도 속하지 않는 checkout 밖 폴더에 저장소 역량 스냅숏(`context.snapshot.json`), 원시 근거·조항 처분(`clauses`)·3축 Fit-Gap·에픽/작업/AC 백로그(`backlog.json`, 기본 빈 골격·`--sample` 시 합성 표본, PII·비밀값 반입 차단), 자동 Fit-Gap 추천(`FIT-GAP-MATCHES.md`), 수직 슬라이스 작업 패키지(`TASK-PACKAGE.md`), 양방향 검토·UAT 시트(`sheets/*.csv`), 10열 호환 추적표(`rtm.csv`), 상세 정의서(`backlog-detail.*`), 5개 표준 보기 보고서(`WORKSPACE-REPORT.md`)를 초기화·검증한다 | 저장소 안에 기관 요구사항·회의록을 커밋하지 않는다(DEC-OPS-382 ②). 백로그에 수동 구현 완료 값을 적지 않으며 4층 상태를 분리한다 |
+| 앞단 요구사항 작업공간(저장소 밖) | [`scripts/export-deliverables-workspace.mjs`](../../scripts/export-deliverables-workspace.mjs) (`init`·`verify`·`export-context`·`match`·`plan`·`sheets-export`·`sheets-import`·`uat-export`·`uat-import`·`check-composition --workspace <checkout 밖 경로>`) + [`requirements-intake` 스킬](../../.agent/skills/requirements-intake/SKILL.md) | 어느 Git 작업 트리에도 속하지 않는 checkout 밖 폴더에 저장소 역량 스냅숏(`context.snapshot.json`), 원시 근거·조항 처분(`clauses`)·3축 Fit-Gap·에픽/작업/AC 백로그(`backlog.json`, 기본 빈 골격·`--sample` 시 합성 표본, PII·비밀값 반입 차단), 자동 Fit-Gap 추천(`FIT-GAP-MATCHES.md`), 수직 슬라이스 작업 패키지(`TASK-PACKAGE.md`), 양방향 검토·UAT 시트(`sheets/*.csv`), 10열 호환 추적표(`rtm.csv`), 상세 정의서(`backlog-detail.*`), 5개 표준 보기 보고서(`WORKSPACE-REPORT.md`)를 초기화·검증한다 | 저장소 안에 기관 요구사항·회의록을 커밋하지 않는다. 백로그에 수동 구현 완료 값을 적지 않으며 4층 상태를 분리한다 |
 | 설계 검토 | [SOP §4 DESIGN BRIEF·§7 설계 검토 예산](orchestration-protocol.md#7-설계-검토-예산-design-review-budget) | 결정 카드(D-n)로 검토 대상을 정하고, 결정 유형마다 확정 수단을 나누고, 등급별 검토 횟수 상한을 둔다 | 시안 확인은 스키마·코어 데이터·인가 의미·IA 처분·메뉴 노출·운영 적용의 승인이 아니다 |
 | 화면 시안(앱 안) | 패턴 갤러리 `/admin/patterns` — A1 조회형 목록, A2 마스터-디테일 + A3 인라인 편집, A7 현황 + 원본 표 | 실제 셸·토큰·검증 흐름으로 밀도·간격·문구를 판단한다. axe·반응형 E2E 가 이 화면을 방문한다 | 정적 표본이다. 서버 계약·데이터·권한 의미를 보이지 않는다(라우트 원장 status `demo`) |
 | 화면 시안(저장소 밖) | `pnpm -C frontend prototype:kit` → `build/prototype-kit/tokens.css`·`README.md` | 슬라이드·디자인 도구 시안이 앱과 같은 색·대비 값을 쓰게 한다 | 의사소통 자료다. 화면 판단은 갤러리에서 한다 |
@@ -65,7 +65,7 @@ README 가 제출용이 아니라고 적는다. 기관 백로그가 없는 기�
 | 예외·유예·도입 승인 현황 | ZDM 예외·레거시 부채(`zdm-waivers.json`), 비규범 URL 상태 부류 등록부(`ui-url-state-approval.json`), 온라인·이관 도입 승인 원장(`adoption-review.json`·`migration-adoption-review.json`) | 원본 저장소에서 도입 승인 원장은 언제나 `pending` 템플릿이다. 투영 원장 모드(`projected-ledger`)에서는 원본 저장소의 운영 승인 이력이 승계되지 않음을 명시한다. 공용 메모리(`known-gaps`)는 읽지 않는다 |
 | 요구사항 추적 조인 | `--rtm` 으로 받은 기관 CSV(3열 또는 작업공간 10열) 또는 `--backlog` | `--rtm` 또는 `--backlog` 를 줄 때만 생긴다. `찾음` 외에 `원장 상태`·`증거 수준`과(확장 열이 있으면) Fit-Gap·인수 판정 열을 분리해 표시한다 |
 | 요구사항·에픽·스토리·인수조건 상세 정의서, 프로젝트 인수조건(UAT) 점검표 | `--backlog` 로 받은 작업공간 `backlog.json` | `--backlog` 를 줄 때만 생긴다. 스토리(`asA`/`iWant`/`soThat`)·결정 카드(`D-1~D-5`)·Green/Red AC 원문과 `acContentHash` 정합성을 절삭 없이 싣는다 |
-| 단계 기준선 비교 | `--compare` 로 받은 이전 기준선 `manifest.json` | `--compare` 를 줄 때만 생긴다(DEC-OPS-397). 자기 자신(`baseline-comparison.*`)과 `contentDigest` 는 비교·집계에서 제외해 단계 다이제스트 불변성을 유지한다 |
+| 단계 기준선 비교 | `--compare` 로 받은 이전 기준선 `manifest.json` | `--compare` 를 줄 때만 생긴다. 자기 자신(`baseline-comparison.*`)과 `contentDigest` 는 비교·집계에서 제외해 단계 다이제스트 불변성을 유지한다 |
 | 테이블·컬럼 정의서, 외래 키 목록, 기능별 물리 ERD, 표준 용어·단어·도메인 사전 | 참조 스키마(`--db`) | 표지(설명 없음·용어 없음·폐기 용어·타입 대조·외래 키 없음)는 이름 대응 표시이지 표준 판정이 아니다. ERD 는 키 컬럼과 물리 외래 키만 그린다 |
 
 **읽지 않는 입력과 투영 원장 모드(`projected-ledger`).** 금지 입력은 공용 메모리(`.agent/memory`), 보관 기록(`docs/archived`), ADR 색인, 공유 OCI(`.env`·DB 접속), 생성물의 검토 전
@@ -77,7 +77,7 @@ README 가 제출용이 아니라고 적는다. 기관 백로그가 없는 기�
 내용 다이제스트를 싣는다. 내용 다이제스트는 표 파일(README·manifest 제외)의 경로·sha256 으로 계산하고 커밋·시각을 넣지 않으므로, 원장 값이 같으면 커밋이 달라도 같다.
 
 **CSV.** UTF-8 BOM 과 CRLF 로 쓴다. `= + - @` 탭·CR 로 시작하는 칸은 앞에 `'` 를 붙여 스프레드시트가 수식으로 읽지 않게 한다.
-xlsx 는 외부 시범 검토 뒤에 정한다(DEC-OPS-382 ⑥).
+xlsx 는 외부 시범 검토 뒤에 정한다.
 
 ## 4. 공공 SW 규범과의 대응
 
@@ -95,26 +95,26 @@ xlsx 는 외부 시범 검토 뒤에 정한다(DEC-OPS-382 ⑥).
 
 산출물의 기준선은 커밋 SHA 와 내용 다이제스트 한 쌍이다. 설계 확정·구현 완료·릴리스처럼 비교할 시점마다 그 쌍을 남긴다. 두 시점의
 다이제스트가 같으면 표 내용이 같고, 다르면 `--compare <이전 manifest.json>` 으로 표별 행 수 증감·해시 변화(`baseline-comparison.md`·`.csv`)를 계산하거나 두 커밋을 다시 계산해 표끼리 비교한다. 묶음 자체를 커밋하거나 손으로 고친 사본을 기준선으로 삼지 않는다. 릴리스 태그에
-묶음을 붙이는 일은 첫 실제 릴리스에서 이미지 발행과 함께 확인한다(DEC-OPS-382 — 릴리스 첨부의 첫 적용은 따로 정한다). 설계 검토 비용의 기준선은
+묶음을 붙이는 일은 첫 실제 릴리스에서 이미지 발행과 함께 확인한다(릴리스 첨부의 첫 적용은 따로 정한다). 설계 검토 비용의 기준선은
 [SOP §7.4](orchestration-protocol.md#74-측정)의 PR 설명 칸으로 잰다.
 
 ## 6. 갤러리와 토큰 키트를 쓰는 법
 
 - 새 화면 유형의 시각 판단은 갤러리에 표본을 더해서 한다. 표본을 더하면 같은 화면에 두어 axe·반응형 검사를 받게 하고, 폼이면
   폼 검증 census 에, 조회 조건이 둘 이상이면 각 조회 영역에 이름(`KeywordFilter` 의 `landmarkLabel`)을 준다.
-- 갤러리는 시연 화면이라 메뉴 연결 선택지·화면 관리 목록·권한 묶음에 나타나지 않는다(DEC-OPS-382 ④).
+- 갤러리는 시연 화면이라 메뉴 연결 선택지·화면 관리 목록·권한 묶음에 나타나지 않는다.
 - 저장소 밖 시안은 토큰 키트의 값만 쓴다. 키트는 값을 새로 만들지 않고 프로필 CSS 를 그대로 싣는다. 시안에서 고른 색을 앱에
   옮기려면 디자인 토큰 절차([design-tokens.md](design-tokens.md))를 따른다.
 
 ## 7. 요구사항 입구(Intake)·통합 전환(Cutover)·최종 종료(Closeout) 연결
 
-정보공학(IE)의 표준 사전·단계 기준선·추적표와 애자일의 에픽/스토리·수직 슬라이스·자동 게이트를 전 생명주기로 잇는 실행 순서다(DEC-OPS-397, DEC-OPS-399).
+정보공학(IE)의 표준 사전·단계 기준선·추적표와 애자일의 에픽/스토리·수직 슬라이스·자동 게이트를 전 생명주기로 잇는 실행 순서다.
 
 기본 요구사항 스튜디오에서는 [스토리 한 건 개발 인계](requirements-workspace-guide.md#스토리-한-건-개발-인계)로 확정 스토리의 착수 조건을 확인하고 패키지를 전달한다. 검수·감리를 포함한 이전 화면과 CLI 흐름은 [요구사항 작업공간](requirements-workspace-guide.md)에서 사용한다. `node tools/requirements-workspace/server.mjs --workspace <Git 밖 경로>`. 자료·조항·요구사항·분석 기준선·에픽/스토리·인수조건·개발 패키지·검수/감리 기록을 같은 외부 백로그로 연결한다. 구조 유효성과 개발 준비는 별도 검사이며, `plan`은 미결 범위·질문·불완전한 작업·결정 카드·Green/Red 인수조건·추적을 개발 준비 오류로 거부한다. CSV의 기존 행 누락은 삭제로 해석하지 않는다. UAT 해시는 요구사항 의미·연결 원문·작업 결정·AC 집합·해당 요구사항의 후보 모듈과 추적 대상 문맥에 결속하며 기존 본문 전용/v2 해시는 재검수한다. 기관 백로그를 포함한 전체 산출물도 Git 밖 새 디렉터리에 만든다.
 
 ### 7.1 이중 계층 분리: 프로젝트 사업 단계(`P0~P5`) vs 에이전트 변경 작업 파이프라인(`SOP Stage 1~4`)
 
-- **프로젝트 사업 단계(`P0~P5` — 사업·도입·릴리스 생명주기)**: 발주기관 원시 근거 수집(`P0`)부터 요구사항 정규화·3축 Fit-Gap 판정(`P1`), 애자일 에픽·작업·인수조건 구조화(`P2`), IE 원장 식별자·표준 용어 바인딩(`P3`), 배치별 수직 슬라이스 구현(`P4`), 산출물 초안·통합 전환·인수 종료(`P5`)까지의 사업 흐름이다. `P0~P3` 의 기관 고유 요구사항과 백로그는 저장소 안에 커밋하지 않고 **어느 Git 작업 트리에도 속하지 않는 checkout 밖 `--workspace` 폴더**에서 관리한다(DEC-OPS-382 ②).
+- **프로젝트 사업 단계(`P0~P5` — 사업·도입·릴리스 생명주기)**: 발주기관 원시 근거 수집(`P0`)부터 요구사항 정규화·3축 Fit-Gap 판정(`P1`), 애자일 에픽·작업·인수조건 구조화(`P2`), IE 원장 식별자·표준 용어 바인딩(`P3`), 배치별 수직 슬라이스 구현(`P4`), 산출물 초안·통합 전환·인수 종료(`P5`)까지의 사업 흐름이다. `P0~P3` 의 기관 고유 요구사항과 백로그는 저장소 안에 커밋하지 않고 **어느 Git 작업 트리에도 속하지 않는 checkout 밖 `--workspace` 폴더**에서 관리한다.
 - **에이전트 변경 작업 파이프라인([SOP §1~§6 Stage 1~4](orchestration-protocol.md) — 개별 코드·스키마 변경의 L0~L2 파이프라인)**: `P3` 에서 확정된 개별 작업 항목(`story`·`configuration`·`verification`·`enabler`) 하나를 실제 저장소 코드·원장·마이그레이션에 반영할 때(`P4`) 작동하는 실행 규약(Dispatch → Execution → Audit → Verification)이다.
 
 ### 7.2 사업 단계 `P0~P5` 한눈에 보는 입출력과 교환 계약

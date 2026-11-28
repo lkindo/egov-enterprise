@@ -23,7 +23,7 @@
 |---|---|---|---|
 | `tb_web_log` | 만료 배치 파기 | `web-months: 24`; 요청 URL·행위자·IP를 포함 | 실제 수집 필드가 법정 접속기록 요건을 충족하는지 확인 |
 | `tb_sys_log` | 만료 배치 파기 | `sys-months: 24` | 시스템 처리 로그의 개인정보·감사 범위를 인수처가 분류 |
-| `tb_login_log` | 성공과 실패 로그인 비동기 기록(실패는 `err_cd`에 사유 코드, DEC-OPS-135 ⑤) + 관리자·통계 조회 + 만료 배치 파기 | `login-months: 24` | 실패 사유(비밀번호 불일치·잠금·정책 거부·OTP 등)는 이 기록에만 남고 응답은 같은 401이다. 비동기 기록이라 저장 실패가 로그인 결과를 바꾸지 않는다 |
+| `tb_login_log` | 성공과 실패 로그인 비동기 기록(실패는 `err_cd`에 사유 코드) + 관리자·통계 조회 + 만료 배치 파기 | `login-months: 24` | 실패 사유(비밀번호 불일치·잠금·정책 거부·OTP 등)는 이 기록에만 남고 응답은 같은 401이다. 비동기 기록이라 저장 실패가 로그인 결과를 바꾸지 않는다 |
 | `tb_user_log` | 사용자 삭제 시 정리 + 만료 백스톱 | `user-months: 24` | 접속기록이 아닌 개인 사용통계로 취급. 참조 무결성 확인 |
 | `tb_privacy_log` | `@PrivacyAccess` 선언 핸들러의 응답 전 준비를 동기 기록 + 만료 배치 파기 | `privacy-months: 24` | 기록 저장 실패 시 응답 본문을 내보내지 않는다. 준비 기록은 클라이언트 수신 완료의 증거가 아니다 |
 | `tb_sys_adt_log` | 민감 요청 시도·응답 전 준비·처리 결과 및 트랜잭션에 결속한 변경 기록 | `sensitive-months: 24` | 요청 ID로 상태를 연결한다. 응답 중단·거부·실패를 성공과 구분하며 OTP·복구코드·요청 본문을 저장하지 않는다 |
@@ -65,21 +65,21 @@ DB 계층이며, 앱과 같은 DB 계정의 실수·주입을 막는다.
 - `tb_privacy_log.trpr_id`(V2_131)는 한 사람을 대상으로 한 조회(사용자 상세, 수신자가 한 사람인 SMS 수신자 조회)의 정보주체
   내부 키(esntlId)다. 목록 조회는 비운다. 사용자를 지워도 기록은 보존 기간 동안 남는다(외래 키 없음).
 
-## 알림 보존 (2026-09-06, DEC-OPS-038)
+## 알림 보존 (2026-09-06)
 
 `tb_user_noti`(앱 내 알림)는 로그가 아니라 사용자 통지이며 법정 보존 의무가 없다. 종전에는 사용자 탈퇴 때만 일괄 정리돼
 읽은 알림도 영구 누적됐다(감사 D09-06). 로그와 같은 모양의 파기 경로를 두되 **기본 비활성**이다.
 
 | 데이터 | 현재 처리 | 설정·제약 | 운영 확인 사항 |
 |---|---|---|---|
-| `tb_user_noti` (`read_yn='Y'`) | 만료 배치 파기(선택) | `nuri.notification.retention.enabled` 기본 `false`, `read-months` 기본 `6` — 1 미만이면 켜져 있어도 삭제하지 않는다 | 보존 기간 6개월은 DEC-OPS-128 로 정했다. 켜기는 운영자 판단이며 읽지 않은 알림은 대상이 아니다 |
+| `tb_user_noti` (`read_yn='Y'`) | 만료 배치 파기(선택) | `nuri.notification.retention.enabled` 기본 `false`, `read-months` 기본 `6` — 1 미만이면 켜져 있어도 삭제하지 않는다 | 보존 기간 6개월은 2026-09-24 사용자 위임 결정으로 정했다. 켜기는 운영자 판단이며 읽지 않은 알림은 대상이 아니다 |
 
 정본 구현: [`NotificationRetentionScheduler`](../../business-app/src/main/java/nuri/business/service/notification/NotificationRetentionScheduler.java),
 [`NotificationRepository#deleteReadBefore`](../../business-app/src/main/java/nuri/business/domain/notification/NotificationRepository.java),
 [`application.yml`](../../api-server/src/main/resources/application.yml)의 `nuri.notification.retention.*`.
 기본 cron 은 매일 04:30 Asia/Seoul(로그 파기 04:00 뒤)이고 `nuri.notification.retention.cron` 으로 바꿀 수 있다.
 
-켜는 방법(2026-09-06 DEC-OPS-045, 2026-09-24 DEC-OPS-128): 운영 배포는 `docker-compose.prod.yml` 이
+켜는 방법(2026-09-24 결정): 운영 배포는 `docker-compose.prod.yml` 이
 `NOTIFICATION_RETENTION_ENABLED` 와 `NOTIFICATION_RETENTION_READ_MONTHS` 를 컨테이너에 전달한다. 보존 기간은
 앱 기본값 6개월이므로 `NOTIFICATION_RETENTION_ENABLED=true` 하나로 켜진다. 기간을 바꿀 때만
 `NOTIFICATION_RETENTION_READ_MONTHS` 를 준다(1 미만이면 켜져 있어도 삭제하지 않는다). 종전 운영 compose 는
@@ -112,9 +112,9 @@ DB 계층이며, 앱과 같은 DB 계정의 실수·주입을 막는다.
 
 [`retention-readiness-census.sql`](../../scripts/sql/retention-readiness-census.sql)은 읽은 알림 6개월 경과,
 모든 발신·수신 사본이 삭제된 쪽지, 논리 삭제 게시글·첨부 참조 건수만 반환한다.
-알림 6개월은 DEC-OPS-128이 정한 `read-months` 기본값이며 자동 파기 스위치는 기본 꺼짐이다. 이 SQL은 운영 파기 설정을 변경하지 않는다. 쪽지는 모든 사본의 삭제 상태를 확인하고,
+알림 6개월은 `read-months` 기본값이며 자동 파기 스위치는 기본 꺼짐이다. 이 SQL은 운영 파기 설정을 변경하지 않는다. 쪽지는 모든 사본의 삭제 상태를 확인하고,
 상태가 null인 사본도 보존한다. 첨부 참조가 있다는 사실만으로 실물 삭제 대상으로 삼지 않는다.
-PD-NOTE-003(읽은 알림 6개월)과 PD-STORAGE-001(원본은 삭제 게시글·첨부를 파기하지 않고 기관 `attachment-operations` 통제에서 정한다)은 DEC-OPS-128로 닫혔다. 남은 PD-NOTE-001은 복구 창과 보존 기간을 확정한 후 별도로 활성화한다.
+PD-NOTE-003(읽은 알림 6개월)과 PD-STORAGE-001(원본은 삭제 게시글·첨부를 파기하지 않고 기관 `attachment-operations` 통제에서 정한다)은 2026-09-24 사용자 위임 결정으로 닫혔다. 남은 PD-NOTE-001은 복구 창과 보존 기간을 확정한 후 별도로 활성화한다.
 
 ### 로그 날짜 인덱스
 

@@ -24,7 +24,7 @@ record**를 전체 승인으로 집계한다. 미승인 부류가 섞인 record�
 | `reviewedAt` | ISO 날짜 |
 | `evidence` | **비어 있지 않은** 문자열 배열 |
 
-계약은 승인된 부류 목록을 exact하게 동결하고, 기록 ID 고정(DEC-OPS-420 뒤 census 해시 대신)·비규범 top-level authority·부류별 근거·
+계약은 승인된 부류 목록을 exact하게 동결하고, 기록 ID 고정(census 해시 대신)·비규범 top-level authority·부류별 근거·
 selector가 어긋나면 fail-closed한다. `decisionRef`는 `search-input`에만 요구하며 다른 부류나 top-level로
 번지면 red다. 새 이름이나 route는 기존 승인에 조용히 편입되지 않는다.
 
@@ -100,7 +100,7 @@ selector가 어긋나면 fail-closed한다. `decisionRef`는 `search-input`에�
 
 **식별자 6종이 도달하는 읽기 엔드포인트 29개 중 26개는 가드가 확인됐다** — 게시판은 비밀글
 owner-or-admin + 활성 게시판 술어, 주소록·스크랩은 PII IDOR 가드, 공통코드·투표·설문응답은
-`/api/v1/admin/**` URL 게이트, 설문 열람 3종은 **DEC-OPS-010 의 의도된 개방**. **[조사 + 3건 직접 확인]**
+`/api/v1/admin/**` URL 게이트, 설문 열람 3종은 **의도된 개방**(설문은 일반 사용자가 응답하는 제품이라 열람·제출을 인증 사용자에게 연다). **[조사 + 3건 직접 확인]**
 
 **미판정 3건의 판정** — 인가 의미 변경(H3)이라 "가드가 없다" 만으로 결함이라 부르지 않고,
 **형제 자원이 무엇을 하는가**와 **결정 이력이 무엇을 말하는가**로 갈랐다.
@@ -201,7 +201,7 @@ route-key binding도 다음 **2건**으로 제한한다(2026-09-25 현행화).
 
 ### 2.7 소급 확인 — 9/5 뒤 이름으로 들어온 기록 55건 (2026-11-08)
 
-9/5 승인은 이름(`stateItemNames`)으로 기록을 골랐다. 그래서 그 뒤 같은 이름을 쓰는 새 기록이 사람의 확인 없이 승인에 들어왔다. 고유 기록 55개(부류별 56건·stateItem 64개, 생산 파일 31개)다. 1차(DEC-OPS-403)가 그 기록을 `recordIds` 로 묶었고, 이 절은 그 55건을 기록마다 다시 확인한 결과다. 대상 목록은 `config/ui-url-state-approval.json` 의 두 부류 `recordIds` 에 있다.
+9/5 승인은 이름(`stateItemNames`)으로 기록을 골랐다. 그래서 그 뒤 같은 이름을 쓰는 새 기록이 사람의 확인 없이 승인에 들어왔다. 고유 기록 55개(부류별 56건·stateItem 64개, 생산 파일 31개)다. 정기 검토 1차 소유자 결정이 그 기록을 `recordIds` 로 묶었고, 이 절은 그 55건을 기록마다 다시 확인한 결과다. 대상 목록은 `config/ui-url-state-approval.json` 의 두 부류 `recordIds` 에 있다.
 
 **값의 출처와 근거(묶음별):**
 

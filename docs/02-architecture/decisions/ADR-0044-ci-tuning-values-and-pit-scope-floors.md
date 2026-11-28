@@ -4,7 +4,7 @@
 - 결정일: 2026-10-29
 - 승인: 2026-10-28 사용자가 방법론·하네스 감사 후속을 "권고 순서대로 진행"하라고 승인했고, 2026-10-29 "가장 권고되는 선택지를 골라 확인하고 진행"으로 결정을 위임했다.
 - 대체: [ADR-0026](ADR-0026-ci-critical-path-and-reusable-impact.md) 결정 9 의 제품 PIT 슬롯 수와 LPT 선언 순서(391·384·332·288·178·171초) 고정, 결정 10 의 `sast-scope`·`mutation-scope-migration` 슬롯 수 고정, 결정 5·9 의 "범위마다 75%". [ADR-0032](ADR-0032-migration-pit-two-slots.md) 결정 1 의 두 슬롯과 선언 순서 값, 결정 3 의 "필수 체크 계약이 슬롯 수와 이관 PIT 순서를 정확히 대조"와 "75% 판정". [ADR-0037](ADR-0037-product-pit-six-slots.md) 결정 1·2 의 여섯 슬롯과 "board 657초가 더 줄일 수 없는 하한"이라는 전제, 결정 3 의 "값이 정확히 6"과 "75% 판정", 결정 4 의 4슬롯 되돌림 규칙.
-- 유지: PIT 범위 집합과 원장·ci.yml 양방향 대조, 범위 수의 한 확인 지점([DEC-OPS-371](../../archived/operational-decisions-history.md#dec-ops-371) ②), 핵심 대상, `STRICT_MUTATION`, fail-fast 비활성, 30분 timeout, 결과 집계의 fail-closed, 재사용 검증의 입장 조건(`needs`·`if`), 집계가 결과 완전성을 확인하는 shard 좌표. [ADR-0022](ADR-0022-ci-independent-module-impact-and-cache.md) 결정 2 의 영향 선별도 그대로다(결정 5).
+- 유지: PIT 범위 집합과 원장·ci.yml 양방향 대조, 범위 수의 한 확인 지점([거버넌스 계약 시험](../../../scripts/governance-gates-contract.test.mjs)), 핵심 대상, `STRICT_MUTATION`, fail-fast 비활성, 30분 timeout, 결과 집계의 fail-closed, 재사용 검증의 입장 조건(`needs`·`if`), 집계가 결과 완전성을 확인하는 shard 좌표. [ADR-0022](ADR-0022-ci-independent-module-impact-and-cache.md) 결정 2 의 영향 선별도 그대로다(결정 5).
 - 관련: [CI 가이드](../../03-guides/cicd-pipeline.md), [PIT 실측 profile](../../../config/pit-duration-profile.json), [필수 체크 계약](../../../scripts/required-checks-contract.test.mjs), [gate registry](../../../config/governance/gates.json), [거버넌스 계약](../../../scripts/governance-gates-contract.mjs).
 
 ## 맥락

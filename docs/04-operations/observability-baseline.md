@@ -1,7 +1,7 @@
 # 관측성 기본값 — 메트릭·JSON 로그·경보 예시
 
 이 템플릿이 운영 관측을 위해 **이미 갖춘 것**과 **인수처가 정해야 하는 것**을 구분한다. 수집·보존 스택(PD-OPS-001)과
-경보 수신처는 저장소가 정하지 않는다. 여기 적힌 수치는 모두 시작점이며 운영 트래픽으로 다시 정한다 — 그 운영 증거는 [기관 채택 통제 `operational-assurance`](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)가 요구한다(DEC-OPS-111).
+경보 수신처는 저장소가 정하지 않는다. 여기 적힌 수치는 모두 시작점이며 운영 트래픽으로 다시 정한다 — 그 운영 증거는 [기관 채택 통제 `operational-assurance`](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)가 요구한다.
 
 ## 1. 템플릿이 기본 제공하는 것
 
@@ -40,7 +40,7 @@ SPRING_PROFILES_ACTIVE: prod,json-logs
 ## 3. 경보 규칙 적재
 
 1. Prometheus 가 egov-net 안에서 api 서비스 관리 포트(9090)의 `/actuator/prometheus` 를 스크레이프하도록 설정한다.
-   운영 오버레이는 2026-11-25 부터 관리 포트를 컨테이너 안 루프백(`MANAGEMENT_ADDRESS=127.0.0.1`)에만 연다(DEC-OPS-432) —
+   운영 오버레이는 2026-11-25 부터 관리 포트를 컨테이너 안 루프백(`MANAGEMENT_ADDRESS=127.0.0.1`)에만 연다 —
    스크레이퍼를 egov-net 에 붙일 때는 호스트 환경(.env)에 `MANAGEMENT_ADDRESS=0.0.0.0` 을 명시해야 `api:9090` 에 닿는다.
    그 네트워크에 함께 둘 컨테이너를 먼저 판정한다(관리 포트에는 인증이 없다). 주지 않으면 헬스체크는 통과해도 외부 스크레이프는 연결이 거부된다.
 2. `rule_files` 에 [prometheus-alert-rules.yml](../../config/observability/prometheus-alert-rules.yml) 을 넣는다.

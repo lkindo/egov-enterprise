@@ -49,7 +49,7 @@ UA-01~UA-04의 완료 기록과 당시 실행 패킷은 [완료 이력](#완료-
 
 ## 8. UA-05 — 수동 접근성 평가 48건
 
-> **보류 중 (`DEFERRED`, DEC-OPS-012, 2026-08-22).** 이 단계의 자동화 구현(protocol-hash capture 실행기,
+> **보류 중 (`DEFERRED`, 2026-08-22).** 이 단계의 자동화 구현(protocol-hash capture 실행기,
 > combined summary v2 계약)은 완료돼 보존돼 있고, 남은 것은 지정 평가자와 승인된 Windows 접근성 기록
 > 환경이라는 **외부 입력**뿐이다. 그 입력이 확보되면 추가 구현 없이 아래 절차를 그대로 재개한다.
 >
@@ -159,7 +159,7 @@ secrets-or-personal-data-pasted: false
 notes: <bounded, redacted>
 ```
 
-UA-05는 2026-08-22 사용자 결정(DEC-OPS-012)으로 **보류**됐다. UA-04의 후보 생성·기계 검증·사람 redaction review·digest-derived summary/index·tracked commit·clean-checkout readback·원격 병합·required CI는 완료됐다. r12 자체는 계속 `unmeasured`이며, 새 authoritative run과 사람 수동 증거 48건을 실제로 수집하기 전에는 UA-05를 완료하거나 `measured`로 승격하지 않는다. **보류는 이 사실을 바꾸지 않는다** — 미뤘다는 것이지 충족했다는 뜻이 아니다.
+UA-05는 2026-08-22 사용자 결정으로 **보류**됐다. UA-04의 후보 생성·기계 검증·사람 redaction review·digest-derived summary/index·tracked commit·clean-checkout readback·원격 병합·required CI는 완료됐다. r12 자체는 계속 `unmeasured`이며, 새 authoritative run과 사람 수동 증거 48건을 실제로 수집하기 전에는 UA-05를 완료하거나 `measured`로 승격하지 않는다. **보류는 이 사실을 바꾸지 않는다** — 미뤘다는 것이지 충족했다는 뜻이 아니다.
 
 ## 완료 이력
 

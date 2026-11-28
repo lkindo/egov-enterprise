@@ -19,7 +19,7 @@
 | `tb_menu_crt_dtl` | 현재 그룹별 메뉴 노출 | 그룹 권한 매핑의 NAVIGATION 유형으로 이관 후 제거 |
 | `tb_role_hierarchy` | 현재 SYSTEM→ADMIN→USER 상속 | 실제 실행 경로별 권한을 명시적으로 펼친 후 제거 |
 | `tb_menu_info` | 메뉴 트리·노출 상태·화면 경로 | 유지 |
-| `tb_prgrm_lst` | 프로그램 관리·메뉴의 선택적 프로그램 참조 | 설계 당시 유지(URL 인가 기능만 분리). 2026-10-04 프로그램 목록 화면·API·권한 코드를 퇴역했고, 2026-10-05 [V2_127](../../api-server/src/main/resources/db/migration/V2_127__drop_retired_program_ledger_and_personal_page_contents.sql)이 이 테이블과 메뉴의 참조 컬럼 `prgrm_file_nm`·외래 키를 지웠다(DEC-OPS-231) |
+| `tb_prgrm_lst` | 프로그램 관리·메뉴의 선택적 프로그램 참조 | 설계 당시 유지(URL 인가 기능만 분리). 2026-10-04 프로그램 목록 화면·API·권한 코드를 퇴역했고, 2026-10-05 [V2_127](../../api-server/src/main/resources/db/migration/V2_127__drop_retired_program_ledger_and_personal_page_contents.sql)이 이 테이블과 메뉴의 참조 컬럼 `prgrm_file_nm`·외래 키를 지웠다 |
 | `tb_authrt_group_info` | 사용자 분류 그룹 | 유지; 권한그룹과 명칭·화면 설명을 구분 |
 
 **개수의 분모**: 현재 인가 관련 7개를 핵심 3개로 줄이고 감사 1개를 추가한다. 이번 조사 대상 10개 중 비인가 기능 3개까지 포함하면 **10개 → 7개**다. 사용자·조직·토큰·업무 관계·일반 로그 테이블은 별도로 존속한다. 이행 중 구·신 구조가 공존하는 기간에는 테이블 수가 일시적으로 증가한다.
@@ -154,7 +154,7 @@ flowchart TD
 - 전환 시 ADMIN 84건, USER 27건의 노출 관계를 NAVIGATION으로 보존한다. 활성 상태·삭제 필터·트리의 부모 유무·경로 해석을 기존 조회 결과와 비교한다. 실제 조회 결과는 111행 자체가 아니다.
 - 신규 메뉴 생성 시 호환 ADMIN 그룹의 NAVIGATION 배정은 같은 트랜잭션에서 처리한다. 루트 메뉴는 기존 자동 배정을 유지하되, 자식 메뉴는 ADMIN에 모든 조상 메뉴의 NAVIGATION이 이미 있을 때만 배정한다. 조상 중 하나라도 해제되어 있으면 새 자식도 자동 배정하지 않으며, 새 메뉴 생성으로 숨겨 둔 부모를 다시 허용하지 않는다.
 - SYSTEM에는 현재 메뉴 계층 확장이 적용되지 않으므로 ADMIN 메뉴를 일괄 복사하지 않는다. 단독 SYSTEM과 ADMIN+SYSTEM 조합을 각각 검증한다.
-- 그룹 편집의 메뉴 표시는 실제 부모·자식 계층으로 제공한다. **부모 해제는 모든 후손을 해제하고, 자식 선택은 모든 조상을 함께 선택한다. 부모 선택만으로 자식을 자동 부여하지 않는다.** 펼치기·접기는 화면 표시만 바꾸며 배정에는 영향을 주지 않는다. 이 조작은 NAVIGATION만 변경하고 OPERATION 선택을 보존한다. 2026-10-05부터 화면별 권한 표의 영역·섹션 줄 메뉴 표시 칸은 이 규칙의 예외인 명시적 일괄 조작이다 — 사용자가 그 줄의 칸을 누르면 그 아래 메뉴 전체를 켜고(조상도 함께, 검색·거르기 중에는 보이는 메뉴만) 끄면 아래 전체를 끈다. 화면 줄의 메뉴 표시와 다른 화면(메뉴 미리보기·묶음 적용)의 부모 선택은 여전히 자식을 자동 부여하지 않는다. 이 일괄도 NAVIGATION만 바꾸고 OPERATION·보호 권한·서버의 계층 검증은 그대로다([DEC-OPS-225](../../.agent/memory/decisions.md)).
+- 그룹 편집의 메뉴 표시는 실제 부모·자식 계층으로 제공한다. **부모 해제는 모든 후손을 해제하고, 자식 선택은 모든 조상을 함께 선택한다. 부모 선택만으로 자식을 자동 부여하지 않는다.** 펼치기·접기는 화면 표시만 바꾸며 배정에는 영향을 주지 않는다. 이 조작은 NAVIGATION만 변경하고 OPERATION 선택을 보존한다. 2026-10-05부터 화면별 권한 표의 영역·섹션 줄 메뉴 표시 칸은 이 규칙의 예외인 명시적 일괄 조작이다 — 사용자가 그 줄의 칸을 누르면 그 아래 메뉴 전체를 켜고(조상도 함께, 검색·거르기 중에는 보이는 메뉴만) 끄면 아래 전체를 끈다. 화면 줄의 메뉴 표시와 다른 화면(메뉴 미리보기·묶음 적용)의 부모 선택은 여전히 자식을 자동 부여하지 않는다. 이 일괄도 NAVIGATION만 바꾸고 OPERATION·보호 권한·서버의 계층 검증은 그대로다.
 - 서버도 전체 저장 요청의 메뉴 계층을 검증한다. 기존 부모를 명시적으로 회수한 요청에는 남아 있는 후손 배정도 제거한다. 그 외에 조상이 빠진 자식만 배정하려는 요청, 없는 메뉴, 순환 계층은 거부하며 조상 권한을 임의로 추가하지 않는다. 기존 메뉴 전용 저장 경로도 OPERATION을 보존한다. 구현 원본은 [계층 선택 함수](../../frontend/src/lib/auth/navigation-permission-tree.ts)와 [권한 관리 서비스](../../business-core/src/main/java/nuri/business/service/auth/AuthorizationAdministrationService.java)다.
 - NAVIGATION 배정과 메뉴 삭제는 양쪽 모두 같은 메뉴 행을 정해진 ID 순서로 잠근 뒤 존재를 재검증한다. 존재 조회 후 다른 트랜잭션이 메뉴를 삭제하는 경합을 방지하고, bulk도 같은 잠금 규칙을 따른다. 메뉴 삭제 시 배정 정리와 변경 이력을 같은 트랜잭션에 기록한다. 프로그램 삭제의 메뉴 FK/참조 거부는 [ADR-0014](decisions/ADR-0014-deferred-standard-design-alignment.md)를 보존한다.
 
@@ -257,7 +257,7 @@ flowchart LR
 | 행사·포상 | Event, RewardManage | 조회·등록·변경·삭제 및 운영자 동작 분리 |
 | 설문·투표 | Survey, SurveySubmission, SurveyResponseAdmin, Poll, Template | 참여·제출·설계·개설·응답 조회·결과 내보내기·템플릿 편집을 분리 |
 | 배너·팝업·안내 | Banner, Banner User, Popup, Popup User, Internet Service Guidance | 공개 열람과 관리 CRUD 분리 |
-| 정책·모니터링 | Policy Management, LoginPolicy | 설정 조회/변경·로그인 정책; Actuator와 관리 포트 별도 연결. NetworkMonitoring 은 2026-09-25 퇴역(DEC-OPS-129) |
+| 정책·모니터링 | Policy Management, LoginPolicy | 설정 조회/변경·로그인 정책; Actuator와 관리 포트 별도 연결. NetworkMonitoring 은 2026-09-25 퇴역 |
 | 운영 로그 | LoginLog, SystemLog, WebLog, UserLog | 로그 종류별 조회·내보내기 구분 |
 | 개인정보 로그 | PrivacyLog | `PRIVACY_READ`와 내보내기, SYSTEM 제외를 함께 검사 |
 | 통계·대시보드 | Statistics, Statistics User, Dashboard | 조회·집계/내보내기, 포함 데이터의 원래 접근 조건 보존 |

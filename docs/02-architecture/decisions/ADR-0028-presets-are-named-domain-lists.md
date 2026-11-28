@@ -2,7 +2,7 @@
 
 - 상태: Accepted
 - 결정일: 2026-10-13
-- 승인 범위: 사용자 결정 DEC-OPS-256 ④(2026-10-10 — 시작 구성을 이름 붙은 기능 목록으로 바꾸고 pack 순위를 걷는다, ADR 로 확정)와
+- 승인 범위: 2026-10-10 사용자 결정(시작 구성을 이름 붙은 기능 목록으로 바꾸고 pack 순위를 걷는다, ADR 로 확정)과
   2026-10-12 결정 U2(manifest 제거 경로 보정과 '같은 목록 = 같은 결과' 계약을 먼저 두고 해석기 단일화는 매니페스트 v2 에서)·
   U10(v1 에서 v2 로 일괄 전환)·U13(원장 pack 태그를 소유 파생 기대로, 시작 구성의 게이트·연쇄는 exact 목록으로)·
   U15(새 인증 시작 구성은 PR 에서 빼고 main·야간 시험에서 검증)
@@ -11,7 +11,7 @@
     프로필 중 하나를 선택해 생성한다. 프로필·도메인·물리 테이블·시퀀스의 SSOT는 `config/reusable-base-profiles.json`이며" 부분.
     정확한 릴리스 태그에서 공식 생성한다는 요건과 '장기 브랜치나 수동 삭제 목록을 정본으로 두지 않는다' 는 그대로다.
   - [ADR-0020](ADR-0020-selectable-reusable-backend-layouts.md) 결정 5 와 '검증과 후속 범위' 의 '누적 프로필' 표현. 레이아웃 축과
-    PostgreSQL 범위는 그대로다(결정 5 의 '레이아웃만 다르면 같은 DB 번들' 부분은 이미 DEC-OPS-239 가 대체했다).
+    PostgreSQL 범위는 그대로다(결정 5 의 '레이아웃만 다르면 같은 DB 번들' 부분은 이미 대체됐다 — DB 번들도 레이아웃마다 만든다).
 - 관련: [ADR-0027](ADR-0027-ci-reusable-admission-layout-and-nightly.md), [선택형 프로젝트 생성기 설계](../project-composer-design.md),
   [생성기 가이드](../../03-guides/project-composer-guide.md), [재사용 가이드](../../03-guides/reusable-base-guide.md),
   [기능 선언](../../../config/modules/)

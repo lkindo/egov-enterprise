@@ -1,6 +1,6 @@
 # 표준 스키마 메타 처분안 (GAP-STD-001)
 
-> **후보 처분표 자체는 승인이 아니다.** 기승인·반영 범위는 DEC-OPS-378·379와 2026-11-10 유지 승인 등 각 절에 명시된 사용자 승인 원본을 따른다. 이번 실측은 승인을 추가하지 않으며, 그 밖의 용어 등록·물리 정정은 컬럼별 승인 대상이다. 이 문서는 DB를 바꾸지 않으며 신규 등록·정정은 새 Flyway와 별도 승인으로 한다.
+> **후보 처분표 자체는 승인이 아니다.** 기승인·반영 범위는 2026-10-22 `version` 기술 컬럼 예외 결정, 2026-10-23 게시판 스키마 일괄 승인([ADR-0040](../02-architecture/decisions/ADR-0040-board-operations-management.md))과 2026-11-10 유지 승인 등 각 절에 명시된 사용자 승인을 따른다. 이번 실측은 승인을 추가하지 않으며, 그 밖의 용어 등록·물리 정정은 컬럼별 승인 대상이다. 이 문서는 DB를 바꾸지 않으며 신규 등록·정정은 새 Flyway와 별도 승인으로 한다.
 >
 > 적용 범위: 여기 인용한 후보 수·실측과 사용자 승인은 이 저장소(원본)의 표준 사전과 공유 DB 에 대한 것이다. 재사용 생성물에서도 그 수치와 승인은 upstream 기록이며, 도입 기관의 표준 용어 등록·예외 승인은 기관이 따로 한다. 「등록이 바꾸는 것」처럼 방법을 적은 부분(용어를 등록하면 이관 원장을 다시 맞춘다)은 도입 기관에도 그대로 적용한다.
 
@@ -22,13 +22,13 @@ GAP-STD-001(`.agent/memory/known-gaps.md`)의 다음 행동("컬럼마다 표준
 |---|---:|---|
 | 전체 | 1,116 / 95개 표 | `public.tb_` 기본 테이블만 집계 |
 | 용어 없음 원시 집계 | 172 / 고유 이름 116개 | 이 수를 미승인 결함 수로 쓰지 않는다 |
-| 기승인 기술 컬럼 `version` | 26 | DEC-OPS-378의 명칭 예외. 규격 일치 24개와 기존 제약 형태 후속 판단 2개를 구분 |
+| 기승인 기술 컬럼 `version` | 26 | 2026-10-22 사용자 결정의 명칭 예외. 규격 일치 24개와 기존 제약 형태 후속 판단 2개를 구분 |
 | 2026-11-10 1차 C 유지 승인 | 14 / 9개 이름 | 승인된 1차 등록 제외 범위이며 잠정 B 정정·퇴역 후보까지 영구 보존한다는 뜻은 아님 |
 | 남은 처분 후보 | 132 | B 100개·C 30개·A* 2개. 미승인·보류 후보이며 132개 모두를 확정 결함으로 단정하지 않는다 |
 | 용어가 있는 컬럼의 타입 차이 | 14 | 같은 숫자 종류 11개, `ans_lv` 1개, 호환용 구 로그 컬럼 2개로 구분 |
 | 폐기 용어 사용 | 0 | 이번 조회 범위에 한함 |
 
-**승인 예외의 범위.** [DEC-OPS-378](../archived/operational-decisions-history.md#dec-ops-378)의 기술 명칭 예외와 [2026-11-10 C 9개 승인](#approved-first-phase-20261110)의 1차 유지 범위는 이미 승인된 것으로 다룬다. 후속 이름 정정·퇴역 가능성까지 막는 영구 예외로 확대하지 않는다. C 9개는 현재 아래 14개 물리 컬럼에 해당한다. 같은 이름을 미래의 다른 컬럼에 쓰는 것까지 승인한 목록은 아니다. 이관할 때는 여전히 해당 대상에 live 용어가 없다는 확인과 원장 `nonStandardTarget` 사유가 필요하다. 예외 유지는 보안·인가·데이터 무결성 검사를 면제하지 않는다.
+**승인 예외의 범위.** 2026-10-22 사용자 결정으로 확정한 `version` 기술 명칭 예외(새 표도 `version integer NOT NULL DEFAULT 0` 과 `ck_<표>_version`(>= 0)을 쓰고 표준 용어를 새로 만들지 않는다 — 기존 엔티티와 `EntityVersions` 가 Integer 버전 하나의 관례라 새 용어를 두면 관례가 둘이 된다)와 [2026-11-10 C 9개 승인](#approved-first-phase-20261110)의 1차 유지 범위는 이미 승인된 것으로 다룬다. 후속 이름 정정·퇴역 가능성까지 막는 영구 예외로 확대하지 않는다. C 9개는 현재 아래 14개 물리 컬럼에 해당한다. 같은 이름을 미래의 다른 컬럼에 쓰는 것까지 승인한 목록은 아니다. 이관할 때는 여전히 해당 대상에 live 용어가 없다는 확인과 원장 `nonStandardTarget` 사유가 필요하다. 예외 유지는 보안·인가·데이터 무결성 검사를 면제하지 않는다.
 
 | 승인된 이름 | 현재 물리 대상 |
 |---|---|
@@ -56,7 +56,7 @@ GAP-STD-001(`.agent/memory/known-gaps.md`)의 다음 행동("컬럼마다 표준
 
 용어가 있고 물리 타입 종류까지 같은 VARCHAR·NUMERIC 컬럼에서는 길이·정밀도·소수 자릿수 차이가 관측되지 않았다. 이관 도구의 같은 숫자 종류 허용은 **메타 도메인과 물리 타입의 정확한 일치**와 구분한다. 숫자 종류 차이 11개는 게시글 수치(`cmnt_cnt`, `file_cnt`, `inq_cnt`), 게시판 첨부 크기, CMS/파일의 첨부 순서, 만족도 점수, 통계 파일 번호, 파일 크기, 기관코드 수신 로그 작업 번호, 사용자 로그 조회수다(정확한 컬럼은 표 2와 아래 [컬럼별 추출 SQL](#실측-쿼리)을 대조한다).
 
-**기술 예외와 물리 제약은 별도다.** `version` 26개 모두 integer/default 0이고, 24개는 NOT NULL 및 검증된 `ck_<표>_version`(>=0)까지 있다. 기존 `tb_bbs_item.version`은 NULL 허용·해당 CHECK 없음, `tb_ifml_atrz_info.version`은 NOT NULL·해당 CHECK 없음이다. [DEC-OPS-379](../archived/operational-decisions-history.md#dec-ops-379)는 게시글 NULL 보정·NOT NULL 전환을 승인 밖에 두었다. 이 관측으로 기존 보류를 취소하거나 제약·데이터를 바꾸지 않는다. 두 차이는 용어 미등록 건수에 다시 가산하지 않으며 별도 무결성 후속 판단으로 남긴다.
+**기술 예외와 물리 제약은 별도다.** `version` 26개 모두 integer/default 0이고, 24개는 NOT NULL 및 검증된 `ck_<표>_version`(>=0)까지 있다. 기존 `tb_bbs_item.version`은 NULL 허용·해당 CHECK 없음, `tb_ifml_atrz_info.version`은 NOT NULL·해당 CHECK 없음이다. 2026-10-23 게시판 스키마 일괄 승인은 게시글 NULL 보정·NOT NULL 전환을 승인 밖에 두었다([게시판 설계 D10](../02-architecture/board-management-expansion-design.md#d10-동시-수정은-버전으로-막는다)). 이 관측으로 기존 보류를 취소하거나 제약·데이터를 바꾸지 않는다. 두 차이는 용어 미등록 건수에 다시 가산하지 않으며 별도 무결성 후속 판단으로 남긴다.
 
 다음 SQL은 **용어 부재 분류와 `version` 제약 형태 분할**을 재현한다. `version`은 integer에 한정하고 NOT NULL·default 0·검증된 지정 CHECK의 현재 형태 24개와 기존 형태 2개를 나눈다. 실제 낙관적 잠금 용도는 JPA와 승인 원본으로 함께 확인한다. 업무용 version이나 새 예외를 자동 승인하는 게이트가 아니다. 폐기 용어 사용·현행 용어 부재는 별도 열로 센다. 약어 조인은 EXISTS로 하므로 사전 중복 행으로 컬럼 수가 늘지 않는다. C 9개는 확인한 14개 대상에만 결속한다.
 
@@ -127,7 +127,7 @@ SELECT count(*) AS total_columns, count(DISTINCT table_name) AS tables,
 
 문서 SQL은 `st.eng_abbr = upper(cols.column_name)`로 대조한다. 재평가 요약에서 사용한 `upper(st.eng_abbr)` 대조와 차이가 있는지 확인했으며, 현재 소문자가 섞인 사전 약어와 두 대조 방식의 결과 차이는 모두 0개였다. 현재 타입 대조는 아래 SQL 결과에 `JSONB↔jsonb` 일치도 반영한다. **같은 종류 허용은 이관 도구의 판정이며, 도메인의 타입·길이가 정확히 일치하거나 용어의 업무 의미가 맞다는 뜻은 아니다.**
 
-과거 표 1의 고유 이름은 모두 현재 미등록 목록에도 있다. 컬럼 증가 15개는 `version` 3→16개(+13), `bbs_id` 8→9개(+1), 새 이름 `bbs_chg_hstry_sn` 1개(+1)로 대조됐다. `bbs_id`의 새 사용처는 `tb_bbs_chg_hstry`다. `version`은 [DEC-OPS-378](../archived/operational-decisions-history.md#dec-ops-378)로 확정한 기술 컬럼 예외이므로 새 용어를 만들거나 재승인 대상으로 돌리지 않는다. 따라서 **미등록 291개는 미승인 결함 291개가 아니다.** 이 집계가 각 `version`의 기본값·CHECK까지 검증한 것은 아니다.
+과거 표 1의 고유 이름은 모두 현재 미등록 목록에도 있다. 컬럼 증가 15개는 `version` 3→16개(+13), `bbs_id` 8→9개(+1), 새 이름 `bbs_chg_hstry_sn` 1개(+1)로 대조됐다. `bbs_id`의 새 사용처는 `tb_bbs_chg_hstry`다. `version`은 2026-10-22 사용자 결정으로 확정한 기술 컬럼 예외이므로 새 용어를 만들거나 재승인 대상으로 돌리지 않는다. 따라서 **미등록 291개는 미승인 결함 291개가 아니다.** 이 집계가 각 `version`의 기본값·CHECK까지 검증한 것은 아니다.
 
 | 새로 확인된 대상 | 현재 메타·물리 상태 | 처분 상태와 다음 판단 |
 |---|---|---|
@@ -158,7 +158,7 @@ SELECT count(*) AS total_columns, count(DISTINCT table_name) AS tables,
 
 **2. 처리 소요시간 로그 — bigint/ms 유지, 새 표준 승인 후 이름 정정 후보.** [요청 감사 인터셉터](../../api-server/src/main/java/nuri/api/interceptor/OperationalAuditInterceptor.java)의 단조 시간 차이에서 얻은 `durationMs`를 [시스템 로그](../../business-core/src/main/java/nuri/business/service/log/SystemErrorLogListener.java)와 [웹 로그](../../business-core/src/main/java/nuri/business/service/log/WebAuditLogListener.java)가 그대로 저장한다. 현재 bigint 값과 ms 단위를 보존하며, 기존 `PRCS_TM`의 처리시각 뜻을 바꾸거나 값을 HHmmss로 변환하지 않는다. **처리 소요시간(ms)의 새 단어·용어·숫자 수량 도메인 승인이 물리명 변경보다 먼저**다. 일련번호N19를 소요시간 수량에 재사용하지 않으며 새 명칭·약어도 임의로 확정하지 않는다. 기존 DTO의 String/Long 표현을 유지하는 명시 매핑은 가능하지만 외부 SQL·내보내기 소비와 계속되는 로그 쓰기의 이행 계획을 확인해야 한다.
 
-**3. 답변 레벨 — 의미 결정 전 보류.** [Board](../../business-app/src/main/java/nuri/business/domain/board/Board.java)는 기본값 0을 두고, 0을 쓰던 답글 등록 서비스는 HTTP 경로 없이 남아 있다가 2026-11-25 걷었다(DEC-OPS-431 — 지금 앱에는 답글 쓰기 경로가 없다). 이는 **현재 앱 쓰기 경로의 사실**이고, 위 378행 집계는 **해당 환경·시점 데이터의 사실**이다. 둘 다 `ans_lv`가 계산된 답변 깊이라는 근거는 아니다. 따라서 표 2의 `ANS_DPTH` 이름 정정 제안은 보류로 대체한다. 기존 응답 필드를 보존할지 실제 깊이 기능을 도입할지 제품이 먼저 정하고, 후자라면 새 용어·도메인과 기존 값의 의미·재계산을 별도로 승인한다. 공통 `ANS_LV` 사전 도메인 변경이나 컬럼 삭제로 처리하지 않는다.
+**3. 답변 레벨 — 의미 결정 전 보류.** [Board](../../business-app/src/main/java/nuri/business/domain/board/Board.java)는 기본값 0을 두고, 0을 쓰던 답글 등록 서비스는 HTTP 경로 없이 남아 있다가 2026-11-25 걷었다(지금 앱에는 답글 쓰기 경로가 없다). 이는 **현재 앱 쓰기 경로의 사실**이고, 위 378행 집계는 **해당 환경·시점 데이터의 사실**이다. 둘 다 `ans_lv`가 계산된 답변 깊이라는 근거는 아니다. 따라서 표 2의 `ANS_DPTH` 이름 정정 제안은 보류로 대체한다. 기존 응답 필드를 보존할지 실제 깊이 기능을 도입할지 제품이 먼저 정하고, 후자라면 새 용어·도메인과 기존 값의 의미·재계산을 별도로 승인한다. 공통 `ANS_LV` 사전 도메인 변경이나 컬럼 삭제로 처리하지 않는다.
 
 등록·물리 변경을 진행할 때는 그 시점의 데이터 범위·참조·동시 쓰기를 다시 확인하고, [DB 헌법 제7조](../../.agent/knowledge/db-standard-constitution/artifacts/constitution.md)에 따른 Expand → Sync → Redirect → Contract와 승인·관측·복구 조건을 따로 설계한다. 과거 0행 관측이나 다른 6개를 다룬 ADR-0014는 이번 6개 변경의 승인이 아니다.
 
@@ -194,18 +194,18 @@ SELECT count(*) AS total_columns, count(DISTINCT table_name) AS tables,
 | `rel_img_path` | 관계이미지경로(명V100) | C | 경로 관례 '~경로명' 과 다르다 |
 | `mthd_nm` | 방법명(명V100) | C | 값은 주로 Java 메서드 이름이고, 시스템 오류 로그에서는 알 수 없으면 HTTP 메서드로 대체된다(SystemErrorLogListener) — 단어 '방법'과 뜻이 다르다 |
 | `pswd` | 비밀번호(암호화번호V256) | C | 기존 ~PSWD 관례(번호V25)와 다르다. 게시글·댓글·만족도의 pswd 는 미사용·제거 후보다(GAP-BOARD-001) |
-| `rfsh_tkn` | 리프레시토큰(내용V4000) | C | 해시를 저장해 뜻은 해시값V64 이지만 길이가 다르다(DEC-OPS-136) |
+| `rfsh_tkn` | 리프레시토큰(내용V4000) | C | 해시를 저장해 뜻은 해시값V64 이지만 길이가 다르다 |
 | `rpt_ttl` | 보고제목(명V100) | C | 제목 관례 명V256 과 길이가 다르다 |
 | `rspns_nm` | 응답명(명V100) | C | 응답자 이름을 저장한다(SurveyResultService — 인증 주체의 이름, 없으면 로그인 ID). 같은 뜻의 기존 용어 RSPDNT_NM 응답자명(명V100)이 있어 이름 정정(B) 대상이지만, 이름 정정은 Expand-and-Contract 와 엔티티·API 변경이 따라 1차에서는 C 로 둔다. 이름을 채우기 전에 저장된 응답의 빈 이름은 소급해 채우지 않는다 |
 | `sndng_telno` | 발송전화번호(번호C13) | C | 전화번호 관례 전화번호V11 과 다르다 |
 
 2026-11-10 사용자가 이 권고대로 승인했다("권고대로 승인") — 1차 등록은 97개(준비 94 + A 3)이고, C 9개는 이관 원장에서 `nonStandardTarget` 과 사유로 확정하는 대상이다. 등록은 Boot 4.1.3 재기록 묶음에서 한다.
 
-### 2026-11-12 1·2차 반영 결과 (`V2_150`·`V2_149`, DEC-OPS-416)
+### 2026-11-12 1·2차 반영 결과 (`V2_150`·`V2_149`)
 
 - 2026-11-12 공유 OCI 개발 DB(`egovdb`, Flyway `2.148`) 읽기 전용 재대조 결과: 기승인 A 97개 약어 중 이미 등록된 약어 0건, 한글 용어명 중복 0건, 구성 단어·참조 도메인 누락 0건이었고, 표 2 도메인 정정 후보 4개 용어(`ANS_SN`·`PST_SN`·`UP_PST_SN`·`ARTCL_SN`)를 참조하는 물리 11개 컬럼(`tb_bbs_chg_hstry.pst_sn` 포함)도 전원 `bigint` 로 확인됐다.
-- 사용자 승인(DEC-OPS-416)에 따라 [V2_150](../../api-server/src/main/resources/db/migration/V2_150__register_approved_standard_terms.sql) 이 기승인 A 97개 표준 용어 등록과 표 2 도메인 정정 4건(`일련번호N19`)을 함께 반영하고 검증 `DO` 블록으로 고정했으며, [메타 계약 시험](../../api-server/src/test/java/nuri/api/schema/MetaStandardTermsExtensionMigrationIntegrationTest.java)이 격리 스키마에서 97개 등록·4개 도메인 정정을 단언한다.
-- 같은 묶음의 [V2_149](../../api-server/src/main/resources/db/migration/V2_149__add_missing_entity_versions_and_auth_history_index.sql) 가 가변 업무 엔티티 9개 표에 추가한 `version` 9개는 [DEC-OPS-378](../archived/operational-decisions-history.md#dec-ops-378) 기술 컬럼 예외다. 남은 범위는 3차 B 컬럼별 DDL 결정과 4차 C 기록이다.
+- 사용자 승인에 따라 [V2_150](../../api-server/src/main/resources/db/migration/V2_150__register_approved_standard_terms.sql) 이 기승인 A 97개 표준 용어 등록과 표 2 도메인 정정 4건(`일련번호N19`)을 함께 반영하고 검증 `DO` 블록으로 고정했으며, [메타 계약 시험](../../api-server/src/test/java/nuri/api/schema/MetaStandardTermsExtensionMigrationIntegrationTest.java)이 격리 스키마에서 97개 등록·4개 도메인 정정을 단언한다.
+- 같은 묶음의 [V2_149](../../api-server/src/main/resources/db/migration/V2_149__add_missing_entity_versions_and_auth_history_index.sql) 가 가변 업무 엔티티 9개 표에 추가한 `version` 9개는 2026-10-22 사용자 결정의 기술 컬럼 예외다. 남은 범위는 3차 B 컬럼별 DDL 결정과 4차 C 기록이다.
 
 **등록 전에 남는 일(2026-11-10 기록 보존).**
 - 재기록 묶음 시점에 같은 쿼리로 다시 대조한다. 그 사이 스키마가 바뀌었거나 공공데이터 공통표준 9차가 나와 같은 뜻의 용어가 생겼을 수 있다(2026-11-10 현재 data.go.kr 의 최신본은 8차·2025-11).
@@ -382,12 +382,12 @@ SELECT cols.*, st.term_name, st.domain_name, d.data_type AS dom_type, d.data_len
 |---|---|---|
 | **A** 표준 용어 등록 후보 | 컬럼명이 대표 약어의 표준 단어 조합이고, 뜻이 단어와 맞으며, 같은 뜻의 기존 용어가 없고, 물리 타입·길이가 기존 도메인 하나와 같다. **A\*** 는 integer 를 NUMERIC 도메인에 잇는 동종 등록이다(INTEGER 도메인이 없다 — 등록하면 "같은 종류 불일치" 집계에 더해진다). | 용어 행 추가(메타 시드 마이그레이션)만. DDL 없음 |
 | **B** 물리 타입/이름 정정 후보 | 용어는 있거나 만들 수 있으나 ① 같은 뜻의 기존 용어가 다른 약어로 있거나, ② 비대표·뜻이 다른 약어를 쓰거나, ③ 물리 타입·길이가 도메인과 다르다. 세부 표기: B(이름)·B(이름+길이)·B(이름+타입)·B(타입)·B(길이). | DDL(RENAME·ALTER TYPE) — Flyway, 헌법 제7조 Expand-and-Contract, ZDM waiver, 엔티티·API 계약 변경, 승인 필요 |
-| **C** 예외 유지(승인 확정·후보 구분) | 기술 컬럼(uuid·bytea·@Version·라우트), 외부 공급 형식(GAP-CODE-001), 의미 미정(PD-DB-002), 퇴역 후보처럼 지금 표준화 실익이 없거나 판단을 미룬다. `version`은 DEC-OPS-378로 승인 확정됐으며 다른 후보까지 일괄 승인한 것은 아니다. | 해당 schema의 live 메타에 용어가 없는 대상만 이관 원장에서 `nonStandardTarget` 과 사유로 확정할 수 있다. |
+| **C** 예외 유지(승인 확정·후보 구분) | 기술 컬럼(uuid·bytea·@Version·라우트), 외부 공급 형식(GAP-CODE-001), 의미 미정(PD-DB-002), 퇴역 후보처럼 지금 표준화 실익이 없거나 판단을 미룬다. `version`은 2026-10-22 사용자 결정으로 승인 확정됐으며 다른 후보까지 일괄 승인한 것은 아니다. | 해당 schema의 live 메타에 용어가 없는 대상만 이관 원장에서 `nonStandardTarget` 과 사유로 확정할 수 있다. |
 
 ### 등록이 바꾸는 것
 
 - **등록은 시드 마이그레이션이다.** 용어 메타는 DB 가 정본이므로(헌법 제2조) 새 Flyway 파일로 넣는다. 선례: 용어 추가는 V2_112(`api-server/src/main/resources/db/migration/V2_112__expand_local_totp_credentials.sql`)·V2_129(`api-server/src/main/resources/db/migration/V2_129__add_approval_saved_lines.sql`)(`INSERT … ON CONFLICT (eng_abbr) DO NOTHING` 뒤 DO 블록으로 이름·약어·도메인 검증), 메타 열 확장·값 채우기는 V2_128(`api-server/src/main/resources/db/migration/V2_128__extend_meta_standard_terms.sql`), 기존 용어 도메인 정정은 V2_56·V2_76(`UPDATE … SET domain_name = '일련번호N19'`). `eng_abbr` 는 UNIQUE(V2_15)라 같은 약어로 두 번 등록할 수 없다. 공유 OCI 적용은 별도 승인이다([적용 로그](shared-oci-migration-apply-log.md)).
-- **등록하면 이관 원장 동작이 바뀐다.** DEC-OPS-317 ② 는 표준 용어가 없는 대상 컬럼만 `nonStandardTarget: {reason}` 으로 확정하게 하고 "live 메타에 그 컬럼의 용어가 없다는 증명"을 요구한다. 그래서 용어를 등록하면 그 컬럼의 비표준 대상 확정은 plan 에서 막힌다(`TermLedgerValidator.live` — "live 메타의 표준 용어가 있어 비표준 대상으로 확정할 수 없습니다"). GAP-STD-001 도 "표준 용어를 등록하면 … 원장도 용어로 고친다"고 적는다. 등록 뒤에는 그 컬럼에 도메인·적합성 대조가 새로 걸린다.
+- **등록하면 이관 원장 동작이 바뀐다.** 이관 원장의 비표준 대상 확정([ADR-0031](../02-architecture/decisions/ADR-0031-migration-ledger-confirmation-followup.md) 결정 2, U1)은 표준 용어가 없는 대상 컬럼만 `nonStandardTarget: {reason}` 으로 확정하게 하고 "live 메타에 그 컬럼의 용어가 없다는 증명"을 요구한다. 그래서 용어를 등록하면 그 컬럼의 비표준 대상 확정은 plan 에서 막힌다(`TermLedgerValidator.live` — "live 메타의 표준 용어가 있어 비표준 대상으로 확정할 수 없습니다"). GAP-STD-001 도 "표준 용어를 등록하면 … 원장도 용어로 고친다"고 적는다. 등록 뒤에는 그 컬럼에 도메인·적합성 대조가 새로 걸린다.
 - **B 의 이름 정정은 원장 대상 컬럼명도 바꾼다.** 확정 원장은 대상 컬럼이 표준 영문약어와 같아야 하므로(`confirmed`), 이름을 바꾸면 그 컬럼을 가리키는 원장을 다시 만든다.
 - 단어가 없는 경우(인사·준비·밀리초)는 제9조에 따라 단어 등록부터 요청한다. 프로젝트 단어 PREP=전임은 뜻이 잘못 올라간 것으로 보인다.
 
@@ -555,7 +555,7 @@ SELECT cols.*, st.term_name, st.domain_name, d.data_type AS dom_type, d.data_len
 | 154 | `reprt_sttus` | 1 (tb_rptp_stats) | varchar(1) | REPRT†* 보고서→RPTP + STTUS†* 상태→STTS | B(이름) | 코드C1 — 대상 용어 도메인(VARCHAR(1)) | → RPTP_STTS_CD(보고서상태코드, 신규 등록). REPRT·STTUS 비대표, 분류어 없음. 대안 C |
 | 155 | `reprt_type` | 1 (tb_rptp_stats) | varchar(1) | REPRT†* 보고서→RPTP + TYPE 유형 | B(이름) | 코드C1 — 대상 용어 도메인(VARCHAR(1)) | → RPTP_TYPE_CD(보고서유형코드, 신규 등록). REPRT 비대표, 분류어 없음. 대안 C |
 | 156 | `rept_se_cd` | 1 (tb_schdl_info) | varchar(12) | REPT 반복 + SE 구분 + CD 코드 | A | 코드C12 — VARCHAR(12) 일치, 분류어 CD 기존 5건 | 용어명: **반복구분코드** |
-| 157 | `rfsh_tkn` | 1 (tb_auth_rfsh_tk) | varchar(4000) | RFSH* 리프레시 + TKN 토큰 | A | 내용V4000 — VARCHAR(4000) 일치, 분류어 TKN 사례 없음 | 용어명: **리프레시토큰**. 해시 저장(DEC-OPS-136) — 뜻은 해시값V64지만 길이가 다름. 기존 TKN_CN 토큰내용. 확인 필요 |
+| 157 | `rfsh_tkn` | 1 (tb_auth_rfsh_tk) | varchar(4000) | RFSH* 리프레시 + TKN 토큰 | A | 내용V4000 — VARCHAR(4000) 일치, 분류어 TKN 사례 없음 | 용어명: **리프레시토큰**. 해시 저장 — 뜻은 해시값V64지만 길이가 다름. 기존 TKN_CN 토큰내용. 확인 필요 |
 | 158 | `rgstr_se_cd` | 1 (tb_bbs_use_info) | varchar(12) | RGSTR†* 등록자→RGTR + SE 구분 + CD 코드 | B(이름) | 코드C12 — 대상 용어 도메인(VARCHAR(12)) | → RGTR_SE_CD(대표 약어로 정정 뒤 등록). RGSTR 비대표. 대안 C |
 | 159 | `rjct_rsn_cn` | 2 (tb_ifml_atrz_hstry, tb_ifml_atrz_info) | varchar(4000) | RJCT 반려 + RSN 사유 + CN 내용 | B(이름) | 내용V4000 — 대상 용어 도메인(VARCHAR(4000)) | → RJCT_RSN 반려사유(기존). "반려사유내용" 등록은 이중 표준. 대안 A |
 | 160 | `rls_scope_cd` | 1 (tb_adbk_manage) | varchar(12) | RLS 공개 + SCOPE†* 범위→SCP + CD 코드 | B(이름) | 코드C12 — 대상 용어 도메인(VARCHAR(12)) | → RLS_SCP_CD(대표 약어로 정정 뒤 등록). SCOPE 비대표. 대안 C |
@@ -608,7 +608,7 @@ SELECT cols.*, st.term_name, st.domain_name, d.data_type AS dom_type, d.data_len
 | 207 | `url` | 1 (tb_web_log) | varchar(1000) | URL URL | B(이름+길이) | 주소V2000 — 대상 용어 도메인(VARCHAR(2000)) | → URL_ADDR URL주소(기존). 1000 → 2000 확장. tb_web_log 35,518행 |
 | 208 | `user_stts_cd` | 1 (tb_user_info) | varchar(12) | USER 사용자 + STTS 상태 + CD 코드 | A | 코드C12 — VARCHAR(12) 일치, 분류어 CD 기존 5건 | 용어명: **사용자상태코드** |
 | 209 | `user_type_cd` | 1 (tb_user_info) | varchar(12) | USER 사용자 + TYPE 유형 + CD 코드 | A | 코드C12 — VARCHAR(12) 일치, 분류어 CD 기존 5건 | 용어명: **사용자유형코드** |
-| 210 | `version` | 3 (tb_bbs_item, tb_ifml_atrz_info) | integer | VERSION(단어 없음) | C | — | JPA @Version 낙관적 잠금 기술 컬럼. 단어 VERSION 미등록(단어 "버전"은 VER). 2026-10-19 V2_133(DEC-OPS-359)이 10개 표에 같은 기술 컬럼을 더한다 — 수는 OCI 적용 뒤 집계로 갱신한다. 2026-10-22 DEC-OPS-378 이 C 를 확정했다 — 새 표도 같은 기술 컬럼을 쓰고 표준 용어를 만들지 않는다 |
+| 210 | `version` | 3 (tb_bbs_item, tb_ifml_atrz_info) | integer | VERSION(단어 없음) | C | — | JPA @Version 낙관적 잠금 기술 컬럼. 단어 VERSION 미등록(단어 "버전"은 VER). 2026-10-19 V2_133이 10개 표에 같은 기술 컬럼을 더한다 — 수는 OCI 적용 뒤 집계로 갱신한다. 2026-10-22 사용자 결정이 C 를 확정했다 — 새 표도 같은 기술 컬럼을 쓰고 표준 용어를 만들지 않는다 |
 | 211 | `wrter_id` | 2 (tb_adbk_manage, tb_bbs_comment) | varchar(20) | WRTER†* 작성자→WRTR + ID 아이디 | B(이름) | 명V20 — 대상 용어 도메인(VARCHAR(20)) | → WRTR_ID(대표 약어로 정정 뒤 등록). WRTER 비대표 |
 | 212 | `wrter_nm` | 1 (tb_bbs_comment) | varchar(100) | WRTER†* 작성자→WRTR + NM 명 | B(이름) | 명V100 — 대상 용어 도메인(VARCHAR(100)) | → WRTR_NM 작성자명(기존). WRTER 비대표 |
 
@@ -663,7 +663,7 @@ B 의 상당수는 "대안 A" 또는 "대안 C" 를 함께 적었다. 이름 정
 1. **1차 — 현재 재대조·승인한 A 목록 등록**(메타 전용 마이그레이션): 과거 A 107개는 후보 목록이다. 등록 시점의 사전·물리 컬럼과 업무 의미를 다시 대조하고 소유자가 확정한 목록만 `INSERT … ON CONFLICT (eng_abbr) DO NOTHING` + 검증 DO 블록으로 넣는다. "확인 필요" 12개는 소유자 확인 뒤 넣거나 뺀다. 마이그레이션 계약 테스트를 같이 두고, 공유 OCI 적용은 따로 승인한다. 적용 뒤 이 컬럼들을 가리키는 이관 원장의 `nonStandardTarget` 을 용어로 바꾸고, 같은 집계 쿼리로 GAP-STD-001 수와 검증일을 다시 센다. 이미 기술 예외로 승인된 `version`은 등록 대상에서 제외한다.
 2. **2차 — 표 2 도메인 정정 10개**(메타 전용): ANS_SN·PST_SN·UP_PST_SN·ARTCL_SN 을 일련번호N19 로. DDL 이 없어 1차와 한 파일에 넣을 수 있지만 공통표준 용어의 도메인을 바꾸는 일이라 승인 항목을 나눈다.
 3. **3차 — B 컬럼별 DDL 결정**: 표 단위로 묶는다. tb_popup_info와 tb_dept_task_info의 과거 0행 관측은 현재 데이터량·동시 쓰기·계약 영향의 안전성 증거가 아니다. 정정 직전 실제 값의 범위와 참조·API 영향을 확인하고 이행 계획을 승인한다. 표 2의 `varchar → integer`는 이관 도구의 같은 숫자 종류 판정을 통과하는 후보이지 `NUMERIC` 도메인과 타입·길이가 정확히 일치하는 안은 아니다. 최종 타입은 사전과 업무 의미를 함께 판단한다. 길이 축소(cmpny_nm·ofcps_nm·office_telno·file_estn·mpng_file_path·tmplt_path·pstinst_cd)는 실데이터 최대 길이를 먼저 잰다. 이름 정정은 한 표의 여러 컬럼을 한 Expand-and-Contract 로 묶고 ZDM waiver 를 등록한다.
-4. **C 기록**: 해당 schema의 live 메타에 같은 영문약어의 용어가 없는 대상만 이관 원장에서 `nonStandardTarget` 과 사유로 확정한다. 표 2의 이름 정정 대상 3개에 적힌 "1차 예외 유지"는 정정 보류이며 현재 이관 차단은 유지된다. `version`의 기술 예외 승인은 DEC-OPS-378을 따른다. 퇴역 후보(otp_secret·noti_ivl_val, 게시글·댓글·만족도 pswd)의 제거는 별도 스키마 승인이다. 기관코드 공급 형식 컬럼은 GAP-CODE-001 의 재개 조건(공급처 명세 확정)과 묶는다.
+4. **C 기록**: 해당 schema의 live 메타에 같은 영문약어의 용어가 없는 대상만 이관 원장에서 `nonStandardTarget` 과 사유로 확정한다. 표 2의 이름 정정 대상 3개에 적힌 "1차 예외 유지"는 정정 보류이며 현재 이관 차단은 유지된다. `version`의 기술 예외는 2026-10-22 사용자 결정으로 이미 승인됐다. 퇴역 후보(otp_secret·noti_ivl_val, 게시글·댓글·만족도 pswd)의 제거는 별도 스키마 승인이다. 기관코드 공급 형식 컬럼은 GAP-CODE-001 의 재개 조건(공급처 명세 확정)과 묶는다.
 
 ### 남는 위험
 

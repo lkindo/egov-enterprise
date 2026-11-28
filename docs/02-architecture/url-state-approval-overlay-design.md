@@ -26,9 +26,9 @@
 | top-level `decisionRef` | 없음 — 컨테이너 전체를 단일 결정에 결속하지 않음 |
 | `search-input.decisionRef` | `docs/02-architecture/decisions/ADR-0009-controlled-url-search-state.md` |
 | `schemaRef` | `config/ui-url-state-approval.schema.json` |
-| `manifestRef` | census 경로(`path`). census 전체 해시 결속은 걷었다(DEC-OPS-420) — 승인 경계는 부류의 `selector.recordIds` 다 |
+| `manifestRef` | census 경로(`path`). census 전체 해시 결속은 걷었다 — 승인 경계는 부류의 `selector.recordIds` 다 |
 
-승인은 사람이 고른 기록 ID(`selector.recordIds`)에만 유효하다. 기록 ID는 라우트·키·위험 신호·근거의 해시라 관측이 바뀌면 ID가 바뀌고, 승인 부류가 고정한 기록이 census에서 사라지면 승인 selector가 열리지 않고 별도 승인 계약이 실패한다(DEC-OPS-403 ②). 기록 ID 없이 이름만으로 고른 승인 부류는 열리지 않는다. 종전의 census 전체 해시(`manifestRef.sha256`)는 재생성이 기계적으로 다시 묶을 뿐 사람의 판단이 아니어서 걷었다(DEC-OPS-420).
+승인은 사람이 고른 기록 ID(`selector.recordIds`)에만 유효하다. 기록 ID는 라우트·키·위험 신호·근거의 해시라 관측이 바뀌면 ID가 바뀌고, 승인 부류가 고정한 기록이 census에서 사라지면 승인 selector가 열리지 않고 별도 승인 계약이 실패한다. 기록 ID 없이 이름만으로 고른 승인 부류는 열리지 않는다. 종전의 census 전체 해시(`manifestRef.sha256`)는 재생성이 기계적으로 다시 묶을 뿐 사람의 판단이 아니어서 걷었다.
 승인된 부류도 owner, 실제 검토 일정, 두 승인 축의 reviewer·날짜·비어 있지 않은 evidence가 완결되고
 selector가 현재 census 항목을 정확히 덮을 때만 인정한다. 일정 경과만으로 승인을 폐기하지 않는다.
 새 state item이나 새 route는 기존 이름과 같다는 이유로 변경 검토를 건너뛸 수 없다.
@@ -77,7 +77,7 @@ ADR-0009는 성명·사번·계정명처럼 일반 개인정보를 포함할 수
 | `/search` | `q` |
 | `/admin/community/boards/select-board-list` | `searchCnd`, `searchWrd` |
 
-`/admin/community/[id]`는 2026-09-25 id를 보존해 정본 커뮤니티 상세로 보내는 page-redirect가 되어 binding에서 빠졌다(DEC-OPS-130).
+`/admin/community/[id]`는 2026-09-25 id를 보존해 정본 커뮤니티 상세로 보내는 page-redirect가 되어 binding에서 빠졌다.
 
 같은 키 이름을 쓰더라도 위 route와 producer/consumer 근거에 포함되지 않은 새 경로는 별도 검토 대상이다.
 위 두 검색 route의 serializer에서는 unknown query를 일괄 전달하지 않는다. 다른 route에 남은
