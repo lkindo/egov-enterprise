@@ -2774,7 +2774,7 @@ test('the runner wires the closed Docker environment, one API environment and th
   const runner = readFileSync(join(ROOT, 'scripts/run-isolated-e2e.mjs'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(runner, /const runDocker = boundedVendorDocker\(engines\.dockerIn\(clean\)\);/);
   assert.match(runner, /launchVendorContainer\(engineId, \{ publishPort: port, runDocker, baseEnvironment: clean, requireContainerId: true,/);
-  assert.match(runner, /validateLocalRun\(report, inventory, \{ representativeSpecs: bundle\?\.specs \}\)/);
+  assert.match(runner, /validateLocalRun\(report, inventory, \{ representativeSpecs: runtimeSpecs \?\? bundle\?\.specs \}\)/);
   assert.equal(runner.match(/const apiEnvironment = /g).length, 1, 'MFA 배선 계약이 벤더 분기도 보도록 API 환경은 하나다');
   const account = /E2E_TEST_USER_PASSWORD/g;
   assert.equal(runner.match(account).length, 1, '일반 계정 비밀번호는 시험 실행 환경에만 싣는다');
@@ -2789,7 +2789,7 @@ test('the runner wires the closed Docker environment, one API environment and th
   assert.ok(runner.indexOf('rehearsal = rehearsesAuthorizationContract(root);') > 0
     && runner.indexOf('rehearsal = rehearsesAuthorizationContract(root);') < runner.indexOf("'postgres:17-alpine'"), '리허설 판정이 DB 컨테이너보다 먼저다');
   // 리허설을 돌지 않는 PostgreSQL 생성물도 관리자의 공지·FAQ 권한은 같은 픽스처로 받는다. 일반 계정은 개발 시드에 있어 만들지 않는다.
-  assert.match(runner, /\} else if \(rehearsal === false\) \{\n\s+const \{ TEST_CREDENTIALS \} = await import\('\.\.\/frontend\/e2e\/synthetic-test-credentials\.mjs'\);\n\s+await provisionRepresentativeAccounts\(\{ apiUrl, admin: TEST_CREDENTIALS\.admin,\n/);
+  assert.match(runner, /\} else if \(rehearsal === false\) \{\n\s+const \{ TEST_CREDENTIALS \} = await import\('\.\.\/frontend\/e2e\/synthetic-test-credentials\.mjs'\);\n\s+runtimeAdministratorToken = await provisionRepresentativeAccounts\(\{ apiUrl, admin: TEST_CREDENTIALS\.admin,\n/);
 
   assert.deepEqual(resolveVendorEngine('oracle', undefined, VENDOR_ENGINES).id, 'oracle');
   assert.deepEqual(resolveVendorEngine('oracle', 'oracle19', VENDOR_ENGINES).id, 'oracle19');

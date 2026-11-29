@@ -45,8 +45,16 @@ test('runtime producer rejects missing, failed and stale evidence', (t) => {
   const sourceCommit = 'a'.repeat(40);
   const compositionHash = 'b'.repeat(64);
   const project = { sourceCommit, compositionHash, profile: 'core', layout: 'multi-module', domains: [], database: 'postgresql' };
-  writeFileSync(join(root, 'reusable-base-lock.json'), JSON.stringify({ sourceCommit, profile: 'core', layout: 'multi-module',
-    composition: { database: { vendor: 'postgresql' }, compositionHash, resolvedDomains: [] } }));
+  const lock = { sourceCommit, profile: 'core', layout: 'multi-module',
+    composition: { database: { vendor: 'postgresql' }, compositionHash, resolvedDomains: [] } };
+  const lockPath = join(root, 'reusable-base-lock.json');
+  for (const invalid of [{ ...lock, vendorProjection: { vendor: 'oracle' } },
+    { ...lock, composition: { ...lock.composition, database: { vendor: 'oracle' } } }]) {
+    writeFileSync(lockPath, JSON.stringify(invalid));
+    assert.throws(() => verifyReusableRuntime({ artifact: root, mode: 'core', run: () => assert.fail('invalid database ran') }),
+      /requires the exact PostgreSQL core\/multi-module composition/);
+  }
+  writeFileSync(lockPath, JSON.stringify(lock));
   const receipt = { schemaVersion: 1, result: 'passed', scenario: 'core', runtime: 'owned-disposable-postgresql-17',
     runId: 'a'.repeat(24), project, testsPassed: 2, tests: runtimeTestCases('core'),
     excludedMail: { apiControl: 200, webControl: 200, api: 403, route: 404 } };

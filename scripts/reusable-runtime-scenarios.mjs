@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { assertLoopbackUrl } from './e2e-isolation.mjs';
+import { assertLoopbackUrl, isNativePostgresArtifact } from './e2e-isolation.mjs';
 
 const definitions = {
   core: { profile: 'core', layout: 'multi-module', domains: [], tests: [
@@ -21,8 +21,8 @@ export function reusableRuntimeProject(root, mode) {
   const { profile, layout, domains } = reusableRuntimePlan(mode);
   const lock = JSON.parse(readFileSync(resolve(root, 'reusable-base-lock.json'), 'utf8'));
   const composition = lock.composition;
-  if (lock.profile !== profile || lock.layout !== layout || lock.vendorProjection
-      || composition?.database?.vendor !== 'postgresql' || !/^[a-f0-9]{40}$/.test(lock.sourceCommit ?? '')
+  if (lock.profile !== profile || lock.layout !== layout || !isNativePostgresArtifact(lock)
+      || !/^[a-f0-9]{40}$/.test(lock.sourceCommit ?? '')
       || !/^[a-f0-9]{64}$/.test(composition?.compositionHash ?? '')
       || !Array.isArray(composition?.resolvedDomains) || JSON.stringify(composition.resolvedDomains) !== JSON.stringify(domains)) {
     throw new Error(`runtime ${mode} requires the exact PostgreSQL ${profile}/${layout} composition`);
