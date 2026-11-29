@@ -1375,6 +1375,7 @@ export function validateBoundaryCensus(census) {
  * 타입·타입 주석 변수·함수 인자 타입, 또는 타입 주석 없는 변수의 그런 쓰임)를 찾아, 그 타입의 필드가 생성
  * 응답 타입에 모두 있는지 본다(배열 원소·중첩 객체까지). 없는 필드는 예외 목록 없이 전부 위반이다 —
  * 클라이언트가 계산해 붙이는 값은 응답 타입이 아니라 별도 타입으로 둔다.
+ * 이름 목록으로 막는 화면 정직성 계약(honest-affordance-contract)은 타입이 없는 경로의 읽기를 잡으므로 이 검사와 함께 둔다.
  */
 function responseShapeProgram(repoRoot) {
   const frontendRoot = join(repoRoot, 'frontend');

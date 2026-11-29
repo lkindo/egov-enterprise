@@ -757,7 +757,7 @@ public record MappingSpec(
                 + " ① 종전 default 는 원천 NULL 도 대체값으로 바꿨지만 이제 NULL 은 NULL 로 남습니다."
                 + " 종전처럼 바꾸려면 nullAs: fallback 을 함께 선언하십시오."
                 + " ② 적용 순서가 codemap → transform 에서 transform → codemap 으로 바뀌어,"
-                + " transform 결과로 코드를 찾고 codemap 결과에는 transform 이 적용되지 않습니다(DEC-OPS-309).";
+                + " transform 결과로 코드를 찾고 codemap 결과에는 transform 이 적용되지 않습니다.";
         public static final String NON_TEXT_CODE = "codemap 의 표준 코드(values 의 값)와 fallback 은 따옴표로 감싼 문자열이어야 합니다"
                 + " — yes·true·01 같은 값이 boolean·숫자로 읽혀 바뀌는 것을 막습니다."
                 + " 레거시 코드(values 의 키)는 적은 그대로 읽습니다.";

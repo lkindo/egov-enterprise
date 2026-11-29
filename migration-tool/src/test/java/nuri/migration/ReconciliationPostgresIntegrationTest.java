@@ -656,7 +656,7 @@ class ReconciliationPostgresIntegrationTest {
                 approvalTable(headless.src("legacy_atrz"), headless.tgt("tb_ifml_atrz_info"), "task"),
                 approvalTable(headless.src("legacy_hstry"), headless.tgt("tb_ifml_atrz_hstry"), "task")));
         assertThat(absent.errors()).containsExactly(headless.tgt("tb_ifml_atrz_info") + ".task_se_cd: 공통코드"
-                + " 그룹(COM075)이 대상에 없습니다(CODE_GROUP_ABSENT) — 참조 데이터(DEC-OPS-262)를 먼저 넣으세요");
+                + " 그룹(COM075)이 대상에 없습니다(CODE_GROUP_ABSENT) — 참조 데이터를 먼저 넣으세요");
         assertThat(absent.groupAbsent(headless.tgt("tb_ifml_atrz_hstry"), "task_se_cd")).isTrue();
     }
 

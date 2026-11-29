@@ -47,7 +47,7 @@ const PREDICATE_DISPLAY: ReadonlyArray<{ route: string; bulk: readonly string[];
 const MANUAL_ENTRY_EXEMPLARS: readonly string[] = ['/admin/survey/polls', '/admin/survey/polls/manage', '/admin/system/comments'];
 
 describe('화면별 권한 표 모델 — 실제 화면 목록과의 정합', () => {
-  it('슬롯 노출 술어가 더한 표시 권한은 그 밖의 기능 칸에 들고, 일괄 대상은 진입·타인 자료 권한을 뺀 것이다(DEC-OPS-284)', () => {
+  it('슬롯 노출 술어가 더한 표시 권한은 그 밖의 기능 칸에 들고, 일괄 대상은 진입·타인 자료 권한을 뺀 것이다', () => {
     const present = PREDICATE_DISPLAY.filter(({ route }) => pageInProjection(route));
     expect(present.some(({ route }) => route === '/'), '업무 홈은 모든 구성에 있다').toBe(true);
     const navigation = present.map(({ route }, index) => ({ code: `P${index}`, name: route, parentCode: null, route, useYn: 'Y' as const }));

@@ -131,7 +131,7 @@ public final class CodeSetPrecheck {
             if (state == null || !state.headerPresent()) {
                 if (validate) {
                     errors.add(label + ": 공통코드 그룹(" + binding.group() + ")이 대상에 없습니다(CODE_GROUP_ABSENT)"
-                            + " — 참조 데이터(DEC-OPS-262)를 먼저 넣으세요");
+                            + " — 참조 데이터를 먼저 넣으세요");
                 } else {
                     groupAbsent.add(new ColumnKey(bound.table(), column.target()));
                 }

@@ -128,7 +128,7 @@ describe('GroupMemberAddDialog — 구성원 추가', () => {
     expect(second.dialog.queryByRole('button', { name: /명 추가$/ })).not.toBeInTheDocument();
   });
 
-  it('고른 사람이 있으면 Esc·추가 취소로 닫을 때 확인하고, 고른 사람이 없으면 묻지 않는다(DEC-OPS-188)', async () => {
+  it('고른 사람이 있으면 Esc·추가 취소로 닫을 때 확인하고, 고른 사람이 없으면 묻지 않는다', async () => {
     const { dialog, onClose } = renderDialog();
     await userEvent.click(dialog.getByRole('button', { name: '추가 취소' }));
     expect(mocks.confirm).not.toHaveBeenCalled();

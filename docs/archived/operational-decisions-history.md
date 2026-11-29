@@ -36,43 +36,11 @@
 |---|---|---|---|---|---|---|
 | DEC-OPS-013 | accepted | 단독 운영 기간 IA 프로그램의 세 owner 역할(Product·IA·Security/Privacy)을 저장소 소유자 lkindo 로 지명하고 승인 채널을 저장소 PR 리뷰로 기록한다. G1 decision workshop 날짜는 보류한다 — 따라서 T0 는 미성립이고 T0 기준 SLA 도 시작되지 않는다. | owner 미지명 상태로는 IA §13 의 blocked-input 행들이 영구히 열리지 않는데, 단독 운영에서 실존하는 결정권자는 저장소 소유자뿐이다. 반면 G1 날짜는 live DB census(blocked-external)와 연구 참여자 확보가 선행돼야 하므로, 날짜만 잡아 SLA 위반 상태를 만드는 대신 선행조건 해소 시점에 별도 결정으로 잡는다. 이 지명은 역할 기록이지 기관/critical role 입력·로그 URL 분류 승인·G0/G1 통과가 아니다. | [IA §13](../01-product/information-architecture.md#13-open-input와-reviewby) | 2026-08-23 | - |
 
-## DEC-OPS-016
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-016 | accepted | 백엔드 헌법 제6조에 binary/stream 예외 3항을 제한적으로 신설한다(①Content-Disposition attachment ②명시적 produces/응답시점 Content-Type ③ResponseContractLinter binary census 등재의 동시 충족, 목록 밖 신설·stale 행 양방향 red). 1호 적용: FileApiController#downloadFile 동결분 정합 + LoginLogApiController#exportLoginLogs 전체 결과 xlsx export 신설. | 사용자 위임(2026-08-23 — "의사결정 필요 시 권고안으로 무조건 진행" 지시)에 따른 D4 집행이다. GAP-API-001 이 기록해 온 예외 부재(정당한 binary 가 조항 없이 동결로만 통과)를 익명 개수 동결 대신 파일명·핸들러 단위 exact census 로 강화하며 닫았고, red 실측을 동반했다. JSON 표현 가능한 응답의 예외 우회는 조문으로 금지된다. | [백엔드 헌법 제6조](../../.agent/knowledge/backend-api-constitution/artifacts/constitution.md), [ResponseContractLinterTest](../../api-server/src/test/java/nuri/api/harness/ResponseContractLinterTest.java) | 2026-08-23 | - |
-
-## DEC-OPS-023
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-023 | accepted | W3(A1 이행 웨이브) 종료와 함께 두 가지 규칙을 확정한다. ① **도달 불가 화면은 archetype 이행 대상이 아니다** — [next.config](../../frontend/next.config.ts) 가 리다이렉트해 클라이언트가 렌더되지 않는 `/admin/security/login-policy`·`/cop/sms/selectSmsList` 는 이행하지 않고, 채택 census 의 "미이행" 잔량으로 남긴다. ② **관리자 표시 판정은 라우트 게이트와 같은 역할 집합을 쓴다** — [lib/auth/administrative-role (당시 소스)](https://github.com/lkindo/egov-enterprise/blob/e0066946cb55c2135d9df3a66baa739f6ba8211b/frontend/src/lib/auth/administrative-role.ts) 을 SSOT 로 두고 `proxy.ts` 의 `/admin` 게이트 집합과 parity 를 계약으로 고정한다. W3 결과는 셸 경유 40 · 직접 조립 4이며 남은 4건은 A5 스펙 계약 1 · 도달 불가 alias 2 · 공유 컴포넌트 1로 전부 대상이 아니다. | ① 도달 불가 화면을 이행하면 사용자에게 보이는 변화가 0인데 채택 수치만 올라 census 가 진척을 과장한다(H2 의 신호 은폐와 같은 방향의 왜곡이다). 실측으로 login-policy 를 이행했다가 되돌린 뒤 이 규칙을 세웠다. ② `/auth/me` 의 `role` 은 사용자 등급이 아니라 authority id 원문(`ROLE_ADMIN`)인데 화면이 `role === 'ADMIN'` 하나만 보면 **권한 있는 관리자에게 기능이 사라진다**. 게시판 마스터의 생성 마법사 진입이 정확히 그렇게 죽어 있었고, 같은 동작을 중복 제공하던 하단 마케팅 배너가 그 결함을 가리다가 배너 제거와 함께 e2e(CI run 32832181327)로 드러났다. 라우트는 열어 주는데 화면만 숨기는 비대칭은 조용히 죽는 결함이라 계약으로 막는다. 표시 판정일 뿐 인가가 아니므로 서버 권한은 넓어지지 않는다(H3). | [카탈로그 §6·§7](../02-architecture/work-screen-grammar-catalog.md), [A1 census](../../frontend/src/__tests__/work-list-adoption-census.test.ts), [관리자 판정 SSOT (당시 소스)](https://github.com/lkindo/egov-enterprise/blob/e0066946cb55c2135d9df3a66baa739f6ba8211b/frontend/src/lib/auth/administrative-role.ts), [parity 계약](../../frontend/src/__tests__/administrative-role-parity.test.ts) | 2026-08-25 | - |
-
-## DEC-OPS-028
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-028 | accepted | 생성 Zod 계약에서 **응답(response) 방향의 non-required 필드는 `null` 을 허용**한다(`.optional().nullable()`). 요청(request) 방향과 required 필드는 그대로 엄격하게 둔다. 문서에 `nullable: true` 가 명시된 필드는 종전대로 `.nullable()` 이다. | 세 실측이 겹쳐 **정상 응답이 런타임에 throw** 되고 있었다. ① springdoc 은 Java DTO 에서 nullability 를 추론하지 않아 `@Schema(nullable = true)` 를 손으로 달지 않으면 문서에 표시가 남지 않는다 — 즉 문서의 nullable 부재는 "null 이 아니다" 라는 보장이 아니라 "말하지 않았다" 이다. ② 이 저장소에는 전역 Jackson null 생략 설정이 없어(`ApiResponse` 의 특정 필드에만 `@JsonInclude(NON_NULL)`) NULL 허용 컬럼의 값이 응답 JSON 에 `null` 로 그대로 실린다. ③ zod `.optional()` 은 undefined 만 허용하고 null 을 거부한다. 2026-09-01 CI e2e 에서 권한 관리·주소록·알림·부서업무 화면이 SSR 단계에서 동시에 죽었다(3개 샤드 전부 red, 서버 로그 `생성 API 응답이 OpenAPI 계약과 일치하지 않습니다`). 따라서 이 변경은 계약 완화가 아니라 **거짓 red 의 제거**다. 대안으로 검토한 전역 `NON_NULL` 은 응답 형태 자체를 바꿔(`{"a":null}` → `{}`) 기존 소비자와 d018b7bc0 이 추가한 런타임 nullability 계약에 영향이 커 채택하지 않았고, DTO 별 `@Schema(nullable = true)` 전수 표기는 대상이 광범위해 누락이 계속 재발한다. 서버가 실수로 null 을 보내는 진짜 결함은 백엔드 쪽 `OpenApiDocumentationTest` 의 nullability 검증이 담당한다. | [codegen-zod](../../.agent/scripts/codegen-zod.js), [generated-zod](../../frontend/src/types/generated-zod.ts), [OpenApiDocumentationTest](../../api-server/src/test/java/nuri/openapi/OpenApiDocumentationTest.java) | 2026-09-01 | - |
-
-## DEC-OPS-032
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-032 | accepted | 사용자 관리 화면(`/admin/user/manage`)의 상세 패널에 **관리자 비밀번호 초기화**를 붙인다(감사 3순위). 관리자가 새 비밀번호(8~20자, 백엔드 `AdminPasswordChangeRequest` 와 같은 한계)와 확인을 입력해 `PATCH /admin/system/users/{userId}/password` 를 부르고, 시스템은 새 비밀번호를 전달하지 않으며 화면이 "사용자에게 직접 안전한 경로로 알려 주세요" 라고 말한다. 로그인 화면에 비밀번호 찾기는 두지 않는다(엔터프라이즈 정책 유지). | 사용자 지시(2026-09-05 "모두 순서대로 진행")와 결정 위임(2026-08-23)에 따른 집행이다. 감사 실측: 초기화 API 와 프런트 서비스 메서드(`userAdminService.updatePassword`)는 있었지만 호출부가 0건이었고 로그인 화면에도 찾기 경로가 없어, 비밀번호를 잊은 사용자는 DB 직접 조작 말고는 길이 없었다(P1). 임시 비밀번호를 시스템이 생성·표시·메일 전송하는 대안은 전달 채널(메일 발신 설정 유무)과 노출 위험을 제품이 아직 정하지 않아 택하지 않았다 — 관리자가 정해 직접 전달하는 최소 흐름이 현재 제품 경계 안에서 정직하다. 폼은 프로젝트 표준(`useManualFormValidation` + 생성 zod 확장, 동기 제출 잠금, 서버 필드 오류 매핑·입력 보존)을 따르고 폼 검증 census 에 compliant 로 등록했다. | [AdminPasswordResetForm](../../frontend/src/components/admin/user/AdminPasswordResetForm.tsx), [UserOrgHubClient](../../frontend/src/app/admin/user/UserOrgHubClient.tsx), [UserApiController#updatePasswordByAdmin](../../api-server/src/main/java/nuri/api/controller/UserApiController.java) | 2026-09-05 | - |
-
-## DEC-OPS-037
-
-[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-037)
-
 ## DEC-OPS-040
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
 |---|---|---|---|---|---|---|
 | DEC-OPS-040 | accepted | 2026-09-05 감사가 남긴 disposition overlay 제안 11건을 owner 승인으로 확정한다(사용자 위임 2026-09-06 — "승인이 필요한 항목은 권고안을 수용"). ① `/admin/system/ism` → `/approvals` page-redirect 이행(IsmClient·테스트 삭제, DEC-OPS-039 제안 확정) ② `/admin/community`·`/admin/community/boards` → `/admin/help?tab=COMMUNITY` page-redirect(둘 다 같은 KnowledgeHubClient COMMUNITY 탭을 다른 주소로 중복 렌더) ③ `/admin/system/monitoring` → `/admin/system/monitoring/hub` page-redirect(같은 MonitoringHubClient 중복, config redirect 목적지가 이미 허브) ④ `/admin/system/layout` demo-isolated — demo pack `removePaths` 편입(localStorage 전용 개인 설정, DEC-OPS-038 ④) ⑤ 이미 config redirect 로 통합돼 있던 `/admin/observability`·`/admin/security/audit`·`/admin/system/audit`·`/admin/user/login-policy` 와 DEC-OPS-034 의 `/admin/community/boards/write`·`[id]` 는 승인 레코드만 남긴다. 승인 4축(domain·productIa·securityPrivacy·accessibility)의 reviewer 는 `lkindo (사용자 위임 2026-09-06 · DEC-OPS-040)` 이며, 메뉴 행과 DB 는 손대지 않는다(별칭이 리다이렉트로 흡수). | ADR-0007 §Decision 4 는 route 별 개별 승인을 owner PR 리뷰로 두는데 단독 운영에서 실존 결정권자는 저장소 소유자뿐이고(DEC-OPS-013), 사용자가 2026-09-06 그 승인을 Claude 권고안 수용으로 위임했다. 리다이렉트 이행은 DEC-OPS-034 선례(page-redirect, 물리 삭제 없음)를 따랐다. 게이트 갱신: capabilities alias 19→23, URL-state pageRedirects 7→11, A1 adopters 40→39, status-color BASELINE 521→512, 폼 검증 census −1(IsmClient), overlay manifest sha 재결속, e2e 18 은 별칭 도달 검증으로 축소(결재 완주는 11 이 담당). | [overlay](../../config/ui-navigation-disposition-proposal.json), [capabilities census](../../config/ui-route-capabilities.json), [ISM redirect](../../frontend/src/app/admin/system/ism/page.tsx), [community redirect](../../frontend/src/app/admin/community/page.tsx), [monitoring redirect](../../frontend/src/app/admin/system/monitoring/page.tsx), [reusable-base manifest](https://github.com/lkindo/egov-enterprise/blob/52527499a62d/config/reusable-base-profiles.json) | 2026-09-06 | DEC-OPS-039 의 overlay 제안(proposed)을 승인으로 종료 |
-
-## DEC-OPS-045
-
-[종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-045)
 
 ## DEC-OPS-079
 
@@ -110,12 +78,6 @@
 |---|---|---|---|---|---|---|
 | DEC-OPS-104 | accepted | **이관 도구 뮤테이션을 전용 잡으로 분리한다.** `mutation-scope`(제품 8 스코프)와 `mutation-scope-migration`(이관 2)으로 가르고, 후자는 `change-scope` 의 새 좁힘 출력 `mutation-migration-tool` 이 true 일 때만 돈다 — 그 출력은 `mutation` 의 **부분집합**이다. required check 하나가 소스 잡을 여럿 갖도록 매니페스트·검증기·게이트 레지스트리를 일반화하고, 집계는 소스마다 같은 판정기를 한 번씩 돌린다(판정기 자체는 불변). | 실측: 73.4분 CI 에서 임계 경로가 backend-scope 25.2분 → migration-validate-verify 48.0분이었고 나머지 잡은 전부 36.4분에 끝났다. #678·#680 은 `migration-tool` 을 건드리지 않았는데 그 비용을 냈다. ⚠ 스텝 단위 조건은 쓸 수 없다 — 집계 소스 스텝의 step-level if 는 검증기가 이미 금지한다("잡은 초록인데 작업은 건너뜀"). 그래서 조건은 잡 단위이고, 새 잡도 집계 소스로 등록해 `STRICT_MUTATION`·needs·checkout·조건까지 같은 엄격도로 검사받는다. 일반화에서는 빈 소스 배열·결과 스텝 이름 중복·소스 잡 중복을 명시적으로 거부하고, 레지스트리는 스코프 10개를 한 곳에 유지한 채 항목마다 소유 잡을 태그해 두 잡을 union 으로 대조한다. red 증명 9종(권한·조건·STRICT_MUTATION·잡 부재·빈 배열·중복·소유 잡 위조·타임아웃 양방향·fail-fast). | [CI 워크플로](../../.github/workflows/ci.yml), [required-check 매니페스트](../../.github/required-checks.json), [매니페스트 검증기](../../scripts/required-checks-contract.mjs), [게이트 레지스트리](../../config/governance/gates.json) | 2026-09-16 | - |
 
-## DEC-OPS-128
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-128 | accepted | **결정 대기 3건을 닫는다.** ① PD-AUTH-001: 로그인 API 응답 본문의 `accessToken` 을 유지한다. ② PD-NOTE-003: 읽은 알림 보존은 6개월로 정하고 `read-months` 기본값을 6 으로 둔다. 자동 파기 스위치는 기본 꺼짐이다. ③ PD-STORAGE-001: 원본은 삭제된 게시글과 첨부를 파기하지 않으며, 보존·파기 정책은 기관 채택 통제 `attachment-operations` 에서 정한다. | 사용자 위임(2026-09-24 "가장 효율적인 상황으로")이다. ① 화면 중계(BFF)가 이미 토큰을 걸러 HttpOnly 쿠키로만 심으므로 브라우저 스크립트에 닿지 않는다. 본문 토큰은 중계 서버와 E2E·부하·ZAP 같은 비브라우저 소비자가 쓰며, 없애면 이들을 모두 바꿔야 하는데 보안 이득이 거의 없다. ② 문서가 권고해 온 값이다. 켜면 배포 환경의 데이터를 지우므로 운영자가 스위치 하나로 켠다. ③ 복구 창·감사 의무·용량은 기관마다 다르고, DEC-OPS-111 이 첨부 운영 증거를 같은 통제로 옮겼다. | [BFF 응답 계약](../../frontend/src/lib/auth/auth-bff-contract.ts), [알림 보존](../04-operations/log-retention-policy.md), [기관 채택 통제](../03-guides/governance-review-lifecycle.md) | 2026-09-24 | PD-AUTH-001·PD-NOTE-003·PD-STORAGE-001 종료 |
-
 ## DEC-OPS-129
 
 [종료된 결정의 원문](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-129)
@@ -132,41 +94,11 @@
 |---|---|---|---|---|---|---|
 | DEC-OPS-134 | accepted | **메일·반출·첨부·댓글의 노출 경계를 좁힌다(DIP B1a).** ① 메일 이력의 사용자 수신자는 이름으로 남기고 해석된 주소는 저장·응답하지 않는다. 결재 알림 메일 이벤트도 이름을 싣는다. ② 본문은 발신자 본인 응답에만 싣고 `MAIL_READ_ALL` 관리자에게도 싣지 않는다. ③ 메일은 평문으로 보내고 첨부 지정은 400 이다. ④ CSV 반출은 수식 시작 글자(`= + - @` 탭·CR)로 시작하는 문자열 셀 앞에 `'` 를 붙이고 파일명 날짜를 한국 날짜로 쓴다. ⑤ 논리 삭제된 게시글·게시판의 첨부는 공유 근거가 되지 않는다(작성자 소유 근거는 유지). ⑥ 댓글 수정·삭제도 등록과 같은 게시글 접근 가드를 지난다. | 사용자 위임(2026-09-25)이다. 관리자가 API 로 타인 메일 본문과 수신 주소를 읽을 수 있었고, 첨부는 이력에만 남아 성공처럼 보이는 실패였으며, 회원 전용 게시판에서 탈퇴한 사람이 읽지 못하는 글의 댓글을 고칠 수 있었다. 기존 이력의 주소는 소급해 바꾸지 않는다. 첨부 발송 구현과 문자 이력의 번호 저장은 범위 밖이다. | [MailService](../../business-app/src/main/java/nuri/business/service/mail/MailService.java), [CSV 반출](../../frontend/src/app/components/ui/data-export-excel.tsx), [첨부 판정](../../business-core/src/main/java/nuri/business/service/file/JdbcAttachmentReferenceResolver.java), [댓글 API](../../api-server/src/main/java/nuri/api/controller/business/comment/CommentApiController.java) | 2026-09-25 | GAP-DOMAIN-001 ①② |
 
-## DEC-OPS-146
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-146 | accepted | **생성 응답을 손으로 쓴 타입으로 다룰 때 서버가 보내지 않는 필드를 선언하지 못하게 한다(DIP V10).** 생성 경계 census 의 `--check` 와 운영 계약에 타입 검사기 기반 응답 모양 검사를 더한다. 생성 실행기 호출마다 결과를 다루는 타입(캐스트·선언된 반환 타입·타입 주석 변수·함수 인자, 타입 주석 없는 변수의 그런 쓰임)과, 받은 응답을 다시 캐스팅하는 곳의 필드가 생성 응답 타입에 있어야 한다(배열·페이지·중첩 포함). 예외 목록은 없고 결과가 any/unknown 인 호출도 red 다. 같은 변경에서 위반 14곳(지식 게시글·주소록·메뉴·사용자·도움말·프로그램 타입의 서버에 없는 필드와 화면의 폴백 읽기)을 걷었다. | 사용자 위임(2026-09-25). 선택 필드는 대입 호환이라 tsc 가 막지 않아, 서버가 보내지 않는 필드를 화면이 읽어도 초록이었다(DEC-OPS-140). 새 게이트 대신 요청 경계만 보던 census 를 넓혔다. 이름 목록으로 막는 정직성 계약(DEC-OPS-140 ⑤)은 타입이 없는 경로의 읽기를 잡으므로 남긴다. DOM·요청 본문 캐스트는 응답 경로가 아니라 보지 않는다. red 증명: 지식 게시글 타입에 필드 하나를 되돌리면 두 호출이 red, 픽스처 4종 red·대조군 green. | [census](../../scripts/generated-boundary-census.mjs), [계약](../../scripts/generated-boundary-census.test.mjs) | 2026-09-26 | - |
-
 ## DEC-OPS-178
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
 |---|---|---|---|---|---|---|
 | DEC-OPS-178 | accepted | **승인된 후속 3건을 적용한다(2026-09-27 사용자 승인).** ① V2_111 이 폐기된 게시글 비밀번호(`tb_bbs_item.pswd`)의 값만 NULL 로 비운다. 행과 다른 컬럼은 그대로이고 컬럼은 남긴다. ② main CI 는 커밋마다 자기 동시성 그룹(`ci-main-<sha>`)에서 취소 없이 끝까지 돈다. main 밖의 ref 는 종전대로 앞 실행을 취소한다. ③ `npm run merge:main` 이 main 을 `--no-commit` 으로 합치고, 공용 메모리 표의 충돌을 행 단위로 합치며, 양쪽이 입력을 바꾼 생성물을 다시 만들어 stage 한다. 같은 ID 충돌과 그 밖의 충돌은 멈추고 사람에게 넘긴다. | ① 2026-09-27 OCI 읽기: 378건 중 199건, 값은 모두 '1' 이다. 확인 경로 없는 평문이 남아 있었다(GAP-BOARD-001). ② 취소만 끄면 같은 그룹의 대기 실행이 다음 실행으로 교체되어 그 커밋의 코드가 어떤 main 실행에서도 검사되지 않는다(GAP-CI-001). ③ 연속 작업의 시간 분석에서 main 최신화 뒤 손으로 한 재생성이 반복 비용이었다(DEC-OPS-177). red 증명: 마이그레이션 검증, 동시성 변형 5종, 스크립트 변형 9종. | [V2_111](../../api-server/src/main/resources/db/migration/V2_111__clear_retired_post_password.sql), [CI 워크플로](../../.github/workflows/ci.yml), [스크립트](../../scripts/merge-main-regenerate.mjs) | 2026-09-27 | GAP-BOARD-001·GAP-CI-001 종료 |
-
-## DEC-OPS-179
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-179 | accepted | **로그인 입력은 로그인 ID 로만 해석한다.** 인증 제공자가 입력값을 로그인 ID 로 찾지 못하면 PK·esntlId 로 다시 찾던 폴백 두 줄을 걷는다. 로그인 정책(IP·허용 시간대·접속 제한)과 OTP 조회, 로그인 기록은 이미 입력값을 로그인 ID 로 쓰므로 인증과 정책이 같은 키를 본다. 토큰 subject(esntlId)의 해석은 JpaUserAuthAdapter 가 따로 맡아 바뀌지 않는다. | 2026-09-27 재채점의 검증 단계가 찾았고 코드로 확인했다. 비밀번호를 아는 사용자가 esntlId 를 넣으면 인증은 통과하고 정책 조회는 빈 결과라, 관리자가 건 IP·시간대·접속 제한과 OTP 를 피해 갔다. 2026-09-02 에도 같은 코드였다(새로 발견, 퇴행 아님). 입력을 정규화해 정책을 조회하는 대안은 해석 사슬을 두 곳에 두어 다시 어긋날 수 있어 택하지 않았다. esntlId 로그인에 기대는 호출·e2e 는 없다. red 증명: 폴백을 되살리면 esntlId 입력 거부 테스트만 실패한다. | [EgovAuthenticationProvider](../../business-core/src/main/java/nuri/business/security/iam/EgovAuthenticationProvider.java), [인증 테스트](../../business-core/src/test/java/nuri/business/security/iam/EgovAuthenticationProviderTest.java) | 2026-09-27 | - |
-
-## DEC-OPS-181
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-181 | accepted | **ADR-0025가 승인 밖으로 둔 운영 적용 중 둘을 공유 OCI DB에 집행한다(2026-09-29 사용자 승인).** ① V2_112·114·115를 적용한다 — pg_dump 백업 뒤 앱과 같은 Flyway 12.4.0으로 2.111→2.115, 다음 날 flyway validate가 성공했다(133개 migration 검증, 이력 131행). ② ROLE_ADMIN 그룹에 NOTICE_EDIT·FAQ_EDIT를 배정하고 같은 트랜잭션에 GROUP_GRANT/ADD 이력 2건(`ops:2026-09-29:notice-faq-edit`)을 남긴다. MFA 강제·키 주입, DWORK_*·MFA_RECOVER 배정, 자격 회전, 릴리스 발행, 운영 배포는 여전히 별도 승인이다. | 기본 프로필 dev 스택이 `.env`의 OCI를 보므로 띄우기만 해도 세 마이그레이션이 승인 없이 적용되는 경계였다. 새 앱에서는 두 권한 없이 관리자도 공지·FAQ를 쓸 수 없다. 도입 기관 DB에는 자동 배정하지 않는다(ADR-0025 D06) — 배정 순서와 이력 요구는 기관 채택 authorization 통제에 적었다. | [ADR-0025](../02-architecture/decisions/ADR-0025-enterprise-completeness-and-durable-operations.md), [기관 채택 통제](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입) | 2026-09-29 | - |
-
-## DEC-OPS-182
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-182 | accepted | **재배포가 제한된 Anthropic 스킬 4개(`docx`·`pdf`·`pptx`·`xlsx`, 186파일)를 원본 저장소에서 걷는다(2026-09-30 사용자 승인).** Git 추적과 로컬 사본을 함께 지우고 `.gitignore`로 막는다. 다시 추적되면 `project-composer-source` 계약이 red다. 재사용 생성기의 제외(R0)는 로컬 사본의 유입을 막는 이중 방어로 유지한다. Apache-2.0인 `skill-creator`·`frontend-design`과 나머지 스킬은 그대로다. | 네 스킬의 LICENSE는 "© Anthropic, All rights reserved"이고 공개 저장소의 추적은 그 자체가 배포다. R0는 산출물만 막았다. Claude Code는 같은 기능을 기본 스킬로 가지므로 기능 손실은 다른 도구의 새 clone에 한정된다. Git 이력 재작성(강제 푸시)과 저장소 라이선스 선택은 이 결정에 포함하지 않는다. | [생성 가이드](../03-guides/reusable-base-guide.md), 재평가 §A(`docs/archived/adversarial-reassessment-2026-09-27.md`, 2026-11-23 삭제 — Git 이력에 있다), [재유입 계약](../../scripts/project-composer-source.test.mjs) | 2026-09-30 | - |
-
-## DEC-OPS-188
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-188 | accepted | **폼 모달은 저장하지 않은 입력을 사고로 버리지 않는다.** ① `StandardModal` 이 연 뒤 폼 입력이 있었는지를 직접 보고, Esc·배경·X·취소로 닫을 때 확인한다. 조회 조건(`role="search"`)은 세지 않고, 화면이 이미 `useDirtyCloseGuard` 를 걸었으면 한 번만 묻는다. 원시 Dialog 폼 5곳도 같은 훅을 쓴다. ② 설문 템플릿 삭제는 쓰는 설문이 있으면 건수를 밝혀 409 로 거부하고, 화면은 삭제 전에 확인한다. ③ 사용자 삭제 확인은 결과(로그인 불가·이력 보존)를 말하고, 시스템 관리자 삭제 거부는 다음 행동을 알린다. | 사용자 요청(UI/UX·프로세스 분석 5번). 가드는 9곳만 써서 나머지 약 20개 폼 모달은 Esc 한 번에 입력이 사라졌다. 도달 불가 화면의 모달은 대상이 아니다(DEC-OPS-023 ①). red 증명: 가드를 떼면 모달 계약 테스트가, 409 를 되돌리면 서비스 테스트가 실패한다. | [미저장 가드](../../frontend/src/hooks/useDirtyCloseGuard.ts), [모달](../../frontend/src/app/components/ui/standard-modal.tsx), [SurveyService](../../business-app/src/main/java/nuri/business/service/survey/SurveyService.java) | 2026-10-01 | - |
 
 ## DEC-OPS-224
 
@@ -190,77 +122,17 @@
 |---|---|---|---|---|---|---|
 | DEC-OPS-237 | accepted | **2026-10-07 Dependabot 배치를 한 PR 로 적용한다.** ① #850(프런트 15건, next 16.3.8)·#826(temurin 21 alpine 3.24)·#761(io.freefair.lombok 9.8.0, lombok 1.18.48)과 #849 의 라이브러리 3건을 가져온다. #849 의 Gradle wrapper 9.8.0 은 PIT 플러그인 1.19.0 의 `Configuration.setVisible` 이 `--warning-mode fail` 을 막아 빼고, #849 는 닫는다. 사용자 요청으로 dependabot.yml 이 PIT 수정판 배포 전까지 wrapper 9.8.0 이상을 제안하지 않는다. ② #828 로 gradle/actions 핀을 v6.4.0 commit `3f5f9ada…`(서명 태그 확인)로 올리고 재사용 제품 CI 템플릿도 같은 SHA 로 옮긴다. `cache-provider: basic`·캐시 단일 writer 는 유지하고, v6.4.0 의 새 값 `external` 도 계약이 거부한다. ③ SAST-FP-007 보완 소스 두 개를 재검토 후 재결속한다. | PR 마다 평가와 반박 검증을 거쳤고, CI 실패는 Atlas·액션 핀·SAST 해시 갱신뿐이었다. commons-lang3 3.21.0 은 foundation 경로에만 적용되고 api-server 실행 jar 는 Boot BOM 관리값 3.20.0 이다(dependencyInsight 실측). | [CI 가이드](../03-guides/cicd-pipeline.md), SAST 검토(`docs/archived/sast-findings-review-log.md`, 2026-11-23 삭제 — Git 이력에 있다), [required 계약](../../scripts/required-checks-contract.mjs) | 2026-10-07 | ADR-0022 결정 7의 v6.3.0 commit 지정 부분, dependabot.yml 의 붉은 wrapper PR 유지 방침 |
 
-## DEC-OPS-256
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-256 | accepted | **모듈 선택 고도화 Phase 2 의 결정 여섯 가지를 권고안대로 정한다(설계서 16.1).** ① system·operation 을 나눈다 — system 은 커뮤니티 / 홍보(배너·팝업) / 시연, operation 은 행사 / 포상. 권한 의미는 바꾸지 않고 H3 판정을 먼저 하며, 메뉴 데이터의 공유 DB 적용은 따로 승인받는다. ② 지식 허브 셸은 게시판이 소유하고 도움말·커뮤니티는 탭으로 기여한다. ③ 'core + 설문'·'core + 결재' 시작 구성을 두고 CI 에서 전체 검증한다. ④ 시작 구성을 이름 붙은 기능 목록으로 바꾸고 pack 순위를 걷는다(ADR 로 확정). ⑤ 개인정보처리방침 공개 화면을 core 로 옮긴다(법 해석은 별도 검토). ⑥ 빈 통계 테이블 둘(자료 이용·보고서 통계)은 그대로 둔다. | 2026-10-10 사용자 결정이다. ⑥ 은 같은 날 OCI 읽기에서 두 테이블 모두 0행이고 행을 쓰는 생산 코드가 없었다. Phase 2 와 무관하고 걷어내면 스키마 변경 승인이 필요해, 실제 요구가 생길 때 다시 판단한다. 각 결정의 구현은 해당 단계의 PR 과 DEC 가 기록한다. | [설계 문서](../02-architecture/project-composer-design.md), [생성기 가이드](../03-guides/project-composer-guide.md) | 2026-10-10 | - |
-
-## DEC-OPS-262
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-262 | accepted | **생성물 DB 번들에 선택한 기능 몫의 참조 데이터를 싣는다(Phase 2, 설계서 B5).** ① 생성기가 원본 마이그레이션을 적용한 임시 DB에서 선택하지 않은 기능의 공통코드 그룹을 지우고, 게시판 기능을 고르면 앱이 하드코딩한 게시판 마스터(`R__seed_demo.sql` 의 4행)를 넣는다. 그 뒤 두 표의 데이터만 `R__seed_reference_data.sql` 로 덤프한다(`ON CONFLICT DO NOTHING`). 공통코드 그룹은 core 소유가 기본이고, COM004·COM009 는 게시판, COM075 는 결재 소유다. ② 재적용 검증이 그룹·게시판 마스터 집합을 대조하고 lock 이 `referenceData` 를 남긴다. 번들 파일은 4개에서 5개가 된다. ③ 계약이 코드 그룹 소유 표를 카탈로그와 같은 소유 판정으로 생산 Java 와 대조하고, 게시판 마스터 시드가 다른 표에 쓰지 않는지 본다. 상세 코드는 원본도 시드하지 않는다(PD-DB-003). | 생성물 DB 는 schema-only 기준선이라 원본이 넣은 공통코드 그룹 76개와 게시판 마스터가 모두 빠졌다. 그래서 결재 상신 전에 COM075 그룹을 손으로 만들어야 했고, 지식 허브·업무 홈의 게시판 영역이 비었다. 원본 R__·V 파일은 바꾸지 않는다. 게시판 목록이 읽는 COM004 는 원본·공유 DB 어디에도 없어 GAP-BOARD-002 로 남긴다. core·collaboration 실제 생성과 산출물 검증(스키마 검증 포함)이 통과한다. red 증명 8종. | [선언](../../scripts/reusable-reference-data.mjs), [생성기](../../scripts/generate-reusable-base-db.mjs), [가이드 §3.2](../03-guides/reusable-base-guide.md) | 2026-10-10 | - |
-
-## DEC-OPS-276
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-276 | accepted | **통계 셸의 게시판·설문 탭과 요약 칸을 `stats-panels` 기여로 옮긴다(Phase 2 허브 분해 H4).** ① 슬롯 `stats-panels` 의 배치는 탭(`hub-tab`)·요약 칸(`overview-card`)이다. 탭은 일자별 집계(`series` — 라우트라 링크 슬롯 항목이고 `href`·`{ page: href }` 를 갖는다)와 기능 본문(`body` — `?tab=` 으로 연다)이다. ② 조회는 셸이 `useQueries` 한 번에 소유하고 기여는 조회 키·로더·본문·내보내기를 이름으로만 가리킨다. 새로고침은 꺼진 조회까지 `refetch` 한다. ③ 미수집 판정은 셸 목록과 기여의 `uninstrumented` 의 합이다. 요약 칸 `summary` 는 미수집 축에만 두고 값은 '미수집' 이다. ④ 통계 개요의 쓰지 않는 게시물 조회를 걷는다. ⑤ 기능 탭은 그 화면에 들어갈 수 있는 주체에게, 설문 탭과 누적 게시물 칸은 통계 조회 권한 보유자에게 보인다 — 종전 노출과 같다. | 셸이 마커 35블록으로 게시판·설문 탭을 직접 조립했다. 원본 화면은 같다(게시판·설문 동등성 시험이 기대값 그대로 통과하고, 개요 탭의 조회 하나만 준다). 마커 90/12→55/7, 카탈로그 간선이 그대로라 KPI 불변, 축 3 44·화면 목록 불변, OCI 0행. 사용자 위임(2026-08-23·2026-10-12). | [슬롯 타입](../../frontend/src/extensions/slots.ts), [통계 셸](../../frontend/src/app/admin/stats/IntelligenceHubClient.tsx), [게시판 기여](../../frontend/src/extensions/board/stats-panels.ts) | 2026-10-12 | - |
-
 ## DEC-OPS-283
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
 |---|---|---|---|---|---|---|
 | DEC-OPS-283 | accepted | **재사용 생성물의 일반 테스트를 별도 워크플로로 돌린다(ADR-0027, T2).** ① `reusable-nightly.yml` 이 카탈로그에서 계산한 시작 구성(두 레이아웃)과 서로 다른 단독 폐포(날짜로 번갈아 한 레이아웃)를 기존 진입점으로 생성·산출물 검증한 뒤 시험을 돈다. 지금은 수동 실행만 두고, 예약(06:17 KST)은 첫 녹색 수동 실행 뒤 켠다. ② 레이아웃별 시험 작업(단일 모듈은 test·foundationTest·coreTest·appTest)의 JUnit XML 과 vitest JSON 으로 판정한다. 보고서가 없거나 모집단이 0이거나 명령이 실패하면 실패다. ③ 이관 시험은 가장 큰 시작 구성의 두 레이아웃에서만 돌고 제외는 원장에 둔다. ④ required 가 아니고 비밀 0·읽기 권한·캐시 읽기·동시 10잡이다. 동시성 그룹이 ref 와 무관하게 하나라 겹친 dispatch·예약도 이 예산 안이다(기다리던 실행은 새 실행에 취소된다). 기능 브랜치의 직접 선택 검증도 `--ref` 로 이 워크플로를 쓴다. | 생성물 일반 테스트는 산출물 검증 밖이라 core·collaboration 이 처음에 붉었고(GAP-BASE-002) 직접 선택은 재지 않았다. 단일 모듈의 test 는 api-server 시험만 돌고, 이관 시험을 구성마다 돌리면 잡이 37~40분이다. 지금 계획은 26잡이다. 러너·판정 순증 ≈370줄. 사용자 결정(2026-10-12). | [ADR-0027](../02-architecture/decisions/ADR-0027-ci-reusable-admission-layout-and-nightly.md), [러너](../../scripts/reusable-nightly.mjs), [워크플로](../../.github/workflows/reusable-nightly.yml) | 2026-10-12 | - |
 
-## DEC-OPS-284
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-284 | accepted | **슬롯 노출 술어를 화면 목록의 표시 권한으로 귀속한다(Phase 2 10단계 10a).** ① 기여 항목의 `visibleWhen.permissions` 를 그 항목을 그리는 셸 화면의 표시 권한으로 붙인다. 판독기는 축 3 의 항목 단위 판독기 하나다. ② `stats-panels` 소비자 표를 배치별로 나누고(`hub-tabs` 는 허브별), 슬롯 셸은 놓인 디렉터리가 아니라 그리는 화면에 귀속한다. 배치 미구분 예외를 걷고, 항목이 여러 값에 걸친 기여 파일을 거치는 쓰기·표시만 거부한다. ③ page·always 술어와 레이아웃 셸만 그리는 항목은 붙이지 않는다. 원본에서 화면 0개면 실패하고, 투영본은 그리던 셸·화면이 지워진 증거(원장의 셸, 또는 고아가 된 셸과 지워진 화면)가 있을 때만 기록한다. 읽을 수 없는 술어(가져온 이름·펼침)는 실패한다. ④ 원본 화면 목록에 14건/10화면이 더해진다. 묶음·인가는 그대로다(H3). | 권한 작업대가 기여가 실제로 보이는 권한을 몰랐다 — 메일·문자 행에 ADBK_READ, 협업 허브 두 화면에 NOTE_READ·SCRAP_READ, 통계 셸 다섯 화면에 SURVEY_READ_ALL, 업무 홈에 APPROVAL_READ·BANNER_READ·POPUP_READ 가 없었다. '그 밖의 기능' 일괄 칸이 이제 SURVEY_READ_ALL 을 뺀 여섯을 함께 켜고 끈다(DEPT_READ·USER_READ 와 같은 규칙). red 증명 15종. | [생성기](../../scripts/generate-screen-registry.mjs), [판독기](../../scripts/operation-consumer-census.mjs), [소비자 표](../../scripts/slot-registry.mjs) | 2026-10-12 | GAP-COMPOSE-001 의 술어 귀속 문장, DEC-OPS-268 ③·DEC-OPS-277 ③ 의 화면 목록 미귀속 서술 |
-
-## DEC-OPS-289
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-289 | accepted | **생성기 투영을 매니페스트 v2 의 기능 소유로 옮기고 pack·순위를 걷는다(Phase 2 11단계 C3).** ① 소스·DB 생성기·정밀 점검·하네스 프로필은 시작 구성도 해석된 기능 목록·화면 제외 경로와 v2 기능 소유(기능 목록·지원 파일·시작 구성 기대치)로 투영한다. 마커 블록은 소유 기능으로만 거르고 걷은 수를 lock `frontend.markerBlocks` 에 남긴다. ② 소유 기능이 빠진 공유 테이블은 선언 순서의 첫 선택 소비자가 넘겨받는다. ③ 생성물 `config/modules` 에 구성의 기능 파일·core·활성 구성 하나를 남기고, 무결성 검사가 파일 집합·활성 구성·테이블 소유를 대조한다. ④ 시작 구성도 선택 소스 생존 검사를 받는다. ⑤ pack 축은 옛 소비자(투영 manifest·거버넌스·검토 범위, 도달성 census·라우트 원장)용으로 남긴다(C4·C5). | 29개 구성의 정밀 점검 파일 목록이 B5 기준선과 같다. core 시작 구성은 비화면 13개·리다이렉트 2개를 더 지운다(같은 목록의 직접 선택과 같다). 직접 선택 투영 manifest 의 게이트 순서·RBAC 사유 문구가 바뀐다. 수동 삭제 판정은 기능 파일만 본다. red 증명 10종. | [매니페스트 v2](../../config/modules), [생성기](../../scripts/generate-reusable-base-source.mjs), [무결성](../../scripts/reusable-governance-integrity.mjs), [가이드 §2](../03-guides/reusable-base-guide.md#2-프로필) | 2026-10-13 | DEC-OPS-288 ④의 'C3·B5 전까지 pack 투영' |
-
-## DEC-OPS-290
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-290 | accepted | **횡단 게이트 원장 셋의 pack 태그를 걷고, 남고 빠지는 기대를 기능 소유에서 계산해 시작 구성마다 생성기 계획과 대조한다(Phase 2 11단계 C4).** ① 개인정보 접근·결합·입력 계약 원장에서 `packs` 어휘와 항목 태그 230개를 걷는다. 되살리면 Java 게이트가 모르는 필드로 거부한다. ② node 계약은 항목 소스의 기능 소유(카탈로그 sourceOwner 규칙)로 기대 생존을 계산해 시작 구성 셋과 '협업 + 설문' 합성 구성의 `planJavaRemoval` 과 양방향 대조한다. 합성 구성은 13b 까지 둔다. ③ 생성물의 세 Java 게이트는 투영 기록(`retainsType`·`retainsSource`) 하나로 판정하고 `customDomains` 분기를 걷는다. ④ 시작 구성의 Java 게이트 승인·연쇄는 presets.json 목록과 exact 대조한다(교체도 red). ⑤ 부트스트랩 시드 시험은 pack 제거 경로 대신 기능 화면 경로를 읽는다. | 태그는 소유를 손으로 옮겨 적은 사본이었다. 시작 구성을 저장소에서 모두 대조하므로 생성물 쪽 독립 기대를 저장소 계약으로 옮겨도 신호가 줄지 않는다(H2). api-server 기능 디렉터리 밖 소스 셋(외부인사 컨트롤러·결재 요청 DTO 둘)은 참조로 소유가 정해져 연쇄와 같은 판정이라, 그 신호는 Java 연쇄 exact 목록이 받친다. red 증명 15종. | [원장 계약](../../scripts/pack-tagged-registry.mjs), [개인정보 게이트](../../api-server/src/test/java/nuri/api/harness/PrivacyAccessCensusLinterTest.java), [가이드 §3.6](../03-guides/reusable-base-guide.md#36-제거되는-거버넌스-게이트와-승인) | 2026-10-13 | DEC-OPS-089·090 의 pack 태그 판정, DEC-OPS-289 ⑤ 의 C4 몫 |
-
-## DEC-OPS-291
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-291 | accepted | **관찰자도 기능 소유와 시작 구성으로 판정하고 카탈로그·구성·lock 의 pack 축을 걷는다(Phase 2 11단계 C5).** ① CI 범위 분류는 파일 → 소유 기능 → 그 기능이 남는 시작 구성이고 소유 미상은 전수다. PR 레이아웃은 `presets.json` 의 `ci.pr`(해시 밖)이다. ② 라우트 원장·도달성 census 는 시작 구성의 해석된 구성으로 투영하고, 검토 범위 행은 `requiredDomains` 만 둔다. ③ 생성물 표지는 `presets.json` 의 `active` 다. 권한 생성기·하네스 프로필·원장 계약·무결성 검사는 생성기 투영 구조와 함께 확인해 다르거나 lock 만 있으면 실패하고, 생성물에 v1 manifest 를 남기지 않는다. ④ adoption-review 입력은 `config/modules` 다(없으면 실패). ⑤ 재사용 census 의 pack 순위 검사는 카탈로그의 시작 구성 닫힘 검사가 대신한다. Atlas 는 시작 구성·기능 선언을, 수동 삭제는 지우는 기능의 화면 소유를 쓴다. | 생성기는 C3 부터 pack 을 보지 않는데 관찰자는 pack 으로 판정해 둘이 어긋났다. 라우트 원장에서 core 에 남는다던 화면 13개가 빠져 생성기와 같아졌고, 수동 삭제는 행사만 지워도 행사 화면을 지운다. v1 manifest 는 C7 까지 v2 의 원천이다. red 증명 22종. | [CI 분류기](../../scripts/ci-change-scope.mjs), [생성물 표지](../../scripts/composer-modules.mjs), [라우트 원장](../../scripts/ui-route-capabilities-contract.mjs) | 2026-10-13 | DEC-OPS-282 ②의 레이아웃 표 위치(분류기 상수), DEC-OPS-289 ⑤ 의 C5 몫(관찰자·검토 범위·lock 의 pack 축) |
-
-## DEC-OPS-294
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-294 | accepted | **매니페스트 v2 전환을 마친다 — 기능 소유의 원천은 `config/modules` 하나다(Phase 2 11단계 C7).** ① v1 manifest·생성기 상수(기능 경로·연동·사용자 문장·표시 문구·미배정 권한 안내·게이트·RBAC 표면·공통코드 그룹)·v1→v2 생성 스크립트·임시 동치 계약·`merge:main` 재생성 단계를 걷는다. 기능 파일을 직접 고치고 `modules:check` 가 스키마·파일 사이를 대조한다. ② 권한 투영·계약 사슬을 포함한 모든 소비자가 로더를 읽는다. 원본 스키마 실측은 `core.json` 의 `databaseSnapshot` 이고 재사용 census 는 기능 파일을 검사한다. ③ 생성물 무결성 검사는 카탈로그 출처 해시를 원본 기능 선언 스냅숏에 결속한다. ④ 옛 파일이 되살아나면 로더가 `old ownership declaration remains` 로 멈추고, 운영 계약이 생산 코드의 그 이름 참조를 막는다. | 같은 소유를 두 곳에 적고 생성기로 맞추던 이중 선언을 끝낸다. 카탈로그 본문·해석·투영은 같고 출처 해시와 묶음 근거 문자열만 바뀐다(구성 해시 1회 변경). pack 우산 검사와 읽는 곳 없는 `sourcePolicy` 는 대상과 함께 사라졌다. red 증명 12종. | [로더](../../scripts/composer-modules.mjs), [기능 파일](../../config/modules), [census](../../scripts/reusable-base-census.mjs), [계약](../../scripts/project-composer-source.test.mjs) | 2026-10-13 | DEC-OPS-288 ①의 C7 전까지 v1 에서 생성, DEC-OPS-243 ①·244 ①·264 ① 의 정본 위치(사유 표·표시 문구 모듈·`profiles.<name>.acknowledgedJavaCascade` → 기능 파일의 `requires[].userReason`·`presentation`·presets.json 의 `expected.javaCascade`) |
-
-## DEC-OPS-296
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-296 | accepted | **새 인증 시작 구성은 PR CI 에서 빼고 main 두 레이아웃과 T2 에서만 돈다(U15, Phase 2 CI 2차-a).** ① `presets.json` 의 `ci.pr` 이 `null` 이면 PR 은 그 시작 구성을 생성·검증하지 않고, 그때는 `ci.main` 에 두 레이아웃을 적어야 한다(스키마·분류기 모두). main push·수동 실행은 늘 두 레이아웃이라 `ci.main` 이 하나라도 빠지면 분류가 멈춘다. ② `survey`·`approval` 에 적용한다. 사용자 구성 대표 2잡·기존 세 시작 구성의 PR 레이아웃·required 이름은 그대로다. ③ PR 에서 고른 시작 구성이 모두 PR 제외면 재사용 검증을 고르지 않는다(빈 matrix 를 넘기지 않는다). | 두 구성의 기능은 demo 에 모두 있어 PR 의 demo 가 같은 코드를 생성·검증하고, 생성기 계획(연쇄·게이트·화면·차단)은 PR 의 운영 계약이 대조한다. 구성 고유 회귀는 병합 뒤 main 이 붉은 동안만 보인다(ADR-0027 결정 3 과 같은 수용 위험). PR 러너 증가 0, main 은 재사용 잡 +4. red 증명 6종 — PR 에 뜨거나, main 에서 빠지거나, main 레이아웃 검사·빈 matrix 가드·`ci` 선언·스키마 조건을 걷으면 붉다. | [분류기](../../scripts/ci-change-scope.mjs), [스키마](../../config/modules/_schema.json), [CI 가이드](../03-guides/cicd-pipeline.md#재사용-프로필과-독립-이관-검증) | 2026-10-13 | ADR-0027 결정 2 의 'PR 은 시작 구성마다 한 레이아웃' 중 `ci.pr` 이 null 인 시작 구성 |
-
 ## DEC-OPS-308
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
 |---|---|---|---|---|---|---|
 | DEC-OPS-308 | accepted | **온라인 앱이 암호화하는 컬럼은 이관 도구가 같은 암호문으로 쓰고, 평문·키 부재는 쓰기 전에 막는다(레거시 표준화 L1 A1).** ① 보호 목록(`tb_user_info.user_enrrno` ARIA, `tb_auth_otp_cert.otp_secret_encpt_cn` 이관 불가)과 mapping 의 `encrypt` 가 다르면 검증·적재 시작에서 멈춘다. ② 도구가 eGov ARIA 호환 암호(독자 ARIA-256·키 32자 절단·X.923 변형 채움·ECB·Base64)를 직접 만든다. 실행 의존은 그대로다(DEC-OPS-005). 키는 `MIGRATION_ALGORITHM_KEY` 로만 받고, 없으면 dry-run 도 시작하지 않는다. ③ 문자열만 암호화하고 암호화할 소스는 키로 못 쓴다(GAP-MIG-002). 값마다 되읽기·평문 형태·암호문 형식을 확인하고, 어긋나면 그 chunk 를 쓰지 않고 멈추며(DEC-OPS-309) 테이블·컬럼·행 위치와 고정 사유만 남긴다. ④ 계약 시험이 온라인 변환기·CryptoUtil·암호 설정 원본을 컴파일해 두 암호문이 같고 서로 되읽는지, 목록이 `@Convert` 와 같은지 본다. 시험 의존은 외부 라이브러리(eGov 암호·JPA API·Lombok)뿐이다. PIT `migration-protect` 를 더했다(15개). | 이관 도구에 암호 경로가 없어 주민번호가 평문으로 적재될 수 있었고, 온라인 변환기는 평문을 경고만 하고 읽는다. 사용자 결정 Q1(2026-10-13). 허용된 시험용 프로젝트 의존은 생성 제품 검사·이관 단독 제품을 깨서 쓰지 않았다. red 증명: 평문 차단·키 검사·선언 대조·암호를 되돌리면 새 시험만 붉다. | [보호 목록](../../migration-tool/src/main/java/nuri/migration/protect/ProtectedTargetColumns.java), [호환 계약](../../migration-tool/src/test/java/nuri/migration/protect/OnlineRrnoConverterContractTest.java), [설계](../02-architecture/legacy-migration-tool-design.md#mappingyml-계약) | 2026-10-13 | - |
-
-## DEC-OPS-309
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-309 | accepted | **이관 행 변환 실패를 chunk 단위 fail-closed 로 바꾸고 codemap·date 의미를 엄격히 한다(레거시 표준화 L1 PR-D, Q6 위임 중 행 변환 실패).** ① transform·codemap·type·fkRef·identity·보호 컬럼 중 하나라도 실패한 행이 있으면 그 chunk 는 쓰지 않고 새 keymap 도 버린 뒤 테이블과 run 을 멈춘다. 오류·보고·gate 는 테이블·컬럼·행 순번만 밝히고 재개는 마지막 커밋 checkpoint 다음부터다. 쓰기 단계 오류(SQL 오류 전부·재변환·TARGET_GENERATED 쓰기)는 여전히 행 단위로 격리되고 나머지가 커밋된다(GAP-ETL-001). ② 적용 순서는 transform → codemap → type 이다. codemap 은 `values`·`unmapped`(기본 fail)·`fallback`·`nullAs` 형식이고, NULL 은 `nullAs: fallback` 일 때만 대체값을 받는다(옛 `default` 는 NULL 도 바꿨다). 옛 평면 형식은 이 두 변화를 밝혀 거부하고, 따옴표 없는 표준 코드도 거부한다. 숫자 원천값은 정규화해 찾는다. ③ `type: date` 는 자정이 아닌 시각을 거부하고, 버리려면 `transform: date-truncate` 로 밝힌다. | 종전에는 실패 행만 건너뛰고 나머지를 커밋했고, 미매핑 코드가 통과했으며 `default` 키가 레거시 코드와 겹쳤다. 승인 예외 행 격리(L2 원장)가 없어 모든 행 변환 실패가 fail-closed 다. 구현 digest 가 바뀌어 기존 plan 은 다시 승인한다. 사용자 위임(2026-10-13). | [EtlExecutor](../../migration-tool/src/main/java/nuri/migration/etl/EtlExecutor.java), [CodeTranslator](../../migration-tool/src/main/java/nuri/migration/transform/CodeTranslator.java), [설계](../02-architecture/legacy-migration-tool-design.md) | 2026-10-13 | - |
 
 ## DEC-OPS-311
 
@@ -280,24 +152,6 @@
 |---|---|---|---|---|---|---|
 | DEC-OPS-320 | accepted | **매핑이 다른 소스 표를 단일 키로 조회해 그 컬럼을 옮긴다(ADR-0029 L3d).** ① 표 매핑 `lookups`(별칭·조회 표·where·`key{from,to}`·`exactly_one` 또는 `at_most_one`+`maxMissing`)와 컬럼 `alias.COLUMN` 을 둔다. 쓰는 매핑에는 id 와 순서 키가 필요하다. ② keyset page 마다 같은 읽기 세션에서 키 IN 조회로 짝을 정한다 — 키는 계열과 정규화한 글자로 비교하고(빈 문자열도 키다) CHAR·복합 키는 거부한다. 정확히 같은 글자의 짝이 없는 키는 DB 에 다시 묻는다. 짝 둘 이상·exactly_one 짝 없음·키 형식 밖·DB 비교 의미 차이·maxMissing 초과는 그 chunk 를 쓰지 않고 멈추며 격리하지 않는다. COMMIT 은 조회 키 유일성을 행을 읽기 전에 증명한다. ③ 원장 `via` 확정 행이 조회 컬럼이고 생성기가 만든다. 조회만 하는 표는 소스 단위 완전성을 받고 처분은 덤프해도 `LOOKUP_INPUT` 하나다. ④ 조회 컬럼의 isolate 는 받되 짝 없는 at_most_one 의 NULL 로 난 실패는 `LOOKUP_MISSING` 으로 멈춘다. ⑤ 제어 테이블은 바꾸지 않는다. ⑥ L3b~L3e 를 합친 실행 JSON 은 형식 4 다(형식 1~3 도 읽는다). | 여러 레거시 표를 한 표준 표로 모을 길이 없었다. 순서 키는 MySQL 스트리밍 결과가 열린 동안 조회 문장을 보내지 않으려는 것이다. 사용자 위임(2026-08-23)과 L3 진행 지시(2026-10-14). | [설계서](../02-architecture/legacy-migration-tool-design.md#조회-조인adr-0029-l3d), [LookupResolver](../../migration-tool/src/main/java/nuri/migration/lookup/LookupResolver.java) | 2026-10-15 | DEC-OPS-316 ④ 의 "via 거부", DEC-OPS-318 ⑥ 의 "형식 2"·DEC-OPS-321 ④ 의 "형식 3", DEC-OPS-321 ① 의 조회만 하는 표의 EXPORT_ONLY |
 
-## DEC-OPS-321
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-321 | accepted | **보관 덤프를 COMMIT load 와 같은 원천 읽기 세션에서 쓰고 격리 행의 키를 반출한다(ADR-0029 L3e).** ① mapping-generate 가 원장 ARCHIVE 행을 (소스 표, 보존 기한)마다 `archives` 로 묶고 coverage 가 양방향으로 대조한다. 매핑된 표는 같은 읽기에 보관 컬럼을 더해 읽은 행을 모두(재개 건너뜀·격리 포함) 덤프하고, 덤프만 하는 표는 review `EXPORT_ONLY` 와 정렬 키로 같은 세션 끝에 읽는다. 정렬 키 NULL 행은 어느 표·모드든 읽기 전에 멈춘다(`ORDER_KEY_NULL`). ② COMMIT 에 보관이나 isolate 가 있으면 `--archive-dir`(adoption-execute `archiveDir`)가 필요하다. 절대 경로·링크 없음·승인 산출물 디렉터리와 Git 작업 트리 밖이어야 한다(`.git` 판정은 휴리스틱). dry-run 은 파일 없이 센다. ③ nonce 머리를 둔 JSON Lines 를 실행마다 새로 쓰고(덮어쓰기 거부·0600·실패한 표의 파일 삭제) 이전 파일은 지우지 않는다. 옮길 때마다 STARTED 증거를 다시 쓰고 강제 종료로 남은 임시 파일은 다음 load 가 막는다. ④ verify 는 덤프 행 수 = 조회 수, 격리 키 반출 = 격리 수를 보고, 실행 JSON 형식 3 은 파일 이름·행 수·SHA-256·보존 기한·개인정보 모양 수와 keymap 보존 의무만 싣는다. ⑤ U2 는 사용자 결정 (a)다 — 주민등록번호 모양 값은 덤프에 그대로 두고 보관·정렬 키 컬럼별 수만 보고하며, ARCHIVE 행은 정렬 키까지 덮는 `archive.personalData: acknowledged` 가 있어야 한다. | 원장 ARCHIVE 행을 실행할 길이 없었고, 격리한 행은 값·키가 어디에도 남지 않았다. | [설계서](../02-architecture/legacy-migration-tool-design.md#보관-덤프), [보관 실행](../../migration-tool/src/main/java/nuri/migration/archive/ArchiveRun.java), [복구 런북](../04-operations/migration-recovery-runbook.md) | 2026-10-15 | - |
-
-## DEC-OPS-322
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-322 | accepted | **isolate 가 `LENGTH_EXCEEDED`·`PRECISION_EXCEEDED` 를 승인한 컬럼은 선언 길이·자릿수 정적 판정을 행 가드로 옮긴다(ADR-0029 L3e, 위임 결정).** ① 그 코드를 승인한 컬럼은 문자·정확한 수 값의 선언 길이 판정(`LENGTH_EXCEEDED`)과 정확한 수 값의 정밀도 판정(`PRECISION_EXCEEDED`)을 plan·load 의 표준 검증 대신 값 한계 가드가 행마다 본다(물리 컬럼·표준 도메인 모두). 상한 안이면 격리하고 넘으면 멈춘다(fail-closed). ② 그 코드를 승인하지 않은 컬럼과 가드가 길이를 재지 않는 값(UUID·날짜)은 정적 판정을 그대로 받고, 값 종류 호환은 늘 정적이다. | 승인한 길이·자릿수 예외가 정적 판정에 먼저 막혀 실행될 수 없었다(DEC-OPS-318 ④ 의 미결). | [설계서](../02-architecture/legacy-migration-tool-design.md#예외-행-격리), [표준 검증](../../migration-tool/src/main/java/nuri/migration/validate/TargetStandardValidator.java) | 2026-10-15 | DEC-OPS-307 의 선언 길이·자릿수 정적 판정 가운데 그 코드를 승인한 isolate 컬럼, DEC-OPS-318 ④ 의 '선언 길이·자릿수의 정적 판정은 isolate 컬럼에도 그대로다(…미결)' 가운데 그 코드를 승인한 컬럼 |
-
-## DEC-OPS-323
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-323 | accepted | **Oracle Free 원천으로 표준화 이관을 리허설하고 드러난 결함 셋을 고친다(ADR-0029 L4-B).** ① 새 IT 가 한글 코멘트와 더러운 값이 든 합성 표로 profile→term-suggest→원장 확정→mapping-generate→plan·review·validate→공개 DRY_RUN 을 지나고, 공개 COMMIT 은 `UNVERIFIED` 로 막히며, 엔진 COMMIT·verify 가 격리 3행·시퀀스 재설정까지 맞춘다. ② R1: `TIMESTAMP(n)` 이 드라이버 고유 클래스로 오면 드라이버의 지역 일시를 `Timestamp` 로 바꾸고, JVM 시간대에 없는 시각(일광절약 간격)이면 멈춘다(본 읽기·조회 표·정렬 경계·자기참조·프로파일러). R2: 프로파일러가 Oracle 코멘트를 사전 뷰에서 소유자 한정으로 읽는다(대조는 `NOT_IN_INVENTORY`). R3: CHAR·NCHAR(길이 1 제외, 조회 표 포함) 소스의 codemap 앞에 trim 이 없으면 생성기와 coverage 가 거부한다. ③ Free 시험 이미지를 digest 로 고정한다. ④ 증거 등급·공개 COMMIT 차단은 그대로다. 19c 재리허설은 하지 않고 Tibero 는 라이선스 부재로 보류한다(GAP-MIG-001). ⑤ L4-P1: 사용자가 2026-10-15 L3 전체 병합 전 L4 착수 예외를 승인했다("예외 허용"). | 탐색·DRY_RUN 까지만 돈 Oracle 이 L3 기능을 처음 만났고, probe 가 세 결함의 원인(REMARKS 없음·드라이버 고유 TIMESTAMP·공백 채움)과 다음 문장에 보인 다른 커밋(COUNT 2→3, freeze 필수)을 실측했다. 판정은 사용자 위임(2026-08-23). 합성 데이터·Free 는 기관 증거가 아니다. | [리허설](../04-operations/readiness-followups.md#이관-oracle-free-표준화-리허설), [설계](../02-architecture/legacy-migration-tool-design.md) | 2026-10-15 | ADR-0029 실행 규칙 "각 단계는 앞 단계가 병합된 뒤 시작한다" 가운데 L4 착수 시점, DEC-OPS-311 이유의 "REMARKS 를 주지 않으면 INVENTORY_ONLY" 가운데 Oracle |
-
 ## DEC-OPS-324
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
@@ -309,18 +163,6 @@
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
 |---|---|---|---|---|---|---|
 | DEC-OPS-325 | accepted | **공통코드를 쓰기 전과 적재 뒤에 대조한다(ADR-0029 L4 D7).** ① 제품 Java 의 공통코드 바인딩 6행을 이관 도구 카탈로그로 두고 운영 계약이 생산 Java 의 그룹 리터럴과 양방향으로 대조한다. 쓰기 검증(VALIDATE)은 결재 본표 `task_se_cd` 하나, 나머지는 표시(DISPLAY)다. ② plan·load 는 VALIDATE 컬럼이 codemap(미매핑 그대로 쓰기 아님)이나 상수로 채워지고 출력이 사용 중 상세코드인지 쓰기 전에 본다. ③ COMMIT 은 바인딩·읽을 수 있는 메타 허용값의 코드 컬럼을 대상 컬럼 전체로, 표마다 문장 하나로 센다. codemap 결과 종류와 맞지 않은 키 위치도 남긴다. ④ 사용자 결정 L4-P2(2026-10-15): U3 로 확정한 코드 컬럼은 대조 원천(VALIDATE 바인딩·읽을 수 있는 메타 허용값)이 있으면 포함 판정으로 FAIL, 없으면 load 는 PASS 로 두고 `UNRECONCILED` 로 남겨 컷오버 전에 업무 소유자가 확인·서명한다. 원장 형식은 그대로다. ⑤ 이관 역할에 `tb_com_cd`·`tb_com_dtl_cd` SELECT 가 필요하다. | codemap 은 대상 공통코드와 대조하지 않아(설계 D7) 앱이 상신에서 거부할 업무 구분이 이관으로 들어갈 수 있었다. VALIDATE 컬럼은 상세코드로 허용값을 확인할 수 있어 U3 의 전제가 성립하지 않는다. | [설계](../02-architecture/legacy-migration-tool-design.md#공통코드-대사adr-0029-l4-d7), [바인딩](../../migration-tool/src/main/java/nuri/migration/validate/ProductCodeBindings.java), [CodeSetReconciler](../../migration-tool/src/main/java/nuri/migration/verify/CodeSetReconciler.java) | 2026-10-15 | DEC-OPS-317 ③ 의 '허용값 대사는 L4 가 맡는다' 가운데 대조 원천이 없는 컬럼(사람 확인·서명으로 바뀐다)과, ②·③ 가운데 VALIDATE 바인딩 컬럼의 codemap 없는 확정 |
-
-## DEC-OPS-330
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-330 | accepted | **권한이 빠진 투영 묶음은 원본 이름·설명을 들고 가지 않는다(GAP-COMPOSE-001).** ① 생성물 묶음 원장에서 원본보다 권한이 하나라도 적은 묶음은 이름 뒤에 '(이 구성에 남은 권한)'을 붙이고, 설명을 기능을 열거하지 않는 고정 문장으로 바꾼다. 권한이 그대로인 묶음은 원본과 바이트가 같다 — 원본 산출물은 바뀌지 않는다. ② 맡기는 일은 묶음 대화상자가 권한 수와 여는 화면·관련 화면의 이름으로 보인다. 화면 이름은 설명에 옮겨 적지 않는다 — 화면 이름 2개가 묶음 문구 금지 용어 '허브'를 쓴다. ③ 판정은 권한 집합이다. 권한은 그대로인데 화면만 빠지는 '로그·감사 열람'·'메뉴·코드 설정'은 설명이 그 화면을 말하지 않아 그대로 둔다. ④ 정밀 점검과 생성기가 줄어든 묶음을 같이 보고하고, 계획의 '생성 뒤 직접 배정할 권한' 안내도 생성물에 실릴 이름으로 부른다. | 사용자 요청(2026-10-16 "추천대로"). core 의 '기본 업무'는 권한 72개 중 11개만 남는데 설명은 결재·게시판·쪽지를 말했고, 게시판만 고른 생성물에도 '게시판·커뮤니티 운영'이 커뮤니티를 맡긴다고 말했다. 시작 구성 5·빈 선택·단독 선택 22에서 바뀐 이름·설명이 용어·중복 검사를 통과하는 것은 정밀 점검으로 한 번 실측했고(커밋된 시험은 core·collaboration·demo 프로필별과 정밀 점검 동치 3개 구성), 같은 권한 집합 묶음의 중복 제거는 선행 묶음을 남기는 기존 순서 그대로라 줄어든 묶음이 앞서면 온전한 뒤 묶음 대신 남을 수 있다. | [권한 투영](../../scripts/reusable-permission-projection.mjs), [묶음 대화상자](../../frontend/src/app/admin/security/authority/components/PermissionBundleDialog.tsx), [재사용 가이드 §3.5](../03-guides/reusable-base-guide.md#35-소스-projection) | 2026-10-16 | GAP-COMPOSE-001 의 투영 묶음 이름·설명 부분 |
-
-## DEC-OPS-332
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-332 | accepted | **게시판 유형 이름의 정본을 화면 상수 하나로 두고 공통코드 COM004 조인을 걷는다(GAP-BOARD-002, 2026-10-16 사용자 선택).** ① 서버는 유형 코드만 저장·응답한다 — 마스터 목록의 COM004 조인과 응답·DTO 의 `bbsTypeCdNm` 을 걷는다. ② 유형 코드·템플릿·이름은 `board-types.ts` 하나가 정하고 생성 마법사와 마스터 목록이 읽는다. 목록은 코드와 템플릿이 정본의 짝일 때만 이름을, 아니면 저장된 코드를 보인다. ③ 목록 검색 축은 게시판명 하나다. ④ 게시판 기능의 공통코드 그룹과 이관 도구 바인딩에서 COM004 를 뺀다. 데이터·마이그레이션 변경은 없다. | COM004 는 원본·공유 DB·생성물 어디에도 없어 이름이 늘 비었고, 유형 코드를 정하는 곳은 마법사뿐이다. 시드·라이브 게시판 4개는 코드와 템플릿을 다른 짝으로 저장해(BBST03 + TMPLT_QNA 등) 코드만으로 이름을 붙이면 사실과 다르게 말한다 — 맞추려면 데이터 변경 승인이 필요하다. 화면이 searchCnd 를 보내지 않아 게시판명 검색어가 무시되던 결함도 함께 닫았다. 카탈로그 해시가 바뀌어 로컬 DB 번들을 다시 만들고, 이관 도구 구현 digest 가 바뀌어 기존 plan 은 다시 승인한다. | [유형 정본](../../frontend/src/lib/board/board-types.ts), [목록 조회](../../business-app/src/main/java/nuri/business/domain/board/BoardMasterRepositoryImpl.java), [참조 데이터 계약](../../scripts/reusable-reference-data.test.mjs) | 2026-10-16 | DEC-OPS-262 의 COM004 게시판 소유 부분, DEC-OPS-325 의 바인딩 6행 중 `bbs_type_cd` 행 |
 
 ## DEC-OPS-338
 
@@ -414,12 +256,6 @@
 |---|---|---|---|---|---|---|
 | DEC-OPS-390 | accepted | 기억에만 남던 반복 실패를 기계로 막는 배치를 한 결정으로 묶는다(2026-10-29 사용자 요청 "근본적으로 해결", 결정 위임). ① pre-push 의 Vitest 세 단계(불변식·원문 계약·cross-stack)는 실패가 모두 Vitest 시간 초과일 때만 그 파일을 단독으로 한 번 다시 돈다 — 단언·모듈·처리되지 않은 오류·중단과 재실행 실패는 막고, CI·`vitest.config` 에는 재시도를 두지 않으며 15초 예산도 그대로다. ② ci.yml 업로드는 성질로 나눈다 — 뒤 잡이 받거나 `if-no-files-found: error` 인 업로드는 `continue-on-error` 를 쓰지 않고, 그 밖의 보관·진단 업로드는 `continue-on-error: true` 다. ③ 로컬 프런트 타입 게이트는 `next typegen` 뒤 tsc(`type-check`)이고 next dev 사본 `.next/dev` 는 tsconfig 에서 뺀다. ④ PR CI 대기는 `scripts/pr-checks-wait.mjs` 로 하고 손으로 짠 폴링·`gh pr checks --watch` 를 쓰지 않는다. | 같은 실패가 기억·SOP 문장으로만 막혀 되풀이됐다 — 다른 오퍼레이터·IDE 부하의 Vitest 시간 초과 거짓 red(2026-10-28·29, 매번 재푸시 약 20분), PIT 는 통과했는데 보고서 업로드 ENOTFOUND 로 붉은 required mutation-test(run 40858521948, upload-artifact 는 DNS·연결 오류를 재시도하지 않는다), 낡은 build·dev 라우트 타입 사본이 낸 로컬 TS2344(2026-10-29), jq 부재·늦게 등록되는 집계 체크로 틀린 CI 대기(2026-09-04·09-24·10-28·10-29). 동기 시험의 시간 초과는 단언이 모두 통과한 뒤 늦었다는 뜻이고 비동기 시험은 결과 미정이라 단독 재실행만이 판정한다. DEC-OPS-386 ③ 의 집행이다. | [시간 초과 재실행](../../scripts/vitest-timeout-rerun.mjs), [업로드 분류 계약](../../scripts/required-checks-contract.mjs), [훅 계약](../../scripts/pre-push-ref-contract.test.mjs), [CI 대기 도구](../../scripts/pr-checks-wait.mjs), [SOP §6.3](../03-guides/orchestration-protocol.md#63-무거운-검증은-하나씩) | 2026-10-29 | - |
 
-## DEC-OPS-394
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-394 | accepted | **보안 지시서 검증의 결정을 한 배치로 확정한다(2026-10-31 사용자 결정).** ① 포상 첨부는 REWARD_READ 에 열지 않는다. ② 등록자의 자기 재지정은 두고 이전 담당자에게 알린다. ③ SMS 수신자는 발송 때 식별자를 저장하고(V2_147) 번호로 추정하지 않는다. ④ 첨부 다중 참조는 제한하지 않는다. | 외부 모델이 쓴 보안 지시서를 코드와 독립 검토로 대조해 사용자가 권장안대로 정했다. ① 포상 화면에 첨부 UI 가 없고 파일 정책이 상벌 첨부의 관리자 열람을 프라이버시 회귀로 규정한다. ② 막으면 담당자 부재를 풀려던 DEC-OPS-205 가 되돌아간다. 문제는 재지정이 아니라 이전 담당자가 모르는 것이다. ③ 현재 번호로 사람을 되찾으면 번호가 재할당된 뒤 다른 사람이 감사 기록에 남는다. ④ 연결은 원 업로더만 할 수 있고 개인 판정이 우선해 유출이 없으며 피해는 본인 파일뿐이다. 호출부 20여 곳과 잠금을 고쳐도 막는 위협이 작고 승인된 CMS 공존을 깬다. | [첨부 정책](../../business-core/src/main/java/nuri/business/service/file/FileAccessPolicy.java), [부서 업무](../../business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java), [SMS](../../business-app/src/main/java/nuri/business/service/sms/SmsService.java), [ADR-0048](../02-architecture/decisions/ADR-0048-personal-attachment-deletion-and-uploader-window.md) | 2026-10-31 | DEC-OPS-205 ② 의 알림 대상(새 담당자에 이전 담당자 추가) |
-
 ## DEC-OPS-396
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
@@ -431,12 +267,6 @@
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
 |---|---|---|---|---|---|---|
 | DEC-OPS-397 | accepted | 정보공학(IE)+애자일 전 생명주기 방법론 보강과 Antigravity PreToolUse 가드 정합화를 한 결정으로 묶는다(2026-11-01 사용자 승인·결정 위임). ① Antigravity PreToolUse 는 통과(null) 시 Always Allow 캐시를 따르는 `{ "decision": "ask" }` 를 돌려 빈 객체 `{}` 에 따른 명령 전면 거부를 막고 git 호출에 3초 제한을 둔다. ② `export-deliverables.mjs` 는 `--rtm` 외에 이전 단계 `manifest.json` 을 받는 `--compare`(비교 표 해시는 `comparisonDigest` 로 분리해 `contentDigest` 불변 유지)와 대표 여정 UAT 시나리오 후보(`uat-scenarios`), 예외·유예·도입 승인 현황(`risk-waiver-ledger`) 표를 더한다. ③ `domain-registration-doctor.mjs` 는 자리표시(`route-capability-review` / E0 unverified)만 있는 화면 역량을 `review` 로 알린다. ④ SOP §8 에 L1·L2 입구·슬라이스 점검·기관 승인형 전환 순서를 연결한다. | 2026-11-01 전 생명주기 방법론 분석과 Antigravity PreToolUse 어댑터 차단 원인을 조사해 사용자가 권고안 일괄 진행과 결정 위임을 승인했다. Antigravity 설치본(2026-11-01 실측)은 PreToolUse 표준 출력의 `decision` 필드가 필수라 `{}` 를 반환하면 모든 명령을 거부했고, `allow` 는 사용자 Always Allow 밖 명령까지 자동 승인하므로(DEC-OPS-386 ② 위반) `ask` 를 반환해야 했다. 산출물 도구는 설계·구현·릴리스 단계 간 기준선 diff, 대표 여정 UAT 후보, 예외·도입 승인 원장 집계가 빠져 있었고, 등록 점검기는 자리표시 역량(`route-capability-review`)을 완료로 통과시켰다. 1차 적대 검토(Claude Opus 5.5 xhigh)가 지적한 전환 승인 순서, `--compare` 실행 인자 근거(DEC-OPS-382 ② 확장), 연쇄 비교 시 `contentDigest` 불변성, 도입 승인 원장 행 ID 구분을 함께 반영했다. | [실행 전 가드](../../scripts/agent-guard.mjs), [산출물 내보내기](../../scripts/export-deliverables.mjs), [추적 계산기](../../scripts/export-deliverables-trace.mjs), [등록 점검기](../../scripts/domain-registration-doctor.mjs), [SOP §8](../03-guides/orchestration-protocol.md#8-전-생명주기-연결-정보공학ie-뼈대와-애자일-실행-lifecycle-integration), [산출물 가이드 §7](../03-guides/design-to-deliverables-guide.md#7-요구사항-입구intake통합-전환cutover최종-종료closeout-연결) | 2026-11-01 | DEC-OPS-382 ② 의 실행 인자 한정(`--rtm` 에 `--compare` 추가) |
-
-## DEC-OPS-398
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-398 | accepted | Governance & Harness Atlas 의 카탈로그 교차 검증(`atlas-catalog`)과 메모리 렌더·상호작용 계약(`governance-atlas-contract`)은 그대로 유지하되, 1.3MB 정적 HTML(`frontend/public/governance_harness_atlas.html`)은 Git 추적에서 걷고 `npm run atlas:build` 실행 시 미추적 `build/atlas/governance_harness_atlas.html` 로 온디맨드 생성한다(2026-11-02 사용자 승인 — 권고안 A). `atlas:check` 와 생성물 계약은 메모리 렌더와 `frontend/public/` 커밋 HTML 재유입 차단을 검사한다. | 하네스·헌법·ADR/DEC/GAP·OpenAPI 교차 무결성 검증은 `atlas-catalog.mjs` 와 `renderAtlas()` 메모리 실행만으로 100% 동작하는 반면, 1.3MB 단일 정적 HTML 을 `frontend/public/` 에 커밋해 두면 결정·문서·메모리·게이트 변경마다 대용량 생성물 재생성과 충돌 해결 비용이 반복되고 운영 웹 정적 자산에 내부 거버넌스 지도가 포함된다. 산출물 내보내기 도구(`export-deliverables.mjs`, DEC-OPS-382 ②)와 같은 미추적 온디맨드 생성(`build/atlas/`)으로 전환해 하네스 검증 신호는 모두 보존하고 커밋·병합 마찰만 제거한다. | Atlas 산출물(`docs/03-guides/governance-atlas-guide.md`, `scripts/build-atlas.mjs`, `scripts/atlas-generation.test.mjs`, `frontend/src/__tests__/cross-stack/governance-atlas-contract.test.ts` — `DEC-OPS-437` 퇴역) | 2026-11-02 | DEC-OPS-335·DEC-OPS-336 ②·③·DEC-OPS-371 ③·④·DEC-OPS-388 ⑥ 가운데 정적 Atlas HTML 커밋·바이트 대조·재생성 및 소비 원장 단일 축 조항; DEC-OPS-382 ② 온디맨드 산출물 원칙 확장 |
 
 ## DEC-OPS-403
 

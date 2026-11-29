@@ -366,7 +366,7 @@ describe('통계 허브 공통 탭', () => {
   });
 
   describe('통계 새로고침', () => {
-    it('새로고침은 꺼진 탭의 조회까지 다시 부른다(DEC-OPS-276 ②)', async () => {
+    it('새로고침은 꺼진 탭의 조회까지 다시 부른다', async () => {
       renderRoute(UserStatsPage, '/admin/stats/user');
       await screen.findByText(PERIOD_EMPTY);
       expect(requestedUrls()).toEqual([URL.user]);

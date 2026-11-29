@@ -244,7 +244,7 @@ describe('CSP nonce 계약', () => {
     const htmlFiles = collectHtmlFiles(publicDir);
     expect(
       htmlFiles,
-      'frontend/public/ 아래(하위 폴더·대소문자 확장자 포함)에 정적 HTML 을 커밋하지 않습니다(DEC-OPS-398). 정적 HTML 은 nonce 를 받을 수 없어 별도 CSP 예외가 필요합니다.',
+      'frontend/public/ 아래(하위 폴더·대소문자 확장자 포함)에 정적 HTML 을 커밋하지 않습니다. 정적 HTML 은 nonce 를 받을 수 없어 별도 CSP 예외가 필요합니다.',
     ).toEqual([]);
   });
 

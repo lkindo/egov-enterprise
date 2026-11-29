@@ -77,7 +77,7 @@ class CodeSetPrecheckTest {
 
         assertThat(result.errors()).singleElement().asString()
                 .startsWith("public.tb_ifml_atrz_info.task_se_cd: ")
-                .contains("공통코드 그룹(COM075)이 대상에 없습니다(CODE_GROUP_ABSENT)", "DEC-OPS-262");
+                .contains("공통코드 그룹(COM075)이 대상에 없습니다(CODE_GROUP_ABSENT)", "참조 데이터를 먼저 넣으세요");
         assertThat(result.passed()).isFalse();
         assertThat(result.groupAbsent()).containsExactly(new ColumnKey("public.tb_ifml_atrz_hstry", "task_se_cd"));
         assertThat(result.groupAbsent("PUBLIC.TB_IFML_ATRZ_HSTRY", "TASK_SE_CD")).isTrue();

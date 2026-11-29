@@ -74,7 +74,7 @@ test('전체 결과 내보내기는 검색어를 다운로드 쿼리에 계속 �
   assert.match(
     source,
     /query\.searchKeyword\s*=\s*searchKeyword/u,
-    'export 의 searchKeyword 전달이 사라졌습니다. ADR-0009 §Decision 3을 바꾸려면 POST + Blob 전환과 DEC-OPS-016 영향 확인이 선행입니다.',
+    'export 의 searchKeyword 전달이 사라졌습니다. ADR-0009 §Decision 3을 바꾸려면 POST + Blob 전환과 백엔드 헌법 제6조 3항(binary/stream 예외) 영향 확인이 선행입니다.',
   );
 
   // 결정 근거가 소스에 남아 있어야 다음 사람이 "왜 비대칭인가" 를 코드에서 읽는다.

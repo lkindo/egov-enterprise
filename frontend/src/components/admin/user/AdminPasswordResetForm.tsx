@@ -49,6 +49,8 @@ interface AdminPasswordResetFormProps {
  * 초기화는 API(`PATCH /admin/system/users/{userId}/password`)와 프런트 서비스 메서드
  * (`userAdminService.updatePassword`)까지 있었지만 **호출부가 0건**이었다. 비밀번호를 잊은 사용자는
  * DB 직접 조작 말고는 길이 없었다. 관리자가 새 비밀번호를 정해 사용자에게 직접 전달하는 흐름이다.
+ * 시스템이 임시 비밀번호를 만들어 보여 주거나 메일로 보내지 않는 것은 전달 채널(메일 발신 설정 유무)과
+ * 노출 위험을 제품이 정하지 않았기 때문이다.
  */
 export function AdminPasswordResetForm({
   targetLabel,

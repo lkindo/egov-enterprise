@@ -261,7 +261,7 @@ class ExternalHrServiceTest {
     }
 
     @Test
-    @DisplayName("[2026-11-14] 연락처를 비운 등록은 그대로 받는다 — 필수 여부는 강제하지 않는다(DEC-OPS-045)")
+    @DisplayName("[2026-11-14] 연락처를 비운 등록은 그대로 받는다 — 필수 여부는 강제하지 않는다")
     void blankContactsAreStillAccepted() {
         authenticateAs("admin_actor", "ADMIN");
         ExternalHrDto dto = ExternalHrDto.builder().evntSn(2L).otsdHrId("HR2").emlAddr("").areaNo(" ").build();

@@ -80,7 +80,7 @@
 8. **도메인에 맞지 않는 행(Q6, 위임).** 기본은 fail-closed 다 — 위반 행이 하나라도 있으면 그 테이블 적재를 멈춘다. 원장이 승인한
    예외 조건에 맞는 행만 격리해 적재에서 빼고 나머지를 진행한다. 격리 건수가 승인한 상한을 넘으면 멈춘다. 격리 행은 현행 redaction
    원칙대로 원시 값 없이 식별 근거와 위반 유형으로 보고하고, 조용히 버리지 않는다.
-   - 사실(2026-10-13): L1 전에는 적재기가 변환에 실패한 행을 건너뛰고 나머지를 커밋했다. L1 PR-D([DEC-OPS-309](../../archived/operational-decisions-history.md#dec-ops-309))부터
+   - 사실(2026-10-13): L1 전에는 적재기가 변환에 실패한 행을 건너뛰고 나머지를 커밋했다. L1 PR-D([DEC-OPS-309](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-history.md#dec-ops-309))부터
      행 변환 실패(transform·codemap·type·fkRef·identity·보호 컬럼)는 그 행이 든 chunk 를 쓰지 않고 테이블과 run 을 멈춘다. 앞서 커밋한
      chunk 는 남고 재개는 마지막 checkpoint 다음부터다.
    - 쓰기 단계의 오류는 종류와 무관하게(길이·NOT NULL·CHECK·UNIQUE·대상 FK·일시 오류, 행 재변환 실패 `ROW_RETRY_TRANSFORM_FAILED`,
