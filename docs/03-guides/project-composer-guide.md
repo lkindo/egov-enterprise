@@ -131,7 +131,7 @@ node scripts/verify-project-composer.mjs --layout single-module
 
 멀티모듈은 mail+schedule, 단일모듈은 board+survey를 검증한다. 생성 프로젝트의 `build/reports/reusable-base/full.json`과 `project-generation-report.json`에서 실제 `passed` 여부, 원본 commit·profile·layout을 확인한다. 실행하지 않은 조합이나 기관 업무 흐름은 이 보고서로 통과한 것으로 간주하지 않는다.
 
-Required CI의 생성 검증은 main의 PostgreSQL `core/multi-module` 행과 직접 선택 검증이 선택된 `single-module` 행에 실행 시험을 추가한다. 후자의 실행 시험 구성은 `informalsanction+survey`이며 기존 `board+survey` 기술 검증은 함께 실행한다. 실행 시험은 자체 일회용 PostgreSQL에서 생성물의 API와 프런트엔드를 기동하고, 관리자 로그인과 코드 등록·재조회(core) 또는 결재·설문 저장과 재조회(직접 선택)를 확인한다. 두 구성 모두 제외된 메일 화면과 API가 인증 세션에서 403 또는 404를 내야 한다. 생성 프로젝트의 `build/reports/reusable-base/runtime.json`에는 원본 커밋, 구성 해시, 실행 범위 및 실제 통과한 시험을 기록한다. 누락된 시험·보고서, 예기치 않은 결과 또는 건너뛴 시험이 있으면 해당 CI 잡은 실패한다.
+Required CI의 생성 검증은 main의 PostgreSQL `core/multi-module` 행과 직접 선택 검증이 선택된 `single-module` 행에 실행 시험을 추가한다. 후자의 실행 시험 구성은 `informalsanction+survey`이며 기존 `board+survey` 기술 검증은 함께 실행한다. 실행 시험은 자체 일회용 PostgreSQL에서 생성물의 API와 프런트엔드를 기동하고, 관리자 로그인과 코드 등록·재조회(core) 또는 결재·설문 저장과 재조회(직접 선택)를 확인한다. 두 구성에서 제외된 메일 API는 인증 세션에 403 또는 404를 반환해야 한다. 메일 화면은 403·404 또는 같은 사이트의 권한 거부 주소로 이동하는 인증된 307 응답이어야 한다. 생성 프로젝트의 `build/reports/reusable-base/runtime.json`에는 원본 커밋, 구성 해시, 실행 범위 및 실제 통과한 시험을 기록한다. 누락된 시험·보고서, 예기치 않은 결과 또는 건너뛴 시험이 있으면 해당 CI 잡은 실패한다.
 
 생성물 실행 시험은 새 일회용 DB에서 시작하므로 기존 E2E 데이터 정리를 끈다. 이 정리 SQL은 게시판 등 선택 기능의 테이블을 사용하며, 재사용하는 E2E 환경에서는 기본으로 실행된다.
 

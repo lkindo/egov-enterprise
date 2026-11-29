@@ -65,6 +65,7 @@ test('runtime producer rejects missing, failed and stale evidence', (t) => {
   for (const invalid of [{ ...receipt, result: 'failed' }, { ...receipt, project: { ...project, sourceCommit: 'c'.repeat(40) } },
     { ...receipt, testsPassed: 1 }, { ...receipt, tests: runtimeTestCases('approval-survey') }, { ...receipt, excludedMail: undefined },
     { ...receipt, excludedMail: { ...receipt.excludedMail, api: 401 } },
+    { ...receipt, excludedMail: { ...receipt.excludedMail, route: 307, routePermissionDenied: false } },
     { ...receipt, excludedMail: { ...receipt.excludedMail, webControl: 307 } }]) {
     assert.throws(() => check(() => writeFileSync(output, JSON.stringify(invalid))), /does not prove/);
     rmSync(output);
@@ -78,7 +79,7 @@ test('runtime producer rejects missing, failed and stale evidence', (t) => {
 });
 
 test('excluded mail must be refused on the authenticated owned API and web process', async () => {
-  const run = async statuses => {
+  const run = async (statuses, deniedHeaders = {}) => {
     let verified = 0;
     let calls = 0;
     const result = await verifyExcludedMail({ apiUrl: 'http://127.0.0.1:8080/api/v1', webUrl: 'http://127.0.0.1:3100',
@@ -87,16 +88,24 @@ test('excluded mail must be refused on the authenticated owned API and web proce
         assert.equal(options.redirect, 'manual');
         assert.equal(url, ['http://127.0.0.1:8080/api/v1/auth/me', 'http://127.0.0.1:3100/admin/system/common-code', 'http://127.0.0.1:8080/api/v1/mails',
           'http://127.0.0.1:3100/admin/collaboration/mail-history'][calls]);
-        return { status: statuses[calls++] };
+        const status = statuses[calls++];
+        return { status, headers: new Headers(calls === 4 ? deniedHeaders : {}) };
       } });
     assert.equal(verified, 4);
     return result;
   };
-  assert.deepEqual(await run([200, 200, 403, 404]), { apiControl: 200, webControl: 200, api: 403, route: 404 });
+  const permissionRedirect = { location: 'http://127.0.0.1:3100/?auth_error=unauthorized', 'x-mw-auth': 'cookie=1;v=ok;deny=permission' };
+  assert.deepEqual(await run([200, 200, 403, 307], permissionRedirect),
+    { apiControl: 200, webControl: 200, api: 403, route: 307, routePermissionDenied: true });
+  assert.deepEqual(await run([200, 200, 403, 404]), { apiControl: 200, webControl: 200, api: 403, route: 404, routePermissionDenied: false });
   await assert.rejects(run([401, 200, 403, 404]), /identity did not authenticate/);
   await assert.rejects(run([200, 307, 403, 404]), /identity did not authenticate/);
   await assert.rejects(run([200, 200, 200, 404]), /both be denied or absent/);
   await assert.rejects(run([200, 200, 403, 307]), /both be denied or absent/);
+  await assert.rejects(run([200, 200, 307, 307], permissionRedirect), /both be denied or absent/);
+  await assert.rejects(run([200, 200, 403, 307], { ...permissionRedirect, location: '/login' }), /both be denied or absent/);
+  await assert.rejects(run([200, 200, 403, 307], { ...permissionRedirect, location: 'http://127.0.0.1:3199/?auth_error=unauthorized' }), /both be denied or absent/);
+  await assert.rejects(run([200, 200, 403, 307], { ...permissionRedirect, 'x-mw-auth': 'cookie=1;v=expired' }), /both be denied or absent/);
 });
 
 test('the representative spec result fails on a missing, skipped, mismatched or failed selected test', () => {

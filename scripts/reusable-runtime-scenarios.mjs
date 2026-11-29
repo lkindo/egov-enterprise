@@ -43,6 +43,10 @@ function closedEndpoint(status) {
   return status === 403 || status === 404;
 }
 
+function closedWebEndpoint(status, routePermissionDenied) {
+  return closedEndpoint(status) || (status === 307 && routePermissionDenied === true);
+}
+
 export async function verifyExcludedMail({ apiUrl, webUrl, administratorToken, verifyOwner, request = fetch }) {
   assertLoopbackUrl(apiUrl, '/api/v1');
   assertLoopbackUrl(webUrl, '/');
@@ -51,17 +55,26 @@ export async function verifyExcludedMail({ apiUrl, webUrl, administratorToken, v
     verifyOwner();
     const response = await request(url, { headers, redirect: 'manual', signal: AbortSignal.timeout(30000) });
     await response.body?.cancel();
-    return response.status;
+    return response;
   };
   const apiAuthentication = { Authorization: `Bearer ${administratorToken}` };
   const webAuthentication = { Cookie: `accessToken=${administratorToken}` };
-  const apiControl = await read(`${apiUrl}/auth/me`, apiAuthentication);
-  const webControl = await read(`${webUrl}/admin/system/common-code`, webAuthentication);
-  if (apiControl !== 200 || webControl !== 200) throw new Error('generated runtime administrator identity did not authenticate on the API and web process');
-  const api = await read(`${apiUrl}/mails`, apiAuthentication);
-  const route = await read(`${webUrl}/admin/collaboration/mail-history`, webAuthentication);
-  if (!closedEndpoint(api) || !closedEndpoint(route)) throw new Error('excluded mail API and screen must both be denied or absent');
-  return { apiControl, webControl, api, route };
+  const { status: apiControl } = await read(`${apiUrl}/auth/me`, apiAuthentication);
+  const { status: webControl } = await read(`${webUrl}/admin/system/common-code`, webAuthentication);
+  if (apiControl !== 200 || webControl !== 200) {
+    throw new Error(`Isolated E2E: generated runtime administrator identity did not authenticate (API ${apiControl}, web ${webControl}).`);
+  }
+  const { status: api } = await read(`${apiUrl}/mails`, apiAuthentication);
+  const response = await read(`${webUrl}/admin/collaboration/mail-history`, webAuthentication);
+  const route = response.status;
+  const permissionPath = '/?auth_error=unauthorized';
+  const location = response.headers.get('location');
+  const routePermissionDenied = route === 307 && response.headers.get('x-mw-auth') === 'cookie=1;v=ok;deny=permission'
+    && (location === permissionPath || location === new URL(permissionPath, webUrl).href);
+  if (!closedEndpoint(api) || !closedWebEndpoint(route, routePermissionDenied)) {
+    throw new Error(`Isolated E2E: excluded mail API and screen must both be denied or absent (API ${api}, web ${route}).`);
+  }
+  return { apiControl, webControl, api, route, routePermissionDenied };
 }
 
 export function verifyRuntimeTestOutcomes(mode, report) {
@@ -98,7 +111,8 @@ export function verifyReusableRuntime({ artifact, mode, run }) {
       || JSON.stringify(report.project) !== JSON.stringify(project)
       || report.testsPassed !== tests.length || JSON.stringify(report.tests) !== JSON.stringify(tests)
       || report.excludedMail?.apiControl !== 200 || report.excludedMail?.webControl !== 200
-      || !closedEndpoint(report.excludedMail?.api) || !closedEndpoint(report.excludedMail?.route)) {
+      || !closedEndpoint(report.excludedMail?.api)
+      || !closedWebEndpoint(report.excludedMail?.route, report.excludedMail?.routePermissionDenied)) {
     throw new Error('runtime verification receipt does not prove the requested generated project and scenario');
   }
   return report;
