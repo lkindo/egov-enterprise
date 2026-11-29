@@ -31,7 +31,7 @@
 | [ADR-0022](ADR-0022-ci-independent-module-impact-and-cache.md) | 온라인·이관 독립 영향 분류, 커버리지·required 보존과 Gradle 캐시 | Accepted — 일부 ADR-0023·ADR-0026·ADR-0061로 대체 |
 | [ADR-0023](ADR-0023-e2e-impact-selection-and-cache-writer.md) | PR E2E 영향 선별·main 전수와 단일 캐시 writer | Accepted |
 | [ADR-0024](ADR-0024-spring-boot-4-two-phase-migration.md) | Spring Boot 4.1 두 단계 전환(Jackson 2 호환 → Jackson 3) | Accepted — 일부 대체(`migration-tool` 범위, 머리의 후속 결정) |
-| [ADR-0025](ADR-0025-enterprise-completeness-and-durable-operations.md) | D01~D15 A: 보호계정·최소 응답·업무 규칙·MFA·내구 알림/감사/삭제와 검증 범위 | Accepted — 일부 ADR-0054로 대체 |
+| [ADR-0025](ADR-0025-enterprise-completeness-and-durable-operations.md) | D01~D15 A: 보호계정·최소 응답·업무 규칙·MFA·내구 알림/감사/삭제와 검증 범위 | Accepted — 일부 ADR-0054·ADR-0064로 대체 |
 | [ADR-0026](ADR-0026-ci-critical-path-and-reusable-impact.md) | backend/schema 병렬화, 재사용 profile 영향 선별과 실행시간 증거 수집 | Accepted — 일부 ADR-0027·ADR-0032·ADR-0037·ADR-0044·매니페스트 v2 전환(기능 소유·시작 구성)으로 대체 |
 | [ADR-0027](ADR-0027-ci-reusable-admission-layout-and-nightly.md) | 재사용 검증의 분류 직후 custom 입장, PR 의 시작 구성당 한 레이아웃·main 전수와 생성물 야간 시험(T2) | Accepted — 일부 ADR-0030·매니페스트 v2 전환(`ci.pr` 선언)으로 대체 |
 | [ADR-0028](ADR-0028-presets-are-named-domain-lists.md) | 시작 구성은 이름 붙은 기능 목록이고 같은 목록은 같은 결과(해석·소스 투영)를 낸다 | Accepted |
@@ -70,3 +70,4 @@
 | [ADR-0061](ADR-0061-pit-selection-and-test-targets.md) | 미지 경로는 PIT 가 읽을 때만 PIT 를 고르고(PIT 입력 census), 제품 PIT 시험 대상은 대상 패키지와 실제 탐지 시험으로 좁힌다 | Accepted |
 | [ADR-0062](ADR-0062-exclude-migration-tool-from-generated-projects.md) | 모든 생성 애플리케이션 프로젝트에서 오프라인 이관 도구를 제외하고 원본 독립 `migration:export` 로 분리한다 | Accepted |
 | [ADR-0063](ADR-0063-korean-english-ui-with-screen-completeness.md) | 프런트 UI 를 한국어·영어로 제공하되 번역을 마친 화면만 영어로 그리고(화면 단위 완결성) 나머지는 한국어 영역으로 단계 도입 | Accepted |
+| [ADR-0064](ADR-0064-per-user-attachment-quota.md) | 사람당 첨부 저장 한도(기본 100MB, 관리자 포함, 사용자 행 잠금 아래 재판정)와 등록자 인덱스 | Accepted |

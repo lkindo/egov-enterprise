@@ -12,8 +12,14 @@ public interface FileDetailRepository extends JpaRepository<FileDetail, java.uti
     boolean existsByFileStrgPathAndStrgFileNm(String fileStrgPath, String strgFileNm);
     List<FileDetail> findByFileMaster(FileMaster fileMaster);
 
-    org.springframework.data.domain.Page<FileDetail> findByOrgnlFileNmContaining(String orgnlFileNm,
-            org.springframework.data.domain.Pageable pageable);
+    /**
+     * 그 사람이 올려 아직 남아 있는 첨부 크기의 합(바이트) — 사람당 저장 한도({@code AttachmentQuota})가 센다. 등록자는 감사 컬럼의
+     * loginId 이고, 상세 행은 {@code FileService} 만 만들므로 올린 사람이 곧 등록자다. {@code ix_tb_file_detail_frst_rgtr_id}(V2_159)가
+     * 받는다.
+     */
+    @org.springframework.data.jpa.repository.Query(
+            "SELECT COALESCE(SUM(fd.fileSz), 0) FROM FileDetail fd WHERE fd.frstRgtrId = :registrantId")
+    long sumFileSizeByRegistrant(@org.springframework.data.repository.query.Param("registrantId") String registrantId);
 
     @org.springframework.data.jpa.repository.Query("SELECT fd FROM FileDetail fd WHERE fd.fileMaster.atchFileSn = :atchFileSn AND fd.atchFileSeq = :atchFileSeq")
     java.util.Optional<FileDetail> findByFileMasterAtchFileSnAndAtchFileSeq(

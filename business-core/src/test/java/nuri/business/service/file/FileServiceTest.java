@@ -665,30 +665,6 @@ class FileServiceTest {
     }
 
     @Test
-    @DisplayName("전체 파일 목록 - 검색어 유무에 따라 조회 경로가 갈리고 항상 페이지를 돌려준다")
-    void getAllFileList_switchesByKeyword() {
-        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(0, 10);
-        FileDetail detail = FileDetail.builder()
-                .fileMaster(new FileMaster(123L))
-                .atchFileSeq(1)
-                .orgnlFileNm("보고서.pdf")
-                .build();
-
-        given(fileDetailRepository.findByOrgnlFileNmContaining("보고", pageable))
-                .willReturn(new org.springframework.data.domain.PageImpl<>(List.of(detail)));
-        given(fileDetailRepository.findAll(pageable))
-                .willReturn(new org.springframework.data.domain.PageImpl<>(List.of(detail)));
-
-        assertThat(fileService.getAllFileList(pageable, "보고")).isNotNull().hasSize(1);
-        assertThat(fileService.getAllFileList(pageable, null)).isNotNull().hasSize(1);
-        assertThat(fileService.getAllFileList(pageable, "")).isNotNull().hasSize(1);
-
-        // 빈 문자열은 '검색 없음' 으로 취급해야 한다 — 아니면 전체 목록이 빈 키워드로 걸러진다.
-        verify(fileDetailRepository, times(1)).findByOrgnlFileNmContaining(anyString(), any());
-        verify(fileDetailRepository, times(2)).findAll(any(org.springframework.data.domain.Pageable.class));
-    }
-
-    @Test
     @DisplayName("파일 목록 조회 - ID가 null인 경우 빈 목록 반환")
     void getFileList_NullId() {
         List<FileDto> result = fileService.getFileList(null);
@@ -750,28 +726,6 @@ class FileServiceTest {
         fileService.updateFiles(atchFileSn, List.of(file));
 
         verify(fileDetailRepository).save(argThat(d -> d.getAtchFileSeq() == 1));
-    }
-
-    @Test
-    @DisplayName("전체 파일 목록 조회 - 키워드 포함")
-    void getAllFileList_WithKeyword() {
-        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(0, 10);
-        given(fileDetailRepository.findByOrgnlFileNmContaining(eq("key"), any())).willReturn(org.springframework.data.domain.Page.empty());
-
-        fileService.getAllFileList(pageable, "key");
-
-        verify(fileDetailRepository).findByOrgnlFileNmContaining(eq("key"), any());
-    }
-
-    @Test
-    @DisplayName("전체 파일 목록 조회 - 키워드 미포함")
-    void getAllFileList_NoKeyword() {
-        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(0, 10);
-        given(fileDetailRepository.findAll(any(org.springframework.data.domain.Pageable.class))).willReturn(org.springframework.data.domain.Page.empty());
-
-        fileService.getAllFileList(pageable, null);
-
-        verify(fileDetailRepository).findAll(any(org.springframework.data.domain.Pageable.class));
     }
 
     @ParameterizedTest(name = "게시판 {0} 허용")
