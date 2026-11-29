@@ -1370,6 +1370,10 @@ test('synthetic board readback and cleanup use the actual title search and pagin
     const caller = runnerSource.match(new RegExp(String.raw`async function ${helper}\(api, fixture\) \{([\s\S]*?)\n\}`))?.[1];
     assert.ok(caller?.includes('exactSyntheticBoards(api, fixture)'), `${helper} must use the same exact-title lookup`);
   }
+  // 메뉴 단건 쓰기 API 는 없다 — 합성 메뉴 정리도 구조 저장의 삭제 목록으로 한다.
+  assert.doesNotMatch(runnerSource, /'DELETE', `\/api\/v1\/admin\/system\/menus\//);
+  const cleanup = runnerSource.match(/async function cleanupSyntheticBoardDeploy\(api, fixture\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.match(cleanup ?? '', /'PUT', '\/api\/v1\/admin\/system\/menus\/structure'[\s\S]*deletions: menus\.map/);
 });
 
 test('synthetic mutation evidence is closed, redacted and complete only after rollback with zero active residue', async () => {

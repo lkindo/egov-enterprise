@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import SurveyQuestionsPanel from '../SurveyQuestionsPanel';
 import { surveyAdminService } from '@/services/foundation/system/SurveyAdminService';
 import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
@@ -46,8 +47,7 @@ vi.mock('@/services/foundation/system/SurveyAdminService', () => ({
 
 const mocked = vi.mocked(surveyAdminService);
 
-function renderPanel() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPanel(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider><UnsavedChangesProvider><SurveyQuestionsPanel /></UnsavedChangesProvider></ToastProvider>
@@ -622,6 +622,15 @@ describe('SurveyQuestionsPanel', () => {
     await user.click(within(failure).getByRole('button', { name: /다시 시도/ }));
     expect(await screen.findByText('만족하십니까')).toBeInTheDocument();
     expect(mocked.getQuestions).toHaveBeenCalledTimes(2);
+  });
+
+  it('앱 QueryClient(5xx 첫 로드를 오류 경계로 올리는 설정)에서도 문항 조회 실패는 패널 안에서 다룬다 — 고른 설문이 초기화되지 않는다', async () => {
+    mocked.getQuestions.mockRejectedValue({ response: { status: 500, data: { code: 'C001', message: '서버 오류' } } });
+    const user = userEvent.setup();
+    renderPanel(createAppQueryClient());
+    await selectSurvey(user);
+
+    expect(await screen.findByTestId('error-state-display', {}, { timeout: 5000 })).toHaveAttribute('role', 'alert');
   });
 
   it('문항을 불러오는 동안 상태 알림으로 알린다', async () => {

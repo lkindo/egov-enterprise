@@ -1621,9 +1621,18 @@ async function waitForSyntheticBoardDeploy(api, fixture) {
 
 async function cleanupSyntheticBoardDeploy(api, fixture) {
   const menus = await exactSyntheticMenus(api, fixture);
-  for (const menu of menus) {
-    if (!Number.isFinite(Number(menu?.menuNo))) throw syntheticMutationFailure('synthetic-board-cleanup-failed');
-    await safeApiData(api, 'DELETE', `/api/v1/admin/system/menus/${encodeURIComponent(String(menu.menuNo))}`, {
+  if (menus.some(menu => !Number.isFinite(Number(menu?.menuNo)))) throw syntheticMutationFailure('synthetic-board-cleanup-failed');
+  if (menus.length > 0) {
+    // 메뉴 삭제는 구조 저장 한 경로뿐이다 — 지금 구조 버전을 읽어 합성 메뉴만 삭제 목록에 싣는다.
+    const structure = await safeApiData(api, 'GET', '/api/v1/admin/system/menus/structure', {
+      reasonCode: 'synthetic-board-cleanup-failed',
+    });
+    if (typeof structure?.version !== 'string') throw syntheticMutationFailure('synthetic-board-cleanup-failed');
+    await safeApiData(api, 'PUT', '/api/v1/admin/system/menus/structure', {
+      data: {
+        version: structure.version, creations: [], placements: [], properties: [], grants: [],
+        deletions: menus.map(menu => Number(menu.menuNo)),
+      },
       reasonCode: 'synthetic-board-cleanup-failed',
     });
   }

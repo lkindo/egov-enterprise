@@ -86,6 +86,8 @@ export function useSurveyQuestionsPanel() {
     queryKey: questionsKey,
     queryFn: () => surveyAdminService.getQuestions(srvySn!),
     enabled: srvySn !== null,
+    // 실패는 이 패널의 오류 표시와 다시 시도로 다룬다 — 라우트 오류 경계로 올리면 고른 설문이 초기화된다.
+    throwOnError: false,
   });
 
   const templateOptions = templates?.list ?? [];

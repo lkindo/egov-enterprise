@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Department } from '@/services/foundation/system/DeptAdminService';
-import { flattenDeptTree, getDeptProjection, listToDeptTree } from '../treeUtils';
+import { adoptFreshVersions, flattenDeptTree, getDeptProjection, listToDeptTree } from '../treeUtils';
 
 const department = (ognzId: string, overrides: Partial<Department> = {}): Department => ({
   ognzId,
@@ -87,5 +87,34 @@ describe('department treeUtils', () => {
       .toEqual({ depth: 1, parentId: 'ROOT' });
     expect(getDeptProjection(flattened, 'NEXT', 'NEXT', -48, 24))
       .toEqual({ depth: 0, parentId: null });
+  });
+});
+
+describe('adoptFreshVersions — 편집 중 도착한 서버 목록의 버전 받기', () => {
+  const flat = (depts: Department[]) => flattenDeptTree(listToDeptTree(depts));
+  // 저장 직후의 기준선: ROOT 아래 A(1)·B(2). 버전은 저장 전 값이다.
+  const baseline = flat([department('ROOT', { version: 0 }), department('A', { upOgnzId: 'ROOT', sortOrdr: 1, version: 0 }), department('B', { upOgnzId: 'ROOT', sortOrdr: 2, version: 0 })]);
+
+  it('서버 위치가 기준선과 같은 부서는 새 버전을 받는다 — 방금 저장한 결과라 옛 버전이면 다음 저장이 자기 저장에 막힌다', () => {
+    const fresh = [department('ROOT', { version: 0 }), department('A', { upOgnzId: 'ROOT', sortOrdr: 1, version: 1 }), department('B', { upOgnzId: 'ROOT', sortOrdr: 2, version: 1 })];
+
+    const adopted = adoptFreshVersions(baseline, baseline, fresh);
+
+    expect(adopted.map((dept) => [dept.ognzId, dept.version])).toEqual([['ROOT', 0], ['A', 1], ['B', 1]]);
+    expect(baseline.find((dept) => dept.ognzId === 'A')?.version).toBe(0);
+  });
+
+  it('다른 관리자가 옮긴 부서(서버 위치가 기준선과 다르다)는 옛 버전을 둬 저장이 409 로 알리게 한다', () => {
+    const fresh = [department('ROOT', { version: 0 }), department('A', { upOgnzId: undefined, sortOrdr: 2, version: 1 }), department('B', { upOgnzId: 'ROOT', sortOrdr: 2, version: 0 })];
+
+    const adopted = adoptFreshVersions(baseline, baseline, fresh);
+
+    expect(adopted.find((dept) => dept.ognzId === 'A')?.version).toBe(0);
+  });
+
+  it('서버 목록에 없거나 버전이 없는 부서는 그대로 둔다', () => {
+    const adopted = adoptFreshVersions(baseline, baseline, [department('ROOT')]);
+
+    expect(adopted).toEqual(baseline);
   });
 });

@@ -373,8 +373,14 @@ public class AuthServiceImpl implements AuthService {
      *   <li>같은 계열: 회전은 첫 로그인의 절대 만료를 물려주므로, 제시된 토큰의 만료가 저장된 만료와 같고 세션차수가 지금 차수와 같을
      *       때만 그 계열이다. 다른 기기의 새 로그인이 행을 바꾼 경우(만료가 다르다)와 이미 끊긴 세션(차수가 다르다)은 끊지 않는다.</li>
      *   <li>경합: 마지막 회전에서 {@link #REUSE_GRACE} 안이면 여러 탭이 같은 토큰으로 동시에 재발급한 경우로 보고 거부만 한다.</li>
+     *   <li>폐기 순서: 판정한 저장 행을 그 해시로 먼저 지우고, 지운 경우에만 세션차수를 올린다 — 판정 뒤 새 로그인이 행을 바꿨으면
+     *       해시가 달라 0건이 되어 새 세션을 건드리지 않는다. 지운 직후 끝난 새 로그인은 오른 차수에 걸려 다시 로그인해야 한다.</li>
      * </ul>
      * 판정할 수 없으면(사용자 없음·차수를 모름) 끊지 않는다 — 요청은 어느 쪽이든 {@code INVALID_TOKEN} 으로 끝난다.
+     *
+     * <p>한계: 유예는 행의 마지막 회전 시각으로 재므로, 정상 회전 직후 60초 안에 더 오래된 토큰이 와도 경합으로 보고 거부만 한다(탐지를
+     * 놓칠 뿐 그 토큰은 통하지 않는다). 회전은 됐는데 응답이 유실돼 브라우저가 옛 쿠키를 들고 유예 뒤 다시 오면 재사용으로 보고 끊는다 —
+     * 그 재시도는 이 탐지가 없어도 실패해 다시 로그인으로 끝난다.
      */
     private void revokeReplayedFamily(String refreshToken, String clientIp) {
         String esntlId = jwtTokenProvider.getUserId(refreshToken);
@@ -399,11 +405,12 @@ public class AuthServiceImpl implements AuthService {
         if (currentCycle == null || currentCycle != jwtTokenProvider.getSessionCycle(refreshToken)) {
             return;
         }
-        if (userRepository.advanceSessionCycleIfCurrentInNewTransaction(esntlId, currentCycle) == 1) {
-            refreshTokenRepository.deleteIfCurrent(esntlId, stored.getRfshTkn());
-            log.warn(">>> [Reissue] Rotated refresh token was replayed after the grace window — session revoked");
-            recordLoginFailure(principal.getLoginId(), clientIp, LoginFailureReason.REFRESH_REUSE);
+        if (refreshTokenRepository.deleteIfCurrent(esntlId, stored.getRfshTkn()) != 1) {
+            return;
         }
+        userRepository.advanceSessionCycleIfCurrentInNewTransaction(esntlId, currentCycle);
+        log.warn(">>> [Reissue] Rotated refresh token was replayed after the grace window — session revoked");
+        recordLoginFailure(principal.getLoginId(), clientIp, LoginFailureReason.REFRESH_REUSE);
     }
 
     private static CustomUserDetails requireCurrentPrincipal(Object candidate, String expectedId) {

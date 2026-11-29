@@ -169,6 +169,27 @@ export function changedDeptHierarchy(
   });
 }
 
+/**
+ * 저장하지 않은 편집이 있는 동안 도착한 서버 목록에서 **버전만** 받는다. 서버 위치(상위·형제 순서)가 기준선의 위치와 같은 부서만이다 —
+ * 그 버전 변화는 이 화면이 방금 저장한 결과(또는 위치와 무관한 이름 변경)라, 옛 버전을 들고 있으면 다음 저장이 자기 저장에 막혀 409 가
+ * 된다. 위치가 달라진 부서는 다른 관리자가 옮긴 것이므로 옛 버전을 그대로 두어 저장이 409 로 알리게 한다.
+ */
+export function adoptFreshVersions(
+  items: readonly FlattenedDept[],
+  baseline: readonly FlattenedDept[],
+  fresh: readonly Department[],
+): FlattenedDept[] {
+  const expected = siblingOrderedHierarchy(baseline);
+  const freshById = new Map(fresh.map((dept) => [dept.ognzId, dept]));
+  return items.map((item) => {
+    const server = freshById.get(item.ognzId);
+    const saved = expected.get(item.ognzId);
+    if (!server || !saved || server.version === undefined || server.version === item.version) return item;
+    const samePlace = (server.upOgnzId || undefined) === saved.upOgnzId && server.sortOrdr === saved.sortOrdr;
+    return samePlace ? { ...item, version: server.version } : item;
+  });
+}
+
 /** 부서와 그 하위 전부가 평탄화 목록에서 차지하는 구간 [start, end). */
 function blockRange(items: readonly FlattenedDept[], start: number): [number, number] {
   const depth = items[start]?.depth;

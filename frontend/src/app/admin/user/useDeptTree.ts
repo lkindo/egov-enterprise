@@ -15,7 +15,7 @@ import {
 import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { deptAdminService, Department } from '@/services/foundation/system/DeptAdminService';
 import { userOrgKeys } from '@/queries/user-org-keys';
-import { flattenDeptTree, listToDeptTree, getDeptProjection, reparentFlattened, shiftFlattened, FlattenedDept } from './departments/treeUtils';
+import { adoptFreshVersions, flattenDeptTree, listToDeptTree, getDeptProjection, reparentFlattened, shiftFlattened, FlattenedDept } from './departments/treeUtils';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { INDENTATION_WIDTH } from './UserOrgHubParts';
 
@@ -114,6 +114,9 @@ export function useDeptTree({
       대신 목록이 바뀌었다는 사실을 알리고, 사용자가 저장하거나 변경을 취소하게 한다.
     */
     if (hasDeptChanges) {
+      // 위치는 편집을 지키되, 이 화면이 저장해 오른 버전은 받는다 — 받지 않으면 연달아 저장할 때 자기 저장에 막힌다(409).
+      setFlattenedDepts((current) => adoptFreshVersions(current, baselineDepts, departments));
+      setBaselineDepts((current) => adoptFreshVersions(current, current, departments));
       setDeptListChangedWhileEditing(true);
     } else {
       const flattened = flattenDeptTree(listToDeptTree(departments));

@@ -457,13 +457,16 @@ class AuthServiceImplTest {
             Instant expiry = familyExpiry();
             rotatedRow(expiry, Duration.ofMinutes(5));
             presentRotatedOut("stolen", expiry, 4, 4);
+            given(refreshTokenRepository.deleteIfCurrent(ESNTL_ID, "current-digest")).willReturn(1);
             given(userRepository.advanceSessionCycleIfCurrentInNewTransaction(ESNTL_ID, 4)).willReturn(1);
 
             assertThatThrownBy(() -> authService.reissue("stolen", CLIENT_IP)).isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
 
-            verify(userRepository).advanceSessionCycleIfCurrentInNewTransaction(ESNTL_ID, 4);
-            verify(refreshTokenRepository).deleteIfCurrent(ESNTL_ID, "current-digest");
+            // 판정한 행을 그 해시로 먼저 지우고, 지운 경우에만 세션차수를 올린다.
+            var order = org.mockito.Mockito.inOrder(refreshTokenRepository, userRepository);
+            order.verify(refreshTokenRepository).deleteIfCurrent(ESNTL_ID, "current-digest");
+            order.verify(userRepository).advanceSessionCycleIfCurrentInNewTransaction(ESNTL_ID, 4);
             verify(logService).logLogin(LOGIN_ID, CLIENT_IP, "WEB", "Y", "RFSH_REUSE");
             verify(refreshTokenRepository, never()).rotateIfCurrent(any(), any(), any(), any(), any());
         }
@@ -497,16 +500,17 @@ class AuthServiceImplTest {
         }
 
         @Test
-        @DisplayName("같은 재사용이 동시에 두 번 와도 세션은 한 번만 끊는다 — 차수 대조에서 진 쪽은 지우거나 기록하지 않는다")
-        void concurrentReplayRevokesOnlyOnce() {
+        @DisplayName("판정한 저장 행이 그 사이 바뀌었으면(새 로그인·같은 재사용의 다른 요청) 세션차수를 올리지 않는다 — 새 세션을 끊지 않는다")
+        void replayDoesNotRevokeWhenTheJudgedRowWasReplacedMeanwhile() {
             Instant expiry = familyExpiry();
             rotatedRow(expiry, Duration.ofMinutes(5));
             presentRotatedOut("stolen", expiry, 4, 4);
-            given(userRepository.advanceSessionCycleIfCurrentInNewTransaction(ESNTL_ID, 4)).willReturn(0);
+            // 판정 뒤 새 로그인이 행을 다른 해시로 바꿨거나, 동시에 온 같은 재사용이 먼저 지웠다.
+            given(refreshTokenRepository.deleteIfCurrent(ESNTL_ID, "current-digest")).willReturn(0);
 
             assertThatThrownBy(() -> authService.reissue("stolen", CLIENT_IP)).isInstanceOf(BusinessException.class);
 
-            verify(refreshTokenRepository, never()).deleteIfCurrent(anyString(), anyString());
+            verify(userRepository, never()).advanceSessionCycleIfCurrentInNewTransaction(anyString(), org.mockito.ArgumentMatchers.anyInt());
             verify(logService, never()).logLogin(any(), any(), any(), any(), eq("RFSH_REUSE"));
         }
 
