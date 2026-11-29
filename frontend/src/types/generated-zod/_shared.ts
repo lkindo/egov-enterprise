@@ -45,25 +45,6 @@ export const CommentDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type CommentDto = z.infer<typeof CommentDtoSchema>;
 
-export const MenuDtoSchema = /*#__PURE__*/ (() => z.object({
-  id: z.number().int().optional(),
-  menuNo: z.number().int().optional(),
-  menuNm: z.string().min(0).max(100),
-  upMenuSn: z.number().int().optional(),
-  upperMenuId: z.number().int().optional(),
-  menuOrdr: z.number().int(),
-  chkURL: z.string().optional(),
-  menuExpln: z.string().min(0).max(4000).optional(),
-  relImgPath: z.string().min(0).max(100).optional(),
-  relImgNm: z.string().min(0).max(300).optional(),
-  modernRoute: z.string().min(0).max(500).regex(new RegExp("^$|^(?:/(?:[^\\s?#/\\\\]+/)*[^\\s?#/\\\\]*|(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+\\.do)(?:\\?(?:tab|bbsId)=[^&#\\s]*(?:&(?:tab|bbsId)=[^&#\\s]*)*)?(?:#[^\\s]*)?$")).optional(),
-  crtrId: z.string().min(0).max(20).optional(),
-  useYn: z.string().min(0).max(1).optional(),
-  version: z.number().int().min(0).optional(),
-  children: z.array(z.lazy((): z.ZodType => MenuDtoSchema)).optional(),
-}))();
-export type MenuDto = z.infer<typeof MenuDtoSchema>;
-
 export const CommunityDtoSchema = /*#__PURE__*/ (() => z.object({
   cmntySn: z.number().int().optional(),
   cmntyNm: z.string().min(0).max(300),
@@ -190,6 +171,25 @@ export const StatsPointSchema = /*#__PURE__*/ (() => z.object({
   value: z.number().int(),
 }))();
 export type StatsPoint = z.infer<typeof StatsPointSchema>;
+
+export const MenuDtoSchema = /*#__PURE__*/ (() => z.object({
+  id: z.number().int().optional(),
+  menuNo: z.number().int().optional(),
+  menuNm: z.string().min(0).max(100),
+  upMenuSn: z.number().int().optional(),
+  upperMenuId: z.number().int().optional(),
+  menuOrdr: z.number().int(),
+  chkURL: z.string().optional(),
+  menuExpln: z.string().min(0).max(4000).optional(),
+  relImgPath: z.string().min(0).max(100).optional(),
+  relImgNm: z.string().min(0).max(300).optional(),
+  modernRoute: z.string().min(0).max(500).regex(new RegExp("^$|^(?:/(?:[^\\s?#/\\\\]+/)*[^\\s?#/\\\\]*|(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+\\.do)(?:\\?(?:tab|bbsId)=[^&#\\s]*(?:&(?:tab|bbsId)=[^&#\\s]*)*)?(?:#[^\\s]*)?$")).optional(),
+  crtrId: z.string().min(0).max(20).optional(),
+  useYn: z.string().min(0).max(1).optional(),
+  version: z.number().int().min(0).optional(),
+  children: z.array(z.lazy((): z.ZodType => MenuDtoSchema)).optional(),
+}))();
+export type MenuDto = z.infer<typeof MenuDtoSchema>;
 
 export const BoardDtoSchema = /*#__PURE__*/ (() => z.object({
   pstSn: z.number().int().optional(),
@@ -394,42 +394,6 @@ export const CommentDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   deletable: z.boolean().optional().nullable(),
   ansCn: z.string().min(0).max(4000).optional().nullable(),
   crtDt: z.string().optional().nullable(),
-}))();
-
-export const MenuDtoRequestSchema = /*#__PURE__*/ (() => z.object({
-  id: z.number().int().optional(),
-  menuNo: z.number().int().optional(),
-  menuNm: z.string().min(0).max(100),
-  upMenuSn: z.number().int().optional(),
-  upperMenuId: z.number().int().optional(),
-  menuOrdr: z.number().int(),
-  chkURL: z.string().optional(),
-  menuExpln: z.string().min(0).max(4000).optional(),
-  relImgPath: z.string().min(0).max(100).optional(),
-  relImgNm: z.string().min(0).max(300).optional(),
-  modernRoute: z.string().min(0).max(500).regex(new RegExp("^$|^(?:/(?:[^\\s?#/\\\\]+/)*[^\\s?#/\\\\]*|(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+\\.do)(?:\\?(?:tab|bbsId)=[^&#\\s]*(?:&(?:tab|bbsId)=[^&#\\s]*)*)?(?:#[^\\s]*)?$")).optional(),
-  crtrId: z.string().min(0).max(20).optional(),
-  useYn: z.string().min(0).max(1).optional(),
-  version: z.number().int().min(0).optional(),
-  children: z.array(z.lazy((): z.ZodType => MenuDtoRequestSchema.strict())).optional(),
-}))();
-
-export const MenuDtoResponseSchema = /*#__PURE__*/ (() => z.object({
-  id: z.number().int().optional().nullable(),
-  menuNo: z.number().int().optional().nullable(),
-  menuNm: z.string().min(0).max(100),
-  upMenuSn: z.number().int().optional().nullable(),
-  upperMenuId: z.number().int().optional().nullable(),
-  menuOrdr: z.number().int(),
-  chkURL: z.string().optional().nullable(),
-  menuExpln: z.string().min(0).max(4000).optional().nullable(),
-  relImgPath: z.string().min(0).max(100).optional().nullable(),
-  relImgNm: z.string().min(0).max(300).optional().nullable(),
-  modernRoute: z.string().min(0).max(500).regex(new RegExp("^$|^(?:/(?:[^\\s?#/\\\\]+/)*[^\\s?#/\\\\]*|(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+\\.do)(?:\\?(?:tab|bbsId)=[^&#\\s]*(?:&(?:tab|bbsId)=[^&#\\s]*)*)?(?:#[^\\s]*)?$")).optional().nullable(),
-  crtrId: z.string().min(0).max(20).optional().nullable(),
-  useYn: z.string().min(0).max(1).optional().nullable(),
-  version: z.number().int().min(0).optional().nullable(),
-  children: z.array(z.lazy((): z.ZodType => MenuDtoResponseSchema)).optional().nullable(),
 }))();
 
 export const CommunityDtoRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -658,6 +622,42 @@ export const StatsPointRequestSchema = /*#__PURE__*/ (() => z.object({
 export const StatsPointResponseSchema = /*#__PURE__*/ (() => z.object({
   date: z.string(),
   value: z.number().int(),
+}))();
+
+export const MenuDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  id: z.number().int().optional(),
+  menuNo: z.number().int().optional(),
+  menuNm: z.string().min(0).max(100),
+  upMenuSn: z.number().int().optional(),
+  upperMenuId: z.number().int().optional(),
+  menuOrdr: z.number().int(),
+  chkURL: z.string().optional(),
+  menuExpln: z.string().min(0).max(4000).optional(),
+  relImgPath: z.string().min(0).max(100).optional(),
+  relImgNm: z.string().min(0).max(300).optional(),
+  modernRoute: z.string().min(0).max(500).regex(new RegExp("^$|^(?:/(?:[^\\s?#/\\\\]+/)*[^\\s?#/\\\\]*|(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+\\.do)(?:\\?(?:tab|bbsId)=[^&#\\s]*(?:&(?:tab|bbsId)=[^&#\\s]*)*)?(?:#[^\\s]*)?$")).optional(),
+  crtrId: z.string().min(0).max(20).optional(),
+  useYn: z.string().min(0).max(1).optional(),
+  version: z.number().int().min(0).optional(),
+  children: z.array(z.lazy((): z.ZodType => MenuDtoRequestSchema.strict())).optional(),
+}))();
+
+export const MenuDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  id: z.number().int().optional().nullable(),
+  menuNo: z.number().int().optional().nullable(),
+  menuNm: z.string().min(0).max(100),
+  upMenuSn: z.number().int().optional().nullable(),
+  upperMenuId: z.number().int().optional().nullable(),
+  menuOrdr: z.number().int(),
+  chkURL: z.string().optional().nullable(),
+  menuExpln: z.string().min(0).max(4000).optional().nullable(),
+  relImgPath: z.string().min(0).max(100).optional().nullable(),
+  relImgNm: z.string().min(0).max(300).optional().nullable(),
+  modernRoute: z.string().min(0).max(500).regex(new RegExp("^$|^(?:/(?:[^\\s?#/\\\\]+/)*[^\\s?#/\\\\]*|(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+\\.do)(?:\\?(?:tab|bbsId)=[^&#\\s]*(?:&(?:tab|bbsId)=[^&#\\s]*)*)?(?:#[^\\s]*)?$")).optional().nullable(),
+  crtrId: z.string().min(0).max(20).optional().nullable(),
+  useYn: z.string().min(0).max(1).optional().nullable(),
+  version: z.number().int().min(0).optional().nullable(),
+  children: z.array(z.lazy((): z.ZodType => MenuDtoResponseSchema)).optional().nullable(),
 }))();
 
 export const BoardDtoRequestSchema = /*#__PURE__*/ (() => z.object({

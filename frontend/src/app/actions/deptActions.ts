@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { deptAdminService } from '@/services/foundation/system/DeptAdminService';
-import { changedDeptHierarchy, type FlattenedDept } from '@/app/admin/user/departments/treeUtils';
+import { changedDeptHierarchy, type DeptHierarchyItem, type FlattenedDept } from '@/app/admin/user/departments/treeUtils';
 import { extractErrorMessage } from './actionUtils';
 
 interface ActionResponse {
@@ -45,8 +45,13 @@ export async function saveDeptHierarchyAction(
       종전에는 화면 전체 순번을 매겨 검색으로 좁힌 상태에서 저장하면 여러 형제 집합의 순서가 함께 망가졌다.
     */
     const submitData = changedDeptHierarchy(flattenedDepts, baselineDepts);
+    // 서버는 항목마다 조직도에서 받은 버전과 대조한다. 버전을 모르는 항목이 있으면 보내지 않고 조직도를 다시 불러오게 한다.
+    const versioned = submitData.filter((item): item is DeptHierarchyItem & { version: number } => typeof item.version === 'number');
+    if (versioned.length !== submitData.length) {
+      return { success: false, message: '조직도를 다시 불러온 뒤 저장해 주세요.' };
+    }
 
-    await deptAdminService.updateDeptHierarchy(submitData, config);
+    await deptAdminService.updateDeptHierarchy(versioned, config);
 
     revalidatePath('/admin/user/departments');
     return { success: true, message: '부서 정보를 저장했습니다.' };

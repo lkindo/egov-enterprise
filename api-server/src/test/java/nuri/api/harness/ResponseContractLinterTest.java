@@ -342,7 +342,6 @@ class ResponseContractLinterTest {
             CONTROLLER_PREFIX + "foundation/controller/system/AuthorizationApiController.java#createGroup",
             CONTROLLER_PREFIX + "foundation/controller/system/GroupApiController.java#createGroup",
             CONTROLLER_PREFIX + "foundation/controller/system/login/LoginPolicyApiController.java#insertLoginPolicy",
-            CONTROLLER_PREFIX + "foundation/controller/system/MenuApiController.java#createMenu",
             CONTROLLER_PREFIX + "foundation/controller/system/policy/PolicyApiController.java#createPolicy",
             CONTROLLER_PREFIX + "foundation/controller/system/service/survey/SurveyApiController.java#insertTemplate",
             CONTROLLER_PREFIX + "foundation/controller/system/service/survey/SurveyApiController.java#insertSurvey",

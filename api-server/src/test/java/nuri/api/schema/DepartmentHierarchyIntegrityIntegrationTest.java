@@ -197,7 +197,9 @@ class DepartmentHierarchyIntegrityIntegrationTest {
     }
 
     private DeptManageDto move(String id, String parent) {
-        return DeptManageDto.builder().ognzId(id).upOgnzId(parent).sortOrdr(1).build();
+        // 조직도를 연 시점의 버전을 싣는다 — 계층 저장은 항목마다 그 버전과 대조한다.
+        Integer version = jdbc.queryForObject("SELECT version FROM tb_ognz_info WHERE ognz_id=?", Integer.class, id);
+        return DeptManageDto.builder().ognzId(id).upOgnzId(parent).sortOrdr(1).version(version).build();
     }
 
     private String parentOf(String id) {

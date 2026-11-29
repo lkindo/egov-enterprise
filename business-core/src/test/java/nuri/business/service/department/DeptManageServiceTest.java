@@ -256,7 +256,7 @@ class DeptManageServiceTest {
         var entity = DeptManage.builder().ognzId("D").ognzNm("keep").build();
         givenHierarchy(List.of(entity));
         given(deptManageRepository.findById("D")).willReturn(Optional.of(versioned(entity)));
-        deptManageService.updateDeptHierarchy(List.of(DeptManageDto.builder().ognzId("D").upOgnzId(parent).ognzNm("forged").build()));
+        deptManageService.updateDeptHierarchy(List.of(DeptManageDto.builder().ognzId("D").upOgnzId(parent).ognzNm("forged").version(0).build()));
         assertEquals("keep", entity.getOgnzNm());
         assertEquals(0, entity.getSortOrdr());
     }
@@ -293,7 +293,7 @@ class DeptManageServiceTest {
                     .upOgnzId(i + 1 < depth ? "A" + (i + 1) : null).build());
         }
         givenHierarchy(hierarchy);
-        var items = List.of(DeptManageDto.builder().ognzId("D").upOgnzId("A0").sortOrdr(3).build());
+        var items = List.of(DeptManageDto.builder().ognzId("D").upOgnzId("A0").sortOrdr(3).version(0).build());
         if (depth == 50) {
             given(deptManageRepository.findById("D")).willReturn(Optional.of(versioned(entity)));
             deptManageService.updateDeptHierarchy(items);
@@ -313,8 +313,8 @@ class DeptManageServiceTest {
         givenHierarchy(List.of(parent, child));
         given(deptManageRepository.findById("P")).willReturn(Optional.of(versioned(parent)));
         given(deptManageRepository.findById("C")).willReturn(Optional.of(versioned(child)));
-        var parentMove = DeptManageDto.builder().ognzId("P").upOgnzId("C").sortOrdr(2).build();
-        var childMove = DeptManageDto.builder().ognzId("C").upOgnzId(null).sortOrdr(1).build();
+        var parentMove = DeptManageDto.builder().ognzId("P").upOgnzId("C").sortOrdr(2).version(0).build();
+        var childMove = DeptManageDto.builder().ognzId("C").upOgnzId(null).sortOrdr(1).version(0).build();
 
         deptManageService.updateDeptHierarchy(reverse ? List.of(childMove, parentMove) : List.of(parentMove, childMove));
 
@@ -322,6 +322,27 @@ class DeptManageServiceTest {
         assertNull(child.getUpOgnzId());
         assertEquals("parent", parent.getOgnzNm());
         assertEquals("child", child.getOgnzNm());
+    }
+
+    @Test
+    void hierarchySaveRejectsStaleOrMissingVersionBeforeChangingAnyEntity() {
+        var moved = DeptManage.builder().ognzId("A").build();
+        var renamedMeanwhile = DeptManage.builder().ognzId("B").build();
+        givenHierarchy(List.of(moved, renamedMeanwhile, DeptManage.builder().ognzId("P").build()));
+        given(deptManageRepository.findById("A")).willReturn(Optional.of(versioned(moved)));
+        org.springframework.test.util.ReflectionTestUtils.setField(renamedMeanwhile, "version", 1);
+        given(deptManageRepository.findById("B")).willReturn(Optional.of(renamedMeanwhile));
+        var stale = List.of(DeptManageDto.builder().ognzId("A").upOgnzId("P").sortOrdr(1).version(0).build(),
+                DeptManageDto.builder().ognzId("B").upOgnzId("P").sortOrdr(2).version(0).build());
+
+        BusinessException conflict = assertThrows(BusinessException.class, () -> deptManageService.updateDeptHierarchy(stale));
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION, conflict.getErrorCode());
+        BusinessException missing = assertThrows(BusinessException.class, () -> deptManageService.updateDeptHierarchy(
+                List.of(DeptManageDto.builder().ognzId("A").upOgnzId("P").sortOrdr(1).build())));
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, missing.getErrorCode());
+        // 앞 항목의 버전이 맞아도 뒤 항목이 낡았으면 아무것도 바꾸지 않는다.
+        assertNull(moved.getUpOgnzId());
+        assertNull(renamedMeanwhile.getUpOgnzId());
     }
 
     @Test

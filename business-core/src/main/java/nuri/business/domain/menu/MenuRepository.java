@@ -27,14 +27,8 @@ public interface MenuRepository extends JpaRepository<Menu, Long>, MenuRowLockRe
 
     long countByMenuNmContainingIgnoreCase(String menuNm);
 
-    int countByUpMenuSn(Long upMenuSn);
-
     // [V2_13 결속] 일괄 삭제 시 "삭제 집합 밖의 자식" 존재 검사 (자기참조 FK 가드)
     int countByUpMenuSnAndMenuSnNotIn(Long upMenuSn, java.util.Collection<Long> menuSns);
 
-    /** 권한 변경 서비스와 동일하게 메뉴 번호 오름차순으로 삭제 대상 행을 잠근다. */
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT m FROM Menu m WHERE m.menuSn IN :menuIds ORDER BY m.menuSn ASC")
-    List<Menu> findForUpdateByMenuSnIn(@Param("menuIds") List<Long> menuIds);
 }
 

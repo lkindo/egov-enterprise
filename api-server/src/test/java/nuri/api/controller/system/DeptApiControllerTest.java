@@ -116,7 +116,7 @@ public class DeptApiControllerTest extends BaseControllerTest {
 
     @Test
     public void updateDeptHierarchy_ShouldSucceed() throws Exception {
-        String body = "[{\"ognzId\":\"ORGNZT_CHILD\",\"upOgnzId\":\"ORGNZT_PARENT\",\"sortOrdr\":1}]";
+        String body = "[{\"ognzId\":\"ORGNZT_CHILD\",\"upOgnzId\":\"ORGNZT_PARENT\",\"sortOrdr\":1,\"version\":3}]";
         doNothing().when(deptManageService).updateDeptHierarchy(any());
 
         mockMvc.perform(put("/api/v1/admin/system/departments/batch-hierarchy")
@@ -129,7 +129,19 @@ public class DeptApiControllerTest extends BaseControllerTest {
                 items.size() == 1
                         && "ORGNZT_CHILD".equals(items.get(0).getOgnzId())
                         && "ORGNZT_PARENT".equals(items.get(0).getUpOgnzId())
-                        && Integer.valueOf(1).equals(items.get(0).getSortOrdr())));
+                        && Integer.valueOf(1).equals(items.get(0).getSortOrdr())
+                        && Integer.valueOf(3).equals(items.get(0).getVersion())));
+    }
+
+    @Test
+    public void updateDeptHierarchy_MissingVersion_ShouldBeRejected() throws Exception {
+        // 조직도에서 받은 버전이 없으면 낡은 화면의 저장을 가를 수 없다 — 서비스에 닿기 전에 400 이다.
+        mockMvc.perform(put("/api/v1/admin/system/departments/batch-hierarchy")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("[{\"ognzId\":\"ORGNZT_CHILD\",\"sortOrdr\":1}]"))
+                .andExpect(status().isBadRequest());
+
+        verify(deptManageService, never()).updateDeptHierarchy(any());
     }
 
     @Test
@@ -152,7 +164,7 @@ public class DeptApiControllerTest extends BaseControllerTest {
                 .andExpect(status().isBadRequest());
 
         String oversized = java.util.stream.IntStream.rangeClosed(1, 501)
-                .mapToObj(i -> "{\"ognzId\":\"DEPT_" + i + "\",\"sortOrdr\":" + i + "}")
+                .mapToObj(i -> "{\"ognzId\":\"DEPT_" + i + "\",\"sortOrdr\":" + i + ",\"version\":0}")
                 .collect(java.util.stream.Collectors.joining(",", "[", "]"));
         mockMvc.perform(put("/api/v1/admin/system/departments/batch-hierarchy")
                 .contentType(MediaType.APPLICATION_JSON)

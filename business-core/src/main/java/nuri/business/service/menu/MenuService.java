@@ -214,95 +214,6 @@ public class MenuService {
                 Objects.requireNonNull(authorCode), parseMenuIds(checkedMenuNos), expectedVersion);
     }
 
-    @Transactional
-    public Long insertMenuManage(@NonNull MenuDto vo) {
-        SecurityUtil.assertPermission("MENU_CREATE");
-        Map<Long, Long> parents = lockParentGraph();
-        Long parentId = normalizeUpMenuSn(vo.getUpMenuSn());
-        assertAcyclicParentPath(parentId, parents);
-
-        Menu menu = Menu.builder()
-                .menuNm(vo.getMenuNm())
-                .upMenuSn(parentId)
-                .menuOrdr(vo.getMenuOrdr())
-                .menuExpln(vo.getMenuExpln())
-                .relImgPath(vo.getRelImgPath())
-                .relImgNm(vo.getRelImgNm())
-                .modernRoute(vo.getModernRoute())
-                .useYn(vo.getUseYn() != null ? vo.getUseYn() : "Y")
-                .build();
-        // 감사 필드: crtDt/mdfcnDt 는 auditing 이 채움, 작성자는 "webmaster" 명시 유지(하위 호환)
-        menu.setFrstRgtrId("webmaster");
-        menu.setLastMdfrId("webmaster");
-        Menu saved = menuRepository.save(Objects.requireNonNull(menu));
-        authorizationAdministrationService.grantNewMenuToCompatibilityAdmin(saved.getMenuSn());
-        return saved.getMenuSn();
-    }
-
-
-    @Transactional
-    public void updateMenuManage(@NonNull MenuDto vo) {
-        SecurityUtil.assertPermission("MENU_UPDATE");
-        Map<Long, Long> parents = lockParentGraph();
-        Long menuNo = Objects.requireNonNull(vo.getMenuNo());
-        Menu menu = menuRepository.findById(menuNo)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.ENTITY_NOT_FOUND));
-        // [2026-11-25 V2_155] 메뉴 한 건 수정은 화면이 읽은 버전과 대조한다(다르면 409). 구조 저장(saveMenuStructure)은 구조 전체의
-        //   버전으로 거르고, 순서 일괄 저장(updateMenuOrders)은 상위·순서만 바꾸는 별도 경로라 행마다 대조하지 않는다.
-        nuri.foundation.core.util.EntityVersions.assertCurrent(vo.getVersion(), menu.getVersion());
-        // Menu.update 는 null-safe 병합이다 — 전달되지 않은(null) 값은 기존 값을 유지하고, 빈 문자열이면 비운다.
-        Long parentId = normalizeUpMenuSn(vo.getUpMenuSn());
-        validateParentChanges(parents, Collections.singletonMap(menuNo, parentId));
-        menu.updateWithModernRoute(vo.getMenuNm(),
-                parentId,
-                vo.getMenuOrdr(),
-                vo.getMenuExpln(),
-                vo.getRelImgPath(), vo.getRelImgNm(), vo.getModernRoute(), vo.getUseYn() != null ? vo.getUseYn() : "Y");
-    }
-
-    /**
-     * 메뉴 순서/계층 일괄 저장.
-     * <p>
-     * 트리 드래그 후 'Save Layout' 은 전 노드를 순회하므로, 전체 갱신(updateMenuManage)을 쓰면
-     * 페이로드에 없는 컬럼(menu_expln/rel_img_path/rel_img_nm)이 전 노드에서 한 번에 소실됐다.
-     * 정렬 저장은 상위메뉴/순서만 건드리도록 전용 경로로 분리한다.
-     */
-    @Transactional
-    public void updateMenuOrders(@NonNull List<MenuDto> menuList) {
-        SecurityUtil.assertPermission("MENU_UPDATE");
-        Map<Long, MenuOrderChange> changes = new LinkedHashMap<>();
-        for (MenuDto vo : menuList) {
-            Long menuNo = vo.getMenuNo() != null ? vo.getMenuNo() : vo.getId();
-            if (menuNo == null) {
-                throw new BusinessException("메뉴 번호가 없는 항목은 순서를 저장할 수 없습니다.",
-                        CommonErrorCode.INVALID_INPUT_VALUE);
-            }
-            MenuOrderChange change = new MenuOrderChange(normalizeUpMenuSn(vo.getUpMenuSn()), vo.getMenuOrdr());
-            MenuOrderChange previous = changes.putIfAbsent(menuNo, change);
-            if (previous != null && !previous.equals(change)) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "같은 메뉴의 상위 메뉴 또는 순서가 서로 다르게 지정됐습니다.");
-            }
-        }
-        if (changes.isEmpty()) {
-            return;
-        }
-
-        Map<Long, Long> parents = lockParentGraph();
-        Map<Long, Long> desiredParents = new LinkedHashMap<>();
-        changes.forEach((id, change) -> desiredParents.put(id, change.parentId()));
-        validateParentChanges(parents, desiredParents);
-
-        Map<Long, Menu> menus = new LinkedHashMap<>();
-        for (Long menuNo : changes.keySet()) {
-            menus.put(menuNo, menuRepository.findById(menuNo)
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.ENTITY_NOT_FOUND)));
-        }
-        changes.forEach((id, change) -> menus.get(id).updateOrder(change.parentId(), change.order()));
-    }
-
-    private record MenuOrderChange(Long parentId, Integer order) {}
-
     /**
      * 메뉴 구조 편집기가 읽는 전체 메뉴와 그 버전. 다중 인스턴스 간 버전 일관성을 위해 캐시를 거치지 않고 DB 에서 읽는다.
      */
@@ -359,7 +270,7 @@ public class MenuService {
                     .modernRoute(creation.modernRoute() == null || creation.modernRoute().isBlank() ? null : creation.modernRoute())
                     .useYn(creation.useYn())
                     .build();
-            // 감사 필드는 단건 등록(insertMenuManage)과 같게 둔다.
+            // 작성자 기본값이다 — 로그인 사용자가 있으면 감사(auditing)가 그 사용자로 덮어쓴다.
             menu.setFrstRgtrId("webmaster");
             menu.setLastMdfrId("webmaster");
             createdIds.put(creation.key(), menuRepository.save(menu).getMenuSn());
@@ -412,72 +323,6 @@ public class MenuService {
         Menu menu = menus.get(id);
         if (menu == null) throw new BusinessException(CommonErrorCode.ENTITY_NOT_FOUND);
         return menu;
-    }
-
-    /** 권한 관리와 동일한 메뉴→ADMIN 잠금 순서. 영속성 컨텍스트 대신 잠근 DB 부모 값을 사용한다. */
-    private Map<Long, Long> lockParentGraph() {
-        Map<Long, Long> parents = new HashMap<>();
-        menuRepository.findParentLinksForUpdate().forEach(link ->
-                parents.put(link.getMenuSn(), normalizeUpMenuSn(link.getUpMenuSn())));
-        return parents;
-    }
-
-    private void validateParentChanges(Map<Long, Long> parents, Map<Long, Long> desiredParents) {
-        Map<Long, Long> finalParents = new HashMap<>(parents);
-        List<Long> changedIds = new ArrayList<>();
-        desiredParents.forEach((id, parent) -> {
-            if (!parents.containsKey(id)) {
-                throw new BusinessException(CommonErrorCode.ENTITY_NOT_FOUND);
-            }
-            if (!Objects.equals(parents.get(id), parent)) {
-                changedIds.add(id);
-            }
-            finalParents.put(id, parent);
-        });
-        // 최종 그래프에서 실제로 옮긴 노드만 검사한다. 무관한 기존 순환은 정정 작업을 막지 않는다.
-        changedIds.forEach(id -> assertAcyclicParentPath(id, finalParents));
-    }
-
-    private void assertAcyclicParentPath(Long startId, Map<Long, Long> parents) {
-        Set<Long> visited = new java.util.HashSet<>();
-        Long current = startId;
-        while (current != null) {
-            if (!visited.add(current) || !parents.containsKey(current)) {
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "상위 메뉴 계층이 올바르지 않습니다. 메뉴를 다시 확인해 주세요.");
-            }
-            current = parents.get(current);
-        }
-    }
-
-    /**
-     * [V2_13 결속] 상위메뉴 센티널 0 → null 정규화.
-     * FE(MenuAdminClient)가 루트 메뉴를 upperMenuId=0 으로 전송하는데, menu_sn=0 행은 존재하지 않아
-     * fk_tb_menu_info_tb_menu_info_up(자기참조 FK) 하에서 그대로 기록하면 루트 생성/수정이 FK 위반으로 파손된다.
-     */
-    private static Long normalizeUpMenuSn(Long upMenuSn) {
-        return (upMenuSn != null && upMenuSn == 0L) ? null : upMenuSn;
-    }
-
-
-    @Transactional
-    public void deleteMenuManage(@NonNull MenuDto vo) {
-        SecurityUtil.assertPermission("MENU_DELETE");
-        Long menuNo = Objects.requireNonNull(vo.getMenuNo());
-        lockExistingMenus(List.of(menuNo));
-        // [V2_13 결속] 자식 메뉴 존재 시 명시적 도메인 예외 — 무음 고아화(구버그)도, FK 409(불친절)도 아닌 사전 안내
-        if (menuRepository.countByUpMenuSn(menuNo) > 0) {
-            throw new BusinessException("하위 메뉴가 있는 메뉴는 삭제할 수 없습니다. 하위 메뉴를 먼저 삭제하세요.",
-                    CommonErrorCode.INVALID_INPUT_VALUE);
-        }
-        authorizationAdministrationService.removeNavigationGrantsForMenus(List.of(menuNo));
-        menuRepository.deleteById(menuNo);
-    }
-
-    private void lockExistingMenus(List<Long> ids) {
-        if (menuRepository.findForUpdateByMenuSnIn(ids).size() != ids.size()) {
-            throw new BusinessException(CommonErrorCode.ENTITY_NOT_FOUND, "삭제할 메뉴를 다시 조회해 주세요.");
-        }
     }
 
     private static List<Long> parseMenuIds(String csv) {

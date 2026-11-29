@@ -825,34 +825,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/system/menus/{menuNo}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 메뉴 상세 조회
-         * @description 특정 메뉴의 상세 정보를 조회합니다.
-         */
-        get: operations["getMenu"];
-        /**
-         * 메뉴 정보 수정
-         * @description 기존 시스템 메뉴 정보를 수정합니다.
-         */
-        put: operations["updateMenu"];
-        post?: never;
-        /**
-         * 메뉴 삭제
-         * @description 시스템 메뉴를 삭제합니다.
-         */
-        delete: operations["deleteMenu"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/system/menus/structure": {
         parameters: {
             query?: never;
@@ -870,26 +842,6 @@ export interface paths {
          * @description 메뉴 위치·속성·추가·삭제와 그 메뉴의 그룹별 메뉴 표시를 한 번에 저장합니다. 구조 버전이 다르면 409 입니다.
          */
         put: operations["saveMenuStructure"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/system/menus/batch-order": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * 메뉴 순서 일괄 변경
-         * @description 여러 메뉴의 상위메뉴·순서만 일괄 반영합니다. 명칭·설명·아이콘 등 다른 컬럼은 변경하지 않습니다.
-         */
-        put: operations["updateMenuOrder"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2714,30 +2666,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/system/menus": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 메뉴 목록 조회
-         * @description 시스템 전체 메뉴 목록을 페이징하여 조회합니다.
-         */
-        get: operations["getMenuList"];
-        put?: never;
-        /**
-         * 메뉴 등록
-         * @description 새로운 시스템 메뉴를 등록합니다.
-         */
-        post: operations["createMenu"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/system/menus/creation/{authorCode}": {
         parameters: {
             query?: never;
@@ -3395,7 +3323,7 @@ export interface paths {
         };
         /**
          * 주소록 목록 조회
-         * @description 사용자가 생성한 주소록 또는 공개된 주소록 목록을 조회합니다.
+         * @description 로그인한 사용자가 만든 주소록 목록을 조회합니다.
          */
         get: operations["getAddressBooks"];
         put?: never;
@@ -5225,6 +5153,46 @@ export interface paths {
          * @description 시스템의 모든 정책 목록을 조회합니다.
          */
         get: operations["getPolicies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/menus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 메뉴 목록 조회
+         * @description 시스템 전체 메뉴 목록을 페이징하여 조회합니다.
+         */
+        get: operations["getMenuList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/system/menus/{menuNo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 메뉴 상세 조회
+         * @description 특정 메뉴의 상세 정보를 조회합니다.
+         */
+        get: operations["getMenu"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7151,86 +7119,6 @@ export interface components {
              */
             version?: number;
         };
-        /** @description 메뉴 정보 DTO */
-        MenuDto: {
-            /**
-             * Format: int64
-             * @description 시스템 고유 ID
-             * @example 1
-             */
-            id?: number;
-            /**
-             * Format: int64
-             * @description 메뉴 번호
-             * @example 1000000
-             */
-            menuNo?: number;
-            /**
-             * @description 메뉴 명칭
-             * @example 시스템관리
-             */
-            menuNm: string;
-            /**
-             * Format: int64
-             * @description 상위 메뉴 번호
-             * @example 0
-             */
-            upMenuSn?: number;
-            /**
-             * Format: int64
-             * @description 상위 메뉴 ID
-             * @example 0
-             */
-            upperMenuId?: number;
-            /**
-             * Format: int32
-             * @description 메뉴 순서
-             * @example 1
-             */
-            menuOrdr: number;
-            /**
-             * @description URL 패턴
-             * @example /admin/**
-             */
-            chkURL?: string;
-            /**
-             * @description 메뉴 설명
-             * @example 시스템 전반을 관리하는 최상위 메뉴
-             */
-            menuExpln?: string;
-            /**
-             * @description 관련 이미지 경로
-             * @example /images/menu/
-             */
-            relImgPath?: string;
-            /**
-             * @description 관련 이미지 명칭
-             * @example icon_system.png
-             */
-            relImgNm?: string;
-            /**
-             * @description 현대화된 라우트 경로 (Next.js). 쿼리 키는 tab·bbsId 만 허용한다.
-             * @example /admin/survey/hub?tab=manage
-             */
-            modernRoute?: string;
-            /**
-             * @description 생성자 ID
-             * @example admin
-             */
-            crtrId?: string;
-            /**
-             * @description 사용 여부
-             * @example Y
-             */
-            useYn?: string;
-            /**
-             * Format: int32
-             * @description 낙관적 잠금 버전(V2_155). 관리 목록에서 읽은 값을 메뉴 한 건 수정 요청에 그대로 돌려보내며 그때 필수다 — 다르면 409. 등록·순서 일괄 저장·사용자 메뉴 응답에서는 쓰지 않는다.
-             */
-            version?: number;
-            /** @description 하위 메뉴 목록 */
-            children?: components["schemas"]["MenuDto"][];
-        };
         MenuCreation: {
             key: string;
             menuNm: string;
@@ -7359,6 +7247,8 @@ export interface components {
             upOgnzId?: string;
             /** Format: int32 */
             sortOrdr?: number;
+            /** Format: int32 */
+            version: number;
         };
         /** @description 콘텐츠 페이지 초안 저장 요청 — 게시본은 바뀌지 않는다 */
         CmsPageDraftRequest: {
@@ -7986,7 +7876,7 @@ export interface components {
              */
             adbkNm: string;
             /**
-             * @description 공개 범위 코드
+             * @description 공개 범위 코드 — 저장만 하며 열람 범위에는 쓰지 않는다(주소록은 만든 사람과 ADBK_READ_ALL 관리자만 본다)
              * @example PUB
              */
             rlsScopeCd: string;
@@ -9644,6 +9534,86 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 메뉴 정보 DTO */
+        MenuDto: {
+            /**
+             * Format: int64
+             * @description 시스템 고유 ID
+             * @example 1
+             */
+            id?: number;
+            /**
+             * Format: int64
+             * @description 메뉴 번호
+             * @example 1000000
+             */
+            menuNo?: number;
+            /**
+             * @description 메뉴 명칭
+             * @example 시스템관리
+             */
+            menuNm: string;
+            /**
+             * Format: int64
+             * @description 상위 메뉴 번호
+             * @example 0
+             */
+            upMenuSn?: number;
+            /**
+             * Format: int64
+             * @description 상위 메뉴 ID
+             * @example 0
+             */
+            upperMenuId?: number;
+            /**
+             * Format: int32
+             * @description 메뉴 순서
+             * @example 1
+             */
+            menuOrdr: number;
+            /**
+             * @description URL 패턴
+             * @example /admin/**
+             */
+            chkURL?: string;
+            /**
+             * @description 메뉴 설명
+             * @example 시스템 전반을 관리하는 최상위 메뉴
+             */
+            menuExpln?: string;
+            /**
+             * @description 관련 이미지 경로
+             * @example /images/menu/
+             */
+            relImgPath?: string;
+            /**
+             * @description 관련 이미지 명칭
+             * @example icon_system.png
+             */
+            relImgNm?: string;
+            /**
+             * @description 현대화된 라우트 경로 (Next.js). 쿼리 키는 tab·bbsId 만 허용한다.
+             * @example /admin/survey/hub?tab=manage
+             */
+            modernRoute?: string;
+            /**
+             * @description 생성자 ID
+             * @example admin
+             */
+            crtrId?: string;
+            /**
+             * @description 사용 여부
+             * @example Y
+             */
+            useYn?: string;
+            /**
+             * Format: int32
+             * @description 낙관적 잠금 버전(V2_155). 관리 목록에서 읽은 값을 메뉴 한 건 수정 요청에 그대로 돌려보내며 그때 필수다 — 다르면 409. 등록·순서 일괄 저장·사용자 메뉴 응답에서는 쓰지 않는다.
+             */
+            version?: number;
+            /** @description 하위 메뉴 목록 */
+            children?: components["schemas"]["MenuDto"][];
         };
         MenuListResponse: {
             /** @description 메뉴 목록 */
@@ -20008,211 +19978,6 @@ export interface operations {
             };
         };
     };
-    getMenu: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                menuNo: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseMenuDto"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    updateMenu: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                menuNo: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MenuDto"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    deleteMenu: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                menuNo: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
     getMenuStructure: {
         parameters: {
             query?: never;
@@ -20289,66 +20054,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseMenuStructure"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    updateMenuOrder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MenuDto"][];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -29887,132 +29592,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PopupSaveRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseLong"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    getMenuList: {
-        parameters: {
-            query?: {
-                searchCondition?: string;
-                searchKeyword?: string;
-                searchUseYn?: string;
-                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
-                page?: number;
-                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
-                size?: number;
-                searchKeywordFrom?: string;
-                searchKeywordTo?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponsePageResponseMenuDto"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    createMenu: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MenuDto"];
             };
         };
         responses: {
@@ -39733,6 +39312,139 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getMenuList: {
+        parameters: {
+            query?: {
+                searchCondition?: string;
+                searchKeyword?: string;
+                searchUseYn?: string;
+                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                page?: number;
+                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
+                size?: number;
+                searchKeywordFrom?: string;
+                searchKeywordTo?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponsePageResponseMenuDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getMenu: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                menuNo: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseMenuDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
