@@ -3,6 +3,7 @@ package nuri.config;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -10,6 +11,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -18,6 +20,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("E2E 테스트 데이터 정리 SQL 계약")
@@ -42,6 +45,25 @@ class E2EDataCleansingConfigTest {
     private static final String BANNER_SQL =
             "DELETE FROM tb_bnr_info "
                     + "WHERE BNR_NM LIKE 'E2E %' OR FRST_RGTR_ID = 'E2E_USER'";
+
+    @Test
+    void skipsCleansingOnlyWhenFreshRuntimeExplicitlyDisablesIt() {
+        JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
+        TransactionHarness transaction = transactionHarness();
+        var e2eContext = new ApplicationContextRunner()
+                .withInitializer(context -> context.getEnvironment().setActiveProfiles("e2e"))
+                .withUserConfiguration(E2EDataCleansingConfig.class)
+                .withBean(JdbcTemplate.class, () -> jdbcTemplate)
+                .withBean(TransactionTemplate.class, transaction::template);
+
+        e2eContext.withPropertyValues("nuri.e2e.cleanup-existing-data=false")
+                .run(context -> assertThat(context).doesNotHaveBean(E2EDataCleansingConfig.class));
+        verifyNoInteractions(jdbcTemplate, transaction.manager());
+
+        e2eContext.run(context -> assertThat(context).hasSingleBean(E2EDataCleansingConfig.class));
+        verify(jdbcTemplate).update(BOARD_SQL);
+        verify(transaction.manager()).commit(transaction.status());
+    }
 
     @Test
     @DisplayName("현재 숫자 FK 순서로 전체 정리를 수행한 뒤 트랜잭션을 commit한다")

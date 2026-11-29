@@ -597,8 +597,9 @@ export async function main(arguments_ = process.argv.slice(2)) {
         CORS_ALLOWED_ORIGINS: webUrl,
         JWT_ACCESS_TOKEN_VALIDITY_MS: '21600000', ALGORITHM_KEY: randomBytes(24).toString('hex'),
         FILE_UPLOAD_PATH: path.join(output, 'uploads'), NURI_LOG_RETENTION_ENABLED: 'false', NURI_ATTACHMENT_INTEGRITY_ENABLED: 'false' };
-      api = launch('backend', java, ['-jar', path.join(jarDirectory, jars[0]),
-        '--spring.config.location=classpath:/'], output, apiEnvironment);
+      // A generated runtime owns a fresh database and may omit tables used by ongoing E2E fixture cleanup.
+      api = launch('backend', java, ['-jar', path.join(jarDirectory, jars[0]), '--spring.config.location=classpath:/',
+        ...(runtime ? ['--nuri.e2e.cleanup-existing-data=false'] : [])], output, apiEnvironment);
     }
     const apiUrl = `http://127.0.0.1:${apiPort}/api/v1`;
     // 벤더 기준선은 앱 기동 때 Flyway 로 적용되므로 엔진 대기 상한을 그대로 쓴다.

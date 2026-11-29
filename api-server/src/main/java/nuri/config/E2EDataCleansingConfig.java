@@ -2,6 +2,7 @@ package nuri.config;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Configuration
 @RequiredArgsConstructor
 @Profile("e2e")
+@ConditionalOnProperty(name = "nuri.e2e.cleanup-existing-data", havingValue = "true", matchIfMissing = true)
 public class E2EDataCleansingConfig {
 
     private final JdbcTemplate jdbcTemplate;

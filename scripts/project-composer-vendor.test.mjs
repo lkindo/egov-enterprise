@@ -2775,6 +2775,7 @@ test('the runner wires the closed Docker environment, one API environment and th
   assert.match(runner, /const runDocker = boundedVendorDocker\(engines\.dockerIn\(clean\)\);/);
   assert.match(runner, /launchVendorContainer\(engineId, \{ publishPort: port, runDocker, baseEnvironment: clean, requireContainerId: true,/);
   assert.match(runner, /validateLocalRun\(report, inventory, \{ representativeSpecs: runtimeSpecs \?\? bundle\?\.specs \}\)/);
+  assert.match(runner, /\.\.\.\(runtime \? \['--nuri\.e2e\.cleanup-existing-data=false'\] : \[\]\)/);
   assert.equal(runner.match(/const apiEnvironment = /g).length, 1, 'MFA 배선 계약이 벤더 분기도 보도록 API 환경은 하나다');
   const account = /E2E_TEST_USER_PASSWORD/g;
   assert.equal(runner.match(account).length, 1, '일반 계정 비밀번호는 시험 실행 환경에만 싣는다');
