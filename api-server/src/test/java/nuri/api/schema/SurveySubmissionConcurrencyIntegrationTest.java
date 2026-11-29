@@ -511,6 +511,10 @@ class SurveySubmissionConcurrencyIntegrationTest {
         assertThat(answerCount(author)).isZero();
         assertThat(answerCount(other)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_srvy_rslt WHERE srvy_sn=?", Integer.class, foreignSurvey)).isEqualTo(1);
+        // 진행 중인 설문의 결과는 아직 응답하지 않은 사람에게 숨긴다 — 응답을 취소한 사람도 그렇다. 집계는 설문 관리자가 본다.
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.getStats(survey)).isInstanceOf(BusinessException.class)
+                .hasMessage(nuri.business.service.survey.SurveyResultService.IN_PROGRESS_RESULTS_HIDDEN);
+        authenticateEditor();
         assertThat(service.getStats(survey)).extracting(nuri.business.service.survey.dto.SurveyStatsDto::count).contains(1L);
         authenticate(author);
         assertThat(service.submitResponse(survey, answers(false))).isEqualTo(2);
