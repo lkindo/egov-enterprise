@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { User, Lock, Eye, EyeOff, LogIn, Loader2, ShieldCheck, Zap } from "lucide-react";
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 
 import { loginErrorKind, type LoginErrorKind } from '@/lib/auth/login-error';
 import { useTranslations } from 'use-intl';
@@ -16,7 +15,7 @@ import { LocaleSwitcher } from '@/app/components/layout/LocaleSwitcher';
 import { restorableQuery } from '@/lib/auth/login-return-path';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { contentLang } from '@/i18n/content-lang';
-import { FormErrorSummary } from '@/components/ui/form';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { MfaChallengePanel } from '@/components/account/MfaChallengePanel';
 import { loginFormSchema } from './login-form-validation';
@@ -92,7 +91,6 @@ function LoginContent() {
     const submittingRef = React.useRef(false);
     const { login, logout, user, loading } = useAuth();
     const router = useRouter();
-    const shouldReduceMotion = useReducedMotion();
     const loginRootRef = React.useRef<HTMLDivElement>(null);
     const progressRef = React.useRef<HTMLDivElement>(null);
 
@@ -211,10 +209,7 @@ function LoginContent() {
                 시작해 하이드레이션·애니메이션이 끝나야 보였다 — 같은 기계 Lighthouse 관측값에서 첫 그림 316ms 뒤 제목(LCP)이 649ms 에
                 나타났고, 바꾼 뒤에는 첫 그림과 같은 419ms 다. (Lighthouse 모의 LCP 14초대는 이것이 아니라 첫 그림 전에 받기 시작하는
                 2MB 글꼴이 정한다.) 제출 중 표시처럼 사용자 동작 뒤의 애니메이션은 그대로 둔다. */}
-            <motion.div
-                initial={false}
-                className="relative z-10 mx-auto w-full max-w-md"
-            >
+            <div className="relative z-10 mx-auto w-full max-w-md">
                 <Card
                     data-login-card
                     aria-busy={isSubmitting}
@@ -222,52 +217,40 @@ function LoginContent() {
                 >
 
                     {/* Advanced Loading Overlay (Functionality Ported) */}
-                    <AnimatePresence>
-                        {isSubmitting && (
-                            <motion.div
-                                ref={progressRef}
-                                role="status"
-                                aria-live="polite"
-                                aria-atomic="true"
-                                tabIndex={-1}
-                                initial={shouldReduceMotion ? false : { opacity: 0 }}
-                                animate={{ opacity: 1 }}
-                                exit={shouldReduceMotion ? undefined : { opacity: 0 }}
-                                className="absolute inset-0 z-50 bg-surface-inverse/80 backdrop-blur-md flex flex-col items-center justify-center p-8 text-center"
-                            >
-                                <motion.div
-                                    initial={shouldReduceMotion ? false : { scale: 0.8 }}
-                                    animate={{ scale: 1 }}
-                                    className="w-20 h-11 bg-card rounded-lg shadow-2xl flex items-center justify-center mb-6"
-                                >
-                                    {authStep === 1 ? (
-                                        <Loader2 className="w-10 h-10 text-primary animate-spin" />
-                                    ) : (
-                                        // palette-frozen: text-emerald-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-                                        <ShieldCheck className="w-10 h-10 text-emerald-500" />
-                                    )}
-                                </motion.div>
+                    {isSubmitting && (
+                        <div
+                            ref={progressRef}
+                            role="status"
+                            aria-live="polite"
+                            aria-atomic="true"
+                            tabIndex={-1}
+                            className="absolute inset-0 z-50 bg-surface-inverse/80 backdrop-blur-md flex flex-col items-center justify-center p-8 text-center"
+                        >
+                            <div className="w-20 h-11 bg-card rounded-lg shadow-2xl flex items-center justify-center mb-6">
+                                {authStep === 1 ? (
+                                    <Loader2 className="w-10 h-10 text-primary animate-spin" />
+                                ) : (
+                                    // palette-frozen: text-emerald-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
+                                    <ShieldCheck className="w-10 h-10 text-emerald-500" />
+                                )}
+                            </div>
 
-                                <div className="space-y-2">
-                                    <p className="text-xl font-bold text-surface-inverse-foreground">
-                                        {authStep === 1 ? t('authenticating') : t('authenticated')}
-                                    </p>
-                                    <p className="text-surface-inverse-muted text-sm">
-                                        {authStep === 1 ? t('verifying') : t('redirecting')}
-                                    </p>
-                                </div>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
+                            <div className="space-y-2">
+                                <p className="text-xl font-bold text-surface-inverse-foreground">
+                                    {authStep === 1 ? t('authenticating') : t('authenticated')}
+                                </p>
+                                <p className="text-surface-inverse-muted text-sm">
+                                    {authStep === 1 ? t('verifying') : t('redirecting')}
+                                </p>
+                            </div>
+                        </div>
+                    )}
 
                     <CardHeader className="relative space-y-2 text-center pt-10">
                         <LocaleSwitcher className="absolute right-4 top-4" />
-                        <motion.div
-                            initial={false}
-                            className="w-12 h-12 bg-primary/10 rounded-[var(--radius-hub-item)] mx-auto flex items-center justify-center mb-2"
-                        >
+                        <div className="w-12 h-12 bg-primary/10 rounded-[var(--radius-hub-item)] mx-auto flex items-center justify-center mb-2">
                             <Zap className="text-primary w-6 h-6 fill-primary" />
-                        </motion.div>
+                        </div>
                         {/* 사이트 이름은 배포 설정 값이다(번역하지 않는다) — 한국어 이름이면 그 부분의 언어를 밝힌다(WCAG 3.1.2). */}
                         <h1 id="login-title" lang={contentLang(SITE_IDENTITY.siteShortName)} className="text-2xl font-bold tracking-tight text-foreground">
                             {SITE_IDENTITY.siteShortName}
@@ -327,10 +310,7 @@ function LoginContent() {
                                 labels={loginFormLabels}
                                 onNavigate={validation.focusError}
                             />
-                            <motion.div
-                                initial={false}
-                                className="space-y-2"
-                            >
+                            <div className="space-y-2">
                                 <Label htmlFor="id" className="text-xs font-bold text-muted-foreground tracking-tight ml-1">
                                     {t('userIdLabel')}
                                 </Label>
@@ -356,12 +336,9 @@ function LoginContent() {
                                 {validation.errors.userId ? (
                                     <p {...validation.messageProps('userId')} className="text-xs font-bold text-destructive-emphasis" />
                                 ) : null}
-                            </motion.div>
+                            </div>
 
-                            <motion.div
-                                initial={false}
-                                className="space-y-2"
-                            >
+                            <div className="space-y-2">
                                 <Label htmlFor="password" className="text-xs font-bold text-muted-foreground tracking-tight ml-1">
                                     {t('passwordLabel')}
                                 </Label>
@@ -396,7 +373,7 @@ function LoginContent() {
                                 {validation.errors.password ? (
                                     <p {...validation.messageProps('password')} className="text-xs font-bold text-destructive-emphasis" />
                                 ) : null}
-                            </motion.div>
+                            </div>
 
                             {/* [W1-24] 동작하지 않던 컨트롤 2종 제거.
                                 · '로그인 상태 유지' 체크박스 — checked/onCheckedChange/name 이 전무해 값을 읽는 곳이
@@ -408,9 +385,7 @@ function LoginContent() {
                                   계정 잠금 카운터를 소모했다. 동작하지 않는 컨트롤은 사용자에게 거짓말을 한다. */}
 
                             {error && (
-                                <motion.div
-                                    initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.95 }}
-                                    animate={{ opacity: 1, scale: 1 }}
+                                <div
                                     // [W1-24] role="alert" 는 aria-live="assertive" 를 함의한다.
                                     //   이 블록은 error 가 false→true 로 바뀌며 노드가 새로 삽입되는 구조라,
                                     //   라이브 리전이 없으면 보조기술에 어떤 알림도 가지 않는다
@@ -420,15 +395,12 @@ function LoginContent() {
                                     className="text-xs font-bold text-destructive-emphasis text-center bg-destructive/5 p-4 rounded-[var(--radius-hub-item)] border border-destructive/20 animate-shake uppercase font-mono"
                                 >
                                     {t('errorPrefix')} {t(error === 'rateLimited' ? 'errorRateLimited' : error === 'unavailable' ? 'errorUnavailable' : 'errorFailure')}
-                                </motion.div>
+                                </div>
                             )}
                         </CardContent>
 
                         <CardFooter className="px-8 pb-10 pt-2">
-                            <motion.div
-                                initial={false}
-                                className="w-full"
-                            >
+                            <div className="w-full">
                                 <Button
                                     className="w-full rounded-[var(--radius-hub-item)] bg-surface-inverse hover:bg-primary text-surface-inverse-foreground hover:text-primary-foreground font-bold text-xs tracking-tight shadow-2xl transition-all active:scale-[0.98] flex items-center justify-center gap-3 group"
                                     type="submit"
@@ -437,12 +409,12 @@ function LoginContent() {
                                     <LogIn className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
                                     {t('submit')}
                                 </Button>
-                            </motion.div>
+                            </div>
                         </CardFooter>
                     </form>}
                 </Card>
 
-            </motion.div>
+            </div>
         </div>
     );
 }

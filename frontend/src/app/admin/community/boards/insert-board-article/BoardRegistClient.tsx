@@ -53,7 +53,14 @@ import { getBoardDraftEpoch } from '@/lib/drafts/board-draft-storage';
 import { fromDateInputValue } from '@/lib/format-date';
 import type { BoardPostingStatus } from '@/types/business/board';
 
-const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor'), {
+import { registerRichTextTableExtension } from '@/components/ui/tiptap-table-cache';
+
+const RichTextEditor = dynamic(() => {
+  void import('@/components/ui/tiptap-table-extensions').then((tableMod) => {
+    registerRichTextTableExtension(tableMod.createRichTextTableExtension());
+  }).catch(() => undefined);
+  return import('@/components/ui/RichTextEditor');
+}, {
   ssr: false,
   loading: () => <Skeleton className="h-[400px] w-full" />
 });

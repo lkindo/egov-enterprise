@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Editor, type JSONContent } from '@tiptap/react';
-import { CmsRichTextEditor, cmsRichTextExtensions } from '../CmsRichTextEditor';
+import { CmsRichTextEditor } from '../CmsRichTextEditor';
+import { cmsRichTextExtensions } from '../cms-rich-text-extensions';
 import { normalizeCmsDocument, type CmsRichDoc } from '@/lib/cms/document';
 
 /**

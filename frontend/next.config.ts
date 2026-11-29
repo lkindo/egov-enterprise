@@ -27,14 +27,6 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: '52mb',
     },
-    // ppr: 'incremental', // Merged into cacheComponents
-    // [bundle-barrel-imports] 배럴 임포트 자동 최적화.
-    // [2026-10-07] 직접 import 하지 않는 @radix-ui/* 개별 패키지(래퍼는 통합 패키지 radix-ui 를 쓴다)와
-    // Next 기본 목록에 이미 있는 lucide-react·recharts·date-fns 를 걷었다. 통합 패키지 radix-ui 를 넣을지는
-    // 빌드·번들 수치를 비교한 뒤 정한다(재수출 형태라 효과가 확실하지 않다).
-    optimizePackageImports: [
-      'framer-motion',
-    ],
   },
   // Instrument transformed JavaScript after SWC, keeping next/font and RSC transforms intact.
   ...(process.env.NEXT_PUBLIC_COVERAGE === 'true' ? {

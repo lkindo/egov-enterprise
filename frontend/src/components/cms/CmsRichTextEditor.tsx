@@ -1,11 +1,12 @@
 'use client';
 
 import React from 'react';
-import { EditorContent, useEditor, useEditorState, type JSONContent } from '@tiptap/react';
+import { EditorContent, useEditor, useEditorState, type Extensions, type JSONContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import TextAlign from '@tiptap/extension-text-align';
-import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table';
+import { getCmsTableExtensions, registerCmsTableExtensions } from '../ui/tiptap-table-cache';
+import { LazyChunkAlert } from '../ui/lazy-chunk';
 import DOMPurify from 'isomorphic-dompurify';
 import {
   AlignCenter, AlignLeft, AlignRight, Bold, Heading2, Heading3, Italic, Link as LinkIcon, List, ListOrdered,
@@ -39,10 +40,9 @@ const CONTENT_RULES: Record<string, string> = {
   blockquote: 'paragraph+',
   listItem: 'paragraph (paragraph | bulletList | orderedList)*',
 };
-const CELL_CONTENT = '(paragraph | bulletList | orderedList)+';
 
-/** 콘텐츠 페이지 서식 본문의 확장 목록. 화면 편집기와 스키마 시험이 같은 목록을 쓴다. */
-export function cmsRichTextExtensions() {
+/** 콘텐츠 페이지 서식 본문의 기본 확장 목록(표 제외). 표 확장은 별도 청크로 늦춰 단일 청크 예산을 지킨다. */
+export function cmsRichTextCoreExtensions(): Extensions {
   const CmsStarterKit = StarterKit.extend({
     addExtensions() {
       return (this.parent?.() ?? []).map((extension) => {
@@ -67,9 +67,6 @@ export function cmsRichTextExtensions() {
       HTMLAttributes: { class: 'text-primary underline underline-offset-4', rel: 'noopener noreferrer', target: null },
     }),
     TextAlign.configure({ types: ['heading', 'paragraph'], alignments: ['left', 'center', 'right'] }),
-    TableKit.configure({ table: { resizable: true, cellMinWidth: 72 }, tableCell: false, tableHeader: false }),
-    TableCell.extend({ content: CELL_CONTENT }),
-    TableHeader.extend({ content: CELL_CONTENT }),
   ];
 }
 
@@ -140,6 +137,9 @@ interface CmsRichTextEditorProps {
   invalid?: boolean;
   /** 편집 영역을 설명하는 요소 id(문제 목록 등). */
   describedBy?: string;
+  /** 미리 불러온 표 확장 목록(동적 로딩 병렬화 시 전달). */
+  tableExtensions?: Extensions;
+  tableLoader?: () => Promise<typeof import('../ui/tiptap-table-extensions')>;
 }
 
 interface ToolItem {
@@ -151,8 +151,73 @@ interface ToolItem {
 }
 
 export function CmsRichTextEditor({
-  value, onChange, label, readOnly = false, onNotice, invalid = false, describedBy,
+  tableExtensions,
+  tableLoader,
+  ...rest
 }: CmsRichTextEditorProps) {
+  const [loadedTableExtensions, setLoadedTableExtensions] = React.useState<Extensions | null>(
+    () => tableExtensions ?? getCmsTableExtensions(),
+  );
+  const [tableLoadError, setTableLoadError] = React.useState(false);
+  const [tableRetryCount, setTableRetryCount] = React.useState(0);
+  const [retryRequested, setRetryRequested] = React.useState(false);
+  const resolvedTableExtensions = tableExtensions ?? loadedTableExtensions ?? getCmsTableExtensions();
+
+  React.useEffect(() => {
+    if (resolvedTableExtensions) return;
+    let active = true;
+    const load = tableLoader ? tableLoader() : import('../ui/tiptap-table-extensions');
+    void load
+      .then((mod) => {
+        const exts = mod.createCmsTableExtensions();
+        registerCmsTableExtensions(exts);
+        if (active) {
+          setTableLoadError(false);
+          setLoadedTableExtensions(exts);
+        }
+      })
+      .catch(() => {
+        if (active) setTableLoadError(true);
+      });
+    return () => { active = false; };
+  }, [resolvedTableExtensions, tableRetryCount, tableLoader]);
+
+  if (!resolvedTableExtensions) {
+    if (tableLoadError) {
+      return (
+        <LazyChunkAlert
+          message="표 편집 기능을 불러오지 못했습니다."
+          autoFocusRetry={retryRequested}
+          onRetry={() => {
+            setRetryRequested(true);
+            setTableLoadError(false);
+            setTableRetryCount((count) => count + 1);
+          }}
+        />
+      );
+    }
+    return (
+      <div
+        role="status"
+        className="rounded-md border border-input bg-muted/20 p-4 text-sm text-muted-foreground"
+      >
+        에디터 표 기능을 불러오는 중입니다…
+      </div>
+    );
+  }
+
+  return (
+    <CmsRichTextEditorInstance
+      {...rest}
+      tableExtensions={resolvedTableExtensions}
+      autoFocusOnReady={retryRequested}
+    />
+  );
+}
+
+function CmsRichTextEditorInstance({
+  value, onChange, label, readOnly = false, onNotice, invalid = false, describedBy, tableExtensions, autoFocusOnReady = false,
+}: Omit<CmsRichTextEditorProps, 'tableExtensions' | 'tableLoader'> & { tableExtensions: Extensions; autoFocusOnReady?: boolean }) {
   const emitted = React.useRef<CmsRichDoc | null>(value);
   // useEditor(deps []) 는 렌더마다 바뀐 옵션을 setOptions 로 넘긴다 — 아래 속성·처리기는 늘 최신 값을 쓴다.
   //   ProseMirror 는 속성 값을 String() 으로 쓰므로 없는 값은 키째 뺀다("undefined" 가 들어가지 않게).
@@ -160,7 +225,7 @@ export function CmsRichTextEditor({
   if (invalid) describedAttributes['aria-invalid'] = 'true';
   if (describedBy) describedAttributes['aria-describedby'] = describedBy;
   const editor = useEditor({
-    extensions: cmsRichTextExtensions(),
+    extensions: [...cmsRichTextCoreExtensions(), ...tableExtensions],
     content: value as JSONContent,
     editable: !readOnly,
     immediatelyRender: false,
@@ -213,6 +278,14 @@ export function CmsRichTextEditor({
   React.useEffect(() => {
     editor?.setEditable(!readOnly);
   }, [editor, readOnly]);
+
+  const didAutoFocusRef = React.useRef(false);
+  React.useEffect(() => {
+    if (autoFocusOnReady && editor && !didAutoFocusRef.current) {
+      didAutoFocusRef.current = true;
+      editor.commands.focus(undefined, { scrollIntoView: false });
+    }
+  }, [autoFocusOnReady, editor]);
 
   const [focusIndex, setFocusIndex] = React.useState(0);
   const toolRefs = React.useRef<Array<HTMLButtonElement | null>>([]);

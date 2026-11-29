@@ -3,10 +3,10 @@
   "authority": "frontend-form-validation-census",
   "generatedAt": "2026-08-26",
   "expected": {
-    "nativeFormOccurrences": 79,
-    "nativeFormFiles": 68,
-    "memberFormOccurrences": 1,
-    "memberFormFiles": 1,
+    "nativeFormOccurrences": 80,
+    "nativeFormFiles": 69,
+    "memberFormOccurrences": 0,
+    "memberFormFiles": 0,
     "formlessWriteBoundaries": 27,
     "secondaryActionBoundaries": 92,
     "candidateCount": 199
@@ -796,8 +796,8 @@
       ]
     },
     {
-      "key": "member-form:frontend/src/components/features/comment/CommentSection.tsx#CommentSection[1]",
-      "kind": "member-form",
+      "key": "native-form:frontend/src/components/features/comment/CommentSection.tsx#CommentSection[1]",
+      "kind": "native-form",
       "file": "frontend/src/components/features/comment/CommentSection.tsx",
       "owner": "CommentSection",
       "classification": "mutation",

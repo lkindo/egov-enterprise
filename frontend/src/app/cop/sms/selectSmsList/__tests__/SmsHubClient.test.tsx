@@ -51,10 +51,6 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
     </div>
   ),
 }));
-vi.mock('framer-motion', () => ({
-  AnimatePresence: ({ children }: React.PropsWithChildren) => children,
-  motion: { div: ({ children }: React.PropsWithChildren) => <div>{children}</div> },
-}));
 vi.mock('@/components/ui/dialog', async () => {
   const React = await import('react');
   const DialogContext = React.createContext<{

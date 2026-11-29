@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "e742a5afc308d6905225e53968f3efd34c1f7dbbf793619c0889de7201ee78c3"
+    "inventoryHash": "dad85d871773107bd878f129d39fd12047075f55f405d4835a4347063c0b8d50"
   },
   "summary": {
-    "records": 480,
-    "syntaxOccurrences": 583,
-    "ambiguousRecords": 431,
-    "unverifiedRecords": 480,
+    "records": 481,
+    "syntaxOccurrences": 584,
+    "ambiguousRecords": 432,
+    "unverifiedRecords": 481,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -43,7 +43,7 @@
     "byKind": {
       "config-redirect": 12,
       "dynamic-segment": 13,
-      "form-producer": 65,
+      "form-producer": 66,
       "navigation-producer": 234,
       "page-redirect": 18,
       "query-builder": 25,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 474,
+      "navigation": 475,
       "request-telemetry": 6
     }
   },
@@ -18993,6 +18993,45 @@
         "source": "frontend/src/components/common/PagePagination.tsx",
         "detector": "href-navigation",
         "occurrenceCount": 5
+      }
+    },
+    {
+      "id": "URL-B611DFA8ADD3B6",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/components/features/comment/CommentSection.tsx",
+      "producerFile": "frontend/src/components/features/comment/CommentSection.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (named-handler-prevent-default); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/features/comment/CommentSection.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
       }
     },
     {

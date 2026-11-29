@@ -45,7 +45,6 @@ type OptimisticCommentAction =
   | { type: 'delete'; payload: number }
   | { type: 'update'; payload: Pick<CommentVO, 'ansSn' | 'ansCn'> };
 
-import { motion } from 'framer-motion';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 
@@ -419,7 +418,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           댓글을 등록할 권한이 없습니다.
         </p>
       ) : (
-      <motion.form
+      <form
         onSubmit={handleCreateSubmit}
         noValidate
         className="pt-2"
@@ -471,7 +470,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
             </div>
           </CardContent>
         </Card>
-      </motion.form>
+      </form>
       )}
     </div>
   );

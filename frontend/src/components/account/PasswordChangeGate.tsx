@@ -4,6 +4,8 @@ import { useId, useState, type ReactNode } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/app/components/ui/toast';
 import { userService } from '@/services/business/user/userService';
+// 정적 import 를 유지한다 — 지연 분리 A/B 실측에서 공용 JS 는 3,939B 줄지만(332,252B → 328,313B)
+//   Turbopack 이 공유 모듈을 여러 라우트 청크에 중복 배치해 전체 JS 가 +99,992B 늘어(2,198KB → 2,298KB) 2,250KB 예산을 넘긴다.
 import { ChangePasswordForm } from './ChangePasswordForm';
 import { KoreanOnlyScreen } from '@/i18n/LocaleBoundary';
 

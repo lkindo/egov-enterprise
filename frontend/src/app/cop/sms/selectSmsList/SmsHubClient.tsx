@@ -19,7 +19,6 @@ import { MessageSquare,
   Plus, 
   ShieldCheck, 
   Zap } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { cn } from '@/lib/utils';
 import { smsAdminService, SmsDto, SmsRequestDto } from '@/services/foundation/operation/SmsAdminService';
 import type { PageResponse } from '@/types/foundation/system';
@@ -427,31 +426,23 @@ export default function SmsHubClient({
                 </div>
 
                 <div className="overflow-hidden">
-                  <AnimatePresence mode="wait">
-                    <motion.div
-                      key={page + searchKeyword}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -10 }}
-                      transition={{ duration: 0.5 }}
-                    >
-                      <StandardDataTable<SmsDto>
-                        columns={columns}
-                        data={smsList}
-                        loading={isLoading}
-                        error={error as Error | null}
-                        onRetry={() => refetch()}
-                        keyField="smsTrsmSn"
-                        emptyMessage="검색된 메시지 발송 내역이 존재하지 않습니다."
-                        className="border-none shadow-none bg-transparent"
-                        pagination={{
-                          currentPage: page,
-                          totalPages: data?.totalPage || 1,
-                          onPageChange: (p) => setPage(p)
-                        }}
-                      />
-                    </motion.div>
-                  </AnimatePresence>
+                  <div key={page + searchKeyword}>
+                    <StandardDataTable<SmsDto>
+                      columns={columns}
+                      data={smsList}
+                      loading={isLoading}
+                      error={error as Error | null}
+                      onRetry={() => refetch()}
+                      keyField="smsTrsmSn"
+                      emptyMessage="검색된 메시지 발송 내역이 존재하지 않습니다."
+                      className="border-none shadow-none bg-transparent"
+                      pagination={{
+                        currentPage: page,
+                        totalPages: data?.totalPage || 1,
+                        onPageChange: (p) => setPage(p)
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
             </HubSectionCard>

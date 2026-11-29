@@ -20,8 +20,6 @@ import { UserManage } from '@/types/foundation/user';
 import { Department } from '@/services/foundation/system/DeptAdminService';
 import { cn } from '@/lib/utils';
 import { Zap } from 'lucide-react';
-import { motion } from 'framer-motion';
-
 import { UserDtoSchema } from '@/types/generated-zod';
 
 export const userSchema = UserDtoSchema.partial().extend({
@@ -146,10 +144,7 @@ export function UserManageForm({
             required
             render={({ field, fieldState }) => (
               <FormItem>
-                <motion.div
-                  animate={fieldState.error ? { x: [0, -2, 2, -2, 2, 0] } : undefined}
-                  transition={{ duration: 0.4 }}
-                >
+                <div>
                   <FormLabel className="text-xs font-bold text-foreground flex items-center gap-1.5 ml-1">
                     사용자 아이디
                   </FormLabel>
@@ -178,7 +173,7 @@ export function UserManageForm({
                       </p>
                     </div>
                   )}
-                </motion.div>
+                </div>
               </FormItem>
             )}
           />
@@ -188,10 +183,7 @@ export function UserManageForm({
             required
             render={({ field, fieldState }) => (
               <FormItem>
-                <motion.div
-                  animate={fieldState.error ? { x: [0, -2, 2, -2, 2, 0] } : undefined}
-                  transition={{ duration: 0.4 }}
-                >
+                <div>
                   <FormLabel className="text-xs font-bold text-foreground flex items-center gap-1.5 ml-1">
                     사용자 성함
                   </FormLabel>
@@ -207,7 +199,7 @@ export function UserManageForm({
                     />
                   </FormControl>
                   <FormMessage className="text-xs font-bold text-destructive-emphasis mt-2 ml-2" />
-                </motion.div>
+                </div>
               </FormItem>
             )}
           />
@@ -219,10 +211,7 @@ export function UserManageForm({
             name="emlAddr"
             render={({ field, fieldState }) => (
               <FormItem>
-                <motion.div
-                  animate={fieldState.error ? { x: [0, -2, 2, -2, 2, 0] } : undefined}
-                  transition={{ duration: 0.4 }}
-                >
+                <div>
                   <FormLabel className="text-xs font-bold text-foreground flex items-center gap-1.5 ml-1">
                     이메일 주소
                   </FormLabel>
@@ -238,7 +227,7 @@ export function UserManageForm({
                     />
                   </FormControl>
                   <FormMessage className="text-xs font-bold text-destructive-emphasis mt-2 ml-2" />
-                </motion.div>
+                </div>
               </FormItem>
             )}
           />
@@ -247,10 +236,7 @@ export function UserManageForm({
             name="mblTelno"
             render={({ field, fieldState }) => (
               <FormItem>
-                <motion.div
-                  animate={fieldState.error ? { x: [0, -2, 2, -2, 2, 0] } : undefined}
-                  transition={{ duration: 0.4 }}
-                >
+                <div>
                   <FormLabel className="text-xs font-bold text-foreground flex items-center gap-1.5 ml-1">
                     연락처
                   </FormLabel>
@@ -267,7 +253,7 @@ export function UserManageForm({
                     />
                   </FormControl>
                   <FormMessage className="text-xs font-bold text-destructive-emphasis mt-2 ml-2" />
-                </motion.div>
+                </div>
               </FormItem>
             )}
           />
@@ -280,10 +266,7 @@ export function UserManageForm({
             required
             render={({ field, fieldState }) => (
               <FormItem>
-                <motion.div
-                  animate={fieldState.error ? { x: [0, -2, 2, -2, 2, 0] } : undefined}
-                  transition={{ duration: 0.4 }}
-                >
+                <div>
                   <FormLabel className="text-xs font-bold text-foreground flex items-center gap-1.5 ml-1">
                     초기 비밀번호
                   </FormLabel>
@@ -300,7 +283,7 @@ export function UserManageForm({
                     />
                   </FormControl>
                   <FormMessage className="text-xs font-bold text-destructive-emphasis mt-2 ml-2" />
-                </motion.div>
+                </div>
               </FormItem>
             )}
           />
@@ -311,10 +294,7 @@ export function UserManageForm({
           name="ognzId"
           render={({ field, fieldState }) => (
             <FormItem>
-              <motion.div
-                  animate={fieldState.error ? { x: [0, -2, 2, -2, 2, 0] } : undefined}
-                  transition={{ duration: 0.4 }}
-              >
+              <div>
                 <FormLabel className="text-xs font-bold text-foreground flex items-center gap-1.5 ml-1">
                   소속 부서
                 </FormLabel>
@@ -342,7 +322,7 @@ export function UserManageForm({
                   </p>
                 )}
                 <FormMessage className="text-xs font-bold text-destructive-emphasis mt-2 ml-2" />
-              </motion.div>
+              </div>
             </FormItem>
           )}
         />

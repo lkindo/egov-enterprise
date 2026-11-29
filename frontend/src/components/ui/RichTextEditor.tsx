@@ -1,13 +1,14 @@
 'use client';
 
 import React from 'react';
-import { useEditor, useEditorState, EditorContent, type Editor, type EditorOptions } from '@tiptap/react';
+import { useEditor, useEditorState, EditorContent, type AnyExtension, type Editor, type EditorOptions } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 import TextAlign from '@tiptap/extension-text-align';
 import CharacterCount from '@tiptap/extension-character-count';
-import { TableKit } from '@tiptap/extension-table';
+import { getRichTextTableExtension, registerRichTextTableExtension } from './tiptap-table-cache';
+import { LazyChunkAlert } from './lazy-chunk';
 import { 
   List, ListOrdered, 
   Heading1, Heading2, Quote, 
@@ -34,6 +35,8 @@ export interface RichTextEditorProps extends Pick<
   placeholder?: string;
   className?: string;
   enableTables?: boolean;
+  tableExtension?: AnyExtension;
+  tableLoader?: () => Promise<typeof import('./tiptap-table-extensions')>;
   media?: RichTextMediaOptions;
   readOnly?: boolean;
 }
@@ -99,6 +102,75 @@ function insertMediaFiles(
 }
 
 export default function RichTextEditor({
+  enableTables = false,
+  tableExtension,
+  tableLoader,
+  ...rest
+}: RichTextEditorProps) {
+  const [loadedTableExtension, setLoadedTableExtension] = React.useState<AnyExtension | null>(
+    () => tableExtension ?? getRichTextTableExtension(),
+  );
+  const [tableLoadError, setTableLoadError] = React.useState(false);
+  const [tableRetryCount, setTableRetryCount] = React.useState(0);
+  const [retryRequested, setRetryRequested] = React.useState(false);
+  const resolvedTableExtension = enableTables
+    ? (tableExtension ?? loadedTableExtension ?? getRichTextTableExtension())
+    : null;
+
+  React.useEffect(() => {
+    if (!enableTables || resolvedTableExtension) return;
+    let active = true;
+    const load = tableLoader ? tableLoader() : import('./tiptap-table-extensions');
+    void load
+      .then((mod) => {
+        const ext = mod.createRichTextTableExtension();
+        registerRichTextTableExtension(ext);
+        if (active) {
+          setTableLoadError(false);
+          setLoadedTableExtension(() => ext);
+        }
+      })
+      .catch(() => {
+        if (active) setTableLoadError(true);
+      });
+    return () => { active = false; };
+  }, [enableTables, resolvedTableExtension, tableRetryCount, tableLoader]);
+
+  if (enableTables && !resolvedTableExtension) {
+    if (tableLoadError) {
+      return (
+        <LazyChunkAlert
+          message="표 편집 기능을 불러오지 못했습니다."
+          autoFocusRetry={retryRequested}
+          onRetry={() => {
+            setRetryRequested(true);
+            setTableLoadError(false);
+            setTableRetryCount((count) => count + 1);
+          }}
+        />
+      );
+    }
+    return (
+      <div
+        role="status"
+        className="rounded-md border border-input bg-muted/20 p-4 text-sm text-muted-foreground"
+      >
+        에디터 표 기능을 불러오는 중입니다…
+      </div>
+    );
+  }
+
+  return (
+    <RichTextEditorInstance
+      {...rest}
+      enableTables={enableTables}
+      resolvedTableExtension={resolvedTableExtension}
+      autoFocusOnReady={retryRequested}
+    />
+  );
+}
+
+function RichTextEditorInstance({
   value,
   onChange,
   placeholder,
@@ -112,10 +184,16 @@ export default function RichTextEditor({
   'aria-errormessage': ariaErrorMessage,
   name,
   'data-form-field-name': formFieldName,
-  enableTables = false,
+  enableTables,
+  resolvedTableExtension,
+  autoFocusOnReady = false,
   media,
   readOnly = false,
-}: RichTextEditorProps) {
+}: Omit<RichTextEditorProps, 'enableTables' | 'tableExtension' | 'tableLoader'> & {
+  enableTables: boolean;
+  resolvedTableExtension: AnyExtension | null;
+  autoFocusOnReady?: boolean;
+}) {
   const imageInput = React.useRef<HTMLInputElement>(null);
   const videoInput = React.useRef<HTMLInputElement>(null);
   const mediaContext = React.useMemo(() => media ? { ...media, readOnly } : undefined, [media, readOnly]);
@@ -209,7 +287,7 @@ export default function RichTextEditor({
         types: ['heading', 'paragraph'],
       }),
       CharacterCount,
-      ...(enableTables ? [TableKit] : []),
+      ...(enableTables && resolvedTableExtension ? [resolvedTableExtension] : []),
       ...(hasMedia ? [BoardMediaNode] : []),
     ],
     content: value,
@@ -218,7 +296,15 @@ export default function RichTextEditor({
       onChange(editor.getHTML());
     },
     editorProps,
-  }, [enableTables, hasMedia]);
+  }, [enableTables, Boolean(resolvedTableExtension), hasMedia]);
+
+  const didAutoFocusRef = React.useRef(false);
+  React.useEffect(() => {
+    if (autoFocusOnReady && editor && !didAutoFocusRef.current) {
+      didAutoFocusRef.current = true;
+      editor.commands.focus(undefined, { scrollIntoView: false });
+    }
+  }, [autoFocusOnReady, editor]);
 
   function addMedia(files: File[], position?: number) {
     insertMediaFiles(editor, media, readOnly, files, position);

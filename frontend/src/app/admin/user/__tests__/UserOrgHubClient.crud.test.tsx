@@ -14,7 +14,7 @@
  *   4) 수정 폼·상세 패널이 상세 API 의 전체 레코드를 쓰는지 — 목록 행만 쓰면 ognzId='' 왕복으로
  *      부분수정 계약("" = 지움)에 따라 실제 소속 부서가 지워진다(UserService.updateUser 주석 참조).
  */
-import React, { Suspense } from 'react';
+import { Suspense } from 'react';
 import userEvent from '@testing-library/user-event';
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -47,26 +47,6 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/user/manage',
   useSearchParams: () => new URLSearchParams(''),
 }));
-
-vi.mock('framer-motion', () => {
-  const passthrough = (tag: string) =>
-    function MotionMock({ children, initial: _initial, animate: _animate, exit: _exit, transition: _transition, layoutId: _layoutId, ...props }: any) {
-      return React.createElement(tag, props, children);
-    };
-  // 접근할 때마다 새 컴포넌트를 만들면 리렌더마다 서브트리가 재마운트돼
-  // 이미 찾아둔 DOM 노드가 분리된다 — 태그별로 캐시해 identity 를 고정한다.
-  const componentCache = new Map<string, ReturnType<typeof passthrough>>();
-  return {
-    motion: new Proxy({}, {
-      get: (_target, key) => {
-        const tag = typeof key === 'string' ? key : 'div';
-        if (!componentCache.has(tag)) componentCache.set(tag, passthrough(tag));
-        return componentCache.get(tag);
-      },
-    }),
-    AnimatePresence: ({ children }: any) => <>{children}</>,
-  };
-});
 
 /*
   ⚠ 이 하네스는 **실제로 계층이 바뀌는** 드래그를 내야 한다.

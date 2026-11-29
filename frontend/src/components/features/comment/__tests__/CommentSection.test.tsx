@@ -20,13 +20,6 @@ vi.mock('@/app/actions/commentActions');
 // 네이티브 confirm 이 useConfirm 모달로 바뀌었다 — 모듈 mock 으로 응답을 준다.
 const confirmHarness = vi.hoisted(() => ({ confirm: vi.fn() }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => confirmHarness.confirm }));
-vi.mock('framer-motion', () => ({
-  motion: {
-    div: ({ children, ...props }: any) => <div {...props}>{children}</div>,
-    form: ({ children, ...props }: any) => <form {...props}>{children}</form>,
-  },
-  AnimatePresence: ({ children }: any) => <>{children}</>,
-}));
 vi.mock('date-fns', () => ({
   format: vi.fn(() => '2024-03-10 12:00'),
 }));

@@ -4146,8 +4146,9 @@ test('invalid-login focus evidence waits for its form error before the bounded p
   assert.ok(invalidLoginStart >= 0 && invalidLoginEnd > invalidLoginStart);
   const invalidLoginSource = runnerSource.slice(invalidLoginStart, invalidLoginEnd);
 
-  const loginSource = readFileSync(join(repoRoot, 'frontend/src/app/login/LoginClient.tsx'), 'utf8');
-  const errorBlock = loginSource.match(/\{error && \(([\s\S]*?)<\/motion\.div>/)?.[1];
+  const loginSource = readFileSync(join(repoRoot, 'frontend/src/app/login/LoginClient.tsx'), 'utf8')
+    .replace(/\{\/\*[\s\S]*?\*\/\}|\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  const errorBlock = loginSource.match(/\{error && \(\s*([\s\S]*?)<\/(?:motion\.)?div>\s*\)\}/)?.[1];
   assert.ok(errorBlock, 'the form submission error must remain discoverable');
   assert.match(errorBlock, /role="alert"/);
   const errorTestId = errorBlock.match(/data-testid="([^"]+)"/)?.[1];

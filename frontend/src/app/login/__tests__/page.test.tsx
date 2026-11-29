@@ -37,24 +37,6 @@ vi.mock('next/navigation', () => ({
   }),
 }));
 
-const { mockReducedMotion } = vi.hoisted(() => ({
-  mockReducedMotion: vi.fn(() => false),
-}));
-
-// Mock framer-motion
-vi.mock('framer-motion', () => ({
-  motion: {
-    div: ({ children, initial, animate: _animate, transition: _transition, exit: _exit, ...props }: any) => (
-      <div data-motion-initial={JSON.stringify(initial)} {...props}>{children}</div>
-    ),
-    form: ({ children, initial, animate: _animate, transition: _transition, exit: _exit, ...props }: any) => (
-      <form data-motion-initial={JSON.stringify(initial)} {...props}>{children}</form>
-    ),
-  },
-  AnimatePresence: ({ children }: any) => <>{children}</>,
-  useReducedMotion: mockReducedMotion,
-}));
-
 // Mock sonner
 vi.mock('sonner', () => ({
   toast: {
@@ -67,7 +49,6 @@ describe('LoginPage Component', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockReducedMotion.mockReturnValue(false);
     mockSearchParams.clear();
     mockSearchParams.set('redirect', '/admin/work-hub');
   });
@@ -169,6 +150,7 @@ describe('LoginPage Component', () => {
 
     await waitFor(() => {
       const alert = screen.getByTestId('login-error');
+      expect(alert).toHaveAttribute('role', 'alert');
       expect(alert).toHaveTextContent(LOGIN_ERROR_COPY);
       // The card is translucent over a darkened backdrop. A 10% destructive tint
       // lowers this small text below 4.5:1; the bounded 5% tint keeps the semantic
@@ -271,28 +253,42 @@ describe('LoginPage Component', () => {
     expect(form).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('[2026-11-14] 카드·제목·입력 칸·로그인 단추는 동작을 줄이지 않아도 처음부터 보인다 — 첫 화면(LCP)이 JS 를 기다리지 않게', () => {
-    mockReducedMotion.mockReturnValue(false);
+  function expectNoHiddenAncestor(element: Element, boundary: Element) {
+    let current: Element | null = element;
+    while (current) {
+      expect(current).not.toHaveClass('opacity-0');
+      expect(current).not.toHaveClass('invisible');
+      expect(current).not.toHaveClass('hidden');
+      if (current instanceof HTMLElement) {
+        expect(current.style.opacity).not.toBe('0');
+        expect(current.style.display).not.toBe('none');
+      }
+      if (current === boundary) break;
+      current = current.parentElement;
+    }
+  }
+
+  it('[2026-11-14] 카드·제목·입력 칸·로그인 단추는 진입 애니메이션이나 opacity-0 없이 처음부터 보인다 — 첫 화면(LCP)이 JS 를 기다리지 않게', async () => {
     const { container } = render(<LoginPage />);
 
-    // 종전에는 투명에서 시작해 하이드레이션·애니메이션 뒤에야 보였다(Lighthouse 관측값: 첫 그림 316ms, 제목 649ms).
-    const animatedNodes = [...container.querySelectorAll('[data-motion-initial]')];
-    expect(animatedNodes.length).toBeGreaterThan(0);
-    for (const node of animatedNodes) {
-      expect(node).toHaveAttribute('data-motion-initial', 'false');
+    const card = container.querySelector('[data-login-card]');
+    expect(card).toBeInTheDocument();
+    const heading = screen.getByRole('heading', { level: 1 });
+    const idInput = screen.getByRole('textbox', { name: '아이디' });
+    const passwordInput = screen.getByLabelText('비밀번호');
+    const submitButton = screen.getByRole('button', { name: /로그인/i });
+
+    for (const target of [card!, heading, idInput, passwordInput, submitButton]) {
+      expectNoHiddenAncestor(target, container);
+      expect(target).toBeVisible();
     }
-    expect(screen.getByRole('heading', { level: 1 }).closest('[data-motion-initial]')).toHaveAttribute('data-motion-initial', 'false');
   });
 
-  it('does not start entrance animations when reduced motion is requested', () => {
-    mockReducedMotion.mockReturnValue(true);
-    const { container } = render(<LoginPage />);
-
-    const animatedNodes = [...container.querySelectorAll('[data-motion-initial]')];
-    expect(animatedNodes.length).toBeGreaterThan(0);
-    for (const node of animatedNodes) {
-      expect(node).toHaveAttribute('data-motion-initial', 'false');
-    }
+  it('LoginClient 는 framer-motion 런타임 진입 애니메이션에 의존하지 않는다', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const source = fs.readFileSync(path.resolve(process.cwd(), 'src/app/login/LoginClient.tsx'), 'utf8');
+    expect(source).not.toContain('framer-motion');
   });
 
   /*

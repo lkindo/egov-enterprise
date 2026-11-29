@@ -9,7 +9,6 @@ import {
   useFormContext,
   useFormState,
   type ControllerProps,
-  type FieldErrors,
   type FieldPath,
   type FieldValues,
   type UseFormReturn,
@@ -17,8 +16,8 @@ import {
 
 import { cn } from "@/lib/utils"
 import { Label } from "@/components/ui/label"
-import { flattenFormErrors } from "@/lib/validation/form-errors"
 import { useTranslations } from "use-intl"
+import { FormErrorSummaryView, type FormErrorSummaryProps } from "./form-error-summary"
 
 const Form = FormProvider
 
@@ -186,73 +185,6 @@ function FormMessage({ className, ...props }: React.ComponentProps<"p">) {
   )
 }
 
-type ErrorSummaryErrors = FieldErrors<FieldValues> | Record<string, unknown>
-
-export interface FormErrorSummaryProps extends Omit<React.ComponentProps<"div">, "children"> {
-  /** RHF 외의 raw form도 같은 summary를 사용할 수 있다. 생략하면 가장 가까운 FormProvider를 구독한다. */
-  errors?: ErrorSummaryErrors
-  labels?: Record<string, string>
-  onNavigate?: (fieldName: string) => unknown
-  title?: string
-}
-
-function FormErrorSummaryView({
-  errors,
-  labels = {},
-  onNavigate,
-  title,
-  className,
-  ...props
-}: FormErrorSummaryProps & { errors: ErrorSummaryErrors }) {
-  const t = useTranslations("form")
-  const titleId = React.useId()
-  const entries = flattenFormErrors(errors)
-  if (entries.length === 0) return null
-
-  return (
-    <div
-      {...props}
-      data-slot="form-error-summary"
-      data-form-error-summary="true"
-      role="alert"
-      aria-live="assertive"
-      aria-atomic="true"
-      aria-labelledby={titleId}
-      tabIndex={-1}
-      className={cn(
-        "rounded-md border border-destructive/40 bg-destructive/10 p-4 text-sm text-foreground",
-        className,
-      )}
-    >
-      <p id={titleId} className="font-bold">
-        {t("summaryCount", { count: entries.length, title: title ?? t("summaryTitle") })}
-      </p>
-      <ul className="mt-2 list-disc space-y-1 pl-5">
-        {entries.map((entry) => {
-          const label = labels[entry.name] ?? entry.name
-          const message = entry.message ?? t("fieldFallback")
-          const isRootError = entry.name === "root" || entry.name.startsWith("root.")
-          return (
-            <li key={entry.name}>
-              {isRootError || !onNavigate ? (
-                <span><span className="font-semibold">{label}</span>: {message}</span>
-              ) : (
-                <button
-                  type="button"
-                  className="text-left underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  onClick={() => void onNavigate(entry.name)}
-                >
-                  <span className="font-semibold">{label}</span>: {message}
-                </button>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
-}
-
 function ConnectedFormErrorSummary(props: Omit<FormErrorSummaryProps, "errors">) {
   const form = requireContext(
     useFormContext() as UseFormReturn | null,
@@ -267,6 +199,8 @@ function FormErrorSummary({ errors, ...props }: FormErrorSummaryProps) {
     ? <ConnectedFormErrorSummary {...props} />
     : <FormErrorSummaryView {...props} errors={errors} />
 }
+
+export type { FormErrorSummaryProps }
 
 export {
   useFormField,

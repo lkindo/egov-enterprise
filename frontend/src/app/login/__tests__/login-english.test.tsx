@@ -16,15 +16,6 @@ vi.mock('next/navigation', () => ({
   useParams: () => ({}),
 }));
 
-vi.mock('framer-motion', () => ({
-  motion: {
-    div: ({ children, initial: _initial, animate: _animate, transition: _transition, exit: _exit, ...props }: any) => <div {...props}>{children}</div>,
-    form: ({ children, initial: _initial, animate: _animate, transition: _transition, exit: _exit, ...props }: any) => <form {...props}>{children}</form>,
-  },
-  AnimatePresence: ({ children }: any) => <>{children}</>,
-  useReducedMotion: () => true,
-}));
-
 import LoginClient from '../LoginClient';
 import { LocaleBoundary } from '@/i18n/LocaleBoundary';
 import { messagesFor } from '@/i18n/messages';

@@ -8,7 +8,6 @@ import {
   ChevronRight, MessageSquare,
   User, Layers, Sparkles, AlertTriangle, RefreshCcw
 } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { boardUserService } from '@/services/business/user/board/BoardUserService';
 import { BoardPost } from '@/types/business/board';
 import { Button } from '@/components/ui/button';
@@ -16,7 +15,6 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
-import { hubContainerVariants, hubItemVariants } from '@/lib/hub-animations';
 import { HubListSkeleton } from '@/components/ui/hub/HubSkeleton';
 import { NOTICE_BOARD_ID } from '@/config/board-ids';
 import { useBoardOptions } from '@/hooks/api/use-board-options';
@@ -65,14 +63,9 @@ function CommunityBoardContent() {
   };
 
   return (
-    <motion.div
-      initial="hidden"
-      animate="visible"
-      variants={hubContainerVariants}
-      className="space-y-12 pb-24"
-    >
+    <div className="space-y-12 pb-24">
       {/* 1. Hub Header Matrix */}
-      <motion.div variants={hubItemVariants} className="flex flex-col md:flex-row md:items-end justify-between gap-10 px-2">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-10 px-2">
         <div className="space-y-3">
           <h1 className="text-4xl md:text-5xl font-bold text-foreground tracking-tighter leading-none transition-colors">
             게시글 <span className="text-primary">모아보기</span>
@@ -89,10 +82,10 @@ function CommunityBoardContent() {
             <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform" aria-hidden="true" /> 새 게시글
           </button>
         </div>
-      </motion.div>
+      </div>
 
       {/* 2. Search & Filter Matrix */}
-      <motion.div variants={hubItemVariants} className="px-2">
+      <div className="px-2">
         <div className="hub-glass-premium p-8 rounded-lg border-2 border-border/50 shadow-2xl">
           <KeywordFilter
             label="제목"
@@ -152,10 +145,10 @@ function CommunityBoardContent() {
             </p>
           ) : null}
         </div>
-      </motion.div>
+      </div>
 
       {/* 3. Knowledge Streams Matrix (List) */}
-      <motion.div variants={hubItemVariants} className="px-2">
+      <div className="px-2">
         {isLoading ? (
           <HubListSkeleton />
         ) : isError ? (
@@ -188,11 +181,8 @@ function CommunityBoardContent() {
         ) : (
           <div className="space-y-4">
             {posts.map((item, idx) => (
-              <motion.div
+              <div
                 key={item.pstSn}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: idx * 0.05 }}
                 onClick={() => handleRowClick(item)}
                 /* 감사 P1-10: onClick 만 있던 비인터랙티브 div → 키보드(Enter/Space) 조작과 포커스 이동이 가능하도록 보강 */
                 onKeyDown={(e) => {
@@ -239,14 +229,14 @@ function CommunityBoardContent() {
                     <ChevronRight size={20} className="text-muted-foreground/50 group-hover:text-primary transition-colors" aria-hidden="true" />
                   </div>
                 </div>
-              </motion.div>
+              </div>
             ))}
           </div>
         )}
-      </motion.div>
+      </div>
 
       {/* 4. Footer Matrix */}
-      <motion.div variants={hubItemVariants} className="flex justify-center pt-10">
+      <div className="flex justify-center pt-10">
         <div className="inline-flex flex-wrap items-center justify-center gap-6 px-10 py-4 bg-muted rounded-lg border border-border shadow-xl">
           <div className="flex items-center gap-3">
             <Sparkles size={16} className="text-primary" aria-hidden="true" />
@@ -273,8 +263,8 @@ function CommunityBoardContent() {
             ))}
           </nav>
         </div>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }
 
