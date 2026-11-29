@@ -68,7 +68,7 @@ public final class XlsxExport {
         if (totalCount > MAX_EXPORT_ROWS) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "export 대상이 " + totalCount + "행으로 상한(" + MAX_EXPORT_ROWS
-                            + "행)을 초과합니다. 검색 기간이나 조건을 좁혀 다시 시도하십시오.");
+                            + "행)을 초과합니다. 검색 기간이나 조건을 좁혀 다시 시도해 주세요.");
         }
     }
 

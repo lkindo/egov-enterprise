@@ -56,7 +56,7 @@ describe('설문 목록 탐색과 복구', () => {
     renderPage();
     expect(await screen.findByRole('alert')).toHaveTextContent('목록 조회 실패');
     expect(screen.queryByText('등록된 설문 조사가 없습니다.')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '데이터 다시 불러오기' }));
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도 데이터 불러오기' }));
     expect(await screen.findByText('1번째 설문')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(mocks.getSurveys).toHaveBeenCalledTimes(2);

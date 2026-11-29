@@ -50,6 +50,7 @@ const LOGIN_FAILURE_LABELS: Readonly<Record<string, string>> = {
     OTP_MISSING: '2단계 인증 번호 없음',
     OTP_INVALID: '2단계 인증 번호 불일치',
     AUTH_SERVICE: '인증 서비스 오류',
+    RFSH_REUSE: '재발급 토큰 재사용으로 세션 종료',
     AUTH_FAILED: '인증 실패',
 };
 

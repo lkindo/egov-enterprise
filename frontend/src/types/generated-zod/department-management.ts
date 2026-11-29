@@ -22,6 +22,7 @@ export const DeptHierarchyItemRequestSchema = /*#__PURE__*/ (() => z.object({
   ognzId: z.string().min(0).max(20),
   upOgnzId: z.string().min(0).max(20).optional(),
   sortOrdr: z.number().int().optional(),
+  version: z.number().int().min(0),
 }))();
 export type DeptHierarchyItemRequest = z.infer<typeof DeptHierarchyItemRequestSchema>;
 
@@ -93,12 +94,14 @@ export const DeptHierarchyItemRequestRequestSchema = /*#__PURE__*/ (() => z.obje
   ognzId: z.string().min(0).max(20),
   upOgnzId: z.string().min(0).max(20).optional(),
   sortOrdr: z.number().int().optional(),
+  version: z.number().int().min(0),
 }))();
 
 export const DeptHierarchyItemRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   ognzId: z.string().min(0).max(20),
   upOgnzId: z.string().min(0).max(20).optional().nullable(),
   sortOrdr: z.number().int().optional().nullable(),
+  version: z.number().int().min(0),
 }))();
 
 export const ApiResponsePageResponseDeptManageDtoRequestSchema = /*#__PURE__*/ (() => z.object({

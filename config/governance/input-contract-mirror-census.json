@@ -5,7 +5,7 @@
     "lengthFields": 271,
     "enumFields": 37,
     "nestedValidationFields": 13,
-    "requiredFields": 109,
+    "requiredFields": 110,
     "readOnlyFields": 44,
     "calendarDateFields": 19
   },
@@ -1329,6 +1329,11 @@
         {
           "field": "ognzId",
           "constraint": "NotBlank",
+          "groups": []
+        },
+        {
+          "field": "version",
+          "constraint": "NotNull",
           "groups": []
         }
       ]

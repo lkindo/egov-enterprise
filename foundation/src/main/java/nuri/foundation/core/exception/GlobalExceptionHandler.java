@@ -307,7 +307,7 @@ public class GlobalExceptionHandler {
     private ResponseEntity<ApiResponse<Void>> invalidValueResponse() {
         return ResponseEntity.badRequest().body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE,
                 resolve("handler.constraint_invalid_value", null,
-                        "허용되지 않는 값이 포함되어 있습니다. 입력값을 확인해 주십시오.")));
+                        "허용되지 않는 값이 포함되어 있습니다. 입력값을 확인해 주세요.")));
     }
 
     /** 원인 체인의 벤더 오류 번호. 없으면 0 이다. 어느 표에도 0 은 없다. */

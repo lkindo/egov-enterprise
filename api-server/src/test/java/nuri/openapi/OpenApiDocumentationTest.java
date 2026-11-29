@@ -246,10 +246,11 @@ class OpenApiDocumentationTest {
         document.path("components").path("schemas").path(schemaName);
 
     assertThat(schema.path("properties").propertyStream().map(java.util.Map.Entry::getKey).toList())
-        .containsExactlyInAnyOrder("ognzId", "upOgnzId", "sortOrdr");
+        .containsExactlyInAnyOrder("ognzId", "upOgnzId", "sortOrdr", "version");
+    // 항목마다 조직도에서 받은 버전을 싣는다 — 낡은 화면의 저장을 409 로 가르는 근거다.
     assertThat(schema.path("required").valueStream()
         .map(tools.jackson.databind.JsonNode::asString).toList())
-        .contains("ognzId");
+        .contains("ognzId", "version");
     assertThat(schema.path("properties").has("ognzNm")).isFalse();
   }
 

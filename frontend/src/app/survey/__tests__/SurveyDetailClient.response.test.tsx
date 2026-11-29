@@ -415,9 +415,21 @@ describe('설문 응답 제출', () => {
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
   });
 
-  it('결과 통계는 응답 아래에 그대로 남는다 — 같은 경로로 결과를 보러 오는 사용자가 있다', async () => {
+  it('결과 통계는 응답한 뒤와 설문이 끝난 뒤에 응답 아래에 남는다 — 같은 경로로 결과를 보러 오는 사용자가 있다', async () => {
+    mocks.getSurvey.mockResolvedValue({ ...OPEN_SURVEY, responded: true });
+    const answered = renderClient();
+    expect(await screen.findByTestId('survey-stats-panel')).toBeInTheDocument();
+    answered.unmount();
+
+    mocks.getSurvey.mockResolvedValue({ ...OPEN_SURVEY, srvyBgngYmd: '20000101', srvyEndYmd: '20000131' });
     renderClient();
     expect(await screen.findByTestId('survey-stats-panel')).toBeInTheDocument();
+  });
+
+  it('진행 중인 설문에 아직 응답하지 않았으면 결과를 요청하지 않고 언제 볼 수 있는지 알린다 — 서버도 숨긴다', async () => {
+    renderClient();
+    expect(await screen.findByText('진행 중인 설문의 결과는 응답한 뒤나 설문이 끝난 뒤에 볼 수 있습니다.')).toBeInTheDocument();
+    expect(screen.queryByTestId('survey-stats-panel')).toBeNull();
   });
 });
 

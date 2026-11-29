@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { ErrorReference } from '@/app/components/ui/error-reference';
 import { visibleEntries, type ShellLink } from '@/extensions/slots';
 import { shellLinks } from '@/extensions/generated-shell-links';
+import { useQueryBoundaryReset } from '@/lib/query/use-query-boundary-reset';
 
 // 셸 링크 슬롯에서 오류 화면 배치만 고른다.
 const isErrorShellLink = (link: ShellLink) => link.placement === 'error';
@@ -18,9 +19,7 @@ export default function Error({
     error: Error & { digest?: string };
     reset: () => void;
 }) {
-    const handleReset = () => {
-        reset();
-    };
+    const handleReset = useQueryBoundaryReset(reset);
     // 오류 경계는 인증 공급자에 기대지 않는다(주체 null). 오류 화면 항목은 /admin 밖 목적지만 둔다(경계 계약).
     const errorShellLinks = visibleEntries(null, shellLinks, isErrorShellLink);
 

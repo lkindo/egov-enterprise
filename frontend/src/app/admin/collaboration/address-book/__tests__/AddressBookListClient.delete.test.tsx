@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   deleteAddressBook: vi.fn(),
   getAddressBooks: vi.fn(),
   toast: vi.fn(),
+  columnHeaders: [] as unknown[],
+  exportHeaders: [] as { label: string; key: string }[],
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: mocks.permissions, authorizationVersion: 'v1' } }) }));
@@ -35,27 +37,33 @@ vi.mock('@/app/components/ui/confirm-modal', () => ({
 }));
 
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ actions, filter, children }: { actions?: ReactNode; filter?: ReactNode; children?: ReactNode }) => (
-    <main>{actions}{filter}{children}</main>
+  WorkListPage: ({ actions, filter, toolbarActions, children }: { actions?: ReactNode; filter?: ReactNode; toolbarActions?: ReactNode; children?: ReactNode }) => (
+    <main>{actions}{filter}{toolbarActions}{children}</main>
   ),
 }));
 
 vi.mock('@/app/components/ui/data-export-excel', () => ({
-  DataExportExcel: () => null,
+  DataExportExcel: ({ headers }: { headers: { label: string; key: string }[] }) => {
+    mocks.exportHeaders = headers;
+    return null;
+  },
 }));
 
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data }: any) => (
-    <div>
-      {data.map((item: any, rowIndex: number) => (
-        <div key={item.adbkSn}>
-          {columns.map((column: any, columnIndex: number) => (
-            <span key={columnIndex}>{column.accessor(item, rowIndex)}</span>
-          ))}
-        </div>
-      ))}
-    </div>
-  ),
+  StandardDataTable: ({ columns, data }: any) => {
+    mocks.columnHeaders = columns.map((column: any) => column.header);
+    return (
+      <div>
+        {data.map((item: any, rowIndex: number) => (
+          <div key={item.adbkSn}>
+            {columns.map((column: any, columnIndex: number) => (
+              <span key={columnIndex}>{column.accessor(item, rowIndex)}</span>
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  },
 }));
 
 const addressBook = {
@@ -85,6 +93,8 @@ function renderClient() {
 describe('AddressBookListClient delete guard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.columnHeaders = [];
+    mocks.exportHeaders = [];
     mocks.permissions = ['ADBK_CREATE', 'ADBK_DELETE'];
     mocks.confirm.mockResolvedValue(true);
     mocks.deleteAddressBook.mockResolvedValue(undefined);
@@ -101,6 +111,15 @@ describe('AddressBookListClient delete guard', () => {
     expect(screen.queryByRole('button', { name: '주소록 등록' }) !== null).toBe(create);
     expect(screen.queryByRole('button', { name: '보존할 주소록 주소록 삭제' }) !== null).toBe(remove);
     expect(mocks.deleteAddressBook).not.toHaveBeenCalled();
+  });
+
+  // 공개 범위는 서버가 열람 판정에 쓰지 않는다 — 표·내보내기에 열로 두면 공유된다고 읽힌다.
+  it('목록 표와 내보내기에 공개 범위 열을 두지 않는다', () => {
+    renderClient();
+    expect(screen.getByText('보존할 주소록')).toBeInTheDocument();
+    expect(mocks.columnHeaders).toEqual(['번호', '주소록 명칭', '등록일자', '관리']);
+    expect(mocks.exportHeaders.map((header) => header.key)).toEqual(['adbkSn', 'adbkNm', 'crtDt']);
+    expect(screen.queryByText('G')).toBeNull();
   });
 
   it('같은 tick의 삭제 재요청을 막고 실패 후 행과 제어를 복구한다', async () => {

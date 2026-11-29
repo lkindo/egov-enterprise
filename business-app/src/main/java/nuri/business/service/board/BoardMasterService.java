@@ -122,7 +122,7 @@ public class BoardMasterService extends BaseAbstractService {
         String title = master.getBbsTtl() == null ? master.getBbsId() : master.getBbsTtl().replaceAll("\\p{Cntrl}", " ");
         throw new BusinessException(BoardErrorCode.DESIGNATED_BOARD_NOT_PURGEABLE,
                 "[" + title + "] 게시판은 앱이 " + uses + " 용도로 지정해 쓰고 있어 영구 삭제할 수 없습니다. "
-                        + "쓰지 않으려면 사용 안 함으로 두십시오.");
+                        + "쓰지 않으려면 사용 안 함으로 두세요.");
     }
 
     /**

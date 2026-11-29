@@ -479,7 +479,8 @@ public class InformalSanctionService {
             throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
                     "이미 처리한 결재자는 바꿀 수 없습니다. 최신 상태를 확인해 주세요.");
         }
-        if (lines.stream().anyMatch(d -> d.getId().getUserId().equals(toUserId))) {
+        // 이 차수에서 다른 결재자 대신 결정한 대리결재자도 결재선에 있는 사람이다 — 넣으면 한 차수에서 두 번 결정한다.
+        if (lines.stream().anyMatch(d -> d.getId().getUserId().equals(toUserId) || toUserId.equals(d.getSbtAprvrId()))) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 결재선에 있는 사람입니다.");
         }
         // 이 차수의 참조자는 결재선에 넣지 않는다 — 참조는 지울 수 없어, 넣으면 같은 차수에 참조자와 결재자를

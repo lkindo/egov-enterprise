@@ -1370,6 +1370,10 @@ test('synthetic board readback and cleanup use the actual title search and pagin
     const caller = runnerSource.match(new RegExp(String.raw`async function ${helper}\(api, fixture\) \{([\s\S]*?)\n\}`))?.[1];
     assert.ok(caller?.includes('exactSyntheticBoards(api, fixture)'), `${helper} must use the same exact-title lookup`);
   }
+  // 메뉴 단건 쓰기 API 는 없다 — 합성 메뉴 정리도 구조 저장의 삭제 목록으로 한다.
+  assert.doesNotMatch(runnerSource, /'DELETE', `\/api\/v1\/admin\/system\/menus\//);
+  const cleanup = runnerSource.match(/async function cleanupSyntheticBoardDeploy\(api, fixture\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.match(cleanup ?? '', /'PUT', '\/api\/v1\/admin\/system\/menus\/structure'[\s\S]*deletions: menus\.map/);
 });
 
 test('synthetic mutation evidence is closed, redacted and complete only after rollback with zero active residue', async () => {
@@ -4216,15 +4220,17 @@ test('performance failure record exposes only bounded stage and reason without r
 test('dense log recovery binds the exact user-observed retry accessible name', () => {
   const serverErrorCase = runnerSource.match(/case 'server-error': \{([\s\S]*?)\n\s*break;\n\s*\}/);
   assert.ok(serverErrorCase, 'server-error runtime case must remain executable');
-  assert.match(statusDisplaysSource, /aria-label="데이터 다시 불러오기"/);
+  // 접근 이름은 보이는 글자 `다시 시도` 로 시작해야 한다(WCAG 2.5.3) — aria-label 로 덮지 않고 sr-only 문맥을 잇는다.
+  assert.match(statusDisplaysSource, /\{' '\}<span className="sr-only">데이터 불러오기<\/span>/);
+  assert.doesNotMatch(statusDisplaysSource, /aria-label="데이터 다시 불러오기"/);
   assert.match(
     serverErrorCase[1],
-    /getByRole\('button', \{ name: '데이터 다시 불러오기', exact: true \}\)\.first\(\)/,
+    /getByRole\('button', \{ name: '다시 시도 데이터 불러오기', exact: true \}\)\.first\(\)/,
   );
   assert.doesNotMatch(serverErrorCase[1], /name: '다시 시도'|getByText\(/);
   assert.match(
     baselineProtocolSource,
-    /accessible name `데이터 다시 불러오기`를 exact role locator로 사용한다/,
+    /accessible name `다시 시도 데이터 불러오기`\(보이는 글자 뒤에 sr-only 문맥\)를 exact role locator로 사용한다/,
   );
 });
 

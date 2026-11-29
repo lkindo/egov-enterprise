@@ -402,7 +402,14 @@ export default function SurveyDetailClient({
 
       <section aria-labelledby="survey-stats-heading" className="space-y-4">
         <h2 id="survey-stats-heading" className="text-lg font-semibold text-foreground">결과 통계</h2>
-        <SurveyStatsPanel srvySn={srvySn} />
+        {/* 진행 중인 설문의 결과는 응답한 뒤에 보인다(서버도 숨긴다) — 숨길 때는 요청하지 않고 언제 볼 수 있는지 알린다. */}
+        {answered || !isOpen ? (
+          <SurveyStatsPanel srvySn={srvySn} />
+        ) : (
+          <p className="rounded-lg border border-border bg-muted/40 p-4 text-sm font-medium text-foreground">
+            진행 중인 설문의 결과는 응답한 뒤나 설문이 끝난 뒤에 볼 수 있습니다.
+          </p>
+        )}
       </section>
     </div>
   );

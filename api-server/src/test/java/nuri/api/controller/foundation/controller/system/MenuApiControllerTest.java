@@ -68,32 +68,18 @@ class MenuApiControllerTest extends BaseControllerTest {
     }
 
     @Test
-    @DisplayName("메뉴 등록 성공")
-    void testCreateMenu() throws Exception {
-        // Given
-        MenuDto dto = new MenuDto();
-        dto.setMenuNo(2001L);
-        dto.setMenuNm("신규 메뉴");
-        dto.setUseYn("Y");
-        dto.setMenuOrdr(1);
-
-        // When & Then
-        mockMvc.perform(post("/api/v1/admin/system/menus")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(dto)))
-                .andExpect(status().isCreated());
-
-        verify(menuService, times(1)).insertMenuManage(any(MenuDto.class));
-    }
-
-    @Test
-    @DisplayName("메뉴 삭제 성공")
-    void testDeleteMenu() throws Exception {
-        // When & Then
+    @DisplayName("메뉴 단건 등록·수정·순서·삭제 경로는 없다 — 메뉴 변경은 3단계·숨김 검사·민감 감사를 거치는 구조 저장으로만 한다")
+    void singleMenuWritesAreRetiredInFavourOfStructureSave() throws Exception {
+        String body = objectMapper.writeValueAsString(new MenuDto());
+        mockMvc.perform(post("/api/v1/admin/system/menus").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isMethodNotAllowed());
+        mockMvc.perform(put("/api/v1/admin/system/menus/1001").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isMethodNotAllowed());
+        mockMvc.perform(put("/api/v1/admin/system/menus/batch-order").contentType(MediaType.APPLICATION_JSON).content("[]"))
+                .andExpect(status().isMethodNotAllowed());
         mockMvc.perform(delete("/api/v1/admin/system/menus/1001"))
-                .andExpect(status().isOk());
-
-        verify(menuService, times(1)).deleteMenuManage(any(MenuDto.class));
+                .andExpect(status().isMethodNotAllowed());
+        verifyNoInteractions(menuService);
     }
 
     @Test
@@ -101,28 +87,6 @@ class MenuApiControllerTest extends BaseControllerTest {
     void testGetAllMenus() throws Exception {
         when(menuService.getAllMenus()).thenReturn(Collections.emptyList());
         mockMvc.perform(get("/api/v1/admin/system/menus/all"))
-                .andExpect(status().isOk());
-    }
-
-    @Test
-    @DisplayName("메뉴 수정")
-    void testUpdateMenu() throws Exception {
-        MenuDto dto = new MenuDto();
-        dto.setMenuNm("Updated");
-        dto.setUseYn("Y");
-        dto.setMenuOrdr(1);
-        mockMvc.perform(put("/api/v1/admin/system/menus/1001")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(dto)))
-                .andExpect(status().isOk());
-    }
-
-    @Test
-    @DisplayName("메뉴 순서 일괄 변경")
-    void testUpdateMenuOrder() throws Exception {
-        mockMvc.perform(put("/api/v1/admin/system/menus/batch-order")
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Collections.emptyList())))
                 .andExpect(status().isOk());
     }
 

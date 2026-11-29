@@ -185,9 +185,9 @@ describe('DeptAdminService — 부서(조직) 관리자 API 계약', () => {
   });
 
   describe('조직 계층 일괄 저장 (updateDeptHierarchy)', () => {
-    const items: Array<Pick<Department, 'ognzId'> & { upOgnzId?: string; sortOrdr?: number }> = [
-      { ognzId: 'ORG_001', upOgnzId: undefined, sortOrdr: 1 },
-      { ognzId: 'ORG_002', upOgnzId: 'ORG_001', sortOrdr: 2 },
+    const items: Array<Pick<Department, 'ognzId'> & { upOgnzId?: string; sortOrdr?: number; version: number }> = [
+      { ognzId: 'ORG_001', upOgnzId: undefined, sortOrdr: 1, version: 0 },
+      { ognzId: 'ORG_002', upOgnzId: 'ORG_001', sortOrdr: 2, version: 3 },
     ];
 
     it('리터럴 경로 /batch-hierarchy 로 PUT 한다 — /{deptId} 규칙과 섞이면 다른 부서를 수정한다', async () => {
@@ -276,7 +276,7 @@ describe('DeptAdminService — 부서(조직) 관리자 API 계약', () => {
 
     it('두 종류의 PUT 은 서로 다른 경로를 쓴다 — 단건 수정과 계층 일괄 저장은 별개 엔드포인트다', async () => {
       await deptAdminService.updateDept('ORG_001', { ognzNm: '수정' });
-      await deptAdminService.updateDeptHierarchy([{ ognzId: 'ORG_001', sortOrdr: 1 }]);
+      await deptAdminService.updateDeptHierarchy([{ ognzId: 'ORG_001', sortOrdr: 1, version: 0 }]);
 
       expect(client.put.mock.calls.map((call) => call[0])).toEqual([
         'admin/system/departments/ORG_001',
@@ -290,7 +290,7 @@ describe('DeptAdminService — 부서(조직) 관리자 API 계약', () => {
       await deptAdminService.getDept('ORG_001');
       await deptAdminService.createDept({ ognzNm: '신설팀' });
       await deptAdminService.updateDept('ORG_001', { ognzNm: '수정' });
-      await deptAdminService.updateDeptHierarchy([{ ognzId: 'ORG_001', sortOrdr: 1 }]);
+      await deptAdminService.updateDeptHierarchy([{ ognzId: 'ORG_001', sortOrdr: 1, version: 0 }]);
       await deptAdminService.deleteDept('ORG_002');
 
       const paths = [client.get, client.post, client.put, client.delete].flatMap((fn) =>

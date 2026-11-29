@@ -43,6 +43,12 @@ public class AuthServiceImpl implements AuthService {
     private final nuri.business.domain.user.repository.UserRepository userRepository;
     private final @Nullable EgovAuthenticationProvider authenticationProvider;
 
+    /**
+     * 회전 뒤 옛 refresh token 을 경합으로 보는 시간. 여러 탭이나 느린 응답이 같은 토큰으로 거의 동시에 재발급하면 진 쪽은 회전된
+     * 토큰을 들고 온다 — 이 시간 안에는 거부만 하고 세션을 끊지 않는다. 그 뒤에 온 옛 토큰은 재사용(탈취 의심)으로 본다.
+     */
+    static final java.time.Duration REUSE_GRACE = java.time.Duration.ofSeconds(60);
+
     public AuthServiceImpl(
             AuthenticationManager authenticationManager,
             JwtTokenProvider jwtTokenProvider,
@@ -248,7 +254,7 @@ public class AuthServiceImpl implements AuthService {
      * 제시된 리프레시 토큰이 형식상 유효하고, 저장돼 있으며, 저장된 절대 만료가 지나지 않았는지 확인한다.
      * 어느 하나라도 아니면 {@code INVALID_TOKEN} 이다. 만료된 행은 별도 트랜잭션으로 지운다.
      */
-    private nuri.business.domain.auth.RefreshToken requireLiveStoredToken(String refreshToken) {
+    private nuri.business.domain.auth.RefreshToken requireLiveStoredToken(String refreshToken, String clientIp) {
         // [W1-06] 리프레시 자리에는 리프레시 토큰만. 액세스 토큰을 제시하면 거부한다.
         if (refreshToken == null || !jwtTokenProvider.validateRefreshToken(refreshToken)) {
             throw new BusinessException(CommonErrorCode.INVALID_TOKEN);
@@ -256,8 +262,12 @@ public class AuthServiceImpl implements AuthService {
         
         // DB에 저장된 토큰과 일치하는지 검증 — 저장값은 해시다(DIP D7).
         String presentedDigest = RefreshTokenDigest.of(refreshToken);
-        nuri.business.domain.auth.RefreshToken storedToken = refreshTokenRepository.findByRfshTkn(presentedDigest)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_TOKEN));
+        java.util.Optional<nuri.business.domain.auth.RefreshToken> found = refreshTokenRepository.findByRfshTkn(presentedDigest);
+        if (found.isEmpty()) {
+            revokeReplayedFamily(refreshToken, clientIp);
+            throw new BusinessException(CommonErrorCode.INVALID_TOKEN);
+        }
+        nuri.business.domain.auth.RefreshToken storedToken = found.get();
 
         if (storedToken.getExprtnDt().isBefore(ServiceTime.now())) {
             // [2026-09-16] 별도 트랜잭션으로 지운다. 아래 예외가 RuntimeException 이라 같은 트랜잭션에서
@@ -290,7 +300,7 @@ public class AuthServiceImpl implements AuthService {
         // 제시된 토큰의 검증(형식·저장 여부·만료)은 헬퍼에 둔다. 이 메서드 본문에는 요청 값에 좌우되는 분기 없이
         //   정책 재검사까지 곧게 이어지게 한다 — 분기 뒤에 놓인 정책 검사는 정적 분석(CodeQL
         //   java/user-controlled-bypass)이 "요청이 검사를 건너뛸 수 있다" 로 읽는다(2026-09-25 PR #748).
-        nuri.business.domain.auth.RefreshToken storedToken = requireLiveStoredToken(refreshToken);
+        nuri.business.domain.auth.RefreshToken storedToken = requireLiveStoredToken(refreshToken, clientIp);
         String presentedDigest = RefreshTokenDigest.of(refreshToken);
         String userId = storedToken.getUserId();
         
@@ -353,6 +363,56 @@ public class AuthServiceImpl implements AuthService {
         }
 
         return TokenResponse.from(newAccessToken, rotatedRefreshToken, principal);
+    }
+
+    /**
+     * 회전으로 이미 바뀐 refresh token 이 다시 오면 그 사용자의 세션을 끊는다. 서버는 정상 사용자와 토큰을 훔친 쪽 가운데 누가 먼저
+     * 회전했는지 알 수 없으므로, 같은 계열의 토큰이 두 번 쓰였다는 사실만으로 계열 전체를 폐기한다(세션차수를 올려 access token 까지 끊는다).
+     *
+     * <ul>
+     *   <li>같은 계열: 회전은 첫 로그인의 절대 만료를 물려주므로, 제시된 토큰의 만료가 저장된 만료와 같고 세션차수가 지금 차수와 같을
+     *       때만 그 계열이다. 다른 기기의 새 로그인이 행을 바꾼 경우(만료가 다르다)와 이미 끊긴 세션(차수가 다르다)은 끊지 않는다.</li>
+     *   <li>경합: 마지막 회전에서 {@link #REUSE_GRACE} 안이면 여러 탭이 같은 토큰으로 동시에 재발급한 경우로 보고 거부만 한다.</li>
+     *   <li>폐기 순서: 판정한 저장 행을 그 해시로 먼저 지우고, 지운 경우에만 세션차수를 올린다 — 판정 뒤 새 로그인이 행을 바꿨으면
+     *       해시가 달라 0건이 되어 새 세션을 건드리지 않는다. 지운 직후 끝난 새 로그인은 오른 차수에 걸려 다시 로그인해야 한다.</li>
+     * </ul>
+     * 판정할 수 없으면(사용자 없음·차수를 모름) 끊지 않는다 — 요청은 어느 쪽이든 {@code INVALID_TOKEN} 으로 끝난다.
+     *
+     * <p>한계: 유예는 행의 마지막 회전 시각으로 재므로, 정상 회전 직후 60초 안에 더 오래된 토큰이 와도 경합으로 보고 거부만 한다. 판정과
+     * 삭제 사이에 같은 계열의 정상 회전이 먼저 끝나도 해시가 달라 끊지 않는다. 둘 다 탐지를 놓칠 뿐 그 토큰은 통하지 않는다. 회전은 됐는데
+     * 응답이 유실돼 브라우저가 옛 쿠키를 들고 유예 뒤 다시 오면 재사용으로 보고 끊는다 — 그 재시도는 이 탐지가 없어도 실패해 다시
+     * 로그인으로 끝난다. 삭제와 차수 증가 사이에 끝난 새 로그인을 막으려면 로그인이 차수를 올려야 하는데, 그것은 단일 세션 동작을 바꾸는
+     * 일이라 여기서 하지 않는다.
+     */
+    private void revokeReplayedFamily(String refreshToken, String clientIp) {
+        String esntlId = jwtTokenProvider.getUserId(refreshToken);
+        nuri.business.domain.auth.RefreshToken stored = refreshTokenRepository.findById(esntlId).orElse(null);
+        if (stored == null || stored.getMdfcnDt() == null
+                || stored.getMdfcnDt().isAfter(ServiceTime.now().minus(REUSE_GRACE))) {
+            return;
+        }
+        java.time.LocalDateTime presentedExpiry = ServiceTime.toLocal(jwtTokenProvider.getExpiration(refreshToken).toInstant())
+                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        if (!presentedExpiry.equals(stored.getExprtnDt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) {
+            return;
+        }
+        CustomUserDetails principal;
+        try {
+            if (!(userDetailsService.loadUserByUsername(esntlId) instanceof CustomUserDetails loaded)) return;
+            principal = loaded;
+        } catch (org.springframework.security.core.userdetails.UsernameNotFoundException gone) {
+            return;
+        }
+        Integer currentCycle = principal.getSessionCycle();
+        if (currentCycle == null || currentCycle != jwtTokenProvider.getSessionCycle(refreshToken)) {
+            return;
+        }
+        if (refreshTokenRepository.deleteIfCurrent(esntlId, stored.getRfshTkn()) != 1) {
+            return;
+        }
+        userRepository.advanceSessionCycleIfCurrentInNewTransaction(esntlId, currentCycle);
+        log.warn(">>> [Reissue] Rotated refresh token was replayed after the grace window — session revoked");
+        recordLoginFailure(principal.getLoginId(), clientIp, LoginFailureReason.REFRESH_REUSE);
     }
 
     private static CustomUserDetails requireCurrentPrincipal(Object candidate, String expectedId) {

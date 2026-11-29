@@ -122,11 +122,15 @@ function arrayMove<T>(array: T[], from: number, to: number): T[] {
   return newArray;
 }
 
-/** 계층 저장 요청의 한 행. `upOgnzId` 가 undefined 면 최상위다. */
+/**
+ * 계층 저장 요청의 한 행. `upOgnzId` 가 undefined 면 최상위다. `version` 은 조직도에서 받은 그 부서의 버전이다 — 서버는 항목마다
+ * 대조해 화면을 연 뒤 다른 관리자가 바꾼 부서를 낡은 저장으로 덮지 않는다(409).
+ */
 export interface DeptHierarchyItem {
   ognzId: string;
   upOgnzId: string | undefined;
   sortOrdr: number;
+  version: number | undefined;
 }
 
 /**
@@ -143,7 +147,7 @@ export function siblingOrderedHierarchy(depts: readonly FlattenedDept[]): Map<st
     if (!dept.ognzId || dept.unloadedParentId) continue;
     const order = (nextOrder.get(dept.parentId) ?? 0) + 1;
     nextOrder.set(dept.parentId, order);
-    result.set(dept.ognzId, { ognzId: dept.ognzId, upOgnzId: dept.parentId ?? undefined, sortOrdr: order });
+    result.set(dept.ognzId, { ognzId: dept.ognzId, upOgnzId: dept.parentId ?? undefined, sortOrdr: order, version: dept.version });
   }
   return result;
 }

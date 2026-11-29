@@ -590,24 +590,6 @@
     },
     {
       "method": "POST",
-      "path": "/api/v1/admin/system/menus",
-      "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#createMenu",
-      "policy": "ADMIN_OR_SYSTEM",
-      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.MenuApiController#createMenu')",
-      "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "MenuService#insertMenuManage"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/v1/admin/system/menus/batch-order",
-      "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#updateMenuOrder",
-      "policy": "ADMIN_OR_SYSTEM",
-      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.MenuApiController#updateMenuOrder')",
-      "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "MenuService#updateMenuOrders"
-    },
-    {
-      "method": "POST",
       "path": "/api/v1/admin/system/menus/creation/{authorCode}",
       "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#createMenuCreation",
       "policy": "ADMIN_OR_SYSTEM",
@@ -623,24 +605,6 @@
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.MenuApiController#saveMenuStructure')",
       "routeGate": "OPERATION_PERMISSION",
       "guardRef": "MenuService#saveMenuStructure"
-    },
-    {
-      "method": "DELETE",
-      "path": "/api/v1/admin/system/menus/{menuNo}",
-      "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#deleteMenu",
-      "policy": "ADMIN_OR_SYSTEM",
-      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.MenuApiController#deleteMenu')",
-      "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "MenuService#deleteMenuManage"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/v1/admin/system/menus/{menuNo}",
-      "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#updateMenu",
-      "policy": "ADMIN_OR_SYSTEM",
-      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.MenuApiController#updateMenu')",
-      "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "MenuService#updateMenuManage"
     },
     {
       "method": "PUT",
@@ -2885,18 +2849,6 @@
       ]
     },
     {
-      "target": "MenuService#deleteMenuManage",
-      "policy": "ADMIN_OR_SYSTEM",
-      "mechanisms": [
-        {
-          "helper": "assertPermission",
-          "count": 1,
-          "identityAxis": "PERMISSION",
-          "permission": "MENU_DELETE"
-        }
-      ]
-    },
-    {
       "target": "MenuService#insertMenuCreatList",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [
@@ -2908,42 +2860,6 @@
         }
       ],
       "parameterCount": 3
-    },
-    {
-      "target": "MenuService#insertMenuManage",
-      "policy": "ADMIN_OR_SYSTEM",
-      "mechanisms": [
-        {
-          "helper": "assertPermission",
-          "count": 1,
-          "identityAxis": "PERMISSION",
-          "permission": "MENU_CREATE"
-        }
-      ]
-    },
-    {
-      "target": "MenuService#updateMenuManage",
-      "policy": "ADMIN_OR_SYSTEM",
-      "mechanisms": [
-        {
-          "helper": "assertPermission",
-          "count": 1,
-          "identityAxis": "PERMISSION",
-          "permission": "MENU_UPDATE"
-        }
-      ]
-    },
-    {
-      "target": "MenuService#updateMenuOrders",
-      "policy": "ADMIN_OR_SYSTEM",
-      "mechanisms": [
-        {
-          "helper": "assertPermission",
-          "count": 1,
-          "identityAxis": "PERMISSION",
-          "permission": "MENU_UPDATE"
-        }
-      ]
     },
     {
       "target": "MenuService#saveMenuStructure",
@@ -6854,25 +6770,11 @@
       "permission": "MENU_READ"
     },
     {
-      "method": "POST",
-      "path": "/api/v1/admin/system/menus",
-      "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#createMenu",
-      "access": "PERMISSION",
-      "permission": "MENU_CREATE"
-    },
-    {
       "method": "GET",
       "path": "/api/v1/admin/system/menus/all",
       "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#getAllMenus",
       "access": "PERMISSION",
       "permission": "MENU_READ"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/v1/admin/system/menus/batch-order",
-      "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#updateMenuOrder",
-      "access": "PERMISSION",
-      "permission": "MENU_UPDATE"
     },
     {
       "method": "GET",
@@ -6910,25 +6812,11 @@
       "permission": "MENU_UPDATE"
     },
     {
-      "method": "DELETE",
-      "path": "/api/v1/admin/system/menus/{menuNo}",
-      "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#deleteMenu",
-      "access": "PERMISSION",
-      "permission": "MENU_DELETE"
-    },
-    {
       "method": "GET",
       "path": "/api/v1/admin/system/menus/{menuNo}",
       "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#getMenu",
       "access": "PERMISSION",
       "permission": "MENU_READ"
-    },
-    {
-      "method": "PUT",
-      "path": "/api/v1/admin/system/menus/{menuNo}",
-      "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#updateMenu",
-      "access": "PERMISSION",
-      "permission": "MENU_UPDATE"
     },
     {
       "method": "GET",

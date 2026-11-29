@@ -25,6 +25,9 @@ public class WebAuditLogListener {
 
     private static final DateTimeFormatter YMD = DateTimeFormatter.ofPattern("yyyyMMdd");
 
+    /** {@code tb_web_log.url} 의 열 길이. 넘는 값을 그대로 넣으면 INSERT 가 실패해 그 요청의 기록이 통째로 빠진다. */
+    public static final int URL_MAX = 1000;
+
     private final WebLogRepository webLogRepository;
 
     /** 유실 카운터 메트릭 이름 — 대시보드·알람이 이 이름에 결속한다. 바꾸면 관측이 끊긴다. */
@@ -79,7 +82,7 @@ public class WebAuditLogListener {
     public void onAuditEvent(AuditEvent event) {
         try {
             WebLog webLog = WebLog.builder()
-                    .url(event.url())
+                    .url(truncateUrl(event.url()))
                     .dmndUserId(event.userId())
                     .dmndUserIpAddr(event.clientIp())
                     .occrYmd(event.occurredAt().format(YMD))
@@ -93,6 +96,10 @@ public class WebAuditLogListener {
             log.error("웹 감사 로그 영속화 실패(요청 처리에는 영향 없음) — 누적 유실 {}건, 예외유형={}",
                     total, e.getClass().getSimpleName());
         }
+    }
+
+    private static String truncateUrl(String url) {
+        return url == null || url.length() <= URL_MAX ? url : url.substring(0, URL_MAX);
     }
 
     /** 레지스트리가 있을 때만 계측한다. 없으면 프로세스 내부 카운터만 남는다(폴백). */

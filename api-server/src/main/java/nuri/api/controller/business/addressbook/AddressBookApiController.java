@@ -27,7 +27,7 @@ public class AddressBookApiController {
 
     private final AddressBookService addressBookService;
 
-    @Operation(summary = "주소록 목록 조회", description = "사용자가 생성한 주소록 또는 공개된 주소록 목록을 조회합니다.")
+    @Operation(summary = "주소록 목록 조회", description = "로그인한 사용자가 만든 주소록 목록을 조회합니다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.addressbook.AddressBookApiController#getAddressBooks')")
     public ResponseEntity<ApiResponse<PageResponse<AddressBookDto>>> getAddressBooks(

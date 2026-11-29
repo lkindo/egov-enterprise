@@ -67,6 +67,11 @@ class SurveyResultServiceTest {
         return surveyWithPeriod("20000101", "29991231");
     }
 
+    /** 끝난 공개 설문 — 결과를 누구에게나 보인다(진행 중 결과 은닉 밖). */
+    private static SurveyInfo endedSurvey() {
+        return surveyWithPeriod("20000101", "20000131");
+    }
+
     /** 공개된 설문(2026-10-01 결정 21 — 작성 중 설문에는 응답하지 않는다). */
     private static SurveyInfo surveyWithPeriod(String bgng, String end) {
         SurveyInfo survey = SurveyInfo.builder()
@@ -203,7 +208,7 @@ class SurveyResultServiceTest {
     @Test
     @DisplayName("통계 - 비율은 설문 전체가 아니라 문항 단위 합계로 계산된다")
     void statsPercentageIsPerQuestion() {
-        given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(openSurvey()));
+        given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(endedSurvey()));
         given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L))
                 .willReturn(List.of(question(301L, "만족하십니까", "1"), question(302L, "재이용 의향", "1")));
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
@@ -230,7 +235,7 @@ class SurveyResultServiceTest {
     @Test
     @DisplayName("통계 - 응답 0건인 항목도 0% 행으로 포함된다")
     void statsIncludeZeroCountArticles() {
-        given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(openSurvey()));
+        given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(endedSurvey()));
         given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(question(301L, "질문", "1")));
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "예"), article(402L, 301L, "아니오")));
@@ -249,7 +254,7 @@ class SurveyResultServiceTest {
     @Test
     @DisplayName("통계 - 응답이 0건이어도 0 나눗셈 없이 0% 를 반환한다")
     void statsHandleZeroTotal() {
-        given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(openSurvey()));
+        given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(endedSurvey()));
         given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(question(301L, "질문", "1")));
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "예")));
@@ -268,7 +273,7 @@ class SurveyResultServiceTest {
     @Test
     @DisplayName("🚨 통계 - 복수선택 문항의 비율 분모는 응답자 수다 (DIP V8)")
     void statsMultiChoiceUsesRespondents() {
-        given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(openSurvey()));
+        given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(endedSurvey()));
         given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(question(301L, "관심 분야(복수)", "1")));
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "교육"), article(402L, 301L, "복지"), article(403L, 301L, "문화")));
@@ -287,6 +292,45 @@ class SurveyResultServiceTest {
     void statsRejectUnknownSurvey() {
         given(infoRepository.findById(999L)).willReturn(java.util.Optional.empty());
         assertThatThrownBy(() -> service.getStats(999L)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("🔒 통계 - 진행 중인 설문의 결과는 아직 응답하지 않은 사람에게 숨긴다(C012) — 응답한 사람과 설문 관리자는 본다")
+    void statsHideInProgressResultsUntilResponded() {
+        given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(openSurvey()));
+        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of());
+
+        try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
+            mocked.when(() -> nuri.business.security.util.SecurityUtil.hasPermission(org.mockito.ArgumentMatchers.anyString())).thenReturn(false);
+            mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId).thenReturn(java.util.Optional.of("user1"));
+            given(resultRepository.existsBySrvySnAndFrstRgtrId(201L, "user1")).willReturn(false);
+            assertThatThrownBy(() -> service.getStats(201L)).isInstanceOf(BusinessException.class)
+                    .hasMessage(SurveyResultService.IN_PROGRESS_RESULTS_HIDDEN)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_STATE);
+
+            given(resultRepository.existsBySrvySnAndFrstRgtrId(201L, "user1")).willReturn(true);
+            assertThat(service.getStats(201L)).isEmpty();
+
+            given(resultRepository.existsBySrvySnAndFrstRgtrId(201L, "user1")).willReturn(false);
+            mocked.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_READ_ALL")).thenReturn(true);
+            assertThat(service.getStats(201L)).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("통계 - 시작 전·끝난 설문과 기간을 판정할 수 없는 설문(형식 오류)의 결과는 숨기지 않는다")
+    void statsShowResultsOutsideTheResponsePeriodOrWhenPeriodIsUnreadable() {
+        given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of());
+        try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
+            mocked.when(() -> nuri.business.security.util.SecurityUtil.hasPermission(org.mockito.ArgumentMatchers.anyString())).thenReturn(false);
+            mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId).thenReturn(java.util.Optional.of("user1"));
+            for (SurveyInfo survey : List.of(endedSurvey(), surveyWithPeriod("29990101", "29991231"),
+                    surveyWithPeriod("2026-11-", "29991231"))) {
+                given(infoRepository.findById(201L)).willReturn(java.util.Optional.of(survey));
+                assertThat(service.getStats(201L)).isEmpty();
+            }
+        }
+        verify(resultRepository, never()).existsBySrvySnAndFrstRgtrId(any(), any());
     }
 
     @Test

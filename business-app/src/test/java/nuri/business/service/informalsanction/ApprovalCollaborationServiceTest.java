@@ -309,6 +309,19 @@ class ApprovalCollaborationServiceTest {
     }
 
     @Test
+    @DisplayName("이 차수에서 대리결재로 이미 결정한 사람으로는 바꿀 수 없다 — 한 사람이 한 차수에서 두 번 결정하게 된다")
+    void replaceRejectsSubstituteWhoAlreadyDecidedThisCycle() {
+        InformalSanction document = header("A");
+        InformalSanctionDetail decidedByDeputy = line(1, "first", ApprovalStatus.APPROVED);
+        ReflectionTestUtils.setField(decidedByDeputy, "sbtAprvrId", "deputy");
+        writable(document, List.of(decidedByDeputy, line(2, "second", ApprovalStatus.ACTIVE)));
+
+        assertThatThrownBy(() -> service.replaceApprover(7L, "second", "deputy", 3)).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("이미 결재선에 있는 사람");
+        verify(detailRepository, never()).delete(any());
+    }
+
+    @Test
     @DisplayName("결재자 바꾸기는 기안자만 할 수 있고 버전이 다르면 409 다")
     void replaceRequiresOwnerAndVersion() {
         InformalSanction document = header("A");

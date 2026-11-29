@@ -24,6 +24,24 @@ describe('설문 통계 패널', () => {
     expect(await screen.findByText(/6 명 \(60%\) · 응답자 10명 기준/)).toBeInTheDocument();
   });
 
+  it('진행 중이라 결과를 숨긴 거부(C012)는 오류가 아니라 언제 볼 수 있는지 알리는 안내로 보인다', async () => {
+    const reason = '진행 중인 설문의 결과는 응답한 뒤나 설문이 끝난 뒤에 볼 수 있습니다.';
+    mocks.getSurveyStats.mockRejectedValue({ response: { status: 400, data: { code: 'C012', message: reason } } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><SurveyStatsPanel srvySn={3} /></QueryClientProvider>);
+
+    expect(await screen.findByRole('status')).toHaveTextContent(reason);
+    expect(screen.queryByText(/오류 발생/)).toBeNull();
+  });
+
+  it('다른 조회 실패는 그대로 오류로 알린다', async () => {
+    mocks.getSurveyStats.mockRejectedValue({ response: { status: 500, data: { code: 'C001', message: '서버 오류' } } });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><SurveyStatsPanel srvySn={4} /></QueryClientProvider>);
+
+    expect(await screen.findByText(/오류 발생/)).toBeInTheDocument();
+  });
+
   it('같은 문항의 여러 항목을 카드 1개로 묶고 qstnTypeCd=2만 주관식으로 표시하며 응답 열람 경로를 안내한다', async () => {
     mocks.getSurveyStats.mockResolvedValue([
       { srvyQstnSn: 10, qstnCn: '선호 채널', qstnTypeCd: '3', srvyArtclSn: 101, artclCn: '모바일', count: 7, percentage: 70, respondentCount: 10 },

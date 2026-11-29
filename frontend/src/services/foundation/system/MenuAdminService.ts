@@ -91,17 +91,12 @@ class MenuAdminService extends ApiService {
   }
 
   /*
-   * [2026-10-02 D2] 메뉴 한 건 수정·순서 일괄 수정·삭제 메서드는 걷었다 — 메뉴 화면은 구조·속성·그룹 표시를 한 초안으로
-   * saveMenuStructure 한 번에 저장한다. 서버 API(updateMenu·updateMenuOrder·deleteMenu)는 남아 있고 operation 원장에
-   * 대체된 표면으로 적혀 있다.
+   * 메뉴 등록·수정·순서·삭제는 구조 저장(saveMenuStructure) 한 경로뿐이다 — 구조·속성·추가·삭제·그룹 표시를 한 초안으로 보내
+   * 구조 버전 대조·3단계 제한·숨김 검사·민감 작업 원장을 거친다. 단건 쓰기 API 는 서버에도 없다.
    *
-   * 페이지 검색 목록(getMenuList)과 권한별 메뉴 생성 관리(getMenuCreationManageList·
-   * saveMenuCreation)도 걷었다 — 화면은 전체 트리(getAllMenus·getMenuStructure)로 그리고, 권한별 메뉴는
-   * 권한 화면(getAuthors·getAuthorMenus)이 읽으며, 권한별 메뉴 할당 저장은 서버가 늘 거부한다(통합 권한 화면 저장).
-   *
-   * [2026-10-26 ADR-0043 결정 1] 메뉴 단건 등록(createMenu)도 걷었다 — 화면 호출자는 게시판 만들기 마법사 하나였고, 마법사는 이제
-   * 메뉴를 만들지 않는다(게시판만 만들고 '메뉴에 붙이기'로 메뉴 관리에 넘긴다). 새 메뉴는 메뉴 관리의 구조 저장(creations)이 만들어
-   * 버전 대조·3단계 제한·민감 작업 원장을 거친다. 서버 API(POST /menus)는 남고 operation 원장에 대체된 표면으로 적는다.
+   * 페이지 검색 목록(getMenuList)과 권한별 메뉴 생성 관리(getMenuCreationManageList·saveMenuCreation)도 두지 않는다 — 화면은
+   * 전체 트리(getAllMenus·getMenuStructure)로 그리고, 권한별 메뉴는 권한 화면(getAuthors·getAuthorMenus)이 읽으며, 권한별 메뉴
+   * 할당 저장은 서버가 늘 거부한다(통합 권한 화면 저장). 게시판 만들기 마법사는 메뉴를 만들지 않고 '메뉴에 붙이기'로 넘긴다.
    */
 }
 

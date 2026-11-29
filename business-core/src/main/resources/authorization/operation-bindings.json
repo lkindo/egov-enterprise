@@ -937,25 +937,11 @@
     "permission": "MENU_READ"
   },
   {
-    "method": "POST",
-    "path": "/api/v1/admin/system/menus",
-    "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#createMenu",
-    "access": "PERMISSION",
-    "permission": "MENU_CREATE"
-  },
-  {
     "method": "GET",
     "path": "/api/v1/admin/system/menus/all",
     "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#getAllMenus",
     "access": "PERMISSION",
     "permission": "MENU_READ"
-  },
-  {
-    "method": "PUT",
-    "path": "/api/v1/admin/system/menus/batch-order",
-    "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#updateMenuOrder",
-    "access": "PERMISSION",
-    "permission": "MENU_UPDATE"
   },
   {
     "method": "GET",
@@ -993,25 +979,11 @@
     "permission": "MENU_UPDATE"
   },
   {
-    "method": "DELETE",
-    "path": "/api/v1/admin/system/menus/{menuNo}",
-    "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#deleteMenu",
-    "access": "PERMISSION",
-    "permission": "MENU_DELETE"
-  },
-  {
     "method": "GET",
     "path": "/api/v1/admin/system/menus/{menuNo}",
     "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#getMenu",
     "access": "PERMISSION",
     "permission": "MENU_READ"
-  },
-  {
-    "method": "PUT",
-    "path": "/api/v1/admin/system/menus/{menuNo}",
-    "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#updateMenu",
-    "access": "PERMISSION",
-    "permission": "MENU_UPDATE"
   },
   {
     "method": "GET",

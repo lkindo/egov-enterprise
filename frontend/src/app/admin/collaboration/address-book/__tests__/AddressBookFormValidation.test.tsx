@@ -199,6 +199,25 @@ describe('address-book form validation contract', () => {
     expect(addressBookEditFormSchema.safeParse({ adbkNm: '팀 주소록', rlsScopeCd: '' }).success).toBe(false);
   });
 
+  // 공개 범위는 서버가 저장만 하고 열람 판정에 쓰지 않는다 — 화면에 두면 공유된다고 읽힌다. 서버 필수값이라 저장된 값을 그대로 되돌려 보낸다.
+  it('상세는 접근에 쓰이지 않는 공개 범위를 보이지 않고, 명칭을 저장할 때 저장된 공개 범위를 그대로 보낸다', async () => {
+    mocks.getAddressBook.mockResolvedValue({ adbkSn: 7, editToken: EDIT_TOKEN, adbkNm: '팀 주소록', rlsScopeCd: 'P', adbkMan: [] });
+    const user = userEvent.setup();
+    renderDetail();
+    const name = await screen.findByRole('textbox', { name: /주소록 명칭/ });
+
+    expect(screen.queryByText(/공개 범위/)).toBeNull();
+    expect(screen.queryByLabelText(/공개 범위/)).toBeNull();
+    expect(screen.queryByDisplayValue('P')).toBeNull();
+
+    await user.clear(name);
+    await user.type(name, '새 팀 주소록');
+    await user.click(screen.getByRole('button', { name: /저장$/ }));
+
+    await waitFor(() => expect(mocks.updateAddressBook).toHaveBeenCalledTimes(1));
+    expect(mocks.updateAddressBook).toHaveBeenCalledWith(7, { adbkNm: '새 팀 주소록', rlsScopeCd: 'P', editToken: EDIT_TOKEN });
+  });
+
   it('등록 길이 오류는 write 없이 인라인으로 연결하고 첫 입력으로 이동한다', async () => {
     const user = userEvent.setup();
     render(<AddressBookCreateDialog isOpen onClose={() => {}} onCreated={() => {}} />);

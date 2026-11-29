@@ -14,7 +14,7 @@
     "Axis 3 is a display check only. Server authorization is unchanged, and a permission literal proves the screen looked at it, not which button it gates."
   ],
   "expected": {
-    "operationCount": 452,
+    "operationCount": 448,
     "unwiredMax": 6,
     "screenOrphanMax": 24,
     "ungatedWriteMax": 31
@@ -25,14 +25,6 @@
       "category": "unwired",
       "note": "Application-level liveness surface. PD-OPS-003 decided (2026-09-08) to keep the production compose healthcheck pointed at /actuator/health, which also covers registered indicators (DB, disk) — this endpoint only confirms the application answers. Retiring it was considered and deferred because external load balancers or monitoring may already target the path; that needs deployment-environment confirmation, not a repository decision.",
       "evidence": []
-    },
-    {
-      "operationId": "createMenu",
-      "category": "superseded-surface",
-      "note": "The single-menu POST was used only by the board creation wizard, which registered an inactive admin-only menu right after creating the board. ADR-0043 decision 1 separated board creation from menu linking: the wizard now creates the board only, and menus are attached in menu management through the screen handoff, which saves with the versioned menu structure (depth check, sensitive-operation ledger). MenuAdminService.createMenu was removed with its only caller. Retiring the endpoint itself is a backend decision — see GAP-WIRING-001.",
-      "supersededBy": [
-        "saveMenuStructure"
-      ]
     },
     {
       "operationId": "createMenuCreation",
@@ -80,14 +72,6 @@
       "note": "Common code group delete. Same shape as deleteClCode — CommonCodeGroup.delete() sets useYn='N' and the group edit form reaches the same state through updateCmmnCode, which additionally records lastMdfrId. The dead frontend delegate was retired in DEC-OPS-068 after checking both entity methods; the HTTP surface stays.",
       "supersededBy": [
         "updateCmmnCode"
-      ]
-    },
-    {
-      "operationId": "deleteMenu",
-      "category": "superseded-surface",
-      "note": "DEC-OPS-208/209: the menu screen saves structure, properties, deletions and group visibility as one versioned draft through saveMenuStructure (PUT /admin/system/menus/structure). The per-menu update, batch reorder and delete endpoints remain for API clients but no screen calls them; the dead frontend service methods were removed so this is a superseded surface, not a missing feature.",
-      "supersededBy": [
-        "saveMenuStructure"
       ]
     },
     {
@@ -317,22 +301,6 @@
       "category": "unwired",
       "note": "Forced-500 diagnostic, bean-excluded under @Profile(\"!prod\"). Invoked by hand when verifying GlobalExceptionHandler; no automated consumer.",
       "evidence": []
-    },
-    {
-      "operationId": "updateMenu",
-      "category": "superseded-surface",
-      "note": "DEC-OPS-208/209: the menu screen saves structure, properties, deletions and group visibility as one versioned draft through saveMenuStructure (PUT /admin/system/menus/structure). The per-menu update, batch reorder and delete endpoints remain for API clients but no screen calls them; the dead frontend service methods were removed so this is a superseded surface, not a missing feature.",
-      "supersededBy": [
-        "saveMenuStructure"
-      ]
-    },
-    {
-      "operationId": "updateMenuOrder",
-      "category": "superseded-surface",
-      "note": "DEC-OPS-208/209: the menu screen saves structure, properties, deletions and group visibility as one versioned draft through saveMenuStructure (PUT /admin/system/menus/structure). The per-menu update, batch reorder and delete endpoints remain for API clients but no screen calls them; the dead frontend service methods were removed so this is a superseded surface, not a missing feature.",
-      "supersededBy": [
-        "saveMenuStructure"
-      ]
     },
     {
       "operationId": "updateUsersRole",

@@ -9,7 +9,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { Loader2, BarChart3, Download } from 'lucide-react';
-import { failureMessage } from '@/lib/safe-error-log';
+import { failureMessage, summarizeError } from '@/lib/safe-error-log';
+
+/**
+ * 진행 중인 설문의 결과를 아직 응답하지 않은 사람에게 숨긴 거부(서버 INVALID_STATE, C012). 이 통계 경로에서 C012 는 이 뜻뿐이다 —
+ * 오류가 아니라 응답하거나 설문이 끝나면 볼 수 있다는 안내다.
+ */
+const RESULTS_HIDDEN_CODE = 'C012';
 
 interface QuestionStatsGroup {
   srvyQstnSn: number;
@@ -91,6 +97,14 @@ export function SurveyStatsPanel({ srvySn }: { srvySn: number | null }) {
       <div className="flex justify-center py-20">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
       </div>
+    );
+  }
+
+  if (isError && summarizeError(error).code === RESULTS_HIDDEN_CODE) {
+    return (
+      <p role="status" className="rounded-lg border border-border bg-muted/40 p-4 text-sm font-medium text-foreground">
+        {failureMessage(error, '진행 중인 설문의 결과는 응답한 뒤나 설문이 끝난 뒤에 볼 수 있습니다.')}
+      </p>
     );
   }
 

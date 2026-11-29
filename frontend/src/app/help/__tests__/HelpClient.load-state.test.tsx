@@ -103,7 +103,7 @@ describe('HelpClient 조회 상태', () => {
     await waitFor(() => expect(harness.getFaqs).toHaveBeenCalledTimes(2));
     fireEvent.change(screen.getByRole('textbox', { name: '도움말 키워드 검색' }), { target: { value: '새 검색' } });
     await screen.findByText('자주 묻는 질문을 불러오지 못했습니다.');
-    await user.click(screen.getByRole('button', { name: '데이터 다시 불러오기' }));
+    await user.click(screen.getByRole('button', { name: '다시 시도 데이터 불러오기' }));
     expect(await screen.findByRole('button', { name: /새 검색 결과/ })).toBeVisible();
     await act(async () => resolveOld({ list: [{ faqId: '11', qstnTtl: '늦은 이전 결과' }], total: 11, size: 10 }));
     expect(screen.queryByRole('button', { name: /늦은 이전 결과/ })).toBeNull();
@@ -130,7 +130,7 @@ describe('HelpClient 조회 상태', () => {
     expect(await screen.findByText('자주 묻는 질문을 불러오지 못했습니다.')).toBeInTheDocument();
     expect(screen.queryByText('등록된 자주 묻는 질문이 없습니다.')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: '데이터 다시 불러오기' }));
+    await user.click(screen.getByRole('button', { name: '다시 시도 데이터 불러오기' }));
 
     expect(await screen.findByRole('button', { name: /합성 질문/ })).toBeInTheDocument();
     expect(harness.getFaqs).toHaveBeenCalledTimes(2);
@@ -199,7 +199,7 @@ describe('HelpClient 조회 상태', () => {
     expect(await screen.findByText('자주 묻는 질문을 불러오지 못했습니다.')).toBeInTheDocument();
     expect(screen.queryByText('전체 화면 오류 경계')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: '데이터 다시 불러오기' }));
+    await user.click(screen.getByRole('button', { name: '다시 시도 데이터 불러오기' }));
     expect(await screen.findByRole('button', { name: /두 번째 페이지 질문/ })).toBeInTheDocument();
   });
 });

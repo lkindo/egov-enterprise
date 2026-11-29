@@ -26,15 +26,28 @@ test.describe('조직 ↔ 일정 통합 사슬', () => {
         });
         expect(childRes.ok()).toBeTruthy();
         const childId = (await childRes.json()).data as string;
+        // 계층 저장은 항목마다 조직도에서 받은 버전을 싣는다 — 다른 관리자가 그 뒤에 바꿨으면 409 다.
+        const versionOf = async (id: string) => {
+            const res = await request.get(`${DEPT_API}/${id}`, { headers: auth });
+            expect(res.ok()).toBeTruthy();
+            return (await res.json()).data.version as number;
+        };
+        const opened = { parent: await versionOf(parentId), child: await versionOf(childId) };
         // 2) 계층 저장 — child 를 parent 아래로.
         const hierRes = await request.put(`${DEPT_API}/batch-hierarchy`, {
             headers: auth,
             data: [
-                { ognzId: parentId, sortOrdr: 1 },
-                { ognzId: childId, upOgnzId: parentId, sortOrdr: 2 },
+                { ognzId: parentId, sortOrdr: 1, version: opened.parent },
+                { ognzId: childId, upOgnzId: parentId, sortOrdr: 2, version: opened.child },
             ],
         });
         expect(hierRes.ok(), '계층 일괄 저장이 성공해야 한다').toBeTruthy();
+        // 2-1) 같은 화면(낡은 버전)으로 다시 저장하면 방금 저장한 배치를 덮지 않고 409 로 거부한다.
+        const staleRes = await request.put(`${DEPT_API}/batch-hierarchy`, {
+            headers: auth,
+            data: [{ ognzId: childId, sortOrdr: 1, version: opened.child }],
+        });
+        expect(staleRes.status(), '낡은 버전의 계층 저장은 409 로 거부되어야 한다').toBe(409);
         // 저장 결과가 실제로 조회에 반영되는지 확인(응답 200 만으로는 부족 — 과거에 sort 만 저장된 적이 있다).
         const detailRes = await request.get(`${DEPT_API}/${childId}`, { headers: auth });
         expect(detailRes.ok()).toBeTruthy();
@@ -43,7 +56,7 @@ test.describe('조직 ↔ 일정 통합 사슬', () => {
         // 3) 순환 참조 차단 — parent 를 자기 자식의 자식으로 만들려는 시도.
         const cycleRes = await request.put(`${DEPT_API}/batch-hierarchy`, {
             headers: auth,
-            data: [{ ognzId: parentId, upOgnzId: childId }],
+            data: [{ ognzId: parentId, upOgnzId: childId, version: await versionOf(parentId) }],
         });
         expect(cycleRes.status(), '순환 참조는 400 으로 거부되어야 한다').toBe(400);
         // 4) 삭제 가드 — 하위 부서가 있으면 409.

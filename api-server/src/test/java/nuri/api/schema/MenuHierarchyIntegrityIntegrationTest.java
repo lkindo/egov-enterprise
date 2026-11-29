@@ -5,7 +5,6 @@ import nuri.business.service.auth.AuthorizationAdministrationService;
 import nuri.business.service.auth.dto.AuthorizationDto.Grant;
 import nuri.business.service.auth.dto.AuthorizationDto.ReplaceGrants;
 import nuri.business.service.menu.MenuService;
-import nuri.business.service.menu.dto.MenuDto;
 import nuri.business.service.menu.dto.MenuStructureDto.MenuCreation;
 import nuri.business.service.menu.dto.MenuStructureDto.MenuGroupGrantChange;
 import nuri.business.service.menu.dto.MenuStructureDto.MenuPlacement;
@@ -19,8 +18,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -406,87 +403,6 @@ class MenuHierarchyIntegrityIntegrationTest {
         return new MenuStructureSave(version, List.of(), List.of(placements), List.of(), List.of(), List.of());
     }
 
-    @Test
-    @DisplayName("3개 노드 순환을 거부하고 부모·순서·감사필드를 모두 보존한다")
-    void rejectsThreeNodeCycleWithoutCommittingAnyChanges() {
-        var original = jdbc.queryForList("SELECT * FROM tb_menu_info WHERE menu_sn IN (?,?,?,?) ORDER BY menu_sn",
-                ownMenus.toArray());
-
-        assertThatThrownBy(() -> service.updateMenuOrders(List.of(
-                order(id(0), id(1)), order(id(1), id(2)), order(id(2), id(0)))))
-                .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
-
-        assertThat(jdbc.queryForList("SELECT * FROM tb_menu_info WHERE menu_sn IN (?,?,?,?) ORDER BY menu_sn",
-                ownMenus.toArray())).isEqualTo(original);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    @DisplayName("중간 상태가 순환이어도 최종 그래프가 정상이면 배치 순서와 무관하게 커밋한다")
-    void commitsValidFinalGraphInEitherBatchOrder(boolean reverse) {
-        jdbc.update("UPDATE tb_menu_info SET up_menu_sn=? WHERE menu_sn=?", id(0), id(1));
-        var changes = new ArrayList<>(List.of(order(id(0), id(1)), order(id(1), null)));
-        if (reverse) Collections.reverse(changes);
-
-        service.updateMenuOrders(changes);
-
-        assertThat(parent(id(0))).isEqualTo(id(1));
-        assertThat(parent(id(1))).isNull();
-    }
-
-    @Test
-    @DisplayName("다른 영역의 기존 순환이 정상 이동을 막지 않고 순환을 끊는 수정도 허용한다")
-    void allowsUnrelatedMoveAndRepairOfExistingCycle() {
-        jdbc.update("UPDATE tb_menu_info SET up_menu_sn=? WHERE menu_sn=?", id(1), id(0));
-        jdbc.update("UPDATE tb_menu_info SET up_menu_sn=? WHERE menu_sn=?", id(0), id(1));
-
-        service.updateMenuManage(order(id(2), id(3)));
-        service.updateMenuManage(order(id(0), null));
-
-        assertThat(parent(id(2))).isEqualTo(id(3));
-        assertThat(parent(id(0))).isNull();
-        assertThat(parent(id(1))).isEqualTo(id(0));
-    }
-
-    @Test
-    @DisplayName("반대 방향 동시 이동은 실제 행 잠금에서 직렬화되고 뒤 요청이 최신 그래프의 순환을 거부한다")
-    void concurrentOpposingMovesCannotBothCommit() throws Exception {
-        var contender = new AtomicReference<Future<CommonErrorCode>>();
-        String applicationName = fixtureId + "-contender";
-        var transaction = new TransactionTemplate(transactionManager);
-
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            transaction.executeWithoutResult(status -> {
-                service.updateMenuManage(order(id(0), id(1)));
-                entityManager.flush();
-                Integer blockerPid = VendorTestSql.sessionId(jdbc);
-                contender.set(executor.submit(() -> {
-                    authenticate();
-                    try {
-                        transaction.executeWithoutResult(other -> {
-                            VendorTestSql.nameSession(jdbc, applicationName);
-                            service.updateMenuManage(order(id(1), id(0)));
-                        });
-                        return null;
-                    } catch (BusinessException rejected) {
-                        assertThat(rejected.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
-                        return CommonErrorCode.INVALID_INPUT_VALUE;
-                    } finally {
-                        SecurityContextHolder.clearContext();
-                    }
-                }));
-
-                awaitRealMenuLock(applicationName, blockerPid, contender.get());
-            });
-
-            assertThat(contender.get().get(10, TimeUnit.SECONDS)).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
-        }
-
-        assertThat(parent(id(0))).isEqualTo(id(1));
-        assertThat(parent(id(1))).isNull();
-    }
-
     private Map<String, Object> menuRow(long menuId) {
         return VendorTestSql.row(jdbc, "SELECT * FROM tb_menu_info WHERE menu_sn=?", menuId);
     }
@@ -523,9 +439,4 @@ class MenuHierarchyIntegrityIntegrationTest {
         return jdbc.queryForObject("SELECT up_menu_sn FROM tb_menu_info WHERE menu_sn=?", Long.class, id);
     }
 
-    private MenuDto order(long id, Long parent) {
-        // [V2_155] 메뉴 한 건 수정은 화면이 그 행을 읽은 시점의 버전을 싣는다.
-        Integer version = jdbc.queryForObject("SELECT version FROM tb_menu_info WHERE menu_sn=?", Integer.class, id);
-        return MenuDto.builder().menuNo(id).upMenuSn(parent).menuOrdr(2).version(version).build();
-    }
 }

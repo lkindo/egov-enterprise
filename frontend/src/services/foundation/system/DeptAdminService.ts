@@ -60,9 +60,9 @@ class DeptAdminService extends ApiService {
 
   /**
    * 조직 계층 일괄 저장 — 조직도 편집(드래그앤드롭) 결과의 상위/순서를 반영한다.
-   * 각 항목은 ognzId 가 필수이며 upOgnzId 가 없으면 최상위로 처리된다. [V2_26]
+   * 각 항목은 ognzId 와 조직도에서 받은 version 이 필수이며 upOgnzId 가 없으면 최상위로 처리된다. 버전이 낡았으면 409 다. [V2_26]
    */
-  async updateDeptHierarchy(items: Array<Pick<Department, 'ognzId'> & { upOgnzId?: string; sortOrdr?: number }>, config?: AxiosRequestConfig): Promise<void> {
+  async updateDeptHierarchy(items: Array<Pick<Department, 'ognzId'> & { upOgnzId?: string; sortOrdr?: number; version: number }>, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(updateDeptHierarchyOperation, {
       body: items,
       config: { ...config, timeout: 60000 },

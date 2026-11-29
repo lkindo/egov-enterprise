@@ -16,6 +16,7 @@
 | 4 | 동시성(check-then-act) | `GlobalExceptionHandler`(409 backstop) + `UniqueConstraintMirrorLinterTest` | 본 §4 | 패턴 자체는 시맨틱 → 문서 |
 | 5 | PK 채번 | `PkGenerationStandardLinterTest`(신규·동결 엔티티) | 본 §5 | 자연키·복합키·외부키 예외는 테스트 baseline 소유 |
 | 6 | 캐싱(Caching) | `CachingInvalidationMatrixLinterTest`(채움↔무효화 양방향) | 본 §6(캐시명 SSOT 지향) | 캐시명 상수화(리터럴 산발) |
+| 7 | 노드 수(배포 형태) | 없음 — 지원 범위는 API 노드 하나 | 본 §7 | 노드 메모리의 요청·발송 한도, 단순 브로커 실시간 푸시 |
 
 ---
 
@@ -95,6 +96,16 @@
 *Last reviewed against current sources: 2026-08-19.*
 
 ---
+
+## 7. 노드 수 (지원하는 배포 형태)
+
+| 항목 | 내용 |
+|---|---|
+| **지원 범위** | API 노드 **하나**다(`docker-compose.prod.yml` 의 `api` 서비스 하나). 아래 상태가 노드 메모리에 있어 여러 노드로 늘리면 동작이 달라지므로 다중 노드는 지원 범위 밖이다. |
+| **노드마다 따로 세는 한도** | 로그인·MFA·비밀번호 변경 요청 한도(`RateLimitFilter` — 앞단 edge 한도는 [ADR-0059](../02-architecture/decisions/ADR-0059-edge-login-rate-limit.md)), 사용자별 메일·문자 발송 한도(`MailUserRateLimiter`·`SmsUserRateLimiter`). 노드가 N개면 한도도 N배가 된다. |
+| **노드 안에서만 가는 실시간 알림** | WebSocket 은 단순 브로커(`WebSocketConfig` 의 `enableSimpleBroker`)라 다른 노드에 붙은 사용자에게는 실시간 푸시가 가지 않는다. 알림 자체는 DB 에 남아 목록에서 보인다. |
+| **여러 노드여도 한 번만 도는 작업** | 보존 정리 스케줄러(PostgreSQL advisory lock), 영속 작업(`SKIP LOCKED` 임차와 시도 토큰). |
+| **다중 노드로 늘릴 때** | 위 한도와 실시간 푸시를 공유 저장소(DB·Redis)와 브로커 중계로 옮기는 설계를 먼저 하고, 한 묶음으로 바꾼다. |
 
 ## 부록 — 신규 코드 체크리스트 (관례 준수 셀프체크)
 

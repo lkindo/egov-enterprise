@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ErrorReference } from '@/app/components/ui/error-reference';
 import { loginReturnPath } from '@/lib/auth/login-return-path';
 import { hardNavigateToInternalRoute } from '@/lib/navigation/internal-route';
+import { useQueryBoundaryReset } from '@/lib/query/use-query-boundary-reset';
 
 function statusFrom(value: unknown): number | undefined {
   if (!value || typeof value !== 'object') return undefined;
@@ -31,9 +32,7 @@ export default function AdminError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const handleReset = () => {
-    reset();
-  };
+  const handleReset = useQueryBoundaryReset(reset);
 
   // 에러 메시지 및 구조화된 프로퍼티에서 HTTP 상태 코드 추출
   const statusCode = statusFrom(error);

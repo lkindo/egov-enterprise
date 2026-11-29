@@ -427,6 +427,93 @@ class AuthServiceImplTest {
                     .isInstanceOf(BusinessException.class);
         }
 
+        /** 저장된 행 = 같은 계열의 다음(회전된) 토큰. 회전 시각은 지금에서 {@code sinceRotation} 전이다. */
+        private RefreshToken rotatedRow(Instant familyExpiry, Duration sinceRotation) {
+            RefreshToken row = RefreshToken.builder().userId(ESNTL_ID).rfshTkn("current-digest")
+                    .exprtnDt(ServiceTime.toLocal(familyExpiry)).build();
+            org.springframework.test.util.ReflectionTestUtils.setField(row, "mdfcnDt", ServiceTime.now().minus(sinceRotation));
+            given(refreshTokenRepository.findById(ESNTL_ID)).willReturn(Optional.of(row));
+            return row;
+        }
+
+        /** 서명은 유효하지만 저장돼 있지 않은 토큰(이미 회전된 옛 토큰)을 제시한다. */
+        private void presentRotatedOut(String token, Instant tokenExpiry, int tokenCycle, int currentCycle) {
+            given(jwtTokenProvider.validateRefreshToken(token)).willReturn(true);
+            given(refreshTokenRepository.findByRfshTkn(nuri.business.domain.auth.RefreshTokenDigest.of(token))).willReturn(Optional.empty());
+            given(jwtTokenProvider.getUserId(token)).willReturn(ESNTL_ID);
+            given(jwtTokenProvider.getExpiration(token)).willReturn(Date.from(tokenExpiry));
+            given(jwtTokenProvider.getSessionCycle(token)).willReturn(tokenCycle);
+            given(userDetailsService.loadUserByUsername(ESNTL_ID)).willReturn(CustomUserDetails.builder()
+                    .userId(LOGIN_ID).esntlId(ESNTL_ID).enabled(true).lockAt("N").sessionCycle(currentCycle).build());
+        }
+
+        private static Instant familyExpiry() {
+            return Instant.now().plus(Duration.ofDays(3)).truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        }
+
+        @Test
+        @DisplayName("🔐 회전으로 바뀐 토큰이 유예 뒤에 다시 오면 그 계열의 세션을 끊는다 — 세션차수를 올리고, 저장된 다음 토큰을 지우고, 로그인 로그에 사유를 남긴다")
+        void replayOfRotatedTokenAfterGraceRevokesTheFamily() {
+            Instant expiry = familyExpiry();
+            rotatedRow(expiry, Duration.ofMinutes(5));
+            presentRotatedOut("stolen", expiry, 4, 4);
+            given(refreshTokenRepository.deleteIfCurrent(ESNTL_ID, "current-digest")).willReturn(1);
+            given(userRepository.advanceSessionCycleIfCurrentInNewTransaction(ESNTL_ID, 4)).willReturn(1);
+
+            assertThatThrownBy(() -> authService.reissue("stolen", CLIENT_IP)).isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_TOKEN);
+
+            // 판정한 행을 그 해시로 먼저 지우고, 지운 경우에만 세션차수를 올린다.
+            var order = org.mockito.Mockito.inOrder(refreshTokenRepository, userRepository);
+            order.verify(refreshTokenRepository).deleteIfCurrent(ESNTL_ID, "current-digest");
+            order.verify(userRepository).advanceSessionCycleIfCurrentInNewTransaction(ESNTL_ID, 4);
+            verify(logService).logLogin(LOGIN_ID, CLIENT_IP, "WEB", "Y", "RFSH_REUSE");
+            verify(refreshTokenRepository, never()).rotateIfCurrent(any(), any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("회전 직후(유예 안)의 옛 토큰은 여러 탭의 동시 재발급으로 보고 거부만 한다 — 세션을 끊지 않는다")
+        void replayWithinGraceIsTreatedAsConcurrentReissue() {
+            Instant expiry = familyExpiry();
+            rotatedRow(expiry, Duration.ofSeconds(10));
+            presentRotatedOut("other-tab", expiry, 4, 4);
+
+            assertThatThrownBy(() -> authService.reissue("other-tab", CLIENT_IP)).isInstanceOf(BusinessException.class);
+
+            verify(userRepository, never()).advanceSessionCycleIfCurrentInNewTransaction(anyString(), org.mockito.ArgumentMatchers.anyInt());
+            verify(refreshTokenRepository, never()).deleteIfCurrent(anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("다른 로그인으로 밀려난 토큰(절대 만료가 다르다)과 이미 끊긴 세션의 토큰(세션차수가 다르다)은 끊지 않는다")
+        void tokensOutsideTheCurrentFamilyDoNotRevoke() {
+            Instant expiry = familyExpiry();
+            rotatedRow(expiry, Duration.ofMinutes(5));
+            presentRotatedOut("previous-login", expiry.minus(Duration.ofDays(1)), 4, 4);
+            presentRotatedOut("revoked-session", expiry, 3, 4);
+
+            assertThatThrownBy(() -> authService.reissue("previous-login", CLIENT_IP)).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> authService.reissue("revoked-session", CLIENT_IP)).isInstanceOf(BusinessException.class);
+
+            verify(userRepository, never()).advanceSessionCycleIfCurrentInNewTransaction(anyString(), org.mockito.ArgumentMatchers.anyInt());
+            verify(refreshTokenRepository, never()).deleteIfCurrent(anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("판정한 저장 행이 그 사이 바뀌었으면(새 로그인·같은 재사용의 다른 요청) 세션차수를 올리지 않는다 — 새 세션을 끊지 않는다")
+        void replayDoesNotRevokeWhenTheJudgedRowWasReplacedMeanwhile() {
+            Instant expiry = familyExpiry();
+            rotatedRow(expiry, Duration.ofMinutes(5));
+            presentRotatedOut("stolen", expiry, 4, 4);
+            // 판정 뒤 새 로그인이 행을 다른 해시로 바꿨거나, 동시에 온 같은 재사용이 먼저 지웠다.
+            given(refreshTokenRepository.deleteIfCurrent(ESNTL_ID, "current-digest")).willReturn(0);
+
+            assertThatThrownBy(() -> authService.reissue("stolen", CLIENT_IP)).isInstanceOf(BusinessException.class);
+
+            verify(userRepository, never()).advanceSessionCycleIfCurrentInNewTransaction(anyString(), org.mockito.ArgumentMatchers.anyInt());
+            verify(logService, never()).logLogin(any(), any(), any(), any(), eq("RFSH_REUSE"));
+        }
+
         @Test
         @DisplayName("만료된 토큰은 삭제하고 거부한다")
         void deletesAndRejectsExpiredToken() {

@@ -27,7 +27,7 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "31a2d489ca369b957717cd36957256e8ba60d208a809924b6fa1cfdc108538b1"
+    "inventoryHash": "e742a5afc308d6905225e53968f3efd34c1f7dbbf793619c0889de7201ee78c3"
   },
   "summary": {
     "records": 480,
@@ -3490,7 +3490,7 @@
       "routePattern": "/admin/community/boards/maker",
       "targetCandidate": null,
       "stateItems": [],
-      "currentBehavior": "Form submission is intercepted before native navigation (react-hook-form-handle-submit); no URL state is emitted.",
+      "currentBehavior": "Form submission is intercepted before native navigation (prevent-default); no URL state is emitted.",
       "riskSignals": [],
       "ambiguityReasons": [
         "producer-consumer-join-unresolved"

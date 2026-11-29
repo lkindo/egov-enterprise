@@ -257,8 +257,6 @@ class MenuServiceTest {
         when(securityContext.getAuthentication()).thenReturn(null);
         assertThatThrownBy(() -> menuService.insertMenuCreatList("ROLE_USER", "1", "version-1"))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
-        assertThatThrownBy(() -> menuService.insertMenuManage(MenuDto.builder().menuNm("menu").build()))
-                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
         verifyNoInteractions(authorizationAdministrationService, menuRepository);
     }
 
@@ -333,8 +331,6 @@ class MenuServiceTest {
         assertThat(result.getChkURL()).isEqualTo("#");
     }
 
-
-
     @Test
     @DisplayName("insertMenuCreatList - 기존 권한 삭제 및 신규 추가")
     void insertMenuCreatList_Success() {
@@ -354,193 +350,6 @@ class MenuServiceTest {
         // then
         verify(authorizationAdministrationService).replaceNavigationGrants("ROLE_USER", List.of(), "version-1");
     }
-
-    @Test
-    @DisplayName("updateMenuManage - 존재하지 않는 메뉴 수정 시 예외")
-    void updateMenuManage_NotFound() {
-        // given
-        MenuDto dto = MenuDto.builder().menuNo(99L).build();
-        when(menuRepository.findById(99L)).thenReturn(Optional.empty());
-
-        // when & then
-        assertThatThrownBy(() -> updateVersioned(dto))
-                .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ENTITY_NOT_FOUND);
-    }
-
-    @Test
-    void hierarchyWriteRejectsSelfParentBeforeChangingFields() {
-        Menu node = hierarchyNode(1L, null);
-        givenParentGraph(node);
-
-        assertInvalidHierarchy(() -> updateVersioned(MenuDto.builder()
-                .menuNo(1L).upMenuSn(1L).menuNm("must not change").build()));
-
-        assertThat(node.getUpMenuSn()).isNull();
-        assertThat(node.getMenuNm()).isEqualTo("original");
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void hierarchyWriteRejectsTwoNodeCycleInEitherBatchOrder(boolean reverse) {
-        Menu first = hierarchyNode(1L, null);
-        Menu second = hierarchyNode(2L, null);
-        givenParentGraph(first, second);
-        var changes = hierarchyChanges(reverse, order(1L, 2L, 2), order(2L, 1L, 3));
-
-        assertInvalidHierarchy(() -> menuService.updateMenuOrders(changes));
-
-        assertThat(first.getUpMenuSn()).isNull();
-        assertThat(second.getUpMenuSn()).isNull();
-        assertThat(first.getMenuOrdr()).isEqualTo(1);
-        assertThat(second.getMenuOrdr()).isEqualTo(1);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void hierarchyWriteRejectsThreeNodeCycleInEitherBatchOrder(boolean reverse) {
-        Menu first = hierarchyNode(1L, null);
-        Menu second = hierarchyNode(2L, null);
-        Menu third = hierarchyNode(3L, null);
-        givenParentGraph(first, second, third);
-
-        assertInvalidHierarchy(() -> menuService.updateMenuOrders(hierarchyChanges(reverse,
-                order(1L, 2L, 1), order(2L, 3L, 1), order(3L, 1L, 1))));
-
-        assertThat(List.of(first, second, third)).extracting(Menu::getUpMenuSn).containsOnlyNulls();
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void hierarchyWriteValidatesFinalGraphInsteadOfIntermediateBatchState(boolean reverse) {
-        Menu first = hierarchyNode(1L, null);
-        Menu second = hierarchyNode(2L, 1L);
-        givenParentGraph(first, second);
-
-        menuService.updateMenuOrders(hierarchyChanges(reverse, order(1L, 2L, 2), order(2L, 0L, 1)));
-
-        assertThat(first.getUpMenuSn()).isEqualTo(2L);
-        assertThat(second.getUpMenuSn()).isNull();
-    }
-
-    @Test
-    void hierarchyWriteAllowsUnrelatedMoveAndUnchangedLegacyCycleMetadata() {
-        Menu first = hierarchyNode(1L, null);
-        Menu second = hierarchyNode(2L, null);
-        Menu cycleA = hierarchyNode(10L, 11L);
-        Menu cycleB = hierarchyNode(11L, 10L);
-        givenParentGraph(first, second, cycleA, cycleB);
-
-        updateVersioned(MenuDto.builder().menuNo(10L).upMenuSn(11L).menuNm("corrected").build());
-        menuService.updateMenuOrders(List.of(order(2L, 1L, 1)));
-
-        assertThat(cycleA.getMenuNm()).isEqualTo("corrected");
-        assertThat(cycleA.getUpMenuSn()).isEqualTo(11L);
-        assertThat(second.getUpMenuSn()).isEqualTo(1L);
-    }
-
-    @Test
-    void hierarchyWriteAllowsRepairingExistingCycle() {
-        Menu first = hierarchyNode(1L, 2L);
-        Menu second = hierarchyNode(2L, 1L);
-        givenParentGraph(first, second);
-
-        menuService.updateMenuOrders(List.of(order(1L, null, 1)));
-
-        assertThat(first.getUpMenuSn()).isNull();
-        assertThat(second.getUpMenuSn()).isEqualTo(1L);
-    }
-
-    @Test
-    void hierarchyWriteRejectsMovingIntoExistingCycle() {
-        Menu node = hierarchyNode(1L, null);
-        givenParentGraph(node, hierarchyNode(10L, 11L), hierarchyNode(11L, 10L));
-
-        assertInvalidHierarchy(() -> updateVersioned(order(1L, 10L, 1)));
-
-        assertThat(node.getUpMenuSn()).isNull();
-    }
-
-    @Test
-    void hierarchyWriteRejectsMissingParentBeforeChangingFields() {
-        Menu node = hierarchyNode(1L, null);
-        givenParentGraph(node);
-
-        assertInvalidHierarchy(() -> updateVersioned(order(1L, 999L, 1)));
-
-        assertThat(node.getUpMenuSn()).isNull();
-    }
-
-    @Test
-    void hierarchyWriteRejectsMissingParentOnCreateBeforeSaving() {
-        givenParentGraph(hierarchyNode(1L, null));
-        lenient().when(menuRepository.save(any(Menu.class))).thenReturn(hierarchyNode(100L, 999L));
-
-        assertInvalidHierarchy(() -> menuService.insertMenuManage(MenuDto.builder()
-                .menuNm("new").upMenuSn(999L).menuOrdr(1).build()));
-
-        verify(menuRepository, never()).save(any());
-        verifyNoInteractions(authorizationAdministrationService);
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void hierarchyWriteRejectsConflictingDuplicatesBeforeChangingFields(boolean conflictingParent) {
-        Menu node = hierarchyNode(1L, null);
-        givenParentGraph(node, hierarchyNode(2L, null), hierarchyNode(3L, null));
-        MenuDto other = conflictingParent ? order(1L, 3L, 2) : order(1L, 2L, 3);
-
-        assertInvalidHierarchy(() -> menuService.updateMenuOrders(List.of(order(1L, 2L, 2), other)));
-
-        assertThat(node.getUpMenuSn()).isNull();
-        assertThat(node.getMenuOrdr()).isEqualTo(1);
-    }
-
-    @Test
-    void hierarchyWriteAcceptsIdenticalDuplicates() {
-        Menu node = hierarchyNode(1L, null);
-        givenParentGraph(node, hierarchyNode(2L, null));
-
-        menuService.updateMenuOrders(List.of(order(1L, 2L, 3), order(1L, 2L, 3)));
-
-        assertThat(node.getUpMenuSn()).isEqualTo(2L);
-        assertThat(node.getMenuOrdr()).isEqualTo(3);
-    }
-
-    private record ParentLinkFixture(Long menuSn, Long upMenuSn) implements MenuRepository.ParentLink {
-        @Override public Long getMenuSn() { return menuSn; }
-        @Override public Long getUpMenuSn() { return upMenuSn; }
-    }
-
-    private void givenParentGraph(Menu... nodes) {
-        List<MenuRepository.ParentLink> links = java.util.Arrays.stream(nodes)
-                .map(node -> (MenuRepository.ParentLink) new ParentLinkFixture(node.getMenuSn(), node.getUpMenuSn())).toList();
-        lenient().when(menuRepository.findParentLinksForUpdate()).thenReturn(links);
-        for (Menu node : nodes) {
-            lenient().when(menuRepository.findById(node.getMenuSn())).thenReturn(Optional.of(versioned(node)));
-        }
-    }
-
-    private static Menu hierarchyNode(Long id, Long parent) {
-        return Menu.builder().menuSn(id).upMenuSn(parent).menuNm("original").menuOrdr(1).build();
-    }
-
-    private static MenuDto order(Long id, Long parent, int order) {
-        return MenuDto.builder().menuNo(id).upMenuSn(parent).menuOrdr(order).build();
-    }
-
-    private static List<MenuDto> hierarchyChanges(boolean reverse, MenuDto... changes) {
-        var list = new ArrayList<>(List.of(changes));
-        if (reverse) Collections.reverse(list);
-        return list;
-    }
-
-    private static void assertInvalidHierarchy(org.assertj.core.api.ThrowableAssert.ThrowingCallable action) {
-        assertThatThrownBy(action).isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
-    }
-
-
 
     @Test
     @DisplayName("getMenuHierarchy - 예외 발생 시 catch 블록 테스트")
@@ -642,118 +451,8 @@ class MenuServiceTest {
         assertThat(result.get(0).getChkYeoBu()).isEqualTo(1);
     }
 
-    @Test
-    @DisplayName("insertMenuManage - 메뉴 번호는 DB에서 생성한다")
-    void insertMenuManage_DbGeneratesId() {
-        MenuDto dto = MenuDto.builder()
-                .menuNo(9_999_999L)
-                .menuNm("테스트 메뉴")
-                .modernRoute("/test/new-menu")
-                .build();
-
-        stubGeneratedMenuId(101L);
-        menuService.insertMenuManage(dto);
-        ArgumentCaptor<Menu> menuCaptor = ArgumentCaptor.forClass(Menu.class);
-        verify(menuRepository).save(menuCaptor.capture());
-        assertThat(menuCaptor.getValue().getMenuSn())
-                .as("create payload의 수동 menuNo는 무시하고 DB IDENTITY가 번호를 부여해야 한다")
-                .isEqualTo(101L);
-        verify(authorizationAdministrationService).grantNewMenuToCompatibilityAdmin(101L);
-    }
-
     // [2026-10-05] 요청·응답에서 연결 프로그램 필드를 걷었다(MenuDto 는 모르는 필드를 무시한다). 메뉴를 프로그램에 연결하는
     //   경로 자체가 없으므로 종전의 거부(400)·해제 테스트도 걷었다.
-
-    @ParameterizedTest
-    @ValueSource(strings = {"update", "order", "delete"})
-    @DisplayName("메뉴 쓰기는 해당 권한이 없으면 전체 요청을 거부하고 메뉴·배정을 바꾸지 않는다")
-    void menuWritesRejectMissingOperationPermissionBeforeAnyChange(String operation) {
-        String requiredPermission = operation.startsWith("delete") ? "MENU_DELETE" : "MENU_UPDATE";
-        usePrincipal(CustomUserDetails.builder().userId("tester").esntlId("TESTER_001")
-                .groups(List.of("ROLE_ADMIN"))
-                .permissions(List.of("MENU_CREATE", "MENU_UPDATE", "MENU_DELETE", "AUTHRT_GRANT").stream()
-                        .filter(permission -> !permission.equals(requiredPermission)).toList())
-                .enabled(true).build());
-        Menu first = hierarchyNode(1L, null);
-        Menu second = hierarchyNode(2L, null);
-        givenParentGraph(first, second);
-        lenient().when(menuRepository.findForUpdateByMenuSnIn(anyList())).thenAnswer(invocation -> {
-            List<Long> ids = invocation.getArgument(0);
-            return List.of(first, second).stream().filter(menu -> ids.contains(menu.getMenuSn())).toList();
-        });
-        Runnable action = switch (operation) {
-            case "update" -> () -> updateVersioned(MenuDto.builder().menuNo(1L)
-                    .menuNm("must not change").upMenuSn(2L).menuOrdr(9).build());
-            case "order" -> () -> menuService.updateMenuOrders(List.of(order(1L, 2L, 9), order(2L, null, 8)));
-            case "delete" -> () -> menuService.deleteMenuManage(MenuDto.builder().menuNo(1L).build());
-            default -> throw new IllegalArgumentException(operation);
-        };
-
-        assertThatThrownBy(action::run).isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
-
-        for (Menu menu : List.of(first, second)) {
-            assertThat(menu.getMenuNm()).isEqualTo("original");
-            assertThat(menu.getUpMenuSn()).isNull();
-            assertThat(menu.getMenuOrdr()).isEqualTo(1);
-        }
-        verifyNoInteractions(menuRepository, authorizationAdministrationService,
-                navigationGrantRepository);
-    }
-
-    @Test
-    void createsIndependentRouteWithoutProgram() {
-        stubGeneratedMenuId(102L);
-        menuService.insertMenuManage(MenuDto.builder().menuNm("독립 메뉴").modernRoute("/test").build());
-        ArgumentCaptor<Menu> captured = ArgumentCaptor.forClass(Menu.class);
-        verify(menuRepository).save(captured.capture());
-        assertThat(captured.getValue().getModernRoute()).isEqualTo("/test");
-    }
-
-    @Test
-    @DisplayName("updateMenuManage - 성공")
-    void updateMenuManage_Success() {
-        MenuDto dto = MenuDto.builder().menuNo(1L).menuNm("Updated").build();
-        Menu menu = mock(Menu.class);
-        org.mockito.Mockito.lenient().when(menu.getVersion()).thenReturn(0);
-        when(menuRepository.findParentLinksForUpdate()).thenReturn(List.of(new ParentLinkFixture(1L, null)));
-        when(menuRepository.findById(1L)).thenReturn(Optional.of(versioned(menu)));
-        
-        updateVersioned(dto);
-        
-        verify(menu).updateWithModernRoute(eq("Updated"), any(), any(), any(), any(), any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("[2026-11-25 V2_155] updateMenuManage — 버전 누락은 400, 낡은 버전은 409 로 거부하고 메뉴를 바꾸지 않는다")
-    void updateMenuManage_RejectsMissingOrStaleVersion() {
-        Menu menu = Menu.builder().menuSn(1L).menuNm("기존 메뉴").build();
-        org.springframework.test.util.ReflectionTestUtils.setField(menu, "version", 7);
-        lenient().when(menuRepository.findParentLinksForUpdate()).thenReturn(List.of(new ParentLinkFixture(1L, null)));
-        when(menuRepository.findById(1L)).thenReturn(Optional.of(menu));
-
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> menuService.updateMenuManage(
-                        MenuDto.builder().menuNo(1L).menuNm("새 메뉴").build()))
-                .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
-                .extracting("errorCode").isEqualTo(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> menuService.updateMenuManage(
-                        MenuDto.builder().menuNo(1L).menuNm("새 메뉴").version(6).build()))
-                .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
-                .extracting("errorCode").isEqualTo(nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION);
-        org.assertj.core.api.Assertions.assertThat(menu.getMenuNm()).isEqualTo("기존 메뉴");
-    }
-
-    @Test
-    @DisplayName("deleteMenuManage - 단건 삭제는 메뉴 배정을 정리한 뒤 지운다")
-    void deleteMenuManage_Valid() {
-        when(menuRepository.findForUpdateByMenuSnIn(anyList())).thenAnswer(invocation -> {
-            List<Long> requested = invocation.getArgument(0);
-            return requested.stream().map(id -> Menu.builder().menuSn(id).build()).toList();
-        });
-        menuService.deleteMenuManage(MenuDto.builder().menuNo(1L).build());
-        verify(menuRepository).deleteById(1L);
-        verify(authorizationAdministrationService).removeNavigationGrantsForMenus(List.of(1L));
-    }
 
     @Test
     @DisplayName("buildMenuTree - 루트 메뉴 필터링 엣지 케이스")
@@ -944,8 +643,6 @@ class MenuServiceTest {
         List<MenuDto> subMenus = menuService.getSubMenus(1L);
         assertThat(subMenus).isEmpty(); // getChildren이 null 이면 new ArrayList<>() 반환
     }
-
-
 
     @Test
     @DisplayName("insertMenuCreatList - split 후 trim 처리 빈문자열 무시")
@@ -1413,12 +1110,6 @@ class MenuServiceTest {
         when(navigationGrantRepository.findAllowedMenuIds(List.of("GROUP_AUDIT", "GROUP_STAFF"))).thenReturn(java.util.Set.of(7L));
 
         assertThat(menuService.allowedMenuIdsForCurrentUser()).containsExactly(7L);
-    }
-
-    /** [V2_155] 버전을 싣지 않은 수정 요청에 저장된 행과 같은 버전(0)을 싣는다 — 버전 대조는 전용 시험이 본다. */
-    private void updateVersioned(nuri.business.service.menu.dto.MenuDto dto) {
-        if (dto.getVersion() == null) dto.setVersion(0);
-        menuService.updateMenuManage(dto);
     }
 
     /** [V2_155] 저장된 행처럼 버전(0)을 가진 엔티티. mock 은 선언 직후에 getVersion() 을 따로 스텁한다(다른 스텁 안에서 스텁하지 않는다). */

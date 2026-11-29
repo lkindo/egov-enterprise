@@ -75,9 +75,12 @@ class RefreshTokenRotationConcurrencyIntegrationTest {
 
     private String issuedToken;
     private Instant absoluteExpiry;
+    /** 재사용 폐기 시험이 올린 세션차수를 되돌린다 — 같은 시험 DB 의 다른 시험이 이 계정의 차수 0 토큰을 쓴다. */
+    private Integer originalSessionCycle;
 
     @BeforeEach
     void seedSession() {
+        originalSessionCycle = jdbc.queryForObject("SELECT ssn_cycl FROM tb_user_info WHERE esntl_id=?", Integer.class, ESNTL_ID);
         jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id=?", ESNTL_ID);
         absoluteExpiry = Instant.now().plus(Duration.ofDays(7));
         issuedToken = jwtTokenProvider.createRefreshToken(ESNTL_ID, Date.from(absoluteExpiry));
@@ -87,6 +90,7 @@ class RefreshTokenRotationConcurrencyIntegrationTest {
     @AfterEach
     void removeOwnFixture() {
         jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id=?", ESNTL_ID);
+        jdbc.update("UPDATE tb_user_info SET ssn_cycl=? WHERE esntl_id=?", originalSessionCycle, ESNTL_ID);
     }
 
     @Test
@@ -141,6 +145,34 @@ class RefreshTokenRotationConcurrencyIntegrationTest {
         authService.reissue(issuedToken, "127.0.0.1");
 
         assertThatThrownBy(() -> authService.reissue(issuedToken, "127.0.0.1")).isInstanceOf(BusinessException.class);
+        // 회전 직후의 재사용은 여러 탭의 경합으로 본다 — 세션을 끊지 않는다.
+        assertThat(sessionCycle()).isEqualTo(originalSessionCycle);
+        assertThat(storedRows()).isOne();
+    }
+
+    @Test
+    @DisplayName("회전된 토큰이 유예 뒤에 다시 오면 세션차수가 오르고 저장된 다음 토큰이 지워진다 — 거부 응답의 롤백에도 폐기는 남는다")
+    void replayAfterGraceRevokesTheSessionEvenThoughTheRequestFails() {
+        doReturn("rotated-once").when(jwtTokenProvider)
+                .createRefreshToken(eq(ESNTL_ID), any(Date.class), any(), any(), any());
+        authService.reissue(issuedToken, "127.0.0.1");
+        // 유예 시간이 지난 것처럼 마지막 회전 시각만 앞당긴다.
+        jdbc.update("UPDATE tb_auth_rfsh_tk SET mdfcn_dt=? WHERE user_id=?",
+                Timestamp.valueOf(ServiceTime.now().minusMinutes(5)), ESNTL_ID);
+
+        assertThatThrownBy(() -> authService.reissue(issuedToken, "127.0.0.1")).isInstanceOf(BusinessException.class);
+
+        assertThat(sessionCycle()).isEqualTo(originalSessionCycle + 1);
+        // 저장된 다음 토큰(정상 사용자 쪽일 수도, 훔친 쪽일 수도 있다)이 지워져 그 계열로는 더 재발급할 수 없다.
+        assertThat(storedRows()).isZero();
+    }
+
+    private Integer sessionCycle() {
+        return jdbc.queryForObject("SELECT ssn_cycl FROM tb_user_info WHERE esntl_id=?", Integer.class, ESNTL_ID);
+    }
+
+    private Integer storedRows() {
+        return jdbc.queryForObject("SELECT count(*) FROM tb_auth_rfsh_tk WHERE user_id=?", Integer.class, ESNTL_ID);
     }
 
     @Test

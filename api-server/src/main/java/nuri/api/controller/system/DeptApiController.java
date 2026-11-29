@@ -96,6 +96,7 @@ public class DeptApiController {
                         .ognzId(item.ognzId())
                         .upOgnzId(item.upOgnzId())
                         .sortOrdr(item.sortOrdr())
+                        .version(item.version())
                         .build())
                 .toList();
         deptManageService.updateDeptHierarchy(hierarchy);

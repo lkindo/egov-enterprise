@@ -953,7 +953,7 @@ class BoardMasterServiceTest {
 
         assertThatThrownBy(() -> boardMasterService.deleteBoardMasterPhysically("user1", "BBSMSTR_AAAAAAAAAAAA"))
                 .hasMessage("[공지사항] 게시판은 앱이 공지사항(업무 홈 공지 카드), 자주 묻는 질문(공개 FAQ·도움말) 용도로 지정해 쓰고 "
-                        + "있어 영구 삭제할 수 없습니다. 쓰지 않으려면 사용 안 함으로 두십시오.");
+                        + "있어 영구 삭제할 수 없습니다. 쓰지 않으려면 사용 안 함으로 두세요.");
     }
 
     @Test

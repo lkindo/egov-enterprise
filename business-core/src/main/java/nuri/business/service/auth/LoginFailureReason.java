@@ -29,6 +29,8 @@ public enum LoginFailureReason {
     OTP_MISSING("OTP_MISSING"),
     OTP_INVALID("OTP_INVALID"),
     SERVICE_FAILURE("AUTH_SERVICE"),
+    /** 회전으로 이미 바뀐 refresh token 이 유예 시간 뒤에 다시 와 그 사용자의 세션을 끊었다(탈취 의심). */
+    REFRESH_REUSE("RFSH_REUSE"),
     OTHER("AUTH_FAILED");
 
     private final String code;

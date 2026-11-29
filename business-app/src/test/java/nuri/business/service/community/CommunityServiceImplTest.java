@@ -438,7 +438,7 @@ class CommunityServiceImplTest {
         Long cmntySn = 101L;
         String userId = "user1";
         Community community = Community.builder()
-                .cmntySn(cmntySn)
+                .cmntySn(cmntySn).regSeCd("REGC01")
                 .useYn("Y")
                 .build();
         given(communityRepository.findById(cmntySn)).willReturn(Optional.of(community));
@@ -467,7 +467,7 @@ class CommunityServiceImplTest {
     void joinCommunityRejectsDuplicateWithoutInventingProcess() {
         Long cmntySn = 101L;
         Community community = Community.builder()
-                .cmntySn(cmntySn)
+                .cmntySn(cmntySn).regSeCd("REGC01")
                 .useYn("Y")
                 .build();
         given(communityRepository.findById(cmntySn)).willReturn(Optional.of(community));
@@ -499,7 +499,7 @@ class CommunityServiceImplTest {
     @DisplayName("탈퇴한 사용자의 재가입은 같은 행을 새 신청(A)으로 되돌린다 — 회원으로 바로 되살리지 않는다")
     void joinCommunityAfterWithdrawalStartsNewRequest() {
         Long cmntySn = 101L;
-        given(communityRepository.findById(cmntySn)).willReturn(Optional.of(Community.builder().cmntySn(cmntySn).useYn("Y").build()));
+        given(communityRepository.findById(cmntySn)).willReturn(Optional.of(Community.builder().cmntySn(cmntySn).regSeCd("REGC01").useYn("Y").build()));
         var withdrawn = nuri.business.domain.community.CommunityUser.builder()
                 .id(new nuri.business.domain.community.CommunityUserId(cmntySn, "user1"))
                 .mbrSttsCd("W").mngrYn("N").joinYmd("20260101").whdwlYmd("20260301").useYn("N")
@@ -539,6 +539,21 @@ class CommunityServiceImplTest {
         // 없는 것과 감춰진 것을 구분하지 않는다 — 존재 여부 자체가 정보가 되면 안 된다.
         org.junit.jupiter.api.Assertions.assertEquals(
                 nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND, thrown.getErrorCode());
+    }
+
+    @Test
+    @DisplayName("🔒 정식 등록(REGC01)이 아닌 커뮤니티에는 가입 신청을 받지 않고, 사용자 상세와 같이 없는 것으로 답한다")
+    void joinCommunity_rejectsNonRegisteredKind() {
+        Community other = Community.builder().cmntySn(102L).cmntyNm("임시").regSeCd("REGC02").useYn("Y").build();
+        given(communityRepository.findById(102L)).willReturn(Optional.of(other));
+
+        var thrown = org.junit.jupiter.api.Assertions.assertThrows(
+                nuri.foundation.core.exception.BusinessException.class,
+                () -> communityService.joinCommunity(102L, "user1"));
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND, thrown.getErrorCode());
+        verify(communityUserRepository, never()).save(any());
     }
 
     @Test
@@ -605,7 +620,7 @@ class CommunityServiceImplTest {
     @Test
     @DisplayName("[DIP B5 F1] 가입 신청은 승인 권한자에게 알리고 신청자 자신은 빼며, 결과는 신청자에게 알린다")
     void joinAndDecisionNotify() {
-        Community community = Community.builder().cmntySn(101L).cmntyNm("사진 동호회").useYn("Y").build();
+        Community community = Community.builder().cmntySn(101L).cmntyNm("사진 동호회").regSeCd("REGC01").useYn("Y").build();
         given(communityRepository.findById(101L)).willReturn(Optional.of(community));
         given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.empty());
         // 보유자는 알림 상한(20) + 1 까지만 읽는다 — 상한이 바뀌거나 전체를 읽으면 이 스텁이 맞지 않아 알림이 비고 시험이 붉어진다.
