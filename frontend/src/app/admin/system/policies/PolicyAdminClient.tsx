@@ -99,6 +99,8 @@ export default function PolicyAdminClient() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [detailPolicy, setDetailPolicy] = useState<SystemPolicy | null>(null);
   const detailFlight = useSingleFlight<string>();
+  const detailOpenerRef = useRef<HTMLButtonElement>(null);
+  const refreshButtonRef = useRef<HTMLButtonElement>(null);
 
   const form = useAppForm<typeof policySchema, PolicyFormValues>(policySchema, {
     defaultValues: {
@@ -194,12 +196,13 @@ export default function PolicyAdminClient() {
     }
   };
 
-  const handleViewDetail = async (item: SystemPolicy) => {
+  const handleViewDetail = async (item: SystemPolicy, opener: HTMLButtonElement) => {
     const type = item.plcyTypeCd;
     if (!type) return;
     await detailFlight.runFor(type, async () => {
       try {
         const fetched = await policyAdminService.getPolicy(type);
+        detailOpenerRef.current = opener;
         setDetailPolicy(fetched);
       } catch (err: unknown) {
         toast(extractErrorMessage(err, '정책 상세 내용을 불러오지 못했습니다.'), 'error');
@@ -260,7 +263,7 @@ export default function PolicyAdminClient() {
             aria-label={`${item.plcyTtl || item.plcyTypeCd} 정책 상세`}
             disabled={detailFlight.pending}
             aria-busy={detailFlight.pendingKey === item.plcyTypeCd || undefined}
-            onClick={() => { void handleViewDetail(item); }}
+            onClick={(event) => { void handleViewDetail(item, event.currentTarget); }}
           >
             <Eye size={14} aria-hidden="true" /> 상세
           </Button>
@@ -288,7 +291,7 @@ export default function PolicyAdminClient() {
       actions={
         <div className="flex gap-2">
           {canWrite && <Button type="button" onClick={handleCreate}>새 정책 등록</Button>}
-          <Button onClick={fetchPolicies} variant="outline" size="sm">
+          <Button ref={refreshButtonRef} onClick={fetchPolicies} variant="outline" size="sm">
             새로고침
           </Button>
         </div>
@@ -313,7 +316,7 @@ export default function PolicyAdminClient() {
           else unsavedGuard.requestClose();
         }}
       >
-        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="sm:max-w-5xl max-h-[90vh] overflow-y-auto rounded-lg border-none p-0 shadow-lg">
+        <DialogContent aria-describedby={undefined} onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="sm:max-w-5xl max-h-[90vh] overflow-y-auto rounded-lg border-none p-0 shadow-lg">
           <div className="flex items-center justify-between gap-4 border-b border-border bg-card pb-3 pl-5 pr-12 pt-4">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-base font-semibold text-foreground">
@@ -401,7 +404,15 @@ export default function PolicyAdminClient() {
       </Dialog>
 
       <Dialog open={detailPolicy !== null} onOpenChange={(open) => { if (!open) setDetailPolicy(null); }}>
-        <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-y-auto">
+        <DialogContent
+          aria-describedby={undefined}
+          className="sm:max-w-3xl max-h-[85vh] overflow-y-auto"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const opener = detailOpenerRef.current;
+            (opener?.isConnected ? opener : refreshButtonRef.current)?.focus({ preventScroll: true });
+          }}
+        >
           <DialogHeader>
             <DialogTitle>
               {detailPolicy?.plcyTtl || detailPolicy?.plcyTypeCd}

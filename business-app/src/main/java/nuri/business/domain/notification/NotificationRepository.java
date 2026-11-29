@@ -42,11 +42,12 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query("DELETE FROM Notification n WHERE n.rcvrId IN :rcvrIds")
     int deleteByRcvrIdIn(@Param("rcvrIds") List<String> rcvrIds);
 
-    /**
-     * 읽은 알림 보존·정리 — cutoff 이전에 생성된 read_yn='Y' 행만 지운다.
-     * 읽지 않은 알림은 시간만으로 지우지 않는다. 호출자는 NotificationRetentionScheduler 뿐이다(기본 비활성).
-     */
+    @Query("SELECT n.notiSn FROM Notification n WHERE n.readYn = 'Y' AND n.crtDt < :cutoff "
+            + "AND (:afterId IS NULL OR n.notiSn > :afterId) ORDER BY n.notiSn")
+    List<Long> findExpiredReadIds(@Param("cutoff") LocalDateTime cutoff, @Param("afterId") Long afterId, Pageable page);
+
+    /** 선택과 삭제 사이에 데이터가 바뀌어도 현재 읽은 만료 알림만 삭제한다. */
     @Modifying(clearAutomatically = true)
-    @Query("DELETE FROM Notification n WHERE n.readYn = 'Y' AND n.crtDt < :cutoff")
-    int deleteReadBefore(@Param("cutoff") LocalDateTime cutoff);
+    @Query("DELETE FROM Notification n WHERE n.notiSn IN :ids AND n.readYn = 'Y' AND n.crtDt < :cutoff")
+    int deleteExpiredReadByIds(@Param("ids") List<Long> ids, @Param("cutoff") LocalDateTime cutoff);
 }

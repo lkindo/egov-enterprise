@@ -6,6 +6,8 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { VERIFICATION_STEP_IDS, vendorArtifactFingerprint, verificationCommands, verificationSteps, verifyReusableArtifact } from './verify-reusable-artifact.mjs';
 import { parseBaseVerificationArgs, verifyReusableBase } from './verify-reusable-base.mjs';
+import { composerVerificationRecipe, parseComposerVerificationArgs } from './verify-project-composer.mjs';
+import { reusableRuntimePlan, runtimeReceiptPath, runtimeTestCases, verifyExcludedMail, verifyReusableRuntime, verifyRuntimeTestOutcomes } from './reusable-runtime-scenarios.mjs';
 import { presetIds } from './composition-profiles.mjs';
 import { parseWorkflowJobs, validateStaticContract } from './required-checks-contract.mjs';
 import { installReusableVerification } from './generate-reusable-base-source.mjs';
@@ -25,6 +27,99 @@ function fixture(t) {
   writeFileSync(join(root, 'reusable-base-lock.json'), JSON.stringify({ profile: 'core', sourceCommit: '1'.repeat(40) }));
   return root;
 }
+
+test('runtime verification can only be selected for the two approved PostgreSQL compositions', () => {
+  assert.deepEqual(parseBaseVerificationArgs(['--profile', 'core', '--layout', 'multi-module', '--runtime', 'core']),
+    { profile: 'core', layout: 'multi-module', runtime: 'core' });
+  assert.throws(() => parseBaseVerificationArgs(['--profile', 'demo', '--runtime', 'core']), /core\/multi-module/);
+  assert.throws(() => parseBaseVerificationArgs(['--profile', 'core', '--layout', 'single-module', '--runtime', 'core']), /core\/multi-module/);
+  const options = parseComposerVerificationArgs(['--layout', 'single-module', '--runtime', 'approval-survey']);
+  assert.deepEqual(composerVerificationRecipe({ ...options, sourceRef: 'test' }).selection, { domains: ['informalsanction', 'survey'] });
+  assert.deepEqual(composerVerificationRecipe({ layout: 'single-module', sourceRef: 'test' }).selection, { domains: ['board', 'survey'] });
+  assert.throws(() => parseComposerVerificationArgs(['--layout', 'multi-module', '--runtime', 'approval-survey']), /single-module/);
+  assert.throws(() => parseComposerVerificationArgs(['--layout', 'single-module', '--vendor', 'oracle', '--runtime', 'approval-survey']), /Usage/);
+});
+
+test('runtime producer rejects missing, failed and stale evidence', (t) => {
+  const root = fixture(t);
+  const sourceCommit = 'a'.repeat(40);
+  const compositionHash = 'b'.repeat(64);
+  const project = { sourceCommit, compositionHash, profile: 'core', layout: 'multi-module', domains: [], database: 'postgresql' };
+  const lock = { sourceCommit, profile: 'core', layout: 'multi-module',
+    composition: { database: { vendor: 'postgresql' }, compositionHash, resolvedDomains: [] } };
+  const lockPath = join(root, 'reusable-base-lock.json');
+  for (const invalid of [{ ...lock, vendorProjection: { vendor: 'oracle' } },
+    { ...lock, composition: { ...lock.composition, database: { vendor: 'oracle' } } }]) {
+    writeFileSync(lockPath, JSON.stringify(invalid));
+    assert.throws(() => verifyReusableRuntime({ artifact: root, mode: 'core', run: () => assert.fail('invalid database ran') }),
+      /requires the exact PostgreSQL core\/multi-module composition/);
+  }
+  writeFileSync(lockPath, JSON.stringify(lock));
+  const receipt = { schemaVersion: 1, result: 'passed', scenario: 'core', runtime: 'owned-disposable-postgresql-17',
+    runId: 'a'.repeat(24), project, testsPassed: 2, tests: runtimeTestCases('core'),
+    excludedMail: { apiControl: 200, webControl: 200, api: 403, route: 404 } };
+  const output = runtimeReceiptPath(root);
+  mkdirSync(dirname(output), { recursive: true });
+  const check = run => verifyReusableRuntime({ artifact: root, mode: 'core', run });
+  assert.throws(() => check(() => {}), /did not produce its receipt/);
+  for (const invalid of [{ ...receipt, result: 'failed' }, { ...receipt, project: { ...project, sourceCommit: 'c'.repeat(40) } },
+    { ...receipt, testsPassed: 1 }, { ...receipt, tests: runtimeTestCases('approval-survey') }, { ...receipt, excludedMail: undefined },
+    { ...receipt, excludedMail: { ...receipt.excludedMail, api: 401 } },
+    { ...receipt, excludedMail: { ...receipt.excludedMail, route: 307, routePermissionDenied: false } },
+    { ...receipt, excludedMail: { ...receipt.excludedMail, webControl: 307 } }]) {
+    assert.throws(() => check(() => writeFileSync(output, JSON.stringify(invalid))), /does not prove/);
+    rmSync(output);
+  }
+  assert.throws(() => check(() => { throw new Error('runner failed'); }), /runner failed/);
+  assert.deepEqual(check((command, args, options) => {
+    assert.deepEqual([command, args, options.root], ['node', ['scripts/run-isolated-e2e.mjs', '--reusable-runtime=core'], root]);
+    writeFileSync(output, JSON.stringify(receipt));
+  }), receipt);
+  assert.throws(() => check(() => assert.fail('stale receipt must stop before execution')), /prior receipt/);
+});
+
+test('excluded mail must be refused on the authenticated owned API and web process', async () => {
+  const run = async (statuses, deniedHeaders = {}) => {
+    let verified = 0;
+    let calls = 0;
+    const result = await verifyExcludedMail({ apiUrl: 'http://127.0.0.1:8080/api/v1', webUrl: 'http://127.0.0.1:3100',
+      administratorToken: 'synthetic-admin-token', verifyOwner: () => { verified += 1; }, request: async (url, options) => {
+        assert.equal(verified, calls + 1);
+        assert.equal(options.redirect, 'manual');
+        assert.equal(url, ['http://127.0.0.1:8080/api/v1/auth/me', 'http://127.0.0.1:3100/admin/system/common-code', 'http://127.0.0.1:8080/api/v1/mails',
+          'http://127.0.0.1:3100/admin/collaboration/mail-history'][calls]);
+        const status = statuses[calls++];
+        return { status, headers: new Headers(calls === 4 ? deniedHeaders : {}) };
+      } });
+    assert.equal(verified, 4);
+    return result;
+  };
+  const permissionRedirect = { location: 'http://127.0.0.1:3100/?auth_error=unauthorized', 'x-mw-auth': 'cookie=1;v=ok;deny=permission' };
+  assert.deepEqual(await run([200, 200, 403, 307], permissionRedirect),
+    { apiControl: 200, webControl: 200, api: 403, route: 307, routePermissionDenied: true });
+  assert.deepEqual(await run([200, 200, 403, 404]), { apiControl: 200, webControl: 200, api: 403, route: 404, routePermissionDenied: false });
+  await assert.rejects(run([401, 200, 403, 404]), /identity did not authenticate/);
+  await assert.rejects(run([200, 307, 403, 404]), /identity did not authenticate/);
+  await assert.rejects(run([200, 200, 200, 404]), /both be denied or absent/);
+  await assert.rejects(run([200, 200, 403, 307]), /both be denied or absent/);
+  await assert.rejects(run([200, 200, 307, 307], permissionRedirect), /both be denied or absent/);
+  await assert.rejects(run([200, 200, 403, 307], { ...permissionRedirect, location: '/login' }), /both be denied or absent/);
+  await assert.rejects(run([200, 200, 403, 307], { ...permissionRedirect, location: 'http://127.0.0.1:3199/?auth_error=unauthorized' }), /both be denied or absent/);
+  await assert.rejects(run([200, 200, 403, 307], { ...permissionRedirect, 'x-mw-auth': 'cookie=1;v=expired' }), /both be denied or absent/);
+});
+
+test('the representative spec result fails on a missing, skipped, mismatched or failed selected test', () => {
+  const rows = [['auth.setup.ts', 'authenticate-admin'], ...reusableRuntimePlan('approval-survey').tests];
+  const specs = rows.map(([file, title], index) => ({ file, title, tests: [{ projectName: index === 0 ? 'setup' : 'full-suite',
+    status: 'expected', expectedStatus: 'passed', results: [{ status: 'passed' }] }] }));
+  const check = outcomes => verifyRuntimeTestOutcomes('approval-survey', { suites: [{ specs: outcomes }] });
+  check(specs);
+  assert.throws(() => check(specs.slice(1)), /missing 1 required/);
+  for (const outcome of [{ ...specs[1], title: 'other test' }, ...['failed', 'skipped'].map(status => ({ ...specs[1],
+    tests: [{ ...specs[1].tests[0], results: [{ status }] }] }))]) {
+    assert.throws(() => check([specs[0], outcome, ...specs.slice(2)]), /unexpected or failed/);
+  }
+});
 
 test('artifact full verification executes every actual stage and stops on any failed command', (t) => {
   const root = fixture(t);
@@ -296,7 +391,8 @@ function validatePipeline(workflow, manifest) {
     /^    needs: \[change-scope, frontend-scope\]$/m,
     /^    if: "!cancelled\(\) && needs\.change-scope\.result == 'success' && needs\.change-scope\.outputs\.reusable == 'true'"$/m,
     /^      matrix: \$\{\{ fromJSON\(needs.change-scope.outputs\['reusable-matrix'\]\) \}\}$/m,
-    /^        run: node scripts\/verify-reusable-base.mjs --profile \$\{\{ matrix.profile \}\} --layout \$\{\{ matrix.layout \}\}$/m,
+    /^      - name: Install Chromium for the core runtime scenario\n        if: matrix\.profile == 'core' && matrix\.layout == 'multi-module'\n        run: pnpm exec playwright install --with-deps chromium\n        working-directory: frontend$/m,
+    /^        run: node scripts\/verify-reusable-base.mjs --profile \$\{\{ matrix.profile \}\} --layout \$\{\{ matrix.layout \}\} \$\{\{ matrix.profile == 'core' && matrix.layout == 'multi-module' && '--runtime core' \|\| '' \}\}$/m,
     /^      - name: Retain reusable profile verification\n        if: always\(\)$/m,
     /^          if-no-files-found: error$/m,
   ]) if (!expected.test(job)) errors.push(`missing reusable pipeline contract: ${expected}`);
@@ -307,6 +403,8 @@ function validatePipeline(workflow, manifest) {
     /^      fail-fast: false$/m,
     /^        layout: \[single-module, multi-module\]$/m,
     /^        run: node scripts\/verify-project-composer.mjs --layout \$\{\{ matrix.layout \}\}$/m,
+    /^      - name: Install Chromium for the custom runtime scenario\n        if: matrix\.layout == 'single-module'\n        run: pnpm exec playwright install --with-deps chromium\n        working-directory: frontend$/m,
+    /^      - name: Generate and run the approval and survey composition\n        if: matrix\.layout == 'single-module'\n        run: node scripts\/verify-project-composer.mjs --layout single-module --runtime approval-survey$/m,
     /^      - name: Retain custom composition verification\n        if: always\(\)$/m,
     /^            build\/project-composer\/jobs\/\*\/report\.json$/m,
     /^          if-no-files-found: error$/m,
@@ -327,6 +425,7 @@ test('required CI binds the fail-closed classifier matrix and rejects weakening 
     ['missing layout', value => value.replace(' --layout ${{ matrix.layout }}', '')],
     ['wrong scope', value => value.replace("outputs.reusable == 'true'", "outputs.backend == 'true'")],
     ['bypass command', value => value.replace('node scripts/verify-reusable-base.mjs', 'echo bypass')],
+    ['missing runtime switch', value => value.replace("'--runtime core'", "''")],
     ['missing artifact always', value => value.replace('        if: always()\n', '')],
     ['advisory artifact', value => value.replace('if-no-files-found: error', 'if-no-files-found: warn')],
     ['advisory job', value => value.replace('    steps:', '    continue-on-error: true\n    steps:')],
@@ -345,6 +444,7 @@ test('required CI binds the fail-closed classifier matrix and rejects weakening 
     ['wrong scope', value => value.replace("outputs['reusable-custom'] == 'true'", "outputs.backend == 'true'")],
     ['missing layout', value => value.replace('layout: [single-module, multi-module]', 'layout: [single-module]')],
     ['bypass command', value => value.replace('node scripts/verify-project-composer.mjs', 'echo bypass')],
+    ['missing custom runtime switch', value => value.replace(' --runtime approval-survey', '')],
     ['missing artifact always', value => value.replace('        if: always()\n', '')],
     ['wrong artifact', value => value.replace('build/project-composer/jobs/*/report.json', 'build/omitted-report.json')],
     ['advisory artifact', value => value.replace('if-no-files-found: error', 'if-no-files-found: warn')],

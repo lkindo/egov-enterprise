@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PolicyAdminClient from '../PolicyAdminClient';
 
+vi.unmock('@/components/ui/dialog');
+
 const mocks = vi.hoisted(() => ({
   getPolicies: vi.fn(),
   getPolicy: vi.fn(),
@@ -49,14 +51,6 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
     <div key={`${row}-${index}`}>{column.accessor(item)}</div>
   )))}</div>,
 }));
-vi.mock('@/components/ui/dialog', () => ({
-  Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => open ? <>{children}</> : null,
-  DialogContent: ({ children }: { children: ReactNode }) => <section>{children}</section>,
-  DialogHeader: ({ children }: { children: ReactNode }) => <header>{children}</header>,
-  DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
-  DialogFooter: ({ children }: { children: ReactNode }) => <footer>{children}</footer>,
-}));
-
 const policy = {
   plcyTypeCd: 'PRIVACY',
   plcyTtl: '개인정보 처리방침',
@@ -160,7 +154,7 @@ describe('PolicyAdminClient validation behavior', () => {
     expect(screen.queryByRole('button', { name: '개인정보 처리방침 정책 수정' })).toBeNull();
   });
 
-  it('상세 버튼은 관리자 단건 API 를 조회해 버전·수정 메타·정제된 본문을 보여주고 닫을 수 있다', async () => {
+  it('정책 상세의 내용과 변경 이력을 읽고 닫으면 상세 버튼으로 돌아간다', async () => {
     mocks.getPolicy.mockResolvedValueOnce({
       ...policy,
       plcyCn: '<p>상세 미리보기 본문</p><script>alert(1)</script>',
@@ -168,7 +162,9 @@ describe('PolicyAdminClient validation behavior', () => {
       lastMdfrId: 'admin01',
     });
     render(<PolicyAdminClient />);
-    fireEvent.click(await screen.findByRole('button', { name: '개인정보 처리방침 정책 상세' }));
+    const opener = await screen.findByRole('button', { name: '개인정보 처리방침 정책 상세' });
+    opener.focus();
+    fireEvent.click(opener);
 
     await waitFor(() => expect(mocks.getPolicy).toHaveBeenCalledWith('PRIVACY'));
     expect(await screen.findByText('버전: 0')).toBeVisible();
@@ -177,8 +173,11 @@ describe('PolicyAdminClient validation behavior', () => {
     expect(screen.getByText('상세 미리보기 본문')).toBeVisible();
     expect(document.querySelector('script')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
-    await waitFor(() => expect(screen.queryByText('수정자: admin01')).toBeNull());
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(opener).toHaveFocus());
   });
 
   it('invalid 수정 요청을 write하지 않고 summary와 첫 필드로 연결한다', async () => {

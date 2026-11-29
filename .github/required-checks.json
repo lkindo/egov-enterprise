@@ -34,7 +34,13 @@
     {
       "jobId": "reusable-base",
       "name": "Generate and verify reusable profile",
-      "run": "node scripts/verify-reusable-base.mjs --profile ${{ matrix.profile }} --layout ${{ matrix.layout }}"
+      "run": "node scripts/verify-reusable-base.mjs --profile ${{ matrix.profile }} --layout ${{ matrix.layout }} ${{ matrix.profile == 'core' && matrix.layout == 'multi-module' && '--runtime core' || '' }}"
+    },
+    {
+      "jobId": "reusable-custom",
+      "name": "Generate and run the approval and survey composition",
+      "if": "matrix.layout == 'single-module'",
+      "run": "node scripts/verify-project-composer.mjs --layout single-module --runtime approval-survey"
     },
     {
       "jobId": "backend-build",
@@ -174,7 +180,7 @@
           ],
           "sourceJobIf": "!cancelled() && needs.change-scope.result == 'success' && needs.change-scope.outputs.reusable == 'true'",
           "sourceStepName": "Generate and verify reusable profile",
-          "sourceRun": "node scripts/verify-reusable-base.mjs --profile ${{ matrix.profile }} --layout ${{ matrix.layout }}",
+          "sourceRun": "node scripts/verify-reusable-base.mjs --profile ${{ matrix.profile }} --layout ${{ matrix.layout }} ${{ matrix.profile == 'core' && matrix.layout == 'multi-module' && '--runtime core' || '' }}",
           "sourceWorkingDirectory": null,
           "sourceEnv": {},
           "aggregateStepName": "재사용 프로필 결과 집계",

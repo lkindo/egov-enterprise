@@ -6,6 +6,10 @@ const RUN_ID = /^[a-f0-9]{24}$/;
 const API_ENTRYPOINT = ['sh', '-c', 'exec java $JAVA_OPTS -jar app.jar'];
 const SAFE_JAVA_OPTIONS = /^(?:-Xm[sx][1-9]\d*[kKmMgG]|-Xss[1-9]\d*[kKmMgG]|-XX:\+UseParallelGC)$/;
 
+export function isNativePostgresArtifact(lock) {
+  return !lock?.vendorProjection && lock?.composition?.database?.vendor === 'postgresql';
+}
+
 function assertOwnedApiBootstrap(api, environment, application) {
   // The inspected JSON is authoritative only when neither the launcher nor an
   // alternate datasource/config source can replace it at application startup.

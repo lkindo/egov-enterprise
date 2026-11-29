@@ -175,11 +175,17 @@ test.describe('Public Engagement & Experience', () => {
                 expect(items.status(), '투표 항목 조회가 성공해야 한다').toBe(200);
                 await expect(userMain.getByRole('heading', { level: 2, name: title, exact: true })).toBeVisible();
                 await expect(userMain.getByText('항목을 선택하세요', { exact: true })).toBeVisible();
-                const chosen = userMain.getByRole('button', { name: choices[0], exact: true });
-                const other = userMain.getByRole('button', { name: choices[1], exact: true });
+                const options = userMain.getByRole('group', { name: '항목을 선택하세요' });
+                const chosen = options.getByRole('radio', { name: choices[0], exact: true });
+                const other = options.getByRole('radio', { name: choices[1], exact: true });
                 await expect(chosen).toBeVisible();
                 await expect(other).toBeVisible();
-                await chosen.click();
+                await chosen.press('Space');
+                await expect(chosen).toBeChecked();
+                await chosen.press('ArrowDown');
+                await expect(other).toBeChecked();
+                await other.press('ArrowUp');
+                await expect(chosen).toBeChecked();
                 await userMain.getByRole('button', { name: '투표 제출하기', exact: true }).click();
                 const confirmation = userPage.getByRole('dialog', { name: '투표 제출', exact: true });
                 await expect(confirmation).toContainText(choices[0]);
@@ -190,9 +196,14 @@ test.describe('Public Engagement & Experience', () => {
                 ]);
                 expect(voted.status(), '화면에서 투표 제출이 성공해야 한다').toBe(200);
                 await expect(userMain.getByText('집계 결과', { exact: true })).toBeVisible();
-                await expect(chosen, '고른 항목에 한 표가 집계되어야 한다').toContainText('1표');
-                await expect(chosen).toContainText('100%');
-                await expect(other).toContainText('0표');
+                const results = userMain.getByRole('list', { name: '집계 결과' });
+                const chosenResult = results.getByRole('listitem').filter({ hasText: choices[0] });
+                const otherResult = results.getByRole('listitem').filter({ hasText: choices[1] });
+                await expect(chosenResult, '고른 항목에 한 표가 집계되어야 한다').toContainText('1표');
+                await expect(chosenResult).toContainText('100%');
+                await expect(otherResult).toContainText('0표');
+                await expect(results.getByRole('button')).toHaveCount(0);
+                await expect(results.locator('[tabindex="0"]')).toHaveCount(0);
             });
             await test.step('관리자: 새로고침이 사용자의 투표를 참여 수에 반영한다', async () => {
                 const [refreshed] = await Promise.all([

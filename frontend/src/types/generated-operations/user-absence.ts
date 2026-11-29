@@ -56,7 +56,7 @@ export const getAbsencesOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: null,
+  querySchema: z.object({ "userIds": z.array(z.string().min(0).max(20)).min(1).max(100).optional() }).strict(),
   requestSchema: null,
   responseSchema: z.array(z.lazy(() => UserAbsenceDtoResponseSchema)),
   envelopeSchema: ApiResponseListUserAbsenceDtoResponseSchema,

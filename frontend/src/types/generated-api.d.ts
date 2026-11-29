@@ -39142,7 +39142,10 @@ export interface operations {
     };
     getAbsences: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 조회할 사용자 식별자(esntlId). 생략하면 기존 목록을 반환한다. */
+                userIds?: string[];
+            };
             header?: never;
             path?: never;
             cookie?: never;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/app/components/layout/page-header';
 import { pollUserService } from '@/services/business/user/poll/PollUserService';
@@ -27,6 +27,7 @@ export default function OnlinePollParticipateClient() {
   const toast = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
+  const choicesId = useId();
   /** 확인 대화상자가 열리기 전의 연속 클릭이 두 번째 확인·제출을 만들지 않게 하는 동기 잠금. */
   const voteLockRef = useRef(false);
   const [votedPollSns, setVotedPollSns] = useState<number[]>([]);
@@ -195,6 +196,23 @@ export default function OnlinePollParticipateClient() {
 
   // 항목 갱신의 응답 순서와 무관하게 참여가 확인된 상세 화면은 결과로만 표시한다.
   const detailMode = selectedPoll?.hasVoted || viewMode === 'result' ? 'result' : 'vote';
+  // 서버가 득표를 비공개로 보낸 항목이 있으면 전체 집계를 숨긴다.
+  const countsHidden = pollItems.some((item) => item.pollIemCo == null);
+  const totalVotes = pollItems.reduce((sum, item) => sum + (item.pollIemCo ?? 0), 0);
+  const choices = pollItems.map((item, idx) => (
+    <PollItem
+      key={item.pollArtclSn || `poll-item-${idx}`}
+      item={item}
+      countsHidden={countsHidden}
+      totalVotes={totalVotes}
+      isSelected={selectedItemSn === item.pollArtclSn}
+      onSelect={() => setSelectedItemSn(item.pollArtclSn!)}
+      groupName={choicesId}
+      mode={detailMode}
+      index={idx}
+      testId={`poll-item-${idx}`}
+    />
+  ));
 
   if (loading && viewMode === 'list') {
     return (
@@ -277,30 +295,23 @@ export default function OnlinePollParticipateClient() {
               </div>
 
               <div className="p-4 space-y-4">
-                <div className="space-y-2">
-                  <label className="text-[length:var(--font-size-body)] font-semibold text-muted-foreground ml-1 block mb-2">
-                    {detailMode === 'vote' ? '항목을 선택하세요' : '집계 결과'}
-                  </label>
-
+                {detailMode === 'vote' ? (
+                  <fieldset className="min-w-0 space-y-2">
+                    <legend className="ml-1 mb-2 text-[length:var(--font-size-body)] font-semibold text-muted-foreground">
+                      항목을 선택하세요
+                    </legend>
+                    {choices}
+                  </fieldset>
+                ) : (
                   <div className="space-y-2">
-                    {pollItems.map((item, idx) => (
-                      <PollItem
-                        key={item.pollArtclSn || `poll-item-${idx}`}
-                        item={item}
-                        /* 진행 중 투표의 득표는 비관리자·미참여자에게 null 로 내려온다.
-                           null 을 0 으로 접으면 "말하지 않았다" 가 "아무도 고르지 않았다" 라는 사실 주장이 된다 —
-                           하나라도 null 이면 집계 자체를 말하지 않는다(설문 관리 상세가 숨긴 득표를 적는 표기와 같은 어휘). */
-                        countsHidden={pollItems.some((i) => i.pollIemCo == null)}
-                        totalVotes={pollItems.reduce((sum, i) => sum + (i.pollIemCo || 0), 0)}
-                        isSelected={selectedItemSn === item.pollArtclSn}
-                        onSelect={() => detailMode === 'vote' && setSelectedItemSn(item.pollArtclSn!)}
-                        mode={detailMode}
-                        index={idx}
-                        testId={`poll-item-${idx}`}
-                      />
-                    ))}
+                    <h3 id={choicesId} className="ml-1 text-[length:var(--font-size-body)] font-semibold text-muted-foreground">
+                      집계 결과
+                    </h3>
+                    <ul aria-labelledby={choicesId} className="space-y-2">
+                      {choices}
+                    </ul>
                   </div>
-                </div>
+                )}
 
                 <div className="flex gap-2 pt-2">
                   <Button
@@ -403,69 +414,73 @@ interface PollItemProps {
   countsHidden: boolean;
   isSelected: boolean;
   onSelect: () => void;
+  groupName: string;
   mode: 'vote' | 'result';
   index: number;
   testId?: string;
 }
 
-function PollItem({ item, totalVotes, countsHidden, isSelected, onSelect, mode, index, testId }: PollItemProps) {
-  const percentage = !countsHidden && totalVotes > 0 ? Math.round(((item.pollIemCo || 0) / totalVotes) * 100) : 0;
+function PollItem({ item, totalVotes, countsHidden, isSelected, onSelect, groupName, mode, index, testId }: PollItemProps) {
+  const optionTextId = `${groupName}-${index}`;
+  const optionText = (
+    <span className="flex items-center gap-3">
+      <span aria-hidden="true" className={cn(
+        'h-8 w-8 shrink-0 rounded-lg flex items-center justify-center font-semibold text-xs tabular-nums border transition-colors',
+        isSelected ? 'bg-primary text-primary-foreground border-primary' : 'bg-card text-muted-foreground border-border'
+      )}>
+        {isSelected ? <CheckCircle2 size={16} /> : String(index + 1).padStart(2, '0')}
+      </span>
+      <span id={optionTextId} className={cn(
+        'text-[length:var(--font-size-body)] font-semibold',
+        isSelected ? 'text-primary' : 'text-foreground'
+      )}>{item.pollArtclNm}</span>
+    </span>
+  );
+
+  if (mode === 'vote') {
+    return (
+      <label data-testid={testId} className={cn(
+        'block relative p-3 rounded-lg border transition-colors cursor-pointer focus-within:ring-2 focus-within:ring-ring',
+        isSelected ? 'border-primary bg-primary/5' : 'border-border bg-muted/50 hover:border-primary/50 hover:bg-accent/40'
+      )}>
+        <input
+          type="radio"
+          name={groupName}
+          aria-labelledby={optionTextId}
+          checked={isSelected}
+          onChange={onSelect}
+          className="sr-only"
+        />
+        {optionText}
+      </label>
+    );
+  }
+
+  const percentage = !countsHidden && totalVotes > 0 ? Math.round(((item.pollIemCo ?? 0) / totalVotes) * 100) : 0;
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-label={item.pollArtclNm}
-      data-testid={testId}
-      onClick={mode === 'vote' ? onSelect : undefined}
-      onKeyDown={(e) => {
-        if (mode !== 'vote') return;
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onSelect();
-        }
-      }}
-      className={cn(
-        "relative p-3 rounded-lg border transition-colors group cursor-pointer",
-        isSelected ? "border-primary bg-primary/5" : "border-border bg-muted/50 hover:border-primary/50 hover:bg-accent/40",
-        mode === 'result' && "cursor-default border-border bg-card hover:border-border hover:bg-card"
-      )}
-    >
+    <li data-testid={testId} className="rounded-lg border border-border bg-card p-3">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className={cn(
-            "h-8 w-8 shrink-0 rounded-lg flex items-center justify-center font-semibold text-xs tabular-nums border transition-colors",
-            isSelected ? "bg-primary text-primary-foreground border-primary" : "bg-card text-muted-foreground border-border group-hover:text-primary"
-          )}>
-            {isSelected ? <CheckCircle2 size={16} /> : String(index + 1).padStart(2, '0')}
-          </div>
-          <span className={cn(
-            "text-[length:var(--font-size-body)] font-semibold",
-            isSelected ? "text-primary" : "text-foreground"
-          )}>{item.pollArtclNm}</span>
+        {optionText}
+        <div className="shrink-0 text-right">
+          {countsHidden ? (
+            <span className="text-[length:var(--font-size-body)] text-muted-foreground">집계 비공개</span>
+          ) : (
+            <>
+              <span className="block text-[length:var(--font-size-body)] font-semibold tabular-nums leading-none text-foreground">{percentage}%</span>
+              <span className="text-xs tabular-nums text-muted-foreground">{item.pollIemCo}표</span>
+            </>
+          )}
         </div>
-        {mode === 'result' && (
-          <div className="shrink-0 text-right">
-            {countsHidden ? (
-              <span className="text-[length:var(--font-size-body)] text-muted-foreground">집계 비공개</span>
-            ) : (
-              <>
-                <span className="block text-[length:var(--font-size-body)] font-semibold tabular-nums leading-none text-foreground">{percentage}%</span>
-                <span className="text-xs tabular-nums text-muted-foreground">{item.pollIemCo}표</span>
-              </>
-            )}
-          </div>
-        )}
       </div>
 
-      {mode === 'result' && !countsHidden && (
-        <div className="mt-2 h-1.5 overflow-hidden rounded bg-muted">
+      {!countsHidden && (
+        <div aria-hidden="true" className="mt-2 h-1.5 overflow-hidden rounded bg-muted">
           <div
             style={{ width: `${percentage}%` }}
             className="h-full bg-primary rounded-lg transition-[width] duration-300"
           />
         </div>
       )}
-
-    </div>
+    </li>
   );
 }

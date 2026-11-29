@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { assertLoopbackUrl, assertOwnedDatabase, assertOwnedComposeRuntime, assertOwnedVendorDatabase, assertRemovableVendorDatabase } from './e2e-isolation.mjs';
 import { validatePlaywrightResult } from './playwright-result-contract.mjs';
+import { reusableRuntimePlan, reusableRuntimeProject, runtimeReceiptPath, runtimeTestCases, verifyExcludedMail, verifyRuntimeTestOutcomes } from './reusable-runtime-scenarios.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const frontend = path.join(root, 'frontend');
@@ -371,7 +372,7 @@ export async function provisionRepresentativeAccounts({ apiUrl, admin, user = nu
   const operations = catalog.envelope?.data?.operations;
   if (!Array.isArray(operations) || !operations.every(operation => typeof operation?.code === 'string')) throw fail('대표 묶음 픽스처: 권한 카탈로그 응답이 목록이 아니다.');
   const wanted = REPRESENTATIVE_ADMIN_GRANTS.filter(code => operations.some(operation => operation.code === code));
-  if (!wanted.length) return;
+  if (!wanted.length) return token;
   const groupUrl = '/admin/authorization/groups/ROLE_ADMIN';
   const before = await call('GET', groupUrl, { token });
   expectStatus(before, 200, '대표 묶음 픽스처: 관리자 그룹 조회');
@@ -384,6 +385,7 @@ export async function provisionRepresentativeAccounts({ apiUrl, admin, user = nu
   const after = await call('GET', groupUrl, { token });
   expectStatus(after, 200, '대표 묶음 픽스처: 관리자 그룹 재조회');
   if (!wanted.every(code => holds(after.envelope?.data?.grants ?? [], code))) throw fail('대표 묶음 픽스처: 관리자 권한이 반영되지 않았다.');
+  return token;
 }
 
 /** 대표 묶음은 원장이 계획이다. 발견 결과로 계획을 만들면 사라진 spec 이 계획에서도 빠져 붉어지지 않는다. */
@@ -415,6 +417,12 @@ async function loadVendorRuntime(vendor, engineId) {
 
 export async function main(arguments_ = process.argv.slice(2)) {
   const representative = parseRepresentativeArguments(arguments_);
+  const runtimeArgument = arguments_[0]?.startsWith('--reusable-runtime=');
+  if (runtimeArgument && arguments_.length !== 1) throw fail('the generated runtime scenario does not accept other options.');
+  const runtimeMode = runtimeArgument ? arguments_[0].slice('--reusable-runtime='.length) : undefined;
+  const runtime = runtimeArgument ? reusableRuntimePlan(runtimeMode) : null;
+  const runtimeProject = runtime ? reusableRuntimeProject(root, runtimeMode) : null;
+  if (runtime && existsSync(runtimeReceiptPath(root))) throw fail('the generated runtime scenario requires a fresh artifact.');
   const vendor = assertIsolatedRunnerSupportsProject(root, { representative: representative.enabled });
   if (!vendor && representative.engineId) throw fail('PostgreSQL 실행은 엔진을 고르지 않는다.');
   const bundle = representative.enabled ? readRepresentativeBundle(root) : null;
@@ -422,9 +430,11 @@ export async function main(arguments_ = process.argv.slice(2)) {
   const coverage = arguments_[0] === '--coverage';
   const enterpriseTaskDiagnostic = arguments_[0] === '--enterprise-task-diagnostic';
   const fullInventory = ciCompose && arguments_[1] === '--full-inventory';
-  const options = ciCompose || coverage || enterpriseTaskDiagnostic ? arguments_.slice(fullInventory ? 2 : 1) : bundle ? [] : arguments_;
+  const options = ciCompose || coverage || enterpriseTaskDiagnostic ? arguments_.slice(fullInventory ? 2 : 1) : bundle || runtime ? [] : arguments_;
   if (options.length && options[0] !== '--') throw fail('use --representative [--vendor-engine=<engine>] or [--ci-compose [--full-inventory] | --coverage | --enterprise-task-diagnostic] -- <Playwright test arguments>.');
-  const testArguments = bundle ? representativeSelection(bundle.specs) : options.slice(1);
+  const runtimeSpecs = runtime?.tests.map(([file]) => `e2e/${file}`);
+  const testArguments = runtime ? ['--config=playwright.reusable-runtime.config.ts', '--project=full-suite', ...runtimeSpecs]
+    : bundle ? representativeSelection(bundle.specs) : options.slice(1);
   const enterpriseTaskLab = isEnterpriseTaskLabSelection(testArguments);
   if (enterpriseTaskDiagnostic && !enterpriseTaskLab) throw fail('enterprise task diagnostic requires the complete serial task selection.');
   if (enterpriseTaskLab && (ciCompose || coverage)) throw fail('enterprise task lab requires its own fresh production frontend build.');
@@ -444,6 +454,8 @@ export async function main(arguments_ = process.argv.slice(2)) {
   if (!/^(npipe:\/\/|unix:\/\/)/.test(context?.Endpoints?.docker?.Host ?? '')) throw fail('a local Docker daemon is required.');
   const runId = randomBytes(12).toString('hex');
   const output = path.join(root, 'build', 'isolated-e2e', runId);
+  let runtimeReceipt;
+  let runtimeAdministratorToken;
   mkdirSync(output, { recursive: true, mode: 0o700 });
   const manifestFile = path.join(output, 'runtime.json');
   const manifest = { version: 1, runId, token: randomBytes(32).toString('hex'), createdAt: Date.now(), databaseId: '' };
@@ -536,10 +548,12 @@ export async function main(arguments_ = process.argv.slice(2)) {
       apiPort = 8080;
     } else {
       const java = clean.JAVA_HOME ? path.join(clean.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java';
+      const singleModule = runtimeProject?.layout === 'single-module';
+      const jarDirectory = path.join(root, singleModule ? 'build/libs' : 'api-server/build/libs');
       console.log('Building the backend for a fresh isolated E2E runtime.');
       await run('backend-build', java, ['-classpath', path.join(root, 'gradle/wrapper/gradle-wrapper.jar'),
-        'org.gradle.wrapper.GradleWrapperMain', ':api-server:bootJar', '--no-daemon'], root, clean);
-      const jars = readdirSync(path.join(root, 'api-server/build/libs')).filter(name => name.endsWith('.jar') && !name.endsWith('-plain.jar'));
+        'org.gradle.wrapper.GradleWrapperMain', singleModule ? 'bootJar' : ':api-server:bootJar', '--no-daemon'], root, clean);
+      const jars = readdirSync(jarDirectory).filter(name => name.endsWith('.jar') && !name.endsWith('-plain.jar'));
       if (jars.length !== 1) throw fail('exactly one bootJar is required.');
       if (enterpriseTaskLab) backendJarSha256 = safeInputHash(`api-server/build/libs/${jars[0]}`);
       assertActive();
@@ -583,8 +597,9 @@ export async function main(arguments_ = process.argv.slice(2)) {
         CORS_ALLOWED_ORIGINS: webUrl,
         JWT_ACCESS_TOKEN_VALIDITY_MS: '21600000', ALGORITHM_KEY: randomBytes(24).toString('hex'),
         FILE_UPLOAD_PATH: path.join(output, 'uploads'), NURI_LOG_RETENTION_ENABLED: 'false', NURI_ATTACHMENT_INTEGRITY_ENABLED: 'false' };
-      api = launch('backend', java, ['-jar', path.join(root, 'api-server/build/libs', jars[0]),
-        '--spring.config.location=classpath:/'], output, apiEnvironment);
+      // A generated runtime owns a fresh database and may omit tables used by ongoing E2E fixture cleanup.
+      api = launch('backend', java, ['-jar', path.join(jarDirectory, jars[0]), '--spring.config.location=classpath:/',
+        ...(runtime ? ['--nuri.e2e.cleanup-existing-data=false'] : [])], output, apiEnvironment);
     }
     const apiUrl = `http://127.0.0.1:${apiPort}/api/v1`;
     // 벤더 기준선은 앱 기동 때 Flyway 로 적용되므로 엔진 대기 상한을 그대로 쓴다.
@@ -594,11 +609,12 @@ export async function main(arguments_ = process.argv.slice(2)) {
         verifyOwner: () => { assertActive(); verifyRuntime(); } });
     } else if (rehearsal === false) {
       const { TEST_CREDENTIALS } = await import('../frontend/e2e/synthetic-test-credentials.mjs');
-      await provisionRepresentativeAccounts({ apiUrl, admin: TEST_CREDENTIALS.admin,
+      runtimeAdministratorToken = await provisionRepresentativeAccounts({ apiUrl, admin: TEST_CREDENTIALS.admin,
         verifyOwner: () => { assertActive(); verifyRuntime(); } });
     }
     // Next 빌드와 서버는 이 값을 받지 않는다.
-    const testAccountEnvironment = vendorRuntime ? { E2E_TEST_USER_PASSWORD: vendorRuntime.user.password } : {};
+    const testAccountEnvironment = vendorRuntime ? { E2E_TEST_USER_PASSWORD: vendorRuntime.user.password }
+      : runtime ? { E2E_REUSABLE_RUNTIME: runtimeMode } : {};
     const environment = { ...clean, NODE_ENV: 'production', NODE_OPTIONS: '--max-old-space-size=8192',
       NEXT_PUBLIC_API_URL: apiUrl, BACKEND_API_URL: `${apiUrl}/`, BACKEND_ACTUATOR_URL: `http://127.0.0.1:${apiPort}/actuator`,
       NEXT_PUBLIC_WEB_URL: webUrl, JWT_VERIFY_KEYS_JSON: jwtVerifyKeysJson,
@@ -625,6 +641,8 @@ export async function main(arguments_ = process.argv.slice(2)) {
     }
     web = launch('frontend', process.execPath, frontendStartArguments(next, webPort), frontend, environment);
     await waitReady(`${webUrl}/login`, web);
+    const excludedMail = runtime ? await verifyExcludedMail({ apiUrl, webUrl, administratorToken: runtimeAdministratorToken,
+      verifyOwner: () => { assertActive(); verifyRuntime(); } }) : undefined;
     control = createServer((request, response) => {
       const actualToken = Buffer.from(request.headers.authorization ?? '');
       const expectedToken = Buffer.from(`Bearer ${manifest.token}`);
@@ -660,9 +678,18 @@ export async function main(arguments_ = process.argv.slice(2)) {
     if (!ciCompose) {
       const inventory = JSON.parse(readFileSync(inventoryPath, 'utf8'));
       const report = JSON.parse(readFileSync(reportPath, 'utf8'));
-      const result = validateLocalRun(report, inventory, { representativeSpecs: bundle?.specs });
+      const result = validateLocalRun(report, inventory, { representativeSpecs: runtimeSpecs ?? bundle?.specs });
       console.log(`E2E result: ${result.summary?.expected ?? 0} expected, ${result.summary?.skipped ?? 0} platform skips, ${result.summary?.flaky ?? 0} flaky.`);
       if (result.errors.length) throw fail(`result contract failed: ${result.errors.join('; ')}`);
+      if (runtime) {
+        verifyRuntimeTestOutcomes(runtimeMode, report);
+        if (JSON.stringify(reusableRuntimeProject(root, runtimeMode)) !== JSON.stringify(runtimeProject)) {
+          throw fail('generated project provenance changed during runtime verification.');
+        }
+        runtimeReceipt = { schemaVersion: 1, result: 'passed', scenario: runtimeMode,
+          runtime: 'owned-disposable-postgresql-17', runId, project: runtimeProject,
+          testsPassed: result.summary.expected, tests: runtimeTestCases(runtimeMode), excludedMail };
+      }
       localResult = result;
     }
     if (executionFailure) throw executionFailure;
@@ -681,6 +708,11 @@ export async function main(arguments_ = process.argv.slice(2)) {
       },
       stopListening,
     ]);
+  }
+  if (runtimeReceipt) {
+    const receiptPath = runtimeReceiptPath(root);
+    mkdirSync(path.dirname(receiptPath), { recursive: true });
+    writeFileSync(receiptPath, `${JSON.stringify(runtimeReceipt, null, 2)}\n`, { flag: 'wx' });
   }
 }
 

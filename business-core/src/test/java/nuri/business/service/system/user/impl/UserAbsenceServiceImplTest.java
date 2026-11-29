@@ -70,6 +70,20 @@ class UserAbsenceServiceImplTest {
     }
 
     @Test
+    @DisplayName("사용자 ID가 지정되면 기본 키로 요청한 기록만 조회한다")
+    void getAbsencesForSelectedUsers() {
+        List<String> ids = List.of("E-ABSENT", "E-NONE");
+        UserAbsence absence = UserAbsence.builder().userId(ids.getFirst()).userAbsnYn("Y").build();
+        given(userAbsenceRepository.findAllById(ids)).willReturn(List.of(absence));
+
+        assertThat(userAbsenceService.getAbsences(ids))
+                .extracting(UserAbsenceDto::userId)
+                .containsExactly(ids.getFirst());
+        verify(userAbsenceRepository).findAllById(ids);
+        org.mockito.Mockito.verifyNoMoreInteractions(userAbsenceRepository);
+    }
+
+    @Test
     @DisplayName("부재 정보 상세 조회 성공 - 데이터 있음")
     void getAbsence_Found() {
         // given

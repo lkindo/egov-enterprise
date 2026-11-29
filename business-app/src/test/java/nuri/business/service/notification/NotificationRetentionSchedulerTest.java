@@ -3,16 +3,22 @@ package nuri.business.service.notification;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.stream.LongStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +28,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
@@ -31,6 +39,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import nuri.business.domain.notification.NotificationRepository;
 import nuri.foundation.core.persistence.DistributedSchedulerLock;
+import nuri.foundation.core.util.ServiceTime;
 import org.slf4j.LoggerFactory;
 
 /**
@@ -39,7 +48,7 @@ import org.slf4j.LoggerFactory;
  * 설정되면 분산 잠금 안에서 읽은 알림만 보존월 이전 cutoff 로 지운다.
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("NotificationRetentionScheduler read-months 하한 가드")
+@DisplayName("NotificationRetentionScheduler 보존 정리")
 class NotificationRetentionSchedulerTest {
 
     @Mock private NotificationRepository notificationRepository;
@@ -61,7 +70,7 @@ class NotificationRetentionSchedulerTest {
     void unset_skips() {
         setMonths(0);
         scheduler.purgeReadNotifications();
-        verify(notificationRepository, never()).deleteReadBefore(any());
+        verifyNoInteractions(notificationRepository);
         verify(transactionManager, never()).getTransaction(any());
     }
 
@@ -70,7 +79,7 @@ class NotificationRetentionSchedulerTest {
     void negative_skips() {
         setMonths(-3);
         scheduler.purgeReadNotifications();
-        verify(notificationRepository, never()).deleteReadBefore(any());
+        verifyNoInteractions(notificationRepository);
         verify(transactionManager, never()).getTransaction(any());
     }
 
@@ -84,13 +93,21 @@ class NotificationRetentionSchedulerTest {
         try {
             setMonths(6);
             when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-            when(notificationRepository.deleteReadBefore(any())).thenReturn(42, 3);
+            List<Long> firstIds = LongStream.rangeClosed(1, 42).boxed().toList();
+            List<Long> secondIds = List.of(43L, 44L, 45L);
+            var page = PageRequest.of(0, 500);
+            when(notificationRepository.findExpiredReadIds(any(), isNull(), eq(page)))
+                    .thenReturn(firstIds)
+                    .thenReturn(secondIds);
+            when(notificationRepository.deleteExpiredReadByIds(any(), any()))
+                    .thenAnswer(invocation -> invocation.<List<Long>>getArgument(0).size());
 
             scheduler.purgeReadNotifications();
 
             ArgumentCaptor<LocalDateTime> cutoff = ArgumentCaptor.forClass(LocalDateTime.class);
-            verify(notificationRepository).deleteReadBefore(cutoff.capture());
-            LocalDateTime expected = LocalDateTime.now(ZoneId.of("Asia/Seoul")).minusMonths(6);
+            verify(notificationRepository).findExpiredReadIds(cutoff.capture(), isNull(), eq(page));
+            verify(notificationRepository).deleteExpiredReadByIds(firstIds, cutoff.getValue());
+            LocalDateTime expected = ServiceTime.now().minusMonths(6);
             assertThat(ChronoUnit.MINUTES.between(cutoff.getValue(), expected)).isBetween(-5L, 5L);
 
             setMonths(1);
@@ -102,6 +119,45 @@ class NotificationRetentionSchedulerTest {
         } finally {
             logger.detachAppender(appender);
         }
+    }
+
+    @Test
+    @DisplayName("한 회차에 읽은 만료 알림은 최대 10,000건만 정리하며 다음 회차에서 나머지를 처리한다")
+    void capsRowsPerRunAndContinuesOnNextRun() {
+        setMonths(6);
+        var remaining = new TreeSet<>(LongStream.rangeClosed(1, 10_001).boxed().toList());
+        when(transactionManager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        when(notificationRepository.findExpiredReadIds(any(), nullable(Long.class), any(Pageable.class)))
+                .thenAnswer(invocation -> {
+                    Long afterId = invocation.getArgument(1);
+                    Pageable page = invocation.getArgument(2);
+                    assertThat(page.getOffset()).isZero();
+                    assertThat(page.getPageSize()).isEqualTo(500);
+                    var candidates = afterId == null ? remaining : remaining.tailSet(afterId, false);
+                    return candidates.stream().limit(page.getPageSize()).toList();
+                });
+        when(notificationRepository.deleteExpiredReadByIds(any(), any())).thenAnswer(invocation -> {
+            List<Long> ids = invocation.getArgument(0);
+            assertThat(ids).hasSizeBetween(1, 500);
+            // 첫 묶음의 한 행을 사용자 삭제가 먼저 지운 경합에서도 다음 묶음으로 진행한다.
+            if (ids.getFirst() == 1L) {
+                remaining.remove(1L);
+            }
+            int beforeDelete = remaining.size();
+            remaining.removeAll(ids);
+            return beforeDelete - remaining.size();
+        });
+
+        scheduler.purgeReadNotifications();
+        assertThat(remaining).as("첫 회차에서 남겨야 할 만료 알림").containsExactly(10_001L);
+        verify(transactionManager, times(20)).commit(any());
+        verify(notificationRepository).findExpiredReadIds(any(), eq(500L), any(Pageable.class));
+        verify(notificationRepository).findExpiredReadIds(any(), eq(9_500L), any(Pageable.class));
+
+        scheduler.purgeReadNotifications();
+        assertThat(remaining).isEmpty();
+        verify(transactionManager, times(21)).commit(any());
+        verify(notificationRepository, times(2)).findExpiredReadIds(any(), isNull(), any(Pageable.class));
     }
 
     @Test
@@ -118,7 +174,7 @@ class NotificationRetentionSchedulerTest {
         verify(lock).runExclusive(eq(NotificationRetentionScheduler.LOCK_NAME),
                 ArgumentMatchers.<Consumer<DistributedSchedulerLock.LockLease>>any());
         verify(transactionManager, never()).getTransaction(any());
-        verify(notificationRepository, never()).deleteReadBefore(any());
+        verifyNoInteractions(notificationRepository);
     }
 
     @Test
@@ -155,7 +211,7 @@ class NotificationRetentionSchedulerTest {
             ReflectionTestUtils.setField(lockedScheduler, "readMonths", 6);
             lockedScheduler.purgeReadNotifications();
 
-            verify(notificationRepository, never()).deleteReadBefore(any());
+            verifyNoInteractions(notificationRepository);
             assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
                     .anyMatch(msg -> msg.contains("읽은 알림 정리를 중단"))
                     .noneMatch(msg -> msg.contains("읽은 알림") && msg.contains("정리 (read-months="));

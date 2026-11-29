@@ -213,6 +213,14 @@ describe('UserOrgHubClient 부재 관리 배선', () => {
     vi.mocked(userAbsenceAdminService.updateAbsence).mockResolvedValue(undefined as never);
   });
 
+  it('표에 있는 사용자 ID만 부재 상태 요청에 보낸다', async () => {
+    renderAbsenceTab();
+
+    await waitForRows();
+
+    expect(userAbsenceAdminService.getAbsences).toHaveBeenCalledWith(['E-ABSENT', 'E-NONE', 'E-RETURNED']);
+  });
+
   it('부재 상태를 esntlId 로 조인한다 — 기록 없음과 N 은 모두 정상이다', async () => {
     renderAbsenceTab();
 

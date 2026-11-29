@@ -34,13 +34,10 @@ export function BannerSlider() {
   const [banners, setBanners] = useState<PublicBanner[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
-  // [2026-09-24] 자동 넘김은 사용자가 멈출 수 있어야 한다(WCAG 2.2.2). WAI-ARIA 캐러셀 패턴을 따라
-  //   멈춤 버튼 외에 마우스가 올라가 있거나 키보드 포커스가 안에 있는 동안에도 넘기지 않는다 —
-  //   점이나 이전·다음 버튼을 고르는 사이에 슬라이드가 바뀌면 누른 대상이 사라진다.
+  // 키보드 포커스로 멈춘 회전은 사용자가 제어 버튼으로 다시 시작할 때까지 멈춘다.
   const [rotationStopped, setRotationStopped] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const [focusWithin, setFocusWithin] = useState(false);
-  const rotating = banners.length > 1 && !rotationStopped && !hovered && !focusWithin;
+  const rotating = banners.length > 1 && !rotationStopped && !hovered;
 
   useEffect(() => {
     const fetchBanners = async () => {
@@ -111,11 +108,21 @@ export function BannerSlider() {
       className="relative group w-full h-48 md:h-64 overflow-hidden rounded-lg bg-surface-inverse shadow-lg"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onFocus={() => setFocusWithin(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusWithin(false);
+      onFocus={(event) => {
+        if (event.target.matches(':focus-visible')) setRotationStopped(true);
       }}
     >
+      {banners.length > 1 && (
+        <button
+          type="button"
+          onClick={() => setRotationStopped((stopped) => !stopped)}
+          aria-label={rotationStopped ? '자동 넘김 시작' : '자동 넘김 멈춤'}
+          className="absolute bottom-2 right-4 z-10 rounded-md bg-black/30 p-1.5 text-white transition-colors hover:bg-black/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          {rotationStopped ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+        </button>
+      )}
+
       <div className="absolute inset-0" style={{ opacity: 0.8 }}>
         <AttachmentImage
           atchFileSn={attachmentId}
@@ -199,15 +206,6 @@ export function BannerSlider() {
               </button>
             ))}
           </div>
-
-          <button
-            type="button"
-            onClick={() => setRotationStopped((stopped) => !stopped)}
-            aria-label={rotationStopped ? '자동 넘김 시작' : '자동 넘김 멈춤'}
-            className="absolute bottom-2 right-4 rounded-md bg-black/30 p-1.5 text-white transition-colors hover:bg-black/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-          >
-            {rotationStopped ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
-          </button>
         </>
       )}
     </div>

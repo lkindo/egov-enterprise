@@ -71,16 +71,33 @@ describe('홍보 배너 캐러셀 접근성', () => {
     expect(heading('배너 2')).not.toBeNull();
   });
 
-  it('키보드 포커스가 안에 있는 동안에는 넘기지 않는다', async () => {
+  it('회전 제어가 본문 링크보다 먼저 초점을 받는 조작 요소다', async () => {
+    harness.banners.mockResolvedValueOnce([{ ...BANNERS[0], linkUrl: '/pages/notice' }, ...BANNERS.slice(1)]);
+    const region = await renderSlider();
+    expect(screen.getByRole('link', { name: '배너 1 자세히 보기' })).toBeVisible();
+    expect(region.querySelector('button, a[href]')).toHaveAccessibleName('자동 넘김 멈춤');
+  });
+
+  it('키보드 포커스가 나가도 사용자가 다시 시작할 때까지 넘기지 않는다', async () => {
     await renderSlider();
     const secondDot = screen.getByRole('button', { name: '2번 슬라이드로 이동' });
 
+    // jsdom은 입력 방식에 따른 브라우저의 focus-visible 판정을 재현하지 않는다.
+    const focusVisible = vi.spyOn(secondDot, 'matches').mockImplementation((selector) => selector === ':focus-visible');
     act(() => { secondDot.focus(); });
+    focusVisible.mockRestore();
     advance(10000);
     expect(heading('배너 1')).not.toBeNull();
 
     act(() => { secondDot.blur(); });
+    advance(10000);
+    expect(heading('배너 1')).not.toBeNull();
+
+    const start = screen.getByRole('button', { name: '자동 넘김 시작' });
+    act(() => { start.focus(); });
+    fireEvent.click(start);
     advance(5000);
+    expect(start).toHaveFocus();
     expect(heading('배너 2')).not.toBeNull();
   });
 

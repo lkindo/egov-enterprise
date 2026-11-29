@@ -1,20 +1,26 @@
 package nuri.api.schema;
 
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import nuri.business.domain.notification.NotificationRepository;
 import nuri.business.domain.system.job.DurableJob;
 import nuri.business.domain.system.job.DurableJobRepository;
 import nuri.business.service.notification.NotificationDeliveryWorkHandler;
+import nuri.business.service.notification.NotificationRetentionScheduler;
 import nuri.business.service.notification.NotificationService;
 import nuri.business.service.notification.dto.NotificationDto;
 import nuri.business.service.notification.dto.NotificationMapper;
 import nuri.business.service.system.job.DurableWorkDispatcher;
 import nuri.foundation.core.event.NotificationRequestedEvent;
+import nuri.foundation.core.persistence.DistributedSchedulerLock;
+import nuri.foundation.core.persistence.VendorSqlDialect;
+import nuri.foundation.core.util.ServiceTime;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +32,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -47,6 +54,9 @@ class NotificationDurabilityIntegrationTest {
     @Autowired PlatformTransactionManager manager;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
+    @Autowired DistributedSchedulerLock schedulerLock;
+    @Autowired DataSource dataSource;
+    @Autowired VendorSqlDialect vendorSql;
     private TransactionTemplate transaction;
     private String receiver;
     private NotificationRequestedEvent request;
@@ -178,6 +188,45 @@ class NotificationDurabilityIntegrationTest {
         }
         assertThat(inboxCount()).isEqualTo(1);
         assertThat(intentCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("알림 보존 정리는 동시 작업자를 건너뛰고 한 회차에 만료 읽음 10,000건만 삭제한다")
+    void retentionLimitsRowsAndResumesAfterTheLeaseIsReleased() {
+        LocalDateTime now = ServiceTime.now();
+        LocalDateTime expired = now.minusYears(1);
+        String insert = "INSERT INTO tb_user_noti(rcvr_id,noti_ttl_nm,read_yn,crt_dt) VALUES (?, ?, ?, ?)";
+        jdbc.batchUpdate(insert, Collections.nCopies(10_001, receiver), 500, (statement, recipient) -> {
+            statement.setString(1, recipient);
+            statement.setString(2, "expired-read");
+            statement.setString(3, "Y");
+            statement.setObject(4, expired);
+        });
+        jdbc.update(insert, receiver, "expired-unread", "N", expired);
+        jdbc.update(insert, receiver, "recent-read", "Y", now);
+        Long lastExpiredId = jdbc.queryForObject(
+                "SELECT max(noti_sn) FROM tb_user_noti WHERE rcvr_id = ? AND noti_ttl_nm = 'expired-read'",
+                Long.class, receiver);
+
+        var worker = retentionWorker(schedulerLock);
+        var peer = retentionWorker(new DistributedSchedulerLock(dataSource, vendorSql, null));
+        assertThat(schedulerLock.runExclusive("notification-retention", peer::purgeReadNotifications)).isTrue();
+        assertThat(inboxCount()).isEqualTo(10_003);
+
+        worker.purgeReadNotifications();
+        assertThat(jdbc.queryForList(
+                "SELECT noti_sn FROM tb_user_noti WHERE rcvr_id = ? AND noti_ttl_nm = 'expired-read'",
+                Long.class, receiver)).containsExactly(lastExpiredId);
+
+        peer.purgeReadNotifications();
+        assertThat(jdbc.queryForList("SELECT noti_ttl_nm FROM tb_user_noti WHERE rcvr_id = ?", String.class, receiver))
+                .containsExactlyInAnyOrder("expired-unread", "recent-read");
+    }
+
+    private NotificationRetentionScheduler retentionWorker(DistributedSchedulerLock lock) {
+        var worker = new NotificationRetentionScheduler(inbox, manager, lock);
+        ReflectionTestUtils.setField(worker, "readMonths", 6);
+        return worker;
     }
 
     private long enqueue() { return transaction.execute(status -> notifications.createForEvent(request)); }

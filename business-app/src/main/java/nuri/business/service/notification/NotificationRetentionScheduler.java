@@ -1,12 +1,13 @@
 package nuri.business.service.notification;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.util.List;
 import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -15,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.notification.NotificationRepository;
 import nuri.foundation.core.persistence.DistributedSchedulerLock;
+import nuri.foundation.core.util.ServiceTime;
 
 /**
  * 읽은 알림({@code tb_user_noti}, {@code read_yn='Y'}) 보존·정리 스케줄러.
@@ -37,7 +39,8 @@ public class NotificationRetentionScheduler {
     static final String LOCK_NAME = "notification-retention";
     /** 이 미만의 보존월은 미설정으로 본다 — 삭제하지 않는다. */
     static final int MIN_MONTHS = 1;
-    private static final ZoneId ZONE = ZoneId.of("Asia/Seoul");
+    static final int BATCH_SIZE = 500;
+    static final int MAX_BATCHES_PER_RUN = 20;
 
     private final NotificationRepository notificationRepository;
     private final TransactionTemplate transactionTemplate;
@@ -74,18 +77,40 @@ public class NotificationRetentionScheduler {
     }
 
     private void doPurgeReadNotifications(DistributedSchedulerLock.LockLease lease) {
-        LocalDateTime cutoff = LocalDateTime.now(ZONE).minusMonths(readMonths);
-        Integer deleted = transactionTemplate.execute(status -> {
-            if (!lease.acquireTransactionBarrier(status)) {
-                return null;
+        LocalDateTime cutoff = ServiceTime.now().minusMonths(readMonths);
+        Long afterId = null;
+        int totalDeleted = 0;
+        for (int batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
+            Long batchAfterId = afterId;
+            BatchResult result = transactionTemplate.execute(status -> {
+                if (!lease.acquireTransactionBarrier(status)) {
+                    return null;
+                }
+                return deleteNextBatch(cutoff, batchAfterId);
+            });
+            if (result == null) {
+                log.warn("[notification-retention] 분산 잠금 세션 상실 또는 배리어 확보 실패 — 읽은 알림 정리를 중단 (커밋 {}건)",
+                        totalDeleted);
+                return;
             }
-            return notificationRepository.deleteReadBefore(cutoff);
-        });
-        if (deleted == null) {
-            log.warn("[notification-retention] 분산 잠금 세션 상실 또는 배리어 확보 실패 — 읽은 알림 정리를 중단");
-            return;
+            totalDeleted += result.deleted();
+            if (result.selected() < BATCH_SIZE) {
+                break;
+            }
+            // 다른 경로에서 먼저 삭제된 행이 있어도 조회한 마지막 ID부터 계속한다.
+            afterId = result.lastId();
         }
         log.info("[notification-retention] {} 이전에 생성된 읽은 알림 {}건 정리 (read-months={})",
-                cutoff, deleted, readMonths);
+                cutoff, totalDeleted, readMonths);
     }
+
+    private BatchResult deleteNextBatch(LocalDateTime cutoff, Long afterId) {
+        List<Long> ids = notificationRepository.findExpiredReadIds(cutoff, afterId, PageRequest.of(0, BATCH_SIZE));
+        if (ids.isEmpty()) {
+            return new BatchResult(0, 0, null);
+        }
+        return new BatchResult(ids.size(), notificationRepository.deleteExpiredReadByIds(ids, cutoff), ids.getLast());
+    }
+
+    private record BatchResult(int selected, int deleted, Long lastId) {}
 }

@@ -43,6 +43,13 @@ public class UserAbsenceServiceImpl implements UserAbsenceService {
     }
 
     @Override
+    public List<UserAbsenceDto> getAbsences(List<String> userIds) {
+        return userAbsenceRepository.findAllById(userIds).stream()
+                .map(userAbsenceMapper::toDto)
+                .toList();
+    }
+
+    @Override
     public UserAbsenceDto getAbsence(String userId) {
         UserAbsence absence = userAbsenceRepository.findById(userId)
                 .orElse(UserAbsence.builder().userId(userId).userAbsnYn("N").build());

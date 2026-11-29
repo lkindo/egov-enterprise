@@ -3,6 +3,24 @@ import { getAdminBearerToken } from '../utils/admin-token';
 test.describe('사용자와 권한 관리', () => {
     test.describe('Admin System (Core Management)', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
+        test('부재 관리 화면은 현재 페이지의 사용자만 조회한다', async ({ page }) => {
+            const absenceResponse = page.waitForResponse(response => response.request().method() === 'GET'
+                && new URL(response.url()).pathname === '/api/v1/admin/system/user-absences');
+            await page.goto('/admin/user/absences');
+
+            const response = await absenceResponse;
+            expect(response.ok()).toBeTruthy();
+            const requestedIds = new URL(response.url()).searchParams.getAll('userIds');
+            expect(requestedIds.length).toBeGreaterThan(0);
+            expect(requestedIds.length).toBeLessThanOrEqual(10);
+            const body = await response.json() as { data: { userId: string }[] };
+            expect(Array.isArray(body.data)).toBeTruthy();
+            for (const record of body.data) {
+                expect(requestedIds).toContain(record.userId);
+            }
+            await expect(page.getByRole('heading', { name: '부재 상태 관리' })).toBeVisible();
+        });
+
         test.describe('User Management Lifecycle', () => {
             const suffix = Math.random().toString(36).substring(7);
             const testId = `e2e_${suffix}`;
