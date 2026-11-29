@@ -116,7 +116,7 @@ class MigrationPipelineTest {
 
         assertThatThrownBy(() -> loader.load(mapping))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("password", "평문", "${NAME}");
+                .hasMessageContainingAll("password", "평문", "${NAME}");
     }
 
     @Test
@@ -225,9 +225,9 @@ class MigrationPipelineTest {
         assertThatThrownBy(() -> loader.load(mapping))
                 .isInstanceOf(MappingSpec.CodemapFormatException.class)
                 .hasMessageStartingWith("codemap 'user_status': ")
-                .hasMessageContaining("옛 평면 형식", "values", "unmapped: fallback", "unmapped: passthrough")
+                .hasMessageContainingAll("옛 평면 형식", "values", "unmapped: fallback", "unmapped: passthrough")
                 // 문법만 옮기면 오류 없이 값이 바뀌는 두 경로를 같은 문구가 알린다(검토 2026-10-13).
-                .hasMessageContaining("NULL 은 NULL 로 남습니다", "nullAs: fallback",
+                .hasMessageContainingAll("NULL 은 NULL 로 남습니다", "nullAs: fallback",
                         "codemap → transform 에서 transform → codemap");
         assertThatThrownBy(() -> loader.loadContent(flat))
                 .isInstanceOf(MappingSpec.CodemapFormatException.class)

@@ -149,10 +149,10 @@ class PostgresTargetSchemaFingerprinterTest {
 
         assertThatThrownBy(() -> fingerprinter.fingerprint(connection, missingTable))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("target table", "tb_missing");
+                .hasMessageContainingAll("target table", "tb_missing");
         assertThatThrownBy(() -> fingerprinter.fingerprint(connection, missingColumn))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("target column", "missing_column");
+                .hasMessageContainingAll("target column", "missing_column");
     }
 
     @Test

@@ -52,7 +52,7 @@ class MigrationSafetyIntegrationTest {
 
         assertThatThrownBy(() -> executor.execute(spec, MigrationMode.COMMIT))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("orderBy", "LEGACY_NODE");
+                .hasMessageContainingAll("orderBy", "LEGACY_NODE");
         assertThat(count(jdbc(db.target()), "tb_node")).isZero();
     }
 

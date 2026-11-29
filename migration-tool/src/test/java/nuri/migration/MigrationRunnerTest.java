@@ -68,7 +68,7 @@ class MigrationRunnerTest {
     void directCommitCannotBypassApprovedWorkflowArtifacts() {
         assertThatThrownBy(() -> runner.run(args("--mapping=mapping.yml", "--mode=commit")))
                 .isInstanceOf(MigrationExecutionException.class)
-                .hasMessageContaining("discover", "plan", "validate", "load");
+                .hasMessageContainingAll("discover", "plan", "validate", "load");
         verify(loader, never()).load(any());
         verify(executor, never()).execute(any(), any());
     }
@@ -86,7 +86,7 @@ class MigrationRunnerTest {
     void directDryRunCannotBypassAdapterInventoryAndFreezeApprovals() {
         assertThatThrownBy(() -> runner.run(args("--mapping=mapping.yml")))
                 .isInstanceOf(MigrationExecutionException.class)
-                .hasMessageContaining("discover", "plan", "validate", "load");
+                .hasMessageContainingAll("discover", "plan", "validate", "load");
 
         verify(loader, never()).load(any());
         verify(introspector, never()).jdbc(any());
