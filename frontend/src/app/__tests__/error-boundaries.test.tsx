@@ -1,10 +1,42 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import React from 'react';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ErrorBoundary from '../error';
 import GlobalError from '../global-error';
 import AdminError from '../admin/error';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { inProjection } from '@/test-utils/projection';
+
+type RouteErrorProps = { error: Error & { digest?: string }; reset: () => void };
+
+/**
+ * Next 의 세그먼트 오류 경계를 흉내 낸다 — 자식이 던지면 error.tsx 를 그리고, error.tsx 가 받은 reset() 은 경계 상태를 비워
+ * 자식을 다시 마운트한다(Next 의 reset 과 같다). 조회 캐시나 react-query 의 오류 초기화 표지는 건드리지 않는다.
+ */
+class SegmentBoundary extends React.Component<
+  { fallback: React.ComponentType<RouteErrorProps>; children: React.ReactNode },
+  { error: (Error & { digest?: string }) | null }
+> {
+  state: { error: (Error & { digest?: string }) | null } = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  render() {
+    const Fallback = this.props.fallback;
+    if (this.state.error) return <Fallback error={this.state.error} reset={() => this.setState({ error: null })} />;
+    return this.props.children;
+  }
+}
+
+function LoadedScreen({ load }: { load: () => Promise<{ title: string }> }) {
+  // 재시도 지연 없이 첫 실패를 바로 경계로 올린다 — 승격 판정(throwOnError)은 앱 전역 기본값 그대로다.
+  const { data } = useQuery({ queryKey: ['route-error-retry'], queryFn: load, retry: false });
+  return <p>{data ? data.title : '불러오는 중'}</p>;
+}
 
 function renderGlobalError(error: Error & { digest?: string }, reset = vi.fn()) {
   const frame = document.createElement('iframe');
@@ -171,5 +203,43 @@ describe('application error boundaries', () => {
     const landing = screen.getByRole('link', { name: '메인으로' });
     expect(landing).toHaveAttribute('href', '/');
     expect(landing.getAttribute('href')?.startsWith('/admin')).toBe(false);
+  });
+
+  // 첫 조회의 5xx 는 전역 throwOnError 로 경계에 오른다. react-query 의 오류 초기화 표지를 켜지 않고 다시 마운트하면 조회는
+  //   다시 묻지 않고(retryOnMount=false) 캐시의 같은 오류를 곧바로 다시 던진다 — "다시 시도"가 캐시가 지워질 때까지 헛돈다.
+  it.each([
+    ['app/error.tsx', ErrorBoundary, /다시 시도하기/],
+    ['app/admin/error.tsx', AdminError, /^다시 시도$/],
+  ] as const)('%s 의 다시 시도는 경계로 오른 조회를 서버에 다시 묻는다', async (_file, RouteError, retryName) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const load = vi.fn<() => Promise<{ title: string }>>()
+      .mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 500'), { response: { status: 500 } }))
+      .mockResolvedValue({ title: '복구된 화면' });
+
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <SegmentBoundary fallback={RouteError}>
+          <LoadedScreen load={load} />
+        </SegmentBoundary>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: retryName }));
+
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('복구된 화면')).toBeInTheDocument();
+  });
+
+  // 구역 error.tsx 는 두 구현 중 하나를 재수출한다. 새 경계가 제 구현을 두면 같은 초기화를 거쳐야 한다.
+  it('모든 세그먼트 error.tsx 는 조회 오류 초기화를 거치는 구현을 쓴다', () => {
+    const appDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+    const boundaries = readdirSync(appDir, { recursive: true, encoding: 'utf8' })
+      .filter((entry) => entry.split(/[\\/]/).pop() === 'error.tsx');
+    expect(boundaries.length).toBeGreaterThanOrEqual(2);
+    const unreset = boundaries.filter((entry) => {
+      const source = readFileSync(join(appDir, entry), 'utf8');
+      return !/^export \{ default \} from '\.\.\/error';$/m.test(source) && !source.includes('useQueryBoundaryReset(');
+    });
+    expect(unreset).toEqual([]);
   });
 });

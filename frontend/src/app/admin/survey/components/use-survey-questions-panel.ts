@@ -76,7 +76,13 @@ export function useSurveyQuestionsPanel() {
     pending: surveyDeletePendingRef.current || questionPendingRef.current || itemPendingRef.current || deletePendingRef.current || editPendingRef.current,
   }));
 
-  const { data: questions = [], isLoading } = useQuery<SurveyQuestion[]>({
+  const {
+    data: questions = [],
+    isLoading,
+    isError: isQuestionsError,
+    error: questionsError,
+    refetch: refetchQuestions,
+  } = useQuery<SurveyQuestion[]>({
     queryKey: questionsKey,
     queryFn: () => surveyAdminService.getQuestions(srvySn!),
     enabled: srvySn !== null,
@@ -122,6 +128,9 @@ export function useSurveyQuestionsPanel() {
     navigate,
     questions,
     isLoading,
+    isQuestionsError,
+    questionsError,
+    refetchQuestions,
     templateOptions,
     surveyOptions,
     selectedSurvey,

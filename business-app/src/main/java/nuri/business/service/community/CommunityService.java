@@ -302,7 +302,9 @@ public class CommunityService {
 
     @Transactional
     public void joinCommunity(Long cmntySn, String userId) {
+        // 정식 등록(REGC01)이 아닌 커뮤니티는 사용자 상세(getActiveCommunity)처럼 없는 것으로 답한다 — 번호만 알면 신청이 되던 길을 닫는다.
         Community community = communityRepository.findById(Objects.requireNonNull(cmntySn))
+                .filter(found -> "REGC01".equals(found.getRegSeCd()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
 
         // [W1-F3] 아래 둘은 '미존재'가 아니라 '상태 위반'이라 404 가 아닌 409 다.

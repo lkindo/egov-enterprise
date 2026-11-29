@@ -675,6 +675,29 @@ describe('BoardMakerWizard validation', () => {
     expect(getBoardMasterList).not.toHaveBeenCalled();
   });
 
+  // 1단계에는 제출 단추가 없고 한 줄 입력이 이름 칸 하나라, 이름 칸에서 Enter 를 누르면 브라우저가 폼을 제출한다(암묵 제출).
+  //   jsdom 은 암묵 제출을 흉내 내지 않으므로 폼 submit 으로 같은 경로를 탄다.
+  it('마지막 단계 전의 폼 제출은 게시판을 만들지 않고 지금 단계를 검증해 다음 단계로 간다', async () => {
+    createBoardMaster.mockResolvedValue(BOARD_ID);
+    render(<BoardMakerWizard />);
+    const title = screen.getByRole('textbox', { name: '게시판 명칭' });
+    const form = title.closest('form')!;
+
+    fireEvent.submit(form);
+    expect(await screen.findByText('게시판 명칭을 2자 이상 입력해 주세요.')).toBeInTheDocument();
+    expect(currentStepTitle()).toBe('용도·기본정보');
+
+    fireEvent.change(title, { target: { value: '사내 소식' } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(currentStepTitle()).not.toBe('용도·기본정보'));
+    expect(createBoardMaster).not.toHaveBeenCalled();
+    expect(currentStepTitle()).toBe('화면·기능');
+
+    fireEvent.submit(form);
+    await screen.findByRole('heading', { name: '최종 확인' });
+    expect(createBoardMaster).not.toHaveBeenCalled();
+  });
+
   it('same-tick의 최종 제출을 한 번만 전송하고 버튼을 잠근다', async () => {
     let resolveBoard: (id: string) => void = () => undefined;
     createBoardMaster.mockReturnValueOnce(new Promise<string>((resolve) => { resolveBoard = resolve; }));

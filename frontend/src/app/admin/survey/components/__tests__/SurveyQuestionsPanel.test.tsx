@@ -560,6 +560,80 @@ describe('SurveyQuestionsPanel', () => {
     expect(screen.getByRole('button', { name: '예 항목 삭제' })).toBeEnabled();
   });
 
+  // 문항·항목 삭제는 되돌릴 수 없다 — 설문지 삭제와 같은 확인창이 대상과 범위를 말하고, 거절하면 잠금만 풀고 보내지 않는다.
+  it('문항 삭제는 대상 이름과 되돌릴 수 없다는 범위를 확인창으로 묻고, 거절하면 보내지 않는다', async () => {
+    mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM] as never);
+    mocked.deleteQuestion.mockResolvedValue(undefined);
+    confirmMock.mockResolvedValue(false);
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+
+    await user.click(await screen.findByRole('button', { name: '만족하십니까 문항 삭제' }));
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    const options = confirmMock.mock.calls[0]![0];
+    expect(options).toMatchObject({ title: '문항 삭제', confirmText: '삭제', variant: 'destructive' });
+    expect(String(options.message)).toContain("'만족하십니까' 문항");
+    expect(String(options.message)).toContain('선택 항목도 함께 사라지며 되돌릴 수 없습니다');
+    expect(mocked.deleteQuestion).not.toHaveBeenCalled();
+
+    // 거절은 잠금을 풀어 다시 누를 수 있다.
+    confirmMock.mockResolvedValue(true);
+    await user.click(screen.getByRole('button', { name: '만족하십니까 문항 삭제' }));
+    await waitFor(() => expect(mocked.deleteQuestion).toHaveBeenCalledWith(201, 301));
+    expect(confirmMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('선택 항목 삭제도 대상 이름과 함께 확인창으로 묻고, 거절하면 보내지 않는다', async () => {
+    mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM] as never);
+    mocked.deleteItem.mockResolvedValue(undefined);
+    confirmMock.mockResolvedValue(false);
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+
+    await user.click(await screen.findByRole('button', { name: '예 항목 삭제' }));
+    await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    const options = confirmMock.mock.calls[0]![0];
+    expect(options).toMatchObject({ title: '선택 항목 삭제', confirmText: '삭제', variant: 'destructive' });
+    expect(String(options.message)).toContain("'만족하십니까' 문항의 '예' 항목");
+    expect(String(options.message)).toContain('되돌릴 수 없습니다');
+    expect(mocked.deleteItem).not.toHaveBeenCalled();
+
+    confirmMock.mockResolvedValue(true);
+    await user.click(screen.getByRole('button', { name: '예 항목 삭제' }));
+    await waitFor(() => expect(mocked.deleteItem).toHaveBeenCalledWith(401));
+  });
+
+  // 조회 실패를 빈 목록으로 보이면 문항이 사라진 것처럼 읽힌다 — 실패를 알리고 다시 조회할 길을 준다.
+  it('문항 조회가 실패하면 빈 목록 문구 대신 오류와 다시 시도를 보이고, 다시 시도하면 다시 조회한다', async () => {
+    mocked.getQuestions
+      .mockRejectedValueOnce(new Error('문항 목록 조회 실패'))
+      .mockResolvedValue([QUESTION_WITH_ITEM] as never);
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+
+    const failure = await screen.findByTestId('error-state-display');
+    expect(failure).toHaveAttribute('role', 'alert');
+    expect(screen.queryByText('등록된 문항이 없습니다.')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('새 문항 내용')).not.toBeInTheDocument();
+
+    await user.click(within(failure).getByRole('button', { name: /다시 시도/ }));
+    expect(await screen.findByText('만족하십니까')).toBeInTheDocument();
+    expect(mocked.getQuestions).toHaveBeenCalledTimes(2);
+  });
+
+  it('문항을 불러오는 동안 상태 알림으로 알린다', async () => {
+    mocked.getQuestions.mockReturnValue(new Promise(() => undefined));
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+
+    const loading = await screen.findByText('문항을 불러오는 중입니다.');
+    expect(loading.closest('[role="status"]')).not.toBeNull();
+  });
+
   it('문항 추가 시 선택한 설문 ID 가 전달된다', async () => {
     const user = userEvent.setup();
     mocked.createQuestion.mockResolvedValue(undefined);

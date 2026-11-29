@@ -85,7 +85,7 @@ public class PaginationRequestFilter extends OncePerRequestFilter {
 
         for (String retired : RETIRED) {
             if (original.containsKey(retired)) {
-                reject(response, retired, retired + " 는 받지 않습니다. 페이지는 page(1부터), 건수는 size(1~" + MAX_SIZE + ")로 보내십시오.");
+                reject(response, retired, retired + " 는 받지 않습니다. 페이지는 page(1부터), 건수는 size(1~" + MAX_SIZE + ")로 보내 주세요.");
                 return;
             }
         }
@@ -97,7 +97,7 @@ public class PaginationRequestFilter extends OncePerRequestFilter {
             }
             if (original.containsKey(alias.getValue())) {
                 reject(response, alias.getKey(), alias.getKey() + " 와 " + alias.getValue() + " 를 함께 보낼 수 없습니다. "
-                        + alias.getValue() + " 하나만 보내십시오.");
+                        + alias.getValue() + " 하나만 보내 주세요.");
                 return;
             }
             if (rewritten == null) {

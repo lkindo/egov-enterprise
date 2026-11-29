@@ -121,7 +121,7 @@ describe('HelpClient 도움말·온라인 매뉴얼 열람', () => {
     expect(screen.queryByText('아직 등록된 도움말이 없습니다.')).toBeNull();
 
     fail = false;
-    await user.click(screen.getByRole('button', { name: '데이터 다시 불러오기' }));
+    await user.click(screen.getByRole('button', { name: '다시 시도 데이터 불러오기' }));
     expect(await screen.findByText('도움말을 불러오는 중…')).toHaveAttribute('role', 'status');
     expect(screen.queryByText('아직 등록된 도움말이 없습니다.')).toBeNull();
     release();

@@ -654,7 +654,18 @@ export function BoardMakerWizard() {
      이미 사용자에게 알리므로 콘솔 출력은 정보 가치가 없다. 게다가 E2E 의 콘솔 오류 가드가 이를
      금지 로그로 잡아 테스트를 실패시켰다(Validation Edge Case: Creation Failure with Empty Name).
      진단이 필요하면 개발 모드 조건부로 출력할 것. */}
-        <form onSubmit={(event) => { void handleSubmit(onSubmit)(event); }} noValidate>
+        <form
+          onSubmit={(event) => {
+            // 마지막 단계 전의 제출(이름 칸 Enter 의 암묵 제출 등)은 만들지 않고 '다음 단계로'와 같게 다룬다 — 2·3단계 확인을 건너뛰지 않게.
+            if (currentStep < STEPS.length) {
+              event.preventDefault();
+              if (!submittingRef.current) void handleNextStep();
+              return;
+            }
+            void handleSubmit(onSubmit)(event);
+          }}
+          noValidate
+        >
           <FormErrorSummary
             errors={errors}
             labels={BOARD_MAKER_FORM_LABELS}

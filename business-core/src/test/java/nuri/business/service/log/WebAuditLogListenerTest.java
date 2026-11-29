@@ -61,6 +61,22 @@ class WebAuditLogListenerTest {
     }
 
     @Test
+    @DisplayName("열 길이(1000자)를 넘는 요청 주소는 잘라 저장한다 — 그대로 넣으면 INSERT 가 실패해 그 요청 기록이 빠진다")
+    void overlongUrlIsTruncatedToColumnLength() {
+        WebLogRepository repository = mock(WebLogRepository.class);
+        WebAuditLogListener listener = listener(repository, new SimpleMeterRegistry());
+        String longUrl = "/api/v1/things?q=" + "a".repeat(1200);
+        AuditEvent event = new AuditEvent(longUrl, "GET", 200, "webmaster", "USRCNFRM_0001", "10.0.0.1", 12L,
+                LocalDateTime.of(2026, 8, 4, 12, 0), "ThingApiController", "listThings");
+
+        listener.onAuditEvent(event);
+
+        ArgumentCaptor<WebLog> logCaptor = ArgumentCaptor.forClass(WebLog.class);
+        verify(repository).save(logCaptor.capture());
+        assertThat(logCaptor.getValue().getUrl()).hasSize(WebAuditLogListener.URL_MAX).isEqualTo(longUrl.substring(0, 1000));
+    }
+
+    @Test
     @DisplayName("🚨 영속화 실패는 요청 처리로 전파되지 않는다 — 비파괴 원칙")
     void persistFailureIsNotPropagated() {
         WebLogRepository repository = mock(WebLogRepository.class);

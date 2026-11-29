@@ -312,7 +312,7 @@ describe('통계 허브 공통 탭', () => {
       expect(screen.queryByRole('heading', { name: '일자별 성공 로그인 건수 추이' })).not.toBeInTheDocument();
 
       api.getRaw.mockClear();
-      fireEvent.click(within(alert).getByRole('button', { name: '데이터 다시 불러오기' }));
+      fireEvent.click(within(alert).getByRole('button', { name: '다시 시도 데이터 불러오기' }));
 
       await waitFor(() => expect(tableRows()).toEqual([['2026-10-01', '8']]));
       expect(requestedUrls()).toEqual([URL.connect]);

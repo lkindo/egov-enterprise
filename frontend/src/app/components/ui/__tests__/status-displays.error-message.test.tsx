@@ -1,6 +1,22 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { ErrorStateDisplay } from '../status-displays';
+
+// 음성 입력 사용자는 보이는 글자로 단추를 부른다 — 접근 이름이 보이는 글자로 시작해야 한다(WCAG 2.5.3).
+describe('ErrorStateDisplay 다시 시도 단추', () => {
+  it('접근 이름이 보이는 글자 "다시 시도"로 시작하고, 누르면 onRetry 를 부른다', () => {
+    const onRetry = vi.fn();
+    render(<ErrorStateDisplay error={new Error('실패')} onRetry={onRetry} />);
+
+    const retry = screen.getByTestId('error-state-retry');
+    expect(retry).not.toHaveAttribute('aria-label');
+    expect(retry).toHaveAccessibleName('다시 시도 데이터 불러오기');
+    expect(screen.getByRole('button', { name: '다시 시도 데이터 불러오기' })).toBe(retry);
+
+    fireEvent.click(retry);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});
 
 /**
  * 오류 상태의 상세 문구에는 사용자에게 보여 줄 문장만 싣는다.

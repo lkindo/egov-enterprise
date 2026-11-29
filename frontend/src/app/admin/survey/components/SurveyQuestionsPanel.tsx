@@ -14,6 +14,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Check, Loader2, Pencil, Plus, Trash2, X, ListChecks, MessageSquareText } from 'lucide-react';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { FormErrorSummary } from '@/components/ui/form';
+import { ErrorStateDisplay } from '@/app/components/ui/status-displays';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { SurveyCopyDialog } from './SurveyCopyDialog';
 import { SurveySelectionBar } from './SurveySelectionBar';
@@ -53,6 +54,7 @@ import {
  */
 
 type Mutation<TVariables> = { mutate: (variables: TVariables) => void; isPending: boolean };
+type DeleteConfirmation = { title: string; message: string };
 type QuestionCreateValidation = ReturnType<typeof useManualFormValidation<typeof surveyQuestionCreateSchema>>;
 type ItemCreateValidation = ReturnType<typeof useManualFormValidation<typeof surveyItemCreateSchema>>;
 
@@ -110,6 +112,9 @@ export default function SurveyQuestionsPanel() {
     navigate,
     questions,
     isLoading,
+    isQuestionsError,
+    questionsError,
+    refetchQuestions,
     templateOptions,
     surveyOptions,
     selectedSurvey,
@@ -253,9 +258,12 @@ export default function SurveyQuestionsPanel() {
     },
   });
 
-  const beginDelete = (target: string, remove: () => void) => {
+  // 확인창을 여는 동안에도 잠금을 쥔다 — 같은 순간의 두 번째 클릭이 확인창을 하나 더 열지 않게. 거절하면 잠금만 푼다.
+  const beginDelete = async (target: string, confirmation: DeleteConfirmation, remove: () => void) => {
     if (deletePendingRef.current || questionPendingRef.current || itemPendingRef.current) return;
     deletePendingRef.current = true;
+    const ok = await confirm({ ...confirmation, confirmText: '삭제', variant: 'destructive' });
+    if (!ok) { deletePendingRef.current = false; return; }
     setDeletingTarget(target);
     setError(null);
     remove();
@@ -356,9 +364,13 @@ export default function SurveyQuestionsPanel() {
           <p className="text-muted-foreground">설문을 선택하면 문항과 선택 항목을 관리할 수 있습니다.</p>
         </div>
       ) : isLoading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        <div role="status" className="flex justify-center py-16">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden="true" />
+          <span className="sr-only">문항을 불러오는 중입니다.</span>
         </div>
+      ) : isQuestionsError ? (
+        // 실패를 빈 목록처럼 보이지 않는다. 목록을 모르는 채로 문항을 더하면 순번을 잘못 매기므로 추가 폼도 두지 않는다.
+        <ErrorStateDisplay error={questionsError} onRetry={() => { void refetchQuestions(); }} />
       ) : (
         <>
           {canCreateSurvey && (
@@ -866,7 +878,7 @@ function SurveyQuestionCard({
   removeQuestion: Mutation<{ srvySn: number; srvyQstnSn: number }>;
   removeItem: Mutation<number>;
   deletingTarget: string | null;
-  beginDelete: (target: string, remove: () => void) => void;
+  beginDelete: (target: string, confirmation: DeleteConfirmation, remove: () => void) => Promise<void>;
   newItemFor: number | null;
   setNewItemFor: (value: number | null) => void;
   newItemText: string;
@@ -966,10 +978,14 @@ function SurveyQuestionCard({
                       aria-busy={deletingTarget === `question-${q.srvyQstnSn}`}
                       disabled={deletingTarget !== null || addQuestion.isPending || addItem.isPending}
                       className="text-destructive-emphasis hover:bg-destructive/10 shrink-0"
-                      onClick={() => beginDelete(
+                      onClick={() => { void beginDelete(
                         `question-${q.srvyQstnSn}`,
+                        {
+                          title: '문항 삭제',
+                          message: `'${q.qstnCn ?? q.srvyQstnSn}' 문항을 삭제하시겠습니까? 이 문항의 선택 항목도 함께 사라지며 되돌릴 수 없습니다.`,
+                        },
                         () => removeQuestion.mutate({ srvySn, srvyQstnSn: q.srvyQstnSn }),
-                      )}
+                      ); }}
                     >
                       {deletingTarget === `question-${q.srvyQstnSn}`
                         ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -1086,10 +1102,14 @@ function SurveyQuestionCard({
                               aria-busy={deletingTarget === `item-${item.srvyArtclSn}`}
                               disabled={deletingTarget !== null || addQuestion.isPending || addItem.isPending}
                               className="h-7 w-7 text-destructive-emphasis hover:bg-destructive/10"
-                              onClick={() => beginDelete(
+                              onClick={() => { void beginDelete(
                                 `item-${item.srvyArtclSn}`,
+                                {
+                                  title: '선택 항목 삭제',
+                                  message: `'${q.qstnCn ?? q.srvyQstnSn}' 문항의 '${item.artclCn ?? item.srvyArtclSn}' 항목을 삭제하시겠습니까? 삭제하면 되돌릴 수 없습니다.`,
+                                },
                                 () => removeItem.mutate(item.srvyArtclSn),
-                              )}
+                              ); }}
                             >
                               {deletingTarget === `item-${item.srvyArtclSn}`
                                 ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />

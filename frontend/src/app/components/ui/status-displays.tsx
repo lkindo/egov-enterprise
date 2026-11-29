@@ -58,7 +58,6 @@ export function ErrorStateDisplay({
           type="button"
           variant="outline"
           size="sm"
-          aria-label="데이터 다시 불러오기"
           data-testid="error-state-retry"
           className="rounded-md text-xs px-4 hover:bg-surface-inverse hover:text-surface-inverse-foreground transition-colors group"
           onClick={() => {
@@ -73,6 +72,8 @@ export function ErrorStateDisplay({
         >
           <RefreshCw size={14} className="mr-2 group-hover:rotate-180 transition-transform duration-700" aria-hidden="true" />
           다시 시도
+          {/* 접근 이름은 보이는 글자로 시작하고 무엇을 다시 하는지 낱말로 잇는다(WCAG 2.5.3) — "다시 시도 데이터 불러오기". */}
+          {' '}<span className="sr-only">데이터 불러오기</span>
         </Button>
       </div>
     </div>

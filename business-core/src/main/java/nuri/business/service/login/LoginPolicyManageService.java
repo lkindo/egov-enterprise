@@ -405,7 +405,7 @@ public class LoginPolicyManageService {
                     //   으로 오해하면 관리자에게 문의하지 않아 파손이 방치된다.
                     log.warn(">>> [LoginPolicy] 접속시간 정책 형식 오류로 접속을 차단한다.");
                     throw new BusinessException(
-                            "접속 시간 정책이 올바르지 않습니다. 관리자에게 문의하십시오.",
+                            "접속 시간 정책이 올바르지 않습니다. 관리자에게 문의해 주세요.",
                             CommonErrorCode.LOGIN_POLICY_TIME_RESTRICTED);
                 }
             }

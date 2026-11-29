@@ -115,7 +115,7 @@ describe('MenuByAuthorityClient behavior', () => {
     expect(await screen.findByText(/MENU_READ 권한이 필요합니다/)).toBeInTheDocument();
     expect(screen.queryByText('할당된 메뉴 없음')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '데이터 다시 불러오기' }));
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도 데이터 불러오기' }));
 
     expect(await screen.findByText('게시판')).toBeInTheDocument();
   });

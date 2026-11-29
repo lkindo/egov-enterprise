@@ -455,7 +455,7 @@ describe('StandardDataTable', () => {
 
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(screen.getAllByText('network down')).toHaveLength(1);
-    await user.click(screen.getAllByRole('button', { name: '데이터 다시 불러오기' })[0]!);
+    await user.click(screen.getAllByRole('button', { name: '다시 시도 데이터 불러오기' })[0]!);
     expect(onRetry).toHaveBeenCalledOnce();
 
     rerender(

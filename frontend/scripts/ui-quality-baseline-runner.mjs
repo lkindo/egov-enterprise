@@ -1745,7 +1745,7 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
       preparation.armInjectedFailure?.();
       await search.fill('UI_BASELINE_FAILURE_PROBE');
       await search.press('Enter');
-      const retry = page.getByRole('button', { name: '데이터 다시 불러오기', exact: true }).first();
+      const retry = page.getByRole('button', { name: '다시 시도 데이터 불러오기', exact: true }).first();
       const errorVisible = await visibleWithin(retry, 20_000);
       const valuePreserved = await search.inputValue().then((value) => value.length > 0).catch(() => false);
       preparation.releaseInjectedFailure?.();

@@ -279,7 +279,7 @@ performance 실패 artifact에는 raw exception, message, URL, response payload�
 3. 0건 조건을 주고 filter를 해제해 복구한다.
 4. 다음 반복에서는 log query 하나에 5xx를 주입하고 error와 0건이 구분되는지 확인한다.
 5. scoped retry 뒤 기존 page·filter·focus가 보존되는지 확인한다.
-6. 자동 runner는 visible text fallback이나 broad regex가 아니라 사용자에게 노출된 accessible name `데이터 다시 불러오기`를 exact role locator로 사용한다.
+6. 자동 runner는 visible text fallback이나 broad regex가 아니라 사용자에게 노출된 accessible name `다시 시도 데이터 불러오기`(보이는 글자 뒤에 sr-only 문맥)를 exact role locator로 사용한다.
 
 #### User management hub
 
