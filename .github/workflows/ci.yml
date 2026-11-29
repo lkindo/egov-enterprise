@@ -1101,8 +1101,12 @@ jobs:
       - name: Install source frontend tools for contract projection
         run: pnpm install --frozen-lockfile
         working-directory: frontend
+      - name: Install Chromium for the core runtime scenario
+        if: matrix.profile == 'core' && matrix.layout == 'multi-module'
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: frontend
       - name: Generate and verify reusable profile
-        run: node scripts/verify-reusable-base.mjs --profile ${{ matrix.profile }} --layout ${{ matrix.layout }}
+        run: node scripts/verify-reusable-base.mjs --profile ${{ matrix.profile }} --layout ${{ matrix.layout }} ${{ matrix.profile == 'core' && matrix.layout == 'multi-module' && '--runtime core' || '' }}
       - name: Retain reusable profile verification
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -1153,6 +1157,13 @@ jobs:
         working-directory: frontend
       - name: Generate and verify custom composition
         run: node scripts/verify-project-composer.mjs --layout ${{ matrix.layout }}
+      - name: Install Chromium for the custom runtime scenario
+        if: matrix.layout == 'single-module'
+        run: pnpm exec playwright install --with-deps chromium
+        working-directory: frontend
+      - name: Generate and run the approval and survey composition
+        if: matrix.layout == 'single-module'
+        run: node scripts/verify-project-composer.mjs --layout single-module --runtime approval-survey
       - name: Retain custom composition verification
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2

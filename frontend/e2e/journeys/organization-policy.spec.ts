@@ -16,7 +16,7 @@ test.describe('Ops Governance', () => {
             await opsPage.verifyPolicyTab();
         });
     });
-    test('새 정책을 화면에서 등록하고 다시 열어 업무 키와 내용을 확인한다', async ({ adminPage, adminRequest, userRequest }) => {
+    test('새 정책을 화면에서 등록하고 다시 열어 업무 키와 내용을 확인한다', async ({ adminPage, adminRequest, userPage, userRequest }) => {
         const code = `E2E${randomUUID().replaceAll('-', '').slice(0, 9).toUpperCase()}`;
         const title = `E2E policy ${code}`;
         const content = `Policy created through the browser ${code}`;
@@ -81,12 +81,30 @@ test.describe('Ops Governance', () => {
         await expect(adminPage.getByRole('button', { name: `${updatedTitle} 정책 수정`, exact: true })).toHaveCount(0);
         await adminPage.reload();
         await expect(adminPage.getByRole('button', { name: `${refreshedTitle} 정책 수정`, exact: true })).toBeVisible();
+        const detail = adminPage.getByRole('button', { name: `${refreshedTitle} 정책 상세`, exact: true });
+        await detail.press('Enter');
+        await expect(dialog.getByText(updatedContent)).toBeVisible();
+        await adminPage.keyboard.press('Escape');
+        await expect(dialog).toBeHidden();
+        await expect(detail).toBeFocused();
+
         const userReadable = await userRequest.get(`/api/v1/policies/${code.toLowerCase()}`);
         expect(userReadable.status()).toBe(200);
         const publicData = (await userReadable.json()).data;
         expect(publicData).toMatchObject({ plcyTypeCd: code, plcyTtl: refreshedTitle });
         expect(publicData).not.toHaveProperty('version');
         expect(publicData).not.toHaveProperty('lastMdfrId');
+
+        await userPage.goto('/help');
+        const policyLinks = userPage.getByRole('navigation', { name: '이용 정책' });
+        await policyLinks.getByRole('link', { name: '개인정보 처리 방침' }).click();
+        await expect(userPage).toHaveURL(/\/help\/policies\/PRIVACY$/);
+        const userMain = userPage.locator('main#main-content').filter({ visible: true });
+        await expect(userMain.getByRole('heading', { level: 1 })).toBeVisible();
+
+        await userPage.goto(`/help/policies/${code.toLowerCase()}`);
+        await expect(userMain.getByRole('heading', { name: refreshedTitle, exact: true })).toBeVisible();
+        await expect(userMain.getByText(updatedContent, { exact: true })).toBeVisible();
         expect((await userRequest.get(`/api/v1/policies/NOSUCH_${code.slice(0, 5)}`)).status()).toBe(404);
     });
 });

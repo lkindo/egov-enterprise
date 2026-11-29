@@ -352,6 +352,14 @@ export default function HelpClient() {
         </div>
       }
     >
+      <nav aria-label="이용 정책" className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <Button asChild variant="link" size="sm" className="px-0">
+          <Link href="/help/policies/PRIVACY">개인정보 처리 방침</Link>
+        </Button>
+        <Button asChild variant="link" size="sm" className="px-0">
+          <Link href="/help/policies/COPYRIGHT">저작권 정책</Link>
+        </Button>
+      </nav>
       <TabPanel id={HELP_TABPANEL_ID} aria-labelledby={helpTabId(tab)} className="space-y-6">
         <AnimatePresence mode="wait">
           {tab === 'guide' || tab === 'manual' ? (

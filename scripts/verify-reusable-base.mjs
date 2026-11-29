@@ -10,6 +10,7 @@ import { normalizeBackendLayout } from './reusable-layout.mjs';
 import { projectionLedgerCoverageErrors } from './reusable-projection-ledger.mjs';
 import { isCopyableSourceFile, trackedAndUntrackedFiles } from './reusable-source-tree.mjs';
 import { ensureQueued } from './heavy-run-queue.mjs';
+import { verifyReusableRuntime } from './reusable-runtime-scenarios.mjs';
 
 /** 생성 직후 원본 쪽에서 원장이 생성기가 지운 파일을 빠짐없이 적었는지 본다(Phase 2 D6). */
 export function assertProjectionLedgerCoverage(root, output) {
@@ -29,21 +30,29 @@ export function parseBaseVerificationArgs(argv) {
   const seen = new Set();
   for (let index = 0; index < argv.length; index += 2) {
     const option = argv[index];
-    if (!['--profile', '--layout'].includes(option) || !argv[index + 1] || seen.has(option)) {
-      throw new Error(`usage: --profile ${presetIds().join('|')} [--layout multi-module|single-module]`);
+    if (!['--profile', '--layout', '--runtime'].includes(option) || !argv[index + 1] || seen.has(option)) {
+      throw new Error(`usage: --profile ${presetIds().join('|')} [--layout multi-module|single-module] [--runtime core]`);
     }
     seen.add(option);
     options[option.slice(2)] = argv[index + 1];
   }
   assertPresetProfile(options.profile);
   normalizeBackendLayout(options.layout);
+  assertRuntimeScope(options);
   return options;
 }
 
-export async function verifyReusableBase({ root, profile, layout = 'multi-module', run = runCommand, verify = verifyReusableArtifact,
+function assertRuntimeScope({ profile, layout, runtime }) {
+  if (runtime !== undefined && (runtime !== 'core' || profile !== 'core' || layout !== 'multi-module')) {
+    throw new Error('runtime core requires the core/multi-module PostgreSQL profile');
+  }
+}
+
+export async function verifyReusableBase({ root, profile, layout = 'multi-module', runtime, run = runCommand, verify = verifyReusableArtifact,
   checkLedger = assertProjectionLedgerCoverage } = {}) {
   assertPresetProfile(profile);
   normalizeBackendLayout(layout);
+  assertRuntimeScope({ profile, layout, runtime });
   root = resolve(root);
   const token = randomBytes(8).toString('hex');
   const name = `egov-profile-verify-${token}`;
@@ -53,6 +62,7 @@ export async function verifyReusableBase({ root, profile, layout = 'multi-module
   const database = resolve(root, `build/reusable-base/verified-${profile}-${token}-db`);
   const docker = (args, options = {}) => run('docker', args, { root, capture: true, ...options });
   let container;
+  let report;
   try {
     // No ports and no persistent/shared volumes. Password goes through the child environment only.
     container = docker(['run', '--detach', '--name', name, '--label', `${label}=${token}`,
@@ -79,11 +89,7 @@ export async function verifyReusableBase({ root, profile, layout = 'multi-module
     if (process.platform !== 'win32') chmodSync(resolve(output, 'gradlew'), 0o755);
     run('npm', ['ci', '--ignore-scripts'], { root: output });
     run('pnpm', ['-C', 'frontend', 'install', '--frozen-lockfile'], { root: output });
-    const report = verify({ root: output });
-    const reports = resolve(root, 'build/reports/reusable-base');
-    mkdirSync(reports, { recursive: true });
-    writeFileSync(resolve(reports, `${reportName}.json`), `${JSON.stringify({ ...report, layout, artifact: output }, null, 2)}\n`);
-    return report;
+    report = verify({ root: output });
   } finally {
     if (container && /^[a-f0-9]{64}$/.test(container)) {
       const owned = docker(['inspect', '--format', `{{ index .Config.Labels "${label}" }}`, container]).trim();
@@ -91,6 +97,17 @@ export async function verifyReusableBase({ root, profile, layout = 'multi-module
       docker(['rm', '--force', container]);
     }
   }
+  const reports = resolve(root, 'build/reports/reusable-base');
+  mkdirSync(reports, { recursive: true });
+  const save = runtimeVerification => writeFileSync(resolve(reports, `${reportName}.json`), `${JSON.stringify({ ...report,
+    layout, artifact: output, runtimeVerification, ...(runtimeVerification?.result === 'passed' ? { runtimeScenariosExecuted: true } : {}) }, null, 2)}\n`);
+  try {
+    save(runtime ? verifyReusableRuntime({ artifact: output, mode: runtime, run }) : undefined);
+  } catch (error) {
+    if (runtime) save({ scenario: runtime, result: 'failed' });
+    throw error;
+  }
+  return report;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

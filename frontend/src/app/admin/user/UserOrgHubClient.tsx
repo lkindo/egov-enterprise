@@ -746,7 +746,7 @@ export default function UserOrgHubClient({
     if (userPage !== 1) goToPage(1);
   };
 
-  const { isAbsencesLoading, isAbsencesError, absencesError, refetchAbsences, absenceOf, delegationOf } = useUserOrgAbsences(activeTab === 'ABSENCES');
+  const { isAbsencesLoading, isAbsencesError, absencesError, refetchAbsences, absenceOf, delegationOf } = useUserOrgAbsences(activeTab === 'ABSENCES', users);
   const [delegationTarget, setDelegationTarget] = useState<UserManage | null>(null);
 
   /**
@@ -993,7 +993,7 @@ export default function UserOrgHubClient({
               <AbsenceStatusNotice
                 isError={isAbsencesError}
                 error={absencesError}
-                isLoading={isAbsencesLoading}
+                isLoading={isUsersLoading || isAbsencesLoading}
                 absentCount={users.filter((user) => absenceOf(user) === ABSENT).length}
                 onRetry={() => { void refetchAbsences(); }}
               />

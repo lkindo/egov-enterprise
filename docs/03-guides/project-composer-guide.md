@@ -131,6 +131,15 @@ node scripts/verify-project-composer.mjs --layout single-module
 
 멀티모듈은 mail+schedule, 단일모듈은 board+survey를 검증한다. 생성 프로젝트의 `build/reports/reusable-base/full.json`과 `project-generation-report.json`에서 실제 `passed` 여부, 원본 commit·profile·layout을 확인한다. 실행하지 않은 조합이나 기관 업무 흐름은 이 보고서로 통과한 것으로 간주하지 않는다.
 
+Required CI의 생성 검증은 main의 PostgreSQL `core/multi-module` 행과 직접 선택 검증이 선택된 `single-module` 행에 실행 시험을 추가한다. 후자의 실행 시험 구성은 `informalsanction+survey`이며 기존 `board+survey` 기술 검증은 함께 실행한다. 실행 시험은 자체 일회용 PostgreSQL에서 생성물의 API와 프런트엔드를 기동하고, 관리자 로그인과 코드 등록·재조회(core) 또는 결재·설문 저장과 재조회(직접 선택)를 확인한다. 두 구성 모두 제외된 메일 화면과 API가 인증 세션에서 403 또는 404를 내야 한다. 생성 프로젝트의 `build/reports/reusable-base/runtime.json`에는 원본 커밋, 구성 해시, 실행 범위 및 실제 통과한 시험을 기록한다. 누락된 시험·보고서, 예기치 않은 결과 또는 건너뛴 시험이 있으면 해당 CI 잡은 실패한다.
+
+같은 대표 범위를 로컬에서 실행하려면 Chromium을 설치한 뒤 아래 명령을 쓴다. 두 명령은 별도 생성 작업이며 SOP에 따라 한 번에 하나씩 실행한다.
+
+```bash
+node scripts/verify-reusable-base.mjs --profile core --layout multi-module --runtime core
+node scripts/verify-project-composer.mjs --layout single-module --runtime approval-survey
+```
+
 기관의 실제 DB 연결, 메일·문자 공급자, 비밀, 로그인 후 실제 업무 흐름과 운영 승인은 도입 환경에서 설정·검증한다. 생성기의 기술 검증은 해당 기관의 실행·운영 승인으로 승계되지 않는다.
 
 ## 메뉴 미리보기 자료 갱신

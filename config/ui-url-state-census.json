@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "3911732883d6e77c77b0f5190a16938d1e84ea6dafc5820d7e63301cc465e664"
+    "inventoryHash": "31a2d489ca369b957717cd36957256e8ba60d208a809924b6fa1cfdc108538b1"
   },
   "summary": {
-    "records": 478,
-    "syntaxOccurrences": 581,
-    "ambiguousRecords": 429,
-    "unverifiedRecords": 478,
+    "records": 480,
+    "syntaxOccurrences": 583,
+    "ambiguousRecords": 431,
+    "unverifiedRecords": 480,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -44,7 +44,7 @@
       "config-redirect": 12,
       "dynamic-segment": 13,
       "form-producer": 65,
-      "navigation-producer": 232,
+      "navigation-producer": 234,
       "page-redirect": 18,
       "query-builder": 25,
       "query-consumer": 58,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 472,
+      "navigation": 474,
       "request-telemetry": 6
     }
   },
@@ -16086,6 +16086,82 @@
       "resolutionStatus": "ambiguous",
       "canonical": {
         "routeCandidate": "/admin/help/qna",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/HelpClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-4486CCD29F3F61",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/help/HelpClient.tsx",
+      "producerFile": "frontend/src/app/help/HelpClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/help",
+      "targetCandidate": "/help/policies/COPYRIGHT",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/help/policies/COPYRIGHT",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/help/HelpClient.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-766093434F469E",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/help/HelpClient.tsx",
+      "producerFile": "frontend/src/app/help/HelpClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/help",
+      "targetCandidate": "/help/policies/PRIVACY",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/help/policies/PRIVACY",
         "status": "unverified"
       },
       "authorizationBoundary": {

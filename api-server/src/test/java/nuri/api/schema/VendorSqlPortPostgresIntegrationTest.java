@@ -29,9 +29,11 @@ import com.zaxxer.hikari.HikariDataSource;
 import nuri.business.domain.log.LoginLogRepository;
 import nuri.business.domain.log.UserLogRepository;
 import nuri.business.domain.menu.MenuRepository;
+import nuri.business.domain.notification.NotificationRepository;
 import nuri.business.domain.system.job.DurableJob;
 import nuri.business.domain.system.job.DurableJobRepository;
 import nuri.business.domain.user.repository.DeptManageRepository;
+import nuri.business.service.notification.NotificationRetentionScheduler;
 import nuri.business.service.system.job.DurableWorkMetrics;
 import nuri.foundation.core.job.DurableWork;
 import nuri.foundation.core.job.DurableWorkPort;
@@ -51,6 +53,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import nuri.foundation.core.util.ServiceTime;
@@ -96,6 +99,7 @@ class VendorSqlPortPostgresIntegrationTest {
     @Autowired private DeptManageRepository departments;
     @Autowired private LoginLogRepository logins;
     @Autowired private UserLogRepository userLogs;
+    @Autowired private NotificationRepository notifications;
     @Autowired private DurableJobRepository jobs;
     @Autowired private DurableWorkPort durableWork;
     @Autowired private DurableWorkMetrics metrics;
@@ -258,6 +262,50 @@ class VendorSqlPortPostgresIntegrationTest {
         assertThat(jdbc.queryForList("SELECT crt_cnt, mdfcn_cnt, inq_cnt, del_cnt, otpt_cnt, err_cnt FROM tb_user_log WHERE srvc_nm = 'VSQL_SERVICE'"))
                 .singleElement().satisfies(row -> assertThat(row.values().stream().map(value -> ((Number) value).intValue()).toList())
                         .containsExactly(1, 3, 3, 1, 0, 1));
+    }
+
+    @Test
+    @DisplayName("알림 보존 정리는 동시 작업자를 건너뛰고 한 회차에 만료 읽음 10,000건만 삭제한다")
+    void notificationRetentionLimitsRowsAndResumesAfterTheLeaseIsReleased() {
+        String receiver = "VSN" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        LocalDateTime now = ServiceTime.now();
+        LocalDateTime expired = now.minusYears(1);
+        jdbc.update("INSERT INTO tb_user_info(esntl_id,user_id,pswd,user_nm,user_stts_cd,lck_yn,sbscrb_ymd) "
+                + "VALUES (?,?,'test-fixture-only',?,'P','N','20260928')", receiver, receiver, receiver);
+        try {
+            jdbc.update("INSERT INTO tb_user_noti(rcvr_id,noti_ttl_nm,read_yn,crt_dt) "
+                    + "SELECT ?, 'expired-read', 'Y', ? FROM generate_series(1, 10001)", receiver, expired);
+            jdbc.update("INSERT INTO tb_user_noti(rcvr_id,noti_ttl_nm,read_yn,crt_dt) "
+                    + "VALUES (?, 'expired-unread', 'N', ?), (?, 'recent-read', 'Y', ?)",
+                    receiver, expired, receiver, now);
+            Long lastExpiredId = jdbc.queryForObject(
+                    "SELECT max(noti_sn) FROM tb_user_noti WHERE rcvr_id = ? AND noti_ttl_nm = 'expired-read'",
+                    Long.class, receiver);
+
+            var worker = notificationRetentionWorker(schedulerLock);
+            var peer = notificationRetentionWorker(new DistributedSchedulerLock(dataSource, vendorSql, null));
+            assertThat(schedulerLock.runExclusive("notification-retention", peer::purgeReadNotifications)).isTrue();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_user_noti WHERE rcvr_id = ?", Integer.class, receiver))
+                    .isEqualTo(10_003);
+
+            worker.purgeReadNotifications();
+            assertThat(jdbc.queryForList(
+                    "SELECT noti_sn FROM tb_user_noti WHERE rcvr_id = ? AND noti_ttl_nm = 'expired-read'",
+                    Long.class, receiver)).containsExactly(lastExpiredId);
+
+            peer.purgeReadNotifications();
+            assertThat(jdbc.queryForList("SELECT noti_ttl_nm FROM tb_user_noti WHERE rcvr_id = ?", String.class, receiver))
+                    .containsExactlyInAnyOrder("expired-unread", "recent-read");
+        } finally {
+            jdbc.update("DELETE FROM tb_user_noti WHERE rcvr_id = ?", receiver);
+            jdbc.update("DELETE FROM tb_user_info WHERE esntl_id = ?", receiver);
+        }
+    }
+
+    private NotificationRetentionScheduler notificationRetentionWorker(DistributedSchedulerLock lock) {
+        var worker = new NotificationRetentionScheduler(notifications, manager, lock);
+        ReflectionTestUtils.setField(worker, "readMonths", 6);
+        return worker;
     }
 
     @Test

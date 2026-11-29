@@ -13,8 +13,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -47,6 +49,45 @@ class UserAbsenceApiControllerTest {
         mockMvc.perform(get("/api/v1/admin/system/user-absences"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].userId").value("user1"));
+    }
+
+    @Test
+    @DisplayName("사용자 부재 목록 조회는 한 페이지보다 많은 사용자 ID를 거절한다")
+    void rejectsOversizedAbsenceSelection() throws Exception {
+        String[] userIds = IntStream.rangeClosed(1, 101).mapToObj(index -> "USER_" + index).toArray(String[]::new);
+
+        mockMvc.perform(get("/api/v1/admin/system/user-absences").param("userIds", userIds))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("사용자 부재 목록 조회는 지정한 식별자로 한정한다")
+    void getAbsencesForSelectedUsers() throws Exception {
+        List<String> ids = List.of("E-ABSENT", "E-NONE");
+        UserAbsenceDto dto = UserAbsenceDto.builder().userId(ids.getFirst()).userAbsnYn("Y").build();
+        given(userAbsenceService.getAbsences(ids)).willReturn(List.of(dto));
+
+        mockMvc.perform(get("/api/v1/admin/system/user-absences").param("userIds", ids.toArray(String[]::new)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].userId").value(ids.getFirst()));
+    }
+
+    @Test
+    @DisplayName("빈 식별자 요청은 전체 부재 목록 조회로 바뀌지 않는다")
+    void rejectsEmptyAbsenceSelection() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/system/user-absences").param("userIds", ""))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(userAbsenceService);
+    }
+
+    @Test
+    @WithMockCustomUser(role = "USER")
+    @DisplayName("조회 대상이 지정돼도 일반 사용자에게 관리자 부재 기록을 반환하지 않는다")
+    void deniesOrdinaryUser() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/system/user-absences").param("userIds", "E-ABSENT"))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(userAbsenceService);
     }
 
     @Test

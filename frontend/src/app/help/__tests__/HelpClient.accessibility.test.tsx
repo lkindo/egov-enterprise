@@ -41,6 +41,13 @@ vi.mock('@/app/components/ui/toast', () => ({
 import HelpClient from '../HelpClient';
 
 describe('HelpClient accessibility semantics', () => {
+  it('도움말에서 개인정보 처리 방침과 저작권 정책을 열 수 있다', () => {
+    render(<HelpClient />);
+
+    expect(screen.getByRole('link', { name: '개인정보 처리 방침' })).toHaveAttribute('href', '/help/policies/PRIVACY');
+    expect(screen.getByRole('link', { name: '저작권 정책' })).toHaveAttribute('href', '/help/policies/COPYRIGHT');
+  });
+
   it('uses a contrast-safe large-text marker when an FAQ answer is expanded', async () => {
     // Drive the actual 300ms search debounce; wall-clock scheduling under coverage is unrelated to contrast.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

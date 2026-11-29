@@ -1,6 +1,6 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
@@ -78,6 +78,10 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     expect(await screen.findByText('집계 결과')).toBeInTheDocument();
     expect(screen.getByText('참여 완료')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /투표 제출하기/ })).toBeNull();
+    const results = screen.getByRole('list', { name: '집계 결과' });
+    expect(within(results).getAllByRole('listitem').map((item) => item.tabIndex)).toEqual([-1, -1]);
+    expect(within(results).getByText('3표')).toBeVisible();
+    expect(within(results).queryByRole('button')).toBeNull();
   });
 
   it('대조군: 참여하지 않은 진행 중 투표는 투표 화면으로 연다', async () => {
@@ -89,6 +93,16 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     expect(await screen.findByText('항목을 선택하세요')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /투표 제출하기/ })).toBeInTheDocument();
     expect(screen.queryByText('참여 완료 · 결과 보기')).toBeNull();
+    const choices = within(screen.getByRole('group', { name: '항목을 선택하세요' }));
+    const agree = choices.getByRole('radio', { name: '찬성' });
+    const disagree = choices.getByRole('radio', { name: '반대' });
+    expect(agree).not.toBeChecked();
+    expect(disagree).not.toBeChecked();
+    fireEvent.click(agree);
+    expect(agree).toBeChecked();
+    fireEvent.click(disagree);
+    expect(disagree).toBeChecked();
+    expect(agree).not.toBeChecked();
   });
 
   it('조회 실패와 빈 목록·로딩·브레드크럼을 투표 참여라는 이름으로 말한다', async () => {
@@ -116,7 +130,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     render(<OnlinePollParticipateClient />);
 
     fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
-    fireEvent.click(await screen.findByRole('button', { name: '점심 첫 항목' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '점심 첫 항목' }));
     fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
     await waitFor(() => expect(mocks.getPollItemList).toHaveBeenCalledTimes(2));
     expect(mocks.participatePoll).toHaveBeenCalledTimes(1);
@@ -124,13 +138,13 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '목록으로' }));
     fireEvent.click(await screen.findByRole('button', { name: /회의 시간/ }));
-    expect(await screen.findByRole('button', { name: '회의 두 번째 항목' })).toBeVisible();
+    expect(await screen.findByRole('radio', { name: '회의 두 번째 항목' })).toBeVisible();
 
     await act(async () => { voteRefresh.resolve(firstItems); });
 
     expect(screen.getByRole('heading', { level: 2, name: '회의 시간' })).toBeVisible();
-    expect(screen.getByRole('button', { name: '회의 두 번째 항목' })).toBeVisible();
-    expect(screen.queryByRole('button', { name: '점심 첫 항목' })).toBeNull();
+    expect(screen.getByRole('radio', { name: '회의 두 번째 항목' })).toBeVisible();
+    expect(screen.queryByRole('radio', { name: '점심 첫 항목' })).toBeNull();
     expect(screen.getByRole('button', { name: /투표 제출하기/ })).toBeInTheDocument();
     expect(mocks.participatePoll).toHaveBeenCalledTimes(1);
   });
@@ -143,7 +157,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     mocks.participatePoll.mockResolvedValue(undefined);
     render(<OnlinePollParticipateClient />);
     fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
-    fireEvent.click(await screen.findByRole('button', { name: '점심 첫 항목' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '점심 첫 항목' }));
     fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
     await waitFor(() => expect(mocks.getPollItemList).toHaveBeenCalledTimes(2));
 
@@ -169,7 +183,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     mocks.participatePoll.mockReturnValueOnce(submission.promise);
     render(<OnlinePollParticipateClient />);
     fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
-    fireEvent.click(await screen.findByRole('button', { name: '점심 첫 항목' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '점심 첫 항목' }));
     fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
     await waitFor(() => expect(mocks.participatePoll).toHaveBeenCalledTimes(1));
 
@@ -200,7 +214,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     mocks.participatePoll.mockReturnValueOnce(submission.promise);
     render(<OnlinePollParticipateClient />);
     fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
-    fireEvent.click(await screen.findByRole('button', { name: '점심 첫 항목' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '점심 첫 항목' }));
     fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
     await waitFor(() => expect(mocks.participatePoll).toHaveBeenCalledTimes(1));
 
@@ -209,7 +223,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     await waitFor(() => expect(mocks.getPollItemList).toHaveBeenCalledTimes(2));
     await act(async () => { reselectedItems.resolve(items); });
     expect(screen.getByText('항목을 선택하세요')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '점심 첫 항목' }));
+    fireEvent.click(screen.getByRole('radio', { name: '점심 첫 항목' }));
     expect(screen.getByRole('button', { name: /투표 제출하기/ })).toBeDisabled();
 
     await act(async () => { submission.resolve(undefined); });
@@ -241,7 +255,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
       mocks.participatePoll.mockReturnValueOnce(submission.promise);
       const view = render(<OnlinePollParticipateClient />);
       fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
-      fireEvent.click(await screen.findByRole('button', { name: '점심 첫 항목' }));
+      fireEvent.click(await screen.findByRole('radio', { name: '점심 첫 항목' }));
       fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
       await waitFor(() => expect(mocks.participatePoll).toHaveBeenCalledTimes(1));
 
@@ -289,7 +303,7 @@ describe('투표 제출 확인', () => {
   async function chooseOpposition() {
     render(<OnlinePollParticipateClient />);
     fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
-    fireEvent.click(await screen.findByRole('button', { name: '반대' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '반대' }));
   }
 
   it('고른 항목과 되돌릴 수 없다는 사실을 묻고, 취소하면 보내지 않고 선택을 그대로 둔다', async () => {
@@ -344,7 +358,7 @@ describe('투표 제출 확인', () => {
     );
 
     fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
-    fireEvent.click(await screen.findByRole('button', { name: '찬성' }));
+    fireEvent.click(await screen.findByRole('radio', { name: '찬성' }));
     fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
     expect(await screen.findByText('집계 결과')).toBeInTheDocument();
 
