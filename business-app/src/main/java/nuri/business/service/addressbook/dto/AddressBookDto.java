@@ -33,7 +33,7 @@ public class AddressBookDto {
 
     @NotBlank(message = "공개 범위 설정은 필수입니다.")
     @Size(max = 12, message = "공개 범위 코드는 12자 이내여야 합니다.")
-    @Schema(description = "공개 범위 코드", example = "PUB")
+    @Schema(description = "공개 범위 코드 — 저장만 하며 열람 범위에는 쓰지 않는다(주소록은 만든 사람과 ADBK_READ_ALL 관리자만 본다)", example = "PUB")
     private String rlsScopeCd;
 
     @Size(max = 20, message = "대상 조직 ID는 20자 이내여야 합니다.")

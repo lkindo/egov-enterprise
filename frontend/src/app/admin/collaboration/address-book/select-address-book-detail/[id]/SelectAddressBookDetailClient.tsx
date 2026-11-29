@@ -428,22 +428,7 @@ const SelectAddressBookDetailClient = () => {
                                         <p {...validation.messageProps('adbkNm')} className="text-xs font-bold text-destructive-emphasis" />
                                     ) : null}
                                 </div>
-                                <div className="space-y-3">
-                                    <Label htmlFor="rlsScopeCd" className="text-sm font-bold flex items-center gap-2 text-muted-foreground">
-                                        공개 범위 (기록용 · 접근에 반영되지 않음)
-                                    </Label>
-                                    <Input
-                                        id="rlsScopeCd"
-                                        {...validation.fieldProps('rlsScopeCd')}
-                                        className="text-base border-2 border-input bg-muted rounded-lg"
-                                        value={editBase?.rlsScopeCd ?? ''}
-                                        readOnly
-                                        aria-required="true"
-                                    />
-                                    {validation.errors.rlsScopeCd ? (
-                                        <p {...validation.messageProps('rlsScopeCd')} className="text-xs font-bold text-destructive-emphasis" />
-                                    ) : null}
-                                </div>
+                                {/* 공개 범위는 서버가 저장만 하고 열람 판정에 쓰지 않아 보이지 않는다 — 저장할 때 조회한 값을 그대로 되돌려 보낸다. */}
                             </div>
 
                             <div className="space-y-4">

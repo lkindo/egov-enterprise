@@ -152,24 +152,8 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
       sortKey: 'adbkNm'
     },
     {
-      // 목록 응답(AddressBookDto)에는 연락처·이메일이 존재하지 않는다(구성원은 상세 조회에서만 내려온다).
-      // 항상 비어 있던 두 열을 제거하고 실제로 내려오는 값만 노출한다.
-      /*
-        [2026-08-29] '공개 범위' 가 아니라 '공개 범위(미적용)' 이다.
-        이 값은 저장만 되고 접근을 바꾸지 않는다 — 목록 질의는 소유자(wrterId)로만 스코핑하고
-        상세는 assertOwnerOrPermission(소유자 또는 ADBK_READ_ALL)으로 막는다. 서버가 이 값을 예외로 쓰지 않는 것은 의도된
-        결정이며 사유도 코드에 남아 있다(코드값이 'P'/'G'/'PUBLIC'/'COMPANY' 로 혼재해
-        표준화되지 않았고, 상세만 열면 열거 취약점이 된다 — AddressBookService.getAddressBook).
-        '공개' 라고 적힌 값을 보고 조직에 공유됐다고 믿으면 반대 방향으로도 위험하다.
-      */
-      header: '공개 범위(미적용)',
-      accessor: (item) => (
-        <span className="text-xs font-bold text-muted-foreground tracking-tight">{item.rlsScopeCd || '-'}</span>
-      ),
-      sortKey: 'rlsScopeCd',
-      className: 'w-32'
-    },
-    {
+      // 목록 응답(AddressBookDto)에는 연락처·이메일이 없다(구성원은 상세 조회에서만 내려온다). 공개 범위도 열로 두지 않는다 —
+      //   서버가 저장만 하고 목록(소유자 스코프)·상세(assertOwnerOrPermission) 어느 판정에도 쓰지 않아, 보이면 조직에 공유된다고 읽힌다.
       header: '등록일자',
       accessor: (item) => (
         <span className="text-xs font-bold text-muted-foreground tabular-nums tracking-widest">
@@ -260,7 +244,6 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
           headers={[
             { label: '주소록 일련번호', key: 'adbkSn' },
             { label: '주소록 명칭', key: 'adbkNm' },
-            { label: '공개 범위(미적용)', key: 'rlsScopeCd' },
             { label: '등록일자', key: 'crtDt' },
           ]}
           filename="address_book"

@@ -1042,14 +1042,23 @@ describe('생성 마법사가 만드는 상태를 사실대로 말한다', () =>
 
   if (repoPresent(
     'frontend/src/app/admin/collaboration/address-book/select-address-book-list/AddressBookListClient.tsx',
+    'frontend/src/app/admin/collaboration/address-book/select-address-book-detail/[id]/SelectAddressBookDetailClient.tsx',
     'business-app/src/main/java/nuri/business/domain/addressbook/AddressBookRepositoryImpl.java',
   )) it('주소록이 집행되지 않는 공개 범위로 공유를 약속하지 않는다', () => {
+    // 공개 범위는 저장만 되고 열람 판정에 쓰이지 않으므로 목록·상세에 보이지 않는다(값은 상세 저장 때 그대로 되돌려 보낸다).
     const list = codeOfSrc(
       'app/admin/collaboration/address-book/select-address-book-list/AddressBookListClient.tsx',
     );
-    expect(list, '주소록 목록을 찾지 못했다 — 계약이 vacuous 하다').toContain('rlsScopeCd');
+    expect(list, '주소록 목록을 찾지 못했다 — 계약이 vacuous 하다').toContain("header: '주소록 명칭'");
     expect(list).not.toContain('부서 및 외부 협업');
-    expect(list).toContain('공개 범위(미적용)');
+    expect(list).not.toContain('공개 범위');
+    expect(list).not.toContain('rlsScopeCd');
+    const detail = codeOfSrc(
+      'app/admin/collaboration/address-book/select-address-book-detail/[id]/SelectAddressBookDetailClient.tsx',
+    );
+    expect(detail, '주소록 상세를 찾지 못했다 — 계약이 vacuous 하다').toContain('rlsScopeCd');
+    expect(detail).not.toContain('공개 범위');
+    expect(detail).not.toContain('id="rlsScopeCd"');
 
     // 목록 질의가 소유자 스코프를 유지하는지 — 공개 범위가 술어에 들어오면 red 다.
     const repo = codeOfRepo(

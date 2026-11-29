@@ -108,13 +108,13 @@ public class EventApplicationService {
         return EventApplicationDto.from(saved, null);
     }
 
-    /** 본인 취소 — 신청·승인된 신청만. 행사가 시작한 뒤에는 취소할 수 없다(409). */
+    /** 본인 취소 — 신청·승인된 신청만. 시작일 당일까지는 취소할 수 있고, 시작일이 지나면 409 다. */
     @Transactional
     public void cancel(Long evntSn) {
         String applicant = currentApplicant();
         EventInfo event = lockEvent(evntSn);
         if (event.getEvntBgngYmd() != null && event.getEvntBgngYmd().compareTo(today()) < 0) {
-            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "이미 시작한 행사의 신청은 취소할 수 없습니다.");
+            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "행사 시작일이 지난 신청은 취소할 수 없습니다.");
         }
         EventApplication application = applicationRepository.findByEvntSnAndAplcntId(evntSn, applicant)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "신청 내역이 없습니다."));

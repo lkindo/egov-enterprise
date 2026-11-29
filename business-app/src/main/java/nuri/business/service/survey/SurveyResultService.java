@@ -313,8 +313,7 @@ public class SurveyResultService {
      * 8자리 날짜가 아니면 판정 불가이므로 <b>열지 않는다</b> — 화면의 {@code survey-status} 판정과 같다.
      */
     private void assertWithinPeriod(SurveyInfo survey) {
-        String today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul"))
-                .format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+        String today = todayYmd();
         String begin = normalizeStorageYmd(survey.getSrvyBgngYmd());
         String end = normalizeStorageYmd(survey.getSrvyEndYmd());
         if (begin != null && today.compareTo(begin) < 0) {
@@ -325,6 +324,48 @@ public class SurveyResultService {
             throw new BusinessException("이미 종료된 설문입니다. (" + displayYmd(end) + " 종료)",
                     CommonErrorCode.INVALID_STATE);
         }
+    }
+
+    /** 진행 중인 설문의 결과를 숨길 때의 안내. 화면은 이 거부(C012)를 오류가 아니라 안내로 보인다. */
+    public static final String IN_PROGRESS_RESULTS_HIDDEN = "진행 중인 설문의 결과는 응답한 뒤나 설문이 끝난 뒤에 볼 수 있습니다.";
+
+    /**
+     * 진행 중인 설문의 결과를 아직 응답하지 않은 사람에게 숨긴다 — 응답 전에 분포를 보면 응답이 그쪽으로 쏠린다. 투표의 득표 은닉
+     * ({@code OnlinePollService.hidesVoteCounts})과 같은 규칙이다: 설문 관리자(전체 열람·전체 수정)와 이미 응답한 사람은 보고, 시작 전·
+     * 끝난 설문은 숨기지 않는다. 기간 값이 8자리 날짜가 아니면 판정할 수 없으므로 숨기지 않는다(응답 기간 검사와 달리 결과 열람을 막을
+     * 이유가 되지 않는다).
+     */
+    private boolean hidesInProgressResults(SurveyInfo survey) {
+        if (nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_READ_ALL")
+                || nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_UPDATE_ALL")) {
+            return false;
+        }
+        String begin = storageYmdOrBlank(survey.getSrvyBgngYmd());
+        String end = storageYmdOrBlank(survey.getSrvyEndYmd());
+        if (begin == null || end == null) {
+            return false;
+        }
+        String today = todayYmd();
+        boolean inProgress = (begin.isEmpty() || today.compareTo(begin) >= 0) && (end.isEmpty() || today.compareTo(end) <= 0);
+        if (!inProgress) {
+            return false;
+        }
+        return nuri.business.security.util.SecurityUtil.getCurrentLoginId()
+                .map(loginId -> !resultRepository.existsBySrvySnAndFrstRgtrId(survey.getSrvySn(), loginId))
+                .orElse(true);
+    }
+
+    /** 저장된 날짜를 8자리로 바꾼다. 비어 있으면 빈 문자열(열린 경계), 8자리 날짜가 아니면 null(판정 불가)이다. */
+    private static String storageYmdOrBlank(String value) {
+        if (value == null || value.isBlank()) {
+            return "";
+        }
+        String digits = value.replace("-", "").trim();
+        return digits.matches("\\d{8}") ? digits : null;
+    }
+
+    private static String todayYmd() {
+        return java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
     }
 
     private static String normalizeStorageYmd(String value) {
@@ -359,6 +400,9 @@ public class SurveyResultService {
         // [2026-10-01 결정 21] 작성 중인 설문은 설문을 고치는 사람에게만 보인다.
         if (!survey.isReleased() && !nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_UPDATE_ALL")) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
+        }
+        if (hidesInProgressResults(survey)) {
+            throw new BusinessException(IN_PROGRESS_RESULTS_HIDDEN, CommonErrorCode.INVALID_STATE);
         }
 
         List<SurveyQuestion> questions = questionRepository.findBySrvySnOrderByQstnSnAsc(srvySn);

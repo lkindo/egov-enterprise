@@ -49,12 +49,10 @@
 - **설문 문항·선택지 낙관적 버전(2026-11-19 평가)** — `SurveyQuestion`·`SurveyArticle` 에 `@Version`(스키마 변경, 승인 필요). 두 관리자가 같은 문항을 고치면 나중 저장이 앞 저장을 덮는다.
 - **설문 객관식 글 답** — 지금은 거부 대신 저장하지 않는다. `SurveySubmissionConcurrencyIntegrationTest.answers()` 고정물을 고칠 때 거부(400)로 바꿀지 판단한다.
 - **`User`·`DeptManage` 의 `@Version`, 공통코드 상세 표시 순서 컬럼** — 스키마 변경.
-- **`MenuService` 단건 수정** — `updateMenuManage`·`updateMenuOrders` 가 구조 저장과 같은 검증(3단계·버전·숨김 그룹)을 지나게 하거나 퇴역한다.
-- **부서 업무 이동 시 대상 부서 확인** — 업무 등록·이동은 대상 업무함 존재를 확인한다. 다른 부서 업무함 지정까지 제한할지는 현재 부서 간 배정 유스케이스를 확인한 뒤 결정한다.
+- **부서 업무의 다른 부서 업무함 지정** — 업무 등록·이동은 대상 업무함 존재를 확인한다. 2026-11-29 확인: 다른 부서 사람에게 업무를 맡기는 것은 정식 사용 사례(`DeptJobService` 의 열람 판정이 등록자를 넣은 이유)이고, 업무 등록 폼은 모든 부서의 업무함을 선택지로 보여 주며, 다른 부서 업무함을 막는 결정·문서는 없다. 그래서 동작을 바꾸지 않았다. 제한하려면 제품 결정이 먼저이고, 폼 선택지와 서버 판정을 함께 바꾼다.
 - **부서 업무함 FK** — `tb_dept_job_bx.dept_id` → `tb_ognz_info`(NOT VALID → 고아 0건이면 VALIDATE). 스키마 승인 필요.
 - **도움말·온라인 매뉴얼 공개 상태(초안/공개)** — 새 컬럼과 공개 목록 필터. 스키마 승인과 제품 판단이 먼저다.
 - **인덱스 마이그레이션 둘** — `tb_ifml_atrz_info(aplcnt_id, ifml_atrz_sn DESC)`, `tb_note_rcptn(rcvr_id)`. 넣기 전에 EXPLAIN 으로 사용을 확인하고, 공유 OCI 적용은 병합 뒤 따로 승인받는다.
-- **서버 메시지 어미** — 화면과 짝인 네 곳의 '~하십시오' 를 '~해 주세요' 로(`BoardMasterService`·`XlsxExport`·`LoginLogApiController`·`GlobalExceptionHandler`·`messages_ko.properties`), 화면 시험의 흉내 문구도 맞춘다.
 
 ### 메뉴·IA
 
