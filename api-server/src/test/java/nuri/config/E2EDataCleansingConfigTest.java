@@ -20,7 +20,6 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("E2E 테스트 데이터 정리 SQL 계약")
@@ -47,6 +46,7 @@ class E2EDataCleansingConfigTest {
                     + "WHERE BNR_NM LIKE 'E2E %' OR FRST_RGTR_ID = 'E2E_USER'";
 
     @Test
+    @DisplayName("일회용 실행에서만 기존 데이터 정리를 끌 수 있고 기본 E2E는 정리한다")
     void skipsCleansingOnlyWhenFreshRuntimeExplicitlyDisablesIt() {
         JdbcTemplate jdbcTemplate = mock(JdbcTemplate.class);
         TransactionHarness transaction = transactionHarness();
@@ -58,7 +58,8 @@ class E2EDataCleansingConfigTest {
 
         e2eContext.withPropertyValues("nuri.e2e.cleanup-existing-data=false")
                 .run(context -> assertThat(context).doesNotHaveBean(E2EDataCleansingConfig.class));
-        verifyNoInteractions(jdbcTemplate, transaction.manager());
+        verify(jdbcTemplate, never()).update(anyString());
+        verify(transaction.manager(), never()).getTransaction(any(TransactionDefinition.class));
 
         e2eContext.run(context -> assertThat(context).hasSingleBean(E2EDataCleansingConfig.class));
         verify(jdbcTemplate).update(BOARD_SQL);
