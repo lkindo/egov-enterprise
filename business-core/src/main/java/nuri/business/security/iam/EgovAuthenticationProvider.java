@@ -90,6 +90,7 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             //   조회하므로(AuthServiceImpl), 여기서 PK·esntlId 로도 찾으면 비밀번호를 아는 사용자가 esntlId 를 넣어
             //   관리자가 건 IP·시간대·접속 제한과 OTP 를 빈 정책으로 통과한다. 토큰 subject(esntlId)의 해석은
             //   이 경로가 아니라 JpaUserAuthAdapter 가 맡는다.
+            //   입력을 정규화해 정책을 따로 조회하는 대안은 해석 사슬이 두 곳에 생겨 다시 어긋날 수 있어 쓰지 않는다.
             // 조회도 자기 읽기 트랜잭션 안에서 끝낸다. 트랜잭션 없이 저장소를 부르면 호출자의 빈 트랜잭션 범위(로그인의
             //   NOT_SUPPORTED)에 EntityManager 가 묶여 그 연결을 로그인이 끝날 때까지 쥔다 — 해시 동안 연결을 놓지 않고, 2단계가
             //   연결을 하나 더 요구해 동시 로그인이 풀 크기만큼 모이면 서로를 기다린다(LoginFailureCounterConcurrencyIntegrationTest).

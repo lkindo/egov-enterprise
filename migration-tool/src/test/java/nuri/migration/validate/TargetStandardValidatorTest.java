@@ -1174,7 +1174,7 @@ class TargetStandardValidatorTest {
         }
 
         @Test
-        @DisplayName("[DEC-OPS-322] 원장이 승인한 LENGTH_EXCEEDED·PRECISION_EXCEEDED 의 정적 판정만 값 한계 가드로 옮긴다")
+        @DisplayName("원장이 승인한 LENGTH_EXCEEDED·PRECISION_EXCEEDED 의 정적 판정만 값 한계 가드로 옮긴다")
         void approvedLengthAndPrecisionExceptionsMoveTheirStaticJudgementToTheRowGuard() {
             TargetSchemaFingerprint narrowText = target(table(StandardStatus.ABSENT, varchar(1, "item_nm", 50)));
             ColumnMapping lengthApproved = isolated("ITEM_NM", "item_nm", null, "LENGTH_EXCEEDED");
@@ -1203,7 +1203,7 @@ class TargetStandardValidatorTest {
         }
 
         @Test
-        @DisplayName("[DEC-OPS-322] 그 코드를 승인하지 않았거나 가드가 길이를 재지 않는 값은 정적 판정이 그대로 멈춘다")
+        @DisplayName("그 코드를 승인하지 않았거나 가드가 길이를 재지 않는 값은 정적 판정이 그대로 멈춘다")
         void columnsWithoutTheApprovedCodeOrWithValuesTheGuardCannotMeasureKeepTheStaticJudgement() {
             TargetSchemaFingerprint narrowText = target(table(StandardStatus.ABSENT, varchar(1, "item_nm", 50)));
             String tooLong = "값의 선언 최대 길이가 타깃보다 깁니다: public.tb_item.item_nm — 값 100, 물리 컬럼 character"

@@ -115,7 +115,7 @@ class CommunityApiControllerTest {
     }
 
     @Test
-    @DisplayName("커뮤니티 생성 — 이름이 비면 400 (DEC-OPS-037 제품 규칙)")
+    @DisplayName("커뮤니티 생성 — 이름이 비면 400 (제품 규칙)")
     void createCommunity_BlankName_BadRequest() throws Exception {
         CommunityDto requestDto = new CommunityDto();
         requestDto.setCmntyNm("  ");

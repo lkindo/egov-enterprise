@@ -115,7 +115,7 @@ test('preset gate expectations equal the gates derived from feature gate ownersh
   }
 });
 
-test('a preset kept out of pull requests must state that main verifies both layouts (DEC-OPS-296)', () => {
+test('a preset kept out of pull requests must state that main verifies both layouts', () => {
   // ci.pr 이 null 이면 PR 에서 빼고 main·T2 에서만 돈다. 그때 main 을 적지 않거나 한 레이아웃으로 줄이면 스키마가 거부한다 —
   // 'PR 에서 뺀다' 가 'CI 에서 뺀다' 로 바뀌지 않게 한다. 분류기도 같은 규칙을 따로 검사한다(ci-change-scope.test.mjs).
   const root = modulesFixture();

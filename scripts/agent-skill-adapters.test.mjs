@@ -140,7 +140,7 @@ test('폴더 이름과 다른 name·머리가 없는 SKILL.md 는 거부하고, 
   const ignored = fixtureRepo({ '.gitignore': '.agent/skills/pdf/\n', '.agent/skills/pdf/SKILL.md': '---\nname: pdf\ndescription: x\n---\n' });
   try {
     assert.throws(() => expectedAdapters(mismatch), /폴더 이름/u);
-    assert.equal(expectedAdapters(ignored).size, 0, '추적하지 않는 재배포 제한 스킬(DEC-OPS-182)이 안내 파일로 새면 안 됩니다.');
+    assert.equal(expectedAdapters(ignored).size, 0, '추적하지 않는 재배포 제한 스킬이 안내 파일로 새면 안 됩니다.');
   } finally {
     rmSync(mismatch, { recursive: true, force: true });
     rmSync(ignored, { recursive: true, force: true });

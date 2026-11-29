@@ -11,7 +11,7 @@ import {
   findBoardTypeByTemplate,
 } from '../board-types';
 
-describe('게시판 유형 정본(GAP-BOARD-002, DEC-OPS-332)', () => {
+describe('게시판 유형 정본(GAP-BOARD-002)', () => {
   it('유형 코드와 템플릿은 서로 1:1 이다', () => {
     const codes = BOARD_TYPES.map((type) => type.code);
     const templates = BOARD_TYPES.map((type) => type.templateId);

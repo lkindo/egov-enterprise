@@ -93,7 +93,7 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     }
 
     @Test
-    @DisplayName("부서 업무함 등록 — 이름이 비면 400 (DEC-OPS-037 제품 규칙)")
+    @DisplayName("부서 업무함 등록 — 이름이 비면 400 (제품 규칙)")
     @WithMockCustomUser(esntlId = "USR_001", role = "ADMIN")
     void createDeptJobBox_BlankName_BadRequest() throws Exception {
         mockMvc.perform(post("/api/v1/dept-jobs/boxes")

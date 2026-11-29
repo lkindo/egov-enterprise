@@ -772,7 +772,7 @@ class MigrationWorkflowRunnerTest {
                 "--command=discover", "--mapping=" + mappingPath, "--inventory=" + temp.resolve("i.json"))))
                 .isInstanceOf(MigrationExecutionException.class)
                 .hasMessageStartingWith("codemap 'user_status': codemap 의 옛 평면 형식")
-                .hasMessageContaining("unmapped: fallback", "DEC-OPS-309");
+                .hasMessageContaining("unmapped: fallback", "codemap 결과에는 transform 이 적용되지 않습니다");
         verify(sourceEndpoints, never()).open(any(), anyList(), nullable(String.class));
     }
 

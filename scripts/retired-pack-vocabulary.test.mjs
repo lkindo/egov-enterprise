@@ -4,7 +4,7 @@
  * 매니페스트 v2 전환(11단계 C3~C7)이 기능 소유의 원천을 config/modules 하나로 모으면서 pack·순위 축을 걷었다. 그 뒤 "pack 이
  * 돌아오지 않는다" 는 단언이 8개 파일에 14개로 흩어졌다(구성 카탈로그·해석된 구성·횡단 원장 셋·생성기와 관찰자 소스·수동 삭제
  * 스크립트·프런트 투영 결과). 같은 불변식을 여러 곳이 따로 말하면 대상이 늘 때 한 곳만 고쳐지고, 걷을 때 무엇이 남는지 보이지 않는다
- * (AGENTS.md 거버넌스 총량 관리). 대상·금지 어휘·근거 결정을 아래 표 한 곳에 두고, 원래 자리에는 pack 말고 다른 것을 함께 보던
+ * (AGENTS.md 거버넌스 총량 관리). 대상·금지 어휘·근거(전환 단계)를 아래 표 한 곳에 두고, 원래 자리에는 pack 말고 다른 것을 함께 보던
  * 단언만 남겼다.
  *
  * 대상 종류:
@@ -44,21 +44,21 @@ export const RETIRED_PACK_VOCABULARY = Object.freeze([
       'config/governance/privacy-access-census.json',
     ],
     forbidden: RETIRED_KEYS,
-    basis: 'DEC-OPS-290',
+    basis: '매니페스트 v2 전환 C4',
     reason: '횡단 게이트 원장은 pack 태그를 적지 않는다 — 남고 빠지는 기대는 기능 소유에서 계산한다(11단계 C4)',
   },
   {
     kind: 'value',
     paths: ['composer catalog', 'resolved composition', 'frontend projection marker blocks'],
     forbidden: RETIRED_KEYS,
-    basis: 'DEC-OPS-291',
+    basis: '매니페스트 v2 전환 C5',
     reason: '카탈로그·해석된 구성·lock 의 프런트 투영 집계는 기능 단위다 — pack 축을 걷었다(11단계 C5)',
   },
   {
     kind: 'code',
     paths: ['scripts/reusable-source-java.mjs', 'scripts/reusable-java-removal-plan.mjs', 'scripts/project-composer-deep.mjs', 'scripts/generate-reusable-base-db.mjs'],
     forbidden: RETIRED_READS,
-    basis: 'DEC-OPS-289',
+    basis: '매니페스트 v2 전환 C3',
     reason: '생성기·정밀 점검·DB 생성기는 기능 소유로 투영한다 — pack 목록·순위로 판정하면 시작 구성이 직접 선택과 다른 경로를 탄다(11단계 C3)',
   },
   {
@@ -73,14 +73,14 @@ export const RETIRED_PACK_VOCABULARY = Object.freeze([
       'scripts/reusable-governance-integrity.mjs', 'scripts/reusable-base-census.mjs', 'scripts/project-composer-catalog.mjs',
     ],
     forbidden: RETIRED_READS,
-    basis: 'DEC-OPS-291',
+    basis: '매니페스트 v2 전환 C5',
     reason: '관찰자(원장·census·CI 범위·생성물 판정·Atlas·수동 삭제)와 생성기 본체는 v1 manifest 의 pack·순위를 읽지 않는다(11단계 C5)',
   },
   {
     kind: 'text',
     paths: ['scripts/delete-domain.ps1'],
     forbidden: /reusable-base-profiles|\$manifest|frontend\.removePaths/u,
-    basis: 'DEC-OPS-291·294',
+    basis: '매니페스트 v2 전환 C5·C7',
     reason: '수동 삭제는 기능 파일의 화면 소유(plan.frontendPaths)로 지운다 — v1 manifest 와 pack 의 제거 경로를 읽지 않는다(11단계 C5·C7)',
   },
 ].map(row => Object.freeze({ ...row, paths: Object.freeze([...row.paths]) })));
