@@ -18,12 +18,19 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import nuri.business.domain.file.FileDetail;
 import nuri.business.domain.file.FileDetailRepository;
 import nuri.business.domain.file.FileMaster;
 import nuri.business.domain.file.FileMasterRepository;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.job.DurableWork;
 import nuri.foundation.core.job.DurableWorkPort;
+import nuri.foundation.core.storage.FileStorageService;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -66,10 +73,10 @@ class FileUploadTransactionBoundaryTest {
         List<String> storedNames = new ArrayList<>();
         doAnswer(inv -> {
             txStatesDuringStore.add(TransactionSynchronizationManager.isActualTransactionActive());
-            String name = (String) inv.callRealMethod();
-            storedNames.add(name);
-            return name;
-        }).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedNames.add(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
 
         Long atchFileSn = fileService.uploadFiles(List.of(validJpeg("photo1.jpg"), validJpeg("photo2.jpg")));
 
@@ -87,13 +94,13 @@ class FileUploadTransactionBoundaryTest {
     }
 
     @Test
-    void standaloneUploadCompensatesStoredFilesAndDeletesEmptyMasterWhenDetailSaveFails() {
+    void standaloneUploadCompensatesStoredFilesAndDeletesEmptyMasterWhenDetailSaveFails() throws Exception {
         AtomicReference<String> storedName = new AtomicReference<>();
         doAnswer(inv -> {
-            String name = (String) inv.callRealMethod();
-            storedName.set(name);
-            return name;
-        }).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedName.set(stored.filename());
+            return new FileStorageService.StoredObject(stored.filename(), "etag:\"comp\"");
+        }).when(storage).storeForCompensation(any(), anyString());
         doThrow(new IllegalStateException("detail insert failed")).when(details).save(any(FileDetail.class));
         given(details.findByFileMaster(master)).willReturn(List.of());
 
@@ -101,6 +108,7 @@ class FileUploadTransactionBoundaryTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("detail insert failed");
 
+        verify(storage).deleteUploaded(storedName.get(), "general/123", "etag:\"comp\"");
         assertThat(directory.resolve("general/123").resolve(storedName.get())).doesNotExist();
         verify(masters).delete(master);
         assertThat(txManager.commits).isEqualTo(2);
@@ -148,10 +156,10 @@ class FileUploadTransactionBoundaryTest {
         List<Boolean> txStatesDuringStore = new ArrayList<>();
         doAnswer(inv -> {
             txStatesDuringStore.add(TransactionSynchronizationManager.isActualTransactionActive());
-            String name = (String) inv.callRealMethod();
-            storedName.set(name);
-            return name;
-        }).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedName.set(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
 
         new TransactionTemplate(txManager).executeWithoutResult(status -> {
             try {
@@ -174,10 +182,10 @@ class FileUploadTransactionBoundaryTest {
     void standaloneUploadCompensatesAndThrowsNotFoundWhenMasterMissingInWritePhase() {
         AtomicReference<String> storedName = new AtomicReference<>();
         doAnswer(inv -> {
-            String name = (String) inv.callRealMethod();
-            storedName.set(name);
-            return name;
-        }).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedName.set(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
         given(masters.findByIdForUpdate(123L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> fileService.uploadFiles(List.of(validJpeg("missing-master.jpg"))))
@@ -192,10 +200,10 @@ class FileUploadTransactionBoundaryTest {
     void standaloneUploadPreservesMasterWhenOtherDetailsExistOnFailure() {
         AtomicReference<String> storedName = new AtomicReference<>();
         doAnswer(inv -> {
-            String name = (String) inv.callRealMethod();
-            storedName.set(name);
-            return name;
-        }).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedName.set(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
         doThrow(new IllegalStateException("detail insert failed")).when(details).save(any(FileDetail.class));
         given(details.findByFileMaster(master)).willReturn(List.of(FileDetail.builder().fileMaster(master).atchFileSeq(1).build()));
 
@@ -210,10 +218,10 @@ class FileUploadTransactionBoundaryTest {
     void standaloneUploadCompensatesEarlierFileAndDeletesEmptyMasterWhenLaterStoreFails() {
         AtomicReference<String> firstStored = new AtomicReference<>();
         doAnswer(inv -> {
-            String name = (String) inv.callRealMethod();
-            firstStored.set(name);
-            return name;
-        }).doThrow(new IllegalStateException("storage write failed")).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            firstStored.set(stored.filename());
+            return stored;
+        }).doThrow(new IllegalStateException("storage write failed")).when(storage).storeForCompensation(any(), anyString());
         given(details.findByFileMaster(master)).willReturn(List.of());
 
         assertThatThrownBy(() -> fileService.uploadFiles(List.of(validJpeg("first.jpg"), validJpeg("second.jpg"))))
@@ -247,13 +255,13 @@ class FileUploadTransactionBoundaryTest {
     }
 
     @Test
-    void standaloneUploadPreservesStoredFilesWhenPhase3CommitResultIsIndeterminate() {
+    void standaloneUploadPreservesStoredFilesWhenPhase3CommitResultIsIndeterminate() throws Exception {
         AtomicReference<String> storedName = new AtomicReference<>();
         doAnswer(inv -> {
-            String name = (String) inv.callRealMethod();
-            storedName.set(name);
-            return name;
-        }).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedName.set(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
         txManager.failOnCommitCall = 2;
 
         assertThatThrownBy(() -> fileService.uploadFiles(List.of(validJpeg("indeterminate.jpg"))))
@@ -266,13 +274,13 @@ class FileUploadTransactionBoundaryTest {
     }
 
     @Test
-    void standaloneUploadCompensatesStoredFilesAndDeletesMasterWhenPhase3BeginFails() {
+    void standaloneUploadCompensatesStoredFilesAndDeletesMasterWhenPhase3BeginFails() throws Exception {
         AtomicReference<String> storedName = new AtomicReference<>();
         doAnswer(inv -> {
-            String name = (String) inv.callRealMethod();
-            storedName.set(name);
-            return name;
-        }).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedName.set(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
         given(details.findByFileMaster(master)).willReturn(List.of());
         txManager.failOnBeginCall = 2;
 
@@ -288,10 +296,10 @@ class FileUploadTransactionBoundaryTest {
     void standaloneUploadAttachesSuppressedExceptionWhenEmptyMasterCleanupFails() {
         AtomicReference<String> storedName = new AtomicReference<>();
         doAnswer(inv -> {
-            String name = (String) inv.callRealMethod();
-            storedName.set(name);
-            return name;
-        }).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedName.set(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
         doThrow(new IllegalStateException("detail insert failed")).when(details).save(any(FileDetail.class));
         given(details.findByFileMaster(master)).willReturn(List.of());
         doThrow(new IllegalStateException("cleanup failed")).when(masters).delete(master);
@@ -316,10 +324,10 @@ class FileUploadTransactionBoundaryTest {
         List<String> storedNames = new ArrayList<>();
         doAnswer(inv -> {
             txStatesDuringStore.add(TransactionSynchronizationManager.isActualTransactionActive());
-            String name = (String) inv.callRealMethod();
-            storedNames.add(name);
-            return name;
-        }).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedNames.add(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
 
         fileService.updateFiles(123L, List.of(validJpeg("append.jpg")));
 
@@ -330,7 +338,7 @@ class FileUploadTransactionBoundaryTest {
         var order = inOrder(masters, policy, storage, details);
         order.verify(masters).findById(123L);
         order.verify(policy).assertAppendable(master);
-        order.verify(storage).store(any(), org.mockito.ArgumentMatchers.eq("general/123"));
+        order.verify(storage).storeForCompensation(any(), org.mockito.ArgumentMatchers.eq("general/123"));
         order.verify(masters).findByIdForUpdate(123L);
         order.verify(policy).assertAppendable(master);
         var captor = org.mockito.ArgumentCaptor.forClass(FileDetail.class);
@@ -344,10 +352,10 @@ class FileUploadTransactionBoundaryTest {
         given(masters.findById(123L)).willReturn(Optional.of(master));
         AtomicReference<String> storedName = new AtomicReference<>();
         doAnswer(inv -> {
-            String name = (String) inv.callRealMethod();
-            storedName.set(name);
-            return name;
-        }).when(storage).store(any(), anyString());
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedName.set(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
         org.mockito.Mockito.doNothing()
                 .doThrow(new nuri.foundation.core.exception.BusinessException(
                         nuri.foundation.core.exception.CommonErrorCode.ACCESS_DENIED))
@@ -363,6 +371,224 @@ class FileUploadTransactionBoundaryTest {
         verify(details, never()).save(any());
         assertThat(txManager.commits).isEqualTo(1);
         assertThat(txManager.rollbacks).isEqualTo(1);
+    }
+
+    @Test
+    void standaloneDeleteCapturesIdentityOutsideTransactionsAndReverifiesUnderLock() throws Exception {
+        UUID detailId = UUID.randomUUID();
+        FileDetail detail = storedTextDetail(detailId, "to-delete.txt");
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        given(details.findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1)).willReturn(Optional.of(detail));
+
+        List<Boolean> txStatesDuringCapture = new ArrayList<>();
+        AtomicReference<String> capturedIdentity = new AtomicReference<>();
+        doAnswer(inv -> {
+            txStatesDuringCapture.add(TransactionSynchronizationManager.isActualTransactionActive());
+            String id = (String) inv.callRealMethod();
+            capturedIdentity.set(id);
+            return id;
+        }).when(storage).captureDeletionIdentity("to-delete.txt", "general/123");
+
+        fileService.deleteFile(123L, 1);
+
+        assertThat(txStatesDuringCapture).containsExactly(false);
+        assertThat(txManager.readOnlyFlags).containsExactly(true, false);
+        assertThat(txManager.commits).isEqualTo(2);
+        assertThat(txManager.rollbacks).isZero();
+        var order = inOrder(masters, details, policy, storage, work);
+        order.verify(masters).findById(123L);
+        order.verify(details).findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1);
+        order.verify(policy).assertDeletable(master);
+        order.verify(storage).captureDeletionIdentity("to-delete.txt", "general/123");
+        order.verify(masters).findByIdForUpdate(123L);
+        order.verify(details).findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1);
+        order.verify(policy).assertDeletable(master);
+        order.verify(details).delete(detail);
+        order.verify(work).enqueue(any(DurableWork.class));
+        assertThat(anchorPath(capturedIdentity.get())).exists();
+    }
+
+    @Test
+    void standaloneDeleteSkipsStorageWhenPhase1Fails() {
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        FileDetail detail = FileDetail.builder().fileMaster(master).atchFileSeq(1)
+                .strgFileNm("denied.txt").fileStrgPath("general/123").build();
+        ReflectionTestUtils.setField(detail, "id", UUID.randomUUID());
+        given(details.findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1)).willReturn(Optional.of(detail));
+        doThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED)).when(policy).assertDeletable(master);
+
+        assertThatThrownBy(() -> fileService.deleteFile(123L, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+
+        verify(storage, never()).captureDeletionIdentity(anyString(), anyString());
+        verify(details, never()).delete(any());
+        verify(work, never()).enqueue(any());
+        assertThat(txManager.rollbacks).isEqualTo(1);
+    }
+
+    @Test
+    void standaloneDeleteReleasesCapturedIdentityWhenPhase3FailsOrRowMutates() throws Exception {
+        UUID detailId = UUID.randomUUID();
+        FileDetail phase1Detail = storedTextDetail(detailId, "toctou.txt");
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+
+        // 1) Phase 3 auth denial
+        AtomicReference<String> authFailId = new AtomicReference<>();
+        doAnswer(inv -> {
+            String id = (String) inv.callRealMethod();
+            authFailId.set(id);
+            return id;
+        }).when(storage).captureDeletionIdentity("toctou.txt", "general/123");
+        given(details.findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1)).willReturn(Optional.of(phase1Detail));
+        org.mockito.Mockito.doNothing().doThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED))
+                .when(policy).assertDeletable(master);
+
+        assertThatThrownBy(() -> fileService.deleteFile(123L, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        assertThat(anchorPath(authFailId.get())).doesNotExist();
+        verify(details, never()).delete(any());
+        verify(work, never()).enqueue(any());
+
+        // 2) Phase 3 concurrent row replacement (id, filename, or path mismatch)
+        org.mockito.Mockito.reset(policy);
+        for (FileDetail mutated : List.of(
+                detailWith(UUID.randomUUID(), "toctou.txt", "general/123"),
+                detailWith(detailId, "other.txt", "general/123"),
+                detailWith(detailId, "toctou.txt", "general/999"))) {
+            AtomicReference<String> replacedId = new AtomicReference<>();
+            doAnswer(inv -> {
+                String id = (String) inv.callRealMethod();
+                replacedId.set(id);
+                return id;
+            }).when(storage).captureDeletionIdentity("toctou.txt", "general/123");
+            given(details.findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1))
+                    .willReturn(Optional.of(phase1Detail))
+                    .willReturn(Optional.of(mutated));
+
+            assertThatThrownBy(() -> fileService.deleteFile(123L, 1))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+            assertThat(anchorPath(replacedId.get())).doesNotExist();
+            verify(details, never()).delete(any());
+            verify(work, never()).enqueue(any());
+        }
+
+        // 3) Phase 3 master/detail vanished before lock
+        AtomicReference<String> missingMasterId = new AtomicReference<>();
+        doAnswer(inv -> {
+            String id = (String) inv.callRealMethod();
+            missingMasterId.set(id);
+            return id;
+        }).when(storage).captureDeletionIdentity("toctou.txt", "general/123");
+        given(details.findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1)).willReturn(Optional.of(phase1Detail));
+        given(masters.findByIdForUpdate(123L)).willReturn(Optional.empty());
+        assertThatThrownBy(() -> fileService.deleteFile(123L, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(anchorPath(missingMasterId.get())).doesNotExist();
+
+        given(masters.findByIdForUpdate(123L)).willReturn(Optional.of(master));
+        AtomicReference<String> missingDetailId = new AtomicReference<>();
+        doAnswer(inv -> {
+            String id = (String) inv.callRealMethod();
+            missingDetailId.set(id);
+            return id;
+        }).when(storage).captureDeletionIdentity("toctou.txt", "general/123");
+        given(details.findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1))
+                .willReturn(Optional.of(phase1Detail))
+                .willReturn(Optional.empty());
+        assertThatThrownBy(() -> fileService.deleteFile(123L, 1))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(anchorPath(missingDetailId.get())).doesNotExist();
+    }
+
+    @Test
+    void standaloneDeletePreservesAnchorOnIndeterminateCommitAndReleasesOnPhase3BeginFailure() throws Exception {
+        UUID detailId = UUID.randomUUID();
+        FileDetail detail = storedTextDetail(detailId, "status-unknown.txt");
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        given(details.findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1)).willReturn(Optional.of(detail));
+
+        // Indeterminate commit (STATUS_UNKNOWN) preserves captured anchor so committed intent stays valid.
+        AtomicReference<String> unknownCommitId = new AtomicReference<>();
+        doAnswer(inv -> {
+            String id = (String) inv.callRealMethod();
+            unknownCommitId.set(id);
+            return id;
+        }).when(storage).captureDeletionIdentity("status-unknown.txt", "general/123");
+        txManager.failOnCommitCall = 2;
+
+        assertThatThrownBy(() -> fileService.deleteFile(123L, 1))
+                .isInstanceOf(org.springframework.transaction.TransactionSystemException.class);
+        assertThat(anchorPath(unknownCommitId.get())).exists();
+
+        // Phase 3 begin failure releases captured anchor and attaches cleanup error as suppressed.
+        txManager.failOnCommitCall = 0;
+        txManager.beginCalls = 0;
+        txManager.failOnBeginCall = 2;
+        doThrow(new IllegalStateException("release failed"))
+                .when(storage).releaseDeletionIdentity(anyString());
+
+        assertThatThrownBy(() -> fileService.deleteFile(123L, 1))
+                .isInstanceOf(org.springframework.transaction.CannotCreateTransactionException.class)
+                .satisfies(ex -> assertThat(ex.getSuppressed())
+                        .singleElement()
+                        .isInstanceOf(IllegalStateException.class)
+                        .satisfies(suppressed -> assertThat(suppressed.getMessage()).isEqualTo("release failed")));
+    }
+
+    @Test
+    void deleteInsideOuterTransactionJoinsOuterTxAndReleasesAnchorOnRollback() throws Exception {
+        UUID detailId = UUID.randomUUID();
+        FileDetail detail = storedTextDetail(detailId, "outer-tx.txt");
+        given(details.findByFileMasterAtchFileSnAndAtchFileSeq(123L, 1)).willReturn(Optional.of(detail));
+
+        List<Boolean> txStatesDuringCapture = new ArrayList<>();
+        AtomicReference<String> capturedIdentity = new AtomicReference<>();
+        doAnswer(inv -> {
+            txStatesDuringCapture.add(TransactionSynchronizationManager.isActualTransactionActive());
+            String id = (String) inv.callRealMethod();
+            capturedIdentity.set(id);
+            return id;
+        }).when(storage).captureDeletionIdentity("outer-tx.txt", "general/123");
+
+        new TransactionTemplate(txManager).executeWithoutResult(status -> {
+            try {
+                fileService.deleteFile(123L, 1);
+            } catch (Exception ex) {
+                throw new IllegalStateException(ex);
+            }
+            assertThat(anchorPath(capturedIdentity.get())).exists();
+            status.setRollbackOnly();
+        });
+
+        assertThat(txStatesDuringCapture).containsExactly(true);
+        assertThat(anchorPath(capturedIdentity.get())).doesNotExist();
+    }
+
+    private FileDetail storedTextDetail(UUID detailId, String filename) throws Exception {
+        Path path = directory.resolve("general/123").resolve(filename);
+        Files.createDirectories(path.getParent());
+        Files.writeString(path, "delete-fixture");
+        return detailWith(detailId, filename, "general/123");
+    }
+
+    private FileDetail detailWith(UUID detailId, String filename, String targetPath) {
+        FileDetail detail = FileDetail.builder()
+                .fileMaster(master)
+                .atchFileSeq(1)
+                .strgFileNm(filename)
+                .fileStrgPath(targetPath)
+                .build();
+        ReflectionTestUtils.setField(detail, "id", detailId);
+        return detail;
+    }
+
+    private Path anchorPath(String identity) {
+        return directory.resolve(".deletions").resolve(identity.substring(0, 36) + ".anchor");
     }
 
     private static MockMultipartFile validJpeg(String name) {

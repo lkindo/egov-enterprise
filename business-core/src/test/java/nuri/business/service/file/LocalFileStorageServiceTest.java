@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -390,5 +391,174 @@ class LocalFileStorageServiceTest {
         assertThat(storageService.exists("../../etc/passwd", "general")).isFalse();
         assertThat(storageService.exists("x.txt", "../..")).isFalse();
         assertThat(storageService.exists("", "")).isFalse();
+    }
+
+    @Test
+    @DisplayName("완료된 삭제 영수증 정리는 검증된 .done/.lock 만 회수하고 경합·불일치·격리물·비정상 경로에서는 fail-closed 로 보존한다")
+    void purgeCompletedDeletionReceipt_EnforcesFailClosedSafety() throws IOException {
+        // 1) Missing .deletions directory -> true
+        UUID missingIntent = UUID.randomUUID();
+        String missingIdentity = UUID.randomUUID() + ":" + "a".repeat(64);
+        assertThat(storageService.purgeCompletedDeletionReceipt(missingIntent, missingIdentity)).isTrue();
+        assertThat(storageService.purgeCompletedDeletionReceipt(missingIntent, "ABSENT")).isTrue();
+        assertThat(storageService.purgeCompletedDeletionReceipt(missingIntent, "invalid-id")).isFalse();
+
+        // 2) Valid .done + .lock -> removes both
+        Path quarantine = Files.createDirectories(tempDir.resolve(".deletions"));
+        UUID doneWithLock = UUID.randomUUID();
+        String doneWithLockId = UUID.randomUUID() + ":" + "b".repeat(64);
+        Files.writeString(quarantine.resolve(doneWithLock + ".done"), doneWithLockId);
+        Files.writeString(quarantine.resolve(doneWithLock + ".lock"), "");
+        assertThat(storageService.purgeCompletedDeletionReceipt(doneWithLock, doneWithLockId)).isTrue();
+        assertThat(quarantine.resolve(doneWithLock + ".done")).doesNotExist();
+        assertThat(quarantine.resolve(doneWithLock + ".lock")).doesNotExist();
+
+        // 3) Valid .done without .lock -> removes .done
+        UUID doneOnly = UUID.randomUUID();
+        String doneOnlyId = UUID.randomUUID() + ":" + "c".repeat(64);
+        Files.writeString(quarantine.resolve(doneOnly + ".done"), doneOnlyId);
+        assertThat(storageService.purgeCompletedDeletionReceipt(doneOnly, doneOnlyId)).isTrue();
+        assertThat(quarantine.resolve(doneOnly + ".done")).doesNotExist();
+
+        // 4) Missing .done and .lock (already removed earlier) -> idempotent true
+        assertThat(storageService.purgeCompletedDeletionReceipt(doneOnly, doneOnlyId)).isTrue();
+
+        // 5) ABSENT / S3 etag fail closed if unexpected local files exist, pass if absent
+        UUID s3Intent = UUID.randomUUID();
+        assertThat(storageService.purgeCompletedDeletionReceipt(s3Intent, "etag:\"abc\"")).isTrue();
+        Files.writeString(quarantine.resolve(s3Intent + ".done"), "stale");
+        assertThat(storageService.purgeCompletedDeletionReceipt(s3Intent, "ABSENT")).isFalse();
+
+        // 6) Blockers: .object present, .done.tmp present, mismatched .done, held .lock
+        UUID withObject = UUID.randomUUID();
+        String withObjectId = UUID.randomUUID() + ":" + "d".repeat(64);
+        Files.writeString(quarantine.resolve(withObject + ".object"), "keep");
+        Files.writeString(quarantine.resolve(withObject + ".done"), withObjectId);
+        assertThat(storageService.purgeCompletedDeletionReceipt(withObject, withObjectId)).isFalse();
+        assertThat(quarantine.resolve(withObject + ".done")).exists();
+
+        UUID withTemp = UUID.randomUUID();
+        String withTempId = UUID.randomUUID() + ":" + "e".repeat(64);
+        Files.writeString(quarantine.resolve(withTemp + ".done.tmp"), withTempId);
+        assertThat(storageService.purgeCompletedDeletionReceipt(withTemp, withTempId)).isFalse();
+
+        UUID mismatch = UUID.randomUUID();
+        Files.writeString(quarantine.resolve(mismatch + ".done"), UUID.randomUUID() + ":" + "1".repeat(64));
+        assertThat(storageService.purgeCompletedDeletionReceipt(mismatch, UUID.randomUUID() + ":" + "2".repeat(64))).isFalse();
+        assertThat(quarantine.resolve(mismatch + ".done")).exists();
+
+        UUID locked = UUID.randomUUID();
+        String lockedId = UUID.randomUUID() + ":" + "f".repeat(64);
+        Files.writeString(quarantine.resolve(locked + ".done"), lockedId);
+        Path lockFile = Files.writeString(quarantine.resolve(locked + ".lock"), "");
+        try (var ch = java.nio.channels.FileChannel.open(lockFile, java.nio.file.StandardOpenOption.WRITE);
+                var lease = ch.tryLock()) {
+            assertThat(lease).isNotNull();
+            assertThat(storageService.purgeCompletedDeletionReceipt(locked, lockedId)).isFalse();
+        }
+        assertThat(quarantine.resolve(locked + ".done")).exists();
+        assertThat(quarantine.resolve(locked + ".lock")).exists();
+
+        // 7) .deletions as regular file -> fail-closed false
+        Path fileRoot = tempDir.resolve("file-quarantine");
+        Files.createDirectories(fileRoot);
+        Files.writeString(fileRoot.resolve(".deletions"), "not-a-dir");
+        LocalFileStorageService broken = new LocalFileStorageService(fileRoot.toString());
+        assertThat(broken.purgeCompletedDeletionReceipt(UUID.randomUUID(), doneOnlyId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("고아 아티팩트 정리는 보존기간 경과 미참조 .done/.done.tmp/.lock 만 지우고 .anchor·DB추적·격리·잠금중 파일은 보존하며 중단 신호를 따른다")
+    void purgeExpiredOrphanArtifacts_PurgesOnlyUnreferencedExpiredArtifacts() throws IOException {
+        java.time.Instant now = java.time.Instant.parse("2026-11-30T05:00:00Z");
+        java.time.Instant cutoff = now.minus(java.time.Duration.ofDays(30));
+        java.nio.file.attribute.FileTime expiredTime = java.nio.file.attribute.FileTime.from(cutoff.minusSeconds(60));
+
+        // Missing or non-directory .deletions returns 0
+        assertThat(storageService.purgeExpiredOrphanArtifacts(cutoff, id -> false, () -> true)).isZero();
+        Path fileRoot = tempDir.resolve("file-quarantine-orphans");
+        Files.createDirectories(fileRoot);
+        Files.writeString(fileRoot.resolve(".deletions"), "not-a-dir");
+        assertThat(new LocalFileStorageService(fileRoot.toString())
+                .purgeExpiredOrphanArtifacts(cutoff, id -> false, () -> true)).isZero();
+
+        Path quarantine = Files.createDirectories(tempDir.resolve(".deletions"));
+
+        // Expired unreferenced artifacts that MUST be purged: .done.tmp, orphan .lock, orphan .done, and orphan (.done + .lock) pair
+        UUID orphanDoneTmpId = UUID.randomUUID();
+        UUID orphanLockId = UUID.randomUUID();
+        UUID orphanDoneId = UUID.randomUUID();
+        UUID orphanPairId = UUID.randomUUID();
+        Path orphanDoneTmp = Files.writeString(quarantine.resolve(orphanDoneTmpId + ".done.tmp"), "t");
+        Path orphanLock = Files.writeString(quarantine.resolve(orphanLockId + ".lock"), "");
+        Path orphanDone = Files.writeString(quarantine.resolve(orphanDoneId + ".done"), "d");
+        Path orphanPairDone = Files.writeString(quarantine.resolve(orphanPairId + ".done"), "d");
+        Path orphanPairLock = Files.writeString(quarantine.resolve(orphanPairId + ".lock"), "");
+
+        // Preserved cases: .anchor (excluded from mtime GC), .object, fresh artifacts, DB-tracked, active locks, non-UUID
+        Path expiredAnchor = Files.writeString(quarantine.resolve(UUID.randomUUID() + ".anchor"), "anchor-keep");
+        Path freshDoneTmp = Files.writeString(quarantine.resolve(UUID.randomUUID() + ".done.tmp"), "f");
+        UUID tmpWithObjId = UUID.randomUUID();
+        Path tmpWithObj = Files.writeString(quarantine.resolve(tmpWithObjId + ".done.tmp"), "t");
+        Path objSibling = Files.writeString(quarantine.resolve(tmpWithObjId + ".object"), "o");
+        UUID trackedTmpId = UUID.randomUUID();
+        Path trackedTmp = Files.writeString(quarantine.resolve(trackedTmpId + ".done.tmp"), "t");
+        UUID trackedDoneId = UUID.randomUUID();
+        Path trackedDone = Files.writeString(quarantine.resolve(trackedDoneId + ".done"), "d");
+        UUID trackedLockId = UUID.randomUUID();
+        Path trackedLock = Files.writeString(quarantine.resolve(trackedLockId + ".lock"), "");
+        UUID activeLockId = UUID.randomUUID();
+        Path activeLock = Files.writeString(quarantine.resolve(activeLockId + ".lock"), "");
+        UUID activePairLockId = UUID.randomUUID();
+        Path activePairDone = Files.writeString(quarantine.resolve(activePairLockId + ".done"), "d");
+        Path activePairLock = Files.writeString(quarantine.resolve(activePairLockId + ".lock"), "");
+        UUID freshLockPairId = UUID.randomUUID();
+        Path freshLockPairDone = Files.writeString(quarantine.resolve(freshLockPairId + ".done"), "d");
+        Path freshLockPairLock = Files.writeString(quarantine.resolve(freshLockPairId + ".lock"), "");
+        Path miscFile = Files.writeString(quarantine.resolve("readme.done"), "non-uuid");
+
+        for (Path p : java.util.List.of(orphanDoneTmp, orphanLock, orphanDone, orphanPairDone, orphanPairLock,
+                expiredAnchor, tmpWithObj, objSibling, trackedTmp, trackedDone, trackedLock,
+                activeLock, activePairDone, activePairLock, freshLockPairDone, miscFile)) {
+            Files.setLastModifiedTime(p, expiredTime);
+        }
+
+        // Stopped immediately when shouldContinue is false
+        assertThat(storageService.purgeExpiredOrphanArtifacts(cutoff, id -> false, () -> false)).isZero();
+        assertThat(orphanDone).exists();
+
+        int purged;
+        try (var ch1 = java.nio.channels.FileChannel.open(activeLock, java.nio.file.StandardOpenOption.WRITE);
+                var lease1 = ch1.tryLock();
+                var ch2 = java.nio.channels.FileChannel.open(activePairLock, java.nio.file.StandardOpenOption.WRITE);
+                var lease2 = ch2.tryLock()) {
+            assertThat(lease1).isNotNull();
+            assertThat(lease2).isNotNull();
+            purged = storageService.purgeExpiredOrphanArtifacts(
+                    cutoff,
+                    id -> id.equals(trackedTmpId) || id.equals(trackedDoneId) || id.equals(trackedLockId),
+                    () -> true);
+        }
+
+        assertThat(purged).isEqualTo(4);
+        assertThat(orphanDoneTmp).doesNotExist();
+        assertThat(orphanLock).doesNotExist();
+        assertThat(orphanDone).doesNotExist();
+        assertThat(orphanPairDone).doesNotExist();
+        assertThat(orphanPairLock).doesNotExist();
+
+        assertThat(expiredAnchor).exists();
+        assertThat(freshDoneTmp).exists();
+        assertThat(tmpWithObj).exists();
+        assertThat(objSibling).exists();
+        assertThat(trackedTmp).exists();
+        assertThat(trackedDone).exists();
+        assertThat(trackedLock).exists();
+        assertThat(activeLock).exists();
+        assertThat(activePairDone).exists();
+        assertThat(activePairLock).exists();
+        assertThat(freshLockPairDone).exists();
+        assertThat(freshLockPairLock).exists();
+        assertThat(miscFile).exists();
     }
 }

@@ -11,6 +11,7 @@ import nuri.foundation.core.job.DurableWork;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -21,14 +22,22 @@ class DurableJobRepositoryRetentionTest extends PersistenceTestSupport {
     private DurableJobRepository durableJobRepository;
 
     @Test
-    @DisplayName("cutoff 이전 완료된 SUCCEEDED 만 고르고 FAILED·PENDING·RETRY·RUNNING·최근 SUCCEEDED 는 보존한다")
+    @DisplayName("cutoff 이전 완료된 SUCCEEDED 만 잠금 키셋으로 고르고 FAILED·PENDING·RETRY·RUNNING·최근 SUCCEEDED 는 보존한다")
     void selectsAndDeletesOnlyExpiredSucceededJobs() {
         LocalDateTime now = LocalDateTime.of(2026, 11, 21, 4, 45);
         LocalDateTime cutoff = now.minusDays(30);
 
-        DurableJob oldSucceeded = DurableJob.pending(
+        DurableJob oldFirst = DurableJob.pending(
                 new DurableWork(UUID.randomUUID(), "MAIL_DELIVERY", "{\"a\":1}"), now.minusDays(40));
-        oldSucceeded.succeeded(cutoff.minusMinutes(1));
+        oldFirst.succeeded(cutoff.minusMinutes(2));
+
+        DurableJob oldSameTimestampA = DurableJob.pending(
+                new DurableWork(UUID.randomUUID(), "FILE_DELETE", "{\"a\":11}"), now.minusDays(40));
+        oldSameTimestampA.succeeded(cutoff.minusMinutes(1));
+
+        DurableJob oldSameTimestampB = DurableJob.pending(
+                new DurableWork(UUID.randomUUID(), "FILE_DELETE", "{\"a\":12}"), now.minusDays(40));
+        oldSameTimestampB.succeeded(cutoff.minusMinutes(1));
 
         DurableJob boundarySucceeded = DurableJob.pending(
                 new DurableWork(UUID.randomUUID(), "MAIL_DELIVERY", "{\"a\":2}"), now.minusDays(30));
@@ -55,16 +64,47 @@ class DurableJobRepositoryRetentionTest extends PersistenceTestSupport {
         ReflectionTestUtils.setField(oldRetry, "prcsSttsNm", "RETRY");
         ReflectionTestUtils.setField(oldRetry, "jobCmptnDt", cutoff.minusDays(1));
 
-        durableJobRepository.saveAllAndFlush(
-                List.of(oldSucceeded, boundarySucceeded, recentSucceeded, oldFailed, oldPending, oldRunning, oldRetry));
+        durableJobRepository.saveAllAndFlush(List.of(
+                oldFirst, oldSameTimestampA, oldSameTimestampB,
+                boundarySucceeded, recentSucceeded, oldFailed, oldPending, oldRunning, oldRetry));
 
-        List<BigInteger> expiredIds = durableJobRepository.findSucceededIdsCompletedBefore(cutoff, PageRequest.of(0, 50));
-        assertThat(expiredIds).containsExactly(oldSucceeded.getJobSn());
+        assertThat(durableJobRepository.countSucceededCompletedBefore(cutoff)).isEqualTo(3L);
+        assertThat(durableJobRepository.findSucceededJobSnsCompletedBefore(cutoff, PageRequest.of(1, 1)))
+                .containsExactly(oldSameTimestampA.getJobSn());
 
-        int deleted = durableJobRepository.deleteSucceededByIdIn(expiredIds);
-        assertThat(deleted).isEqualTo(1);
+        List<DurableJob> firstBatch = durableJobRepository.findFirstSucceededBatchCompletedBeforeForUpdate(
+                cutoff, Limit.of(2));
+        assertThat(firstBatch).extracting(DurableJob::getJobSn)
+                .containsExactly(oldFirst.getJobSn(), oldSameTimestampA.getJobSn());
 
-        assertThat(durableJobRepository.findById(oldSucceeded.getJobSn())).isEmpty();
+        List<DurableJob> secondBatch = durableJobRepository.findNextSucceededBatchCompletedBeforeForUpdate(
+                cutoff,
+                firstBatch.getLast().getJobSn(),
+                Limit.of(2));
+        assertThat(secondBatch).extracting(DurableJob::getJobSn)
+                .containsExactly(oldSameTimestampB.getJobSn());
+
+        assertThat(durableJobRepository.findFirstSucceededBatchCompletedBeforeUpToForUpdate(
+                cutoff, oldSameTimestampA.getJobSn(), Limit.of(10)))
+                .extracting(DurableJob::getJobSn)
+                .containsExactly(oldFirst.getJobSn(), oldSameTimestampA.getJobSn());
+        assertThat(durableJobRepository.findNextSucceededBatchCompletedBeforeUpToForUpdate(
+                cutoff, oldFirst.getJobSn(), oldSameTimestampA.getJobSn(), Limit.of(10)))
+                .extracting(DurableJob::getJobSn)
+                .containsExactly(oldSameTimestampA.getJobSn());
+
+        String failedKey = oldFailed.getJobMngNo();
+        assertThat(durableJobRepository.existsByJobMngNoIn(List.of(failedKey.toLowerCase(), failedKey.toUpperCase())))
+                .isTrue();
+        String missingKey = UUID.randomUUID().toString();
+        assertThat(durableJobRepository.existsByJobMngNoIn(List.of(missingKey.toLowerCase(), missingKey.toUpperCase())))
+                .isFalse();
+
+        int deleted = durableJobRepository.deleteSucceededByIdIn(
+                List.of(oldFirst.getJobSn(), oldSameTimestampA.getJobSn(), oldSameTimestampB.getJobSn()));
+        assertThat(deleted).isEqualTo(3);
+
+        assertThat(durableJobRepository.findById(oldFirst.getJobSn())).isEmpty();
         assertThat(durableJobRepository.findById(boundarySucceeded.getJobSn())).isPresent();
         assertThat(durableJobRepository.findById(recentSucceeded.getJobSn())).isPresent();
         assertThat(durableJobRepository.findById(oldFailed.getJobSn())).isPresent();

@@ -19,6 +19,7 @@ import java.net.MalformedURLException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -26,10 +27,14 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.HexFormat;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
@@ -41,6 +46,8 @@ import java.util.stream.Stream;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(prefix = "file.storage", name = "type",
         havingValue = "local", matchIfMissing = true)
 public class LocalFileStorageService implements FileStorageService {
+
+    static final int MAX_ORPHAN_SCAN_PER_RUN = 10_000;
 
     private final Path rootLocation;
 
@@ -188,8 +195,9 @@ public class LocalFileStorageService implements FileStorageService {
         Path anchor = null;
         boolean created = false;
         try {
-            if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return "ABSENT";
-            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) throw new IOException("Not a regular storage object");
+            BasicFileAttributes fileAttrs = readAttributesIfExists(file);
+            if (fileAttrs == null) return "ABSENT";
+            if (!fileAttrs.isRegularFile()) throw new IOException("Not a regular storage object");
             Path quarantine = resolveWithinRoot(".deletions");
             Files.createDirectories(quarantine);
             assertRealPathWithinRoot(quarantine);
@@ -238,7 +246,7 @@ public class LocalFileStorageService implements FileStorageService {
                     StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
                     FileLock lease = channel.tryLock()) {
                 if (lease == null) throw new IOException("Deletion already in progress");
-                if (Files.exists(completed, LinkOption.NOFOLLOW_LINKS)) {
+                if (readAttributesIfExists(completed) != null) {
                     if (!identity.equals(Files.readString(completed))) throw new IOException("Invalid deletion receipt");
                     Files.deleteIfExists(anchor);
                     return;
@@ -247,8 +255,8 @@ public class LocalFileStorageService implements FileStorageService {
                         || !fingerprint.equals(objectIdentity(anchor))) {
                     throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE);
                 }
-                if (!Files.exists(retained, LinkOption.NOFOLLOW_LINKS)) {
-                    if (!Files.exists(source, LinkOption.NOFOLLOW_LINKS) || !Files.isSameFile(source, anchor)) {
+                if (readAttributesIfExists(retained) == null) {
+                    if (readAttributesIfExists(source) == null || !Files.isSameFile(source, anchor)) {
                         // The old path was removed/replaced. Remove only our retained reference to
                         // the original object; a later object at the path is never touched.
                         finishDeletion(completed, anchor, identity);
@@ -261,7 +269,7 @@ public class LocalFileStorageService implements FileStorageService {
                 if (!Files.isSameFile(retained, anchor) || !fingerprint.equals(objectIdentity(retained))) {
                     // A replacement won the race before rename. Preserve it, even if its original
                     // path is already occupied. No overwrite or deletion is an acceptable recovery.
-                    if (!Files.exists(source, LinkOption.NOFOLLOW_LINKS)) Files.move(retained, source);
+                    if (readAttributesIfExists(source) == null) Files.move(retained, source);
                     throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE);
                 }
                 Files.delete(retained);
@@ -285,6 +293,140 @@ public class LocalFileStorageService implements FileStorageService {
                 StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
         Files.move(temporary, completed, StandardCopyOption.ATOMIC_MOVE);
         Files.deleteIfExists(anchor);
+    }
+
+    public boolean purgeCompletedDeletionReceipt(UUID intent, String expectedIdentity) {
+        Objects.requireNonNull(intent, "intent");
+        if (!FileDeletionIntent.isRecognizedIdentity(expectedIdentity)) return false;
+        try {
+            Path quarantine = resolveWithinRoot(".deletions");
+            BasicFileAttributes quarantineAttrs = readAttributesIfExists(quarantine);
+            if (quarantineAttrs == null) return true;
+            if (!quarantineAttrs.isDirectory()) return false;
+            assertRealPathWithinRoot(quarantine);
+            Path retained = quarantine.resolve(intent + ".object");
+            Path completedTemp = quarantine.resolve(intent + ".done.tmp");
+            Path completed = quarantine.resolve(intent + ".done");
+            Path lockPath = quarantine.resolve(intent + ".lock");
+            if (!FileDeletionIntent.isLocalIdentity(expectedIdentity)) {
+                return readAttributesIfExists(retained) == null && readAttributesIfExists(completedTemp) == null
+                        && readAttributesIfExists(completed) == null && readAttributesIfExists(lockPath) == null;
+            }
+            return purgeDoneWithLock(retained, completedTemp, completed, lockPath, expectedIdentity, null);
+        } catch (IOException | RuntimeException failure) {
+            log.warn("Failed to purge deletion receipt (intent={}, type={})", intent, failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    public int purgeExpiredOrphanArtifacts(Instant cutoff, Predicate<UUID> isTrackedJob, BooleanSupplier shouldContinue) {
+        Objects.requireNonNull(cutoff, "cutoff");
+        Objects.requireNonNull(isTrackedJob, "isTrackedJob");
+        Objects.requireNonNull(shouldContinue, "shouldContinue");
+        try {
+            Path quarantine = resolveWithinRoot(".deletions");
+            BasicFileAttributes quarantineAttrs = readAttributesIfExists(quarantine);
+            if (quarantineAttrs == null || !quarantineAttrs.isDirectory()) return 0;
+            assertRealPathWithinRoot(quarantine);
+            if (!shouldContinue.getAsBoolean()) return 0;
+            int purged = 0, examined = 0;
+            try (Stream<Path> stream = Files.list(quarantine)) {
+                Iterator<Path> iterator = stream.iterator();
+                while (iterator.hasNext() && examined < MAX_ORPHAN_SCAN_PER_RUN) {
+                    Path entry = iterator.next();
+                    String name = entry.getFileName().toString();
+                    if (!name.endsWith(".done.tmp") && !name.endsWith(".lock") && !name.endsWith(".done")) continue;
+                    BasicFileAttributes attrs = readAttributesIfExists(entry);
+                    if (attrs == null || !attrs.isRegularFile() || !attrs.lastModifiedTime().toInstant().isBefore(cutoff)) continue;
+                    if (!shouldContinue.getAsBoolean()) break;
+                    examined++;
+                    if (purgeOrphanEntryIfExpired(quarantine, entry, name, cutoff, isTrackedJob)) purged++;
+                }
+            }
+            return purged;
+        } catch (IOException | RuntimeException failure) {
+            log.warn("Failed to scan .deletions for orphan cleanup (type={})", failure.getClass().getSimpleName());
+            return 0;
+        }
+    }
+
+    private boolean purgeOrphanEntryIfExpired(
+            Path quarantine, Path entry, String name, Instant cutoff, Predicate<UUID> isTrackedJob) {
+        try {
+            assertRealPathWithinRoot(entry);
+            UUID doneTmpId = FileDeletionIntent.parseUuidPrefix(name, ".done.tmp");
+            if (doneTmpId != null) {
+                return readAttributesIfExists(quarantine.resolve(doneTmpId + ".object")) == null
+                        && !isTrackedJob.test(doneTmpId) && Files.deleteIfExists(entry);
+            }
+            UUID lockId = FileDeletionIntent.parseUuidPrefix(name, ".lock");
+            if (lockId != null) {
+                if (readAttributesIfExists(quarantine.resolve(lockId + ".object")) != null
+                        || readAttributesIfExists(quarantine.resolve(lockId + ".done")) != null
+                        || readAttributesIfExists(quarantine.resolve(lockId + ".done.tmp")) != null
+                        || isTrackedJob.test(lockId)) {
+                    return false;
+                }
+                return unlockAndDelete(entry);
+            }
+            UUID doneId = FileDeletionIntent.parseUuidPrefix(name, ".done");
+            if (doneId != null && !isTrackedJob.test(doneId)) {
+                return purgeDoneWithLock(quarantine.resolve(doneId + ".object"),
+                        quarantine.resolve(doneId + ".done.tmp"), entry, quarantine.resolve(doneId + ".lock"), null, cutoff);
+            }
+            return false;
+        } catch (IOException | RuntimeException failure) {
+            log.warn("Failed to purge orphan deletion artifact (type={})", failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private boolean purgeDoneWithLock(
+            Path retained, Path completedTemp, Path completed, Path lockPath, String expectedIdentity, Instant lockCutoff)
+            throws IOException {
+        if (!receiptReadyForPurge(retained, completedTemp, completed, expectedIdentity)) return false;
+        BasicFileAttributes lockAttrs = readAttributesIfExists(lockPath);
+        if (lockAttrs != null) {
+            if (!lockAttrs.isRegularFile() || (lockCutoff != null && !lockAttrs.lastModifiedTime().toInstant().isBefore(lockCutoff))) {
+                return false;
+            }
+            assertRealPathWithinRoot(lockPath);
+            try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                    FileLock lease = channel.tryLock()) {
+                if (lease == null || !receiptReadyForPurge(retained, completedTemp, completed, expectedIdentity)) {
+                    return false;
+                }
+            }
+            Files.deleteIfExists(lockPath);
+        }
+        return Files.deleteIfExists(completed) || expectedIdentity != null;
+    }
+
+    private static boolean unlockAndDelete(Path lockFile) throws IOException {
+        try (FileChannel channel = FileChannel.open(lockFile, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                FileLock lease = channel.tryLock()) {
+            if (lease == null) return false;
+        }
+        return Files.deleteIfExists(lockFile);
+    }
+
+    private boolean receiptReadyForPurge(Path retained, Path completedTemp, Path completed, String expectedIdentity)
+            throws IOException {
+        if (readAttributesIfExists(retained) != null || readAttributesIfExists(completedTemp) != null) return false;
+        if (expectedIdentity == null) return true;
+        BasicFileAttributes completedAttrs = readAttributesIfExists(completed);
+        if (completedAttrs == null) return true;
+        if (!completedAttrs.isRegularFile()) return false;
+        assertRealPathWithinRoot(completed);
+        return expectedIdentity.equals(Files.readString(completed, StandardCharsets.UTF_8));
+    }
+
+    private static BasicFileAttributes readAttributesIfExists(Path path) throws IOException {
+        try {
+            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        } catch (NoSuchFileException absent) {
+            return null;
+        }
     }
 
     private Path deletionSource(String filename, String targetPath) {

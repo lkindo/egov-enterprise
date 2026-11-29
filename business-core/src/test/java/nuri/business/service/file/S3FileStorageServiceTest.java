@@ -16,6 +16,7 @@ import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -37,6 +38,7 @@ class S3FileStorageServiceTest {
 
     private HttpServer server;
     private final Map<String, byte[]> objects = new ConcurrentHashMap<>();
+    private final Map<String, String> uploadTokens = new ConcurrentHashMap<>();
     private final List<String> requests = new CopyOnWriteArrayList<>();
     /** 0 이 아니면 HEAD 에 이 상태로 답한다 — 저장소 장애·권한 거부를 흉내 낸다. */
     private volatile int headStatus;
@@ -78,7 +80,10 @@ class S3FileStorageServiceTest {
 
         assertThat(saved).matches("[0-9a-f-]{36}\\.pdf");
         assertThat(requests).anySatisfy(line -> assertThat(line)
-                .startsWith("PUT /egov-files/tenant-a/general/7/" + saved).contains("if-none-match=*").contains("auth=AWS4-HMAC-SHA256"));
+                .startsWith("PUT /egov-files/tenant-a/general/7/" + saved)
+                .contains("if-none-match=*")
+                .contains("auth=AWS4-HMAC-SHA256")
+                .contains("SignedHeaders=host;if-none-match;x-amz-content-sha256;x-amz-date;x-amz-meta-upload-token"));
         assertThat(storage.exists(saved, "general/7")).isTrue();
         try (var in = storage.loadAsResource(saved, "general/7").getInputStream()) {
             assertThat(new String(in.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo("hello");
@@ -128,6 +133,151 @@ class S3FileStorageServiceTest {
     }
 
     @Test
+    @DisplayName("deleteCaptured 는 HEAD 이후 DELETE 직전 객체가 교체돼도 서명된 If-Match 412 로 새 객체를 보존한다")
+    void deleteCapturedSignsIfMatchAndPreservesReplacementOn412BetweenHeadAndDelete() {
+        String saved = storage.store(new MockMultipartFile("file", "race.txt", "text/plain", "v1".getBytes()), "general");
+        String identity = storage.captureDeletionIdentity(saved, "general");
+        String expectedEtag = identity.substring(5);
+
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            if ("DELETE".equals(exchange.getRequestMethod())) {
+                // Simulate concurrent object replacement between HEAD pre-check and conditional DELETE.
+                objects.put("/egov-files/tenant-a/general/" + saved, "v2".getBytes(StandardCharsets.UTF_8));
+            }
+            handle(exchange);
+        });
+
+        assertThatThrownBy(() -> storage.deleteCaptured(UUID.randomUUID(), saved, "general", identity))
+                .isInstanceOf(BusinessException.class);
+        assertThat(objects.get("/egov-files/tenant-a/general/" + saved))
+                .isEqualTo("v2".getBytes(StandardCharsets.UTF_8));
+        assertThat(requests).anySatisfy(line -> assertThat(line)
+                .startsWith("DELETE /egov-files/tenant-a/general/" + saved + " ")
+                .doesNotContain("?versionId=")
+                .contains("if-match=" + expectedEtag)
+                .contains("auth=AWS4-HMAC-SHA256")
+                .contains("SignedHeaders=host;if-match;x-amz-content-sha256;x-amz-date"));
+
+        // Malformed S3 identities (including legacy s3ver:, blank/whitespace/wildcard/weak/CRLF) fail closed before network calls.
+        int requestCountBeforeMalformed = requests.size();
+        for (String badId : List.of("etag:", "etag:   ", "etag:*", "etag:\"a b\"", "etag: \"abc\"",
+                "etag:W/\"abc\"", "etag:\"\"", "etag:plain", "etag:\"a\"\r\nX-Inject: 1", "s3ver:v1:etag:\"a\"")) {
+            assertThatThrownBy(() -> storage.deleteCaptured(UUID.randomUUID(), saved, "general", badId))
+                    .isInstanceOf(BusinessException.class);
+        }
+        assertThat(requests).hasSize(requestCountBeforeMalformed);
+
+        // Weak or malformed ETag returned by S3 HEAD must fail closed during captureDeletionIdentity too.
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            if ("HEAD".equals(exchange.getRequestMethod())) {
+                exchange.getResponseHeaders().add("ETag", "W/\"weak-etag\"");
+                respond(exchange, 200, null);
+                return;
+            }
+            handle(exchange);
+        });
+        assertThatThrownBy(() -> storage.captureDeletionIdentity(saved, "general"))
+                .isInstanceOf(BusinessException.class);
+
+        // HEAD 이후 객체가 이미 사라져 DELETE 404 가 오면 멱등 완료로 본다.
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            if ("DELETE".equals(exchange.getRequestMethod())) {
+                respond(exchange, 404, null);
+                return;
+            }
+            handle(exchange);
+        });
+        String v2Identity = storage.captureDeletionIdentity(saved, "general");
+        storage.deleteCaptured(UUID.randomUUID(), saved, "general", v2Identity);
+    }
+
+    @Test
+    @DisplayName("버전 관리 버킷에서도 ?versionId= 영구 삭제 없이 etag: 와 비버전 If-Match DELETE 로 삭제 마커(PITR)를 남긴다")
+    void deleteCapturedOnVersionedBucketUsesConditionalDeleteMarkerWithoutVersionIdPurge() {
+        Map<String, List<Map.Entry<String, byte[]>>> versionedObjects = new ConcurrentHashMap<>();
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            String method = exchange.getRequestMethod();
+            String path = exchange.getRequestURI().getRawPath();
+            String query = exchange.getRequestURI().getRawQuery();
+            String auth = exchange.getRequestHeaders().getFirst("authorization");
+            requests.add(method + " " + path + (query == null ? "" : "?" + query)
+                    + " if-match=" + exchange.getRequestHeaders().getFirst("if-match")
+                    + " auth=" + (auth == null ? "-" : auth));
+            if ("PUT".equals(method)) {
+                byte[] body = exchange.getRequestBody().readAllBytes();
+                String versionId = "ver-" + UUID.randomUUID();
+                versionedObjects.computeIfAbsent(path, ignored -> new CopyOnWriteArrayList<>())
+                        .add(Map.entry(versionId, body));
+                exchange.getResponseHeaders().add("ETag", "\"" + S3RequestSigner.sha256Hex(body) + "\"");
+                exchange.getResponseHeaders().add("x-amz-version-id", versionId);
+                respond(exchange, 200, new byte[0]);
+                return;
+            }
+            List<Map.Entry<String, byte[]>> versions = versionedObjects.getOrDefault(path, List.of());
+            Map.Entry<String, byte[]> current = versions.isEmpty() ? null : versions.getLast();
+            if ("HEAD".equals(method)) {
+                if (current == null || "DELETE_MARKER".equals(current.getKey())) {
+                    respond(exchange, 404, null);
+                    return;
+                }
+                exchange.getResponseHeaders().add("ETag", "\"" + S3RequestSigner.sha256Hex(current.getValue()) + "\"");
+                exchange.getResponseHeaders().add("x-amz-version-id", current.getKey());
+                exchange.getResponseHeaders().add("Content-Length", String.valueOf(current.getValue().length));
+                exchange.sendResponseHeaders(200, -1);
+                exchange.close();
+                return;
+            }
+            if ("DELETE".equals(method)) {
+                if (query != null && query.contains("versionId=")) {
+                    respond(exchange, 400, new byte[0]);
+                    return;
+                }
+                if (current == null || "DELETE_MARKER".equals(current.getKey())) {
+                    respond(exchange, 404, null);
+                    return;
+                }
+                String ifMatch = exchange.getRequestHeaders().getFirst("if-match");
+                String currentEtag = "\"" + S3RequestSigner.sha256Hex(current.getValue()) + "\"";
+                if (ifMatch != null && !ifMatch.equals(currentEtag)) {
+                    respond(exchange, 412, new byte[0]);
+                    return;
+                }
+                versions.add(Map.entry("DELETE_MARKER", new byte[0]));
+                respond(exchange, 204, null);
+                return;
+            }
+            handle(exchange);
+        });
+
+        String saved = storage.store(
+                new MockMultipartFile("file", "pitr.txt", "text/plain", "v1".getBytes(StandardCharsets.UTF_8)),
+                "general");
+        String v1Identity = storage.captureDeletionIdentity(saved, "general");
+        assertThat(v1Identity).startsWith("etag:").doesNotStartWith("s3ver:");
+
+        String keyPath = "/egov-files/tenant-a/general/" + saved;
+        storage.deleteCaptured(UUID.randomUUID(), saved, "general", v1Identity);
+
+        // Version v1 stays intact behind the delete marker so S3 bucket PITR can restore it.
+        assertThat(versionedObjects.get(keyPath))
+                .extracting(Map.Entry::getKey)
+                .satisfies(keys -> {
+                    assertThat(keys).hasSize(2);
+                    assertThat(keys.getFirst()).startsWith("ver-");
+                    assertThat(keys.getLast()).isEqualTo("DELETE_MARKER");
+                });
+        assertThat(requests).anySatisfy(line -> assertThat(line)
+                .startsWith("DELETE " + keyPath + " ")
+                .doesNotContain("versionId=")
+                .contains("if-match=" + v1Identity.substring(5))
+                .contains("SignedHeaders=host;if-match;x-amz-content-sha256;x-amz-date"));
+    }
+
+    @Test
     @DisplayName("목록은 한 단계 아래의 파일·하위 접두를 상대 이름으로 돌려준다(로컬 Files.walk(path, 1) 과 같은 모양)")
     void listsOneLevel() {
         objects.put("/egov-files/tenant-a/general/a.txt", "a".getBytes());
@@ -171,6 +321,203 @@ class S3FileStorageServiceTest {
         assertThatThrownBy(() -> unreachable.exists(saved, "general")).as("연결 실패").isInstanceOf(BusinessException.class);
     }
 
+    @Test
+    @DisplayName("메타데이터 요청(HEAD)은 짧은 타임아웃을 적용하고 본문 업로드(PUT)는 전송 타임아웃을 유지한다")
+    void metadataTimeoutAppliesToHeadWhileTransferTimeoutAllowsUpload() {
+        var settings = new S3FileStorageService.Settings("http://127.0.0.1:" + server.getAddress().getPort(),
+                "ap-northeast-2", "egov-files", "AKIDEXAMPLE", "secret-example", "tenant-a", true);
+        var scoped = new S3FileStorageService(settings, HttpClient.newHttpClient(),
+                Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC),
+                Duration.ofSeconds(2), Duration.ofMillis(120));
+
+        assertThatThrownBy(() -> new S3FileStorageService(settings, HttpClient.newHttpClient(),
+                Clock.systemDefaultZone(), Duration.ZERO, Duration.ofSeconds(1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new S3FileStorageService(settings, HttpClient.newHttpClient(),
+                Clock.systemDefaultZone(), Duration.ofSeconds(1), Duration.ofMillis(-1)))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            if ("HEAD".equals(exchange.getRequestMethod())) {
+                try { Thread.sleep(350); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                handle(exchange);
+            } else if ("PUT".equals(exchange.getRequestMethod())) {
+                try { Thread.sleep(200); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                handle(exchange);
+            } else {
+                handle(exchange);
+            }
+        });
+
+        String uploaded = scoped.store(
+                new MockMultipartFile("file", "slow-put.txt", "text/plain", "hello".getBytes(StandardCharsets.UTF_8)),
+                "general");
+        assertThat(uploaded).endsWith(".txt");
+
+        assertThatThrownBy(() -> scoped.captureDeletionIdentity(uploaded, "general"))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    @DisplayName("S3FileStorageConfiguration 은 유효한 설정으로 빈을 생성하고 기본 5s/30s 타임아웃 규격을 유지한다")
+    void configurationConstructsStorageBean() {
+        var config = new nuri.business.core.config.S3FileStorageConfiguration();
+        var bean = config.s3FileStorageService("http://127.0.0.1:" + server.getAddress().getPort(),
+                "ap-northeast-2", "egov-files", "AKIDEXAMPLE", "secret-example", "tenant-a", true);
+        assertThat(bean).isInstanceOf(S3FileStorageService.class);
+        assertThat(S3FileStorageService.METADATA_TIMEOUT).isLessThan(S3FileStorageService.TRANSFER_TIMEOUT);
+    }
+
+    @Test
+    @DisplayName("storeForCompensation 은 업로드 토큰+ETag 를 반환하고 deleteUploaded 는 토큰·If-Match 로 교체 객체를 보호한다")
+    void storeForCompensationAndDeleteUploadedEnforceStrongEtagOwnership() {
+        var uploaded = storage.storeForCompensation(
+                new MockMultipartFile("file", "comp.txt", "text/plain", "v1".getBytes(StandardCharsets.UTF_8)),
+                "general/9");
+        assertThat(uploaded.filename()).matches("[0-9a-f-]{36}\\.txt");
+        assertThat(uploaded.identity()).startsWith("utok:");
+        String expectedEtag = uploaded.identity().substring(5 + 37);
+
+        // Replacement with IDENTICAL bytes (same ETag) but DIFFERENT upload token refuses via HEAD token check!
+        String keyPath = "/egov-files/tenant-a/general/9/" + uploaded.filename();
+        String savedToken = uploadTokens.put(keyPath, "different-owner-token");
+        assertThatThrownBy(() -> storage.deleteUploaded(uploaded.filename(), "general/9", uploaded.identity()))
+                .isInstanceOf(BusinessException.class);
+        assertThat(objects.get(keyPath)).isEqualTo("v1".getBytes(StandardCharsets.UTF_8));
+        uploadTokens.put(keyPath, savedToken);
+
+        // Replacement with different bytes -> refuses via HEAD ETag mismatch
+        objects.put(keyPath, "replaced-v2".getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> storage.deleteUploaded(uploaded.filename(), "general/9", uploaded.identity()))
+                .isInstanceOf(BusinessException.class);
+        assertThat(objects.get(keyPath)).isEqualTo("replaced-v2".getBytes(StandardCharsets.UTF_8));
+
+        // Restore v1, then swap between HEAD and DELETE -> 412 refuses and preserves replacement
+        objects.put(keyPath, "v1".getBytes(StandardCharsets.UTF_8));
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            if ("DELETE".equals(exchange.getRequestMethod())) {
+                objects.put(keyPath, "swapped-before-delete".getBytes(StandardCharsets.UTF_8));
+            }
+            handle(exchange);
+        });
+        assertThatThrownBy(() -> storage.deleteUploaded(uploaded.filename(), "general/9", uploaded.identity()))
+                .isInstanceOf(BusinessException.class);
+        assertThat(objects.get(keyPath)).isEqualTo("swapped-before-delete".getBytes(StandardCharsets.UTF_8));
+        assertThat(requests).anySatisfy(line -> assertThat(line)
+                .startsWith("DELETE " + keyPath + " ")
+                .contains("if-match=" + expectedEtag));
+
+        // Invalid / ABSENT / weak-ETag fail closed before network calls
+        int beforeInvalid = requests.size();
+        for (String badId : List.of("ABSENT", "etag:\"abc\"", "utok:short:\"abc\"",
+                "utok:" + "z".repeat(36) + ":\"abc\"",
+                "utok:" + UUID.randomUUID() + ":W/\"weak\"", "utok:" + UUID.randomUUID() + "X\"abc\"")) {
+            assertThatThrownBy(() -> storage.deleteUploaded(uploaded.filename(), "general/9", badId))
+                    .isInstanceOf(BusinessException.class);
+        }
+        assertThat(requests).hasSize(beforeInvalid);
+
+        // Normal conditional deleteUploaded succeeds and 404 retry stays idempotent
+        server.removeContext("/");
+        server.createContext("/", this::handle);
+        objects.put(keyPath, "v1".getBytes(StandardCharsets.UTF_8));
+        storage.deleteUploaded(uploaded.filename(), "general/9", uploaded.identity());
+        assertThat(objects).doesNotContainKey(keyPath);
+        storage.deleteUploaded(uploaded.filename(), "general/9", uploaded.identity());
+
+        // Missing/weak PUT ETag cleans up only when HEAD confirms upload token + strong ETag
+        objects.clear();
+        uploadTokens.clear();
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            if ("PUT".equals(exchange.getRequestMethod())) {
+                String path = exchange.getRequestURI().getRawPath();
+                objects.put(path, exchange.getRequestBody().readAllBytes());
+                String token = exchange.getRequestHeaders().getFirst("x-amz-meta-upload-token");
+                if (token != null) uploadTokens.put(path, token);
+                exchange.getResponseHeaders().add("ETag", "W/\"weak-put\"");
+                respond(exchange, 200, new byte[0]);
+                return;
+            }
+            handle(exchange);
+        });
+        assertThatThrownBy(() -> storage.storeForCompensation(
+                new MockMultipartFile("file", "weak.txt", "text/plain", "orphan".getBytes(StandardCharsets.UTF_8)),
+                "general/9"))
+                .isInstanceOf(BusinessException.class);
+        assertThat(objects.keySet().stream().filter(k -> k.startsWith("/egov-files/tenant-a/general/9/"))).isEmpty();
+
+        // Lost PUT response after server writes object -> IO failure triggers token-verified cleanup
+        objects.clear();
+        uploadTokens.clear();
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            if ("PUT".equals(exchange.getRequestMethod())) {
+                String path = exchange.getRequestURI().getRawPath();
+                objects.put(path, exchange.getRequestBody().readAllBytes());
+                String token = exchange.getRequestHeaders().getFirst("x-amz-meta-upload-token");
+                if (token != null) uploadTokens.put(path, token);
+                exchange.close(); // simulate broken HTTP response after server stored object
+                return;
+            }
+            handle(exchange);
+        });
+        assertThatThrownBy(() -> storage.storeForCompensation(
+                new MockMultipartFile("file", "lost-resp.txt", "text/plain", "orphan-lost".getBytes(StandardCharsets.UTF_8)),
+                "general/9"))
+                .isInstanceOf(BusinessException.class);
+        assertThat(objects.keySet().stream().filter(k -> k.startsWith("/egov-files/tenant-a/general/9/"))).isEmpty();
+
+        // 502 after server writes object -> best-effort token-verified cleanup
+        objects.clear();
+        uploadTokens.clear();
+        requests.clear();
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            if ("PUT".equals(exchange.getRequestMethod())) {
+                String path = exchange.getRequestURI().getRawPath();
+                objects.put(path, exchange.getRequestBody().readAllBytes());
+                String token = exchange.getRequestHeaders().getFirst("x-amz-meta-upload-token");
+                if (token != null) uploadTokens.put(path, token);
+                respond(exchange, 502, new byte[0]);
+                return;
+            }
+            handle(exchange);
+        });
+        assertThatThrownBy(() -> storage.storeForCompensation(
+                new MockMultipartFile("file", "bad-gateway.txt", "text/plain", "orphan-502".getBytes(StandardCharsets.UTF_8)),
+                "general/9"))
+                .isInstanceOf(BusinessException.class);
+        assertThat(objects.keySet().stream().filter(k -> k.startsWith("/egov-files/tenant-a/general/9/"))).isEmpty();
+        assertThat(requests).anySatisfy(line -> assertThat(line).startsWith("HEAD /egov-files/tenant-a/general/9/"));
+        assertThat(requests).anySatisfy(line -> assertThat(line).startsWith("DELETE /egov-files/tenant-a/general/9/"));
+
+        // Replaced before HEAD (token mismatch) -> preserves replacement without DELETE
+        objects.clear();
+        uploadTokens.clear();
+        server.removeContext("/");
+        server.createContext("/", exchange -> {
+            if ("PUT".equals(exchange.getRequestMethod())) {
+                String path = exchange.getRequestURI().getRawPath();
+                exchange.getRequestBody().readAllBytes();
+                objects.put(path, "replaced-before-head".getBytes(StandardCharsets.UTF_8));
+                uploadTokens.put(path, "other-owner-token");
+                respond(exchange, 200, new byte[0]);
+                return;
+            }
+            handle(exchange);
+        });
+        int reqBefore = requests.size();
+        assertThatThrownBy(() -> storage.storeForCompensation(
+                new MockMultipartFile("file", "replaced.txt", "text/plain", "orig".getBytes(StandardCharsets.UTF_8)),
+                "general/9"))
+                .isInstanceOf(BusinessException.class);
+        assertThat(objects.values()).containsExactly("replaced-before-head".getBytes(StandardCharsets.UTF_8));
+        assertThat(requests.subList(reqBefore, requests.size())).noneMatch(line -> line.startsWith("DELETE "));
+    }
+
     // ------------------------------------------------------------------ 가짜 S3
 
     private void handle(HttpExchange exchange) throws IOException {
@@ -178,7 +525,8 @@ class S3FileStorageServiceTest {
         String path = exchange.getRequestURI().getRawPath();
         String auth = exchange.getRequestHeaders().getFirst("authorization");
         requests.add(method + " " + path + " if-none-match=" + exchange.getRequestHeaders().getFirst("if-none-match")
-                + " auth=" + (auth == null ? "-" : auth.substring(0, Math.min(16, auth.length()))));
+                + " if-match=" + exchange.getRequestHeaders().getFirst("if-match")
+                + " auth=" + (auth == null ? "-" : auth));
         if (auth == null || exchange.getRequestHeaders().getFirst("x-amz-date") == null) {
             respond(exchange, 403, new byte[0]);
             return;
@@ -205,13 +553,19 @@ class S3FileStorageServiceTest {
                 if (stored != null && "*".equals(exchange.getRequestHeaders().getFirst("if-none-match"))) {
                     respond(exchange, 412, new byte[0]);
                 } else {
-                    objects.put(path, exchange.getRequestBody().readAllBytes());
+                    byte[] body = exchange.getRequestBody().readAllBytes();
+                    objects.put(path, body);
+                    String token = exchange.getRequestHeaders().getFirst("x-amz-meta-upload-token");
+                    if (token != null) uploadTokens.put(path, token);
+                    exchange.getResponseHeaders().add("ETag", "\"" + S3RequestSigner.sha256Hex(body) + "\"");
                     respond(exchange, 200, new byte[0]);
                 }
             }
             case "HEAD" -> {
                 if (headStatus != 0) { respond(exchange, headStatus, null); return; }
                 if (stored == null) { respond(exchange, 404, null); return; }
+                String token = uploadTokens.get(path);
+                if (token != null) exchange.getResponseHeaders().add("x-amz-meta-upload-token", token);
                 exchange.getResponseHeaders().add("ETag", "\"" + S3RequestSigner.sha256Hex(stored) + "\"");
                 exchange.getResponseHeaders().add("Content-Length", String.valueOf(stored.length));
                 exchange.sendResponseHeaders(200, -1);
@@ -219,7 +573,18 @@ class S3FileStorageServiceTest {
             }
             case "GET" -> respond(exchange, stored == null ? 404 : 200, stored == null ? new byte[0] : stored);
             case "DELETE" -> {
+                if (stored == null) {
+                    respond(exchange, 404, null);
+                    return;
+                }
+                String ifMatch = exchange.getRequestHeaders().getFirst("if-match");
+                String currentEtag = "\"" + S3RequestSigner.sha256Hex(stored) + "\"";
+                if (ifMatch != null && !ifMatch.equals(currentEtag)) {
+                    respond(exchange, 412, new byte[0]);
+                    return;
+                }
                 objects.remove(path);
+                uploadTokens.remove(path);
                 respond(exchange, 204, null);
             }
             default -> respond(exchange, 405, new byte[0]);
