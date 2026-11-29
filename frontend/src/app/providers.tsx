@@ -15,7 +15,6 @@ import dynamic from 'next/dynamic';
 // ApiErrorNotifier removed due to duplicate toast listener in toast.tsx
 import { StandardErrorBoundary } from './components/ui/standard-error-boundary';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { MotionConfig } from 'framer-motion';
 
 const GlobalCommandCenter = dynamic(() => import('./components/ui/global-command-center').then(mod => mod.GlobalCommandCenter), { ssr: false });
 const SmartOnboardingHub = dynamic(() => import('./components/ui/smart-onboarding-hub').then(mod => mod.SmartOnboardingHub), { ssr: false });
@@ -90,35 +89,33 @@ export default function Providers({
     <QueryClientProvider client={queryClient}>
       {/* 상세 화면의 '목록으로' 가 목록에서 왔는지 판정한다(2026-10-01). */}
       <RouteHistoryRecorder />
-      <MotionConfig reducedMotion="user">
-        <ToastProvider>
-          <ConfirmProvider>
-            <UnsavedChangesProvider>
-            <GlobalShortcutProvider>
-              <AuthProvider initialUser={initialUser}>
-                {/* 임시 비밀번호로 로그인하면 앱 대신 변경 화면만 보인다(2026-10-01 결정 18). */}
-                <PasswordChangeGate>
-                <LayoutProvider>
-                  <WebSocketProvider>
-                    <TooltipProvider delayDuration={0}>
-                      <StandardErrorBoundary>
-                        {children}
-                      </StandardErrorBoundary>
-                      <RouteScopedGlobalOverlays>
-                        <GlobalCommandCenter />
-                        <SessionExpiryWarning />
-                        <SmartOnboardingHub />
-                      </RouteScopedGlobalOverlays>
-                    </TooltipProvider>
-                  </WebSocketProvider>
-                </LayoutProvider>
-                </PasswordChangeGate>
-              </AuthProvider>
-            </GlobalShortcutProvider>
-            </UnsavedChangesProvider>
-          </ConfirmProvider>
-        </ToastProvider>
-      </MotionConfig>
+      <ToastProvider>
+        <ConfirmProvider>
+          <UnsavedChangesProvider>
+          <GlobalShortcutProvider>
+            <AuthProvider initialUser={initialUser}>
+              {/* 임시 비밀번호로 로그인하면 앱 대신 변경 화면만 보인다(2026-10-01 결정 18). */}
+              <PasswordChangeGate>
+              <LayoutProvider>
+                <WebSocketProvider>
+                  <TooltipProvider delayDuration={0}>
+                    <StandardErrorBoundary>
+                      {children}
+                    </StandardErrorBoundary>
+                    <RouteScopedGlobalOverlays>
+                      <GlobalCommandCenter />
+                      <SessionExpiryWarning />
+                      <SmartOnboardingHub />
+                    </RouteScopedGlobalOverlays>
+                  </TooltipProvider>
+                </WebSocketProvider>
+              </LayoutProvider>
+              </PasswordChangeGate>
+            </AuthProvider>
+          </GlobalShortcutProvider>
+          </UnsavedChangesProvider>
+        </ConfirmProvider>
+      </ToastProvider>
       {ReactQueryDevtools ? <ReactQueryDevtools initialIsOpen={false} /> : null}
     </QueryClientProvider>
   );

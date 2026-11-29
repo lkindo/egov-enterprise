@@ -26,7 +26,6 @@ import {
   type OperationalSignalKind,
 } from '@/services/foundation/system/AdminDashboardService';
 import { HubHeader } from '@/components/ui/hub/HubHeader';
-import { motion } from 'framer-motion';
 import {
   Tooltip,
   TooltipContent,
@@ -442,15 +441,12 @@ function DashboardStatCard({
         {/* 이름은 카드 내용(제목·값·설명)에서 나온다. aria-label 로 덮으면 보이는 값이 이름에서 빠진다
             (axe 4.14 label-content-name-mismatch, WCAG 2.5.3) — 화면 낭독기도 숫자를 듣지 못했다. */}
         <Link href={link}>
-          <motion.div
-            whileHover={{ y: -4, boxShadow: "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)" }}
-            whileTap={{ scale: 0.98 }}
-            transition={{ type: "spring", stiffness: 400, damping: 17 }}
-            className="p-4 md:p-5 h-full rounded-md bg-card border border-border hover:border-primary/30 transition-colors cursor-pointer group"
+          <div
+            className="p-4 md:p-5 h-full rounded-md bg-card border border-border hover:border-primary/30 hover:shadow-md transition-all cursor-pointer group"
           >
             {body}
             <span className="sr-only">, 상세 화면으로 이동</span>
-          </motion.div>
+          </div>
         </Link>
       </TooltipTrigger>
       <TooltipContent side="bottom" className="bg-surface-inverse text-surface-inverse-foreground border-none rounded-lg px-4 py-2 text-xs font-bold tracking-widest">

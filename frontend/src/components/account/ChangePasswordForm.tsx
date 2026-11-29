@@ -4,12 +4,12 @@ import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { FormErrorSummary } from '@/components/ui/form';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { PASSWORD_MAX_LENGTH, PASSWORD_RULE_HELP, passwordRuleSchema } from '@/lib/validations/password-policy';
-import { PasswordChangeRequestSchema } from '@/types/generated-zod';
+import { PasswordChangeRequestSchema } from '@/types/generated-zod/user';
 
 const LABELS = {
   oldPassword: '현재 비밀번호',

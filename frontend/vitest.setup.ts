@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { vi, beforeAll, afterAll, afterEach } from 'vitest';
-import React from 'react';
+import type React from 'react';
 import { server } from './src/mocks/server';
 import { assertNoUnhandledRequests, watchUnhandledRequests } from './src/mocks/unhandled-requests';
 import { takeContractViolations } from './src/test-utils/contract-response';
@@ -246,58 +246,6 @@ vi.mock('@/components/ui/dialog', () => {
 
 // [2026-10-26] 탭·드롭다운의 전역 children 통과 mock 을 걷었다. 탭 mock 은 선택 상태·숨김·키보드·ARIA 를 지워, 실물을 검사한다고
 //   믿은 탭 단위 시험이 mock 을 검사했고(실물 0% 실행) 탭 화면 시험은 하나하나 vi.unmock 으로 되돌려야 했다. 드롭다운 모듈은 없다.
-
-// Mock framer-motion without leaking animation-only props onto real DOM nodes.
-const MOTION_ONLY_PROPS = new Set([
-  'animate',
-  'exit',
-  'initial',
-  'layout',
-  'layoutId',
-  'transition',
-  'variants',
-  'viewport',
-  'whileDrag',
-  'whileFocus',
-  'whileHover',
-  'whileInView',
-  'whileTap',
-]);
-
-function mockMotionElement(tag: keyof React.JSX.IntrinsicElements) {
-  function MockMotionElement({ children, ...props }: React.PropsWithChildren<Record<string, unknown>>) {
-    const domProps = Object.fromEntries(
-      Object.entries(props).filter(([name]) => !MOTION_ONLY_PROPS.has(name)),
-    );
-    return React.createElement(tag, domProps, children);
-  }
-
-  MockMotionElement.displayName = `MockMotion.${tag}`;
-  return MockMotionElement;
-}
-
-vi.mock('framer-motion', () => ({
-  motion: {
-    div: mockMotionElement('div'),
-    header: mockMotionElement('header'),
-    main: mockMotionElement('main'),
-    section: mockMotionElement('section'),
-    nav: mockMotionElement('nav'),
-    a: mockMotionElement('a'),
-    button: mockMotionElement('button'),
-    span: mockMotionElement('span'),
-    li: mockMotionElement('li'),
-    ul: mockMotionElement('ul'),
-    p: mockMotionElement('p'),
-    h1: mockMotionElement('h1'),
-    h2: mockMotionElement('h2'),
-    h3: mockMotionElement('h3'),
-  },
-  AnimatePresence: ({ children }: any) => children,
-  useScroll: () => ({ scrollY: { onChange: vi.fn() } }),
-  useTransform: () => ({}),
-  useSpring: () => ({}),
-}));
 
 // Mock window APIs
 // ⚠ typeof 가드 필수 — setupFiles 는 node 환경 테스트(@vitest-environment node, 예: middleware 테스트)

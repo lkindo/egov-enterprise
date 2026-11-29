@@ -1,15 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { LazyChunkAlert, LocalChunkErrorBoundary, useLazyComponent } from '@/components/ui/lazy-chunk';
 import { useNotifications } from '@/lib/hooks/use-notifications';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
-import { AppNotificationDrawer } from '../ui/app-notification-drawer';
 
 /**
  * 전역 헤더의 **알림 벨과 드로어**. `collaboration` pack 소유다.
@@ -29,6 +29,12 @@ import { AppNotificationDrawer } from '../ui/app-notification-drawer';
  */
 export function HeaderNotifications() {
   const [isOpen, setIsOpen] = useState(false);
+  const [hasOpened, setHasOpened] = useState(false);
+  const bellButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerChunk = useLazyComponent(
+    hasOpened,
+    () => import('../ui/app-notification-drawer').then((mod) => mod.AppNotificationDrawer),
+  );
   // 알림 센터는 드로어가 불러오지 않은 알림까지 서버 페이지로 보인다. 들어갈 수 있을 때만 길을 보인다(DIP B4 P1·P2).
   const { user } = useAuth();
   const canOpenCenter = canOpenPage(user, '/admin/notifications');
@@ -45,13 +51,26 @@ export function HeaderNotifications() {
 
   if (!canPermission(user, 'NOTI_READ')) return null;
 
+  const NotificationDrawer = drawerChunk.Component;
+  const closeErrorAlert = () => {
+    // 렌더 오류가 반복되는 드로어는 닫을 때 경계까지 언마운트해야 다음 열기 전까지 경고가 남지 않는다.
+    setIsOpen(false);
+    setHasOpened(false);
+    bellButtonRef.current?.focus();
+  };
+
   return (
     <>
       <Button
+        ref={bellButtonRef}
         id="e2e-bell-button"
         variant="ghost"
         size="icon"
-        onClick={() => setIsOpen(true)}
+        onClick={() => {
+          setHasOpened(true);
+          setIsOpen(true);
+          if (drawerChunk.status === 'error') drawerChunk.retry();
+        }}
         className={cn(
           'relative text-muted-foreground transition-all group',
           unreadCount > 0 && 'text-primary bg-primary/5 ring-4 ring-primary/5',
@@ -68,32 +87,55 @@ export function HeaderNotifications() {
         )}
       </Button>
 
-      <AppNotificationDrawer
-        isOpen={isOpen}
-        onClose={() => setIsOpen(false)}
-        onMarkRead={markAsRead}
-        onMarkAllRead={markAllAsRead}
-        onDelete={removeNotification}
-        unreadCount={unreadCount}
-        centerHref={canOpenCenter ? '/admin/notifications' : undefined}
-        // [2026-08-04] 조회 실패를 드로어까지 전달한다. 이 배선이 없으면 훅이 오류를 알아도
-        //   화면은 여전히 '활성화된 알림이 없습니다' 를 렌더한다(상태만 만들고 배선하지 않는 것은
-        //   고친 것이 아니다 — 12축 감사 클러스터 D).
-        loading={notificationsLoading}
-        error={notificationsError}
-        onRetry={refreshNotifications}
-        notifications={(notifications || []).filter(Boolean).map((n) => ({
-          id: n.notiSn,
-          title: n.notiTtlNm,
-          message: n.notiCn,
-          time: n.notiDt,
-          isRead: n.readYn === 'Y',
-          type: n.type,
-          // [2026-09-02] 서버가 계산해 저장한 목적지를 화면까지 나른다. 훅이 이미 내부 경로로
-          //   검증했으므로(normalizeInternalRoute) 신뢰할 수 없는 값은 null 로 온다.
-          linkUrl: n.linkUrl ?? null,
-        }))}
-      />
+      {hasOpened && (
+        <LocalChunkErrorBoundary
+          resetKey={isOpen}
+          message="알림 창을 불러오지 못했습니다."
+          onRetry={drawerChunk.retry}
+          onClose={closeErrorAlert}
+          autoFocusRetry
+          className="fixed right-4 top-20 z-50 w-80 rounded-lg border border-destructive/30 bg-background p-4 text-sm text-foreground shadow-lg"
+        >
+          {NotificationDrawer ? (
+            <NotificationDrawer
+              isOpen={isOpen}
+              onClose={() => setIsOpen(false)}
+              onMarkRead={markAsRead}
+              onMarkAllRead={markAllAsRead}
+              onDelete={removeNotification}
+              unreadCount={unreadCount}
+              centerHref={canOpenCenter ? '/admin/notifications' : undefined}
+              // [2026-08-04] 조회 실패를 드로어까지 전달한다. 이 배선이 없으면 훅이 오류를 알아도
+              //   화면은 여전히 '활성화된 알림이 없습니다' 를 렌더한다(상태만 만들고 배선하지 않는 것은
+              //   고친 것이 아니다 — 12축 감사 클러스터 D).
+              loading={notificationsLoading}
+              error={notificationsError}
+              onRetry={refreshNotifications}
+              notifications={(notifications || []).filter(Boolean).map((n) => ({
+                id: n.notiSn,
+                title: n.notiTtlNm,
+                message: n.notiCn,
+                time: n.notiDt,
+                isRead: n.readYn === 'Y',
+                type: n.type,
+                // [2026-09-02] 서버가 계산해 저장한 목적지를 화면까지 나른다. 훅이 이미 내부 경로로
+                //   검증했으므로(normalizeInternalRoute) 신뢰할 수 없는 값은 null 로 온다.
+                linkUrl: n.linkUrl ?? null,
+              }))}
+            />
+          ) : drawerChunk.status === 'error' && isOpen ? (
+            <LazyChunkAlert
+              message="알림 창을 불러오지 못했습니다."
+              onRetry={drawerChunk.retry}
+              onClose={closeErrorAlert}
+              autoFocusRetry
+              className="fixed right-4 top-20 z-50 w-80 rounded-lg border border-destructive/30 bg-background p-4 text-sm text-foreground shadow-lg"
+            />
+          ) : isOpen ? (
+            <div role="status" className="sr-only">알림 창을 불러오는 중입니다…</div>
+          ) : null}
+        </LocalChunkErrorBoundary>
+      )}
     </>
   );
 }

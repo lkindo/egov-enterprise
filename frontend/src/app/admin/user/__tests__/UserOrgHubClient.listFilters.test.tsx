@@ -8,7 +8,7 @@
  *   4) 부재 탭은 전체 사용자를 판정하므로 조건이 없다.
  *   5) 부서 상세는 직속 소속 인원 수와 앞 20명의 이름을 보이고, 나머지는 '외 N명' 으로 말한다.
  */
-import React, { Suspense } from 'react';
+import { Suspense } from 'react';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
@@ -29,24 +29,6 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/user/manage',
   useSearchParams: () => new URLSearchParams(''),
 }));
-
-vi.mock('framer-motion', () => {
-  const passthrough = (tag: string) =>
-    function MotionMock({ children, initial: _i, animate: _a, exit: _e, transition: _t, layoutId: _l, ...props }: any) {
-      return React.createElement(tag, props, children);
-    };
-  const cache = new Map<string, ReturnType<typeof passthrough>>();
-  return {
-    motion: new Proxy({}, {
-      get: (_t, key) => {
-        const tag = typeof key === 'string' ? key : 'div';
-        if (!cache.has(tag)) cache.set(tag, passthrough(tag));
-        return cache.get(tag);
-      },
-    }),
-    AnimatePresence: ({ children }: any) => <>{children}</>,
-  };
-});
 
 vi.mock('@dnd-kit/core', () => ({
   DndContext: ({ children }: any) => <>{children}</>,

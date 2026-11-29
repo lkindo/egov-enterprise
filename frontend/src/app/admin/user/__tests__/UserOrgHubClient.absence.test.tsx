@@ -12,7 +12,7 @@
  *   2) '기록 없음' 과 'N' 은 둘 다 정상이고, **조회 실패는 정상이 아니라 '알 수 없음'** 이다.
  *   3) 토글은 반대 값으로 한 번만 부르고, pending 동안 잠기며(disabled·aria-busy), 실패는 드러난다.
  */
-import React, { Suspense } from 'react';
+import { Suspense } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
@@ -33,24 +33,6 @@ vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/user/absences',
   useSearchParams: () => new URLSearchParams(''),
 }));
-
-vi.mock('framer-motion', () => {
-  const passthrough = (tag: string) =>
-    function MotionMock({ children, initial: _i, animate: _a, exit: _e, transition: _t, layoutId: _l, ...props }: any) {
-      return React.createElement(tag, props, children);
-    };
-  const cache = new Map<string, ReturnType<typeof passthrough>>();
-  return {
-    motion: new Proxy({}, {
-      get: (_t, key) => {
-        const tag = typeof key === 'string' ? key : 'div';
-        if (!cache.has(tag)) cache.set(tag, passthrough(tag));
-        return cache.get(tag);
-      },
-    }),
-    AnimatePresence: ({ children }: any) => <>{children}</>,
-  };
-});
 
 vi.mock('@dnd-kit/core', () => ({
   DndContext: ({ children }: any) => <>{children}</>,

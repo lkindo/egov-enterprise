@@ -10,7 +10,6 @@ import { Palette,
   RotateCcw,
   Settings2,
   Brush } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 
 import { Card,  CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -96,11 +95,7 @@ export default function LayoutManagerClient() {
     // 루트 레이아웃이 이미 max-w-7xl · p-6/md:p-12/lg:p-16 을 제공하므로 화면 단위 p-10/max-w 이중 지정을 제거한다.
     <div className="flex flex-col gap-8 bg-transparent">
       {/* 테마 관리 헤더 */}
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex items-center justify-between border-b pb-8 border-border"
-      >
+      <div className="flex items-center justify-between border-b pb-8 border-border">
         <div>
           {/* 근거 없는 버전 표기('v2.0 Beta')는 산출 출처가 없어 제거했다. */}
           <div className="flex items-center gap-3 mb-2">
@@ -132,7 +127,7 @@ export default function LayoutManagerClient() {
             이 브라우저에 적용
           </Button>
         </div>
-      </motion.div>
+      </div>
 
       <div className="grid grid-cols-12 gap-10 mt-4">
         {/* 좌측: 디자인 토큰 조절 패널 */}
@@ -236,17 +231,14 @@ export default function LayoutManagerClient() {
               </Badge>
             </div>
 
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={`${themeConfig.borderRadius}-${themeConfig.primaryColor}`}
-                initial={{ scale: 0.9, opacity: 0, rotateY: -10 }}
-                animate={{ scale: 1, opacity: 1, rotateY: 0 }}
-                className="bg-card shadow-[0_60px_120px_rgba(0,0,0,0.12)] p-14 w-[580px] flex flex-col items-center text-center gap-12 transition-all"
-                style={{
-                  borderRadius: 'var(--radius-hub-section)',
-                  borderColor: 'hsl(var(--primary))',
-                }}
-              >
+            <div
+              key={`${themeConfig.borderRadius}-${themeConfig.primaryColor}`}
+              className="bg-card shadow-[0_60px_120px_rgba(0,0,0,0.12)] p-14 w-[580px] flex flex-col items-center text-center gap-12 transition-all"
+              style={{
+                borderRadius: 'var(--radius-hub-section)',
+                borderColor: 'hsl(var(--primary))',
+              }}
+            >
                 <div
                   className="w-32 h-32 flex items-center justify-center shadow-inner transition-transform duration-700 group-hover:rotate-12 bg-primary/10 text-primary"
                   style={{ borderRadius: 'var(--radius-hub-widget)' }}
@@ -290,8 +282,7 @@ export default function LayoutManagerClient() {
                 >
                   버튼 미리보기 <ChevronRight size={32} strokeWidth={3} />
                 </div>
-              </motion.div>
-            </AnimatePresence>
+              </div>
 
             {/* 메타 정보 */}
             <div className="mt-16 flex items-center gap-3 text-muted-foreground font-bold">

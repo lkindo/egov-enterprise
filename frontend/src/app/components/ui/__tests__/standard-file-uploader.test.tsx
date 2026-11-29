@@ -1,4 +1,3 @@
-import type { CSSProperties, ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,48 +9,6 @@ const toastMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../toast', () => ({ useToast: () => toastMocks }));
-
-vi.mock('framer-motion', async () => {
-  const ReactModule = await vi.importActual<typeof import('react')>('react');
-
-  type MotionProps = Record<string, unknown> & {
-    children?: ReactNode;
-    animate?: Record<string, unknown>;
-    style?: CSSProperties;
-  };
-
-  const element = (tag: 'div' | 'label') => {
-    function MockMotionElement({
-      children,
-      animate,
-      initial: _initial,
-      exit: _exit,
-      transition: _transition,
-      whileHover: _whileHover,
-      whileTap: _whileTap,
-      ...props
-    }: MotionProps) {
-      const width = animate?.width;
-      const style = {
-        ...(props.style as CSSProperties | undefined),
-        ...(typeof width === 'string' ? { width } : {}),
-      };
-
-      return ReactModule.createElement(tag, { ...props, style }, children);
-    }
-
-    MockMotionElement.displayName = `MockMotion(${tag})`;
-    return MockMotionElement;
-  };
-
-  return {
-    motion: {
-      div: element('div'),
-      label: element('label'),
-    },
-    AnimatePresence: ({ children }: { children: ReactNode }) => <>{children}</>,
-  };
-});
 
 afterEach(() => {
   vi.useRealTimers();

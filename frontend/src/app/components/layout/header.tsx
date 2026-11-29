@@ -45,21 +45,12 @@ import { openableMenus } from '@/lib/navigation/openable-menus';
 import { HeaderSearchParamSync } from './HeaderSearchParamSync';
 import { resolveMenuInternalRoute } from '@/lib/navigation/internal-route';
 import { SITE_IDENTITY } from '@/config/site-identity';
-import dynamic from 'next/dynamic';
 import { userService } from '@/services/business/user/userService';
 import { useToast } from '@/app/components/ui/toast';
-import { ChangePasswordForm } from '@/components/account/ChangePasswordForm';
-import { ProfileEditForm } from '@/components/account/ProfileEditForm';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import type { UserDto } from '@/types/foundation/user';
 import { LocaleSwitcher } from './LocaleSwitcher';
-
-const MfaSettings = dynamic(() => import('@/components/account/MfaSettings').then(mod => mod.MfaSettings), { ssr: false });
-
-const StandardModal = dynamic(
-  () => import('@/app/components/ui/standard-modal').then((mod) => mod.StandardModal),
-  { ssr: false },
-);
+import { LazyChunkAlert, LocalChunkErrorBoundary, useLazyComponent } from '@/components/ui/lazy-chunk';
 
 const DOMAIN_ICON_MAP: Record<number, React.ComponentType<{ size?: number; className?: string }>> = {
   1000000: LayoutGrid, // 워크스페이스
@@ -103,12 +94,17 @@ export function Header({
     않기 위해서다.
   */
   const { toast } = useToast();
+  const [isAccountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const [isPasswordOpen, setPasswordOpen] = useState(false);
   const [isMfaOpen, setMfaOpen] = useState(false);
   const [isMfaLocked, setMfaLocked] = useState(false);
   // [결정 18] 사용자 상세의 '추가 인증 복구 승인' 이 대상을 인계한 뒤 이 대화상자를 연다.
   useEffect(() => {
-    const open = () => setMfaOpen(true);
+    const open = () => {
+      setAccountMenuOpen(false);
+      setMfaOpen(true);
+    };
     window.addEventListener(ACCOUNT_MFA_OPEN_EVENT, open);
     return () => window.removeEventListener(ACCOUNT_MFA_OPEN_EVENT, open);
   }, []);
@@ -130,13 +126,68 @@ export function Header({
     if (isProfileLoading) return;
     setProfileLoading(true);
     try {
-      setProfileInitial(await userService.getMe());
+      const profile = await userService.getMe();
+      setAccountMenuOpen(false);
+      setProfileInitial(profile);
     } catch (error: unknown) {
       toast(extractErrorMessage(error, '내 정보를 불러오지 못했습니다.'), 'error');
     } finally {
       setProfileLoading(false);
     }
   };
+
+  const anyModalOpen = profileInitial !== null || isPasswordOpen || isMfaOpen;
+  const modalChunk = useLazyComponent(
+    anyModalOpen,
+    () => import('@/app/components/ui/standard-modal').then((mod) => mod.StandardModal),
+  );
+  const profileFormChunk = useLazyComponent(
+    profileInitial !== null,
+    () => import('@/components/account/ProfileEditForm').then((mod) => mod.ProfileEditForm),
+  );
+  const passwordFormChunk = useLazyComponent(
+    isPasswordOpen,
+    () => import('@/components/account/ChangePasswordForm').then((mod) => mod.ChangePasswordForm),
+  );
+  const mfaChunk = useLazyComponent(
+    isMfaOpen,
+    () => import('@/components/account/MfaSettings').then((mod) => mod.MfaSettings),
+  );
+
+  const closeProfileModal = () => {
+    if (isProfilePending) return;
+    if (profileFormChunk.status === 'error') profileFormChunk.retry();
+    setProfileInitial(null);
+  };
+
+  const closePasswordModal = () => {
+    if (isPasswordPending) return;
+    if (passwordFormChunk.status === 'error') passwordFormChunk.retry();
+    setPasswordOpen(false);
+  };
+
+  const closeMfaModal = () => {
+    if (isMfaLocked) return;
+    if (mfaChunk.status === 'error') mfaChunk.retry();
+    setMfaOpen(false);
+  };
+
+  const closeActiveModals = () => {
+    if (modalChunk.status === 'error') modalChunk.retry();
+    closeProfileModal();
+    closePasswordModal();
+    closeMfaModal();
+  };
+
+  const closeActiveModalsFromAlert = () => {
+    closeActiveModals();
+    accountMenuTriggerRef.current?.focus();
+  };
+
+  const StandardModal = modalChunk.Component;
+  const ProfileEditForm = profileFormChunk.Component;
+  const ChangePasswordForm = passwordFormChunk.Component;
+  const MfaSettings = mfaChunk.Component;
 
   // 서버 prefetch 가 비어 있으면(토큰 부재·백엔드 장애) 클라이언트가 직접 조회해 GNB 를 복구한다.
   // 기존에는 서버가 준 값을 그대로 쓰기만 해(const menus = resolvedMenus) 복구 수단이 전혀 없었다.
@@ -304,12 +355,12 @@ export function Header({
 
           <div className="flex items-center gap-2 pl-2 md:pl-3 border-l ml-1 md:ml-2">
             {user ? (
-                <Popover>
+                <Popover open={isAccountMenuOpen} onOpenChange={setAccountMenuOpen}>
                   {/* 이름은 보이는 글자(이름·'사용자')로 시작해야 한다 — 음성 입력은 보이는 글자로 단추를 부른다(WCAG 2.5.3).
                       두 span 사이의 공백은 그려지지 않지만(flex) 보이는 글자를 두 낱말로 가른다 — 없으면 axe 가 '이름사용자'
                       한 낱말로 읽어 이름 안에서 찾지 못한다. */}
                   <PopoverTrigger asChild>
-                    <Button variant="ghost" className="flex items-center gap-2.5 pl-2 pr-1.5 hover:bg-muted rounded-[var(--radius-hub-item)] border border-transparent hover:border-border transition-all" aria-label={`${user.name} 사용자 계정 메뉴`.trim()}>
+                    <Button ref={accountMenuTriggerRef} variant="ghost" className="flex items-center gap-2.5 pl-2 pr-1.5 hover:bg-muted rounded-[var(--radius-hub-item)] border border-transparent hover:border-border transition-all" aria-label={`${user.name} 사용자 계정 메뉴`.trim()}>
                       <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary border border-primary/20 shrink-0">
                         <User size={16} />
                       </div>
@@ -349,11 +400,17 @@ export function Header({
                         variant="ghost"
                         aria-label="비밀번호 변경"
                         className="w-full justify-start text-sm gap-2 font-medium"
-                        onClick={() => setPasswordOpen(true)}
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          setPasswordOpen(true);
+                        }}
                       >
                         <KeyRound size={14} /> 비밀번호 변경
                       </Button>
-                      <Button variant="ghost" aria-label="추가 인증 관리" className="w-full justify-start text-sm gap-2 font-medium" onClick={() => setMfaOpen(true)}>
+                      <Button variant="ghost" aria-label="추가 인증 관리" className="w-full justify-start text-sm gap-2 font-medium" onClick={() => {
+                        setAccountMenuOpen(false);
+                        setMfaOpen(true);
+                      }}>
                         <ShieldCheck size={14} /> 추가 인증 관리
                       </Button>
                       {/* [2026-10-01] 온보딩은 저절로 열리지 않는다 — 여기서 언제든 다시 본다. */}
@@ -379,64 +436,150 @@ export function Header({
           </div>
         </div>
       </div>
-      <StandardModal
-        isOpen={profileInitial !== null}
-        onClose={() => { if (!isProfilePending) setProfileInitial(null); }}
-        title="내 정보 수정"
-        maxWidth="lg"
-      >
-        {profileInitial ? (
-          <ProfileEditForm
-            isPending={isProfilePending}
-            initialValues={profileInitial}
-            editVersion={profileInitial.version}
-            onCancel={() => { if (!isProfilePending) setProfileInitial(null); }}
-            onSubmit={async (patch) => {
-              if (profilePendingRef.current) return;
-              profilePendingRef.current = true;
-              setProfilePending(true);
-              try {
-                await userService.updateMe(patch);
-                toast('내 정보를 저장했습니다.', 'success');
-                setProfileInitial(null);
-              } finally {
-                // 실패는 폼이 필드 오류·안내로 처리하도록 그대로 올려보낸다(입력 보존).
-                profilePendingRef.current = false;
-                setProfilePending(false);
-              }
-            }}
-          />
-        ) : null}
-      </StandardModal>
+      {anyModalOpen && (
+        <LocalChunkErrorBoundary
+          resetKey={`${profileInitial !== null}-${isPasswordOpen}-${isMfaOpen}`}
+          message="계정 대화상자를 표시하지 못했습니다."
+          onRetry={modalChunk.retry}
+          onClose={closeActiveModalsFromAlert}
+          autoFocusRetry
+          className="fixed right-4 top-20 z-50 w-80 rounded-lg border border-destructive/30 bg-background p-4 text-sm text-foreground shadow-lg"
+        >
+          {modalChunk.status === 'error' ? (
+            <LazyChunkAlert
+              message="대화상자를 불러오지 못했습니다."
+              onRetry={modalChunk.retry}
+              onClose={closeActiveModalsFromAlert}
+              autoFocusRetry
+              className="fixed right-4 top-20 z-50 w-80 rounded-lg border border-destructive/30 bg-background p-4 text-sm text-foreground shadow-lg"
+            />
+          ) : !StandardModal ? (
+            <div role="status" className="sr-only">대화상자를 불러오는 중입니다…</div>
+          ) : (
+            <>
+              <StandardModal
+                isOpen={profileInitial !== null}
+                onClose={closeProfileModal}
+                title="내 정보 수정"
+                maxWidth="lg"
+              >
+                {profileInitial ? (
+                  <LocalChunkErrorBoundary
+                    resetKey={profileInitial.version}
+                    message="내 정보 수정 화면을 불러오지 못했습니다."
+                    onRetry={profileFormChunk.retry}
+                    onClose={closeProfileModal}
+                  >
+                    {ProfileEditForm ? (
+                      <ProfileEditForm
+                        isPending={isProfilePending}
+                        initialValues={profileInitial}
+                        editVersion={profileInitial.version}
+                        onCancel={closeProfileModal}
+                        onSubmit={async (patch) => {
+                          if (profilePendingRef.current) return;
+                          profilePendingRef.current = true;
+                          setProfilePending(true);
+                          try {
+                            await userService.updateMe(patch);
+                            toast('내 정보를 저장했습니다.', 'success');
+                            setProfileInitial(null);
+                          } finally {
+                            // 실패는 폼이 필드 오류·안내로 처리하도록 그대로 올려보낸다(입력 보존).
+                            profilePendingRef.current = false;
+                            setProfilePending(false);
+                          }
+                        }}
+                      />
+                    ) : profileFormChunk.status === 'error' ? (
+                      <LazyChunkAlert
+                        message="내 정보 수정 화면을 불러오지 못했습니다."
+                        onRetry={profileFormChunk.retry}
+                        onClose={closeProfileModal}
+                      />
+                    ) : (
+                      <p role="status" className="text-sm text-muted-foreground">
+                        내 정보 수정 화면을 불러오는 중입니다…
+                      </p>
+                    )}
+                  </LocalChunkErrorBoundary>
+                ) : null}
+              </StandardModal>
 
-      <StandardModal
-        isOpen={isPasswordOpen}
-        onClose={() => { if (!isPasswordPending) setPasswordOpen(false); }}
-        title="비밀번호 변경"
-        maxWidth="md"
-      >
-        <ChangePasswordForm
-          isPending={isPasswordPending}
-          onCancel={() => { if (!isPasswordPending) setPasswordOpen(false); }}
-          onSubmit={async (oldPassword, newPassword) => {
-            setPasswordPending(true);
-            try {
-              await userService.changePassword(oldPassword, newPassword);
-              // 서버가 비밀번호 변경과 함께 refresh token 을 폐기한다. 여기서 세션을 이어 두면
-              // access token 만료 시점에 이유 없이 로그아웃되므로, 지금 알리고 다시 로그인하게 한다.
-              toast('비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인해 주세요.', 'success');
-              setPasswordOpen(false);
-              handleLogout();
-            } finally {
-              // 실패는 폼이 필드 오류·안내로 처리하도록 그대로 올려보낸다(입력 보존).
-              setPasswordPending(false);
-            }
-          }}
-        />
-      </StandardModal>
-      <StandardModal isOpen={isMfaOpen} onClose={() => setMfaOpen(false)} closeDisabled={isMfaLocked} title="추가 인증 관리" maxWidth="md">
-        {isMfaOpen && <MfaSettings onCloseLockChange={setMfaLocked} />}
-      </StandardModal>
+              <StandardModal
+                isOpen={isPasswordOpen}
+                onClose={closePasswordModal}
+                title="비밀번호 변경"
+                maxWidth="md"
+              >
+                {isPasswordOpen ? (
+                  <LocalChunkErrorBoundary
+                    resetKey={isPasswordOpen}
+                    message="비밀번호 변경 화면을 불러오지 못했습니다."
+                    onRetry={passwordFormChunk.retry}
+                    onClose={closePasswordModal}
+                  >
+                    {ChangePasswordForm ? (
+                      <ChangePasswordForm
+                        isPending={isPasswordPending}
+                        onCancel={closePasswordModal}
+                        onSubmit={async (oldPassword, newPassword) => {
+                          setPasswordPending(true);
+                          try {
+                            await userService.changePassword(oldPassword, newPassword);
+                            // 서버가 비밀번호 변경과 함께 refresh token 을 폐기한다. 여기서 세션을 이어 두면
+                            // access token 만료 시점에 이유 없이 로그아웃되므로, 지금 알리고 다시 로그인하게 한다.
+                            toast('비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인해 주세요.', 'success');
+                            setPasswordOpen(false);
+                            handleLogout();
+                          } finally {
+                            // 실패는 폼이 필드 오류·안내로 처리하도록 그대로 올려보낸다(입력 보존).
+                            setPasswordPending(false);
+                          }
+                        }}
+                      />
+                    ) : passwordFormChunk.status === 'error' ? (
+                      <LazyChunkAlert
+                        message="비밀번호 변경 화면을 불러오지 못했습니다."
+                        onRetry={passwordFormChunk.retry}
+                        onClose={closePasswordModal}
+                      />
+                    ) : (
+                      <p role="status" className="text-sm text-muted-foreground">
+                        비밀번호 변경 화면을 불러오는 중입니다…
+                      </p>
+                    )}
+                  </LocalChunkErrorBoundary>
+                ) : null}
+              </StandardModal>
+              <StandardModal isOpen={isMfaOpen} onClose={closeMfaModal} closeDisabled={isMfaLocked} title="추가 인증 관리" maxWidth="md">
+                {isMfaOpen && (
+                  <LocalChunkErrorBoundary
+                    resetKey={isMfaOpen}
+                    message="추가 인증 관리 화면을 불러오지 못했습니다."
+                    onRetry={mfaChunk.retry}
+                    onClose={closeMfaModal}
+                  >
+                    {MfaSettings ? (
+                      <MfaSettings onCloseLockChange={setMfaLocked} />
+                    ) : mfaChunk.status === 'error' ? (
+                      <LazyChunkAlert
+                        message="추가 인증 관리 화면을 불러오지 못했습니다."
+                        onRetry={mfaChunk.retry}
+                        onClose={closeMfaModal}
+                      />
+                    ) : (
+                      <p role="status" className="text-sm text-muted-foreground">
+                        추가 인증 관리 화면을 불러오는 중입니다…
+                      </p>
+                    )}
+                  </LocalChunkErrorBoundary>
+                )}
+              </StandardModal>
+            </>
+          )}
+        </LocalChunkErrorBoundary>
+      )}
     </header>
   );
 }

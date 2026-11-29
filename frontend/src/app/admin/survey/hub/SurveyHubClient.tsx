@@ -5,8 +5,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { StandardTabs, TabPanel, standardTabId } from '@/app/components/ui/standard-tabs';
 import { LayoutGrid, BarChart3, Users, Layers, Activity, AlertTriangle, RefreshCcw, ListChecks, LayoutTemplate, Vote } from "lucide-react";
-import { motion, AnimatePresence } from 'framer-motion';
-import { hubContainerVariants, hubItemVariants } from '@/lib/hub-animations';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
@@ -135,12 +133,7 @@ export function SurveyHubClient() {
   };
 
   return (
-    <motion.div
-      initial="hidden"
-      animate="visible"
-      variants={hubContainerVariants}
-      className="space-y-6 pb-8"
-    >
+    <div className="space-y-6 pb-8">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div><h1 className="text-2xl font-bold tracking-tight">{TAB_TITLE[currentTab]}</h1><p className="mt-2 text-sm text-muted-foreground">{TAB_DESCRIPTION[currentTab]}</p></div>
         {/*
@@ -159,7 +152,7 @@ export function SurveyHubClient() {
         <Link href="/survey/stats" className="text-primary underline">4. 결과 확인</Link>
       </nav>
       {/* 3. Navigation Matrix */}
-      <motion.div variants={hubItemVariants} className="px-2 space-y-4">
+      <div className="px-2 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           <StandardTabs
             items={SURVEY_HUB_TAB_ITEMS}
@@ -187,27 +180,18 @@ export function SurveyHubClient() {
           aria-labelledby={standardTabId(SURVEY_HUB_ID_PREFIX, currentTab)}
           className="mt-4 focus-visible:outline-none"
         >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={currentTab}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              transition={{ duration: 0.4, ease: "circOut" }}
-            >
-              {currentTab === 'manage' && <SurveyManageClient embedded />}
-              {currentTab === 'questions' && <SurveyQuestionsPanel />}
-              {currentTab === 'templates' && <SurveyTemplatesPanel />}
-              {currentTab === 'stats' && <SurveyStatsClient embedded />}
-            </motion.div>
-          </AnimatePresence>
+          <div key={currentTab}>
+            {currentTab === 'manage' && <SurveyManageClient embedded />}
+            {currentTab === 'questions' && <SurveyQuestionsPanel />}
+            {currentTab === 'templates' && <SurveyTemplatesPanel />}
+            {currentTab === 'stats' && <SurveyStatsClient embedded />}
+          </div>
         </TabPanel>
-      </motion.div>
+      </div>
       <details className="rounded-lg border p-4 space-y-4"><summary className="cursor-pointer font-medium">설문지 및 서비스 이용 현황{hasError ? ' — 일부 조회 실패' : ''}</summary>
         {/* 2. 지표 — 조회 실패 시 0 을 보여주지 않고 실패 사실을 드러낸다(P1-1) */}
         {hasError && (
-          <motion.div
-            variants={hubItemVariants}
+          <div
             role="alert"
             // palette-frozen: border-rose-500/20 bg-rose-500/5 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
             className="mx-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-lg border-2 border-rose-500/20 bg-rose-500/5 px-6 py-5"
@@ -229,10 +213,10 @@ export function SurveyHubClient() {
             <Button variant="outline" onClick={retryFailed} className="px-6 rounded-lg font-bold text-xs gap-2 shrink-0">
               <RefreshCcw size={14} /> 다시 시도
             </Button>
-          </motion.div>
+          </div>
         )}
 
-        <motion.div variants={hubItemVariants} className="grid grid-cols-1 md:grid-cols-3 gap-6 px-2">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 px-2">
           {isLoading ? (
             <>
               <MetricCardSkeleton />
@@ -249,11 +233,11 @@ export function SurveyHubClient() {
               <MetricCard label="오늘 접속" value={todayConnects} unit="회" icon={Activity} color="emerald" />
             </>
           )}
-        </motion.div>
+        </div>
 
 
       </details>
-    </motion.div>
+    </div>
   );
 }
 

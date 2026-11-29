@@ -35,9 +35,16 @@ import {
   type CmsTone,
 } from '@/lib/cms/document';
 
-// TipTap 은 브라우저에서만 그린다(기존 서식 편집기와 같다).
+import { registerCmsTableExtensions } from '@/components/ui/tiptap-table-cache';
+
+// TipTap 은 브라우저에서만 그린다(기존 서식 편집기와 같다). 표 확장은 병렬로 미리 내려받아 단일 청크 상한을 지킨다.
 const CmsRichTextEditor = dynamic(
-  () => import('@/components/cms/CmsRichTextEditor').then((module) => module.CmsRichTextEditor),
+  () => {
+    void import('@/components/ui/tiptap-table-extensions').then((tableMod) => {
+      registerCmsTableExtensions(tableMod.createCmsTableExtensions());
+    }).catch(() => undefined);
+    return import('@/components/cms/CmsRichTextEditor').then((module) => module.CmsRichTextEditor);
+  },
   { ssr: false, loading: () => <div className="h-32 animate-pulse rounded-md bg-muted" /> },
 );
 

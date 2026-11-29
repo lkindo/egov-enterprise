@@ -4,11 +4,11 @@ import { useMemo, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { FormErrorSummary } from '@/components/ui/form';
+import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
-import { UserSelfProfileUpdateRequestSchema } from '@/types/generated-zod';
+import { UserSelfProfileUpdateRequestSchema } from '@/types/generated-zod/user';
 import type { components } from '@/types/generated-api';
 
 type SelfProfileUpdate = components['schemas']['UserSelfProfileUpdateRequest'];

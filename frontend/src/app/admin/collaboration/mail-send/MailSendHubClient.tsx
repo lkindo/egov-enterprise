@@ -30,7 +30,6 @@ import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { mailService } from '@/services/business/mail/MailService';
 import { mailHistoryKeys } from '@/queries/mail-keys';
 import { MailRecipientDtoSchema, SentMailDtoSchema } from '@/types/generated-zod';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Badge } from '@/components/ui/badge';
 import { RecipientPicker, recipientKey, type RecipientSelection } from '@/app/components/ui/recipient-picker';
 import { useRecipientDepartmentSource } from '@/app/components/ui/recipient-department-source';
@@ -276,49 +275,41 @@ export default function MailSendHubClient() {
 
             <div className="relative">
               <div className="space-y-4">
-                <AnimatePresence mode="popLayout">
-                  {selectedRecipients.length > 0 && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="flex flex-wrap gap-2 mb-4 p-4 bg-surface-inverse rounded-lg shadow-inner min-h-[60px] items-center"
-                    >
-                      {selectedRecipients.map((recipient) => {
-                        const key = recipientKey(recipient);
-                        const detail = recipient.kind === 'user'
-                          ? (recipient.deptNm || '사용자')
-                          : (recipient.email && recipient.email !== recipient.name ? recipient.email : null);
-                        return (
-                        <motion.div
-                          key={key}
-                          initial={{ scale: 0.8, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          exit={{ scale: 0.8, opacity: 0 }}
-                          data-testid="selected-recipient-badge"
-                          data-recipient-kind={recipient.kind}
-                          className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 bg-white/10 hover:bg-white/20 text-surface-inverse-foreground rounded-lg border border-white/10 transition-colors group"
+                {selectedRecipients.length > 0 && (
+                  <div
+                    className="flex flex-wrap gap-2 mb-4 p-4 bg-surface-inverse rounded-lg shadow-inner min-h-[60px] items-center"
+                  >
+                    {selectedRecipients.map((recipient) => {
+                      const key = recipientKey(recipient);
+                      const detail = recipient.kind === 'user'
+                        ? (recipient.deptNm || '사용자')
+                        : (recipient.email && recipient.email !== recipient.name ? recipient.email : null);
+                      return (
+                      <div
+                        key={key}
+                        data-testid="selected-recipient-badge"
+                        data-recipient-kind={recipient.kind}
+                        className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 bg-white/10 hover:bg-white/20 text-surface-inverse-foreground rounded-lg border border-white/10 transition-colors group"
+                      >
+                        <span className="text-xs font-bold">{recipient.name}</span>
+                        {detail && <span className="text-[10px] text-surface-inverse-foreground/70">{detail}</span>}
+                        <button
+                          type="button"
+                          aria-label={`${recipient.name} 수신자 제외`}
+                          onClick={() => {
+                            validation.clearError('recipients');
+                            setSelectedRecipients(prev => prev.filter((r) => recipientKey(r) !== key));
+                          }}
+                          // palette-frozen: bg-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
+                          className="w-5 h-5 rounded-md flex items-center justify-center hover:bg-rose-500 transition-colors"
                         >
-                          <span className="text-xs font-bold">{recipient.name}</span>
-                          {detail && <span className="text-[10px] text-surface-inverse-foreground/70">{detail}</span>}
-                          <button
-                            type="button"
-                            aria-label={`${recipient.name} 수신자 제외`}
-                            onClick={() => {
-                              validation.clearError('recipients');
-                              setSelectedRecipients(prev => prev.filter((r) => recipientKey(r) !== key));
-                            }}
-                            // palette-frozen: bg-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-                            className="w-5 h-5 rounded-md flex items-center justify-center hover:bg-rose-500 transition-colors"
-                          >
-                            <X size={12} />
-                          </button>
-                        </motion.div>
-                        );
-                      })}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                          <X size={12} />
+                        </button>
+                      </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 <div className="flex gap-3">
                   <Input

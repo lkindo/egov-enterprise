@@ -19,7 +19,6 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PagePagination } from '@/components/common/PagePagination';
-import { motion, AnimatePresence } from 'framer-motion';
 import { EmptyStateDisplay, ErrorStateDisplay } from '@/app/components/ui/status-displays';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { z } from 'zod';
@@ -361,87 +360,69 @@ export default function HelpClient() {
         </Button>
       </nav>
       <TabPanel id={HELP_TABPANEL_ID} aria-labelledby={helpTabId(tab)} className="space-y-6">
-        <AnimatePresence mode="wait">
-          {tab === 'guide' || tab === 'manual' ? (
-            <motion.div
-              key={`${tab}-content`}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="space-y-6"
-            >
-              <HelpGuideList
-                tab={tab}
-                guides={guides}
-                loading={loading}
-                error={currentLoadError}
-                onRetry={retryLoad}
-                searchKeyword={searchKeyword}
-              />
-            </motion.div>
-          ) : tab === 'faq' ? (
-            <motion.div
-              key="faq-content"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="space-y-6"
-            >
-              {currentLoadError ? (
-                <ErrorStateDisplay error={currentLoadError} onRetry={retryLoad} className="bg-card border-2 border-dashed border-border" />
-              ) : loading ? (
-                <p role="status" className="py-12 text-center text-sm text-muted-foreground">자주 묻는 질문을 불러오는 중…</p>
-              ) : faqs.length === 0 ? (
-                <EmptyStateDisplay message={emptyResultMessage(searchKeyword, "등록된 자주 묻는 질문이 없습니다.")} className="bg-card border-2 border-dashed border-border" />
-              ) : (
-                faqs.map((faq) => (
-                  <div key={faq.faqId} className="bg-card border-2 border-border/40 rounded-lg overflow-hidden transition-all hover:shadow-2xl hover:shadow-primary/5 hover:border-primary/20 scale-100 hover:scale-[1.005]">
-                    <button
-                      id={`faq-question-${faq.faqId}`}
-                      aria-controls={`faq-answer-${faq.faqId}`}
-                      aria-expanded={expandedFaq === faq.faqId}
-                      onClick={() => toggleFaq(faq.faqId)}
-                      className="w-full px-12 py-10 flex items-center justify-between group text-left"
+        {tab === 'guide' || tab === 'manual' ? (
+          <div key={`${tab}-content`} className="space-y-6">
+            <HelpGuideList
+              tab={tab}
+              guides={guides}
+              loading={loading}
+              error={currentLoadError}
+              onRetry={retryLoad}
+              searchKeyword={searchKeyword}
+            />
+          </div>
+        ) : tab === 'faq' ? (
+          <div key="faq-content" className="space-y-6">
+            {currentLoadError ? (
+              <ErrorStateDisplay error={currentLoadError} onRetry={retryLoad} className="bg-card border-2 border-dashed border-border" />
+            ) : loading ? (
+              <p role="status" className="py-12 text-center text-sm text-muted-foreground">자주 묻는 질문을 불러오는 중…</p>
+            ) : faqs.length === 0 ? (
+              <EmptyStateDisplay message={emptyResultMessage(searchKeyword, "등록된 자주 묻는 질문이 없습니다.")} className="bg-card border-2 border-dashed border-border" />
+            ) : (
+              faqs.map((faq) => (
+                <div key={faq.faqId} className="bg-card border-2 border-border/40 rounded-lg overflow-hidden transition-all hover:shadow-2xl hover:shadow-primary/5 hover:border-primary/20 scale-100 hover:scale-[1.005]">
+                  <button
+                    id={`faq-question-${faq.faqId}`}
+                    aria-controls={`faq-answer-${faq.faqId}`}
+                    aria-expanded={expandedFaq === faq.faqId}
+                    onClick={() => toggleFaq(faq.faqId)}
+                    className="w-full px-12 py-10 flex items-center justify-between group text-left"
+                  >
+                    <span className="font-bold text-2xl text-foreground group-hover:text-primary transition-colors flex items-start gap-4 tracking-tighter">
+                      <span className="text-primary text-3xl">Q.</span> {faq.qstnTtl}
+                    </span>
+                    <div className={cn("w-12 h-12 rounded-lg flex items-center justify-center transition-all", expandedFaq === faq.faqId ? "bg-primary text-white rotate-180" : "bg-muted font-bold text-muted-foreground group-hover:bg-accent")}>
+                      <ChevronDown size={24} />
+                    </div>
+                  </button>
+                  {expandedFaq === faq.faqId && (
+                    <div
+                      id={`faq-answer-${faq.faqId}`}
+                      role="region"
+                      aria-labelledby={`faq-question-${faq.faqId}`}
+                      className="px-12 pb-12 pt-2"
                     >
-                      <span className="font-bold text-2xl text-foreground group-hover:text-primary transition-colors flex items-start gap-4 tracking-tighter">
-                        <span className="text-primary text-3xl">Q.</span> {faq.qstnTtl}
-                      </span>
-                      <div className={cn("w-12 h-12 rounded-lg flex items-center justify-center transition-all", expandedFaq === faq.faqId ? "bg-primary text-white rotate-180" : "bg-muted font-bold text-muted-foreground group-hover:bg-accent")}>
-                        <ChevronDown size={24} />
-                      </div>
-                    </button>
-                    {expandedFaq === faq.faqId && (
                       <div
-                        id={`faq-answer-${faq.faqId}`}
-                        role="region"
-                        aria-labelledby={`faq-question-${faq.faqId}`}
-                        className="px-12 pb-12 pt-2"
+                        className="p-10 bg-accent/30 rounded-lg border-2 border-accent/50 text-foreground/80 font-bold leading-[1.8] text-lg flex items-start gap-4 shadow-inner"
                       >
-                        <motion.div
-                          initial={{ opacity: 0, y: -10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          className="p-10 bg-accent/30 rounded-lg border-2 border-accent/50 text-foreground/80 font-bold leading-[1.8] text-lg flex items-start gap-4 shadow-inner"
-                        >
-                          <span className="text-primary text-3xl font-bold shrink-0 pt-1">A.</span>
-                          <FaqAnswer
-                            state={faqDetails[faq.faqId] ?? { status: 'loading' }}
-                            onRetry={() => void loadFaqDetail(faq.faqId)}
-                          />
-                        </motion.div>
+                        <span className="text-primary text-3xl font-bold shrink-0 pt-1">A.</span>
+                        <FaqAnswer
+                          state={faqDetails[faq.faqId] ?? { status: 'loading' }}
+                          onRetry={() => void loadFaqDetail(faq.faqId)}
+                        />
                       </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </motion.div>
-          ) : (
-            <motion.div
-              key="qna-content"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -20 }}
-              className="space-y-8 bg-card p-12 rounded-lg border-2 border-border/40 shadow-xl overflow-hidden"
-            >
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        ) : (
+          <div
+            key="qna-content"
+            className="space-y-8 bg-card p-12 rounded-lg border-2 border-border/40 shadow-xl overflow-hidden"
+          >
               <div className="flex justify-between items-center pb-8 border-b border-border/40 gap-6">
                   <div className="space-y-1">
                       {/*
@@ -539,9 +520,8 @@ export default function HelpClient() {
                   </form>
                 </Form>
               </StandardModal>
-            </motion.div>
-          )}
-        </AnimatePresence>
+          </div>
+        )}
         {!loading && !currentLoadError && (
           <PagePagination
             total={pageInfo.total}

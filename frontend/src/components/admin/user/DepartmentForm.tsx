@@ -16,7 +16,6 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Button } from '@/components/ui/button';
 import { Department } from '@/services/foundation/system/DeptAdminService';
 import { Zap } from 'lucide-react';
-import { motion } from 'framer-motion';
 import { cn } from '@/lib/utils';
 
 import { DeptManageDtoSchema } from '@/types/generated-zod';
@@ -107,10 +106,7 @@ export function DepartmentForm({
           required
           render={({ field, fieldState }) => (
             <FormItem>
-              <motion.div
-                animate={fieldState.error ? { x: [0, -2, 2, -2, 2, 0] } : {}}
-                transition={{ duration: 0.4 }}
-              >
+              <div>
                 <FormLabel className="text-xs font-bold text-foreground flex items-center gap-1.5 ml-1">
                   부서 명칭
                 </FormLabel>
@@ -126,7 +122,7 @@ export function DepartmentForm({
                   />
                 </FormControl>
                 <FormMessage className="text-xs font-bold text-destructive-emphasis mt-2 ml-2" />
-              </motion.div>
+              </div>
             </FormItem>
           )}
         />
@@ -167,10 +163,7 @@ export function DepartmentForm({
           name="ognzExpln"
           render={({ field, fieldState }) => (
             <FormItem>
-              <motion.div
-                animate={fieldState.error ? { x: [0, -2, 2, -2, 2, 0] } : {}}
-                transition={{ duration: 0.4 }}
-              >
+              <div>
                 <FormLabel className="text-xs font-bold text-foreground flex items-center gap-1.5 ml-1">
                   부서 설명명세
                 </FormLabel>
@@ -186,7 +179,7 @@ export function DepartmentForm({
                   />
                 </FormControl>
                 <FormMessage className="text-xs font-bold text-destructive-emphasis mt-2 ml-2" />
-              </motion.div>
+              </div>
             </FormItem>
           )}
         />
