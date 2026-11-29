@@ -9,9 +9,15 @@ import nuri.business.domain.file.FileDetailRepository;
 import nuri.business.domain.system.job.DurableJobRepository;
 import nuri.business.service.file.FileDeletionWorkHandler;
 import nuri.business.service.file.FileService;
+import nuri.business.service.file.LocalFileDeletionReceiptCleaner;
+import nuri.business.service.file.LocalFileStorageService;
+import nuri.business.service.file.S3FileDeletionReceiptCleaner;
+import nuri.business.service.system.job.DurableJobRetentionScheduler;
 import nuri.business.service.system.job.DurableWorkDispatcher;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.persistence.DistributedSchedulerLock;
+import nuri.foundation.core.util.ServiceTime;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,6 +55,9 @@ class FileDeletionDurabilityIntegrationTest {
     @Autowired private FileDetailRepository details;
     @Autowired private DurableJobRepository jobs;
     @Autowired private FileDeletionWorkHandler handler;
+    @Autowired private LocalFileStorageService localStorage;
+    @Autowired private LocalFileDeletionReceiptCleaner receiptCleaner;
+    @Autowired private DistributedSchedulerLock schedulerLock;
     @Autowired private PlatformTransactionManager manager;
     @Autowired private JdbcTemplate jdbc;
     private Long master;
@@ -223,6 +232,94 @@ class FileDeletionDurabilityIntegrationTest {
     }
 
     @Test
+    void standaloneConcurrentDeletesSerializeOnMasterAndReleaseLosingAnchor() throws Exception {
+        var anchorsBefore = snapshotAnchors();
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        var masterLocked = new java.util.concurrent.CountDownLatch(1);
+        var releaseMaster = new java.util.concurrent.CountDownLatch(1);
+        try (var executor = java.util.concurrent.Executors.newFixedThreadPool(3)) {
+            var lockHolder = executor.submit(() -> {
+                new TransactionTemplate(manager).executeWithoutResult(status -> {
+                    jdbc.queryForObject("SELECT atch_file_sn FROM tb_file_master WHERE atch_file_sn=? FOR UPDATE",
+                            Long.class, master);
+                    masterLocked.countDown();
+                    try {
+                        assertThat(releaseMaster.await(20, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(interrupted);
+                    }
+                });
+            });
+            assertThat(masterLocked.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+            java.util.concurrent.Callable<Exception> task = () -> {
+                SecurityContextHolder.getContext().setAuthentication(authentication);
+                try {
+                    deleteFixture();
+                    return null;
+                } catch (Exception failure) {
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            };
+            var first = executor.submit(task);
+            var second = executor.submit(task);
+
+            java.util.Set<Path> twoNewAnchors = java.util.Set.of();
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(15);
+            try {
+                while (System.nanoTime() < deadline) {
+                    java.util.Set<Path> added = new java.util.HashSet<>(snapshotAnchors());
+                    added.removeAll(anchorsBefore);
+                    if (added.size() == 2) {
+                        twoNewAnchors = java.util.Set.copyOf(added);
+                        break;
+                    }
+                    if (first.isDone() || second.isDone()) {
+                        break;
+                    }
+                    Thread.sleep(20);
+                }
+                assertThat(twoNewAnchors)
+                        .as("both concurrent standalone deletes must finish Phase 2 capture before master lock releases")
+                        .hasSize(2);
+            } finally {
+                releaseMaster.countDown();
+            }
+
+            lockHolder.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            var failures = java.util.stream.Stream.of(
+                    first.get(20, java.util.concurrent.TimeUnit.SECONDS),
+                    second.get(20, java.util.concurrent.TimeUnit.SECONDS))
+                    .filter(java.util.Objects::nonNull)
+                    .toList();
+            assertThat(failures).hasSize(1);
+            assertThat(failures.getFirst())
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
+
+            Path winningAnchor = intentAnchor(detail.getId());
+            assertThat(twoNewAnchors).contains(winningAnchor);
+            Path losingAnchor = twoNewAnchors.stream()
+                    .filter(anchor -> !anchor.equals(winningAnchor))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(losingAnchor).doesNotExist();
+            assertThat(winningAnchor).exists();
+            assertThat(snapshotAnchors()).containsExactlyInAnyOrderElementsOf(
+                    java.util.stream.Stream.concat(anchorsBefore.stream(), java.util.stream.Stream.of(winningAnchor))
+                            .distinct()
+                            .toList());
+        }
+        assertThat(details.findById(detail.getId())).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_sys_job WHERE job_se_nm='FILE_DELETE' AND job_mng_no=?",
+                Long.class, detail.getId().toString())).isEqualTo(1);
+        assertThat(physical).hasContent("durable fixture");
+    }
+
+    @Test
     void rollbackPreservesMetadataAndFileAndDiscardsIntentPreparation() {
         Path rolledBackAnchor = new TransactionTemplate(manager).execute(status -> {
             deleteFixture();
@@ -279,14 +376,182 @@ class FileDeletionDurabilityIntegrationTest {
     }
 
     @Test
-    void intentInsertFailureRollsBackTheActualMetadataDelete() {
+    void intentInsertFailureRollsBackTheActualMetadataDelete() throws Exception {
         // Failure is injected at the physical intent INSERT, not in a mock repository.
+        java.util.Set<Path> anchorsBefore = snapshotAnchors();
         VendorTestSql.failingTrigger(jdbc, "tr_test_file_intent_failure", "BEFORE INSERT", "tb_sys_job",
                 "NEW.job_se_nm = 'FILE_DELETE'", "fixture intent write failure");
         assertThatThrownBy(this::deleteFixture).isInstanceOf(RuntimeException.class);
         assertThat(details.findById(detail.getId())).isPresent();
         assertThat(jobs.findByJobMngNo(detail.getId().toString())).isEmpty();
         assertThat(physical).hasContent("durable fixture");
+        assertThat(snapshotAnchors()).isEqualTo(anchorsBefore);
+    }
+
+    @Test
+    void retentionSchedulerPurgesConfirmedReceiptsAndAdvancesPastRetainedRowsInPostgres() throws Exception {
+        Path quarantine = storageRoot.resolve(".deletions");
+        UUID cleanableId = detail.getId();
+        UUID quarantinedOlderId = UUID.randomUUID();
+        UUID mismatchedIdentityId = UUID.randomUUID();
+        UUID recentSucceededId = UUID.randomUUID();
+        UUID oldFailedId = UUID.randomUUID();
+        UUID pendingId = UUID.randomUUID();
+        UUID oldNotificationId = UUID.randomUUID();
+        UUID orphanAnchorId = UUID.randomUUID();
+        UUID orphanDoneId = UUID.randomUUID();
+        UUID orphanDoneTmpId = UUID.randomUUID();
+        UUID orphanLockId = UUID.randomUUID();
+        UUID trackedDoneTmpId = UUID.randomUUID();
+        List<UUID> backlogIds = new java.util.ArrayList<>();
+
+        // Execute real durable delete for cleanableId -> creates .done and .lock with real identity.
+        deleteFixture();
+        var dispatcher = new DurableWorkDispatcher(jobs, List.of(handler), manager, false);
+        assertThat(dispatcher.dispatchOne()).isTrue();
+        Path cleanableDone = quarantine.resolve(cleanableId + ".done");
+        Path cleanableLock = quarantine.resolve(cleanableId + ".lock");
+        assertThat(cleanableDone).exists();
+        assertThat(cleanableLock).exists();
+
+        try {
+            var oldestTime = java.sql.Timestamp.valueOf(ServiceTime.now().minusDays(45));
+            var oldTime = java.sql.Timestamp.valueOf(ServiceTime.now().minusDays(40));
+            var recentTime = java.sql.Timestamp.valueOf(ServiceTime.now().minusDays(5));
+            var futureDue = java.sql.Timestamp.valueOf(ServiceTime.now().plusHours(1));
+            jdbc.update("UPDATE tb_sys_job SET job_cmptn_dt=? WHERE job_mng_no=?", oldTime, cleanableId.toString());
+
+            // Older SUCCEEDED FILE_DELETE with .object quarantine must be retained on both disk and DB without starving later rows.
+            String qIdentity = UUID.randomUUID() + ":" + "a".repeat(64);
+            insertSyntheticJob(quarantinedOlderId, "FILE_DELETE", "SUCCEEDED", oldestTime, oldestTime, qIdentity);
+            Path quarantinedDone = Files.writeString(quarantine.resolve(quarantinedOlderId + ".done"), qIdentity);
+            Path quarantinedObject = Files.writeString(quarantine.resolve(quarantinedOlderId + ".object"), "keep");
+
+            // Mismatched .done identity must preserve both receipt and DB row.
+            String badIdentity = UUID.randomUUID() + ":" + "b".repeat(64);
+            insertSyntheticJob(mismatchedIdentityId, "FILE_DELETE", "SUCCEEDED", oldTime, oldTime, badIdentity);
+            Path mismatchedDone = Files.writeString(quarantine.resolve(mismatchedIdentityId + ".done"), "other:hash");
+
+            insertSyntheticJob(recentSucceededId, "FILE_DELETE", "SUCCEEDED", recentTime, recentTime, qIdentity);
+            Path recentDone = Files.writeString(quarantine.resolve(recentSucceededId + ".done"), qIdentity);
+
+            insertSyntheticJob(oldFailedId, "FILE_DELETE", "FAILED", oldTime, oldTime, qIdentity);
+            Path failedDone = Files.writeString(quarantine.resolve(oldFailedId + ".done"), qIdentity);
+
+            insertSyntheticJob(pendingId, "FILE_DELETE", "PENDING", futureDue, null, qIdentity);
+            Path pendingLock = Files.writeString(quarantine.resolve(pendingId + ".lock"), "");
+
+            // Old non-FILE_DELETE SUCCEEDED row should be deleted cleanly.
+            insertSyntheticJob(oldNotificationId, "NOTIFICATION_DELIVERY", "SUCCEEDED", oldTime, oldTime, null);
+
+            // Backlog > 100 rows spanning multiple keyset batches in one run.
+            for (int i = 0; i < 105; i++) {
+                UUID id = UUID.randomUUID();
+                backlogIds.add(id);
+                String idStr = UUID.randomUUID() + ":" + "f".repeat(64);
+                insertSyntheticJob(id, "FILE_DELETE", "SUCCEEDED", oldTime, oldTime, idStr);
+                Files.writeString(quarantine.resolve(id + ".done"), idStr);
+                Files.writeString(quarantine.resolve(id + ".lock"), "");
+            }
+
+            java.nio.file.attribute.FileTime expiredMtime =
+                    java.nio.file.attribute.FileTime.from(ServiceTime.toInstant(ServiceTime.now().minusDays(40)));
+            Path expiredAnchor = Files.writeString(quarantine.resolve(orphanAnchorId + ".anchor"), "anchor");
+            Files.setLastModifiedTime(expiredAnchor, expiredMtime);
+            Path expiredOrphanDone = Files.writeString(quarantine.resolve(orphanDoneId + ".done"), "orphan-done");
+            Files.setLastModifiedTime(expiredOrphanDone, expiredMtime);
+            Path expiredOrphanDoneTmp = Files.writeString(quarantine.resolve(orphanDoneTmpId + ".done.tmp"), "tmp");
+            Files.setLastModifiedTime(expiredOrphanDoneTmp, expiredMtime);
+            Path expiredOrphanLock = Files.writeString(quarantine.resolve(orphanLockId + ".lock"), "");
+            Files.setLastModifiedTime(expiredOrphanLock, expiredMtime);
+            insertSyntheticJob(trackedDoneTmpId, "FILE_DELETE", "FAILED", oldTime, null,
+                    UUID.randomUUID() + ":" + "c".repeat(64));
+            Path trackedDoneTmp = Files.writeString(quarantine.resolve(trackedDoneTmpId + ".done.tmp"), "tracked");
+            Files.setLastModifiedTime(trackedDoneTmp, expiredMtime);
+
+            var scheduler = new DurableJobRetentionScheduler(
+                    jobs, manager, 30, schedulerLock, List.of(receiptCleaner));
+            int deleted = scheduler.purgeSucceededJobs();
+
+            // 1 (cleanableId) + 1 (oldNotificationId) + 105 (backlog) = 107 deleted
+            assertThat(deleted).isEqualTo(107);
+            assertThat(cleanableDone).doesNotExist();
+            assertThat(cleanableLock).doesNotExist();
+            assertThat(jobs.findByJobMngNo(cleanableId.toString())).isEmpty();
+            assertThat(jobs.findByJobMngNo(oldNotificationId.toString())).isEmpty();
+            for (UUID id : backlogIds) {
+                assertThat(quarantine.resolve(id + ".done")).doesNotExist();
+                assertThat(quarantine.resolve(id + ".lock")).doesNotExist();
+                assertThat(jobs.findByJobMngNo(id.toString())).isEmpty();
+            }
+
+            // Expired orphans without DB references (.done/.done.tmp/.lock) were purged; .anchor and DB-tracked files remain intact.
+            assertThat(expiredOrphanDone).doesNotExist();
+            assertThat(expiredOrphanDoneTmp).doesNotExist();
+            assertThat(expiredOrphanLock).doesNotExist();
+            assertThat(expiredAnchor).exists();
+            assertThat(trackedDoneTmp).exists();
+
+            // Retained rows and files remain intact on both disk and PostgreSQL.
+            assertThat(quarantinedDone).exists();
+            assertThat(quarantinedObject).exists();
+            assertThat(jobs.findByJobMngNo(quarantinedOlderId.toString())).isPresent();
+            assertThat(mismatchedDone).exists();
+            assertThat(jobs.findByJobMngNo(mismatchedIdentityId.toString())).isPresent();
+            assertThat(recentDone).exists();
+            assertThat(jobs.findByJobMngNo(recentSucceededId.toString())).isPresent();
+            assertThat(failedDone).exists();
+            assertThat(jobs.findByJobMngNo(oldFailedId.toString())).isPresent();
+            assertThat(pendingLock).exists();
+            assertThat(jobs.findByJobMngNo(pendingId.toString())).isPresent();
+
+            // S3 cleaner under local->S3 migration keeps historical local-originated FILE_DELETE rows in PG.
+            var s3Cleaner = new S3FileDeletionReceiptCleaner(tools.jackson.databind.json.JsonMapper.builder().build());
+            var s3Scheduler = new DurableJobRetentionScheduler(
+                    jobs, manager, 30, schedulerLock, List.of(s3Cleaner));
+            assertThat(s3Scheduler.purgeSucceededJobs()).isZero();
+            assertThat(jobs.findByJobMngNo(quarantinedOlderId.toString())).isPresent();
+            assertThat(jobs.findByJobMngNo(mismatchedIdentityId.toString())).isPresent();
+            assertThat(quarantinedDone).exists();
+            assertThat(mismatchedDone).exists();
+        } finally {
+            List<UUID> cleanupIds = new java.util.ArrayList<>(List.of(
+                    quarantinedOlderId, mismatchedIdentityId, recentSucceededId,
+                    oldFailedId, pendingId, oldNotificationId, trackedDoneTmpId));
+            cleanupIds.addAll(backlogIds);
+            for (UUID id : cleanupIds) {
+                jdbc.update("DELETE FROM tb_sys_job WHERE job_mng_no=?", id.toString());
+                Files.deleteIfExists(quarantine.resolve(id + ".done"));
+                Files.deleteIfExists(quarantine.resolve(id + ".lock"));
+                Files.deleteIfExists(quarantine.resolve(id + ".object"));
+                Files.deleteIfExists(quarantine.resolve(id + ".done.tmp"));
+            }
+            Files.deleteIfExists(quarantine.resolve(orphanAnchorId + ".anchor"));
+            Files.deleteIfExists(quarantine.resolve(orphanDoneId + ".done"));
+            Files.deleteIfExists(quarantine.resolve(orphanDoneTmpId + ".done.tmp"));
+            Files.deleteIfExists(quarantine.resolve(orphanLockId + ".lock"));
+        }
+    }
+
+    private void insertSyntheticJob(
+            UUID key, String type, String status, java.sql.Timestamp dueAt, java.sql.Timestamp completedAt, String identity) {
+        String payload = identity == null
+                ? "{}"
+                : "{\"filename\":\"f.txt\",\"targetPath\":\"general/1\",\"identity\":\"" + identity + "\"}";
+        VendorTestSql.insertKey(jdbc, "INSERT INTO tb_sys_job "
+                        + "(job_sn, job_mng_no, job_se_nm, job_cn, prcs_stts_nm, rtry_nmtm, "
+                        + "job_prnmnt_dt, job_cmptn_dt, frst_rgtr_id, crt_dt) "
+                        + "VALUES (nextval('sq_sys_job'), ?, ?, ?, ?, 0, ?, ?, 'TEST', CURRENT_TIMESTAMP)",
+                "job_sn", key.toString(), type, payload, status, dueAt, completedAt);
+    }
+
+    private java.util.Set<Path> snapshotAnchors() throws Exception {
+        Path quarantine = storageRoot.resolve(".deletions");
+        if (!Files.isDirectory(quarantine)) return java.util.Set.of();
+        try (var stream = Files.list(quarantine)) {
+            return stream.filter(path -> path.getFileName().toString().endsWith(".anchor"))
+                    .collect(java.util.stream.Collectors.toSet());
+        }
     }
 
     @Test

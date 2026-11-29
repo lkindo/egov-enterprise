@@ -9,9 +9,25 @@ import java.util.stream.Stream;
  * 파일 저장 서비스 인터페이스
  */
 public interface FileStorageService {
+    record StoredObject(String filename, String identity) {
+        public StoredObject {
+            java.util.Objects.requireNonNull(filename, "filename");
+        }
+    }
+
     void init();
     String store(MultipartFile file);
     String store(MultipartFile file, String targetPath);
+
+    /** Store an immutable object and return its filename plus an optional ownership identity for rollback compensation. */
+    default StoredObject storeForCompensation(MultipartFile file, String targetPath) {
+        return new StoredObject(store(file, targetPath), null);
+    }
+
+    /** Remove an uploaded object during rollback compensation, honoring any captured ownership identity when supported. */
+    default void deleteUploaded(String filename, String targetPath, String identity) {
+        delete(filename, targetPath);
+    }
     Resource loadAsResource(String filename, String targetPath);
     Resource loadAsResource(String filename);
 

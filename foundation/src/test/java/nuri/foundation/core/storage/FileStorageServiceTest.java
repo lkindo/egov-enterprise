@@ -2,14 +2,17 @@ package nuri.foundation.core.storage;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
 
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 @DisplayName("FileStorageService 미지원 지연 삭제 경계")
 class FileStorageServiceTest {
@@ -51,5 +54,21 @@ class FileStorageServiceTest {
 
         verify(storage).releaseDeletionIdentity("opaque-object-reference");
         verifyNoMoreInteractions(storage);
+    }
+
+    @Test
+    @DisplayName("기본 storeForCompensation 과 deleteUploaded 는 기존 store 및 delete 계약에 위임한다")
+    void defaultCompensationMethodsDelegateToStoreAndDelete() {
+        FileStorageService storage = mock(FileStorageService.class, CALLS_REAL_METHODS);
+        MockMultipartFile file = new MockMultipartFile("file", "a.txt", "text/plain", "hi".getBytes());
+        when(storage.store(file, "general/1")).thenReturn("saved-a.txt");
+
+        FileStorageService.StoredObject stored = storage.storeForCompensation(file, "general/1");
+        assertThat(stored.filename()).isEqualTo("saved-a.txt");
+        assertThat(stored.identity()).isNull();
+
+        storage.deleteUploaded("saved-a.txt", "general/1", null);
+        verify(storage).store(file, "general/1");
+        verify(storage).delete("saved-a.txt", "general/1");
     }
 }

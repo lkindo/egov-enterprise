@@ -146,6 +146,10 @@ class AttachmentSourceRegistryLinterTest {
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#deleteFile",
                     guarded("accessPolicy.assertDeletable(master)",
                             "fileDetailRepository.delete(", "scheduleStoredFileDeletion(")),
+            // 단독 호출 3단계 삭제도 잠금 후 재인가(Phase 3)가 메타·실물 의도 저장보다 먼저여야 한다.
+            entry("business-core/src/main/java/nuri/business/service/file/FileService.java#deleteFileOutsideTransaction",
+                    guarded("accessPolicy.assertDeletable(managedMaster)",
+                            "fileDetailRepository.delete(", "enqueueFileDeletion(")),
             // 불변 스냅샷·응답 변환은 저장소를 변경하지 않는다(중첩 record도 소비 census에 포함된다).
             entry("business-core/src/main/java/nuri/business/service/file/dto/FileReadSnapshot.java#FileReadSnapshot",
                     readOnly()),
@@ -347,6 +351,18 @@ class AttachmentSourceRegistryLinterTest {
                 mutated.put(filePath, mutation.getValue());
                 assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
                         value.contains(filePath + "#deleteFile") && value.contains(mutation.getKey())));
+            }
+            String outsideGuard = "accessPolicy.assertDeletable(managedMaster);";
+            String outsideDelete = "fileDetailRepository.delete(managedDetail);";
+            assertTrue(original.contains(outsideGuard));
+            assertTrue(original.contains(outsideDelete));
+            for (Map.Entry<String, String> mutation : Map.of(
+                    "가드 토큰 소실", original.replace(outsideGuard, ""),
+                    "저장보다 뒤", original.replace(outsideGuard, "").replace(outsideDelete, outsideDelete + " " + outsideGuard)).entrySet()) {
+                Map<String, String> mutated = new LinkedHashMap<>(sources);
+                mutated.put(filePath, mutation.getValue());
+                assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
+                        value.contains(filePath + "#deleteFileOutsideTransaction") && value.contains(mutation.getKey())));
             }
         }
         for (String dtoPath : List.of(

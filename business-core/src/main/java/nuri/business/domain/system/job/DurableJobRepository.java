@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.List;
 import jakarta.persistence.QueryHint;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -52,16 +53,68 @@ public interface DurableJobRepository extends JpaRepository<DurableJob, BigInteg
     @org.springframework.transaction.annotation.Transactional(readOnly = true, timeout = 5)
     List<QueueStateAggregate> summarizeQueue(@Param("now") LocalDateTime now);
 
-    /** 보존 기간이 지난 성공(SUCCEEDED) 작업 ID 만 오래된 순으로 한 배치씩 고른다. */
+    /** 보존 기간이 지난 성공(SUCCEEDED) 작업 전체 건수를 센다(콜드 스타트 창 회전 계산용). */
+    @Query("SELECT count(j) FROM DurableJob j WHERE j.prcsSttsNm = 'SUCCEEDED' "
+            + "AND j.jobCmptnDt IS NOT NULL AND j.jobCmptnDt < :cutoff")
+    long countSucceededCompletedBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    /** 보존 기간이 지난 성공(SUCCEEDED) 작업의 일련번호를 오름차순으로 조회해 창 시작 커서를 찾는다. */
     @Query("SELECT j.jobSn FROM DurableJob j WHERE j.prcsSttsNm = 'SUCCEEDED' "
-            + "AND j.jobCmptnDt IS NOT NULL AND j.jobCmptnDt < :cutoff ORDER BY j.jobCmptnDt ASC, j.jobSn ASC")
-    List<BigInteger> findSucceededIdsCompletedBefore(@Param("cutoff") LocalDateTime cutoff,
-            org.springframework.data.domain.Pageable pageable);
+            + "AND j.jobCmptnDt IS NOT NULL AND j.jobCmptnDt < :cutoff "
+            + "ORDER BY j.jobSn ASC")
+    List<BigInteger> findSucceededJobSnsCompletedBefore(@Param("cutoff") LocalDateTime cutoff, Pageable pageable);
+
+    /** 보존 기간이 지난 성공(SUCCEEDED) 작업 첫 배치를 잠그고 기본키 오름차순으로 읽는다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT j FROM DurableJob j WHERE j.prcsSttsNm = 'SUCCEEDED' "
+            + "AND j.jobCmptnDt IS NOT NULL AND j.jobCmptnDt < :cutoff "
+            + "ORDER BY j.jobSn ASC")
+    List<DurableJob> findFirstSucceededBatchCompletedBeforeForUpdate(
+            @Param("cutoff") LocalDateTime cutoff, Limit limit);
+
+    /** 직전 배치의 마지막 jobSn 이후 성공(SUCCEEDED) 작업 다음 배치를 잠그고 읽는다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT j FROM DurableJob j WHERE j.prcsSttsNm = 'SUCCEEDED' "
+            + "AND j.jobCmptnDt IS NOT NULL AND j.jobCmptnDt < :cutoff "
+            + "AND j.jobSn > :afterJobSn "
+            + "ORDER BY j.jobSn ASC")
+    List<DurableJob> findNextSucceededBatchCompletedBeforeForUpdate(
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("afterJobSn") BigInteger afterJobSn,
+            Limit limit);
+
+    /** 선두로 순환한 배치에서 시작 커서(:maxJobSn) 상한까지만 잠그고 읽는다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT j FROM DurableJob j WHERE j.prcsSttsNm = 'SUCCEEDED' "
+            + "AND j.jobCmptnDt IS NOT NULL AND j.jobCmptnDt < :cutoff "
+            + "AND j.jobSn <= :maxJobSn "
+            + "ORDER BY j.jobSn ASC")
+    List<DurableJob> findFirstSucceededBatchCompletedBeforeUpToForUpdate(
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("maxJobSn") BigInteger maxJobSn,
+            Limit limit);
+
+    /** 선두로 순환한 배치에서 :afterJobSn 초과 :maxJobSn 이하 구간만 잠그고 읽는다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT j FROM DurableJob j WHERE j.prcsSttsNm = 'SUCCEEDED' "
+            + "AND j.jobCmptnDt IS NOT NULL AND j.jobCmptnDt < :cutoff "
+            + "AND j.jobSn > :afterJobSn AND j.jobSn <= :maxJobSn "
+            + "ORDER BY j.jobSn ASC")
+    List<DurableJob> findNextSucceededBatchCompletedBeforeUpToForUpdate(
+            @Param("cutoff") LocalDateTime cutoff,
+            @Param("afterJobSn") BigInteger afterJobSn,
+            @Param("maxJobSn") BigInteger maxJobSn,
+            Limit limit);
 
     /** 선택된 성공(SUCCEEDED) 작업 배치만 지운다. 진행 중·실패 작업은 절대 건드리지 않는다. */
     @org.springframework.data.jpa.repository.Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM DurableJob j WHERE j.jobSn IN :ids AND j.prcsSttsNm = 'SUCCEEDED'")
     int deleteSucceededByIdIn(@Param("ids") Collection<BigInteger> ids);
+
+    /** 고아 아티팩트 정리 중 DB 작업 참조 여부를 대소문자 변형 키 집합 IN 조회(인덱스 스캔)로 확인한다. */
+    @Query("SELECT CASE WHEN count(j) > 0 THEN true ELSE false END FROM DurableJob j "
+            + "WHERE j.jobMngNo IN :keys")
+    boolean existsByJobMngNoIn(@Param("keys") Collection<String> keys);
 
     interface QueueStateAggregate {
         String getStatus();

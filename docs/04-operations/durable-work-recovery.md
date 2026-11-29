@@ -60,15 +60,27 @@ SMS 실패 알림은 저장된 초기 POST 거절(`F`, 유효한 내부 `REJECTE
 
 ## 파일 삭제의 복구 경계
 
-파일 메타데이터 삭제 전에 별도의 하드링크 `.deletions/{preparation UUID}.anchor`와 내용·속성 지문으로 저장 객체의 식별 정보를 확보한다. Windows처럼 Java의 `fileKey`가 없는 환경에서도 `Files.isSameFile`로 실제 객체를 비교한다. 객체가 원래 없었다면 나중에 같은 경로에 생긴 파일을 지우지 않는다. 저장 이름은 새 UUID로 생성하며 기존 파일을 덮어쓰지 않는다.
+파일 메타데이터 삭제 전에 별도의 하드링크 `.deletions/{preparation UUID}.anchor`와 내용·속성 지문으로 저장 객체의 식별 정보를 확보한다. 단독 `deleteFile` 호출은 짧은 읽기 트랜잭션(존재·삭제 인가 판정) → 트랜잭션·행 잠금 밖 저장소 식별자 확보 → 짧은 쓰기 트랜잭션(`FOR UPDATE` 부모 잠금·재인가·대상 일치 TOCTOU 재검증·상세 삭제 및 `FILE_DELETE` 의도 저장)의 3단계로 실행해 `HEAD`/파일 지문 I/O 중 DB 커넥션과 행 잠금을 점유하지 않는다. Windows처럼 Java의 `fileKey`가 없는 환경에서도 `Files.isSameFile`로 실제 객체를 비교한다. 객체가 원래 없었다면 나중에 같은 경로에 생긴 파일을 지우지 않는다. 저장 이름은 새 UUID로 생성하며 기존 파일을 덮어쓰지 않는다.
 
 삭제 작업은 현재 첨부 참조를 다시 확인하고, 원래 객체만 저장소 내부 `.deletions/{intent UUID}.object`로 원자 이동한 뒤 식별 정보를 재확인한다. 이동 뒤 프로세스가 중단되면 같은 의도로 재개한다. 원래 위치에 생긴 새 객체는 지우지 않는다. 식별 정보가 달라졌다면 삭제하지 않고 복원 가능한 원래 위치로 되돌리며, 그 위치도 점유되어 있으면 격리 객체를 보존한다.
 
-`.deletions`는 자동 TTL·고아 파일 일괄 정리 대상이 아니다. 작업별 `.lock` 파일은 다중 프로세스의 동일 삭제 작업을 조정하므로 실행 중 임의로 지우지 않는다. `.done` 영수증은 삭제 직후 프로세스 종료로 DB 완료 기록이 남지 않았을 때 재시도를 안전하게 끝낸다. 의도 저장 전 준비물은 정상 롤백 시 보상 제거하며, 준비 중 프로세스가 종료되어 의도 없이 남은 anchor는 운영 점검 대상으로 보존한다. 하드링크나 원자 이동을 지원하지 않는 저장소는 자동으로 안전하지 않은 삭제 방식으로 전환하지 않는다. 다른 저장소 어댑터도 `captureDeletionIdentity`·`deleteCaptured`·`releaseDeletionIdentity`의 계약을 구현해야 한다.
+작업별 `.lock` 파일은 다중 프로세스의 동일 삭제 작업을 조정하므로 실행 중 임의로 지우지 않는다. `.done` 영수증은 삭제 직후 프로세스 종료로 DB 완료 기록이 남지 않았을 때 재시도를 안전하게 끝낸다. 의도 저장 전 준비물은 정상 롤백 시 보상 제거한다. 하드링크나 원자 이동을 지원하지 않는 저장소는 자동으로 안전하지 않은 삭제 방식으로 전환하지 않는다. 다른 저장소 어댑터도 `captureDeletionIdentity`·`deleteCaptured`·`releaseDeletionIdentity`의 계약을 구현해야 한다.
 
 완료된 의도는 이벤트 재발행의 중복 방지 근거이기도 하다. 성공 작업과 삭제 영수증을 별도 정책 없이 일괄 삭제하지 않는다.
 
-운영 환경에서 완료된 작업 행의 장기 누적을 관리해야 할 때는 `DurableJobRetentionScheduler`(`DURABLE_WORK_RETENTION_ENABLED=true`, 기본 `false`)로 보존 기간(`DURABLE_WORK_RETENTION_DAYS`, 기본 `30`일, 최소 `1`일 하한 가드)이 지난 `SUCCEEDED` 행만 배치 단위로 정리할 수 있다. `FAILED`·`PENDING`·`RETRY`·`RUNNING` 작업과 `.deletions` 삭제 영수증 파일은 이 정리 대상에 포함되지 않으며, 활성화 시 설정한 보존 기간보다 오래된 이벤트 재발행 중복 방지는 만료된다.
+운영 환경에서 완료된 작업 행의 장기 누적을 관리해야 할 때는 `DurableJobRetentionScheduler`(`DURABLE_WORK_RETENTION_ENABLED=true`, 기본 `false`)로 보존 기간(`DURABLE_WORK_RETENTION_DAYS`, 기본 `30`일, 최소 `1`일 하한 가드)이 지난 `SUCCEEDED` 행만 배치 단위로 정리한다.
+
+- **로컬 저장소(`file.storage.type=local`) 영수증·고아 아티팩트 정리**: `LocalFileDeletionReceiptCleaner`는 `DurableJobRetentionScheduler`의 독립 `REQUIRES_NEW` + `FOR UPDATE` 배치 안에서 `SUCCEEDED` 행에 대응하는 `.deletions/{intent UUID}.done`·`.lock` 영수증을 안전성 확인 뒤 회수한다(`.object`·`.done.tmp` 존재, `.lock` 경합, `.done` 식별자 불일치, I/O·권한 오류 시 fail-closed 로 행과 파일을 함께 보존). 보존 작업 배치 후에는 분산 잠금을 유지한 채 만료 후보(보존 기준 시각 이전의 미참조 `.done`/`.done.tmp`/`.lock`, 짝인 `.lock` 도 함께 기준 시각을 지난 경우만 정리 — `tb_sys_job` 소·대문자 키 집합 `IN` 인덱스 조회) 최대 10,000건 한도로 고아 파일을 정리하며, 원본 수정 시각을 공유하는 `.anchor` 와 격리 `.object` 는 `mtime` 기반 고아 정리 대상에서 제외하고 `FAILED`·`PENDING`·`RETRY`·`RUNNING` 작업 행은 삭제하지 않는다.
+- **S3 호환 저장소(`file.storage.type=s3`) 조건부 삭제**: `S3FileStorageService`는 메타데이터(`HEAD`/`DELETE`/`LIST`, 5초)와 본문 전송(`PUT`/`GET`, 30초) 시간 초과를 분리하고, `origin/main` 구버전 작업자와의 롤링 업그레이드 호환(`FILE_DELETE` 영수증 `identity.substring(5).equals(etag)`) 및 버전 관리 버킷의 삭제 마커 기반 시점 복원([백업·복원 런북](backup-and-restore-runbook.md))을 유지하기 위해 `FILE_DELETE` 식별자는 `?versionId=` 대신 비어 있지 않은 ASCII 강한 ETag 기반 `"etag:\"..."` 형식을 의도적으로 유지하며 서명된 비버전 `If-Match` 조건부 `DELETE` 를 사용한다. 업로드 롤백 보상(`storeForCompensation`/`deleteUploaded`)은 `utok:<uuid>:<etag>` 식별자로 `HEAD` 에서 `x-amz-meta-upload-token` 과 강한 ETag 를 모두 확인한 뒤 조건부 `If-Match DELETE` 를 수행하며 `PUT` 응답 유실·`5xx` 오류 시에도 토큰 확인 후 최선형 회수를 시도한다. `FILE_DELETE` 와 업로드 롤백 모두 비버전 `DeleteObject` API 특성상 동일 122비트 무작위 UUID 키에 동일 바이트가 `HEAD` 직후 `DELETE` 직전에 재치환되는 극히 드문 프로토콜 경계는 별도 버전 식별자 없는 비버전 S3 계약 밖이다(`If-None-Match: *` 로 UUID 키를 단독 기록한다는 전제; `404` 는 완료, `412`·토큰/ETag 불일치는 실패 처리). `S3FileDeletionReceiptCleaner`는 `ABSENT` 와 강한 `etag:"..."` 식별자만 정리를 허용하고 로컬 `<uuid>:<64-hex>` 이력 행은 fail-closed 로 보존한다. S3 조건부 삭제의 운영 전제는 (1) 실제 배포 저장소에서 불일치 `If-Match` 의 `DeleteObject` 가 HTTP `412` 를 반환하는지 사전 확인하고, (2) 조건 없는 `DELETE` 를 보내던 구버전 삭제 작업자를 모두 종료한 뒤 교체 객체 보호를 신뢰하는 것이다.
+- **배치 순회·잠금**: 보존 정리는 `DistributedSchedulerLock` 과 `job_sn` 키셋 재개 커서, 10,000건 상한 초과 시 일자 기반 콜드 스타트 창 회전·SQL 상한 내 순환(ring wrap-around)으로 앞선 보존 행 뒤의 정리 대상이 영구 고착되지 않게 진행한다.
+
+### 로컬 파일시스템 Known Limitations
+
+운영 환경에서 강한 크래시 내구성과 다중 노드 공유가 필요하면 S3 호환 오브젝트 저장소(`file.storage.type=s3`)를 사용한다. 기본 로컬 파일시스템 어댑터(`LocalFileStorageService`)에는 다음 범위 외 한계가 있다.
+
+1. **전원 차단·강제 종료 시 `fsync` 미보장**: 파일 본문·`.deletions` 디렉터리 엔트리에 OS/하드웨어 수준의 `fsync` 및 저널 순서 강제를 수행하지 않는다. OS/전원 급단절 시 미완료 파일·`.anchor` 등은 자동 복구 대신 운영 점검 대상이 된다.
+2. **런타임 마운트 스왑·볼륨 식별자 미검증**: `.deletions/.volume-id` 마커나 `FILE_UPLOAD_EXPECTED_VOLUME_ID` 검증, 런타임 마운트 교체(`mount` 스왑·빈 디렉터리 마운트 해제) 감시는 수행하지 않는다. 저장 볼륨 마운트 무결성 유지는 배포 인프라 책임이다.
+3. **Windows `fileKey() == null`·업로드 보상·`.lock` 해제 한계**: Windows NTFS 환경에서는 `BasicFileAttributes.fileKey()` 가 `null` 을 반환하므로 동일 파일 비교는 `Files.isSameFile`·내용 해시·속성 비교에 의존한다. 로컬 업로드 롤백 보상은 무작위 UUID 키와 `StandardOpenOption.CREATE_NEW` 전제 아래 `delete(filename, targetPath)` 로 단순 정리하며 별도 업로드 앵커(`.uanchor`)·스테이징 격리(`.comp`)는 두지 않는다. 또한 `.lock` 회수는 Windows NTFS 제약상 파일 잠금 핸들을 닫은 뒤 `deleteIfExists` 를 호출하므로 디렉터리 전역 `.gc.lock` 펜스 대신 보존 일수(`>= 1`일) 및 `SUCCEEDED`·미참조 DB 가드에 의존한다. (JDK 21 `HttpClient.Builder` 특성상 S3 `GET`/`LIST` 본문 스트림 중단은 응답 헤더 수신 후 본문 타임아웃을 별도 강제하지 않는다.)
 
 ## 검증의 범위
 

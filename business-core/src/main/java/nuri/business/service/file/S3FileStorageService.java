@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -38,8 +39,12 @@ import java.util.stream.Stream;
  * ({@link LocalFileStorageService}). AWS S3·MinIO 같은 S3 API 호환 저장소에 SigV4 로 서명한 HTTP 요청만 보낸다(SDK 없음).
  *
  * <p>규약은 로컬 저장소와 같다: 저장 이름은 UUID 이고 같은 키를 덮어쓰지 않는다({@code If-None-Match: *}). 실물 부재는
- * {@link StorageObjectMissingException}, 존재 확인은 예외를 던지지 않는다. 지연 삭제의 식별은 ETag 다 — 저장 키는 다시 쓰이지
- * 않으므로 ETag 가 같을 때만 지운다. 전체 삭제({@link #deleteAll()})는 운영 저장소에서 받지 않는다.
+ * {@link StorageObjectMissingException}, 존재 확인은 예외를 던지지 않는다. 지연 삭제는 비어 있지 않은 ASCII 강한 ETag 만을 담는
+ * {@code etag:"..."} 식별자와 비버전 조건부 {@code DELETE}(서명된 {@code If-Match})를 사용해, 버전 관리 버킷의 삭제 마커 기반
+ * 시점 복구(PITR)를 보존하면서 교체 객체를 지우지 않는다(구버전 소비자와의 롤링 업그레이드 호환 포함). 실제 배포 백엔드 판에서
+ * {@code DeleteObject} 의 {@code If-Match} 불일치가 HTTP {@code 412} 로 집행되고 기존 객체가 보존되는지 검증해야 하며,
+ * 무조건 {@code DELETE} 를 보내던 구버전 S3 삭제 작업자가 모두 종료된 뒤에만 교체 객체 보호를 기대할 수 있다.
+ * 전체 삭제({@link #deleteAll()})는 운영 저장소에서 받지 않는다.
  *
  * <p>{@code @Service} 가 아니다 — 프로필 설정({@code S3FileStorageConfiguration})이 조건부 빈으로 만든다.
  */
@@ -66,18 +71,37 @@ public class S3FileStorageService implements FileStorageService {
         }
     }
 
-    private static final Duration TIMEOUT = Duration.ofSeconds(30);
+    static final Duration TRANSFER_TIMEOUT = Duration.ofSeconds(30);
+    static final Duration METADATA_TIMEOUT = Duration.ofSeconds(5);
+    private static final String UPLOAD_TOKEN_HEADER = "x-amz-meta-upload-token";
+    private static final String UPLOAD_IDENTITY_PREFIX = "utok:";
 
     private final Settings settings;
     private final HttpClient http;
     private final Clock clock;
+    private final Duration transferTimeout;
+    private final Duration metadataTimeout;
     private final S3RequestSigner signer;
 
     public S3FileStorageService(Settings settings, HttpClient http, Clock clock) {
+        this(settings, http, clock, TRANSFER_TIMEOUT, METADATA_TIMEOUT);
+    }
+
+    S3FileStorageService(Settings settings, HttpClient http, Clock clock,
+                         Duration transferTimeout, Duration metadataTimeout) {
         this.settings = Objects.requireNonNull(settings);
         this.http = Objects.requireNonNull(http);
         this.clock = Objects.requireNonNull(clock);
+        this.transferTimeout = requirePositiveTimeout(transferTimeout, "transferTimeout");
+        this.metadataTimeout = requirePositiveTimeout(metadataTimeout, "metadataTimeout");
         this.signer = new S3RequestSigner(settings.accessKey(), settings.secretKey(), settings.region());
+    }
+
+    private static Duration requirePositiveTimeout(Duration timeout, String name) {
+        if (timeout == null || timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException(name + " must be positive");
+        }
+        return timeout;
     }
 
     @Override
@@ -92,6 +116,11 @@ public class S3FileStorageService implements FileStorageService {
 
     @Override
     public String store(MultipartFile file, String targetPath) {
+        return storeForCompensation(file, targetPath).filename();
+    }
+
+    @Override
+    public StoredObject storeForCompensation(MultipartFile file, String targetPath) {
         Objects.requireNonNull(file);
         String originalFilename = StringUtils.cleanPath(Objects.requireNonNull(file.getOriginalFilename()));
         String extension = StringUtils.getFilenameExtension(originalFilename);
@@ -103,29 +132,75 @@ public class S3FileStorageService implements FileStorageService {
         }
         String savedFilename = UUID.randomUUID() + (extension == null ? "" : "." + extension.toLowerCase(Locale.ROOT));
         String key = key(targetPath, savedFilename);
+        String uploadToken = UUID.randomUUID().toString();
         long length = file.getSize();
         HttpResponse<Void> response;
         try (InputStream body = file.getInputStream()) {
             // 같은 키를 덮어쓰지 않는다 — UUID 충돌도 기존 객체를 바꾸지 않는다.
-            response = send("PUT", key, Map.of(), Map.of("if-none-match", "*"),
+            response = send("PUT", key, Map.of(), Map.of("if-none-match", "*", UPLOAD_TOKEN_HEADER, uploadToken),
                     HttpRequest.BodyPublishers.fromPublisher(HttpRequest.BodyPublishers.ofInputStream(() -> body), length),
-                    HttpResponse.BodyHandlers.discarding());
+                    HttpResponse.BodyHandlers.discarding(), transferTimeout);
         } catch (IOException e) {
             log.error("Could not read multipart file for object storage");
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+        } catch (RuntimeException failure) {
+            cleanupUnreturnedUploadedKeyBestEffort(key, uploadToken, failure);
+            throw failure;
         }
         if (response.statusCode() / 100 != 2) {
             log.error("Object storage rejected the upload: status={}", response.statusCode());
-            throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+            BusinessException failure = new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+            if (response.statusCode() >= 500) {
+                cleanupUnreturnedUploadedKeyBestEffort(key, uploadToken, failure);
+            }
+            throw failure;
         }
-        return savedFilename;
+        String etag = response.headers().firstValue("etag")
+                .filter(FileDeletionIntent::isStrongEtag)
+                .orElse(null);
+        if (etag == null) {
+            log.error("Object storage upload succeeded without a strong ETag header");
+            BusinessException failure = new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+            cleanupUnreturnedUploadedKeyBestEffort(key, uploadToken, failure);
+            throw failure;
+        }
+        return new StoredObject(savedFilename, UPLOAD_IDENTITY_PREFIX + uploadToken + ":" + etag);
+    }
+
+    private void cleanupUnreturnedUploadedKeyBestEffort(String key, String uploadToken, RuntimeException failure) {
+        try {
+            HttpResponse<Void> head = send("HEAD", key, Map.of(), Map.of(), HttpRequest.BodyPublishers.noBody(),
+                    HttpResponse.BodyHandlers.discarding(), metadataTimeout);
+            if (head.statusCode() / 100 != 2) {
+                return;
+            }
+            if (!uploadToken.equals(head.headers().firstValue(UPLOAD_TOKEN_HEADER).orElse(null))) {
+                log.warn("Best-effort cleanup after missing/weak PUT ETag skipped due to upload token mismatch");
+                return;
+            }
+            Optional<String> strongEtag = head.headers().firstValue("etag")
+                    .filter(FileDeletionIntent::isStrongEtag);
+            if (strongEtag.isEmpty()) {
+                log.warn("Best-effort cleanup after missing/weak PUT ETag skipped because HEAD also lacked strong ETag");
+                return;
+            }
+            HttpResponse<Void> deleted = send("DELETE", key, Map.of(), Map.of("if-match", strongEtag.get()),
+                    HttpRequest.BodyPublishers.noBody(), HttpResponse.BodyHandlers.discarding(), metadataTimeout);
+            if (deleted.statusCode() != 404 && deleted.statusCode() / 100 != 2) {
+                log.warn("Best-effort cleanup after missing/weak PUT ETag returned status={}", deleted.statusCode());
+            }
+        } catch (RuntimeException cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+            log.warn("Best-effort cleanup after missing/weak PUT ETag failed (type={})",
+                    cleanupFailure.getClass().getSimpleName());
+        }
     }
 
     @Override
     public Resource loadAsResource(String filename, String targetPath) {
         String key = key(targetPath, filename);
         HttpResponse<Void> head = send("HEAD", key, Map.of(), Map.of(), HttpRequest.BodyPublishers.noBody(),
-                HttpResponse.BodyHandlers.discarding());
+                HttpResponse.BodyHandlers.discarding(), metadataTimeout);
         if (head.statusCode() == 404) {
             throw new StorageObjectMissingException(targetPath, filename);
         }
@@ -143,7 +218,7 @@ public class S3FileStorageService implements FileStorageService {
      * 객체가 있으면 true, 저장소가 없다고 답하면(404) false 다. 저장소에 닿지 못했거나(연결·시간 초과) 다른 상태(403·5xx)로
      * 답하면 판정할 수 없으므로 예외를 던진다.
      *
-     * <p>[2026-11-14] 종전에는 판정하지 못한 경우도 false 였다. 저장소 장애 한 번이면 무결성 점검이 모든 첨부를 "실물 없음"으로
+     * <p>종전에는 판정하지 못한 경우도 false 였다. 저장소 장애 한 번이면 무결성 점검이 모든 첨부를 "실물 없음"으로
      * 보고해, 장애가 대량 유실처럼 보였다. 예약 점검은 예외를 실패(FAILED)로 남기고 유실(DRIFT)과 구분한다(AttachmentIntegrityScheduler).
      */
     @Override
@@ -157,7 +232,7 @@ public class S3FileStorageService implements FileStorageService {
         int status;
         try {
             status = send("HEAD", objectKey, Map.of(), Map.of(), HttpRequest.BodyPublishers.noBody(),
-                    HttpResponse.BodyHandlers.discarding()).statusCode();
+                    HttpResponse.BodyHandlers.discarding(), metadataTimeout).statusCode();
         } catch (RuntimeException unavailable) {
             log.error("Object storage could not be reached for an existence check: {}", unavailable.getClass().getSimpleName());
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
@@ -171,7 +246,7 @@ public class S3FileStorageService implements FileStorageService {
     @Override
     public void delete(String filename, String targetPath) {
         HttpResponse<Void> response = send("DELETE", key(targetPath, filename), Map.of(), Map.of(),
-                HttpRequest.BodyPublishers.noBody(), HttpResponse.BodyHandlers.discarding());
+                HttpRequest.BodyPublishers.noBody(), HttpResponse.BodyHandlers.discarding(), metadataTimeout);
         if (response.statusCode() != 404) requireOk(response);
     }
 
@@ -180,15 +255,21 @@ public class S3FileStorageService implements FileStorageService {
         delete(filename, "");
     }
 
-    /** 지연 삭제 식별 — 객체의 ETag. 없으면 {@code ABSENT} 다(삭제할 것이 없다). */
+    /**
+     * 지연 삭제 식별 — 비어 있지 않은 ASCII 강한 ETag({@code etag:"<etag>"}). 없으면 {@code ABSENT} 다(삭제할 것이 없다).
+     * 구버전 S3 작업자와의 롤링 업그레이드 호환 및 버전 관리 버킷의 삭제 마커 기반 PITR 보존을 위해
+     * {@code versionId} 는 별도 부호화하지 않는다.
+     */
     @Override
     public String captureDeletionIdentity(String filename, String targetPath) {
         HttpResponse<Void> head = send("HEAD", key(targetPath, filename), Map.of(), Map.of(),
-                HttpRequest.BodyPublishers.noBody(), HttpResponse.BodyHandlers.discarding());
-        if (head.statusCode() == 404) return "ABSENT";
+                HttpRequest.BodyPublishers.noBody(), HttpResponse.BodyHandlers.discarding(), metadataTimeout);
+        if (head.statusCode() == 404) return FileDeletionIntent.ABSENT_IDENTITY;
         requireOk(head);
-        return "etag:" + head.headers().firstValue("etag").orElseThrow(
-                () -> new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR));
+        String etag = head.headers().firstValue("etag")
+                .filter(FileDeletionIntent::isStrongEtag)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR));
+        return FileDeletionIntent.S3_IDENTITY_PREFIX + etag;
     }
 
     /** 준비한 것이 없다(ETag 는 읽기만 했다). */
@@ -196,24 +277,59 @@ public class S3FileStorageService implements FileStorageService {
     public void releaseDeletionIdentity(String identity) {
     }
 
-    /** 잡아 둔 ETag 의 객체만 지운다. 이미 없으면 끝난 것이고, ETag 가 다르면 지우지 않고 실패한다. */
+    /**
+     * 잡아 둔 비어 있지 않은 ASCII 강한 ETag 의 객체만 비버전 조건부 {@code DELETE}(서명된 {@code If-Match})로 지운다.
+     * 이미 없으면(404) 끝난 것이고, 달라지면(ETag 불일치 또는 412) 지우지 않고 실패한다.
+     * {@code ?versionId=} 영구 삭제 대신 일반 조건부 {@code DELETE} 를 써 버전 관리 버킷의 삭제 마커(PITR)를 유지하며,
+     * 대상 백엔드 판의 412 집행 검증과 구버전 무조건 삭제 작업자 종료를 전제한다.
+     */
     @Override
     public void deleteCaptured(UUID intent, String filename, String targetPath, String identity) {
         Objects.requireNonNull(intent);
-        if ("ABSENT".equals(identity)) return;
-        if (identity == null || !identity.startsWith("etag:")) {
+        if (FileDeletionIntent.isAbsentIdentity(identity)) return;
+        String expectedEtag = FileDeletionIntent.parseS3Etag(identity).orElseThrow(
+                () -> new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR));
+        deleteByStrongEtag(filename, targetPath, expectedEtag, null);
+    }
+
+    @Override
+    public void deleteUploaded(String filename, String targetPath, String identity) {
+        // identity format: utok:<36-char-uuid>:<strong-etag>
+        if (identity == null || !identity.startsWith(UPLOAD_IDENTITY_PREFIX) || identity.length() < UPLOAD_IDENTITY_PREFIX.length() + 38
+                || identity.charAt(UPLOAD_IDENTITY_PREFIX.length() + 36) != ':') {
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
+        String uploadToken = identity.substring(UPLOAD_IDENTITY_PREFIX.length(), UPLOAD_IDENTITY_PREFIX.length() + 36);
+        String expectedEtag = identity.substring(UPLOAD_IDENTITY_PREFIX.length() + 37);
+        if (!FileDeletionIntent.isCanonicalUuid(uploadToken) || !FileDeletionIntent.isStrongEtag(expectedEtag)) {
+            throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+        }
+        deleteByStrongEtag(filename, targetPath, expectedEtag, uploadToken);
+    }
+
+    private void deleteByStrongEtag(String filename, String targetPath, String expectedEtag, String expectedUploadToken) {
         String key = key(targetPath, filename);
         HttpResponse<Void> head = send("HEAD", key, Map.of(), Map.of(), HttpRequest.BodyPublishers.noBody(),
-                HttpResponse.BodyHandlers.discarding());
+                HttpResponse.BodyHandlers.discarding(), metadataTimeout);
         if (head.statusCode() == 404) return;
         requireOk(head);
-        if (!identity.substring(5).equals(head.headers().firstValue("etag").orElse(null))) {
-            log.error("Object storage object changed after deletion was prepared; refusing to delete it");
+        if (expectedUploadToken != null
+                && !expectedUploadToken.equals(head.headers().firstValue(UPLOAD_TOKEN_HEADER).orElse(null))) {
+            log.error("Object storage upload token mismatch; refusing to delete replacement object");
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
-        delete(filename, targetPath);
+        if (!expectedEtag.equals(head.headers().firstValue("etag").orElse(null))) {
+            log.error("Object storage object changed after identity capture; refusing to delete it");
+            throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+        }
+        HttpResponse<Void> response = send("DELETE", key, Map.of(), Map.of("if-match", expectedEtag),
+                HttpRequest.BodyPublishers.noBody(), HttpResponse.BodyHandlers.discarding(), metadataTimeout);
+        if (response.statusCode() == 404) return;
+        if (response.statusCode() == 412) {
+            log.error("Object storage object changed before conditional delete (412); refusing to delete it");
+            throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+        }
+        requireOk(response);
     }
 
     /** 한 단계 아래의 이름(파일·하위 접두)을 돌려준다 — 로컬 저장소의 {@code Files.walk(path, 1)} 과 같은 모양이다. */
@@ -230,7 +346,7 @@ public class S3FileStorageService implements FileStorageService {
             query.put("prefix", prefix);
             if (token != null) query.put("continuation-token", token);
             HttpResponse<byte[]> response = send("GET", "", query, Map.of(), HttpRequest.BodyPublishers.noBody(),
-                    HttpResponse.BodyHandlers.ofByteArray());
+                    HttpResponse.BodyHandlers.ofByteArray(), metadataTimeout);
             requireOk(response);
             Document document = parse(response.body());
             for (String key : texts(document, "Contents", "Key")) names.add(Path.of(key.substring(prefix.length())));
@@ -289,7 +405,7 @@ public class S3FileStorageService implements FileStorageService {
     }
 
     private <T> HttpResponse<T> send(String method, String key, Map<String, String> query, Map<String, String> extra,
-            HttpRequest.BodyPublisher body, HttpResponse.BodyHandler<T> handler) {
+            HttpRequest.BodyPublisher body, HttpResponse.BodyHandler<T> handler, Duration timeout) {
         URI endpoint = URI.create(settings.endpoint().replaceAll("/+$", ""));
         String host = settings.pathStyle() ? endpoint.getRawAuthority() : settings.bucket() + "." + endpoint.getRawAuthority();
         String rawPath = (settings.pathStyle() ? "/" + settings.bucket() : "") + "/" + key;
@@ -298,7 +414,7 @@ public class S3FileStorageService implements FileStorageService {
         URI uri = URI.create(endpoint.getScheme() + "://" + host + encodedPath + (canonicalQuery.isEmpty() ? "" : "?" + canonicalQuery));
         String payloadHash = "PUT".equals(method) ? S3RequestSigner.UNSIGNED_PAYLOAD : S3RequestSigner.EMPTY_PAYLOAD_SHA256;
         Map<String, String> headers = signer.sign(method, host, encodedPath, query, extra, payloadHash, clock.instant());
-        HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(TIMEOUT).method(method, body);
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(timeout).method(method, body);
         headers.forEach(request::header);
         try {
             return http.send(request.build(), handler);
@@ -363,7 +479,7 @@ public class S3FileStorageService implements FileStorageService {
         @Override
         public InputStream getInputStream() throws IOException {
             HttpResponse<InputStream> response = send("GET", key, Map.of(), Map.of(), HttpRequest.BodyPublishers.noBody(),
-                    HttpResponse.BodyHandlers.ofInputStream());
+                    HttpResponse.BodyHandlers.ofInputStream(), transferTimeout);
             if (response.statusCode() / 100 != 2) {
                 response.body().close();
                 throw new java.io.FileNotFoundException("Object storage object is not readable");

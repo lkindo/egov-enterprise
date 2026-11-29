@@ -210,23 +210,91 @@ public class FileService extends BaseAbstractService {
     }
 
     /**
-     * 파일 삭제 (단건)
+     * 파일 삭제 (단건) — 단독 호출에서는 메타데이터 조회·인가 판정(짧은 읽기 TX) → 저장소 삭제 식별자 확보(TX/행 잠금 밖)
+     * → 부모 잠금·TOCTOU 재검증·상세 삭제 및 내구 의도 저장(짧은 쓰기 TX) 3단계로 실행한다.
+     * 외부 트랜잭션이 이미 열려 있으면(예: 업무 엔티티 변경과 한 커밋 경계) 기존 트랜잭션에 참여한다.
      */
-    @Transactional
+    @Transactional(propagation = Propagation.SUPPORTS)
     public void deleteFile(Long atchFileSn, Integer fileSn) throws IOException {
-        FileMaster master = fileMasterRepository.findByIdForUpdate(required(atchFileSn, "atchFileSn 는 null 일 수 없습니다"))
+        Long masterId = required(atchFileSn, "atchFileSn 는 null 일 수 없습니다");
+        Integer targetFileSn = required(fileSn, "fileSn 는 null 일 수 없습니다");
+        if (transactionManager != null && !TransactionSynchronizationManager.isActualTransactionActive()) {
+            deleteFileOutsideTransaction(masterId, targetFileSn);
+            return;
+        }
+        FileMaster master = fileMasterRepository.findByIdForUpdate(masterId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         // 잠금 대기 중 다른 삭제가 끝날 수 있으므로 상세는 부모 잠금을 얻은 뒤 처음 조회한다.
         FileDetail detail = fileDetailRepository
-                .findByFileMasterAtchFileSnAndAtchFileSeq(master.getAtchFileSn(),
-                        required(fileSn, "fileSn 는 null 일 수 없습니다"))
+                .findByFileMasterAtchFileSnAndAtchFileSeq(master.getAtchFileSn(), targetFileSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         // [인가] 삭제는 열람보다 위험하다 — 공유 근거로는 지울 수 없고, 관리자도 개인 귀속 첨부는 지우지 못한다.
-        //   HTTP 로 처음 노출되는 경로(2026-09-05 DELETE /files/{atchFileSn}/{fileSn})이므로 저장소를 건드리기 전에 판정한다.
+        //   HTTP 로 처음 노출되는 경로(DELETE /files/{atchFileSn}/{fileSn})이므로 저장소를 건드리기 전에 판정한다.
         accessPolicy.assertDeletable(master);
 
         fileDetailRepository.delete(required(detail, "detail 는 null 일 수 없습니다"));
         scheduleStoredFileDeletion(detail);
+    }
+
+    private void deleteFileOutsideTransaction(Long masterId, Integer fileSn) {
+        // Phase 1: 짧은 읽기 TX 로 존재·삭제 인가를 먼저 판정하고 커넥션을 반납한다.
+        DeletionCandidate candidate = executeReadOnly(() -> {
+            FileMaster master = fileMasterRepository.findById(masterId)
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+            FileDetail detail = fileDetailRepository
+                    .findByFileMasterAtchFileSnAndAtchFileSeq(master.getAtchFileSn(), fileSn)
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+            accessPolicy.assertDeletable(master);
+            return new DeletionCandidate(
+                    required(detail.getId(), "file detail identity is required"),
+                    required(detail.getStrgFileNm(), "detail.getStrgFileNm() 는 null 일 수 없습니다"),
+                    required(detail.getFileStrgPath(), "detail.getFileStrgPath() 는 null 일 수 없습니다"));
+        });
+
+        // Phase 2: 저장소 삭제 식별자 확보(S3 HEAD 또는 로컬 하드링크+해시)는 DB 연결·FOR UPDATE 잠금 밖에서 실행한다.
+        String identity = storageService.captureDeletionIdentity(candidate.storedFilename(), candidate.storagePath());
+
+        // Phase 3: 짧은 쓰기 TX 에서 부모 잠금 + 인가/대상 일치 재검증(TOCTOU 방어) + 상세 삭제·의도 저장을 원자 확정한다.
+        //   커밋 결과가 불명확한 STATUS_UNKNOWN 실패에서는 커밋된 의도의 anchor 를 잃지 않도록 보상을 생략한다.
+        boolean[] txCallbackStarted = new boolean[1];
+        try {
+            executeWriteWithoutResult(() -> {
+                txCallbackStarted[0] = true;
+                TransactionUtils.runAfterRollback(() -> storageService.releaseDeletionIdentity(identity));
+                FileMaster managedMaster = fileMasterRepository.findByIdForUpdate(masterId)
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                FileDetail managedDetail = fileDetailRepository
+                        .findByFileMasterAtchFileSnAndAtchFileSeq(managedMaster.getAtchFileSn(), fileSn)
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                accessPolicy.assertDeletable(managedMaster);
+                if (!matchesDeletionCandidate(candidate, managedDetail)) {
+                    throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
+                }
+                fileDetailRepository.delete(managedDetail);
+                enqueueFileDeletion(candidate.detailId(), candidate.storedFilename(), candidate.storagePath(), identity);
+            });
+        } catch (RuntimeException failure) {
+            if (!txCallbackStarted[0]) {
+                releaseDeletionIdentityBestEffort(identity, failure);
+            }
+            throw failure;
+        }
+    }
+
+    private static boolean matchesDeletionCandidate(DeletionCandidate candidate, FileDetail detail) {
+        return candidate.detailId().equals(detail.getId())
+                && candidate.storedFilename().equals(detail.getStrgFileNm())
+                && candidate.storagePath().equals(detail.getFileStrgPath());
+    }
+
+    private void releaseDeletionIdentityBestEffort(String identity, RuntimeException failure) {
+        try {
+            storageService.releaseDeletionIdentity(identity);
+        } catch (RuntimeException cleanupFailure) {
+            failure.addSuppressed(cleanupFailure);
+            log.error("Failed to release deletion identity preparation (type={})",
+                    cleanupFailure.getClass().getSimpleName());
+        }
     }
 
     /**
@@ -266,8 +334,12 @@ public class FileService extends BaseAbstractService {
         // Each capture owns a distinct hard-link preparation, so compensating this rollback
         // cannot remove the identity used by another committed deletion of the same detail.
         TransactionUtils.runAfterRollback(() -> storageService.releaseDeletionIdentity(identity));
+        enqueueFileDeletion(required(detail.getId(), "file detail identity is required"), filename, targetPath, identity);
+    }
+
+    private void enqueueFileDeletion(java.util.UUID detailId, String filename, String targetPath, String identity) {
         var intent = new FileDeletionIntent(filename, targetPath, identity);
-        durableWork.enqueue(new DurableWork(required(detail.getId(), "file detail identity is required"),
+        durableWork.enqueue(new DurableWork(detailId,
                 FileDeletionWorkHandler.TYPE, objectMapper.writeValueAsString(intent)));
     }
 
@@ -338,7 +410,7 @@ public class FileService extends BaseAbstractService {
         // Phase 2~3: 스토리지 저장은 FOR UPDATE 잠금·DB 연결 밖에서 수행하고, 짧은 쓰기 트랜잭션에서
         // 부모 잠금 + 인가 재검증(TOCTOU 방어) + max+1 계산·저장을 원자적으로 확정한다.
         String targetPath = "general/" + masterId;
-        uploadAndPersistOutsideTransaction(masterId, files, targetPath, false, (managedMaster, uploaded, storedInThisCall) -> {
+        uploadAndPersistOutsideTransaction(masterId, files, targetPath, false, (managedMaster, uploaded) -> {
             accessPolicy.assertAppendable(managedMaster);
             int nextSequence = maxFileSequence(managedMaster) + 1;
             persistUploadedEntries(managedMaster, targetPath, uploaded, nextSequence);
@@ -409,7 +481,7 @@ public class FileService extends BaseAbstractService {
             List<MultipartFile> files,
             int firstSequence,
             String targetPath) {
-        List<String> storedFilenames = new ArrayList<>();
+        List<FileStorageService.StoredObject> storedObjects = new ArrayList<>();
         int fileSequence = firstSequence;
 
         try {
@@ -418,21 +490,19 @@ public class FileService extends BaseAbstractService {
                     continue;
                 }
 
-                String savedFilename = storageService.store(file, targetPath);
-                storedFilenames.add(savedFilename);
+                FileStorageService.StoredObject stored = storageService.storeForCompensation(file, targetPath);
+                storedObjects.add(stored);
 
-                FileDetail detail = buildFileDetail(master, fileSequence++, targetPath, savedFilename, file);
+                FileDetail detail = buildFileDetail(master, fileSequence++, targetPath, stored.filename(), file);
                 fileDetailRepository.save(detail);
             }
         } catch (RuntimeException failure) {
-            compensateStoredFiles(targetPath, storedFilenames, failure);
+            compensateStoredFiles(targetPath, storedObjects, failure);
             throw failure;
         }
-        // [2026-09-25 DIP I2] 저장은 끝났지만 이 트랜잭션이 뒤에서 롤백되면(예: 게시글 저장 실패) 파일 행은
-        //   사라지고 실물만 남는다. 롤백될 때 이번 호출로 저장한 파일을 지운다 — 커밋되면 아무것도 하지 않는다.
-        List<String> storedInThisCall = List.copyOf(storedFilenames);
-        TransactionUtils.runAfterRollback(() -> compensateStoredFiles(targetPath, storedInThisCall,
-                new IllegalStateException("upload rolled back")));
+        List<FileStorageService.StoredObject> storedInThisCall = List.copyOf(storedObjects);
+        TransactionUtils.runAfterRollback(() -> compensateStoredFiles(
+                targetPath, storedInThisCall, new IllegalStateException("upload rolled back")));
     }
 
     private void storeFileDetailsOutsideTransaction(
@@ -440,13 +510,13 @@ public class FileService extends BaseAbstractService {
             List<MultipartFile> files,
             int firstSequence,
             String targetPath) {
-        uploadAndPersistOutsideTransaction(masterId, files, targetPath, true, (managedMaster, uploaded, storedInThisCall) ->
+        uploadAndPersistOutsideTransaction(masterId, files, targetPath, true, (managedMaster, uploaded) ->
                 persistUploadedEntries(managedMaster, targetPath, uploaded, firstSequence));
     }
 
     @FunctionalInterface
     private interface ShortTxPersister {
-        void persist(FileMaster managedMaster, List<UploadedEntry> uploaded, List<String> storedInThisCall);
+        void persist(FileMaster managedMaster, List<UploadedEntry> uploaded);
     }
 
     private void uploadAndPersistOutsideTransaction(
@@ -455,7 +525,7 @@ public class FileService extends BaseAbstractService {
             String targetPath,
             boolean deleteEmptyMasterOnFailure,
             ShortTxPersister persister) {
-        List<String> storedFilenames = new ArrayList<>();
+        List<FileStorageService.StoredObject> storedObjects = new ArrayList<>();
         List<UploadedEntry> uploaded = new ArrayList<>();
 
         // Phase 2: 물리 파일 저장은 DB 연결/트랜잭션 밖에서 실행한다.
@@ -464,16 +534,16 @@ public class FileService extends BaseAbstractService {
                 if (file.isEmpty()) {
                     continue;
                 }
-                String savedFilename = storageService.store(file, targetPath);
-                storedFilenames.add(savedFilename);
+                FileStorageService.StoredObject stored = storageService.storeForCompensation(file, targetPath);
+                storedObjects.add(stored);
                 uploaded.add(new UploadedEntry(
-                        savedFilename,
+                        stored.filename(),
                         file.getOriginalFilename(),
                         StringUtils.getFilenameExtension(file.getOriginalFilename()),
                         file.getSize()));
             }
         } catch (RuntimeException failure) {
-            compensateStoredFiles(targetPath, storedFilenames, failure);
+            compensateStoredFiles(targetPath, storedObjects, failure);
             if (deleteEmptyMasterOnFailure) {
                 deleteMasterIfEmptyBestEffort(masterId, failure);
             }
@@ -486,7 +556,7 @@ public class FileService extends BaseAbstractService {
         //   이미 커밋된 상세 행이 가리키는 실물을 잃지 않도록 보상 삭제를 생략한다.
         boolean[] txCallbackStarted = new boolean[1];
         boolean[] confirmedRollback = new boolean[1];
-        List<String> storedInThisCall = List.copyOf(storedFilenames);
+        List<FileStorageService.StoredObject> storedInThisCall = List.copyOf(storedObjects);
         try {
             executeWriteWithoutResult(() -> {
                 txCallbackStarted[0] = true;
@@ -497,11 +567,11 @@ public class FileService extends BaseAbstractService {
                 });
                 FileMaster managedMaster = fileMasterRepository.findByIdForUpdate(masterId)
                         .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-                persister.persist(managedMaster, uploaded, storedInThisCall);
+                persister.persist(managedMaster, uploaded);
             });
         } catch (RuntimeException failure) {
             if (!txCallbackStarted[0]) {
-                compensateStoredFiles(targetPath, storedFilenames, failure);
+                compensateStoredFiles(targetPath, storedObjects, failure);
                 if (deleteEmptyMasterOnFailure) {
                     deleteMasterIfEmptyBestEffort(masterId, failure);
                 }
@@ -594,10 +664,14 @@ public class FileService extends BaseAbstractService {
 
     private record StoredResourceRef(String storedFilename, String storagePath, String originalFilename) {}
 
-    private void compensateStoredFiles(String targetPath, List<String> storedFilenames, RuntimeException failure) {
-        for (int index = storedFilenames.size() - 1; index >= 0; index--) {
+    private record DeletionCandidate(java.util.UUID detailId, String storedFilename, String storagePath) {}
+
+    private void compensateStoredFiles(
+            String targetPath, List<FileStorageService.StoredObject> storedObjects, RuntimeException failure) {
+        for (int index = storedObjects.size() - 1; index >= 0; index--) {
+            FileStorageService.StoredObject stored = storedObjects.get(index);
             try {
-                storageService.delete(storedFilenames.get(index), targetPath);
+                storageService.deleteUploaded(stored.filename(), targetPath, stored.identity());
             } catch (RuntimeException cleanupFailure) {
                 failure.addSuppressed(cleanupFailure);
                 log.error("Upload compensation failed for a stored file (path={})", targetPath, cleanupFailure);

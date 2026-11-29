@@ -30,7 +30,7 @@ public class S3FileStorageConfiguration {
             @Value("${file.storage.s3.prefix:}") String prefix,
             @Value("${file.storage.s3.path-style:true}") boolean pathStyle) {
         var settings = new S3FileStorageService.Settings(endpoint, region, bucket, accessKey, secretKey, prefix, pathStyle);
-        HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
+        HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         return new S3FileStorageService(settings, http, Clock.systemDefaultZone());
     }

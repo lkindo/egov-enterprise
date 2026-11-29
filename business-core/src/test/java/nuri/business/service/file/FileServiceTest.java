@@ -144,22 +144,23 @@ class FileServiceTest {
     void uploadFiles_compensatesStoredFilesOnRollback(boolean board) throws IOException {
         List<MultipartFile> files = Collections.singletonList(validJpeg("a.jpg"));
         given(fileMasterRepository.save(any(FileMaster.class))).willReturn(new FileMaster(123L));
-        given(storageService.store(any(MultipartFile.class), anyString())).willReturn("stored_a.jpg");
+        given(storageService.storeForCompensation(any(MultipartFile.class), anyString()))
+                .willReturn(new FileStorageService.StoredObject("stored_a.jpg", "id-stored_a.jpg"));
 
         org.springframework.transaction.support.TransactionSynchronizationManager.initSynchronization();
         try {
             uploadWithProfile(files, board);
-            verify(storageService, never()).delete(anyString(), anyString());
+            verify(storageService, never()).deleteUploaded(anyString(), anyString(), any());
 
             for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
                 sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_COMMITTED);
             }
-            verify(storageService, never()).delete(anyString(), anyString());
+            verify(storageService, never()).deleteUploaded(anyString(), anyString(), any());
 
             for (var sync : org.springframework.transaction.support.TransactionSynchronizationManager.getSynchronizations()) {
                 sync.afterCompletion(org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
             }
-            verify(storageService).delete("stored_a.jpg", "general/123");
+            verify(storageService).deleteUploaded("stored_a.jpg", "general/123", "id-stored_a.jpg");
         } finally {
             org.springframework.transaction.support.TransactionSynchronizationManager.clearSynchronization();
         }
@@ -174,7 +175,8 @@ class FileServiceTest {
         
         FileMaster master = new FileMaster(123L);
         given(fileMasterRepository.save(any(FileMaster.class))).willReturn(master);
-        given(storageService.store(any(MultipartFile.class), anyString())).willReturn("stored_name.jpg");
+        given(storageService.storeForCompensation(any(MultipartFile.class), anyString()))
+                .willReturn(new FileStorageService.StoredObject("stored_name.jpg", "id-stored_name.jpg"));
 
         // when
         Long atchFileSn = fileService.uploadFiles(files);
@@ -183,7 +185,7 @@ class FileServiceTest {
         assertThat(atchFileSn).isEqualTo(123L);
         verify(fileMasterRepository, times(1)).save(any(FileMaster.class));
         verify(fileDetailRepository, times(1)).save(any(FileDetail.class));
-        verify(storageService, times(1)).store(any(MultipartFile.class), anyString());
+        verify(storageService, times(1)).storeForCompensation(any(MultipartFile.class), anyString());
     }
 
     @Test
@@ -209,7 +211,7 @@ class FileServiceTest {
                 .isInstanceOf(BusinessException.class);
 
         verify(fileMasterRepository, never()).save(any());
-        verify(storageService, never()).store(any(), anyString());
+        verify(storageService, never()).storeForCompensation(any(), anyString());
     }
 
     @ParameterizedTest
@@ -255,7 +257,7 @@ class FileServiceTest {
                 .isInstanceOf(BusinessException.class);
 
         verify(fileMasterRepository, never()).save(any());
-        verify(storageService, never()).store(any(), anyString());
+        verify(storageService, never()).storeForCompensation(any(), anyString());
     }
 
     @ParameterizedTest
@@ -295,12 +297,13 @@ class FileServiceTest {
             throws IOException {
         MockMultipartFile file = new MockMultipartFile("files", filename, contentType, content);
         given(fileMasterRepository.save(any(FileMaster.class))).willReturn(new FileMaster(123L));
-        given(storageService.store(any(MultipartFile.class), anyString())).willReturn("stored.bin");
+        given(storageService.storeForCompensation(any(MultipartFile.class), anyString()))
+                .willReturn(new FileStorageService.StoredObject("stored.bin", "id-stored.bin"));
 
         Long atchFileSn = fileService.uploadFiles(List.of(file));
 
         assertThat(atchFileSn).isEqualTo(123L);
-        verify(storageService).store(file, "general/" + atchFileSn);
+        verify(storageService).storeForCompensation(file, "general/" + atchFileSn);
     }
 
     @ParameterizedTest
@@ -309,8 +312,10 @@ class FileServiceTest {
     void uploadFiles_compensatesStoredFilesWhenDatabaseSaveFails(boolean board) throws IOException {
         List<MultipartFile> files = List.of(validJpeg("first.jpg"), validPng("second.png"));
         given(fileMasterRepository.save(any(FileMaster.class))).willReturn(new FileMaster(123L));
-        given(storageService.store(any(MultipartFile.class), anyString()))
-                .willReturn("stored-first.jpg", "stored-second.png");
+        given(storageService.storeForCompensation(any(MultipartFile.class), anyString()))
+                .willReturn(
+                        new FileStorageService.StoredObject("stored-first.jpg", "id-first"),
+                        new FileStorageService.StoredObject("stored-second.png", "id-second"));
         given(fileDetailRepository.save(any(FileDetail.class)))
                 .willReturn(FileDetail.builder().build())
                 .willThrow(new IllegalStateException("database unavailable"));
@@ -319,8 +324,8 @@ class FileServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("database unavailable");
 
-        verify(storageService).delete("stored-second.png", "general/123");
-        verify(storageService).delete("stored-first.jpg", "general/123");
+        verify(storageService).deleteUploaded("stored-second.png", "general/123", "id-second");
+        verify(storageService).deleteUploaded("stored-first.jpg", "general/123", "id-first");
     }
 
     @Test
@@ -570,7 +575,8 @@ class FileServiceTest {
 
         given(fileMasterRepository.findByIdForUpdate(atchFileSn)).willReturn(Optional.of(master));
         given(fileDetailRepository.findByFileMaster(master)).willReturn(Collections.singletonList(existingDetail));
-        given(storageService.store(any(MultipartFile.class), anyString())).willReturn("new_stored.jpg");
+        given(storageService.storeForCompensation(any(MultipartFile.class), anyString()))
+                .willReturn(new FileStorageService.StoredObject("new_stored.jpg", "id-new"));
 
         // when
         fileService.updateFiles(atchFileSn, Collections.singletonList(newFile));
@@ -626,7 +632,8 @@ class FileServiceTest {
         given(fileMasterRepository.findByIdForUpdate(atchFileSn)).willReturn(Optional.of(master));
         given(fileDetailRepository.findByFileMaster(master))
                 .willReturn(List.of(FileDetail.builder().atchFileSeq(3).build()));
-        given(storageService.store(any(MultipartFile.class), anyString())).willReturn("stored.jpg");
+        given(storageService.storeForCompensation(any(MultipartFile.class), anyString()))
+                .willReturn(new FileStorageService.StoredObject("stored.jpg", "id-stored"));
 
         List<MultipartFile> files = List.of(
                 validJpeg("a.jpg"),
@@ -642,7 +649,7 @@ class FileServiceTest {
         order.verify(fileMasterRepository).findByIdForUpdate(atchFileSn);
         order.verify(accessPolicy).assertAppendable(master);
         order.verify(fileDetailRepository).findByFileMaster(master);
-        order.verify(storageService).store(files.get(0), "general/123");
+        order.verify(storageService).storeForCompensation(files.get(0), "general/123");
     }
 
     @ParameterizedTest
@@ -712,11 +719,12 @@ class FileServiceTest {
         
         FileMaster master = new FileMaster(123L);
         given(fileMasterRepository.save(any())).willReturn(master);
-        given(storageService.store(any(), anyString())).willReturn("stored.jpg");
+        given(storageService.storeForCompensation(any(), anyString()))
+                .willReturn(new FileStorageService.StoredObject("stored.jpg", "id-stored"));
 
         fileService.uploadFiles(List.of(emptyFile, validFile));
 
-        verify(storageService, times(1)).store(any(), anyString());
+        verify(storageService, times(1)).storeForCompensation(any(), anyString());
     }
 
     @Test
@@ -736,7 +744,8 @@ class FileServiceTest {
 
         given(fileMasterRepository.findByIdForUpdate(atchFileSn)).willReturn(Optional.of(master));
         given(fileDetailRepository.findByFileMaster(master)).willReturn(List.of());
-        given(storageService.store(any(), anyString())).willReturn("stored.jpg");
+        given(storageService.storeForCompensation(any(), anyString()))
+                .willReturn(new FileStorageService.StoredObject("stored.jpg", "id-stored"));
 
         fileService.updateFiles(atchFileSn, List.of(file));
 
@@ -771,11 +780,12 @@ class FileServiceTest {
     void uploadBoardFiles_acceptsVideoContainers(String filename, byte[] content) throws IOException {
         MockMultipartFile file = new MockMultipartFile("files", filename, "text/plain", content);
         given(fileMasterRepository.save(any(FileMaster.class))).willReturn(new FileMaster(123L));
-        given(storageService.store(any(MultipartFile.class), anyString())).willReturn("stored-video.bin");
+        given(storageService.storeForCompensation(any(MultipartFile.class), anyString()))
+                .willReturn(new FileStorageService.StoredObject("stored-video.bin", "id-video"));
 
         assertThat(fileService.uploadBoardFiles(List.of(file))).isEqualTo(123L);
 
-        verify(storageService).store(file, "general/123");
+        verify(storageService).storeForCompensation(file, "general/123");
         verify(fileDetailRepository).save(argThat(detail -> filename.equals(detail.getOrgnlFileNm())));
     }
 
@@ -833,7 +843,8 @@ class FileServiceTest {
         java.util.List<String> scanned = new java.util.ArrayList<>();
         fileService.setUploadContentScanner((file, extension) -> scanned.add(extension));
         given(fileMasterRepository.save(any(FileMaster.class))).willReturn(new FileMaster(123L));
-        given(storageService.store(any(MultipartFile.class), anyString())).willReturn("stored.bin");
+        given(storageService.storeForCompensation(any(MultipartFile.class), anyString()))
+                .willReturn(new FileStorageService.StoredObject("stored.bin", "id-stored.bin"));
         assertThat(fileService.uploadFiles(List.of(validJpeg("clean.jpg")))).isEqualTo(123L);
         assertThat(scanned).containsExactly("jpg");
 
@@ -849,7 +860,8 @@ class FileServiceTest {
         given(fileMasterRepository.findByIdForUpdate(123L)).willReturn(Optional.of(master));
         given(fileDetailRepository.findByFileMaster(master))
                 .willReturn(List.of(FileDetail.builder().atchFileSeq(4).build()));
-        given(storageService.store(any(MultipartFile.class), anyString())).willReturn("stored.mp4");
+        given(storageService.storeForCompensation(any(MultipartFile.class), anyString()))
+                .willReturn(new FileStorageService.StoredObject("stored.mp4", "id-stored.mp4"));
         MockMultipartFile video = new MockMultipartFile("files", "media.mp4", "video/mp4", mp4Header("mp42"));
 
         fileService.updateBoardFiles(123L, List.of(video));
@@ -857,7 +869,7 @@ class FileServiceTest {
         var order = inOrder(accessPolicy, fileDetailRepository, storageService);
         order.verify(accessPolicy).assertAppendable(master);
         order.verify(fileDetailRepository).findByFileMaster(master);
-        order.verify(storageService).store(video, "general/123");
+        order.verify(storageService).storeForCompensation(video, "general/123");
         order.verify(fileDetailRepository).save(argThat(detail -> detail.getAtchFileSeq() == 5));
         verify(fileMasterRepository, never()).save(any());
     }
