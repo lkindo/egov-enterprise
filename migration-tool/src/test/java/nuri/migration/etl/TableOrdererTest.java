@@ -71,7 +71,7 @@ class TableOrdererTest {
 
         assertThatThrownBy(() -> TableOrderer.order(List.of(a, b)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("FK 순환", "a", "b");
+                .hasMessageContainingAll("FK 순환", "a", "b");
     }
 
     @Test
@@ -91,7 +91,7 @@ class TableOrdererTest {
 
         assertThatThrownBy(() -> TableOrderer.order(List.of(a, b)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("FK 순환", "a", "b");
+                .hasMessageContainingAll("FK 순환", "a", "b");
     }
 
     /** [ADR-0029 L3c] 한 소스를 나눈 매핑은 두 노드다 — 소스 이름을 노드로 쓰면 한쪽이 조용히 빠진다. */
@@ -127,7 +127,7 @@ class TableOrdererTest {
 
         assertThatThrownBy(() -> TableOrderer.order(List.of(first, second)))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("같은 매핑 키", "user#detail");
+                .hasMessageContainingAll("같은 매핑 키", "user#detail");
     }
 
     private static TableMapping split(String source, String id, IdStrategy idStrategy, ColumnMapping... cols) {

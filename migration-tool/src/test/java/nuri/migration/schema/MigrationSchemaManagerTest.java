@@ -39,7 +39,7 @@ class MigrationSchemaManagerTest {
 
         assertThatThrownBy(() -> new MigrationSchemaManager().migrateAndValidate(target))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("legacy 3-column", "run_id", "source_namespace");
+                .hasMessageContainingAll("legacy 3-column", "run_id", "source_namespace");
 
         assertThat(tableCount(target, "MIGRATION_CONTROL", "TB_MIGRATION_SCHEMA_HISTORY")).isZero();
         assertThat(tableCount(target, "MIGRATION_CONTROL", "TB_MIGRATION_RUN")).isZero();
@@ -56,7 +56,7 @@ class MigrationSchemaManagerTest {
 
         assertThatThrownBy(() -> new MigrationSchemaManager().migrateAndValidate(target))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("PUBLIC.TB_MIGRATION_RUN", "migration_control", "전환");
+                .hasMessageContainingAll("PUBLIC.TB_MIGRATION_RUN", "migration_control", "전환");
 
         assertThat(tableCount(target, "MIGRATION_CONTROL", "TB_MIGRATION_SCHEMA_HISTORY")).isZero();
         assertThat(tableCount(target, "PUBLIC", "TB_MIGRATION_RUN")).isEqualTo(1);
@@ -78,7 +78,7 @@ class MigrationSchemaManagerTest {
         assertThat(manager.inspect(target)).isEqualTo(new MigrationSchemaManager.ControlSchemaStatus("1", true));
         assertThatThrownBy(() -> manager.migrateAndValidate(target))
                 .isInstanceOf(MigrationSchemaManager.ControlSchemaUpgradeRequired.class)
-                .hasMessageContaining("버전 1", "--ack-control-schema-upgrade", "CONTROL_SCHEMA_UPGRADE_UNACKNOWLEDGED");
+                .hasMessageContainingAll("버전 1", "--ack-control-schema-upgrade", "CONTROL_SCHEMA_UPGRADE_UNACKNOWLEDGED");
         assertThat(ControlSchemaFixtures.appliedVersion(target)).isEqualTo("1");
         assertThat(ControlSchemaFixtures.checkpointHasColumn(target, "mapping_id")).isFalse();
 

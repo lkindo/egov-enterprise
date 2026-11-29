@@ -900,11 +900,11 @@ class MigrationWorkflowRunnerTest {
         assertThatThrownBy(() -> loadWithDriverAck(
                 inventory, plan, MigrationMode.DRY_RUN, null))
                 .isInstanceOf(MigrationExecutionException.class)
-                .hasMessageContaining("driver", "ack");
+                .hasMessageContainingAll("isolated source driver", "exact evidence digest ack");
         assertThatThrownBy(() -> loadWithDriverAck(
                 inventory, plan, MigrationMode.DRY_RUN, "b".repeat(64)))
                 .isInstanceOf(MigrationExecutionException.class)
-                .hasMessageContaining("driver", "ack")
+                .hasMessageContainingAll("isolated source driver", "exact evidence digest ack")
                 .hasMessageNotContaining("b".repeat(64));
 
         assertThatCode(() -> loadWithDriverAck(
@@ -914,7 +914,7 @@ class MigrationWorkflowRunnerTest {
         assertThatThrownBy(() -> loadWithDriverAck(
                 inventory, plan, MigrationMode.COMMIT, isolated.aggregateDigest()))
                 .isInstanceOf(MigrationExecutionException.class)
-                .hasMessageContaining("isolated", "commit");
+                .hasMessageContainingAll("isolated", "commit");
     }
 
     @Test
@@ -984,7 +984,7 @@ class MigrationWorkflowRunnerTest {
 
         assertThatThrownBy(() -> loadCommit(inventory, plan, true, "postgresql-pg-catalog"))
                 .isInstanceOf(MigrationExecutionException.class)
-                .hasMessageContaining("--ack-control-schema-upgrade", "CONTROL_SCHEMA_UPGRADE_UNACKNOWLEDGED");
+                .hasMessageContainingAll("--ack-control-schema-upgrade", "CONTROL_SCHEMA_UPGRADE_UNACKNOWLEDGED");
         verify(executor, never()).execute(any(), any(), any(), any(), any(), anyBoolean(), any(), any(), anyBoolean(), any());
         try (var entries = Files.list(temp)) {
             assertThat(entries.map(path -> path.getFileName().toString()))

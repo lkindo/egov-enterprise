@@ -64,7 +64,7 @@ class MigrationStateStoreTest {
         assertThatThrownBy(() -> new MigrationStateStore(RUN)
                 .initialize(target, List.of(mapping(null), mapping("renamed"))))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("재개 가드", "legacy_user#detail", "MAPPING_ID_CHANGED")
+                .hasMessageContainingAll("재개 가드", "legacy_user#detail", "MAPPING_ID_CHANGED")
                 .hasMessageNotContaining("U1");
         // 멈춘 시도는 run 상태를 RUNNING 으로 바꾸지 않는다.
         assertThat(status(target)).isEqualTo("FAILED");
@@ -84,7 +84,7 @@ class MigrationStateStoreTest {
 
         assertThatThrownBy(() -> new MigrationStateStore(RUN).initialize(target, List.of(mapping("main"))))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("legacy_user(기본 매핑)", "MAPPING_ID_CHANGED");
+                .hasMessageContainingAll("legacy_user(기본 매핑)", "MAPPING_ID_CHANGED");
     }
 
     /**
@@ -102,7 +102,7 @@ class MigrationStateStoreTest {
         assertThatThrownBy(() -> new MigrationStateStore(RUN)
                 .initialize(target, List.of(mapping("main"), targeting(null, "tb_user_addr"))))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("재개 가드", "legacy_user(기본 매핑)", "다른 대상 표", "MAPPING_ID_CHANGED")
+                .hasMessageContainingAll("재개 가드", "legacy_user(기본 매핑)", "다른 대상 표", "MAPPING_ID_CHANGED")
                 .hasMessageNotContaining("U1");
         assertThat(status(target)).isEqualTo("FAILED");
 
@@ -122,7 +122,7 @@ class MigrationStateStoreTest {
 
         assertThatThrownBy(() -> new MigrationStateStore(RUN).initialize(target, List.of(mapping("detail"))))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("legacy_user#detail", "다른 대상 표", "MAPPING_ID_CHANGED");
+                .hasMessageContainingAll("legacy_user#detail", "다른 대상 표", "MAPPING_ID_CHANGED");
     }
 
     private static void write(JdbcTemplate target, MigrationStateStore state, List<CheckpointEntry> entries)

@@ -38,7 +38,7 @@ class WorkflowCliOptionsTest {
                 "--command=discover", "--mapping=m.yml", "--inventory=i.json",
                 "--schemas=one", "--schemas=two")))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("schemas", "한 번");
+                .hasMessageContainingAll("schemas", "한 번");
         assertThatThrownBy(() -> WorkflowCliOptions.parse(args(
                 "--command=validate", "--plan=p.json", "--unknown=value")))
                 .isInstanceOf(IllegalArgumentException.class)

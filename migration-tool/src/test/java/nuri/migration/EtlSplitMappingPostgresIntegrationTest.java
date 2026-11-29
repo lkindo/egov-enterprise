@@ -109,7 +109,7 @@ class EtlSplitMappingPostgresIntegrationTest {
 
         assertThatThrownBy(() -> executor.execute(fixture.mapping(null, "address"), MigrationMode.COMMIT))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("재개 가드", "public.legacy_split_rename#addr", "MAPPING_ID_CHANGED");
+                .hasMessageContainingAll("재개 가드", "public.legacy_split_rename#addr", "MAPPING_ID_CHANGED");
 
         assertThat(fixture.count("SELECT count(*) FROM public.tb_split_rename")).isEqualTo(2);
         assertThat(fixture.count("SELECT count(*) FROM public.tb_split_rename_addr")).isEqualTo(2);
@@ -133,7 +133,7 @@ class EtlSplitMappingPostgresIntegrationTest {
 
         assertThatThrownBy(() -> executor.execute(fixture.mapping("main", null), MigrationMode.COMMIT))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("재개 가드", "public.legacy_split_default(기본 매핑)", "다른 대상 표",
+                .hasMessageContainingAll("재개 가드", "public.legacy_split_default(기본 매핑)", "다른 대상 표",
                         "MAPPING_ID_CHANGED");
 
         assertThat(fixture.count("SELECT count(*) FROM public.tb_split_default")).isEqualTo(2);
