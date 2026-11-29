@@ -900,11 +900,11 @@ class MigrationWorkflowRunnerTest {
         assertThatThrownBy(() -> loadWithDriverAck(
                 inventory, plan, MigrationMode.DRY_RUN, null))
                 .isInstanceOf(MigrationExecutionException.class)
-                .hasMessageContainingAll("driver", "ack");
+                .hasMessageContainingAll("isolated source driver", "exact evidence digest ack");
         assertThatThrownBy(() -> loadWithDriverAck(
                 inventory, plan, MigrationMode.DRY_RUN, "b".repeat(64)))
                 .isInstanceOf(MigrationExecutionException.class)
-                .hasMessageContainingAll("driver", "ack")
+                .hasMessageContainingAll("isolated source driver", "exact evidence digest ack")
                 .hasMessageNotContaining("b".repeat(64));
 
         assertThatCode(() -> loadWithDriverAck(
