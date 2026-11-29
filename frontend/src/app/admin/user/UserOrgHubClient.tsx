@@ -461,9 +461,10 @@ function useUserOrgWriteActions({
       if (res.success) {
         toast(res.message, 'success');
         markDeptChangesSaved();
-        // [V2_155] 계층 저장은 옮긴 부서의 버전을 올린다 — 조직도 조회를 다시 받아야 이어서 연 편집 창이 새 버전을 보낸다
-        //   (router.refresh 는 서버 초기 자료만 바꾸고 이미 받은 조회 캐시는 그대로 둔다).
-        void queryClient.invalidateQueries({ queryKey: userOrgKeys.depts.all });
+        // [V2_155] 계층 저장은 옮긴 부서의 버전을 올린다 — 조직도 조회를 다시 받은 뒤에 저장 잠금을 풀어야 이어서 연 편집 창과 다음
+        //   계층 저장이 새 버전을 보낸다(먼저 풀면 옛 버전으로 보내 자기 저장에 막혀 409 가 된다). router.refresh 는 서버 초기 자료만
+        //   바꾸고 이미 받은 조회 캐시는 그대로 둔다.
+        await queryClient.invalidateQueries({ queryKey: userOrgKeys.depts.all });
         router.refresh();
       } else {
         toast(res.message, 'error');

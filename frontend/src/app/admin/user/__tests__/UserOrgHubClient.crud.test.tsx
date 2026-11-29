@@ -637,6 +637,30 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     await waitFor(() => expect(vi.mocked(deptAdminService.getDeptTree).mock.calls.length).toBeGreaterThan(calls));
   });
 
+  it('계층 저장 뒤 조직도를 다시 받기 전에는 저장을 다시 열지 않는다 — 옛 버전으로 보내 자기 저장에 막히지 않게 한다', async () => {
+    vi.mocked(saveDeptHierarchyAction).mockResolvedValue({ success: true, message: '조직 계층을 저장했습니다.' });
+    renderHub('DEPTS');
+    await screen.findByText('기획부');
+    const drag = () => {
+      fireEvent.click(screen.getByRole('button', { name: 'test-drag-start' }));
+      fireEvent.click(screen.getByRole('button', { name: 'test-drag-move' }));
+      fireEvent.click(screen.getByRole('button', { name: 'test-drag-end' }));
+    };
+    drag();
+    const saveButton = screen.getByRole('button', { name: '조직 계층 저장' });
+    await waitFor(() => expect(saveButton).toBeEnabled());
+    const refetch = deferred<Awaited<ReturnType<typeof deptAdminService.getDeptTree>>>();
+    vi.mocked(deptAdminService.getDeptTree).mockReturnValueOnce(refetch.promise);
+
+    fireEvent.click(saveButton);
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith('조직 계층을 저장했습니다.', 'success'));
+
+    // 재조회를 기다리는 동안 저장은 아직 진행 중이다 — 단추는 '저장 중' 으로 잠겨 있다.
+    expect(screen.getByRole('button', { name: '조직 계층 저장 중…' })).toBeDisabled();
+    await act(async () => { refetch.resolve([{ ognzId: 'D-100', ognzNm: '기획부', version: 1 }, { ognzId: 'D-200', ognzNm: '개발부', version: 1 }] as never); });
+    await waitFor(() => expect(screen.queryByRole('button', { name: '조직 계층 저장 중…' })).toBeNull());
+  });
+
   it('상세 패널의 소속·상태는 상세 API 의 실데이터로 표시한다', async () => {
     await selectFirstRow();
 
