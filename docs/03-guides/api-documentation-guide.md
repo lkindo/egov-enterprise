@@ -133,7 +133,7 @@ pnpm -C frontend codegen:ts
 ### 2. 생성된 파일 확인
 `frontend/src/types/generated-api.d.ts`(타입 정의), `frontend/src/types/generated-zod.ts`(런타임 검증 스키마), `frontend/src/types/generated-operations.ts`(operation 계약)가 함께 갱신되었는지 확인합니다. zod·operations 의 두 파일은 진입 파일이고 본문은 옆의 같은 이름 폴더(`generated-zod/`·`generated-operations/`)에 API 태그(컨트롤러)별 묶음 모듈로 나뉩니다 — 번들러가 화면마다 쓰는 태그의 묶음만 싣게 하려는 것입니다(2026-10-19). 소비 코드는 계속 진입 파일(`@/types/generated-zod`·`@/types/generated-operations`)을 import 하고, 묶음 모듈을 손으로 고치거나 직접 import 하지 않습니다. 실제 소비 여부는 프런트 타입 검사와 계약 하네스로 확인하며, 특정 서비스 래퍼가 모든 호출 경로를 소유한다고 가정하지 않습니다.
 
-생성 Zod 는 응답 방향의 non-required 필드에 `null` 을 허용하고(`.optional().nullable()`) 요청 방향과 required 필드는 엄격하게 둡니다 — springdoc 이 DTO 의 nullability 를 추론하지 않고 전역 null 생략 설정도 없어, 그러지 않으면 정상 응답이 런타임 검증에서 실패합니다([codegen-zod](../../.agent/scripts/codegen-zod.js)). 전역 `NON_NULL` 은 응답 형태를 바꿔 기존 소비자에 영향이 크고 DTO 마다 `@Schema(nullable = true)` 를 다는 방식은 누락이 재발해 쓰지 않으며, 서버가 잘못 `null` 을 보내는 결함은 `OpenApiDocumentationTest` 의 nullability 검증이 봅니다.
+생성 Zod 는 문서가 명시한 null 허용(`nullable: true`, `type` 에 `"null"`)을 요청·응답과 필수 여부에 관계없이 그대로 따르고, 명시가 없으면 응답 방향의 non-required 필드에만 `null` 을 더 허용합니다(`.optional().nullable()`) — springdoc 이 DTO 의 nullability 를 추론하지 않고 전역 null 생략 설정도 없어, 그러지 않으면 정상 응답이 런타임 검증에서 실패합니다([codegen-zod](../../.agent/scripts/codegen-zod.js)). 전역 `NON_NULL` 은 응답 형태를 바꿔 기존 소비자에 영향이 크고 DTO 마다 `@Schema(nullable = true)` 를 다는 방식은 누락이 재발해 쓰지 않습니다. `OpenApiDocumentationTest` 의 nullability 검증은 권한 projection 과 사용자·인증 응답의 직렬화만 대조하므로, 다른 DTO 가 문서와 달리 `null` 을 내보내는 결함까지 잡지는 않습니다.
 
 ---
 
