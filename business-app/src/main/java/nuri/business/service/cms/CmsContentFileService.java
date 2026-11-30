@@ -13,15 +13,21 @@ import nuri.business.service.file.AttachmentAssignmentPolicy;
 import nuri.business.service.file.FileService;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -61,10 +67,28 @@ public class CmsContentFileService {
     /** 문서가 가리키는 첨부 가운데 아직 이 페이지에 속하지 않은 것을 귀속시킨다. 칸 종류마다 받는 형식이 다르다. */
     @Transactional
     public void claim(Long contsSn, CmsDocumentValidator.Normalized document) {
-        Map<Long, CmsContentFile> owned = owned(contsSn, document.attachments());
+        claimAttachments(contsSn, document, document.attachments(), null);
+    }
+
+    /** 초안 저장 안에서 새 첨부 귀속과 미사용 첨부 회수 후보 탐색을 한 번에 수행한다. */
+    @Transactional
+    public int syncDraftAttachments(Long contsSn, CmsDocumentValidator.Normalized document) {
+        Set<Long> keptAttachments = document.attachments();
+        List<CmsContentFile> unused = findUnused(contsSn, keptAttachments);
+        claimAttachments(contsSn, document, keptAttachments, unused);
+        release(unused);
+        return unused.size();
+    }
+
+    private void claimAttachments(Long contsSn, CmsDocumentValidator.Normalized document, Set<Long> keptAttachments,
+            @Nullable List<CmsContentFile> precomputedUnused) {
+        Map<Long, CmsContentFile> owned = owned(contsSn, keptAttachments);
         String loginId = SecurityUtil.getCurrentLoginId().orElse(null);
-        for (Long atchFileSn : document.attachments()) {
-            boolean image = document.images().contains(atchFileSn);
+        List<Long> orderedAttachments = keptAttachments.stream().sorted().toList();
+        Set<Long> imageAttachments = document.images();
+        List<Long> toClaim = new ArrayList<>();
+        for (Long atchFileSn : orderedAttachments) {
+            boolean image = imageAttachments.contains(atchFileSn);
             Set<String> extensions = image ? IMAGE_EXTENSIONS : FILE_EXTENSIONS;
             String extensionMessage = image ? IMAGE_EXTENSION_MESSAGE : FILE_EXTENSION_MESSAGE;
             CmsContentFile existing = owned.get(atchFileSn);
@@ -78,9 +102,44 @@ public class CmsContentFileService {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                         "다른 페이지에 쓰인 파일입니다. 파일을 새로 올려 주세요");
             }
-            FileMaster master = fileMasterRepository.findByIdForUpdate(atchFileSn)
-                    .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "파일을 찾을 수 없습니다"));
+            // 잠금 획득 전 비관적 잠금 없이 존재·귀속 가능 여부를 선검사해 거부 시 다른 첨부 행 잠금을 잡지 않는다.
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+            toClaim.add(atchFileSn);
+        }
+        if (toClaim.isEmpty()) {
+            return;
+        }
+        // 같은 초안 저장 안에서 새로 붙이는 첨부와 빠지는 첨부(releaseUnused 대상)의 FileMaster 를
+        // 식별자 오름차순으로 함께 선잠금해 DeptJobService 등 타 도메인과의 교착을 막는다.
+        Set<Long> claimSet = new HashSet<>(toClaim);
+        TreeSet<Long> lockOrder = new TreeSet<>(toClaim);
+        List<CmsContentFile> releaseCandidates = precomputedUnused != null
+                ? precomputedUnused
+                : findUnused(contsSn, keptAttachments);
+        for (CmsContentFile file : releaseCandidates) {
+            if (file.getAtchFileSn() != null) {
+                lockOrder.add(file.getAtchFileSn());
+            }
+        }
+        Map<Long, FileMaster> lockedMasters = new HashMap<>();
+        for (Long lockId : lockOrder) {
+            Optional<FileMaster> locked = fileMasterRepository.findByIdForUpdate(lockId);
+            if (claimSet.contains(lockId)) {
+                FileMaster master = locked.orElseThrow(
+                        () -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "파일을 찾을 수 없습니다"));
+                lockedMasters.put(lockId, master);
+            }
+        }
+        for (Long atchFileSn : toClaim) {
+            boolean image = imageAttachments.contains(atchFileSn);
+            Set<String> extensions = image ? IMAGE_EXTENSIONS : FILE_EXTENSIONS;
+            String extensionMessage = image ? IMAGE_EXTENSION_MESSAGE : FILE_EXTENSION_MESSAGE;
+            if (contentFileRepository.findByAtchFileSn(atchFileSn).isPresent()) {
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "다른 페이지에 쓰인 파일입니다. 파일을 새로 올려 주세요");
+            }
+            FileMaster master = lockedMasters.get(atchFileSn);
+            attachmentAssignmentPolicy.assertLockedAssignable(atchFileSn);
             List<FileDetail> details = fileDetailRepository.findByFileMaster(master);
             if (details.size() != 1) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "파일은 하나씩 올려 주세요");
@@ -116,12 +175,16 @@ public class CmsContentFileService {
      */
     @Transactional
     public int releaseUnused(Long contsSn, Set<Long> keep) {
-        List<CmsContentFile> unused = contentFileRepository.findByContsSn(contsSn).stream()
+        List<CmsContentFile> unused = findUnused(contsSn, keep);
+        release(unused);
+        return unused.size();
+    }
+
+    private List<CmsContentFile> findUnused(Long contsSn, Set<Long> keep) {
+        return contentFileRepository.findByContsSn(contsSn).stream()
                 .filter(file -> !keep.contains(file.getAtchFileSn()))
                 .filter(file -> !revisionFileRepository.existsByIdContsFileSn(file.getContsFileSn()))
                 .toList();
-        release(unused);
-        return unused.size();
     }
 
     /** 페이지의 귀속을 모두 푼다(페이지 삭제·파기 — 게시본 첨부 집합을 먼저 지운 뒤 부른다). */
@@ -134,11 +197,17 @@ public class CmsContentFileService {
         if (files.isEmpty()) {
             return;
         }
+        List<Long> orderedAtchFileSns = files.stream()
+                .map(CmsContentFile::getAtchFileSn)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted()
+                .toList();
         contentFileRepository.deleteAll(files);
         // 파일 서비스는 JDBC 로 남은 참조를 센다 — 귀속 행 삭제를 먼저 내보내야 이 페이지의 참조가 남은 것으로 읽히지 않는다.
         contentFileRepository.flush();
-        for (CmsContentFile file : files) {
-            fileService.discardUnreferencedAttachment(file.getAtchFileSn());
+        for (Long atchFileSn : orderedAtchFileSns) {
+            fileService.discardUnreferencedAttachment(atchFileSn);
         }
     }
 }

@@ -143,18 +143,21 @@ class ScheduleCalendarQueryIntegrationTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @DisplayName("기존 NULL·빈 종료일을 고치지 않고 월·기간 조회 및 본인·부서 범위를 보존한다")
+    @DisplayName("기존 NULL·빈 종료일을 고치지 않고 월·기간 조회 및 본인·부서·전사 범위를 보존한다")
     void legacyOptionalEndsAreReadWithoutRewritingOrWideningScope(String legacyEnd) throws Exception {
         long ownDay = legacySchedule(owner, department, "2", "20261015", legacyEnd);
         long sharedDay = legacySchedule(colleague, department, "1", "20261015", legacyEnd);
         long colleaguesPrivate = legacySchedule(colleague, department, "2", "20261015", legacyEnd);
         long outsidersShared = legacySchedule(outsider, otherDepartment, "1", "20261015", legacyEnd);
+        long companyWide = legacySchedule(outsider, otherDepartment, "3", "20261015", legacyEnd);
         long spanning = legacySchedule(owner, department, "2", "20260920", "20261105");
         long outsideMonth = legacySchedule(owner, department, "2", "20260915", legacyEnd);
 
-        assertThat(monthly(owner, "202610")).containsExactly(spanning, ownDay, sharedDay)
+        assertThat(monthly(owner, "202610")).containsExactly(spanning, ownDay, sharedDay, companyWide)
                 .doesNotContain(colleaguesPrivate, outsidersShared, outsideMonth);
-        assertThat(range(owner, "20261015", "20261015")).containsExactly(spanning, ownDay);
+        assertThat(range(owner, "20261015", "20261015")).containsExactly(spanning, ownDay, sharedDay, companyWide)
+                .doesNotContain(colleaguesPrivate, outsidersShared, outsideMonth);
+        assertThat(range(owner, "20261014", "20261014")).containsExactly(spanning);
         assertThat(schedules.findSchedulesByDateRange("2", login(owner), "20261015", "20261015"))
                 .extracting(Schedule::getSchdlSn).containsExactly(spanning, ownDay);
         assertThat(schedules.findSchedulesByDateRange("1", login(owner), "20261015", "20261015")).isEmpty();
@@ -203,8 +206,30 @@ class ScheduleCalendarQueryIntegrationTest {
         long personal = legacySchedule(unassignedPeer, DEFAULT_ORG, "2", "20261015", "");
 
         assertThat(monthly(unassigned, "202610")).contains(shared).doesNotContain(personal);
-        assertThat(range(unassigned, "20261015", "20261015")).isEmpty();
+        assertThat(range(unassigned, "20261015", "20261015")).contains(shared).doesNotContain(personal);
+        assertThat(schedules.findVisibleScheduleSnapshotsByDateRange(login(owner), DEFAULT_ORG, "20261015", "20261015"))
+                .extracting(row -> ((Schedule) row[0]).getSchdlSn())
+                .doesNotContain(shared);
         assertThat(stored(shared).get("schdl_end_ymd")).isEqualTo(VendorTestSql.storedEmptyText(jdbc));
+    }
+
+    @Test
+    @DisplayName("기간 조회는 같은 SQL 스냅샷에서 사용자 현재 부서 변경을 즉시 반영한다")
+    void rangeQueryReflectsDepartmentTransferInSingleSnapshot() throws Exception {
+        long own = legacySchedule(owner, department, "2", "20261015", "");
+        long deptAShared = legacySchedule(colleague, department, "1", "20261015", "");
+        long deptBShared = legacySchedule(outsider, otherDepartment, "1", "20261015", "");
+        long companyWide = legacySchedule(outsider, otherDepartment, "3", "20261015", "");
+
+        assertThat(range(owner, "20261015", "20261015"))
+                .containsExactly(own, deptAShared, companyWide)
+                .doesNotContain(deptBShared);
+
+        jdbc.update("UPDATE tb_user_info SET ognz_id=? WHERE esntl_id=?", otherDepartment, owner);
+
+        assertThat(range(owner, "20261015", "20261015"))
+                .containsExactly(own, deptBShared, companyWide)
+                .doesNotContain(deptAShared);
     }
 
     private void seedUser(String id, String departmentId) {

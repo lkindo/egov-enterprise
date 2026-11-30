@@ -24,6 +24,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { DeptJobSaveRequestRequestSchema, DeptJobDtoResponseSchema } from '@/types/generated-zod';
+import type { DeptJobBxVO } from '@/types/business/deptJob';
 import { deptJobUserService } from '@/services/business/user/deptJob/DeptJobUserService';
 import { userSearchService, type UserSearchResult } from '@/services/business/user/UserSearchService';
 import { AbsenceBadge } from '@/app/components/ui/absence-badge';
@@ -34,12 +35,30 @@ import { useOptionalAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { deptJobKeys } from '@/queries/dept-job-keys';
 import { cn } from '@/lib/utils';
 
 function attachmentFilesKey(files: File[]): string {
     return files.map((file) => `${file.name}:${file.size}:${file.lastModified}`).join('|');
+}
+
+function isBoxAssignabilityRejection(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false;
+    const candidate = error as { status?: unknown; response?: { status?: unknown } };
+    const status = typeof candidate.response?.status === 'number'
+        ? candidate.response.status
+        : (typeof candidate.status === 'number' ? candidate.status : null);
+    return status === 403 || status === 404;
+}
+
+function isQueryCancelledError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') return false;
+    const candidate = error as { name?: unknown; message?: unknown; code?: unknown };
+    return candidate.name === 'CancelledError'
+        || candidate.name === 'AbortError'
+        || candidate.code === 'ERR_CANCELED'
+        || (error instanceof Error && candidate.message === 'CancelledError' && 'revert' in error && 'silent' in error);
 }
 
 /**
@@ -79,6 +98,9 @@ export const deptJobFormSchema = DeptJobSaveRequestRequestSchema.extend({
 
 export type DeptJobFormValues = z.output<typeof deptJobFormSchema>;
 export type DeptJobFormInitialData = Partial<z.output<typeof DeptJobDtoResponseSchema>>;
+type DeptJobFormFieldValues = Omit<DeptJobFormValues, 'deptTaskBoxSn'> & {
+    deptTaskBoxSn?: number | null;
+};
 
 /** 우선순위 코드 ↔ 표시. 등록/수정/목록이 같은 표를 쓰도록 여기서 단일 정의한다. */
 export const PRIORITY_OPTIONS = [
@@ -105,6 +127,7 @@ interface DeptJobFormProps {
 
 /** 업무함 미지정을 나타내는 Select 값. Radix Select 는 빈 문자열 value 를 허용하지 않는다. */
 const NO_BOX = '__none__';
+const BOX_PAGE_SIZE = 100;
 
 /**
  * 담당자 검색을 시작하는 최소 글자 수. 서버(`UserService.PIC_SEARCH_MIN_KEYWORD_LENGTH`)와 같은 값이다.
@@ -114,15 +137,167 @@ const PIC_SEARCH_MIN_KEYWORD = 2;
 
 export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, isPending = false, onEditStateChange }: DeptJobFormProps) {
     const isEdit = mode === 'edit';
+    const auth = useOptionalAuth();
+    const user = auth?.user;
+    const isDeptJobAdmin = canPermission(user, 'DEPT_JOB_UPDATE_ALL');
+    const canReadBoxes = auth === undefined ? true : canPermission(user, 'DEPT_BOX_READ');
+    const queryClient = useQueryClient();
 
-    // 업무함 목록. 조회 권한(DEPT_BOX_READ)은 기본 배정상 일반 사용자도 가지므로 일반 사용자도 선택할 수 있다
-    // (등록·수정·삭제만 DEPT_BOX_CREATE·UPDATE·DELETE 권한이 필요하다).
-    const { data: boxData } = useQuery({
-        queryKey: deptJobKeys.boxesRoot,
-        queryFn: () => deptJobUserService.getDeptJobBoxes({}),
-        staleTime: 5 * 60 * 1000,
+    const form = useAppForm<typeof deptJobFormSchema, DeptJobFormFieldValues>(deptJobFormSchema, {
+        defaultValues: {
+            deptTaskNm: initialData?.deptTaskNm ?? '',
+            deptTaskCn: initialData?.deptTaskCn ?? '',
+            // 미지정 시 '보통'. 등록 화면의 종전 기본값과 동일하다.
+            prrtyRnk: initialData?.prrtyRnk ?? '2',
+            // 업무함은 서버에서 nullable 이다. 수정 시 기존 값을 잃지 않도록 폼에 실어 왕복시킨다
+            // (보내지 않으면 update 가 null 로 덮어써 소속이 소리 없이 사라진다).
+            deptTaskBoxSn: initialData?.deptTaskBoxSn ?? undefined,
+            // 담당자. 업무함과 마찬가지로 nullable 이므로 수정 시 기존 값을 잃지 않도록 폼에 실어 왕복시킨다
+            // (보내지 않으면 update 가 null 로 덮어써 담당자가 소리 없이 사라진다).
+            // 등록 시 미지정으로 두면 서버가 등록자를 담당자로 채운다 — 그 동작을 유지하기 위해
+            // 빈 문자열이 아니라 undefined 로 둔다(서버는 blank 도 미지정으로 보지만 수정 경로에서는
+            // 빈 문자열이 그대로 저장되므로 축을 맞춘다).
+            picId: initialData?.picId ?? undefined,
+            atchFileSn: initialData?.atchFileSn ?? undefined,
+        },
     });
-    const boxes = boxData?.list ?? [];
+
+    // 업무함 선택지 — 서버(DeptJobBoxService)가 일반 사용자는 본인 소속 부서만, 전체 수정 권한자(DEPT_JOB_UPDATE_ALL)는 전체를 반환한다.
+    const [boxSearch, setBoxSearch] = React.useState('');
+    const [boxQuery, setBoxQuery] = React.useState({ search: '', page: 1 });
+    // 다른 페이지·검색으로 이동해도 현재 선택된 업무함의 표시명을 유지하기 위한 로컬 표시 캐시.
+    const [selectedBoxLabelCache, setSelectedBoxLabelCache] = React.useState<{ boxSn: number; box: DeptJobBxVO } | null>(null);
+
+    React.useEffect(() => {
+        const trimmed = boxSearch.trim();
+        const timer = setTimeout(() => {
+            setBoxQuery((prev) => (prev.search === trimmed ? prev : { search: trimmed, page: 1 }));
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [boxSearch]);
+
+    const {
+        data: boxData,
+        dataUpdatedAt: boxListDataUpdatedAt,
+        isError: isBoxListError,
+        isFetching: isBoxListFetching,
+        isFetchedAfterMount: isBoxListFetchedAfterMount,
+        refetch: refetchBoxList,
+    } = useQuery({
+        queryKey: deptJobKeys.boxesAssignable(boxQuery.search, boxQuery.page),
+        queryFn: async ({ signal }) => {
+            const res = await deptJobUserService.getDeptJobBoxes(
+                {
+                    page: boxQuery.page,
+                    size: BOX_PAGE_SIZE,
+                    ...(boxQuery.search ? { searchWrd: boxQuery.search } : {}),
+                    assignableOnly: true,
+                },
+                { signal, suppressErrorToast: true },
+            );
+            return res ?? null;
+        },
+        enabled: canReadBoxes,
+        staleTime: 0,
+        refetchOnMount: 'always',
+        placeholderData: undefined,
+        throwOnError: false,
+    });
+
+    const isMountRevalidating = canReadBoxes && isBoxListFetchedAfterMount === false && isBoxListFetching;
+    const boxesConfirmed = canReadBoxes && isBoxListFetchedAfterMount !== false && !isBoxListError;
+    const boxes = React.useMemo(() => {
+        if (!boxesConfirmed) return [];
+        return (boxData?.list ?? []).filter(
+            (box): box is DeptJobBxVO & { deptTaskBoxSn: number } => typeof box.deptTaskBoxSn === 'number',
+        );
+    }, [boxData, boxesConfirmed]);
+    const totalBoxCount = boxesConfirmed ? (boxData?.total ?? boxes.length) : 0;
+    const totalBoxPages = boxesConfirmed
+        ? Math.max(
+            1,
+            boxData?.totalPage
+                ?? (boxData?.total != null && boxData?.size
+                    ? Math.ceil(boxData.total / boxData.size)
+                    : 1),
+        )
+        : 1;
+    const showBoxSearch = canReadBoxes && (
+        (boxesConfirmed && (totalBoxPages > 1 || totalBoxCount > BOX_PAGE_SIZE))
+        || boxQuery.page > 1
+        || boxSearch.length > 0
+        || boxQuery.search.length > 0
+    );
+    const showBoxPagination = boxesConfirmed && (totalBoxPages > 1 || boxQuery.page > 1);
+
+    const canDirectVerifyBox = typeof deptJobUserService.getDeptJobBox === 'function';
+    const lastCheckSignalRef = React.useRef<{ boxSn: number; signal?: AbortSignal } | null>(null);
+    const fetchAssignableBox = React.useCallback(async (boxSn: number, signal?: AbortSignal) => {
+        lastCheckSignalRef.current = { boxSn, signal };
+        const box = await deptJobUserService.getDeptJobBox(boxSn, {
+            signal,
+            suppressErrorToast: true,
+            assignableOnly: true,
+        });
+        return box ?? null;
+    }, []);
+    const watchedBoxSn = form.watch('deptTaskBoxSn');
+    const selectedBoxSn = typeof watchedBoxSn === 'number' ? watchedBoxSn : null;
+    const shouldVerifySelectedBox = canReadBoxes
+        && canDirectVerifyBox
+        && selectedBoxSn != null
+        && selectedBoxSn !== initialData?.deptTaskBoxSn;
+
+    const {
+        data: verifiedSelectedBox,
+        dataUpdatedAt: selectedBoxCheckUpdatedAt,
+        error: selectedBoxCheckError,
+        isError: isSelectedBoxCheckError,
+        isFetching: isSelectedBoxChecking,
+        isFetchedAfterMount: isSelectedBoxCheckFetchedAfterMount,
+        refetch: refetchSelectedBoxCheck,
+    } = useQuery({
+        queryKey: deptJobKeys.boxAssignableCheck(selectedBoxSn),
+        queryFn: ({ signal }) => fetchAssignableBox(selectedBoxSn!, signal),
+        enabled: shouldVerifySelectedBox,
+        staleTime: 0,
+        refetchOnMount: 'always',
+        placeholderData: undefined,
+        retry: false,
+        throwOnError: false,
+    });
+
+    const isSelectedBoxRejected = shouldVerifySelectedBox
+        && Boolean(isSelectedBoxCheckError)
+        && isBoxAssignabilityRejection(selectedBoxCheckError);
+    const isSelectedBoxPending = shouldVerifySelectedBox
+        && Boolean(isSelectedBoxCheckError)
+        && !isSelectedBoxRejected;
+    const verifiedBoxMeta = shouldVerifySelectedBox
+        && !isSelectedBoxCheckError
+        && !isSelectedBoxChecking
+        && isSelectedBoxCheckFetchedAfterMount !== false
+        && verifiedSelectedBox
+        && typeof verifiedSelectedBox.deptTaskBoxSn === 'number'
+        && verifiedSelectedBox.deptTaskBoxSn === selectedBoxSn
+        && (boxListDataUpdatedAt == null
+            || selectedBoxCheckUpdatedAt == null
+            || selectedBoxCheckUpdatedAt >= boxListDataUpdatedAt)
+        ? verifiedSelectedBox
+        : null;
+    const matchedSelectedBox = selectedBoxSn != null
+        ? boxes.find((box) => box.deptTaskBoxSn === selectedBoxSn) ?? null
+        : null;
+    const cachedSelectedBox = selectedBoxSn != null && selectedBoxLabelCache?.boxSn === selectedBoxSn
+        ? selectedBoxLabelCache.box
+        : null;
+    const selectedBoxDisplayMeta = verifiedBoxMeta ?? matchedSelectedBox ?? cachedSelectedBox;
+
+    const formatBoxLabel = (box: DeptJobBxVO) => (
+        isDeptJobAdmin && (box.deptNm || box.deptId)
+            ? `${box.deptTaskBoxNm ?? box.deptTaskBoxSn} (${box.deptNm || box.deptId})`
+            : String(box.deptTaskBoxNm ?? box.deptTaskBoxSn)
+    );
 
     // ── 담당자 검색 ──────────────────────────────────────────────────────────
     // 검색어는 폼 값이 아니라 로컬 상태다. 제출되는 값은 어디까지나 picId 하나다.
@@ -146,27 +321,6 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
         staleTime: 60 * 1000,
     });
     const candidates: UserSearchResult[] = picCandidates ?? [];
-
-    const form = useAppForm(deptJobFormSchema, {
-        defaultValues: {
-            deptTaskNm: initialData?.deptTaskNm ?? '',
-            deptTaskCn: initialData?.deptTaskCn ?? '',
-            // 미지정 시 '보통'. 등록 화면의 종전 기본값과 동일하다.
-            prrtyRnk: initialData?.prrtyRnk ?? '2',
-            // 업무함은 서버에서 nullable 이다. 수정 시 기존 값을 잃지 않도록 폼에 실어 왕복시킨다
-            // (보내지 않으면 update 가 null 로 덮어써 소속이 소리 없이 사라진다).
-            deptTaskBoxSn: initialData?.deptTaskBoxSn ?? undefined,
-            // 담당자. 업무함과 마찬가지로 nullable 이므로 수정 시 기존 값을 폼에 실어 왕복시킨다
-            // (보내지 않으면 update 가 null 로 덮어써 담당자가 소리 없이 사라진다).
-            // 등록 시 미지정으로 두면 서버가 등록자를 담당자로 채운다 — 그 동작을 유지하기 위해
-            // 빈 문자열이 아니라 undefined 로 둔다(서버는 blank 도 미지정으로 보지만 수정 경로에서는
-            // 빈 문자열이 그대로 저장되므로 축을 맞춘다).
-            picId: initialData?.picId ?? undefined,
-            atchFileSn: initialData?.atchFileSn ?? undefined,
-        },
-    });
-
-    const user = useOptionalAuth()?.user;
     const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
     const toastApi = useToast();
     const existingAtchFileSn = form.watch('atchFileSn');
@@ -191,11 +345,112 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
     const isDirty = form.formState.isDirty || pendingFiles.length > 0 || clearedExisting;
     const { isSubmitting } = form.formState;
     const isSavePending = isSubmitting || isPending;
+    const mountedRef = React.useRef(true);
+    React.useEffect(() => {
+        mountedRef.current = true;
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
     React.useEffect(() => {
         onEditStateChange?.({ dirty: isDirty, pending: isSavePending });
     }, [isDirty, isSavePending, onEditStateChange]);
 
-    const handleSubmit = async (values: DeptJobFormValues) => {
+    const handleSubmit = async (values: DeptJobFormFieldValues) => {
+        const needsBoxVerification = canReadBoxes
+            && canDirectVerifyBox
+            && typeof values.deptTaskBoxSn === 'number'
+            && values.deptTaskBoxSn !== initialData?.deptTaskBoxSn;
+        if (needsBoxVerification) {
+            const rejectBox = () => {
+                form.setError('deptTaskBoxSn', {
+                    type: 'manual',
+                    message: '선택한 업무함을 지정할 수 없습니다. 소속 부서의 업무함을 다시 선택하거나 지정 안 함으로 변경하세요.',
+                });
+                void form.focusError('deptTaskBoxSn');
+            };
+            const reportBoxCheckUnavailable = () => {
+                form.setError('deptTaskBoxSn', {
+                    type: 'manual',
+                    message: '선택한 업무함의 권한을 확인하지 못했습니다. 다시 확인 후 제출하세요.',
+                });
+                void form.focusError('deptTaskBoxSn');
+            };
+            if (selectedBoxSn === values.deptTaskBoxSn && isSelectedBoxRejected) {
+                rejectBox();
+                return;
+            }
+            const isSameBoxSelection = () => (
+                (form.getValues('deptTaskBoxSn') ?? undefined) === (values.deptTaskBoxSn ?? undefined)
+            );
+            const shouldAbortBoxCheck = () => {
+                const currentCheck = lastCheckSignalRef.current;
+                return !mountedRef.current
+                    || !isSameBoxSelection()
+                    || (currentCheck?.boxSn === values.deptTaskBoxSn
+                        && Boolean(currentCheck?.signal?.aborted));
+            };
+            if (selectedBoxSn === values.deptTaskBoxSn && typeof refetchSelectedBoxCheck === 'function') {
+                try {
+                    const checkResult = await refetchSelectedBoxCheck({ cancelRefetch: false, throwOnError: true });
+                    if (shouldAbortBoxCheck()) {
+                        return;
+                    }
+                    if (checkResult?.isError) {
+                        if (isBoxAssignabilityRejection(checkResult.error)) {
+                            rejectBox();
+                        } else {
+                            reportBoxCheckUnavailable();
+                        }
+                        return;
+                    }
+                    if (checkResult && checkResult.status !== undefined && checkResult.status !== 'success') {
+                        reportBoxCheckUnavailable();
+                        return;
+                    }
+                    if (checkResult && (!checkResult.data || checkResult.data.deptTaskBoxSn !== values.deptTaskBoxSn)) {
+                        reportBoxCheckUnavailable();
+                        return;
+                    }
+                } catch (checkError) {
+                    if (shouldAbortBoxCheck() || isQueryCancelledError(checkError)) {
+                        return;
+                    }
+                    if (isBoxAssignabilityRejection(checkError)) {
+                        rejectBox();
+                        return;
+                    }
+                    reportBoxCheckUnavailable();
+                    return;
+                }
+            } else if (typeof queryClient?.fetchQuery === 'function') {
+                try {
+                    const fetchedBox = await queryClient.fetchQuery({
+                        queryKey: deptJobKeys.boxAssignableCheck(values.deptTaskBoxSn!),
+                        queryFn: ({ signal }) => fetchAssignableBox(values.deptTaskBoxSn!, signal),
+                        staleTime: 0,
+                        retry: false,
+                    });
+                    if (shouldAbortBoxCheck()) {
+                        return;
+                    }
+                    if (!fetchedBox || fetchedBox.deptTaskBoxSn !== values.deptTaskBoxSn) {
+                        reportBoxCheckUnavailable();
+                        return;
+                    }
+                } catch (checkError) {
+                    if (shouldAbortBoxCheck() || isQueryCancelledError(checkError)) {
+                        return;
+                    }
+                    if (isBoxAssignabilityRejection(checkError)) {
+                        rejectBox();
+                        return;
+                    }
+                    reportBoxCheckUnavailable();
+                    return;
+                }
+            }
+        }
         try {
             let nextAtchFileSn = clearedExisting ? undefined : values.atchFileSn;
             if (canUploadAttachments && pendingFiles.length > 0) {
@@ -205,9 +460,16 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                 } else {
                     try {
                         const uploaded = await fileService.uploadFiles(pendingFiles);
+                        if (!mountedRef.current
+                                || (form.getValues('deptTaskBoxSn') ?? undefined) !== (values.deptTaskBoxSn ?? undefined)) {
+                            return;
+                        }
                         setUploadedSnCache({ forSn: existingAtchFileSn, key, atchFileSn: uploaded });
                         nextAtchFileSn = uploaded;
                     } catch (uploadError) {
+                        if (!mountedRef.current) {
+                            return;
+                        }
                         const msg = extractErrorMessage(uploadError, '첨부파일을 올리지 못했습니다.');
                         if (typeof toastApi.error === 'function') {
                             toastApi.error(msg);
@@ -218,9 +480,15 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                     }
                 }
             }
-            const payload = nextAtchFileSn === values.atchFileSn
-                ? values
-                : { ...values, atchFileSn: nextAtchFileSn };
+            if (!mountedRef.current
+                    || (form.getValues('deptTaskBoxSn') ?? undefined) !== (values.deptTaskBoxSn ?? undefined)) {
+                return;
+            }
+            const payload: DeptJobFormValues = {
+                ...values,
+                deptTaskBoxSn: values.deptTaskBoxSn ?? undefined,
+                atchFileSn: nextAtchFileSn,
+            };
             await onSubmit(payload);
         } catch (error) {
             if (!form.applyServerErrors(error)) throw error;
@@ -229,7 +497,13 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
 
     return (
         <Form {...form}>
-            <form noValidate onSubmit={form.handleSubmit(handleSubmit)} className="space-y-6 pt-2 text-left">
+            <form
+                noValidate
+                onSubmit={(event) => {
+                    void form.handleSubmit(handleSubmit)(event);
+                }}
+                className="space-y-6 pt-2 text-left"
+            >
                 <FormErrorSummary
                     labels={{
                         deptTaskNm: '업무명',
@@ -302,30 +576,189 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                 <FormField
                     control={form.control}
                     name="deptTaskBoxSn"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormLabel className="text-xs font-bold text-foreground uppercase tracking-tight ml-1">업무함</FormLabel>
-                            <Select
-                                value={field.value ? String(field.value) : NO_BOX}
-                                onValueChange={(v) => field.onChange(v === NO_BOX ? undefined : Number(v))}
-                            >
-                                <FormControl>
-                                    <SelectTrigger className="rounded-lg font-bold">
-                                        <SelectValue placeholder="업무함 선택" />
-                                    </SelectTrigger>
-                                </FormControl>
-                                <SelectContent className="rounded-lg">
-                                    <SelectItem value={NO_BOX} className="font-bold py-3">지정 안 함</SelectItem>
-                                    {boxes.map((box) => (
-                                        <SelectItem key={box.deptTaskBoxSn} value={String(box.deptTaskBoxSn)} className="font-bold py-3">
-                                            {box.deptTaskBoxNm ?? box.deptTaskBoxSn}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <FormMessage className="text-xs font-bold text-destructive-emphasis mt-1 ml-1" />
-                        </FormItem>
-                    )}
+                    render={({ field }) => {
+                        const displayBoxValue = field.value;
+                        const currentBoxInList = displayBoxValue != null && boxes.some((box) => box.deptTaskBoxSn === displayBoxValue);
+                        const initialBoxSn = isEdit && typeof initialData?.deptTaskBoxSn === 'number'
+                            ? initialData.deptTaskBoxSn
+                            : null;
+                        const initialBoxInList = initialBoxSn != null && boxes.some((box) => box.deptTaskBoxSn === initialBoxSn);
+                        const initialBoxLabel = initialBoxSn != null
+                            ? (initialData?.deptTaskBoxNm || `현재 지정 업무함 (#${initialBoxSn})`)
+                            : null;
+                        const preservedBoxLabel = displayBoxValue == null ? null : (
+                            selectedBoxDisplayMeta
+                                ? formatBoxLabel(selectedBoxDisplayMeta)
+                                : initialData?.deptTaskBoxSn === displayBoxValue
+                                    ? (initialData.deptTaskBoxNm || `현재 지정 업무함 (#${displayBoxValue})`)
+                                    : `업무함 (#${displayBoxValue})`
+                        );
+                        return (
+                            <FormItem>
+                                <FormLabel className="text-xs font-bold text-foreground uppercase tracking-tight ml-1">업무함</FormLabel>
+                                {showBoxSearch && (
+                                    <Input
+                                        value={boxSearch}
+                                        disabled={isSavePending}
+                                        onChange={(event) => setBoxSearch(event.target.value)}
+                                        onKeyDown={(event) => {
+                                            if (event.key === 'Enter') {
+                                                event.preventDefault();
+                                            }
+                                        }}
+                                        aria-label="업무함 검색"
+                                        placeholder="업무함 이름으로 검색"
+                                        autoComplete="off"
+                                        className="rounded-lg text-sm font-bold tracking-tight mb-2"
+                                    />
+                                )}
+                                <Select
+                                    disabled={isSavePending}
+                                    value={displayBoxValue != null ? String(displayBoxValue) : NO_BOX}
+                                    onValueChange={(v) => {
+                                        if (v === NO_BOX) {
+                                            setSelectedBoxLabelCache(null);
+                                            form.clearErrors('deptTaskBoxSn');
+                                            field.onChange(null);
+                                            return;
+                                        }
+                                        const nextSn = Number(v);
+                                        const matched = boxes.find((box) => box.deptTaskBoxSn === nextSn);
+                                        setSelectedBoxLabelCache(matched ? { boxSn: nextSn, box: matched } : null);
+                                        form.clearErrors('deptTaskBoxSn');
+                                        field.onChange(nextSn);
+                                    }}
+                                >
+                                    <FormControl>
+                                        <SelectTrigger className="rounded-lg font-bold">
+                                            <SelectValue placeholder="업무함 선택" />
+                                        </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent className="rounded-lg">
+                                        <SelectItem value={NO_BOX} className="font-bold py-3">지정 안 함</SelectItem>
+                                        {initialBoxSn != null && !initialBoxInList && initialBoxLabel && (
+                                            <SelectItem value={String(initialBoxSn)} className="font-bold py-3">
+                                                {initialBoxLabel}
+                                            </SelectItem>
+                                        )}
+                                        {displayBoxValue != null && displayBoxValue !== initialBoxSn && !currentBoxInList && preservedBoxLabel && (
+                                            <SelectItem value={String(displayBoxValue)} className="font-bold py-3">
+                                                {preservedBoxLabel}
+                                            </SelectItem>
+                                        )}
+                                        {boxes.map((box) => {
+                                            const resolvedBox = verifiedBoxMeta?.deptTaskBoxSn === box.deptTaskBoxSn
+                                                ? verifiedBoxMeta
+                                                : box;
+                                            return (
+                                                <SelectItem key={box.deptTaskBoxSn} value={String(box.deptTaskBoxSn)} className="font-bold py-3">
+                                                    {formatBoxLabel(resolvedBox)}
+                                                </SelectItem>
+                                            );
+                                        })}
+                                    </SelectContent>
+                                </Select>
+                                {isMountRevalidating && (
+                                    <p role="status" className="text-xs text-muted-foreground mt-1">
+                                        업무함 목록을 확인하는 중입니다…
+                                    </p>
+                                )}
+                                {canReadBoxes && isBoxListError && (
+                                    <div role="alert" className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs">
+                                        <span>업무함 목록을 불러오지 못했습니다.</span>
+                                        <Button type="button" variant="outline" size="sm" disabled={isSavePending} onClick={() => void refetchBoxList()}>
+                                            다시 시도
+                                        </Button>
+                                    </div>
+                                )}
+                                {boxesConfirmed && boxQuery.page > 1 && boxes.length === 0 && (
+                                    <div role="status" className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
+                                        <span>현재 페이지에 표시할 업무함이 없습니다.</span>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={isSavePending}
+                                            onClick={() => setBoxQuery((prev) => ({ ...prev, page: 1 }))}
+                                        >
+                                            1페이지로 이동
+                                        </Button>
+                                    </div>
+                                )}
+                                {showBoxPagination && (
+                                    <div className="mt-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={isSavePending || isBoxListFetching || boxQuery.page <= 1}
+                                            onClick={() => setBoxQuery((prev) => ({ ...prev, page: Math.max(1, prev.page - 1) }))}
+                                        >
+                                            이전
+                                        </Button>
+                                        <span>{boxQuery.page} / {totalBoxPages}</span>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={isSavePending || isBoxListFetching || boxQuery.page >= totalBoxPages}
+                                            onClick={() => setBoxQuery((prev) => ({ ...prev, page: prev.page + 1 }))}
+                                        >
+                                            다음
+                                        </Button>
+                                    </div>
+                                )}
+                                {isSelectedBoxRejected && (
+                                    <div role="alert" className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs">
+                                        <span>선택한 업무함을 지정할 수 없습니다. 소속 부서의 업무함을 다시 선택하거나 지정 안 함으로 변경하세요.</span>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={isSavePending}
+                                            onClick={() => {
+                                                setSelectedBoxLabelCache(null);
+                                                form.clearErrors('deptTaskBoxSn');
+                                                form.setValue('deptTaskBoxSn', null, { shouldDirty: true, shouldValidate: true });
+                                                if (typeof queryClient?.invalidateQueries === 'function') {
+                                                    void queryClient.invalidateQueries({ queryKey: deptJobKeys.boxesAssignableRoot });
+                                                }
+                                            }}
+                                        >
+                                            지정 안 함으로 변경
+                                        </Button>
+                                    </div>
+                                )}
+                                {isSelectedBoxPending && (
+                                    <div role="status" className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
+                                        <span>선택한 업무함의 권한을 확인하지 못했습니다.</span>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={isSavePending || isSelectedBoxChecking}
+                                            onClick={() => {
+                                                form.clearErrors('deptTaskBoxSn');
+                                                void refetchSelectedBoxCheck();
+                                            }}
+                                        >
+                                            {isSelectedBoxChecking ? '확인 중…' : '다시 확인'}
+                                        </Button>
+                                    </div>
+                                )}
+                                <FormDescription>
+                                    {!canReadBoxes
+                                        ? (isEdit
+                                            ? '업무함 조회 권한이 없어 기존 업무함 유지 또는 미지정만 선택할 수 있습니다.'
+                                            : '업무함 조회 권한이 없어 미지정으로만 등록할 수 있습니다.')
+                                        : (isDeptJobAdmin
+                                            ? '전체 부서의 업무함을 지정할 수 있습니다.'
+                                            : '소속 부서의 업무함만 지정할 수 있습니다. 미지정으로도 등록할 수 있습니다.')}
+                                </FormDescription>
+                                <FormMessage className="text-xs font-bold text-destructive-emphasis mt-1 ml-1" />
+                            </FormItem>
+                        );
+                    }}
                 />
 
                 {/*

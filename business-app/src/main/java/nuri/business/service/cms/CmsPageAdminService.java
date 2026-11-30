@@ -115,7 +115,7 @@ public class CmsPageAdminService {
     @Transactional
     public CmsPageDetailDto saveDraft(Long contsSn, CmsPageDraftRequest request) {
         SecurityUtil.assertPermission("CMS_UPDATE");
-        CmsContent content = find(contsSn);
+        CmsContent content = findForUpdate(contsSn);
         EntityVersions.assertCurrent(request.getVersion(), content.getVersion());
         if (content.isArchived()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "보관한 페이지는 고칠 수 없습니다. 보관을 먼저 해제해 주세요");
@@ -130,11 +130,11 @@ public class CmsPageAdminService {
             }
         }
         CmsDocumentValidator.Normalized document = validator.normalize(request.getDocument(), Mode.DRAFT);
-        contentFileService.claim(contsSn, document);
+        // 경로(slug) 고유 제약을 첨부(FileMaster) 잠금보다 먼저 flush해 createPage와 잠금 순서를 맞춘다.
         content.updateDraft(path, request.getContsTtl().strip(), blankToNull(request.getContsExpln()), document.json());
         contentRepository.flush();
-        // 초안에서 뺀 첨부는 어느 게시본도 쓰지 않으면 귀속을 푼다(ADR-0042 — 미사용 업로드 정리).
-        contentFileService.releaseUnused(contsSn, document.attachments());
+        // 초안에서 새로 붙이는 첨부를 귀속시키고 어느 게시본도 쓰지 않는 미사용 첨부를 한 번의 후보 조회로 해제한다(ADR-0042).
+        contentFileService.syncDraftAttachments(contsSn, document);
         return detail(content);
     }
 

@@ -36,6 +36,7 @@ class DeptJobUserService extends ApiService {
       size?: number; 
       searchWrd?: string;
       deptId?: string;
+      assignableOnly?: boolean;
     }, 
     config?: AxiosRequestConfig
   ): Promise<PageResponse<DeptJobBxVO>> {
@@ -45,6 +46,7 @@ class DeptJobUserService extends ApiService {
         ...(params.size !== undefined ? { size: params.size } : {}),
         ...(params.searchWrd !== undefined ? { searchWrd: params.searchWrd } : {}),
         ...(params.deptId !== undefined ? { deptId: params.deptId } : {}),
+        ...(params.assignableOnly !== undefined ? { assignableOnly: params.assignableOnly } : {}),
       },
       config,
     }) as Promise<PageResponse<DeptJobBxVO>>;
@@ -53,10 +55,15 @@ class DeptJobUserService extends ApiService {
   /**
    * 부서 업무함 상세 조회
    */
-  async getDeptJobBox(deptTaskBoxSn: number, config?: AxiosRequestConfig): Promise<DeptJobBxVO> {
+  async getDeptJobBox(
+    deptTaskBoxSn: number,
+    config?: AxiosRequestConfig & { assignableOnly?: boolean },
+  ): Promise<DeptJobBxVO> {
+    const { assignableOnly, ...axiosConfig } = config ?? {};
     return this.executeGenerated(getDeptJobBoxOperation, {
       path: { deptTaskBoxSn },
-      config,
+      ...(assignableOnly !== undefined ? { query: { assignableOnly } } : {}),
+      config: Object.keys(axiosConfig).length > 0 ? axiosConfig : undefined,
     }) as Promise<DeptJobBxVO>;
   }
 

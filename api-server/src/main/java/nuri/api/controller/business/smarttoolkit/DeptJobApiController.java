@@ -33,12 +33,14 @@ public class DeptJobApiController {
     private final DeptJobBoxService egovDeptJobBoxService;
     private final DeptJobService deptJobService;
 
-    @Operation(summary = "부서 업무함 목록 조회", description = "부서 업무함 목록을 페이징하여 조회합니다.")
+    @Operation(summary = "부서 업무함 목록 조회",
+            description = "부서 업무함 목록을 페이징하여 조회합니다. 일반 사용자는 본인 소속 부서의 업무함만 조회되며, assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)만 반환합니다.")
     @GetMapping("/boxes")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobBoxList')")
     public ResponseEntity<ApiResponse<PageResponse<DeptJobBoxDto>>> getDeptJobBoxList(
             @RequestParam(defaultValue = "") String searchWrd,
             @RequestParam(defaultValue = "") String deptId,
+            @RequestParam(defaultValue = "false") boolean assignableOnly,
             @org.springframework.data.web.PageableDefault(size = 10) @nuri.api.support.UnsortedPageable
             org.springframework.data.domain.Pageable requestedPage) {
 
@@ -46,19 +48,22 @@ public class DeptJobApiController {
         Page<DeptJobBoxDto> pageResult;
 
         if (deptId != null && !deptId.isEmpty()) {
-            pageResult = egovDeptJobBoxService.getDeptJobBoxListByDept(deptId, pageable);
+            pageResult = egovDeptJobBoxService.getDeptJobBoxListByDept(deptId, assignableOnly, pageable);
         } else {
-            pageResult = egovDeptJobBoxService.getDeptJobBoxList(searchWrd, pageable);
+            pageResult = egovDeptJobBoxService.getDeptJobBoxList(searchWrd, assignableOnly, pageable);
         }
 
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(pageResult)));
     }
 
-    @Operation(summary = "부서 업무함 상세 조회", description = "특정 부서 업무함의 상세 정보를 조회합니다.")
+    @Operation(summary = "부서 업무함 상세 조회",
+            description = "특정 부서 업무함의 상세 정보를 조회합니다. assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)로 제한합니다.")
     @GetMapping("/boxes/{deptTaskBoxSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.DeptJobApiController#getDeptJobBox')")
-    public ResponseEntity<ApiResponse<DeptJobBoxDto>> getDeptJobBox(@PathVariable Long deptTaskBoxSn) {
-        DeptJobBoxDto dto = egovDeptJobBoxService.getDeptJobBox(deptTaskBoxSn);
+    public ResponseEntity<ApiResponse<DeptJobBoxDto>> getDeptJobBox(
+            @PathVariable Long deptTaskBoxSn,
+            @RequestParam(defaultValue = "false") boolean assignableOnly) {
+        DeptJobBoxDto dto = egovDeptJobBoxService.getDeptJobBox(deptTaskBoxSn, assignableOnly);
         return ResponseEntity.ok(ApiResponse.success(dto));
     }
 

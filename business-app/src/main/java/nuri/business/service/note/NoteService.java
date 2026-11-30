@@ -180,26 +180,26 @@ public class NoteService {
         if (dto.getRcverId() == null || dto.getRcverId().isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
         }
-        List<String> receiverIds = java.util.Arrays.stream(dto.getRcverId().split(","))
+        List<String> rawReceiverIds = java.util.Arrays.stream(dto.getRcverId().split(","))
                 .map(String::trim)
                 .filter(id -> !id.isEmpty())
                 .toList();
-        if (receiverIds.isEmpty()) {
+        if (rawReceiverIds.isEmpty()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
         }
-        // [2026-10-27] 화면(note-form-validation.ts)과 같은 경계를 서버도 지킨다 — 화면을 거치지 않은 요청이 수만 명을 실으면
-        //   아래 IN 조회가 바인드 수 한도를 넘어 500 이 됐다. 개별 ID 는 tb_note_rcptn.rcvr_id varchar(20) 이다.
-        if (receiverIds.size() > MAX_RECEIVERS) {
+        // 화면(note-form-validation.ts)과 같은 원시 토큰 수 상한을 중복 제거 전에 검사해 반복 ID 도배 요청을 차단한다.
+        if (rawReceiverIds.size() > MAX_RECEIVERS) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "수신자는 최대 " + MAX_RECEIVERS + "명까지 지정할 수 있습니다.");
         }
+        // 입력 순서를 보존한 채 중복 수신자를 제거해 수신행·알림 중복 발송을 막는다.
+        List<String> receiverIds = rawReceiverIds.stream().distinct().toList();
         if (receiverIds.stream().anyMatch(id -> id.length() > MAX_RECEIVER_ID_LENGTH)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "수신자 식별자가 올바르지 않습니다 (개별 최대 " + MAX_RECEIVER_ID_LENGTH + "자).");
         }
         // 피커를 우회한 요청도 저장 전에 모든 수신자의 현재 사용 중 상태를 확인한다.
-        // 조회만 중복을 제거하고, 기존 수신행·알림의 순서와 중복 의미는 유지한다.
-        List<User> receivers = userRepository.findByEsntlIdIn(receiverIds.stream().distinct().toList());
+        List<User> receivers = userRepository.findByEsntlIdIn(receiverIds);
         java.util.Set<String> activeReceiverIds = receivers.stream()
                 .filter(user -> "P".equals(user.getUserSttsCd()))
                 .map(User::getEsntlId)
@@ -269,6 +269,8 @@ public class NoteService {
         }
         String title = org.springframework.util.StringUtils.hasText(subject) ? subject : "(제목 없음)";
         java.util.UUID eventId = java.util.UUID.randomUUID();
+        // 알림 저장은 같은 트랜잭션에서 tb_user_noti.rcvr_id FK 로 사용자 행을 참조한다.
+        // 일괄 사용자 삭제(UserService#cleanupDependentsAndDelete)와 같은 esntlId 오름차순으로 발행해 교착을 막는다.
         for (String receiverId : receiverIds.stream().sorted().toList()) {
             eventPublisher.publishEvent(new nuri.foundation.core.event.NotificationRequestedEvent(
                     eventId, receiverId, "새 쪽지", title, "/note"));

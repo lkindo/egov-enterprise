@@ -73,6 +73,11 @@ interface DeptJobBoxManageDialogProps {
  * 실패 메시지를 그대로 드러낸다(고아 업무를 만들지 않는 서버 규칙을 화면이 우회하지 않는다).
  */
 export function DeptJobBoxManageDialog({ isOpen, onClose }: DeptJobBoxManageDialogProps) {
+  if (!isOpen) return null;
+  return <DeptJobBoxManageDialogContent onClose={onClose} />;
+}
+
+function DeptJobBoxManageDialogContent({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
   const canCreate = canPermission(user, 'DEPT_BOX_CREATE');
   const canUpdate = canPermission(user, 'DEPT_BOX_UPDATE');
@@ -89,10 +94,26 @@ export function DeptJobBoxManageDialog({ isOpen, onClose }: DeptJobBoxManageDial
 
   const form = useAppForm(deptJobBoxSchema, { defaultValues: EMPTY_FORM });
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isFetching, isError, isFetchedAfterMount, refetch } = useQuery({
     queryKey: deptJobKeys.boxesManage(page),
-    queryFn: () => deptJobUserService.getDeptJobBoxes({ page, size: PAGE_SIZE }),
-    enabled: isOpen,
+    queryFn: async ({ signal }) => {
+      const res = await deptJobUserService.getDeptJobBoxes(
+        { page, size: PAGE_SIZE },
+        { signal, suppressErrorToast: true },
+      );
+      const totalItems = res?.total ?? 0;
+      const lastPage = res?.totalPage && res.totalPage > 0
+        ? res.totalPage
+        : Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+      if (!signal.aborted && page > 1 && (res?.list?.length ?? 0) === 0 && totalItems > 0 && lastPage < page) {
+        setPage(lastPage);
+      }
+      return res;
+    },
+    staleTime: 0,
+    refetchOnMount: 'always',
+    placeholderData: undefined,
+    throwOnError: false,
   });
   const {
     data: departments,
@@ -103,7 +124,7 @@ export function DeptJobBoxManageDialog({ isOpen, onClose }: DeptJobBoxManageDial
   } = useQuery({
     queryKey: ['dept-tree', 'box-manage'],
     queryFn: () => deptAdminService.getDeptTree(),
-    enabled: isOpen && canReadDepartments && (canCreate || canUpdate),
+    enabled: canReadDepartments && (canCreate || canUpdate),
     staleTime: 5 * 60 * 1000,
     retry: false,
     throwOnError: false,
@@ -111,8 +132,10 @@ export function DeptJobBoxManageDialog({ isOpen, onClose }: DeptJobBoxManageDial
 
   const departmentsUnavailable = canReadDepartments && (departmentsPending || departmentsError);
 
-  const boxes = data?.list ?? [];
-  const total = data?.total ?? 0;
+  const isScopePending = isLoading || (isFetchedAfterMount === false && isFetching);
+  const boxesConfirmed = isFetchedAfterMount !== false && !isError;
+  const boxes = boxesConfirmed ? (data?.list ?? []) : [];
+  const total = boxesConfirmed ? (data?.total ?? 0) : 0;
 
   const invalidate = () => {
     // 업무 등록 폼의 선택지(['dept-job-boxes'])와 워크허브 업무 목록의 업무함 이름(['work-jobs'])을 함께 갱신한다.
@@ -183,6 +206,9 @@ export function DeptJobBoxManageDialog({ isOpen, onClose }: DeptJobBoxManageDial
         await deptJobUserService.deleteDeptJobBox(box.deptTaskBoxSn);
         toast('업무함을 삭제했습니다.', 'success');
         if (editing?.deptTaskBoxSn === box.deptTaskBoxSn) startCreate();
+        if (page > 1 && boxes.length <= 1) {
+          setPage((prev) => Math.max(1, prev - 1));
+        }
         invalidate();
       } catch (error) {
         toast(extractErrorMessage(error, '업무함 삭제에 실패했습니다.'), 'error');
@@ -200,7 +226,7 @@ export function DeptJobBoxManageDialog({ isOpen, onClose }: DeptJobBoxManageDial
 
   return (
     <StandardModal
-      isOpen={isOpen}
+      isOpen
       onClose={handleClose}
       title="업무함 관리"
       footer={
@@ -220,7 +246,7 @@ export function DeptJobBoxManageDialog({ isOpen, onClose }: DeptJobBoxManageDial
         <section aria-labelledby="dept-job-box-list-heading" className="space-y-2">
           <div className="flex items-center justify-between">
             <h3 id="dept-job-box-list-heading" className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
-              등록된 업무함 <span className="tabular-nums">{total}</span>개
+              등록된 업무함 {!isScopePending && <span className="tabular-nums">{total}</span>}{!isScopePending ? '개' : ''}
             </h3>
             {editingLabel && <span className="text-xs font-bold text-primary">{editingLabel}</span>}
           </div>
@@ -229,11 +255,13 @@ export function DeptJobBoxManageDialog({ isOpen, onClose }: DeptJobBoxManageDial
               <span>업무함 목록을 불러오지 못했습니다.</span>
               <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>다시 시도</Button>
             </div>
-          ) : isLoading ? (
+          ) : isScopePending ? (
             <p className="text-xs text-muted-foreground">불러오는 중…</p>
           ) : boxes.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-              등록된 업무함이 없습니다. 아래에서 첫 업무함을 등록하세요.
+              {canCreate
+                ? '등록된 업무함이 없습니다. 아래에서 첫 업무함을 등록하세요.'
+                : '조회 가능한 업무함이 없습니다.'}
             </p>
           ) : (
             <ul className="divide-y divide-border rounded-lg border border-border" aria-label="업무함 목록">
@@ -273,7 +301,7 @@ export function DeptJobBoxManageDialog({ isOpen, onClose }: DeptJobBoxManageDial
               })}
             </ul>
           )}
-          <PagePagination page={page} total={total} size={PAGE_SIZE} onPageChange={setPage} />
+          {boxesConfirmed && <PagePagination page={page} total={total} size={PAGE_SIZE} onPageChange={setPage} />}
         </section>
 
         {(editing ? canUpdate : canCreate) && <Form {...form}>

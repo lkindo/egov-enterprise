@@ -128,6 +128,35 @@ class AttachmentAssignmentPolicyTest {
     }
 
     @Test
+    @DisplayName("잠금 후 재검증은 findByIdForUpdate 로 존재·원 업로더를 확인하고 null·미존재·타인을 거부한다")
+    void assertLockedAssignableUsesPessimisticMasterRow() {
+        AttachmentAssignmentPolicy policy = policy(AttachmentReferenceResolver.Grants.none());
+
+        assertThatThrownBy(() -> policy.assertLockedAssignable(null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("atchFileSn 은 null 일 수 없습니다");
+
+        authenticate(UPLOADER_LOGIN_ID, "USR_0000000000000001", "ROLE_USER");
+        when(fileMasterRepository.findByIdForUpdate(ATCH_FILE_SN)).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> policy.assertLockedAssignable(ATCH_FILE_SN))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
+
+        when(fileMasterRepository.findByIdForUpdate(ATCH_FILE_SN))
+                .thenReturn(Optional.of(masterOwnedBy(UPLOADER_LOGIN_ID)));
+        assertThatCode(() -> policy.assertLockedAssignable(ATCH_FILE_SN))
+                .doesNotThrowAnyException();
+        verify(fileMasterRepository, never()).findById(ATCH_FILE_SN);
+
+        authenticate(OTHER_LOGIN_ID, OTHER_ESNTL_ID, "ROLE_USER");
+        assertThatThrownBy(() -> policy.assertLockedAssignable(ATCH_FILE_SN))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(CommonErrorCode.ACCESS_DENIED);
+    }
+
+    @Test
     @DisplayName("물리 삭제 뒤 첨부 수거 요청은 FileService.discardUnreferencedAttachment 로 위임하고 null·미주입은 안전하게 무시한다")
     void releaseIfUnreferencedDelegatesWhenPresentAndIgnoresNullOrMissingService() {
         FileService fileService = mock(FileService.class);
@@ -146,6 +175,32 @@ class AttachmentAssignmentPolicyTest {
 
         verify(fileService).discardUnreferencedAttachment(101L);
         verify(fileService).discardUnreferencedAttachment(202L);
+    }
+
+    @Test
+    @DisplayName("해제 예정 첨부 잠금은 null 을 무시하고 존재하는 FileMaster 만 비관적 잠금으로 조회한다")
+    void lockForReleaseLocksMasterOnlyWhenPresent() {
+        AttachmentAssignmentPolicy policy = policy(AttachmentReferenceResolver.Grants.none());
+
+        policy.lockForRelease(null);
+        verify(fileMasterRepository, never()).findByIdForUpdate(null);
+
+        policy.lockForRelease(ATCH_FILE_SN);
+        verify(fileMasterRepository).findByIdForUpdate(ATCH_FILE_SN);
+    }
+
+    @Test
+    @DisplayName("다건 첨부 마스터 잠금은 null·중복을 걸러내고 식별자 오름차순으로 비관적 잠금을 건다")
+    void lockMastersInOrderSortsDistinctNonNullIds() {
+        AttachmentAssignmentPolicy policy = policy(AttachmentReferenceResolver.Grants.none());
+
+        policy.lockMastersInOrder(303L, null, 101L, 303L, 202L);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(fileMasterRepository);
+        order.verify(fileMasterRepository).findByIdForUpdate(101L);
+        order.verify(fileMasterRepository).findByIdForUpdate(202L);
+        order.verify(fileMasterRepository).findByIdForUpdate(303L);
+        order.verifyNoMoreInteractions();
     }
 
     @Test

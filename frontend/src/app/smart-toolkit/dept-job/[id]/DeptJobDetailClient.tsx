@@ -84,11 +84,15 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
     // 라우터 이탈용 가드(다른 화면으로 나갈 때).
     useUnsavedChanges(() => ({
         dirty: isEditing && editState.dirty && !completedRef.current,
-        pending: activeAction !== null && !completedRef.current,
+        pending: (activeAction !== null || (isEditing && editState.pending)) && !completedRef.current,
     }));
     // 같은 화면에 머문 채 편집만 끄는 '취소'는 라우터 전이가 아니라 가드가 보지 못한다 —
     // 같은 문구의 확인을 직접 건다.
-    const requestExitEdit = useDirtyCloseGuard(isEditing && editState.dirty, exitEdit);
+    const confirmExitEdit = useDirtyCloseGuard(isEditing && editState.dirty, exitEdit);
+    const requestExitEdit = React.useCallback(() => {
+        if (isEditing && editState.pending) return;
+        confirmExitEdit();
+    }, [isEditing, editState.pending, confirmExitEdit]);
 
     const { data: job, isLoading, isError } = useQuery({
         queryKey: ['dept-job', deptTaskSn],

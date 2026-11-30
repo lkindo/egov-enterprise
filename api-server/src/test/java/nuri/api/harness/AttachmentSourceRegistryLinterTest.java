@@ -71,6 +71,9 @@ class AttachmentSourceRegistryLinterTest {
             "(?<![\\w$.])(?:createFileGroup|appendToFileGroup|storeFileDetails)\\s*\\(");
     private static final Set<String> UPLOAD_ENTRY_POINTS =
             Set.of("uploadFiles", "updateFiles", "uploadBoardFiles", "updateBoardFiles");
+    private static final Set<String> CMS_RELEASE_ENTRY_POINTS = Set.of(
+            "business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#releaseUnused",
+            "business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#syncDraftAttachments");
     private static final Pattern ATTACHMENT_IDENTIFIER = Pattern.compile("\\batchFileSn\\b");
     private static final Pattern ASSIGNMENT_MUTATION = Pattern.compile(
             "\\.(?:save|saveAll|saveAndFlush|persist|merge|update|updateAll|setAtchFileSn)\\s*\\(");
@@ -91,13 +94,17 @@ class AttachmentSourceRegistryLinterTest {
      * 업로드 진입점은 지정한 단일 helper 호출만 허용하며, 그 helper도 독립 수집해 실제 가드를 검사한다.
      */
     private static final Map<String, AttachmentMethodRule> ATTACHMENT_METHOD_RULES = Map.ofEntries(
-            entry("business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#claim",
+            entry("business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#claimAttachments",
                     guarded("attachmentAssignmentPolicy.assertAssignable(atchFileSn)", "contentFileRepository.save(")),
             // [ADR-0042] 귀속 해제 — 페이지 귀속 행만 지우고 파일 삭제는 파일 서비스의 '남은 참조 없음' 판정에 맡긴다.
             //   파일 표를 직접 지우지 않는다. 미사용 해제는 그 해제 하나에만 위임한다.
+            entry("business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#findUnused",
+                    readOnly()),
             entry("business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#release",
                     delegate("fileService.discardUnreferencedAttachment(", "fileDetailRepository.", "fileMasterRepository.")),
             entry("business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#releaseUnused",
+                    delegate("release(unused)", "contentFileRepository.delete", "fileService.")),
+            entry("business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#syncDraftAttachments",
                     delegate("release(unused)", "contentFileRepository.delete", "fileService.")),
             entry("business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java#createDeptJob",
                     guarded("assertAttachmentIsAssignable(dto.getAtchFileSn())", "deptJobRepository.save(")),
@@ -375,6 +382,63 @@ class AttachmentSourceRegistryLinterTest {
             mutated.put(dtoPath, original.replace("toDto() {", "toDto() { repository.save(entity);"));
             assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
                     value.contains(dtoPath + "#toDto") && value.contains("금지된 쓰기/재사용 토큰")));
+        }
+        String cmsPath = "business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java";
+        if (sources.containsKey(cmsPath)) {
+            String original = sources.get(cmsPath);
+            String guard = "attachmentAssignmentPolicy.assertAssignable(atchFileSn);";
+            String save = "contentFileRepository.save(";
+            assertTrue(original.contains(guard));
+            assertTrue(original.contains(save));
+            for (Map.Entry<String, String> mutation : Map.of(
+                    "가드 토큰 소실", original.replace(guard, ""),
+                    "저장보다 뒤", original.replace(guard, "").replace(save, save + " " + guard)).entrySet()) {
+                Map<String, String> mutated = new LinkedHashMap<>(sources);
+                mutated.put(cmsPath, mutation.getValue());
+                assertTrue(attachmentMethodViolations(mutated, rules).stream().anyMatch(value ->
+                        value.contains(cmsPath + "#claimAttachments") && value.contains(mutation.getKey())));
+            }
+            Map<String, String> readOnlyMutated = new LinkedHashMap<>(sources);
+            readOnlyMutated.put(cmsPath, original.replace(
+                    "return contentFileRepository.findByContsSn(contsSn).stream()",
+                    "contentFileRepository.save(null); return contentFileRepository.findByContsSn(contsSn).stream()"));
+            assertTrue(attachmentMethodViolations(readOnlyMutated, rules).stream().anyMatch(value ->
+                    value.contains(cmsPath + "#findUnused") && value.contains("금지된 쓰기/재사용 토큰")));
+
+            String releaseUnusedDirectDelete = original.replaceAll(
+                    "findUnused\\(contsSn, keep\\);\\s*release\\(unused\\);",
+                    "findUnused(contsSn, keep); contentFileRepository.deleteAll(unused);");
+            assertTrue(!releaseUnusedDirectDelete.equals(original));
+            Map<String, String> releaseUnusedDirectDeleteMap = new LinkedHashMap<>(sources);
+            releaseUnusedDirectDeleteMap.put(cmsPath, releaseUnusedDirectDelete);
+            List<String> releaseUnusedDirectDeleteViolations =
+                    attachmentMethodViolations(releaseUnusedDirectDeleteMap, rules);
+            assertTrue(releaseUnusedDirectDeleteViolations.stream().anyMatch(value ->
+                    value.contains(cmsPath + "#releaseUnused") && value.contains("가드 토큰 소실")));
+            assertTrue(releaseUnusedDirectDeleteViolations.stream().anyMatch(value ->
+                    value.contains(cmsPath + "#releaseUnused") && value.contains("금지된 쓰기/재사용 토큰")));
+
+            String releaseUnusedMissingDelegate = original.replaceAll(
+                    "findUnused\\(contsSn, keep\\);\\s*release\\(unused\\);",
+                    "findUnused(contsSn, keep);");
+            assertTrue(!releaseUnusedMissingDelegate.equals(original));
+            Map<String, String> releaseUnusedMissingDelegateMap = new LinkedHashMap<>(sources);
+            releaseUnusedMissingDelegateMap.put(cmsPath, releaseUnusedMissingDelegate);
+            assertTrue(attachmentMethodViolations(releaseUnusedMissingDelegateMap, rules).stream().anyMatch(value ->
+                    value.contains(cmsPath + "#releaseUnused") && value.contains("가드 토큰 소실")));
+
+            String syncDraftDirectDelete = original.replaceAll(
+                    "claimAttachments\\(contsSn, document, keptAttachments, unused\\);\\s*release\\(unused\\);",
+                    "claimAttachments(contsSn, document, keptAttachments, unused); contentFileRepository.deleteAll(unused);");
+            assertTrue(!syncDraftDirectDelete.equals(original));
+            Map<String, String> syncDraftDirectDeleteMap = new LinkedHashMap<>(sources);
+            syncDraftDirectDeleteMap.put(cmsPath, syncDraftDirectDelete);
+            List<String> syncDraftDirectDeleteViolations =
+                    attachmentMethodViolations(syncDraftDirectDeleteMap, rules);
+            assertTrue(syncDraftDirectDeleteViolations.stream().anyMatch(value ->
+                    value.contains(cmsPath + "#syncDraftAttachments") && value.contains("가드 토큰 소실")));
+            assertTrue(syncDraftDirectDeleteViolations.stream().anyMatch(value ->
+                    value.contains(cmsPath + "#syncDraftAttachments") && value.contains("금지된 쓰기/재사용 토큰")));
         }
     }
 
@@ -800,7 +864,9 @@ class AttachmentSourceRegistryLinterTest {
             methods.forEach((methodName, body) -> {
                 String key = path + "#" + methodName;
                 methodBodies.put(key, body);
-                if (containsAttachmentCarrier(body) || UPLOAD_ENTRY_POINTS.contains(methodName)) {
+                if (containsAttachmentCarrier(body)
+                        || UPLOAD_ENTRY_POINTS.contains(methodName)
+                        || CMS_RELEASE_ENTRY_POINTS.contains(key)) {
                     discovered.add(key);
                 }
             });

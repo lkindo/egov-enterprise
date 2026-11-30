@@ -237,8 +237,9 @@ public class DeptJobService extends BaseAbstractService {
         if (picId.equals(deptJob.getPicId())) {
             return;
         }
-        assertActiveAssignee(picId);
         String previousPicId = deptJob.getPicId();
+        LockedUsers lockedUsers = lockUsersInOrder(previousPicId, picId);
+        assertActiveAssignee(picId, lockedUsers);
         deptJob.reassign(picId);
         String actor = SecurityUtil.getCurrentEsntlId().orElse(null);
         notifyAssignee(picId, actor, deptJob);
@@ -280,12 +281,32 @@ public class DeptJobService extends BaseAbstractService {
                 .filter(ognzId -> !ognzId.isBlank());
     }
 
+    private record LockedUsers(
+            java.util.Map<String, java.util.Optional<nuri.business.domain.user.entity.User>> byEsntlId) {
+        static final LockedUsers EMPTY = new LockedUsers(java.util.Map.of());
+    }
+
+    /**
+     * 여러 사용자 행을 잠글 때 일괄 사용자 삭제(UserService#cleanupDependentsAndDelete)와
+     * 같은 esntlId 오름차순으로 확보해 상호 잠금 순환(교착)을 막는다.
+     */
+    private LockedUsers lockUsersInOrder(String... esntlIds) {
+        java.util.List<String> orderedIds = java.util.Arrays.stream(esntlIds)
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .sorted()
+                .toList();
+        java.util.Map<String, java.util.Optional<nuri.business.domain.user.entity.User>> locked = new java.util.HashMap<>();
+        for (String id : orderedIds) {
+            locked.put(id, userRepository.findByEsntlIdForUpdate(id));
+        }
+        return new LockedUsers(locked);
+    }
+
     @Transactional
     public Long createDeptJob(DeptJobDto dto) {
         String creatorEsntlId = currentEsntlIdOrDeny();
         validatePriority(dto.getPrrtyRnk());
-        assertJobBoxExists(dto.getDeptTaskBoxSn());
-        assertAttachmentIsAssignable(dto.getAtchFileSn());
 
         // [담당자 기본값] 등록 폼(DeptJobForm)에는 비동기 검색 담당자 피커가 있고 선택 값이
         //   picId 로 그대로 온다. 다만 담당자는 선택 항목이라 미지정으로 올 수 있으므로,
@@ -294,7 +315,16 @@ public class DeptJobService extends BaseAbstractService {
         String picId = (dto.getPicId() != null && !dto.getPicId().isBlank())
                 ? dto.getPicId()
                 : creatorEsntlId;
-        assertActiveAssignee(picId);
+        // 쓰기 잠금(FileMaster·DeptJobBox·User) 획득 전 저비용 비잠금 선검사로 존재·권한 위반을 먼저 차단한다.
+        precheckJobBoxAssignable(dto.getDeptTaskBoxSn());
+        assertAttachmentIsAssignable(dto.getAtchFileSn());
+        if (dto.getAtchFileSn() != null) {
+            // 첨부 추가·교체와 동일한 FileMaster → DeptJobBox → User → DeptJob 잠금 순서를 지킨다.
+            attachmentAssignmentPolicy.lockMastersInOrder(dto.getAtchFileSn());
+        }
+        LockedUsers lockedUsers = assertJobBoxAssignable(dto.getDeptTaskBoxSn(), picId);
+        assertLockedAttachmentIsAssignable(dto.getAtchFileSn());
+        assertActiveAssignee(picId, lockedUsers);
 
         DeptJob deptJob = DeptJob.builder()
                 .deptTaskBoxSn(dto.getDeptTaskBoxSn())
@@ -321,16 +351,10 @@ public class DeptJobService extends BaseAbstractService {
         //   담당자 재지정(reassignDeptJob)도 버전을 올리므로, 재지정 뒤 옛 화면의 저장은 409 가 된다.
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), deptJob.getVersion());
         validatePriority(dto.getPrrtyRnk());
-        if (!Objects.equals(dto.getDeptTaskBoxSn(), deptJob.getDeptTaskBoxSn())) {
-            assertJobBoxExists(dto.getDeptTaskBoxSn());
-        }
-
         Long previousAtchFileSn = deptJob.getAtchFileSn();
-        if (dto.getAtchFileSn() != null
-                && !Objects.equals(dto.getAtchFileSn(), previousAtchFileSn)) {
-            assertAttachmentIsAssignable(dto.getAtchFileSn());
-        }
-
+        Long nextAtchFileSn = dto.getAtchFileSn();
+        boolean attachmentChanged = !Objects.equals(previousAtchFileSn, nextAtchFileSn);
+        boolean releasingPreviousAttachment = previousAtchFileSn != null && attachmentChanged;
         // [담당자 보존] dto.picId 가 비어 오면 기존 담당자를 유지한다.
         //   update() 는 전달값을 그대로 덮어쓰므로, 담당자 필드를 보내지 않는 폼이 저장을 한 번만 해도
         //   pic_id 가 null 로 지워진다. 그러면 그 업무는 소유 스코프에서 이탈하고
@@ -340,8 +364,30 @@ public class DeptJobService extends BaseAbstractService {
                 ? dto.getPicId()
                 : deptJob.getPicId();
         String previousPicId = deptJob.getPicId();
-        if (!Objects.equals(previousPicId, picId)) {
-            assertActiveAssignee(picId);
+        boolean assigneeChanged = !Objects.equals(previousPicId, picId);
+        boolean boxChanged = !Objects.equals(dto.getDeptTaskBoxSn(), deptJob.getDeptTaskBoxSn());
+        // 쓰기 잠금 획득 전 저비용 비잠금 선검사로 존재·권한 위반을 먼저 차단하고, 잠금 아래에서 TOCTOU 를 재검증한다.
+        if (boxChanged) {
+            precheckJobBoxAssignable(dto.getDeptTaskBoxSn());
+        }
+        if (attachmentChanged && dto.getAtchFileSn() != null) {
+            assertAttachmentIsAssignable(dto.getAtchFileSn());
+        }
+        if (attachmentChanged) {
+            // 두 업무의 역방향 첨부 교체(A→B, B→A) 및 첨부 추가와 동일한 FileMaster(ID 오름차순) → DeptJobBox → User → DeptJob 순서를 지킨다.
+            attachmentAssignmentPolicy.lockMastersInOrder(previousAtchFileSn, nextAtchFileSn);
+        }
+        LockedUsers lockedUsers = boxChanged
+                ? assertJobBoxAssignable(dto.getDeptTaskBoxSn(),
+                        assigneeChanged ? new String[] { previousPicId, picId } : new String[0])
+                : (assigneeChanged ? lockUsersInOrder(previousPicId, picId) : LockedUsers.EMPTY);
+
+        if (attachmentChanged && dto.getAtchFileSn() != null) {
+            assertLockedAttachmentIsAssignable(dto.getAtchFileSn());
+        }
+
+        if (assigneeChanged) {
+            assertActiveAssignee(picId, lockedUsers);
         }
 
         deptJob.update(
@@ -351,7 +397,7 @@ public class DeptJobService extends BaseAbstractService {
                 picId,
                 dto.getPrrtyRnk(),
                 dto.getAtchFileSn());
-        if (previousAtchFileSn != null && !Objects.equals(previousAtchFileSn, deptJob.getAtchFileSn())) {
+        if (releasingPreviousAttachment) {
             deptJobRepository.flush();
             attachmentAssignmentPolicy.releaseIfUnreferenced(previousAtchFileSn);
         }
@@ -372,6 +418,9 @@ public class DeptJobService extends BaseAbstractService {
         assertPicOrAdmin(deptJob, "DEPT_JOB_DELETE_ALL");
 
         Long atchFileSn = deptJob.getAtchFileSn();
+        if (atchFileSn != null) {
+            attachmentAssignmentPolicy.lockForRelease(atchFileSn);
+        }
         deptJobRepository.delete(deptJob);
         if (atchFileSn != null) {
             deptJobRepository.flush();
@@ -385,10 +434,60 @@ public class DeptJobService extends BaseAbstractService {
         }
     }
 
-    private void assertJobBoxExists(Long boxSn) {
-        if (boxSn != null && !deptJobBoxRepository.existsById(boxSn)) {
+    /** 쓰기 잠금 전 스칼라 프로젝션으로 업무함 존재·소속을 먼저 확인한다(L1 캐시에 엔티티를 올리지 않는다). */
+    private void precheckJobBoxAssignable(Long boxSn) {
+        if (boxSn == null) {
+            return;
+        }
+        List<String> boxDeptIds = deptJobBoxRepository.findDeptIdByBoxSn(boxSn);
+        if (boxDeptIds.isEmpty()) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다.");
         }
+        if (isDeptJobAdmin()) {
+            return;
+        }
+        String boxDeptId = boxDeptIds.getFirst();
+        String actorEsntlId = SecurityUtil.getCurrentEsntlId().filter(id -> !id.isBlank()).orElse(null);
+        String myDept = actorEsntlId == null ? null
+                : deptJobBoxRepository.findUserDeptId(actorEsntlId)
+                        .filter(ognzId -> !ognzId.isBlank())
+                        .orElse(null);
+        if (myDept == null || !myDept.equals(boxDeptId)) {
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED, "소속 부서의 업무함만 지정할 수 있습니다.");
+        }
+    }
+
+    /**
+     * 업무함 지정 인가 — 존재 여부와 함께 일반 사용자는 본인 소속 부서의 업무함에만 등록·이동할 수 있다.
+     * 전체 수정 권한자({@code DEPT_JOB_UPDATE_ALL})는 모든 부서 및 미지정 부서 업무함에 지정할 수 있고,
+     * {@code boxSn == null}(업무함 미지정·해제)은 부서 미배정 사용자를 포함해 모두 허용한다.
+     *
+     * <p>업무함(DeptJobBox) → 관련 사용자 행(등록·수정자 및 새 담당자를 esntlId 오름차순) 순으로 비관적 잠금을 잡아,
+     * 동시 부서 이동 TOCTOU 와 일괄 사용자 삭제(UserService#cleanupDependentsAndDelete)와의 교착을 함께 막는다.</p>
+     */
+    private LockedUsers assertJobBoxAssignable(Long boxSn, String... extraUserIdsToLock) {
+        if (boxSn == null) {
+            return lockUsersInOrder(extraUserIdsToLock);
+        }
+        nuri.business.domain.deptjob.DeptJobBox box = deptJobBoxRepository.findByIdForUpdate(boxSn)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다."));
+        if (isDeptJobAdmin()) {
+            return lockUsersInOrder(extraUserIdsToLock);
+        }
+        String actorEsntlId = SecurityUtil.getCurrentEsntlId().filter(id -> !id.isBlank()).orElse(null);
+        String[] allIds = new String[extraUserIdsToLock.length + 1];
+        allIds[0] = actorEsntlId;
+        System.arraycopy(extraUserIdsToLock, 0, allIds, 1, extraUserIdsToLock.length);
+        LockedUsers lockedUsers = lockUsersInOrder(allIds);
+        String myDept = actorEsntlId == null ? null
+                : lockedUsers.byEsntlId().getOrDefault(actorEsntlId, java.util.Optional.empty())
+                        .map(nuri.business.domain.user.entity.User::getOgnzId)
+                        .filter(ognzId -> !ognzId.isBlank())
+                        .orElse(null);
+        if (myDept == null || !myDept.equals(box.getDeptId())) {
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED, "소속 부서의 업무함만 지정할 수 있습니다.");
+        }
+        return lockedUsers;
     }
 
     /**
@@ -435,9 +534,11 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     /** 신규 배정만 현재 사용 중 계정인지 확인한다. 기존 비활성 담당자의 업무 정정은 허용한다. */
-    private void assertActiveAssignee(String esntlId) {
-        userRepository.findByEsntlId(esntlId)
-                .filter(user -> "P".equals(user.getUserSttsCd()))
+    private void assertActiveAssignee(String esntlId, LockedUsers lockedUsers) {
+        java.util.Optional<nuri.business.domain.user.entity.User> user = lockedUsers.byEsntlId().containsKey(esntlId)
+                ? lockedUsers.byEsntlId().get(esntlId)
+                : userRepository.findByEsntlId(esntlId);
+        user.filter(found -> "P".equals(found.getUserSttsCd()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE));
     }
 
@@ -447,6 +548,14 @@ public class DeptJobService extends BaseAbstractService {
             return;
         }
         attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+    }
+
+    /** 비관적 잠금 구간 안에서 잠금 행 기준으로 첨부 존재·재게시 권한을 재검증한다. */
+    private void assertLockedAttachmentIsAssignable(Long atchFileSn) {
+        if (atchFileSn == null) {
+            return;
+        }
+        attachmentAssignmentPolicy.assertLockedAssignable(atchFileSn);
     }
 
     /**

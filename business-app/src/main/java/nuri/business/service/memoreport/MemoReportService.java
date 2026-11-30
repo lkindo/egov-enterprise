@@ -393,8 +393,16 @@ public class MemoReportService {
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         Long previousAtchFileSn = entity.getAtchFileSn();
         Long atchFileSn = dto.getAtchFileSn();
-        if (atchFileSn != null && !Objects.equals(previousAtchFileSn, atchFileSn)) {
+        boolean attachmentChanged = !Objects.equals(previousAtchFileSn, atchFileSn);
+        if (attachmentChanged && atchFileSn != null) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+        }
+        if (attachmentChanged) {
+            // 기존 첨부와 새 첨부 FileMaster 를 식별자 오름차순으로 함께 잠가 DeptJobService 등 타 도메인과의 교착을 막는다.
+            attachmentAssignmentPolicy.lockMastersInOrder(previousAtchFileSn, atchFileSn);
+        }
+        if (attachmentChanged && atchFileSn != null) {
+            attachmentAssignmentPolicy.assertLockedAssignable(atchFileSn);
         }
         entity.update(dto.getRptTtl(), dto.getMemoRptYmd(), entity.getUserId(), dto.getRptrId(),
                 dto.getRptCn(), atchFileSn);
@@ -412,11 +420,17 @@ public class MemoReportService {
         nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "MEMO_RPT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
         // [2026-10-01] 지시가 달린 보고는 작성자가 지우지 못한다 — 수정 차단(P9)을 삭제로 우회하면 지시와 함께 받은 사람의
         //   수신함에서도 알림 없이 사라졌다. 전체 삭제 권한자는 정리할 수 있되 두 당사자에게 알린다.
-        if (hasInstruction(entity)) {
-            if (!nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")) {
-                throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
-                        "지시가 달린 보고는 지울 수 없습니다. 지시를 받은 뒤의 기록이라 그대로 둡니다.");
-            }
+        boolean instructed = hasInstruction(entity);
+        if (instructed && !nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")) {
+            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
+                    "지시가 달린 보고는 지울 수 없습니다. 지시를 받은 뒤의 기록이라 그대로 둡니다.");
+        }
+        Long atchFileSn = entity.getAtchFileSn();
+        if (atchFileSn != null) {
+            // DeptJobService·FileService 와 동일하게 FileMaster 를 User 행 잠금보다 먼저 잠근다.
+            attachmentAssignmentPolicy.lockForRelease(atchFileSn);
+        }
+        if (instructed) {
             String actor = nuri.business.security.util.SecurityUtil.getCurrentEsntlId().orElse(null);
             java.util.Set<String> parties = new LinkedHashSet<>(java.util.Arrays.asList(entity.getUserId(), entity.getRptrId()));
             parties.removeIf(party -> !org.springframework.util.StringUtils.hasText(party) || party.equals(actor));
@@ -425,7 +439,6 @@ public class MemoReportService {
                 publishNotification(party, "지시가 달린 메모 보고가 삭제되었습니다", titleOf(entity.getRptTtl()), MEMO_REPORT_ROUTE);
             }
         }
-        Long atchFileSn = entity.getAtchFileSn();
         memoReportRepository.delete(entity);
         if (atchFileSn != null) {
             memoReportRepository.flush();

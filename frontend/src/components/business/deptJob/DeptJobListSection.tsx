@@ -98,9 +98,11 @@ export function DeptJobListSection({
   */
   const [isJobModalOpen, setJobModalOpen] = useState(false);
   const [jobDirty, setJobDirty] = useState(false);
+  const [jobFormPending, setJobFormPending] = useState(false);
   // 진행 중인 동작의 종류와 대상 행을 함께 들고 행별 aria-busy 를 정확히 찍는다.
   const [jobAction, setJobAction] = useState<{ type: 'save' | 'delete'; id?: number } | null>(null);
   const jobActionPendingRef = React.useRef(false);
+  const isJobSavePending = jobAction?.type === 'save' || jobFormPending;
   const confirm = useConfirm();
   const { user } = useAuth();
   // '업무함 관리' 버튼은 업무함 조회 권한(DEPT_BOX_READ) 보유자에게 보인다 — 기본 배정상
@@ -115,11 +117,19 @@ export function DeptJobListSection({
   const closeJobModal = React.useCallback(() => {
     setJobModalOpen(false);
     setJobDirty(false);
+    setJobFormPending(false);
   }, []);
   // 미저장 입력을 들고 닫으려 하면 확인을 받는다 — 전용 페이지(DeptJobCreateClient)가 라우터
   // 가드로 받는 것과 같은 보호를, 같은 문구로 모달에도 준다.
-  const requestCloseJob = useDirtyCloseGuard(jobDirty, closeJobModal);
-  const handleJobEditState = React.useCallback((s: { dirty: boolean }) => setJobDirty(s.dirty), []);
+  const confirmCloseJob = useDirtyCloseGuard(jobDirty, closeJobModal);
+  const requestCloseJob = React.useCallback(() => {
+    if (isJobSavePending) return;
+    confirmCloseJob();
+  }, [isJobSavePending, confirmCloseJob]);
+  const handleJobEditState = React.useCallback((s: { dirty: boolean; pending: boolean }) => {
+    setJobDirty(s.dirty);
+    setJobFormPending(s.pending);
+  }, []);
 
   // ⚠ 종전에는 getDeptJobBoxes(업무'함')를 조회했다. 그런데 이 화면의 '업무 등록' 버튼은
   //   부서 업무(DeptJob)를 만든다 — 서로 다른 엔티티라, 등록한 업무가 목록에 영원히 나타나지 않았다.
@@ -382,7 +392,7 @@ export function DeptJobListSection({
         <StandardModal
           isOpen
           onClose={requestCloseJob}
-          closeDisabled={jobAction?.type === 'save'}
+          closeDisabled={isJobSavePending}
           title="부서 업무 등록"
           maxWidth="2xl"
         >

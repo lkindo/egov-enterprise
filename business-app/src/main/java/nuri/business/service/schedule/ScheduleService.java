@@ -122,12 +122,13 @@ public class ScheduleService {
     static final long MAX_RANGE_DAYS = 366;
 
     /**
-     * 기간별 일정. [2026-11-14] 저장값은 yyyyMMdd 문자열이고 조회는 문자열 비교라, 형식이 다른 값(예: 2026-10-01)이 오면
-     * 오류 없이 엉뚱한 범위를 돌려줬다. 두 날짜를 yyyyMMdd 로 맞추고, 순서와 기간 상한을 본다.
+     * 기간별 일정 — 월별 달력({@link #getMonthlySchedule})과 같은 3단계 공개 범위(내 담당 일정·소속 부서 공유·전사)를 돌려준다.
+     * 저장값은 yyyyMMdd 문자열이라 두 날짜를 yyyyMMdd 로 정규화하고 순서와 기간 상한을 검증한다.
      */
     public List<ScheduleDto> getScheduleListByDateRange(String userId, String startDate, String endDate) {
         String[] bounds = normalizeBoundedRange(startDate, endDate);
-        return scheduleRepository.findSchedulesByDateRange(userId, bounds[0], bounds[1]).stream()
+        String normalizedUserId = (userId != null && !userId.isBlank()) ? userId : null;
+        return scheduleRepository.findVisibleSchedulesByDateRange(normalizedUserId, DEFAULT_ORG_ID, bounds[0], bounds[1]).stream()
                 .map(this::convertToDto)
                 .collect(Collectors.toList());
     }
@@ -220,8 +221,8 @@ public class ScheduleService {
         if (atchFileSn != null) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
         }
-        // [소유자 고정] 조회 4종(searchSchedules/findMonthlySchedules/findSchedulesByDateRange)이 모두
-        //   s.schdlPicId = :loginId 로 필터한다. 담당자를 클라이언트 DTO 값으로 두면
+        // [소유자 고정] 조회(searchSchedules/findMonthlySchedules/findVisibleSchedulesByDateRange)와 소유 판정이
+        //   담당자·소속 부서 기준으로 동작한다. 담당자를 클라이언트 DTO 값으로 두면
         //   ① 미전송 시 null 이 되어 등록해도 어떤 목록에도 나타나지 않고(저장축↔조회축 단절),
         //   ② 타인의 loginId 를 실어 보내 남의 일정으로 위조할 수 있다(매스어사인먼트).
         //   그래서 인증 주체(loginId)로 고정한다 — BE 헌법 제8조 2항(소유 컬럼이 실제 저장하는 축과 일치),

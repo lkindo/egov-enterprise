@@ -64,7 +64,7 @@ public class ScheduleApiController {
         return ResponseEntity.ok(ApiResponse.success(schedules));
     }
 
-    @Operation(summary = "기간별 일정 조회", description = "사용자의 특정 기간 내 일정 목록을 조회합니다.")
+    @Operation(summary = "기간별 일정 조회", description = "특정 기간 내 조회 가능한 일정(본인·소속 부서 공유·전사) 목록을 조회합니다.")
     @GetMapping("/range")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.smarttoolkit.ScheduleApiController#getScheduleByDateRange')")
     public ResponseEntity<ApiResponse<List<ScheduleDto>>> getScheduleByDateRange(

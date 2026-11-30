@@ -2,9 +2,12 @@ package nuri.business.service.deptjob;
 
 import nuri.business.domain.deptjob.DeptJobBox;
 import nuri.business.domain.deptjob.DeptJobBoxRepository;
+import nuri.business.domain.user.entity.DeptManage;
+import nuri.business.security.authorization.PermissionCodes;
 import nuri.business.service.deptjob.dto.DeptJobBoxDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.security.service.CustomUserDetails;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -16,10 +19,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -68,6 +74,15 @@ class DeptJobBoxServiceTest {
     private void setAuthorities(String authority) {
         SecurityContextHolder.getContext().setAuthentication(
                 nuri.business.support.AuthorizationTestPrincipal.authentication("tester", "ESNTL_tester", authority));
+    }
+
+    private void setPermissions(String esntlId, String... permissions) {
+        CustomUserDetails principal = CustomUserDetails.builder()
+                .userId("tester").esntlId(esntlId).userNm("테스터").password("test")
+                .groups(List.of("ROLE_USER")).permissions(List.of(permissions))
+                .enabled(true).lockAt("N").authorizationVersion(PermissionCodes.CATALOG_VERSION).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
 
     @Test
@@ -267,5 +282,127 @@ class DeptJobBoxServiceTest {
         assertThrows(BusinessException.class, () -> deptJobBoxService.deleteDeptJobBox(1L));
         verify(deptJobBoxRepository, never()).delete(any(DeptJobBox.class));
         verify(deptJobBoxRepository, never()).deleteById(anyLong());
+    }
+
+    @Test
+    @DisplayName("일반 사용자는 본인 소속 부서 업무함만 목록·상세로 조회하고 타 부서·미지정 업무함은 차단된다")
+    void regularUserBoxReadScopedToOwnDepartment() {
+        setAuthorities("ROLE_USER");
+        Page<DeptJobBox> page = new PageImpl<>(Collections.singletonList(deptJobBox), PageRequest.of(0, 10), 1);
+        when(deptJobBoxRepository.findAccessibleByUserAndKeyword("ESNTL_tester", "kw", PageRequest.of(0, 10)))
+                .thenReturn(page);
+        when(deptManageRepository.findAllById(Set.of("DEPT1")))
+                .thenReturn(List.of(DeptManage.builder().ognzId("DEPT1").ognzNm("기획부").build()));
+
+        Page<DeptJobBoxDto> result = deptJobBoxService.getDeptJobBoxList("kw", PageRequest.of(0, 10));
+        assertEquals(1, result.getTotalElements());
+        assertEquals("기획부", result.getContent().get(0).getDeptNm());
+        verify(deptJobBoxRepository, never()).findByKeyword(anyString(), any());
+
+        when(deptJobBoxRepository.findAccessibleByUserAndDeptId("ESNTL_tester", "DEPT2", PageRequest.of(0, 10)))
+                .thenReturn(Page.empty(PageRequest.of(0, 10)));
+        Page<DeptJobBoxDto> otherDept = deptJobBoxService.getDeptJobBoxListByDept("DEPT2", PageRequest.of(0, 10));
+        assertTrue(otherDept.isEmpty());
+        verify(deptJobBoxRepository, never()).findByDeptId(eq("DEPT2"), any());
+
+        when(deptJobBoxRepository.findAccessibleByIdAndUser(1L, "ESNTL_tester")).thenReturn(Optional.of(deptJobBox));
+        when(deptManageRepository.findById("DEPT1"))
+                .thenReturn(Optional.of(DeptManage.builder().ognzId("DEPT1").ognzNm("기획부").build()));
+        assertEquals("기획부", deptJobBoxService.getDeptJobBox(1L).getDeptNm());
+        verify(deptJobBoxRepository, never()).findById(anyLong());
+
+        when(deptJobBoxRepository.findAccessibleByIdAndUser(2L, "ESNTL_tester")).thenReturn(Optional.empty());
+        when(deptJobBoxRepository.existsById(2L)).thenReturn(true);
+        when(deptJobBoxRepository.findAccessibleByIdAndUser(99L, "ESNTL_tester")).thenReturn(Optional.empty());
+        when(deptJobBoxRepository.existsById(99L)).thenReturn(false);
+
+        assertEquals(CommonErrorCode.ACCESS_DENIED,
+                assertThrows(BusinessException.class, () -> deptJobBoxService.getDeptJobBox(2L)).getErrorCode());
+        assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND,
+                assertThrows(BusinessException.class, () -> deptJobBoxService.getDeptJobBox(99L)).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("부서 미배정 일반 사용자는 업무함 목록이 비고 상세 조회도 403 이다")
+    void regularUserWithoutDepartmentGetsEmptyListAndDeniedDetail() {
+        setAuthorities("ROLE_USER");
+        when(deptJobBoxRepository.findAccessibleByUserAndKeyword("ESNTL_tester", "", PageRequest.of(0, 10)))
+                .thenReturn(Page.empty(PageRequest.of(0, 10)));
+
+        assertTrue(deptJobBoxService.getDeptJobBoxList("", PageRequest.of(0, 10)).isEmpty());
+        verify(deptJobBoxRepository, never()).findByKeyword(anyString(), any());
+
+        when(deptJobBoxRepository.findAccessibleByIdAndUser(1L, "ESNTL_tester")).thenReturn(Optional.empty());
+        when(deptJobBoxRepository.existsById(1L)).thenReturn(true);
+        assertEquals(CommonErrorCode.ACCESS_DENIED,
+                assertThrows(BusinessException.class, () -> deptJobBoxService.getDeptJobBox(1L)).getErrorCode());
+    }
+
+    @Test
+    @DisplayName("DEPT_BOX_CREATE 만 있고 DEPT_JOB_UPDATE_ALL 이 없으면 관리 조회만 전체이고 assignableOnly 는 본인 부서다")
+    void assignableOnlyRestrictsBoxCreatorWithoutJobAdminOverride() {
+        setPermissions("ESNTL_HR", PermissionCodes.DEPT_BOX_READ, PermissionCodes.DEPT_BOX_CREATE);
+        when(deptJobBoxRepository.findByKeyword("", PageRequest.of(0, 10)))
+                .thenReturn(new PageImpl<>(List.of(deptJobBox), PageRequest.of(0, 10), 1));
+        when(deptJobBoxRepository.findAccessibleByUserAndKeyword("ESNTL_HR", "", PageRequest.of(0, 10)))
+                .thenReturn(new PageImpl<>(List.of(deptJobBox), PageRequest.of(0, 10), 1));
+        when(deptManageRepository.findAllById(Set.of("DEPT1")))
+                .thenReturn(List.of(DeptManage.builder().ognzId("DEPT1").ognzNm("기획부").build()));
+
+        assertEquals(1, deptJobBoxService.getDeptJobBoxList("", false, PageRequest.of(0, 10)).getTotalElements());
+        assertEquals(1, deptJobBoxService.getDeptJobBoxList("", true, PageRequest.of(0, 10)).getTotalElements());
+        verify(deptJobBoxRepository).findByKeyword("", PageRequest.of(0, 10));
+        verify(deptJobBoxRepository).findAccessibleByUserAndKeyword("ESNTL_HR", "", PageRequest.of(0, 10));
+    }
+
+    @Test
+    @DisplayName("부서함 상세 조회에서도 DEPT_JOB_UPDATE_ALL 없는 관리 권한자는 assignableOnly=true 시 본인 부서만 허용한다")
+    void assignableOnlyRestrictsSingleBoxLookupToOwnDepartmentUnlessJobAdmin() {
+        setPermissions("ESNTL_HR", PermissionCodes.DEPT_BOX_READ, PermissionCodes.DEPT_BOX_UPDATE);
+        when(deptJobBoxRepository.findAccessibleByIdAndUser(1L, "ESNTL_HR")).thenReturn(Optional.of(deptJobBox));
+        when(deptManageRepository.findById("DEPT1"))
+                .thenReturn(Optional.of(DeptManage.builder().ognzId("DEPT1").ognzNm("기획부").build()));
+        when(deptJobBoxRepository.findAccessibleByIdAndUser(2L, "ESNTL_HR")).thenReturn(Optional.empty());
+        when(deptJobBoxRepository.existsById(2L)).thenReturn(true);
+        when(deptJobBoxRepository.findAccessibleByIdAndUser(99L, "ESNTL_HR")).thenReturn(Optional.empty());
+        when(deptJobBoxRepository.existsById(99L)).thenReturn(false);
+
+        assertEquals(1L, deptJobBoxService.getDeptJobBox(1L, true).getDeptTaskBoxSn());
+        assertEquals(CommonErrorCode.ACCESS_DENIED,
+                assertThrows(BusinessException.class, () -> deptJobBoxService.getDeptJobBox(2L, true)).getErrorCode());
+        assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND,
+                assertThrows(BusinessException.class, () -> deptJobBoxService.getDeptJobBox(99L, true)).getErrorCode());
+
+        setPermissions("ESNTL_JADM", PermissionCodes.DEPT_BOX_READ, PermissionCodes.DEPT_JOB_UPDATE_ALL);
+        DeptJobBox otherDeptBox = DeptJobBox.builder().deptTaskBoxSn(2L).deptTaskBoxNm("타부서").deptId("DEPT2").build();
+        when(deptJobBoxRepository.findById(2L)).thenReturn(Optional.of(otherDeptBox));
+        when(deptManageRepository.findById("DEPT2"))
+                .thenReturn(Optional.of(DeptManage.builder().ognzId("DEPT2").ognzNm("재무부").build()));
+        assertEquals(2L, deptJobBoxService.getDeptJobBox(2L, true).getDeptTaskBoxSn());
+    }
+
+    @Test
+    @DisplayName("DEPT_JOB_UPDATE_ALL 보유자는 assignableOnly=true 여도 전체 업무함을 조회한다")
+    void deptJobAdminReadsAllBoxesForAssignment() {
+        setPermissions("ESNTL_JADM", PermissionCodes.DEPT_BOX_READ, PermissionCodes.DEPT_JOB_UPDATE_ALL);
+        when(deptJobBoxRepository.findByKeyword("", PageRequest.of(0, 10)))
+                .thenReturn(new PageImpl<>(List.of(deptJobBox), PageRequest.of(0, 10), 1));
+        when(deptManageRepository.findAllById(Set.of("DEPT1")))
+                .thenReturn(List.of(DeptManage.builder().ognzId("DEPT1").ognzNm("기획부").build()));
+
+        assertEquals(1, deptJobBoxService.getDeptJobBoxList("", true, PageRequest.of(0, 10)).getTotalElements());
+        verify(deptJobBoxRepository).findByKeyword("", PageRequest.of(0, 10));
+    }
+
+    @Test
+    @DisplayName("인증 정보가 없으면 업무함 목록은 빈 페이지이고 상세 조회는 403 이다")
+    void unauthenticatedBoxReadFailsClosed() {
+        SecurityContextHolder.clearContext();
+        assertTrue(deptJobBoxService.getDeptJobBoxList("", PageRequest.of(0, 10)).isEmpty());
+
+        assertEquals(CommonErrorCode.ACCESS_DENIED,
+                assertThrows(BusinessException.class, () -> deptJobBoxService.getDeptJobBox(1L)).getErrorCode());
+        verify(deptJobBoxRepository, never()).existsById(anyLong());
+        verify(deptJobBoxRepository, never()).findById(anyLong());
     }
 }

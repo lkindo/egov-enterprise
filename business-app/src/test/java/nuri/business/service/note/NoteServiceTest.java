@@ -91,7 +91,10 @@ class NoteServiceTest {
                 .mapToObj(i -> "USR" + i).collect(java.util.stream.Collectors.joining(","));
         String tooLong = "U".repeat(21);
 
-        for (String[] c : new String[][]{{tooMany, "최대 100명"}, {tooLong, "개별 최대 20자"}}) {
+        String repeatedTooMany = java.util.Collections.nCopies(101, "USR1")
+                .stream().collect(java.util.stream.Collectors.joining(","));
+
+        for (String[] c : new String[][]{{tooMany, "최대 100명"}, {repeatedTooMany, "최대 100명"}, {tooLong, "개별 최대 20자"}}) {
             nuri.business.service.note.dto.NoteDto dto = nuri.business.service.note.dto.NoteDto.builder()
                     .rcverId(c[0]).noteSj("제목").noteCn("내용").build();
             org.assertj.core.api.Assertions.assertThatThrownBy(() -> noteService.sendNote("USR_SNDR_1", dto))

@@ -57,6 +57,43 @@ public class AttachmentAssignmentPolicy {
     }
 
     /**
+     * 비관적 잠금 구간에 진입한 첨부가 여전히 존재하고 현재 주체가 연결 가능한지 잠금 행 기준으로 재검증한다.
+     * 선검사에서 L1 캐시에 오른 엔티티가 동시 삭제로 사라진 경우를 놓치지 않도록 {@code findByIdForUpdate} 결과를 직접 사용한다.
+     */
+    public void assertLockedAssignable(Long atchFileSn) {
+        if (atchFileSn == null) {
+            throw new IllegalArgumentException("atchFileSn 은 null 일 수 없습니다");
+        }
+
+        FileMaster master = fileMasterRepository.findByIdForUpdate(atchFileSn)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        fileAccessPolicy.assertAttachable(master);
+    }
+
+    /**
+     * 첨부 배정·교체·해제에 관여하는 {@code FileMaster} 행들을 식별자 오름차순으로 먼저 잠근다.
+     * 두 업무의 역방향 첨부 교체(A→B, B→A) 교착과 파일 추가({@code FileService} → {@code AttachmentQuota}:
+     * {@code FileMaster} → {@code User})와의 교착을 함께 막는다.
+     */
+    public void lockMastersInOrder(Long... atchFileSns) {
+        if (atchFileSns == null || atchFileSns.length == 0) {
+            return;
+        }
+        java.util.Arrays.stream(atchFileSns)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .sorted()
+                .forEach(fileMasterRepository::findByIdForUpdate);
+    }
+
+    /**
+     * 기존 첨부 해제를 앞둔 트랜잭션에서 사용자·업무 행보다 먼저 {@code FileMaster} 행을 잠근다.
+     */
+    public void lockForRelease(@Nullable Long atchFileSn) {
+        lockMastersInOrder(atchFileSn);
+    }
+
+    /**
      * 업무 행을 물리 삭제하고 flush 한 뒤, 다른 업무 참조가 남아 있지 않은 첨부를 수거한다.
      */
     public boolean releaseIfUnreferenced(@Nullable Long atchFileSn) {

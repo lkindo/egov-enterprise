@@ -117,6 +117,7 @@ vi.mock('@/components/business/deptJob/DeptJobForm', () => ({
   }) => {
     const [deptTaskNm, setDeptTaskNm] = React.useState('');
     const [fieldError, setFieldError] = React.useState<string | null>(null);
+    const [formPending, setFormPending] = React.useState(false);
     return (
       <form
         onSubmit={(event) => {
@@ -142,6 +143,16 @@ vi.mock('@/components/business/deptJob/DeptJobForm', () => ({
           }}
         />
         {fieldError ? <p>{fieldError}</p> : null}
+        <button
+          type="button"
+          onClick={() => {
+            const next = !formPending;
+            setFormPending(next);
+            onEditStateChange?.({ dirty: true, pending: next });
+          }}
+        >
+          폼 대기 전환
+        </button>
         <button type="button" onClick={onCancel} disabled={isPending}>취소</button>
         <button type="submit" disabled={isPending} aria-busy={isPending || undefined}>
           {isPending ? '저장 중…' : '업무 등록'}
@@ -255,6 +266,26 @@ describe('DeptJobListSection composed write contract', () => {
     expect(dialog).toBeVisible();
     expect(submit).not.toBeDisabled();
     expect(mocks.toast).not.toHaveBeenCalledWith(expect.any(String), 'error');
+  });
+
+  it('폼 내부 검증·업로드 대기 중에도 모달 닫기를 차단하고 대기 해제 시 다시 허용한다', async () => {
+    const user = userEvent.setup();
+    render(<DeptJobListSection />);
+
+    await user.click(screen.getByRole('button', { name: /업무 등록/ }));
+    const dialog = screen.getByRole('dialog', { name: '부서 업무 등록' });
+    const closeButton = within(dialog).getByRole('button', { name: '모달 닫기' });
+    const togglePending = within(dialog).getByRole('button', { name: '폼 대기 전환' });
+
+    expect(closeButton).not.toBeDisabled();
+
+    await user.click(togglePending);
+    expect(closeButton).toBeDisabled();
+    fireEvent.click(closeButton);
+    expect(dialog).toBeVisible();
+
+    await user.click(togglePending);
+    expect(closeButton).not.toBeDisabled();
   });
 
   /*

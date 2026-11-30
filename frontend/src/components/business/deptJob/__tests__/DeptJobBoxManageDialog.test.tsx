@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DeptJobBoxManageDialog } from '../DeptJobBoxManageDialog';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
 /**
  * 🗂 업무함 관리 다이얼로그 계약 (감사 D10-01).
@@ -96,7 +97,10 @@ describe('DeptJobBoxManageDialog', () => {
     expect(within(list).getByText('기획')).toBeInTheDocument();
     expect(within(list).getByText('기획부 · 순서 1')).toBeInTheDocument();
     expect(within(list).getByText('부서 미지정')).toBeInTheDocument();
-    expect(mocks.getDeptJobBoxes).toHaveBeenCalledWith({ page: 1, size: 10 });
+    expect(mocks.getDeptJobBoxes).toHaveBeenCalledWith(
+      { page: 1, size: 10 },
+      expect.objectContaining({ signal: expect.any(AbortSignal), suppressErrorToast: true }),
+    );
   });
 
   it('조회 권한만 있으면 등록·수정·삭제를 표시하지 않는다', async () => {
@@ -109,6 +113,14 @@ describe('DeptJobBoxManageDialog', () => {
     expect(mocks.createDeptJobBox).not.toHaveBeenCalled();
     expect(mocks.updateDeptJobBox).not.toHaveBeenCalled();
     expect(mocks.deleteDeptJobBox).not.toHaveBeenCalled();
+  });
+
+  it('조회 권한만 있고 목록이 비었을 때는 등록을 유도하지 않고 빈 상태 안내를 보인다', async () => {
+    mocks.permissions = ['DEPT_BOX_READ'];
+    mocks.getDeptJobBoxes.mockResolvedValueOnce({ list: [], total: 0, page: 0, size: 10, totalPage: 0 });
+    renderDialog();
+    expect(await screen.findByText('조회 가능한 업무함이 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByText(/아래에서 첫 업무함을 등록하세요/)).not.toBeInTheDocument();
   });
 
   it('등록은 이름·부서를 보내고 빈 정렬 순서는 보내지 않는다', async () => {
@@ -294,5 +306,122 @@ describe('DeptJobBoxManageDialog', () => {
     await user.click(within(list).getByRole('button', { name: '인사 삭제' }));
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     expect(mocks.deleteDeptJobBox).not.toHaveBeenCalled();
+  });
+
+  it('2페이지의 마지막 업무함을 삭제하면 1페이지로 되돌려 다시 조회한다', async () => {
+    const page1Boxes = Array.from({ length: 10 }, (_, idx) => ({
+      deptTaskBoxSn: idx + 1,
+      deptTaskBoxNm: `업무함${idx + 1}`,
+      deptId: 'D1',
+      deptNm: '기획부',
+      sortOrdr: idx + 1,
+    }));
+    const page2Boxes = [
+      { deptTaskBoxSn: 11, deptTaskBoxNm: '마지막함', deptId: 'D1', deptNm: '기획부', sortOrdr: 11 },
+    ];
+    mocks.getDeptJobBoxes.mockImplementation(({ page }: { page?: number }) => Promise.resolve(
+      page === 2
+        ? { list: page2Boxes, total: 11, page: 2, size: 10, totalPage: 2 }
+        : { list: page1Boxes, total: 11, page: 1, size: 10, totalPage: 2 },
+    ));
+
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByRole('list', { name: '업무함 목록' });
+
+    await user.click(screen.getByRole('link', { name: '2' }));
+    const page2List = await screen.findByRole('list', { name: '업무함 목록' });
+    expect(within(page2List).getByText('마지막함')).toBeInTheDocument();
+
+    await user.click(within(page2List).getByRole('button', { name: '마지막함 삭제' }));
+    await waitFor(() => expect(mocks.deleteDeptJobBox).toHaveBeenCalledWith(11));
+    await waitFor(() => expect(mocks.getDeptJobBoxes).toHaveBeenLastCalledWith(
+      { page: 1, size: 10 },
+      expect.objectContaining({ signal: expect.any(AbortSignal), suppressErrorToast: true }),
+    ));
+  });
+
+  it('앱 QueryClient에서 대화상자를 닫았다가 다시 열면 이전 부서 목록과 건수를 숨기고 서버에서 다시 확인한다', async () => {
+    mocks.permissions = ['DEPT_BOX_READ'];
+    const appClient = createAppQueryClient();
+    appClient.setDefaultOptions({
+      queries: { ...appClient.getDefaultOptions().queries, retryDelay: 0 },
+    });
+
+    mocks.getDeptJobBoxes.mockResolvedValueOnce({
+      list: [{ deptTaskBoxSn: 1, deptTaskBoxNm: '기획부 함', deptId: 'D1', deptNm: '기획부', sortOrdr: 1 }],
+      total: 1,
+      page: 1,
+      size: 10,
+      totalPage: 1,
+    });
+
+    const view = render(
+      <QueryClientProvider client={appClient}>
+        <DeptJobBoxManageDialog isOpen onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const list1 = await screen.findByRole('list', { name: '업무함 목록' });
+    expect(within(list1).getByText('기획부 함')).toBeInTheDocument();
+
+    view.rerender(
+      <QueryClientProvider client={appClient}>
+        <DeptJobBoxManageDialog isOpen={false} onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    let resolveNext!: (value: { list: Array<{ deptTaskBoxSn: number; deptTaskBoxNm: string; deptId: string; deptNm: string; sortOrdr: number }>; total: number; page: number; size: number; totalPage: number }) => void;
+    let signal2: AbortSignal | undefined;
+    mocks.getDeptJobBoxes.mockImplementationOnce((_params, config?: { signal?: AbortSignal }) => {
+      signal2 = config?.signal;
+      return new Promise((resolve) => { resolveNext = resolve; });
+    });
+
+    view.rerender(
+      <QueryClientProvider client={appClient}>
+        <DeptJobBoxManageDialog isOpen onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(mocks.getDeptJobBoxes).toHaveBeenCalledTimes(2));
+    expect(signal2?.aborted).toBe(false);
+    expect(screen.getByText('불러오는 중…')).toBeInTheDocument();
+    expect(screen.queryByText('기획부 함')).not.toBeInTheDocument();
+    expect(screen.queryByText(/등록된 업무함.*1개/)).not.toBeInTheDocument();
+
+    resolveNext({
+      list: [{ deptTaskBoxSn: 2, deptTaskBoxNm: '재무부 함', deptId: 'D2', deptNm: '재무부', sortOrdr: 1 }],
+      total: 1,
+      page: 1,
+      size: 10,
+      totalPage: 1,
+    });
+
+    const list2 = await screen.findByRole('list', { name: '업무함 목록' });
+    expect(within(list2).getByText('재무부 함')).toBeInTheDocument();
+    expect(screen.queryByText('기획부 함')).not.toBeInTheDocument();
+  });
+
+  it('현재 페이지가 비어 있고 total이 더 작은 마지막 페이지를 가리키면 유효한 마지막 페이지로 보정한다', async () => {
+    mocks.permissions = ['DEPT_BOX_READ'];
+    const page1Boxes = [{ deptTaskBoxSn: 1, deptTaskBoxNm: '남은 함', deptId: 'D1', deptNm: '기획부', sortOrdr: 1 }];
+    const page2Boxes = [{ deptTaskBoxSn: 11, deptTaskBoxNm: '사라질 함', deptId: 'D1', deptNm: '기획부', sortOrdr: 2 }];
+    mocks.getDeptJobBoxes
+      .mockResolvedValueOnce({ list: page2Boxes, total: 11, page: 1, size: 10, totalPage: 2 })
+      .mockResolvedValueOnce({ list: [], total: 5, page: 2, size: 10, totalPage: 1 })
+      .mockResolvedValueOnce({ list: page1Boxes, total: 5, page: 1, size: 10, totalPage: 1 });
+
+    const user = userEvent.setup();
+    renderDialog();
+    await screen.findByRole('list', { name: '업무함 목록' });
+
+    await user.click(screen.getByRole('link', { name: '2' }));
+
+    const list = await screen.findByRole('list', { name: '업무함 목록' });
+    expect(within(list).getByText('남은 함')).toBeInTheDocument();
+    expect(mocks.getDeptJobBoxes).toHaveBeenLastCalledWith(
+      { page: 1, size: 10 },
+      expect.objectContaining({ signal: expect.any(AbortSignal), suppressErrorToast: true }),
+    );
   });
 });

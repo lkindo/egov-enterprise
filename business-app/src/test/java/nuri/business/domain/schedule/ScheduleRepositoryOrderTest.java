@@ -3,6 +3,8 @@ package nuri.business.domain.schedule;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
 import nuri.business.domain.config.JpaConfig;
+import nuri.business.domain.user.entity.User;
+import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.audit.LoginUserAuditorAware;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,6 +47,22 @@ class ScheduleRepositoryOrderTest {
     @Autowired
     private ScheduleRepository scheduleRepository;
 
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    private User saveUser(String esntlId, String userId, String deptId) {
+        return userRepository.saveAndFlush(User.builder()
+                .esntlId(esntlId)
+                .userId(userId)
+                .pswd("x")
+                .userNm(userId)
+                .ognzId(deptId)
+                .build());
+    }
+
     private Schedule save(String name, String beginYmd) {
         return scheduleRepository.save(Schedule.builder()
                 .schdlNm(name)
@@ -59,6 +77,7 @@ class ScheduleRepositoryOrderTest {
     @Test
     @DisplayName("월·기간 조회는 시작일 순, 같은 날은 등록 순으로 돌려준다")
     void monthlyAndRangeQueriesOrderByBeginDateThenRegistration() {
+        saveUser("ESNTL_A", "USER_A", "DEPT_A");
         // 등록 순서를 표시 순서와 일부러 다르게 둔다: 늦은 날짜를 먼저 등록한다.
         save("셋째 — 10일", "20260910");
         save("첫째 — 5일 먼저 등록", "20260905");
@@ -66,7 +85,7 @@ class ScheduleRepositoryOrderTest {
 
         List<String> monthly = scheduleRepository.findMonthlySchedules("USER_A", "DEPT_A", "202609")
                 .stream().map(Schedule::getSchdlNm).toList();
-        List<String> range = scheduleRepository.findSchedulesByDateRange("USER_A", "20260901", "20260930")
+        List<String> range = scheduleRepository.findVisibleSchedulesByDateRange("USER_A", "ORGNZT_0000000000000", "20260901", "20260930")
                 .stream().map(Schedule::getSchdlNm).toList();
         List<String> ownerRange = scheduleRepository.findSchedulesByDateRange(null, "USER_A", "20260901", "20260930")
                 .stream().map(Schedule::getSchdlNm).toList();
@@ -81,17 +100,18 @@ class ScheduleRepositoryOrderTest {
     @NullAndEmptySource
     @DisplayName("NULL·빈 종료일은 월·두 기간 조회에서 시작일 하루로 판정한다")
     void absentEndDatesRemainVisibleOnlyOnTheirStartDay(String endDate) {
+        saveUser("ESNTL_A", "USER_A", "DEPT_A");
         Schedule day = scheduleRepository.saveAndFlush(Schedule.builder().schdlNm("하루 일정")
                 .schdlSeCd("2").schdlBgngYmd("20261015").schdlEndYmd(endDate)
                 .schdlPicId("USER_A").schdlDeptId("DEPT_A").build());
 
         assertThat(scheduleRepository.findMonthlySchedules("USER_A", "DEPT_A", "202610"))
                 .extracting(Schedule::getSchdlSn).containsExactly(day.getSchdlSn());
-        assertThat(scheduleRepository.findSchedulesByDateRange("USER_A", "20261015", "20261015"))
+        assertThat(scheduleRepository.findVisibleSchedulesByDateRange("USER_A", "ORGNZT_0000000000000", "20261015", "20261015"))
                 .extracting(Schedule::getSchdlSn).containsExactly(day.getSchdlSn());
         assertThat(scheduleRepository.findSchedulesByDateRange("2", "USER_A", "20261015", "20261015"))
                 .extracting(Schedule::getSchdlSn).containsExactly(day.getSchdlSn());
-        assertThat(scheduleRepository.findSchedulesByDateRange("USER_A", "20261014", "20261014")).isEmpty();
+        assertThat(scheduleRepository.findVisibleSchedulesByDateRange("USER_A", "ORGNZT_0000000000000", "20261014", "20261014")).isEmpty();
         assertThat(scheduleRepository.findSchedulesByDateRange(null, "USER_A", "20261016", "20261016")).isEmpty();
         assertThat(scheduleRepository.findMonthlySchedules("USER_A", "DEPT_A", "202609")).isEmpty();
         assertThat(scheduleRepository.findMonthlySchedules("USER_A", "DEPT_A", "202611")).isEmpty();
@@ -100,18 +120,64 @@ class ScheduleRepositoryOrderTest {
     }
 
     @Test
-    @DisplayName("빈 종료일 읽기 호환도 본인·부서 공유 범위를 넓히지 않는다")
+    @DisplayName("빈 종료일 읽기 호환도 본인·부서 공유·전사 범위를 유지하고 타인 개인·타 부서 공유를 노출하지 않는다")
     void emptyEndDateQueriesPreserveOwnerAndDepartmentScope() {
+        User userA = saveUser("ESNTL_A", "USER_A", "DEPT_A");
+        saveUser("ESNTL_NULL", "USER_NULL", null);
+        saveUser("ESNTL_EMPTY", "USER_EMPTY", "");
+        saveUser("ESNTL_BLANK", "USER_BLANK", "   ");
+        saveUser("ESNTL_TAB", "USER_TAB", "\t");
+        saveUser("ESNTL_VTAB", "USER_VTAB", "\u000B");
+        saveUser("ESNTL_FF", "USER_FF", "\u000C");
+        saveUser("ESNTL_EMSPACE", "USER_EMSPACE", "\u2003");
+        saveUser("ESNTL_IDEO", "USER_IDEO", "\u3000");
+        saveUser("ESNTL_PADDED", "USER_PADDED", " DEPT_A ");
+        saveUser("ESNTL_NUM", "USER_NUM", "123");
+
         Schedule own = saveScopeFixture("내 개인 일정", "USER_A", "DEPT_A", "2");
         Schedule shared = saveScopeFixture("같은 부서 공유", "USER_B", "DEPT_A", "1");
+        Schedule paddedShared = saveScopeFixture("여백 부서 공유", "USER_B", " DEPT_A ", "1");
+        saveScopeFixture("전각공백 부서 공유", "USER_B", "\u3000", "1");
+        Schedule defaultShared = saveScopeFixture("기본조직 공유", "USER_C", "ORGNZT_0000000000000", "1");
+        Schedule numShared = saveScopeFixture("숫자조직 공유", "USER_C", "123", "1");
+        Schedule deptBShared = saveScopeFixture("B부서 공유", "USER_C", "DEPT_B", "1");
+        Schedule companyWide = saveScopeFixture("전사 일정", "USER_C", "DEPT_B", "3");
         saveScopeFixture("같은 부서 타인 개인", "USER_B", "DEPT_A", "2");
-        saveScopeFixture("다른 부서 공유", "USER_C", "DEPT_B", "1");
         scheduleRepository.flush();
+        entityManager.clear();
 
         assertThat(scheduleRepository.findMonthlySchedules("USER_A", "DEPT_A", "202610"))
-                .extracting(Schedule::getSchdlSn).containsExactly(own.getSchdlSn(), shared.getSchdlSn());
-        assertThat(scheduleRepository.findSchedulesByDateRange("USER_A", "20261001", "20261031"))
-                .extracting(Schedule::getSchdlSn).containsExactly(own.getSchdlSn());
+                .extracting(Schedule::getSchdlSn).containsExactly(own.getSchdlSn(), shared.getSchdlSn(), companyWide.getSchdlSn());
+        assertThat(scheduleRepository.findVisibleScheduleSnapshotsByDateRange("USER_A", "ORGNZT_0000000000000", "20261001", "20261031"))
+                .extracting(row -> ((Schedule) row[0]).getSchdlSn())
+                .doesNotContain(defaultShared.getSchdlSn());
+        assertThat(scheduleRepository.findVisibleSchedulesByDateRange("USER_A", "ORGNZT_0000000000000", "20261001", "20261031"))
+                .extracting(Schedule::getSchdlSn).containsExactly(own.getSchdlSn(), shared.getSchdlSn(), companyWide.getSchdlSn());
+        assertThat(scheduleRepository.findVisibleSchedulesByDateRange("USER_PADDED", "ORGNZT_0000000000000", "20261001", "20261031"))
+                .extracting(Schedule::getSchdlSn).containsExactly(paddedShared.getSchdlSn(), companyWide.getSchdlSn());
+        assertThat(scheduleRepository.findMonthlySchedules("USER_NUM", "123", "202610"))
+                .extracting(Schedule::getSchdlSn).containsExactly(numShared.getSchdlSn(), companyWide.getSchdlSn());
+        assertThat(scheduleRepository.findVisibleScheduleSnapshotsByDateRange("USER_NUM", "ORGNZT_0000000000000", "20261001", "20261031"))
+                .extracting(row -> ((Schedule) row[0]).getSchdlSn())
+                .doesNotContain(defaultShared.getSchdlSn());
+        assertThat(scheduleRepository.findVisibleSchedulesByDateRange("USER_NUM", "ORGNZT_0000000000000", "20261001", "20261031"))
+                .extracting(Schedule::getSchdlSn).containsExactly(numShared.getSchdlSn(), companyWide.getSchdlSn());
+
+        for (String unassignedId : List.of(
+                "USER_NULL", "USER_EMPTY", "USER_BLANK", "USER_TAB",
+                "USER_VTAB", "USER_FF", "USER_EMSPACE", "USER_IDEO", "USER_MISSING")) {
+            assertThat(scheduleRepository.findVisibleSchedulesByDateRange(unassignedId, "ORGNZT_0000000000000", "20261001", "20261031"))
+                    .extracting(Schedule::getSchdlSn).containsExactly(defaultShared.getSchdlSn(), companyWide.getSchdlSn());
+        }
+        assertThat(scheduleRepository.findVisibleSchedulesByDateRange(null, "ORGNZT_0000000000000", "20261001", "20261031"))
+                .extracting(Schedule::getSchdlSn).containsExactly(defaultShared.getSchdlSn(), companyWide.getSchdlSn());
+
+        userRepository.saveAndFlush(User.builder()
+                .esntlId(userA.getEsntlId()).userId("USER_A").pswd("x").userNm("USER_A").ognzId("DEPT_B").build());
+        entityManager.clear();
+        assertThat(scheduleRepository.findVisibleSchedulesByDateRange("USER_A", "ORGNZT_0000000000000", "20261001", "20261031"))
+                .extracting(Schedule::getSchdlSn).containsExactly(own.getSchdlSn(), deptBShared.getSchdlSn(), companyWide.getSchdlSn());
+
         assertThat(scheduleRepository.findSchedulesByDateRange("2", "USER_A", "20261001", "20261031"))
                 .extracting(Schedule::getSchdlSn).containsExactly(own.getSchdlSn());
         assertThat(scheduleRepository.findSchedulesByDateRange("1", "USER_A", "20261001", "20261031"))

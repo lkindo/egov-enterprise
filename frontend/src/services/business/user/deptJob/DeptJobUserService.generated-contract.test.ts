@@ -123,6 +123,28 @@ describe('DeptJobUserService generated contract', () => {
     });
   });
 
+  it('assignableOnly 옵션을 getDeptJobBoxes query 계약으로 직렬화한다', async () => {
+    client.getRaw.mockResolvedValueOnce(
+      successEnvelope({ list: [boxResponse], total: 1, page: 1, size: 100, totalPage: 1 }),
+    );
+    await expect(deptJobUserService.getDeptJobBoxes({ page: 1, size: 100, assignableOnly: true }))
+      .resolves.toMatchObject({ list: [boxResponse], total: 1 });
+    expect(client.getRaw).toHaveBeenCalledWith('dept-jobs/boxes', {
+      params: { page: 1, size: 100, assignableOnly: true },
+    });
+  });
+
+  it('assignableOnly 옵션을 getDeptJobBox query 계약으로 직렬화하고 axios 설정을 보존한다', async () => {
+    client.getRaw.mockResolvedValueOnce(successEnvelope(boxResponse));
+    await expect(
+      deptJobUserService.getDeptJobBox(2, { assignableOnly: true, suppressErrorToast: true }),
+    ).resolves.toEqual(boxResponse);
+    expect(client.getRaw).toHaveBeenCalledWith('dept-jobs/boxes/2', {
+      params: { assignableOnly: true },
+      suppressErrorToast: true,
+    });
+  });
+
   it('DeptJobDto와 다른 응답은 경계에서 거부한다', async () => {
     client.getRaw.mockResolvedValueOnce(successEnvelope({ deptTaskSn: 'not-a-number' }));
 

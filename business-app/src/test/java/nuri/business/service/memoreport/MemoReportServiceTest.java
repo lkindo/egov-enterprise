@@ -845,6 +845,8 @@ class MemoReportServiceTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(
                         () -> memoReportService.updateMemoReport(1L, "user1", request))
                 .isInstanceOf(BusinessException.class);
+        org.mockito.Mockito.verify(attachmentAssignmentPolicy, org.mockito.Mockito.never())
+                .lockMastersInOrder(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
 
         assertThat(existing.getRptTtl()).isEqualTo("Old Subject");
         assertThat(existing.getRptCn()).isEqualTo("Old Content");
@@ -880,6 +882,7 @@ class MemoReportServiceTest {
                 .build());
 
         org.mockito.InOrder detachOrder = org.mockito.Mockito.inOrder(attachmentAssignmentPolicy, memoReportRepository);
+        detachOrder.verify(attachmentAssignmentPolicy).lockMastersInOrder(100L, null);
         detachOrder.verify(memoReportRepository).flush();
         detachOrder.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(100L);
         org.mockito.Mockito.verify(attachmentAssignmentPolicy, org.mockito.Mockito.never()).assertAssignable(anyLong());
@@ -907,11 +910,14 @@ class MemoReportServiceTest {
 
         org.mockito.InOrder replaceOrder = org.mockito.Mockito.inOrder(attachmentAssignmentPolicy, memoReportRepository);
         replaceOrder.verify(attachmentAssignmentPolicy).assertAssignable(202L);
+        replaceOrder.verify(attachmentAssignmentPolicy).lockMastersInOrder(100L, 202L);
+        replaceOrder.verify(attachmentAssignmentPolicy).assertLockedAssignable(202L);
         replaceOrder.verify(memoReportRepository).flush();
         replaceOrder.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(100L);
 
         memoReportService.deleteMemoReport(2L);
         org.mockito.InOrder deleteOrder = org.mockito.Mockito.inOrder(attachmentAssignmentPolicy, memoReportRepository);
+        deleteOrder.verify(attachmentAssignmentPolicy).lockForRelease(202L);
         deleteOrder.verify(memoReportRepository).delete(existing);
         deleteOrder.verify(memoReportRepository).flush();
         deleteOrder.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(202L);
@@ -1427,5 +1433,44 @@ class MemoReportServiceTest {
 
         assertThat(result.getEditable()).isEqualTo(update);
         assertThat(result.getDeletable()).isEqualTo(delete);
+    }
+
+    @Test
+    @DisplayName("지시가 달린 첨부 메모보고 삭제는 User 행 잠금보다 FileMaster 선잠금을 먼저 획득한다")
+    void deleteMemoReport_instructedWithAttachmentLocksFileMasterBeforeUsers() {
+        MemoReport entity = MemoReport.builder()
+                .memoRptSn(11L)
+                .rptTtl("첨부 보고")
+                .userId("esntl-writer")
+                .rptrId("esntl-recipient")
+                .atchFileSn(303L)
+                .build();
+        entity.updateDrctMatter("확인했습니다", java.time.LocalDateTime.now());
+        when(memoReportRepository.findByIdForUpdate(11L)).thenReturn(Optional.of(entity));
+        __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL"))
+                .thenReturn(false);
+
+        BusinessException blocked = org.junit.jupiter.api.Assertions.assertThrows(
+                BusinessException.class, () -> memoReportService.deleteMemoReport(11L));
+        assertThat(blocked.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE);
+        verify(attachmentAssignmentPolicy, org.mockito.Mockito.never()).lockForRelease(any());
+        org.mockito.Mockito.verifyNoInteractions(userRepository);
+
+        __secUtilMock.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL"))
+                .thenReturn(true);
+        __secUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId)
+                .thenReturn(Optional.of("esntl-admin"));
+
+        memoReportService.deleteMemoReport(11L);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(
+                attachmentAssignmentPolicy, userRepository, memoReportRepository);
+        order.verify(attachmentAssignmentPolicy).lockForRelease(303L);
+        order.verify(userRepository).findByEsntlIdForUpdate("esntl-recipient");
+        order.verify(userRepository, org.mockito.Mockito.times(2)).findByEsntlIdForUpdate("esntl-writer");
+        order.verify(userRepository).findByEsntlIdForUpdate("esntl-recipient");
+        order.verify(memoReportRepository).delete(entity);
+        order.verify(memoReportRepository).flush();
+        order.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(303L);
     }
 }
