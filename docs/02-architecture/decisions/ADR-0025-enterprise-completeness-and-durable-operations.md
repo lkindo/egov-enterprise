@@ -1,7 +1,7 @@
 # ADR-0025 — 재사용 기반의 권한·업무 계약과 내구성 완결
 
 - 상태: Accepted
-- 후속 결정: [ADR-0054](ADR-0054-production-overlay-mfa-default-and-preflight.md)가 D11의 운영 배포 오버레이 기본 활성화 방식을 대체한다(애플리케이션 기본값 `false`와 복구·키 준비 선행 조건은 유지).
+- 후속 결정: [ADR-0054](ADR-0054-production-overlay-mfa-default-and-preflight.md)가 D11의 운영 배포 오버레이 기본 활성화 방식을 대체한다(애플리케이션 기본값 `false`와 복구·키 준비 선행 조건은 유지). [ADR-0064](ADR-0064-per-user-attachment-quota.md)가 D14의 "quota 강제는 활성화하지 않는다"를 사람당 첨부 저장 한도로 대체한다(TTL 자동 파기를 하지 않는 것과 삭제 내구성은 유지).
 - 결정일: 2026-09-28
 - 승인: 사용자가 개선 결정안 D01~D15의 A를 모두 선택하고 구현·검증·적대적 재검토·수정, 커밋·푸시·required CI 통과 후 main 병합을 요청했다.
 - 기준 소스: `15e28caabeb772236213f187ce13fae586a20dd6`

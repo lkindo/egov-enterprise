@@ -53,6 +53,8 @@ public class FileService extends BaseAbstractService {
     private final PlatformTransactionManager transactionManager;
     /** 업로드 내용 검사 연동 지점(UploadContentScanner). 기관이 빈을 등록하지 않으면 형식 검사만 적용된다. */
     private UploadContentScanner uploadContentScanner = UploadContentScanner.ALLOW_ALL;
+    /** 사람당 첨부 저장 한도. 스프링이 늘 주입하고, 시험이 직접 만든 서비스만 한도 없이 돈다. */
+    private AttachmentQuota attachmentQuota = AttachmentQuota.disabled();
 
     // [Security] 허용된 파일 확장자 화이트리스트
     private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(
@@ -102,6 +104,11 @@ public class FileService extends BaseAbstractService {
         this.uploadContentScanner = uploadContentScanner == null ? UploadContentScanner.ALLOW_ALL : uploadContentScanner;
     }
 
+    @Autowired
+    public void setAttachmentQuota(AttachmentQuota attachmentQuota) {
+        this.attachmentQuota = required(attachmentQuota, "attachmentQuota 는 null 일 수 없습니다");
+    }
+
     /**
      * 파일 업로드 (멀티파트)
      */
@@ -119,6 +126,7 @@ public class FileService extends BaseAbstractService {
     private Long createFileGroup(List<MultipartFile> files, UploadProfile profile) throws IOException {
         // 선(先) 검증 패스: 하나라도 거부되면 어떤 DB 행·파일도 쓰지 않는다(단독 호출에서는 DB 연결을 잡지 않는다).
         validateUploadBatch(files, true, profile);
+        attachmentQuota.precheck(incomingBytes(files));
 
         FileMaster master = executeWrite(() -> fileMasterRepository.save(FileMaster.create()));
         Long atchFileSn = required(master.getAtchFileSn(), "자동 생성된 atchFileSn 은 null 일 수 없습니다");
@@ -406,6 +414,7 @@ public class FileService extends BaseAbstractService {
         if (!hasNonEmptyFile(files)) {
             return;
         }
+        attachmentQuota.precheck(incomingBytes(files));
 
         // Phase 2~3: 스토리지 저장은 FOR UPDATE 잠금·DB 연결 밖에서 수행하고, 짧은 쓰기 트랜잭션에서
         // 부모 잠금 + 인가 재검증(TOCTOU 방어) + max+1 계산·저장을 원자적으로 확정한다.
@@ -433,18 +442,15 @@ public class FileService extends BaseAbstractService {
         return false;
     }
 
-    /**
-     * 전체 파일 목록 조회 (관리자용)
-     */
-    public org.springframework.data.domain.Page<FileDto> getAllFileList(
-            org.springframework.data.domain.Pageable pageable, String searchKeyword) {
-        if (searchKeyword != null && !searchKeyword.isEmpty()) {
-            return fileDetailRepository
-                    .findByOrgnlFileNmContaining(searchKeyword, required(pageable, "pageable 는 null 일 수 없습니다"))
-                    .map(this::convertToDto);
+    /** 이번에 저장할 크기 — 저장 루프처럼 빈 파일은 세지 않는다. */
+    private static long incomingBytes(List<MultipartFile> files) {
+        long total = 0;
+        for (MultipartFile file : files) {
+            if (!file.isEmpty()) {
+                total += file.getSize();
+            }
         }
-        return fileDetailRepository.findAll(required(pageable, "pageable 는 null 일 수 없습니다"))
-                .map(this::convertToDto);
+        return total;
     }
 
     private FileDto convertToDto(FileDetail d) {
@@ -483,6 +489,8 @@ public class FileService extends BaseAbstractService {
             String targetPath) {
         List<FileStorageService.StoredObject> storedObjects = new ArrayList<>();
         int fileSequence = firstSequence;
+        // 바깥 트랜잭션이 사용자 행 잠금을 커밋까지 쥔다 — 같은 사람의 다른 업로드는 이 판정을 기다린 뒤 커밋된 합으로 다시 본다.
+        attachmentQuota.reserve(incomingBytes(files));
 
         try {
             for (MultipartFile file : files) {
@@ -567,6 +575,8 @@ public class FileService extends BaseAbstractService {
                 });
                 FileMaster managedMaster = fileMasterRepository.findByIdForUpdate(masterId)
                         .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                // 한도를 넘으면 이 트랜잭션이 되돌아가고, 위 롤백 보상이 방금 저장한 파일(새 묶음이면 빈 마스터까지)을 지운다.
+                attachmentQuota.reserve(uploaded.stream().mapToLong(UploadedEntry::size).sum());
                 persister.persist(managedMaster, uploaded);
             });
         } catch (RuntimeException failure) {

@@ -1225,6 +1225,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/AttachmentAccessPostgresIntegrationTest.java"
         },
         {
+          "id": "DB-ATTACHMENT-QUOTA",
+          "source": "api-server/src/test/java/nuri/api/schema/AttachmentQuotaPostgresIntegrationTest.java"
+        },
+        {
           "id": "DB-VENDOR-SQL-PORT",
           "source": "api-server/src/test/java/nuri/api/schema/VendorSqlPortPostgresIntegrationTest.java"
         },

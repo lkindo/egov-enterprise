@@ -84,6 +84,11 @@
       "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡는다"
     },
     {
+      "test": "AttachmentQuotaPostgresIntegrationTest.java",
+      "category": "fixture-port",
+      "reason": "벤더 공통 시나리오다. 벤더마다 다른 픽스처와 세션 관측은 VendorTestSql 이 맡고, 등록자 인덱스의 카탈로그 단언만 PostgreSQL 에서 본다"
+    },
+    {
       "test": "AttachmentReferenceIntegrityPostgresTest.java",
       "category": "fixture-port",
       "reason": "벤더 공통 시나리오다. 격리 DB 대신 실행 도구의 일회용 DB 를 쓴다. 픽스처와 관측은 VendorTestSql 이 맡고 남긴 행은 클래스가 지운다"
