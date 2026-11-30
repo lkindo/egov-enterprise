@@ -49,7 +49,7 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     void getDeptJobBoxList_Success() throws Exception {
         // Given
         Page<DeptJobBoxDto> page = new PageImpl<>(List.of(DeptJobBoxDto.builder().deptTaskBoxSn(1L).build()));
-        given(egovDeptJobBoxService.getDeptJobBoxList(anyString(), any(Pageable.class))).willReturn(page);
+        given(egovDeptJobBoxService.getDeptJobBoxList(anyString(), eq(false), any(Pageable.class))).willReturn(page);
 
         // When & Then
         mockMvc.perform(get("/api/v1/dept-jobs/boxes")
@@ -61,17 +61,55 @@ class DeptJobApiControllerTest extends ControllerTestSupport {
     }
 
     @Test
+    @DisplayName("부서 업무함 목록 조회 — assignableOnly=true 와 deptId 를 서비스에 전달한다")
+    @WithMockCustomUser
+    void getDeptJobBoxList_forwardsAssignableOnlyAndDeptId() throws Exception {
+        Page<DeptJobBoxDto> page = new PageImpl<>(List.of(DeptJobBoxDto.builder().deptTaskBoxSn(1L).build()));
+        given(egovDeptJobBoxService.getDeptJobBoxList(eq(""), eq(true), any(Pageable.class))).willReturn(page);
+        given(egovDeptJobBoxService.getDeptJobBoxListByDept(eq("DEPT1"), eq(true), any(Pageable.class))).willReturn(page);
+
+        mockMvc.perform(get("/api/v1/dept-jobs/boxes")
+                        .param("assignableOnly", "true")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+        verify(egovDeptJobBoxService).getDeptJobBoxList(eq(""), eq(true), any(Pageable.class));
+
+        mockMvc.perform(get("/api/v1/dept-jobs/boxes")
+                        .param("deptId", "DEPT1")
+                        .param("assignableOnly", "true")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
+        verify(egovDeptJobBoxService).getDeptJobBoxListByDept(eq("DEPT1"), eq(true), any(Pageable.class));
+    }
+
+    @Test
     @DisplayName("부서 업무함 상세 조회 성공")
     @WithMockCustomUser
     void getDeptJobBox_Success() throws Exception {
         // Given
-        given(egovDeptJobBoxService.getDeptJobBox(1L)).willReturn(DeptJobBoxDto.builder().deptTaskBoxSn(1L).build());
+        given(egovDeptJobBoxService.getDeptJobBox(1L, false)).willReturn(DeptJobBoxDto.builder().deptTaskBoxSn(1L).build());
 
         // When & Then
         mockMvc.perform(get("/api/v1/dept-jobs/boxes/1")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
+        verify(egovDeptJobBoxService).getDeptJobBox(1L, false);
+    }
+
+    @Test
+    @DisplayName("부서 업무함 상세 조회 — assignableOnly=true 를 서비스에 전달한다")
+    @WithMockCustomUser
+    void getDeptJobBox_forwardsAssignableOnly() throws Exception {
+        given(egovDeptJobBoxService.getDeptJobBox(1L, true))
+                .willReturn(DeptJobBoxDto.builder().deptTaskBoxSn(1L).build());
+
+        mockMvc.perform(get("/api/v1/dept-jobs/boxes/1")
+                        .param("assignableOnly", "true")
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
+        verify(egovDeptJobBoxService).getDeptJobBox(1L, true);
     }
 
     // 쓰기 3본은 @PreAuthorize(ADMIN/SYSTEM). esntlId="USR_001" 로 서비스 mock 인자 매칭 유지.

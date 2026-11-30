@@ -88,6 +88,7 @@ class MemoReportRecipientIntegrityIntegrationTest {
     @Autowired private MemoReportMapper mapper;
     @Autowired private UserDisplayNameLookup names;
     @Autowired private AttachmentAssignmentPolicy assignment;
+    @Autowired private nuri.business.service.deptjob.DeptJobService deptJobService;
     @Autowired private org.springframework.context.ApplicationEventPublisher publisher;
 
     private String fixtureId;
@@ -97,6 +98,7 @@ class MemoReportRecipientIntegrityIntegrationTest {
     private String disabled;
     private String missing;
     private boolean notificationModule;
+    private final List<Long> deptTasks = new ArrayList<>();
     private final List<Long> attachmentGroups = new ArrayList<>();
     private final java.util.Set<String> deletedFileIds = new java.util.LinkedHashSet<>();
 
@@ -133,6 +135,12 @@ class MemoReportRecipientIntegrityIntegrationTest {
             jdbc.update("DELETE FROM tb_user_noti WHERE rcvr_id IN (?, ?, ?, ?, ?)", sender, active, waiting, disabled, missing);
         }
         jdbc.update("DELETE FROM tb_memo_rpt_info WHERE user_id=?", sender);
+        for (Long deptTask : deptTasks) {
+            jdbc.update("UPDATE tb_dept_task_info SET atch_file_sn=NULL WHERE dept_task_sn=?", deptTask);
+            jdbc.update("DELETE FROM tb_dept_task_info WHERE dept_task_sn=?", deptTask);
+        }
+        jdbc.update("UPDATE tb_dept_task_info SET atch_file_sn=NULL WHERE frst_rgtr_id=?", login(sender));
+        jdbc.update("DELETE FROM tb_dept_task_info WHERE frst_rgtr_id=?", login(sender));
         for (Long group : attachmentGroups) {
             jdbc.update(VendorTestSql.sql(jdbc, "DELETE FROM tb_sys_job WHERE job_se_nm='FILE_DELETE' AND job_mng_no IN "
                     + "(SELECT file_detail_id::text FROM tb_file_detail WHERE atch_file_sn=?)"), group);
@@ -852,6 +860,236 @@ class MemoReportRecipientIntegrityIntegrationTest {
                 assertThat(second.get(3, TimeUnit.SECONDS).getRptCn()).isEqualTo("original");
             } finally { release.countDown(); }
             first.get(20, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void concurrentDeptJobCreateAndInstructedMemoReportDeleteSharingAttachmentDoNotDeadlock() throws Exception {
+        long group = upload();
+        long reportId = attachedMemo(group);
+        authenticate(active);
+        String token = memoReportService.getMemoReport(reportId).getInstructionReadToken();
+        memoReportService.updateDrctMatter(reportId, "지시 달린 공유 첨부", token);
+
+        String deptJobApp = fixtureId + "djlock";
+        String deleteApp = fixtureId + "mrdel";
+        AtomicInteger userBlockerPid = new AtomicInteger();
+        AtomicInteger deptJobPid = new AtomicInteger();
+        var userLocked = new CountDownLatch(1);
+        var releaseUserBlocker = new CountDownLatch(1);
+        try (var executor = Executors.newFixedThreadPool(3)) {
+            Future<RuntimeException> userBlockerFuture = null;
+            Future<Long> deptJobFuture = null;
+            Future<RuntimeException> deleteFuture = null;
+            try {
+                userBlockerFuture = executor.submit(() -> {
+                    try {
+                        var tx = new TransactionTemplate(transactionManager);
+                        tx.setTimeout(25);
+                        tx.executeWithoutResult(status -> {
+                            userBlockerPid.set(VendorTestSql.sessionId(jdbc));
+                            users.findByEsntlIdForUpdate(active);
+                            userLocked.countDown();
+                            await(releaseUserBlocker);
+                        });
+                        return null;
+                    } catch (RuntimeException failure) {
+                        userLocked.countDown();
+                        return failure;
+                    }
+                });
+
+                awaitReady(userLocked, userBlockerFuture);
+
+                deptJobFuture = executor.submit(() -> {
+                    authenticate(sender, "DEPT_JOB_CREATE");
+                    try {
+                        var tx = new TransactionTemplate(transactionManager);
+                        tx.setTimeout(25);
+                        return tx.execute(status -> {
+                            VendorTestSql.nameSession(jdbc, deptJobApp);
+                            VendorTestSql.boundLockWait(jdbc, "20s");
+                            deptJobPid.set(VendorTestSql.sessionId(jdbc));
+                            return deptJobService.createDeptJob(nuri.business.service.deptjob.dto.DeptJobDto.builder()
+                                    .deptTaskNm("공유 첨부 업무")
+                                    .picId(active)
+                                    .prrtyRnk("2")
+                                    .atchFileSn(group)
+                                    .build());
+                        });
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                });
+
+                waitForBlockingPid(deptJobApp, userBlockerPid.get(), "tb_user_info", deptJobFuture);
+
+                deleteFuture = executor.submit(() -> {
+                    authenticate(waiting, "MEMO_RPT_DELETE_ALL");
+                    try {
+                        var tx = new TransactionTemplate(transactionManager);
+                        tx.setTimeout(25);
+                        tx.executeWithoutResult(status -> {
+                            VendorTestSql.nameSession(jdbc, deleteApp);
+                            VendorTestSql.boundLockWait(jdbc, "20s");
+                            memoReportService.deleteMemoReport(reportId);
+                        });
+                        return null;
+                    } catch (RuntimeException failure) {
+                        return failure;
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                });
+
+                waitForBlockingPid(deleteApp, deptJobPid.get(), "tb_file_master", deleteFuture);
+            } finally {
+                releaseUserBlocker.countDown();
+            }
+            assertThat(userBlockerFuture.get(20, TimeUnit.SECONDS)).isNull();
+            Long taskSn = deptJobFuture.get(20, TimeUnit.SECONDS);
+            assertThat(taskSn).isNotNull();
+            deptTasks.add(taskSn);
+            assertThat(deleteFuture.get(20, TimeUnit.SECONDS)).isNull();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_memo_rpt_info WHERE memo_rpt_sn=?",
+                    Long.class, reportId)).isZero();
+            assertThat(jdbc.queryForObject("SELECT atch_file_sn FROM tb_dept_task_info WHERE dept_task_sn=?",
+                    Long.class, taskSn)).isEqualTo(group);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_file_master WHERE atch_file_sn=?",
+                    Long.class, group)).isOne();
+        } finally {
+            releaseUserBlocker.countDown();
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    void concurrentDeptJobAndMemoReportOppositeAttachmentSwapDoNotDeadlock() throws Exception {
+        long groupA = upload();
+        long groupB = upload();
+        long lowGroup = Math.min(groupA, groupB);
+        long highGroup = Math.max(groupA, groupB);
+
+        authenticate(sender, "DEPT_JOB_CREATE");
+        Long taskSn;
+        try {
+            taskSn = deptJobService.createDeptJob(nuri.business.service.deptjob.dto.DeptJobDto.builder()
+                    .deptTaskNm("교차 첨부 업무")
+                    .picId(sender)
+                    .prrtyRnk("2")
+                    .atchFileSn(lowGroup)
+                    .build());
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        assertThat(taskSn).isNotNull();
+        deptTasks.add(taskSn);
+        attachedMemo(lowGroup);
+        long reportId = attachedMemo(highGroup);
+
+        Integer taskVersion = jdbc.queryForObject(
+                "SELECT version FROM tb_dept_task_info WHERE dept_task_sn=?", Integer.class, taskSn);
+        Integer reportVersion = jdbc.queryForObject(
+                "SELECT version FROM tb_memo_rpt_info WHERE memo_rpt_sn=?", Integer.class, reportId);
+
+        String deptJobApp = fixtureId + "djswap";
+        String memoApp = fixtureId + "mrswap";
+        AtomicInteger highBlockerPid = new AtomicInteger();
+        AtomicInteger deptJobPid = new AtomicInteger();
+        var highLocked = new CountDownLatch(1);
+        var releaseHighBlocker = new CountDownLatch(1);
+
+        try (var executor = Executors.newFixedThreadPool(3)) {
+            Future<RuntimeException> highBlockerFuture = null;
+            Future<RuntimeException> deptJobFuture = null;
+            Future<RuntimeException> memoFuture = null;
+            try {
+                highBlockerFuture = executor.submit(() -> {
+                    try {
+                        var tx = new TransactionTemplate(transactionManager);
+                        tx.setTimeout(25);
+                        tx.executeWithoutResult(status -> {
+                            highBlockerPid.set(VendorTestSql.sessionId(jdbc));
+                            masters.findByIdForUpdate(highGroup).orElseThrow();
+                            highLocked.countDown();
+                            await(releaseHighBlocker);
+                        });
+                        return null;
+                    } catch (RuntimeException failure) {
+                        highLocked.countDown();
+                        return failure;
+                    }
+                });
+
+                awaitReady(highLocked, highBlockerFuture);
+
+                deptJobFuture = executor.submit(() -> {
+                    authenticate(sender, "DEPT_JOB_UPDATE");
+                    try {
+                        var tx = new TransactionTemplate(transactionManager);
+                        tx.setTimeout(25);
+                        tx.executeWithoutResult(status -> {
+                            VendorTestSql.nameSession(jdbc, deptJobApp);
+                            VendorTestSql.boundLockWait(jdbc, "20s");
+                            deptJobPid.set(VendorTestSql.sessionId(jdbc));
+                            deptJobService.updateDeptJob(taskSn, nuri.business.service.deptjob.dto.DeptJobDto.builder()
+                                    .deptTaskNm("교차 첨부 업무")
+                                    .picId(sender)
+                                    .prrtyRnk("2")
+                                    .atchFileSn(highGroup)
+                                    .version(taskVersion)
+                                    .build());
+                        });
+                        return null;
+                    } catch (RuntimeException failure) {
+                        return failure;
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                });
+
+                waitForBlockingPid(deptJobApp, highBlockerPid.get(), "tb_file_master", deptJobFuture);
+
+                memoFuture = executor.submit(() -> {
+                    authenticate(sender, "MEMO_RPT_UPDATE");
+                    try {
+                        var tx = new TransactionTemplate(transactionManager);
+                        tx.setTimeout(25);
+                        tx.executeWithoutResult(status -> {
+                            VendorTestSql.nameSession(jdbc, memoApp);
+                            VendorTestSql.boundLockWait(jdbc, "20s");
+                            memoReportService.updateMemoReport(reportId, sender, MemoReportDto.builder()
+                                    .rptTtl(fixtureId)
+                                    .rptCn("swapped")
+                                    .rptrId(active)
+                                    .atchFileSn(lowGroup)
+                                    .version(reportVersion)
+                                    .build());
+                        });
+                        return null;
+                    } catch (RuntimeException failure) {
+                        return failure;
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                });
+
+                waitForBlockingPid(memoApp, deptJobPid.get(), "tb_file_master", memoFuture);
+            } finally {
+                releaseHighBlocker.countDown();
+            }
+            assertThat(highBlockerFuture.get(20, TimeUnit.SECONDS)).isNull();
+            assertThat(deptJobFuture.get(20, TimeUnit.SECONDS)).isNull();
+            assertThat(memoFuture.get(20, TimeUnit.SECONDS)).isNull();
+            assertThat(jdbc.queryForObject("SELECT atch_file_sn FROM tb_dept_task_info WHERE dept_task_sn=?",
+                    Long.class, taskSn)).isEqualTo(highGroup);
+            assertThat(jdbc.queryForObject("SELECT atch_file_sn FROM tb_memo_rpt_info WHERE memo_rpt_sn=?",
+                    Long.class, reportId)).isEqualTo(lowGroup);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_file_master WHERE atch_file_sn IN (?, ?)",
+                    Long.class, lowGroup, highGroup)).isEqualTo(2L);
+        } finally {
+            releaseHighBlocker.countDown();
+            SecurityContextHolder.clearContext();
         }
     }
 

@@ -126,9 +126,30 @@ class DeptJobServiceTest {
     }
 
     private void givenActiveAssignee(String esntlId) {
-        when(userRepository.findByEsntlId(esntlId)).thenReturn(Optional.of(User.builder()
+        when(userRepository.findByEsntlIdForUpdate(esntlId)).thenReturn(Optional.of(User.builder()
                 .userId(esntlId.toLowerCase()).pswd("x").esntlId(esntlId).userNm("담당자")
                 .userSttsCd("P").build()));
+    }
+
+    private void givenActiveMember(String esntlId, String ognzId) {
+        when(userRepository.findByEsntlIdForUpdate(esntlId)).thenReturn(Optional.of(User.builder()
+                .userId(esntlId.toLowerCase()).pswd("x").esntlId(esntlId).userNm("담당자")
+                .ognzId(ognzId).userSttsCd("P").build()));
+    }
+
+    private void givenLockedMember(String esntlId, String ognzId) {
+        when(userRepository.findByEsntlIdForUpdate(esntlId)).thenReturn(Optional.of(User.builder()
+                .userId(esntlId.toLowerCase()).pswd("x").esntlId(esntlId).userNm("담당자")
+                .ognzId(ognzId).userSttsCd("P").build()));
+        lenient().when(deptJobBoxRepository.findUserDeptId(esntlId))
+                .thenReturn(ognzId == null || ognzId.isBlank() ? Optional.empty() : Optional.of(ognzId));
+    }
+
+    private void givenBox(DeptJobBox box) {
+        when(deptJobBoxRepository.findDeptIdByBoxSn(box.getDeptTaskBoxSn()))
+                .thenReturn(Collections.singletonList(box.getDeptId()));
+        lenient().when(deptJobBoxRepository.findByIdForUpdate(box.getDeptTaskBoxSn()))
+                .thenReturn(Optional.of(box));
     }
 
     private void mockToDtoDependencies() {
@@ -368,6 +389,7 @@ class DeptJobServiceTest {
         authenticateAs("outsider", "ESNTL_OUTSIDER");
         org.springframework.test.util.ReflectionTestUtils.setField(deptJob, "frstRgtrId", "outsider");
         when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        givenActiveAssignee("USER1");
         givenActiveAssignee("USER2");
 
         deptJobService.reassignDeptJob(1L, "USER2", 0);
@@ -510,8 +532,8 @@ class DeptJobServiceTest {
     @Test
     @DisplayName("부서업무 생성 - PK 는 DB가 채번하고 클라이언트 값은 무시한다")
     void createDeptJob() {
-        givenActiveAssignee("USR_TESTER");
-        when(deptJobBoxRepository.existsById(1L)).thenReturn(true);
+        givenLockedMember("USR_TESTER", "DEPT1");
+        givenBox(deptJobBox);
         DeptJobDto dto = new DeptJobDto();
         dto.setDeptTaskSn(999L); // 위조 시도: 신규 엔티티 생성에는 사용하지 않는다
         dto.setDeptTaskBoxSn(1L);
@@ -576,7 +598,7 @@ class DeptJobServiceTest {
         dto.setPicId("ASSIGNEE");
         // 이전 구현은 사용자 조회를 하지 않는다. red에서도 저장 성공 경로가 끝나도록 fixture만 둔다.
         lenient().when(deptJobRepository.save(any(DeptJob.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        lenient().when(userRepository.findByEsntlId("ASSIGNEE"))
+        lenient().when(userRepository.findByEsntlIdForUpdate("ASSIGNEE"))
                 .thenReturn("missing".equals(state) ? Optional.empty() : Optional.of(User.builder()
                         .userId("assignee").pswd("x").esntlId("ASSIGNEE").userNm("담당자")
                         .userSttsCd(state).build()));
@@ -595,7 +617,7 @@ class DeptJobServiceTest {
         DeptJobDto dto = new DeptJobDto();
         dto.setDeptTaskNm("새 업무");
         lenient().when(deptJobRepository.save(any(DeptJob.class))).thenAnswer(invocation -> invocation.getArgument(0));
-        lenient().when(userRepository.findByEsntlId("CREATOR"))
+        lenient().when(userRepository.findByEsntlIdForUpdate("CREATOR"))
                 .thenReturn(Optional.of(User.builder().userId("creator").pswd("x").esntlId("CREATOR")
                         .userNm("등록자").userSttsCd("D").build()));
 
@@ -612,7 +634,7 @@ class DeptJobServiceTest {
     void updateDeptJob_rejectsUnavailableNewAssigneeWithoutMutatingJob(String state) {
         authenticateAsAdmin();
         when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
-        lenient().when(userRepository.findByEsntlId("NEW_ASSIGNEE"))
+        lenient().when(userRepository.findByEsntlIdForUpdate("NEW_ASSIGNEE"))
                 .thenReturn("missing".equals(state) ? Optional.empty() : Optional.of(User.builder()
                         .userId("new-assignee").pswd("x").esntlId("NEW_ASSIGNEE").userNm("새 담당자")
                         .userSttsCd(state).build()));
@@ -682,6 +704,7 @@ class DeptJobServiceTest {
     @Test
     @DisplayName("[DIP B5 F1] 수정에서 담당자가 바뀔 때만 새 담당자에게 알린다")
     void updateDeptJob_notifiesOnlyWhenAssigneeChanges() {
+        givenActiveAssignee("USR_A");
         givenActiveAssignee("USR_B");
         authenticateAsAdmin();
         DeptJob job = DeptJob.builder().deptTaskSn(7L).deptTaskNm("점검").picId("USR_A").build();
@@ -771,7 +794,7 @@ class DeptJobServiceTest {
     }
 
     @Test
-    @DisplayName("부서업무 생성 - 연결 권한이 없는 첨부는 업무를 저장하지 않는다")
+    @DisplayName("부서업무 생성 - 연결 권한이 없는 첨부는 잠금·저장 없이 거부한다")
     void createDeptJob_rejectsUnattachableFile() {
         authenticateAs("tester", "USR_TESTER");
         doThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED))
@@ -784,11 +807,14 @@ class DeptJobServiceTest {
                 () -> deptJobService.createDeptJob(dto));
 
         assertEquals(CommonErrorCode.ACCESS_DENIED, error.getErrorCode());
+        verify(attachmentAssignmentPolicy, never()).lockMastersInOrder(any());
+        verify(deptJobBoxRepository, never()).findByIdForUpdate(any());
+        verify(userRepository, never()).findByEsntlIdForUpdate(any());
         verify(deptJobRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("부서업무 생성 - 존재하지 않는 첨부는 404로 거부한다")
+    @DisplayName("부서업무 생성 - 존재하지 않는 첨부는 잠금 없이 404로 거부한다")
     void createDeptJob_rejectsMissingFile() {
         authenticateAs("tester", "USR_TESTER");
         doThrow(new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND))
@@ -801,11 +827,14 @@ class DeptJobServiceTest {
                 () -> deptJobService.createDeptJob(dto));
 
         assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, error.getErrorCode());
+        verify(attachmentAssignmentPolicy, never()).lockMastersInOrder(any());
+        verify(deptJobBoxRepository, never()).findByIdForUpdate(any());
+        verify(userRepository, never()).findByEsntlIdForUpdate(any());
         verify(deptJobRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("부서업무 수정 - 새 첨부 연결이 거부되면 기존 업무를 바꾸지 않는다")
+    @DisplayName("부서업무 수정 - 새 첨부 연결이 거부되면 잠금·변경 없이 기존 업무를 보존한다")
     void updateDeptJob_rejectsUnattachableReplacement() {
         authenticateAs("tester", "USER1");
         when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
@@ -818,6 +847,9 @@ class DeptJobServiceTest {
 
         assertThrows(BusinessException.class, () -> deptJobService.updateDeptJob(1L, dto));
 
+        verify(attachmentAssignmentPolicy, never()).lockMastersInOrder(any());
+        verify(deptJobBoxRepository, never()).findByIdForUpdate(any());
+        verify(userRepository, never()).findByEsntlIdForUpdate(any());
         assertEquals("Test Job", deptJob.getDeptTaskNm());
         assertEquals(101L, deptJob.getAtchFileSn());
     }
@@ -1162,8 +1194,12 @@ class DeptJobServiceTest {
         BusinessException error = assertThrows(BusinessException.class, () -> deptJobService.createDeptJob(request));
 
         assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, error.getErrorCode());
-        verify(deptJobBoxRepository).existsById(99L);
-        verifyNoInteractions(deptJobRepository, attachmentAssignmentPolicy, eventPublisher);
+        verify(deptJobBoxRepository).findDeptIdByBoxSn(99L);
+        verify(deptJobBoxRepository, never()).findByIdForUpdate(any());
+        verify(attachmentAssignmentPolicy, never()).lockMastersInOrder(any());
+        verifyNoInteractions(deptJobRepository, eventPublisher);
+        verify(attachmentAssignmentPolicy, never()).assertAssignable(any());
+        verify(attachmentAssignmentPolicy, never()).releaseIfUnreferenced(any());
     }
 
     @Test
@@ -1178,8 +1214,129 @@ class DeptJobServiceTest {
         assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, error.getErrorCode());
         assertEquals(1L, deptJob.getDeptTaskBoxSn());
         assertEquals("Test Job", deptJob.getDeptTaskNm());
-        verify(deptJobBoxRepository).existsById(99L);
-        verifyNoInteractions(attachmentAssignmentPolicy, eventPublisher);
+        verify(deptJobBoxRepository).findDeptIdByBoxSn(99L);
+        verify(deptJobBoxRepository, never()).findByIdForUpdate(any());
+        verify(attachmentAssignmentPolicy, never()).lockMastersInOrder(any());
+        verify(attachmentAssignmentPolicy, never()).assertAssignable(any());
+        verify(attachmentAssignmentPolicy, never()).releaseIfUnreferenced(any());
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @Test
+    @DisplayName("일반 사용자가 타 부서 업무함에 등록하면 쓰기 잠금 없이 403 이고 저장·첨부·알림을 실행하지 않는다")
+    void createDeptJob_rejectsOtherDepartmentBoxForNonAdmin() {
+        authenticateAs("actor", "USR_DEPT1");
+        when(deptJobBoxRepository.findDeptIdByBoxSn(2L)).thenReturn(Collections.singletonList("DEPT2"));
+        when(deptJobBoxRepository.findUserDeptId("USR_DEPT1")).thenReturn(Optional.of("DEPT1"));
+        DeptJobDto request = DeptJobDto.builder().deptTaskBoxSn(2L).deptTaskNm("타부서 침투").atchFileSn(999L).build();
+
+        BusinessException error = assertThrows(BusinessException.class, () -> deptJobService.createDeptJob(request));
+
+        assertEquals(CommonErrorCode.ACCESS_DENIED, error.getErrorCode());
+        verify(deptJobBoxRepository, never()).findByIdForUpdate(any());
+        verify(userRepository, never()).findByEsntlIdForUpdate(any());
+        verify(attachmentAssignmentPolicy, never()).lockMastersInOrder(any());
+        verifyNoInteractions(deptJobRepository, eventPublisher);
+        verify(attachmentAssignmentPolicy, never()).assertAssignable(any());
+        verify(attachmentAssignmentPolicy, never()).releaseIfUnreferenced(any());
+    }
+
+    @Test
+    @DisplayName("일반 사용자가 부서 미지정 업무함에 등록하면 쓰기 잠금 없이 403 이다")
+    void createDeptJob_rejectsUnassignedDepartmentBoxForNonAdmin() {
+        authenticateAs("actor", "USR_DEPT1");
+        when(deptJobBoxRepository.findDeptIdByBoxSn(3L)).thenReturn(Collections.singletonList(null));
+        when(deptJobBoxRepository.findUserDeptId("USR_DEPT1")).thenReturn(Optional.of("DEPT1"));
+        DeptJobDto request = DeptJobDto.builder().deptTaskBoxSn(3L).deptTaskNm("공통함 지정").build();
+
+        BusinessException error = assertThrows(BusinessException.class, () -> deptJobService.createDeptJob(request));
+
+        assertEquals(CommonErrorCode.ACCESS_DENIED, error.getErrorCode());
+        verify(deptJobBoxRepository, never()).findByIdForUpdate(any());
+        verify(userRepository, never()).findByEsntlIdForUpdate(any());
+        verify(attachmentAssignmentPolicy, never()).lockMastersInOrder(any());
+        verifyNoInteractions(deptJobRepository, eventPublisher);
+    }
+
+    @Test
+    @DisplayName("부서 미배정 사용자는 업무함 지정 등록은 잠금 없이 403 이지만 업무함 미지정 등록은 허용된다")
+    void createDeptJob_userWithoutDepartmentOnlyCreatesUnboxedJob() {
+        authenticateAs("actor", "USR_NODEPT");
+        when(deptJobBoxRepository.findDeptIdByBoxSn(1L)).thenReturn(Collections.singletonList("DEPT1"));
+        when(deptJobBoxRepository.findUserDeptId("USR_NODEPT")).thenReturn(Optional.empty());
+        givenActiveMember("USR_NODEPT", null);
+
+        BusinessException denied = assertThrows(BusinessException.class, () -> deptJobService.createDeptJob(
+                DeptJobDto.builder().deptTaskBoxSn(1L).deptTaskNm("부서함 지정 시도").build()));
+        assertEquals(CommonErrorCode.ACCESS_DENIED, denied.getErrorCode());
+        verify(deptJobBoxRepository, never()).findByIdForUpdate(any());
+        verify(userRepository, never()).findByEsntlIdForUpdate(any());
+        verifyNoInteractions(deptJobRepository);
+
+        when(deptJobRepository.save(any(DeptJob.class))).thenAnswer(inv -> inv.getArgument(0));
+        assertDoesNotThrow(() -> deptJobService.createDeptJob(
+                DeptJobDto.builder().deptTaskNm("업무함 미지정 등록").build()));
+        verify(deptJobRepository, times(1)).save(any(DeptJob.class));
+    }
+
+    @Test
+    @DisplayName("전체 수정 권한자는 타 부서 및 부서 미지정 업무함으로 등록·이동할 수 있다")
+    void createAndUpdateDeptJob_adminCanAssignAnyBox() {
+        authenticateAsAdmin();
+        givenActiveMember("ESNTL_ADMIN", "DEPT_ADMIN");
+        DeptJobBox otherBox = DeptJobBox.builder().deptTaskBoxSn(2L).deptTaskBoxNm("타부서함").deptId("DEPT2").build();
+        DeptJobBox unboxedDept = DeptJobBox.builder().deptTaskBoxSn(3L).deptTaskBoxNm("공통함").deptId(null).build();
+        givenBox(otherBox);
+        givenBox(unboxedDept);
+        when(deptJobRepository.save(any(DeptJob.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+
+        assertDoesNotThrow(() -> deptJobService.createDeptJob(
+                DeptJobDto.builder().deptTaskBoxSn(2L).deptTaskNm("관리자 등록").build()));
+        assertDoesNotThrow(() -> deptJobService.updateDeptJob(1L,
+                DeptJobDto.builder().deptTaskBoxSn(3L).deptTaskNm("관리자 이동").version(0).build()));
+        assertEquals(3L, deptJob.getDeptTaskBoxSn());
+    }
+
+    @Test
+    @DisplayName("이미 타 부서 업무함에 있는 기존 업무의 본문 수정(업무함 불변)과 미지정 해제는 허용된다")
+    void updateDeptJob_allowsKeepingLegacyBoxAndClearingBoxForPic() {
+        authenticateAs("actor", "USER1");
+        DeptJob legacy = DeptJob.builder().deptTaskSn(10L).deptTaskBoxSn(2L).deptTaskNm("기존 업무")
+                .deptTaskCn("내용").picId("USER1").prrtyRnk("2").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(legacy, "version", 0);
+        when(deptJobRepository.findById(10L)).thenReturn(Optional.of(legacy));
+
+        assertDoesNotThrow(() -> deptJobService.updateDeptJob(10L,
+                DeptJobDto.builder().deptTaskBoxSn(2L).deptTaskNm("제목만 수정").version(0).build()));
+        assertEquals(2L, legacy.getDeptTaskBoxSn());
+
+        assertDoesNotThrow(() -> deptJobService.updateDeptJob(10L,
+                DeptJobDto.builder().deptTaskBoxSn(null).deptTaskNm("업무함 해제").version(0).build()));
+        assertNull(legacy.getDeptTaskBoxSn());
+        verifyNoInteractions(deptJobBoxRepository);
+    }
+
+    @Test
+    @DisplayName("일반 사용자가 기존 업무를 타 부서 업무함으로 이동하려 하면 쓰기 잠금 없이 403 이고 상태를 바꾸지 않는다")
+    void updateDeptJob_rejectsMovingToOtherDepartmentBoxForNonAdmin() {
+        authenticateAs("actor", "USER1");
+        when(deptJobRepository.findById(1L)).thenReturn(Optional.of(deptJob));
+        when(deptJobBoxRepository.findDeptIdByBoxSn(2L)).thenReturn(Collections.singletonList("DEPT2"));
+        when(deptJobBoxRepository.findUserDeptId("USER1")).thenReturn(Optional.of("DEPT1"));
+
+        BusinessException error = assertThrows(BusinessException.class, () -> deptJobService.updateDeptJob(1L,
+                DeptJobDto.builder().deptTaskBoxSn(2L).deptTaskNm("변경 시도").atchFileSn(999L).version(0).build()));
+
+        assertEquals(CommonErrorCode.ACCESS_DENIED, error.getErrorCode());
+        assertEquals(1L, deptJob.getDeptTaskBoxSn());
+        assertEquals("Test Job", deptJob.getDeptTaskNm());
+        verify(deptJobBoxRepository, never()).findByIdForUpdate(any());
+        verify(userRepository, never()).findByEsntlIdForUpdate(any());
+        verify(attachmentAssignmentPolicy, never()).lockMastersInOrder(any());
+        verify(attachmentAssignmentPolicy, never()).assertAssignable(any());
+        verify(attachmentAssignmentPolicy, never()).releaseIfUnreferenced(any());
+        verifyNoInteractions(eventPublisher);
     }
 
     @ParameterizedTest
@@ -1276,6 +1433,7 @@ class DeptJobServiceTest {
         when(deptJobRepository.findById(9L)).thenReturn(Optional.of(withFile));
         deptJobService.deleteDeptJob(9L);
         InOrder deleteOrder = inOrder(attachmentAssignmentPolicy, deptJobRepository);
+        deleteOrder.verify(attachmentAssignmentPolicy).lockForRelease(303L);
         deleteOrder.verify(deptJobRepository).delete(withFile);
         deleteOrder.verify(deptJobRepository).flush();
         deleteOrder.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(303L);
@@ -1303,9 +1461,166 @@ class DeptJobServiceTest {
 
         assertEquals("01", deptJobService.getDeptJob(1L).getPrrtyRnk());
 
+        givenActiveAssignee("USER1");
         givenActiveAssignee("USER2");
         deptJobService.reassignDeptJob(1L, "USER2", 0);
         assertEquals("USER2", deptJob.getPicId());
         assertEquals("01", deptJob.getPrrtyRnk());
+    }
+
+    @Test
+    @DisplayName("다른 담당자에게 업무를 등록할 때는 업무함 잠금 뒤 등록자·담당자 행을 esntlId 오름차순으로 잠근다")
+    void createDeptJob_locksDistinctAssigneeAndCreatorInAscendingEsntlIdOrder() {
+        authenticateAs("creator", "USR_B");
+        givenLockedMember("USR_B", "DEPT1");
+        givenLockedMember("USR_A", "DEPT2");
+        givenBox(deptJobBox);
+        when(deptJobRepository.save(any(DeptJob.class))).thenAnswer(inv -> {
+            DeptJob item = inv.getArgument(0);
+            return DeptJob.builder().deptTaskSn(11L).deptTaskBoxSn(item.getDeptTaskBoxSn())
+                    .deptTaskNm(item.getDeptTaskNm()).picId(item.getPicId()).build();
+        });
+
+        deptJobService.createDeptJob(DeptJobDto.builder()
+                .deptTaskBoxSn(1L)
+                .deptTaskNm("교착 방지 등록")
+                .picId("USR_A")
+                .build());
+
+        InOrder order = inOrder(deptJobBoxRepository, userRepository, deptJobRepository);
+        order.verify(deptJobBoxRepository).findByIdForUpdate(1L);
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_A");
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_B");
+        order.verify(deptJobRepository).save(any(DeptJob.class));
+        verify(userRepository, never()).findByEsntlId(anyString());
+    }
+
+    @Test
+    @DisplayName("업무함과 담당자를 함께 바꿀 때도 업무함 잠금 뒤 관련 사용자 행을 esntlId 오름차순으로 잠근다")
+    void updateDeptJob_locksDistinctNewAssigneeAndActorInAscendingEsntlIdOrder() {
+        authenticateAs("actor", "USR_B");
+        DeptJob owned = DeptJob.builder().deptTaskSn(12L).deptTaskBoxSn(1L).deptTaskNm("기존")
+                .picId("USR_B").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(owned, "version", 0);
+        when(deptJobRepository.findById(12L)).thenReturn(Optional.of(owned));
+        DeptJobBox targetBox = DeptJobBox.builder().deptTaskBoxSn(2L).deptTaskBoxNm("우리부서2").deptId("DEPT1").build();
+        givenBox(targetBox);
+        givenLockedMember("USR_A", "DEPT1");
+        givenLockedMember("USR_B", "DEPT1");
+
+        deptJobService.updateDeptJob(12L, DeptJobDto.builder()
+                .deptTaskBoxSn(2L)
+                .deptTaskNm("이동 및 배정")
+                .picId("USR_A")
+                .version(0)
+                .build());
+
+        InOrder order = inOrder(deptJobBoxRepository, userRepository);
+        order.verify(deptJobBoxRepository).findByIdForUpdate(2L);
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_A");
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_B");
+        verify(userRepository, never()).findByEsntlId(anyString());
+    }
+
+    @Test
+    @DisplayName("업무함을 유지한 채 담당자를 바꾸고 첨부를 해제할 때도 flush 전에 관련 사용자 행을 esntlId 오름차순으로 잠근다")
+    void updateDeptJob_sameBoxAssigneeChangeWithAttachmentRelease_locksUsersInAscendingOrderBeforeFlush() {
+        authenticateAs("actor", "USR_B");
+        DeptJob owned = DeptJob.builder().deptTaskSn(13L).deptTaskBoxSn(1L).deptTaskNm("기존")
+                .picId("USR_B").atchFileSn(101L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(owned, "version", 0);
+        when(deptJobRepository.findById(13L)).thenReturn(Optional.of(owned));
+        givenLockedMember("USR_A", "DEPT1");
+        givenLockedMember("USR_B", "DEPT1");
+
+        deptJobService.updateDeptJob(13L, DeptJobDto.builder()
+                .deptTaskBoxSn(1L)
+                .deptTaskNm("첨부 해제 및 인계")
+                .picId("USR_A")
+                .atchFileSn(null)
+                .version(0)
+                .build());
+
+        verifyNoInteractions(deptJobBoxRepository);
+        InOrder order = inOrder(userRepository, deptJobRepository, attachmentAssignmentPolicy);
+        order.verify(attachmentAssignmentPolicy).lockMastersInOrder(101L, null);
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_A");
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_B");
+        order.verify(deptJobRepository).flush();
+        order.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(101L);
+        verify(userRepository, never()).findByEsntlId(anyString());
+    }
+
+    @Test
+    @DisplayName("담당자 재지정(reassign)도 이전·새 담당자 행을 esntlId 오름차순으로 잠근다")
+    void reassignDeptJob_locksPreviousAndNewAssigneeInAscendingEsntlIdOrder() {
+        authenticateAs("actor", "USR_B");
+        DeptJob owned = DeptJob.builder().deptTaskSn(14L).deptTaskBoxSn(1L).deptTaskNm("재지정")
+                .picId("USR_B").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(owned, "version", 0);
+        when(deptJobRepository.findById(14L)).thenReturn(Optional.of(owned));
+        givenLockedMember("USR_A", "DEPT1");
+        givenLockedMember("USR_B", "DEPT1");
+
+        deptJobService.reassignDeptJob(14L, "USR_A", 0);
+
+        InOrder order = inOrder(userRepository);
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_A");
+        order.verify(userRepository).findByEsntlIdForUpdate("USR_B");
+        verify(userRepository, never()).findByEsntlId(anyString());
+    }
+
+    @Test
+    @DisplayName("첨부 교체 시 이전·신규 FileMaster 를 함께 오름차순으로 먼저 잠근 뒤 검증·해제한다")
+    void updateDeptJob_attachmentSwap_locksPreviousAndNextMastersBeforeAssignAndRelease() {
+        authenticateAs("actor", "USER1");
+        DeptJob withOlderFile = DeptJob.builder().deptTaskSn(15L).deptTaskBoxSn(1L).deptTaskNm("첨부 교체 대상")
+                .picId("USER1").atchFileSn(202L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(withOlderFile, "version", 0);
+        when(deptJobRepository.findById(15L)).thenReturn(Optional.of(withOlderFile));
+
+        deptJobService.updateDeptJob(15L, DeptJobDto.builder()
+                .deptTaskBoxSn(1L)
+                .deptTaskNm("첨부 역교체")
+                .picId("USER1")
+                .atchFileSn(101L)
+                .version(0)
+                .build());
+
+        InOrder order = inOrder(attachmentAssignmentPolicy, deptJobRepository);
+        order.verify(attachmentAssignmentPolicy).assertAssignable(101L);
+        order.verify(attachmentAssignmentPolicy).lockMastersInOrder(202L, 101L);
+        order.verify(attachmentAssignmentPolicy).assertLockedAssignable(101L);
+        order.verify(deptJobRepository).flush();
+        order.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(202L);
+    }
+
+    @Test
+    @DisplayName("선검사를 통과했더라도 잠금 후 TOCTOU 재검증에서 부서 변경·삭제·첨부 삭제가 발견되면 거부한다")
+    void createDeptJob_rechecksBoxAndAttachmentUnderLockAgainstToctou() {
+        authenticateAs("creator", "USR_DEPT1");
+        givenLockedMember("USR_DEPT1", "DEPT1");
+
+        // 1) 선검사(DEPT1) 통과 뒤 잠금 시점에 업무함이 DEPT2로 이동한 경우 → 403
+        when(deptJobBoxRepository.findDeptIdByBoxSn(1L)).thenReturn(Collections.singletonList("DEPT1"));
+        when(deptJobBoxRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(
+                DeptJobBox.builder().deptTaskBoxSn(1L).deptTaskBoxNm("이동함").deptId("DEPT2").build()));
+        BusinessException moved = assertThrows(BusinessException.class, () -> deptJobService.createDeptJob(
+                DeptJobDto.builder().deptTaskBoxSn(1L).deptTaskNm("TOCTOU 부서이동").build()));
+        assertEquals(CommonErrorCode.ACCESS_DENIED, moved.getErrorCode());
+
+        // 2) 선검사 통과 뒤 잠금 시점에 업무함이 삭제된 경우 → 404
+        when(deptJobBoxRepository.findByIdForUpdate(1L)).thenReturn(Optional.empty());
+        BusinessException deletedBox = assertThrows(BusinessException.class, () -> deptJobService.createDeptJob(
+                DeptJobDto.builder().deptTaskBoxSn(1L).deptTaskNm("TOCTOU 삭제").build()));
+        assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, deletedBox.getErrorCode());
+
+        // 3) 선검사(assertAssignable) 통과 뒤 잠금 구간 재검증(assertLockedAssignable)에서 첨부가 삭제된 경우 → 404
+        doThrow(new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND))
+                .when(attachmentAssignmentPolicy).assertLockedAssignable(202L);
+        BusinessException deletedFile = assertThrows(BusinessException.class, () -> deptJobService.createDeptJob(
+                DeptJobDto.builder().deptTaskNm("TOCTOU 첨부삭제").atchFileSn(202L).build()));
+        assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, deletedFile.getErrorCode());
+        verify(deptJobRepository, never()).save(any());
     }
 }

@@ -3,16 +3,23 @@ package nuri.business.service.deptjob;
 import nuri.business.domain.deptjob.DeptJobBox;
 import nuri.business.domain.deptjob.DeptJobBoxRepository;
 import nuri.business.domain.deptjob.DeptJobRepository;
+import nuri.business.domain.user.entity.DeptManage;
 import nuri.business.service.deptjob.dto.DeptJobBoxDto;
 import nuri.business.security.util.SecurityUtil;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 부서업무함 서비스
@@ -31,20 +38,109 @@ public class DeptJobBoxService {
     private final jakarta.persistence.EntityManager entityManager;
 
     public Page<DeptJobBoxDto> getDeptJobBoxList(String keyword, Pageable pageable) {
-        return deptJobBoxRepository.findByKeyword(keyword, Objects.requireNonNull(pageable))
-                .map(DeptJobBoxDto::fromEntity);
+        return getDeptJobBoxList(keyword, false, pageable);
+    }
+
+    public Page<DeptJobBoxDto> getDeptJobBoxList(String keyword, boolean assignableOnly, Pageable pageable) {
+        Pageable requested = Objects.requireNonNull(pageable);
+        if (canReadAllBoxes(assignableOnly)) {
+            return toDtos(deptJobBoxRepository.findByKeyword(keyword, requested));
+        }
+        String esntlId = SecurityUtil.getCurrentEsntlId().filter(id -> !id.isBlank()).orElse(null);
+        if (esntlId == null) {
+            return Page.empty(requested);
+        }
+        return toDtos(deptJobBoxRepository.findAccessibleByUserAndKeyword(esntlId, keyword, requested));
     }
 
     public Page<DeptJobBoxDto> getDeptJobBoxListByDept(String deptId, Pageable pageable) {
-        return deptJobBoxRepository.findByDeptId(deptId, Objects.requireNonNull(pageable))
-                .map(DeptJobBoxDto::fromEntity);
+        return getDeptJobBoxListByDept(deptId, false, pageable);
+    }
+
+    public Page<DeptJobBoxDto> getDeptJobBoxListByDept(String deptId, boolean assignableOnly, Pageable pageable) {
+        Pageable requested = Objects.requireNonNull(pageable);
+        if (canReadAllBoxes(assignableOnly)) {
+            return toDtos(deptJobBoxRepository.findByDeptId(deptId, requested));
+        }
+        String esntlId = SecurityUtil.getCurrentEsntlId().filter(id -> !id.isBlank()).orElse(null);
+        if (esntlId == null || deptId == null || deptId.isBlank()) {
+            return Page.empty(requested);
+        }
+        return toDtos(deptJobBoxRepository.findAccessibleByUserAndDeptId(esntlId, deptId, requested));
+    }
+
+    public DeptJobBoxDto getDeptJobBox(Long deptTaskBoxSn, boolean assignableOnly) {
+        Long id = Objects.requireNonNull(deptTaskBoxSn);
+        DeptJobBox box;
+        if (canReadAllBoxes(assignableOnly)) {
+            box = deptJobBoxRepository.findById(id)
+                    .orElseThrow(() -> new BusinessException(
+                            CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + id));
+        } else {
+            String esntlId = SecurityUtil.getCurrentEsntlId().filter(cur -> !cur.isBlank()).orElse(null);
+            box = esntlId == null
+                    ? null
+                    : deptJobBoxRepository.findAccessibleByIdAndUser(id, esntlId).orElse(null);
+            if (box == null) {
+                if (esntlId != null && !deptJobBoxRepository.existsById(id)) {
+                    throw new BusinessException(
+                            CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + id);
+                }
+                throw new BusinessException(CommonErrorCode.ACCESS_DENIED, "소속 부서의 업무함만 조회할 수 있습니다.");
+            }
+        }
+        DeptJobBoxDto dto = DeptJobBoxDto.fromEntity(box);
+        if (box.getDeptId() != null && !box.getDeptId().isBlank()) {
+            deptManageRepository.findById(box.getDeptId())
+                    .map(DeptManage::getOgnzNm)
+                    .ifPresent(dto::setDeptNm);
+        }
+        return dto;
     }
 
     public DeptJobBoxDto getDeptJobBox(Long deptTaskBoxSn) {
-        return deptJobBoxRepository.findById(Objects.requireNonNull(deptTaskBoxSn))
-                .map(DeptJobBoxDto::fromEntity)
-                .orElseThrow(() -> new BusinessException(
-                        CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + deptTaskBoxSn));
+        return getDeptJobBox(deptTaskBoxSn, false);
+    }
+
+    private static boolean isDeptJobAdmin() {
+        return SecurityUtil.hasPermission("DEPT_JOB_UPDATE_ALL");
+    }
+
+    private static boolean canReadAllBoxes(boolean assignableOnly) {
+        if (isDeptJobAdmin()) {
+            return true;
+        }
+        if (assignableOnly) {
+            // 업무 등록·수정 시 실제 지정 가능 범위는 DEPT_JOB_UPDATE_ALL 기준과 동일해야 한다.
+            return false;
+        }
+        return SecurityUtil.hasPermission("DEPT_BOX_CREATE")
+                || SecurityUtil.hasPermission("DEPT_BOX_UPDATE")
+                || SecurityUtil.hasPermission("DEPT_BOX_DELETE");
+    }
+
+    private Page<DeptJobBoxDto> toDtos(Page<DeptJobBox> page) {
+        List<DeptJobBox> entities = page.getContent();
+        if (entities.isEmpty()) {
+            return page.map(DeptJobBoxDto::fromEntity);
+        }
+        Set<String> deptIds = entities.stream()
+                .map(DeptJobBox::getDeptId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+        Map<String, String> deptNames = deptIds.isEmpty()
+                ? Collections.emptyMap()
+                : deptManageRepository.findAllById(deptIds).stream()
+                        .filter(dept -> dept.getOgnzId() != null && dept.getOgnzNm() != null)
+                        .collect(Collectors.toMap(DeptManage::getOgnzId, DeptManage::getOgnzNm, (a, b) -> a));
+        List<DeptJobBoxDto> dtos = entities.stream().map(entity -> {
+            DeptJobBoxDto dto = DeptJobBoxDto.fromEntity(entity);
+            if (entity.getDeptId() != null) {
+                dto.setDeptNm(deptNames.get(entity.getDeptId()));
+            }
+            return dto;
+        }).toList();
+        return new PageImpl<>(dtos, page.getPageable(), page.getTotalElements());
     }
 
     @Transactional

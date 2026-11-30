@@ -74,8 +74,11 @@ class ScheduleAccessTest {
         when(repository.searchDeptSchedules(any(), any(), any(), any())).thenReturn(Page.empty());
         assertThat(service.getDeptScheduleList("1", "owner", "search", PageRequest.of(0, 10))).isEmpty();
         assertThat(service.getMonthlySchedule("owner", "202609")).isEmpty();
+        assertThat(service.getScheduleListByDateRange("owner", "20260901", "20260930")).isEmpty();
         verify(repository).searchDeptSchedules(eq("1"), eq(expected), eq("search"), any());
         verify(repository).findMonthlySchedules("owner", expected, "202609");
+        verify(repository).findVisibleSchedulesByDateRange("owner", "ORGNZT_0000000000000", "20260901", "20260930");
+        verify(users, times(2)).findByUserId("owner");
     }
 
     @ParameterizedTest
@@ -174,7 +177,7 @@ class ScheduleAccessTest {
     @org.junit.jupiter.api.DisplayName("[2026-11-14] 기간 조회는 두 날짜를 yyyyMMdd 로 맞추고, 순서가 뒤집혔거나 366일을 넘거나 날짜가 아니면 400 이다")
     void dateRangeIsNormalisedAndBounded() {
         assertThat(service.getScheduleListByDateRange("owner", "2026-10-01", "2026-10-31")).isEmpty();
-        verify(repository).findSchedulesByDateRange("owner", "20261001", "20261031");
+        verify(repository).findVisibleSchedulesByDateRange("owner", "ORGNZT_0000000000000", "20261001", "20261031");
         assertThat(service.getScheduleListByDateRange("owner", "20260101", "20261231")).isEmpty();
         for (String[] range : new String[][] { { "20261031", "20261001" }, { "20260101", "20270102" }, { "20260230", "20260301" },
                 { "2026/10/01", "20261031" }, { "", "20261031" }, { null, "20261031" } }) {
@@ -185,7 +188,7 @@ class ScheduleAccessTest {
         }
         assertThat(service.getScheduleListByDateRange("2", "owner", "2026-10-01", "2026-10-31")).isEmpty();
         verify(repository).findSchedulesByDateRange("2", "owner", "20261001", "20261031");
-        verify(repository, org.mockito.Mockito.times(2)).findSchedulesByDateRange(anyString(), anyString(), anyString());
+        verify(repository, org.mockito.Mockito.times(2)).findVisibleSchedulesByDateRange(anyString(), anyString(), anyString(), anyString());
     }
 
     @Test
@@ -195,7 +198,7 @@ class ScheduleAccessTest {
         assertThatThrownBy(() -> service.deleteSchedule(99L, "owner")).isInstanceOf(BusinessException.class);
         assertThat(service.getScheduleListByDateRange("owner", "20260901", "20260930")).isEmpty();
         assertThat(service.getScheduleListByDateRange("1", "owner", "20260901", "20260930")).isEmpty();
-        verify(repository).findSchedulesByDateRange("owner", "20260901", "20260930");
+        verify(repository).findVisibleSchedulesByDateRange("owner", "ORGNZT_0000000000000", "20260901", "20260930");
         verify(repository).findSchedulesByDateRange("1", "owner", "20260901", "20260930");
         verify(repository, never()).delete(any());
     }

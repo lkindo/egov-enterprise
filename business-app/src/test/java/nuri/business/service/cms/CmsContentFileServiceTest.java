@@ -101,8 +101,9 @@ class CmsContentFileServiceTest {
         service.claim(1L, images(9L));
 
         InOrder order = inOrder(fileMasterRepository, attachmentAssignmentPolicy, contentFileRepository);
-        order.verify(fileMasterRepository).findByIdForUpdate(9L);
         order.verify(attachmentAssignmentPolicy).assertAssignable(9L);
+        order.verify(fileMasterRepository).findByIdForUpdate(9L);
+        order.verify(attachmentAssignmentPolicy).assertLockedAssignable(9L);
         ArgumentCaptor<CmsContentFile> saved = ArgumentCaptor.forClass(CmsContentFile.class);
         order.verify(contentFileRepository).save(saved.capture());
         assertThat(saved.getValue().getContsSn()).isEqualTo(1L);
@@ -145,8 +146,34 @@ class CmsContentFileServiceTest {
     void rejectsSomeoneElsesUpload() {
         when(contentFileRepository.findByContsSnAndAtchFileSnIn(1L, Set.of(9L))).thenReturn(List.of());
         when(contentFileRepository.findByAtchFileSn(9L)).thenReturn(Optional.empty());
-        when(fileMasterRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(master));
         doThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED)).when(attachmentAssignmentPolicy).assertAssignable(9L);
+
+        assertThatThrownBy(() -> service.claim(1L, images(9L))).isInstanceOf(BusinessException.class);
+        verify(fileMasterRepository, never()).findByIdForUpdate(any());
+        verify(contentFileRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectsMultiAttachmentBeforeAcquiringAnyFileMasterLock() {
+        when(contentFileRepository.findByContsSnAndAtchFileSnIn(1L, Set.of(9L, 10L))).thenReturn(List.of());
+        when(contentFileRepository.findByAtchFileSn(9L)).thenReturn(Optional.empty());
+        when(contentFileRepository.findByAtchFileSn(10L)).thenReturn(Optional.empty());
+        org.mockito.Mockito.doNothing().when(attachmentAssignmentPolicy).assertAssignable(9L);
+        doThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED)).when(attachmentAssignmentPolicy).assertAssignable(10L);
+
+        assertThatThrownBy(() -> service.claim(1L, images(9L, 10L))).isInstanceOf(BusinessException.class);
+        verify(fileMasterRepository, never()).findByIdForUpdate(any());
+        verify(contentFileRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectsConcurrentReassignmentAfterLockAcquisition() {
+        FileMaster master = mock(FileMaster.class);
+        when(contentFileRepository.findByContsSnAndAtchFileSnIn(1L, Set.of(9L))).thenReturn(List.of());
+        when(contentFileRepository.findByAtchFileSn(9L)).thenReturn(Optional.empty());
+        when(fileMasterRepository.findByIdForUpdate(9L)).thenReturn(Optional.of(master));
+        doThrow(new BusinessException(CommonErrorCode.RESOURCE_IN_USE))
+                .when(attachmentAssignmentPolicy).assertLockedAssignable(9L);
 
         assertThatThrownBy(() -> service.claim(1L, images(9L))).isInstanceOf(BusinessException.class);
         verify(contentFileRepository, never()).save(any());
@@ -247,5 +274,103 @@ class CmsContentFileServiceTest {
         verify(contentFileRepository).deleteAll(List.of(first, second));
         verify(fileService).discardUnreferencedAttachment(9L);
         verify(fileService).discardUnreferencedAttachment(10L);
+    }
+
+    @Test
+    void claimsMultipleAttachmentsInAscendingFileMasterOrder() {
+        when(contentFileRepository.findByContsSnAndAtchFileSnIn(1L, Set.of(30L, 10L, 20L))).thenReturn(List.of());
+        FileMaster m10 = mock(FileMaster.class);
+        FileMaster m20 = mock(FileMaster.class);
+        FileMaster m30 = mock(FileMaster.class);
+        for (long id : List.of(10L, 20L, 30L)) {
+            when(contentFileRepository.findByAtchFileSn(id)).thenReturn(Optional.empty());
+        }
+        when(fileMasterRepository.findByIdForUpdate(10L)).thenReturn(Optional.of(m10));
+        when(fileMasterRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(m20));
+        when(fileMasterRepository.findByIdForUpdate(30L)).thenReturn(Optional.of(m30));
+        FileDetail d10 = detail("png", 1);
+        FileDetail d20 = detail("png", 1);
+        FileDetail d30 = detail("png", 1);
+        when(fileDetailRepository.findByFileMaster(m10)).thenReturn(List.of(d10));
+        when(fileDetailRepository.findByFileMaster(m20)).thenReturn(List.of(d20));
+        when(fileDetailRepository.findByFileMaster(m30)).thenReturn(List.of(d30));
+
+        service.claim(1L, images(30L, 10L, 20L));
+
+        InOrder order = inOrder(fileMasterRepository);
+        order.verify(fileMasterRepository).findByIdForUpdate(10L);
+        order.verify(fileMasterRepository).findByIdForUpdate(20L);
+        order.verify(fileMasterRepository).findByIdForUpdate(30L);
+    }
+
+    @Test
+    void claimPreLocksUnusedReleaseCandidatesTogetherWithNewAttachmentsInAscendingOrder() {
+        CmsContentFile releaseCandidate = owned(1L, 5L);
+        when(contentFileRepository.findByContsSnAndAtchFileSnIn(1L, Set.of(20L))).thenReturn(List.of());
+        when(contentFileRepository.findByAtchFileSn(20L)).thenReturn(Optional.empty());
+        when(contentFileRepository.findByContsSn(1L)).thenReturn(List.of(releaseCandidate));
+        when(revisionFileRepository.existsByIdContsFileSn(1L)).thenReturn(false);
+        FileMaster m5 = mock(FileMaster.class);
+        FileMaster m20 = mock(FileMaster.class);
+        FileDetail d20 = detail("png", 1);
+        when(fileMasterRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(m5));
+        when(fileMasterRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(m20));
+        when(fileDetailRepository.findByFileMaster(m20)).thenReturn(List.of(d20));
+
+        service.claim(1L, images(20L));
+
+        InOrder order = inOrder(fileMasterRepository, attachmentAssignmentPolicy, contentFileRepository);
+        order.verify(attachmentAssignmentPolicy).assertAssignable(20L);
+        order.verify(fileMasterRepository).findByIdForUpdate(5L);
+        order.verify(fileMasterRepository).findByIdForUpdate(20L);
+        order.verify(attachmentAssignmentPolicy).assertLockedAssignable(20L);
+        order.verify(contentFileRepository).save(any(CmsContentFile.class));
+    }
+
+    @Test
+    void releaseAllDiscardsAttachmentsInAscendingFileMasterOrder() {
+        CmsContentFile higherFirst = owned(2L, 20L);
+        CmsContentFile lowerSecond = owned(1L, 10L);
+        when(contentFileRepository.findByContsSn(1L)).thenReturn(List.of(higherFirst, lowerSecond));
+
+        service.releaseAll(1L);
+
+        InOrder order = inOrder(contentFileRepository, fileService);
+        order.verify(contentFileRepository).deleteAll(List.of(higherFirst, lowerSecond));
+        order.verify(contentFileRepository).flush();
+        order.verify(fileService).discardUnreferencedAttachment(10L);
+        order.verify(fileService).discardUnreferencedAttachment(20L);
+    }
+
+    @Test
+    void syncDraftAttachmentsScansUnusedCandidatesOnceAndLocksInAscendingOrder() {
+        CmsContentFile releaseCandidate = owned(1L, 5L);
+        CmsContentFile revisionUsed = owned(2L, 6L);
+        when(contentFileRepository.findByContsSn(1L)).thenReturn(List.of(releaseCandidate, revisionUsed));
+        when(revisionFileRepository.existsByIdContsFileSn(1L)).thenReturn(false);
+        when(revisionFileRepository.existsByIdContsFileSn(2L)).thenReturn(true);
+        when(contentFileRepository.findByContsSnAndAtchFileSnIn(1L, Set.of(20L))).thenReturn(List.of());
+        when(contentFileRepository.findByAtchFileSn(20L)).thenReturn(Optional.empty());
+        FileMaster m5 = mock(FileMaster.class);
+        FileMaster m20 = mock(FileMaster.class);
+        FileDetail d20 = detail("png", 1);
+        when(fileMasterRepository.findByIdForUpdate(5L)).thenReturn(Optional.of(m5));
+        when(fileMasterRepository.findByIdForUpdate(20L)).thenReturn(Optional.of(m20));
+        when(fileDetailRepository.findByFileMaster(m20)).thenReturn(List.of(d20));
+
+        assertThat(service.syncDraftAttachments(1L, images(20L))).isEqualTo(1);
+
+        verify(contentFileRepository).findByContsSn(1L);
+        verify(revisionFileRepository).existsByIdContsFileSn(1L);
+        verify(revisionFileRepository).existsByIdContsFileSn(2L);
+        InOrder order = inOrder(fileMasterRepository, attachmentAssignmentPolicy, contentFileRepository, fileService);
+        order.verify(attachmentAssignmentPolicy).assertAssignable(20L);
+        order.verify(fileMasterRepository).findByIdForUpdate(5L);
+        order.verify(fileMasterRepository).findByIdForUpdate(20L);
+        order.verify(attachmentAssignmentPolicy).assertLockedAssignable(20L);
+        order.verify(contentFileRepository).save(any(CmsContentFile.class));
+        order.verify(contentFileRepository).deleteAll(List.of(releaseCandidate));
+        order.verify(contentFileRepository).flush();
+        order.verify(fileService).discardUnreferencedAttachment(5L);
     }
 }

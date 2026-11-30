@@ -145,7 +145,7 @@ class CmsPageAdminServiceTest {
 
     @Test
     void saveDraftRejectsAStaleVersion() {
-        when(contentRepository.findById(1L)).thenReturn(Optional.of(content(1L, DOCUMENT_JSON, 3)));
+        when(contentRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(content(1L, DOCUMENT_JSON, 3)));
         CmsPageDraftRequest request = CmsPageDraftRequest.builder().contsPathNm("guide").contsTtl("안내")
                 .document(document(DOCUMENT_JSON)).version(2).build();
 
@@ -157,7 +157,7 @@ class CmsPageAdminServiceTest {
 
     @Test
     void saveDraftKeepsThePathOncePublished() {
-        when(contentRepository.findById(1L)).thenReturn(Optional.of(content(1L, DOCUMENT_JSON, 3)));
+        when(contentRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(content(1L, DOCUMENT_JSON, 3)));
         when(revisionRepository.existsByContsSn(1L)).thenReturn(true);
         CmsPageDraftRequest request = CmsPageDraftRequest.builder().contsPathNm("renamed").contsTtl("안내")
                 .document(document(DOCUMENT_JSON)).version(3).build();
@@ -282,7 +282,7 @@ class CmsPageAdminServiceTest {
     @Test
     void saveDraftAcceptsAnUnselectedImageAndReleasesFilesTheDraftNoLongerUses() {
         CmsContent draft = content(1L, IMAGE_DOCUMENT_JSON, 3);
-        when(contentRepository.findById(1L)).thenReturn(Optional.of(draft));
+        when(contentRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(draft));
         CmsPageDraftRequest request = CmsPageDraftRequest.builder().contsPathNm("guide").contsTtl("안내")
                 .document(document(UNSELECTED_IMAGE_JSON)).version(3).build();
 
@@ -290,9 +290,8 @@ class CmsPageAdminServiceTest {
 
         assertThat(draft.getContsDocCn()).contains("\"atchFileSn\":0");
         InOrder order = inOrder(contentFileService, contentRepository);
-        order.verify(contentFileService).claim(eq(1L), any());
         order.verify(contentRepository).flush();
-        order.verify(contentFileService).releaseUnused(1L, Set.of());
+        order.verify(contentFileService).syncDraftAttachments(eq(1L), any());
     }
 
     @Test

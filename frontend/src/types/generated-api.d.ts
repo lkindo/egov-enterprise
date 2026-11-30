@@ -287,7 +287,7 @@ export interface paths {
         };
         /**
          * 부서 업무함 상세 조회
-         * @description 특정 부서 업무함의 상세 정보를 조회합니다.
+         * @description 특정 부서 업무함의 상세 정보를 조회합니다. assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)로 제한합니다.
          */
         get: operations["getDeptJobBox"];
         /**
@@ -1882,7 +1882,7 @@ export interface paths {
         };
         /**
          * 부서 업무함 목록 조회
-         * @description 부서 업무함 목록을 페이징하여 조회합니다.
+         * @description 부서 업무함 목록을 페이징하여 조회합니다. 일반 사용자는 본인 소속 부서의 업무함만 조회되며, assignableOnly=true 는 실제 업무 배정 가능 범위(전체 수정 권한자 외 본인 부서)만 반환합니다.
          */
         get: operations["getDeptJobBoxList"];
         put?: never;
@@ -3731,7 +3731,7 @@ export interface paths {
         };
         /**
          * 기간별 일정 조회
-         * @description 사용자의 특정 기간 내 일정 목록을 조회합니다.
+         * @description 특정 기간 내 조회 가능한 일정(본인·소속 부서 공유·전사) 목록을 조회합니다.
          */
         get: operations["getScheduleByDateRange"];
         put?: never;
@@ -16059,7 +16059,9 @@ export interface operations {
     };
     getDeptJobBox: {
         parameters: {
-            query?: never;
+            query?: {
+                assignableOnly?: boolean;
+            };
             header?: never;
             path: {
                 deptTaskBoxSn: number;
@@ -26068,6 +26070,7 @@ export interface operations {
             query?: {
                 searchWrd?: string;
                 deptId?: string;
+                assignableOnly?: boolean;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */

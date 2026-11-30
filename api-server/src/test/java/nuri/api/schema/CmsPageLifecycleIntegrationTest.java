@@ -1,6 +1,7 @@
 package nuri.api.schema;
 
 import nuri.business.core.harness.QueryCountInspector;
+import nuri.business.domain.file.FileMasterRepository;
 import nuri.business.service.cms.CmsHomeService;
 import nuri.business.service.cms.CmsPageAdminService;
 import nuri.business.service.cms.CmsPageReadService;
@@ -14,6 +15,8 @@ import nuri.business.service.cms.dto.CmsPageStateRequest;
 import nuri.business.service.cms.dto.CmsPageSummaryDto;
 import nuri.business.service.cms.dto.CmsRevisionPurgeRequest;
 import nuri.business.service.cms.dto.CmsRevisionSummaryDto;
+import nuri.business.service.deptjob.DeptJobService;
+import nuri.business.service.deptjob.dto.DeptJobDto;
 import nuri.foundation.core.audit.SensitiveAuditPort;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -27,6 +30,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -40,8 +45,14 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -64,6 +75,8 @@ class CmsPageLifecycleIntegrationTest {
     @Autowired private CmsPageAdminService adminService;
     @Autowired private CmsPageReadService readService;
     @Autowired private CmsHomeService homeService;
+    @Autowired private DeptJobService deptJobService;
+    @Autowired private FileMasterRepository fileMasters;
     @Autowired private SensitiveAuditPort sensitiveAudit;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -72,6 +85,8 @@ class CmsPageLifecycleIntegrationTest {
 
     private String suffix;
     private String login;
+    private final List<Long> deptTasks = new ArrayList<>();
+    private final List<String> deptJobUsers = new ArrayList<>();
     private final List<Long> pages = new ArrayList<>();
     private final List<Long> attachments = new ArrayList<>();
     /** 시험이 만든 파일 상세 id. 파기·초안 정리가 파일을 지우면 이 id 로 실물 삭제 작업(FILE_DELETE)이 쌓인다. */
@@ -94,6 +109,13 @@ class CmsPageLifecycleIntegrationTest {
         SecurityContextHolder.clearContext();
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             VendorTestSql.permitLedgerDeletion(jdbc, "nuri.cms_purge");
+            for (Long deptTask : deptTasks) {
+                jdbc.update("UPDATE tb_dept_task_info SET atch_file_sn = NULL WHERE dept_task_sn = ?", deptTask);
+                jdbc.update("DELETE FROM tb_dept_task_info WHERE dept_task_sn = ?", deptTask);
+            }
+            for (String userId : deptJobUsers) {
+                jdbc.update("DELETE FROM tb_user_info WHERE esntl_id = ?", userId);
+            }
             for (Long page : pages) {
                 jdbc.update("UPDATE tb_cms_site_stng SET conts_sn = NULL WHERE conts_sn = ?", page);
                 jdbc.update("UPDATE tb_cms_conts SET conts_rvsn_sn = NULL WHERE conts_sn = ?", page);
@@ -154,9 +176,9 @@ class CmsPageLifecycleIntegrationTest {
 
     private long uploadedImage() {
         long atchFileSn = VendorTestSql.insertKey(jdbc, "INSERT INTO tb_file_master (use_yn, frst_rgtr_id) VALUES ('Y', ?)", "atch_file_sn", login);
+        attachments.add(atchFileSn);
         fileDetails.add(VendorTestSql.insertTextKey(jdbc, "INSERT INTO tb_file_detail (atch_file_sn, atch_file_seq, file_sz, strg_file_nm,"
                 + " orgnl_file_nm, file_strg_path, file_estn) VALUES (?, 1, 10, ?, 'a.png', 'general/cms-it', 'png')", "file_detail_id", atchFileSn, "cms-it-" + atchFileSn + ".png"));
-        attachments.add(atchFileSn);
         return atchFileSn;
     }
 
@@ -489,6 +511,490 @@ class CmsPageLifecycleIntegrationTest {
                 purgeRequestId,
                 "%\"targetId\":\"" + page + ":home-audit-" + suffix + ":home-released\"%",
                 "%reference=INC-" + suffix + "%")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("부서업무 첨부 교체와 CMS 신규 페이지 다중 첨부 귀속이 겹쳐도 FileMaster 오름차순 잠금으로 교착되지 않는다")
+    void concurrentDeptJobAttachmentSwapAndCmsMultiAttachmentClaimDoNotDeadlock() throws Exception {
+        long seededFirst = uploadedImage();
+        long seededSecond = uploadedImage();
+        long fileA = Math.min(seededFirst, seededSecond);
+        long fileB = Math.max(seededFirst, seededSecond);
+        String actorId = createDeptJobUser("A");
+        long task = createDeptJobTask("claim", actorId, fileB);
+        createDeptJobTask("claim-aux", actorId, fileB);
+
+        String application = "deptjob-cms-claim-" + suffix;
+        String cmsPath = "deptjob-cms-" + suffix.toLowerCase(Locale.ROOT);
+        AtomicInteger blockerPid = new AtomicInteger();
+        var fileALocked = new CountDownLatch(1);
+        var releaseDeptJob = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        Future<RuntimeException> deptJobFuture = null;
+        Future<RuntimeException> cmsFuture = null;
+        try {
+            deptJobFuture = executor.submit(() -> {
+                authenticateActor(login, actorId);
+                try {
+                    var tx = new TransactionTemplate(transactionManager);
+                    tx.setTimeout(25);
+                    tx.executeWithoutResult(status -> {
+                        blockerPid.set(VendorTestSql.sessionId(jdbc));
+                        fileMasters.findByIdForUpdate(fileA);
+                        entityManager.clear();
+                        fileALocked.countDown();
+                        await(releaseDeptJob);
+                        deptJobService.updateDeptJob(task, DeptJobDto.builder()
+                                .deptTaskNm("cms-claim-" + suffix)
+                                .deptTaskCn("original content")
+                                .picId(actorId)
+                                .atchFileSn(fileA)
+                                .version(0)
+                                .build());
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    fileALocked.countDown();
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+
+            assertThat(fileALocked.await(15, TimeUnit.SECONDS))
+                    .as("DeptJob transaction locks lower FileMaster ID first").isTrue();
+
+            cmsFuture = executor.submit(() -> {
+                var editor = CustomUserDetails.builder().userId(login).esntlId("CMSE" + suffix)
+                        .enabled(true).permissions(EDITOR_PERMISSIONS).build();
+                SecurityContextHolder.getContext().setAuthentication(
+                        new UsernamePasswordAuthenticationToken(editor, null, editor.getAuthorities()));
+                try {
+                    var tx = new TransactionTemplate(transactionManager);
+                    tx.setTimeout(25);
+                    tx.executeWithoutResult(status -> {
+                        VendorTestSql.nameSession(jdbc, application);
+                        VendorTestSql.boundLockWait(jdbc, "20s");
+                        adminService.createPage(CmsPageCreateRequest.builder()
+                                .contsPathNm(cmsPath)
+                                .contsTtl("동시 첨부 귀속")
+                                .document(Map.of(
+                                        "schemaVersion", 1,
+                                        "sections", List.of(Map.of(
+                                                "id", "s1",
+                                                "label", "",
+                                                "layout", "two",
+                                                "tone", "default",
+                                                "spacing", "normal",
+                                                "cells", List.of(
+                                                        image(fileB, "b"),
+                                                        image(fileA, "a"))))))
+                                .build());
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+
+            assertWaitsOnLock(application, blockerPid.get(), "tb_file_master", cmsFuture);
+
+            releaseDeptJob.countDown();
+            assertThat(deptJobFuture.get(20, TimeUnit.SECONDS)).isNull();
+            assertThat(cmsFuture.get(20, TimeUnit.SECONDS)).isNull();
+            assertThat(VendorTestSql.row(jdbc, "SELECT * FROM tb_dept_task_info WHERE dept_task_sn=?", task))
+                    .containsEntry("atch_file_sn", fileA);
+            Long createdPageSn = jdbc.queryForObject(
+                    "SELECT conts_sn FROM tb_cms_conts WHERE conts_path_nm=?", Long.class, cmsPath);
+            pages.add(createdPageSn);
+            assertThat(jdbc.queryForList(
+                    "SELECT atch_file_sn FROM tb_cms_conts_file WHERE conts_sn=? ORDER BY atch_file_sn",
+                    Long.class, createdPageSn))
+                    .containsExactly(fileA, fileB);
+        } finally {
+            releaseDeptJob.countDown();
+            if (deptJobFuture != null && !deptJobFuture.isDone()) deptJobFuture.cancel(true);
+            if (cmsFuture != null && !cmsFuture.isDone()) cmsFuture.cancel(true);
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(30, TimeUnit.SECONDS))
+                    .as("workers must finish before fixture cleanup").isTrue();
+            SecurityContextHolder.clearContext();
+            pages.addAll(jdbc.queryForList(
+                    "SELECT conts_sn FROM tb_cms_conts WHERE conts_path_nm=?", Long.class, cmsPath));
+        }
+    }
+
+    @Test
+    @DisplayName("부서업무 첨부 교체와 CMS 초안 첨부 교체가 교차 ID로 겹쳐도 오름차순 잠금으로 교착되지 않는다")
+    void concurrentDeptJobAttachmentSwapAndCmsDraftAttachmentSwapDoNotDeadlock() throws Exception {
+        long seededFirst = uploadedImage();
+        long seededSecond = uploadedImage();
+        long fileA = Math.min(seededFirst, seededSecond);
+        long fileB = Math.max(seededFirst, seededSecond);
+        long pageSn = createPage("cms-swap", document(image(fileA, "a")));
+        CmsPageDetailDto initialPage = adminService.getPage(pageSn);
+        String actorId = createDeptJobUser("B");
+        long task = createDeptJobTask("swap", actorId, fileB);
+        createDeptJobTask("swap-aux", actorId, fileB);
+
+        String application = "deptjob-cms-swap-" + suffix;
+        AtomicInteger blockerPid = new AtomicInteger();
+        var fileALocked = new CountDownLatch(1);
+        var releaseDeptJob = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        Future<RuntimeException> deptJobFuture = null;
+        Future<RuntimeException> cmsFuture = null;
+        try {
+            deptJobFuture = executor.submit(() -> {
+                authenticateActor(login, actorId);
+                try {
+                    var tx = new TransactionTemplate(transactionManager);
+                    tx.setTimeout(25);
+                    tx.executeWithoutResult(status -> {
+                        blockerPid.set(VendorTestSql.sessionId(jdbc));
+                        fileMasters.findByIdForUpdate(fileA);
+                        entityManager.clear();
+                        fileALocked.countDown();
+                        await(releaseDeptJob);
+                        deptJobService.updateDeptJob(task, DeptJobDto.builder()
+                                .deptTaskNm("cms-swap-" + suffix)
+                                .deptTaskCn("original content")
+                                .picId(actorId)
+                                .atchFileSn(fileA)
+                                .version(0)
+                                .build());
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    fileALocked.countDown();
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+
+            assertThat(fileALocked.await(15, TimeUnit.SECONDS))
+                    .as("DeptJob transaction locks lower FileMaster ID first").isTrue();
+
+            cmsFuture = executor.submit(() -> {
+                var editor = CustomUserDetails.builder().userId(login).esntlId("CMSE" + suffix)
+                        .enabled(true).permissions(EDITOR_PERMISSIONS).build();
+                SecurityContextHolder.getContext().setAuthentication(
+                        new UsernamePasswordAuthenticationToken(editor, null, editor.getAuthorities()));
+                try {
+                    var tx = new TransactionTemplate(transactionManager);
+                    tx.setTimeout(25);
+                    tx.executeWithoutResult(status -> {
+                        VendorTestSql.nameSession(jdbc, application);
+                        VendorTestSql.boundLockWait(jdbc, "20s");
+                        adminService.saveDraft(pageSn, CmsPageDraftRequest.builder()
+                                .contsPathNm(initialPage.contsPathNm())
+                                .contsTtl(initialPage.contsTtl())
+                                .version(initialPage.version())
+                                .document(document(image(fileB, "b")))
+                                .build());
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+
+            assertWaitsOnLock(application, blockerPid.get(), "tb_file_master", cmsFuture);
+
+            releaseDeptJob.countDown();
+            assertThat(deptJobFuture.get(20, TimeUnit.SECONDS)).isNull();
+            assertThat(cmsFuture.get(20, TimeUnit.SECONDS)).isNull();
+            assertThat(VendorTestSql.row(jdbc, "SELECT * FROM tb_dept_task_info WHERE dept_task_sn=?", task))
+                    .containsEntry("atch_file_sn", fileA);
+            assertThat(jdbc.queryForList(
+                    "SELECT atch_file_sn FROM tb_cms_conts_file WHERE conts_sn=? ORDER BY atch_file_sn",
+                    Long.class, pageSn))
+                    .containsExactly(fileB);
+            assertThat(jdbc.queryForObject(
+                    "SELECT count(*) FROM tb_file_master WHERE atch_file_sn=?", Long.class, fileA))
+                    .isOne();
+        } finally {
+            releaseDeptJob.countDown();
+            if (deptJobFuture != null && !deptJobFuture.isDone()) deptJobFuture.cancel(true);
+            if (cmsFuture != null && !cmsFuture.isDone()) cmsFuture.cancel(true);
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(30, TimeUnit.SECONDS))
+                    .as("workers must finish before fixture cleanup").isTrue();
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @DisplayName("같은 CMS 초안에 대한 첨부 제거와 첨부 교체가 동시에 일어나도 CmsContent 행 잠금 직렬화로 교착되지 않는다")
+    void concurrentCmsDraftAttachmentSwapAndAttachmentRemovalDoNotDeadlock() throws Exception {
+        long fileA = uploadedImage();
+        long fileB = uploadedImage();
+        long pageSn = createPage("cms-draft-lock", document(image(fileA, "a")));
+        CmsPageDetailDto initialPage = adminService.getPage(pageSn);
+
+        String application = "cms-draft-swap-remove-" + suffix;
+        AtomicInteger blockerPid = new AtomicInteger();
+        var draft1Locked = new CountDownLatch(1);
+        var releaseDraft1 = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        Future<RuntimeException> removalFuture = null;
+        Future<RuntimeException> swapFuture = null;
+        try {
+            removalFuture = executor.submit(() -> {
+                var editor = CustomUserDetails.builder().userId(login).esntlId("CMSE" + suffix)
+                        .enabled(true).permissions(EDITOR_PERMISSIONS).build();
+                SecurityContextHolder.getContext().setAuthentication(
+                        new UsernamePasswordAuthenticationToken(editor, null, editor.getAuthorities()));
+                try {
+                    var tx = new TransactionTemplate(transactionManager);
+                    tx.setTimeout(25);
+                    tx.executeWithoutResult(status -> {
+                        blockerPid.set(VendorTestSql.sessionId(jdbc));
+                        adminService.saveDraft(pageSn, CmsPageDraftRequest.builder()
+                                .contsPathNm(initialPage.contsPathNm())
+                                .contsTtl(initialPage.contsTtl())
+                                .version(initialPage.version())
+                                .document(document(text("첨부 제거")))
+                                .build());
+                        entityManager.flush();
+                        draft1Locked.countDown();
+                        await(releaseDraft1);
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    draft1Locked.countDown();
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+
+            assertThat(draft1Locked.await(15, TimeUnit.SECONDS))
+                    .as("attachment-removing saveDraft acquires CmsContent lock first").isTrue();
+
+            swapFuture = executor.submit(() -> {
+                var editor = CustomUserDetails.builder().userId(login).esntlId("CMSE" + suffix)
+                        .enabled(true).permissions(EDITOR_PERMISSIONS).build();
+                SecurityContextHolder.getContext().setAuthentication(
+                        new UsernamePasswordAuthenticationToken(editor, null, editor.getAuthorities()));
+                try {
+                    var tx = new TransactionTemplate(transactionManager);
+                    tx.setTimeout(25);
+                    tx.executeWithoutResult(status -> {
+                        VendorTestSql.nameSession(jdbc, application);
+                        VendorTestSql.boundLockWait(jdbc, "20s");
+                        adminService.saveDraft(pageSn, CmsPageDraftRequest.builder()
+                                .contsPathNm(initialPage.contsPathNm())
+                                .contsTtl(initialPage.contsTtl())
+                                .version(initialPage.version())
+                                .document(document(image(fileB, "b")))
+                                .build());
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+
+            assertWaitsOnLock(application, blockerPid.get(), "tb_cms_conts", swapFuture);
+
+            releaseDraft1.countDown();
+            assertThat(removalFuture.get(20, TimeUnit.SECONDS)).isNull();
+            RuntimeException swapOutcome = swapFuture.get(20, TimeUnit.SECONDS);
+            assertThat(swapOutcome)
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+            assertThat(jdbc.queryForList(
+                    "SELECT atch_file_sn FROM tb_cms_conts_file WHERE conts_sn=?", Long.class, pageSn))
+                    .isEmpty();
+        } finally {
+            releaseDraft1.countDown();
+            if (removalFuture != null && !removalFuture.isDone()) removalFuture.cancel(true);
+            if (swapFuture != null && !swapFuture.isDone()) swapFuture.cancel(true);
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(30, TimeUnit.SECONDS))
+                    .as("workers must finish before fixture cleanup").isTrue();
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
+    @DisplayName("신규 createPage 와 기존 초안의 동일 slug 변경이 같은 미귀속 첨부를 잡아도 경로 flush 선행으로 교착되지 않는다")
+    void concurrentCreatePathAndSaveDraftPathRenameSharingAttachmentDoNotDeadlock() throws Exception {
+        long fileA = uploadedImage();
+        long existingPageSn = createPage("slug-old", document(text("기존 초안")));
+        CmsPageDetailDto initialPage = adminService.getPage(existingPageSn);
+        String sharedSlug = "slug-race-" + suffix.toLowerCase(Locale.ROOT);
+
+        String creatorApp = "cms-slug-creator-" + suffix;
+        String draftApp = "cms-slug-draft-" + suffix;
+        AtomicInteger fileBlockerPid = new AtomicInteger();
+        AtomicInteger creatorPid = new AtomicInteger();
+        var fileLocked = new CountDownLatch(1);
+        var releaseFileBlocker = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(3);
+        Future<RuntimeException> fileBlockerFuture = null;
+        Future<Long> creatorFuture = null;
+        Future<RuntimeException> draftFuture = null;
+        try {
+            fileBlockerFuture = executor.submit(() -> {
+                try {
+                    var tx = new TransactionTemplate(transactionManager);
+                    tx.setTimeout(25);
+                    tx.executeWithoutResult(status -> {
+                        fileBlockerPid.set(VendorTestSql.sessionId(jdbc));
+                        fileMasters.findByIdForUpdate(fileA);
+                        fileLocked.countDown();
+                        await(releaseFileBlocker);
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    fileLocked.countDown();
+                    return failure;
+                }
+            });
+
+            assertThat(fileLocked.await(15, TimeUnit.SECONDS))
+                    .as("blocker must hold FileMaster lock before creator inserts").isTrue();
+
+            creatorFuture = executor.submit(() -> {
+                var editor = CustomUserDetails.builder().userId(login).esntlId("CMSE" + suffix)
+                        .enabled(true).permissions(EDITOR_PERMISSIONS).build();
+                SecurityContextHolder.getContext().setAuthentication(
+                        new UsernamePasswordAuthenticationToken(editor, null, editor.getAuthorities()));
+                try {
+                    var tx = new TransactionTemplate(transactionManager);
+                    tx.setTimeout(25);
+                    return tx.execute(status -> {
+                        VendorTestSql.nameSession(jdbc, creatorApp);
+                        VendorTestSql.boundLockWait(jdbc, "20s");
+                        creatorPid.set(VendorTestSql.sessionId(jdbc));
+                        return adminService.createPage(CmsPageCreateRequest.builder()
+                                .contsPathNm(sharedSlug)
+                                .contsTtl("선점 생성")
+                                .document(document(image(fileA, "a")))
+                                .build());
+                    });
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+
+            assertWaitsOnLock(creatorApp, fileBlockerPid.get(), "tb_file_master", creatorFuture);
+
+            draftFuture = executor.submit(() -> {
+                var editor = CustomUserDetails.builder().userId(login).esntlId("CMSE" + suffix)
+                        .enabled(true).permissions(EDITOR_PERMISSIONS).build();
+                SecurityContextHolder.getContext().setAuthentication(
+                        new UsernamePasswordAuthenticationToken(editor, null, editor.getAuthorities()));
+                try {
+                    var tx = new TransactionTemplate(transactionManager);
+                    tx.setTimeout(25);
+                    tx.executeWithoutResult(status -> {
+                        VendorTestSql.nameSession(jdbc, draftApp);
+                        VendorTestSql.boundLockWait(jdbc, "20s");
+                        adminService.saveDraft(existingPageSn, CmsPageDraftRequest.builder()
+                                .contsPathNm(sharedSlug)
+                                .contsTtl(initialPage.contsTtl())
+                                .version(initialPage.version())
+                                .document(document(image(fileA, "a")))
+                                .build());
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+
+            assertWaitsOnLock(draftApp, creatorPid.get(), null, draftFuture);
+
+            releaseFileBlocker.countDown();
+            assertThat(fileBlockerFuture.get(20, TimeUnit.SECONDS)).isNull();
+            Long createdPageSn = creatorFuture.get(20, TimeUnit.SECONDS);
+            assertThat(createdPageSn).isNotNull();
+            pages.add(createdPageSn);
+            RuntimeException draftOutcome = draftFuture.get(20, TimeUnit.SECONDS);
+            assertThat(draftOutcome)
+                    .isNotNull()
+                    .isNotInstanceOf(CannotAcquireLockException.class);
+            assertThat(draftOutcome).satisfiesAnyOf(
+                    error -> assertThat(error).isInstanceOf(DataIntegrityViolationException.class),
+                    error -> assertThat(error)
+                            .isInstanceOf(BusinessException.class)
+                            .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.DUPLICATE_RESOURCE));
+        } finally {
+            releaseFileBlocker.countDown();
+            if (fileBlockerFuture != null && !fileBlockerFuture.isDone()) fileBlockerFuture.cancel(true);
+            if (creatorFuture != null && !creatorFuture.isDone()) creatorFuture.cancel(true);
+            if (draftFuture != null && !draftFuture.isDone()) draftFuture.cancel(true);
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(30, TimeUnit.SECONDS))
+                    .as("workers must finish before fixture cleanup").isTrue();
+            SecurityContextHolder.clearContext();
+            pages.addAll(jdbc.queryForList(
+                    "SELECT conts_sn FROM tb_cms_conts WHERE conts_path_nm=?", Long.class, sharedSlug));
+        }
+    }
+
+    private String createDeptJobUser(String tag) {
+        String userId = "CMSU" + tag + suffix;
+        jdbc.update(VendorTestSql.sql(jdbc, """
+                INSERT INTO tb_user_info(esntl_id, user_id, pswd, user_nm, user_stts_cd, lck_yn, sbscrb_ymd)
+                VALUES (?, ?, 'test-only-unusable', '시험 계정', 'P', 'N', to_char(CURRENT_DATE, 'YYYYMMDD'))
+                """), userId, userId);
+        deptJobUsers.add(userId);
+        return userId;
+    }
+
+    private long createDeptJobTask(String label, String picId, Long atchFileSn) {
+        long taskSn = VendorTestSql.insertKey(jdbc, """
+                INSERT INTO tb_dept_task_info
+                    (dept_task_nm, dept_task_cn, pic_id, atch_file_sn, frst_rgtr_id, last_mdfr_id, crt_dt, mdfcn_dt)
+                VALUES (?, 'original content', ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """, "dept_task_sn", "cms-" + label + "-" + suffix, picId, atchFileSn, login, login);
+        deptTasks.add(taskSn);
+        return taskSn;
+    }
+
+    private void authenticateActor(String actorLogin, String actorId) {
+        var principal = CustomUserDetails.builder().userId(actorLogin).esntlId(actorId)
+                .enabled(true).permissions(List.of()).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+    }
+
+    private void assertWaitsOnLock(String application, int blockerPid, String table,
+            Future<?> waiter) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (System.nanoTime() < deadline) {
+            if (waiter.isDone()) {
+                Object earlyOutcome = waiter.get(1, TimeUnit.SECONDS);
+                throw new AssertionError("worker did not wait on lock; finished early with " + earlyOutcome);
+            }
+            if (VendorTestSql.waitsOn(jdbc, application, blockerPid, table)) {
+                return;
+            }
+            Thread.sleep(20);
+        }
+        throw new AssertionError("Timed out waiting for " + application + " to block on " + blockerPid);
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(20, TimeUnit.SECONDS)).as("resume paused transaction").isTrue();
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(failure);
+        }
     }
 
     private String bindSensitiveRequest(String operation, String description) {

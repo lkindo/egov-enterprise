@@ -5334,6 +5334,42 @@
       "forbiddenTokens": []
     },
     {
+      "target": "DeptJobService#assertJobBoxAssignable",
+      "source": "business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "if (isDeptJobAdmin())",
+        "myDept == null || !myDept.equals(box.getDeptId())",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED,"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "DeptJobService#precheckJobBoxAssignable",
+      "source": "business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "if (isDeptJobAdmin())",
+        "myDept == null || !myDept.equals(boxDeptId)",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED,"
+      ],
+      "forbiddenTokens": []
+    },
+    {
+      "target": "DeptJobBoxService#getDeptJobBox",
+      "source": "business-core/src/main/java/nuri/business/service/deptjob/DeptJobBoxService.java",
+      "policy": "PARTICIPANT_OR_ADMIN",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "if (canReadAllBoxes(assignableOnly))",
+        "deptJobBoxRepository.findAccessibleByIdAndUser(id, esntlId)",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED,"
+      ],
+      "forbiddenTokens": []
+    },
+    {
       "target": "BoardService#incrementLike",
       "source": "business-app/src/main/java/nuri/business/service/board/BoardService.java",
       "policy": "AUTHENTICATED",

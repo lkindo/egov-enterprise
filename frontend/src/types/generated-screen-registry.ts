@@ -1132,6 +1132,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"DEPT_BOX_UPDATE","action":"UPDATE","source":"write"},
       {"code":"DEPT_JOB_CREATE","action":"CREATE","source":"write"},
       {"code":"DEPT_JOB_DELETE","action":"DELETE","source":"write"},
+      {"code":"DEPT_JOB_UPDATE_ALL","action":"UPDATE_ALL","source":"display"},
       {"code":"DEPT_READ","action":"READ","source":"display"},
       {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
       {"code":"FILE_READ","action":"READ","source":"display"},
@@ -1301,6 +1302,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"DEPT_BOX_UPDATE","action":"UPDATE","source":"write"},
       {"code":"DEPT_JOB_CREATE","action":"CREATE","source":"write"},
       {"code":"DEPT_JOB_DELETE","action":"DELETE","source":"write"},
+      {"code":"DEPT_JOB_UPDATE_ALL","action":"UPDATE_ALL","source":"display"},
       {"code":"DEPT_READ","action":"READ","source":"display"},
       {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
       {"code":"FILE_READ","action":"READ","source":"display"},
@@ -1316,8 +1318,10 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":[],"mode":"ANY"},
     "permissions": [
+      {"code":"DEPT_BOX_READ","action":"READ","source":"display"},
       {"code":"DEPT_JOB_DELETE","action":"DELETE","source":"write"},
       {"code":"DEPT_JOB_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"DEPT_JOB_UPDATE_ALL","action":"UPDATE_ALL","source":"display"},
       {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
       {"code":"FILE_READ","action":"READ","source":"display"},
       {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"}
@@ -1332,7 +1336,9 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":[],"mode":"ANY"},
     "permissions": [
+      {"code":"DEPT_BOX_READ","action":"READ","source":"display"},
       {"code":"DEPT_JOB_CREATE","action":"CREATE","source":"write"},
+      {"code":"DEPT_JOB_UPDATE_ALL","action":"UPDATE_ALL","source":"display"},
       {"code":"FILE_DOWNLOAD","action":"DOWNLOAD","source":"display"},
       {"code":"FILE_READ","action":"READ","source":"display"},
       {"code":"FILE_UPLOAD","action":"UPLOAD","source":"write"}

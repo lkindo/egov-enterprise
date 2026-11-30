@@ -37,9 +37,56 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
     List<Schedule> findMonthlySchedules(@Param("userId") String userId, @Param("deptId") String deptId,
                                         @Param("yearMonth") String yearMonth);
 
-    @Query("SELECT s FROM Schedule s WHERE s.schdlPicId = :userId AND s.schdlBgngYmd <= :endDate AND COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :startDate "
+    // 기간 겹침 + 캘린더 3단계 공개 범위(내 일정 + 현재 소속 부서 공유 '1' + 전사 '3', findMonthlySchedules 와 동일).
+    // 단일 SQL 스냅샷에서 사용자 소속(u.ognzId)을 함께 읽고 Java 의 String.isBlank() 로 공백·미배정 폴백(:defaultDeptId)을 판정한다.
+    @Query("SELECT s, u.ognzId FROM Schedule s LEFT JOIN User u ON (:userId IS NOT NULL AND u.userId = :userId) "
+            + "WHERE ("
+            + "(:userId IS NOT NULL AND s.schdlPicId = :userId) "
+            + "OR (s.schdlSeCd = '1' AND ("
+            + "  (s.schdlDeptId = :defaultDeptId AND ("
+            + "    u.ognzId IS NULL "
+            + "    OR NULLIF(TRIM(u.ognzId), '') IS NULL "
+            + "    OR u.ognzId = :defaultDeptId "
+            + "    OR (LOWER(u.ognzId) = UPPER(u.ognzId)"
+            + "      AND u.ognzId NOT LIKE '%0%' AND u.ognzId NOT LIKE '%1%' AND u.ognzId NOT LIKE '%2%'"
+            + "      AND u.ognzId NOT LIKE '%3%' AND u.ognzId NOT LIKE '%4%' AND u.ognzId NOT LIKE '%5%'"
+            + "      AND u.ognzId NOT LIKE '%6%' AND u.ognzId NOT LIKE '%7%' AND u.ognzId NOT LIKE '%8%'"
+            + "      AND u.ognzId NOT LIKE '%9%')"
+            + "  )) "
+            + "  OR (u.ognzId IS NOT NULL AND NULLIF(u.ognzId, '') IS NOT NULL AND s.schdlDeptId = u.ognzId)"
+            + ")) "
+            + "OR s.schdlSeCd = '3') "
+            + "AND s.schdlBgngYmd <= :endDate AND COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :startDate "
             + "ORDER BY s.schdlBgngYmd ASC, s.schdlSn ASC")
-    List<Schedule> findSchedulesByDateRange(@Param("userId") String userId, @Param("startDate") String startDate, @Param("endDate") String endDate);
+    List<Object[]> findVisibleScheduleSnapshotsByDateRange(@Param("userId") String userId,
+                                                           @Param("defaultDeptId") String defaultDeptId,
+                                                           @Param("startDate") String startDate,
+                                                           @Param("endDate") String endDate);
+
+    default List<Schedule> findVisibleSchedulesByDateRange(String userId, String defaultDeptId,
+                                                           String startDate, String endDate) {
+        String normalizedUserId = (userId != null && !userId.isBlank()) ? userId : null;
+        return findVisibleScheduleSnapshotsByDateRange(normalizedUserId, defaultDeptId, startDate, endDate).stream()
+                .filter(row -> {
+                    Schedule s = (Schedule) row[0];
+                    if (normalizedUserId != null && normalizedUserId.equals(s.getSchdlPicId())) {
+                        return true;
+                    }
+                    if ("3".equals(s.getSchdlSeCd())) {
+                        return true;
+                    }
+                    if (!"1".equals(s.getSchdlSeCd())) {
+                        return false;
+                    }
+                    String snapshotDeptId = (String) row[1];
+                    String effectiveDeptId = (snapshotDeptId != null && !snapshotDeptId.isBlank())
+                            ? snapshotDeptId
+                            : defaultDeptId;
+                    return java.util.Objects.equals(s.getSchdlDeptId(), effectiveDeptId);
+                })
+                .map(row -> (Schedule) row[0])
+                .toList();
+    }
 
     @Query("SELECT s FROM Schedule s WHERE (:schdlSeCd IS NULL OR s.schdlSeCd = :schdlSeCd) AND s.schdlPicId = :ownerId AND s.schdlBgngYmd <= :endDate AND COALESCE(NULLIF(s.schdlEndYmd, ''), s.schdlBgngYmd) >= :startDate "
             + "ORDER BY s.schdlBgngYmd ASC, s.schdlSn ASC")

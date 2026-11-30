@@ -445,21 +445,26 @@ class NoteServiceImplTest {
     }
 
     @Test
-    @DisplayName("활성 수신자의 기존 공백 토큰 무시·중복 수신 규칙을 바꾸지 않는다")
-    void sendNote_keepsDuplicateAndBlankTokenSemantics() {
-        given(userRepository.findByEsntlIdIn(List.of("active")))
-                .willReturn(List.of(user("active", "수신자")));
+    @DisplayName("중복 수신자는 입력 순서를 보존해 1회로 정규화하고, 알림은 일괄 삭제 교착 방지를 위해 esntlId 순으로 발행한다")
+    void sendNote_deduplicatesRecipientsPreservingOrderAndIgnoresBlankTokens() {
+        given(userRepository.findByEsntlIdIn(List.of("user3", "user2")))
+                .willReturn(List.of(user("user3", "수신자3"), user("user2", "수신자2")));
 
         noteService.sendNote("sender", NoteDto.builder()
-                .noteSj("제목").noteCn("본문").rcverId(" active, ,active, ").build());
+                .noteSj("제목").noteCn("본문").rcverId(" user3, , user2, user3, ").build());
 
         org.mockito.ArgumentCaptor<NoteRecptn> recipients = org.mockito.ArgumentCaptor.forClass(NoteRecptn.class);
         verify(noteRepository).save(any(Note.class));
         verify(noteTrnsmitRepository).save(any(NoteTrnsmit.class));
         verify(noteRecptnRepository, times(2)).save(recipients.capture());
         assertThat(recipients.getAllValues()).extracting(NoteRecptn::getRcvrId)
-                .containsExactly("active", "active");
-        verify(eventPublisher, times(2)).publishEvent(any(Object.class));
+                .containsExactly("user3", "user2");
+        org.mockito.ArgumentCaptor<nuri.foundation.core.event.NotificationRequestedEvent> notices =
+                org.mockito.ArgumentCaptor.forClass(nuri.foundation.core.event.NotificationRequestedEvent.class);
+        verify(eventPublisher, times(2)).publishEvent(notices.capture());
+        assertThat(notices.getAllValues())
+                .extracting(nuri.foundation.core.event.NotificationRequestedEvent::receiverEsntlId)
+                .containsExactly("user2", "user3");
     }
 
     /**
