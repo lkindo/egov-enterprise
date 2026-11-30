@@ -60,6 +60,7 @@ class FileDeletionDurabilityIntegrationTest {
     @Autowired private DistributedSchedulerLock schedulerLock;
     @Autowired private PlatformTransactionManager manager;
     @Autowired private JdbcTemplate jdbc;
+    private String actor;
     private Long master;
     private FileDetail detail;
     private Path physical;
@@ -68,7 +69,10 @@ class FileDeletionDurabilityIntegrationTest {
 
     @BeforeEach
     void uploadActualFixture() throws Exception {
-        String actor = "FD" + UUID.randomUUID().toString().substring(0, 8);
+        actor = "FD" + UUID.randomUUID().toString().substring(0, 8);
+        // 업로드의 저장 한도 판정이 업로더의 사용자 행을 잠근다 — 행이 없는 주체의 업로드는 거부된다(ADR-0064).
+        jdbc.update(VendorTestSql.sql(jdbc, "INSERT INTO tb_user_info(esntl_id,user_id,user_nm,pswd,user_stts_cd,lck_yn,sbscrb_ymd) "
+                + "VALUES(?,?,'file deletion fixture','!authentication-disabled!','P','N',to_char(CURRENT_DATE,'YYYYMMDD'))"), actor, actor);
         var principal = CustomUserDetails.builder().userId(actor).esntlId(actor).enabled(true).lockAt("N")
                 .groups(List.of()).permissions(List.of()).authorizationVersion("file-fixture").build();
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
@@ -92,6 +96,7 @@ class FileDeletionDurabilityIntegrationTest {
             jdbc.update("DELETE FROM tb_file_detail WHERE atch_file_sn=?", master);
             jdbc.update("DELETE FROM tb_file_master WHERE atch_file_sn=?", master);
         }
+        if (actor != null) jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", actor);
     }
 
     @Test

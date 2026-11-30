@@ -12,7 +12,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.List;
+import java.util.Optional;
 import nuri.business.domain.file.FileDetailRepository;
+import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -37,6 +39,7 @@ class AttachmentQuotaTest {
                 .groups(List.of()).permissions(List.of()).authorizationVersion("quota-test").build();
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
+        given(users.findByUserIdForUpdate("uploader")).willReturn(Optional.of(mock(User.class)));
     }
 
     @AfterEach
@@ -48,7 +51,7 @@ class AttachmentQuotaTest {
     @DisplayName("올려 남아 있는 합에 이번 크기를 더해 한도까지는 받고, 1바이트라도 넘으면 사용량을 밝혀 거부한다")
     void acceptsUpToTheLimitAndRejectsBeyondIt() {
         AttachmentQuota quota = new AttachmentQuota(details, users, 100);
-        given(details.sumFileSizeByRegistrant("uploader")).willReturn(90 * MB);
+        given(details.sumFileSizeByUploader("uploader")).willReturn(90 * MB);
 
         assertThatCode(() -> quota.precheck(10 * MB)).doesNotThrowAnyException();
         assertThatCode(() -> quota.reserve(10 * MB)).doesNotThrowAnyException();
@@ -65,7 +68,7 @@ class AttachmentQuotaTest {
     @DisplayName("사용량이 MB 로 나누어떨어지지 않으면 소수 한 자리까지 밝힌다")
     void reportsUsageWithOneDecimal() {
         AttachmentQuota quota = new AttachmentQuota(details, users, 1);
-        given(details.sumFileSizeByRegistrant("uploader")).willReturn(MB / 2);
+        given(details.sumFileSizeByUploader("uploader")).willReturn(MB / 2);
 
         assertThatThrownBy(() -> quota.precheck(MB))
                 .hasMessageContaining("1MB 까지")
@@ -81,7 +84,20 @@ class AttachmentQuotaTest {
 
         var order = inOrder(users, details);
         order.verify(users).findByUserIdForUpdate("uploader");
-        order.verify(details).sumFileSizeByRegistrant("uploader");
+        order.verify(details).sumFileSizeByUploader("uploader");
+    }
+
+    @Test
+    @DisplayName("잠글 사용자 행이 없으면(삭제된 계정) 줄을 세울 수 없으니 합을 보기 전에 거부한다")
+    void reserveRejectsWhenTheUserRowIsGone() {
+        AttachmentQuota quota = new AttachmentQuota(details, users, 100);
+        given(users.findByUserIdForUpdate("uploader")).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> quota.reserve(MB))
+                .isInstanceOf(BusinessException.class)
+                .extracting(failure -> ((BusinessException) failure).getErrorCode())
+                .isEqualTo(CommonErrorCode.ACCESS_DENIED);
+        verify(details, never()).sumFileSizeByUploader(anyString());
     }
 
     @Test
@@ -91,29 +107,30 @@ class AttachmentQuotaTest {
 
         quota.precheck(MB);
 
-        verify(details).sumFileSizeByRegistrant("uploader");
-        verifyNoInteractions(users);
+        verify(details).sumFileSizeByUploader("uploader");
+        verify(users, never()).findByUserIdForUpdate(anyString());
     }
 
     @Test
     @DisplayName("한도 0 이하·로그인 주체 없음·빈 업로드는 세지 않는다")
     void skipsWhenDisabledAnonymousOrEmpty() {
-        given(details.sumFileSizeByRegistrant(anyString())).willReturn(Long.MAX_VALUE / 2);
+        given(details.sumFileSizeByUploader(anyString())).willReturn(Long.MAX_VALUE / 2);
+        UserRepository untouched = mock(UserRepository.class);
 
-        AttachmentQuota disabled = new AttachmentQuota(details, users, 0);
+        AttachmentQuota disabled = new AttachmentQuota(details, untouched, 0);
         disabled.precheck(MB);
         disabled.reserve(MB);
-        new AttachmentQuota(details, users, -5).reserve(MB);
+        new AttachmentQuota(details, untouched, -5).reserve(MB);
         AttachmentQuota.disabled().reserve(MB);
 
-        AttachmentQuota enabled = new AttachmentQuota(details, users, 100);
+        AttachmentQuota enabled = new AttachmentQuota(details, untouched, 100);
         enabled.reserve(0);
         SecurityContextHolder.clearContext();
         enabled.precheck(MB);
         enabled.reserve(MB);
 
-        verify(details, never()).sumFileSizeByRegistrant(anyString());
-        verifyNoInteractions(users);
+        verify(details, never()).sumFileSizeByUploader(anyString());
+        verifyNoInteractions(untouched);
         assertThat(AttachmentQuota.disabled()).isSameAs(AttachmentQuota.disabled());
     }
 }

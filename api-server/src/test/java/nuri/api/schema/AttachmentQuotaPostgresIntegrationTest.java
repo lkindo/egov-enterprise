@@ -84,19 +84,92 @@ class AttachmentQuotaPostgresIntegrationTest {
         for (String job : deletionJobs) {
             jdbc.update("DELETE FROM tb_sys_job WHERE job_mng_no=?", job);
         }
-        jdbc.update("DELETE FROM tb_file_detail WHERE frst_rgtr_id=?", actor);
+        jdbc.update("DELETE FROM tb_file_detail WHERE atch_file_sn IN "
+                + "(SELECT atch_file_sn FROM tb_file_master WHERE frst_rgtr_id=?)", actor);
         jdbc.update("DELETE FROM tb_file_master WHERE frst_rgtr_id=?", actor);
         jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", actor);
     }
 
+    /**
+     * 카탈로그 단언과 마이그레이션 재실행은 V2 체인을 적용한 PostgreSQL 에서만 본다 — 벤더 프로젝트와 재사용 생성물은 기준선에서 시작해
+     * V2_159 본문이 없다. 각 상황은 트랜잭션 안에서 만들고 되돌린다(PostgreSQL DDL 은 트랜잭션에 묶인다). 카탈로그 조작(pg_index)은 시험
+     * 컨테이너의 superuser 로만 한다.
+     */
     @Test
-    @DisplayName("등록자 인덱스가 있다(V2_159)")
-    void registrantIndexExists() {
-        // 카탈로그 단언은 V2 체인을 적용한 PostgreSQL 에서만 본다 — 벤더 프로젝트는 번역한 기준선에서 시작한다.
-        org.junit.jupiter.api.Assumptions.assumeTrue(VendorTestSql.isPostgresql(jdbc));
-        assertThat(jdbc.queryForObject(
-                "SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_tb_file_detail_frst_rgtr_id'", String.class))
-                .contains("ON public.tb_file_detail").contains("(frst_rgtr_id)");
+    @DisplayName("V2_159 등록자 인덱스는 유효하고, 본문은 유효한 같은 인덱스는 건너뛰며 쓸 수 없거나 정의가 다른 같은 이름에서는 멈춘다")
+    void registrantIndexIsValidAndMigrationGuardsUnusableIndexes() throws Exception {
+        if (!VendorTestSql.isPostgresql(jdbc)) {
+            return;
+        }
+        assertValidRegistrantIndex(jdbc.queryForMap("SELECT i.indisvalid, i.indisready, pg_get_indexdef(i.indexrelid) AS definition "
+                + "FROM pg_index i WHERE i.indexrelid = 'ix_tb_file_master_frst_rgtr_id'::regclass"));
+        String script;
+        try (var in = getClass().getClassLoader().getResourceAsStream("db/migration/V2_159__index_file_master_registrant.sql")) {
+            if (in == null) {
+                return; // 기준선에서 시작한 프로젝트에는 V2_159 본문이 없다 — 위 인덱스 단언이 기준선의 결과를 본다.
+            }
+            script = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        try (java.sql.Connection conn = jdbc.getDataSource().getConnection(); java.sql.Statement st = conn.createStatement()) {
+            conn.setAutoCommit(false);
+            try {
+                // (가) 유효한 같은 인덱스가 이미 있다 — 생성문 없이 통과한다.
+                st.execute(script);
+                conn.rollback();
+
+                // (나) 같은 이름인데 정의가 다르다 — 멈춘다.
+                st.execute("DROP INDEX ix_tb_file_master_frst_rgtr_id");
+                st.execute("CREATE INDEX ix_tb_file_master_frst_rgtr_id ON tb_file_master (use_yn)");
+                assertThatThrownBy(() -> st.execute(script)).hasMessageContaining("정의가 다릅니다");
+                conn.rollback();
+
+                // (다) 같은 이름이 INVALID(CONCURRENTLY 실패 잔여) — 멈춘다(건너뛰어 인덱스 없는 성공 이력을 남기지 않는다).
+                st.execute("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'ix_tb_file_master_frst_rgtr_id'::regclass");
+                assertThatThrownBy(() -> st.execute(script)).hasMessageContaining("INVALID");
+                conn.rollback();
+
+                // (라) 없다 — 만든다.
+                st.execute("DROP INDEX ix_tb_file_master_frst_rgtr_id");
+                st.execute(script);
+                try (var rs = st.executeQuery("SELECT i.indisvalid, i.indisready, pg_get_indexdef(i.indexrelid) "
+                        + "FROM pg_index i WHERE i.indexrelid = 'ix_tb_file_master_frst_rgtr_id'::regclass")) {
+                    assertThat(rs.next()).isTrue();
+                    assertValidRegistrantIndex(java.util.Map.of("indisvalid", rs.getBoolean(1), "indisready", rs.getBoolean(2),
+                            "definition", rs.getString(3)));
+                }
+            } finally {
+                conn.rollback();
+                conn.setAutoCommit(true);
+            }
+        }
+    }
+
+    private static void assertValidRegistrantIndex(java.util.Map<String, Object> index) {
+        assertThat(index.get("indisvalid")).as("INVALID 인덱스는 조회가 쓰지 못한다").isEqualTo(true);
+        assertThat(index.get("indisready")).isEqualTo(true);
+        assertThat((String) index.get("definition")).endsWith("ON public.tb_file_master USING btree (frst_rgtr_id)");
+    }
+
+    @Test
+    @DisplayName("이관한 첨부처럼 상세 등록자가 비어도 마스터 등록자(업로더)로 센다")
+    void countsByMasterRegistrantEvenWhenDetailRegistrantIsEmpty() throws Exception {
+        Long legacy = files.uploadFiles(List.of(text("legacy.txt")));
+        jdbc.update("UPDATE tb_file_detail SET frst_rgtr_id = NULL WHERE atch_file_sn = ?", legacy);
+
+        assertThatThrownBy(() -> files.uploadFiles(List.of(text("next.txt"))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("(지금 0.5MB 사용)");
+    }
+
+    @Test
+    @DisplayName("업로드 중 계정 행이 사라지면 줄을 세울 수 없어 거부하고 묶음·파일을 남기지 않는다")
+    void rejectsWhenTheUploaderRowIsGone() {
+        jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", actor);
+
+        assertThatThrownBy(() -> files.uploadFiles(List.of(text("orphan.txt"))))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(CommonErrorCode.ACCESS_DENIED);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_file_master WHERE frst_rgtr_id=?", Long.class, actor)).isZero();
     }
 
     @Test
@@ -166,7 +239,7 @@ class AttachmentQuotaPostgresIntegrationTest {
     }
 
     private long usedBytes() {
-        return details.sumFileSizeByRegistrant(actor);
+        return details.sumFileSizeByUploader(actor);
     }
 
     private void upload(String name) {

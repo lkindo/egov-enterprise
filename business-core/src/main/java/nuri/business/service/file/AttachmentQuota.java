@@ -12,14 +12,18 @@ import org.springframework.stereotype.Component;
 /**
  * 사람당 첨부 저장 한도(ADR-0064). 그 사람이 올려 아직 남아 있는 첨부 크기의 합에 이번에 올리는 크기를 더해 한도를 넘으면 거부한다.
  *
- * <p>센다: 업로더(감사 컬럼 {@code frst_rgtr_id} = loginId)가 같은 첨부 상세 행의 크기. 첨부를 지우면 그만큼 다시 쓸 수 있다. 관리자도
- * 같은 한도를 받는다 — 기관이 {@code file.upload.user-quota-mb} 로 값을 정하고, 0 이하이면 한도를 두지 않는다.
+ * <p>센다: 첨부 마스터의 등록자(감사 컬럼 {@code frst_rgtr_id} = loginId)가 그 사람인 묶음의 상세 크기
+ * ({@link FileDetailRepository#sumFileSizeByUploader}). 첨부를 지우면 그만큼 다시 쓸 수 있다. 관리자도 같은 한도를 받는다 — 기관이
+ * {@code file.upload.user-quota-mb} 로 값을 정하고, 0 이하이면 한도를 두지 않는다.
  *
  * <p>두 번 본다. {@link #precheck} 는 저장소에 쓰기 전에 잠금 없이 보고, 이미 넘는 요청이 파일을 디스크에 남기지 않게 한다.
  * {@link #reserve} 는 상세 행을 쓰는 트랜잭션 안에서 그 사람의 사용자 행을 잠근 뒤 다시 본다 — 같은 사람이 동시에 올린 요청들이 서로의
- * 미커밋 행을 보지 못해 함께 한도를 넘는 일을 막는다. 잠금은 첨부 마스터 잠금 뒤에 잡는다(모든 업로드 경로가 같은 순서).
+ * 미커밋 행을 보지 못해 함께 한도를 넘는 일을 막는다. 잠금을 기다린 뒤의 합이 앞 요청의 커밋을 보는 것은 READ COMMITTED(앱 기본)가
+ * 문장마다 새로 읽기 때문이다. 잠금은 첨부 마스터 잠금 뒤에 잡는다(모든 업로드 경로가 같은 순서). 잠글 사용자 행이 없으면(삭제된 계정)
+ * 줄을 세울 수 없으니 거부한다.
  *
- * <p>로그인 주체가 없는 업로드는 세지 않는다 — 등록자가 비어 누구의 몫으로도 남지 않고, 업로드 API 는 인증된 요청만 받는다.
+ * <p>로그인 주체가 없는 업로드는 세지 않는다 — 감사 값이 {@code SYSTEM} 이라 누구의 몫으로도 남지 않고, 업로드 API 는 인증된 요청만
+ * 받는다.
  */
 @Component
 public class AttachmentQuota {
@@ -50,7 +54,7 @@ public class AttachmentQuota {
         if (loginId == null || incomingBytes <= 0) {
             return;
         }
-        assertWithinLimit(fileDetailRepository.sumFileSizeByRegistrant(loginId), incomingBytes);
+        assertWithinLimit(fileDetailRepository.sumFileSizeByUploader(loginId), incomingBytes);
     }
 
     /**
@@ -62,8 +66,10 @@ public class AttachmentQuota {
         if (loginId == null || incomingBytes <= 0) {
             return;
         }
-        userRepository.findByUserIdForUpdate(loginId);
-        assertWithinLimit(fileDetailRepository.sumFileSizeByRegistrant(loginId), incomingBytes);
+        if (userRepository.findByUserIdForUpdate(loginId).isEmpty()) {
+            throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
+        }
+        assertWithinLimit(fileDetailRepository.sumFileSizeByUploader(loginId), incomingBytes);
     }
 
     private String currentLoginId() {
