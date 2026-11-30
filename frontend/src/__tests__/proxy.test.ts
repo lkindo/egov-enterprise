@@ -596,6 +596,11 @@ describe('ADR-0060 ES256 비대칭 서명 검증(2차 배포 뒤)', () => {
     }
   });
 
+  it('세그먼트 경계 없는 /login-audit 경로는 로그인 예외를 타지 않고 인증 게이트로 차단한다', async () => {
+    const response = await proxy(requestWith(null, '/login-audit'));
+    expect(redirectedToLogin(response)).toBe(true);
+  });
+
   it('prod 엄격 모드에서 JWT_VERIFY_KEYS_JSON 누락·커밋 dev 검증키·잘못된 JSON 은 모듈 로드 시 즉시 실패한다', async () => {
     const devSpki =
       'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEFCkLmpfLgQUqDWWzzBAdV7oKO7Hvtltivk4PlGoMa+dn+6myuWj6EcyRdFFvm0CgWhIiqpujMY7lBU5LmpKGsw==';

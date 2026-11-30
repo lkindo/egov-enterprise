@@ -733,6 +733,34 @@ describe('POST /api/auth/logout', () => {
   });
 });
 
+describe('인증 BFF 응답 Cache-Control: no-store 계약', () => {
+  it('login(실패), reissue(성공·실패), logout(성공·실패) 모두 no-store 헤더를 반환한다', async () => {
+    mockedPost.mockRejectedValueOnce(axiosError(401, { message: 'denied' }));
+    const loginFail = await login(postRequest('/api/auth/login', { userId: 'u', password: 'p' }));
+    expect(loginFail.headers.get('cache-control')).toBe('no-store');
+
+    mockedPost.mockResolvedValueOnce({
+      status: 200,
+      data: tokenEnvelope({ accessToken: tokenWithExp(inOneHour()) }),
+      headers: {},
+    });
+    const reissueOk = await reissue(postRequest('/api/auth/reissue', undefined, { cookie: 'refreshToken=r' }));
+    expect(reissueOk.headers.get('cache-control')).toBe('no-store');
+
+    mockedPost.mockRejectedValueOnce(axiosError(401, { message: 'expired' }));
+    const reissueFail = await reissue(postRequest('/api/auth/reissue', undefined, { cookie: 'refreshToken=r' }));
+    expect(reissueFail.headers.get('cache-control')).toBe('no-store');
+
+    mockedPost.mockResolvedValueOnce({ status: 200, data: { success: true }, headers: {} });
+    const logoutOk = await logout(postRequest('/api/auth/logout', undefined, { cookie: 'accessToken=t' }));
+    expect(logoutOk.headers.get('cache-control')).toBe('no-store');
+
+    mockedPost.mockRejectedValueOnce(axiosError(500, { message: 'err' }));
+    const logoutFail = await logout(postRequest('/api/auth/logout', undefined, { cookie: 'accessToken=t' }));
+    expect(logoutFail.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
 /**
  * [2026-09-14 ADR-0019 · GAP-SEC-004] 인증 BFF 는 백엔드를 서버에서 부르므로 사용자 IP 를 싣지 않으면 로그인 IP
  * 제한 정책·로그인 IP 기록·요청 제한이 Next 주소 하나로 판정된다. 앞단 프록시가 헤더를 덮어쓰는 형상에서만 싣는다.

@@ -52,11 +52,12 @@ public class WorkReportRepositoryImpl implements WorkReportRepositoryCustom {
                 .orderBy(workReport.rptpSn.desc())
                 .fetch();
 
-        long total = queryFactory
+        Long totalResult = queryFactory
                 .select(workReport.count())
                 .from(workReport)
                 .where(builder)
                 .fetchOne();
+        long total = totalResult != null ? totalResult : 0L;
 
         return new PageImpl<>(Objects.requireNonNull(results), pageable, total);
     }

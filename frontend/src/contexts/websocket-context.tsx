@@ -51,7 +51,7 @@ export function useWebSocket(): WebSocketContextType {
   const connection = useSyncExternalStore(store?.subscribe ?? noSubscription, store?.get ?? noConnection, noConnection);
   // 연결은 소유 사용자 ID와 함께 보관한다. 로그아웃·사용자 교체 렌더에서는 effect를
   // 기다리지 않고 즉시 null을 내려 이전 사용자의 Client가 새 소비자에게 노출되지 않는다.
-  const client = connection && user?.id && connection.userId === user.id
+  const client = connection && user?.id && !user.passwordChangeRequired && connection.userId === user.id
     && connection.identityId === user.esntlId && connection.authorizationVersion === user.authorizationVersion
     ? connection.client
     : null;
@@ -63,10 +63,11 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
   const userId = user?.id;
   const identityId = user?.esntlId;
   const authorizationVersion = user?.authorizationVersion;
+  const passwordChangeRequired = Boolean(user?.passwordChangeRequired);
   const [store] = useState(createConnectionStore);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || passwordChangeRequired) return;
     let disposed = false;
     let opened: Client | null = null;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -122,9 +123,12 @@ export function WebSocketProvider({ children }: { children: React.ReactNode }) {
     return () => {
       disposed = true;
       if (retryTimer !== undefined) clearTimeout(retryTimer);
-      if (opened) void opened.deactivate();
+      if (opened) {
+        if (store.get()?.client === opened) store.set(null);
+        void opened.deactivate();
+      }
     };
-  }, [store, userId, identityId, authorizationVersion]);
+  }, [store, userId, identityId, authorizationVersion, passwordChangeRequired]);
 
   return (
     <WebSocketContext.Provider value={store}>

@@ -109,8 +109,7 @@ describe('남은 서버 액션', () => {
 
       expect(commentService.deleteComment).toHaveBeenCalledWith(11, AUTH);
       expect(result.success).toBe(true);
-      expect(revalidatePath).toHaveBeenCalledWith(
-        '/admin/community/boards/detail?bbsId=B1&pstSn=1');
+      expect(revalidatePath).toHaveBeenCalledWith('/admin/community/boards/detail');
     });
 
     it('수정은 대상 id 를 URL 에, 나머지를 본문에 싣는다', async () => {
@@ -123,6 +122,7 @@ describe('남은 서버 액션', () => {
       // id 가 본문으로 새면 엉뚱한 댓글을 덮어쓴다.
       expect(commentService.updateComment).toHaveBeenCalledWith(
         11, { pstSn: 1, bbsId: 'B1', ansCn: '고친 내용' }, AUTH);
+      expect(revalidatePath).toHaveBeenCalledWith('/admin/community/boards/detail');
       expect(result.success).toBe(true);
     });
 
@@ -130,6 +130,58 @@ describe('남은 서버 액션', () => {
       const result = await updateComment(null, form({ id: '11', bbsId: 'B1', pstSn: '1', ansCn: '' }));
 
       expect(result.success).toBe(false);
+      expect(commentService.updateComment).not.toHaveBeenCalled();
+    });
+
+    it('문자열이 아닌 File 필드가 들어와도 TypeError 없이 검증 오류를 돌려준다', async () => {
+      const filePayload = new FormData();
+      filePayload.append('id', '11');
+      filePayload.append('pstSn', '1');
+      filePayload.append('bbsId', 'B1');
+      filePayload.append('ansCn', new File(['x'], 'bad.txt'));
+
+      const created = await createComment(null, filePayload);
+      const updated = await updateComment(null, filePayload);
+
+      expect(created).toEqual({
+        success: false,
+        message: '댓글 내용을 입력해주세요.',
+        fieldErrors: { ansCn: '댓글 내용을 입력해주세요.' },
+      });
+      expect(updated).toEqual({
+        success: false,
+        message: '댓글 내용을 입력해주세요.',
+        fieldErrors: { ansCn: '댓글 내용을 입력해주세요.' },
+      });
+      expect(commentService.createComment).not.toHaveBeenCalled();
+      expect(commentService.updateComment).not.toHaveBeenCalled();
+    });
+
+    it('bbsId 만 File 이고 나머지 필드가 유효해도 저장·수정 서비스를 호출하지 않고 거절한다', async () => {
+      const invalidBbsForm = new FormData();
+      invalidBbsForm.append('id', '11');
+      invalidBbsForm.append('pstSn', '1');
+      invalidBbsForm.append('bbsId', new File(['x'], 'bad-bbs.txt'));
+      invalidBbsForm.append('ansCn', '정상 댓글 본문');
+
+      const created = await createComment(null, invalidBbsForm);
+      const updated = await updateComment(null, invalidBbsForm);
+
+      expect(created).toEqual({ success: false, message: '유효한 게시판 정보가 필요합니다.' });
+      expect(updated).toEqual({ success: false, message: '유효한 게시판 정보가 필요합니다.' });
+      expect(commentService.createComment).not.toHaveBeenCalled();
+      expect(commentService.updateComment).not.toHaveBeenCalled();
+    });
+
+    it('bbsId 가 누락되거나 공백이면 저장·수정 서비스를 호출하지 않고 거절한다', async () => {
+      const missingBbs = form({ id: '11', pstSn: '1', ansCn: '정상 댓글 본문' });
+      const blankBbs = form({ id: '11', pstSn: '1', bbsId: '   ', ansCn: '정상 댓글 본문' });
+
+      expect(await createComment(null, missingBbs)).toEqual({ success: false, message: '유효한 게시판 정보가 필요합니다.' });
+      expect(await updateComment(null, missingBbs)).toEqual({ success: false, message: '유효한 게시판 정보가 필요합니다.' });
+      expect(await createComment(null, blankBbs)).toEqual({ success: false, message: '유효한 게시판 정보가 필요합니다.' });
+      expect(await updateComment(null, blankBbs)).toEqual({ success: false, message: '유효한 게시판 정보가 필요합니다.' });
+      expect(commentService.createComment).not.toHaveBeenCalled();
       expect(commentService.updateComment).not.toHaveBeenCalled();
     });
 

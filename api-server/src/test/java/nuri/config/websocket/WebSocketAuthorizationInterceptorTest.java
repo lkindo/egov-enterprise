@@ -121,6 +121,35 @@ class WebSocketAuthorizationInterceptorTest {
     }
 
     @Test
+    void passwordChangeRequiredUserIsDeniedOnConnectSubscribeAndOutbound() throws Exception {
+        WebSocketSession connectTransport = trackTransport();
+        CustomUserDetails forcedReset = CustomUserDetails.builder().esntlId("USR_001").enabled(true).lockAt("N")
+                .groups(List.of("CONTENT")).permissions(List.of("NOTI_READ", "DASHBOARD_READ"))
+                .authorizationVersion("v1").passwordChangeRequired(true).build();
+        when(userDetailsService.loadUserByUsername("USR_001")).thenReturn(forcedReset);
+        assertThatThrownBy(() -> interceptor.preSend(message(StompCommand.CONNECT, null, true), channel))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(connectTransport).close(CloseStatus.POLICY_VIOLATION);
+
+        connect(current("v1", true, "N"));
+        subscribeNotifications();
+        assertThat(interceptor.outboundInterceptor().preSend(outbound(), channel)).isNotNull();
+
+        WebSocketSession activeTransport = trackTransport();
+        when(userDetailsService.loadUserByUsername("USR_001")).thenReturn(forcedReset);
+        assertThatThrownBy(() -> interceptor.preSend(message(StompCommand.SUBSCRIBE, "/topic/dashboard/stats", true), channel))
+                .isInstanceOf(AccessDeniedException.class);
+        verify(activeTransport).close(CloseStatus.POLICY_VIOLATION);
+
+        connect(current("v1", true, "N"));
+        subscribeNotifications();
+        WebSocketSession outboundTransport = trackTransport();
+        when(userDetailsService.loadUserByUsername("USR_001")).thenReturn(forcedReset);
+        assertThat(interceptor.outboundInterceptor().preSend(outbound(), channel)).isNull();
+        verify(outboundTransport).close(CloseStatus.POLICY_VIOLATION);
+    }
+
+    @Test
     void changedVersionDeniesInboundClosesTransportAndRequiresFreshConnect() throws Exception {
         connect(current("v1", true, "N"));
         WebSocketSession transport = trackTransport();

@@ -57,5 +57,7 @@ class WorkReportRepositoryTest extends PersistenceTestSupport {
                 .getContent()).extracting(WorkReport::getRptTtl).containsExactly("Weekly Report 1");
         assertThat(workReportRepository.searchWorkReports("user1", "2", "핵심 성과", null, PageRequest.of(0, 10))
                 .getContent()).extracting(WorkReport::getRptTtl).containsExactly("Daily Summary");
+        assertThat(workReportRepository.searchWorkReports("user1", "0", "일치하는결과없음", null, PageRequest.of(0, 10))
+                .getTotalElements()).isZero();
     }
 }

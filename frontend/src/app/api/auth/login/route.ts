@@ -22,7 +22,10 @@ function upstreamStatus(error: unknown): number | undefined {
 }
 
 function loginResponse(body: unknown, status: number) {
-  return NextResponse.json(authLoginResponseSchema.parse(body), { status });
+  return NextResponse.json(authLoginResponseSchema.parse(body), {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
 }
 
 export async function POST(request: NextRequest) {

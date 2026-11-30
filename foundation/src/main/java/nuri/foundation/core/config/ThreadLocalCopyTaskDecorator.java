@@ -1,15 +1,22 @@
 package nuri.foundation.core.config;
 
+import io.opentelemetry.api.baggage.Baggage;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
+import org.slf4j.MDC;
 import org.springframework.core.task.TaskDecorator;
+
 import java.lang.reflect.Method;
+import java.util.Map;
 
 /**
- * 쿼리 카운터 및 ThreadLocal 샌드박스를 비동기 실행 스레드 풀로 안전 복사/정리하는 리플렉션 데코레이터
- * - 컴파일 타임에 business-suite 모듈의 testFixtures 클래스(QueryCountInspector)에 직접 의존하지 않기 위해
- *   리플렉션 기법을 도입하여 프로덕션에는 영향 없이 테스트 시에만 유동적으로 작동하도록 격리합니다.
- * - [성능] 리플렉션 핸들은 클래스 로드 시 1회만 해석·캐시한다. 과거에는 decorate() 호출마다 Class.forName이
- *   실행되어 프로덕션(하네스 부재)에서 매 async 제출마다 ClassNotFoundException을 던지고 삼키는
- *   예외 기반 핫패스였다.
+ * 비동기 스레드 풀로 SLF4J MDC·OTel {@link Context}(Trace/Span·Baggage) 및
+ * 테스트용 쿼리 카운터({@code QueryCountInspector})를 안전 복사/격리/원복하는 데코레이터.
+ *
+ * <p>H3 보안·요청 격리 경계 유지를 위해 {@code SecurityContextHolderThreadLocalAccessor} 및
+ * {@code ObservationThreadLocalAccessor}({@code ServerRequestObservationContext})는 캡처하지 않고
+ * OTel {@link Context}와 {@code MDC}만 전파해 자식 Span 유실과 서블릿 요청·응답 큐 잔류를 막는다.
  */
 public class ThreadLocalCopyTaskDecorator implements TaskDecorator {
 
@@ -26,7 +33,7 @@ public class ThreadLocalCopyTaskDecorator implements TaskDecorator {
             set = inspectorClass.getMethod("setCounterObject", counterClass);
             clear = inspectorClass.getMethod("clear");
         } catch (Throwable ignored) {
-            // 테스트 하네스가 클래스패스에 없으면(프로덕션) 핸들은 null → 데코레이터는 no-op.
+            // 테스트 하네스가 클래스패스에 없으면(프로덕션) 쿼리 카운터 핸들만 null 로 둔다.
         }
         DEFAULT_GET_METHOD = get;
         DEFAULT_SET_METHOD = set;
@@ -49,39 +56,84 @@ public class ThreadLocalCopyTaskDecorator implements TaskDecorator {
 
     @Override
     public Runnable decorate(Runnable runnable) {
-        // 하네스 부재(프로덕션): 오버헤드 없이 원본 그대로 반환.
-        if (getMethod == null || setMethod == null || clearMethod == null) {
-            return runnable;
-        }
+        Map<String, String> parentMdc = MDC.getCopyOfContextMap();
+        Context parentOtelContext = captureMinimalTraceContext();
 
         Object parentCounter = null;
-        try {
-            // 부모 스레드의 쿼리 카운터 객체 읽어옴
-            parentCounter = getMethod.invoke(null);
-        } catch (Exception ignored) {
-            // 무시 — 데코레이션 없이 진행
+        if (getMethod != null && setMethod != null && clearMethod != null) {
+            try {
+                // 부모 스레드의 쿼리 카운터 객체 읽어옴
+                parentCounter = getMethod.invoke(null);
+            } catch (Exception ignored) {
+                // 무시 — 카운터 없이 진행
+            }
         }
         final Object finalParentCounter = parentCounter;
+        final boolean hasCounterHooks = getMethod != null && setMethod != null && clearMethod != null;
 
         return () -> {
-            try {
-                // 비동기 스레드 실행 전 부모 쿼리 카운터 복사 주입
-                if (finalParentCounter != null) {
-                    setMethod.invoke(null, finalParentCounter);
-                }
-                runnable.run();
-            } catch (Exception e) {
-                if (e instanceof RuntimeException) {
-                    throw (RuntimeException) e;
-                }
-                throw new RuntimeException(e);
-            } finally {
-                // 스레드 풀 재사용으로 인한 찌꺼기 방지를 위해 깨끗이 정리(Remove)
+            Map<String, String> previousMdc = MDC.getCopyOfContextMap();
+            if (parentMdc != null) {
+                MDC.setContextMap(parentMdc);
+            } else {
+                MDC.clear();
+            }
+            Object previousWorkerCounter = null;
+            if (hasCounterHooks) {
                 try {
-                    clearMethod.invoke(null);
-                } catch (Exception ignored) {
+                    previousWorkerCounter = getMethod.invoke(null);
+                } catch (Exception ignoredGetPrevious) {
+                }
+            }
+            try (Scope ignoredOtelScope = parentOtelContext.makeCurrent()) {
+                try {
+                    // 비동기 스레드 실행 전 부모 쿼리 카운터 복사 주입 또는 워커 잔여 카운터 격리
+                    if (hasCounterHooks) {
+                        if (finalParentCounter != null) {
+                            setMethod.invoke(null, finalParentCounter);
+                        } else {
+                            clearMethod.invoke(null);
+                        }
+                    }
+                    runnable.run();
+                } catch (Exception e) {
+                    if (e instanceof RuntimeException runtime) {
+                        throw runtime;
+                    }
+                    throw new RuntimeException(e);
+                } finally {
+                    if (hasCounterHooks) {
+                        try {
+                            if (previousWorkerCounter != null) {
+                                setMethod.invoke(null, previousWorkerCounter);
+                            } else {
+                                clearMethod.invoke(null);
+                            }
+                        } catch (Exception ignoredClear) {
+                        }
+                    }
+                }
+            } finally {
+                if (previousMdc != null) {
+                    MDC.setContextMap(previousMdc);
+                } else {
+                    MDC.clear();
                 }
             }
         };
+    }
+
+    private static Context captureMinimalTraceContext() {
+        Context current = Context.current();
+        Context minimal = Context.root();
+        Span currentSpan = Span.fromContextOrNull(current);
+        if (currentSpan != null && currentSpan.getSpanContext().isValid()) {
+            minimal = minimal.with(currentSpan);
+        }
+        Baggage currentBaggage = Baggage.fromContextOrNull(current);
+        if (currentBaggage != null && !currentBaggage.isEmpty()) {
+            minimal = minimal.with(currentBaggage);
+        }
+        return minimal;
     }
 }

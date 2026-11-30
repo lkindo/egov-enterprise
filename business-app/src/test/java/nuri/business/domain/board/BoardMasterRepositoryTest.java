@@ -290,6 +290,28 @@ class BoardMasterRepositoryTest {
         assertThat(results.getContent().get(0).getBbsId()).isEqualTo("BBS_NOT_USED");
     }
 
+    @Test
+    @DisplayName("대상 ID(trgtId) 조건 검색 시 카운트 쿼리도 boardUse 조인을 포함해 정확한 전체 건수를 반환한다")
+    void searchByTrgtIdJoinsBoardUseInCountQuery() {
+        boardMasterRepository.save(BoardMaster.builder().bbsId("BBS_TRGT_Y1").bbsTtl("Target Active 1").bbsTypeCd("T1").bbsAtrbCd("A1").useYn("Y").build());
+        boardMasterRepository.save(BoardMaster.builder().bbsId("BBS_TRGT_Y2").bbsTtl("Target Active 2").bbsTypeCd("T1").bbsAtrbCd("A1").useYn("Y").build());
+        boardMasterRepository.save(BoardMaster.builder().bbsId("BBS_TRGT_N").bbsTtl("Target Inactive").bbsTypeCd("T1").bbsAtrbCd("A1").useYn("Y").build());
+        boardUseRepository.save(BoardUse.builder().bbsId("BBS_TRGT_Y1").trgtId("SYSTEM").useYn("Y").build());
+        boardUseRepository.save(BoardUse.builder().bbsId("BBS_TRGT_Y2").trgtId("SYSTEM").useYn("Y").build());
+        boardUseRepository.save(BoardUse.builder().bbsId("BBS_TRGT_N").trgtId("SYSTEM").useYn("N").build());
+        em.flush();
+        em.clear();
+
+        BoardMasterSearchCondition condition = new BoardMasterSearchCondition();
+        condition.setTrgtId("SYSTEM");
+
+        Page<BoardMasterSearchResult> results = boardMasterRepository.searchBoardMasters(condition, PageRequest.of(0, 1));
+
+        assertThat(results.getContent()).hasSize(1);
+        assertThat(results.getContent().get(0).getBbsId()).isIn("BBS_TRGT_Y1", "BBS_TRGT_Y2");
+        assertThat(results.getTotalElements()).isEqualTo(2L);
+    }
+
     private static BoardMaster pagingBoard(String bbsId) {
         return BoardMaster.builder()
                 .bbsId(bbsId)
