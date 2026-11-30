@@ -3114,3 +3114,66 @@ test('empty discovery and stale manifest entries fail closed', () => {
     subject.cleanup();
   }
 });
+
+test('generic useAppForm calls count as a child lock while comment decoys do not', () => {
+  const genericChild = fixture({
+    'frontend/src/ChildForm.tsx': `
+      export function ChildForm({ onSubmit }) {
+        const form = useAppForm<typeof schema, Values>(schema, { defaultValues: {} });
+        const pending = form.formState.isSubmitting;
+        return (
+          <form onSubmit={form.handleSubmit(onSubmit)} noValidate>
+            <button type="submit" disabled={pending} aria-busy={pending || undefined}>Save</button>
+          </form>
+        );
+      }
+    `,
+    'frontend/src/OwnerClient.tsx': `
+      import { createItem } from './actions';
+      import { ChildForm } from './ChildForm';
+      export function OwnerClient() {
+        const handleSubmit = (values) => createItem(values);
+        return <ChildForm onSubmit={handleSubmit} />;
+      }
+    `,
+  });
+  try {
+    const owner = genericChild.discovery.candidates.find(({ owner: name }) => name === 'OwnerClient');
+    const contracts = owner?.signals.implementation.composedChildContracts ?? [];
+    assert.equal(contracts.length, 1);
+    assert.equal(contracts[0].hasOwnSynchronousRef, true);
+    assert.equal(contracts[0].hasOwnPendingControl, true);
+  } finally {
+    genericChild.cleanup();
+  }
+
+  const decoyChild = fixture({
+    'frontend/src/DecoyForm.tsx': `
+      export function DecoyForm({ onSubmit }) {
+        // useAppForm(schema)
+        const pending = false;
+        return (
+          <form onSubmit={onSubmit} noValidate>
+            <button type="submit" disabled={pending} aria-busy={pending || undefined}>Save</button>
+          </form>
+        );
+      }
+    `,
+    'frontend/src/DecoyOwner.tsx': `
+      import { createItem } from './actions';
+      import { DecoyForm } from './DecoyForm';
+      export function DecoyOwner() {
+        const handleSubmit = (values) => createItem(values);
+        return <DecoyForm onSubmit={handleSubmit} />;
+      }
+    `,
+  });
+  try {
+    const owner = decoyChild.discovery.candidates.find(({ owner: name }) => name === 'DecoyOwner');
+    const contracts = owner?.signals.implementation.composedChildContracts ?? [];
+    assert.equal(contracts.length, 1);
+    assert.equal(contracts[0].hasOwnSynchronousRef, false);
+  } finally {
+    decoyChild.cleanup();
+  }
+});

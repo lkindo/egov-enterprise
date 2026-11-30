@@ -898,6 +898,11 @@ function qualifiedRefNames(contract, names) {
   }));
 }
 
+function callsUseAppForm(node) {
+  return node.getDescendantsOfKind(SyntaxKind.CallExpression)
+    .some((call) => callName(call) === 'useAppForm');
+}
+
 function importedChildFormImplementation(element, repoRoot, project) {
   const definition = importedComponentDefinition(element, repoRoot, project);
   if (!definition) return { hasPendingControl: false, hasSynchronousLock: false };
@@ -913,7 +918,7 @@ function importedChildFormImplementation(element, repoRoot, project) {
     hasPendingControl,
     // useAppForm owns a tested same-tick submit lock; explicit child adapters may
     // additionally expose their own ref lock through the parent callback contract.
-    hasSynchronousLock: /\buseAppForm\s*\(/.test(definition.node.getText()),
+    hasSynchronousLock: callsUseAppForm(definition.node),
   };
 }
 
@@ -1112,7 +1117,7 @@ function importedSelfWritingChildFormContracts(ownerNode, jsxElements, repoRoot,
       component: definition.component,
       contract,
       hasExternalBusy: hasDynamicPendingAttribute(externalBusy) || bridgeRefs.length > 0,
-      hasOwnSynchronousRef: hasSynchronousRefLock(contract) || /\buseAppForm\s*\(/.test(definition.node.getText()),
+      hasOwnSynchronousRef: hasSynchronousRefLock(contract) || callsUseAppForm(definition.node),
       hasPendingControl: disabledControls.some((disabled) => busyControls.some((busy) => disabled === busy)),
       handler: contract.handler,
       writeSinks: uniqueSorted(writes.map((call) => call.getExpression().getText())),

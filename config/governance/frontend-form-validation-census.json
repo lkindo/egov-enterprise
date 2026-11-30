@@ -1871,10 +1871,10 @@
       ]
     },
     {
-      "key": "native-form:frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx#DeptJobBoxManageDialog[1]",
+      "key": "native-form:frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx#DeptJobBoxManageDialogContent[1]",
       "kind": "native-form",
       "file": "frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx",
-      "owner": "DeptJobBoxManageDialog",
+      "owner": "DeptJobBoxManageDialogContent",
       "classification": "mutation",
       "status": "compliant",
       "validationMode": "useAppForm-zod",
@@ -3586,10 +3586,10 @@
       ]
     },
     {
-      "key": "secondary-action:frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx#DeptJobBoxManageDialog.handleDelete[1]",
+      "key": "secondary-action:frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx#DeptJobBoxManageDialogContent.handleDelete[1]",
       "kind": "secondary-action",
       "file": "frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx",
-      "owner": "DeptJobBoxManageDialog",
+      "owner": "DeptJobBoxManageDialogContent",
       "handler": "handleDelete",
       "writeSinks": [
         "deptJobUserService.deleteDeptJobBox"
