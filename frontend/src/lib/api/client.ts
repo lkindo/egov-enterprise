@@ -242,6 +242,7 @@ axiosInstance.interceptors.response.use(
       }
 
       if (isRetrying) {
+        originalRequest._retry = true;
         return new Promise<string | null>((resolve, reject) => {
           failedQueue.push({ resolve, reject });
         })

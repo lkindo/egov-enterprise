@@ -40,7 +40,7 @@ function logoutResponse() {
   return NextResponse.json(authLogoutResponseSchema.parse({
     success: true,
     data: { cleared: true },
-  }));
+  }), { headers: { 'Cache-Control': 'no-store' } });
 }
 
 export async function POST(request: NextRequest) {

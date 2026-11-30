@@ -488,7 +488,7 @@ export async function proxy(request: NextRequest) {
   };
 
   // 2-c. 로그인 페이지 — 라우트 보호는 생략하되 문서이므로 nonce CSP 는 적용한다.
-  if (pathname.startsWith('/login')) {
+  if (matchesPrefix(pathname, '/login')) {
     return nextWithCsp();
   }
 

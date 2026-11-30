@@ -11,12 +11,14 @@ import java.util.concurrent.Executor;
 
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnThreading;
 import org.springframework.boot.task.SimpleAsyncTaskSchedulerBuilder;
 import org.springframework.boot.task.ThreadPoolTaskSchedulerBuilder;
 import org.springframework.boot.thread.Threading;
 import org.springframework.scheduling.concurrent.SimpleAsyncTaskScheduler;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -29,6 +31,19 @@ import lombok.extern.slf4j.Slf4j;
 @EnableAsync
 @EnableRetry
 public class AsyncConfig implements AsyncConfigurer {
+
+    public static final String ASYNC_UNCAUGHT_METRIC = "async.uncaught.exceptions";
+
+    private final ObjectProvider<MeterRegistry> meterRegistries;
+
+    public AsyncConfig() {
+        this(null);
+    }
+
+    @Autowired
+    public AsyncConfig(ObjectProvider<MeterRegistry> meterRegistries) {
+        this.meterRegistries = meterRegistries;
+    }
 
     /**
      * {@code @Scheduled} 작업을 켠다. {@code nuri.scheduling.enabled=false} 면 켜지 않는다(기본은 켠다, 2026-11-25).
@@ -244,9 +259,17 @@ public class AsyncConfig implements AsyncConfigurer {
      */
     @Override
     public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
-        return (ex, method, params) -> log.error(
-                "[ASYNC-UNCAUGHT] {}.{} 비동기 실행 실패 (paramCount={}): {}",
-                method.getDeclaringClass().getSimpleName(), method.getName(),
-                params == null ? 0 : params.length, ex.getMessage(), ex);
+        return (ex, method, params) -> {
+            MeterRegistry registry = meterRegistries == null ? null : meterRegistries.getIfAvailable();
+            if (registry != null) {
+                registry.counter(ASYNC_UNCAUGHT_METRIC,
+                        "class", method.getDeclaringClass().getSimpleName(),
+                        "method", method.getName()).increment();
+            }
+            log.error(
+                    "[ASYNC-UNCAUGHT] {}.{} 비동기 실행 실패 (paramCount={}): {}",
+                    method.getDeclaringClass().getSimpleName(), method.getName(),
+                    params == null ? 0 : params.length, ex.getMessage(), ex);
+        };
     }
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useEditor, useEditorState, EditorContent, type AnyExtension, type Editor, type EditorOptions } from '@tiptap/react';
+import { mergeAttributes, useEditor, useEditorState, EditorContent, type AnyExtension, type Editor, type EditorOptions } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
@@ -22,6 +22,117 @@ import { RICH_TEXT_CONTENT_CLASSES, RICH_TEXT_TABLE_CLASSES } from '@/lib/rich-t
 import { RichTextTableTools } from './RichTextTableTools';
 import { BoardMediaNode, RichTextMediaContext, type RichTextMediaOptions } from './RichTextMedia';
 import DOMPurify from 'isomorphic-dompurify';
+
+const ALLOWED_RICH_TEXT_LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+const PROTOCOL_LESS_HOST_PORT_PATTERN = /^([^:@/?#]+\.[^:@/?#]+):(\d{1,5})$/;
+
+export function isAllowedRichTextHtmlHref(url: string): boolean {
+  if (/[\u0000-\u001f\u007f-\u009f\\]/.test(url)) {
+    return false;
+  }
+  const trimmed = url.trim();
+  if (!trimmed) {
+    return false;
+  }
+  const compact = trimmed.replace(/\s+/g, '');
+  if (!compact || compact.startsWith('//')) {
+    return false;
+  }
+  const beforeDelimiter = trimmed.split(/[/?#]/, 1)[0] ?? '';
+  if (!beforeDelimiter.includes(':')) {
+    return true;
+  }
+  if (/\s/.test(beforeDelimiter)) {
+    return false;
+  }
+  try {
+    const { protocol } = new URL(trimmed);
+    return ALLOWED_RICH_TEXT_LINK_PROTOCOLS.has(protocol);
+  } catch {
+    return false;
+  }
+}
+
+export function isAllowedRichTextLinkUri(
+  url: string,
+  ctx?: { defaultProtocol?: string },
+): boolean {
+  if (isAllowedRichTextHtmlHref(url)) {
+    return true;
+  }
+  if (/[\u0000-\u001f\u007f-\u009f\\]/.test(url)) {
+    return false;
+  }
+  const trimmed = url.trim();
+  if (!trimmed || /\s/.test(trimmed)) {
+    return false;
+  }
+  const beforeDelimiter = trimmed.split(/[/?#]/, 1)[0] ?? '';
+  const hostPortMatch = PROTOCOL_LESS_HOST_PORT_PATTERN.exec(beforeDelimiter);
+  if (!hostPortMatch) {
+    return false;
+  }
+  const port = Number(hostPortMatch[2]);
+  if (port < 1 || port > 65535) {
+    return false;
+  }
+  const fallbackProtocol = ctx?.defaultProtocol === 'https' ? 'https' : 'http';
+  try {
+    const parsed = new URL(`${fallbackProtocol}://${trimmed}`);
+    return ALLOWED_RICH_TEXT_LINK_PROTOCOLS.has(parsed.protocol) && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function stripDisallowedLinkHrefs(html: string): string {
+  if (typeof document === 'undefined') {
+    return html;
+  }
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  template.content.querySelectorAll('a[href]').forEach((anchor) => {
+    const rawHref = anchor.getAttribute('href');
+    if (rawHref === null || !isAllowedRichTextHtmlHref(rawHref)) {
+      anchor.removeAttribute('href');
+    }
+  });
+  return template.innerHTML;
+}
+
+const SafeRichTextLink = Link.extend({
+  parseHTML() {
+    return [{
+      tag: 'a[href]',
+      getAttrs: (dom) => {
+        const href = typeof dom === 'string' ? null : dom.getAttribute('href');
+        if (!href || !isAllowedRichTextHtmlHref(href)) return false;
+        return null;
+      },
+    }];
+  },
+  renderHTML({ HTMLAttributes }) {
+    const href = typeof HTMLAttributes.href === 'string' ? String(HTMLAttributes.href) : '';
+    const safeAttrs = isAllowedRichTextHtmlHref(href)
+      ? HTMLAttributes
+      : Object.fromEntries(Object.entries(HTMLAttributes).filter(([key]) => key !== 'href'));
+    return ['a', mergeAttributes(this.options.HTMLAttributes, safeAttrs), 0];
+  },
+  addCommands() {
+    const parent = this.parent?.();
+    return {
+      ...parent,
+      setLink: (attributes) => (props) => {
+        if (!isAllowedRichTextHtmlHref(attributes.href)) return false;
+        return parent?.setLink?.(attributes)(props) ?? false;
+      },
+      toggleLink: (attributes) => (props) => {
+        if (attributes?.href && !isAllowedRichTextHtmlHref(attributes.href)) return false;
+        return parent?.toggleLink?.(attributes)(props) ?? false;
+      },
+    };
+  },
+});
 
 export interface RichTextEditorProps extends Pick<
   React.AriaAttributes,
@@ -259,11 +370,11 @@ function RichTextEditorInstance({
       }
       return true;
     },
-    ...(hasMedia ? {
-      transformPastedHTML: (html: string) => DOMPurify.sanitize(html, {
-        FORBID_TAGS: ['img', 'video', 'audio', 'source', 'iframe', 'object', 'embed'],
-      }),
-    } : {}),
+    transformPastedHTML: (html: string) => DOMPurify.sanitize(stripDisallowedLinkHrefs(html), {
+      FORBID_TAGS: hasMedia
+        ? ['img', 'video', 'audio', 'source', 'iframe', 'object', 'embed']
+        : ['iframe', 'object', 'embed', 'script', 'style'],
+    }),
   }), [editableAttributes, hasMedia]);
   const editor = useEditor({
     extensions: [
@@ -273,8 +384,9 @@ function RichTextEditorInstance({
         },
         link: false,
       }),
-      Link.configure({
+      SafeRichTextLink.configure({
         openOnClick: false,
+        isAllowedUri: isAllowedRichTextLinkUri,
         HTMLAttributes: {
           class: 'text-primary underline decoration-primary/30 underline-offset-4 cursor-pointer',
         },

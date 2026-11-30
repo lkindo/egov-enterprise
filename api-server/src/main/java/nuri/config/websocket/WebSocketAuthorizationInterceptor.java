@@ -251,6 +251,9 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
             throw new AccessDeniedException("Current WebSocket authorization is unavailable");
         }
         new AccountStatusUserDetailsChecker().check(current);
+        if (current.isPasswordChangeRequired()) {
+            throw new AccessDeniedException("Password change is required before using WebSocket");
+        }
         return current;
     }
 

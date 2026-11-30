@@ -56,9 +56,6 @@ vi.mock('@tiptap/react', async (importOriginal) => ({
 vi.mock('@tiptap/starter-kit', () => ({
   default: { configure: vi.fn(() => ({})) },
 }));
-vi.mock('@tiptap/extension-link', () => ({
-  default: { configure: vi.fn(() => ({})) },
-}));
 vi.mock('@tiptap/extension-image', () => ({
   default: { configure: vi.fn(() => ({})) },
 }));

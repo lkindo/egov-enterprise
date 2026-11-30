@@ -60,7 +60,10 @@ function safeReissueFailure(status?: number) {
 }
 
 function reissueResponse(body: unknown, status: number) {
-  return NextResponse.json(authReissueResponseSchema.parse(body), { status });
+  return NextResponse.json(authReissueResponseSchema.parse(body), {
+    status,
+    headers: { 'Cache-Control': 'no-store' },
+  });
 }
 
 export async function POST(request: NextRequest) {

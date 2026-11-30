@@ -25,7 +25,7 @@ import React from 'react';
 import { WebSocketContext, WebSocketProvider, useWebSocket } from '../websocket-context';
 import { loadTransport } from '../websocket-transport';
 
-let authUser: { id: string; authorizationVersion?: string } | null = { id: 'U1', authorizationVersion: 'v1' };
+let authUser: { id: string; authorizationVersion?: string; passwordChangeRequired?: boolean } | null = { id: 'U1', authorizationVersion: 'v1' };
 
 /** 마지막으로 생성된 Client 스텁 — 콜백을 직접 발화시키기 위해 붙잡는다. */
 type ClientStub = {
@@ -137,6 +137,16 @@ describe('WebSocketProvider', () => {
 
       // 비로그인 상태에서 소켓을 열면 인증 없는 연결이 서버에 쌓인다.
       expect(created).toHaveLength(0);
+    });
+
+    it('비밀번호 변경이 필요한 사용자는 연결을 열지 않는다', async () => {
+      authUser = { id: 'U1', authorizationVersion: 'v1', passwordChangeRequired: true };
+
+      const view = await renderProvider();
+
+      expect(loadTransport).not.toHaveBeenCalled();
+      expect(created).toHaveLength(0);
+      expect(view.value.isConnected).toBe(false);
     });
 
     it('로그아웃하면 기존 연결을 끊는다 — 이전 사용자의 큐를 계속 듣고 있으면 안 된다', async () => {
@@ -319,6 +329,39 @@ describe('WebSocketProvider', () => {
       expect(created[0]!.config.reconnectDelay).toBe(5000);
       expect(created[0]!.config.heartbeatIncoming).toBe(4000);
       expect(created[0]!.config.heartbeatOutgoing).toBe(4000);
+    });
+
+    it('비밀번호 변경 강제로 비활성화됐다가 복구될 때 이전 소켓 종료 콜백이 늦어도 새 CONNECT 전까지는 isConnected=false 를 유지한다', async () => {
+      authUser = { id: 'user-1', authorizationVersion: 'v1', passwordChangeRequired: false };
+      let latest!: ReturnType<typeof useWebSocket>;
+      const { rerender } = render(<WebSocketProvider><Probe onValue={(v) => { latest = v; }} /></WebSocketProvider>);
+      await settle();
+      act(() => { created[0]!.onConnect?.(); });
+      expect(latest.isConnected).toBe(true);
+      expect(latest.client).toBe(created[0]);
+
+      authUser = { id: 'user-1', authorizationVersion: 'v1', passwordChangeRequired: true };
+      act(() => {
+        rerender(<WebSocketProvider><Probe onValue={(v) => { latest = v; }} /></WebSocketProvider>);
+      });
+      expect(created[0]!.deactivate).toHaveBeenCalledTimes(1);
+      expect(latest.isConnected).toBe(false);
+      expect(latest.client).toBeNull();
+
+      // 이전 소켓의 onDisconnect/onWebSocketClose 콜백이 오기 전에 다시 활성화돼도 이전 클라이언트가 노출되면 안 된다.
+      authUser = { id: 'user-1', authorizationVersion: 'v1', passwordChangeRequired: false };
+      act(() => {
+        rerender(<WebSocketProvider><Probe onValue={(v) => { latest = v; }} /></WebSocketProvider>);
+      });
+      await settle();
+
+      expect(created).toHaveLength(2);
+      expect(latest.isConnected).toBe(false);
+      expect(latest.client).toBeNull();
+
+      act(() => { created[1]!.onConnect?.(); });
+      expect(latest.isConnected).toBe(true);
+      expect(latest.client).toBe(created[1]);
     });
   });
 
