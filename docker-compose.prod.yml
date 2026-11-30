@@ -179,6 +179,7 @@ services:
       DB_POOL_MIN_IDLE:
       FILE_UPLOAD_MAX_SIZE:
       FILE_UPLOAD_MAX_REQUEST_SIZE:
+      FILE_UPLOAD_USER_QUOTA_MB:
       # 첨부 정기 점검(readiness-followups.md). 보고서 경로를 바꿀 때는 영속 볼륨(/app/storage) 안이어야
       #   컨테이너 재생성 후에도 결과가 남는다(기본값 storage/diagnostics/... 는 WORKDIR /app 기준).
       ATTACHMENT_INTEGRITY_ENABLED:

@@ -310,6 +310,9 @@ logging:
 file:
   upload:
     path: ./storage/uploads
+    # 사람당 첨부 저장 한도(MB, ADR-0064). 그 사람이 올려 아직 남아 있는 첨부 크기의 합으로 세고, 관리자도 같다. 0 이하이면 한도를 두지
+    #   않는다. 배포에서는 FILE_UPLOAD_USER_QUOTA_MB 로 바꾼다.
+    user-quota-mb: ${FILE_UPLOAD_USER_QUOTA_MB:100}
   # [Wave 4] 첨부 저장소. 기본 local(위 upload.path)이고, s3 이면 S3 호환 오브젝트 저장소(AWS S3·MinIO)에 둔다 — 멀티 노드 배포가
   #   노드끼리 첨부 볼륨을 나누지 않아도 된다. s3 설정이 비면 기동을 멈춘다(조용히 local 로 떨어지지 않는다).
   storage:

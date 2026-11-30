@@ -591,6 +591,108 @@ class FileUploadTransactionBoundaryTest {
         return directory.resolve(".deletions").resolve(identity.substring(0, 36) + ".anchor");
     }
 
+    @Test
+    void quotaPrecheckRejectsBeforeAnyStorageOrMasterWrite() {
+        given(details.sumFileSizeByUploader("uploader")).willReturn(QUOTA_MB * 1024L * 1024);
+        withQuotaAndUploader(() -> assertThatThrownBy(() -> fileService.uploadFiles(List.of(validJpeg("over.jpg"))))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining(QUOTA_MB + "MB 까지"));
+
+        verify(storage, never()).storeForCompensation(any(), anyString());
+        verify(masters, never()).save(any());
+        verify(users, never()).findByUserIdForUpdate(anyString());
+        assertThat(txManager.commits).isZero();
+    }
+
+    @Test
+    void quotaExceededUnderTheUserLockRollsBackAndCompensatesStoredFilesAndEmptyMaster() {
+        // 사전 검사 뒤 같은 사람의 다른 업로드가 커밋해 잠금 아래의 합이 한도에 닿은 경우.
+        given(details.sumFileSizeByUploader("uploader")).willReturn(0L, QUOTA_MB * 1024L * 1024);
+        given(details.findByFileMaster(master)).willReturn(List.of());
+        AtomicReference<String> storedName = new AtomicReference<>();
+        doAnswer(inv -> {
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedName.set(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
+
+        withQuotaAndUploader(() -> assertThatThrownBy(() -> fileService.uploadFiles(List.of(validJpeg("race.jpg"))))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE));
+
+        assertThat(directory.resolve("general/123").resolve(storedName.get())).doesNotExist();
+        verify(details, never()).save(any());
+        verify(masters).delete(master);
+        var order = inOrder(masters, users, details);
+        order.verify(masters).findByIdForUpdate(123L);
+        order.verify(users).findByUserIdForUpdate("uploader");
+        order.verify(details).sumFileSizeByUploader("uploader");
+        assertThat(txManager.rollbacks).isEqualTo(1);
+    }
+
+    @Test
+    void quotaInsideOuterTransactionLocksAndRejectsBeforeStoringAnything() {
+        given(details.sumFileSizeByUploader("uploader")).willReturn(0L, QUOTA_MB * 1024L * 1024);
+
+        withQuotaAndUploader(() -> assertThatThrownBy(() -> new TransactionTemplate(txManager).executeWithoutResult(status -> {
+            try {
+                fileService.uploadBoardFiles(List.of(validJpeg("outer.jpg")));
+            } catch (java.io.IOException ex) {
+                throw new IllegalStateException(ex);
+            }
+        })).isInstanceOf(BusinessException.class));
+
+        verify(users).findByUserIdForUpdate("uploader");
+        verify(storage, never()).storeForCompensation(any(), anyString());
+        verify(details, never()).save(any());
+    }
+
+    @Test
+    void quotaExceededUnderTheUserLockOnStandaloneAppendKeepsTheExistingMaster() {
+        given(masters.findById(123L)).willReturn(Optional.of(master));
+        given(details.sumFileSizeByUploader("uploader")).willReturn(0L, QUOTA_MB * 1024L * 1024);
+        AtomicReference<String> storedName = new AtomicReference<>();
+        doAnswer(inv -> {
+            var stored = (FileStorageService.StoredObject) inv.callRealMethod();
+            storedName.set(stored.filename());
+            return stored;
+        }).when(storage).storeForCompensation(any(), anyString());
+
+        withQuotaAndUploader(() -> assertThatThrownBy(() -> fileService.updateFiles(123L, List.of(validJpeg("append.jpg"))))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE));
+
+        assertThat(directory.resolve("general/123").resolve(storedName.get())).doesNotExist();
+        verify(details, never()).save(any());
+        verify(masters, never()).delete(any());
+        var order = inOrder(masters, users, details);
+        order.verify(masters).findByIdForUpdate(123L);
+        order.verify(users).findByUserIdForUpdate("uploader");
+        order.verify(details).sumFileSizeByUploader("uploader");
+    }
+
+    private static final long QUOTA_MB = 1;
+    private final nuri.business.domain.user.repository.UserRepository users =
+            mock(nuri.business.domain.user.repository.UserRepository.class);
+
+    private void withQuotaAndUploader(Runnable action) {
+        given(users.findByUserIdForUpdate("uploader"))
+                .willReturn(Optional.of(mock(nuri.business.domain.user.entity.User.class)));
+        fileService.setAttachmentQuota(new AttachmentQuota(details, users, QUOTA_MB));
+        var principal = nuri.foundation.security.service.CustomUserDetails.builder().userId("uploader").esntlId("USR_UPLOADER")
+                .enabled(true).lockAt("N").groups(List.of()).permissions(List.of()).authorizationVersion("quota-test").build();
+        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                        principal, null, principal.getAuthorities()));
+        try {
+            action.run();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
+
     private static MockMultipartFile validJpeg(String name) {
         return new MockMultipartFile(
                 "files",

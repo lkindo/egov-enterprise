@@ -4777,6 +4777,21 @@
       ]
     },
     {
+      "target": "AttachmentQuota#reserve",
+      "source": "business-core/src/main/java/nuri/business/service/file/AttachmentQuota.java",
+      "policy": "AUTHENTICATED",
+      "denyReferences": 1,
+      "requiredTokens": [
+        "userRepository.findByUserIdForUpdate(loginId).isEmpty()",
+        "throw new BusinessException(CommonErrorCode.ACCESS_DENIED);"
+      ],
+      "forbiddenTokens": [
+        ".orElse(\"anonymous\")",
+        ".orElse(\"SYSTEM\")",
+        "SecurityUtil.hasPermission("
+      ]
+    },
+    {
       "target": "DeptJobService#currentEsntlIdOrDeny",
       "source": "business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java",
       "policy": "AUTHENTICATED",
