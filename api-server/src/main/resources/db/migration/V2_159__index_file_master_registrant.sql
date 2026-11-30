@@ -24,7 +24,7 @@ BEGIN
        AND ic.relnamespace = (SELECT relnamespace FROM pg_class WHERE oid = 'tb_file_master'::regclass);
     IF FOUND THEN
         IF found_index.indrelid <> 'tb_file_master'::regclass OR NOT found_index.indisvalid OR NOT found_index.indisready
-                OR found_index.definition NOT LIKE '%USING btree (frst_rgtr_id)' THEN
+                OR found_index.definition NOT LIKE 'CREATE INDEX % USING btree (frst_rgtr_id)' THEN
             RAISE EXCEPTION '인덱스 ix_tb_file_master_frst_rgtr_id 가 이미 있지만 쓸 수 없거나(INVALID) 정의가 다릅니다: % — DROP INDEX CONCURRENTLY ix_tb_file_master_frst_rgtr_id 뒤 다시 만드세요.',
                 found_index.definition;
         END IF;

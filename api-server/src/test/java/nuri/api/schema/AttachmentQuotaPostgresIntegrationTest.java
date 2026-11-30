@@ -123,6 +123,12 @@ class AttachmentQuotaPostgresIntegrationTest {
                 assertThatThrownBy(() -> st.execute(script)).hasMessageContaining("정의가 다릅니다");
                 conn.rollback();
 
+                // (나-2) 같은 열이지만 UNIQUE — 멈춘다(받아들이면 같은 사람의 두 번째 묶음 생성이 유일성 위반으로 실패한다).
+                //   기존 행이 겹칠 수 있어 실제로 만들지 않고 카탈로그 표지로 만든다(pg_get_indexdef 가 UNIQUE 로 읽는다).
+                st.execute("UPDATE pg_index SET indisunique = true WHERE indexrelid = 'ix_tb_file_master_frst_rgtr_id'::regclass");
+                assertThatThrownBy(() -> st.execute(script)).hasMessageContaining("정의가 다릅니다");
+                conn.rollback();
+
                 // (다) 같은 이름이 INVALID(CONCURRENTLY 실패 잔여) — 멈춘다(건너뛰어 인덱스 없는 성공 이력을 남기지 않는다).
                 st.execute("UPDATE pg_index SET indisvalid = false WHERE indexrelid = 'ix_tb_file_master_frst_rgtr_id'::regclass");
                 assertThatThrownBy(() -> st.execute(script)).hasMessageContaining("INVALID");
