@@ -38,6 +38,10 @@ class RateLimitDefaultsTest {
                 "RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE"))
                 .as("로그인 한도 기본값이 코드와 설정에서 다르다")
                 .isEqualTo(RateLimitFilter.DEFAULT_LOGIN_REQUESTS_PER_MINUTE);
+        assertThat(placeholderDefault("application.yml", "nuri.security.rate-limit.denied-requests-per-minute",
+                "RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE"))
+                .as("거부(401/403) 한도 기본값이 코드와 설정에서 다르다")
+                .isEqualTo(RateLimitFilter.DEFAULT_DENIED_REQUESTS_PER_MINUTE);
     }
 
     @Test
@@ -49,12 +53,24 @@ class RateLimitDefaultsTest {
     }
 
     @Test
-    @DisplayName("e2e 프로파일은 한 루프백 IP 에서 오는 전체 실행을 위해 로그인 한도를 따로 올린다")
+    @DisplayName("운영 기본 거부 한도는 401/403 감사 쓰기 증폭을 막는 유계 수준이다(IP 당 분당 600 이하)")
+    void deniedDefaultStopsAuditAmplification() {
+        assertThat(RateLimitFilter.DEFAULT_DENIED_REQUESTS_PER_MINUTE)
+                .as("IP 당 분당 401/403 거부 한도는 유계여야 한다")
+                .isBetween(1, 600);
+    }
+
+    @Test
+    @DisplayName("e2e 프로파일은 한 루프백 IP 에서 오는 전체 실행을 위해 로그인·거부 한도를 따로 올린다")
     void e2eProfileRaisesTheLoopbackLimit() throws Exception {
         int login = placeholderDefault("application-e2e.yml", "nuri.security.rate-limit.login-requests-per-minute",
                 "RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE");
         assertThat(login).as("E2E 전체 실행의 로그인이 운영 기본 한도에 막힌다")
                 .isGreaterThan(RateLimitFilter.DEFAULT_LOGIN_REQUESTS_PER_MINUTE * 10);
+        int denied = placeholderDefault("application-e2e.yml", "nuri.security.rate-limit.denied-requests-per-minute",
+                "RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE");
+        assertThat(denied).as("E2E 전체 실행의 인가/인증 실패 계약 시험이 운영 기본 거부 한도에 막힌다")
+                .isGreaterThan(RateLimitFilter.DEFAULT_DENIED_REQUESTS_PER_MINUTE * 10);
         assertThat(placeholderDefault("application-e2e.yml", "nuri.security.rate-limit.requests-per-minute",
                 "RATE_LIMIT_REQUESTS_PER_MINUTE"))
                 .isGreaterThanOrEqualTo(RateLimitFilter.DEFAULT_REQUESTS_PER_MINUTE);

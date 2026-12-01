@@ -16,6 +16,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import tools.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -50,6 +51,22 @@ public class SensitiveAuditService implements SensitiveAuditPort {
             throw new IllegalArgumentException("Not an HTTP completion outcome");
         }
         persist(context, outcome, httpStatus);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordDenied(Context context, int httpStatus) {
+        if (httpStatus != 401 && httpStatus != 403) {
+            throw new IllegalArgumentException("Not a security denial HTTP status");
+        }
+        try {
+            LocalDateTime now = LocalDateTime.now();
+            repository.saveAllAndFlush(List.of(
+                    buildLog(context, Outcome.ATTEMPTED, null, now),
+                    buildLog(context, Outcome.DENIED, httpStatus, now)));
+        } catch (RuntimeException error) {
+            throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD, "감사 기록을 저장할 수 없어 민감 작업을 중단했습니다.");
+        }
     }
 
     @Override
@@ -91,15 +108,19 @@ public class SensitiveAuditService implements SensitiveAuditPort {
 
     private void persist(Context context, Outcome outcome, Integer status) {
         try {
-            String snapshot = objectMapper.writeValueAsString(new Snapshot(1, context.actorEsntlId(), context.clientIp(),
-                    context.targetId(), context.description(), status));
-            if (snapshot.length() > 4000 || context.operation().length() > 100 || context.requestId().length() > 50) {
-                throw new IllegalArgumentException("Audit metadata exceeds reviewed bounds");
-            }
-            repository.saveAndFlush(SensitiveAuditLog.create(context.requestId(), outcome.name(), context.operation(),
-                    snapshot, context.actorLoginId(), LocalDateTime.now()));
+            repository.saveAndFlush(buildLog(context, outcome, status, LocalDateTime.now()));
         } catch (RuntimeException error) {
             throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD, "감사 기록을 저장할 수 없어 민감 작업을 중단했습니다.");
         }
+    }
+
+    private SensitiveAuditLog buildLog(Context context, Outcome outcome, Integer status, LocalDateTime occurredAt) {
+        String snapshot = objectMapper.writeValueAsString(new Snapshot(1, context.actorEsntlId(), context.clientIp(),
+                context.targetId(), context.description(), status));
+        if (snapshot.length() > 4000 || context.operation().length() > 100 || context.requestId().length() > 50) {
+            throw new IllegalArgumentException("Audit metadata exceeds reviewed bounds");
+        }
+        return SensitiveAuditLog.create(context.requestId(), outcome.name(), context.operation(),
+                snapshot, context.actorLoginId(), occurredAt);
     }
 }

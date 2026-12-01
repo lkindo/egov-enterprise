@@ -112,7 +112,7 @@ export function adoptionScope(repoRoot, { product, profile }) {
     'frontend/src', 'frontend/next.config.ts', 'frontend/package.json', 'frontend/pnpm-lock.yaml', 'frontend/patches',
     'frontend/Dockerfile', 'frontend/.dockerignore', 'frontend/scripts/validate-api-build-urls.mjs',
     'api-server/Dockerfile', 'api-server/.dockerignore', '.dockerignore',
-    'docker-compose.yml', 'docker-compose.prod.yml', 'scripts/deploy.sh',
+    'docker-compose.yml', 'docker-compose.prod.yml', 'docker-compose.managed-db.yml', 'scripts/deploy.sh', 'scripts/managed-db-env-check.mjs',
     '.github/workflows/release.yml', 'config/deployment',
     'config/ui-url-state-census.json', 'config/ui-url-state-approval.json', 'config/ui-url-state-approval.schema.json',
     'config/ui-route-capabilities.json', 'config/ui-quality-scenarios.json',

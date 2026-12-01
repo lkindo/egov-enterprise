@@ -27,10 +27,10 @@ services:
   #     postgres_data 볼륨의 비밀번호는 이 값으로 바뀌지 않는다. 기존 배포의 자격을 바꾸려면
   #     DB 안에서 ALTER ROLE 을 수행해야 한다(백업·복원 런북 참조).
   #
-  #   ⚠ 현재 공식 deploy.sh와 백업·복원 런북은 이 번들 DB 전용이다. 외부 관리형 DB 는 이 오버레이 위에
-  #     docker-compose.managed-db.yml 을 겹친다(Wave 4) — db 를 bundled-db 프로필로 빼고 api 의 db 대기를 지우며,
-  #     배포 전 scripts/managed-db-env-check.mjs 가 접속 주소·sslmode=verify-full·CA 를 검사한다. 그 배포의 백업·복원은
-  #     관리형 DB 공급자 절차를 따른다(번들 DB 런북을 건너뛰지 않고 대체한다).
+  #   ⚠ `scripts/deploy.sh` 는 기본값(`DEPLOY_DB_MODE=bundled`)에서 이 번들 DB 와 백업·복원 런북을 사용하며,
+  #     외부 관리형 PostgreSQL(`DEPLOY_DB_MODE=managed`)은 이 오버레이 위에 `docker-compose.managed-db.yml` 을 겹친다 —
+  #     db 를 `bundled-db` 프로필로 빼고 api 의 db 대기를 지우며, 배포 전 `scripts/managed-db-env-check.mjs --check-ca-files` 가
+  #     접속 주소·`sslmode=verify-full`·CA 를 검사한다. 관리형 DB 배포의 백업·복원은 공급자 절차를 따른다.
   db:
     environment:
       POSTGRES_USER: ${DB_USERNAME:?번들 DB의 DB_USERNAME 이 필요합니다}
@@ -171,6 +171,7 @@ services:
       #   로그인 한도는 edge 도 같은 값을 쓴다(ADR-0059, 아래 edge 의 EDGE_LOGIN_REQUESTS_PER_MINUTE) — 올리면 둘이 함께 오른다.
       RATE_LIMIT_REQUESTS_PER_MINUTE:
       RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE:
+      RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE:
       MAIL_RATE_LIMIT_DISPATCHES_PER_HOUR: ${MAIL_RATE_LIMIT_DISPATCHES_PER_HOUR:-30}
       SMS_RATE_LIMIT_DISPATCHES_PER_HOUR: ${SMS_RATE_LIMIT_DISPATCHES_PER_HOUR:-30}
       JWT_REFRESH_TOKEN_VALIDITY_MS:

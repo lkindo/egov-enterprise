@@ -100,6 +100,7 @@ npm run adoption:check -- --execution config/governance/execution.json --environ
   "product": "online",
   "profile": "core",
   "environmentId": "institution-staging",
+  "dbMode": "bundled",
   "images": {
     "api": "registry.example.org/institution/api@sha256:<실제 64자리 digest>",
     "frontend": "registry.example.org/institution/frontend@sha256:<실제 64자리 digest>"
@@ -111,7 +112,7 @@ npm run adoption:check -- --execution config/governance/execution.json --environ
 }
 ```
 
-기관 승인 원장의 `execution-artifacts` evidence는 이 descriptor의 정확한 경로·원본 바이트 SHA-256을 가리켜야 한다. `releaseManifest`는 승인된 두 이미지 발행을 완료한 manifest의 저장소 내부 경로와 원본 바이트 SHA-256이며, 그 두 digest는 `images`와 같아야 한다. manifest 없는 과거 descriptor는 자동 변환하지 않고 재검토 대상으로 차단한다. 같은 태그의 내용 변경을 허용하지 않도록 이미지 태그 대신 digest를 사용한다. descriptor·manifest 변경·기술 검사 실패·검사 중 근거 변경·기관 승인 만료는 최종 실행을 차단한다.
+`"dbMode"` 는 선택 필드이며 생략 시 기본값은 `"bundled"` 다. 기관이 외부 관리형 PostgreSQL DB(`DEPLOY_DB_MODE=managed`)로 배포하려면 승인 전에 `"dbMode": "managed"` 를 명시해 원장 검토·해시 바인딩을 받아야 한다(PostgreSQL 외 벤더 projection 산출물은 `"bundled"` 만 허용한다). 기관 승인 원장의 `execution-artifacts` evidence는 이 descriptor의 정확한 경로·원본 바이트 SHA-256을 가리켜야 한다. `releaseManifest`는 승인된 두 이미지 발행을 완료한 manifest의 저장소 내부 경로와 원본 바이트 SHA-256이며, 그 두 digest는 `images`와 같아야 한다. manifest 없는 과거 descriptor는 자동 변환하지 않고 재검토 대상으로 차단한다. 같은 태그의 내용 변경을 허용하지 않도록 이미지 태그 대신 digest를 사용한다. descriptor·manifest 변경·기술 검사 실패·검사 중 근거 변경·기관 승인 만료·`DEPLOY_DB_MODE` 불일치는 최종 실행을 차단한다.
 
 승인된 실제 배포를 시작할 때만 같은 명령에 `--execute`를 추가한다. 온라인은 검토된 manifest 경로와 두 image ref를 `scripts/deploy.sh`에 전달한다(jq 필요). 이관은 아래 ADR-0008 load 진입점으로 연결한다. 명령을 직접 우회할 수 없는 운영 권한·파이프라인 구성은 기관의 책임이며, 이 wrapper의 통과는 외부 인가·로그·접근성의 실측 완료 판정이 아니다.
 

@@ -4,10 +4,10 @@
 > 그 증거는 기관 승인 통제 `backup-recovery`의 몫이다([기관 채택 통제](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)로
 > GAP-OPS-002에서 이전). 아래 절차를 승인된 격리 환경에서 실행하고 §5.3 양식으로 기록한 뒤에야 "백업이 있다"고 말할 수 있다.
 
-> **지원 경계:** 현재 공식 Compose·`scripts/deploy.sh`·이 런북은 `db` 서비스로 함께 기동하는
-> **번들 PostgreSQL 전용**이다. RDS 등 관리형 DB는 DB 단계만 임의로 건너뛰지 않는다. 그러면
-> 첨부만 과거로 돌아가 DB와 어긋난다. 별도 Compose profile과 공급자별 snapshot/restore 절차가
-> 승인되기 전에는 아래 스크립트가 외부 `DB_URL`을 fail-closed로 거부한다.
+> **지원 경계:** 이 런북의 pg_dump·PITR·복원 절차는 `DEPLOY_DB_MODE=bundled`(기본값, `db` 서비스 함께 기동) 전용이다.
+> RDS 등 외부 관리형 PostgreSQL 을 쓸 때는 `DEPLOY_DB_MODE=managed` 와 [docker-compose.managed-db.yml](../../docker-compose.managed-db.yml)·
+> [managed-db-env-check.mjs](../../scripts/managed-db-env-check.mjs) 로 배포하며, DB 백업·스냅숏·PITR·복원은
+> 관리형 DB 공급자의 승인 절차로 대체한다. 어느 모드에서도 DB 단계를 임의로 건너뛰어 첨부 볼륨만 과거로 되돌리면 DB 와 어긋난다.
 
 ## 1. 무엇을 백업하는가 — 세 가지는 한 세트다
 

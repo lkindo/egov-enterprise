@@ -8,11 +8,11 @@
 | 축 | 제공 형태 | 정본 |
 |---|---|---|
 | 메트릭 노출 | api 서비스 관리 포트(9090)의 `/actuator/prometheus`. 컨테이너 네트워크 안에서만 연다(호스트 공개 금지) | [application-prod.yml](../../api-server/src/main/resources/application-prod.yml), [docker-compose.prod.yml](../../docker-compose.prod.yml) |
-| 요청 제한(429) 카운터 | `security_ratelimit_rejected_total{bucket="login"\|"all"}` | [RateLimitFilter](../../business-core/src/main/java/nuri/business/security/filter/RateLimitFilter.java) |
+| 요청 제한(429) 카운터 | `security_ratelimit_rejected_total{bucket="login"\|"denied"\|"all"}` | [RateLimitFilter](../../business-core/src/main/java/nuri/business/security/filter/RateLimitFilter.java) |
 | 로그인 실패 | 표준 요청 메트릭 `http_server_requests_seconds_count{uri="/api/v1/auth/login",status="401"}` | [로그인 통합 테스트](../../api-server/src/test/java/nuri/auth/AuthenticationControllerIntegrationTest.java) |
 | HTTP 5xx·지연·HikariCP | 표준 `http_server_requests_seconds_count`/`_sum` 와 `hikaricp_connections_{timeout_total,pending,active,max}{pool="egov-hikaricp"}` | [GoldenSignalMetricsTest](../../api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java) |
 | 콘솔·파일 로그 PII 마스킹 | 기본은 텍스트(`!json-logs`), `json-logs` 로 ECS·Logstash·GELF JSON 전환. 두 경로 모두 출력 직전 하이픈 주민번호·`01x` 휴대전화·하이픈 유선/`070` 전화번호·이메일·Bearer/JWT 마스킹 적용(무하이픈 13자리·공백/국제 전화·비문자열 `KeyValuePair` 제외) | [logback-spring.xml](../../api-server/src/main/resources/logback-spring.xml), [PiiMaskUtil](../../foundation/src/main/java/nuri/foundation/core/util/PiiMaskUtil.java) |
-| 첨부 점검 상태 | `nuri_attachment_integrity_enabled`·`nuri_attachment_integrity_healthy_age_seconds`·`nuri_attachment_integrity_last_run_unhealthy`·`nuri_attachment_integrity_observation_healthy` — 점검 비활성화 상태에도 등록 | [AttachmentIntegrityMetrics](../../business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityMetrics.java), [상태 저장소](../../business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityReportStore.java) |
+| 첨부 점검 상태 | `nuri_attachment_integrity_enabled`·`nuri_attachment_integrity_healthy_age_seconds`·`nuri_attachment_integrity_last_run_unhealthy`·`nuri_attachment_integrity_observation_healthy` — 점검 비활성화 상태에도 등록. 다중 인스턴스는 공유 진단 디렉터리로 `health.json` 을 동기화하며 `EgovAttachmentIntegrityNoHealthyRun` 경보는 `enabled == 1` · `observation_healthy == 1` 인스턴스에 대해 `min by (application)` 으로 판정 | [AttachmentIntegrityMetrics](../../business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityMetrics.java), [상태 저장소](../../business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityReportStore.java) |
 | 내구 작업 상태 | `nuri_durable_work_jobs{status=...}`·`nuri_durable_work_oldest_due_age_seconds{status=...}`·`nuri_durable_work_enabled`·`nuri_durable_work_observation_healthy`·`nuri_durable_work_observation_age_seconds` — 커밋된 작업을 읽기 전용으로 집계 | [DurableWorkMetrics](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkMetrics.java), [DurableJobRepository](../../business-core/src/main/java/nuri/business/domain/system/job/DurableJobRepository.java), [후속 작업 재처리](durable-work-recovery.md) |
 | 내구 작업 실패 카운터 | `nuri_durable_work_failed_total{type=...}` — 실행기가 재시도 예산 소진에 따른 FAILED 전이를 기록한 보조 신호. 재기동 전 누적 실패와 시도 예산이 이미 소진된 임대 회수는 상태 gauge로 확인 | [DurableWorkDispatcher](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkDispatcher.java) |
 | OTLP 메트릭 push | 기본 꺼짐. `OTLP_METRICS_EXPORT_ENABLED=true` 와 `OTLP_METRICS_URL` 로 켠다(Boot 4 자체 기본값은 켜짐이라 설정으로 끈다) | [application.yml](../../api-server/src/main/resources/application.yml), [OtlpMetricsExportOptInTest](../../api-server/src/test/java/nuri/api/config/OtlpMetricsExportOptInTest.java) |
@@ -80,11 +80,11 @@ API 가용성 경보 운영 메모:
 - `EgovDbConnectionPoolPendingHigh` 는 복제본 간 중복 합산을 피하기 위해 `max by (application, pool)` 로 집계하므로, 발화 시 인스턴스별 `hikaricp_connections_pending` 을 조회해 포화 복제본을 특정한다.
 - `EgovApiLatencyHigh` 는 `uri` 구분 없이 전체 HTTP 요청 평균을 측정하므로 대용량 Excel 내보내기 등 정상 장기 요청 트래픽 비중에 따라 기관 환경에서 임계값·제외 URI 를 조정한다.
 
-첨부 상태 파일은 진단 디렉터리의 고정 이름 `health.json`에 집계 값만 저장한다. 최초 활성화 시각·마지막 PASS
+첨부 상태 파일은 진단 디렉터리의 고정 이름 `health.json`(`schemaVersion: 1`, 4필드)에 집계 값만 저장한다. 최초 활성화 시각·마지막 PASS
 시각·최근 실행 실패 여부는 재기동 후에도 유지되므로, 미실행 유예가 다시 시작되거나 DRIFT가 PASS로 바뀌지 않는다.
 `last-complete.json`은 완주한 DRIFT도 담으므로 마지막 정상 PASS의 근거로 쓰지 않는다. 상태 파일은 4 KiB 상한,
 링크를 따르지 않는 읽기, 원자 교체를 사용한다. 비활성화 상태에서는 네 상태 gauge를 0으로 노출하고 파일을
-읽거나 쓰지 않는다. 잘못된 상태 파일과 복원 후 쓰기 실패는 정상 관측으로 처리하지 않는다.
+읽거나 쓰지 않는다. 잘못된 상태 파일과 기동·발행 시 쓰기 검증 실패는 정상 관측으로 처리하지 않는다.
 
 내구 작업 집계는 기본 30초마다 수행하고, 스크레이프는 DB를 조회하지 않는다. 상태 라벨은
 `PENDING`·`RUNNING`·`RETRY`·`SUCCEEDED`·`FAILED` 다섯 개로 한정하며 작업 ID·업무 유형·본문을 넣지 않는다.

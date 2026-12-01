@@ -31,8 +31,9 @@ import java.time.LocalDateTime;
  * @param clientIp    신뢰 경계로 판정한 클라이언트 IP
  * @param durationMs  처리 소요시간(ms)
  * @param occurredAt  요청 완료 시각
- * @param serviceName 핸들러 클래스 단순명. 판정 불가 시 {@code null}
- * @param methodName  핸들러 메서드명. 판정 불가 시 {@code null}
+ * @param serviceName     핸들러 클래스 단순명. 판정 불가 시 {@code null}
+ * @param methodName      핸들러 메서드명. 판정 불가 시 {@code null}
+ * @param applicationPath 서블릿 컨텍스트 경로를 제거한 애플리케이션 내부 경로. 미지정 시 {@code null}
  */
 public record AuditEvent(
         String url,
@@ -44,8 +45,23 @@ public record AuditEvent(
         long durationMs,
         LocalDateTime occurredAt,
         String serviceName,
-        String methodName
+        String methodName,
+        String applicationPath
 ) implements DomainEvent {
+
+    public AuditEvent(
+            String url,
+            String httpMethod,
+            int statusCode,
+            String userId,
+            String esntlId,
+            String clientIp,
+            long durationMs,
+            LocalDateTime occurredAt,
+            String serviceName,
+            String methodName) {
+        this(url, httpMethod, statusCode, userId, esntlId, clientIp, durationMs, occurredAt, serviceName, methodName, null);
+    }
 
     /** 클라이언트 오류(4xx) 이상이면 실패로 본다 — {@code tb_sys_log} 적재 조건. */
     public boolean isFailure() {

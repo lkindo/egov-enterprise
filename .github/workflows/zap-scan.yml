@@ -16,6 +16,7 @@ jobs:
       #   스캔 환경에서만 한도를 올린다. 요청 제한 자체는 RateLimitFilter 테스트가 따로 검증한다.
       RATE_LIMIT_REQUESTS_PER_MINUTE: '1000000'
       RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE: '1000000'
+      RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE: '1000000'
       # [2026-11-25] 2026-11-22 실행은 스캔 4분 만에 스캐너 세션이 끊겼다(CredentialsExpiredException, 세션 확인 단계 red).
       #   능동 스캔이 PUT /api/v1/users/me/password 의 현재 비밀번호 칸에 공격 값을 넣어 실패가 한도(5회)에 닿으면 계정을 잠그고,
       #   2026-11-17(DEC-OPS-418·419)부터 그 세션도 끊는다 — 설계된 보호다. 그 연산을 스캔에서 빼면 가장 민감한 쓰기가 스캔 밖으로

@@ -52,6 +52,14 @@
           "scripts/ui-quality-baseline-launch-contract.test.mjs",
           "scripts/ui-quality-baseline-launch.mjs"
         ]
+      },
+      {
+        "label": "관리형 DB 오버레이",
+        "reason": "PostgreSQL 전용 관리형 DB Compose 오버레이와 접속 검증 스크립트입니다. 이 DB 의 외부 관리형 배포는 도입 기관이 구성합니다.",
+        "paths": [
+          "docker-compose.managed-db.yml",
+          "scripts/managed-db-env-check.mjs"
+        ]
       }
     ]
   },

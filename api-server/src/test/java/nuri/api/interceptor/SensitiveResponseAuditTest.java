@@ -148,9 +148,51 @@ class SensitiveResponseAuditTest {
         var guard = new SensitiveAuditInterceptor(audit, new ClientIpResolver("127.0.0.1/32"), mappings);
         guard.securityDenied(new nuri.foundation.core.event.AuditEvent("/api/audit-test/file", "HEAD", 403,
                 "ANONYMOUS", null, "127.0.0.1", 0L, java.time.LocalDateTime.now(), null, null));
-        verify(audit).attempted(any());
-        verify(audit).completed(any(), eq(SensitiveAuditPort.Outcome.DENIED), eq(403));
+        verify(audit).recordDenied(any(), eq(403));
+        verify(audit, never()).attempted(any());
+        verify(audit, never()).completed(any(), any(), anyInt());
         verify(audit, never()).prepared(any());
+    }
+
+    @Test
+    void securityFilterDenialNormalizesConfiguredContextPathWithoutStrippingPrefixCollision() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<RequestMappingHandlerMapping> mappings = mock(ObjectProvider.class);
+        var webContext = java.util.Objects.requireNonNull(mvc.getDispatcherServlet().getWebApplicationContext());
+        when(mappings.getIfAvailable()).thenReturn(webContext.getBean(RequestMappingHandlerMapping.class));
+        var guard = new SensitiveAuditInterceptor(audit, new ClientIpResolver("127.0.0.1/32"), mappings, "/app/");
+
+        guard.securityDenied(new nuri.foundation.core.event.AuditEvent("/app/api/audit-test/file?x=1", "GET", 401,
+                "ANONYMOUS", null, "127.0.0.1", 0L, java.time.LocalDateTime.now(), null, null));
+        verify(audit, times(1)).recordDenied(any(), eq(401));
+
+        // /apple 은 /app 과 접두어가 겹칠 뿐 다른 경로이므로 매칭되지 않아야 한다.
+        guard.securityDenied(new nuri.foundation.core.event.AuditEvent("/apple/api/audit-test/file", "GET", 401,
+                "ANONYMOUS", null, "127.0.0.1", 0L, java.time.LocalDateTime.now(), null, null));
+        verify(audit, times(1)).recordDenied(any(), eq(401));
+    }
+
+    @Test
+    void securityFilterDenialMatchesHandlerEvenWhenExternalWarContextPathLeavesPropertyBlank() {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<RequestMappingHandlerMapping> mappings = mock(ObjectProvider.class);
+        var webContext = java.util.Objects.requireNonNull(mvc.getDispatcherServlet().getWebApplicationContext());
+        when(mappings.getIfAvailable()).thenReturn(webContext.getBean(RequestMappingHandlerMapping.class));
+        // 외부 WAR 컨테이너가 /app 에 배치하고 server.servlet.context-path 는 비어 있는 환경
+        var blankContextGuard = new SensitiveAuditInterceptor(audit, new ClientIpResolver("127.0.0.1/32"), mappings, "");
+        org.springframework.context.ApplicationEventPublisher publisher = event -> {
+            if (event instanceof nuri.foundation.core.event.AuditEvent auditEvent) {
+                blankContextGuard.securityDenied(auditEvent);
+            }
+        };
+        var operational = new OperationalAuditInterceptor(publisher, new ClientIpResolver("127.0.0.1/32"));
+
+        var request = new MockHttpServletRequest("GET", "/app/api/audit-test/file");
+        request.setContextPath("/app");
+        request.setRemoteAddr("127.0.0.1");
+        operational.publishSecurityFailure(request, 403);
+
+        verify(audit, times(1)).recordDenied(any(), eq(403));
     }
 
     @Test

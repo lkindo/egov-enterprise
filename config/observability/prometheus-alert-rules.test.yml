@@ -189,6 +189,146 @@ tests:
     interval: "1m"
     input_series:
       -
+        series: "nuri_attachment_integrity_enabled{application=\"multi-node-ok\",instance=\"a\"}"
+        values: "1x1700"
+      -
+        series: "nuri_attachment_integrity_healthy_age_seconds{application=\"multi-node-ok\",instance=\"a\"}"
+        values: "0+60x1440 0+60x260"
+      -
+        series: "nuri_attachment_integrity_observation_healthy{application=\"multi-node-ok\",instance=\"a\"}"
+        values: "1x1700"
+      -
+        series: "nuri_attachment_integrity_enabled{application=\"multi-node-ok\",instance=\"b\"}"
+        values: "1x1700"
+      -
+        series: "nuri_attachment_integrity_healthy_age_seconds{application=\"multi-node-ok\",instance=\"b\"}"
+        values: "0+60x1700"
+      -
+        series: "nuri_attachment_integrity_observation_healthy{application=\"multi-node-ok\",instance=\"b\"}"
+        values: "1x1700"
+    alert_rule_test:
+      -
+        eval_time: "26h6m"
+        alertname: "EgovAttachmentIntegrityNoHealthyRun"
+        exp_alerts: []
+  -
+    interval: "1m"
+    input_series:
+      -
+        series: "nuri_attachment_integrity_enabled{application=\"multi-node-stale\",instance=\"a\"}"
+        values: "1x1700"
+      -
+        series: "nuri_attachment_integrity_healthy_age_seconds{application=\"multi-node-stale\",instance=\"a\"}"
+        values: "0+60x1700"
+      -
+        series: "nuri_attachment_integrity_observation_healthy{application=\"multi-node-stale\",instance=\"a\"}"
+        values: "1x1700"
+      -
+        series: "nuri_attachment_integrity_enabled{application=\"multi-node-stale\",instance=\"b\"}"
+        values: "1x1700"
+      -
+        series: "nuri_attachment_integrity_healthy_age_seconds{application=\"multi-node-stale\",instance=\"b\"}"
+        values: "100+60x1700"
+      -
+        series: "nuri_attachment_integrity_observation_healthy{application=\"multi-node-stale\",instance=\"b\"}"
+        values: "1x1700"
+    alert_rule_test:
+      -
+        eval_time: "26h6m"
+        alertname: "EgovAttachmentIntegrityNoHealthyRun"
+        exp_alerts:
+          -
+            exp_labels:
+              application: "multi-node-stale"
+              severity: "warning"
+            exp_annotations:
+              summary: "첨부 무결성 점검이 26시간째 정상 완료를 기록하지 못했습니다"
+              description: "미실행도 포함합니다. health.json의 최초 활성화/PASS 시각과 latest.json의 결과를 확인합니다."
+  -
+    interval: "1m"
+    input_series:
+      -
+        series: "nuri_attachment_integrity_enabled{application=\"multi-node-mixed\",instance=\"a\"}"
+        values: "1x1700"
+      -
+        series: "nuri_attachment_integrity_healthy_age_seconds{application=\"multi-node-mixed\",instance=\"a\"}"
+        values: "0+60x1700"
+      -
+        series: "nuri_attachment_integrity_observation_healthy{application=\"multi-node-mixed\",instance=\"a\"}"
+        values: "1x1700"
+      -
+        series: "nuri_attachment_integrity_enabled{application=\"multi-node-mixed\",instance=\"b\"}"
+        values: "0x1700"
+      -
+        series: "nuri_attachment_integrity_healthy_age_seconds{application=\"multi-node-mixed\",instance=\"b\"}"
+        values: "0x1700"
+      -
+        series: "nuri_attachment_integrity_observation_healthy{application=\"multi-node-mixed\",instance=\"b\"}"
+        values: "0x1700"
+    alert_rule_test:
+      -
+        eval_time: "26h3m"
+        alertname: "EgovAttachmentIntegrityNoHealthyRun"
+        exp_alerts: []
+      -
+        eval_time: "26h6m"
+        alertname: "EgovAttachmentIntegrityNoHealthyRun"
+        exp_alerts:
+          -
+            exp_labels:
+              application: "multi-node-mixed"
+              severity: "warning"
+            exp_annotations:
+              summary: "첨부 무결성 점검이 26시간째 정상 완료를 기록하지 못했습니다"
+              description: "미실행도 포함합니다. health.json의 최초 활성화/PASS 시각과 latest.json의 결과를 확인합니다."
+  -
+    interval: "1m"
+    input_series:
+      -
+        series: "nuri_attachment_integrity_enabled{application=\"multi-node-broken-observer\",instance=\"api-1\"}"
+        values: "1x15"
+      -
+        series: "nuri_attachment_integrity_observation_healthy{application=\"multi-node-broken-observer\",instance=\"api-1\"}"
+        values: "1x15"
+      -
+        series: "nuri_attachment_integrity_healthy_age_seconds{application=\"multi-node-broken-observer\",instance=\"api-1\"}"
+        values: "93660x15"
+      -
+        series: "nuri_attachment_integrity_enabled{application=\"multi-node-broken-observer\",instance=\"api-2\"}"
+        values: "1x15"
+      -
+        series: "nuri_attachment_integrity_observation_healthy{application=\"multi-node-broken-observer\",instance=\"api-2\"}"
+        values: "0x15"
+      -
+        series: "nuri_attachment_integrity_healthy_age_seconds{application=\"multi-node-broken-observer\",instance=\"api-2\"}"
+        values: "0+60x15"
+    alert_rule_test:
+      -
+        eval_time: "5m"
+        alertname: "EgovAttachmentIntegrityNoHealthyRun"
+        exp_alerts:
+          -
+            exp_labels:
+              application: "multi-node-broken-observer"
+              severity: "warning"
+            exp_annotations:
+              summary: "첨부 무결성 점검이 26시간째 정상 완료를 기록하지 못했습니다"
+              description: "미실행도 포함합니다. health.json의 최초 활성화/PASS 시각과 latest.json의 결과를 확인합니다."
+      -
+        eval_time: "5m"
+        alertname: "EgovAttachmentIntegrityObservationFailed"
+        exp_alerts:
+          -
+            exp_labels:
+              application: "multi-node-broken-observer"
+              severity: "warning"
+            exp_annotations:
+              summary: "첨부 무결성 점검 상태를 지속적으로 기록하거나 복원할 수 없습니다"
+              description: "진단 디렉터리의 읽기·쓰기 권한, 링크, health.json 형식과 디스크 상태를 확인합니다."
+  -
+    interval: "1m"
+    input_series:
+      -
         series: "nuri_durable_work_enabled{application=\"old-failed\"}"
         values: "0x40"
       -

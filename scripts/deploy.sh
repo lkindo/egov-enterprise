@@ -181,17 +181,62 @@ while IFS= read -r signing_kid; do
     fi
 done < <(printf '%s' "$JWT_SIGNING_KEYS_JSON" | jq -r 'keys[]')
 
-# 현재 공식 compose 형상은 api.depends_on.db와 함께 번들 PostgreSQL을 항상 기동한다.
-# 외부 관리형 DB URL을 받아 놓고 번들 DB도 함께 올리면 백업/복원 대상과 런타임 DB가 갈라지므로
-# 별도 profile이 마련되기 전에는 조용히 지원하는 척하지 않고 중단한다.
+# DB 배포 모드(bundled 기본값 / managed 외부 관리형 PostgreSQL).
+# 오타 값이 조용히 번들 DB 나 미검증 외부 DB 로 넘어가지 않도록 bundled·managed 만 허용한다.
+DEPLOY_DB_MODE_EFFECTIVE=$(printf '%s' "${DEPLOY_DB_MODE:-bundled}" | tr '[:upper:]' '[:lower:]')
+if [ "$DEPLOY_DB_MODE_EFFECTIVE" = "bundled" ]; then
 case "$DB_URL" in
     jdbc:postgresql://db:5432/egovdb|jdbc:postgresql://db:5432/egovdb\?*) ;;
     *)
-        echo "ERROR: 현재 deploy.sh는 compose 번들 DB(jdbc:postgresql://db:5432/egovdb) 전용입니다." >&2
-        echo "       관리형 DB는 별도 compose profile과 공급자별 백업/복원 절차가 마련되기 전까지 지원하지 않습니다." >&2
+        echo "ERROR: 현재 DEPLOY_DB_MODE=bundled 는 compose 번들 DB(jdbc:postgresql://db:5432/egovdb) 전용입니다." >&2
+        echo "       외부 관리형 PostgreSQL 을 쓰려면 export DEPLOY_DB_MODE=managed 와 DB_SSL_CA_DIR 을 설정하고 공급자 백업·복원 절차를 따르십시오." >&2
         exit 1
         ;;
 esac
+elif [ "$DEPLOY_DB_MODE_EFFECTIVE" = "managed" ]; then
+    if ! command -v node >/dev/null 2>&1; then
+        echo "ERROR: DEPLOY_DB_MODE=managed 사전 검증에는 node가 필요합니다." >&2
+        exit 1
+    fi
+    if [ ! -f "$WORKSPACE_DIR/docker-compose.managed-db.yml" ] || [ ! -f "$WORKSPACE_DIR/scripts/managed-db-env-check.mjs" ]; then
+        echo "ERROR: 관리형 DB 오버레이(docker-compose.managed-db.yml) 또는 검증 스크립트(scripts/managed-db-env-check.mjs)가 없습니다." >&2
+        exit 1
+    fi
+    node "$WORKSPACE_DIR/scripts/managed-db-env-check.mjs" --check-ca-files --defer-runtime-uid
+    COMPOSE_FILES+=(-f docker-compose.managed-db.yml)
+    if ! MANAGED_SERVICES=$(docker compose "${COMPOSE_FILES[@]}" config --services 2>/dev/null); then
+        echo "ERROR: DEPLOY_DB_MODE=managed compose 구성을 해석하지 못했습니다." >&2
+        exit 1
+    fi
+    NL=$'\n'
+    case "${NL}${MANAGED_SERVICES//$'\r'/}${NL}" in
+        *"${NL}db${NL}"*)
+            echo "ERROR: DEPLOY_DB_MODE=managed 에서 번들 db 서비스가 활성화되어 있습니다(COMPOSE_PROFILES 등을 확인하십시오)." >&2
+            exit 1
+            ;;
+    esac
+    if ! EXISTING_BUNDLED_DB=$(docker compose -f docker-compose.yml -f docker-compose.prod.yml ps -q db 2>/dev/null); then
+        echo "ERROR: DEPLOY_DB_MODE=managed 사전 점검 중 compose 번들 db 상태를 조회하지 못했습니다." >&2
+        exit 1
+    fi
+    if ! EXISTING_NAMED_DB=$(docker ps -a --format '{{.Names}}' 2>/dev/null); then
+        echo "ERROR: DEPLOY_DB_MODE=managed 사전 점검 중 Docker 컨테이너 목록을 조회하지 못했습니다." >&2
+        exit 1
+    fi
+    EXISTING_NAMED_DB_MATCH=0
+    case "${NL}${EXISTING_NAMED_DB//$'\r'/}${NL}" in
+        *"${NL}egov-postgres${NL}"*)
+            EXISTING_NAMED_DB_MATCH=1
+            ;;
+    esac
+    if [ -n "$EXISTING_BUNDLED_DB" ] || [ "$EXISTING_NAMED_DB_MATCH" -eq 1 ]; then
+        echo "ERROR: DEPLOY_DB_MODE=managed 전환 전에 기존 번들 db 컨테이너(egov-postgres)를 중지·백업한 뒤 정리하십시오." >&2
+        exit 1
+    fi
+else
+    echo "ERROR: DEPLOY_DB_MODE 는 bundled 또는 managed 만 허용합니다." >&2
+    exit 1
+fi
 
 # 운영 배포와 백업/복원은 같은 immutable release 이미지를 사용해야 한다. 로컬 checkout을
 # `up --build`로 즉석 빌드하면 registry에서 다시 얻을 수 없어 clean host 복원이 불가능하고,
@@ -215,6 +260,18 @@ if ! printf '%s\n' "$API_RELEASE_REVISION" | grep -Eq '^([0-9a-f]{40}|[0-9a-f]{6
    [ "$API_RELEASE_REVISION" != "$MANIFEST_REVISION" ]; then
     echo "ERROR: API와 frontend 이미지는 같은 유효한 release revision label을 가져야 합니다." >&2
     exit 1
+fi
+
+if [ "$DEPLOY_DB_MODE_EFFECTIVE" = "managed" ]; then
+    if ! CA_CERT_IN_CONTAINER=$(node "$WORKSPACE_DIR/scripts/managed-db-env-check.mjs" --print-sslrootcert); then
+        echo "ERROR: DB_URL 에서 검증된 sslrootcert 경로를 추출하지 못했습니다." >&2
+        exit 1
+    fi
+    CA_CERT_IN_CONTAINER="${CA_CERT_IN_CONTAINER//$'\r'/}"
+    if ! MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' docker run --rm --entrypoint sh -v "${DB_SSL_CA_DIR}:/app/certs/db:ro" "$API_IMAGE_REF" -c 'test -f "$1" && test -r "$1" && head -c 1 "$1" >/dev/null' _ "$CA_CERT_IN_CONTAINER" >/dev/null 2>&1; then
+        echo "ERROR: API 컨테이너 실행 계정으로 마운트된 CA 인증서(${CA_CERT_IN_CONTAINER})를 읽을 수 없습니다(소유권·권한·userns-remap 확인 필요)." >&2
+        exit 1
+    fi
 fi
 
 # 2. 첨부 저장소 첫 전환 안전장치

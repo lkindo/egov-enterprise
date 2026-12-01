@@ -18,13 +18,18 @@ const image = value => typeof value === 'string' && /^[a-z0-9][a-z0-9._:/-]*@sha
 
 export function executionPlan(root, path, environmentId) {
   const value = read(root, path);
-  exactKeys(value, ['schemaVersion', 'product', 'profile', 'environmentId', 'images', 'releaseManifest', 'migration']);
+  exactKeys(value, ['schemaVersion', 'product', 'profile', 'environmentId', 'images', 'releaseManifest', 'dbMode', 'migration']);
   if (value.schemaVersion !== 1 || typeof environmentId !== 'string' || !environmentId.trim()
     || value.environmentId !== environmentId) throw new Error('execution environment must match explicitly');
   const { product, profile } = value;
+  let lock = null;
   if (product === 'online') {
     const lockPath = resolve(root, 'reusable-base-lock.json');
-    if (!existsSync(lockPath) || JSON.parse(readFileSync(lockPath, 'utf8')).profile !== profile) {
+    if (!existsSync(lockPath)) {
+      throw new Error('online execution requires the matching generated product profile');
+    }
+    lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+    if (lock.profile !== profile) {
       throw new Error('online execution requires the matching generated product profile');
     }
   }
@@ -38,6 +43,13 @@ export function executionPlan(root, path, environmentId) {
   if (product === 'online') {
     exactKeys(value.images, ['api', 'frontend']);
     if (value.migration !== undefined || !image(value.images.api) || !image(value.images.frontend)) throw new Error('exact registry image digests are required');
+    const dbMode = value.dbMode === undefined ? 'bundled' : value.dbMode;
+    if (dbMode !== 'bundled' && dbMode !== 'managed') throw new Error('online execution dbMode must be bundled or managed');
+    const recipeVendor = lock?.composition?.recipe?.database?.vendor ?? 'postgresql';
+    const projectedVendor = lock?.vendorProjection?.vendor ?? recipeVendor;
+    if (dbMode === 'managed' && (recipeVendor !== 'postgresql' || projectedVendor !== 'postgresql' || lock?.vendorProjection)) {
+      throw new Error(`online execution dbMode=managed requires postgresql database vendor, got ${projectedVendor}`);
+    }
     exactKeys(value.releaseManifest, ['path', 'sha256']);
     const manifestPath = containedFile(root, value.releaseManifest.path);
     const manifestBytes = readFileSync(manifestPath);
@@ -46,11 +58,12 @@ export function executionPlan(root, path, environmentId) {
     if (manifest.apiImage !== value.images.api || manifest.frontendImage !== value.images.frontend) {
       throw new Error('release manifest must match the reviewed image pair');
     }
-    return { product, profile, environmentId, images: value.images,
+    return { product, profile, environmentId, dbMode, images: value.images,
       releaseManifest: value.releaseManifest,
       command: 'bash', args: ['scripts/deploy.sh', manifestPath],
-      env: { API_IMAGE_REF: value.images.api, FRONTEND_IMAGE_REF: value.images.frontend } };
+      env: { API_IMAGE_REF: value.images.api, FRONTEND_IMAGE_REF: value.images.frontend, DEPLOY_DB_MODE: dbMode } };
   }
+  if (value.dbMode !== undefined) throw new Error('migration execution cannot declare dbMode');
   exactKeys(value.migration, ['jar', 'mapping', 'inventory', 'plan', 'mode', 'sourceAdapter', 'schemas', 'ackSourceFreeze',
     'ackControlSchemaUpgrade', 'archiveDir']);
   const migration = value.migration;
@@ -104,7 +117,15 @@ export function executeAdoption({ root, path, environmentId, execute = false, ru
   // Compilation, tests or time passage cannot leave an earlier approval silently valid.
   const after = executionPlan(root, path, environmentId);
   if (JSON.stringify(before) !== JSON.stringify(after)) throw new Error('execution scope changed during verification');
-  if (execute) run(after.command, after.args, { root, env: { ...process.env, ...after.env } });
+  if (execute) {
+    if (after.product === 'online') {
+      const shellDbMode = process.env.DEPLOY_DB_MODE?.trim().toLowerCase();
+      if (shellDbMode && shellDbMode !== after.dbMode) {
+        throw new Error(`shell DEPLOY_DB_MODE (${shellDbMode}) does not match reviewed execution dbMode (${after.dbMode})`);
+      }
+    }
+    run(after.command, after.args, { root, env: { ...process.env, ...after.env } });
+  }
   return { product: after.product, profile: after.profile, environmentId,
     technicalValidation: 'passed', executionEnvelopeValid: true, executed: execute,
     liveEnvironmentCertified: false };

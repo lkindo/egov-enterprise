@@ -126,7 +126,9 @@ public class ApiSecurityConfig {
                         HttpSecurity http,
                         EgovAuthenticationProvider egovAuthenticationProvider,
                         OperationalAuditInterceptor operationalAuditInterceptor,
-                        nuri.business.security.authorization.PermissionPolicy permissionPolicy) throws Exception {
+                        nuri.business.security.authorization.PermissionPolicy permissionPolicy,
+                        org.springframework.beans.factory.ObjectProvider<nuri.business.security.filter.RateLimitFilter> rateLimitFilterProvider)
+                        throws Exception {
                 HttpStatusEntryPoint unauthorizedEntryPoint = new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
                 http
                                 .securityMatchers(matchers -> matchers.requestMatchers(
@@ -172,12 +174,20 @@ public class ApiSecurityConfig {
                                 })
                                 .exceptionHandling(ex -> ex
                                                 .authenticationEntryPoint((request, response, authenticationException) -> {
+                                                        var rateLimit = rateLimitFilterProvider.getIfAvailable();
+                                                        if (rateLimit != null && !rateLimit.tryAcquireDeniedAuditBudget(request, response)) {
+                                                                return;
+                                                        }
                                                         operationalAuditInterceptor.publishSecurityFailure(
                                                                         request, HttpStatus.UNAUTHORIZED.value());
                                                         unauthorizedEntryPoint.commence(
                                                                         request, response, authenticationException);
                                                 })
                                                 .accessDeniedHandler((request, response, accessDeniedException) -> {
+                                                        var rateLimit = rateLimitFilterProvider.getIfAvailable();
+                                                        if (rateLimit != null && !rateLimit.tryAcquireDeniedAuditBudget(request, response)) {
+                                                                return;
+                                                        }
                                                         operationalAuditInterceptor.publishSecurityFailure(
                                                                         request, HttpStatus.FORBIDDEN.value());
                                                         log.warn(">>> Access denied to {}", nuri.foundation.security.util.SafeLog.text(request.getRequestURI()));

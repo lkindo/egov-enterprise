@@ -13,7 +13,7 @@ groups:
   - name: egov-api-security
     rules:
       # 요청 제한 필터는 HTTP 관측보다 먼저 응답을 끝내므로 429 는 http_server_requests 에 잡히지 않는다.
-      #   원천은 RateLimitFilter 의 전용 카운터다. bucket 은 login(로그인 전용 한도)·all(전체 한도)이다.
+      #   원천은 RateLimitFilter 의 전용 카운터다. bucket 은 login(로그인 전용 한도)·denied(401/403 반복 거부 한도)·all(전체 한도)이다.
       #   오래 이어지면 공격이거나 한도가 실제 사용량보다 낮다 — 한도를 낮춘 직후라면 후자를 먼저 의심한다
       #   (application.yml 의 nuri.security.rate-limit 순서 주석).
       - alert: EgovRateLimitRejectionsSustained
@@ -37,9 +37,10 @@ groups:
           description: "요청 제한 로그인 버킷 거절(EgovRateLimitRejectionsSustained, bucket=login)과 함께 오르는지 확인합니다."
 
       # 항상 등록되는 gauges다. 최초 활성화/PASS anchor는 health.json에 지속되어 재기동이 유예를 초기화하지 않는다.
-      # 비활성 상태의 healthy_age와 last_run_unhealthy는 0이다. DRIFT/FAILED는 별도 즉시 상태 경보가 본다.
+      # 다중 인스턴스에서는 분산 잠금으로 한 노드만 실행되므로 클러스터 최신 정상 완료를 보도록 min by (application) 으로 집계한다.
+      # 비활성 노드(enabled=0)와 관측 실패 노드(observation_healthy=0, age≈0)가 활성 노드의 지연을 가리지 않도록 두 조건을 모두 건다.
       - alert: EgovAttachmentIntegrityNoHealthyRun
-        expr: max by (application) (nuri_attachment_integrity_healthy_age_seconds{}) > 93600
+        expr: min by (application) (nuri_attachment_integrity_healthy_age_seconds{} and (nuri_attachment_integrity_enabled{} == 1) and (nuri_attachment_integrity_observation_healthy{} == 1)) > 93600
         for: 5m
         labels:
           severity: warning

@@ -17,7 +17,9 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.security.net.ClientIpResolver;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.server.PathContainer;
 import org.springframework.stereotype.Component;
@@ -34,12 +36,21 @@ public class SensitiveAuditInterceptor implements AsyncHandlerInterceptor {
     private final SensitiveAuditPort audit;
     private final ClientIpResolver clientIp;
     private final ObjectProvider<RequestMappingHandlerMapping> handlers;
+    private final String contextPath;
 
+    @Autowired
     public SensitiveAuditInterceptor(SensitiveAuditPort audit, ClientIpResolver clientIp,
-            @Qualifier("requestMappingHandlerMapping") ObjectProvider<RequestMappingHandlerMapping> handlers) {
+            @Qualifier("requestMappingHandlerMapping") ObjectProvider<RequestMappingHandlerMapping> handlers,
+            @Value("${server.servlet.context-path:}") String contextPath) {
         this.audit = audit;
         this.clientIp = clientIp;
         this.handlers = handlers;
+        this.contextPath = normalizeContextPath(contextPath);
+    }
+
+    public SensitiveAuditInterceptor(SensitiveAuditPort audit, ClientIpResolver clientIp,
+            ObjectProvider<RequestMappingHandlerMapping> handlers) {
+        this(audit, clientIp, handlers, "");
     }
 
     @Override
@@ -80,10 +91,19 @@ public class SensitiveAuditInterceptor implements AsyncHandlerInterceptor {
     /** Security-filter denials happen before MVC; resolve declarations from the actual handler mappings. */
     @EventListener
     public void securityDenied(AuditEvent event) {
-        if (event.serviceName() != null || event.statusCode() != 401 && event.statusCode() != 403) return;
+        if (event.serviceName() != null
+                || (event.statusCode() != 401 && event.statusCode() != 403)
+                || event.url() == null || event.url().isBlank()) return;
         var mapping = handlers.getIfAvailable();
         if (mapping == null) return;
-        var path = PathContainer.parsePath(event.url());
+        String resolvedPath;
+        if (event.applicationPath() != null && !event.applicationPath().isBlank()) {
+            int queryIdx = event.applicationPath().indexOf('?');
+            resolvedPath = queryIdx >= 0 ? event.applicationPath().substring(0, queryIdx) : event.applicationPath();
+        } else {
+            resolvedPath = resolveApplicationPath(event.url());
+        }
+        var path = PathContainer.parsePath(resolvedPath);
         markedHandlers(mapping).stream()
                 .filter(entry -> entry.getKey().getMethodsCondition().getMethods().stream()
                         .anyMatch(method -> method.name().equals("HEAD".equals(event.httpMethod()) ? "GET" : event.httpMethod())))
@@ -97,9 +117,29 @@ public class SensitiveAuditInterceptor implements AsyncHandlerInterceptor {
                     var method = entry.getValue();
                     var context = new Context(UUID.randomUUID().toString(), operation(method), event.userId(),
                             event.esntlId(), event.clientIp(), description(method), null);
-                    audit.attempted(context);
-                    audit.completed(context, Outcome.DENIED, event.statusCode());
+                    audit.recordDenied(context, event.statusCode());
                 });
+    }
+
+    static String normalizeContextPath(String raw) {
+        if (raw == null) return "";
+        String trimmed = raw.trim();
+        while (trimmed.endsWith("/") && trimmed.length() > 1) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        if (trimmed.isEmpty() || "/".equals(trimmed)) return "";
+        return trimmed.startsWith("/") ? trimmed : "/" + trimmed;
+    }
+
+    String resolveApplicationPath(String rawUrl) {
+        int queryIdx = rawUrl.indexOf('?');
+        String pathOnly = queryIdx >= 0 ? rawUrl.substring(0, queryIdx) : rawUrl;
+        if (!contextPath.isEmpty() && pathOnly.startsWith(contextPath)) {
+            String remainder = pathOnly.substring(contextPath.length());
+            if (remainder.isEmpty()) return "/";
+            if (remainder.startsWith("/")) return remainder;
+        }
+        return pathOnly;
     }
 
     /**
