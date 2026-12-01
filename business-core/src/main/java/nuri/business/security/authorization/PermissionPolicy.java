@@ -4,7 +4,11 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -17,11 +21,28 @@ public class PermissionPolicy {
     public record Binding(String method, String path, String handler, String access, String permission,
                           List<String> excludedGroups) {}
     private final List<Binding> bindings;
+    private final Map<String, List<Binding>> bindingsByHandler;
 
     public PermissionPolicy() {
+        this(loadDefaultBindings());
+    }
+
+    PermissionPolicy(List<Binding> bindings) {
+        this.bindings = List.copyOf(Objects.requireNonNull(bindings, "bindings"));
+        Map<String, List<Binding>> grouped = new LinkedHashMap<>();
+        for (Binding binding : this.bindings) {
+            String handler = Objects.requireNonNull(binding.handler(), "Operation binding handler must not be null");
+            grouped.computeIfAbsent(handler, ignored -> new ArrayList<>()).add(binding);
+        }
+        Map<String, List<Binding>> frozen = new LinkedHashMap<>(grouped.size());
+        grouped.forEach((handler, rows) -> frozen.put(handler, List.copyOf(rows)));
+        this.bindingsByHandler = Map.copyOf(frozen);
+    }
+
+    private static List<Binding> loadDefaultBindings() {
         try (var stream = new ClassPathResource("authorization/operation-bindings.json").getInputStream()) {
-            bindings = List.copyOf(JsonMapper.builder().configureForJackson2().build()
-                    .readValue(stream, new TypeReference<List<Binding>>() {}));
+            return JsonMapper.builder().configureForJackson2().build()
+                    .readValue(stream, new TypeReference<List<Binding>>() {});
         } catch (IOException | JacksonException e) {
             throw new IllegalStateException("Operation policy cannot be loaded", e);
         }
@@ -30,7 +51,13 @@ public class PermissionPolicy {
     public List<Binding> bindings() { return bindings; }
 
     public boolean allowed(Authentication authentication, String handler) {
-        return bindings.stream().filter(row -> row.handler().equals(handler)).anyMatch(row -> allows(authentication, row));
+        if (handler == null) return false;
+        List<Binding> matched = bindingsByHandler.get(handler);
+        if (matched == null) return false;
+        for (Binding row : matched) {
+            if (allows(authentication, row)) return true;
+        }
+        return false;
     }
 
     public boolean allows(Authentication authentication, Binding binding) {
