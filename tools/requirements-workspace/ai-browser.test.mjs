@@ -45,6 +45,8 @@ test('multi-batch analysis shows its cost and progress and cancellation stops th
     await page.getByText('자료 1/2묶음 분석 완료', { exact: false }).waitFor();
     await audit(page, 'ai-batch-progress');
     await page.getByRole('button', { name: 'AI 실행 취소', exact: true }).click();
+    // 취소가 서버에 닿은 뒤에 보류한 모델 응답을 푼다. 먼저 풀면 남은 분석이 끝나 취소할 실행이 없어진다.
+    await page.getByRole('heading', { name: 'AI 실행을 취소했습니다', exact: true }).waitFor();
     release(); release = undefined;
     await app.engine.waitForAi();
     assert.equal((await app.engine.state()).ai.current.status, 'cancelled');
