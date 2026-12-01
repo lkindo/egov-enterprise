@@ -27,6 +27,22 @@ class UserDtoTest {
     }
 
     @Test
+    @DisplayName("from - 비밀번호 해시·힌트·힌트 정답은 응답 DTO 에 싣지 않는다")
+    void testFrom_DoesNotCarryPasswordSecrets() {
+        User user = User.builder().userId("user1").esntlId("esntl1").userNm("Hong")
+                .pswd("$2a$10$hash").pswdHint("first pet").pswdCrans("answer").role(Role.ADMIN).build();
+        UserAuthority authority = UserAuthority.builder().scrtyDcsnTrgtId("esntl1").authrtId("ROLE_ADMIN").mbrTypeCd("USR").build();
+
+        for (UserDto dto : new UserDto[] {UserDto.from(user), UserDto.from(user, authority)}) {
+            assertNull(dto.pswd());
+            assertNull(dto.pswdHint());
+            assertNull(dto.pswdCrans());
+            assertFalse(dto.toString().contains("$2a$10$hash"));
+            assertFalse(dto.toString().contains("answer"));
+        }
+    }
+
+    @Test
     @DisplayName("from - with role")
     void testFrom_WithRole() {
         User user = User.builder().userId("user1").esntlId("esntl1").userNm("Hong").pswd("1234").role(Role.ADMIN).build();

@@ -20,6 +20,7 @@ import nuri.business.domain.auth.mfa.*;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.authorization.AuthorizationSnapshotService;
+import nuri.business.security.authorization.ProtectedPermissions;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.auth.AuthorizationAdministrationService;
 import nuri.business.service.auth.mfa.MfaResults.*;
@@ -49,7 +50,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @Transactional(readOnly = true)
 public class MfaService {
-    private static final Set<String> PROTECTED = Set.of("USER_PASSWORD", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
     private final UserRepository users;
     private final MfaCredentialRepository credentials;
     private final MfaChallengeRepository challenges;
@@ -477,7 +477,7 @@ public class MfaService {
     }
 
     private boolean protectedAccount(String subject) {
-        return snapshots.load(subject).permissions().stream().anyMatch(PROTECTED::contains);
+        return snapshots.load(subject).permissions().stream().anyMatch(ProtectedPermissions.CODES::contains);
     }
 
     private static String currentSubject() {

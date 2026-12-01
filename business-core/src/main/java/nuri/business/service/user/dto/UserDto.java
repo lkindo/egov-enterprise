@@ -233,6 +233,10 @@ public record UserDto(
         );
     }
 
+    /**
+     * 엔티티에서 만드는 응답·조회용 DTO 다. 비밀번호 해시·힌트·힌트 정답은 싣지 않는다 — 이 세 필드는 가입·수정 요청으로만
+     * 들어오며(JSON 쓰기 전용), 응답 쪽에 담아 두면 직렬화 설정·로그·{@code toString} 이 바뀔 때 그대로 새어 나간다.
+     */
     public static UserDto from(User user) {
         if (user == null)
             return null;
@@ -241,9 +245,6 @@ public record UserDto(
                 .userNm(Objects.requireNonNull(user.getUserNm()))
                 .esntlId(user.getEsntlId())
                 .role(user.getRole() != null ? user.getRole().name() : null)
-                .pswd(user.getPswd())
-                .pswdHint(user.getPswdHint())
-                .pswdCrans(user.getPswdCrans())
                 .emplNo(user.getEmplNo())
                 .gndrCd(user.getGndrCd())
                 .brthYmd(user.getBrthYmd())
@@ -279,9 +280,6 @@ public record UserDto(
                 .userId(dto.userId())
                 .userNm(dto.userNm())
                 .esntlId(dto.esntlId())
-                .pswd(dto.pswd())
-                .pswdHint(dto.pswdHint())
-                .pswdCrans(dto.pswdCrans())
                 .role(roleVal)
                 .emplNo(dto.emplNo())
                 .gndrCd(dto.gndrCd())

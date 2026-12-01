@@ -69,6 +69,8 @@ services:
       SMS_RETENTION_MONTHS:
       # 로그 파기는 base 기본값이 true다. 개월 수 조정은 application-prod.yml 또는 SPRING_APPLICATION_JSON으로 주입한다.
       LOG_RETENTION_ENABLED: ${LOG_RETENTION_ENABLED:-true}
+      # 테이블당 회차 청크 상한 — 값 없이 전달해 앱 기본값(1000)을 따른다. 상한 도달 WARN 이 매일 나면 올린다.
+      LOG_RETENTION_MAX_BATCHES_PER_RUN:
       # 호스트/.env → 컨테이너 환경변수 전달 목록.
       # ⚠ 값 없는 `VAR:` 형태여야 호스트 미설정 시 앱 기본값이 유지된다(`VAR: ${VAR}`는 빈 문자열이 설정되고, .env에 `VAR=`로 빈 값을 두어도 기본값을 덮는다).
       # ⚠ 양방향 정합은 scripts/deploy-env-forwarding-contract.test.mjs가 강제한다(새 변수 추가 또는 미전달 사유 선언 필수, 미사용 전달도 red).
