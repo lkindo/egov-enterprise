@@ -4,19 +4,16 @@ spring:
       enabled: true
   servlet:
     multipart:
-      # FileService의 명시 선검증(파일 10MiB·요청 50MiB)과 같은 상한을 HTTP 파서에도 적용한다.
-      # 파서가 먼저 거부해 대용량 본문이 서비스/DB까지 도달하지 않으며 운영에서 환경변수로 낮출 수 있다.
+      # FileService의 명시 선검증(파일 10MiB·요청 50MiB)과 같은 상한을 HTTP 파서에도 적용해 대용량 본문을 사전 차단한다.
       max-file-size: ${FILE_UPLOAD_MAX_SIZE:10MB}
       max-request-size: ${FILE_UPLOAD_MAX_REQUEST_SIZE:50MB}
-  # profiles:
-  #   active: dev
   main:
     lazy-initialization: false
     allow-bean-definition-overriding: false
     allow-circular-references: false
   mail:
-    # spring.mail.host 가 설정되면 RealEmailSender 가, 없으면 LoggingEmailSender 가 활성화된다.
-    # 발신 주소는 nuri.mail.from 이 정본이며 미설정 시 spring.mail.username → 아래 기본값 순으로 내려간다.
+    # spring.mail.host 설정 시 RealEmailSender, 미설정 시 LoggingEmailSender가 활성화된다.
+    # 발신 주소는 nuri.mail.from 우선이며 미설정 시 spring.mail.username → 기본값 순으로 결정된다.
     properties:
       mail:
         smtp:
@@ -24,10 +21,9 @@ spring:
           timeout: 3000
           writetimeout: 3000
   jackson:
-    # [ADR-0024 2단계] HTTP·WebSocket 변환기는 Jackson 3 다. Jackson 3 은 기본값이 바뀌었으므로(날짜 타임스탬프,
-    #   primitive 의 null, 뒤따르는 토큰, 속성 알파벳 정렬 등) 종전 Boot 의 Jackson 2 기본값을 적용해 wire 계약을 유지한다.
+    # [ADR-0024] Jackson 3 기반이므로 Jackson 2 기본값을 적용해 wire 계약(날짜·primitive null·정렬 등)을 유지한다.
     use-jackson2-defaults: true
-    # Boot 3.5 는 파라미터 이름 모듈을 등록했다. Jackson 2 기본값은 이것을 끄므로 명시로 되돌린다(생성자 바인딩 유지).
+    # Jackson 2 기본값이 끄는 파라미터 이름 모듈을 명시 활성화해 생성자 바인딩을 유지한다.
     mapper:
       detect-parameter-names: true
     serialization:
@@ -39,26 +35,19 @@ spring:
       mode: never
 
   datasource:
-    
-    # Oracle Cloud connection (Use environment variables, default to local localhost)
+    # DB 접속 설정 (환경변수 우선, 미설정 시 로컬 PostgreSQL 기본값)
     url: ${DB_URL:jdbc:postgresql://localhost:5432/egovdb?currentSchema=public&prepareThreshold=0}
     jdbc-url: ${DB_URL:jdbc:postgresql://localhost:5432/egovdb?currentSchema=public&prepareThreshold=0}
     username: ${DB_USERNAME:egov}
     password: ${DB_PASSWORD:egov123}
     driver-class-name: org.postgresql.Driver
 
-    # LegacyConfig가 HikariDataSource에 spring.datasource를 직접 바인딩하므로 Hikari 키는 반드시
-    # 이 레벨(flat)에 둔다. spring.datasource.hikari.* 는 조용히 무시된다.
-    #   LegacyConfig.dataSource() 가 @Primary + @ConfigurationProperties(prefix="spring.datasource") 로
-    #   HikariDataSource 에 직접 바인딩하므로 Boot 의 DataSourceAutoConfiguration(= spring.datasource.hikari.* 를
-    #   읽는 주체)이 backoff 한다. HikariConfig 에는 setHikari() 가 없어 nested 블록은 조용히 무시된다
-    #   (@ConfigurationProperties 기본 ignoreUnknownFields=true). 위 29·30행이 url/jdbc-url 을 중복 선언한 것도
-    #   같은 제약의 흔적이다(HikariConfig 에 setUrl 부재 → jdbc-url 만 먹는다).
-    # [W0-13] 커넥션 획득 대기 상한. 종전 실효값은 Hikari 기본 30초였고, 그 거절이 500 으로 나갔다.
-    #   ①(GlobalExceptionHandler.handleConnectionUnavailable → 503 + Retry-After)을 먼저 넣은 뒤에만
-    #   이 값을 낮춰야 한다. 순서를 뒤집으면 대량 500 이 발생한다.
+    # ⚠ LegacyConfig.dataSource()가 @Primary + @ConfigurationProperties("spring.datasource")로
+    #   HikariDataSource에 직접 바인딩하므로 Hikari 키는 flat 레벨에 둔다(spring.datasource.hikari.* 무시).
+    #   HikariConfig에 setUrl()이 없어 위 url/jdbc-url 중복 선언이 필요하다.
+    # 커넥션 획득 대기 상한(ms). 타임아웃 시 GlobalExceptionHandler가 503 + Retry-After로 응답한다.
     connection-timeout: ${DB_POOL_CONNECTION_TIMEOUT_MS:3000}
-    # 기본 최대 풀(20)로 요청 처리와 배경 실행자(audit 4·notification 2·durable-work 4·taskExecutor 4~16·logExecutor 등)의 경합 여유를 확보하고 유휴 연결은 2로 유지한다.
+    # 요청 처리 및 비동기 실행자(audit·notification·durable-work·taskExecutor·logExecutor) 경합 여유 확보
     maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
     minimum-idle: ${DB_POOL_MIN_IDLE:2}
     pool-name: egov-hikaricp
@@ -66,11 +55,7 @@ spring:
   jpa:
     open-in-view: false
     hibernate:
-      # ⚠ `spring.jpa.hibernate.*` 는 Boot 의 HibernateProperties 에 바인딩되며 **ddl-auto/naming 만** 받는다.
-      #   그 밖의 키를 여기 두면 Boot 가 조용히 무시한다(바인딩 실패도, 경고도 없다).
-      #   종전에 order-inserts / order-updates / batch-size / jdbc.batch_size / jdbc.fetch_size 가
-      #   전부 이 위치에 있었고, 그래서 **전 프로파일에서 JDBC 배치가 꺼져 있었다**(2026-08-03 실측).
-      #   Hibernate 로 실제 전달되는 경로는 아래 `properties.hibernate.*` 뿐이므로 그쪽으로 이설했다.
+      # ⚠ `spring.jpa.hibernate.*`는 ddl-auto·naming만 바인딩된다. JDBC 배치 키는 `properties.hibernate.*`에만 둔다.
       ddl-auto: validate
     show-sql: false
     properties:
@@ -79,33 +64,25 @@ spring:
         use_sql_comments: false
         generate_statistics: false
         default_batch_fetch_size: 100
-        # [2026-08-03 이설] 위 hibernate 블록에서 옮겨온 실효 키들.
-        #   order_inserts/order_updates 는 batch_size 와 짝이어야 의미가 있다 — 배치가 꺼져 있으면
-        #   정렬해 봐야 묶을 대상이 없다. 셋을 함께 옮기는 이유가 그것이다(AGENTS.md Evidence guardrails H4의 '개별 판정'
-        #   대상이 아니라 하나의 기능 단위).
+        # order_inserts/order_updates는 아래 jdbc.batch_size와 한 기능 단위로 묶어 적용한다.
         order_inserts: true
         order_updates: true
         jdbc:
           batch_size: 25
           fetch_size: 100
-          # 배치와 낙관적 락(@Version)을 함께 쓰려면 필수. 이 값이 false 인 채 batch_size 를 켜면
-          # 버전 검사 대상 엔티티가 배치에서 제외된다.
+          # 배치와 낙관적 락(@Version) 병행 시 버전 검사 엔티티의 배치 포함을 위해 필수다.
           batch_versioned_data: true
           scrollable_result_set_enabled: false
           time_zone_in_legacy_mapping: false
-      # [2026-10-18] 비관적 잠금(@Lock PESSIMISTIC_*)의 대기 상한(ms). 종전에는 상한이 없어 다른 트랜잭션이 행을 오래 잡으면
-      #   요청 스레드와 DB 연결이 끝없이 기다렸다. Hibernate 7 은 PostgreSQL 에서 잠금 질의 앞뒤로 `set local lock_timeout`
-      #   을 건다. 넘기면 55P03 → PessimisticLockingFailureException → GlobalExceptionHandler 의 409(CONCURRENT_MODIFICATION)다.
-      #   테스트 application.yml 이 이 파일을 가리므로 같은 값을 그쪽에도 두고 LockWaitTimeoutIntegrationTest 가 두 값과 실제 동작을 대조한다.
+      # 비관적 잠금(@Lock PESSIMISTIC_*) 대기 상한(ms). 초과 시 55P03 → 409(CONCURRENT_MODIFICATION)로 매핑된다.
+      # 테스트 application.yml과 동일 값을 유지하며 LockWaitTimeoutIntegrationTest가 정합·실동작을 검증한다.
       jakarta:
         persistence:
           lock:
             timeout: 5000
 
-  # [ADR-0036] 목록 페이지 번호는 요청·응답·URL·화면 모두 1부터다. 리졸버가 1 기반 `page` 를 0 기반 Pageable 로 바꾸고,
-  #   한 번에 받는 건수 상한은 BaseSearchDto 와 같은 100 이다. 리졸버는 범위 밖 값을 조용히 깎으므로 400 은
-  #   PaginationRequestFilter 가 먼저 낸다. 테스트 application.yml 이 이 파일을 가리므로 같은 값을 그쪽에도 두고
-  #   PageableConstructionLinterTest 가 두 파일과 시험용 리졸버(PageableTestResolvers)의 값이 같은지 본다.
+  # [ADR-0036] 목록 페이지는 1-based(page)이며 건수 상한은 100이다(초과 400 응답은 PaginationRequestFilter 담당).
+  # 테스트 application.yml·PageableTestResolvers와 정합을 맞추며 PageableConstructionLinterTest가 검증한다.
   data:
     web:
       pageable:
@@ -121,28 +98,16 @@ spring:
 
 
 jwt:
-  # [ADR-0060] ES256 비대칭 서명 키링. 둘 다 비면 prod 외 환경에서 저장소의 개발용 키쌍(dev-es256-1)을 쓴다 —
-  #   운영은 application-prod.yml 이 무기본값으로 강제한다. 2차 배포(2026-11-25)로 HMAC 서명 비밀(jwt.secret)과 그 토큰의
-  #   수용을 걷었다. 개발용 키쌍은 server.address 가 루프백일 때만 쓰고(bootRun 은 기본 127.0.0.1), 컨테이너 안에서 모든 주소에
-  #   바인딩하는 개발 스택만 allow-dev-key-on-network 를 켠다(docker-compose.yml — 그 스택은 호스트 루프백에만 포트를 연다).
+  # [ADR-0060] ES256 비대칭 서명 키링. 키링 두 값이 모두 비면 prod 외 환경·루프백(또는 allow-dev-key-on-network 시)에서만 개발용 키쌍(dev-es256-1)을 사용한다.
+  #   운영은 application-prod.yml이 무기본값으로 강제한다(docker-compose.yml은 호스트 루프백에만 포트를 연다).
   signing:
     active-kid: ${JWT_SIGNING_ACTIVE_KID:}
     keys-json: ${JWT_SIGNING_KEYS_JSON:}
     allow-dev-key-on-network: ${JWT_SIGNING_ALLOW_DEV_KEY_ON_NETWORK:false}
-  # [2026-07-28 신설] 토큰 수명. **기본값은 종전 상수와 동일**(액세스 1시간 / 리프레시 7일)이며
-  # 운영 동작은 달라지지 않는다. 환경변수로만 재정의할 수 있게 열어 두는 것이 목적이다.
-  #
-  # 근거: E2E 전체 실행이 액세스 토큰 수명을 넘기면 그 시점 이후 테스트가 전부 /login 으로
-  # 리다이렉트돼 무더기로 실패한다(Playwright storageState 는 1회 생성 후 갱신되지 않고,
-  # 미들웨어는 exp 경과 시 재발급 없이 로그인으로 보낸다). CI run 30279822185 실측에서
-  # shard 2 가 66분 걸리며 04 후반~07 전량이 이 이유로 red 였다. CI 의 E2E 잡에서만
-  # JWT_ACCESS_TOKEN_VALIDITY_MS 로 늘려 이 구조적 실패를 제거한다.
+  # 토큰 수명(ms, 기본 액세스 1시간 / 리프레시 7일). 장기 실행(CI E2E 등)에서만 환경변수로 연장한다.
   access-token-validity-ms: ${JWT_ACCESS_TOKEN_VALIDITY_MS:3600000}
   refresh-token-validity-ms: ${JWT_REFRESH_TOKEN_VALIDITY_MS:604800000}
 
-# 로그 보존정책 (LogRetentionScheduler) — 접속기록 보존기간 확정: 2년(24개월, 2026-07-17 제품 결정).
-# 근거: 개인정보의 안전성 확보조치 기준 제8조. months < 12(법정 최저) 이면 스케줄러가 삭제를 건너뛰어(전량파기 방지)
-#       오설정 사고를 코드로 막는다. 정책 상세: docs/04-operations/log-retention-policy.md.
 nuri:
   sms:
     provider: ${NURI_SMS_PROVIDER:none}
@@ -153,9 +118,7 @@ nuri:
       registered-sender: ${NURI_SMS_SENS_REGISTERED_SENDER:}
       connect-timeout: ${NURI_SMS_CONNECT_TIMEOUT:3s}
       request-timeout: ${NURI_SMS_REQUEST_TIMEOUT:10s}
-    # [2026-11-21] SMS 발송 이력(수신 번호·본문) 보존·파기(SmsRetentionScheduler). 종전에는 파기 경로가 없었다.
-    #   읽은 알림 정리와 같이 켜는 순간 배포 환경의 이력을 지우므로 기본 꺼짐이고, 도입 기관이 개인정보 처리방침의
-    #   보존 기간을 정한 뒤 SMS_RETENTION_ENABLED 로 켠다. months 가 1 미만이면 지우지 않는다(전량파기 방지).
+    # SMS 발송 이력 보존·파기(SmsRetentionScheduler). 켜는 순간 배포 환경의 기존 이력을 지우므로 기본 비활성이며, 도입 기관이 개인정보 처리방침의 보존 기간을 정한 뒤 켠다(months < 1 시 전량파기 방지 가드).
     retention:
       enabled: ${SMS_RETENTION_ENABLED:false}
       cron: "0 45 4 * * *"      # 매일 04:45 (Asia/Seoul) — 읽은 알림 정리(04:30) 뒤
@@ -164,39 +127,32 @@ nuri:
     rate-limit:
       dispatches-per-hour: ${SMS_RATE_LIMIT_DISPATCHES_PER_HOUR:30}
 
-  # 메일 발신 주소(SMTP From). 화면은 발신자를 입력받지 않으므로 이 설정이 유일한 원천이다.
-  # 종전에는 요청 본문의 dsptchPerson 을 그대로 From 으로 썼는데 화면이 그 값을 채우지 않아
-  # 항상 null 이었고, SMTP 가 설정된 배포에서 전건이 실패했다(개발 환경은 실제 발송이 없어 성공으로 기록).
-  # 운영에서는 SPF/DMARC 를 통과하는 발신 도메인의 시스템 메일함 주소로 반드시 재정의한다.
+  # 메일 발신 주소(SMTP From)의 유일한 원천. 운영에서는 SPF/DMARC를 통과하는 시스템 메일함 주소로 재정의한다.
   mail:
     from: ${MAIL_FROM:${spring.mail.username:no-reply@egov.local}}
-    # [2026-11-27 GAP-MAIL-001 ②] 사용자당 시간당 발송 한도(수신자 건수 기준, 기본 30건).
+    # 사용자당 시간당 발송 한도(수신자 건수 기준, 기본 30건).
     rate-limit:
       dispatches-per-hour: ${MAIL_RATE_LIMIT_DISPATCHES_PER_HOUR:30}
 
-  # 결재 상태 변경 같은 시스템 발신 문자의 발신 번호. 종전에는 코드에 '02-1234-5678' 이 박혀 있어
-  # 실 게이트웨이에서 거부·오귀속될 값이었다. 비어 있으면 문자 채널을 건너뛰고(앱 내 알림·메일은
-  # 그대로 발송) warn 로그를 남긴다 — 가짜 번호로 발송을 흉내 내지 않는다.
+  # 시스템 발신 문자 발신 번호. 비어 있으면 문자 채널만 건너뛰고 warn 로그를 남긴다(앱 내 알림·메일은 유지).
   notification:
     sender:
       tel: ${NOTIFICATION_SENDER_TEL:}
-    # [Wave 4] 실시간 알림 전달 어댑터. local(기본)은 이 노드의 STOMP 브로커이고, external 은 같은 알림을 외부 Pub/Sub 발행 주소에도
-    #   HMAC-SHA256 서명으로 낸다(멀티 노드·다른 소비자의 구독용). external 이면 주소(https)와 32자 이상 서명 비밀이 있어야 기동한다.
+    # 실시간 알림 전달 어댑터. local은 STOMP 브로커, external은 외부 Pub/Sub에 HMAC-SHA256 서명으로 발행한다(https·32자 이상 비밀 필수).
     push:
       type: ${NOTIFICATION_PUSH_TYPE:local}
       external:
         publish-url: ${NOTIFICATION_PUSH_PUBLISH_URL:}
         secret: ${NOTIFICATION_PUSH_SECRET:}
-    # 읽은 알림 보존·정리. tb_user_noti 는 사용자 탈퇴 때만 정리돼 읽은 알림도 영구 누적된다(감사 D09-06).
-    #   보존 기간은 6개월로 정했다. 켜는 순간 배포 환경의 알림을 지우므로 스위치는 기본 꺼짐이고
-    #   운영자가 NOTIFICATION_RETENTION_ENABLED 하나로 켠다. 켜져 있어도 read-months 가 1 미만이면 삭제하지 않는다
-    #   (전량파기 방지 — 스케줄러 하한 가드). 읽지 않은 알림은 대상이 아니다.
+    # 읽은 알림 보존·정리(tb_user_noti). 켜는 순간 배포 환경의 기존 이력을 지우므로 기본 비활성(opt-in)이며, read-months < 1 이면 건너뛴다(미읽은 알림 제외).
     retention:
       enabled: ${NOTIFICATION_RETENTION_ENABLED:false}
       cron: "0 30 4 * * *"      # 매일 04:30 (Asia/Seoul) — 로그 파기(04:00) 뒤
       read-months: ${NOTIFICATION_RETENTION_READ_MONTHS:6}
 
   log:
+    # 로그 보존정책(LogRetentionScheduler, docs/04-operations/log-retention-policy.md).
+    # 법정 최저(12개월) 미만(months < 12)이면 전량파기 방지를 위해 삭제를 건너뛴다.
     retention:
       enabled: ${LOG_RETENTION_ENABLED:true}
       cron: "0 0 4 * * *"       # 매일 04:00 (Asia/Seoul)
@@ -204,18 +160,12 @@ nuri:
       sys-months: 24            # 시스템 처리 로그 2년
       login-months: 24          # 로그인 이력 2년(기록경로 복원 시 유효)
       user-months: 24           # 개인 사용통계 백스톱 2년(주 정리는 사용자 삭제 시 즉시)
-      # [2026-09-02] 개인정보 접근 로그. 접속기록은 법정 최저 1년(대규모·민감 처리 시 2년)이라
-      #   형제 테이블과 같은 2년으로 둔다. 인수처 규모·규정에 따라 상향할 수는 있어도 하향은
-      #   스케줄러의 법정 하한 가드가 막는다. 파기 경로 부재는 log-retention-policy.md 참조.
+      # 개인정보 접근 로그(법정 기준에 맞춰 2년 유지, 상향 가능·하한 가드 적용).
       privacy-months: 24        # 개인정보 접근 증적 2년
       sensitive-months: 24      # 응답 전 준비·민감 작업 시도/결과 증적
 
-  # 로그인 무차별 대입(brute-force) 방어 — 연속 실패 N회 도달 시 계정 잠금, M분 경과 후 자동 해제.
-  # 판정/해제 주체: EgovAuthenticationProvider. 잠금 시각은 tb_user_info.lck_last_pnttm 에 기록된다.
-  # ⚠ max-failures 를 0 이하로 두면 잠금이 비활성화된다 — 오설정으로 정상 사용자가 대량 잠기는
-  #   가용성 사고를 재배포 없이 즉시 회피하기 위한 운영 탈출구다(평시에는 반드시 1 이상 유지).
-  # [Wave 4] 주민등록번호 AES-256-GCM 키링. 둘 다 비면 종전 ARIA 암호문을 쓰고, 채우면 새 값을 v2:<keyId> 로 쓴다(읽기는 늘 둘 다).
-  #   모양은 MFA 키링과 같다: RRNO_KEYS_JSON={"<keyId>":"<32바이트 표준 Base64>"}. 이전 키를 남겨 두면 그 암호문도 읽는다.
+  # 주민등록번호 AES-256-GCM 키링. 둘 다 비면 ARIA 암호문, 설정 시 v2:<keyId>로 저장(읽기는 둘 다 지원).
+  # 형식: RRNO_KEYS_JSON={"<keyId>":"<32바이트 표준 Base64>"} (이전 키 유지 시 구 암호문 복호화 가능).
   crypto:
     rrno:
       active-key-id: ${RRNO_ACTIVE_KEY_ID:}
@@ -225,42 +175,23 @@ nuri:
       active-key-id: ${MFA_ACTIVE_KEY_ID:}
       keys-json: ${MFA_KEYS_JSON:}
       require-protected: ${MFA_REQUIRE_PROTECTED:false}
+    # 로그인 무차별 대입 방어(EgovAuthenticationProvider, 잠금 시각은 tb_user_info.lck_last_pnttm).
+    # ⚠ max-failures <= 0 이면 잠금이 비활성화된다(장애 회피용 운영 탈출구; 평시에는 1 이상 유지).
     login:
       max-failures: ${LOGIN_MAX_FAILURES:5}   # 연속 실패 5회째에 잠금
       lock-minutes: ${LOGIN_LOCK_MINUTES:15}  # 잠금 지속 15분(경과 후 다음 시도에서 자동 해제)
 
-    # [W1-J1] 신뢰 프록시 경계 — X-Forwarded-For 를 어디까지 믿을 것인가.
-    #   종전에는 `ClientIpResolver` 의 @Value 기본값으로만 존재해 **운영자에게 보이지 않았다**.
-    #   그런데 이 한 줄이 레이트리밋 키·바로 위 로그인 잠금의 IP 판정·감사 IP 를 동시에 결정한다.
-    #
-    #   [의미] 여기 적힌 대역에서 들어온 요청에 한해 XFF 를 읽는다(오른쪽→왼쪽으로 훑어 신뢰 목록 밖
-    #         첫 값을 채택). 목록 밖 피어의 XFF 는 아예 읽지 않고, 홉이 전부 신뢰 대역이면
-    #         remoteAddr 로 폴백한다(사내망 클라이언트의 XFF 위조 차단 — 2026-08-03).
-    #
-    #   ⚠ 값을 비우면(XFF 전면 불신) 백엔드가 보는 IP 가 **Next 서버 1개로 수렴**한다. 그 형상에서
-    #     레이트리밋은 전역 단일 버킷이 되므로 **용량 조정을 같은 배포에 넣지 말 것**
-    #     (순서 지뢰 1: XFF 불신 + 분당 10회 제한을 함께 넣으면 전사 로그인이 즉시 막힌다).
-    #     순서: ① 신뢰 대역 주입 → ② 관측 → ③ 용량 조정.
-    #
-    #   ⚠ [2026-11-25] base 기본값은 루프백뿐이다(로컬 Next → 127.0.0.1). 종전 기본값은 사설 대역 전체였고, compose 밖
-    #     (예: k8s·사내 VM)에 그대로 배포하면 같은 사설망의 아무 클라이언트가 XFF 로 IP 제한·요청 한도를 우회할 수 있었다.
-    #     컨테이너 배포는 프록시 주소를 명시한다 — 개발 compose 와 운영 오버레이는 Next 고정 주소(172.28.0.10/32) 하나를 주고
-    #     ConfigSafetyLinterTest 가 compose 의 frontend 고정 주소와의 정합을 강제한다. LB·nginx·CDN 을 더하면 다시 판정한다.
+    # 신뢰 프록시 경계(ClientIpResolver) — 레이트리밋 키·로그인 잠금 IP·감사 IP를 결정한다.
+    # 대역 내 요청만 오른쪽→왼쪽으로 XFF를 읽어 목록 밖 첫 값을 채택하며, 전부 신뢰 대역이면 remoteAddr로 폴백한다.
+    # ⚠ 값을 비우면(XFF 전면 불신) 백엔드가 보는 IP가 Next 1개로 수렴해 전역 단일 버킷이 된다 — 용량 조정을 같은 배포에 섞지 말 것(순서: ① 주입 → ② 관측 → ③ 조정).
+    # ⚠ base 기본값은 루프백뿐이다. 컨테이너 스택(docker-compose*.yml)은 Next 고정 주소(172.28.0.10/32)를 명시하며 ConfigSafetyLinterTest가 정합을 강제한다.
     trusted-proxies: ${TRUSTED_PROXIES:127.0.0.1/32,::1/128}
 
-    # [2026-09-14 ADR-0019] 클라이언트 IP 당 분당 요청 한도(RateLimitFilter). 종전에는 JVM 시스템 프로퍼티로만 바뀌어
-    #   운영에서 조정할 수 없었다. 1 미만은 기동을 거부한다.
-    # [2026-10-18] 로그인 한도 기본값을 IP 당 분당 2,000 → 30 으로 낮췄다(ADR-0019 결정 6 의 '기본값은 종전 동작' 대체 —
-    #   결정 기록은 통합 시 남긴다). 2,000 이면 한 IP 가 하루 288만 번 비밀번호를 대입(password spraying)할 수 있었다.
-    #   계정 잠금(max-failures)은 계정마다 세므로 여러 계정에 같은 비밀번호를 뿌리는 공격을 막지 못한다 — 그것은 이 IP 한도의 몫이다.
-    #   로그인 버킷은 /auth/login 과 /api/v1/auth/mfa/* 를 함께 센다(추가 인증 로그인 1회 = 2 요청). 30 은 한 IP 에서
-    #   분당 로그인 15~30 회다 — 사용자별 IP 가 들어오는 운영 형상(docker-compose.prod.yml edge)에서 한 사람에게는 넉넉하다.
-    #   전체 한도(10,000)는 그대로 둔다. 비밀번호 대입과 무관하고, 앞단 없는 형상에서는 화면 서버(SSR) 요청이 Next 주소 하나로 모인다.
-    #   ⚠ 아래는 실제로 한 IP 를 여럿이 쓰는 형상이다. 거절 로그([RATE-LIMIT] bucket=login)를 보고 환경변수로 올린다.
-    #     ① 많은 사용자가 NAT·사내 프록시 한 주소로 나오는 기관 ② 앞단 없이 Next 가 백엔드를 부르는 개발 스택(docker-compose.yml)
-    #       — 이때 백엔드가 보는 IP 는 Next 하나라 30 이 배포 전체의 분당 로그인 상한이 된다
-    #     ③ Docker userland-proxy 가 켜져 접속 주소가 브리지 게이트웨이 하나로 바뀐 호스트(ADR-0019 영향과 한계).
-    #   E2E·격리 실행(application-e2e.yml)과 주간 ZAP 은 모든 요청이 한 루프백 IP 에서 오므로 그쪽에서 따로 올린다.
+    # [ADR-0019] 클라이언트 IP당 분당 요청 한도(RateLimitFilter, 1 미만 기동 거부).
+    # 계정 잠금(max-failures)은 계정별로 세어 여러 계정에 같은 비밀번호를 뿌리는 공격(password spraying)을 막지 못하므로 IP 한도로 방어한다.
+    # 로그인 버킷(분당 30회, 일반 버킷 분당 10,000과 별도)은 /auth/login과 /api/v1/auth/mfa/*를 합산한다(추가 인증 로그인 1회 = 2요청 → 분당 15~30회).
+    # ⚠ NAT·사내 프록시·앞단 없는 개발 스택·userland-proxy 환경은 한 IP로 수렴하므로 [RATE-LIMIT] bucket=login 로그 관측 후 환경변수로 상향한다.
+    #   E2E(application-e2e.yml)와 주간 ZAP은 단일 루프백 특성상 별도로 상향한다.
     rate-limit:
       requests-per-minute: ${RATE_LIMIT_REQUESTS_PER_MINUTE:10000}
       login-requests-per-minute: ${RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE:30}
@@ -275,13 +206,8 @@ nuri:
       cron: "0 0 5 * * *"      # 매일 05:00 (Asia/Seoul) — 알림(04:30)·SMS 이력 정리(04:45) 뒤
       days: ${DURABLE_WORK_RETENTION_DAYS:30}
 
-  # 데모 게시판 인스턴스 ID — business-core(BoardIdProperties)가 하드코딩 대신 읽는 설정.
-  #   값은 데모 시드(R__seed_demo.sql)의 인스턴스 ID와 동일하며, 미설정 시에도 같은 기본값으로
-  #   거동이 완전히 같다. 다른 제품은 코어 수정 없이 이 값만 자기 게시판 ID로 바꾼다.
-  #   ⚠ faq-id 는 데모 시드에서 공지 게시판과 같은 인스턴스로 통합돼 있다(FAQ 통합 축).
-  #   [2026-10-26 ADR-0043 결정 4] 지정 용도는 공지·FAQ·업무·Q&A(도움말 1:1 문의·지식 허브 질의응답)·위키(지식 허브 위키 탭)
-  #   다섯이고, 지정 게시판은 영구 삭제를 거부한다. 화면 상수(frontend/src/config/board-ids.ts)도 같은 대응을 들고 있으므로
-  #   지정을 바꾸면 두 곳을 함께 바꾼다 — 기본값이 같은지는 frontend/src/__tests__/cross-stack/designated-board-ids-contract.test.ts 가 대조한다.
+  # 데모 게시판 인스턴스 ID(BoardIdProperties) — R__seed_demo.sql과 동일. 지정 게시판 5종은 영구 삭제를 거부한다(ADR-0043).
+  # ⚠ faq-id는 공지 게시판과 동일 인스턴스다. 값 변경 시 frontend/src/config/board-ids.ts와 함께 수정한다(frontend/src/__tests__/cross-stack/designated-board-ids-contract.test.ts 검증).
   boards:
     notice-id: BBSMSTR_AAAAAAAAAAAA
     task-id: BBSMSTR_CCCCCCCCCCCC
@@ -311,11 +237,9 @@ logging:
 file:
   upload:
     path: ./storage/uploads
-    # 사람당 첨부 저장 한도(MB, ADR-0064). 그 사람이 올려 아직 남아 있는 첨부 크기의 합으로 세고, 관리자도 같다. 0 이하이면 한도를 두지
-    #   않는다. 배포에서는 FILE_UPLOAD_USER_QUOTA_MB 로 바꾼다.
+    # [ADR-0064] 사용자별 잔존 첨부 합산 한도(MB, 관리자 동일). 0 이하이면 무제한(FILE_UPLOAD_USER_QUOTA_MB로 재정의).
     user-quota-mb: ${FILE_UPLOAD_USER_QUOTA_MB:100}
-  # [Wave 4] 첨부 저장소. 기본 local(위 upload.path)이고, s3 이면 S3 호환 오브젝트 저장소(AWS S3·MinIO)에 둔다 — 멀티 노드 배포가
-  #   노드끼리 첨부 볼륨을 나누지 않아도 된다. s3 설정이 비면 기동을 멈춘다(조용히 local 로 떨어지지 않는다).
+  # 첨부 저장소(local 또는 s3). s3 선택 시 필수 설정이 비면 기동이 중단된다(local 폴백 없음).
   storage:
     type: ${FILE_STORAGE_TYPE:local}
     s3:
@@ -344,16 +268,11 @@ management:
   endpoints:
     web:
       exposure:
-        # [W0-04] env,beans 제거. /actuator/** 는 ROLE_ADMIN 으로 보호되지만, 배포 형상이
-        #   base 프로파일로 굳는 경로(compose 에 SPRING_PROFILES_ACTIVE 부재)가 있는 한
-        #   DB 자격증명·ALGORITHM_KEY 가 한 겹의 인가 실수만으로 노출된다. 기본값에서 뺀다.
-        #   필요한 디버깅은 프로파일별로 명시 추가할 것(목록 축소이므로 AGENTS.md Evidence guardrails H2의 예외목록 확대와 반대 방향).
+        # ⚠ env·beans는 SPRING_PROFILES_ACTIVE 미지정 base 구동 시 인가 실수 한 번으로 DB 자격·ALGORITHM_KEY가 노출되므로 기본 제외한다(디버깅 시 프로파일별 명시 추가).
         include: "health,info,metrics,prometheus"
   endpoint:
     health:
-      # [W0-04] /actuator/health 는 명시적 PUBLIC operation으로 미인증 접근을 허용한다.
-      #   always 면 익명 사용자가 DB·디스크 등 컴포넌트 상세를 읽는다.
-      #   CI 대기 로직과 컨테이너 healthcheck 는 상태코드만 보므로(curl --head / wget --spider) 무해하다.
+      # /actuator/health는 PUBLIC 경로이므로 미인증 상세 노출을 막기 위해 when_authorized를 유지한다.
       show-details: when_authorized
   health:
     mail:
@@ -361,77 +280,38 @@ management:
   metrics:
     tags:
       application: ${spring.application.name:egov-enterprise}
-  # [W1-12] Boot2 팬텀 키 정정.
-  #   종전에는 management.metrics.export.prometheus.enabled 로 적혀 있었는데, Boot 3 에서 이 키는
-  #   management.prometheus.metrics.export.enabled 로 이동했다. 즉 **아무것도 설정하지 않는 문자열**이
-  #   설정처럼 보이는 상태였다(기본값이 true 라 거동은 우연히 맞았다).
-  #   거동 변화는 없고, 의도를 실제 키에 결속시키는 정정이다.
   prometheus:
     metrics:
       export:
         enabled: true
-  # [2026-09-30] OTLP 메트릭 push 는 명시적으로 켠다. Boot 4 는 OTLP registry 가 classpath 에 있으면
-  #   management.otlp.metrics.export.enabled 기본값 true 로 1분마다 localhost:4318 에 push 를 시도한다 —
-  #   수집기가 없는 배포에서는 실패만 반복한다(추적·로그 OTLP 는 endpoint 가 없으면 만들어지지 않는다).
-  #   Prometheus scrape(/actuator/prometheus)는 그대로다. 켜려면 OTLP_METRICS_EXPORT_ENABLED=true 와 URL 을 준다.
-  #   OtlpMetricsExportOptInTest 가 이 키가 실제로 registry 를 끄고 켜는지 확인한다.
+  # OTLP 메트릭 push는 수집기 있는 배포에서만 opt-in으로 켠다(Prometheus scrape /actuator/prometheus와 독립).
+  # OtlpMetricsExportOptInTest가 실제 registry 활성/비활성을 검증한다.
   otlp:
     metrics:
       export:
         enabled: ${OTLP_METRICS_EXPORT_ENABLED:false}
         url: ${OTLP_METRICS_URL:http://localhost:4318/v1/metrics}
-  # [2026-10-29] W3C baggage 는 받지도 넘기지도 않는다. 이 앱은 baggage 를 쓰지 않는데(원격·상관 필드 없음)
-  #   Boot 기본값은 들어온 baggage 헤더를 인증 전에 파싱한다. OpenTelemetry 1.67.0 은 깨진 항목마다 예외를 만들고
-  #   스택 트레이스를 붙여 WARNING 을 남긴다 — 8KB 헤더 하나가 경고 1,333건·수 MB 로그와 수십~수백 ms CPU 가 된다.
-  #   끄면 trace 전파기만 남고, traceId MDC·X-Trace-Id 를 채우는 Tracer·Slf4JEventListener 는 그대로다.
-  #   TracingBaggageDisabledTest 가 이 키로 trace 는 이어지고 baggage 는 파싱되지 않는지 확인한다.
+  # W3C baggage 미사용 — malformed baggage 헤더 파싱으로 인한 대량 예외·로그 폭주를 막기 위해 비활성화한다.
+  # TracingBaggageDisabledTest가 traceId 전파 유지 및 baggage 차단을 검증한다.
   tracing:
     baggage:
       enabled: false
 
 Globals:
   File:
-    # [보안 C1] 마스터 암호화 키(주민번호 등 PII 암복호화에 사용). 운영은 반드시 외부 시크릿(ALGORITHM_KEY 환경변수/Vault/KMS)으로
-    # 고엔트로피 키를 주입한다. 아래 기본값 'egovframe'은 로컬/개발 편의용 약한 값이며 CryptoUtil이 사용 시 경고한다.
-    # ⚠ 키를 실제로 로테이션하면 기존 암호문(RRN 등) 재암호화 마이그레이션이 반드시 선행되어야 한다.
+    # PII 암복호화 마스터 키. 운영은 고엔트로피 외부 시크릿(ALGORITHM_KEY) 필수(기본값 'egovframe'은 로컬/개발 전용).
+    # ⚠ 키 로테이션 시 기존 암호문(RRN 등) 재암호화 마이그레이션이 반드시 선행되어야 한다.
     algorithmKey: ${ALGORITHM_KEY:egovframe}
 
-# CORS 허용 오리진 (개발/기본 환경)
-# 운영 환경은 application-prod.yml에서 재정의
+# CORS 허용 오리진 (개발/기본 환경, 운영은 application-prod.yml에서 재정의)
 cors:
   allowed-origins: "http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001"
 
-
-# [W1-15] OpenAPI 스펙 위생
-#   ⚠ api-docs.json 은 테스트 컨텍스트에서 생성되는데, `src/test/resources/application.yml` 이
-#     이 파일을 shadow 한다(그 파일 주석 참조). 따라서 여기 넣은 springdoc 설정은 **런타임 swagger-ui
-#     에만** 적용되고 산출 스펙에는 반영되지 않는다. 스펙에도 걸려야 하는 설정은
-#     OpenApiDocumentationTest 의 @TestPropertySource 에 함께 선언한다 — 두 곳이 갈라지면
-#     "문서와 런타임이 다르다"가 되므로 한쪽만 고치지 말 것.
+# OpenAPI 스펙·Swagger UI 설정
+# ⚠ api-docs.json은 테스트 컨텍스트(src/test/resources/application.yml shadowing)에서 생성되므로
+#   스펙에도 적용해야 할 설정은 OpenApiDocumentationTest의 @TestPropertySource에도 함께 선언한다.
 springdoc:
-  # 검색/페이징 DTO 가 단일 객체 $ref 로 뭉쳐 있었다. 실제 요청은 `?searchWrd=&page=` 인데
-  # 스펙은 `searchDto` 라는 객체 하나를 요구해, 스펙이 실제 API 를 서술하지 못했다.
-  # 영향 범위는 실측으로 한정된다 — 객체 query 파라미터는 Pageable·BaseSearchDto 둘뿐이다(수는 api-docs.json 이 정본).
+  # ?searchWrd=&page= 형태의 평면 쿼리 파라미터 계약 유지(대상: Pageable·BaseSearchDto).
   default-flat-param-object: true
-  # 루트 build.gradle 이 swagger-ui webjar 를 springdoc 이 가져오는 판보다 올려 고정한다(DOMPurify 취약점).
-  # springdoc 은 자기 설정 파일(springdoc.config.properties)에 적힌 판의 경로에서 화면 파일을 찾으므로
-  # 고정한 판을 여기 적는다 — 다르면 /swagger-ui/index.html 이 404 다. 고정을 걷을 때 이 줄도 걷는다.
+  # 루트 build.gradle이 DOMPurify 취약점 대응으로 올린 swagger-ui webjar 판과 일치시킨다(불일치 시 /swagger-ui/index.html 404; 고정 해제 시 함께 제거).
   swagger-ui.version: 5.34.1
-
-# [W1-J1] 신뢰 프록시 경계 — X-Forwarded-For 를 어디까지 믿을 것인가.
-#
-#   이 값은 `ClientIpResolver` 의 @Value 기본값으로만 존재해 **운영자에게 보이지 않았다**.
-#   그런데 이 한 줄이 레이트리밋 키·로그인 IP 제한·감사 IP 를 동시에 결정한다. 여기에 명시한다.
-#
-#   [의미] 여기 적힌 대역에서 들어온 요청에 한해 XFF 를 읽는다(오른쪽→왼쪽으로 훑어 신뢰 목록 밖 첫 값 채택).
-#         목록 밖 피어의 XFF 는 아예 읽지 않으며, 홉이 전부 신뢰 대역이면 remoteAddr 로 폴백한다.
-#
-#   ⚠ 값을 비우면(XFF 전면 불신) 백엔드가 보는 IP 가 **Next 서버 1개로 수렴**한다. 그 형상에서
-#     레이트리밋은 전역 단일 버킷이 되므로, **용량 조정을 같은 배포에 넣지 말 것**(순서 지뢰 1 —
-#     XFF 불신 + 분당 10회 제한을 함께 넣으면 전사 로그인이 즉시 막힌다).
-#     순서: ① 신뢰 대역 주입 → ② 관측 → ③ 용량 조정.
-#
-#   ⚠ base 기본값은 로컬·개발 프록시를 위해 사설 대역을 포함한다. 운영 compose 는 egov-net 대역으로
-#     좁히며 ConfigSafetyLinterTest 가 두 선언의 정합을 강제한다. 운영 홉이 바뀌면 함께 재판정한다.
-#   (실제 선언은 위 `nuri:` 블록 안에 있다 — 최상위 키를 두 번 쓰면 뒤엣것이 앞엣것을 통째로 덮어
-#    `nuri.log.retention.*` 이 조용히 사라진다.)
