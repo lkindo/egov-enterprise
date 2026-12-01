@@ -10,16 +10,20 @@ import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.addressbook.AddressBookRepository;
+import nuri.business.domain.addressbook.AddressBookUserRepository;
 import nuri.business.service.user.event.UserDeletionEvent;
-import nuri.foundation.constants.Constants;
 
-/** 사용자 삭제 전에 주소록 작성자를 시스템 계정으로 재귀속한다. */
+/**
+ * 사용자 삭제 전에 그 사람이 만든 주소록과 구성원을 파기한다. 게시글·댓글은 공개 콘텐츠라 시스템 계정으로 재귀속하지만,
+ * 주소록은 본인만 쓰는 제3자 연락처(성명·이메일·전화·팩스)라 작성자가 사라지면 보존할 목적이 없다.
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class AddressBookUserDeletionCleanupListener {
 
     private final AddressBookRepository addressBookRepository;
+    private final AddressBookUserRepository addressBookUserRepository;
 
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
@@ -29,8 +33,8 @@ public class AddressBookUserDeletionCleanupListener {
             return;
         }
 
-        int addressBooks = addressBookRepository.reassignWriterByWrterIdIn(
-                esntlIds, Constants.User.SYSTEM_ADMIN_ESNTL_ID);
-        log.info("사용자 삭제 주소록 정리: 대상 {}명 — 주소록 재귀속 {}건", esntlIds.size(), addressBooks);
+        int contacts = addressBookUserRepository.deleteByAddressBookWriterIn(esntlIds);
+        int addressBooks = addressBookRepository.deleteByWrterIdIn(esntlIds);
+        log.info("사용자 삭제 주소록 정리: 대상 {}명 — 주소록 {}건·구성원 {}건 파기", esntlIds.size(), addressBooks, contacts);
     }
 }

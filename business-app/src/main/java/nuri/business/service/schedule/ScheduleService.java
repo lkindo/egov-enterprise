@@ -84,8 +84,11 @@ public class ScheduleService {
         return getScheduleList(userId, null, pageable);
     }
 
-    /** 개인 축 목록 — 내가 담당자인 일정. */
+    /** 개인 축 목록 — 내가 담당자인 일정. 담당자를 알 수 없으면 열지 않는다(전체 조회로 새지 않게). */
     public Page<ScheduleDto> getScheduleList(String userId, String searchWrd, @NonNull Pageable pageable) {
+        if (userId == null || userId.isBlank()) {
+            return Page.empty(Objects.requireNonNull(pageable));
+        }
         return scheduleRepository.searchSchedules(null, userId, searchWrd, Objects.requireNonNull(pageable))
                 .map(this::convertToDto);
     }

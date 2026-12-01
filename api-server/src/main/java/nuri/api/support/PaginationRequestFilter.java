@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.FieldErrorItem;
+import nuri.foundation.security.util.SafeLog;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -105,7 +106,7 @@ public class PaginationRequestFilter extends OncePerRequestFilter {
             }
             rewritten.put(alias.getValue(), rewritten.remove(alias.getKey()));
             log.warn("[PAGINATION] 폐기 예정 이름 {} 를 {} 로 받았습니다 — {} {}",
-                    alias.getKey(), alias.getValue(), request.getMethod(), request.getRequestURI());
+                    alias.getKey(), alias.getValue(), SafeLog.text(request.getMethod()), SafeLog.text(request.getRequestURI()));
         }
 
         Map<String, String[]> effective = rewritten == null ? original : rewritten;

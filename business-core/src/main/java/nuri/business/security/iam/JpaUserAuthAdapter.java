@@ -3,6 +3,7 @@ package nuri.business.security.iam;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.authorization.AuthorizationSnapshotService;
+import nuri.business.security.authorization.ProtectedPermissions;
 import nuri.foundation.security.iam.UserAuthPort;
 import nuri.foundation.security.service.CustomUserDetails;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -27,7 +28,7 @@ public class JpaUserAuthAdapter implements UserAuthPort {
         var snapshot = snapshots.load(user.getEsntlId());
         var mfa = mfaCredentials.findBySubject(user.getEsntlId()).orElse(null);
         boolean protectedAccount = snapshot.permissions().stream()
-                .anyMatch(java.util.Set.of("USER_PASSWORD", "AUTHRT_GRANT", "AUTHRT_ASSIGN")::contains);
+                .anyMatch(ProtectedPermissions.CODES::contains);
         return CustomUserDetails.builder()
                 .userId(user.getUserId()).esntlId(user.getEsntlId()).userNm(user.getUserNm())
                 .password(user.getPswd())

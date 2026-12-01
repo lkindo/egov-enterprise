@@ -32,8 +32,9 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
     @DisplayName("일정 목록 조회 성공")
     void getScheduleList_Success() throws Exception {
         // Given
+        setMockUser("USER_01");
         Page<ScheduleDto> page = new PageImpl<>(List.of(ScheduleDto.builder().schdlSn(1L).schdlNm("Meeting").build()));
-        given(egovScheduleService.getScheduleList(anyString(), nullable(String.class), any(PageRequest.class))).willReturn(page);
+        given(egovScheduleService.getScheduleList(eq("USER_01"), nullable(String.class), any(PageRequest.class))).willReturn(page);
 
         // When & Then
         mockMvc.perform(get("/api/v1/schedules")
@@ -43,13 +44,29 @@ class ScheduleApiControllerTest extends ControllerTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.list[0].schdlSn").value(1));
+        org.springframework.security.core.context.SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    @DisplayName("인증 주체가 없으면 임의 값으로 대신하지 않고 401 로 거부한다")
+    void getScheduleList_RejectsMissingPrincipal() throws Exception {
+        setMockUser(null);
+
+        mockMvc.perform(get("/api/v1/schedules")
+                .param("page", "1")
+                .param("size", "10")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isUnauthorized());
+
+        org.mockito.Mockito.verifyNoInteractions(egovScheduleService);
     }
 
     @Test
     @DisplayName("월간 일정 조회 성공")
     void getMonthlySchedule_Success() throws Exception {
         // Given
-        given(egovScheduleService.getMonthlySchedule(anyString(), anyString())).willReturn(List.of(ScheduleDto.builder().schdlSn(1L).build()));
+        setMockUser("USER_01");
+        given(egovScheduleService.getMonthlySchedule(eq("USER_01"), anyString())).willReturn(List.of(ScheduleDto.builder().schdlSn(1L).build()));
 
         // When & Then
         mockMvc.perform(get("/api/v1/schedules/monthly")

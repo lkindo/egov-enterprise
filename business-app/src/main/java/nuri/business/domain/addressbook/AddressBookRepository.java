@@ -17,10 +17,12 @@ public interface AddressBookRepository extends JpaRepository<AddressBook, Long>,
     @Query("select a from AddressBook a where a.adbkSn = :adbkSn")
     Optional<AddressBook> findByIdForUpdate(@Param("adbkSn") Long adbkSn);
 
-    // [V2_12 결속] 사용자 삭제 시 주소록 작성자를 시스템 계정으로 재귀속 — 콘텐츠 보존 정책
-    // (fk_tb_adbk_manage_tb_user_info NO ACTION 하에서 작성자 행 삭제 전 필수)
+    /**
+     * 사용자 삭제 때 그 사람이 만든 주소록을 지운다. 주소록은 본인만 쓰는 제3자 연락처라 작성자가 사라지면 보존할 목적이
+     * 없다. 작성자 FK({@code fk_tb_adbk_manage_tb_user_info})가 NO ACTION 이라 사용자 행보다 먼저, 구성원은
+     * {@link AddressBookUserRepository#deleteByAddressBookWriterIn} 으로 이보다 먼저 지운다.
+     */
     @Modifying(clearAutomatically = true)
-    @Query("UPDATE AddressBook a SET a.wrterId = :newWrterId WHERE a.wrterId IN :wrterIds")
-    int reassignWriterByWrterIdIn(@Param("wrterIds") List<String> wrterIds,
-            @Param("newWrterId") String newWrterId);
+    @Query("DELETE FROM AddressBook a WHERE a.wrterId IN :wrterIds")
+    int deleteByWrterIdIn(@Param("wrterIds") List<String> wrterIds);
 }

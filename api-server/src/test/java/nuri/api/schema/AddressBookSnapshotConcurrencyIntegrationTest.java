@@ -5,6 +5,8 @@ import jakarta.persistence.PersistenceContext;
 import nuri.business.service.addressbook.AddressBookService;
 import nuri.business.service.addressbook.dto.AddressBookDto;
 import nuri.business.service.addressbook.dto.AddressBookUserDto;
+import nuri.business.service.addressbook.listener.AddressBookUserDeletionCleanupListener;
+import nuri.business.service.user.event.UserDeletionEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.security.service.CustomUserDetails;
@@ -41,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ActiveProfiles({"test", "tc"})
 class AddressBookSnapshotConcurrencyIntegrationTest {
     @Autowired private AddressBookService service;
+    @Autowired private AddressBookUserDeletionCleanupListener deletionListener;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager entityManager;
@@ -295,6 +298,22 @@ class AddressBookSnapshotConcurrencyIntegrationTest {
         AddressBookDto dto = service.getAddressBook(book);
         dto.setAdbkMan(new ArrayList<>(dto.getAdbkMan()));
         return dto;
+    }
+
+    @Test
+    void deletingTheWriterDestroysOnlyTheirAddressBooksSoTheUserRowCanGo() {
+        foreignBook = book(otherEsntl, otherLogin);
+        long foreignContact = contact(foreignBook, "남의 연락처", "f@example.invalid");
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                deletionListener.onUserDeletion(new UserDeletionEvent(List.of(ownerEsntl))));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_adbk_manage WHERE adbk_sn=?", Long.class, book)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_adbk_info WHERE adbk_sn=?", Long.class, book)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_adbk_info WHERE adbk_mbr_sn=?", Long.class, foreignContact))
+                .as("다른 사용자의 주소록 구성원은 남는다").isOne();
+        // 작성자 FK(NO ACTION)가 더는 걸리지 않아 사용자 행을 지울 수 있다.
+        assertThat(jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", ownerEsntl)).isOne();
     }
 
     private AddressBookUserDto member(AddressBookDto dto, long memberId) {
