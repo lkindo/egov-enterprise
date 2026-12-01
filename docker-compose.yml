@@ -3,17 +3,7 @@ services:
     image: postgres:17@sha256:a426e44bac0b759c95894d68e1a0ac03ecc20b619f498a91aae373bf06d8508d
     container_name: egov-postgres
     restart: always
-    # [2026-09-02] 호스트 공개를 루프백으로 좁힌다.
-    #
-    #   종전 `"5432:5432"` 는 **0.0.0.0 에 바인딩**된다. 이 파일은 개발 스택이지만
-    #   운영 배포(scripts/deploy.sh)가 `-f docker-compose.yml -f docker-compose.prod.yml` 로
-    #   base 를 함께 올리므로, 아래 커밋된 개발 비밀번호를 쓰는 DB 가 **운영 호스트의 모든
-    #   인터페이스에 열려 있었다**. 오버레이로는 닫을 수 없다 — compose 는 `ports` 를 맵이
-    #   아니라 리스트로 보고 **병합 시 이어붙이므로**, 오버레이에서 `ports: []` 를 써도
-    #   base 의 공개가 그대로 남는다. 그래서 base 에서 고친다.
-    #
-    #   컨테이너 사이 통신은 `egov-net` 을 통하므로(api 의 datasource 가 `db:5432`) 이 변경에
-    #   영향을 받지 않는다. 호스트에서의 psql·db-bridge 접속도 localhost 로 계속 동작한다.
+    # ⚠ 호스트 루프백에만 바인딩한다 — docker-compose.prod.yml이 compose 병합 규칙상 ports를 이어붙이므로 커밋된 개발 비밀번호 DB가 운영 호스트 전체에 열리지 않게 base에서 닫는다.
     ports:
       - "127.0.0.1:5432:5432"
     environment:
@@ -49,9 +39,8 @@ services:
     # audit/notification/log executors each drain accepted work for up to 60s during
     # Spring shutdown. Keep the container alive for all three drains plus lifecycle overhead.
     stop_grace_period: 200s
-    # [2026-11-25] 호스트 루프백에만 연다. 이 스택은 키링 없이 저장소의 개발용 서명키로 토큰을 만들므로, 모든 주소에 열면
-    #   이 기계에 닿는 누구나 임의 사용자 토큰을 만들 수 있었다. 브라우저는 같은 출처(Next)로만 부르고 컨테이너 사이는 egov-net 이다.
-    #   운영 오버레이는 이 목록을 `!reset` 으로 바꿔 쓴다(API_HOST_BIND, 기본 루프백).
+    # 호스트 루프백에만 연다(공개 시 개발용 서명키로 임의 토큰 발급 가능; 브라우저는 같은 출처 Next 프록시 사용).
+    # 운영 오버레이는 이 목록을 `!override`로 교체한다(API_HOST_BIND, 기본 루프백).
     ports:
       - "127.0.0.1:8080:8080"
     environment:
@@ -81,53 +70,29 @@ services:
             }
           }
         }
-      # [W0-04] 활성 프로파일 주입 지점.
-      #   이 compose 는 운영 배포 전용이 아니다 — CI e2e(.github/workflows/ci.yml), 주간 ZAP 스캔,
-      #   로컬 개발이 모두 이 스택을 쓴다. 따라서 기본값을 prod 로 바꾸면 ALGORITHM_KEY 무기본값
-      #   fail-fast 로 컨테이너가 기동조차 못 하고, jwt.cookie.secure=true 라 http://localhost E2E 의
-      #   로그인 플로우가 전멸한다. 기본값은 빈 문자열(= 종전과 동일한 base 단독 구동)로 두고,
-      #   운영 배포는 docker-compose.prod.yml 오버레이로 prod 를 주입한다.
+      # 기본 프로파일은 base 단독(empty)으로 둔다(dev/E2E/ZAP 공용; 운영은 docker-compose.prod.yml이 prod 주입).
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
-      # [W0-02] 알려진 개발 자격증명(webmaster/TEST1 비밀번호)은 운영 마이그레이션 경로에서 분리되어
-      #   classpath:db/seed-dev 로 이설됐다. 이 스택은 개발·E2E 용이므로 그 시드를 적재한다.
-      #   운영 오버레이(docker-compose.prod.yml)는 이 값을 db/migration 단독으로 되돌린다.
+      # 개발·E2E 전용 시드(classpath:db/seed-dev)를 포함한다(운영 오버레이는 db/migration 단독으로 재정의).
       SPRING_FLYWAY_LOCATIONS: ${SPRING_FLYWAY_LOCATIONS:-classpath:db/migration,classpath:db/seed-dev}
-      # [ADR-0060 2차 · 2026-11-25] 키링(JWT_SIGNING_*)을 주지 않으면 저장소의 개발용 서명키를 쓴다. 컨테이너 안에서는 모든 주소에
-      #   바인딩해야 Next 가 닿으므로 그 키의 네트워크 사용을 명시해 켠다 — 호스트에는 위 ports 가 루프백으로만 연다.
-      #   운영 오버레이는 키링을 필수로 받아 이 값이 효과가 없다(키링이 있으면 판정하지 않는다).
+      # [ADR-0060] 키링 미지정 시 컨테이너 내부 바인딩에서 개발용 서명키를 허용한다(호스트는 루프백만 공개; 운영 오버레이는 비활성).
       JWT_SIGNING_ALLOW_DEV_KEY_ON_NETWORK: ${JWT_SIGNING_ALLOW_DEV_KEY_ON_NETWORK:-true}
-      #   호스트(.env)에 자체 키쌍을 두면 서명 키링도 api 에 넘긴다 — 프런트만 JWT_VERIFY_KEYS_JSON 을 받고 api 가 개발키로 서명하면
-      #   로그인 직후 모든 화면 검증이 거부된다(2026-11-25 Codex 검토). 값 없이 전달하므로 호스트에 없으면 컨테이너에도 없고
-      #   양쪽 다 개발용 키쌍이다(`:-` 로 빈 문자열을 넣으면 앱 기본값·필수 검증을 가린다 — deploy-env-forwarding 계약).
+      # 호스트(.env)에 자체 키쌍을 두면 api에도 키링을 넘겨야 한다 — 프런트만 검증 키를 받고 api가 개발용 키로 서명하면 로그인 직후 모든 화면 검증이 거부된다.
+      # 값 없이 전달(`VAR:`)해 호스트에 없으면 양쪽 다 개발용 키쌍을 쓰며, 빈 문자열로 앱 기본값·필수 검증을 가리지 않는다(deploy-env-forwarding 계약).
       JWT_SIGNING_ACTIVE_KID:
       JWT_SIGNING_KEYS_JSON:
-      # [2026-11-25] 앱 기본 신뢰 프록시가 루프백뿐이 되어(application.yml) 컨테이너 스택은 Next 고정 주소를 명시한다 — 운영 오버레이와 같다.
+      # 앱 기본값은 루프백뿐이므로 컨테이너 스택은 Next 고정 주소를 명시한다(운영 오버레이와 동일).
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.28.0.10/32}
-      # [2026-07-28 신설] 액세스 토큰 수명(ms). 기본값은 종전과 동일한 1시간이며, E2E 처럼 실행이
-      #   1시간을 넘길 수 있는 환경에서만 바깥에서 늘린다(CI 의 e2e 잡이 주입). 늘리지 않으면
-      #   토큰이 중간에 만료돼 이후 테스트가 전부 /login 리다이렉트로 죽는다(실측: CI shard 2, 66분).
+      # 액세스 토큰 수명(ms, 기본 1시간). E2E 등 장기 실행에서만 외부 주입으로 연장한다.
       JWT_ACCESS_TOKEN_VALIDITY_MS: ${JWT_ACCESS_TOKEN_VALIDITY_MS:-3600000}
-      # [2026-09-24] 요청 제한 한도. 값 없이 전달하므로 호스트에 없으면 앱 기본값(IP 당 분당 10000·로그인 30, 2026-10-19 ADR-0035)이다.
-      #   주간 ZAP 은 스캐너 요청이 429 로 막혀 공격이 핸들러에 닿지 않는 것을 막으려고 이 값을 올린다.
-      #   ⚠ 이 base 스택에는 앞단(edge)이 없어 백엔드가 보는 로그인 IP 가 Next 하나다 — 로그인 30 이 스택 전체의 분당 상한이다.
-      #     여럿이 함께 쓰는 개발 스택이면 호스트에서 RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE 를 올린다(E2E 는 e2e 프로파일이 올린다).
+      # 요청 제한 한도(값 없는 전달로 미지정 시 앱 기본값 사용 — ADR-0035, 주간 ZAP 등에서 상향).
+      # ⚠ 앞단 없는 base 스택은 백엔드가 보는 IP가 Next 하나이므로 여럿이 쓰는 개발 스택은 호스트에서 상향한다(E2E는 e2e 프로파일이 올린다).
       RATE_LIMIT_REQUESTS_PER_MINUTE:
       RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE:
       RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE:
-      # [2026-11-25] 로그인·현재 비밀번호 연속 실패 잠금 한도. 값 없이 전달하므로 호스트에 없으면 앱 기본값(5회)이다.
-      #   주간 ZAP 은 0(잠그지 않음)으로 준다 — 능동 스캔이 현재 비밀번호 칸에 공격 값을 넣다 스캐너 계정을 잠그면 그 세션이 끊긴다.
+      # 로그인·비밀번호 연속 실패 잠금 한도(미지정 시 앱 기본값 5회; 주간 ZAP 능동 스캔 시 0으로 비활성화).
       LOGIN_MAX_FAILURES:
-    # [2026-09-02] 첨부 저장소를 named volume 으로 보존한다.
-    #
-    #   종전에는 api 서비스에 volumes 가 **하나도 없었다**. 첨부는 application.yml 의
-    #   `./storage/uploads`(= 컨테이너의 /app/storage/uploads)에 저장되므로 컨테이너 쓰기 계층에
-    #   쌓였고, `docker compose up --build` 로 컨테이너를 재생성하는 **평범한 재배포마다
-    #   업로드된 파일이 전부 사라졌다**. DB 의 첨부 레코드는 남으므로 화면은 파일이 있다고
-    #   말하고 다운로드만 실패한다 — 관리자 첨부 정합성 점검(/api/v1/admin/files/integrity)이
-    #   바로 이 상태를 '실물 부재'로 세는데, 원인이 사용자 실수가 아니라 배포 형상이었다.
-    #
-    #   ⚠ 이 볼륨은 DB 와 **함께** 백업·복원해야 한다. 한쪽만 되돌리면 DB↔저장소가 어긋나
-    #   같은 점검이 대량 불일치를 보고한다(docs/04-operations/backup-and-restore-runbook.md).
+    # 첨부 저장소 영속 볼륨(컨테이너의 /app/storage/uploads).
+    # ⚠ DB와 반드시 함께 백업·복원해야 한다(docs/04-operations/backup-and-restore-runbook.md).
     volumes:
       - attachment_storage:/app/storage
     depends_on:
@@ -159,23 +124,14 @@ services:
     environment:
       BACKEND_API_URL: http://api:8080/api/v1
       NEXT_PUBLIC_API_URL: http://api:8080/api/v1
-      # [2026-08-08 신설 · ADR-0060] frontend 미들웨어는 JWT 를 **자기가 검증**하므로 검증 공개키가 필요하다(prod 모드에서
-      #   없으면 fail-fast). 서명 비밀(JWT_SECRET)은 2차 배포(2026-11-25)로 걷었다 — Next 는 공개키만 받는다.
-      #   ⚠ api 의 서명 키링과 **같은 키쌍**이어야 한다 — 비우면 양쪽 모두 저장소의 개발용 키쌍(dev-es256-1)을 쓴다.
-      #   prod 오버레이는 ALLOW_DEV_JWT_VERIFY_KEYS 를 false 로 덮어쓴다.
+      # [ADR-0060] Next 미들웨어는 공개키(SPKI)만 검증한다.
+      # ⚠ api 서명 키링과 같은 키쌍이어야 하며, 미지정 시 양쪽 모두 개발용 키쌍을 쓴다(prod 오버레이는 false 강제).
       JWT_VERIFY_KEYS_JSON: ${JWT_VERIFY_KEYS_JSON:-}
       ALLOW_DEV_JWT_VERIFY_KEYS: ${ALLOW_DEV_JWT_VERIFY_KEYS:-true}
     depends_on:
       api:
         condition: service_healthy
-    # [2026-08-08 신설] frontend 에는 healthcheck 가 없었다.
-    #   그래서 `depends_on` 으로 이 서비스를 기다릴 방법도, `docker compose up --wait` 로
-    #   준비 완료를 판정할 방법도 없었다. 실제로 zap-scan 이 그 때문에 깨졌다 —
-    #   컨테이너가 Started 된 30초 뒤 스캔이 시작됐는데 Next 서버는 아직 리스닝 전이었다
-    #   (2026-08-02 로그: `Job spider failed to access URL http://localhost:3000`).
-    #   `Started` 는 "프로세스가 떴다" 이지 "요청을 받을 준비가 됐다" 가 아니다.
-    #   node:22-alpine 의 busybox wget 을 쓴다(curl 미포함). standalone은 0.0.0.0에 bind하므로
-    #   localhost의 IPv6 해석에 의존하지 않고 IPv4를 명시한다. 익명 200인 /login으로 리다이렉트를 피한다.
+    # node:22-alpine busybox wget은 IPv4 루프백(127.0.0.1)과 익명 200(/login)으로 리스닝 준비를 확인한다.
     healthcheck:
       test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:3000/login || exit 1"]
       interval: 10s
@@ -184,10 +140,7 @@ services:
       start_period: 30s
     networks:
       egov-net:
-        # [2026-09-14 GAP-SEC-004] 백엔드가 X-Forwarded-For 를 믿는 유일한 홉이다. 운영 TRUSTED_PROXIES 는
-        #   이 주소 하나(/32)만 신뢰한다 — 서브넷 전체를 믿으면 도커 게이트웨이(.1)도 신뢰되어, 공개 포트로
-        #   직접 온 요청이 게이트웨이 주소로 들어오는 환경(Docker Desktop·rootless·루프백)에서 위조가 통했다(실측).
-        #   아래 ip_range 밖에 두어 다른 컨테이너가 먼저 이 주소를 받지 못하게 한다. ConfigSafetyLinterTest 가 고정한다.
+        # [GAP-SEC-004] TRUSTED_PROXIES가 신뢰하는 유일한 고정 홉(ip_range 밖에 두어 동적 할당 충돌 방지, ConfigSafetyLinterTest 검증).
         ipv4_address: 172.28.0.10
 
 volumes:
@@ -198,29 +151,9 @@ volumes:
 networks:
   egov-net:
     driver: bridge
-    # [J-1 · 2026-08-04] 서브넷을 **명시**한다. 이 값이 곧 신뢰 프록시 경계다.
-    #
-    #   운영 토폴로지가 확정됐다(사용자 답변): ① 브라우저 → Next(3001) → 백엔드(8080) 단일 홉이고,
-    #   ② 백엔드 8080 이 브라우저에서 **직접 도달 가능**하다(위 api 서비스가 8080 을 호스트에 노출한다).
-    #   ② 의 공개 바인딩은 걷었다 — 프런트가 /api/v1·/ws 를 같은 출처로 Next 를 거쳐 부르므로
-    #   8080 은 호스트 루프백에만 연다(운영은 API_HOST_BIND 로만 다시 연다). 아래 신뢰 경계 서술은 그 경로가 열렸을 때를 위해 남긴다.
-    #
-    #   ② 때문에 remoteAddr 이 두 종류가 된다 — 프록시를 거친 요청은 이 네트워크의 주소가 찍히고,
-    #   직접 온 요청은 **실제 클라이언트 주소**가 찍힌다. 종전 신뢰 목록은 사설 대역 전체
-    #   (10/8·172.16/12·192.168/16)였으므로, 사내망 클라이언트가 8080 을 직접 치면 그 자신이
-    #   '신뢰 프록시' 로 판정돼 **자기가 만든 X-Forwarded-For 가 채택**됐다 —
-    #   레이트리밋 키·로그인 IP 제한·감사 IP 를 요청자가 임의로 바꿀 수 있었다.
-    #
-    #   서브넷을 고정하면 신뢰 대상을 '우리 컨테이너 네트워크' 로 좁힐 수 있다고 보았다.
-    #   Docker 기본 주소 풀(172.17~172.31)과 겹치지 않도록 /24 로 좁게 잡는다.
-    #
-    #   ⚠ [2026-09-14 GAP-SEC-004 정정] "직접 접근한 클라이언트는 실제 주소가 찍혀 신뢰되지 않는다" 는 전제는
-    #     환경에 따라 거짓이다. Docker Desktop·rootless Docker·호스트 루프백으로 공개 포트에 들어온 요청은
-    #     출발지가 이 서브넷의 게이트웨이(.1)로 바뀐다. 격리 운영 오버레이 리허설에서 서브넷 전체를 신뢰하자
-    #     api 공개 포트 직접 요청의 위조 XFF 가 로그인 기록에 남았고 로그인 IP 제한도 우회됐다.
-    #     그래서 신뢰 대상을 frontend 고정 주소(172.28.0.10) 하나로 좁히고, 동적 할당은 ip_range 로 분리한다.
-    #     기존 네트워크에 ip_range 를 더하면 compose 가 네트워크를 다시 만들어야 한다 — 점검 창에서
-    #     `down` 뒤 `up` 으로 반영한다(볼륨은 유지된다).
+    # frontend 고정 주소(ipv4_address)와 ip_range 분리를 쓰려면 서브넷을 명시해야 한다(Docker는 사용자 지정 서브넷에서만 고정 IP를 허용한다).
+    # [GAP-SEC-004] Docker Desktop·rootless·루프백 경유 직접 요청은 출발지가 게이트웨이(.1)로 찍혀 서브넷 전체 신뢰 시 XFF 위조가 가능하므로
+    #   신뢰 대상은 frontend 고정 주소(172.28.0.10/32)로 한정하고 동적 할당은 ip_range로 분리한다(ip_range 변경 시 down → up 필요, 볼륨 유지).
     ipam:
       config:
         - subnet: 172.28.0.0/24
