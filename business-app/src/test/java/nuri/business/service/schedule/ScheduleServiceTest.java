@@ -68,11 +68,22 @@ class ScheduleServiceTest {
                 ScheduleDto.builder().schdlSn(1L).schdlNm("Test Schedule").build());
 
         // when
-        Page<ScheduleDto> result = scheduleService.getScheduleList(null, pageable);
+        Page<ScheduleDto> result = scheduleService.getScheduleList("user-1", pageable);
 
         // then
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getSchdlNm()).isEqualTo("Test Schedule");
+    }
+
+    @Test
+    @DisplayName("담당자를 알 수 없으면 조회하지 않고 빈 목록을 돌려준다(전체 조회로 새지 않는다)")
+    void getScheduleListWithoutOwnerDoesNotQuery() {
+        Pageable pageable = PageRequest.of(0, 10);
+
+        assertThat(scheduleService.getScheduleList(null, pageable).getContent()).isEmpty();
+        assertThat(scheduleService.getScheduleList(" ", "검색", pageable).getContent()).isEmpty();
+
+        org.mockito.Mockito.verifyNoInteractions(scheduleRepository);
     }
 
     @Test

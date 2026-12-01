@@ -53,7 +53,12 @@ public class LogRetentionScheduler {
     /** D13 승인 민감 작업 감사 원장 최소 보존월(2년). */
     static final int SENSITIVE_MIN_MONTHS = 24;
     static final int BATCH_SIZE = LogRetentionBatch.MAX_BATCH_SIZE;
-    static final int MAX_BATCHES_PER_RUN = 100;
+    /**
+     * 테이블당 한 회차의 기본 청크 상한(최대 100만 건). 상한은 한 회차의 실행 시간을 묶어 두려는 것이고, 하루 유입이 이 양을
+     * 넘으면 밀린 양이 계속 늘어 보존기간이 지난 로그를 지체 없이 파기하지 못한다. 그래서 운영에서
+     * {@code nuri.log.retention.max-batches-per-run} 으로 올릴 수 있게 하고, 상한에 닿으면 WARN 으로 알린다.
+     */
+    static final int MAX_BATCHES_PER_RUN = 1_000;
 
     private record RetentionTarget(String table, int months, int minMonths, Supplier<IntUnaryOperator> deleterFactory) { }
 
@@ -86,10 +91,11 @@ public class LogRetentionScheduler {
             PrivacyLogRepository privacyLogRepository,
             SensitiveAuditLogRepository sensitiveAuditLogRepository,
             PlatformTransactionManager transactionManager,
-            DistributedSchedulerLock schedulerLock) {
+            DistributedSchedulerLock schedulerLock,
+            @Value("${nuri.log.retention.max-batches-per-run:" + MAX_BATCHES_PER_RUN + "}") int maxBatchesPerRun) {
         this(webLogRepository, sysLogRepository, loginLogRepository, userLogRepository,
                 privacyLogRepository, sensitiveAuditLogRepository, transactionManager, schedulerLock,
-                BATCH_SIZE, MAX_BATCHES_PER_RUN, ServiceTime::now);
+                BATCH_SIZE, maxBatchesPerRun, ServiceTime::now);
     }
 
     LogRetentionScheduler(
@@ -238,7 +244,8 @@ public class LogRetentionScheduler {
             }
         }
         if (reachedBatchCap) {
-            log.info("[log-retention] {} {}개월 이전 로그 {}건 정리 (회차 상한 {}묶음 도달, 잔여분이 있으면 다음 회차에서 이어 정리)",
+            log.warn("[log-retention] {} {}개월 이전 로그 {}건 정리 (회차 상한 {}묶음 도달, 잔여분이 있으면 다음 회차에서 이어 정리)"
+                            + " — 매 회차 도달하면 nuri.log.retention.max-batches-per-run 을 올린다",
                     target.table(), target.months(), totalDeleted, maxBatchesPerRun);
         } else {
             log.info("[log-retention] {} {}개월 이전 로그 정리 완료 ({}건)",

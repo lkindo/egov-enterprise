@@ -5,6 +5,8 @@ import jakarta.persistence.PersistenceContext;
 import nuri.business.service.addressbook.AddressBookService;
 import nuri.business.service.addressbook.dto.AddressBookDto;
 import nuri.business.service.addressbook.dto.AddressBookUserDto;
+import nuri.business.service.user.UserService;
+import nuri.foundation.constants.Constants;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.security.service.CustomUserDetails;
@@ -41,6 +43,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ActiveProfiles({"test", "tc"})
 class AddressBookSnapshotConcurrencyIntegrationTest {
     @Autowired private AddressBookService service;
+    @Autowired private UserService users;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager entityManager;
@@ -295,6 +298,87 @@ class AddressBookSnapshotConcurrencyIntegrationTest {
         AddressBookDto dto = service.getAddressBook(book);
         dto.setAdbkMan(new ArrayList<>(dto.getAdbkMan()));
         return dto;
+    }
+
+    @Test
+    void deletingTheWriterThroughUserServiceDestroysOnlyTheirAddressBooks() {
+        foreignBook = book(otherEsntl, otherLogin);
+        long foreignContact = contact(foreignBook, "남의 연락처", "f@example.invalid");
+
+        authenticateUserAdministrator();
+        users.deleteUser(ownerLogin);
+
+        assertThat(count("SELECT count(*) FROM tb_user_info WHERE esntl_id=?", ownerEsntl)).isZero();
+        assertThat(count("SELECT count(*) FROM tb_adbk_manage WHERE adbk_sn=?", book)).isZero();
+        assertThat(count("SELECT count(*) FROM tb_adbk_info WHERE adbk_sn=?", book)).isZero();
+        assertThat(count("SELECT count(*) FROM tb_adbk_info WHERE adbk_mbr_sn=?", foreignContact))
+                .as("다른 사용자의 주소록 구성원은 남는다").isOne();
+    }
+
+    @Test
+    void userDeletionWaitsForAnOpenAddressBookEditAndDestroysTheContactsItAdded() throws Exception {
+        AddressBookDto edit = snapshot();
+        edit.getAdbkMan().add(AddressBookUserDto.builder().nm("수정 중 추가").emlAddr("added@example.invalid").build());
+        var applied = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var editPid = new AtomicInteger();
+        String application = "addressbook-user-deletion-" + book;
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var editing = executor.submit(() -> {
+                authenticate(ownerLogin, ownerEsntl, List.of());
+                try {
+                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        editPid.set(VendorTestSql.sessionId(jdbc));
+                        service.updateAddressBook(ownerEsntl, edit);
+                        entityManager.flush();
+                        applied.countDown();
+                        await(release);
+                    });
+                    return "saved";
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            java.util.concurrent.Future<String> deletion;
+            try {
+                boolean ready = applied.await(15, TimeUnit.SECONDS);
+                if (!ready && editing.isDone()) editing.get(1, TimeUnit.SECONDS);
+                assertThat(ready).as("수정이 주소록 행을 잠근 채 구성원을 더함").isTrue();
+                deletion = executor.submit(() -> {
+                    authenticateUserAdministrator();
+                    try {
+                        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                            VendorTestSql.nameSession(jdbc, application);
+                            users.deleteUser(ownerLogin);
+                        });
+                        return "deleted";
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                });
+                // 삭제는 구성원보다 먼저 주소록 행 잠금을 기다린다 — 수정과 같은 순서라 교착이 없다.
+                assertWaitingOnBook(application, editPid.get());
+            } finally {
+                release.countDown();
+            }
+            assertThat(editing.get(20, TimeUnit.SECONDS)).isEqualTo("saved");
+            assertThat(deletion.get(20, TimeUnit.SECONDS)).isEqualTo("deleted");
+        }
+        assertThat(count("SELECT count(*) FROM tb_user_info WHERE esntl_id=?", ownerEsntl)).isZero();
+        assertThat(count("SELECT count(*) FROM tb_adbk_manage WHERE adbk_sn=?", book)).isZero();
+        assertThat(count("SELECT count(*) FROM tb_adbk_info WHERE adbk_sn=?", book))
+                .as("수정이 잠금 안에서 더한 구성원까지 함께 파기").isZero();
+    }
+
+    /** 사용자 삭제 권한을 가진 시드 관리자. 삭제는 잠금 뒤 DB 의 현재 권한을 다시 본다. */
+    private void authenticateUserAdministrator() {
+        String administrator = jdbc.queryForObject("SELECT user_id FROM tb_user_info WHERE esntl_id=?", String.class,
+                Constants.User.SYSTEM_ADMIN_ESNTL_ID);
+        authenticate(administrator, Constants.User.SYSTEM_ADMIN_ESNTL_ID, List.of("USER_DELETE"));
+    }
+
+    private long count(String sql, Object key) {
+        return jdbc.queryForObject(sql, Long.class, key);
     }
 
     private AddressBookUserDto member(AddressBookDto dto, long memberId) {

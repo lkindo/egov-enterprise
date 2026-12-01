@@ -222,7 +222,7 @@ class ScheduleRepositoryOrderTest {
         Schedule fifthSecond = save("검색대상 - 5일 나중", "20261105");
         scheduleRepository.flush();
 
-        var result = scheduleRepository.searchSchedules(null, null, "검색대상", PageRequest.of(0, 10));
+        var result = scheduleRepository.searchSchedules(null, "USER_A", "검색대상", PageRequest.of(0, 10));
 
         assertThat(result.getContent()).extracting(Schedule::getSchdlSn)
                 .containsExactly(fifthFirst.getSchdlSn(), fifthSecond.getSchdlSn(), tenth.getSchdlSn());
