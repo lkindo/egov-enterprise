@@ -10,6 +10,7 @@ import { parseGeneratedOperationRequest } from '@/lib/api/generated-operation';
 import { updateTemplateOperation } from '@/types/generated-operations';
 import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
 import { ToastProvider } from '@/app/components/ui/toast';
+import { surveyKeys } from '@/queries/survey-keys';
 
 const confirmMock = vi.hoisted(() => vi.fn());
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => confirmMock }));
@@ -31,13 +32,12 @@ vi.mock('@/services/foundation/system/SurveyAdminService', () => ({
 
 const mocked = vi.mocked(surveyAdminService);
 
-function renderPanel() {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      mutations: { retry: false },
-      queries: { retry: false },
-    },
-  });
+function renderPanel(queryClient = new QueryClient({
+  defaultOptions: {
+    mutations: { retry: false },
+    queries: { retry: false },
+  },
+})) {
   return render(
     <QueryClientProvider client={queryClient}>
       <ToastProvider><UnsavedChangesProvider><SurveyTemplatesPanel /></UnsavedChangesProvider></ToastProvider>
@@ -322,6 +322,24 @@ describe('SurveyTemplatesPanel validation contract', () => {
     expect(await screen.findByRole('button', { name: '템플릿 수정 저장' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '수정 취소' }));
     await waitFor(() => expect(screen.queryByLabelText('템플릿 유형 코드')).not.toBeInTheDocument());
+  });
+
+  it('템플릿 추가 시 목록과 설문 등록 선택지 캐시(adminTemplatesRoot)를 함께 무효화한다', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+    });
+    queryClient.setQueryData(surveyKeys.adminTemplatesOptions(), { list: [] });
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const user = userEvent.setup();
+    renderPanel(queryClient);
+
+    await user.type(screen.getByLabelText('템플릿 유형 코드'), 'TYPE_NEW');
+    await user.type(screen.getByLabelText('템플릿 설명'), '새 템플릿');
+    await user.click(screen.getByRole('button', { name: /템플릿 추가/ }));
+
+    await waitFor(() => expect(mocked.createTemplate).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: surveyKeys.adminTemplatesRoot }));
+    expect(queryClient.getQueryState(surveyKeys.adminTemplatesOptions())?.isInvalidated).toBe(true);
   });
 
 });

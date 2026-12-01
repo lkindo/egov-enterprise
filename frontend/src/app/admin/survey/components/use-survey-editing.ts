@@ -5,9 +5,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { surveyAdminService } from '@/services/foundation/system/SurveyAdminService';
+import { surveyKeys } from '@/queries/survey-keys';
 import {
   EMPTY_PERIOD,
-  SURVEYS_FOR_QUESTIONS_KEY,
   type SurveyInfoUpdate,
   type SurveyItemUpdate,
   type SurveyQuestionUpdate,
@@ -112,7 +112,7 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions }: {
   const editSurvey = useMutation({
     mutationFn: (payload: { srvySn: number; body: SurveyInfoUpdate }) =>
       surveyAdminService.updateSurvey(payload.srvySn, payload.body),
-    onSuccess: () => { setError(null); finishEdit(); void queryClient.invalidateQueries({ queryKey: SURVEYS_FOR_QUESTIONS_KEY }); },
+    onSuccess: () => { setError(null); finishEdit(); void queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }); },
     onError: (mutationError: unknown) => {
       editPendingRef.current = false;
       const fieldErrors = extractFieldErrors(mutationError);

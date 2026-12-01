@@ -9,6 +9,7 @@ import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
 import { surveyAdminService } from '@/services/foundation/system/SurveyAdminService';
 import { HubEmptyState, HubErrorState } from '@/app/admin/stats/StatsHubParts';
 import type { StatsPanelQuery } from '@/extensions/slots';
+import { surveyKeys } from '@/queries/survey-keys';
 
 /**
  * 통계 셸의 '설문조사 분석' 탭. 설문 기능이 소유한다.
@@ -20,7 +21,7 @@ import type { StatsPanelQuery } from '@/extensions/slots';
  */
 type SurveyList = Awaited<ReturnType<typeof surveyAdminService.getSurveyList>>;
 
-export const SURVEY_STATS_LIST_KEY = ['admin-surveys'] as const;
+export const SURVEY_STATS_LIST_KEY = surveyKeys.adminSurveysStatsTab();
 
 export function loadSurveyStatsList() {
   return surveyAdminService.getSurveyList({});

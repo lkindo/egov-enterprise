@@ -50,6 +50,7 @@ import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { failureMessage } from '@/lib/safe-error-log';
+import { surveyKeys } from '@/queries/survey-keys';
 
 /**
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 페이지 하나만 읽는다.
@@ -102,7 +103,7 @@ export default function OnlinePollAdminClient() {
   const todayYmd = useTodayStorageYmd();
 
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['admin-online-polls', page, keyword, pageSize],
+    queryKey: [...surveyKeys.adminOnlinePollsRoot, page, keyword, pageSize],
     // [결정 21] 온라인 투표만 — 여론조사는 여론조사 관리 화면이 소유한다.
     queryFn: () => pollUserService.getPollList({ searchKeyword: keyword, page, size: pageSize, kind: 'POLL' }),
   });

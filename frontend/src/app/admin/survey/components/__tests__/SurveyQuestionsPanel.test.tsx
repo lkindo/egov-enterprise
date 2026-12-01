@@ -7,6 +7,7 @@ import SurveyQuestionsPanel from '../SurveyQuestionsPanel';
 import { surveyAdminService } from '@/services/foundation/system/SurveyAdminService';
 import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
 import { ToastProvider } from '@/app/components/ui/toast';
+import { surveyKeys } from '@/queries/survey-keys';
 import {
   surveyItemCreateSchema,
   surveyQuestionCreateSchema,
@@ -1269,5 +1270,38 @@ describe('SurveyQuestionsPanel 쓰기 권한 표시', () => {
     for (const name of [...WRITE_BUTTONS.create, ...WRITE_BUTTONS.update, ...WRITE_BUTTONS.remove]) {
       expect(screen.getByRole('button', { name }), String(name)).toBeInTheDocument();
     }
+  });
+});
+
+describe('SurveyQuestionsPanel cache invalidation contract', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocked.getSurveyList.mockResolvedValue(SURVEYS as any);
+    mocked.getTemplateList.mockResolvedValue(TEMPLATES as any);
+    mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM] as any);
+    mocked.createSurvey.mockResolvedValue(undefined as any);
+  });
+
+  it('설문지 등록 시 템플릿 선택지 캐시를 루트 아래에 두고 허브 요약·통계 탭 캐시(adminSurveysRoot)를 함께 무효화한다', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
+    });
+    queryClient.setQueryData(surveyKeys.adminSurveysSummary(), { list: [], total: 1 });
+    queryClient.setQueryData(surveyKeys.adminSurveysStatsTab(), { list: [], total: 1 });
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const user = userEvent.setup();
+    renderPanel(queryClient);
+
+    await screen.findByRole('option', { name: '기본 템플릿' });
+    expect(queryClient.getQueryCache().find({ queryKey: surveyKeys.adminTemplatesOptions(), exact: true })).toBeDefined();
+
+    await user.type(screen.getByLabelText('설문지 제목'), '신규 설문');
+    await user.selectOptions(screen.getByLabelText('템플릿'), '11');
+    await user.click(screen.getByRole('button', { name: '설문지 등록' }));
+
+    await waitFor(() => expect(mocked.createSurvey).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: surveyKeys.adminSurveysRoot }));
+    expect(queryClient.getQueryState(surveyKeys.adminSurveysSummary())?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(surveyKeys.adminSurveysStatsTab())?.isInvalidated).toBe(true);
   });
 });

@@ -11,6 +11,7 @@ import { SurveyStatsPanel } from '../components/SurveyStatsPanel';
 import { surveyParticipationService } from '@/services/foundation/survey/SurveyParticipationService';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import { PagePagination } from '@/components/common/PagePagination';
+import { surveyKeys } from '@/queries/survey-keys';
 
 /** 이름으로 설문지를 고르고, 선택한 식별자는 URL에 남겨 결과 링크를 공유한다. */
 function StatsContent() {
@@ -23,7 +24,7 @@ function StatsContent() {
   const [selectionPage, setSelectionPage] = useState({ search: '', page: 1 });
   const page = selectionPage.search === search ? selectionPage.page : 1;
   const surveys = useQuery({
-    queryKey: ['survey-stats-selection', search, page],
+    queryKey: surveyKeys.statsSelection(search, page),
     queryFn: ({ signal }) => surveyParticipationService.getSurveys({ keyword: search, page, size: 10 }, { signal }),
     throwOnError: false,
   });

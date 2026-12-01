@@ -20,8 +20,7 @@ import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
 import { getPollStatus, POLL_STATUS_LABEL, isPollActive } from '@/lib/poll-status';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
-
-const POLL_LIST_QUERY_KEY = ['polls', 'participate', 'list'] as const;
+import { surveyKeys } from '@/queries/survey-keys';
 
 export default function OnlinePollParticipateClient() {
   const toast = useToast();
@@ -47,7 +46,7 @@ export default function OnlinePollParticipateClient() {
   const todayStr = useTodayStorageYmd();
 
   const pollListQuery = useQuery({
-    queryKey: POLL_LIST_QUERY_KEY,
+    queryKey: surveyKeys.pollParticipateList(),
     queryFn: () => pollUserService.getPollList({ page: 1, size: 100 }),
     retry: false,
   });
@@ -120,7 +119,7 @@ export default function OnlinePollParticipateClient() {
     if (pollSn !== undefined) {
       completedPollsRef.current.add(pollSn);
       setVotedPollSns((current) => (current.includes(pollSn) ? current : [...current, pollSn]));
-      queryClient.setQueryData<{ list?: OnlinePollManageDetailVO[] }>(POLL_LIST_QUERY_KEY, (current) => (
+      queryClient.setQueryData<{ list?: OnlinePollManageDetailVO[] }>(surveyKeys.pollParticipateList(), (current) => (
         current?.list
           ? {
               ...current,
@@ -130,7 +129,7 @@ export default function OnlinePollParticipateClient() {
             }
           : current
       ));
-      void queryClient.invalidateQueries({ queryKey: POLL_LIST_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: surveyKeys.pollParticipateList() });
     }
     setSelectedPoll((current) => (current && current.pollSn === pollSn ? { ...current, hasVoted: true } : current));
   };

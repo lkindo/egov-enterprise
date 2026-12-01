@@ -36,11 +36,11 @@ import {
   FREE_TEXT_ANSWER_SLOT,
   MULTIPLE_CHOICE,
   PERIOD_FIELDS,
-  SURVEYS_FOR_QUESTIONS_KEY,
   type SurveyInfoUpdate,
   type SurveyItemUpdate,
   type SurveyQuestionUpdate,
 } from './survey-questions-model';
+import { surveyKeys } from '@/queries/survey-keys';
 
 /*
  * [2026-10-18] 패널 분해 — 한 함수(약 1,000줄)에 모여 있던 것을 동작 변경 없이 나눴다.
@@ -486,7 +486,7 @@ function SurveyCreateForm({ templateOptions, setError }: {
       setNewSurveyPeriod(EMPTY_PERIOD);
       setError(null);
       surveyValidation.setFormErrors({}, false);
-      void queryClient.invalidateQueries({ queryKey: SURVEYS_FOR_QUESTIONS_KEY });
+      void queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot });
     },
     onError: (mutationError: unknown) => {
       const fieldErrors = extractFieldErrors(mutationError);

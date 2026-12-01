@@ -18,6 +18,7 @@ import {
   surveyTemplateCreateSchema,
   surveyTemplateValidationLabels,
 } from './survey-panel-form-validation';
+import { surveyKeys } from '@/queries/survey-keys';
 
 /**
  * 설문 템플릿 관리 패널 — 허브의 `templates` 탭에서 렌더한다.
@@ -50,14 +51,13 @@ export default function SurveyTemplatesPanel() {
     labels: surveyTemplateValidationLabels,
   });
 
-  const key = ['admin-survey-templates'];
   const { data, isLoading } = useQuery<PageResponse<SurveyTemplate>>({
-    queryKey: key,
+    queryKey: surveyKeys.adminTemplatesList(),
     queryFn: () => surveyAdminService.getTemplateList({ page: 1, size: 50 }),
   });
 
   const templates = data?.list ?? [];
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: key });
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: surveyKeys.adminTemplatesRoot });
   const confirm = useConfirm();
   const onError = (e: unknown) => setError(extractErrorMessage(e, '처리에 실패했습니다.'));
 
