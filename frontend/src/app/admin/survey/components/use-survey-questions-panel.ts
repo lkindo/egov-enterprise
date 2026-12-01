@@ -16,6 +16,7 @@ import {
   surveyQuestionValidationLabels,
 } from './survey-panel-form-validation';
 import { PERIOD_FIELDS, SURVEYS_FOR_QUESTIONS_KEY } from './survey-questions-model';
+import { surveyKeys } from '@/queries/survey-keys';
 
 export function useSurveyQuestionsPanel() {
   const queryClient = useQueryClient();
@@ -50,14 +51,14 @@ export function useSurveyQuestionsPanel() {
     queryFn: () => surveyAdminService.getSurveyList({ page: 1, size: 100 }),
   });
 
-  const surveysKey = SURVEYS_FOR_QUESTIONS_KEY;
+  const surveysKey = surveyKeys.adminSurveysRoot;
   /** 템플릿은 설문지 등록의 필수 입력이다(SurveyInfoDto.srvyTmpltSn @NotNull). */
   const { data: templates } = useQuery({
-    queryKey: ['admin-survey-templates-for-select'],
+    queryKey: surveyKeys.adminTemplatesOptions(),
     queryFn: () => surveyAdminService.getTemplateList({ page: 1, size: 100 }),
   });
 
-  const questionsKey = ['admin-survey-questions', srvySn];
+  const questionsKey = surveyKeys.adminQuestions(srvySn);
   const invalidate = () => queryClient.invalidateQueries({ queryKey: questionsKey });
   // 수정(제목·기간·문항·항목) 상태와 요청 — 한 번에 하나만 고친다(use-survey-editing.ts).
   const editing = useSurveyEditing({ setError, srvySn, invalidateQuestions: () => { void invalidate(); } });

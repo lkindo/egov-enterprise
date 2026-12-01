@@ -1,11 +1,14 @@
 /**
- * 설문의 쿼리 키 — 설문 결과 통계, 설문 응답 상세, 여론조사 관리 목록.
+ * 설문·투표(이용 화면·관리자 허브·통계)의 쿼리 키 팩토리.
  *
- * 통계는 통계 패널(SurveyStatsPanel)이, 응답 상세는 응답 상세 화면(SurveyResponseDetailClient)이 조회하고, 응답 목록의 제출 취소
- * (SurveyResponseClient)가 두 뿌리를 무효화한다. 여론조사 관리 목록은 목록 화면(SurveyManageClient)이 조회하고, 관리 상세의
- * 삭제·저장(SurveyManageDetailClient)이 뿌리를 무효화한다.
- * 세 뿌리는 서로 다른 캐시라 하나의 `all` 아래로 모으지 않는다 — 뿌리 이름을 바꾸면 이미 쓰는 캐시 키가 달라진다.
- * 다른 모듈을 import 하지 않는다(기능을 뺀 생성물의 연쇄 제거에 걸리지 않게).
+ * 조회와 무효화가 같은 뿌리 아래에서 맞물리도록 모든 설문·투표 이름공간(15개 루트)을 한곳에 둔다:
+ * - 참여 목록(`surveys`), 설문 상세(`survey`), 설문 문항(`survey-questions`), 결과 통계(`survey-stats`·`survey-stats-selection`),
+ *   응답 상세·목록(`survey-response-detail`·`survey-responses`)
+ * - 여론조사 관리(`admin-polls`, `poll-detail`, `admin-survey-stats`), 온라인 투표(`admin-online-polls`, `polls/participate`)
+ * - 설문 관리 허브·문항 패널·통계 탭(`admin-surveys`·`admin-survey-questions`: 요약·문항 선택지·통계 탭이 같은 뿌리를 공유),
+ *   템플릿(`admin-survey-templates`: 템플릿 목록과 설문 등록 폼 선택지가 같은 뿌리를 공유)
+ *
+ * 기능을 뺀 생성물에서 연쇄 제거에 걸리지 않게 어떤 프로젝트 모듈도 import 하지 않는다.
  */
 export const surveyKeys = {
   /** 설문 결과 통계 뿌리 — 응답 제출을 취소한 뒤 전체를 무효화한다. */
@@ -29,4 +32,36 @@ export const surveyKeys = {
    * 직접 펼친다(페이지 크기 결속 census 가 화면의 queryKey 배열을 읽는다).
    */
   myResponsesRoot: ['survey-responses'] as const,
+  /** 설문 참여 목록 뿌리 — 응답 제출 뒤 목록('응답함' 표시)을 무효화한다. */
+  listRoot: ['surveys'] as const,
+  list: (page: number, size: number) => [...surveyKeys.listRoot, 'list', { page, size }] as const,
+  /** 설문 문항 목록 뿌리. */
+  questionsRoot: ['survey-questions'] as const,
+  questions: (srvySn: number) => [...surveyKeys.questionsRoot, srvySn] as const,
+  /** 설문 결과 통계 화면의 설문지 선택 목록 뿌리. */
+  statsSelectionRoot: ['survey-stats-selection'] as const,
+  statsSelection: (search: string, page: number) => [...surveyKeys.statsSelectionRoot, search, page] as const,
+  /** 여론조사 관리 상세 뿌리. */
+  pollDetailRoot: ['poll-detail'] as const,
+  pollDetail: (pollSn: number) => [...surveyKeys.pollDetailRoot, pollSn] as const,
+  /** 온라인 투표 관리 목록 뿌리 — 목록 화면이 쪽·검색어·쪽당 건수를 배열로 직접 펼친다(page-size census). */
+  adminOnlinePollsRoot: ['admin-online-polls'] as const,
+  /** 온라인 투표 참여 목록 뿌리. */
+  pollParticipateRoot: ['polls', 'participate'] as const,
+  pollParticipateList: () => [...surveyKeys.pollParticipateRoot, 'list'] as const,
+  /** 관리자 여론조사(만족도) 결과 통계 목록 뿌리. */
+  adminSurveyStatsRoot: ['admin-survey-stats'] as const,
+  adminSurveyStats: (page: number, keyword: string) => [...surveyKeys.adminSurveyStatsRoot, page, keyword] as const,
+  /** 관리자 설문지 목록 뿌리 — 설문 등록·수정·삭제·공개전환·복제 뒤 허브 요약·문항 선택지·통계 탭을 함께 무효화한다. */
+  adminSurveysRoot: ['admin-surveys'] as const,
+  adminSurveysSummary: () => [...surveyKeys.adminSurveysRoot, 'summary'] as const,
+  adminSurveysForQuestions: () => [...surveyKeys.adminSurveysRoot, 'for-questions'] as const,
+  adminSurveysStatsTab: () => [...surveyKeys.adminSurveysRoot, 'stats-tab'] as const,
+  /** 관리자 설문 문항 목록 뿌리. */
+  adminQuestionsRoot: ['admin-survey-questions'] as const,
+  adminQuestions: (srvySn: number | null) => [...surveyKeys.adminQuestionsRoot, srvySn] as const,
+  /** 관리자 설문 템플릿 뿌리 — 템플릿 등록·수정·삭제 뒤 템플릿 목록과 설문 등록 폼 선택지를 함께 무효화한다. */
+  adminTemplatesRoot: ['admin-survey-templates'] as const,
+  adminTemplatesList: () => [...surveyKeys.adminTemplatesRoot, 'list'] as const,
+  adminTemplatesOptions: () => [...surveyKeys.adminTemplatesRoot, 'options'] as const,
 };

@@ -5,6 +5,7 @@ const service = vi.hoisted(() => ({ getSurveys: vi.fn() }));
 vi.mock('@/services/foundation/survey/SurveyParticipationService', () => ({ surveyParticipationService: service }));
 
 import { invalidateAfterSurveyResponse, surveyListOptions, surveyResponseStaleKeys } from '../survey-query-options';
+import { surveyKeys } from '../survey-keys';
 
 /*
  * 설문 참여 목록(SurveyClient)은 이 factory 로 조회한다. 페이지 크기 결속 census 는 화면이 쪽·크기를 factory 인자로 넘기는지만 보고,
@@ -36,5 +37,20 @@ describe('survey query ownership', () => {
     // 목록 키(surveys, list, …)·홈 카드 키(home, surveys-to-answer, 사용자)·내 응답 목록 키(survey-responses, …)를 접두로 덮는다.
     expect(invalidated).toEqual([['survey-stats', 7], ['survey', 7], ['surveys'], ['home', 'surveys-to-answer'], ['survey-responses']]);
     expect(surveyListOptions(1, 10).queryKey.slice(0, 1)).toEqual(surveyResponseStaleKeys(7)[2]);
+  });
+
+  it('허브 요약·문항 선택지·템플릿 목록·선택지 키가 공통 루트 접두를 공유한다', () => {
+    expect(surveyKeys.adminTemplatesList().slice(0, surveyKeys.adminTemplatesRoot.length)).toEqual(surveyKeys.adminTemplatesRoot);
+    expect(surveyKeys.adminTemplatesOptions().slice(0, surveyKeys.adminTemplatesRoot.length)).toEqual(surveyKeys.adminTemplatesRoot);
+    expect(surveyKeys.adminTemplatesList()).not.toEqual(surveyKeys.adminTemplatesOptions());
+
+    expect(surveyKeys.adminSurveysSummary().slice(0, surveyKeys.adminSurveysRoot.length)).toEqual(surveyKeys.adminSurveysRoot);
+    expect(surveyKeys.adminSurveysForQuestions().slice(0, surveyKeys.adminSurveysRoot.length)).toEqual(surveyKeys.adminSurveysRoot);
+    expect(surveyKeys.adminSurveysStatsTab().slice(0, surveyKeys.adminSurveysRoot.length)).toEqual(surveyKeys.adminSurveysRoot);
+    expect(new Set([
+      JSON.stringify(surveyKeys.adminSurveysSummary()),
+      JSON.stringify(surveyKeys.adminSurveysForQuestions()),
+      JSON.stringify(surveyKeys.adminSurveysStatsTab()),
+    ]).size).toBe(3);
   });
 });

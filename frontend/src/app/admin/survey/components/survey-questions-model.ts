@@ -1,4 +1,5 @@
 import type { Survey, SurveyQuestion } from '@/types/business/survey';
+import { surveyKeys } from '@/queries/survey-keys';
 
 /*
  * 문항·항목 관리 패널(SurveyQuestionsPanel)의 타입·상수. 2026-10-18 패널 분해 때 패널 파일 머리에서 옮겼다(동작 변경 없음).
@@ -29,5 +30,5 @@ export const PERIOD_FIELDS = ['srvyBgngYmd', 'srvyEndYmd'] as const;
 export const EMPTY_PERIOD = { srvyBgngYmd: '', srvyEndYmd: '' };
 export type SurveyPeriod = typeof EMPTY_PERIOD;
 
-/** 패널의 설문지 선택기 목록 조회 키. 등록·수정·삭제·공개 전환·복제가 이 키를 무효화한다. */
-export const SURVEYS_FOR_QUESTIONS_KEY = ['admin-surveys-for-questions'];
+/** 패널의 설문지 선택기 목록 조회 키. 등록·수정·삭제·공개 전환·복제는 루트(`surveyKeys.adminSurveysRoot`)를 무효화해 허브 요약과 통계 탭도 함께 갱신한다. */
+export const SURVEYS_FOR_QUESTIONS_KEY = surveyKeys.adminSurveysForQuestions();

@@ -77,7 +77,7 @@ export default function SurveyDetailClient({
     error,
     refetch,
   } = useQuery<SurveyQuestion[]>({
-    queryKey: ['survey-questions', srvySn],
+    queryKey: surveyKeys.questions(srvySn),
     queryFn: () => surveyParticipationService.getQuestions(srvySn),
     initialData: initialQuestions,
   });

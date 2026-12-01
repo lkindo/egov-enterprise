@@ -22,6 +22,7 @@ import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { DEFAULT_SURVEY_TAB, parseSurveyTab, type SurveyTab } from './survey-hub-tabs';
+import { surveyKeys } from '@/queries/survey-keys';
 
 /**
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 탭 하나만 읽는다.
@@ -98,7 +99,7 @@ export function SurveyHubClient() {
     isError: isSurveyError,
     refetch: refetchSurveys,
   } = useQuery({
-    queryKey: ['admin-surveys-all'],
+    queryKey: surveyKeys.adminSurveysSummary(),
     queryFn: () => surveyAdminService.getSurveyList({ page: 1, size: 1 }),
   });
 

@@ -5,7 +5,7 @@ import { surveyKeys } from '@/queries/survey-keys';
 
 export function surveyListOptions(page: number, size: number) {
   return queryOptions({
-    queryKey: ['surveys', 'list', { page, size }],
+    queryKey: surveyKeys.list(page, size),
     queryFn: ({ signal }) => surveyParticipationService.getSurveys({ page, size }, { signal }),
     // 표의 오류 안내와 재시도가 이 조회를 소유한다. 최초 5xx도 목록 안에서 복구한다.
     throwOnError: false,
@@ -20,7 +20,7 @@ export function surveyResponseStaleKeys(srvySn: number) {
   return [
     surveyKeys.stats(srvySn),
     surveyKeys.detail(srvySn),
-    ['surveys'],
+    surveyKeys.listRoot,
     [...homeKeys.all, 'surveys-to-answer'],
     surveyKeys.myResponsesRoot,
   ] as const;

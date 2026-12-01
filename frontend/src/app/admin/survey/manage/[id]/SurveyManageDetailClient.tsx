@@ -63,7 +63,7 @@ export default function SurveyManageDetailClient() {
         isError,
         refetch,
     } = useQuery({
-        queryKey: ['poll-detail', pollSn],
+        queryKey: surveyKeys.pollDetail(pollSn),
         queryFn: () => pollUserService.getPollDetail(pollSn),
         enabled: hasValidPollSn,
     });
@@ -118,7 +118,7 @@ export default function SurveyManageDetailClient() {
         setIsEditing(false);
         await Promise.all([
             queryClient.invalidateQueries({ queryKey: surveyKeys.adminPollsRoot }),
-            queryClient.invalidateQueries({ queryKey: ['poll-detail', pollSn] }),
+            queryClient.invalidateQueries({ queryKey: surveyKeys.pollDetail(pollSn) }),
         ]);
     };
 
