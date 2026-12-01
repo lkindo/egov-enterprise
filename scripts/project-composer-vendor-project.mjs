@@ -146,7 +146,15 @@ export function projectVendorCompose(text, vendorId) {
 /** 운영 오버레이의 DB 자격을 벤더 이미지의 환경 변수로 바꾼다. */
 export function projectVendorComposeProd(text, vendorId) {
   const credentials = VENDOR_SOURCE[vendorId].composeProd.reduce((projected, [pattern, replacement]) => replaceRequired(projected, pattern, replacement, 'compose 운영 자격'), text);
-  return replaceRequired(credentials, /classpath:db\/migration/g, vendorBaselinePaths(vendorId).location, 'compose 운영 Flyway 위치');
+  const flyway = replaceRequired(credentials, /classpath:db\/migration/g, vendorBaselinePaths(vendorId).location, 'compose 운영 Flyway 위치');
+  const managedNotePattern = /^([ \t]*)# {3}⚠ `scripts\/deploy\.sh` 는 기본값\(`DEPLOY_DB_MODE=bundled`\)[\s\S]*?관리형 DB 배포의 백업·복원은 공급자 절차를 따른다\./m;
+  if (managedNotePattern.test(flyway)) {
+    return flyway.replace(
+      managedNotePattern,
+      `$1#   ⚠ 이 ${vendorId} 프로젝트의 \`scripts/deploy.sh\` 는 compose 번들 DB 전용입니다(\`DEPLOY_DB_MODE=managed\` 미지원).`,
+    );
+  }
+  return flyway;
 }
 
 /** case 패턴의 글자 그대로인 주소. 접속 인자의 따옴표·&·? 는 셸 문법이나 패턴이 되므로 큰따옴표로 감싸고, 그런 글자가 없으면 그대로 둔다. */
@@ -157,7 +165,30 @@ export function projectVendorDeploy(text, vendorId) {
   const { composeUrl } = VENDOR_SOURCE[vendorId];
   const required = replaceRequired(text, /^(for v in [^\n]*\bDB_PASSWORD\b)/m, '$1 DB_ADMIN_PASSWORD', '배포 스크립트 필수 변수');
   const guarded = replaceRequired(required, /jdbc:postgresql:\/\/db:5432\/egovdb\|jdbc:postgresql:\/\/db:5432\/egovdb\\\?\*\)/, () => `${casePattern(composeUrl)})`, '배포 스크립트 주소 검사');
-  return replaceRequired(guarded, /jdbc:postgresql:\/\/db:5432\/egovdb/g, () => composeUrl, '배포 스크립트 안내');
+  let projected = replaceRequired(guarded, /jdbc:postgresql:\/\/db:5432\/egovdb/g, () => composeUrl, '배포 스크립트 안내');
+  if (projected.includes('elif [ "$DEPLOY_DB_MODE_EFFECTIVE" = "managed" ]; then')) {
+    projected = replaceRequired(
+      projected,
+      /echo "       외부 관리형 PostgreSQL 을 쓰려면 [^\n]*" >&2/,
+      () => `echo "       이 ${vendorId} 프로젝트의 deploy.sh 는 compose 번들 DB 전용입니다." >&2`,
+      '배포 스크립트 bundled 안내',
+    );
+    projected = replaceRequired(
+      projected,
+      /elif \[ "\$DEPLOY_DB_MODE_EFFECTIVE" = "managed" \]; then\n[\s\S]*?(?=\nelse\n)/,
+      () => `elif [ "$DEPLOY_DB_MODE_EFFECTIVE" = "managed" ]; then\n    echo "ERROR: ${vendorId} 프로젝트의 deploy.sh는 번들 DB 전용입니다(DEPLOY_DB_MODE=managed 는 PostgreSQL 전용)." >&2\n    exit 1`,
+      '배포 스크립트 managed 거부',
+    );
+    if (/managed-db-env-check\.mjs/.test(projected)) {
+      projected = replaceRequired(
+        projected,
+        /\n\nif \[ "\$DEPLOY_DB_MODE_EFFECTIVE" = "managed" \]; then\n[\s\S]*?\nfi(?=\n\n# 2\. 첨부 저장소 첫 전환 안전장치)/,
+        '',
+        '배포 스크립트 managed 런타임 UID 검사 제거',
+      );
+    }
+  }
+  return projected;
 }
 
 /** 이관 모듈을 빌드 입력에서 뺀다. 없는 경로를 COPY 하면 이미지 빌드가 멈춘다. */

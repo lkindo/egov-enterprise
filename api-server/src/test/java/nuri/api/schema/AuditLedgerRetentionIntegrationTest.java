@@ -2,6 +2,8 @@ package nuri.api.schema;
 
 import nuri.business.domain.log.PrivacyLogRepository;
 import nuri.business.domain.log.SensitiveAuditLogRepository;
+import nuri.foundation.core.audit.SensitiveAuditPort;
+import nuri.foundation.core.exception.BusinessException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,6 +15,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -40,6 +44,8 @@ class AuditLedgerRetentionIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PrivacyLogRepository privacyLogs;
     @Autowired private SensitiveAuditLogRepository sensitiveAuditLogs;
+    @Autowired private SensitiveAuditPort sensitiveAudit;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     private String suffix;
 
@@ -59,8 +65,9 @@ class AuditLedgerRetentionIntegrationTest {
 
     @AfterEach
     void removeOwnRows() {
-        AuditLedgerFixtures.delete(jdbc, "DELETE FROM tb_privacy_log WHERE dmnd_id IN (?, ?)", "RX" + suffix, "RC" + suffix);
-        AuditLedgerFixtures.delete(jdbc, "DELETE FROM tb_sys_adt_log WHERE dmnd_idntfr IN (?, ?)", "RX" + suffix, "RC" + suffix);
+        AuditLedgerFixtures.delete(jdbc, "DELETE FROM tb_privacy_log WHERE dmnd_id IN (?, ?, ?)", "RX" + suffix, "RC" + suffix, "OT" + suffix);
+        AuditLedgerFixtures.delete(jdbc, "DELETE FROM tb_sys_adt_log WHERE dmnd_idntfr IN (?, ?, ?, ?, ?)",
+                "RX" + suffix, "RC" + suffix, "DN" + suffix, "RB" + suffix, "OR" + suffix);
     }
 
     @Test
@@ -93,6 +100,49 @@ class AuditLedgerRetentionIntegrationTest {
         assertThatThrownBy(() -> jdbc.update("DELETE FROM tb_privacy_log WHERE dmnd_id = ?", "RC" + suffix))
                 .as("정리 트랜잭션의 삭제 선언이 연결 풀을 타고 다른 요청에 남았다")
                 .isInstanceOf(DataAccessException.class).rootCause().hasMessageContaining(VendorTestSql.appendOnlyRejection());
+    }
+
+    @Test
+    @DisplayName("recordDenied 는 ATTEMPTED·DENIED 두 행을 단일 트랜잭션으로 커밋하고 두 번째 행 실패 시 첫 행도 함께 롤백한다")
+    void recordDeniedCommitsBothRowsAtomicallyAndRollsBackFirstRowWhenSecondFails() {
+        String successId = "DN" + suffix;
+        sensitiveAudit.recordDenied(new SensitiveAuditPort.Context(
+                successId, "UserApiController#getPagedUserList", "ANONYMOUS", null, "127.0.0.1", "사용자 목록", null), 403);
+        assertThat(auditRows(successId)).isEqualTo(2);
+
+        // 두 번째 행(DENIED)만 uk_tb_sys_adt_log_request_stage 충돌을 일으키도록 미리 심는다.
+        String rollbackId = "RB" + suffix;
+        LocalDateTime now = LocalDateTime.now();
+        String conflictingDenied = "INSERT INTO tb_sys_adt_log (log_sn, dmnd_idntfr, prcs_stts_nm, job_nm, adt_cn, adt_dt, frst_rgtr_id, crt_dt)"
+                + " VALUES (nextval('sq_sys_adt_log'), ?, 'DENIED', 'RETENTION_TEST', '{}', ?, 'SYSTEM', ?)";
+        VendorTestSql.insertKey(jdbc, conflictingDenied, "log_sn", rollbackId, now, now);
+
+        assertThatThrownBy(() -> sensitiveAudit.recordDenied(new SensitiveAuditPort.Context(
+                rollbackId, "UserApiController#getPagedUserList", "ANONYMOUS", null, "127.0.0.1", "사용자 목록", null), 403))
+                .isInstanceOf(BusinessException.class);
+
+        Long attemptedRows = jdbc.queryForObject(
+                "SELECT count(*) FROM tb_sys_adt_log WHERE dmnd_idntfr = ? AND prcs_stts_nm = 'ATTEMPTED'",
+                Long.class, rollbackId);
+        assertThat(attemptedRows).as("두 번째 행 실패 시 첫 번째 ATTEMPTED 행도 롤백되어야 한다").isZero();
+        assertThat(auditRows(rollbackId)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("recordDenied 는 REQUIRES_NEW 로 실행되어 호출자의 외부 트랜잭션이 롤백돼도 두 행을 독립 커밋한다")
+    void recordDeniedCommitsIndependentlyWhenOuterTransactionRollsBack() {
+        String outerMarkerId = "OT" + suffix;
+        String outerRollbackAuditId = "OR" + suffix;
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update("INSERT INTO tb_privacy_log (dmnd_id, inq_dt, dmnd_user_id) VALUES (?, ?, 'retention')",
+                    outerMarkerId, LocalDateTime.now());
+            sensitiveAudit.recordDenied(new SensitiveAuditPort.Context(
+                    outerRollbackAuditId, "UserApiController#getPagedUserList", "ANONYMOUS", null, "127.0.0.1", "사용자 목록", null), 403);
+            status.setRollbackOnly();
+        });
+
+        assertThat(privacyRows(outerMarkerId)).as("외부 트랜잭션의 접근 기록은 롤백되어야 한다").isZero();
+        assertThat(auditRows(outerRollbackAuditId)).as("REQUIRES_NEW 로 커밋된 ATTEMPTED·DENIED 두 행은 남아야 한다").isEqualTo(2);
     }
 
     private long privacyRows(String dmndId) {

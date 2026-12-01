@@ -208,8 +208,8 @@ test('online deployment inputs invalidate approvals and text checkout line endin
   write('config/modules/board.json', '{"id":"board"}\n');
   assert.notEqual(online(), previous, 'config/modules/board.json');
   previous = online();
-  for (const file of ['frontend/Dockerfile', 'api-server/Dockerfile', 'docker-compose.prod.yml', 'scripts/deploy.sh',
-    'scripts/release-images.mjs', 'frontend/scripts/validate-api-build-urls.mjs']) {
+  for (const file of ['frontend/Dockerfile', 'api-server/Dockerfile', 'docker-compose.prod.yml', 'docker-compose.managed-db.yml',
+    'scripts/deploy.sh', 'scripts/managed-db-env-check.mjs', 'scripts/release-images.mjs', 'frontend/scripts/validate-api-build-urls.mjs']) {
     write(file, 'fixture original\n');
     assert.notEqual(online(), previous, file);
     previous = online();

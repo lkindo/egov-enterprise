@@ -884,9 +884,10 @@ class WorkflowManifestLinterTest {
                     environment:
                       RATE_LIMIT_REQUESTS_PER_MINUTE:
                       RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE:
+                      RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE:
                       LOGIN_MAX_FAILURES:
                 """;
-        assertThat(zapComposeForwardingViolations(forwarding)).as("세 값을 넘기는 compose 는 통과한다").isEmpty();
+        assertThat(zapComposeForwardingViolations(forwarding)).as("네 값을 넘기는 compose 는 통과한다").isEmpty();
         assertThat(zapComposeForwardingViolations(forwarding.replace("      LOGIN_MAX_FAILURES:\n", "")))
                 .as("잠금 한도를 넘기지 않는 compose 는 red").anyMatch(violation -> violation.contains("LOGIN_MAX_FAILURES"));
         assertThat(zapComposeForwardingViolations(forwarding.replace("      LOGIN_MAX_FAILURES:\n", "      LOGIN_MAX_FAILURES: '0'\n")))
@@ -973,8 +974,11 @@ class WorkflowManifestLinterTest {
     }
 
     /** 주간 ZAP 잡이 정하고 api 컨테이너가 읽어야 하는 값 — 기본 compose 가 넘기지 않으면 잡의 값이 앱에 닿지 않는다. */
-    private static final List<String> ZAP_FORWARDED_API_ENV =
-            List.of("RATE_LIMIT_REQUESTS_PER_MINUTE", "RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE", "LOGIN_MAX_FAILURES");
+    private static final List<String> ZAP_FORWARDED_API_ENV = List.of(
+            "RATE_LIMIT_REQUESTS_PER_MINUTE",
+            "RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE",
+            "RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE",
+            "LOGIN_MAX_FAILURES");
 
     private List<String> zapComposeForwardingViolations(String composeSource) {
         Map<?, ?> api = asMap(asMap(asMap(new Yaml().load(composeSource)).get("services")).get("api"));

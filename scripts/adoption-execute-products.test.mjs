@@ -143,6 +143,51 @@ test('online execution passes the reviewed complete manifest and both matching i
   assert.deepEqual(calls[1].args, ['scripts/deploy.sh', join(root, manifestPath)]);
   assert.equal(calls[1].options.env.API_IMAGE_REF, plan.images.api);
   assert.equal(calls[1].options.env.FRONTEND_IMAGE_REF, plan.images.frontend);
+  assert.equal(calls[1].options.env.DEPLOY_DB_MODE, 'bundled');
+});
+
+test('online execution binds reviewed dbMode and rejects mismatched shell DEPLOY_DB_MODE or unknown dbMode', (t) => {
+  const { root, path, plan, approve, write } = onlineFixture(t);
+  approve({ ...plan, dbMode: 'managed' });
+  const calls = [];
+  const previousDbMode = process.env.DEPLOY_DB_MODE;
+  try {
+    delete process.env.DEPLOY_DB_MODE;
+    const managedResult = executeAdoption({ root, path, environmentId: 'fixture-env', execute: true,
+      run: (command, args, options) => calls.push({ command, args, options }) });
+    assert.equal(managedResult.executed, true);
+    assert.equal(calls[1].options.env.DEPLOY_DB_MODE, 'managed');
+
+    process.env.DEPLOY_DB_MODE = 'bundled';
+    assert.throws(() => executeAdoption({ root, path, environmentId: 'fixture-env', execute: true,
+      run: () => {} }), /does not match reviewed execution dbMode/u);
+
+    approve({ ...plan, dbMode: 'external' });
+    assert.throws(() => executeAdoption({ root, path, environmentId: 'fixture-env', execute: false,
+      run: () => assert.fail('invalid dbMode may not run') }), /dbMode must be bundled or managed/u);
+
+    write('reusable-base-lock.json', JSON.stringify({
+      profile: 'core', layout: 'multi-module', migrationTool: true,
+      composition: { recipe: { database: { vendor: 'mysql' } } },
+      vendorProjection: { vendor: 'mysql', applied: true },
+    }));
+    approve({ ...plan, dbMode: 'managed' });
+    assert.throws(() => executeAdoption({ root, path, environmentId: 'fixture-env', execute: false,
+      run: () => assert.fail('non-postgresql managed dbMode may not run') }), /requires postgresql database vendor/u);
+    approve({ ...plan, dbMode: 'bundled' });
+    assert.equal(executeAdoption({ root, path, environmentId: 'fixture-env', execute: false, run: () => {} }).executed, false);
+
+    write('reusable-base-lock.json', JSON.stringify({
+      profile: 'core', layout: 'multi-module', migrationTool: true,
+      composition: { recipe: { database: { vendor: 'oracle' } } },
+    }));
+    approve({ ...plan, dbMode: 'managed' });
+    assert.throws(() => executeAdoption({ root, path, environmentId: 'fixture-env', execute: false,
+      run: () => assert.fail('composition non-postgresql managed dbMode may not run') }), /requires postgresql database vendor/u);
+  } finally {
+    if (previousDbMode === undefined) delete process.env.DEPLOY_DB_MODE;
+    else process.env.DEPLOY_DB_MODE = previousDbMode;
+  }
 });
 
 test('online manifest omission, tampering and image-pair mismatch fail before verification or deploy', (t) => {

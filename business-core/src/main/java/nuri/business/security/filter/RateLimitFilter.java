@@ -42,9 +42,11 @@ public class RateLimitFilter implements Filter {
      */
     public static final int DEFAULT_REQUESTS_PER_MINUTE = 10000;
     public static final int DEFAULT_LOGIN_REQUESTS_PER_MINUTE = 30;
+    public static final int DEFAULT_DENIED_REQUESTS_PER_MINUTE = 120;
 
     private final int requestsPerMinute;
     private final int loginRequestsPerMinute;
+    private final int deniedRequestsPerMinute;
 
     /**
      * 429 거절 카운터 메트릭 이름 — Prometheus 에서는 {@code security_ratelimit_rejected_total} 이다.
@@ -53,7 +55,7 @@ public class RateLimitFilter implements Filter {
      */
     public static final String REJECTION_METRIC = "security.ratelimit.rejected";
 
-    /** 거절 버킷 태그. 값은 {@code login}·{@code all} 둘뿐이다 — IP·URI 를 태그로 두면 시계열이 무한히 늘어난다. */
+    /** 거절 버킷 태그. 값은 {@code login}·{@code denied}·{@code all} 셋뿐이다 — IP·URI 를 태그로 두면 시계열이 무한히 늘어난다. */
     public static final String REJECTION_BUCKET_TAG = "bucket";
 
     /** 현재 비밀번호를 대입할 수 있는 경로라 로그인과 같은 예산을 쓴다. 토큰 재발급은 정상 세션이 늘 부르므로 넣지 않는다. */
@@ -66,21 +68,34 @@ public class RateLimitFilter implements Filter {
      */
     private final org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider;
 
+    @org.springframework.beans.factory.annotation.Autowired
     public RateLimitFilter(nuri.foundation.security.net.ClientIpResolver clientIpResolver,
             @org.springframework.beans.factory.annotation.Value("${nuri.security.rate-limit.requests-per-minute:"
                     + DEFAULT_REQUESTS_PER_MINUTE + "}") int requestsPerMinute,
             @org.springframework.beans.factory.annotation.Value("${nuri.security.rate-limit.login-requests-per-minute:"
                     + DEFAULT_LOGIN_REQUESTS_PER_MINUTE + "}") int loginRequestsPerMinute,
+            @org.springframework.beans.factory.annotation.Value("${nuri.security.rate-limit.denied-requests-per-minute:"
+                    + DEFAULT_DENIED_REQUESTS_PER_MINUTE + "}") int deniedRequestsPerMinute,
             org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider) {
-        if (requestsPerMinute < 1 || loginRequestsPerMinute < 1) {
+        if (requestsPerMinute < 1 || loginRequestsPerMinute < 1 || deniedRequestsPerMinute < 1) {
             // 0 이하는 "제한 없음" 이 아니라 모든 요청 거부가 된다 — 조용히 전체 장애로 뜨지 않게 기동에서 막는다.
             throw new IllegalStateException("요청 제한 한도는 1 이상이어야 합니다: requests-per-minute="
-                    + requestsPerMinute + ", login-requests-per-minute=" + loginRequestsPerMinute);
+                    + requestsPerMinute + ", login-requests-per-minute=" + loginRequestsPerMinute
+                    + ", denied-requests-per-minute=" + deniedRequestsPerMinute);
         }
         this.clientIpResolver = clientIpResolver;
         this.requestsPerMinute = requestsPerMinute;
         this.loginRequestsPerMinute = loginRequestsPerMinute;
+        this.deniedRequestsPerMinute = deniedRequestsPerMinute;
         this.meterRegistryProvider = meterRegistryProvider;
+    }
+
+    public RateLimitFilter(nuri.foundation.security.net.ClientIpResolver clientIpResolver,
+            int requestsPerMinute,
+            int loginRequestsPerMinute,
+            org.springframework.beans.factory.ObjectProvider<io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider) {
+        this(clientIpResolver, requestsPerMinute, loginRequestsPerMinute,
+                DEFAULT_DENIED_REQUESTS_PER_MINUTE, meterRegistryProvider);
     }
 
     /** 버킷 맵 상한. 초과 시 W-TinyLFU 가 저빈도 키부터 축출한다. */
@@ -107,6 +122,9 @@ public class RateLimitFilter implements Filter {
     /** 로그인 전용 버킷. 전체 버킷과 같은 상한·축출 규칙을 쓴다(키 무한 증가 방어는 동일하게 필요하다). */
     private final Cache<String, Bucket> loginBuckets = newBucketCache();
 
+    /** 401/403 반복 거부 IP 전용 버킷. 인증·인가 실패로 인한 DB 감사 쓰기 증폭을 앞단에서 차단한다. */
+    private final Cache<String, Bucket> deniedBuckets = newBucketCache();
+
     private static Cache<String, Bucket> newBucketCache() {
         return Caffeine.newBuilder()
                 .maximumSize(MAX_BUCKETS)
@@ -127,8 +145,8 @@ public class RateLimitFilter implements Filter {
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
             throws IOException, ServletException {
-        
-        if (!(request instanceof HttpServletRequest httpRequest)) {
+        if (!(request instanceof HttpServletRequest httpRequest)
+                || !(response instanceof HttpServletResponse httpResponse)) {
             chain.doFilter(request, response);
             return;
         }
@@ -151,24 +169,59 @@ public class RateLimitFilter implements Filter {
             chain.doFilter(request, response);
         } else {
             recordRejection(httpRequest, clientIp, deniedBy);
-
-            HttpServletResponse httpResponse = (HttpServletResponse) response;
-            httpResponse.setStatus(429); // Too Many Requests
-            httpResponse.setHeader("X-Rate-Limit-Retry-After-Seconds", "60");
-            httpResponse.setContentType("application/json;charset=UTF-8");
-            httpResponse.getWriter().write("{\"success\":false,\"code\":\"C429\",\"message\":\"Rate limit exceeded. Too many requests from this IP.\"}");
+            writeTooManyRequests(httpResponse);
         }
     }
 
     /**
+     * 401/403 거부가 확정된 시점에 감사 쓰기 직전 호출한다.
+     * IP 별 거부 예산을 원자적으로 1 토큰 확보하면 {@code true}, 이미 소진됐으면
+     * 429 응답·메트릭({@code bucket=denied})·경고 로그를 기록하고 {@code false} 를 반환한다.
+     * 입구 차단이 아닌 거부 확정 지점에서 차감하므로, 같은 NAT IP 의 정상 인가 요청은 막지 않는다.
+     */
+    public boolean tryAcquireDeniedAuditBudget(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String clientIp = getClientIp(request);
+        if (deniedBuckets.get(clientIp, k -> perMinuteBucket(deniedRequestsPerMinute)).tryConsume(1)) {
+            return true;
+        }
+        recordRejection(request, clientIp, "denied");
+        writeTooManyRequests(response);
+        return false;
+    }
+
+    private static void writeTooManyRequests(HttpServletResponse httpResponse) throws IOException {
+        httpResponse.setStatus(429); // Too Many Requests
+        httpResponse.setHeader("X-Rate-Limit-Retry-After-Seconds", "60");
+        httpResponse.setContentType("application/json;charset=UTF-8");
+        httpResponse.getWriter().write("{\"success\":false,\"code\":\"C429\",\"message\":\"Rate limit exceeded. Too many requests from this IP.\"}");
+    }
+
+    /**
      * 컨테이너가 디코딩·정규화한 경로. 원시 URI 로 비교하면 {@code /auth/logi%6e} 나 {@code /auth/login;a=b} 가 로그인 버킷을 비껴가
-     * 공개된 백엔드 포트에서 일반 한도로 비밀번호를 대입할 수 있다.
+     * 공개된 백엔드 포트에서 일반 한도로 비밀번호를 대입할 수 있다. {@code servletPath} 가 비어 있을 때는 경계 일치로 {@code contextPath} 를 뗀다.
      */
     private static String requestPath(HttpServletRequest request) {
         String servletPath = request.getServletPath();
         String pathInfo = request.getPathInfo();
         String path = (servletPath == null ? "" : servletPath) + (pathInfo == null ? "" : pathInfo);
-        return path.isEmpty() ? request.getRequestURI() : path;
+        if (!path.isEmpty()) {
+            return path;
+        }
+        String uri = request.getRequestURI();
+        if (uri == null || uri.isEmpty()) {
+            return "";
+        }
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && !"/".equals(contextPath) && uri.startsWith(contextPath)) {
+            String remainder = uri.substring(contextPath.length());
+            if (remainder.isEmpty()) {
+                return "/";
+            }
+            if (remainder.startsWith("/")) {
+                return remainder;
+            }
+        }
+        return uri;
     }
 
     /**
@@ -219,6 +272,12 @@ public class RateLimitFilter implements Filter {
     long bucketCountForTest() {
         buckets.cleanUp();
         return buckets.estimatedSize();
+    }
+
+    /** 테스트 전용 — 401/403 거부 버킷 맵의 추정 크기를 반환한다. */
+    long deniedBucketCountForTest() {
+        deniedBuckets.cleanUp();
+        return deniedBuckets.estimatedSize();
     }
 
     /**

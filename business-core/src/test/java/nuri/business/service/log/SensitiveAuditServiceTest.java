@@ -75,4 +75,43 @@ class SensitiveAuditServiceTest {
         assertThat(saved.getValue().getPrcsSttsNm()).isEqualTo("COMMITTED");
         assertThat(saved.getValue().getAdtCn()).contains("reference=INC-2026.001").contains("\"targetId\":\"1\"");
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void recordDeniedWritesAttemptedAndDeniedInSingleBatchWithoutProjection() {
+        service.recordDenied(context, 403);
+        ArgumentCaptor<java.util.List<SensitiveAuditLog>> batchCaptor = ArgumentCaptor.forClass(java.util.List.class);
+        verify(repository, times(1)).saveAllAndFlush(batchCaptor.capture());
+        verify(repository, never()).saveAndFlush(any());
+        verifyNoInteractions(events);
+
+        java.util.List<SensitiveAuditLog> rows = batchCaptor.getValue();
+        assertThat(rows).hasSize(2);
+        assertThat(rows).extracting(SensitiveAuditLog::getPrcsSttsNm).containsExactly("ATTEMPTED", "DENIED");
+        assertThat(rows).extracting(SensitiveAuditLog::getDmndIdntfr).containsOnly("request-test");
+        assertThat(rows.get(0).getAdtCn()).doesNotContain("\"httpStatus\":403");
+        assertThat(rows.get(1).getAdtCn()).contains("\"httpStatus\":403");
+    }
+
+    @Test
+    void recordDeniedAllows401RejectsNonDenialAndWrapsPersistenceFailure() {
+        service.recordDenied(context, 401);
+        verify(repository, times(1)).saveAllAndFlush(any());
+
+        reset(repository);
+        assertThatThrownBy(() -> service.recordDenied(context, 200)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.recordDenied(context, 500)).isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(repository);
+
+        when(repository.saveAllAndFlush(any())).thenThrow(new IllegalStateException("db down"));
+        assertThatThrownBy(() -> service.recordDenied(context, 403)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void recordDeniedUsesRequiresNewPropagationForOuterRollbackIndependence() throws NoSuchMethodException {
+        var method = SensitiveAuditService.class.getMethod("recordDenied", SensitiveAuditPort.Context.class, int.class);
+        var tx = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+        assertThat(tx).isNotNull();
+        assertThat(tx.propagation()).isEqualTo(org.springframework.transaction.annotation.Propagation.REQUIRES_NEW);
+    }
 }

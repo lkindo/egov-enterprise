@@ -64,3 +64,4 @@ nuri:
     rate-limit:
       requests-per-minute: ${RATE_LIMIT_REQUESTS_PER_MINUTE:10000}
       login-requests-per-minute: ${RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE:2000}
+      denied-requests-per-minute: ${RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE:2000}

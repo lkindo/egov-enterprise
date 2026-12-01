@@ -128,6 +128,7 @@ class OperationalAuditInterceptorTest {
         ArgumentCaptor<AuditEvent> captor = ArgumentCaptor.forClass(AuditEvent.class);
         verify(publisher).publishEvent(captor.capture());
         assertEquals("/app/api/v1/z", captor.getValue().url());
+        assertEquals("/api/v1/z", captor.getValue().applicationPath());
     }
 
     @Test
@@ -178,6 +179,23 @@ class OperationalAuditInterceptorTest {
         assertEquals(401, event.statusCode());
         assertEquals("ANONYMOUS", event.userId());
         assertTrue(event.isFailure());
+    }
+
+    @Test
+    @DisplayName("publishSecurityFailure - 외부 WAR 컨텍스트 경로 배포에서도 컨텍스트 경로를 제거한 applicationPath를 전달")
+    void publishSecurityFailure_carriesStrippedApplicationPathForExternalWarContextPath() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/app/api/v1/admin/system/users");
+        request.setContextPath("/app");
+        request.setRemoteAddr("127.0.0.1");
+
+        interceptor.publishSecurityFailure(request, 403);
+
+        ArgumentCaptor<AuditEvent> captor = ArgumentCaptor.forClass(AuditEvent.class);
+        verify(publisher).publishEvent(captor.capture());
+        AuditEvent event = captor.getValue();
+        assertEquals("/app/api/v1/admin/system/users", event.url());
+        assertEquals("/api/v1/admin/system/users", event.applicationPath());
+        assertEquals(403, event.statusCode());
     }
 
     @Test

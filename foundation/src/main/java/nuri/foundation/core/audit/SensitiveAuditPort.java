@@ -13,6 +13,9 @@ public interface SensitiveAuditPort {
     void prepared(Context context);
     void completed(Context context, Outcome outcome, int httpStatus);
 
+    /** 보안 필터 거부(401·403)의 시도(ATTEMPTED)와 거부(DENIED) 두 행을 단일 원자 트랜잭션으로 기록한다. */
+    void recordDenied(Context context, int httpStatus);
+
     /** Must join the caller's transaction: audit failure rolls back the sensitive mutation. */
     void recordMutation(String operation, String targetId);
 

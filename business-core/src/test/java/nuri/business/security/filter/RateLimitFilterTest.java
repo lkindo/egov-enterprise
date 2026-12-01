@@ -40,12 +40,18 @@ class RateLimitFilterTest {
     }
 
     private static RateLimitFilter newFilter(int requestsPerMinute, int loginRequestsPerMinute, MeterRegistry registry) {
+        return newFilter(requestsPerMinute, loginRequestsPerMinute, RateLimitFilter.DEFAULT_DENIED_REQUESTS_PER_MINUTE, registry);
+    }
+
+    private static RateLimitFilter newFilter(int requestsPerMinute, int loginRequestsPerMinute,
+            int deniedRequestsPerMinute, MeterRegistry registry) {
         StaticListableBeanFactory beans = new StaticListableBeanFactory();
         if (registry != null) {
             beans.addBean("meterRegistry", registry);
         }
         return new RateLimitFilter(new nuri.foundation.security.net.ClientIpResolver(TRUSTED),
-                requestsPerMinute, loginRequestsPerMinute, beans.getBeanProvider(MeterRegistry.class));
+                requestsPerMinute, loginRequestsPerMinute, deniedRequestsPerMinute,
+                beans.getBeanProvider(MeterRegistry.class));
     }
 
     private double rejected(String bucket) {
@@ -187,6 +193,122 @@ class RateLimitFilterTest {
     void rejectsNonPositiveLimits() {
         assertThrows(IllegalStateException.class, () -> newFilter(0, 20));
         assertThrows(IllegalStateException.class, () -> newFilter(100, 0));
+        assertThrows(IllegalStateException.class, () -> newFilter(100, 20, 0, null));
+    }
+
+    @Test
+    @DisplayName("거부 확정 예산(denied)을 소진하면 tryAcquireDeniedAuditBudget 이 429 로 거부하고 동일 IP 정상 요청은 계속 통과한다")
+    void deniedAuditBudgetExhaustionWrites429AndKeepsLegitimateSameIpTrafficPassing() throws Exception {
+        io.micrometer.prometheusmetrics.PrometheusMeterRegistry prometheus =
+                new io.micrometer.prometheusmetrics.PrometheusMeterRegistry(
+                        io.micrometer.prometheusmetrics.PrometheusConfig.DEFAULT);
+        RateLimitFilter strictDenied = newFilter(100, 30, 3, prometheus);
+        for (int i = 0; i < 3; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/admin/users");
+            req.setRemoteAddr("203.0.113.10");
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    strictDenied.tryAcquireDeniedAuditBudget(req, new MockHttpServletResponse()));
+        }
+
+        MockHttpServletRequest exceededReq = new MockHttpServletRequest("GET", "/api/v1/admin/users");
+        exceededReq.setRemoteAddr("203.0.113.10");
+        MockHttpServletResponse blocked = new MockHttpServletResponse();
+        org.junit.jupiter.api.Assertions.assertFalse(strictDenied.tryAcquireDeniedAuditBudget(exceededReq, blocked));
+        assertEquals(429, blocked.getStatus());
+        assertEquals("application/json;charset=UTF-8", blocked.getContentType());
+        assertEquals("60", blocked.getHeader("X-Rate-Limit-Retry-After-Seconds"));
+        org.junit.jupiter.api.Assertions.assertTrue(blocked.getContentAsString().contains("\"code\":\"C429\""));
+        assertEquals(1, strictDenied.rejectedCountForTest());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                prometheus.scrape().contains("security_ratelimit_rejected_total{bucket=\"denied\"} 1.0"),
+                prometheus.scrape());
+        assertEquals(1L, strictDenied.deniedBucketCountForTest());
+
+        // 같은 NAT IP 의 정상 인가 요청은 거부 예산 소진 뒤에도 doFilter 를 정상 통과한다.
+        FilterChain okChain = (req, res) -> ((jakarta.servlet.http.HttpServletResponse) res).setStatus(200);
+        MockHttpServletRequest legitimate = new MockHttpServletRequest("GET", "/api/v1/boards");
+        legitimate.setRemoteAddr("203.0.113.10");
+        MockHttpServletResponse okRes = new MockHttpServletResponse();
+        strictDenied.doFilter(legitimate, okRes, okChain);
+        assertEquals(200, okRes.getStatus());
+    }
+
+    @Test
+    @DisplayName("동시 401/403 거부 폭주 시 denied 버킷은 설정 상한 이상 감사 쓰기를 허용하지 않는다")
+    void concurrentDeniedRequestsAreBoundedAtomically() throws Exception {
+        int limit = 3;
+        int threads = 20;
+        RateLimitFilter strictDenied = newFilter(100, 30, limit, meterRegistry);
+        var ready = new java.util.concurrent.CountDownLatch(threads);
+        var start = new java.util.concurrent.CountDownLatch(1);
+        var accepted = new java.util.concurrent.atomic.AtomicInteger();
+        var rejected429 = new java.util.concurrent.atomic.AtomicInteger();
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        try {
+            java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/admin/users");
+                    req.setRemoteAddr("203.0.113.99");
+                    MockHttpServletResponse res = new MockHttpServletResponse();
+                    if (strictDenied.tryAcquireDeniedAuditBudget(req, res)) {
+                        accepted.incrementAndGet();
+                    } else {
+                        assertEquals(429, res.getStatus());
+                        rejected429.incrementAndGet();
+                    }
+                    return null;
+                }));
+            }
+            ready.await();
+            start.countDown();
+            for (var future : futures) {
+                future.get();
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(limit, accepted.get());
+        assertEquals(threads - limit, rejected429.get());
+        assertEquals((double) (threads - limit), rejected("denied"));
+    }
+
+    @Test
+    @DisplayName("servletPath 가 비어 있을 때 contextPath 경계를 떼어 로그인·비밀번호 경로를 판정한다")
+    void requestPathStripsExactContextPathOnBoundary() throws Exception {
+        RateLimitFilter tight = newFilter(100, 1, 10, meterRegistry);
+        MockHttpServletRequest prefixed = new MockHttpServletRequest();
+        prefixed.setRemoteAddr("203.0.113.50");
+        prefixed.setContextPath("/app");
+        prefixed.setRequestURI("/app/api/v1/users/me/password");
+        MockHttpServletResponse first = new MockHttpServletResponse();
+        tight.doFilter(prefixed, first, filterChain);
+        assertEquals(200, first.getStatus());
+
+        MockHttpServletResponse second = new MockHttpServletResponse();
+        tight.doFilter(prefixed, second, filterChain);
+        assertEquals(429, second.getStatus());
+        assertEquals(1.0, rejected("login"));
+
+        // /apple 는 /app 의 경계 일치가 아니므로 잘리지 않고 일반 경로(/apple/...)로 처리된다.
+        MockHttpServletRequest collision = new MockHttpServletRequest();
+        collision.setRemoteAddr("203.0.113.51");
+        collision.setContextPath("/app");
+        collision.setRequestURI("/apple/api/v1/users/me/password");
+        tight.doFilter(collision, new MockHttpServletResponse(), filterChain);
+        tight.doFilter(collision, new MockHttpServletResponse(), filterChain);
+        assertEquals(1.0, rejected("login"));
+    }
+
+    @Test
+    @DisplayName("비-HTTP 요청/응답은 필터링 없이 체인으로 통과한다")
+    void nonHttpServletPassesThrough() throws Exception {
+        jakarta.servlet.ServletRequest rawReq = mock(jakarta.servlet.ServletRequest.class);
+        jakarta.servlet.ServletResponse rawRes = mock(jakarta.servlet.ServletResponse.class);
+        filter.doFilter(rawReq, rawRes, filterChain);
+        verify(filterChain).doFilter(rawReq, rawRes);
     }
 
     /**

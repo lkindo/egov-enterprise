@@ -87,6 +87,7 @@ public class OperationalAuditInterceptor implements HandlerInterceptor {
             return;
         }
         String reqURL = request.getRequestURI();
+        String applicationPath = resolveApplicationPath(request);
 
         long durationMs = 0L;
         Object start = request.getAttribute(START_ATTR);
@@ -111,9 +112,42 @@ public class OperationalAuditInterceptor implements HandlerInterceptor {
                 durationMs,
                 occurredAt,
                 serviceName,
-                methodName));
+                methodName,
+                applicationPath));
 
 
+    }
+
+    static String resolveApplicationPath(HttpServletRequest request) {
+        String rawUri = request.getRequestURI();
+        if (rawUri == null) {
+            return null;
+        }
+        String normalizedCtx = normalizeContextPath(request.getContextPath());
+        if (!normalizedCtx.isEmpty() && rawUri.startsWith(normalizedCtx)) {
+            String remainder = rawUri.substring(normalizedCtx.length());
+            if (remainder.isEmpty()) {
+                return "/";
+            }
+            if (remainder.startsWith("/")) {
+                return remainder;
+            }
+        }
+        return rawUri;
+    }
+
+    private static String normalizeContextPath(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String trimmed = raw.trim();
+        while (trimmed.endsWith("/") && trimmed.length() > 1) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        if (trimmed.isEmpty() || "/".equals(trimmed)) {
+            return "";
+        }
+        return trimmed.startsWith("/") ? trimmed : "/" + trimmed;
     }
 
     /** 감사 표기용 loginId. {@code tb_web_log}·{@code tb_sys_log}가 종전부터 쓰던 식별자다. */

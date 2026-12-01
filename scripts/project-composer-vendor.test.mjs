@@ -3504,6 +3504,8 @@ test('the MySQL family stack keeps the app and root credentials apart and every 
     const deploy = projectVendorDeploy(deploySource, vendor);
     assert.ok(deploy.includes(`    "${source.composeUrl}") ;;\n`), `${vendor}: 배포 스크립트가 접속 인자까지 같은 주소만 받는다`);
     assert.match(deploy, /DB_PASSWORD DB_ADMIN_PASSWORD/);
+    assert.doesNotMatch(deploy, /managed-db-env-check\.mjs|docker-compose\.managed-db\.yml/, `${vendor}: 비 PostgreSQL 생성물에는 PostgreSQL 관리형 DB 검사가 남지 않는다`);
+    assert.match(deploy, new RegExp(`${vendor} 프로젝트의 deploy\\.sh는 번들 DB 전용입니다`));
     const environment = projectVendorEnvironment(readFileSync(join(ROOT, '.env.example'), 'utf8').replace(/\r\n/g, '\n'), vendor);
     assert.ok(environment.includes(`\nDB_URL=${source.url}\n`), vendor);
     assert.match(environment, /^# 운영 번들 DB 의 root 비밀번호\./m);
@@ -3556,6 +3558,12 @@ test('the CUBRID stack runs the engine image, keeps the app and dba credentials 
 
   // 운영 오버레이는 앱 자격과 dba 비밀번호를 따로 필수로 받는다.
   const prod = projectVendorComposeProd('    environment:\n      POSTGRES_USER: ${DB_USERNAME:?필요}\n      POSTGRES_PASSWORD: ${DB_PASSWORD:?필요}\n      SPRING_FLYWAY_LOCATIONS: classpath:db/migration\n', 'cubrid');
+  const realMysqlProd = projectVendorComposeProd(readFileSync(join(ROOT, 'docker-compose.prod.yml'), 'utf8').replace(/\r\n/g, '\n'), 'mysql');
+  assert.doesNotMatch(realMysqlProd, /docker-compose\.managed-db\.yml|managed-db-env-check\.mjs/);
+  assert.match(realMysqlProd, /compose 번들 DB 전용입니다/);
+  const vendorRemovedAssets = JSON.parse(readFileSync(join(ROOT, 'config/governance/vendor-removed-assets.json'), 'utf8'));
+  assert.ok(vendorRemovedAssets.assets.includes('docker-compose.managed-db.yml'));
+  assert.ok(vendorRemovedAssets.assets.includes('scripts/managed-db-env-check.mjs'));
   assert.match(prod, /^ {6}APP_DB_USER: \$\{DB_USERNAME/m);
   assert.match(prod, /^ {6}APP_DB_PASSWORD: \$\{DB_PASSWORD/m);
   assert.match(prod, /^ {6}DBA_PASSWORD: \$\{DB_ADMIN_PASSWORD:\?/m, 'dba 비밀번호는 앱 비밀번호와 나눈다');
