@@ -535,7 +535,7 @@ public class UserService extends BaseAbstractService {
          * 종속 데이터를 같은 트랜잭션에서 정리한 뒤 사용자를 일괄 삭제한다 — 사용자 행을 가리키는 FK 가 지연되지 않는 NO ACTION 이라
          * (V2_12) 사용자 DELETE 문보다 먼저 정리하지 않으면 그 삭제문이 실패한다. 인가 매핑·토큰·로그인 정책·부재·사용 로그·부서 업무 담당자는 여기서,
          * 콘텐츠·알림·커뮤니티 멤버십은 {@link UserDeletionEvent} 리스너(business-app)가 같은 트랜잭션에서 처리한다
-         * (콘텐츠는 webmaster 로 재귀속). 재귀속 종착지인 시스템 관리자 계정은 지우지 않는다.
+         * (공개 콘텐츠는 webmaster 로 재귀속하고 개인 주소록은 파기한다). 재귀속 종착지인 시스템 관리자 계정은 지우지 않는다.
          */
         private void cleanupDependentsAndDelete(List<User> users) {
                 if (users.isEmpty()) {

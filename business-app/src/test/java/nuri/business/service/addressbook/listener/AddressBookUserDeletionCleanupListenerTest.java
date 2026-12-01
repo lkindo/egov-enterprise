@@ -2,6 +2,8 @@ package nuri.business.service.addressbook.listener;
 
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 
@@ -12,6 +14,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import nuri.business.domain.addressbook.AddressBook;
 import nuri.business.domain.addressbook.AddressBookRepository;
 import nuri.business.domain.addressbook.AddressBookUserRepository;
 import nuri.business.service.user.event.UserDeletionEvent;
@@ -29,16 +32,29 @@ class AddressBookUserDeletionCleanupListenerTest {
     private AddressBookUserDeletionCleanupListener listener;
 
     @Test
-    void destroysContactsBeforeTheirAddressBooks() {
+    void locksAddressBooksThenDestroysContactsBeforeTheirAddressBooks() {
         List<String> esntlIds = List.of("user-1", "user-2");
+        when(addressBookRepository.lockByWrterIdIn(esntlIds)).thenReturn(List.of(org.mockito.Mockito.mock(AddressBook.class)));
 
         listener.onUserDeletion(new UserDeletionEvent(esntlIds));
 
-        // 구성원 표가 주소록 표를 NO ACTION 으로 참조하므로 구성원이 먼저다.
-        InOrder order = inOrder(addressBookUserRepository, addressBookRepository);
+        // 주소록 행 잠금이 먼저다(수정과 같은 순서). 구성원 표가 주소록 표를 NO ACTION 으로 참조하므로 구성원이 주소록보다 먼저다.
+        InOrder order = inOrder(addressBookRepository, addressBookUserRepository);
+        order.verify(addressBookRepository).lockByWrterIdIn(esntlIds);
         order.verify(addressBookUserRepository).deleteByAddressBookWriterIn(esntlIds);
         order.verify(addressBookRepository).deleteByWrterIdIn(esntlIds);
         order.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void skipsDeletesWhenTheUsersHaveNoAddressBooks() {
+        List<String> esntlIds = List.of("user-1");
+        when(addressBookRepository.lockByWrterIdIn(esntlIds)).thenReturn(List.of());
+
+        listener.onUserDeletion(new UserDeletionEvent(esntlIds));
+
+        verifyNoInteractions(addressBookUserRepository);
+        verifyNoMoreInteractions(addressBookRepository);
     }
 
     @Test

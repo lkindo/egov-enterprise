@@ -33,6 +33,10 @@ public class AddressBookUserDeletionCleanupListener {
             return;
         }
 
+        // 주소록 행을 먼저 잠근다 — 수정과 같은 순서라 교착이 없고, 그사이 수정이 더한 구성원도 아래에서 함께 지운다.
+        if (addressBookRepository.lockByWrterIdIn(esntlIds).isEmpty()) {
+            return;
+        }
         int contacts = addressBookUserRepository.deleteByAddressBookWriterIn(esntlIds);
         int addressBooks = addressBookRepository.deleteByWrterIdIn(esntlIds);
         log.info("사용자 삭제 주소록 정리: 대상 {}명 — 주소록 {}건·구성원 {}건 파기", esntlIds.size(), addressBooks, contacts);
