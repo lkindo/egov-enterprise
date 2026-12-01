@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 import nuri.business.security.authorization.PermissionCodes;
+import nuri.business.security.authorization.ProtectedPermissions;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.auth.dto.AuthorizationDto.*;
 import nuri.foundation.core.persistence.VendorSqlDialect;
@@ -33,10 +34,11 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     /** [2026-11-27] 그룹·권한·배정·이력 표의 조회와 쓰기 SQL(품질 평가 A안 7번에서 옮김, 문장은 그대로). */
     private final AuthorizationAdministrationDao dao;
     private static final Set<String> RESERVED = Set.of("ROLE_ADMIN", "ROLE_SYSTEM", "ROLE_USER", "ROLE_ANONYMOUS");
-    private static final Set<String> PROTECTED_PERMISSIONS = Set.of("AUTHRT_GRANT", "AUTHRT_ASSIGN", "USER_PASSWORD");
+    private static final Set<String> PROTECTED_PERMISSIONS = ProtectedPermissions.CODES;
     // Recovery authority needs the same trusted administration boundary without changing D02 account classification.
-    // [2026-11-24] 감사 원장 열람(ADT_LOG_READ)도 같은 경계다 — 권한 배정만 가진 관리자가 자기에게 감사 열람을 붙여 자기 작업의
+    // 감사 원장 열람(ADT_LOG_READ)도 같은 경계다 — 권한 배정만 가진 관리자가 자기에게 감사 열람을 붙여 자기 작업의
     //   기록을 보는 것을 막는다(원장을 보는 사람과 기록되는 작업을 하는 사람을 나눈다, SensitiveAuditQueryService).
+    //   화면 생성기가 이 Set.of 리터럴을 읽어 권한 작업대의 보호 안내와 대조한다(generate-screen-registry.test.mjs).
     private static final Set<String> SENSITIVE_ADMINISTRATION_PERMISSIONS =
             Set.of("AUTHRT_GRANT", "AUTHRT_ASSIGN", "USER_PASSWORD", "MFA_RECOVER", "ADT_LOG_READ");
     // 그룹 버전의 이력 조건(GROUP_HISTORY)은 그 SQL 과 함께 AuthorizationAdministrationDao 로 옮겼다.

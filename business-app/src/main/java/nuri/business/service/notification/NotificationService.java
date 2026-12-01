@@ -49,11 +49,14 @@ public class NotificationService {
                 .map(notificationMapper::toDto);
     }
 
+    /** 받은 값을 돌려주지 않고 상수를 돌려준다 — 요청 문자열이 조회 조건과 로그로 흘러가지 않게 한다. */
     private static String normalizeReadFilter(String readYn) {
         if (readYn == null || readYn.isBlank()) return null;
-        String value = readYn.trim();
-        if ("Y".equals(value) || "N".equals(value)) return value;
-        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "읽음 조건은 Y 또는 N 이어야 합니다.");
+        return switch (readYn.trim()) {
+            case "Y" -> "Y";
+            case "N" -> "N";
+            default -> throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "읽음 조건은 Y 또는 N 이어야 합니다.");
+        };
     }
 
     public NotificationDto getNotification(Long notiSn, String userId) {

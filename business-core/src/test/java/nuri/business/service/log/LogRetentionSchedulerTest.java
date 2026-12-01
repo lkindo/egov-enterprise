@@ -205,6 +205,11 @@ class LogRetentionSchedulerTest {
                     .anyMatch(msg -> msg.contains("web_log 12개월 이전 로그 30건 정리 (회차 상한 3묶음 도달"))
                     .noneMatch(msg -> msg.contains("web_log 12개월 이전 로그 정리 완료"))
                     .anyMatch(msg -> msg.contains("sys_log 24개월 이전 로그 정리 완료 (2건)"));
+            // 상한 도달은 밀림의 신호라 WARN 이어야 운영 경보가 잡는다.
+            assertThat(appender.list)
+                    .filteredOn(event -> event.getFormattedMessage().contains("회차 상한 3묶음 도달"))
+                    .extracting(ILoggingEvent::getLevel)
+                    .containsExactly(ch.qos.logback.classic.Level.WARN);
         } finally {
             logger.detachAppender(appender);
         }
@@ -361,7 +366,7 @@ class LogRetentionSchedulerTest {
         var defaultScheduler = new LogRetentionScheduler(
                 webLogRepository, sysLogRepository, loginLogRepository, userLogRepository,
                 privacyLogRepository, sensitiveAuditLogRepository, transactionManager,
-                DistributedSchedulerLock.inJvmOnly());
+                DistributedSchedulerLock.inJvmOnly(), LogRetentionScheduler.MAX_BATCHES_PER_RUN);
         var before = ServiceTime.now().minusMonths(24).minusSeconds(5);
         ReflectionTestUtils.setField(defaultScheduler, "sensitiveMonths", 24);
         defaultScheduler.purgeExpiredLogs();
@@ -378,7 +383,8 @@ class LogRetentionSchedulerTest {
                 ArgumentMatchers.<Consumer<DistributedSchedulerLock.LockLease>>any())).thenReturn(false);
         var lockedScheduler = new LogRetentionScheduler(
                 webLogRepository, sysLogRepository, loginLogRepository,
-                userLogRepository, privacyLogRepository, sensitiveAuditLogRepository, transactionManager, lock);
+                userLogRepository, privacyLogRepository, sensitiveAuditLogRepository, transactionManager, lock,
+                LogRetentionScheduler.MAX_BATCHES_PER_RUN);
         ReflectionTestUtils.setField(lockedScheduler, "webMonths", 24);
         ReflectionTestUtils.setField(lockedScheduler, "sysMonths", 24);
         ReflectionTestUtils.setField(lockedScheduler, "loginMonths", 24);

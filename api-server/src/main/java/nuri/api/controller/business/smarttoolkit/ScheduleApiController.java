@@ -7,6 +7,8 @@ import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.schedule.ScheduleService;
 import nuri.business.service.schedule.dto.ScheduleDto;
 import nuri.business.security.util.SecurityUtil;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.data.domain.Page;
@@ -112,8 +114,12 @@ public class ScheduleApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    /** 현재 인증 주체의 loginId(일정 소유/필터/감사 frstRgtrId 저장 축). 미인증 폴백 "anonymous"(기존 동작 보존; 프로덕션은 Security 가 미인증을 선차단). */
+    /**
+     * 현재 인증 주체의 loginId(일정 소유/필터/감사 frstRgtrId 저장 축). 보안 체인이 미인증을 먼저 막지만, 주체가 없으면
+     * 임의 값으로 대신하지 않고 거부한다 — 소유자 조건이 빈 조회·저장으로 새지 않게 한다.
+     */
     private String currentLoginId() {
-        return SecurityUtil.getCurrentLoginId().orElse("anonymous");
+        return SecurityUtil.getCurrentLoginId().orElseThrow(
+                () -> new BusinessException("로그인이 필요합니다.", CommonErrorCode.UNAUTHORIZED));
     }
 }
