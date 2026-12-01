@@ -63,4 +63,22 @@ describe('DeptJobCreateClient server validation ownership', () => {
     expect(mocks.toastError).not.toHaveBeenCalled();
     expect(mocks.push).not.toHaveBeenCalled();
   });
+
+  it('비필드 403/404 업무함 거부 시 서버 사유를 토스트로 안내하고 입력값을 보존하며 이동하지 않는다', async () => {
+    const boxDeniedError = {
+      response: { status: 403, data: { code: 'ACCESS_DENIED', message: '소속 부서의 업무함만 지정할 수 있습니다.' } },
+    };
+    mocks.createDeptJob.mockRejectedValueOnce(boxDeniedError);
+
+    render(<DeptJobCreateClient />);
+    const taskName = screen.getByRole('textbox', { name: /업무명/ });
+    fireEvent.change(taskName, { target: { value: '타 부서 업무함 거부 테스트' } });
+    fireEvent.click(screen.getByRole('button', { name: '업무 등록' }));
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(
+      '소속 부서의 업무함만 지정할 수 있습니다.',
+    ));
+    expect(taskName).toHaveValue('타 부서 업무함 거부 테스트');
+    expect(mocks.push).not.toHaveBeenCalled();
+  });
 });

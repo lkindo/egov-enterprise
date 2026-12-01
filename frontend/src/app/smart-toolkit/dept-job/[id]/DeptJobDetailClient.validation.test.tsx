@@ -123,9 +123,14 @@ describe('DeptJobDetailClient server validation ownership', () => {
     expect(mocks.toastError).not.toHaveBeenCalledWith(expect.any(String));
   });
 
-  it('일반 수정 오류는 mutation 토스트가 안내하고 공용 폼의 편집 값을 유지한다', async () => {
-    const serverError = new Error('업무 수정 권한이 없습니다.');
-    mocks.updateDeptJob.mockRejectedValueOnce(serverError);
+  it('일반 수정 오류(403/404 업무함 거부 포함)는 서버 사유를 토스트로 안내하고 기본 안내 폴백·편집 값 유지를 보장한다', async () => {
+    const boxDeniedError = {
+      response: { status: 403, data: { code: 'ACCESS_DENIED', message: '소속 부서의 업무함만 지정할 수 있습니다.' } },
+    };
+    const transportError = { isAxiosError: true, message: 'Network Error' };
+    mocks.updateDeptJob
+      .mockRejectedValueOnce(boxDeniedError)
+      .mockRejectedValueOnce(transportError);
     render(<DeptJobDetailClient deptTaskSn={7} />);
     fireEvent.click(screen.getByRole('button', { name: /수정/ }));
     const taskName = screen.getByRole('textbox', { name: /업무명/ });
@@ -134,10 +139,16 @@ describe('DeptJobDetailClient server validation ownership', () => {
     fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
 
     await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(
-      '수정에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.',
+      '소속 부서의 업무함만 지정할 수 있습니다.',
     ));
     expect(taskName).toHaveValue('일반 오류 보존 업무');
     expect(screen.getByRole('button', { name: '수정 저장' })).toBeEnabled();
+
+    fireEvent.click(screen.getByRole('button', { name: '수정 저장' }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(
+      '수정에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.',
+    ));
+    expect(taskName).toHaveValue('일반 오류 보존 업무');
   });
 
   it('[2026-10-18] 수정은 시작할 때 읽은 버전을 보내고, 409 면 서버 사유를 보이며 입력을 남기고 상세를 다시 읽는다', async () => {

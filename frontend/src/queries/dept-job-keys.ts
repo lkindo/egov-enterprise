@@ -13,14 +13,12 @@ export const deptJobKeys = {
   /** 업무 목록 한 쪽(검색어·쪽·조회 범위·쪽당 건수). */
   jobs: (searchKeyword: string, page: number, scope: string, pageUnit: number) =>
     [...deptJobKeys.jobsRoot, searchKeyword, page, scope, pageUnit] as const,
-  /** 업무함 뿌리 — 업무함을 바꾼 뒤 관리 목록·선택지·선택 업무함 확인 전체를 무효화한다. */
+  /** 업무함 뿌리 — 업무함을 바꾼 뒤 관리 목록·선택지 전체를 무효화한다. */
   boxesRoot: ['dept-job-boxes'] as const,
-  /** 배정 가능 업무함 선택지 목록 접두 — 단건 확인과 분리해 목록만 다시 읽을 때 쓴다. */
+  /** 배정 가능 업무함 선택지 목록 접두. */
   boxesAssignableRoot: ['dept-job-boxes', 'assignable'] as const,
   /** 업무 등록·수정 폼의 배정 가능 업무함 선택지(검색어·쪽; 서버가 일반 사용자는 본인 부서만 반환). */
   boxesAssignable: (searchWrd = '', page = 1) => [...deptJobKeys.boxesAssignableRoot, searchWrd, page] as const,
-  /** 업무 등록·수정 폼에서 선택한 업무함 단건의 배정 가능 여부 확인. */
-  boxAssignableCheck: (boxSn: number | null) => [...deptJobKeys.boxesRoot, 'assignable-check', boxSn] as const,
   /** 업무함 관리 대화상자의 한 쪽. */
   boxesManage: (page: number) => [...deptJobKeys.boxesRoot, 'manage', page] as const,
 };

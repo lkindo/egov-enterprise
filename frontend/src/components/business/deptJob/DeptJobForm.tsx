@@ -35,30 +35,12 @@ import { useOptionalAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { deptJobKeys } from '@/queries/dept-job-keys';
 import { cn } from '@/lib/utils';
 
 function attachmentFilesKey(files: File[]): string {
     return files.map((file) => `${file.name}:${file.size}:${file.lastModified}`).join('|');
-}
-
-function isBoxAssignabilityRejection(error: unknown): boolean {
-    if (!error || typeof error !== 'object') return false;
-    const candidate = error as { status?: unknown; response?: { status?: unknown } };
-    const status = typeof candidate.response?.status === 'number'
-        ? candidate.response.status
-        : (typeof candidate.status === 'number' ? candidate.status : null);
-    return status === 403 || status === 404;
-}
-
-function isQueryCancelledError(error: unknown): boolean {
-    if (!error || typeof error !== 'object') return false;
-    const candidate = error as { name?: unknown; message?: unknown; code?: unknown };
-    return candidate.name === 'CancelledError'
-        || candidate.name === 'AbortError'
-        || candidate.code === 'ERR_CANCELED'
-        || (error instanceof Error && candidate.message === 'CancelledError' && 'revert' in error && 'silent' in error);
 }
 
 /**
@@ -141,7 +123,6 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
     const user = auth?.user;
     const isDeptJobAdmin = canPermission(user, 'DEPT_JOB_UPDATE_ALL');
     const canReadBoxes = auth === undefined ? true : canPermission(user, 'DEPT_BOX_READ');
-    const queryClient = useQueryClient();
 
     const form = useAppForm<typeof deptJobFormSchema, DeptJobFormFieldValues>(deptJobFormSchema, {
         defaultValues: {
@@ -178,7 +159,6 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
 
     const {
         data: boxData,
-        dataUpdatedAt: boxListDataUpdatedAt,
         isError: isBoxListError,
         isFetching: isBoxListFetching,
         isFetchedAfterMount: isBoxListFetchedAfterMount,
@@ -230,68 +210,15 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
     );
     const showBoxPagination = boxesConfirmed && (totalBoxPages > 1 || boxQuery.page > 1);
 
-    const canDirectVerifyBox = typeof deptJobUserService.getDeptJobBox === 'function';
-    const lastCheckSignalRef = React.useRef<{ boxSn: number; signal?: AbortSignal } | null>(null);
-    const fetchAssignableBox = React.useCallback(async (boxSn: number, signal?: AbortSignal) => {
-        lastCheckSignalRef.current = { boxSn, signal };
-        const box = await deptJobUserService.getDeptJobBox(boxSn, {
-            signal,
-            suppressErrorToast: true,
-            assignableOnly: true,
-        });
-        return box ?? null;
-    }, []);
     const watchedBoxSn = form.watch('deptTaskBoxSn');
     const selectedBoxSn = typeof watchedBoxSn === 'number' ? watchedBoxSn : null;
-    const shouldVerifySelectedBox = canReadBoxes
-        && canDirectVerifyBox
-        && selectedBoxSn != null
-        && selectedBoxSn !== initialData?.deptTaskBoxSn;
-
-    const {
-        data: verifiedSelectedBox,
-        dataUpdatedAt: selectedBoxCheckUpdatedAt,
-        error: selectedBoxCheckError,
-        isError: isSelectedBoxCheckError,
-        isFetching: isSelectedBoxChecking,
-        isFetchedAfterMount: isSelectedBoxCheckFetchedAfterMount,
-        refetch: refetchSelectedBoxCheck,
-    } = useQuery({
-        queryKey: deptJobKeys.boxAssignableCheck(selectedBoxSn),
-        queryFn: ({ signal }) => fetchAssignableBox(selectedBoxSn!, signal),
-        enabled: shouldVerifySelectedBox,
-        staleTime: 0,
-        refetchOnMount: 'always',
-        placeholderData: undefined,
-        retry: false,
-        throwOnError: false,
-    });
-
-    const isSelectedBoxRejected = shouldVerifySelectedBox
-        && Boolean(isSelectedBoxCheckError)
-        && isBoxAssignabilityRejection(selectedBoxCheckError);
-    const isSelectedBoxPending = shouldVerifySelectedBox
-        && Boolean(isSelectedBoxCheckError)
-        && !isSelectedBoxRejected;
-    const verifiedBoxMeta = shouldVerifySelectedBox
-        && !isSelectedBoxCheckError
-        && !isSelectedBoxChecking
-        && isSelectedBoxCheckFetchedAfterMount !== false
-        && verifiedSelectedBox
-        && typeof verifiedSelectedBox.deptTaskBoxSn === 'number'
-        && verifiedSelectedBox.deptTaskBoxSn === selectedBoxSn
-        && (boxListDataUpdatedAt == null
-            || selectedBoxCheckUpdatedAt == null
-            || selectedBoxCheckUpdatedAt >= boxListDataUpdatedAt)
-        ? verifiedSelectedBox
-        : null;
     const matchedSelectedBox = selectedBoxSn != null
         ? boxes.find((box) => box.deptTaskBoxSn === selectedBoxSn) ?? null
         : null;
     const cachedSelectedBox = selectedBoxSn != null && selectedBoxLabelCache?.boxSn === selectedBoxSn
         ? selectedBoxLabelCache.box
         : null;
-    const selectedBoxDisplayMeta = verifiedBoxMeta ?? matchedSelectedBox ?? cachedSelectedBox;
+    const selectedBoxDisplayMeta = matchedSelectedBox ?? cachedSelectedBox;
 
     const formatBoxLabel = (box: DeptJobBxVO) => (
         isDeptJobAdmin && (box.deptNm || box.deptId)
@@ -357,100 +284,6 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
     }, [isDirty, isSavePending, onEditStateChange]);
 
     const handleSubmit = async (values: DeptJobFormFieldValues) => {
-        const needsBoxVerification = canReadBoxes
-            && canDirectVerifyBox
-            && typeof values.deptTaskBoxSn === 'number'
-            && values.deptTaskBoxSn !== initialData?.deptTaskBoxSn;
-        if (needsBoxVerification) {
-            const rejectBox = () => {
-                form.setError('deptTaskBoxSn', {
-                    type: 'manual',
-                    message: '선택한 업무함을 지정할 수 없습니다. 소속 부서의 업무함을 다시 선택하거나 지정 안 함으로 변경하세요.',
-                });
-                void form.focusError('deptTaskBoxSn');
-            };
-            const reportBoxCheckUnavailable = () => {
-                form.setError('deptTaskBoxSn', {
-                    type: 'manual',
-                    message: '선택한 업무함의 권한을 확인하지 못했습니다. 다시 확인 후 제출하세요.',
-                });
-                void form.focusError('deptTaskBoxSn');
-            };
-            if (selectedBoxSn === values.deptTaskBoxSn && isSelectedBoxRejected) {
-                rejectBox();
-                return;
-            }
-            const isSameBoxSelection = () => (
-                (form.getValues('deptTaskBoxSn') ?? undefined) === (values.deptTaskBoxSn ?? undefined)
-            );
-            const shouldAbortBoxCheck = () => {
-                const currentCheck = lastCheckSignalRef.current;
-                return !mountedRef.current
-                    || !isSameBoxSelection()
-                    || (currentCheck?.boxSn === values.deptTaskBoxSn
-                        && Boolean(currentCheck?.signal?.aborted));
-            };
-            if (selectedBoxSn === values.deptTaskBoxSn && typeof refetchSelectedBoxCheck === 'function') {
-                try {
-                    const checkResult = await refetchSelectedBoxCheck({ cancelRefetch: false, throwOnError: true });
-                    if (shouldAbortBoxCheck()) {
-                        return;
-                    }
-                    if (checkResult?.isError) {
-                        if (isBoxAssignabilityRejection(checkResult.error)) {
-                            rejectBox();
-                        } else {
-                            reportBoxCheckUnavailable();
-                        }
-                        return;
-                    }
-                    if (checkResult && checkResult.status !== undefined && checkResult.status !== 'success') {
-                        reportBoxCheckUnavailable();
-                        return;
-                    }
-                    if (checkResult && (!checkResult.data || checkResult.data.deptTaskBoxSn !== values.deptTaskBoxSn)) {
-                        reportBoxCheckUnavailable();
-                        return;
-                    }
-                } catch (checkError) {
-                    if (shouldAbortBoxCheck() || isQueryCancelledError(checkError)) {
-                        return;
-                    }
-                    if (isBoxAssignabilityRejection(checkError)) {
-                        rejectBox();
-                        return;
-                    }
-                    reportBoxCheckUnavailable();
-                    return;
-                }
-            } else if (typeof queryClient?.fetchQuery === 'function') {
-                try {
-                    const fetchedBox = await queryClient.fetchQuery({
-                        queryKey: deptJobKeys.boxAssignableCheck(values.deptTaskBoxSn!),
-                        queryFn: ({ signal }) => fetchAssignableBox(values.deptTaskBoxSn!, signal),
-                        staleTime: 0,
-                        retry: false,
-                    });
-                    if (shouldAbortBoxCheck()) {
-                        return;
-                    }
-                    if (!fetchedBox || fetchedBox.deptTaskBoxSn !== values.deptTaskBoxSn) {
-                        reportBoxCheckUnavailable();
-                        return;
-                    }
-                } catch (checkError) {
-                    if (shouldAbortBoxCheck() || isQueryCancelledError(checkError)) {
-                        return;
-                    }
-                    if (isBoxAssignabilityRejection(checkError)) {
-                        rejectBox();
-                        return;
-                    }
-                    reportBoxCheckUnavailable();
-                    return;
-                }
-            }
-        }
         try {
             let nextAtchFileSn = clearedExisting ? undefined : values.atchFileSn;
             if (canUploadAttachments && pendingFiles.length > 0) {
@@ -460,8 +293,7 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                 } else {
                     try {
                         const uploaded = await fileService.uploadFiles(pendingFiles);
-                        if (!mountedRef.current
-                                || (form.getValues('deptTaskBoxSn') ?? undefined) !== (values.deptTaskBoxSn ?? undefined)) {
+                        if (!mountedRef.current) {
                             return;
                         }
                         setUploadedSnCache({ forSn: existingAtchFileSn, key, atchFileSn: uploaded });
@@ -480,8 +312,7 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                     }
                 }
             }
-            if (!mountedRef.current
-                    || (form.getValues('deptTaskBoxSn') ?? undefined) !== (values.deptTaskBoxSn ?? undefined)) {
+            if (!mountedRef.current) {
                 return;
             }
             const payload: DeptJobFormValues = {
@@ -646,16 +477,11 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                                                 {preservedBoxLabel}
                                             </SelectItem>
                                         )}
-                                        {boxes.map((box) => {
-                                            const resolvedBox = verifiedBoxMeta?.deptTaskBoxSn === box.deptTaskBoxSn
-                                                ? verifiedBoxMeta
-                                                : box;
-                                            return (
-                                                <SelectItem key={box.deptTaskBoxSn} value={String(box.deptTaskBoxSn)} className="font-bold py-3">
-                                                    {formatBoxLabel(resolvedBox)}
-                                                </SelectItem>
-                                            );
-                                        })}
+                                        {boxes.map((box) => (
+                                            <SelectItem key={box.deptTaskBoxSn} value={String(box.deptTaskBoxSn)} className="font-bold py-3">
+                                                {formatBoxLabel(box)}
+                                            </SelectItem>
+                                        ))}
                                     </SelectContent>
                                 </Select>
                                 {isMountRevalidating && (
@@ -705,44 +531,6 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                                             onClick={() => setBoxQuery((prev) => ({ ...prev, page: prev.page + 1 }))}
                                         >
                                             다음
-                                        </Button>
-                                    </div>
-                                )}
-                                {isSelectedBoxRejected && (
-                                    <div role="alert" className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs">
-                                        <span>선택한 업무함을 지정할 수 없습니다. 소속 부서의 업무함을 다시 선택하거나 지정 안 함으로 변경하세요.</span>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={isSavePending}
-                                            onClick={() => {
-                                                setSelectedBoxLabelCache(null);
-                                                form.clearErrors('deptTaskBoxSn');
-                                                form.setValue('deptTaskBoxSn', null, { shouldDirty: true, shouldValidate: true });
-                                                if (typeof queryClient?.invalidateQueries === 'function') {
-                                                    void queryClient.invalidateQueries({ queryKey: deptJobKeys.boxesAssignableRoot });
-                                                }
-                                            }}
-                                        >
-                                            지정 안 함으로 변경
-                                        </Button>
-                                    </div>
-                                )}
-                                {isSelectedBoxPending && (
-                                    <div role="status" className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs">
-                                        <span>선택한 업무함의 권한을 확인하지 못했습니다.</span>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            disabled={isSavePending || isSelectedBoxChecking}
-                                            onClick={() => {
-                                                form.clearErrors('deptTaskBoxSn');
-                                                void refetchSelectedBoxCheck();
-                                            }}
-                                        >
-                                            {isSelectedBoxChecking ? '확인 중…' : '다시 확인'}
                                         </Button>
                                     </div>
                                 )}

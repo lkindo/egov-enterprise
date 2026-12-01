@@ -116,7 +116,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
                 toast.error(failureMessage(error, '다른 사용자가 먼저 수정했습니다. 수정을 닫고 최신 내용을 확인한 뒤 다시 고쳐 주세요.'));
                 void queryClient.invalidateQueries({ queryKey: ['dept-job', deptTaskSn] });
             } else if (!extractFieldErrors(error)) {
-                toast.error('수정에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.');
+                toast.error(failureMessage(error, '수정에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.'));
             }
         },
     });
