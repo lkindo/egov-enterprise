@@ -358,6 +358,9 @@ test('a changed source list after the consent screen opens is stopped before any
     await act('project.save', { code: 'SYNTHETIC', name: '합성 동의 범위', institution: '합성 기관', baselineProfile: '' }); await act('source.save', source);
     browser = await chromium.launch({ headless: true }); const browserContext = await browser.newContext(); const page = await browserContext.newPage();
     await page.goto(`${app.url}/#launch=${app.launchSecret}`); await page.getByRole('button', { name: 'AI 전체 분석', exact: true }).click();
+    // 버튼은 최신 상태를 받아 온 뒤에 동의 화면을 열고 그때 범위를 잡는다. 화면이 열리기 전에 자료를 더하면 새 자료가 처음부터
+    // 동의 범위에 들어가 정상 통과하므로, 화면이 열린 것을 확인한 뒤에 범위를 바꾼다.
+    await page.getByRole('button', { name: '동의하고 전체 AI 처리 시작', exact: true }).waitFor();
     await act('source.save', { ...source, id: 'SRC-NEW', title: '동의 화면에 없던 추가 자료' });
     await page.locator('[name="sensitivityAcknowledged"]').check(); await page.locator('[name="ai-consent"]').check();
     await page.getByRole('button', { name: '동의하고 전체 AI 처리 시작', exact: true }).click();
