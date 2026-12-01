@@ -128,4 +128,41 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
                 .setParameter("targetDe", targetDe)
                 .executeUpdate();
     }
+
+    /**
+     * {@code pk_tb_user_log(ocrn_ymd, dmnd_user_id, mthd_nm, srvc_nm)} 순서를 따라 한 묶음의 상한 경계를 잡아 삭제한다.
+     * ({@code ORDER BY} 와 {@code <}·{@code =} 비교가 같은 컬럼의 결정적 대조를 쓴다는 전제에 선다 — 비결정적 대조 컬럼에는 쓰지 않는다.)
+     */
+    @Override
+    @Transactional
+    public int deleteExpiredBatch(String cutoffYmd, int batchSize) {
+        String validCutoff = LogRetentionBatch.requireCutoffYmd(cutoffYmd);
+        int validBatchSize = LogRetentionBatch.requireBatchSize(batchSize);
+        List<Object[]> keys = entityManager.createQuery(
+                        "SELECT u.ocrnYmd, u.dmndUserId, u.mthdNm, u.srvcNm FROM UserLog u "
+                                + "WHERE u.ocrnYmd < :cutoffYmd "
+                                + "ORDER BY u.ocrnYmd ASC, u.dmndUserId ASC, u.mthdNm ASC, u.srvcNm ASC",
+                        Object[].class)
+                .setParameter("cutoffYmd", validCutoff)
+                .setMaxResults(validBatchSize)
+                .getResultList();
+        if (keys.isEmpty()) {
+            return 0;
+        }
+        Object[] last = keys.getLast();
+        int deleted = entityManager.createQuery(
+                        "DELETE FROM UserLog u WHERE u.ocrnYmd < :cutoffYmd AND ("
+                                + "u.ocrnYmd < :k1 "
+                                + "OR (u.ocrnYmd = :k1 AND u.dmndUserId < :k2) "
+                                + "OR (u.ocrnYmd = :k1 AND u.dmndUserId = :k2 AND u.mthdNm < :k3) "
+                                + "OR (u.ocrnYmd = :k1 AND u.dmndUserId = :k2 AND u.mthdNm = :k3 AND u.srvcNm <= :k4))")
+                .setParameter("cutoffYmd", validCutoff)
+                .setParameter("k1", last[0])
+                .setParameter("k2", last[1])
+                .setParameter("k3", last[2])
+                .setParameter("k4", last[3])
+                .executeUpdate();
+        entityManager.clear();
+        return deleted;
+    }
 }

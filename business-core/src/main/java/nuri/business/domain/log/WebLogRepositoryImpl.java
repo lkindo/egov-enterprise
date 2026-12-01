@@ -78,4 +78,27 @@ public class WebLogRepositoryImpl implements WebLogRepositoryCustom {
                 .setParameter("targetDe", targetDe)
                 .executeUpdate();
     }
+
+    @Override
+    @Transactional
+    public int deleteExpiredBatch(String cutoffYmd, int batchSize) {
+        String validCutoff = LogRetentionBatch.requireCutoffYmd(cutoffYmd);
+        int validBatchSize = LogRetentionBatch.requireBatchSize(batchSize);
+        List<Long> ids = entityManager.createQuery(
+                        "SELECT w.webLogSn FROM WebLog w WHERE w.occrYmd < :cutoffYmd ORDER BY w.occrYmd ASC",
+                        Long.class)
+                .setParameter("cutoffYmd", validCutoff)
+                .setMaxResults(validBatchSize)
+                .getResultList();
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        int deleted = entityManager.createQuery(
+                        "DELETE FROM WebLog w WHERE w.webLogSn IN :ids AND w.occrYmd < :cutoffYmd")
+                .setParameter("ids", ids)
+                .setParameter("cutoffYmd", validCutoff)
+                .executeUpdate();
+        entityManager.clear();
+        return deleted;
+    }
 }

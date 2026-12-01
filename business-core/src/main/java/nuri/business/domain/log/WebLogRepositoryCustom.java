@@ -7,4 +7,6 @@ public interface WebLogRepositoryCustom {
     Page<WebLog> searchWebLogs(String searchWrd, String searchBgnDe, String searchEndDe, Pageable pageable);
 
     void deleteOldLogs(int months);
+
+    int deleteExpiredBatch(String cutoffYmd, int batchSize);
 }

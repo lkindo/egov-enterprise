@@ -102,4 +102,27 @@ public class LoginLogRepositoryImpl implements LoginLogRepositoryCustom {
                 .setParameter("cutoffTs", cutoffTs)
                 .executeUpdate();
     }
+
+    @Override
+    @Transactional
+    public int deleteExpiredBatch(LocalDateTime cutoff, int batchSize) {
+        LocalDateTime validCutoff = LogRetentionBatch.requireCutoff(cutoff);
+        int validBatchSize = LogRetentionBatch.requireBatchSize(batchSize);
+        List<Long> ids = entityManager.createQuery(
+                        "SELECT l.lgnSn FROM LoginLog l WHERE l.crtDt < :cutoff ORDER BY l.crtDt ASC",
+                        Long.class)
+                .setParameter("cutoff", validCutoff)
+                .setMaxResults(validBatchSize)
+                .getResultList();
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        int deleted = entityManager.createQuery(
+                        "DELETE FROM LoginLog l WHERE l.lgnSn IN :ids AND l.crtDt < :cutoff")
+                .setParameter("ids", ids)
+                .setParameter("cutoff", validCutoff)
+                .executeUpdate();
+        entityManager.clear();
+        return deleted;
+    }
 }

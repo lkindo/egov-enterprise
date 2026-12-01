@@ -18,4 +18,6 @@ public interface PrivacyLogRepositoryCustom {
      * @param months 이보다 오래된 행을 지운다. 법정 최저 미만 값은 호출 측(스케줄러)이 걸러낸다.
      */
     void deleteOldLogs(int months);
+
+    int deleteExpiredBatch(java.time.LocalDateTime cutoff, int batchSize);
 }

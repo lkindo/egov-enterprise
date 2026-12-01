@@ -63,6 +63,29 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
                 .executeUpdate();
     }
 
+    @Override
+    @Transactional
+    public int deleteExpiredBatch(String cutoffYmd, int batchSize) {
+        String validCutoff = LogRetentionBatch.requireCutoffYmd(cutoffYmd);
+        int validBatchSize = LogRetentionBatch.requireBatchSize(batchSize);
+        List<Long> ids = entityManager.createQuery(
+                        "SELECT s.sysLogSn FROM SysLog s WHERE s.ocrnYmd < :cutoffYmd ORDER BY s.ocrnYmd ASC",
+                        Long.class)
+                .setParameter("cutoffYmd", validCutoff)
+                .setMaxResults(validBatchSize)
+                .getResultList();
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        int deleted = entityManager.createQuery(
+                        "DELETE FROM SysLog s WHERE s.sysLogSn IN :ids AND s.ocrnYmd < :cutoffYmd")
+                .setParameter("ids", ids)
+                .setParameter("cutoffYmd", validCutoff)
+                .executeUpdate();
+        entityManager.clear();
+        return deleted;
+    }
+
     /**
      * 검색어 술어.
      *

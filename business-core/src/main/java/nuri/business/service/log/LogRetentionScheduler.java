@@ -1,11 +1,14 @@
 package nuri.business.service.log;
 
+import nuri.business.domain.log.LogRetentionBatch;
 import nuri.business.domain.log.LoginLogRepository;
 import nuri.business.domain.log.PrivacyLogRepository;
+import nuri.business.domain.log.SensitiveAuditLogRepository;
 import nuri.business.domain.log.SysLogRepository;
 import nuri.business.domain.log.UserLogRepository;
 import nuri.business.domain.log.WebLogRepository;
 import nuri.foundation.core.persistence.DistributedSchedulerLock;
+import nuri.foundation.core.util.ServiceTime;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -15,9 +18,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.IntUnaryOperator;
+import java.util.function.Supplier;
 
 /**
  * 로그 보존기간 만료 정리 배치.
@@ -44,8 +52,10 @@ public class LogRetentionScheduler {
     static final int LEGAL_MIN_MONTHS = 12;
     /** D13 승인 민감 작업 감사 원장 최소 보존월(2년). */
     static final int SENSITIVE_MIN_MONTHS = 24;
+    static final int BATCH_SIZE = LogRetentionBatch.MAX_BATCH_SIZE;
+    static final int MAX_BATCHES_PER_RUN = 100;
 
-    private record RetentionTarget(String table, int months, int minMonths, Runnable deleter) { }
+    private record RetentionTarget(String table, int months, int minMonths, Supplier<IntUnaryOperator> deleterFactory) { }
 
     private final WebLogRepository webLogRepository;
     private final SysLogRepository sysLogRepository;
@@ -60,9 +70,12 @@ public class LogRetentionScheduler {
      * 있으므로 {@link #purge} 의 하한 가드가 그대로 적용된다 — 짧게 설정해 전량파기하는 경로는 막힌다.
      */
     private final PrivacyLogRepository privacyLogRepository;
-    private final nuri.business.domain.log.SensitiveAuditLogRepository sensitiveAuditLogRepository;
+    private final SensitiveAuditLogRepository sensitiveAuditLogRepository;
     private final TransactionTemplate transactionTemplate;
     private final DistributedSchedulerLock schedulerLock;
+    private final int batchSize;
+    private final int maxBatchesPerRun;
+    private final Supplier<LocalDateTime> nowSupplier;
 
     @Autowired
     public LogRetentionScheduler(
@@ -71,17 +84,44 @@ public class LogRetentionScheduler {
             LoginLogRepository loginLogRepository,
             UserLogRepository userLogRepository,
             PrivacyLogRepository privacyLogRepository,
-            nuri.business.domain.log.SensitiveAuditLogRepository sensitiveAuditLogRepository,
+            SensitiveAuditLogRepository sensitiveAuditLogRepository,
             PlatformTransactionManager transactionManager,
             DistributedSchedulerLock schedulerLock) {
+        this(webLogRepository, sysLogRepository, loginLogRepository, userLogRepository,
+                privacyLogRepository, sensitiveAuditLogRepository, transactionManager, schedulerLock,
+                BATCH_SIZE, MAX_BATCHES_PER_RUN, ServiceTime::now);
+    }
+
+    LogRetentionScheduler(
+            WebLogRepository webLogRepository,
+            SysLogRepository sysLogRepository,
+            LoginLogRepository loginLogRepository,
+            UserLogRepository userLogRepository,
+            PrivacyLogRepository privacyLogRepository,
+            SensitiveAuditLogRepository sensitiveAuditLogRepository,
+            PlatformTransactionManager transactionManager,
+            DistributedSchedulerLock schedulerLock,
+            int batchSize,
+            int maxBatchesPerRun,
+            Supplier<LocalDateTime> nowSupplier) {
+        if (batchSize <= 0 || batchSize > BATCH_SIZE) {
+            throw new IllegalArgumentException("batchSize must be between 1 and " + BATCH_SIZE);
+        }
+        if (maxBatchesPerRun <= 0) {
+            throw new IllegalArgumentException("maxBatchesPerRun must be positive");
+        }
         this.webLogRepository = Objects.requireNonNull(webLogRepository, "webLogRepository");
         this.sysLogRepository = Objects.requireNonNull(sysLogRepository, "sysLogRepository");
         this.loginLogRepository = Objects.requireNonNull(loginLogRepository, "loginLogRepository");
         this.userLogRepository = Objects.requireNonNull(userLogRepository, "userLogRepository");
         this.privacyLogRepository = Objects.requireNonNull(privacyLogRepository, "privacyLogRepository");
         this.sensitiveAuditLogRepository = Objects.requireNonNull(sensitiveAuditLogRepository, "sensitiveAuditLogRepository");
-        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.transactionTemplate = new TransactionTemplate(
+                Objects.requireNonNull(transactionManager, "transactionManager"));
         this.schedulerLock = Objects.requireNonNull(schedulerLock, "schedulerLock");
+        this.batchSize = batchSize;
+        this.maxBatchesPerRun = maxBatchesPerRun;
+        this.nowSupplier = Objects.requireNonNull(nowSupplier, "nowSupplier");
     }
 
     @Value("${nuri.log.retention.sensitive-months:24}")
@@ -101,7 +141,7 @@ public class LogRetentionScheduler {
 
     /**
      * 매일 04:00(Asia/Seoul) 만료 로그 정리. cron 은 {@code nuri.log.retention.cron} 으로 재정의 가능.
-     * 각 저장소의 삭제 트랜잭션은 독립적으로 시도하고, 실패는 모든 대상 처리 뒤 스케줄러에 전달한다.
+     * 각 저장소의 청크({@value #BATCH_SIZE}건)를 독립 트랜잭션으로 커밋하고, 실패는 모든 대상 처리 뒤 스케줄러에 전달한다.
      */
     @Scheduled(cron = "${nuri.log.retention.cron:0 0 4 * * *}", zone = "Asia/Seoul")
     public void purgeExpiredLogs() {
@@ -109,24 +149,43 @@ public class LogRetentionScheduler {
     }
 
     private void doPurgeExpiredLogs(DistributedSchedulerLock.LockLease lease) {
-        log.info("[log-retention] 만료 로그 정리 시작 (web={}m sys={}m login={}m user={}m privacy={}m)",
-                webMonths, sysMonths, loginMonths, userMonths, privacyMonths);
+        LocalDateTime now = nowSupplier.get();
+        LocalDate today = now.toLocalDate();
+        log.info("[log-retention] 만료 로그 정리 시작 (web={}m sys={}m login={}m user={}m privacy={}m sensitive={}m)",
+                webMonths, sysMonths, loginMonths, userMonths, privacyMonths, sensitiveMonths);
         List<RuntimeException> failures = new ArrayList<>();
         List<RetentionTarget> targets = List.of(
-                new RetentionTarget("web_log", webMonths, LEGAL_MIN_MONTHS, () -> webLogRepository.deleteOldLogs(webMonths)),
-                new RetentionTarget("sys_log", sysMonths, LEGAL_MIN_MONTHS, () -> sysLogRepository.deleteOldLogs(sysMonths)),
-                new RetentionTarget("login_log", loginMonths, LEGAL_MIN_MONTHS, () -> loginLogRepository.deleteOldLogs(loginMonths)),
-                new RetentionTarget("user_log", userMonths, LEGAL_MIN_MONTHS, () -> userLogRepository.deleteOldLogs(userMonths)),
-                new RetentionTarget("privacy_log", privacyMonths, LEGAL_MIN_MONTHS, () -> privacyLogRepository.deleteOldLogs(privacyMonths)),
-                new RetentionTarget("sys_adt_log", sensitiveMonths, SENSITIVE_MIN_MONTHS,
-                        () -> sensitiveAuditLogRepository.deleteBefore(java.time.LocalDateTime.now().minusMonths(sensitiveMonths))));
+                new RetentionTarget("web_log", webMonths, LEGAL_MIN_MONTHS, () -> {
+                    String cutoffYmd = today.minusMonths(webMonths).format(DateTimeFormatter.BASIC_ISO_DATE);
+                    return size -> webLogRepository.deleteExpiredBatch(cutoffYmd, size);
+                }),
+                new RetentionTarget("sys_log", sysMonths, LEGAL_MIN_MONTHS, () -> {
+                    String cutoffYmd = today.minusMonths(sysMonths).format(DateTimeFormatter.BASIC_ISO_DATE);
+                    return size -> sysLogRepository.deleteExpiredBatch(cutoffYmd, size);
+                }),
+                new RetentionTarget("login_log", loginMonths, LEGAL_MIN_MONTHS, () -> {
+                    LocalDateTime cutoff = today.minusMonths(loginMonths).atStartOfDay();
+                    return size -> loginLogRepository.deleteExpiredBatch(cutoff, size);
+                }),
+                new RetentionTarget("user_log", userMonths, LEGAL_MIN_MONTHS, () -> {
+                    String cutoffYmd = today.minusMonths(userMonths).format(DateTimeFormatter.BASIC_ISO_DATE);
+                    return size -> userLogRepository.deleteExpiredBatch(cutoffYmd, size);
+                }),
+                new RetentionTarget("privacy_log", privacyMonths, LEGAL_MIN_MONTHS, () -> {
+                    LocalDateTime cutoff = now.minusMonths(privacyMonths);
+                    return size -> privacyLogRepository.deleteExpiredBatch(cutoff, size);
+                }),
+                new RetentionTarget("sys_adt_log", sensitiveMonths, SENSITIVE_MIN_MONTHS, () -> {
+                    LocalDateTime cutoff = now.minusMonths(sensitiveMonths);
+                    return size -> sensitiveAuditLogRepository.deleteExpiredBatch(cutoff, size);
+                }));
         for (RetentionTarget target : targets) {
             if (target.months() < target.minMonths()) {
                 log.warn("[log-retention] {} 보존월={} 이 법정 최저({}) 미만 → 삭제 건너뜀(전량파기 방지)",
                         target.table(), target.months(), target.minMonths());
                 continue;
             }
-            if (!runTableTransaction(lease, failures, target)) {
+            if (!runTableChunks(lease, failures, target)) {
                 log.warn("[log-retention] 분산 잠금 세션 상실 또는 배리어 확보 실패 — 남은 로그 테이블 정리를 중단");
                 break;
             }
@@ -138,24 +197,53 @@ public class LogRetentionScheduler {
         }
     }
 
-    private boolean runTableTransaction(DistributedSchedulerLock.LockLease lease,
+    private boolean runTableChunks(DistributedSchedulerLock.LockLease lease,
             List<RuntimeException> failures, RetentionTarget target) {
+        IntUnaryOperator chunkDeleter;
         try {
-            Boolean proceeded = transactionTemplate.execute(status -> {
-                if (!lease.acquireTransactionBarrier(status)) {
-                    return Boolean.FALSE;
-                }
-                target.deleter().run();
-                return Boolean.TRUE;
-            });
-            if (!Boolean.TRUE.equals(proceeded)) {
-                return false;
-            }
-            log.info("[log-retention] {} {}개월 이전 로그 정리 완료", target.table(), target.months());
-            return true;
+            chunkDeleter = target.deleterFactory().get();
         } catch (RuntimeException failure) {
+            log.warn("[log-retention] {} 기준시각 계산 실패", target.table(), failure);
             failures.add(failure);
             return true;
         }
+        int totalDeleted = 0;
+        boolean reachedBatchCap = false;
+        for (int batch = 0; batch < maxBatchesPerRun; batch++) {
+            Integer deleted;
+            try {
+                deleted = transactionTemplate.execute(status -> {
+                    if (!lease.acquireTransactionBarrier(status)) {
+                        return null;
+                    }
+                    return chunkDeleter.applyAsInt(batchSize);
+                });
+            } catch (RuntimeException failure) {
+                log.warn("[log-retention] {} 청크 정리 실패 (커밋 {}건, batch={})",
+                        target.table(), totalDeleted, batch + 1, failure);
+                failures.add(failure);
+                return true;
+            }
+            if (deleted == null) {
+                log.warn("[log-retention] {} 분산 잠금 세션 상실 또는 배리어 확보 실패 — 정리 중단 (커밋 {}건)",
+                        target.table(), totalDeleted);
+                return false;
+            }
+            totalDeleted += deleted;
+            if (deleted < batchSize) {
+                break;
+            }
+            if (batch == maxBatchesPerRun - 1) {
+                reachedBatchCap = true;
+            }
+        }
+        if (reachedBatchCap) {
+            log.info("[log-retention] {} {}개월 이전 로그 {}건 정리 (회차 상한 {}묶음 도달, 잔여분이 있으면 다음 회차에서 이어 정리)",
+                    target.table(), target.months(), totalDeleted, maxBatchesPerRun);
+        } else {
+            log.info("[log-retention] {} {}개월 이전 로그 정리 완료 ({}건)",
+                    target.table(), target.months(), totalDeleted);
+        }
+        return true;
     }
 }

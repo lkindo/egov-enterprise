@@ -8,6 +8,8 @@ public interface UserLogRepositoryCustom {
 
     void deleteOldLogs(int months);
 
+    int deleteExpiredBatch(String cutoffYmd, int batchSize);
+
     /**
      * 일자별 사용자 활동 카운터를 <b>누적</b>한다(UPSERT). 행이 없으면 만들고, 있으면 델타를 더한다.
      *
