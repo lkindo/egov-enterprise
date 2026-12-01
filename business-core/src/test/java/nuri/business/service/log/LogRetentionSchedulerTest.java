@@ -4,16 +4,20 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import nuri.business.domain.log.LoginLogRepository;
+import nuri.business.domain.log.PrivacyLogRepository;
+import nuri.business.domain.log.SensitiveAuditLogRepository;
 import nuri.business.domain.log.SysLogRepository;
 import nuri.business.domain.log.UserLogRepository;
 import nuri.business.domain.log.WebLogRepository;
 import nuri.foundation.core.persistence.DistributedSchedulerLock;
-import java.util.function.Consumer;
+import nuri.foundation.core.util.ServiceTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
@@ -22,12 +26,18 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
+import java.time.LocalDateTime;
+import java.util.function.Consumer;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -36,21 +46,20 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * LogRetentionScheduler 안전 가드 단위 테스트.
- * 핵심: 보존월이 법정 최저(12) 미만이면 삭제를 건너뛰어 '접속기록 전량파기 사고'를 막는다.
+ * LogRetentionScheduler 안전 가드 및 청크 삭제 단위 테스트.
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("LogRetentionScheduler months 하한 가드")
+@DisplayName("LogRetentionScheduler months 하한 가드 및 청크 삭제")
 class LogRetentionSchedulerTest {
+
+    private static final LocalDateTime FIXED_NOW = LocalDateTime.of(2026, 6, 15, 4, 0, 0);
 
     @Mock private WebLogRepository webLogRepository;
     @Mock private SysLogRepository sysLogRepository;
     @Mock private LoginLogRepository loginLogRepository;
     @Mock private UserLogRepository userLogRepository;
-    /** [2026-09-02] 개인정보 접근 로그가 파기 대상에 편입됐다 — 종전에는 파기 경로 자체가 없었다. */
-    @Mock private nuri.business.domain.log.PrivacyLogRepository privacyLogRepository;
-
-    @Mock private nuri.business.domain.log.SensitiveAuditLogRepository sensitiveAuditLogRepository;
+    @Mock private PrivacyLogRepository privacyLogRepository;
+    @Mock private SensitiveAuditLogRepository sensitiveAuditLogRepository;
     @Mock private PlatformTransactionManager transactionManager;
     private LogRetentionScheduler scheduler;
 
@@ -64,11 +73,14 @@ class LogRetentionSchedulerTest {
                 privacyLogRepository,
                 sensitiveAuditLogRepository,
                 transactionManager,
-                DistributedSchedulerLock.inJvmOnly());
+                DistributedSchedulerLock.inJvmOnly(),
+                LogRetentionScheduler.BATCH_SIZE,
+                LogRetentionScheduler.MAX_BATCHES_PER_RUN,
+                () -> FIXED_NOW);
     }
 
     private void stubTransactions() {
-        when(transactionManager.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
+        when(transactionManager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
     }
 
     private void setMonths(int web, int sys, int login, int user, int privacy) {
@@ -84,11 +96,11 @@ class LogRetentionSchedulerTest {
     void unset_skipsAll() {
         setMonths(0, 0, 0, 0, 0);
         scheduler.purgeExpiredLogs();
-        verify(webLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(sysLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(loginLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(userLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(privacyLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
+        verify(webLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(sysLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(loginLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(userLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(privacyLogRepository, never()).deleteExpiredBatch(any(), anyInt());
     }
 
     @Test
@@ -96,16 +108,15 @@ class LogRetentionSchedulerTest {
     void belowLegalMin_skips() {
         setMonths(-1, 11, 0, 6, 11);
         scheduler.purgeExpiredLogs();
-        verify(webLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(sysLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(loginLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(userLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        // 개인정보 접근 증적은 법정 최저 보존기간이 있다 — 11개월 설정으로 전량파기되면 안 된다.
-        verify(privacyLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
+        verify(webLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(sysLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(loginLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(userLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(privacyLogRepository, never()).deleteExpiredBatch(any(), anyInt());
     }
 
     @Test
-    @DisplayName("법정 최저 이상(12/24) — 해당 월수로 삭제 수행 후 커밋 뒤에 완료 로그를 남긴다")
+    @DisplayName("법정 최저 이상(12/24) — 테이블별 cutoff 와 청크 상한으로 삭제 후 완료 로그를 남긴다")
     void atOrAboveLegalMin_deletes() {
         Logger logger = (Logger) LoggerFactory.getLogger(LogRetentionScheduler.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();
@@ -114,14 +125,86 @@ class LogRetentionSchedulerTest {
         try {
             stubTransactions();
             setMonths(12, 24, 12, 13, 24);
+            ReflectionTestUtils.setField(scheduler, "sensitiveMonths", 24);
             scheduler.purgeExpiredLogs();
-            verify(webLogRepository).deleteOldLogs(12);
-            verify(sysLogRepository).deleteOldLogs(24);
-            verify(loginLogRepository).deleteOldLogs(12);
-            verify(userLogRepository).deleteOldLogs(13);
-            verify(privacyLogRepository).deleteOldLogs(24);
+            verify(webLogRepository).deleteExpiredBatch("20250615", LogRetentionScheduler.BATCH_SIZE);
+            verify(sysLogRepository).deleteExpiredBatch("20240615", LogRetentionScheduler.BATCH_SIZE);
+            verify(loginLogRepository).deleteExpiredBatch(LocalDateTime.of(2025, 6, 15, 0, 0), LogRetentionScheduler.BATCH_SIZE);
+            verify(userLogRepository).deleteExpiredBatch("20250515", LogRetentionScheduler.BATCH_SIZE);
+            verify(privacyLogRepository).deleteExpiredBatch(FIXED_NOW.minusMonths(24), LogRetentionScheduler.BATCH_SIZE);
+            verify(sensitiveAuditLogRepository).deleteExpiredBatch(FIXED_NOW.minusMonths(24), LogRetentionScheduler.BATCH_SIZE);
             assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
                     .anyMatch(msg -> msg.contains("web_log 12개월 이전 로그 정리 완료"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    @Test
+    @DisplayName("한 테이블이 청크 크기만큼 지워지면 작은 묶음이 나올 때까지 독립 트랜잭션으로 이어 지운다")
+    void loopsChunksWithIndependentTransactionsUntilPartialBatch() {
+        stubTransactions();
+        DistributedSchedulerLock lock = mock(DistributedSchedulerLock.class);
+        DistributedSchedulerLock.LockLease lease = mock(DistributedSchedulerLock.LockLease.class);
+        when(lease.acquireTransactionBarrier(any())).thenReturn(true);
+        doAnswer(invocation -> {
+            invocation.<Consumer<DistributedSchedulerLock.LockLease>>getArgument(1).accept(lease);
+            return true;
+        }).when(lock).runExclusive(eq(LogRetentionScheduler.LOCK_NAME),
+                ArgumentMatchers.<Consumer<DistributedSchedulerLock.LockLease>>any());
+
+        var chunked = new LogRetentionScheduler(
+                webLogRepository, sysLogRepository, loginLogRepository, userLogRepository,
+                privacyLogRepository, sensitiveAuditLogRepository, transactionManager, lock,
+                10, 5, () -> FIXED_NOW);
+        ReflectionTestUtils.setField(chunked, "webMonths", 12);
+        ReflectionTestUtils.setField(chunked, "sensitiveMonths", 0);
+        when(webLogRepository.deleteExpiredBatch("20250615", 10)).thenReturn(10, 10, 4);
+
+        Logger logger = (Logger) LoggerFactory.getLogger(LogRetentionScheduler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            chunked.purgeExpiredLogs();
+
+            verify(webLogRepository, times(3)).deleteExpiredBatch("20250615", 10);
+            verify(transactionManager, times(3)).commit(any());
+            verify(lease, times(3)).acquireTransactionBarrier(any());
+            assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .anyMatch(msg -> msg.contains("web_log 12개월 이전 로그 정리 완료 (24건)"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    @Test
+    @DisplayName("회차 상한에 도달하면 해당 테이블 정리를 멈추고 상한 로그를 남긴 뒤 다음 테이블을 처리한다")
+    void stopsAtMaxBatchesPerRunAndProceedsToNextTable() {
+        stubTransactions();
+        var capped = new LogRetentionScheduler(
+                webLogRepository, sysLogRepository, loginLogRepository, userLogRepository,
+                privacyLogRepository, sensitiveAuditLogRepository, transactionManager,
+                DistributedSchedulerLock.inJvmOnly(), 10, 3, () -> FIXED_NOW);
+        ReflectionTestUtils.setField(capped, "webMonths", 12);
+        ReflectionTestUtils.setField(capped, "sysMonths", 24);
+        ReflectionTestUtils.setField(capped, "sensitiveMonths", 0);
+        when(webLogRepository.deleteExpiredBatch("20250615", 10)).thenReturn(10, 10, 10, 10);
+        when(sysLogRepository.deleteExpiredBatch("20240615", 10)).thenReturn(2);
+
+        Logger logger = (Logger) LoggerFactory.getLogger(LogRetentionScheduler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            capped.purgeExpiredLogs();
+
+            verify(webLogRepository, times(3)).deleteExpiredBatch("20250615", 10);
+            verify(sysLogRepository, times(1)).deleteExpiredBatch("20240615", 10);
+            assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .anyMatch(msg -> msg.contains("web_log 12개월 이전 로그 30건 정리 (회차 상한 3묶음 도달"))
+                    .noneMatch(msg -> msg.contains("web_log 12개월 이전 로그 정리 완료"))
+                    .anyMatch(msg -> msg.contains("sys_log 24개월 이전 로그 정리 완료 (2건)"));
         } finally {
             logger.detachAppender(appender);
         }
@@ -152,22 +235,57 @@ class LogRetentionSchedulerTest {
     }
 
     @Test
+    @DisplayName("두 번째 청크에서 실패하면 완료 로그 없이 실패를 기록하고 다음 테이블 정리를 이어간다")
+    void secondChunkFailureContinuesToRemainingTablesWithoutCompletionLog() {
+        stubTransactions();
+        var chunked = new LogRetentionScheduler(
+                webLogRepository, sysLogRepository, loginLogRepository, userLogRepository,
+                privacyLogRepository, sensitiveAuditLogRepository, transactionManager,
+                DistributedSchedulerLock.inJvmOnly(), 10, 5, () -> FIXED_NOW);
+        ReflectionTestUtils.setField(chunked, "webMonths", 12);
+        ReflectionTestUtils.setField(chunked, "sysMonths", 24);
+        ReflectionTestUtils.setField(chunked, "sensitiveMonths", 0);
+        var chunkFailure = new IllegalStateException("second chunk failed");
+        when(webLogRepository.deleteExpiredBatch("20250615", 10))
+                .thenReturn(10)
+                .thenThrow(chunkFailure);
+        when(sysLogRepository.deleteExpiredBatch("20240615", 10)).thenReturn(1);
+
+        Logger logger = (Logger) LoggerFactory.getLogger(LogRetentionScheduler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            Throwable failure = catchThrowable(chunked::purgeExpiredLogs);
+
+            verify(webLogRepository, times(2)).deleteExpiredBatch("20250615", 10);
+            verify(sysLogRepository, times(1)).deleteExpiredBatch("20240615", 10);
+            assertThat(failure).isInstanceOf(IllegalStateException.class);
+            assertThat(failure.getSuppressed()).containsExactly(chunkFailure);
+            assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .noneMatch(msg -> msg.contains("web_log 12개월 이전 로그 정리 완료"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    @Test
     @DisplayName("첫 테이블 정리가 실패해도 나머지 정리를 시도한 뒤 실패를 전달한다")
     void firstFailureDoesNotSkipRemainingRetentionPolicies() {
         stubTransactions();
         setMonths(12, 24, 12, 13, 24);
         ReflectionTestUtils.setField(scheduler, "sensitiveMonths", 24);
         var webFailure = new IllegalStateException("web retention unavailable");
-        doThrow(webFailure).when(webLogRepository).deleteOldLogs(12);
+        doThrow(webFailure).when(webLogRepository).deleteExpiredBatch("20250615", LogRetentionScheduler.BATCH_SIZE);
 
         Throwable failure = catchThrowable(scheduler::purgeExpiredLogs);
 
-        verify(webLogRepository).deleteOldLogs(12);
-        verify(sysLogRepository).deleteOldLogs(24);
-        verify(loginLogRepository).deleteOldLogs(12);
-        verify(userLogRepository).deleteOldLogs(13);
-        verify(privacyLogRepository).deleteOldLogs(24);
-        verify(sensitiveAuditLogRepository).deleteBefore(any());
+        verify(webLogRepository).deleteExpiredBatch("20250615", LogRetentionScheduler.BATCH_SIZE);
+        verify(sysLogRepository).deleteExpiredBatch("20240615", LogRetentionScheduler.BATCH_SIZE);
+        verify(loginLogRepository).deleteExpiredBatch(LocalDateTime.of(2025, 6, 15, 0, 0), LogRetentionScheduler.BATCH_SIZE);
+        verify(userLogRepository).deleteExpiredBatch("20250515", LogRetentionScheduler.BATCH_SIZE);
+        verify(privacyLogRepository).deleteExpiredBatch(FIXED_NOW.minusMonths(24), LogRetentionScheduler.BATCH_SIZE);
+        verify(sensitiveAuditLogRepository).deleteExpiredBatch(FIXED_NOW.minusMonths(24), LogRetentionScheduler.BATCH_SIZE);
         assertThat(failure).isInstanceOf(RuntimeException.class);
         assertThat(failure.getSuppressed()).containsExactly(webFailure);
     }
@@ -181,18 +299,18 @@ class LogRetentionSchedulerTest {
         var webFailure = new IllegalStateException("web retention unavailable");
         var privacyFailure = new IllegalArgumentException("privacy retention unavailable");
         var sensitiveFailure = new IllegalStateException("sensitive retention unavailable");
-        doThrow(webFailure).when(webLogRepository).deleteOldLogs(24);
-        doThrow(privacyFailure).when(privacyLogRepository).deleteOldLogs(24);
-        doThrow(sensitiveFailure).when(sensitiveAuditLogRepository).deleteBefore(any());
+        doThrow(webFailure).when(webLogRepository).deleteExpiredBatch(any(), anyInt());
+        doThrow(privacyFailure).when(privacyLogRepository).deleteExpiredBatch(any(), anyInt());
+        doThrow(sensitiveFailure).when(sensitiveAuditLogRepository).deleteExpiredBatch(any(), anyInt());
 
         Throwable failure = catchThrowable(scheduler::purgeExpiredLogs);
 
-        verify(webLogRepository).deleteOldLogs(24);
-        verify(sysLogRepository).deleteOldLogs(24);
-        verify(loginLogRepository).deleteOldLogs(24);
-        verify(userLogRepository).deleteOldLogs(24);
-        verify(privacyLogRepository).deleteOldLogs(24);
-        verify(sensitiveAuditLogRepository).deleteBefore(any());
+        verify(webLogRepository).deleteExpiredBatch(any(), anyInt());
+        verify(sysLogRepository).deleteExpiredBatch(any(), anyInt());
+        verify(loginLogRepository).deleteExpiredBatch(any(), anyInt());
+        verify(userLogRepository).deleteExpiredBatch(any(), anyInt());
+        verify(privacyLogRepository).deleteExpiredBatch(any(), anyInt());
+        verify(sensitiveAuditLogRepository).deleteExpiredBatch(any(), anyInt());
         assertThat(failure).isInstanceOf(RuntimeException.class);
         assertThat(failure.getSuppressed()).containsExactly(webFailure, privacyFailure, sensitiveFailure);
     }
@@ -204,22 +322,21 @@ class LogRetentionSchedulerTest {
         setMonths(12, 11, 0, -1, 11);
         ReflectionTestUtils.setField(scheduler, "sensitiveMonths", 23);
         var webFailure = new IllegalStateException("web retention unavailable");
-        doThrow(webFailure).when(webLogRepository).deleteOldLogs(12);
+        doThrow(webFailure).when(webLogRepository).deleteExpiredBatch(any(), anyInt());
 
         Throwable failure = catchThrowable(scheduler::purgeExpiredLogs);
 
-        verify(sysLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(loginLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(userLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(privacyLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
-        verify(sensitiveAuditLogRepository, never()).deleteBefore(any());
+        verify(sysLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(loginLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(userLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(privacyLogRepository, never()).deleteExpiredBatch(any(), anyInt());
+        verify(sensitiveAuditLogRepository, never()).deleteExpiredBatch(any(), anyInt());
         assertThat(failure).isInstanceOf(RuntimeException.class);
         assertThat(failure.getSuppressed()).containsExactly(webFailure);
     }
 
     /**
-     * 다른 네 테이블만 파기하고 개인정보 로그만 빠지는 회귀를 막는다. 리스너가 기록을 시작한 뒤라
-     * 이 한 줄이 빠지면 접근 증적이 무한히 쌓인다.
+     * 다른 네 테이블만 파기하고 개인정보 로그만 빠지는 회귀를 막는다.
      */
     @Test
     @DisplayName("개인정보 로그만 미설정이면 그 테이블만 건너뛰고 나머지는 정리한다")
@@ -227,25 +344,30 @@ class LogRetentionSchedulerTest {
         stubTransactions();
         setMonths(24, 24, 24, 24, 0);
         scheduler.purgeExpiredLogs();
-        verify(webLogRepository).deleteOldLogs(24);
-        verify(privacyLogRepository, never()).deleteOldLogs(org.mockito.ArgumentMatchers.anyInt());
+        verify(webLogRepository).deleteExpiredBatch("20240615", LogRetentionScheduler.BATCH_SIZE);
+        verify(privacyLogRepository, never()).deleteExpiredBatch(any(), anyInt());
     }
+
     @Test
     void sensitiveRetentionCannotBeReducedBelow24Months() {
         ReflectionTestUtils.setField(scheduler, "sensitiveMonths", 23);
         scheduler.purgeExpiredLogs();
-        verify(sensitiveAuditLogRepository, never()).deleteBefore(org.mockito.ArgumentMatchers.any());
+        verify(sensitiveAuditLogRepository, never()).deleteExpiredBatch(any(), anyInt());
     }
 
     @Test
     void sensitiveRetentionUses24CalendarMonths() {
         stubTransactions();
-        var before = java.time.LocalDateTime.now().minusMonths(24);
-        ReflectionTestUtils.setField(scheduler, "sensitiveMonths", 24);
-        scheduler.purgeExpiredLogs();
-        var cutoff = org.mockito.ArgumentCaptor.forClass(java.time.LocalDateTime.class);
-        verify(sensitiveAuditLogRepository).deleteBefore(cutoff.capture());
-        org.assertj.core.api.Assertions.assertThat(cutoff.getValue()).isBetween(before, java.time.LocalDateTime.now().minusMonths(24));
+        var defaultScheduler = new LogRetentionScheduler(
+                webLogRepository, sysLogRepository, loginLogRepository, userLogRepository,
+                privacyLogRepository, sensitiveAuditLogRepository, transactionManager,
+                DistributedSchedulerLock.inJvmOnly());
+        var before = ServiceTime.now().minusMonths(24).minusSeconds(5);
+        ReflectionTestUtils.setField(defaultScheduler, "sensitiveMonths", 24);
+        defaultScheduler.purgeExpiredLogs();
+        var cutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(sensitiveAuditLogRepository).deleteExpiredBatch(cutoff.capture(), eq(LogRetentionScheduler.BATCH_SIZE));
+        assertThat(cutoff.getValue()).isBetween(before, ServiceTime.now().minusMonths(24).plusSeconds(5));
     }
 
     @Test
@@ -273,8 +395,8 @@ class LogRetentionSchedulerTest {
     }
 
     @Test
-    @DisplayName("작업 도중 분산 잠금 세션을 잃으면 남은 테이블 정리를 즉시 중단한다")
-    void stopsRemainingTablesWhenLockLeaseLostMidRun() {
+    @DisplayName("두 번째 청크에서 분산 잠금 배리어를 잃으면 첫 청크만 유지하고 남은 테이블 정리를 즉시 중단한다")
+    void stopsRemainingChunksAndTablesWhenLockLeaseLostMidRun() {
         stubTransactions();
         DistributedSchedulerLock lock = mock(DistributedSchedulerLock.class);
         DistributedSchedulerLock.LockLease lease = mock(DistributedSchedulerLock.LockLease.class);
@@ -287,20 +409,55 @@ class LogRetentionSchedulerTest {
 
         var lockedScheduler = new LogRetentionScheduler(
                 webLogRepository, sysLogRepository, loginLogRepository,
-                userLogRepository, privacyLogRepository, sensitiveAuditLogRepository, transactionManager, lock);
+                userLogRepository, privacyLogRepository, sensitiveAuditLogRepository, transactionManager, lock,
+                10, 5, () -> FIXED_NOW);
         ReflectionTestUtils.setField(lockedScheduler, "webMonths", 24);
         ReflectionTestUtils.setField(lockedScheduler, "sysMonths", 24);
         ReflectionTestUtils.setField(lockedScheduler, "loginMonths", 24);
         ReflectionTestUtils.setField(lockedScheduler, "userMonths", 24);
         ReflectionTestUtils.setField(lockedScheduler, "privacyMonths", 24);
         ReflectionTestUtils.setField(lockedScheduler, "sensitiveMonths", 24);
+        when(webLogRepository.deleteExpiredBatch("20240615", 10)).thenReturn(10);
 
-        lockedScheduler.purgeExpiredLogs();
+        Logger logger = (Logger) LoggerFactory.getLogger(LogRetentionScheduler.class);
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            lockedScheduler.purgeExpiredLogs();
 
-        verify(webLogRepository).deleteOldLogs(24);
-        verify(lease, times(2)).acquireTransactionBarrier(any());
-        verify(transactionManager, times(2)).getTransaction(any());
-        verifyNoInteractions(sysLogRepository, loginLogRepository,
-                userLogRepository, privacyLogRepository, sensitiveAuditLogRepository);
+            InOrder order = inOrder(lease, webLogRepository);
+            order.verify(lease).acquireTransactionBarrier(any());
+            order.verify(webLogRepository).deleteExpiredBatch("20240615", 10);
+            order.verify(lease).acquireTransactionBarrier(any());
+            verify(webLogRepository, times(1)).deleteExpiredBatch("20240615", 10);
+            verify(transactionManager, times(2)).getTransaction(any());
+            verify(transactionManager, times(2)).commit(any());
+            verifyNoInteractions(sysLogRepository, loginLogRepository,
+                    userLogRepository, privacyLogRepository, sensitiveAuditLogRepository);
+            assertThat(appender.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .noneMatch(msg -> msg.contains("정리 완료"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+    }
+
+    @Test
+    @DisplayName("잘못된 batchSize 또는 maxBatchesPerRun 으로 생성할 수 없다")
+    void rejectsInvalidChunkConfiguration() {
+        for (int badBatchSize : new int[] {0, -1, LogRetentionScheduler.BATCH_SIZE + 1}) {
+            assertThatThrownBy(() -> new LogRetentionScheduler(
+                    webLogRepository, sysLogRepository, loginLogRepository,
+                    userLogRepository, privacyLogRepository, sensitiveAuditLogRepository, transactionManager,
+                    DistributedSchedulerLock.inJvmOnly(), badBatchSize, 10, () -> FIXED_NOW))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        for (int badMaxBatches : new int[] {0, -1}) {
+            assertThatThrownBy(() -> new LogRetentionScheduler(
+                    webLogRepository, sysLogRepository, loginLogRepository,
+                    userLogRepository, privacyLogRepository, sensitiveAuditLogRepository, transactionManager,
+                    DistributedSchedulerLock.inJvmOnly(), 10, badMaxBatches, () -> FIXED_NOW))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 }

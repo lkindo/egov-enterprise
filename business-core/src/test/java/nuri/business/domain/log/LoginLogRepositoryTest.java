@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Transactional
 @DisplayName("로그인 로그 리포지토리 테스트")
@@ -94,5 +95,42 @@ class LoginLogRepositoryTest extends PersistenceTestSupport {
 
         // then
         assertThat(loginLogRepository.findById(lgnSn)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("로그인 로그 청크 삭제는 만료 시각 이전만 오래된 순으로 묶음 상한만큼 지우고 경계 시각은 보존한다")
+    void deleteExpiredBatchDeletesOldestBeforeCutoffAndPreservesBoundary() {
+        LoginLog first = loginLogRepository.save(LoginLog.builder().userId("u1").build());
+        LoginLog second = loginLogRepository.save(LoginLog.builder().userId("u2").build());
+        LoginLog third = loginLogRepository.save(LoginLog.builder().userId("u3").build());
+        LoginLog exactCutoff = loginLogRepository.save(LoginLog.builder().userId("u4").build());
+        entityManager.flush();
+
+        LocalDateTime cutoff = LocalDateTime.of(2024, 1, 1, 0, 0);
+        entityManager.createNativeQuery("UPDATE TB_LOGIN_LOG SET CRT_DT = :dt WHERE LGN_SN = :id")
+                .setParameter("dt", cutoff.minusDays(3)).setParameter("id", first.getLgnSn()).executeUpdate();
+        entityManager.createNativeQuery("UPDATE TB_LOGIN_LOG SET CRT_DT = :dt WHERE LGN_SN = :id")
+                .setParameter("dt", cutoff.minusDays(2)).setParameter("id", second.getLgnSn()).executeUpdate();
+        entityManager.createNativeQuery("UPDATE TB_LOGIN_LOG SET CRT_DT = :dt WHERE LGN_SN = :id")
+                .setParameter("dt", cutoff.minusSeconds(1)).setParameter("id", third.getLgnSn()).executeUpdate();
+        entityManager.createNativeQuery("UPDATE TB_LOGIN_LOG SET CRT_DT = :dt WHERE LGN_SN = :id")
+                .setParameter("dt", cutoff).setParameter("id", exactCutoff.getLgnSn()).executeUpdate();
+        entityManager.clear();
+
+        assertThat(loginLogRepository.deleteExpiredBatch(cutoff, 2)).isEqualTo(2);
+        assertThat(loginLogRepository.findById(first.getLgnSn())).isEmpty();
+        assertThat(loginLogRepository.findById(second.getLgnSn())).isEmpty();
+        assertThat(loginLogRepository.findById(third.getLgnSn())).isPresent();
+        assertThat(loginLogRepository.findById(exactCutoff.getLgnSn())).isPresent();
+
+        assertThat(loginLogRepository.deleteExpiredBatch(cutoff, 2)).isEqualTo(1);
+        assertThat(loginLogRepository.findById(third.getLgnSn())).isEmpty();
+        assertThat(loginLogRepository.findById(exactCutoff.getLgnSn())).isPresent();
+        assertThat(loginLogRepository.deleteExpiredBatch(cutoff, 2)).isZero();
+
+        assertThatThrownBy(() -> loginLogRepository.deleteExpiredBatch(null, 2))
+                .isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> loginLogRepository.deleteExpiredBatch(cutoff, 0))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Transactional
 @DisplayName("웹 로그 리포지토리 테스트")
@@ -75,5 +76,34 @@ class WebLogRepositoryTest extends PersistenceTestSupport {
 
         // then
         assertThat(webLogRepository.findById(oldLogSn)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("웹 로그 청크 삭제는 오래된 순으로 묶음 상한만큼만 지우고 잘못된 인자를 거부한다")
+    void deleteExpiredBatchDeletesOldestUpToBatchSizeAndPreservesNewerRows() {
+        WebLog oldest = webLogRepository.save(WebLog.builder().occrYmd("20200101").url("/oldest").build());
+        WebLog older = webLogRepository.save(WebLog.builder().occrYmd("20200102").url("/older").build());
+        WebLog middle = webLogRepository.save(WebLog.builder().occrYmd("20200103").url("/middle").build());
+        WebLog boundary = webLogRepository.save(WebLog.builder().occrYmd("20210101").url("/boundary").build());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(webLogRepository.deleteExpiredBatch("20210101", 2)).isEqualTo(2);
+        assertThat(webLogRepository.findById(oldest.getWebLogSn())).isEmpty();
+        assertThat(webLogRepository.findById(older.getWebLogSn())).isEmpty();
+        assertThat(webLogRepository.findById(middle.getWebLogSn())).isPresent();
+        assertThat(webLogRepository.findById(boundary.getWebLogSn())).isPresent();
+
+        assertThat(webLogRepository.deleteExpiredBatch("20210101", 2)).isEqualTo(1);
+        assertThat(webLogRepository.findById(middle.getWebLogSn())).isEmpty();
+        assertThat(webLogRepository.findById(boundary.getWebLogSn())).isPresent();
+        assertThat(webLogRepository.deleteExpiredBatch("20210101", 2)).isZero();
+
+        assertThatThrownBy(() -> webLogRepository.deleteExpiredBatch("2021-01-01", 2))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> webLogRepository.deleteExpiredBatch("20210101", 0))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> webLogRepository.deleteExpiredBatch("20210101", 1_001))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
     }
 }

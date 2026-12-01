@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
 @Transactional
@@ -212,5 +213,58 @@ class UserLogRepositoryTest extends PersistenceTestSupport {
                 .containsExactly(9L, 0L, 2L, 1L);
         assertThat(java.util.Arrays.stream(rows.get(1), 1, 5).map(value -> ((Number) value).longValue()))
                 .containsExactly(120L, 4L, 5L, 7L);
+    }
+
+    @Test
+    @DisplayName("사용자 로그 청크 삭제는 복합 기본키 4단계 순서로 묶음 상한만큼 지우고 경계 이후 행은 보존한다")
+    void deleteExpiredBatchRespectsFourColumnCompositeKeyBoundaries() {
+        entityManager.persist(User.builder().userId("ua").userNm("UserA").pswd("password").esntlId("ESNTL_A").build());
+        entityManager.persist(User.builder().userId("ub").userNm("UserB").pswd("password").esntlId("ESNTL_B").build());
+        UserLog r1 = userLogRepository.save(UserLog.builder()
+                .ocrnYmd("20200101").dmndUserId("ESNTL_B").mthdNm("mB").srvcNm("sB").crtCnt(1).build());
+        UserLog r2 = userLogRepository.save(UserLog.builder()
+                .ocrnYmd("20200102").dmndUserId("ESNTL_A").mthdNm("mB").srvcNm("sB").crtCnt(1).build());
+        UserLog r3 = userLogRepository.save(UserLog.builder()
+                .ocrnYmd("20200102").dmndUserId("ESNTL_B").mthdNm("mA").srvcNm("sB").crtCnt(1).build());
+        UserLog r4 = userLogRepository.save(UserLog.builder()
+                .ocrnYmd("20200102").dmndUserId("ESNTL_B").mthdNm("mB").srvcNm("sA").crtCnt(1).build());
+        UserLog r5 = userLogRepository.save(UserLog.builder()
+                .ocrnYmd("20200102").dmndUserId("ESNTL_B").mthdNm("mB").srvcNm("sB").crtCnt(1).build());
+        UserLog r6 = userLogRepository.save(UserLog.builder()
+                .ocrnYmd("20200103").dmndUserId("ESNTL_A").mthdNm("mA").srvcNm("sA").crtCnt(1).build());
+        UserLog retained = userLogRepository.save(UserLog.builder()
+                .ocrnYmd("20260101").dmndUserId("ESNTL_A").mthdNm("mA").srvcNm("sA").crtCnt(1).build());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(userLogRepository.deleteExpiredBatch("20260101", 2)).isEqualTo(2);
+        assertThat(userLogRepository.findById(keyOf(r1))).isEmpty();
+        assertThat(userLogRepository.findById(keyOf(r2))).isEmpty();
+        assertThat(userLogRepository.findById(keyOf(r3))).isPresent();
+        assertThat(userLogRepository.findById(keyOf(r4))).isPresent();
+        assertThat(userLogRepository.findById(keyOf(retained))).isPresent();
+
+        assertThat(userLogRepository.deleteExpiredBatch("20260101", 2)).isEqualTo(2);
+        assertThat(userLogRepository.findById(keyOf(r3))).isEmpty();
+        assertThat(userLogRepository.findById(keyOf(r4))).isEmpty();
+        assertThat(userLogRepository.findById(keyOf(r5))).isPresent();
+        assertThat(userLogRepository.findById(keyOf(r6))).isPresent();
+
+        assertThat(userLogRepository.deleteExpiredBatch("20260101", 2)).isEqualTo(2);
+        assertThat(userLogRepository.findById(keyOf(r5))).isEmpty();
+        assertThat(userLogRepository.findById(keyOf(r6))).isEmpty();
+        assertThat(userLogRepository.findById(keyOf(retained))).isPresent();
+
+        assertThat(userLogRepository.deleteExpiredBatch("20260101", 2)).isZero();
+        assertThat(userLogRepository.findById(keyOf(retained))).isPresent();
+
+        assertThatThrownBy(() -> userLogRepository.deleteExpiredBatch("20261301", 2))
+                .hasCauseInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> userLogRepository.deleteExpiredBatch("20260101", 0))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static UserLogId keyOf(UserLog row) {
+        return new UserLogId(row.getOcrnYmd(), row.getDmndUserId(), row.getSrvcNm(), row.getMthdNm());
     }
 }

@@ -7,4 +7,6 @@ public interface LoginLogRepositoryCustom {
     Page<LoginLog> searchLoginLogs(String searchWrd, String searchBgnDe, String searchEndDe, Pageable pageable);
 
     void deleteOldLogs(int months);
+
+    int deleteExpiredBatch(java.time.LocalDateTime cutoff, int batchSize);
 }

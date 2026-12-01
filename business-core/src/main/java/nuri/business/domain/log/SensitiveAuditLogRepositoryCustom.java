@@ -11,4 +11,6 @@ public interface SensitiveAuditLogRepositoryCustom {
      * @return 지운 행 수
      */
     int deleteBefore(LocalDateTime cutoff);
+
+    int deleteExpiredBatch(LocalDateTime cutoff, int batchSize);
 }

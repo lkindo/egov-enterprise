@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Transactional
 @DisplayName("시스템 로그 리포지토리 테스트")
@@ -92,5 +93,32 @@ class SysLogRepositoryTest extends PersistenceTestSupport {
 
         // then
         assertThat(sysLogRepository.findById(sysLogSn)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("시스템 로그 청크 삭제는 오래된 순으로 묶음 상한만큼만 지우고 잘못된 인자를 거부한다")
+    void deleteExpiredBatchDeletesOldestUpToBatchSizeAndPreservesNewerRows() {
+        SysLog oldest = sysLogRepository.save(SysLog.builder().dmndId("SYS_1").ocrnYmd("20200101").build());
+        SysLog older = sysLogRepository.save(SysLog.builder().dmndId("SYS_2").ocrnYmd("20200102").build());
+        SysLog middle = sysLogRepository.save(SysLog.builder().dmndId("SYS_3").ocrnYmd("20200103").build());
+        SysLog boundary = sysLogRepository.save(SysLog.builder().dmndId("SYS_4").ocrnYmd("20210101").build());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(sysLogRepository.deleteExpiredBatch("20210101", 2)).isEqualTo(2);
+        assertThat(sysLogRepository.findById(oldest.getSysLogSn())).isEmpty();
+        assertThat(sysLogRepository.findById(older.getSysLogSn())).isEmpty();
+        assertThat(sysLogRepository.findById(middle.getSysLogSn())).isPresent();
+        assertThat(sysLogRepository.findById(boundary.getSysLogSn())).isPresent();
+
+        assertThat(sysLogRepository.deleteExpiredBatch("20210101", 2)).isEqualTo(1);
+        assertThat(sysLogRepository.findById(middle.getSysLogSn())).isEmpty();
+        assertThat(sysLogRepository.findById(boundary.getSysLogSn())).isPresent();
+        assertThat(sysLogRepository.deleteExpiredBatch("20210101", 2)).isZero();
+
+        assertThatThrownBy(() -> sysLogRepository.deleteExpiredBatch("invalid", 2))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> sysLogRepository.deleteExpiredBatch("20210101", 0))
+                .hasRootCauseInstanceOf(IllegalArgumentException.class);
     }
 }

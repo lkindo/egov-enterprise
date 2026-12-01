@@ -38,6 +38,33 @@ public class PrivacyLogRepositoryImpl implements PrivacyLogRepositoryCustom {
                                 .execute();
         }
 
+        /**
+         * V2_132 감사 원장 트리거 계약을 지키기 위해 삭제 대상이 있을 때만 현재 트랜잭션 지역 삭제 허가를 선언한다.
+         */
+        @Override
+        @Transactional
+        public int deleteExpiredBatch(LocalDateTime cutoff, int batchSize) {
+                LocalDateTime validCutoff = LogRetentionBatch.requireCutoff(cutoff);
+                int validBatchSize = LogRetentionBatch.requireBatchSize(batchSize);
+                List<Long> ids = entityManager.createQuery(
+                                "SELECT p.prvcLogSn FROM PrivacyLog p WHERE p.inqDt < :cutoff ORDER BY p.inqDt ASC",
+                                Long.class)
+                                .setParameter("cutoff", validCutoff)
+                                .setMaxResults(validBatchSize)
+                                .getResultList();
+                if (ids.isEmpty()) {
+                        return 0;
+                }
+                AuditLedgerRetention.permitDeletionInCurrentTransaction(entityManager, vendorSql);
+                int deleted = entityManager.createQuery(
+                                "DELETE FROM PrivacyLog p WHERE p.prvcLogSn IN :ids AND p.inqDt < :cutoff")
+                                .setParameter("ids", ids)
+                                .setParameter("cutoff", validCutoff)
+                                .executeUpdate();
+                entityManager.clear();
+                return deleted;
+        }
+
         @Override
         public Page<PrivacyLog> searchPrivacyLogs(String searchWrd, String searchBgnDe, String searchEndDe,
                         Pageable pageable) {
