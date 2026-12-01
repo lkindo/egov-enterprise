@@ -113,9 +113,11 @@ describe('현재 집행되는 인가와 화면 안내의 정합', () => {
     const config = read('api-server/src/main/java/nuri/api/config/ApiSecurityConfig.java');
     expect(config).toContain('auth.anyRequest().access(new nuri.business.security.authorization.OperationAuthorizationManager(');
     const manager = read('business-core/src/main/java/nuri/business/security/authorization/OperationAuthorizationManager.java');
-    expect(manager).toContain('e.binding().method().equals(method) && e.pattern().matches(path)');
-    expect(manager).toContain('policy.allows(authentication.get(),e.binding())');
-    expect(manager).toContain('.orElseGet(() -> new AuthorizationDecision(false))');
+    expect(manager).toContain('indexByMethod.get(effectiveMethod)');
+    expect(manager).toContain('PathPattern.SPECIFICITY_COMPARATOR.compare(a.pattern(), b.pattern())');
+    expect(manager).toContain('entry.pattern().matches(path)');
+    expect(manager).toContain('policy.allows(authentication.get(), matched)');
+    expect(manager).toContain('new AuthorizationDecision(false)');
     expect(read(POLICY)).toContain('"PERMISSION".equals(binding.access()) && has(authentication, binding.permission())');
   });
 

@@ -87,6 +87,37 @@ class PermissionPolicyTest {
         assertThat(policy.allowed(principal(List.of(), List.of(), true, "N"), binding.handler())).isFalse();
     }
 
+    @Test
+    void allowedHandlesNullHandlerAndMultiBindingUnionWithoutNpe() {
+        Authentication reader = principal(List.of("CONTENT"), List.of("DEPT_JOB_READ"), true, "N");
+        Authentication unrelated = principal(List.of("CONTENT"), List.of("AUTHRT_GRANT"), true, "N");
+        assertThat(policy.allowed(reader, null)).isFalse();
+
+        var multi = new PermissionPolicy(List.of(
+                new PermissionPolicy.Binding("DELETE", "/fixture", "fixture#multi", "PERMISSION", "DEPT_JOB_DELETE", null),
+                new PermissionPolicy.Binding("GET", "/fixture", "fixture#multi", "PERMISSION", "DEPT_JOB_READ", null)));
+        assertThat(multi.allowed(reader, "fixture#multi")).isTrue();
+        assertThat(multi.allowed(unrelated, "fixture#multi")).isFalse();
+        assertThat(multi.allowed(reader, null)).isFalse();
+    }
+
+    @Test
+    void allowedMatchesLinearScanAcrossEveryRealManifestHandler() {
+        Authentication admin = principal(List.of("CONTENT"), PermissionCodes.ALL.stream().toList(), true, "N");
+        Authentication reader = principal(List.of("CONTENT"), List.of("DEPT_JOB_READ"), true, "N");
+        List<String> handlers = policy.bindings().stream().map(PermissionPolicy.Binding::handler).distinct().toList();
+        for (String handler : handlers) {
+            for (Authentication auth : java.util.Arrays.asList(admin, reader, null)) {
+                boolean expected = policy.bindings().stream()
+                        .filter(row -> handler.equals(row.handler()))
+                        .anyMatch(row -> policy.allows(auth, row));
+                assertThat(policy.allowed(auth, handler))
+                        .as("handler=%s auth=%s", handler, auth != null ? auth.getName() : "anonymous")
+                        .isEqualTo(expected);
+            }
+        }
+    }
+
     private static PermissionPolicy.Binding binding(String access, String permission, List<String> excluded) {
         return new PermissionPolicy.Binding("GET", "/fixture", "fixture#method", access, permission, excluded);
     }

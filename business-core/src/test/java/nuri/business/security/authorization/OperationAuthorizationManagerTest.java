@@ -1,14 +1,13 @@
 package nuri.business.security.authorization;
 
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.spy;
 import static nuri.business.security.authorization.PermissionPolicyTest.principal;
 
 /** 예시 권한은 core 코드(부서 업무)다 — 생성물은 권한 목록을 구성 코드로 줄인다(Phase 2 10단계 10b). */
@@ -85,10 +84,85 @@ class OperationAuthorizationManagerTest {
         assertThat(granted(manager, null, "GET", "/login")).isFalse();
     }
 
+    @Test
+    void matrixParametersPercentEncodingNullMethodAndDuplicateLiteralOrderArePreserved() {
+        var manager = manager(List.of(
+                binding("GET", "/api/v1/{id}", "DEPT_JOB_READ"),
+                binding("GET", "/api/v1/probe", "FILE_READ_ALL"),
+                binding("GET", "/api/v1/dup", "FILE_READ_ALL"),
+                binding("GET", "/api/v1/dup", "DEPT_JOB_READ")));
+        Authentication reader = principal(List.of("CONTENT"), List.of("DEPT_JOB_READ"), true, "N");
+        Authentication fileReader = principal(List.of("CONTENT"), List.of("FILE_READ_ALL"), true, "N");
+
+        assertThat(granted(manager, fileReader, "GET", "/api/v1/probe;v=1")).isTrue();
+        assertThat(granted(manager, reader, "GET", "/api/v1/probe;v=1")).isFalse();
+        assertThat(granted(manager, fileReader, "GET", "/api/v1/pr%6Fbe")).isTrue();
+        assertThat(granted(manager, reader, "GET", "/api/v1/pr%6Fbe")).isFalse();
+        assertThat(granted(manager, fileReader, "GET", "/api/v1/dup")).isTrue();
+        assertThat(granted(manager, reader, "GET", "/api/v1/dup")).isFalse();
+
+        var nullMethodRequest = new MockHttpServletRequest(null, "/api/v1/probe");
+        var decision = manager.authorize(() -> fileReader, new RequestAuthorizationContext(nullMethodRequest));
+        assertThat(decision).isNotNull();
+        assertThat(decision.isGranted()).isFalse();
+    }
+
+    @Test
+    void indexedAuthorizationMatchesLinearSpecificityScanAcrossRealManifest() {
+        var realPolicy = new PermissionPolicy();
+        assertThat(realPolicy.bindings()).noneMatch(b -> b.path().contains("?"));
+
+        var manager = new OperationAuthorizationManager(realPolicy);
+        var sortedLinear = realPolicy.bindings().stream()
+                .map(b -> Map.entry(b, org.springframework.web.util.pattern.PathPatternParser.defaultInstance.parse(b.path())))
+                .sorted((a, b) -> org.springframework.web.util.pattern.PathPattern.SPECIFICITY_COMPARATOR
+                        .compare(a.getValue(), b.getValue()))
+                .toList();
+        Authentication fullUser = principal(
+                List.of("CONTENT"), PermissionCodes.ALL.stream().toList(), true, "N");
+        Authentication zeroPermUser = principal(List.of("CONTENT"), List.of(), true, "N");
+
+        for (PermissionPolicy.Binding row : realPolicy.bindings()) {
+            String sampleUri = row.path().replaceAll("\\{[^}]+}", "42");
+            for (String probeUri : List.of(sampleUri, sampleUri + "/", sampleUri + ";v=1", percentEncodeLastChar(sampleUri))) {
+                for (String method : List.of(row.method(), "HEAD", "DELETE")) {
+                    String effectiveMethod = "HEAD".equals(method) ? "GET" : method;
+                    var pathContainer = org.springframework.http.server.PathContainer.parsePath(probeUri);
+                    PermissionPolicy.Binding expected = sortedLinear.stream()
+                            .filter(e -> e.getKey().method().equals(effectiveMethod) && e.getValue().matches(pathContainer))
+                            .findFirst()
+                            .map(Map.Entry::getKey)
+                            .orElse(null);
+                    assertThat(manager.match(method, probeUri))
+                            .as("%s %s (selected binding)", method, probeUri)
+                            .isSameAs(expected);
+                    assertThat(granted(manager, fullUser, method, probeUri))
+                            .as("%s %s (fullUser)", method, probeUri)
+                            .isEqualTo(expected != null && realPolicy.allows(fullUser, expected));
+                    if (expected != null && "PERMISSION".equals(expected.access())) {
+                        Authentication exactPermUser = principal(
+                                List.of("CONTENT"), List.of(expected.permission()), true, "N");
+                        assertThat(granted(manager, exactPermUser, method, probeUri))
+                                .as("%s %s (exactPerm %s)", method, probeUri, expected.permission())
+                                .isTrue();
+                        assertThat(granted(manager, zeroPermUser, method, probeUri))
+                                .as("%s %s (zeroPerm denied)", method, probeUri)
+                                .isFalse();
+                    }
+                }
+            }
+        }
+        assertThat(manager.match("GET", "/api/v1/non-existent-operation")).isNull();
+        assertThat(granted(manager, fullUser, "GET", "/api/v1/non-existent-operation")).isFalse();
+    }
+
+    private static String percentEncodeLastChar(String uri) {
+        char last = uri.charAt(uri.length() - 1);
+        return uri.substring(0, uri.length() - 1) + String.format("%%%02X", (int) last);
+    }
+
     private static OperationAuthorizationManager manager(List<PermissionPolicy.Binding> bindings) {
-        PermissionPolicy policy = spy(new PermissionPolicy());
-        doReturn(bindings).when(policy).bindings();
-        return new OperationAuthorizationManager(policy);
+        return new OperationAuthorizationManager(new PermissionPolicy(bindings));
     }
 
     private static PermissionPolicy.Binding binding(String method, String path, String permission) {
