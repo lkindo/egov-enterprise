@@ -25,6 +25,7 @@ import nuri.migration.verify.ReconciliationPlan;
 import nuri.migration.verify.ReconciliationPlanner;
 import nuri.migration.verify.ReconciliationRun;
 import nuri.migration.verify.SourceAggregates;
+import nuri.migration.verify.TargetTally;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -193,6 +194,71 @@ class EtlReconciliationTest {
         assertThat(resumed).singleElement().satisfies(result -> assertThat(result.errors()).isEmpty());
         assertThat(first.table("LEGACY_ITEM").resumedRows()).isZero();
         assertThat(second.table("LEGACY_ITEM").resumedRows()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("쓰기 재시도가 새 대리키를 만들면 폐기된 배치 키가 아니라 커밋된 최종 키로 표본을 남긴다")
+    void writeRetryRecordsCommittedPostRetryTargetKeysInSamples() {
+        DbConfig source = seededSource();
+        DbConfig target = h2("tgt");
+        jdbc(target).execute("CREATE TABLE tb_item_a (item_id varchar(40) PRIMARY KEY, nm varchar(20), amt bigint,"
+                + " stts_cd varchar(10))");
+        TableMapping surrogateMapping = new TableMapping("LEGACY_ITEM", "tb_item_a", null, "ITEM_ID", List.of(),
+                "item_id", List.of(
+                        new ColumnMapping("NAME", "nm", null, null, null, null, null),
+                        new ColumnMapping("AMT", "amt", null, null, null, null, null),
+                        new ColumnMapping("STTS", "stts_cd", null, null, "stts", null, null)),
+                new MappingSpec.IdStrategy("item_id", "ITEM_", "ITEM_ID"), null, List.of(), null, List.of());
+        MappingSpec spec = new MappingSpec(source, target, List.of(surrogateMapping), Map.of("stts", STATUS),
+                new RunContext("reconcile-retry-surrogate", "legacy"));
+        ReconciliationRun run = run(spec);
+        AtomicBoolean failed = new AtomicBoolean();
+
+        List<EtlExecutor.TableResult> results = executor.execute(spec, MigrationMode.COMMIT, jdbc(source),
+                new JdbcTemplate(failingFirstBatch(jdbc(target).getDataSource(), failed)), POLICY, true, Map.of(),
+                ArchiveRun.counting(), false, run);
+
+        assertThat(failed).isTrue();
+        assertThat(results).singleElement().satisfies(r -> {
+            assertThat(r.errors()).isEmpty();
+            assertThat(r.written()).isEqualTo(3);
+        });
+        TargetTally tally = run.targetTally("LEGACY_ITEM");
+        for (Map<String, Object> row : jdbc(target).queryForList("SELECT item_id, nm, amt, stts_cd FROM tb_item_a")) {
+            tally.observe(row, String.valueOf(row.get("ITEM_ID")));
+        }
+        assertThat(tally.sampleRows()).isEqualTo(3L);
+        assertThat(tally.sampleMismatches()).isZero();
+    }
+
+    @Test
+    @DisplayName("단일 행 재시도가 실패해 chunk 가 롤백되면 대사 표본을 남기지 않는다")
+    void rolledBackAtomicRetryLeavesNoSamplesRecorded() {
+        DbConfig source = seededSource();
+        DbConfig target = h2("tgt");
+        // UNIQUE 제약 위반으로 2행 단건 재시도에서 실패해 chunk 전체 롤백을 유도한다.
+        jdbc(target).execute("CREATE TABLE tb_item_a (item_id int PRIMARY KEY, nm varchar(20), amt bigint,"
+                + " stts_cd varchar(10))");
+        jdbc(target).execute("INSERT INTO tb_item_a VALUES (2, 'existing', 99, 'ACT')");
+        MappingSpec spec = new MappingSpec(source, target, List.of(mapping("tb_item_a", null)), Map.of("stts", STATUS),
+                new RunContext("reconcile-rollback", "legacy"));
+        ReconciliationRun run = run(spec);
+        AtomicBoolean failed = new AtomicBoolean();
+
+        List<EtlExecutor.TableResult> results = executor.execute(spec, MigrationMode.COMMIT, jdbc(source),
+                new JdbcTemplate(failingFirstBatch(jdbc(target).getDataSource(), failed)), POLICY, true, Map.of(),
+                ArchiveRun.counting(), false, run);
+
+        assertThat(failed).isTrue();
+        assertThat(results).singleElement().satisfies(r -> {
+            assertThat(r.errors()).isNotEmpty();
+            assertThat(r.written()).isZero();
+        });
+        TargetTally tally = run.targetTally("LEGACY_ITEM");
+        for (Map<String, Object> row : jdbc(target).queryForList("SELECT item_id, nm, amt, stts_cd FROM tb_item_a")) {
+            tally.observe(row, String.valueOf(row.get("ITEM_ID")));
+        }
+        assertThat(tally.sampleRows()).isZero();
     }
 
     private static ReconciliationRun run(MappingSpec spec, ColumnCheck... extra) {

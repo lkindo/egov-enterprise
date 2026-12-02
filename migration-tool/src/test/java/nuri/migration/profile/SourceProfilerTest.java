@@ -10,12 +10,17 @@ import org.junit.jupiter.api.Test;
 
 import org.mockito.InOrder;
 
+import java.io.ByteArrayInputStream;
+import java.io.StringReader;
+import java.sql.Blob;
+import java.sql.Clob;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLXML;
 import java.sql.Statement;
 import java.sql.Types;
 import java.time.LocalDateTime;
@@ -363,6 +368,124 @@ class SourceProfilerTest {
             assertThatThrownBy(() -> profiler.profile(connection, snapshot(List.of()), 0L))
                     .isInstanceOf(IllegalArgumentException.class);
         }
+    }
+
+    @Test
+    void freesLobLocatorsBoundsLongStringsAndSkipsBinaryPayloads() throws Exception {
+        Connection connection = mock(Connection.class);
+        DatabaseMetaData metadata = mock(DatabaseMetaData.class);
+        given(connection.getMetaData()).willReturn(metadata);
+        given(metadata.getDatabaseProductName()).willReturn("PostgreSQL");
+        ResultSet empty = mock(ResultSet.class);
+        given(metadata.getColumns(any(), any(), any(), any())).willReturn(empty);
+        given(metadata.getTables(any(), any(), any(), any())).willReturn(empty);
+        Statement statement = mock(Statement.class);
+        given(connection.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY))
+                .willReturn(statement);
+        ResultSet rows = mock(ResultSet.class);
+        given(statement.executeQuery("SELECT B, C, X, BIN_COL, LONG_TXT, SHORT_TXT FROM PUBLIC.LOB_TBL"))
+                .willReturn(rows);
+        ResultSetMetaData rowMeta = mock(ResultSetMetaData.class);
+        given(rows.getMetaData()).willReturn(rowMeta);
+        given(rowMeta.getColumnType(1)).willReturn(Types.BLOB);
+        given(rowMeta.getColumnType(2)).willReturn(Types.CLOB);
+        given(rowMeta.getColumnType(3)).willReturn(Types.SQLXML);
+        given(rowMeta.getColumnType(4)).willReturn(Types.LONGVARBINARY);
+        given(rowMeta.getColumnType(5)).willReturn(Types.LONGVARCHAR);
+        given(rowMeta.getColumnType(6)).willReturn(Types.LONGVARCHAR);
+
+        Blob blob = mock(Blob.class);
+        Clob clob = mock(Clob.class);
+        SQLXML sqlxml = mock(SQLXML.class);
+        given(rows.next()).willReturn(true, false);
+        given(rows.getObject(1)).willReturn(blob);
+        given(rows.getObject(2)).willReturn(clob);
+        given(rows.getObject(3)).willReturn(sqlxml);
+        given(rows.getBinaryStream(4)).willReturn(new ByteArrayInputStream(new byte[] {1, 2, 3}));
+        String personalPrefix = "900101-1234567 " + "x".repeat(SourceProfiler.MAX_PROFILED_CHARS);
+        given(rows.getCharacterStream(5)).willReturn(new StringReader(personalPrefix));
+        given(rows.getCharacterStream(6)).willReturn(new StringReader("ACTIVE"));
+
+        List<CatalogObject> objects = new ArrayList<>(table("LOB_TBL", false));
+        objects.addAll(columns("LOB_TBL", "B", "C", "X", "BIN_COL", "LONG_TXT", "SHORT_TXT"));
+
+        SourceProfile profile = profiler.profile(connection, snapshot(objects), null);
+
+        assertThat(profile.complete()).isTrue();
+        TableProfile tbl = profile.tables().getFirst();
+        assertThat(column(tbl, "B").lobValues()).isEqualTo(1L);
+        assertThat(column(tbl, "C").lobValues()).isEqualTo(1L);
+        assertThat(column(tbl, "X").lobValues()).isEqualTo(1L);
+        assertThat(column(tbl, "BIN_COL").lobValues()).isEqualTo(1L);
+        ColumnProfile longTxt = column(tbl, "LONG_TXT");
+        assertThat(longTxt.textValues()).isEqualTo(1L);
+        assertThat(longTxt.lobValues()).isZero();
+        assertThat(longTxt.maxLength()).isEqualTo(SourceProfiler.MAX_PROFILED_CHARS + 1);
+        assertThat(longTxt.personalPatternDetected()).isTrue();
+        assertThat(column(tbl, "SHORT_TXT").textValues()).isEqualTo(1L);
+        assertThat(column(tbl, "SHORT_TXT").lobValues()).isZero();
+
+        verify(blob).free();
+        verify(clob).free();
+        verify(sqlxml).free();
+        verify(rows, never()).getObject(4);
+        verify(rows, never()).getObject(5);
+    }
+
+    @Test
+    void boundsMySqlAndPostgreSqlScansWithLimitAndMaxRowsWhenRowLimitSet() throws Exception {
+        for (String product : List.of("MySQL", "MariaDB", "PostgreSQL")) {
+            Connection connection = mock(Connection.class);
+            DatabaseMetaData metadata = mock(DatabaseMetaData.class);
+            Statement statement = mock(Statement.class);
+            ResultSet empty = mock(ResultSet.class);
+            given(connection.getAutoCommit()).willReturn(true);
+            given(connection.getMetaData()).willReturn(metadata);
+            given(metadata.getDatabaseProductName()).willReturn(product);
+            given(metadata.getColumns(any(), any(), any(), any())).willReturn(empty);
+            given(metadata.getTables(any(), any(), any(), any())).willReturn(empty);
+            given(connection.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY))
+                    .willReturn(statement);
+            given(statement.executeQuery(any())).willReturn(empty);
+            List<CatalogObject> objects = new ArrayList<>(table("LEGACY_USER", false));
+            objects.addAll(columns("LEGACY_USER", "USER_ID"));
+
+            profiler.profile(connection, snapshot(objects), 5L);
+
+            boolean mysqlFamily = product.equals("MySQL") || product.equals("MariaDB");
+            String expectedSql = mysqlFamily
+                    ? "SELECT USER_ID FROM PUBLIC.LEGACY_USER LIMIT 6"
+                    : "SELECT USER_ID FROM PUBLIC.LEGACY_USER";
+            InOrder order = inOrder(statement);
+            order.verify(statement).setFetchSize(product.equals("MySQL") ? Integer.MIN_VALUE : 500);
+            order.verify(statement).setMaxRows(6);
+            order.verify(statement).executeQuery(expectedSql);
+        }
+    }
+
+    @Test
+    void fallsBackWhenLargeMaxRowsThrowsUnsupportedOperationException() throws Exception {
+        Connection connection = mock(Connection.class);
+        DatabaseMetaData metadata = mock(DatabaseMetaData.class);
+        Statement statement = mock(Statement.class);
+        ResultSet empty = mock(ResultSet.class);
+        given(connection.getAutoCommit()).willReturn(true);
+        given(connection.getMetaData()).willReturn(metadata);
+        given(metadata.getDatabaseProductName()).willReturn("PostgreSQL");
+        given(metadata.getColumns(any(), any(), any(), any())).willReturn(empty);
+        given(metadata.getTables(any(), any(), any(), any())).willReturn(empty);
+        given(connection.createStatement(ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY))
+                .willReturn(statement);
+        org.mockito.Mockito.doThrow(new UnsupportedOperationException("not supported"))
+                .when(statement).setLargeMaxRows(org.mockito.ArgumentMatchers.anyLong());
+        given(statement.executeQuery(any())).willReturn(empty);
+        List<CatalogObject> objects = new ArrayList<>(table("LEGACY_USER", false));
+        objects.addAll(columns("LEGACY_USER", "USER_ID"));
+
+        SourceProfile profile = profiler.profile(connection, snapshot(objects), (long) Integer.MAX_VALUE + 1L);
+
+        assertThat(profile.complete()).isTrue();
+        verify(statement).setLargeMaxRows((long) Integer.MAX_VALUE + 2L);
     }
 
     private static void seed(Connection connection, int rows) throws Exception {

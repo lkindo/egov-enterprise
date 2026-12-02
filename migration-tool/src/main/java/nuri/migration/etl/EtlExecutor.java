@@ -37,6 +37,7 @@ import nuri.migration.protect.ColumnProtector;
 import nuri.migration.schema.MigrationSchemaManager;
 import nuri.migration.source.SourceIntrospector;
 import nuri.migration.state.KeyDiagnostics;
+import nuri.migration.state.MigrationScratchIndex;
 import nuri.migration.state.MigrationStateStore;
 import nuri.migration.state.MigrationStateStore.CheckpointEntry;
 import nuri.migration.state.RowChecksum;
@@ -68,6 +69,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * ETL 실행기 — FK 위상정렬 → 스트리밍(keyset-fetch) 소스 조회 → 컬럼 매핑/코드맵/변환/타입강제/키맵 재작성 →
@@ -123,18 +125,26 @@ public class EtlExecutor {
     private final JdbcTypedValueCodec identityCodec = new JdbcTypedValueCodec();
     /** 보호 컬럼 암호화 키를 주는 환경. 키는 이 경계로만 들어오고 어디에도 기록하지 않는다. */
     private final Function<String, String> environment;
+    private final Supplier<KeysetSeenIdentities> seenIdentitiesSupplier;
 
     @Autowired
     public EtlExecutor(SourceIntrospector introspector, TransformerRegistry transformers) {
-        this(introspector, transformers, System::getenv);
+        this(introspector, transformers, System::getenv, KeysetSeenIdentities::new);
     }
 
     /** 시험과 승인된 secret provider adapter 가 같은 키 경계를 쓴다. */
     public EtlExecutor(SourceIntrospector introspector, TransformerRegistry transformers,
                        Function<String, String> environment) {
+        this(introspector, transformers, environment, KeysetSeenIdentities::new);
+    }
+
+    EtlExecutor(SourceIntrospector introspector, TransformerRegistry transformers,
+                Function<String, String> environment,
+                Supplier<KeysetSeenIdentities> seenIdentitiesSupplier) {
         this.introspector = introspector;
         this.transformers = transformers;
         this.environment = Objects.requireNonNull(environment, "environment");
+        this.seenIdentitiesSupplier = Objects.requireNonNull(seenIdentitiesSupplier, "seenIdentitiesSupplier");
     }
 
     /**
@@ -524,9 +534,10 @@ public class EtlExecutor {
     private boolean dumpOnlyTables(Connection source, List<DumpOnlyRead> reads, ArchiveRun archives) {
         for (DumpOnlyRead read : reads) {
             TableMapping table = read.table();
-            try (TableArchive archive = archives.dumpOnlyTable(read)) {
+            // 표 전체 order digest 중복 판정은 힙이 아니라 실행 전용 디스크 색인이 맡는다 — 대용량 보관 표 OOM 방지.
+            try (TableArchive archive = archives.dumpOnlyTable(read);
+                 KeysetSeenIdentities seen = seenIdentitiesSupplier.get()) {
                 long rows = 0;
-                Set<String> seenOrderDigests = new HashSet<>();
                 List<Object> cursor = null;
                 boolean hasMore;
                 do {
@@ -534,7 +545,7 @@ public class EtlExecutor {
                     hasMore = page.hasMore();
                     for (Map<String, Object> row : page.rows()) {
                         rows++;
-                        if (!seenOrderDigests.add(EtlSourceQuerySupport.orderDigest(row, table))) {
+                        if (!seen.firstOrderDigest(EtlSourceQuerySupport.orderDigest(row, table))) {
                             throw new SQLException("ORDER_TUPLE_UNIQUENESS_UNPROVEN");
                         }
                         archive.row(row);
@@ -553,6 +564,9 @@ public class EtlExecutor {
             } catch (ArchiveWriteException failure) {
                 archives.fail("보관 덤프를 쓰지 못했습니다(" + table.source() + "): " + failure.reason());
                 return true;
+            } catch (MigrationScratchIndex.ScratchIndexException failure) {
+                // 실행 전용 임시 색인 장애는 행 거부가 아니라 실행 중단 사유다(readKeysetPages 와 동일 경계).
+                throw failure;
             } catch (IllegalStateException failure) {
                 // 정렬 키가 NULL·공백인 행이나 읽기에 없는 보관 컬럼 — 값은 싣지 않는다.
                 archives.fail("보관 덤프를 마치지 못했습니다(" + table.source() + "): ARCHIVE_ROW_REJECTED");
@@ -1305,8 +1319,6 @@ public class EtlExecutor {
                 CheckpointEntry checkpoint = null;
                 if (state != null) {
                     checkpoint = identityCheckpoint(row, out, t, writePlan);
-                    // [ADR-0029 L4 D2] 표본은 재개로 건너뛸 행도 포함한다 — 대상에 있는 행이다.
-                    counts.reconciliation.accepted(firstOrdinal + index, row, checkpoint.targetKey());
                     CheckpointEntry durable = state.find(t.source(), t.effectiveId(), checkpoint.sourceKey());
                     if (durable != null) {
                         if (t.identity() != null
@@ -1325,6 +1337,8 @@ public class EtlExecutor {
                                     + ", sourceDigest=" + KeyDiagnostics.digest(checkpoint.sourceKey()) + ")");
                             return false;
                         }
+                        // [ADR-0029 L4 D2] 검증을 통과해 재개로 건너뛸 행만 확정된 대상 키로 표본에 넣는다.
+                        counts.reconciliation.accepted(firstOrdinal + index, row, durable.targetKey());
                         counts.reconciliation.resumed();
                         reg.rollback(rowCheckpoint);
                         continue;
@@ -1332,6 +1346,9 @@ public class EtlExecutor {
                 }
                 batch.add(new PreparedRow(row, toArguments(out, writePlan.insertColumns()), checkpoint,
                         firstOrdinal + index));
+            } catch (MigrationScratchIndex.ScratchIndexException failure) {
+                reg.rollback(chunkCheckpoint);
+                throw failure;
             } catch (RuntimeException failure) {
                 reg.rollback(chunkCheckpoint);
                 errors.add(rowFailureMessage(t, failure, firstOrdinal + index));
@@ -1345,11 +1362,12 @@ public class EtlExecutor {
         if (targetConn == null) {
             // dry-run에서도 이후 자식 fkRef 검증에 성공한 부모 keymap은 필요하지만 pending 표식은 남기지 않는다.
             reg.accept(chunkCheckpoint);
+            recordAcceptedSamples(counts.reconciliation, batch);
             return true;
         }
         WriteOutcome outcome = writeChunkAtomically(
                 targetConn, writePlan.insertSql(), batch, spec, t, writePlan, reg, state,
-                chunkCheckpoint, errors);
+                chunkCheckpoint, counts.reconciliation, errors);
         counts.written += outcome.written();
         return outcome.completed();
     }
@@ -1638,11 +1656,15 @@ public class EtlExecutor {
                                 + ", sourceDigest=" + KeyDiagnostics.digest(encodedSource) + ")");
                         return false;
                     }
+                    counts.reconciliation.accepted(firstOrdinal + index, row, durable.targetKey());
                     counts.reconciliation.resumed();
                     registry.rollback(rowCheckpoint);
                     continue;
                 }
                 prepared.add(new GeneratedRow(row, transformed, sourceIdentity, firstOrdinal + index));
+            } catch (MigrationScratchIndex.ScratchIndexException failure) {
+                registry.rollback(chunkCheckpoint);
+                throw failure;
             } catch (RuntimeException failure) {
                 registry.rollback(chunkCheckpoint);
                 errors.add(rowFailureMessage(table, failure, firstOrdinal + index));
@@ -1679,6 +1701,10 @@ public class EtlExecutor {
             return false;
         }
         commitAndAccept(connection, registry, chunkCheckpoint, state, durableCheckpoints, table.target());
+        for (int i = 0; i < prepared.size(); i++) {
+            counts.reconciliation.accepted(prepared.get(i).ordinal(), prepared.get(i).source(),
+                    durableCheckpoints.get(i).targetKey());
+        }
         counts.written += prepared.size();
         return true;
     }
@@ -2127,7 +2153,8 @@ public class EtlExecutor {
     private WriteOutcome writeChunkAtomically(Connection connection, String sql, List<PreparedRow> rows,
                                               MappingSpec spec, TableMapping table, WritePlan writePlan,
                                               KeyMapRegistry registry, MigrationStateStore state,
-                                              Checkpoint checkpoint, List<String> errors) {
+                                              Checkpoint checkpoint, MappingTally reconciliation,
+                                              List<String> errors) {
         List<Object[]> batch = rows.stream().map(PreparedRow::arguments).toList();
         List<CheckpointEntry> checkpoints = rows.stream().map(PreparedRow::checkpoint).toList();
         long written;
@@ -2138,9 +2165,10 @@ public class EtlExecutor {
         } catch (SQLException e) {
             rollbackAndDiscard(connection, registry, checkpoint, table.target());
             return writeRowsAtomically(
-                    connection, sql, rows, spec, table, writePlan, registry, state, errors);
+                    connection, sql, rows, spec, table, writePlan, registry, state, reconciliation, errors);
         }
         commitAndAccept(connection, registry, checkpoint, state, checkpoints, table.target());
+        recordAcceptedSamples(reconciliation, rows);
         return new WriteOutcome(written, true);
     }
 
@@ -2152,7 +2180,7 @@ public class EtlExecutor {
     private WriteOutcome writeRowsAtomically(Connection connection, String sql, List<PreparedRow> rows,
                                              MappingSpec spec, TableMapping table, WritePlan writePlan,
                                              KeyMapRegistry registry, MigrationStateStore state,
-                                             List<String> errors) {
+                                             MappingTally reconciliation, List<String> errors) {
         Checkpoint chunkCheckpoint = registry.checkpoint();
         List<CheckpointEntry> checkpoints = new ArrayList<>(rows.size());
         long written = 0L;
@@ -2164,6 +2192,9 @@ public class EtlExecutor {
                         row.source(), spec, table, registry, writePlan, null, null, null);
                 arguments = toArguments(transformed, writePlan.insertColumns());
                 checkpoints.add(checkpoint(row.source(), transformed, table, writePlan));
+            } catch (MigrationScratchIndex.ScratchIndexException failure) {
+                rollbackAndDiscard(connection, registry, chunkCheckpoint, table.target());
+                throw failure;
             } catch (RuntimeException failure) {
                 rollbackAndDiscard(connection, registry, chunkCheckpoint, table.target());
                 errors.add(writeFailureMessage(table, row.ordinal(), "ROW_RETRY_TRANSFORM_FAILED", failure));
@@ -2186,7 +2217,24 @@ public class EtlExecutor {
             return new WriteOutcome(0L, false);
         }
         commitAndAccept(connection, registry, chunkCheckpoint, state, checkpoints, table.target());
+        // 재시도에서 새로 생성·해석된 커밋 대상 키로만 대사 표본을 남긴다(롤백된 chunk 나 폐기 키는 남지 않는다).
+        if (reconciliation != null) {
+            for (int i = 0; i < rows.size(); i++) {
+                reconciliation.accepted(rows.get(i).ordinal(), rows.get(i).source(), checkpoints.get(i).targetKey());
+            }
+        }
         return new WriteOutcome(written, true);
+    }
+
+    private static void recordAcceptedSamples(MappingTally reconciliation, List<PreparedRow> rows) {
+        if (reconciliation == null) {
+            return;
+        }
+        for (PreparedRow row : rows) {
+            if (row.checkpoint() != null) {
+                reconciliation.accepted(row.ordinal(), row.source(), row.checkpoint().targetKey());
+            }
+        }
     }
 
     private static long executeBatch(Connection connection, String sql, List<Object[]> batch) throws SQLException {
