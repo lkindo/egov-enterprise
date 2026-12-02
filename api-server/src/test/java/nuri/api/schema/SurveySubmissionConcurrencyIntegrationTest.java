@@ -233,17 +233,18 @@ class SurveySubmissionConcurrencyIntegrationTest {
     private String edit(Edit edit) {
         authenticateEditor();
         switch (edit) {
+            // 문항·선택 항목 쓰기는 화면이 읽은 설문 버전을 함께 보낸다 — 편집자가 지금 읽은(커밋된) 버전을 쓴다.
             case QUESTION_TEXT -> editor.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(firstQuestion).srvySn(survey)
-                    .qstnSn(1L).qstnCn("수정 문항").maxChcCnt(1).build());
+                    .qstnSn(1L).qstnCn("수정 문항").maxChcCnt(1).srvyVersion(surveyVersion()).build());
             case ARTICLE_TEXT -> editor.updateItem(SurveyArticleDto.builder().srvyArtclSn(firstArticle)
-                    .artclSn(1L).artclCn("수정 선택").etcAnsYn("N").build());
-            case QUESTION_DELETE -> editor.deleteQuestion(survey, firstQuestion);
-            case ARTICLE_DELETE -> editor.deleteItem(firstArticle);
+                    .artclSn(1L).artclCn("수정 선택").etcAnsYn("N").srvyVersion(surveyVersion()).build());
+            case QUESTION_DELETE -> editor.deleteQuestion(survey, firstQuestion, surveyVersion());
+            case ARTICLE_DELETE -> editor.deleteItem(firstArticle, surveyVersion());
             // 선택지가 없는 새 문항은 기존 제출 정책에서 답할 수 있는 문항에 포함되지 않는다.
             case QUESTION_ADD -> editor.insertQuestion(SurveyQuestionDto.builder().srvySn(survey)
-                    .qstnCn("새 문항").maxChcCnt(1).build());
+                    .qstnCn("새 문항").maxChcCnt(1).srvyVersion(surveyVersion()).build());
             case ARTICLE_ADD -> editor.insertItem(SurveyArticleDto.builder().srvyQstnSn(firstQuestion)
-                    .artclSn(3L).artclCn("새 선택").etcAnsYn("N").build());
+                    .artclSn(3L).artclCn("새 선택").etcAnsYn("N").srvyVersion(surveyVersion()).build());
             // [2026-10-18 V2_133] 설문 머리 수정은 화면이 읽은 버전을 함께 보낸다 — 편집자가 지금 읽은 버전을 쓴다.
             case UNPUBLISH -> editor.updateSurvey(SurveyInfoDto.builder().srvySn(survey).srvyTmpltSn(template)
                     .srvyTtl("동시 제출 검증").srvyBgngYmd("20000101").srvyEndYmd("29991231").rlsYn("N")
@@ -254,6 +255,11 @@ class SurveySubmissionConcurrencyIntegrationTest {
         return "edited";
     }
 
+    /**
+     * 앞선 편집과 제출이 설문 잠금을 쥔 동안 기다린 편집은, 앞선 편집이 올린 버전과 대조돼 업무 규칙(응답 뒤 의미 변경 거부)보다 먼저
+     * 409 로 거부되고 아무것도 덮지 않는다. 앞선 것이 제출뿐이라 버전이 그대로면 잠금 뒤에 읽은 응답으로 거부된다
+     * ({@link #submissionFirstSerializesEverySurveyMutation}).
+     */
     @Test
     void waitingEditorLoadsQuestionAfterTheLeadingEditAndSubmissionCommit() throws Exception {
         var applied = new CountDownLatch(1);
@@ -272,7 +278,7 @@ class SurveySubmissionConcurrencyIntegrationTest {
                 second = executor.submit(() -> transactionAction(secondApplication, () -> {
                     authenticateEditor();
                     editor.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(firstQuestion).srvySn(survey).qstnSn(8L)
-                            .qstnCn("검증 문항").maxChcCnt(1).build());
+                            .qstnCn("검증 문항").maxChcCnt(1).srvyVersion(surveyVersion()).build());
                     return "edited";
                 }));
                 assertWaitingOnSurvey(secondApplication, firstPid.get());
@@ -280,11 +286,57 @@ class SurveySubmissionConcurrencyIntegrationTest {
                 release.countDown();
             }
             assertThat(first.get(20, TimeUnit.SECONDS)).isEqualTo("saved");
-            assertThat(second.get(20, TimeUnit.SECONDS)).isEqualTo("rejected:RESOURCE_IN_USE");
+            assertThat(second.get(20, TimeUnit.SECONDS)).isEqualTo("rejected:CONCURRENT_MODIFICATION");
         }
         assertThat(jdbc.queryForObject("SELECT qstn_cn FROM tb_srvy_qstn WHERE srvy_qstn_sn=?", String.class, firstQuestion))
                 .isEqualTo("수정 문항");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_srvy_rslt WHERE srvy_sn=?", Integer.class, survey)).isEqualTo(2);
+    }
+
+    /**
+     * 두 관리자가 같은 버전의 설문을 열어 두고 하위 항목을 고친다. 먼저 저장한 쪽은 오른 버전을 돌려받고(커밋된 값과 같다), 설문
+     * 잠금에서 기다리던 낡은 화면의 저장은 잠금을 얻은 뒤 오른 버전과 대조돼 409 로 거부되며 앞선 저장을 덮지 않는다.
+     */
+    @Test
+    void staleEditorWaitingOnTheSurveyLockIsRejectedAfterTheLeadingEditRaisesTheVersion() throws Exception {
+        int opened = surveyVersion();
+        var applied = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var firstPid = new AtomicInteger();
+        var returned = new AtomicInteger(-1);
+        String secondApplication = "survey-stale-version-" + survey;
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> heldAction("survey-leading-version-" + survey, () -> {
+                authenticateEditor();
+                returned.set(editor.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(firstQuestion).srvySn(survey)
+                        .qstnSn(1L).qstnCn("먼저 고친 문항").maxChcCnt(1).srvyVersion(opened).build()).srvyVersion());
+                return "saved";
+            }, applied, release, firstPid));
+            java.util.concurrent.Future<String> second;
+            try {
+                awaitApplied(applied, first, "선행 관리자의 문항 수정");
+                second = executor.submit(() -> transactionAction(secondApplication, () -> {
+                    authenticateEditor();
+                    editor.updateItem(SurveyArticleDto.builder().srvyArtclSn(firstArticle).artclSn(1L)
+                            .artclCn("낡은 화면의 선택").etcAnsYn("N").srvyVersion(opened).build());
+                    return "edited";
+                }));
+                assertWaitingOnSurvey(secondApplication, firstPid.get());
+            } finally {
+                release.countDown();
+            }
+            assertThat(first.get(20, TimeUnit.SECONDS)).isEqualTo("saved");
+            assertThat(second.get(20, TimeUnit.SECONDS)).isEqualTo("rejected:CONCURRENT_MODIFICATION");
+        }
+        assertThat(returned.get()).isEqualTo(opened + 1).isEqualTo(surveyVersion());
+        assertThat(jdbc.queryForObject("SELECT qstn_cn FROM tb_srvy_qstn WHERE srvy_qstn_sn=?", String.class, firstQuestion))
+                .isEqualTo("먼저 고친 문항");
+        assertThat(jdbc.queryForObject("SELECT artcl_cn FROM tb_srvy_artcl WHERE srvy_artcl_sn=?", String.class, firstArticle))
+                .isEqualTo("검증 항목");
+    }
+
+    private int surveyVersion() {
+        return jdbc.queryForObject("SELECT version FROM tb_srvy_info WHERE srvy_sn=?", Integer.class, survey);
     }
 
     private String heldAction(String application, Supplier<String> action, CountDownLatch applied,

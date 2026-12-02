@@ -38,6 +38,20 @@ import {
  */
 export type SurveyTemplate = components['schemas']['SurveyTemplateDto'];
 
+/** 문항·선택 항목을 바꾼 결과 — 대상 번호와 바뀐 뒤 설문 버전(`SurveyChildWriteResult`). */
+export type SurveyChildWriteResult = components['schemas']['SurveyChildWriteResult'];
+
+/**
+ * 문항·선택 항목 쓰기는 화면이 읽은 설문 버전(설문 조회의 `version`)을 `srvyVersion` 으로 함께 보낸다 — 서버가 잠근 설문과
+ * 대조해 없으면 400, 다르면 409 로 거부한다. 서버는 늘 버전을 주므로 비어 있으면 화면이 설문을 아직 읽지 못한 것이다.
+ */
+function requireSurveyVersion(srvyVersion: number | null | undefined): number {
+  if (srvyVersion === null || srvyVersion === undefined) {
+    throw new Error('설문지 정보를 다시 불러온 뒤 시도해 주세요.');
+  }
+  return srvyVersion;
+}
+
 type SurveyPageQuery = {
   keyword?: string;
   page?: number;
@@ -175,10 +189,17 @@ class SurveyAdminService extends ApiService {
     }) as Promise<SurveyQuestion[]>;
   }
 
-  async createQuestion(srvySn: number, data: Partial<SurveyQuestion>, config?: AxiosRequestConfig): Promise<void> {
-    await this.executeGenerated(insertQuestionOperation, {
+  // 아래 여섯 쓰기는 읽은 설문 버전을 함께 보내고(requireSurveyVersion), 성공하면 오른 설문 버전을 돌려준다.
+
+  async createQuestion(
+    srvySn: number,
+    data: Partial<SurveyQuestion>,
+    srvyVersion: number | null | undefined,
+    config?: AxiosRequestConfig
+  ): Promise<SurveyChildWriteResult> {
+    return this.executeGenerated(insertQuestionOperation, {
       path: { srvySn },
-      body: data,
+      body: { ...data, srvyVersion: requireSurveyVersion(srvyVersion) },
       config,
     });
   }
@@ -187,42 +208,64 @@ class SurveyAdminService extends ApiService {
     srvySn: number,
     srvyQstnSn: number,
     data: Partial<SurveyQuestion>,
+    srvyVersion: number | null | undefined,
     config?: AxiosRequestConfig
-  ): Promise<void> {
+  ): Promise<SurveyChildWriteResult> {
     return this.executeGenerated(updateQuestionOperation, {
       path: { srvySn, srvyQstnSn },
-      body: data,
+      body: { ...data, srvyVersion: requireSurveyVersion(srvyVersion) },
       config,
     });
   }
 
-  async deleteQuestion(srvySn: number, srvyQstnSn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deleteQuestion(
+    srvySn: number,
+    srvyQstnSn: number,
+    srvyVersion: number | null | undefined,
+    config?: AxiosRequestConfig
+  ): Promise<SurveyChildWriteResult> {
     return this.executeGenerated(deleteQuestionOperation, {
       path: { srvySn, srvyQstnSn },
+      query: { srvyVersion: requireSurveyVersion(srvyVersion) },
       config,
     });
   }
 
   /** 항목은 문항 하위 자원이다 — 경로가 소속 문항을 강제한다. */
-  async createItem(srvyQstnSn: number, data: Partial<SurveyAnswer>, config?: AxiosRequestConfig): Promise<void> {
-    await this.executeGenerated(insertItemOperation, {
+  async createItem(
+    srvyQstnSn: number,
+    data: Partial<SurveyAnswer>,
+    srvyVersion: number | null | undefined,
+    config?: AxiosRequestConfig
+  ): Promise<SurveyChildWriteResult> {
+    return this.executeGenerated(insertItemOperation, {
       path: { srvyQstnSn },
-      body: data,
+      body: { ...data, srvyVersion: requireSurveyVersion(srvyVersion) },
       config,
     });
   }
 
-  async updateItem(srvyArtclSn: number, data: Partial<SurveyAnswer>, config?: AxiosRequestConfig): Promise<void> {
+  async updateItem(
+    srvyArtclSn: number,
+    data: Partial<SurveyAnswer>,
+    srvyVersion: number | null | undefined,
+    config?: AxiosRequestConfig
+  ): Promise<SurveyChildWriteResult> {
     return this.executeGenerated(updateItemOperation, {
       path: { srvyArtclSn },
-      body: data,
+      body: { ...data, srvyVersion: requireSurveyVersion(srvyVersion) },
       config,
     });
   }
 
-  async deleteItem(srvyArtclSn: number, config?: AxiosRequestConfig): Promise<void> {
+  async deleteItem(
+    srvyArtclSn: number,
+    srvyVersion: number | null | undefined,
+    config?: AxiosRequestConfig
+  ): Promise<SurveyChildWriteResult> {
     return this.executeGenerated(deleteItemOperation, {
       path: { srvyArtclSn },
+      query: { srvyVersion: requireSurveyVersion(srvyVersion) },
       config,
     });
   }

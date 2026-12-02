@@ -223,7 +223,10 @@ describe('foundation ordinary generated boundary wave4', () => {
         srvyTmpltSn: 1,
         frstRgtrId: 'admin',
         crtDt: '2026-08-01T00:00:00Z',
+        srvyVersion: 0,
       }],
+      // 문항 목록은 문항보다 먼저 읽은 설문 버전을 문항과 선택지마다 싣는다(필수).
+      srvyVersion: 0,
     };
     // 결과 통계(surveys/{srvySn}/stats)는 lib/api/survey 의 getSurveyStats 가 소유하고 그 계약 테스트가 본다.
     const page = { list: [survey], total: 1, page: 1, size: 10, totalPage: 1 };

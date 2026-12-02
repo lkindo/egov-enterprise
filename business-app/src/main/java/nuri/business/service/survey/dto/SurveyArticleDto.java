@@ -44,4 +44,11 @@ public class SurveyArticleDto {
 
     @Schema(description = "등록 일시")
     private LocalDateTime crtDt;
+
+    /** 설문 머리 버전 — {@link SurveyQuestionDto#getSrvyVersion()} 과 같다. 문항 목록 조회가 내용과 함께 싣는다. */
+    @Schema(description = "설문의 낙관적 잠금 버전. 문항 목록 조회가 내용과 함께 싣고, 선택 항목을 등록·수정할 때 그대로 돌려보낸다 — "
+            + "다르면 409, 저장하면 1 오른다.", requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotNull
+    @Min(0)
+    private Integer srvyVersion;
 }

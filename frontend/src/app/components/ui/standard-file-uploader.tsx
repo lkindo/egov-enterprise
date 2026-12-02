@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback } from 'react';
 import { Upload, X, FileIcon, CheckCircle2, AlertCircle, Loader2, Hourglass } from 'lucide-react';
 import { cn } from '@/lib/utils';
 // [2026-09-20] framer-motion 을 걷었다 — 드롭존 확대·아이콘 바운스·첨부 행 진입 모션은 첨부 결과 도달만 늦춘다(카탈로그 §3).
@@ -17,10 +17,10 @@ interface FileState {
   id: string;
 }
 
-interface StandardFileUploaderProps {
+type UploadFile = (file: File, onProgress: (progress: number) => void) => Promise<unknown>;
+
+interface UploaderBaseProps {
   onFilesChange?: (files: File[]) => void;
-  onUpload?: (file: File, onProgress: (progress: number) => void) => Promise<unknown>;
-  isAutoUpload?: boolean;
   disabled?: boolean;
   maxFiles?: number;
   maxSizeMB?: number;
@@ -28,6 +28,15 @@ interface StandardFileUploaderProps {
   name?: string;
   className?: string;
 }
+
+/**
+ * 자동 업로드는 실제로 올리는 함수(onUpload)가 있어야 한다 — 함수 없이 자동 모드를 켜면 올리지 않은 파일을 가짜 진행률로
+ * '완료'라고 그리게 된다. 형식이 그 조합을 막고, 형식 밖에서 함수가 비어 오면 자동으로 올리지 않고 대기(폼 제출 때 올림)로 둔다.
+ */
+type StandardFileUploaderProps = UploaderBaseProps & (
+  | { isAutoUpload: true; onUpload: UploadFile }
+  | { isAutoUpload?: false; onUpload?: UploadFile }
+);
 
 // accept 속성(확장자/MIME)에 따른 파일 허용 여부 검사 (드래그&드롭은 브라우저 accept 필터를 우회하므로 수동 검증 필요)
 function isFileTypeAccepted(file: File, accept: string): boolean {
@@ -72,45 +81,8 @@ export function StandardFileUploader({
   const toast = useToast();
   const [fileStates, setFileStates] = useState<FileState[]>([]);
   const [isDragging, setIsDragging] = useState(false);
-  const fallbackIntervals = useRef<Map<string, ReturnType<typeof setInterval>>>(new Map());
-
-  const clearFallbackUpload = useCallback((fileId: string) => {
-    const interval = fallbackIntervals.current.get(fileId);
-    if (interval !== undefined) {
-      clearInterval(interval);
-      fallbackIntervals.current.delete(fileId);
-    }
-  }, []);
-
-  useEffect(() => {
-    const intervals = fallbackIntervals.current;
-    return () => {
-      intervals.forEach(interval => clearInterval(interval));
-      intervals.clear();
-    };
-  }, []);
-
-  // fallback 시뮬레이터 (onUpload가 없는 경우 가짜 게이지 구동)
-  const simulateUpload = useCallback((fileId: string) => {
-    clearFallbackUpload(fileId);
-    let currentProgress = 0;
-    const interval = setInterval(() => {
-      currentProgress += Math.random() * 30;
-      if (currentProgress >= 100) {
-        currentProgress = 100;
-        clearInterval(interval);
-        fallbackIntervals.current.delete(fileId);
-        setFileStates(prev => prev.map(f => 
-          f.id === fileId ? { ...f, progress: 100, status: 'completed' } : f
-        ));
-      } else {
-        setFileStates(prev => prev.map(f => 
-          f.id === fileId ? { ...f, progress: currentProgress } : f
-        ));
-      }
-    }, 400);
-    fallbackIntervals.current.set(fileId, interval);
-  }, [clearFallbackUpload]);
+  // null 처럼 함수가 아닌 값도 올리는 함수가 없는 것이다 — undefined 만 거르면 자동 모드가 켜진 채 아무것도 올리지 않는다.
+  const autoUpload = isAutoUpload && typeof onUpload === 'function';
 
   // 실제 비동기 업로드 수행 핸들러
   const performActualUpload = useCallback(async (fileState: FileState) => {
@@ -168,7 +140,7 @@ export function StandardFileUploader({
       return {
         file,
         progress: 0,
-        status: isAutoUpload ? ('uploading' as const) : ('pending' as const),
+        status: autoUpload ? ('uploading' as const) : ('pending' as const),
         id: Math.random().toString(36).substring(7)
       };
     }).slice(0, Math.max(0, remainingSlots));
@@ -178,18 +150,10 @@ export function StandardFileUploader({
       setFileStates(updatedStates);
       onFilesChange?.(updatedStates.map(fs => fs.file));
       
-      newFileStates.forEach(fs => {
-        if (isAutoUpload) {
-          if (onUpload) {
-            performActualUpload(fs);
-          } else {
-            simulateUpload(fs.id);
-          }
-        }
-      });
+      if (autoUpload) newFileStates.forEach(fs => { void performActualUpload(fs); });
       toast.success(`${newFileStates.length}개의 파일이 추가되었습니다.`);
     }
-  }, [disabled, fileStates, maxFiles, maxSizeMB, accept, onFilesChange, isAutoUpload, onUpload, performActualUpload, simulateUpload, toast]);
+  }, [disabled, fileStates, maxFiles, maxSizeMB, accept, onFilesChange, autoUpload, performActualUpload, toast]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (disabled) return;
@@ -209,7 +173,6 @@ export function StandardFileUploader({
 
   const removeFile = (id: string) => {
     if (disabled) return;
-    clearFallbackUpload(id);
     const updatedStates = fileStates.filter(fs => fs.id !== id);
     setFileStates(updatedStates);
     onFilesChange?.(updatedStates.map(fs => fs.file));
