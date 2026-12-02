@@ -75,7 +75,7 @@ export function authenticationResponse(request: NextRequest, value: unknown, set
   } }), { headers: { 'Cache-Control': 'no-store' } });
   const expMs = getJwtExpiryMs(token.accessToken);
   const maxAge = cookieMaxAgeSecondsFrom(expMs);
-  const secure = isSecureCookieRequest(request);
+  const secure = shouldUseSecureSessionCookie(request, process.env.NODE_ENV, process.env.ALLOW_INSECURE_LOOPBACK_AUTH_COOKIE === 'true');
   response.cookies.set('accessToken', token.accessToken, { httpOnly: true, secure, sameSite: 'strict', path: '/', maxAge });
   if (expMs) response.cookies.set('session_exp', String(expMs), { httpOnly: false, secure, sameSite: 'strict', path: '/', maxAge });
   clearMfaCookies(request, response);
