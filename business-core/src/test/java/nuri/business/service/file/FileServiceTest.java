@@ -200,6 +200,22 @@ class FileServiceTest {
                 .isInstanceOf(BusinessException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "bad\r\nname.pdf", "bad\nname.pdf", "bad\0name.pdf", "bad\u0085name.pdf", "bad\u202Efdp.pdf", "../../evil.pdf", "C:\\evil.pdf" })
+    @DisplayName("파일 업로드 - 경로 구분자나 제어문자·bidi 제어가 든 원본 파일명은 저장 전에 거부한다")
+    void uploadFiles_rejectsUnsafeOriginalFilename(String unsafeFilename) {
+        MockMultipartFile unsafeFile = new MockMultipartFile(
+                "files", unsafeFilename, "application/pdf", "%PDF-1.4\n".getBytes(StandardCharsets.US_ASCII));
+
+        assertThatThrownBy(() -> fileService.uploadFiles(List.of(unsafeFile)))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE);
+
+        verify(fileMasterRepository, never()).save(any());
+        verify(storageService, never()).storeForCompensation(any(), anyString());
+    }
+
     @Test
     @DisplayName("파일 업로드 - 실행파일 내용을 jpg로 위장해도 저장 전에 거부한다")
     void uploadFiles_rejectsExecutableDisguisedAsImage() {

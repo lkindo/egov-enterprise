@@ -741,11 +741,7 @@ public class FileService extends BaseAbstractService {
     }
 
     private String validateFileExtension(String filename, UploadProfile profile) {
-        if (filename == null || filename.isBlank()
-                || filename.length() > MAX_ORIGINAL_FILENAME_LENGTH
-                || !filename.contains(".")) {
-            throw new BusinessException(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE);
-        }
+        validateOriginalFilename(filename);
         String extension = StringUtils.getFilenameExtension(filename);
         if (extension == null) {
             throw new BusinessException(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE);
@@ -757,6 +753,45 @@ public class FileService extends BaseAbstractService {
             throw new BusinessException(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE);
         }
         return extension;
+    }
+
+    /**
+     * 원본 파일명이 경로 탐색이나 HTTP 응답 헤더({@code Content-Disposition}) 제어문자 오류를 일으키지 않도록 차단한다.
+     * 저장소는 UUID 이름을 쓰더라도 메타데이터({@code orgnlFileNm})가 다운로드 헤더에 그대로 실리기 때문에 저장 전에 막는다.
+     */
+    private void validateOriginalFilename(String filename) {
+        if (filename == null || filename.isBlank()
+                || filename.length() > MAX_ORIGINAL_FILENAME_LENGTH
+                || !filename.contains(".")) {
+            throw new BusinessException(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE);
+        }
+        if (filename.contains("/") || filename.contains("\\")) {
+            log.warn("Blocked file upload attempt with path separator in filename");
+            throw new BusinessException(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE, "허용되지 않는 파일 이름입니다.");
+        }
+        for (int index = 0; index < filename.length(); index++) {
+            char ch = filename.charAt(index);
+            if (isUnsafeFilenameControlChar(ch)) {
+                log.warn("Blocked file upload attempt with control character in filename");
+                throw new BusinessException(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE, "허용되지 않는 파일 이름입니다.");
+            }
+        }
+    }
+
+    /**
+     * C0/DEL/C1 제어문자와 줄바꿈·양방향 제어(bidi override/isolate) 문자인지 판정한다.
+     * 업로드 검사와 기존 행 다운로드 헤더 정제가 같은 기준을 쓰도록 공개한다.
+     */
+    public static boolean isUnsafeFilenameControlChar(char ch) {
+        return ch < 0x20
+                || (ch >= 0x7F && ch <= 0x9F)
+                || ch == '\u2028'
+                || ch == '\u2029'
+                || ch == '\u061C'
+                || ch == '\u200E'
+                || ch == '\u200F'
+                || (ch >= '\u202A' && ch <= '\u202E')
+                || (ch >= '\u2066' && ch <= '\u2069');
     }
 
     /**

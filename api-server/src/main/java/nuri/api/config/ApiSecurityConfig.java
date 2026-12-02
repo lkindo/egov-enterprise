@@ -98,7 +98,13 @@ public class ApiSecurityConfig {
         @Bean
         public CorsConfigurationSource corsConfigurationSource() {
                 CorsConfiguration configuration = new CorsConfiguration();
-                configuration.setAllowedOrigins(allowedOrigins);
+                List<String> sanitizedOrigins = allowedOrigins == null
+                                ? List.of()
+                                : allowedOrigins.stream()
+                                                .map(String::trim)
+                                                .filter(origin -> !origin.isBlank())
+                                                .toList();
+                configuration.setAllowedOrigins(sanitizedOrigins);
                 configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
                 configuration.setAllowedHeaders(List.of("*"));
                 configuration.setAllowCredentials(true);

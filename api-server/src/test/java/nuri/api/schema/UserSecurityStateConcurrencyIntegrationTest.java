@@ -139,6 +139,7 @@ class UserSecurityStateConcurrencyIntegrationTest {
     void removeOnlyOwnFixtures() {
         SecurityContextHolder.clearContext();
         if (subject == null) return;
+        jdbc.update("DELETE FROM tb_user_absn WHERE user_id IN (?,?)", subject, operator);
         jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id IN (?,?)", subject, operator);
         AuditLedgerFixtures.delete(jdbc, "DELETE FROM tb_sys_adt_log WHERE frst_rgtr_id IN (?,?)",
                 login(subject), login(operator));
@@ -467,6 +468,40 @@ class UserSecurityStateConcurrencyIntegrationTest {
             }
             assertThat(stopped).as("bootstrap fixture worker cleanup").isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("대리결재자로 지정된 사용자를 삭제하면 타인의 부재 위임만 비우고 부재 행과 제약은 유지한다")
+    void deletingSubstituteClearsOtherUsersDelegationAndPreservesAbsence() {
+        jdbc.update("""
+                INSERT INTO tb_user_absn
+                    (user_id,user_absn_yn,sbt_aprvr_id,absn_bgng_ymd,absn_end_ymd,
+                     crt_dt,mdfcn_dt,frst_rgtr_id,last_mdfr_id)
+                VALUES (?,'Y',?,'20261101','20261231',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'SYSTEM','SYSTEM')
+                """, operator, subject);
+        jdbc.update("""
+                INSERT INTO tb_user_absn
+                    (user_id,user_absn_yn,sbt_aprvr_id,absn_bgng_ymd,absn_end_ymd,
+                     crt_dt,mdfcn_dt,frst_rgtr_id,last_mdfr_id)
+                VALUES (?,'N',NULL,NULL,NULL,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'SYSTEM','SYSTEM')
+                """, subject);
+
+        authenticate(operator, List.of("USER_DELETE"));
+        users.deleteUser(login(subject));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_user_info WHERE esntl_id=?", Integer.class, subject))
+                .isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_user_absn WHERE user_id=?", Integer.class, subject))
+                .isZero();
+        Map<String, Object> remainingAbsence = jdbc.queryForMap("""
+                SELECT user_absn_yn,sbt_aprvr_id,absn_bgng_ymd,absn_end_ymd
+                FROM tb_user_absn WHERE user_id=?
+                """, operator);
+        assertAll(
+                () -> assertThat(remainingAbsence.get("user_absn_yn")).isEqualTo("Y"),
+                () -> assertThat(remainingAbsence.get("sbt_aprvr_id")).isNull(),
+                () -> assertThat(remainingAbsence.get("absn_bgng_ymd")).isEqualTo("20261101"),
+                () -> assertThat(remainingAbsence.get("absn_end_ymd")).isEqualTo("20261231"));
     }
 
     private void changeAdministrativeState(AdministrativeChange change) {

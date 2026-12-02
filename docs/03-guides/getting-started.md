@@ -142,11 +142,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 | `OLD_ALGORITHM_KEY` | PII 키 회전 중 구키 복호화 폴백 | 평상시 미설정, 회전 창에서만 임시 주입 후 폐기 |
 | `ADMIN_INITIAL_PASSWORD` | 최초 기동에서 관리자 비밀번호를 정한다 | 운영 오버레이와 `deploy.sh` 는 배포할 때마다 이 값이 없으면 기동 전에 중단한다 |
 | `MAIL_HOST` | SMTP 서버 | 없으면 메일이 로그로만 남으므로 운영 오버레이가 기동을 거부한다 |
+| `CORS_ORIGIN_1` | 운영 CORS 허용 기본 오리진 | 운영 오버레이(`:?`), `deploy.sh`, `application-prod.yml`·`ProdRequiredPropertiesGuard` 가 누락·공백·`*` 를 차단한다(`CORS_ORIGIN_2` 는 선택) |
 | `MFA_ACTIVE_KEY_ID` / `MFA_KEYS_JSON` | 보호계정 MFA 비밀을 암호화하는 키링 | 운영 오버레이 기본값(`MFA_REQUIRE_PROTECTED=true`)에서 필수 — 준비 절차는 [MFA 운영](../04-operations/mfa-operations.md#키-회전백업운영-적용) |
 
 이 표는 안내이고 정본은 `docker-compose.prod.yml` 의 필수 선언(`${변수:?…}`)과 `scripts/deploy.sh` 의 배포 전 검증이다 — 둘이 이 표와 다르면 그쪽을 따른다.
 
-운영에서 반드시 설정하지만 fail-fast 는 아닌 값: `CORS_ORIGIN_1` / `CORS_ORIGIN_2`(운영 CORS 오리진). 미설정 시 `application-prod.yml` 의 `example.com` 기본값으로 **기동은 된다**. `docker-compose.prod.yml` 은 이 값과 메일 발신자·로그인 잠금·첨부 점검 등 운영 조정 변수를 값 없는 형태로 전달하며, 호스트/`.env` 에 값이 있을 때만 컨테이너에 들어간다(빈 값 `VAR=` 은 앱 기본값을 덮으므로 쓰지 않는다). 전달 목록은 `scripts/deploy-env-forwarding-contract.test.mjs` 가 앱이 읽는 변수와 대조한다.
+운영에서 메일 발신자·로그인 잠금·첨부 점검·추가 오리진(`CORS_ORIGIN_2`) 등 선택 조정 변수는 `docker-compose.prod.yml` 에 값 없는 형태로 전달하며, 호스트/`.env` 에 값이 있을 때만 컨테이너에 들어간다(빈 값 `VAR=` 은 앱 기본값을 덮으므로 쓰지 않는다). 전달 목록은 `scripts/deploy-env-forwarding-contract.test.mjs` 가 앱이 읽는 변수와 대조한다.
 
 운영 오버레이는 api·frontend·edge 컨테이너의 리눅스 권한을 모두 빼고(`cap_drop: ALL`, `no-new-privileges`) 메모리 상한을 둔다. 상한은 `API_MEM_LIMIT`(기본 `1536m`)·`FRONTEND_MEM_LIMIT`(`768m`)·`EDGE_MEM_LIMIT`(`128m`)로 바꾼다. api 힙은 상한에 비례해(시작 35%·최대 70%) 정해지며, JVM 옵션은 호스트 환경으로 받지 않는다(`ConfigSafetyLinterTest` 가 고정한다). 번들 db 는 대상이 아니다. 컨테이너 루트 파일 시스템을 읽기 전용(`read_only`)으로 두는 것은 아직 적용하지 않은 후속 과제다.
  
