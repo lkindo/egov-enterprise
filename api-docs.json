@@ -40389,7 +40389,7 @@
           "pstCn": {
             "type": "string",
             "description": "게시글 내용",
-            "maxLength": 4000,
+            "maxLength": 20000,
             "minLength": 0
           },
           "pstBgngYmd": {
@@ -49055,7 +49055,7 @@
               "null"
             ],
             "description": "내용",
-            "maxLength": 4000,
+            "maxLength": 20000,
             "minLength": 0
           },
           "upPstSn": {

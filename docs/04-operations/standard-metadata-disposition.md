@@ -207,6 +207,14 @@ SELECT count(*) AS total_columns, count(DISTINCT table_name) AS tables,
 - 사용자 승인에 따라 [V2_150](../../api-server/src/main/resources/db/migration/V2_150__register_approved_standard_terms.sql) 이 기승인 A 97개 표준 용어 등록과 표 2 도메인 정정 4건(`일련번호N19`)을 함께 반영하고 검증 `DO` 블록으로 고정했으며, [메타 계약 시험](../../api-server/src/test/java/nuri/api/schema/MetaStandardTermsExtensionMigrationIntegrationTest.java)이 격리 스키마에서 97개 등록·4개 도메인 정정을 단언한다.
 - 같은 묶음의 [V2_149](../../api-server/src/main/resources/db/migration/V2_149__add_missing_entity_versions_and_auth_history_index.sql) 가 가변 업무 엔티티 9개 표에 추가한 `version` 9개는 2026-10-22 사용자 결정의 기술 컬럼 예외다. 남은 범위는 3차 B 컬럼별 DDL 결정과 4차 C 기록이다.
 
+### 2026-12-02 게시물내용(`PST_CN`) 도메인 정정 (`V2_160`)
+
+- **승인:** 2026-12-02 사용자가 게시글 본문 4,000자 한도(평가 주요 위험 3)의 권고안을 승인했다("모두 권고안대로 작업"). 범위는 기관 도메인 `내용T`(`TEXT`, 길이 0 = 비적용) 등록, 게시물내용(`PST_CN`) 도메인 `내용V4000` → `내용T` 정정, `tb_bbs_item.pst_cn` 의 `text` 확장이다. 공유 OCI 적용은 따로 승인받는다([적용 로그](shared-oci-migration-apply-log.md)).
+- **실측(2026-12-02 공유 OCI 개발 DB 읽기 조회, Flyway `2.159`):** `pst_cn` 은 `varchar(4000)`(378행, 최대 82자), `TEXT` 도메인은 없고, `PST_CN`·`PRVT_PST_CN` 은 모두 `내용V4000` 이다.
+- **공통표준 편차:** 공통표준 시드(V2_17)의 게시물내용 도메인은 `내용V4000` 이다. 이 정정은 기관 도메인을 쓰는 편차이며(선례: V2_150 의 `일련번호N19` 정정), 도입 기관은 자기 표준 담당과 다시 판단한다. 비공개게시물내용(`PRVT_PST_CN`)은 쓰는 컬럼이 없어 바꾸지 않는다.
+- **이유:** 편집기 HTML 은 표·목록 서식 태그만으로 4,000자를 넘는다. `varchar(20000)` 대신 `text` 를 고른 것은 생성기의 벤더 어댑터가 `text` 를 모두 옮기고(MySQL·MariaDB `LONGTEXT`, Oracle `CLOB`, SQL Server `NVARCHAR(MAX)`, CUBRID `STRING`) MySQL 의 `VARCHAR(20000)` 은 utf8mb4 행 크기(65,535바이트)를 넘기 때문이다. 상한 20,000자는 앱이 `Board.PST_CN_MAX_LENGTH` 로 지켜 DDL 없이 바꾼다.
+- **고정:** [마이그레이션 시험](../../api-server/src/test/java/nuri/api/schema/BoardContentTextMigrationIntegrationTest.java)이 메타 드리프트·잠금 경합에서 멈춤, 값·힙·본문 검색 인덱스 보존, `내용T:TEXT:0` 매핑을 단언한다. 이관 도구의 `TargetStandardValidator` 는 `TEXT`(길이 0) 도메인을 길이 제한 없는 문자로 읽는다.
+
 **등록 전에 남는 일(2026-11-10 기록 보존).**
 - 재기록 묶음 시점에 같은 쿼리로 다시 대조한다. 그 사이 스키마가 바뀌었거나 공공데이터 공통표준 9차가 나와 같은 뜻의 용어가 생겼을 수 있다(2026-11-10 현재 data.go.kr 의 최신본은 8차·2025-11).
 - 메타 전용 마이그레이션 계약 시험을 둔다. 공유 OCI 적용은 따로 승인받는다.

@@ -554,6 +554,7 @@ public final class TargetStandardValidator {
         Integer length = term.domainLength();
         return switch (type) {
             case "VARCHAR", "CHAR" -> length == null || length <= 0 ? null : TargetLimit.text(length.longValue());
+            case "TEXT" -> TargetLimit.text(null); // 길이 비적용 문자 도메인(내용T) — 길이는 물리 컬럼이 판정한다
             case "NUMERIC" -> numericDomain(term.domainName(), length);
             case "BIGINT" -> TargetLimit.integer(4);
             case "DATETIME" -> TargetLimit.of(Family.TIMESTAMP);

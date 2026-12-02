@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
 import lombok.Builder;
+import nuri.business.domain.board.Board;
 import java.time.LocalDateTime;
 
 /**
@@ -33,7 +34,7 @@ public record BoardDto(
     String pstTtl,
 
     @Schema(description = "내용", nullable = true, types = {"string", "null"})
-    @Size(max = 4000)
+    @Size(max = Board.PST_CN_MAX_LENGTH)
     String pstCn,
 
     @Schema(description = "상위 게시글 ID", nullable = true, types = {"integer", "null"})

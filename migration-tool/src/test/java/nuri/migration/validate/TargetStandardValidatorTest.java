@@ -667,6 +667,19 @@ class TargetStandardValidatorTest {
         }
 
         @Test
+        void unboundedTextDomainCarriesLegacyClobIntoTextColumn() {
+            ColumnContract text = withTerm(column(1, "item_cn", "text", null, null, null),
+                    found("ITEM_CN", "내용T", "TEXT", 0));
+            ColumnContract narrow = withTerm(varchar(1, "item_cn", 50), found("ITEM_CN", "내용T", "TEXT", 0));
+
+            assertThat(errors(spec(map("BODY", "item_cn")), target(table(StandardStatus.PRESENT, text)))).isEmpty();
+            assertThat(errors(spec(map("ITEM_NM", "item_cn")), target(table(StandardStatus.PRESENT, narrow))))
+                    .as("도메인이 길이를 정하지 않아도 물리 컬럼 길이는 그대로 본다")
+                    .containsExactly("값의 선언 최대 길이가 타깃보다 깁니다: public.tb_item.item_cn — 값 100,"
+                            + " 물리 컬럼 character varying 길이 50");
+        }
+
+        @Test
         void columnWithoutTermIsOnlyAWarningAndAbsentDictionaryIsSilent() {
             ValidationResult present = validator.validate(spec(map("ITEM_NM", "item_nm")),
                     target(table(StandardStatus.PRESENT, varchar(1, "item_nm", 100))), inventory());

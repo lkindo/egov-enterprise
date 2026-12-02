@@ -183,26 +183,26 @@ describe('UX-08 본문 상한과 첨부 총량', () => {
   it('본문 칸이 서식 포함 상한과 지금 길이(편집기 HTML 길이)를 설명으로 갖는다', () => {
     renderSubject();
     fireEvent.change(editor(), { target: { value: '<p>본문</p>' } });
-    expect(editor()).toHaveAccessibleDescription('본문은 서식 포함 4,000자까지 저장할 수 있습니다(현재 9자).');
+    expect(editor()).toHaveAccessibleDescription('본문은 서식 포함 20,000자까지 저장할 수 있습니다(현재 9자).');
   });
 
   it('상한을 넘으면 저장을 누르기 전에 그 칸에 오류를 붙이고, 다시 들어오면 지운다', async () => {
     renderSubject();
-    fireEvent.change(editor(), { target: { value: `<p>${'가'.repeat(3994)}</p>` } });
-    expect(editor()).toHaveAccessibleDescription(/현재 4,001자/);
+    fireEvent.change(editor(), { target: { value: `<p>${'가'.repeat(19994)}</p>` } });
+    expect(editor()).toHaveAccessibleDescription(/현재 20,001자/);
     await waitFor(() => expect(editor()).toHaveAttribute('aria-invalid', 'true'));
-    expect(screen.getByText('본문은 서식을 포함해 4,000자까지 저장할 수 있습니다. 내용이나 서식(표·굵게 등)을 줄여 주세요.')).toBeVisible();
+    expect(screen.getByText('본문은 서식을 포함해 20,000자까지 저장할 수 있습니다. 내용이나 서식(표·굵게 등)을 줄여 주세요.')).toBeVisible();
     expect(mocks.saveBoardArticle).not.toHaveBeenCalled();
 
     fireEvent.change(editor(), { target: { value: `<p>${'가'.repeat(100)}</p>` } });
     await waitFor(() => expect(editor()).toHaveAttribute('aria-invalid', 'false'));
-    expect(screen.queryByText(/4,000자까지 저장할 수 있습니다. 내용이나/)).toBeNull();
+    expect(screen.queryByText(/20,000자까지 저장할 수 있습니다. 내용이나/)).toBeNull();
   });
 
   it('상한을 넘긴 채 저장하면 보내지 않는다', async () => {
     renderSubject();
     fireEvent.change(title(), { target: { value: '긴 글' } });
-    fireEvent.change(editor(), { target: { value: `<p>${'가'.repeat(3994)}</p>` } });
+    fireEvent.change(editor(), { target: { value: `<p>${'가'.repeat(19994)}</p>` } });
     fireEvent.submit(screen.getByRole('button', { name: '게시글 등록' }).closest('form')!);
     await waitFor(() => expect(editor()).toHaveAttribute('aria-invalid', 'true'));
     expect(mocks.saveBoardArticle).not.toHaveBeenCalled();
