@@ -16,7 +16,7 @@ export const SurveyArticleDtoSchema = /*#__PURE__*/ (() => z.object({
   srvyTmpltSn: z.number().int().optional(),
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
-  srvyVersion: z.number().int().min(0).optional().nullable(),
+  srvyVersion: z.number().int().min(0),
 }))();
 export type SurveyArticleDto = z.infer<typeof SurveyArticleDtoSchema>;
 
@@ -31,7 +31,7 @@ export const SurveyQuestionDtoSchema = /*#__PURE__*/ (() => z.object({
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
   items: z.array(z.lazy(() => SurveyArticleDtoSchema)).optional(),
-  srvyVersion: z.number().int().min(0).optional().nullable(),
+  srvyVersion: z.number().int().min(0),
 }))();
 export type SurveyQuestionDto = z.infer<typeof SurveyQuestionDtoSchema>;
 
@@ -170,7 +170,7 @@ export const SurveyArticleDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   srvyTmpltSn: z.number().int().optional(),
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
-  srvyVersion: z.number().int().min(0).optional().nullable(),
+  srvyVersion: z.number().int().min(0),
 }))();
 
 export const SurveyArticleDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -183,7 +183,7 @@ export const SurveyArticleDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   srvyTmpltSn: z.number().int().optional().nullable(),
   frstRgtrId: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
-  srvyVersion: z.number().int().min(0).optional().nullable(),
+  srvyVersion: z.number().int().min(0),
 }))();
 
 export const SurveyQuestionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -197,7 +197,7 @@ export const SurveyQuestionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
   items: z.array(z.lazy(() => SurveyArticleDtoRequestSchema.strict())).optional(),
-  srvyVersion: z.number().int().min(0).optional().nullable(),
+  srvyVersion: z.number().int().min(0),
 }))();
 
 export const SurveyQuestionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -211,7 +211,7 @@ export const SurveyQuestionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   frstRgtrId: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   items: z.array(z.lazy(() => SurveyArticleDtoResponseSchema)).optional().nullable(),
-  srvyVersion: z.number().int().min(0).optional().nullable(),
+  srvyVersion: z.number().int().min(0),
 }))();
 
 export const ApiResponseSurveyChildWriteResultRequestSchema = /*#__PURE__*/ (() => z.object({

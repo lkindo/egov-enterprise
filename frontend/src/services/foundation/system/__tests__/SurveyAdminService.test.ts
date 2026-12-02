@@ -418,6 +418,7 @@ describe('SurveyAdminService — 설문 관리자 API 계약', () => {
           frstRgtrId: 'admin',
           crtDt: '2026-08-01T09:00:00',
           items: [],
+          srvyVersion: 2,
         },
       ];
       client.get.mockResolvedValueOnce(questions);

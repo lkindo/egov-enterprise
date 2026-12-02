@@ -6972,9 +6972,9 @@ export interface components {
             crtDt?: string;
             /**
              * Format: int32
-             * @description 설문의 낙관적 잠금 버전(설문 조회의 version). 선택 항목을 등록·수정할 때 필수다 — 다르면 409, 저장하면 1 오른다. 조회 응답에서는 비어 있다.
+             * @description 설문의 낙관적 잠금 버전. 문항 목록 조회가 내용과 함께 싣고, 선택 항목을 등록·수정할 때 그대로 돌려보낸다 — 다르면 409, 저장하면 1 오른다.
              */
-            srvyVersion?: number | null;
+            srvyVersion: number;
         };
         /** @description 설문문항 DTO (표준화) */
         SurveyQuestionDto: {
@@ -7018,9 +7018,9 @@ export interface components {
             items?: components["schemas"]["SurveyArticleDto"][];
             /**
              * Format: int32
-             * @description 설문의 낙관적 잠금 버전(설문 조회의 version). 문항을 등록·수정할 때 필수다 — 다르면 409, 저장하면 1 오른다. 조회 응답에서는 비어 있다.
+             * @description 설문의 낙관적 잠금 버전. 문항 목록 조회가 내용과 함께 싣고, 문항을 등록·수정할 때 그대로 돌려보낸다 — 다르면 409, 저장하면 1 오른다.
              */
-            srvyVersion?: number | null;
+            srvyVersion: number;
         };
         ApiResponseSurveyChildWriteResult: {
             success?: boolean;

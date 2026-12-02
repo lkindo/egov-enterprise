@@ -49,9 +49,13 @@ public class SurveyQuestionDto {
     @Schema(description = "설문 항목 목록")
     private List<SurveyArticleDto> items;
 
-    /** 문항을 등록·수정할 때 화면이 읽은 설문 버전. 하위 항목 편집이 서로 덮어쓰지 않게 설문 머리 버전으로 대조한다. */
-    @Schema(description = "설문의 낙관적 잠금 버전(설문 조회의 version). 문항을 등록·수정할 때 필수다 — 다르면 409, 저장하면 1 오른다. "
-            + "조회 응답에서는 비어 있다.", nullable = true)
+    /**
+     * 설문 머리 버전. 문항 목록 조회는 이 문항을 읽기 전에 읽은 설문 버전을 싣고, 등록·수정 요청은 그 값을 돌려보낸다 — 내용과 같은
+     * 응답에서 온 버전이라야 낡은 내용에 새 버전을 붙여 앞선 저장을 덮는 일이 없다. 하위 항목에는 버전이 없어 설문 머리로 대조한다.
+     */
+    @Schema(description = "설문의 낙관적 잠금 버전. 문항 목록 조회가 내용과 함께 싣고, 문항을 등록·수정할 때 그대로 돌려보낸다 — "
+            + "다르면 409, 저장하면 1 오른다.", requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotNull
     @Min(0)
     private Integer srvyVersion;
 }

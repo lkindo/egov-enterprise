@@ -81,7 +81,8 @@ export function StandardFileUploader({
   const toast = useToast();
   const [fileStates, setFileStates] = useState<FileState[]>([]);
   const [isDragging, setIsDragging] = useState(false);
-  const autoUpload = isAutoUpload && onUpload !== undefined;
+  // null 처럼 함수가 아닌 값도 올리는 함수가 없는 것이다 — undefined 만 거르면 자동 모드가 켜진 채 아무것도 올리지 않는다.
+  const autoUpload = isAutoUpload && typeof onUpload === 'function';
 
   // 실제 비동기 업로드 수행 핸들러
   const performActualUpload = useCallback(async (fileState: FileState) => {

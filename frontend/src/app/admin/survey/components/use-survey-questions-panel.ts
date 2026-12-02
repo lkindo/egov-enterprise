@@ -72,7 +72,7 @@ export function useSurveyQuestionsPanel() {
     queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }),
   ]);
   // 수정(제목·기간·문항·항목) 상태와 요청 — 한 번에 하나만 고친다(use-survey-editing.ts).
-  const editing = useSurveyEditing({ setError, srvySn, surveyVersion: selectedSurvey?.version, invalidateQuestions: invalidate });
+  const editing = useSurveyEditing({ setError, srvySn, invalidateQuestions: invalidate });
   const {
     editingTarget,
     editingText,
@@ -101,6 +101,11 @@ export function useSurveyQuestionsPanel() {
     // 실패는 이 패널의 오류 표시와 다시 시도로 다룬다 — 라우트 오류 경계로 올리면 고른 설문이 초기화된다.
     throwOnError: false,
   });
+  /**
+   * 문항을 더할 때 싣는 설문 버전 — 문항 목록이 내용과 함께 실은 값이다. 설문지 목록만 다시 읽혀 버전이 앞서도 화면에 보이는 문항은
+   * 그 전 내용이라 목록의 버전을 쓰지 않는다. 문항이 없을 때만 설문지 행의 버전을 쓴다(덮어쓸 내용이 없다).
+   */
+  const questionsVersion = questions[0]?.srvyVersion ?? selectedSurvey?.version;
 
   return {
     queryClient,
@@ -137,6 +142,7 @@ export function useSurveyQuestionsPanel() {
     editing,
     navigate,
     questions,
+    questionsVersion,
     isLoading,
     isQuestionsError,
     questionsError,

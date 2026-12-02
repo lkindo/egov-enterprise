@@ -70,9 +70,10 @@ const QUESTIONS: SurveyQuestion[] = [
     frstRgtrId: 'admin',
     crtDt: '2026-08-28',
     items: [
-      { srvyArtclSn: 101, srvyQstnSn: 11, srvySn: 1, artclSn: 1, artclCn: '만족', etcAnsYn: 'N', srvyTmpltSn: 1, frstRgtrId: 'admin', crtDt: '2026-08-28' },
-      { srvyArtclSn: 102, srvyQstnSn: 11, srvySn: 1, artclSn: 2, artclCn: '기타', etcAnsYn: 'Y', srvyTmpltSn: 1, frstRgtrId: 'admin', crtDt: '2026-08-28' },
+      { srvyArtclSn: 101, srvyQstnSn: 11, srvySn: 1, artclSn: 1, artclCn: '만족', etcAnsYn: 'N', srvyTmpltSn: 1, frstRgtrId: 'admin', crtDt: '2026-08-28', srvyVersion: 0 },
+      { srvyArtclSn: 102, srvyQstnSn: 11, srvySn: 1, artclSn: 2, artclCn: '기타', etcAnsYn: 'Y', srvyTmpltSn: 1, frstRgtrId: 'admin', crtDt: '2026-08-28', srvyVersion: 0 },
     ],
+    srvyVersion: 0,
   },
 ];
 

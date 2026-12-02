@@ -56,8 +56,10 @@ import { surveyKeys } from '@/queries/survey-keys';
 
 type Mutation<TVariables> = { mutate: (variables: TVariables) => void; isPending: boolean };
 /**
- * 문항·선택 항목 쓰기에 싣는 설문 버전 — 화면이 그린 설문지 목록 행의 version. 서버가 잠근 설문과 대조해 다르면 409 로 거부하고,
- * 받아들이면 1 올린 값을 돌려준다. 쓰기가 끝나면 문항과 설문지 목록을 다시 읽은 뒤에 잠금을 풀어 다음 쓰기가 새 버전을 싣는다.
+ * 문항·선택 항목 쓰기에 싣는 설문 버전 — 고치는 문항·항목과 같은 응답(문항 목록)이 실은 srvyVersion 이다. 설문지 목록만 먼저 다시
+ * 읽혀 버전이 앞서도 화면의 문항은 그 전 내용이라 그 버전을 쓰면 다른 관리자의 변경을 조용히 덮는다. 서버가 잠근 설문과 대조해 다르면
+ * 409 로 거부하고, 받아들이면 1 올린 값을 돌려준다. 쓰기가 끝나면 문항과 설문지 목록을 다시 읽은 뒤에 잠금을 풀어 다음 쓰기가 새 버전을
+ * 싣는다.
  */
 type SurveyVersion = number | null | undefined;
 type DeleteConfirmation = { title: string; message: string };
@@ -117,6 +119,7 @@ export default function SurveyQuestionsPanel() {
     editing,
     navigate,
     questions,
+    questionsVersion,
     isLoading,
     isQuestionsError,
     questionsError,
@@ -138,8 +141,8 @@ export default function SurveyQuestionsPanel() {
     titleEditValidation,
     beginEdit,
     advanceEditingVersion,
+    editPendingRef,
   } = editing;
-  const surveyVersion = selectedSurvey?.version;
 
   const removeSurvey = useMutation({
     mutationFn: (targetSrvySn: number) => surveyAdminService.deleteSurvey(targetSrvySn),
@@ -161,12 +164,19 @@ export default function SurveyQuestionsPanel() {
   const releaseSurvey = useMutation({
     mutationFn: (payload: { srvySn: number; body: SurveyInfoUpdate }) =>
       surveyAdminService.updateSurvey(payload.srvySn, payload.body),
-    onSuccess: () => { setError(null); void queryClient.invalidateQueries({ queryKey: surveysKey }); },
-    onError: (mutationError: unknown) => setError(extractErrorMessage(mutationError, '설문지 공개 상태를 바꾸지 못했습니다.')),
+    // 설문 버전이 오른다 — 문항 목록도 그 버전을 실으므로 둘 다 다시 읽은 뒤에 풀어 그 사이 하위 쓰기가 낡은 버전을 싣지 않게 한다.
+    onSuccess: async () => { setError(null); await invalidate(); },
+    onError: (mutationError: unknown) => {
+      setError(extractErrorMessage(mutationError, '설문지 공개 상태를 바꾸지 못했습니다.'));
+      if (isConflictError(mutationError)) void invalidate();
+    },
     onSettled: () => { releasePendingRef.current = false; },
   });
+  /** 설문 머리(공개·제목) 쓰기가 끝나 두 목록을 다시 읽을 때까지 — 하위 쓰기는 그 사이 낡은 버전을 실어 409 가 된다. */
+  const headWritePending = releaseSurvey.isPending || editSurvey.isPending;
   const handleToggleRelease = async (survey: Survey) => {
     if (releasePendingRef.current) return;
+    if (questionPendingRef.current || itemPendingRef.current || deletePendingRef.current || editPendingRef.current) return;
     releasePendingRef.current = true;
     const releasing = survey.rlsYn === 'N';
     const ok = await confirm({
@@ -204,14 +214,14 @@ export default function SurveyQuestionsPanel() {
   const addQuestion = useMutation({
     mutationFn: ({ srvyVersion, ...payload }: { srvySn: number; qstnCn: string; qstnTypeCd: string; qstnSn: number; maxChcCnt: number; srvyVersion: SurveyVersion }) =>
       surveyAdminService.createQuestion(payload.srvySn, payload, srvyVersion),
-    onSuccess: async (result, { srvyVersion }) => {
+    onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
       setNewQuestion('');
       setNewQuestionMultiple(false);
       setNewQuestionFreeText(false);
       setNewQuestionMaxChoice('2');
       setError(null);
       questionValidation.setFormErrors({}, false);
-      advanceEditingVersion(srvyVersion, result.srvyVersion);
+      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
       await invalidate();
     },
     onError: (mutationError: unknown) => {
@@ -227,9 +237,9 @@ export default function SurveyQuestionsPanel() {
   const removeQuestion = useMutation({
     mutationFn: ({ srvySn: targetSrvySn, srvyQstnSn, srvyVersion }: { srvySn: number; srvyQstnSn: number; srvyVersion: SurveyVersion }) =>
       surveyAdminService.deleteQuestion(targetSrvySn, srvyQstnSn, srvyVersion),
-    onSuccess: async (result, { srvyVersion }) => {
+    onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
       setError(null);
-      advanceEditingVersion(srvyVersion, result.srvyVersion);
+      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
       await invalidate();
     },
     onError,
@@ -242,12 +252,12 @@ export default function SurveyQuestionsPanel() {
   const addItem = useMutation({
     mutationFn: ({ srvyVersion, ...payload }: { srvyQstnSn: number; srvySn: number; artclCn: string; srvyVersion: SurveyVersion }) =>
       surveyAdminService.createItem(payload.srvyQstnSn, payload, srvyVersion),
-    onSuccess: async (result, { srvyVersion }) => {
+    onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
       setNewItemFor(null);
       setNewItemText('');
       setError(null);
       itemValidation.setFormErrors({}, false);
-      advanceEditingVersion(srvyVersion, result.srvyVersion);
+      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
       await invalidate();
     },
     onError: (mutationError: unknown) => {
@@ -261,11 +271,11 @@ export default function SurveyQuestionsPanel() {
   });
 
   const removeItem = useMutation({
-    mutationFn: ({ srvyArtclSn, srvyVersion }: { srvyArtclSn: number; srvyVersion: SurveyVersion }) =>
+    mutationFn: ({ srvyArtclSn, srvyVersion }: { srvyArtclSn: number; srvySn: number; srvyVersion: SurveyVersion }) =>
       surveyAdminService.deleteItem(srvyArtclSn, srvyVersion),
-    onSuccess: async (result, { srvyVersion }) => {
+    onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
       setError(null);
-      advanceEditingVersion(srvyVersion, result.srvyVersion);
+      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
       await invalidate();
     },
     onError,
@@ -274,6 +284,10 @@ export default function SurveyQuestionsPanel() {
       setDeletingTarget(null);
     },
   });
+
+  /** 문항·선택 항목 쓰기가 끝나 두 목록을 다시 읽을 때까지 — 공개 전환은 그 사이 설문지 목록의 낡은 버전을 실어 409 가 된다. */
+  const childWritePending = addQuestion.isPending || addItem.isPending || removeQuestion.isPending || removeItem.isPending
+    || editQuestion.isPending || editItem.isPending;
 
   // 확인창을 여는 동안에도 잠금을 쥔다 — 같은 순간의 두 번째 클릭이 확인창을 하나 더 열지 않게. 거절하면 잠금만 푼다.
   const beginDelete = async (target: string, confirmation: DeleteConfirmation, remove: () => void) => {
@@ -335,7 +349,7 @@ export default function SurveyQuestionsPanel() {
           const period = { srvyBgngYmd: survey.srvyBgngYmd ?? '', srvyEndYmd: survey.srvyEndYmd ?? '' };
           setEditingPeriod(period);
           setOriginalEditingPeriod(period);
-          beginEdit('survey', survey.srvyTtl ?? '');
+          beginEdit('survey', survey.srvyTtl ?? '', survey.version);
         }}
         onCopy={setCopySource}
         releaseAction={canUpdateSurvey && selectedSurvey && (
@@ -343,7 +357,7 @@ export default function SurveyQuestionsPanel() {
           type="button"
           variant="outline"
           size="sm"
-          disabled={removeSurvey.isPending || releaseSurvey.isPending || editingTarget !== null}
+          disabled={removeSurvey.isPending || releaseSurvey.isPending || childWritePending || editingTarget !== null}
           aria-busy={releaseSurvey.isPending || undefined}
           onClick={() => { void handleToggleRelease(selectedSurvey); }}
           className="shrink-0"
@@ -393,7 +407,8 @@ export default function SurveyQuestionsPanel() {
           {canCreateSurvey && (
           <SurveyQuestionCreateForm
             srvySn={srvySn}
-            surveyVersion={surveyVersion}
+            surveyVersion={questionsVersion}
+            headWritePending={headWritePending}
             questions={questions}
             newQuestion={newQuestion}
             setNewQuestion={setNewQuestion}
@@ -424,7 +439,7 @@ export default function SurveyQuestionsPanel() {
                   q={q}
                   idx={idx}
                   srvySn={srvySn}
-                  surveyVersion={surveyVersion}
+                  headWritePending={headWritePending}
                   canCreateSurvey={canCreateSurvey}
                   canUpdateSurvey={canUpdateSurvey}
                   canDeleteSurvey={canDeleteSurvey}
@@ -721,6 +736,7 @@ function SurveyEditForm({ selectedSurvey, editing, editSurvey }: {
 function SurveyQuestionCreateForm({
   srvySn,
   surveyVersion,
+  headWritePending,
   questions,
   newQuestion,
   setNewQuestion,
@@ -740,7 +756,10 @@ function SurveyQuestionCreateForm({
   setError,
 }: {
   srvySn: number;
+  /** 문항 목록이 실은 설문 버전 — 문항이 없으면 설문지 행의 버전. */
   surveyVersion: SurveyVersion;
+  /** 설문 공개·제목 쓰기가 다시 읽기까지 끝나지 않았다. */
+  headWritePending: boolean;
   questions: SurveyQuestion[];
   newQuestion: string;
   setNewQuestion: (value: string) => void;
@@ -802,7 +821,7 @@ function SurveyQuestionCreateForm({
               />
               <Button
                 type="submit"
-                disabled={addQuestion.isPending || addItem.isPending || deletingTarget !== null}
+                disabled={addQuestion.isPending || addItem.isPending || deletingTarget !== null || headWritePending}
                 className="shrink-0"
               >
                 <Plus className="h-4 w-4 mr-1" /> 문항 추가
@@ -864,7 +883,7 @@ function SurveyQuestionCard({
   q,
   idx,
   srvySn,
-  surveyVersion,
+  headWritePending,
   canCreateSurvey,
   canUpdateSurvey,
   canDeleteSurvey,
@@ -891,7 +910,8 @@ function SurveyQuestionCard({
   q: SurveyQuestion;
   idx: number;
   srvySn: number;
-  surveyVersion: SurveyVersion;
+  /** 설문 공개·제목 쓰기가 다시 읽기까지 끝나지 않았다. */
+  headWritePending: boolean;
   canCreateSurvey: boolean;
   canUpdateSurvey: boolean;
   canDeleteSurvey: boolean;
@@ -901,7 +921,7 @@ function SurveyQuestionCard({
   addQuestion: Mutation<{ srvySn: number; qstnCn: string; qstnTypeCd: string; qstnSn: number; maxChcCnt: number; srvyVersion: SurveyVersion }>;
   addItem: Mutation<{ srvyQstnSn: number; srvySn: number; artclCn: string; srvyVersion: SurveyVersion }>;
   removeQuestion: Mutation<{ srvySn: number; srvyQstnSn: number; srvyVersion: SurveyVersion }>;
-  removeItem: Mutation<{ srvyArtclSn: number; srvyVersion: SurveyVersion }>;
+  removeItem: Mutation<{ srvyArtclSn: number; srvySn: number; srvyVersion: SurveyVersion }>;
   deletingTarget: string | null;
   beginDelete: (target: string, confirmation: DeleteConfirmation, remove: () => void) => Promise<void>;
   newItemFor: number | null;
@@ -986,9 +1006,9 @@ function SurveyQuestionCard({
                           variant="ghost"
                           size="icon-sm"
                           aria-label={`${q.qstnCn} 문항 수정`}
-                          disabled={deletingTarget !== null || editingTarget !== null || addQuestion.isPending || addItem.isPending}
+                          disabled={deletingTarget !== null || editingTarget !== null || addQuestion.isPending || addItem.isPending || headWritePending}
                           className="shrink-0"
-                          onClick={() => beginEdit(`question-${q.srvyQstnSn}`, q.qstnCn ?? '')}
+                          onClick={() => beginEdit(`question-${q.srvyQstnSn}`, q.qstnCn ?? '', q.srvyVersion)}
                         >
                           <Pencil className="h-4 w-4" aria-hidden="true" />
                         </Button>
@@ -1003,7 +1023,7 @@ function SurveyQuestionCard({
                         ? `${q.qstnCn} 문항 삭제 중`
                         : `${q.qstnCn} 문항 삭제`}
                       aria-busy={deletingTarget === `question-${q.srvyQstnSn}`}
-                      disabled={deletingTarget !== null || addQuestion.isPending || addItem.isPending}
+                      disabled={deletingTarget !== null || addQuestion.isPending || addItem.isPending || headWritePending}
                       className="text-destructive-emphasis hover:bg-destructive/10 shrink-0"
                       onClick={() => { void beginDelete(
                         `question-${q.srvyQstnSn}`,
@@ -1011,7 +1031,7 @@ function SurveyQuestionCard({
                           title: '문항 삭제',
                           message: `'${q.qstnCn ?? q.srvyQstnSn}' 문항을 삭제하시겠습니까? 이 문항의 선택 항목도 함께 사라지며 되돌릴 수 없습니다.`,
                         },
-                        () => removeQuestion.mutate({ srvySn, srvyQstnSn: q.srvyQstnSn, srvyVersion: surveyVersion }),
+                        () => removeQuestion.mutate({ srvySn, srvyQstnSn: q.srvyQstnSn, srvyVersion: q.srvyVersion }),
                       ); }}
                     >
                       {deletingTarget === `question-${q.srvyQstnSn}`
@@ -1035,12 +1055,12 @@ function SurveyQuestionCard({
                               variant="outline"
                               size="sm"
                               className="text-xs"
-                              disabled={addItem.isPending || addQuestion.isPending || deletingTarget !== null}
+                              disabled={addItem.isPending || addQuestion.isPending || deletingTarget !== null || headWritePending}
                               onClick={() => {
                                 if (itemPendingRef.current || questionPendingRef.current || deletePendingRef.current) return;
                                 setError(null);
                                 itemPendingRef.current = true;
-                                addItem.mutate({ srvyQstnSn: q.srvyQstnSn, srvySn, artclCn: FREE_TEXT_ANSWER_SLOT, srvyVersion: surveyVersion });
+                                addItem.mutate({ srvyQstnSn: q.srvyQstnSn, srvySn, artclCn: FREE_TEXT_ANSWER_SLOT, srvyVersion: q.srvyVersion });
                               }}
                             >
                               답변 칸 만들기
@@ -1111,9 +1131,9 @@ function SurveyQuestionCard({
                                   variant="ghost"
                                   size="icon"
                                   aria-label={`${item.artclCn} 항목 수정`}
-                                  disabled={deletingTarget !== null || editingTarget !== null || addQuestion.isPending || addItem.isPending}
+                                  disabled={deletingTarget !== null || editingTarget !== null || addQuestion.isPending || addItem.isPending || headWritePending}
                                   className="h-7 w-7"
-                                  onClick={() => beginEdit(`item-${item.srvyArtclSn}`, item.artclCn ?? '')}
+                                  onClick={() => beginEdit(`item-${item.srvyArtclSn}`, item.artclCn ?? '', item.srvyVersion)}
                                 >
                                   <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                                 </Button>
@@ -1128,7 +1148,7 @@ function SurveyQuestionCard({
                                 ? `${item.artclCn} 항목 삭제 중`
                                 : `${item.artclCn} 항목 삭제`}
                               aria-busy={deletingTarget === `item-${item.srvyArtclSn}`}
-                              disabled={deletingTarget !== null || addQuestion.isPending || addItem.isPending}
+                              disabled={deletingTarget !== null || addQuestion.isPending || addItem.isPending || headWritePending}
                               className="h-7 w-7 text-destructive-emphasis hover:bg-destructive/10"
                               onClick={() => { void beginDelete(
                                 `item-${item.srvyArtclSn}`,
@@ -1136,7 +1156,7 @@ function SurveyQuestionCard({
                                   title: '선택 항목 삭제',
                                   message: `'${q.qstnCn ?? q.srvyQstnSn}' 문항의 '${item.artclCn ?? item.srvyArtclSn}' 항목을 삭제하시겠습니까? 삭제하면 되돌릴 수 없습니다.`,
                                 },
-                                () => removeItem.mutate({ srvyArtclSn: item.srvyArtclSn, srvyVersion: surveyVersion }),
+                                () => removeItem.mutate({ srvyArtclSn: item.srvyArtclSn, srvySn, srvyVersion: item.srvyVersion }),
                               ); }}
                             >
                               {deletingTarget === `item-${item.srvyArtclSn}`
@@ -1162,7 +1182,7 @@ function SurveyQuestionCard({
                           if (!validated) return;
                           setError(null);
                           itemPendingRef.current = true;
-                          addItem.mutate({ ...validated, srvyVersion: surveyVersion });
+                          addItem.mutate({ ...validated, srvyVersion: q.srvyVersion });
                         }}
                         noValidate
                         className="space-y-2 pt-2"
@@ -1190,7 +1210,7 @@ function SurveyQuestionCard({
                           <Button
                             type="submit"
                             size="sm"
-                            disabled={addItem.isPending || addQuestion.isPending || deletingTarget !== null}
+                            disabled={addItem.isPending || addQuestion.isPending || deletingTarget !== null || headWritePending}
                           >
                             추가
                           </Button>
@@ -1217,7 +1237,7 @@ function SurveyQuestionCard({
                         variant="ghost"
                         size="sm"
                         className="text-xs h-7"
-                        disabled={addQuestion.isPending || addItem.isPending || deletingTarget !== null}
+                        disabled={addQuestion.isPending || addItem.isPending || deletingTarget !== null || headWritePending}
                         onClick={() => {
                           const open = () => {
                           itemValidation.setFormErrors({}, false);

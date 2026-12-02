@@ -536,6 +536,30 @@ class SurveyServiceTest {
     }
 
     @Test
+    @DisplayName("문항 목록은 문항보다 먼저 읽은 설문 버전을 모든 문항과 선택 항목에 싣는다 — 편집은 내용과 같은 응답의 버전을 쓴다")
+    void getQuestionList_carriesTheSurveyVersionReadBeforeTheQuestions() {
+        SurveyInfo released = SurveyInfo.builder().srvySn(201L).srvyTtl("공개 설문").build();
+        released.changeRelease(true);
+        org.springframework.test.util.ReflectionTestUtils.setField(released, "version", 7);
+        given(infoRepository.findById(201L)).willReturn(Optional.of(released));
+        given(qesitmRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(
+                SurveyQuestion.builder().srvyQstnSn(301L).srvySn(201L).qstnSn(1L).build(),
+                SurveyQuestion.builder().srvyQstnSn(302L).srvySn(201L).qstnSn(2L).build()));
+        given(iemRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(anyList())).willReturn(List.of(
+                SurveyArticle.builder().srvyArtclSn(401L).srvyQstnSn(301L).artclSn(1L).build(),
+                SurveyArticle.builder().srvyArtclSn(402L).srvyQstnSn(302L).artclSn(1L).build()));
+
+        List<SurveyQuestionDto> result = surveyService.getQuestionList(201L);
+
+        assertThat(result).extracting(SurveyQuestionDto::getSrvyVersion).containsExactly(7, 7);
+        assertThat(result).flatExtracting(SurveyQuestionDto::getItems)
+                .extracting(SurveyArticleDto::getSrvyVersion).containsExactly(7, 7);
+        org.mockito.InOrder order = inOrder(infoRepository, qesitmRepository);
+        order.verify(infoRepository).findById(201L);
+        order.verify(qesitmRepository).findBySrvySnOrderByQstnSnAsc(201L);
+    }
+
+    @Test
     @DisplayName("🔒 작성 중인 설문의 문항 목록은 편집 권한 없는 사용자에게 404 로 숨긴다")
     void getQuestionList_draftSurveyRejectedForNonEditors() {
         SurveyInfo draft = SurveyInfo.builder().srvySn(301L).srvyTtl("작성 중").build();

@@ -202,11 +202,14 @@ describe('StandardFileUploader', () => {
     올리는 함수 없이 자동 모드를 켜는 것은 개발자 실수다 — 형식이 막고(@ts-expect-error 가 그 증거다), 형식 밖에서 들어와도
     올리지 않은 파일을 가짜 진행률로 '완료'라고 그리지 않는다. 파일은 대기(폼 제출 때 올림)로 남고 타이머도 만들지 않는다.
   */
-  it('업로드 함수 없는 자동 모드는 완료로 그리지 않고 대기로 둔다', () => {
+  it.each([
+    ['빠진', undefined],
+    ['null 인', null],
+  ])('업로드 함수가 %s 자동 모드는 완료로 그리지 않고 대기로 둔다', (_label, missing) => {
     vi.useFakeTimers();
     const baselineTimers = vi.getTimerCount();
     // @ts-expect-error 자동 업로드는 onUpload 가 필수다.
-    render(<StandardFileUploader isAutoUpload />);
+    render(<StandardFileUploader isAutoUpload onUpload={missing} />);
 
     fireEvent.change(input(), { target: { files: [file('pending.pdf', 'application/pdf')] } });
     act(() => vi.advanceTimersByTime(5000));

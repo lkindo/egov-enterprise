@@ -316,6 +316,30 @@ public class SurveyApiControllerTest extends BaseControllerTest {
         verify(surveyService, never()).deleteItem(any(), any());
     }
 
+    /**
+     * 등록·수정 본문의 설문 버전은 필수다 — 빠지면 서비스에 닿기 전에 400 이다. 서비스가 먼저 응답 존재(409)를 따지면 응답이 모인
+     * 설문에서는 버전이 빠진 요청이 400 대신 409 가 된다.
+     */
+    @Test
+    public void childWrites_withoutSurveyVersionInTheBody_areRejectedBeforeTheService() throws Exception {
+        String question = objectMapper.writeValueAsString(SurveyQuestionDto.builder().srvySn(201L).qstnCn("버전 없는 문항").build());
+        String item = objectMapper.writeValueAsString(SurveyArticleDto.builder().srvyQstnSn(301L).srvySn(201L).artclCn("버전 없는 항목").build());
+
+        mockMvc.perform(post("/api/v1/admin/system/surveys/201/questions").contentType(MediaType.APPLICATION_JSON).content(question))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/v1/admin/system/surveys/201/questions/301").contentType(MediaType.APPLICATION_JSON).content(question))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/v1/admin/system/surveys/questions/301/items").contentType(MediaType.APPLICATION_JSON).content(item))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(put("/api/v1/admin/system/surveys/questions/items/401").contentType(MediaType.APPLICATION_JSON).content(item))
+                .andExpect(status().isBadRequest());
+
+        verify(surveyService, never()).insertQuestion(any());
+        verify(surveyService, never()).updateQuestion(any());
+        verify(surveyService, never()).insertItem(any());
+        verify(surveyService, never()).updateItem(any());
+    }
+
     // --- Items ---
 
     @Test

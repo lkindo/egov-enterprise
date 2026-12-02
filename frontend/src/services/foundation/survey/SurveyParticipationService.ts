@@ -76,6 +76,7 @@ function requireSurveyAnswer(item: components['schemas']['SurveyArticleDto']): S
     srvyTmpltSn: item.srvyTmpltSn,
     frstRgtrId: item.frstRgtrId,
     crtDt: item.crtDt,
+    srvyVersion: item.srvyVersion,
   };
 }
 
@@ -105,6 +106,7 @@ function requireSurveyQuestion(item: components['schemas']['SurveyQuestionDto'])
     frstRgtrId: item.frstRgtrId,
     crtDt: item.crtDt,
     items: item.items.map(requireSurveyAnswer),
+    srvyVersion: item.srvyVersion,
   };
 }
 

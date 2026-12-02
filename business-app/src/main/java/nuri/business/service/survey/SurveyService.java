@@ -274,6 +274,9 @@ public class SurveyService {
         if (!survey.isReleased() && !canEditSurveys()) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
+        // 설문 버전을 문항보다 먼저 읽는다. 그 사이 다른 쓰기가 끝나면 내용이 버전보다 새로울 뿐이라 다음 쓰기가 409 로 안전하게 멈춘다
+        // (반대 순서면 낡은 내용에 새 버전이 붙어 앞선 저장을 덮는다).
+        Integer srvyVersion = survey.getVersion();
         List<SurveyQuestion> questions = qesitmRepository.findBySrvySnOrderByQstnSnAsc(srvySn);
         List<Long> qstnSns = questions.stream().map(SurveyQuestion::getSrvyQstnSn).collect(Collectors.toList());
         // 문항마다 getItemList 하던 N+1 을, 전 문항 항목을 단일 IN 조회 후 문항ID 로 그룹핑하는 방식으로 제거.
@@ -282,11 +285,16 @@ public class SurveyService {
                 : iemRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(qstnSns).stream()
                         .sorted(ARTICLE_ORDER)
                         .collect(Collectors.groupingBy(SurveyArticle::getSrvyQstnSn,
-                                Collectors.mapping(surveyArticleMapper::toDto, Collectors.toList())));
+                                Collectors.mapping(item -> {
+                                    SurveyArticleDto itemDto = surveyArticleMapper.toDto(item);
+                                    itemDto.setSrvyVersion(srvyVersion);
+                                    return itemDto;
+                                }, Collectors.toList())));
         return questions.stream()
                 .map(q -> {
                     SurveyQuestionDto dto = surveyQuestionMapper.toDto(q);
                     dto.setItems(itemsByQstn.getOrDefault(q.getSrvyQstnSn(), java.util.Collections.emptyList()));
+                    dto.setSrvyVersion(srvyVersion);
                     return dto;
                 })
                 .collect(Collectors.toList());
