@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
+import nuri.business.service.user.PasswordPolicy;
 import nuri.foundation.constants.Constants;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * 최초 관리자 비밀번호 프로비저닝.
@@ -44,6 +46,8 @@ public class AdminPasswordProvisioner {
 
     /** 로그인 불가 sentinel 의 접두. R__seed_framework.sql 이 넣는 값과 결속된다. */
     static final String SENTINEL_PREFIX = "{disabled}";
+
+    private static final Pattern PASSWORD_POLICY_PATTERN = Pattern.compile(PasswordPolicy.PATTERN);
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -83,10 +87,17 @@ public class AdminPasswordProvisioner {
             return;
         }
 
-        admin.updatePassword(passwordEncoder.encode(initialPassword));
+        if (!PASSWORD_POLICY_PATTERN.matcher(initialPassword).matches()) {
+            // 실패 이유만 알리고 환경변수 평문 값은 예외나 로그에 싣지 않는다.
+            throw new IllegalStateException(
+                    "ADMIN_INITIAL_PASSWORD does not satisfy password policy ("
+                            + PasswordPolicy.LENGTH_MESSAGE + "; " + PasswordPolicy.PATTERN_MESSAGE + ")");
+        }
+
+        admin.issueTemporaryPassword(passwordEncoder.encode(initialPassword));
         userRepository.save(admin);
-        log.info("[admin-provisioning] 관리자 계정({}) 최초 비밀번호를 설정했습니다. "
-                + "즉시 로그인 후 비밀번호를 변경하고 ADMIN_INITIAL_PASSWORD 환경변수를 제거하십시오.",
+        log.info("[admin-provisioning] 관리자 계정({}) 최초 임시 비밀번호를 설정했습니다. "
+                + "최초 로그인 시 비밀번호 변경이 강제되며, 변경 후 ADMIN_INITIAL_PASSWORD 환경변수를 제거해 주세요.",
                 Constants.User.SYSTEM_ADMIN_ESNTL_ID);
     }
 

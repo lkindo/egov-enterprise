@@ -62,9 +62,9 @@ logging:
     org.springframework: WARN
     org.hibernate: WARN
 
-# CORS 허용 오리진 (운영 환경)
+# CORS 허용 오리진 (운영 환경 — CORS_ORIGIN_1 무기본값 fail-fast, CORS_ORIGIN_2 선택)
 cors:
-  allowed-origins: "${CORS_ORIGIN_1:https://egov.example.com},${CORS_ORIGIN_2:https://www.egov.example.com}"
+  allowed-origins: "${CORS_ORIGIN_1},${CORS_ORIGIN_2:}"
 
 # PII 마스터 암호화 키 — 무기본값(${ALGORITHM_KEY})으로 미설정 시 기동 실패(fail-fast).
 # ⚠ 키 로테이션 시 기존 암호문(RRN 등) 재암호화 마이그레이션이 반드시 선행되어야 한다.
