@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import SurveyQuestionsPanel from '../SurveyQuestionsPanel';
 import { surveyAdminService } from '@/services/foundation/system/SurveyAdminService';
@@ -1632,5 +1632,71 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     await user.type(screen.getByLabelText('새 문항 내용'), '첫 문항');
     await user.click(screen.getByRole('button', { name: /문항 추가/ }));
     await waitFor(() => expect(mocked.createQuestion).toHaveBeenCalledWith(201, expect.objectContaining({ qstnCn: '첫 문항' }), 3));
+  });
+
+  it('빈 목록을 다시 읽는 사이 첫 문항이 생기면 다시 읽은 문항과 그 행의 버전을 함께 쓴다', async () => {
+    mocked.getQuestions.mockResolvedValueOnce([] as never).mockResolvedValue(questionsAt(4) as never);
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+
+    expect(await screen.findByText('만족하십니까')).toBeVisible();
+    await user.type(screen.getByLabelText('새 문항 내용'), '둘째 문항');
+    await user.click(screen.getByRole('button', { name: /문항 추가/ }));
+    await waitFor(() => expect(mocked.createQuestion).toHaveBeenCalledWith(201, expect.objectContaining({ qstnCn: '둘째 문항' }), 4));
+  });
+
+  /*
+    다시 읽기가 오프라인으로 멈추면 invalidate 는 끝나도 화면의 행은 쓰기 전 값이다. 그때 편집 버전을 옮기면 다시 연결된 뒤 옛 순번이 새
+    버전에 실려 서버가 다시 매긴 순번을 덮는다.
+  */
+  it('다시 읽기가 오프라인으로 멈추면 이 화면 쓰기의 버전을 연 편집으로 옮기지 않는다', async () => {
+    let answerCreate!: () => void;
+    mocked.createItem.mockReturnValueOnce(new Promise((resolve) => { answerCreate = () => resolve({ id: 402, srvyVersion: 4 }); }));
+    mocked.getQuestions.mockResolvedValueOnce(questionsAt(3) as never).mockResolvedValue(questionsAt(4) as never);
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+    try {
+      await user.click(await screen.findByRole('button', { name: '예 항목 수정' }));
+      await user.click(screen.getByRole('button', { name: /항목 추가/ }));
+      await user.type(screen.getByLabelText('새 항목 내용'), '아니오');
+      await user.click(screen.getByRole('button', { name: '추가' }));
+      await waitFor(() => expect(mocked.createItem).toHaveBeenCalledTimes(1));
+      act(() => { onlineManager.setOnline(false); });
+      await act(async () => { answerCreate(); });
+      await waitFor(() => expect(screen.getByRole('button', { name: /항목 추가/ })).toBeEnabled());
+      expect(mocked.getQuestions).toHaveBeenCalledTimes(1);
+
+      const input = screen.getByLabelText('선택 항목 내용');
+      await user.clear(input);
+      await user.type(input, '고친 항목');
+      await user.click(screen.getByRole('button', { name: /저장/ }));
+      act(() => { onlineManager.setOnline(true); });
+      await waitFor(() => expect(mocked.updateItem).toHaveBeenCalledTimes(1));
+      expect(mocked.updateItem.mock.calls[0]![2]).toBe(3);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('문항 조회가 실패해 오류만 보이는 동안에는 캐시에 남은 버전으로 공개하지 않는다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocked.getSurveyList.mockResolvedValue({ ...SURVEYS, list: [{ ...SURVEYS.list[0]!, rlsYn: 'N', version: 3 }] } as never);
+    mocked.updateSurvey.mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    renderPanel(queryClient);
+    await screen.findByRole('option', { name: '만족도 조사 (작성 중)' });
+    await user.selectOptions(screen.getByLabelText('설문 선택'), '201');
+    await screen.findByRole('button', { name: '예 항목 삭제' });
+
+    mocked.getQuestions.mockRejectedValue(new Error('문항 목록 조회 실패'));
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: surveyKeys.adminQuestionsRoot }); });
+    await screen.findByTestId('error-state-display');
+
+    await user.click(screen.getByRole('button', { name: '응답자에게 공개' }));
+    expect(await screen.findByText('설문 내용이 바뀌었을 수 있어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 공개해 주세요.')).toBeVisible();
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(mocked.updateSurvey).not.toHaveBeenCalled();
   });
 });

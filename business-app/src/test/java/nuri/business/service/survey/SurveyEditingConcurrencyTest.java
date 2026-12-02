@@ -72,6 +72,34 @@ class SurveyEditingConcurrencyTest {
         assertThat(question.getQstnCn()).isEqualTo("원래 문항");
     }
 
+    /**
+     * 잠금 뒤에 문항을 처음 읽어야 기다리는 동안 커밋된 내용과 비교한다. 잠금 전에 읽은 내용과 비교하면 요청 문구가 그 낡은 내용과 같아
+     * 의미 변경을 보지 못하고, 응답이 모인 문항의 문구를 되돌린다.
+     */
+    @Test
+    void questionEditorLoadsCommittedMeaningAfterSurveyLockInsteadOfComparingStaleEntity() {
+        SurveyQuestion before = SurveyQuestion.builder().srvyQstnSn(301L).srvySn(201L)
+                .qstnSn(1L).qstnTypeCd("1").qstnCn("이전 문항").maxChcCnt(1).build();
+        SurveyQuestion committed = SurveyQuestion.builder().srvyQstnSn(301L).srvySn(201L)
+                .qstnSn(1L).qstnTypeCd("1").qstnCn("응답받은 문항").maxChcCnt(1).build();
+        var currentQuestion = new AtomicReference<>(before);
+        var responses = new AtomicLong();
+        given(infoRepository.findSurveyIdByQuestionId(301L)).willReturn(Optional.of(201L));
+        given(qesitmRepository.findById(301L)).willAnswer(invocation -> Optional.of(currentQuestion.get()));
+        given(rsltRepository.countBySrvyQstnSn(301L)).willAnswer(invocation -> responses.get());
+        given(infoRepository.findByIdForSubmission(201L)).willAnswer(invocation -> {
+            currentQuestion.set(committed);
+            responses.set(2L);
+            return Optional.of(surveyAtVersionZero());
+        });
+
+        assertThatThrownBy(() -> service.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(301L).srvySn(201L)
+                .qstnSn(1L).qstnTypeCd("1").qstnCn("이전 문항").maxChcCnt(1).srvyVersion(0).build()))
+                .isInstanceOfSatisfying(BusinessException.class, exception ->
+                        assertThat(exception.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE));
+        assertThat(committed.getQstnCn()).isEqualTo("응답받은 문항");
+    }
+
     @Test
     void itemEditorLoadsCommittedMeaningAfterSurveyLockInsteadOfComparingStaleEntity() {
         SurveyArticle before = SurveyArticle.builder().srvyArtclSn(401L).srvySn(201L)

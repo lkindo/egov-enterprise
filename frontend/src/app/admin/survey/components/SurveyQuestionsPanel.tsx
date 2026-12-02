@@ -20,7 +20,7 @@ import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { SurveyCopyDialog } from './SurveyCopyDialog';
 import { SurveySelectionBar } from './SurveySelectionBar';
 import { type SurveyEditing } from './use-survey-editing';
-import { useSurveyQuestionsPanel } from './use-survey-questions-panel';
+import { useSurveyQuestionsPanel, type SurveyQuestionsWithVersion } from './use-survey-questions-panel';
 import { omitNulls } from '@/lib/api/omit-nulls';
 import { fromDateInputValue, toDateInputValue } from '@/lib/format-date';
 import {
@@ -180,9 +180,10 @@ export default function SurveyQuestionsPanel() {
     const releasing = survey.rlsYn === 'N';
     /*
       공개는 화면에 보이는 문항을 응답자에게 내놓는다. 설문지 목록만 다시 읽혀 그 버전이 문항 목록의 버전보다 앞서면 다른 관리자가 고친
-      문항을 확인하지 않은 채 공개하게 된다 — 두 목록을 다시 읽고 확인을 새로 받는다.
+      문항을 확인하지 않은 채 공개하게 된다 — 두 목록을 다시 읽고 확인을 새로 받는다. 문항 조회가 실패해 오류만 보이는 동안에도
+      캐시에 남은 버전으로 공개하지 않는다.
     */
-    if (releasing && (questionsVersion == null || questionsVersion !== survey.version)) {
+    if (releasing && (isQuestionsError || questionsVersion == null || questionsVersion !== survey.version)) {
       setError('설문 내용이 바뀌었을 수 있어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 공개해 주세요.');
       void invalidate();
       return;
@@ -214,6 +215,17 @@ export default function SurveyQuestionsPanel() {
     });
   };
 
+  /*
+    이 화면의 쓰기가 올린 버전은 다시 읽은 문항이 그 버전을 실을 때만 연 편집으로 옮긴다. 다시 읽기가 멈췄거나(오프라인) 실패하면
+    invalidate 는 끝나도 화면의 행은 쓰기 전 값이라(예: 서버가 다시 매긴 선택지 순번) 새 버전을 붙이면 그 값을 덮는다 — 옮기지 않아
+    저장이 409 가 된다. 다른 관리자의 쓰기가 끼어 다시 읽은 버전이 더 앞서도 옮기지 않는다.
+  */
+  const advanceAfterRefetch = (targetSrvySn: number, sent: SurveyVersion, returned: number) => {
+    const refetched = queryClient.getQueryData<SurveyQuestionsWithVersion>(surveyKeys.adminQuestions(targetSrvySn));
+    if (refetched?.srvyVersion !== returned) return;
+    advanceEditingVersion(targetSrvySn, sent, returned);
+  };
+
   const onError = (e: unknown) => {
     setError(extractErrorMessage(e, '처리에 실패했습니다.'));
     // 다른 관리자가 먼저 고쳐 거부됐으면(409) 문항과 설문 버전을 다시 읽는다 — 다음 쓰기는 새 버전을 싣는다.
@@ -231,8 +243,7 @@ export default function SurveyQuestionsPanel() {
       setError(null);
       questionValidation.setFormErrors({}, false);
       await invalidate();
-      // 다시 읽기가 끝난 뒤에 옮긴다 — 그 전의 행은 쓰기 전 값이라(예: 서버가 다시 매긴 선택지 순번) 새 버전을 붙이면 덮어쓴다.
-      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
+      advanceAfterRefetch(targetSrvySn, srvyVersion, result.srvyVersion);
     },
     onError: (mutationError: unknown) => {
       const fieldErrors = extractFieldErrors(mutationError);
@@ -250,8 +261,7 @@ export default function SurveyQuestionsPanel() {
     onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
       setError(null);
       await invalidate();
-      // 다시 읽기가 끝난 뒤에 옮긴다 — 그 전의 행은 쓰기 전 값이라(예: 서버가 다시 매긴 선택지 순번) 새 버전을 붙이면 덮어쓴다.
-      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
+      advanceAfterRefetch(targetSrvySn, srvyVersion, result.srvyVersion);
     },
     onError,
     onSettled: () => {
@@ -269,8 +279,7 @@ export default function SurveyQuestionsPanel() {
       setError(null);
       itemValidation.setFormErrors({}, false);
       await invalidate();
-      // 다시 읽기가 끝난 뒤에 옮긴다 — 그 전의 행은 쓰기 전 값이라(예: 서버가 다시 매긴 선택지 순번) 새 버전을 붙이면 덮어쓴다.
-      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
+      advanceAfterRefetch(targetSrvySn, srvyVersion, result.srvyVersion);
     },
     onError: (mutationError: unknown) => {
       const fieldErrors = extractFieldErrors(mutationError);
@@ -288,8 +297,7 @@ export default function SurveyQuestionsPanel() {
     onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
       setError(null);
       await invalidate();
-      // 다시 읽기가 끝난 뒤에 옮긴다 — 그 전의 행은 쓰기 전 값이라(예: 서버가 다시 매긴 선택지 순번) 새 버전을 붙이면 덮어쓴다.
-      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
+      advanceAfterRefetch(targetSrvySn, srvyVersion, result.srvyVersion);
     },
     onError,
     onSettled: () => {
