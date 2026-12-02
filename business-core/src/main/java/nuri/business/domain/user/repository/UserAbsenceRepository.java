@@ -2,10 +2,12 @@ package nuri.business.domain.user.repository;
 
 import nuri.business.domain.user.entity.UserAbsence;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 
 @Repository
@@ -36,4 +38,13 @@ public interface UserAbsenceRepository extends JpaRepository<UserAbsence, String
             + " and a.sbtAprvrId is not null and trim(a.sbtAprvrId) <> ''")
     List<String> findActiveDelegatesFor(@Param("userIds") java.util.Collection<String> userIds,
             @Param("ymd") String ymd);
+
+    /**
+     * 삭제되는 사용자를 대리결재자로 지정한 다른 사용자의 대리결재자({@code sbtAprvrId})만 비운다.
+     * {@code ck_tb_user_absn_sbt_aprvr_period} 제약({@code sbt_aprvr_id IS NULL OR (...)})은 기간을
+     * 남겨도 충족되므로, 타인의 기간 있는 부재가 무기한 부재로 바뀌지 않게 부재 여부와 기간은 유지한다.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update UserAbsence a set a.sbtAprvrId = null where a.sbtAprvrId in :esntlIds")
+    int clearDelegationsBySubstituteIds(@Param("esntlIds") Collection<String> esntlIds);
 }

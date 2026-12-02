@@ -219,9 +219,63 @@ class ProdRequiredPropertiesGuardTest {
                 .hasMessageContaining("nuri.security.mfa.require-protected");
     }
 
+    @Test
+    void missingCorsOriginFailsWithPropertyKey() throws IOException {
+        Map<String, Object> envVars = completeProdEnvVars();
+        envVars.remove("CORS_ORIGIN_1");
+
+        MockEnvironment environment = buildProdEnvironment(envVars, Map.of());
+        ProdRequiredPropertiesGuard guard = new ProdRequiredPropertiesGuard(environment);
+
+        assertThatThrownBy(guard::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("cors.allowed-origins");
+    }
+
+    @Test
+    void blankCorsOriginFailsWithPropertyKey() throws IOException {
+        Map<String, Object> envVars = completeProdEnvVars();
+        envVars.put("CORS_ORIGIN_1", "   ");
+
+        MockEnvironment environment = buildProdEnvironment(envVars, Map.of());
+        ProdRequiredPropertiesGuard guard = new ProdRequiredPropertiesGuard(environment);
+
+        assertThatThrownBy(guard::validate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("cors.allowed-origins");
+    }
+
+    @Test
+    void singleCorsOriginWithoutSecondPasses() throws IOException {
+        Map<String, Object> envVars = completeProdEnvVars();
+        envVars.put("CORS_ORIGIN_1", "https://portal.gov.kr");
+
+        MockEnvironment environment = buildProdEnvironment(envVars, Map.of());
+        assertThatCode(new ProdRequiredPropertiesGuard(environment)::validate).doesNotThrowAnyException();
+    }
+
+    @Test
+    void wildcardCorsOriginFailsWithPropertyKey() throws IOException {
+        for (Map<String, String> mutation : List.of(
+                Map.of("CORS_ORIGIN_1", "*"),
+                Map.of("CORS_ORIGIN_1", "https://*.gov.kr"),
+                Map.of("CORS_ORIGIN_2", "*"))) {
+            Map<String, Object> envVars = completeProdEnvVars();
+            envVars.putAll(mutation);
+
+            MockEnvironment environment = buildProdEnvironment(envVars, Map.of());
+            ProdRequiredPropertiesGuard guard = new ProdRequiredPropertiesGuard(environment);
+
+            assertThatThrownBy(guard::validate)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("cors.allowed-origins");
+        }
+    }
+
     private static Map<String, Object> completeProdEnvVars() {
         Map<String, Object> vars = new HashMap<>();
         vars.put("MAIL_HOST", "smtp.example.com");
+        vars.put("CORS_ORIGIN_1", "https://portal.gov.kr");
         vars.put("DB_URL", "jdbc:postgresql://localhost:5432/egov");
         vars.put("DB_USERNAME", "egov_app");
         vars.put("DB_PASSWORD", "super-secret-db-password");

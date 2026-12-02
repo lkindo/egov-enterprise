@@ -674,7 +674,7 @@ export async function main(args = process.argv.slice(2)) {
       JWT_VERIFY_KEYS_JSON: credentials.jwtVerifyKeysJson,
       RRNO_ACTIVE_KEY_ID: credentials.rrnoActiveKeyId, RRNO_KEYS_JSON: credentials.rrnoKeysJson,
       ALGORITHM_KEY: credentials.encryption,
-      ADMIN_INITIAL_PASSWORD: credentials.admin, MAIL_HOST: '127.0.0.1', OLD_ALGORITHM_KEY: '' }).map(([key, value]) => `${key}=${value}`).join('\n'));
+      ADMIN_INITIAL_PASSWORD: credentials.admin, MAIL_HOST: '127.0.0.1', CORS_ORIGIN_1: 'http://edge:8080', OLD_ALGORITHM_KEY: '' }).map(([key, value]) => `${key}=${value}`).join('\n'));
   };
   const networkSubnets = docker(['network', 'ls', '-q']).split(/\s+/u).filter(Boolean)
     .flatMap(id => JSON.parse(docker(['network', 'inspect', id])))
@@ -768,7 +768,34 @@ export async function main(args = process.argv.slice(2)) {
     validateSmokeSessionCookies(cookies);
     // Only this test context replays HttpOnly cookies; product JavaScript never reads them.
     let cookie = cookies.map(value => value.split(';', 1)[0]).join('; ');
-    check((await request('/api/v1/auth/me', { headers: { Cookie: cookie } })).status === 200, 'session or rewrite failed');
+    const meResponse = await request('/api/v1/auth/me', { headers: { Cookie: cookie } });
+    check(meResponse.status === 200, 'session or rewrite failed');
+    const meBody = await meResponse.json();
+    check(['fresh', 'restored', 'upgraded'].includes(runtime.context.phase), 'unexpected smoke phase');
+    if (runtime.context.phase === 'fresh') {
+      check(meBody?.data?.passwordChangeRequired === true, 'fresh admin login must require initial temporary password change');
+    }
+    if (meBody?.data?.passwordChangeRequired === true) {
+      const rotatedPassword = `Bb2@${randomBytes(18).toString('hex')}`;
+      const changed = await request('/api/v1/users/me/password', {
+        method: 'PUT',
+        headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ oldPassword: credentials.admin, newPassword: rotatedPassword }),
+      });
+      check(changed.status === 200, 'initial temporary admin password change failed');
+      credentials.admin = rotatedPassword;
+      const relogin = await request('/api/v1/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: origin },
+        body: JSON.stringify({ userId: 'webmaster', password: credentials.admin }),
+      });
+      check(relogin.status === 200, 'post-rotation admin login failed');
+      const reloginCookies = relogin.headers.getSetCookie();
+      validateSmokeSessionCookies(reloginCookies);
+      cookie = reloginCookies.map(value => value.split(';', 1)[0]).join('; ');
+      const meAfter = await request('/api/v1/auth/me', { headers: { Cookie: cookie } });
+      check(meAfter.status === 200 && (await meAfter.json())?.data?.passwordChangeRequired !== true, 'passwordChangeRequired did not clear after rotation');
+    }
     check((await request('/api/v1/auth/%72eissue', { method: 'POST', headers: { Cookie: cookie, Origin: origin } })).status === 400, 'encoded token route bypass');
     check((await request('/api/v1/auth/reissue', { method: 'POST', headers: { Cookie: cookie, Origin: 'https://untrusted.invalid' } })).status === 403, 'cross-origin token route accepted');
     for (const rawPath of ENCODED_AUTH_PATHS) {

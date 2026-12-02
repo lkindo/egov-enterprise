@@ -45,6 +45,8 @@ services:
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:?ADMIN_INITIAL_PASSWORD 가 필요합니다 (최초 관리자 비밀번호)}
       # SMTP 미설정 시 LoggingEmailSender 대체 대신 기동 중단.
       MAIL_HOST: ${MAIL_HOST:?MAIL_HOST 가 필요합니다 (미설정 시 메일이 발송되지 않고 로그로만 남습니다)}
+      # 운영 CORS 기본 오리진 필수. 추가 오리진(CORS_ORIGIN_2)은 선택이다.
+      CORS_ORIGIN_1: ${CORS_ORIGIN_1:?CORS_ORIGIN_1 이 필요합니다 (운영 CORS 허용 오리진)}
       # 실제 문자 연동은 명시적 선택과 등록된 발신번호·시크릿 주입이 필요하다.
       NURI_SMS_PROVIDER: ${NURI_SMS_PROVIDER:-none}
       NURI_SMS_SENS_SERVICE_ID: ${NURI_SMS_SENS_SERVICE_ID:-}
@@ -83,7 +85,6 @@ services:
       SPRING_MAIL_USERNAME:
       SPRING_MAIL_PASSWORD:
       NOTIFICATION_SENDER_TEL:
-      CORS_ORIGIN_1:
       CORS_ORIGIN_2:
       LOGIN_MAX_FAILURES:
       LOGIN_LOCK_MINUTES:

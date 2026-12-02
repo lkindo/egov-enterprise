@@ -51,7 +51,7 @@ public class FileApiController {
             @PathVariable Long atchFileSn,
             @PathVariable Integer fileSn) throws IOException {
         Resource resource = fileService.getFileResource(atchFileSn, fileSn);
-        String filename = resource.getFilename() != null ? resource.getFilename() : "download";
+        String filename = sanitizeDownloadFilename(resource.getFilename());
         org.springframework.http.ContentDisposition.Builder dispositionBuilder =
                 org.springframework.http.ContentDisposition.attachment();
         String contentDisposition = java.nio.charset.StandardCharsets.US_ASCII.newEncoder().canEncode(filename)
@@ -80,5 +80,24 @@ public class FileApiController {
             @PathVariable Integer fileSn) throws IOException {
         fileService.deleteFile(atchFileSn, fileSn);
         return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    /** 기존 DB 행에 경로 구분자·제어문자가 남아 있더라도 마지막 파일명만 취하고 제어문자를 제거해 {@code ContentDisposition} 이 400 으로 깨지지 않게 정제한다. */
+    private static String sanitizeDownloadFilename(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "download";
+        }
+        int lastSep = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\'));
+        String base = lastSep >= 0 ? raw.substring(lastSep + 1) : raw;
+        StringBuilder sanitized = new StringBuilder(base.length());
+        for (int index = 0; index < base.length(); index++) {
+            char ch = base.charAt(index);
+            if (FileService.isUnsafeFilenameControlChar(ch)) {
+                continue;
+            }
+            sanitized.append(ch);
+        }
+        String cleaned = sanitized.toString().trim();
+        return cleaned.isEmpty() || ".".equals(cleaned) || "..".equals(cleaned) ? "download" : cleaned;
     }
 }

@@ -123,6 +123,25 @@ class FileApiControllerTest extends ControllerTestSupport {
     }
 
     @Test
+    @DisplayName("제어문자·C1·bidi 제어·경로 구분자가 남은 기존 원본 파일명도 다운로드 헤더에서 정제해 응답한다")
+    void downloadFile_UnsafeLegacyFilename_SanitizesHeader() throws Exception {
+        byte[] content = "legacy file content".getBytes();
+        Resource resource = new ByteArrayResource(content) {
+            @Override
+            public String getFilename() {
+                return "../dir\\bad\r\n\u0085\u202Ename.txt";
+            }
+        };
+        given(fileService.getFileResource(101L, 3)).willReturn(resource);
+
+        mockMvc.perform(get("/api/v1/files/101/3"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"badname.txt\""))
+                .andExpect(content().contentType(MediaType.APPLICATION_OCTET_STREAM))
+                .andExpect(content().bytes(content));
+    }
+
+    @Test
     @DisplayName("파일 단건 삭제 성공 — 서비스에 (atchFileSn, fileSn) 그대로 위임한다")
     void deleteFile_Success() throws Exception {
         mockMvc.perform(delete("/api/v1/files/101/2")
