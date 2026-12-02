@@ -69,6 +69,12 @@ public final class ColumnProfiler {
     private Integer maxYear;
     private boolean personal;
 
+    /** 원시 바이트·거대 LOB 를 힙에 올리지 않고 LOB 건수만 센다. */
+    public void acceptLob() {
+        rows++;
+        lobValues++;
+    }
+
     /** JDBC {@code getObject} 가 돌려준 값 하나를 센다. */
     public void accept(Object value) {
         rows++;
