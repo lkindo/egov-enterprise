@@ -14,7 +14,6 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 
 @Tag("schema-validation")
@@ -44,8 +43,11 @@ class BoardContentTextMigrationIntegrationTest extends SharedPostgresMigrationTe
             s.executeUpdate("INSERT INTO meta_standard_domains(domain_group, domain_name, data_type, data_length) "
                     + "VALUES ('내용', '내용T', 'VARCHAR', 4000)");
         }
-        assertThatThrownBy(() -> flyway(WIDEN).migrate()).isInstanceOf(FlywayException.class)
-                .hasMessageContaining("Standard domain conflict: 내용T");
+        Throwable conflict = catchThrowable(() -> flyway(WIDEN).migrate());
+        assertThat(conflict).isInstanceOf(FlywayException.class);
+        PSQLException raised = serverError(conflict);
+        assertThat(raised.getSQLState()).isEqualTo("P0001");
+        assertThat(raised.getServerErrorMessage().getMessage()).isEqualTo("Standard domain conflict: 내용T");
         try (Connection c = openConnection(); Statement s = c.createStatement()) {
             assertThat(text(s, "SELECT data_type FROM information_schema.columns WHERE table_schema='public' "
                     + "AND table_name='tb_bbs_item' AND column_name='pst_cn'")).isEqualTo("character varying");
@@ -56,10 +58,13 @@ class BoardContentTextMigrationIntegrationTest extends SharedPostgresMigrationTe
         try (Connection blocker = openConnection(); Statement s = blocker.createStatement()) {
             blocker.setAutoCommit(false);
             s.execute("LOCK TABLE tb_bbs_item IN ROW EXCLUSIVE MODE");
+            String nowaitRoutine = directNowaitFailureRoutine();
             Throwable failure = catchThrowable(() -> flyway(WIDEN).migrate());
             assertThat(failure).isInstanceOf(FlywayException.class);
-            assertThat(lockFailureRoutine(failure)).as("NOWAIT 로 바로 실패한다 — lock_timeout 을 기다린 끝의 실패가 아니다")
-                    .isNotEqualTo("ProcessInterrupts");
+            PSQLException lockFailure = serverError(failure);
+            assertThat(lockFailure.getSQLState()).isEqualTo("55P03");
+            assertThat(lockFailure.getServerErrorMessage().getRoutine())
+                    .as("NOWAIT 로 바로 실패한다 — lock_timeout 을 기다린 끝의 실패가 아니다").isEqualTo(nowaitRoutine);
             blocker.rollback();
         }
 
@@ -86,17 +91,30 @@ class BoardContentTextMigrationIntegrationTest extends SharedPostgresMigrationTe
     }
 
     /**
-     * 잠금 실패가 난 서버 함수. NOWAIT 실패와 lock_timeout 대기 끝의 실패는 SQLSTATE(55P03)가 같고 문구는 서버 언어를 따르므로,
-     * 뒤의 것이 나는 자리(ProcessInterrupts)로 가른다.
+     * 같은 서버에서 직접 NOWAIT 로 잠금을 시도해 실패한 서버 함수를 얻는다. NOWAIT 실패와 lock_timeout 대기 끝의 실패는 SQLSTATE(55P03)가
+     * 같고 문구는 서버 언어를 따르므로, 실패가 난 자리로 가른다 — 판이 바뀌어도 기준값을 이 서버에서 다시 잰다.
      */
-    private static String lockFailureRoutine(Throwable failure) {
+    private String directNowaitFailureRoutine() throws SQLException {
+        try (Connection probe = openConnection(); Statement s = probe.createStatement()) {
+            probe.setAutoCommit(false);
+            PSQLException failure = serverError(catchThrowable(
+                    () -> s.execute("LOCK TABLE public.tb_bbs_item IN ACCESS EXCLUSIVE MODE NOWAIT")));
+            probe.rollback();
+            assertThat(failure.getSQLState()).isEqualTo("55P03");
+            String routine = failure.getServerErrorMessage().getRoutine();
+            assertThat(routine).isNotBlank().isNotEqualTo("ProcessInterrupts");
+            return routine;
+        }
+    }
+
+    /** 원인 사슬의 PostgreSQL 서버 오류 — 문구 비교는 Flyway 가 덧붙인 SQL 원문이 아니라 서버의 주 메시지로 한다. */
+    private static PSQLException serverError(Throwable failure) {
         for (Throwable t = failure; t != null; t = t.getCause()) {
             if (t instanceof PSQLException psql && psql.getServerErrorMessage() != null) {
-                assertThat(psql.getSQLState()).isEqualTo("55P03");
-                return psql.getServerErrorMessage().getRoutine();
+                return psql;
             }
         }
-        throw new AssertionError("PostgreSQL 잠금 오류가 원인에 없습니다", failure);
+        throw new AssertionError("PostgreSQL 서버 오류가 원인에 없습니다", failure);
     }
 
     private static long number(Statement s, String sql) throws SQLException {

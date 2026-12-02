@@ -1,7 +1,7 @@
 -- V2_160: 게시글 본문(tb_bbs_item.pst_cn)을 길이 비적용 text 로 넓힌다.
 --
 -- 본문은 편집기 HTML 이라 표·목록 같은 서식 태그도 글자 수에 든다. varchar(4000) 은 표가 든 공지 한 편을 담지 못한다.
--- 상한은 앱이 지킨다 — Board.PST_CN_MAX_LENGTH 를 요청 검증(@Size)·응답 계약·서비스 검사가 함께 쓴다.
+-- 상한은 앱이 지킨다 — Board.PST_CN_MAX_LENGTH 를 엔티티 길이·요청 검증(@Size)·서비스 정제 후 검사가 함께 쓴다(응답 계약에는 싣지 않는다).
 --
 -- [표준] 공통표준용어 게시물내용(PST_CN)의 도메인 내용V4000 을 기관 도메인 내용T(TEXT, 길이 비적용 0)로 바꾼다
 --   (승인 기록: docs/04-operations/standard-metadata-disposition.md). 비공개게시물내용(PRVT_PST_CN)은 쓰는 컬럼이 없어 그대로 둔다.
