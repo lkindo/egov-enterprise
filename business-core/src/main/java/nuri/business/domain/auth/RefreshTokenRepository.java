@@ -20,7 +20,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
      * 사용자 삭제 시 PK 축인 esntlId 목록의 리프레시 토큰을 한 번의 bulk delete로 정리한다.
      * 엔티티 필드명 {@code userId}는 레거시 명칭이지만 실제 저장 키는 esntlId다.
      */
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @Query("DELETE FROM RefreshToken token WHERE token.userId IN :esntlIds")
     int deleteAllByEsntlIdIn(@Param("esntlIds") List<String> esntlIds);
 
@@ -64,7 +64,7 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, Stri
      * <p>0 행은 실패가 아니다. 같은 만료 토큰으로 동시에 두 번 재발급하면 한쪽이 먼저 지운다 —
      * 엔티티 {@code delete} 로는 그때 Hibernate 가 행 수 불일치로 죽어 401 이어야 할 응답이 500 이 된다.
      */
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     @Query("DELETE FROM RefreshToken token WHERE token.userId = :userId AND token.rfshTkn = :presented")
     int deleteIfCurrent(@Param("userId") String userId, @Param("presented") String presented);

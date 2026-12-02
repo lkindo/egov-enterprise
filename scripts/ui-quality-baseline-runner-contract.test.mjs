@@ -131,6 +131,58 @@ const BASELINE_DOCKER_NETWORK = 'egov-uiux-baseline-r13-fixture_default';
 const FRONTEND_CONTAINER_NAME = 'egov-uiux-baseline-r13-fixture-frontend-1';
 const BACKEND_CONTAINER_NAME = 'egov-uiux-baseline-r13-fixture-api-1';
 
+function executedMutationEvidence(id, caseId = 'uiq-0123456789abcdef0123', overrides = {}) {
+  return createExecutedSyntheticMutationEvidence({
+    id,
+    caseId,
+    syntheticNamespace: 'uiq-baseline-mutation-v1',
+    mutationObserved: 'observed',
+    authoritativeReadback: 'observed',
+    rollbackReadback: 'observed',
+    cleanupReadback: 'zero-active-residue',
+    activeResidueCount: 0,
+    ...overrides,
+  });
+}
+
+function makePerfStat(value) {
+  return { minimum: value, median: value, maximum: value, medianAbsoluteDeviation: 0 };
+}
+
+function makePerfConditionSummary(value) {
+  return {
+    routeJsTransferBytes: makePerfStat(value),
+    lcpMs: makePerfStat(value),
+    cls: makePerfStat(0),
+    readinessLatencyProxyMs: makePerfStat(value),
+  };
+}
+
+function makeSealProvenance(executionId, overrides = {}) {
+  return {
+    baselineRunId: 'r13',
+    executionId,
+    runnerVersion: 2,
+    startedAt: '2026-08-22T00:00:00.000Z',
+    finishedAt: '2026-08-22T00:15:00.000Z',
+    protocolHash: '1'.repeat(64),
+    buildSha: 'a'.repeat(40),
+    buildInputTreeHash: '2'.repeat(64),
+    dirtyBuildInputDiffHash: null,
+    executionScenarioManifestHash: '3'.repeat(64),
+    executionPlanHash: '4'.repeat(64),
+    routeTruthHash: '5'.repeat(64),
+    privacyRuleHash: '6'.repeat(64),
+    runnerHash: '7'.repeat(64),
+    coreHash: '8'.repeat(64),
+    runnerContractHash: '9'.repeat(64),
+    scenarioContractHash: 'a'.repeat(64),
+    frontendBuildId: `sha256:${'b'.repeat(64)}`,
+    backendBuildId: `sha256:${'c'.repeat(64)}`,
+    ...overrides,
+  };
+}
+
 function baselineBuildAttestationFixture(payloadOverrides = {}, envelopeOverrides = {}) {
   const payload = {
     schemaVersion: 1,
@@ -973,7 +1025,11 @@ test('wizard probes follow the actual step heading level and validation message'
   const source = readFileSync(
     join(repoRoot, 'frontend/src/app/admin/community/boards/maker/components/BoardMakerWizard.tsx'), 'utf8',
   );
-  const steps = source.match(/const STEPS = \[([\s\S]*?)\n\];/)?.[1];
+  const schemaSource = readFileSync(
+    join(repoRoot, 'frontend/src/app/admin/community/boards/maker/components/board-maker-schema.ts'), 'utf8',
+  );
+  assert.match(source, /BOARD_MAKER_STEPS as STEPS/);
+  const steps = schemaSource.match(/export const BOARD_MAKER_STEPS = \[([\s\S]*?)\n\];/)?.[1];
   assert.ok(steps, 'the wizard must declare its ordered steps');
   const titles = [...steps.matchAll(/title: '([^']+)'/g)].map((match) => match[1]);
   assert.equal(titles.length, 3);
@@ -985,7 +1041,7 @@ test('wizard probes follow the actual step heading level and validation message'
   assert.equal(consumers.length, titles.length, 'all three step heading consumers must remain covered');
   assert.deepEqual(new Set(consumers.map((match) => match[2])), new Set(titles));
   for (const match of consumers) assert.equal(match[1], heading[1], 'the probe must use the rendered heading level');
-  const message = source.match(/bbsTtl: BoardMasterDtoSchema\.shape\.bbsTtl[\s\S]*?\.min\(2, '([^']+)'\)/)?.[1];
+  const message = schemaSource.match(/bbsTtl: BoardMasterDtoSchema\.shape\.bbsTtl[\s\S]*?\.min\(2, '([^']+)'\)/)?.[1];
   assert.ok(message, 'the actual minimum-length rule must declare its error message');
   const selected = runnerSource.match(/const validationVisible = await visibleWithin\(page\.getByText\('([^']+)', \{ exact: true \}\),/)?.[1];
   assert.equal(selected, message, 'the empty-next probe must observe the actual validation message');
@@ -1014,13 +1070,14 @@ test('synthetic user and admin FAQ searches submit the actual KeywordFilter befo
 
 test('readiness headings follow the current user and FAQ page title producers', () => {
   const userSource = readFileSync(join(repoRoot, 'frontend/src/app/admin/user/UserOrgHubClient.tsx'), 'utf8');
+  const userConfigSource = readFileSync(join(repoRoot, 'frontend/src/app/admin/user/user-org-hub-config.ts'), 'utf8');
   const adminFaqSource = readFileSync(join(repoRoot, 'frontend/src/app/admin/help/KnowledgeHubClient.tsx'), 'utf8');
   const helpSource = readFileSync(join(repoRoot, 'frontend/src/app/help/HelpClient.tsx'), 'utf8');
   assert.match(userSource, /const meta = TAB_META\[activeTab\]/);
   assert.match(userSource, /<WorkListPage\s+title=\{meta\.title\}/);
   // 지식 허브 제목은 열린 탭의 이름이다(허브 분해 H2 — 셸 고유 탭과 기여 탭이 같은 모양이다). FAQ 는 셸 고유 탭이다.
   assert.match(adminFaqSource, /<WorkListPage\s+title=\{activeTab\.label\}/);
-  const userHeading = userSource.match(/USERS: \{\s*title: '([^']+)'/)?.[1];
+  const userHeading = userConfigSource.match(/USERS: \{\s*title: '([^']+)'/)?.[1];
   const faqHeading = adminFaqSource.match(/const SHELL_TABS[^=]*= \[[\s\S]*?\{ id: 'FAQ', label: '([^']+)'/)?.[1];
   const helpHeading = helpSource.match(/<WorkListPage\s+title="([^"]+)"/)?.[1];
   assert.ok(userHeading && faqHeading && helpHeading, 'the actual page titles must remain discoverable');
@@ -1386,7 +1443,7 @@ test('synthetic mutation evidence is closed, redacted and complete only after ro
     'single-deploy-authoritative-readback',
   ];
   const fixtureCaseId = 'uiq-0123456789abcdef0123';
-  const completeEvidence = (id, caseId = fixtureCaseId) => createExecutedSyntheticMutationEvidence({
+  const validInput = (id, caseId = fixtureCaseId) => ({
     id,
     caseId,
     syntheticNamespace: 'uiq-baseline-mutation-v1',
@@ -1398,34 +1455,20 @@ test('synthetic mutation evidence is closed, redacted and complete only after ro
   });
 
   for (const id of mutationTaskIds) {
-    assert.deepEqual(completeEvidence(id), {
-      id,
-      caseId: fixtureCaseId,
+    assert.deepEqual(executedMutationEvidence(id, fixtureCaseId), {
+      ...validInput(id),
       status: 'executed',
-      syntheticNamespace: 'uiq-baseline-mutation-v1',
-      mutationObserved: 'observed',
-      authoritativeReadback: 'observed',
-      rollbackReadback: 'observed',
-      cleanupReadback: 'zero-active-residue',
-      activeResidueCount: 0,
     });
   }
+  const { caseId: _omittedCaseId, ...withoutCaseId } = validInput(mutationTaskIds[0]);
   assert.throws(
-    () => createExecutedSyntheticMutationEvidence({
-      id: mutationTaskIds[0],
-      syntheticNamespace: 'uiq-baseline-mutation-v1',
-      mutationObserved: 'observed',
-      authoritativeReadback: 'observed',
-      rollbackReadback: 'observed',
-      cleanupReadback: 'zero-active-residue',
-      activeResidueCount: 0,
-    }),
+    () => createExecutedSyntheticMutationEvidence(withoutCaseId),
     /unsupported synthetic mutation evidence/i,
     'executed evidence without its planned privacy-safe case ID must fail closed',
   );
   for (const unsafeCaseId of ['synthetic-user-1', 'uiq-0123456789ABCDEF0123', 'uiq-0123']) {
     assert.throws(
-      () => completeEvidence(mutationTaskIds[0], unsafeCaseId),
+      () => createExecutedSyntheticMutationEvidence(validInput(mutationTaskIds[0], unsafeCaseId)),
       /unsupported synthetic mutation evidence/i,
       unsafeCaseId,
     );
@@ -1434,20 +1477,12 @@ test('synthetic mutation evidence is closed, redacted and complete only after ro
     runnerSource,
     /function completedSyntheticMutationEvidence\(id, stateCase\)[\s\S]*requiredTaskEvidenceId !== id[\s\S]*caseId: stateCase\.caseId/,
   );
-  assert.throws(
-    () => createExecutedSyntheticMutationEvidence({
-      ...completeEvidence(mutationTaskIds[0]),
-      rawUrl: 'https://unsafe.invalid/private?token=decoy',
-    }),
-    /unsupported synthetic mutation evidence/i,
-  );
-  assert.throws(
-    () => createExecutedSyntheticMutationEvidence({
-      ...completeEvidence(mutationTaskIds[0]),
-      activeResidueCount: 1,
-    }),
-    /unsupported synthetic mutation evidence/i,
-  );
+  for (const invalidOverride of [{ rawUrl: 'https://unsafe.invalid/private?token=decoy' }, { activeResidueCount: 1 }]) {
+    assert.throws(
+      () => createExecutedSyntheticMutationEvidence({ ...validInput(mutationTaskIds[0]), ...invalidOverride }),
+      /unsupported synthetic mutation evidence/i,
+    );
+  }
 
   const events = [];
   const result = await runSyntheticMutationLifecycle({
@@ -1490,7 +1525,7 @@ test('synthetic mutation evidence is closed, redacted and complete only after ro
     return {
       caseId,
       identity,
-      taskEvidence: requiredTaskEvidenceId ? [completeEvidence(requiredTaskEvidenceId, caseId)] : [],
+      taskEvidence: requiredTaskEvidenceId ? [executedMutationEvidence(requiredTaskEvidenceId, caseId)] : [],
     };
   });
   const summarize = (scenarioId, caseResults, plannedCases = expectedStateCases(scenarioId)) => (
@@ -1619,16 +1654,7 @@ test('scenario runtime aggregation keeps declared plan cardinality when observat
     identity,
     status: 'automated-state-observed',
     failedAssertionCount: 0,
-    taskEvidence: requiredTaskEvidenceId ? [createExecutedSyntheticMutationEvidence({
-      id: requiredTaskEvidenceId,
-      caseId,
-      syntheticNamespace: 'uiq-baseline-mutation-v1',
-      mutationObserved: 'observed',
-      authoritativeReadback: 'observed',
-      rollbackReadback: 'observed',
-      cleanupReadback: 'zero-active-residue',
-      activeResidueCount: 0,
-    })] : [],
+    taskEvidence: requiredTaskEvidenceId ? [executedMutationEvidence(requiredTaskEvidenceId, caseId)] : [],
   }));
   const completePerformanceResults = plannedPerformanceCases.map(({ renderCaseId }) => ({
     renderCaseId,
@@ -2201,43 +2227,33 @@ test('build attestation binds canonical envelope bytes to source and exact image
   }
 
   const wrongPayloadDigest = baselineBuildAttestationFixture({}, { payloadSha256: 'f'.repeat(64) });
-  assert.throws(
-    () => validateBaselineBuildAttestation({
-      ...expected,
-      rawBytes: wrongPayloadDigest.rawBytes,
-      expectedRawSha256: wrongPayloadDigest.rawSha256,
-    }),
-    /build attestation/i,
-  );
   const wrongImage = baselineBuildAttestationFixture({
     images: {
       api: { id: BACKEND_IMAGE_ID },
       frontend: { id: `sha256:${'f'.repeat(64)}` },
     },
   });
-  assert.throws(
-    () => validateBaselineBuildAttestation({
-      ...expected,
-      rawBytes: wrongImage.rawBytes,
-      expectedRawSha256: wrongImage.rawSha256,
-    }),
-    /build attestation/i,
-  );
   const duplicatedImage = baselineBuildAttestationFixture({
     images: {
       api: { id: FRONTEND_IMAGE_ID },
       frontend: { id: FRONTEND_IMAGE_ID },
     },
   });
-  assert.throws(
-    () => validateBaselineBuildAttestation({
-      ...expected,
-      rawBytes: duplicatedImage.rawBytes,
-      expectedRawSha256: duplicatedImage.rawSha256,
-      backendBuildId: FRONTEND_IMAGE_ID,
-    }),
-    /build attestation/i,
-  );
+  for (const invalidCase of [
+    wrongPayloadDigest,
+    wrongImage,
+    { ...duplicatedImage, extraExpected: { backendBuildId: FRONTEND_IMAGE_ID } },
+  ]) {
+    assert.throws(
+      () => validateBaselineBuildAttestation({
+        ...expected,
+        ...invalidCase.extraExpected,
+        rawBytes: invalidCase.rawBytes,
+        expectedRawSha256: invalidCase.rawSha256,
+      }),
+      /build attestation/i,
+    );
+  }
 });
 
 test('build attestation file reader allows only bounded regular non-symlink files outside the repository', () => {
@@ -2247,63 +2263,25 @@ test('build attestation file reader allows only bounded regular non-symlink file
   const attestationPath = join(boundaryRoot, 'build-attestation.json');
   mkdirSync(repositoryRoot);
   writeFileSync(attestationPath, fixture.rawBytes);
-  assert.deepEqual(readBaselineBuildAttestationFile({
-    attestationPath,
-    repositoryRoot,
-  }), fixture.rawBytes);
+  assert.deepEqual(readBaselineBuildAttestationFile({ attestationPath, repositoryRoot }), fixture.rawBytes);
 
-  assert.throws(
-    () => readBaselineBuildAttestationFile({
-      attestationPath: 'relative-attestation.json',
-      repositoryRoot,
-    }),
-    /build attestation file/i,
-  );
-  assert.throws(
-    () => readBaselineBuildAttestationFile({
-      attestationPath: join(repositoryRoot, 'inside.json'),
-      repositoryRoot,
-    }),
-    /build attestation file/i,
-  );
-  assert.throws(
-    () => readBaselineBuildAttestationFile({
-      attestationPath,
-      repositoryRoot,
+  const rejectedInputs = [
+    { attestationPath: 'relative-attestation.json' },
+    { attestationPath: join(repositoryRoot, 'inside.json') },
+    {
       realpathFile: (targetPath) => (
-        targetPath === repositoryRoot
-          ? repositoryRoot
-          : join(repositoryRoot, 'inside-via-parent-link.json')
+        targetPath === repositoryRoot ? repositoryRoot : join(repositoryRoot, 'inside-via-parent-link.json')
       ),
-    }),
-    /build attestation file/i,
-  );
-  assert.throws(
-    () => readBaselineBuildAttestationFile({
-      attestationPath,
-      repositoryRoot,
-      lstatFile: () => ({
-        isFile: () => true,
-        isSymbolicLink: () => true,
-        size: fixture.rawBytes.length,
-      }),
-      readFile: () => fixture.rawBytes,
-    }),
-    /build attestation file/i,
-  );
-  assert.throws(
-    () => readBaselineBuildAttestationFile({
-      attestationPath,
-      repositoryRoot,
-      lstatFile: () => ({
-        isFile: () => true,
-        isSymbolicLink: () => false,
-        size: 4_097,
-      }),
-      readFile: () => Buffer.alloc(4_097),
-    }),
-    /build attestation file/i,
-  );
+    },
+    { lstatFile: () => ({ isFile: () => true, isSymbolicLink: () => true, size: fixture.rawBytes.length }), readFile: () => fixture.rawBytes },
+    { lstatFile: () => ({ isFile: () => true, isSymbolicLink: () => false, size: 4_097 }), readFile: () => Buffer.alloc(4_097) },
+  ];
+  for (const override of rejectedInputs) {
+    assert.throws(
+      () => readBaselineBuildAttestationFile({ attestationPath, repositoryRoot, ...override }),
+      /build attestation file/i,
+    );
+  }
 });
 
 test('Docker container and image inspect invocations are fixed, identifier-bound, bounded, and secret-free', () => {
@@ -3235,31 +3213,10 @@ test('automated projection is derived from the exact state and performance resul
     automatedFindingCodes: [],
     automatedOutcome: 'no-automated-finding-observed',
     responsive: { horizontalOverflowPx: 0 },
-    taskEvidence: stateCase.requiredTaskEvidenceId === null ? [] : [
-      createExecutedSyntheticMutationEvidence({
-        id: stateCase.requiredTaskEvidenceId,
-        caseId: stateCase.caseId,
-        syntheticNamespace: 'uiq-baseline-mutation-v1',
-        mutationObserved: 'observed',
-        authoritativeReadback: 'observed',
-        rollbackReadback: 'observed',
-        cleanupReadback: 'zero-active-residue',
-        activeResidueCount: 0,
-      }),
-    ],
+    taskEvidence: stateCase.requiredTaskEvidenceId === null
+      ? []
+      : [executedMutationEvidence(stateCase.requiredTaskEvidenceId, stateCase.caseId)],
   }));
-  const stats = (value) => ({
-    median: value,
-    minimum: value,
-    maximum: value,
-    medianAbsoluteDeviation: 0,
-  });
-  const conditionSummary = (value) => ({
-    routeJsTransferBytes: stats(value),
-    lcpMs: stats(value),
-    cls: stats(0),
-    readinessLatencyProxyMs: stats(value),
-  });
   const performanceResults = executionPlan.performanceCases.map((performanceCase, index) => {
     const value = index + 1;
     return {
@@ -3267,23 +3224,12 @@ test('automated projection is derived from the exact state and performance resul
       status: 'lab-performance-observed',
       invalidReasonCode: null,
       failureStage: null,
-      conditionRuns: ['cold', 'warm'].flatMap((condition) => Array.from(
-        { length: 3 },
-        (_, repetition) => ({
-          condition,
-          repetition: repetition + 1,
-          metrics: {
-            routeJsTransferBytes: value,
-            lcpMs: value,
-            cls: 0,
-            readinessLatencyProxyMs: value,
-          },
-        }),
-      )),
-      summary: {
-        cold: conditionSummary(value),
-        warm: conditionSummary(value),
-      },
+      conditionRuns: ['cold', 'warm'].flatMap((condition) => Array.from({ length: 3 }, (_, repetition) => ({
+        condition,
+        repetition: repetition + 1,
+        metrics: { routeJsTransferBytes: value, lcpMs: value, cls: 0, readinessLatencyProxyMs: value },
+      }))),
+      summary: { cold: makePerfConditionSummary(value), warm: makePerfConditionSummary(value) },
     };
   });
   const scenarioSummaries = manifest.scenarios.map(({ id }) => ({
@@ -3314,7 +3260,7 @@ test('automated projection is derived from the exact state and performance resul
   for (const run of changedPerformanceResults[0].conditionRuns) {
     if (run.condition === 'cold') run.metrics.lcpMs += 1;
   }
-  changedPerformanceResults[0].summary.cold.lcpMs = stats(2);
+  changedPerformanceResults[0].summary.cold.lcpMs = makePerfStat(2);
   const changedProjection = createAutomatedRunProjection({
     executionPlan,
     stateResults,
@@ -3344,34 +3290,15 @@ test('automated run seal binds paths, canonical bytes and the compact automated 
     () => createBaselineExecutionId(() => 'attempt-1'),
     /execution id generation failed/i,
   );
-  const provenance = {
-    baselineRunId: 'r13',
-    executionId,
-    runnerVersion: 2,
-    startedAt: '2026-08-22T00:00:00.000Z',
-    finishedAt: '2026-08-22T00:15:00.000Z',
-    protocolHash: '1'.repeat(64),
-    buildSha: 'a'.repeat(40),
-    buildInputTreeHash: '2'.repeat(64),
-    dirtyBuildInputDiffHash: null,
-    executionScenarioManifestHash: '3'.repeat(64),
-    executionPlanHash: '4'.repeat(64),
-    routeTruthHash: '5'.repeat(64),
-    privacyRuleHash: '6'.repeat(64),
-    runnerHash: '7'.repeat(64),
-    coreHash: '8'.repeat(64),
-    runnerContractHash: '9'.repeat(64),
-    scenarioContractHash: 'a'.repeat(64),
-    frontendBuildId: `sha256:${'b'.repeat(64)}`,
-    backendBuildId: `sha256:${'c'.repeat(64)}`,
-  };
+  const executionPlan = buildExecutionPlan(manifest);
+  const provenance = makeSealProvenance(executionId, {
+    executionPlanHash: sha256(stableJson(executionPlan)),
+  });
   const identity = { baselineRunId: 'r13', executionId };
   const asEntry = (relativePath, value) => ({
     relativePath,
     bytes: Buffer.from(`${JSON.stringify(value, null, 2)}\n`, 'utf8'),
   });
-  const executionPlan = buildExecutionPlan(manifest);
-  provenance.executionPlanHash = sha256(stableJson(executionPlan));
   const scenarios = manifest.scenarios.map(({ id }) => ({
     scenarioId: id,
     plannedCaseCount: executionPlan.stateCases.filter(({ scenarioId }) => scenarioId === id).length,
@@ -3483,24 +3410,12 @@ test('automated run seal binds paths, canonical bytes and the compact automated 
     requiredTaskEvidenceId: stateCase.requiredTaskEvidenceId,
     taskEvidenceComplete: stateCase.requiredTaskEvidenceId !== null,
   })).sort((left, right) => left.caseId.localeCompare(right.caseId));
-  const stats = (value) => ({
-    minimum: value,
-    median: value,
-    maximum: value,
-    medianAbsoluteDeviation: 0,
-  });
-  const condition = (value) => ({
-    routeJsTransferBytes: stats(value),
-    lcpMs: stats(value),
-    cls: stats(0),
-    readinessLatencyProxyMs: stats(value),
-  });
   const performance = executionPlan.performanceCases.map((performanceCase, index) => ({
     renderCaseId: performanceCase.renderCaseId,
     scenarioId: performanceCase.scenarioId,
     status: 'lab-performance-observed',
-    cold: condition(index + 1),
-    warm: condition(index + 1),
+    cold: makePerfConditionSummary(index + 1),
+    warm: makePerfConditionSummary(index + 1),
   })).sort((left, right) => left.renderCaseId.localeCompare(right.renderCaseId));
   const mutationCount = stateCases.filter(({ requiredTaskEvidenceId }) => (
     requiredTaskEvidenceId !== null

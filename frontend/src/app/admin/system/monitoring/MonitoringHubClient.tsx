@@ -180,7 +180,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   };
 
   const { data: auditData, isLoading: isAuditLoading, error: auditError, refetch: refetchAudit } = useQuery({
-    queryKey: ['admin-audit-logs', searchKeyword, page, pageSize, periodToParams(period)],
+    queryKey: monitoringKeys.auditLogs(searchKeyword, page, pageSize, periodToParams(period)),
     queryFn: () => auditAdminService.getAuditLogs({
       page,
       size: pageSize,
@@ -193,7 +193,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   const auditLogs = useMemo(() => auditData?.list || [], [auditData]);
 
   const { data: systemLogData, isLoading: isSystemLoading, error: systemLogError, refetch: refetchSystemLogs } = useQuery({
-    queryKey: ['admin-system-logs', searchKeyword, page, pageSize, periodToParams(period)],
+    queryKey: monitoringKeys.systemLogs(searchKeyword, page, pageSize, periodToParams(period)),
     queryFn: () => systemLogAdminService.getSystemLogs({
       page,
       size: pageSize,
@@ -205,7 +205,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   const systemLogs = useMemo(() => systemLogData?.list || [], [systemLogData]);
 
   const { data: loginLogData, isLoading: isLoginLoading, error: loginLogError, refetch: refetchLoginLogs } = useQuery({
-    queryKey: ['admin-login-logs', searchKeyword, page, pageSize, periodToParams(period)],
+    queryKey: monitoringKeys.loginLogs(searchKeyword, page, pageSize, periodToParams(period)),
     queryFn: () => systemLogAdminService.getLoginLogs({
       page,
       size: pageSize,
@@ -257,7 +257,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     isFetching: isIntegrityRunning,
     refetch: runIntegrityScan,
   } = useQuery({
-    queryKey: ['admin-attachment-integrity'],
+    queryKey: monitoringKeys.attachmentIntegrity,
     queryFn: () => attachmentIntegrityService.scan(),
     enabled: false,
     retry: false,

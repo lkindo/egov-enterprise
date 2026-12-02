@@ -15,7 +15,7 @@ public interface UserLogRepository extends JpaRepository<UserLog, UserLogId>, Us
      * 사용통계이므로 파기 대상이다. @IdClass 복합키 엔티티라 파생 deleteBy(로드-후-건별삭제)가 아닌
      * 벌크 JPQL 로 명시해 결정적으로 삭제한다(대량 시에도 안전). — fk_tb_user_log_tb_user_info 잠복 결함 해소.
      */
-    @Modifying
+    @Modifying(flushAutomatically = true)
     @org.springframework.data.jpa.repository.Query("DELETE FROM UserLog u WHERE u.dmndUserId IN :esntlIds")
     int deleteByDmndUserIdIn(@Param("esntlIds") List<String> esntlIds);
 

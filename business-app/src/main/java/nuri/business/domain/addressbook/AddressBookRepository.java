@@ -30,7 +30,7 @@ public interface AddressBookRepository extends JpaRepository<AddressBook, Long>,
      * 없다. 작성자 FK({@code fk_tb_adbk_manage_tb_user_info})가 NO ACTION 이라 사용자 행보다 먼저, 구성원은
      * {@link AddressBookUserRepository#deleteByAddressBookWriterIn} 으로 이보다 먼저 지운다.
      */
-    @Modifying(clearAutomatically = true)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM AddressBook a WHERE a.wrterId IN :wrterIds")
     int deleteByWrterIdIn(@Param("wrterIds") List<String> wrterIds);
 }

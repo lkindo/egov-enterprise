@@ -24,4 +24,8 @@ export const menuKeys = {
   commandCenterHead: (scope: CommandCenterScope) => [...menuKeys.commandCenter(), 'head', ...scope] as const,
   commandCenterBookmarksAll: () => [...menuKeys.commandCenter(), 'bookmarks'] as const,
   commandCenterBookmarks: (scope: CommandCenterScope) => [...menuKeys.commandCenterBookmarksAll(), ...scope] as const,
+  authoritiesAll: ['admin-authorities-all'] as const,
+  adminMenusAll: ['admin-menus-all'] as const,
+  menuTreeRoot: ['admin-menu-tree'] as const,
+  menuTree: (selectedAuthority: string) => [...menuKeys.menuTreeRoot, selectedAuthority] as const,
 };

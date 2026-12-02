@@ -145,6 +145,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [standard-metadata-disposition.md](04-operations/standard-metadata-disposition.md) | 표준 용어가 없거나 도메인과 물리 타입이 다른 컬럼마다 등록·정정·예외 처분 후보와 승인 단위(GAP-STD-001, 승인 전 검토 자료) |
 | [project-safe-deletion-analysis.md](04-operations/project-safe-deletion-analysis.md) | 프레임워크 간접 소비를 포함한 안전 삭제 절차 |
 | [adopter-baseline-refreeze.md](04-operations/adopter-baseline-refreeze.md) | 파생 제품(adopter)이 base 채택 후 밀도·브랜드·래칫 기준선을 자기 실측으로 재동결하는 절차 (D10) |
+| [deployment-topology-boundary.md](04-operations/deployment-topology-boundary.md) | 단일 API 노드 기본 전제와 다중 노드 수평 확장 경계(`UserRateLimitStore` SPI·대시보드·캐시·스케줄러 락) |
 
 ## archived — 구버전 보관
 

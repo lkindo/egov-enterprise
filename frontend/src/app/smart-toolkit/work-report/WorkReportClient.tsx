@@ -10,6 +10,7 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { reportService, type WorkReport } from '@/services/business/user/ReportService';
+import { workReportKeys } from '@/queries/work-report-keys';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { AttachmentFileList } from '@/app/components/ui/attachment-file-list';
 import { ReportCreateForm, type ReportFormValues } from '@/components/business/report/ReportCreateForm';
@@ -91,7 +92,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     error: reportError,
     refetch: refetchReports,
   } = useQuery({
-    queryKey: ['work-reports', searchKeyword, reportPage, pageUnit],
+    queryKey: workReportKeys.list(searchKeyword, reportPage, pageUnit),
     queryFn: () => reportService.getReports({ page: reportPage, size: pageUnit, searchWrd: searchKeyword }),
   });
   const reports = reportData?.list || [];
@@ -120,12 +121,12 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
       }
       // 저장에 성공했으므로 가드를 거치지 않고 곧장 닫는다(물어볼 미저장 변경이 없다).
       closeReportModal();
-      await queryClient.invalidateQueries({ queryKey: ['work-reports'] });
+      await queryClient.invalidateQueries({ queryKey: workReportKeys.all });
     } catch (error) {
       if (extractFieldErrors(error)) throw error;
       toast(failureMessage(error, '업무 보고 저장 중 오류가 발생했습니다.'), 'error');
       // 다른 사람이 먼저 고쳤다(409) — 목록을 다시 읽어 다음 수정이 최신 버전으로 열리게 한다. 입력한 내용은 창에 남긴다.
-      if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: ['work-reports'] });
+      if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: workReportKeys.all });
     } finally {
       reportActionPendingRef.current = false;
       setReportAction(null);
@@ -147,7 +148,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
       if (!ok) return;
       await reportService.deleteReport(item.rptpSn);
       toast('업무 보고가 삭제되었습니다.', 'success');
-      await queryClient.invalidateQueries({ queryKey: ['work-reports'] });
+      await queryClient.invalidateQueries({ queryKey: workReportKeys.all });
     } catch (error) {
       toast(failureMessage(error, '업무 보고 삭제 중 오류가 발생했습니다.'), 'error');
     } finally {

@@ -4,7 +4,7 @@
   "generatedAt": "2026-08-26",
   "expected": {
     "nativeFormOccurrences": 80,
-    "nativeFormFiles": 69,
+    "nativeFormFiles": 71,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 27,
@@ -1046,10 +1046,10 @@
       ]
     },
     {
-      "key": "native-form:frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx#MemoReportManagementClient[3]",
+      "key": "native-form:frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx#MemoReportComposeModal[1]",
       "kind": "native-form",
-      "file": "frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx",
-      "owner": "MemoReportManagementClient",
+      "file": "frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx",
+      "owner": "MemoReportComposeModal",
       "classification": "mutation",
       "status": "compliant",
       "validationMode": "useAppForm-zod",
@@ -1243,9 +1243,9 @@
       ]
     },
     {
-      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyCreateForm[1]",
+      "key": "native-form:frontend/src/app/admin/survey/components/SurveyCreateForm.tsx#SurveyCreateForm[1]",
       "kind": "native-form",
-      "file": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
+      "file": "frontend/src/app/admin/survey/components/SurveyCreateForm.tsx",
       "owner": "SurveyCreateForm",
       "classification": "mutation",
       "status": "compliant",

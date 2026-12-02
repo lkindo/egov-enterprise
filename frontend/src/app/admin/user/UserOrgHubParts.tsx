@@ -789,3 +789,33 @@ export function UserOrgDetailPanel({
   );
 }
 
+export function AbsenceStateBadge({
+  isUnknown,
+  isAbsent,
+  delegation,
+  delegateName,
+}: {
+  isUnknown: boolean;
+  isAbsent: boolean;
+  delegation: { sbtAprvrId: string; absnBgngYmd: string | null; absnEndYmd: string | null } | null;
+  delegateName?: string;
+}) {
+  if (isUnknown) return <span className="text-xs text-muted-foreground">알 수 없음</span>;
+  if (!isAbsent) {
+    return <span className="text-xs text-muted-foreground">정상</span>;
+  }
+  const shortYmd = (ymd: string | null) => (ymd && ymd.length === 8 ? `${ymd.slice(4, 6)}.${ymd.slice(6, 8)}` : '?');
+  return (
+    <span className="flex flex-col items-start gap-1">
+      <span className="inline-flex items-center rounded border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-xs font-medium text-foreground">
+        부재
+      </span>
+      {delegation ? (
+        <span className="text-xs text-muted-foreground">
+          대리결재 {delegateName ?? delegation.sbtAprvrId} · {shortYmd(delegation.absnBgngYmd)}~{shortYmd(delegation.absnEndYmd)}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+

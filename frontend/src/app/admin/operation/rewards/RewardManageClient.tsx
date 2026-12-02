@@ -11,6 +11,7 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { rewardAdminService, type Reward } from '@/services/foundation/operation/RewardAdminService';
+import { operationKeys } from '@/queries/operation-keys';
 import type { PageResponse } from '@/types/foundation/system';
 import { useToast } from '@/app/components/ui/toast';
 import { Button } from '@/components/ui/button';
@@ -157,7 +158,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
         if (!ok) return;
         await rewardAdminService.deleteReward(rwrdSn);
         toast('포상 기록을 삭제했습니다.', 'success');
-        queryClient.invalidateQueries({ queryKey: ['admin-rewards'] });
+        queryClient.invalidateQueries({ queryKey: operationKeys.rewardsRoot });
       } catch (error) {
         toast(extractErrorMessage(error, '포상 기록 삭제에 실패했습니다.'), 'error');
       }
@@ -172,7 +173,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
     StandardDataTable 은 error·onRetry 를 이미 지원한다(standard-data-table.tsx:102-103).
   */
   const { data, isLoading, isError, error: listError, refetch } = useQuery({
-    queryKey: ['admin-rewards', searchKeyword, page, size],
+    queryKey: operationKeys.rewardsList(searchKeyword, page, size),
     // 서버 계약: name(포상명 부분일치) + page(1부터)·size(ADR-0036)
     queryFn: () => rewardAdminService.getRewardList({
       name: searchKeyword,
@@ -216,12 +217,12 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
       setIsModalOpen(false);
       setEditing(null);
       form.reset(EMPTY_FORM);
-      queryClient.invalidateQueries({ queryKey: ['admin-rewards'] });
+      queryClient.invalidateQueries({ queryKey: operationKeys.rewardsRoot });
     } catch (error) {
       if (isConflictError(error)) {
         // 다른 사람이 먼저 고쳤다 — 서버 사유를 그대로 보이고 목록을 다시 읽는다. 입력한 내용은 창에 그대로 둔다.
         toast(failureMessage(error, '다른 사용자가 먼저 수정했습니다. 최신 내용을 다시 불러온 뒤 고쳐 주세요.'), 'error');
-        void queryClient.invalidateQueries({ queryKey: ['admin-rewards'] });
+        void queryClient.invalidateQueries({ queryKey: operationKeys.rewardsRoot });
       } else if (!form.applyServerErrors(error)) {
         // 서버가 준 사유(예: 수상자가 사용 중인 계정이 아니다)를 그대로 보인다 — 무엇을 고쳐야 하는지 알 수 있어야 한다.
         toast(failureMessage(error, editing ? '포상 기록 수정 중 오류가 발생했습니다.' : '포상 기록 등록 중 오류가 발생했습니다.'), 'error');
@@ -327,7 +328,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
             variant="outline"
             size="sm"
             aria-label="포상 목록 새로고침"
-            onClick={() => queryClient.invalidateQueries({ queryKey: ['admin-rewards'] })}
+            onClick={() => queryClient.invalidateQueries({ queryKey: operationKeys.rewardsRoot })}
             className="gap-2"
           >
             <RefreshCcw size={16} aria-hidden="true" />

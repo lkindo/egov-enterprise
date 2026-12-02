@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseWorkflowJobs } from './required-checks-contract.mjs';
 
 const ALLOWED_TIERS = new Set(['pre-push', 'local-full', 'local-e2e', 'local-vendor', 'ci']);
 /** local-vendor 는 벤더로 생성한 프로젝트의 검증 실행기에서만 돈다는 뜻이다. verify.mjs 범위가 아니므로 local-full 로 적으면 거짓 주장이다. */
@@ -678,20 +679,11 @@ export function containsRunnerSkip(source) {
 }
 
 /**
- * GitHub Actions 워크플로의 job 블록을 잘라낸다(2칸 들여쓴 `<job-id>:` ~ 다음 job 직전).
+ * GitHub Actions 워크플로의 job 블록을 잘라낸다(`parseWorkflowJobs` SSOT 재사용).
  * 파싱이 실패하면 빈 문자열을 반환하고, 호출부가 그것을 위반으로 처리한다(조용한 통과 금지).
  */
 function workflowJobBlock(content, jobId) {
-  const normalized = content.replace(/\r\n/g, '\n');
-  const lines = normalized.split('\n');
-  const starts = [];
-  lines.forEach((line, index) => {
-    if (/^ {2}[a-z][a-z0-9-]*:\s*$/.test(line)) starts.push(index);
-  });
-  const at = starts.find((index) => lines[index].trim() === `${jobId}:`);
-  if (at === undefined) return '';
-  const next = starts.find((index) => index > at);
-  return lines.slice(at, next === undefined ? lines.length : next).join('\n');
+  return parseWorkflowJobs(content).get(jobId) ?? '';
 }
 
 /** 워크플로 job 블록 안에서 해당 실행 라인이 속한 step 블록을 돌려준다. */

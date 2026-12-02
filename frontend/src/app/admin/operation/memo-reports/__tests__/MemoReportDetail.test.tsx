@@ -14,10 +14,12 @@
  * 작성자·관리자의 열람은 수신자 읽음으로 바뀌지 않으며 화면 안내도 이 의미를 따른다.
  */
 
+import { useRef } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MemoReportManagementClient from '../MemoReportManagementClient';
+import { MemoReportComposeModal, type MemoReportComposeModalHandle } from '../MemoReportComposeModal';
 
 const mocks = vi.hoisted(() => {
   const toast = vi.fn();
@@ -1213,6 +1215,25 @@ describe('메모보고 전체 탭 노출', () => {
 
     await screen.findByRole('tab', { name: '수신함' });
     expect(screen.queryByRole('tab', { name: '전체' })).not.toBeInTheDocument();
+  });
+
+  it('MemoReportComposeModal 은 필수 입력 없이 제출하면 요약 오류를 보이고 등록 요청을 보내지 않는다', async () => {
+    function Harness() {
+      const ref = useRef<MemoReportComposeModalHandle>(null);
+      return (
+        <>
+          <button type="button" onClick={() => ref.current?.openCompose()}>열기</button>
+          <MemoReportComposeModal ref={ref} canUploadAttachments={false} onCreated={vi.fn()} />
+        </>
+      );
+    }
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={queryClient}><Harness /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: '열기' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: '보고 등록' }));
+    expect(await within(dialog).findByText('입력 오류 3개 — 입력 내용을 확인해 주세요.')).toBeInTheDocument();
+    expect(mocks.createMemoReport).not.toHaveBeenCalled();
   });
 
 });

@@ -12,6 +12,7 @@ import {
   type ExternalHrListItem,
 } from '@/services/foundation/operation/ExternalHrAdminService';
 import { eventService } from '@/services/foundation/operation/eventService';
+import { operationKeys } from '@/queries/operation-keys';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import type { PageResponse } from '@/types/foundation/system';
 import { useToast } from '@/app/components/ui/toast';
@@ -144,7 +145,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
    * 100 으로 낮추면 조용히 잘린다. 그래서 상한 크기로 끝까지 따라간다(fetchAllPages — 건수가 맞지 않으면 던진다).
    */
   const { data: events } = useQuery({
-    queryKey: ['external-hr-event-options'],
+    queryKey: operationKeys.externalHrEventOptions,
     staleTime: 5 * 60 * 1000,
     queryFn: () => fetchAllPages((page, size) => eventService.getEvents({ page, size })),
   });
@@ -272,7 +273,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         if (!ok) return;
         await externalHrAdminService.deleteExternalHr(item.evntSn, item.otsdHrId);
         toast('외부인사 정보를 삭제했습니다.', 'success');
-        queryClient.invalidateQueries({ queryKey: ['admin-external-hr'] });
+        queryClient.invalidateQueries({ queryKey: operationKeys.externalHrRoot });
       } catch (error) {
         toast(extractErrorMessage(error, '외부인사 삭제에 실패했습니다.'), 'error');
       }
@@ -285,7 +286,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
    * 조회 실패는 삼키지 않고 StandardDataTable 의 error/onRetry 로 화면에 드러낸다.
    */
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['admin-external-hr', selectedEvntSn ?? null, searchKeyword, page, pageSize],
+    queryKey: operationKeys.externalHrList(selectedEvntSn ?? null, searchKeyword, page, pageSize),
     queryFn: () => externalHrAdminService.getExternalHrList({
       ...(selectedEvntSn !== undefined ? { evntSn: selectedEvntSn } : {}),
       name: searchKeyword,
@@ -334,7 +335,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
       form.reset(EMPTY_FORM);
       // 최신 등록건은 crtDt DESC 정렬로 1페이지 선두에 노출된다(수정은 현재 페이지에 남긴다)
       if (!wasEditing && page !== 1) setPage(1);
-      queryClient.invalidateQueries({ queryKey: ['admin-external-hr'] });
+      queryClient.invalidateQueries({ queryKey: operationKeys.externalHrRoot });
     } catch (error) {
       if (!form.applyServerErrors(error)) {
         toast(editing ? '수정 중 오류가 발생했습니다.' : '등록 중 오류가 발생했습니다.', 'error');

@@ -9,6 +9,13 @@ export const monitoringKeys = {
   metrics: () => [...monitoringKeys.all, 'metric'] as const,
   cpu: () => [...monitoringKeys.metrics(), 'cpu'] as const,
   memory: () => [...monitoringKeys.metrics(), 'memory'] as const,
+  auditLogs: (searchKeyword: string, page: number, pageSize: number, periodParams: Record<string, string>) =>
+    ['admin-audit-logs', searchKeyword, page, pageSize, periodParams] as const,
+  systemLogs: (searchKeyword: string, page: number, pageSize: number, periodParams: Record<string, string>) =>
+    ['admin-system-logs', searchKeyword, page, pageSize, periodParams] as const,
+  loginLogs: (searchKeyword: string, page: number, pageSize: number, periodParams: Record<string, string>) =>
+    ['admin-login-logs', searchKeyword, page, pageSize, periodParams] as const,
+  attachmentIntegrity: ['admin-attachment-integrity'] as const,
 };
 
 export const monitoringQueryOptions = {

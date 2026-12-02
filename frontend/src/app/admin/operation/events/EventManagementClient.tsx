@@ -10,6 +10,7 @@ import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUti
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { eventService, EventInfo } from '@/services/foundation/operation/eventService';
+import { operationKeys } from '@/queries/operation-keys';
 import { Button } from '@/components/ui/button';
 import { FormErrorSummary } from '@/components/ui/form';
 import { EventInfoRequestSchema } from '@/types/generated-zod';
@@ -232,7 +233,7 @@ export default function EventManagementClient() {
 
   // --- Data Fetching ---
   const { data: eventsData, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['events-list', searchWrd, page, pageSize],
+    queryKey: operationKeys.eventsList(searchWrd, page, pageSize),
     queryFn: () => eventService.getEvents({ searchWrd, page, size: pageSize }),
   });
 
@@ -254,7 +255,7 @@ export default function EventManagementClient() {
     mutationFn: (evntSn: number) => eventService.deleteEvent(evntSn),
     onSuccess: () => {
       toast('행사가 성공적으로 삭제되었습니다.', 'success');
-      queryClient.invalidateQueries({ queryKey: ['events-list'] });
+      queryClient.invalidateQueries({ queryKey: operationKeys.eventsRoot });
     },
   });
 
@@ -289,7 +290,7 @@ export default function EventManagementClient() {
           },
         });
         toast('행사 정보를 수정했습니다.', 'success');
-        await queryClient.invalidateQueries({ queryKey: ['events-list'] });
+        await queryClient.invalidateQueries({ queryKey: operationKeys.eventsRoot });
         setIsCreateModalOpen(false);
         setEditingEvent(null);
         setEditingViewOnly(false);
@@ -302,7 +303,7 @@ export default function EventManagementClient() {
         bizYr: validated.evntBgngYmd.slice(0, 4),
       });
       toast('행사가 성공적으로 생성되었습니다.', 'success');
-      await queryClient.invalidateQueries({ queryKey: ['events-list'] });
+      await queryClient.invalidateQueries({ queryKey: operationKeys.eventsRoot });
       setIsCreateModalOpen(false);
       setForm(EMPTY_EVENT_FORM);
       validation.setFormErrors({}, false);

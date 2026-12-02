@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import SurveyQuestionsPanel from '../SurveyQuestionsPanel';
+import { SurveyCreateForm } from '../SurveyCreateForm';
 import { surveyAdminService } from '@/services/foundation/system/SurveyAdminService';
 import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
 import { ToastProvider } from '@/app/components/ui/toast';
@@ -1734,5 +1735,22 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     expect(await screen.findByText('설문 내용이 바뀌었을 수 있어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 공개해 주세요.')).toBeVisible();
     expect(confirmMock).not.toHaveBeenCalled();
     expect(mocked.updateSurvey).not.toHaveBeenCalled();
+  });
+
+  it('SurveyCreateForm 은 제목 없이 제출하면 요약 오류를 보이고 등록 요청을 보내지 않는다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const setError = vi.fn();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <UnsavedChangesProvider>
+            <SurveyCreateForm templateOptions={[]} setError={setError} />
+          </UnsavedChangesProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '설문지 등록' }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(mocked.createSurvey).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.data.querydsl.QuerydslPredicateExecutor;
@@ -51,6 +52,9 @@ public interface CommunityUserRepository
             + " and cm.cmntySn = cu.id.cmntySn and cm.useYn = 'Y'")
     java.util.Set<Long> findAccessibleCommunityIds(@Param("userId") String userId);
 
-    // [V2_13 결속] 사용자 삭제 시 커뮤니티 멤버십 정리 (fk_tb_cmnty_user_map_tb_user_info NO ACTION)
-    void deleteByIdUserIdIn(List<String> userIds);
+    // [V2_13 결속] 사용자 삭제 시 커뮤니티 멤버십 벌크 정리 (fk_tb_cmnty_user_map_tb_user_info NO ACTION)
+    // clearAutomatically 를 생략해 같은 트랜잭션의 부모 User 삭제 흐름 영속성 컨텍스트를 보존한다.
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM CommunityUser cu WHERE cu.id.userId IN :userIds")
+    void deleteByIdUserIdIn(@Param("userIds") List<String> userIds);
 }

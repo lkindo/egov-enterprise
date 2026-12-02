@@ -3,6 +3,7 @@ package nuri.business.domain.survey;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -16,15 +17,21 @@ public interface SurveyResultRepository extends JpaRepository<SurveyResult, Long
     /** 문항 삭제 차단 판정용(응답이 있는 문항은 지우지 않는다). */
     long countBySrvyQstnSn(Long srvyQstnSn);
 
-    // [V2_13 결속] 설문/문항/항목 삭제 시 응답 선정리용 파생 삭제
-    void deleteBySrvySn(Long srvySn);
+    // [V2_13 결속] 설문/문항/항목 삭제 시 응답 선정리용 벌크 삭제(clearAutomatically 생략으로 잠긴 부모 SurveyInfo 유지)
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM SurveyResult r WHERE r.srvySn = :srvySn")
+    void deleteBySrvySn(@Param("srvySn") Long srvySn);
 
     /** [2026-10-01 결정 21] 이 설문에 응답이 있는지 — 응답이 모인 뒤에는 문항·선택 항목을 더하지 않는다. */
     boolean existsBySrvySn(Long srvySn);
 
-    void deleteBySrvyQstnSn(Long srvyQstnSn);
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM SurveyResult r WHERE r.srvyQstnSn = :srvyQstnSn")
+    void deleteBySrvyQstnSn(@Param("srvyQstnSn") Long srvyQstnSn);
 
-    void deleteBySrvyArtclSn(Long srvyArtclSn);
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM SurveyResult r WHERE r.srvyArtclSn = :srvyArtclSn")
+    void deleteBySrvyArtclSn(@Param("srvyArtclSn") Long srvyArtclSn);
 
     /** 응답자명 부분일치(선택). 관리 목록은 설문 경계를 넘어 조회한다 — 응답 내용에는 신상이 없다. */
     @Query("SELECT r FROM SurveyResult r WHERE :keyword IS NULL OR :keyword = '' OR r.rspnsNm LIKE %:keyword%")

@@ -179,6 +179,50 @@ class MailUserRateLimiterTest {
                 .isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    @DisplayName("사용자 정의 UserRateLimitStore 빈이 제공되면 기본 메모리 저장소 대신 위임한다")
+    void delegatesToInjectedCustomRateLimitStoreBean() {
+        AtomicInteger reserveCalls = new AtomicInteger();
+        nuri.foundation.core.ratelimit.UserRateLimitStore customStore = new nuri.foundation.core.ratelimit.UserRateLimitStore() {
+            @Override
+            public boolean canConsume(String namespace, String actorKey, int count, int maxPerWindow, long windowNanos) {
+                return true;
+            }
+
+            @Override
+            public ReserveResult tryReserve(String namespace, String actorKey, int count, int maxPerWindow, long windowNanos) {
+                reserveCalls.incrementAndGet();
+                return ReserveResult.rejected(RejectReason.LIMIT_EXCEEDED);
+            }
+        };
+        @SuppressWarnings("unchecked")
+        ObjectProvider<nuri.foundation.core.ratelimit.UserRateLimitStore> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(customStore);
+
+        MailUserRateLimiter limiter = new MailUserRateLimiter(30, null, provider);
+        assertThatThrownBy(() -> limiter.reserveOrThrow("actor1", 1))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(CommonErrorCode.TOO_MANY_REQUESTS);
+        assertThat(reserveCalls.get()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("저장소 용량이 포화되면 조기 축출 대신 429 fail-closed 로 거부한다")
+    void rejectsFailClosedWhenRateLimitStoreCapacityExhausted() {
+        nuri.foundation.core.ratelimit.InMemoryUserRateLimitStore tinyStore =
+                new nuri.foundation.core.ratelimit.InMemoryUserRateLimitStore(System::nanoTime, 1);
+        MailUserRateLimiter limiter = new MailUserRateLimiter(30, null, tinyStore);
+
+        limiter.reserveOrThrow("user1", 1);
+        assertThatThrownBy(() -> limiter.reserveOrThrow("user2", 1))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> {
+                    BusinessException be = (BusinessException) ex;
+                    assertThat(be.getErrorCode()).isEqualTo(CommonErrorCode.TOO_MANY_REQUESTS);
+                    assertThat(be.getMessage()).contains("용량이 포화");
+                });
+    }
+
     private static final class MutableClock extends Clock {
         private final AtomicReference<Instant> current;
 

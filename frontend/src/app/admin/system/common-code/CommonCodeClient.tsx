@@ -25,6 +25,7 @@ import { Column } from '@/app/components/ui/standard-data-table';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { CodePicker } from '@/app/components/ui/code-picker';
 import { codeAdminService } from '@/services/foundation/system/CodeAdminService';
+import { commonCodeKeys } from '@/queries/common-code-keys';
 import { z } from 'zod';
 import {
   saveCodeDetail,
@@ -200,7 +201,7 @@ export default function CommonCodeClient({
     error: detailsError,
     refetch: refetchDetails,
   } = useQuery({
-    queryKey: ['cmmn-detail-codes', selectedCdId],
+    queryKey: commonCodeKeys.detailCodes(selectedCdId),
     enabled: !!selectedCdId,
     queryFn: async () => {
       const rows = await fetchAllPages((page, size) =>
@@ -455,7 +456,7 @@ export default function CommonCodeClient({
       const res = await deleteCodeDetail(null, { cdId: targetGroupId, dtlCd: detail.dtlCd });
       if (res.success) {
         toast(res.message, 'success');
-        await queryClient.invalidateQueries({ queryKey: ['cmmn-detail-codes', targetGroupId] });
+        await queryClient.invalidateQueries({ queryKey: commonCodeKeys.detailCodes(targetGroupId) });
       } else {
         toast(res.message, 'error');
       }
@@ -537,10 +538,10 @@ export default function CommonCodeClient({
 
       if (res.success) {
         toast(res.message, 'success');
-        await queryClient.invalidateQueries({ queryKey: ['cmmn-detail-codes', targetGroupId] });
+        await queryClient.invalidateQueries({ queryKey: commonCodeKeys.detailCodes(targetGroupId) });
         forceCloseDetailModal();
       } else {
-        if (res.conflict) void queryClient.invalidateQueries({ queryKey: ['cmmn-detail-codes', targetGroupId] });
+        if (res.conflict) void queryClient.invalidateQueries({ queryKey: commonCodeKeys.detailCodes(targetGroupId) });
         if (!form.applyServerErrors(res)) {
           toast(res.message, 'error');
         }
