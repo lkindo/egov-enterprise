@@ -66,7 +66,7 @@ class AuthorizationAdministrationServiceTest {
     @BeforeEach
     void setUp() {
         db = new Boundary();
-        service = new AuthorizationAdministrationService(mock(JdbcTemplate.class, db), new nuri.foundation.core.persistence.PostgresqlSqlDialect());
+        service = new AuthorizationAdministrationService(mock(JdbcTemplate.class, db), new nuri.foundation.core.persistence.PostgresqlSqlDialect(), 15);
         authenticate("operator_login", "OPERATOR_ID", PermissionCodes.ALL);
     }
 
@@ -439,26 +439,54 @@ class AuthorizationAdministrationServiceTest {
     }
 
     /**
-     * Both counts are guarded. The last manager who can sign in cannot be removed while the others are locked, and the
+     * Both lists are guarded. The last manager who can sign in cannot be removed while the others are locked, and the
      * last manager cannot be removed even when everyone is locked (anyone can lock an account with wrong passwords).
      * Unrelated writes, and removing one locked manager while another remains, stay possible during such a lock-out.
      */
     @Test
     void lastUnlockedManagerAndLastLockedManagerAreBothProtected() {
-        db.managerCounts.clear(); db.managerCounts.add(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 0));
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 1)));
-        db.managerCounts.clear(); db.managerCounts.add(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(0, 0));
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 0)));
-        db.managerCounts.clear(); db.managerCounts.add(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 0));
-        service.protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 0));
-        db.managerCounts.clear(); db.managerCounts.add(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 0));
-        service.protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 0));
-        db.managerCounts.clear(); db.managerCounts.add(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 1));
-        service.protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 1));
+        // A can sign in, B is locked: revoking A leaves nobody who can sign in.
+        nextCounts(Set.of("B"), Set.of());
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(counts(Set.of("A", "B"), Set.of("A"))));
+        // Replacing A with another locked manager C is the same loss even though the number stays two.
+        nextCounts(Set.of("B", "C"), Set.of());
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(counts(Set.of("A", "B"), Set.of("A"))));
+        // Everyone locked: the last manager still stays.
+        nextCounts(Set.of(), Set.of());
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(counts(Set.of("A"), Set.of())));
+        // Unrelated write and removing one of two locked managers during a lock-out.
+        nextCounts(Set.of("A", "B"), Set.of());
+        service.protectLastManager(counts(Set.of("A", "B"), Set.of()));
+        nextCounts(Set.of("B"), Set.of());
+        service.protectLastManager(counts(Set.of("A", "B"), Set.of()));
+        // Removing the locked manager keeps the one who can sign in.
+        nextCounts(Set.of("A"), Set.of("A"));
+        service.protectLastManager(counts(Set.of("A", "B"), Set.of("A")));
+    }
+
+    /**
+     * Another transaction's failed sign-in can lock the last manager who could sign in between the two reads. A write that
+     * revokes nobody is not the cause and stays allowed.
+     */
+    @Test
+    void aConcurrentSignInLockDoesNotRefuseAWriteThatRevokesNobody() {
+        nextCounts(Set.of("A", "B"), Set.of());
+        service.protectLastManager(counts(Set.of("A", "B"), Set.of("A")));
+    }
+
+    private void nextCounts(Set<String> managers, Set<String> unlocked) {
+        db.managerCounts.clear();
+        db.managerCounts.add(counts(managers, unlocked));
+    }
+
+    private static nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts counts(Set<String> managers, Set<String> unlocked) {
+        return new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(managers, unlocked);
     }
 
     private static nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts managers(long count) {
-        return new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(count, count);
+        Set<String> ids = java.util.stream.LongStream.rangeClosed(1, count).mapToObj(i -> "M" + i)
+                .collect(java.util.stream.Collectors.toSet());
+        return new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(ids, ids);
     }
 
     @Test
@@ -1137,13 +1165,16 @@ class AuthorizationAdministrationServiceTest {
                 writes.add(new Write(sql, parameters));
                 return 1;
             }
+            if (method.equals("query") && sql.contains("GROUP BY u.esntl_id")) {
+                managerQueries++;
+                return managerCounts.size() > 1 ? managerCounts.removeFirst() : managerCounts.getFirst();
+            }
             if (method.equals("queryForObject")) {
                 if (args[1] == Boolean.class) {
                     reauthorizationRequests.add(parameters);
                     if (reauthorizationFailure != null) throw reauthorizationFailure;
                     return databaseAllowed;
                 }
-                if (sql.contains("GROUP BY u.esntl_id")) { managerQueries++; return managerCounts.size() > 1 ? managerCounts.removeFirst() : managerCounts.getFirst(); }
                 if (sql.contains("max(authrt_chg_hstry_sn)")) {
                     Object first = parameters.getFirst();
                     if (sql.contains("WHERE authrt_cd=? AND chg_trgt_type_cd<>'USER_GROUP'")) {

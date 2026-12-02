@@ -106,17 +106,19 @@ class MailRetentionSchedulerTest {
 
     /**
      * 시험 트랜잭션 밖에서 실제로 커밋해 본다 — 시험 트랜잭션 안에서는 모든 묶음이 그 하나에 합류해 묶음별 커밋을 보이지 못한다.
-     * 커밋한 행은 다른 시험에 남지 않게 끝에서 지운다.
+     * 판정과 정리는 이 시험이 만든 행 번호로만 한다. 둘째 묶음은 실제로 지운 뒤 실패해, 그 삭제가 되돌아가는지도 본다.
      */
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @DisplayName("묶음마다 따로 커밋한다 — 두 번째 묶음이 실패해도 첫 묶음의 삭제는 남는다")
+    @DisplayName("묶음마다 따로 커밋한다 — 두 번째 묶음이 지운 뒤 실패하면 그 묶음만 되돌아가고 첫 묶음의 삭제는 남는다")
     void commitsEachBatchInItsOwnTransaction() {
         LocalDateTime old = ServiceTime.now().minusYears(2);
-        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+        List<Long> created = new TransactionTemplate(transactionManager).execute(status -> {
+            List<Long> ids = new java.util.ArrayList<>();
             for (int i = 0; i < MailRetentionScheduler.BATCH_SIZE + 3; i++) {
-                mail("S", old);
+                ids.add(mail("S", old).getEmlDsptchSn());
             }
+            return ids;
         });
         try {
             SentMailRepository repository = Mockito.mock(SentMailRepository.class);
@@ -124,15 +126,19 @@ class MailRetentionSchedulerTest {
                     .thenAnswer(call -> mailRepository.findFinishedIdsBefore(call.getArgument(0), call.getArgument(1)));
             Mockito.when(repository.deleteFinishedByIdIn(Mockito.any(), Mockito.any()))
                     .thenAnswer(call -> mailRepository.deleteFinishedByIdIn(call.getArgument(0), call.getArgument(1)))
-                    .thenThrow(new IllegalStateException("second batch failed"));
+                    .thenAnswer(call -> {
+                        assertThat(mailRepository.deleteFinishedByIdIn(call.getArgument(0), call.getArgument(1))).isEqualTo(3);
+                        throw new IllegalStateException("second batch failed");
+                    });
 
             MailRetentionScheduler scheduler = new MailRetentionScheduler(repository, transactionManager);
             ReflectionTestUtils.setField(scheduler, "months", 1);
             assertThatThrownBy(scheduler::purgeExpiredHistory).hasMessageContaining("second batch failed");
 
-            assertThat(mailRepository.count()).as("the first batch stays deleted, the failed one rolls back").isEqualTo(3);
+            assertThat(mailRepository.findAllById(created)).as("the first batch stays deleted, the failed one rolls back")
+                    .hasSize(3);
         } finally {
-            mailRepository.deleteAllInBatch();
+            mailRepository.deleteAllByIdInBatch(created);
         }
     }
 
@@ -164,6 +170,37 @@ class MailRetentionSchedulerTest {
         assertThat(mailRepository.deleteFinishedByIdIn(ids, cutoff)).isZero();
         entityManager.clear();
         assertThat(mailRepository.findById(failed.getEmlDsptchSn())).isPresent();
+    }
+
+    @Test
+    @DisplayName("읽은 뒤 재발송이 곧바로 끝나 최근 확정(S)이 된 행은 지우는 쿼리가 시각을 다시 보아 남긴다")
+    void keepsARowResentAndFinishedAfterItWasRead() {
+        LocalDateTime cutoff = ServiceTime.now().minusMonths(6);
+        SentMail failed = mail("F", ServiceTime.now().minusMonths(7));
+        List<Long> ids = mailRepository.findFinishedIdsBefore(cutoff, PageRequest.of(0, MailRetentionScheduler.BATCH_SIZE));
+        assertThat(ids).contains(failed.getEmlDsptchSn());
+
+        entityManager.createNativeQuery("UPDATE tb_email_dsptch_manage SET dsptch_rslt_cd = 'S', dsptch_dt = :now "
+                        + "WHERE eml_dsptch_sn = :id")
+                .setParameter("now", ServiceTime.now()).setParameter("id", failed.getEmlDsptchSn()).executeUpdate();
+
+        assertThat(mailRepository.deleteFinishedByIdIn(ids, cutoff)).isZero();
+        entityManager.clear();
+        assertThat(mailRepository.findById(failed.getEmlDsptchSn())).isPresent();
+    }
+
+    @Test
+    @DisplayName("지우는 쿼리는 첨부가 있는 행을 번호로 받아도 지우지 않는다")
+    void deleteQueryRefusesAnAttachmentRowEvenByItsId() {
+        LocalDateTime old = ServiceTime.now().minusYears(2);
+        SentMail withAttachment = mailRepository.saveAndFlush(SentMail.builder().emlTtl("보존 시험").emlCn("본문")
+                .rcvrNm("수신자").dsptchRsltCd("S").atchFileSn(990_002L).build());
+        entityManager.createNativeQuery("UPDATE tb_email_dsptch_manage SET crt_dt = :old, dsptch_dt = :old WHERE eml_dsptch_sn = :id")
+                .setParameter("old", old).setParameter("id", withAttachment.getEmlDsptchSn()).executeUpdate();
+
+        assertThat(mailRepository.deleteFinishedByIdIn(List.of(withAttachment.getEmlDsptchSn()), ServiceTime.now())).isZero();
+        entityManager.clear();
+        assertThat(mailRepository.findById(withAttachment.getEmlDsptchSn())).isPresent();
     }
 
     @Test

@@ -81,7 +81,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         jdbc=new JdbcTemplate(source);
         var manager=new DataSourceTransactionManager(source);
         transaction=new TransactionTemplate(manager);
-        var proxy=new ProxyFactory(new AuthorizationAdministrationService(jdbc,VendorTestSql.dialect(jdbc)));
+        var proxy=new ProxyFactory(new AuthorizationAdministrationService(jdbc,VendorTestSql.dialect(jdbc),15));
         proxy.setProxyTargetClass(true);
         var interceptor=new TransactionInterceptor();
         interceptor.setTransactionManager(manager);
@@ -95,7 +95,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
                 + "VALUES('TEST_OPERATOR','ROLE_ADMIN','USR03',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'SYSTEM','SYSTEM')");
         authenticateOperator();
 
-        assertThat(service.managerCounts().unlocked()).as("bootstrap must preserve an active permission manager").isPositive();
+        assertThat(service.managerCounts().unlocked()).as("bootstrap must preserve an active permission manager").isNotEmpty();
         var originalAdmin=service.group("ROLE_ADMIN");
         assertThatThrownBy(() -> service.replaceGrants("ROLE_ADMIN",new ReplaceGrants(List.of(),originalAdmin.version(),true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);

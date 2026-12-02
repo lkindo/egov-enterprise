@@ -129,7 +129,7 @@ class UserServiceAdministrativeSideEffectsTest {
     void bulkStatusChangeGuardsEveryTargetAndTheLastManager() {
         User first = lockedUser("first", "USR_1");
         User second = lockedUser("second", "USR_2");
-        given(authorizationAdministration.managerCounts()).willReturn(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(3, 3));
+        given(authorizationAdministration.managerCounts()).willReturn(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1", "M2", "M3"), java.util.Set.of("M1", "M2", "M3")));
         given(userRepository.findByUserIdIn(List.of("first", "second"))).willReturn(List.of(first, second));
 
         userService.updateUsersStatus(List.of("first", "second"), "D");
@@ -140,7 +140,7 @@ class UserServiceAdministrativeSideEffectsTest {
         assertThat(List.of(first.getUserSttsCd(), second.getUserSttsCd())).containsExactly("D", "D");
         InOrder save = inOrder(userRepository, authorizationAdministration);
         save.verify(userRepository).saveAllAndFlush(List.of(first, second));
-        save.verify(authorizationAdministration).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(3, 3));
+        save.verify(authorizationAdministration).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1", "M2", "M3"), java.util.Set.of("M1", "M2", "M3")));
     }
 
     @Test

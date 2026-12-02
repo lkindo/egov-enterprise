@@ -33,6 +33,8 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     private final VendorSqlDialect vendorSql;
     /** [2026-11-27] 그룹·권한·배정·이력 표의 조회와 쓰기 SQL(품질 평가 A안 7번에서 옮김, 문장은 그대로). */
     private final AuthorizationAdministrationDao dao;
+    /** 로그인 잠금이 스스로 풀리는 시간 — 인증({@code EgovAuthenticationProvider})과 같은 설정을 읽어 같은 규칙으로 판정한다. */
+    private final java.time.Duration lockDuration;
     private static final Set<String> RESERVED = Set.of("ROLE_ADMIN", "ROLE_SYSTEM", "ROLE_USER", "ROLE_ANONYMOUS");
     private static final Set<String> PROTECTED_PERMISSIONS = ProtectedPermissions.CODES;
     // Recovery authority needs the same trusted administration boundary without changing D02 account classification.
@@ -43,10 +45,12 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
             Set.of("AUTHRT_GRANT", "AUTHRT_ASSIGN", "USER_PASSWORD", "MFA_RECOVER", "ADT_LOG_READ");
     // 그룹 버전의 이력 조건(GROUP_HISTORY)은 그 SQL 과 함께 AuthorizationAdministrationDao 로 옮겼다.
 
-    public AuthorizationAdministrationService(JdbcTemplate jdbc, VendorSqlDialect vendorSql) {
+    public AuthorizationAdministrationService(JdbcTemplate jdbc, VendorSqlDialect vendorSql,
+            @org.springframework.beans.factory.annotation.Value("${nuri.security.login.lock-minutes:15}") long lockMinutes) {
         this.jdbc = jdbc;
         this.vendorSql = vendorSql;
         this.dao = new AuthorizationAdministrationDao(jdbc, vendorSql);
+        this.lockDuration = java.time.Duration.ofMinutes(lockMinutes);
     }
 
     public List<GroupSummary> groups() {
@@ -665,13 +669,15 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
      * Active managers are those who administer grants and are not shut out of sign-in permanently. A login-policy
      * restriction (lmt_yn='Y', GAP-SEC-006) blocks sign-in exactly like deactivation, so it does not count; IP and
      * time-window restrictions still allow sign-in under their condition and do. A failed-password lock (lck_yn)
-     * counts in {@code total} but not in {@code unlocked} — see {@link ManagerCounts} for why both are guarded.
+     * keeps the manager in {@code managers}; {@code unlocked} drops them until the lock expires by the sign-in rule
+     * (User#hasLockExpired: lock time plus lock minutes has passed, or no lock time) — see {@link ManagerCounts}.
      */
     @Override
     public ManagerCounts managerCounts() {
-        return Objects.requireNonNull(jdbc.queryForObject("""
-                SELECT count(*) AS total, COALESCE(SUM(managers.unlocked),0) AS unlocked FROM (
-                  SELECT u.esntl_id, MAX(CASE WHEN coalesce(u.lck_yn,'N')<>'Y' THEN 1 ELSE 0 END) AS unlocked
+        java.time.LocalDateTime lockedBefore = nuri.foundation.core.util.ServiceTime.now().minus(lockDuration);
+        return Objects.requireNonNull(jdbc.query("""
+                  SELECT u.esntl_id, MAX(CASE WHEN coalesce(u.lck_yn,'N')<>'Y' OR u.lck_last_pnttm IS NULL
+                    OR u.lck_last_pnttm<=? THEN 1 ELSE 0 END) AS unlocked
                   FROM tb_user_info u
                   JOIN tb_authrt_user_map m ON m.scrty_dcsn_trgt_id=u.esntl_id
                   JOIN tb_authrt_grnt_map g ON g.authrt_cd=m.authrt_cd AND g.authrt_type_cd='OPERATION'
@@ -680,16 +686,26 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
                   GROUP BY u.esntl_id HAVING MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_READ' THEN 1 ELSE 0 END)=1
                     AND MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_GRANT' THEN 1 ELSE 0 END)=1
                     AND MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_ASSIGN' THEN 1 ELSE 0 END)=1
-                ) managers
-                """, (rs, row) -> new ManagerCounts(rs.getLong("total"), rs.getLong("unlocked"))));
+                """, rs -> {
+                    Set<String> managers = new java.util.HashSet<>();
+                    Set<String> unlocked = new java.util.HashSet<>();
+                    while (rs.next()) {
+                        managers.add(rs.getString("esntl_id"));
+                        if (rs.getInt("unlocked") == 1) unlocked.add(rs.getString("esntl_id"));
+                    }
+                    return new ManagerCounts(managers, unlocked);
+                }, lockedBefore));
     }
 
     @Override
     public void protectLastManager(ManagerCounts previous) {
-        // unlocked <= total 이라 앞서 관리자가 하나도 없었으면 지킬 것이 없다 — 이 가드가 관리자를 만들어 내지는 않는다.
-        if (previous.total()==0) return;
+        // 앞서 관리자가 하나도 없었으면 지킬 것이 없다 — 이 가드가 관리자를 만들어 내지는 않는다.
+        if (previous.managers().isEmpty()) return;
         ManagerCounts now = managerCounts();
-        if (now.total()==0 || (previous.unlocked()>0 && now.unlocked()==0)) {
+        // 로그인할 수 있는 관리자가 사라진 것은 이 변경이 누군가의 자격을 거뒀을 때만 막는다. 자격이 그대로면 그 사이 다른
+        //   트랜잭션의 로그인 실패 잠금 때문이므로 무관한 변경을 거부하지 않는다.
+        boolean revoked = !now.managers().containsAll(previous.managers());
+        if (now.managers().isEmpty() || (revoked && !previous.unlocked().isEmpty() && now.unlocked().isEmpty())) {
             invalid("마지막 활성 권한관리자의 기능 권한 또는 그룹을 회수할 수 없습니다.");
         }
     }

@@ -1250,9 +1250,9 @@ class LoginPolicyManageServiceTest {
 
     /** 공용 판정은 앞서 관리자가 1명 있었는데 이제 0명이면 권한·그룹 회수 문구로 거부한다 — 그 동작을 흉내 낸다. */
     private void givenLastManagerWouldBeLost() {
-        given(protectedAccountGuard.managerCounts()).willReturn(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 1));
+        given(protectedAccountGuard.managerCounts()).willReturn(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1"), java.util.Set.of("M1")));
         doThrow(new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "마지막 활성 권한관리자의 기능 권한 또는 그룹을 회수할 수 없습니다."))
-                .when(protectedAccountGuard).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 1));
+                .when(protectedAccountGuard).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1"), java.util.Set.of("M1")));
     }
 
     @Test
@@ -1274,7 +1274,7 @@ class LoginPolicyManageServiceTest {
         order.verify(protectedAccountGuard).managerCounts();
         order.verify(loginPolicyRepository).save(any(LoginPolicy.class));
         order.verify(loginPolicyRepository).flush();
-        order.verify(protectedAccountGuard).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 1));
+        order.verify(protectedAccountGuard).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1"), java.util.Set.of("M1")));
     }
 
     @Test
@@ -1295,7 +1295,7 @@ class LoginPolicyManageServiceTest {
         order.verify(protectedAccountGuard).authorizeProtectedAccountChange("ESNTL_rights-admin");
         order.verify(protectedAccountGuard).managerCounts();
         order.verify(loginPolicyRepository).flush();
-        order.verify(protectedAccountGuard).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 1));
+        order.verify(protectedAccountGuard).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1"), java.util.Set.of("M1")));
     }
 
     @Test
@@ -1303,7 +1303,7 @@ class LoginPolicyManageServiceTest {
     void restrictionPassesWhenAnotherActiveManagerRemains() {
         authenticate("rights-admin", "LOGIN_POL_CREATE", "LOGIN_POL_UPDATE");
         givenPolicyUser("rights-admin");
-        given(protectedAccountGuard.managerCounts()).willReturn(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 2));
+        given(protectedAccountGuard.managerCounts()).willReturn(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1", "M2"), java.util.Set.of("M1", "M2")));
 
         assertDoesNotThrow(() -> loginPolicyManageService.insertLoginPolicy(
                 LoginPolicyDto.builder().userId("rights-admin").lmtYn("Y").otpUseYn("N").build()));
@@ -1313,7 +1313,7 @@ class LoginPolicyManageServiceTest {
                 LoginPolicyDto.builder().userId("rights-admin").lmtYn("Y").otpUseYn("N").build()));
 
         assertEquals("Y", entity.getLmtYn());
-        verify(protectedAccountGuard, times(2)).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 2));
+        verify(protectedAccountGuard, times(2)).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1", "M2"), java.util.Set.of("M1", "M2")));
     }
 
     private void assertWriteDenied(String permission, String userId) {

@@ -229,10 +229,11 @@ class ProtectedAccountAdministrationIntegrationTest {
         setGrants(actorGroup, "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
 
         withOnlyFixtureUsersActive(() -> {
-            assertThat(administration.managerCounts()).as("the actor is the only active manager").isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 1));
-            jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=CURRENT_TIMESTAMP WHERE esntl_id=?", actor);
-            assertThat(administration.managerCounts()).as("a temporary lock keeps the manager in the total")
-                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 0));
+            assertThat(administration.managerCounts()).as("the actor is the only active manager")
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of(actor), java.util.Set.of(actor)));
+            lockAt(actor, nuri.foundation.core.util.ServiceTime.now());
+            assertThat(administration.managerCounts()).as("a temporary lock keeps the manager in the list")
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of(actor), java.util.Set.of()));
             assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
@@ -249,12 +250,40 @@ class ProtectedAccountAdministrationIntegrationTest {
         setGrants(targetGroup, "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
 
         withOnlyFixtureUsersActive(() -> {
-            jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=CURRENT_TIMESTAMP WHERE esntl_id=?", target);
-            assertThat(administration.managerCounts()).isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 1));
+            lockAt(target, nuri.foundation.core.util.ServiceTime.now());
+            assertThat(administration.managerCounts())
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of(actor, target), java.util.Set.of(actor)));
             assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
         });
+    }
+
+    /**
+     * 잠금 표시가 남아 있어도 인증 규칙으로 풀린 잠금(잠금 시각 + 잠금 분 경과, 또는 잠금 시각 없음)이면 그 관리자는 지금
+     * 로그인할 수 있다. 그 관리자를 로그인할 수 있는 마지막 관리자로 지켜, 다른 관리자가 잠긴 동안 비활성화하지 못한다.
+     */
+    @Test
+    void aLockThatHasExpiredBySignInRulesCountsAsAbleToSignIn() {
+        setGrants(actorGroup, "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        setGrants(targetGroup, "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+
+        withOnlyFixtureUsersActive(() -> {
+            jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=NULL WHERE esntl_id=?", actor);
+            lockAt(target, nuri.foundation.core.util.ServiceTime.now());
+            assertThat(administration.managerCounts().unlocked()).as("a lock without a lock time is expired").containsExactly(actor);
+            lockAt(actor, nuri.foundation.core.util.ServiceTime.now().minusHours(1));
+            assertThat(administration.managerCounts())
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of(actor, target), java.util.Set.of(actor)));
+            assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        });
+    }
+
+    /** 비밀번호 실패 잠금을 건다. 잠금 시각은 서비스와 같은 한국 벽시계 시각으로 넣는다(DB 세션 시간대와 무관하게). */
+    private void lockAt(String esntlId, java.time.LocalDateTime lockedAt) {
+        jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=? WHERE esntl_id=?", lockedAt, esntlId);
     }
 
     /**
