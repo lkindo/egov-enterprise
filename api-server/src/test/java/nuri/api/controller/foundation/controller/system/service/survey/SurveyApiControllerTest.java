@@ -6,6 +6,7 @@ import nuri.business.service.survey.dto.SurveyInfoDto;
 import nuri.business.service.survey.dto.SurveyTemplateDto;
 import nuri.business.service.survey.dto.SurveyArticleDto;
 import nuri.business.service.survey.dto.SurveyQuestionDto;
+import nuri.business.service.survey.dto.SurveyChildWriteResult;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -252,17 +253,21 @@ public class SurveyApiControllerTest extends BaseControllerTest {
         SurveyQuestionDto dto = SurveyQuestionDto.builder()
                 .srvySn(201L)
                 .qstnCn("직무 만족도 질문")
+                .srvyVersion(3)
                 .build();
 
-        when(surveyService.insertQuestion(any(SurveyQuestionDto.class))).thenReturn(301L);
+        when(surveyService.insertQuestion(any(SurveyQuestionDto.class))).thenReturn(new SurveyChildWriteResult(301L, 4));
 
         mockMvc.perform(post("/api/v1/admin/system/surveys/201/questions")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true));
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.id").value(301))
+                .andExpect(jsonPath("$.data.srvyVersion").value(4));
 
-        verify(surveyService, times(1)).insertQuestion(argThat(q -> Long.valueOf(201L).equals(q.getSrvySn())));
+        verify(surveyService, times(1)).insertQuestion(argThat(q -> Long.valueOf(201L).equals(q.getSrvySn())
+                && Integer.valueOf(3).equals(q.getSrvyVersion())));
     }
 
     @Test
@@ -271,29 +276,44 @@ public class SurveyApiControllerTest extends BaseControllerTest {
                 .srvyQstnSn(301L)
                 .srvySn(201L)
                 .qstnCn("직무 만족도 질문 수정")
+                .srvyVersion(4)
                 .build();
 
-        doNothing().when(surveyService).updateQuestion(any(SurveyQuestionDto.class));
+        when(surveyService.updateQuestion(any(SurveyQuestionDto.class))).thenReturn(new SurveyChildWriteResult(301L, 5));
 
         mockMvc.perform(put("/api/v1/admin/system/surveys/201/questions/301")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.srvyVersion").value(5));
 
         verify(surveyService, times(1)).updateQuestion(argThat(q -> Long.valueOf(201L).equals(q.getSrvySn())
-                && Long.valueOf(301L).equals(q.getSrvyQstnSn())));
+                && Long.valueOf(301L).equals(q.getSrvyQstnSn()) && Integer.valueOf(4).equals(q.getSrvyVersion())));
     }
 
     @Test
     public void deleteQuestion_ShouldSucceed() throws Exception {
-        doNothing().when(surveyService).deleteQuestion(201L, 301L);
+        when(surveyService.deleteQuestion(201L, 301L, 5)).thenReturn(new SurveyChildWriteResult(301L, 6));
 
-        mockMvc.perform(delete("/api/v1/admin/system/surveys/201/questions/301"))
+        mockMvc.perform(delete("/api/v1/admin/system/surveys/201/questions/301").param("srvyVersion", "5"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.srvyVersion").value(6));
 
-        verify(surveyService, times(1)).deleteQuestion(201L, 301L);
+        verify(surveyService, times(1)).deleteQuestion(201L, 301L, 5);
+    }
+
+    /** 삭제는 본문이 없어 읽은 설문 버전을 질의 문자열로 받는다 — 빠지면 서비스에 닿기 전에 400 이다. */
+    @Test
+    public void deleteQuestionAndItem_withoutSurveyVersion_areRejected() throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/system/surveys/201/questions/301"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(delete("/api/v1/admin/system/surveys/questions/items/401"))
+                .andExpect(status().isBadRequest());
+
+        verify(surveyService, never()).deleteQuestion(any(), any(), any());
+        verify(surveyService, never()).deleteItem(any(), any());
     }
 
     // --- Items ---
@@ -304,17 +324,21 @@ public class SurveyApiControllerTest extends BaseControllerTest {
                 .srvyQstnSn(301L)
                 .srvySn(201L)
                 .artclCn("매우 만족")
+                .srvyVersion(6)
                 .build();
 
-        when(surveyService.insertItem(any(SurveyArticleDto.class))).thenReturn(401L);
+        when(surveyService.insertItem(any(SurveyArticleDto.class))).thenReturn(new SurveyChildWriteResult(401L, 7));
 
         mockMvc.perform(post("/api/v1/admin/system/surveys/questions/301/items")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.success").value(true));
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.id").value(401))
+                .andExpect(jsonPath("$.data.srvyVersion").value(7));
 
-        verify(surveyService, times(1)).insertItem(argThat(i -> Long.valueOf(301L).equals(i.getSrvyQstnSn())));
+        verify(surveyService, times(1)).insertItem(argThat(i -> Long.valueOf(301L).equals(i.getSrvyQstnSn())
+                && Integer.valueOf(6).equals(i.getSrvyVersion())));
     }
 
     @Test
@@ -324,27 +348,30 @@ public class SurveyApiControllerTest extends BaseControllerTest {
                 .srvyQstnSn(301L)
                 .srvySn(201L)
                 .artclCn("매우 만족 수정")
+                .srvyVersion(7)
                 .build();
 
-        doNothing().when(surveyService).updateItem(any(SurveyArticleDto.class));
+        when(surveyService.updateItem(any(SurveyArticleDto.class))).thenReturn(new SurveyChildWriteResult(401L, 8));
 
         mockMvc.perform(put("/api/v1/admin/system/surveys/questions/items/401")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(dto)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.srvyVersion").value(8));
 
         verify(surveyService, times(1)).updateItem(argThat(i -> Long.valueOf(401L).equals(i.getSrvyArtclSn())));
     }
 
     @Test
     public void deleteItem_ShouldSucceed() throws Exception {
-        doNothing().when(surveyService).deleteItem(401L);
+        when(surveyService.deleteItem(401L, 8)).thenReturn(new SurveyChildWriteResult(401L, 9));
 
-        mockMvc.perform(delete("/api/v1/admin/system/surveys/questions/items/401"))
+        mockMvc.perform(delete("/api/v1/admin/system/surveys/questions/items/401").param("srvyVersion", "8"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.success").value(true));
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.srvyVersion").value(9));
 
-        verify(surveyService, times(1)).deleteItem(401L);
+        verify(surveyService, times(1)).deleteItem(401L, 8);
     }
 }

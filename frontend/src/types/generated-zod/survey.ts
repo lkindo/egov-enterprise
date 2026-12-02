@@ -16,6 +16,7 @@ export const SurveyArticleDtoSchema = /*#__PURE__*/ (() => z.object({
   srvyTmpltSn: z.number().int().optional(),
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
+  srvyVersion: z.number().int().min(0).optional().nullable(),
 }))();
 export type SurveyArticleDto = z.infer<typeof SurveyArticleDtoSchema>;
 
@@ -30,8 +31,26 @@ export const SurveyQuestionDtoSchema = /*#__PURE__*/ (() => z.object({
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
   items: z.array(z.lazy(() => SurveyArticleDtoSchema)).optional(),
+  srvyVersion: z.number().int().min(0).optional().nullable(),
 }))();
 export type SurveyQuestionDto = z.infer<typeof SurveyQuestionDtoSchema>;
+
+export const ApiResponseSurveyChildWriteResultSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => SurveyChildWriteResultSchema).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseSurveyChildWriteResult = z.infer<typeof ApiResponseSurveyChildWriteResultSchema>;
+
+export const SurveyChildWriteResultSchema = /*#__PURE__*/ (() => z.object({
+  id: z.number().int(),
+  srvyVersion: z.number().int(),
+}))();
+export type SurveyChildWriteResult = z.infer<typeof SurveyChildWriteResultSchema>;
 
 export const SurveyInfoDtoSchema = /*#__PURE__*/ (() => z.object({
   srvySn: z.number().int().optional(),
@@ -151,6 +170,7 @@ export const SurveyArticleDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   srvyTmpltSn: z.number().int().optional(),
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
+  srvyVersion: z.number().int().min(0).optional().nullable(),
 }))();
 
 export const SurveyArticleDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -163,6 +183,7 @@ export const SurveyArticleDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   srvyTmpltSn: z.number().int().optional().nullable(),
   frstRgtrId: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  srvyVersion: z.number().int().min(0).optional().nullable(),
 }))();
 
 export const SurveyQuestionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -176,6 +197,7 @@ export const SurveyQuestionDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
   items: z.array(z.lazy(() => SurveyArticleDtoRequestSchema.strict())).optional(),
+  srvyVersion: z.number().int().min(0).optional().nullable(),
 }))();
 
 export const SurveyQuestionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -189,6 +211,37 @@ export const SurveyQuestionDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   frstRgtrId: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   items: z.array(z.lazy(() => SurveyArticleDtoResponseSchema)).optional().nullable(),
+  srvyVersion: z.number().int().min(0).optional().nullable(),
+}))();
+
+export const ApiResponseSurveyChildWriteResultRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => SurveyChildWriteResultRequestSchema.strict()).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseSurveyChildWriteResultResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.lazy(() => SurveyChildWriteResultResponseSchema).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const SurveyChildWriteResultRequestSchema = /*#__PURE__*/ (() => z.object({
+  id: z.number().int(),
+  srvyVersion: z.number().int(),
+}))();
+
+export const SurveyChildWriteResultResponseSchema = /*#__PURE__*/ (() => z.object({
+  id: z.number().int(),
+  srvyVersion: z.number().int(),
 }))();
 
 export const SurveyInfoDtoRequestSchema = /*#__PURE__*/ (() => z.object({

@@ -78,12 +78,16 @@ const SURVEYS = {
     srvyEndYmd: '20260930',
     srvyTrgt: '전 직원',
     srvyTmpltSn: 11,
+    version: 3,
   }],
   total: 1,
   page: 1,
   size: 100,
   totalPage: 1,
 };
+
+/** 문항·선택 항목 쓰기의 결과 — 대상 번호와 오른 설문 버전(SurveyChildWriteResult). */
+const CHILD_RESULT = { id: 1, srvyVersion: 4 };
 
 /** 수정 배선 계약이 쓰는 항목 포함 문항 — 치환 round-trip 검증에 필요한 필드를 모두 갖는다. */
 const QUESTION_WITH_ITEM = {
@@ -129,6 +133,10 @@ describe('SurveyQuestionsPanel', () => {
     mocked.createSurvey.mockResolvedValue({} as any);
     mocked.deleteSurvey.mockResolvedValue(undefined);
     mocked.getQuestions.mockResolvedValue([]);
+    for (const write of [mocked.createQuestion, mocked.updateQuestion, mocked.deleteQuestion,
+      mocked.createItem, mocked.updateItem, mocked.deleteItem]) {
+      write.mockResolvedValue(CHILD_RESULT);
+    }
   });
 
   it('[결정 21] 작성 중 설문은 선택지에 표시하고, 공개는 확인 뒤 나머지 필드를 되돌려 실어 공개 여부만 바꾼다', async () => {
@@ -146,7 +154,7 @@ describe('SurveyQuestionsPanel', () => {
     const body = mocked.updateSurvey.mock.calls[0]![1];
     expect(body).toEqual({
       srvyTtl: '만족도 조사', srvyTmpltSn: 11, srvyPrps: '서비스 개선', srvyWrtGdCn: '솔직하게 답해 주세요',
-      srvyBgngYmd: '20260901', srvyEndYmd: '20260930', srvyTrgt: '전 직원', rlsYn: 'Y',
+      srvyBgngYmd: '20260901', srvyEndYmd: '20260930', srvyTrgt: '전 직원', rlsYn: 'Y', version: 3,
     });
     expect(() => parseGeneratedOperationRequest(updateSurveyOperation, body)).not.toThrow();
   });
@@ -337,7 +345,7 @@ describe('SurveyQuestionsPanel', () => {
   });
 
   it('[DIP B4 P6] 여러 개 고르기 문항은 최대 선택 수를 싣고, 순번은 가장 큰 순번 다음이다', async () => {
-    mocked.createQuestion.mockResolvedValueOnce(undefined);
+    mocked.createQuestion.mockResolvedValueOnce(CHILD_RESULT);
     // 중간 문항(2번)을 지운 뒤라 문항은 두 개지만 가장 큰 순번은 3이다 — '문항 수 + 1'(3)이면 겹친다.
     mocked.getQuestions.mockResolvedValue([
       { ...QUESTION_WITHOUT_ITEMS, srvyQstnSn: 1, qstnSn: 1 },
@@ -360,7 +368,7 @@ describe('SurveyQuestionsPanel', () => {
   });
 
   it('[DIP B4 P6] 하나만 고르기가 기본이며 최대 선택 수 1 로 싣는다', async () => {
-    mocked.createQuestion.mockResolvedValueOnce(undefined);
+    mocked.createQuestion.mockResolvedValueOnce(CHILD_RESULT);
     const user = userEvent.setup();
     renderPanel();
     await selectSurvey(user);
@@ -373,7 +381,7 @@ describe('SurveyQuestionsPanel', () => {
   });
 
   it('🚨 글로 답하기를 고르면 주관식 유형으로 만든다 — 종전에는 화면이 늘 객관식만 만들었다 (2026-10-27)', async () => {
-    mocked.createQuestion.mockResolvedValueOnce(undefined);
+    mocked.createQuestion.mockResolvedValueOnce(CHILD_RESULT);
     const user = userEvent.setup();
     renderPanel();
     await selectSurvey(user);
@@ -387,7 +395,7 @@ describe('SurveyQuestionsPanel', () => {
   });
 
   it('🚨 주관식 문항은 글로 답한다고 보이고 항목 추가를 내놓지 않는다 — 칸 없는 기존 문항은 답변 칸을 만들 수 있다', async () => {
-    mocked.createItem.mockResolvedValueOnce(undefined as any);
+    mocked.createItem.mockResolvedValueOnce(CHILD_RESULT);
     mocked.getQuestions.mockResolvedValue([
       { ...QUESTION_WITH_ITEM, qstnTypeCd: '2', qstnCn: '개선할 점', items: [{ ...QUESTION_WITH_ITEM.items[0], artclCn: '자유 응답' }] },
       { ...QUESTION_WITHOUT_ITEMS, srvyQstnSn: 302, qstnSn: 2, qstnTypeCd: '2', qstnCn: '칸 없는 주관식' },
@@ -402,13 +410,13 @@ describe('SurveyQuestionsPanel', () => {
 
     await user.click(screen.getByRole('button', { name: '답변 칸 만들기' }));
     await waitFor(() => expect(mocked.createItem).toHaveBeenCalledTimes(1));
-    expect(mocked.createItem.mock.calls[0]).toEqual([302, expect.objectContaining({ srvyQstnSn: 302, srvySn: 201, artclCn: '자유 응답' })]);
+    expect(mocked.createItem.mock.calls[0]).toEqual([302, expect.objectContaining({ srvyQstnSn: 302, srvySn: 201, artclCn: '자유 응답' }), 3]);
   });
 
   it('문항 pending 시작 전 동기 잠금으로 같은 submit을 한 번만 보낸다', async () => {
     let resolveCreate!: () => void;
-    mocked.createQuestion.mockReturnValueOnce(new Promise<void>((resolve) => {
-      resolveCreate = resolve;
+    mocked.createQuestion.mockReturnValueOnce(new Promise((resolve) => {
+      resolveCreate = () => resolve(CHILD_RESULT);
     }));
     const user = userEvent.setup();
     renderPanel();
@@ -468,7 +476,7 @@ describe('SurveyQuestionsPanel', () => {
   it('내부 항목 form도 pending 시작 전 같은 submit을 한 번만 보낸다', async () => {
     mocked.getQuestions.mockResolvedValue([QUESTION_WITHOUT_ITEMS]);
     let rejectCreate!: (reason: unknown) => void;
-    mocked.createItem.mockReturnValueOnce(new Promise<void>((_resolve, reject) => {
+    mocked.createItem.mockReturnValueOnce(new Promise<never>((_resolve, reject) => {
       rejectCreate = reject;
     }));
     const user = userEvent.setup();
@@ -504,7 +512,7 @@ describe('SurveyQuestionsPanel', () => {
   it('문항 삭제도 같은 tick 중복 요청을 막고 pending 상태를 안내한다', async () => {
     mocked.getQuestions.mockResolvedValue([QUESTION_WITHOUT_ITEMS]);
     let rejectDelete!: (reason: unknown) => void;
-    mocked.deleteQuestion.mockReturnValueOnce(new Promise<void>((_resolve, reject) => {
+    mocked.deleteQuestion.mockReturnValueOnce(new Promise<never>((_resolve, reject) => {
       rejectDelete = reject;
     }));
     const user = userEvent.setup();
@@ -540,7 +548,7 @@ describe('SurveyQuestionsPanel', () => {
       }],
     }]);
     let rejectDelete!: (reason: unknown) => void;
-    mocked.deleteItem.mockReturnValueOnce(new Promise<void>((_resolve, reject) => {
+    mocked.deleteItem.mockReturnValueOnce(new Promise<never>((_resolve, reject) => {
       rejectDelete = reject;
     }));
     const user = userEvent.setup();
@@ -564,7 +572,7 @@ describe('SurveyQuestionsPanel', () => {
   // 문항·항목 삭제는 되돌릴 수 없다 — 설문지 삭제와 같은 확인창이 대상과 범위를 말하고, 거절하면 잠금만 풀고 보내지 않는다.
   it('문항 삭제는 대상 이름과 되돌릴 수 없다는 범위를 확인창으로 묻고, 거절하면 보내지 않는다', async () => {
     mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM] as never);
-    mocked.deleteQuestion.mockResolvedValue(undefined);
+    mocked.deleteQuestion.mockResolvedValue(CHILD_RESULT);
     confirmMock.mockResolvedValue(false);
     const user = userEvent.setup();
     renderPanel();
@@ -581,13 +589,13 @@ describe('SurveyQuestionsPanel', () => {
     // 거절은 잠금을 풀어 다시 누를 수 있다.
     confirmMock.mockResolvedValue(true);
     await user.click(screen.getByRole('button', { name: '만족하십니까 문항 삭제' }));
-    await waitFor(() => expect(mocked.deleteQuestion).toHaveBeenCalledWith(201, 301));
+    await waitFor(() => expect(mocked.deleteQuestion).toHaveBeenCalledWith(201, 301, 3));
     expect(confirmMock).toHaveBeenCalledTimes(2);
   });
 
   it('선택 항목 삭제도 대상 이름과 함께 확인창으로 묻고, 거절하면 보내지 않는다', async () => {
     mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM] as never);
-    mocked.deleteItem.mockResolvedValue(undefined);
+    mocked.deleteItem.mockResolvedValue(CHILD_RESULT);
     confirmMock.mockResolvedValue(false);
     const user = userEvent.setup();
     renderPanel();
@@ -603,7 +611,7 @@ describe('SurveyQuestionsPanel', () => {
 
     confirmMock.mockResolvedValue(true);
     await user.click(screen.getByRole('button', { name: '예 항목 삭제' }));
-    await waitFor(() => expect(mocked.deleteItem).toHaveBeenCalledWith(401));
+    await waitFor(() => expect(mocked.deleteItem).toHaveBeenCalledWith(401, 3));
   });
 
   // 조회 실패를 빈 목록으로 보이면 문항이 사라진 것처럼 읽힌다 — 실패를 알리고 다시 조회할 길을 준다.
@@ -646,7 +654,7 @@ describe('SurveyQuestionsPanel', () => {
 
   it('문항 추가 시 선택한 설문 ID 가 전달된다', async () => {
     const user = userEvent.setup();
-    mocked.createQuestion.mockResolvedValue(undefined);
+    mocked.createQuestion.mockResolvedValue(CHILD_RESULT);
     renderPanel();
 
     await selectSurvey(user);
@@ -657,7 +665,7 @@ describe('SurveyQuestionsPanel', () => {
       expect(mocked.createQuestion).toHaveBeenCalledWith(201, expect.objectContaining({
         srvySn: 201,
         qstnCn: '재이용 의향',
-      }))
+      }), 3)
     );
   });
 
@@ -868,8 +876,8 @@ describe('SurveyQuestionsPanel 수정 배선', () => {
     mocked.getSurveyList.mockResolvedValue(SURVEYS as never);
     mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM] as never);
     mocked.updateSurvey.mockResolvedValue(undefined as never);
-    mocked.updateQuestion.mockResolvedValue(undefined as never);
-    mocked.updateItem.mockResolvedValue(undefined as never);
+    mocked.updateQuestion.mockResolvedValue(CHILD_RESULT);
+    mocked.updateItem.mockResolvedValue(CHILD_RESULT);
   });
 
   it('설문 기간: 수정 시 저장 기간을 불러오고 변경한 기간과 나머지 필드를 함께 보낸다', async () => {
@@ -893,6 +901,7 @@ describe('SurveyQuestionsPanel 수정 배선', () => {
       srvyTrgt: '전 직원',
       srvyBgngYmd: '20261001',
       srvyEndYmd: '20261031',
+      version: 3,
     });
     expect(() => parseGeneratedOperationRequest(updateSurveyOperation, payload)).not.toThrow();
   });
@@ -947,6 +956,7 @@ describe('SurveyQuestionsPanel 수정 배선', () => {
       srvyEndYmd: '20260930',
       srvyTrgt: '전 직원',
       srvyTmpltSn: 11,
+      version: 3,
     });
   });
 
@@ -962,9 +972,10 @@ describe('SurveyQuestionsPanel 수정 배선', () => {
     await user.click(screen.getByRole('button', { name: /저장/ }));
 
     await waitFor(() => expect(mocked.updateQuestion).toHaveBeenCalledTimes(1));
-    const [srvySn, srvyQstnSn, body] = mocked.updateQuestion.mock.calls[0]!;
+    const [srvySn, srvyQstnSn, body, srvyVersion] = mocked.updateQuestion.mock.calls[0]!;
     expect(srvySn).toBe(201);
     expect(srvyQstnSn).toBe(QUESTION_WITH_ITEM.srvyQstnSn);
+    expect(srvyVersion).toBe(3);
     expect(body).toMatchObject({
       qstnCn: '수정된 문항',
       qstnSn: QUESTION_WITH_ITEM.qstnSn,
@@ -1093,8 +1104,8 @@ describe('SurveyQuestionsPanel 전체 치환 왕복의 null 안전', () => {
     mocked.getSurveyList.mockResolvedValue(NULL_SURVEYS as never);
     mocked.getQuestions.mockResolvedValue([NULL_QUESTION] as never);
     mocked.updateSurvey.mockResolvedValue(undefined as never);
-    mocked.updateQuestion.mockResolvedValue(undefined as never);
-    mocked.updateItem.mockResolvedValue(undefined as never);
+    mocked.updateQuestion.mockResolvedValue(CHILD_RESULT);
+    mocked.updateItem.mockResolvedValue(CHILD_RESULT);
   });
 
   it('설문지 제목 수정은 기존 null 을 요청에 싣지 않는다 — 등록으로 만든 설문지도 고칠 수 있다', async () => {
@@ -1145,6 +1156,7 @@ describe('SurveyQuestionsPanel 전체 치환 왕복의 null 안전', () => {
       srvyEndYmd: '20260930',
       srvyTrgt: '전 직원',
       srvyTmpltSn: 11,
+      version: 3,
     });
     expect(() => parseGeneratedOperationRequest(updateSurveyOperation, body)).not.toThrow();
   });
@@ -1303,5 +1315,106 @@ describe('SurveyQuestionsPanel cache invalidation contract', () => {
     await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: surveyKeys.adminSurveysRoot }));
     expect(queryClient.getQueryState(surveyKeys.adminSurveysSummary())?.isInvalidated).toBe(true);
     expect(queryClient.getQueryState(surveyKeys.adminSurveysStatsTab())?.isInvalidated).toBe(true);
+  });
+});
+
+/*
+  문항·선택 항목에는 버전이 없어 설문 머리의 버전으로 대조한다(서버 SurveyService.touchSurvey). 화면은 목록 행의 버전을 싣고, 쓰기가
+  끝나면 문항과 설문지 목록을 다시 읽은 뒤에 잠금을 푼다. 편집은 연 때의 버전을 붙잡는다 — 그 사이 다른 관리자의 변경이 다시 읽혀도
+  그 버전으로 바꾸지 않는다(조용한 덮어쓰기 방지). 이 화면의 쓰기가 올린 버전만 서버가 돌려준 값으로 옮긴다.
+*/
+describe('SurveyQuestionsPanel 설문 버전', () => {
+  const surveysAt = (version: number) => ({ ...SURVEYS, list: [{ ...SURVEYS.list[0]!, version }] });
+
+  beforeEach(() => {
+    // 앞 시험이 중간에 실패해 남긴 1회용 응답(mockResolvedValueOnce)이 다음 시험으로 새지 않게 구현까지 비운다.
+    vi.resetAllMocks();
+    confirmMock.mockResolvedValue(true);
+    mocked.getTemplateList.mockResolvedValue(TEMPLATES as never);
+    mocked.getSurveyList.mockResolvedValue(surveysAt(3) as never);
+    mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM] as never);
+    for (const write of [mocked.createQuestion, mocked.updateQuestion, mocked.deleteQuestion,
+      mocked.createItem, mocked.updateItem, mocked.deleteItem]) {
+      write.mockResolvedValue(CHILD_RESULT);
+    }
+  });
+
+  it('하위 쓰기는 목록 행의 버전을 싣고, 설문지 목록을 다시 읽은 뒤에야 잠금을 풀어 다음 쓰기가 오른 버전을 싣는다', async () => {
+    mocked.createQuestion.mockResolvedValueOnce({ id: 501, srvyVersion: 4 });
+    let releaseRefetch!: () => void;
+    mocked.getSurveyList.mockResolvedValueOnce(surveysAt(3) as never)
+      .mockReturnValueOnce(new Promise((resolve) => { releaseRefetch = () => resolve(surveysAt(4) as never); }))
+      .mockResolvedValue(surveysAt(4) as never);
+    mocked.deleteItem.mockResolvedValueOnce({ id: 401, srvyVersion: 5 });
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+
+    await user.type(await screen.findByLabelText('새 문항 내용'), '재이용 의향');
+    await user.click(screen.getByRole('button', { name: /문항 추가/ }));
+    await waitFor(() => expect(mocked.createQuestion).toHaveBeenCalledWith(201, expect.objectContaining({ qstnCn: '재이용 의향' }), 3));
+    // 다시 읽기가 끝나기 전에는 잠금을 쥔다 — 풀면 다음 쓰기가 낡은 버전(3)을 싣고 자기 저장에 409 를 받는다.
+    await waitFor(() => expect(mocked.getSurveyList).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('button', { name: /문항 추가/ })).toBeDisabled();
+
+    await act(async () => { releaseRefetch(); });
+    await waitFor(() => expect(screen.getByRole('button', { name: /문항 추가/ })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: '예 항목 삭제' }));
+    await waitFor(() => expect(mocked.deleteItem).toHaveBeenCalledWith(401, 4));
+  });
+
+  it('편집 중 다른 관리자의 변경으로 버전이 다시 읽혀도 편집을 연 때의 버전으로 저장한다 — 서버가 409 로 막는다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const user = userEvent.setup();
+    renderPanel(queryClient);
+    await selectSurvey(user);
+
+    await user.click(await screen.findByRole('button', { name: /문항 수정$/ }));
+    mocked.getSurveyList.mockResolvedValue(surveysAt(7) as never);
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }); });
+    const input = await screen.findByLabelText('문항 내용');
+    await user.clear(input);
+    await user.type(input, '고친 문항');
+    await user.click(screen.getByRole('button', { name: /저장/ }));
+
+    await waitFor(() => expect(mocked.updateQuestion).toHaveBeenCalledTimes(1));
+    expect(mocked.updateQuestion.mock.calls[0]![3]).toBe(3);
+  });
+
+  it('편집 중 이 화면의 다른 쓰기가 버전을 올리면 서버가 돌려준 버전으로 저장한다', async () => {
+    mocked.deleteItem.mockResolvedValueOnce({ id: 401, srvyVersion: 4 });
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+
+    await user.click(await screen.findByRole('button', { name: /문항 수정$/ }));
+    mocked.getSurveyList.mockResolvedValue(surveysAt(4) as never);
+    await user.click(screen.getByRole('button', { name: '예 항목 삭제' }));
+    await waitFor(() => expect(mocked.deleteItem).toHaveBeenCalledWith(401, 3));
+    const input = await screen.findByLabelText('문항 내용');
+    await user.clear(input);
+    await user.type(input, '고친 문항');
+    await user.click(screen.getByRole('button', { name: /저장/ }));
+
+    await waitFor(() => expect(mocked.updateQuestion).toHaveBeenCalledTimes(1));
+    expect(mocked.updateQuestion.mock.calls[0]![3]).toBe(4);
+  });
+
+  it('다른 관리자가 먼저 고쳐 409 로 거부되면 사유를 보이고 문항과 설문지 목록을 다시 읽는다', async () => {
+    mocked.deleteItem.mockRejectedValueOnce({
+      response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다. 저장하지 않았으니 최신 내용을 다시 불러온 뒤 고쳐 주세요.' } },
+    });
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+    await screen.findByRole('button', { name: '예 항목 삭제' });
+    const questionsBefore = mocked.getQuestions.mock.calls.length;
+    const surveysBefore = mocked.getSurveyList.mock.calls.length;
+
+    await user.click(screen.getByRole('button', { name: '예 항목 삭제' }));
+
+    expect(await screen.findByText('다른 사용자가 먼저 수정했습니다. 저장하지 않았으니 최신 내용을 다시 불러온 뒤 고쳐 주세요.')).toBeVisible();
+    await waitFor(() => expect(mocked.getQuestions.mock.calls.length).toBeGreaterThan(questionsBefore));
+    await waitFor(() => expect(mocked.getSurveyList.mock.calls.length).toBeGreaterThan(surveysBefore));
   });
 });

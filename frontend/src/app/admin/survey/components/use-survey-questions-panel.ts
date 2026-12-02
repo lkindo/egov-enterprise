@@ -58,10 +58,21 @@ export function useSurveyQuestionsPanel() {
     queryFn: () => surveyAdminService.getTemplateList({ page: 1, size: 100 }),
   });
 
+  const templateOptions = templates?.list ?? [];
+  const surveyOptions = surveys?.list ?? [];
+  const selectedSurvey = surveyOptions.find((s) => s.srvySn === srvySn) ?? null;
+
   const questionsKey = surveyKeys.adminQuestions(srvySn);
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: questionsKey });
+  /**
+   * 문항·선택 항목을 바꾸면 설문 버전도 오르므로 문항과 설문지 목록(버전을 가진 행)을 함께 다시 읽는다. 쓰기는 이 약속이 끝난 뒤에
+   * 잠금을 풀어, 다음 쓰기가 다시 읽은 버전을 싣는다.
+   */
+  const invalidate = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: questionsKey }),
+    queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }),
+  ]);
   // 수정(제목·기간·문항·항목) 상태와 요청 — 한 번에 하나만 고친다(use-survey-editing.ts).
-  const editing = useSurveyEditing({ setError, srvySn, invalidateQuestions: () => { void invalidate(); } });
+  const editing = useSurveyEditing({ setError, srvySn, surveyVersion: selectedSurvey?.version, invalidateQuestions: invalidate });
   const {
     editingTarget,
     editingText,
@@ -90,10 +101,6 @@ export function useSurveyQuestionsPanel() {
     // 실패는 이 패널의 오류 표시와 다시 시도로 다룬다 — 라우트 오류 경계로 올리면 고른 설문이 초기화된다.
     throwOnError: false,
   });
-
-  const templateOptions = templates?.list ?? [];
-  const surveyOptions = surveys?.list ?? [];
-  const selectedSurvey = surveyOptions.find((s) => s.srvySn === srvySn) ?? null;
 
   return {
     queryClient,

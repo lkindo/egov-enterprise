@@ -7,6 +7,7 @@ import nuri.business.service.survey.dto.SurveyInfoDto;
 import nuri.business.service.survey.dto.SurveyTemplateDto;
 import nuri.business.service.survey.dto.SurveyArticleDto;
 import nuri.business.service.survey.dto.SurveyQuestionDto;
+import nuri.business.service.survey.dto.SurveyChildWriteResult;
 import nuri.business.service.survey.dto.SurveyInfoMapper;
 import nuri.business.service.survey.dto.SurveyTemplateMapper;
 import nuri.business.service.survey.dto.SurveyArticleMapper;
@@ -35,6 +36,7 @@ public class SurveyService {
     private final SurveyInfoMapper surveyInfoMapper;
     private final SurveyQuestionMapper surveyQuestionMapper;
     private final SurveyArticleMapper surveyArticleMapper;
+    private final jakarta.persistence.EntityManager entityManager;
 
     /**
      * 선택지 순서 — 순번, 순번이 비면 뒤, 같으면 등록 순(PK)(2026-11-19). DB 의 NULL 정렬은 벤더마다 달라(PostgreSQL·Oracle 은 뒤,
@@ -297,7 +299,7 @@ public class SurveyService {
     }
 
     @Transactional
-    public Long insertQuestion(SurveyQuestionDto dto) {
+    public SurveyChildWriteResult insertQuestion(SurveyQuestionDto dto) {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
         SurveyInfo survey = lockSurvey(dto.getSrvySn());
         assertNoResponses(survey.getSrvySn());
@@ -317,9 +319,10 @@ public class SurveyService {
                 .maxChcCnt(dto.getMaxChcCnt())
                 .srvyTmpltSn(survey.getSrvyTmpltSn())
                 .build());
+        Integer srvyVersion = touchSurvey(survey, dto.getSrvyVersion());
         qesitmRepository.save(question);
         ensureFreeTextArticle(question);
-        return question.getSrvyQstnSn();
+        return new SurveyChildWriteResult(question.getSrvyQstnSn(), srvyVersion);
     }
 
     /**
@@ -341,9 +344,10 @@ public class SurveyService {
     }
 
     @Transactional
-    public void updateQuestion(SurveyQuestionDto dto) {
+    public SurveyChildWriteResult updateQuestion(SurveyQuestionDto dto) {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
-        SurveyQuestion entity = questionAfterSurveyLock(dto.getSrvyQstnSn());
+        Locked<SurveyQuestion> locked = questionAfterSurveyLock(dto.getSrvyQstnSn());
+        SurveyQuestion entity = locked.child();
         if (dto.getSrvySn() == null || !dto.getSrvySn().equals(entity.getSrvySn())) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
@@ -363,9 +367,12 @@ public class SurveyService {
             }
             maxChcCnt = 1;
         }
-        entity.update(resolveQuestionOrder(entity, dto.getQstnSn()), dto.getQstnTypeCd(), dto.getQstnCn(), maxChcCnt);
+        Long qstnSn = resolveQuestionOrder(entity, dto.getQstnSn());
+        Integer srvyVersion = touchSurvey(locked.survey(), dto.getSrvyVersion());
+        entity.update(qstnSn, dto.getQstnTypeCd(), dto.getQstnCn(), maxChcCnt);
         // 유형을 주관식으로 바꾸면 답변 칸이 있어야 한다 — 유형 변경은 응답이 없을 때만 지나온다(위 meaningChanged).
         ensureFreeTextArticle(entity);
+        return new SurveyChildWriteResult(entity.getSrvyQstnSn(), srvyVersion);
     }
 
     /**
@@ -404,18 +411,20 @@ public class SurveyService {
     }
 
     @Transactional
-    public void deleteQuestion(Long srvySn, Long srvyQstnSn) {
+    public SurveyChildWriteResult deleteQuestion(Long srvySn, Long srvyQstnSn, Integer srvyVersion) {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
-        lockSurvey(srvySn);
+        SurveyInfo survey = lockSurvey(srvySn);
         Objects.requireNonNull(srvyQstnSn);
         SurveyQuestion question = qesitmRepository.findById(srvyQstnSn)
                 .filter(candidate -> srvySn.equals(candidate.getSrvySn()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         assertNoResponses(rsltRepository.countBySrvyQstnSn(question.getSrvyQstnSn()), "문항");
+        Integer newVersion = touchSurvey(survey, srvyVersion);
         // [V2_13 결속] 문항 삭제 시 응답·항목 선정리 (기존 fk_tb_srvy_artcl_tb_srvy_qstn 기왕 부채 해소)
         rsltRepository.deleteBySrvyQstnSn(question.getSrvyQstnSn());
         iemRepository.deleteBySrvyQstnSn(question.getSrvyQstnSn());
         qesitmRepository.deleteById(question.getSrvyQstnSn());
+        return new SurveyChildWriteResult(question.getSrvyQstnSn(), newVersion);
     }
 
     // 설문 항목
@@ -427,9 +436,10 @@ public class SurveyService {
     }
 
     @Transactional
-    public Long insertItem(SurveyArticleDto dto) {
+    public SurveyChildWriteResult insertItem(SurveyArticleDto dto) {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
-        SurveyQuestion question = questionAfterSurveyLock(dto.getSrvyQstnSn());
+        Locked<SurveyQuestion> locked = questionAfterSurveyLock(dto.getSrvyQstnSn());
+        SurveyQuestion question = locked.child();
         assertNoResponses(question.getSrvySn());
         List<SurveyArticle> existing = iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(question.getSrvyQstnSn())
                 .stream().sorted(ARTICLE_ORDER).toList();
@@ -438,6 +448,7 @@ public class SurveyService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "주관식 문항에는 답변 칸이 하나만 있습니다. 선택지가 필요하면 객관식 문항으로 만들어 주세요.");
         }
+        Integer srvyVersion = touchSurvey(locked.survey(), dto.getSrvyVersion());
         SurveyArticle item = Objects.requireNonNull(SurveyArticle.builder()
                 .srvyQstnSn(question.getSrvyQstnSn())
                 .srvySn(question.getSrvySn())
@@ -447,21 +458,24 @@ public class SurveyService {
                 .srvyTmpltSn(question.getSrvyTmpltSn())
                 .build());
         iemRepository.save(item);
-        return item.getSrvyArtclSn();
+        return new SurveyChildWriteResult(item.getSrvyArtclSn(), srvyVersion);
     }
 
     @Transactional
-    public void updateItem(SurveyArticleDto dto) {
+    public SurveyChildWriteResult updateItem(SurveyArticleDto dto) {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
-        SurveyArticle entity = itemAfterSurveyLock(dto.getSrvyArtclSn());
+        Locked<SurveyArticle> locked = itemAfterSurveyLock(dto.getSrvyArtclSn());
+        SurveyArticle entity = locked.child();
         // 응답이 모인 문항의 선택지 문구나 기타 자유응답 허용 여부를 바꾸면 이미 모인 답의 뜻이 달라진다.
         if (!Objects.equals(entity.getArtclCn(), dto.getArtclCn())
                 || (dto.getEtcAnsYn() != null && !Objects.equals(entity.getEtcAnsYn(), dto.getEtcAnsYn()))) {
             assertNotAnswered(rsltRepository.countBySrvyQstnSn(entity.getSrvyQstnSn()), "문항");
         }
         // [2026-11-19] 비어 온 순번·기타 여부는 지우지 않는다 — 화면은 null 을 떨어뜨려 보내므로(omit-nulls) 빠진 값은 '그대로' 다.
+        Integer srvyVersion = touchSurvey(locked.survey(), dto.getSrvyVersion());
         entity.update(dto.getArtclSn() != null ? dto.getArtclSn() : entity.getArtclSn(), dto.getArtclCn(),
                 dto.getEtcAnsYn() != null ? dto.getEtcAnsYn() : entity.getEtcAnsYn());
+        return new SurveyChildWriteResult(entity.getSrvyArtclSn(), srvyVersion);
     }
 
     /**
@@ -482,18 +496,21 @@ public class SurveyService {
     }
 
     @Transactional
-    public void deleteItem(Long srvyArtclSn) {
+    public SurveyChildWriteResult deleteItem(Long srvyArtclSn, Integer srvyVersion) {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
-        SurveyArticle item = itemAfterSurveyLock(srvyArtclSn);
+        Locked<SurveyArticle> locked = itemAfterSurveyLock(srvyArtclSn);
+        SurveyArticle item = locked.child();
         assertNoResponses(rsltRepository.countBySrvyArtclSn(item.getSrvyArtclSn()), "선택 항목");
         boolean freeText = qesitmRepository.findById(item.getSrvyQstnSn()).map(SurveyQuestion::isFreeText).orElse(false);
         if (freeText && iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(item.getSrvyQstnSn()).size() <= 1) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "주관식 문항의 답변 칸은 지울 수 없습니다. 문항이 필요 없으면 문항을 삭제해 주세요.");
         }
+        Integer newVersion = touchSurvey(locked.survey(), srvyVersion);
         // [V2_13 결속] 항목 삭제 시 해당 항목 응답 선정리 (기존 fk_tb_srvy_rslt_tb_srvy_artcl 기왕 부채 해소)
         rsltRepository.deleteBySrvyArtclSn(srvyArtclSn);
         iemRepository.deleteById(srvyArtclSn);
+        return new SurveyChildWriteResult(srvyArtclSn, newVersion);
     }
 
     /** 제출과 같은 앵커를 먼저 잠근다. 모든 쓰기 경로는 설문 → 자식 순서를 지킨다. */
@@ -502,25 +519,40 @@ public class SurveyService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
-    private SurveyQuestion questionAfterSurveyLock(Long srvyQstnSn) {
+    /**
+     * 하위 항목(문항·선택 항목)을 쓰기 직전에 부른다. 화면이 읽은 설문 버전을 잠근 설문의 버전과 대조하고(없으면 400, 다르면 409)
+     * 설문 버전을 올린 뒤 그 값을 돌려준다. 하위 항목에는 버전이 없어 설문 머리를 대조 단위로 쓴다 — 같은 설문을 두 사람이 고칠 때
+     * 낡은 화면의 저장이 앞선 저장을 조용히 덮지 않는다. 검증을 지난 뒤 부르므로 거부되는 요청은 버전을 올리지 않는다.
+     */
+    private Integer touchSurvey(SurveyInfo survey, Integer expectedVersion) {
+        nuri.foundation.core.util.EntityVersions.assertCurrent(expectedVersion, survey.getVersion());
+        entityManager.lock(survey, jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        return survey.getVersion();
+    }
+
+    /** 잠근 설문과 그 안의 하위 항목. */
+    private record Locked<T>(SurveyInfo survey, T child) {
+    }
+
+    private Locked<SurveyQuestion> questionAfterSurveyLock(Long srvyQstnSn) {
         Long id = Objects.requireNonNull(srvyQstnSn);
         Long srvySn = infoRepository.findSurveyIdByQuestionId(id)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        lockSurvey(srvySn);
+        SurveyInfo survey = lockSurvey(srvySn);
         // 잠금 대기 중 다른 편집이 커밋됐을 수 있으므로 Entity는 잠금 뒤에 처음 읽는다.
-        return qesitmRepository.findById(id)
+        return new Locked<>(survey, qesitmRepository.findById(id)
                 .filter(question -> srvySn.equals(question.getSrvySn()))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND)));
     }
 
-    private SurveyArticle itemAfterSurveyLock(Long srvyArtclSn) {
+    private Locked<SurveyArticle> itemAfterSurveyLock(Long srvyArtclSn) {
         Long id = Objects.requireNonNull(srvyArtclSn);
         Long srvySn = infoRepository.findSurveyIdByArticleId(id)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        lockSurvey(srvySn);
-        return iemRepository.findById(id)
+        SurveyInfo survey = lockSurvey(srvySn);
+        return new Locked<>(survey, iemRepository.findById(id)
                 .filter(item -> srvySn.equals(item.getSrvySn()))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND)));
     }
 
     /**

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { surveyAdminService } from '@/services/foundation/system/SurveyAdminService';
 import { surveyKeys } from '@/queries/survey-keys';
 import {
@@ -39,13 +40,19 @@ import {
  *
  * <p>편집 검증도 등록과 같은 규격을 쓴다 — 오류 요약·첫 오류 포커스·서버 필드 오류 매핑·동기 잠금이 폼 검증 census 의
  * native-form 계약이다(임시 trim 검사로는 그 계약을 못 지킨다).
+ *
+ * <p>설문 버전: 편집을 열 때 설문 버전을 붙잡아(`editingVersion`) 그 편집의 저장에 싣는다. 저장 시점의 목록 값을 쓰면 편집하는
+ * 사이 다른 관리자가 고친 뒤 다시 읽힌 버전으로 저장해 그 변경을 조용히 덮는다. 저장이 끝나면 목록을 다시 읽은 뒤에 편집을 닫는다 —
+ * 다음 편집이 오른 버전을 붙잡게 한다.
  */
-export function useSurveyEditing({ setError, srvySn, invalidateQuestions }: {
+export function useSurveyEditing({ setError, srvySn, surveyVersion, invalidateQuestions }: {
   setError: (message: string | null) => void;
   /** 고른 설문지 — 문항 수정 요청의 경로다. */
   srvySn: number | null;
-  /** 고른 설문지의 문항 목록을 다시 읽는다. */
-  invalidateQuestions: () => void;
+  /** 고른 설문지의 지금 버전(목록 행의 version). 편집을 열 때 붙잡는다. */
+  surveyVersion: number | null | undefined;
+  /** 고른 설문지의 문항 목록과 설문지 목록을 다시 읽는다 — 다시 읽기가 끝나면 풀린다. */
+  invalidateQuestions: () => Promise<unknown>;
 }) {
   const queryClient = useQueryClient();
   const [editingTarget, setEditingTarget] = useState<string | null>(null);
@@ -53,6 +60,7 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions }: {
   const [originalEditingText, setOriginalEditingText] = useState('');
   const [editingPeriod, setEditingPeriod] = useState(EMPTY_PERIOD);
   const [originalEditingPeriod, setOriginalEditingPeriod] = useState(EMPTY_PERIOD);
+  const [editingVersion, setEditingVersion] = useState<number | null>(null);
   const editPendingRef = useRef(false);
 
   const titleEditValidation = useManualFormValidation(surveyTitleEditSchema, {
@@ -76,8 +84,20 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions }: {
     setEditingTarget(target);
     setEditingText(current);
     setOriginalEditingText(current);
+    setEditingVersion(surveyVersion ?? null);
     setError(null);
     clearEditErrors();
+  };
+  /**
+   * 이 화면의 다른 문항·선택 항목 쓰기가 설문 버전을 올렸을 때 부른다. 보낸 버전이 편집을 열 때 붙잡은 버전과 같으면 그 사이 바뀐 것은
+   * 이 화면의 쓰기뿐이므로 서버가 돌려준 새 버전으로 옮긴다. 다르면 다른 관리자가 먼저 고친 것이라 그대로 둬 저장이 409 가 된다.
+   */
+  const advanceEditingVersion = (sent: number | null | undefined, returned: number) => {
+    setEditingVersion((current) => (current !== null && current === sent ? returned : current));
+  };
+  /** 다른 관리자가 먼저 고쳐 거부됐으면(409) 목록을 다시 읽는다 — 편집을 닫고 다시 열면 새 버전을 붙잡는다. */
+  const refreshOnConflict = (mutationError: unknown) => {
+    if (isConflictError(mutationError)) void invalidateQuestions();
   };
   const cancelEdit = () => {
     if (editPendingRef.current) return;
@@ -112,9 +132,14 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions }: {
   const editSurvey = useMutation({
     mutationFn: (payload: { srvySn: number; body: SurveyInfoUpdate }) =>
       surveyAdminService.updateSurvey(payload.srvySn, payload.body),
-    onSuccess: () => { setError(null); finishEdit(); void queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }); },
+    onSuccess: async () => {
+      setError(null);
+      await queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot });
+      finishEdit();
+    },
     onError: (mutationError: unknown) => {
       editPendingRef.current = false;
+      refreshOnConflict(mutationError);
       const fieldErrors = extractFieldErrors(mutationError);
       if (fieldErrors) titleEditValidation.setFormErrors(fieldErrors);
       else setError(extractErrorMessage(mutationError, '설문지 수정에 실패했습니다.'));
@@ -122,11 +147,12 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions }: {
   });
 
   const editQuestion = useMutation({
-    mutationFn: (payload: { srvyQstnSn: number; body: SurveyQuestionUpdate }) =>
-      surveyAdminService.updateQuestion(srvySn!, payload.srvyQstnSn, payload.body),
-    onSuccess: () => { setError(null); finishEdit(); invalidateQuestions(); },
+    mutationFn: (payload: { srvyQstnSn: number; srvyVersion: number | null; body: SurveyQuestionUpdate }) =>
+      surveyAdminService.updateQuestion(srvySn!, payload.srvyQstnSn, payload.body, payload.srvyVersion),
+    onSuccess: async () => { setError(null); await invalidateQuestions(); finishEdit(); },
     onError: (mutationError: unknown) => {
       editPendingRef.current = false;
+      refreshOnConflict(mutationError);
       const fieldErrors = extractFieldErrors(mutationError);
       if (fieldErrors) questionEditValidation.setFormErrors(fieldErrors);
       else setError(extractErrorMessage(mutationError, '문항 수정에 실패했습니다.'));
@@ -134,11 +160,12 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions }: {
   });
 
   const editItem = useMutation({
-    mutationFn: (payload: { srvyArtclSn: number; body: SurveyItemUpdate }) =>
-      surveyAdminService.updateItem(payload.srvyArtclSn, payload.body),
-    onSuccess: () => { setError(null); finishEdit(); invalidateQuestions(); },
+    mutationFn: (payload: { srvyArtclSn: number; srvyVersion: number | null; body: SurveyItemUpdate }) =>
+      surveyAdminService.updateItem(payload.srvyArtclSn, payload.body, payload.srvyVersion),
+    onSuccess: async () => { setError(null); await invalidateQuestions(); finishEdit(); },
     onError: (mutationError: unknown) => {
       editPendingRef.current = false;
+      refreshOnConflict(mutationError);
       const fieldErrors = extractFieldErrors(mutationError);
       if (fieldErrors) itemEditValidation.setFormErrors(fieldErrors);
       else setError(extractErrorMessage(mutationError, '선택 항목 수정에 실패했습니다.'));
@@ -158,6 +185,8 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions }: {
     setEditingPeriod,
     originalEditingPeriod,
     setOriginalEditingPeriod,
+    editingVersion,
+    advanceEditingVersion,
     editPendingRef,
     titleEditValidation,
     questionEditValidation,

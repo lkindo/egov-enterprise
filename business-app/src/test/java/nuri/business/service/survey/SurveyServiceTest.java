@@ -82,6 +82,8 @@ class SurveyServiceTest {
     private SurveyResultRepository rsltRepository;
     @Mock
     private SurveyRespondentRepository rspdntRepository;
+    @Mock
+    private jakarta.persistence.EntityManager entityManager;
 
     // ==========================================
     // 1. 설문 템플릿 테스트
@@ -318,15 +320,15 @@ class SurveyServiceTest {
     @Test
     @DisplayName("🚨 응답이 있는 설문에는 문항·선택 항목을 더하지 않는다(409) (2026-10-01 결정 21)")
     void insertQuestionAndItem_rejectedAfterResponses() {
-        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(SurveyInfo.builder().srvySn(201L).srvyTmpltSn(101L).build()));
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(versioned(SurveyInfo.builder().srvySn(201L).srvyTmpltSn(101L).build())));
         given(infoRepository.findSurveyIdByQuestionId(401L)).willReturn(Optional.of(201L));
         given(qesitmRepository.findById(401L)).willReturn(Optional.of(SurveyQuestion.builder().srvyQstnSn(401L).srvySn(201L).build()));
         given(rsltRepository.existsBySrvySn(201L)).willReturn(true);
 
-        assertThatThrownBy(() -> surveyService.insertQuestion(SurveyQuestionDto.builder().srvySn(201L).qstnCn("새 문항").build()))
+        assertThatThrownBy(() -> surveyService.insertQuestion(SurveyQuestionDto.builder().srvyVersion(0).srvySn(201L).qstnCn("새 문항").build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
-        assertThatThrownBy(() -> surveyService.insertItem(SurveyArticleDto.builder().srvyQstnSn(401L).artclCn("새 항목").build()))
+        assertThatThrownBy(() -> surveyService.insertItem(SurveyArticleDto.builder().srvyVersion(0).srvyQstnSn(401L).artclCn("새 항목").build()))
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
         verify(qesitmRepository, never()).save(any());
         verify(iemRepository, never()).save(any());
@@ -504,7 +506,7 @@ class SurveyServiceTest {
     @Test
     @DisplayName("설문 정보 삭제 - 성공")
     void deleteSurvey_Success() {
-        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(SurveyInfo.builder().srvySn(201L).build()));
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(versioned(SurveyInfo.builder().srvySn(201L).build())));
         surveyService.deleteSurvey(201L);
         verify(infoRepository, times(1)).deleteById(201L);
     }
@@ -574,7 +576,7 @@ class SurveyServiceTest {
     @Test
     @DisplayName("설문 문항 등록 - 성공")
     void insertQuestion_Success() {
-        SurveyQuestionDto dto = SurveyQuestionDto.builder()
+        SurveyQuestionDto dto = SurveyQuestionDto.builder().srvyVersion(0)
                 .srvySn(201L)
                 .qstnSn(2L)
                 .qstnTypeCd("CHOICE")
@@ -582,7 +584,7 @@ class SurveyServiceTest {
                 .maxChcCnt(1)
                 .build();
         given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(
-                SurveyInfo.builder().srvySn(201L).srvyTmpltSn(101L).build()));
+                versioned(SurveyInfo.builder().srvySn(201L).srvyTmpltSn(101L).build())));
 
         surveyService.insertQuestion(dto);
 
@@ -600,7 +602,7 @@ class SurveyServiceTest {
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
         givenQuestionSurvey(301L);
 
-        SurveyQuestionDto dto = SurveyQuestionDto.builder()
+        SurveyQuestionDto dto = SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L)
                 .srvySn(201L)
                 .qstnCn("NEW")
@@ -627,7 +629,7 @@ class SurveyServiceTest {
         }
 
         private SurveyQuestionDto edit(Long order) {
-            return SurveyQuestionDto.builder().srvyQstnSn(301L).srvySn(201L).qstnSn(order).qstnTypeCd("1").qstnCn("고친 문항").build();
+            return SurveyQuestionDto.builder().srvyVersion(0).srvyQstnSn(301L).srvySn(201L).qstnSn(order).qstnTypeCd("1").qstnCn("고친 문항").build();
         }
 
         @Test
@@ -699,7 +701,7 @@ class SurveyServiceTest {
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
         given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(responseCount);
 
-        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder()
+        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L).srvySn(999L).srvyTmpltSn(901L)
                 .qstnSn(8L).qstnTypeCd("2").qstnCn("다른 설문에서 보낸 수정").maxChcCnt(1).build()))
                 .isInstanceOf(BusinessException.class)
@@ -724,7 +726,7 @@ class SurveyServiceTest {
                 .qstnSn(2L).qstnTypeCd("1").qstnCn("원래 문항").maxChcCnt(3).build();
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
 
-        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder()
+        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L).qstnSn(8L).qstnTypeCd("2")
                 .qstnCn("변경 요청 문항").maxChcCnt(1).build()))
                 .isInstanceOf(BusinessException.class)
@@ -742,12 +744,12 @@ class SurveyServiceTest {
     @DisplayName("[DIP B4 P6] 문항 순번은 서버가 가장 큰 순번 다음으로 매긴다 — 화면이 보낸 '문항 수 + 1' 은 쓰지 않는다")
     void insertQuestion_assignsNextOrder() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(
-                SurveyInfo.builder().srvySn(201L).srvyTmpltSn(101L).build()));
+                versioned(SurveyInfo.builder().srvySn(201L).srvyTmpltSn(101L).build())));
         given(qesitmRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(
                 SurveyQuestion.builder().srvyQstnSn(1L).srvySn(201L).qstnSn(1L).build(),
                 SurveyQuestion.builder().srvyQstnSn(3L).srvySn(201L).qstnSn(3L).build()));
 
-        surveyService.insertQuestion(SurveyQuestionDto.builder()
+        surveyService.insertQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvySn(201L).qstnSn(3L).qstnTypeCd("1").qstnCn("새 문항").maxChcCnt(2).build());
 
         org.mockito.ArgumentCaptor<SurveyQuestion> saved = org.mockito.ArgumentCaptor.forClass(SurveyQuestion.class);
@@ -765,17 +767,17 @@ class SurveyServiceTest {
         givenQuestionSurvey(301L);
         given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(3L);
 
-        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder()
+        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L).srvySn(201L).qstnSn(1L).qstnTypeCd("1").qstnCn("바꾼 문항").maxChcCnt(1).build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE);
-        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder()
+        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L).srvySn(201L).qstnSn(1L).qstnTypeCd("1").qstnCn("원래 문항").maxChcCnt(3).build()))
                 .isInstanceOf(BusinessException.class);
         assertThat(question.getQstnCn()).isEqualTo("원래 문항");
 
         // 순번만 바꾸는 것은 응답의 뜻을 바꾸지 않는다 — NULL 과 1 은 같은 '하나만 고르기' 다.
-        surveyService.updateQuestion(SurveyQuestionDto.builder()
+        surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L).srvySn(201L).qstnSn(5L).qstnTypeCd("1").qstnCn("원래 문항").maxChcCnt(1).build());
         assertThat(question.getQstnSn()).isEqualTo(5L);
     }
@@ -788,13 +790,13 @@ class SurveyServiceTest {
         givenItemSurvey(401L);
         given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(2L);
 
-        assertThatThrownBy(() -> surveyService.updateItem(SurveyArticleDto.builder()
+        assertThatThrownBy(() -> surveyService.updateItem(SurveyArticleDto.builder().srvyVersion(0)
                 .srvyArtclSn(401L).artclSn(1L).artclCn("아니오").build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE);
         assertThat(item.getArtclCn()).isEqualTo("예");
 
-        assertThatThrownBy(() -> surveyService.updateItem(SurveyArticleDto.builder()
+        assertThatThrownBy(() -> surveyService.updateItem(SurveyArticleDto.builder().srvyVersion(0)
                 .srvyArtclSn(401L).artclSn(1L).artclCn("예").etcAnsYn("Y").build()))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE);
@@ -805,7 +807,7 @@ class SurveyServiceTest {
     void updateQuestion_NotFound_ShouldThrowBusinessException() {
         given(infoRepository.findSurveyIdByQuestionId(301L)).willReturn(Optional.empty());
 
-        SurveyQuestionDto dto = SurveyQuestionDto.builder().srvyQstnSn(301L).srvySn(201L).build();
+        SurveyQuestionDto dto = SurveyQuestionDto.builder().srvyVersion(0).srvyQstnSn(301L).srvySn(201L).build();
 
         assertThatThrownBy(() -> surveyService.updateQuestion(dto))
                 .isInstanceOf(BusinessException.class);
@@ -820,9 +822,9 @@ class SurveyServiceTest {
                 .srvyTmpltSn(101L)
                 .build();
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
-        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(SurveyInfo.builder().srvySn(201L).build()));
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(versioned(SurveyInfo.builder().srvySn(201L).build())));
 
-        surveyService.deleteQuestion(201L, 301L);
+        surveyService.deleteQuestion(201L, 301L, 0);
 
         verify(qesitmRepository, times(1)).deleteById(301L);
     }
@@ -836,9 +838,9 @@ class SurveyServiceTest {
                 .srvyTmpltSn(101L)
                 .build();
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
-        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(SurveyInfo.builder().srvySn(201L).build()));
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(versioned(SurveyInfo.builder().srvySn(201L).build())));
 
-        assertThatThrownBy(() -> surveyService.deleteQuestion(201L, 301L))
+        assertThatThrownBy(() -> surveyService.deleteQuestion(201L, 301L, 0))
                 .isInstanceOf(BusinessException.class);
         verify(qesitmRepository, never()).deleteById(anyLong());
     }
@@ -852,10 +854,10 @@ class SurveyServiceTest {
     void deleteQuestion_WithResponses_IsBlocked() {
         SurveyQuestion question = SurveyQuestion.builder().srvyQstnSn(301L).srvySn(201L).srvyTmpltSn(101L).build();
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
-        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(SurveyInfo.builder().srvySn(201L).build()));
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(versioned(SurveyInfo.builder().srvySn(201L).build())));
         given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(3L);
 
-        assertThatThrownBy(() -> surveyService.deleteQuestion(201L, 301L))
+        assertThatThrownBy(() -> surveyService.deleteQuestion(201L, 301L, 0))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE);
         verify(rsltRepository, never()).deleteBySrvyQstnSn(anyLong());
@@ -871,7 +873,7 @@ class SurveyServiceTest {
                 .srvyArtclSn(401L).srvySn(201L).srvyQstnSn(301L).build()));
         given(rsltRepository.countBySrvyArtclSn(401L)).willReturn(1L);
 
-        assertThatThrownBy(() -> surveyService.deleteItem(401L))
+        assertThatThrownBy(() -> surveyService.deleteItem(401L, 0))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode").isEqualTo(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE);
         verify(rsltRepository, never()).deleteBySrvyArtclSn(anyLong());
@@ -898,7 +900,7 @@ class SurveyServiceTest {
     @DisplayName("설문 항목 등록 - 성공")
     void insertItem_Success() {
         givenQuestionSurvey(301L);
-        SurveyArticleDto dto = SurveyArticleDto.builder()
+        SurveyArticleDto dto = SurveyArticleDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L)
                 .artclSn(3L)
                 .artclCn("항목 3")
@@ -926,7 +928,7 @@ class SurveyServiceTest {
                 SurveyArticle.builder().srvyArtclSn(1L).srvyQstnSn(301L).artclSn(1L).artclCn("가").build(),
                 SurveyArticle.builder().srvyArtclSn(2L).srvyQstnSn(301L).artclSn(4L).artclCn("나").build()));
 
-        surveyService.insertItem(SurveyArticleDto.builder().srvyQstnSn(301L).artclSn(99L).artclCn("다").build());
+        surveyService.insertItem(SurveyArticleDto.builder().srvyVersion(0).srvyQstnSn(301L).artclSn(99L).artclCn("다").build());
 
         ArgumentCaptor<SurveyArticle> saved = ArgumentCaptor.forClass(SurveyArticle.class);
         verify(iemRepository).save(saved.capture());
@@ -944,7 +946,7 @@ class SurveyServiceTest {
         SurveyArticle second = SurveyArticle.builder().srvyArtclSn(12L).srvyQstnSn(301L).artclCn("나").build();
         given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of(first, second));
 
-        surveyService.insertItem(SurveyArticleDto.builder().srvyQstnSn(301L).artclCn("다").etcAnsYn("Y").build());
+        surveyService.insertItem(SurveyArticleDto.builder().srvyVersion(0).srvyQstnSn(301L).artclCn("다").etcAnsYn("Y").build());
 
         assertThat(first.getArtclSn()).isEqualTo(1L);
         assertThat(second.getArtclSn()).isEqualTo(2L);
@@ -970,7 +972,7 @@ class SurveyServiceTest {
         given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L))
                 .willReturn("앞".equals(nullPosition) ? List.of(unnumbered, numbered) : List.of(numbered, unnumbered));
 
-        surveyService.insertItem(SurveyArticleDto.builder().srvyQstnSn(301L).artclCn("다").build());
+        surveyService.insertItem(SurveyArticleDto.builder().srvyVersion(0).srvyQstnSn(301L).artclCn("다").build());
 
         assertThat(numbered.getArtclSn()).isEqualTo(1L);
         assertThat(unnumbered.getArtclSn()).isEqualTo(2L);
@@ -987,7 +989,7 @@ class SurveyServiceTest {
         given(iemRepository.findById(401L)).willReturn(Optional.of(item));
         givenItemSurvey(401L);
 
-        surveyService.updateItem(SurveyArticleDto.builder().srvyArtclSn(401L).artclCn("NEW").build());
+        surveyService.updateItem(SurveyArticleDto.builder().srvyVersion(0).srvyArtclSn(401L).artclCn("NEW").build());
 
         assertThat(item.getArtclCn()).isEqualTo("NEW");
         assertThat(item.getArtclSn()).isEqualTo(3L);
@@ -998,14 +1000,14 @@ class SurveyServiceTest {
     @DisplayName("🚨 주관식 문항을 만들면 답변 칸 하나를 함께 만든다 — 칸이 없으면 응답자가 답할 수 없다 (2026-10-27)")
     void insertQuestion_freeTextCreatesAnswerSlot() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(
-                SurveyInfo.builder().srvySn(201L).srvyTmpltSn(101L).build()));
+                versioned(SurveyInfo.builder().srvySn(201L).srvyTmpltSn(101L).build())));
         given(qesitmRepository.save(any(SurveyQuestion.class))).willAnswer(inv -> {
             SurveyQuestion saved = inv.getArgument(0);
             org.springframework.test.util.ReflectionTestUtils.setField(saved, "srvyQstnSn", 501L);
             return saved;
         });
 
-        surveyService.insertQuestion(SurveyQuestionDto.builder().srvySn(201L).qstnTypeCd("2").qstnCn("개선할 점").build());
+        surveyService.insertQuestion(SurveyQuestionDto.builder().srvyVersion(0).srvySn(201L).qstnTypeCd("2").qstnCn("개선할 점").build());
 
         org.mockito.ArgumentCaptor<SurveyArticle> captor = org.mockito.ArgumentCaptor.forClass(SurveyArticle.class);
         verify(iemRepository).save(captor.capture());
@@ -1014,7 +1016,7 @@ class SurveyServiceTest {
         assertThat(captor.getValue().getSrvyTmpltSn()).isEqualTo(101L);
 
         org.mockito.Mockito.clearInvocations(iemRepository);
-        surveyService.insertQuestion(SurveyQuestionDto.builder().srvySn(201L).qstnTypeCd("1").qstnCn("만족하십니까").build());
+        surveyService.insertQuestion(SurveyQuestionDto.builder().srvyVersion(0).srvySn(201L).qstnTypeCd("1").qstnCn("만족하십니까").build());
         verify(iemRepository, never()).save(any());
     }
 
@@ -1028,7 +1030,7 @@ class SurveyServiceTest {
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
         given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of());
 
-        surveyService.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(301L).srvySn(201L)
+        surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0).srvyQstnSn(301L).srvySn(201L)
                 .qstnSn(2L).qstnTypeCd("2").qstnCn("질문").maxChcCnt(3).build());
 
         assertThat(question.isFreeText()).isTrue();
@@ -1056,7 +1058,7 @@ class SurveyServiceTest {
                 .toList();
         given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(items);
 
-        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder()
+        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L).srvySn(201L).qstnSn(8L).qstnTypeCd("2")
                 .qstnCn("변경 요청 문항").maxChcCnt(1).build()))
                 .isInstanceOf(BusinessException.class)
@@ -1089,7 +1091,7 @@ class SurveyServiceTest {
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
         given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of(item));
 
-        surveyService.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(301L).srvySn(201L)
+        surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0).srvyQstnSn(301L).srvySn(201L)
                 .qstnSn(2L).qstnTypeCd("2").qstnCn("질문").maxChcCnt(3).build());
 
         assertThat(question.isFreeText()).isTrue();
@@ -1115,7 +1117,7 @@ class SurveyServiceTest {
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
         given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of(item));
 
-        surveyService.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(301L).srvySn(201L)
+        surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0).srvyQstnSn(301L).srvySn(201L)
                 .qstnSn(2L).qstnTypeCd("1").qstnCn("질문").maxChcCnt(3).build());
 
         assertThat(question.getQstnTypeCd()).isEqualTo("1");
@@ -1144,7 +1146,7 @@ class SurveyServiceTest {
                 SurveyArticle.builder().srvyArtclSn(401L).srvySn(201L).srvyQstnSn(301L).build(),
                 SurveyArticle.builder().srvyArtclSn(402L).srvySn(201L).srvyQstnSn(301L).build()));
 
-        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder()
+        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L).srvySn(201L).qstnSn(8L).qstnTypeCd(requestedType)
                 .qstnCn("질문").maxChcCnt(1).build()))
                 .isInstanceOf(BusinessException.class)
@@ -1170,7 +1172,7 @@ class SurveyServiceTest {
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
         given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(3L);
 
-        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder()
+        assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L).srvySn(201L).qstnSn(8L).qstnTypeCd("2")
                 .qstnCn("질문").maxChcCnt(requestedMax).build()))
                 .isInstanceOf(BusinessException.class)
@@ -1196,7 +1198,7 @@ class SurveyServiceTest {
         given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of(item));
         given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(3L);
 
-        surveyService.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(301L).srvySn(201L)
+        surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0).srvyQstnSn(301L).srvySn(201L)
                 .qstnSn(8L).qstnTypeCd("2").qstnCn("질문").maxChcCnt(originalMax).build());
 
         assertThat(question).extracting("srvyQstnSn", "srvySn", "srvyTmpltSn",
@@ -1217,13 +1219,13 @@ class SurveyServiceTest {
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(freeText));
         given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of(slot));
 
-        assertThatThrownBy(() -> surveyService.insertItem(SurveyArticleDto.builder().srvyQstnSn(301L).artclCn("둘째 칸").build()))
+        assertThatThrownBy(() -> surveyService.insertItem(SurveyArticleDto.builder().srvyVersion(0).srvyQstnSn(301L).artclCn("둘째 칸").build()))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("답변 칸이 하나만");
 
         givenItemSurvey(401L);
         given(iemRepository.findById(401L)).willReturn(Optional.of(slot));
-        assertThatThrownBy(() -> surveyService.deleteItem(401L))
+        assertThatThrownBy(() -> surveyService.deleteItem(401L, 0))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("답변 칸은 지울 수 없습니다");
         verify(iemRepository, never()).save(any());
@@ -1241,7 +1243,7 @@ class SurveyServiceTest {
         given(iemRepository.findById(401L)).willReturn(Optional.of(item));
         givenItemSurvey(401L);
 
-        SurveyArticleDto dto = SurveyArticleDto.builder()
+        SurveyArticleDto dto = SurveyArticleDto.builder().srvyVersion(0)
                 .srvyArtclSn(401L)
                 .artclCn("NEW")
                 .artclSn(2L)
@@ -1260,7 +1262,7 @@ class SurveyServiceTest {
     void updateItem_NotFound_ShouldThrowBusinessException() {
         given(infoRepository.findSurveyIdByArticleId(401L)).willReturn(Optional.empty());
 
-        SurveyArticleDto dto = SurveyArticleDto.builder().srvyArtclSn(401L).build();
+        SurveyArticleDto dto = SurveyArticleDto.builder().srvyVersion(0).srvyArtclSn(401L).build();
 
         assertThatThrownBy(() -> surveyService.updateItem(dto))
                 .isInstanceOf(BusinessException.class);
@@ -1272,7 +1274,7 @@ class SurveyServiceTest {
         givenItemSurvey(401L);
         given(iemRepository.findById(401L)).willReturn(Optional.of(SurveyArticle.builder()
                 .srvyArtclSn(401L).srvySn(201L).srvyQstnSn(301L).build()));
-        surveyService.deleteItem(401L);
+        surveyService.deleteItem(401L, 0);
         verify(iemRepository, times(1)).deleteById(401L);
     }
 
@@ -1343,13 +1345,145 @@ class SurveyServiceTest {
         verify(infoRepository, never()).save(any(SurveyInfo.class));
     }
 
+    /** 설문 버전을 대조하는 하위 항목 쓰기 여섯 가지. */
+    private enum ChildWrite { INSERT_QUESTION, UPDATE_QUESTION, DELETE_QUESTION, INSERT_ITEM, UPDATE_ITEM, DELETE_ITEM }
+
+    /**
+     * 문항·선택 항목에는 버전이 없어 설문 머리의 버전으로 대조한다. 두 관리자가 같은 설문을 열어 두고 한쪽이 먼저 고치면 다른 쪽의
+     * 낡은 화면 저장은 409 다. 거부한 요청은 아무것도 쓰지 않고 버전도 올리지 않으며, 받아들인 요청은 오른 버전을 돌려준다.
+     */
+    @org.junit.jupiter.api.Nested
+    @DisplayName("하위 항목 쓰기의 설문 버전 대조")
+    class SurveyVersionOnChildWrites {
+
+        private SurveyInfo survey;
+        private SurveyQuestion question;
+        private SurveyArticle item;
+
+        @org.junit.jupiter.api.BeforeEach
+        void arrange() {
+            survey = versioned(SurveyInfo.builder().srvySn(201L).srvyTmpltSn(101L).build());
+            question = SurveyQuestion.builder().srvyQstnSn(301L).srvySn(201L).srvyTmpltSn(101L)
+                    .qstnSn(1L).qstnTypeCd("1").qstnCn("문항").maxChcCnt(1).build();
+            item = SurveyArticle.builder().srvyArtclSn(401L).srvySn(201L).srvyQstnSn(301L).srvyTmpltSn(101L)
+                    .artclSn(1L).artclCn("예").etcAnsYn("N").build();
+            given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(survey));
+            given(infoRepository.findSurveyIdByQuestionId(301L)).willReturn(Optional.of(201L));
+            given(infoRepository.findSurveyIdByArticleId(401L)).willReturn(Optional.of(201L));
+            given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
+            given(iemRepository.findById(401L)).willReturn(Optional.of(item));
+            given(qesitmRepository.save(any(SurveyQuestion.class))).willAnswer(inv -> {
+                SurveyQuestion saved = inv.getArgument(0);
+                org.springframework.test.util.ReflectionTestUtils.setField(saved, "srvyQstnSn", 501L);
+                return saved;
+            });
+            given(iemRepository.save(any(SurveyArticle.class))).willAnswer(inv -> {
+                SurveyArticle saved = inv.getArgument(0);
+                org.springframework.test.util.ReflectionTestUtils.setField(saved, "srvyArtclSn", 601L);
+                return saved;
+            });
+            // Hibernate 는 PESSIMISTIC_FORCE_INCREMENT 잠금에서 버전을 올리고 엔티티에 새 값을 쓴다(PostgreSQL 시험이 실제 값을 본다).
+            doAnswer(inv -> {
+                SurveyInfo locked = inv.getArgument(0);
+                org.springframework.test.util.ReflectionTestUtils.setField(locked, "version", locked.getVersion() + 1);
+                return null;
+            }).when(entityManager).lock(any(), eq(jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT));
+        }
+
+        private nuri.business.service.survey.dto.SurveyChildWriteResult write(ChildWrite kind, Integer srvyVersion) {
+            return switch (kind) {
+                case INSERT_QUESTION -> surveyService.insertQuestion(SurveyQuestionDto.builder().srvyVersion(srvyVersion)
+                        .srvySn(201L).qstnTypeCd("1").qstnCn("새 문항").maxChcCnt(1).build());
+                case UPDATE_QUESTION -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(srvyVersion)
+                        .srvyQstnSn(301L).srvySn(201L).qstnSn(1L).qstnTypeCd("1").qstnCn("고친 문항").maxChcCnt(1).build());
+                case DELETE_QUESTION -> surveyService.deleteQuestion(201L, 301L, srvyVersion);
+                case INSERT_ITEM -> surveyService.insertItem(SurveyArticleDto.builder().srvyVersion(srvyVersion)
+                        .srvyQstnSn(301L).artclCn("아니오").build());
+                case UPDATE_ITEM -> surveyService.updateItem(SurveyArticleDto.builder().srvyVersion(srvyVersion)
+                        .srvyArtclSn(401L).artclCn("고친 항목").build());
+                case DELETE_ITEM -> surveyService.deleteItem(401L, srvyVersion);
+            };
+        }
+
+        private void assertNothingWritten(int surveyVersion) {
+            verify(qesitmRepository, never()).save(any());
+            verify(qesitmRepository, never()).deleteById(any());
+            verify(iemRepository, never()).save(any());
+            verify(iemRepository, never()).deleteById(any());
+            verify(iemRepository, never()).deleteBySrvyQstnSn(anyLong());
+            verify(rsltRepository, never()).deleteBySrvyQstnSn(anyLong());
+            verify(rsltRepository, never()).deleteBySrvyArtclSn(anyLong());
+            verify(entityManager, never()).lock(any(), any());
+            assertThat(question.getQstnCn()).isEqualTo("문항");
+            assertThat(item.getArtclCn()).isEqualTo("예");
+            assertThat(survey.getVersion()).isEqualTo(surveyVersion);
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.EnumSource(ChildWrite.class)
+        @DisplayName("설문 버전 없이 보내면 400 이고 아무것도 바꾸지 않는다")
+        void missingVersionIsRejected(ChildWrite kind) {
+            assertThatThrownBy(() -> write(kind, null))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
+                    .hasMessage(nuri.foundation.core.util.EntityVersions.MISSING_VERSION_MESSAGE);
+            assertNothingWritten(0);
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.EnumSource(ChildWrite.class)
+        @DisplayName("다른 관리자가 먼저 고쳐 버전이 오른 뒤의 낡은 요청은 409 이고 아무것도 바꾸지 않는다")
+        void staleVersionIsRejected(ChildWrite kind) {
+            org.springframework.test.util.ReflectionTestUtils.setField(survey, "version", 3);
+
+            assertThatThrownBy(() -> write(kind, 2))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION)
+                    .hasMessage(nuri.foundation.core.util.EntityVersions.STALE_VERSION_MESSAGE);
+            assertNothingWritten(3);
+        }
+
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.EnumSource(ChildWrite.class)
+        @DisplayName("읽은 버전이 맞으면 설문 버전을 올리고 대상 번호와 오른 버전을 돌려준다")
+        void currentVersionRaisesTheSurveyVersion(ChildWrite kind) {
+            var result = write(kind, 0);
+
+            verify(entityManager).lock(survey, jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+            assertThat(result.srvyVersion()).isEqualTo(1);
+            assertThat(result.id()).isEqualTo(switch (kind) {
+                case INSERT_QUESTION -> 501L;
+                case UPDATE_QUESTION, DELETE_QUESTION -> 301L;
+                case INSERT_ITEM -> 601L;
+                case UPDATE_ITEM, DELETE_ITEM -> 401L;
+            });
+        }
+
+        @Test
+        @DisplayName("응답이 모여 거부한 요청은 버전이 맞아도 설문 버전을 올리지 않는다")
+        void refusedWriteDoesNotRaiseTheVersion() {
+            given(rsltRepository.existsBySrvySn(201L)).willReturn(true);
+
+            assertThatThrownBy(() -> write(ChildWrite.INSERT_QUESTION, 0))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
+            assertNothingWritten(0);
+        }
+    }
+
+    /** 하위 항목 쓰기는 설문 버전을 대조한다 — 시험의 설문은 버전 0 에서 시작한다(요청은 srvyVersion(0)). */
+    private static SurveyInfo versioned(SurveyInfo survey) {
+        org.springframework.test.util.ReflectionTestUtils.setField(survey, "version", 0);
+        return survey;
+    }
+
     private void givenQuestionSurvey(Long questionId) {
         given(infoRepository.findSurveyIdByQuestionId(questionId)).willReturn(Optional.of(201L));
-        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(SurveyInfo.builder().srvySn(201L).build()));
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(versioned(SurveyInfo.builder().srvySn(201L).build())));
     }
 
     private void givenItemSurvey(Long articleId) {
         given(infoRepository.findSurveyIdByArticleId(articleId)).willReturn(Optional.of(201L));
-        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(SurveyInfo.builder().srvySn(201L).build()));
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(versioned(SurveyInfo.builder().srvySn(201L).build())));
     }
 }

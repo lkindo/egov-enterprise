@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Check, Loader2, Pencil, Plus, Trash2, X, ListChecks, MessageSquareText } from 'lucide-react';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { FormErrorSummary } from '@/components/ui/form';
 import { ErrorStateDisplay } from '@/app/components/ui/status-displays';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
@@ -54,6 +55,11 @@ import { surveyKeys } from '@/queries/survey-keys';
  */
 
 type Mutation<TVariables> = { mutate: (variables: TVariables) => void; isPending: boolean };
+/**
+ * 문항·선택 항목 쓰기에 싣는 설문 버전 — 화면이 그린 설문지 목록 행의 version. 서버가 잠근 설문과 대조해 다르면 409 로 거부하고,
+ * 받아들이면 1 올린 값을 돌려준다. 쓰기가 끝나면 문항과 설문지 목록을 다시 읽은 뒤에 잠금을 풀어 다음 쓰기가 새 버전을 싣는다.
+ */
+type SurveyVersion = number | null | undefined;
 type DeleteConfirmation = { title: string; message: string };
 type QuestionCreateValidation = ReturnType<typeof useManualFormValidation<typeof surveyQuestionCreateSchema>>;
 type ItemCreateValidation = ReturnType<typeof useManualFormValidation<typeof surveyItemCreateSchema>>;
@@ -131,7 +137,9 @@ export default function SurveyQuestionsPanel() {
     setOriginalEditingPeriod,
     titleEditValidation,
     beginEdit,
+    advanceEditingVersion,
   } = editing;
+  const surveyVersion = selectedSurvey?.version;
 
   const removeSurvey = useMutation({
     mutationFn: (targetSrvySn: number) => surveyAdminService.deleteSurvey(targetSrvySn),
@@ -187,19 +195,24 @@ export default function SurveyQuestionsPanel() {
     });
   };
 
-  const onError = (e: unknown) => setError(extractErrorMessage(e, '처리에 실패했습니다.'));
+  const onError = (e: unknown) => {
+    setError(extractErrorMessage(e, '처리에 실패했습니다.'));
+    // 다른 관리자가 먼저 고쳐 거부됐으면(409) 문항과 설문 버전을 다시 읽는다 — 다음 쓰기는 새 버전을 싣는다.
+    if (isConflictError(e)) void invalidate();
+  };
 
   const addQuestion = useMutation({
-    mutationFn: (payload: { srvySn: number; qstnCn: string; qstnTypeCd: string; qstnSn: number; maxChcCnt: number }) =>
-      surveyAdminService.createQuestion(payload.srvySn, payload),
-    onSuccess: () => {
+    mutationFn: ({ srvyVersion, ...payload }: { srvySn: number; qstnCn: string; qstnTypeCd: string; qstnSn: number; maxChcCnt: number; srvyVersion: SurveyVersion }) =>
+      surveyAdminService.createQuestion(payload.srvySn, payload, srvyVersion),
+    onSuccess: async (result, { srvyVersion }) => {
       setNewQuestion('');
       setNewQuestionMultiple(false);
       setNewQuestionFreeText(false);
       setNewQuestionMaxChoice('2');
       setError(null);
       questionValidation.setFormErrors({}, false);
-      invalidate();
+      advanceEditingVersion(srvyVersion, result.srvyVersion);
+      await invalidate();
     },
     onError: (mutationError: unknown) => {
       const fieldErrors = extractFieldErrors(mutationError);
@@ -212,11 +225,12 @@ export default function SurveyQuestionsPanel() {
   });
 
   const removeQuestion = useMutation({
-    mutationFn: ({ srvySn: targetSrvySn, srvyQstnSn }: { srvySn: number; srvyQstnSn: number }) =>
-      surveyAdminService.deleteQuestion(targetSrvySn, srvyQstnSn),
-    onSuccess: () => {
+    mutationFn: ({ srvySn: targetSrvySn, srvyQstnSn, srvyVersion }: { srvySn: number; srvyQstnSn: number; srvyVersion: SurveyVersion }) =>
+      surveyAdminService.deleteQuestion(targetSrvySn, srvyQstnSn, srvyVersion),
+    onSuccess: async (result, { srvyVersion }) => {
       setError(null);
-      invalidate();
+      advanceEditingVersion(srvyVersion, result.srvyVersion);
+      await invalidate();
     },
     onError,
     onSettled: () => {
@@ -226,14 +240,15 @@ export default function SurveyQuestionsPanel() {
   });
 
   const addItem = useMutation({
-    mutationFn: (payload: { srvyQstnSn: number; srvySn: number; artclCn: string }) =>
-      surveyAdminService.createItem(payload.srvyQstnSn, payload),
-    onSuccess: () => {
+    mutationFn: ({ srvyVersion, ...payload }: { srvyQstnSn: number; srvySn: number; artclCn: string; srvyVersion: SurveyVersion }) =>
+      surveyAdminService.createItem(payload.srvyQstnSn, payload, srvyVersion),
+    onSuccess: async (result, { srvyVersion }) => {
       setNewItemFor(null);
       setNewItemText('');
       setError(null);
       itemValidation.setFormErrors({}, false);
-      invalidate();
+      advanceEditingVersion(srvyVersion, result.srvyVersion);
+      await invalidate();
     },
     onError: (mutationError: unknown) => {
       const fieldErrors = extractFieldErrors(mutationError);
@@ -246,10 +261,12 @@ export default function SurveyQuestionsPanel() {
   });
 
   const removeItem = useMutation({
-    mutationFn: (srvyArtclSn: number) => surveyAdminService.deleteItem(srvyArtclSn),
-    onSuccess: () => {
+    mutationFn: ({ srvyArtclSn, srvyVersion }: { srvyArtclSn: number; srvyVersion: SurveyVersion }) =>
+      surveyAdminService.deleteItem(srvyArtclSn, srvyVersion),
+    onSuccess: async (result, { srvyVersion }) => {
       setError(null);
-      invalidate();
+      advanceEditingVersion(srvyVersion, result.srvyVersion);
+      await invalidate();
     },
     onError,
     onSettled: () => {
@@ -376,6 +393,7 @@ export default function SurveyQuestionsPanel() {
           {canCreateSurvey && (
           <SurveyQuestionCreateForm
             srvySn={srvySn}
+            surveyVersion={surveyVersion}
             questions={questions}
             newQuestion={newQuestion}
             setNewQuestion={setNewQuestion}
@@ -406,6 +424,7 @@ export default function SurveyQuestionsPanel() {
                   q={q}
                   idx={idx}
                   srvySn={srvySn}
+                  surveyVersion={surveyVersion}
                   canCreateSurvey={canCreateSurvey}
                   canUpdateSurvey={canUpdateSurvey}
                   canDeleteSurvey={canDeleteSurvey}
@@ -613,6 +632,7 @@ function SurveyEditForm({ selectedSurvey, editing, editSurvey }: {
     editingPeriod,
     setEditingPeriod,
     originalEditingPeriod,
+    editingVersion,
     titleEditValidation,
     submitEdit,
     cancelEdit,
@@ -650,7 +670,8 @@ function SurveyEditForm({ selectedSurvey, editing, editSurvey }: {
                     srvyEndYmd: editingPeriod.srvyEndYmd === originalEditingPeriod.srvyEndYmd ? selectedSurvey.srvyEndYmd : validated.srvyEndYmd,
                     srvyTrgt: selectedSurvey.srvyTrgt,
                   }),
-                  version: selectedSurvey.version ?? undefined,
+                  // 편집을 열 때 붙잡은 버전 — 그 사이 다른 관리자가 고쳤으면 409 다(useSurveyEditing).
+                  version: editingVersion ?? undefined,
                 },
               }));
           }}
@@ -699,6 +720,7 @@ function SurveyEditForm({ selectedSurvey, editing, editSurvey }: {
 /** 새 문항 추가 폼. 입력 상태와 요청(addQuestion)은 패널이 소유한다 — 설문지를 바꾸면 패널이 입력을 비운다. */
 function SurveyQuestionCreateForm({
   srvySn,
+  surveyVersion,
   questions,
   newQuestion,
   setNewQuestion,
@@ -718,6 +740,7 @@ function SurveyQuestionCreateForm({
   setError,
 }: {
   srvySn: number;
+  surveyVersion: SurveyVersion;
   questions: SurveyQuestion[];
   newQuestion: string;
   setNewQuestion: (value: string) => void;
@@ -731,8 +754,8 @@ function SurveyQuestionCreateForm({
   questionPendingRef: RefObject<boolean>;
   itemPendingRef: RefObject<boolean>;
   deletePendingRef: RefObject<boolean>;
-  addQuestion: Mutation<{ srvySn: number; qstnCn: string; qstnTypeCd: string; qstnSn: number; maxChcCnt: number }>;
-  addItem: Mutation<{ srvyQstnSn: number; srvySn: number; artclCn: string }>;
+  addQuestion: Mutation<{ srvySn: number; qstnCn: string; qstnTypeCd: string; qstnSn: number; maxChcCnt: number; srvyVersion: SurveyVersion }>;
+  addItem: Mutation<{ srvyQstnSn: number; srvySn: number; artclCn: string; srvyVersion: SurveyVersion }>;
   deletingTarget: string | null;
   setError: (message: string | null) => void;
 }) {
@@ -754,7 +777,7 @@ function SurveyQuestionCreateForm({
               if (!validated) return;
               setError(null);
               questionPendingRef.current = true;
-              addQuestion.mutate(validated);
+              addQuestion.mutate({ ...validated, srvyVersion: surveyVersion });
             }}
             noValidate
             className="space-y-2"
@@ -841,6 +864,7 @@ function SurveyQuestionCard({
   q,
   idx,
   srvySn,
+  surveyVersion,
   canCreateSurvey,
   canUpdateSurvey,
   canDeleteSurvey,
@@ -867,16 +891,17 @@ function SurveyQuestionCard({
   q: SurveyQuestion;
   idx: number;
   srvySn: number;
+  surveyVersion: SurveyVersion;
   canCreateSurvey: boolean;
   canUpdateSurvey: boolean;
   canDeleteSurvey: boolean;
   editing: SurveyEditing;
-  editQuestion: Mutation<{ srvyQstnSn: number; body: SurveyQuestionUpdate }>;
-  editItem: Mutation<{ srvyArtclSn: number; body: SurveyItemUpdate }>;
-  addQuestion: Mutation<{ srvySn: number; qstnCn: string; qstnTypeCd: string; qstnSn: number; maxChcCnt: number }>;
-  addItem: Mutation<{ srvyQstnSn: number; srvySn: number; artclCn: string }>;
-  removeQuestion: Mutation<{ srvySn: number; srvyQstnSn: number }>;
-  removeItem: Mutation<number>;
+  editQuestion: Mutation<{ srvyQstnSn: number; srvyVersion: number | null; body: SurveyQuestionUpdate }>;
+  editItem: Mutation<{ srvyArtclSn: number; srvyVersion: number | null; body: SurveyItemUpdate }>;
+  addQuestion: Mutation<{ srvySn: number; qstnCn: string; qstnTypeCd: string; qstnSn: number; maxChcCnt: number; srvyVersion: SurveyVersion }>;
+  addItem: Mutation<{ srvyQstnSn: number; srvySn: number; artclCn: string; srvyVersion: SurveyVersion }>;
+  removeQuestion: Mutation<{ srvySn: number; srvyQstnSn: number; srvyVersion: SurveyVersion }>;
+  removeItem: Mutation<{ srvyArtclSn: number; srvyVersion: SurveyVersion }>;
   deletingTarget: string | null;
   beginDelete: (target: string, confirmation: DeleteConfirmation, remove: () => void) => Promise<void>;
   newItemFor: number | null;
@@ -894,6 +919,7 @@ function SurveyQuestionCard({
     editingTarget,
     editingText,
     setEditingText,
+    editingVersion,
     questionEditValidation,
     itemEditValidation,
     beginEdit,
@@ -915,6 +941,7 @@ function SurveyQuestionCard({
                           submitEdit(questionEditValidation, { qstnCn: editingText }, (validated) =>
                             editQuestion.mutate({
                               srvyQstnSn: q.srvyQstnSn!,
+                              srvyVersion: editingVersion,
                               /*
                                 내용 외 3필드 round-trip — 빠뜨리면 순번·유형·최대선택수가 지워진다.
                                 ⚠ null 은 떨어뜨린다(요청 `.optional()` vs 응답
@@ -984,7 +1011,7 @@ function SurveyQuestionCard({
                           title: '문항 삭제',
                           message: `'${q.qstnCn ?? q.srvyQstnSn}' 문항을 삭제하시겠습니까? 이 문항의 선택 항목도 함께 사라지며 되돌릴 수 없습니다.`,
                         },
-                        () => removeQuestion.mutate({ srvySn, srvyQstnSn: q.srvyQstnSn }),
+                        () => removeQuestion.mutate({ srvySn, srvyQstnSn: q.srvyQstnSn, srvyVersion: surveyVersion }),
                       ); }}
                     >
                       {deletingTarget === `question-${q.srvyQstnSn}`
@@ -1013,7 +1040,7 @@ function SurveyQuestionCard({
                                 if (itemPendingRef.current || questionPendingRef.current || deletePendingRef.current) return;
                                 setError(null);
                                 itemPendingRef.current = true;
-                                addItem.mutate({ srvyQstnSn: q.srvyQstnSn, srvySn, artclCn: FREE_TEXT_ANSWER_SLOT });
+                                addItem.mutate({ srvyQstnSn: q.srvyQstnSn, srvySn, artclCn: FREE_TEXT_ANSWER_SLOT, srvyVersion: surveyVersion });
                               }}
                             >
                               답변 칸 만들기
@@ -1043,6 +1070,7 @@ function SurveyQuestionCard({
                                   submitEdit(itemEditValidation, { artclCn: editingText }, (validated) =>
                                     editItem.mutate({
                                       srvyArtclSn: item.srvyArtclSn!,
+                                      srvyVersion: editingVersion,
                                       /*
                                         내용 외 2필드 round-trip — 빠뜨리면 순번·기타답변여부가
                                         지워진다. ⚠ null 은 떨어뜨린다(요청·응답 비대칭 —
@@ -1108,7 +1136,7 @@ function SurveyQuestionCard({
                                   title: '선택 항목 삭제',
                                   message: `'${q.qstnCn ?? q.srvyQstnSn}' 문항의 '${item.artclCn ?? item.srvyArtclSn}' 항목을 삭제하시겠습니까? 삭제하면 되돌릴 수 없습니다.`,
                                 },
-                                () => removeItem.mutate(item.srvyArtclSn),
+                                () => removeItem.mutate({ srvyArtclSn: item.srvyArtclSn, srvyVersion: surveyVersion }),
                               ); }}
                             >
                               {deletingTarget === `item-${item.srvyArtclSn}`
@@ -1134,7 +1162,7 @@ function SurveyQuestionCard({
                           if (!validated) return;
                           setError(null);
                           itemPendingRef.current = true;
-                          addItem.mutate(validated);
+                          addItem.mutate({ ...validated, srvyVersion: surveyVersion });
                         }}
                         noValidate
                         className="space-y-2 pt-2"

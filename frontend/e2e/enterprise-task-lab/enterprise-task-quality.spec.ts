@@ -405,19 +405,24 @@ async function surveyWorkflow(context: Context): Promise<Workflow> {
   const survey = surveys.list.find(row => row.srvyTtl === title)!; expect(survey).toBeTruthy();
   defer(async () => { await safeDelete(api, `${SURVEYS}/${survey.srvySn}`); });
   const choices: { question: number; item: number; label: string }[] = [];
+  // 문항·선택 항목 쓰기는 읽은 설문 버전(srvyVersion)을 싣고, 오른 버전을 돌려받아 다음 쓰기에 잇는다.
+  let surveyVersion = survey.version;
+  const childCreated = async (route: string, data: object) => {
+    surveyVersion = (await created<{ id: number; srvyVersion: number }>(api, route, { ...data, srvyVersion: surveyVersion })).srvyVersion;
+  };
   for (let index = 1; index <= 2; index++) {
     const questionText = `과업 문항 ${index} ${suffix}`; const label = `과업 답변 ${index} ${suffix}`;
-    await created(api, `${SURVEYS}/${survey.srvySn}/questions`, { qstnTypeCd: '1', qstnCn: questionText, maxChcCnt: 1 });
+    await childCreated(`${SURVEYS}/${survey.srvySn}/questions`, { qstnTypeCd: '1', qstnCn: questionText, maxChcCnt: 1 });
     const questions = await read<{ srvyQstnSn: number; qstnCn: string; items: { srvyArtclSn: number; artclCn: string }[] }[]>(api, `${SURVEYS}/${survey.srvySn}/questions`);
     const question = questions.find(row => row.qstnCn === questionText)!; expect(question).toBeTruthy();
-    await created(api, `${SURVEYS}/questions/${question.srvyQstnSn}/items`, { artclSn: 1, artclCn: label, etcAnsYn: 'N' });
-    await created(api, `${SURVEYS}/questions/${question.srvyQstnSn}/items`, { artclSn: 2, artclCn: `미선택 ${index} ${suffix}`, etcAnsYn: 'N' });
+    await childCreated(`${SURVEYS}/questions/${question.srvyQstnSn}/items`, { artclSn: 1, artclCn: label, etcAnsYn: 'N' });
+    await childCreated(`${SURVEYS}/questions/${question.srvyQstnSn}/items`, { artclSn: 2, artclCn: `미선택 ${index} ${suffix}`, etcAnsYn: 'N' });
     const populated = (await read<typeof questions>(api, `${SURVEYS}/${survey.srvySn}/questions`)).find(row => row.srvyQstnSn === question.srvyQstnSn)!;
     choices.push({ question: question.srvyQstnSn, item: populated.items.find(row => row.artclCn === label)!.srvyArtclSn, label });
   }
-  // [2026-10-18 V2_133] 공개 전환도 설문 머리 수정이라 읽은 버전을 함께 보낸다. 문항·선택 항목 추가는 머리 버전을 바꾸지 않는다.
+  // 공개 전환도 설문 머리 수정이라 읽은 버전을 함께 보낸다 — 문항·선택 항목 추가가 올린 마지막 버전이다.
   const released = await api.put(`${SURVEYS}/${survey.srvySn}`, { data: { srvyTtl: title, srvyTmpltSn: template.srvyTmpltSn,
-    srvyBgngYmd: `${year - 1}0101`, srvyEndYmd: `${year + 1}1231`, rlsYn: 'Y', version: survey.version } }); expect(released.status()).toBe(200);
+    srvyBgngYmd: `${year - 1}0101`, srvyEndYmd: `${year + 1}1231`, rlsYn: 'Y', version: surveyVersion } }); expect(released.status()).toBe(200);
   const ownedResponses = async () => {
     const rows = (await read<{ list: { srvyRspnsSn: number; srvySn: number; srvyQstnSn: number; srvyArtclSn: number; rspdntAnsCn: string }[] }>(api, `${RESPONSES}?page=1&size=100`)).list;
     return rows.filter(row => row.srvySn === survey.srvySn);

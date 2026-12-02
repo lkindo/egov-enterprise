@@ -22,7 +22,9 @@ test.describe('공개 포털', () => {
 
 const SURVEYS = '/api/v1/admin/system/surveys';
 const RESPONSES = '/api/v1/admin/system/survey-responses';
-type Survey = { srvySn: number; srvyTtl: string; srvyTmpltSn: number; srvyBgngYmd: string; srvyEndYmd: string };
+type Survey = { srvySn: number; srvyTtl: string; srvyTmpltSn: number; srvyBgngYmd: string; srvyEndYmd: string; version: number };
+/** 문항·선택 항목 쓰기의 결과 — 대상 번호와 오른 설문 버전. 다음 하위 쓰기는 이 버전을 싣는다. */
+type ChildWrite = { id: number; srvyVersion: number };
 type Template = { srvyTmpltSn: number; srvyTmpltTypeCd: string; srvyTmpltExpln: string };
 type Question = { srvyQstnSn: number; srvySn: number; qstnCn: string;
     items: { srvyArtclSn: number; artclCn: string }[] };
@@ -146,20 +148,24 @@ test.describe('설문 응답 생명주기', () => {
 
             const selectedAnswers: { srvyQstnSn: number; srvyArtclSn: number; choiceLabel: string }[] = [];
             await test.step('소유 설문의 두 문항·선택지를 준비하고 일반 사용자가 브라우저에서 함께 제출한다', async () => {
+                // 문항·선택 항목 쓰기는 읽은 설문 버전을 싣고 오른 버전을 돌려받아 다음 쓰기에 잇는다.
+                let surveyVersion = (await readData<Survey>(adminRequest, `${SURVEYS}/${surveyId}`)).version;
                 for (const { questionText, choiceLabel, unselectedLabel } of questionFixtures) {
                     const created = await adminRequest.post(`${SURVEYS}/${surveyId}/questions`, {
-                        data: { qstnTypeCd: '1', qstnCn: questionText, maxChcCnt: 1 },
+                        data: { qstnTypeCd: '1', qstnCn: questionText, maxChcCnt: 1, srvyVersion: surveyVersion },
                     });
                     expect(created.status()).toBe(201);
+                    surveyVersion = ((await created.json()) as { data: ChildWrite }).data.srvyVersion;
                     const questions = await readData<Question[]>(adminRequest, `${SURVEYS}/${surveyId}/questions`);
                     const owned = questions.filter(question => question.srvySn === surveyId && question.qstnCn === questionText);
                     expect(owned).toHaveLength(1);
                     const questionId = owned[0]!.srvyQstnSn;
                     for (const [index, label] of [choiceLabel, unselectedLabel].entries()) {
                         const item = await adminRequest.post(`${SURVEYS}/questions/${questionId}/items`, {
-                            data: { artclSn: index + 1, artclCn: label, etcAnsYn: 'N' },
+                            data: { artclSn: index + 1, artclCn: label, etcAnsYn: 'N', srvyVersion: surveyVersion },
                         });
                         expect(item.status()).toBe(201);
+                        surveyVersion = ((await item.json()) as { data: ChildWrite }).data.srvyVersion;
                     }
                     const populated = await readData<Question[]>(adminRequest, `${SURVEYS}/${surveyId}/questions`);
                     const selected = populated.find(question => question.srvyQstnSn === questionId)?.items
