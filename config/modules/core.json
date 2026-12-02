@@ -63,15 +63,15 @@
     ]
   },
   "databaseSnapshot": {
-    "source": "isolated PostgreSQL 17/public; repository migrations through V2_153 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, durable-work, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history and event-application sequences are table-owned",
-    "checkedAt": "2026-11-12T12:29:46.313Z",
+    "source": "isolated PostgreSQL 17/public; repository migrations through V2_160 and explicit authorization Contract; physical inventory measured by raw composer migration replay (not OCI deployment state); MFA sequences are standalone, durable-work, sensitive-audit, approval-process, approval-temporary-draft, approval-saved-line, cms content, board change-history and event-application sequences are table-owned",
+    "checkedAt": "2026-12-02T13:41:42.000Z",
     "physicalTableCountExcludingFlyway": 99,
     "physicalSequenceCount": 63,
     "physicalStandaloneSequenceCount": 6,
     "metaRows": {
       "meta_standard_words": 3388,
       "meta_standard_terms": 13347,
-      "meta_standard_domains": 132
+      "meta_standard_domains": 133
     }
   },
   "presentation": {

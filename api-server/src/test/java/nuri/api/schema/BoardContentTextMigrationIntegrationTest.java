@@ -1,6 +1,5 @@
 package nuri.api.schema;
 
-import nuri.business.domain.board.Board;
 import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
@@ -81,10 +80,13 @@ class BoardContentTextMigrationIntegrationTest extends SharedPostgresMigrationTe
                     .isEqualTo("내용T:TEXT:0");
             assertThat(text(s, "SELECT domain_name FROM meta_standard_terms WHERE eng_abbr='PRVT_PST_CN'"))
                     .as("쓰는 컬럼이 없는 비공개게시물내용은 그대로다").isEqualTo("내용V4000");
-            s.executeUpdate("UPDATE tb_bbs_item SET pst_cn = repeat('가', " + Board.PST_CN_MAX_LENGTH + ") "
+            // 앱 저장 상한(20,000자)보다 길게 쓴다 — 상한은 앱이 지키고 물리 컬럼은 길이를 막지 않는다. 게시판 도메인 클래스를
+            //   import 하지 않는다: 게시판을 빼는 생성 투영에서 이 시험이 연쇄로 지워지지 않게 다른 마이그레이션 시험처럼 SQL 만 쓴다.
+            int longBody = 50_000;
+            s.executeUpdate("UPDATE tb_bbs_item SET pst_cn = repeat('가', " + longBody + ") "
                     + "WHERE bbs_id = '" + BOARD + "' AND pst_ttl = '경계'");
             assertThat(number(s, "SELECT char_length(pst_cn) FROM tb_bbs_item WHERE bbs_id = '" + BOARD + "' AND pst_ttl = '경계'"))
-                    .as("앱 상한까지의 본문을 자르지 않고 저장한다").isEqualTo(Board.PST_CN_MAX_LENGTH);
+                    .as("앱 상한보다 긴 본문도 자르지 않고 저장한다").isEqualTo(longBody);
             assertThat(number(s, "SELECT count(*) FROM tb_bbs_item WHERE pst_cn LIKE '%가가가%'"))
                     .as("본문 검색이 계속 돈다").isPositive();
         }
