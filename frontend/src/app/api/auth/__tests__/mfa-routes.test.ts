@@ -55,9 +55,67 @@ describe('MFA BFF restricted session boundary', () => {
     expect(json).not.toContain('accessToken');
     const cookie = response.headers.getSetCookie().find(value => value.startsWith(`mfa_challenge=${challenge}`))!;
     expect(cookie).toContain('HttpOnly'); expect(cookie).toContain('Secure'); expect(cookie).toContain('SameSite=strict'); expect(cookie).toContain('Path=/api/auth');
+    for (const name of ['accessToken', 'refreshToken', 'session_exp']) {
+      const raw = response.headers.getSetCookie().find(value => value.startsWith(`${name}=`))!;
+      expect(raw).toContain('Secure');
+      expect(raw).toContain('SameSite=strict');
+      expect(raw).toContain('Path=/');
+      expect(raw).toContain('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+      if (name === 'session_exp') expect(raw).not.toContain('HttpOnly');
+      else expect(raw).toContain('HttpOnly');
+    }
     expect(response.cookies.get('accessToken')?.value).toBe('');
     expect(response.cookies.get('refreshToken')?.value).toBe('');
     expect(response.headers.get('Cache-Control')).toBe('no-store');
+  });
+
+  it('enrollment/start 와 disable 에서도 만료된 세션·MFA 쿠키에 Secure 와 SameSite=strict 를 유지한다', async () => {
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: envelope({
+      secret: 'LOCALKEY', otpauthUri: 'otpauth://totp/fixture', challengeToken: replacement, expiresAt: expiry(),
+    }), headers: {} });
+    const startResponse = await POST(
+      request('enrollment/start', { password: 'synthetic-password-fixture' }, 'accessToken=session'),
+      ctx('enrollment/start'),
+    );
+    expect(startResponse.status).toBe(200);
+    for (const [name, expectedPath, expectedHttpOnly] of [
+      ['accessToken', '/', true],
+      ['refreshToken', '/', true],
+      ['session_exp', '/', false],
+      ['mfa_reauth', '/api/auth', true],
+    ] as const) {
+      const raw = startResponse.headers.getSetCookie().find(value => value.startsWith(`${name}=`));
+      expect(raw, `${name} 만료 쿠키 미설정`).toBeDefined();
+      expect(raw).toContain('Secure');
+      expect(raw).toContain('SameSite=strict');
+      expect(raw).toContain(`Path=${expectedPath}`);
+      expect(raw).toContain('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+      if (expectedHttpOnly) expect(raw).toContain('HttpOnly');
+      else expect(raw).not.toContain('HttpOnly');
+    }
+
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: envelope(null), headers: {} });
+    const disableResponse = await POST(
+      request('disable', {}, `accessToken=session; mfa_reauth=${'p'.repeat(43)}`),
+      ctx('disable'),
+    );
+    expect(disableResponse.status).toBe(200);
+    for (const [name, expectedPath, expectedHttpOnly] of [
+      ['accessToken', '/', true],
+      ['refreshToken', '/', true],
+      ['session_exp', '/', false],
+      ['mfa_challenge', '/api/auth', true],
+      ['mfa_reauth', '/api/auth', true],
+    ] as const) {
+      const raw = disableResponse.headers.getSetCookie().find(value => value.startsWith(`${name}=`));
+      expect(raw, `${name} 만료 쿠키 미설정`).toBeDefined();
+      expect(raw).toContain('Secure');
+      expect(raw).toContain('SameSite=strict');
+      expect(raw).toContain(`Path=${expectedPath}`);
+      expect(raw).toContain('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
+      if (expectedHttpOnly) expect(raw).toContain('HttpOnly');
+      else expect(raw).not.toContain('HttpOnly');
+    }
   });
 
   it.each(['enrollment/prepare', 'enrollment/confirm', 'verify'])('injects cookie proof for %s without forwarding a stale access JWT', async path => {

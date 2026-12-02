@@ -15,16 +15,18 @@ const harness = vi.hoisted(() => ({ popups: vi.fn() }));
 vi.mock('@/services/business/user/PopupService', () => ({
   popupService: { getActivePopups: harness.popups },
 }));
-vi.mock('next/image', () => ({ default: ({ alt }: { alt: string }) => <span data-testid="popup-image">{alt}</span> }));
+vi.mock('next/image', () => ({ default: ({ alt, src }: { alt: string; src: string }) => <span data-testid="popup-image" data-src={src}>{alt}</span> }));
 vi.mock('@/app/components/ui/attachment-image', () => ({
   AttachmentImage: () => null,
   extractAtchFileSn: () => null,
 }));
 
-import { NOTICE_POPUP_PANEL_CLASS, PopupManager, noticePopupGeometry } from '../PopupManager';
+import { NOTICE_POPUP_PANEL_CLASS, NoticePopupPanel, PopupManager, noticePopupGeometry, safePopupImageSrc } from '../PopupManager';
+import { Dialog } from '@/components/ui/dialog';
+import type { PublicPopup } from '@/types/foundation/banner';
 
-const popup = (popupSn: number, popupTtlNm: string, extra: Record<string, string> = {}) => ({
-  popupSn, popupTtlNm, fileUrl: 'https://example.invalid/notice.png', popupWdthPstn: '120', popupVrtcPstn: '80',
+const popup = (popupSn: number, popupTtlNm: string, extra: Partial<PublicPopup> = {}): PublicPopup => ({
+  popupSn, popupTtlNm, fileUrl: '/images/notice.png', popupWdthPstn: '120', popupVrtcPstn: '80',
   popupVrtcSz: '300', popupWdthSz: '420', ntceBgnde: '2026-10-01', ntceEndde: '2026-10-31',
   stopvewSetupYn: 'Y', ntceYn: 'Y', ...extra,
 });
@@ -157,5 +159,92 @@ describe('공지 팝업 저장 좌표·크기 읽기', () => {
     expect(style['--popup-y']).toBe('0px');
     expect(style['--popup-w']).toBe('400px');
     expect(style['--popup-h']).toBe('100px');
+  });
+});
+
+describe('공지 팝업 이미지 경로 검증', () => {
+  it.each([
+    '/images/notice.png',
+    '/images/notice.png?v=1',
+    '/images/%EA%B3%B5%EC%A7%80.png',
+  ])('사이트 안 경로 %s 는 허용하고 이미지를 그린다', async (fileUrl) => {
+    expect(safePopupImageSrc(fileUrl)).toBe(fileUrl);
+    harness.popups.mockResolvedValue([popup(1, '안내', { fileUrl })]);
+    renderWithInvoker();
+    const dialog = await screen.findByRole('dialog', { name: '안내' });
+    expect(within(dialog).getByTestId('popup-image')).toHaveAttribute('data-src', fileUrl);
+  });
+
+  it.each([
+    'https://example.invalid/notice.png',
+    'http://example.invalid/notice.png',
+    '//evil.example/notice.png',
+    '/\\evil.example/notice.png',
+    'data:image/svg+xml,<svg/>',
+    'javascript:alert(1)',
+    'blob:https://example.test/id',
+    'notice.png',
+    '/\t/evil.example',
+    '/images\\a.png',
+    '/images/../secret.png',
+    '/images/%2e%2e/secret.png',
+    '/images/a%2f..%2fb.png',
+    '/images/%ZZ.png',
+    '/images/\u0000.png',
+  ])('외부·스크립트·상대·우회 경로 %j 는 거부하고 빈 상태 문구를 그린다', async (fileUrl) => {
+    expect(safePopupImageSrc(fileUrl)).toBeNull();
+    harness.popups.mockResolvedValue([popup(1, '안내', { fileUrl })]);
+    renderWithInvoker();
+    const dialog = await screen.findByRole('dialog', { name: '안내' });
+    expect(within(dialog).queryByTestId('popup-image')).not.toBeInTheDocument();
+    expect(within(dialog).getByText('등록된 이미지가 없습니다.')).toBeInTheDocument();
+  });
+
+  it('dialog 모드는 previewImageUrl 이나 fileUrl 의 blob: 주소를 절대 그리지 않는다', () => {
+    render(
+      <Dialog open>
+        <NoticePopupPanel
+          popup={popup(1, '공지', { fileUrl: 'blob:https://example.test/from-db' })}
+          mode="dialog"
+          previewImageUrl="blob:https://example.test/local"
+          position={1}
+          total={1}
+          onDismiss={vi.fn()}
+          onHideForToday={vi.fn()}
+        />
+      </Dialog>,
+    );
+    expect(screen.queryByTestId('popup-image')).not.toBeInTheDocument();
+    expect(screen.getByText('등록된 이미지가 없습니다.')).toBeInTheDocument();
+  });
+
+  it('preview 모드는 올바른 previewImageUrl blob: 주소만 그리고, 비정상 previewImageUrl 과 DB blob: URL 은 거부한다', () => {
+    const noop = vi.fn();
+    const { rerender } = render(
+      <NoticePopupPanel
+        popup={popup(1, '미리보기', { fileUrl: '' })}
+        mode="preview"
+        previewImageUrl="blob:https://example.test/local-123"
+        position={1}
+        total={1}
+        onDismiss={noop}
+        onHideForToday={noop}
+      />,
+    );
+    expect(screen.getByTestId('popup-image')).toHaveAttribute('data-src', 'blob:https://example.test/local-123');
+
+    rerender(
+      <NoticePopupPanel
+        popup={popup(1, '미리보기', { fileUrl: 'blob:https://example.test/from-db' })}
+        mode="preview"
+        previewImageUrl="https://evil.example/pic.png"
+        position={1}
+        total={1}
+        onDismiss={noop}
+        onHideForToday={noop}
+      />,
+    );
+    expect(screen.queryByTestId('popup-image')).not.toBeInTheDocument();
+    expect(screen.getByText('등록된 이미지가 없습니다.')).toBeInTheDocument();
   });
 });

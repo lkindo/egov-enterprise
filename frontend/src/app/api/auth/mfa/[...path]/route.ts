@@ -112,8 +112,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (action === 'enrollment/start' || action === 'enrollment/prepare') {
       const enrollment = details.parse(data);
       const response = json(mfaEnrollmentSchema.parse({ secret: enrollment.secret, otpauthUri: enrollment.otpauthUri, expiresAt: enrollment.expiresAt }));
-      clearSessionCookies(response);
-      clearMfaCookies(response);
+      clearSessionCookies(request, response);
+      clearMfaCookies(request, response);
       setRestrictedCookie(request, response, 'mfa_challenge', enrollment.challengeToken, enrollment.expiresAt);
       return response;
     }
@@ -125,8 +125,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return response;
     }
     const response = json({ completed: true });
-    clearMfaCookies(response);
-    if (action === 'disable') clearSessionCookies(response);
+    clearMfaCookies(request, response);
+    if (action === 'disable') clearSessionCookies(request, response);
     return response;
   } catch (error) { return failure(statusOf(error)); }
 }

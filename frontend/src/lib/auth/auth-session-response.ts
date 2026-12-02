@@ -5,15 +5,37 @@ import { authLoginResponseSchema } from './auth-bff-contract';
 import { getJwtExpiryMs, cookieMaxAgeSecondsFrom } from './jwt';
 import { shouldUseSecureSessionCookie } from './session-cookie-policy';
 
-export function clearSessionCookies(response: NextResponse) {
+function isSecureCookieRequest(request: NextRequest): boolean {
+  return shouldUseSecureSessionCookie(
+    request,
+    process.env.NODE_ENV,
+    process.env.ALLOW_INSECURE_LOOPBACK_AUTH_COOKIE === 'true',
+  );
+}
+
+export function clearSessionCookies(request: NextRequest, response: NextResponse) {
+  const secure = isSecureCookieRequest(request);
   for (const name of ['accessToken', 'refreshToken', 'session_exp']) {
-    response.cookies.set(name, '', { httpOnly: name !== 'session_exp', path: '/', expires: new Date(0) });
+    response.cookies.set(name, '', {
+      httpOnly: name !== 'session_exp',
+      secure,
+      sameSite: 'strict',
+      path: '/',
+      expires: new Date(0),
+    });
   }
 }
 
-export function clearMfaCookies(response: NextResponse) {
+export function clearMfaCookies(request: NextRequest, response: NextResponse) {
+  const secure = isSecureCookieRequest(request);
   for (const name of ['mfa_challenge', 'mfa_reauth']) {
-    response.cookies.set(name, '', { httpOnly: true, sameSite: 'strict', path: '/api/auth', expires: new Date(0) });
+    response.cookies.set(name, '', {
+      httpOnly: true,
+      secure,
+      sameSite: 'strict',
+      path: '/api/auth',
+      expires: new Date(0),
+    });
   }
 }
 
@@ -24,7 +46,7 @@ export function setRestrictedCookie(request: NextRequest, response: NextResponse
   if (maxAge <= 0) throw new Error('Expired authentication challenge');
   response.cookies.set(name, token, {
     httpOnly: true,
-    secure: shouldUseSecureSessionCookie(request, process.env.NODE_ENV, process.env.ALLOW_INSECURE_LOOPBACK_AUTH_COOKIE === 'true'),
+    secure: isSecureCookieRequest(request),
     sameSite: 'strict', path: '/api/auth', maxAge,
   });
 }
@@ -38,8 +60,8 @@ export function authenticationResponse(request: NextRequest, value: unknown, set
     const response = NextResponse.json(authLoginResponseSchema.parse({ success: true, data: {
       authenticationStage: stage, mfaChallengeExpiresAt: token.mfaChallengeExpiresAt,
     } }), { headers: { 'Cache-Control': 'no-store' } });
-    clearSessionCookies(response);
-    clearMfaCookies(response);
+    clearSessionCookies(request, response);
+    clearMfaCookies(request, response);
     setRestrictedCookie(request, response, 'mfa_challenge', token.mfaChallenge, token.mfaChallengeExpiresAt);
     return response;
   }
@@ -53,10 +75,10 @@ export function authenticationResponse(request: NextRequest, value: unknown, set
   } }), { headers: { 'Cache-Control': 'no-store' } });
   const expMs = getJwtExpiryMs(token.accessToken);
   const maxAge = cookieMaxAgeSecondsFrom(expMs);
-  const secure = shouldUseSecureSessionCookie(request, process.env.NODE_ENV, process.env.ALLOW_INSECURE_LOOPBACK_AUTH_COOKIE === 'true');
+  const secure = isSecureCookieRequest(request);
   response.cookies.set('accessToken', token.accessToken, { httpOnly: true, secure, sameSite: 'strict', path: '/', maxAge });
   if (expMs) response.cookies.set('session_exp', String(expMs), { httpOnly: false, secure, sameSite: 'strict', path: '/', maxAge });
-  clearMfaCookies(response);
+  clearMfaCookies(request, response);
   // ResponseCookies reserializes Set-Cookie on set(); append upstream cookies last.
   for (const header of setCookieHeaders) response.headers.append('Set-Cookie', header);
   return response;

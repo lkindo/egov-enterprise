@@ -471,8 +471,8 @@ export function usePopupAssetsPanel({
     />
   );
 
-  // 미리보기는 입력 중인 값으로 그린다 — 새로 고른 그림이 있으면 그것을, 없으면 저장된 그림을 쓴다.
-  const previewPopup = previewPopupOf(watchedValues, previewFileUrl ?? editingItem?.fileUrl ?? '', editingItem?.popupSn ?? 0);
+  // 미리보기는 저장된 그림 URL을 유지하고, 새로 고른 로컬 파일은 previewImageUrl 로만 넘긴다.
+  const previewPopup = previewPopupOf(watchedValues, editingItem?.fileUrl ?? '', editingItem?.popupSn ?? 0);
 
   const modal = (
     <StandardModal
@@ -720,7 +720,7 @@ export function usePopupAssetsPanel({
                 </div>
               </div>
             </div>
-            <PopupPreview popup={previewPopup} />
+            <PopupPreview popup={previewPopup} previewImageUrl={previewFileUrl} />
           </form>
         </Form>
       </div>
