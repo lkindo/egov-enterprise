@@ -74,7 +74,7 @@ public class SurveyInfoDto {
     private String rlsYn;
 
     @Schema(description = "낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. "
-            + "등록에서는 무시한다. 문항·선택 항목을 고쳐도 설문 머리의 버전은 바뀌지 않는다.")
+            + "등록에서는 무시한다. 문항·선택 항목을 등록·수정·삭제해도 1 오른다 — 그 응답의 srvyVersion 이 새 값이다.")
     @Min(0)
     private Integer version;
 }

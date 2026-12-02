@@ -5,7 +5,7 @@
     "lengthFields": 271,
     "enumFields": 37,
     "nestedValidationFields": 13,
-    "requiredFields": 110,
+    "requiredFields": 112,
     "readOnlyFields": 44,
     "calendarDateFields": 19
   },
@@ -1719,11 +1719,23 @@
     },
     {
       "dto": "nuri.business.service.survey.dto.SurveyQuestionDto",
-      "fields": []
+      "fields": [
+        {
+          "field": "srvyVersion",
+          "constraint": "NotNull",
+          "groups": []
+        }
+      ]
     },
     {
       "dto": "nuri.business.service.survey.dto.SurveyArticleDto",
-      "fields": []
+      "fields": [
+        {
+          "field": "srvyVersion",
+          "constraint": "NotNull",
+          "groups": []
+        }
+      ]
     },
     {
       "dto": "nuri.business.service.survey.dto.SurveyTemplateDto",

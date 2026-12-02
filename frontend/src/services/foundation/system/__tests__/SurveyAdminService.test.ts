@@ -79,7 +79,10 @@ const client = vi.hoisted(() => {
       if (method === 'delete') result = await remove(url, config);
 
       // [ADR-0036] 자원을 만드는 POST 는 새 식별자를 data 로 돌려준다 — 시험이 값을 정하지 않으면 1 을 싣는다.
-      return { success: true, code: 'S000', message: '성공', data: result ?? (method === 'post' ? 1 : undefined) };
+      // 문항·선택 항목 쓰기는 대상 번호와 오른 설문 버전을 돌려준다(SurveyChildWriteResult).
+      const childWrite = /\/questions(\/|$)/.test(String(url));
+      const fallback = childWrite ? { id: 1, srvyVersion: 1 } : method === 'post' ? 1 : undefined;
+      return { success: true, code: 'S000', message: '성공', data: result ?? fallback };
     }),
   };
 });
@@ -123,8 +126,9 @@ describe('SurveyAdminService — 설문 관리자 API 계약', () => {
     for (const data of responses) {
       client.getRaw.mockResolvedValueOnce({ success: true, code: 'S000', message: '성공', data });
     }
-    // 수정·삭제는 data 가 없고, 생성(POST)은 새 식별자를 싣는다(ADR-0036 S-A).
-    for (const data of [undefined, undefined, 3, undefined, undefined, 55, undefined, 900, undefined, undefined]) {
+    // 수정·삭제는 data 가 없고, 생성(POST)은 새 식별자를 싣는다(ADR-0036 S-A). 문항·선택 항목 쓰기는 번호와 오른 설문 버전이다.
+    const child = (id: number, srvyVersion: number) => ({ id, srvyVersion });
+    for (const data of [undefined, undefined, 3, undefined, undefined, child(55, 5), child(55, 6), child(900, 7), child(900, 8), child(900, 9)]) {
       client.requestRaw.mockResolvedValueOnce({
         success: true,
         code: 'S000',
@@ -142,11 +146,11 @@ describe('SurveyAdminService — 설문 관리자 API 계약', () => {
     await surveyAdminService.createTemplate({ srvyTmpltTypeCd: '01' });
     await surveyAdminService.updateTemplate(3, { srvyTmpltExpln: '수정' });
     await surveyAdminService.deleteTemplate(3);
-    await surveyAdminService.createQuestion(7, { qstnCn: '문항' });
-    await surveyAdminService.updateQuestion(7, 55, { qstnCn: '수정 문항' });
-    await surveyAdminService.createItem(55, { artclCn: '항목' });
-    await surveyAdminService.updateItem(900, { artclCn: '수정 항목' });
-    await surveyAdminService.deleteItem(900);
+    await expect(surveyAdminService.createQuestion(7, { qstnCn: '문항' }, 4)).resolves.toEqual({ id: 55, srvyVersion: 5 });
+    await surveyAdminService.updateQuestion(7, 55, { qstnCn: '수정 문항' }, 5);
+    await surveyAdminService.createItem(55, { artclCn: '항목' }, 6);
+    await surveyAdminService.updateItem(900, { artclCn: '수정 항목' }, 7);
+    await expect(surveyAdminService.deleteItem(900, 8)).resolves.toEqual({ id: 900, srvyVersion: 9 });
 
     expect(client.getRaw.mock.calls).toEqual([
       [BASE, { params: { keyword: '' } }],
@@ -414,6 +418,7 @@ describe('SurveyAdminService — 설문 관리자 API 계약', () => {
           frstRgtrId: 'admin',
           crtDt: '2026-08-01T09:00:00',
           items: [],
+          srvyVersion: 2,
         },
       ];
       client.get.mockResolvedValueOnce(questions);
@@ -429,53 +434,66 @@ describe('SurveyAdminService — 설문 관리자 API 계약', () => {
         maxChcCnt: 1,
       };
 
-      await surveyAdminService.createQuestion(7, payload);
+      await surveyAdminService.createQuestion(7, payload, 4);
 
-      expect(client.post).toHaveBeenCalledWith(`${BASE}/7/questions`, payload, undefined);
+      expect(client.post).toHaveBeenCalledWith(`${BASE}/7/questions`, { ...payload, srvyVersion: 4 }, undefined);
     });
 
     it('문항 수정은 (srvySn=7, srvyQstnSn=55) 순서로 치환한다 — 뒤바뀌면 다른 설문의 문항을 고친다', async () => {
       const payload: Partial<SurveyQuestion> = { qstnCn: '문항 내용 수정' };
 
-      await surveyAdminService.updateQuestion(7, 55, payload, { timeout: 2000 });
+      await surveyAdminService.updateQuestion(7, 55, payload, 4, { timeout: 2000 });
 
-      expect(client.put).toHaveBeenCalledWith(`${BASE}/7/questions/55`, payload, { timeout: 2000 });
-      expect(client.put).not.toHaveBeenCalledWith(`${BASE}/55/questions/7`, payload, { timeout: 2000 });
+      expect(client.put).toHaveBeenCalledWith(`${BASE}/7/questions/55`, { ...payload, srvyVersion: 4 }, { timeout: 2000 });
+      expect(client.put).not.toHaveBeenCalledWith(`${BASE}/55/questions/7`, expect.anything(), { timeout: 2000 });
     });
 
-    it('문항 삭제도 (srvySn=7, srvyQstnSn=55) 순서를 지킨다', async () => {
-      await surveyAdminService.deleteQuestion(7, 55);
+    it('문항 삭제도 (srvySn=7, srvyQstnSn=55) 순서를 지키고 읽은 설문 버전을 질의로 싣는다', async () => {
+      await surveyAdminService.deleteQuestion(7, 55, 4);
 
       expect(client.requestRaw).toHaveBeenCalledWith({
         url: `${BASE}/7/questions/55`,
         method: 'delete',
+        params: { srvyVersion: 4 },
       });
+    });
+
+    it('설문 버전을 모르면 요청을 보내지 않는다 — 서버 400 대신 다시 불러오라고 안내한다', async () => {
+      await expect(surveyAdminService.createQuestion(7, { qstnCn: '문항' }, undefined)).rejects.toThrow('설문지 정보를 다시 불러온 뒤 시도해 주세요.');
+      await expect(surveyAdminService.deleteItem(900, null)).rejects.toThrow('설문지 정보를 다시 불러온 뒤 시도해 주세요.');
+
+      expect(client.requestRaw).not.toHaveBeenCalled();
     });
 
     it('항목 생성은 설문이 아니라 문항 하위(/questions/{srvyQstnSn}/items)로 나간다', async () => {
       const payload: Partial<SurveyAnswer> = { srvyQstnSn: 55, srvySn: 7, artclCn: '매우 만족' };
 
-      await surveyAdminService.createItem(55, payload);
+      await surveyAdminService.createItem(55, payload, 4);
 
-      expect(client.post).toHaveBeenCalledWith(`${BASE}/questions/55/items`, payload, undefined);
+      expect(client.post).toHaveBeenCalledWith(`${BASE}/questions/55/items`, { ...payload, srvyVersion: 4 }, undefined);
       // 설문 하위로 잘못 내보내면 백엔드 라우팅이 성립하지 않는다.
-      expect(client.post).not.toHaveBeenCalledWith(`${BASE}/55/items`, payload, undefined);
+      expect(client.post).not.toHaveBeenCalledWith(`${BASE}/55/items`, expect.anything(), undefined);
     });
 
     it('항목 수정은 /questions/items/{srvyArtclSn} 이다 — 생성 경로 문법(/questions/{sn}/items)과 다르다', async () => {
       const payload: Partial<SurveyAnswer> = { artclCn: '보통' };
 
-      await surveyAdminService.updateItem(900, payload);
+      await surveyAdminService.updateItem(900, payload, 4);
 
-      expect(client.put).toHaveBeenCalledWith(`${BASE}/questions/items/900`, payload, undefined);
-      expect(client.put).not.toHaveBeenCalledWith(`${BASE}/questions/900/items`, payload, undefined);
+      expect(client.put).toHaveBeenCalledWith(`${BASE}/questions/items/900`, { ...payload, srvyVersion: 4 }, undefined);
+      expect(client.put).not.toHaveBeenCalledWith(`${BASE}/questions/900/items`, expect.anything(), undefined);
     });
 
-    it('항목 삭제도 /questions/items/{srvyArtclSn} 로만 DELETE 한다', async () => {
-      await surveyAdminService.deleteItem(900);
+    it('항목 삭제도 /questions/items/{srvyArtclSn} 로만 DELETE 하고 읽은 설문 버전을 질의로 싣는다', async () => {
+      await surveyAdminService.deleteItem(900, 4);
 
       expect(client.delete).toHaveBeenCalledWith(`${BASE}/questions/items/900`, undefined);
       expect(client.delete).not.toHaveBeenCalledWith(`${BASE}/questions/900/items`, undefined);
+      expect(client.requestRaw).toHaveBeenCalledWith({
+        url: `${BASE}/questions/items/900`,
+        method: 'delete',
+        params: { srvyVersion: 4 },
+      });
     });
   });
 
@@ -496,7 +514,7 @@ describe('SurveyAdminService — 설문 관리자 API 계약', () => {
       // 선행 슬래시가 붙으면 axios baseURL 의 경로 세그먼트가 통째로 날아간다(절대 경로로 해석).
       await surveyAdminService.getSurvey(7);
       await surveyAdminService.createTemplate({ srvyTmpltTypeCd: '01' });
-      await surveyAdminService.updateItem(900, { artclCn: '보통' });
+      await surveyAdminService.updateItem(900, { artclCn: '보통' }, 4);
       await surveyAdminService.deleteTemplate(3);
 
       const paths = [client.get, client.post, client.put, client.delete].flatMap((fn) =>

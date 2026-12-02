@@ -8,6 +8,7 @@ import nuri.business.service.survey.dto.SurveyInfoDto;
 import nuri.business.service.survey.dto.SurveyTemplateDto;
 import nuri.business.service.survey.dto.SurveyArticleDto;
 import nuri.business.service.survey.dto.SurveyQuestionDto;
+import nuri.business.service.survey.dto.SurveyChildWriteResult;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -161,58 +162,56 @@ public class SurveyApiController {
     @Operation(summary = "설문 문항 수정")
     @PutMapping("/{srvySn}/questions/{srvyQstnSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveyApiController#updateQuestion')")
-    public ResponseEntity<ApiResponse<Void>> updateQuestion(@PathVariable Long srvySn, @PathVariable Long srvyQstnSn, @Valid @RequestBody SurveyQuestionDto dto) {
+    public ResponseEntity<ApiResponse<SurveyChildWriteResult>> updateQuestion(@PathVariable Long srvySn, @PathVariable Long srvyQstnSn, @Valid @RequestBody SurveyQuestionDto dto) {
         dto.setSrvySn(srvySn);
         dto.setSrvyQstnSn(srvyQstnSn);
-        surveyService.updateQuestion(dto);
-        return ResponseEntity.ok(ApiResponse.success(null));
+        return ResponseEntity.ok(ApiResponse.success(surveyService.updateQuestion(dto)));
     }
 
     @Operation(summary = "설문 문항 삭제")
     @DeleteMapping("/{srvySn}/questions/{srvyQstnSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveyApiController#deleteQuestion')")
-    public ResponseEntity<ApiResponse<Void>> deleteQuestion(
+    public ResponseEntity<ApiResponse<SurveyChildWriteResult>> deleteQuestion(
             @PathVariable Long srvySn,
-            @PathVariable Long srvyQstnSn) {
-        surveyService.deleteQuestion(srvySn, srvyQstnSn);
-        return ResponseEntity.ok(ApiResponse.success(null));
+            @PathVariable Long srvyQstnSn,
+            @RequestParam @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(0) Integer srvyVersion) {
+        return ResponseEntity.ok(ApiResponse.success(surveyService.deleteQuestion(srvySn, srvyQstnSn, srvyVersion)));
     }
 
     @Operation(summary = "설문 문항 등록")
     @PostMapping("/{srvySn}/questions")
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveyApiController#insertQuestion')")
-    public ResponseEntity<ApiResponse<Long>> insertQuestion(@PathVariable Long srvySn,
+    public ResponseEntity<ApiResponse<SurveyChildWriteResult>> insertQuestion(@PathVariable Long srvySn,
             @Valid @RequestBody SurveyQuestionDto dto) {
         dto.setSrvySn(srvySn);
-        Long srvyQstnSn = surveyService.insertQuestion(dto);
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(srvyQstnSn));
+        SurveyChildWriteResult created = surveyService.insertQuestion(dto);
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(created));
     }
 
     @Operation(summary = "설문 항목 수정")
     @PutMapping("/questions/items/{srvyArtclSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveyApiController#updateItem')")
-    public ResponseEntity<ApiResponse<Void>> updateItem(@PathVariable Long srvyArtclSn, @Valid @RequestBody SurveyArticleDto dto) {
+    public ResponseEntity<ApiResponse<SurveyChildWriteResult>> updateItem(@PathVariable Long srvyArtclSn, @Valid @RequestBody SurveyArticleDto dto) {
         dto.setSrvyArtclSn(srvyArtclSn);
-        surveyService.updateItem(dto);
-        return ResponseEntity.ok(ApiResponse.success(null));
+        return ResponseEntity.ok(ApiResponse.success(surveyService.updateItem(dto)));
     }
 
     @Operation(summary = "설문 항목 삭제")
     @DeleteMapping("/questions/items/{srvyArtclSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveyApiController#deleteItem')")
-    public ResponseEntity<ApiResponse<Void>> deleteItem(@PathVariable Long srvyArtclSn) {
-        surveyService.deleteItem(srvyArtclSn);
-        return ResponseEntity.ok(ApiResponse.success(null));
+    public ResponseEntity<ApiResponse<SurveyChildWriteResult>> deleteItem(@PathVariable Long srvyArtclSn,
+            @RequestParam @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Min(0) Integer srvyVersion) {
+        return ResponseEntity.ok(ApiResponse.success(surveyService.deleteItem(srvyArtclSn, srvyVersion)));
     }
 
     @Operation(summary = "설문 항목 등록")
     @PostMapping("/questions/{srvyQstnSn}/items")
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveyApiController#insertItem')")
-    public ResponseEntity<ApiResponse<Long>> insertItem(@PathVariable Long srvyQstnSn, @Valid @RequestBody SurveyArticleDto dto) {
+    public ResponseEntity<ApiResponse<SurveyChildWriteResult>> insertItem(@PathVariable Long srvyQstnSn, @Valid @RequestBody SurveyArticleDto dto) {
         dto.setSrvyQstnSn(srvyQstnSn);
-        Long srvyArtclSn = surveyService.insertItem(dto);
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(srvyArtclSn));
+        SurveyChildWriteResult created = surveyService.insertItem(dto);
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(created));
     }
 }

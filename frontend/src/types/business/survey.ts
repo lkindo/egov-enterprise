@@ -36,6 +36,8 @@ export interface SurveyQuestion {
   frstRgtrId: string;
   crtDt: string;
   items: SurveyAnswer[];
+  /** 이 목록을 읽을 때의 설문 낙관적 잠금 버전 — 관리 화면이 이 문항을 고칠 때 그대로 싣는다. */
+  srvyVersion: number;
 }
 
 /**
@@ -65,6 +67,8 @@ export interface SurveyAnswer {
   srvyTmpltSn: number;
   frstRgtrId: string;
   crtDt: string;
+  /** 이 목록을 읽을 때의 설문 낙관적 잠금 버전 — 관리 화면이 이 항목을 고칠 때 그대로 싣는다. */
+  srvyVersion: number;
 }
 
 /**
