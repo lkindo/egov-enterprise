@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Pattern;
+import nuri.business.domain.board.Board;
 import nuri.foundation.core.validation.Ymd;
 import nuri.foundation.core.validation.YmdRange;
 import org.jspecify.annotations.NonNull;
@@ -23,7 +24,7 @@ public record BoardSaveRequest(
 
                 @Schema(description = "게시글 제목") @NotBlank(message = "Subject is required.") @Size(min = 1, max = 256, message = "Subject must be between 1 and 256 characters.") @NonNull String pstTtl,
 
-                @Schema(description = "게시글 내용") @NotBlank(message = "Content is required.") @Size(max = 4000) @NonNull String pstCn,
+                @Schema(description = "게시글 내용") @NotBlank(message = "Content is required.") @Size(max = Board.PST_CN_MAX_LENGTH) @NonNull String pstCn,
 
                 @Schema(description = "게시 시작일자(yyyyMMdd). 오늘보다 뒤면 그날까지 작성자와 조회 대행 권한자에게만 보인다(예약 게시를 받는 게시판만). "
                                 + "게시가 시작된 글의 시작일은 게시글 전체 수정 권한이 있어야 바꾼다. 수정에서 비우면 저장값을 유지한다")

@@ -640,7 +640,7 @@ class TargetStandardValidatorTest {
         @ParameterizedTest(name = "{0} {1} {2}")
         @CsvSource({
                 "명V0, VARCHAR, 0", "명V, VARCHAR, ", "내용, CLOB, 4000", "'수N15,4', NUMERIC, 10",
-                "수N, NUMERIC, 0", "'수N2,4', NUMERIC, 2", "없음, , 10"
+                "수N, NUMERIC, 0", "'수N2,4', NUMERIC, 2", "없음, , 10", "내용T, TEXT, 10", "내용T, TEXT, "
         })
         void unparseableDomainsFail(String domainName, String dataType, Integer length) {
             ColumnContract column = withTerm(varchar(1, "item_nm", 100), found("ITEM_NM", domainName, dataType, length));
@@ -664,6 +664,19 @@ class TargetStandardValidatorTest {
 
             assertThat(errors(spec(map(source, "target_col")), target(table(StandardStatus.PRESENT, column))))
                     .hasSize(expectedErrors);
+        }
+
+        @Test
+        void unboundedTextDomainCarriesLegacyClobIntoTextColumn() {
+            ColumnContract text = withTerm(column(1, "item_cn", "text", null, null, null),
+                    found("ITEM_CN", "내용T", "TEXT", 0));
+            ColumnContract narrow = withTerm(varchar(1, "item_cn", 50), found("ITEM_CN", "내용T", "TEXT", 0));
+
+            assertThat(errors(spec(map("BODY", "item_cn")), target(table(StandardStatus.PRESENT, text)))).isEmpty();
+            assertThat(errors(spec(map("ITEM_NM", "item_cn")), target(table(StandardStatus.PRESENT, narrow))))
+                    .as("도메인이 길이를 정하지 않아도 물리 컬럼 길이는 그대로 본다")
+                    .containsExactly("값의 선언 최대 길이가 타깃보다 깁니다: public.tb_item.item_cn — 값 100,"
+                            + " 물리 컬럼 character varying 길이 50");
         }
 
         @Test

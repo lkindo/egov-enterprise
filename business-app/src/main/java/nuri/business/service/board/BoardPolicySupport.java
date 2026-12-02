@@ -422,7 +422,7 @@ final class BoardPolicySupport {
         return bytes % mb == 0 ? (bytes / mb) + "MB" : bytes + "바이트";
     }
 
-    static final int MAX_CONTENT_LENGTH = 4000;
+    static final int MAX_CONTENT_LENGTH = Board.PST_CN_MAX_LENGTH;
 
     static String sanitizeAndValidateContent(String rawContent) {
         String sanitized = BoardHtmlSanitizer.sanitize(rawContent);

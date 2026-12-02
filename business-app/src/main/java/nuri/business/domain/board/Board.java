@@ -51,7 +51,13 @@ public class Board extends BaseEntity implements Serializable {
     @Column(length = 256)
     private String pstTtl;
 
-    @Column(length = 4000)
+    /**
+     * 본문(편집기 HTML, 서식 태그 포함) 저장 상한. 물리 컬럼은 길이 비적용 text 라 이 값만 바꾸면 된다 — 요청 검증·서비스 정제 후
+     * 검사가 이 값을 쓴다. 응답 계약에는 싣지 않는다(앱 밖에서 들어온 긴 본문도 보여야 한다).
+     */
+    public static final int PST_CN_MAX_LENGTH = 20_000;
+
+    @Column(length = PST_CN_MAX_LENGTH)
     private String pstCn;
 
     @Column(name = "up_pst_sn")
