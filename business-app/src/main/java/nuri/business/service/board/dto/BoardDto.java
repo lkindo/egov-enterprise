@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.*;
 import lombok.Builder;
-import nuri.business.domain.board.Board;
 import java.time.LocalDateTime;
 
 /**
@@ -33,8 +32,9 @@ public record BoardDto(
     @Size(max = 256)
     String pstTtl,
 
+    // 응답에는 상한을 싣지 않는다 — 물리 컬럼이 길이 비적용 text 라 앱 밖(이관·직접 SQL)에서 들어온 긴 본문도 보여야 한다.
+    // 저장 상한은 요청(BoardSaveRequest)과 서비스가 지킨다.
     @Schema(description = "내용", nullable = true, types = {"string", "null"})
-    @Size(max = Board.PST_CN_MAX_LENGTH)
     String pstCn,
 
     @Schema(description = "상위 게시글 ID", nullable = true, types = {"integer", "null"})

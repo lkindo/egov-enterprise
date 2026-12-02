@@ -213,6 +213,7 @@ SELECT count(*) AS total_columns, count(DISTINCT table_name) AS tables,
 - **실측(2026-12-02 공유 OCI 개발 DB 읽기 조회, Flyway `2.159`):** `pst_cn` 은 `varchar(4000)`(378행, 최대 82자), `TEXT` 도메인은 없고, `PST_CN`·`PRVT_PST_CN` 은 모두 `내용V4000` 이다.
 - **공통표준 편차:** 공통표준 시드(V2_17)의 게시물내용 도메인은 `내용V4000` 이다. 이 정정은 기관 도메인을 쓰는 편차이며(선례: V2_150 의 `일련번호N19` 정정), 도입 기관은 자기 표준 담당과 다시 판단한다. 비공개게시물내용(`PRVT_PST_CN`)은 쓰는 컬럼이 없어 바꾸지 않는다.
 - **이유:** 편집기 HTML 은 표·목록 서식 태그만으로 4,000자를 넘는다. `varchar(20000)` 대신 `text` 를 고른 것은 생성기의 벤더 어댑터가 `text` 를 모두 옮기고(MySQL·MariaDB `LONGTEXT`, Oracle `CLOB`, SQL Server `NVARCHAR(MAX)`, CUBRID `STRING`) MySQL 의 `VARCHAR(20000)` 은 utf8mb4 행 크기(65,535바이트)를 넘기 때문이다. 상한 20,000자는 앱이 `Board.PST_CN_MAX_LENGTH` 로 지켜 DDL 없이 바꾼다.
+- **이관 경계:** 이관 도구는 앱 상한을 모르므로(도메인 `내용T` 는 길이를 정하지 않는다) 20,000자를 넘는 레거시 본문도 적재한다. 응답 계약은 상한을 싣지 않아 그 글을 보여 주고, 수정 저장 때만 줄이게 한다. 상한을 넘는 행을 적재 전에 가려야 하는 기관은 이관 원장에서 따로 정한다.
 - **고정:** [마이그레이션 시험](../../api-server/src/test/java/nuri/api/schema/BoardContentTextMigrationIntegrationTest.java)이 메타 드리프트·잠금 경합에서 멈춤, 값·힙·본문 검색 인덱스 보존, `내용T:TEXT:0` 매핑을 단언한다. 이관 도구의 `TargetStandardValidator` 는 `TEXT`(길이 0) 도메인을 길이 제한 없는 문자로 읽는다.
 
 **등록 전에 남는 일(2026-11-10 기록 보존).**

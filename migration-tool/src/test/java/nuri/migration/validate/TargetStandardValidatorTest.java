@@ -640,7 +640,7 @@ class TargetStandardValidatorTest {
         @ParameterizedTest(name = "{0} {1} {2}")
         @CsvSource({
                 "명V0, VARCHAR, 0", "명V, VARCHAR, ", "내용, CLOB, 4000", "'수N15,4', NUMERIC, 10",
-                "수N, NUMERIC, 0", "'수N2,4', NUMERIC, 2", "없음, , 10"
+                "수N, NUMERIC, 0", "'수N2,4', NUMERIC, 2", "없음, , 10", "내용T, TEXT, 10", "내용T, TEXT, "
         })
         void unparseableDomainsFail(String domainName, String dataType, Integer length) {
             ColumnContract column = withTerm(varchar(1, "item_nm", 100), found("ITEM_NM", domainName, dataType, length));

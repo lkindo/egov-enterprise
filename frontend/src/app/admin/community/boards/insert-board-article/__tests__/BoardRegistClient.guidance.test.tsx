@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { inProjection } from '@/test-utils/projection';
 import { BoardRegistClient } from '../BoardRegistClient';
+import { BoardDtoResponseSchema, BoardSaveRequestSchema } from '@/types/generated-zod';
 
 /**
  * [2026-10-26 ADR-0043 1차 UX-06·07·08·09] 작성 화면의 안내와 미저장 보호.
@@ -197,6 +198,12 @@ describe('UX-08 본문 상한과 첨부 총량', () => {
     fireEvent.change(editor(), { target: { value: `<p>${'가'.repeat(100)}</p>` } });
     await waitFor(() => expect(editor()).toHaveAttribute('aria-invalid', 'false'));
     expect(screen.queryByText(/20,000자까지 저장할 수 있습니다. 내용이나/)).toBeNull();
+  });
+
+  it('응답 계약은 본문 상한을 싣지 않아 상한을 넘는 기존 글(이관 등)도 상세 응답 검증을 지나고, 저장 요청만 막힌다', () => {
+    const overMax = 'a'.repeat(20_001);
+    expect(BoardDtoResponseSchema.shape.pstCn.safeParse(overMax).success).toBe(true);
+    expect(BoardSaveRequestSchema.shape.pstCn.safeParse(overMax).success).toBe(false);
   });
 
   it('상한을 넘긴 채 저장하면 보내지 않는다', async () => {

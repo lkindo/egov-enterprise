@@ -6,15 +6,16 @@ import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.postgresql.util.PSQLException;
 
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 
 @Tag("schema-validation")
 @DisplayName("V2_160 게시글 본문 text 확장")
@@ -43,7 +44,8 @@ class BoardContentTextMigrationIntegrationTest extends SharedPostgresMigrationTe
             s.executeUpdate("INSERT INTO meta_standard_domains(domain_group, domain_name, data_type, data_length) "
                     + "VALUES ('내용', '내용T', 'VARCHAR', 4000)");
         }
-        assertThatThrownBy(() -> flyway(WIDEN).migrate()).isInstanceOf(FlywayException.class);
+        assertThatThrownBy(() -> flyway(WIDEN).migrate()).isInstanceOf(FlywayException.class)
+                .hasMessageContaining("Standard domain conflict: 내용T");
         try (Connection c = openConnection(); Statement s = c.createStatement()) {
             assertThat(text(s, "SELECT data_type FROM information_schema.columns WHERE table_schema='public' "
                     + "AND table_name='tb_bbs_item' AND column_name='pst_cn'")).isEqualTo("character varying");
@@ -54,10 +56,10 @@ class BoardContentTextMigrationIntegrationTest extends SharedPostgresMigrationTe
         try (Connection blocker = openConnection(); Statement s = blocker.createStatement()) {
             blocker.setAutoCommit(false);
             s.execute("LOCK TABLE tb_bbs_item IN ROW EXCLUSIVE MODE");
-            long start = System.nanoTime();
-            assertThatThrownBy(() -> flyway(WIDEN).migrate()).isInstanceOf(FlywayException.class);
-            assertThat(Duration.ofNanos(System.nanoTime() - start)).as("NOWAIT 이라 쓰기 뒤에 줄을 서지 않는다")
-                    .isLessThan(Duration.ofSeconds(10));
+            Throwable failure = catchThrowable(() -> flyway(WIDEN).migrate());
+            assertThat(failure).isInstanceOf(FlywayException.class);
+            assertThat(lockFailureRoutine(failure)).as("NOWAIT 로 바로 실패한다 — lock_timeout 을 기다린 끝의 실패가 아니다")
+                    .isNotEqualTo("ProcessInterrupts");
             blocker.rollback();
         }
 
@@ -81,6 +83,20 @@ class BoardContentTextMigrationIntegrationTest extends SharedPostgresMigrationTe
             assertThat(number(s, "SELECT count(*) FROM tb_bbs_item WHERE pst_cn LIKE '%가가가%'"))
                     .as("본문 검색이 계속 돈다").isPositive();
         }
+    }
+
+    /**
+     * 잠금 실패가 난 서버 함수. NOWAIT 실패와 lock_timeout 대기 끝의 실패는 SQLSTATE(55P03)가 같고 문구는 서버 언어를 따르므로,
+     * 뒤의 것이 나는 자리(ProcessInterrupts)로 가른다.
+     */
+    private static String lockFailureRoutine(Throwable failure) {
+        for (Throwable t = failure; t != null; t = t.getCause()) {
+            if (t instanceof PSQLException psql && psql.getServerErrorMessage() != null) {
+                assertThat(psql.getSQLState()).isEqualTo("55P03");
+                return psql.getServerErrorMessage().getRoutine();
+            }
+        }
+        throw new AssertionError("PostgreSQL 잠금 오류가 원인에 없습니다", failure);
     }
 
     private static long number(Statement s, String sql) throws SQLException {

@@ -49054,9 +49054,7 @@
               "string",
               "null"
             ],
-            "description": "내용",
-            "maxLength": 20000,
-            "minLength": 0
+            "description": "내용"
           },
           "upPstSn": {
             "type": [

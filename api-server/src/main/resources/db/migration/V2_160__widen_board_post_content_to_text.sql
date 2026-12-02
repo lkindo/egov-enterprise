@@ -12,24 +12,24 @@
 --   그래도 ACCESS EXCLUSIVE 를 잠깐 잡으므로 NOWAIT 로 선점해 다른 쓰기 뒤에 대기 줄을 만들지 않는다. 기존 값은 그대로 남는다.
 SET LOCAL lock_timeout = '3s';
 SET LOCAL statement_timeout = '30s';
-LOCK TABLE tb_bbs_item IN ACCESS EXCLUSIVE MODE NOWAIT;
+LOCK TABLE public.tb_bbs_item IN ACCESS EXCLUSIVE MODE NOWAIT;
 
-INSERT INTO meta_standard_domains (domain_group, domain_name, data_type, data_length)
+INSERT INTO public.meta_standard_domains (domain_group, domain_name, data_type, data_length)
 VALUES ('내용', '내용T', 'TEXT', 0)
 ON CONFLICT (domain_name) DO NOTHING;
 
-UPDATE meta_standard_terms
+UPDATE public.meta_standard_terms
    SET domain_name = '내용T'
  WHERE eng_abbr = 'PST_CN'
    AND domain_name = '내용V4000';
 
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM meta_standard_domains d
-        WHERE d.domain_name = '내용T' AND upper(d.data_type) = 'TEXT' AND d.data_length = 0) <> 1 THEN
+    IF (SELECT count(*) FROM public.meta_standard_domains d
+        WHERE d.domain_name = '내용T' AND d.domain_group = '내용' AND upper(d.data_type) = 'TEXT' AND d.data_length = 0) <> 1 THEN
         RAISE EXCEPTION 'Standard domain conflict: 내용T';
     END IF;
-    IF (SELECT count(*) FROM meta_standard_terms t
+    IF (SELECT count(*) FROM public.meta_standard_terms t
         WHERE t.eng_abbr = 'PST_CN' AND t.domain_name = '내용T' AND t.deprecated_yn = 'N') <> 1 THEN
         RAISE EXCEPTION 'Standard term PST_CN is not mapped to 내용T';
     END IF;
@@ -40,4 +40,4 @@ BEGIN
     END IF;
 END $$;
 
-ALTER TABLE tb_bbs_item ALTER COLUMN pst_cn TYPE text; -- linter:ignore ZDM-2026-0047 tb_bbs_item.pst_cn 본문 text 확장: 기존 값 보존·바이너리 호환(힙·인덱스 재작성 없음); NOWAIT 선점 및 표준 메타 검사
+ALTER TABLE public.tb_bbs_item ALTER COLUMN pst_cn TYPE text; -- linter:ignore ZDM-2026-0047 tb_bbs_item.pst_cn 본문 text 확장: 기존 값 보존·바이너리 호환(힙·인덱스 재작성 없음); NOWAIT 선점 및 표준 메타 검사
