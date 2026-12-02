@@ -39,6 +39,8 @@ public class MailService {
     /** 현재 배포의 발송 구현. 발송 가능 상태를 알리는 데만 쓴다 — 발송은 {@link MailAsyncProcessor} 가 한다. */
     private final EmailSender emailSender;
     private final nuri.foundation.core.persistence.VendorSqlDialect vendorSql;
+    /** 이력을 지울 때 그 행만 가리키던 옛 첨부를 거둔다(메일은 새 첨부를 받지 않는다 — {@link #assertNoAttachment}). */
+    private final nuri.business.service.file.AttachmentAssignmentPolicy attachmentAssignmentPolicy;
     /** 사용자별 메일 발송 한도 제한기(GAP-MAIL-001 ②). Spring 컨텍스트에서는 설정 빈이 주입된다. */
     private MailUserRateLimiter mailUserRateLimiter =
             new MailUserRateLimiter(MailUserRateLimiter.DEFAULT_DISPATCHES_PER_HOUR);
@@ -564,6 +566,17 @@ public class MailService {
         SentMail sentMail = sentMailRepository.findById(Objects.requireNonNull(emlDsptchSn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(sentMail.getFrstRgtrId(), "MAIL_DELETE_ALL"); // [IDOR] 발신자/관리자만 삭제
+        Long atchFileSn = sentMail.getAtchFileSn();
+        if (atchFileSn != null) {
+            // 다른 첨부 해제 경로와 같은 순서로 첨부 묶음을 먼저 잠근다.
+            attachmentAssignmentPolicy.lockForRelease(atchFileSn);
+        }
         sentMailRepository.delete(Objects.requireNonNull(sentMail));
+        if (atchFileSn != null) {
+            // 이 행이 첨부를 발신자만 열게 하는 개인 참조(SENT_MAIL)다. 남겨 두면 참조를 잃은 첨부를 전체 파일 열람 관리자가
+            //   열 수 있으므로, 다른 참조가 남지 않았으면 첨부도 거둔다(실물은 커밋 뒤 내구 작업).
+            sentMailRepository.flush();
+            attachmentAssignmentPolicy.releaseIfUnreferenced(atchFileSn);
+        }
     }
 }

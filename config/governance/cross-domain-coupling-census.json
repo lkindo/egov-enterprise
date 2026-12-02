@@ -282,6 +282,15 @@
     {
       "file": "mail/MailService.java",
       "owner": "mail",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.AttachmentAssignmentPolicy"
+      ]
+    },
+    {
+      "file": "mail/MailService.java",
+      "owner": "mail",
       "target": "user",
       "module": "business-core",
       "types": [

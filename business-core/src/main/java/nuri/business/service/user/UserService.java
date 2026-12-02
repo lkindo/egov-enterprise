@@ -682,7 +682,7 @@ public class UserService extends BaseAbstractService {
         public void updateUsersStatus(@NonNull List<String> userIds, @NonNull String status) {
                 nuri.business.security.util.SecurityUtil.assertPermission("USER_STATUS");
                 authorizationAdministration.lockAndAuthorize("USER_STATUS");
-                long managerCount = authorizationAdministration.managerCount();
+                nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts managerCount = authorizationAdministration.managerCounts();
                 List<User> users = findAllByLoginIdOrThrow(userIds);
                 users.forEach(user -> authorizationAdministration.authorizeProtectedAccountChange(user.getEsntlId()));
                 refreshAllForUpdate(users);

@@ -244,12 +244,7 @@ public class InformalSanctionService {
         sanction.replaceAttachment(atchFileSn);
     }
 
-    @Transactional
-    public void deleteInformalSanction(Long id) {
-        deleteInformalSanction(id, null);
-    }
-
-    /** legacy null version은 유지하며 새 UI는 읽은 version을 전달한다. */
+    /** 회수한다. 상세에서 읽은 버전이 지금 문서와 같아야 한다 — 버전 없이 회수하는 경로는 두지 않는다. */
     @Transactional
     public void deleteInformalSanction(Long id, Integer expectedVersion) {
         InformalSanction sanction = lock(id);
@@ -410,12 +405,6 @@ public class InformalSanctionService {
         } else {
             sanction.selectRepresentativeApprover(representative);
         }
-    }
-
-    /** Legacy callers share the same participant and stage checks as versioned decisions. */
-    @Transactional
-    public void confirmInformalSanction(Long id, String aprvYn, String opinion) {
-        confirmInformalSanction(id, aprvYn, opinion, null);
     }
 
     /**

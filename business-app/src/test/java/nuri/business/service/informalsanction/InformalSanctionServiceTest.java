@@ -217,13 +217,14 @@ class InformalSanctionServiceTest {
     void resubmitRejectsSelfApprovalWithoutMutation() {
         InformalSanction entity = InformalSanction.builder().ifmlAtrzSn(1L)
                 .aplcntId("owner").taskSeCd("C1").reqYmd("20260908").aprvrId("boss").aprvYn("R").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
         given(commonCodeService.getCodesByGroup("COM075"))
                 .willReturn(List.of(new nuri.business.service.code.dto.CommonCodeDto("COM075", "C1", "일반", null, "Y")));
         InformalSanctionDto dto = InformalSanctionDto.builder().ifmlAtrzSn(1L)
                 .taskSeCd("C1").reqYmd("20260909").aprvrId("owner").build();
 
-        assertThatThrownBy(() -> informalSanctionService.resubmitInformalSanction(1L, dto, null, List.of(
+        assertThatThrownBy(() -> informalSanctionService.resubmitInformalSanction(1L, dto, 0, List.of(
                 new nuri.business.service.informalsanction.dto.ApprovalStageRequest(
                         nuri.business.domain.informalsanction.ApprovalStageKind.APPROVAL, List.of("owner")))))
                 .isInstanceOf(BusinessException.class).hasMessageContaining("본인에게 결재를 요청할 수 없습니다");
@@ -255,6 +256,7 @@ class InformalSanctionServiceTest {
     void resubmitRejectsUnknownTaskTypeWithoutMutation(String taskType) {
         InformalSanction entity = InformalSanction.builder().ifmlAtrzSn(1L)
                 .aplcntId("owner").taskSeCd("C1").reqYmd("20260908").aprvrId("boss").aprvYn("R").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
         if (taskType != null) {
             given(commonCodeService.getCodesByGroup("COM075"))
@@ -263,7 +265,7 @@ class InformalSanctionServiceTest {
         InformalSanctionDto dto = InformalSanctionDto.builder().ifmlAtrzSn(1L)
                 .taskSeCd(taskType).reqYmd("20260909").aprvrId("new-boss").build();
 
-        assertThatThrownBy(() -> informalSanctionService.resubmitInformalSanction(1L, dto, null, List.of(
+        assertThatThrownBy(() -> informalSanctionService.resubmitInformalSanction(1L, dto, 0, List.of(
                 new nuri.business.service.informalsanction.dto.ApprovalStageRequest(
                         nuri.business.domain.informalsanction.ApprovalStageKind.APPROVAL, List.of("new-boss")))))
                 .isInstanceOf(BusinessException.class).extracting("errorCode")
@@ -285,6 +287,7 @@ class InformalSanctionServiceTest {
                 .aprvrId(sanctionerId)
                 .aprvYn(SanctionStatus.REQUESTED.getCode())
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(sanction, "version", 0);
         given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(sanction));
         given(detailRepository.findRevision(1L, java.math.BigDecimal.ONE)).willReturn(List.of(
                 nuri.business.domain.informalsanction.InformalSanctionDetail.create(
@@ -297,7 +300,7 @@ class InformalSanctionServiceTest {
         securityUtilMock.when(SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of(sanctionerId));
 
         // When
-        informalSanctionService.confirmInformalSanction(1L, SanctionStatus.APPROVED.getCode(), "Reason");
+        informalSanctionService.confirmInformalSanction(1L, SanctionStatus.APPROVED.getCode(), "Reason", 0);
 
         // Then
         assertThat(sanction.getAprvYn()).isEqualTo(SanctionStatus.APPROVED.getCode());
@@ -309,6 +312,7 @@ class InformalSanctionServiceTest {
     void withdraw_notifiesActiveApproversOnly() {
         InformalSanction sanction = InformalSanction.builder().ifmlAtrzSn(1L).aplcntId("user1").aprvrId("boss1")
                 .aprvYn(SanctionStatus.REQUESTED.getCode()).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(sanction, "version", 0);
         given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(sanction));
         given(detailRepository.findRevision(1L, java.math.BigDecimal.ONE)).willReturn(List.of(
                 nuri.business.domain.informalsanction.InformalSanctionDetail.create(
@@ -323,7 +327,7 @@ class InformalSanctionServiceTest {
                 1L, java.math.BigDecimal.ONE))).willReturn(Optional.of(
                 nuri.business.domain.informalsanction.InformalSanctionHistory.create(sanction)));
 
-        informalSanctionService.deleteInformalSanction(1L);
+        informalSanctionService.deleteInformalSanction(1L, 0);
 
         var events = org.mockito.ArgumentCaptor.forClass(Object.class);
         verify(eventPublisher, times(1)).publishEvent(events.capture());
@@ -342,6 +346,7 @@ class InformalSanctionServiceTest {
     void withdraw_skipsDeletedActiveApprover() {
         InformalSanction sanction = InformalSanction.builder().ifmlAtrzSn(1L).aplcntId("user1").aprvrId("gone")
                 .aprvYn(SanctionStatus.REQUESTED.getCode()).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(sanction, "version", 0);
         given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(sanction));
         given(detailRepository.findRevision(1L, java.math.BigDecimal.ONE)).willReturn(List.of(
                 nuri.business.domain.informalsanction.InformalSanctionDetail.create(
@@ -355,7 +360,7 @@ class InformalSanctionServiceTest {
                 .filter(user -> !"gone".equals(user)).distinct().sorted().toList())
                 .when(approvalRecipients).existing(org.mockito.ArgumentMatchers.any());
 
-        informalSanctionService.deleteInformalSanction(1L);
+        informalSanctionService.deleteInformalSanction(1L, 0);
 
         assertThat(sanction.getAprvYn()).isEqualTo(SanctionStatus.WITHDRAWN.getCode());
         verify(eventPublisher, never()).publishEvent(any(Object.class));

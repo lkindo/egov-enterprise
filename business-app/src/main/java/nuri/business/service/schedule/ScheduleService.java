@@ -136,13 +136,6 @@ public class ScheduleService {
                 .collect(Collectors.toList());
     }
 
-    public List<ScheduleDto> getScheduleListByDateRange(String schdlSeCd, String ownerId, String startDate, String endDate) {
-        String[] bounds = normalizeBoundedRange(startDate, endDate);
-        return scheduleRepository.findSchedulesByDateRange(schdlSeCd, ownerId, bounds[0], bounds[1]).stream()
-                .map(this::convertToDto)
-                .collect(Collectors.toList());
-    }
-
     private static String[] normalizeBoundedRange(String startDate, String endDate) {
         String from = Ymd.compact(startDate), to = Ymd.compact(endDate);
         if (from == null || from.isEmpty() || to == null || to.isEmpty()) {

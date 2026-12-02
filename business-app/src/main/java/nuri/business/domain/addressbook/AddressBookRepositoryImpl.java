@@ -65,8 +65,10 @@ public class AddressBookRepositoryImpl implements AddressBookRepositoryCustom {
         if (normalizedSearchWrd.length() < 2) {
             return Page.empty(requestedPageable);
         }
+        // Login IDs are not returned, so a partial match would let a caller probe them two letters at a time.
+        // Only a name matches partially; a login ID must be typed whole.
         BooleanExpression searchPredicate = user.userNm.contains(normalizedSearchWrd)
-                .or(user.userId.contains(normalizedSearchWrd))
+                .or(user.userId.eq(normalizedSearchWrd))
                 .and(user.userSttsCd.eq("P"));
 
         // [2026-10-18] 연락처(이메일·휴대전화)를 싣던 구 검색 분기를 걷었다 — 이 조회는 연락처를 읽지 않는다.
