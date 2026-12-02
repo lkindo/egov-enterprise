@@ -455,7 +455,11 @@ public class SurveyService {
     // 설문 항목
     public List<SurveyArticleDto> getItemList(Long srvyQstnSn) {
         Long id = Objects.requireNonNull(srvyQstnSn);
-        Integer srvyVersion = surveyVersionBeforeContent(infoRepository.findSurveyIdByQuestionId(id));
+        java.util.Optional<Long> srvySn = infoRepository.findSurveyIdByQuestionId(id);
+        if (srvySn.isEmpty()) {
+            return List.of(); // 없는 문항의 선택 항목은 빈 목록이다 — 버전을 실을 행이 없다.
+        }
+        Integer srvyVersion = surveyVersionBeforeContent(srvySn);
         return iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(id).stream()
                 .sorted(ARTICLE_ORDER)
                 .map(item -> {

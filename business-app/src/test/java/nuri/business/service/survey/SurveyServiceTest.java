@@ -604,10 +604,12 @@ class SurveyServiceTest {
     @Test
     @DisplayName("설문 문항 상세 조회 - 자원 없음 예외")
     void getQuestion_NotFound_ShouldThrowBusinessException() {
+        givenSurveyOfQuestionAtVersion(301L, 5);
         given(qesitmRepository.findById(301L)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> surveyService.getQuestion(301L))
-                .isInstanceOf(BusinessException.class);
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
     }
 
     @Test
@@ -936,6 +938,12 @@ class SurveyServiceTest {
         var order = org.mockito.Mockito.inOrder(infoRepository, iemRepository);
         order.verify(infoRepository).findById(201L);
         order.verify(iemRepository).findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L);
+    }
+
+    @Test
+    @DisplayName("설문 항목 목록 조회 - 없는 문항은 빈 목록")
+    void getItemList_unknownQuestionReturnsEmptyList() {
+        assertThat(surveyService.getItemList(999L)).isEmpty();
     }
 
     @Test
