@@ -33,6 +33,7 @@ vi.mock('@/services/foundation/system/SurveyAdminService', () => ({
     getSurveyList: vi.fn(),
     getTemplateList: vi.fn(),
     getQuestions: vi.fn(),
+    getSurvey: vi.fn(),
     createSurvey: vi.fn(),
     deleteSurvey: vi.fn(),
     createQuestion: vi.fn(),
@@ -47,6 +48,8 @@ vi.mock('@/services/foundation/system/SurveyAdminService', () => ({
 }));
 
 const mocked = vi.mocked(surveyAdminService);
+// 문항이 빈 설문은 설문을 먼저 읽고 문항을 다시 읽는다(loadSurveyQuestions) — 기본은 설문지 목록 행과 같은 버전이다.
+beforeEach(() => { mocked.getSurvey.mockImplementation(async (srvySn: number) => ({ ...SURVEYS.list[0]!, srvySn }) as never); });
 
 function renderPanel(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
@@ -148,6 +151,7 @@ describe('SurveyQuestionsPanel', () => {
     renderPanel();
     await screen.findByRole('option', { name: '만족도 조사 (작성 중)' });
     await user.selectOptions(screen.getByLabelText('설문 선택'), '201');
+    await screen.findByText('등록된 문항이 없습니다.');
 
     await user.click(screen.getByRole('button', { name: '응답자에게 공개' }));
 
@@ -168,6 +172,7 @@ describe('SurveyQuestionsPanel', () => {
     renderPanel();
     await screen.findByRole('option', { name: '만족도 조사 (작성 중)' });
     fireEvent.change(screen.getByLabelText('설문 선택'), { target: { value: '201' } });
+    await screen.findByText('등록된 문항이 없습니다.');
     fireEvent.click(screen.getByRole('button', { name: '응답자에게 공개' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: '응답자에게 공개' })).toBeDisabled());
@@ -1346,6 +1351,7 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     mocked.getTemplateList.mockResolvedValue(TEMPLATES as never);
     mocked.getSurveyList.mockResolvedValue(surveysAt(3) as never);
     mocked.getQuestions.mockResolvedValue([QUESTION_WITH_ITEM] as never);
+    mocked.getSurvey.mockImplementation(async (srvySn: number) => ({ ...SURVEYS.list[0]!, srvySn, version: 3 }) as never);
     for (const write of [mocked.createQuestion, mocked.updateQuestion, mocked.deleteQuestion,
       mocked.createItem, mocked.updateItem, mocked.deleteItem]) {
       write.mockResolvedValue(CHILD_RESULT);
@@ -1409,6 +1415,7 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     mocked.getQuestions.mockResolvedValue(questionsAt(4) as never);
     await user.click(screen.getByRole('button', { name: '예 항목 삭제' }));
     await waitFor(() => expect(mocked.deleteItem).toHaveBeenCalledWith(401, 3));
+    await waitFor(() => expect(screen.getByRole('button', { name: '예 항목 삭제' })).toBeEnabled());
     const input = await screen.findByLabelText('문항 내용');
     await user.clear(input);
     await user.type(input, '고친 문항');
@@ -1536,5 +1543,94 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     expect(await screen.findByText('다른 사용자가 먼저 수정했습니다. 저장하지 않았으니 최신 내용을 다시 불러온 뒤 고쳐 주세요.')).toBeVisible();
     await waitFor(() => expect(mocked.getQuestions.mock.calls.length).toBeGreaterThan(questionsBefore));
     await waitFor(() => expect(mocked.getSurveyList.mock.calls.length).toBeGreaterThan(surveysBefore));
+  });
+
+  /*
+    선택지를 더하면 서버가 순번이 빈 옛 선택지를 1부터 다시 매긴다. 더하기 응답을 받자마자 연 편집의 버전을 옮기면, 다시 읽기가 끝나기
+    전에 저장한 편집이 화면에 남은 옛 순번을 새 버전에 실어 서버가 매긴 순번을 덮는다.
+  */
+  it('이 화면의 쓰기가 올린 버전은 다시 읽기가 끝난 뒤에야 연 편집으로 옮긴다', async () => {
+    mocked.createItem.mockResolvedValueOnce({ id: 402, srvyVersion: 4 });
+    let releaseRefetch!: () => void;
+    mocked.getQuestions.mockResolvedValueOnce(questionsAt(3) as never)
+      .mockReturnValueOnce(new Promise((resolve) => { releaseRefetch = () => resolve(questionsAt(4) as never); }))
+      .mockResolvedValue(questionsAt(4) as never);
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+
+    await user.click(await screen.findByRole('button', { name: '예 항목 수정' }));
+    await user.click(screen.getByRole('button', { name: /항목 추가/ }));
+    await user.type(screen.getByLabelText('새 항목 내용'), '아니오');
+    await user.click(screen.getByRole('button', { name: '추가' }));
+    await waitFor(() => expect(mocked.createItem).toHaveBeenCalledWith(301, expect.objectContaining({ artclCn: '아니오' }), 3));
+    await waitFor(() => expect(mocked.getQuestions).toHaveBeenCalledTimes(2));
+
+    const input = screen.getByLabelText('선택 항목 내용');
+    await user.clear(input);
+    await user.type(input, '고친 항목');
+    await user.click(screen.getByRole('button', { name: /저장/ }));
+    await waitFor(() => expect(mocked.updateItem).toHaveBeenCalledTimes(1));
+    // 다시 읽기 전의 행으로 저장하면 연 때의 버전(3)을 실어 서버가 409 로 막는다.
+    expect(mocked.updateItem.mock.calls[0]![2]).toBe(3);
+    await act(async () => { releaseRefetch(); });
+  });
+
+  /*
+    설문지 목록만 다시 읽혀 그 버전이 앞서면, 공개 요청이 그 버전을 실어 성공한다 — 화면의 문항은 그 전 내용이라 관리자가 확인하지 않은
+    문항이 응답자에게 공개된다.
+  */
+  it('공개는 화면 문항의 버전과 설문지 행의 버전이 다르면 보내지 않고 두 목록을 다시 읽은 뒤 다시 확인받는다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const draft = (version: number) => ({ ...SURVEYS, list: [{ ...SURVEYS.list[0]!, rlsYn: 'N', version }] });
+    mocked.getSurveyList.mockResolvedValue(draft(3) as never);
+    mocked.updateSurvey.mockResolvedValue(undefined as never);
+    const user = userEvent.setup();
+    renderPanel(queryClient);
+    await screen.findByRole('option', { name: '만족도 조사 (작성 중)' });
+    await user.selectOptions(screen.getByLabelText('설문 선택'), '201');
+    await screen.findByRole('button', { name: '예 항목 삭제' });
+
+    // 다른 관리자가 문항을 고쳐 버전이 4 가 됐고, 이 화면은 설문지 목록만 다시 읽었다.
+    mocked.getSurveyList.mockResolvedValue(draft(4) as never);
+    mocked.getQuestions.mockResolvedValue(questionsAt(4) as never);
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }); });
+    const questionsBefore = mocked.getQuestions.mock.calls.length;
+
+    await user.click(screen.getByRole('button', { name: '응답자에게 공개' }));
+    expect(await screen.findByText('설문 내용이 바뀌었을 수 있어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 공개해 주세요.')).toBeVisible();
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(mocked.updateSurvey).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocked.getQuestions.mock.calls.length).toBeGreaterThan(questionsBefore));
+
+    // 다시 읽은 문항이 같은 버전을 실으면 확인을 받고 그 버전으로 공개한다.
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    await user.click(screen.getByRole('button', { name: '응답자에게 공개' }));
+    await waitFor(() => expect(mocked.updateSurvey).toHaveBeenCalledTimes(1));
+    expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({ title: '설문지 공개' }));
+    expect(mocked.updateSurvey.mock.calls[0]![1]).toMatchObject({ rlsYn: 'Y', version: 4 });
+  });
+
+  /*
+    문항이 없으면 버전을 실을 행이 없다. 설문지 목록의 버전을 쓰면 그 목록만 다시 읽힌 사이 다른 관리자가 더한 첫 문항을 모른 채 같은
+    문항을 또 더한다 — 설문을 먼저 읽고 문항을 다시 읽어 그 버전을 쓴다.
+  */
+  it('문항이 없는 설문은 설문을 먼저 읽고 문항을 다시 읽어, 문항 추가에 그 조회의 버전을 싣는다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocked.getQuestions.mockResolvedValue([] as never);
+    const user = userEvent.setup();
+    renderPanel(queryClient);
+    await selectSurvey(user);
+    await screen.findByText('등록된 문항이 없습니다.');
+    expect(mocked.getQuestions.mock.invocationCallOrder[0]!).toBeLessThan(mocked.getSurvey.mock.invocationCallOrder[0]!);
+    expect(mocked.getSurvey.mock.invocationCallOrder[0]!).toBeLessThan(mocked.getQuestions.mock.invocationCallOrder[1]!);
+
+    // 다른 관리자가 첫 문항을 더해 버전이 4 가 됐고, 이 화면은 설문지 목록만 다시 읽었다.
+    mocked.getSurveyList.mockResolvedValue(surveysAt(4) as never);
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }); });
+
+    await user.type(screen.getByLabelText('새 문항 내용'), '첫 문항');
+    await user.click(screen.getByRole('button', { name: /문항 추가/ }));
+    await waitFor(() => expect(mocked.createQuestion).toHaveBeenCalledWith(201, expect.objectContaining({ qstnCn: '첫 문항' }), 3));
   });
 });

@@ -310,6 +310,7 @@ public class SurveyService {
     public SurveyChildWriteResult insertQuestion(SurveyQuestionDto dto) {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
         SurveyInfo survey = lockSurvey(dto.getSrvySn());
+        assertSurveyVersion(survey, dto.getSrvyVersion());
         assertNoResponses(survey.getSrvySn());
         // [2026-09-26 DIP B4 P6] 순번은 서버가 매긴다 — 화면이 '문항 수 + 1' 을 보내, 중간 문항을 지운 뒤 추가하면 마지막
         //   문항과 순번이 겹쳤다. 이 설문의 가장 큰 순번 다음을 쓴다.
@@ -327,7 +328,7 @@ public class SurveyService {
                 .maxChcCnt(dto.getMaxChcCnt())
                 .srvyTmpltSn(survey.getSrvyTmpltSn())
                 .build());
-        Integer srvyVersion = touchSurvey(survey, dto.getSrvyVersion());
+        Integer srvyVersion = bumpSurvey(survey);
         qesitmRepository.save(question);
         ensureFreeTextArticle(question);
         return new SurveyChildWriteResult(question.getSrvyQstnSn(), srvyVersion);
@@ -359,6 +360,7 @@ public class SurveyService {
         if (dto.getSrvySn() == null || !dto.getSrvySn().equals(entity.getSrvySn())) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
+        assertSurveyVersion(locked.survey(), dto.getSrvyVersion());
         // [2026-09-26 DIP B4 P6] 응답이 모인 뒤 문구·유형·선택 수를 바꾸면 이미 받은 응답이 다른 질문에 대한 답이 된다.
         //   순번(배치)만 바꾸는 것은 허용한다.
         boolean meaningChanged = !Objects.equals(entity.getQstnCn(), dto.getQstnCn())
@@ -376,7 +378,7 @@ public class SurveyService {
             maxChcCnt = 1;
         }
         Long qstnSn = resolveQuestionOrder(entity, dto.getQstnSn());
-        Integer srvyVersion = touchSurvey(locked.survey(), dto.getSrvyVersion());
+        Integer srvyVersion = bumpSurvey(locked.survey());
         entity.update(qstnSn, dto.getQstnTypeCd(), dto.getQstnCn(), maxChcCnt);
         // 유형을 주관식으로 바꾸면 답변 칸이 있어야 한다 — 유형 변경은 응답이 없을 때만 지나온다(위 meaningChanged).
         ensureFreeTextArticle(entity);
@@ -426,8 +428,9 @@ public class SurveyService {
         SurveyQuestion question = qesitmRepository.findById(srvyQstnSn)
                 .filter(candidate -> srvySn.equals(candidate.getSrvySn()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        assertSurveyVersion(survey, srvyVersion);
         assertNoResponses(rsltRepository.countBySrvyQstnSn(question.getSrvyQstnSn()), "문항");
-        Integer newVersion = touchSurvey(survey, srvyVersion);
+        Integer newVersion = bumpSurvey(survey);
         // [V2_13 결속] 문항 삭제 시 응답·항목 선정리 (기존 fk_tb_srvy_artcl_tb_srvy_qstn 기왕 부채 해소)
         rsltRepository.deleteBySrvyQstnSn(question.getSrvyQstnSn());
         iemRepository.deleteBySrvyQstnSn(question.getSrvyQstnSn());
@@ -448,6 +451,7 @@ public class SurveyService {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_CREATE_ALL");
         Locked<SurveyQuestion> locked = questionAfterSurveyLock(dto.getSrvyQstnSn());
         SurveyQuestion question = locked.child();
+        assertSurveyVersion(locked.survey(), dto.getSrvyVersion());
         assertNoResponses(question.getSrvySn());
         List<SurveyArticle> existing = iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(question.getSrvyQstnSn())
                 .stream().sorted(ARTICLE_ORDER).toList();
@@ -456,7 +460,7 @@ public class SurveyService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "주관식 문항에는 답변 칸이 하나만 있습니다. 선택지가 필요하면 객관식 문항으로 만들어 주세요.");
         }
-        Integer srvyVersion = touchSurvey(locked.survey(), dto.getSrvyVersion());
+        Integer srvyVersion = bumpSurvey(locked.survey());
         SurveyArticle item = Objects.requireNonNull(SurveyArticle.builder()
                 .srvyQstnSn(question.getSrvyQstnSn())
                 .srvySn(question.getSrvySn())
@@ -474,13 +478,14 @@ public class SurveyService {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_UPDATE_ALL");
         Locked<SurveyArticle> locked = itemAfterSurveyLock(dto.getSrvyArtclSn());
         SurveyArticle entity = locked.child();
+        assertSurveyVersion(locked.survey(), dto.getSrvyVersion());
         // 응답이 모인 문항의 선택지 문구나 기타 자유응답 허용 여부를 바꾸면 이미 모인 답의 뜻이 달라진다.
         if (!Objects.equals(entity.getArtclCn(), dto.getArtclCn())
                 || (dto.getEtcAnsYn() != null && !Objects.equals(entity.getEtcAnsYn(), dto.getEtcAnsYn()))) {
             assertNotAnswered(rsltRepository.countBySrvyQstnSn(entity.getSrvyQstnSn()), "문항");
         }
         // [2026-11-19] 비어 온 순번·기타 여부는 지우지 않는다 — 화면은 null 을 떨어뜨려 보내므로(omit-nulls) 빠진 값은 '그대로' 다.
-        Integer srvyVersion = touchSurvey(locked.survey(), dto.getSrvyVersion());
+        Integer srvyVersion = bumpSurvey(locked.survey());
         entity.update(dto.getArtclSn() != null ? dto.getArtclSn() : entity.getArtclSn(), dto.getArtclCn(),
                 dto.getEtcAnsYn() != null ? dto.getEtcAnsYn() : entity.getEtcAnsYn());
         return new SurveyChildWriteResult(entity.getSrvyArtclSn(), srvyVersion);
@@ -508,13 +513,14 @@ public class SurveyService {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
         Locked<SurveyArticle> locked = itemAfterSurveyLock(srvyArtclSn);
         SurveyArticle item = locked.child();
+        assertSurveyVersion(locked.survey(), srvyVersion);
         assertNoResponses(rsltRepository.countBySrvyArtclSn(item.getSrvyArtclSn()), "선택 항목");
         boolean freeText = qesitmRepository.findById(item.getSrvyQstnSn()).map(SurveyQuestion::isFreeText).orElse(false);
         if (freeText && iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(item.getSrvyQstnSn()).size() <= 1) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "주관식 문항의 답변 칸은 지울 수 없습니다. 문항이 필요 없으면 문항을 삭제해 주세요.");
         }
-        Integer newVersion = touchSurvey(locked.survey(), srvyVersion);
+        Integer newVersion = bumpSurvey(locked.survey());
         // [V2_13 결속] 항목 삭제 시 해당 항목 응답 선정리 (기존 fk_tb_srvy_rslt_tb_srvy_artcl 기왕 부채 해소)
         rsltRepository.deleteBySrvyArtclSn(srvyArtclSn);
         iemRepository.deleteById(srvyArtclSn);
@@ -528,12 +534,17 @@ public class SurveyService {
     }
 
     /**
-     * 하위 항목(문항·선택 항목)을 쓰기 직전에 부른다. 화면이 읽은 설문 버전을 잠근 설문의 버전과 대조하고(없으면 400, 다르면 409)
-     * 설문 버전을 올린 뒤 그 값을 돌려준다. 하위 항목에는 버전이 없어 설문 머리를 대조 단위로 쓴다 — 같은 설문을 두 사람이 고칠 때
-     * 낡은 화면의 저장이 앞선 저장을 조용히 덮지 않는다. 검증을 지난 뒤 부르므로 거부되는 요청은 버전을 올리지 않는다.
+     * 하위 항목(문항·선택 항목) 쓰기에서 설문을 잠그고 대상의 소속을 확인한 직후, 업무 검증보다 먼저 부른다. 화면이 읽은 설문 버전을
+     * 잠근 설문의 버전과 대조한다(없으면 400, 다르면 409). 하위 항목에는 버전이 없어 설문 머리를 대조 단위로 쓴다 — 같은 설문을 두
+     * 사람이 고칠 때 낡은 화면의 저장이 앞선 저장을 조용히 덮지 않는다. 업무 검증보다 앞서야 낡은 화면의 요청이 업무 규칙의 400
+     * 대신 409 를 받아 화면이 다시 읽는다(예: 다른 관리자가 먼저 만든 답변 칸).
      */
-    private Integer touchSurvey(SurveyInfo survey, Integer expectedVersion) {
+    private static void assertSurveyVersion(SurveyInfo survey, Integer expectedVersion) {
         nuri.foundation.core.util.EntityVersions.assertCurrent(expectedVersion, survey.getVersion());
+    }
+
+    /** 검증을 모두 지나 쓰기 직전에 설문 버전을 올리고 그 값을 돌려준다 — 거부되는 요청은 버전을 올리지 않는다. */
+    private Integer bumpSurvey(SurveyInfo survey) {
         entityManager.lock(survey, jakarta.persistence.LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         return survey.getVersion();
     }

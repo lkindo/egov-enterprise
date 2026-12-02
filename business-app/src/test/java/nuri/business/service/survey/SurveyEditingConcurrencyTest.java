@@ -44,6 +44,13 @@ class SurveyEditingConcurrencyTest {
     @Mock private SurveyRespondentRepository rspdntRepository;
     @InjectMocks private SurveyService service;
 
+    /** 하위 쓰기는 설문 버전을 대조한다 — 앞선 것이 제출뿐이면 버전은 그대로라(제출은 버전을 올리지 않는다) 화면이 읽은 0 이 맞다. */
+    private static SurveyInfo surveyAtVersionZero() {
+        SurveyInfo survey = SurveyInfo.builder().srvySn(201L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(survey, "version", 0);
+        return survey;
+    }
+
     @Test
     void questionEditorChecksResponsesCommittedWhileItWasWaitingForSurveyLock() {
         SurveyQuestion question = SurveyQuestion.builder().srvyQstnSn(301L).srvySn(201L)
@@ -55,11 +62,11 @@ class SurveyEditingConcurrencyTest {
         given(infoRepository.findByIdForSubmission(201L)).willAnswer(invocation -> {
             // 선행 제출이 응답을 커밋한 뒤 잠금이 넘어온다.
             responses.set(2L);
-            return Optional.of(SurveyInfo.builder().srvySn(201L).build());
+            return Optional.of(surveyAtVersionZero());
         });
 
         assertThatThrownBy(() -> service.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(301L).srvySn(201L)
-                .qstnSn(1L).qstnCn("바꾼 문항").maxChcCnt(1).build()))
+                .qstnSn(1L).qstnCn("바꾼 문항").maxChcCnt(1).srvyVersion(0).build()))
                 .isInstanceOfSatisfying(BusinessException.class, exception ->
                         assertThat(exception.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE));
         assertThat(question.getQstnCn()).isEqualTo("원래 문항");
@@ -79,11 +86,11 @@ class SurveyEditingConcurrencyTest {
         given(infoRepository.findByIdForSubmission(201L)).willAnswer(invocation -> {
             currentItem.set(committed);
             responses.set(2L);
-            return Optional.of(SurveyInfo.builder().srvySn(201L).build());
+            return Optional.of(surveyAtVersionZero());
         });
 
         assertThatThrownBy(() -> service.updateItem(SurveyArticleDto.builder().srvyArtclSn(401L)
-                .artclSn(2L).artclCn("이전 선택").etcAnsYn("N").build()))
+                .artclSn(2L).artclCn("이전 선택").etcAnsYn("N").srvyVersion(0).build()))
                 .isInstanceOfSatisfying(BusinessException.class, exception ->
                         assertThat(exception.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE));
         assertThat(committed.getArtclCn()).isEqualTo("응답받은 선택");

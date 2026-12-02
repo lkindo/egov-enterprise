@@ -18,6 +18,25 @@ import {
 import { PERIOD_FIELDS, SURVEYS_FOR_QUESTIONS_KEY } from './survey-questions-model';
 import { surveyKeys } from '@/queries/survey-keys';
 
+/** 문항 목록과 그 내용보다 먼저 읽은 설문 버전. */
+export interface SurveyQuestionsWithVersion {
+  questions: SurveyQuestion[];
+  srvyVersion: number | null;
+}
+
+/**
+ * 문항 목록과 설문 버전을 한 쌍으로 읽는다. 문항이 있으면 서버가 문항보다 먼저 읽어 행마다 실은 버전을 쓴다. 문항이 없으면 버전을
+ * 실을 행이 없으므로 설문을 먼저 읽고 문항을 다시 읽는다 — 버전을 내용보다 먼저 읽어야 내용이 버전보다 낡지 않는다. 설문지 목록의
+ * 버전을 쓰면 그 목록만 다시 읽힌 사이 다른 관리자가 더한 첫 문항을 모른 채 같은 문항을 또 더한다.
+ */
+export async function loadSurveyQuestions(srvySn: number): Promise<SurveyQuestionsWithVersion> {
+  const questions = await surveyAdminService.getQuestions(srvySn);
+  if (questions.length > 0) return { questions, srvyVersion: questions[0]!.srvyVersion };
+  const survey = await surveyAdminService.getSurvey(srvySn);
+  const again = await surveyAdminService.getQuestions(srvySn);
+  return { questions: again, srvyVersion: again[0]?.srvyVersion ?? survey.version ?? null };
+}
+
 export function useSurveyQuestionsPanel() {
   const queryClient = useQueryClient();
   // 파괴적 액션은 native confirm 대신 useConfirm — 본문에 대상과 소실 범위를 노출한다.
@@ -89,23 +108,24 @@ export function useSurveyQuestionsPanel() {
   }));
 
   const {
-    data: questions = [],
+    data: questionsData,
     isLoading,
     isError: isQuestionsError,
     error: questionsError,
     refetch: refetchQuestions,
-  } = useQuery<SurveyQuestion[]>({
+  } = useQuery<SurveyQuestionsWithVersion>({
     queryKey: questionsKey,
-    queryFn: () => surveyAdminService.getQuestions(srvySn!),
+    queryFn: () => loadSurveyQuestions(srvySn!),
     enabled: srvySn !== null,
     // 실패는 이 패널의 오류 표시와 다시 시도로 다룬다 — 라우트 오류 경계로 올리면 고른 설문이 초기화된다.
     throwOnError: false,
   });
+  const questions = questionsData?.questions ?? [];
   /**
-   * 문항을 더할 때 싣는 설문 버전 — 문항 목록이 내용과 함께 실은 값이다. 설문지 목록만 다시 읽혀 버전이 앞서도 화면에 보이는 문항은
-   * 그 전 내용이라 목록의 버전을 쓰지 않는다. 문항이 없을 때만 설문지 행의 버전을 쓴다(덮어쓸 내용이 없다).
+   * 문항을 더하고 설문을 공개할 때 싣는 설문 버전 — 화면에 보이는 문항과 같은 조회에서 온 값이다(loadSurveyQuestions). 설문지 목록만
+   * 다시 읽혀 버전이 앞서도 화면의 문항은 그 전 내용이라 목록의 버전을 쓰지 않는다.
    */
-  const questionsVersion = questions[0]?.srvyVersion ?? selectedSurvey?.version;
+  const questionsVersion = questionsData?.srvyVersion;
 
   return {
     queryClient,

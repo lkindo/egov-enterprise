@@ -177,8 +177,17 @@ export default function SurveyQuestionsPanel() {
   const handleToggleRelease = async (survey: Survey) => {
     if (releasePendingRef.current) return;
     if (questionPendingRef.current || itemPendingRef.current || deletePendingRef.current || editPendingRef.current) return;
-    releasePendingRef.current = true;
     const releasing = survey.rlsYn === 'N';
+    /*
+      공개는 화면에 보이는 문항을 응답자에게 내놓는다. 설문지 목록만 다시 읽혀 그 버전이 문항 목록의 버전보다 앞서면 다른 관리자가 고친
+      문항을 확인하지 않은 채 공개하게 된다 — 두 목록을 다시 읽고 확인을 새로 받는다.
+    */
+    if (releasing && (questionsVersion == null || questionsVersion !== survey.version)) {
+      setError('설문 내용이 바뀌었을 수 있어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 공개해 주세요.');
+      void invalidate();
+      return;
+    }
+    releasePendingRef.current = true;
     const ok = await confirm({
       title: releasing ? '설문지 공개' : '설문지 공개 중단',
       message: releasing
@@ -221,8 +230,9 @@ export default function SurveyQuestionsPanel() {
       setNewQuestionMaxChoice('2');
       setError(null);
       questionValidation.setFormErrors({}, false);
-      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
       await invalidate();
+      // 다시 읽기가 끝난 뒤에 옮긴다 — 그 전의 행은 쓰기 전 값이라(예: 서버가 다시 매긴 선택지 순번) 새 버전을 붙이면 덮어쓴다.
+      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
     },
     onError: (mutationError: unknown) => {
       const fieldErrors = extractFieldErrors(mutationError);
@@ -239,8 +249,9 @@ export default function SurveyQuestionsPanel() {
       surveyAdminService.deleteQuestion(targetSrvySn, srvyQstnSn, srvyVersion),
     onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
       setError(null);
-      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
       await invalidate();
+      // 다시 읽기가 끝난 뒤에 옮긴다 — 그 전의 행은 쓰기 전 값이라(예: 서버가 다시 매긴 선택지 순번) 새 버전을 붙이면 덮어쓴다.
+      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
     },
     onError,
     onSettled: () => {
@@ -257,8 +268,9 @@ export default function SurveyQuestionsPanel() {
       setNewItemText('');
       setError(null);
       itemValidation.setFormErrors({}, false);
-      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
       await invalidate();
+      // 다시 읽기가 끝난 뒤에 옮긴다 — 그 전의 행은 쓰기 전 값이라(예: 서버가 다시 매긴 선택지 순번) 새 버전을 붙이면 덮어쓴다.
+      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
     },
     onError: (mutationError: unknown) => {
       const fieldErrors = extractFieldErrors(mutationError);
@@ -275,8 +287,9 @@ export default function SurveyQuestionsPanel() {
       surveyAdminService.deleteItem(srvyArtclSn, srvyVersion),
     onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
       setError(null);
-      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
       await invalidate();
+      // 다시 읽기가 끝난 뒤에 옮긴다 — 그 전의 행은 쓰기 전 값이라(예: 서버가 다시 매긴 선택지 순번) 새 버전을 붙이면 덮어쓴다.
+      advanceEditingVersion(targetSrvySn, srvyVersion, result.srvyVersion);
     },
     onError,
     onSettled: () => {

@@ -255,6 +255,11 @@ class SurveySubmissionConcurrencyIntegrationTest {
         return "edited";
     }
 
+    /**
+     * 앞선 편집과 제출이 설문 잠금을 쥔 동안 기다린 편집은, 앞선 편집이 올린 버전과 대조돼 업무 규칙(응답 뒤 의미 변경 거부)보다 먼저
+     * 409 로 거부되고 아무것도 덮지 않는다. 앞선 것이 제출뿐이라 버전이 그대로면 잠금 뒤에 읽은 응답으로 거부된다
+     * ({@link #submissionFirstSerializesEverySurveyMutation}).
+     */
     @Test
     void waitingEditorLoadsQuestionAfterTheLeadingEditAndSubmissionCommit() throws Exception {
         var applied = new CountDownLatch(1);
@@ -281,7 +286,7 @@ class SurveySubmissionConcurrencyIntegrationTest {
                 release.countDown();
             }
             assertThat(first.get(20, TimeUnit.SECONDS)).isEqualTo("saved");
-            assertThat(second.get(20, TimeUnit.SECONDS)).isEqualTo("rejected:RESOURCE_IN_USE");
+            assertThat(second.get(20, TimeUnit.SECONDS)).isEqualTo("rejected:CONCURRENT_MODIFICATION");
         }
         assertThat(jdbc.queryForObject("SELECT qstn_cn FROM tb_srvy_qstn WHERE srvy_qstn_sn=?", String.class, firstQuestion))
                 .isEqualTo("수정 문항");

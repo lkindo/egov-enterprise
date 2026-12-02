@@ -1483,6 +1483,25 @@ class SurveyServiceTest {
             });
         }
 
+        /*
+          다른 관리자가 먼저 쓴 결과가 업무 규칙에 걸리게 만들 수 있다(먼저 모인 응답, 먼저 만든 답변 칸). 낡은 화면의 요청이 그 규칙의
+          400 을 받으면 화면은 다시 읽지 않아 이미 바뀐 내용을 계속 모른다 — 버전 대조가 업무 검증보다 앞서 409 를 낸다.
+        */
+        @ParameterizedTest
+        @org.junit.jupiter.params.provider.EnumSource(ChildWrite.class)
+        @DisplayName("업무 규칙에도 걸리는 낡은 요청은 그 규칙보다 먼저 409 로 거부한다")
+        void staleVersionIsRejectedBeforeBusinessRules(ChildWrite kind) {
+            org.springframework.test.util.ReflectionTestUtils.setField(survey, "version", 3);
+            given(rsltRepository.existsBySrvySn(201L)).willReturn(true);
+            given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(5L);
+            given(rsltRepository.countBySrvyArtclSn(401L)).willReturn(5L);
+
+            assertThatThrownBy(() -> write(kind, 2))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+            assertNothingWritten(3);
+        }
+
         @Test
         @DisplayName("응답이 모여 거부한 요청은 버전이 맞아도 설문 버전을 올리지 않는다")
         void refusedWriteDoesNotRaiseTheVersion() {
