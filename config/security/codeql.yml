@@ -3,8 +3,8 @@ queries:
   - uses: security-extended
 # Java is traced from all five modules' production compilation. These paths
 # constrain the JavaScript/TypeScript extractor, including operational scripts.
-# The local migration workspace handles credentials, child processes, ZIP
-# extraction and external AI calls, so its runner and prototype are scanned too.
+# The local migration, requirements, and project-composer workspaces handle credentials,
+# child processes, ZIP extraction, DOM UI, and external calls, so they are scanned too.
 paths:
   - frontend/src
   - frontend/scripts
@@ -13,6 +13,7 @@ paths:
   - .agent/scripts
   - tools/migration-workspace
   - tools/requirements-workspace
+  - tools/project-composer
   - foundation/src/main
   - business-core/src/main
   - business-app/src/main

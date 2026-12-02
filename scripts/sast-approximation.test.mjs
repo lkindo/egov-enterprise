@@ -18,22 +18,22 @@ const messages = (code, file = 'scripts/synthetic.mjs') => inspectSource(file, c
 
 test('the approximation reads the CodeQL JavaScript paths and leaves files CodeQL does not scan alone', () => {
   const paths = codeqlPaths();
-  // 이관 작업공간(자격 증명·자식 프로세스·ZIP 해제·외부 AI 호출을 다루는 로컬 실행기)도 CodeQL 범위다 — 빠지면 붉다.
-  for (const expected of ['scripts', 'frontend/src', '.agent/scripts', 'tools/migration-workspace', 'tools/requirements-workspace']) {
+  // 이관 작업공간·프로젝트 생성기(로컬 UI·CSS 빌드·자격·ZIP 해제 등)도 CodeQL 범위다 — 빠지면 붉다.
+  for (const expected of ['scripts', 'frontend/src', '.agent/scripts', 'tools/migration-workspace', 'tools/requirements-workspace', 'tools/project-composer']) {
     assert.ok(paths.includes(expected), expected);
   }
   const files = approximationFiles();
   assert.ok(files.includes('scripts/restore-drill.mjs'));
   assert.ok(files.includes('scripts/sast-approximation.mjs'));
   assert.ok(files.some((file) => file.startsWith('frontend/src/') && file.endsWith('.tsx')));
-  for (const expected of ['tools/migration-workspace/server.mjs', 'tools/migration-workspace/inputs.mjs', 'tools/requirements-workspace/store.mjs']) {
+  for (const expected of ['tools/migration-workspace/server.mjs', 'tools/migration-workspace/inputs.mjs', 'tools/requirements-workspace/store.mjs', 'tools/project-composer/build-styles.mjs']) {
     assert.ok(files.includes(expected), expected);
   }
-  // 생성기 화면(tools/project-composer)은 CodeQL 설정 밖이다 — 근사가 따로 막지 않는다.
-  assert.ok(!files.some((file) => file.startsWith('tools/project-composer/') || file.includes('/node_modules/') || file.endsWith('.d.ts')),
+  // 평가 재생 스크립트(tools/agent-evaluation)는 CodeQL 설정 밖이다 — 근사가 따로 막지 않는다.
+  assert.ok(!files.some((file) => file.startsWith('tools/agent-evaluation/') || file.includes('/node_modules/') || file.endsWith('.d.ts')),
     'CodeQL 이 보지 않는 파일을 근사가 따로 막지 않는다');
   // pre-push 는 push 가 바꾼 파일만 넘긴다 — 모집단 밖·지운 파일은 거르고, 목록이 비면(범위를 모른다) 전체를 본다.
-  assert.deepEqual(selectedFiles(['scripts/restore-drill.mjs', 'docs/README.md', 'tools/project-composer/ui.test.mjs', 'scripts/deleted.mjs', ''], files),
+  assert.deepEqual(selectedFiles(['scripts/restore-drill.mjs', 'docs/README.md', 'tools/agent-evaluation/visual-regression-replay.mjs', 'scripts/deleted.mjs', ''], files),
     ['scripts/restore-drill.mjs']);
   assert.equal(selectedFiles(['', '  '], files), files);
   // paths 를 읽지 못하면 조용히 빈 모집단으로 통과하지 않는다.

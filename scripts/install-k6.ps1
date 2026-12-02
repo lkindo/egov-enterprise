@@ -6,7 +6,9 @@ Write-Host ""
 
 # k6 버전
 $K6_VERSION = "1.7.1"
-$K6_URL = "https://github.com/grafana/k6/releases/download/v${K6_VERSION}/k6-v${K6_VERSION}-win-amd64.zip"
+# 공식 릴리스 k6-v${K6_VERSION}-checksums.txt 의 windows-amd64 zip SHA-256 — K6_VERSION 을 올릴 때 함께 바꾼다.
+$K6_SHA256 = "1a4dc636eb195002d314b3813aeef8c63896e7fea0e81ac10a820aee4fd63a37"
+$K6_URL = "https://github.com/grafana/k6/releases/download/v${K6_VERSION}/k6-v${K6_VERSION}-windows-amd64.zip"
 $DOWNLOAD_PATH = "$env:TEMP\k6.zip"
 $EXTRACT_PATH = "$env:TEMP\k6"
 $INSTALL_PATH = "C:\k6"
@@ -15,11 +17,17 @@ Write-Host "k6 버전: v${K6_VERSION}" -ForegroundColor Cyan
 Write-Host "다운로드 URL: ${K6_URL}" -ForegroundColor Cyan
 Write-Host ""
 
-# 1. 다운로드
-Write-Host "[1/4] k6 다운로드 중..." -ForegroundColor Yellow
+# 1. 다운로드 및 SHA-256 검증
+Write-Host "[1/4] k6 다운로드 및 해시 검증 중..." -ForegroundColor Yellow
 try {
     Invoke-WebRequest -Uri $K6_URL -OutFile $DOWNLOAD_PATH -UseBasicParsing
-    Write-Host "✓ 다운로드 완료: ${DOWNLOAD_PATH}" -ForegroundColor Green
+    $actualHash = (Get-FileHash -Path $DOWNLOAD_PATH -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actualHash -ne $K6_SHA256) {
+        Remove-Item -Path $DOWNLOAD_PATH -Force -ErrorAction SilentlyContinue
+        Write-Host "✗ SHA-256 불일치: expected=${K6_SHA256} actual=${actualHash}" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "✓ 다운로드 및 SHA-256 검증 완료: ${DOWNLOAD_PATH}" -ForegroundColor Green
 } catch {
     Write-Host "✗ 다운로드 실패: $_" -ForegroundColor Red
     exit 1
@@ -44,7 +52,7 @@ try {
         New-Item -ItemType Directory -Path $INSTALL_PATH -Force | Out-Null
     }
     # k6.exe 를 설치 디렉토리로 복사
-    Copy-Item -Path "${EXTRACT_PATH}\k6-v${K6_VERSION}-win-amd64\k6.exe" -Destination "${INSTALL_PATH}\k6.exe" -Force
+    Copy-Item -Path "${EXTRACT_PATH}\k6-v${K6_VERSION}-windows-amd64\k6.exe" -Destination "${INSTALL_PATH}\k6.exe" -Force
     Write-Host "✓ 설치 완료: ${INSTALL_PATH}\k6.exe" -ForegroundColor Green
 } catch {
     Write-Host "✗ 설치 실패: $_" -ForegroundColor Red

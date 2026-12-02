@@ -5,6 +5,9 @@ on:
     - cron: '0 0 * * 0' # Run weekly on Sunday
   workflow_dispatch: # Allow manual trigger
 
+permissions:
+  contents: read
+
 jobs:
   zap_scan:
     runs-on: ubuntu-latest

@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # scripts/bootstrap.ps1 - 로컬 개발자 환경 원클릭 부트스트랩 스크립트 (Windows)
 # ==============================================================================
 # 하는 일: (1) 환경변수 템플릿 복제  (2) 로컬 Docker DB 기동
@@ -7,7 +7,7 @@
 # 참고:
 #  - 백엔드 로컬 실행(npm run dev = base 프로파일)의 DB 접속 기본값은 application.yml 이
 #    docker-compose 와 동일하게(egov/egov123/egovdb:5432) 정의하므로, 루트 .env 없이도 접속된다.
-#    루트 .env 는 docker-compose 변수치환(예: JWT_SECRET)과 편의를 위한 것이다.
+#    루트 .env 는 docker-compose 변수치환(예: JWT_SIGNING_KEYS_JSON·JWT_VERIFY_KEYS_JSON)과 편의를 위한 것이다.
 #  - 암복호화 마스터키는 application.yml 의 algorithmKey 기본값(egovframe, 로컬 전용)으로 동작하며
 #    별도 egov-crypto-config.properties 파일은 필요하지 않다(운영은 ALGORITHM_KEY 환경변수 주입).
 # ==============================================================================
@@ -71,12 +71,13 @@ Write-Host "`n[*] Resolving Package Manager Dependencies..." -ForegroundColor Gr
 if (Get-Command pnpm -ErrorAction SilentlyContinue) {
     Write-Host "[*] pnpm is available." -ForegroundColor Green
 } else {
-    Write-Host "[!] pnpm is not installed. Installing pnpm globally..." -ForegroundColor Yellow
-    npm install -g pnpm
+    Write-Host "[!] pnpm is not installed. Installing pnpm@9.15.0 globally..." -ForegroundColor Yellow
+    npm install -g pnpm@9.15.0
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
 Write-Host "`n[*] Installing root dependencies (concurrently 등)..." -ForegroundColor Gray
-npm install
+npm ci --ignore-scripts
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 if (Test-Path (Join-Path $rootDir "tools/requirements-workspace/package.json")) {
@@ -87,12 +88,15 @@ if (Test-Path (Join-Path $rootDir "tools/requirements-workspace/package.json")) 
 
 Write-Host "`n[*] Installing frontend dependencies..." -ForegroundColor Gray
 Set-Location -Path (Join-Path $rootDir "frontend")
-pnpm install
+pnpm install --frozen-lockfile
+$feInstallExit = $LASTEXITCODE
 Set-Location -Path $rootDir
+if ($feInstallExit -ne 0) { exit $feInstallExit }
 
 # 4. 백엔드 컴파일 무결성 확인 (이 스크립트는 Windows 전용 → gradlew.bat 고정)
 Write-Host "`n[*] Verifying Backend Build (compileJava compileTestJava)..." -ForegroundColor Gray
 & .\gradlew.bat compileJava compileTestJava
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "`n==========================================================" -ForegroundColor Green
 Write-Host " Bootstrap Completed Successfully!" -ForegroundColor Green

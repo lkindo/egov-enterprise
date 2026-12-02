@@ -49,15 +49,15 @@ echo "[+] Local database (egov-postgres) start requested."
 echo ""
 echo "[*] Resolving Package Manager Dependencies..."
 if ! command -v pnpm >/dev/null 2>&1; then
-  echo "[!] pnpm is not installed. Installing pnpm globally..."
-  npm install -g pnpm
+  echo "[!] pnpm is not installed. Installing pnpm@9.15.0 globally..."
+  npm install -g pnpm@9.15.0
 else
   echo "[*] pnpm is available."
 fi
 
 echo ""
 echo "[*] Installing root dependencies (concurrently 등)..."
-npm install
+npm ci --ignore-scripts
 
 if [ -f "tools/requirements-workspace/package.json" ]; then
   echo ""
@@ -67,7 +67,7 @@ fi
 
 echo ""
 echo "[*] Installing frontend dependencies..."
-( cd frontend && pnpm install )
+( cd frontend && pnpm install --frozen-lockfile )
 
 echo ""
 echo "[*] Verifying Backend Build (compileJava compileTestJava)..."
