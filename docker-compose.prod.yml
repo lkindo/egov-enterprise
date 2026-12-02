@@ -13,6 +13,12 @@ services:
     environment:
       POSTGRES_USER: ${DB_USERNAME:?번들 DB의 DB_USERNAME 이 필요합니다}
       POSTGRES_PASSWORD: ${DB_PASSWORD:?번들 DB의 DB_PASSWORD 가 필요합니다}
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    mem_limit: ${DB_MEM_LIMIT:-1024m}
 
   api:
     # 8080은 호스트 루프백에만 연다(브라우저는 edge → Next → api 경유; 직접 공개 시 API_HOST_BIND=0.0.0.0과 방화벽·TLS 함께 판정).
@@ -168,6 +174,11 @@ services:
       # 내부 X-Verified-User HMAC 전용 시크릿(선택, 32자 이상; 멀티 인스턴스 시 동일 값 지정).
       INTERNAL_USER_FORWARD_SECRET:
       # BACKEND_ACTUATOR_URL은 전달하지 않는다(운영 actuator는 관리 포트 9090에 격리됨).
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
     mem_limit: ${FRONTEND_MEM_LIMIT:-768m}
     cap_drop:
       - ALL
