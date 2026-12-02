@@ -81,7 +81,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         jdbc=new JdbcTemplate(source);
         var manager=new DataSourceTransactionManager(source);
         transaction=new TransactionTemplate(manager);
-        var proxy=new ProxyFactory(new AuthorizationAdministrationService(jdbc,VendorTestSql.dialect(jdbc)));
+        var proxy=new ProxyFactory(new AuthorizationAdministrationService(jdbc,VendorTestSql.dialect(jdbc),15));
         proxy.setProxyTargetClass(true);
         var interceptor=new TransactionInterceptor();
         interceptor.setTransactionManager(manager);
@@ -95,7 +95,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
                 + "VALUES('TEST_OPERATOR','ROLE_ADMIN','USR03',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'SYSTEM','SYSTEM')");
         authenticateOperator();
 
-        assertThat(service.managerCount()).as("bootstrap must preserve an active permission manager").isPositive();
+        assertThat(service.managerCounts().unlocked()).as("bootstrap must preserve an active permission manager").isNotEmpty();
         var originalAdmin=service.group("ROLE_ADMIN");
         assertThatThrownBy(() -> service.replaceGrants("ROLE_ADMIN",new ReplaceGrants(List.of(),originalAdmin.version(),true)))
                 .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode",CommonErrorCode.INVALID_INPUT_VALUE);
@@ -607,7 +607,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
         }
         for (String old:originalManagers) if (!"TEST_OPERATOR".equals(old)) replaceGroups(old,List.of());
         replaceGroups("TEST_OPERATOR",List.of());
-        assertThat(service.managerCount()).isEqualTo(2);
+        assertThat(service.managerCounts().total()).isEqualTo(2);
         authenticateManager("A");
         var one=service.memberships("T_MANAGER_USER_A");
         authenticateManager("B");
@@ -640,7 +640,7 @@ class AuthorizationAdministrationIntegrationTest extends SharedPostgresMigration
             for (var future:futures) results.add(future.get(10,TimeUnit.SECONDS));
             assertThat(results).containsExactlyInAnyOrder(Boolean.TRUE,CommonErrorCode.INVALID_INPUT_VALUE);
         }
-        assertThat(service.managerCount()).isEqualTo(1);
+        assertThat(service.managerCounts().total()).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_authrt_chg_hstry WHERE chg_type_cd='REMOVE' "
                 + "AND scrty_dcsn_trgt_id IN ('T_MANAGER_USER_A','T_MANAGER_USER_B')",Long.class)).isEqualTo(1);
     }

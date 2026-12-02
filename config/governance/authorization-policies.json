@@ -5213,7 +5213,7 @@
       "forbiddenTokens": []
     },
     {
-      "target": "AuthorizationAdministrationService#managerCount",
+      "target": "AuthorizationAdministrationService#managerCounts",
       "source": "business-core/src/main/java/nuri/business/service/auth/AuthorizationAdministrationService.java",
       "policy": "ADMIN_OR_SYSTEM",
       "denyReferences": 0,
@@ -5674,7 +5674,7 @@
       "denyReferences": 0,
       "requiredTokens": [
         "protectedAccountGuard.authorizeProtectedAccountChange(target.getEsntlId())",
-        "long managersBefore = protectedAccountGuard.managerCount()"
+        "ProtectedAccountChangeGuard.ManagerCounts managersBefore = protectedAccountGuard.managerCounts()"
       ],
       "forbiddenTokens": []
     },
@@ -5685,7 +5685,7 @@
       "denyReferences": 0,
       "requiredTokens": [
         "protectedAccountGuard.authorizeProtectedAccountChange(target.getEsntlId())",
-        "long managersBefore = protectedAccountGuard.managerCount()"
+        "ProtectedAccountChangeGuard.ManagerCounts managersBefore = protectedAccountGuard.managerCounts()"
       ],
       "forbiddenTokens": []
     },

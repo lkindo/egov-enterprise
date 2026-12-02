@@ -62,7 +62,13 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
   ),
 }));
 vi.mock('@/app/components/ui/standard-file-uploader', () => ({
-  StandardFileUploader: () => <input type="file" aria-label="파일 첨부 선택" />,
+  StandardFileUploader: ({ onFilesChange }: { onFilesChange: (files: File[]) => void }) => (
+    <input
+      type="file"
+      aria-label="파일 첨부 선택"
+      onChange={(event) => onFilesChange(Array.from(event.target.files ?? []))}
+    />
+  ),
 }));
 vi.mock('@/app/components/ui/attachment-image', () => ({
   AttachmentImage: ({ alt, atchFileSn }: { alt: string; atchFileSn: number }) => <span data-testid="preview-attachment" data-sn={atchFileSn}>{alt}</span>,
@@ -278,5 +284,58 @@ describe('팝업 편집 미리보기', () => {
       method: 'put', data: expect.objectContaining({ popupWdthSz: '100', popupVrtcSz: '4000', ntceYn: 'N', version: 1 }),
     }));
     expect(mocks.requestRaw.mock.calls[0]![0].data.fileUrl).toBeUndefined();
+  });
+
+  it('로컬 이미지 파일을 고르면 미리보기는 previewImageUrl(blob:)로만 그림을 그린다', () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:http://localhost:3001/preview-uuid');
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    try {
+      renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[]} />);
+      fireEvent.click(screen.getByRole('button', { name: /신규 팝업 등록/ }));
+      const modal = screen.getByRole('region', { name: '신규 레이어 팝업 설계' });
+      const fileInput = within(modal).getByLabelText('파일 첨부 선택');
+      const file = new File(['png-bytes'], 'notice.png', { type: 'image/png' });
+
+      fireEvent.change(fileInput, { target: { files: [file] } });
+
+      expect(within(frame('desktop')).getByTestId('preview-image')).toHaveAttribute(
+        'data-src',
+        'blob:http://localhost:3001/preview-uuid',
+      );
+      expect(within(frame('phone')).getByTestId('preview-image')).toHaveAttribute(
+        'data-src',
+        'blob:http://localhost:3001/preview-uuid',
+      );
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+    }
+  });
+
+  it('저장된 첨부가 있는 팝업을 수정하면서 새 파일을 고르면 기존 첨부 대신 새 previewImageUrl(blob:)을 우선 그린다', async () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:http://localhost:3001/replacement-uuid');
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    try {
+      renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[SAVED_POPUP]} />);
+      fireEvent.click(await screen.findByRole('button', { name: '저장된 공지 팝업 수정' }));
+      const modal = screen.getByRole('region', { name: '팝업 아키텍처 수정' });
+      expect(within(frame('desktop')).getByTestId('preview-attachment')).toHaveAttribute('data-sn', '77');
+
+      const fileInput = within(modal).getByLabelText('파일 첨부 선택');
+      const file = new File(['png-bytes'], 'replacement.png', { type: 'image/png' });
+      fireEvent.change(fileInput, { target: { files: [file] } });
+
+      for (const id of ['desktop', 'phone'] as const) {
+        const box = frame(id);
+        expect(within(box).queryByTestId('preview-attachment')).not.toBeInTheDocument();
+        expect(within(box).getByTestId('preview-image')).toHaveAttribute(
+          'data-src',
+          'blob:http://localhost:3001/replacement-uuid',
+        );
+      }
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+    }
   });
 });

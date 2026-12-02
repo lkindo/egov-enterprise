@@ -38,6 +38,7 @@ public class ProdRequiredPropertiesGuard implements InitializingBean {
             "nuri.crypto.rrno.keys-json"
     );
 
+    private static final String KEY_CORS_ALLOWED_ORIGINS = "cors.allowed-origins";
     private static final String KEY_MFA_REQUIRE_PROTECTED = "nuri.security.mfa.require-protected";
     private static final String KEY_MFA_ACTIVE_KEY_ID = "nuri.security.mfa.active-key-id";
     private static final String KEY_MFA_KEYS_JSON = "nuri.security.mfa.keys-json";
@@ -64,6 +65,7 @@ public class ProdRequiredPropertiesGuard implements InitializingBean {
             }
         }
 
+        validateCorsAllowedOrigins(missingOrUnresolved);
         validateMfaProperties(missingOrUnresolved);
 
         for (PropertySource<?> propertySource : flattenPropertySources()) {
@@ -89,6 +91,32 @@ public class ProdRequiredPropertiesGuard implements InitializingBean {
                     "Missing or unresolved required prod configuration properties: "
                             + String.join(", ", missingOrUnresolved)
             );
+        }
+    }
+
+    private void validateCorsAllowedOrigins(Set<String> missingOrUnresolved) {
+        if (isMissingOrUnresolved(KEY_CORS_ALLOWED_ORIGINS, true)) {
+            missingOrUnresolved.add(KEY_CORS_ALLOWED_ORIGINS);
+            return;
+        }
+        String rawOrigins = environment.getProperty(KEY_CORS_ALLOWED_ORIGINS);
+        if (rawOrigins == null) {
+            missingOrUnresolved.add(KEY_CORS_ALLOWED_ORIGINS);
+            return;
+        }
+        boolean hasOrigin = false;
+        for (String origin : rawOrigins.split(",")) {
+            String trimmed = origin.trim();
+            if (trimmed.contains("*")) {
+                missingOrUnresolved.add(KEY_CORS_ALLOWED_ORIGINS);
+                return;
+            }
+            if (!trimmed.isEmpty()) {
+                hasOrigin = true;
+            }
+        }
+        if (!hasOrigin) {
+            missingOrUnresolved.add(KEY_CORS_ALLOWED_ORIGINS);
         }
     }
 

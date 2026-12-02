@@ -67,6 +67,7 @@ class DistributedSchedulerLockTest {
                 "durable-job-retention",
                 "notification-retention",
                 "sms-retention",
+                "mail-retention",
                 "local-file-deletions-gc");
         Set<Integer> keys = new HashSet<>();
         for (String name : names) {

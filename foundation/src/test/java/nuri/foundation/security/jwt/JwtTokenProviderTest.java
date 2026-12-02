@@ -261,6 +261,9 @@ class JwtTokenProviderTest {
         // 종전에는 이 단언이 true 였다 — 두 토큰이 같은 키로 서명되고 구조가 같아 구분할 근거가 없었고,
         // 그래서 7일짜리 리프레시 토큰을 그대로 Authorization: Bearer 로 쓸 수 있었다.
         assertThat(jwtTokenProvider.validateToken(refresh)).isFalse();
+        // 예외로 알리는 공개 진입점도 같은 경계를 지킨다 — 도입 프로젝트가 이 메서드로 Bearer 를 인증해도 리프레시 토큰은 통하지 않는다.
+        assertThrows(io.jsonwebtoken.UnsupportedJwtException.class, () -> jwtTokenProvider.getAuthentication(refresh));
+        assertThat(jwtTokenProvider.authenticateAccessToken(refresh)).isNull();
     }
 
     @Test
@@ -274,9 +277,8 @@ class JwtTokenProviderTest {
     @Test
     @DisplayName("[W1-06] typ 이 없는 구(舊) 토큰은 양쪽 모두 통과한다 (롤링 배포 호환)")
     void legacyTokenWithoutTypeClaim_isAccepted() {
-        // deny-list 로 판정하는 이유의 근거. allow-list(typ=="access" 를 요구)로 만들면
-        // 배포 이전에 발급된 무-typ 액세스 토큰이 신 노드에서 전량 401 이 되어
-        // 롤링 배포 중 대량 로그아웃이 난다.
+        // typ 부재만 예외로 받는 이유의 근거. 부재까지 막으면 배포 이전에 발급된 무-typ 액세스 토큰이
+        // 신 노드에서 전량 401 이 되어 롤링 배포 중 대량 로그아웃이 난다.
         // 제공자가 쓰는 개발용 키로 서명해 typ 클레임 없는 토큰을 만든다.
         String legacy = devSigned(io.jsonwebtoken.Jwts.builder()
                 .subject("testuser")
@@ -285,6 +287,23 @@ class JwtTokenProviderTest {
 
         assertThat(jwtTokenProvider.validateToken(legacy)).isTrue();
         assertThat(jwtTokenProvider.validateRefreshToken(legacy)).isTrue();
+    }
+
+    @Test
+    @DisplayName("[W1-06] 모르는 typ 의 토큰은 어느 자리에서도 통하지 않는다")
+    void tokenOfUnknownType_isRejectedEverywhere() {
+        // 다른 종류만 막으면 같은 키로 서명한 새 종류(예: 다운로드·MFA 확인 토큰)가 생기는 순간 요청 인증에 쓰인다.
+        String other = devSigned(io.jsonwebtoken.Jwts.builder()
+                .subject("testuser")
+                .claim("role", "ROLE_USER")
+                .claim("typ", "download")
+                .issuedAt(new java.util.Date())
+                .expiration(new java.util.Date(System.currentTimeMillis() + 60_000)));
+
+        assertThat(jwtTokenProvider.validateToken(other)).isFalse();
+        assertThrows(io.jsonwebtoken.UnsupportedJwtException.class, () -> jwtTokenProvider.getAuthentication(other));
+        assertThat(jwtTokenProvider.authenticateAccessToken(other)).isNull();
+        assertThat(jwtTokenProvider.validateRefreshToken(other)).isFalse();
     }
 
     @Test

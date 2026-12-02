@@ -163,7 +163,7 @@ public class LoginPolicyManageService {
         if (loginPolicyRepository.existsById(dto.getUserId())) {
             throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, "이미 로그인 정책이 등록된 사용자입니다. 수정에서 바꿔 주세요.");
         }
-        long managersBefore = protectedAccountGuard.managerCount();
+        ProtectedAccountChangeGuard.ManagerCounts managersBefore = protectedAccountGuard.managerCounts();
         LoginPolicy entity = LoginPolicy.builder()
                 .userId(dto.getUserId())
                 .ipAddr(canonicalIpAddr)
@@ -254,7 +254,7 @@ public class LoginPolicyManageService {
      * 마지막 활성 권한관리자 보호(GAP-SEC-006). 관리자 수는 JDBC 로 세므로 JPA 쓰기를 먼저 flush 해야 바뀐 제한이 보인다.
      * 거부 사유는 이 화면의 말로 바꾼다 — 공용 판정의 문구는 권한·그룹 회수를 말한다.
      */
-    private void keepAnActiveManager(long managersBefore) {
+    private void keepAnActiveManager(ProtectedAccountChangeGuard.ManagerCounts managersBefore) {
         loginPolicyRepository.flush();
         try {
             protectedAccountGuard.protectLastManager(managersBefore);
@@ -320,7 +320,7 @@ public class LoginPolicyManageService {
         // [2026-11-25 V2_155] 화면이 읽은 버전과 대조한다 — 관리 잠금은 같은 순간의 저장만 줄 세우고, 읽은 뒤 다른 관리자가
         //   고친 조건은 이 대조가 지킨다(409).
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
-        long managersBefore = protectedAccountGuard.managerCount();
+        ProtectedAccountChangeGuard.ManagerCounts managersBefore = protectedAccountGuard.managerCounts();
         /*
           중복 로그인 허용 여부는 요청에 없으면 기존 값을 유지한다(GAP-POLICY-001).
 
@@ -378,7 +378,7 @@ public class LoginPolicyManageService {
                     java.time.LocalTime startTime = parseClockTime(policy.getBgngTm());
                     java.time.LocalTime endTime = parseClockTime(policy.getEndTm());
                     // 새 쓰기는 requireTimePair 에서 동일 시각을 거부하지만, 기존 동일 시각 행은 업그레이드 호환성과
-                    // AuthorizationAdministrationService.managerCount()(GAP-SEC-006) 정합성을 위해 종전 24시간 허용을 유지한다.
+                    // AuthorizationAdministrationService.managerCounts()(GAP-SEC-006) 정합성을 위해 종전 24시간 허용을 유지한다.
                     // 자정 넘는 허용 창(start > end, 예: 22:00~06:00) 처리: 그 경우 [start,24:00) ∪ [00:00,end] 를 허용.
                     boolean withinWindow = startTime.isBefore(endTime)
                             ? (!now.isBefore(startTime) && !now.isAfter(endTime))

@@ -60,6 +60,9 @@ class MailServiceTest {
     @Mock
     private UserContactService userContactService;
 
+    @Mock
+    private nuri.business.service.file.AttachmentAssignmentPolicy attachmentAssignmentPolicy;
+
     /**
      * 발송메일 조회는 발신자 스코프(IDOR 차단)를 타므로 SecurityContext 가 필요하다.
      * 기본은 <b>관리자</b>로 두고, 스코프 자체를 검증하는 테스트에서만 일반 사용자로 바꾼다.
@@ -636,6 +639,22 @@ class MailServiceTest {
         mailService.deleteMail(1L);
 
         verify(sentMailRepository).delete(mail);
+        org.mockito.Mockito.verifyNoInteractions(attachmentAssignmentPolicy);
+    }
+
+    @Test
+    @DisplayName("첨부가 남은 옛 메일 이력을 지우면 첨부를 잠그고 행을 지운 뒤, 다른 참조가 없으면 첨부도 거둔다")
+    void deleteMail_releasesTheAttachmentItReferenced() {
+        SentMail mail = SentMail.builder().emlDsptchSn(2L).atchFileSn(77L).build();
+        given(sentMailRepository.findById(2L)).willReturn(Optional.of(mail));
+
+        mailService.deleteMail(2L);
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(attachmentAssignmentPolicy, sentMailRepository);
+        order.verify(attachmentAssignmentPolicy).lockForRelease(77L);
+        order.verify(sentMailRepository).delete(mail);
+        order.verify(sentMailRepository).flush();
+        order.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(77L);
     }
 
     @Test

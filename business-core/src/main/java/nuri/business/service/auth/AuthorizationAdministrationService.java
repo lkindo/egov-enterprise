@@ -33,6 +33,8 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     private final VendorSqlDialect vendorSql;
     /** [2026-11-27] 그룹·권한·배정·이력 표의 조회와 쓰기 SQL(품질 평가 A안 7번에서 옮김, 문장은 그대로). */
     private final AuthorizationAdministrationDao dao;
+    /** 로그인 잠금이 스스로 풀리는 시간 — 인증({@code EgovAuthenticationProvider})과 같은 설정을 읽어 같은 규칙으로 판정한다. */
+    private final java.time.Duration lockDuration;
     private static final Set<String> RESERVED = Set.of("ROLE_ADMIN", "ROLE_SYSTEM", "ROLE_USER", "ROLE_ANONYMOUS");
     private static final Set<String> PROTECTED_PERMISSIONS = ProtectedPermissions.CODES;
     // Recovery authority needs the same trusted administration boundary without changing D02 account classification.
@@ -43,10 +45,12 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
             Set.of("AUTHRT_GRANT", "AUTHRT_ASSIGN", "USER_PASSWORD", "MFA_RECOVER", "ADT_LOG_READ");
     // 그룹 버전의 이력 조건(GROUP_HISTORY)은 그 SQL 과 함께 AuthorizationAdministrationDao 로 옮겼다.
 
-    public AuthorizationAdministrationService(JdbcTemplate jdbc, VendorSqlDialect vendorSql) {
+    public AuthorizationAdministrationService(JdbcTemplate jdbc, VendorSqlDialect vendorSql,
+            @org.springframework.beans.factory.annotation.Value("${nuri.security.login.lock-minutes:15}") long lockMinutes) {
         this.jdbc = jdbc;
         this.vendorSql = vendorSql;
         this.dao = new AuthorizationAdministrationDao(jdbc, vendorSql);
+        this.lockDuration = java.time.Duration.ofMinutes(lockMinutes);
     }
 
     public List<GroupSummary> groups() {
@@ -168,7 +172,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         if (selected.size()!=request.userIds().size()) invalid("중복된 사용자입니다.");
         var roster=new HashSet<String>(); before.users().forEach(member -> roster.add(member.userId()));
         if (!roster.containsAll(selected)) invalid("선택 사용자가 현재 부서에 속하지 않습니다.");
-        long managers=managerCount(); String requestId=UUID.randomUUID().toString();
+        ManagerCounts managers=managerCounts(); String requestId=UUID.randomUUID().toString();
         for (var member: before.users()) if (selected.contains(member.userId())) {
             var desired=new TreeSet<>(member.groups());
             if ("ADD".equals(request.action())) desired.add(request.groupCode()); else desired.remove(request.groupCode());
@@ -311,7 +315,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         lockAndAuthorize("AUTHRT_GRANT");
         var before = readGroup(code); requireVersion(before.version(),request.version());
         normalizeNavigationGrants(before.grants(),desired,parents);
-        long managers = managerCount();
+        ManagerCounts managers = managerCounts();
         applyGrants(UUID.randomUUID().toString(),code,before.grants(),desired);
         protectLastManager(managers);
         return readGroup(code);
@@ -371,7 +375,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         if (desired.contains("ROLE_ANONYMOUS")) invalid("공개 메뉴용 그룹은 로그인 사용자에게 배정할 수 없습니다.");
         if (desired.size()!=request.groups().size()) invalid("중복된 그룹입니다.");
         for (String group: desired) requireGroup(group);
-        long managers = managerCount();
+        ManagerCounts managers = managerCounts();
         applyMemberships(UUID.randomUUID().toString(),userId,before.groups(),desired);
         protectLastManager(managers);
     }
@@ -440,7 +444,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
                     + String.join(", ", reasons) + "). 구성원 목록을 다시 불러온 뒤 저장해 주세요.");
         }
         if (group.grants().stream().anyMatch(AuthorizationAdministrationService::isSensitiveAdministrationGrant)) authorizeProtectedAdministration();
-        long managers = managerCount();
+        ManagerCounts managers = managerCounts();
         String requestId = UUID.randomUUID().toString();
         var added = new ArrayList<UserChoice>();
         var removed = new ArrayList<UserChoice>();
@@ -473,7 +477,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     @Transactional(propagation=Propagation.MANDATORY)
     public void removeDeletedUsers(List<String> userIds) {
         SecurityUtil.assertPermission("USER_DELETE");
-        lockAndAuthorize("USER_DELETE"); long managers=managerCount(); String request=UUID.randomUUID().toString();
+        lockAndAuthorize("USER_DELETE"); ManagerCounts managers=managerCounts(); String request=UUID.randomUUID().toString();
         for (String userId: new TreeSet<>(userIds)) applyMemberships(request,userId,memberGroups(userId),Set.of());
         protectLastManager(managers);
     }
@@ -568,7 +572,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         SecurityUtil.assertPermission("AUTHRT_GRANT");
         var parents = lockMenuParents();
         lockAndAuthorize("AUTHRT_GRANT");
-        long managers = managerCount();
+        ManagerCounts managers = managerCounts();
         String requestId = UUID.randomUUID().toString();
         for (var change: changes.stream().sorted(Comparator.comparing(ResolvedGrantChange::groupCode)).toList()) {
             var before = readGroup(change.groupCode());
@@ -662,28 +666,63 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     }
 
     /**
-     * Active managers are those who can sign in and administer grants now. A login-policy restriction
-     * (lmt_yn='Y', GAP-SEC-006) blocks sign-in exactly like deactivation, so it does not count; IP and
-     * time-window restrictions still allow sign-in under their condition and do.
+     * Active managers are those who administer grants and are not shut out of sign-in permanently. A login-policy
+     * restriction (lmt_yn='Y', GAP-SEC-006) blocks sign-in exactly like deactivation, so it does not count; IP and
+     * time-window restrictions still allow sign-in under their condition and do. A failed-password lock (lck_yn)
+     * keeps the manager in {@code managers}; {@code unlocked} drops them until the lock expires by the sign-in rule
+     * (User#hasLockExpired: lock time plus lock minutes has passed, or no lock time) — see {@link ManagerCounts}.
      */
     @Override
-    public long managerCount() {
-        return Objects.requireNonNull(jdbc.queryForObject("""
-                SELECT count(*) FROM (
-                  SELECT u.esntl_id FROM tb_user_info u
+    public ManagerCounts managerCounts() {
+        java.time.LocalDateTime lockedBefore = nuri.foundation.core.util.ServiceTime.now().minus(lockDuration);
+        return Objects.requireNonNull(jdbc.query("""
+                  SELECT u.esntl_id, MAX(CASE WHEN coalesce(u.lck_yn,'N')<>'Y' OR u.lck_last_pnttm IS NULL
+                    OR u.lck_last_pnttm<=? THEN 1 ELSE 0 END) AS unlocked
+                  FROM tb_user_info u
                   JOIN tb_authrt_user_map m ON m.scrty_dcsn_trgt_id=u.esntl_id
                   JOIN tb_authrt_grnt_map g ON g.authrt_cd=m.authrt_cd AND g.authrt_type_cd='OPERATION'
-                  WHERE u.user_stts_cd='P' AND coalesce(u.lck_yn,'N')<>'Y'
+                  WHERE u.user_stts_cd='P'
                     AND NOT EXISTS (SELECT 1 FROM tb_login_policy p WHERE p.user_id=u.user_id AND p.lmt_yn='Y')
                   GROUP BY u.esntl_id HAVING MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_READ' THEN 1 ELSE 0 END)=1
                     AND MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_GRANT' THEN 1 ELSE 0 END)=1
                     AND MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_ASSIGN' THEN 1 ELSE 0 END)=1
-                ) managers
-                """,Long.class));
+                """, rs -> {
+                    Set<String> managers = new java.util.HashSet<>();
+                    Set<String> unlocked = new java.util.HashSet<>();
+                    while (rs.next()) {
+                        managers.add(rs.getString("esntl_id"));
+                        if (rs.getInt("unlocked") == 1) unlocked.add(rs.getString("esntl_id"));
+                    }
+                    return new ManagerCounts(managers, unlocked);
+                }, lockedBefore));
     }
 
     @Override
-    public void protectLastManager(long previous) {
-        if (previous>0 && managerCount()==0) invalid("마지막 활성 권한관리자의 기능 권한 또는 그룹을 회수할 수 없습니다.");
+    public void protectLastManager(ManagerCounts previous) {
+        // 앞서 관리자가 하나도 없었으면 지킬 것이 없다 — 이 가드가 관리자를 만들어 내지는 않는다.
+        if (previous.managers().isEmpty()) return;
+        ManagerCounts now = managerCounts();
+        if (now.managers().isEmpty()) {
+            invalid("마지막 활성 권한관리자의 기능 권한 또는 그룹을 회수할 수 없습니다.");
+        }
+        if (!now.unlocked().isEmpty()) return;
+        // 로그인할 수 있는 관리자가 남지 않았다. 이 변경이 자격을 거둔 사람 가운데 자격을 지켰다면 지금 로그인할 수 있었을 사람이
+        //   있을 때만 이 변경 탓이다. 판정은 지금 시각의 잠금으로 한다 — 처음 읽은 뒤 다른 트랜잭션의 로그인 실패로 잠기거나
+        //   잠금이 풀린 것은 이 변경과 무관하다.
+        Set<String> revoked = new HashSet<>(previous.managers());
+        revoked.removeAll(now.managers());
+        if (revoked.stream().anyMatch(this::canSignInByLock)) {
+            invalid("마지막 활성 권한관리자의 기능 권한 또는 그룹을 회수할 수 없습니다.");
+        }
+    }
+
+    /** 잠금만 보아 지금 로그인할 수 있는가 — {@link #managerCounts} 의 unlocked 와 같은 판정이다. 자격·상태는 보지 않는다. */
+    private boolean canSignInByLock(String esntlId) {
+        java.time.LocalDateTime lockedBefore = nuri.foundation.core.util.ServiceTime.now().minus(lockDuration);
+        Long rows = jdbc.queryForObject("""
+                  SELECT count(*) FROM tb_user_info u WHERE u.esntl_id=?
+                    AND (coalesce(u.lck_yn,'N')<>'Y' OR u.lck_last_pnttm IS NULL OR u.lck_last_pnttm<=?)
+                """, Long.class, esntlId, lockedBefore);
+        return rows != null && rows > 0;
     }
 }

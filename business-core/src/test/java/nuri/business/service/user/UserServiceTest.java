@@ -515,6 +515,8 @@ class UserServiceTest {
             verify(userRepository, never()).existsById(anyString());
             // [V2_12] 종속 정리(권한매핑) 후 일괄 삭제로 전환됨
             verify(authorizationAdministration).removeDeletedUsers(List.of("USR_TEST_ESNTL_0001"));
+            verify(userAbsenceRepository).deleteAllByIdInBatch(List.of("USR_TEST_ESNTL_0001"));
+            verify(userAbsenceRepository).clearDelegationsBySubstituteIds(List.of("USR_TEST_ESNTL_0001"));
             verify(userRepository).deleteAllInBatch(List.of(user));
             // [2026-11-25] 삭제한 계정을 같은 트랜잭션에 커밋 사실로 남긴다(ADR-0025 D13).
             verify(sensitiveAudit).recordMutation("ADMIN_USER_DELETE", "USR_TEST_ESNTL_0001");
@@ -587,6 +589,10 @@ class UserServiceTest {
             userService.deleteUserList(List.of("user1", "user2"));
             // [V2_12] loginId → 사용자 확정 후 종속 정리를 거쳐 일괄 삭제 (기존 PK 불일치 no-op 버그 수정)
             verify(refreshTokenRepository).deleteAllByEsntlIdIn(
+                    List.of("USR_TEST_ESNTL_0001", "USR_TEST_ESNTL_0002"));
+            verify(userAbsenceRepository).deleteAllByIdInBatch(
+                    List.of("USR_TEST_ESNTL_0001", "USR_TEST_ESNTL_0002"));
+            verify(userAbsenceRepository).clearDelegationsBySubstituteIds(
                     List.of("USR_TEST_ESNTL_0001", "USR_TEST_ESNTL_0002"));
             verify(userRepository).deleteAllInBatch(List.of(user1, user2));
             // 원장은 요청마다 커밋 기록을 한 행만 받는다(요청 ID·처리 상태 유일) — 일괄 삭제도 대상을 이은 한 행이다.

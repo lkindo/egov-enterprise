@@ -558,6 +558,7 @@ public class UserService extends BaseAbstractService {
                 loginPolicyRepository.deleteAllByIdInBatch(
                                 users.stream().map(u -> u.getUserId()).collect(Collectors.toList()));
                 userAbsenceRepository.deleteAllByIdInBatch(esntlIds);
+                userAbsenceRepository.clearDelegationsBySubstituteIds(esntlIds);
                 // 사용 통계 로그는 개인 단위라 파기한다(보존기간 정책은 접속기록에만 적용된다). FK 때문에 사용자보다 먼저 지운다.
                 userLogRepository.deleteByDmndUserIdIn(esntlIds);
                 // 부서 업무는 부서 자산이라 지우지 않고 담당자만 공석으로 돌린다(V2_32 FK). 공석 업무의 인가는 등록자 기준이다
@@ -681,7 +682,7 @@ public class UserService extends BaseAbstractService {
         public void updateUsersStatus(@NonNull List<String> userIds, @NonNull String status) {
                 nuri.business.security.util.SecurityUtil.assertPermission("USER_STATUS");
                 authorizationAdministration.lockAndAuthorize("USER_STATUS");
-                long managerCount = authorizationAdministration.managerCount();
+                nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts managerCount = authorizationAdministration.managerCounts();
                 List<User> users = findAllByLoginIdOrThrow(userIds);
                 users.forEach(user -> authorizationAdministration.authorizeProtectedAccountChange(user.getEsntlId()));
                 refreshAllForUpdate(users);

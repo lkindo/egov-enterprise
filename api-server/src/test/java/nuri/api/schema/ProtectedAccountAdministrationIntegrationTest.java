@@ -221,6 +221,91 @@ class ProtectedAccountAdministrationIntegrationTest {
     }
 
     /**
+     * 비밀번호를 연속으로 틀리면 로그인 없이도 걸리는 일시 잠금(lck_yn)이 마지막 관리자 보호를 끄지 못한다. 잠긴 관리자도
+     * 잠금 포함 수에 남으므로, 모두 잠긴 동안에도 마지막 관리자를 회수하는 변경은 거부된다.
+     */
+    @Test
+    void aFailedPasswordLockDoesNotSwitchOffTheLastManagerGuard() {
+        setGrants(actorGroup, "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+
+        withOnlyFixtureUsersActive(() -> {
+            assertThat(administration.managerCounts()).as("the actor is the only active manager")
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of(actor), java.util.Set.of(actor)));
+            lockAt(actor, nuri.foundation.core.util.ServiceTime.now());
+            assertThat(administration.managerCounts()).as("a temporary lock keeps the manager in the list")
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of(actor), java.util.Set.of()));
+            assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        });
+    }
+
+    /**
+     * 잠금 해제 관리자도 따로 지킨다. 관리자 둘 가운데 하나가 잠겨 있으면 남은 하나(로그인할 수 있는 마지막 관리자)를
+     * 비활성화하지 못한다 — 통과하면 잠금이 풀릴 때까지 아무도 로그인해 권한을 관리할 수 없다.
+     */
+    @Test
+    void theLastUnlockedManagerStaysWhileTheOtherManagerIsLocked() {
+        setGrants(actorGroup, "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        setGrants(targetGroup, "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+
+        withOnlyFixtureUsersActive(() -> {
+            lockAt(target, nuri.foundation.core.util.ServiceTime.now());
+            assertThat(administration.managerCounts())
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of(actor, target), java.util.Set.of(actor)));
+            assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        });
+    }
+
+    /**
+     * 잠금 표시가 남아 있어도 인증 규칙으로 풀린 잠금(잠금 시각 + 잠금 분 경과, 또는 잠금 시각 없음)이면 그 관리자는 지금
+     * 로그인할 수 있다. 그 관리자를 로그인할 수 있는 마지막 관리자로 지켜, 다른 관리자가 잠긴 동안 비활성화하지 못한다.
+     */
+    @Test
+    void aLockThatHasExpiredBySignInRulesCountsAsAbleToSignIn() {
+        setGrants(actorGroup, "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        setGrants(targetGroup, "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+
+        withOnlyFixtureUsersActive(() -> {
+            jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=NULL WHERE esntl_id=?", actor);
+            lockAt(target, nuri.foundation.core.util.ServiceTime.now());
+            assertThat(administration.managerCounts().unlocked()).as("a lock without a lock time is expired").containsExactly(actor);
+            lockAt(actor, nuri.foundation.core.util.ServiceTime.now().minusHours(1));
+            assertThat(administration.managerCounts())
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of(actor, target), java.util.Set.of(actor)));
+            assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        });
+    }
+
+    /**
+     * 모두 잠긴 동안 잠긴 관리자 하나를 비활성화하는 것은 막지 않는다 — 그 사람이 자격을 지켜도 지금은 아무도 로그인할 수
+     * 없으므로 이 변경 탓이 아니다. 자격을 잃은 사람의 잠금은 쓰기 뒤 시각으로 다시 본다.
+     */
+    @Test
+    void removingALockedManagerDuringALockOutIsAllowed() {
+        setGrants(actorGroup, "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        setGrants(targetGroup, "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+
+        withOnlyFixtureUsersActive(() -> {
+            lockAt(actor, nuri.foundation.core.util.ServiceTime.now());
+            lockAt(target, nuri.foundation.core.util.ServiceTime.now());
+            assertThat(administration.managerCounts())
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of(actor, target), java.util.Set.of()));
+            users.updateUsersStatus(List.of(login(target)), "D");
+            assertThat(administration.managerCounts().managers()).containsExactly(actor);
+        });
+    }
+
+    /** 비밀번호 실패 잠금을 건다. 잠금 시각은 서비스와 같은 한국 벽시계 시각으로 넣는다(DB 세션 시간대와 무관하게). */
+    private void lockAt(String esntlId, java.time.LocalDateTime lockedAt) {
+        jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=? WHERE esntl_id=?", lockedAt, esntlId);
+    }
+
+    /**
      * GAP-SEC-006: 보호 계정 가드를 지나는 사람(권한 설정·배정 보유)이라도 마지막 활성 권한관리자에게 접속 제한을 걸어
      * 아무도 권한을 관리할 수 없게 만들 수는 없다 — 계정 상태 변경과 같은 앞뒤 관리자 수 비교다. 접속 제한(lmt_yn='Y')은
      * 비활성화처럼 로그인을 막으므로 관리자 수에서 빠지고, IP 제한은 그 IP 에서는 로그인할 수 있으므로 빠지지 않는다.
@@ -232,7 +317,7 @@ class ProtectedAccountAdministrationIntegrationTest {
 
         // 마지막 활성 권한관리자(자기 자신)에게 접속 제한을 걸 수 없다.
         withOnlyFixtureUsersActive(() -> {
-            assertThat(administration.managerCount()).as("the actor is the only active manager").isEqualTo(1);
+            assertThat(administration.managerCounts().total()).as("the actor is the only active manager").isEqualTo(1);
             assertThatThrownBy(() -> loginPolicies.insertLoginPolicy(policy(actor, "Y")))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
@@ -243,7 +328,7 @@ class ProtectedAccountAdministrationIntegrationTest {
         withOnlyFixtureUsersActive(() -> {
             loginPolicies.insertLoginPolicy(LoginPolicyDto.builder().userId(login(actor)).ipAddr("192.0.2.10")
                     .lmtYn("N").otpUseYn("N").build());
-            assertThat(administration.managerCount()).isEqualTo(1);
+            assertThat(administration.managerCounts().total()).isEqualTo(1);
             assertThatThrownBy(() -> loginPolicies.updateLoginPolicy(policy(actor, "Y")))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
@@ -253,9 +338,9 @@ class ProtectedAccountAdministrationIntegrationTest {
         //   명을 비활성화하는 계정 상태 변경도 막힌다(제한된 관리자를 세면 이 비활성화가 통과해 아무도 로그인할 수 없다).
         withOnlyFixtureUsersActive(() -> {
             setGrants(targetGroup, "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
-            assertThat(administration.managerCount()).isEqualTo(2);
+            assertThat(administration.managerCounts().total()).isEqualTo(2);
             loginPolicies.insertLoginPolicy(policy(target, "Y"));
-            assertThat(administration.managerCount()).as("a login-restricted manager cannot sign in").isEqualTo(1);
+            assertThat(administration.managerCounts().total()).as("a login-restricted manager cannot sign in").isEqualTo(1);
             assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
@@ -435,13 +520,14 @@ class ProtectedAccountAdministrationIntegrationTest {
     }
 
     /**
-     * 픽스처 밖 사용자(공유 DB 의 시드 관리자 포함)를 잠가 이 픽스처만 활성 권한관리자 후보로 두고 단계를 실행한 뒤 모두
-     * 되돌린다. 단계 안의 서비스 호출은 이 트랜잭션에 참여하므로 그 쓰기도 함께 되돌아간다.
+     * 픽스처 밖 사용자(공유 DB 의 시드 관리자 포함)를 비활성으로 돌려 이 픽스처만 활성 권한관리자 후보로 두고 단계를 실행한 뒤
+     * 모두 되돌린다. 단계 안의 서비스 호출은 이 트랜잭션에 참여하므로 그 쓰기도 함께 되돌아간다. 비밀번호 실패 잠금(lck_yn)은
+     * 일시적이라 관리자 수에서 빠지지 않으므로 고립에 쓰지 않는다.
      */
     private void withOnlyFixtureUsersActive(Runnable step) {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             status.setRollbackOnly();
-            jdbc.update("UPDATE tb_user_info SET lck_yn='Y' WHERE esntl_id NOT IN (?,?,?) AND coalesce(lck_yn,'N')<>'Y'",
+            jdbc.update("UPDATE tb_user_info SET user_stts_cd='D' WHERE esntl_id NOT IN (?,?,?) AND user_stts_cd='P'",
                     actor, target, ordinary);
             step.run();
         });

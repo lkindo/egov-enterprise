@@ -52,6 +52,29 @@ function hideUntilMidnight(popupSn: number) {
 const POSITION_MAX = 10000;
 const SIZE_MIN = 100;
 const SIZE_MAX = 4000;
+const SITE_PATH = /^\/(?![/\\])[^\s\\\p{Cc}]*$/u;
+const LOCAL_PREVIEW_BLOB_URL = /^blob:[^\s\\\p{Cc}]+$/u;
+
+/**
+ * 팝업 이미지의 사이트 안 경로만 허용한다(CSP img-src 'self' blob: data: 및 next.config remotePatterns=[] 정합).
+ * 외부 http(s)://, 프로토콜 상대 //, /\, data:, javascript:, blob:, 공백·제어문자·상위 경로(..)는 모두 거부한다.
+ */
+export function safePopupImageSrc(raw?: string | null): string | null {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (!SITE_PATH.test(trimmed)) return null;
+    const pathOnly = trimmed.split(/[?#]/, 1)[0] ?? '';
+    for (const segment of pathOnly.split('/')) {
+        if (segment === '..') return null;
+        try {
+            const decoded = decodeURIComponent(segment);
+            if (decoded === '..' || decoded.includes('/') || decoded.includes('\\')) return null;
+        } catch {
+            return null;
+        }
+    }
+    return trimmed;
+}
 
 /** 저장값(문자열 12자리까지)을 정수 px 로 읽는다. 숫자가 아니면 기본값, 범위를 벗어나면 가장 가까운 끝값이다. */
 function storedPx(raw: string | null | undefined, fallback: number, min: number, max: number): number {
@@ -96,6 +119,8 @@ interface NoticePopupPanelProps {
     popup: PublicPopup;
     /** 'dialog' 는 사용자 화면(대화상자 제목·설명으로 이름을 잇는다), 'preview' 는 관리 화면의 미리보기다. */
     mode: 'dialog' | 'preview';
+    /** 아직 저장하지 않은 로컬 파일 미리보기용 blob: URL — mode가 'preview'일 때만 사용한다. */
+    previewImageUrl?: string | null;
     /** 몇 번째 공지인가 — 여러 팝업은 한 번에 하나씩 순서대로 보인다. */
     position: number;
     total: number;
@@ -110,11 +135,15 @@ interface NoticePopupPanelProps {
  * 닫기·오늘 하루 보지 않기는 지금 공지만 닫고, 남은 공지가 있으면 다음 공지가 이어진다('다음 공지').
  * '오늘 하루 보지 않기' 는 관리자가 '다시보지않기 처리' 를 끄면 두지 않는다(종전에는 그 설정과 관계없이 늘 보였다).
  */
-export function NoticePopupPanel({ popup, mode, position, total, onDismiss, onHideForToday, titleRef }: NoticePopupPanelProps) {
+export function NoticePopupPanel({ popup, mode, previewImageUrl, position, total, onDismiss, onHideForToday, titleRef }: NoticePopupPanelProps) {
     const title = popup.popupTtlNm || '공지';
     const hasNext = position < total;
     const sequence = total > 1 ? `공지 ${position}/${total}` : '공지';
-    const atchFileSn = extractAtchFileSn(popup.fileUrl);
+    const safePreviewBlobUrl = mode === 'preview' && previewImageUrl && LOCAL_PREVIEW_BLOB_URL.test(previewImageUrl)
+        ? previewImageUrl
+        : null;
+    const atchFileSn = safePreviewBlobUrl ? null : extractAtchFileSn(popup.fileUrl);
+    const safeImageSrc = safePreviewBlobUrl ?? safePopupImageSrc(popup.fileUrl);
     const titleClass = 'truncate text-sm font-bold text-foreground';
     const sequenceClass = 'text-xs text-muted-foreground';
     return (
@@ -151,12 +180,12 @@ export function NoticePopupPanel({ popup, mode, position, total, onDismiss, onHi
 
             {/* 팝업 내용은 이미지다. 휴대폰 시트는 높이를 두지 않으므로 그림 칸에 높이를 준다(fill 그림은 칸 높이가 있어야 보인다). */}
             <div className="relative h-[min(60cqh,var(--popup-h))] min-h-0 w-full shrink-0 overflow-auto @min-[40rem]:h-auto @min-[40rem]:flex-1">
-                {/* fileUrl 에는 첨부 URL(레거시 `?fileId=` 형태 포함) 또는 외부 URL 이 들어온다.
-                    첨부라면 blob 으로 받아 그린다 — `<img src>` 로는 인증되지 않기 때문이다. */}
+                {/* fileUrl 에는 인증이 필요한 첨부 경로(/api/v1/files/... · ?fileId=) 또는 사이트 안 경로만 허용한다(CSP img-src 'self' 및 remotePatterns=[] 정합).
+                    저장 전 로컬 파일 미리보기는 mode='preview'의 previewImageUrl(blob:)로만 전달한다. */}
                 {atchFileSn ? (
                     <AttachmentImage atchFileSn={atchFileSn} alt={title} className="h-full w-full object-contain" />
-                ) : popup.fileUrl ? (
-                    <Image src={popup.fileUrl} alt={title} fill unoptimized className="object-contain" />
+                ) : safeImageSrc ? (
+                    <Image src={safeImageSrc} alt={title} fill unoptimized className="object-contain" />
                 ) : (
                     // 종전에는 없는 자리 표시 경로(/api/placeholder)를 그림으로 걸었다 — 깨진 그림 대신 사실을 말한다.
                     <p className="flex h-full items-center justify-center p-4 text-sm text-muted-foreground">등록된 이미지가 없습니다.</p>

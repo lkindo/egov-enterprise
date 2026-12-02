@@ -729,7 +729,7 @@ class LoginPolicyManageServiceTest {
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"09:00,09:00", "0900,0900", "0900,09:00"})
-    @DisplayName("기존에 저장된 시작·종료 동일 시간창 정책은 GAP-SEC-006 managerCount() 및 업그레이드 호환을 위해 허용을 유지한다")
+    @DisplayName("기존에 저장된 시작·종료 동일 시간창 정책은 GAP-SEC-006 managerCounts() 및 업그레이드 호환을 위해 허용을 유지한다")
     void timeWindow_legacyEqualStartAndEndRemainsCompatibleWithManagerCount(String start, String end) {
         given(loginPolicyRepository.findById("U1")).willReturn(Optional.of(versioned(policyWithWindow(start, end))));
 
@@ -1066,8 +1066,8 @@ class LoginPolicyManageServiceTest {
         verify(refreshTokenRepository).deleteAllByEsntlIdIn(List.of("ESNTL_policy-target"));
         verifyNoMoreInteractions(userRepository);
         verify(protectedAccountGuard).authorizeProtectedAccountChange("ESNTL_policy-target");
-        verify(protectedAccountGuard).managerCount();
-        verify(protectedAccountGuard).protectLastManager(0L);
+        verify(protectedAccountGuard).managerCounts();
+        verify(protectedAccountGuard).protectLastManager(null);
         verifyNoMoreInteractions(protectedAccountGuard);
     }
 
@@ -1148,8 +1148,8 @@ class LoginPolicyManageServiceTest {
         order.verify(loginPolicyRepository).save(argThat((LoginPolicy saved) -> ORDINARY_LOGIN.equals(saved.getUserId())));
         verify(protectedAccountGuard).authorizeProtectedAccountChange(PROTECTED_ESNTL);
         // 거부된 보호 계정 등록은 관리자 수를 세기 전에 끝난다 — 통과한 일반 계정 등록만 앞뒤를 센다.
-        verify(protectedAccountGuard, times(1)).managerCount();
-        verify(protectedAccountGuard, times(1)).protectLastManager(0L);
+        verify(protectedAccountGuard, times(1)).managerCounts();
+        verify(protectedAccountGuard, times(1)).protectLastManager(null);
         verifyNoMoreInteractions(protectedAccountGuard);
     }
 
@@ -1181,8 +1181,8 @@ class LoginPolicyManageServiceTest {
         order.verify(protectedAccountGuard).authorizeProtectedAccountChange(ORDINARY_ESNTL);
         order.verify(ordinaryPolicy).update(any(), any(), eq("Y"), any(), any(), eq("N"));
         verify(protectedAccountGuard).authorizeProtectedAccountChange(PROTECTED_ESNTL);
-        verify(protectedAccountGuard, times(1)).managerCount();
-        verify(protectedAccountGuard, times(1)).protectLastManager(0L);
+        verify(protectedAccountGuard, times(1)).managerCounts();
+        verify(protectedAccountGuard, times(1)).protectLastManager(null);
         verifyNoMoreInteractions(protectedAccountGuard);
     }
 
@@ -1250,9 +1250,9 @@ class LoginPolicyManageServiceTest {
 
     /** 공용 판정은 앞서 관리자가 1명 있었는데 이제 0명이면 권한·그룹 회수 문구로 거부한다 — 그 동작을 흉내 낸다. */
     private void givenLastManagerWouldBeLost() {
-        given(protectedAccountGuard.managerCount()).willReturn(1L);
+        given(protectedAccountGuard.managerCounts()).willReturn(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1"), java.util.Set.of("M1")));
         doThrow(new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "마지막 활성 권한관리자의 기능 권한 또는 그룹을 회수할 수 없습니다."))
-                .when(protectedAccountGuard).protectLastManager(1L);
+                .when(protectedAccountGuard).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1"), java.util.Set.of("M1")));
     }
 
     @Test
@@ -1271,10 +1271,10 @@ class LoginPolicyManageServiceTest {
         //   새 제한이 보이지 않아 '관리자가 그대로' 로 읽힌다. 예외가 트랜잭션을 되돌린다.
         var order = inOrder(protectedAccountGuard, loginPolicyRepository);
         order.verify(protectedAccountGuard).authorizeProtectedAccountChange("ESNTL_rights-admin");
-        order.verify(protectedAccountGuard).managerCount();
+        order.verify(protectedAccountGuard).managerCounts();
         order.verify(loginPolicyRepository).save(any(LoginPolicy.class));
         order.verify(loginPolicyRepository).flush();
-        order.verify(protectedAccountGuard).protectLastManager(1L);
+        order.verify(protectedAccountGuard).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1"), java.util.Set.of("M1")));
     }
 
     @Test
@@ -1293,9 +1293,9 @@ class LoginPolicyManageServiceTest {
         assertEquals(LAST_MANAGER_MESSAGE, lastManager.getMessage());
         var order = inOrder(protectedAccountGuard, loginPolicyRepository);
         order.verify(protectedAccountGuard).authorizeProtectedAccountChange("ESNTL_rights-admin");
-        order.verify(protectedAccountGuard).managerCount();
+        order.verify(protectedAccountGuard).managerCounts();
         order.verify(loginPolicyRepository).flush();
-        order.verify(protectedAccountGuard).protectLastManager(1L);
+        order.verify(protectedAccountGuard).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1"), java.util.Set.of("M1")));
     }
 
     @Test
@@ -1303,7 +1303,7 @@ class LoginPolicyManageServiceTest {
     void restrictionPassesWhenAnotherActiveManagerRemains() {
         authenticate("rights-admin", "LOGIN_POL_CREATE", "LOGIN_POL_UPDATE");
         givenPolicyUser("rights-admin");
-        given(protectedAccountGuard.managerCount()).willReturn(2L);
+        given(protectedAccountGuard.managerCounts()).willReturn(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1", "M2"), java.util.Set.of("M1", "M2")));
 
         assertDoesNotThrow(() -> loginPolicyManageService.insertLoginPolicy(
                 LoginPolicyDto.builder().userId("rights-admin").lmtYn("Y").otpUseYn("N").build()));
@@ -1313,7 +1313,7 @@ class LoginPolicyManageServiceTest {
                 LoginPolicyDto.builder().userId("rights-admin").lmtYn("Y").otpUseYn("N").build()));
 
         assertEquals("Y", entity.getLmtYn());
-        verify(protectedAccountGuard, times(2)).protectLastManager(2L);
+        verify(protectedAccountGuard, times(2)).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1", "M2"), java.util.Set.of("M1", "M2")));
     }
 
     private void assertWriteDenied(String permission, String userId) {

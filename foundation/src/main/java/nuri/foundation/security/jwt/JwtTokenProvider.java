@@ -432,6 +432,16 @@ public class JwtTokenProvider {
     private static final String TYPE_ACCESS = "access";
     private static final String TYPE_REFRESH = "refresh";
 
+    /**
+     * 토큰이 그 자리에 맞는 종류인지 본다. 다른 종류를 막는 대신 맞는 종류만 받아, 앞으로 종류가 늘어도 어느 자리에서도
+     * 통하지 않는다. {@code typ} 이 없는 토큰은 이 클레임을 넣기 전에 발급된 것이라 양쪽에서 받는다 — 막으면 롤링 배포 중
+     * 이전 노드가 발급한 토큰이 모두 401 이 된다.
+     */
+    private static boolean isType(Claims claims, String expected) {
+        String type = claims.get(CLAIM_TOKEN_TYPE, String.class);
+        return type == null || expected.equals(type);
+    }
+
     public String createAccessToken(String userId, String role) {
         return createAccessToken(userId, role, null, null);
     }
@@ -544,8 +554,16 @@ public class JwtTokenProvider {
         throw new UnsupportedJwtException("Unsupported JWT algorithm: " + alg);
     }
 
+    /**
+     * 액세스 토큰으로 인증 객체를 만든다. 잘못된 토큰은 예외로 알린다(실패를 null 로 받으려면
+     * {@link #authenticateAccessToken(String)}). 리프레시 토큰은 7일 동안 유효해 요청 인증에 쓰이면 안 되므로 거부한다.
+     */
     public Authentication getAuthentication(String token) {
-        return buildAuthentication(parseClaims(token));
+        Claims claims = parseClaims(token);
+        if (!isType(claims, TYPE_ACCESS)) {
+            throw new UnsupportedJwtException("Only an access token can authenticate a request");
+        }
+        return buildAuthentication(claims);
     }
 
     /**
@@ -683,14 +701,14 @@ public class JwtTokenProvider {
     /**
      * 액세스 토큰으로서 유효한지 검증한다. [W1-06]
      *
-     * <p><b>deny-list 로 판정한다</b> — {@code typ} 이 refresh 인 것만 거부하고, 부재하거나 access 면 통과.
-     * allow-list(typ=="access" 를 <i>요구</i>)로 만들면 배포 이전에 발급된 무-typ 액세스 토큰이
+     * <p>{@code typ} 이 있으면 access 만 받고(refresh·모르는 종류 거부), 없으면 받는다({@link #isType}).
+     * 부재까지 막으면(typ=="access" 를 <i>요구</i>) 배포 이전에 발급된 무-typ 액세스 토큰이
      * 신 노드에서 전량 401 이 되어 <b>롤링 배포 중 대량 로그아웃</b>이 난다.
-     * deny-list 는 같은 취약면(리프레시를 Bearer 로 사용)을 닫으면서 그 사고를 피한다.
      *
-     * <p>⚠ 정직한 한계: 배포 이전에 발급된 <b>무-typ 리프레시 토큰은 최대 7일간 여전히 통용</b>된다.
-     * 즉시 전량 차단이 필요하면 리프레시 토큰 테이블을 비워야 하고 그것은 전원 재로그인을 뜻한다.
-     * 이 한계를 '해결됨' 으로 보고하지 말 것.
+     * <p>⚠ 정직한 한계: 배포 이전에 발급된 <b>무-typ 리프레시 토큰은 그 수명(jwt.refresh-token-validity-ms, 기본 7일) 동안
+     * 액세스 자리에서도 통용</b>된다. 요청 인증은 리프레시 토큰 테이블을 보지 않으므로 그 행을 지워도 이미 발급된 토큰은 막히지
+     * 않는다 — 즉시 막으려면 요청 인증이 검사하는 세션차수({@link #assertSessionCycle})를 올린다(관리자 강제 로그아웃).
+     * 전원에게 하면 전원 재로그인이다. 이 한계를 '해결됨' 으로 보고하지 말 것.
      */
     public boolean validateToken(String token) {
         return parseAccessClaims(token) != null;
@@ -702,8 +720,8 @@ public class JwtTokenProvider {
         }
         try {
             var claims = parseClaims(token);
-            if (TYPE_REFRESH.equals(claims.get(CLAIM_TOKEN_TYPE, String.class))) {
-                log.warn(">>> [JWT] 리프레시 토큰이 액세스 토큰 자리에 제시되었습니다 — 거부합니다.");
+            if (!isType(claims, TYPE_ACCESS)) {
+                log.warn(">>> [JWT] 액세스 토큰이 아닌 토큰이 액세스 토큰 자리에 제시되었습니다 — 거부합니다.");
                 return null;
             }
             return claims;
@@ -739,8 +757,8 @@ public class JwtTokenProvider {
     public boolean validateRefreshToken(String token) {
         try {
             var claims = parseClaims(token);
-            if (TYPE_ACCESS.equals(claims.get(CLAIM_TOKEN_TYPE, String.class))) {
-                log.warn(">>> [JWT] 액세스 토큰이 재발급 자리에 제시되었습니다 — 거부합니다.");
+            if (!isType(claims, TYPE_REFRESH)) {
+                log.warn(">>> [JWT] 리프레시 토큰이 아닌 토큰이 재발급 자리에 제시되었습니다 — 거부합니다.");
                 return false;
             }
             return true;

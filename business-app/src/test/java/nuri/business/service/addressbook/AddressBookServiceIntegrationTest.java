@@ -44,6 +44,8 @@ class AddressBookServiceIntegrationTest extends BusinessIntegrationTestSupport {
         assertThat(addressBookService.searchUserSelections(" D03LOGIN00 ", PageRequest.of(0, 20)).getContent())
                 .extracting(nuri.business.service.addressbook.dto.AddressBookUserSelectionDto::esntlId)
                 .containsExactly("D03KEY00");
+        assertThat(addressBookService.searchUserSelections("D03LOGIN0", PageRequest.of(0, 20)))
+                .as("a partial login ID must not match — it would let a caller probe login IDs").isEmpty();
     }
 
     @Test

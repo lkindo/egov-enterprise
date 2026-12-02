@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
 import { authUpstreamRequestConfig } from '@/lib/auth/auth-request-policy';
 import { authLogoutResponseSchema } from '@/lib/auth/auth-bff-contract';
-import { clearMfaCookies } from '@/lib/auth/auth-session-response';
+import { clearMfaCookies, clearSessionCookies } from '@/lib/auth/auth-session-response';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
 import { forwardedCsrfTokenHeader } from '@/lib/api/forwarded-csrf-token';
 import {
@@ -13,27 +13,9 @@ import { logoutOperation } from '@/types/generated-operations';
 
 const BACKEND_URL = (process.env.BACKEND_API_URL || 'http://127.0.0.1:8080/api/v1').replace(/\/$/, '');
 
-function expireLocalSessionCookies(response: NextResponse) {
-  clearMfaCookies(response);
-  const expires = new Date(0);
-
-  response.cookies.set('accessToken', '', {
-    httpOnly: true,
-    path: '/',
-    expires,
-  });
-
-  response.cookies.set('refreshToken', '', {
-    httpOnly: true,
-    path: '/',
-    expires,
-  });
-
-  response.cookies.set('session_exp', '', {
-    httpOnly: false,
-    path: '/',
-    expires,
-  });
+function expireLocalSessionCookies(request: NextRequest, response: NextResponse) {
+  clearMfaCookies(request, response);
+  clearSessionCookies(request, response);
 }
 
 function logoutResponse() {
@@ -80,14 +62,14 @@ export async function POST(request: NextRequest) {
 
     // 백엔드 응답과 무관하게 로컬 세션 쿠키를 마지막에 만료시킨다.
     // refreshToken 이 남으면 reissue 가 새 accessToken 을 만들어 로그아웃을 되돌릴 수 있다.
-    expireLocalSessionCookies(nextResponse);
+    expireLocalSessionCookies(request, nextResponse);
 
     return nextResponse;
   } catch {
     // 백엔드 통신 실패 시에도 브라우저 로컬 쿠키는 지워주는 것이 Fail-Safe 함
     const nextResponse = logoutResponse();
     
-    expireLocalSessionCookies(nextResponse);
+    expireLocalSessionCookies(request, nextResponse);
     
     return nextResponse;
   }

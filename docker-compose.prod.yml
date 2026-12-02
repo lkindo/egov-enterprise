@@ -45,6 +45,8 @@ services:
       ADMIN_INITIAL_PASSWORD: ${ADMIN_INITIAL_PASSWORD:?ADMIN_INITIAL_PASSWORD 가 필요합니다 (최초 관리자 비밀번호)}
       # SMTP 미설정 시 LoggingEmailSender 대체 대신 기동 중단.
       MAIL_HOST: ${MAIL_HOST:?MAIL_HOST 가 필요합니다 (미설정 시 메일이 발송되지 않고 로그로만 남습니다)}
+      # 운영 CORS 기본 오리진 필수. 추가 오리진(CORS_ORIGIN_2)은 선택이다.
+      CORS_ORIGIN_1: ${CORS_ORIGIN_1:?CORS_ORIGIN_1 이 필요합니다 (운영 CORS 허용 오리진)}
       # 실제 문자 연동은 명시적 선택과 등록된 발신번호·시크릿 주입이 필요하다.
       NURI_SMS_PROVIDER: ${NURI_SMS_PROVIDER:-none}
       NURI_SMS_SENS_SERVICE_ID: ${NURI_SMS_SENS_SERVICE_ID:-}
@@ -67,6 +69,9 @@ services:
       # SMS 발송 이력 보존·파기 — 기본 비활성, 개월 수 미지정 시 앱 기본값(6개월) 적용.
       SMS_RETENTION_ENABLED: ${SMS_RETENTION_ENABLED:-false}
       SMS_RETENTION_MONTHS:
+      # 메일 발송 이력 보존·파기 — 기본 비활성, 개월 수 미지정 시 앱 기본값(6개월) 적용.
+      MAIL_RETENTION_ENABLED: ${MAIL_RETENTION_ENABLED:-false}
+      MAIL_RETENTION_MONTHS:
       # 로그 파기는 base 기본값이 true다. 개월 수 조정은 application-prod.yml 또는 SPRING_APPLICATION_JSON으로 주입한다.
       LOG_RETENTION_ENABLED: ${LOG_RETENTION_ENABLED:-true}
       # 테이블당 회차 청크 상한 — 값 없이 전달해 앱 기본값(1000)을 따른다. 상한 도달 WARN 이 매일 나면 올린다.
@@ -80,7 +85,6 @@ services:
       SPRING_MAIL_USERNAME:
       SPRING_MAIL_PASSWORD:
       NOTIFICATION_SENDER_TEL:
-      CORS_ORIGIN_1:
       CORS_ORIGIN_2:
       LOGIN_MAX_FAILURES:
       LOGIN_LOCK_MINUTES:
