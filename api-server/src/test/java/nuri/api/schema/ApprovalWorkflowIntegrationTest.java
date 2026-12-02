@@ -136,7 +136,7 @@ class ApprovalWorkflowIntegrationTest {
         long id = create(List.of(stage(ApprovalStageKind.AGREEMENT, FIRST, SECOND), stage(ApprovalStageKind.APPROVAL, FINAL)));
         authenticate(FINAL);
         assertThat(service.getPendingApprovalCount(FINAL)).isZero();
-        assertThatThrownBy(() -> service.confirmInformalSanction(id, "C", null)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.confirmInformalSanction(id, "C", null, version(id))).isInstanceOf(BusinessException.class);
         // Approve the second participant first: the representative stays FIRST, exercising force-increment.
         authenticate(SECOND);
         assertThat(service.getPendingApprovalCount(SECOND)).isEqualTo(1);
@@ -165,7 +165,7 @@ class ApprovalWorkflowIntegrationTest {
     void preservesRejectedRevisionAndDoesNotDiscloseTheNextRevisionToRemovedParticipants() {
         long id = create(List.of(stage(ApprovalStageKind.APPROVAL, FIRST)));
         authenticate(FIRST);
-        service.confirmInformalSanction(id, "R", "근거 보완");
+        service.confirmInformalSanction(id, "R", "근거 보완", service.getInformalSanction(id, FIRST).getVersion());
         authenticate(OWNER);
         int version = service.getInformalSanction(id, OWNER).getVersion();
         var revised = document("수정한 제목", "새 결재자에게만 공개하는 내용");
@@ -192,7 +192,7 @@ class ApprovalWorkflowIntegrationTest {
         });
         authenticate(SECOND);
         assertThat(service.getInformalSanction(id, SECOND).getHistory()).hasSize(1);
-        assertThatThrownBy(() -> service.deleteInformalSanction(id)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.deleteInformalSanction(id, version(id))).isInstanceOf(BusinessException.class);
         authenticate("WF_OUTSIDER");
         assertThatThrownBy(() -> service.getInformalSanction(id, "WF_OUTSIDER")).isInstanceOf(BusinessException.class);
     }
@@ -205,7 +205,7 @@ class ApprovalWorkflowIntegrationTest {
     void processedListShowsTheLatestCycleDecidedAsSubstituteOverAnOlderDirectDecision() {
         long id = create(List.of(stage(ApprovalStageKind.APPROVAL, FIRST)));
         authenticate(FIRST);
-        service.confirmInformalSanction(id, "R", "근거 보완");
+        service.confirmInformalSanction(id, "R", "근거 보완", service.getInformalSanction(id, FIRST).getVersion());
         authenticate(OWNER);
         int version = service.getInformalSanction(id, OWNER).getVersion();
         service.resubmitInformalSanction(id, document("수정한 제목", "둘째 차수 내용"), version,
@@ -227,7 +227,7 @@ class ApprovalWorkflowIntegrationTest {
     void withdrawalRetainsCompletedDecisionsAndCanBeResubmitted() {
         long id = create(List.of(stage(ApprovalStageKind.APPROVAL, FIRST), stage(ApprovalStageKind.APPROVAL, SECOND)));
         authenticate(FIRST);
-        service.confirmInformalSanction(id, "C", null);
+        service.confirmInformalSanction(id, "C", null, service.getInformalSanction(id, FIRST).getVersion());
         authenticate(OWNER);
         service.deleteInformalSanction(id, service.getInformalSanction(id, OWNER).getVersion());
         var withdrawn = service.getInformalSanction(id, OWNER);
@@ -240,18 +240,25 @@ class ApprovalWorkflowIntegrationTest {
         assertThat(service.getInformalSanction(id, OWNER).getHistory()).hasSize(2);
     }
 
+    /**
+     * Both parallel approvers read the same document version, then decide at once. The document lock serialises them: one
+     * commits, the other gets 409 on the version it read (no lost decision), and the stage advances only after the loser
+     * re-reads and decides again.
+     */
     @Test
     void concurrentParallelDecisionsCommitOnceAndAdvanceToTheNextStage() throws Exception {
         long id = create(List.of(stage(ApprovalStageKind.AGREEMENT, FIRST, SECOND), stage(ApprovalStageKind.APPROVAL, FINAL)));
+        int readVersion = version(id);
         CountDownLatch ready = new CountDownLatch(2);
+        boolean firstCommitted;
         try (var executor = Executors.newFixedThreadPool(2); var blocker = dataSource.getConnection()) {
             blocker.setAutoCommit(false);
             try (var statement = blocker.prepareStatement(VendorTestSql.rowLock("SELECT ifml_atrz_sn FROM tb_ifml_atrz_info WHERE ifml_atrz_sn=? FOR UPDATE"))) {
                 statement.setLong(1, id);
                 statement.executeQuery().close();
             }
-            var first = executor.submit(() -> decide(id, FIRST, "approval-wf-first", ready));
-            var second = executor.submit(() -> decide(id, SECOND, "approval-wf-second", ready));
+            var first = executor.submit(() -> decide(id, FIRST, "approval-wf-first", readVersion, ready));
+            var second = executor.submit(() -> decide(id, SECOND, "approval-wf-second", readVersion, ready));
             try {
                 assertThat(ready.await(15, TimeUnit.SECONDS)).isTrue();
                 long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
@@ -264,27 +271,43 @@ class ApprovalWorkflowIntegrationTest {
             } finally {
                 blocker.rollback();
             }
-            assertThat(first.get(20, TimeUnit.SECONDS)).isTrue();
-            assertThat(second.get(20, TimeUnit.SECONDS)).isTrue();
+            firstCommitted = first.get(20, TimeUnit.SECONDS);
+            boolean secondCommitted = second.get(20, TimeUnit.SECONDS);
+            assertThat(firstCommitted ^ secondCommitted).as("exactly one decision on the shared version commits").isTrue();
         }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_ifml_atrz_dtl WHERE ifml_atrz_sn=? AND aprv_yn='C'", Integer.class, id))
+                .isEqualTo(1);
+        authenticate(FINAL);
+        assertThat(service.getPendingApprovalCount(FINAL)).as("the agreement stage still waits for the loser").isZero();
+        String loser = firstCommitted ? SECOND : FIRST;
+        authenticate(loser);
+        service.confirmInformalSanction(id, "C", null, service.getInformalSanction(id, loser).getVersion());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_ifml_atrz_dtl WHERE ifml_atrz_sn=? AND aprv_yn='C'", Integer.class, id))
                 .isEqualTo(2);
         authenticate(FINAL);
         assertThat(service.getPendingApprovalCount(FINAL)).isEqualTo(1);
     }
 
-    private boolean decide(long id, String actor, String applicationName, CountDownLatch ready) {
+    /** Returns true when the decision committed, false when it lost to a concurrent change of the version it read (409). */
+    private boolean decide(long id, String actor, String applicationName, int readVersion, CountDownLatch ready) {
         authenticate(actor);
         try {
             return Boolean.TRUE.equals(new TransactionTemplate(transactionManager).execute(status -> {
                 VendorTestSql.nameSession(jdbc, applicationName);
                 ready.countDown();
-                service.confirmInformalSanction(id, "C", null);
+                service.confirmInformalSanction(id, "C", null, readVersion);
                 return true;
             }));
+        } catch (BusinessException e) {
+            if (e.getErrorCode() != nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION) throw e;
+            return false;
         } finally {
             SecurityContextHolder.clearContext();
         }
+    }
+
+    private int version(long id) {
+        return jdbc.queryForObject("SELECT version FROM tb_ifml_atrz_info WHERE ifml_atrz_sn=?", Integer.class, id);
     }
 
     /**
@@ -295,7 +318,7 @@ class ApprovalWorkflowIntegrationTest {
     void supplementHistoryKeepsEsntlIdForMatchingAndLoginIdForAuditOnPostgres() {
         long id = create(List.of(stage(ApprovalStageKind.APPROVAL, FIRST)));
         authenticate(FIRST, "wf_first_login");
-        service.requestSupplement(id, "금액을 적어 주세요", null);
+        service.requestSupplement(id, "금액을 적어 주세요", service.getInformalSanction(id, FIRST).getVersion());
         authenticate(OWNER, "wf_owner_login");
         var asked = service.getInformalSanction(id, OWNER);
         assertThat(asked.getOpenSupplement()).isNotNull();

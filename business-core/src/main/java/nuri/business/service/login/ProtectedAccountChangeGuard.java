@@ -25,16 +25,35 @@ public interface ProtectedAccountChangeGuard {
     void authorizeProtectedAccountChange(String esntlId);
 
     /**
-     * 지금 로그인해 권한을 관리할 수 있는 활성 권한관리자 수. 사용 중·잠기지 않음·접속 제한(로그인 정책 lmt_yn='Y') 없음인
-     * 사용자 가운데 권한 조회·설정·배정을 모두 가진 사람을 센다. 변경을 쓰기 전에 읽어 {@link #protectLastManager} 에 넘긴다.
+     * 활성 권한관리자 명단. 사용 중·접속 제한(로그인 정책 lmt_yn='Y') 없음인 사용자 가운데 권한 조회·설정·배정을 모두 가진
+     * 사람이다. 변경을 쓰기 전에 읽어 {@link #protectLastManager} 에 넘긴다.
      */
-    long managerCount();
+    ManagerCounts managerCounts();
 
     /**
-     * 쓰기(와 flush) 뒤에 부른다. 앞서 활성 권한관리자가 있었는데 이제 없으면 INVALID_INPUT_VALUE 로 거부해 트랜잭션을
-     * 되돌린다.
+     * 쓰기(와 flush) 뒤에 부른다. 앞서 관리자가 있었는데 이제 없거나, 로그인할 수 있는 관리자가 남지 않았는데 이 변경으로 자격을
+     * 잃은 사람 가운데 지금 잠금으로는 로그인할 수 있는 사람이 있으면 INVALID_INPUT_VALUE 로 거부해 트랜잭션을 되돌린다.
      *
-     * @param previous 쓰기 전에 {@link #managerCount()} 로 읽은 값
+     * @param previous 쓰기 전에 {@link #managerCounts()} 로 읽은 값
      */
-    void protectLastManager(long previous);
+    void protectLastManager(ManagerCounts previous);
+
+    /**
+     * 관리자 명단 둘을 함께 지킨다(esntl_id). {@code managers} 는 비밀번호 실패 잠금(lck_yn)이 걸린 관리자까지 담는다 — 잠금은
+     * 로그인 없이 누구나 틀린 비밀번호로 걸 수 있으므로, 모두 잠겨도 마지막 관리자를 회수하는 변경은 이 명단이 막는다.
+     * {@code unlocked} 는 그 가운데 지금 로그인할 수 있는 사람이다. 잠금이 없거나 인증과 같은 규칙으로 잠금이 풀린 사람
+     * (잠금 시각 + 잠금 분이 지났거나 잠금 시각이 없음)이다 — 다른 관리자가 잠긴 동안 로그인할 수 있는 마지막 관리자를
+     * 회수하지 못하게 한다. 수가 아니라 명단을 비교해 자격을 잃은 사람을 가려내고, 그 사람의 잠금은 쓰기 뒤 시각으로 다시 본다 —
+     * 처음 읽은 뒤 다른 트랜잭션의 로그인 실패로 누가 잠기거나 잠금이 풀려도 그것을 이 변경 탓으로 판정하지 않는다.
+     */
+    record ManagerCounts(java.util.Set<String> managers, java.util.Set<String> unlocked) {
+        public ManagerCounts {
+            managers = java.util.Set.copyOf(managers);
+            unlocked = java.util.Set.copyOf(unlocked);
+        }
+
+        public long total() {
+            return managers.size();
+        }
+    }
 }

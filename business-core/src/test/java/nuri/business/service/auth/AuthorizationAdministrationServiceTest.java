@@ -66,7 +66,7 @@ class AuthorizationAdministrationServiceTest {
     @BeforeEach
     void setUp() {
         db = new Boundary();
-        service = new AuthorizationAdministrationService(mock(JdbcTemplate.class, db), new nuri.foundation.core.persistence.PostgresqlSqlDialect());
+        service = new AuthorizationAdministrationService(mock(JdbcTemplate.class, db), new nuri.foundation.core.persistence.PostgresqlSqlDialect(), 15);
         authenticate("operator_login", "OPERATOR_ID", PermissionCodes.ALL);
     }
 
@@ -426,16 +426,84 @@ class AuthorizationAdministrationServiceTest {
 
     @Test
     void lastManagerCannotDisappearButAnExistingZeroManagerStateDoesNotInventOne() {
-        db.managerCounts.clear(); db.managerCounts.add(0L);
-        service.protectLastManager(0);
+        db.managerCounts.clear(); db.managerCounts.add(managers(0));
+        service.protectLastManager(managers(0));
         assertThat(db.managerQueries).isZero();
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(1));
-        db.managerCounts.clear(); db.managerCounts.add(1L);
-        service.protectLastManager(1);
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(managers(1)));
+        db.managerCounts.clear(); db.managerCounts.add(managers(1));
+        service.protectLastManager(managers(1));
         assertThat(db.managerQueries).isEqualTo(2);
-        db.managerCounts.clear(); db.managerCounts.add(1L); db.managerCounts.add(0L);
+        db.managerCounts.clear(); db.managerCounts.add(managers(1)); db.managerCounts.add(managers(0));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1",
                 new ReplaceGroups(List.of(), service.memberships("U_1").version(), true)));
+    }
+
+    /**
+     * Both lists are guarded. The last manager who can sign in cannot be removed while the others are locked, and the
+     * last manager cannot be removed even when everyone is locked (anyone can lock an account with wrong passwords).
+     * Unrelated writes, and removing one locked manager while another remains, stay possible during such a lock-out.
+     */
+    @Test
+    void lastUnlockedManagerAndLastLockedManagerAreBothProtected() {
+        // A can sign in, B is locked: revoking A leaves nobody who can sign in.
+        db.signInAbleByLock.add("A");
+        nextCounts(Set.of("B"), Set.of());
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(counts(Set.of("A", "B"), Set.of("A"))));
+        // Replacing A with another locked manager C is the same loss even though the number stays two.
+        nextCounts(Set.of("B", "C"), Set.of());
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(counts(Set.of("A", "B"), Set.of("A"))));
+        // Everyone locked: the last manager still stays.
+        nextCounts(Set.of(), Set.of());
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(counts(Set.of("A"), Set.of())));
+        // Unrelated write and removing one of two locked managers during a lock-out.
+        db.signInAbleByLock.clear();
+        nextCounts(Set.of("A", "B"), Set.of());
+        service.protectLastManager(counts(Set.of("A", "B"), Set.of()));
+        nextCounts(Set.of("B"), Set.of());
+        service.protectLastManager(counts(Set.of("A", "B"), Set.of()));
+        // Removing the locked manager keeps the one who can sign in.
+        nextCounts(Set.of("A"), Set.of("A"));
+        service.protectLastManager(counts(Set.of("A", "B"), Set.of("A")));
+    }
+
+    /**
+     * Another transaction's failed sign-in can lock the last manager who could sign in between the two reads. A write that
+     * revokes nobody is not the cause and stays allowed.
+     */
+    @Test
+    void aConcurrentSignInLockDoesNotRefuseAWriteThatRevokesNobody() {
+        nextCounts(Set.of("A", "B"), Set.of());
+        service.protectLastManager(counts(Set.of("A", "B"), Set.of("A")));
+    }
+
+    /**
+     * The revoked people are judged by their lock at the time of the check, not by the first read. Revoking locked B while
+     * another sign-in locks A is not this write's doing (keeping B would not let anyone sign in). Revoking A whose lock
+     * expired while the write waited is (keeping A would).
+     */
+    @Test
+    void theRevokedAreJudgedByTheirLockAfterTheWrite() {
+        nextCounts(Set.of("A"), Set.of());
+        service.protectLastManager(counts(Set.of("A", "B"), Set.of("A")));
+
+        db.signInAbleByLock.add("A");
+        nextCounts(Set.of("B"), Set.of());
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(counts(Set.of("A", "B"), Set.of())));
+    }
+
+    private void nextCounts(Set<String> managers, Set<String> unlocked) {
+        db.managerCounts.clear();
+        db.managerCounts.add(counts(managers, unlocked));
+    }
+
+    private static nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts counts(Set<String> managers, Set<String> unlocked) {
+        return new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(managers, unlocked);
+    }
+
+    private static nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts managers(long count) {
+        Set<String> ids = java.util.stream.LongStream.rangeClosed(1, count).mapToObj(i -> "M" + i)
+                .collect(java.util.stream.Collectors.toSet());
+        return new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(ids, ids);
     }
 
     @Test
@@ -748,7 +816,7 @@ class AuthorizationAdministrationServiceTest {
 
     @Test
     void groupMemberDeltaCannotRemoveTheLastManager() {
-        db.managerCounts.clear(); db.managerCounts.add(1L); db.managerCounts.add(0L);
+        db.managerCounts.clear(); db.managerCounts.add(managers(1)); db.managerCounts.add(managers(0));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeGroupMembers("G_A",
                 new ChangeGroupMembers(List.of(), List.of("U_1"), true)));
         assertThat(db.managerQueries).isEqualTo(2);
@@ -1051,10 +1119,12 @@ class AuthorizationAdministrationServiceTest {
         final List<List<Object>> reauthorizationRequests = new ArrayList<>();
         final List<Long> menuLocks = new ArrayList<>();
         final Map<String,String> menuParents = new LinkedHashMap<>();
-        final Deque<Long> managerCounts = new ArrayDeque<>(List.of(1L));
+        final Deque<nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts> managerCounts = new ArrayDeque<>(List.of(managers(1)));
         List<Object> lastUserSearch;
         long auditSequence;
         int managerQueries;
+        /** 쓰기 뒤 시각의 잠금으로 로그인할 수 있는 사람(관리자 자격과 무관). */
+        final Set<String> signInAbleByLock = new java.util.HashSet<>();
         boolean lockPresent = true;
         /** 켜면 권한·구성원 쓰기를 내부 상태에 반영한다(기존 테스트는 쓰기 기록만 본다). */
         boolean simulateGrants;
@@ -1114,13 +1184,16 @@ class AuthorizationAdministrationServiceTest {
                 writes.add(new Write(sql, parameters));
                 return 1;
             }
+            if (method.equals("query") && sql.contains("GROUP BY u.esntl_id")) {
+                managerQueries++;
+                return managerCounts.size() > 1 ? managerCounts.removeFirst() : managerCounts.getFirst();
+            }
             if (method.equals("queryForObject")) {
                 if (args[1] == Boolean.class) {
                     reauthorizationRequests.add(parameters);
                     if (reauthorizationFailure != null) throw reauthorizationFailure;
                     return databaseAllowed;
                 }
-                if (sql.contains("GROUP BY u.esntl_id")) { managerQueries++; return managerCounts.size() > 1 ? managerCounts.removeFirst() : managerCounts.getFirst(); }
                 if (sql.contains("max(authrt_chg_hstry_sn)")) {
                     Object first = parameters.getFirst();
                     if (sql.contains("WHERE authrt_cd=? AND chg_trgt_type_cd<>'USER_GROUP'")) {
@@ -1137,6 +1210,7 @@ class AuthorizationAdministrationServiceTest {
                 if (sql.contains("tb_authrt_user_map")) return memberships.values().stream().filter(g -> g.contains(parameters.getFirst())).count();
                 if (sql.contains("tb_ognz_info")) return "D_1".equals(parameters.getFirst()) ? 1L : 0L;
                 if (sql.contains("user_id LIKE")) return 2L;
+                if (sql.contains("lck_last_pnttm")) return signInAbleByLock.contains(parameters.getFirst()) ? 1L : 0L;
                 if (sql.contains("tb_user_info")) return memberships.containsKey(parameters.getFirst()) ? 1L : 0L;
             }
             if (method.equals("queryForList")) {

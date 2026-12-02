@@ -331,8 +331,12 @@ final class InformalSanctionReadAssembler {
                 reason + " " + action + "할 수 없습니다. 최신 상태를 확인해 주세요.");
     }
 
+    /** 모든 쓰기는 상세에서 읽은 버전을 싣는다. 버전이 없으면 대조를 건너뛰지 않고 거부한다 — 낡은 화면이 최신 결정을 덮지 않게. */
     static void assertVersion(InformalSanction sanction, Integer expectedVersion) {
-        if (expectedVersion != null && (expectedVersion < 0 || !expectedVersion.equals(sanction.getVersion()))) {
+        if (expectedVersion == null) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "상세에서 받은 문서 버전을 함께 보내 주세요.");
+        }
+        if (expectedVersion < 0 || !expectedVersion.equals(sanction.getVersion())) {
             throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
                     "다른 사용자가 문서를 변경했습니다. 최신 상태를 확인해 주세요.");
         }

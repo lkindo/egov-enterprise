@@ -179,6 +179,8 @@ class AttachmentSourceRegistryLinterTest {
             // [2026-09-25 DIP D8] 메일은 첨부를 발송하지 않으므로 할당하지 않는다 — 지정하면 거부만 한다.
             entry("business-app/src/main/java/nuri/business/service/mail/MailService.java#assertNoAttachment",
                     readOnly()),
+            entry("business-app/src/main/java/nuri/business/service/mail/MailService.java#deleteMail",
+                    releaseAfterFlush("sentMailRepository.flush();")),
             entry("business-app/src/main/java/nuri/business/service/mail/dto/SentMailDto.java#from",
                     readOnly()),
             // [V2_151] 약식결재 첨부 — 새 묶음은 원 업로더만 붙이고(저장 전), 임시저장을 지우면 남은 참조가 없는 묶음을 수거한다.
