@@ -1,6 +1,7 @@
 package nuri.business.service.mail;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -31,6 +32,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** 메일 발송 이력 보존 정리 — 기간이 지난 확정(S·F) 발송만 지우고, 대기·미확정·미설정은 건드리지 않는다. */
 @DataJpaTest
@@ -70,6 +74,66 @@ class MailRetentionSchedulerTest {
         assertThat(mailRepository.findById(queued.getEmlDsptchSn())).isPresent();
         assertThat(mailRepository.findById(inFlight.getEmlDsptchSn())).isPresent();
         assertThat(mailRepository.findById(recent.getEmlDsptchSn())).isPresent();
+    }
+
+    @Test
+    @DisplayName("기간이 지난 확정 발송이라도 첨부가 있으면 지우지 않는다 — 그 행이 첨부의 개인 참조다")
+    void keepsExpiredDispatchesThatCarryAnAttachment() {
+        LocalDateTime old = ServiceTime.now().minusYears(2);
+        SentMail withAttachment = mailRepository.saveAndFlush(SentMail.builder().emlTtl("보존 시험").emlCn("본문")
+                .rcvrNm("수신자").dsptchRsltCd("S").atchFileSn(990_001L).build());
+        entityManager.createNativeQuery("UPDATE tb_email_dsptch_manage SET crt_dt = :old, dsptch_dt = :old WHERE eml_dsptch_sn = :id")
+                .setParameter("old", old).setParameter("id", withAttachment.getEmlDsptchSn()).executeUpdate();
+        SentMail plain = mail("S", old);
+
+        scheduler(6).purgeExpiredHistory();
+        entityManager.clear();
+
+        assertThat(mailRepository.findById(withAttachment.getEmlDsptchSn())).isPresent();
+        assertThat(mailRepository.findById(plain.getEmlDsptchSn())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("오래전에 만든 발송이라도 최근에 재발송해 결과가 확정됐으면 마지막 시도 시각으로 판정해 남긴다")
+    void keepsAnOldDispatchThatWasResentRecently() {
+        SentMail resent = mail("S", ServiceTime.now().minusMonths(1), ServiceTime.now().minusYears(2));
+
+        scheduler(6).purgeExpiredHistory();
+        entityManager.clear();
+
+        assertThat(mailRepository.findById(resent.getEmlDsptchSn())).isPresent();
+    }
+
+    /**
+     * 시험 트랜잭션 밖에서 실제로 커밋해 본다 — 시험 트랜잭션 안에서는 모든 묶음이 그 하나에 합류해 묶음별 커밋을 보이지 못한다.
+     * 커밋한 행은 다른 시험에 남지 않게 끝에서 지운다.
+     */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("묶음마다 따로 커밋한다 — 두 번째 묶음이 실패해도 첫 묶음의 삭제는 남는다")
+    void commitsEachBatchInItsOwnTransaction() {
+        LocalDateTime old = ServiceTime.now().minusYears(2);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            for (int i = 0; i < MailRetentionScheduler.BATCH_SIZE + 3; i++) {
+                mail("S", old);
+            }
+        });
+        try {
+            SentMailRepository repository = Mockito.mock(SentMailRepository.class);
+            Mockito.when(repository.findFinishedIdsBefore(Mockito.any(), Mockito.any()))
+                    .thenAnswer(call -> mailRepository.findFinishedIdsBefore(call.getArgument(0), call.getArgument(1)));
+            Mockito.when(repository.deleteFinishedByIdIn(Mockito.any(), Mockito.any()))
+                    .thenAnswer(call -> mailRepository.deleteFinishedByIdIn(call.getArgument(0), call.getArgument(1)))
+                    .thenThrow(new IllegalStateException("second batch failed"));
+
+            MailRetentionScheduler scheduler = new MailRetentionScheduler(repository, transactionManager);
+            ReflectionTestUtils.setField(scheduler, "months", 1);
+            assertThatThrownBy(scheduler::purgeExpiredHistory).hasMessageContaining("second batch failed");
+
+            assertThat(mailRepository.count()).as("the first batch stays deleted, the failed one rolls back").isEqualTo(3);
+        } finally {
+            mailRepository.deleteAllInBatch();
+        }
     }
 
     @Test

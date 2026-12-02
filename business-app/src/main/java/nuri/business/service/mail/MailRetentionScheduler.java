@@ -26,8 +26,9 @@ import nuri.foundation.core.util.ServiceTime;
  * 처리방침으로 정할 값이다.
  *
  * <p>결과가 확정된(S·F) 발송만 지운다. 대기(Q)·결과 미확정(P)은 내구 작업이나 재발송이 아직 그 행을 쓸 수 있어 남기며,
- * 재발송으로 결과가 확정되면 다음 실행이 지운다. 첨부 파일은 지우지 않는다 — 참조를 잃은 첨부의 처분은 기관
- * {@code attachment-operations} 통제를 따른다(GAP-FILE-001).
+ * 재발송으로 결과가 확정되면 다음 실행이 지운다. 첨부가 있는 발송은 지우지 않는다 — 그 행이 첨부를 보낸 사람만 열게 하는
+ * 개인 참조라, 지우면 전체 파일 열람 관리자가 첨부를 열 수 있게 된다. 첨부와 그 발송 이력은 기관
+ * {@code attachment-operations} 통제에서 함께 처분한다(GAP-FILE-001).
  *
  * <p>안전 가드: {@code months} 가 {@value #MIN_MONTHS} 미만(미설정 0·음수)이면 켜져 있어도 지우지 않고 WARN 만 남긴다.
  * 한 묶음({@value #BATCH_SIZE}건)마다 따로 커밋하고 한 번에 {@value #MAX_BATCHES_PER_RUN}묶음까지만 지워 긴 트랜잭션·잠금을

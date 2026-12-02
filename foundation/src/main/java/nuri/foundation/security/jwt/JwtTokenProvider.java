@@ -432,6 +432,16 @@ public class JwtTokenProvider {
     private static final String TYPE_ACCESS = "access";
     private static final String TYPE_REFRESH = "refresh";
 
+    /**
+     * 토큰이 그 자리에 맞는 종류인지 본다. 다른 종류를 막는 대신 맞는 종류만 받아, 앞으로 종류가 늘어도 어느 자리에서도
+     * 통하지 않는다. {@code typ} 이 없는 토큰은 이 클레임을 넣기 전에 발급된 것이라 양쪽에서 받는다 — 막으면 롤링 배포 중
+     * 이전 노드가 발급한 토큰이 모두 401 이 된다.
+     */
+    private static boolean isType(Claims claims, String expected) {
+        String type = claims.get(CLAIM_TOKEN_TYPE, String.class);
+        return type == null || expected.equals(type);
+    }
+
     public String createAccessToken(String userId, String role) {
         return createAccessToken(userId, role, null, null);
     }
@@ -550,8 +560,8 @@ public class JwtTokenProvider {
      */
     public Authentication getAuthentication(String token) {
         Claims claims = parseClaims(token);
-        if (TYPE_REFRESH.equals(claims.get(CLAIM_TOKEN_TYPE, String.class))) {
-            throw new UnsupportedJwtException("A refresh token cannot authenticate a request");
+        if (!isType(claims, TYPE_ACCESS)) {
+            throw new UnsupportedJwtException("Only an access token can authenticate a request");
         }
         return buildAuthentication(claims);
     }
@@ -710,8 +720,8 @@ public class JwtTokenProvider {
         }
         try {
             var claims = parseClaims(token);
-            if (TYPE_REFRESH.equals(claims.get(CLAIM_TOKEN_TYPE, String.class))) {
-                log.warn(">>> [JWT] 리프레시 토큰이 액세스 토큰 자리에 제시되었습니다 — 거부합니다.");
+            if (!isType(claims, TYPE_ACCESS)) {
+                log.warn(">>> [JWT] 액세스 토큰이 아닌 토큰이 액세스 토큰 자리에 제시되었습니다 — 거부합니다.");
                 return null;
             }
             return claims;
@@ -747,8 +757,8 @@ public class JwtTokenProvider {
     public boolean validateRefreshToken(String token) {
         try {
             var claims = parseClaims(token);
-            if (TYPE_ACCESS.equals(claims.get(CLAIM_TOKEN_TYPE, String.class))) {
-                log.warn(">>> [JWT] 액세스 토큰이 재발급 자리에 제시되었습니다 — 거부합니다.");
+            if (!isType(claims, TYPE_REFRESH)) {
+                log.warn(">>> [JWT] 리프레시 토큰이 아닌 토큰이 재발급 자리에 제시되었습니다 — 거부합니다.");
                 return false;
             }
             return true;

@@ -116,7 +116,7 @@ DB 계층이며, 앱과 같은 DB 계정의 실수·주입을 막는다.
 
 | 데이터 | 현재 처리 | 설정·제약 | 운영 확인 사항 |
 |---|---|---|---|
-| `tb_email_dsptch_manage` | 만료 배치 파기(선택) — 결과가 확정된(`S`·`F`) 발송만, 마지막 시도 시각 `dsptch_dt`(없으면 `crt_dt`)가 기준이다 | `nuri.mail.retention.enabled` 기본 `false`, `months` 기본 `6` — 1 미만이면 켜져 있어도 삭제하지 않는다. 한 번에 500건씩 20묶음까지 따로 커밋한다 | 켜기 전에 보존 기간을 처리방침과 맞춘다. 대기(`Q`)·결과 미확정(`P`) 발송은 내구 작업·재발송이 아직 쓸 수 있어 남기고, 재발송으로 결과가 확정되면 다음 실행이 지운다. 읽은 뒤 재발송된 행은 지우는 쿼리가 조건을 다시 보아 남긴다. 첨부 파일은 지우지 않는다 — 참조를 잃은 첨부는 기관 `attachment-operations` 통제에서 처분한다(GAP-FILE-001) |
+| `tb_email_dsptch_manage` | 만료 배치 파기(선택) — 결과가 확정된(`S`·`F`) 첨부 없는 발송만, 마지막 시도 시각 `dsptch_dt`(없으면 `crt_dt`)가 기준이다 | `nuri.mail.retention.enabled` 기본 `false`, `months` 기본 `6` — 1 미만이면 켜져 있어도 삭제하지 않는다. 한 번에 500건씩 20묶음까지 따로 커밋한다 | 켜기 전에 보존 기간을 처리방침과 맞춘다. 대기(`Q`)·결과 미확정(`P`) 발송은 내구 작업·재발송이 아직 쓸 수 있어 남기고, 재발송으로 결과가 확정되면 다음 실행이 지운다. 읽은 뒤 재발송된 행은 지우는 쿼리가 조건을 다시 보아 남긴다. 첨부가 있는 발송은 남긴다 — 이 행이 첨부를 보낸 사람만 열게 하는 개인 참조라서, 지우면 전체 파일 열람 권한 관리자가 그 첨부를 열 수 있게 된다. 첨부와 그 발송 이력은 기관 `attachment-operations` 통제에서 함께 처분한다(GAP-FILE-001) |
 
 정본 구현: [`MailRetentionScheduler`](../../business-app/src/main/java/nuri/business/service/mail/MailRetentionScheduler.java),
 [`SentMailRepository`](../../business-app/src/main/java/nuri/business/domain/mail/SentMailRepository.java),

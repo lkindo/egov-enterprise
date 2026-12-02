@@ -221,34 +221,55 @@ class ProtectedAccountAdministrationIntegrationTest {
     }
 
     /**
-     * GAP-SEC-006: 보호 계정 가드를 지나는 사람(권한 설정·배정 보유)이라도 마지막 활성 권한관리자에게 접속 제한을 걸어
-     * 아무도 권한을 관리할 수 없게 만들 수는 없다 — 계정 상태 변경과 같은 앞뒤 관리자 수 비교다. 접속 제한(lmt_yn='Y')은
-     * 비활성화처럼 로그인을 막으므로 관리자 수에서 빠지고, IP 제한은 그 IP 에서는 로그인할 수 있으므로 빠지지 않는다.
-     * 공유 DB 의 시드 관리자를 건드리지 않도록 각 단계는 되돌리는 트랜잭션 안에서 픽스처 밖 사용자를 잠가 둔다.
+     * 비밀번호를 연속으로 틀리면 로그인 없이도 걸리는 일시 잠금(lck_yn)이 마지막 관리자 보호를 끄지 못한다. 잠긴 관리자도
+     * 잠금 포함 수에 남으므로, 모두 잠긴 동안에도 마지막 관리자를 회수하는 변경은 거부된다.
      */
     @Test
     void aFailedPasswordLockDoesNotSwitchOffTheLastManagerGuard() {
         setGrants(actorGroup, "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
 
         withOnlyFixtureUsersActive(() -> {
-            assertThat(administration.managerCount()).as("the actor is the only active manager").isEqualTo(1);
-            // 비밀번호를 연속으로 틀리면 로그인 없이도 걸리는 일시 잠금이다. 이것으로 관리자 수가 0 이 되면 마지막 관리자
-            //   보호가 꺼진다(직전 수가 0 이면 판정을 건너뛴다).
+            assertThat(administration.managerCounts()).as("the actor is the only active manager").isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 1));
             jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=CURRENT_TIMESTAMP WHERE esntl_id=?", actor);
-            assertThat(administration.managerCount()).as("a temporary lock keeps the manager").isEqualTo(1);
+            assertThat(administration.managerCounts()).as("a temporary lock keeps the manager in the total")
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 0));
             assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
         });
     }
 
+    /**
+     * 잠금 해제 관리자도 따로 지킨다. 관리자 둘 가운데 하나가 잠겨 있으면 남은 하나(로그인할 수 있는 마지막 관리자)를
+     * 비활성화하지 못한다 — 통과하면 잠금이 풀릴 때까지 아무도 로그인해 권한을 관리할 수 없다.
+     */
+    @Test
+    void theLastUnlockedManagerStaysWhileTheOtherManagerIsLocked() {
+        setGrants(actorGroup, "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        setGrants(targetGroup, "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+
+        withOnlyFixtureUsersActive(() -> {
+            jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=CURRENT_TIMESTAMP WHERE esntl_id=?", target);
+            assertThat(administration.managerCounts()).isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 1));
+            assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        });
+    }
+
+    /**
+     * GAP-SEC-006: 보호 계정 가드를 지나는 사람(권한 설정·배정 보유)이라도 마지막 활성 권한관리자에게 접속 제한을 걸어
+     * 아무도 권한을 관리할 수 없게 만들 수는 없다 — 계정 상태 변경과 같은 앞뒤 관리자 수 비교다. 접속 제한(lmt_yn='Y')은
+     * 비활성화처럼 로그인을 막으므로 관리자 수에서 빠지고, IP 제한은 그 IP 에서는 로그인할 수 있으므로 빠지지 않는다.
+     * 공유 DB 의 시드 관리자를 건드리지 않도록 각 단계는 되돌리는 트랜잭션 안에서 픽스처 밖 사용자를 잠가 둔다.
+     */
     @Test
     void loginRestrictionCannotRemoveTheLastActiveManager() {
         setGrants(actorGroup, "LOGIN_POL_CREATE", "LOGIN_POL_UPDATE", "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
 
         // 마지막 활성 권한관리자(자기 자신)에게 접속 제한을 걸 수 없다.
         withOnlyFixtureUsersActive(() -> {
-            assertThat(administration.managerCount()).as("the actor is the only active manager").isEqualTo(1);
+            assertThat(administration.managerCounts().total()).as("the actor is the only active manager").isEqualTo(1);
             assertThatThrownBy(() -> loginPolicies.insertLoginPolicy(policy(actor, "Y")))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
@@ -259,7 +280,7 @@ class ProtectedAccountAdministrationIntegrationTest {
         withOnlyFixtureUsersActive(() -> {
             loginPolicies.insertLoginPolicy(LoginPolicyDto.builder().userId(login(actor)).ipAddr("192.0.2.10")
                     .lmtYn("N").otpUseYn("N").build());
-            assertThat(administration.managerCount()).isEqualTo(1);
+            assertThat(administration.managerCounts().total()).isEqualTo(1);
             assertThatThrownBy(() -> loginPolicies.updateLoginPolicy(policy(actor, "Y")))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
@@ -269,9 +290,9 @@ class ProtectedAccountAdministrationIntegrationTest {
         //   명을 비활성화하는 계정 상태 변경도 막힌다(제한된 관리자를 세면 이 비활성화가 통과해 아무도 로그인할 수 없다).
         withOnlyFixtureUsersActive(() -> {
             setGrants(targetGroup, "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
-            assertThat(administration.managerCount()).isEqualTo(2);
+            assertThat(administration.managerCounts().total()).isEqualTo(2);
             loginPolicies.insertLoginPolicy(policy(target, "Y"));
-            assertThat(administration.managerCount()).as("a login-restricted manager cannot sign in").isEqualTo(1);
+            assertThat(administration.managerCounts().total()).as("a login-restricted manager cannot sign in").isEqualTo(1);
             assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);

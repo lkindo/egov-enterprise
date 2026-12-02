@@ -25,16 +25,25 @@ public interface ProtectedAccountChangeGuard {
     void authorizeProtectedAccountChange(String esntlId);
 
     /**
-     * 지금 로그인해 권한을 관리할 수 있는 활성 권한관리자 수. 사용 중·잠기지 않음·접속 제한(로그인 정책 lmt_yn='Y') 없음인
-     * 사용자 가운데 권한 조회·설정·배정을 모두 가진 사람을 센다. 변경을 쓰기 전에 읽어 {@link #protectLastManager} 에 넘긴다.
+     * 활성 권한관리자 수. 사용 중·접속 제한(로그인 정책 lmt_yn='Y') 없음인 사용자 가운데 권한 조회·설정·배정을 모두 가진
+     * 사람을 센다. 변경을 쓰기 전에 읽어 {@link #protectLastManager} 에 넘긴다.
      */
-    long managerCount();
+    ManagerCounts managerCounts();
 
     /**
-     * 쓰기(와 flush) 뒤에 부른다. 앞서 활성 권한관리자가 있었는데 이제 없으면 INVALID_INPUT_VALUE 로 거부해 트랜잭션을
-     * 되돌린다.
+     * 쓰기(와 flush) 뒤에 부른다. 잠금 포함 관리자나 잠금 해제 관리자 가운데 하나라도 앞서 있었는데 이제 없으면
+     * INVALID_INPUT_VALUE 로 거부해 트랜잭션을 되돌린다.
      *
-     * @param previous 쓰기 전에 {@link #managerCount()} 로 읽은 값
+     * @param previous 쓰기 전에 {@link #managerCounts()} 로 읽은 값
      */
-    void protectLastManager(long previous);
+    void protectLastManager(ManagerCounts previous);
+
+    /**
+     * 두 수를 함께 지킨다. {@code unlocked} 는 지금 로그인할 수 있는 관리자(비밀번호 실패 잠금 lck_yn 없음)다 — 이 수가 0 이
+     * 되는 변경을 막아야 관리자가 로그인할 수 없는 상태를 스스로 만들지 않는다. {@code total} 은 잠긴 관리자까지 센다 — 잠금은
+     * 로그인 없이 누구나 틀린 비밀번호로 걸 수 있으므로, 모두 잠겨 {@code unlocked} 가 이미 0 이어도 마지막 관리자를 회수하는
+     * 변경은 이 수가 막는다(잠금은 일정 시간 뒤 풀린다).
+     */
+    record ManagerCounts(long total, long unlocked) {
+    }
 }

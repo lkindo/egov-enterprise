@@ -168,7 +168,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         if (selected.size()!=request.userIds().size()) invalid("중복된 사용자입니다.");
         var roster=new HashSet<String>(); before.users().forEach(member -> roster.add(member.userId()));
         if (!roster.containsAll(selected)) invalid("선택 사용자가 현재 부서에 속하지 않습니다.");
-        long managers=managerCount(); String requestId=UUID.randomUUID().toString();
+        ManagerCounts managers=managerCounts(); String requestId=UUID.randomUUID().toString();
         for (var member: before.users()) if (selected.contains(member.userId())) {
             var desired=new TreeSet<>(member.groups());
             if ("ADD".equals(request.action())) desired.add(request.groupCode()); else desired.remove(request.groupCode());
@@ -311,7 +311,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         lockAndAuthorize("AUTHRT_GRANT");
         var before = readGroup(code); requireVersion(before.version(),request.version());
         normalizeNavigationGrants(before.grants(),desired,parents);
-        long managers = managerCount();
+        ManagerCounts managers = managerCounts();
         applyGrants(UUID.randomUUID().toString(),code,before.grants(),desired);
         protectLastManager(managers);
         return readGroup(code);
@@ -371,7 +371,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         if (desired.contains("ROLE_ANONYMOUS")) invalid("공개 메뉴용 그룹은 로그인 사용자에게 배정할 수 없습니다.");
         if (desired.size()!=request.groups().size()) invalid("중복된 그룹입니다.");
         for (String group: desired) requireGroup(group);
-        long managers = managerCount();
+        ManagerCounts managers = managerCounts();
         applyMemberships(UUID.randomUUID().toString(),userId,before.groups(),desired);
         protectLastManager(managers);
     }
@@ -440,7 +440,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
                     + String.join(", ", reasons) + "). 구성원 목록을 다시 불러온 뒤 저장해 주세요.");
         }
         if (group.grants().stream().anyMatch(AuthorizationAdministrationService::isSensitiveAdministrationGrant)) authorizeProtectedAdministration();
-        long managers = managerCount();
+        ManagerCounts managers = managerCounts();
         String requestId = UUID.randomUUID().toString();
         var added = new ArrayList<UserChoice>();
         var removed = new ArrayList<UserChoice>();
@@ -473,7 +473,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     @Transactional(propagation=Propagation.MANDATORY)
     public void removeDeletedUsers(List<String> userIds) {
         SecurityUtil.assertPermission("USER_DELETE");
-        lockAndAuthorize("USER_DELETE"); long managers=managerCount(); String request=UUID.randomUUID().toString();
+        lockAndAuthorize("USER_DELETE"); ManagerCounts managers=managerCounts(); String request=UUID.randomUUID().toString();
         for (String userId: new TreeSet<>(userIds)) applyMemberships(request,userId,memberGroups(userId),Set.of());
         protectLastManager(managers);
     }
@@ -568,7 +568,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         SecurityUtil.assertPermission("AUTHRT_GRANT");
         var parents = lockMenuParents();
         lockAndAuthorize("AUTHRT_GRANT");
-        long managers = managerCount();
+        ManagerCounts managers = managerCounts();
         String requestId = UUID.randomUUID().toString();
         for (var change: changes.stream().sorted(Comparator.comparing(ResolvedGrantChange::groupCode)).toList()) {
             var before = readGroup(change.groupCode());
@@ -662,18 +662,17 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     }
 
     /**
-     * Active managers are those who can sign in and administer grants. A login-policy restriction
-     * (lmt_yn='Y', GAP-SEC-006) blocks sign-in exactly like deactivation, so it does not count; IP and
-     * time-window restrictions still allow sign-in under their condition and do. A failed-password lock
-     * (lck_yn) also counts: it is temporary, expires on its own, keeps existing sessions, and anyone can set
-     * it without signing in — excluding it would let repeated wrong passwords drop the count to zero and
-     * switch off {@link #protectLastManager}. Permanent suspension is user_stts_cd, not lck_yn.
+     * Active managers are those who administer grants and are not shut out of sign-in permanently. A login-policy
+     * restriction (lmt_yn='Y', GAP-SEC-006) blocks sign-in exactly like deactivation, so it does not count; IP and
+     * time-window restrictions still allow sign-in under their condition and do. A failed-password lock (lck_yn)
+     * counts in {@code total} but not in {@code unlocked} — see {@link ManagerCounts} for why both are guarded.
      */
     @Override
-    public long managerCount() {
+    public ManagerCounts managerCounts() {
         return Objects.requireNonNull(jdbc.queryForObject("""
-                SELECT count(*) FROM (
-                  SELECT u.esntl_id FROM tb_user_info u
+                SELECT count(*) AS total, COALESCE(SUM(managers.unlocked),0) AS unlocked FROM (
+                  SELECT u.esntl_id, MAX(CASE WHEN coalesce(u.lck_yn,'N')<>'Y' THEN 1 ELSE 0 END) AS unlocked
+                  FROM tb_user_info u
                   JOIN tb_authrt_user_map m ON m.scrty_dcsn_trgt_id=u.esntl_id
                   JOIN tb_authrt_grnt_map g ON g.authrt_cd=m.authrt_cd AND g.authrt_type_cd='OPERATION'
                   WHERE u.user_stts_cd='P'
@@ -682,11 +681,16 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
                     AND MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_GRANT' THEN 1 ELSE 0 END)=1
                     AND MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_ASSIGN' THEN 1 ELSE 0 END)=1
                 ) managers
-                """,Long.class));
+                """, (rs, row) -> new ManagerCounts(rs.getLong("total"), rs.getLong("unlocked"))));
     }
 
     @Override
-    public void protectLastManager(long previous) {
-        if (previous>0 && managerCount()==0) invalid("마지막 활성 권한관리자의 기능 권한 또는 그룹을 회수할 수 없습니다.");
+    public void protectLastManager(ManagerCounts previous) {
+        // unlocked <= total 이라 앞서 관리자가 하나도 없었으면 지킬 것이 없다 — 이 가드가 관리자를 만들어 내지는 않는다.
+        if (previous.total()==0) return;
+        ManagerCounts now = managerCounts();
+        if (now.total()==0 || (previous.unlocked()>0 && now.unlocked()==0)) {
+            invalid("마지막 활성 권한관리자의 기능 권한 또는 그룹을 회수할 수 없습니다.");
+        }
     }
 }

@@ -426,16 +426,39 @@ class AuthorizationAdministrationServiceTest {
 
     @Test
     void lastManagerCannotDisappearButAnExistingZeroManagerStateDoesNotInventOne() {
-        db.managerCounts.clear(); db.managerCounts.add(0L);
-        service.protectLastManager(0);
+        db.managerCounts.clear(); db.managerCounts.add(managers(0));
+        service.protectLastManager(managers(0));
         assertThat(db.managerQueries).isZero();
-        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(1));
-        db.managerCounts.clear(); db.managerCounts.add(1L);
-        service.protectLastManager(1);
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(managers(1)));
+        db.managerCounts.clear(); db.managerCounts.add(managers(1));
+        service.protectLastManager(managers(1));
         assertThat(db.managerQueries).isEqualTo(2);
-        db.managerCounts.clear(); db.managerCounts.add(1L); db.managerCounts.add(0L);
+        db.managerCounts.clear(); db.managerCounts.add(managers(1)); db.managerCounts.add(managers(0));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.replaceMemberships("U_1",
                 new ReplaceGroups(List.of(), service.memberships("U_1").version(), true)));
+    }
+
+    /**
+     * Both counts are guarded. The last manager who can sign in cannot be removed while the others are locked, and the
+     * last manager cannot be removed even when everyone is locked (anyone can lock an account with wrong passwords).
+     * Unrelated writes, and removing one locked manager while another remains, stay possible during such a lock-out.
+     */
+    @Test
+    void lastUnlockedManagerAndLastLockedManagerAreBothProtected() {
+        db.managerCounts.clear(); db.managerCounts.add(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 0));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 1)));
+        db.managerCounts.clear(); db.managerCounts.add(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(0, 0));
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 0)));
+        db.managerCounts.clear(); db.managerCounts.add(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 0));
+        service.protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 0));
+        db.managerCounts.clear(); db.managerCounts.add(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 0));
+        service.protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 0));
+        db.managerCounts.clear(); db.managerCounts.add(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(1, 1));
+        service.protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(2, 1));
+    }
+
+    private static nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts managers(long count) {
+        return new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(count, count);
     }
 
     @Test
@@ -748,7 +771,7 @@ class AuthorizationAdministrationServiceTest {
 
     @Test
     void groupMemberDeltaCannotRemoveTheLastManager() {
-        db.managerCounts.clear(); db.managerCounts.add(1L); db.managerCounts.add(0L);
+        db.managerCounts.clear(); db.managerCounts.add(managers(1)); db.managerCounts.add(managers(0));
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.changeGroupMembers("G_A",
                 new ChangeGroupMembers(List.of(), List.of("U_1"), true)));
         assertThat(db.managerQueries).isEqualTo(2);
@@ -1051,7 +1074,7 @@ class AuthorizationAdministrationServiceTest {
         final List<List<Object>> reauthorizationRequests = new ArrayList<>();
         final List<Long> menuLocks = new ArrayList<>();
         final Map<String,String> menuParents = new LinkedHashMap<>();
-        final Deque<Long> managerCounts = new ArrayDeque<>(List.of(1L));
+        final Deque<nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts> managerCounts = new ArrayDeque<>(List.of(managers(1)));
         List<Object> lastUserSearch;
         long auditSequence;
         int managerQueries;

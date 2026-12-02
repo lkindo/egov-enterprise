@@ -44,8 +44,10 @@ public interface SentMailRepository extends JpaRepository<SentMail, Long>, SentM
     /**
      * 보존 정리 전용. 결과가 확정된(S·F) 발송 중 마지막 시도 시각({@code dsptch_dt}, 없으면 {@code crt_dt})이 cutoff 이전인
      * 것을 오래된 순으로 한 묶음 읽는다. 대기(Q)·결과 미확정(P)은 내구 작업이나 재발송이 아직 쓸 수 있어 읽지 않는다.
+     * 첨부가 있는 발송도 읽지 않는다 — 이 행이 첨부의 개인 참조(SENT_MAIL)라서, 지우면 전체 파일 열람 관리자가 그 첨부를
+     * 열 수 있게 된다. 첨부 처분이 정해질 때까지 행을 남긴다.
      */
-    @Query("select m.emlDsptchSn from SentMail m where m.dsptchRsltCd in ('S', 'F') "
+    @Query("select m.emlDsptchSn from SentMail m where m.dsptchRsltCd in ('S', 'F') and m.atchFileSn is null "
             + "and coalesce(m.dsptchDt, m.crtDt) < :cutoff order by m.emlDsptchSn")
     java.util.List<Long> findFinishedIdsBefore(@Param("cutoff") java.time.LocalDateTime cutoff,
             org.springframework.data.domain.Pageable page);
@@ -56,7 +58,7 @@ public interface SentMailRepository extends JpaRepository<SentMail, Long>, SentM
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from SentMail m where m.emlDsptchSn in :ids and m.dsptchRsltCd in ('S', 'F') "
-            + "and coalesce(m.dsptchDt, m.crtDt) < :cutoff")
+            + "and m.atchFileSn is null and coalesce(m.dsptchDt, m.crtDt) < :cutoff")
     int deleteFinishedByIdIn(@Param("ids") java.util.Collection<Long> ids,
             @Param("cutoff") java.time.LocalDateTime cutoff);
 
