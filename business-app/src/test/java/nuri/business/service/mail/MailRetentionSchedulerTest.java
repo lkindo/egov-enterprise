@@ -106,13 +106,15 @@ class MailRetentionSchedulerTest {
 
     /**
      * 시험 트랜잭션 밖에서 실제로 커밋해 본다 — 시험 트랜잭션 안에서는 모든 묶음이 그 하나에 합류해 묶음별 커밋을 보이지 못한다.
-     * 판정과 정리는 이 시험이 만든 행 번호로만 한다. 둘째 묶음은 실제로 지운 뒤 실패해, 그 삭제가 되돌아가는지도 본다.
+     * 후보·판정·정리는 이 시험이 만든 행 번호로만 한다 — 묶음 크기를 자르기 전에 후보를 좁혀, 같은 DB 에 커밋된 다른 만료 행을
+     * 지우지 않는다(시험 밖 행 하나를 두고 남는지 본다). 둘째 묶음은 실제로 지운 뒤 실패해, 그 삭제가 되돌아가는지도 본다.
      */
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("묶음마다 따로 커밋한다 — 두 번째 묶음이 지운 뒤 실패하면 그 묶음만 되돌아가고 첫 묶음의 삭제는 남는다")
     void commitsEachBatchInItsOwnTransaction() {
         LocalDateTime old = ServiceTime.now().minusYears(2);
+        Long outsider = new TransactionTemplate(transactionManager).execute(status -> mail("S", old).getEmlDsptchSn());
         List<Long> created = new TransactionTemplate(transactionManager).execute(status -> {
             List<Long> ids = new java.util.ArrayList<>();
             for (int i = 0; i < MailRetentionScheduler.BATCH_SIZE + 3; i++) {
@@ -120,10 +122,15 @@ class MailRetentionSchedulerTest {
             }
             return ids;
         });
+        java.util.Set<Long> mine = java.util.Set.copyOf(created);
         try {
             SentMailRepository repository = Mockito.mock(SentMailRepository.class);
             Mockito.when(repository.findFinishedIdsBefore(Mockito.any(), Mockito.any()))
-                    .thenAnswer(call -> mailRepository.findFinishedIdsBefore(call.getArgument(0), call.getArgument(1)));
+                    .thenAnswer(call -> mailRepository.findFinishedIdsBefore(call.getArgument(0),
+                                    org.springframework.data.domain.Pageable.unpaged()).stream()
+                            .filter(mine::contains)
+                            .limit(call.<org.springframework.data.domain.Pageable>getArgument(1).getPageSize())
+                            .toList());
             Mockito.when(repository.deleteFinishedByIdIn(Mockito.any(), Mockito.any()))
                     .thenAnswer(call -> mailRepository.deleteFinishedByIdIn(call.getArgument(0), call.getArgument(1)))
                     .thenAnswer(call -> {
@@ -137,8 +144,10 @@ class MailRetentionSchedulerTest {
 
             assertThat(mailRepository.findAllById(created)).as("the first batch stays deleted, the failed one rolls back")
                     .hasSize(3);
+            assertThat(mailRepository.findById(outsider)).as("a row this test did not create stays").isPresent();
         } finally {
             mailRepository.deleteAllByIdInBatch(created);
+            mailRepository.deleteAllByIdInBatch(List.of(outsider));
         }
     }
 

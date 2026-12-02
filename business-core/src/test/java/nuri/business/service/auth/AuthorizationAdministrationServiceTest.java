@@ -446,6 +446,7 @@ class AuthorizationAdministrationServiceTest {
     @Test
     void lastUnlockedManagerAndLastLockedManagerAreBothProtected() {
         // A can sign in, B is locked: revoking A leaves nobody who can sign in.
+        db.signInAbleByLock.add("A");
         nextCounts(Set.of("B"), Set.of());
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(counts(Set.of("A", "B"), Set.of("A"))));
         // Replacing A with another locked manager C is the same loss even though the number stays two.
@@ -455,6 +456,7 @@ class AuthorizationAdministrationServiceTest {
         nextCounts(Set.of(), Set.of());
         error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(counts(Set.of("A"), Set.of())));
         // Unrelated write and removing one of two locked managers during a lock-out.
+        db.signInAbleByLock.clear();
         nextCounts(Set.of("A", "B"), Set.of());
         service.protectLastManager(counts(Set.of("A", "B"), Set.of()));
         nextCounts(Set.of("B"), Set.of());
@@ -472,6 +474,21 @@ class AuthorizationAdministrationServiceTest {
     void aConcurrentSignInLockDoesNotRefuseAWriteThatRevokesNobody() {
         nextCounts(Set.of("A", "B"), Set.of());
         service.protectLastManager(counts(Set.of("A", "B"), Set.of("A")));
+    }
+
+    /**
+     * The revoked people are judged by their lock at the time of the check, not by the first read. Revoking locked B while
+     * another sign-in locks A is not this write's doing (keeping B would not let anyone sign in). Revoking A whose lock
+     * expired while the write waited is (keeping A would).
+     */
+    @Test
+    void theRevokedAreJudgedByTheirLockAfterTheWrite() {
+        nextCounts(Set.of("A"), Set.of());
+        service.protectLastManager(counts(Set.of("A", "B"), Set.of("A")));
+
+        db.signInAbleByLock.add("A");
+        nextCounts(Set.of("B"), Set.of());
+        error(CommonErrorCode.INVALID_INPUT_VALUE, () -> service.protectLastManager(counts(Set.of("A", "B"), Set.of())));
     }
 
     private void nextCounts(Set<String> managers, Set<String> unlocked) {
@@ -1106,6 +1123,8 @@ class AuthorizationAdministrationServiceTest {
         List<Object> lastUserSearch;
         long auditSequence;
         int managerQueries;
+        /** 쓰기 뒤 시각의 잠금으로 로그인할 수 있는 사람(관리자 자격과 무관). */
+        final Set<String> signInAbleByLock = new java.util.HashSet<>();
         boolean lockPresent = true;
         /** 켜면 권한·구성원 쓰기를 내부 상태에 반영한다(기존 테스트는 쓰기 기록만 본다). */
         boolean simulateGrants;
@@ -1191,6 +1210,7 @@ class AuthorizationAdministrationServiceTest {
                 if (sql.contains("tb_authrt_user_map")) return memberships.values().stream().filter(g -> g.contains(parameters.getFirst())).count();
                 if (sql.contains("tb_ognz_info")) return "D_1".equals(parameters.getFirst()) ? 1L : 0L;
                 if (sql.contains("user_id LIKE")) return 2L;
+                if (sql.contains("lck_last_pnttm")) return signInAbleByLock.contains(parameters.getFirst()) ? 1L : 0L;
                 if (sql.contains("tb_user_info")) return memberships.containsKey(parameters.getFirst()) ? 1L : 0L;
             }
             if (method.equals("queryForList")) {

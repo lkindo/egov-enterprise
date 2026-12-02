@@ -702,11 +702,27 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         // 앞서 관리자가 하나도 없었으면 지킬 것이 없다 — 이 가드가 관리자를 만들어 내지는 않는다.
         if (previous.managers().isEmpty()) return;
         ManagerCounts now = managerCounts();
-        // 로그인할 수 있는 관리자가 사라진 것은 이 변경이 누군가의 자격을 거뒀을 때만 막는다. 자격이 그대로면 그 사이 다른
-        //   트랜잭션의 로그인 실패 잠금 때문이므로 무관한 변경을 거부하지 않는다.
-        boolean revoked = !now.managers().containsAll(previous.managers());
-        if (now.managers().isEmpty() || (revoked && !previous.unlocked().isEmpty() && now.unlocked().isEmpty())) {
+        if (now.managers().isEmpty()) {
             invalid("마지막 활성 권한관리자의 기능 권한 또는 그룹을 회수할 수 없습니다.");
         }
+        if (!now.unlocked().isEmpty()) return;
+        // 로그인할 수 있는 관리자가 남지 않았다. 이 변경이 자격을 거둔 사람 가운데 자격을 지켰다면 지금 로그인할 수 있었을 사람이
+        //   있을 때만 이 변경 탓이다. 판정은 지금 시각의 잠금으로 한다 — 처음 읽은 뒤 다른 트랜잭션의 로그인 실패로 잠기거나
+        //   잠금이 풀린 것은 이 변경과 무관하다.
+        Set<String> revoked = new HashSet<>(previous.managers());
+        revoked.removeAll(now.managers());
+        if (revoked.stream().anyMatch(this::canSignInByLock)) {
+            invalid("마지막 활성 권한관리자의 기능 권한 또는 그룹을 회수할 수 없습니다.");
+        }
+    }
+
+    /** 잠금만 보아 지금 로그인할 수 있는가 — {@link #managerCounts} 의 unlocked 와 같은 판정이다. 자격·상태는 보지 않는다. */
+    private boolean canSignInByLock(String esntlId) {
+        java.time.LocalDateTime lockedBefore = nuri.foundation.core.util.ServiceTime.now().minus(lockDuration);
+        Long rows = jdbc.queryForObject("""
+                  SELECT count(*) FROM tb_user_info u WHERE u.esntl_id=?
+                    AND (coalesce(u.lck_yn,'N')<>'Y' OR u.lck_last_pnttm IS NULL OR u.lck_last_pnttm<=?)
+                """, Long.class, esntlId, lockedBefore);
+        return rows != null && rows > 0;
     }
 }

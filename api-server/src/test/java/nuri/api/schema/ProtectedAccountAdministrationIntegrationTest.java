@@ -281,6 +281,25 @@ class ProtectedAccountAdministrationIntegrationTest {
         });
     }
 
+    /**
+     * 모두 잠긴 동안 잠긴 관리자 하나를 비활성화하는 것은 막지 않는다 — 그 사람이 자격을 지켜도 지금은 아무도 로그인할 수
+     * 없으므로 이 변경 탓이 아니다. 자격을 잃은 사람의 잠금은 쓰기 뒤 시각으로 다시 본다.
+     */
+    @Test
+    void removingALockedManagerDuringALockOutIsAllowed() {
+        setGrants(actorGroup, "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        setGrants(targetGroup, "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+
+        withOnlyFixtureUsersActive(() -> {
+            lockAt(actor, nuri.foundation.core.util.ServiceTime.now());
+            lockAt(target, nuri.foundation.core.util.ServiceTime.now());
+            assertThat(administration.managerCounts())
+                    .isEqualTo(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of(actor, target), java.util.Set.of()));
+            users.updateUsersStatus(List.of(login(target)), "D");
+            assertThat(administration.managerCounts().managers()).containsExactly(actor);
+        });
+    }
+
     /** 비밀번호 실패 잠금을 건다. 잠금 시각은 서비스와 같은 한국 벽시계 시각으로 넣는다(DB 세션 시간대와 무관하게). */
     private void lockAt(String esntlId, java.time.LocalDateTime lockedAt) {
         jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=? WHERE esntl_id=?", lockedAt, esntlId);

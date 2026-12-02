@@ -705,9 +705,10 @@ public class JwtTokenProvider {
      * 부재까지 막으면(typ=="access" 를 <i>요구</i>) 배포 이전에 발급된 무-typ 액세스 토큰이
      * 신 노드에서 전량 401 이 되어 <b>롤링 배포 중 대량 로그아웃</b>이 난다.
      *
-     * <p>⚠ 정직한 한계: 배포 이전에 발급된 <b>무-typ 리프레시 토큰은 최대 7일간 여전히 통용</b>된다.
-     * 즉시 전량 차단이 필요하면 리프레시 토큰 테이블을 비워야 하고 그것은 전원 재로그인을 뜻한다.
-     * 이 한계를 '해결됨' 으로 보고하지 말 것.
+     * <p>⚠ 정직한 한계: 배포 이전에 발급된 <b>무-typ 리프레시 토큰은 그 수명(jwt.refresh-token-validity-ms, 기본 7일) 동안
+     * 액세스 자리에서도 통용</b>된다. 요청 인증은 리프레시 토큰 테이블을 보지 않으므로 그 행을 지워도 이미 발급된 토큰은 막히지
+     * 않는다 — 즉시 막으려면 요청 인증이 검사하는 세션차수({@link #assertSessionCycle})를 올린다(관리자 강제 로그아웃).
+     * 전원에게 하면 전원 재로그인이다. 이 한계를 '해결됨' 으로 보고하지 말 것.
      */
     public boolean validateToken(String token) {
         return parseAccessClaims(token) != null;
