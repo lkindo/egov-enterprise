@@ -28,6 +28,12 @@ import java.util.function.Function;
 
 /** Run-local encrypted disk index. It is disposable, never the durable resume authority. */
 public final class MigrationScratchIndex implements AutoCloseable {
+    public static final class ScratchIndexException extends IllegalStateException {
+        ScratchIndexException(String message) {
+            super(message);
+        }
+    }
+
     private static final Cleaner CLEANER = Cleaner.create();
     private static final Logger LOG = LoggerFactory.getLogger(MigrationScratchIndex.class);
     private final String[] definitions;
@@ -40,13 +46,13 @@ public final class MigrationScratchIndex implements AutoCloseable {
     }
 
     public <T> T access(Function<JdbcTemplate, T> operation) {
-        if (cleanup.closed) throw new IllegalStateException("migration scratch index is closed");
+        if (cleanup.closed) throw new ScratchIndexException("migration scratch index is closed");
         try {
             if (jdbc == null) open();
             return operation.apply(jdbc);
         } catch (DataAccessException failure) {
             // JDBC failures can include bound source keys. Never attach those diagnostics.
-            throw new IllegalStateException("migration scratch index operation failed");
+            throw new ScratchIndexException("migration scratch index operation failed");
         } finally {
             Reference.reachabilityFence(this);
         }
@@ -77,7 +83,7 @@ public final class MigrationScratchIndex implements AutoCloseable {
             for (String definition : definitions) jdbc.execute(definition);
         } catch (IOException | SQLException | DataAccessException failure) {
             cleanable.clean();
-            throw new IllegalStateException("could not initialize private migration scratch index");
+            throw new ScratchIndexException("could not initialize private migration scratch index");
         }
     }
 

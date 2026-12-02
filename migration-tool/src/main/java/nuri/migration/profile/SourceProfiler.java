@@ -6,17 +6,27 @@ import nuri.migration.discovery.CatalogObject;
 import nuri.migration.discovery.CatalogSnapshot;
 import nuri.migration.discovery.ObjectKind;
 import nuri.migration.jdbc.JdbcLobReader;
+import nuri.migration.jdbc.JvmFailureBoundary;
 import nuri.migration.profile.ColumnProfiler.ColumnDeclaration;
 import nuri.migration.profile.SourceProfile.ColumnProfile;
 import nuri.migration.profile.SourceProfile.CommentEvidence;
 import nuri.migration.profile.SourceProfile.TableProfile;
 import nuri.migration.source.SourceIntrospector;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.Reader;
+import java.sql.Blob;
+import java.sql.Clob;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
+import java.sql.SQLXML;
 import java.sql.Statement;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -45,7 +55,9 @@ public final class SourceProfiler {
 
     private static final int FETCH_SIZE = 500;
     private static final String MYSQL = "MySQL";
+    private static final String MARIADB = "MariaDB";
     private static final String ORACLE = "Oracle";
+    static final int MAX_PROFILED_CHARS = 64 * 1024;
 
     public SourceProfile profile(Connection connection, CatalogSnapshot inventory, Long rowLimit) throws SQLException {
         Objects.requireNonNull(connection, "connection");
@@ -99,14 +111,17 @@ public final class SourceProfiler {
         }
         List<ColumnProfiler> profilers = declarations.stream().map(column -> new ColumnProfiler()).toList();
         String select = "SELECT " + String.join(", ", declarations.stream().map(ColumnDeclaration::name).toList())
-                + " FROM " + qualified;
+                + " FROM " + qualified
+                + (rowLimit != null && isMySqlFamily(product) ? " LIMIT " + capLimit(rowLimit) : "");
         long scanned = 0;
         boolean truncated = false;
         try (Statement statement = connection.createStatement(
                 ResultSet.TYPE_FORWARD_ONLY, ResultSet.CONCUR_READ_ONLY)) {
             // MySQL Connector/J 는 Integer.MIN_VALUE 일 때만 행을 하나씩 흘려 보낸다.
             statement.setFetchSize(MYSQL.equals(product) ? Integer.MIN_VALUE : FETCH_SIZE);
+            applyRowLimit(statement, rowLimit);
             try (ResultSet rows = statement.executeQuery(select)) {
+                int[] columnTypes = columnTypes(rows.getMetaData(), profilers.size());
                 while (rows.next()) {
                     if (rowLimit != null && scanned >= rowLimit) {
                         truncated = true;
@@ -114,14 +129,16 @@ public final class SourceProfiler {
                     }
                     scanned++;
                     for (int index = 0; index < profilers.size(); index++) {
-                        profilers.get(index).accept(JdbcLobReader.scalar(rows, index + 1));
+                        profileCell(rows, columnTypes[index], index + 1, profilers.get(index));
                     }
                 }
             }
         } catch (SQLException failure) {
             connection.rollback();
             // 값 읽기 도우미의 고정 사유(일광절약 간격 등)는 SQLSTATE 가 없다 — 사유를 따로 남겨야 운영자가 원인을 안다.
-            String reason = failure instanceof JdbcLobReader.ContentReadException content ? content.reason() : null;
+            String reason = failure instanceof JdbcLobReader.ContentReadException content
+                    ? content.reason()
+                    : (failure instanceof ProfileLobReadException ? failure.getMessage() : null);
             return new TableProfile(table.catalog(), table.schema(), table.name(), "FAILED",
                     sqlState(failure), reason, 0L, false, tableComment,
                     unscanned(declarations, table, remarks, commentHashes));
@@ -134,6 +151,126 @@ public final class SourceProfiler {
         }
         return new TableProfile(table.catalog(), table.schema(), table.name(), "PROFILED", null, null,
                 scanned, truncated, tableComment, columnProfiles);
+    }
+
+    private static boolean isMySqlFamily(String product) {
+        return MYSQL.equals(product) || MARIADB.equals(product);
+    }
+
+    private static long capLimit(long rowLimit) {
+        return rowLimit == Long.MAX_VALUE ? Long.MAX_VALUE : rowLimit + 1L;
+    }
+
+    private static void applyRowLimit(Statement statement, Long rowLimit) throws SQLException {
+        if (rowLimit == null) {
+            return;
+        }
+        long maxRows = capLimit(rowLimit);
+        if (maxRows <= Integer.MAX_VALUE) {
+            statement.setMaxRows((int) maxRows);
+            return;
+        }
+        try {
+            statement.setLargeMaxRows(maxRows);
+        } catch (SQLFeatureNotSupportedException | UnsupportedOperationException ignored) {
+            // 2^31-1 초과는 드라이버가 지원하지 않으면 행 루프의 rowLimit 으로 멈춘다.
+        }
+    }
+
+    private static int[] columnTypes(ResultSetMetaData rowMeta, int count) throws SQLException {
+        int[] types = new int[count];
+        for (int index = 0; index < count; index++) {
+            types[index] = rowMeta == null ? Types.OTHER : rowMeta.getColumnType(index + 1);
+        }
+        return types;
+    }
+
+    private static void profileCell(ResultSet rows, int jdbcType, int column, ColumnProfiler profiler)
+            throws SQLException {
+        if (jdbcType == Types.BINARY || jdbcType == Types.VARBINARY || jdbcType == Types.LONGVARBINARY) {
+            try (InputStream stream = rows.getBinaryStream(column)) {
+                if (stream == null) {
+                    profiler.accept(null);
+                } else {
+                    profiler.acceptLob();
+                }
+                return;
+            } catch (IOException failure) {
+                JvmFailureBoundary.rethrowSuppressedFatal(failure);
+                throw new ProfileLobReadException("LOB_READ_FAILED");
+            } catch (SQLFeatureNotSupportedException unsupported) {
+                // getBinaryStream 을 지원하지 않는 드라이버는 아래 scalar 경로로 물러나고 locator 를 정리한다.
+            }
+        }
+        if (jdbcType == Types.LONGVARCHAR || jdbcType == Types.LONGNVARCHAR) {
+            try (Reader reader = rows.getCharacterStream(column)) {
+                if (reader == null) {
+                    profiler.accept(null);
+                    return;
+                }
+                StringBuilder text = new StringBuilder();
+                char[] buffer = new char[4096];
+                while (text.length() <= MAX_PROFILED_CHARS) {
+                    int remaining = MAX_PROFILED_CHARS + 1 - text.length();
+                    int read = reader.read(buffer, 0, Math.min(buffer.length, remaining));
+                    if (read < 0) {
+                        break;
+                    }
+                    if (read == 0) {
+                        throw new ProfileLobReadException("LOB_READ_STALLED");
+                    }
+                    text.append(buffer, 0, read);
+                }
+                // 최대 MAX_PROFILED_CHARS + 1 자까지만 힙에 올려 길이 초과(LENGTH_EXCEEDED)와 개인정보 패턴 신호를 유지한다.
+                profiler.accept(text.toString());
+                return;
+            } catch (IOException failure) {
+                JvmFailureBoundary.rethrowSuppressedFatal(failure);
+                throw new ProfileLobReadException("LOB_READ_FAILED");
+            } catch (SQLFeatureNotSupportedException unsupported) {
+                // getCharacterStream 을 지원하지 않는 드라이버는 아래 scalar 경로로 물러난다.
+            }
+        }
+        Object value = JdbcLobReader.scalar(rows, column);
+        try {
+            profiler.accept(value);
+        } finally {
+            releaseValue(value);
+        }
+    }
+
+    private static void releaseValue(Object value) {
+        if (value instanceof Blob blob) {
+            try {
+                blob.free();
+            } catch (SQLException | AbstractMethodError ignored) {
+                // 컬럼 집계가 끝난 뒤 최선으로 LOB locator 를 반납한다.
+            }
+        } else if (value instanceof Clob clob) {
+            try {
+                clob.free();
+            } catch (SQLException | AbstractMethodError ignored) {
+                // 컬럼 집계가 끝난 뒤 최선으로 LOB locator 를 반납한다.
+            }
+        } else if (value instanceof SQLXML xml) {
+            try {
+                xml.free();
+            } catch (SQLException | AbstractMethodError ignored) {
+                // 컬럼 집계가 끝난 뒤 최선으로 SQLXML locator 를 반납한다.
+            }
+        } else if (value instanceof InputStream stream) {
+            try {
+                stream.close();
+            } catch (IOException ignored) {
+                // 스트림 정리는 최선으로 마친다.
+            }
+        } else if (value instanceof Reader reader) {
+            try {
+                reader.close();
+            } catch (IOException ignored) {
+                // 리더 정리는 최선으로 마친다.
+            }
+        }
     }
 
     private static List<ColumnProfile> unscanned(List<ColumnDeclaration> declarations, CatalogObject table,
@@ -354,5 +491,11 @@ public final class SourceProfiler {
 
     private static Boolean bool(String value) {
         return value == null ? null : Boolean.valueOf(value);
+    }
+
+    private static final class ProfileLobReadException extends SQLException {
+        private ProfileLobReadException(String reason) {
+            super(reason);
+        }
     }
 }
