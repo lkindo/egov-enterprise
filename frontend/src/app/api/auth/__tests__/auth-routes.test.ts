@@ -101,7 +101,7 @@ describe.each([
 });
 
 describe('/api/v1/auth/logout 브라우저 별칭 계약', () => {
-  it('/api/auth/logout 과 동일한 핸들러로 세션을 폐기하고 인증·표시 쿠키를 모두 만료시킨다', async () => {
+  it('/api/auth/logout 과 동일한 핸들러로 세션을 폐기하고 인증·표시·MFA 쿠키를 모두 안전하게 만료시킨다', async () => {
     expect(aliasLogout).toBe(logout);
     mockedPost.mockResolvedValue({ status: 200, data: { success: true }, headers: {} });
 
@@ -110,10 +110,7 @@ describe('/api/v1/auth/logout 브라우저 별칭 계약', () => {
     }));
 
     expect(response.status).toBe(200);
-    for (const name of ['accessToken', 'refreshToken', 'session_exp']) {
-      expect(setCookie(response, name)?.value).toBe('');
-      expect(setCookie(response, name)?.attrs.get('expires')).toBe(new Date(0).toUTCString());
-    }
+    expectClearedAuthCookies(response, true);
   });
 });
 
@@ -268,6 +265,25 @@ function expectSessionCookiePolicy(response: Response, expectedSecure: boolean):
   for (const cookie of [accessToken, sessionExpiry]) {
     expect(cookie?.attrs.get('samesite')?.toLowerCase()).toBe('strict');
     expect(cookie?.attrs.get('path')).toBe('/');
+    expect(cookie?.attrs.has('secure')).toBe(expectedSecure);
+  }
+}
+
+function expectClearedAuthCookies(response: Response, expectedSecure: boolean): void {
+  for (const [name, expectedPath, expectedHttpOnly] of [
+    ['accessToken', '/', true],
+    ['refreshToken', '/', true],
+    ['session_exp', '/', false],
+    ['mfa_challenge', '/api/auth', true],
+    ['mfa_reauth', '/api/auth', true],
+  ] as const) {
+    const cookie = setCookie(response, name);
+    expect(cookie, `${name} 만료 쿠키 미설정`).not.toBeNull();
+    expect(cookie?.value).toBe('');
+    expect(new Date(cookie?.attrs.get('expires') ?? '').getTime()).toBe(0);
+    expect(cookie?.attrs.get('samesite')?.toLowerCase()).toBe('strict');
+    expect(cookie?.attrs.get('path')).toBe(expectedPath);
+    expect(cookie?.attrs.has('httponly')).toBe(expectedHttpOnly);
     expect(cookie?.attrs.has('secure')).toBe(expectedSecure);
   }
 }
@@ -658,7 +674,7 @@ describe('POST /api/auth/reissue', () => {
 });
 
 describe('POST /api/auth/logout', () => {
-  it('성공 시 accessToken·refreshToken·session_exp 쿠키를 모두 즉시 만료시킨다', async () => {
+  it('성공 시 accessToken·refreshToken·session_exp 및 MFA 쿠키를 모두 Secure·SameSite=Strict로 즉시 만료시킨다', async () => {
     mockedPost.mockResolvedValue({
       status: 200,
       data: successEnvelope('Logged out successfully'),
@@ -669,11 +685,7 @@ describe('POST /api/auth/logout', () => {
 
     expect(response.status).toBe(200);
     await expect(response.clone().json()).resolves.toEqual({ success: true, data: { cleared: true } });
-    for (const name of ['accessToken', 'refreshToken', 'session_exp']) {
-      const cookie = setCookie(response, name);
-      expect(cookie?.value).toBe('');
-      expect(new Date(cookie?.attrs.get('expires') ?? '').getTime()).toBe(0);
-    }
+    expectClearedAuthCookies(response, true);
   });
 
   it('쿠키의 accessToken 을 Bearer 헤더로 백엔드에 중개한다', async () => {
@@ -699,7 +711,7 @@ describe('POST /api/auth/logout', () => {
     expect((config as { headers: Record<string, string> }).headers['X-XSRF-TOKEN']).toBe('csrf-2');
   });
 
-  it('백엔드가 실패해도 accessToken·refreshToken·session_exp 를 모두 즉시 만료시킨다 (fail-safe)', async () => {
+  it('백엔드가 실패해도 accessToken·refreshToken·session_exp 및 MFA 쿠키를 Secure·SameSite=Strict로 즉시 만료시킨다 (fail-safe)', async () => {
     mockedPost.mockRejectedValue(axiosError(500, { success: false }));
 
     const response = await logout(postRequest('/api/auth/logout', undefined, { cookie: 'accessToken=t' }));
@@ -710,11 +722,29 @@ describe('POST /api/auth/logout', () => {
       success: true,
       data: { cleared: true },
     });
-    for (const name of ['accessToken', 'refreshToken', 'session_exp']) {
-      const cookie = setCookie(response, name);
-      expect(cookie?.value).toBe('');
-      expect(new Date(cookie?.attrs.get('expires') ?? '').getTime()).toBe(0);
-    }
+    expectClearedAuthCookies(response, true);
+  });
+
+  it.each([
+    {
+      caseName: 'development + 명시적 HTTP loopback opt-in 에서만 만료 쿠키의 Secure 를 생략한다',
+      nodeEnv: 'development',
+      expectedSecure: false,
+    },
+    {
+      caseName: 'production 에서는 loopback opt-in 이 있어도 만료 쿠키에 Secure 를 강제한다',
+      nodeEnv: 'production',
+      expectedSecure: true,
+    },
+  ])('$caseName', async ({ nodeEnv, expectedSecure }) => {
+    vi.stubEnv('NODE_ENV', nodeEnv);
+    vi.stubEnv('ALLOW_INSECURE_LOOPBACK_AUTH_COOKIE', 'true');
+    mockedPost.mockResolvedValue({ status: 200, data: successEnvelope('Logged out successfully'), headers: {} });
+
+    const response = await logout(postRequest('/api/auth/logout', undefined, { cookie: 'accessToken=t' }));
+
+    expect(response.status).toBe(200);
+    expectClearedAuthCookies(response, expectedSecure);
   });
 
   it('upstream 로그아웃 payload를 로컬 응답으로 포워딩하지 않는다', async () => {

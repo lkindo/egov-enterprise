@@ -23,7 +23,7 @@ const noop = () => undefined;
  * 자리·크기·시트 전환이 사용자 화면과 같은 CSS 로 정해진다. 미리보기는 그림일 뿐이라 단추를 누를 수 없고(inert) 보조기술에도 읽히지
  * 않는다 — 같은 내용을 두 번 읽히지 않게 하고, 설명은 틀의 이름(figcaption)이 맡는다.
  */
-export function PopupPreview({ popup }: { popup: PublicPopup }) {
+export function PopupPreview({ popup, previewImageUrl }: { popup: PublicPopup; previewImageUrl?: string | null }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} data-testid="popup-preview" className="space-y-2 rounded-md border border-border bg-muted/30 p-3">
@@ -46,7 +46,7 @@ export function PopupPreview({ popup }: { popup: PublicPopup }) {
                 className={cn(NOTICE_POPUP_FRAME_CLASS, 'absolute left-0 top-0 origin-top-left bg-muted/60')}
                 style={{ width: frame.width, height: frame.height, transform: `scale(${frame.scale})` }}
               >
-                <NoticePopupPanel popup={popup} mode="preview" position={1} total={1} onDismiss={noop} onHideForToday={noop} />
+                <NoticePopupPanel popup={popup} mode="preview" previewImageUrl={previewImageUrl} position={1} total={1} onDismiss={noop} onHideForToday={noop} />
               </div>
             </div>
           </figure>
