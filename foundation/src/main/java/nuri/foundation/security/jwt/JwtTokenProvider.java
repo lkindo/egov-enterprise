@@ -544,8 +544,16 @@ public class JwtTokenProvider {
         throw new UnsupportedJwtException("Unsupported JWT algorithm: " + alg);
     }
 
+    /**
+     * 액세스 토큰으로 인증 객체를 만든다. 잘못된 토큰은 예외로 알린다(실패를 null 로 받으려면
+     * {@link #authenticateAccessToken(String)}). 리프레시 토큰은 7일 동안 유효해 요청 인증에 쓰이면 안 되므로 거부한다.
+     */
     public Authentication getAuthentication(String token) {
-        return buildAuthentication(parseClaims(token));
+        Claims claims = parseClaims(token);
+        if (TYPE_REFRESH.equals(claims.get(CLAIM_TOKEN_TYPE, String.class))) {
+            throw new UnsupportedJwtException("A refresh token cannot authenticate a request");
+        }
+        return buildAuthentication(claims);
     }
 
     /**

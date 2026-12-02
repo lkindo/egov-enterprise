@@ -231,12 +231,13 @@ class InformalSanctionServiceImplTest {
                 .aprvYn("A")
                 .build();
                 
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
         activeLine("APPROVER_01");
         currentHistory(entity);
         securityUtilMock.when(SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of("APPLICANT_01"));
 
-        informalSanctionService.deleteInformalSanction(1L);
+        informalSanctionService.deleteInformalSanction(1L, 0);
 
         assertThat(entity.getAprvYn()).isEqualTo(SanctionStatus.WITHDRAWN.getCode());
         assertThat(entity.getAtrzCycl()).isEqualByComparingTo(java.math.BigDecimal.ONE);
@@ -252,13 +253,33 @@ class InformalSanctionServiceImplTest {
                 .aprvYn("A")
                 .build();
                 
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
         securityUtilMock.when(SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of("OTHER_USER"));
 
-        assertThatThrownBy(() -> informalSanctionService.deleteInformalSanction(1L))
+        assertThatThrownBy(() -> informalSanctionService.deleteInformalSanction(1L, 0))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(CommonErrorCode.ACCESS_DENIED);
+    }
+
+    @Test
+    @DisplayName("상세에서 읽은 버전 없이 회수하면 입력 오류로 거부하고 문서를 그대로 둔다")
+    void deleteInformalSanction_RejectsMissingVersion() {
+        InformalSanction entity = InformalSanction.builder()
+                .ifmlAtrzSn(1L)
+                .aplcntId("APPLICANT_01")
+                .aprvYn("A")
+                .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
+        given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
+        securityUtilMock.when(SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of("APPLICANT_01"));
+
+        assertThatThrownBy(() -> informalSanctionService.deleteInformalSanction(1L, null))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(entity.getAprvYn()).isEqualTo("A");
     }
 
     @Test
@@ -272,12 +293,13 @@ class InformalSanctionServiceImplTest {
                 .aprvYn(SanctionStatus.REQUESTED.getCode())
                 .build();
         
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
         activeLine(sanctionerId);
         currentHistory(entity);
         securityUtilMock.when(SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of(sanctionerId));
 
-        informalSanctionService.confirmInformalSanction(1L, SanctionStatus.APPROVED.getCode(), null);
+        informalSanctionService.confirmInformalSanction(1L, SanctionStatus.APPROVED.getCode(), null, 0);
 
         assertThat(entity.getAprvYn()).isEqualTo(SanctionStatus.APPROVED.getCode());
         verify(eventPublisher, times(1)).publishEvent(any(Object.class));
@@ -294,12 +316,13 @@ class InformalSanctionServiceImplTest {
                 .aprvYn(SanctionStatus.REQUESTED.getCode())
                 .build();
         
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
         activeLine(sanctionerId);
         currentHistory(entity);
         securityUtilMock.when(SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of(sanctionerId));
 
-        informalSanctionService.confirmInformalSanction(1L, SanctionStatus.REJECTED.getCode(), "Reject Reason");
+        informalSanctionService.confirmInformalSanction(1L, SanctionStatus.REJECTED.getCode(), "Reject Reason", 0);
 
         assertThat(entity.getAprvYn()).isEqualTo(SanctionStatus.REJECTED.getCode());
         verify(eventPublisher, times(1)).publishEvent(any(Object.class));
@@ -316,11 +339,12 @@ class InformalSanctionServiceImplTest {
                 .aprvYn(SanctionStatus.REQUESTED.getCode())
                 .build();
         
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(informalSanctionRepository.findByIdForUpdate(1L)).willReturn(Optional.of(entity));
         activeLine(sanctionerId);
         securityUtilMock.when(SecurityUtil::getCurrentEsntlId).thenReturn(Optional.of(sanctionerId));
 
-        assertThatThrownBy(() -> informalSanctionService.confirmInformalSanction(1L, "UNKNOWN", null))
+        assertThatThrownBy(() -> informalSanctionService.confirmInformalSanction(1L, "UNKNOWN", null, 0))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);

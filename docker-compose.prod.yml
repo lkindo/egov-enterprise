@@ -67,6 +67,9 @@ services:
       # SMS 발송 이력 보존·파기 — 기본 비활성, 개월 수 미지정 시 앱 기본값(6개월) 적용.
       SMS_RETENTION_ENABLED: ${SMS_RETENTION_ENABLED:-false}
       SMS_RETENTION_MONTHS:
+      # 메일 발송 이력 보존·파기 — 기본 비활성, 개월 수 미지정 시 앱 기본값(6개월) 적용.
+      MAIL_RETENTION_ENABLED: ${MAIL_RETENTION_ENABLED:-false}
+      MAIL_RETENTION_MONTHS:
       # 로그 파기는 base 기본값이 true다. 개월 수 조정은 application-prod.yml 또는 SPRING_APPLICATION_JSON으로 주입한다.
       LOG_RETENTION_ENABLED: ${LOG_RETENTION_ENABLED:-true}
       # 테이블당 회차 청크 상한 — 값 없이 전달해 앱 기본값(1000)을 따른다. 상한 도달 WARN 이 매일 나면 올린다.

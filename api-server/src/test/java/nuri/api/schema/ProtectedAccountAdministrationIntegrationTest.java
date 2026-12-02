@@ -227,6 +227,22 @@ class ProtectedAccountAdministrationIntegrationTest {
      * 공유 DB 의 시드 관리자를 건드리지 않도록 각 단계는 되돌리는 트랜잭션 안에서 픽스처 밖 사용자를 잠가 둔다.
      */
     @Test
+    void aFailedPasswordLockDoesNotSwitchOffTheLastManagerGuard() {
+        setGrants(actorGroup, "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+
+        withOnlyFixtureUsersActive(() -> {
+            assertThat(administration.managerCount()).as("the actor is the only active manager").isEqualTo(1);
+            // 비밀번호를 연속으로 틀리면 로그인 없이도 걸리는 일시 잠금이다. 이것으로 관리자 수가 0 이 되면 마지막 관리자
+            //   보호가 꺼진다(직전 수가 0 이면 판정을 건너뛴다).
+            jdbc.update("UPDATE tb_user_info SET lck_yn='Y',lck_cnt=5,lck_last_pnttm=CURRENT_TIMESTAMP WHERE esntl_id=?", actor);
+            assertThat(administration.managerCount()).as("a temporary lock keeps the manager").isEqualTo(1);
+            assertThatThrownBy(() -> users.updateUsersStatus(List.of(login(actor)), "D"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        });
+    }
+
+    @Test
     void loginRestrictionCannotRemoveTheLastActiveManager() {
         setGrants(actorGroup, "LOGIN_POL_CREATE", "LOGIN_POL_UPDATE", "USER_STATUS", "AUTHRT_READ", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
 
@@ -435,13 +451,14 @@ class ProtectedAccountAdministrationIntegrationTest {
     }
 
     /**
-     * 픽스처 밖 사용자(공유 DB 의 시드 관리자 포함)를 잠가 이 픽스처만 활성 권한관리자 후보로 두고 단계를 실행한 뒤 모두
-     * 되돌린다. 단계 안의 서비스 호출은 이 트랜잭션에 참여하므로 그 쓰기도 함께 되돌아간다.
+     * 픽스처 밖 사용자(공유 DB 의 시드 관리자 포함)를 비활성으로 돌려 이 픽스처만 활성 권한관리자 후보로 두고 단계를 실행한 뒤
+     * 모두 되돌린다. 단계 안의 서비스 호출은 이 트랜잭션에 참여하므로 그 쓰기도 함께 되돌아간다. 비밀번호 실패 잠금(lck_yn)은
+     * 일시적이라 관리자 수에서 빠지지 않으므로 고립에 쓰지 않는다.
      */
     private void withOnlyFixtureUsersActive(Runnable step) {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             status.setRollbackOnly();
-            jdbc.update("UPDATE tb_user_info SET lck_yn='Y' WHERE esntl_id NOT IN (?,?,?) AND coalesce(lck_yn,'N')<>'Y'",
+            jdbc.update("UPDATE tb_user_info SET user_stts_cd='D' WHERE esntl_id NOT IN (?,?,?) AND user_stts_cd='P'",
                     actor, target, ordinary);
             step.run();
         });

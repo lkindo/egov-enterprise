@@ -662,9 +662,12 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     }
 
     /**
-     * Active managers are those who can sign in and administer grants now. A login-policy restriction
+     * Active managers are those who can sign in and administer grants. A login-policy restriction
      * (lmt_yn='Y', GAP-SEC-006) blocks sign-in exactly like deactivation, so it does not count; IP and
-     * time-window restrictions still allow sign-in under their condition and do.
+     * time-window restrictions still allow sign-in under their condition and do. A failed-password lock
+     * (lck_yn) also counts: it is temporary, expires on its own, keeps existing sessions, and anyone can set
+     * it without signing in — excluding it would let repeated wrong passwords drop the count to zero and
+     * switch off {@link #protectLastManager}. Permanent suspension is user_stts_cd, not lck_yn.
      */
     @Override
     public long managerCount() {
@@ -673,7 +676,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
                   SELECT u.esntl_id FROM tb_user_info u
                   JOIN tb_authrt_user_map m ON m.scrty_dcsn_trgt_id=u.esntl_id
                   JOIN tb_authrt_grnt_map g ON g.authrt_cd=m.authrt_cd AND g.authrt_type_cd='OPERATION'
-                  WHERE u.user_stts_cd='P' AND coalesce(u.lck_yn,'N')<>'Y'
+                  WHERE u.user_stts_cd='P'
                     AND NOT EXISTS (SELECT 1 FROM tb_login_policy p WHERE p.user_id=u.user_id AND p.lmt_yn='Y')
                   GROUP BY u.esntl_id HAVING MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_READ' THEN 1 ELSE 0 END)=1
                     AND MAX(CASE WHEN g.authrt_grnt_cd='AUTHRT_GRANT' THEN 1 ELSE 0 END)=1

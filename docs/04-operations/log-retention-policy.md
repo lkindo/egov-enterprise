@@ -47,7 +47,7 @@
   줄이는 안전장치이지, 인수처가 12개월만 설정해도 항상 적법하다는 판정기가 아니다.
 - 민감 작업 원장(`sensitive-months`)은 이번 승인 범위의 24개월을 하한으로 지키며, 그보다 작으면 삭제하지 않는다.
 - **청크 단위 독립 트랜잭션 정리**: 6개 테이블 모두 만료 기준 컬럼 인덱스·PK 순서를 따라 한 번에 최대 `1,000`건(`BATCH_SIZE`)씩 지우고 청크마다 독립 트랜잭션으로 커밋한다. 테이블당 회차 상한은 기본 `1,000`묶음(최대 100만 건, `nuri.log.retention.max-batches-per-run`·`LOG_RETENTION_MAX_BATCHES_PER_RUN`)이며, 상한에 도달하거나 분산 잠금 세션·배리어(`LockLease#acquireTransactionBarrier`)를 잃으면 남은 분량은 다음 회차에 이어 정리한다. 상한은 한 회차의 실행 시간을 묶어 두려는 것이라, 하루 유입(`/api/**` 요청마다 `tb_web_log` 1행)이 상한보다 많으면 밀린 양이 계속 늘어난다. 상한 도달은 WARN 으로 남기므로, 매 회차 도달하면 상한을 하루 유입 건수 / 1,000 보다 크게 올린다.
-- **PostgreSQL 분산 자문 잠금(다중 인스턴스 중복 실행 차단)**: [`DistributedSchedulerLock`](../../foundation/src/main/java/nuri/foundation/core/persistence/DistributedSchedulerLock.java)이 DDL/별도 잠금 테이블 없이 2계층 자문 잠금으로 DB 보존 삭제 배치 4종(`LogRetentionScheduler`·`NotificationRetentionScheduler`·`SmsRetentionScheduler`·`DurableJobRetentionScheduler`)과 첨부 정합성 점검 [`AttachmentIntegrityScheduler`](../../business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityScheduler.java)의 동시 중복 실행을 막는다. 먼저 `SCHD` 네임스페이스에서 세션 범위 비차단 잠금(`pg_try_advisory_lock`/`pg_advisory_unlock`)을 획득해 대기 노드를 즉시 건너뛰고, 각 배치 트랜잭션 내부에서는 DML·발행 직전에 `LockLease#acquireTransactionBarrier(TransactionStatus)`로 `SCHW` 네임스페이스 트랜잭션 배리어(`pg_advisory_xact_lock`, 대기 상한 5초 적용 후 이전 `lock_timeout` 즉시 복원)와 `SCHD` 세션 임대 유지를 함께 검증한다. 따라서 작업 중 `SCHD` 세션이 끊겨 다른 노드가 잠금을 잡더라도 진행 중인 배치 트랜잭션이 끝날 때까지 후속 노드의 배리어가 대기해 두 노드의 DML·점검 발행이 동시에 겹치지 않으며, 후속 작업이 배리어용 5초 `lock_timeout` 에 묶이지 않는다. `AttachmentIntegrityScheduler`는 여기에 `REQUIRES_NEW` 배리어 검증, `startedAt` 구버전 보고서 거부, 공유 진단 디렉터리(`nuri.attachment.integrity.report-directory`, 하드링크 기반 원자적 초기화 지원 파일시스템 필요) 기반의 주기적 `health.json`(`schemaVersion: 2` — 구 4필드 `schemaVersion: 1` 자동 업그레이드 지원, 직전 버전 롤백 변환 절차는 [관측성 기준선](observability-baseline.md#3-경보-규칙-적재) 참조) 동기화(`refreshFromStore`)를 결합하며, 다중 인스턴스 배포에서는 모든 노드가 같은 공유 진단 볼륨을 마운트해야 팔로워 노드의 게이지가 최신 실행으로 수렴하고 Prometheus `EgovAttachmentIntegrityNoHealthyRun` 경보는 `nuri_attachment_integrity_enabled == 1` 이면서 `nuri_attachment_integrity_observation_healthy == 1` 인 인스턴스만 대상으로 `min by (application)` 집계를 사용한다. 다른 노드가 보유 중이거나 미지원 운영 벤더·`DB_POOL_MAX_SIZE < 2`·잠금 연결 확보 실패에서는 fail-closed로 건너뛰며(`nuri.scheduler.lock.allow-local-test-fallback=true`로 켠 테스트 프로파일의 임베디드 인메모리 H2(`jdbc:h2:mem:`, `AUTO_SERVER=TRUE` 제외)만 프로세스 내 잠금 폴백 허용, H2 TCP/SSL/file 모드는 거부), 해제 실패 시 연결을 폐기한다. 시계 오차로 인한 순차 재실행과 이전 구버전 노드 혼재 롤링 배포 과도기는 현 경계로 남긴다.
+- **PostgreSQL 분산 자문 잠금(다중 인스턴스 중복 실행 차단)**: [`DistributedSchedulerLock`](../../foundation/src/main/java/nuri/foundation/core/persistence/DistributedSchedulerLock.java)이 DDL/별도 잠금 테이블 없이 2계층 자문 잠금으로 DB 보존 삭제 배치 5종(`LogRetentionScheduler`·`NotificationRetentionScheduler`·`SmsRetentionScheduler`·`MailRetentionScheduler`·`DurableJobRetentionScheduler`)과 첨부 정합성 점검 [`AttachmentIntegrityScheduler`](../../business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityScheduler.java)의 동시 중복 실행을 막는다. 먼저 `SCHD` 네임스페이스에서 세션 범위 비차단 잠금(`pg_try_advisory_lock`/`pg_advisory_unlock`)을 획득해 대기 노드를 즉시 건너뛰고, 각 배치 트랜잭션 내부에서는 DML·발행 직전에 `LockLease#acquireTransactionBarrier(TransactionStatus)`로 `SCHW` 네임스페이스 트랜잭션 배리어(`pg_advisory_xact_lock`, 대기 상한 5초 적용 후 이전 `lock_timeout` 즉시 복원)와 `SCHD` 세션 임대 유지를 함께 검증한다. 따라서 작업 중 `SCHD` 세션이 끊겨 다른 노드가 잠금을 잡더라도 진행 중인 배치 트랜잭션이 끝날 때까지 후속 노드의 배리어가 대기해 두 노드의 DML·점검 발행이 동시에 겹치지 않으며, 후속 작업이 배리어용 5초 `lock_timeout` 에 묶이지 않는다. `AttachmentIntegrityScheduler`는 여기에 `REQUIRES_NEW` 배리어 검증, `startedAt` 구버전 보고서 거부, 공유 진단 디렉터리(`nuri.attachment.integrity.report-directory`, 하드링크 기반 원자적 초기화 지원 파일시스템 필요) 기반의 주기적 `health.json`(`schemaVersion: 2` — 구 4필드 `schemaVersion: 1` 자동 업그레이드 지원, 직전 버전 롤백 변환 절차는 [관측성 기준선](observability-baseline.md#3-경보-규칙-적재) 참조) 동기화(`refreshFromStore`)를 결합하며, 다중 인스턴스 배포에서는 모든 노드가 같은 공유 진단 볼륨을 마운트해야 팔로워 노드의 게이지가 최신 실행으로 수렴하고 Prometheus `EgovAttachmentIntegrityNoHealthyRun` 경보는 `nuri_attachment_integrity_enabled == 1` 이면서 `nuri_attachment_integrity_observation_healthy == 1` 인 인스턴스만 대상으로 `min by (application)` 집계를 사용한다. 다른 노드가 보유 중이거나 미지원 운영 벤더·`DB_POOL_MAX_SIZE < 2`·잠금 연결 확보 실패에서는 fail-closed로 건너뛰며(`nuri.scheduler.lock.allow-local-test-fallback=true`로 켠 테스트 프로파일의 임베디드 인메모리 H2(`jdbc:h2:mem:`, `AUTO_SERVER=TRUE` 제외)만 프로세스 내 잠금 폴백 허용, H2 TCP/SSL/file 모드는 거부), 해제 실패 시 연결을 폐기한다. 시계 오차로 인한 순차 재실행과 이전 구버전 노드 혼재 롤링 배포 과도기는 현 경계로 남긴다.
 - 삭제 술어와 index는 현재 repository·Flyway가 정본이다. 문서에 복사한 SQL을 임의 실행하지 않는다.
 
 ## 감사 원장의 수정·삭제 차단 (2026-10-18, V2_132)
@@ -108,6 +108,22 @@ DB 계층이며, 앱과 같은 DB 계정의 실수·주입을 막는다.
 기본 cron 은 매일 04:45 Asia/Seoul(읽은 알림 정리 04:30 뒤)이다. 운영 배포는 `docker-compose.prod.yml` 이
 `SMS_RETENTION_ENABLED` 와 `SMS_RETENTION_MONTHS` 를 컨테이너에 전달하므로 `SMS_RETENTION_ENABLED=true` 하나로 켜진다.
 `tb_sms_info.crt_dt` 에도 술어용 인덱스가 없다 — 이력이 많아지면 인덱스 신설을 보존 기간 결정과 함께 판단한다(DB 스키마 변경).
+
+## 메일 발송 이력 보존
+
+`tb_email_dsptch_manage`(발송 건: 수신자 이름·사용자 키·본문 최대 4000자)도 SMS 이력과 같은 이유로 개인정보가 담긴
+업무 이력이다. 같은 모양의 파기 경로를 두되 **기본 비활성**이다 — 보존 기간은 도입 기관이 개인정보 처리방침으로 정한다.
+
+| 데이터 | 현재 처리 | 설정·제약 | 운영 확인 사항 |
+|---|---|---|---|
+| `tb_email_dsptch_manage` | 만료 배치 파기(선택) — 결과가 확정된(`S`·`F`) 발송만, 마지막 시도 시각 `dsptch_dt`(없으면 `crt_dt`)가 기준이다 | `nuri.mail.retention.enabled` 기본 `false`, `months` 기본 `6` — 1 미만이면 켜져 있어도 삭제하지 않는다. 한 번에 500건씩 20묶음까지 따로 커밋한다 | 켜기 전에 보존 기간을 처리방침과 맞춘다. 대기(`Q`)·결과 미확정(`P`) 발송은 내구 작업·재발송이 아직 쓸 수 있어 남기고, 재발송으로 결과가 확정되면 다음 실행이 지운다. 읽은 뒤 재발송된 행은 지우는 쿼리가 조건을 다시 보아 남긴다. 첨부 파일은 지우지 않는다 — 참조를 잃은 첨부는 기관 `attachment-operations` 통제에서 처분한다(GAP-FILE-001) |
+
+정본 구현: [`MailRetentionScheduler`](../../business-app/src/main/java/nuri/business/service/mail/MailRetentionScheduler.java),
+[`SentMailRepository`](../../business-app/src/main/java/nuri/business/domain/mail/SentMailRepository.java),
+[`application.yml`](../../api-server/src/main/resources/application.yml)의 `nuri.mail.retention.*`.
+기본 cron 은 매일 05:15 Asia/Seoul(내구 작업 정리 05:00 뒤)이다. 운영 배포는 `docker-compose.prod.yml` 이
+`MAIL_RETENTION_ENABLED` 와 `MAIL_RETENTION_MONTHS` 를 컨테이너에 전달하므로 `MAIL_RETENTION_ENABLED=true` 하나로 켜진다.
+`dsptch_dt` 에는 술어용 인덱스가 없다 — 이력이 많아지면 인덱스 신설을 보존 기간 결정과 함께 판단한다(DB 스키마 변경).
 
 ## 운영 적용·점검
 

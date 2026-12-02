@@ -261,6 +261,9 @@ class JwtTokenProviderTest {
         // 종전에는 이 단언이 true 였다 — 두 토큰이 같은 키로 서명되고 구조가 같아 구분할 근거가 없었고,
         // 그래서 7일짜리 리프레시 토큰을 그대로 Authorization: Bearer 로 쓸 수 있었다.
         assertThat(jwtTokenProvider.validateToken(refresh)).isFalse();
+        // 예외로 알리는 공개 진입점도 같은 경계를 지킨다 — 도입 프로젝트가 이 메서드로 Bearer 를 인증해도 리프레시 토큰은 통하지 않는다.
+        assertThrows(io.jsonwebtoken.UnsupportedJwtException.class, () -> jwtTokenProvider.getAuthentication(refresh));
+        assertThat(jwtTokenProvider.authenticateAccessToken(refresh)).isNull();
     }
 
     @Test
