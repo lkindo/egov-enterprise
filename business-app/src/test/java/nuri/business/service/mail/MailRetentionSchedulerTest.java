@@ -114,14 +114,17 @@ class MailRetentionSchedulerTest {
     @DisplayName("묶음마다 따로 커밋한다 — 두 번째 묶음이 지운 뒤 실패하면 그 묶음만 되돌아가고 첫 묶음의 삭제는 남는다")
     void commitsEachBatchInItsOwnTransaction() {
         LocalDateTime old = ServiceTime.now().minusYears(2);
-        Long outsider = new TransactionTemplate(transactionManager).execute(status -> mail("S", old).getEmlDsptchSn());
-        List<Long> created = new TransactionTemplate(transactionManager).execute(status -> {
+        // 한 준비 트랜잭션에서 만든다 — 준비가 실패하면 함께 되돌아가 정리되지 않은 행이 남지 않는다.
+        List<Long> rows = new TransactionTemplate(transactionManager).execute(status -> {
             List<Long> ids = new java.util.ArrayList<>();
-            for (int i = 0; i < MailRetentionScheduler.BATCH_SIZE + 3; i++) {
+            for (int i = 0; i < MailRetentionScheduler.BATCH_SIZE + 4; i++) {
                 ids.add(mail("S", old).getEmlDsptchSn());
             }
             return ids;
         });
+        // 첫 행은 시험 밖 행으로 둔다 — 번호가 가장 작아, 후보를 좁히지 않으면 첫 묶음에 섞인다.
+        Long outsider = rows.getFirst();
+        List<Long> created = rows.subList(1, rows.size());
         java.util.Set<Long> mine = java.util.Set.copyOf(created);
         try {
             SentMailRepository repository = Mockito.mock(SentMailRepository.class);
@@ -146,8 +149,7 @@ class MailRetentionSchedulerTest {
                     .hasSize(3);
             assertThat(mailRepository.findById(outsider)).as("a row this test did not create stays").isPresent();
         } finally {
-            mailRepository.deleteAllByIdInBatch(created);
-            mailRepository.deleteAllByIdInBatch(List.of(outsider));
+            mailRepository.deleteAllByIdInBatch(rows);
         }
     }
 
