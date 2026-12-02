@@ -301,8 +301,22 @@ public class SurveyService {
     }
 
     public SurveyQuestionDto getQuestion(Long srvyQstnSn) {
-        return qesitmRepository.findById(Objects.requireNonNull(srvyQstnSn))
+        Long id = Objects.requireNonNull(srvyQstnSn);
+        Integer srvyVersion = surveyVersionBeforeContent(infoRepository.findSurveyIdByQuestionId(id));
+        SurveyQuestionDto dto = qesitmRepository.findById(id)
                 .map(surveyQuestionMapper::toDto)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        dto.setSrvyVersion(srvyVersion);
+        return dto;
+    }
+
+    /**
+     * 하위 항목 조회에 싣는 설문 버전({@code srvyVersion} 은 필수다). 문항 목록과 같이 내용보다 먼저 읽는다 — 그 사이 다른 쓰기가 끝나면
+     * 내용이 버전보다 새로울 뿐이라 그 버전으로 보낸 쓰기는 409 로 멈춘다.
+     */
+    private Integer surveyVersionBeforeContent(java.util.Optional<Long> srvySn) {
+        return srvySn.flatMap(infoRepository::findById)
+                .map(SurveyInfo::getVersion)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
     }
 
@@ -440,9 +454,15 @@ public class SurveyService {
 
     // 설문 항목
     public List<SurveyArticleDto> getItemList(Long srvyQstnSn) {
-        return iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(Objects.requireNonNull(srvyQstnSn)).stream()
+        Long id = Objects.requireNonNull(srvyQstnSn);
+        Integer srvyVersion = surveyVersionBeforeContent(infoRepository.findSurveyIdByQuestionId(id));
+        return iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(id).stream()
                 .sorted(ARTICLE_ORDER)
-                .map(surveyArticleMapper::toDto)
+                .map(item -> {
+                    SurveyArticleDto dto = surveyArticleMapper.toDto(item);
+                    dto.setSrvyVersion(srvyVersion);
+                    return dto;
+                })
                 .collect(Collectors.toList());
     }
 

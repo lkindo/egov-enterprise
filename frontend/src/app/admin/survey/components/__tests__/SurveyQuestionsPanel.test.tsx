@@ -1500,8 +1500,9 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     mocked.createQuestion.mockReturnValueOnce(new Promise((resolve) => {
       answerOriginal = () => resolve({ id: 501, srvyVersion: 1 });
     }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const user = userEvent.setup();
-    renderPanel();
+    renderPanel(queryClient);
     await selectSurvey(user);
 
     await user.type(await screen.findByLabelText('새 문항 내용'), '원본에 더하는 문항');
@@ -1515,6 +1516,8 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     await user.click(screen.getByRole('button', { name: '복제' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '설문 복제' })).not.toBeInTheDocument());
     await user.click(await screen.findByRole('button', { name: '만족도 조사 사본 제목·기간 수정' }));
+    // 원본의 문항 캐시도 돌려받을 버전(1)을 실어 캐시 대조를 지나게 한다 — 사본의 편집은 설문 번호 대조만이 지킨다.
+    queryClient.setQueryData(surveyKeys.adminQuestions(201), { questions: questionsAt(1), srvyVersion: 1 });
     await act(async () => { answerOriginal(); });
     await waitFor(() => expect(mocked.getQuestions).toHaveBeenCalledWith(305));
 
@@ -1632,6 +1635,39 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     await user.type(screen.getByLabelText('새 문항 내용'), '첫 문항');
     await user.click(screen.getByRole('button', { name: /문항 추가/ }));
     await waitFor(() => expect(mocked.createQuestion).toHaveBeenCalledWith(201, expect.objectContaining({ qstnCn: '첫 문항' }), 3));
+  });
+
+  /*
+    다시 읽은 뒤의 저장은 오른 버전과 함께 다시 읽은 행의 값(서버가 다시 매긴 선택지 순번)을 싣는다 — 편집을 연 때의 행 값을 새 버전에
+    실으면 서버가 매긴 순번을 덮는다.
+  */
+  it('다시 읽은 뒤에 저장하면 서버가 다시 매긴 순번과 오른 버전을 함께 싣는다', async () => {
+    const ordered = (version: number, artclSn: number) => [{
+      ...QUESTION_WITH_ITEM,
+      srvyVersion: version,
+      items: [{ ...QUESTION_WITH_ITEM.items[0]!, artclSn, srvyVersion: version }],
+    }];
+    mocked.createItem.mockResolvedValueOnce({ id: 402, srvyVersion: 4 });
+    mocked.getQuestions.mockResolvedValueOnce(ordered(3, 7) as never).mockResolvedValue(ordered(4, 1) as never);
+    const user = userEvent.setup();
+    renderPanel();
+    await selectSurvey(user);
+
+    await user.click(await screen.findByRole('button', { name: '예 항목 수정' }));
+    await user.click(screen.getByRole('button', { name: /항목 추가/ }));
+    await user.type(screen.getByLabelText('새 항목 내용'), '아니오');
+    await user.click(screen.getByRole('button', { name: '추가' }));
+    await waitFor(() => expect(mocked.getQuestions).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: /항목 추가/ })).toBeEnabled());
+
+    const input = screen.getByLabelText('선택 항목 내용');
+    await user.clear(input);
+    await user.type(input, '고친 항목');
+    await user.click(screen.getByRole('button', { name: /저장/ }));
+    await waitFor(() => expect(mocked.updateItem).toHaveBeenCalledTimes(1));
+    const [, body, srvyVersion] = mocked.updateItem.mock.calls[0]!;
+    expect(srvyVersion).toBe(4);
+    expect(body).toMatchObject({ artclCn: '고친 항목', artclSn: 1 });
   });
 
   it('빈 목록을 다시 읽는 사이 첫 문항이 생기면 다시 읽은 문항과 그 행의 버전을 함께 쓴다', async () => {

@@ -581,11 +581,24 @@ class SurveyServiceTest {
     @DisplayName("설문 문항 상세 조회 - 성공")
     void getQuestion_Success() {
         SurveyQuestion question = SurveyQuestion.builder().srvyQstnSn(301L).build();
+        givenSurveyOfQuestionAtVersion(301L, 5);
         given(qesitmRepository.findById(301L)).willReturn(Optional.of(question));
 
         SurveyQuestionDto result = surveyService.getQuestion(301L);
 
         assertThat(result.getSrvyQstnSn()).isEqualTo(301L);
+        assertThat(result.getSrvyVersion()).isEqualTo(5);
+        var order = org.mockito.Mockito.inOrder(infoRepository, qesitmRepository);
+        order.verify(infoRepository).findById(201L);
+        order.verify(qesitmRepository).findById(301L);
+    }
+
+    /** 문항 301 이 버전 {@code version} 인 설문 201 에 속한다. */
+    private void givenSurveyOfQuestionAtVersion(Long questionId, int version) {
+        SurveyInfo survey = SurveyInfo.builder().srvySn(201L).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(survey, "version", version);
+        given(infoRepository.findSurveyIdByQuestionId(questionId)).willReturn(Optional.of(201L));
+        given(infoRepository.findById(201L)).willReturn(Optional.of(survey));
     }
 
     @Test
@@ -912,12 +925,17 @@ class SurveyServiceTest {
     @DisplayName("설문 항목 목록 조회")
     void getItemList_Success() {
         SurveyArticle item = SurveyArticle.builder().srvyArtclSn(401L).srvyQstnSn(301L).artclSn(1L).build();
+        givenSurveyOfQuestionAtVersion(301L, 5);
         given(iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L)).willReturn(List.of(item));
 
         List<SurveyArticleDto> result = surveyService.getItemList(301L);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getSrvyArtclSn()).isEqualTo(401L);
+        assertThat(result.get(0).getSrvyVersion()).isEqualTo(5);
+        var order = org.mockito.Mockito.inOrder(infoRepository, iemRepository);
+        order.verify(infoRepository).findById(201L);
+        order.verify(iemRepository).findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(301L);
     }
 
     @Test
