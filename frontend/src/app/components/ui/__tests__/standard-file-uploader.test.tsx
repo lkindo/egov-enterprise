@@ -198,46 +198,25 @@ describe('StandardFileUploader', () => {
     expect(toastMocks.error).toHaveBeenCalledWith('failed.pdf 업로드에 실패했습니다.');
   });
 
-  it('업로더 함수 없는 자동 모드도 진행률을 표시하고 완료한다', () => {
+  /*
+    올리는 함수 없이 자동 모드를 켜는 것은 개발자 실수다 — 형식이 막고(@ts-expect-error 가 그 증거다), 형식 밖에서 들어와도
+    올리지 않은 파일을 가짜 진행률로 '완료'라고 그리지 않는다. 파일은 대기(폼 제출 때 올림)로 남고 타이머도 만들지 않는다.
+  */
+  it.each([
+    ['빠진', undefined],
+    ['null 인', null],
+  ])('업로드 함수가 %s 자동 모드는 완료로 그리지 않고 대기로 둔다', (_label, missing) => {
     vi.useFakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.99);
-    render(<StandardFileUploader isAutoUpload />);
-
-    fireEvent.change(input(), { target: { files: [file('fallback.pdf', 'application/pdf')] } });
-
-    expect(screen.queryByText('첨부 대기 중 (폼 제출 시 최종 업로드됨)')).not.toBeInTheDocument();
-    expect(screen.getByRole('progressbar', { name: 'fallback.pdf 업로드 진행률' })).toBeInTheDocument();
-    expect(screen.getByTestId('icon-loader2')).toBeInTheDocument();
-
-    act(() => vi.advanceTimersByTime(2000));
-
-    expect(screen.getByTestId('icon-checkcircle2')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
-  });
-
-  it('fallback 업로드 중 파일을 제거하면 interval을 즉시 정리한다', async () => {
-    vi.useFakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.99);
     const baselineTimers = vi.getTimerCount();
-    render(<StandardFileUploader isAutoUpload />);
-    fireEvent.change(input(), { target: { files: [file('cancel.pdf', 'application/pdf')] } });
-    expect(vi.getTimerCount()).toBe(baselineTimers + 1);
+    // @ts-expect-error 자동 업로드는 onUpload 가 필수다.
+    render(<StandardFileUploader isAutoUpload onUpload={missing} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'cancel.pdf 첨부 파일 삭제' }));
+    fireEvent.change(input(), { target: { files: [file('pending.pdf', 'application/pdf')] } });
+    act(() => vi.advanceTimersByTime(5000));
 
-    expect(vi.getTimerCount()).toBe(baselineTimers);
-  });
-
-  it('언마운트되면 실행 중인 fallback interval을 모두 정리한다', () => {
-    vi.useFakeTimers();
-    vi.spyOn(Math, 'random').mockReturnValue(0.99);
-    const baselineTimers = vi.getTimerCount();
-    const { unmount } = render(<StandardFileUploader isAutoUpload />);
-    fireEvent.change(input(), { target: { files: [file('unmount.pdf', 'application/pdf')] } });
-    expect(vi.getTimerCount()).toBe(baselineTimers + 1);
-
-    unmount();
-
+    expect(screen.getByText('첨부 대기 중 (폼 제출 시 최종 업로드됨)')).toBeInTheDocument();
+    expect(screen.queryByTestId('icon-checkcircle2')).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar', { name: 'pending.pdf 업로드 진행률' })).not.toBeInTheDocument();
     expect(vi.getTimerCount()).toBe(baselineTimers);
   });
 

@@ -205,7 +205,7 @@ make bootstrap
    - `.env.example` -> `.env` (docker compose 변수치환과 `npm run dev`가 읽는다. 백엔드 DB 접속 기본값은 `application.yml`에 있어 없어도 기동된다)
    - `frontend/.env.example` -> `frontend/.env.local`
 2. 로컬 Docker PostgreSQL 17 구동 (`docker compose up -d db`)
-3. 의존성 패키지 설치 (`npm install` 및 `pnpm -C frontend install`)
+3. 의존성 패키지 설치 (`npm ci --ignore-scripts` 및 `pnpm -C frontend install --frozen-lockfile`)
 4. `:api-server:bootRun` 실행 시 자동으로 Flyway 마이그레이션 및 JPA 검증이 수행됩니다.
 
 ---

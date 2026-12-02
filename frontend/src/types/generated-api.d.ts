@@ -6970,6 +6970,11 @@ export interface components {
              * @description 등록 일시
              */
             crtDt?: string;
+            /**
+             * Format: int32
+             * @description 설문의 낙관적 잠금 버전. 문항 목록 조회가 내용과 함께 싣고, 선택 항목을 등록·수정할 때 그대로 돌려보낸다 — 다르면 409, 저장하면 1 오른다.
+             */
+            srvyVersion: number;
         };
         /** @description 설문문항 DTO (표준화) */
         SurveyQuestionDto: {
@@ -7011,6 +7016,35 @@ export interface components {
             crtDt?: string;
             /** @description 설문 항목 목록 */
             items?: components["schemas"]["SurveyArticleDto"][];
+            /**
+             * Format: int32
+             * @description 설문의 낙관적 잠금 버전. 문항 목록 조회가 내용과 함께 싣고, 문항을 등록·수정할 때 그대로 돌려보낸다 — 다르면 409, 저장하면 1 오른다.
+             */
+            srvyVersion: number;
+        };
+        ApiResponseSurveyChildWriteResult: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["SurveyChildWriteResult"];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 설문 문항·선택 항목을 바꾼 결과 — 대상 일련번호와 바뀐 뒤 설문 버전 */
+        SurveyChildWriteResult: {
+            /**
+             * Format: int64
+             * @description 등록·수정·삭제한 문항 또는 선택 항목의 일련번호
+             */
+            id: number;
+            /**
+             * Format: int32
+             * @description 바뀐 뒤 설문의 낙관적 잠금 버전. 다음 문항·선택 항목 요청(srvyVersion)과 설문 수정(version)에 싣는다
+             */
+            srvyVersion: number;
         };
         /** @description 설문정보 DTO (표준화) */
         SurveyInfoDto: {
@@ -7049,7 +7083,7 @@ export interface components {
             rlsYn?: string | null;
             /**
              * Format: int32
-             * @description 낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다. 문항·선택 항목을 고쳐도 설문 머리의 버전은 바뀌지 않는다.
+             * @description 낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다. 문항·선택 항목을 등록·수정·삭제해도 1 오른다 — 그 응답의 srvyVersion 이 새 값이다.
              */
             version?: number;
         };
@@ -18209,7 +18243,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -18261,7 +18295,9 @@ export interface operations {
     };
     deleteQuestion: {
         parameters: {
-            query?: never;
+            query: {
+                srvyVersion: number;
+            };
             header?: never;
             path: {
                 srvySn: number;
@@ -18277,7 +18313,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -18349,7 +18385,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -18401,7 +18437,9 @@ export interface operations {
     };
     deleteQuestion_1: {
         parameters: {
-            query?: never;
+            query: {
+                srvyVersion: number;
+            };
             header?: never;
             path: {
                 srvySn: number;
@@ -18417,7 +18455,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -19308,7 +19346,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -19360,7 +19398,9 @@ export interface operations {
     };
     deleteItem: {
         parameters: {
-            query?: never;
+            query: {
+                srvyVersion: number;
+            };
             header?: never;
             path: {
                 srvyArtclSn: number;
@@ -19375,7 +19415,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -19446,7 +19486,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -19498,7 +19538,9 @@ export interface operations {
     };
     deleteItem_1: {
         parameters: {
-            query?: never;
+            query: {
+                srvyVersion: number;
+            };
             header?: never;
             path: {
                 srvyArtclSn: number;
@@ -19513,7 +19555,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -28563,7 +28605,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseLong"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -28701,7 +28743,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseLong"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -29158,7 +29200,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseLong"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
@@ -29229,7 +29271,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseLong"];
+                    "application/json": components["schemas"]["ApiResponseSurveyChildWriteResult"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

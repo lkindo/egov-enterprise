@@ -51,16 +51,6 @@
         <vulnerabilityName>.*</vulnerabilityName>
     </suppress>
 
-    <!-- Jakarta XML Binding (레거시 호환성) -->
-    <suppress>
-        <notes><![CDATA[
-        JAXB is used for XML parsing in legacy compatibility layer.
-        No direct exposure to untrusted input.
-        ]]></notes>
-        <packageUrl regex="true">^pkg:maven/jakarta\.xml\.bind/jakarta\.xml\.bind-api@.*$</packageUrl>
-        <vulnerabilityName>.*</vulnerabilityName>
-    </suppress>
-
     <!-- [2026-09-22 주간 NVD 판정] 아래 세 건은 CVE·패키지 단위로 좁혀 억제하고 재검토 기한(until)을 둔다.
          Spring Framework 6.2.19 · Security 6.5.11 · Integration 6.5.10 의 CVSS>=7 16건은 억제하지 않는다 —
          OSS 지원이 끝난 라인의 실제 미수정 CVE 이며 GAP-DEP-002 가 라인 결정과 함께 추적한다.

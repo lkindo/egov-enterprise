@@ -5479,7 +5479,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -5560,6 +5560,16 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "srvyVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -5568,7 +5578,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -5669,7 +5679,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -5750,6 +5760,16 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "srvyVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -5758,7 +5778,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -6858,7 +6878,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -6930,6 +6950,16 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "srvyVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -6938,7 +6968,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -7030,7 +7060,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -7102,6 +7132,16 @@
               "type": "integer",
               "format": "int64"
             }
+          },
+          {
+            "name": "srvyVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
           }
         ],
         "responses": {
@@ -7110,7 +7150,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseVoid"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -18730,7 +18770,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseLong"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -18902,7 +18942,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseLong"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -19506,7 +19546,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseLong"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -19598,7 +19638,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseLong"
+                  "$ref": "#/components/schemas/ApiResponseSurveyChildWriteResult"
                 }
               }
             }
@@ -41062,8 +41102,17 @@
             "type": "string",
             "format": "date-time",
             "description": "등록 일시"
+          },
+          "srvyVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "설문의 낙관적 잠금 버전. 문항 목록 조회가 내용과 함께 싣고, 선택 항목을 등록·수정할 때 그대로 돌려보낸다 — 다르면 409, 저장하면 1 오른다.",
+            "minimum": 0
           }
-        }
+        },
+        "required": [
+          "srvyVersion"
+        ]
       },
       "SurveyQuestionDto": {
         "type": "object",
@@ -41121,8 +41170,68 @@
             "items": {
               "$ref": "#/components/schemas/SurveyArticleDto"
             }
+          },
+          "srvyVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "설문의 낙관적 잠금 버전. 문항 목록 조회가 내용과 함께 싣고, 문항을 등록·수정할 때 그대로 돌려보낸다 — 다르면 409, 저장하면 1 오른다.",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "srvyVersion"
+        ]
+      },
+      "ApiResponseSurveyChildWriteResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/SurveyChildWriteResult"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldErrorItem"
+            }
           }
         }
+      },
+      "SurveyChildWriteResult": {
+        "type": "object",
+        "description": "설문 문항·선택 항목을 바꾼 결과 — 대상 일련번호와 바뀐 뒤 설문 버전",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "등록·수정·삭제한 문항 또는 선택 항목의 일련번호"
+          },
+          "srvyVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "바뀐 뒤 설문의 낙관적 잠금 버전. 다음 문항·선택 항목 요청(srvyVersion)과 설문 수정(version)에 싣는다"
+          }
+        },
+        "required": [
+          "id",
+          "srvyVersion"
+        ]
       },
       "SurveyInfoDto": {
         "type": "object",
@@ -41204,7 +41313,7 @@
           "version": {
             "type": "integer",
             "format": "int32",
-            "description": "낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다. 문항·선택 항목을 고쳐도 설문 머리의 버전은 바뀌지 않는다.",
+            "description": "낙관적 잠금 버전(V2_133). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다. 문항·선택 항목을 등록·수정·삭제해도 1 오른다 — 그 응답의 srvyVersion 이 새 값이다.",
             "minimum": 0
           }
         },

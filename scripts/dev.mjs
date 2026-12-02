@@ -23,6 +23,7 @@
  */
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 
@@ -100,8 +101,15 @@ function main() {
   const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const gradlew = join(repoRoot, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
 
+  try {
+    createRequire(import.meta.url).resolve('concurrently');
+  } catch {
+    console.error('[dev] 루트 의존성(concurrently)이 설치되지 않았습니다 — 먼저 `npm ci --ignore-scripts` 를 실행하세요.');
+    process.exit(1);
+  }
+
   const command =
-    'npx -y concurrently -n "API,WEB" -c "blue,green" ' +
+    'npx --no concurrently -n "API,WEB" -c "blue,green" ' +
     `"\\"${gradlew}\\" :api-server:bootRun -Dfile.encoding=UTF-8" ` +
     `"\\"${process.execPath}\\" scripts/dev.mjs --web-child"`;
 
