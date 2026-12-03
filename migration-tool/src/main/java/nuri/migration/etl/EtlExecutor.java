@@ -6,31 +6,24 @@ import nuri.migration.archive.ArchiveRun;
 import nuri.migration.archive.ArchiveRun.DumpOnlyRead;
 import nuri.migration.archive.ArchiveRun.TableArchive;
 import nuri.migration.archive.ArchiveWriteException;
-import nuri.migration.domain.DomainValueRejected;
 import nuri.migration.domain.DomainViolation;
 import nuri.migration.domain.TargetValueGuard;
+import nuri.migration.etl.EtlChunkWriter.PreparedRow;
+import nuri.migration.etl.EtlChunkWriter.WriteOutcome;
+import nuri.migration.etl.EtlRowTransformer.NullifyTally;
+import nuri.migration.etl.EtlRowTransformer.WritePlan;
 import nuri.migration.identity.JdbcTypedValueCodec;
-import nuri.migration.identity.TargetIdentityPolicy;
-import nuri.migration.identity.TypedKeyEncoding;
 import nuri.migration.identity.TypedKeyTuple;
-import nuri.migration.identity.TypedValue;
 import nuri.migration.isolate.IsolationTally;
 import nuri.migration.isolate.RowIsolationPolicy;
 import nuri.migration.keymap.KeyMapRegistry;
 import nuri.migration.keymap.KeyMapRegistry.Checkpoint;
-import nuri.migration.jdbc.JdbcLobReader;
-import nuri.migration.jdbc.SourceReadStatements;
 import nuri.migration.lookup.LookupMisses;
 import nuri.migration.lookup.LookupRules;
 import nuri.migration.mapping.MappingIndex;
 import nuri.migration.model.MappingSpec;
-import nuri.migration.model.MappingSpec.CodeMap;
 import nuri.migration.model.MappingSpec.ColumnMapping;
 import nuri.migration.model.MappingSpec.CompositeForeignKey;
-import nuri.migration.model.MappingSpec.IdStrategy;
-import nuri.migration.model.MappingSpec.IdentityComponentSpec;
-import nuri.migration.model.MappingSpec.IdentityStrategy;
-import nuri.migration.model.MappingSpec.Nullify;
 import nuri.migration.model.MappingSpec.RunContext;
 import nuri.migration.model.MappingSpec.TableMapping;
 import nuri.migration.protect.ColumnProtector;
@@ -40,12 +33,8 @@ import nuri.migration.state.KeyDiagnostics;
 import nuri.migration.state.MigrationScratchIndex;
 import nuri.migration.state.MigrationStateStore;
 import nuri.migration.state.MigrationStateStore.CheckpointEntry;
-import nuri.migration.state.RowChecksum;
-import nuri.migration.transform.CodeTranslator;
 import nuri.migration.transform.TransformerRegistry;
-import nuri.migration.transform.TypeConverter;
 import nuri.migration.verify.ReconciliationRun;
-import nuri.migration.verify.ReconciliationRun.CodeHit;
 import nuri.migration.verify.ReconciliationRun.MappingTally;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -73,44 +62,11 @@ import java.util.function.Supplier;
 
 /**
  * ETL 실행기 — FK 위상정렬 → 스트리밍(keyset-fetch) 소스 조회 → 컬럼 매핑/코드맵/변환/타입강제/키맵 재작성 →
- * 배치·트랜잭션 타깃 적재.
+ * 배치·트랜잭션 타깃 적재의 전체 수명주기를 조율한다.
  *
- * <p>재설계(2026-07-23): 기존 SKELETON(전량 메모리 로드 · 행단위 autocommit · 死 type/idStrategy · 무순서)을
- * 다음으로 대체했다 — (1) {@link TableOrderer} 위상정렬로 부모 먼저, (2) 복합키 keyset page로 메모리 상한,
- * (3) {@link TypeConverter}로 {@code type} 활성화, (4) {@link KeyMapRegistry}로 {@code idStrategy} 채번 +
- * {@code fkRef} FK 번역(참조 무결성), (5) JDBC 배치 + 청크 트랜잭션(배치 실패 시 행단위로 다시 써 실패 행을 찾는다).
- *
- * <p>행 변환(transform·codemap·type·fkRef·identity·보호 컬럼) 실패는 격리하지 않는다 —
- * 그 chunk 를 쓰지 않고 테이블과 run 을 멈춘다.
- *
- * <p>쓰기 단계 실패도 격리하지 않는다. batch 가 실패하면 같은 chunk 를 한 transaction 안에서
- * 행마다 다시 쓴다 — 모두 성공하면 한 번에 커밋하고, 한 행이라도 SQL 오류({@code ATOMIC_WRITE_FAILED})나 재변환
- * 실패({@code ROW_RETRY_TRANSFORM_FAILED})가 나면 chunk 전체를 롤백하고 테이블과 run 을 멈춘다. TARGET_GENERATED
- * 행({@code TARGET_GENERATED_WRITE_FAILED})도 chunk 단위로 커밋한다. 오류는 행 순번과 SQLSTATE 만 밝힌다.
- *
- * <p>[ADR-0029 L3a-1] 표준 도메인 변환기의 거부는 {@code DOMAIN_VIOLATION(<코드>)} 로, 비문자 {@code type} 에 오는
- * 공백 문자는 변환 전에 {@code DOMAIN_VIOLATION(BLANK)} 로 멈춘다. mapping 이 {@code nullify} 로 밝힌 위반만 NULL 로
- * 바꾸고 컬럼별로 세며, 상한을 넘으면 그 chunk 를 롤백하고 {@code NULLIFY_CAP_EXCEEDED} 로 멈춘다.
- *
- * <p>[ADR-0029 L3b] 행 변환 실패를 격리하지 않는 위 규칙의 예외는 하나다 — 원장이 승인한 위반으로만 실패한 행은 mapping 의 {@code isolate} 가
- * 선언한 상한 안에서 적재하지 않고 격리한다(순번과 함께 센다). 판정은 행의 모든 실패를 모아서 하고, 승인 밖 실패·이미
- * 커밋된 행·상한 초과는 종전처럼 멈춘다. 격리·완화 컬럼은 쓰기 전에 값 한계 가드({@link TargetValueGuard})를 받는다.
- * 쓰기 단계 실패는 여전히 격리하지 않는다.
- *
- * <p>[ADR-0029 L3e] 보관 덤프는 적재와 같은 원천 읽기 세션에서 쓴다({@link ArchiveRun}). 매핑된 표는 보관 컬럼을 같은 SELECT
- * 에 더해 읽은 행을 모두(재개로 건너뛴 행·격리한 행 포함) 덤프하고, 덤프만 하는 표는 매핑된 표들 다음에 keyset 으로 읽는다.
- * 격리한 행은 정렬 키 원값·순번·위반 코드를 반출한다. COMMIT 에 보관 선언이나 isolate 가 있으면 보관 디렉터리 없이 시작하지
- * 않는다 — 덤프·격리 키 없이 적재하지 않는다.
- *
- * <p>[ADR-0029 L4 D2·D7] 대사가 활성이면({@link ReconciliationRun}) 행을 읽기 전에 같은 원천 읽기 세션에서 (소스, where)
- * 묶음마다 집계 문장 하나(행 수·NULL 아닌 수·정확 수치 합·최소·최대)를 savepoint 안에서 보내고, 실패하면 COUNT 전용 문장으로
- * 물러난다(그것도 실패하면 {@code SOURCE_AGGREGATE_FAILED(SQLSTATE)} 로 멈춘다). COMMIT 은 원천을 읽기 전에 대상 연결 하나로,
- * 그리고 표마다 쓰기 연결을 열 때 {@code session_replication_role} 이 origin 인지 보고 아니면 쓰지 않는다. 재개로 건너뛴 행은
- * 매핑마다 센다 — verifier 가 그 대상의 FK 를 이번 실행의 카탈로그로 증명하지 않는다. 실패 없이 변환한 행의 codemap 결과(쓰기 재시도의
- * 재변환 제외)·표본 원값·격리 행의 기여와 대상 PK 는 대사 홀더에만 모으고 결과·문구에 싣지 않는다.
- *
- * <p>남은 로드맵: PG COPY 고속경로, dead-letter 격리 테이블(현재 오류 리스트),
- * commit 결과 불확정 reconciliation — 설계문서 §7 참조.
+ * <p>원천 읽기({@link EtlSourceReader}), 행 변환/정제/격리({@link EtlRowTransformer}),
+ * 대상 청크 쓰기({@link EtlChunkWriter}), 사전 계약 검증({@link EtlContractSupport}),
+ * 원천 SQL/조회 조인({@link EtlSourceQuerySupport}) 협력 객체로 책임을 나눈다.
  */
 @Component
 public class EtlExecutor {
@@ -126,6 +82,9 @@ public class EtlExecutor {
     /** 보호 컬럼 암호화 키를 주는 환경. 키는 이 경계로만 들어오고 어디에도 기록하지 않는다. */
     private final Function<String, String> environment;
     private final Supplier<KeysetSeenIdentities> seenIdentitiesSupplier;
+    private final EtlRowTransformer rowTransformer;
+    private final EtlChunkWriter chunkWriter;
+    private final EtlSourceReader sourceReader;
 
     @Autowired
     public EtlExecutor(SourceIntrospector introspector, TransformerRegistry transformers) {
@@ -145,6 +104,9 @@ public class EtlExecutor {
         this.transformers = transformers;
         this.environment = Objects.requireNonNull(environment, "environment");
         this.seenIdentitiesSupplier = Objects.requireNonNull(seenIdentitiesSupplier, "seenIdentitiesSupplier");
+        this.rowTransformer = new EtlRowTransformer(this.transformers, this.identityCodec);
+        this.chunkWriter = new EtlChunkWriter(this.rowTransformer, this.identityCodec);
+        this.sourceReader = new EtlSourceReader(CHUNK, this.seenIdentitiesSupplier, this.rowTransformer);
     }
 
     /**
@@ -478,7 +440,8 @@ public class EtlExecutor {
                                 // [ADR-0029 L3e] 덤프만 하는 표는 매핑된 표를 모두 마친 같은 읽기 세션에서 읽는다. 앞에서 멈췄으면
                                 //   읽지 않는다 — 그 덤프는 결과에 없고 검증이 실패로 판정한다.
                                 if (!sourceSessionFailed && stoppedAt == null) {
-                                    sourceSessionFailed = !dumpOnlyTables(sourceConnection, dumpOnlyReads, archives);
+                                    sourceSessionFailed = !sourceReader.dumpOnlyTables(
+                                            sourceConnection, dumpOnlyReads, archives);
                                     if (sourceSessionFailed) {
                                         safeRollback(sourceConnection);
                                     }
@@ -525,55 +488,6 @@ public class EtlExecutor {
 
     static void requireArchiveRules(MappingSpec spec, ArchiveRun archives, boolean commit) {
         EtlContractSupport.requireArchiveRules(spec, archives, commit);
-    }
-
-    /**
-     * [ADR-0029 L3e] 덤프만 하는 표를 keyset 으로 읽어 덤프한다(적재하지 않는다). 읽기·쓰기에 실패하면 실패를 남기고 남은
-     * 표를 읽지 않는다 — 원천 SQL 실패면 false 를 돌려 읽기 세션을 되돌린다.
-     */
-    private boolean dumpOnlyTables(Connection source, List<DumpOnlyRead> reads, ArchiveRun archives) {
-        for (DumpOnlyRead read : reads) {
-            TableMapping table = read.table();
-            // 표 전체 order digest 중복 판정은 힙이 아니라 실행 전용 디스크 색인이 맡는다 — 대용량 보관 표 OOM 방지.
-            try (TableArchive archive = archives.dumpOnlyTable(read);
-                 KeysetSeenIdentities seen = seenIdentitiesSupplier.get()) {
-                long rows = 0;
-                List<Object> cursor = null;
-                boolean hasMore;
-                do {
-                    SourcePage page = readSourcePage(source, table, cursor, List.of());
-                    hasMore = page.hasMore();
-                    for (Map<String, Object> row : page.rows()) {
-                        rows++;
-                        if (!seen.firstOrderDigest(EtlSourceQuerySupport.orderDigest(row, table))) {
-                            throw new SQLException("ORDER_TUPLE_UNIQUENESS_UNPROVEN");
-                        }
-                        archive.row(row);
-                    }
-                    if (!page.rows().isEmpty()) {
-                        cursor = EtlSourceQuerySupport.orderValues(page.rows().getLast(), table);
-                    }
-                    page.rows().clear();
-                } while (hasMore);
-                archive.complete(rows);
-            } catch (SQLException failure) {
-                String reason = failure instanceof JdbcLobReader.ContentReadException content
-                        ? content.reason() : "SQL_EXECUTION_FAILED";
-                archives.fail("보관 덤프 읽기 실패(" + table.source() + "): " + reason);
-                return false;
-            } catch (ArchiveWriteException failure) {
-                archives.fail("보관 덤프를 쓰지 못했습니다(" + table.source() + "): " + failure.reason());
-                return true;
-            } catch (MigrationScratchIndex.ScratchIndexException failure) {
-                // 실행 전용 임시 색인 장애는 행 거부가 아니라 실행 중단 사유다(readKeysetPages 와 동일 경계).
-                throw failure;
-            } catch (IllegalStateException failure) {
-                // 정렬 키가 NULL·공백인 행이나 읽기에 없는 보관 컬럼 — 값은 싣지 않는다.
-                archives.fail("보관 덤프를 마치지 못했습니다(" + table.source() + "): ARCHIVE_ROW_REJECTED");
-                return true;
-            }
-        }
-        return true;
     }
 
     private static List<TargetSequenceSynchronizer.Target> planTargetSequences(
@@ -799,12 +713,15 @@ public class EtlExecutor {
                 }
             }
             preMintSelfReferences(sourceConnection, targetConn, index, t, reg);
+            Connection chunkTarget = targetConn;
+            EtlSourceReader.ChunkProcessor chunkProcessor = (chunk, lookups) -> processChunk(
+                    chunk, lookups, spec, t, writePlan, reg, state, chunkTarget, counts, errors);
             if (t.effectiveOrderKeys().isEmpty()) {
-                rowFailureStopped = !streamUnorderedDryRun(sourceConnection, spec, t, writePlan, reg, state,
-                        targetConn, counts, errors);
+                rowFailureStopped = !sourceReader.streamUnorderedDryRun(
+                        sourceConnection, t, counts, chunkProcessor);
             } else {
-                rowFailureStopped = !readKeysetPages(sourceConnection, spec, t, writePlan, reg, state,
-                        targetConn, counts, errors);
+                rowFailureStopped = !sourceReader.readKeysetPages(
+                        sourceConnection, t, counts, chunkProcessor);
             }
             if (!rowFailureStopped && errors.isEmpty()) {
                 // [ADR-0029 L3e] 끝까지 읽은 표만 덤프·격리 키 파일을 최종 이름으로 옮긴다. 덤프 행 수 = 조회 수를 검증이 본다.
@@ -816,7 +733,7 @@ public class EtlExecutor {
             safeRollback(targetConn);
         } catch (SQLException failure) {
             sourceSessionFailed = true;
-            String reason = failure instanceof JdbcLobReader.ContentReadException content
+            String reason = failure instanceof nuri.migration.jdbc.JdbcLobReader.ContentReadException content
                     ? content.reason() : "SQL_EXECUTION_FAILED";
             errors.add("이관 실패(" + label(t) + "): " + reason);
             safeRollback(targetConn);
@@ -897,114 +814,22 @@ public class EtlExecutor {
                 List.of(), Map.of(), resultMappingId(table));
     }
 
-    /** @return 끝까지 처리하면 true, 행 변환 실패로 멈추면 false */
-    private boolean streamUnorderedDryRun(Connection source, MappingSpec spec, TableMapping table,
-                                          WritePlan writePlan,
-                                          KeyMapRegistry registry, MigrationStateStore state,
-                                          Connection target, TableCounts counts, List<String> errors) throws SQLException {
-        if (!table.lookups().isEmpty()) {
-            // [ADR-0029 L3d] 열린 결과를 읽는 동안 조회 문장을 보낼 수 없다. 규칙(LookupRules)이 먼저 막는다.
-            throw new IllegalStateException(label(table) + ": 조회 조인에는 순서 키가 필요합니다");
-        }
-        String sql = buildSourcePageSql(table, false);
-        boolean boundedVariableValues = "Microsoft SQL Server".equals(source.getMetaData().getDatabaseProductName());
-        try (PreparedStatement statement = SourceReadStatements.prepare(source, sql)) {
-            try (ResultSet result = statement.executeQuery()) {
-                String[] labels = EtlSourceQuerySupport.lowerLabels(result.getMetaData());
-                List<Map<String, Object>> chunk = new ArrayList<>(CHUNK);
-                long retainedBytes = 0;
-                while (result.next()) {
-                    counts.read++;
-                    Map<String, Object> row = EtlSourceQuerySupport.readRow(result, labels, boundedVariableValues);
-                    chunk.add(row);
-                    retainedBytes += EtlSourceQuerySupport.rowBytes(row);
-                    if (chunk.size() == CHUNK || retainedBytes >= JdbcLobReader.PAGE_BYTES) {
-                        if (!processChunk(chunk, EtlSourceQuerySupport.ChunkLookups.NONE, spec, table, writePlan, registry, state,
-                                target, counts, errors)) {
-                            return false;
-                        }
-                        chunk.clear();
-                        retainedBytes = 0;
-                    }
-                }
-                if (!chunk.isEmpty()) {
-                    return processChunk(chunk, EtlSourceQuerySupport.ChunkLookups.NONE, spec, table, writePlan, registry, state,
-                            target, counts, errors);
-                }
-            }
-        }
-        return true;
-    }
-
-    /** @return 끝까지 처리하면 true, 행 변환 실패로 멈추면 false */
-    private boolean readKeysetPages(Connection source, MappingSpec spec, TableMapping table,
-                                    WritePlan writePlan,
-                                    KeyMapRegistry registry, MigrationStateStore state,
-                                    Connection target, TableCounts counts, List<String> errors) throws SQLException {
-        List<Object> cursor = null;
-        // 표 전체의 중복 판정은 힙이 아니라 실행 전용 디스크 색인이 맡는다(2026-11-16) — 행 수에 비례해 힙이 자라지 않는다.
-        try (KeysetSeenIdentities seen = new KeysetSeenIdentities()) {
-            boolean hasMore;
-            do {
-                SourcePage page = readSourcePage(source, table, cursor, counts.archive.columns());
-                hasMore = page.hasMore();
-                List<Map<String, Object>> accepted = new ArrayList<>(page.rows().size());
-                for (Map<String, Object> row : page.rows()) {
-                    counts.read++;
-                    String sourceKey = sourceKey(row, table);
-                    if (!seen.firstSourceKey(sourceKey)) {
-                        throw new SQLException(
-                                "중복 source identity(" + table.source() + "): sourceDigest="
-                                        + KeyDiagnostics.digest(sourceKey));
-                    }
-                    String orderDigest = EtlSourceQuerySupport.orderDigest(row, table);
-                    if (!seen.firstOrderDigest(orderDigest)) {
-                        throw new SQLException(
-                                "중복 order identity(" + table.source() + "): orderDigest="
-                                        + orderDigest);
-                    }
-                    // [ADR-0029 L3e] 읽은 행은 모두 덤프한다 — 재개로 건너뛸 행·격리할 행도 같은 읽기의 행이다.
-                    counts.archive.row(row);
-                    accepted.add(row);
-                }
-                // [ADR-0029 L3d] 페이지를 다 읽어 결과를 닫은 뒤, 같은 연결·같은 읽기 트랜잭션에서 조회 표를 읽는다.
-                EtlSourceQuerySupport.ChunkLookups lookups = accepted.isEmpty()
-                        ? EtlSourceQuerySupport.ChunkLookups.NONE
-                        : EtlSourceQuerySupport.resolveLookups(source, table, accepted);
-                if (!accepted.isEmpty()
-                        && !processChunk(accepted, lookups, spec, table, writePlan, registry, state,
-                                target, counts, errors)) {
-                    return false;
-                }
-                if (!page.rows().isEmpty()) {
-                    cursor = EtlSourceQuerySupport.orderValues(page.rows().get(page.rows().size() - 1), table);
-                }
-                // Do not retain the previous large page while JDBC constructs the next one.
-                accepted.clear();
-                page.rows().clear();
-            } while (hasMore);
-            return true;
-        }
-    }
-
-    private record SourcePage(List<Map<String, Object>> rows, boolean hasMore) {}
-
     /** {@code isolatedKeys} 는 격리한 행이 시퀀스 컬럼(소문자)에 썼을 정수 키 최댓값이다. 결과·문구에 싣지 않는다. */
     private record TableExecution(TableResult result, boolean sourceSessionFailed,
                                   boolean rowFailureStopped, Map<String, BigInteger> isolatedKeys) {}
 
-    private static final class TableCounts {
-        private long read;
-        private long transformed;
-        private long written;
-        private final NullifyTally nullified = new NullifyTally();
-        private final LookupMisses lookupMisses = new LookupMisses();
+    static final class TableCounts {
+        long read;
+        long transformed;
+        long written;
+        final NullifyTally nullified = new NullifyTally();
+        final LookupMisses lookupMisses = new LookupMisses();
         /** isolate 를 선언한 표에서만 있다(ADR-0029 L3b). */
-        private final IsolationTally isolated;
+        final IsolationTally isolated;
         /** 이 표의 보관 덤프와 격리 키 반출(ADR-0029 L3e). 보관이 없어도 있다. */
-        private final TableArchive archive;
+        final TableArchive archive;
         /** 이 매핑의 대사 수집(ADR-0029 L4 D2·D7). 대사가 비활성이면 아무 일도 하지 않는 수집이다. */
-        private final MappingTally reconciliation;
+        final MappingTally reconciliation;
 
         private TableCounts(IsolationTally isolated, TableArchive archive, MappingTally reconciliation) {
             this.isolated = isolated;
@@ -1013,99 +838,11 @@ public class EtlExecutor {
         }
     }
 
-    /** 한 행에서 nullify 로 NULL 이 된 컬럼과 위반. 값은 담지 않는다. */
-    private record Nullified(String column, DomainViolation violation, long maxRows) {}
-
-    /**
-     * 표 하나에서 nullify 로 NULL 이 된 값의 수(ADR-0029 L3a-1). 실행마다 표 전체를 다시 읽으므로 끝까지 적재한 실행의
-     * 집계가 곧 표 집계다 — 이미 커밋된 행도 checkpoint 대조를 위해 다시 변환되며 함께 센다. 멈춘 실행의 집계는
-     * {@code transformed} 처럼 변환한 행의 수라 롤백한 chunk 의 앞선 행도 들어 있다. 쓰기 재시도의 재변환은 세지 않는다.
-     */
-    private static final class NullifyTally {
-        private final Map<String, Long> columns = new LinkedHashMap<>();
-        private final Map<RuleKey, Long> rules = new HashMap<>();
-
-        /**
-         * 변환에 성공한 행 하나의 정제를 더한다. 위반의 상한을 넘으면 그 컬럼과 위반만 밝혀 멈추고, 그 행은 세지 않는다
-         * — 집계는 상한을 넘지 않는다. 한 행에서 같은 컬럼은 한 번만 NULL 이 되므로 규칙 키도 행 안에서 겹치지 않는다.
-         */
-        void add(List<Nullified> row) {
-            for (Nullified nullified : row) {
-                long count = rules.getOrDefault(new RuleKey(nullified.column(), nullified.violation()), 0L) + 1;
-                if (count > nullified.maxRows()) {
-                    throw new RowTransformFailure(nullified.column(), RowFailureReason.NULLIFY_CAP_EXCEEDED,
-                            nullified.violation().name());
-                }
-            }
-            for (Nullified nullified : row) {
-                columns.merge(nullified.column(), 1L, Long::sum);
-                rules.merge(new RuleKey(nullified.column(), nullified.violation()), 1L, Long::sum);
-            }
-        }
-
-        Map<String, Long> columns() {
-            return columns;
-        }
-
-        private record RuleKey(String column, DomainViolation violation) {}
-    }
-
-    /**
-     * 표 하나의 쓰기 계획. {@code guards} 는 값 한계 가드를 받는 대상 컬럼과 한계, {@code isolation} 은 isolate 선언,
-     * {@code sequenceColumns} 는 적재 뒤 시퀀스를 재설정할 대상 컬럼(소문자)이다(ADR-0029 L3b).
-     */
-    private record WritePlan(
-            List<String> targetColumns,
-            List<String> insertColumns,
-            List<String> returningColumns,
-            String insertSql,
-            ColumnProtector protector,
-            Map<String, TargetValueGuard.Limit> guards,
-            RowIsolationPolicy isolation,
-            Set<String> sequenceColumns
-    ) {}
-
-    /** {@code extraColumns} 는 같은 SELECT 에 더해 읽을 보관 컬럼이다(ADR-0029 L3e). */
-    private SourcePage readSourcePage(Connection source, TableMapping table,
-                                      List<Object> cursor, List<String> extraColumns) throws SQLException {
-        String sql = buildSourcePageSql(table, cursor != null, extraColumns);
-        boolean boundedVariableValues = "Microsoft SQL Server".equals(source.getMetaData().getDatabaseProductName());
-        try (PreparedStatement statement = SourceReadStatements.prepare(source, sql)) {
-            if (cursor != null) {
-                EtlSourceQuerySupport.bindSeek(statement, cursor);
-            }
-            statement.setMaxRows(CHUNK + 1);
-            try (ResultSet result = statement.executeQuery()) {
-                String[] labels = EtlSourceQuerySupport.lowerLabels(result.getMetaData());
-                List<Map<String, Object>> rows = new ArrayList<>(CHUNK + 1);
-                long retainedBytes = 0;
-                boolean hasMore = false;
-                while (result.next()) {
-                    if (rows.size() == CHUNK || (!rows.isEmpty() && retainedBytes >= JdbcLobReader.PAGE_BYTES)) {
-                        // Look ahead at ordering values only; do not allocate another large payload.
-                        Map<String, Object> boundary = new LinkedHashMap<>();
-                        for (int i = 0; i < labels.length; i++) {
-                            for (String key : table.effectiveOrderKeys()) {
-                                if (labels[i].equalsIgnoreCase(key)) boundary.put(labels[i], boundedVariableValues
-                                        ? JdbcLobReader.read(result, i + 1, true)
-                                        : JdbcLobReader.scalar(result, i + 1));
-                            }
-                        }
-                        String lastOrderDigest = EtlSourceQuerySupport.orderDigest(rows.getLast(), table);
-                        if (lastOrderDigest.equals(EtlSourceQuerySupport.orderDigest(boundary, table))) {
-                            throw new SQLException(table.source()
-                                    + ": keyset page 경계의 order identity 중복: orderDigest=" + lastOrderDigest);
-                        }
-                        hasMore = true;
-                        break;
-                    }
-                    Map<String, Object> row = EtlSourceQuerySupport.readRow(result, labels, boundedVariableValues);
-                    rows.add(row);
-                    retainedBytes += EtlSourceQuerySupport.rowBytes(row);
-                }
-                return new SourcePage(rows, hasMore);
-            }
-        }
+    /** {@code extraColumns} 는 같은 SELECT 에 더해 읽을 보관 컬럼이다(ADR-0029 L3e). 테스트 리플렉션 호환용 위임. */
+    private EtlSourceReader.SourcePage readSourcePage(Connection source, TableMapping table,
+                                                      List<Object> cursor, List<String> extraColumns)
+            throws SQLException {
+        return sourceReader.readSourcePage(source, table, cursor, extraColumns);
     }
 
     static String buildSourcePageSql(TableMapping table, boolean seek) {
@@ -1120,68 +857,10 @@ public class EtlExecutor {
         return EtlSourceQuerySupport.buildSourcePageSql(table, seek, extraColumns);
     }
 
-    /**
-     * 자기참조 매핑의 키를 먼저 채번한다. [ADR-0029 L3c] 자기참조는 fkRef 가 자기 소스를 가리키고 그 소스의 부모(keymap
-     * 소유 매핑)가 이 매핑일 때뿐이다. 소유 매핑이 아닌 매핑이 자기 소스를 가리키면 형제 소유 매핑의 keymap 을 번역할
-     * 뿐이라(실행 순서가 소유 매핑을 먼저 둔다) 선채번하지 않는다.
-     */
+    /** 자기참조 2-pass 선채번. 테스트 리플렉션 호환용 위임. */
     private void preMintSelfReferences(Connection sourceConnection, Connection targetConn, MappingIndex index,
                                        TableMapping table, KeyMapRegistry registry) throws SQLException {
-        boolean selfReference = table.columns().stream().anyMatch(column ->
-                !isBlank(column.fkRef()) && index.sameSource(table, column.fkRef())
-                        && (index.parent(column.fkRef()) == null || index.resolvesTo(column.fkRef(), table)));
-        if (!selfReference) {
-            return;
-        }
-        IdStrategy id = table.idStrategy();
-        if (id == null || isBlank(id.sourceKey()) || isBlank(id.generator())) {
-            throw new SQLException(table.source() + ": 자기참조 2-pass에는 완전한 idStrategy가 필수입니다");
-        }
-        if (table.effectiveOrderKeys().isEmpty()) {
-            throw new SQLException(table.source()
-                    + ": 자기참조 2-pass에는 명시적 orderBy/orderByKeys가 필수입니다");
-        }
-
-        Checkpoint reservation = registry.checkpoint();
-        String sql = "SELECT " + SourceIntrospector.ident(id.sourceKey()) + " FROM "
-                + SourceIntrospector.qualifiedIdent(table.source())
-                + (isBlank(table.where()) ? "" : " WHERE " + table.where())
-                + " ORDER BY " + EtlSourceQuerySupport.orderByClause(table);
-        boolean boundedVariableValues = "Microsoft SQL Server".equals(sourceConnection.getMetaData().getDatabaseProductName());
-        try (var seen = registry.reservationKeys();
-             PreparedStatement statement = SourceReadStatements.prepare(sourceConnection, sql);
-             ResultSet result = statement.executeQuery()) {
-            while (result.next()) {
-                Object raw = boundedVariableValues
-                        ? JdbcLobReader.read(result, 1, true) : JdbcLobReader.scalar(result, 1);
-                if (raw == null || raw.toString().isBlank()) {
-                    throw new SQLException(table.source() + ": 자기참조 sourceKey가 null/blank입니다");
-                }
-                String legacyKey = raw.toString();
-                if (!seen.add(legacyKey)) {
-                    throw new SQLException(table.source() + ": 자기참조 sourceKey 중복: digest="
-                            + KeyDiagnostics.digest(legacyKey));
-                }
-                registry.mintOrGet(table.source(), legacyKey, id.generator());
-            }
-        } catch (SQLException | RuntimeException e) {
-            registry.rollback(reservation);
-            throw e;
-        }
-
-        if (targetConn == null) {
-            registry.accept(reservation);
-            return;
-        }
-        try {
-            registry.writePending(targetConn, reservation);
-            targetConn.commit();
-            registry.accept(reservation);
-        } catch (SQLException e) {
-            safeRollback(targetConn);
-            registry.rollback(reservation);
-            throw e;
-        }
+        sourceReader.preMintSelfReferences(sourceConnection, targetConn, index, table, registry);
     }
 
     /**
@@ -1189,20 +868,13 @@ public class EtlExecutor {
      *
      * <p>행 하나라도 변환(transform·codemap·type·fkRef·identity)에 실패하면
      * 그 chunk 는 한 행도 쓰지 않는다. 이 chunk 에서 새로 만든 keymap 도 버리고 테이블과 run 을 멈춘다.
-     * 종전에는 실패 행만 건너뛰고 나머지를 커밋해, 승인 없는 누락이 적재된 채 run 만 FAIL 로 끝났다.
-     * 재개는 마지막으로 커밋된 checkpoint 에서 시작한다.
-     * 쓰기 단계 실패도 같다 — 이 chunk 는 한 행도 커밋하지 않고 멈춘다.
      *
-     * <p>[ADR-0029 L3b] isolate 를 선언한 표는 수집 모드로 돈다. 행마다 모든 컬럼 단계와 idStrategy 채번·복합 FK·typed
-     * identity 까지 평가해 실패를 모두 모으고, 실패가 있으면 그 행의 채번을 되돌린다 — 승인된 컬럼 위반 뒤에 식별자·FK
-     * 실패가 숨지 않는다. 모든 실패가 그 컬럼의 승인 위반이면 행을 적재하지 않고 원장 행마다 센다({@link #isolateRow}).
-     * 하나라도 아니면, 이미 커밋된 행이면, 원장 행의 상한을 넘으면 지금처럼 chunk 를 쓰지 않고 멈춘다. isolate 가 없는 표는
-     * 종전 경로 그대로다. 쓰기 단계 실패는 격리하지 않는다.
+     * <p>[ADR-0029 L3b] isolate 를 선언한 표는 수집 모드로 돈다.
      *
      * @return 계속 진행하면 true, 행 변환·쓰기 실패로 멈추면 false
      */
-    private boolean processChunk(List<Map<String, Object>> chunk, EtlSourceQuerySupport.ChunkLookups lookups, MappingSpec spec,
-                                 TableMapping t, WritePlan writePlan, KeyMapRegistry reg,
+    private boolean processChunk(List<Map<String, Object>> chunk, EtlSourceQuerySupport.ChunkLookups lookups,
+                                 MappingSpec spec, TableMapping t, WritePlan writePlan, KeyMapRegistry reg,
                                  MigrationStateStore state, Connection targetConn,
                                  TableCounts counts, List<String> errors) {
         reg.beginChunkCache();
@@ -1248,12 +920,12 @@ public class EtlExecutor {
             List<TypedKeyTuple> fkTuples = new ArrayList<>(chunk.size());
             for (Map<String, Object> row : chunk) {
                 boolean hasNull = fk.sourceComponents().stream()
-                        .anyMatch(component -> valueIgnoreCase(row, component.column()) == null);
+                        .anyMatch(component -> EtlRowTransformer.valueIgnoreCase(row, component.column()) == null);
                 if (hasNull) {
                     continue;
                 }
                 try {
-                    fkTuples.add(tupleFromValues(row, fk.sourceComponents()));
+                    fkTuples.add(rowTransformer.tupleFromValues(row, fk.sourceComponents()));
                 } catch (RuntimeException ignored) {
                     // 행 변환 단계에서 원래 오류 코드로 보고한다.
                 }
@@ -1264,7 +936,7 @@ public class EtlExecutor {
             List<TypedKeyTuple> identityTuples = new ArrayList<>(chunk.size());
             for (Map<String, Object> row : chunk) {
                 try {
-                    identityTuples.add(tupleFromValues(row, t.identity().sourceComponents()));
+                    identityTuples.add(rowTransformer.tupleFromValues(row, t.identity().sourceComponents()));
                 } catch (RuntimeException ignored) {
                     // 행 변환 단계에서 원래 오류 코드로 보고한다.
                 }
@@ -1273,14 +945,14 @@ public class EtlExecutor {
         }
     }
 
-    private boolean processChunkWithCache(List<Map<String, Object>> chunk, EtlSourceQuerySupport.ChunkLookups lookups, MappingSpec spec,
-                                          TableMapping t, WritePlan writePlan, KeyMapRegistry reg,
+    private boolean processChunkWithCache(List<Map<String, Object>> chunk, EtlSourceQuerySupport.ChunkLookups lookups,
+                                          MappingSpec spec, TableMapping t, WritePlan writePlan, KeyMapRegistry reg,
                                           MigrationStateStore state, Connection targetConn,
                                           TableCounts counts, List<String> errors) {
         long firstOrdinal = counts.read - chunk.size() + 1;
         if (EtlContractSupport.isTargetGenerated(t)) {
-            return processGeneratedRows(chunk, lookups, spec, t, writePlan, reg, state, targetConn, counts, errors,
-                    firstOrdinal);
+            return chunkWriter.processGeneratedRows(chunk, lookups, spec, t, writePlan, reg, state, targetConn,
+                    counts, errors, firstOrdinal);
         }
         boolean collect = writePlan.isolation().active();
         Checkpoint chunkCheckpoint = reg.checkpoint();
@@ -1297,14 +969,14 @@ public class EtlExecutor {
                 } else {
                     lookups.check(row, counts.lookupMisses);
                 }
-                Map<String, Object> out = transformRow(row, spec, t, reg, writePlan, counts.nullified, failures,
-                        counts.reconciliation);
+                Map<String, Object> out = rowTransformer.transformRow(row, spec, t, reg, writePlan, counts.nullified,
+                        failures, counts.reconciliation);
                 if (failures != null && !failures.isEmpty()) {
                     reg.rollback(rowCheckpoint);
                     // 짝 없는 조회의 NULL 로 그 조회 컬럼이 실패했으면 격리하지 않고 멈춘다(LOOKUP_MISSING).
                     lookups.requireNoFailureOfMissedLookup(row, t, failures);
-                    String stopped = isolateRow(row, out, t, writePlan, state, counts.isolated, counts.archive,
-                            counts.reconciliation, failures, firstOrdinal + index);
+                    String stopped = rowTransformer.isolateRow(row, out, t, writePlan, state, counts.isolated,
+                            counts.archive, counts.reconciliation, failures, firstOrdinal + index);
                     if (stopped != null) {
                         reg.rollback(chunkCheckpoint);
                         errors.add(stopped);
@@ -1318,7 +990,7 @@ public class EtlExecutor {
                 counts.transformed++;
                 CheckpointEntry checkpoint = null;
                 if (state != null) {
-                    checkpoint = identityCheckpoint(row, out, t, writePlan);
+                    checkpoint = rowTransformer.identityCheckpoint(row, out, t, writePlan);
                     CheckpointEntry durable = state.find(t.source(), t.effectiveId(), checkpoint.sourceKey());
                     if (durable != null) {
                         if (t.identity() != null
@@ -1344,8 +1016,8 @@ public class EtlExecutor {
                         continue;
                     }
                 }
-                batch.add(new PreparedRow(row, toArguments(out, writePlan.insertColumns()), checkpoint,
-                        firstOrdinal + index));
+                batch.add(new PreparedRow(row, EtlRowTransformer.toArguments(out, writePlan.insertColumns()),
+                        checkpoint, firstOrdinal + index));
             } catch (MigrationScratchIndex.ScratchIndexException failure) {
                 reg.rollback(chunkCheckpoint);
                 throw failure;
@@ -1362,126 +1034,23 @@ public class EtlExecutor {
         if (targetConn == null) {
             // dry-run에서도 이후 자식 fkRef 검증에 성공한 부모 keymap은 필요하지만 pending 표식은 남기지 않는다.
             reg.accept(chunkCheckpoint);
-            recordAcceptedSamples(counts.reconciliation, batch);
+            EtlChunkWriter.recordAcceptedSamples(counts.reconciliation, batch);
             return true;
         }
-        WriteOutcome outcome = writeChunkAtomically(
+        WriteOutcome outcome = chunkWriter.writeChunkAtomically(
                 targetConn, writePlan.insertSql(), batch, spec, t, writePlan, reg, state,
                 chunkCheckpoint, counts.reconciliation, errors);
         counts.written += outcome.written();
         return outcome.completed();
     }
 
-    /**
-     * 행 변환 실패를 테이블·컬럼·행 위치로만 밝힌다. 값·키·예외 원문은 담지 않는다.
-     * 행 위치는 이 테이블을 원천 정렬(orderBy/orderByKeys) 순서로 읽은 1부터의 순번이다.
-     */
     static String rowFailureMessage(TableMapping table, RuntimeException failure, long ordinal) {
-        return rowFailureMessage(table, failureOf(failure), ordinal, "");
+        return EtlRowTransformer.rowFailureMessage(table, failure, ordinal);
     }
 
-    private static String rowFailureMessage(TableMapping table, RowIsolationPolicy.Failure failure, long ordinal,
-                                            String note) {
-        String detail = failure.detail() != null ? "(" + failure.detail() + ")" : "";
-        return "행 변환 실패(" + label(table) + ", column=" + failure.column() + ", row=" + ordinal
-                + "): ROW_TRANSFORM_FAILED:" + failure.reason() + detail
-                + " — " + note + "이 chunk 는 기록하지 않고 적재를 멈췄습니다";
-    }
-
-    /** 실행기의 행 변환 실패를 격리 판정의 실패로 옮긴다. 분류되지 않은 실패는 어느 컬럼의 것인지 모르는 ROW_FAILED 다. */
-    private static RowIsolationPolicy.Failure failureOf(RuntimeException failure) {
-        if (failure instanceof RowTransformFailure classified) {
-            return new RowIsolationPolicy.Failure(classified.column, classified.reason.name(), classified.detail);
-        }
-        return new RowIsolationPolicy.Failure("-", RowFailureReason.ROW_FAILED.name(), null);
-    }
-
-    /**
-     * [ADR-0029 L3b] 실패한 행 하나를 격리하거나 멈출 이유를 돌려준다(격리하면 null). 이미 커밋된 checkpoint 가 있는 행은
-     * 격리하지 않는다 — 대상에 남은 행을 적재하지 않은 것으로 셀 수 없다. 격리하면 원장 행마다 세고, 상한을 넘으면 멈춘다.
-     * 격리 행이 시퀀스 컬럼에 썼을 정수 키도 모은다(시퀀스 재설정 목표). 그 키를 모르면(격리한 컬럼 자신이 시퀀스 컬럼이다)
-     * 재설정이 그 번호를 넘지 못하므로 멈춘다. 문구는 표·컬럼·행 순번·코드와 원장 행 ID 뿐이다.
-     *
-     * <p>[ADR-0029 L3e] 격리한 행은 정렬 키 원값·순번·위반 코드를 반출한다(COMMIT). 반출하지 못하면 멈춘다 — 격리한 행을
-     * 다시 찾을 키 없이 적재를 마치지 않는다.
-     */
-    private String isolateRow(Map<String, Object> row, Map<String, Object> out, TableMapping t, WritePlan plan,
-                              MigrationStateStore state, IsolationTally tally, TableArchive archive,
-                              MappingTally reconciliation, List<RuntimeException> raised, long ordinal) {
-        List<RowIsolationPolicy.Failure> failures = new ArrayList<>(raised.size() + 1);
-        raised.forEach(failure -> failures.add(failureOf(failure)));
-        RowIsolationPolicy.Failure identity = missingIdentity(out, t, failures);
-        if (identity != null) {
-            failures.add(identity);
-        }
-        boolean durable = state != null && state.find(t.source(), t.effectiveId(), sourceKey(row, t)) != null;
-        RowIsolationPolicy.Decision decision = plan.isolation().decide(failures, durable);
-        if (decision instanceof RowIsolationPolicy.Stopped stopped) {
-            return rowFailureMessage(t, stopped.failure(), ordinal, "격리하지 않음(" + stopped.cause().name() + "), ");
-        }
-        Map<String, BigInteger> keys = new HashMap<>();
-        for (String column : plan.sequenceColumns()) {
-            String key = keyIgnoreCase(out, column);
-            if (key == null) {
-                // 실패한 컬럼의 값은 out 에 없다. 격리 행이 시퀀스 컬럼에 쓸 키를 모르면 재설정 목표가 대상 최댓값에서
-                //   멈춰, 데이터를 고쳐 다시 적재할 번호를 온라인 앱이 먼저 내줄 수 있다.
-                return "행 변환 실패(" + label(t) + ", column=" + column + ", row=" + ordinal
-                        + "): ISOLATION_KEY_UNKNOWN — 격리 행이 시퀀스 컬럼에 쓸 키를 몰라 재설정 목표를 정할 수 없어"
-                        + " 이 chunk 는 기록하지 않고 적재를 멈췄습니다";
-            }
-            try {
-                BigInteger value = IsolationTally.integerKey(out.get(key));
-                if (value != null) {
-                    keys.put(column, value);
-                }
-            } catch (IllegalArgumentException fractional) {
-                return "행 변환 실패(" + label(t) + ", column=" + column + ", row=" + ordinal
-                        + "): ISOLATION_KEY_NOT_INTEGER — 격리 행의 키로 시퀀스 재설정 목표를 정할 수 없어"
-                        + " 이 chunk 는 기록하지 않고 적재를 멈췄습니다";
-            }
-        }
-        List<RowIsolationPolicy.Match> matches = ((RowIsolationPolicy.Isolated) decision).matches();
-        try {
-            tally.add(ordinal, matches, keys);
-        } catch (IsolationTally.CapExceeded exceeded) {
-            return exceeded.getMessage() + " — ISOLATION_CAP_EXCEEDED, 이 chunk 는 기록하지 않고 적재를 멈췄습니다";
-        }
-        try {
-            archive.isolated(row, ordinal, matches);
-        } catch (ArchiveWriteException failure) {
-            return "격리 키를 반출하지 못했습니다(" + label(t) + ", row=" + ordinal + "): " + failure.reason()
-                    + " — 이 chunk 는 기록하지 않고 적재를 멈췄습니다";
-        }
-        // [ADR-0029 L4 D2] 실제로 격리한 행만 원천 집계에서 뺄 기여(NULL 아닌 수·합)와 대상 PK 를 남긴다.
-        reconciliation.isolated(row, out);
-        return null;
-    }
-
-    /**
-     * [ADR-0029 L3b] 실패가 있는 행은 checkpoint identity 를 만들지 않으므로 대상 identity 가 비었는지 여기서 본다 — 그
-     * 행에 실패가 없었다면 커밋 경로({@link #identityCheckpoint})가 {@code IDENTITY_FAILED} 로 멈췄을 것이다(idStrategy 의
-     * 소스 키나 targetKey 의 값이 NULL·공백). 승인된 컬럼 위반 뒤에 그 실패가 숨지 않게 같은 실패를 돌려준다. typed identity 는
-     * applyTypedIdentity 가 이미 평가했고, identity 컬럼 자신이 실패해 값을 모르면 그 실패가 판정한다. 없으면 null.
-     */
     static RowIsolationPolicy.Failure missingIdentity(Map<String, Object> out, TableMapping table,
                                                       List<RowIsolationPolicy.Failure> failures) {
-        if (table.identity() != null) {
-            return null;
-        }
-        String column = targetIdentityColumn(table);
-        if (column == null) {
-            return new RowIsolationPolicy.Failure("<identity>", RowFailureReason.IDENTITY_FAILED.name(), null);
-        }
-        for (RowIsolationPolicy.Failure failure : failures) {
-            if (column.equalsIgnoreCase(failure.column())) {
-                return null;
-            }
-        }
-        Object value = out.get(column);
-        if (value == null || value.toString().isBlank()) {
-            return new RowIsolationPolicy.Failure(column, RowFailureReason.IDENTITY_FAILED.name(), null);
-        }
-        return null;
+        return EtlRowTransformer.missingIdentity(out, table, failures);
     }
 
     /** 행 변환이 어느 단계에서 실패했는지. 값은 담지 않는다. */
@@ -1538,789 +1107,34 @@ public class EtlExecutor {
         String columnName() {
             return column;
         }
+
+        RowFailureReason reason() {
+            return reason;
+        }
+
+        String detail() {
+            return detail;
+        }
     }
 
-    /**
-     * 쓰기 단계 실패를 대상 테이블과 행 위치, SQLSTATE 로만 밝힌다. 예외 원문에는 값이 들어갈 수 있어 싣지 않는다.
-     * {@code ordinal} 이 0 이하이면 특정 행이 아니라 chunk 의 keymap·checkpoint 기록 실패다.
-     */
     static String writeFailureMessage(TableMapping table, long ordinal, String code, Throwable failure) {
-        String row = ordinal > 0 ? Long.toString(ordinal) : "-";
-        return "행 쓰기 실패(" + label(table) + ", target=" + table.target() + ", row=" + row + "): " + code
-                + "(SQLSTATE=" + sqlState(failure) + ") — 이 chunk 는 기록하지 않고 적재를 멈췄습니다";
+        return EtlChunkWriter.writeFailureMessage(table, ordinal, code, failure);
     }
 
-    /** SQLSTATE 는 5자리 영숫자 코드만 싣는다. 값이 들어갈 수 있는 다른 문자열은 버린다. */
     static String sqlState(Throwable failure) {
-        for (Throwable current = failure; current != null; current = current.getCause()) {
-            if (current instanceof SQLException sql && sql.getSQLState() != null
-                    && sql.getSQLState().matches("[0-9A-Z]{5}")) {
-                return sql.getSQLState();
-            }
-        }
-        return "-";
+        return EtlChunkWriter.sqlState(failure);
     }
 
-    private record PreparedRow(Map<String, Object> source, Object[] arguments,
-                               CheckpointEntry checkpoint, long ordinal) {}
-
-    /** chunk 쓰기 결과. {@code completed} 가 false 면 이 chunk 는 커밋하지 않았고 run 을 멈춘다. */
-    private record WriteOutcome(long written, boolean completed) {}
-
-    /**
-     * generated identity는 JDBC batch가 반환값을 증명하지 못하므로 행별 INSERT ... RETURNING 경로만 사용한다.
-     *
-     * <p>chunk 의 모든 행을 먼저 변환한 뒤에 쓴다. 한 행이라도 변환에 실패하면 이 chunk 의
-     * 어느 행도 쓰지 않고 멈춘다.
-     *
-     * <p>쓰기도 chunk 를 한 transaction 으로 커밋한다. 한 행이라도 INSERT RETURNING·keymap·
-     * checkpoint 기록에 실패하면 chunk 전체를 롤백하고 멈춘다.
-     *
-     * @return 계속 진행하면 true, 행 변환·쓰기 실패로 멈추면 false
-     */
-    private boolean processGeneratedRows(
-            List<Map<String, Object>> rows,
-            EtlSourceQuerySupport.ChunkLookups lookups,
-            MappingSpec spec,
-            TableMapping table,
-            WritePlan writePlan,
-            KeyMapRegistry registry,
-            MigrationStateStore state,
-            Connection connection,
-            TableCounts counts,
-            List<String> errors,
-            long firstOrdinal
-    ) {
-        if (connection == null) {
-            boolean completed = true;
-            for (int index = 0; index < rows.size(); index++) {
-                Checkpoint checkpoint = registry.checkpoint();
-                try {
-                    lookups.check(rows.get(index), counts.lookupMisses);
-                    transformRow(rows.get(index), spec, table, registry, writePlan, counts.nullified, null,
-                            counts.reconciliation);
-                    counts.transformed++;
-                } catch (RuntimeException failure) {
-                    errors.add(rowFailureMessage(table, failure, firstOrdinal + index));
-                    completed = false;
-                    break;
-                } finally {
-                    registry.rollback(checkpoint);
-                }
-            }
-            errors.add(label(table)
-                    + ": TARGET_GENERATED dry-run은 DB 생성 identity를 materialize할 수 없습니다");
-            return completed;
-        }
-
-        Checkpoint chunkCheckpoint = registry.checkpoint();
-        List<GeneratedRow> prepared = new ArrayList<>(rows.size());
-        for (int index = 0; index < rows.size(); index++) {
-            Map<String, Object> row = rows.get(index);
-            Checkpoint rowCheckpoint = registry.checkpoint();
-            try {
-                lookups.check(row, counts.lookupMisses);
-                Map<String, Object> transformed = transformRow(
-                        row, spec, table, registry, writePlan, counts.nullified, null, counts.reconciliation);
-                TypedKeyTuple sourceIdentity = tupleFromValues(row, table.identity().sourceComponents());
-                counts.transformed++;
-                String encodedSource = TypedKeyEncoding.encode(
-                        sourceIdentity, 256, "tb_migration_checkpoint.source_key");
-                CheckpointEntry durable = state.find(table.source(), table.effectiveId(), encodedSource);
-                if (durable != null) {
-                    if (!TypedKeyEncoding.isTyped(durable.targetKey())) {
-                        throw new IllegalStateException(table.source()
-                                + ": typed identity checkpoint target_key가 legacy 형식입니다");
-                    }
-                    TypedKeyTuple durableTarget = TypedKeyEncoding.decode(durable.targetKey());
-                    TypedKeyTuple mappedTarget = registry.translate(table.source(), sourceIdentity);
-                    if (mappedTarget == null) {
-                        registry.rollback(chunkCheckpoint);
-                        errors.add("resume checkpoint/keymap missing for durable generated identity("
-                                + label(table) + ", sourceDigest=" + KeyDiagnostics.digest(encodedSource) + ")");
-                        return false;
-                    }
-                    if (!mappedTarget.equals(durableTarget)) {
-                        registry.rollback(chunkCheckpoint);
-                        errors.add("resume checkpoint/keymap mismatch for durable generated identity("
-                                + label(table) + ", sourceDigest=" + KeyDiagnostics.digest(encodedSource) + ")");
-                        return false;
-                    }
-                    applyTargetIdentity(transformed, table.identity().targetComponents(), durableTarget);
-                    CheckpointEntry expected = checkpoint(row, transformed, table, writePlan);
-                    if (!durable.rowChecksum().equals(expected.rowChecksum())
-                            || !durable.targetKey().equals(expected.targetKey())
-                            || !durable.targetTable().equalsIgnoreCase(expected.targetTable())) {
-                        registry.rollback(chunkCheckpoint);
-                        errors.add("resume checkpoint/source checksum 불일치(" + label(table)
-                                + ", sourceDigest=" + KeyDiagnostics.digest(encodedSource) + ")");
-                        return false;
-                    }
-                    counts.reconciliation.accepted(firstOrdinal + index, row, durable.targetKey());
-                    counts.reconciliation.resumed();
-                    registry.rollback(rowCheckpoint);
-                    continue;
-                }
-                prepared.add(new GeneratedRow(row, transformed, sourceIdentity, firstOrdinal + index));
-            } catch (MigrationScratchIndex.ScratchIndexException failure) {
-                registry.rollback(chunkCheckpoint);
-                throw failure;
-            } catch (RuntimeException failure) {
-                registry.rollback(chunkCheckpoint);
-                errors.add(rowFailureMessage(table, failure, firstOrdinal + index));
-                return false;
-            }
-        }
-
-        if (prepared.isEmpty()) {
-            registry.rollback(chunkCheckpoint);
-            return true;
-        }
-        List<CheckpointEntry> durableCheckpoints = new ArrayList<>(prepared.size());
-        long ordinal = 0L;
-        try {
-            for (GeneratedRow candidate : prepared) {
-                ordinal = candidate.ordinal();
-                Map<String, Object> transformed = candidate.transformed();
-                TypedKeyTuple generated = executeReturning(
-                        connection,
-                        writePlan.insertSql(),
-                        toArguments(transformed, writePlan.insertColumns()),
-                        table.identity().targetComponents());
-                applyTargetIdentity(transformed, table.identity().targetComponents(), generated);
-                registry.register(table.source(), candidate.sourceIdentity(), generated);
-                durableCheckpoints.add(checkpoint(candidate.source(), transformed, table, writePlan));
-            }
-            ordinal = 0L;
-            registry.writePending(connection, chunkCheckpoint);
-            state.write(connection, durableCheckpoints);
-        } catch (SQLException | RuntimeException failure) {
-            rollbackAndDiscard(connection, registry, chunkCheckpoint, table.target());
-            errors.add(writeFailureMessage(table, ordinal,
-                    "TARGET_GENERATED_WRITE_FAILED:INSERT_RETURNING/keymap/checkpoint", failure));
-            return false;
-        }
-        commitAndAccept(connection, registry, chunkCheckpoint, state, durableCheckpoints, table.target());
-        for (int i = 0; i < prepared.size(); i++) {
-            counts.reconciliation.accepted(prepared.get(i).ordinal(), prepared.get(i).source(),
-                    durableCheckpoints.get(i).targetKey());
-        }
-        counts.written += prepared.size();
-        return true;
-    }
-
-    private record GeneratedRow(Map<String, Object> source, Map<String, Object> transformed,
-                                TypedKeyTuple sourceIdentity, long ordinal) {}
-
-    private TypedKeyTuple executeReturning(
-            Connection connection,
-            String sql,
-            Object[] arguments,
-            List<IdentityComponentSpec> returnedComponents
-    ) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            bind(statement, arguments);
-            try (ResultSet result = statement.executeQuery()) {
-                if (!result.next()) {
-                    throw new SQLException("INSERT ... RETURNING이 identity 행을 반환하지 않았습니다");
-                }
-                List<TypedValue> values = new ArrayList<>(returnedComponents.size());
-                for (int i = 0; i < returnedComponents.size(); i++) {
-                    values.add(identityCodec.encode(
-                            returnedComponents.get(i).type(), result.getObject(i + 1)));
-                }
-                if (result.next()) {
-                    throw new SQLException("INSERT ... RETURNING이 둘 이상의 identity 행을 반환했습니다");
-                }
-                return TypedKeyTuple.of(values.toArray(TypedValue[]::new));
-            }
-        }
-    }
-
-    /** checkpoint identity 를 만들지 못하면(대리키·target identity 없음) identity 단계의 행 변환 실패다. */
-    private CheckpointEntry identityCheckpoint(Map<String, Object> source, Map<String, Object> transformed,
-                                               TableMapping table, WritePlan writePlan) {
-        try {
-            return checkpoint(source, transformed, table, writePlan);
-        } catch (RuntimeException failure) {
-            String column = targetIdentityColumn(table);
-            throw new RowTransformFailure(column == null ? "<identity>" : column, RowFailureReason.IDENTITY_FAILED);
-        }
-    }
-
-    /**
-     * 체크섬은 쓴 값에서 만들되 무작위 nonce 암호 컬럼은 평문 지문으로 바꾼다 — 같은 행을 다시 적재해도 같은 체크섬이어야
-     * 재개·재실행이 커밋된 행을 알아본다(2026-11-21, {@code ProtectedRowChecksum}). 검증기도 같은 규칙으로 대상 행을 센다.
-     */
-    private CheckpointEntry checkpoint(Map<String, Object> source, Map<String, Object> transformed,
-                                       TableMapping table, WritePlan writePlan) {
-        List<String> targetColumns = writePlan.targetColumns();
-        Map<String, ?> checksumRow = writePlan.protector().checksumView(table.target(), transformed);
-        if (table.identity() != null) {
-            return CheckpointEntry.typed(
-                    table.source(),
-                    tupleFromValues(source, table.identity().sourceComponents()),
-                    table.target(),
-                    tupleFromValues(transformed, table.identity().targetComponents()),
-                    RowChecksum.calculate(targetColumns, checksumRow),
-                    table.effectiveId());
-        }
-        String sourceKey = sourceKey(source, table);
-        Object targetValue = transformed.get(targetIdentityColumn(table));
-        if (targetValue == null || targetValue.toString().isBlank()) {
-            throw new IllegalStateException(table.source() + ": target identity가 null/blank입니다");
-        }
-        return new CheckpointEntry(table.source(), sourceKey, table.target(), targetValue.toString(),
-                RowChecksum.calculate(targetColumns, checksumRow), table.effectiveId());
-    }
-
-    private String sourceKey(Map<String, Object> source, TableMapping table) {
-        if (table.identity() != null) {
-            return TypedKeyEncoding.encode(
-                    tupleFromValues(source, table.identity().sourceComponents()),
-                    256,
-                    "tb_migration_checkpoint.source_key");
-        }
-        List<Object> values = EtlSourceQuerySupport.orderValues(source, table);
-        if (values.size() == 1) {
-            return values.get(0).toString(); // 기존 단일키 checkpoint identity 호환
-        }
-        StringBuilder encoded = new StringBuilder();
-        for (Object value : values) {
-            String text = value.toString();
-            encoded.append(text.length()).append(':').append(text).append('|');
-        }
-        if (encoded.length() > 256) {
-            throw new IllegalStateException("복합 order identity가 checkpoint varchar(256)을 초과합니다");
-        }
-        return encoded.toString();
-    }
-
-    private static Object[] toArguments(Map<String, Object> transformed, List<String> targetColumns) {
-        Object[] arguments = new Object[targetColumns.size()];
-        for (int i = 0; i < targetColumns.size(); i++) {
-            arguments[i] = transformed.get(targetColumns.get(i));
-        }
-        return arguments;
-    }
-
-    /**
-     * 행 하나를 대상 컬럼 값으로 바꾼다. {@code tally} 가 있으면 nullify 정제를 세고 상한을 확인한다 — 쓰기 재시도의
-     * 재변환은 같은 행을 두 번 세지 않도록 null 을 넘긴다(정제 자체는 똑같이 한다).
-     *
-     * <p>[ADR-0029 L3b] {@code collector} 가 있으면 수집 모드다 — 실패를 던지지 않고 모으며 남은 컬럼·idStrategy 채번·
-     * 복합 FK·typed identity 까지 평가한다. 실패를 모은 행은 nullify 를 세지 않는다(적재하지 않으므로). 채번은 호출자가
-     * 되돌린다. {@code collector} 가 null 이면 종전처럼 첫 실패를 던진다.
-     */
-    private Map<String, Object> transformRow(Map<String, Object> src, MappingSpec spec, TableMapping t,
-                                             KeyMapRegistry reg, WritePlan plan, NullifyTally tally,
-                                             List<RuntimeException> collector, MappingTally reconciliation) {
-        Map<String, Object> out = new LinkedHashMap<>();
-        List<Nullified> nullified = new ArrayList<>(0);
-        List<CodeHit> codes = new ArrayList<>(0);
-        for (ColumnMapping col : t.columns()) {
-            try {
-                Object value;
-                if (col.constant() != null) {
-                    value = col.constant();
-                } else if (col.source() != null) {
-                    value = columnValue(src.get(col.source().toLowerCase(Locale.ROOT)), spec, col, reg, nullified,
-                            codes);
-                    // 보호 컬럼은 변환의 마지막에 온라인 앱과 같은 암호문으로 바꾼다. 평문 형태면 이 chunk 를 쓰지 않는다.
-                    value = protectColumn(plan.protector(), t, col, value);
-                } else {
-                    value = null;
-                }
-                // [ADR-0029 L3b] 격리·완화 컬럼은 변환을 마친 값(보호 컬럼 암호화 뒤)이 대상 한계에 드는지 쓰기 전에 본다.
-                //   쓰기 단계 오류(SQLSTATE)는 격리하지 않으므로 격리할 수 있는 위반은 여기서 코드로 알린다.
-                guardValue(plan.guards(), col, value);
-                out.put(col.target(), value);
-            } catch (RuntimeException failure) {
-                collectOrThrow(collector, failure);
-            }
-        }
-        IdStrategy id = t.idStrategy();
-        if (id != null && id.column() != null) {
-            try {
-                Object legacy = id.sourceKey() == null ? null : src.get(id.sourceKey().toLowerCase(Locale.ROOT));
-                String newKey = reg.mintOrGet(t.source(), legacy == null ? null : legacy.toString(), id.generator());
-                out.put(id.column(), newKey);
-            } catch (RuntimeException failure) {
-                collectOrThrow(collector, failure);
-            }
-        }
-        try {
-            applyCompositeForeignKeys(src, out, t, reg);
-        } catch (RuntimeException failure) {
-            collectOrThrow(collector, new RowTransformFailure("<foreignKeys>", RowFailureReason.FK_REF_FAILED));
-        }
-        try {
-            applyTypedIdentity(src, out, t, reg);
-        } catch (RuntimeException failure) {
-            collectOrThrow(collector, new RowTransformFailure("<identity>", RowFailureReason.IDENTITY_FAILED));
-        }
-        if (collector != null && !collector.isEmpty()) {
-            return out;
-        }
-        if (tally != null) {
-            tally.add(nullified);
-        }
-        // [ADR-0029 L4 D2·D7] codemap 결과는 nullify 와 같은 자리·같은 규칙으로 센다 — 실패 없이 변환한 행만, 재시도는 빼고.
-        if (reconciliation != null) {
-            reconciliation.codes(codes);
-        }
-        return out;
-    }
-
-    private static void collectOrThrow(List<RuntimeException> collector, RuntimeException failure) {
-        if (collector == null) {
-            throw failure;
-        }
-        collector.add(failure);
-    }
-
-    /**
-     * [ADR-0029 L3b] 값 한계 가드를 받는 컬럼이면 값이 대상 길이·정밀도·NOT NULL 안인지 본다. 넘으면
-     * {@code DOMAIN_VIOLATION(<코드>)} 로 알리고 값은 싣지 않는다. 가드가 없는 컬럼은 종전처럼 정적 판정과 쓰기 단계가 맡는다.
-     */
-    private static void guardValue(Map<String, TargetValueGuard.Limit> guards, ColumnMapping col, Object value) {
-        TargetValueGuard.Limit limit = guards.get(col.target());
-        if (limit == null) {
-            return;
-        }
-        TargetValueGuard.Violation violation = TargetValueGuard.check(value, limit);
-        if (violation != null) {
-            throw new RowTransformFailure(col.target(), RowFailureReason.DOMAIN_VIOLATION, violation.name());
-        }
-    }
-
-    /**
-     * 보호 컬럼이면 온라인 앱과 같은 암호문으로 바꾼다. 쓰지 않기로 한 판정은 고정 사유만 남기고,
-     * 그 밖의 실패(원문에 값이 들어갈 수 있다)는 사유 없이 PROTECTED_COLUMN 으로만 알린다.
-     */
-    private static Object protectColumn(ColumnProtector protector, TableMapping table, ColumnMapping col, Object value) {
-        try {
-            return protector.protect(table.target(), col.target(), value);
-        } catch (ColumnProtector.ProtectedColumnException refused) {
-            throw new RowTransformFailure(col.target(), RowFailureReason.PROTECTED_COLUMN, refused.reason());
-        } catch (RuntimeException failure) {
-            throw new RowTransformFailure(col.target(), RowFailureReason.PROTECTED_COLUMN);
-        }
-    }
-
-    /**
-     * 한 컬럼의 값을 {@code transform → codemap → type → fkRef} 순서로 만든다.
-     * 실패하면 어느 단계였는지만 남기고 원인 예외(원문에 값이 들어갈 수 있다)는 버린다.
-     *
-     * <p>[ADR-0029 L3a-1] 표준 도메인 변환기의 거부는 위반 코드로 남긴다. 비문자 {@code type} 에 공백 문자가 오면 변환
-     * 전에 {@code BLANK} 위반이다(제어 문자뿐이면 {@code FORMAT}) — 종전에는 {@link TypeConverter} 가 조용히 NULL 로
-     * 바꿨다. 두 경우 모두 mapping 이 {@code nullify} 로 그 위반을 밝혔을 때만 NULL 로 바꾸고 {@code nullified} 에 남긴다.
-     * 내장 {@code date}·{@code timestamp} 가 표기를 읽지 못하면 {@code TRANSFORM_FAILED(FORMAT)} 이다.
-     */
-    private Object columnValue(Object sourceValue, MappingSpec spec, ColumnMapping col, KeyMapRegistry reg,
-                               List<Nullified> nullified, List<CodeHit> codes) {
-        Object value;
-        try {
-            value = transformers.apply(col.transform(), sourceValue);
-        } catch (DomainValueRejected rejected) {
-            if (!transformers.isDomain(col.transform())) {
-                // 사용자 변환기가 던진 위반 코드는 인정하지 않는다 — nullify·격리 어휘를 위조하지 못하게 한다.
-                throw new RowTransformFailure(col.target(), RowFailureReason.TRANSFORM_FAILED);
-            }
-            value = nullifyOrReject(col, rejected.violation(), nullified);
-        } catch (RuntimeException failure) {
-            throw new RowTransformFailure(col.target(), RowFailureReason.TRANSFORM_FAILED,
-                    builtinParseFailure(col.transform(), sourceValue));
-        }
-        if (!isBlank(col.codemap())) {
-            CodeMap codemap = spec.codemaps().get(col.codemap());
-            if (codemap == null) {
-                throw new RowTransformFailure(col.target(), RowFailureReason.CODEMAP_UNDEFINED);
-            }
-            try {
-                CodeTranslator.Translation translation = CodeTranslator.translate(codemap, value);
-                value = translation.value();
-                codes.add(new CodeHit(col.target(), col.codemap(), translation));
-            } catch (CodeTranslator.UnmappedCodeException unmapped) {
-                throw new RowTransformFailure(col.target(), RowFailureReason.CODEMAP_UNMAPPED);
-            } catch (RuntimeException invalid) {
-                throw new RowTransformFailure(col.target(), RowFailureReason.CODEMAP_INPUT_INVALID);
-            }
-        }
-        DomainViolation typeViolation = TypeConverter.isNonTextType(col.type()) ? emptyText(value) : null;
-        if (typeViolation != null) {
-            value = nullifyOrReject(col, typeViolation, nullified);
-        }
-        try {
-            value = TypeConverter.convert(col.type(), value);
-        } catch (RuntimeException failure) {
-            throw new RowTransformFailure(col.target(), RowFailureReason.TYPE_CONVERSION_FAILED);
-        }
-        try {
-            return applyFkRef(col, value, reg);
-        } catch (RuntimeException failure) {
-            throw new RowTransformFailure(col.target(), RowFailureReason.FK_REF_ORPHAN);
-        }
-    }
-
-    /** 선언한 nullify 가 있으면 NULL 로 바꾸고 기록한다. 없으면 위반 코드만 밝혀 멈춘다. */
-    private static Object nullifyOrReject(ColumnMapping col, DomainViolation violation, List<Nullified> nullified) {
-        for (Nullify rule : col.nullify()) {
-            if (rule.violation() == violation) {
-                nullified.add(new Nullified(col.target(), violation, rule.maxRows()));
-                return null;
-            }
-        }
-        throw new RowTransformFailure(col.target(), RowFailureReason.DOMAIN_VIOLATION, violation.name());
-    }
-
-    /**
-     * type 경로에서 {@link TypeConverter} 가 조용히 NULL 로 바꿀 문자(trim 결과가 빈 문자열)의 위반. 프로파일러가 공백으로
-     * 세는 문자(isBlank)만 {@code BLANK} 다. NUL 채움처럼 제어 문자만 있는 값은 프로파일러·추정기·도메인 변환기가 모두
-     * 형식 위반으로 보므로 {@code FORMAT} 이고, nullify 로 NULL 이 되지 않는다. 문자가 아닌 값과 나머지는 null 이다.
-     */
     static DomainViolation emptyText(Object value) {
-        if (!(value instanceof CharSequence) && !(value instanceof Character)) {
-            return null;
-        }
-        String text = value.toString();
-        if (text.isBlank()) {
-            return DomainViolation.BLANK;
-        }
-        return text.trim().isEmpty() ? DomainViolation.FORMAT : null;
-    }
-
-    /**
-     * 내장 {@code date}·{@code timestamp} 가 문자·숫자 값의 표기를 읽지 못한 실패의 사유({@code FORMAT}). 격리 어휘가 이
-     * 사유로 형식 위반을 가린다(설계서 격리 어휘 대응표). 사용자 변환기·그 밖의 값 종류의 실패는 사유 없이 남겨 격리할 수
-     * 없게 한다. 값은 싣지 않는다.
-     */
-    private String builtinParseFailure(String transform, Object sourceValue) {
-        boolean parser = "date".equals(transform) || "timestamp".equals(transform);
-        boolean text = sourceValue instanceof CharSequence || sourceValue instanceof Character
-                || sourceValue instanceof Number;
-        return parser && text && transformers.isBuiltin(transform) ? DomainViolation.FORMAT.name() : null;
-    }
-
-    private void applyTypedIdentity(
-            Map<String, Object> source,
-            Map<String, Object> target,
-            TableMapping table,
-            KeyMapRegistry registry
-    ) {
-        IdentityStrategy identity = table.identity();
-        if (identity == null || identity.policy() == TargetIdentityPolicy.TARGET_GENERATED) {
-            return;
-        }
-        TypedKeyTuple sourceTuple = tupleFromValues(source, identity.sourceComponents());
-        if (identity.policy() == TargetIdentityPolicy.PRESERVE) {
-            for (int i = 0; i < identity.sourceComponents().size(); i++) {
-                TypedValue sourceValue = identityCodec.encode(
-                        identity.sourceComponents().get(i).type(),
-                        valueIgnoreCase(source, identity.sourceComponents().get(i).column()));
-                putOrValidateTarget(
-                        target,
-                        identity.targetComponents().get(i),
-                        sourceValue.jdbcValue());
-            }
-        }
-        TypedKeyTuple targetTuple = tupleFromValues(target, identity.targetComponents());
-        registry.register(table.source(), sourceTuple, targetTuple);
-    }
-
-    private void applyCompositeForeignKeys(
-            Map<String, Object> source,
-            Map<String, Object> target,
-            TableMapping table,
-            KeyMapRegistry registry
-    ) {
-        for (CompositeForeignKey foreignKey : table.foreignKeys()) {
-            List<Object> sourceValues = foreignKey.sourceComponents().stream()
-                    .map(component -> valueIgnoreCase(source, component.column()))
-                    .toList();
-            if (sourceValues.isEmpty()) {
-                throw new IllegalStateException("복합 FK source identity component가 비어 있습니다: "
-                        + foreignKey.parentSource());
-            }
-            long nullComponents = sourceValues.stream().filter(value -> value == null).count();
-            if (nullComponents == sourceValues.size()) {
-                for (IdentityComponentSpec targetComponent : foreignKey.targetComponents()) {
-                    putOrValidateTarget(target, targetComponent, null);
-                }
-                continue;
-            }
-            if (nullComponents > 0) {
-                throw new IllegalStateException("복합 FK partial-null은 허용되지 않습니다: "
-                        + foreignKey.parentSource());
-            }
-            TypedKeyTuple sourceTuple = tupleFromValues(source, foreignKey.sourceComponents());
-            TypedKeyTuple translated = registry.translate(foreignKey.parentSource(), sourceTuple);
-            if (translated == null) {
-                throw new IllegalStateException("복합 FK 고아: 부모 '" + foreignKey.parentSource()
-                        + "' typed keymap에 source identity 없음");
-            }
-            if (translated.values().size() != foreignKey.targetComponents().size()) {
-                throw new IllegalStateException("복합 FK target identity arity 불일치: "
-                        + foreignKey.parentSource());
-            }
-            for (int i = 0; i < foreignKey.targetComponents().size(); i++) {
-                IdentityComponentSpec targetComponent = foreignKey.targetComponents().get(i);
-                TypedValue translatedValue = translated.values().get(i);
-                TypedValue declared = identityCodec.encode(targetComponent.type(), translatedValue.jdbcValue());
-                if (!declared.equals(translatedValue)) {
-                    throw new IllegalStateException("복합 FK target identity 타입 불일치: "
-                            + targetComponent.column());
-                }
-                putOrValidateTarget(target, targetComponent, translatedValue.jdbcValue());
-            }
-        }
-    }
-
-    private TypedKeyTuple tupleFromValues(
-            Map<String, Object> row,
-            List<IdentityComponentSpec> components
-    ) {
-        List<TypedValue> values = new ArrayList<>(components.size());
-        for (IdentityComponentSpec component : components) {
-            values.add(identityCodec.encode(
-                    component.type(), valueIgnoreCase(row, component.column())));
-        }
-        return TypedKeyTuple.of(values.toArray(TypedValue[]::new));
-    }
-
-    private void applyTargetIdentity(
-            Map<String, Object> target,
-            List<IdentityComponentSpec> components,
-            TypedKeyTuple identity
-    ) {
-        if (components.size() != identity.values().size()) {
-            throw new IllegalStateException("returned target identity arity 불일치");
-        }
-        for (int i = 0; i < components.size(); i++) {
-            TypedValue value = identity.values().get(i);
-            TypedValue declared = identityCodec.encode(components.get(i).type(), value.jdbcValue());
-            if (!declared.equals(value)) {
-                throw new IllegalStateException("returned target identity 타입 불일치: "
-                        + components.get(i).column());
-            }
-            putOrValidateTarget(target, components.get(i), value.jdbcValue());
-        }
-    }
-
-    private void putOrValidateTarget(
-            Map<String, Object> target,
-            IdentityComponentSpec component,
-            Object value
-    ) {
-        String existingKey = keyIgnoreCase(target, component.column());
-        if (existingKey != null) {
-            TypedValue existing = identityCodec.encode(component.type(), target.get(existingKey));
-            TypedValue candidate = identityCodec.encode(component.type(), value);
-            if (!existing.equals(candidate)) {
-                throw new IllegalStateException("target identity mapped/returned 값 불일치: "
-                        + component.column());
-            }
-        }
-        target.put(component.column(), value);
-    }
-
-    private static Object valueIgnoreCase(Map<String, Object> values, String column) {
-        String key = keyIgnoreCase(values, column);
-        return key == null ? null : values.get(key);
-    }
-
-    private static String keyIgnoreCase(Map<String, Object> values, String column) {
-        for (String key : values.keySet()) {
-            if (key.equalsIgnoreCase(column)) {
-                return key;
-            }
-        }
-        return null;
-    }
-
-    /** 자식 FK 값을 부모 키맵으로 신규 키에 번역. 미매핑(고아)은 행 변환 실패다(값은 메시지에 싣지 않는다). null 은 통과. */
-    private Object applyFkRef(ColumnMapping col, Object value, KeyMapRegistry reg) {
-        if (col.fkRef() == null || col.fkRef().isBlank() || value == null) {
-            return value;
-        }
-        String translated = reg.translate(col.fkRef(), value.toString());
-        if (translated == null) {
-            throw new IllegalStateException("FK 고아: 부모 '" + col.fkRef() + "' 키맵에 대응 없음");
-        }
-        return translated;
-    }
-
-    private WriteOutcome writeChunkAtomically(Connection connection, String sql, List<PreparedRow> rows,
-                                              MappingSpec spec, TableMapping table, WritePlan writePlan,
-                                              KeyMapRegistry registry, MigrationStateStore state,
-                                              Checkpoint checkpoint, MappingTally reconciliation,
-                                              List<String> errors) {
-        List<Object[]> batch = rows.stream().map(PreparedRow::arguments).toList();
-        List<CheckpointEntry> checkpoints = rows.stream().map(PreparedRow::checkpoint).toList();
-        long written;
-        try {
-            written = executeBatch(connection, sql, batch);
-            registry.writePending(connection, checkpoint);
-            state.write(connection, checkpoints);
-        } catch (SQLException e) {
-            rollbackAndDiscard(connection, registry, checkpoint, table.target());
-            return writeRowsAtomically(
-                    connection, sql, rows, spec, table, writePlan, registry, state, reconciliation, errors);
-        }
-        commitAndAccept(connection, registry, checkpoint, state, checkpoints, table.target());
-        recordAcceptedSamples(reconciliation, rows);
-        return new WriteOutcome(written, true);
-    }
-
-    /**
-     * batch 가 실패한 chunk 를 같은 transaction 안에서 행마다 다시 쓴다. 드라이버가 batch 결과를 증명하지 못한
-     * 경우처럼 행마다 쓰면 성공하는 chunk 는 그대로 한 번에 커밋한다. 한 행이라도 실패하면 chunk 전체를
-     * 롤백하고 처음 실패한 행만 밝힌 뒤 멈춘다 — 그 행을 빼고 나머지를 커밋하지 않는다.
-     */
-    private WriteOutcome writeRowsAtomically(Connection connection, String sql, List<PreparedRow> rows,
-                                             MappingSpec spec, TableMapping table, WritePlan writePlan,
-                                             KeyMapRegistry registry, MigrationStateStore state,
-                                             MappingTally reconciliation, List<String> errors) {
-        Checkpoint chunkCheckpoint = registry.checkpoint();
-        List<CheckpointEntry> checkpoints = new ArrayList<>(rows.size());
-        long written = 0L;
-        for (PreparedRow row : rows) {
-            Object[] arguments;
-            try {
-                // 재변환은 nullify·codemap 결과를 두 번 세지 않는다(L3a-1·L4 D2).
-                Map<String, Object> transformed = transformRow(
-                        row.source(), spec, table, registry, writePlan, null, null, null);
-                arguments = toArguments(transformed, writePlan.insertColumns());
-                checkpoints.add(checkpoint(row.source(), transformed, table, writePlan));
-            } catch (MigrationScratchIndex.ScratchIndexException failure) {
-                rollbackAndDiscard(connection, registry, chunkCheckpoint, table.target());
-                throw failure;
-            } catch (RuntimeException failure) {
-                rollbackAndDiscard(connection, registry, chunkCheckpoint, table.target());
-                errors.add(writeFailureMessage(table, row.ordinal(), "ROW_RETRY_TRANSFORM_FAILED", failure));
-                return new WriteOutcome(0L, false);
-            }
-            try {
-                written += executeSingle(connection, sql, arguments);
-            } catch (SQLException failure) {
-                rollbackAndDiscard(connection, registry, chunkCheckpoint, table.target());
-                errors.add(writeFailureMessage(table, row.ordinal(), "ATOMIC_WRITE_FAILED", failure));
-                return new WriteOutcome(0L, false);
-            }
-        }
-        try {
-            registry.writePending(connection, chunkCheckpoint);
-            state.write(connection, checkpoints);
-        } catch (SQLException failure) {
-            rollbackAndDiscard(connection, registry, chunkCheckpoint, table.target());
-            errors.add(writeFailureMessage(table, 0L, "ATOMIC_WRITE_FAILED:keymap/checkpoint", failure));
-            return new WriteOutcome(0L, false);
-        }
-        commitAndAccept(connection, registry, chunkCheckpoint, state, checkpoints, table.target());
-        // 재시도에서 새로 생성·해석된 커밋 대상 키로만 대사 표본을 남긴다(롤백된 chunk 나 폐기 키는 남지 않는다).
-        if (reconciliation != null) {
-            for (int i = 0; i < rows.size(); i++) {
-                reconciliation.accepted(rows.get(i).ordinal(), rows.get(i).source(), checkpoints.get(i).targetKey());
-            }
-        }
-        return new WriteOutcome(written, true);
-    }
-
-    private static void recordAcceptedSamples(MappingTally reconciliation, List<PreparedRow> rows) {
-        if (reconciliation == null) {
-            return;
-        }
-        for (PreparedRow row : rows) {
-            if (row.checkpoint() != null) {
-                reconciliation.accepted(row.ordinal(), row.source(), row.checkpoint().targetKey());
-            }
-        }
-    }
-
-    private static long executeBatch(Connection connection, String sql, List<Object[]> batch) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            return executeBatch(statement, batch);
-        }
+        return EtlRowTransformer.emptyText(value);
     }
 
     static long executeBatch(PreparedStatement statement, List<Object[]> batch) throws SQLException {
-        for (Object[] arguments : batch) {
-            bind(statement, arguments);
-            statement.addBatch();
-        }
-        int[] updateCounts = statement.executeBatch();
-        long written = exactInsertedRows(updateCounts, batch.size());
-        if (written < 0) {
-            throw new SQLException("data JDBC batch updateCounts가 정확한 1행 기록을 증명하지 못했습니다");
-        }
-        return written;
+        return EtlChunkWriter.executeBatch(statement, batch);
     }
 
-    private static int executeSingle(Connection connection, String sql, Object[] arguments) throws SQLException {
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-            bind(statement, arguments);
-            int updateCount = statement.executeUpdate();
-            if (updateCount != 1) {
-                throw new SQLException("INSERT 영향행 불일치: expected=1, actual=" + updateCount);
-            }
-            return updateCount;
-        }
-    }
-
-    /** 각 입력 행이 정확히 한 행을 기록했다는 것을 JDBC updateCounts로 증명한다. */
     static long exactInsertedRows(int[] updateCounts, int expectedStatements) {
-        if (updateCounts == null || updateCounts.length != expectedStatements) {
-            return -1L;
-        }
-        long written = 0L;
-        for (int count : updateCounts) {
-            if (count == Statement.SUCCESS_NO_INFO || count == Statement.EXECUTE_FAILED || count != 1) {
-                return -1L;
-            }
-            written = Math.addExact(written, count);
-        }
-        return written;
-    }
-
-    private static void rollbackAndDiscard(Connection connection, KeyMapRegistry registry,
-                                           Checkpoint checkpoint, String table) {
-        SQLException rollbackFailure = null;
-        try {
-            connection.rollback();
-        } catch (SQLException e) {
-            rollbackFailure = e;
-        }
-        registry.rollback(checkpoint);
-        if (rollbackFailure != null) {
-            throw new AtomicTransactionException(
-                    "target rollback 결과 불확정(" + table + ") — 재시도를 중단합니다", rollbackFailure);
-        }
-    }
-
-    private static void commitAndAccept(Connection connection, KeyMapRegistry registry,
-                                        Checkpoint checkpoint, MigrationStateStore state,
-                                        List<CheckpointEntry> checkpoints, String table) {
-        try {
-            connection.commit();
-        } catch (SQLException commitFailure) {
-            registry.rollback(checkpoint);
-            throw new AtomicTransactionException(
-                    "data/keymap 원자 commit 결과 불확정(" + table + ") — 재시도를 중단합니다", commitFailure);
-        }
-        registry.accept(checkpoint);
-        state.accept(checkpoints);
-    }
-
-    private static final class AtomicTransactionException extends IllegalStateException {
-        private AtomicTransactionException(String message, Throwable cause) {
-            super(message, cause);
-        }
-    }
-
-    private static void bind(PreparedStatement ps, Object[] args) throws SQLException {
-        for (int i = 0; i < args.length; i++) {
-            ps.setObject(i + 1, args[i]);
-        }
+        return EtlChunkWriter.exactInsertedRows(updateCounts, expectedStatements);
     }
 
     public static List<String> canonicalTargetColumns(TableMapping t) {
@@ -2339,7 +1153,7 @@ public class EtlExecutor {
         return EtlContractSupport.buildInsertSql(table, cols, returningColumns);
     }
 
-    private static void safeRollback(Connection conn) {
+    static void safeRollback(Connection conn) {
         if (conn == null) {
             return;
         }
