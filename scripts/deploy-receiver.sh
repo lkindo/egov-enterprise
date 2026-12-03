@@ -17,9 +17,10 @@ STATE="$SERVICE_ROOT/deploy-state.json"
 BACKUP_DIR="$SERVICE_ROOT/backups"
 # 이 파일이 있으면 자동 배포를 받지 않는다. 운영자가 DB 복원이나 되돌린 가동본을 지키는 동안 둔다(되돌리기는 막지 않는다).
 HOLD="$SERVICE_ROOT/deploy.hold"
-# 마지막 성공 배포 뒤 배포 시도마다 뜬 덤프의 상한. 실패가 거듭되면 디스크를 채우기 전에 멈추고, 성공 뒤 최근 7개 정리가
-# 이번 전환의 첫 시도(마이그레이션 전) 덤프를 지우지 않게 한다.
+# 마지막 성공 배포(되돌리기 제외) 뒤 배포 시도마다 뜬 덤프의 상한. 실패가 거듭되면 디스크를 채우기 전에 멈추고, 성공 뒤
+# 최근 7개 정리가 이번 전환의 첫 시도(마이그레이션 전) 덤프를 지우지 않게 한다. 시도 덤프만 이름(-from-…-to-…)으로 센다.
 MAX_ATTEMPT_DUMPS=5
+LAST_DEPLOY_OK="$SERVICE_ROOT/last-deploy-ok"
 
 fail() {
     echo "ERROR: $*" >&2
@@ -177,14 +178,17 @@ if [ -n "$DB_CONTAINER" ]; then
     [ "$(docker inspect -f '{{.State.Running}}' "$DB_CONTAINER")" = true ] \
         || fail "번들 DB 컨테이너가 멈춰 있어 배포 전 덤프를 할 수 없습니다."
     mkdir -p "$BACKUP_DIR"
+    STAMP=$(TZ=Asia/Seoul date +%Y%m%dT%H%M%S)
     if [ "$MODE" = deploy ]; then
         NEWER=()
-        if [ -f "$STATE" ]; then NEWER=(-newer "$STATE"); fi
-        ATTEMPTS=$(find "$BACKUP_DIR" -maxdepth 1 -name '*.dump' "${NEWER[@]}" | wc -l)
+        if [ -f "$LAST_DEPLOY_OK" ]; then NEWER=(-newer "$LAST_DEPLOY_OK"); fi
+        ATTEMPTS=$(find "$BACKUP_DIR" -maxdepth 1 -name '*-from-*-to-*.dump' "${NEWER[@]}" | wc -l)
         [ "$ATTEMPTS" -lt "$MAX_ATTEMPT_DUMPS" ] \
             || fail "마지막 성공 배포 뒤 배포 전 덤프가 ${ATTEMPTS}개입니다 — 배포가 거듭 실패했습니다. 원인을 고치고 덤프를 정리한 뒤 다시 배포합니다."
+        DUMP="$BACKUP_DIR/$STAMP-from-${RUNNING_REVISION:0:12}-to-${REVISION:0:12}.dump"
+    else
+        DUMP="$BACKUP_DIR/$STAMP-restore-to-${REVISION:0:12}.dump"
     fi
-    DUMP="$BACKUP_DIR/$(TZ=Asia/Seoul date +%Y%m%dT%H%M%S)-from-${RUNNING_REVISION:0:12}-to-${REVISION:0:12}.dump"
     "${COMPOSE[@]}" exec -T db sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$DUMP.partial"
     mv "$DUMP.partial" "$DUMP"
 else
@@ -211,14 +215,17 @@ if [ "$MODE" = deploy ]; then
            previous: (if $old != null and $old != $m[0] then $old else (.previous // null) end),
            highWater: $rev}' "$WORK/old-state.json" > "$STATE.next"
     mv "$STATE.next" "$STATE"
+    touch "$LAST_DEPLOY_OK"
 elif [ "$RESTORE_TARGET" = previous ]; then
     jq '{current: .previous, previous: .current, highWater: .highWater}' "$STATE" > "$STATE.next"
     mv "$STATE.next" "$STATE"
 fi
 
-# 배포 직전 덤프는 성공한 배포 뒤에만 최근 7개로 줄인다. 시도 상한(5) 덕에 이번 전환의 첫 시도 덤프는 그 7개 안에 남는다.
+# 배포 시도 덤프는 성공한 배포 뒤에만 최근 7개로 줄인다. 시도 상한(5) 덕에 이번 전환의 첫 시도 덤프는 그 7개 안에 남는다.
+# 되돌리기 덤프와 운영자가 뜬 덤프는 지우지 않는다.
 if [ "$MODE" = deploy ] && [ -d "$BACKUP_DIR" ]; then
-    find "$BACKUP_DIR" -maxdepth 1 -name '*.dump' -printf '%T@ %p\n' | sort -rn | tail -n +8 | cut -d' ' -f2- | xargs -r rm -f
+    find "$BACKUP_DIR" -maxdepth 1 -name '*-from-*-to-*.dump' -printf '%T@ %p\n' | sort -rn | tail -n +8 | cut -d' ' -f2- \
+        | xargs -r rm -f
 fi
 
 # 받은 릴리스 이미지는 가동본과 직전 가동본(되돌리기용)만 남긴다. 다른 저장소의 이미지는 건드리지 않는다.

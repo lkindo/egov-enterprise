@@ -109,43 +109,51 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
 
 ### 4.1 스키마를 바꾼 배포의 DB 되돌리기
 
-마이그레이션은 앞으로만 간다. 스키마를 바꾼 배포를 되돌릴 때는 이미지보다 DB 를 먼저 그 배포 직전 덤프로 돌린다.
-수신기는 배포마다 `/opt/egov-service/backups/<KST 시각>-from-<가동본 12자>-to-<배포 커밋 12자>.dump` 를 남긴다. 마지막 성공
-배포 뒤 시도 덤프가 5개면 더 받지 않고(배포 실패), 성공한 배포 뒤에만 최근 7개로 줄인다 — 그래서 한 전환의 첫 시도
-덤프는 다음 성공 뒤에도 남는다. 덤프는 DB 만 담는다 — 덤프 뒤에 올린 첨부 실물은 볼륨에 남지만 그 기록은 사라진다.
-첨부까지 맞추는 전체 복원은 [백업·복원 런북](backup-and-restore-runbook.md)의 백업 세트로 한다.
+마이그레이션은 앞으로만 간다. 스키마를 바꾼 배포를 되돌릴 때는 앱보다 DB 를 먼저 그 전환 직전 덤프로 돌린다. 덤프 이후의
+쓰기는 모두 사라지므로 승인된 점검 창에서 한다. 덤프는 DB 만 담는다 — 덤프 뒤에 올린 첨부 실물은 볼륨에 남지만 그 기록은
+사라진다. 첨부까지 맞추는 전체 복원은 [백업·복원 런북](backup-and-restore-runbook.md)의 백업 세트로 한다.
 
-고를 것은 둘이다. `DUMP` 는 되돌릴 전환의 **첫** 시도 덤프(`from-<되돌아갈 가동본>-to-<취소할 커밋>` 가운데 가장 이른 것 —
-뒤 시도는 이미 일부 마이그레이션된 DB 일 수 있다)이고, `TARGET` 은 그 배포가 실패했으면 `deployed`, 성공한 배포를
-취소하면 `previous` 다. `deploy-state.json` 의 `current`·`previous` 가 덤프 이름의 `from` 커밋과 맞는지 먼저 본다.
-아래를 파일로 저장해 배포 사용자로 `bash <파일>` 로 실행한다. 어느 단계든 실패하면 그 자리에서 멈추고 앱을 올리지 않는다.
+수신기는 배포 시도마다 `/opt/egov-service/backups/<KST 시각>-from-<가동본 12자>-to-<배포 커밋 12자>.dump` 를, 되돌리기마다
+`<KST 시각>-restore-to-<커밋 12자>.dump` 를 남긴다. 마지막 성공 배포 뒤 시도 덤프가 5개면 배포를 더 받지 않고, 성공한 배포
+뒤에만 시도 덤프를 최근 7개로 줄인다 — 그래서 한 전환의 첫 시도 덤프는 다음 성공 뒤에도 남는다. 되돌리기 덤프와 운영자가
+뜬 덤프는 지우지 않는다.
+
+서버에서 배포 사용자로, 단계마다 결과를 확인하며 진행한다. `svc` 는 이 프로젝트(`COMPOSE_PROJECT_NAME`)의 서비스 컨테이너를
+찾는다.
 
 ```bash
-set -euo pipefail
-P=egov-service                                    # deploy.env 의 COMPOSE_PROJECT_NAME
-DUMP=/opt/egov-service/backups/<시각>-from-<가동본>-to-<커밋>.dump
-TARGET=deployed                                   # 또는 previous
-case "$TARGET" in deployed | previous) ;; *) echo "TARGET 은 deployed 또는 previous" >&2; exit 1 ;; esac
-test -s "$DUMP"
-touch /opt/egov-service/deploy.hold               # 자동 배포를 멈춘다
-flock /opt/egov-service/deploy.lock true          # 진행 중인 배포가 끝나기를 기다린다
-svc() { docker ps -aq --filter "label=com.docker.compose.project=$P" --filter "label=com.docker.compose.service=$1"; }
-DB=$(svc db); test -n "$DB"
-docker exec -i "$DB" pg_restore --list < "$DUMP" > /dev/null          # 덤프를 끝까지 읽을 수 있는지 먼저 본다
-SAFETY=/opt/egov-service/backups/$(TZ=Asia/Seoul date +%Y%m%dT%H%M%S)-before-db-restore.dump
-docker exec "$DB" sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$SAFETY"   # 지금 DB 도 남긴다
-docker stop $(svc frontend) $(svc api)            # 쓰기를 멈춘다. DB 는 살려 둔다.
-docker exec -i "$DB" sh -c \
-  'dropdb -U "$POSTGRES_USER" --maintenance-db=postgres --if-exists --force "$POSTGRES_DB" && \
-   createdb -U "$POSTGRES_USER" --maintenance-db=postgres --owner="$POSTGRES_USER" --template=template0 "$POSTGRES_DB" && \
-   exec pg_restore --exit-on-error --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$DUMP"
-/usr/local/bin/egov-deploy-receiver --restore "$TARGET"
-echo "복원 끝. 확인한 뒤 rm /opt/egov-service/deploy.hold 로 자동 배포를 다시 켠다."
+svc() { docker ps -aq --filter "label=com.docker.compose.project=egov-service" --filter "label=com.docker.compose.service=$1"; }
 ```
 
-DB 를 새로 만든 뒤 복원하므로 덤프 이후의 쓰기는 모두 사라진다. 승인된 점검 창에서 한다. 복원 단계가 실패하면 앱은
-내려간 채, `deploy.hold` 는 남은 채 멈춘다 — 원인을 본 뒤 덤프를 바꾸거나 `SAFETY` 덤프로 같은 절차를 다시 해 원상으로
-돌린다. `deploy.hold` 가 있는 동안 들어온 main 배포 잡은 실패로 남으므로, 지운 뒤 가장 최근 것을 다시 돌린다.
+1. **자동 배포를 멈추고 진행 중인 배포를 기다린다.** `touch /opt/egov-service/deploy.hold` 뒤
+   `flock /opt/egov-service/deploy.lock true`. 이후 들어오는 배포 잡은 실패로 남는다.
+2. **되돌아갈 가동본과 덤프를 정한다.** 잠금이 풀린 뒤의 `deploy-state.json` 을 본다. 되돌아갈 가동본 R 은 성공한 배포를
+   취소하면 `previous`, 실패한 배포를 정리하면 `current` 다(7단계의 `--restore previous`·`deployed`). 덤프는 이름이
+   `-from-<R 의 12자>-` 인 시도 덤프 가운데 **가장 이른 것**이다 — R 이 가동 중일 때 뜬 첫 덤프라 그 뒤 시도의
+   마이그레이션이 들어 있지 않다.
+3. **덤프를 끝까지 읽어 본다.** `docker exec -i "$(svc db)" pg_restore --file=/dev/null < <덤프>` — 목차만 보는 `--list`
+   와 달리 데이터 본문까지 읽어, 잘린 덤프를 DB 를 지우기 전에 잡는다.
+4. **쓰기를 멈춘다.** `docker stop $(svc frontend)`·`docker stop $(svc api)` 를 따로 실행하고,
+   `docker ps --filter label=com.docker.compose.project=egov-service` 에 api·frontend 가 없음을 확인한다.
+5. **지금 DB 를 떠 둔다.** 쓰기가 멈춘 뒤라 이 안전 덤프가 지금 상태 전부다.
+   `docker exec "$(svc db)" sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > /opt/egov-service/backups/<KST 시각>-before-db-restore.dump`
+   가 성공하고 파일이 비어 있지 않은지 본다. 이때 `deploy-state.json` 의 `current` 커밋도 적어 둔다.
+6. **DB 를 새로 만들어 복원한다**(런북 §3 의 3단계와 같은 명령).
+
+   ```bash
+   docker exec -i "$(svc db)" sh -c \
+     'dropdb -U "$POSTGRES_USER" --maintenance-db=postgres --if-exists --force "$POSTGRES_DB" && \
+      createdb -U "$POSTGRES_USER" --maintenance-db=postgres --owner="$POSTGRES_USER" --template=template0 "$POSTGRES_DB" && \
+      exec pg_restore --exit-on-error --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < <덤프>
+   ```
+
+7. **앱을 R 로 올린다.** `/usr/local/bin/egov-deploy-receiver --restore previous`(또는 `deployed`). 확인한 뒤
+   `rm /opt/egov-service/deploy.hold` 로 자동 배포를 다시 켠다. 멈춘 동안 실패로 남은 배포 잡을 다시 돌리면 R 보다 새 커밋이
+   다시 올라가므로, R 을 지켜야 하면 hold 를 둔 채 둔다.
+
+6·7단계가 실패하면 hold 를 둔 채 멈춘다. 7단계가 실패하면 일부 컨테이너가 떠 있을 수 있으니 4단계의 확인을 다시 한다.
+원래대로 돌리려면 5단계의 안전 덤프와 그때 적어 둔 `current` 커밋으로 3·4·6·7단계를 되풀이한다(5단계는 건너뛴다 — DB 가
+이미 지워졌을 수 있다). 7단계의 인자는 그 커밋이 지금 기록의 `current`·`previous` 어느 쪽인지로 고른다.
 
 ## 5. 한계
 
