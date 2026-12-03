@@ -1,6 +1,8 @@
 package nuri.business.service.code.dto;
 
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -34,4 +36,10 @@ public class CmmnCodeHierarchyDto {
     @NotBlank
     @Size(max = 12)
     private String clsfCd;
+
+    @Schema(description = "낙관적 잠금 버전(V2_133). 이 코드그룹을 불러올 때 받은 값을 그대로 보낸다 — 그 뒤 다른 관리자가 고쳤으면 409 다.",
+            requiredMode = Schema.RequiredMode.REQUIRED)
+    @NotNull
+    @Min(0)
+    private Integer version;
 }

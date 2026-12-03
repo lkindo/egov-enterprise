@@ -123,11 +123,18 @@ public class CommonCodeApiController {
     }
 
     @Operation(summary = "공통코드 계층 일괄 저장",
-            description = "코드 탐색기 편집 결과(코드그룹의 소속 분류코드)를 일괄 반영합니다. 각 항목의 cdId·clsfCd 는 필수입니다.")
+            description = "코드 탐색기 편집 결과(코드그룹의 소속 분류코드)를 일괄 반영합니다. 각 항목의 cdId·clsfCd·version 은 필수이며, "
+                    + "불러온 뒤 다른 관리자가 고친 그룹이 하나라도 있으면 아무것도 바꾸지 않고 409 를 돌려줍니다.")
     @PutMapping("/cmmn/batch-hierarchy")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#updateCmmnCodeHierarchy')")
     public ResponseEntity<ApiResponse<Void>> updateCmmnCodeHierarchy(
-            @RequestBody List<@Valid CmmnCodeHierarchyDto> items) {
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            array = @io.swagger.v3.oas.annotations.media.ArraySchema(
+                                    schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = CmmnCodeHierarchyDto.class),
+                                    maxItems = CommonCodeService.MAX_HIERARCHY_BATCH_SIZE)))
+            @RequestBody @jakarta.validation.constraints.Size(max = CommonCodeService.MAX_HIERARCHY_BATCH_SIZE)
+            List<@jakarta.validation.constraints.NotNull @Valid CmmnCodeHierarchyDto> items) {
         commonCodeService.updateCmmnCodeHierarchy(items);
         return ResponseEntity.ok(ApiResponse.success(null));
     }

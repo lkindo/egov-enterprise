@@ -19,3 +19,18 @@
 - 인터페이스: [`UserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/UserRateLimitStore.java) (`canConsume`, `tryReserve`, `Reservation`)
 - 기본 빈: [`InMemoryUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/InMemoryUserRateLimitStore.java) (`@Component`)
 - `MailUserRateLimiter`와 `SmsUserRateLimiter`는 `ObjectProvider<UserRateLimitStore>`로 저장소를 주입받으므로, 다중 API 노드 환경에서는 공유 백엔드(DB/Redis)를 구현한 `@Primary UserRateLimitStore` 빈을 추가하는 것만으로 두 서비스의 한도 집계를 노드 간 공유 상태로 전환할 수 있다([`GAP-MAIL-001`](../../.agent/memory/known-gaps.md)).
+
+## 3. 한 설문의 동시 제출 상한
+
+설문 제출은 설문 행을 먼저 잠가 한 설문의 제출을 하나씩 처리한다([`findByIdForSubmission`](../../business-app/src/main/java/nuri/business/domain/survey/SurveyInfoRepository.java)). 중복 응답과 편집 중 제출을 막는 경계라 DB 에 있고, API 노드를 늘려도 한 설문의 처리량은 늘지 않는다. 잠금을 기다리는 요청은 DB 연결을 쥔 채 기다리므로, 한 설문에 제출이 몰리면 연결 풀이 차서 다른 API 도 연결을 기다린다.
+
+2026-12-03 격리 스택 실측(API 노드 1대, 연결 풀 20·대기 3초 기본값, 3문항 설문, 같은 순간 동시 제출, 두 번 반복):
+
+| 같은 설문 동시 제출 | 결과 | 성공 요청 p95 |
+|---|---|---|
+| 50건 | 모두 성공 | 0.74초 |
+| 200건 | 모두 성공 | 2.3~2.6초 |
+| 500건 | 18~33% 가 503(연결 풀 대기 3초 초과). 실패한 제출은 저장되지 않는다 | 4.2~4.6초 |
+| 200건을 설문 20개에 나눔 | 모두 성공 | 0.67~0.79초 |
+
+한 설문의 처리량은 초당 약 70~100건이었다. 한 설문에 초당 100건이 넘는 동시 제출이 예상되거나 운영에서 연결 풀 대기 초과가 보이면, 잠금 전에 제출 동시성을 제한하거나 응답자 단위 유일 제약으로 바꾸는 설계를 따로 승인받는다([`GAP-SURVEY-001`](../../.agent/memory/known-gaps.md)).

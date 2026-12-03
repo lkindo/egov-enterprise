@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { cookies } from 'next/headers';
 import { codeAdminService, type CmmnCodeHierarchyItem } from '@/services/foundation/system/CodeAdminService';
 import { CmmnDetailCode } from '@/types/foundation/system';
-import type { FlattenedCodeNode } from '@/app/admin/system/common-code/treeUtils';
+import type { FlattenedCodeNode, FlattenedGroupNode } from '@/app/admin/system/common-code/treeUtils';
 import { extractErrorMessage, extractFieldErrors } from './actionUtils';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 
@@ -59,27 +59,28 @@ export async function deleteCodeDetail(prevState: unknown, { cdId, dtlCd }: { cd
 /**
  * 코드 탐색기 계층(코드그룹의 소속 분류) 일괄 저장.
  *
- * 종전에는 존재하지 않는 PUT /codes/cmmn/batch-hierarchy 를 호출했고, 그 경로가 백엔드의
- * PUT /codes/cmmn/{codeId} 에 codeId="batch-hierarchy" 로 흡수되면서 배열 본문을 CmmnCodeDto 로
- * 역직렬화하다 400 이 났다. 그래서 재배치 작업이 통째로 소실됐다. 이제 전용 엔드포인트가 있다.
- *
  * ordr(분류 내 정렬)은 tb_com_cd 에 물리 컬럼이 없어 저장할 곳이 없다. 보내봐야 버려지므로
  * 계약에서 제외했다. 순서 영속화가 필요하면 부서(V2_26)처럼 컬럼 추가 마이그레이션이 선행돼야 한다.
  */
-export async function saveCmmnCodeHierarchyAction(flattenedNodes: FlattenedCodeNode[]): Promise<{ success: boolean; message: string }> {
+export async function saveCmmnCodeHierarchyAction(
+  flattenedNodes: FlattenedCodeNode[],
+): Promise<{ success: boolean; message: string; conflict?: true }> {
   try {
     const cookieStore = await cookies();
     const accessToken = cookieStore.get('accessToken')?.value;
     const config = accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {};
 
-    // 코드그룹만 이동 대상이다(분류는 항상 루트). parentId 가 없는 노드는 트리에 표현될 수 없어 제외한다.
-    const submitData: CmmnCodeHierarchyItem[] = flattenedNodes
-      .filter((node): node is FlattenedCodeNode & { parentId: string } =>
-        node.type === 'group' && !!node.id && !!node.parentId)
-      .map(node => ({
-        cdId: node.id,
-        clsfCd: node.parentId,
-      }));
+    // 코드그룹만 이동 대상이다(분류는 항상 루트). 불러온 소속(data.clsfCd)과 달라진 그룹만, 그 그룹을 불러올 때 받은 버전과
+    //   함께 보낸다 — 서버가 버전을 대조해, 화면을 연 뒤 다른 관리자가 옮기거나 고친 그룹을 되돌리지 않는다(409). 옮기지 않은
+    //   그룹은 보내지 않는다. parentId 가 없는 노드는 트리에 표현될 수 없어 제외한다.
+    const moved = flattenedNodes.filter((node): node is FlattenedGroupNode =>
+      node.type === 'group' && !!node.id && !!node.parentId && node.parentId !== node.data.clsfCd);
+    const submitData: CmmnCodeHierarchyItem[] = moved.flatMap((node) => typeof node.data.version === 'number'
+      ? [{ cdId: node.id, clsfCd: node.parentId, version: node.data.version }]
+      : []);
+    if (submitData.length !== moved.length) {
+      return { success: false, message: '공통코드 목록을 다시 불러온 뒤 저장해 주세요.' };
+    }
 
     if (submitData.length === 0) {
       return { success: true, message: '변경할 코드그룹이 없습니다.' };
@@ -91,7 +92,7 @@ export async function saveCmmnCodeHierarchyAction(flattenedNodes: FlattenedCodeN
     return { success: true, message: '공통코드를 저장했습니다.' };
   } catch (error) {
     const message = extractErrorMessage(error, '계층 구조 저장 중 오류 발생');
-    return { success: false, message };
+    return { success: false, message, ...(isConflictError(error) ? { conflict: true as const } : {}) };
   }
 }
 

@@ -694,6 +694,30 @@ describe('CommonCodeClient', () => {
     expect(screen.getByRole('button', { name: '그룹 소속 저장' })).toBeEnabled();
   });
 
+  it('reloads the server hierarchy when another administrator changed a moved group first (409)', async () => {
+    mocks.saveHierarchy.mockResolvedValueOnce({ success: false, message: '다른 사용자가 먼저 수정했습니다.', conflict: true });
+    renderClient(null);
+
+    fireEvent.click(screen.getByRole('button', { name: '드래그 시작' }));
+    fireEvent.click(screen.getByRole('button', { name: '다른 분류로 드래그 완료' }));
+    fireEvent.click(screen.getByRole('button', { name: '그룹 소속 저장' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.', 'error'));
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reload after a failed hierarchy save that is not a conflict', async () => {
+    mocks.saveHierarchy.mockResolvedValueOnce({ success: false, message: '계층 구조 저장 중 오류 발생' });
+    renderClient(null);
+
+    fireEvent.click(screen.getByRole('button', { name: '드래그 시작' }));
+    fireEvent.click(screen.getByRole('button', { name: '다른 분류로 드래그 완료' }));
+    fireEvent.click(screen.getByRole('button', { name: '그룹 소속 저장' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('계층 구조 저장 중 오류 발생', 'error'));
+    expect(mocks.refresh).not.toHaveBeenCalled();
+  });
+
   it('does not mark same-classification drops as persistable order changes', () => {
     renderClient(null);
     const saveButton = screen.getByRole('button', { name: '그룹 소속 저장' });

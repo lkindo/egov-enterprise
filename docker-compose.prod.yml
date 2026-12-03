@@ -131,6 +131,8 @@ services:
       FILE_UPLOAD_MAX_SIZE:
       FILE_UPLOAD_MAX_REQUEST_SIZE:
       FILE_UPLOAD_USER_QUOTA_MB:
+      # 업로드 악성코드 검사기를 등록하지 않았으면 true 로 명시해야 기동한다(확장자·파일 머리 대조만, docs/04-operations/upload-malware-scanning.md).
+      FILE_UPLOAD_ALLOW_UNSCANNED: ${FILE_UPLOAD_ALLOW_UNSCANNED:-false}
       # 첨부 정기 점검 보고서 경로(컨테이너 재생성 후에도 남기려면 영속 볼륨 /app/storage 안이어야 한다).
       ATTACHMENT_INTEGRITY_ENABLED:
       ATTACHMENT_INTEGRITY_CRON:

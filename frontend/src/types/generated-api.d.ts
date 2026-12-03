@@ -1037,7 +1037,7 @@ export interface paths {
         get?: never;
         /**
          * 공통코드 계층 일괄 저장
-         * @description 코드 탐색기 편집 결과(코드그룹의 소속 분류코드)를 일괄 반영합니다. 각 항목의 cdId·clsfCd 는 필수입니다.
+         * @description 코드 탐색기 편집 결과(코드그룹의 소속 분류코드)를 일괄 반영합니다. 각 항목의 cdId·clsfCd·version 은 필수이며, 불러온 뒤 다른 관리자가 고친 그룹이 하나라도 있으면 아무것도 바꾸지 않고 409 를 돌려줍니다.
          */
         put: operations["updateCmmnCodeHierarchy"];
         post?: never;
@@ -7443,6 +7443,11 @@ export interface components {
             cdId: string;
             /** @description 이동 후 소속 분류코드 */
             clsfCd: string;
+            /**
+             * Format: int32
+             * @description 낙관적 잠금 버전(V2_133). 이 코드그룹을 불러올 때 받은 값을 그대로 보낸다 — 그 뒤 다른 관리자가 고쳤으면 409 다.
+             */
+            version: number;
         };
         /** @description 공통 분류 코드 정보 DTO */
         CmmnClCodeDto: {
