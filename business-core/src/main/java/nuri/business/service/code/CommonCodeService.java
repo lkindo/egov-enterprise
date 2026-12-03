@@ -66,6 +66,9 @@ public class CommonCodeService extends BaseAbstractService {
 
         private static final int CHANGE_TEXT_MAX = 4000;
 
+        /** 코드 계층 일괄 저장 한 번의 항목 상한. 화면은 옮긴 그룹만 보낸다. */
+        public static final int MAX_HIERARCHY_BATCH_SIZE = 500;
+
         private static String codeSummary(String name, String explanation, String useYn) {
                 return "명칭: " + (name == null ? "" : name)
                                 + " / 설명: " + (explanation == null ? "" : explanation)
@@ -319,12 +322,11 @@ public class CommonCodeService extends BaseAbstractService {
          * 코드 탐색기 편집(드래그앤드롭) 결과를 일괄 반영한다. 코드그룹의 소속 분류(clsfCd)만 갱신하며
          * 명칭·설명·사용여부는 건드리지 않는다.
          *
-         * <p>종전에는 프론트가 존재하지 않는 PUT /cmmn/batch-hierarchy 를 호출했고, 그 경로가
-         * PUT /cmmn/{codeId} 에 codeId="batch-hierarchy" 로 흡수되면서 배열 본문을 CmmnCodeDto 로
-         * 역직렬화하다 400 이 났다. 결과적으로 재배치 작업이 통째로 소실됐다.
-         *
          * <p>순환 참조는 분류(tb_com_clsf_cd)와 코드그룹(tb_com_cd)이 서로 다른 테이블인 2단 고정 계층이라
          * 구조적으로 발생하지 않지만, 잘못된 payload 로 인한 자기참조·유령 부모는 아래에서 명시적으로 막는다.
+         *
+         * <p>항목마다 화면이 읽은 버전과 대조한다 — 대조하지 않으면 화면을 연 뒤 다른 관리자가 옮기거나 고친 그룹을 낡은 화면의
+         * 저장이 조용히 되돌린다(409). 모든 항목을 검증·대조한 뒤에야 바꾼다(부서 계층 저장과 같은 순서).
          */
         @Transactional
         public void updateCmmnCodeHierarchy(List<CmmnCodeHierarchyDto> items) {
@@ -332,6 +334,12 @@ public class CommonCodeService extends BaseAbstractService {
                 if (items == null || items.isEmpty()) {
                         return;
                 }
+                if (items.size() > MAX_HIERARCHY_BATCH_SIZE || items.stream().anyMatch(java.util.Objects::isNull)) {
+                        throw new BusinessException(
+                                        "코드 계층 일괄 저장 항목이 유효하지 않거나 허용 건수(" + MAX_HIERARCHY_BATCH_SIZE + "건)를 초과합니다.",
+                                        CommonErrorCode.INVALID_INPUT_VALUE);
+                }
+                java.util.Map<String, CommonCodeGroup> targets = new java.util.LinkedHashMap<>();
                 for (CmmnCodeHierarchyDto item : items) {
                         String cdId = item.getCdId();
                         String clsfCd = item.getClsfCd();
@@ -354,14 +362,24 @@ public class CommonCodeService extends BaseAbstractService {
                                                 CommonErrorCode.RESOURCE_NOT_FOUND);
                         }
 
+                        if (targets.containsKey(cdId)) {
+                                throw new BusinessException("같은 코드그룹은 한 번만 지정할 수 있습니다: " + cdId,
+                                                CommonErrorCode.INVALID_INPUT_VALUE);
+                        }
                         CommonCodeGroup entity = commonCodeGroupRepository.findById(cdId)
                                         .orElseThrow(() -> new BusinessException(
                                                         "코드그룹이 존재하지 않습니다: " + cdId,
                                                         CodeErrorCode.CODE_NOT_FOUND));
+                        EntityVersions.assertCurrent(item.getVersion(), entity.getVersion());
+                        targets.put(cdId, entity);
+                }
+                for (CmmnCodeHierarchyDto item : items) {
+                        CommonCodeGroup entity = targets.get(item.getCdId());
+                        String clsfCd = item.getClsfCd();
                         String bfrClsf = entity.getClsfCd();
                         entity.updateClassification(clsfCd);
                         if (!java.util.Objects.equals(bfrClsf, clsfCd)) {
-                                recordChange("CODE", "UPDATE", clsfCd, cdId, null, "소속 분류",
+                                recordChange("CODE", "UPDATE", clsfCd, item.getCdId(), null, "소속 분류",
                                                 "분류: " + bfrClsf, "분류: " + clsfCd);
                         }
                 }

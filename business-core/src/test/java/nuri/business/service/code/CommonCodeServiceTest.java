@@ -302,17 +302,18 @@ class CommonCodeServiceTest {
     @DisplayName("[DIP B5 F11] 그룹의 소속 분류 이동은 전후 분류를 남기고, 같은 분류로 두면 남기지 않는다")
     void hierarchyMoveRecordsClassificationChange() {
         CommonCodeGroup group = CommonCodeGroup.builder().cdId("GRP1").cdIdNm("그룹").clsfCd("CL1").useYn("Y").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(group, "version", 0);
         given(commonCodeGroupRepository.findById("GRP1")).willReturn(Optional.of(group));
         given(commonCodeCategoryRepository.existsById(anyString())).willReturn(true);
 
-        commonCodeService.updateCmmnCodeHierarchy(List.of(CmmnCodeHierarchyDto.builder().cdId("GRP1").clsfCd("CL2").build()));
+        commonCodeService.updateCmmnCodeHierarchy(List.of(CmmnCodeHierarchyDto.builder().cdId("GRP1").clsfCd("CL2").version(0).build()));
         CommonCodeChange change = savedChange();
         assertEquals("소속 분류", change.getChgArtclNm());
         assertEquals("분류: CL1", change.getChgBfrCn());
         assertEquals("분류: CL2", change.getChgAftrCn());
 
         org.mockito.Mockito.clearInvocations(changeRepository);
-        commonCodeService.updateCmmnCodeHierarchy(List.of(CmmnCodeHierarchyDto.builder().cdId("GRP1").clsfCd("CL2").build()));
+        commonCodeService.updateCmmnCodeHierarchy(List.of(CmmnCodeHierarchyDto.builder().cdId("GRP1").clsfCd("CL2").version(0).build()));
         verify(changeRepository, never()).save(any());
     }
 
@@ -622,14 +623,70 @@ class CommonCodeServiceTest {
     @DisplayName("계층 변경: 정상 입력은 엔티티의 분류를 실제로 갱신한다")
     void updateHierarchyAppliesClassification() {
         CommonCodeGroup entity = mock(CommonCodeGroup.class);
+        given(entity.getVersion()).willReturn(4);
         given(commonCodeCategoryRepository.existsById("CL9")).willReturn(true);
         given(commonCodeGroupRepository.findById("CD9")).willReturn(Optional.of(entity));
 
         commonCodeService.updateCmmnCodeHierarchy(List.of(
-                CmmnCodeHierarchyDto.builder().cdId("CD9").clsfCd("CL9").build()));
+                CmmnCodeHierarchyDto.builder().cdId("CD9").clsfCd("CL9").version(4).build()));
 
         // `removed call to updateClassification` 뮤턴트는 여기서 죽는다.
         verify(entity).updateClassification("CL9");
+    }
+
+    @Test
+    @DisplayName("계층 변경: 한 그룹이라도 읽은 버전이 낡았으면 409 이고 앞 항목도 바꾸지 않는다")
+    void updateHierarchyRejectsStaleVersionBeforeAnyChange() {
+        CommonCodeGroup current = mock(CommonCodeGroup.class);
+        given(current.getVersion()).willReturn(2);
+        CommonCodeGroup movedByOther = mock(CommonCodeGroup.class);
+        given(movedByOther.getVersion()).willReturn(5);
+        given(commonCodeCategoryRepository.existsById(anyString())).willReturn(true);
+        given(commonCodeGroupRepository.findById("CD1")).willReturn(Optional.of(current));
+        given(commonCodeGroupRepository.findById("CD2")).willReturn(Optional.of(movedByOther));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> commonCodeService.updateCmmnCodeHierarchy(List.of(
+                CmmnCodeHierarchyDto.builder().cdId("CD1").clsfCd("CL2").version(2).build(),
+                CmmnCodeHierarchyDto.builder().cdId("CD2").clsfCd("CL2").version(4).build())));
+
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION, ex.getErrorCode());
+        verify(current, never()).updateClassification(any());
+        verify(movedByOther, never()).updateClassification(any());
+        verify(changeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("계층 변경: 버전 없이 보낸 항목은 400 이다 — 대조할 근거가 없다")
+    void updateHierarchyRejectsMissingVersion() {
+        CommonCodeGroup entity = mock(CommonCodeGroup.class);
+        given(commonCodeCategoryRepository.existsById("CL1")).willReturn(true);
+        given(commonCodeGroupRepository.findById("CD1")).willReturn(Optional.of(entity));
+
+        BusinessException ex = assertThrows(BusinessException.class, () -> commonCodeService.updateCmmnCodeHierarchy(List.of(
+                CmmnCodeHierarchyDto.builder().cdId("CD1").clsfCd("CL1").build())));
+
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, ex.getErrorCode());
+        verify(entity, never()).updateClassification(any());
+    }
+
+    @Test
+    @DisplayName("계층 변경: 같은 그룹을 두 번 지정하거나 상한을 넘기거나 빈 항목이 있으면 400 이다")
+    void updateHierarchyRejectsDuplicateOversizedAndNullItems() {
+        given(commonCodeCategoryRepository.existsById(anyString())).willReturn(true);
+        given(commonCodeGroupRepository.findById("CD1")).willReturn(Optional.of(mock(CommonCodeGroup.class)));
+        BusinessException duplicate = assertThrows(BusinessException.class, () -> commonCodeService.updateCmmnCodeHierarchy(List.of(
+                CmmnCodeHierarchyDto.builder().cdId("CD1").clsfCd("CL1").version(0).build(),
+                CmmnCodeHierarchyDto.builder().cdId("CD1").clsfCd("CL2").version(0).build())));
+        assertTrue(duplicate.getMessage().contains("한 번만"), duplicate.getMessage());
+
+        List<CmmnCodeHierarchyDto> oversized = java.util.stream.IntStream.rangeClosed(0, CommonCodeService.MAX_HIERARCHY_BATCH_SIZE)
+                .mapToObj(i -> CmmnCodeHierarchyDto.builder().cdId("CD" + i).clsfCd("CL1").version(0).build()).toList();
+        java.util.List<CmmnCodeHierarchyDto> withNull = new java.util.ArrayList<>();
+        withNull.add(null);
+        for (List<CmmnCodeHierarchyDto> items : List.of(oversized, withNull)) {
+            BusinessException ex = assertThrows(BusinessException.class, () -> commonCodeService.updateCmmnCodeHierarchy(items));
+            assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, ex.getErrorCode());
+        }
     }
 
     // ── 페이징 로직은 세 메서드에 복제돼 있다. 하나만 검증하면 나머지 두 곳의 뮤턴트가 산다. ──

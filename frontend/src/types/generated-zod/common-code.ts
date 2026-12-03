@@ -36,6 +36,7 @@ export type CmmnCodeDto = z.infer<typeof CmmnCodeDtoSchema>;
 export const CmmnCodeHierarchyDtoSchema = /*#__PURE__*/ (() => z.object({
   cdId: z.string().min(0).max(20),
   clsfCd: z.string().min(0).max(12),
+  version: z.number().int().min(0),
 }))();
 export type CmmnCodeHierarchyDto = z.infer<typeof CmmnCodeHierarchyDtoSchema>;
 
@@ -247,11 +248,13 @@ export const CmmnCodeDtoResponseSchema = /*#__PURE__*/ (() => z.object({
 export const CmmnCodeHierarchyDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   cdId: z.string().min(0).max(20),
   clsfCd: z.string().min(0).max(12),
+  version: z.number().int().min(0),
 }))();
 
 export const CmmnCodeHierarchyDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   cdId: z.string().min(0).max(20),
   clsfCd: z.string().min(0).max(12),
+  version: z.number().int().min(0),
 }))();
 
 export const CmmnClCodeDtoRequestSchema = /*#__PURE__*/ (() => z.object({

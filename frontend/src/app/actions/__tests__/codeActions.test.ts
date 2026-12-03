@@ -177,35 +177,51 @@ describe('codeActions', () => {
   });
 
   describe('saveCmmnCodeHierarchyAction', () => {
-    it('코드그룹만 전송한다 — 분류는 항상 루트라 이동 대상이 아니다', async () => {
+    /** 서버에서 clsfCd 소속으로 불러온 그룹을 parentId 아래에 둔 탐색기 노드. */
+    const group = (id: string, parentId: string | undefined, clsfCd: string, version?: number) =>
+      ({ id, parentId, type: 'group', data: { cdId: id, clsfCd, ...(version === undefined ? {} : { version }) } });
+
+    it('옮긴 코드그룹만 읽은 버전과 함께 보낸다 — 분류와 옮기지 않은 그룹은 보내지 않는다', async () => {
       await saveCmmnCodeHierarchyAction([
-        { id: 'G1', parentId: 'CLS1', type: 'group' },
+        group('G1', 'CLS1', 'CLS0', 3),
         { id: 'CLS1', parentId: undefined, type: 'classification' },
-        { id: 'G2', parentId: 'CLS2', type: 'group' },
+        group('G2', 'CLS2', 'CLS2', 7),
+        group('G3', 'CLS2', 'CLS1', 0),
       ] as never);
 
       const [payload] = vi.mocked(codeAdminService.updateCmmnCodeHierarchy).mock.calls[0]!;
-      // 필터가 뒤집히면 분류가 그룹으로 이동 요청돼 계층이 깨진다.
+      // 필터가 뒤집히면 분류가 그룹으로 이동 요청되고, 옮기지 않은 그룹까지 보내면 남이 옮긴 그룹을 되돌린다.
       expect(payload).toEqual([
-        { cdId: 'G1', clsfCd: 'CLS1' },
-        { cdId: 'G2', clsfCd: 'CLS2' },
+        { cdId: 'G1', clsfCd: 'CLS1', version: 3 },
+        { cdId: 'G3', clsfCd: 'CLS2', version: 0 },
       ]);
     });
 
     it('parentId 가 없는 그룹은 제외한다 — 트리에 표현될 수 없다', async () => {
       await saveCmmnCodeHierarchyAction([
-        { id: 'G1', parentId: 'CLS1', type: 'group' },
-        { id: 'G2', parentId: undefined, type: 'group' },
-        { id: 'G3', parentId: '', type: 'group' },
+        group('G1', 'CLS1', 'CLS0', 1),
+        group('G2', undefined, 'CLS0', 1),
+        group('G3', '', 'CLS0', 1),
       ] as never);
 
       const [payload] = vi.mocked(codeAdminService.updateCmmnCodeHierarchy).mock.calls[0]!;
-      expect(payload).toEqual([{ cdId: 'G1', clsfCd: 'CLS1' }]);
+      expect(payload).toEqual([{ cdId: 'G1', clsfCd: 'CLS1', version: 1 }]);
+    });
+
+    it('옮긴 그룹의 버전을 모르면 보내지 않고 다시 불러오게 한다', async () => {
+      const result = await saveCmmnCodeHierarchyAction([
+        group('G1', 'CLS1', 'CLS0', 1),
+        group('G2', 'CLS1', 'CLS0'),
+      ] as never);
+
+      expect(codeAdminService.updateCmmnCodeHierarchy).not.toHaveBeenCalled();
+      expect(result).toEqual({ success: false, message: '공통코드 목록을 다시 불러온 뒤 저장해 주세요.' });
     });
 
     it('보낼 것이 없으면 호출하지 않고 성공으로 끝낸다', async () => {
       const result = await saveCmmnCodeHierarchyAction([
         { id: 'CLS1', parentId: undefined, type: 'classification' },
+        group('G1', 'CLS1', 'CLS1', 2),
       ] as never);
 
       // 빈 배열을 그대로 보내면 백엔드가 "전체 삭제" 로 해석할 여지가 있다.
@@ -215,21 +231,21 @@ describe('codeActions', () => {
     });
 
     it('성공하면 목록을 재검증한다', async () => {
-      await saveCmmnCodeHierarchyAction([
-        { id: 'G1', parentId: 'CLS1', type: 'group' },
-      ] as never);
+      await saveCmmnCodeHierarchyAction([group('G1', 'CLS1', 'CLS0', 1)] as never);
 
       expect(revalidatePath).toHaveBeenCalledWith(CODE_PATH);
     });
 
-    it('실패는 메시지로 돌려준다', async () => {
+    it('실패는 메시지로 돌려주고, 409 일 때만 conflict 를 붙인다', async () => {
       vi.mocked(codeAdminService.updateCmmnCodeHierarchy).mockRejectedValueOnce({});
+      const failed = await saveCmmnCodeHierarchyAction([group('G1', 'CLS1', 'CLS0', 1)] as never);
+      expect(failed).toEqual({ success: false, message: '계층 구조 저장 중 오류 발생' });
 
-      const result = await saveCmmnCodeHierarchyAction([
-        { id: 'G1', parentId: 'CLS1', type: 'group' },
-      ] as never);
-
-      expect(result).toEqual({ success: false, message: '계층 구조 저장 중 오류 발생' });
+      vi.mocked(codeAdminService.updateCmmnCodeHierarchy).mockRejectedValueOnce(
+        { response: { status: 409, data: { message: '다른 사용자가 먼저 수정했습니다.' } } });
+      const stale = await saveCmmnCodeHierarchyAction([group('G1', 'CLS1', 'CLS0', 1)] as never);
+      expect(stale).toEqual({ success: false, message: '다른 사용자가 먼저 수정했습니다.', conflict: true });
+      expect(revalidatePath).not.toHaveBeenCalled();
     });
   });
   // [2026-10-18] 낙관적 잠금(V2_133) — 분류·그룹·상세 코드 수정은 화면이 읽은 버전을 그대로 보내고, 다른 사람이

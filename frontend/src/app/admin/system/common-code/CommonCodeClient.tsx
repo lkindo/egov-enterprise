@@ -412,6 +412,9 @@ export default function CommonCodeClient({
           }
         } else {
           toast(res.message, 'error');
+          // 다른 관리자가 먼저 고쳤다(409) — 아무것도 저장되지 않았으니 서버 구조를 다시 읽는다. 구조가 바뀌면 탐색기가
+          //   저장하지 않은 이동을 버리고 알린다(useCodeHierarchyExplorer). 낡은 버전으로 다시 보내지 않게 이동을 남겨 두지 않는다.
+          if (res.conflict) router.refresh();
         }
       } catch {
         toast('그룹 소속 저장 중 오류 발생', 'error');
