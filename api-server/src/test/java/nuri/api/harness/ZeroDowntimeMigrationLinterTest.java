@@ -655,7 +655,7 @@ class ZeroDowntimeMigrationLinterTest {
                 } else if (("push".equals(eventName) && ref.startsWith("refs/tags/")) || "workflow_run".equals(eventName)) {
                     // A newly created tag legitimately has an all-zero 'before'. The tagged commit
                     // must already belong to the protected history; release CI evidence stays separate.
-                    // 지속 배포(workflow_run)도 같다 — 그 커밋의 이력 대조는 그것을 부른 main push CI 가 이미 했다.
+                    // 지속 배포(workflow_run)도 같다 — 그 커밋이 기존 마이그레이션을 바꿨다면 그것을 부른 main push CI 가 before 와 대조했다.
                     String target = "workflow_run".equals(eventName)
                             ? requireHistorySha(event.path("workflow_run").path("head_sha").asString())
                             : historyCommit(root, ref);
