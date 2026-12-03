@@ -33,9 +33,12 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
 | `production` 환경 시크릿 | `DEPLOY_SSH_KEY` | 배포 전용 ed25519 개인키(서버에서 수신기만 실행하게 묶은 키) |
 | `production` 환경 시크릿 | `DEPLOY_SSH_TARGET` | `<배포 사용자>@<서버 주소>` |
 | `production` 환경 시크릿 | `DEPLOY_SSH_KNOWN_HOSTS` | 서버 호스트 키 한 줄. `ssh-keyscan` 결과를 이미 신뢰하는 접속에서 본 지문과 대조한 뒤 넣는다 |
+| `production` 환경 배포 가지 | Selected branches and tags → `main` | 다른 가지에서 돈 워크플로가 위 시크릿을 받지 못하게 한다 |
+| 서버 파일 | `/opt/egov-service/deploy.hold` | 있으면 수신기가 자동 배포를 받지 않고 실패로 돌려준다(되돌리기는 받는다). 지운 뒤 그 `deploy` 잡을 다시 돌린다 |
 
 `deploy` 잡만 다시 돌려도 서버가 이미 더 새 커밋을 배포했으면 건너뛴다. 과거로 돌리는 것은 4절의 서버 명령으로만 한다.
-서버에서 되돌린 뒤 지금까지 배포한 가장 새 커밋의 `deploy` 잡을 다시 돌리면 그 커밋이 다시 올라간다.
+서버에서 되돌린 뒤 지금까지 배포한 가장 새 커밋의 `deploy` 잡을 다시 돌리면 그 커밋이 다시 올라간다 — 되돌린 가동본을
+지켜야 하는 동안은 `deploy.hold` 를 둔다.
 배포 잡끼리는 동시성 그룹으로 묶지 않는다. 동시에 도착하면 수신기가 잠금으로 하나씩 받는다(최대 30분 대기).
 
 ## 3. 서버 준비(한 번)
@@ -107,32 +110,48 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
 ### 4.1 스키마를 바꾼 배포의 DB 되돌리기
 
 마이그레이션은 앞으로만 간다. 스키마를 바꾼 배포를 되돌릴 때는 이미지보다 DB 를 먼저 그 배포 직전 덤프로 돌린다.
-수신기는 배포마다 `/opt/egov-service/backups/<KST 시각>-before-<커밋 12자>.dump` 를 남기고, 성공한 배포 뒤에만 최근 7개로
-줄인다(실패한 시도의 덤프는 다음 성공까지 남는다). 덤프는 DB 만 담는다 — 덤프 뒤에 올린 첨부 실물은 볼륨에 남지만 그
-기록은 사라진다. 첨부까지 맞추는 전체 복원은 [백업·복원 런북](backup-and-restore-runbook.md)의 백업 세트로 한다.
+수신기는 배포마다 `/opt/egov-service/backups/<KST 시각>-from-<가동본 12자>-to-<배포 커밋 12자>.dump` 를 남긴다. 마지막 성공
+배포 뒤 시도 덤프가 5개면 더 받지 않고(배포 실패), 성공한 배포 뒤에만 최근 7개로 줄인다 — 그래서 한 전환의 첫 시도
+덤프는 다음 성공 뒤에도 남는다. 덤프는 DB 만 담는다 — 덤프 뒤에 올린 첨부 실물은 볼륨에 남지만 그 기록은 사라진다.
+첨부까지 맞추는 전체 복원은 [백업·복원 런북](backup-and-restore-runbook.md)의 백업 세트로 한다.
+
+고를 것은 둘이다. `DUMP` 는 되돌릴 전환의 **첫** 시도 덤프(`from-<되돌아갈 가동본>-to-<취소할 커밋>` 가운데 가장 이른 것 —
+뒤 시도는 이미 일부 마이그레이션된 DB 일 수 있다)이고, `TARGET` 은 그 배포가 실패했으면 `deployed`, 성공한 배포를
+취소하면 `previous` 다. `deploy-state.json` 의 `current`·`previous` 가 덤프 이름의 `from` 커밋과 맞는지 먼저 본다.
+아래를 파일로 저장해 배포 사용자로 `bash <파일>` 로 실행한다. 어느 단계든 실패하면 그 자리에서 멈추고 앱을 올리지 않는다.
 
 ```bash
-# 서버에서 배포 사용자로. P 는 deploy.env 의 COMPOSE_PROJECT_NAME, DUMP 는 되돌릴 배포의 직전 덤프.
-P=egov-service
-DUMP=/opt/egov-service/backups/<시각>-before-<커밋>.dump
+set -euo pipefail
+P=egov-service                                    # deploy.env 의 COMPOSE_PROJECT_NAME
+DUMP=/opt/egov-service/backups/<시각>-from-<가동본>-to-<커밋>.dump
+TARGET=deployed                                   # 또는 previous
+case "$TARGET" in deployed | previous) ;; *) echo "TARGET 은 deployed 또는 previous" >&2; exit 1 ;; esac
+test -s "$DUMP"
+touch /opt/egov-service/deploy.hold               # 자동 배포를 멈춘다
+flock /opt/egov-service/deploy.lock true          # 진행 중인 배포가 끝나기를 기다린다
 svc() { docker ps -aq --filter "label=com.docker.compose.project=$P" --filter "label=com.docker.compose.service=$1"; }
-docker stop $(svc frontend) $(svc api)        # 쓰기를 멈춘다. DB 는 살려 둔다.
-docker exec -i "$(svc db)" sh -c \
+DB=$(svc db); test -n "$DB"
+docker exec -i "$DB" pg_restore --list < "$DUMP" > /dev/null          # 덤프를 끝까지 읽을 수 있는지 먼저 본다
+SAFETY=/opt/egov-service/backups/$(TZ=Asia/Seoul date +%Y%m%dT%H%M%S)-before-db-restore.dump
+docker exec "$DB" sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$SAFETY"   # 지금 DB 도 남긴다
+docker stop $(svc frontend) $(svc api)            # 쓰기를 멈춘다. DB 는 살려 둔다.
+docker exec -i "$DB" sh -c \
   'dropdb -U "$POSTGRES_USER" --maintenance-db=postgres --if-exists --force "$POSTGRES_DB" && \
    createdb -U "$POSTGRES_USER" --maintenance-db=postgres --owner="$POSTGRES_USER" --template=template0 "$POSTGRES_DB" && \
    exec pg_restore --exit-on-error --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$DUMP"
-# 덤프 시점의 가동본으로 앱을 올린다 — 그 배포가 실패했으면 deployed, 성공한 배포를 취소하면 previous.
-/usr/local/bin/egov-deploy-receiver --restore deployed
+/usr/local/bin/egov-deploy-receiver --restore "$TARGET"
+echo "복원 끝. 확인한 뒤 rm /opt/egov-service/deploy.hold 로 자동 배포를 다시 켠다."
 ```
 
-DB 를 새로 만든 뒤 복원하므로 덤프 이후의 쓰기는 모두 사라진다. 승인된 점검 창에서 하고, 시작 전에 지금 DB 를
-`docker exec "$(svc db)" sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > <보관 위치>` 로 한 번 더 떠 둔다.
-올릴 가동본이 그 덤프를 뜰 때 돌던 배포인지 `deploy-state.json` 의 `current`·`previous` 와 덤프 파일 이름의 커밋으로
-먼저 확인한다.
+DB 를 새로 만든 뒤 복원하므로 덤프 이후의 쓰기는 모두 사라진다. 승인된 점검 창에서 한다. 복원 단계가 실패하면 앱은
+내려간 채, `deploy.hold` 는 남은 채 멈춘다 — 원인을 본 뒤 덤프를 바꾸거나 `SAFETY` 덤프로 같은 절차를 다시 해 원상으로
+돌린다. `deploy.hold` 가 있는 동안 들어온 main 배포 잡은 실패로 남으므로, 지운 뒤 가장 최근 것을 다시 돌린다.
 
 ## 5. 한계
 
 - 서버 한 대, API 노드 하나다. compose 가 컨테이너를 다시 만드는 동안 끊기며, API 종료 유예와 기동·헬스 대기를 합치면
   몇 분이 될 수 있다.
 - 배포 직전 덤프는 DB 만 담고 성공한 배포 뒤 최근 7개만 남긴다. 첨부 실물과 키를 포함한 정기 백업은 런북대로 따로 한다.
+- `highWater` 는 커밋만 기억하고 그 커밋으로 처음 배포한 이미지 digest 는 기억하지 않는다. 같은 커밋을 다시 빌드한 이미지도
+  받는다(GHCR 패키지에 쓰려면 이 저장소의 쓰기 권한이 필요하다).
 - 메일·문자 발송은 서버의 `MAIL_HOST`·`NURI_SMS_*` 를 실제 값으로 넣기 전에는 나가지 않는다.

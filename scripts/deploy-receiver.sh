@@ -15,6 +15,11 @@ ENV_FILE=/etc/egov-service/deploy.env
 # current(지금 가동 중인 배포)·previous(그 앞 가동본)·highWater(배포한 가장 새 커밋)를 한 파일에 두어 한 번에 바꾼다.
 STATE="$SERVICE_ROOT/deploy-state.json"
 BACKUP_DIR="$SERVICE_ROOT/backups"
+# 이 파일이 있으면 자동 배포를 받지 않는다. 운영자가 DB 복원이나 되돌린 가동본을 지키는 동안 둔다(되돌리기는 막지 않는다).
+HOLD="$SERVICE_ROOT/deploy.hold"
+# 마지막 성공 배포 뒤 배포 시도마다 뜬 덤프의 상한. 실패가 거듭되면 디스크를 채우기 전에 멈추고, 성공 뒤 최근 7개 정리가
+# 이번 전환의 첫 시도(마이그레이션 전) 덤프를 지우지 않게 한다.
+MAX_ATTEMPT_DUMPS=5
 
 fail() {
     echo "ERROR: $*" >&2
@@ -56,6 +61,9 @@ OWNER=$(git -C "$SOURCE_DIR" remote get-url origin | sed -nE 's#^https://github\
 
 exec 9>"$SERVICE_ROOT/deploy.lock"
 flock -w 1800 9 || fail "앞선 배포가 30분 안에 끝나지 않았습니다."
+if [ "$MODE" = deploy ] && [ -e "$HOLD" ]; then
+    fail "운영자가 서버에서 자동 배포를 멈춰 두었습니다($HOLD). 점검이 끝나 그 파일을 지운 뒤 이 배포를 다시 실행합니다."
+fi
 
 if [ "$MODE" = restore ]; then
     # 되돌릴 대상은 잠금 안에서 골라야 동시에 끝난 배포가 바꾼 기록을 본다.
@@ -64,13 +72,14 @@ if [ "$MODE" = restore ]; then
         || fail "배포 기록에 되돌릴 대상($2)이 없습니다."
 fi
 
-# JSON 값이 정확히 하나인 객체만 받고, 검증한 그 값만 다시 써서 deploy.sh 에 넘긴다.
+# JSON 값이 정확히 하나인 객체만 받고, 검증한 그 값만 다시 써서 deploy.sh 에 넘긴다. 정규식은 문자열 전체 경계(\A·\z)로
+# 본다 — ^·$ 는 끝 개행 앞에서도 맞는다.
 if ! jq -se --arg api "ghcr.io/$OWNER/egov-api@sha256:" --arg web "ghcr.io/$OWNER/egov-frontend@sha256:" '
         length == 1 and (.[0] | type == "object" and (keys == ["apiImage", "frontendImage", "revision", "schemaVersion"])
           and .schemaVersion == 1
-          and (.revision | type == "string" and test("^[0-9a-f]{40}$"))
-          and (.apiImage | type == "string" and startswith($api) and (ltrimstr($api) | test("^[0-9a-f]{64}$")))
-          and (.frontendImage | type == "string" and startswith($web) and (ltrimstr($web) | test("^[0-9a-f]{64}$"))))' \
+          and (.revision | type == "string" and test("\\A[0-9a-f]{40}\\z"))
+          and (.apiImage | type == "string" and startswith($api) and (ltrimstr($api) | test("\\A[0-9a-f]{64}\\z")))
+          and (.frontendImage | type == "string" and startswith($web) and (ltrimstr($web) | test("\\A[0-9a-f]{64}\\z"))))' \
         "$WORK/incoming.json" >/dev/null 2>&1; then
     fail "릴리스 매니페스트가 올바르지 않거나 이 저장소의 이미지가 아닙니다."
 fi
@@ -122,9 +131,12 @@ fi
 
 # edge 는 설정 템플릿을 기동할 때만 읽는다. 가동 중인 배포와 템플릿이 다르면 edge 를 다시 만든다. 되돌리기는 앞선 실패가
 # edge 를 어떤 템플릿으로 띄웠는지 모르므로 늘 다시 만든다.
-EDGE_CHANGED=1
-if [ "$MODE" = deploy ] && [ -f "$STATE" ]; then
+RUNNING_REVISION=""
+if [ -f "$STATE" ]; then
     RUNNING_REVISION=$(jq -r '.current.revision // empty' "$STATE")
+fi
+EDGE_CHANGED=1
+if [ "$MODE" = deploy ]; then
     if [ -n "$RUNNING_REVISION" ] \
             && git -C "$SOURCE_DIR" diff --quiet "$RUNNING_REVISION" "$REVISION" -- config/edge 2>/dev/null; then
         EDGE_CHANGED=0
@@ -158,21 +170,28 @@ if [ "$MODE" = deploy ]; then
 fi
 
 # 새 API 는 기동하면서 Flyway 마이그레이션을 적용하므로 번들 DB 를 먼저 덤프한다. 조회에 실패하거나, DB 컨테이너가
-# 멈춰 있거나, 컨테이너 없이 데이터 볼륨만 남아 있으면 덤프할 수 없으니 배포하지 않는다.
-# 첨부 실물은 담지 않는다 — 전체 백업·복원은 backup-and-restore-runbook.md 를 따른다.
+# 멈춰 있거나, 컨테이너 없이 데이터 볼륨만 남아 있으면 덤프할 수 없으니 배포하지 않는다. 덤프 이름에는 그때의 가동본과
+# 배포할 커밋을 남긴다. 첨부 실물은 담지 않는다 — 전체 백업·복원은 backup-and-restore-runbook.md 를 따른다.
 DB_CONTAINER=$("${COMPOSE[@]}" ps -a -q db) || fail "번들 DB 상태를 조회하지 못했습니다."
 if [ -n "$DB_CONTAINER" ]; then
     [ "$(docker inspect -f '{{.State.Running}}' "$DB_CONTAINER")" = true ] \
         || fail "번들 DB 컨테이너가 멈춰 있어 배포 전 덤프를 할 수 없습니다."
     mkdir -p "$BACKUP_DIR"
-    DUMP="$BACKUP_DIR/$(TZ=Asia/Seoul date +%Y%m%dT%H%M%S)-before-${REVISION:0:12}.dump"
+    if [ "$MODE" = deploy ]; then
+        NEWER=()
+        if [ -f "$STATE" ]; then NEWER=(-newer "$STATE"); fi
+        ATTEMPTS=$(find "$BACKUP_DIR" -maxdepth 1 -name '*.dump' "${NEWER[@]}" | wc -l)
+        [ "$ATTEMPTS" -lt "$MAX_ATTEMPT_DUMPS" ] \
+            || fail "마지막 성공 배포 뒤 배포 전 덤프가 ${ATTEMPTS}개입니다 — 배포가 거듭 실패했습니다. 원인을 고치고 덤프를 정리한 뒤 다시 배포합니다."
+    fi
+    DUMP="$BACKUP_DIR/$(TZ=Asia/Seoul date +%Y%m%dT%H%M%S)-from-${RUNNING_REVISION:0:12}-to-${REVISION:0:12}.dump"
     "${COMPOSE[@]}" exec -T db sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$DUMP.partial"
     mv "$DUMP.partial" "$DUMP"
 else
     DB_VOLUME=$("${COMPOSE[@]}" config --format json | jq -er '.volumes.postgres_data.name') \
         || fail "번들 DB 볼륨 이름을 해석하지 못했습니다."
     VOLUMES=$(docker volume ls -q) || fail "Docker 볼륨 목록을 조회하지 못했습니다."
-    if printf '%s\n' "$VOLUMES" | grep -qxF "$DB_VOLUME"; then
+    if grep -qxF -- "$DB_VOLUME" <<< "$VOLUMES"; then
         fail "DB 컨테이너 없이 데이터 볼륨($DB_VOLUME)만 남아 있습니다. 덤프 없이 마이그레이션하지 않게 배포를 멈춥니다."
     fi
 fi
@@ -197,7 +216,7 @@ elif [ "$RESTORE_TARGET" = previous ]; then
     mv "$STATE.next" "$STATE"
 fi
 
-# 배포 직전 덤프는 성공한 배포 뒤에만 최근 7개로 줄인다 — 실패한 시도를 거듭해도 마이그레이션 전 덤프가 밀려나지 않는다.
+# 배포 직전 덤프는 성공한 배포 뒤에만 최근 7개로 줄인다. 시도 상한(5) 덕에 이번 전환의 첫 시도 덤프는 그 7개 안에 남는다.
 if [ "$MODE" = deploy ] && [ -d "$BACKUP_DIR" ]; then
     find "$BACKUP_DIR" -maxdepth 1 -name '*.dump' -printf '%T@ %p\n' | sort -rn | tail -n +8 | cut -d' ' -f2- | xargs -r rm -f
 fi
