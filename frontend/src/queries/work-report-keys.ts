@@ -3,6 +3,4 @@
  */
 export const workReportKeys = {
   all: ['work-reports'] as const,
-  list: (searchKeyword: string, page: number, pageUnit: number) =>
-    [...workReportKeys.all, searchKeyword, page, pageUnit] as const,
 };

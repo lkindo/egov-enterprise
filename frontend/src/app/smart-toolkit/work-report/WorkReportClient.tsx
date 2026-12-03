@@ -92,7 +92,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     error: reportError,
     refetch: refetchReports,
   } = useQuery({
-    queryKey: workReportKeys.list(searchKeyword, reportPage, pageUnit),
+    queryKey: [...workReportKeys.all, searchKeyword, reportPage, pageUnit],
     queryFn: () => reportService.getReports({ page: reportPage, size: pageUnit, searchWrd: searchKeyword }),
   });
   const reports = reportData?.list || [];

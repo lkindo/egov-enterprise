@@ -655,8 +655,15 @@ describe('미수집 축을 0으로 보여 주지 않는다', () => {
  */
 describe('생성 마법사가 만드는 상태를 사실대로 말한다', () => {
   const boardMakerWizard = 'frontend/src/app/admin/community/boards/maker/components/BoardMakerWizard.tsx';
+  const boardMakerSummary = 'frontend/src/app/admin/community/boards/maker/components/BoardMakerStep3Summary.tsx';
+  const boardMakerResult = 'frontend/src/app/admin/community/boards/maker/components/BoardMakerResultView.tsx';
   const wizardInProjection = repoPresent(boardMakerWizard);
-  const wizard = wizardInProjection ? codeOfRepo(boardMakerWizard) : '';
+  const wizard = wizardInProjection
+    ? [boardMakerWizard, boardMakerSummary, boardMakerResult]
+        .filter((file) => repoPresent(file))
+        .map(codeOfRepo)
+        .join('\n')
+    : '';
   // 회원 범위 문장은 커뮤니티 마커 블록 안에 있다 — 그 블록과 함께 빠지는 커뮤니티 소유 파일로 커뮤니티가 구성에 있는지 가른다(가이드 §4.2).
   const communityInProjection = repoPresent('frontend/src/app/admin/community/page.tsx');
 

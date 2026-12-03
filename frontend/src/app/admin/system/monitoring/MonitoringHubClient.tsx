@@ -180,7 +180,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   };
 
   const { data: auditData, isLoading: isAuditLoading, error: auditError, refetch: refetchAudit } = useQuery({
-    queryKey: monitoringKeys.auditLogs(searchKeyword, page, pageSize, periodToParams(period)),
+    queryKey: [...monitoringKeys.auditLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => auditAdminService.getAuditLogs({
       page,
       size: pageSize,
@@ -193,7 +193,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   const auditLogs = useMemo(() => auditData?.list || [], [auditData]);
 
   const { data: systemLogData, isLoading: isSystemLoading, error: systemLogError, refetch: refetchSystemLogs } = useQuery({
-    queryKey: monitoringKeys.systemLogs(searchKeyword, page, pageSize, periodToParams(period)),
+    queryKey: [...monitoringKeys.systemLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => systemLogAdminService.getSystemLogs({
       page,
       size: pageSize,
@@ -205,7 +205,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   const systemLogs = useMemo(() => systemLogData?.list || [], [systemLogData]);
 
   const { data: loginLogData, isLoading: isLoginLoading, error: loginLogError, refetch: refetchLoginLogs } = useQuery({
-    queryKey: monitoringKeys.loginLogs(searchKeyword, page, pageSize, periodToParams(period)),
+    queryKey: [...monitoringKeys.loginLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => systemLogAdminService.getLoginLogs({
       page,
       size: pageSize,

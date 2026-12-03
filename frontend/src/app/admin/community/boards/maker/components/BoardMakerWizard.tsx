@@ -6,12 +6,12 @@ import { useRouter } from 'next/navigation';
 import type { BoardPreviewFeatures } from './BoardPreview';
 import { Card, CardContent, CardHeader, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { boardAdminService, type BoardMasterSummary } from '@/services/foundation/system/BoardAdminService';
 import { useQueryClient } from "@tanstack/react-query";
 /* reusable-base:community:start */
 import { useQuery } from "@tanstack/react-query";
 import { communityUserService } from '@/services/business/user/community/CommunityUserService';
+import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 /* reusable-base:community:end */
 import {
@@ -79,7 +79,6 @@ export function BoardMakerWizard() {
   const canOpenBoardMasters = canOpenPage(user, BOARD_MASTER_LIST_ROUTE);
   // [2026-10-23 ADR-0040 §5.3] 결과 화면의 주 동작은 운영 화면(게시판 관리 조회 권한)이다. 마법사 진입 권한이 그것을 함축하지 않는다.
   const canOpenBoardOperations = canOpenPage(user, '/admin/community/boards/master/[id]');
-  const canOpenAuthority = canOpenPage(user, '/admin/security/authority');
   // [2026-10-26 ADR-0043 결정 1] 마법사는 게시판만 만든다 — 필요한 권한은 게시판 만들기(BBS_MST_CREATE) 하나다. 메뉴 권한이 없는
   //   게시판 운영 담당자도 게시판을 만든다. 표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
   const canCreateBoard = canPermission(user, 'BBS_MST_CREATE');
@@ -629,7 +628,6 @@ export function BoardMakerWizard() {
                   selectedTemplate={selectedTemplate}
                   watch={watch}
                   attachmentSummary={attachmentSummary}
-                  canOpenAuthority={canOpenAuthority}
                   communitySummaryRow={(
                     <>
                       {/* reusable-base:community:start */}

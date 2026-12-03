@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import { FormErrorSummary } from '@/components/ui/form';
 import { Check, X, Plus, Trash2, MessageSquareReply, Copy, PencilLine } from 'lucide-react';
 import { useToast } from '@/app/components/ui/toast';
@@ -19,19 +20,19 @@ import {
 import { usePageClamp } from '@/lib/hooks/use-page-clamp';
 import { MasterDetailPage } from '@/app/components/patterns/master-detail-page';
 import { TabPanel } from '@/app/components/ui/standard-tabs';
-import { EMPTY_PERIOD, type PeriodValue } from '@/app/components/patterns/period-filter';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
+import { PeriodFilter, EMPTY_PERIOD, type PeriodValue } from '@/app/components/patterns/period-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { ApprovalDraftDialog } from './ApprovalDraftDialog';
 import { ApprovalHubNavigation, ApprovalHubToolbar } from './ApprovalHubNavigation';
 import { ApprovalQueueList } from './ApprovalQueueList';
-import { ApprovalQueueFilter } from './ApprovalQueueFilter';
 import { ApprovalDetailNotices, ApprovalDocumentView } from './ApprovalDocumentSections';
 import { APPROVAL_UNDO_MS } from './approval-undo-queue';
 import { useApprovalUndoQueue } from './useApprovalUndoQueue';
 import { useApprovalFocusMode } from './useApprovalFocusMode';
 import { useApprovalBulkSelection } from './useApprovalBulkSelection';
 import { useApprovalDocumentActions } from './useApprovalDocumentActions';
-import { APPROVAL_DECISION_LABELS, TAB_LABELS, approvalDecisionSchema } from './approval-decision-schema';
+import { APPROVAL_DECISION_LABELS, approvalDecisionSchema } from './approval-decision-schema';
 import {
   approvalKeys,
   approvalMutationOptions,
@@ -46,12 +47,20 @@ import {
   EMPTY_APPROVALS,
   EMPTY_MESSAGES,
   PAGE_SIZE,
+  STATUS_FILTER_OPTIONS,
   approvalTabId,
   isReadOnlyReference,
   linkedDocument,
   sanctionKey,
   type ApprovalPendingAction,
 } from './approval-hub-model';
+
+const TAB_LABELS: Record<ApprovalTab, string> = {
+  PENDING: '대기 중인 결재',
+  SUBMITTED: '내가 올린 결재',
+  PROCESSED: '내가 처리한 결재',
+  REFERENCED: '참조된 결재',
+};
 
 type Navigate = ReturnType<typeof useUnsavedChanges>;
 
@@ -245,6 +254,8 @@ function useApprovalQueue({
  * - 진입: 알림 링크(`?tab=…&doc=…`)가 그 문서를 바로 연다.
  */
 export default function ApprovalHubClient() {
+  const statusFilterId = useId();
+  const sortId = useId();
   const { toast } = useToast();
   const confirm = useConfirm();
   const queryClient = useQueryClient();
@@ -452,18 +463,48 @@ export default function ApprovalHubClient() {
       master={(
         // 탭이 고르는 것은 이 대기열(조회 조건·목록·페이지)이다. 상세는 고른 문서를 따른다.
         <TabPanel id={APPROVAL_QUEUE_PANEL_ID} aria-labelledby={approvalTabId(activeTab)} className="space-y-3">
-          <ApprovalQueueFilter
-            keyword={keyword}
-            period={period}
-            statusFilter={statusFilter}
-            showStatus={activeTab !== 'PENDING'}
-            sortDir={sortDir}
-            applyListFilter={applyListFilter}
-            setKeyword={setKeyword}
-            setPeriod={setPeriod}
-            setStatusFilter={setStatusFilter}
-            setSortDir={setSortDir}
-          />
+          <KeywordFilter
+            label="제목·번호"
+            placeholder="결재 문서 제목 또는 번호"
+            value={keyword}
+            onSearch={(next) => applyListFilter(() => setKeyword(next))}
+            onReset={() => applyListFilter(() => { setKeyword(''); setPeriod(EMPTY_PERIOD); setStatusFilter(''); setSortDir(''); })}
+          >
+            <PeriodFilter label="요청일" value={period} onChange={(next) => applyListFilter(() => setPeriod(next))} />
+            {activeTab !== 'PENDING' && (
+              <div className="space-y-1">
+                <label htmlFor={statusFilterId} className="text-[length:var(--font-size-body)] font-medium">문서 상태</label>
+                <NativeSelect
+                  id={statusFilterId}
+                  value={statusFilter}
+                  onChange={(event) => {
+                    const next = event.target.value as '' | SanctionStatusCode;
+                    applyListFilter(() => setStatusFilter(next));
+                  }}
+                  className="px-2"
+                >
+                  {STATUS_FILTER_OPTIONS.map((option) => (
+                    <option key={option.value || 'all'} value={option.value}>{option.label}</option>
+                  ))}
+                </NativeSelect>
+              </div>
+            )}
+            <div className="space-y-1">
+              <label htmlFor={sortId} className="text-[length:var(--font-size-body)] font-medium">정렬</label>
+              <NativeSelect
+                id={sortId}
+                value={sortDir}
+                onChange={(event) => {
+                  const next = event.target.value as '' | 'asc' | 'desc';
+                  applyListFilter(() => setSortDir(next));
+                }}
+                className="px-2"
+              >
+                <option value="">최신 문서 먼저</option>
+                <option value="asc">오래된 문서 먼저</option>
+              </NativeSelect>
+            </div>
+          </KeywordFilter>
           {bulkEligible.length > 1 && (
             <section className="space-y-2 rounded-md border border-border p-3" aria-label="여러 건 승인">
               <div className="flex flex-wrap items-center gap-2">

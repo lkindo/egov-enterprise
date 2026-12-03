@@ -68,7 +68,30 @@ import { UserOrgToolbarActions } from './UserOrgToolbarActions';
 import { UserOrgFilterBar, UserOrgTabNav } from './UserOrgListControls';
 import { UserOrgDeptMaster } from './UserOrgDeptMaster';
 import { UserOrgBulkMoveDialog, UserOrgBulkStatusDialog } from './UserOrgBulkDialogs';
-import { TAB_META, TAB_ROUTE_MAP, userAccessControlLinks } from './user-org-hub-config';
+import { TAB_META, TAB_ROUTE_MAP } from './user-org-hub-config';
+import { handOffTarget } from '@/lib/navigation/target-handoff';
+import { requestAccountMfa } from '@/lib/navigation/command-center-bridge';
+
+function userAccessControlLinks({ displayedUser, router, canAssignAuthority, canAuditAuthority, canOpenLoginLog, canRecoverMfa }: {
+  displayedUser: UserManage | undefined;
+  router: Pick<ReturnType<typeof useRouter>, 'push'>;
+  canAssignAuthority: boolean;
+  canAuditAuthority: boolean;
+  canOpenLoginLog: boolean;
+  canRecoverMfa: boolean;
+}) {
+  const handOffUser = displayedUser?.esntlId
+    ? { id: displayedUser.esntlId, loginId: displayedUser.userId ?? '', name: displayedUser.userNm ?? displayedUser.userId ?? '' }
+    : null;
+  return handOffUser && (canAssignAuthority || canAuditAuthority || canOpenLoginLog || (canRecoverMfa && displayedUser?.mfaEnabled))
+    ? {
+        onOpen: canAssignAuthority ? () => { handOffTarget('authority-user', handOffUser); router.push('/admin/security/authority'); } : undefined,
+        onOpenHistory: canAuditAuthority && handOffUser.loginId ? () => { handOffTarget('authority-history-user', handOffUser); router.push('/admin/security/authority'); } : undefined,
+        onOpenLoginLog: canOpenLoginLog && handOffUser.loginId ? () => { handOffTarget('login-log-user', handOffUser); router.push('/admin/system/logs/login'); } : undefined,
+        onRecoverMfa: canRecoverMfa && displayedUser?.mfaEnabled ? () => { handOffTarget('mfa-recover-user', handOffUser); requestAccountMfa(); } : undefined,
+      }
+    : null;
+}
 
 /*
  * 폼 검증 census 는 단추의 처리기를 심볼로 따라가 쓰기·동기 잠금·처리 중 표시를 함께 본다. 다른 파일 컴포넌트에 넘기는 처리기는

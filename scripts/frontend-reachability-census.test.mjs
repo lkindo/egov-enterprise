@@ -146,8 +146,8 @@ test('current repository keeps the known live chain and user hub split explicit'
   assert.deepEqual(
     virtualList.evidencePaths.runtime.nodes,
     [
-      'frontend/src/app/admin/operation/memo-reports/page.tsx',
-      'frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx',
+      'frontend/src/app/admin/operation/rewards/page.tsx',
+      'frontend/src/app/admin/operation/rewards/RewardManageClient.tsx',
       'frontend/src/app/components/ui/user-picker.tsx',
       'frontend/src/app/components/ui/virtual-scroll-list.tsx',
     ],

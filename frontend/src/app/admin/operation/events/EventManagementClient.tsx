@@ -233,7 +233,7 @@ export default function EventManagementClient() {
 
   // --- Data Fetching ---
   const { data: eventsData, isLoading, isError, error, refetch } = useQuery({
-    queryKey: operationKeys.eventsList(searchWrd, page, pageSize),
+    queryKey: [...operationKeys.eventsRoot, searchWrd, page, pageSize],
     queryFn: () => eventService.getEvents({ searchWrd, page, size: pageSize }),
   });
 

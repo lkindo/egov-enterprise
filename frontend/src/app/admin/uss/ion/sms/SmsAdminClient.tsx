@@ -177,7 +177,7 @@ export default function SmsAdminClient({
   }, [pathname, router, searchParams]);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: smsKeys.list(searchCondition, searchKeyword, page, pageSize),
+    queryKey: [...smsKeys.all, searchCondition, searchKeyword, page, pageSize],
     // 서버는 1부터 세는 page 를 읽는다(ADR-0036).
     queryFn: () => smsAdminService.getSmsList({
       // [2026-08-29] searchCondition 을 함께 보낸다.

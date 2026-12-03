@@ -286,7 +286,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
    * 조회 실패는 삼키지 않고 StandardDataTable 의 error/onRetry 로 화면에 드러낸다.
    */
   const { data, isLoading, isError, error, refetch } = useQuery({
-    queryKey: operationKeys.externalHrList(selectedEvntSn ?? null, searchKeyword, page, pageSize),
+    queryKey: [...operationKeys.externalHrRoot, selectedEvntSn ?? null, searchKeyword, page, pageSize],
     queryFn: () => externalHrAdminService.getExternalHrList({
       ...(selectedEvntSn !== undefined ? { evntSn: selectedEvntSn } : {}),
       name: searchKeyword,

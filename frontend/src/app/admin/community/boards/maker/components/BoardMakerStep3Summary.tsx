@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import type { UseFormWatch } from 'react-hook-form';
 import { ArrowUpRight, Info, ShieldCheck } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
+import { canOpenPage } from '@/lib/auth/page-access';
 import {
   BOARD_PURPOSES,
   PRIVATE_POST_POLICY_SUMMARY,
@@ -19,7 +21,6 @@ export function BoardMakerStep3Summary({
   selectedTemplate,
   watch,
   attachmentSummary,
-  canOpenAuthority,
   communitySummaryRow,
   communityAccessRuleItem,
 }: {
@@ -29,10 +30,11 @@ export function BoardMakerStep3Summary({
   selectedTemplate: string;
   watch: UseFormWatch<BoardMakerFormValues>;
   attachmentSummary: string;
-  canOpenAuthority: boolean;
   communitySummaryRow?: ReactNode;
   communityAccessRuleItem?: ReactNode;
 }) {
+  const { user } = useAuth();
+  const canOpenAuthority = canOpenPage(user, '/admin/security/authority');
   return (
     <div className="max-w-2xl space-y-4 text-left">
       <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border border-border p-4 text-[length:var(--font-size-body)] sm:grid-cols-[10rem_1fr]">

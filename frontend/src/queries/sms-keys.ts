@@ -3,8 +3,6 @@
  */
 export const smsKeys = {
   all: ['admin-sms'] as const,
-  list: (searchCondition: string, searchKeyword: string, page: number, pageSize: number) =>
-    [...smsKeys.all, searchCondition, searchKeyword, page, pageSize] as const,
   deliveryStatus: ['admin-sms-delivery-status'] as const,
   recipients: (smsTrsmSn: number | undefined) => ['sms-recipients', smsTrsmSn] as const,
 };

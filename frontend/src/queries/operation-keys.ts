@@ -3,13 +3,7 @@
  */
 export const operationKeys = {
   rewardsRoot: ['admin-rewards'] as const,
-  rewardsList: (searchKeyword: string, page: number, size: number) =>
-    [...operationKeys.rewardsRoot, searchKeyword, page, size] as const,
   eventsRoot: ['events-list'] as const,
-  eventsList: (searchWrd: string, page: number, pageSize: number) =>
-    [...operationKeys.eventsRoot, searchWrd, page, pageSize] as const,
   externalHrEventOptions: ['external-hr-event-options'] as const,
   externalHrRoot: ['admin-external-hr'] as const,
-  externalHrList: (selectedEvntSn: number | null | undefined, searchKeyword: string, page: number, pageSize: number) =>
-    [...operationKeys.externalHrRoot, selectedEvntSn ?? null, searchKeyword, page, pageSize] as const,
 };
