@@ -293,15 +293,14 @@ jobs:
 
   # 지속 배포의 마지막 단계. 배포 키는 서버의 authorized_keys 에서 command= 로 scripts/deploy-receiver.sh 만 실행하게
   # 묶여 있어, 이 잡이 보내는 것은 표준 입력(GHCR 읽기 토큰 한 줄 + 매니페스트)뿐이다. 운영 시크릿은 서버에만 있다.
+  # 동시성 그룹은 두지 않는다 — 그룹은 대기 중인 잡을 뒤에 온 잡으로 바꿔 치워, 늦게 빌드된 과거 커밋이 최신 커밋의
+  # 배포를 지울 수 있다. 순서는 서버 수신기가 잠금으로 한 번에 하나씩 받고 과거 커밋을 건너뛰어 정한다.
   deploy:
     needs: build-and-push
     if: github.event_name == 'workflow_run'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: production
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
     permissions:
       packages: read
     steps:
