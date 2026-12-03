@@ -10,6 +10,7 @@ import nuri.migration.domain.TargetValueGuard;
 import nuri.migration.etl.EtlChunkWriter;
 import nuri.migration.etl.EtlContractSupport;
 import nuri.migration.etl.EtlExecutor;
+import nuri.migration.etl.EtlPostgresCopySupport;
 import nuri.migration.etl.EtlRowTransformer;
 import nuri.migration.etl.EtlSourceQuerySupport;
 import nuri.migration.etl.EtlSourceReader;
@@ -84,6 +85,7 @@ public record MigrationExecutionContract(
             EtlSourceReader.class,
             EtlRowTransformer.class,
             EtlChunkWriter.class,
+            EtlPostgresCopySupport.class,
             TypeConverter.class,
             MappingValidator.class,
             MappingLiveMetadataValidator.class,

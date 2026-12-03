@@ -206,7 +206,12 @@ public final class EtlChunkWriter {
         List<CheckpointEntry> checkpoints = rows.stream().map(PreparedRow::checkpoint).toList();
         long written;
         try {
-            written = executeBatch(connection, sql, batch);
+            if (EtlPostgresCopySupport.supportsCopy(connection, writePlan.insertColumns(), rows)) {
+                written = EtlPostgresCopySupport.copyChunk(
+                        connection, table.target(), writePlan.insertColumns(), rows);
+            } else {
+                written = executeBatch(connection, sql, batch);
+            }
             registry.writePending(connection, checkpoint);
             state.write(connection, checkpoints);
         } catch (SQLException e) {

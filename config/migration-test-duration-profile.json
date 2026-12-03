@@ -40,6 +40,16 @@
         "kind": "local-junit",
         "baseCommit": "242da70e9be95841da027fdc73aca453c0d4727f",
         "measuredAt": "2026-11-16T08:09:41.273Z"
+      },
+      "nuri.migration.etl.EtlPostgresCopyIntegrationTest": {
+        "kind": "local-junit",
+        "baseCommit": "afeff221c8a7c6f6fbd87b1e59387f3bb72b6dc2",
+        "measuredAt": "2026-12-03T14:32:21.561Z"
+      },
+      "nuri.migration.etl.EtlPostgresCopySupportTest": {
+        "kind": "local-junit",
+        "baseCommit": "afeff221c8a7c6f6fbd87b1e59387f3bb72b6dc2",
+        "measuredAt": "2026-12-03T14:32:43.258Z"
       }
     }
   },
@@ -100,6 +110,8 @@
     "nuri.migration.domain.TargetValueGuardTest": 40,
     "nuri.migration.etl.EtlExecutorBatchCountTest": 4,
     "nuri.migration.etl.EtlExecutorProvidedJdbcTest": 2,
+    "nuri.migration.etl.EtlPostgresCopyIntegrationTest": 7739,
+    "nuri.migration.etl.EtlPostgresCopySupportTest": 133,
     "nuri.migration.etl.EtlReconciliationTest": 1200,
     "nuri.migration.etl.EtlSourcePagingTest": 887,
     "nuri.migration.etl.EtlSourceReadSessionTest": 95,

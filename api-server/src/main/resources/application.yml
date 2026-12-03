@@ -109,6 +109,10 @@ jwt:
   refresh-token-validity-ms: ${JWT_REFRESH_TOKEN_VALIDITY_MS:604800000}
 
 nuri:
+  # 사용자 단위 발송 한도(메일·SMS) 저장소(memory | database). 다중 API 노드 확장 시 database 로 전환한다.
+  rate-limit:
+    store: ${USER_RATE_LIMIT_STORE:memory}
+
   sms:
     provider: ${NURI_SMS_PROVIDER:none}
     sens:

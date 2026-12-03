@@ -329,6 +329,11 @@
       "reason": "V2 체인이나 PostgreSQL 카탈로그를 직접 단언한다. 벤더 프로젝트는 기준선에서 시작하므로 벤더 대조 시험으로 대체한다"
     },
     {
+      "test": "JdbcUserRateLimitStoreIntegrationTest.java",
+      "category": "as-is",
+      "reason": "시험 코드에 벤더 전용 문장이 없다"
+    },
+    {
       "test": "LegacyMenuRouteBackfillMigrationIntegrationTest.java",
       "category": "replacement",
       "reason": "V2 체인이나 PostgreSQL 카탈로그를 직접 단언한다. 벤더 프로젝트는 기준선에서 시작하므로 벤더 대조 시험으로 대체한다"

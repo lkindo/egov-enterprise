@@ -9,7 +9,7 @@ dependencies {
     api 'com.fasterxml.jackson.dataformat:jackson-dataformat-yaml'
     implementation 'org.flywaydb:flyway-core'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
-    runtimeOnly libs.postgresql
+    implementation libs.postgresql
 
     // Bounded, encrypted run-local identity index; never an operational target database.
     runtimeOnly 'com.h2database:h2'
