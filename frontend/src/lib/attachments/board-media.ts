@@ -1,4 +1,5 @@
 import DOMPurify from 'isomorphic-dompurify';
+import { FORBIDDEN_RICH_TEXT_TAGS, sanitizeAllowedInlineStyle } from '@/lib/sanitize-html';
 
 export type BoardMediaKind = 'image' | 'video';
 
@@ -74,10 +75,22 @@ export function getBoardMediaReferences(html: string): BoardMediaReference[] {
     .map(readBoardMediaReference).filter(reference => reference !== null);
 }
 
-/** Stored media markers never supply URLs. Preserve the existing DOMPurify policy for legacy rich text. */
+/** Stored media markers never supply URLs. Preserve safe formatting while stripping style/form/vector payloads. */
 export function sanitizeBoardRichText(html: string): string {
-  const fragment = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+  const fragment = DOMPurify.sanitize(html, {
+    RETURN_DOM_FRAGMENT: true,
+    FORBID_TAGS: FORBIDDEN_RICH_TEXT_TAGS,
+    FORBID_ATTR: ['srcdoc'],
+  });
   const ownerDocument = fragment.ownerDocument;
+  for (const element of fragment.querySelectorAll('[style]')) {
+    const cleanStyle = sanitizeAllowedInlineStyle(element.getAttribute('style') ?? '');
+    if (cleanStyle) {
+      element.setAttribute('style', cleanStyle);
+    } else {
+      element.removeAttribute('style');
+    }
+  }
   for (const figure of fragment.querySelectorAll('figure[data-board-file]')) {
     const reference = readBoardMediaReference(figure);
     const normalized = ownerDocument.createElement('figure');

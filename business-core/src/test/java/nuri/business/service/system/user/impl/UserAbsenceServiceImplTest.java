@@ -55,11 +55,16 @@ class UserAbsenceServiceImplTest {
     private UserAbsenceMapper userAbsenceMapper = new UserAbsenceMapperImpl();
 
     @Test
-    @DisplayName("부재 목록 조회 성공")
+    @DisplayName("부재 목록 조회 성공 (상한 페이징 적용)")
     void getAbsences_Success() {
         // given
         UserAbsence absence = UserAbsence.builder().userId("user1").userAbsnYn("N").build();
-        given(userAbsenceRepository.findAll()).willReturn(List.of(absence));
+        org.springframework.data.domain.Pageable expectedPage = org.springframework.data.domain.PageRequest.of(
+                0,
+                UserAbsenceServiceImpl.MAX_ABSENCE_LIST_SIZE,
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.ASC, "userId"));
+        given(userAbsenceRepository.findAll(expectedPage))
+                .willReturn(new org.springframework.data.domain.PageImpl<>(List.of(absence)));
 
         // when
         List<UserAbsenceDto> result = userAbsenceService.getAbsences();
@@ -67,10 +72,11 @@ class UserAbsenceServiceImplTest {
         // then
         assertThat(result).hasSize(1);
         assertThat(result.get(0).userId()).isEqualTo("user1");
+        verify(userAbsenceRepository).findAll(expectedPage);
     }
 
     @Test
-    @DisplayName("사용자 ID가 지정되면 기본 키로 요청한 기록만 조회한다")
+    @DisplayName("사용자 ID가 지정되면 기본 키로 요청한 기록만 조회하고 빈 목록·상한 초과는 방어한다")
     void getAbsencesForSelectedUsers() {
         List<String> ids = List.of("E-ABSENT", "E-NONE");
         UserAbsence absence = UserAbsence.builder().userId(ids.getFirst()).userAbsnYn("Y").build();
@@ -79,6 +85,12 @@ class UserAbsenceServiceImplTest {
         assertThat(userAbsenceService.getAbsences(ids))
                 .extracting(UserAbsenceDto::userId)
                 .containsExactly(ids.getFirst());
+        assertThat(userAbsenceService.getAbsences(List.of())).isEmpty();
+        List<String> oversized = java.util.Collections.nCopies(UserAbsenceServiceImpl.MAX_ABSENCE_LIST_SIZE + 1, "E1");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> userAbsenceService.getAbsences(oversized))
+                .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
         verify(userAbsenceRepository).findAllById(ids);
         org.mockito.Mockito.verifyNoMoreInteractions(userAbsenceRepository);
     }

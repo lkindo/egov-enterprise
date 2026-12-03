@@ -433,13 +433,12 @@ public class JwtTokenProvider {
     private static final String TYPE_REFRESH = "refresh";
 
     /**
-     * 토큰이 그 자리에 맞는 종류인지 본다. 다른 종류를 막는 대신 맞는 종류만 받아, 앞으로 종류가 늘어도 어느 자리에서도
-     * 통하지 않는다. {@code typ} 이 없는 토큰은 이 클레임을 넣기 전에 발급된 것이라 양쪽에서 받는다 — 막으면 롤링 배포 중
-     * 이전 노드가 발급한 토큰이 모두 401 이 된다.
+     * 토큰의 {@code typ} 클레임이 기대하는 용도({@code access} 또는 {@code refresh})와 정확히 일치하는지 검사한다.
+     * {@code typ} 이 없거나 다른 토큰은 어느 자리에서도 허용하지 않는다.
      */
     private static boolean isType(Claims claims, String expected) {
         String type = claims.get(CLAIM_TOKEN_TYPE, String.class);
-        return type == null || expected.equals(type);
+        return expected.equals(type);
     }
 
     public String createAccessToken(String userId, String role) {
@@ -699,16 +698,8 @@ public class JwtTokenProvider {
     }
 
     /**
-     * 액세스 토큰으로서 유효한지 검증한다. [W1-06]
-     *
-     * <p>{@code typ} 이 있으면 access 만 받고(refresh·모르는 종류 거부), 없으면 받는다({@link #isType}).
-     * 부재까지 막으면(typ=="access" 를 <i>요구</i>) 배포 이전에 발급된 무-typ 액세스 토큰이
-     * 신 노드에서 전량 401 이 되어 <b>롤링 배포 중 대량 로그아웃</b>이 난다.
-     *
-     * <p>⚠ 정직한 한계: 배포 이전에 발급된 <b>무-typ 리프레시 토큰은 그 수명(jwt.refresh-token-validity-ms, 기본 7일) 동안
-     * 액세스 자리에서도 통용</b>된다. 요청 인증은 리프레시 토큰 테이블을 보지 않으므로 그 행을 지워도 이미 발급된 토큰은 막히지
-     * 않는다 — 즉시 막으려면 요청 인증이 검사하는 세션차수({@link #assertSessionCycle})를 올린다(관리자 강제 로그아웃).
-     * 전원에게 하면 전원 재로그인이다. 이 한계를 '해결됨' 으로 보고하지 말 것.
+     * 액세스 토큰으로서 유효한지 검증한다.
+     * {@code typ} 클레임이 정확히 {@code access} 인 토큰만 허용하며, 리프레시·미지정·타 용도 토큰은 모두 거부한다.
      */
     public boolean validateToken(String token) {
         return parseAccessClaims(token) != null;
