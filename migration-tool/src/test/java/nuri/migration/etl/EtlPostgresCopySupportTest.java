@@ -71,7 +71,16 @@ class EtlPostgresCopySupportTest {
         assertThat(EtlPostgresCopySupport.supportsCopy(pg, List.of(), validRows)).isFalse();
         assertThat(EtlPostgresCopySupport.supportsCopy(pg, cols, List.of())).isFalse();
 
-        for (Object unsupported : new Object[] {"has\0nul", Double.NaN, Double.POSITIVE_INFINITY, Float.NaN, new Object()}) {
+        for (Object unsupported : new Object[] {
+                "has\0nul",
+                "\uD83D",
+                "a".repeat(EtlPostgresCopySupport.MAX_COPY_VALUE_CHARS + 1),
+                new byte[EtlPostgresCopySupport.MAX_COPY_BINARY_BYTES + 1],
+                Double.NaN,
+                Double.POSITIVE_INFINITY,
+                Float.NaN,
+                new Object()
+        }) {
             List<PreparedRow> rows = List.of(new PreparedRow(Map.of(), new Object[] {"ok", unsupported}, null, 1L));
             assertThat(EtlPostgresCopySupport.supportsCopy(pg, cols, rows)).isFalse();
         }
