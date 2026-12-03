@@ -87,6 +87,10 @@ function selectedScenarios() {
   return { [name]: picked };
 }
 
+/** 단독 로그인 표본 수. 앞의 몇 번은 갓 뜬 JVM 의 컴파일 시간이 섞이므로 판정에서 뺀다. */
+const SOLO_LOGIN_WARMUPS = 3;
+const SOLO_LOGIN_SAMPLES = 10;
+
 export const options = {
   summaryTrendStats: defaultOptions.summaryTrendStats,
   tags: {
@@ -101,10 +105,12 @@ export const options = {
   // 두 배 넘게 갈린다(284ms·722ms). 로그인 경로의 회귀(해시 비용, 해시를 한 번 더 하는 경로, 동기 외부 호출)는 부하 전
   // 단독 로그인의 중앙값(probe:solo-login)으로 잡고, 부하 중 p95 에는 로그인끼리 줄을 서는 비정상(연결 풀 점유 같은)만
   // 잡는 넓은 상한을 둔다. 로그인이 다른 요청을 굶기는지는 나머지 엔드포인트의 p95 와 실패율이 본다.
+  // 표본이 0건이면 중앙값이 0 으로 계산돼 통과하므로, 표본 수도 임계로 고정한다.
   thresholds: {
     checks: ['rate==1'],
     http_req_duration: ['p(95)<1000'],
     'http_req_duration{probe:solo-login}': ['med<450'],
+    'http_reqs{probe:solo-login}': [`count==${SOLO_LOGIN_SAMPLES}`],
     'http_req_duration{endpoint:login}': ['p(95)<1500'],
     'http_req_duration{endpoint:dashboard}': ['p(95)<800'],
     'http_req_duration{endpoint:users-list}': ['p(95)<600'],
@@ -130,20 +136,25 @@ export function setup() {
   return { token, references, startTime: new Date().toISOString(), loadLevel: __ENV.K6_SCENARIO || 'default' };
 }
 
-/** 단독 로그인 표본 수. 앞의 몇 번은 갓 뜬 JVM 의 컴파일 시간이 섞이므로 판정에서 뺀다. */
-const SOLO_LOGIN_WARMUPS = 3;
-const SOLO_LOGIN_SAMPLES = 10;
-
-/** 부하 전에 로그인을 하나씩 보낸다. 표본에만 probe 태그를 달아 'http_req_duration{probe:solo-login}' 임계가 판정한다. */
+/**
+ * 부하 전에 로그인을 하나씩 보낸다. 표본에만 probe 태그를 달아 'http_req_duration{probe:solo-login}' 임계가 판정한다.
+ *
+ * <p>요청마다 새 쿠키 저장소를 쓴다 — setup() 은 반복 하나라 기본 저장소가 비워지지 않는다. 앞 로그인이 받은 refreshToken
+ * 쿠키를 다음 로그인이 실으면 쿠키 자격으로 보아 CSRF 토큰을 요구해 403 이 된다(CredentialCookieCsrfPolicy). 실패하면 바로
+ * 멈춘다 — 비밀번호가 어긋난 채 계속 보내면 실패 횟수가 쌓여 시험 계정이 잠긴다.
+ */
 function measureSoloLogin() {
   const url = `${Config.BASE_URL}${Config.API_PREFIX}/auth/login`;
   const body = JSON.stringify({ userId: Config.TEST_USERNAME, password: Config.TEST_PASSWORD });
   for (let i = 0; i < SOLO_LOGIN_WARMUPS + SOLO_LOGIN_SAMPLES; i++) {
     const response = http.post(url, body, {
       headers: Config.getDefaultHeaders(),
+      jar: new http.CookieJar(),
       tags: i < SOLO_LOGIN_WARMUPS ? {} : { probe: 'solo-login' },
     });
-    check(response, { 'solo login status is 200': (r) => r.status === 200 });
+    if (!check(response, { 'solo login status is 200': (r) => r.status === 200 })) {
+      throw new Error(`단독 로그인 측정이 실패했다(HTTP ${response.status}).`);
+    }
   }
 }
 

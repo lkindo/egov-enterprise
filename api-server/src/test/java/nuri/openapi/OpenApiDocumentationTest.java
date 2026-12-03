@@ -60,11 +60,14 @@ class OpenApiDocumentationTest {
       assertThat(userIdsProp.path("type").asString()).as(dtoName).isEqualTo("array");
       assertThat(userIdsProp.path("maxItems").asInt()).as(dtoName).isEqualTo(100);
     }
-    var deptHierarchySchema = root.path("paths")
-        .path("/api/v1/admin/system/departments/batch-hierarchy").path("put")
-        .path("requestBody").path("content").path("application/json").path("schema");
-    assertThat(deptHierarchySchema.path("type").asString()).isEqualTo("array");
-    assertThat(deptHierarchySchema.path("maxItems").asInt()).isEqualTo(500);
+    for (String hierarchyPath : java.util.List.of("/api/v1/admin/system/departments/batch-hierarchy",
+        "/api/v1/admin/system/codes/cmmn/batch-hierarchy")) {
+      var hierarchySchema = root.path("paths")
+          .path(hierarchyPath).path("put")
+          .path("requestBody").path("content").path("application/json").path("schema");
+      assertThat(hierarchySchema.path("type").asString()).as(hierarchyPath).isEqualTo("array");
+      assertThat(hierarchySchema.path("maxItems").asInt()).as(hierarchyPath).isEqualTo(500);
+    }
   }
 
   @Test

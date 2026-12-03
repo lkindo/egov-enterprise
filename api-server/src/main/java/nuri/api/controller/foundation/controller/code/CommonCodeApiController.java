@@ -128,7 +128,13 @@ public class CommonCodeApiController {
     @PutMapping("/cmmn/batch-hierarchy")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#updateCmmnCodeHierarchy')")
     public ResponseEntity<ApiResponse<Void>> updateCmmnCodeHierarchy(
-            @RequestBody List<@Valid CmmnCodeHierarchyDto> items) {
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            array = @io.swagger.v3.oas.annotations.media.ArraySchema(
+                                    schema = @io.swagger.v3.oas.annotations.media.Schema(implementation = CmmnCodeHierarchyDto.class),
+                                    maxItems = CommonCodeService.MAX_HIERARCHY_BATCH_SIZE)))
+            @RequestBody @jakarta.validation.constraints.Size(max = CommonCodeService.MAX_HIERARCHY_BATCH_SIZE)
+            List<@jakarta.validation.constraints.NotNull @Valid CmmnCodeHierarchyDto> items) {
         commonCodeService.updateCmmnCodeHierarchy(items);
         return ResponseEntity.ok(ApiResponse.success(null));
     }

@@ -104,6 +104,19 @@ case "$MFA_REQUIRE_PROTECTED_EFFECTIVE" in
         ;;
 esac
 
+# 운영 API 는 업로드 악성코드 검사기(UploadContentScanner 빈)를 실은 이미지이거나 FILE_UPLOAD_ALLOW_UNSCANNED=true 여야 기동한다
+#   (UploadContentScanGuard). 이 스크립트는 이미지에 검사기가 있는지 알 수 없어서, 기존 컨테이너를 바꾼 뒤에야 기동 실패로
+#   알게 되지 않도록 어느 쪽인지 배포 전에 명시하게 한다 — 검사기를 실은 이미지면 false, 아니면 true.
+case "$(printf '%s' "${FILE_UPLOAD_ALLOW_UNSCANNED:-}" | tr '[:upper:]' '[:lower:]')" in
+    true|false) ;;
+    *)
+        echo "ERROR: FILE_UPLOAD_ALLOW_UNSCANNED 를 true 또는 false 로 명시해야 합니다(현재 값: ${FILE_UPLOAD_ALLOW_UNSCANNED:-없음})." >&2
+        echo "       검사기(UploadContentScanner 빈)를 실은 이미지면 false, 확장자·파일 머리 대조만으로 업로드를 받으려면 true 입니다." >&2
+        echo "       셸 환경에 export 해야 반영됩니다(.env 만으로는 반영되지 않음). docs/04-operations/upload-malware-scanning.md 참고." >&2
+        exit 1
+        ;;
+esac
+
 # [2026-11-17] 운영 배포는 주민등록번호 키링(AES-256-GCM)을 필수로 요구한다. 비우면 앱이 종전 ARIA 유틸(IV·무결성 없음 —
 #   같은 값은 같은 암호문)로 새 값을 암호화한다. 기존 ARIA 암호문은 키링을 켜도 그대로 읽히고, 새로 쓰는 값부터 v2 봉투가 된다.
 #   키 생성·백업·회전은 docs/04-operations/crypto-key-rotation.md §2·§7.1 을 따른다(잃으면 v2 값을 읽지 못한다).

@@ -133,7 +133,7 @@ export const updateCmmnCodeHierarchyOperation = /*#__PURE__*/ (() => {
   multipartParts: null,
   pathSchema: null,
   querySchema: null,
-  requestSchema: z.array(z.lazy(() => CmmnCodeHierarchyDtoRequestSchema.strict())),
+  requestSchema: z.array(z.lazy(() => CmmnCodeHierarchyDtoRequestSchema.strict())).max(500),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
   requestForbiddenPaths: [],

@@ -8,6 +8,9 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.FilterType;
 import org.springframework.core.env.MapPropertySource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.mock.env.MockEnvironment;
@@ -17,9 +20,19 @@ import nuri.business.service.file.UploadContentScanner;
 /** 운영 프로필에서 업로드 검사기가 없으면 명시 허용 없이는 기동하지 않는다. */
 class UploadContentScanGuardTest {
 
+    /**
+     * 운영 앱처럼 컴포넌트 탐색으로 가드를 찾는다 — 가드 클래스를 직접 등록하면 {@code @Component} 가 빠져 운영에서 가드가 사라져도
+     * 시험은 통과한다. 같은 패키지의 다른 구성은 뺀다.
+     */
+    @Configuration(proxyBeanMethods = false)
+    @ComponentScan(basePackageClasses = UploadContentScanGuard.class, excludeFilters = @ComponentScan.Filter(
+            type = FilterType.REGEX, pattern = "nuri\\.api\\.config\\.(?!UploadContentScanGuard$).*"))
+    static class ScannedLikeTheApplication {
+    }
+
     private static ApplicationContextRunner prod() {
         return new ApplicationContextRunner()
-                .withUserConfiguration(UploadContentScanGuard.class)
+                .withUserConfiguration(ScannedLikeTheApplication.class)
                 .withInitializer(context -> context.getEnvironment().setActiveProfiles("prod"));
     }
 
@@ -51,7 +64,7 @@ class UploadContentScanGuardTest {
     @Test
     void nonProdProfilesDoNotRequireAChoice() {
         new ApplicationContextRunner()
-                .withUserConfiguration(UploadContentScanGuard.class)
+                .withUserConfiguration(ScannedLikeTheApplication.class)
                 .withInitializer(context -> context.getEnvironment().setActiveProfiles("e2e"))
                 .run(context -> assertThat(context).hasNotFailed().doesNotHaveBean(UploadContentScanGuard.class));
     }
