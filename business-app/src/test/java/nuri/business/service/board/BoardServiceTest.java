@@ -2722,8 +2722,8 @@ class BoardServiceTest {
     }
 
     @Test
-    @DisplayName("원문은 4000자 이하라도 소독·엔티티 직렬화 후 4000자를 넘으면 400 을 던지고, 정확히 4000자는 통과한다")
-    void postSanitizeOverMaxLengthRejectsWith400While4000BoundaryPasses() {
+    @DisplayName("원문은 상한 이하라도 소독·엔티티 직렬화 후 상한을 넘으면 400 을 던지고, 정확히 상한(20,000자)은 통과한다")
+    void postSanitizeOverMaxLengthRejectsWith400WhileBoundaryPasses() {
         actAs("user1");
         BoardMaster master = policyMaster("BBS_01", "NONE", null);
         Board owned = versionedPost("BBS_01", 37L, "user1", null, null);
@@ -2736,8 +2736,9 @@ class BoardServiceTest {
         given(boardRepository.findById(37L)).willReturn(Optional.of(owned));
         given(boardRepository.save(any(Board.class))).willAnswer(invocation -> persistWithGeneratedPstSn(invocation.getArgument(0)));
 
-        String raw3993ExpandsTo4005 = "a".repeat(3990) + "&&&";
-        BoardSaveRequest expanding = new BoardSaveRequest("BBS_01", "제목", raw3993ExpandsTo4005,
+        int max = Board.PST_CN_MAX_LENGTH;
+        String rawUnderMaxExpandsOverMax = "a".repeat(max - 10) + "&&&";
+        BoardSaveRequest expanding = new BoardSaveRequest("BBS_01", "제목", rawUnderMaxExpandsOverMax,
                 null, null, null, null, null, null, null, null, null, 3);
 
         assertThatThrownBy(() -> boardService.createPost("user1", expanding))
@@ -2750,9 +2751,10 @@ class BoardServiceTest {
         verify(boardRepository, org.mockito.Mockito.never()).save(any(Board.class));
         assertThat(owned.getPstCn()).isEqualTo(originalContent);
 
-        BoardSaveRequest exact4000 = new BoardSaveRequest("BBS_01", "제목", "a".repeat(4000),
+        assertThat(max).as("서식 포함 본문 상한").isEqualTo(20_000);
+        BoardSaveRequest exactMax = new BoardSaveRequest("BBS_01", "제목", "a".repeat(max),
                 null, null, null, null, null, null, null, null, null, null);
-        assertThat(boardService.createPost("user1", exact4000)).isPositive();
+        assertThat(boardService.createPost("user1", exactMax)).isPositive();
     }
 
     @Test

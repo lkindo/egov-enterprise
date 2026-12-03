@@ -993,6 +993,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/BoardPostDateIndexMigrationIntegrationTest.java"
         },
         {
+          "id": "DB-MIG-BOARD-CONTENT-TEXT",
+          "source": "api-server/src/test/java/nuri/api/schema/BoardContentTextMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-MIG-COMMUNITY-BIGINT",
           "source": "api-server/src/test/java/nuri/api/schema/CommunityBigintMigrationIntegrationTest.java"
         },

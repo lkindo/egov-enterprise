@@ -1,6 +1,7 @@
 package nuri.api.controller;
 
 import nuri.api.support.ApiHttpIntegrationTest;
+import nuri.business.domain.board.Board;
 import nuri.business.security.annotation.WithMockCustomUser;
 import nuri.business.service.board.dto.BoardSaveRequest;
 import org.junit.jupiter.api.DisplayName;
@@ -59,7 +60,7 @@ class CollaborationInputErrorIntegrationTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[*].field", hasItem("pstTtl")));
 
-        var tooLong = boardPart(new BoardSaveRequest("BBS_000000000001", "제목", "가".repeat(4001),
+        var tooLong = boardPart(new BoardSaveRequest("BBS_000000000001", "제목", "가".repeat(Board.PST_CN_MAX_LENGTH + 1),
                 null, null, null, null, null, null, null, null, null, null));
         mvc.perform(multipart(HttpMethod.PUT, "/api/v1/boards/BBS_000000000001/posts/1/with-files").file(tooLong))
                 .andExpect(status().isBadRequest())
