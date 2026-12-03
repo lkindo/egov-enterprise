@@ -408,20 +408,27 @@ class ZeroDowntimeMigrationLinterTest {
     }
 
     @Test
-    void migrationHistorySupportsManualAndProtectedTagRuns(@TempDir Path root) throws Exception {
+    void migrationHistorySupportsManualProtectedTagAndContinuousDeployRuns(@TempDir Path root) throws Exception {
         HistoryFixture fixture = historyFixture(root);
         fixture.git("tag", "v1.0.0");
         assertThat(migrationHistoryViolations(root,
                 historyEvent(root, "workflow_dispatch", "refs/heads/main", fixture.base(), Map.of()))).isEmpty();
         assertThat(migrationHistoryViolations(root, historyEvent(root, "push", "refs/tags/v1.0.0",
                 fixture.base(), Map.of("before", "0".repeat(40))))).isEmpty();
+        assertThat(migrationHistoryViolations(root, historyEvent(root, "workflow_run", "refs/heads/main",
+                fixture.base(), Map.of("workflow_run", Map.of("head_sha", fixture.base()))))).isEmpty();
+        assertThat(migrationHistoryViolations(root, historyEvent(root, "workflow_run", "refs/heads/main",
+                fixture.base(), Map.of("workflow_run", Map.of("head_sha", "a".repeat(40)))))).isNotEmpty();
         fixture.git("checkout", "-qb", "unmerged");
         writeHistorySql(root, "V2__new.sql", "SELECT 2;\n");
         fixture.git("add", ".");
         fixture.git("commit", "-qm", "unmerged change");
         fixture.git("tag", "v2.0.0");
+        String unmerged = fixture.git("rev-parse", "HEAD");
         assertThat(migrationHistoryViolations(root, historyEvent(root, "push", "refs/tags/v2.0.0",
-                fixture.git("rev-parse", "HEAD"), Map.of("before", "0".repeat(40))))).isNotEmpty();
+                unmerged, Map.of("before", "0".repeat(40))))).isNotEmpty();
+        assertThat(migrationHistoryViolations(root, historyEvent(root, "workflow_run", "refs/heads/main",
+                unmerged, Map.of("workflow_run", Map.of("head_sha", unmerged))))).isNotEmpty();
     }
 
     @Test
@@ -645,11 +652,15 @@ class ZeroDowntimeMigrationLinterTest {
                     requireHistoryAncestor(root, testedCommit, historyCommit(root, ref));
                     baselines.add(before);
                     baselines.add(historyMergeBase(root, protectedCommit, before));
-                } else if ("push".equals(eventName) && ref.startsWith("refs/tags/")) {
+                } else if (("push".equals(eventName) && ref.startsWith("refs/tags/")) || "workflow_run".equals(eventName)) {
                     // A newly created tag legitimately has an all-zero 'before'. The tagged commit
                     // must already belong to the protected history; release CI evidence stays separate.
-                    if (!testedCommit.equals(historyCommit(root, ref))) {
-                        throw new IOException("release tag가 tested HEAD를 가리키지 않습니다.");
+                    // 지속 배포(workflow_run)도 같다 — 그 커밋의 이력 대조는 그것을 부른 main push CI 가 이미 했다.
+                    String target = "workflow_run".equals(eventName)
+                            ? requireHistorySha(event.path("workflow_run").path("head_sha").asString())
+                            : historyCommit(root, ref);
+                    if (!testedCommit.equals(target)) {
+                        throw new IOException("release tag 또는 지속 배포를 부른 커밋이 tested HEAD가 아닙니다.");
                     }
                     requireHistoryAncestor(root, testedCommit, protectedCommit);
                     baselines.add(testedCommit);
@@ -662,7 +673,7 @@ class ZeroDowntimeMigrationLinterTest {
                     }
                     baselines.add(historyMergeBase(root, protectedCommit, testedCommit));
                 } else {
-                    throw new IOException("지원하지 않는 GitHub event입니다. pull_request, branch/tag push, workflow_dispatch만 지원합니다.");
+                    throw new IOException("지원하지 않는 GitHub event입니다. pull_request, branch/tag push, workflow_run, workflow_dispatch만 지원합니다.");
                 }
             }
             for (String baseline : baselines) {
