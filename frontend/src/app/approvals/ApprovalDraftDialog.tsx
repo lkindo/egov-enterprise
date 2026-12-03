@@ -3,15 +3,12 @@
 import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { ArrowDown, ArrowUp, FileText, Plus, RefreshCcw, Save, UserPlus, UserRound, X } from 'lucide-react';
+import { RefreshCcw, Save } from 'lucide-react';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
-import { ApproverInlinePicker, INELIGIBLE_REASONS, REFERENCE_INELIGIBLE_REASONS } from './ApproverInlinePicker';
 import {
   ApprovalFinalReviewStep,
   ApprovalLatestDocumentDetails,
-  ApprovalLineSuggestionsSection,
-  ApprovalSavedLinesPanel,
   DRAFT_LABELS as LABELS,
   EMPTY_STAGE_MESSAGE,
   REFERENCE_LIMIT,
@@ -30,20 +27,22 @@ import {
   type LineSuggestion,
   type StageEditor,
 } from './ApprovalSavedLinesPanel';
+import { ApprovalDraftContentStep } from './ApprovalDraftContentStep';
+import { ApprovalDraftLineStep } from './ApprovalDraftLineStep';
+import {
+  buildBlockedApproverMessage,
+  buildBlockedRefereeMessage,
+  mapLineStagesForEditor,
+  parseTemporaryDraftForEditor,
+} from './approval-draft-helpers';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { FormErrorSummary } from '@/components/ui/form';
-import { NativeSelect } from '@/components/ui/native-select';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/app/components/ui/toast';
-import { AbsenceBadge } from '@/app/components/ui/absence-badge';
-import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader';
 import { fileService } from '@/services/foundation/file/FileService';
-import { ApprovalAttachmentList } from './ApprovalAttachmentList';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { getTodayYmd } from '@/lib/date/today-ymd';
 import { canPermission } from '@/lib/auth/permissions';
@@ -54,8 +53,6 @@ import {
   approvalUserService,
   type ApprovalReferee,
   type ApprovalSavedLine,
-  type ApprovalStageRequest,
-  type ApprovalTemporaryDraft,
   type ApprovalTemporaryDraftReference,
   type ApprovalTemporaryDraftSummary,
   type ApproverProfile,
@@ -73,9 +70,10 @@ const stageSchema = ApprovalStageRequestSchema.extend({
   kind: z.enum(['APPROVAL', 'AGREEMENT']),
   approverIds: z.array(z.string().trim().min(1).max(20)).min(1, EMPTY_STAGE_MESSAGE).max(10, '한 단계에는 최대 10명을 지정할 수 있습니다.'),
 });
-const draftSchema = ApprovalDraftRequestSchema.extend({ ...contentSchema.shape,
+const draftSchema = ApprovalDraftRequestSchema.extend({
+  ...contentSchema.shape,
   stages: z.array(stageSchema).min(1, '결재 단계를 추가해 주세요.').max(10, '결재는 최대 10단계입니다.'),
-  // [2026-10-04 D4] 참조자. 지정했을 때만 보낸다 — 빈 목록과 같은 뜻이다(서버도 없음을 빈 목록으로 본다).
+  // 참조자(D4). 지정했을 때만 보낸다 — 빈 목록과 같은 뜻이다(서버도 없음을 빈 목록으로 본다).
   references: z.array(z.string().trim().min(1).max(20)).max(20, '참조자는 최대 20명입니다.').optional(),
 }).superRefine((request, context) => {
   const ids = request.stages.flatMap(stage => stage.approverIds);
@@ -102,7 +100,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   // 확인 대화 함수. 이름을 `confirm` 으로 두지 않는다 — 쓰기 권한 census(축 3)가 이 파일이 import 하는 결재 쿼리 모듈의
   // `confirm`(승인·반려, APPROVAL_APPROVE)을 이름으로 맞춰, 승인하지 않는 기안 창을 승인 권한이 필요한 화면으로 센다.
   const askConfirm = useConfirm();
-  // [2026-10-16 GAP-COMPOSE-001] 알림 기능이 없는 구성에서는 참조자가 알림을 받는다고 말하지 않는다(서버 동작은 그대로다).
+  // 알림 기능이 없는 구성에서는 참조자가 알림을 받는다고 말하지 않는다(서버 동작은 그대로다).
   const notifies = hasDeliveryChannel('notification');
   const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
@@ -118,11 +116,6 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const [stages, setStages] = useState<StageEditor[]>(() => stagesFrom(source));
   const nextKey = useRef(stages.length);
   const [pickerStage, setPickerStage] = useState<number | null>(null);
-  /*
-   * [2026-10-04 D4] 이 차수에 지정할 참조자. 결재하지 않고 문서를 읽기만 하는 사람이다. 재상신·복제하면 원 문서 그 차수의 참조자를
-   * 결재선처럼 가져온다. 참조는 지울 수 없어, 재상신에서 이 목록에서 빼도 이미 참조된 사람은 문서를 계속 읽는다 — 이번 차수의
-   * 최종 결과 알림만 받지 않는다.
-   */
   // 재상신은 이전 차수 참조자를 미리 채우지 않는다 — 이번 차수에 한 명이라도 지정하면 그 차수에는 결재자가 참조자를 더할 수 없으므로
   // (D4 규칙 3) 기안자가 '계속 읽는 이전 참조자' 목록에서 직접 다시 지정하게 한다. 복제는 새 문서라 원 문서 참조자를 가져온다.
   const [referees, setReferees] = useState<UserSearchResult[]>(() => (resubmission ? [] : refereesFrom(template, user?.esntlId)));
@@ -134,18 +127,13 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const [serverError, setServerError] = useState('');
   const [needsReview, setNeedsReview] = useState(false);
   const [latestDocument, setLatestDocument] = useState<InformalSanctionDto>();
-  // 재상신에서 이 문서에 이미 참조된 사람(어느 차수든). 충돌 뒤 최신 문서를 불러왔으면 그 문서의 참조자다. 이 사람들은 문서를 계속 읽고,
-  // 문서당 20명은 이 사람들과 새로 지정할 사람을 합친 서로 다른 사람 수다.
+  // 재상신에서 이 문서에 이미 참조된 사람(어느 차수든). 충돌 뒤 최신 문서를 불러왔으면 그 문서의 참조자다.
   const existingReferees = useMemo<ApprovalReferee[]>(
     () => (resubmission ? (latestDocument ?? resubmission).references ?? [] : []),
     [resubmission, latestDocument],
   );
   const [expectedVersion, setExpectedVersion] = useState(resubmission?.version);
-  /*
-   * [V2_151] 첨부. 붙인 묶음(재상신은 지금 차수의 묶음, 이어 쓰기는 임시저장의 묶음)과 아직 올리지 않은 새 파일을 따로 둔다. 새 파일은
-   * 임시저장·상신할 때 한 번에 올려 새 묶음이 되고, 붙인 묶음을 대신한다 — 상신한 뒤에는 결재가 끝날 때까지 첨부를 바꿀 수 없다.
-   * 복제(template)는 원 문서의 첨부를 가져오지 않는다(남의 문서 묶음을 새 문서에 붙이지 않는다).
-   */
+  // 붙인 묶음(재상신은 지금 차수의 묶음, 이어 쓰기는 임시저장의 묶음)과 아직 올리지 않은 새 파일을 따로 둔다.
   const [attachment, setAttachment] = useState<number | undefined>(() => resubmission?.atchFileSn ?? undefined);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [uploaderKey, setUploaderKey] = useState(0);
@@ -159,7 +147,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const [refereeBlockedMessage, setRefereeBlockedMessage] = useState('');
   const pendingRef = useRef(false);
   const submittedRef = useRef(false);
-  // 사전 확인 요청 번호 — 늦게 도착한 앞 확인이 고친 결재선의 결과를 덮지 않게 한다(피커의 검색과 같은 방식).
+  // 사전 확인 요청 번호 — 늦게 도착한 앞 확인이 고친 결재선의 결과를 덮지 않게 한다.
   const precheckRef = useRef(0);
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -168,15 +156,11 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const taskTypes = useQuery({ ...approvalQueryOptions.taskTypes(), enabled: isOpen });
   const createMutation = useMutation(approvalMutationOptions.create(queryClient));
   const resubmitMutation = useMutation(approvalMutationOptions.resubmit(queryClient));
-  /*
-   * [2026-10-03 D3] 기안 임시저장. 저장·이어 쓰기·삭제는 기안 권한으로 연다 — 결재함의 '새 결재 기안' 과 같은 판정이다
-   * (표시 판정일 뿐 서버 인가는 그대로다). 재상신은 버전이 있는 기존 문서라 임시저장하지 않는다.
-   * 창을 열 때 임시저장을 이어 쓸지 묻지 않는다 — 목록에서 사용자가 고른다.
-   */
+  // 기안 임시저장(D3). 저장·이어 쓰기·삭제는 기안 권한으로 연다(표시 판정일 뿐 서버 인가는 그대로다).
   const canSaveTemporary = !resubmission && canPermission(user, 'APPROVAL_CREATE');
-  // [2026-10-16 D2] 나의 결재선 — 저장·불러오기 API 가 기안 권한을 요구한다. 재상신에서도 결재선을 다시 지정하므로 쓴다.
+  // 나의 결재선(D2) — 저장·불러오기 API 가 기안 권한을 요구한다. 재상신에서도 결재선을 다시 지정하므로 쓴다.
   const canUseSavedLines = canPermission(user, 'APPROVAL_CREATE');
-  // [V2_151] 첨부는 파일 올리기 권한(FILE_UPLOAD)이 있을 때만 고를 수 있다 — 없으면 이미 붙은 첨부만 보인다(표시 판정, 서버가 다시 본다).
+  // 첨부는 파일 올리기 권한(FILE_UPLOAD)이 있을 때만 고를 수 있다 — 없으면 이미 붙은 첨부만 보인다(표시 판정, 서버가 다시 본다).
   const canUploadFiles = canPermission(user, 'FILE_UPLOAD');
   // 복제 기안 창에도 둔다. 상한(20건) 안내와 409(C014) 문구가 이 목록을 가리키므로, 없으면 창을 닫아야 지울 수 있다.
   const showsTemporaryList = canSaveTemporary;
@@ -228,12 +212,11 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const close = useDirtyCloseGuard(edited, onClose);
   useUnsavedChanges(() => ({ dirty: edited && !submittedRef.current, pending: (pendingRef.current || refreshing) && !submittedRef.current }));
   const totalApprovers = stages.reduce((count, stage) => count + stage.users.length, 0);
-  // 결재자가 없는 단계는 임시저장하지 않는다(서버도 받지 않는다). 결재선을 만들기 시작했을 때만 그 사실을 말한다 —
-  // 아직 손대지 않은 기본 단계 하나를 두고 매번 알리지 않는다.
+  // 결재자가 없는 단계는 임시저장하지 않는다(서버도 받지 않는다). 결재선을 만들기 시작했을 때만 그 사실을 말한다.
   const emptyStageCount = stages.filter(stage => stage.users.length === 0).length;
   const lineStarted = step > 0 || stages.length > 1 || totalApprovers > 0;
   const touch = () => { setEdited(true); if (!needsReview && !temporaryConflict) setServerError(''); };
-  /** 새로 고른 파일이 있으면 한 번 올려 새 묶음으로 쓰고(다시 시도할 때 또 올리지 않는다), 없으면 붙인 묶음을 그대로 쓴다. */
+
   const resolveAttachment = async (): Promise<number | undefined> => {
     if (pendingFiles.length === 0) return attachment;
     const uploaded = await fileService.uploadFiles(pendingFiles);
@@ -250,6 +233,14 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
   const changeStep = (next: number) => {
     setStep(next);
     focusAfterRender(() => headingRef.current);
+  };
+  const setStageHeadingRef = (key: number, node: HTMLHeadingElement | null) => {
+    if (node) stageHeadings.current.set(key, node);
+    else stageHeadings.current.delete(key);
+  };
+  const setPickerButtonRef = (key: number, node: HTMLButtonElement | null) => {
+    if (node) pickerButtons.current.set(key, node);
+    else pickerButtons.current.delete(key);
   };
   const updateStage = (key: number, update: (stage: StageEditor) => StageEditor) => {
     touch(); draftValidation.setFormErrors({}, false);
@@ -285,17 +276,8 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     setNotice(`${index + 1}단계를 삭제했습니다. 남은 결재 순서를 확인해 주세요.`);
     focusAfterRender(() => stageHeadings.current.get(nextFocusKey));
   };
-  /**
-   * 가져온 결재선으로 편집기의 단계를 바꾼다(제안·나의 결재선 공통). 본인은 빼고, 결재선에 든 사람이 참조자로 골라져 있으면 참조자에서
-   * 뺀다 — 한 사람이 결재자이면서 참조자일 수 없다. 조용히 빼지 않고 돌려준 안내 문장으로 말한다. 넣을 사람이 없으면 null.
-   */
   const adoptLine = (line: Pick<LineSuggestion, 'stages'>): string | null => {
-    const next = (line.stages ?? []).map(stage => ({
-      key: nextKey.current++,
-      kind: (stage.kind === 'AGREEMENT' ? 'AGREEMENT' : 'APPROVAL') as ApprovalStageRequest['kind'],
-      users: (stage.approvers ?? []).filter(person => person.esntlId && person.esntlId !== user?.esntlId)
-        .map(person => ({ esntlId: person.esntlId, userNm: person.userNm, deptNm: person.deptNm })),
-    }));
+    const next = mapLineStagesForEditor(line, user?.esntlId, () => nextKey.current++);
     if (next.length === 0) return null;
     touch(); draftValidation.setFormErrors({}, false);
     setStages(next);
@@ -304,16 +286,11 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     if (moved.length > 0) setReferees(current => current.filter(person => !nextIds.has(person.esntlId ?? '')));
     return moved.length > 0 ? ` 결재선에 든 ${moved.map(person => person.userNm || UNKNOWN_USER).join(', ')}는 참조자에서 뺐습니다.` : '';
   };
-  /** 제안된 결재선을 그대로 가져온다. 지금 결재자가 될 수 없는 사람은 다음 단계의 사전 확인이 알려 준다. */
   const applyLine = (line: LineSuggestion) => {
     const movedNotice = adoptLine(line);
     if (movedNotice === null) return;
     setNotice(`결재선을 가져왔습니다: ${describeLine(line)}${movedNotice}`);
   };
-  /**
-   * [2026-10-16 D2] 나의 결재선을 가져온다. 서버는 지금 결재자로 지정할 수 있는 사람만 보내고, 자격을 잃은 사람은 이름 없이 그 수만
-   * 보낸다 — 빠진 사람이 있으면 그 사실을 말한다(조용히 줄어든 결재선을 상신하지 않게).
-   */
   const applySavedLine = (line: ApprovalSavedLine) => {
     const movedNotice = adoptLine(line);
     if (movedNotice === null) {
@@ -327,14 +304,9 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       : '';
     setNotice(`‘${line.aplnNm}’ 결재선을 가져왔습니다: ${describeLine(line)}${droppedNotice}${movedNotice}`);
   };
-  /**
-   * 나의 결재선 저장이 결재자 없는 단계를 만났다 — 상신과 같이 그 단계의 결재자 칸에 오류를 두고 첫 칸으로 옮긴다. 요약은 그 칸을
-   * 편집기의 번호('2단계 결재자')로 부른다.
-   */
   const reportEmptyStages = (indexes: readonly number[]) => {
     draftValidation.setFormErrors(Object.fromEntries(indexes.map(index => [`stages.${index}.approverIds`, EMPTY_STAGE_MESSAGE])));
   };
-  /** 최근 결재자를 마지막 단계에 더한다. */
   const addRecent = (person: ApproverProfile) => {
     const target = stages[stages.length - 1];
     if (!person.esntlId || !target) return;
@@ -344,13 +316,17 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     updateStage(target.key, current => ({ ...current, users: [...current.users, { esntlId: person.esntlId, userNm: person.userNm, deptNm: person.deptNm }] }));
     setNotice(`${person.userNm || '선택한 사용자'}를 ${stages.length}단계에 추가했습니다.`);
   };
-  /**
-   * 최종 확인 단계로 넘어가면서 결재자가 될 수 있는지 서버에 묻는다(상신 때 검사와 같은 판정). 기다리게 하지 않는다 —
-   * 결과가 오면 부재 표시를 붙이고, 될 수 없는 사람이 있으면 상신을 막는다. 확인하지 못하면 막지 않는다(상신 때 서버가 다시 본다).
-   *
-   * [2026-10-03] 마지막 요청의 결과만 받는다. 종전에는 '이전' 으로 돌아가 결재선을 고친 뒤 다시 넘어오면, 늦게 도착한
-   * 앞 확인이 이미 뺀 사람을 들어 상신을 막았다.
-   */
+  const precheckReferees = async (ids: readonly string[], request: number) => {
+    if (ids.length === 0) return;
+    try {
+      const profiles = await approvalUserService.checkApprovers([...ids]);
+      if (request !== precheckRef.current || !Array.isArray(profiles)) return;
+      const message = buildBlockedRefereeMessage(profiles, referees);
+      if (message) setRefereeBlockedMessage(message);
+    } catch {
+      // 사전 확인은 도움말이며 상신 때 서버가 다시 본다.
+    }
+  };
   const precheckApprovers = async (ids: string[], refereeCheckIds: readonly string[] = []) => {
     const request = ++precheckRef.current;
     void precheckReferees(refereeCheckIds, request);
@@ -358,32 +334,12 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       const profiles = await approvalUserService.checkApprovers(ids);
       if (request !== precheckRef.current || !Array.isArray(profiles)) return;
       setChecked(profiles);
-      const blocked = profiles.filter(profile => !profile.eligible);
-      if (blocked.length === 0) return;
-      const names = new Map(stages.flatMap(stage => stage.users).map(person => [person.esntlId, person.userNm]));
-      setBlockedMessage(`결재자로 지정할 수 없는 사람이 있습니다: ${blocked.map(profile => `${profile.userNm || names.get(profile.esntlId) || profile.esntlId}(${INELIGIBLE_REASONS[profile.ineligibleReason ?? ''] ?? '확인 필요'})`).join(', ')}. ‘이전’ 으로 돌아가 결재선을 고쳐 주세요.`);
+      const message = buildBlockedApproverMessage(profiles, stages);
+      if (message) setBlockedMessage(message);
     } catch {
       // 사전 확인은 도움말이다. 실패해도 상신은 서버가 같은 규칙으로 판정한다.
     }
   };
-  /**
-   * 새로 지정할 참조자도 상신 때 검사와 같은 판정(사용 중·결재 조회 권한)으로 미리 본다(D4). 복제·임시저장으로 가져온 참조자는
-   * 그사이 사용 중지됐거나 권한을 잃었을 수 있다. 결재선 확인과 같은 요청 번호를 써서 늦게 온 앞 확인을 버린다.
-   */
-  const precheckReferees = async (ids: readonly string[], request: number) => {
-    if (ids.length === 0) return;
-    try {
-      const profiles = await approvalUserService.checkApprovers([...ids]);
-      if (request !== precheckRef.current || !Array.isArray(profiles)) return;
-      const blocked = profiles.filter(profile => !profile.referenceEligible);
-      if (blocked.length === 0) return;
-      const names = new Map(referees.map(person => [person.esntlId, person.userNm]));
-      setRefereeBlockedMessage(`참조자로 지정할 수 없는 사람이 있습니다: ${blocked.map(profile => `${profile.userNm || names.get(profile.esntlId) || UNKNOWN_USER}(${REFERENCE_INELIGIBLE_REASONS[profile.referenceIneligibleReason ?? ''] ?? '확인 필요'})`).join(', ')}. ‘이전’ 으로 돌아가 참조자에서 빼 주세요.`);
-    } catch {
-      // 결재선 확인과 같다 — 도움말이며 상신 때 서버가 다시 본다.
-    }
-  };
-  /** 이전 단계로. 최종 확인을 떠나면 진행 중인 사전 확인과 그 결과를 버린다 — 결재선을 고치면 다시 확인한다. */
   const goBack = () => {
     if (step === 2) {
       precheckRef.current += 1;
@@ -393,7 +349,6 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     }
     changeStep(step - 1);
   };
-  /** 펼친 피커에서 누른 사람을 넣거나 뺀다. 판정은 피커가 미리 막고, 여기서는 한 번 더 확인한다. */
   const togglePerson = (key: number, index: number, person: UserSearchResult, selected: boolean) => {
     const id = person.esntlId;
     if (!id) { setNotice('사용자 식별자를 확인할 수 없어 추가하지 않았습니다.'); return; }
@@ -410,10 +365,6 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     updateStage(key, current => ({ ...current, users: [...current.users, person] }));
     setNotice(`${person.userNm || '선택한 사용자'}를 ${index + 1}단계에 추가했습니다.`);
   };
-  /**
-   * 참조자 피커에서 누른 사람을 넣거나 뺀다(D4). 본인·결재선에 든 사람·이미 이 문서의 참조자인 사람은 넣지 않고, 문서당 20명을
-   * 넘기지 않는다. 판정은 피커가 미리 막고 여기서 한 번 더 본다 — 자격(사용 중·결재 조회 권한)은 피커와 최종 확인이 서버에 묻는다.
-   */
   const toggleReferee = (person: UserSearchResult, selected: boolean) => {
     const id = person.esntlId;
     if (!id) { setNotice('사용자 식별자를 확인할 수 없어 추가하지 않았습니다.'); return; }
@@ -434,11 +385,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     setReferees(current => [...current, person]);
     setNotice(`${person.userNm || '선택한 사용자'}를 참조자로 넣었습니다.`);
   };
-  /**
-   * 기안 임시저장(D3). 첫 저장은 새로 만들고, 그 뒤로는 받은 버전으로 같은 임시저장을 바꾼다. 결재자가 없는 단계는 빼고
-   * 보내며 화면이 저장 전과 후에 그 사실을 말한다. 저장하는 동안 입력을 잠근다 — 저장 중에 고친 내용을 저장된 것으로
-   * 표시하지 않기 위해서다. 자격(결재 권한·사용 중)은 보지 않는다 — 미완성 기안을 받고, 다시 열 때 지금 자격으로 판정한다.
-   */
+  /** 기안 임시저장(D3). 저장 중에는 입력을 잠그고, 첨부는 같은 잠금 안에서 한 번만 올린다. */
   const handleSaveTemporary = async () => {
     if (pendingRef.current || !canSaveTemporary || temporaryConflict) return;
     const savedStages = stages.filter(stage => stage.users.length > 0);
@@ -491,47 +438,23 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       void queryClient.invalidateQueries({ queryKey: approvalKeys.temporaryDrafts() });
     } finally { pendingRef.current = false; setSavingTemporary(false); }
   };
-  /**
-   * 임시저장을 편집기에 채운다. 결재선은 새 key 로 만들어 단계 카드의 초점·피커 상태가 앞 내용과 섞이지 않게 한다.
-   * 지금 결재자가 될 수 없는 사람은 사유를 밝히고, 최종 확인의 사전 확인이 상신을 막는다. 신청일은 저장하지 않으므로 오늘이다.
-   */
-  const applyTemporaryDraft = (draft: ApprovalTemporaryDraft & ApprovalTemporaryDraftReference) => {
-    const nextStages: StageEditor[] = (draft.stages ?? []).map(stage => {
-      const kind = stage.kind;
-      if (kind !== 'APPROVAL' && kind !== 'AGREEMENT') throw new Error('임시저장의 결재 단계 유형을 확인할 수 없습니다. 다시 불러와 주세요.');
-      return {
-        key: nextKey.current++, kind,
-        users: (stage.approvers ?? []).map(person => ({ esntlId: person.esntlId, userNm: person.userNm || UNKNOWN_USER, deptNm: person.deptNm ?? undefined, absent: person.absent ?? undefined })),
-      };
-    });
-    const blocked = (draft.stages ?? []).flatMap(stage => stage.approvers ?? []).filter(person => person.eligible === false);
-    // 참조자도 지금 자격(사용 중·결재 조회 권한)과 함께 온다(D4). 지정할 수 없는 사람은 이름 대신 사유를 밝힌다.
-    const nextReferees: UserSearchResult[] = (draft.references ?? []).filter(person => person.esntlId)
-      .map(person => ({ esntlId: person.esntlId, userNm: person.userNm || UNKNOWN_USER, deptNm: person.deptNm ?? undefined, absent: person.absent ?? undefined }));
-    const blockedReferees = (draft.references ?? []).filter(person => person.referenceEligible === false);
+  const applyTemporaryDraft = (draft: Parameters<typeof parseTemporaryDraftForEditor>[0]) => {
+    const parsed = parseTemporaryDraftForEditor(draft, () => nextKey.current++);
     setTaskSeCd(draft.taskSeCd ?? '');
     setTaskChosen(Boolean(draft.taskSeCd));
     setDocTtl(draft.docTtl ?? '');
     setDocCn(draft.docCn ?? '');
     setReqYmd(getTodayYmd());
-    setStages(nextStages.length > 0 ? nextStages : [{ key: nextKey.current++, kind: 'APPROVAL', users: [] }]);
-    setReferees(nextReferees);
+    setStages(parsed.stages);
+    setReferees(parsed.referees);
     setAttachment(draft.atchFileSn ?? undefined); setPendingFiles([]); setUploaderKey(key => key + 1);
     setTemporaryDraft({ temporaryDraftSn: draft.temporaryDraftSn, version: draft.version });
     contentValidation.setFormErrors({}, false); draftValidation.setFormErrors({}, false);
     precheckRef.current += 1; setChecked([]); setBlockedMessage(''); setRefereeBlockedMessage(''); setPickerStage(null); setRefereePickerOpen(false);
     setTemporaryConflict(false); setServerError(''); setNotice(''); setEdited(false);
-    const blockedRefereeNotice = blockedReferees.length > 0
-      ? ` 참조자로 지정할 수 없는 사람이 있습니다: ${blockedReferees.map(person => `${person.userNm || UNKNOWN_USER}(${REFERENCE_INELIGIBLE_REASONS[person.referenceIneligibleReason ?? ''] ?? '확인 필요'})`).join(', ')}. 참조자에서 빼 주세요.`
-      : '';
-    setTemporaryNotice(blocked.length > 0
-      ? `‘${temporaryDraftLabel(draft)}’ 임시저장을 불러왔습니다. 결재자로 지정할 수 없는 사람이 있습니다: ${blocked.map(person => `${person.userNm || UNKNOWN_USER}(${INELIGIBLE_REASONS[person.ineligibleReason ?? ''] ?? '확인 필요'})`).join(', ')}. 결재선에서 빼고 다른 사람을 지정해 주세요.${blockedRefereeNotice}`
-      : blockedReferees.length > 0
-        ? `‘${temporaryDraftLabel(draft)}’ 임시저장을 불러왔습니다.${blockedRefereeNotice}`
-        : `‘${temporaryDraftLabel(draft)}’ 임시저장을 불러왔습니다. 마지막 저장 ${savedAtLabel(draft.mdfcnDt) || '시각 미확인'}. 신청일은 저장하지 않아 오늘로 시작합니다.`);
+    setTemporaryNotice(parsed.notice);
     changeStep(0);
   };
-  /** 상세를 서버에서 다시 읽어 채운다. 없으면(상신했거나 지웠으면) 그 사실을 말하고 연결을 끊는다. */
   const loadTemporaryDraft = async (temporaryDraftSn: number) => {
     setResumingDraftSn(temporaryDraftSn);
     try {
@@ -544,7 +467,6 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       } else setServerError(extractErrorMessage(error, '임시저장을 불러오지 못했습니다. 입력은 유지됩니다. 다시 시도해 주세요.'));
     } finally { setResumingDraftSn(null); }
   };
-  /** '이어 쓰기'. 작성 중인 내용이 있으면 바꿀지 먼저 묻는다 — 창을 열 때는 묻지 않는다. */
   const handleResumeTemporary = async (summary: ApprovalTemporaryDraftSummary) => {
     const temporaryDraftSn = summary.temporaryDraftSn;
     if (typeof temporaryDraftSn !== 'number' || pendingRef.current || resumingDraftSn !== null) return;
@@ -557,7 +479,6 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     }))) return;
     await loadTemporaryDraft(temporaryDraftSn);
   };
-  /** 충돌 뒤 '최신 임시저장 불러오기' — 다른 곳에서 고친 내용으로 바꾼다. */
   const reloadTemporaryDraft = async () => {
     if (!temporaryDraft || pendingRef.current || resumingDraftSn !== null) return;
     if (edited && !(await askConfirm({
@@ -568,7 +489,6 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     }))) return;
     await loadTemporaryDraft(temporaryDraft.temporaryDraftSn);
   };
-  /** 충돌 뒤 '연결을 끊고 계속 작성' — 지금 내용은 남기고, 다음 저장은 새 임시저장이, 다음 상신은 새 문서가 된다. */
   const detachTemporaryDraft = () => {
     setTemporaryDraft(undefined); setTemporaryConflict(false); setServerError(''); setEdited(true);
     setTemporaryNotice('임시저장과의 연결을 끊었습니다. 다시 임시저장하면 새 임시저장이 되고, 상신하면 새 문서로 올라갑니다.');
@@ -658,9 +578,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
         if (isContentError) { setStep(0); contentValidation.setFormErrors(fieldErrors); }
         else { setStep(1); draftValidation.setFormErrors(fieldErrors); }
       }
-      // [2026-10-03 D3] 409 는 무엇이 부딪혔는지에 따라 길이 다르다. 재상신은 문서 버전 충돌이라 최신 문서를 확인한다.
-      //   새 기안의 C013 은 이어 쓴 임시저장이 이미 상신되었거나 바뀐 것이다 — 최신 임시저장을 불러오거나 연결을 끊게 한다.
-      //   종전처럼 새 기안에서 needsReview 를 켜면 '최신 문서 확인' 버튼이 없어 상신이 영영 잠긴다.
+      // 409 는 무엇이 부딪혔는지에 따라 갈린다(재상신 버전 충돌 vs 이어 쓴 임시저장 C013 충돌).
       const { status, code } = responseError(error);
       if (status === 409 && resubmission) {
         setNeedsReview(true);
@@ -728,102 +646,77 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
                 </ul>
               </section>
             ) : null)}
-            <div className="space-y-2"><label htmlFor="approval-draft-title" className="text-sm font-semibold">제목 (필수)</label><Input id="approval-draft-title" {...contentValidation.fieldProps('docTtl')} value={docTtl} maxLength={256} onChange={event => { touch(); contentValidation.clearError('docTtl'); setDocTtl(event.target.value); }} placeholder="결재할 내용을 한 문장으로 적어 주세요" />{fieldError('docTtl')}</div>
-            <div className="space-y-2"><label htmlFor="approval-draft-content" className="text-sm font-semibold">본문 (선택)</label><textarea id="approval-draft-content" {...contentValidation.fieldProps('docCn')} value={docCn} maxLength={4000} rows={6} onChange={event => { touch(); contentValidation.clearError('docCn'); setDocCn(event.target.value); }} className="w-full rounded-md border border-input bg-background p-3 text-sm focus-visible:outline-2 focus-visible:outline-ring" /><p className="text-xs text-muted-foreground">검토에 필요한 배경과 요청 사항을 적어 주세요. {docCn.length}/4000자</p>{fieldError('docCn')}{taskTemplate && docCn.trim() !== taskTemplate && <Button type="button" variant="outline" size="sm" onClick={() => { touch(); setDocCn(current => current.trim() ? `${current}\n\n${taskTemplate}` : taskTemplate); setNotice('업무 구분의 본문 양식을 넣었습니다.'); }}><FileText aria-hidden="true" /> 업무 양식 넣기</Button>}</div>
-            <div className="space-y-2">
-              <p className="text-sm font-semibold">첨부 파일 (선택)</p>
-              {attachment !== undefined && <>
-                <ApprovalAttachmentList atchFileSn={attachment} label="붙인 첨부 파일" />
-                <Button type="button" variant="outline" size="sm" onClick={() => { touch(); setAttachment(undefined); }}>첨부 빼기</Button>
-              </>}
-              {canUploadFiles ? <>
-                <StandardFileUploader key={uploaderKey} onFilesChange={files => { touch(); setPendingFiles(files); }} />
-                <p className="text-xs text-muted-foreground">{attachment !== undefined ? '새 파일을 고르면 붙인 첨부 대신 새 파일로 바뀝니다. ' : ''}상신하면 결재가 끝날 때까지 첨부를 바꾸거나 지울 수 없습니다.{resubmission ? ' 앞 차수의 첨부는 그 차수 이력에 남습니다.' : ''}</p>
-              </> : <p className="text-xs text-muted-foreground">파일을 올릴 권한이 없어 첨부를 고를 수 없습니다.</p>}
-            </div>
-            <div className="space-y-2">
-              <label htmlFor="approval-draft-task-type" className="text-sm font-semibold">업무 구분 (필수)</label>
-              {taskTypes.isLoading ? <p role="status" className="text-sm text-muted-foreground">업무 구분을 불러오는 중입니다.</p>
-                : taskTypes.isError ? <div role="alert" className="space-y-2"><p>업무 구분을 불러오지 못했습니다.</p><Button type="button" variant="outline" onClick={() => { void taskTypes.refetch(); }}><RefreshCcw aria-hidden="true" /> 다시 시도</Button></div>
-                : !hasTaskTypes ? <div role="alert" className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm"><p>등록된 업무 구분이 없어 결재를 올릴 수 없습니다.</p><p className="mt-1 text-muted-foreground">관리자에게 업무 구분 등록을 요청해 주세요.</p></div>
-                : <Select value={effectiveTask} onValueChange={value => { touch(); contentValidation.clearError('taskSeCd'); setTaskSeCd(value); setTaskChosen(true); }}><SelectTrigger id="approval-draft-task-type" {...contentValidation.fieldProps('taskSeCd')} className="w-full"><SelectValue placeholder="업무 구분을 선택하세요" /></SelectTrigger><SelectContent>{taskOptions.map(code => <SelectItem key={code.dtlCd} value={code.dtlCd}>{code.dtlCdNm || code.dtlCd}</SelectItem>)}</SelectContent></Select>}
-              {fieldError('taskSeCd')}
-            </div>
-            <div className="space-y-2"><label htmlFor="approval-draft-req-ymd" className="text-sm font-semibold">신청일</label><Input id="approval-draft-req-ymd" {...contentValidation.fieldProps('reqYmd')} type="date" value={reqYmd.length === 8 ? `${reqYmd.slice(0, 4)}-${reqYmd.slice(4, 6)}-${reqYmd.slice(6, 8)}` : ''} onChange={event => { touch(); contentValidation.clearError('reqYmd'); setReqYmd(event.target.value.replace(/-/g, '')); }} className="max-w-xs" />{fieldError('reqYmd')}</div>
+            <ApprovalDraftContentStep
+              docTtl={docTtl}
+              docCn={docCn}
+              reqYmd={reqYmd}
+              effectiveTask={effectiveTask}
+              taskOptions={taskOptions}
+              hasTaskTypes={hasTaskTypes}
+              taskTypesLoading={taskTypes.isLoading}
+              taskTypesError={taskTypes.isError}
+              onRetryTaskTypes={() => { void taskTypes.refetch(); }}
+              taskTemplate={taskTemplate}
+              attachment={attachment}
+              canUploadFiles={canUploadFiles}
+              uploaderKey={uploaderKey}
+              isResubmission={Boolean(resubmission)}
+              fieldProps={contentValidation.fieldProps}
+              renderFieldError={fieldError}
+              onTitleChange={value => { touch(); contentValidation.clearError('docTtl'); setDocTtl(value); }}
+              onContentChange={value => { touch(); contentValidation.clearError('docCn'); setDocCn(value); }}
+              onInsertTaskTemplate={() => { touch(); setDocCn(current => current.trim() ? `${current}\n\n${taskTemplate}` : taskTemplate); setNotice('업무 구분의 본문 양식을 넣었습니다.'); }}
+              onRemoveAttachment={() => { touch(); setAttachment(undefined); }}
+              onPendingFilesChange={files => { touch(); setPendingFiles(files); }}
+              onTaskTypeChange={value => { touch(); contentValidation.clearError('taskSeCd'); setTaskSeCd(value); setTaskChosen(true); }}
+              onReqYmdChange={value => { touch(); contentValidation.clearError('reqYmd'); setReqYmd(value); }}
+            />
           </>}
-          {step === 1 && <>
-            {resubmission && <p className="rounded-md bg-muted p-3 text-sm">이전 결재선을 가져왔습니다. 결재자와 순서를 다시 확인해 주세요. 이전 차수는 이력에 보존됩니다.</p>}
-            {template && !temporaryDraft && <p className="rounded-md bg-muted p-3 text-sm">복제한 문서의 결재선입니다. 결재자와 순서를 다시 확인해 주세요.</p>}
-            {canUseSavedLines && <ApprovalSavedLinesPanel stages={values.stages} disabled={submitting || savingTemporary} onApply={applySavedLine} onNotice={setNotice} onEmptyStages={reportEmptyStages} />}
-            {!resubmission && suggestions.data && (
-              <ApprovalLineSuggestionsSection
-                lines={[...(suggestions.data.lines ?? []), ...(suggestions.data.otherLines ?? [])]}
-                recentApprovers={suggestions.data.recentApprovers ?? []}
-                onApplyLine={applyLine}
-                onAddRecent={addRecent}
-              />
-            )}
-            <p id="approval-stage-help" className="text-sm text-muted-foreground">앞 단계의 모든 사람이 승인해야 다음 단계로 넘어갑니다. 합의 단계도 전원 동의가 필요합니다. 최대 10단계, 단계별 10명, 전체 50명이며 자기 결재와 중복 지정은 할 수 없습니다.</p>
-            <ol aria-label="결재선 단계" className="space-y-3">
-              {stages.map((stage, index) => <li key={stage.key} className="space-y-3 rounded-md border border-border p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 ref={node => { if (node) stageHeadings.current.set(stage.key, node); else stageHeadings.current.delete(stage.key); }} tabIndex={-1} className="font-semibold focus-visible:outline-2 focus-visible:outline-ring">{index + 1}단계 · {stage.kind === 'AGREEMENT' ? '합의' : '결재'}</h3>
-                  <div className="flex gap-1"><Button type="button" size="icon" variant="ghost" aria-label={`${index + 1}단계 위로 이동`} disabled={index === 0} onClick={() => moveStage(index, -1)}><ArrowUp aria-hidden="true" /></Button><Button type="button" size="icon" variant="ghost" aria-label={`${index + 1}단계 아래로 이동`} disabled={index === stages.length - 1} onClick={() => moveStage(index, 1)}><ArrowDown aria-hidden="true" /></Button><Button type="button" size="icon" variant="ghost" aria-label={`${index + 1}단계 삭제`} disabled={stages.length === 1} onClick={() => removeStage(index)}><X aria-hidden="true" /></Button></div>
-                </div>
-                <div className="space-y-1"><label htmlFor={`approval-stage-kind-${stage.key}`} className="text-sm">단계 유형</label><NativeSelect id={`approval-stage-kind-${stage.key}`} value={stage.kind} onChange={event => updateStage(stage.key, current => ({ ...current, kind: event.target.value as ApprovalStageRequest['kind'] }))} className="block h-auto w-full p-2 text-sm"><option value="APPROVAL">결재 · 전원 승인</option><option value="AGREEMENT">합의 · 전원 동의</option></NativeSelect></div>
-                {stage.users.length > 0 ? <ul aria-label={`${index + 1}단계 결재자`} className="space-y-1">{stage.users.map(person => <li key={person.esntlId} className="flex items-center justify-between gap-2 text-sm"><span>{person.userNm || person.esntlId}{person.deptNm ? ` · ${person.deptNm}` : ''}</span><Button type="button" variant="ghost" size="sm" aria-label={`${person.userNm || person.esntlId} 결재선에서 제외`} onClick={() => updateStage(stage.key, current => ({ ...current, users: current.users.filter(item => item.esntlId !== person.esntlId) }))}>제외</Button></li>)}</ul> : <p className="text-sm text-muted-foreground">아직 결재자를 선택하지 않았습니다.</p>}
-                <Button ref={node => { if (node) pickerButtons.current.set(stage.key, node); else pickerButtons.current.delete(stage.key); }} type="button" variant="outline" {...draftValidation.fieldProps(`stages.${index}.approverIds`)} aria-describedby={[draftValidation.fieldProps(`stages.${index}.approverIds`)['aria-describedby'], 'approval-stage-help'].filter(Boolean).join(' ')} aria-expanded={pickerStage === stage.key} disabled={pickerStage !== stage.key && (stage.users.length >= 10 || totalApprovers >= 50)} onClick={() => { setNotice(''); setPickerStage(current => current === stage.key ? null : stage.key); }}><UserRound aria-hidden="true" />{stage.users.length ? `${index + 1}단계 결재자 추가` : `${index + 1}단계 결재자 선택`}</Button>
-                {pickerStage === stage.key && <ApproverInlinePicker
-                  stageLabel={`${index + 1}단계`}
-                  selectedIds={stage.users.map(person => person.esntlId ?? '')}
-                  otherStageIds={stages.filter(other => other.key !== stage.key).flatMap(other => other.users.map(person => person.esntlId ?? ''))}
-                  blockedReasons={new Map(refereeIds.map(id => [id, '참조자로 지정되어 있습니다']))}
-                  selfId={user?.esntlId}
-                  remaining={Math.min(10 - stage.users.length, 50 - totalApprovers)}
-                  onToggle={(person, selected) => togglePerson(stage.key, index, person, selected)}
-                  onClose={() => { const key = stage.key; setPickerStage(null); focusAfterRender(() => pickerButtons.current.get(key)); }}
-                />}
-                {fieldError(`stages.${index}.approverIds`)}
-              </li>)}
-            </ol>
-            {fieldError('stages')}
-            <Button type="button" variant="outline" disabled={stages.length >= 10 || totalApprovers >= 50} onClick={() => { touch(); const key = nextKey.current++; setStages(current => [...current, { key, kind: 'APPROVAL', users: [] }]); focusAfterRender(() => stageHeadings.current.get(key)); }}><Plus aria-hidden="true" /> 다음 단계 추가</Button>
-            <p className="text-sm text-muted-foreground">{stages.length}/10단계 · {totalApprovers}/50명</p>
-            {/* [2026-10-04 D4] 참조자 — 결재하지 않고 읽기만 하는 사람. 결재선 피커와 같은 펼친 피커를 쓰되, 결재 권한이 아니라 결재 조회
-                권한·사용 중 여부로 고르고 결재선에 든 사람은 고를 수 없다. */}
-            <section aria-labelledby="approval-referees-heading" className="space-y-3 rounded-md border border-border p-4">
-              <h3 id="approval-referees-heading" className="font-semibold">참조자 (선택)</h3>
-              <p id="approval-referee-help" className="text-sm text-muted-foreground">{notifies
-                ? '참조자는 결재하지 않고 문서를 읽기만 합니다. 지정하면 알림이 가고, 문서가 승인·반려·회수되어도 계속 읽을 수 있으며 지정은 되돌릴 수 없습니다. 결재 조회 권한이 있는 사용 중인 사람을 결재선과 겹치지 않게 한 문서에 '
-                : '참조자는 결재하지 않고 문서를 읽기만 합니다. 지정하면 문서가 승인·반려·회수되어도 계속 읽을 수 있으며 지정은 되돌릴 수 없습니다. 결재 조회 권한이 있는 사용 중인 사람을 결재선과 겹치지 않게 한 문서에 '}{REFERENCE_LIMIT}명까지 지정할 수 있습니다.</p>
-              <p className="text-sm text-muted-foreground">이번 차수에 참조자를 한 명이라도 지정하면 이 차수에는 결재자가 참조자를 더할 수 없습니다. 지정하지 않으면 지금 차례인 결재자가 더할 수 있습니다.</p>
-              {template && !temporaryDraft && carriedRefereeCount > 0 && <p className="text-sm">복제한 문서의 참조자 {carriedRefereeCount}명을 가져왔습니다. 참조자는 상신할 때 다시 확인합니다.</p>}
-              {referees.length > 0
-                ? <ul aria-label="참조자" className="space-y-1">{referees.map(person => <li key={person.esntlId} className="flex items-center justify-between gap-2 text-sm"><span className="inline-flex flex-wrap items-center gap-1">{person.userNm || UNKNOWN_USER}{person.deptNm ? ` · ${person.deptNm}` : ''}<AbsenceBadge absent={person.absent} /></span><Button type="button" variant="ghost" size="sm" aria-label={`${person.userNm || UNKNOWN_USER} 참조자에서 제외`} onClick={() => toggleReferee(person, false)}>제외</Button></li>)}</ul>
-                : <p className="text-sm text-muted-foreground">{resubmission ? '이번 차수에 지정할 참조자가 없습니다.' : '참조자를 지정하지 않았습니다.'}</p>}
-              {earlierReferees.length > 0 && <div className="space-y-1 rounded-md border border-dashed border-border p-3 text-sm">
-                <p>{notifies
-                  ? '이번 차수에 지정하지 않았지만 이 문서를 계속 읽는 참조자입니다. 다시 지정하면 이번 차수의 최종 결과 알림도 받습니다.'
-                  : '이번 차수에 지정하지 않았지만 이 문서를 계속 읽는 참조자입니다.'}</p>
-                <ul aria-label="계속 읽는 이전 참조자" className="space-y-1">{earlierReferees.map(person => <li key={person.userId} className="flex items-center justify-between gap-2"><span>{person.userNm || UNKNOWN_USER}{person.deptNm ? ` · ${person.deptNm}` : ''}{person.atrzCycl ? ` · ${person.atrzCycl}차 지정` : ''}</span><Button type="button" variant="ghost" size="sm" aria-label={`${person.userNm || UNKNOWN_USER} 이번 차수 참조자로 다시 지정`} disabled={lineIds.includes(person.userId ?? '')} onClick={() => toggleReferee({ esntlId: person.userId, userNm: person.userNm || UNKNOWN_USER, deptNm: person.deptNm ?? undefined }, true)}>다시 지정</Button></li>)}</ul>
-              </div>}
-              <Button ref={refereePickerButton} type="button" variant="outline" {...draftValidation.fieldProps('references')} aria-describedby={[draftValidation.fieldProps('references')['aria-describedby'], 'approval-referee-help'].filter(Boolean).join(' ')} aria-expanded={refereePickerOpen} disabled={!refereePickerOpen && refereeTotal >= REFERENCE_LIMIT} onClick={() => { setNotice(''); setRefereePickerOpen(current => !current); }}><UserPlus aria-hidden="true" />{referees.length ? '참조자 추가' : '참조자 선택'}</Button>
-              {refereePickerOpen && <ApproverInlinePicker
-                variant="reference"
-                stageLabel="참조자"
-                selectedIds={refereeIds}
-                blockedReasons={new Map(lineIds.map(id => [id, '결재선에 있습니다'] as const))}
-                selfId={user?.esntlId}
-                remaining={REFERENCE_LIMIT - refereeTotal}
-                uncountedIds={existingRefereeIds}
-                onToggle={toggleReferee}
-                onClose={() => { setRefereePickerOpen(false); focusAfterRender(() => refereePickerButton.current); }}
-              />}
-              <p className="text-sm text-muted-foreground">참조자 {refereeTotal}/{REFERENCE_LIMIT}명{earlierReferees.length > 0 ? ` · 이번 차수 ${referees.length}명` : ''}</p>
-              {fieldError('references')}
-            </section>
-            <p role="status" aria-live="polite" className="text-sm text-foreground">{notice}</p>
-          </>}
+          {step === 1 && (
+            <ApprovalDraftLineStep
+              isResubmission={Boolean(resubmission)}
+              isCopiedTemplate={Boolean(template && !temporaryDraft)}
+              canUseSavedLines={canUseSavedLines}
+              actionsDisabled={submitting || savingTemporary}
+              suggestionsData={suggestions.data}
+              stages={stages}
+              serializedStages={values.stages}
+              totalApprovers={totalApprovers}
+              pickerStage={pickerStage}
+              ownUserId={user?.esntlId}
+              referees={referees}
+              earlierReferees={earlierReferees}
+              refereeIds={refereeIds}
+              lineIds={lineIds}
+              existingRefereeIds={existingRefereeIds}
+              refereeTotal={refereeTotal}
+              carriedRefereeCount={carriedRefereeCount}
+              refereePickerOpen={refereePickerOpen}
+              notifies={notifies}
+              notice={notice}
+              refereePickerButton={refereePickerButton}
+              setStageHeadingRef={setStageHeadingRef}
+              setPickerButtonRef={setPickerButtonRef}
+              fieldProps={draftValidation.fieldProps}
+              renderFieldError={fieldError}
+              onApplySavedLine={applySavedLine}
+              onApplyLineSuggestion={applyLine}
+              onAddRecentApprover={addRecent}
+              onNotice={setNotice}
+              onEmptyStages={reportEmptyStages}
+              onMoveStage={moveStage}
+              onRemoveStage={removeStage}
+              onChangeStageKind={(key, kind) => updateStage(key, current => ({ ...current, kind }))}
+              onRemoveStageApprover={(key, esntlId) => updateStage(key, current => ({ ...current, users: current.users.filter(item => item.esntlId !== esntlId) }))}
+              onToggleStagePicker={key => { setNotice(''); setPickerStage(current => current === key ? null : key); }}
+              onCloseStagePicker={key => { setPickerStage(null); focusAfterRender(() => pickerButtons.current.get(key)); }}
+              onTogglePerson={togglePerson}
+              onAddStage={() => { touch(); const key = nextKey.current++; setStages(current => [...current, { key, kind: 'APPROVAL', users: [] }]); focusAfterRender(() => stageHeadings.current.get(key)); }}
+              onToggleReferee={toggleReferee}
+              onToggleRefereePicker={() => { setNotice(''); setRefereePickerOpen(current => !current); }}
+              onCloseRefereePicker={() => { setRefereePickerOpen(false); focusAfterRender(() => refereePickerButton.current); }}
+            />
+          )}
           {step === 2 && (
             <ApprovalFinalReviewStep
               blockedMessage={blockedMessage}
