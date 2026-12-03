@@ -99,6 +99,7 @@ dependencies {
     api libs.commons.lang3
     api libs.commons.io
     api libs.guava
+    implementation libs.jsoup
     // [ADR-0024 2단계] 온라인 본체는 Jackson 3(tools.jackson)만 쓴다. Jackson 2 는 jjwt·swagger 가 자체 의존으로 가져온다.
     api 'tools.jackson.core:jackson-databind'
     api 'com.github.ben-manes.caffeine:caffeine'

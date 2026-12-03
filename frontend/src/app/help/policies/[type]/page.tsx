@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { SITE_IDENTITY } from '@/config/site-identity';
-import DOMPurify from 'isomorphic-dompurify';
+import { sanitizePolicyHtml } from '@/lib/sanitize-html';
 import { helpUserService, type PublicSystemPolicy } from '@/services/business/user/help/HelpUserService';
 import { HubHeader } from '@/components/ui/hub/HubHeader';
 import { Card, CardContent } from '@/components/ui/card';
@@ -75,7 +75,7 @@ export default async function PolicyViewPage({
           {view.kind === 'loaded' ? (
             <div
               className={cn(RICH_TEXT_CONTENT_CLASSES, "text-lg leading-relaxed")}
-              dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(view.policy.plcyCn || '') }}
+              dangerouslySetInnerHTML={{ __html: sanitizePolicyHtml(view.policy.plcyCn || '') }}
             />
           ) : (
             <p role="status" className="text-lg leading-relaxed text-muted-foreground">

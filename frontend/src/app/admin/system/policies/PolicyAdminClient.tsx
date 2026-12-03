@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import DOMPurify from 'isomorphic-dompurify';
+import { sanitizePolicyHtml } from '@/lib/sanitize-html';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { policyAdminService, SystemPolicy } from '@/services/foundation/system/PolicyAdminService';
@@ -432,7 +432,7 @@ export default function PolicyAdminClient() {
               </div>
               <div
                 className={cn(RICH_TEXT_CONTENT_CLASSES, 'text-sm leading-relaxed')}
-                dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(detailPolicy.plcyCn || '') }}
+                dangerouslySetInnerHTML={{ __html: sanitizePolicyHtml(detailPolicy.plcyCn || '') }}
               />
             </div>
           )}

@@ -157,7 +157,7 @@ describe('PolicyAdminClient validation behavior', () => {
   it('정책 상세의 내용과 변경 이력을 읽고 닫으면 상세 버튼으로 돌아간다', async () => {
     mocks.getPolicy.mockResolvedValueOnce({
       ...policy,
-      plcyCn: '<p>상세 미리보기 본문</p><script>alert(1)</script>',
+      plcyCn: '<p>상세 미리보기 본문</p><style>body{display:none}</style><a href="https://evil.test" style="position:fixed;inset:0">위장</a><form><input name="pw"></form><script>alert(1)</script>',
       mdfcnDt: '2026-11-28T09:00:00',
       lastMdfrId: 'admin01',
     });
@@ -171,9 +171,12 @@ describe('PolicyAdminClient validation behavior', () => {
     expect(screen.getByText('최종 변경: 2026-11-28 09:00')).toBeVisible();
     expect(screen.getByText('수정자: admin01')).toBeVisible();
     expect(screen.getByText('상세 미리보기 본문')).toBeVisible();
-    expect(document.querySelector('script')).toBeNull();
-
     const dialog = screen.getByRole('dialog');
+    expect(dialog.querySelector('script')).toBeNull();
+    expect(dialog.querySelector('style')).toBeNull();
+    expect(dialog.querySelector('form')).toBeNull();
+    expect(dialog.querySelector('input[name="pw"]')).toBeNull();
+    expect(screen.getByRole('link', { name: '위장' })).not.toHaveAttribute('style');
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
     fireEvent.keyDown(dialog, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

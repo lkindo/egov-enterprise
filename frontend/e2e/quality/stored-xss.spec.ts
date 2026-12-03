@@ -82,5 +82,48 @@ test.describe('Deep Security Guard', () => {
                 }
             }
         });
+
+        test("저장한 게시글 리치텍스트 본문의 style·position:fixed·form·script 주입이 렌더링되지 않는다", async ({ page, request }) => {
+            const bbsId = 'BBSMSTR_AAAAAAAAAAAA';
+            const auth = { Authorization: `Bearer ${getAdminBearerToken()}` };
+            const createRes = await request.post(`${BOARD_API}/posts`, {
+                headers: auth,
+                data: {
+                    bbsId,
+                    pstTtl: `${PREFIX}RichText_XSS_${Date.now()}`,
+                    pstCn: '<style>body{background:red}</style>'
+                        + '<a href="https://example.com" style="position:fixed;inset:0;z-index:9999">overlay</a>'
+                        + '<form action="/x"><input name="pw"></form>'
+                        + '<script>alert(1)</script>'
+                        + '<p>safe-body</p>',
+                },
+            });
+            expect(createRes.ok(), '리치텍스트 XSS 검증용 게시글 시딩이 성공해야 한다').toBeTruthy();
+            const pstSn = (await createRes.json()).data as string;
+            expect(pstSn).toBeTruthy();
+
+            let xssDialogFired = false;
+            page.on('dialog', async (dialog) => {
+                xssDialogFired = true;
+                await dialog.dismiss();
+            });
+
+            try {
+                await page.goto(`/admin/community/boards/detail?bbsId=${bbsId}&pstSn=${pstSn}`);
+                await expect(page.getByText('safe-body')).toBeVisible({ timeout: 15000 });
+                await expect(page.locator('form input[name="pw"]')).toHaveCount(0);
+                await expect(page.locator('style:has-text("background:red")')).toHaveCount(0);
+                const overlayLink = page.getByRole('link', { name: 'overlay' });
+                await expect(overlayLink).toBeVisible();
+                await expect(overlayLink).not.toHaveCSS('position', 'fixed');
+                expect(xssDialogFired, '리치텍스트 본문에서 스크립트 dialog가 발생하면 안 된다').toBe(false);
+            } finally {
+                try {
+                    await page.goto('about:blank');
+                } finally {
+                    await request.delete(`${BOARD_API}/${bbsId}/posts/${pstSn}`, { headers: auth });
+                }
+            }
+        });
     });
 });

@@ -140,7 +140,7 @@ public class MailService {
         if (!sender) {
             dto.setEmailCn(null);
         }
-        dto.setResendable(sender && isResendState(sentMail, java.time.LocalDateTime.now()) && canResolveRecipient(sentMail));
+        dto.setResendable(sender && isResendState(sentMail, nuri.foundation.core.util.ServiceTime.now()) && canResolveRecipient(sentMail));
         return dto;
     }
 
@@ -421,11 +421,6 @@ public class MailService {
         for (MailRecipientDto recipient : recipients) {
             if (hasText(recipient.getEsntlId())) {
                 UserContactService.UserContact contact = contacts.get(recipient.getEsntlId().trim());
-                if (contact == null || contact.emlAddr() == null) {
-                    String name = contact == null ? recipient.getEsntlId().trim() : contact.userNm();
-                    throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                            "'" + name + "' 님은 등록된 이메일 주소가 없어 메일을 보낼 수 없습니다.");
-                }
                 // 사용자 수신자의 이력 표시값은 이름이다 — 해석된 주소는 저장·응답하지 않는다(DIP D8).
                 // 재발송이 현재 주소를 다시 찾을 수 있도록 식별자를 남긴다(주소는 남기지 않는다 — DIP B5 F7).
                 byAddress.putIfAbsent(contact.emlAddr(), new ResolvedRecipient(contact.emlAddr(),
@@ -447,7 +442,7 @@ public class MailService {
 
     /** 접수 시각은 시도 토큰이다. 작업이 실어 간 값과 저장된 값을 Java 에서 비교하므로 이 벤더가 저장하는 정밀도로 만든다(VendorSqlDialect). */
     private java.time.LocalDateTime acceptanceTime() {
-        return vendorSql.storedTimestamp(java.time.LocalDateTime.now());
+        return vendorSql.storedTimestamp(nuri.foundation.core.util.ServiceTime.now());
     }
 
     private static boolean isRecordedDirectAddress(String recorded) {

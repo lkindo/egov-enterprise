@@ -372,8 +372,8 @@ function RichTextEditorInstance({
     },
     transformPastedHTML: (html: string) => DOMPurify.sanitize(stripDisallowedLinkHrefs(html), {
       FORBID_TAGS: hasMedia
-        ? ['img', 'video', 'audio', 'source', 'iframe', 'object', 'embed']
-        : ['iframe', 'object', 'embed', 'script', 'style'],
+        ? ['img', 'video', 'audio', 'source', 'iframe', 'object', 'embed', 'script', 'style', 'form', 'input', 'textarea', 'select', 'button', 'svg', 'math']
+        : ['iframe', 'object', 'embed', 'script', 'style', 'form', 'input', 'textarea', 'select', 'button', 'svg', 'math'],
     }),
   }), [editableAttributes, hasMedia]);
   const editor = useEditor({

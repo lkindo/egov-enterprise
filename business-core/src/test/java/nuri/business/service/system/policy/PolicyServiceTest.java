@@ -249,4 +249,51 @@ class PolicyServiceTest {
         verify(systemPolicyRepository, org.mockito.Mockito.times(1)).findById("PRIVACY");
         org.mockito.Mockito.verifyNoMoreInteractions(systemPolicyRepository);
     }
+
+    @Test
+    @DisplayName("정책 등록·수정·조회 경계에서 위험 HTML/CSS/폼을 제거하고 안전한 서식만 보존한다")
+    void sanitizesPolicyContentOnWriteAndReadBoundaries() {
+        String malicious = "<style>body{display:none}</style>"
+                + "<h2>약관</h2><p style=\"text-align: center\">본문</p>"
+                + "<a href=\"https://example.com\" style=\"position:fixed;inset:0;z-index:9999\">링크</a>"
+                + "<form action=\"/x\"><input name=\"pw\"></form><script>alert(1)</script>";
+
+        try (var security = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
+            policyService.createPolicy("PRIVACY", "개인정보", malicious);
+            var inserted = org.mockito.ArgumentCaptor.forClass(SystemPolicy.class);
+            verify(systemPolicyRepository).insert(inserted.capture());
+            assertThat(inserted.getValue().getPlcyCn())
+                    .contains("<h2>약관</h2>")
+                    .contains("text-align: center")
+                    .contains("href=\"https://example.com\"")
+                    .doesNotContain("<style")
+                    .doesNotContain("position:fixed")
+                    .doesNotContain("<form")
+                    .doesNotContain("<input")
+                    .doesNotContain("<script");
+
+            SystemPolicy existing = SystemPolicy.builder().plcyTypeCd("PRIVACY").plcyTtl("개인정보").plcyCn(malicious).build();
+            org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
+            given(systemPolicyRepository.findById("PRIVACY")).willReturn(Optional.of(existing));
+
+            PolicyService.Policy readAdmin = policyService.getPolicy("PRIVACY").orElseThrow();
+            PolicyService.PublicPolicy readPublic = policyService.getPublicPolicy("PRIVACY").orElseThrow();
+            for (String rendered : List.of(readAdmin.getPlcyCn(), readPublic.getPlcyCn())) {
+                assertThat(rendered)
+                        .contains("<h2>약관</h2>")
+                        .doesNotContain("<style")
+                        .doesNotContain("position:fixed")
+                        .doesNotContain("<form")
+                        .doesNotContain("<script");
+            }
+
+            policyService.updatePolicy("PRIVACY", "개인정보", malicious, 0);
+            assertThat(existing.getPlcyCn())
+                    .contains("<h2>약관</h2>")
+                    .doesNotContain("<style")
+                    .doesNotContain("position:fixed")
+                    .doesNotContain("<form")
+                    .doesNotContain("<script");
+        }
+    }
 }
