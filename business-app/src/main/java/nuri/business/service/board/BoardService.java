@@ -288,12 +288,14 @@ public class BoardService extends BaseAbstractService {
         public List<nuri.business.service.board.dto.BoardOptionDto> getBoardOptions() {
                 boolean readAll = SecurityUtil.hasPermission("BOARD_READ_ALL");
                 String esntlId = SecurityUtil.getCurrentEsntlId().orElse(null);
-                java.util.Map<Long, Boolean> memberships = new java.util.HashMap<>();
-                return boardMasterRepository.findActiveBoardOptions().stream()
-                                .filter(row -> row.cmntySn() == null || readAll
-                                                || memberships.computeIfAbsent(row.cmntySn(), cmntySn -> esntlId != null
-                                                                && communityBoardAccess != null
-                                                                && communityBoardAccess.isApprovedMember(cmntySn, esntlId)))
+                List<nuri.business.domain.board.BoardOptionRow> options = boardMasterRepository.findActiveBoardOptions();
+                boolean hasCommunityBoard = !readAll && esntlId != null && communityBoardAccess != null
+                                && options.stream().anyMatch(row -> row.cmntySn() != null);
+                java.util.Set<Long> accessible = hasCommunityBoard
+                                ? communityBoardAccess.accessibleCommunityIds(esntlId)
+                                : java.util.Set.of();
+                return options.stream()
+                                .filter(row -> row.cmntySn() == null || readAll || accessible.contains(row.cmntySn()))
                                 .map(row -> new nuri.business.service.board.dto.BoardOptionDto(row.bbsId(), row.bbsTtl()))
                                 .toList();
         }

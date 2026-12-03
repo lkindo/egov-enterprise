@@ -3,33 +3,21 @@
 import React, { useState } from 'react';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import type { BoardPreviewFeatures } from './BoardPreview';
-import * as z from 'zod';
 import { Card, CardContent, CardHeader, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { boardAdminService, type BoardMasterSummary } from '@/services/foundation/system/BoardAdminService';
 import { useQueryClient } from "@tanstack/react-query";
 /* reusable-base:community:start */
 import { useQuery } from "@tanstack/react-query";
 import { communityUserService } from '@/services/business/user/community/CommunityUserService';
+import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 /* reusable-base:community:end */
 import {
   ChevronRight,
   ChevronLeft,
-  Check,
-  Layout,
-  ShieldCheck,
-  Rocket,
   Loader2,
-  Settings2,
-  ArrowUpRight,
-  Info,
-  Copy,
 } from "lucide-react";
 import { DEFAULT_BOARD_TYPE, BOARD_TYPES, type BoardTemplateId } from '@/lib/board/board-types';
 import { cn } from "@/lib/utils";
@@ -42,96 +30,42 @@ import { DynamicBreadcrumb } from '@/app/components/layout/DynamicBreadcrumb';
 import { handOffScreen } from '@/lib/navigation/target-handoff';
 import { boardMenuRoute } from '@/lib/board/board-menu-links';
 import { userFacingErrorMessage } from '@/lib/safe-error-log';
+import { boardMasterKeys, invalidateBoardCaches } from '@/queries/board-master-query-options';
+import { SERVER_MAX_FILE_SIZE_MB } from '@/lib/attachments/server-upload-limits';
+import { boardOperationsHref } from '../../master/board-operations-tabs';
+import { useAuth } from '@/contexts/AuthContext';
+import { canOpenPage } from '@/lib/auth/page-access';
+import { canPermission } from '@/lib/auth/permissions';
 import { BoardMakerStepIndicator } from './BoardMakerStepIndicator';
+import { BoardMakerStep1Fields } from './BoardMakerStep1Fields';
 import { BoardMakerStep2Fields } from './BoardMakerStep2Fields';
+import { BoardMakerStep3Summary } from './BoardMakerStep3Summary';
+import { BoardMakerResultView } from './BoardMakerResultView';
+import {
+  BOARD_MAKER_STEPS as STEPS,
+  PIN_DAYS_RANGE,
+  PIN_LIMIT_RANGE,
+  boardMakerFormSchema,
+  type BoardMakerFormValues,
+} from './board-maker-schema';
 import {
   BOARD_MAKER_FIELD_STEPS,
   BOARD_MAKER_FORM_LABELS,
   BOARD_MASTER_LIST_ROUTE,
   BOARD_PURPOSES,
   BYTES_PER_MB,
-  PRIVATE_POST_POLICY_SUMMARY,
   PURPOSE_FIELD_LABELS,
   QUIET,
-  describePurpose,
   displayCreatedAt,
   findJustCreatedBoard,
   responseStatus,
-  templateName,
   writeOutcomeUnknown,
-  yesNo,
   type CreatedBoard,
   type PurposeField,
   type Recovery,
 } from './board-maker-model';
 
-export { findJustCreatedBoard };
-
-/*
-  [2026-10-23 ADR-0040 §5.3] 단계를 다시 짰다. 게시판은 사용 안 함으로 만들고 결과 화면이 운영 화면의 메뉴·접근 탭(공개 준비)으로 이어 준다.
-  [2026-10-26 ADR-0043 결정 1·2] 메뉴 단계를 걷었다 — 마법사는 게시판만 만들고(BBS_MST_CREATE 하나), 메뉴는 결과 화면이나 운영 화면의
-  '메뉴에 붙이기'로 메뉴 관리에 넘긴다(메뉴 저장 권한은 메뉴 관리의 구조 저장이 집행한다). 공개는 결과 화면의 '지금 사용으로 바꾸기'로 한다.
-  단계는 용도·기본정보 → 화면·기능 → 최종 확인 셋이다.
-*/
-const STEPS = [
-  { id: 1, title: '용도·기본정보', description: '용도를 고르고 게시판의 이름과 소개를 입력하세요', icon: Settings2 },
-  { id: 2, title: '화면·기능', description: '화면 유형과 댓글·만족도·첨부를 정하세요', icon: Layout },
-  { id: 3, title: '최종 확인', description: '만들 설정과 만든 직후의 상태를 확인하세요', icon: Rocket },
-];
-
-import { BoardMasterDtoSchema } from '@/types/generated-zod';
-import { boardMasterKeys, invalidateBoardCaches } from '@/queries/board-master-query-options';
-import { SERVER_MAX_FILE_SIZE_MB, SERVER_MAX_FILES_PER_REQUEST } from '@/lib/attachments/server-upload-limits';
-import { boardOperationsHref } from '../../master/board-operations-tabs';
-import { generatedRange, pinCountSchema } from '../../master/board-pin-count';
-import { useAuth } from '@/contexts/AuthContext';
-import { canOpenPage } from '@/lib/auth/page-access';
-import { canPermission } from '@/lib/auth/permissions';
-
-// [2026-10-23 ADR-0040 결정 5] 상단 고정 상한·기본 일수의 범위는 생성 스키마(서버 @Min·@Max)에서 온다 — 화면 상수를 두지 않는다.
-const PIN_LIMIT_GENERATED = BoardMasterDtoSchema.shape.upendFixUplmtNocs.unwrap();
-const PIN_DAYS_GENERATED = BoardMasterDtoSchema.shape.upendFixBscDayCnt.unwrap();
-const PIN_LIMIT_RANGE = generatedRange(PIN_LIMIT_GENERATED);
-const PIN_DAYS_RANGE = generatedRange(PIN_DAYS_GENERATED);
-
-export const boardMakerFormSchema = BoardMasterDtoSchema.extend({
-  bbsTtl: BoardMasterDtoSchema.shape.bbsTtl
-    .trim()
-    .min(2, '게시판 명칭을 2자 이상 입력해 주세요.')
-    .max(100, '게시판 명칭은 최대 100자까지 입력할 수 있습니다.'),
-  bbsExpln: BoardMasterDtoSchema.shape.bbsExpln
-    .unwrap()
-    .trim()
-    .max(4000, '게시판 소개는 최대 4,000자까지 입력할 수 있습니다.'),
-  atchPsbltyFileQty: z.number({ message: '첨부 파일 수를 숫자로 입력해 주세요.' })
-    .int('첨부 파일 수는 정수여야 합니다.')
-    .min(0, '첨부 파일 수는 0 이상이어야 합니다.')
-    .max(SERVER_MAX_FILES_PER_REQUEST, `서버는 한 번에 ${SERVER_MAX_FILES_PER_REQUEST}개까지 받습니다.`),
-  // 0 은 게시판 상한 없음(서버 전역 상한만 적용)이다.
-  atchPsbltyFileSz: z.number({ message: '파일당 크기를 숫자로 입력해 주세요.' })
-    .int('첨부 가능 파일 크기는 정수여야 합니다.')
-    .min(0, '파일당 크기는 0 이상이어야 합니다.')
-    .max(SERVER_MAX_FILE_SIZE_MB * BYTES_PER_MB, `서버는 파일 하나당 ${SERVER_MAX_FILE_SIZE_MB}MB 까지 받습니다.`),
-  tmpltId: BoardMasterDtoSchema.shape.tmpltId,
-  // [2026-10-23 ADR-0040 결정 5·6] 상단 고정 상한·기본 일수. 범위는 서버 @Min·@Max 가 생성 스키마로 내려온 값이고, 비우면 서버 기본값이라
-  //   생성 스키마처럼 선택이다(마법사는 늘 채워 보낸다).
-  upendFixUplmtNocs: pinCountSchema({ subject: '상단 고정 상한은', object: '상단 고정 상한을' }, '건', PIN_LIMIT_GENERATED).optional(),
-  upendFixBscDayCnt: pinCountSchema({ subject: '상단 고정 기본 일수는', object: '상단 고정 기본 일수를' }, '일', PIN_DAYS_GENERATED).optional(),
-  /*
-    [2026-09-08 PD-CMTY-001] 커뮤니티 귀속(선택).
-
-    값이 있으면 그 게시판은 **회원 전용**이 된다 — 승인된 회원과 관리자만 목록·상세·댓글·
-    작성에 접근한다(BoardAccessService.assertCommunityAccess). 빈 문자열은 '귀속 없음' 이며 서버에
-    보내지 않는다.
-
-    ⚠ 귀속은 **생성 시점에만** 정한다. 나중에 바꾸면 이미 쌓인 글의 열람 범위가 통째로
-    달라지는데(H3 — 인가 의미 변경), 그것은 별도 결정이 필요한 일이다. 서버의
-    updateBoardMaster 도 cmntySn 을 건드리지 않는다.
-  */
-  cmntySn: z.string().optional(),
-});
-
-export type BoardMakerFormValues = z.infer<typeof boardMakerFormSchema>;
+export { boardMakerFormSchema, findJustCreatedBoard, type BoardMakerFormValues };
 type FormValues = BoardMakerFormValues;
 
 export function BoardMakerWizard() {
@@ -145,7 +79,6 @@ export function BoardMakerWizard() {
   const canOpenBoardMasters = canOpenPage(user, BOARD_MASTER_LIST_ROUTE);
   // [2026-10-23 ADR-0040 §5.3] 결과 화면의 주 동작은 운영 화면(게시판 관리 조회 권한)이다. 마법사 진입 권한이 그것을 함축하지 않는다.
   const canOpenBoardOperations = canOpenPage(user, '/admin/community/boards/master/[id]');
-  const canOpenAuthority = canOpenPage(user, '/admin/security/authority');
   // [2026-10-26 ADR-0043 결정 1] 마법사는 게시판만 만든다 — 필요한 권한은 게시판 만들기(BBS_MST_CREATE) 하나다. 메뉴 권한이 없는
   //   게시판 운영 담당자도 게시판을 만든다. 표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
   const canCreateBoard = canPermission(user, 'BBS_MST_CREATE');
@@ -521,123 +454,32 @@ export function BoardMakerWizard() {
 
   if (createdBoard) {
     const { bbsId, bbsTtl: createdTitle, communityBound, inUse } = createdBoard;
-    const menuRoute = boardMenuRoute(bbsId);
-    const addressBlock = (
-      <div className="flex flex-wrap items-center gap-2">
-        <code className="break-all rounded bg-muted px-2 py-1 font-mono text-xs">{menuRoute}</code>
-        <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => void copyBoardAddress(menuRoute)}>
-          <Copy className="size-4" aria-hidden="true" />
-          주소 복사
-        </Button>
-      </div>
-    );
     return (
-      <div className="mx-auto mt-6 max-w-3xl space-y-4 text-left">
-        {breadcrumb}
-        <Card className="overflow-hidden rounded-md border border-border bg-card py-0 shadow-none">
-          <CardContent className="space-y-5 p-6">
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-success text-success-foreground">
-                <Check size={20} strokeWidth={3} aria-hidden="true" />
-              </div>
-              <div className="space-y-1">
-                <h1 className="text-xl font-bold text-foreground">게시판 만들기 완료</h1>
-                <p className="text-[length:var(--font-size-body)] text-muted-foreground">
-                  게시판을 사용 안 함으로 만들었습니다. 메뉴는 만들지 않았습니다.
-                </p>
-              </div>
-            </div>
-
-            <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border border-border p-4 text-[length:var(--font-size-body)] sm:grid-cols-[8rem_1fr]">
-              <dt className="text-muted-foreground">게시판 이름</dt>
-              <dd className="break-all text-foreground">{createdTitle}</dd>
-              <dt className="text-muted-foreground">게시판 ID</dt>
-              <dd className="break-all font-mono text-foreground">{bbsId}</dd>
-              <dt className="text-muted-foreground">상태</dt>
-              <dd className="text-foreground">
-                <span role="status">
-                  {inUse
-                    ? communityBound
-                      ? '사용 중 — 귀속 커뮤니티의 승인 회원에게 열려 있습니다'
-                      : '사용 중 — 게시글 권한이 있는 로그인 사용자에게 열려 있습니다'
-                    : '사용 안 함 — 이용자에게 닫혀 있습니다'}
-                </span>
-              </dd>
-            </dl>
-
-            {/* [2026-10-26 ADR-0043 결정 2, WIZ-04] 남은 일은 글 준비 → 사용 전환 → (선택) 메뉴 순서다 — 열리지 않는 게시판을 가리키는
-                메뉴가 먼저 보이지 않게 한다. */}
-            <section aria-labelledby="board-maker-next-steps" className="space-y-3">
-              <h2 id="board-maker-next-steps" className="text-[length:var(--font-size-body)] font-semibold text-foreground">남은 일</h2>
-              <ol className="list-decimal space-y-3 pl-5 text-[length:var(--font-size-body)] text-muted-foreground">
-                <li>
-                  <p className="font-medium text-foreground">글 준비</p>
-                  <p>
-                    이용자에게 열기 전에 첫 글이나 안내 글을 올려 둡니다. 사용 안 함인 동안에는 글 쓰기 권한과 게시물 조회 대행 권한(BOARD_READ_ALL)이
-                    함께 있는 관리자만 글을 쓸 수 있습니다.
-                  </p>
-                </li>
-                <li>
-                  <p className="font-medium text-foreground">사용 전환</p>
-                  {inUse ? (
-                    <p>사용으로 바꿨습니다.</p>
-                  ) : canSwitchBoardUse ? (
-                    <div className="space-y-2">
-                      <p>준비가 되면 사용으로 바꿉니다. 나중에 운영 화면 설정 탭에서 바꿔도 됩니다.</p>
-                      <Button type="button" onClick={() => void switchBoardToUse()} disabled={switchPending} aria-busy={switchPending || undefined}>
-                        {switchPending ? '사용으로 바꾸는 중…' : '지금 사용으로 바꾸기'}
-                      </Button>
-                    </div>
-                  ) : (
-                    <p>게시판을 사용으로 바꾸려면 게시판 관리 수정 권한(BBS_MST_UPDATE)이 있는 관리자에게 요청하세요.</p>
-                  )}
-                </li>
-                <li>
-                  <p className="font-medium text-foreground">(선택) 메뉴에 붙이기</p>
-                  {communityBound ? (
-                    <p>이 게시판의 입구는 커뮤니티 화면입니다. 승인 회원만 열 수 있어 메뉴를 따로 붙이지 않습니다.</p>
-                  ) : canAttachMenu ? (
-                    <div className="space-y-2">
-                      <p>
-                        메뉴는 길 안내일 뿐이라 없어도 사용 중인 게시판은 주소·통합 검색으로 열립니다. 메뉴 관리에서 위치를 고르고, 이용자 그룹에
-                        보이도록 함께 저장합니다(그룹 표시는 권한 배정 권한이 필요합니다).
-                      </p>
-                      <Button type="button" variant="outline" onClick={attachMenu}>메뉴에 붙이기</Button>
-                      {menuHandoffFailed && (
-                        <div role="alert" className="space-y-2 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-destructive-emphasis">
-                          <p>메뉴 관리에 게시판을 넘기지 못했습니다. 브라우저 저장소를 쓸 수 없는 상태입니다. 메뉴 관리에서 새 메뉴를 추가하고 아래 주소를 직접 등록하세요.</p>
-                          {addressBlock}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-2">
-                      <p>메뉴 연결은 메뉴 관리 권한이 있는 관리자에게 요청하세요. 요청할 때 아래 게시판 주소를 함께 전하세요.</p>
-                      {addressBlock}
-                    </div>
-                  )}
-                </li>
-              </ol>
-            </section>
-
-            <div className="flex flex-wrap gap-2">
-              {canOpenBoardOperations && (
-                <Button onClick={() => router.push(boardOperationsHref(bbsId, 'access'))}>
-                  운영 화면에서 공개 준비 계속하기
-                </Button>
-              )}
-              {canOpenBoardMasters && (
-                <Button variant="outline" onClick={() => router.push(BOARD_MASTER_LIST_ROUTE)}>
-                  게시판 목록 보기
-                </Button>
-              )}
-              <Button variant="ghost" onClick={startOver} className="text-muted-foreground hover:text-primary">
-                다른 게시판 만들기
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <BoardMakerResultView
+        breadcrumb={breadcrumb}
+        bbsId={bbsId}
+        createdTitle={createdTitle}
+        communityBound={communityBound}
+        inUse={inUse}
+        canSwitchBoardUse={canSwitchBoardUse}
+        switchAction={(
+          <div className="space-y-2">
+            <p>준비가 되면 사용으로 바꿉니다. 나중에 운영 화면 설정 탭에서 바꿔도 됩니다.</p>
+            <Button type="button" onClick={() => void switchBoardToUse()} disabled={switchPending} aria-busy={switchPending || undefined}>
+              {switchPending ? '사용으로 바꾸는 중…' : '지금 사용으로 바꾸기'}
+            </Button>
+          </div>
+        )}
+        canAttachMenu={canAttachMenu}
+        attachMenu={attachMenu}
+        menuHandoffFailed={menuHandoffFailed}
+        copyBoardAddress={copyBoardAddress}
+        canOpenBoardOperations={canOpenBoardOperations}
+        canOpenBoardMasters={canOpenBoardMasters}
+        onOpenOperations={() => router.push(boardOperationsHref(bbsId, 'access'))}
+        onOpenMasters={() => router.push(BOARD_MASTER_LIST_ROUTE)}
+        startOver={startOver}
+      />
     );
   }
 
@@ -723,112 +565,42 @@ export function BoardMakerWizard() {
           <CardContent className="min-h-[20rem] p-4 text-left">
             <div key={currentStep}>
               {currentStep === 1 && (
-                <div className="max-w-2xl space-y-4 text-left">
-                  <fieldset className="space-y-2">
-                    <legend className="text-[length:var(--font-size-body)] font-medium text-foreground">용도</legend>
-                    <p id="purpose-help" className="text-xs text-muted-foreground">
-                      용도를 고르면 화면 유형과 기능 칸(댓글·만족도·추천·첨부·예약 게시·상단 고정·비밀글) 가운데 아직 직접 바꾸지 않은 칸만 채웁니다.
-                      다음 단계에서 바꿀 수 있습니다.
-                    </p>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-describedby="purpose-help">
-                      {[
-                        { id: '', label: '고르지 않음', description: '지금 칸의 값을 그대로 둡니다.' },
-                        ...BOARD_PURPOSES.map((preset) => ({ id: preset.id, label: preset.label, description: describePurpose(preset) })),
-                      ].map((option) => (
-                        <label
-                          key={option.id || 'none'}
-                          className={cn(
-                            "flex cursor-pointer items-start gap-2 rounded-md border px-3 py-2 text-[length:var(--font-size-body)]",
-                            purpose === option.id ? "border-primary bg-primary/5" : "border-border",
-                          )}
+                <BoardMakerStep1Fields
+                  purpose={purpose}
+                  applyPurpose={applyPurpose}
+                  purposeNotice={purposeNotice}
+                  register={register}
+                  errors={errors}
+                  bbsTtl={bbsTtl}
+                  communityField={(
+                    <>
+                      {/* reusable-base:community:start */}
+                      <div className="space-y-1 text-left">
+                        <Label htmlFor="cmntySn" className="text-[length:var(--font-size-body)] font-medium text-foreground">
+                          커뮤니티 귀속
+                        </Label>
+                        <NativeSelect
+                          id="cmntySn"
+                          aria-describedby="cmntySn-help"
+                          className="w-full bg-card"
+                          {...register('cmntySn')}
                         >
-                          <input
-                            type="radio"
-                            name="board-purpose"
-                            value={option.id}
-                            checked={purpose === option.id}
-                            onChange={() => applyPurpose(option.id)}
-                            aria-label={option.label}
-                            aria-describedby={`purpose-${option.id || 'none'}-help`}
-                            className="mt-1 accent-primary"
-                          />
-                          <span>
-                            <span className="font-medium text-foreground">{option.label}</span>
-                            <span id={`purpose-${option.id || 'none'}-help`} className="block text-xs text-muted-foreground">{option.description}</span>
-                          </span>
-                        </label>
-                      ))}
-                    </div>
-                    <p id="purpose-notice" role="status" className="min-h-4 text-xs text-foreground">{purposeNotice}</p>
-                  </fieldset>
-
-                  <div className="space-y-1 text-left">
-                    <Label htmlFor="bbsTtl" className="text-[length:var(--font-size-body)] font-medium text-foreground">
-                      게시판 명칭
-                    </Label>
-                    <Input
-                      id="bbsTtl"
-                      autoFocus
-                      maxLength={100}
-                      aria-required="true"
-                      aria-invalid={errors.bbsTtl ? 'true' : 'false'}
-                      aria-describedby={errors.bbsTtl ? 'bbsTtl-error' : undefined}
-                      placeholder="예) 사내 소식 공유 게시판"
-                      className={cn(
-                        "bg-card text-[length:var(--font-size-body)]",
-                        errors.bbsTtl ? "border-destructive-emphasis bg-destructive/10" : "border-input"
-                      )}
-                      {...register('bbsTtl')}
-                    />
-                    {errors.bbsTtl && <p id="bbsTtl-error" className="text-destructive-emphasis text-sm font-bold ml-2">{errors.bbsTtl.message}</p>}
-                    {bbsTtl?.includes('공지') && (
-                      <p className="text-xs text-muted-foreground">
-                        이름에 &lsquo;공지&rsquo;가 들어가도 공지 게시판 편집 권한이 적용되지 않습니다. 공지 게시판은 시스템 설정이 정합니다.
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="space-y-1 text-left">
-                    <Label htmlFor="bbsExpln" className="text-[length:var(--font-size-body)] font-medium text-foreground">
-                      게시판 소개
-                    </Label>
-                    <Textarea
-                      id="bbsExpln"
-                      maxLength={4000}
-                      aria-invalid={errors.bbsExpln ? 'true' : 'false'}
-                      aria-describedby={errors.bbsExpln ? 'bbsExpln-error' : undefined}
-                      placeholder="게시판의 목적과 사용 대상을 간단히 설명해주세요."
-                      className="min-h-[5rem] border-input bg-card text-[length:var(--font-size-body)] text-left"
-                      {...register('bbsExpln')}
-                    />
-                    {errors.bbsExpln && <p id="bbsExpln-error" className="text-destructive-emphasis text-sm font-bold ml-2">{errors.bbsExpln.message}</p>}
-                  </div>
-
-                  {/* reusable-base:community:start */}
-                  <div className="space-y-1 text-left">
-                    <Label htmlFor="cmntySn" className="text-[length:var(--font-size-body)] font-medium text-foreground">
-                      커뮤니티 귀속
-                    </Label>
-                    <NativeSelect
-                      id="cmntySn"
-                      aria-describedby="cmntySn-help"
-                      className="w-full bg-card"
-                      {...register('cmntySn')}
-                    >
-                      <option value="">귀속하지 않음 (모든 인증 사용자 열람)</option>
-                      {communityOptions.map((community) => (
-                        <option key={community.cmntySn} value={String(community.cmntySn)}>
-                          {community.cmntyNm}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                    <p id="cmntySn-help" className="text-[length:var(--font-size-body)] text-muted-foreground">
-                      커뮤니티에 귀속하면 <strong>승인된 회원과 관리자만</strong> 이 게시판의 글을 보고 쓸 수 있고,
-                      통합 검색 결과에서도 제외됩니다. 귀속은 생성 후에는 바꿀 수 없습니다.
-                    </p>
-                  </div>
-                  {/* reusable-base:community:end */}
-                </div>
+                          <option value="">귀속하지 않음 (모든 인증 사용자 열람)</option>
+                          {communityOptions.map((community) => (
+                            <option key={community.cmntySn} value={String(community.cmntySn)}>
+                              {community.cmntyNm}
+                            </option>
+                          ))}
+                        </NativeSelect>
+                        <p id="cmntySn-help" className="text-[length:var(--font-size-body)] text-muted-foreground">
+                          커뮤니티에 귀속하면 <strong>승인된 회원과 관리자만</strong> 이 게시판의 글을 보고 쓸 수 있고,
+                          통합 검색 결과에서도 제외됩니다. 귀속은 생성 후에는 바꿀 수 없습니다.
+                        </p>
+                      </div>
+                      {/* reusable-base:community:end */}
+                    </>
+                  )}
+                />
               )}
 
               {currentStep === 2 && (
@@ -849,113 +621,32 @@ export function BoardMakerWizard() {
               )}
 
               {currentStep === 3 && (
-                <div className="max-w-2xl space-y-4 text-left">
-                  {/* [2026-10-26 ADR-0043 WIZ 6] 만들 설정을 빠짐없이 보인다 — 화면 유형·귀속은 만든 뒤 바꿀 수 없다. */}
-                  <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-md border border-border p-4 text-[length:var(--font-size-body)] sm:grid-cols-[10rem_1fr]">
-                    <dt className="text-muted-foreground">게시판 이름</dt>
-                    <dd className="break-all text-foreground">{bbsTtl}</dd>
-                    <dt className="text-muted-foreground">게시판 소개</dt>
-                    <dd className="break-all text-foreground">{bbsExpln?.trim() ? bbsExpln : '입력하지 않음'}</dd>
-                    <dt className="text-muted-foreground">용도</dt>
-                    <dd className="text-foreground">{BOARD_PURPOSES.find((option) => option.id === purpose)?.label ?? '고르지 않음'}</dd>
-                    <dt className="text-muted-foreground">화면 유형</dt>
-                    <dd className="text-foreground">{templateName(selectedTemplate)} <span className="text-muted-foreground">(만든 뒤 바꿀 수 없음)</span></dd>
-                    <dt className="text-muted-foreground">댓글</dt>
-                    <dd className="text-foreground">{yesNo(watch('ansYn'))}</dd>
-                    <dt className="text-muted-foreground">만족도 평가</dt>
-                    <dd className="text-foreground">{yesNo(watch('stsfdgYn'))}</dd>
-                    <dt className="text-muted-foreground">추천</dt>
-                    <dd className="text-foreground">{yesNo(watch('rcmdtnUseYn'))}</dd>
-                    <dt className="text-muted-foreground">파일 첨부</dt>
-                    <dd className="text-foreground">{attachmentSummary}</dd>
-                    <dt className="text-muted-foreground">예약 게시</dt>
-                    <dd className="text-foreground">{watch('rsvtPstgPsbltyYn') === 'Y' ? '받음' : '받지 않음'}</dd>
-                    <dt className="text-muted-foreground">상단 고정</dt>
-                    <dd className="text-foreground">
-                      {watch('upendFixPsbltyYn') === 'Y'
-                        ? `허용(상한 ${watch('upendFixUplmtNocs')}건 · 기본 ${watch('upendFixBscDayCnt')}일)`
-                        : '허용 안 함'}
-                    </dd>
-                    <dt className="text-muted-foreground">비밀글 정책</dt>
-                    <dd className="text-foreground">{PRIVATE_POST_POLICY_SUMMARY[watch('prvtPstPlcyCd') ?? 'NONE']}</dd>
-                    {/* reusable-base:community:start */}
-                    <dt className="text-muted-foreground">커뮤니티 귀속</dt>
-                    <dd className="text-foreground">
-                      {communityOptions.find((community) => String(community.cmntySn) === watch('cmntySn'))?.cmntyNm ?? '귀속하지 않음'}
-                      {' '}<span className="text-muted-foreground">(만든 뒤 바꿀 수 없음)</span>
-                    </dd>
-                    {/* reusable-base:community:end */}
-                    <dt className="text-muted-foreground">만든 직후 상태</dt>
-                    <dd className="text-foreground">사용 안 함</dd>
-                    <dt className="text-muted-foreground">메뉴</dt>
-                    <dd className="text-foreground">만들지 않음</dd>
-                  </dl>
-
-                  <div className="flex items-start gap-3 rounded-md border border-warning/40 bg-warning/15 p-4 text-left">
-                    <Info className="size-4 shrink-0 text-foreground" aria-hidden="true" />
-                    <div className="space-y-1 text-left">
-                      <p className="font-semibold text-foreground text-[length:var(--font-size-body)] text-left">만든 직후의 상태</p>
-                      <ul className="list-disc space-y-1 pl-5 text-[length:var(--font-size-body)] text-muted-foreground">
-                        <li>게시판: 사용 안 함으로 만들어져 이용자에게 닫혀 있습니다. 글을 준비한 뒤 결과 화면이나 운영 화면 설정 탭에서 사용으로 바꿉니다.</li>
-                        <li>메뉴: 만들지 않습니다. 필요하면 만든 뒤 결과 화면이나 운영 화면 메뉴·접근 탭에서 메뉴에 붙입니다.</li>
-                        <li>권한: 새로 주지 않습니다. 게시글 권한은 모든 게시판에 함께 적용됩니다.</li>
-                      </ul>
-                    </div>
-                  </div>
-
-                  {/*
-                   * 종전 3단계에는 역할×권한 체크박스 매트릭스가 있었으나, 게시판별 권한은 저장할 테이블도
-                   * API 도 존재하지 않아 선택값이 서버로 전송되지 않고 브라우저에서 사라졌다.
-                   * 운영자는 '익명 쓰기 금지'를 설정했다고 믿지만 실제로는 아무 정책도 적용되지 않는
-                   * 보안 오인 상태였다. 실제 통제 지점을 안내하도록 대체한다.
-                   *
-                   * [2026-10-23 ADR-0040 A0] 종전 안내("접근 권한은 메뉴 권한을 따른다")도 사실이 아니었다. 메뉴는 길 안내일 뿐
-                   * 게시판 이용 화면은 인증만 요구한다. 접근을 정하는 축(메뉴 노출·게시글 권한·회원 범위)을 그대로 말한다. 회원 범위는
-                   * 커뮤니티 기능의 축이라 커뮤니티 마커 안에 둔다 — 커뮤니티 없이 만든 생성물에는 귀속 입력도 그 축도 없다.
-                   * [2026-10-26 ADR-0043] 메뉴 단계를 걷으면서 이 안내를 최종 확인으로 옮겼다.
-                   */}
-                  <div className="space-y-3 rounded-md border border-border bg-muted/30 p-4 text-left">
-                    <div className="flex items-start gap-3">
-                      <div className="shrink-0 rounded-md border border-border bg-card p-2 text-primary">
-                        <ShieldCheck size={24} aria-hidden="true" />
-                      </div>
-                      <div className="space-y-2 text-left">
-                        <p className="font-semibold text-foreground text-[length:var(--font-size-body)] text-left">이 게시판을 누가 쓸 수 있는지는 아래 규칙으로 정해집니다</p>
-                        <p className="text-[length:var(--font-size-body)] text-muted-foreground text-left">
-                          게시판 단위로 이용자를 나누는 권한 설정은 제공하지 않습니다.
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="rounded-md border border-border bg-card p-3 space-y-2 text-left">
-                      <p className="text-xs font-semibold text-muted-foreground">현재 적용되는 규칙</p>
-                      <ul className="space-y-1 text-[length:var(--font-size-body)] text-foreground list-disc pl-5">
-                        <li>메뉴 노출: 메뉴는 길 안내일 뿐 접근을 막지 않습니다. 메뉴가 보이지 않아도 주소를 아는 로그인 사용자는 사용 중인 게시판을 엽니다.</li>
-                        <li>게시글 권한: 글 보기·쓰기·고치기·지우기 권한은 모든 게시판에 함께 적용되고, 기본으로 일반 사용자 그룹에 있습니다.</li>
-                        {/* reusable-base:community:start */}
-                        <li>회원 범위: 게시판마다 이용자를 나누는 수단은 커뮤니티 귀속 하나입니다. 귀속 게시판은 그 커뮤니티의 승인 회원만 씁니다.</li>
-                        {/* reusable-base:community:end */}
-                        <li>로그인하지 않은 사용자는 게시판을 열 수 없습니다.</li>
-                      </ul>
-                    </div>
-
-                    <p className="text-xs text-muted-foreground">
-                      만들려면 게시판 만들기 권한(BBS_MST_CREATE)이 필요합니다. 메뉴 권한은 필요하지 않습니다.
-                    </p>
-
-                    {canOpenAuthority && (
-                      <Link
-                        href="/admin/security/authority"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline"
-                      >
-                        권한 정책 관리에서 그룹별 게시글 권한 확인하기
-                        <ArrowUpRight size={16} aria-hidden="true" />
-                      </Link>
-                    )}
-                  </div>
-                </div>
+                <BoardMakerStep3Summary
+                  bbsTtl={bbsTtl}
+                  bbsExpln={bbsExpln}
+                  purpose={purpose}
+                  selectedTemplate={selectedTemplate}
+                  watch={watch}
+                  attachmentSummary={attachmentSummary}
+                  communitySummaryRow={(
+                    <>
+                      {/* reusable-base:community:start */}
+                      <dt className="text-muted-foreground">커뮤니티 귀속</dt>
+                      <dd className="text-foreground">
+                        {communityOptions.find((community) => String(community.cmntySn) === watch('cmntySn'))?.cmntyNm ?? '귀속하지 않음'}
+                        {' '}<span className="text-muted-foreground">(만든 뒤 바꿀 수 없음)</span>
+                      </dd>
+                      {/* reusable-base:community:end */}
+                    </>
+                  )}
+                  communityAccessRuleItem={(
+                    <>
+                      {/* reusable-base:community:start */}
+                      <li>회원 범위: 게시판마다 이용자를 나누는 수단은 커뮤니티 귀속 하나입니다. 귀속 게시판은 그 커뮤니티의 승인 회원만 씁니다.</li>
+                      {/* reusable-base:community:end */}
+                    </>
+                  )}
+                />
               )}
             </div>
           </CardContent>

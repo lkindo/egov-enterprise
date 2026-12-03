@@ -107,6 +107,7 @@ export const CURRENT_REPOSITORY_ASSERTIONS = Object.freeze({
     [
       'frontend/src/app/admin/operation/memo-reports/page.tsx',
       'frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx',
+      'frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx',
       'frontend/src/app/components/ui/user-picker.tsx',
       'frontend/src/app/components/ui/virtual-scroll-list.tsx',
     ],

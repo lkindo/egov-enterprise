@@ -1,30 +1,26 @@
 'use client';
 
-import { useRef, useState, type RefObject } from 'react';
-import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
+import { type RefObject } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
-import Link from 'next/link';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { surveyAdminService } from '@/services/foundation/system/SurveyAdminService';
 import { Survey, SurveyQuestion } from '@/types/business/survey';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Check, Loader2, Pencil, Plus, Trash2, X, ListChecks, MessageSquareText } from 'lucide-react';
-import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
-import { isConflictError } from '@/lib/query/list-query-defaults';
 import { FormErrorSummary } from '@/components/ui/form';
 import { ErrorStateDisplay } from '@/app/components/ui/status-displays';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { SurveyCopyDialog } from './SurveyCopyDialog';
+import { SurveyCreateForm } from './SurveyCreateForm';
 import { SurveySelectionBar } from './SurveySelectionBar';
 import { type SurveyEditing } from './use-survey-editing';
-import { useSurveyQuestionsPanel, type SurveyQuestionsWithVersion } from './use-survey-questions-panel';
+import { useSurveyQuestionsPanel } from './use-survey-questions-panel';
+import { useSurveyQuestionsMutations, type DeleteConfirmation, type SurveyVersion } from './use-survey-questions-mutations';
 import { omitNulls } from '@/lib/api/omit-nulls';
 import { fromDateInputValue, toDateInputValue } from '@/lib/format-date';
 import {
-  surveyInfoCreateSchema,
   surveyInfoValidationLabels,
   surveyItemCreateSchema,
   surveyItemValidationLabels,
@@ -32,7 +28,6 @@ import {
   surveyQuestionValidationLabels,
 } from './survey-panel-form-validation';
 import {
-  EMPTY_PERIOD,
   FREE_TEXT,
   FREE_TEXT_ANSWER_SLOT,
   MULTIPLE_CHOICE,
@@ -41,28 +36,8 @@ import {
   type SurveyItemUpdate,
   type SurveyQuestionUpdate,
 } from './survey-questions-model';
-import { surveyKeys } from '@/queries/survey-keys';
-
-/*
- * [2026-10-18] 패널 분해 — 한 함수(약 1,000줄)에 모여 있던 것을 동작 변경 없이 나눴다.
- *   · 타입·상수 → survey-questions-model.ts
- *   · '한 번에 하나만 고치기' 상태와 세 수정 요청 → use-survey-editing.ts
- *   · 설문지 선택기와 설문지 단위 동작 줄 → SurveySelectionBar.tsx
- *   · 이 파일 안의 하위 컴포넌트 → 설문지 등록(SurveyCreateForm), 설문지 제목·기간 수정(SurveyEditForm),
- *     문항 추가(SurveyQuestionCreateForm), 문항 하나와 그 항목(SurveyQuestionCard)
- * 폼은 이 파일에 둔다 — URL 상태 census 와 폼 검증 census 가 폼을 파일 단위로 세고, 검증·서버 오류·동기 잠금 계약을 그
- * 파일에서 읽는다. 쓰기(mutation)는 패널이 소유하고 하위 컴포넌트에는 같은 이름으로 넘긴다.
- */
 
 type Mutation<TVariables> = { mutate: (variables: TVariables) => void; isPending: boolean };
-/**
- * 문항·선택 항목 쓰기에 싣는 설문 버전 — 고치는 문항·항목과 같은 응답(문항 목록)이 실은 srvyVersion 이다. 설문지 목록만 먼저 다시
- * 읽혀 버전이 앞서도 화면의 문항은 그 전 내용이라 그 버전을 쓰면 다른 관리자의 변경을 조용히 덮는다. 서버가 잠근 설문과 대조해 다르면
- * 409 로 거부하고, 받아들이면 1 올린 값을 돌려준다. 쓰기가 끝나면 문항과 설문지 목록을 다시 읽은 뒤에 잠금을 풀어 다음 쓰기가 새 버전을
- * 싣는다.
- */
-type SurveyVersion = number | null | undefined;
-type DeleteConfirmation = { title: string; message: string };
 type QuestionCreateValidation = ReturnType<typeof useManualFormValidation<typeof surveyQuestionCreateSchema>>;
 type ItemCreateValidation = ReturnType<typeof useManualFormValidation<typeof surveyItemCreateSchema>>;
 
@@ -112,7 +87,6 @@ export default function SurveyQuestionsPanel() {
     deletePendingRef,
     surveyDeletePendingRef,
     releasePendingRef,
-    questionValidation,
     itemValidation,
     surveysKey,
     invalidate,
@@ -128,6 +102,9 @@ export default function SurveyQuestionsPanel() {
     surveyOptions,
     selectedSurvey,
   } = useSurveyQuestionsPanel();
+  const questionValidation = useManualFormValidation(surveyQuestionCreateSchema, {
+    labels: surveyQuestionValidationLabels,
+  });
 
   const {
     editSurvey,
@@ -144,173 +121,46 @@ export default function SurveyQuestionsPanel() {
     editPendingRef,
   } = editing;
 
-  const removeSurvey = useMutation({
-    mutationFn: (targetSrvySn: number) => surveyAdminService.deleteSurvey(targetSrvySn),
-    onSuccess: () => {
-      setSrvySn(null);
-      setError(null);
-      void queryClient.invalidateQueries({ queryKey: surveysKey });
-    },
-    onError: (mutationError: unknown) => {
-      setError(extractErrorMessage(mutationError, '설문지 삭제에 실패했습니다.'));
-    },
-    onSettled: () => { surveyDeletePendingRef.current = false; },
+  const {
+    removeSurvey,
+    releaseSurvey,
+    headWritePending,
+    handleToggleRelease,
+    addQuestion,
+    removeQuestion,
+    addItem,
+    removeItem,
+    handleDeleteSurvey,
+  } = useSurveyQuestionsMutations({
+    queryClient,
+    confirm,
+    srvySn,
+    setSrvySn,
+    surveyOptions,
+    questionsVersion,
+    isQuestionsError,
+    invalidate,
+    surveysKey,
+    setError,
+    setDeletingTarget,
+    setNewQuestion,
+    setNewQuestionMultiple,
+    setNewQuestionFreeText,
+    setNewQuestionMaxChoice,
+    setNewItemFor,
+    setNewItemText,
+    questionValidation,
+    itemValidation,
+    editSurveyPending: editSurvey.isPending,
+    editPendingRef,
+    advanceEditingVersion,
+    questionPendingRef,
+    itemPendingRef,
+    deletePendingRef,
+    surveyDeletePendingRef,
+    releasePendingRef,
   });
 
-  /*
-    [2026-10-01 결정 21] 공개 전환. 새 설문은 작성 중으로 시작해 응답자 목록에 보이지 않는다 — 문항을 다 넣기 전의
-    설문에 응답이 쌓이지 않게 한다. 서버 수정은 전체 치환이라 나머지 필드를 되돌려 싣고 공개 여부만 바꾼다.
-  */
-  const releaseSurvey = useMutation({
-    mutationFn: (payload: { srvySn: number; body: SurveyInfoUpdate }) =>
-      surveyAdminService.updateSurvey(payload.srvySn, payload.body),
-    // 설문 버전이 오른다 — 문항 목록도 그 버전을 실으므로 둘 다 다시 읽은 뒤에 풀어 그 사이 하위 쓰기가 낡은 버전을 싣지 않게 한다.
-    onSuccess: async () => { setError(null); await invalidate(); },
-    onError: (mutationError: unknown) => {
-      setError(extractErrorMessage(mutationError, '설문지 공개 상태를 바꾸지 못했습니다.'));
-      if (isConflictError(mutationError)) void invalidate();
-    },
-    onSettled: () => { releasePendingRef.current = false; },
-  });
-  /** 설문 머리(공개·제목) 쓰기가 끝나 두 목록을 다시 읽을 때까지 — 하위 쓰기는 그 사이 낡은 버전을 실어 409 가 된다. */
-  const headWritePending = releaseSurvey.isPending || editSurvey.isPending;
-  const handleToggleRelease = async (survey: Survey) => {
-    if (releasePendingRef.current) return;
-    if (questionPendingRef.current || itemPendingRef.current || deletePendingRef.current || editPendingRef.current) return;
-    const releasing = survey.rlsYn === 'N';
-    /*
-      공개는 화면에 보이는 문항을 응답자에게 내놓는다. 설문지 목록만 다시 읽혀 그 버전이 문항 목록의 버전보다 앞서면 다른 관리자가 고친
-      문항을 확인하지 않은 채 공개하게 된다 — 두 목록을 다시 읽고 확인을 새로 받는다. 문항 조회가 실패해 오류만 보이는 동안에도
-      캐시에 남은 버전으로 공개하지 않는다.
-    */
-    if (releasing && (isQuestionsError || questionsVersion == null || questionsVersion !== survey.version)) {
-      setError('설문 내용이 바뀌었을 수 있어 문항과 설문지를 다시 불러왔습니다. 문항을 확인한 뒤 다시 공개해 주세요.');
-      void invalidate();
-      return;
-    }
-    releasePendingRef.current = true;
-    const ok = await confirm({
-      title: releasing ? '설문지 공개' : '설문지 공개 중단',
-      message: releasing
-        ? `'${survey.srvyTtl}' 설문지를 응답자에게 공개합니다. 공개한 뒤 응답이 모이면 문항을 더하거나 바꿀 수 없습니다.`
-        : `'${survey.srvyTtl}' 설문지를 응답자 목록에서 숨깁니다. 이미 모인 응답은 그대로 남습니다.`,
-      confirmText: releasing ? '공개' : '공개 중단',
-    });
-    if (!ok) { releasePendingRef.current = false; return; }
-    releaseSurvey.mutate({
-      srvySn: survey.srvySn,
-      body: {
-        srvyTtl: survey.srvyTtl,
-        srvyTmpltSn: survey.srvyTmpltSn,
-        ...omitNulls({
-          srvyPrps: survey.srvyPrps,
-          srvyWrtGdCn: survey.srvyWrtGdCn,
-          srvyBgngYmd: survey.srvyBgngYmd,
-          srvyEndYmd: survey.srvyEndYmd,
-          srvyTrgt: survey.srvyTrgt,
-        }),
-        rlsYn: releasing ? 'Y' : 'N',
-        version: survey.version ?? undefined,
-      },
-    });
-  };
-
-  /*
-    이 화면의 쓰기가 올린 버전은 다시 읽은 문항이 그 버전을 실을 때만 연 편집으로 옮긴다. 다시 읽기가 멈췄거나(오프라인) 실패하면
-    invalidate 는 끝나도 화면의 행은 쓰기 전 값이라(예: 서버가 다시 매긴 선택지 순번) 새 버전을 붙이면 그 값을 덮는다 — 옮기지 않아
-    저장이 409 가 된다. 다른 관리자의 쓰기가 끼어 다시 읽은 버전이 더 앞서도 옮기지 않는다.
-  */
-  const advanceAfterRefetch = (targetSrvySn: number, sent: SurveyVersion, returned: number) => {
-    const refetched = queryClient.getQueryData<SurveyQuestionsWithVersion>(surveyKeys.adminQuestions(targetSrvySn));
-    if (refetched?.srvyVersion !== returned) return;
-    advanceEditingVersion(targetSrvySn, sent, returned);
-  };
-
-  const onError = (e: unknown) => {
-    setError(extractErrorMessage(e, '처리에 실패했습니다.'));
-    // 다른 관리자가 먼저 고쳐 거부됐으면(409) 문항과 설문 버전을 다시 읽는다 — 다음 쓰기는 새 버전을 싣는다.
-    if (isConflictError(e)) void invalidate();
-  };
-
-  const addQuestion = useMutation({
-    mutationFn: ({ srvyVersion, ...payload }: { srvySn: number; qstnCn: string; qstnTypeCd: string; qstnSn: number; maxChcCnt: number; srvyVersion: SurveyVersion }) =>
-      surveyAdminService.createQuestion(payload.srvySn, payload, srvyVersion),
-    onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
-      setNewQuestion('');
-      setNewQuestionMultiple(false);
-      setNewQuestionFreeText(false);
-      setNewQuestionMaxChoice('2');
-      setError(null);
-      questionValidation.setFormErrors({}, false);
-      await invalidate();
-      advanceAfterRefetch(targetSrvySn, srvyVersion, result.srvyVersion);
-    },
-    onError: (mutationError: unknown) => {
-      const fieldErrors = extractFieldErrors(mutationError);
-      if (fieldErrors) questionValidation.setFormErrors(fieldErrors);
-      else onError(mutationError);
-    },
-    onSettled: () => {
-      questionPendingRef.current = false;
-    },
-  });
-
-  const removeQuestion = useMutation({
-    mutationFn: ({ srvySn: targetSrvySn, srvyQstnSn, srvyVersion }: { srvySn: number; srvyQstnSn: number; srvyVersion: SurveyVersion }) =>
-      surveyAdminService.deleteQuestion(targetSrvySn, srvyQstnSn, srvyVersion),
-    onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
-      setError(null);
-      await invalidate();
-      advanceAfterRefetch(targetSrvySn, srvyVersion, result.srvyVersion);
-    },
-    onError,
-    onSettled: () => {
-      deletePendingRef.current = false;
-      setDeletingTarget(null);
-    },
-  });
-
-  const addItem = useMutation({
-    mutationFn: ({ srvyVersion, ...payload }: { srvyQstnSn: number; srvySn: number; artclCn: string; srvyVersion: SurveyVersion }) =>
-      surveyAdminService.createItem(payload.srvyQstnSn, payload, srvyVersion),
-    onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
-      setNewItemFor(null);
-      setNewItemText('');
-      setError(null);
-      itemValidation.setFormErrors({}, false);
-      await invalidate();
-      advanceAfterRefetch(targetSrvySn, srvyVersion, result.srvyVersion);
-    },
-    onError: (mutationError: unknown) => {
-      const fieldErrors = extractFieldErrors(mutationError);
-      if (fieldErrors) itemValidation.setFormErrors(fieldErrors);
-      else onError(mutationError);
-    },
-    onSettled: () => {
-      itemPendingRef.current = false;
-    },
-  });
-
-  const removeItem = useMutation({
-    mutationFn: ({ srvyArtclSn, srvyVersion }: { srvyArtclSn: number; srvySn: number; srvyVersion: SurveyVersion }) =>
-      surveyAdminService.deleteItem(srvyArtclSn, srvyVersion),
-    onSuccess: async (result, { srvySn: targetSrvySn, srvyVersion }) => {
-      setError(null);
-      await invalidate();
-      advanceAfterRefetch(targetSrvySn, srvyVersion, result.srvyVersion);
-    },
-    onError,
-    onSettled: () => {
-      deletePendingRef.current = false;
-      setDeletingTarget(null);
-    },
-  });
-
-  /** 문항·선택 항목 쓰기가 끝나 두 목록을 다시 읽을 때까지 — 공개 전환은 그 사이 설문지 목록의 낡은 버전을 실어 409 가 된다. */
-  const childWritePending = addQuestion.isPending || addItem.isPending || removeQuestion.isPending || removeItem.isPending
-    || editQuestion.isPending || editItem.isPending;
-
-  // 확인창을 여는 동안에도 잠금을 쥔다 — 같은 순간의 두 번째 클릭이 확인창을 하나 더 열지 않게. 거절하면 잠금만 푼다.
   const beginDelete = async (target: string, confirmation: DeleteConfirmation, remove: () => void) => {
     if (deletePendingRef.current || questionPendingRef.current || itemPendingRef.current) return;
     deletePendingRef.current = true;
@@ -321,22 +171,9 @@ export default function SurveyQuestionsPanel() {
     remove();
   };
 
-  const handleDeleteSurvey = async () => {
-    if (surveyDeletePendingRef.current || srvySn === null) return;
-
-    const target = surveyOptions.find((s) => s.srvySn === srvySn);
-    const ok = await confirm({
-      title: '설문지 삭제',
-      message: `'${target?.srvyTtl ?? srvySn}' 설문지를 삭제하시겠습니까? 이 설문지의 문항·선택 항목과 이미 모인 응답이 함께 사라지며 되돌릴 수 없습니다.`,
-      confirmText: '삭제',
-      variant: 'destructive',
-    });
-    if (!ok) return;
-
-    surveyDeletePendingRef.current = true;
-    setError(null);
-    removeSurvey.mutate(srvySn);
-  };
+  /** 문항·선택 항목 쓰기가 끝나 두 목록을 다시 읽을 때까지 — 공개 전환은 그 사이 설문지 목록의 낡은 버전을 실어 409 가 된다. */
+  const childWritePending = addQuestion.isPending || addItem.isPending || removeQuestion.isPending || removeItem.isPending
+    || editQuestion.isPending || editItem.isPending;
 
   return (
     <div className="space-y-6">
@@ -346,7 +183,17 @@ export default function SurveyQuestionsPanel() {
         선택기가 비면 문항·응답자·통계 탭이 전부 죽는데, 사용자는 그 이유를 알 수 없었다.
         createSurvey 는 서버·프런트 서비스에 이미 있었고 아무도 부르지 않았을 뿐이다.
       */}
-      {canCreateSurvey && <SurveyCreateForm templateOptions={templateOptions} setError={setError} />}
+      {canCreateSurvey && (
+        <SurveyCreateForm
+          templateOptions={templateOptions}
+          setError={setError}
+          emptyTemplatesHint={(
+            <p className="text-xs text-muted-foreground">
+              등록된 템플릿이 없습니다. <Link href="/admin/survey/hub?tab=templates" className="text-primary underline">템플릿 만들기</Link> 후 설문지를 등록하세요.
+            </p>
+          )}
+        />
+      )}
 
       <SurveySelectionBar
         surveyOptions={surveyOptions}
@@ -504,155 +351,6 @@ export default function SurveyQuestionsPanel() {
         />
       ) : null}
     </div>
-  );
-}
-
-/*
- * [2026-08-28] 설문지 등록 배선.
- * createSurvey/updateSurvey/deleteSurvey 는 서버·프런트 서비스에 모두 있는데 **소비자가
- * 0건**이었다(전 저장소 grep). 설문지를 만들 방법이 없으니 아래 선택기가 영영 비고,
- * 문항·응답자·통계 탭이 전부 죽는다 — 이 화면에서 가장 먼저 막히는 지점이 여기다.
- *
- * 등록 입력·검증·요청·동기 잠금은 이 폼이 소유한다(패널의 다른 입력과 섞이지 않는다). 미저장 입력과 처리 중 상태는 같은
- * 미저장 확인에 따로 등록한다 — 패널을 떠나거나 다른 설문지를 고를 때 함께 확인된다.
- */
-function SurveyCreateForm({ templateOptions, setError }: {
-  templateOptions: NonNullable<Awaited<ReturnType<typeof surveyAdminService.getTemplateList>>['list']>;
-  setError: (message: string | null) => void;
-}) {
-  const queryClient = useQueryClient();
-  const [newSurveyTitle, setNewSurveyTitle] = useState('');
-  const [newSurveyTemplate, setNewSurveyTemplate] = useState('');
-  const [newSurveyPeriod, setNewSurveyPeriod] = useState(EMPTY_PERIOD);
-  const surveyPendingRef = useRef(false);
-  const surveyValidation = useManualFormValidation(surveyInfoCreateSchema, {
-    labels: surveyInfoValidationLabels,
-  });
-  useUnsavedChanges(() => ({
-    dirty: Boolean(newSurveyTitle || newSurveyPeriod.srvyBgngYmd || newSurveyPeriod.srvyEndYmd),
-    pending: surveyPendingRef.current,
-  }));
-
-  const addSurvey = useMutation({
-    mutationFn: (payload: SurveyInfoUpdate) =>
-      surveyAdminService.createSurvey(payload),
-    onSuccess: () => {
-      setNewSurveyTitle('');
-      setNewSurveyPeriod(EMPTY_PERIOD);
-      setError(null);
-      surveyValidation.setFormErrors({}, false);
-      void queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot });
-    },
-    onError: (mutationError: unknown) => {
-      const fieldErrors = extractFieldErrors(mutationError);
-      if (fieldErrors) surveyValidation.setFormErrors(fieldErrors);
-      else setError(extractErrorMessage(mutationError, '설문지 등록에 실패했습니다.'));
-    },
-    onSettled: () => { surveyPendingRef.current = false; },
-  });
-
-  const submitSurvey = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (surveyPendingRef.current) return;
-
-    const validated = surveyValidation.validate({
-      srvyTtl: newSurveyTitle,
-      srvyTmpltSn: newSurveyTemplate ? Number(newSurveyTemplate) : 0,
-      srvyPrps: '',
-      ...newSurveyPeriod,
-    });
-    if (!validated) return;
-
-    surveyPendingRef.current = true;
-    setError(null);
-    addSurvey.mutate({
-      srvyTtl: validated.srvyTtl,
-      srvyTmpltSn: validated.srvyTmpltSn,
-      ...(validated.srvyBgngYmd ? { srvyBgngYmd: validated.srvyBgngYmd } : {}),
-      ...(validated.srvyEndYmd ? { srvyEndYmd: validated.srvyEndYmd } : {}),
-    });
-  };
-
-  return (
-      <form onSubmit={submitSurvey} noValidate className="space-y-3 rounded-lg border border-border p-4">
-        <h3 className="text-sm font-bold text-foreground">설문지 등록</h3>
-        <FormErrorSummary
-          errors={surveyValidation.errors}
-          labels={surveyInfoValidationLabels}
-          onNavigate={(name) => { surveyValidation.focusError(name); }}
-        />
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <div className="flex-1 space-y-1.5">
-            <label htmlFor="new-survey-title" className="text-xs font-bold text-muted-foreground">설문지 제목</label>
-            <Input
-              id="new-survey-title"
-              {...surveyValidation.fieldProps('srvyTtl')}
-              value={newSurveyTitle}
-              onChange={(e) => {
-                surveyValidation.clearError('srvyTtl');
-                setNewSurveyTitle(e.target.value);
-              }}
-              maxLength={256}
-              placeholder="예: 2026년 사내 만족도 조사"
-            />
-            {surveyValidation.errors.srvyTtl ? (
-              <p {...surveyValidation.messageProps('srvyTtl')} className="text-xs text-destructive-emphasis" />
-            ) : null}
-          </div>
-          <div className="space-y-1.5 sm:w-64">
-            <label htmlFor="new-survey-template" className="text-xs font-bold text-muted-foreground">템플릿</label>
-            <NativeSelect
-              id="new-survey-template"
-              {...surveyValidation.fieldProps('srvyTmpltSn')}
-              value={newSurveyTemplate}
-              onChange={(e) => {
-                surveyValidation.clearError('srvyTmpltSn');
-                setNewSurveyTemplate(e.target.value);
-              }}
-              className="h-auto w-full rounded-lg bg-card py-2 text-sm"
-            >
-              <option value="">— 템플릿을 선택하세요 —</option>
-              {templateOptions.map((template) => (
-                <option key={template.srvyTmpltSn} value={template.srvyTmpltSn}>
-                  {template.srvyTmpltExpln || `템플릿 ${template.srvyTmpltSn}`}
-                </option>
-              ))}
-            </NativeSelect>
-            {surveyValidation.errors.srvyTmpltSn ? (
-              <p {...surveyValidation.messageProps('srvyTmpltSn')} className="text-xs text-destructive-emphasis" />
-            ) : null}
-          </div>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {PERIOD_FIELDS.map((name) => (
-            <div key={name} className="space-y-1.5">
-              <label htmlFor={`new-survey-${name}`} className="text-xs font-bold text-muted-foreground">{surveyInfoValidationLabels[name]}</label>
-              <Input
-                id={`new-survey-${name}`}
-                type="date"
-                {...surveyValidation.fieldProps(name)}
-                value={toDateInputValue(newSurveyPeriod[name])}
-                onChange={(event) => {
-                  surveyValidation.clearError(name);
-                  setNewSurveyPeriod((current) => ({ ...current, [name]: fromDateInputValue(event.target.value) }));
-                }}
-                disabled={addSurvey.isPending}
-              />
-              {surveyValidation.errors[name] ? <p {...surveyValidation.messageProps(name)} className="text-xs text-destructive-emphasis" /> : null}
-            </div>
-          ))}
-        </div>
-        <p className="text-xs text-muted-foreground">시작일을 비우면 즉시 시작하며, 종료일을 비우면 무기한 진행합니다. 시작일과 종료일 당일에도 응답할 수 있습니다.</p>
-        <Button type="submit" disabled={addSurvey.isPending} aria-busy={addSurvey.isPending || undefined} className="gap-2">
-          <Plus size={16} aria-hidden="true" /> {addSurvey.isPending ? '등록 중…' : '설문지 등록'}
-        </Button>
-        {templateOptions.length === 0 ? (
-          // 템플릿이 필수인데 없으면 등록이 원리적으로 불가능하다. 그 사실을 먼저 말한다.
-          <p className="text-xs text-muted-foreground">
-            등록된 템플릿이 없습니다. <Link href="/admin/survey/hub?tab=templates" className="text-primary underline">템플릿 만들기</Link> 후 설문지를 등록하세요.
-          </p>
-        ) : null}
-      </form>
   );
 }
 

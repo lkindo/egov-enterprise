@@ -95,7 +95,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
     }, [isEditing, editState.pending, confirmExitEdit]);
 
     const { data: job, isLoading, isError } = useQuery({
-        queryKey: ['dept-job', deptTaskSn],
+        queryKey: deptJobKeys.detail(deptTaskSn),
         queryFn: () => deptJobUserService.getDeptJob(deptTaskSn),
         enabled: Number.isSafeInteger(deptTaskSn) && deptTaskSn > 0,
     });
@@ -106,7 +106,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
             toast.success('업무가 수정되었습니다.');
             // 저장했으므로 확인 없이 편집을 끄고 dirty 를 함께 내린다.
             exitEdit();
-            queryClient.invalidateQueries({ queryKey: ['dept-job', deptTaskSn] });
+            queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
             // 업무 워크플로우 탭의 목록도 갱신 대상이다.
             queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
         },
@@ -114,7 +114,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
             if (isConflictError(error)) {
                 // 다른 사람이 먼저 고쳤다(409). 입력은 그대로 두고 서버 사유를 보인다 — 상세는 다시 읽어 닫은 뒤 최신을 보인다.
                 toast.error(failureMessage(error, '다른 사용자가 먼저 수정했습니다. 수정을 닫고 최신 내용을 확인한 뒤 다시 고쳐 주세요.'));
-                void queryClient.invalidateQueries({ queryKey: ['dept-job', deptTaskSn] });
+                void queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
             } else if (!extractFieldErrors(error)) {
                 toast.error(failureMessage(error, '수정에 실패했습니다. 권한이 없거나 이미 삭제된 업무일 수 있습니다.'));
             }
@@ -142,7 +142,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
         if (reassignVersion === undefined) {
             setReassignOpen(false);
             toast.error('업무 정보를 다시 불러옵니다. 최신 내용을 확인한 뒤 담당자를 다시 골라 주세요.');
-            void queryClient.invalidateQueries({ queryKey: ['dept-job', deptTaskSn] });
+            void queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
             return;
         }
         actionPendingRef.current = true;
@@ -151,12 +151,12 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
         try {
             await deptJobUserService.reassignDeptJob(deptTaskSn, picId, reassignVersion);
             toast.success(`담당자를 ${picNm}님으로 바꿨습니다.`);
-            await queryClient.invalidateQueries({ queryKey: ['dept-job', deptTaskSn] });
+            await queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
             queryClient.invalidateQueries({ queryKey: deptJobKeys.jobsRoot });
         } catch (error) {
             if (isConflictError(error)) {
                 toast.error(extractErrorMessage(error, '다른 사용자가 먼저 수정했습니다. 최신 내용을 확인한 뒤 담당자를 다시 골라 주세요.'));
-                void queryClient.invalidateQueries({ queryKey: ['dept-job', deptTaskSn] });
+                void queryClient.invalidateQueries({ queryKey: deptJobKeys.detail(deptTaskSn) });
             } else {
                 toast.error(extractErrorMessage(error, '담당자를 바꾸지 못했습니다. 권한이 없거나 사용 중이 아닌 사용자일 수 있습니다.'));
             }

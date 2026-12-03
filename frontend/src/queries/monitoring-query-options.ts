@@ -9,6 +9,10 @@ export const monitoringKeys = {
   metrics: () => [...monitoringKeys.all, 'metric'] as const,
   cpu: () => [...monitoringKeys.metrics(), 'cpu'] as const,
   memory: () => [...monitoringKeys.metrics(), 'memory'] as const,
+  auditLogsRoot: ['admin-audit-logs'] as const,
+  systemLogsRoot: ['admin-system-logs'] as const,
+  loginLogsRoot: ['admin-login-logs'] as const,
+  attachmentIntegrity: ['admin-attachment-integrity'] as const,
 };
 
 export const monitoringQueryOptions = {

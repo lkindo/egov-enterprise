@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { cn } from '@/lib/utils';
@@ -16,10 +16,9 @@ import { canPermission } from '@/lib/auth/permissions';
 import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader';
-import { UserPicker } from '@/app/components/ui/user-picker';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { fileService } from '@/services/foundation/file/FileService';
 import { getTodayYmd } from '@/lib/date/today-ymd';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -43,7 +42,6 @@ import {
   INSTRUCTION_LABELS,
   PAGE_SIZE_OPTIONS,
   TAB_LABELS,
-  isCompleteInstructionSnapshot,
   memoComposeSchema,
   memoInstructionSchema,
 } from './memo-report-model';
@@ -53,6 +51,8 @@ import {
   MemoReportDetailMetadata,
   MemoReportInstructionNotice,
 } from './MemoReportDetailSections';
+import { MemoReportComposeModal, type MemoReportComposeModalHandle } from './MemoReportComposeModal';
+import { useMemoReportDetailSession } from './useMemoReportDetailSession';
 
 /**
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 탭과 페이지를 함께 읽는다.
@@ -62,205 +62,27 @@ const LIST_PARAM_KEYS = ['page', 'tab'] as const;
 
 export default function MemoReportManagementClient() {
   const { user } = useAuth();
-  const detailScope = JSON.stringify([user?.id ?? null, user?.esntlId ?? null, user?.authorizationVersion ?? null]);
-  const currentDetailScope = useRef(detailScope);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
   // '전체' 탭은 조직 전체의 비정형 보고를 조회하므로 관리자 전용이다.
-  // (백엔드 GET /memo-reports 에 관리자 인가가 걸려 있어, 비관리자에게 노출하면 403 으로 무언 실패한다)
-  // [2026-08-28] 판정을 SSOT 로 옮긴다. 종전 리터럴 비교는 SYSTEM·ROLE_SYSTEM 을 빠뜨려
-  //   **권한 있는 SYSTEM 관리자에게 '전체' 탭이 사라졌다** — 라우트는 열어 주는데 화면만
-  //   막히는 비대칭이고, 조용히 죽는 결함이다.
   const isAdmin = canPermission(user, 'MEMO_RPT_READ_ALL');
   const canDownloadAttachments = canPermission(user, 'FILE_DOWNLOAD');
   const canUploadAttachments = canPermission(user, 'FILE_UPLOAD');
-  // [2026-09-25 DIP I7] 지시는 보고를 받은 사람(rptrId, esntlId 축)만 남긴다.
-  //   서버(MemoReportService.assertRecipient)와 같은 규칙이며 서버가 다시 판정한다.
-  //   [2026-10-01] 서버가 판정한 instructable 을 먼저 쓴다 — 종전 화면은 지시 기능 권한(MEMO_RPT_INSTRUCT)을 보지 않아
-  //   권한을 회수해도 지시 칸이 남고 저장 때 403 을 만났다. 힌트가 없는 목록 행에서는 같은 규칙으로 계산한다.
-  //   [2026-10-16 GAP-MEMO-001] 전체 수정 권한자도 수신자가 아니면 지시를 남기지 못한다 — 지시에는 작성자 칸이 없어
-  //   보고한 사람에게는 수신자의 지시처럼 보였다.
-  const canInstruct = (report: { rptrId?: string; instructable?: boolean | null } | null | undefined) =>
+  // 지시는 보고 수신자(rptrId)와 지시 기능 권한(MEMO_RPT_INSTRUCT)을 함께 가진 경우에만 노출한다.
+  const canInstruct = useCallback((report: { rptrId?: string; instructable?: boolean | null } | null | undefined) =>
     typeof report?.instructable === 'boolean'
       ? report.instructable
       : canPermission(user, 'MEMO_RPT_INSTRUCT')
-        && !!user?.esntlId && !!report?.rptrId && user.esntlId === report.rptrId;
+        && !!user?.esntlId && !!report?.rptrId && user.esntlId === report.rptrId, [user]);
   const { toast } = useToast();
   const confirm = useConfirm();
 
-  /*
-   * [2026-08-28] 상세 열람 배선.
-   * 종전에는 행을 여는 어포던스가 **물리적으로 없었다**(onRowClick 미전달 → StandardDataTable 이
-   * 액션 셀 자체를 렌더하지 않는다). 그래서 보고 본문(rptCn)을 읽을 방법이 없었고, 화면 설명이
-   * 약속한 '지시사항'(drctnMttr)도 어디에도 표시되지 않았다. 목록이 보여 주는 '미열람' 상태를
-   * 해소할 방법도 없었다 — 열람 기록은 GET /{memoRptSn} 이 남기는데 그 호출부가 0건이었다.
-   * getMemoReport 는 프런트 서비스에 이미 있었다.
-   */
-  /*
-   * [2026-08-28] 보고 작성·지시사항 배선.
-   *
-   * 백엔드는 POST /memo-reports 와 PATCH /memo-reports/{sn}/instr-cn 을 갖췄고 프런트 서비스에도
-   * createMemoReport·updateDrctMatter 가 있었는데 **호출부가 0건**이었다. 그래서 '내 보고'
-   * 탭은 이 앱만 쓰는 사용자에게 영원히 비어 있었고, 상세의 지시사항 칸은 "남기는 기능은 아직
-   * 제공되지 않습니다" 라고 고지만 하고 있었다.
-   *
-   * ⚠ 수신자 식별 축: rptrId 는 **esntlId** 다(MemoReportService.assertParticipantOrAdmin 이
-   *   esntlId 로 비교한다). 사람이 타이핑할 수 있는 값이 아니므로 UserPicker 로 고르게 한다 —
-   *   loginId 를 넣으면 수신자가 자기 앞으로 온 보고를 열지 못하는 조용한 실패가 된다.
-   */
-  const [isComposeOpen, setComposeOpen] = useState(false);
-  const [isPickerOpen, setPickerOpen] = useState(false);
-  const [recipientName, setRecipientName] = useState<string | null>(null);
-  const composeFilesRef = useRef<File[]>([]);
-  const composeFilesGenerationRef = useRef(0);
-  const [composeUploaderKey, setComposeUploaderKey] = useState(0);
-  const uploadedComposeBundleRef = useRef<{ files: File[]; atchFileSn: number } | null>(null);
-  const [isComposing, setComposing] = useState(false);
-  const composingRef = useRef(false);
-
+  const composeModalRef = useRef<MemoReportComposeModalHandle>(null);
   const [isSavingInstruction, setSavingInstruction] = useState(false);
   const savingInstructionRef = useRef(false);
 
-  /*
-   * [2026-08-28] 상세 열람 배선.
-   * 종전에는 행을 여는 어포던스가 **물리적으로 없었다**(onRowClick 미전달 → StandardDataTable 이
-   * 액션 셀 자체를 렌더하지 않는다). 그래서 보고 본문(rptCn)을 읽을 방법이 없었고, 화면 설명이
-   * 약속한 '지시사항'(drctnMttr)도 어디에도 표시되지 않았다. 목록이 보여 주는 '미열람' 상태를
-   * 해소할 방법도 없었다 — 열람 기록은 GET /{memoRptSn} 이 남기는데 그 호출부가 0건이었다.
-   */
-  const [detailTarget, setDetailTarget] = useState<MemoReportInfo | null>(null);
-  const detailSession = useRef(0);
-  const [detailSnapshot, setDetailSnapshot] = useState<{ scope: string; report: MemoReportInfo } | null>(null);
-  const [instructionRecovery, setInstructionRecovery] = useState<'conflict' | 'review' | null>(null);
-  const [latestError, setLatestError] = useState<string | null>(null);
-  const [isLoadingLatest, setLoadingLatest] = useState(false);
-  const loadingLatestRef = useRef(false);
-  const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
-  const downloadingFileRef = useRef<string | null>(null);
-  const {
-    data: fetchedDetail,
-    isFetching: isDetailLoading,
-    error: detailError,
-    refetch: refetchDetail,
-  } = useQuery({
-    queryKey: ['memo-report-detail', detailScope, detailTarget?.memoRptSn],
-    enabled: detailTarget?.memoRptSn != null,
-    queryFn: () => memoReportService.getMemoReport(detailTarget!.memoRptSn),
-  });
-  const detail = detailSnapshot?.scope === detailScope && detailSnapshot.report.memoRptSn === detailTarget?.memoRptSn
-    ? detailSnapshot.report : undefined;
-
-  // 최초 성공 응답만 통째로 채택한다. 배경 refetch가 작성 중인 본문·첨부·비교 기준을 바꾸지 않는다.
-  useEffect(() => {
-    if (!detailSnapshot && !isDetailLoading && !detailError && fetchedDetail
-      && fetchedDetail.memoRptSn === detailTarget?.memoRptSn && currentDetailScope.current === detailScope) {
-      setDetailSnapshot({ scope: detailScope, report: fetchedDetail });
-    }
-  }, [detailSnapshot, isDetailLoading, detailError, fetchedDetail, detailTarget?.memoRptSn, detailScope]);
-
-  const composeForm = useAppForm(memoComposeSchema, {
-    defaultValues: { rptTtl: '', rptCn: '', rptrId: '' },
-  });
-  const instructionForm = useAppForm(memoInstructionSchema, {
-    defaultValues: { drctnMttr: '' },
-  });
-
-  const openCompose = () => {
-    composeForm.reset({ rptTtl: '', rptCn: '', rptrId: '' });
-    setRecipientName(null);
-    composeFilesGenerationRef.current += 1;
-    composeFilesRef.current = [];
-    uploadedComposeBundleRef.current = null;
-    setComposeUploaderKey((prev) => prev + 1);
-    setComposeOpen(true);
-  };
-
-  const handleComposeFilesChange = (files: File[]) => {
-    composeFilesGenerationRef.current += 1;
-    composeFilesRef.current = files;
-    uploadedComposeBundleRef.current = null;
-  };
-
-  const closeCompose = () => {
-    if (!composingRef.current) setComposeOpen(false);
-  };
-
-  const submitCompose = (event: React.FormEvent<HTMLFormElement>) => {
-    void composeForm.handleSubmit(async (values) => {
-    // 동기 lock — 제출 중 재클릭이 두 번째 보고를 만들지 못하게 한다.
-    if (composingRef.current) return;
-    composingRef.current = true;
-    setComposing(true);
-    const submitFiles = composeFilesRef.current;
-    const submitFilesGeneration = composeFilesGenerationRef.current;
-    try {
-      let atchFileSn: number | undefined;
-      if (canUploadAttachments && submitFiles.length > 0) {
-        if (uploadedComposeBundleRef.current?.files === submitFiles) {
-          atchFileSn = uploadedComposeBundleRef.current.atchFileSn;
-        } else {
-          try {
-            atchFileSn = await fileService.uploadFiles(submitFiles);
-          } catch (uploadError: unknown) {
-            toast(extractErrorMessage(uploadError, '첨부파일을 올리지 못했습니다. 입력 내용은 유지됩니다.'), 'error');
-            return;
-          }
-          if (composeFilesGenerationRef.current !== submitFilesGeneration) {
-            toast('첨부파일 목록이 바뀌어 등록을 중단했습니다. 첨부파일을 확인한 뒤 다시 등록해 주세요.', 'error');
-            return;
-          }
-          uploadedComposeBundleRef.current = { files: submitFiles, atchFileSn };
-        }
-      }
-      if (composeFilesGenerationRef.current !== submitFilesGeneration) {
-        toast('첨부파일 목록이 바뀌어 등록을 중단했습니다. 첨부파일을 확인한 뒤 다시 등록해 주세요.', 'error');
-        return;
-      }
-      await memoReportService.createMemoReport({
-        rptTtl: values.rptTtl,
-        rptCn: values.rptCn,
-        rptrId: values.rptrId,
-        // 보고 일자는 서버가 요구하는 값이라 화면이 오늘로 채운다(사용자가 고를 축이 아니다).
-        memoRptYmd: getTodayYmd(),
-        ...(atchFileSn !== undefined ? { atchFileSn } : {}),
-      });
-      toast('보고를 등록했습니다.', 'success');
-      composeFilesGenerationRef.current += 1;
-      composeFilesRef.current = [];
-      uploadedComposeBundleRef.current = null;
-      setComposeUploaderKey((prev) => prev + 1);
-      setComposeOpen(false);
-      // 방금 쓴 보고가 '내 보고' 에 보여야 등록됐다는 것을 사용자가 확인할 수 있다.
-      handleTabChange('MY');
-      await refetch();
-    } catch (error: unknown) {
-      if (!composeForm.applyServerErrors(error)) {
-        toast('보고를 등록하지 못했습니다. 입력 내용은 유지됩니다.', 'error');
-      }
-    } finally {
-      composingRef.current = false;
-      setComposing(false);
-    }
-    })(event);
-  };
-
-  /*
-    [2026-09-08 PD-RPT-001] 수정·삭제 배선.
-
-    서버는 완비돼 있었지만(`assertOwnerOrPermission(frstRgtrId, MEMO_RPT_UPDATE_ALL·MEMO_RPT_DELETE_ALL)`)
-    **화면이 "내가 고칠 수 있는가" 를
-    판정할 정보를 받지 못했다** — 그 인가는 loginId 축인데 응답 DTO 에 그 필드가 없고, 같은
-    도메인의 열람 인가는 esntlId 축(userId·rptrId)이라 두 축이 다르다.
-
-    사용자 결정으로 서버가 수정·삭제 판정 결과만 내려준다(`editable`·`deletable`). 식별자는 싣지 않는다 — loginId 가
-    목록 응답에 실리면 계정 열거 표면이 넓어진다. 화면은 그 값으로 액션 노출만 정하고, 실제
-    차단은 여전히 서버가 집행한다(백엔드 헌법 제8조 — 이중 검증).
-
-    ⚠ 서버 update 는 **전체 치환**이다(entity.update 가 인자를 무조건 대입). 그래서 수정 폼은
-    바꾸지 않는 필드도 상세에서 읽어 함께 싣는다 — 설문 수정과 같은 형태다.
-  */
   const [isEditing, setIsEditing] = useState(false);
   const editingRef = useRef(false);
   const [isEditPending, setEditPending] = useState(false);
@@ -275,20 +97,12 @@ export default function MemoReportManagementClient() {
   const editForm = useAppForm(memoComposeSchema, {
     defaultValues: { rptTtl: '', rptCn: '', rptrId: '' },
   });
-
-  /*
-    [상세 편집 상태의 수명] `detailTarget` 은 어느 보고를 보는지이고, `isEditing`·`editForm`·
-    `instructionForm` 은 **그 보고에 대한** 작성 상태다. 종전에는 앞의 것만 바뀌고 뒤의 셋이
-    그대로 남았다 — 보고 A 를 수정하다 닫고 B 를 열면 B 가 '수정 중' 상태로 **A 의 제목·본문·
-    수신자를 담고** 열렸고, 그대로 저장하면 서버 update 가 전체 치환이라 B 의 원본이 복구
-    불가로 사라졌다(수신자까지 A 의 것으로 재배정). 관리자는 모든 보고가 editable 이라
-    남의 보고도 덮어썼고 화면은 '보고를 수정했습니다' 성공 토스트만 냈다.
-
-    같은 파일의 '보고 작성' 은 openCompose 가 열 때마다 reset 해 이미 이 규율을 지킨다 —
-    수정·지시 경로만 빠져 있었다. 대상이 바뀌는 **모든** 경로를 아래 두 함수로 수렴시킨다.
-  */
+  const instructionForm = useAppForm(memoInstructionSchema, {
+    defaultValues: { drctnMttr: '' },
+  });
   const resetEditForm = editForm.reset;
   const resetInstructionForm = instructionForm.reset;
+
   const resetEditAttachments = useCallback(() => {
     editFilesGenerationRef.current += 1;
     editFilesRef.current = [];
@@ -302,126 +116,44 @@ export default function MemoReportManagementClient() {
     editFilesRef.current = files;
   }, []);
 
-  const resetDetailEditState = useCallback(() => {
-    detailSession.current += 1;
-    setDetailSnapshot(null);
-    setInstructionRecovery(null);
-    setLatestError(null);
-    loadingLatestRef.current = false;
-    setLoadingLatest(false);
-    savingInstructionRef.current = false;
+  const resetFormState = useCallback(() => {
     setSavingInstruction(false);
-    downloadingFileRef.current = null;
-    setDownloadingFile(null);
     resetEditAttachments();
     setIsEditing(false);
     resetEditForm({ rptTtl: '', rptCn: '', rptrId: '' });
     resetInstructionForm({ drctnMttr: '' });
-  }, [
-    resetEditAttachments,
-    resetEditForm,
-    resetInstructionForm,
+  }, [resetEditAttachments, resetEditForm, resetInstructionForm]);
+
+  const {
+    detailScope,
+    detailTarget,
+    detailSession,
+    detail,
+    fetchedDetail,
+    detailError,
+    refetchDetail,
     setDetailSnapshot,
     setInstructionRecovery,
     setLatestError,
-    setLoadingLatest,
-    setSavingInstruction,
-    setDownloadingFile,
-    setIsEditing,
-  ]);
-
-  // 권한·계정 경계가 바뀐 commit 이후에는 앞 계정의 확인 대기·조회 응답을 채택하지 않는다.
-  useLayoutEffect(() => {
-    if (currentDetailScope.current !== detailScope) {
-      currentDetailScope.current = detailScope;
-      setDetailTarget(null);
-      resetDetailEditState();
-    }
-  }, [detailScope, resetDetailEditState]);
-
-  const isCurrentDetail = (session: number, scope: string) => detailSession.current === session
-    && currentDetailScope.current === scope;
-
-  const attachmentInstructionRestriction = (report: MemoReportInfo | undefined): string | null => {
-    // 명시적인 미공개 첨부만 제한 사유로 해석한다. 누락·형식 오류를 권한 없음으로 단정하지 않는다.
-    // 수신자와 기능 권한 확인은 사유·보존된 초안을 보여 주기 위한 것이며 서버 저장 힌트를 대신하지 않는다.
-    if (!report || report.atchFileSn == null || report.attachments !== null
-      || !user?.esntlId || user.esntlId !== report.rptrId || !canPermission(user, 'MEMO_RPT_INSTRUCT')) return null;
-    return !canPermission(user, 'FILE_READ') && !canPermission(user, 'FILE_READ_ALL')
-      ? '첨부 목록 열람 권한이 없어 지시를 저장할 수 없습니다. 권한 담당자에게 문의해 주세요.'
-      : '첨부를 열람할 수 없어 지시를 저장할 수 없습니다. 보고 작성자나 권한 담당자에게 문의해 주세요.';
-  };
-  const attachmentRestriction = attachmentInstructionRestriction(detail);
-  const hasInstructionSnapshot = isCompleteInstructionSnapshot(detail);
-  const instructionBlocked = !canInstruct(detail) || !hasInstructionSnapshot || !!instructionRecovery || isDetailLoading || !!detailError || !!latestError || isLoadingLatest;
-
-  const reloadLatest = async () => {
-    if (loadingLatestRef.current || savingInstructionRef.current || detailTarget == null || attachmentRestriction) return;
-    const session = detailSession.current;
-    const reportId = detailTarget.memoRptSn;
-    const scope = detailScope;
-    loadingLatestRef.current = true;
-    setLoadingLatest(true);
-    setInstructionRecovery('conflict');
-    setLatestError(null);
-    try {
-      const result = await refetchDetail({ throwOnError: true });
-      if (!isCurrentDetail(session, scope)) return;
-      if (!result.data || result.data.memoRptSn !== reportId) throw new Error('보고 응답이 요청과 다릅니다.');
-      setDetailSnapshot({ scope, report: result.data });
-      if (attachmentInstructionRestriction(result.data)) {
-        setInstructionRecovery(null);
-      } else if (!isCompleteInstructionSnapshot(result.data)) {
-        setInstructionRecovery(null);
-        setLatestError('보고의 본문과 첨부를 확인하는 정보가 올바르지 않습니다. 다시 불러와 주세요.');
-      } else {
-        setInstructionRecovery(canInstruct(result.data) ? 'review' : null);
-      }
-    } catch (error: unknown) {
-      if (!isCurrentDetail(session, scope)) return;
-      const status = getHttpStatus(error);
-      setLatestError(status === 401 ? '로그인을 다시 확인한 뒤 최신 내용을 불러와 주세요.'
-        : status === 403 ? '이 보고를 확인할 권한이 없습니다. 작성 중인 지시는 유지됩니다.'
-          : status === 404 ? '보고를 찾을 수 없습니다. 작성 중인 지시는 유지됩니다.'
-            : '최신 내용을 불러오지 못했습니다. 작성 중인 지시는 유지됩니다. 다시 시도해 주세요.');
-    } finally {
-      if (isCurrentDetail(session, scope)) {
-        loadingLatestRef.current = false;
-        setLoadingLatest(false);
-      }
-    }
-  };
-
-  const downloadAttachment = async (file: NonNullable<MemoReportInfo['attachments']>[number]) => {
-    if (!canDownloadAttachments || downloadingFileRef.current || file.atchFileSn == null || file.fileSn == null || !detail) return;
-    const session = detailSession.current;
-    const scope = detailScope;
-    const key = `${file.atchFileSn}:${file.fileSn}`;
-    downloadingFileRef.current = key;
-    setDownloadingFile(key);
-    try {
-      await fileService.downloadFile(file.atchFileSn, file.fileSn, file.orignlFileNm ?? undefined);
-    } catch {
-      if (isCurrentDetail(session, scope)) toast('첨부파일을 내려받지 못했습니다. 파일과 권한을 확인한 뒤 다시 시도해 주세요.', 'error');
-    } finally {
-      if (isCurrentDetail(session, scope)) {
-        downloadingFileRef.current = null;
-        setDownloadingFile(null);
-      }
-    }
-  };
-
-  /** 상세를 닫는다(모달 X·ESC·'닫기'·삭제 성공 공통). */
-  const closeDetail = () => {
-    setDetailTarget(null);
-    resetDetailEditState();
-  };
-
-  /** 다른 보고로 갈아탄다 — 앞 보고의 편집 상태를 들고 가지 않는다. */
-  const openDetail = (report: MemoReportInfo) => {
-    resetDetailEditState();
-    setDetailTarget(report);
-  };
+    isLoadingLatest,
+    downloadingFile,
+    attachmentRestriction,
+    hasInstructionSnapshot,
+    instructionBlocked,
+    instructionRecovery,
+    latestError,
+    isCurrentDetail,
+    reloadLatest,
+    downloadAttachment,
+    openDetail,
+    closeDetail,
+  } = useMemoReportDetailSession({
+    user,
+    canDownloadAttachments,
+    canInstruct,
+    savingInstructionRef,
+    onResetFormState: resetFormState,
+  });
 
   const openEdit = () => {
     if (editingRef.current || deleteReportRef.current || detail == null) return;
@@ -644,7 +376,7 @@ export default function MemoReportManagementClient() {
       actions={
         <>
         {/* [2026-08-28] 보고 작성 경로. 종전에는 목록만 있어 '내 보고' 가 영원히 비어 있었다. */}
-        <Button size="sm" onClick={openCompose} className="gap-2">보고 작성</Button>
+        <Button size="sm" onClick={() => composeModalRef.current?.openCompose()} className="gap-2">보고 작성</Button>
         {/* 탭은 조회 조건이 아니라 조회 범위 전환이라 헤더에 둔다(수신함·발신함·전체). */}
         <TabList className="flex rounded-md border border-border p-0.5" aria-label="메모 보고 구분">
           {TABS.filter((tab) => tab !== 'ALL' || isAdmin).map((tab) => (
@@ -965,118 +697,12 @@ export default function MemoReportManagementClient() {
         </StandardModal>
       )}
 
-      <StandardModal isOpen={isComposeOpen} onClose={closeCompose} title="보고 작성" maxWidth="xl">
-        <Form {...composeForm}>
-          {/* noValidate — 브라우저 기본 말풍선 대신 요약·인라인·첫 오류 포커스가 소유한다. */}
-          <form onSubmit={submitCompose} noValidate className="space-y-6 text-left">
-            <FormErrorSummary labels={COMPOSE_LABELS} onNavigate={composeForm.focusError} />
-
-            <ShadcnFormField
-              control={composeForm.control}
-              name="rptTtl"
-              required
-              render={({ field }) => (
-                <FormItem className="space-y-2">
-                  <FormLabel className="text-sm font-bold text-foreground">제목</FormLabel>
-                  <FormControl>
-                    <Input {...field} maxLength={100} placeholder="보고 제목" />
-                  </FormControl>
-                  <FormMessage className="text-xs font-bold text-destructive-emphasis" />
-                </FormItem>
-              )}
-            />
-
-            {/*
-              받는 사람은 텍스트가 아니라 선택값이다 — rptrId 는 esntlId 축이라 사람이
-              타이핑할 수 있는 값이 아니다. 그래도 폼 필드로 두는 이유는 "받는 사람 없이
-              등록" 을 다른 필드와 **같은 오류 요약·포커스 경로**로 잡기 위해서다.
-            */}
-            <ShadcnFormField
-              control={composeForm.control}
-              name="rptrId"
-              required
-              render={({ field }) => (
-                <FormItem className="space-y-2">
-                  <FormLabel className="text-sm font-bold text-foreground">받는 사람</FormLabel>
-                  <FormControl>
-                    <input type="hidden" {...field} />
-                  </FormControl>
-                  <div className="flex items-center gap-3">
-                    <Button type="button" variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
-                      {recipientName ? '받는 사람 변경' : '받는 사람 선택'}
-                    </Button>
-                    <span className="text-sm text-muted-foreground">
-                      {recipientName ?? '선택된 사람이 없습니다.'}
-                    </span>
-                  </div>
-                  <FormMessage className="text-xs font-bold text-destructive-emphasis" />
-                </FormItem>
-              )}
-            />
-
-            <ShadcnFormField
-              control={composeForm.control}
-              name="rptCn"
-              required
-              render={({ field }) => (
-                <FormItem className="space-y-2">
-                  <FormLabel className="text-sm font-bold text-foreground">내용</FormLabel>
-                  <FormControl>
-                    <textarea
-                      {...field}
-                      maxLength={4000}
-                      placeholder="보고 내용을 입력하세요."
-                      className="w-full min-h-[180px] rounded-md border border-input bg-muted/40 p-4 text-sm outline-none focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all resize-y"
-                    />
-                  </FormControl>
-                  <FormMessage className="text-xs font-bold text-destructive-emphasis" />
-                </FormItem>
-              )}
-            />
-
-            {canUploadAttachments ? (
-              <div className="space-y-2">
-                <span className="text-sm font-bold text-foreground">첨부파일</span>
-                <StandardFileUploader
-                  key={composeUploaderKey}
-                  name="files"
-                  disabled={isComposing}
-                  onFilesChange={handleComposeFilesChange}
-                />
-                <p className="text-xs text-muted-foreground">선택한 파일은 보고를 등록할 때 함께 올라갑니다.</p>
-              </div>
-            ) : null}
-
-            <div className="flex justify-end gap-3">
-              <Button type="button" variant="outline" onClick={closeCompose} disabled={isComposing}>취소</Button>
-              <Button type="submit" disabled={isComposing} aria-busy={isComposing || undefined}>
-                {isComposing ? '등록 중…' : '보고 등록'}
-              </Button>
-            </div>
-          </form>
-        </Form>
-      </StandardModal>
-
-      <UserPicker
-        isOpen={isPickerOpen}
-        onClose={() => setPickerOpen(false)}
-        onSelect={(picked) => {
-          /*
-            esntlId 는 검색 결과 타입에서 optional 이다. 없는 채로 담으면 보고가
-            **아무도 열 수 없는 수신자**에게 저장된다(서버는 esntlId 로 참여자를 판정한다).
-            조용히 보내지 않고 고를 수 없다는 사실을 그 필드의 오류로 말한다.
-          */
-          setPickerOpen(false);
-          if (!picked.esntlId) {
-            composeForm.setError('rptrId', {
-              type: 'value',
-              message: '선택한 사용자의 식별자를 확인할 수 없습니다. 다른 사용자를 선택해 주세요.',
-            });
-            setRecipientName(null);
-            return;
-          }
-          composeForm.setValue('rptrId', picked.esntlId, { shouldValidate: true });
-          setRecipientName(picked.userNm ?? picked.esntlId);
+      <MemoReportComposeModal
+        ref={composeModalRef}
+        canUploadAttachments={canUploadAttachments}
+        onCreated={async () => {
+          handleTabChange('MY');
+          await refetch();
         }}
       />
     </WorkListPage>

@@ -31,7 +31,7 @@ public interface DeptJobRepository extends JpaRepository<DeptJob, Long>, Queryds
      * <p>[2026-10-18 V2_133] 벌크 UPDATE 는 {@code @Version} 을 올리지 않으므로 직접 올린다 — 담당자가 바뀐 업무를
      * 그 전에 열어 둔 화면이 저장하면 409 로 다시 불러오게 한다(백엔드 헌법 제15조 1항의 벌크 연산 대안 검증).</p>
      */
-    @Modifying(clearAutomatically = true)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE DeptJob d SET d.picId = null, d.version = d.version + 1 WHERE d.picId IN :esntlIds")
     int releasePicByPicIdIn(@Param("esntlIds") List<String> esntlIds);
 }

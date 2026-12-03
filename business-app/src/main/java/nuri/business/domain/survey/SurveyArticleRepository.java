@@ -1,6 +1,9 @@
 package nuri.business.domain.survey;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 
@@ -16,8 +19,12 @@ public interface SurveyArticleRepository extends JpaRepository<SurveyArticle, Lo
     /** 여러 문항의 항목을 한 번에 조회 — 문항별 getItemList N+1 제거용. 순서 규칙은 위와 같다. */
     List<SurveyArticle> findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(java.util.Collection<Long> srvyQstnSns);
 
-    // [V2_13 결속] 설문/문항 삭제 시 항목 선정리용 파생 삭제
-    void deleteBySrvySn(Long srvySn);
+    // [V2_13 결속] 설문/문항 삭제 시 항목 선정리용 벌크 삭제
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM SurveyArticle a WHERE a.srvySn = :srvySn")
+    void deleteBySrvySn(@Param("srvySn") Long srvySn);
 
-    void deleteBySrvyQstnSn(Long srvyQstnSn);
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM SurveyArticle a WHERE a.srvyQstnSn = :srvyQstnSn")
+    void deleteBySrvyQstnSn(@Param("srvyQstnSn") Long srvyQstnSn);
 }

@@ -1,8 +1,10 @@
 package nuri.business.service.comment.listener;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import java.lang.reflect.Method;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.jpa.repository.Modifying;
 
 import nuri.business.domain.comment.CommentRepository;
 import nuri.business.service.user.event.UserDeletionEvent;
@@ -42,5 +45,14 @@ class CommentUserDeletionCleanupListenerTest {
         listener.onUserDeletion(new UserDeletionEvent(List.of()));
 
         verifyNoInteractions(commentRepository);
+    }
+
+    @Test
+    void repositoryBulkReassignDeclaresFlushAutomatically() throws Exception {
+        Method method = CommentRepository.class.getMethod("reassignWriterByWrterIdIn", List.class, String.class);
+        Modifying modifying = method.getAnnotation(Modifying.class);
+
+        assertThat(modifying).isNotNull();
+        assertThat(modifying.flushAutomatically()).isTrue();
     }
 }

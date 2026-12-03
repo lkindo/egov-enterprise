@@ -1,10 +1,12 @@
 package nuri.business.service.addressbook.listener;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Method;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -13,6 +15,7 @@ import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.jpa.repository.Modifying;
 
 import nuri.business.domain.addressbook.AddressBook;
 import nuri.business.domain.addressbook.AddressBookRepository;
@@ -62,5 +65,14 @@ class AddressBookUserDeletionCleanupListenerTest {
         listener.onUserDeletion(new UserDeletionEvent(List.of()));
 
         verifyNoInteractions(addressBookRepository, addressBookUserRepository);
+    }
+
+    @Test
+    void repositoryBulkDeleteDeclaresFlushAutomatically() throws Exception {
+        Method method = AddressBookRepository.class.getMethod("deleteByWrterIdIn", List.class);
+        Modifying modifying = method.getAnnotation(Modifying.class);
+
+        assertThat(modifying).isNotNull();
+        assertThat(modifying.flushAutomatically()).isTrue();
     }
 }

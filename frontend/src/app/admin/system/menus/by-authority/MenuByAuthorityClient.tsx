@@ -9,6 +9,7 @@ import { authorAdminService, AuthorInfo } from '@/services/foundation/system/Aut
 import { menuAdminService } from '@/services/foundation/system/MenuAdminService';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import { MenuByAuthority } from '@/types/foundation/security';
+import { menuKeys } from '@/queries/menu-keys';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -84,7 +85,7 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
     error: authorError,
     refetch: refetchAuthorities,
   } = useQuery({
-    queryKey: ['admin-authorities-all'],
+    queryKey: menuKeys.authoritiesAll,
     queryFn: () => fetchAllPages(
       (page, size) => authorAdminService.getAuthorList({ page, size, searchCondition: '1', searchKeyword: '' }),
     ),
@@ -106,7 +107,7 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
     error: menuError,
     refetch: refetchMenus,
   } = useQuery({
-    queryKey: ['admin-menu-tree', selectedAuthority],
+    queryKey: menuKeys.menuTree(selectedAuthority),
     queryFn: () => authorAdminService.getAuthorMenus(selectedAuthority),
     enabled: !!selectedAuthority,
   });
@@ -132,7 +133,7 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
     error: allMenusError,
     refetch: refetchAllMenus,
   } = useQuery({
-    queryKey: ['admin-menus-all'],
+    queryKey: menuKeys.adminMenusAll,
     queryFn: () => menuAdminService.getAllMenus(),
   });
 
@@ -176,9 +177,9 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
   // 새로고침은 이 화면이 소비하는 세 질의(권한 목록 · 선택 권한의 메뉴 할당 · 전체 메뉴 계층)를 모두 무효화한다.
   // 메뉴 트리는 selectedAuthority 를 키에 포함하므로 접두 키로 일괄 무효화한다.
   const handleRefresh = () => {
-    queryClient.invalidateQueries({ queryKey: ['admin-authorities-all'] });
-    queryClient.invalidateQueries({ queryKey: ['admin-menu-tree'] });
-    queryClient.invalidateQueries({ queryKey: ['admin-menus-all'] });
+    queryClient.invalidateQueries({ queryKey: menuKeys.authoritiesAll });
+    queryClient.invalidateQueries({ queryKey: menuKeys.menuTreeRoot });
+    queryClient.invalidateQueries({ queryKey: menuKeys.adminMenusAll });
   };
 
   const toggleExpand = (menuNo: number) => {

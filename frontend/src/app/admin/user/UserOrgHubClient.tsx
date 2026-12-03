@@ -18,11 +18,7 @@ import { userAdminService } from '@/services/foundation/system/UserAdminService'
 import { userOrgKeys } from '@/queries/user-org-keys';
 import { UserManage } from '@/types/foundation/user';
 import { deptAdminService, Department } from '@/services/foundation/system/DeptAdminService';
-import {
-  ABSENT,
-  PRESENT,
-  userAbsenceAdminService,
-} from '@/services/foundation/system/UserAbsenceAdminService';
+import { ABSENT, PRESENT, userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
 import { useToast } from '@/app/components/ui/toast';
 import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
@@ -35,7 +31,7 @@ import { saveDeptHierarchyAction } from '@/app/actions/deptActions';
 import {
   bulkUpdateUserStatusAction,
   bulkMoveUserDeptAction,
-  bulkDeleteUsersAction
+  bulkDeleteUsersAction,
 } from '@/app/actions/userActions';
 
 import { StandardModal } from '@/app/components/ui/standard-modal';
@@ -45,6 +41,7 @@ import { AdminPasswordResetForm } from '@/components/admin/user/AdminPasswordRes
 import { DepartmentForm, DeptFormValues } from '@/components/admin/user/DepartmentForm';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import {
+  AbsenceStateBadge,
   AbsenceStatusNotice,
   buildStandardUserColumns,
   COMMON_USER_COLUMNS,
@@ -57,8 +54,6 @@ import {
 import { useDeptTree } from './useDeptTree';
 import type { UserOrgPrefetch, UserOrgTab } from './user-org-prefetch';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
-import { handOffTarget } from '@/lib/navigation/target-handoff';
-import { requestAccountMfa } from '@/lib/navigation/command-center-bridge';
 import { failureMessage } from '@/lib/safe-error-log';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
@@ -73,6 +68,30 @@ import { UserOrgToolbarActions } from './UserOrgToolbarActions';
 import { UserOrgFilterBar, UserOrgTabNav } from './UserOrgListControls';
 import { UserOrgDeptMaster } from './UserOrgDeptMaster';
 import { UserOrgBulkMoveDialog, UserOrgBulkStatusDialog } from './UserOrgBulkDialogs';
+import { TAB_META, TAB_ROUTE_MAP } from './user-org-hub-config';
+import { handOffTarget } from '@/lib/navigation/target-handoff';
+import { requestAccountMfa } from '@/lib/navigation/command-center-bridge';
+
+function userAccessControlLinks({ displayedUser, router, canAssignAuthority, canAuditAuthority, canOpenLoginLog, canRecoverMfa }: {
+  displayedUser: UserManage | undefined;
+  router: Pick<ReturnType<typeof useRouter>, 'push'>;
+  canAssignAuthority: boolean;
+  canAuditAuthority: boolean;
+  canOpenLoginLog: boolean;
+  canRecoverMfa: boolean;
+}) {
+  const handOffUser = displayedUser?.esntlId
+    ? { id: displayedUser.esntlId, loginId: displayedUser.userId ?? '', name: displayedUser.userNm ?? displayedUser.userId ?? '' }
+    : null;
+  return handOffUser && (canAssignAuthority || canAuditAuthority || canOpenLoginLog || (canRecoverMfa && displayedUser?.mfaEnabled))
+    ? {
+        onOpen: canAssignAuthority ? () => { handOffTarget('authority-user', handOffUser); router.push('/admin/security/authority'); } : undefined,
+        onOpenHistory: canAuditAuthority && handOffUser.loginId ? () => { handOffTarget('authority-history-user', handOffUser); router.push('/admin/security/authority'); } : undefined,
+        onOpenLoginLog: canOpenLoginLog && handOffUser.loginId ? () => { handOffTarget('login-log-user', handOffUser); router.push('/admin/system/logs/login'); } : undefined,
+        onRecoverMfa: canRecoverMfa && displayedUser?.mfaEnabled ? () => { handOffTarget('mfa-recover-user', handOffUser); requestAccountMfa(); } : undefined,
+      }
+    : null;
+}
 
 /*
  * 폼 검증 census 는 단추의 처리기를 심볼로 따라가 쓰기·동기 잠금·처리 중 표시를 함께 본다. 다른 파일 컴포넌트에 넘기는 처리기는
@@ -86,38 +105,6 @@ import { UserOrgBulkMoveDialog, UserOrgBulkStatusDialog } from './UserOrgBulkDia
  * 새 파라미터를 도입하면 이 목록에 함께 넣는다. 빠뜨리면 이동 시 조용히 사라진다.
  */
 const LIST_PARAM_KEYS = ['page'] as const;
-
-/** 탭은 곧 라우트다 — 로컬 state 로만 바꾸면 공유·새로고침·뒤로가기가 복원되지 않고 사이드바 활성 표시도 어긋난다. */
-const TAB_ROUTE_MAP: Record<UserOrgTab, string> = {
-  USERS: '/admin/user/manage',
-  DEPTS: '/admin/user/departments',
-  ABSENCES: '/admin/user/absences',
-  POLICIES: '/admin/user/indvdl-info-policy',
-};
-
-/**
- * ⚠ 제목 문자열은 e2e 가 셀렉터로 쓴다 — `부서 및 조직 관리` 는 **exact** 로, `계정 및 사용자 관리` 는 **exact** 와
- *   `사용자 관리` **부분일치** 양쪽으로 찾는다.
- *   바꾸려면 그 스펙도 함께 고친다.
- */
-const TAB_META: Record<UserOrgTab, { title: string; description: string }> = {
-  USERS: {
-    title: '계정 및 사용자 관리',
-    description: '등록된 계정을 조회하고 계정 정보·소속 부서·비밀번호를 관리합니다.',
-  },
-  DEPTS: {
-    title: '부서 및 조직 관리',
-    description: '부서를 등록하고 끌어서 상위 부서와 순서를 바꾼 뒤 조직 계층을 저장합니다.',
-  },
-  ABSENCES: {
-    title: '부재 상태 관리',
-    description: '전체 사용자 목록에서 각 사용자의 부재 여부를 확인하고 부재·복귀를 처리합니다.',
-  },
-  POLICIES: {
-    title: '조직 정책',
-    description: '로그인 정책·개인정보처리방침·권한 그룹을 편집하는 전용 화면으로 이동합니다.',
-  },
-};
 
 /**
  * 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 이 화면은 조회 권한(USER_READ)만으로 들어올 수 있다. 표시 판정일 뿐이며 서버 인가는
@@ -191,10 +178,6 @@ function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, ini
   return { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersError, usersError, refetchUsers, users };
 }
 
-/**
- * 쓰기 잠금 — 폼 제출과 상세·일괄 동작이 한 번에 하나만 진행한다. 동기 ref(actionRequestRef)로 같은 tick 의 연속 클릭을 막고,
- * 화면 표시는 activeWriteOperation(무엇이 진행 중인가)으로 한다.
- */
 function useUserOrgWriteLock() {
   const [activeWriteOperation, setActiveWriteOperation] = useState<UserOrgWriteOperation | null>(null);
   const actionRequestRef = useRef<UserOrgWriteOperation | null>(null);
@@ -218,17 +201,7 @@ function useUserOrgWriteLock() {
 
 /** 상세·일괄 쓰기 동작. 실패는 서버 문구로 알리고 화면 상태를 지운다(토스트 하나). */
 function useUserOrgWriteActions({
-  lock,
-  selectedItemId,
-  setSelectedItemId,
-  selectedItem,
-  selectedDept,
-  absenceOf,
-  refetchUsers,
-  refetchDepts,
-  dialogs,
-  dept,
-  permissions,
+  lock, selectedItemId, setSelectedItemId, selectedItem, selectedDept, absenceOf, refetchUsers, refetchDepts, dialogs, dept, permissions,
 }: {
   lock: ReturnType<typeof useUserOrgWriteLock>;
   selectedItemId: string | number | null;
@@ -250,7 +223,6 @@ function useUserOrgWriteActions({
   const { canChangeUserStatus, canMoveUserDept, canDeleteUser } = permissions;
   const { selectedBulkItems, targetStatus, targetDeptId, setIsBulkStatusModalOpen, setIsBulkMoveModalOpen, isDeptModalOpen } = dialogs;
   const { hasDeptChanges, flattenedDepts, baselineDepts, markDeptChangesSaved } = dept;
-
   const [absencePendingId, setAbsencePendingId] = useState<string | null>(null);
   const absencePendingRef = useRef(false);
 
@@ -260,30 +232,16 @@ function useUserOrgWriteActions({
     const current = absenceOf(user);
     if (current === null) return;
     const next = current === ABSENT ? PRESENT : ABSENT;
-
     absencePendingRef.current = true;
     setAbsencePendingId(esntlId);
     try {
       await userAbsenceAdminService.updateAbsence(esntlId, next);
-      toast(
-        next === ABSENT
-          ? `${user.userNm ?? user.userId}님을 부재로 표시했습니다.`
-          : `${user.userNm ?? user.userId}님을 복귀 처리했습니다.`,
-        'success',
-      );
+      toast(next === ABSENT ? `${user.userNm ?? user.userId}님을 부재로 표시했습니다.` : `${user.userNm ?? user.userId}님을 복귀 처리했습니다.`, 'success');
       queryClient.invalidateQueries({ queryKey: userOrgKeys.absences.all });
-    } catch (error) {
-      toast(failureMessage(error, '부재 상태를 변경하지 못했습니다.'), 'error');
-    } finally {
-      absencePendingRef.current = false;
-      setAbsencePendingId(null);
-    }
+    } catch (error) { toast(failureMessage(error, '부재 상태를 변경하지 못했습니다.'), 'error'); }
+    finally { absencePendingRef.current = false; setAbsencePendingId(null); }
   };
 
-  /**
-   * 연속 실패로 잠긴 계정은 잠금 시간이 지나면 스스로 풀리지만, 그 전에 풀어야 할 때 관리자가 쓴다. 비밀번호 초기화도 잠금을
-   * 함께 푼다(서버).
-   */
   const handleUnlockUser = async () => {
     const operation = 'unlock-user' as const;
     if (!selectedItemId || !beginNonFormAction(operation)) return;
@@ -291,94 +249,52 @@ function useUserOrgWriteActions({
       await userAdminService.unlockUser(selectedItemId as string);
       toast('계정 잠금을 해제했습니다.', 'success');
       await queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.detail(selectedItemId) });
-    } catch (error) {
-      toast(failureMessage(error, '계정 잠금을 해제하지 못했습니다.'), 'error');
-    } finally {
-      finishNonFormAction(operation);
-    }
+    } catch (error) { toast(failureMessage(error, '계정 잠금을 해제하지 못했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
   };
 
-  /**
-   * [V2_153] 대상의 모든 로그인 세션을 지금 끊는다 — 계정 상태·비밀번호는 그대로라 다시 로그인하면 들어온다. 확인 본문에 대상과
-   * 결과를 밝힌다(누구의 무엇을 끊는지 모른 채 누르지 않게).
-   */
   const handleForceLogout = async () => {
     const operation = 'force-logout' as const;
     if (!selectedItemId || !beginNonFormAction(operation)) return;
     try {
       const targetName = (selectedItem as UserManage)?.userNm ?? String(selectedItemId);
       const ok = await confirm({
-        title: '강제 로그아웃',
+        title: '강제 로그아웃', confirmText: '강제 로그아웃', cancelText: '취소', variant: 'destructive',
         message: `'${targetName}(${selectedItemId})' 사용자의 모든 로그인 세션을 지금 끊습니다. 계정 상태와 비밀번호는 바뀌지 않아 다시 로그인할 수 있습니다.`,
-        confirmText: '강제 로그아웃',
-        cancelText: '취소',
-        variant: 'destructive',
       });
       if (!ok) return;
       await userAdminService.forceLogout(selectedItemId as string);
       toast(`'${targetName}' 사용자의 세션을 끊었습니다.`, 'success');
-    } catch (error) {
-      toast(failureMessage(error, '강제 로그아웃하지 못했습니다.'), 'error');
-    } finally {
-      finishNonFormAction(operation);
-    }
+    } catch (error) { toast(failureMessage(error, '강제 로그아웃하지 못했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
   };
 
   const handleDeleteUser = async () => {
     const operation = 'delete-user' as const;
     if (!selectedItemId || !beginNonFormAction(operation)) return;
-
     try {
-      // 확인 본문에 대상 식별자(이름·아이디)를 노출한다 — 무엇을 지우는지 모른 채 누르는 오삭제 방지.
       const targetName = (selectedItem as UserManage)?.userNm ?? String(selectedItemId);
       const ok = await confirm({
-        title: '사용자 삭제',
-        // 삭제가 실제로 하는 일을 말한다 — 서버는 콘텐츠를 시스템 관리자로 재귀속하고 알림·멤버십·정책을 지운다.
+        title: '사용자 삭제', variant: 'destructive', confirmText: '삭제',
         message: `'${targetName}(${selectedItemId})' 사용자의 계정과 접근 권한을 영구히 삭제합니다. ${USER_DELETE_CONSEQUENCE}`,
-        variant: 'destructive',
-        confirmText: '삭제'
       });
-
-      if (ok) {
-        await userAdminService.deleteUser(selectedItemId as string);
-        toast(`'${targetName}' 사용자를 삭제했습니다.`, 'success');
-        setSelectedItemId(null);
-        refetchUsers();
-      }
-    } catch (error) {
-      const message = failureMessage(error, '사용자 삭제 중 오류가 발생했습니다.');
-      toast(message, 'error');
-    } finally {
-      finishNonFormAction(operation);
-    }
+      if (ok) { await userAdminService.deleteUser(selectedItemId as string); toast(`'${targetName}' 사용자를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchUsers(); }
+    } catch (error) { toast(failureMessage(error, '사용자 삭제 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
   };
 
-  /** 서버는 소속 사용자·하위 부서가 남아 있으면 409(RESOURCE_IN_USE)로 막으므로 그 메시지를 그대로 보여준다. */
   const handleDeleteDept = async () => {
     const operation = 'delete-dept' as const;
     if (!selectedItemId || !beginNonFormAction(operation)) return;
-
     try {
       const targetName = (selectedItem as Department)?.ognzNm ?? String(selectedItemId);
       const ok = await confirm({
-        title: '부서 삭제',
+        title: '부서 삭제', variant: 'destructive', confirmText: '삭제',
         message: `'${targetName}(${selectedItemId})' 부서를 삭제하시겠습니까? 소속 사용자나 하위 부서가 남아 있으면 삭제할 수 없습니다.`,
-        variant: 'destructive',
-        confirmText: '삭제'
       });
-
-      if (ok) {
-        await deptAdminService.deleteDept(selectedItemId as string);
-        toast(`'${targetName}' 부서를 삭제했습니다.`, 'success');
-        setSelectedItemId(null);
-        refetchDepts();
-      }
-    } catch (error) {
-      const message = failureMessage(error, '부서 삭제 중 오류가 발생했습니다.');
-      toast(message, 'error');
-    } finally {
-      finishNonFormAction(operation);
-    }
+      if (ok) { await deptAdminService.deleteDept(selectedItemId as string); toast(`'${targetName}' 부서를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchDepts(); }
+    } catch (error) { toast(failureMessage(error, '부서 삭제 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
   };
 
   const handleBulkDelete = async (items: (UserManage | Department)[]) => {
@@ -389,21 +305,16 @@ function useUserOrgWriteActions({
     const preview = names.slice(0, 5).join(', ') + (names.length > 5 ? ` 외 ${names.length - 5}명` : '');
     try {
       const ok = await confirm({
-        title: '사용자 일괄 삭제',
+        title: '사용자 일괄 삭제', variant: 'destructive', confirmText: '삭제',
         message: `${userItems.length}명의 계정과 접근 권한을 영구히 삭제합니다. ${USER_DELETE_CONSEQUENCE}\n대상: ${preview}`,
-        variant: 'destructive',
-        confirmText: '삭제'
       });
       if (ok) {
         const res = await bulkDeleteUsersAction(userItems.map(u => u.userId));
         toast(res.message, res.success ? 'success' : 'error');
         if (res.success) refetchUsers();
       }
-    } catch (error) {
-      toast(failureMessage(error, '일괄 삭제 중 오류가 발생했습니다.'), 'error');
-    } finally {
-      finishNonFormAction(operation);
-    }
+    } catch (error) { toast(failureMessage(error, '일괄 삭제 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
   };
 
   const handleBulkStatusUpdate = async () => {
@@ -411,108 +322,44 @@ function useUserOrgWriteActions({
     if (!beginNonFormAction(operation)) return;
     try {
       const res = await bulkUpdateUserStatusAction(selectedBulkItems.map(u => u.userId), targetStatus);
-      if (res.success) {
-        toast(res.message, 'success');
-        refetchUsers();
-        setIsBulkStatusModalOpen(false);
-      } else {
-        toast(res.message, 'error');
-      }
-    } catch (error) {
-      toast(failureMessage(error, '상태 변경 중 오류가 발생했습니다.'), 'error');
-    } finally {
-      finishNonFormAction(operation);
-    }
+      toast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { refetchUsers(); setIsBulkStatusModalOpen(false); }
+    } catch (error) { toast(failureMessage(error, '상태 변경 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
   };
 
   const handleBulkDeptMove = async () => {
-    if (!targetDeptId) {
-      toast('이동할 부서를 선택해주세요.', 'error');
-      return;
-    }
+    if (!targetDeptId) { toast('이동할 부서를 선택해주세요.', 'error'); return; }
     const operation = 'bulk-move' as const;
     if (!beginNonFormAction(operation)) return;
     try {
       const res = await bulkMoveUserDeptAction(selectedBulkItems.map(u => u.userId), targetDeptId);
-      if (res.success) {
-        toast(res.message, 'success');
-        refetchUsers();
-        // [V2_156] 부서 이동은 편집 버전을 올린다 — 옮긴 사용자의 상세(와 버전)를 다시 읽어야 다음 수정이 409 로 막히지 않는다.
-        void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all });
-        setIsBulkMoveModalOpen(false);
-      } else {
-        toast(res.message, 'error');
-      }
-    } catch (error) {
-      toast(failureMessage(error, '부서 이동 중 오류가 발생했습니다.'), 'error');
-    } finally {
-      finishNonFormAction(operation);
-    }
+      toast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { refetchUsers(); void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all }); setIsBulkMoveModalOpen(false); }
+    } catch (error) { toast(failureMessage(error, '부서 이동 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
   };
 
   const handleSaveDeptHierarchy = async () => {
     const operation = 'dept-hierarchy' as const;
-    // A2 계약: 선택한 마스터 항목이 없거나 실제 변경이 없으면 저장하지 않는다.
     if (!selectedDept || !hasDeptChanges || isDeptModalOpen || !beginNonFormAction(operation)) return;
-
     try {
-      // 서버에서 읽은 기준선과 달라진 부서만, 형제 안 상대 순서로 보낸다.
       const res = await saveDeptHierarchyAction(flattenedDepts, baselineDepts);
-      if (res.success) {
-        toast(res.message, 'success');
-        markDeptChangesSaved();
-        // [V2_155] 계층 저장은 옮긴 부서의 버전을 올린다 — 조직도 조회를 다시 받은 뒤에 저장 잠금을 풀어야 이어서 연 편집 창과 다음
-        //   계층 저장이 새 버전을 보낸다(먼저 풀면 옛 버전으로 보내 자기 저장에 막혀 409 가 된다). router.refresh 는 서버 초기 자료만
-        //   바꾸고 이미 받은 조회 캐시는 그대로 둔다.
-        await queryClient.invalidateQueries({ queryKey: userOrgKeys.depts.all });
-        router.refresh();
-      } else {
-        toast(res.message, 'error');
-      }
-    } catch (error) {
-      toast(failureMessage(error, '구조 저장 중 오류가 발생했습니다.'), 'error');
-    } finally {
-      finishNonFormAction(operation);
-    }
+      toast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { markDeptChangesSaved(); await queryClient.invalidateQueries({ queryKey: userOrgKeys.depts.all }); router.refresh(); }
+    } catch (error) { toast(failureMessage(error, '구조 저장 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
   };
 
-  // 권한이 있는 일괄 작업만 싣는다. 하나도 없으면 표의 선택 체크박스도 걷는다(아래 enableSelection).
   const userBulkActions = [
-    ...(canChangeUserStatus ? [{
-      label: '상태 변경',
-      icon: <Activity size={16} />,
-      disabled: isSaving,
-      onClick: (items: (UserManage | Department)[]) => dialogs.openBulkStatus(items as UserManage[]),
-    }] : []),
-    ...(canMoveUserDept ? [{
-      label: '부서 이동',
-      icon: <Network size={16} />,
-      disabled: isSaving,
-      onClick: (items: (UserManage | Department)[]) => dialogs.openBulkMove(items as UserManage[]),
-    }] : []),
-    ...(canDeleteUser ? [{
-      label: '일괄 삭제',
-      icon: <UserMinus size={16} />,
-      variant: 'destructive' as const,
-      disabled: isSaving,
-      ariaBusy: activeWriteOperation === 'bulk-delete',
-      pendingLabel: '일괄 삭제 처리 중…',
-      onClick: handleBulkDelete
-    }] : []),
+    ...(canChangeUserStatus ? [{ label: '상태 변경', icon: <Activity size={16} />, disabled: isSaving, onClick: (items: (UserManage | Department)[]) => dialogs.openBulkStatus(items as UserManage[]) }] : []),
+    ...(canMoveUserDept ? [{ label: '부서 이동', icon: <Network size={16} />, disabled: isSaving, onClick: (items: (UserManage | Department)[]) => dialogs.openBulkMove(items as UserManage[]) }] : []),
+    ...(canDeleteUser ? [{ label: '일괄 삭제', icon: <UserMinus size={16} />, variant: 'destructive' as const, disabled: isSaving, ariaBusy: activeWriteOperation === 'bulk-delete', pendingLabel: '일괄 삭제 처리 중…', onClick: handleBulkDelete }] : []),
   ];
 
   return {
-    userBulkActions,
-    absencePendingId,
-    handleToggleAbsence,
-    handleUnlockUser,
-    handleForceLogout,
-    handleDeleteUser,
-    handleDeleteDept,
-    handleBulkDelete,
-    handleBulkStatusUpdate,
-    handleBulkDeptMove,
-    handleSaveDeptHierarchy,
+    userBulkActions, absencePendingId, handleToggleAbsence, handleUnlockUser, handleForceLogout,
+    handleDeleteUser, handleDeleteDept, handleBulkDelete, handleBulkStatusUpdate, handleBulkDeptMove, handleSaveDeptHierarchy,
   };
 }
 
@@ -583,7 +430,6 @@ function absenceColumns({ absenceOf, delegationOf, nameOf, canUpdateAbsence, abs
   handleToggleAbsence: (user: UserManage) => Promise<void>;
   onEditDelegation: (user: UserManage) => void;
 }): Column<UserManage>[] {
-  const shortYmd = (ymd: string | null) => (ymd && ymd.length === 8 ? `${ymd.slice(4, 6)}.${ymd.slice(6, 8)}` : '?');
   return [
       {
         header: '직함',
@@ -595,29 +441,15 @@ function absenceColumns({ absenceOf, delegationOf, nameOf, canUpdateAbsence, abs
         className: 'w-28',
         accessor: (user: UserManage) => {
           const state = absenceOf(user);
-          // 조회 실패나 esntlId 부재는 '정상' 이 아니라 '알 수 없음' 이다.
-          if (state === null) {
-            return <span className="text-xs text-muted-foreground">알 수 없음</span>;
-          }
-          return state === ABSENT
-            ? (
-              // ⚠ `text-warning-emphasis` 를 쓰지 않는다 — 그 토큰은 정의돼 있지 않아 Tailwind 가
-              //   클래스를 만들지 않고 색이 조용히 사라진다. 배경 틴트로 상태를 말한다.
-              <span className="flex flex-col items-start gap-1">
-                <span className="inline-flex items-center rounded border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-xs font-medium text-foreground">
-                  부재
-                </span>
-                {(() => {
-                  const delegation = delegationOf(user);
-                  return delegation ? (
-                    <span className="text-xs text-muted-foreground">
-                      대리결재 {nameOf(delegation.sbtAprvrId)} · {shortYmd(delegation.absnBgngYmd)}~{shortYmd(delegation.absnEndYmd)}
-                    </span>
-                  ) : null;
-                })()}
-              </span>
-            )
-            : <span className="text-xs text-muted-foreground">정상</span>;
+          const delegation = delegationOf(user);
+          return (
+            <AbsenceStateBadge
+              isUnknown={state === null}
+              isAbsent={state === ABSENT}
+              delegation={delegation}
+              delegateName={delegation ? nameOf(delegation.sbtAprvrId) : undefined}
+            />
+          );
         },
       },
       // 부재를 바꿀 권한(ABSENCE_UPDATE)이 없으면 조치 열을 두지 않는다 — 부재 여부는 그대로 보인다.
@@ -665,31 +497,6 @@ function absenceColumns({ absenceOf, delegationOf, nameOf, canUpdateAbsence, abs
         },
       }] : []),
   ] satisfies Column<UserManage>[];
-}
-
-/**
- * 사용자 상세가 권한 배정·권한 변경 이력·로그인 이력·인증앱 복구 화면으로 가는 길(탭 세션 인계). 넘길 대상이 없거나 갈 수 있는 길이
- * 하나도 없으면 null 이다.
- */
-function userAccessControlLinks({ displayedUser, router, canAssignAuthority, canAuditAuthority, canOpenLoginLog, canRecoverMfa }: {
-  displayedUser: UserManage | undefined;
-  router: ReturnType<typeof useRouter>;
-  canAssignAuthority: boolean;
-  canAuditAuthority: boolean;
-  canOpenLoginLog: boolean;
-  canRecoverMfa: boolean;
-}) {
-  const handOffUser = displayedUser?.esntlId
-    ? { id: displayedUser.esntlId, loginId: displayedUser.userId ?? '', name: displayedUser.userNm ?? displayedUser.userId ?? '' }
-    : null;
-  return handOffUser && (canAssignAuthority || canAuditAuthority || canOpenLoginLog || (canRecoverMfa && displayedUser?.mfaEnabled))
-    ? {
-        onOpen: canAssignAuthority ? () => { handOffTarget('authority-user', handOffUser); router.push('/admin/security/authority'); } : undefined,
-        onOpenHistory: canAuditAuthority && handOffUser.loginId ? () => { handOffTarget('authority-history-user', handOffUser); router.push('/admin/security/authority'); } : undefined,
-        onOpenLoginLog: canOpenLoginLog && handOffUser.loginId ? () => { handOffTarget('login-log-user', handOffUser); router.push('/admin/system/logs/login'); } : undefined,
-        onRecoverMfa: canRecoverMfa && displayedUser?.mfaEnabled ? () => { handOffTarget('mfa-recover-user', handOffUser); requestAccountMfa(); } : undefined,
-      }
-    : null;
 }
 
 export default function UserOrgHubClient({

@@ -4,6 +4,7 @@ import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { addressbookUserService, type AddressBook } from '@/services/business/user/addressbook/AddressbookUserService';
+import { addressBookKeys } from '@/queries/address-book-keys';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -71,13 +72,13 @@ const SelectAddressBookDetailClient = () => {
     useLayoutEffect(() => {
         return () => {
             if (leftAfterWriteRef.current) {
-                queryClient.removeQueries({ queryKey: ['address-book-detail', adbkSn] });
+                queryClient.removeQueries({ queryKey: addressBookKeys.detail(adbkSn) });
             }
         };
     }, [adbkSn, queryClient]);
 
     const { data, isLoading, isError, error, refetch } = useQuery({
-        queryKey: ['address-book-detail', adbkSn],
+        queryKey: addressBookKeys.detail(adbkSn),
         queryFn: () => addressbookUserService.getAddressBook(adbkSn),
         enabled: hasValidAdbkSn && !hasLeftAfterWrite,
     });
@@ -201,7 +202,7 @@ const SelectAddressBookDetailClient = () => {
         const previousBase = editBase;
         try {
             const updated = await addressbookUserService.getAddressBook(adbkSn);
-            queryClient.setQueryData(['address-book-detail', adbkSn], updated);
+            queryClient.setQueryData(addressBookKeys.detail(adbkSn), updated);
             const currentDraft = adbkNmRef.current;
             const draftDirty = previousBase != null && currentDraft !== previousBase.adbkNm;
             if (draftDirty && updated.adbkNm !== previousBase.adbkNm && updated.adbkNm !== currentDraft) {
@@ -216,7 +217,7 @@ const SelectAddressBookDetailClient = () => {
             }
         } catch (refreshFailure: unknown) {
             toast(extractErrorMessage(refreshFailure, '구성원 변경 후 최신 정보를 다시 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.'), 'error');
-            void queryClient.invalidateQueries({ queryKey: ['address-book-detail', adbkSn] });
+            void queryClient.invalidateQueries({ queryKey: addressBookKeys.detail(adbkSn) });
         } finally {
             memberRefreshPendingRef.current = false;
             setIsMemberRefreshing(false);
@@ -286,7 +287,7 @@ const SelectAddressBookDetailClient = () => {
     const discardChanges = () => {
         if (!latest) return;
         const draftDirty = editBase != null && adbkNm !== editBase.adbkNm;
-        queryClient.setQueryData(['address-book-detail', adbkSn], latest);
+        queryClient.setQueryData(addressBookKeys.detail(adbkSn), latest);
         if (conflict?.kind === 'remove' && draftDirty) {
             if (latest.adbkNm !== editBase.adbkNm && latest.adbkNm !== adbkNm) {
                 setConflict({ kind: 'name' });
@@ -308,7 +309,7 @@ const SelectAddressBookDetailClient = () => {
             if (latestRemoveMember) void handleRemoveMember(latestRemoveMember, latest);
         } else {
             setEditBase(latest);
-            queryClient.setQueryData(['address-book-detail', adbkSn], latest);
+            queryClient.setQueryData(addressBookKeys.detail(adbkSn), latest);
             setConflict(null);
             setLatest(null);
             toast('내 변경을 최신 내용에 반영했습니다. 확인 후 저장해 주세요.', 'info');

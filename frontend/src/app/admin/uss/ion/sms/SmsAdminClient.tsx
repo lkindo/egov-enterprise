@@ -9,6 +9,7 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { smsAdminService, SmsDto } from '@/services/foundation/operation/SmsAdminService';
+import { smsKeys } from '@/queries/sms-keys';
 import { PageResponse } from '@/types/foundation/system';
 import { Send,
   RefreshCcw,
@@ -176,7 +177,7 @@ export default function SmsAdminClient({
   }, [pathname, router, searchParams]);
 
   const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
-    queryKey: ['admin-sms', searchCondition, searchKeyword, page, pageSize],
+    queryKey: [...smsKeys.all, searchCondition, searchKeyword, page, pageSize],
     // 서버는 1부터 세는 page 를 읽는다(ADR-0036).
     queryFn: () => smsAdminService.getSmsList({
       // [2026-08-29] searchCondition 을 함께 보낸다.
@@ -206,7 +207,7 @@ export default function SmsAdminClient({
    * 관리자가 전달을 기대하게 된다. 확인되지 않은 안심보다 불필요한 경고가 낫다.
    */
   const { data: deliveryStatus } = useQuery({
-    queryKey: ['admin-sms-delivery-status'],
+    queryKey: smsKeys.deliveryStatus,
     queryFn: () => smsAdminService.getDeliveryStatus(),
   });
   const deliveryConfigured = deliveryStatus?.deliveryConfigured === true;
@@ -328,7 +329,7 @@ export default function SmsAdminClient({
     error: recipientsError,
     refetch: refetchRecipients,
   } = useQuery({
-    queryKey: ['sms-recipients', recipientTarget?.smsTrsmSn],
+    queryKey: smsKeys.recipients(recipientTarget?.smsTrsmSn),
     enabled: recipientTarget?.smsTrsmSn != null,
     queryFn: () => smsAdminService.getSmsRecipients(recipientTarget!.smsTrsmSn as number),
   });

@@ -763,20 +763,19 @@ class BoardCommunityAccessTest {
         }
 
         @Test
-        @DisplayName("비회원에게는 귀속 없는 게시판만 보이고, 커뮤니티마다 한 번만 판정한다")
+        @DisplayName("비회원에게는 귀속 없는 게시판만 보이고, 커뮤니티 접근 집합은 한 번만 조회한다")
         void nonMemberSeesOnlyUnaffiliatedBoards() {
-            given(communityBoardAccess.isApprovedMember(anyLong(), anyString())).willReturn(false);
+            given(communityBoardAccess.accessibleCommunityIds(VIEWER)).willReturn(java.util.Set.of());
 
             assertThat(optionIds()).containsExactly(PLAIN_BBS);
-            verify(communityBoardAccess, org.mockito.Mockito.times(1)).isApprovedMember(CMNTY_SN, VIEWER);
-            verify(communityBoardAccess, org.mockito.Mockito.times(1)).isApprovedMember(OTHER_CMNTY, VIEWER);
+            verify(communityBoardAccess, org.mockito.Mockito.times(1)).accessibleCommunityIds(VIEWER);
+            verify(communityBoardAccess, never()).isApprovedMember(anyLong(), anyString());
         }
 
         @Test
         @DisplayName("승인 회원에게는 자기 커뮤니티 게시판이 순서대로 더해지고, 응답은 ID·이름뿐이다")
         void approvedMemberSeesOwnCommunity() {
-            given(communityBoardAccess.isApprovedMember(CMNTY_SN, VIEWER)).willReturn(true);
-            given(communityBoardAccess.isApprovedMember(OTHER_CMNTY, VIEWER)).willReturn(false);
+            given(communityBoardAccess.accessibleCommunityIds(VIEWER)).willReturn(java.util.Set.of(CMNTY_SN));
 
             List<nuri.business.service.board.dto.BoardOptionDto> options = boardService(communityBoardAccess).getBoardOptions();
 
@@ -785,6 +784,19 @@ class BoardCommunityAccessTest {
             assertThat(options.get(1).bbsTtl()).isEqualTo("동호회 게시판");
             assertThat(nuri.business.service.board.dto.BoardOptionDto.class.getRecordComponents())
                     .extracting(java.lang.reflect.RecordComponent::getName).containsExactly("bbsId", "bbsTtl");
+            verify(communityBoardAccess, org.mockito.Mockito.times(1)).accessibleCommunityIds(VIEWER);
+            verify(communityBoardAccess, never()).isApprovedMember(anyLong(), anyString());
+        }
+
+        @Test
+        @DisplayName("귀속 게시판이 없으면 커뮤니티 접근 집합도 조회하지 않는다")
+        void skipsCommunityLookupWhenOnlyOpenBoardsExist() {
+            given(boardMasterRepository.findActiveBoardOptions()).willReturn(List.of(
+                    new nuri.business.domain.board.BoardOptionRow(PLAIN_BBS, "공지", null)));
+
+            assertThat(optionIds()).containsExactly(PLAIN_BBS);
+            verify(communityBoardAccess, never()).accessibleCommunityIds(anyString());
+            verify(communityBoardAccess, never()).isApprovedMember(anyLong(), anyString());
         }
 
         @Test
@@ -793,6 +805,7 @@ class BoardCommunityAccessTest {
             securityUtil.when(() -> nuri.business.security.util.SecurityUtil.hasPermission("BOARD_READ_ALL")).thenReturn(true);
 
             assertThat(optionIds()).containsExactly(PLAIN_BBS, COMMUNITY_BBS, "BBS_CMNTY_2", "BBS_OTHER");
+            verify(communityBoardAccess, never()).accessibleCommunityIds(anyString());
             verify(communityBoardAccess, never()).isApprovedMember(anyLong(), anyString());
         }
 
@@ -803,8 +816,8 @@ class BoardCommunityAccessTest {
                     .extracting(nuri.business.service.board.dto.BoardOptionDto::bbsId).containsExactly(PLAIN_BBS);
 
             securityUtil.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId).thenReturn(Optional.empty());
-            given(communityBoardAccess.isApprovedMember(anyLong(), anyString())).willReturn(true);
             assertThat(optionIds()).containsExactly(PLAIN_BBS);
+            verify(communityBoardAccess, never()).accessibleCommunityIds(anyString());
             verify(communityBoardAccess, never()).isApprovedMember(anyLong(), anyString());
         }
     }

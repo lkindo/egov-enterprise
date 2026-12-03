@@ -12,8 +12,6 @@ import { useSurveyEditing } from './use-survey-editing';
 import {
   surveyItemCreateSchema,
   surveyItemValidationLabels,
-  surveyQuestionCreateSchema,
-  surveyQuestionValidationLabels,
 } from './survey-panel-form-validation';
 import { PERIOD_FIELDS, SURVEYS_FOR_QUESTIONS_KEY } from './survey-questions-model';
 import { surveyKeys } from '@/queries/survey-keys';
@@ -56,9 +54,6 @@ export function useSurveyQuestionsPanel() {
   const questionPendingRef = useRef(false);
   const itemPendingRef = useRef(false);
   const deletePendingRef = useRef(false);
-  const questionValidation = useManualFormValidation(surveyQuestionCreateSchema, {
-    labels: surveyQuestionValidationLabels,
-  });
   const surveyDeletePendingRef = useRef(false);
   const releasePendingRef = useRef(false);
   const itemValidation = useManualFormValidation(surveyItemCreateSchema, {
@@ -155,7 +150,6 @@ export function useSurveyQuestionsPanel() {
     deletePendingRef,
     surveyDeletePendingRef,
     releasePendingRef,
-    questionValidation,
     itemValidation,
     surveysKey,
     invalidate,

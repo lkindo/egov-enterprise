@@ -4642,7 +4642,8 @@
         "row.cmntySn() == null || readAll",
         "esntlId != null",
         "communityBoardAccess != null",
-        "communityBoardAccess.isApprovedMember(cmntySn, esntlId)"
+        "communityBoardAccess.accessibleCommunityIds(esntlId)",
+        "accessible.contains(row.cmntySn())"
       ],
       "forbiddenTokens": [
         "hasPermission(\"BBS_MST_READ"

@@ -21,4 +21,6 @@ export const deptJobKeys = {
   boxesAssignable: (searchWrd = '', page = 1) => [...deptJobKeys.boxesAssignableRoot, searchWrd, page] as const,
   /** 업무함 관리 대화상자의 한 쪽. */
   boxesManage: (page: number) => [...deptJobKeys.boxesRoot, 'manage', page] as const,
+  /** 부서 업무 단건 상세 조회 키. */
+  detail: (deptTaskSn: number) => ['dept-job', deptTaskSn] as const,
 };

@@ -1,0 +1,192 @@
+'use client';
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { memoReportService, type MemoReportInfo } from '@/services/business/memoreport/memoReportService';
+import { fileService } from '@/services/foundation/file/FileService';
+import { canPermission } from '@/lib/auth/permissions';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
+import { useToast } from '@/app/components/ui/toast';
+import { isCompleteInstructionSnapshot } from './memo-report-model';
+
+interface UserIdentity {
+  id?: string | null;
+  esntlId?: string | null;
+  authorizationVersion?: string | null;
+}
+
+export function useMemoReportDetailSession({
+  user,
+  canDownloadAttachments,
+  canInstruct,
+  savingInstructionRef,
+  onResetFormState,
+}: {
+  user: UserIdentity | null | undefined;
+  canDownloadAttachments: boolean;
+  canInstruct: (report: { rptrId?: string; instructable?: boolean | null } | null | undefined) => boolean;
+  savingInstructionRef: MutableRefObject<boolean>;
+  onResetFormState: () => void;
+}) {
+  const { toast } = useToast();
+  const detailScope = JSON.stringify([user?.id ?? null, user?.esntlId ?? null, user?.authorizationVersion ?? null]);
+  const currentDetailScope = useRef(detailScope);
+  const [detailTarget, setDetailTarget] = useState<MemoReportInfo | null>(null);
+  const detailSession = useRef(0);
+  const [detailSnapshot, setDetailSnapshot] = useState<{ scope: string; report: MemoReportInfo } | null>(null);
+  const [instructionRecovery, setInstructionRecovery] = useState<'conflict' | 'review' | null>(null);
+  const [latestError, setLatestError] = useState<string | null>(null);
+  const [isLoadingLatest, setLoadingLatest] = useState(false);
+  const loadingLatestRef = useRef(false);
+  const [downloadingFile, setDownloadingFile] = useState<string | null>(null);
+  const downloadingFileRef = useRef<string | null>(null);
+
+  const {
+    data: fetchedDetail,
+    isFetching: isDetailLoading,
+    error: detailError,
+    refetch: refetchDetail,
+  } = useQuery({
+    queryKey: ['memo-report-detail', detailScope, detailTarget?.memoRptSn],
+    enabled: detailTarget?.memoRptSn != null,
+    queryFn: () => memoReportService.getMemoReport(detailTarget!.memoRptSn),
+  });
+
+  const detail = detailSnapshot?.scope === detailScope && detailSnapshot.report.memoRptSn === detailTarget?.memoRptSn
+    ? detailSnapshot.report : undefined;
+
+  useEffect(() => {
+    if (!detailSnapshot && !isDetailLoading && !detailError && fetchedDetail
+      && fetchedDetail.memoRptSn === detailTarget?.memoRptSn && currentDetailScope.current === detailScope) {
+      setDetailSnapshot({ scope: detailScope, report: fetchedDetail });
+    }
+  }, [detailSnapshot, isDetailLoading, detailError, fetchedDetail, detailTarget?.memoRptSn, detailScope]);
+
+  const resetDetailSessionState = useCallback(() => {
+    detailSession.current += 1;
+    setDetailSnapshot(null);
+    setInstructionRecovery(null);
+    setLatestError(null);
+    loadingLatestRef.current = false;
+    setLoadingLatest(false);
+    savingInstructionRef.current = false;
+    downloadingFileRef.current = null;
+    setDownloadingFile(null);
+    onResetFormState();
+  }, [onResetFormState, savingInstructionRef]);
+
+  useLayoutEffect(() => {
+    if (currentDetailScope.current !== detailScope) {
+      currentDetailScope.current = detailScope;
+      setDetailTarget(null);
+      resetDetailSessionState();
+    }
+  }, [detailScope, resetDetailSessionState]);
+
+  const isCurrentDetail = (session: number, scope: string) =>
+    detailSession.current === session && currentDetailScope.current === scope;
+
+  const attachmentInstructionRestriction = (report: MemoReportInfo | undefined): string | null => {
+    if (!report || report.atchFileSn == null || report.attachments !== null
+      || !user?.esntlId || user.esntlId !== report.rptrId || !canPermission(user as never, 'MEMO_RPT_INSTRUCT')) return null;
+    return !canPermission(user as never, 'FILE_READ') && !canPermission(user as never, 'FILE_READ_ALL')
+      ? '첨부 목록 열람 권한이 없어 지시를 저장할 수 없습니다. 권한 담당자에게 문의해 주세요.'
+      : '첨부를 열람할 수 없어 지시를 저장할 수 없습니다. 보고 작성자나 권한 담당자에게 문의해 주세요.';
+  };
+
+  const attachmentRestriction = attachmentInstructionRestriction(detail);
+  const hasInstructionSnapshot = isCompleteInstructionSnapshot(detail);
+  const instructionBlocked = !canInstruct(detail) || !hasInstructionSnapshot || !!instructionRecovery || isDetailLoading || !!detailError || !!latestError || isLoadingLatest;
+
+  const reloadLatest = async () => {
+    if (loadingLatestRef.current || savingInstructionRef.current || detailTarget == null || attachmentRestriction) return;
+    const session = detailSession.current;
+    const reportId = detailTarget.memoRptSn;
+    const scope = detailScope;
+    loadingLatestRef.current = true;
+    setLoadingLatest(true);
+    setInstructionRecovery('conflict');
+    setLatestError(null);
+    try {
+      const result = await refetchDetail({ throwOnError: true });
+      if (!isCurrentDetail(session, scope)) return;
+      if (!result.data || result.data.memoRptSn !== reportId) throw new Error('보고 응답이 요청과 다릅니다.');
+      setDetailSnapshot({ scope, report: result.data });
+      if (attachmentInstructionRestriction(result.data)) {
+        setInstructionRecovery(null);
+      } else if (!isCompleteInstructionSnapshot(result.data)) {
+        setInstructionRecovery(null);
+        setLatestError('보고의 본문과 첨부를 확인하는 정보가 올바르지 않습니다. 다시 불러와 주세요.');
+      } else {
+        setInstructionRecovery(canInstruct(result.data) ? 'review' : null);
+      }
+    } catch (error: unknown) {
+      if (!isCurrentDetail(session, scope)) return;
+      const status = getHttpStatus(error);
+      setLatestError(status === 401 ? '로그인을 다시 확인한 뒤 최신 내용을 불러와 주세요.'
+        : status === 403 ? '이 보고를 확인할 권한이 없습니다. 작성 중인 지시는 유지됩니다.'
+          : status === 404 ? '보고를 찾을 수 없습니다. 작성 중인 지시는 유지됩니다.'
+            : '최신 내용을 불러오지 못했습니다. 작성 중인 지시는 유지됩니다. 다시 시도해 주세요.');
+    } finally {
+      if (isCurrentDetail(session, scope)) {
+        loadingLatestRef.current = false;
+        setLoadingLatest(false);
+      }
+    }
+  };
+
+  const downloadAttachment = async (file: NonNullable<MemoReportInfo['attachments']>[number]) => {
+    if (!canDownloadAttachments || downloadingFileRef.current || file.atchFileSn == null || file.fileSn == null || !detail) return;
+    const session = detailSession.current;
+    const scope = detailScope;
+    const key = `${file.atchFileSn}:${file.fileSn}`;
+    downloadingFileRef.current = key;
+    setDownloadingFile(key);
+    try {
+      await fileService.downloadFile(file.atchFileSn, file.fileSn, file.orignlFileNm ?? undefined);
+    } catch {
+      if (isCurrentDetail(session, scope)) toast('첨부파일을 내려받지 못했습니다. 파일과 권한을 확인한 뒤 다시 시도해 주세요.', 'error');
+    } finally {
+      if (isCurrentDetail(session, scope)) {
+        downloadingFileRef.current = null;
+        setDownloadingFile(null);
+      }
+    }
+  };
+
+  const closeDetail = () => {
+    setDetailTarget(null);
+    resetDetailSessionState();
+  };
+
+  const openDetail = (report: MemoReportInfo) => {
+    resetDetailSessionState();
+    setDetailTarget(report);
+  };
+
+  return {
+    detailScope,
+    detailTarget,
+    detailSession,
+    detail,
+    fetchedDetail,
+    isDetailLoading,
+    detailError,
+    refetchDetail,
+    setDetailSnapshot,
+    instructionRecovery,
+    setInstructionRecovery,
+    latestError,
+    setLatestError,
+    isLoadingLatest,
+    downloadingFile,
+    attachmentRestriction,
+    hasInstructionSnapshot,
+    instructionBlocked,
+    isCurrentDetail,
+    reloadLatest,
+    downloadAttachment,
+    openDetail,
+    closeDetail,
+  };
+}

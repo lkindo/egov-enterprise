@@ -27,6 +27,10 @@ const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, '.github', 'requ
 const ciContent = fs.readFileSync(path.join(repoRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
 const expectedContexts = manifest.requiredChecks.map(({ context }) => context);
 
+function workflowJob(content, jobId) {
+  return parseWorkflowJobs(content.replace(/\r\n/g, '\n')).get(jobId) ?? '';
+}
+
 function mutateWorkflowJob(content, jobId, mutate) {
   const normalized = content.replace(/\r\n/g, '\n');
   const jobBlock = parseWorkflowJobs(normalized).get(jobId);
@@ -1266,22 +1270,9 @@ test('artifact uploads are failing evidence when consumed or missing-file guarde
 });
 
 test('reusable-base consumes the fail-closed impacted profile matrix', () => {
-  const classifierJob = ciContent.match(
-    /^  change-scope:\r?\n[\s\S]*?(?=^  [a-z][a-z0-9-]*:\r?$)/m,
-  )?.[0];
-  const reusableJob = ciContent.match(
-    /^  reusable-base:\r?\n[\s\S]*?(?=^  [a-z][a-z0-9-]*:\r?$)/m,
-  )?.[0];
-  const customJob = ciContent.match(
-    /^  reusable-custom:\r?\n[\s\S]*?(?=^  [a-z][a-z0-9-]*:\r?$)/m,
-  )?.[0];
-  const aggregateJob = ciContent.match(
-    /^  backend-build:\r?\n[\s\S]*?(?=^  [a-z][a-z0-9-]*:\r?$)/m,
-  )?.[0];
-
-  const vendorJob = ciContent.match(
-    /^  reusable-vendor:\r?\n[\s\S]*?(?=^  [a-z][a-z0-9-]*:\r?$)/m,
-  )?.[0];
+  const [classifierJob, reusableJob, customJob, aggregateJob, vendorJob] = [
+    'change-scope', 'reusable-base', 'reusable-custom', 'backend-build', 'reusable-vendor',
+  ].map(id => workflowJob(ciContent, id));
 
   assert.ok(classifierJob && reusableJob && customJob && vendorJob && aggregateJob);
   assert.match(classifierJob, /reusable: \$\{\{ steps\.scope\.outputs\.reusable \}\}/);
@@ -1465,107 +1456,24 @@ test('required operational-contract steps and scope guard are exact and fail-clo
   const composerIf = "needs.change-scope.outputs.composer-contracts == 'true' && needs.change-scope.outputs.requirements-contracts == 'false'";
   const reqIf = "needs.change-scope.outputs.composer-contracts == 'false' && needs.change-scope.outputs.requirements-contracts == 'true'";
   const mutations = [
-    [
-      normalizedCi.replace(
-        '      composer-contracts: ${{ steps.scope.outputs.composer_contracts }}\n',
-        '',
-      ),
-      /change-scope must wire output 'composer-contracts'/i,
-    ],
-    [
-      normalizedCi.replace(
-        '      requirements-contracts: ${{ steps.scope.outputs.requirements_contracts }}\n',
-        '',
-      ),
-      /change-scope must wire output 'requirements-contracts'/i,
-    ],
-    [
-      normalizedCi.replace(
-        '      - name: Validate operational contracts scope output',
-        '      - name: Validate operational contracts scope output\n        if: false',
-      ),
-      /scope guard step cannot use a step-level if/i,
-    ],
-    [
-      normalizedCi.replace(
-        '            true|false) ;;',
-        '            true|false|"") ;;',
-      ),
-      /scope guard step must fail closed/i,
-    ],
-    [
-      normalizedCi.replace(
-        `        if: ${fullIf}`,
-        '        if: false',
-      ),
-      /operational contracts full step must run iff/i,
-    ],
-    [
-      normalizedCi.replace(
-        `        if: ${coreIf}`,
-        "        if: needs.change-scope.outputs.composer-contracts == 'false'",
-      ),
-      /operational contracts core step must run iff/i,
-    ],
-    [
-      normalizedCi.replace(
-        `        if: ${composerIf}`,
-        "        if: needs.change-scope.outputs.composer-contracts == 'true'",
-      ),
-      /operational contracts composer step must run iff/i,
-    ],
-    [
-      normalizedCi.replace(
-        `        if: ${reqIf}`,
-        "        if: needs.change-scope.outputs.requirements-contracts == 'true'",
-      ),
-      /operational contracts requirements step must run iff/i,
-    ],
-    [
-      normalizedCi.replace(
-        '      - name: Verify repository operational contracts',
-        '      - name: Verify repository operational contracts\n        continue-on-error: true',
-      ),
-      /operational contracts full step cannot use continue-on-error/i,
-    ],
-    [
-      normalizedCi.replace(
-        '      - name: Verify repository operational contracts (core)',
-        '      - name: Verify repository operational contracts (core)\n        shell: echo {0}',
-      ),
-      /operational contracts core step cannot override the runner shell/i,
-    ],
-    [
-      normalizedCi.replace(
-        '        run: npm run test:operational-contracts\n',
-        '        run: npm run test:operational-contracts:core\n',
-      ),
-      /operational contracts full step must run/i,
-    ],
-    [
-      normalizedCi.replace(
-        '        run: npm run test:operational-contracts:core',
-        '        run: echo skipped',
-      ),
-      /operational contracts core step must run/i,
-    ],
-    [
-      normalizedCi.replace(
-        '        run: npm run test:operational-contracts:composer',
-        '        run: echo skipped',
-      ),
-      /operational contracts composer step must run/i,
-    ],
-    [
-      normalizedCi.replace(
-        '        run: npm run test:operational-contracts:requirements',
-        '        run: echo skipped',
-      ),
-      /operational contracts requirements step must run/i,
-    ],
+    ['      composer-contracts: ${{ steps.scope.outputs.composer_contracts }}\n', '', /change-scope must wire output 'composer-contracts'/i],
+    ['      requirements-contracts: ${{ steps.scope.outputs.requirements_contracts }}\n', '', /change-scope must wire output 'requirements-contracts'/i],
+    ['      - name: Validate operational contracts scope output', '      - name: Validate operational contracts scope output\n        if: false', /scope guard step cannot use a step-level if/i],
+    ['            true|false) ;;', '            true|false|"") ;;', /scope guard step must fail closed/i],
+    [`        if: ${fullIf}`, '        if: false', /operational contracts full step must run iff/i],
+    [`        if: ${coreIf}`, "        if: needs.change-scope.outputs.composer-contracts == 'false'", /operational contracts core step must run iff/i],
+    [`        if: ${composerIf}`, "        if: needs.change-scope.outputs.composer-contracts == 'true'", /operational contracts composer step must run iff/i],
+    [`        if: ${reqIf}`, "        if: needs.change-scope.outputs.requirements-contracts == 'true'", /operational contracts requirements step must run iff/i],
+    ['      - name: Verify repository operational contracts', '      - name: Verify repository operational contracts\n        continue-on-error: true', /operational contracts full step cannot use continue-on-error/i],
+    ['      - name: Verify repository operational contracts (core)', '      - name: Verify repository operational contracts (core)\n        shell: echo {0}', /operational contracts core step cannot override the runner shell/i],
+    ['        run: npm run test:operational-contracts\n', '        run: npm run test:operational-contracts:core\n', /operational contracts full step must run/i],
+    ['        run: npm run test:operational-contracts:core', '        run: echo skipped', /operational contracts core step must run/i],
+    ['        run: npm run test:operational-contracts:composer', '        run: echo skipped', /operational contracts composer step must run/i],
+    ['        run: npm run test:operational-contracts:requirements', '        run: echo skipped', /operational contracts requirements step must run/i],
   ];
 
-  for (const [mutated, expectedError] of mutations) {
+  for (const [before, after, expectedError] of mutations) {
+    const mutated = normalizedCi.replace(before, after);
     assert.notEqual(mutated, normalizedCi, `mutation must modify workflow: ${expectedError}`);
     assert.match(validateStaticContract({ manifest, ciContent: mutated }).join('\n'), expectedError);
   }

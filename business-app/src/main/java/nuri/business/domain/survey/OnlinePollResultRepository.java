@@ -1,6 +1,7 @@
 package nuri.business.domain.survey;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import java.util.List;
@@ -19,5 +20,7 @@ public interface OnlinePollResultRepository extends JpaRepository<OnlinePollResu
     @Query("SELECT DISTINCT r.pollSn FROM OnlinePollResult r WHERE r.pollSn IN :pollSns AND r.frstRgtrId = :frstRegisterId")
     List<Long> findVotedPollSnsByLoginId(@Param("pollSns") java.util.Collection<Long> pollSns, @Param("frstRegisterId") String frstRegisterId);
 
-    void deleteByPollSn(Long pollSn);
+    @Modifying(flushAutomatically = true)
+    @Query("DELETE FROM OnlinePollResult r WHERE r.pollSn = :pollSn")
+    void deleteByPollSn(@Param("pollSn") Long pollSn);
 }

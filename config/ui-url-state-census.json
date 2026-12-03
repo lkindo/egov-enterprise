@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "dad85d871773107bd878f129d39fd12047075f55f405d4835a4347063c0b8d50"
+    "inventoryHash": "1c36ef1231c2c215bb4b36dc79c8b06d6783dc188fa212f2c983e9c6b1761220"
   },
   "summary": {
-    "records": 481,
+    "records": 483,
     "syntaxOccurrences": 584,
-    "ambiguousRecords": 432,
-    "unverifiedRecords": 481,
+    "ambiguousRecords": 434,
+    "unverifiedRecords": 483,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -43,7 +43,7 @@
     "byKind": {
       "config-redirect": 12,
       "dynamic-segment": 13,
-      "form-producer": 66,
+      "form-producer": 68,
       "navigation-producer": 234,
       "page-redirect": 18,
       "query-builder": 25,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 475,
+      "navigation": 477,
       "request-telemetry": 6
     }
   },
@@ -3480,6 +3480,44 @@
       }
     },
     {
+      "id": "URL-6576F62CB1C220",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/admin/community/boards/maker/components/BoardMakerStep3Summary.tsx",
+      "producerFile": "frontend/src/app/admin/community/boards/maker/components/BoardMakerStep3Summary.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/community/boards/maker",
+      "targetCandidate": "/admin/security/authority",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/security/authority",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/community/boards/maker/components/BoardMakerStep3Summary.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-B59298E55B4C6A",
       "surface": "navigation",
       "kind": "form-producer",
@@ -3537,44 +3575,6 @@
       "resolutionStatus": "ambiguous",
       "canonical": {
         "routeCandidate": null,
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "admin-system",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/app/admin/community/boards/maker/components/BoardMakerWizard.tsx",
-        "detector": "href-navigation",
-        "occurrenceCount": 1
-      }
-    },
-    {
-      "id": "URL-3841A8973B5604",
-      "surface": "navigation",
-      "kind": "navigation-producer",
-      "operation": "jsx-href",
-      "source": "frontend/src/app/admin/community/boards/maker/components/BoardMakerWizard.tsx",
-      "producerFile": "frontend/src/app/admin/community/boards/maker/components/BoardMakerWizard.tsx",
-      "consumerFile": null,
-      "routePattern": "/admin/community/boards/maker",
-      "targetCandidate": "/admin/security/authority",
-      "stateItems": [],
-      "currentBehavior": "Navigation emits the observed literal or template target.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "producer-consumer-join-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": "/admin/security/authority",
         "status": "unverified"
       },
       "authorizationBoundary": {
@@ -7253,6 +7253,45 @@
       }
     },
     {
+      "id": "URL-968DFA4E0891EC",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "implicit-or-computed-method",
+      "source": "frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx",
+      "producerFile": "frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/operation/memo-reports",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form has no statically explicit GET/POST contract; submit interception and URL effects require review.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "form-method-or-interception-unresolved",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-74F49662D92C7C",
       "surface": "navigation",
       "kind": "form-producer",
@@ -7288,7 +7327,7 @@
       "evidence": {
         "source": "frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx",
         "detector": "jsx-form",
-        "occurrenceCount": 3
+        "occurrenceCount": 2
       }
     },
     {
@@ -8287,12 +8326,12 @@
       }
     },
     {
-      "id": "URL-604FE8092DF0FE",
+      "id": "URL-5045D1FA510B13",
       "surface": "navigation",
       "kind": "form-producer",
       "operation": "intercepted-submit",
-      "source": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
-      "producerFile": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
+      "source": "frontend/src/app/admin/survey/components/SurveyCreateForm.tsx",
+      "producerFile": "frontend/src/app/admin/survey/components/SurveyCreateForm.tsx",
       "consumerFile": null,
       "routePattern": "/admin/survey",
       "targetCandidate": null,
@@ -8319,9 +8358,47 @@
         "reviewBy": "2026-12-31"
       },
       "evidence": {
+        "source": "frontend/src/app/admin/survey/components/SurveyCreateForm.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-604FE8092DF0FE",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
+      "producerFile": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/survey",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (prevent-default); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
         "source": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
         "detector": "jsx-form",
-        "occurrenceCount": 6
+        "occurrenceCount": 5
       }
     },
     {
