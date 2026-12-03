@@ -143,6 +143,8 @@ jobs:
           fi
 
           echo "Running load test with $LOAD_LEVEL concurrent users"
+          # 로그인 지연은 해시가 CPU 를 쓰므로 러너 CPU 에 따라 갈린다 — 실행끼리 수치를 견줄 때 대조한다.
+          echo "Runner CPU: $(nproc) x $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')"
 
           # Create results directory
           mkdir -p test-results/k6
