@@ -35,8 +35,13 @@ import org.springframework.data.domain.Pageable;
 import nuri.foundation.core.community.CommunityBoardAccessPort;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
@@ -80,6 +85,7 @@ public class BoardService extends BaseAbstractService {
          * 안에서 부른다(잠금 조회가 등록 트랜잭션에 그대로 참여한다). 댓글·만족도·스크랩은 같은 클래스의 빈을 쓴다.
          */
         private final BoardAccessService accessGate;
+        private final @Nullable PlatformTransactionManager transactionManager;
 
         /** 게시 기간 판정의 시계(ADR-0040 결정 3). 생성자 인자가 아니다 — Clock 빈이 없고 직접 생성하는 시험이 많다. */
         private Clock clock = Clock.system(BoardPolicySupport.SERVICE_ZONE);
@@ -96,6 +102,25 @@ public class BoardService extends BaseAbstractService {
                         BoardIdProperties boardIdProperties,
                         BoardRecommendationRepository recommendationRepository,
                         @Nullable CommunityBoardAccessPort communityBoardAccess) {
+                this(boardRepository, boardMasterRepository, userService, fileService,
+                                attachmentAssignmentPolicy, eventPublisher, meterRegistry, viewCountService,
+                                boardMapper, boardIdProperties, recommendationRepository, communityBoardAccess, null);
+        }
+
+        @Autowired
+        public BoardService(BoardRepository boardRepository,
+                        BoardMasterRepository boardMasterRepository,
+                        UserService userService,
+                        FileService fileService,
+                        AttachmentAssignmentPolicy attachmentAssignmentPolicy,
+                        ApplicationEventPublisher eventPublisher,
+                        MeterRegistry meterRegistry,
+                        BoardViewCountService viewCountService,
+                        BoardMapper boardMapper,
+                        BoardIdProperties boardIdProperties,
+                        BoardRecommendationRepository recommendationRepository,
+                        @Nullable CommunityBoardAccessPort communityBoardAccess,
+                        @Nullable PlatformTransactionManager transactionManager) {
                 this.boardRepository = required(boardRepository, "boardRepository 는 null 일 수 없습니다");
                 this.boardMasterRepository = required(boardMasterRepository, "boardMasterRepository 는 null 일 수 없습니다");
                 this.userService = required(userService, "userService 는 null 일 수 없습니다");
@@ -110,8 +135,37 @@ public class BoardService extends BaseAbstractService {
                 this.recommendationRepository = required(recommendationRepository,
                                 "recommendationRepository 는 null 일 수 없습니다");
                 this.communityBoardAccess = communityBoardAccess;
+                this.transactionManager = transactionManager;
                 this.accessGate = new BoardAccessService(this.boardRepository, this.boardMasterRepository,
                                 this.boardIdProperties, communityBoardAccess);
+        }
+
+        private boolean isStandaloneTransaction() {
+                return transactionManager != null && !TransactionSynchronizationManager.isActualTransactionActive();
+        }
+
+        private <T> T executeReadOnly(java.util.function.Supplier<T> action) {
+                if (!isStandaloneTransaction()) {
+                        return action.get();
+                }
+                TransactionTemplate template = new TransactionTemplate(transactionManager);
+                template.setReadOnly(true);
+                return template.execute(status -> action.get());
+        }
+
+        private <T> T executeWrite(java.util.function.Supplier<T> action) {
+                if (!isStandaloneTransaction()) {
+                        return action.get();
+                }
+                return new TransactionTemplate(transactionManager).execute(status -> action.get());
+        }
+
+        private void executeWriteWithoutResult(Runnable action) {
+                if (!isStandaloneTransaction()) {
+                        action.run();
+                        return;
+                }
+                new TransactionTemplate(transactionManager).executeWithoutResult(status -> action.run());
         }
 
         /** 날짜 경계 회귀 시험에서 운영과 같은 시간대의 시계를 고정한다(ADR-0040 결정 3). 접근 판정도 같은 시계를 쓴다. */
@@ -364,25 +418,64 @@ public class BoardService extends BaseAbstractService {
                 }
         }
 
-        @Transactional
+        @Transactional(propagation = Propagation.SUPPORTS)
         public Long createPostWithFiles(@NonNull String userId, @NonNull BoardSaveRequest request,
                         List<MultipartFile> files)
                         throws IOException {
-                // 게시판·커뮤니티·사용 여부·Q&A 상태·미래 시작일 검증을 업로드보다 먼저 한다(createPost 가 다시 본다) — 거부된
-                //   요청이 접근할 수 없는 파일을 디스크에 남기지 않게. 그 뒤 단계의 실패는 FileService 가 트랜잭션 롤백 때
-                //   이번 호출로 저장한 파일을 지운다.
-                BoardMaster master = accessGate.loadWritableMaster(request.bbsId(), false);
-                assertQnaStatusAllowed(master, request.qnaSttsCd());
-                assertFutureStartAllowed(master, requestedYmd(request.pstBgngYmd()), today());
-                Long atchFileSn = request.atchFileSn();
-                if (files != null && !files.isEmpty()) {
-                        assertNewFilesAllowed(master, 0, files);
-                        atchFileSn = fileService.uploadBoardFiles(files);
+                boolean hasFiles = files != null && !files.isEmpty();
+                if (!isStandaloneTransaction()) {
+                        BoardMaster master = accessGate.loadWritableMaster(request.bbsId(), false);
+                        assertQnaStatusAllowed(master, request.qnaSttsCd());
+                        assertFutureStartAllowed(master, requestedYmd(request.pstBgngYmd()), today());
+                        Long atchFileSn = request.atchFileSn();
+                        if (hasFiles) {
+                                assertNewFilesAllowed(master, 0, files);
+                                atchFileSn = fileService.uploadBoardFiles(files);
+                        }
+
+                        BoardSaveRequest newRequest = withAtchFileSn(request, atchFileSn);
+
+                        return createPost(userId, newRequest);
                 }
 
-                BoardSaveRequest newRequest = withAtchFileSn(request, atchFileSn);
+                // 1단계(읽기 TX): 게시판 권한·Q&A 상태·미래 시작일·첨부 정책을 스토리지 저장 전에 검증해 DB 연결을 반납한다.
+                executeReadOnly(() -> {
+                        BoardMaster master = accessGate.loadWritableMaster(request.bbsId(), false);
+                        assertQnaStatusAllowed(master, request.qnaSttsCd());
+                        assertFutureStartAllowed(master, requestedYmd(request.pstBgngYmd()), today());
+                        if (hasFiles) {
+                                assertNewFilesAllowed(master, 0, files);
+                        }
+                        return null;
+                });
 
-                return createPost(userId, newRequest);
+                // 2단계(TX 밖): 물리 파일 저장은 DB 커넥션 없이 수행한다.
+                FileService.PreparedBoardUpload prepared = hasFiles
+                                ? fileService.prepareBoardFiles(null, files)
+                                : null;
+
+                // 3단계(짧은 쓰기 TX): 메타데이터 확정과 게시글 INSERT 를 원자 커밋하며 롤백 시 스테이징 파일을 보상 삭제한다.
+                boolean[] txCallbackStarted = new boolean[1];
+                try {
+                        return executeWrite(() -> {
+                                txCallbackStarted[0] = true;
+                                if (prepared != null) {
+                                        nuri.foundation.core.util.TransactionUtils.runAfterRollback(
+                                                        () -> fileService.compensatePreparedBoardUpload(
+                                                                        prepared, new IllegalStateException("createPostWithFiles rolled back")));
+                                }
+                                Long resolvedAtchFileSn = prepared != null
+                                                ? fileService.commitPreparedBoardUpload(prepared)
+                                                : request.atchFileSn();
+                                BoardSaveRequest newRequest = withAtchFileSn(request, resolvedAtchFileSn);
+                                return createPost(userId, newRequest);
+                        });
+                } catch (RuntimeException failure) {
+                        if (!txCallbackStarted[0] && prepared != null) {
+                                fileService.compensatePreparedBoardUpload(prepared, failure);
+                        }
+                        throw failure;
+                }
         }
 
         // 답글 등록(replyPost·replyPostWithFiles)은 걷었다. 되살리려면 목록·상세의 계층 표현과 함께 설계부터 다시 한다.
@@ -581,43 +674,110 @@ public class BoardService extends BaseAbstractService {
                                 resolveSecretYn(master, request.scrtYn(), board.getScrtYn()));
         }
 
-        @Transactional
+        @Transactional(propagation = Propagation.SUPPORTS)
         public void updatePostWithFiles(@NonNull String bbsId, @NonNull Long pstSn, @NonNull BoardSaveRequest request,
                         List<MultipartFile> files)
                         throws IOException {
-                // JSON 수정(updatePost)과 같은 커뮤니티·사용 여부 가드다(ADR-0040 결정 1).
-                BoardMaster master = accessGate.loadWritableMaster(bbsId, false);
-                Board board = findOwnedPost(bbsId, pstSn);
-                // Q&A 상태·버전·게시 기간 규칙을 첨부 판정과 파일 저장보다 먼저 본다(ADR-0040 결정 3·10).
-                assertQnaStatusAllowed(master, request.qnaSttsCd());
-                assertPeriodChange(master, board, request);
-                // 요청이 첨부 번호를 싣지 않으면 글의 기존 첨부 묶음에 더한다 — 새 묶음으로 옮기면 기존 첨부가 글에서 떨어진다.
-                Long atchFileSn = request.atchFileSn() != null ? request.atchFileSn() : board.getAtchFileSn();
-                boolean attachmentAlreadyValidated = false;
+                boolean hasFiles = files != null && !files.isEmpty();
+                if (!isStandaloneTransaction()) {
+                        // JSON 수정(updatePost)과 같은 커뮤니티·사용 여부 가드다(ADR-0040 결정 1).
+                        BoardMaster master = accessGate.loadWritableMaster(bbsId, false);
+                        Board board = findOwnedPost(bbsId, pstSn);
+                        // Q&A 상태·버전·게시 기간 규칙을 첨부 판정과 파일 저장보다 먼저 본다(ADR-0040 결정 3·10).
+                        assertQnaStatusAllowed(master, request.qnaSttsCd());
+                        assertPeriodChange(master, board, request);
+                        // 요청이 첨부 번호를 싣지 않으면 글의 기존 첨부 묶음에 더한다 — 새 묶음으로 옮기면 기존 첨부가 글에서 떨어진다.
+                        Long atchFileSn = request.atchFileSn() != null ? request.atchFileSn() : board.getAtchFileSn();
+                        boolean attachmentAlreadyValidated = false;
 
-                // 클라이언트가 기존 첨부 식별자를 골랐다면 물리 파일 변경보다 먼저 원 업로더인지 확인한다.
-                if (atchFileSn != null && !java.util.Objects.equals(board.getAtchFileSn(), atchFileSn)) {
-                        attachmentAssignmentPolicy.assertAssignable(atchFileSn);
-                        // 바꿔 붙일 묶음 자체도 게시판 첨부 설정을 지난다(ADR-0043). 새 파일은 아래에서 이미 붙은 파일과 합쳐 센다.
-                        assertGroupAttachable(master, atchFileSn);
-                        attachmentAlreadyValidated = true;
-                }
-
-                if (files != null && !files.isEmpty()) {
-                        assertNewFilesAllowed(master, fileService.getFileList(atchFileSn).size(), files);
-                        if (atchFileSn == null) {
-                                // 게시글 소유권을 먼저 확인한 뒤 이 호출에서 새로 만든 첨부는
-                                // 클라이언트가 선택한 외부 식별자가 아니므로 재할당 조회가 필요 없다.
-                                atchFileSn = fileService.uploadBoardFiles(files);
+                        // 클라이언트가 기존 첨부 식별자를 골랐다면 물리 파일 변경보다 먼저 원 업로더인지 확인한다.
+                        if (atchFileSn != null && !java.util.Objects.equals(board.getAtchFileSn(), atchFileSn)) {
+                                attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+                                // 바꿔 붙일 묶음 자체도 게시판 첨부 설정을 지난다(ADR-0043). 새 파일은 아래에서 이미 붙은 파일과 합쳐 센다.
+                                assertGroupAttachable(master, atchFileSn);
                                 attachmentAlreadyValidated = true;
-                        } else {
-                                fileService.updateBoardFiles(atchFileSn, files);
                         }
+
+                        if (hasFiles) {
+                                assertNewFilesAllowed(master, fileService.getFileList(atchFileSn).size(), files);
+                                if (atchFileSn == null) {
+                                        // 게시글 소유권을 먼저 확인한 뒤 이 호출에서 새로 만든 첨부는
+                                        // 클라이언트가 선택한 외부 식별자가 아니므로 재할당 조회가 필요 없다.
+                                        atchFileSn = fileService.uploadBoardFiles(files);
+                                        attachmentAlreadyValidated = true;
+                                } else {
+                                        fileService.updateBoardFiles(atchFileSn, files);
+                                }
+                        }
+
+                        BoardSaveRequest newRequest = withAtchFileSn(request, atchFileSn);
+
+                        updateOwnedPost(master, board, newRequest, attachmentAlreadyValidated);
+                        return;
                 }
 
-                BoardSaveRequest newRequest = withAtchFileSn(request, atchFileSn);
+                // 1단계(읽기 TX): 게시판·소유권·버전·첨부 할당 권한 및 허용 개수를 스토리지 저장 전에 검증한다.
+                Long targetFileGroupId = executeReadOnly(() -> {
+                        BoardMaster master = accessGate.loadWritableMaster(bbsId, false);
+                        Board board = findOwnedPost(bbsId, pstSn);
+                        assertQnaStatusAllowed(master, request.qnaSttsCd());
+                        assertPeriodChange(master, board, request);
+                        Long requestedOrExisting = request.atchFileSn() != null ? request.atchFileSn() : board.getAtchFileSn();
+                        if (requestedOrExisting != null && !java.util.Objects.equals(board.getAtchFileSn(), requestedOrExisting)) {
+                                attachmentAssignmentPolicy.assertAssignable(requestedOrExisting);
+                                assertGroupAttachable(master, requestedOrExisting);
+                        }
+                        if (hasFiles) {
+                                assertNewFilesAllowed(master, fileService.getFileList(requestedOrExisting).size(), files);
+                        }
+                        return requestedOrExisting;
+                });
 
-                updateOwnedPost(master, board, newRequest, attachmentAlreadyValidated);
+                // 2단계(TX 밖): 물리 파일만 스토리지에 저장한다.
+                FileService.PreparedBoardUpload prepared = hasFiles
+                                ? fileService.prepareBoardFiles(targetFileGroupId, files)
+                                : null;
+
+                // 3단계(짧은 쓰기 TX): 최신 버전/소유권 재검증(TOCTOU 방어) 후 파일 메타데이터와 게시글 수정을 원자 커밋한다.
+                boolean[] txCallbackStarted = new boolean[1];
+                try {
+                        executeWriteWithoutResult(() -> {
+                                txCallbackStarted[0] = true;
+                                if (prepared != null) {
+                                        nuri.foundation.core.util.TransactionUtils.runAfterRollback(
+                                                        () -> fileService.compensatePreparedBoardUpload(
+                                                                        prepared, new IllegalStateException("updatePostWithFiles rolled back")));
+                                }
+                                BoardMaster master = accessGate.loadWritableMaster(bbsId, false);
+                                Board board = findOwnedPost(bbsId, pstSn);
+                                assertQnaStatusAllowed(master, request.qnaSttsCd());
+                                assertPeriodChange(master, board, request);
+                                Long currentGroupId = request.atchFileSn() != null ? request.atchFileSn() : board.getAtchFileSn();
+                                boolean attachmentAlreadyValidated = false;
+                                if (currentGroupId != null && !java.util.Objects.equals(board.getAtchFileSn(), currentGroupId)) {
+                                        attachmentAssignmentPolicy.assertAssignable(currentGroupId);
+                                        assertGroupAttachable(master, currentGroupId);
+                                        attachmentAlreadyValidated = true;
+                                }
+                                if (prepared != null) {
+                                        if (!java.util.Objects.equals(currentGroupId, targetFileGroupId)) {
+                                                throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
+                                        }
+                                        assertNewFilesAllowed(master, fileService.getFileList(currentGroupId).size(), files);
+                                        currentGroupId = fileService.commitPreparedBoardUpload(prepared);
+                                        if (targetFileGroupId == null) {
+                                                attachmentAlreadyValidated = true;
+                                        }
+                                }
+                                BoardSaveRequest newRequest = withAtchFileSn(request, currentGroupId);
+                                updateOwnedPost(master, board, newRequest, attachmentAlreadyValidated);
+                        });
+                } catch (RuntimeException failure) {
+                        if (!txCallbackStarted[0] && prepared != null) {
+                                fileService.compensatePreparedBoardUpload(prepared, failure);
+                        }
+                        throw failure;
+                }
         }
 
         @Transactional

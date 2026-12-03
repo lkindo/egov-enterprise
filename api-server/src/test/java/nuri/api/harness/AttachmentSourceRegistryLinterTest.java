@@ -66,14 +66,16 @@ class AttachmentSourceRegistryLinterTest {
                     + "(?:(?:public|protected|private)\\s+)?(?:(?:static|final|synchronized)\\s+)*"
                     + "[\\w.$][\\w.$<>?,\\[\\] ]*\\s+([a-zA-Z0-9_]+)\\s*\\(");
     private static final Pattern ATTACHMENT_USAGE = Pattern.compile(
-            "\\.(?:getAtchFileSn|setAtchFileSn|atchFileSn|getFileUrl|fileUrl|uploadFiles|updateFiles|uploadBoardFiles|updateBoardFiles|assertAssignable|releaseIfUnreferenced|discardUnreferencedAttachment)\\s*\\(");
+            "\\.(?:getAtchFileSn|setAtchFileSn|atchFileSn|getFileUrl|fileUrl|uploadFiles|updateFiles|uploadBoardFiles|updateBoardFiles|prepareBoardFiles|commitPreparedBoardUpload|assertAssignable|releaseIfUnreferenced|discardUnreferencedAttachment)\\s*\\(");
     private static final Pattern LOCAL_ATTACHMENT_STORAGE_USAGE = Pattern.compile(
             "(?<![\\w$.])(?:createFileGroup|appendToFileGroup|storeFileDetails)\\s*\\(");
     private static final Set<String> UPLOAD_ENTRY_POINTS =
             Set.of("uploadFiles", "updateFiles", "uploadBoardFiles", "updateBoardFiles");
     private static final Set<String> CMS_RELEASE_ENTRY_POINTS = Set.of(
             "business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#releaseUnused",
-            "business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#syncDraftAttachments");
+            "business-app/src/main/java/nuri/business/service/cms/CmsContentFileService.java#syncDraftAttachments",
+            "business-core/src/main/java/nuri/business/service/file/FileService.java#prepareBoardFiles",
+            "business-core/src/main/java/nuri/business/service/file/FileService.java#commitPreparedBoardUpload");
     private static final Pattern ATTACHMENT_IDENTIFIER = Pattern.compile("\\batchFileSn\\b");
     private static final Pattern ASSIGNMENT_MUTATION = Pattern.compile(
             "\\.(?:save|saveAll|saveAndFlush|persist|merge|update|updateAll|setAtchFileSn)\\s*\\(");
@@ -137,6 +139,10 @@ class AttachmentSourceRegistryLinterTest {
                     uploadDelegate("return createFileGroup(files, UploadProfile.GENERAL)")),
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#uploadBoardFiles",
                     uploadDelegate("return createFileGroup(files, UploadProfile.BOARD)")),
+            entry("business-core/src/main/java/nuri/business/service/file/FileService.java#prepareBoardFiles",
+                    guarded("validateUploadBatch(", "storageService.storeForCompensation(")),
+            entry("business-core/src/main/java/nuri/business/service/file/FileService.java#commitPreparedBoardUpload",
+                    guarded("accessPolicy.assertAppendable(managedMaster)", "persistUploadedEntries(")),
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#createFileGroup",
                     generatedUpload()),
             entry("business-core/src/main/java/nuri/business/service/file/FileService.java#updateFiles",
@@ -793,6 +799,13 @@ class AttachmentSourceRegistryLinterTest {
         assertTrue(boardOwnershipOrderViolations(path, generalUpdateBeforeOwner).stream()
                 .anyMatch(value -> value.contains("fileService.updateFiles(") && value.contains("소유권보다 앞")));
 
+        String prepareBeforeOwner = good.replace(
+                "Board board = findOwnedPost(bbsId, pstSn);\n        attachmentAssignmentPolicy",
+                "fileService.prepareBoardFiles(atchFileSn, files);\n"
+                        + "        Board board = findOwnedPost(bbsId, pstSn);\n        attachmentAssignmentPolicy");
+        assertTrue(boardOwnershipOrderViolations(path, prepareBeforeOwner).stream()
+                .anyMatch(value -> value.contains("fileService.prepareBoardFiles(") && value.contains("소유권보다 앞")));
+
         String assignmentBeforeOwner = good.replace(
                 "Board board = findOwnedPost(bbsId, pstSn);\n        attachmentAssignmentPolicy",
                 "attachmentAssignmentPolicy.assertAssignable(atchFileSn);\n"
@@ -928,10 +941,12 @@ class AttachmentSourceRegistryLinterTest {
                 List.of("attachmentAssignmentPolicy.assertAssignable(atchFileSn)",
                         "fileService.uploadBoardFiles(", "fileService.updateBoardFiles(", "updateOwnedPost("),
                 true, violations);
-        // 새 프로필 외에 기존 일반 진입점을 끼워 넣어도 소유권 선행 검사를 피할 수 없다.
+        // 새 프로필 외에 기존 일반 진입점 및 TX 밖 3단계 업로드 진입점을 끼워 넣어도 소유권 선행 검사를 피할 수 없다.
         requireTokenBeforeMutations(methods, path, "updatePostWithFiles",
                 "findOwnedPost(bbsId, pstSn)", OWNERSHIP,
-                List.of("fileService.uploadFiles(", "fileService.updateFiles("), false, violations);
+                List.of("fileService.uploadFiles(", "fileService.updateFiles(",
+                        "fileService.prepareBoardFiles(", "fileService.commitPreparedBoardUpload("),
+                false, violations);
         // [2026-10-23 ADR-0040 결정 1] 게시판 쓰기 진입 판정(지정 게시판·사용 여부·커뮤니티)은 파일 저장보다 먼저다 — 닫힌
         //   게시판에서 거부될 요청이 디스크에 파일을 남기지 않는다(DIP I2 의 순서를 사용 여부까지 넓힌다).
         for (String[] gate : new String[][] {
@@ -939,7 +954,8 @@ class AttachmentSourceRegistryLinterTest {
                 {"updatePostWithFiles", "loadWritableMaster(bbsId, false)"}}) {
             requireTokenBeforeMutations(methods, path, gate[0], gate[1], BOARD_GATE,
                     List.of("fileService.uploadBoardFiles(", "fileService.updateBoardFiles(",
-                            "fileService.uploadFiles(", "fileService.updateFiles("),
+                            "fileService.uploadFiles(", "fileService.updateFiles(",
+                            "fileService.prepareBoardFiles(", "fileService.commitPreparedBoardUpload("),
                     false, violations);
         }
         return violations;

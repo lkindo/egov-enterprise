@@ -16,6 +16,7 @@ import nuri.business.domain.file.FileMasterRepository;
 import nuri.business.service.file.dto.FileDto;
 import nuri.business.service.file.dto.FileReadSnapshot;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -121,6 +122,130 @@ public class FileService extends BaseAbstractService {
     @Transactional(propagation = Propagation.SUPPORTS)
     public Long uploadBoardFiles(List<MultipartFile> files) throws IOException {
         return createFileGroup(files, UploadProfile.BOARD);
+    }
+
+    /** DB 트랜잭션 밖에서 물리 저장을 마친 게시글 첨부 스테이징 토큰. */
+    public static final class PreparedBoardUpload {
+        private final Long masterId;
+        private final boolean createdMaster;
+        private final String targetPath;
+        private final List<FileStorageService.StoredObject> storedObjects;
+        private final List<UploadedEntry> uploadedEntries;
+        private final long totalBytes;
+
+        private PreparedBoardUpload(
+                Long masterId,
+                boolean createdMaster,
+                String targetPath,
+                List<FileStorageService.StoredObject> storedObjects,
+                List<UploadedEntry> uploadedEntries,
+                long totalBytes) {
+            this.masterId = masterId;
+            this.createdMaster = createdMaster;
+            this.targetPath = targetPath;
+            this.storedObjects = List.copyOf(storedObjects);
+            this.uploadedEntries = List.copyOf(uploadedEntries);
+            this.totalBytes = totalBytes;
+        }
+
+        public Long masterId() {
+            return masterId;
+        }
+
+        public boolean hasUploadedEntries() {
+            return !uploadedEntries.isEmpty();
+        }
+    }
+
+    /**
+     * 게시글 첨부 1~2단계: 형식/한도/권한을 검증하고 물리 파일만 DB 트랜잭션 밖에서 저장한다.
+     * 후속 게시글 쓰기 트랜잭션에서 {@link #commitPreparedBoardUpload} 로 메타데이터를 확정하고,
+     * 실패하면 {@link #compensatePreparedBoardUpload} 로 스테이징 파일을 정리한다.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public PreparedBoardUpload prepareBoardFiles(@Nullable Long existingFileGroupId, List<MultipartFile> files)
+            throws IOException {
+        boolean creatingGroup = (existingFileGroupId == null);
+        if (!creatingGroup) {
+            executeReadOnly(() -> {
+                FileMaster master = fileMasterRepository.findById(existingFileGroupId)
+                        .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+                accessPolicy.assertAppendable(master);
+                return null;
+            });
+        }
+
+        validateUploadBatch(files, creatingGroup, UploadProfile.BOARD);
+        if (!hasNonEmptyFile(files)) {
+            return new PreparedBoardUpload(
+                    existingFileGroupId, false, "general/" + existingFileGroupId, List.of(), List.of(), 0L);
+        }
+
+        long totalBytes = incomingBytes(files);
+        attachmentQuota.precheck(totalBytes);
+
+        Long targetId;
+        if (creatingGroup) {
+            FileMaster master = executeWrite(() -> fileMasterRepository.save(FileMaster.create()));
+            targetId = required(master.getAtchFileSn(), "자동 생성된 atchFileSn 은 null 일 수 없습니다");
+        } else {
+            targetId = existingFileGroupId;
+        }
+
+        String targetPath = "general/" + targetId;
+        List<FileStorageService.StoredObject> storedObjects = new ArrayList<>();
+        List<UploadedEntry> uploaded = new ArrayList<>();
+        try {
+            for (MultipartFile file : files) {
+                if (file.isEmpty()) {
+                    continue;
+                }
+                FileStorageService.StoredObject stored = storageService.storeForCompensation(file, targetPath);
+                storedObjects.add(stored);
+                uploaded.add(new UploadedEntry(
+                        stored.filename(),
+                        file.getOriginalFilename(),
+                        StringUtils.getFilenameExtension(file.getOriginalFilename()),
+                        file.getSize()));
+            }
+        } catch (RuntimeException failure) {
+            compensateStoredFiles(targetPath, storedObjects, failure);
+            if (creatingGroup) {
+                deleteMasterIfEmptyBestEffort(targetId, failure);
+            }
+            throw failure;
+        }
+        return new PreparedBoardUpload(targetId, creatingGroup, targetPath, storedObjects, uploaded, totalBytes);
+    }
+
+    /** 게시글 쓰기 트랜잭션(Phase 3) 안에서 부모 잠금·재인가·할당량 예약 및 상세 메타데이터를 확정한다. */
+    @Transactional
+    public Long commitPreparedBoardUpload(PreparedBoardUpload prepared) {
+        required(prepared, "prepared 는 null 일 수 없습니다");
+        if (!prepared.hasUploadedEntries()) {
+            return prepared.masterId();
+        }
+        FileMaster managedMaster = fileMasterRepository.findByIdForUpdate(prepared.masterId())
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        if (!prepared.createdMaster) {
+            accessPolicy.assertAppendable(managedMaster);
+        }
+        attachmentQuota.reserve(prepared.totalBytes);
+        int nextSequence = prepared.createdMaster ? 1 : maxFileSequence(managedMaster) + 1;
+        persistUploadedEntries(managedMaster, prepared.targetPath, prepared.uploadedEntries, nextSequence);
+        return prepared.masterId();
+    }
+
+    /** 게시글 쓰기 트랜잭션 실패·롤백 시 TX 밖에서 저장한 스테이징 파일(및 빈 신규 마스터)을 보상 정리한다. */
+    @Transactional(propagation = Propagation.SUPPORTS)
+    public void compensatePreparedBoardUpload(@Nullable PreparedBoardUpload prepared, RuntimeException failure) {
+        if (prepared == null) {
+            return;
+        }
+        compensateStoredFiles(prepared.targetPath, prepared.storedObjects, failure);
+        if (prepared.createdMaster) {
+            deleteMasterIfEmptyBestEffort(prepared.masterId(), failure);
+        }
     }
 
     private Long createFileGroup(List<MultipartFile> files, UploadProfile profile) throws IOException {
@@ -631,7 +756,9 @@ public class FileService extends BaseAbstractService {
 
     private void deleteMasterIfEmptyBestEffort(Long masterId, RuntimeException failure) {
         try {
-            executeWriteWithoutResult(() -> fileMasterRepository.findByIdForUpdate(masterId).ifPresent(locked -> {
+            // runAfterRollback(afterCompletion) 시점에는 종료 중인 바깥 TX 표지가 아직 남아 있어
+            // 일반 executeWrite 는 새 TX 를 열지 못한다. 항상 REQUIRES_NEW 로 빈 마스터를 삭제·커밋한다.
+            executeRequiresNewWithoutResult(() -> fileMasterRepository.findByIdForUpdate(masterId).ifPresent(locked -> {
                 if (fileDetailRepository.findByFileMaster(locked).isEmpty()) {
                     fileMasterRepository.delete(locked);
                 }
@@ -640,6 +767,16 @@ public class FileService extends BaseAbstractService {
             failure.addSuppressed(cleanupFailure);
             log.error("Failed to remove empty file master after upload failure", cleanupFailure);
         }
+    }
+
+    private void executeRequiresNewWithoutResult(Runnable action) {
+        if (transactionManager == null) {
+            action.run();
+            return;
+        }
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.executeWithoutResult(status -> action.run());
     }
 
     private <T> T executeReadOnly(Supplier<T> action) {

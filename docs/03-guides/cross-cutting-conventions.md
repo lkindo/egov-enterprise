@@ -15,7 +15,7 @@
 | 3 | 트랜잭션 경계 | `AsyncTransactionalListenerArchTest` + `ServiceReadOnlyTransactionalLinterTest` | 본 §3 | 동결 예외의 적정성은 별도 검토 |
 | 4 | 동시성(check-then-act) | `GlobalExceptionHandler`(409 backstop) + `UniqueConstraintMirrorLinterTest` | 본 §4 | 패턴 자체는 시맨틱 → 문서 |
 | 5 | PK 채번 | `PkGenerationStandardLinterTest`(신규·동결 엔티티) | 본 §5 | 자연키·복합키·외부키 예외는 테스트 baseline 소유 |
-| 6 | 캐싱(Caching) | `CachingInvalidationMatrixLinterTest`(채움↔무효화 양방향) | 본 §6(캐시명 SSOT 지향) | 캐시명 상수화(리터럴 산발) |
+| 6 | 캐싱(Caching) | `CachingInvalidationMatrixLinterTest`(프로덕션 0건 가드) | 본 §6 | Spring Cache 미사용(재도입 시 공유 캐시 설계 선행) |
 | 7 | 노드 수(배포 형태) | 없음 — 지원 범위는 API 노드 하나 | 본 §7 | 노드 메모리의 요청·발송 한도, 단순 브로커 실시간 푸시 |
 
 ---
@@ -81,10 +81,10 @@
 
 | 항목 | 내용 |
 |---|---|
-| **관례(지향 — 현재 운영 캐시 0건)** | ① 캐노니컬 CacheManager는 `foundation/.../config/CacheConfig.java`(Caffeine, `@Profile("!test")`, expireAfterWrite 10분·maxSize 500) 단일. ② 다중 노드 환경에서 로컬 `@CacheEvict` 가 쓴 인스턴스만 비우는 문제를 막기 위해 공통코드(`CommonCodeService`)·정책(`PolicyService`)에 이어 메뉴(`MenuService`: `allMenus`·`menuParentMap`·`allMenuDtos`) 로컬 Caffeine 캐시도 제거해 현재 생산 `@Cacheable`/`@CacheEvict` 는 0건이다. ③ 향후 공유 캐시·버전 키와 함께 `@Cacheable`/`@CacheEvict` 를 다시 도입할 때는 중앙 상수(SSOT) 참조, `allEntries=true` 기본 무효화, 소유 서비스 상수 인용을 따른다. |
-| **근거** | `foundation/.../config/CacheConfig.java` 및 `CommonCodeService`·`PolicyService`·`MenuService` 직접 DB 조회 전환. |
-| **집행 게이트** | `CachingInvalidationMatrixLinterTest`(pre-push `harnessTest`)가 4개 생산 모듈의 소스·클래스패스 전수 스캔(하한 및 투영 `retained` 목록 대조), 프록시 불가 선언(비-public·static·final·무명) 차단, `NO_EVICT`/`DEAD_EVICT` 양방향 대조 및 합성 불균형 red 증거를 함께 검사한다. TTL만으로 충분한 캐시는 테스트 소스의 `TTL_ONLY_CACHES`에 사유를 명시한다. |
-| **잔여 갭(상수화)** | ① `MenuService` 캐시 제거로 현재 운영 `@Cacheable`/`@CacheEvict` 선언이 0건이라 리터럴 산발은 해소됐으나, 향후 다중 인스턴스 공유 캐시 도입 시 아래 상수 SSOT 규칙을 적용해야 한다. ② **교차서비스 evict 결합**: 프로그램 목록 퇴역 및 `MenuService` 캐시 제거로 현재 없다. ③ `CaffeineCacheManager` 동적 생성 → 오타 시 조용히 새 캐시 생성. <br>새 캐시를 다시 도입할 때는 캐시 의미·무효화 전파 전략과 소유자를 먼저 확정하고 단계적으로 적용한다. |
+| **관례(현재 Spring Cache 미사용)** | ① 다중 노드 환경에서 로컬 `@CacheEvict` 가 쓴 인스턴스만 비우는 문제를 막기 위해 공통코드(`CommonCodeService`)·정책(`PolicyService`)·메뉴(`MenuService`)에 이어 미사용 로컬 `CacheConfig` / `TestCacheConfig` 까지 제거해 현재 프로덕션 `@EnableCaching`/`@Cacheable`/`@CacheEvict` 는 0건이다. ② 향후 공유 캐시·버전 키와 함께 Spring Cache 를 다시 도입할 때는 캐시 의미·무효화 전파 전략과 소유자, 중앙 상수(SSOT) 규칙을 먼저 확정한 뒤 게이트를 함께 확장한다. |
+| **근거** | `CommonCodeService`·`PolicyService`·`MenuService` 직접 DB 조회 전환 및 `CacheConfig` 제거. |
+| **집행 게이트** | `CachingInvalidationMatrixLinterTest`(pre-push `harnessTest`)가 프로덕션 4개 모듈의 전 클래스를 반사(하한 50클래스 검증 포함)해 `@EnableCaching`·`@Cacheable`·`@CachePut`·`@CacheEvict`·`@Caching`·`@CacheConfig`(메타 애노테이션 포함) 유입을 fail-closed 로 차단하고, 합성 위반 fixture red 증거를 함께 검증한다. |
+| **잔여 갭** | Spring `@Cacheable` 기반 로컬 캐시는 0건으로 정리됐다(`RateLimitFilter` 버킷만 Caffeine 직접 사용). 다중 노드 공유 캐시 도입 시에만 별도 설계가 필요하다. |
 
 ### 6.1 캐시명 SSOT / 무효화 매트릭스 (재도입 시 권장 규칙)
 
