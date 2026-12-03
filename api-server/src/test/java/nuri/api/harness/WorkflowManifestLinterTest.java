@@ -731,11 +731,12 @@ class WorkflowManifestLinterTest {
         if (!"false".equals(Objects.toString(asMap(root.get("env")).get("DOCKER_BUILD_RECORD_UPLOAD"), ""))) {
             violations.add("dry-run build record upload 금지 누락");
         }
-        for (String name : List.of("Require tagged commit on main with complete CI evidence",
-                "Require no unresolved red main run since the previous release")) {
-            if (!publishOrDeployCondition.equals(findStep(verifySteps, name).get("if"))) {
-                violations.add("main/필수 체크·main 이력 검증의 발행 조건 불일치: " + name);
-            }
+        if (!publishOrDeployCondition.equals(findStep(verifySteps, "Require tagged commit on main with complete CI evidence").get("if"))) {
+            violations.add("main 포함·필수 체크 검증의 발행 조건 불일치");
+        }
+        // 이력 검사는 태그 릴리스 전용이다 — 지속 배포에 걸면 빨간 main 실행 하나가 배포를 영구히 멈춘다(release.yml 주석).
+        if (!publishCondition.equals(findStep(verifySteps, "Require no unresolved red main run since the previous release").get("if"))) {
+            violations.add("main 이력 검증의 태그 릴리스 전용 조건 불일치");
         }
         int preflight = indexOfStep(verifySteps, "Validate release API build configuration");
         if (preflight < 0 || preflight >= indexOfStep(verifySteps, "Compilation integrity gate (AGENTS.md Verification)")) {
@@ -861,7 +862,7 @@ class WorkflowManifestLinterTest {
                 source.replace("&& github.event.workflow_run.head_sha == github.sha)", "&& true)"),
                 source.replace("vars.CD_DEPLOY_ENABLED == 'true'", "true"),
                 source.replaceFirst("(name: Require no unresolved red main run since the previous release\\R\\s+if: ).*",
-                        "$1github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"),
+                        "$1(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_run'"),
                 source.replace("environment: production", "environment: staging"));
         for (String fixture : fixtures) {
             assertThat(fixture).isNotEqualTo(source);

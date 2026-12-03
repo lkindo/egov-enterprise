@@ -2215,7 +2215,7 @@ test('release verify checks every main commit since the previous release before 
   assert.ok(verify, 'release verify job must exist');
   const step = verify.match(/- name: Require no unresolved red main run since the previous release\r?\n[\s\S]*?run: node scripts\/release-main-history\.mjs --tag-sha "\$GITHUB_SHA"/)?.[0];
   assert.ok(step, 'verify must run the release history check against the tagged SHA');
-  // 실행 조건(태그 릴리스·지속 배포)은 WorkflowManifestLinterTest 가 정확히 대조한다.
+  assert.match(step, /if: github\.event_name == 'push' && startsWith\(github\.ref, 'refs\/tags\/v'\)/);
   assert.match(step, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.ok(verify.indexOf('actions/setup-node@') < verify.indexOf('scripts/release-main-history.mjs'), 'node must be ready before the check');
   assert.match(release, /^ {2}build-and-push:\r?\n {4}needs: verify$/m, 'publishing waits for verify');

@@ -5,13 +5,15 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
 
 ## 1. 흐름
 
-1. PR 이 병합되면 main 에서 CI(`Java CI with Gradle`)가 돈다. main 에서 CI 를 수동 실행(전수)해도 같다.
+1. PR 이 병합되면 main 에서 CI(`Java CI with Gradle`)가 돈다. 기반 설비 문제(Maven 429 등)로 실패하면 그 실행의
+   실패한 잡만 다시 돌린다 — 성공하면 배포 계기가 된다. main 에서 CI 를 수동 실행하면 UI 품질 증거 append-only 검사가
+   `workflow_dispatch` 를 거부해 실패하므로 배포 계기가 되지 못한다.
 2. 그 CI 가 성공하고 그 커밋이 여전히 main 끝이면 `release.yml` 이 `workflow_run` 으로 돈다. 그새 다른 병합이
    들어왔으면 건너뛰고, 그 커밋의 CI 완료가 다시 부른다.
-3. `verify` — 그 커밋의 필수 체크 6개 성공과, 직전 릴리스 이후 main 커밋 가운데 빨간 채 남은 CI 가 없는지
-   ([release-main-history.mjs](../../scripts/release-main-history.mjs))를 확인하고 컴파일·하네스·타입 검사를 다시 돈다.
-   main 의 push CI 는 직전 커밋과의 차이만 보므로, 앞 커밋의 실패가 남아 있으면 main 에서 CI 를 수동 실행(전수)해 초록을
-   만들어야 배포된다 — 그 수동 실행의 성공이 곧 배포 계기가 된다.
+3. `verify` — 그 커밋의 main 포함과 필수 체크 6개 성공을 확인하고 컴파일·하네스·타입 검사를 다시 돈다. 태그 릴리스가
+   보는 직전 릴리스 이후 main 이력 검사([release-main-history.mjs](../../scripts/release-main-history.mjs))는 돌지 않는다 —
+   앞 커밋의 빨간 실행 하나가 이후 배포를 모두 멈추는데, 그것을 덮을 수동 전수 실행이 위 이유로 초록이 될 수 없다. 그래서
+   push CI 가 직전 커밋과의 차이만 본 커밋도 배포된다. 앞 커밋의 실패가 그대로 남은 결함인지는 병합하는 사람이 본다.
 4. `build-and-push` — 두 이미지를 빌드해 revision 라벨을 대조하고, 취약점 검사(Trivy)·SBOM 을 만든 뒤 GHCR 에
    `sha-<커밋>` 태그로 올리고 digest 매니페스트를 낸다. GitHub 릴리스는 만들지 않는다.
 5. `deploy` — `production` 환경의 SSH 키로 서버에 접속해 GHCR 읽기 토큰 한 줄과 매니페스트만 표준 입력으로 보낸다.
