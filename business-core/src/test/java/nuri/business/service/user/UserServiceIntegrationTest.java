@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.CacheManager;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
@@ -28,16 +27,10 @@ class UserServiceIntegrationTest {
     @Autowired private UserRepository userRepository;
     @Autowired private UserAuthorityRepository userAuthorityRepository;
     @Autowired private jakarta.persistence.EntityManager entityManager;
-    @Autowired private CacheManager cacheManager;
     @Autowired private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     void setUp() {
-        // 캐시 초기화
-        if (cacheManager.getCache("users") != null) {
-            cacheManager.getCache("users").clear();
-        }
-        
         userAuthorityRepository.deleteAll();
         userRepository.deleteAll();
         entityManager.flush();

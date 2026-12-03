@@ -2,7 +2,6 @@ package nuri.api.schema;
 
 import nuri.business.domain.system.policy.SystemPolicyRepository;
 import nuri.business.service.system.policy.PolicyService;
-import nuri.foundation.core.config.CacheConfig;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.security.service.CustomUserDetails;
@@ -66,7 +65,6 @@ class BusinessPolicyIntegrityIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
     @Autowired private PlatformTransactionManager transactionManager;
-    @Autowired private org.springframework.cache.CacheManager cacheManager;
     @Autowired private SystemPolicyRepository policyRepository;
     @Autowired private Environment environment;
 
@@ -85,10 +83,6 @@ class BusinessPolicyIntegrityIntegrationTest {
                 "DELETE FROM tb_sys_adt_log WHERE job_nm IN ('POLICY_CREATE', 'POLICY_UPDATE') AND adt_cn LIKE ?",
                 "%\"" + key + "\"%");
         jdbc.update("DELETE FROM tb_plcy_manage WHERE plcy_type_cd=?", key);
-        var detailCache = cacheManager.getCache(DETAIL_CACHE);
-        if (detailCache != null) detailCache.evict(key);
-        var listCache = cacheManager.getCache(LIST_CACHE);
-        if (listCache != null) listCache.clear();
     }
 
     @Test
@@ -243,9 +237,12 @@ class BusinessPolicyIntegrityIntegrationTest {
                 .map(advisor -> advisor.getAdvice().getClass().getSimpleName()).collect(Collectors.joining(" -> ")));
         VendorTestSql.assertDisposable(environment, jdbc);
         assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
-        // Instantiate the actual production factory without replacing the application's shared test CacheManager.
-        var caches = new CacheConfig().cacheManager();
-        assertThat(caches).isInstanceOf(CaffeineCacheManager.class);
+        // Instantiate a local CaffeineCacheManager exercising the historical cache race behavior.
+        var caches = new CaffeineCacheManager();
+        caches.setCaffeine(com.github.benmanes.caffeine.cache.Caffeine.newBuilder()
+                .expireAfterWrite(10, TimeUnit.MINUTES)
+                .initialCapacity(100)
+                .maximumSize(500));
         Cache cache = caches.getCache(readKind == ReadKind.DETAIL
                 ? DETAIL_CACHE : LIST_CACHE);
         assertThat(cache).isInstanceOf(CaffeineCache.class);

@@ -10,7 +10,7 @@
 | **API 전역·거부 버킷** (`RateLimitFilter`) | Caffeine 인메모리 Token Bucket | 노드별 독립 메모리 | 한도가 `노드 수 × 설정치`로 배수 증가 | edge/LB 제한과 병행하거나 Redis/PG 공유 버킷 적용 |
 | **메일·SMS 사용자 한도** (`MailUserRateLimiter` · `SmsUserRateLimiter`) | [`InMemoryUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/InMemoryUserRateLimitStore.java) | **`UserRateLimitStore` SPI** 기본 인메모리 | 노드 수만큼 시간당 상한(30건) 배수 증가 | `@Primary UserRateLimitStore` 빈을 DB/Redis 공유 구현으로 추가해 즉시 전환 가능 |
 | **실시간 대시보드** (`RealTimeDashboardService`) | `todayPosts`: DB `COUNT` (30초 캐시)<br>`activeUsers` / `visitsPerMinute`: `AtomicInteger` + Simple Broker | 혼재 (게시글 DB vs 접속/브로커 메모리) | 노드별 접속 세션만 카운트, STOMP 브로드캐스트 미공유 | STOMP External Broker(RabbitMQ/Redis) 또는 공유 집계 소스로 확장 |
-| **로컬 캐시** (`CacheConfig`) | Caffeine 인메모리 (TTL 10분, 최대 500) | 노드별 독립 캐시 | 노드 간 최대 10분 일시 불일치 | 캐시 무효화 전파 또는 공유 캐시(`RedisCacheManager`) 선택 |
+| **로컬 캐시** (미사용) | Spring `@Cacheable` 0건 (`CacheConfig` 제거됨) | 로컬 캐시 상태 없음 (`RateLimitFilter` 제외) | 캐시 노드 불일치 없음 | 공유 캐시 필요 시 `RedisCacheManager` 및 무효화 전파 설계 선행 |
 | **배치·지속 작업 잠금** (`SchedulerLock`, `DurableJob`) | PostgreSQL DB 행 잠금/락 테이블 | **DB 공유 상태** | 다중 노드 안전(단일 실행 보장) | 추가 변경 불필요 |
 | **이관 작업공간·CLI** (`migration-tool`) | 로컬 AES H2 scratch + 단일 실행 락 | 오프라인 단일 실행 도구 | API 수평 확장 대상 아님 | 정비창 오프라인 실행 유지 |
 

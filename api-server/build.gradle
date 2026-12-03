@@ -40,6 +40,7 @@ dependencies {
 
 
     // 이 모듈의 테스트가 직접 쓰는 기술별 test starter(@WebMvcTest·보안 slice·전체 컨텍스트).
+    testImplementation 'org.springframework.boot:spring-boot-starter-cache'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-opentelemetry-test'

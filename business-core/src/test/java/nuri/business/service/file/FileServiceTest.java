@@ -978,4 +978,70 @@ class FileServiceTest {
                         new byte[] { 0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x00 }),
                 Arguments.of("notes.txt", "text/plain", "plain text".getBytes(StandardCharsets.UTF_8)));
     }
+
+    @Test
+    @DisplayName("게시글 3단계 업로드: prepareBoardFiles 는 DB 트랜잭션 밖에서 물리 저장하고 commit/compensate 가 정확히 동작한다")
+    void stagedBoardUploadSeparatesDiskIoFromTransactionsAndCompensates() throws IOException {
+        List<Boolean> txActiveDuringDiskIo = new java.util.ArrayList<>();
+        org.springframework.transaction.support.AbstractPlatformTransactionManager txManager =
+                new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+                    @Override protected Object doGetTransaction() { return new Object(); }
+                    @Override protected void doBegin(Object t, org.springframework.transaction.TransactionDefinition d) {}
+                    @Override protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus s) {}
+                    @Override protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus s) {}
+                };
+        FileService standaloneService = new FileService(
+                fileMasterRepository, fileDetailRepository, storageService, accessPolicy,
+                durableWork, objectMapper, txManager);
+        AttachmentQuota quota = mock(AttachmentQuota.class);
+        standaloneService.setAttachmentQuota(quota);
+
+        MockMultipartFile file = validPng("board.png");
+        given(fileMasterRepository.save(any(FileMaster.class))).willReturn(new FileMaster(501L));
+        given(storageService.storeForCompensation(file, "general/501")).willAnswer(inv -> {
+            txActiveDuringDiskIo.add(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+            return new FileStorageService.StoredObject("stored-501.png", "id-501");
+        });
+
+        FileService.PreparedBoardUpload prepared = standaloneService.prepareBoardFiles(null, List.of(file));
+
+        assertThat(txActiveDuringDiskIo).containsExactly(false);
+        assertThat(prepared.masterId()).isEqualTo(501L);
+        assertThat(prepared.hasUploadedEntries()).isTrue();
+        verify(quota).precheck(file.getSize());
+        verify(fileDetailRepository, never()).save(any());
+
+        FileMaster lockedMaster = new FileMaster(501L);
+        given(fileMasterRepository.findByIdForUpdate(501L)).willReturn(Optional.of(lockedMaster));
+        Long committedId = standaloneService.commitPreparedBoardUpload(prepared);
+        assertThat(committedId).isEqualTo(501L);
+        verify(quota).reserve(file.getSize());
+        verify(fileDetailRepository).save(any(FileDetail.class));
+
+        given(fileDetailRepository.findByFileMaster(lockedMaster)).willReturn(List.of());
+        List<Integer> propagations = new java.util.ArrayList<>();
+        org.springframework.transaction.support.AbstractPlatformTransactionManager recordingTxManager =
+                new org.springframework.transaction.support.AbstractPlatformTransactionManager() {
+                    @Override protected Object doGetTransaction() { return new Object(); }
+                    @Override protected void doBegin(Object t, org.springframework.transaction.TransactionDefinition d) {
+                        propagations.add(d.getPropagationBehavior());
+                    }
+                    @Override protected void doCommit(org.springframework.transaction.support.DefaultTransactionStatus s) {}
+                    @Override protected void doRollback(org.springframework.transaction.support.DefaultTransactionStatus s) {}
+                };
+        FileService afterCompletionService = new FileService(
+                fileMasterRepository, fileDetailRepository, storageService, accessPolicy,
+                durableWork, objectMapper, recordingTxManager);
+        boolean previousActive = org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
+        org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            afterCompletionService.compensatePreparedBoardUpload(prepared, new IllegalStateException("rollback"));
+        } finally {
+            org.springframework.transaction.support.TransactionSynchronizationManager.setActualTransactionActive(previousActive);
+        }
+        assertThat(propagations).containsExactly(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        verify(storageService).deleteUploaded("stored-501.png", "general/501", "id-501");
+        verify(fileMasterRepository).delete(lockedMaster);
+    }
 }

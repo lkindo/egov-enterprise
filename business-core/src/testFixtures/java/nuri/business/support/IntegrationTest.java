@@ -4,7 +4,6 @@ import nuri.business.TestApplication;
 import nuri.business.security.config.TestSecurityConfig;
 import nuri.business.core.config.TestMessagingConfig;
 import nuri.business.core.config.QuerydslConfig;
-import nuri.business.core.config.TestCacheConfig;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -32,7 +31,7 @@ import java.lang.annotation.Target;
     "spring.main.allow-bean-definition-overriding=true"
 })
 @AutoConfigureMockMvc
-@Import({ TestSecurityConfig.class, TestMessagingConfig.class, QuerydslConfig.class, TestCacheConfig.class })
+@Import({ TestSecurityConfig.class, TestMessagingConfig.class, QuerydslConfig.class })
 @ActiveProfiles(value = { "test", "mock-security" }) 
 @Transactional
 public @interface IntegrationTest {

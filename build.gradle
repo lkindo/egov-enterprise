@@ -313,7 +313,6 @@ subprojects { subproject ->
 
     dependencies {
         implementation 'org.springframework.boot:spring-boot-starter'
-        implementation rootProject.libs.springdoc.openapi
         compileOnly 'org.projectlombok:lombok'
         annotationProcessor 'org.projectlombok:lombok'
 
