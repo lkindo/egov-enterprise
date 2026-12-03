@@ -62,6 +62,7 @@ PostgreSQL 스키마 변경의 구버전 호환성 파손 위험을 줄이기 �
 - PR은 event의 immutable base/head SHA와 실제 checkout merge의 두 부모를 대조한다. 부모 PR을 대상으로 한 stacked PR도 보호 branch와 base의 공통 조상에 있던 SQL을 검사한다.
 - branch push는 event의 `before`가 유효하고 tested SHA의 조상이어야 한다. zero SHA·누락된 object·비조상 push를 현재 HEAD로 대체하지 않는다. 보호 branch 또는 기존 CI의 `master` push만 지원한다.
 - release tag push는 tag가 tested SHA를 가리키고 그 commit이 보호 branch 이력에 포함되어야 한다. 새 tag의 zero `before`는 branch push와 구분한다. release의 기존 required CI 증거 검증은 별도로 유지한다.
+- 지속 배포의 `workflow_run`([지속 배포](../04-operations/continuous-deploy.md))은 event의 `workflow_run.head_sha`가 tested SHA와 같고 그 commit이 보호 branch 이력에 포함되어야 한다. 그 commit이 기존 migration SQL을 바꿨다면 그것을 부른 main push CI가 `before`와 대조했으므로 release tag와 같이 다시 비교하지 않는다.
 - 로컬과 `workflow_dispatch`는 [required-checks](../../.github/required-checks.json)의 보호 branch에 대한 `origin/<branch>`와 tested HEAD의 공통 조상을 사용한다. GitHub 실행은 추가로 `GITHUB_SHA`와 checkout을 결속한다. 다른 GitHub event는 실패한다.
 
 원본 저장소와 commit 또는 ref가 있는 파생 저장소는 전체 이력과 보호 remote ref가 필요하다. CI backend checkout은 `fetch-depth: 0`이며 `onlineBuild → check → harnessTest` 결과가 기존 required `backend-build`로 집계된다. 로컬 실행은 `./gradlew :api-server:harnessTest --tests '*ZeroDowntimeMigrationLinterTest'`를 사용한다. 이력이 없으면 먼저 `git fetch origin main`을 실행하고, shallow clone이면 `git fetch --unshallow origin`으로 전체 이력을 준비한다(보호 branch가 다른 파생 저장소는 해당 branch 사용). 기준 ref를 임의의 HEAD로 재동결하는 우회 옵션은 제공하지 않는다.
