@@ -125,7 +125,7 @@ MSW 성공 응답 고정물은 [contract-response.ts](../../frontend/src/test-ut
         "spring.main.allow-bean-definition-overriding=true"
     })
 @AutoConfigureMockMvc
-@Import({ TestSecurityConfig.class, TestMessagingConfig.class, QuerydslConfig.class, TestCacheConfig.class })
+@Import({ TestSecurityConfig.class, TestMessagingConfig.class, QuerydslConfig.class })
 @ActiveProfiles({ "test", "mock-security" })
 @Transactional
 public @interface IntegrationTest {

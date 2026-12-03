@@ -581,10 +581,11 @@ class UserServiceTest {
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_ADMIN"));
             User user1 = mock(User.class);
             User user2 = mock(User.class);
+            given(user1.getUserId()).willReturn("user1");
+            given(user2.getUserId()).willReturn("user2");
             given(user1.getEsntlId()).willReturn("USR_TEST_ESNTL_0001");
             given(user2.getEsntlId()).willReturn("USR_TEST_ESNTL_0002");
-            given(userRepository.findByUserId("user1")).willReturn(Optional.of(user1));
-            given(userRepository.findByUserId("user2")).willReturn(Optional.of(user2));
+            given(userRepository.findByUserIdIn(List.of("user1", "user2"))).willReturn(List.of(user1, user2));
 
             userService.deleteUserList(List.of("user1", "user2"));
             // [V2_12] loginId → 사용자 확정 후 종속 정리를 거쳐 일괄 삭제 (기존 PK 불일치 no-op 버그 수정)
@@ -609,13 +610,15 @@ class UserServiceTest {
         List<User> users = IntStream.range(0, 100)
                 .mapToObj(i -> User.builder().userId("user" + i).esntlId("USR_BATCH_" + i).build())
                 .toList();
-        for (User user : users) {
-            given(userRepository.findByUserId(user.getUserId())).willReturn(Optional.of(user));
-        }
         List<String> userIds = users.stream().map(User::getUserId).toList();
         List<String> esntlIds = users.stream().map(User::getEsntlId).toList();
+        given(userRepository.findByUserIdIn(userIds)).willReturn(users);
 
         userService.deleteUserList(userIds);
+
+        verify(userRepository, never()).findByUserId(anyString());
+        verify(userRepository, never()).findById(anyString());
+        verify(userRepository, never()).findByEsntlIdIn(anyCollection());
 
         verify(authorizationAdministration).lockAndAuthorize("USER_DELETE");
         verify(refreshTokenRepository).deleteAllByEsntlIdIn(esntlIds);
@@ -675,10 +678,11 @@ class UserServiceTest {
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_ADMIN"));
             User user1 = mock(User.class);
             User admin = mock(User.class);
+            given(user1.getUserId()).willReturn("user1");
+            given(admin.getUserId()).willReturn("webmaster");
             given(user1.getEsntlId()).willReturn("USR_TEST_ESNTL_0001");
             given(admin.getEsntlId()).willReturn(nuri.foundation.constants.Constants.User.SYSTEM_ADMIN_ESNTL_ID);
-            given(userRepository.findByUserId("user1")).willReturn(Optional.of(user1));
-            given(userRepository.findByUserId("webmaster")).willReturn(Optional.of(admin));
+            given(userRepository.findByUserIdIn(List.of("user1", "webmaster"))).willReturn(List.of(user1, admin));
 
             var error = assertThrows(BusinessException.class,
                     () -> userService.deleteUserList(List.of("user1", "webmaster")));

@@ -533,8 +533,8 @@ class UserServiceAdditionalTest {
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_ADMIN"));
             User userA = createBaseUser("loginA").build();
             User userB = createBaseUser("loginB").build();
-            when(userRepository.findByUserId("loginA")).thenReturn(Optional.of(userA));
-            when(userRepository.findByUserId("loginB")).thenReturn(Optional.of(userB));
+            when(userRepository.findByUserIdIn(java.util.List.of("loginB", "loginA")))
+                    .thenReturn(java.util.List.of(userA, userB));
 
             // When — FE(UserOrgHubClient)는 loginId 목록을 보낸다
             userService.deleteUserList(java.util.List.of("loginB", "loginA"));
@@ -561,13 +561,19 @@ class UserServiceAdditionalTest {
             org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_ADMIN"));
             User userA = createBaseUser("loginA").build();
-            when(userRepository.findByUserId("loginA")).thenReturn(Optional.of(userA));
-            when(userRepository.findByUserId("ghost")).thenReturn(Optional.empty());
-            when(userRepository.findById("ghost")).thenReturn(Optional.empty());
+            when(userRepository.findByUserIdIn(java.util.List.of("loginA", "ESNTL_loginB", "ghost")))
+                    .thenReturn(java.util.List.of(userA));
+            User userB = createBaseUser("loginB").build();
+            when(userRepository.findByEsntlIdIn(java.util.List.of("ESNTL_loginB", "ghost")))
+                    .thenReturn(java.util.List.of(userB));
 
-            userService.deleteUserList(java.util.List.of("loginA", "ghost"));
+            userService.deleteUserList(java.util.List.of("loginA", "ESNTL_loginB", "ghost"));
 
-            verify(userRepository).deleteAllInBatch(java.util.List.of(userA));
+            verify(userRepository).findByUserIdIn(java.util.List.of("loginA", "ESNTL_loginB", "ghost"));
+            verify(userRepository).findByEsntlIdIn(java.util.List.of("ESNTL_loginB", "ghost"));
+            verify(userRepository, never()).findByUserId(anyString());
+            verify(userRepository, never()).findById(anyString());
+            verify(userRepository).deleteAllInBatch(java.util.List.of(userA, userB));
         }
     }
 }

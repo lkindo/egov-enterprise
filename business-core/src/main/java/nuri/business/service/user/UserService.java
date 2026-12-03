@@ -627,12 +627,39 @@ public class UserService extends BaseAbstractService {
                         throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                                         "한 번에 삭제할 사용자 ID는 " + MAX_BULK_DELETE_USERS + "개 이하여야 합니다.");
                 }
+                if (userIds.isEmpty()) {
+                        return;
+                }
 
-                // 화면은 loginId 를 보내므로 deleteUser 처럼 loginId → esntlId 로 해석한다. 없는 ID 는 멱등 삭제로 건너뛰고 경고만 남긴다.
-                List<User> users = userIds.stream()
-                                .map(this::findByLoginIdOrEsntlId)
-                                .flatMap(opt -> opt.stream())
-                                .collect(Collectors.toList());
+                // 화면은 loginId 를 보내므로 deleteUser 처럼 loginId → esntlId 순으로 일괄 조회한다. 없는 ID 는 멱등 삭제로 건너뛰고 경고만 남긴다.
+                List<String> requestedIds = userIds.stream()
+                                .filter(java.util.Objects::nonNull)
+                                .distinct()
+                                .toList();
+                java.util.Map<String, User> byLoginId = requestedIds.isEmpty()
+                                ? java.util.Map.of()
+                                : userRepository.findByUserIdIn(requestedIds).stream()
+                                                .collect(Collectors.toMap(User::getUserId,
+                                                                java.util.function.Function.identity(),
+                                                                (existing, duplicate) -> existing));
+                List<String> unresolvedIds = requestedIds.stream()
+                                .filter(id -> !byLoginId.containsKey(id))
+                                .toList();
+                java.util.Map<String, User> byEsntlId = unresolvedIds.isEmpty()
+                                ? java.util.Map.of()
+                                : userRepository.findByEsntlIdIn(unresolvedIds).stream()
+                                                .collect(Collectors.toMap(User::getEsntlId,
+                                                                java.util.function.Function.identity(),
+                                                                (existing, duplicate) -> existing));
+
+                java.util.Map<String, User> resolvedByEsntlId = new java.util.LinkedHashMap<>();
+                for (String id : requestedIds) {
+                        User resolved = byLoginId.containsKey(id) ? byLoginId.get(id) : byEsntlId.get(id);
+                        if (resolved != null) {
+                                resolvedByEsntlId.putIfAbsent(resolved.getEsntlId(), resolved);
+                        }
+                }
+                List<User> users = new java.util.ArrayList<>(resolvedByEsntlId.values());
                 if (users.size() < userIds.size()) {
                         log.warn("deleteUserList: 요청 {}건 중 {}건만 실존 — 나머지는 건너뜀", userIds.size(), users.size());
                 }
