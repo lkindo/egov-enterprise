@@ -11,6 +11,8 @@ import nuri.business.service.system.user.UserAbsenceService;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.validation.Ymd;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,8 @@ import java.util.stream.Stream;
 @Service
 @Transactional(readOnly = true)
 public class UserAbsenceServiceImpl implements UserAbsenceService {
+
+    static final int MAX_ABSENCE_LIST_SIZE = 1000;
 
     private final UserAbsenceRepository userAbsenceRepository;
     private final UserAbsenceMapper userAbsenceMapper;
@@ -37,13 +41,21 @@ public class UserAbsenceServiceImpl implements UserAbsenceService {
 
     @Override
     public List<UserAbsenceDto> getAbsences() {
-        return userAbsenceRepository.findAll().stream()
+        return userAbsenceRepository
+                .findAll(PageRequest.of(0, MAX_ABSENCE_LIST_SIZE, Sort.by(Sort.Direction.ASC, "userId")))
+                .getContent().stream()
                 .map(userAbsenceMapper::toDto)
                 .toList();
     }
 
     @Override
     public List<UserAbsenceDto> getAbsences(List<String> userIds) {
+        if (userIds == null || userIds.isEmpty()) {
+            return List.of();
+        }
+        if (userIds.size() > MAX_ABSENCE_LIST_SIZE) {
+            throw invalid("한 번에 조회할 수 있는 사용자는 최대 " + MAX_ABSENCE_LIST_SIZE + "명입니다.");
+        }
         return userAbsenceRepository.findAllById(userIds).stream()
                 .map(userAbsenceMapper::toDto)
                 .toList();

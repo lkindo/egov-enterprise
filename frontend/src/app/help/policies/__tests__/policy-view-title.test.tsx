@@ -46,4 +46,19 @@ describe('정책 열람 — 제목', () => {
     await renderPolicy('PRIVACY');
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('개인정보 처리방침(2026 개정)');
   });
+
+  it('공개 정책 본문에서 style·position:fixed·form·script 를 제거한다', async () => {
+    mocks.getPublicPolicy.mockResolvedValueOnce({
+      plcyTypeCd: 'PRIVACY',
+      plcyTtl: '개인정보 처리방침',
+      plcyCn: '<p>안전한 약관</p><style>body{display:none}</style><a href="https://example.com" style="position:fixed;inset:0;z-index:9999">링크</a><form><input name="pw"></form><script>alert(1)</script>',
+    });
+    await renderPolicy('PRIVACY');
+    expect(screen.getByText('안전한 약관')).toBeInTheDocument();
+    expect(document.querySelector('style')).toBeNull();
+    expect(document.querySelector('form')).toBeNull();
+    expect(document.querySelector('input[name="pw"]')).toBeNull();
+    expect(document.querySelector('script')).toBeNull();
+    expect(screen.getByRole('link', { name: '링크' })).not.toHaveAttribute('style');
+  });
 });

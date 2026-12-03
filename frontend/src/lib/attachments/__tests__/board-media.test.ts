@@ -78,4 +78,15 @@ describe('게시판 본문 미디어 참조', () => {
     expect(getBoardMediaReferences(emptyLabel)).toEqual([{ name, label: '', kind: 'image' }]);
     expect(sanitizeBoardRichText(emptyLabel)).toContain('<figcaption>첨부 이미지</figcaption>');
   });
+
+  it('style 블록·position:fixed 인라인 스타일·form/input 을 제거하고 안전 스타일만 보존한다', () => {
+    const dirty = '<style>body{display:none}</style>'
+      + '<p style="text-align: center; position: fixed; z-index: 9999">본문</p>'
+      + '<a href="https://evil.test" style="position:fixed;inset:0">Click</a>'
+      + '<form action="/x"><input name="pw"><button>Go</button></form>';
+    const cleaned = sanitizeBoardRichText(dirty);
+    expect(cleaned).toContain('<p style="text-align:center">본문</p>');
+    expect(cleaned).toContain('<a href="https://evil.test">Click</a>');
+    expect(cleaned).not.toMatch(/<style|display:none|position:\s*fixed|z-index|<form|<input|<button/i);
+  });
 });

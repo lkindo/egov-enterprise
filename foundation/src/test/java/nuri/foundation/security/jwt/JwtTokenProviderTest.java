@@ -275,18 +275,17 @@ class JwtTokenProviderTest {
     }
 
     @Test
-    @DisplayName("[W1-06] typ 이 없는 구(舊) 토큰은 양쪽 모두 통과한다 (롤링 배포 호환)")
-    void legacyTokenWithoutTypeClaim_isAccepted() {
-        // typ 부재만 예외로 받는 이유의 근거. 부재까지 막으면 배포 이전에 발급된 무-typ 액세스 토큰이
-        // 신 노드에서 전량 401 이 되어 롤링 배포 중 대량 로그아웃이 난다.
-        // 제공자가 쓰는 개발용 키로 서명해 typ 클레임 없는 토큰을 만든다.
+    @DisplayName("typ 클레임이 없는 토큰은 액세스와 리프레시 자리 모두에서 거부된다")
+    void tokenWithoutTypeClaim_isRejectedEverywhere() {
         String legacy = devSigned(io.jsonwebtoken.Jwts.builder()
                 .subject("testuser")
                 .issuedAt(new java.util.Date())
                 .expiration(new java.util.Date(System.currentTimeMillis() + 60_000)));
 
-        assertThat(jwtTokenProvider.validateToken(legacy)).isTrue();
-        assertThat(jwtTokenProvider.validateRefreshToken(legacy)).isTrue();
+        assertThat(jwtTokenProvider.validateToken(legacy)).isFalse();
+        assertThrows(io.jsonwebtoken.UnsupportedJwtException.class, () -> jwtTokenProvider.getAuthentication(legacy));
+        assertThat(jwtTokenProvider.authenticateAccessToken(legacy)).isNull();
+        assertThat(jwtTokenProvider.validateRefreshToken(legacy)).isFalse();
     }
 
     @Test

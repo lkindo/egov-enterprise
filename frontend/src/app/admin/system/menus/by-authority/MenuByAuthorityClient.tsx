@@ -203,47 +203,51 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
 
       return (
         <div key={menu.menuNo}>
-          <div
-            role="button"
-            tabIndex={hasChildren ? 0 : -1}
-            aria-expanded={hasChildren ? isExpanded : undefined}
-            aria-label={hasChildren ? `${menu.menuNm} 하위 메뉴 ${isExpanded ? '접기' : '펼치기'}` : menu.menuNm}
-            className={cn(
-              'flex items-center gap-2 rounded px-2 py-1.5 transition-colors',
-              hasChildren
-                ? 'cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring'
-                : 'cursor-default',
-            )}
-            style={{ paddingLeft: `${depth * 20 + 8}px` }}
-            onClick={hasChildren ? () => toggleExpand(menu.menuNo) : undefined}
-            onKeyDown={(e) => {
-              if (!hasChildren) return;
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                toggleExpand(menu.menuNo);
-              }
-            }}
-          >
-            {/* 펼침 표시는 자리를 고정한다 — 있을 때만 그리면 잎과 가지의 들여쓰기가 어긋난다. */}
-            <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
-              {hasChildren
-                ? <ChevronRight size={14} aria-hidden="true" className={cn('transition-transform', isExpanded && 'rotate-90')} />
-                : null}
-            </span>
-            {/* ⚠ 이 화면의 금지 어휘를 주석에도 쓰지 않는다 — 이 파일에서 걷어낸 기술 용어를
-     frontend-visible-terms 계약이 **주석을 포함한 원문**에서 막기 때문에, 그 규칙을 설명하려고
-     그 단어를 적는 것만으로 red 가 된다(금지 목록은 계약 파일에 있다).
-     e2e(06-ops-governance)는 lucide-folder·lucide-file 클래스로 메뉴 항목이 그려졌는지 확인한다. */}
-            {hasChildren
-              ? <Folder size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />
-              : <File size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />}
-            <span className="min-w-0 truncate text-[length:var(--font-size-body)] text-foreground">{menu.menuNm}</span>
-            {/* 종전에는 메뉴 번호가 hover 에서만 보였다 — 조회 화면에서 숨길 값이 아니다.
-     2026-10-04 프로그램 목록 퇴역으로 모든 줄이 같은 값('미연결')이던 연결 프로그램 열을 걷었다. */}
-            <span className="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
-              <span className="tabular-nums">{menu.menuNo}</span>
-            </span>
-          </div>
+          {hasChildren ? (
+            <div
+              role="button"
+              tabIndex={0}
+              aria-expanded={isExpanded}
+              aria-label={`${menu.menuNm} 하위 메뉴 ${isExpanded ? '접기' : '펼치기'}`}
+              className="flex items-center gap-2 rounded px-2 py-1.5 transition-colors cursor-pointer hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+              style={{ paddingLeft: `${depth * 20 + 8}px` }}
+              onClick={() => toggleExpand(menu.menuNo)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  toggleExpand(menu.menuNo);
+                }
+              }}
+            >
+              {/* 펼침 표시는 자리를 고정한다 — 있을 때만 그리면 잎과 가지의 들여쓰기가 어긋난다. */}
+              <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground">
+                <ChevronRight size={14} aria-hidden="true" className={cn('transition-transform', isExpanded && 'rotate-90')} />
+              </span>
+              {/* ⚠ 이 화면의 금지 어휘를 주석에도 쓰지 않는다 — 이 파일에서 걷어낸 기술 용어를
+       frontend-visible-terms 계약이 **주석을 포함한 원문**에서 막기 때문에, 그 규칙을 설명하려고
+       그 단어를 적는 것만으로 red 가 된다(금지 목록은 계약 파일에 있다).
+       e2e(06-ops-governance)는 lucide-folder·lucide-file 클래스로 메뉴 항목이 그려졌는지 확인한다. */}
+              <Folder size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+              <span className="min-w-0 truncate text-[length:var(--font-size-body)] text-foreground">{menu.menuNm}</span>
+              {/* 종전에는 메뉴 번호가 hover 에서만 보였다 — 조회 화면에서 숨길 값이 아니다.
+       2026-10-04 프로그램 목록 퇴역으로 모든 줄이 같은 값('미연결')이던 연결 프로그램 열을 걷었다. */}
+              <span className="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+                <span className="tabular-nums">{menu.menuNo}</span>
+              </span>
+            </div>
+          ) : (
+            <div
+              className="flex items-center gap-2 rounded px-2 py-1.5 cursor-default"
+              style={{ paddingLeft: `${depth * 20 + 8}px` }}
+            >
+              <span className="flex size-4 shrink-0 items-center justify-center text-muted-foreground" />
+              <File size={14} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+              <span className="min-w-0 truncate text-[length:var(--font-size-body)] text-foreground">{menu.menuNm}</span>
+              <span className="ml-auto flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+                <span className="tabular-nums">{menu.menuNo}</span>
+              </span>
+            </div>
+          )}
           {hasChildren && isExpanded && renderMenuTree(menu.children!, depth + 1)}
         </div>
       );

@@ -60,19 +60,19 @@ describe('RichTextEditor 표 확장 지연 로드 실패 격리와 복구', () =
 });
 
 describe('RichTextEditor 붙여넣기 정제 및 링크 프로토콜 경계', () => {
-  it('media 옵션 없이도 붙여넣기 HTML의 script·iframe·onerror 를 제거한다', async () => {
+  it('media 옵션 없이도 붙여넣기 HTML의 script·style·form·iframe·onerror 를 제거한다', async () => {
     const onChange = vi.fn();
     render(<RichTextEditor value="" onChange={onChange} aria-label="정책 본문" />);
     const editable = await screen.findByRole('textbox', { name: '정책 본문' });
     const editor = (editable as HTMLElement & { editor: Editor }).editor;
 
     const clean = editor.view.props.transformPastedHTML?.(
-      '<p onclick="alert(1)">안전한 문장</p><script>alert(1)</script><iframe src="https://evil.test"></iframe><img src="/x.png" onerror="alert(2)">',
+      '<p onclick="alert(1)">안전한 문장</p><style>body{display:none}</style><form><input name="pw"></form><script>alert(1)</script><iframe src="https://evil.test"></iframe><img src="/x.png" onerror="alert(2)">',
       editor.view,
     ) ?? '';
 
     expect(clean).toContain('안전한 문장');
-    expect(clean).not.toMatch(/<script|<iframe|onerror|onclick/i);
+    expect(clean).not.toMatch(/<script|<style|<form|<input|<iframe|onerror|onclick/i);
   });
 
   it.each([

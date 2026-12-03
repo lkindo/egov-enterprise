@@ -2,6 +2,7 @@ package nuri.business.service.system.policy;
 
 import nuri.business.domain.system.policy.SystemPolicy;
 import nuri.business.domain.system.policy.SystemPolicyRepository;
+import nuri.foundation.core.util.RichTextHtmlSanitizer;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -87,7 +88,7 @@ public class PolicyService {
         return Policy.builder()
                 .plcyTypeCd(entity.getPlcyTypeCd())
                 .plcyTtl(entity.getPlcyTtl())
-                .plcyCn(entity.getPlcyCn())
+                .plcyCn(RichTextHtmlSanitizer.sanitize(entity.getPlcyCn()))
                 .version(entity.getVersion())
                 .crtDt(entity.getCrtDt())
                 .mdfcnDt(entity.getMdfcnDt())
@@ -99,7 +100,7 @@ public class PolicyService {
         return PublicPolicy.builder()
                 .plcyTypeCd(entity.getPlcyTypeCd())
                 .plcyTtl(entity.getPlcyTtl())
-                .plcyCn(entity.getPlcyCn())
+                .plcyCn(RichTextHtmlSanitizer.sanitize(entity.getPlcyCn()))
                 .mdfcnDt(entity.getMdfcnDt())
                 .build();
     }
@@ -123,7 +124,7 @@ public class PolicyService {
                 .plcyTypeCd(type)
                 .build());
 
-        policy.update(title, content);
+        policy.update(title, RichTextHtmlSanitizer.sanitize(content));
         // 정책 변경을 감사 호출 전에 flush해 실제 낙관적 잠금 실패(409)가 감사 catch-block 에서 503으로 변환되지 않게 한다.
         systemPolicyRepository.saveAndFlush(policy);
         sensitiveAudit.recordMutation("POLICY_UPDATE", type);
@@ -140,7 +141,7 @@ public class PolicyService {
                     nuri.foundation.core.exception.CommonErrorCode.DUPLICATE_RESOURCE);
         }
         systemPolicyRepository.insert(SystemPolicy.builder()
-                .plcyTypeCd(type).plcyTtl(title).plcyCn(content).build());
+                .plcyTypeCd(type).plcyTtl(title).plcyCn(RichTextHtmlSanitizer.sanitize(content)).build());
         sensitiveAudit.recordMutation("POLICY_CREATE", type);
     }
 

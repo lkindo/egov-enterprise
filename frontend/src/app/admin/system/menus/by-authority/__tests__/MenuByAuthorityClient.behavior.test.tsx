@@ -119,4 +119,26 @@ describe('MenuByAuthorityClient behavior', () => {
 
     expect(await screen.findByText('게시판')).toBeInTheDocument();
   });
+
+  it('하위 메뉴가 있는 가지 노드에만 button 역할을 부여하고 리프 노드는 비대화형으로 유지한다', async () => {
+    mocks.getAuthorMenus.mockResolvedValue([
+      { menuSn: 100, authrtCd: 'ROLE_USER', chkYeoBu: 1 },
+      { menuSn: 101, authrtCd: 'ROLE_USER', chkYeoBu: 1 },
+    ]);
+    mocks.getAllMenus.mockResolvedValue([
+      { menuNo: 100, menuNm: '업무지원', upMenuSn: null, menuOrdr: 1 },
+      { menuNo: 101, menuNm: '공지사항', upMenuSn: 100, menuOrdr: 1 },
+    ]);
+
+    await renderWithClient();
+    const roleBtn = await screen.findByRole('button', { name: '일반 사용자 (ROLE_USER)' });
+    fireEvent.click(roleBtn);
+
+    const branchBtn = await screen.findByRole('button', { name: /업무지원 하위 메뉴/ });
+    expect(branchBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(branchBtn);
+    expect(branchBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('공지사항')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /공지사항/ })).toBeNull();
+  });
 });
