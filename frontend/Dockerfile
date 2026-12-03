@@ -53,6 +53,10 @@ ENV TZ=Asia/Seoul
 # Standalone starts with node directly; base npm and its launchers are not runtime dependencies.
 RUN rm -rf /usr/local/lib/node_modules/npm && rm -f /usr/local/bin/npm /usr/local/bin/npx
 
+# 기반 이미지를 digest 로 고정했으므로 그 뒤 나온 OS 보안 수정은 여기서 올린다. 릴리스 스캔(HIGH 이상 차단)이 짚은
+# 패키지만 올리고 나머지는 기반 이미지 그대로 둔다. 상류가 같은 태그를 수정판으로 다시 빌드하면 digest 갱신과 함께 걷는다.
+RUN apk add --no-cache --upgrade busybox busybox-binsh ssl_client libcrypto3 libssl3
+
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
 
