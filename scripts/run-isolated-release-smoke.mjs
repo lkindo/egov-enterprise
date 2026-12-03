@@ -269,20 +269,53 @@ export function assertOwnedSmokeContainer(container, service, context, plan, { r
     const actual = actualEnvironment[key];
     if (value === null ? actual !== undefined && actual !== null : actual !== String(value)) throw failure('effective container environment mismatch');
   }
+  if (specification.read_only === true && container.HostConfig?.ReadonlyRootfs !== true) {
+    throw failure('effective readonly rootfs mismatch');
+  }
+  if (specification.pids_limit !== undefined && specification.pids_limit !== null
+    && container.HostConfig?.PidsLimit !== Number(specification.pids_limit)) {
+    throw failure('effective pids limit mismatch');
+  }
+  const declaredTmpfs = new Map();
+  for (const entry of specification.tmpfs ?? []) {
+    if (typeof entry === 'string') {
+      const colon = entry.indexOf(':');
+      const target = colon >= 0 ? entry.slice(0, colon) : entry;
+      const options = colon >= 0 ? entry.slice(colon + 1).split(',').filter(Boolean) : [];
+      if (target.length > 0) declaredTmpfs.set(target, options);
+    } else if (typeof entry?.target === 'string' && entry.target.length > 0) {
+      declaredTmpfs.set(entry.target, []);
+    }
+  }
+  const mounts = container.Mounts ?? [];
   if (service === 'db') {
     if (!Object.hasOwn(container.HostConfig?.Tmpfs ?? {}, '/var/lib/postgresql/data')
-      || (container.Mounts ?? []).some(mount => mount.Type !== 'tmpfs')) throw failure('database mount is not disposable');
-  } else if (['api', 'bootstrap'].includes(service)) {
-    if (container.Mounts?.length !== 1 || container.Mounts[0].Type !== 'volume'
-      || container.Mounts[0].Name !== context.volume || container.Mounts[0].Destination !== '/app/storage' || container.Mounts[0].RW !== true
-      || JSON.stringify(container.Config.Entrypoint) !== JSON.stringify(['historical', 'rollback'].includes(context.phase) ? HISTORICAL_API_ENTRYPOINT : API_ENTRYPOINT)
-      || (container.Config.Cmd?.length ?? 0) !== 0) throw failure('API runtime mount or entrypoint mismatch');
-  } else if (service === 'frontend' && (container.Mounts?.length ?? 0)) throw failure('unexpected frontend mount');
-  else if (service === 'edge') {
-    const mount = container.Mounts?.[0];
-    if (container.Mounts?.length !== 1 || mount.Type !== 'bind' || mount.RW !== false
-      || mount.Destination !== '/etc/nginx/templates/default.conf.template'
-      || path.normalize(mount.Source) !== path.normalize(specification.volumes[0].source)) throw failure('effective edge mount mismatch');
+      || mounts.some(mount => mount.Type !== 'tmpfs')) throw failure('database mount is not disposable');
+  } else {
+    const nonTmpfsMounts = mounts.filter(mount => mount.Type !== 'tmpfs');
+    const tmpfsMounts = mounts.filter(mount => mount.Type === 'tmpfs');
+    const hostTmpfs = container.HostConfig?.Tmpfs ?? {};
+    if (tmpfsMounts.some(mount => !declaredTmpfs.has(mount.Destination))) throw failure('unexpected tmpfs mount');
+    if (Object.keys(hostTmpfs).some(target => !declaredTmpfs.has(target))) throw failure('unexpected host tmpfs mount');
+    for (const [target, requiredOptions] of declaredTmpfs) {
+      if (!Object.hasOwn(hostTmpfs, target)) throw failure('missing declared tmpfs mount');
+      if (requiredOptions.length > 0) {
+        const actualOptions = new Set(String(hostTmpfs[target] ?? '').split(',').filter(Boolean));
+        if (requiredOptions.some(option => !actualOptions.has(option))) throw failure('tmpfs mount option mismatch');
+      }
+    }
+    if (['api', 'bootstrap'].includes(service)) {
+      if (nonTmpfsMounts.length !== 1 || nonTmpfsMounts[0].Type !== 'volume'
+        || nonTmpfsMounts[0].Name !== context.volume || nonTmpfsMounts[0].Destination !== '/app/storage' || nonTmpfsMounts[0].RW !== true
+        || JSON.stringify(container.Config.Entrypoint) !== JSON.stringify(['historical', 'rollback'].includes(context.phase) ? HISTORICAL_API_ENTRYPOINT : API_ENTRYPOINT)
+        || (container.Config.Cmd?.length ?? 0) !== 0) throw failure('API runtime mount or entrypoint mismatch');
+    } else if (service === 'frontend' && nonTmpfsMounts.length) throw failure('unexpected frontend mount');
+    else if (service === 'edge') {
+      const mount = nonTmpfsMounts[0];
+      if (nonTmpfsMounts.length !== 1 || mount.Type !== 'bind' || mount.RW !== false
+        || mount.Destination !== '/etc/nginx/templates/default.conf.template'
+        || path.normalize(mount.Source) !== path.normalize(specification.volumes[0].source)) throw failure('effective edge mount mismatch');
+    }
   }
   context.ids[service] = container.Id;
   return container;

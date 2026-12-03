@@ -19,6 +19,7 @@ services:
         max-size: "50m"
         max-file: "5"
     mem_limit: ${DB_MEM_LIMIT:-1024m}
+    pids_limit: ${DB_PIDS_LIMIT:-256}
 
   api:
     # 8080은 호스트 루프백에만 연다(브라우저는 edge → Next → api 경유; 직접 공개 시 API_HOST_BIND=0.0.0.0과 방화벽·TLS 함께 판정).
@@ -124,6 +125,8 @@ services:
       RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE:
       MAIL_RATE_LIMIT_DISPATCHES_PER_HOUR: ${MAIL_RATE_LIMIT_DISPATCHES_PER_HOUR:-30}
       SMS_RATE_LIMIT_DISPATCHES_PER_HOUR: ${SMS_RATE_LIMIT_DISPATCHES_PER_HOUR:-30}
+      # 다중 노드 사용자 발송 한도 저장소(memory | database). 값 없이 전달해 앱 기본값(memory)을 유지한다.
+      USER_RATE_LIMIT_STORE:
       JWT_REFRESH_TOKEN_VALIDITY_MS:
       DB_POOL_CONNECTION_TIMEOUT_MS:
       DB_POOL_MAX_SIZE:
@@ -158,6 +161,11 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    read_only: true
+    pids_limit: ${API_PIDS_LIMIT:-256}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m,mode=1777
+      - /app/logs:rw,noexec,nosuid,nodev,size=64m,mode=1777
 
   # 프런트 서버 런타임 변수 전달(NEXT_PUBLIC_*는 빌드 시 인라인).
   # ⚠ ALLOW_INSECURE_LOOPBACK_AUTH_COOKIE는 금지(ADR-0010, deploy-env-forwarding-contract.test.mjs 검증).
@@ -186,6 +194,11 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    read_only: true
+    pids_limit: ${FRONTEND_PIDS_LIMIT:-128}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+      - /app/.next/cache:rw,noexec,nosuid,nodev,size=128m,uid=1001,gid=1001,mode=0755
 
   # [ADR-0019 · GAP-SEC-004] 클라이언트 IP 신뢰 경계 (config/edge/default.conf.template 참조).
   # TRUSTED_PROXIES를 Next 고정 IP(/32)로 한정하므로 API_HOST_BIND 직접 접근은 XFF를 무시한다.
@@ -225,5 +238,11 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    read_only: true
+    pids_limit: ${EDGE_PIDS_LIMIT:-64}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
+      - /etc/nginx/conf.d:rw,noexec,nosuid,nodev,size=16m,uid=101,gid=101,mode=0755
+      - /var/cache/nginx:rw,noexec,nosuid,nodev,size=64m,uid=101,gid=101,mode=0755
     networks:
       - egov-net

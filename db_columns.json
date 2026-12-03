@@ -4204,6 +4204,42 @@
     "column_name": "prcs_req_msec"
   },
   {
+    "table_name": "tb_sys_rate_lmt",
+    "column_name": "dmnd_sn"
+  },
+  {
+    "table_name": "tb_sys_rate_lmt",
+    "column_name": "se_nm"
+  },
+  {
+    "table_name": "tb_sys_rate_lmt",
+    "column_name": "mng_no"
+  },
+  {
+    "table_name": "tb_sys_rate_lmt",
+    "column_name": "dmnd_nocs"
+  },
+  {
+    "table_name": "tb_sys_rate_lmt",
+    "column_name": "expry_dt"
+  },
+  {
+    "table_name": "tb_sys_rate_lmt",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_sys_rate_lmt",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_sys_rate_lmt",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_sys_rate_lmt",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_tmplt_info",
     "column_name": "use_yn"
   },

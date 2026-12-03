@@ -725,8 +725,9 @@ class WorkflowManifestLinterTest {
             violations.add("build-and-push.timeout-minutes 누락 또는 상한(60분) 초과: " + rawTimeout);
         }
         Map<?, ?> permissions = asMap(build.get("permissions"));
-        if (!"write".equals(permissions.get("packages")) || !"write".equals(permissions.get("contents"))) {
-            violations.add("발행 잡의 packages/contents write 권한 누락");
+        if (!"write".equals(permissions.get("packages")) || !"write".equals(permissions.get("contents"))
+                || !"write".equals(permissions.get("id-token")) || !"write".equals(permissions.get("attestations"))) {
+            violations.add("발행 잡의 packages/contents/id-token/attestations write 권한 누락");
         }
         if (!"false".equals(Objects.toString(asMap(root.get("env")).get("DOCKER_BUILD_RECORD_UPLOAD"), ""))) {
             violations.add("dry-run build record upload 금지 누락");
@@ -775,10 +776,15 @@ class WorkflowManifestLinterTest {
         int scan = indexOfStep(steps, "Scan both release images and generate SBOMs");
         int login = indexOfStep(steps, "Login to GitHub Container Registry");
         int publish = indexOfStep(steps, "Publish verified images and complete manifest");
+        int digests = indexOfStep(steps, "Extract published image digests for attestation");
+        int attestApi = indexOfStep(steps, "Attest Backend image provenance");
+        int attestFrontend = indexOfStep(steps, "Attest Frontend image provenance");
         int release = indexOfStep(steps, "Create GitHub Release");
         if (backend < 0 || frontend < 0 || verify <= backend || verify <= frontend
-                || scan <= verify || login <= scan || publish <= login || release <= publish) {
-            violations.add("두 빌드 → 동일 이미지 검증 → scan/SBOM → 로그인 → 두 push/manifest → Release 순서 불일치");
+                || scan <= verify || login <= scan || publish <= login
+                || digests <= publish || attestApi <= digests || attestFrontend <= digests
+                || release <= attestApi || release <= attestFrontend) {
+            violations.add("두 빌드 → 동일 이미지 검증 → scan/SBOM → 로그인 → 두 push/manifest → provenance attestation → Release 순서 불일치");
         }
         Map<?, ?> verifyStep = findStep(steps, "Verify both local release images");
         if (!"node scripts/release-images.mjs verify".equals(verifyStep.get("run"))
@@ -799,11 +805,28 @@ class WorkflowManifestLinterTest {
             }
         }
         for (String name : List.of("Login to GitHub Container Registry",
-                "Publish verified images and complete manifest", "Create GitHub Release")) {
+                "Publish verified images and complete manifest",
+                "Extract published image digests for attestation",
+                "Attest Backend image provenance",
+                "Attest Frontend image provenance",
+                "Create GitHub Release")) {
             Map<?, ?> step = findStep(steps, name);
             String expected = "Create GitHub Release".equals(name) ? publishCondition : publishOrDeployCondition;
             if (!expected.equals(step.get("if")) || step.containsKey("continue-on-error")) {
                 violations.add("발행 단계의 태그·지속 배포 전용/오류 차단 조건 불일치: " + name);
+            }
+        }
+        for (String[] attestation : List.of(
+                new String[] {"Attest Backend image provenance", "api_name", "api_digest"},
+                new String[] {"Attest Frontend image provenance", "frontend_name", "frontend_digest"})) {
+            Map<?, ?> step = findStep(steps, attestation[0]);
+            Map<?, ?> with = asMap(step.get("with"));
+            String uses = Objects.toString(step.get("uses"), "");
+            if (!uses.startsWith("actions/attest-build-provenance@")
+                    || !("${{ steps.published-digests.outputs." + attestation[1] + " }}").equals(with.get("subject-name"))
+                    || !("${{ steps.published-digests.outputs." + attestation[2] + " }}").equals(with.get("subject-digest"))
+                    || !Boolean.TRUE.equals(with.get("push-to-registry")) && !"true".equals(Objects.toString(with.get("push-to-registry"), ""))) {
+                violations.add("빌드 provenance attestation digest·레지스트리 게시 바인딩 불일치: " + attestation[0]);
             }
         }
         Map<?, ?> loginWith = asMap(findStep(steps, "Login to GitHub Container Registry").get("with"));
@@ -854,6 +877,8 @@ class WorkflowManifestLinterTest {
                 source.replace("            release-scan/output/frontend.cdx.json", "            missing-sbom.json"),
                 source.replace("            release-scan/output/frontend.vuln.json", "            missing-vulnerability-report.json"),
                 source.replace("fail_on_unmatched_files: true", "fail_on_unmatched_files: false"),
+                source.replace("      attestations: write", "      attestations: read"),
+                source.replace("          push-to-registry: true", "          push-to-registry: false"),
                 source.replace("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", "if: always()"),
                 source.replace("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')",
                         "if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_run'"),

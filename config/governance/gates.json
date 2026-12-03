@@ -1331,6 +1331,10 @@
         {
           "id": "DB-OPERATIONAL-SIGNAL-ISOLATION",
           "source": "api-server/src/test/java/nuri/api/schema/OperationalSignalIsolationIntegrationTest.java"
+        },
+        {
+          "id": "DB-USER-RATE-LIMIT-STORE",
+          "source": "api-server/src/test/java/nuri/api/schema/JdbcUserRateLimitStoreIntegrationTest.java"
         }
       ]
     },

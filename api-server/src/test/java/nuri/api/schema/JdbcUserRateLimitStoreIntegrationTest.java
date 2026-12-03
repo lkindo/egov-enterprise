@@ -1,0 +1,163 @@
+package nuri.api.schema;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import nuri.foundation.core.persistence.VendorSqlDialect;
+import nuri.foundation.core.ratelimit.JdbcUserRateLimitStore;
+import nuri.foundation.core.ratelimit.UserRateLimitStore;
+import nuri.foundation.core.ratelimit.UserRateLimitStore.RejectReason;
+import nuri.foundation.core.ratelimit.UserRateLimitStore.ReserveResult;
+import nuri.foundation.core.util.ServiceTime;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+
+/** Real PostgreSQL multi-node coordination, window expiry pruning, and reservation rollback for {@link JdbcUserRateLimitStore}. */
+@Tag("schema-validation")
+@SpringBootTest(properties = {
+        "nuri.durable-work.enabled=false",
+        "nuri.rate-limit.store=database"
+})
+@Import(AuthorizationSchemaRehearsalTestConfiguration.class)
+@ActiveProfiles({"test", "tc"})
+class JdbcUserRateLimitStoreIntegrationTest {
+
+    @Autowired private UserRateLimitStore primaryStore;
+    @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private PlatformTransactionManager transactionManager;
+    @Autowired private VendorSqlDialect vendorSql;
+
+    private String actorKey;
+
+    @BeforeEach
+    void setUp() {
+        actorKey = "rl-" + UUID.randomUUID();
+    }
+
+    @AfterEach
+    void tearDown() {
+        jdbcTemplate.update(
+                "DELETE FROM tb_sys_rate_lmt WHERE mng_no = ?",
+                JdbcUserRateLimitStore.storageKey(actorKey, 50));
+    }
+
+    @Test
+    void wiresJdbcUserRateLimitStoreAsPrimaryWhenOptedIn() {
+        assertThat(primaryStore).isInstanceOf(JdbcUserRateLimitStore.class);
+    }
+
+    @Test
+    void enforcesSharedQuotaAcrossNodesReleasesIdempotentlyAndPrunesExpiredRows() {
+        AtomicReference<Instant> clockRef = new AtomicReference<>(Instant.parse("2026-12-03T10:00:00Z"));
+        Clock sharedClock = new MutableUtcClock(clockRef);
+        JdbcUserRateLimitStore nodeA = new JdbcUserRateLimitStore(jdbcTemplate, transactionManager, vendorSql, sharedClock);
+        JdbcUserRateLimitStore nodeB = new JdbcUserRateLimitStore(jdbcTemplate, transactionManager, vendorSql, sharedClock);
+        long windowNanos = Duration.ofHours(1).toNanos();
+
+        ReserveResult first = nodeA.tryReserve("mail", actorKey, 2, 3, windowNanos);
+        assertThat(first.isReserved()).isTrue();
+        assertThat(nodeB.canConsume("mail", actorKey, 1, 3, windowNanos)).isTrue();
+        assertThat(nodeB.canConsume("mail", actorKey, 2, 3, windowNanos)).isFalse();
+
+        ReserveResult rejected = nodeB.tryReserve("mail", actorKey, 2, 3, windowNanos);
+        assertThat(rejected.isReserved()).isFalse();
+        assertThat(rejected.rejectReason()).isEqualTo(RejectReason.LIMIT_EXCEEDED);
+
+        // Namespace isolation: sms quota for the same actor remains untouched.
+        ReserveResult smsReserve = nodeB.tryReserve("sms", actorKey, 3, 3, windowNanos);
+        assertThat(smsReserve.isReserved()).isTrue();
+
+        // Releasing first reservation returns its 2 slots immediately across nodes.
+        first.reservation().release();
+        first.reservation().release();
+        ReserveResult afterRelease = nodeB.tryReserve("mail", actorKey, 3, 3, windowNanos);
+        assertThat(afterRelease.isReserved()).isTrue();
+
+        // Advancing clock beyond 1 hour prunes expired rows and restores mail quota.
+        clockRef.set(Instant.parse("2026-12-03T11:00:01Z"));
+        assertThat(nodeB.purgeExpiredBefore(clockRef.get())).isGreaterThanOrEqualTo(0);
+        ReserveResult afterExpiry = nodeA.tryReserve("mail", actorKey, 3, 3, windowNanos);
+        assertThat(afterExpiry.isReserved()).isTrue();
+    }
+
+    @Test
+    void serializesConcurrentReservationsWithoutExceedingQuota() throws Exception {
+        Clock fixedClock = Clock.fixed(Instant.parse("2026-12-03T12:00:00Z"), ServiceTime.ZONE);
+        JdbcUserRateLimitStore store = new JdbcUserRateLimitStore(jdbcTemplate, transactionManager, vendorSql, fixedClock);
+        long windowNanos = Duration.ofHours(1).toNanos();
+        int threads = 8;
+        int limit = 5;
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        AtomicInteger reserved = new AtomicInteger();
+        AtomicInteger rejected = new AtomicInteger();
+
+        try (var executor = Executors.newFixedThreadPool(threads)) {
+            for (int i = 0; i < threads; i++) {
+                executor.submit(() -> {
+                    ready.countDown();
+                    try {
+                        start.await();
+                        ReserveResult result = store.tryReserve("mail", actorKey, 1, limit, windowNanos);
+                        if (result.isReserved()) {
+                            reserved.incrementAndGet();
+                        } else if (result.rejectReason() == RejectReason.LIMIT_EXCEEDED) {
+                            rejected.incrementAndGet();
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    } finally {
+                        done.countDown();
+                    }
+                });
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            assertThat(done.await(15, TimeUnit.SECONDS)).isTrue();
+        }
+
+        assertThat(reserved.get()).isEqualTo(limit);
+        assertThat(rejected.get()).isEqualTo(threads - limit);
+    }
+
+    private static final class MutableUtcClock extends Clock {
+        private final AtomicReference<Instant> ref;
+
+        private MutableUtcClock(AtomicReference<Instant> ref) {
+            this.ref = ref;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ServiceTime.ZONE;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return ref.get();
+        }
+    }
+}

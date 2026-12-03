@@ -8,7 +8,7 @@
 |---|---|---|---|---|
 | **엣지 로그인 요청 제한** | Nginx `limit_req` ([ADR-0059](../02-architecture/decisions/ADR-0059-edge-login-rate-limit.md)) | 운영 오버레이 단일 edge 합산 | edge 1대 전제 하에 N대 API 앞단에서 합산 | 다중 edge 구성 시 앞단 LB/공유 rate limiter 필요 |
 | **API 전역·거부 버킷** (`RateLimitFilter`) | Caffeine 인메모리 Token Bucket | 노드별 독립 메모리 | 한도가 `노드 수 × 설정치`로 배수 증가 | edge/LB 제한과 병행하거나 Redis/PG 공유 버킷 적용 |
-| **메일·SMS 사용자 한도** (`MailUserRateLimiter` · `SmsUserRateLimiter`) | [`InMemoryUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/InMemoryUserRateLimitStore.java) | **`UserRateLimitStore` SPI** 기본 인메모리 | 노드 수만큼 시간당 상한(30건) 배수 증가 | `@Primary UserRateLimitStore` 빈을 DB/Redis 공유 구현으로 추가해 즉시 전환 가능 |
+| **메일·SMS 사용자 한도** (`MailUserRateLimiter` · `SmsUserRateLimiter`) | [`InMemoryUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/InMemoryUserRateLimitStore.java) | **`UserRateLimitStore` SPI** (기본 인메모리, PostgreSQL 공용 opt-in [`JdbcUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/JdbcUserRateLimitStore.java)) | `memory` 모드에서는 노드 수만큼 시간당 상한(30건) 배수 증가 | `USER_RATE_LIMIT_STORE=database` 설정 시 `V2_161` `tb_sys_rate_lmt` + 자문 잠금 기반 공유 집계로 전환 |
 | **실시간 대시보드** (`RealTimeDashboardService`) | `todayPosts`: DB `COUNT` (30초 캐시)<br>`activeUsers` / `visitsPerMinute`: `AtomicInteger` + Simple Broker | 혼재 (게시글 DB vs 접속/브로커 메모리) | 노드별 접속 세션만 카운트, STOMP 브로드캐스트 미공유 | STOMP External Broker(RabbitMQ/Redis) 또는 공유 집계 소스로 확장 |
 | **로컬 캐시** (미사용) | Spring `@Cacheable` 0건 (`CacheConfig` 제거됨) | 로컬 캐시 상태 없음 (`RateLimitFilter` 제외) | 캐시 노드 불일치 없음 | 공유 캐시 필요 시 `RedisCacheManager` 및 무효화 전파 설계 선행 |
 | **배치·지속 작업 잠금** (`SchedulerLock`, `DurableJob`) | PostgreSQL DB 행 잠금/락 테이블 | **DB 공유 상태** | 다중 노드 안전(단일 실행 보장) | 추가 변경 불필요 |
@@ -17,8 +17,9 @@
 ## 2. 발송 한도 SPI (`UserRateLimitStore`) 확장 지점
 
 - 인터페이스: [`UserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/UserRateLimitStore.java) (`canConsume`, `tryReserve`, `Reservation`)
-- 기본 빈: [`InMemoryUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/InMemoryUserRateLimitStore.java) (`@Component`)
-- `MailUserRateLimiter`와 `SmsUserRateLimiter`는 `ObjectProvider<UserRateLimitStore>`로 저장소를 주입받으므로, 다중 API 노드 환경에서는 공유 백엔드(DB/Redis)를 구현한 `@Primary UserRateLimitStore` 빈을 추가하는 것만으로 두 서비스의 한도 집계를 노드 간 공유 상태로 전환할 수 있다([`GAP-MAIL-001`](../../.agent/memory/known-gaps.md)).
+- 기본 빈: [`InMemoryUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/InMemoryUserRateLimitStore.java) (`@Component`, `USER_RATE_LIMIT_STORE=memory`)
+- 다중 노드 공유 빈: [`JdbcUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/JdbcUserRateLimitStore.java) (`@Primary`, `@ConditionalOnProperty(name = "nuri.rate-limit.store", havingValue = "database")`) — `V2_161` `tb_sys_rate_lmt` 원장과 `VendorSqlDialect` 트랜잭션 자문 잠금으로 다중 API 노드 간 한도 예약을 직렬화·공유한다. (`USER_RATE_LIMIT_STORE=database` 전환 전 대상 DB에 `V2_161` 적용 필수)
+- `MailUserRateLimiter`와 `SmsUserRateLimiter`는 `ObjectProvider<UserRateLimitStore>`로 저장소를 주입받으므로 설정 전환만으로 두 서비스의 한도 집계를 노드 간 공유 상태로 바꿀 수 있다([`GAP-MAIL-001`](../../.agent/memory/known-gaps.md)).
 
 ## 3. 한 설문의 동시 제출 상한
 

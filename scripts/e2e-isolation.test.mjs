@@ -510,6 +510,65 @@ test('production smoke checks effective edge mounts, image launch and absence of
     assert.throws(() => assertOwnedSmokeContainer(changed, 'edge', context, plan, { beforeStart: true }), name); }
 });
 
+test('production smoke enforces readonly rootfs and exact declared tmpfs mounts on hardened services', () => {
+  const fixture = releaseSmokeFixture();
+  const { context, plan, images } = fixture;
+  images.edge.Config.Entrypoint = ['/docker-entrypoint.sh'];
+  images.edge.Config.Cmd = ['nginx', '-g', 'daemon off;'];
+  images.edge.Config.User = ''; images.edge.Config.WorkingDir = '/';
+  plan.services.edge.read_only = true;
+  plan.services.edge.pids_limit = 64;
+  plan.services.edge.tmpfs = ['/tmp:rw,noexec,nosuid,size=64m', '/etc/nginx/conf.d:rw,noexec,nosuid,size=16m,uid=101,gid=101'];
+  plan.services.frontend.read_only = true;
+  plan.services.frontend.pids_limit = 128;
+  plan.services.frontend.tmpfs = [{ type: 'tmpfs', target: '/tmp' }, { type: 'tmpfs', target: '/app/.next/cache' }];
+
+  const edge = {
+    Id: 'e'.repeat(64), Image: images.edge.Id, Created: new Date().toISOString(), State: { Running: true },
+    Config: { ...structuredClone(images.edge.Config), Labels: { 'egov.release-smoke.run': context.runId,
+      'com.docker.compose.project': context.project, 'com.docker.compose.service': 'edge' },
+      Env: Object.entries(plan.services.edge.environment).map(([key, value]) => `${key}=${value}`) },
+    HostConfig: { ReadonlyRootfs: true, PidsLimit: 64, PortBindings: {},
+      Tmpfs: { '/tmp': 'rw,noexec,nosuid,size=64m', '/etc/nginx/conf.d': 'rw,noexec,nosuid,size=16m,uid=101,gid=101' } },
+    Mounts: [
+      { Type: 'bind', Source: plan.services.edge.volumes[0].source, Destination: '/etc/nginx/templates/default.conf.template', RW: false },
+      { Type: 'tmpfs', Destination: '/tmp' },
+      { Type: 'tmpfs', Destination: '/etc/nginx/conf.d' },
+    ],
+    NetworkSettings: { Networks: { [context.network]: { NetworkID: 'n'.repeat(64) } }, Ports: {} },
+  };
+  assertOwnedSmokeContainer(edge, 'edge', context, plan, { running: true });
+
+  const frontend = {
+    Id: 'f'.repeat(64), Image: images.frontend.Id, Created: new Date().toISOString(), State: { Running: true },
+    Config: { ...structuredClone(images.frontend.Config), Labels: { 'egov.release-smoke.run': context.runId,
+      'com.docker.compose.project': context.project, 'com.docker.compose.service': 'frontend' },
+      Env: Object.entries(plan.services.frontend.environment).map(([key, value]) => `${key}=${value}`) },
+    HostConfig: { ReadonlyRootfs: true, PidsLimit: 128, PortBindings: {},
+      Tmpfs: { '/tmp': 'rw', '/app/.next/cache': 'rw' } },
+    Mounts: [
+      { Type: 'tmpfs', Destination: '/tmp' },
+      { Type: 'tmpfs', Destination: '/app/.next/cache' },
+    ],
+    NetworkSettings: { Networks: { [context.network]: { NetworkID: 'n'.repeat(64) } }, Ports: {} },
+  };
+  assertOwnedSmokeContainer(frontend, 'frontend', context, plan, { running: true });
+
+  for (const [pattern, mutate] of [
+    [/effective readonly rootfs mismatch/u, value => { value.HostConfig.ReadonlyRootfs = false; }],
+    [/effective pids limit mismatch/u, value => { value.HostConfig.PidsLimit = 9999; }],
+    [/tmpfs mount option mismatch/u, value => { value.HostConfig.Tmpfs['/etc/nginx/conf.d'] = 'rw,nosuid,size=16m,uid=101,gid=101'; }],
+    [/tmpfs mount option mismatch/u, value => { value.HostConfig.Tmpfs['/etc/nginx/conf.d'] = 'rw,noexec,nosuid,size=16m'; }],
+    [/unexpected tmpfs mount/u, value => { value.Mounts.push({ Type: 'tmpfs', Destination: '/var/cache/nginx' }); }],
+    [/unexpected host tmpfs mount/u, value => { value.HostConfig.Tmpfs['/var/cache/nginx'] = 'rw'; }],
+    [/missing declared tmpfs mount/u, value => { delete value.HostConfig.Tmpfs['/etc/nginx/conf.d']; }],
+  ]) {
+    const changed = structuredClone(edge);
+    mutate(changed);
+    assert.throws(() => assertOwnedSmokeContainer(changed, 'edge', context, plan, { running: true }), pattern);
+  }
+});
+
 test('CI discovery stays complete even if execution arguments accidentally narrow tests', () => {
   const selection = ['--project=full-suite', 'e2e/journeys/online-polls.spec.ts', '--grep=one-test', '--no-deps'];
   assert.deepEqual(discoveryArguments(selection, true), ['--project=api-contract', '--project=full-suite', '--list', '--reporter=json']);
