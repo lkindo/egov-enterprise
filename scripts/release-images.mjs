@@ -375,8 +375,11 @@ export function verifyReleaseImages(env, run = runDocker) {
 }
 
 export function publishReleaseImages(env, { run = runDocker, write = writeExclusiveFile, exists = existsSync, read = readFileSync, readArchive = readImageArchive } = {}) {
-  if (env.GITHUB_EVENT_NAME !== 'push' || !/^refs\/tags\/v[^\s]+$/u.test(env.GITHUB_REF ?? '')) {
-    throw new Error('Image publication requires a release tag push.');
+  // 태그 릴리스, 또는 main CI 성공 뒤의 지속 배포(release.yml verify 가 그 커밋의 필수 체크를 확인한다)만 발행한다.
+  const tagRelease = env.GITHUB_EVENT_NAME === 'push' && /^refs\/tags\/v[^\s]+$/u.test(env.GITHUB_REF ?? '');
+  const continuousDeploy = env.GITHUB_EVENT_NAME === 'workflow_run' && env.GITHUB_REF === 'refs/heads/main';
+  if (!tagRelease && !continuousDeploy) {
+    throw new Error('Image publication requires a release tag push or a main continuous deploy run.');
   }
   const output = 'release-manifest.json';
   // A stale receipt cannot be mistaken for this attempt's completion.
