@@ -147,6 +147,8 @@ export function createReleaseSmokePlan(rendered, context, credentials) {
         RRNO_ACTIVE_KEY_ID: credentials.rrnoActiveKeyId, RRNO_KEYS_JSON: credentials.rrnoKeysJson,
         ALGORITHM_KEY: credentials.encryption, ADMIN_INITIAL_PASSWORD: credentials.admin,
         OLD_ALGORITHM_KEY: '', MAIL_HOST: '127.0.0.1', TRUSTED_PROXIES: `${context.frontendIp}/32`,
+        // 스모크는 업로드 검사기 없이 이미지·경계만 본다 — 운영 오버레이는 검사기나 이 명시 허용을 요구한다(UploadContentScanGuard).
+        FILE_UPLOAD_ALLOW_UNSCANNED: 'true',
         CORS_ORIGIN_1: 'http://edge:8080' };
       service.volumes = [{ type: 'volume', source: 'attachment_storage', target: '/app/storage' }];
     } else if (name === 'frontend') {
