@@ -249,6 +249,16 @@ else
     exit 1
 fi
 
+# 같은 호스트의 다른 컨테이너와 이름·호스트 포트가 겹치는 경우처럼 서버에만 있는 조정은 서버에 둔 overlay 하나로 더한다.
+# 저장소의 compose 보다 뒤에 겹치므로 그 파일은 운영자만 쓸 수 있는 곳에 둔다.
+if [ -n "${DEPLOY_COMPOSE_OVERLAY:-}" ]; then
+    if [ ! -f "$DEPLOY_COMPOSE_OVERLAY" ]; then
+        echo "ERROR: DEPLOY_COMPOSE_OVERLAY 파일이 없습니다: $DEPLOY_COMPOSE_OVERLAY" >&2
+        exit 1
+    fi
+    COMPOSE_FILES+=(-f "$DEPLOY_COMPOSE_OVERLAY")
+fi
+
 # 운영 배포와 백업/복원은 같은 immutable release 이미지를 사용해야 한다. 로컬 checkout을
 # `up --build`로 즉석 빌드하면 registry에서 다시 얻을 수 없어 clean host 복원이 불가능하고,
 # 백업 manifest의 image provenance도 거짓이 된다. API/프런트 이미지는 동일 revision label을
