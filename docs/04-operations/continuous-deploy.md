@@ -1,0 +1,167 @@
+# 지속 배포 — main 병합에서 단일 서버까지
+
+main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에 배포하는 경로다. 기본은 꺼져 있고, 켜도 태그 릴리스
+경로([release.yml](../../.github/workflows/release.yml)의 `v*` 태그)는 그대로다.
+
+## 1. 흐름
+
+1. PR 이 병합되면 main 에서 CI(`Java CI with Gradle`)가 돈다. 기반 설비 문제(Maven 429 등)로 실패하면 그 실행의
+   실패한 잡만 다시 돌린다 — 성공하면 배포 계기가 된다. main 에서 CI 를 수동 실행하면 UI 품질 증거 append-only 검사가
+   `workflow_dispatch` 를 거부해 실패하므로 배포 계기가 되지 못한다.
+2. 그 CI 가 성공하고 그 커밋이 여전히 main 끝이면 `release.yml` 이 `workflow_run` 으로 돈다. 그새 다른 병합이
+   들어왔으면 건너뛰고, 그 커밋의 CI 완료가 다시 부른다.
+3. `verify` — 그 커밋의 main 포함과 필수 체크 6개 성공을 확인하고 컴파일·하네스·타입 검사를 다시 돈다. 태그 릴리스가
+   보는 직전 릴리스 이후 main 이력 검사([release-main-history.mjs](../../scripts/release-main-history.mjs))는 돌지 않는다 —
+   앞 커밋의 빨간 실행 하나가 이후 배포를 모두 멈추는데, 그것을 덮을 수동 전수 실행이 위 이유로 초록이 될 수 없다. 그래서
+   push CI 가 직전 커밋과의 차이만 본 커밋도 배포된다. 앞 커밋의 실패가 그대로 남은 결함인지는 병합하는 사람이 본다.
+4. `build-and-push` — 두 이미지를 빌드해 revision 라벨을 대조하고, 취약점 검사(Trivy)·SBOM 을 만든 뒤 GHCR 에
+   `sha-<커밋>` 태그로 올리고 digest 매니페스트를 낸다. GitHub 릴리스는 만들지 않는다.
+5. `deploy` — `production` 환경의 SSH 키로 서버에 접속해 GHCR 읽기 토큰 한 줄과 매니페스트만 표준 입력으로 보낸다.
+   서버의 [수신기](../../scripts/deploy-receiver.sh)가 검증한 뒤 같은 커밋의 compose 파일로 번들 DB 를 덤프하고
+   [deploy.sh](../../scripts/deploy.sh) 를 실행한다. 새 API 는 기동하면서 Flyway 마이그레이션을 적용한다.
+
+운영 시크릿(JWT·MFA·주민번호 키링, DB 비밀번호 등)은 서버 파일에만 있고 GitHub 에는 없다. 배포 키는 서버에서 수신기만
+실행하게 묶여 있고, 수신기는 main 이력에 있는 커밋과 이 저장소 소유자의 GHCR 이미지(`egov-api`·`egov-frontend`)만
+받는다. 첫 배포는 그때의 main 끝 커밋만 받고, 그 뒤로는 지금까지 배포한 가장 새 커밋보다 과거인 커밋을 건너뛴다. 그래서
+키가 새도 셸을 얻거나 다른 코드·과거 버전을 올릴 수 없다. 첫 배포 잡이 도는 사이 main 에 다른 병합이 들어오면 그 잡은
+실패하고, 새 main 끝 커밋의 배포가 첫 배포가 된다.
+
+## 2. 켜고 끄기
+
+| 위치 | 이름 | 값 |
+|---|---|---|
+| 저장소 변수 | `CD_DEPLOY_ENABLED` | `true` 면 켜진다. 지우거나 다른 값이면 main CI 뒤에 아무것도 발행·배포하지 않는다 |
+| 저장소 변수 | `BACKEND_API_URL`·`NEXT_PUBLIC_API_URL` | 프런트 이미지 빌드 인자. compose 안의 `http://api:8080/api/v1` |
+| `production` 환경 시크릿 | `DEPLOY_SSH_KEY` | 배포 전용 ed25519 개인키(서버에서 수신기만 실행하게 묶은 키) |
+| `production` 환경 시크릿 | `DEPLOY_SSH_TARGET` | `<배포 사용자>@<서버 주소>` |
+| `production` 환경 시크릿 | `DEPLOY_SSH_KNOWN_HOSTS` | 서버 호스트 키 한 줄. `ssh-keyscan` 결과를 이미 신뢰하는 접속에서 본 지문과 대조한 뒤 넣는다 |
+| `production` 환경 배포 가지 | Selected branches and tags → `main` | 다른 가지에서 돈 워크플로가 위 시크릿을 받지 못하게 한다 |
+| 서버 파일 | `/opt/egov-service/deploy.hold` | 있으면 수신기가 자동 배포를 받지 않고 실패로 돌려준다(되돌리기는 받는다). 지운 뒤 그 `deploy` 잡을 다시 돌린다 |
+
+`deploy` 잡만 다시 돌려도 서버가 이미 더 새 커밋을 배포했으면 건너뛴다. 과거로 돌리는 것은 4절의 서버 명령으로만 한다.
+서버에서 되돌린 뒤 지금까지 배포한 가장 새 커밋의 `deploy` 잡을 다시 돌리면 그 커밋이 다시 올라간다 — 되돌린 가동본을
+지켜야 하는 동안은 `deploy.hold` 를 둔다.
+배포 잡끼리는 동시성 그룹으로 묶지 않는다. 동시에 도착하면 수신기가 잠금으로 하나씩 받는다(최대 30분 대기).
+
+## 3. 서버 준비(한 번)
+
+1. Docker Engine 과 compose 플러그인(시스템 경로 설치 — 수신기는 `DOCKER_CONFIG` 를 임시 디렉터리로 바꾼다), `git`·`jq`·`flock`·`timeout`.
+2. 배포 사용자(예: `egov-deploy`)를 만들고 `docker` 그룹에 넣는다. `docker` 그룹은 root 와 같은 권한이므로 이 사용자의
+   `authorized_keys` 에는 아래 묶인 키만 둔다.
+3. `/opt/egov-service` 를 배포 사용자 소유로 만들고 `/opt/egov-service/src` 에 이 저장소를 `https://github.com/<소유자>/<저장소>`
+   로 clone 한다. 수신기는 이 origin 의 소유자로 허용할 GHCR 이미지를 정한다.
+4. `/etc/egov-service/deploy.env` 를 `root:<배포 사용자>` `0640` 으로 만든다. 한 줄에 `KEY=값` 하나이고, 값은 따옴표 없이
+   글자 그대로 쓴다(셸로 실행하지 않는다 — JSON 키링도 그대로 한 줄). 필수 항목은 deploy.sh 첫 부분과
+   [운영 오버레이](../../docker-compose.prod.yml)의 `:?` 항목이 정본이며, 키 형식과 생성 명령은
+   [crypto-key-rotation.md](crypto-key-rotation.md)(§2 `ALGORITHM_KEY`, §7.1 주민번호 키링, §8 JWT)와
+   [mfa-operations.md](mfa-operations.md) 를 따른다. 단일 서버에서 정할 값은 다음과 같다.
+   - `COMPOSE_PROJECT_NAME` — 같은 서버의 다른 compose 프로젝트와 볼륨·네트워크 이름이 겹치지 않게 정한다.
+   - `DB_URL=jdbc:postgresql://db:5432/egovdb` (번들 DB), `DB_USERNAME`·`DB_PASSWORD` — 번들 DB 는 첫 기동 때 이 계정으로 만들어진다.
+   - `CORS_ORIGIN_1=https://<접속 주소>`
+   - `MAIL_HOST` — SMTP 가 없으면 `127.0.0.1`. 기동은 되지만 메일은 나가지 않는다.
+   - `FILE_UPLOAD_ALLOW_UNSCANNED` — 검사기 없는 이미지면 `true`([upload-malware-scanning.md](upload-malware-scanning.md)).
+   - `ADMIN_INITIAL_PASSWORD` — 첫 기동 때 관리자 계정에 한 번 설정된다. 보호계정이라 첫 로그인 뒤 TOTP 등록을 요구한다(`MFA_REQUIRE_PROTECTED` 기본 `true`).
+   - `EDGE_HTTP_PORT=127.0.0.1:8088`, `EDGE_TRUSTED_UPSTREAM=<edge 가 보는 TLS 프록시 출발지>/32` — 아래 6번.
+   - 메모리가 작은 서버는 `API_MEM_LIMIT`(힙은 그 70%)·`FRONTEND_MEM_LIMIT`·`DB_MEM_LIMIT`·`EDGE_MEM_LIMIT` 를 줄인다.
+5. 같은 서버의 다른 컨테이너와 컨테이너 이름·호스트 포트가 겹치면 서버에만 둔 overlay 를 `DEPLOY_COMPOSE_OVERLAY` 로
+   지정한다(deploy.sh 와 수신기가 저장소 compose 뒤에 겹친다). API 컨테이너 이름(`egov-api`)은 deploy.sh 의 첨부 저장소
+   검사가 찾는 이름이라 바꾸지 않는다. 예: 이미 `egov-postgres`·5432 를 쓰는 DB 가 있을 때
+   ```yaml
+   services:
+     db:
+       container_name: egov-service-postgres
+       ports: !reset []
+   ```
+
+   compose 네트워크는 `172.28.0.0/24` 로 고정돼 있다(frontend 고정 주소 `172.28.0.10` 을 API 가 유일한 프록시로 믿는다).
+   `docker network inspect $(docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'` 로
+   서버의 다른 네트워크와 겹치지 않는지 먼저 본다. 겹치면 overlay 에서 서브넷·게이트웨이·`ip_range`·frontend
+   `ipv4_address`·`TRUSTED_PROXIES`(그 주소의 `/32`)를 함께 바꾼다.
+6. TLS 종단 프록시를 edge 앞에 둔다. edge 는 평문만 받고, 운영 프로필은 로그인 쿠키를 HTTPS 전용으로 보내므로 HTTPS 없이는
+   로그인할 수 없다. 예: Caddy 를 호스트 네트워크로 띄우고 Caddyfile 에 `<주소> { reverse_proxy 127.0.0.1:8088 }` 를 둔다.
+   도메인이 없으면 `<IP 의 점을 대시로>.sslip.io` 로도 Let's Encrypt 인증서를 받는다. edge 는 `EDGE_TRUSTED_UPSTREAM` 이 보낸
+   `X-Forwarded-For` 만 따르므로, 그 값은 edge 접근 로그에 찍히는 프록시 출발지 주소(호스트에서 게시 포트로 들어오면 보통
+   compose 네트워크 게이트웨이) 하나로 둔다.
+7. 수신기를 설치하고 배포 키를 묶는다.
+
+   ```bash
+   sudo install -m 755 /opt/egov-service/src/scripts/deploy-receiver.sh /usr/local/bin/egov-deploy-receiver
+   # 배포 사용자의 ~/.ssh/authorized_keys 한 줄
+   restrict,command="/usr/local/bin/egov-deploy-receiver" ssh-ed25519 AAAA… egov-ci-deploy
+   ```
+
+   수신기는 저장소에서 자동으로 갱신하지 않는다 — 배포 키가 자기 실행 파일을 바꿀 수 없게 하려는 것이다.
+   수신기를 바꾼 커밋이 병합되면 서버에서 위 `install` 을 다시 한다.
+8. 클라우드 보안 목록과 서버 방화벽에서 TCP 80·443 을 연다. 8080(API)·9090(관리)은 루프백에만 열린다.
+
+## 4. 되돌리기
+
+수신기는 `/opt/egov-service/deploy-state.json` 한 파일에 지금 가동 중인 배포(`current`)·그 앞 가동본(`previous`)·지금까지
+배포한 가장 새 커밋(`highWater`)을 남기고, 가동본과 직전 가동본의 이미지를 지우지 않는다. 기록은 배포가 성공한 뒤에만
+바뀐다. 서버에서 배포 사용자로 실행한다.
+
+- **배포가 실패해 서비스가 반쯤 바뀐 채일 때** — 마지막 성공 배포로 다시 맞춘다.
+  `sudo -u egov-deploy /usr/local/bin/egov-deploy-receiver --restore deployed`
+- **성공한 배포를 취소할 때** — 그 앞 가동본으로 돌린다. 성공하면 기록의 `current`·`previous` 가 서로 바뀐다(한 번 더
+  실행하면 다시 앞으로 간다). `highWater` 는 그대로라 그보다 과거인 커밋은 자동 배포되지 않는다.
+  `sudo -u egov-deploy /usr/local/bin/egov-deploy-receiver --restore previous`
+
+되돌리기도 deploy.sh 를 거치므로 이미지 digest 를 레지스트리에서 다시 받는다. 패키지가 비공개면 그 전에 배포 사용자로
+`docker login ghcr.io`(읽기 권한 토큰)를 해 둔다.
+
+### 4.1 스키마를 바꾼 배포의 DB 되돌리기
+
+마이그레이션은 앞으로만 간다. 스키마를 바꾼 배포를 되돌릴 때는 앱보다 DB 를 먼저 그 전환 직전 덤프로 돌린다. 덤프 이후의
+쓰기는 모두 사라지므로 승인된 점검 창에서 한다. 덤프는 DB 만 담는다 — 덤프 뒤에 올린 첨부 실물은 볼륨에 남지만 그 기록은
+사라진다. 첨부까지 맞추는 전체 복원은 [백업·복원 런북](backup-and-restore-runbook.md)의 백업 세트로 한다.
+
+수신기는 배포 시도마다 `/opt/egov-service/backups/<KST 시각>-from-<가동본 12자>-to-<배포 커밋 12자>.dump` 를, 되돌리기마다
+`<KST 시각>-restore-to-<커밋 12자>.dump` 를 남긴다. 마지막 성공 배포 뒤 시도 덤프가 5개면 배포를 더 받지 않고, 성공한 배포
+뒤에만 시도 덤프를 최근 7개로 줄인다 — 그래서 한 전환의 첫 시도 덤프는 다음 성공 뒤에도 남는다. 되돌리기 덤프와 운영자가
+뜬 덤프는 지우지 않는다.
+
+서버에서 배포 사용자로, 단계마다 결과를 확인하며 진행한다. `svc` 는 이 프로젝트(`COMPOSE_PROJECT_NAME`)의 서비스 컨테이너를
+찾는다.
+
+```bash
+svc() { docker ps -aq --filter "label=com.docker.compose.project=egov-service" --filter "label=com.docker.compose.service=$1"; }
+```
+
+1. **자동 배포를 멈추고 진행 중인 배포를 기다린다.** `touch /opt/egov-service/deploy.hold` 뒤
+   `flock /opt/egov-service/deploy.lock true`. 이후 들어오는 배포 잡은 실패로 남는다.
+2. **되돌아갈 가동본과 덤프를 정한다.** 잠금이 풀린 뒤의 `deploy-state.json` 을 본다. 되돌아갈 가동본 R 은 성공한 배포를
+   취소하면 `previous`, 실패한 배포를 정리하면 `current` 다(7단계의 `--restore previous`·`deployed`). 덤프는 이름이
+   `-from-<R 의 12자>-` 인 시도 덤프 가운데 **가장 이른 것**이다 — R 이 가동 중일 때 뜬 첫 덤프라 그 뒤 시도의
+   마이그레이션이 들어 있지 않다.
+3. **덤프를 끝까지 읽어 본다.** `docker exec -i "$(svc db)" pg_restore --file=/dev/null < <덤프>` — 목차만 보는 `--list`
+   와 달리 데이터 본문까지 읽어, 잘린 덤프를 DB 를 지우기 전에 잡는다.
+4. **쓰기를 멈춘다.** `docker stop $(svc frontend)`·`docker stop $(svc api)` 를 따로 실행하고,
+   `docker ps --filter label=com.docker.compose.project=egov-service` 에 api·frontend 가 없음을 확인한다.
+5. **지금 DB 를 떠 둔다.** 쓰기가 멈춘 뒤라 이 안전 덤프가 지금 상태 전부다.
+   `docker exec "$(svc db)" sh -c 'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > /opt/egov-service/backups/<KST 시각>-before-db-restore.dump`
+   가 성공하고 파일이 비어 있지 않은지 본다. 이때 `deploy-state.json` 의 `current` 커밋도 적어 둔다.
+6. **DB 를 새로 만들어 복원한다**(런북 §3 의 3단계와 같은 명령).
+
+   ```bash
+   docker exec -i "$(svc db)" sh -c \
+     'dropdb -U "$POSTGRES_USER" --maintenance-db=postgres --if-exists --force "$POSTGRES_DB" && \
+      createdb -U "$POSTGRES_USER" --maintenance-db=postgres --owner="$POSTGRES_USER" --template=template0 "$POSTGRES_DB" && \
+      exec pg_restore --exit-on-error --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < <덤프>
+   ```
+
+7. **앱을 R 로 올린다.** `/usr/local/bin/egov-deploy-receiver --restore previous`(또는 `deployed`). 확인한 뒤
+   `rm /opt/egov-service/deploy.hold` 로 자동 배포를 다시 켠다. 멈춘 동안 실패로 남은 배포 잡을 다시 돌리면 R 보다 새 커밋이
+   다시 올라가므로, R 을 지켜야 하면 hold 를 둔 채 둔다.
+
+6·7단계가 실패하면 hold 를 둔 채 멈춘다. 7단계가 실패하면 일부 컨테이너가 떠 있을 수 있으니 4단계의 확인을 다시 한다.
+원래대로 돌리려면 5단계의 안전 덤프와 그때 적어 둔 `current` 커밋으로 3·4·6·7단계를 되풀이한다(5단계는 건너뛴다 — DB 가
+이미 지워졌을 수 있다). 7단계의 인자는 그 커밋이 지금 기록의 `current`·`previous` 어느 쪽인지로 고른다.
+
+## 5. 한계
+
+- 서버 한 대, API 노드 하나다. compose 가 컨테이너를 다시 만드는 동안 끊기며, API 종료 유예와 기동·헬스 대기를 합치면
+  몇 분이 될 수 있다.
+- 배포 직전 덤프는 DB 만 담고 성공한 배포 뒤 최근 7개만 남긴다. 첨부 실물과 키를 포함한 정기 백업은 런북대로 따로 한다.
+- `highWater` 는 커밋만 기억하고 그 커밋으로 처음 배포한 이미지 digest 는 기억하지 않는다. 같은 커밋을 다시 빌드한 이미지도
+  받는다(GHCR 패키지에 쓰려면 이 저장소의 쓰기 권한이 필요하다).
+- 메일·문자 발송은 서버의 `MAIL_HOST`·`NURI_SMS_*` 를 실제 값으로 넣기 전에는 나가지 않는다.

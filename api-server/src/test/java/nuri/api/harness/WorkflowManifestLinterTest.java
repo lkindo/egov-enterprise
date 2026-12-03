@@ -698,7 +698,23 @@ class WorkflowManifestLinterTest {
     private List<String> releasePublicationViolations(Map<?, ?> root) {
         List<String> violations = new ArrayList<>();
         String publishCondition = "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')";
+        String publishOrDeployCondition = "(" + publishCondition + ") || github.event_name == 'workflow_run'";
+        // 지속 배포는 운영 서버에 닿으므로 발행 자체를 이 저장소 main 에서 성공한 CI 가 부른, 지금도 main 끝인 커밋으로 묶는다.
+        String continuousDeployGate = "github.event_name != 'workflow_run' || ( vars.CD_DEPLOY_ENABLED == 'true'"
+                + " && github.event.workflow_run.conclusion == 'success'"
+                + " && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')"
+                + " && github.event.workflow_run.head_branch == 'main'"
+                + " && github.event.workflow_run.head_repository.full_name == github.repository"
+                + " && github.event.workflow_run.head_sha == github.sha)";
         Map<?, ?> jobs = asMap(root.get("jobs"));
+        if (!continuousDeployGate.equals(Objects.toString(asMap(jobs.get("verify")).get("if"), "").replaceAll("\\s+", " ").strip())) {
+            violations.add("지속 배포 발행 조건(성공한 main CI·같은 저장소·main 끝 커밋) 불일치");
+        }
+        Map<?, ?> deploy = asMap(jobs.get("deploy"));
+        if (!"build-and-push".equals(deploy.get("needs")) || !"github.event_name == 'workflow_run'".equals(deploy.get("if"))
+                || !"production".equals(deploy.get("environment"))) {
+            violations.add("배포 잡의 발행 의존·지속 배포 전용·production 환경 조건 불일치");
+        }
         List<?> verifySteps = asList(asMap(jobs.get("verify")).get("steps"));
         Map<?, ?> build = asMap(jobs.get("build-and-push"));
         List<?> steps = asList(build.get("steps"));
@@ -715,9 +731,12 @@ class WorkflowManifestLinterTest {
         if (!"false".equals(Objects.toString(asMap(root.get("env")).get("DOCKER_BUILD_RECORD_UPLOAD"), ""))) {
             violations.add("dry-run build record upload 금지 누락");
         }
-        if (!publishCondition.equals(findStep(verifySteps,
-                "Require tagged commit on main with complete CI evidence").get("if"))) {
-            violations.add("main/필수 체크 검증의 태그 발행 조건 불일치");
+        if (!publishOrDeployCondition.equals(findStep(verifySteps, "Require tagged commit on main with complete CI evidence").get("if"))) {
+            violations.add("main 포함·필수 체크 검증의 발행 조건 불일치");
+        }
+        // 이력 검사는 태그 릴리스 전용이다 — 지속 배포에 걸면 빨간 main 실행 하나가 배포를 영구히 멈춘다(release.yml 주석).
+        if (!publishCondition.equals(findStep(verifySteps, "Require no unresolved red main run since the previous release").get("if"))) {
+            violations.add("main 이력 검증의 태그 릴리스 전용 조건 불일치");
         }
         int preflight = indexOfStep(verifySteps, "Validate release API build configuration");
         if (preflight < 0 || preflight >= indexOfStep(verifySteps, "Compilation integrity gate (AGENTS.md Verification)")) {
@@ -782,8 +801,9 @@ class WorkflowManifestLinterTest {
         for (String name : List.of("Login to GitHub Container Registry",
                 "Publish verified images and complete manifest", "Create GitHub Release")) {
             Map<?, ?> step = findStep(steps, name);
-            if (!publishCondition.equals(step.get("if")) || step.containsKey("continue-on-error")) {
-                violations.add("발행 단계의 태그 전용/오류 차단 조건 불일치: " + name);
+            String expected = "Create GitHub Release".equals(name) ? publishCondition : publishOrDeployCondition;
+            if (!expected.equals(step.get("if")) || step.containsKey("continue-on-error")) {
+                violations.add("발행 단계의 태그·지속 배포 전용/오류 차단 조건 불일치: " + name);
             }
         }
         Map<?, ?> loginWith = asMap(findStep(steps, "Login to GitHub Container Registry").get("with"));
@@ -834,7 +854,16 @@ class WorkflowManifestLinterTest {
                 source.replace("            release-scan/output/frontend.cdx.json", "            missing-sbom.json"),
                 source.replace("            release-scan/output/frontend.vuln.json", "            missing-vulnerability-report.json"),
                 source.replace("fail_on_unmatched_files: true", "fail_on_unmatched_files: false"),
-                source.replace("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", "if: always()"));
+                source.replace("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')", "if: always()"),
+                source.replace("if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')",
+                        "if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_run'"),
+                source.replace("&& github.event.workflow_run.conclusion == 'success'", "&& true"),
+                source.replace("&& github.event.workflow_run.head_repository.full_name == github.repository", "&& true"),
+                source.replace("&& github.event.workflow_run.head_sha == github.sha)", "&& true)"),
+                source.replace("vars.CD_DEPLOY_ENABLED == 'true'", "true"),
+                source.replaceFirst("(name: Require no unresolved red main run since the previous release\\R\\s+if: ).*",
+                        "$1(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_run'"),
+                source.replace("environment: production", "environment: staging"));
         for (String fixture : fixtures) {
             assertThat(fixture).isNotEqualTo(source);
             assertThat(releasePublicationViolations(asMap(new Yaml().load(fixture)))).isNotEmpty();

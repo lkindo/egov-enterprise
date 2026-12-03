@@ -126,6 +126,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [backup-and-restore-runbook.md](04-operations/backup-and-restore-runbook.md) | DB·첨부 실물·암호화 키를 한 세트로 백업/복원하는 절차, 복원 확인, 주기·보존·RTO/RPO 의 템플릿 권장 시작값, 복원 훈련 도구와 기록 양식(실제 값·증거는 기관 몫) |
 | [durable-work-recovery.md](04-operations/durable-work-recovery.md) | 후속 작업 상태·시도 한도·감사와 결속한 재처리, 교체 파일 보호와 중단 후 재개 |
 | [sms-provider-operations.md](04-operations/sms-provider-operations.md) | SENS 설정, 접수·최종 전달 구분과 불확실한 발송의 재전송 방지 |
+| [continuous-deploy.md](04-operations/continuous-deploy.md) | main 병합 → CI 성공 → 이미지 게시 → SSH 로 단일 서버 배포까지의 지속 배포, 켜는 법·서버 준비·되돌리기 |
 | [upload-malware-scanning.md](04-operations/upload-malware-scanning.md) | 업로드 악성코드 검사 — 기본 형식 검사의 한계, 운영 기동 조건(검사기 등록 또는 `FILE_UPLOAD_ALLOW_UNSCANNED=true`), 검사기 계약과 ClamAV 연동 |
 | [mfa-operations.md](04-operations/mfa-operations.md) | TOTP 등록·로그인·분실 복구, 키 설정·백업, 세션 폐기·감사와 보호계정 단계 적용 경계 |
 | [authorization-cutover-runbook.md](04-operations/authorization-cutover-runbook.md) | 구 writer 중지·백업·V2_98/99·검증·수동 Contract·새 앱 기동 및 복구 경계 |

@@ -950,6 +950,17 @@ test('dry-run verifies without writing and cannot enter publication', () => {
   assert.equal(runner.writes.length, 0);
 });
 
+test('continuous deploy publishes only from a main workflow_run; branch pushes and other refs stay refused', () => {
+  const runner = fixture();
+  const manifest = publishReleaseImages({ ...env, GITHUB_EVENT_NAME: 'workflow_run', GITHUB_REF: 'refs/heads/main' }, runner);
+  assert.deepEqual(manifest, { schemaVersion: 1, revision, apiImage: refs[0], frontendImage: refs[1] });
+  for (const [event, ref] of [['workflow_run', 'refs/heads/feature'], ['push', 'refs/heads/main'], ['workflow_dispatch', 'refs/heads/main']]) {
+    const refused = fixture();
+    assert.throws(() => publishReleaseImages({ ...env, GITHUB_EVENT_NAME: event, GITHUB_REF: ref }, refused), /tag push or a main continuous deploy/u);
+    assert.equal(refused.calls.some((args) => args[1] === 'push'), false);
+  }
+});
+
 test('missing registry digest and stale manifest fail closed', () => {
   const runner = fixture({ missingDigest: true });
   assert.throws(() => publishReleaseImages(env, runner), /digest is unavailable/u);
