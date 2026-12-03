@@ -192,6 +192,19 @@ while IFS= read -r signing_kid; do
     fi
 done < <(printf '%s' "$JWT_SIGNING_KEYS_JSON" | jq -r 'keys[]')
 
+# 같은 호스트의 다른 컨테이너와 이름·호스트 포트가 겹치는 경우처럼 서버에만 있는 조정은 서버에 둔 overlay 하나로 더한다.
+# 저장소의 compose 보다 뒤에 겹치므로 그 파일은 운영자만 쓸 수 있는 곳에 둔다. 아래 DB 모드 검사가 실제 기동과 같은
+# 구성을 보도록 검사 전에 파일 목록에 넣는다.
+if [ -n "${DEPLOY_COMPOSE_OVERLAY:-}" ] && [ ! -f "$DEPLOY_COMPOSE_OVERLAY" ]; then
+    echo "ERROR: DEPLOY_COMPOSE_OVERLAY 파일이 없습니다: $DEPLOY_COMPOSE_OVERLAY" >&2
+    exit 1
+fi
+add_server_overlay() {
+    if [ -n "${DEPLOY_COMPOSE_OVERLAY:-}" ]; then
+        COMPOSE_FILES+=(-f "$DEPLOY_COMPOSE_OVERLAY")
+    fi
+}
+
 # DB 배포 모드(bundled 기본값 / managed 외부 관리형 PostgreSQL).
 # 오타 값이 조용히 번들 DB 나 미검증 외부 DB 로 넘어가지 않도록 bundled·managed 만 허용한다.
 DEPLOY_DB_MODE_EFFECTIVE=$(printf '%s' "${DEPLOY_DB_MODE:-bundled}" | tr '[:upper:]' '[:lower:]')
@@ -204,6 +217,7 @@ case "$DB_URL" in
         exit 1
         ;;
 esac
+    add_server_overlay
 elif [ "$DEPLOY_DB_MODE_EFFECTIVE" = "managed" ]; then
     if ! command -v node >/dev/null 2>&1; then
         echo "ERROR: DEPLOY_DB_MODE=managed 사전 검증에는 node가 필요합니다." >&2
@@ -215,6 +229,7 @@ elif [ "$DEPLOY_DB_MODE_EFFECTIVE" = "managed" ]; then
     fi
     node "$WORKSPACE_DIR/scripts/managed-db-env-check.mjs" --check-ca-files --defer-runtime-uid
     COMPOSE_FILES+=(-f docker-compose.managed-db.yml)
+    add_server_overlay
     if ! MANAGED_SERVICES=$(docker compose "${COMPOSE_FILES[@]}" config --services 2>/dev/null); then
         echo "ERROR: DEPLOY_DB_MODE=managed compose 구성을 해석하지 못했습니다." >&2
         exit 1

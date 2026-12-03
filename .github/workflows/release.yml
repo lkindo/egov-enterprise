@@ -18,6 +18,12 @@ on:
   push:
     tags:
       - 'v*'
+  # 지속 배포(docs/04-operations/continuous-deploy.md): main CI 가 초록인 커밋을 같은 검증·검사를 거쳐 이미지로 내고
+  # 설정된 서버에 배포한다. 저장소 변수 CD_DEPLOY_ENABLED=true 가 아니면 verify 부터 건너뛰어 아무것도 발행하지 않는다.
+  workflow_run:
+    workflows: ["Java CI with Gradle"]
+    types: [completed]
+    branches: [main]
 
 permissions:
   # [2026-09-16 DEC-OPS-103] 이미지를 GHCR 로 발행한다. W0-11 이 packages:write 를 뺀 이유(GHCR 미사용)가
@@ -35,6 +41,17 @@ env:
 jobs:
   # [W0-11] 릴리스 전제 조건. 실패하면 배포도 릴리스도 발행되지 않는다.
   verify:
+    # 지속 배포는 main 에서 돈 CI(병합 push 또는 수동 전수 실행)가 성공했고 그 커밋이 지금도 main 끝일 때만 진행한다.
+    # 그새 다른 병합이 들어왔으면 그 커밋의 CI 완료가 다시 이 워크플로를 부르므로 여기서는 건너뛴다(GITHUB_SHA 가 이미지
+    # revision 이 된다). 순서가 뒤바뀐 배포는 서버 수신기가 과거 커밋으로 판정해 건너뛴다.
+    if: >-
+      github.event_name != 'workflow_run' || (
+        vars.CD_DEPLOY_ENABLED == 'true'
+        && github.event.workflow_run.conclusion == 'success'
+        && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')
+        && github.event.workflow_run.head_branch == 'main'
+        && github.event.workflow_run.head_repository.full_name == github.repository
+        && github.event.workflow_run.head_sha == github.sha)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -43,7 +60,7 @@ jobs:
           fetch-depth: 0
 
       - name: Require tagged commit on main with complete CI evidence
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_run'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -92,6 +109,9 @@ jobs:
         with:
           node-version: "22"
 
+      # 태그 릴리스에서만 본다. 지속 배포에 걸면 main 커밋 하나의 빨간 실행이 이후 배포를 모두 멈추는데, 그것을 덮을 main
+      # 수동 전수 실행은 UI 품질 증거 append-only 검사가 workflow_dispatch 를 거부해 초록이 될 수 없다. 지속 배포는 배포
+      # 커밋 자체의 성공한 main CI 와 위의 필수 체크로 판정한다.
       - name: Require no unresolved red main run since the previous release
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:
@@ -139,6 +159,8 @@ jobs:
     permissions:
       contents: write
       packages: write
+    outputs:
+      manifest: ${{ steps.publish.outputs.manifest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -232,7 +254,7 @@ jobs:
         run: node scripts/release-images.mjs scan
 
       - name: Login to GitHub Container Registry
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_run'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4.8.0
         with:
           registry: ghcr.io
@@ -240,7 +262,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish verified images and complete manifest
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || github.event_name == 'workflow_run'
         env:
           RELEASE_NAMESPACE: ${{ steps.registry.outputs.namespace }}
           BACKEND_TAGS: ${{ steps.meta-backend.outputs.tags }}
@@ -248,6 +270,11 @@ jobs:
           BACKEND_IMAGE_ID: ${{ steps.build-backend.outputs.imageid }}
           FRONTEND_IMAGE_ID: ${{ steps.build-frontend.outputs.imageid }}
         run: node scripts/release-images.mjs publish
+
+      - name: Hand the published manifest to the deploy job
+        id: publish
+        if: github.event_name == 'workflow_run'
+        run: printf 'manifest=%s\n' "$(jq -c . release-manifest.json)" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -266,3 +293,39 @@ jobs:
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # 지속 배포의 마지막 단계. 배포 키는 서버의 authorized_keys 에서 command= 로 scripts/deploy-receiver.sh 만 실행하게
+  # 묶여 있어, 이 잡이 보내는 것은 표준 입력(GHCR 읽기 토큰 한 줄 + 매니페스트)뿐이다. 운영 시크릿은 서버에만 있다.
+  # 동시성 그룹은 두지 않는다 — 그룹은 대기 중인 잡을 뒤에 온 잡으로 바꿔 치워, 늦게 빌드된 과거 커밋이 최신 커밋의
+  # 배포를 지울 수 있다. 순서는 서버 수신기가 잠금으로 한 번에 하나씩 받고 과거 커밋을 건너뛰어 정한다.
+  deploy:
+    needs: build-and-push
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    permissions:
+      packages: read
+    steps:
+      - name: Deploy the published release over SSH
+        env:
+          MANIFEST: ${{ needs.build-and-push.outputs.manifest }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_SSH_TARGET: ${{ secrets.DEPLOY_SSH_TARGET }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for v in MANIFEST DEPLOY_SSH_KEY DEPLOY_SSH_TARGET DEPLOY_SSH_KNOWN_HOSTS; do
+            if [ -z "${!v}" ]; then
+              echo "::error::배포 설정 $v 가 비어 있습니다(production 환경 시크릿 또는 build-and-push 출력)."
+              exit 1
+            fi
+          done
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          { printf '%s\n' "$GHCR_TOKEN"; printf '%s\n' "$MANIFEST"; } \
+            | ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+                -o ServerAliveInterval=30 "$DEPLOY_SSH_TARGET" deploy
