@@ -18,6 +18,7 @@ import nuri.business.service.file.dto.FileReadSnapshot;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.io.InputStream;
@@ -68,6 +70,8 @@ public class FileService extends BaseAbstractService {
     private static final int MAX_ORIGINAL_FILENAME_LENGTH = 300;
     private static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
     private static final long MAX_REQUEST_SIZE_BYTES = 50L * 1024 * 1024;
+    private long maxFileSizeBytes = MAX_FILE_SIZE_BYTES;
+    private long maxRequestSizeBytes = MAX_REQUEST_SIZE_BYTES;
     private static final String NO_FILE_MESSAGE = "올릴 파일이 없습니다. 내용이 있는 파일을 선택해 주세요.";
     private static final int SIGNATURE_READ_SIZE = 16;
 
@@ -108,6 +112,23 @@ public class FileService extends BaseAbstractService {
     @Autowired
     public void setAttachmentQuota(AttachmentQuota attachmentQuota) {
         this.attachmentQuota = required(attachmentQuota, "attachmentQuota 는 null 일 수 없습니다");
+    }
+
+    /** spring.servlet.multipart 상한을 주입받아 HTTP 파서와 서비스 선검증 기준을 맞춘다(0 이하·미지정은 기본값 유지). */
+    @Autowired
+    public void setMultipartSizeLimits(
+            @Value("${spring.servlet.multipart.max-file-size:10MB}") DataSize maxFileSize,
+            @Value("${spring.servlet.multipart.max-request-size:50MB}") DataSize maxRequestSize) {
+        this.maxFileSizeBytes = positiveBytesOrDefault(maxFileSize, MAX_FILE_SIZE_BYTES);
+        this.maxRequestSizeBytes = positiveBytesOrDefault(maxRequestSize, MAX_REQUEST_SIZE_BYTES);
+    }
+
+    private static long positiveBytesOrDefault(@Nullable DataSize configured, long defaultBytes) {
+        if (configured == null) {
+            return defaultBytes;
+        }
+        long bytes = configured.toBytes();
+        return bytes > 0 ? bytes : defaultBytes;
     }
 
     /**
@@ -853,13 +874,13 @@ public class FileService extends BaseAbstractService {
             }
             containsFile = true;
             long size = file.getSize();
-            if (size > MAX_FILE_SIZE_BYTES) {
+            if (size > maxFileSizeBytes) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "파일 하나의 크기는 " + megabytes(MAX_FILE_SIZE_BYTES) + "MB 이하여야 합니다.");
+                        "파일 하나의 크기는 " + formatSizeLimit(maxFileSizeBytes) + " 이하여야 합니다.");
             }
-            if (totalSize > MAX_REQUEST_SIZE_BYTES - size) {
+            if (totalSize > maxRequestSizeBytes - size) {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "한 번에 올리는 파일의 전체 크기는 " + megabytes(MAX_REQUEST_SIZE_BYTES) + "MB 이하여야 합니다.");
+                        "한 번에 올리는 파일의 전체 크기는 " + formatSizeLimit(maxRequestSizeBytes) + " 이하여야 합니다.");
             }
             totalSize += size;
 
@@ -873,8 +894,15 @@ public class FileService extends BaseAbstractService {
         }
     }
 
-    private static long megabytes(long bytes) {
-        return bytes / (1024 * 1024);
+    private static String formatSizeLimit(long bytes) {
+        long megabyte = 1024L * 1024;
+        if (bytes >= megabyte && bytes % megabyte == 0) {
+            return (bytes / megabyte) + "MB";
+        }
+        if (bytes >= 1024L && bytes % 1024L == 0) {
+            return (bytes / 1024L) + "KB";
+        }
+        return bytes + "B";
     }
 
     private String validateFileExtension(String filename, UploadProfile profile) {
