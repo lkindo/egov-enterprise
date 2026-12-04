@@ -50,6 +50,19 @@ describe('MFA challenge workflow', () => {
     expect(screen.getByRole('button', { name: '인증 확인' })).toBeEnabled();
   });
 
+  it('points to signing in again, not to the code, when the site-wide setting changed under the challenge', async () => {
+    // 꺼진 동안 서버가 거부하는 입력은 복구 코드다 — 인증앱 코드는 꺼져 있어도 받는다.
+    vi.mocked(mfaService.verify).mockRejectedValue({ response: { status: 409 } });
+    render(<MfaChallengePanel stage="MFA_REQUIRED" onComplete={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '분실 시 복구 코드 사용' }));
+    fireEvent.change(screen.getByLabelText('복구 코드'), { target: { value: 'r'.repeat(22) } });
+    fireEvent.click(screen.getByRole('button', { name: '인증 확인' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('2단계 인증 설정이 바뀌어 이 단계를 이어갈 수 없습니다.');
+    expect(alert).not.toHaveTextContent('코드와 유효 시간을 확인');
+    expect(screen.getByRole('button', { name: '취소하고 다시 로그인' })).toBeEnabled();
+  });
+
   it('recovery requires re-enrollment and one-time codes acknowledgement before navigation', async () => {
     vi.mocked(mfaService.verify).mockResolvedValue({ authenticationStage: 'ENROLLMENT_REQUIRED', mfaChallengeExpiresAt: '2026-12-31T00:00:00Z' });
     vi.mocked(mfaService.prepare).mockResolvedValue({ secret: 'LOCAL-SETUP-KEY', otpauthUri: 'otpauth://totp/fixture', expiresAt: '2026-12-31T00:00:00Z' });

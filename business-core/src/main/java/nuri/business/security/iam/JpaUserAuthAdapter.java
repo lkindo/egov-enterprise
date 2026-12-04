@@ -18,6 +18,7 @@ public class JpaUserAuthAdapter implements UserAuthPort {
     private final AuthorizationSnapshotService snapshots;
     private final nuri.business.domain.auth.mfa.MfaCredentialRepository mfaCredentials;
     private final nuri.business.service.auth.mfa.MfaSettings mfaSettings;
+    private final nuri.business.service.auth.mfa.MfaSitePolicy mfaSitePolicy;
 
     @Override
     @Transactional(readOnly = true)
@@ -42,8 +43,10 @@ public class JpaUserAuthAdapter implements UserAuthPort {
                 .groups(snapshot.groups()).permissions(snapshot.permissions())
                 .authorizationVersion(snapshot.authorizationVersion())
                 .mfaCredentialVersion(mfa == null ? null : mfa.sessionVersion())
-                .mfaRequired((mfa != null && (mfa.isActive() || mfa.requiresEnrollment()))
-                        || (mfaSettings.requireProtected() && protectedAccount))
+                // 사이트 정책은 필수 대상일 때만 읽는다. 꺼져 있으면 비밀번호만으로 받은 세션이 통과하고, 다시 켜면 그 세션은
+                //   여기서 필수로 판정돼 인증 필터가 거부한다 — 켠 뒤 따로 세션을 지우지 않아도 다시 로그인하게 된다.
+                .mfaRequired(((mfa != null && (mfa.isActive() || mfa.requiresEnrollment()))
+                        || (mfaSettings.requireProtected() && protectedAccount)) && mfaSitePolicy.enabled())
                 .passwordChangeRequired(user.isTemporaryPassword())
                 // 저장 시각은 LocalDateTime.now()(JVM 기본 시간대)이므로 같은 기준으로 되돌린다.
                 .credentialsChangedAt(user.getChgPswdLastDt() == null ? null

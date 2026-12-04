@@ -20,6 +20,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import nuri.business.domain.auth.AuthSiteSetting;
+import nuri.business.domain.auth.AuthSiteSettingRepository;
 import nuri.business.domain.auth.RefreshTokenRepository;
 import nuri.business.domain.auth.mfa.*;
 import nuri.business.domain.user.entity.User;
@@ -66,6 +68,8 @@ class MfaServiceTest {
     private final PasswordEncoder passwords = mock(PasswordEncoder.class);
     private final EntityManager entities = mock(EntityManager.class);
     private final SensitiveAuditPort audit = mock(SensitiveAuditPort.class);
+    private final AuthSiteSettingRepository siteSettings = mock(AuthSiteSettingRepository.class);
+    private AuthSiteSetting siteRow;
     private final Map<String, User> userRows = new HashMap<>();
     private final Map<String, MfaCredential> credentialRows = new HashMap<>();
     private final Map<String, MfaChallenge> challengeRows = new HashMap<>();
@@ -123,6 +127,9 @@ class MfaServiceTest {
         when(recoveryCodes.countByCredentialIdAndUsedAtIsNull(anyLong())).thenAnswer(i -> recoveryRows.values().stream()
                 .filter(row -> row.getCredentialId().equals(i.getArgument(0)) && row.getUsedAt() == null).count());
         when(snapshots.load(anyString())).thenReturn(new AuthorizationSnapshotService.Snapshot(List.of(), List.of(), "authorization-fixture"));
+        when(siteSettings.findByStngCd(AuthSiteSetting.MFA)).thenAnswer(i -> Optional.ofNullable(siteRow));
+        when(siteSettings.findByStngCdForUpdate(AuthSiteSetting.MFA)).thenAnswer(i -> Optional.ofNullable(siteRow));
+        when(siteSettings.saveAndFlush(any())).thenAnswer(i -> siteRow = i.getArgument(0));
         when(passwords.matches("password-fixture", "hash-fixture")).thenReturn(true);
         user = addUser(SUBJECT, LOGIN_ID);
         settings = configuredSettings(false);
@@ -137,7 +144,7 @@ class MfaServiceTest {
     void optionalUnenrolledLoginNeedsNeitherCipherNorChallengeAndStatusRequiresSession() {
         replaceService(new MfaSettings("", "", false));
         assertThat(service.beginLogin(principal(user), false)).isNull();
-        assertThat(service.status()).isEqualTo(new MfaResults.Status(false, false, false, 0));
+        assertThat(service.status()).isEqualTo(new MfaResults.Status(false, false, false, 0, true));
         verifyNoInteractions(challenges, recoveryCodes, refreshTokens, audit);
         SecurityContextHolder.clearContext();
         assertThatThrownBy(service::status).isInstanceOfSatisfying(BusinessException.class,
@@ -172,7 +179,8 @@ class MfaServiceTest {
         assertThat(stored.getTokenDigest()).isEqualTo(MfaOpaqueTokens.challengeDigest(result.token())).isNotEqualTo(result.token());
         assertThat(stored.getFrstRgtrId()).isEqualTo(LOGIN_ID);
         assertThat(stored.getLastMdfrId()).isEqualTo(LOGIN_ID);
-        assertThat(service.status()).isEqualTo(new MfaResults.Status(true, true, true, 0));
+        // 로그인 때 코드를 확인하는 것과 별개로, 스스로 등록한 계정은 필수(스스로 해제할 수 없음)로 알리지 않는다.
+        assertThat(service.status()).isEqualTo(new MfaResults.Status(true, false, true, 0, true));
         verifyNoInteractions(refreshTokens, audit);
     }
 
@@ -212,7 +220,7 @@ class MfaServiceTest {
     void lostKeyringCannotDowngradeActiveMfaToPasswordOnly() {
         activeCredential(user);
         replaceService(new MfaSettings("", "", false));
-        assertThat(service.status()).isEqualTo(new MfaResults.Status(true, true, false, 0));
+        assertThat(service.status()).isEqualTo(new MfaResults.Status(true, false, false, 0, true));
         assertThatThrownBy(() -> service.beginLogin(principal(user), false)).isInstanceOfSatisfying(BusinessException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo(MfaErrorCode.UNAVAILABLE));
         verifyNoInteractions(challenges, refreshTokens);
@@ -794,6 +802,351 @@ class MfaServiceTest {
         verify(users, never()).findById(anyString());
     }
 
+    @Test
+    void siteSwitchOffIssuesPasswordOnlyLoginForAnAccountThatIsEnrolledProtectedAndLegacyOtpFlagged() {
+        replaceService(configuredSettings(true));
+        when(snapshots.load(SUBJECT)).thenReturn(new AuthorizationSnapshotService.Snapshot(
+                List.of("ROLE_ADMIN"), List.of("AUTHRT_GRANT"), "authorization-fixture"));
+        MfaCredential credential = activeCredential(user);
+        recovery(credential, opaqueTokens.recoveryCode());
+        String version = credential.getCredentialVersion();
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+
+        assertThat(service.beginLogin(principal(user), false)).isNull();
+        assertThat(service.beginLogin(principal(user), true)).isNull();
+
+        // 등록 정보는 그대로 남는다 — 다시 켜면 곧바로 쓴다.
+        assertThat(credential.isActive()).isTrue();
+        assertThat(credential.getCredentialVersion()).isEqualTo(version);
+        assertThat(recoveryRows).hasSize(1);
+        assertThat(challengeRows).isEmpty();
+        assertThat(service.status()).isEqualTo(new MfaResults.Status(true, false, true, 1, false));
+        verifyNoInteractions(refreshTokens, audit);
+
+        siteRow.use(true);
+        assertThat(service.beginLogin(principal(user), false).stage()).isEqualTo("MFA_REQUIRED");
+        assertThat(service.status()).isEqualTo(new MfaResults.Status(true, true, true, 1, true));
+    }
+
+    @Test
+    void siteSwitchOffStillRejectsALoginWhosePasswordChangedAfterVerification() {
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+        CustomUserDetails verified = principal(user);
+        user.updatePassword("rotated-hash-fixture");
+
+        assertThatThrownBy(() -> service.beginLogin(verified, false)).isInstanceOf(MfaRejectedException.class);
+    }
+
+    @Test
+    void siteSwitchOffRefusesEnrollmentDisableAndRecoveryCodeRegeneration() {
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+        assertThatThrownBy(() -> service.startEnrollment("wrong-password")).isInstanceOfSatisfying(
+                BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(MfaErrorCode.SITE_DISABLED));
+        // 꺼져 있으면 비밀번호를 보기 전에 거부한다 — 실패 횟수를 담을 행도 만들지 않는다.
+        assertThat(credentialRows).isEmpty();
+        verify(passwords, never()).matches(anyString(), anyString());
+
+        MfaCredential credential = activeCredential(user);
+        String proof = challenge(credential, Purpose.REAUTH);
+        assertThatThrownBy(() -> service.disable(proof, IP)).isInstanceOfSatisfying(
+                BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(MfaErrorCode.SITE_DISABLED));
+        assertThatThrownBy(() -> service.regenerateRecoveryCodes(proof, IP)).isInstanceOfSatisfying(
+                BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(MfaErrorCode.SITE_DISABLED));
+
+        assertThat(credential.isActive()).isTrue();
+        assertThat(stored(proof).getUsedAt()).isNull();
+        verifyNoInteractions(refreshTokens, audit);
+
+        // 켜져 있으면 같은 증명으로 해제된다 — 거부 사유가 스위치였음을 확인한다.
+        siteRow.use(true);
+        service.disable(proof, IP);
+        assertThat(credential.isActive()).isFalse();
+    }
+
+    @Test
+    void siteSwitchOffMovesALegacyOtpOnlyAccountToRequiredEnrollmentSoItsSessionIsRejectedOnceBackOn() {
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+
+        // 과거 OTP 플래그는 로그인할 때만 읽힌다. 꺼진 동안의 로그인이 재등록 의무를 자격에 남겨야, 다시 켠 뒤 요청마다 보는 판정이 이 세션을 거부한다.
+        assertThat(service.beginLogin(principal(user), true)).isNull();
+        MfaCredential credential = credentialRows.get(SUBJECT);
+        assertThat(credential.requiresEnrollment()).isTrue();
+        // 세션은 로그인 전에 읽은 자격 버전에 묶인다. 의무를 남기면서 버전을 바꾸면 이 로그인이 받는 세션이 꺼진 동안에도 거부된다.
+        assertThat(credential.sessionVersion()).isNull();
+        String version = credential.getCredentialVersion();
+        assertThat(service.beginLogin(principal(user), true)).isNull();
+        assertThat(credential.getCredentialVersion()).isEqualTo(version);
+        assertThat(challengeRows).isEmpty();
+        verifyNoInteractions(refreshTokens, audit);
+
+        siteRow.use(true);
+        assertThat(service.beginLogin(principal(user), false).stage()).isEqualTo("ENROLLMENT_REQUIRED");
+    }
+
+    @Test
+    void siteSwitchOffLeavesAnAccountWithoutTheLegacyOtpFlagUntouched() {
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+
+        assertThat(service.beginLogin(principal(user), false)).isNull();
+        assertThat(credentialRows).isEmpty();
+    }
+
+    @Test
+    void siteSwitchOffRefusesToFinishAnEnrollmentStartedBeforeItWasTurnedOff() {
+        MfaResults.Enrollment start = service.startEnrollment("password-fixture");
+        MfaCredential credential = credentialRows.get(SUBJECT);
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+
+        assertThatThrownBy(() -> service.prepareEnrollment(start.challengeToken(), IP)).isInstanceOfSatisfying(
+                BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(MfaErrorCode.SITE_DISABLED));
+        assertThatThrownBy(() -> service.confirmEnrollment(start.challengeToken(), code(start.secret()), IP)).isInstanceOfSatisfying(
+                BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(MfaErrorCode.SITE_DISABLED));
+        assertThat(credential.getState()).isEqualTo("PENDING");
+        assertThat(stored(start.challengeToken()).getUsedAt()).isNull();
+        assertThat(recoveryRows).isEmpty();
+        verify(audit, never()).recordMutation("MFA_ENROLL", SUBJECT);
+        // 유효한 도전이 없는 호출에는 켜져 있을 때와 같은 거부를 준다 — 로그인하지 않고는 응답으로 스위치 상태를 읽지 못한다.
+        String unknown = opaqueTokens.challenge();
+        assertThatThrownBy(() -> service.prepareEnrollment(unknown, IP)).isInstanceOf(MfaRejectedException.class);
+        assertThatThrownBy(() -> service.confirmEnrollment(unknown, "000000", IP)).isInstanceOf(MfaRejectedException.class);
+
+        // 다시 켜면 유효 시간이 남은 같은 등록을 이어서 마칠 수 있다.
+        siteRow.use(true);
+        assertThat(service.confirmEnrollment(start.challengeToken(), code(start.secret()), IP).recoveryCodes()).hasSize(10);
+    }
+
+    @Test
+    void siteSwitchOffKeepsAnEnrollmentInProgressWhenALegacyOtpLoginMarksTheObligation() {
+        MfaResults.Enrollment start = service.startEnrollment("password-fixture");
+        MfaCredential credential = credentialRows.get(SUBJECT);
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+
+        // 꺼진 동안의 종전 OTP 로그인은 의무만 남긴다 — 진행 중이던 등록의 비밀과 도전은 건드리지 않는다.
+        assertThat(service.beginLogin(principal(user), true)).isNull();
+        assertThat(credential.getState()).isEqualTo("RECOVER");
+        assertThat(stored(start.challengeToken()).getUsedAt()).isNull();
+
+        siteRow.use(true);
+        assertThat(service.confirmEnrollment(start.challengeToken(), code(start.secret()), IP).recoveryCodes()).hasSize(10);
+        assertThat(credential.isActive()).isTrue();
+    }
+
+    @Test
+    void aLegacyOtpFlaggedAccountCannotDisableBecauseItsNextLoginWouldDemandEnrollmentAgain() {
+        when(users.findById(SUBJECT)).thenAnswer(i -> Optional.ofNullable(userRows.get(i.getArgument(0))));
+        when(loginPolicies.legacyOtpRequired(LOGIN_ID)).thenReturn(true);
+        MfaCredential credential = activeCredential(user);
+        String proof = challenge(credential, Purpose.REAUTH);
+
+        assertThat(service.status().required()).isTrue();
+        assertThatThrownBy(() -> service.disable(proof, IP)).isInstanceOfSatisfying(
+                BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.ACCESS_DENIED));
+        assertThat(credential.isActive()).isTrue();
+        assertThat(stored(proof).getUsedAt()).isNull();
+        verifyNoInteractions(refreshTokens, audit);
+
+        // 관리자가 표시를 걷으면 스스로 등록한 계정과 같아진다.
+        when(loginPolicies.legacyOtpRequired(LOGIN_ID)).thenReturn(false);
+        assertThat(service.status().required()).isFalse();
+        service.disable(proof, IP);
+        assertThat(credential.isActive()).isFalse();
+    }
+
+    @Test
+    void siteSwitchOffKeepsRecoveryCodesOfALoginStartedBeforeButStillAcceptsTheAuthenticatorCode() {
+        MfaCredential credential = activeCredential(user);
+        String version = credential.getCredentialVersion();
+        String raw = opaqueTokens.recoveryCode();
+        MfaRecoveryCode recovery = recovery(credential, raw);
+        String token = challenge(credential, Purpose.LOGIN);
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+
+        // 복구 코드는 인증앱 등록과 남은 코드를 폐기한다 — 꺼진 동안에는 쓰지 못한다.
+        assertThatThrownBy(() -> service.verifyLogin(token, null, raw, IP)).isInstanceOfSatisfying(
+                BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(MfaErrorCode.SITE_DISABLED));
+        assertThat(recovery.getUsedAt()).isNull();
+        assertThat(credential.isActive()).isTrue();
+        assertThat(credential.getCredentialVersion()).isEqualTo(version);
+        assertThat(credential.failures()).isZero();
+        assertThat(stored(token).getUsedAt()).isNull();
+        verifyNoInteractions(refreshTokens, audit);
+        // 유효한 도전이 없는 호출에는 켜져 있을 때와 같은 거부를 준다.
+        assertThatThrownBy(() -> service.verifyLogin(opaqueTokens.challenge(), null, raw, IP))
+                .isInstanceOf(MfaRejectedException.class);
+
+        // 인증앱 코드 확인은 자격을 바꾸지 않으므로 꺼지기 전에 받은 도전을 그대로 마친다.
+        assertThat(service.verifyLogin(token, code(RFC6238_SHA1_BASE32_VECTOR), null, IP).verifiedAt()).isEqualTo(now);
+        assertThat(stored(token).getUsedAt()).isEqualTo(stored(now));
+    }
+
+    @Test
+    void turningTheSiteSwitchOnIsRefusedWithoutAKeyringBeforeThePasswordIsChecked() {
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+        replaceService(new MfaSettings("", "", false));
+
+        // 보관 키 없이 켜면 등록한 계정이 로그인하지 못하고, 다시 끄는 데 필요한 인증앱 코드도 확인할 수 없다.
+        assertThatThrownBy(() -> service.changeSitePolicy(true, "password-fixture", null)).isInstanceOfSatisfying(
+                BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(MfaErrorCode.UNAVAILABLE));
+        assertThat(siteRow.isUsed()).isFalse();
+        verify(passwords, never()).matches(anyString(), anyString());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void turningTheSiteSwitchOffNeedsProtectedAdministrationPasswordAndCurrentCode() {
+        MfaCredential credential = activeCredential(user);
+
+        assertThatThrownBy(() -> service.changeSitePolicy(false, "password-fixture", null)).isInstanceOfSatisfying(
+                BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE));
+        verifyNoInteractions(administration);
+
+        assertThatThrownBy(() -> service.changeSitePolicy(false, "wrong-password", code(RFC6238_SHA1_BASE32_VECTOR)))
+                .isInstanceOf(MfaRejectedException.class);
+        assertThat(credential.failures()).isEqualTo(1);
+        assertThatThrownBy(() -> service.changeSitePolicy(false, "password-fixture", "000000"))
+                .isInstanceOf(MfaRejectedException.class);
+        assertThat(credential.failures()).isEqualTo(2);
+        assertThat(siteRow).isNull();
+        verifyNoInteractions(audit);
+
+        MfaResults.SitePolicy changed = service.changeSitePolicy(false, "password-fixture", code(RFC6238_SHA1_BASE32_VECTOR));
+
+        assertThat(changed.enabled()).isFalse();
+        assertThat(siteRow.getStngCd()).isEqualTo(AuthSiteSetting.MFA);
+        assertThat(siteRow.isUsed()).isFalse();
+        verify(administration, times(3)).lockAndAuthorize("LOGIN_POL_UPDATE");
+        verify(administration, times(3)).lockAndAuthorize("AUTHRT_GRANT");
+        verify(administration, times(3)).lockAndAuthorize("AUTHRT_ASSIGN");
+        verify(audit).recordMutation("MFA_SITE_DISABLE", AuthSiteSetting.MFA);
+        verifyNoMoreInteractions(audit);
+        // 같은 코드를 다시 쓸 수 없다 — 끄는 데 쓴 코드도 소모된다.
+        assertThat(credential.getLastAcceptedStep()).isNotNull();
+    }
+
+    @Test
+    void turningTheSiteSwitchOffIsDeniedWithoutProtectedAdministrationOrAnEnrolledAuthenticator() {
+        activeCredential(user);
+        doThrow(new BusinessException(CommonErrorCode.ACCESS_DENIED)).when(administration).lockAndAuthorize("AUTHRT_ASSIGN");
+        assertThatThrownBy(() -> service.changeSitePolicy(false, "password-fixture", code(RFC6238_SHA1_BASE32_VECTOR)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.ACCESS_DENIED));
+        assertThat(siteRow).isNull();
+        verifyNoInteractions(audit);
+
+        doNothing().when(administration).lockAndAuthorize("AUTHRT_ASSIGN");
+        credentialRows.clear();
+        assertThatThrownBy(() -> service.changeSitePolicy(false, "password-fixture", "000000"))
+                .isInstanceOf(MfaRejectedException.class);
+        MfaCredential pending = MfaCredential.create(SUBJECT);
+        ReflectionTestUtils.setField(pending, "id", nextCredentialId++);
+        credentialRows.put(SUBJECT, pending);
+        assertThatThrownBy(() -> service.changeSitePolicy(false, "password-fixture", "000000"))
+                .isInstanceOf(MfaRejectedException.class);
+        assertThat(siteRow).isNull();
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void turningTheSiteSwitchOnNeedsOnlyThePasswordEvenWithoutAnAuthenticator() {
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+
+        assertThatThrownBy(() -> service.changeSitePolicy(true, "wrong-password", null))
+                .isInstanceOf(MfaRejectedException.class);
+        assertThat(siteRow.isUsed()).isFalse();
+        // 실패 횟수를 담으려고 만든 행은 비밀번호만으로 받은 세션을 끊지 않는다.
+        assertThat(credentialRows.get(SUBJECT).failures()).isEqualTo(1);
+        assertThat(credentialRows.get(SUBJECT).sessionVersion()).isNull();
+        verifyNoInteractions(audit);
+
+        MfaResults.SitePolicy changed = service.changeSitePolicy(true, "password-fixture", null);
+
+        assertThat(changed.enabled()).isTrue();
+        assertThat(siteRow.isUsed()).isTrue();
+        assertThat(credentialRows.get(SUBJECT).isActive()).isFalse();
+        verify(administration, times(2)).lockAndAuthorize("LOGIN_POL_UPDATE");
+        verify(administration, never()).lockAndAuthorize("AUTHRT_GRANT");
+        verify(administration, never()).lockAndAuthorize("AUTHRT_ASSIGN");
+        verify(audit).recordMutation("MFA_SITE_ENABLE", AuthSiteSetting.MFA);
+        verifyNoMoreInteractions(audit);
+    }
+
+    @Test
+    void turningTheSiteSwitchOnIsRefusedWhileTheAdministratorIsLockedOrInactive() {
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+        MfaCredential credential = activeCredential(user);
+        ReflectionTestUtils.setField(credential, "lockedAt", ServiceTime.toLocal(now));
+        assertThatThrownBy(() -> service.changeSitePolicy(true, "password-fixture", null))
+                .isInstanceOf(MfaRejectedException.class);
+
+        ReflectionTestUtils.setField(credential, "lockedAt", null);
+        user.updateStatus("D");
+        assertThatThrownBy(() -> service.changeSitePolicy(true, "password-fixture", null))
+                .isInstanceOf(MfaRejectedException.class);
+
+        assertThat(siteRow.isUsed()).isFalse();
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void changingTheSiteSwitchToItsCurrentStateIsAConflictThatCountsNoFailureAndWritesNoAudit() {
+        activeCredential(user);
+        assertThatThrownBy(() -> service.changeSitePolicy(true, "password-fixture", null)).isInstanceOfSatisfying(
+                BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.CONCURRENT_MODIFICATION));
+
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+        assertThatThrownBy(() -> service.changeSitePolicy(false, "password-fixture", code(RFC6238_SHA1_BASE32_VECTOR)))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.CONCURRENT_MODIFICATION));
+
+        assertThat(siteRow.isUsed()).isFalse();
+        assertThat(credentialRows.get(SUBJECT).failures()).isZero();
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void standaloneSiteSwitchChangeVerifiesThePasswordOutsideTheWriteTransaction() {
+        var txManager = new RecordingTransactionManager();
+        replaceService(settings, txManager);
+        when(users.findById(SUBJECT)).thenAnswer(i -> Optional.ofNullable(userRows.get(i.getArgument(0))));
+        activeCredential(user);
+        java.util.List<Boolean> txStatesDuringMatches = new java.util.ArrayList<>();
+        when(passwords.matches(anyString(), anyString())).thenAnswer(inv -> {
+            txStatesDuringMatches.add(org.springframework.transaction.support.TransactionSynchronizationManager
+                    .isActualTransactionActive());
+            return "password-fixture".equals(inv.getArgument(0)) && "hash-fixture".equals(inv.getArgument(1));
+        });
+
+        service.changeSitePolicy(false, "password-fixture", code(RFC6238_SHA1_BASE32_VECTOR));
+        advance(60);
+        service.changeSitePolicy(true, "password-fixture", null);
+        // 거부는 실패 횟수를 커밋한 뒤 다시 던진다.
+        assertThatThrownBy(() -> service.changeSitePolicy(false, "wrong-password", code(RFC6238_SHA1_BASE32_VECTOR)))
+                .isInstanceOf(MfaRejectedException.class);
+
+        assertThat(txStatesDuringMatches).containsExactly(false, false, false);
+        assertThat(txManager.readOnlyFlags).containsExactly(true, false, true, false, true, false);
+        assertThat(txManager.commits).isEqualTo(6);
+        assertThat(txManager.rollbacks).isZero();
+        assertThat(credentialRows.get(SUBJECT).failures()).isEqualTo(1);
+    }
+
+    @Test
+    void sitePolicyCountsRequiredAccountsOnlyWhenTheDeploymentRequiresProtectedAccounts() {
+        when(credentials.countActiveOfUsableAccounts()).thenReturn(3L);
+        assertThat(service.sitePolicy()).isEqualTo(new MfaResults.SitePolicy(true, false, true, 3, 0, 0, null, null));
+        verify(credentials, never()).findEnrollmentOfUsableAccountsHolding(any());
+
+        replaceService(configuredSettings(true));
+        when(credentials.findEnrollmentOfUsableAccountsHolding(nuri.business.security.authorization.ProtectedPermissions.CODES))
+                .thenReturn(List.of(new Object[] {"ADMIN_ONE", 1}, new Object[] {"ADMIN_TWO", 0L}, new Object[] {"ADMIN_THREE", 0}));
+        siteRow = AuthSiteSetting.create(AuthSiteSetting.MFA, false);
+        siteRow.setLastMdfrId("policy.admin");
+        siteRow.setMdfcnDt(stored(now));
+
+        assertThat(service.sitePolicy()).isEqualTo(
+                new MfaResults.SitePolicy(false, true, true, 3, 3, 2, now, "policy.admin"));
+    }
+
     private MfaSettings configuredSettings(boolean requireProtected) {
         byte[] key = new byte[32];
         new SecureRandom().nextBytes(key);
@@ -808,7 +1161,8 @@ class MfaServiceTest {
             org.springframework.transaction.PlatformTransactionManager transactionManager) {
         settings = configured;
         service = new MfaService(users, credentials, challenges, recoveryCodes, refreshTokens, snapshots,
-                administration, loginPolicies, passwords, settings, entities, audit, transactionManager);
+                administration, loginPolicies, passwords, settings, new MfaSitePolicy(siteSettings), entities, audit,
+                transactionManager);
         service.useClock(Clock.fixed(now, ZoneOffset.UTC));
     }
 

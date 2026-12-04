@@ -96,14 +96,14 @@ test('MFA BFF 원장은 실제 검증된 동작만 인정하고 응답 검증 �
       .filter(operation => operation.operationId)
       .map(operation => ({ operationId: operation.operationId, category: 'bff-route-handler',
         note: 'Restricted MFA proof is consumed by the actual fixed-action BFF.', evidence: [route] }));
-    assert.equal(entries.length, 9);
+    assert.equal(entries.length, 11);
     const inspect = () => analyze({ apiDoc, boundaries: { records: [] },
       ledger: { expected: { unwiredMax: 0 }, entries }, repoRoot: root });
     assert.deepEqual(inspect().errors, []);
     const source = readFileSync(join(root, route), 'utf8');
     writeFileSync(join(root, route), source.replaceAll('parseGeneratedOperationResponse(', 'unvalidatedResponse('));
     const failures = inspect().errors.filter(error => error.code === 'UNPROVEN_EVIDENCE');
-    assert.equal(failures.length, 9);
+    assert.equal(failures.length, 11);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

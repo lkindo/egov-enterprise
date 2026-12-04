@@ -145,6 +145,23 @@ describe('WorkListPage — A1 archetype 문법', () => {
     expect(screen.getByRole('navigation', { name: '화면 전환' })).toBeVisible();
   });
 
+  // 목록 전체에 걸리는 설정은 화면 전환 아래·조회 조건 위다 — 결과 툴바 아래로 내려가면 총 건수가 표에서 떨어진다.
+  it('목록 전체 설정 슬롯은 화면 전환 아래·조회 조건 위에 오고, 주지 않으면 렌더하지 않는다', () => {
+    const { unmount } = renderPage();
+    expect(screen.queryByTestId('work-list-scope-settings')).toBeNull();
+    unmount();
+
+    renderPage({
+      navigation: <nav aria-label="화면 전환"><button type="button">부서</button></nav>,
+      scopeSettings: <section aria-label="사이트 설정">사이트 전체 스위치</section>,
+    });
+
+    const settings = screen.getByTestId('work-list-scope-settings');
+    expect(precedes(screen.getByTestId('work-list-navigation'), settings)).toBe(true);
+    expect(precedes(settings, screen.getByTestId('work-list-filter'))).toBe(true);
+    expect(settings).toHaveTextContent('사이트 전체 스위치');
+  });
+
   it('탭 전환 슬롯이 없으면 그 자리 자체를 렌더하지 않는다', () => {
     renderPage();
 

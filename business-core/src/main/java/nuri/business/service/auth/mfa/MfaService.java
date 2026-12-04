@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
+import nuri.business.domain.auth.AuthSiteSetting;
 import nuri.business.domain.auth.RefreshTokenRepository;
 import nuri.business.domain.auth.mfa.*;
 import nuri.business.domain.user.entity.User;
@@ -60,6 +61,7 @@ public class MfaService {
     private final LoginPolicyManageService loginPolicies;
     private final PasswordEncoder passwordEncoder;
     private final MfaSettings settings;
+    private final MfaSitePolicy sitePolicy;
     private final EntityManager entityManager;
     private final nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
     private final PlatformTransactionManager transactionManager;
@@ -71,9 +73,10 @@ public class MfaService {
             MfaRecoveryCodeRepository recoveryCodes, RefreshTokenRepository refreshTokens,
             AuthorizationSnapshotService snapshots, AuthorizationAdministrationService administration,
             LoginPolicyManageService loginPolicies, PasswordEncoder passwordEncoder, MfaSettings settings,
-            EntityManager entityManager, nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit) {
+            MfaSitePolicy sitePolicy, EntityManager entityManager,
+            nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit) {
         this(users, credentials, challenges, recoveryCodes, refreshTokens, snapshots, administration, loginPolicies,
-                passwordEncoder, settings, entityManager, sensitiveAudit, null);
+                passwordEncoder, settings, sitePolicy, entityManager, sensitiveAudit, null);
     }
 
     @Autowired
@@ -81,7 +84,8 @@ public class MfaService {
             MfaRecoveryCodeRepository recoveryCodes, RefreshTokenRepository refreshTokens,
             AuthorizationSnapshotService snapshots, AuthorizationAdministrationService administration,
             LoginPolicyManageService loginPolicies, PasswordEncoder passwordEncoder, MfaSettings settings,
-            EntityManager entityManager, nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit,
+            MfaSitePolicy sitePolicy, EntityManager entityManager,
+            nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit,
             PlatformTransactionManager transactionManager) {
         this.users = users;
         this.credentials = credentials;
@@ -93,6 +97,7 @@ public class MfaService {
         this.loginPolicies = loginPolicies;
         this.passwordEncoder = passwordEncoder;
         this.settings = settings;
+        this.sitePolicy = sitePolicy;
         this.entityManager = entityManager;
         this.sensitiveAudit = sensitiveAudit;
         this.transactionManager = transactionManager;
@@ -107,8 +112,82 @@ public class MfaService {
     public Status status() {
         String subject = currentSubject();
         var credential = credentials.findBySubject(subject).orElse(null);
-        return new Status(credential != null && credential.isActive(), required(subject, credential),
-                settings.available(), credential == null ? 0 : recoveryCodes.countByCredentialIdAndUsedAtIsNull(credential.getId()));
+        boolean siteEnabled = sitePolicy.enabled();
+        // required 는 스스로 해제할 수 없는 계정만 참이다. 스스로 등록한 계정은 해제할 수 있다.
+        boolean required = siteEnabled && (enrollmentEnforced(subject) || users.findById(subject)
+                .map(user -> loginPolicies.legacyOtpRequired(user.getUserId())).orElse(false));
+        return new Status(credential != null && credential.isActive(), required,
+                settings.available(), credential == null ? 0 : recoveryCodes.countByCredentialIdAndUsedAtIsNull(credential.getId()),
+                siteEnabled);
+    }
+
+    /** 사이트 전체 2단계 인증의 현재 상태와 등록 현황. 필수 대상은 배포 설정이 보호 계정을 필수로 둘 때만 센다. */
+    public SitePolicy sitePolicy() {
+        AuthSiteSetting setting = sitePolicy.current().orElse(null);
+        boolean protectedRequired = settings.requireProtected();
+        long requiredAccounts = 0;
+        long requiredNotEnrolled = 0;
+        if (protectedRequired) {
+            for (Object[] account : credentials.findEnrollmentOfUsableAccountsHolding(ProtectedPermissions.CODES)) {
+                requiredAccounts++;
+                if (((Number) account[1]).intValue() == 0) requiredNotEnrolled++;
+            }
+        }
+        return new SitePolicy(setting == null || setting.isUsed(), protectedRequired, settings.available(),
+                credentials.countActiveOfUsableAccounts(), requiredAccounts, requiredNotEnrolled,
+                setting == null ? null : instant(setting.getMdfcnDt()), setting == null ? null : setting.getLastMdfrId());
+    }
+
+    /**
+     * 사이트 전체 2단계 인증을 켜거나 끈다. 끄면 보호 계정까지 비밀번호만으로 로그인하므로, 보호 계정을 바꿀 수 있는 사람
+     * (권한 설정·권한 배정)만 끌 수 있고 본인의 비밀번호와 인증앱 코드를 함께 확인한다. 켜는 것은 보호를 되돌리는 일이고
+     * 꺼져 있는 동안에는 인증앱이 없는 관리자도 있을 수 있어 비밀번호만 확인한다.
+     *
+     * <p>다시 켠 뒤 비밀번호만으로 받은 세션을 따로 지우지 않는다 — 요청마다 다시 읽는 필수 여부가 그 토큰을 거부한다.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS, noRollbackFor = MfaRejectedException.class)
+    public SitePolicy changeSitePolicy(boolean enabled, String password, String code) {
+        if (!enabled && code == null) throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
+        // 보관 키 없이 켜면 등록한 계정이 로그인하지 못하고, 다시 끄는 데 필요한 인증앱 코드도 확인할 수 없다.
+        if (enabled) settings.cipher();
+        PreverifiedPassword preverified = enabled
+                ? preverifyPasswordForSiteEnable(password) : preverifyPasswordForReauthentication(password);
+        return executeWriteCommittingRejection(() -> {
+            administration.lockAndAuthorize("LOGIN_POL_UPDATE");
+            if (!enabled) {
+                administration.lockAndAuthorize("AUTHRT_GRANT");
+                administration.lockAndAuthorize("AUTHRT_ASSIGN");
+            }
+            if (sitePolicy.enabled() == enabled) throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
+            User user = lockUser(currentSubject());
+            MfaCredential credential = lockCredential(user, enabled);
+            if (credential == null || (!enabled && !credential.isActive())) throw new MfaRejectedException();
+            assertNotLocked(credential);
+            verifyPassword(user, credential, password, preverified);
+            if (!enabled) verifyTotp(credential, null, code);
+            sitePolicy.change(enabled);
+            sensitiveAudit.recordMutation(enabled ? "MFA_SITE_ENABLE" : "MFA_SITE_DISABLE", AuthSiteSetting.MFA);
+            return sitePolicy();
+        });
+    }
+
+    /** 켜는 쪽은 인증앱이 없는 계정도 할 수 있어 자격의 등록 상태를 묻지 않는다. */
+    private PreverifiedPassword preverifyPasswordForSiteEnable(String password) {
+        if (!isStandaloneTransaction()) {
+            return null;
+        }
+        String subject = currentSubject();
+        String observedHash = readOnlyTx(status -> {
+            User user = users.findById(subject).orElseThrow(MfaRejectedException::new);
+            MfaCredential existing = credentials.findBySubject(subject).orElse(null);
+            if (!"P".equals(user.getUserSttsCd()) || isActiveFailureLock(user) || (existing != null
+                    && MfaChallengePolicy.isAccountLocked(instant(existing.getLockedAt()), clock.instant()))) {
+                throw new MfaRejectedException();
+            }
+            return user.getPswd();
+        });
+        boolean matched = password != null && passwordEncoder.matches(password, observedHash);
+        return new PreverifiedPassword(observedHash, matched);
     }
 
     /** 비밀번호 검증 뒤 호출한다. null은 MFA가 필요 없는 현재 자격만 의미한다. */
@@ -117,6 +196,16 @@ public class MfaService {
         User user = lockUser(verifiedPrincipal.getEsntlId());
         if (!Objects.equals(user.getPswd(), verifiedPrincipal.getPassword())) throw new MfaRejectedException();
         MfaCredential credential = lockCredential(user, false);
+        // 사이트에서 꺼 두면 과거 OTP 플래그나 등록한 자격이 있어도 비밀번호만으로 세션을 낸다.
+        if (!sitePolicy.enabled()) {
+            // 과거 OTP 플래그는 로그인할 때만 읽는다. 꺼진 동안에도 재등록 의무를 자격에 남겨 두어야, 다시 켠 뒤 요청마다 보는 판정이
+            //   이 로그인으로 받은 세션을 거부한다. 자격 버전은 바꾸지 않는다 — 바꾸면 지금 내는 세션이 꺼진 동안에도 거부된다.
+            if (legacyOtpRequired && (credential == null || !(credential.isActive() || credential.requiresEnrollment()))) {
+                if (credential == null) credential = lockCredential(user, true);
+                credential.requireEnrollment();
+            }
+            return null;
+        }
         if (!legacyOtpRequired && !required(user.getEsntlId(), credential)) return null;
         settings.cipher();
         if (credential == null) credential = lockCredential(user, true);
@@ -135,6 +224,7 @@ public class MfaService {
         settings.cipher();
         PreverifiedPassword preverified = preverifyPasswordForEnrollment(password);
         return executeWriteCommittingRejection(() -> {
+            assertSiteEnabled();
             User user = lockUser(currentSubject());
             MfaCredential credential = lockCredential(user, true);
             assertNotLocked(credential);
@@ -152,6 +242,8 @@ public class MfaService {
         }
         String subject = currentSubject();
         String observedHash = readOnlyTx(status -> {
+            // 꺼져 있으면 비밀번호를 검증하기 전에 거부한다 — 실패 횟수를 세거나 해시를 계산할 이유가 없다.
+            assertSiteEnabled();
             User user = users.findById(subject).orElseThrow(MfaRejectedException::new);
             if (!"P".equals(user.getUserSttsCd()) || isActiveFailureLock(user)) {
                 throw new MfaRejectedException();
@@ -175,6 +267,8 @@ public class MfaService {
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public Enrollment prepareEnrollment(String token, String clientIp) {
         LockedChallenge locked = lockChallenge(token, Purpose.ENROLL, null, clientIp);
+        // 유효한 도전을 가진 요청에만 꺼짐을 알린다 — 먼저 판정하면 로그인하지 않은 호출이 응답 차이로 사이트 설정을 읽는다.
+        assertSiteEnabled();
         assertPendingEnrollment(locked.credential());
         return enrollment(locked.user(), locked.credential(), token, instant(locked.challenge().getExpiresAt()));
     }
@@ -182,6 +276,9 @@ public class MfaService {
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public Completion confirmEnrollment(String token, String code, String clientIp) {
         LockedChallenge locked = lockChallenge(token, Purpose.ENROLL, null, clientIp);
+        // 끄기 전에 시작한 등록도 꺼진 뒤에는 마치지 못한다 — 시작만 막으면 유효 시간이 남은 등록이 꺼진 동안 자격을 만든다.
+        //   도전을 확인한 뒤에 판정하는 이유는 등록 준비와 같다.
+        assertSiteEnabled();
         MfaCredential credential = locked.credential();
         assertPendingEnrollment(credential);
         verifyTotp(credential, locked.challenge(), code);
@@ -203,6 +300,10 @@ public class MfaService {
         MfaCredential credential = locked.credential();
         if (!credential.isActive()) throw new MfaRejectedException();
         if (recoveryCode != null) {
+            // 복구 코드는 인증앱 등록과 남은 복구 코드를 폐기한다. 꺼진 동안에는 비밀번호만으로 로그인할 수 있으므로 보존할 자격을
+            //   지우지 않는다. 인증앱 코드 확인은 자격을 바꾸지 않아 꺼지기 전에 받은 도전을 그대로 마치게 둔다.
+            //   도전을 확인한 뒤에 판정하는 이유는 등록 준비와 같다.
+            assertSiteEnabled();
             String digest;
             try {
                 digest = MfaOpaqueTokens.recoveryDigest(credential.getSubject(), credential.getCredentialVersion(), recoveryCode);
@@ -265,6 +366,7 @@ public class MfaService {
 
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public Completion regenerateRecoveryCodes(String proof, String clientIp) {
+        assertSiteEnabled();
         LockedChallenge locked = lockChallenge(proof, Purpose.REAUTH, currentSubject(), clientIp);
         if (!locked.credential().isActive()) throw new MfaRejectedException();
         locked.challenge().consume(storedNow());
@@ -278,8 +380,10 @@ public class MfaService {
 
     @Transactional(noRollbackFor = MfaRejectedException.class)
     public void disable(String proof, String clientIp) {
+        assertSiteEnabled();
         LockedChallenge locked = lockChallenge(proof, Purpose.REAUTH, currentSubject(), clientIp);
-        if (settings.requireProtected() && protectedAccount(locked.user().getEsntlId())) {
+        // 종전 OTP 표시 계정은 해제해도 다음 로그인에서 다시 등록해야 한다 — 받아 주면 쓰던 인증앱만 잃는다.
+        if (enrollmentEnforced(locked.user().getEsntlId()) || loginPolicies.legacyOtpRequired(locked.user().getUserId())) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
         }
         locked.challenge().consume(storedNow());
@@ -473,7 +577,20 @@ public class MfaService {
 
     private boolean required(String subject, MfaCredential credential) {
         return (credential != null && (credential.isActive() || credential.requiresEnrollment()))
-                || (settings.requireProtected() && protectedAccount(subject));
+                || enrollmentEnforced(subject);
+    }
+
+    /** 배포 설정이 등록을 강제하는 보호 계정인지. 이 계정은 등록한 인증앱을 스스로 해제할 수 없다. */
+    private boolean enrollmentEnforced(String subject) {
+        return settings.requireProtected() && protectedAccount(subject);
+    }
+
+    /**
+     * 꺼져 있는 동안에는 자격을 만들거나 지우는 동작(등록 시작·확인, 해제, 복구 코드 재발급·사용)을 받지 않는다. 그동안은
+     * 비밀번호만으로 로그인하므로, 비밀번호만 아는 사람이 자기 인증앱을 등록해 두면 다시 켠 뒤 그 계정의 두 번째 인증 수단을 쥐게 된다.
+     */
+    private void assertSiteEnabled() {
+        if (!sitePolicy.enabled()) throw new BusinessException(MfaErrorCode.SITE_DISABLED);
     }
 
     private boolean protectedAccount(String subject) {

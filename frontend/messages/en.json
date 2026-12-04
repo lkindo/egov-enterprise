@@ -67,6 +67,7 @@
     "recoveryCodeLabel": "Recovery code",
     "appCodeLabel": "Authenticator code",
     "failure": "Additional verification could not be completed. Check the code and its time limit and try again. If it keeps failing, start again from sign-in.",
+    "settingChanged": "The additional verification setting has changed, so this step cannot continue. Select “Cancel and sign in again” to sign in again.",
     "region": "Additional verification",
     "cancelWarning": "If you cancel setup or refresh the page, you may need to sign in again.",
     "enrollTitle": "Register an authenticator app",

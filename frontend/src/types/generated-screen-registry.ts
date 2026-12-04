@@ -548,6 +548,8 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["LOGIN_POL_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"AUTHRT_ASSIGN","action":"ASSIGN","source":"display"},
+      {"code":"AUTHRT_GRANT","action":"GRANT","source":"display"},
       {"code":"LOGIN_POL_CREATE","action":"CREATE","source":"write"},
       {"code":"LOGIN_POL_DELETE","action":"DELETE","source":"write"},
       {"code":"LOGIN_POL_READ","action":"READ","source":"entry"},

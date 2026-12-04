@@ -30,6 +30,8 @@ vi.mock('@/services/foundation/system/LoginPolicyAdminService', () => ({
   },
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
+// 사이트 전체 2단계 인증 카드는 자기 시험이 본다(MfaSitePolicyCard.test.tsx). 여기서는 계정별 정책만 본다.
+vi.mock('../MfaSitePolicyCard', () => ({ MfaSitePolicyCard: () => <section aria-label="2단계 인증" /> }));
 vi.mock('@/components/ui/hub/HubHeader', () => ({
   HubHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));

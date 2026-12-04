@@ -288,6 +288,8 @@ export { createPostWithFilesOperation } from './generated-operations/board';
 export { createPostOperation } from './generated-operations/board';
 export { reissueOperation } from './generated-operations/auth-api-controller';
 export { mfaVerifyLoginOperation } from './generated-operations/mfa-api-controller';
+export { mfaSitePolicyOperation } from './generated-operations/mfa-api-controller';
+export { mfaChangeSitePolicyOperation } from './generated-operations/mfa-api-controller';
 export { mfaRecoverAccountOperation } from './generated-operations/mfa-api-controller';
 export { mfaRegenerateRecoveryCodesOperation } from './generated-operations/mfa-api-controller';
 export { mfaReauthenticateOperation } from './generated-operations/mfa-api-controller';

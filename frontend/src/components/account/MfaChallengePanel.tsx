@@ -121,7 +121,11 @@ export function MfaChallengePanel({ stage: initialStage, enrollment: initialEnro
     if (submittingRef.current) return;
     submittingRef.current = true; setPending(true); validation.setFormErrors({});
     try { await operation(); }
-    catch { validation.setFormErrors({ root: catalogKey('mfa.failure') }); }
+    catch (error) {
+      // 409 는 입력 탓이 아니다 — 관리자가 그사이 사이트 전체 설정을 바꿔 이 도전을 마칠 수 없다. 다시 입력하게 두지 않고 다시 로그인하도록 안내한다.
+      const settingChanged = (error as { response?: { status?: number } } | null)?.response?.status === 409;
+      validation.setFormErrors({ root: catalogKey(settingChanged ? 'mfa.settingChanged' : 'mfa.failure') });
+    }
     finally { submittingRef.current = false; setPending(false); }
   };
   if (codes) return <RecoveryCodes enrolled codes={codes} onContinue={() => { setCodes(null); onComplete(); }} />;

@@ -87,8 +87,9 @@ const SHARED_API_CLIENT_FILE = 'frontend/src/lib/api/client.ts';
 const MFA_BFF_FILE = 'frontend/src/app/api/auth/mfa/[...path]/route.ts';
 const MFA_BFF_POST_ACTIONS = new Set([
   'enrollment/start', 'enrollment/prepare', 'enrollment/confirm', 'verify',
-  'reauthenticate', 'recovery-codes', 'disable', 'recovery/admin',
+  'reauthenticate', 'recovery-codes', 'disable', 'recovery/admin', 'site-policy',
 ]);
+const MFA_BFF_GET_ACTIONS = ['status', 'site-policy'];
 const INFRASTRUCTURE_FILES = new Set([
   'frontend/src/lib/api/generated-api-client.ts',
   'frontend/src/lib/navigation/full-result-download.ts',
@@ -982,15 +983,14 @@ function isGeneratedParser(call, name, context) {
     && exactImportedNameAtUse(context.symbols.generatedParserBindings, call.expression.text, call.expression) === name;
 }
 
-function verifiedMfaDescriptor(expression, action, context) {
+function verifiedMfaDescriptor(expression, action, context, method = 'post') {
   if (!expression || !ts.isIdentifier(expression)) return null;
   const name = exactImportedNameAtUse(context.symbols.generatedDescriptorBindings, expression.text, expression);
   const descriptor = context.descriptors.get(name);
-  const method = action === 'status' ? 'get' : 'post';
   const path = `/api/v1/auth/mfa/${action}`;
   const responseKind = ['disable', 'recovery/admin'].includes(action) ? 'void' : 'json';
   if (!descriptor || descriptor.method !== method || descriptor.path !== path
-    || descriptor.requestKind !== (action === 'status' ? 'none' : 'json') || descriptor.responseKind !== responseKind) return null;
+    || descriptor.requestKind !== (method === 'get' ? 'none' : 'json') || descriptor.responseKind !== responseKind) return null;
   const mapping = mapOpenApi(method, path, context.operations);
   return mapping.mappingStatus === 'openapi-route' && mapping.operationId === descriptor.operationId ? descriptor : null;
 }
@@ -1034,8 +1034,9 @@ function verifiedMfaBffDescriptors(call, recognized, context) {
   if (!target || !ts.isTemplateExpression(target) || target.head.text !== ''
     || !constAtUse(target.templateSpans[0]?.expression)) return [];
   if (recognized.method === 'get') {
-    if (target.templateSpans.length !== 1 || target.templateSpans[0].literal.text !== '/auth/mfa/status') return [];
-    const descriptor = verifiedMfaDescriptor(parser.arguments[0], 'status', context);
+    const action = target.templateSpans.length === 1
+      && MFA_BFF_GET_ACTIONS.find((candidate) => target.templateSpans[0].literal.text === `/auth/mfa/${candidate}`);
+    const descriptor = action ? verifiedMfaDescriptor(parser.arguments[0], action, context, 'get') : null;
     return descriptor ? [descriptor] : [];
   }
   const requestDeclaration = constAtUse(call.arguments[1]);

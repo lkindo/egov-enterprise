@@ -440,6 +440,34 @@
     "column_name": "mdfcn_dt"
   },
   {
+    "table_name": "tb_auth_site_stng",
+    "column_name": "site_stng_sn"
+  },
+  {
+    "table_name": "tb_auth_site_stng",
+    "column_name": "stng_cd"
+  },
+  {
+    "table_name": "tb_auth_site_stng",
+    "column_name": "use_yn"
+  },
+  {
+    "table_name": "tb_auth_site_stng",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_auth_site_stng",
+    "column_name": "crt_dt"
+  },
+  {
+    "table_name": "tb_auth_site_stng",
+    "column_name": "last_mdfr_id"
+  },
+  {
+    "table_name": "tb_auth_site_stng",
+    "column_name": "mdfcn_dt"
+  },
+  {
     "table_name": "tb_authrt_chg_hstry",
     "column_name": "authrt_chg_hstry_sn"
   },

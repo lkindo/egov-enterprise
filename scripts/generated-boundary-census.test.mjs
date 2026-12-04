@@ -20,22 +20,26 @@ const manifestPath = join(repoRoot, 'config', 'governance', 'generated-api-bound
 
 const mfaRoutePath = 'frontend/src/app/api/auth/mfa/[...path]/route.ts';
 const mfaRouteSource = readFileSync(join(repoRoot, mfaRoutePath), 'utf8');
-const mfaActions = {
-  status: 'mfaStatus', 'enrollment/start': 'mfaStartEnrollment',
+const mfaGetActions = { status: 'mfaStatus', 'site-policy': 'mfaSitePolicy' };
+const mfaPostActions = {
+  'site-policy': 'mfaChangeSitePolicy', 'enrollment/start': 'mfaStartEnrollment',
   'enrollment/prepare': 'mfaPrepareEnrollment', 'enrollment/confirm': 'mfaConfirmEnrollment',
   verify: 'mfaVerifyLogin', reauthenticate: 'mfaReauthenticate',
   'recovery-codes': 'mfaRegenerateRecoveryCodes', disable: 'mfaDisable', 'recovery/admin': 'mfaRecoverAccount',
 };
-const mfaPaths = Object.fromEntries(Object.entries(mfaActions).map(([action, operationId]) => [
-  `/api/v1/auth/mfa/${action}`,
-  { [action === 'status' ? 'get' : 'post']: { operationId, responses: { 200: { description: 'ok' } } } },
-]));
-const mfaDescriptors = Object.entries(mfaActions).map(([action, operationId]) => `
+const mfaOperations = [['get', mfaGetActions], ['post', mfaPostActions]].flatMap(([method, actions]) =>
+  Object.entries(actions).map(([action, operationId]) => ({ method, action, operationId })));
+const mfaOperationIds = mfaOperations.map(({ operationId }) => operationId).sort();
+const mfaPaths = {};
+for (const { method, action, operationId } of mfaOperations) {
+  (mfaPaths[`/api/v1/auth/mfa/${action}`] ??= {})[method] = { operationId, responses: { 200: { description: 'ok' } } };
+}
+const mfaDescriptors = mfaOperations.map(({ method, action, operationId }) => `
   export const ${operationId}Operation = defineGeneratedOperation({
     id: "${operationId}",
-    method: "${action === 'status' ? 'get' : 'post'}",
+    method: "${method}",
     path: "/api/v1/auth/mfa/${action}",
-    requestKind: "${action === 'status' ? 'none' : 'json'}",
+    requestKind: "${method === 'get' ? 'none' : 'json'}",
     responseKind: "${['disable', 'recovery/admin'].includes(action) ? 'void' : 'json'}",
   });
 `).join('\n');
@@ -92,16 +96,16 @@ function withFixture(files, callback, paths) {
 
 test('MFA BFF accepts only the exact bounded route with generated request and response evidence', () => {
   assert.deepEqual(collectVerifiedMfaBffOperations({ repoRoot }).map(({ operationId }) => operationId),
-    Object.values(mfaActions).sort(), 'current generated descriptors and actual BFF must agree');
+    mfaOperationIds, 'current generated descriptors and actual BFF must agree');
   withFixture({
     [mfaRoutePath]: mfaRouteSource,
     'frontend/src/types/generated-operations.ts': mfaDescriptors,
   }, (root) => {
     const records = buildBoundaryCensus({ repoRoot: root }).records;
-    assert.equal(records.length, 2);
+    assert.equal(records.length, 3);
     assert.ok(records.every((record) => record.classification === 'special' && record.specialCase === 'auth-bff'));
     assert.deepEqual(collectVerifiedMfaBffOperations({ repoRoot: root }).map(({ operationId }) => operationId),
-      Object.values(mfaActions).sort());
+      mfaOperationIds);
     writeFileSync(join(root, mfaRoutePath), mfaRouteSource + '\nexport const unbounded = () => axios.get("/api/v1/arbitrary");\n');
     const unbounded = buildBoundaryCensus({ repoRoot: root }).records.find(({ owner }) => owner === 'unbounded');
     assert.notEqual(unbounded?.specialCase, 'auth-bff');
@@ -135,7 +139,7 @@ test('MFA BFF missing parsers, allowlist, descriptor binding or transport linkag
       const census = buildBoundaryCensus({ repoRoot: root });
       assert.ok(census.records.some((record) => record.specialCase !== 'auth-bff'), label);
       assert.equal(evaluateBoundaryCompletion(census).complete, false, label);
-      assert.ok(collectVerifiedMfaBffOperations({ repoRoot: root }).length < 9, `ledger must reject: ${label}`);
+      assert.ok(collectVerifiedMfaBffOperations({ repoRoot: root }).length < mfaOperationIds.length, `ledger must reject: ${label}`);
     }, mfaPaths);
   }
 });
@@ -148,7 +152,8 @@ test('MFA BFF descriptors must match actual OpenAPI operations and are not a gen
   }, (root) => {
     const census = buildBoundaryCensus({ repoRoot: root });
     assert.ok(census.records.filter(({ file }) => file.includes('/arbitrary/')).every(({ specialCase }) => specialCase !== 'auth-bff'));
-    assert.deepEqual(collectVerifiedMfaBffOperations({ repoRoot: root }).map(({ operationId }) => operationId), ['mfaStatus']);
+    assert.deepEqual(collectVerifiedMfaBffOperations({ repoRoot: root }).map(({ operationId }) => operationId),
+      Object.values(mfaGetActions).sort());
     assert.equal(evaluateBoundaryCompletion(census).complete, false);
   }, mfaPaths);
 });

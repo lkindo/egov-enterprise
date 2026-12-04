@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 448,
-    "generatedDescriptorCount": 448
+    "openApiOperationCount": 450,
+    "generatedDescriptorCount": 450
   },
   "target": {
     "generatedPercent": 100,
@@ -28,7 +28,7 @@
     ]
   },
   "summary": {
-    "total": 416,
+    "total": 418,
     "eligible": 394,
     "adoptionPercent": 100,
     "complete": true,
@@ -37,17 +37,17 @@
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
-      "special": 22
+      "special": 24
     },
     "bySpecialCase": {
-      "auth-bff": 5,
-      "auth-route-client": 5,
+      "auth-bff": 6,
+      "auth-route-client": 6,
       "binary": 9,
       "multipart": 0,
       "actuator": 3
     }
   },
-  "inventoryHash": "9600e71db4f64e6a85833d8671ae49b53dcd7363fc48fd1f49114e83aea6433f",
+  "inventoryHash": "22119d83fd6d25b8a1d5d44aedb97e3d2204c5fd5dac94ed8478d4a7477afe89",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -330,12 +330,28 @@
       "transport": "axios",
       "callee": "axios.get",
       "method": "get",
+      "target": "/api/v1/{BACKEND_URL}/auth/mfa/site-policy",
+      "operationId": null,
+      "descriptorName": null,
+      "mappingStatus": "explicit-special-case",
+      "specialCase": "auth-bff",
+      "id": "bb2b7ea552a436378aa6"
+    },
+    {
+      "file": "frontend/src/app/api/auth/mfa/[...path]/route.ts",
+      "owner": "GET",
+      "ordinal": 2,
+      "enclosingMethod": "GET",
+      "classification": "special",
+      "transport": "axios",
+      "callee": "axios.get",
+      "method": "get",
       "target": "/api/v1/{BACKEND_URL}/auth/mfa/status",
       "operationId": null,
       "descriptorName": null,
       "mappingStatus": "explicit-special-case",
       "specialCase": "auth-bff",
-      "id": "d3da0fd72dad59cf71a8"
+      "id": "6dfcc3e6094a44e38bb0"
     },
     {
       "file": "frontend/src/app/api/auth/mfa/[...path]/route.ts",
@@ -3312,6 +3328,22 @@
       "mappingStatus": "explicit-special-case",
       "specialCase": "auth-route-client",
       "id": "da2b59a763c62e7d0689"
+    },
+    {
+      "file": "frontend/src/services/foundation/auth/mfaService.ts",
+      "owner": "<class>.sitePolicy",
+      "ordinal": 1,
+      "enclosingMethod": "sitePolicy",
+      "classification": "special",
+      "transport": "axios",
+      "callee": "axios.get",
+      "method": "get",
+      "target": "/api/auth/mfa/site-policy",
+      "operationId": null,
+      "descriptorName": null,
+      "mappingStatus": "explicit-special-case",
+      "specialCase": "auth-route-client",
+      "id": "cfcacb9860f5a8139b0a"
     },
     {
       "file": "frontend/src/services/foundation/file/FileService.ts",

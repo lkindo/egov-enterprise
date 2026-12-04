@@ -3,13 +3,13 @@
   "authority": "frontend-form-validation-census",
   "generatedAt": "2026-08-26",
   "expected": {
-    "nativeFormOccurrences": 80,
-    "nativeFormFiles": 71,
+    "nativeFormOccurrences": 81,
+    "nativeFormFiles": 72,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 27,
     "secondaryActionBoundaries": 92,
-    "candidateCount": 199
+    "candidateCount": 200
   },
   "entries": [
     {
@@ -1139,6 +1139,23 @@
       "serverErrors": "not-applicable",
       "pendingGuard": "not-applicable",
       "testEvidence": []
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/security/login-policy/MfaSitePolicyCard.tsx#SitePolicyConfirmDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/security/login-policy/MfaSitePolicyCard.tsx",
+      "owner": "SitePolicyConfirmDialog",
+      "classification": "auth",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "local:mfaBrowserRequests",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "form-level-auth-error-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/security/login-policy/__tests__/MfaSitePolicyCard.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
     },
     {
       "key": "native-form:frontend/src/app/admin/security/login-policy/LoginPolicyAdminClient.tsx#LoginPolicyAdminClient[1]",

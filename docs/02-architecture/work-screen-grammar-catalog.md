@@ -136,6 +136,7 @@
 - **키보드:** 조회 `Enter` · 초기화 `Esc` · 신규 `Ctrl+N` · 행 이동 `↑`/`↓` · 상세 `Enter`.
 - **합격:** §4 합격선 4개 전부 + 키보드만으로 조회→상세 완주.
 - **현재 화면:** `/admin/collaboration/*`, `/admin/community/*`, `/admin/operation/*`, `/admin/system/codes/*` 등 최대 모집단.
+- **범위 설정:** 목록의 모든 행에 걸리는 설정 하나(사이트 전체 스위치처럼)는 `WorkListPage scopeSettings`로 조회조건 위에 둔다. 동작하는 설정과 그 상태만 싣는다 — 설명만 하는 상자는 위 금지 그대로다. 현재 소비자는 `/admin/security/login-policy`의 사이트 전체 2단계 인증이다.
 
 ### A2. 마스터-디테일 (Master-Detail)
 

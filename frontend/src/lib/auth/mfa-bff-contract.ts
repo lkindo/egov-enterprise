@@ -3,6 +3,15 @@ import { z } from 'zod';
 export const mfaStatusSchema = z.strictObject({
   enabled: z.boolean(), required: z.boolean(), available: z.boolean(),
   recoveryCodesRemaining: z.number().int().min(0),
+  // 관리자가 사이트 전체 2단계 인증을 꺼 두면 false 다 — 등록 정보는 남고, 로그인은 코드를 묻지 않는다.
+  siteEnabled: z.boolean(),
+});
+/** 사이트 전체 2단계 인증의 상태와 등록 현황. 한 번도 바꾸지 않았으면 changedAt·changedBy 가 null 이다. */
+export const mfaSitePolicySchema = z.strictObject({
+  enabled: z.boolean(), protectedRequired: z.boolean(), available: z.boolean(),
+  enrolledAccounts: z.number().int().min(0), requiredAccounts: z.number().int().min(0),
+  requiredNotEnrolled: z.number().int().min(0),
+  changedAt: z.iso.datetime({ offset: true }).nullable(), changedBy: z.string().nullable(),
 });
 export const mfaEnrollmentSchema = z.strictObject({
   secret: z.string().min(1), otpauthUri: z.string().startsWith('otpauth://totp/'),
@@ -28,6 +37,12 @@ export const mfaBrowserRequests = {
   'recovery-codes': z.strictObject({}),
   disable: z.strictObject({}),
   'recovery/admin': z.strictObject({ esntlId: z.string().min(1).max(20), verificationReference: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/) }),
+  // 끄는 요청만 인증앱 코드를 함께 받는다 — 꺼져 있는 동안에는 코드를 묻지 않으므로 켜는 요청은 비밀번호만 본다.
+  'site-policy': z.discriminatedUnion('enabled', [
+    z.strictObject({ enabled: z.literal(false), password: z.string().min(1).max(256), code: mfaCodeSchema }),
+    z.strictObject({ enabled: z.literal(true), password: z.string().min(1).max(256) }),
+  ]),
 } as const;
 export type MfaStatus = z.infer<typeof mfaStatusSchema>;
+export type MfaSitePolicy = z.infer<typeof mfaSitePolicySchema>;
 export type MfaEnrollment = z.infer<typeof mfaEnrollmentSchema>;

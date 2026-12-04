@@ -28,7 +28,24 @@ public class MfaApiController {
     public ApiResponse<MfaStatusResponse> mfaStatus(HttpServletResponse response) {
         noStore(response);
         var status = mfa.status();
-        return ApiResponse.success(new MfaStatusResponse(status.enabled(), status.required(), status.available(), status.recoveryCodesRemaining()));
+        return ApiResponse.success(new MfaStatusResponse(status.enabled(), status.required(), status.available(),
+                status.recoveryCodesRemaining(), status.siteEnabled()));
+    }
+
+    @GetMapping("/site-policy")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaSitePolicy')")
+    public ApiResponse<MfaSitePolicyResponse> mfaSitePolicy(HttpServletResponse response) {
+        noStore(response);
+        return ApiResponse.success(MfaSitePolicyResponse.of(mfa.sitePolicy()));
+    }
+
+    @PostMapping("/site-policy")
+    @nuri.foundation.core.annotation.SensitiveOperation("사이트 전체 2단계 인증 사용 여부 변경")
+    @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaChangeSitePolicy')")
+    public ApiResponse<MfaSitePolicyResponse> mfaChangeSitePolicy(@Valid @RequestBody MfaSitePolicyRequest body,
+            HttpServletResponse response) {
+        noStore(response);
+        return ApiResponse.success(MfaSitePolicyResponse.of(mfa.changeSitePolicy(body.enabled(), body.password(), body.code())));
     }
 
     @PostMapping("/enrollment/start")

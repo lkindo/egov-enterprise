@@ -45,6 +45,11 @@ export interface WorkListPageProps {
    * 미지정이면 슬롯 자체를 렌더하지 않아 기존 소비자의 DOM 은 그대로다.
    */
   navigation?: React.ReactNode;
+  /**
+   * 목록의 모든 행에 걸리는 설정·상태(예: 사이트 전체 스위치). 화면 전환 아래·조회조건 위에 둔다 — 아래 목록을 읽는 기준이라
+   * 조회조건보다 먼저 읽혀야 하고, 결과 툴바 아래에 두면 총 건수가 표에서 떨어진다. 미지정이면 슬롯 자체를 렌더하지 않는다.
+   */
+  scopeSettings?: React.ReactNode;
   /** 조회조건 영역. 없으면 조회조건 섹션 자체를 렌더하지 않는다. */
   filter?: React.ReactNode;
   /** 조회조건 섹션 제목. 기본값은 화면 간 문구 드리프트를 막는 고정 라벨이다. */
@@ -114,6 +119,7 @@ export function WorkListPage({
   description,
   actions,
   navigation,
+  scopeSettings,
   filter,
   filterLabel = '조회 조건',
   defaultFilterOpen = true,
@@ -185,6 +191,8 @@ export function WorkListPage({
       </header>
 
       {navigation && <div data-testid="work-list-navigation">{navigation}</div>}
+
+      {scopeSettings && <div data-testid="work-list-scope-settings">{scopeSettings}</div>}
 
       {filter && (
         <details
