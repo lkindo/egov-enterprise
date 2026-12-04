@@ -625,6 +625,59 @@ test.describe('게시판과 커뮤니티', () => {
                 }
             }
         });
+        test('첨부 합계가 10MB 를 넘는 게시글이 화면에서 저장된다', async ({ page, adminRequest }) => {
+            // 화면의 저장은 Next 프록시와 서버 액션을 거친다 — 둘 중 하나의 본문 상한이 서버 요청 상한보다 작으면 본문이 잘려
+            //   저장이 실패한다(프록시 기본값은 10MB 다). 파일 하나는 서버의 파일당 기본 상한 안에 둔다.
+            const bbsId = 'BBSMSTR_AAAAAAAAAAAA';
+            const title = `E2E Large Attachments ${Date.now()}`;
+            const size = 6 * 1024 * 1024;
+            let pstSn: number | null = null;
+            let saveAttempted = false;
+            try {
+                await page.goto(`/admin/community/boards/insert-board-article?bbsId=${bbsId}`);
+                const editor = page.getByRole('textbox', { name: '게시글 본문 내용 (필수)', exact: true });
+                await expect(editor).toBeVisible();
+                await page.getByLabel('파일 첨부 선택', { exact: true }).setInputFiles(['large-a.txt', 'large-b.txt']
+                    .map((name) => ({ name, mimeType: 'text/plain', buffer: Buffer.alloc(size, 0x61) })));
+                await page.getByRole('textbox', { name: '게시글 제목', exact: true }).fill(title);
+                await editor.fill('첨부 두 개의 합계가 10MB 를 넘는다');
+                saveAttempted = true;
+                await page.getByRole('button', { name: '게시글 등록', exact: true }).click();
+                await page.waitForURL((url) => url.pathname.endsWith('/boards/detail') && Number(url.searchParams.get('pstSn')) > 0);
+                pstSn = Number(new URL(page.url()).searchParams.get('pstSn'));
+
+                const article = await adminRequest.get(`/api/v1/boards/${bbsId}/posts/${pstSn}`);
+                expect(article.status()).toBe(200);
+                const files = await adminRequest.get(`/api/v1/files/${(await article.json()).data.atchFileSn}`);
+                expect(files.status()).toBe(200);
+                const stored = (await files.json()).data as { orignlFileNm: string; fileMg: number }[];
+                expect(stored.map((file) => [file.orignlFileNm, Number(file.fileMg)]).sort())
+                    .toEqual([['large-a.txt', size], ['large-b.txt', size]]);
+            } finally {
+                // 상세 화면을 먼저 떠난 뒤 지운다 — 열린 화면의 재조회가 지운 글을 404 로 받지 않게 한다.
+                try {
+                    await page.goto('about:blank');
+                } finally {
+                    const ids = new Set<number>(pstSn ? [pstSn] : []);
+                    if (saveAttempted && !pstSn) {
+                        const response = await adminRequest.get(`/api/v1/boards/${bbsId}`, { params: { searchCnd: '0', searchWrd: title, size: 100 } });
+                        expect(response.status()).toBe(200);
+                        ((await response.json()).data.list as { pstSn: number; pstTtl: string }[])
+                            .filter((found) => found.pstTtl === title).forEach((found) => ids.add(found.pstSn));
+                    }
+                    for (const id of ids) {
+                        // 글을 지워도 첨부는 올린 사람의 저장 한도에 남는다 — 이 시험이 올린 12MB 를 먼저 지운다.
+                        const saved = await adminRequest.get(`/api/v1/boards/${bbsId}/posts/${id}`);
+                        const group = saved.ok() ? ((await saved.json()).data as { atchFileSn?: number | null }).atchFileSn : null;
+                        const attached = group ? await adminRequest.get(`/api/v1/files/${group}`) : null;
+                        for (const file of attached?.ok() ? (await attached.json()).data as { fileSn: number }[] : []) {
+                            expect((await adminRequest.delete(`/api/v1/files/${group}/${file.fileSn}`)).status()).toBe(200);
+                        }
+                        expect((await adminRequest.delete(`/api/v1/boards/${bbsId}/posts/${id}`)).status()).toBe(200);
+                    }
+                }
+            }
+        });
         /**
          * 댓글 생명주기 — 작성 → 수정 → 삭제.
          *

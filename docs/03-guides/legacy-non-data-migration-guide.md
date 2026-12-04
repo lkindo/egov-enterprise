@@ -203,7 +203,7 @@ SELECT count(*) AS legacy_do_menus
 - 실물 파일을 복사하지 않는다. 메타데이터 행만 일반 매핑으로 적재한다.
 - 경로를 계산하지 않는다. 내장 변환기에 문자열 결합이 없어 `general/<atch_file_sn>` 처럼 키로 만든 경로를 쓸 수 없다.
 - 레거시 본문 HTML 속 첨부·이미지 URL(예: `*.do?atchFileId=…`)과 팝업·배너의 URL 문자열을 바꾸지 않는다.
-- 업로드 검사(확장자 허용 목록·10MB·서명 확인)를 지나지 않는다.
+- 업로드 검사(확장자 허용 목록·파일당 상한·서명 확인)를 지나지 않는다.
 - 업로더와 참조 행 작성자가 같은 사람인지 대조하지 않는다(GAP-SEC-003 은 기관 통제 `attachment-operations` 로 이전했다).
 
 ### 절차
@@ -211,7 +211,7 @@ SELECT count(*) AS legacy_do_menus
 1. **배치 결정.** 권장은 실물을 저장소 아래 `legacy/` 한 디렉터리에 레거시 저장 파일명 그대로 두는 것이다. 이때 상세의 `file_strg_path` 는 `const: legacy`, `strg_file_nm` 은 레거시 저장 파일명을 매핑한다. 먼저 소스에서 저장 파일명이 겹치지 않는지 센다(아래 Q-F0). 겹치면 하위 디렉터리를 나누고 경로를 소스 컬럼 하나로 매핑할 수 있게 한다. 이 배치는 앱 정기 점검의 역방향(DB 에 없는 실물) 검사가 `general/` 만 보므로 `legacy/` 의 고아 파일을 세지 않는다. 정방향(실물 없는 DB 행)은 모든 행을 본다.
 2. **실물 복사.** 점검 창에서 레거시 저장소를 읽기 전용으로 두고 대상 볼륨으로 복사한다. 파일별 SHA-256 목록을 저장소 밖에 남기고 복사 뒤 대조한다. 파일 소유자·권한은 앱 실행 계정에 맞춘다.
 3. **메타데이터 매핑.** 마스터 키는 레거시 키가 정수면 `preserve`(상세·업무 표는 같은 값을 그대로 옮긴다), 아니면 `target_generated` 로 두고 상세·업무 표가 `foreignKeys` 로 새 키를 받는다. 마스터 `frst_rgtr_id` 는 이관한 같은 사람의 loginId 일 때만 넣는다. 확인할 수 없으면 어떤 사용자의 loginId 로도 쓰이지 않는 고정 행위자 값(예: `MIGRATION`)을 넣는다 — 그 값으로 로그인할 사람이 없으니 업로더 허용이 아무에게도 열리지 않는다.
-4. **허용 밖 파일.** 확장자 허용 목록(`jpg`·`jpeg`·`png`·`gif`·`bmp`·`pdf`·`doc`·`docx`·`xls`·`xlsx`·`ppt`·`pptx`·`hwp`·`txt`·`zip`·`7z`·`rar`, 게시판은 `mp4`·`webm` 추가) 밖의 파일과 10MB 초과 파일을 이관할지 보안 담당자가 정한다. 제외하면 원장의 외부 보관(ADR-0029 결정 6)으로 돌린다.
+4. **허용 밖 파일.** 확장자 허용 목록(`jpg`·`jpeg`·`png`·`gif`·`bmp`·`pdf`·`doc`·`docx`·`xls`·`xlsx`·`ppt`·`pptx`·`hwp`·`txt`·`zip`·`7z`·`rar`, 게시판은 `mp4`·`webm` 추가) 밖의 파일과 파일당 상한(기본 10MB, 배포가 `FILE_UPLOAD_MAX_SIZE` 로 바꿨으면 그 값) 초과 파일을 이관할지 보안 담당자가 정한다. 제외하면 원장의 외부 보관(ADR-0029 결정 6)으로 돌린다.
 5. **팝업·배너.** URL 문자열로 첨부를 가리키므로 건수가 적으면 화면에서 다시 등록한다.
 6. **격리·보관된 행.** 업무 행을 격리(ADR-0029 결정 8)하거나 외부 보관하면 그 행이 가리키던 마스터는 참조원 없이 남는다. Q-F3 으로 세고, 실물은 보관 덤프와 같은 보존 정책을 따른다.
 
@@ -264,7 +264,7 @@ SELECT count(*) FILTER (WHERE file_strg_path IS NULL OR strg_file_nm IS NULL) AS
        count(*)                                                              AS total
   FROM tb_file_detail;
 
--- Q-F5 업로드 검사 밖의 파일(확장자별 건수와 10MB 초과).
+-- Q-F5 업로드 검사 밖의 파일(확장자별 건수와 파일당 상한 초과). 10485760 은 기본 상한 10MB 다 — 상한을 바꾼 배포는 그 바이트 값으로 바꾼다.
 SELECT lower(coalesce(file_estn, '')) AS extension, count(*) AS files,
        count(*) FILTER (WHERE file_sz > 10485760) AS over_10mb
   FROM tb_file_detail

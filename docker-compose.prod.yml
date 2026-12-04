@@ -180,6 +180,8 @@ services:
       # 브랜드 프로필·밀도 축(docs/03-guides/design-tokens.md). 미설정이면 기본 프로필·comfortable.
       BRAND_THEME:
       UI_DENSITY:
+      # 화면(업로더·게시판 첨부 설정)의 파일당 상한 — api 가 받는 것과 같은 값이다. 미설정이면 서버 기본값(10MB).
+      FILE_UPLOAD_MAX_SIZE:
       # [ADR-0060] Next는 공개키(SPKI)만 받으며 ALLOW_DEV_JWT_VERIFY_KEYS는 항상 false다.
       JWT_VERIFY_KEYS_JSON: ${JWT_VERIFY_KEYS_JSON:?JWT_VERIFY_KEYS_JSON 이 필요합니다}
       ALLOW_DEV_JWT_VERIFY_KEYS: "false"

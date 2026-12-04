@@ -657,9 +657,8 @@ class BoardMasterApiControllerTest extends ControllerTestSupport {
             ",\"tmpltId\":\"TMPLT_LIST\",\"bbsId\":\"BBSMSTR_ABC123DEF45\"",
             ",\"tmpltId\":\"TMPLT_LIST\",\"atchPsbltyFileQty\":21",
             ",\"tmpltId\":\"TMPLT_LIST\",\"atchPsbltyFileQty\":-1",
-            ",\"tmpltId\":\"TMPLT_LIST\",\"atchPsbltyFileSz\":10485761",
             ",\"tmpltId\":\"TMPLT_LIST\",\"atchPsbltyFileSz\":-1"})
-    @DisplayName("[ADR-0043 결정 5·ATTR-07·ATTR-15] 템플릿 없음·내장 밖 템플릿·형식 밖 게시판 ID·범위 밖 첨부 수·크기는 서비스 전에 400")
+    @DisplayName("[ADR-0043 결정 5·ATTR-07·ATTR-15] 템플릿 없음·내장 밖 템플릿·형식 밖 게시판 ID·범위 밖 첨부 수·음수 크기는 서비스 전에 400")
     void createBoardMaster_rejectsInvalidInput(String extra) throws Exception {
         mockMvc.perform(post("/api/v1/admin/system/board-masters")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -673,9 +672,8 @@ class BoardMasterApiControllerTest extends ControllerTestSupport {
     @org.junit.jupiter.params.provider.ValueSource(strings = {
             "\"atchPsbltyFileQty\":21,\"atchPsbltyFileSz\":0",
             "\"atchPsbltyFileQty\":-1,\"atchPsbltyFileSz\":0",
-            "\"atchPsbltyFileSz\":10485761",
             "\"atchPsbltyFileSz\":-1"})
-    @DisplayName("[ADR-0043, ATTR-15] 설정 수정도 첨부 파일 수 0~20·파일당 크기 0~10MB 밖이면 서비스 전에 400")
+    @DisplayName("[ADR-0043, ATTR-15] 설정 수정도 첨부 파일 수 0~20 밖·음수 파일당 크기면 서비스 전에 400(크기의 위쪽 상한은 서비스가 전역 상한과 대조한다)")
     void updateBoardMaster_rejectsAttachmentLimitsOutOfRange(String limits) throws Exception {
         mockMvc.perform(put("/api/v1/admin/system/board-masters/BBS_001")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -683,6 +681,23 @@ class BoardMasterApiControllerTest extends ControllerTestSupport {
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest());
         org.mockito.Mockito.verifyNoInteractions(boardMasterService);
+    }
+
+    @Test
+    @DisplayName("[ADR-0043, ATTR-15] 기본 10MB 를 넘는 파일당 크기는 형식 검사가 막지 않고 서비스까지 간다 — 전역 상한은 배포 설정이다")
+    void attachmentFileSizeAboveDefaultReachesService() throws Exception {
+        given(boardMasterService.createBoardMaster(anyString(), any(BoardMasterDto.class))).willReturn("BBSMSTR_NEW000000001");
+
+        mockMvc.perform(post("/api/v1/admin/system/board-masters")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(createBody(",\"tmpltId\":\"TMPLT_LIST\",\"atchPsbltyFileSz\":15728640"))
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isCreated());
+        mockMvc.perform(put("/api/v1/admin/system/board-masters/BBS_001")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"bbsTtl\":\"T\",\"useYn\":\"Y\",\"version\":1,\"atchPsbltyFileSz\":15728640}")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk());
     }
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0}")

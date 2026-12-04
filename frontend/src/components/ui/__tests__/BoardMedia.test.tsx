@@ -50,6 +50,19 @@ describe('BoardMedia 인증 미디어 표시', () => {
     expect((createUrl.mock.calls[0]![0] as Blob).type).toBe('image/png');
   });
 
+  it('저장된 파일은 지금의 업로드 상한보다 커도 표시하고, 새로 고른 파일만 상한으로 거른다', async () => {
+    // 배포가 상한을 내리면 예전에 올린 파일이 지금 상한보다 클 수 있다(시험의 상한은 기본 10MB).
+    const overLimit = <T extends Blob>(blob: T): T => Object.defineProperty(blob, 'size', { value: 10 * 1024 * 1024 + 1 });
+    files.fetchBlob.mockResolvedValue(overLimit(new Blob(['bytes'])));
+    const view = render(<BoardMedia reference={image} atchFileSn={11} />);
+    expect(await screen.findByRole('img', { name: image.label })).toHaveAttribute('src', 'blob:board-media');
+    view.unmount();
+
+    render(<BoardMedia reference={image} pendingFiles={[overLimit(new File(['bytes'], image.name))]} />);
+    expect(await screen.findByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: image.label })).toBeNull();
+  });
+
   it('영상은 사용자가 불러오기를 누른 뒤 내려받고 재생 컨트롤을 제공한다', async () => {
     const user = userEvent.setup();
     const view = render(<BoardMedia reference={video} atchFileSn={11} attachments={[{ ...attachment, fileExtsn: 'mp4', orignlFileNm: video.name }]} />);

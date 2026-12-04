@@ -30,7 +30,7 @@ import {
   type BoardMenuLinks,
   type MenuExposure,
 } from '@/lib/board/board-menu-links';
-import { SERVER_MAX_FILE_SIZE_MB, SERVER_MAX_FILES_PER_REQUEST } from '@/lib/attachments/server-upload-limits';
+import { SERVER_MAX_FILE_SIZE_MB, SERVER_MAX_FILES_PER_REQUEST, formatMegabytes } from '@/lib/attachments/server-upload-limits';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { boardMasterQueryOptions, invalidateBoardCaches } from '@/queries/board-master-query-options';
 import {
@@ -234,7 +234,7 @@ const settingsSchema = BoardMasterUpdateRequestSchema.pick({ bbsTtl: true, bbsEx
   // 0 은 게시판 상한 없음(서버 전역 상한만 적용)이다 — 서버도 0 이하·비어 있음을 상한 없음으로 본다.
   atchPsbltyFileSzMb: z.number({ message: '파일당 크기를 숫자로 입력해 주세요.' })
     .min(0, '파일당 크기는 0 이상이어야 합니다.')
-    .max(SERVER_MAX_FILE_SIZE_MB, `서버는 파일 하나당 ${SERVER_MAX_FILE_SIZE_MB}MB 까지 받습니다.`),
+    .max(SERVER_MAX_FILE_SIZE_MB, `서버는 파일 하나당 ${formatMegabytes(SERVER_MAX_FILE_SIZE_MB)} 까지 받습니다.`),
   upendFixUplmtNocs: pinCountSchema({ subject: '상단 고정 상한은', object: '상단 고정 상한을' }, '건', PIN_LIMIT_GENERATED),
   upendFixBscDayCnt: pinCountSchema({ subject: '상단 고정 기본 일수는', object: '상단 고정 기본 일수를' }, '일', PIN_DAYS_GENERATED),
 });
@@ -415,13 +415,19 @@ export function BoardSettingsTab({ detail, onReload }: {
     });
   };
 
+  // 건드리지 않은 파일당 크기는 다시 판정하지 않는다 — 전역 상한을 내린 배포에서는 저장값이 그 상한을 넘을 수 있고, 서버도 저장값
+  //   그대로인 요청은 받는다. 다른 항목만 고치는 저장이 이 칸 때문에 막히지 않게, 그때는 0(전역 상한)으로 검증을 지나고 요청에는
+  //   저장값을 그대로 싣는다.
+  const fileSizeTouched = () => changed('atchPsbltyFileSz');
+  const fileSizeMbToValidate = () => (fileSizeTouched() ? Number(value('atchPsbltyFileSz')) / BYTES_PER_MB : 0);
+
   const openReview = () => {
     if (!canUpdate || changes.length === 0) return;
     const validated = validation.validate({
       bbsTtl: String(value('bbsTtl') ?? ''),
       bbsExpln: String(value('bbsExpln') ?? ''),
       atchPsbltyFileQty: Number(value('atchPsbltyFileQty')),
-      atchPsbltyFileSzMb: Number(value('atchPsbltyFileSz')) / BYTES_PER_MB,
+      atchPsbltyFileSzMb: fileSizeMbToValidate(),
       upendFixUplmtNocs: Number(value('upendFixUplmtNocs')),
       upendFixBscDayCnt: Number(value('upendFixBscDayCnt')),
     });
@@ -435,7 +441,7 @@ export function BoardSettingsTab({ detail, onReload }: {
       bbsTtl: String(value('bbsTtl') ?? ''),
       bbsExpln: String(value('bbsExpln') ?? ''),
       atchPsbltyFileQty: Number(value('atchPsbltyFileQty')),
-      atchPsbltyFileSzMb: Number(value('atchPsbltyFileSz')) / BYTES_PER_MB,
+      atchPsbltyFileSzMb: fileSizeMbToValidate(),
       upendFixUplmtNocs: Number(value('upendFixUplmtNocs')),
       upendFixBscDayCnt: Number(value('upendFixBscDayCnt')),
     });
@@ -449,7 +455,7 @@ export function BoardSettingsTab({ detail, onReload }: {
       ansPsbltyYn: detail.ansPsbltyYn === 'Y' ? 'Y' : 'N',
       fileAtchPsbltyYn: value('fileAtchPsbltyYn') === 'N' ? 'N' : 'Y',
       atchPsbltyFileQty: validated.atchPsbltyFileQty,
-      atchPsbltyFileSz: Math.round(validated.atchPsbltyFileSzMb * BYTES_PER_MB),
+      atchPsbltyFileSz: fileSizeTouched() ? Math.round(validated.atchPsbltyFileSzMb * BYTES_PER_MB) : Number(baseline.atchPsbltyFileSz),
       useYn: value('useYn') === 'N' ? 'N' : 'Y',
       ansYn: value('ansYn') === 'N' ? 'N' : 'Y',
       stsfdgYn: value('stsfdgYn') === 'N' ? 'N' : 'Y',

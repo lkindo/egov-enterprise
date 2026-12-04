@@ -1073,4 +1073,126 @@ class BoardMasterServiceTest {
         assertThat(BoardMasterDto.MAX_ATTACHMENT_FILE_COUNT).isEqualTo(count.getInt(null));
         assertThat(BoardMasterDto.MAX_ATTACHMENT_FILE_BYTES).isEqualTo(bytes.getLong(null));
     }
+
+    private BoardMaster storedBoard(String bbsId) {
+        return storedBoard(bbsId, 0L);
+    }
+
+    private BoardMaster storedBoard(String bbsId, long fileSizeBytes) {
+        BoardMaster entity = BoardMaster.builder()
+                .bbsId(bbsId).bbsTtl("게시판").fileAtchPsbltyYn("Y").atchPsbltyFileQty(3).atchPsbltyFileSz(fileSizeBytes)
+                .tmpltId("TMPLT_LIST").useYn("Y").ansYn("Y").stsfdgYn("Y").build();
+        ReflectionTestUtils.setField(entity, "version", 1);
+        return entity;
+    }
+
+    private BoardMasterUpdateRequest sizeUpdate(long bytes) {
+        BoardMasterUpdateRequest request = new BoardMasterUpdateRequest();
+        request.setAtchPsbltyFileSz(bytes);
+        request.setVersion(1);
+        return request;
+    }
+
+    @Test
+    @DisplayName("[ADR-0043, ATTR-15] 게시판 파일당 크기가 서버 전역 상한(기본 10MB)을 넘으면 생성·수정 모두 400 이고 저장하지 않는다")
+    void attachmentFileSizeAboveServerLimitIsRejected() {
+        long overDefault = BoardMasterDto.MAX_ATTACHMENT_FILE_BYTES + 1;
+        BoardMasterDto dto = new BoardMasterDto();
+        dto.setBbsId("BBSMSTR_SIZE00000001");
+        dto.setAtchPsbltyFileSz(overDefault);
+
+        assertThatThrownBy(() -> boardMasterService.createBoardMaster("user01", dto))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE))
+                .hasMessage("파일당 크기는 서버 전역 상한(10MB) 이하여야 합니다.");
+        verify(entityManager, never()).persist(any());
+
+        BoardMaster entity = storedBoard("BBSMSTR_SIZE00000002");
+        when(boardMasterRepository.findById("BBSMSTR_SIZE00000002")).thenReturn(Optional.of(entity));
+        assertThatThrownBy(() -> boardMasterService.updateBoardMaster("user01", "BBSMSTR_SIZE00000002", sizeUpdate(overDefault)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("파일당 크기는 서버 전역 상한(10MB) 이하여야 합니다.");
+        assertThat(entity.getAtchPsbltyFileSz()).isZero();
+
+        // 상한과 같은 값은 받는다.
+        boardMasterService.updateBoardMaster("user01", "BBSMSTR_SIZE00000002", sizeUpdate(BoardMasterDto.MAX_ATTACHMENT_FILE_BYTES));
+        assertThat(entity.getAtchPsbltyFileSz()).isEqualTo(BoardMasterDto.MAX_ATTACHMENT_FILE_BYTES);
+    }
+
+    @Test
+    @DisplayName("배포가 서버 전역 상한을 바꾸면 게시판 파일당 크기의 최댓값도 그 값을 따른다")
+    void attachmentFileSizeLimitFollowsConfiguredServerLimit() {
+        long megabyte = 1024L * 1024;
+        boardMasterService.setServerMaxFileSize(org.springframework.util.unit.DataSize.ofMegabytes(20));
+
+        BoardMasterDto dto = new BoardMasterDto();
+        dto.setBbsId("BBSMSTR_SIZE00000003");
+        dto.setAtchPsbltyFileSz(15 * megabyte);
+        boardMasterService.createBoardMaster("user01", dto);
+        org.mockito.ArgumentCaptor<BoardMaster> persisted = org.mockito.ArgumentCaptor.forClass(BoardMaster.class);
+        verify(entityManager).persist(persisted.capture());
+        assertThat(persisted.getValue().getAtchPsbltyFileSz()).as("기본 10MB 를 넘어도 설정된 상한 안이면 받는다").isEqualTo(15 * megabyte);
+
+        BoardMaster entity = storedBoard("BBSMSTR_SIZE00000004");
+        when(boardMasterRepository.findById("BBSMSTR_SIZE00000004")).thenReturn(Optional.of(entity));
+        assertThatThrownBy(() -> boardMasterService.updateBoardMaster("user01", "BBSMSTR_SIZE00000004", sizeUpdate(20 * megabyte + 1)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("파일당 크기는 서버 전역 상한(20MB) 이하여야 합니다.");
+
+        // 상한을 낮춘 배포에서는 기본값 안쪽이어도 거부한다.
+        boardMasterService.setServerMaxFileSize(org.springframework.util.unit.DataSize.ofMegabytes(5));
+        assertThatThrownBy(() -> boardMasterService.updateBoardMaster("user01", "BBSMSTR_SIZE00000004", sizeUpdate(6 * megabyte)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("파일당 크기는 서버 전역 상한(5MB) 이하여야 합니다.");
+        assertThat(entity.getAtchPsbltyFileSz()).isZero();
+    }
+
+    @Test
+    @DisplayName("전역 상한을 내린 뒤에도 저장값을 그대로 두는 수정은 받고, 상한을 넘는 다른 값으로는 바꾸지 못한다")
+    void storedAttachmentFileSizeAboveLoweredLimitIsKeptWhenUntouched() {
+        long megabyte = 1024L * 1024;
+        BoardMaster entity = storedBoard("BBSMSTR_SIZE00000006", 8 * megabyte);
+        when(boardMasterRepository.findById("BBSMSTR_SIZE00000006")).thenReturn(Optional.of(entity));
+        boardMasterService.setServerMaxFileSize(org.springframework.util.unit.DataSize.ofMegabytes(5));
+
+        // 화면은 건드리지 않은 크기도 함께 보낸다.
+        BoardMasterUpdateRequest rename = sizeUpdate(8 * megabyte);
+        rename.setBbsTtl("새 이름");
+        boardMasterService.updateBoardMaster("user01", "BBSMSTR_SIZE00000006", rename);
+        assertThat(entity.getBbsTtl()).isEqualTo("새 이름");
+        assertThat(entity.getAtchPsbltyFileSz()).isEqualTo(8 * megabyte);
+
+        assertThatThrownBy(() -> boardMasterService.updateBoardMaster("user01", "BBSMSTR_SIZE00000006", sizeUpdate(7 * megabyte)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("파일당 크기는 서버 전역 상한(5MB) 이하여야 합니다.");
+        assertThat(entity.getAtchPsbltyFileSz()).isEqualTo(8 * megabyte);
+
+        // 상한 안쪽으로는 내릴 수 있다.
+        boardMasterService.updateBoardMaster("user01", "BBSMSTR_SIZE00000006", sizeUpdate(5 * megabyte));
+        assertThat(entity.getAtchPsbltyFileSz()).isEqualTo(5 * megabyte);
+    }
+
+    @Test
+    @DisplayName("게시판이 읽는 서버 전역 상한은 업로드를 받는 쪽과 같은 설정이고, 0 이하·미지정은 기본 상한이다")
+    void serverLimitReadsTheSameSettingAsUploadsWithTheSameFallback() throws Exception {
+        java.util.function.Function<java.lang.reflect.Method, String> firstValue = method ->
+                method.getParameters()[0].getAnnotation(org.springframework.beans.factory.annotation.Value.class).value();
+        Class<?> dataSize = org.springframework.util.unit.DataSize.class;
+        assertThat(firstValue.apply(BoardMasterService.class.getMethod("setServerMaxFileSize", dataSize)))
+                .isEqualTo(firstValue.apply(
+                        nuri.business.service.file.FileService.class.getMethod("setMultipartSizeLimits", dataSize, dataSize)));
+
+        BoardMaster entity = storedBoard("BBSMSTR_SIZE00000005");
+        when(boardMasterRepository.findById("BBSMSTR_SIZE00000005")).thenReturn(Optional.of(entity));
+        for (org.springframework.util.unit.DataSize unset : new org.springframework.util.unit.DataSize[] {
+                null, org.springframework.util.unit.DataSize.ofBytes(0), org.springframework.util.unit.DataSize.ofBytes(-1) }) {
+            boardMasterService.setServerMaxFileSize(org.springframework.util.unit.DataSize.ofMegabytes(20));
+            boardMasterService.setServerMaxFileSize(unset);
+            assertThatThrownBy(() -> boardMasterService.updateBoardMaster("user01", "BBSMSTR_SIZE00000005",
+                    sizeUpdate(BoardMasterDto.MAX_ATTACHMENT_FILE_BYTES + 1)))
+                    .as("설정 %s", unset)
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessage("파일당 크기는 서버 전역 상한(10MB) 이하여야 합니다.");
+        }
+    }
 }

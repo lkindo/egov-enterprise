@@ -1,10 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BOARD_UPLOAD_ACCEPT,
   boardUploadLimits,
   formatMegabytes,
+  resolveServerMaxFileBytes,
+  SERVER_MAX_FILE_SIZE_MB,
   SERVER_UPLOAD_ACCEPT,
+  serverUploadLimitAttributes,
 } from '../server-upload-limits';
+
+const MB = 1024 * 1024;
 
 /** 게시판 첨부 제한 — 서버 BoardPolicySupport.assertNewFilesAllowed 와 같은 규칙(2026-09-27 DIP B5 F9). */
 describe('boardUploadLimits', () => {
@@ -31,6 +36,13 @@ describe('boardUploadLimits', () => {
     expect(SERVER_UPLOAD_ACCEPT).not.toContain('*');
     expect(formatMegabytes(5)).toBe('5MB');
     expect(formatMegabytes(1.5)).toBe('1.5MB');
+    expect(formatMegabytes(0.5)).toBe('0.5MB');
+  });
+
+  it('소수 한 자리 MB 로 적을 수 없는 크기는 올려 적지 않고 KB 로 적는다', () => {
+    expect(formatMegabytes(256 / 1024)).toBe('256KB');
+    expect(formatMegabytes(32 / 1024)).toBe('32KB');
+    expect(formatMegabytes(1.25)).toBe('1280KB');
   });
 
   it('MP4·WebM은 게시판 프로필에서만 선택할 수 있고 임의 영상 형식은 받지 않는다', () => {
@@ -41,5 +53,58 @@ describe('boardUploadLimits', () => {
     const generalAccept = SERVER_UPLOAD_ACCEPT.split(',');
     expect(generalAccept).not.toContain('.mp4');
     expect(generalAccept).not.toContain('.webm');
+  });
+});
+
+/** 화면의 파일당 상한은 서버(FileService)가 읽는 배포 설정 FILE_UPLOAD_MAX_SIZE 를 따른다. */
+describe('서버 파일당 상한', () => {
+  const attributes = serverUploadLimitAttributes('20MB');
+
+  afterEach(() => {
+    for (const name of Object.keys(attributes)) document.documentElement.removeAttribute(name);
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('Spring DataSize 표기를 서버와 같은 뜻으로 읽는다 — 단위가 없으면 바이트다', () => {
+    expect(resolveServerMaxFileBytes('20MB')).toBe(20 * MB);
+    expect(resolveServerMaxFileBytes('512KB')).toBe(512 * 1024);
+    expect(resolveServerMaxFileBytes('1GB')).toBe(1024 * MB);
+    expect(resolveServerMaxFileBytes('100B')).toBe(100);
+    expect(resolveServerMaxFileBytes('2048')).toBe(2048);
+    expect(resolveServerMaxFileBytes(' +15 MB ')).toBe(15 * MB);
+  });
+
+  it.each([undefined, null, '', '0', '-1', '-1MB', '20mb', '1.5MB', 'MB', '20 megabytes'])(
+    '비어 있거나 0 이하이거나 서버가 읽지 못하는 표기(%s)는 서버 기본값이다', (configured) => {
+      expect(resolveServerMaxFileBytes(configured)).toBe(10 * MB);
+    });
+
+  it('문서에 실린 값이 없으면 기본값이다', () => {
+    expect(SERVER_MAX_FILE_SIZE_MB).toBe(10);
+  });
+
+  it('브라우저에서는 서버가 <html> 에 실은 값을 상한으로 쓰고, 게시판 상한도 그 값을 넘지 않는다', async () => {
+    for (const [name, value] of Object.entries(attributes)) document.documentElement.setAttribute(name, value);
+    vi.resetModules();
+
+    const limits = await import('../server-upload-limits');
+
+    expect(limits.SERVER_MAX_FILE_SIZE_MB).toBe(20);
+    expect(limits.boardUploadLimits({ fileAtchPsbltyYn: 'Y', atchPsbltyFileSz: 0 }, 0).maxSizeMB).toBe(20);
+    expect(limits.boardUploadLimits({ fileAtchPsbltyYn: 'Y', atchPsbltyFileSz: 50 * MB }, 0).maxSizeMB).toBe(20);
+    expect(limits.boardUploadLimits({ fileAtchPsbltyYn: 'Y', atchPsbltyFileSz: 15 * MB }, 0).maxSizeMB).toBe(15);
+  });
+
+  it('서버 렌더에서는 배포 설정을 직접 읽는다 — 문서에 싣는 값과 같다', async () => {
+    vi.stubGlobal('window', undefined);
+    vi.stubEnv('FILE_UPLOAD_MAX_SIZE', '512KB');
+    vi.resetModules();
+
+    const limits = await import('../server-upload-limits');
+
+    expect(limits.SERVER_MAX_FILE_SIZE_MB).toBe(0.5);
+    expect(Object.values(limits.serverUploadLimitAttributes(process.env.FILE_UPLOAD_MAX_SIZE))).toEqual([String(512 * 1024)]);
   });
 });

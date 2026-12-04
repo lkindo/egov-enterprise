@@ -5,7 +5,7 @@ import { Upload, X, FileIcon, CheckCircle2, AlertCircle, Loader2, Hourglass } fr
 import { cn } from '@/lib/utils';
 // [2026-09-20] framer-motion 을 걷었다 — 드롭존 확대·아이콘 바운스·첨부 행 진입 모션은 첨부 결과 도달만 늦춘다(카탈로그 §3).
 import { useToast } from './toast';
-import { SERVER_MAX_FILE_SIZE_MB, SERVER_UPLOAD_ACCEPT } from '@/lib/attachments/server-upload-limits';
+import { SERVER_MAX_FILE_SIZE_MB, SERVER_UPLOAD_ACCEPT, formatMegabytes } from '@/lib/attachments/server-upload-limits';
 
 /** FileService와 tb_file_detail.orgnl_file_nm의 원본 파일명 상한. */
 const MAX_FILENAME_LENGTH = 300;
@@ -124,7 +124,7 @@ export function StandardFileUploader({
       }
       const isSizeValid = file.size <= maxSizeMB * 1024 * 1024;
       if (!isSizeValid) {
-        toast.error(`${file.name} 크기가 ${maxSizeMB}MB를 초과합니다.`);
+        toast.error(`${file.name} 크기가 ${formatMegabytes(maxSizeMB)}를 초과합니다.`);
         return false;
       }
       return true;
@@ -205,7 +205,7 @@ export function StandardFileUploader({
             {isDragging ? "여기에 파일을 놓으세요" : "클릭하거나 파일을 이곳에 드래그하세요"}
           </p>
           <p className="text-xs text-muted-foreground">
-            최대 {maxFiles}개 파일 / {maxSizeMB}MB 제한
+            최대 {maxFiles}개 파일 / {formatMegabytes(maxSizeMB)} 제한
           </p>
         </div>
         <input name={name} type="file" aria-label="파일 첨부 선택" className="sr-only" multiple accept={accept} disabled={disabled} onChange={handleFileChange} />

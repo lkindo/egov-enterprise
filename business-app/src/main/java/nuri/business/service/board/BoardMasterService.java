@@ -26,8 +26,11 @@ import org.springframework.data.domain.Pageable;
 import nuri.foundation.core.community.CommunityBoardAccessPort;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.unit.DataSize;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -147,6 +150,30 @@ public class BoardMasterService extends BaseAbstractService {
     @PersistenceContext
     private EntityManager entityManager;
 
+    /** 서버 전역 파일당 상한(바이트). 설정이 주입되기 전에는 기본 상한이다. */
+    private long serverMaxFileBytes = BoardMasterDto.MAX_ATTACHMENT_FILE_BYTES;
+
+    /**
+     * 업로드를 받는 쪽(FileService)과 같은 배포 설정을 같은 규칙으로 읽는다 — 0 이하·미지정은 기본 상한이다. 파일 도메인에
+     * 기대지 않고 설정을 직접 읽어, 게시판 설정이 파일 서비스에 결합하지 않는다.
+     */
+    @Autowired
+    public void setServerMaxFileSize(@Value("${spring.servlet.multipart.max-file-size:10MB}") @Nullable DataSize configured) {
+        long bytes = configured == null ? 0 : configured.toBytes();
+        this.serverMaxFileBytes = bytes > 0 ? bytes : BoardMasterDto.MAX_ATTACHMENT_FILE_BYTES;
+    }
+
+    /**
+     * 새로 정하는 게시판 파일당 크기는 서버 전역 상한을 넘지 못한다 — 넘는 값은 전역 상한이 먼저 막아 뜻이 없고, 화면은 저장된 값을
+     * 상한으로 안내한다. 전역 상한은 배포 설정이라 요청 형식 검사(@Max)가 아니라 여기서 본다. 0 은 전역 상한이다.
+     */
+    private void assertAttachmentFileSizeWithinServerLimit(@Nullable Long bytes) {
+        if (bytes != null && bytes > serverMaxFileBytes) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "파일당 크기는 서버 전역 상한(" + BoardPolicySupport.describeBytes(serverMaxFileBytes) + ") 이하여야 합니다.");
+        }
+    }
+
     /**
      * 게시판 마스터 목록. 검색어는 게시판명에 건다(검색 축은 게시판명 하나다). 사용 여부는 비우면 전체, Y·N 이면
      * 그 상태만이고 그 밖의 값은 400 이다(ADR-0040 §5.2 — 잘못된 조건으로 조용히 전체를 주지 않는다, ADR-0036).
@@ -232,6 +259,7 @@ public class BoardMasterService extends BaseAbstractService {
     @Transactional
     public String createBoardMaster(String userId, BoardMasterDto dto) {
         nuri.business.security.util.SecurityUtil.assertPermission("BBS_MST_CREATE");
+        assertAttachmentFileSizeWithinServerLimit(dto.getAtchPsbltyFileSz());
         assertCommunityExists(dto.getCmntySn());
         String bbsId = dto.getBbsId();
         if (bbsId == null || bbsId.isEmpty()) {
@@ -295,6 +323,11 @@ public class BoardMasterService extends BaseAbstractService {
         // 0 이하와 NULL 은 모두 '게시판 상한 없음(서버 전역 상한)' 이다(BoardPolicySupport#assertNewFilesAllowed).
         Long atchPsbltyFileSz = keepIfSameMeaning(entity.getAtchPsbltyFileSz(), request.getAtchPsbltyFileSz(),
                 value -> value == null || value <= 0 ? 0L : value);
+        // 저장값을 그대로 두는 요청은 다시 판정하지 않는다 — 전역 상한을 내린 배포에서는 저장값이 그 상한을 넘을 수 있고, 그때도 다른
+        //   항목만 고치는 저장은 돼야 한다. 새 첨부는 전역 상한이 먼저 막는다.
+        if (!Objects.equals(atchPsbltyFileSz, entity.getAtchPsbltyFileSz())) {
+            assertAttachmentFileSizeWithinServerLimit(atchPsbltyFileSz);
+        }
         String useYn = request.getUseYn() != null ? request.getUseYn() : entity.getUseYn();
         String ansYn = request.getAnsYn() != null ? request.getAnsYn() : entity.getAnsYn();
         String stsfdgYn = request.getStsfdgYn() != null ? request.getStsfdgYn() : entity.getStsfdgYn();
