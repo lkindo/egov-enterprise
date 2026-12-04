@@ -1044,4 +1044,137 @@ class FileServiceTest {
         verify(storageService).deleteUploaded("stored-501.png", "general/501", "id-501");
         verify(fileMasterRepository).delete(lockedMaster);
     }
+
+    @Test
+    @DisplayName("업로드 크기 상한: spring.servlet.multipart 설정을 상향·하향 적용한다")
+    void multipartSizeLimitsRespectConfiguredOverrides() throws IOException {
+        FileService customService = new FileService(
+                fileMasterRepository, fileDetailRepository, storageService, accessPolicy,
+                durableWork, objectMapper);
+        customService.setMultipartSizeLimits(
+                org.springframework.util.unit.DataSize.ofMegabytes(15),
+                org.springframework.util.unit.DataSize.ofMegabytes(60));
+
+        MultipartFile twelveMbPdf = mock(MultipartFile.class);
+        given(twelveMbPdf.isEmpty()).willReturn(false);
+        given(twelveMbPdf.getSize()).willReturn(12L * 1024 * 1024);
+        given(twelveMbPdf.getOriginalFilename()).willReturn("large.pdf");
+        given(twelveMbPdf.getInputStream()).willReturn(
+                new ByteArrayInputStream(new byte[] { '%', 'P', 'D', 'F', '-' }),
+                new ByteArrayInputStream(new byte[] { '%', 'P', 'D', 'F', '-' }));
+        given(fileMasterRepository.save(any(FileMaster.class))).willReturn(new FileMaster(701L));
+        given(storageService.storeForCompensation(twelveMbPdf, "general/701"))
+                .willReturn(new FileStorageService.StoredObject("stored-701.pdf", "id-701"));
+
+        assertThat(customService.uploadFiles(List.of(twelveMbPdf))).isEqualTo(701L);
+
+        MultipartFile overRaisedFileLimit = mock(MultipartFile.class);
+        given(overRaisedFileLimit.isEmpty()).willReturn(false);
+        given(overRaisedFileLimit.getSize()).willReturn(15L * 1024 * 1024 + 1);
+        assertThatThrownBy(() -> customService.uploadFiles(List.of(overRaisedFileLimit)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("15MB 이하");
+
+        List<MultipartFile> overRaisedBatch = IntStream.range(0, 5)
+                .mapToObj(index -> {
+                    MultipartFile file = mock(MultipartFile.class);
+                    given(file.isEmpty()).willReturn(false);
+                    given(file.getSize()).willReturn(13L * 1024 * 1024);
+                    if (index < 4) {
+                        given(file.getOriginalFilename()).willReturn("part-" + index + ".pdf");
+                        try {
+                            given(file.getInputStream()).willReturn(
+                                    new ByteArrayInputStream(new byte[] { '%', 'P', 'D', 'F', '-' }));
+                        } catch (IOException exception) {
+                            throw new IllegalStateException(exception);
+                        }
+                    }
+                    return file;
+                })
+                .toList();
+        assertThatThrownBy(() -> customService.uploadFiles(overRaisedBatch))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("전체 크기는 60MB 이하");
+
+        customService.setMultipartSizeLimits(
+                org.springframework.util.unit.DataSize.ofKilobytes(512),
+                org.springframework.util.unit.DataSize.ofMegabytes(2));
+        MultipartFile overKbLimit = mock(MultipartFile.class);
+        given(overKbLimit.isEmpty()).willReturn(false);
+        given(overKbLimit.getSize()).willReturn(512L * 1024 + 1);
+        assertThatThrownBy(() -> customService.uploadFiles(List.of(overKbLimit)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("512KB 이하");
+
+        customService.setMultipartSizeLimits(
+                org.springframework.util.unit.DataSize.ofBytes(100),
+                org.springframework.util.unit.DataSize.ofBytes(200));
+        MultipartFile overByteLimit = mock(MultipartFile.class);
+        given(overByteLimit.isEmpty()).willReturn(false);
+        given(overByteLimit.getSize()).willReturn(101L);
+        assertThatThrownBy(() -> customService.uploadFiles(List.of(overByteLimit)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("100B 이하");
+
+        List<MultipartFile> overByteBatchLimit = IntStream.range(0, 3)
+                .mapToObj(index -> {
+                    MultipartFile file = mock(MultipartFile.class);
+                    given(file.isEmpty()).willReturn(false);
+                    given(file.getSize()).willReturn(80L);
+                    if (index < 2) {
+                        given(file.getOriginalFilename()).willReturn("small-" + index + ".pdf");
+                        try {
+                            given(file.getInputStream()).willReturn(
+                                    new ByteArrayInputStream(new byte[] { '%', 'P', 'D', 'F', '-' }));
+                        } catch (IOException exception) {
+                            throw new IllegalStateException(exception);
+                        }
+                    }
+                    return file;
+                })
+                .toList();
+        assertThatThrownBy(() -> customService.uploadFiles(overByteBatchLimit))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("전체 크기는 200B 이하");
+    }
+
+    @Test
+    @DisplayName("업로드 크기 상한: null 또는 0 이하 설정값은 기본값(10MB·50MB)으로 방어한다")
+    void multipartSizeLimitsFallBackToDefaultsWhenNonPositiveOrNull() throws IOException {
+        FileService guardedService = new FileService(
+                fileMasterRepository, fileDetailRepository, storageService, accessPolicy,
+                durableWork, objectMapper);
+        guardedService.setMultipartSizeLimits(
+                org.springframework.util.unit.DataSize.ofBytes(0),
+                org.springframework.util.unit.DataSize.ofBytes(-1));
+
+        MultipartFile overDefaultFile = mock(MultipartFile.class);
+        given(overDefaultFile.isEmpty()).willReturn(false);
+        given(overDefaultFile.getSize()).willReturn(10L * 1024 * 1024 + 1);
+        assertThatThrownBy(() -> guardedService.uploadFiles(List.of(overDefaultFile)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("10MB 이하");
+
+        guardedService.setMultipartSizeLimits(null, null);
+        List<MultipartFile> overDefaultBatch = IntStream.range(0, 6)
+                .mapToObj(index -> {
+                    MultipartFile file = mock(MultipartFile.class);
+                    given(file.isEmpty()).willReturn(false);
+                    given(file.getSize()).willReturn(9L * 1024 * 1024);
+                    if (index < 5) {
+                        given(file.getOriginalFilename()).willReturn("part-" + index + ".pdf");
+                        try {
+                            given(file.getInputStream()).willReturn(
+                                    new ByteArrayInputStream(new byte[] { '%', 'P', 'D', 'F', '-' }));
+                        } catch (IOException exception) {
+                            throw new IllegalStateException(exception);
+                        }
+                    }
+                    return file;
+                })
+                .toList();
+        assertThatThrownBy(() -> guardedService.uploadFiles(overDefaultBatch))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("전체 크기는 50MB 이하");
+    }
 }

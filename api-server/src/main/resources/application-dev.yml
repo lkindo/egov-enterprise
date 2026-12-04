@@ -36,11 +36,6 @@ spring:
         use_sql_comments: true
         generate_statistics: true
 
-  mvc:
-    view:
-      prefix: /WEB-INF/jsp/
-      suffix: .jsp
-
 logging:
   level:
     root: info

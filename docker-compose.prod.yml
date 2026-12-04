@@ -20,6 +20,8 @@ services:
         max-file: "5"
     mem_limit: ${DB_MEM_LIMIT:-1024m}
     pids_limit: ${DB_PIDS_LIMIT:-256}
+    security_opt:
+      - no-new-privileges:true
 
   api:
     # 8080은 호스트 루프백에만 연다(브라우저는 edge → Next → api 경유; 직접 공개 시 API_HOST_BIND=0.0.0.0과 방화벽·TLS 함께 판정).
@@ -164,7 +166,7 @@ services:
     read_only: true
     pids_limit: ${API_PIDS_LIMIT:-256}
     tmpfs:
-      - /tmp:rw,nosuid,nodev,size=256m,mode=1777
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
       - /app/logs:rw,noexec,nosuid,nodev,size=64m,mode=1777
 
   # 프런트 서버 런타임 변수 전달(NEXT_PUBLIC_*는 빌드 시 인라인).

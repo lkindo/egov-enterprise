@@ -21,11 +21,9 @@ dependencies {
     //   STOMP 알림을 발행한다. 종전에는 선언 없이 spring-ai 전이에 얹혀 있었다.
     api libs.spring.messaging
     
-    // Domain & JPA & QueryDSL & Envers & Security
+    // Domain & JPA & QueryDSL & Security
     api 'org.springframework.boot:spring-boot-starter-data-jpa'
     api 'org.springframework.boot:spring-boot-starter-security'
-    api 'org.springframework.data:spring-data-envers'
-    api 'org.hibernate.orm:hibernate-envers'
     // [2026-08-07 이관] com.querydsl -> io.github.openfeign.querydsl (CVE-2024-49203).
     //   원본은 5.1.0 이 마지막이라 패치가 나오지 않는다. 자바 패키지는 `com.querydsl.*` 로
     //   동일하므로 import 를 쓰는 소스 94개 파일은 그대로다.
