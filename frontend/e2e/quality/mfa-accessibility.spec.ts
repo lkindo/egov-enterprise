@@ -107,6 +107,9 @@ test.describe('실제 추가 인증과 키보드 접근성', () => {
                 && response.request().method() === 'POST', { timeout: 20_000 });
             await page.getByRole('button', { name: '인증앱 등록', exact: true }).click();
             expect((await started).status(), '등록 시작 응답 상태').toBe(200);
+            // 넓은 화면은 QR 이 먼저고 등록 키는 접혀 있다 — QR 이 실제 브라우저(CSP 포함)에서 그려지는지 본 뒤 키를 펼쳐 읽는다.
+            await expect(page.getByRole('img', { name: '인증앱 등록용 QR 코드', exact: true })).toBeVisible();
+            await page.getByRole('button', { name: /등록 키 직접 입력/ }).click();
             const key = page.getByLabel('인증앱 등록 키', { exact: true });
             await expect.poll(() => key.isVisible(), { message: '등록 키 표시' }).toBe(true);
             await expect(page, '일반 권한 폐기가 진행 중인 등록 모달을 제거하지 않는다').toHaveURL(/\/$/);
@@ -114,11 +117,13 @@ test.describe('실제 추가 인증과 키보드 접근성', () => {
             expect(/^[A-Z2-7]{32}$/.test(secret), '등록 키의 형식').toBe(true);
             const enrollmentStep = Math.floor(Date.now() / 30_000);
             await fillSecret('인증앱 코드', fixtureTotp(secret, enrollmentStep));
-            await page.getByRole('button', { name: '인증 확인' }).click();
+            await page.getByRole('button', { name: '코드 확인하고 등록 완료' }).click();
             await expect.poll(() => page.getByRole('list', { name: '일회용 복구 코드' }).isVisible(), { message: '일회용 복구 코드 표시' }).toBe(true);
             expect(await page.getByRole('list', { name: '일회용 복구 코드' }).getByRole('listitem').count()).toBeGreaterThan(0);
             expect(await key.count(), '등록 완료 후 등록 키 제거').toBe(0);
-            await page.getByRole('button', { name: '복구 코드를 보관했습니다' }).click();
+            await expect(page.getByRole('button', { name: '보관을 확인하면 계속할 수 있습니다' })).toBeDisabled();
+            await page.getByRole('checkbox', { name: /안전한 곳에 보관했습니다/ }).check();
+            await page.getByRole('button', { name: '계속', exact: true }).click();
             await expect(page.getByRole('button', { name: /사용자 계정 메뉴$/ })).toBeVisible();
             await page.getByRole('button', { name: /사용자 계정 메뉴$/ }).click();
             await page.getByRole('button', { name: '로그아웃', exact: true }).click();

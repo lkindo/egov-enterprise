@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "1c36ef1231c2c215bb4b36dc79c8b06d6783dc188fa212f2c983e9c6b1761220"
+    "inventoryHash": "ebb4a1258595f66bf36b0e7373d684464e2876daaa6f75cf9d20fec3747e60e3"
   },
   "summary": {
-    "records": 483,
-    "syntaxOccurrences": 584,
-    "ambiguousRecords": 434,
-    "unverifiedRecords": 483,
+    "records": 484,
+    "syntaxOccurrences": 586,
+    "ambiguousRecords": 435,
+    "unverifiedRecords": 484,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -44,7 +44,7 @@
       "config-redirect": 12,
       "dynamic-segment": 13,
       "form-producer": 68,
-      "navigation-producer": 234,
+      "navigation-producer": 235,
       "page-redirect": 18,
       "query-builder": 25,
       "query-consumer": 58,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 477,
+      "navigation": 478,
       "request-telemetry": 6
     }
   },
@@ -18204,6 +18204,46 @@
         "source": "frontend/src/components/account/ChangePasswordForm.tsx",
         "detector": "jsx-form",
         "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-E2C81039A24B0D",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/components/account/MfaEnrollmentGuide.tsx",
+      "producerFile": "frontend/src/components/account/MfaEnrollmentGuide.tsx",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/components/account/MfaEnrollmentGuide.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 2
       }
     },
     {

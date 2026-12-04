@@ -86,6 +86,7 @@ function LoginContent() {
     const loginFormLabels = React.useMemo(() => ({ userId: t('userIdLabel'), password: t('passwordLabel') }), [t]);
     const [error, setError] = useState<LoginErrorKind | ''>('');
     const [mfaStage, setMfaStage] = useState<'MFA_REQUIRED' | 'ENROLLMENT_REQUIRED' | null>(null);
+    const [mfaExpiresAt, setMfaExpiresAt] = useState<string>();
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [authStep, setAuthStep] = useState(0); // 0: Idle, 1: Connecting, 2: Finalizing
     const submittingRef = React.useRef(false);
@@ -168,7 +169,7 @@ function LoginContent() {
         try {
             const result = await login({ id: validated.userId, password: validated.password });
             if (result?.authenticationStage === 'MFA_REQUIRED' || result?.authenticationStage === 'ENROLLMENT_REQUIRED') {
-                setPassword(''); setMfaStage(result.authenticationStage);
+                setPassword(''); setMfaStage(result.authenticationStage); setMfaExpiresAt(result.mfaChallengeExpiresAt);
                 setIsSubmitting(false); submittingRef.current = false; setAuthStep(0); return;
             }
 
@@ -265,7 +266,7 @@ function LoginContent() {
                         제출되면 아이디·비밀번호가 주소창·history·Referer·접근 로그에 그대로 실린다
                         (주간 스캔이 그 URL 을 실제로 만들어 냈다). handleSubmit 이 preventDefault 하므로
                         하이드레이션 뒤 동작은 변하지 않고, 그 전 제출은 URL 에 값을 남기지 않는다. */}
-                    {mfaStage ? <CardContent className="px-8 pb-8"><MfaChallengePanel stage={mfaStage}
+                    {mfaStage ? <CardContent className="px-8 pb-8"><MfaChallengePanel stage={mfaStage} expiresAt={mfaExpiresAt}
                         onComplete={() => {
                             // 추가 인증을 마친 이 응답으로 공유 세션이 바뀌었다 — 다른 탭이 이전 계정 상태로 남지 않게 알린다(결정 17).
                             announceSession({ type: 'signed-in' });

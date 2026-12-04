@@ -21,8 +21,13 @@ describe('MFA account management', () => {
     vi.mocked(mfaService.start).mockResolvedValue({ secret: 'FIXTURE-KEY', otpauthUri: 'otpauth://totp/fixture', expiresAt: '2026-12-31T00:00:00Z' });
     render(<MfaSettings />);
     fireEvent.change(await screen.findByLabelText('현재 비밀번호'), { target: { value: 'test-password' } });
+    // 시작하면 곧바로 유효 시간이 흐르므로, 인증앱이 필요하다는 안내는 시작 단추를 누르기 전에 보여야 한다.
+    expect(screen.getByRole('heading', { name: '휴대전화에 인증앱이 필요합니다' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: '인증앱 예시' })).toHaveTextContent('Google Authenticator');
+    expect(mfaService.start).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '인증앱 등록' }));
-    expect(await screen.findByLabelText('인증앱 등록 키')).toHaveTextContent('FIXTURE-KEY');
+    fireEvent.click(await screen.findByRole('button', { name: /등록 키 직접 입력/ }));
+    expect(screen.getByLabelText('인증앱 등록 키')).toHaveTextContent('FIXTURE-KEY');
     expect(auth.enterMfaChallenge).toHaveBeenCalledOnce();
     // Keep navigation pending so this component test only observes the logout boundary.
     auth.logout.mockReturnValueOnce(new Promise<void>(() => {}));
