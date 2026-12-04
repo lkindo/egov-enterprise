@@ -12,6 +12,7 @@ import { mfaService } from '@/services/foundation/auth/mfaService';
 import { mfaBrowserRequests, type MfaEnrollment, type MfaStatus } from '@/lib/auth/mfa-bff-contract';
 import { beginSessionTransition } from '@/lib/auth/authorization-state';
 import { MfaChallengePanel, RecoveryCodes } from './MfaChallengePanel';
+import { EnrollmentRequirements } from './MfaEnrollmentGuide';
 import { clearTargetHandoff, useTargetHandoff } from '@/lib/navigation/target-handoff';
 
 const managementFormSchema = z.discriminatedUnion('action', [
@@ -98,6 +99,11 @@ export function MfaSettings({ onCloseLockChange }: { onCloseLockChange?: (locked
       <p>{status.enabled ? `인증앱 사용 중 · 남은 복구 코드 ${status.recoveryCodesRemaining}개` : '인증앱을 아직 등록하지 않았습니다.'}</p>
       {!status.available ? <p role="status">추가 인증을 사용할 준비가 되지 않았습니다. 운영 관리자에게 문의해 주세요.</p> : <>
         {status.required && <p className="text-sm">이 계정은 추가 인증이 필수이며 해제할 수 없습니다.</p>}
+        {/* 등록을 시작하면 곧바로 유효 시간이 흐르는 등록 단계로 넘어간다 — 인증앱 준비 안내는 시작 단추 앞인 여기서 한다. */}
+        {!status.enabled && <>
+          <EnrollmentRequirements />
+          <p className="text-sm text-muted-foreground">인증앱을 준비한 뒤 등록을 시작해 주세요. 시작하면 정해진 시간 안에 등록을 마쳐야 하며, 취소하거나 시간이 지나면 다시 로그인해야 합니다.</p>
+        </>}
         <Label htmlFor={`${id}-password`}>현재 비밀번호</Label>
         <Input {...validation.fieldProps('password')} id={`${id}-password`} type="password" aria-required="true" autoComplete="current-password" value={password} onChange={event => { setPassword(event.target.value); validation.clearError('password'); }} disabled={pending} />
         {validation.errors.password && <p {...validation.messageProps('password')} className="text-sm text-destructive-emphasis" />}

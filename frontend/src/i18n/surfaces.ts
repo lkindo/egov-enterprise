@@ -24,6 +24,7 @@ export const TRANSLATED_SURFACES: readonly TranslatedSurface[] = [
       'src/app/login/LoginClient.tsx',
       'src/app/login/login-form-validation.ts',
       'src/components/account/MfaChallengePanel.tsx',
+      'src/components/account/MfaEnrollmentGuide.tsx',
       'src/components/ui/form.tsx',
       'src/hooks/useManualFormValidation.tsx',
       'src/app/loading.tsx',
