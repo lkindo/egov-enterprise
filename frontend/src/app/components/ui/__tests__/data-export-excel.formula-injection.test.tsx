@@ -16,14 +16,20 @@ describe('DataExportExcel 수식 주입 방지', () => {
     ['@SUM(A1)', `"'@SUM(A1)"`],
     ['\t=cmd', `"'\t=cmd"`],
     ['\r=cmd', `"'\r=cmd"`],
+    [` =cmd|'/C calc'!A0`, `"' =cmd|'/C calc'!A0"`],
+    ['\n+1+1', `"'\n+1+1"`],
+    ['  -2+3', `"'  -2+3"`],
+    [' \u000B @SUM(A1)', `"' \u000B @SUM(A1)"`],
   ])('수식 시작 글자 %j 는 텍스트로 고정한다', (value, expected) => {
     expect(toCsvCell(value)).toBe(expected);
   });
 
   it('평범한 값·숫자·빈 값은 그대로 둔다 — 측정값 음수를 글자로 바꾸지 않는다', () => {
     expect(toCsvCell('홍길동')).toBe('"홍길동"');
+    expect(toCsvCell('  홍길동')).toBe('"  홍길동"');
     expect(toCsvCell('a=b')).toBe('"a=b"');
     expect(toCsvCell(-5)).toBe('"-5"');
+    expect(toCsvCell(-10)).toBe('"-10"');
     expect(toCsvCell(0)).toBe('"0"');
     expect(toCsvCell(null)).toBe('""');
     expect(toCsvCell(undefined)).toBe('""');
