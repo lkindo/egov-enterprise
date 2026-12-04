@@ -320,3 +320,20 @@ SELECT authrt_cd, authrt_type_cd, authrt_grnt_cd FROM tb_authrt_grnt_map
 최상위 영역은 **나의 업무 / 소통·지식 / 참여 / 관리 센터**다. NAVIGATION 추가 4건·삭제 13건은 `dmnd_idntfr='migration:2.100'`으로 기록됐다. 기존 감사 행, OPERATION, 사용자·그룹 배정, 프로그램과 변경 대상 외 75개 테이블의 내용 해시가 보존됐으며, Flyway validation과 별도 read-only 조회가 통과했다. 네 그룹의 모든 조합 16개에서 승인된 중복 통합·예제 숨김을 반영한 도착 화면 집합이 동일한지도 SQL이 검사했다.
 
 검증 증거 묶음 SHA-256은 `91ffd81d387447a942735b815fc9145785003d3d0e874231cad499def827c2e1`이다. 접속 비밀·계정 식별자·원시 데이터를 이 문서에 복제하지 않는다. 소스 기준으로 PostgreSQL schema 검증 59개, 메뉴·권한 브라우저 검증 48개와 프론트 빌드·타입 검사가 통과했다. **이는 OCI DB 적용 증거다. 운영 앱 배포와 외부 구 writer의 영구 종료, 운영 사용자 세션 검증은 별도의 배포 증거가 필요하며 이 결과만으로 완료를 주장하지 않는다.**
+
+## 2026-12-04 OCI 서비스 DB Contract 적용 결과
+
+[지속 배포](continuous-deploy.md)가 같은 서버에 새로 만든 번들 DB(compose 프로젝트 `egov-service`의 `db`, 위 절의 공유 DB와 별개)에, 저장소 소유자가 2026-12-04 승인한 1회 Contract를 같은 날 08:29 KST에 적용했다. 첫 배포의 API가 V2_99 뒤 V2_100 가드에서 멈춘 상태였다([지속 배포 §3](continuous-deploy.md#3-서버-준비한-번) 9번).
+
+| 항목 | 값 |
+|---|---|
+| 애플리케이션 버전 | `2f16d3d3a605287a892cc8c6ded0838aa95462e2` 릴리스의 API 이미지 |
+| 적용 전 상태 | Flyway 2.99(target `2.99` 실행으로 repeatable 3개까지), 사용자 1명(초기 관리자 bootstrap), 권한 이력의 `MIGRATE` 밖 행 0건, V2_99 감사에 아래 카탈로그 존재 |
+| writer | API 정지, 프런트·edge 미기동, `deploy.hold` 설정, 배포 잠금 비어 있음 |
+| 카탈로그 SHA-256 | `7905bb657127d40bea2df619093b24316651b1957ac9e26a902c7bd171473276` |
+| 백업 | 적용 직전 전체 `pg_dump -Fc` 901,755바이트, `pg_restore` 전체 읽기 확인, SHA-256 `b6309734b69a3b391a876737bc9c01626310568d1537770aea1dbe7623ba2c91` |
+| 증거 묶음 SHA-256 | `74857d9a332ea947702691a0613c9a7bd5e5f51c71e91439f0510a2d8f7a8a22`(승인·writer 종료·백업·카탈로그·SQL 해시) |
+| Contract SQL SHA-256 | `84009f709c617cbe8d017044a94cc0fffbd2cbeb602f65ae71852ad915d7386c`(저장소 blob) |
+| 결과 | 구 6개 테이블 0개, Contract 감사 `UPDATE` 1건(카탈로그 버전) |
+
+백업과 증거 묶음은 서버의 배포 백업 폴더에 두었다. 빈 DB라 실효 권한 비교 대상은 bootstrap 원본뿐이었고 Contract SQL이 그것을 검사했다. 격리 DB 복원 검증은 하지 않았다. 이어서 지속 배포가 `16f57a0edf705fa9f9278d7af981d9da7b6f33fd`를 올리며 V2_100~V2_161의 61개를 적용(Flyway v2.161)하고 API·프런트·edge가 healthy로 기동했다.

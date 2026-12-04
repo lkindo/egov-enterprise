@@ -63,6 +63,10 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    - `ADMIN_INITIAL_PASSWORD` — 첫 기동 때 관리자 계정에 한 번 설정된다. 보호계정이라 첫 로그인 뒤 TOTP 등록을 요구한다(`MFA_REQUIRE_PROTECTED` 기본 `true`).
    - `EDGE_HTTP_PORT=127.0.0.1:8088`, `EDGE_TRUSTED_UPSTREAM=<edge 가 보는 TLS 프록시 출발지>/32` — 아래 6번.
    - 메모리가 작은 서버는 `API_MEM_LIMIT`(힙은 그 70%)·`FRONTEND_MEM_LIMIT`·`DB_MEM_LIMIT`·`EDGE_MEM_LIMIT` 를 줄인다.
+     1GB 서버에서는 API 기동이 스왑 탓에 8~15분 걸려 헬스 판정(30초 × 10회)을 넘으므로, 아래 5번의 overlay 에서 api 에
+     `healthcheck.start_period`(예: `25m`)를 주고 `JAVA_OPTS` 로 힙을 물리 여유에 맞춰 줄인다(예: `-XX:MaxRAMPercentage=50
+     -XX:+UseSerialGC -XX:TieredStopAtLevel=1`) — 큰 힙이 스왑되면 GC 가 그것을 훑느라 기동이 더 늦어진다. 그래도 기동 검사의
+     5초 질의 제한을 넘겨 API 가 한 번 재시작되면 그 배포 잡은 실패하니, API 가 healthy 가 된 뒤 그 잡을 다시 돌린다.
 5. 같은 서버의 다른 컨테이너와 컨테이너 이름·호스트 포트가 겹치면 서버에만 둔 overlay 를 `DEPLOY_COMPOSE_OVERLAY` 로
    지정한다(deploy.sh 와 수신기가 저장소 compose 뒤에 겹친다). API 컨테이너 이름(`egov-api`)은 deploy.sh 의 첨부 저장소
    검사가 찾는 이름이라 바꾸지 않는다. 예: 이미 `egov-postgres`·5432 를 쓰는 DB 가 있을 때
@@ -93,6 +97,13 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    수신기는 저장소에서 자동으로 갱신하지 않는다 — 배포 키가 자기 실행 파일을 바꿀 수 없게 하려는 것이다.
    수신기를 바꾼 커밋이 병합되면 서버에서 위 `install` 을 다시 한다.
 8. 클라우드 보안 목록과 서버 방화벽에서 TCP 80·443 을 연다. 8080(API)·9090(관리)은 루프백에만 열린다.
+9. 번들 DB 를 새로 만드는 첫 배포에서 API 는 기동하지 못한다 — Flyway 가 V2_99 까지 적용한 뒤 V2_100 이
+   `Menu reorganization requires authorization Contract after V2_99` 로 멈춘다. 이 저장소의 전체 제품 마이그레이션은 구 인가
+   테이블을 만든 뒤 운영자 승인 절차로만 걷고, 자동 리허설은 `e2e` 격리 DB 에만 열려 있기 때문이다. `deploy.hold` 를 두고
+   API 를 정지한 채 `SPRING_FLYWAY_TARGET=2.99` 로 api 를 한 번 실행해 repeatable(초기 관리자 bootstrap)까지 적용한다 —
+   Flyway 가 끝난 뒤 권한 전환 장벽에서 멈추는 것이 정상이다. 그다음 [권한 모델 배포 전환 절차](authorization-cutover-runbook.md)의
+   백업·증거·Contract 를 거치고 hold 를 지운 뒤 실패한 배포 잡을 다시 돌린다(main 이 그새 앞서갔으면 새 끝 커밋의 배포를
+   기다린다). 재사용 생성물의 DB 번들은 Contract 까지 리허설한 최종 스키마라 이 단계가 없다.
 
 ## 4. 되돌리기
 
