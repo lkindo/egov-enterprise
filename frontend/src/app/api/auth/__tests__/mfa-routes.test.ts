@@ -247,6 +247,7 @@ describe('MFA BFF restricted session boundary', () => {
     ['https://0.0.0.0:3000', 'www.example.test', 'https://elsewhere.test', true],
     ['https://0.0.0.0:3000', 'www.example.test', 'https://www.example.test:444', true],
     ['http://0.0.0.0:3000', 'www.example.test', 'https://www.example.test', true],
+    ['https://0.0.0.0:3000', 'www.example.test', 'http://www.example.test', true],
     ['https://0.0.0.0:3000', 'www.example.test,elsewhere.test', 'https://www.example.test', true],
     ['https://0.0.0.0:3000', 'www.example.test', 'https://www.example.test', false],
   ] as const)('keeps rejecting mismatched origin, scheme, host, or CSRF behind a wildcard bind (%s, %s, %s, csrf=%s)', async (url, host, origin, csrf) => {

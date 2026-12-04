@@ -55,8 +55,9 @@ function sameOrigin(request: NextRequest) {
   try {
     const actual = new URL(`${request.nextUrl.protocol}//${host}`);
     if (actual.protocol !== 'http:' && actual.protocol !== 'https:') return false;
-    // Behind a wildcard bind only the browser-set Host and Origin can agree — the same rule proxy.ts applies
-    // to every API write; the scheme still comes from Next and the CSRF double-submit check still follows.
+    // Behind a wildcard bind only the browser-set Host and Origin can agree. proxy.ts already matches the Origin
+    // host and port against Host for every API write; this also requires the scheme Next established, and the
+    // CSRF double-submit check still follows.
     if (!WILDCARD_BIND_HOSTNAMES.has(request.nextUrl.hostname)
       && new NextRequest(actual).nextUrl.origin !== request.nextUrl.origin) return false;
     return origin === actual.origin;
