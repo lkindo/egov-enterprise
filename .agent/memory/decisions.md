@@ -44,7 +44,7 @@ refresh_triggers:
 9. `GAP-DEPT-001`: 부서·조직도 편집은 행 잠금/순서·미로드 상위 노드(`unloadedParentId`) 보존과 하위 참조 정합성을 유지하며, 기존 `up_ognz_id IS NULL`을 추정 일괄 보정·삭제하지 않는다.
 10. `GAP-FILE-001`: 첨부 실물 삭제는 업무 트랜잭션 커밋 뒤 영속 작업(`tb_sys_job`)으로 수행하며, `FileAccessPolicy`·`AttachmentReferenceResolver` 인가 경계를 우회하거나 고아 파일을 추정 삭제하지 않는다.
 11. `GAP-LOGIN-001`: 로그인·세션·쿠키 `Secure` 예외는 명시적 평문 loopback(격리 E2E)에 한정(`ADR-0010`)하고 단일 세션을 유지(`dpcn_prm_yn` 미개방)하며, 운영 edge·백엔드 로그인 rate limit(`ADR-0059`)을 유지한다.
-12. `GAP-LOGIN-002`: 보호계정·마지막 관리자 잠금/비활성화/권한 박탈 차단 가드 우회 금지; `MFA_REQUIRE_PROTECTED`는 앱 기본 `false`·운영 오버레이 기본 `true`(`ADR-0054`)이며, 로그인 잠금이 기존 세션을 끊지 않는 정책을 유지한다.
+12. `GAP-LOGIN-002` / `ADR-0065`: 보호계정·마지막 관리자 잠금/비활성화/권한 박탈 차단 가드 우회 금지; `MFA_REQUIRE_PROTECTED`는 앱 기본 `false`·운영 오버레이 기본 `true`(`ADR-0054`)이며, 사이트 전체 2단계 인증 스위치는 꺼짐만 그 설정과 등록 여부를 덮고(자격·복구 코드 보존, 꺼진 동안 등록·해제·재발급·복구 코드 로그인 거부) 끄기에 `LOGIN_POL_UPDATE`+`AUTHRT_GRANT`+`AUTHRT_ASSIGN`·비밀번호·인증앱 코드를 요구하며 스위치 값을 기억해 두지 않는다(`ADR-0065`); 로그인 잠금이 기존 세션을 끊지 않는 정책을 유지한다.
 13. `GAP-CODE-001`: 기관코드 원장·수신 로그에는 앱 쓰기 경로를 열지 않고 수신 확인은 `procSe`만 변경하며, 공통코드·행정코드 마스터는 참조 무결성 및 낙관적 잠금 버전을 유지한다.
 14. `GAP-WIRING-001`: [배선 원장](../../config/governance/operation-consumer-census.json)의 unwired·화면 고아·ungated write 상한 악화 금지; 화면 고아(`screenOrphanMax`) 래칫은 신규 유입을 막는 것이 목적이고 남은 건수를 0 으로 만드는 것은 목표가 아니므로, 목록과 같은 값을 주는 단건 조회는 래칫을 내리기 위해 억지로 배선하지 않으며 발신 메일 이력 등 개인정보 경계를 보존한다.
 15. `GAP-UI-001`: 반응형 표는 단일 SSR DOM 위 CSS 전환 유지(`ADR-0006`); 서버 정렬은 `ServerSortWhitelist`와 인덱스 기반 `@SortableBy` 허용 목록만 연다(`DEC-OPS-433`).

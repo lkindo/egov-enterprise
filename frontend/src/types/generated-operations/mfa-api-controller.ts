@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseTokenResponseResponseSchema, ApiResponseVoidResponseSchema, TokenResponseResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseMfaEnrollmentResponseResponseSchema, ApiResponseMfaReauthenticationResponseResponseSchema, ApiResponseMfaStatusResponseResponseSchema, MfaChallengeRequestRequestSchema, MfaCodeRequestRequestSchema, MfaEnrollmentResponseResponseSchema, MfaLoginVerificationRequestRequestSchema, MfaPasswordRequestRequestSchema, MfaReauthProofRequestRequestSchema, MfaReauthenticationRequestRequestSchema, MfaReauthenticationResponseResponseSchema, MfaRecoveryApprovalRequestRequestSchema, MfaStatusResponseResponseSchema } from '../generated-zod/mfa-api-controller';
+import { ApiResponseMfaEnrollmentResponseResponseSchema, ApiResponseMfaReauthenticationResponseResponseSchema, ApiResponseMfaSitePolicyResponseResponseSchema, ApiResponseMfaStatusResponseResponseSchema, MfaChallengeRequestRequestSchema, MfaCodeRequestRequestSchema, MfaEnrollmentResponseResponseSchema, MfaLoginVerificationRequestRequestSchema, MfaPasswordRequestRequestSchema, MfaReauthProofRequestRequestSchema, MfaReauthenticationRequestRequestSchema, MfaReauthenticationResponseResponseSchema, MfaRecoveryApprovalRequestRequestSchema, MfaSitePolicyRequestRequestSchema, MfaSitePolicyResponseResponseSchema, MfaStatusResponseResponseSchema } from '../generated-zod/mfa-api-controller';
 
 export const mfaVerifyLoginOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -22,6 +22,44 @@ export const mfaVerifyLoginOperation = /*#__PURE__*/ (() => {
   requestSchema: MfaLoginVerificationRequestRequestSchema.strict(),
   responseSchema: z.lazy(() => TokenResponseResponseSchema),
   envelopeSchema: ApiResponseTokenResponseResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const mfaSitePolicyOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "mfaSitePolicy",
+  method: "get",
+  path: "/api/v1/auth/mfa/site-policy",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: z.lazy(() => MfaSitePolicyResponseResponseSchema),
+  envelopeSchema: ApiResponseMfaSitePolicyResponseResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const mfaChangeSitePolicyOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "mfaChangeSitePolicy",
+  method: "post",
+  path: "/api/v1/auth/mfa/site-policy",
+  requestKind: "json",
+  responseKind: "json",
+  requestRequired: true,
+  multipartParts: null,
+  pathSchema: null,
+  querySchema: null,
+  requestSchema: MfaSitePolicyRequestRequestSchema.strict(),
+  responseSchema: z.lazy(() => MfaSitePolicyResponseResponseSchema),
+  envelopeSchema: ApiResponseMfaSitePolicyResponseResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

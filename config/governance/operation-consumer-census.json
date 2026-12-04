@@ -14,7 +14,7 @@
     "Axis 3 is a display check only. Server authorization is unchanged, and a permission literal proves the screen looked at it, not which button it gates."
   ],
   "expected": {
-    "operationCount": 448,
+    "operationCount": 450,
     "unwiredMax": 6,
     "screenOrphanMax": 24,
     "ungatedWriteMax": 31
@@ -193,6 +193,14 @@
       ]
     },
     {
+      "operationId": "mfaChangeSitePolicy",
+      "category": "bff-route-handler",
+      "note": "ADR-0025 D11 fixed-action Next MFA BFF uses the generated request/response contract. Restricted challenge and recent-auth proof stay in HttpOnly cookies; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/mfa/[...path]/route.ts"
+      ]
+    },
+    {
       "operationId": "mfaConfirmEnrollment",
       "category": "bff-route-handler",
       "note": "ADR-0025 D11 fixed-action Next MFA BFF uses the generated request/response contract. Restricted challenge and recent-auth proof stay in HttpOnly cookies; only completed authentication creates the normal session.",
@@ -234,6 +242,14 @@
     },
     {
       "operationId": "mfaRegenerateRecoveryCodes",
+      "category": "bff-route-handler",
+      "note": "ADR-0025 D11 fixed-action Next MFA BFF uses the generated request/response contract. Restricted challenge and recent-auth proof stay in HttpOnly cookies; only completed authentication creates the normal session.",
+      "evidence": [
+        "frontend/src/app/api/auth/mfa/[...path]/route.ts"
+      ]
+    },
+    {
+      "operationId": "mfaSitePolicy",
       "category": "bff-route-handler",
       "note": "ADR-0025 D11 fixed-action Next MFA BFF uses the generated request/response contract. Restricted challenge and recent-auth proof stay in HttpOnly cookies; only completed authentication creates the normal session.",
       "evidence": [

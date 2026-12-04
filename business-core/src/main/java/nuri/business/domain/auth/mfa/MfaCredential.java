@@ -96,4 +96,10 @@ public class MfaCredential extends BaseEntity {
         confirmedAt = null;
         clearFailures();
     }
+
+    /**
+     * 세션 버전과 진행 중인 등록을 그대로 두고 재등록 의무만 남긴다. 버전을 바꾸면 이 표시를 남기는 로그인이 받는 세션까지
+     * 끊기므로, 의무를 지금 집행하지 않는 동안에는 {@link #revoke(boolean)} 대신 이것을 쓴다.
+     */
+    public void requireEnrollment() { state = "RECOVER"; }
 }

@@ -26,7 +26,9 @@ class JpaUserAuthAdapterTest {
     private final AuthorizationSnapshotService snapshots = mock(AuthorizationSnapshotService.class);
     private final nuri.business.domain.auth.mfa.MfaCredentialRepository mfaCredentials = mock(nuri.business.domain.auth.mfa.MfaCredentialRepository.class);
     private final nuri.business.service.auth.mfa.MfaSettings mfaSettings = new nuri.business.service.auth.mfa.MfaSettings("", "", false);
-    private final JpaUserAuthAdapter adapter = new JpaUserAuthAdapter(userRepository, snapshots, mfaCredentials, mfaSettings);
+    private final nuri.business.domain.auth.AuthSiteSettingRepository siteSettings = mock(nuri.business.domain.auth.AuthSiteSettingRepository.class);
+    private final JpaUserAuthAdapter adapter = new JpaUserAuthAdapter(userRepository, snapshots, mfaCredentials, mfaSettings,
+            new nuri.business.service.auth.mfa.MfaSitePolicy(siteSettings));
 
     private User user(LocalDateTime changedAt) {
         User user = User.builder().esntlId("USR_ESNTL_1").userId("staff").userNm("직원").pswd("{bcrypt}x")
@@ -70,6 +72,38 @@ class JpaUserAuthAdapterTest {
         assertThat(credential.getState()).isEqualTo("NONE");
         assertThat(((CustomUserDetails) adapter.loadUserByUsername("USR_ESNTL_1")).getMfaCredentialVersion())
                 .isNotNull().isEqualTo(credential.getCredentialVersion());
+    }
+
+    @Test
+    @DisplayName("사이트에서 2단계 인증을 끄면 등록한 계정도 필수가 아니고, 다시 켜면 필수로 돌아온다 — 자격 버전은 그대로 싣는다")
+    void siteSwitchDecidesWhetherAnEnrolledAccountRequiresMfa() {
+        user(null);
+        var credential = nuri.business.domain.auth.mfa.MfaCredential.create("USR_ESNTL_1");
+        credential.beginEnrollment("encrypted-fixture", "version-fixture");
+        credential.activate();
+        when(mfaCredentials.findBySubject("USR_ESNTL_1")).thenReturn(Optional.of(credential));
+
+        var enabled = (CustomUserDetails) adapter.loadUserByUsername("USR_ESNTL_1");
+        assertThat(enabled.isMfaRequired()).isTrue();
+
+        var setting = nuri.business.domain.auth.AuthSiteSetting.create("MFA", false);
+        when(siteSettings.findByStngCd("MFA")).thenReturn(Optional.of(setting));
+        var disabled = (CustomUserDetails) adapter.loadUserByUsername("USR_ESNTL_1");
+        assertThat(disabled.isMfaRequired()).isFalse();
+        assertThat(disabled.getMfaCredentialVersion()).isEqualTo("version-fixture");
+
+        setting.use(true);
+        assertThat(((CustomUserDetails) adapter.loadUserByUsername("USR_ESNTL_1")).isMfaRequired()).isTrue();
+    }
+
+    @Test
+    @DisplayName("2단계 인증이 필수가 아닌 계정은 사이트 설정을 읽지 않는다 — 요청마다 도는 경로에 조회를 더하지 않는다")
+    void accountsOutsideMfaDoNotReadTheSiteSetting() {
+        user(null);
+
+        assertThat(((CustomUserDetails) adapter.loadUserByUsername("USR_ESNTL_1")).isMfaRequired()).isFalse();
+
+        org.mockito.Mockito.verifyNoInteractions(siteSettings);
     }
 
     @Test

@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "ebb4a1258595f66bf36b0e7373d684464e2876daaa6f75cf9d20fec3747e60e3"
+    "inventoryHash": "f5ae3b652eccebcec84a5824c3227b8b8705d3ddb6886c1ece3d49c49f9b8b0d"
   },
   "summary": {
-    "records": 484,
-    "syntaxOccurrences": 586,
-    "ambiguousRecords": 435,
-    "unverifiedRecords": 484,
+    "records": 486,
+    "syntaxOccurrences": 588,
+    "ambiguousRecords": 437,
+    "unverifiedRecords": 486,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -44,17 +44,17 @@
       "config-redirect": 12,
       "dynamic-segment": 13,
       "form-producer": 68,
-      "navigation-producer": 235,
+      "navigation-producer": 236,
       "page-redirect": 18,
       "query-builder": 25,
       "query-consumer": 58,
       "query-producer": 49,
-      "request-query-producer": 3,
+      "request-query-producer": 4,
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 478,
-      "request-telemetry": 6
+      "navigation": 479,
+      "request-telemetry": 7
     }
   },
   "requiredNegativeCases": [
@@ -7978,6 +7978,44 @@
       "evidence": {
         "source": "frontend/src/app/admin/security/login-policy/LoginPolicyAdminClient.tsx",
         "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-1B4C3A09E83953",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "window.location.replace",
+      "source": "frontend/src/app/admin/security/login-policy/MfaSitePolicyCard.tsx",
+      "producerFile": "frontend/src/app/admin/security/login-policy/MfaSitePolicyCard.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/security/login-policy",
+      "targetCandidate": "/login",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/login",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/security/login-policy/MfaSitePolicyCard.tsx",
+        "detector": "location-navigation",
         "occurrenceCount": 1
       }
     },
@@ -21013,6 +21051,45 @@
         "source": "frontend/src/proxy.ts",
         "detector": "url-observer",
         "occurrenceCount": 2
+      }
+    },
+    {
+      "id": "URL-5EC9DD2E1F18AD",
+      "surface": "request-telemetry",
+      "kind": "request-query-producer",
+      "operation": "client.get",
+      "source": "frontend/src/services/foundation/auth/mfaService.ts",
+      "producerFile": "frontend/src/services/foundation/auth/mfaService.ts",
+      "consumerFile": null,
+      "routePattern": "unresolved",
+      "targetCandidate": "/api/auth/mfa/site-policy",
+      "stateItems": [],
+      "currentBehavior": "Request URL producer emits the observed target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved",
+        "route-context-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/api/auth/mfa/site-policy",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "unverified",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/services/foundation/auth/mfaService.ts",
+        "detector": "http-client-get-request",
+        "occurrenceCount": 1
       }
     },
     {

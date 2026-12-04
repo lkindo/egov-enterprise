@@ -1847,7 +1847,7 @@ function collectSignals(ownerNode, formNode, sourceText, file, kind) {
     declaration.getModuleSpecifierValue() === '@/services/foundation/auth/mfaService'
       && declaration.getNamedImports().some((binding) => binding.getName() === 'mfaService' && !binding.getAliasNode()));
   const authSignal = /\/src\/app\/(?:login|auth|otp)\//i.test(file)
-    || mfaImport && calls.some((call) => /^mfaService\.(?:verify|confirm|start|reauthenticate)$/.test(call.getExpression().getText()));
+    || mfaImport && calls.some((call) => /^mfaService\.(?:verify|confirm|start|reauthenticate|changeSitePolicy)$/.test(call.getExpression().getText()));
   const searchSignal = /(?:role\s*=\s*["']search|method\s*=\s*["']get|action\s*=\s*["'][^"']*search|handleSearch|onSearch|searchGroups|handleFilter)/i
     .test(`${formText} ${submitText}`);
   const useAppFormCall = calls.find((call) => callName(call) === 'useAppForm');

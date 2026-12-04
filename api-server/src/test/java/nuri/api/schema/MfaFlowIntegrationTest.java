@@ -48,6 +48,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -112,7 +113,10 @@ class MfaFlowIntegrationTest {
     void cleanOwnFixtures() {
         SecurityContextHolder.clearContext();
         ReflectionTestUtils.invokeMethod(mfa, "useClock", Clock.systemUTC());
+        // 사이트 스위치는 전역 한 행이다 — 남기면 이 컨텍스트의 다른 시험이 비밀번호만으로 로그인한다.
+        jdbc.update("DELETE FROM tb_auth_site_stng");
         if (subject == null) return;
+        jdbc.update("DELETE FROM tb_login_policy WHERE user_id IN (?,?)", loginId(subject), loginId(operator));
         jdbc.update("DELETE FROM tb_auth_rfsh_tk WHERE user_id IN (?,?)", subject, operator);
         jdbc.update("DELETE FROM tb_authrt_user_map WHERE scrty_dcsn_trgt_id IN (?,?)", subject, operator);
         jdbc.update("DELETE FROM tb_authrt_grnt_map WHERE authrt_cd IN (?,?)", group, operatorGroup);
@@ -351,6 +355,14 @@ class MfaFlowIntegrationTest {
         authenticate(replaced);
         advance(30);
         String disableProof = mfa.reauthenticate(PASSWORD, code(enrolled.secret())).reauthToken();
+        // 종전 OTP 표시가 남은 계정은 해제해도 다음 로그인에서 다시 등록해야 하므로 받지 않는다. 표시를 걷으면 같은 증명으로 해제된다.
+        jdbc.update("INSERT INTO tb_login_policy (user_id, lmt_yn, otp_use_yn) VALUES (?, 'N', 'Y')", loginId(subject));
+        assertThat(mfa.status().required()).isTrue();
+        assertThatThrownBy(() -> mfa.disable(disableProof, IP)).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        assertThat(state()).isEqualTo("ACTIVE");
+        jdbc.update("DELETE FROM tb_login_policy WHERE user_id = ?", loginId(subject));
+        assertThat(mfa.status().required()).isFalse();
         mfa.disable(disableProof, IP);
         assertThat(state()).isEqualTo("NONE");
         assertThatThrownBy(() -> jwt.getAuthentication(replaced.getAccessToken())).isInstanceOf(CredentialsExpiredException.class);
@@ -381,6 +393,127 @@ class MfaFlowIntegrationTest {
                 .contains("APPROVAL-42", subject).doesNotContain(proof, PASSWORD, target.secret(), admin.secret());
         assertThatThrownBy(() -> jwt.getAuthentication(target.session().getAccessToken())).isInstanceOf(CredentialsExpiredException.class);
         assertThatThrownBy(() -> mfa.recoverAccount(proof, subject, "APPROVAL-42", IP)).isInstanceOf(MfaRejectedException.class);
+        assertRestricted(login(subject), "ENROLLMENT_REQUIRED");
+    }
+
+    @Test
+    void siteSwitchOffAdmitsPasswordOnlyLoginAndTurningItBackOnRejectsThoseSessions() throws Exception {
+        MfaResults.SitePolicy untouched = mfa.sitePolicy();
+        assertThat(untouched.enabled()).isTrue();
+        assertThat(untouched.protectedRequired()).isTrue();
+        assertThat(untouched.changedAt()).isNull();
+        grants(group, "USER_PASSWORD");
+        MfaResults.SitePolicy withUnenrolledProtectedAccount = mfa.sitePolicy();
+        assertThat(withUnenrolledProtectedAccount.requiredAccounts()).isEqualTo(untouched.requiredAccounts() + 1);
+        assertThat(withUnenrolledProtectedAccount.requiredNotEnrolled()).isEqualTo(untouched.requiredNotEnrolled() + 1);
+        grants(group);
+        Enrolled member = enroll(subject);
+        Enrolled admin = enroll(operator);
+        grants(group, "USER_PASSWORD");
+        MfaResults.SitePolicy enrolled = mfa.sitePolicy();
+        assertThat(enrolled.enrolledAccounts()).isEqualTo(untouched.enrolledAccounts() + 2);
+        assertThat(enrolled.requiredAccounts()).isEqualTo(untouched.requiredAccounts() + 1);
+        assertThat(enrolled.requiredNotEnrolled()).isEqualTo(untouched.requiredNotEnrolled());
+
+        grants(operatorGroup, "LOGIN_POL_READ", "LOGIN_POL_UPDATE");
+        mvc.perform(get("/api/v1/auth/mfa/site-policy").header("Authorization", "Bearer " + member.session().getAccessToken()))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/auth/mfa/site-policy").header("Authorization", "Bearer " + admin.session().getAccessToken()))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.enabled").value(true)).andExpect(jsonPath("$.data.changedAt").doesNotExist());
+        advance(30);
+        authenticate(admin.session());
+        denied(() -> mfa.changeSitePolicy(false, PASSWORD, code(admin.secret())));
+        grants(operatorGroup, "LOGIN_POL_READ", "LOGIN_POL_UPDATE", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        authenticate(admin.session());
+        assertThatThrownBy(() -> mfa.changeSitePolicy(false, "Wrong-fixture-only-482!", code(admin.secret())))
+                .isInstanceOf(MfaRejectedException.class);
+        assertThat(jdbc.queryForObject("SELECT fail_nmtm FROM tb_auth_otp_cert WHERE user_insd_idntfr=?", Integer.class, operator)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_auth_site_stng", Integer.class)).isZero();
+        SecurityContextHolder.clearContext();
+
+        mvc.perform(post("/api/v1/auth/mfa/site-policy").with(csrf())
+                        .header("Authorization", "Bearer " + admin.session().getAccessToken()).contentType("application/json")
+                        .content("{\"enabled\":false,\"password\":\"" + PASSWORD + "\",\"code\":\"" + code(admin.secret()) + "\"}"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.data.enabled").value(false))
+                .andExpect(jsonPath("$.data.changedBy").value(loginId(operator)));
+        assertThat(jdbc.queryForObject("SELECT use_yn FROM tb_auth_site_stng WHERE stng_cd='MFA'", String.class)).isEqualTo("N");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_sys_adt_log WHERE job_nm='MFA_SITE_DISABLE' "
+                + "AND prcs_stts_nm='COMMITTED' AND frst_rgtr_id=?", Integer.class, loginId(operator))).isEqualTo(1);
+
+        // 꺼져 있으면 등록한 계정도 보호 권한 계정도 비밀번호만으로 들어오고, 등록 정보는 그대로 남는다.
+        TokenResponse passwordOnly = login(subject);
+        assertThat(passwordOnly.getAuthenticationStage()).isEqualTo("AUTHENTICATED");
+        assertThat(jwt.getMfaEvidence(passwordOnly.getAccessToken()).verifiedAt()).isNull();
+        assertThat(jwt.getAuthentication(passwordOnly.getAccessToken()).isAuthenticated()).isTrue();
+        assertThat(state()).isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_auth_rstr_cd r JOIN tb_auth_otp_cert c ON c.otp_cert_sn = r.otp_cert_sn "
+                + "WHERE c.user_insd_idntfr=? AND r.use_dt IS NULL", Integer.class, subject)).isEqualTo(10);
+        mvc.perform(get("/api/v1/auth/mfa/status").header("Authorization", "Bearer " + passwordOnly.getAccessToken()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.siteEnabled").value(false))
+                .andExpect(jsonPath("$.data.enabled").value(true)).andExpect(jsonPath("$.data.required").value(false));
+        authenticate(passwordOnly);
+        advance(30);
+        String proof = mfa.reauthenticate(PASSWORD, code(member.secret())).reauthToken();
+        assertThatThrownBy(() -> mfa.disable(proof, IP)).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", nuri.business.service.auth.mfa.MfaErrorCode.SITE_DISABLED);
+        assertThat(state()).isEqualTo("ACTIVE");
+
+        // 다시 켜는 데는 비밀번호만 든다. 꺼진 동안 받은 세션은 끊기고, 그 전에 인증앱으로 받은 세션은 남는다.
+        authenticate(admin.session());
+        assertThat(mfa.changeSitePolicy(true, PASSWORD, null).enabled()).isTrue();
+        assertThat(jdbc.queryForObject("SELECT use_yn FROM tb_auth_site_stng WHERE stng_cd='MFA'", String.class)).isEqualTo("Y");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_sys_adt_log WHERE job_nm='MFA_SITE_ENABLE' "
+                + "AND prcs_stts_nm='COMMITTED' AND frst_rgtr_id=?", Integer.class, loginId(operator))).isEqualTo(1);
+        assertThatThrownBy(() -> jwt.getAuthentication(passwordOnly.getAccessToken())).isInstanceOf(CredentialsExpiredException.class);
+        assertThatThrownBy(() -> auth.reissue(passwordOnly.getRefreshToken(), IP)).isInstanceOf(CredentialsExpiredException.class);
+        assertThat(jwt.getAuthentication(admin.session().getAccessToken()).isAuthenticated()).isTrue();
+        assertRestricted(login(subject), "MFA_REQUIRED");
+    }
+
+    @Test
+    void siteSwitchOffHoldsFlowsStartedBeforeItAndRejectsALegacyOtpSessionOnceBackOn() {
+        Enrolled admin = enroll(operator);
+        grants(operatorGroup, "LOGIN_POL_UPDATE", "AUTHRT_GRANT", "AUTHRT_ASSIGN");
+        // 끄기 전에 시작한 등록과 로그인 도전.
+        authenticate(login(subject));
+        var setup = mfa.startEnrollment(PASSWORD);
+        String challenge = login(operator).getMfaChallenge();
+        advance(30);
+        authenticate(admin.session());
+        mfa.changeSitePolicy(false, PASSWORD, code(admin.secret()));
+        SecurityContextHolder.clearContext();
+
+        // 꺼진 뒤에는 등록을 마치지 못하고, 복구 코드로 등록한 인증앱을 폐기하지도 못한다. 인증앱 코드 확인은 그대로 받는다.
+        assertThatThrownBy(() -> auth.confirmMfaEnrollment(setup.challengeToken(), code(setup.secret()), IP))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", nuri.business.service.auth.mfa.MfaErrorCode.SITE_DISABLED);
+        assertThat(state()).isEqualTo("PENDING");
+        String recoveryCode = admin.session().getRecoveryCodes().getFirst();
+        assertThatThrownBy(() -> auth.verifyMfaLogin(challenge, null, recoveryCode, IP))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", nuri.business.service.auth.mfa.MfaErrorCode.SITE_DISABLED);
+        assertThat(jdbc.queryForObject("SELECT cert_stts_cd FROM tb_auth_otp_cert WHERE user_insd_idntfr=?", String.class, operator))
+                .isEqualTo("ACTIVE");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_auth_rstr_cd r JOIN tb_auth_otp_cert c ON c.otp_cert_sn = r.otp_cert_sn "
+                + "WHERE c.user_insd_idntfr=? AND r.use_dt IS NULL", Integer.class, operator)).isEqualTo(10);
+        advance(30);
+        TokenResponse verified = auth.verifyMfaLogin(challenge, code(admin.secret()), null, IP);
+        assertThat(verified.getAuthenticationStage()).isEqualTo("AUTHENTICATED");
+        assertThat(jwt.getMfaEvidence(verified.getAccessToken()).verifiedAt()).isNotNull();
+
+        // 과거 OTP 표시만 있는 계정이 꺼진 동안 받은 세션도 다시 켜면 끊긴다 — 요청마다 보는 판정은 그 표시를 읽지 않는다.
+        jdbc.update("INSERT INTO tb_login_policy (user_id, lmt_yn, otp_use_yn) VALUES (?, 'N', 'Y')", loginId(subject));
+        TokenResponse legacy = login(subject);
+        assertThat(legacy.getAuthenticationStage()).isEqualTo("AUTHENTICATED");
+        assertThat(jwt.getAuthentication(legacy.getAccessToken()).isAuthenticated()).isTrue();
+        assertThat(state()).isEqualTo("RECOVER");
+        authenticate(admin.session());
+        mfa.changeSitePolicy(true, PASSWORD, null);
+        SecurityContextHolder.clearContext();
+        assertThatThrownBy(() -> jwt.getAuthentication(legacy.getAccessToken())).isInstanceOf(CredentialsExpiredException.class);
+        assertThatThrownBy(() -> auth.reissue(legacy.getRefreshToken(), IP)).isInstanceOf(CredentialsExpiredException.class);
         assertRestricted(login(subject), "ENROLLMENT_REQUIRED");
     }
 

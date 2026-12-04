@@ -13,6 +13,36 @@ export const MfaLoginVerificationRequestSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type MfaLoginVerificationRequest = z.infer<typeof MfaLoginVerificationRequestSchema>;
 
+export const MfaSitePolicyRequestSchema = /*#__PURE__*/ (() => z.object({
+  enabled: z.boolean(),
+  password: z.string().min(0).max(256),
+  code: z.string().regex(new RegExp("[0-9]{6}")).optional(),
+}))();
+export type MfaSitePolicyRequest = z.infer<typeof MfaSitePolicyRequestSchema>;
+
+export const ApiResponseMfaSitePolicyResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => MfaSitePolicyResponseSchema).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseMfaSitePolicyResponse = z.infer<typeof ApiResponseMfaSitePolicyResponseSchema>;
+
+export const MfaSitePolicyResponseSchema = /*#__PURE__*/ (() => z.object({
+  enabled: z.boolean().optional(),
+  protectedRequired: z.boolean().optional(),
+  available: z.boolean().optional(),
+  enrolledAccounts: z.number().int().optional(),
+  requiredAccounts: z.number().int().optional(),
+  requiredNotEnrolled: z.number().int().optional(),
+  changedAt: z.iso.datetime({ offset: true, local: true }).optional(),
+  changedBy: z.string().optional(),
+}))();
+export type MfaSitePolicyResponse = z.infer<typeof MfaSitePolicyResponseSchema>;
+
 export const MfaRecoveryApprovalRequestSchema = /*#__PURE__*/ (() => z.object({
   reauthToken: z.string().min(1).regex(new RegExp("[A-Za-z0-9_-]{43}")),
   esntlId: z.string().min(0).max(20),
@@ -99,6 +129,7 @@ export const MfaStatusResponseSchema = /*#__PURE__*/ (() => z.object({
   required: z.boolean().optional(),
   available: z.boolean().optional(),
   recoveryCodesRemaining: z.number().int().optional(),
+  siteEnabled: z.boolean().optional(),
 }))();
 export type MfaStatusResponse = z.infer<typeof MfaStatusResponseSchema>;
 
@@ -112,6 +143,60 @@ export const MfaLoginVerificationRequestResponseSchema = /*#__PURE__*/ (() => z.
   challengeToken: z.string().min(1).regex(new RegExp("[A-Za-z0-9_-]{43}")),
   code: z.string().regex(new RegExp("[0-9]{6}")).optional().nullable(),
   recoveryCode: z.string().regex(new RegExp("[A-Za-z0-9_-]{22}")).optional().nullable(),
+}))();
+
+export const MfaSitePolicyRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  enabled: z.boolean(),
+  password: z.string().min(0).max(256),
+  code: z.string().regex(new RegExp("[0-9]{6}")).optional(),
+}))();
+
+export const MfaSitePolicyRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  enabled: z.boolean(),
+  password: z.string().min(0).max(256),
+  code: z.string().regex(new RegExp("[0-9]{6}")).optional().nullable(),
+}))();
+
+export const ApiResponseMfaSitePolicyResponseRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.lazy(() => MfaSitePolicyResponseRequestSchema.strict()).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseMfaSitePolicyResponseResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.lazy(() => MfaSitePolicyResponseResponseSchema).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const MfaSitePolicyResponseRequestSchema = /*#__PURE__*/ (() => z.object({
+  enabled: z.boolean().optional(),
+  protectedRequired: z.boolean().optional(),
+  available: z.boolean().optional(),
+  enrolledAccounts: z.number().int().optional(),
+  requiredAccounts: z.number().int().optional(),
+  requiredNotEnrolled: z.number().int().optional(),
+  changedAt: z.iso.datetime({ offset: true, local: true }).optional(),
+  changedBy: z.string().optional(),
+}))();
+
+export const MfaSitePolicyResponseResponseSchema = /*#__PURE__*/ (() => z.object({
+  enabled: z.boolean().optional().nullable(),
+  protectedRequired: z.boolean().optional().nullable(),
+  available: z.boolean().optional().nullable(),
+  enrolledAccounts: z.number().int().optional().nullable(),
+  requiredAccounts: z.number().int().optional().nullable(),
+  requiredNotEnrolled: z.number().int().optional().nullable(),
+  changedAt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  changedBy: z.string().optional().nullable(),
 }))();
 
 export const MfaRecoveryApprovalRequestRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -259,6 +344,7 @@ export const MfaStatusResponseRequestSchema = /*#__PURE__*/ (() => z.object({
   required: z.boolean().optional(),
   available: z.boolean().optional(),
   recoveryCodesRemaining: z.number().int().optional(),
+  siteEnabled: z.boolean().optional(),
 }))();
 
 export const MfaStatusResponseResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -266,4 +352,5 @@ export const MfaStatusResponseResponseSchema = /*#__PURE__*/ (() => z.object({
   required: z.boolean().optional().nullable(),
   available: z.boolean().optional().nullable(),
   recoveryCodesRemaining: z.number().int().optional().nullable(),
+  siteEnabled: z.boolean().optional().nullable(),
 }))();

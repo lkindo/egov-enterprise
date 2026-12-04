@@ -1934,6 +1934,14 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/auth/mfa/site-policy",
+      "handler": "nuri.api.controller.foundation.auth.MfaApiController#mfaChangeSitePolicy",
+      "policy": "ADMIN_OR_SYSTEM",
+      "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.auth.MfaApiController#mfaChangeSitePolicy')",
+      "routeGate": "OPERATION_PERMISSION"
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/admin/system/content-pages",
       "handler": "nuri.api.controller.business.cms.CmsPageAdminApiController#createPage",
       "policy": "ADMIN_OR_SYSTEM",
@@ -4132,6 +4140,11 @@
           ],
           "MfaService#recoverAccount": [
             "MFA_RECOVER"
+          ],
+          "MfaService#changeSitePolicy": [
+            "LOGIN_POL_UPDATE",
+            "AUTHRT_GRANT",
+            "AUTHRT_ASSIGN"
           ],
           "UserService#unlockUser": [
             "USER_STATUS"
@@ -8801,6 +8814,20 @@
       "handler": "nuri.api.controller.foundation.auth.MfaApiController#mfaRecoverAccount",
       "access": "PERMISSION",
       "permission": "MFA_RECOVER"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/mfa/site-policy",
+      "handler": "nuri.api.controller.foundation.auth.MfaApiController#mfaSitePolicy",
+      "access": "PERMISSION",
+      "permission": "LOGIN_POL_READ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/mfa/site-policy",
+      "handler": "nuri.api.controller.foundation.auth.MfaApiController#mfaChangeSitePolicy",
+      "access": "PERMISSION",
+      "permission": "LOGIN_POL_UPDATE"
     },
     {
       "method": "GET",

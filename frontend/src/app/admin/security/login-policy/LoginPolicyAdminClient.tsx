@@ -34,6 +34,7 @@ import { LoginPolicyDtoSchema } from '@/types/generated-zod';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
+import { MfaSitePolicyCard } from './MfaSitePolicyCard';
 
 const optionalStartTimeSchema = LoginPolicyDtoSchema.shape.bgngTm
   .unwrap()
@@ -373,7 +374,8 @@ export default function LoginPolicyAdminClient() {
   return (
     <WorkListPage
       title="로그인 보안 정책 관리"
-      description="사용자별 접속 IP·허용 시간대·접속 제한을 설정합니다. 2단계 인증(OTP)은 로그인 정책이 아니라 각 계정의 보안 설정(인증앱 등록·확인)에서 관리합니다. 목록은 전체 사용자이며 정책이 설정된 계정만 해제할 수 있습니다."
+      description="사이트 전체의 2단계 인증과 사용자별 접속 IP·허용 시간대·접속 제한을 관리합니다. 목록은 전체 사용자이며 정책이 설정된 계정만 해제할 수 있습니다."
+      scopeSettings={<MfaSitePolicyCard />}
       breadcrumbItems={[{ label: '권한 보안' }, { label: '로그인 정책 관리' }]}
       totalCount={countsKnown ? total : undefined}
       filter={(
@@ -547,7 +549,7 @@ export default function LoginPolicyAdminClient() {
                   <div className="space-y-1" data-testid="login-policy-otp-notice">
                     <p className="text-sm font-bold tracking-tight">2단계 인증(OTP)</p>
                     <p className="text-xs text-muted-foreground">
-                      2단계 인증(OTP)은 로그인 정책에서 켜거나 끄지 않고, 각 계정의 보안 설정(인증앱 등록·확인)에서 관리합니다.
+                      계정별 2단계 인증(OTP)은 로그인 정책에서 켜거나 끄지 않고, 각 계정의 보안 설정(인증앱 등록·확인)에서 관리합니다. 사이트 전체 사용 여부는 목록 위의 ‘2단계 인증’에서 바꿉니다.
                     </p>
                     {selectedPolicy?.otpUseYn === 'Y' ? (
                       <p className="text-xs font-bold text-destructive-emphasis">

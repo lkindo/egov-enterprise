@@ -363,6 +363,11 @@ public class LoginPolicyManageService {
         }
     }
 
+    /** 로그인할 때마다 인증앱 등록을 요구받는 종전 OTP 표시 계정인지. 로그인이 읽는 것과 같은 표시다. */
+    public boolean legacyOtpRequired(String userId) {
+        return loginPolicyRepository.findById(userId).map(policy -> "Y".equals(policy.getOtpUseYn())).orElse(false);
+    }
+
     public void validateLoginPolicy(String userId, String clientIp) {
         loginPolicyRepository.findById(userId).ifPresent(policy -> {
             if ("Y".equals(policy.getLmtYn())) {

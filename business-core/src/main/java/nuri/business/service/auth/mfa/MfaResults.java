@@ -6,7 +6,11 @@ import java.util.List;
 /** 서비스 내부 결과. 비밀이 포함된 결과의 기본 toString 노출을 금지한다. */
 public final class MfaResults {
     private MfaResults() {}
-    public record Status(boolean enabled, boolean required, boolean available, long recoveryCodesRemaining) {}
+    public record Status(boolean enabled, boolean required, boolean available, long recoveryCodesRemaining,
+            boolean siteEnabled) {}
+    /** changedAt·changedBy 는 한 번도 바꾸지 않았으면 비어 있다. changedBy 는 로그인 ID 다. */
+    public record SitePolicy(boolean enabled, boolean protectedRequired, boolean available, long enrolledAccounts,
+            long requiredAccounts, long requiredNotEnrolled, Instant changedAt, String changedBy) {}
     public record Challenge(String stage, String token, Instant expiresAt) {
         @Override public String toString() { return "MfaChallenge[redacted]"; }
     }

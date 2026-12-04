@@ -8,7 +8,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 미구성 상태는 등록 준비 미완료다. 이미 등록한 자격을 비밀번호 전용으로 낮추지 않는다. */
+/**
+ * 미구성 상태는 등록 준비 미완료다. 키가 없다는 이유로 이미 등록한 자격을 비밀번호 전용으로 낮추지 않는다 —
+ * 낮추는 것은 관리자가 명시적으로 끈 사이트 정책({@link MfaSitePolicy})뿐이다.
+ */
 @Component
 public final class MfaSettings {
     private final MfaSecretCipher cipher;

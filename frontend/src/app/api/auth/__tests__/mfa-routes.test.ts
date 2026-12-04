@@ -129,6 +129,54 @@ describe('MFA BFF restricted session boundary', () => {
     expect(JSON.stringify(await result.json())).not.toContain(replacement);
   });
 
+  // 사이트 전체 2단계 인증: 조회는 변경 이력이 없으면 null 로 고정하고, 변경은 요청자의 세션·제한 쿠키를 건드리지 않는다.
+  it('reads and changes the site-wide policy without touching the caller session or restricted cookies', async () => {
+    const policy = { enabled: true, protectedRequired: true, available: true, enrolledAccounts: 3, requiredAccounts: 2, requiredNotEnrolled: 1 };
+    vi.mocked(axios.get).mockResolvedValueOnce({ data: envelope(policy), headers: {} });
+    const read = await GET(new NextRequest('https://example.test/api/auth/mfa/site-policy', { headers: { cookie: 'accessToken=fixture' } }), ctx('site-policy'));
+    expect(read.status).toBe(200);
+    expect(vi.mocked(axios.get).mock.calls[0]![0]).toSatisfy((url: string) => url.endsWith('/auth/mfa/site-policy'));
+    expect(await read.json()).toEqual({ success: true, data: { ...policy, changedAt: null, changedBy: null } });
+    expect(read.headers.get('Cache-Control')).toBe('no-store');
+
+    const changed = { ...policy, enabled: false, changedAt: '2026-12-04T06:10:00Z', changedBy: 'policy.admin' };
+    vi.mocked(axios.post).mockResolvedValueOnce({ data: envelope(changed), headers: {} });
+    const off = await POST(request('site-policy', { enabled: false, password: 'synthetic-password-fixture', code: '012345' }, 'accessToken=session'), ctx('site-policy'));
+    expect(off.status).toBe(200);
+    expect(vi.mocked(axios.post).mock.calls[0]![0]).toSatisfy((url: string) => url.endsWith('/auth/mfa/site-policy'));
+    expect(vi.mocked(axios.post).mock.calls[0]![1]).toEqual({ enabled: false, password: 'synthetic-password-fixture', code: '012345' });
+    expect(await off.json()).toEqual({ success: true, data: changed });
+    expect(off.headers.getSetCookie()).toEqual([]);
+
+    // 끄는 요청은 인증앱 코드 없이 보낼 수 없고, 켜는 요청은 코드를 받지 않는다 — 형식이 어긋나면 서버로 보내지 않는다.
+    vi.mocked(axios.post).mockClear();
+    for (const body of [{ enabled: false, password: 'p' }, { enabled: true, password: 'p', code: '012345' }, { enabled: true }, { password: 'p' }]) {
+      expect((await POST(request('site-policy', body, 'accessToken=session'), ctx('site-policy'))).status).toBe(400);
+    }
+    expect((await POST(request('site-policy', { enabled: true, password: 'p' }, ''), ctx('site-policy'))).status).toBe(401);
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  it('passes a site-policy conflict through as 409 and a rejected confirmation as 401 without upstream detail', async () => {
+    for (const [status, expected] of [[409, '현재 2단계 인증 설정에서는 이 요청을 처리할 수 없습니다'], [401, '추가 인증을 완료하지 못했습니다']] as const) {
+      vi.mocked(axios.post).mockRejectedValueOnce({ response: { status, data: { message: 'upstream-private-detail' } } });
+      const response = await POST(request('site-policy', { enabled: true, password: 'synthetic-password-fixture' }, 'accessToken=session'), ctx('site-policy'));
+      expect(response.status).toBe(status);
+      const text = JSON.stringify(await response.json());
+      expect(text).toContain(expected);
+      expect(text).not.toContain('upstream-private-detail');
+    }
+  });
+
+  it('passes a 409 through only when the site-wide setting caused it, so a lock conflict is not reported as a setting change', async () => {
+    vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 409, data: { code: 'MFA409' } } });
+    expect((await POST(request('verify', { recoveryCode: 'r'.repeat(22) }), ctx('verify'))).status).toBe(409);
+    vi.mocked(axios.post).mockRejectedValueOnce({ response: { status: 409, data: { code: 'C013' } } });
+    const conflict = await POST(request('verify', { code: '012345' }), ctx('verify'));
+    expect(conflict.status).toBe(502);
+    expect(JSON.stringify(await conflict.json())).toContain('일시적으로 연결할 수 없습니다');
+  });
+
   it('rejects caller-controlled challenge tokens, unknown fields, and expired cookies before transport', async () => {
     expect((await POST(request('verify', { code: '012345', challengeToken: 'attacker' }), ctx('verify'))).status).toBe(400);
     expect((await POST(request('verify', { code: '012345' }, ''), ctx('verify'))).status).toBe(401);
