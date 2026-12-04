@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.common.BaseSearchDto;
+import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.business.service.log.PrivacyLogManageService;
 import nuri.business.service.log.dto.PrivacyLogDto;
 import nuri.foundation.core.response.ApiResponse;
@@ -18,9 +19,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import java.util.List;
+import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -62,14 +65,21 @@ public class PrivacyLogApiController {
 
     private final PrivacyLogManageService privacyLogManageService;
 
+    /** 개인정보 로그 정렬 허용 목록 — 인덱스 컬럼({@code ix_tb_privacy_log_inq_dt})만 허용한다. */
+    private static final ServerSortWhitelist PRIVACY_LOG_SORT =
+            ServerSortWhitelist.of(Map.of("inqDt", "inqDt"));
+
     @Operation(summary = "개인정보 조회 로그 목록",
-            description = "조회 대상 정보 부분일치 검색과 페이징을 지원한다. "
-                    + "개인정보 로그 조회 권한(PRIVACY_READ)이 필요하며 시스템 운영 그룹(ROLE_SYSTEM)은 제외된다.")
+            description = "조회 대상 정보 부분일치 검색과 페이징을 지원한다. 정렬은 sortBy=inqDt(조회일시)와 sortDir(asc·desc)로 목록 전체에 걸리며 "
+                    + "비우면 조회일시 최신순이고 그 밖의 값은 400 입니다. 개인정보 로그 조회 권한(PRIVACY_READ)이 필요하며 시스템 운영 그룹(ROLE_SYSTEM)은 제외된다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.PrivacyLogApiController#getPrivacyLogList')")
     public ResponseEntity<ApiResponse<PageResponse<PrivacyLogDto>>> getPrivacyLogList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) {
-        Page<PrivacyLogDto> page = privacyLogManageService.selectPrivacyLogList(searchDto);
+            @Valid @ModelAttribute BaseSearchDto searchDto,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDir) {
+        Page<PrivacyLogDto> page = privacyLogManageService.selectPrivacyLogList(
+                searchDto, PRIVACY_LOG_SORT.resolve(sortBy, sortDir));
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
     }
 

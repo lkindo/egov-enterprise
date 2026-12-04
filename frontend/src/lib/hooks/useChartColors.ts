@@ -7,9 +7,8 @@ import { useTheme } from 'next-themes';
  * 차트 축·그리드·마크 색상의 단일 진실 원천 (SSOT).
  *
  * 왜 훅인가:
- * Recharts 는 grid/axis 색을 SVG **presentation attribute** 로 방출하므로
- * `stroke="var(--border)"` 같은 CSS 변수 참조가 해석되지 않는다.
- * 따라서 런타임에 `getComputedStyle(document.documentElement)` 로
+ * SVG 차트는 grid/axis 색을 SVG **presentation attribute** 로 방출할 때가 있어
+ * CSS 변수 참조 해석에 의존하지 않고, 런타임에 `getComputedStyle(document.documentElement)` 로
  * 디자인 토큰(globals.css `:root` / `.dark`)을 읽어 **구체 색 문자열**로 변환한다.
  * → 하드코딩 HEX 없이 라이트/다크 양쪽에서 토큰과 100% 동기화된다.
  *

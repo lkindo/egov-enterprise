@@ -100,6 +100,39 @@ describe('SystemLogAdminService pagination contract', () => {
     );
   });
 
+  it.each([
+    [
+      'system',
+      () => systemLogAdminService.getSystemLogs({ page: 1, size: 10, sortBy: 'ocrnYmd', sortDir: 'asc' }),
+      'ocrnYmd',
+      'asc',
+    ],
+    [
+      'web',
+      () => systemLogAdminService.getWebLogs({ page: 1, size: 10, sortBy: 'webLogSn', sortDir: 'desc' }),
+      'webLogSn',
+      'desc',
+    ],
+    [
+      'privacy',
+      () => systemLogAdminService.getPrivacyLogs({ page: 1, size: 10, sortBy: 'inqDt', sortDir: 'asc' }),
+      'inqDt',
+      'asc',
+    ],
+  ])('forwards server sort parameters for %s logs', async (path, invoke, sortBy, sortDir) => {
+    await invoke();
+
+    expect(clientGet).toHaveBeenCalledWith(
+      `admin/system/logs/${path}`,
+      expect.objectContaining({
+        params: expect.objectContaining({
+          sortBy,
+          sortDir,
+        }),
+      }),
+    );
+  });
+
   it('uses the detail endpoints without list normalization', async () => {
     await systemLogAdminService.getSystemLog(101);
     await systemLogAdminService.getLoginLog(101);

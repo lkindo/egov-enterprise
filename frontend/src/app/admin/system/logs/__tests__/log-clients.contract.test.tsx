@@ -31,6 +31,11 @@ interface MockTableProps {
   columns: MockColumn[];
   data: Array<Record<string, unknown>>;
   keyField?: string;
+  serverSort?: {
+    sortBy?: string;
+    sortDir?: 'asc' | 'desc';
+    onSortChange: (next: { sortBy?: string; sortDir?: 'asc' | 'desc' }) => void;
+  };
   pagination?: MockPagination;
   search?: MockSearch;
 }
@@ -339,9 +344,8 @@ const CLUSTER_CASES: ClusterCase[] = [
     Component: SystemLogsSystemClient,
     row: SYSTEM_ROW,
     method: 'getSystemLogs',
-    // [2026-09-02] '응답'(rspnsCd) 추가 — 이 표가 실패 요청 전용이 되면서 상태코드가 실제 값이 됐다.
-    //   종전에는 DTO 에 없어 어느 화면도 못 읽던 dead write 였다.
-    sortKeys: { 발생일자: 'ocrnYmd', 서비스설명: 'srvcNm', 처리구분: 'prcsSeCd', 응답: 'rspnsCd' },
+    sortKeys: { 서비스설명: 'srvcNm', 처리구분: 'prcsSeCd', 응답: 'rspnsCd' },
+    serverSortKeys: { 요청ID: 'dmndId', 발생일자: 'ocrnYmd' },
   },
   {
     name: 'USR',
@@ -355,14 +359,16 @@ const CLUSTER_CASES: ClusterCase[] = [
     Component: SystemLogsWebClient,
     row: WEB_ROW,
     method: 'getWebLogs',
-    sortKeys: { 발생일자: 'occrYmd', 요청자: 'dmndUserId', 응답시간: 'prcsTm' },
+    sortKeys: { 요청자: 'dmndUserId', 응답시간: 'prcsTm' },
+    serverSortKeys: { '웹 로그 일련번호': 'webLogSn', 발생일자: 'occrYmd' },
   },
   {
     name: 'PRV',
     Component: SystemLogsPrivacyClient,
     row: PRIVACY_ROW,
     method: 'getPrivacyLogs',
-    sortKeys: { 조회일시: 'inqDt', 조회자: 'dmndUserId', 서비스명: 'srvcNm' },
+    sortKeys: { 조회자: 'dmndUserId', 서비스명: 'srvcNm' },
+    serverSortKeys: { 조회일시: 'inqDt' },
   },
 ];
 
@@ -451,6 +457,28 @@ describe('logs cluster modernization (m-1): page-size opt-in and current-page so
       // 정렬은 opt-in 이다 — 지정한 열 밖에는 sortKey 가 새지 않아야 한다.
       const sortableHeaders = columns.filter((c) => c.sortKey !== undefined).map((c) => c.header);
       expect(sortableHeaders.sort()).toEqual(Object.keys(sortKeys).sort());
+    },
+  );
+
+  it.each([
+    ['SYS', SystemLogsSystemClient, SYSTEM_ROW, 'getSystemLogs', 'ocrnYmd'],
+    ['WEB', SystemLogsWebClient, WEB_ROW, 'getWebLogs', 'occrYmd'],
+    ['PRV', SystemLogsPrivacyClient, PRIVACY_ROW, 'getPrivacyLogs', 'inqDt'],
+  ] as const)(
+    '%s client resets to page 1 and forwards server sort parameters on serverSort change',
+    async (_name, Component, row, method, sortBy) => {
+      clientHarness.queryData = pageOf(row);
+      render(<Component />);
+
+      const { serverSort } = currentTableProps();
+      expect(typeof serverSort?.onSortChange).toBe('function');
+
+      act(() => serverSort?.onSortChange({ sortBy, sortDir: 'asc' }));
+
+      expect(clientHarness.setPage).toHaveBeenCalledWith(1);
+      const spy = vi.spyOn(systemLogAdminService, method).mockResolvedValue(pageOf(row) as never);
+      await currentQueryFn()();
+      expect(spy).toHaveBeenCalledWith(expect.objectContaining({ sortBy, sortDir: 'asc' }));
     },
   );
 });

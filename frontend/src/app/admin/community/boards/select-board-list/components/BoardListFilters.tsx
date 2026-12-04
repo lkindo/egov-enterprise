@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
 import { Calendar as CalendarIcon, Search, ArrowUpDown, X } from "lucide-react";
-import { format } from "date-fns";
-import { ko } from "date-fns/locale";
+import { formatYmdDash } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
 
 interface BoardListFiltersProps {
@@ -109,9 +108,9 @@ export const BoardListFilters = ({
                     <span className="text-sm truncate">
                       {startDate ? (
                         endDate ? (
-                          `${format(startDate, "yyyy-MM-dd")} - ${format(endDate, "yyyy-MM-dd")}`
+                          `${formatYmdDash(startDate)} - ${formatYmdDash(endDate)}`
                         ) : (
-                          format(startDate, "yyyy-MM-dd")
+                          formatYmdDash(startDate)
                         )
                       ) : (
                         "기간 선택"
@@ -144,7 +143,6 @@ export const BoardListFilters = ({
                         selected={startDate}
                         onSelect={setStartDate}
                         autoFocus
-                        locale={ko}
                         className="p-3"
                       />
                     </div>
@@ -154,7 +152,6 @@ export const BoardListFilters = ({
                         mode="single"
                         selected={endDate}
                         onSelect={setEndDate}
-                        locale={ko}
                         className="p-3"
                       />
                     </div>

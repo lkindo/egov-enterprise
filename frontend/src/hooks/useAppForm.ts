@@ -5,13 +5,15 @@ import {
   useForm,
   UseFormProps,
   FieldValues,
+  FieldError,
+  FieldErrors,
   UseFormReturn,
   SubmitErrorHandler,
   SubmitHandler,
   UseFormHandleSubmit,
   Resolver,
+  ResolverOptions,
 } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { flattenFormErrors, type FlatFormError } from '@/lib/validation/form-errors';
@@ -147,6 +149,108 @@ function getErrorAnnouncement(entries: FlatFormError[]): string {
   return `입력 오류 ${entries.length}개. ${details}`;
 }
 
+function resolveFieldRef<TFieldValues extends FieldValues>(
+  fields: ResolverOptions<TFieldValues>['fields'],
+  segments: string[],
+): FieldError['ref'] {
+  const flatKey = segments.join('.');
+  let current: unknown = fields;
+  for (const seg of segments) {
+    if (!current || typeof current !== 'object') {
+      current = undefined;
+      break;
+    }
+    current = Object.prototype.hasOwnProperty.call(current, seg)
+      ? (current as Record<string, unknown>)[seg]
+      : undefined;
+  }
+  const direct = current && typeof current === 'object' ? current : (fields as Record<string, unknown>)[flatKey];
+  if (direct && typeof direct === 'object') {
+    if ('ref' in direct) {
+      return (direct as { ref?: FieldError['ref'] }).ref;
+    }
+    if ('_f' in direct) {
+      const fieldMeta = (direct as { _f?: { ref?: FieldError['ref'] } })._f;
+      return fieldMeta?.ref;
+    }
+  }
+  return undefined;
+}
+
+function appendMultipleError(
+  types: FieldError['types'],
+  code: string,
+  message: string,
+): NonNullable<FieldError['types']> {
+  const prev = types?.[code];
+  const next: string | string[] = prev === undefined
+    ? message
+    : Array.isArray(prev)
+      ? [...prev.map(String), message]
+      : [String(prev), message];
+  return { ...(types ?? {}), [code]: next };
+}
+
+function setNestedFieldError(
+  errors: Record<string, unknown>,
+  segments: string[],
+  code: string,
+  message: string,
+  ref: FieldError['ref'],
+  validateAll: boolean,
+) {
+  const path = segments.length > 0 ? segments : ['root'];
+  let cursor: Record<string, unknown> = errors;
+  for (let i = 0; i < path.length - 1; i += 1) {
+    const seg = path[i];
+    if (seg === undefined || seg === '__proto__' || seg === 'constructor' || seg === 'prototype') return;
+    const nextSeg = path[i + 1] ?? '';
+    const existing = Object.prototype.hasOwnProperty.call(cursor, seg) ? cursor[seg] : undefined;
+    if (!existing || typeof existing !== 'object') {
+      cursor[seg] = /^\d+$/.test(nextSeg) ? [] : {};
+    } else if (/^\d+$/.test(nextSeg) && !Array.isArray(existing)) {
+      cursor[seg] = Object.assign([], existing);
+    }
+    cursor = cursor[seg] as Record<string, unknown>;
+  }
+  const leaf = path[path.length - 1];
+  if (leaf === undefined || leaf === '__proto__' || leaf === 'constructor' || leaf === 'prototype') return;
+  const current = Object.prototype.hasOwnProperty.call(cursor, leaf)
+    ? (cursor[leaf] as FieldError | undefined)
+    : undefined;
+  if (!current || !('type' in current)) {
+    const entry: FieldError = {
+      type: code,
+      message,
+      ...(ref !== undefined ? { ref } : {}),
+      ...(validateAll ? { types: { [code]: message } } : {}),
+    };
+    cursor[leaf] = current ? Object.assign(current, entry) : entry;
+  } else if (validateAll) {
+    current.types = appendMultipleError(current.types, code, message);
+  }
+}
+
+function createZodResolver<
+  TSchema extends z.ZodType<unknown, FieldValues>,
+  TFieldValues extends FieldValues,
+>(schema: TSchema): Resolver<TFieldValues, unknown> {
+  return async (values, _context, options) => {
+    const parsed = await schema.safeParseAsync(values);
+    if (parsed.success) {
+      return { values: parsed.data as TFieldValues, errors: {} };
+    }
+    const errors: Record<string, unknown> = {};
+    const validateAll = options.criteriaMode === 'all';
+    for (const issue of parsed.error.issues) {
+      const segments = issue.path.map((part) => String(part));
+      const ref = segments.length > 0 ? resolveFieldRef(options.fields, segments) : undefined;
+      setNestedFieldError(errors, segments, issue.code, issue.message, ref, validateAll);
+    }
+    return { values: {}, errors: errors as FieldErrors<TFieldValues> };
+  };
+}
+
 /**
  * 프로젝트 표준 폼 핸들링 훅
  * - Zod 리졸버 자동 적용
@@ -165,12 +269,7 @@ export function useAppForm<
     ...props,
     // 오류 이동은 아래 공통 navigator가 단독 소유한다. 호출부가 명시적으로 true를 주면 RHF 기본 동작도 허용한다.
     shouldFocusError: props?.shouldFocusError ?? false,
-    // resolver 패키지는 구체 Zod 스키마의 입출력을 이 제네릭 경계에서 보존하지 못한다.
-    // 소비 폼의 TFieldValues 로 한 번만 좁히고, 이후 register/submit 표면은 강타입으로 유지한다.
-    // @hookform/resolvers 7.0.7 부터 리졸버가 스키마의 입력·출력 타입을 따로 들고 와 TFieldValues 와 직접 겹치지 않으므로
-    // unknown 을 거친다(런타임 값은 그대로다 — 좁히는 대상과 이유는 위와 같다).
-    // eslint-disable-next-line no-restricted-syntax -- 리졸버의 입력·출력 제네릭과 이 훅의 TFieldValues 는 겹치지 않는다(위 설명). 없애려면 훅의 공개 제네릭을 다시 설계해야 한다.
-    resolver: zodResolver(schema) as unknown as Resolver<TFieldValues, unknown>,
+    resolver: createZodResolver<TSchema, TFieldValues>(schema),
   });
 
   const mountedRef = useRef(true);

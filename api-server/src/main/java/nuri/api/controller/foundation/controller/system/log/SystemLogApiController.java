@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.domain.common.BaseSearchDto;
+import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.business.service.log.LogManageService;
 import nuri.business.service.log.dto.SysLogDto;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 시스템 로그 관리를 위한 REST 컨트롤러 (Admin)
@@ -30,12 +32,23 @@ public class SystemLogApiController {
 
     private final LogManageService logManageService;
 
-    @Operation(summary = "시스템 로그 목록 조회")
+    /**
+     * 시스템 로그 정렬 허용 목록 — 인덱스 컬럼({@code ix_tb_sys_log_ocrn_ymd}, {@code uk_tb_sys_log_dmnd_id})만 허용한다.
+     * 목록 밖의 키나 잘못된 정렬 방향은 400 으로 거부한다.
+     */
+    private static final ServerSortWhitelist SYS_LOG_SORT =
+            ServerSortWhitelist.of(Map.of("ocrnYmd", "ocrnYmd", "dmndId", "dmndId"));
+
+    @Operation(summary = "시스템 로그 목록 조회",
+            description = "정렬은 sortBy=ocrnYmd|dmndId 와 sortDir(asc·desc)로 목록 전체에 걸린다. 비우면 발생일자 최신순이고 그 밖의 값은 400 입니다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.SystemLogApiController#getSysLogList')")
     public ResponseEntity<ApiResponse<PageResponse<SysLogDto>>> getSysLogList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) throws Exception {
-        return ResponseEntity.ok(ApiResponse.success(PageResponse.of(logManageService.selectSysLogPage(searchDto))));
+            @Valid @ModelAttribute BaseSearchDto searchDto,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDir) throws Exception {
+        return ResponseEntity.ok(ApiResponse.success(
+                PageResponse.of(logManageService.selectSysLogPage(searchDto, SYS_LOG_SORT.resolve(sortBy, sortDir)))));
     }
 
     /**

@@ -6010,7 +6010,9 @@
         "target": "/admin/survey/hub?tab=manage",
         "permanent": false
       },
-      "observedPageRedirectCalls": [],
+      "observedPageRedirectCalls": [
+        "/admin/survey/hub?tab=manage"
+      ],
       "owner": "product/UX + domain owner",
       "capabilities": [
         {
@@ -6634,7 +6636,9 @@
         "target": "/admin/survey/hub?tab=stats",
         "permanent": false
       },
-      "observedPageRedirectCalls": [],
+      "observedPageRedirectCalls": [
+        "/admin/survey/hub?tab=stats"
+      ],
       "owner": "product/UX + domain owner",
       "capabilities": [
         {
@@ -9947,7 +9951,9 @@
         "target": "/admin/user/indvdl-info-policy",
         "permanent": false
       },
-      "observedPageRedirectCalls": [],
+      "observedPageRedirectCalls": [
+        "/admin/user/indvdl-info-policy"
+      ],
       "owner": "product/UX + domain owner",
       "capabilities": [
         {
@@ -11008,7 +11014,9 @@
         "target": "/admin/uss/ion/sms",
         "permanent": false
       },
-      "observedPageRedirectCalls": [],
+      "observedPageRedirectCalls": [
+        "/admin/uss/ion/sms"
+      ],
       "owner": "product/UX + domain owner",
       "capabilities": [
         {

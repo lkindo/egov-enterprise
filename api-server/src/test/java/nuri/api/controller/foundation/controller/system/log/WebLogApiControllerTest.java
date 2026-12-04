@@ -55,7 +55,7 @@ class WebLogApiControllerTest {
                 .occrYmd("20260805")
                 .prcsTm(42L)
                 .build();
-        when(webLogManageService.selectWebLogList(any()))
+        when(webLogManageService.selectWebLogList(any(), any()))
                 .thenReturn(new PageImpl<>(List.of(dto), PageRequest.of(0, 10), 1));
 
         mockMvc.perform(get("/api/v1/admin/system/logs/web").param("page", "1"))
@@ -74,7 +74,7 @@ class WebLogApiControllerTest {
     @Test
     @DisplayName("검색어가 서비스 계층까지 전달된다 — 파라미터 유실 차단")
     void testSearchKeywordReachesService() throws Exception {
-        when(webLogManageService.selectWebLogList(any()))
+        when(webLogManageService.selectWebLogList(any(), any()))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
 
         mockMvc.perform(get("/api/v1/admin/system/logs/web")
@@ -83,7 +83,36 @@ class WebLogApiControllerTest {
                 .andExpect(status().isOk());
 
         var captor = ArgumentCaptor.forClass(nuri.business.domain.common.BaseSearchDto.class);
-        verify(webLogManageService).selectWebLogList(captor.capture());
+        verify(webLogManageService).selectWebLogList(captor.capture(), any());
         assertThat(captor.getValue().getSearchKeyword()).isEqualTo("/api/v1/boards");
+    }
+
+    @Test
+    @DisplayName("웹 로그 목록 허용 정렬 키 전달 및 허용 목록 외 정렬 키·방향 400 거부")
+    void testGetWebLogList_serverSortWhitelist() throws Exception {
+        when(webLogManageService.selectWebLogList(any(), any()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+
+        mockMvc.perform(get("/api/v1/admin/system/logs/web")
+                        .param("sortBy", "webLogSn")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isOk());
+
+        var sortCaptor = ArgumentCaptor.forClass(org.springframework.data.domain.Sort.class);
+        verify(webLogManageService).selectWebLogList(any(), sortCaptor.capture());
+        assertThat(sortCaptor.getValue().getOrderFor("webLogSn")).isNotNull();
+        assertThat(sortCaptor.getValue().getOrderFor("webLogSn").isAscending()).isTrue();
+
+        mockMvc.perform(get("/api/v1/admin/system/logs/web")
+                        .param("sortBy", "url")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        mockMvc.perform(get("/api/v1/admin/system/logs/web")
+                        .param("sortBy", "occrYmd")
+                        .param("sortDir", "invalid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
     }
 }

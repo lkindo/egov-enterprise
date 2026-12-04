@@ -20,7 +20,7 @@ import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { format } from 'date-fns';
+import { formatYmdDash } from '@/lib/date-format';
 import { fromQueryDate, toQueryDate } from '../BoardListClient';
 
 describe('기간 필터 날짜 형식', () => {
@@ -143,6 +143,6 @@ describe('fromQueryDate — URL 날짜는 검증해서 받는다', () => {
       expect(value).toBeUndefined();
     }
     // 정상 값은 던지지 않아야 한다.
-    expect(() => format(fromQueryDate('2026-08-28')!, 'yyyy.MM.dd')).not.toThrow();
+    expect(() => formatYmdDash(fromQueryDate('2026-08-28')!)).not.toThrow();
   });
 });

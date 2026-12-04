@@ -22,6 +22,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   output: dockerStandalone ? 'standalone' : undefined,
   experimental: {
+    optimizePackageImports: ['radix-ui', 'lucide-react', '@tanstack/react-query', '@dnd-kit/core', '@dnd-kit/sortable'],
     // Next 기본 1MiB 제한은 첨부가 있는 게시글 저장 전에 적용된다.
     // 서버 요청 상한 50MiB와 multipart/액션 메타데이터 여유 2MiB를 합치며 파일당 10MiB 제한은 서버가 유지한다.
     serverActions: {

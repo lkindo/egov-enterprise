@@ -56,9 +56,20 @@ class SystemLogAdminService extends ApiService {
   /**
    * 시스템 로그 목록 조회
    */
-  async getSystemLogs(params: { page?: number; size?: number; searchWrd?: string } | SearchParams, config?: AxiosRequestConfig): Promise<PageResponse<SysLog>> {
+  async getSystemLogs(
+    params: ({ page?: number; size?: number; searchWrd?: string } | SearchParams) & {
+      sortBy?: 'ocrnYmd' | 'dmndId';
+      sortDir?: 'asc' | 'desc';
+    },
+    config?: AxiosRequestConfig,
+  ): Promise<PageResponse<SysLog>> {
+    const { sortBy, sortDir, ...search } = params;
     const response = await this.executeGenerated(getSysLogListOperation, {
-      query: normalizeLogSearchParams(params),
+      query: {
+        ...normalizeLogSearchParams(search as SearchParams),
+        ...(sortBy ? { sortBy } : {}),
+        ...(sortDir ? { sortDir } : {}),
+      },
       config,
     });
     return requirePageResponse<SysLog>(response, '로그');
@@ -100,9 +111,17 @@ class SystemLogAdminService extends ApiService {
   /**
    * 개인정보 접근 로그 목록 조회
    */
-  async getPrivacyLogs(params: SearchParams, config?: AxiosRequestConfig): Promise<PageResponse<PrivacyLog>> {
+  async getPrivacyLogs(
+    params: SearchParams & { sortBy?: 'inqDt'; sortDir?: 'asc' | 'desc' },
+    config?: AxiosRequestConfig,
+  ): Promise<PageResponse<PrivacyLog>> {
+    const { sortBy, sortDir, ...search } = params;
     const response = await this.executeGenerated(getPrivacyLogListOperation, {
-      query: normalizeLogSearchParams(params),
+      query: {
+        ...normalizeLogSearchParams(search),
+        ...(sortBy ? { sortBy } : {}),
+        ...(sortDir ? { sortDir } : {}),
+      },
       config,
     });
     return requirePageResponse<PrivacyLog>(response, '로그');
@@ -122,9 +141,17 @@ class SystemLogAdminService extends ApiService {
   /**
    * 웹 로그 목록 조회 (HTTP 요청 로그)
    */
-  async getWebLogs(params: SearchParams, config?: AxiosRequestConfig): Promise<PageResponse<WebLog>> {
+  async getWebLogs(
+    params: SearchParams & { sortBy?: 'occrYmd' | 'webLogSn'; sortDir?: 'asc' | 'desc' },
+    config?: AxiosRequestConfig,
+  ): Promise<PageResponse<WebLog>> {
+    const { sortBy, sortDir, ...search } = params;
     const response = await this.executeGenerated(getWebLogListOperation, {
-      query: normalizeLogSearchParams(params),
+      query: {
+        ...normalizeLogSearchParams(search),
+        ...(sortBy ? { sortBy } : {}),
+        ...(sortDir ? { sortDir } : {}),
+      },
       config,
     });
     return requirePageResponse<WebLog>(response, '로그');

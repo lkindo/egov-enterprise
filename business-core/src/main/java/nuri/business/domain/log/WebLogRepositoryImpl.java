@@ -30,7 +30,7 @@ public class WebLogRepositoryImpl implements WebLogRepositoryCustom {
                         occrrncDeBetween(searchBgnDe, searchEndDe))
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
-                .orderBy(QWebLog.webLog.occrYmd.desc(), QWebLog.webLog.webLogSn.desc())
+                .orderBy(webLogOrder(pageable))
                 .fetch();
 
         JPAQuery<Long> countQuery = queryFactory
@@ -42,6 +42,21 @@ public class WebLogRepositoryImpl implements WebLogRepositoryCustom {
 
         return PageableExecutionUtils.getPage(Objects.requireNonNull(content), Objects.requireNonNull(pageable),
                 countQuery::fetchOne);
+    }
+
+    /** 허용 목록(컨트롤러)이 넘긴 인덱스 컬럼 정렬을 적용하고, 같은 값은 일련번호로 끊는다. */
+    private static com.querydsl.core.types.OrderSpecifier<?>[] webLogOrder(Pageable pageable) {
+        var webLogSn = pageable.getSort().getOrderFor("webLogSn");
+        if (webLogSn != null) {
+            return webLogSn.isAscending()
+                    ? new com.querydsl.core.types.OrderSpecifier<?>[] {QWebLog.webLog.webLogSn.asc()}
+                    : new com.querydsl.core.types.OrderSpecifier<?>[] {QWebLog.webLog.webLogSn.desc()};
+        }
+        var occrYmd = pageable.getSort().getOrderFor("occrYmd");
+        if (occrYmd != null && occrYmd.isAscending()) {
+            return new com.querydsl.core.types.OrderSpecifier<?>[] {QWebLog.webLog.occrYmd.asc(), QWebLog.webLog.webLogSn.asc()};
+        }
+        return new com.querydsl.core.types.OrderSpecifier<?>[] {QWebLog.webLog.occrYmd.desc(), QWebLog.webLog.webLogSn.desc()};
     }
 
     /**

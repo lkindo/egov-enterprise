@@ -137,12 +137,12 @@ groups:
           summary: "DB 커넥션 대기 스레드가 5분째 5개 이상입니다 (pool={{ $labels.pool }})"
           description: "단일 복제본 기준 대기 스레드(max)가 누적되어 타임아웃(503) 직전 상태입니다. 슬로우 쿼리와 배경 작업 경합을 점검합니다."
 
-      # 전체 HTTP 요청 평균 응답 시간(>= 10 req/min 조건 동시 충족). p95/p99 가 필요하면 기관에서 percentiles-histogram 을 opt-in 한다.
+      # 전체 HTTP 요청 p95 응답 시간(유한 SLO 버킷 + >= 10 req/min 조건 동시 충족).
       - alert: EgovApiLatencyHigh
-        expr: sum by (application) (rate(http_server_requests_seconds_sum{}[5m])) / clamp_min(sum by (application) (rate(http_server_requests_seconds_count{}[5m])), 0.001) > 1.5 and sum by (application) (rate(http_server_requests_seconds_count{}[5m])) * 60 >= 10
+        expr: histogram_quantile(0.95, sum by (application, le) (rate(http_server_requests_seconds_bucket{}[5m]))) > 1.5 and sum by (application) (rate(http_server_requests_seconds_count{}[5m])) * 60 >= 10
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: "API 평균 응답 시간이 5분째 1.5초를 넘습니다"
-          description: "전체 요청 평균 지연(분당 10건 이상 구간)입니다. 엔드포인트별 지연·DB 풀 대기·외부 연동 응답 시간을 확인합니다. p95/p99가 필요하면 기관에서 percentiles-histogram을 opt-in 합니다."
+          summary: "API p95 응답 시간이 5분째 1.5초를 넘습니다"
+          description: "전체 요청 p95 지연(분당 10건 이상 구간)입니다. 엔드포인트별 지연·DB 풀 대기·외부 연동 응답 시간을 확인합니다."

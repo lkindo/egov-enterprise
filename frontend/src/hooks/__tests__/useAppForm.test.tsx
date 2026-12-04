@@ -325,4 +325,89 @@ describe('useAppForm validation navigation', () => {
     expect(focused).toBe(true);
     expect(input.focus).toHaveBeenCalledWith({ preventScroll: true });
   });
+
+  it('Zod trim/transform 출력, 중첩 경로, 루트 refine 오류를 React Hook Form 에 정확히 전달한다', async () => {
+    const complexSchema = z.object({
+      title: z.string().trim().min(2, '제목은 2자 이상'),
+      items: z.array(z.object({ label: z.string().min(1, '항목 필수') })),
+      confirm: z.string(),
+    }).refine((val) => val.title === val.confirm, {
+      message: '확인 값이 일치하지 않습니다.',
+    });
+
+    const onValid = vi.fn();
+    const { result } = renderHook(() => {
+      const form = useAppForm(complexSchema, {
+        defaultValues: { title: '  abc  ', items: [{ label: '' }], confirm: 'other' },
+      });
+      void form.formState.errors;
+      return form;
+    });
+
+    await act(async () => {
+      await result.current.handleSubmit(onValid)();
+    });
+
+    expect(onValid).not.toHaveBeenCalled();
+    expect(result.current.formState.errors.items?.[0]?.label?.message).toBe('항목 필수');
+    expect(result.current.formState.errors.root?.message).toBe('확인 값이 일치하지 않습니다.');
+
+    act(() => {
+      result.current.setValue('items.0.label', 'ok');
+      result.current.setValue('confirm', 'abc');
+    });
+
+    await act(async () => {
+      await result.current.handleSubmit(onValid)();
+    });
+
+    expect(onValid).toHaveBeenCalledTimes(1);
+    expect(onValid).toHaveBeenCalledWith(
+      { title: 'abc', items: [{ label: 'ok' }], confirm: 'abc' },
+      undefined,
+    );
+  });
+
+  it('criteriaMode: all 에서 동일 code 다중 오류, 등록 필드 ref, 배열·원소 오류 공존을 보존한다', async () => {
+    const multiSchema = z.object({
+      pw: z
+        .string()
+        .refine((v) => v.length >= 8, { message: '8자 이상' })
+        .refine((v) => /\d/.test(v), { message: '숫자 포함' }),
+      items: z
+        .array(z.object({ label: z.string().min(1, '항목 필수') }))
+        .min(2, '2개 이상'),
+    });
+
+    const input = document.createElement('input');
+    input.name = 'pw';
+    document.body.appendChild(input);
+
+    const { result } = renderHook(() => {
+      const form = useAppForm(multiSchema, {
+        criteriaMode: 'all',
+        defaultValues: { pw: 'a', items: [{ label: '' }] },
+      });
+      void form.formState.errors;
+      return form;
+    });
+
+    act(() => {
+      result.current.register('pw').ref(input);
+    });
+
+    await act(async () => {
+      await result.current.handleSubmit(vi.fn())();
+    });
+
+    const pwError = result.current.formState.errors.pw;
+    expect(pwError?.ref).toBe(input);
+    expect(pwError?.types?.custom).toEqual(['8자 이상', '숫자 포함']);
+    const itemsError = result.current.formState.errors.items as unknown as {
+      message?: string;
+      0?: { label?: { message?: string } };
+    };
+    expect(itemsError?.[0]?.label?.message).toBe('항목 필수');
+    expect(itemsError?.message).toBe('2개 이상');
+  });
 });
