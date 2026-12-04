@@ -39,6 +39,10 @@ function headers(request: NextRequest, authenticated = true) {
   };
 }
 
+// The standalone server builds the request URL from its bind address, not from Host (next resolve-routes).
+// A wildcard bind (the Docker image sets HOSTNAME=0.0.0.0) carries no public host to compare against.
+const WILDCARD_BIND_HOSTNAMES = new Set(['0.0.0.0', '[::]']);
+
 function sameOrigin(request: NextRequest) {
   const origin = request.headers.get('origin');
   if (!origin) return false;
@@ -51,7 +55,11 @@ function sameOrigin(request: NextRequest) {
   try {
     const actual = new URL(`${request.nextUrl.protocol}//${host}`);
     if (actual.protocol !== 'http:' && actual.protocol !== 'https:') return false;
-    if (new NextRequest(actual).nextUrl.origin !== request.nextUrl.origin) return false;
+    // Behind a wildcard bind only the browser-set Host and Origin can agree. proxy.ts already matches the Origin
+    // host and port against Host for every API write; this also requires the scheme Next established, and the
+    // CSRF double-submit check still follows.
+    if (!WILDCARD_BIND_HOSTNAMES.has(request.nextUrl.hostname)
+      && new NextRequest(actual).nextUrl.origin !== request.nextUrl.origin) return false;
     return origin === actual.origin;
   } catch { return false; }
 }
