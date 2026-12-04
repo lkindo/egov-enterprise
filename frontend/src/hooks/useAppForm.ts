@@ -52,24 +52,16 @@ function isHTMLElement(value: unknown): value is HTMLElement {
 }
 
 function isUnavailableTarget(element: HTMLElement): boolean {
-  if (!element.isConnected) return true;
-  if (element instanceof HTMLInputElement && element.type === 'hidden') return true;
-  if ('disabled' in element && (element as HTMLInputElement).disabled) return true;
-  if (element.closest('[hidden], [aria-hidden="true"], [inert]')) return true;
-
-  const style = window.getComputedStyle(element);
-  return style.display === 'none' || style.visibility === 'hidden';
-}
-
-function getNamedTargets(fieldName: string, scope?: HTMLFormElement | null): HTMLElement[] {
-  const root: ParentNode = scope ?? document;
-  const named = Array.from(root.querySelectorAll<HTMLElement>('[name]'))
-    .filter((element) => element.getAttribute('name') === fieldName);
-  const annotated = Array.from(root.querySelectorAll<HTMLElement>('[data-form-field-name]'))
-    .filter((element) => element.dataset.formFieldName === fieldName);
-  const explicit = Array.from(root.querySelectorAll<HTMLElement>('[data-error-focus]'))
-    .filter((element) => element.dataset.errorFocus === fieldName);
-  return [...new Set([...named, ...annotated, ...explicit])];
+  if (
+    !element.isConnected
+    || (element instanceof HTMLInputElement && element.type === 'hidden')
+    || ('disabled' in element && (element as HTMLInputElement).disabled)
+    || element.closest('[hidden],[aria-hidden="true"],[inert]')
+  ) {
+    return true;
+  }
+  const { display, visibility } = window.getComputedStyle(element);
+  return display === 'none' || visibility === 'hidden';
 }
 
 function getErrorTarget(
@@ -78,33 +70,39 @@ function getErrorTarget(
   includeUnavailable = false,
   scope?: HTMLFormElement | null,
 ): HTMLElement | null {
-  const candidates = [ref, ...getNamedTargets(fieldName, scope)]
-    .filter(isHTMLElement)
-    .filter((element) => !scope || scope.contains(element));
+  const all = Array.from(
+    (scope ?? document).querySelectorAll<HTMLElement>('[name],[data-form-field-name],[data-error-focus]'),
+  );
+  const candidates = [
+    ref,
+    ...all.filter((el) => el.getAttribute('name') === fieldName),
+    ...all.filter((el) => el.dataset.formFieldName === fieldName),
+    ...all.filter((el) => el.dataset.errorFocus === fieldName),
+  ];
   return candidates.find(
-    (element) => element.isConnected && (includeUnavailable || !isUnavailableTarget(element)),
+    (el): el is HTMLElement =>
+      isHTMLElement(el)
+      && el.isConnected
+      && (!scope || scope.contains(el))
+      && (includeUnavailable || !isUnavailableTarget(el)),
   ) ?? null;
 }
 
 function sortErrorsByDomOrder(errors: FlatFormError[], scope?: HTMLFormElement | null): FlatFormError[] {
   return [...errors].sort((left, right) => {
-    const leftTarget = getErrorTarget(left.name, left.ref, true, scope);
-    const rightTarget = getErrorTarget(right.name, right.ref, true, scope);
-    if (!leftTarget && !rightTarget) return 0;
-    if (!leftTarget) return 1;
-    if (!rightTarget) return -1;
-    const position = leftTarget.compareDocumentPosition(rightTarget);
-    if (position & Node.DOCUMENT_POSITION_FOLLOWING) return -1;
-    if (position & Node.DOCUMENT_POSITION_PRECEDING) return 1;
-    return 0;
+    const l = getErrorTarget(left.name, left.ref, true, scope);
+    const r = getErrorTarget(right.name, right.ref, true, scope);
+    if (!l || !r) return l === r ? 0 : l ? -1 : 1;
+    const pos = l.compareDocumentPosition(r);
+    return pos & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : pos & Node.DOCUMENT_POSITION_PRECEDING ? 1 : 0;
   });
 }
 
 function ownerFormFromEvent(event?: BaseSyntheticEvent): HTMLFormElement | null {
   const target = event?.currentTarget;
-  if (!isHTMLElement(target)) return null;
-  if (target instanceof HTMLFormElement) return target;
-  return target.closest('form');
+  return isHTMLElement(target)
+    ? (target instanceof HTMLFormElement ? target : target.closest('form'))
+    : null;
 }
 
 function scopedErrorSummary(scope?: HTMLFormElement | null): HTMLElement | null {
@@ -113,83 +111,38 @@ function scopedErrorSummary(scope?: HTMLFormElement | null): HTMLElement | null 
   return summaries.length === 1 ? summaries[0] ?? null : null;
 }
 
-function waitForNextPaint(): Promise<void> {
-  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
-    return Promise.resolve();
-  }
-  return new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 function getDirectFieldErrors(error: unknown): Record<string, string> | undefined {
   if (!error || typeof error !== 'object') return undefined;
-  const candidate = error as {
+  const { field, fieldErrors, message } = error as {
     field?: unknown;
     fieldErrors?: unknown;
     message?: unknown;
   };
-  if (candidate.fieldErrors && typeof candidate.fieldErrors === 'object' && !Array.isArray(candidate.fieldErrors)) {
-    const entries = Object.entries(candidate.fieldErrors)
+  if (fieldErrors && typeof fieldErrors === 'object' && !Array.isArray(fieldErrors)) {
+    const entries = Object.entries(fieldErrors)
       .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0);
     if (entries.length > 0) return Object.fromEntries(entries);
   }
-  return typeof candidate.field === 'string' && typeof candidate.message === 'string'
-    ? { [candidate.field]: candidate.message }
-    : undefined;
-}
-
-function getErrorAnnouncement(entries: FlatFormError[]): string {
-  const details = entries
-    .map((entry, index) => `${index + 1}. ${entry.name}: ${entry.message ?? '입력값을 확인해 주세요.'}`)
-    .join(' ');
-  return `입력 오류 ${entries.length}개. ${details}`;
+  return typeof field === 'string' && typeof message === 'string' ? { [field]: message } : undefined;
 }
 
 function resolveFieldRef<TFieldValues extends FieldValues>(
   fields: ResolverOptions<TFieldValues>['fields'],
   segments: string[],
 ): FieldError['ref'] {
-  const flatKey = segments.join('.');
-  let current: unknown = fields;
+  let cur: unknown = fields;
   for (const seg of segments) {
-    if (!current || typeof current !== 'object') {
-      current = undefined;
-      break;
-    }
-    current = Object.prototype.hasOwnProperty.call(current, seg)
-      ? (current as Record<string, unknown>)[seg]
+    cur = cur && typeof cur === 'object' && Object.hasOwn(cur, seg)
+      ? (cur as Record<string, unknown>)[seg]
       : undefined;
   }
-  const direct = current && typeof current === 'object' ? current : (fields as Record<string, unknown>)[flatKey];
-  if (direct && typeof direct === 'object') {
-    if ('ref' in direct) {
-      return (direct as { ref?: FieldError['ref'] }).ref;
-    }
-    if ('_f' in direct) {
-      const fieldMeta = (direct as { _f?: { ref?: FieldError['ref'] } })._f;
-      return fieldMeta?.ref;
-    }
-  }
-  return undefined;
+  const target = (cur && typeof cur === 'object' ? cur : (fields as Record<string, unknown>)[segments.join('.')]) as
+    | { ref?: FieldError['ref']; _f?: { ref?: FieldError['ref'] } }
+    | undefined;
+  return target && typeof target === 'object' ? (target.ref ?? target._f?.ref) : undefined;
 }
 
-function appendMultipleError(
-  types: FieldError['types'],
-  code: string,
-  message: string,
-): NonNullable<FieldError['types']> {
-  const prev = types?.[code];
-  const next: string | string[] = prev === undefined
-    ? message
-    : Array.isArray(prev)
-      ? [...prev.map(String), message]
-      : [String(prev), message];
-  return { ...(types ?? {}), [code]: next };
-}
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function setNestedFieldError(
   errors: Record<string, unknown>,
@@ -200,24 +153,22 @@ function setNestedFieldError(
   validateAll: boolean,
 ) {
   const path = segments.length > 0 ? segments : ['root'];
-  let cursor: Record<string, unknown> = errors;
+  let cursor = errors;
   for (let i = 0; i < path.length - 1; i += 1) {
     const seg = path[i];
-    if (seg === undefined || seg === '__proto__' || seg === 'constructor' || seg === 'prototype') return;
-    const nextSeg = path[i + 1] ?? '';
-    const existing = Object.prototype.hasOwnProperty.call(cursor, seg) ? cursor[seg] : undefined;
+    if (seg === undefined || UNSAFE_KEYS.has(seg)) return;
+    const isIndex = /^\d+$/.test(path[i + 1] ?? '');
+    const existing = Object.hasOwn(cursor, seg) ? cursor[seg] : undefined;
     if (!existing || typeof existing !== 'object') {
-      cursor[seg] = /^\d+$/.test(nextSeg) ? [] : {};
-    } else if (/^\d+$/.test(nextSeg) && !Array.isArray(existing)) {
+      cursor[seg] = isIndex ? [] : {};
+    } else if (isIndex && !Array.isArray(existing)) {
       cursor[seg] = Object.assign([], existing);
     }
     cursor = cursor[seg] as Record<string, unknown>;
   }
   const leaf = path[path.length - 1];
-  if (leaf === undefined || leaf === '__proto__' || leaf === 'constructor' || leaf === 'prototype') return;
-  const current = Object.prototype.hasOwnProperty.call(cursor, leaf)
-    ? (cursor[leaf] as FieldError | undefined)
-    : undefined;
+  if (leaf === undefined || UNSAFE_KEYS.has(leaf)) return;
+  const current = Object.hasOwn(cursor, leaf) ? (cursor[leaf] as FieldError | undefined) : undefined;
   if (!current || !('type' in current)) {
     const entry: FieldError = {
       type: code,
@@ -227,8 +178,21 @@ function setNestedFieldError(
     };
     cursor[leaf] = current ? Object.assign(current, entry) : entry;
   } else if (validateAll) {
-    current.types = appendMultipleError(current.types, code, message);
+    const prev = current.types?.[code];
+    current.types = {
+      ...current.types,
+      [code]: prev === undefined
+        ? message
+        : [...(Array.isArray(prev) ? prev.map(String) : [String(prev)]), message],
+    };
   }
+}
+
+interface ZodIssueLike {
+  code: string;
+  path: readonly PropertyKey[];
+  message: string;
+  errors?: readonly (readonly ZodIssueLike[])[];
 }
 
 function createZodResolver<
@@ -237,16 +201,27 @@ function createZodResolver<
 >(schema: TSchema): Resolver<TFieldValues, unknown> {
   return async (values, _context, options) => {
     const parsed = await schema.safeParseAsync(values);
-    if (parsed.success) {
-      return { values: parsed.data as TFieldValues, errors: {} };
-    }
+    if (parsed.success) return { values: parsed.data as TFieldValues, errors: {} };
     const errors: Record<string, unknown> = {};
     const validateAll = options.criteriaMode === 'all';
-    for (const issue of parsed.error.issues) {
-      const segments = issue.path.map((part) => String(part));
-      const ref = segments.length > 0 ? resolveFieldRef(options.fields, segments) : undefined;
-      setNestedFieldError(errors, segments, issue.code, issue.message, ref, validateAll);
-    }
+    const visit = (issues: readonly ZodIssueLike[], prefix: string[]) => {
+      for (const issue of issues) {
+        const path = [...prefix, ...issue.path.map(String)];
+        if (issue.code === 'invalid_union' && Array.isArray(issue.errors) && issue.errors.some((b) => b.length > 0)) {
+          for (const branch of issue.errors) visit(branch, path);
+          continue;
+        }
+        setNestedFieldError(
+          errors,
+          path,
+          issue.code,
+          issue.message,
+          path.length > 0 ? resolveFieldRef(options.fields, path) : undefined,
+          validateAll,
+        );
+      }
+    };
+    visit(parsed.error.issues as readonly ZodIssueLike[], []);
     return { values: {}, errors: errors as FieldErrors<TFieldValues> };
   };
 }
@@ -325,7 +300,12 @@ export function useAppForm<
       const ownerForm = ownerFormRef.current ?? firstTarget?.closest('form');
       if (ownerForm) ownerFormRef.current = ownerForm;
       const visualSummary = scopedErrorSummary(ownerForm);
-      if (!visualSummary) announcerRef.current.textContent = getErrorAnnouncement(entries);
+      if (!visualSummary) {
+        const details = entries
+          .map((e, i) => `${i + 1}. ${e.name}: ${e.message ?? '입력값을 확인해 주세요.'}`)
+          .join(' ');
+        announcerRef.current.textContent = `입력 오류 ${entries.length}개. ${details}`;
+      }
     };
 
     if (typeof window.requestAnimationFrame === 'function') {
@@ -342,15 +322,16 @@ export function useAppForm<
     const navigationId = ++navigationIdRef.current;
     try {
       await behavior?.revealField?.(entry.name, source);
-      await waitForNextPaint();
+      if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+        await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+      }
       if (!mountedRef.current || navigationId !== navigationIdRef.current) return false;
 
       const element = getErrorTarget(entry.name, entry.ref, false, ownerFormRef.current);
       if (element) {
-        element.scrollIntoView?.({
-          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-          block: 'center',
-        });
+        const reduced = typeof window.matchMedia === 'function'
+          && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        element.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
         element.focus({ preventScroll: true });
         return true;
       }

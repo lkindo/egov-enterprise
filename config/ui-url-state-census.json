@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "05c7175f7401326ee9a6c27e7eb12cdb1c8fb8ed158a2a5339510857abb89103"
+    "inventoryHash": "b9b136855b92e40b37a2b64b810b86920cc7644527a9d7edf213cbce21a93dc3"
   },
   "summary": {
-    "records": 490,
-    "syntaxOccurrences": 592,
-    "ambiguousRecords": 441,
-    "unverifiedRecords": 490,
+    "records": 489,
+    "syntaxOccurrences": 591,
+    "ambiguousRecords": 440,
+    "unverifiedRecords": 489,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -44,7 +44,7 @@
       "config-redirect": 12,
       "dynamic-segment": 13,
       "form-producer": 68,
-      "navigation-producer": 240,
+      "navigation-producer": 239,
       "page-redirect": 18,
       "query-builder": 25,
       "query-consumer": 58,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 483,
+      "navigation": 482,
       "request-telemetry": 7
     }
   },
@@ -13186,44 +13186,6 @@
       "evidence": {
         "source": "frontend/src/app/admin/user/AbsenceDelegationDialog.tsx",
         "detector": "jsx-form",
-        "occurrenceCount": 1
-      }
-    },
-    {
-      "id": "URL-D8D427D2EE7BF5",
-      "surface": "navigation",
-      "kind": "navigation-producer",
-      "operation": "redirect",
-      "source": "frontend/src/app/admin/user/login-policy/page.tsx",
-      "producerFile": "frontend/src/app/admin/user/login-policy/page.tsx",
-      "consumerFile": null,
-      "routePattern": "/admin/user/login-policy",
-      "targetCandidate": "/admin/user/indvdl-info-policy",
-      "stateItems": [],
-      "currentBehavior": "Navigation emits the observed literal or template target.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "producer-consumer-join-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": "/admin/user/indvdl-info-policy",
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "admin-system",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/app/admin/user/login-policy/page.tsx",
-        "detector": "server-redirect-call",
         "occurrenceCount": 1
       }
     },

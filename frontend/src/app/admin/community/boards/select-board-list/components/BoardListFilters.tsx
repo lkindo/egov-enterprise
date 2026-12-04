@@ -1,14 +1,16 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar } from "@/components/ui/calendar";
 import { Calendar as CalendarIcon, Search, ArrowUpDown, X } from "lucide-react";
 import { formatYmdDash } from "@/lib/date-format";
 import { cn } from "@/lib/utils";
+
+const Calendar = dynamic(() => import("@/components/ui/calendar").then((m) => m.Calendar), { ssr: false });
 
 interface BoardListFiltersProps {
   searchWrd: string;

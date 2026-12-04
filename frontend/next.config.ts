@@ -27,7 +27,7 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: '52mb',
     },
-    optimizePackageImports: ['radix-ui', 'lucide-react', '@tanstack/react-query', '@dnd-kit/core', '@dnd-kit/sortable'],
+    optimizePackageImports: ['radix-ui', 'lucide-react', '@tanstack/react-query', '@dnd-kit/core', '@dnd-kit/sortable', '@tiptap/react', '@tiptap/core', '@tiptap/extensions', '@tiptap/extension-list', 'zod'],
   },
   // Instrument transformed JavaScript after SWC, keeping next/font and RSC transforms intact.
   ...(process.env.NEXT_PUBLIC_COVERAGE === 'true' ? {

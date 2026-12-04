@@ -9951,9 +9951,7 @@
         "target": "/admin/user/indvdl-info-policy",
         "permanent": false
       },
-      "observedPageRedirectCalls": [
-        "/admin/user/indvdl-info-policy"
-      ],
+      "observedPageRedirectCalls": [],
       "owner": "product/UX + domain owner",
       "capabilities": [
         {

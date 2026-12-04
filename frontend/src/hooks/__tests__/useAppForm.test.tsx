@@ -410,4 +410,27 @@ describe('useAppForm validation navigation', () => {
     expect(itemsError?.[0]?.label?.message).toBe('항목 필수');
     expect(itemsError?.message).toBe('2개 이상');
   });
+
+  it('Zod union/pipe 내부 분기의 구체적 오류 메시지를 외부 invalid_union 대신 노출한다', async () => {
+    const unionSchema = z.object({
+      rcptnTelno: z
+        .string()
+        .trim()
+        .pipe(z.string().regex(/^[0-9-]+$/, '수신 번호는 숫자와 하이픈만 입력해 주세요.').or(z.literal(''))),
+    });
+
+    const { result } = renderHook(() => {
+      const form = useAppForm(unionSchema, {
+        defaultValues: { rcptnTelno: '010-ABCD-1234' },
+      });
+      void form.formState.errors;
+      return form;
+    });
+
+    await act(async () => {
+      await result.current.handleSubmit(vi.fn())();
+    });
+
+    expect(result.current.formState.errors.rcptnTelno?.message).toBe('수신 번호는 숫자와 하이픈만 입력해 주세요.');
+  });
 });
