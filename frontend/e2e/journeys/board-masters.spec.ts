@@ -29,6 +29,8 @@ test.describe('Board Master Management (Admin Flow)', () => {
         const updatedDesc = `Updated description via E2E test`;
         console.log('>>> [PRE-REQ] Creating a temporary board via Wizard');
         await boardMasterPage.gotoMaster();
+        // 화면의 파일당 상한은 서버가 문서에 실어 준 값이다 — 이 스택은 배포 설정을 주지 않아 서버 기본값(10MB)이다.
+        await expect(page.locator('html')).toHaveAttribute('data-upload-max-file-bytes', String(10 * 1024 * 1024));
         await boardMasterPage.startWizard();
         await boardMasterPage.fillStep1(boardName, boardDesc);
         await boardMasterPage.fillStep2('지식 허브');

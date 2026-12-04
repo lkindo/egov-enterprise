@@ -490,6 +490,34 @@ describe('BoardSettingsTab', () => {
     expect(mocks.updateBoardMaster).not.toHaveBeenCalled();
   });
 
+  it('전역 상한보다 큰 저장값은 건드리지 않으면 그대로 싣고 저장한다 — 전역 상한을 내린 배포에서 다른 항목만 고칠 수 있다', async () => {
+    // 시험의 전역 상한은 기본 10MB 다.
+    renderTab({ atchPsbltyFileSz: 12_582_912 });
+    fireEvent.change(screen.getByRole('textbox', { name: '게시판 명칭' }), { target: { value: '전사 공지사항' } });
+    const review = await openReview();
+    fireEvent.click(within(review).getByRole('button', { name: '설정 저장' }));
+    await waitFor(() => expect(mocks.updateBoardMaster).toHaveBeenCalledOnce());
+    expect(mocks.updateBoardMaster.mock.calls[0]![1]).toMatchObject({ bbsTtl: '전사 공지사항', atchPsbltyFileSz: 12_582_912 });
+  });
+
+  it('건드리지 않은 옛 음수 저장값은 뜻이 같은 0 으로 싣는다 — 요청 형식은 0 이상만 받는다', async () => {
+    renderTab({ atchPsbltyFileSz: -1 });
+    fireEvent.change(screen.getByRole('textbox', { name: '게시판 명칭' }), { target: { value: '전사 공지사항' } });
+    const review = await openReview();
+    fireEvent.click(within(review).getByRole('button', { name: '설정 저장' }));
+    await waitFor(() => expect(mocks.updateBoardMaster).toHaveBeenCalledOnce());
+    expect(mocks.updateBoardMaster.mock.calls[0]![1]).toMatchObject({ bbsTtl: '전사 공지사항', atchPsbltyFileSz: 0 });
+  });
+
+  it('전역 상한보다 큰 저장값을 고치면 새 값은 전역 상한으로 막는다', async () => {
+    renderTab({ atchPsbltyFileSz: 12_582_912 });
+    fireEvent.change(screen.getByRole('spinbutton', { name: /파일당 크기/ }), { target: { value: '11' } });
+    fireEvent.click(screen.getByRole('button', { name: '변경 내용 확인' }));
+    expect(await screen.findByText('서버는 파일 하나당 10MB 까지 받습니다.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '변경 내용 확인' })).toBeNull();
+    expect(mocks.updateBoardMaster).not.toHaveBeenCalled();
+  });
+
   it('지정 게시판을 사용 안 함으로 바꾸면 사용처를 확인 표 아래에 나열한다', async () => {
     renderTab({ designations: ['NOTICE'] });
     expect(screen.getByRole('heading', { name: '이 게시판의 고정 제약' })).toBeInTheDocument();

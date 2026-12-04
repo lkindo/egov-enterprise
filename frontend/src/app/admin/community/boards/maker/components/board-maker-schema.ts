@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { Layout, Rocket, Settings2 } from 'lucide-react';
 import { BoardMasterDtoSchema } from '@/types/generated-zod';
-import { SERVER_MAX_FILES_PER_REQUEST, SERVER_MAX_FILE_SIZE_MB } from '@/lib/attachments/server-upload-limits';
+import { SERVER_MAX_FILES_PER_REQUEST, SERVER_MAX_FILE_SIZE_MB, formatMegabytes } from '@/lib/attachments/server-upload-limits';
 import { generatedRange, pinCountSchema } from '../../master/board-pin-count';
 import { BYTES_PER_MB } from './board-maker-model';
 
@@ -34,7 +34,7 @@ export const boardMakerFormSchema = BoardMasterDtoSchema.extend({
   atchPsbltyFileSz: z.number({ message: '파일당 크기를 숫자로 입력해 주세요.' })
     .int('첨부 가능 파일 크기는 정수여야 합니다.')
     .min(0, '파일당 크기는 0 이상이어야 합니다.')
-    .max(SERVER_MAX_FILE_SIZE_MB * BYTES_PER_MB, `서버는 파일 하나당 ${SERVER_MAX_FILE_SIZE_MB}MB 까지 받습니다.`),
+    .max(SERVER_MAX_FILE_SIZE_MB * BYTES_PER_MB, `서버는 파일 하나당 ${formatMegabytes(SERVER_MAX_FILE_SIZE_MB)} 까지 받습니다.`),
   tmpltId: BoardMasterDtoSchema.shape.tmpltId,
   upendFixUplmtNocs: pinCountSchema({ subject: '상단 고정 상한은', object: '상단 고정 상한을' }, '건', PIN_LIMIT_GENERATED).optional(),
   upendFixBscDayCnt: pinCountSchema({ subject: '상단 고정 기본 일수는', object: '상단 고정 기본 일수를' }, '일', PIN_DAYS_GENERATED).optional(),

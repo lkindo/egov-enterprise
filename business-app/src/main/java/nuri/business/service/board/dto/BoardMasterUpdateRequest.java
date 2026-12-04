@@ -51,10 +51,9 @@ public class BoardMasterUpdateRequest {
     @Max(BoardMasterDto.MAX_ATTACHMENT_FILE_COUNT)
     private Integer atchPsbltyFileQty;
 
-    @Schema(description = "파일당 크기(바이트, 0~10485760, 0 은 서버 전역 상한)", minimum = "0", maximum = "10485760")
+    @Schema(description = "파일당 크기(바이트, 0 이상·서버 전역 상한 이하 — 전역 상한은 배포 설정이고 기본 10485760, 0 은 서버 전역 상한)", minimum = "0")
     @NotNull
     @Min(0)
-    @Max(BoardMasterDto.MAX_ATTACHMENT_FILE_BYTES)
     private Long atchPsbltyFileSz;
 
     @Schema(description = "게시판 사용", allowableValues = { "Y", "N" })

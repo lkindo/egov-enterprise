@@ -87,7 +87,8 @@ public class BoardMasterApiController {
     @Operation(summary = "게시판 마스터 등록",
             description = "tmpltId 는 내장 레이아웃 일곱 개(TMPLT_HUB·TMPLT_LIST·TMPLT_GALLERY·TMPLT_QNA·TMPLT_CALENDAR·TMPLT_FAQ·"
                     + "TMPLT_WIKI)만 받습니다. bbsId 는 비우면 서버가 채번하고, 보낼 때는 BBSMSTR_ 뒤에 영문 대문자·숫자 12자입니다. "
-                    + "첨부 파일 수는 0~20, 파일당 크기는 0~10485760 바이트입니다(0 은 게시판 상한 없음·서버 전역 상한). 어긋나면 400 입니다.")
+                    + "첨부 파일 수는 0~20, 파일당 크기는 0 이상·서버 전역 상한(배포 설정, 기본 10485760 바이트) 이하입니다"
+                    + "(0 은 게시판 상한 없음·서버 전역 상한). 어긋나면 400 입니다.")
     @PostMapping
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.admin.content.board.BoardMasterApiController#createBoardMaster')")

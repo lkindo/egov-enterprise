@@ -16,7 +16,7 @@ import {
   usePublishedPageLookup,
   type InternalPathChoice,
 } from '@/components/cms/InternalPathPicker';
-import { SERVER_MAX_FILE_SIZE_MB } from '@/lib/attachments/server-upload-limits';
+import { SERVER_MAX_FILE_SIZE_MB, formatMegabytes } from '@/lib/attachments/server-upload-limits';
 import { cn } from '@/lib/utils';
 import { fileService } from '@/services/foundation/file/FileService';
 import {
@@ -103,7 +103,7 @@ function uploadRejection(file: File, extensions: readonly string[]): string | nu
   const dot = file.name.lastIndexOf('.');
   const extension = dot > 0 ? file.name.slice(dot + 1).toLowerCase() : '';
   if (!extensions.includes(extension)) return `${extensions.join('·')} 파일만 올릴 수 있습니다.`;
-  if (file.size > SERVER_MAX_FILE_SIZE_MB * 1024 * 1024) return `파일 하나는 ${SERVER_MAX_FILE_SIZE_MB}MB 까지 올릴 수 있습니다.`;
+  if (file.size > SERVER_MAX_FILE_SIZE_MB * 1024 * 1024) return `파일 하나는 ${formatMegabytes(SERVER_MAX_FILE_SIZE_MB)} 까지 올릴 수 있습니다.`;
   return null;
 }
 
@@ -450,7 +450,7 @@ function ImageCellEditor({ cell, label, idPrefix, readOnly, canUpload, issueId, 
           </Button>
           {uploadError && <p id={errorId} role="alert" className="text-sm text-destructive-emphasis">{uploadError}</p>}
           <p className="text-sm text-muted-foreground">
-            {CMS_IMAGE_EXTENSIONS.join('·')} 이미지를 한 장씩 올립니다(파일 하나에 {SERVER_MAX_FILE_SIZE_MB}MB 까지). 다른 페이지에 쓴 이미지는 다시 올려 주세요.
+            {CMS_IMAGE_EXTENSIONS.join('·')} 이미지를 한 장씩 올립니다(파일 하나에 {formatMegabytes(SERVER_MAX_FILE_SIZE_MB)} 까지). 다른 페이지에 쓴 이미지는 다시 올려 주세요.
           </p>
         </>
       ) : (
@@ -651,7 +651,7 @@ function FilesCellEditor({ cell, label, idPrefix, readOnly, canUpload, issueId, 
           </Button>
           {uploadError && <p id={errorId} role="alert" className="text-sm text-destructive-emphasis">{uploadError}</p>}
           <p className="text-sm text-muted-foreground">
-            {CMS_FILE_EXTENSIONS.join('·')} 파일을 하나씩 올립니다(파일 하나에 {SERVER_MAX_FILE_SIZE_MB}MB 까지, 한 칸에 {MAX_FILES}개까지).
+            {CMS_FILE_EXTENSIONS.join('·')} 파일을 하나씩 올립니다(파일 하나에 {formatMegabytes(SERVER_MAX_FILE_SIZE_MB)} 까지, 한 칸에 {MAX_FILES}개까지).
             {full ? ` ${MAX_FILES}개를 모두 채웠습니다. 더 올리려면 하나를 지우세요.` : ''} 다른 페이지에 쓴 파일은 다시 올려 주세요.
             {' '}목록에는 적은 이름이 보이고, 내려받는 파일은 올린 파일의 원래 이름을 씁니다.
           </p>

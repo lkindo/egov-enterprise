@@ -21,7 +21,10 @@ public class BoardMasterDto {
      */
     public static final int MAX_ATTACHMENT_FILE_COUNT = 20;
 
-    /** 게시판 파일당 크기 상한의 최댓값(바이트) — 서버 전역 상한(10MB, {@code FileService.MAX_FILE_SIZE_BYTES})과 같다. 0 은 전역 상한이다. */
+    /**
+     * 게시판 파일당 크기 상한의 기본 최댓값(바이트) — 서버 전역 상한의 기본값(10MB, {@code FileService.MAX_FILE_SIZE_BYTES})과 같다.
+     * 배포가 전역 상한을 바꾸면 그 값이 최댓값이라 요청 형식 검사에 두지 않고 {@code BoardMasterService} 가 본다. 0 은 전역 상한이다.
+     */
     public static final long MAX_ATTACHMENT_FILE_BYTES = 10L * 1024 * 1024;
 
     /** 게시판 ID 형식(운영 화면 경로와 같다). */
@@ -60,10 +63,9 @@ public class BoardMasterDto {
     @Min(0)
     @Max(MAX_ATTACHMENT_FILE_COUNT)
     private Integer atchPsbltyFileQty;
-    @Schema(description = "파일당 크기(바이트, 0~10485760, 0 은 서버 전역 상한)", minimum = "0", maximum = "10485760")
+    @Schema(description = "파일당 크기(바이트, 0 이상·서버 전역 상한 이하 — 전역 상한은 배포 설정이고 기본 10485760, 0 은 서버 전역 상한)", minimum = "0")
     @NotNull
     @Min(0)
-    @Max(MAX_ATTACHMENT_FILE_BYTES)
     private Long atchPsbltyFileSz;
     /**
      * 화면 유형 템플릿 — 실제 화면을 정하는 값이다. [2026-10-26 ADR-0043 결정 5] 생성 요청은 내장 레이아웃 일곱 개만 받는다

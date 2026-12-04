@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   BOARD_UPLOAD_EXTENSIONS,
-  SERVER_MAX_FILE_SIZE_MB,
+  DEFAULT_SERVER_MAX_FILE_SIZE_MB,
   SERVER_MAX_FILES_PER_REQUEST,
   SERVER_UPLOAD_EXTENSIONS,
 } from '@/lib/attachments/server-upload-limits';
@@ -32,12 +32,12 @@ describe('server upload limits contract', () => {
     expect([...SERVER_UPLOAD_EXTENSIONS].sort()).toEqual([...serverExtensions].sort());
   });
 
-  it('파일당 크기·요청당 파일 수 상한이 서버 상수와 같다', () => {
+  it('파일당 크기 기본값·요청당 파일 수 상한이 서버 상수와 같다', () => {
     const size = source.match(/MAX_FILE_SIZE_BYTES\s*=\s*(\d+)L\s*\*\s*1024\s*\*\s*1024;/);
     const count = source.match(/MAX_FILES_PER_REQUEST\s*=\s*(\d+);/);
     expect(size, 'FileService.MAX_FILE_SIZE_BYTES 형식이 바뀌었다').not.toBeNull();
     expect(count, 'FileService.MAX_FILES_PER_REQUEST 형식이 바뀌었다').not.toBeNull();
-    expect(SERVER_MAX_FILE_SIZE_MB).toBe(Number(size![1]));
+    expect(DEFAULT_SERVER_MAX_FILE_SIZE_MB).toBe(Number(size![1]));
     expect(SERVER_MAX_FILES_PER_REQUEST).toBe(Number(count![1]));
   });
 
@@ -51,7 +51,7 @@ describe('server upload limits contract', () => {
       .toEqual([...SERVER_UPLOAD_EXTENSIONS, ...serverMediaExtensions].sort());
   });
 
-  it('서버 액션은 서버 요청 50MiB와 multipart 여유 2MiB까지만 받는다', () => {
+  it('서버 액션과 프록시는 서버 요청 50MiB와 multipart 여유 2MiB까지 받는다', () => {
     const requestSize = source.match(/MAX_REQUEST_SIZE_BYTES\s*=\s*(\d+)L\s*\*\s*1024\s*\*\s*1024;/);
     expect(requestSize, 'FileService.MAX_REQUEST_SIZE_BYTES를 찾지 못했다').not.toBeNull();
     const backendRequestMiB = Number(requestSize![1]);
@@ -64,8 +64,8 @@ describe('server upload limits contract', () => {
 
     const nextConfig = readFileSync(join(REPO_DIR, 'frontend/next.config.ts'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-    const actionLimit = nextConfig.match(/experimental\s*:\s*\{\s*serverActions\s*:\s*\{\s*bodySizeLimit\s*:\s*['"](\d+)mb['"]/i);
-    expect(actionLimit, 'experimental.serverActions.bodySizeLimit를 명시해야 한다').not.toBeNull();
-    expect(Number(actionLimit![1])).toBe(backendRequestMiB + 2);
+    const limit = (key: string) => Number(nextConfig.match(new RegExp(`\\b${key}\\s*:\\s*['"](\\d+)mb['"]`, 'i'))?.[1]);
+    expect({ serverActions: limit('bodySizeLimit'), proxy: limit('proxyClientMaxBodySize') }, '서버 액션과 프록시(기본 10MB)의 본문 상한을 모두 명시해야 한다')
+      .toEqual({ serverActions: backendRequestMiB + 2, proxy: backendRequestMiB + 2 });
   });
 });

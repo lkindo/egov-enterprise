@@ -17,6 +17,7 @@ import { Inter, Outfit } from 'next/font/google';
 import { PageTransition } from './components/layout/page-transition';
 import { resolveBrandTheme } from '@/lib/theme/brand-theme';
 import { resolveDensity } from '@/lib/theme/density';
+import { serverUploadLimitAttributes } from '@/lib/attachments/server-upload-limits';
 import { GlobalUIComponents } from './components/layout/GlobalUIComponents';
 import { cookies, headers } from 'next/headers';
 import { getInitialMenus } from '@/lib/api/menu-loader';
@@ -122,6 +123,9 @@ export default async function RootLayout({
   // 밀도 축은 브랜드와 직교하는 배포 단위 서버 설정이다(D1) — 같은 규칙으로
   // allowlist 검증 뒤 <html> 한 곳에만 배선한다(미설정 시 comfortable = 렌더링 무변경).
   const density = resolveDensity(process.env.UI_DENSITY);
+  // 파일당 업로드 상한도 배포 단위 서버 설정이다 — API 가 읽는 것과 같은 변수를 읽어 <html> 에 싣고, 브라우저의 업로더·게시판
+  // 설정 화면이 그 값을 상한으로 쓴다(server-upload-limits.ts). 미설정이면 서버 기본값이다.
+  const uploadLimitAttributes = serverUploadLimitAttributes(process.env.FILE_UPLOAD_MAX_SIZE);
   // [2026-11-26 ADR-0063] 화면 로케일은 쿠키로 고르고 <html lang> 과 카탈로그가 같은 값을 쓴다. 미번역 화면 영역은 ApplicationFrame 이 ko 로 다시 감싼다.
   // [2026-11-26 ADR-0063] 고른 로케일(쿠키)과 이 화면에서 실제로 그리는 로케일 — 번역을 마치지 않은 화면은 한국어다. 문서 언어는
   //   실제 로케일이고, 화면을 옮기면 로케일 경계가 맞춘다.
@@ -137,6 +141,7 @@ export default async function RootLayout({
       className={`${inter.variable} ${outfit.variable} scroll-pt-16`}
       data-brand-theme={brandTheme}
       data-density={density}
+      {...uploadLimitAttributes}
       suppressHydrationWarning
     >
       <body className="antialiased font-sans">

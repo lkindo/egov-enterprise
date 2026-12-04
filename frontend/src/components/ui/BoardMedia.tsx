@@ -81,7 +81,8 @@ function BoardMediaView({ reference, atchFileSn, attachments, pendingFiles }: Bo
           blob = await fileService.fetchBlob(atchFileSn, fileSn, config);
         }
         if (!active) return;
-        if (blob.size === 0 || blob.size > SERVER_MAX_FILE_SIZE_MB * 1024 * 1024) throw new Error('Invalid media size');
+        // 새로 고른 파일만 업로드 상한으로 거른다 — 저장된 파일은 올릴 때의 상한을 통과했고, 배포가 상한을 내린 뒤에도 보여야 한다.
+        if (blob.size === 0 || (pending && blob.size > SERVER_MAX_FILE_SIZE_MB * 1024 * 1024)) throw new Error('Invalid media size');
         const extension = name.slice(name.lastIndexOf('.') + 1);
         // Existing download responses use octet-stream; the validated file extension supplies the media type.
         objectUrl = URL.createObjectURL(new Blob([blob], { type: MIME_TYPES[extension] }));

@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
 import { DEFAULT_BOARD_TYPE, type BoardTemplateId } from '@/lib/board/board-types';
-import { SERVER_MAX_FILES_PER_REQUEST, SERVER_MAX_FILE_SIZE_MB } from '@/lib/attachments/server-upload-limits';
+import { SERVER_MAX_FILES_PER_REQUEST, SERVER_MAX_FILE_SIZE_MB, formatMegabytes } from '@/lib/attachments/server-upload-limits';
 import { BoardPreview, type BoardPreviewFeatures } from './BoardPreview';
 import type { BoardMakerFormValues } from './BoardMakerWizard';
 import {
@@ -177,7 +177,7 @@ export function BoardMakerStep2Fields({
             </div>
             <div className="space-y-1">
               <Label htmlFor="atchPsbltyFileSz" className="text-xs font-medium text-foreground">
-                파일당 크기(MB, 비우면 전역 상한 {SERVER_MAX_FILE_SIZE_MB}MB)
+                파일당 크기(MB, 비우면 전역 상한 {formatMegabytes(SERVER_MAX_FILE_SIZE_MB)})
               </Label>
               <Input
                 id="atchPsbltyFileSz"
