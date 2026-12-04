@@ -49,7 +49,7 @@ const SystemLogsSystemClient = () => {
     const { toast } = useToast();
 
     const { data, isLoading, error, refetch } = useQuery<PageResponse<SysLog>>({
-        queryKey: ['admin-logs-system', page, pageSize, searchKeyword, periodToParams(period), sort],
+        queryKey: ['admin-logs-system', page, pageSize, searchKeyword, sort, periodToParams(period)],
         queryFn: () => systemLogAdminService.getSystemLogs({
             page,
             size: pageSize,

@@ -34,7 +34,7 @@ const SystemLogsWebClient = () => {
     const { toast } = useToast();
 
     const { data, isLoading, error, refetch } = useQuery<PageResponse<WebLog>>({
-        queryKey: ['admin-logs-web', page, pageSize, searchKeyword, periodToParams(period), sort],
+        queryKey: ['admin-logs-web', page, pageSize, searchKeyword, sort, periodToParams(period)],
         // 화면 번호(1부터)를 그대로 보낸다(ADR-0036). 종전의 옛 이름 전달은 무시돼 항상 1페이지가 조회됐다.
         queryFn: () => systemLogAdminService.getWebLogs({
             page,
