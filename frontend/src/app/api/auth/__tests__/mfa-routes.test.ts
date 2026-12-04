@@ -225,6 +225,38 @@ describe('MFA BFF restricted session boundary', () => {
     expect(response.headers.getSetCookie().find(value => value.startsWith('mfa_challenge='))).toContain('Secure');
   });
 
+  // The standalone server (Docker HOSTNAME=0.0.0.0) gives route handlers its bind address as the request URL;
+  // with x-forwarded-proto https from the TLS proxy it becomes https://0.0.0.0:3000.
+  const wildcardRequest = (url: string, headers: Record<string, string>) => new NextRequest(`${url}/api/auth/mfa/enrollment/prepare`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: '{}',
+  });
+
+  it.each(['https://0.0.0.0:3000', 'https://[::]:3000'])('accepts the browser origin behind a TLS proxy when the server binds the wildcard %s', async url => {
+    vi.mocked(axios.post).mockResolvedValue({ data: envelope({
+      secret: 'LOCALKEY', otpauthUri: 'otpauth://totp/fixture', challengeToken: replacement, expiresAt: expiry(),
+    }), headers: {} });
+    const response = await POST(wildcardRequest(url, {
+      Origin: 'https://www.example.test', Host: 'www.example.test', 'x-forwarded-proto': 'https',
+      'X-XSRF-TOKEN': csrfToken, cookie: `mfa_challenge=${challenge}; ${csrfCookie}`,
+    }), ctx('enrollment/prepare'));
+    expect(response.status).toBe(200);
+    expect(axios.post).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['https://0.0.0.0:3000', 'www.example.test', 'https://elsewhere.test', true],
+    ['https://0.0.0.0:3000', 'www.example.test', 'https://www.example.test:444', true],
+    ['http://0.0.0.0:3000', 'www.example.test', 'https://www.example.test', true],
+    ['https://0.0.0.0:3000', 'www.example.test,elsewhere.test', 'https://www.example.test', true],
+    ['https://0.0.0.0:3000', 'www.example.test', 'https://www.example.test', false],
+  ] as const)('keeps rejecting mismatched origin, scheme, host, or CSRF behind a wildcard bind (%s, %s, %s, csrf=%s)', async (url, host, origin, csrf) => {
+    const denied = wildcardRequest(url, {
+      Origin: origin, Host: host, ...(csrf ? { 'X-XSRF-TOKEN': csrfToken } : {}), cookie: `mfa_challenge=${challenge}; ${csrfCookie}`,
+    });
+    expect((await POST(denied, ctx('enrollment/prepare'))).status).toBe(403);
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
   it('rejects an already expired challenge returned by upstream', () => {
     expect(() => authenticationResponse(request('verify', {}), { authenticationStage: 'MFA_REQUIRED', mfaChallenge: 'opaque', mfaChallengeExpiresAt: '2000-01-01T00:00:00Z', groups: [], permissions: [], authorizationVersion: 'v1', role: null, accessToken: null })).toThrow();
   });
