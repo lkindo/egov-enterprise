@@ -62,9 +62,6 @@ vi.mock('@tiptap/extension-image', () => ({
 vi.mock('@tiptap/extension-text-align', () => ({
   default: { configure: vi.fn(() => ({})) },
 }));
-vi.mock('@tiptap/extension-character-count', () => ({
-  default: {},
-}));
 
 const toggleNames = [
   '굵게',

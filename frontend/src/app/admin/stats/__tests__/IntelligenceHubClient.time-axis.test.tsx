@@ -26,20 +26,10 @@ vi.mock('@/services/foundation/system/StatsAdminService', () => ({
   statsAdminService: { getUserStats: services.getUserStats, getConnectStats: services.getConnectStats },
 }));
 vi.mock('@/extensions/generated-stats-panels', () => ({ statsPanels: [] }));
-// 크기를 재는 컨테이너 대신 차트를 그대로 그린다. AreaChart 는 받은 순서대로 점을 놓으므로 그 순서를 목록으로 보인다.
+// 크기를 재는 컨테이너를 열어 실제 StandardChartArea 가 X축 순서 목록을 그리게 한다.
 vi.mock('@/app/components/ui/observability-charts', () => ({
   SafeResponsiveContainer: ({ children }: { children: React.ReactNode }) => <div data-testid="chart">{children}</div>,
 }));
-vi.mock('recharts', () => {
-  const Nothing = () => null;
-  return {
-    AreaChart: ({ data }: { data: { name?: string }[] }) => (
-      <ol aria-label="차트 X축 순서">{data.map((row, index) => <li key={index}>{row.name}</li>)}</ol>
-    ),
-    Area: Nothing, XAxis: Nothing, YAxis: Nothing, CartesianGrid: Nothing, Tooltip: Nothing, Legend: Nothing,
-    BarChart: Nothing, Bar: Nothing, LineChart: Nothing, Line: Nothing, PieChart: Nothing, Pie: Nothing, Cell: Nothing,
-  };
-});
 vi.mock('@/app/components/ui/data-export-excel', () => ({
   DataExportExcel: ({ data }: { data: unknown }) => {
     exported.data = data;

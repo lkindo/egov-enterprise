@@ -10,7 +10,7 @@
 | 메트릭 노출 | api 서비스 관리 포트(9090)의 `/actuator/prometheus`. 컨테이너 네트워크 안에서만 연다(호스트 공개 금지) | [application-prod.yml](../../api-server/src/main/resources/application-prod.yml), [docker-compose.prod.yml](../../docker-compose.prod.yml) |
 | 요청 제한(429) 카운터 | `security_ratelimit_rejected_total{bucket="login"\|"denied"\|"all"}` | [RateLimitFilter](../../business-core/src/main/java/nuri/business/security/filter/RateLimitFilter.java) |
 | 로그인 실패 | 표준 요청 메트릭 `http_server_requests_seconds_count{uri="/api/v1/auth/login",status="401"}` | [로그인 통합 테스트](../../api-server/src/test/java/nuri/auth/AuthenticationControllerIntegrationTest.java) |
-| HTTP 5xx·지연·HikariCP | 표준 `http_server_requests_seconds_count`/`_sum` 와 `hikaricp_connections_{timeout_total,pending,active,max}{pool="egov-hikaricp"}` | [GoldenSignalMetricsTest](../../api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java) |
+| HTTP 5xx·지연·HikariCP | 표준 `http_server_requests_seconds_{count,sum,bucket}` (유한 SLO 버킷 9개) 와 `hikaricp_connections_{timeout_total,pending,active,max}{pool="egov-hikaricp"}` | [application.yml](../../api-server/src/main/resources/application.yml), [GoldenSignalMetricsTest](../../api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java) |
 | 콘솔·파일 로그 PII 마스킹 | 기본은 텍스트(`!json-logs`), `json-logs` 로 ECS·Logstash·GELF JSON 전환. 두 경로 모두 출력 직전 하이픈 주민번호·`01x` 휴대전화·하이픈 유선/`070` 전화번호·이메일·Bearer/JWT 마스킹 적용(무하이픈 13자리·공백/국제 전화·비문자열 `KeyValuePair` 제외) | [logback-spring.xml](../../api-server/src/main/resources/logback-spring.xml), [PiiMaskUtil](../../foundation/src/main/java/nuri/foundation/core/util/PiiMaskUtil.java) |
 | 첨부 점검 상태 | `nuri_attachment_integrity_enabled`·`nuri_attachment_integrity_healthy_age_seconds`·`nuri_attachment_integrity_last_run_unhealthy`·`nuri_attachment_integrity_observation_healthy` — 점검 비활성화 상태에도 등록. 다중 인스턴스는 공유 진단 디렉터리로 `health.json` 을 동기화하며 `EgovAttachmentIntegrityNoHealthyRun` 경보는 `enabled == 1` · `observation_healthy == 1` 인스턴스에 대해 `min by (application)` 으로 판정 | [AttachmentIntegrityMetrics](../../business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityMetrics.java), [상태 저장소](../../business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityReportStore.java) |
 | 내구 작업 상태 | `nuri_durable_work_jobs{status=...}`·`nuri_durable_work_oldest_due_age_seconds{status=...}`·`nuri_durable_work_enabled`·`nuri_durable_work_observation_healthy`·`nuri_durable_work_observation_age_seconds` — 커밋된 작업을 읽기 전용으로 집계 | [DurableWorkMetrics](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkMetrics.java), [DurableJobRepository](../../business-core/src/main/java/nuri/business/domain/system/job/DurableJobRepository.java), [후속 작업 재처리](durable-work-recovery.md) |
@@ -73,12 +73,24 @@ npm run verify:alerts
 | `EgovApiServerErrorRateHigh` | HTTP 5xx(`outcome="SERVER_ERROR"`) 비율 5% 초과 AND 분당 5건 이상이 5분 지속 (`critical`) | api 오류 로그·DB 연결·최근 배포 및 503 풀 고갈 경보 동반 여부 |
 | `EgovDbConnectionPoolTimeout` | HikariCP 풀(`egov-hikaricp`) 획득 시간 초과가 5분 평균 분당 1건 이상 3분 지속 (`critical`) | 장기 트랜잭션·잠금 경합·`DB_POOL_MAX_SIZE` 와 외부 I/O의 DB 연결 점유 |
 | `EgovDbConnectionPoolPendingHigh` | 단일 복제본 최대 HikariCP 대기 스레드가 5개 이상 5분 지속 (`warning`) | 슬로우 쿼리·배경 실행자와 요청 풀 경합. `503` 타임아웃 전 조기 경보 |
-| `EgovApiLatencyHigh` | 전체 요청 평균 응답 시간이 1.5초 초과(분당 10건 이상) 5분 지속 (`warning`) | 느린 엔드포인트·장시간 내보내기(`XlsxExport`/스트리밍 응답)·DB 대기·외부 발송/SMTP 지연(p95/p99 필요 시 기관에서 histogram opt-in) |
+| `EgovApiLatencyHigh` | 전체 HTTP 요청 p95 응답 시간이 1.5초 초과(분당 10건 이상) 5분 지속 (`warning`) | 느린 엔드포인트·장시간 내보내기(`XlsxExport`/스트리밍 응답)·DB 대기·외부 발송/SMTP 지연 |
 
 API 가용성 경보 운영 메모:
 - DB 풀이 고갈되면 HTTP 요청이 `503` 으로 실패해 `EgovDbConnectionPoolTimeout` 과 `EgovApiServerErrorRateHigh` 가 함께 발화할 수 있으므로, Alertmanager 도입 시 억제(inhibition) 규칙을 함께 둔다.
 - `EgovDbConnectionPoolPendingHigh` 는 복제본 간 중복 합산을 피하기 위해 `max by (application, pool)` 로 집계하므로, 발화 시 인스턴스별 `hikaricp_connections_pending` 을 조회해 포화 복제본을 특정한다.
-- `EgovApiLatencyHigh` 는 `uri` 구분 없이 전체 HTTP 요청 평균을 측정하므로 대용량 Excel 내보내기 등 정상 장기 요청 트래픽 비중에 따라 기관 환경에서 임계값·제외 URI 를 조정한다.
+- `EgovApiLatencyHigh` 는 `application.yml` 에 선언한 유한 SLO 버킷(`50ms`~`10s`, 기본 지수 버킷·클라이언트 percentile 비활성) 위에서 `histogram_quantile(0.95, ...)` 로 측정하므로 카디널리티를 고정한 채 꼬리 지연을 잡는다. 대용량 Excel 내보내기 등 정상 장기 요청 비중에 따라 기관 환경에서 임계값·제외 URI 를 조정한다.
+
+### 선택형 관측 스택 오버레이
+
+기본 [docker-compose.prod.yml](../../docker-compose.prod.yml) 은 `MANAGEMENT_ADDRESS=127.0.0.1` 격리를 유지한다. Prometheus 와 Grafana 를 함께 띄울 때만 [docker-compose.observability.yml](../../docker-compose.observability.yml) 을 마지막 `-f` 로 겹친다.
+
+```bash
+GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD='<강한_비밀번호>' \
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
+```
+
+- `api` 관리 포트(`MANAGEMENT_PORT`, 기본 `9090`)는 `api`와 Prometheus·Grafana 만 공유하는 격리 브리지(`obs-net`) 내부 스크레이프용으로만 열리며, `frontend`·`edge`·`db` 망(`egov-net`)에서 관측 컨테이너로의 접근을 차단하고 호스트에도 노출하지 않는다.
+- Prometheus(`127.0.0.1:9091`) 와 Grafana(`127.0.0.1:3002`, v12.1.2, 가입·익명 접근 비활성) 도 기본 루프백 바인딩을 사용한다. 스크레이프 규칙은 [prometheus.yml](../../config/observability/prometheus.yml) 을 `MANAGEMENT_PORT` 와 동기화해 적재하며, Grafana 데이터소스는 [datasources/prometheus.yml](../../config/observability/grafana/provisioning/datasources/prometheus.yml) 이 정의한다.
 
 첨부 상태 파일은 진단 디렉터리의 고정 이름 `health.json`(`schemaVersion: 1`, 4필드)에 집계 값만 저장한다. 최초 활성화 시각·마지막 PASS
 시각·최근 실행 실패 여부는 재기동 후에도 유지되므로, 미실행 유예가 다시 시작되거나 DRIFT가 PASS로 바뀌지 않는다.
@@ -101,7 +113,7 @@ Prometheus 경보는 메트릭 이름이나 라벨이 틀려도 오류를 내지
   원천 코드와 테스트에 대조한다. `npm run test:operational-contracts` 로 실행되며 CI 는 required `secret-scan` 이 돌린다.
 - `RateLimitFilterTest` 는 Prometheus 레지스트리의 실제 scrape 출력으로 카운터 이름을 고정한다.
 - `AuthenticationControllerIntegrationTest` 는 실패한 로그인 요청이 `uri`·`status` 태그로 기록되는지 확인한다.
-- [GoldenSignalMetricsTest](../../api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java) 는 실제 `ServerHttpObservationFilter` 의 `outcome="SERVER_ERROR"`·`http_server_requests_seconds_sum` 및 `DataSourcePoolMetricsAutoConfiguration` 의 `hikaricp_connections_{timeout_total,pending}` (`pool="egov-hikaricp"`) scrape 출력을 고정한다.
+- [GoldenSignalMetricsTest](../../api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java) 는 실제 `ServerHttpObservationFilter` 의 `outcome="SERVER_ERROR"`·`http_server_requests_seconds_{sum,bucket}`(유한 SLO 10버킷) 및 `DataSourcePoolMetricsAutoConfiguration` 의 `hikaricp_connections_{timeout_total,pending}` (`pool="egov-hikaricp"`) scrape 출력을 고정한다.
 - [AttachmentIntegritySchedulerTest](../../business-core/src/test/java/nuri/business/service/file/AttachmentIntegritySchedulerTest.java)는 실제 Prometheus 노출 이름과 비활성화·미실행·초기 실패·PASS 후 DRIFT 재기동·상태 파일 오류를 확인한다.
 - [DurableWorkIntegrationTest](../../api-server/src/test/java/nuri/api/schema/DurableWorkIntegrationTest.java)는 격리 PostgreSQL의 누적 FAILED·재기동·미래 예약과 만료 임대·소진된 시도 예산·DB 조회 실패 및 스크레이프의 조회 부재를 확인한다.
 - `LogbackConsoleFormatTest` 는 텍스트·ECS·형식 재정의 경로의 encoder, JSON 구조, `traceId`/`spanId` 보존 및 PII·토큰 마스킹 출력을 고정한다.

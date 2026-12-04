@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.common.BaseSearchDto;
+import nuri.business.domain.common.ServerSortWhitelist;
 import nuri.business.service.log.WebLogManageService;
 import nuri.business.service.log.dto.WebLogDto;
 import nuri.foundation.core.response.ApiResponse;
@@ -17,9 +18,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 import java.util.List;
+import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -47,12 +50,19 @@ public class WebLogApiController {
 
     private final WebLogManageService webLogManageService;
 
-    @Operation(summary = "웹 로그 목록 조회", description = "URL 부분일치 검색과 페이징을 지원한다.")
+    /** 웹 로그 정렬 허용 목록 — 인덱스 컬럼({@code ix_tb_web_log_occr_ymd_url}, {@code pk_tb_web_log})만 허용한다. */
+    private static final ServerSortWhitelist WEB_LOG_SORT =
+            ServerSortWhitelist.of(Map.of("occrYmd", "occrYmd", "webLogSn", "webLogSn"));
+
+    @Operation(summary = "웹 로그 목록 조회",
+            description = "URL 부분일치 검색과 페이징을 지원합니다. 정렬은 sortBy=occrYmd|webLogSn 과 sortDir(asc·desc)로 목록 전체에 걸리며 비우면 발생일자 최신순이고 그 밖의 값은 400 입니다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.log.WebLogApiController#getWebLogList')")
     public ResponseEntity<ApiResponse<PageResponse<WebLogDto>>> getWebLogList(
-            @Valid @ModelAttribute BaseSearchDto searchDto) {
-        Page<WebLogDto> page = webLogManageService.selectWebLogList(searchDto);
+            @Valid @ModelAttribute BaseSearchDto searchDto,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDir) {
+        Page<WebLogDto> page = webLogManageService.selectWebLogList(searchDto, WEB_LOG_SORT.resolve(sortBy, sortDir));
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
     }
 

@@ -5266,7 +5266,7 @@ export interface paths {
         };
         /**
          * 웹 로그 목록 조회
-         * @description URL 부분일치 검색과 페이징을 지원한다.
+         * @description URL 부분일치 검색과 페이징을 지원합니다. 정렬은 sortBy=occrYmd|webLogSn 과 sortDir(asc·desc)로 목록 전체에 걸리며 비우면 발생일자 최신순이고 그 밖의 값은 400 입니다.
          */
         get: operations["getWebLogList"];
         put?: never;
@@ -5344,7 +5344,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 시스템 로그 목록 조회 */
+        /**
+         * 시스템 로그 목록 조회
+         * @description 정렬은 sortBy=ocrnYmd|dmndId 와 sortDir(asc·desc)로 목록 전체에 걸린다. 비우면 발생일자 최신순이고 그 밖의 값은 400 입니다.
+         */
         get: operations["getSysLogList"];
         put?: never;
         post?: never;
@@ -5400,7 +5403,7 @@ export interface paths {
         };
         /**
          * 개인정보 조회 로그 목록
-         * @description 조회 대상 정보 부분일치 검색과 페이징을 지원한다. 개인정보 로그 조회 권한(PRIVACY_READ)이 필요하며 시스템 운영 그룹(ROLE_SYSTEM)은 제외된다.
+         * @description 조회 대상 정보 부분일치 검색과 페이징을 지원한다. 정렬은 sortBy=inqDt(조회일시)와 sortDir(asc·desc)로 목록 전체에 걸리며 비우면 조회일시 최신순이고 그 밖의 값은 400 입니다. 개인정보 로그 조회 권한(PRIVACY_READ)이 필요하며 시스템 운영 그룹(ROLE_SYSTEM)은 제외된다.
          */
         get: operations["getPrivacyLogList"];
         put?: never;
@@ -39810,6 +39813,8 @@ export interface operations {
                 size?: number;
                 searchKeywordFrom?: string;
                 searchKeywordTo?: string;
+                sortBy?: string;
+                sortDir?: string;
             };
             header?: never;
             path?: never;
@@ -40078,6 +40083,8 @@ export interface operations {
                 size?: number;
                 searchKeywordFrom?: string;
                 searchKeywordTo?: string;
+                sortBy?: string;
+                sortDir?: string;
             };
             header?: never;
             path?: never;
@@ -40279,6 +40286,8 @@ export interface operations {
                 size?: number;
                 searchKeywordFrom?: string;
                 searchKeywordTo?: string;
+                sortBy?: string;
+                sortDir?: string;
             };
             header?: never;
             path?: never;

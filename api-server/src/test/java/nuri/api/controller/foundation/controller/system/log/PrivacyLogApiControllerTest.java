@@ -55,7 +55,9 @@ class PrivacyLogApiControllerTest {
     @DisplayName("개인정보 로그 기능 권한과 SYSTEM 배제를 함께 유지한다")
     void privacyLogListMustExcludeSystemRole() throws Exception {
         nuri.security.support.MethodPermissionContract.assertOperation(PrivacyLogApiController.class
-                .getDeclaredMethod("getPrivacyLogList", nuri.business.domain.common.BaseSearchDto.class), "PRIVACY_READ", true);
+                .getDeclaredMethod("getPrivacyLogList", nuri.business.domain.common.BaseSearchDto.class,
+                        String.class, String.class),
+                "PRIVACY_READ", true);
         nuri.security.support.MethodPermissionContract.assertOperation(PrivacyLogApiController.class
                 .getDeclaredMethod("exportPrivacyLogs", nuri.business.domain.common.BaseSearchDto.class, String.class),
                 "PRIVACY_EXPORT", true);
@@ -65,7 +67,7 @@ class PrivacyLogApiControllerTest {
     @Test
     @DisplayName("검색어가 서비스 계층까지 전달된다 — 파라미터 유실 차단")
     void testSearchKeywordReachesService() throws Exception {
-        when(privacyLogManageService.selectPrivacyLogList(any()))
+        when(privacyLogManageService.selectPrivacyLogList(any(), any()))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
 
         mockMvc.perform(get("/api/v1/admin/system/logs/privacy")
@@ -74,8 +76,37 @@ class PrivacyLogApiControllerTest {
                 .andExpect(status().isOk());
 
         var captor = ArgumentCaptor.forClass(nuri.business.domain.common.BaseSearchDto.class);
-        verify(privacyLogManageService).selectPrivacyLogList(captor.capture());
+        verify(privacyLogManageService).selectPrivacyLogList(captor.capture(), any());
         assertThat(captor.getValue().getSearchKeyword()).isEqualTo("주민등록번호");
+    }
+
+    @Test
+    @DisplayName("개인정보 로그 목록 허용 정렬 키 전달 및 허용 목록 외 정렬 키·방향 400 거부")
+    void testGetPrivacyLogList_serverSortWhitelist() throws Exception {
+        when(privacyLogManageService.selectPrivacyLogList(any(), any()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
+
+        mockMvc.perform(get("/api/v1/admin/system/logs/privacy")
+                        .param("sortBy", "inqDt")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isOk());
+
+        var sortCaptor = ArgumentCaptor.forClass(org.springframework.data.domain.Sort.class);
+        verify(privacyLogManageService).selectPrivacyLogList(any(), sortCaptor.capture());
+        assertThat(sortCaptor.getValue().getOrderFor("inqDt")).isNotNull();
+        assertThat(sortCaptor.getValue().getOrderFor("inqDt").isAscending()).isTrue();
+
+        mockMvc.perform(get("/api/v1/admin/system/logs/privacy")
+                        .param("sortBy", "inqInfo")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
+
+        mockMvc.perform(get("/api/v1/admin/system/logs/privacy")
+                        .param("sortBy", "inqDt")
+                        .param("sortDir", "sideways"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false));
     }
 
     @Test
@@ -91,6 +122,8 @@ class PrivacyLogApiControllerTest {
                 .dmndUserId("admin")
                 .dmndUserIpAddr("127.0.0.1")
                 .build();
+        when(privacyLogManageService.selectPrivacyLogList(any(), any()))
+                .thenReturn(new PageImpl<>(List.of(row), PageRequest.of(0, 10), 1));
         when(privacyLogManageService.selectPrivacyLogList(any()))
                 .thenReturn(new PageImpl<>(List.of(row), PageRequest.of(0, 10), 1));
 

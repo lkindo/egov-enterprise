@@ -9,6 +9,7 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -27,7 +28,11 @@ public class LogManageService extends BaseAbstractService {
     }
 
     public Page<SysLogDto> selectSysLogPage(@NonNull BaseSearchDto searchVO) {
-        Pageable pageable = searchVO.toPageable();
+        return selectSysLogPage(searchVO, Sort.unsorted());
+    }
+
+    public Page<SysLogDto> selectSysLogPage(@NonNull BaseSearchDto searchVO, @NonNull Sort sort) {
+        Pageable pageable = searchVO.toPageable(sort);
         return sysLogRepository.searchSysLogs(
                 searchVO.getSearchKeyword(), searchVO.getSearchKeywordFrom(), searchVO.getSearchKeywordTo(),
                 required(pageable, "pageable 는 null 일 수 없습니다"))

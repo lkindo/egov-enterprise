@@ -6,7 +6,6 @@ import StarterKit from '@tiptap/starter-kit';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 import TextAlign from '@tiptap/extension-text-align';
-import CharacterCount from '@tiptap/extension-character-count';
 import { getRichTextTableExtension, registerRichTextTableExtension } from './tiptap-table-cache';
 import { LazyChunkAlert } from './lazy-chunk';
 import { 
@@ -25,6 +24,11 @@ import DOMPurify from 'isomorphic-dompurify';
 
 const ALLOWED_RICH_TEXT_LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:']);
 const PROTOCOL_LESS_HOST_PORT_PATTERN = /^([^:@/?#]+\.[^:@/?#]+):(\d{1,5})$/;
+
+function countEditorWords(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
 
 export function isAllowedRichTextHtmlHref(url: string): boolean {
   if (/[\u0000-\u001f\u007f-\u009f\\]/.test(url)) {
@@ -398,7 +402,6 @@ function RichTextEditorInstance({
       TextAlign.configure({
         types: ['heading', 'paragraph'],
       }),
-      CharacterCount,
       ...(enableTables && resolvedTableExtension ? [resolvedTableExtension] : []),
       ...(hasMedia ? [BoardMediaNode] : []),
     ],
@@ -586,7 +589,7 @@ function RichTextEditorInstance({
       <div className="px-8 py-4 bg-muted/50 dark:bg-muted/30 border-t border-border/50 flex items-center justify-between">
         <span className="text-xs font-bold tracking-widest text-muted-foreground uppercase">서식 있는 텍스트 편집기</span>
         <div className="text-xs font-bold text-muted-foreground uppercase tracking-widest whitespace-nowrap">
-          {editor.storage.characterCount?.words?.() || 0}단어
+          {(editor.storage as { characterCount?: { words?: () => number } } | undefined)?.characterCount?.words?.() ?? countEditorWords(editor.getText?.() ?? '')}단어
         </div>
       </div>
     </div>

@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "f5ae3b652eccebcec84a5824c3227b8b8705d3ddb6886c1ece3d49c49f9b8b0d"
+    "inventoryHash": "b9b136855b92e40b37a2b64b810b86920cc7644527a9d7edf213cbce21a93dc3"
   },
   "summary": {
-    "records": 486,
-    "syntaxOccurrences": 588,
-    "ambiguousRecords": 437,
-    "unverifiedRecords": 486,
+    "records": 489,
+    "syntaxOccurrences": 591,
+    "ambiguousRecords": 440,
+    "unverifiedRecords": 489,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -44,7 +44,7 @@
       "config-redirect": 12,
       "dynamic-segment": 13,
       "form-producer": 68,
-      "navigation-producer": 236,
+      "navigation-producer": 239,
       "page-redirect": 18,
       "query-builder": 25,
       "query-consumer": 58,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 479,
+      "navigation": 482,
       "request-telemetry": 7
     }
   },
@@ -9156,6 +9156,53 @@
       }
     },
     {
+      "id": "URL-E6C2AD0B982D0C",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "redirect",
+      "source": "frontend/src/app/admin/survey/manage/page.tsx",
+      "producerFile": "frontend/src/app/admin/survey/manage/page.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/survey/manage",
+      "targetCandidate": "/admin/survey/hub?tab=manage",
+      "stateItems": [
+        {
+          "name": "tab",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/survey/hub",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/survey/manage/page.tsx",
+        "detector": "server-redirect-call",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-E2A85D6DAF1D14",
       "surface": "navigation",
       "kind": "form-producer",
@@ -9614,6 +9661,53 @@
       },
       "evidence": {
         "source": "frontend/src/app/admin/survey/questions/page.tsx",
+        "detector": "server-redirect-call",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-33E53372AAF95A",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "redirect",
+      "source": "frontend/src/app/admin/survey/stats/page.tsx",
+      "producerFile": "frontend/src/app/admin/survey/stats/page.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/survey/stats",
+      "targetCandidate": "/admin/survey/hub?tab=stats",
+      "stateItems": [
+        {
+          "name": "tab",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/survey/hub",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/survey/stats/page.tsx",
         "detector": "server-redirect-call",
         "occurrenceCount": 1
       }
@@ -16023,6 +16117,44 @@
       "evidence": {
         "source": "frontend/src/app/cop/cmy/selectCommunityList/CommunityHubClient.tsx",
         "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-535947F48D1772",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "redirect",
+      "source": "frontend/src/app/cop/sms/selectSmsList/page.tsx",
+      "producerFile": "frontend/src/app/cop/sms/selectSmsList/page.tsx",
+      "consumerFile": null,
+      "routePattern": "/cop/sms/selectSmsList",
+      "targetCandidate": "/admin/uss/ion/sms",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/uss/ion/sms",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/cop/sms/selectSmsList/page.tsx",
+        "detector": "server-redirect-call",
         "occurrenceCount": 1
       }
     },

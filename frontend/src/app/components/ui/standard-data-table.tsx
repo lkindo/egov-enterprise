@@ -1,15 +1,4 @@
 import React, { useState, useMemo, memo, useCallback, useEffect } from 'react';
-import {
-  createSortedRowModel,
-  rowSortingFeature,
-  sortFn_alphanumeric,
-  sortFn_basic,
-  sortFn_datetime,
-  sortFn_text,
-  tableFeatures,
-  useTable,
-  type ColumnDef,
-} from '@tanstack/react-table';
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
@@ -60,42 +49,29 @@ export function nextServerSort(current: ServerSortState, key: string): ServerSor
   return {};
 }
 
-/**
- * headless TanStack Table 기능 셋 (모듈 정적 1회 구성).
- * 마크업·role·data-label 은 전부 이 컴포넌트의 JSX 가 소유하고, TanStack 은
- * row model(정렬 순서·row id)과 정렬 상태 머신만 제공한다.
- */
-const standardTableFeatures = tableFeatures({
-  rowSortingFeature,
-  sortedRowModel: createSortedRowModel(),
-  sortFns: {
-    alphanumeric: sortFn_alphanumeric,
-    basic: sortFn_basic,
-    datetime: sortFn_datetime,
-    text: sortFn_text,
-  },
-});
-type StandardTableFeatures = typeof standardTableFeatures;
+const SORT_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-/**
- * 우리 Column<T> 계약 → TanStack ColumnDef 어댑터.
- * 표시용 accessor 는 ColumnDef 에 넣지 않는다 — 셀 렌더는 DataRow 가 행×열당 정확히
- * 1회 실행한다(단일 렌더 계약, ADR-0006). sortKey 열만 정렬용 accessorFn 을 가진다.
- */
-function buildColumnDefs<T extends object>(columns: Column<T>[]): ColumnDef<StandardTableFeatures, T>[] {
-  return columns.map((column, index) => {
-    const { sortKey } = column;
-    if (sortKey === undefined) {
-      return { id: `col-${index}`, enableSorting: false };
-    }
-    return {
-      id: `col-${index}`,
-      accessorFn: (item: T) => item?.[sortKey],
-      enableSorting: true,
-      // 숫자 열의 auto 방향(desc 우선)을 무시하고 모든 열이 none→asc→desc→none 으로 순환한다.
-      sortDescFirst: false,
-    };
-  });
+function compareSortValues(a: unknown, b: unknown): number {
+  const aEmpty = a === null || a === undefined;
+  const bEmpty = b === null || b === undefined;
+  if (aEmpty && bEmpty) return 0;
+  if (aEmpty) return 1;
+  if (bEmpty) return -1;
+  if (typeof a === 'number' && typeof b === 'number') {
+    const aNaN = Number.isNaN(a);
+    const bNaN = Number.isNaN(b);
+    if (aNaN && bNaN) return 0;
+    if (aNaN) return 1;
+    if (bNaN) return -1;
+    return a - b;
+  }
+  if (a instanceof Date && b instanceof Date) {
+    return a.getTime() - b.getTime();
+  }
+  if (typeof a === 'boolean' && typeof b === 'boolean') {
+    return Number(a) - Number(b);
+  }
+  return SORT_COLLATOR.compare(String(a), String(b));
 }
 
 interface BulkAction<T> {
@@ -434,22 +410,40 @@ export function StandardDataTable<T extends object>({
 
   const desktopScrollRegionProps = useOverflowRegion<HTMLDivElement>(`${accessibleLabel} 스크롤 영역`);
 
-  // headless TanStack Table — row model(정렬 순서·row id)과 정렬 상태만 위임한다.
-  // 마크업·role·data-label·선택 상태는 종전 그대로 이 컴포넌트가 소유한다(ADR-0006 DOM 불변).
+  const [clientSort, setClientSort] = useState<{ colIdx: number; dir: 'asc' | 'desc' } | null>(null);
+  const hasAnyClientSort = columns.some((column) => column.sortKey !== undefined);
+
   const tableData = useMemo(() => data ?? [], [data]);
-  const columnDefs = useMemo(() => buildColumnDefs(columns), [columns]);
   const getRowId = useCallback(
     (item: T, index: number) => String(item?.[keyField] ?? index),
     [keyField],
   );
-  const table = useTable({
-    features: standardTableFeatures,
-    data: tableData,
-    columns: columnDefs,
-    getRowId,
-  });
-  const leafColumns = table.getAllLeafColumns();
-  const tableRows = table.getRowModel().rows;
+  const tableRows = useMemo(() => {
+    const mapped = tableData.map((original, idx) => ({
+      id: getRowId(original, idx),
+      original,
+      idx,
+    }));
+    const activeKey = clientSort ? columns[clientSort.colIdx]?.sortKey : undefined;
+    if (!clientSort || activeKey === undefined) {
+      return mapped;
+    }
+    const factor = clientSort.dir === 'desc' ? -1 : 1;
+    return [...mapped].sort((left, right) => {
+      const cmp = compareSortValues(left.original?.[activeKey], right.original?.[activeKey]);
+      return cmp !== 0 ? cmp * factor : left.idx - right.idx;
+    });
+  }, [tableData, columns, clientSort, getRowId]);
+
+  const toggleClientSort = (colIdx: number) => {
+    // 현재 페이지 정렬로 바꾸면 서버 정렬을 푼다 — 두 정렬 표시가 함께 남지 않게(좁은 화면 선택기와 같다).
+    if (serverSort?.sortBy) serverSort.onSortChange({});
+    setClientSort((prev) => {
+      if (!prev || prev.colIdx !== colIdx) return { colIdx, dir: 'asc' };
+      if (prev.dir === 'asc') return { colIdx, dir: 'desc' };
+      return null;
+    });
+  };
   /*
     [2026-10-01] 스켈레톤은 보일 행이 없을 때만 그린다(카탈로그 G15 직전 결과 유지). 종전에는 페이지를 넘길 때마다
     이미 보이던 행을 스켈레톤으로 바꿔 표가 깜빡이고 읽던 자리를 잃었다. 다시 불러오는 동안은 표의 aria-busy 와
@@ -567,7 +561,7 @@ export function StandardDataTable<T extends object>({
           {/* [2026-10-01] 좁은 화면(md 미만)에서는 머리글 행을 숨기고 그 안의 컨트롤을 탭 순서에서 뺀다(globals.css) —
               보이지 않는 포커스 정지점이었다. 대신 카드 위에 보이는 전체 선택·정렬을 한 번 둔다. 데이터가 아니라 컨트롤이라
               단일 DOM 원칙(ADR-0006)과 부딪히지 않는다. */}
-          {(enableSelection || leafColumns.some((c) => c.getCanSort())) && tableRows.length > 0 ? (
+          {(enableSelection || hasAnyClientSort || serverSortColumns.length > 0) && tableRows.length > 0 ? (
             <div className="standard-data-table-narrow-controls flex-wrap items-center gap-3 border-b border-border px-3 py-2">
               {enableSelection ? (
                 <label className="flex items-center gap-2 text-sm">
@@ -575,7 +569,7 @@ export function StandardDataTable<T extends object>({
                   전체 선택
                 </label>
               ) : null}
-              {leafColumns.some((c) => c.getCanSort()) || serverSortColumns.length > 0 ? (
+              {hasAnyClientSort || serverSortColumns.length > 0 ? (
                 <label className="flex items-center gap-2 text-sm">
                   정렬 기준
                   <NativeSelect
@@ -584,26 +578,28 @@ export function StandardDataTable<T extends object>({
                       if (serverSort?.sortBy && serverSortColumns.some((c) => c.serverSortKey === serverSort.sortBy)) {
                         return `server:${serverSort.sortBy}:${serverSort.sortDir ?? 'asc'}`;
                       }
-                      const sorted = leafColumns.find((c) => c.getIsSorted());
-                      return sorted ? `${sorted.id}:${sorted.getIsSorted()}` : '';
+                      if (clientSort && columns[clientSort.colIdx]?.sortKey !== undefined) {
+                        return `col-${clientSort.colIdx}:${clientSort.dir}`;
+                      }
+                      return '';
                     })()}
                     onChange={(event) => {
                       const value = event.target.value;
                       if (value.startsWith('server:')) {
                         const [, key, direction] = value.split(':');
-                        table.resetSorting();
+                        setClientSort(null);
                         serverSort?.onSortChange({ sortBy: key, sortDir: direction === 'desc' ? 'desc' : 'asc' });
                         return;
                       }
                       const [id, direction] = value.split(':');
                       if (serverSort?.sortBy) serverSort.onSortChange({});
-                      if (!id) { table.resetSorting(); return; }
-                      leafColumns.find((c) => c.id === id)?.toggleSorting(direction === 'desc');
+                      if (!id || !id.startsWith('col-')) { setClientSort(null); return; }
+                      const colIdx = Number(id.slice(4));
+                      setClientSort(Number.isInteger(colIdx) ? { colIdx, dir: direction === 'desc' ? 'desc' : 'asc' } : null);
                     }}
                   >
                     <option value="">정렬 안 함</option>
                     {columns.map((column, idx) => {
-                      const tanColumn = leafColumns[idx];
                       if (typeof column.header !== 'string') return null;
                       if (serverSort && column.serverSortKey) {
                         return [
@@ -611,10 +607,10 @@ export function StandardDataTable<T extends object>({
                           <option key={`server:${column.serverSortKey}:desc`} value={`server:${column.serverSortKey}:desc`}>{`${column.header} 내림차순`}</option>,
                         ];
                       }
-                      if (!tanColumn?.getCanSort()) return null;
+                      if (column.sortKey === undefined) return null;
                       return [
-                        <option key={`${tanColumn.id}:asc`} value={`${tanColumn.id}:asc`}>{`${column.header} 오름차순`}</option>,
-                        <option key={`${tanColumn.id}:desc`} value={`${tanColumn.id}:desc`}>{`${column.header} 내림차순`}</option>,
+                        <option key={`col-${idx}:asc`} value={`col-${idx}:asc`}>{`${column.header} 오름차순`}</option>,
+                        <option key={`col-${idx}:desc`} value={`col-${idx}:desc`}>{`${column.header} 내림차순`}</option>,
                       ];
                     })}
                   </NativeSelect>
@@ -643,12 +639,12 @@ export function StandardDataTable<T extends object>({
                   </th>
                 )}
                 {columns.map((column, idx) => {
-                  const tanColumn = leafColumns[idx];
                   const serverKey = serverSort ? column.serverSortKey : undefined;
-                  const canSort = serverKey !== undefined || (tanColumn?.getCanSort() ?? false);
+                  const hasClientSort = column.sortKey !== undefined;
+                  const canSort = serverKey !== undefined || hasClientSort;
                   const sortDirection = serverKey !== undefined
                     ? (serverSort?.sortBy === serverKey ? (serverSort.sortDir ?? 'asc') : false)
-                    : canSort && tanColumn ? tanColumn.getIsSorted() : false;
+                    : hasClientSort && clientSort?.colIdx === idx ? clientSort.dir : false;
                   return (
                     <th
                       key={`header-${idx}`}
@@ -669,14 +665,10 @@ export function StandardDataTable<T extends object>({
                           onClick={serverKey !== undefined
                             ? () => {
                                 if (!serverSort) return;
-                                table.resetSorting();
+                                setClientSort(null);
                                 serverSort.onSortChange(nextServerSort(serverSort, serverKey));
                               }
-                            : (event: React.MouseEvent<HTMLButtonElement>) => {
-                                // 현재 페이지 정렬로 바꾸면 서버 정렬을 푼다 — 두 정렬 표시가 함께 남지 않게(좁은 화면 선택기와 같다).
-                                if (serverSort?.sortBy) serverSort.onSortChange({});
-                                tanColumn?.getToggleSortingHandler()?.(event);
-                              }}
+                            : () => toggleClientSort(idx)}
                           // 서버 페이지네이션은 그대로다 — 정렬 범위를 정직하게 문서화한다(쪽이 하나면 말하지 않는다).
                           // 서버 정렬 열은 목록 전체를 정렬하므로 현재 페이지 고지를 하지 않는다.
                           title={serverKey !== undefined ? '목록 전체를 정렬합니다' : sortButtonTitle}

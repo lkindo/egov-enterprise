@@ -75,9 +75,7 @@ public class PrivacyLogRepositoryImpl implements PrivacyLogRepositoryCustom {
                                                 inquiryDatetimeBetween(searchBgnDe, searchEndDe))
                                 .offset(pageable.getOffset())
                                 .limit(pageable.getPageSize())
-                                .orderBy(
-                                                QPrivacyLog.privacyLog.inqDt.desc(),
-                                                QPrivacyLog.privacyLog.prvcLogSn.desc())
+                                .orderBy(privacyLogOrder(pageable))
                                 .fetch();
 
                 long total = queryFactory
@@ -89,6 +87,17 @@ public class PrivacyLogRepositoryImpl implements PrivacyLogRepositoryCustom {
                                 .fetchOne();
 
                 return new PageImpl<>(Objects.requireNonNull(content), Objects.requireNonNull(pageable), total);
+        }
+
+        /** 허용 목록(컨트롤러)이 넘긴 인덱스 컬럼 정렬을 적용하고, 같은 시각은 일련번호로 끊는다. */
+        private static com.querydsl.core.types.OrderSpecifier<?>[] privacyLogOrder(Pageable pageable) {
+                var inqDt = pageable.getSort().getOrderFor("inqDt");
+                if (inqDt != null && inqDt.isAscending()) {
+                        return new com.querydsl.core.types.OrderSpecifier<?>[] {
+                                QPrivacyLog.privacyLog.inqDt.asc(), QPrivacyLog.privacyLog.prvcLogSn.asc()};
+                }
+                return new com.querydsl.core.types.OrderSpecifier<?>[] {
+                        QPrivacyLog.privacyLog.inqDt.desc(), QPrivacyLog.privacyLog.prvcLogSn.desc()};
         }
 
         private BooleanExpression inquiryInfoLike(String searchWrd) {

@@ -37,7 +37,7 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
                         occrrncDeBetween(searchBgnDe, searchEndDe))
                 .offset(pageable.getOffset())
                 .limit(pageable.getPageSize())
-                .orderBy(QSysLog.sysLog.ocrnYmd.desc())
+                .orderBy(sysLogOrder(pageable))
                 .fetch();
 
         JPAQuery<Long> countQuery = queryFactory
@@ -51,6 +51,21 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
 
         return PageableExecutionUtils.getPage(Objects.requireNonNull(content), Objects.requireNonNull(pageable),
                 countQuery::fetchOne);
+    }
+
+    /** 허용 목록(컨트롤러)이 넘긴 인덱스 컬럼 정렬을 적용하고, 같은 값은 일련번호로 끊는다. */
+    private static com.querydsl.core.types.OrderSpecifier<?>[] sysLogOrder(Pageable pageable) {
+        var dmndId = pageable.getSort().getOrderFor("dmndId");
+        if (dmndId != null) {
+            return dmndId.isAscending()
+                    ? new com.querydsl.core.types.OrderSpecifier<?>[] {QSysLog.sysLog.dmndId.asc(), QSysLog.sysLog.sysLogSn.asc()}
+                    : new com.querydsl.core.types.OrderSpecifier<?>[] {QSysLog.sysLog.dmndId.desc(), QSysLog.sysLog.sysLogSn.desc()};
+        }
+        var ocrnYmd = pageable.getSort().getOrderFor("ocrnYmd");
+        if (ocrnYmd != null && ocrnYmd.isAscending()) {
+            return new com.querydsl.core.types.OrderSpecifier<?>[] {QSysLog.sysLog.ocrnYmd.asc(), QSysLog.sysLog.sysLogSn.asc()};
+        }
+        return new com.querydsl.core.types.OrderSpecifier<?>[] {QSysLog.sysLog.ocrnYmd.desc(), QSysLog.sysLog.sysLogSn.desc()};
     }
 
     @Override
