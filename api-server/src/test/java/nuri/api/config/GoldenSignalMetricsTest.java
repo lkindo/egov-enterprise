@@ -125,6 +125,52 @@ class GoldenSignalMetricsTest {
         });
     }
 
+    @Test
+    @DisplayName("application.yml 의 유한 SLO 분포 설정이 http_server_requests_seconds_bucket 을 고정 버킷으로 노출한다")
+    void httpServerLatencyBucketsBindFromApplicationSlo() throws Exception {
+        String percentilesHistogram = mainYamlProperty("management.metrics.distribution.percentiles-histogram.http.server.requests");
+        String sloBuckets = mainYamlProperty("management.metrics.distribution.slo.http.server.requests");
+        assertThat(percentilesHistogram).isEqualTo("false");
+        assertThat(sloBuckets).contains("1500ms");
+
+        ApplicationContextRunner runner = new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(
+                        MetricsAutoConfiguration.class,
+                        PrometheusMetricsExportAutoConfiguration.class))
+                .withPropertyValues(
+                        "management.metrics.tags.application=egov-enterprise",
+                        "management.prometheus.metrics.export.enabled=true",
+                        "management.metrics.distribution.percentiles-histogram.http.server.requests=" + percentilesHistogram,
+                        "management.metrics.distribution.slo.http.server.requests=" + sloBuckets);
+
+        runner.run(context -> {
+            PrometheusMeterRegistry prometheus = context.getBean(PrometheusMeterRegistry.class);
+            ObservationRegistry observationRegistry = ObservationRegistry.create();
+            observationRegistry.observationConfig().observationHandler(new DefaultMeterObservationHandler(prometheus));
+
+            MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new ProbeController())
+                    .setControllerAdvice(new GlobalExceptionHandler())
+                    .addFilters(new ServerHttpObservationFilter(observationRegistry))
+                    .build();
+
+            mockMvc.perform(get("/probe/ok")).andExpect(status().isOk());
+
+            String scraped = prometheus.scrape();
+            assertThat(scraped)
+                    .contains("http_server_requests_seconds_bucket")
+                    .contains("application=\"egov-enterprise\"")
+                    .contains("le=\"1.5\"")
+                    .contains("le=\"+Inf\"")
+                    .doesNotContain("quantile=\"");
+
+            long okBucketLines = scraped.lines()
+                    .filter(line -> line.startsWith("http_server_requests_seconds_bucket{")
+                            && line.contains("uri=\"/probe/ok\""))
+                    .count();
+            assertThat(okBucketLines).isEqualTo(10L);
+        });
+    }
+
     private static String mainYamlProperty(String key) throws Exception {
         Path file = Path.of("src/main/resources/application.yml");
         if (!Files.exists(file)) {

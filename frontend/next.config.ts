@@ -30,6 +30,7 @@ const nextConfig: NextConfig = {
     // 프록시(src/proxy.ts)가 있으면 Next 는 요청 본문을 이 크기까지만 다음 단계로 넘긴다(기본 10MB). 서버 액션 상한과 같게
     // 두지 않으면 첨부 합계가 10MB 를 넘는 저장이 잘린 본문으로 실패한다.
     proxyClientMaxBodySize: '52mb',
+    optimizePackageImports: ['radix-ui', 'lucide-react', '@tanstack/react-query', '@dnd-kit/core', '@dnd-kit/sortable', '@tiptap/react', '@tiptap/core', '@tiptap/extensions', '@tiptap/extension-list', 'zod'],
   },
   // Instrument transformed JavaScript after SWC, keeping next/font and RSC transforms intact.
   ...(process.env.NEXT_PUBLIC_COVERAGE === 'true' ? {

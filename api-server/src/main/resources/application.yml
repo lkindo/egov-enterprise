@@ -294,6 +294,12 @@ management:
   metrics:
     tags:
       application: ${spring.application.name:egov-enterprise}
+    distribution:
+      # 유한 SLO 버킷만 노출해 histogram_quantile(0.95, ...) 경보를 받치되 기본 지수 버킷(~70개) 카디널리티 폭증과 클라이언트 percentile 계산을 막는다.
+      percentiles-histogram:
+        http.server.requests: false
+      slo:
+        http.server.requests: 50ms, 100ms, 250ms, 500ms, 1s, 1500ms, 2500ms, 5s, 10s
   prometheus:
     metrics:
       export:

@@ -1,13 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { format } from 'date-fns';
-import { ko } from 'date-fns/locale';
+import dynamic from 'next/dynamic';
+import { formatYmdDash } from '@/lib/date-format';
 import { CalendarIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Calendar } from '@/components/ui/calendar';
+
+const Calendar = dynamic(() => import('@/components/ui/calendar').then((m) => m.Calendar), { ssr: false });
 import {
   Select,
   SelectContent,
@@ -184,7 +185,7 @@ export function SurveyFormDialog({
             className="w-full justify-start gap-2 font-normal"
           >
             <CalendarIcon className="h-4 w-4" aria-hidden="true" />
-            {value ? format(value, 'yyyy-MM-dd', { locale: ko }) : '날짜 선택'}
+            {value ? formatYmdDash(value) : '날짜 선택'}
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-auto p-0" align="start">
@@ -195,7 +196,6 @@ export function SurveyFormDialog({
               validation.clearError(field);
               onSelect(next);
             }}
-            locale={ko}
           />
         </PopoverContent>
       </Popover>

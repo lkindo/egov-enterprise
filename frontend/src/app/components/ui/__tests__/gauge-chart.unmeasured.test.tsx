@@ -1,12 +1,6 @@
-import type { ReactNode } from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('recharts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('recharts')>();
-  const Pass = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
-  return { ...actual, ResponsiveContainer: Pass, PieChart: Pass, Pie: Pass, Cell: () => null };
-});
 vi.mock('next-themes', () => ({ useTheme: () => ({ resolvedTheme: 'light' }) }));
 
 import { GaugeChart } from '../observability-charts';
@@ -22,6 +16,7 @@ describe('GaugeChart 측정값 없음', () => {
     expect(screen.getByText('측정값 없음')).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/0%/);
     expect(screen.queryByText('CRITICAL THRESHOLD')).toBeNull();
+    expect(screen.getByRole('img', { name: 'CPU_LOAD: 측정값 없음' })).toBeInTheDocument();
   });
 
   it('측정된 0 은 0% 로 그린다', () => {
@@ -29,5 +24,14 @@ describe('GaugeChart 측정값 없음', () => {
 
     expect(screen.getByText('0%')).toBeInTheDocument();
     expect(screen.queryByText('측정값 없음')).toBeNull();
+    expect(screen.getByRole('img', { name: 'CPU_LOAD: 0%' })).toBeInTheDocument();
+  });
+
+  it('90% 초과 시 반원 활성 호와 임계 경고를 함께 그린다', () => {
+    const { container } = render(<GaugeChart value={95} title="MEM_LOAD" unit="%" />);
+
+    expect(screen.getByText('95%')).toBeInTheDocument();
+    expect(screen.getByText('CRITICAL THRESHOLD')).toBeInTheDocument();
+    expect(container.querySelectorAll('svg path')).toHaveLength(2);
   });
 });

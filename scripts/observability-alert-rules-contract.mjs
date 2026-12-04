@@ -157,6 +157,15 @@ export const METRIC_BINDINGS = Object.freeze({
     ],
     labelValues: {},
   },
+  http_server_requests_seconds_bucket: {
+    labels: ['application', 'uri', 'status', 'method', 'outcome', 'exception', 'error', 'le'],
+    evidence: [
+      APPLICATION_TAG_EVIDENCE,
+      [PATHS.applicationYml, 'http.server.requests: 50ms, 100ms, 250ms, 500ms, 1s, 1500ms, 2500ms, 5s, 10s'],
+      [PATHS.goldenSignalMetricsTest, 'http_server_requests_seconds_bucket'],
+    ],
+    labelValues: {},
+  },
   hikaricp_connections_timeout_total: {
     labels: ['application', 'pool'],
     evidence: [

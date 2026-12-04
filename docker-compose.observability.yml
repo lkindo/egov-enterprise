@@ -1,0 +1,120 @@
+# 선택형 관측 스택 오버레이 (Prometheus + Grafana)
+#
+#   GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD=<강한_비밀번호> \
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
+#
+# [보안 경계]
+#   - 기본 운영 스택(docker-compose.prod.yml)은 MANAGEMENT_ADDRESS=127.0.0.1 로 관리 포트 9090 을 격리한다.
+#   - 이 오버레이를 명시적으로 겹칠 때만 api 와 관측 서비스 전용 브리지(obs-net)를 연결해 스크레이프하며,
+#     frontend·edge·db 가 속한 egov-net 에는 Prometheus·Grafana 를 붙이지 않는다.
+#   - 관리 포트는 호스트로 공개하지 않으며, Prometheus(9091)·Grafana(3002)도 기본 루프백 바인딩만 연다.
+services:
+  api:
+    environment:
+      # obs-net 내부에서 Prometheus 가 api:${MANAGEMENT_PORT:-9090}/actuator/prometheus 를 스크레이프하도록 내부 인터페이스에 바인딩한다.
+      MANAGEMENT_ADDRESS: "${OBSERVABILITY_MANAGEMENT_ADDRESS:-0.0.0.0}"
+    networks:
+      - egov-net
+      - obs-net
+
+  prometheus:
+    image: prom/prometheus@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3
+    container_name: egov-prometheus
+    restart: always
+    user: "65534:65534"
+    environment:
+      API_MANAGEMENT_PORT: "${MANAGEMENT_PORT:-9090}"
+    entrypoint:
+      - /bin/sh
+      - -c
+    command:
+      - >-
+        case "$$API_MANAGEMENT_PORT" in ''|*[!0-9]*) exit 1;; esac &&
+        sed "s/api:9090/api:$${API_MANAGEMENT_PORT}/g" /etc/prometheus/prometheus.yml > /tmp/prometheus.yml &&
+        exec /bin/prometheus
+        --config.file=/tmp/prometheus.yml
+        --storage.tsdb.path=/prometheus
+        --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-15d}
+        --web.listen-address=:9090
+    ports:
+      - "${PROMETHEUS_HOST_BIND:-127.0.0.1}:${PROMETHEUS_PORT:-9091}:9090"
+    volumes:
+      - ./config/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./config/observability/prometheus-alert-rules.yml:/etc/prometheus/rules/prometheus-alert-rules.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:9090/-/healthy || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    mem_limit: ${PROMETHEUS_MEM_LIMIT:-512m}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    pids_limit: ${PROMETHEUS_PIDS_LIMIT:-128}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    networks:
+      - obs-net
+
+  grafana:
+    # grafana/grafana:12.1.2 (CVE-2025-6023 및 후속 우회 패치 포함)
+    image: grafana/grafana@sha256:d709daa8c978ac6064865086500f16102deb560956177d012a21b529c627c65c
+    container_name: egov-grafana
+    restart: always
+    user: "472:0"
+    ports:
+      - "${GRAFANA_HOST_BIND:-127.0.0.1}:${GRAFANA_PORT:-3002}:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?GRAFANA_ADMIN_USER 가 필요합니다}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD 가 필요합니다}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_LOG_MODE: console
+      GF_PATHS_LOGS: /tmp/grafana-logs
+      GF_PATHS_PROVISIONING: /etc/grafana/provisioning
+    volumes:
+      - ./config/observability/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    mem_limit: ${GRAFANA_MEM_LIMIT:-384m}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    pids_limit: ${GRAFANA_PIDS_LIMIT:-128}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    networks:
+      - obs-net
+
+networks:
+  obs-net:
+    driver: bridge
+
+volumes:
+  prometheus_data:
+  grafana_data:

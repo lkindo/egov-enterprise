@@ -6,6 +6,7 @@ import nuri.business.domain.log.PrivacyLogRepository;
 import nuri.business.service.log.dto.PrivacyLogDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,11 +48,11 @@ public class PrivacyLogManageService extends BaseAbstractService {
      * 구현하고 있었다). 없는 계약을 지어내는 것이 아니라 이미 있는 계약을 연결한다.
      */
     public Page<PrivacyLogDto> selectPrivacyLogList(@NonNull BaseSearchDto searchDto) {
-        // [2026-08-09] 종전에는 이 계산을 손수 했고, 나머지 13개소와 달리
-        //   pageUnit 하한 가드가 없어 pageUnit=0 이면 PageRequest 가 IllegalArgumentException 을 던졌다
-        //   (개인정보·사용자·웹 로그 조회에서 잘못된 질의 파라미터 하나로 500 이 났다).
-        //   toPageable() 로 옮기면서 0 이하는 기본값 10 으로 수렴한다 — 나머지 호출부와 동일해진다.
-        Pageable pageable = searchDto.toPageable();
+        return selectPrivacyLogList(searchDto, Sort.unsorted());
+    }
+
+    public Page<PrivacyLogDto> selectPrivacyLogList(@NonNull BaseSearchDto searchDto, @NonNull Sort sort) {
+        Pageable pageable = searchDto.toPageable(sort);
         return privacyLogRepository
                 .searchPrivacyLogs(searchDto.getSearchKeyword(),
                         searchDto.getSearchKeywordFrom(), searchDto.getSearchKeywordTo(), pageable)

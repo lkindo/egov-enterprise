@@ -718,16 +718,49 @@ tests:
     input_series:
       -
         series: "http_server_requests_seconds_count{application=\"api-slow\",outcome=\"SUCCESS\"}"
-        values: "0+60x10 600+60x15"
+        values: "0+100x10 1000+100x15"
       -
-        series: "http_server_requests_seconds_sum{application=\"api-slow\",outcome=\"SUCCESS\"}"
-        values: "0+120x10 1200+30x15"
+        series: "http_server_requests_seconds_bucket{application=\"api-slow\",outcome=\"SUCCESS\",le=\"0.5\"}"
+        values: "0+80x10 800+95x15"
+      -
+        series: "http_server_requests_seconds_bucket{application=\"api-slow\",outcome=\"SUCCESS\",le=\"1.0\"}"
+        values: "0+85x10 850+98x15"
+      -
+        series: "http_server_requests_seconds_bucket{application=\"api-slow\",outcome=\"SUCCESS\",le=\"1.5\"}"
+        values: "0+90x10 900+99x15"
+      -
+        series: "http_server_requests_seconds_bucket{application=\"api-slow\",outcome=\"SUCCESS\",le=\"2.5\"}"
+        values: "0+100x10 1000+100x15"
+      -
+        series: "http_server_requests_seconds_bucket{application=\"api-slow\",outcome=\"SUCCESS\",le=\"+Inf\"}"
+        values: "0+100x10 1000+100x15"
+      -
+        series: "http_server_requests_seconds_count{application=\"api-fast-outlier\",outcome=\"SUCCESS\"}"
+        values: "0+100x20"
+      -
+        series: "http_server_requests_seconds_bucket{application=\"api-fast-outlier\",outcome=\"SUCCESS\",le=\"1.0\"}"
+        values: "0+96x20"
+      -
+        series: "http_server_requests_seconds_bucket{application=\"api-fast-outlier\",outcome=\"SUCCESS\",le=\"1.5\"}"
+        values: "0+96x20"
+      -
+        series: "http_server_requests_seconds_bucket{application=\"api-fast-outlier\",outcome=\"SUCCESS\",le=\"10.0\"}"
+        values: "0+100x20"
+      -
+        series: "http_server_requests_seconds_bucket{application=\"api-fast-outlier\",outcome=\"SUCCESS\",le=\"+Inf\"}"
+        values: "0+100x20"
       -
         series: "http_server_requests_seconds_count{application=\"api-slow-lowtraffic\",outcome=\"SUCCESS\"}"
         values: "0+4x20"
       -
-        series: "http_server_requests_seconds_sum{application=\"api-slow-lowtraffic\",outcome=\"SUCCESS\"}"
-        values: "0+12x20"
+        series: "http_server_requests_seconds_bucket{application=\"api-slow-lowtraffic\",outcome=\"SUCCESS\",le=\"1.5\"}"
+        values: "0x20"
+      -
+        series: "http_server_requests_seconds_bucket{application=\"api-slow-lowtraffic\",outcome=\"SUCCESS\",le=\"2.5\"}"
+        values: "0+4x20"
+      -
+        series: "http_server_requests_seconds_bucket{application=\"api-slow-lowtraffic\",outcome=\"SUCCESS\",le=\"+Inf\"}"
+        values: "0+4x20"
     alert_rule_test:
       -
         eval_time: "5m"
@@ -742,8 +775,8 @@ tests:
               application: "api-slow"
               severity: "warning"
             exp_annotations:
-              summary: "API 평균 응답 시간이 5분째 1.5초를 넘습니다"
-              description: "전체 요청 평균 지연(분당 10건 이상 구간)입니다. 엔드포인트별 지연·DB 풀 대기·외부 연동 응답 시간을 확인합니다. p95/p99가 필요하면 기관에서 percentiles-histogram을 opt-in 합니다."
+              summary: "API p95 응답 시간이 5분째 1.5초를 넘습니다"
+              description: "전체 요청 p95 지연(분당 10건 이상 구간)입니다. 엔드포인트별 지연·DB 풀 대기·외부 연동 응답 시간을 확인합니다."
       -
         eval_time: "16m"
         alertname: "EgovApiLatencyHigh"

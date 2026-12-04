@@ -14,7 +14,7 @@ import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reas
 import { exportSystemLogsOperation } from '@/types/generated-operations';
 import { FileDown } from 'lucide-react';
 import { useToast } from '@/app/components/ui/toast';
-import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
+import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
 import { Clock, Terminal, FileText } from 'lucide-react';
 import { usePageParam } from '../use-log-url-state';
@@ -45,15 +45,19 @@ const SystemLogsSystemClient = () => {
     });
     const [searchKeyword, setSearchKeyword] = useState('');
     const [exportOpen, setExportOpen] = useState(false);
+    const [sort, setSort] = useState<ServerSortState>({});
     const { toast } = useToast();
 
     const { data, isLoading, error, refetch } = useQuery<PageResponse<SysLog>>({
-        queryKey: ['admin-logs-system', page, pageSize, searchKeyword, periodToParams(period)],
+        queryKey: ['admin-logs-system', page, pageSize, searchKeyword, sort, periodToParams(period)],
         queryFn: () => systemLogAdminService.getSystemLogs({
             page,
             size: pageSize,
             searchWrd: searchKeyword,
             ...periodToParams(period),
+            ...(sort.sortBy === 'ocrnYmd' || sort.sortBy === 'dmndId'
+                ? { sortBy: sort.sortBy, sortDir: sort.sortDir }
+                : {}),
         }),
     });
 
@@ -89,6 +93,7 @@ const SystemLogsSystemClient = () => {
     const columns: Column<SysLog>[] = [
         {
             header: '요청ID',
+            serverSortKey: 'dmndId',
             accessor: (item: SysLog) => (
                 <div className="flex items-center gap-2 font-mono text-xs font-bold text-muted-foreground tabular-nums text-left">
                     <Terminal size={12} className="opacity-30" />
@@ -99,8 +104,7 @@ const SystemLogsSystemClient = () => {
         },
         {
             header: '발생일자',
-            // 현재 페이지 범위 클라이언트 정렬(opt-in) — YYYYMMDD 문자열이 정렬 키다.
-            sortKey: 'ocrnYmd',
+            serverSortKey: 'ocrnYmd',
             accessor: (item: SysLog) => (
                 <div className="flex items-center gap-2 font-mono text-xs font-bold text-muted-foreground tabular-nums">
                     {item.ocrnYmd || '-'}
@@ -235,6 +239,13 @@ const SystemLogsSystemClient = () => {
                 onRetry={() => refetch()}
                 emptyMessage={emptyResultMessage(searchKeyword, '조회된 시스템 로그가 없습니다.', hasAppliedPeriod(period))}
                 keyField="sysLogSn"
+                serverSort={{
+                    ...sort,
+                    onSortChange: (next) => {
+                        setSort(next);
+                        setPage(1);
+                    },
+                }}
                 pagination={{
                     currentPage: page,
                     totalPages: totalPageCount,

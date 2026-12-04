@@ -17,14 +17,24 @@ import { getDeptScheduleMonthList, createDeptSchedule, updateDeptSchedule, delet
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import type { DeptSchedule } from '@/types/business/schedule';
-import { format } from 'date-fns';
+import {
+  formatKoreanMonthDayWeekday,
+  formatKoreanYearMonth,
+  formatYmCompact,
+  formatYmdCompact,
+  formatYmdDashWeekday,
+} from '@/lib/date-format';
 import { scheduleSpanDates } from '@/lib/date/schedule-span';
-import { ko } from 'date-fns/locale';
 import { failureMessage } from '@/lib/safe-error-log';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { SCHEDULE_LIST_ROOT, invalidateSchedules } from './schedule-query-keys';
+
+function formatScheduleYmd(ymd?: string): string {
+  const parsed = ymd ? parseYmd(ymd) : null;
+  return parsed ? formatYmdDashWeekday(parsed) : '-';
+}
 
 /**
  * 일정 화면(/smart-toolkit/schedule, 업무 허브 분해 W1).
@@ -98,7 +108,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   //   ScheduleRepository.findMonthlySchedules 가 CONCAT(:yearMonth,'01') / CONCAT(:yearMonth,'31') 로
   //   varchar(8) 'yyyyMMdd' 컬럼과 문자열 비교하므로, 'yyyy-MM' 을 보내면 예외 없이 조용히 0건이 된다.
   //   (deptScheduleService 의 JSDoc 이 'YYYY-MM' 이라 적혀 있으나 오기다.)
-  const yearMonth = format(currentDate, 'yyyyMM');
+  const yearMonth = formatYmCompact(currentDate);
   const {
     data: scheduleData,
     isLoading: isScheduleLoading,
@@ -125,7 +135,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
   /** 선택한 날짜의 일정(미선택이면 그 달 전체). 일정은 일 단위라 시작일 기준으로 매칭한다. */
   const visibleSchedules = useMemo(() => {
     if (!selectedDate) return schedules;
-    const key = format(selectedDate, 'yyyyMMdd');
+    const key = formatYmdCompact(selectedDate);
     return schedules.filter((s) => {
       const begin = s.schdlBgngYmd?.slice(0, 8);
       const end = (s.schdlEndYmd || s.schdlBgngYmd)?.slice(0, 8);
@@ -197,7 +207,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
         <span className="font-mono text-xs font-bold text-muted-foreground">
           {/* [2026-09-08] 'MM.dd (E)' → 'yyyy-MM-dd (E)'. 연도를 감추면 지난 해 일정이
               올해 것으로 읽힌다 — 표기 통일과 함께 그 모호함도 없앤다. */}
-          {item.schdlBgngYmd ? format(parseYmd(item.schdlBgngYmd) as Date, 'yyyy-MM-dd (E)', { locale: ko }) : '-'}
+          {formatScheduleYmd(item.schdlBgngYmd)}
         </span>
       ),
       className: 'w-32',
@@ -283,7 +293,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       toolbarActions={
         /* 지표 카드 3장을 한 줄 요약으로 수렴한다. 일정은 서버 총계가 없어 범위를 문구로 밝힌다. */
         <span className="text-[length:var(--font-size-body)] text-muted-foreground">
-          {`${format(currentDate, 'yyyy년 M월', { locale: ko })} 기준`}
+          {`${formatKoreanYearMonth(currentDate)} 기준`}
         </span>
       }
     >
@@ -292,7 +302,6 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
           <div className="rounded-md border border-border bg-card p-[var(--filter-pad)]">
             <Calendar
               mode="single"
-              locale={ko}
               selected={selectedDate}
               onSelect={setSelectedDate}
               month={currentDate}
@@ -318,8 +327,8 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-foreground">
                 {selectedDate
-                  ? `${format(selectedDate, 'yyyy년 M월 d일 (E)', { locale: ko })} 일정`
-                  : `${format(currentDate, 'yyyy년 M월', { locale: ko })} 전체 일정`}
+                  ? `${formatKoreanMonthDayWeekday(selectedDate)} 일정`
+                  : `${formatKoreanYearMonth(currentDate)} 전체 일정`}
               </h2>
               {selectedDate && (
                 <Button variant="outline" size="sm" onClick={() => setSelectedDate(undefined)}>
@@ -378,11 +387,9 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
               <div>
                 <span className="text-xs font-bold text-muted-foreground">기간</span>
                 <p className="mt-0.5 font-mono text-xs text-foreground">
-                  {detailSchedule.schdlBgngYmd
-                    ? format(parseYmd(detailSchedule.schdlBgngYmd) as Date, 'yyyy-MM-dd (E)', { locale: ko })
-                    : '-'}
+                  {formatScheduleYmd(detailSchedule.schdlBgngYmd)}
                   {detailSchedule.schdlEndYmd && detailSchedule.schdlEndYmd !== detailSchedule.schdlBgngYmd
-                    ? ` ~ ${format(parseYmd(detailSchedule.schdlEndYmd) as Date, 'yyyy-MM-dd (E)', { locale: ko })}`
+                    ? ` ~ ${formatScheduleYmd(detailSchedule.schdlEndYmd)}`
                     : ''}
                 </p>
               </div>
@@ -415,7 +422,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
           key={editingSchedule?.schdlSn ?? 'new'}
           mode={editingSchedule ? 'edit' : 'create'}
           initialData={editingSchedule ?? undefined}
-          defaultYmd={format(selectedDate ?? currentDate, 'yyyyMMdd')}
+          defaultYmd={formatYmdCompact(selectedDate ?? currentDate)}
           onSubmit={handleSubmitSchedule}
           onCancel={requestCloseSchedule}
           onEditStateChange={handleScheduleEditState}

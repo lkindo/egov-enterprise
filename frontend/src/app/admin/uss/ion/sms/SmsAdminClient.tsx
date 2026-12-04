@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
-import { format } from 'date-fns';
+import { formatHms, formatYmdDash } from '@/lib/date-format';
 import { smsSchema, smsRecipientNumberSchema } from './sms-form-validation';
 import { useAppForm } from '@/hooks/useAppForm';
 import {
@@ -125,7 +125,7 @@ function formatSentAt(value?: string): { date: string; time: string } {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return { date: '-', time: '' };
   // [2026-09-08] 표기 통일: 시스템 전체 날짜는 yyyy-MM-dd 다(lib/format-date SSOT 와 같은 형식).
-  return { date: format(parsed, 'yyyy-MM-dd'), time: format(parsed, 'HH:mm:ss') };
+  return { date: formatYmdDash(parsed), time: formatHms(parsed) };
 }
 
 export default function SmsAdminClient({

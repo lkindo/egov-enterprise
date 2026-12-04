@@ -37,8 +37,7 @@ import { knowledgeService } from '@/services/business/knowledge/knowledgeService
 import { boardPostKeys } from '@/queries/board-post-keys';
 import { BoardPost } from '@/types/business/board';
 import { HighlightText } from './HighlightText';
-import { format } from 'date-fns';
-import { ko } from 'date-fns/locale';
+import { formatKoreanYearMonth } from '@/lib/date-format';
 import {
   BookOpen, Clock, Eye, MessageSquare, ChevronRight, ThumbsUp,
   HelpCircle, CheckCircle2, ChevronDown, Paperclip, Lock,
@@ -364,7 +363,7 @@ export const CalendarTemplate = ({ list, bbsId, currentViewDate, onPrevMonth, on
     <div className="space-y-3 p-[var(--filter-pad)]">
       <div className="flex items-center justify-between gap-2 rounded-md border border-border bg-card px-[var(--filter-pad)] py-2">
         <h3 className="text-[length:var(--font-size-body)] font-semibold text-foreground">
-          {format(currentViewDate, 'yyyy년 M월', { locale: ko })}
+          {formatKoreanYearMonth(currentViewDate)}
         </h3>
         <div className="flex gap-1.5">
           <Button type="button" variant="outline" size="icon-sm" onClick={onPrevMonth} aria-label="이전 달">
