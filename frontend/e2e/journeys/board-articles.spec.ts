@@ -648,11 +648,16 @@ test.describe('게시판과 커뮤니티', () => {
 
                 const article = await adminRequest.get(`/api/v1/boards/${bbsId}/posts/${pstSn}`);
                 expect(article.status()).toBe(200);
-                const files = await adminRequest.get(`/api/v1/files/${(await article.json()).data.atchFileSn}`);
+                const group = (await article.json()).data.atchFileSn as number;
+                const files = await adminRequest.get(`/api/v1/files/${group}`);
                 expect(files.status()).toBe(200);
-                const stored = (await files.json()).data as { orignlFileNm: string; fileMg: number }[];
+                const stored = (await files.json()).data as { fileSn: number; orignlFileNm: string; fileMg: number }[];
                 expect(stored.map((file) => [file.orignlFileNm, Number(file.fileMg)]).sort())
                     .toEqual([['large-a.txt', size], ['large-b.txt', size]]);
+                // 글을 지워도 첨부는 올린 사람의 저장 한도에 남는다 — 이 시험이 올린 12MB 를 지운다.
+                for (const file of stored) {
+                    expect((await adminRequest.delete(`/api/v1/files/${group}/${file.fileSn}`)).status()).toBe(200);
+                }
             } finally {
                 // 상세 화면을 먼저 떠난 뒤 지운다 — 열린 화면의 재조회가 지운 글을 404 로 받지 않게 한다.
                 try {
@@ -666,13 +671,6 @@ test.describe('게시판과 커뮤니티', () => {
                             .filter((found) => found.pstTtl === title).forEach((found) => ids.add(found.pstSn));
                     }
                     for (const id of ids) {
-                        // 글을 지워도 첨부는 올린 사람의 저장 한도에 남는다 — 이 시험이 올린 12MB 를 먼저 지운다.
-                        const saved = await adminRequest.get(`/api/v1/boards/${bbsId}/posts/${id}`);
-                        const group = saved.ok() ? ((await saved.json()).data as { atchFileSn?: number | null }).atchFileSn : null;
-                        const attached = group ? await adminRequest.get(`/api/v1/files/${group}`) : null;
-                        for (const file of attached?.ok() ? (await attached.json()).data as { fileSn: number }[] : []) {
-                            expect((await adminRequest.delete(`/api/v1/files/${group}/${file.fileSn}`)).status()).toBe(200);
-                        }
                         expect((await adminRequest.delete(`/api/v1/boards/${bbsId}/posts/${id}`)).status()).toBe(200);
                     }
                 }

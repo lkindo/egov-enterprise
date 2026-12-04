@@ -500,6 +500,15 @@ describe('BoardSettingsTab', () => {
     expect(mocks.updateBoardMaster.mock.calls[0]![1]).toMatchObject({ bbsTtl: '전사 공지사항', atchPsbltyFileSz: 12_582_912 });
   });
 
+  it('건드리지 않은 옛 음수 저장값은 뜻이 같은 0 으로 싣는다 — 요청 형식은 0 이상만 받는다', async () => {
+    renderTab({ atchPsbltyFileSz: -1 });
+    fireEvent.change(screen.getByRole('textbox', { name: '게시판 명칭' }), { target: { value: '전사 공지사항' } });
+    const review = await openReview();
+    fireEvent.click(within(review).getByRole('button', { name: '설정 저장' }));
+    await waitFor(() => expect(mocks.updateBoardMaster).toHaveBeenCalledOnce());
+    expect(mocks.updateBoardMaster.mock.calls[0]![1]).toMatchObject({ bbsTtl: '전사 공지사항', atchPsbltyFileSz: 0 });
+  });
+
   it('전역 상한보다 큰 저장값을 고치면 새 값은 전역 상한으로 막는다', async () => {
     renderTab({ atchPsbltyFileSz: 12_582_912 });
     fireEvent.change(screen.getByRole('spinbutton', { name: /파일당 크기/ }), { target: { value: '11' } });

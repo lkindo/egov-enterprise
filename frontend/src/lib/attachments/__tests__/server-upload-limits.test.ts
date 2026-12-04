@@ -43,6 +43,7 @@ describe('boardUploadLimits', () => {
     expect(formatMegabytes(256 / 1024)).toBe('256KB');
     expect(formatMegabytes(32 / 1024)).toBe('32KB');
     expect(formatMegabytes(1.25)).toBe('1280KB');
+    expect(formatMegabytes(1792 / (1024 * 1024))).toBe('1KB');
   });
 
   it('MP4·WebM은 게시판 프로필에서만 선택할 수 있고 임의 영상 형식은 받지 않는다', () => {

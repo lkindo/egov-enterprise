@@ -266,7 +266,7 @@ SELECT count(*) FILTER (WHERE file_strg_path IS NULL OR strg_file_nm IS NULL) AS
 
 -- Q-F5 업로드 검사 밖의 파일(확장자별 건수와 파일당 상한 초과). 10485760 은 기본 상한 10MB 다 — 상한을 바꾼 배포는 그 바이트 값으로 바꾼다.
 SELECT lower(coalesce(file_estn, '')) AS extension, count(*) AS files,
-       count(*) FILTER (WHERE file_sz > 10485760) AS over_10mb
+       count(*) FILTER (WHERE file_sz > 10485760) AS over_file_limit
   FROM tb_file_detail
  WHERE lower(coalesce(file_estn, '')) NOT IN ('jpg','jpeg','png','gif','bmp','pdf','doc','docx','xls','xlsx',
                                               'ppt','pptx','hwp','txt','zip','7z','rar','mp4','webm')
