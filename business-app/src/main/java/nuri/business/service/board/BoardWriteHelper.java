@@ -64,22 +64,19 @@ final class BoardWriteHelper {
         return userService.getUserById(Objects.requireNonNull(userId, "userId 는 null 일 수 없습니다")).userNm();
     }
 
-    NormalizedPostFields normalizePostFields(
-            BoardMaster master, BoardSaveRequest request, @Nullable String existingSecretYn) {
+    NormalizedPostFields normalizePostFields(BoardSaveRequest request) {
         return new NormalizedPostFields(
                 sanitizeAndValidateContent(request.pstCn()),
                 requestedYmd(request.pstBgngYmd()),
                 requestedYmd(request.pstEndYmd()),
-                parseDateTime(request.evntDt()),
-                resolveSecretYn(master, request.scrtYn(), existingSecretYn));
+                parseDateTime(request.evntDt()));
     }
 
     record NormalizedPostFields(
             String sanitizedContent,
             @Nullable String startYmd,
             @Nullable String endYmd,
-            @Nullable LocalDateTime eventDate,
-            String secretYn) {}
+            @Nullable LocalDateTime eventDate) {}
 
     BoardSaveRequest withFileGroupId(BoardSaveRequest request, @Nullable Long fileGroupId) {
         return new BoardSaveRequest(

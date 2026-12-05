@@ -10,7 +10,6 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -22,11 +21,7 @@ final class FileUploadValidator {
 
     enum UploadProfile { GENERAL, BOARD }
 
-    private static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(
-            "jpg", "jpeg", "png", "gif", "bmp",
-            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "hwp", "txt",
-            "zip", "7z", "rar"
-    );
+    private static final List<String> ALLOWED_EXTENSIONS = FileService.ALLOWED_EXTENSIONS;
     private static final int MAX_FILES_PER_REQUEST = FileService.MAX_FILES_PER_REQUEST;
     /** FileDetail.orgnlFileNm의 @Column(length = 300)과 같은 상한. */
     private static final int MAX_ORIGINAL_FILENAME_LENGTH = 300;

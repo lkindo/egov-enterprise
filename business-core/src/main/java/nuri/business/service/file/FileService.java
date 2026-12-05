@@ -30,6 +30,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -42,6 +43,11 @@ import java.util.UUID;
 @Transactional(readOnly = true)
 public class FileService extends BaseAbstractService {
 
+    static final List<String> ALLOWED_EXTENSIONS = Arrays.asList(
+            "jpg", "jpeg", "png", "gif", "bmp",
+            "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "hwp", "txt",
+            "zip", "7z", "rar"
+    );
     static final int MAX_FILES_PER_REQUEST = 20;
     static final long MAX_FILE_SIZE_BYTES = 10L * 1024 * 1024;
     static final long MAX_REQUEST_SIZE_BYTES = 50L * 1024 * 1024;

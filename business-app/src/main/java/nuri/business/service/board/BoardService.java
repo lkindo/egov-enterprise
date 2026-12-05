@@ -195,7 +195,7 @@ public class BoardService extends BaseAbstractService {
             }
             String userNm = writeHelper.resolveAuthorName(userId);
             Long sortOrdr = boardRepository.findMaxSortOrdr(master.getBbsId()) + 1;
-            var fields = writeHelper.normalizePostFields(master, request, null);
+            var fields = writeHelper.normalizePostFields(request);
             Board board = Board.builder()
                     .bbsId(master.getBbsId()).ansSn(1L)
                     .useYn(request.useYn() != null ? request.useYn() : "Y")
@@ -205,7 +205,7 @@ public class BoardService extends BaseAbstractService {
                     .pstTtl(request.pstTtl()).pstCn(fields.sanitizedContent())
                     .pstBgngYmd(pstBgngYmd).pstEndYmd(fields.endYmd())
                     .atchFileSn(request.atchFileSn()).qnaCatCd(request.qnaCatCd())
-                    .scrtYn(fields.secretYn()).pswd(null)
+                    .scrtYn(resolveSecretYn(master, request.scrtYn(), null)).pswd(null)
                     .build();
             Long pstSn = required(boardRepository.save(required(board, "board 는 null 일 수 없습니다")),
                     "boardRepository.save() 결과는 null 일 수 없습니다").getPstSn();
@@ -316,7 +316,7 @@ public class BoardService extends BaseAbstractService {
             attachmentAssignmentPolicy.assertAssignable(request.atchFileSn());
             writeHelper.assertGroupAttachable(master, request.atchFileSn());
         }
-        var fields = writeHelper.normalizePostFields(master, request, board.getScrtYn());
+        var fields = writeHelper.normalizePostFields(request);
         board.update(request.pstTtl(), fields.sanitizedContent(),
                 board.getUserId(), board.getUserNm(), board.getPswd(),
                 fields.startYmd() != null ? fields.startYmd() : board.getPstBgngYmd(),
@@ -325,7 +325,7 @@ public class BoardService extends BaseAbstractService {
                 fields.eventDate() != null ? fields.eventDate() : board.getEvntDt(),
                 request.qnaSttsCd() != null ? request.qnaSttsCd() : board.getQnaSttsCd(),
                 request.qnaCatCd() != null ? request.qnaCatCd() : board.getQnaCatCd(),
-                fields.secretYn());
+                resolveSecretYn(master, request.scrtYn(), board.getScrtYn()));
     }
 
     @Transactional(propagation = Propagation.SUPPORTS)
