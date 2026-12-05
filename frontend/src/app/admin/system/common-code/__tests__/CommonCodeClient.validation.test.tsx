@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CommonCodeClient from '../CommonCodeClient';
+import { CommonCodeDetailModal } from '../CommonCodeDetailModal';
 
 const mocks = vi.hoisted(() => ({
   confirm: vi.fn(),
@@ -204,5 +205,27 @@ describe('CommonCodeClient structure form validation', () => {
 
     expect(await screen.findByText('그룹 코드를 입력해 주세요.')).toBeVisible();
     expect(mocks.saveGroup).not.toHaveBeenCalled();
+  });
+
+  it('CommonCodeDetailModal 을 단독 렌더해 필수 코드 식별자가 비면 write 하지 않는다', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <CommonCodeDetailModal
+          isOpen
+          editingDetail={null}
+          modalTargetGroup={{ cdId: 'GRP1', cdIdNm: '사용자 상태' }}
+          groups={groups as never[]}
+          isDeletingDetail={false}
+          onClose={vi.fn()}
+          onPendingChange={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /^저장$/ }));
+
+    expect(await screen.findByText('코드 식별자를 입력해 주세요.')).toBeVisible();
+    expect(mocks.saveDetail).not.toHaveBeenCalled();
   });
 });

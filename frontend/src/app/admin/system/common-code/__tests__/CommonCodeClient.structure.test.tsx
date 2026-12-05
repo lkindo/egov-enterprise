@@ -19,10 +19,12 @@
  *    없어진 것처럼 보이므로 저장 전에 결과를 말해야 한다.
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createRef } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CommonCodeClient from '../CommonCodeClient';
+import { CommonCodeStructureModal, type CommonCodeStructureModalHandle } from '../CommonCodeStructureModal';
 
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
@@ -264,5 +266,31 @@ describe('공통코드 — 분류·그룹 구조 편집', () => {
 
     await waitFor(() => expect(mocks.saveCmmnCode).toHaveBeenCalledTimes(1));
     expect(mocks.saveCmmnCode.mock.calls[0]![1]).toMatchObject({ isNew: false });
+  });
+
+  it('CommonCodeStructureModal 을 단독 렌더해 분류·그룹 저장을 실행할 수 있다', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const ref = createRef<CommonCodeStructureModalHandle>();
+    render(
+      <QueryClientProvider client={client}>
+        <CommonCodeStructureModal
+          ref={ref}
+          clCodes={clCodes as any}
+          groups={groups as any}
+          flattenedNodes={[]}
+          groupCountOf={() => 0}
+          onRefresh={vi.fn()}
+          onPendingChange={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    await act(async () => {
+      ref.current?.openCreateCluster();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+
+    await waitFor(() => expect(mocks.saveClCode).toHaveBeenCalledTimes(1));
+    expect(mocks.saveClCode.mock.calls[0]![1]).toMatchObject({ isNew: true });
   });
 });

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   back: vi.fn(),
   replace: vi.fn(),
   saveBoardArticle: vi.fn(),
+  saveBoardArticleWithFiles: vi.fn(),
   getArticle: vi.fn(),
   getFileList: vi.fn(),
   toast: vi.fn(),
@@ -38,6 +39,9 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 vi.mock('@/app/actions/boardActions', () => ({
   saveBoardArticle: (...args: unknown[]) => mocks.saveBoardArticle(...args),
+}));
+vi.mock('@/lib/board/save-board-article-client', () => ({
+  saveBoardArticleWithFiles: (...args: unknown[]) => mocks.saveBoardArticleWithFiles(...args),
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
@@ -137,6 +141,12 @@ function submittedData(index = 0): FormData {
   return data;
 }
 
+function submittedMultipartData(index = 0): FormData {
+  const data = mocks.saveBoardArticleWithFiles.mock.calls[index]![0];
+  expect(data).toBeInstanceOf(FormData);
+  return data;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   boardDraftMemoryStorage.clear();
@@ -147,6 +157,7 @@ beforeEach(() => {
   mocks.getFileList.mockReset().mockResolvedValue([]);
   mocks.meta = { requiredEditPermissions: [], fileAtchPsbltyYn: 'Y', atchPsbltyFileQty: 20, atchPsbltyFileSz: 10 * 1024 * 1024 };
   mocks.saveBoardArticle.mockResolvedValue({ success: true, redirect: '/boards' });
+  mocks.saveBoardArticleWithFiles.mockResolvedValue({ success: true, redirect: '/boards' });
 });
 afterEach(() => {
   cleanup();
@@ -191,12 +202,12 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
     fireEvent.submit(document.querySelector('form')!);
 
     await waitFor(() => expect(mocks.getArticle).toHaveBeenCalledWith(bbsId, pstSn, { countView: false }));
-    expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1);
+    expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1);
     expect(mocks.getArticle).toHaveBeenCalledTimes(1);
     expect(mocks.replace).not.toHaveBeenCalled();
     expect(mocks.clearDraft).not.toHaveBeenCalled();
     expect(client.getQueryData(detailKey)).toEqual(initialData);
-    const data = submittedData();
+    const data = submittedMultipartData();
     expect(data.get('atchFileSn')).toBe('11');
     expect(data.get('pstSn')).toBe('7');
     expect(data.get('pstCn')).toBe(content);
@@ -329,10 +340,16 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
 
     vi.useRealTimers();
     fireEvent.submit(document.querySelector('form')!);
-    await waitFor(() => expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1));
-    expect(submittedData().get('pstCn')).toBe(restore ? content : initialData.pstCn);
-    expect(submittedData().getAll('files')).toHaveLength(restore ? 1 : 0);
-    if (restore) expect(submittedData().getAll('files')[0]).toBe(media.file);
+    if (restore) {
+      await waitFor(() => expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1));
+      expect(submittedMultipartData().get('pstCn')).toBe(content);
+      expect(submittedMultipartData().getAll('files')).toHaveLength(1);
+      expect(submittedMultipartData().getAll('files')[0]).toBe(media.file);
+    } else {
+      await waitFor(() => expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1));
+      expect(submittedData().get('pstCn')).toBe(initialData.pstCn);
+      expect(submittedData().getAll('files')).toHaveLength(0);
+    }
   });
 
   it('텍스트가 없는 이미지 본문도 저장하며 marker 이름과 multipart 파일명이 일치한다', async () => {
@@ -347,8 +364,8 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
 
     submit();
 
-    await waitFor(() => expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1));
-    const data = submittedData();
+    await waitFor(() => expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1));
+    const data = submittedMultipartData();
     const files = data.getAll('files') as File[];
     expect(files).toHaveLength(1);
     expect(files[0]).toBeInstanceOf(File);
@@ -389,8 +406,8 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
 
     submit();
 
-    await waitFor(() => expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1));
-    const files = submittedData().getAll('files') as File[];
+    await waitFor(() => expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1));
+    const files = submittedMultipartData().getAll('files') as File[];
     expect(files.map(file => file.name)).toEqual([attachment.name, getBoardMediaReferences(content)[0]!.name]);
   });
 
@@ -443,7 +460,7 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
   });
 
   it('저장 실패 후 재시도는 같은 미디어 파일과 현재 수정한 입력을 보낸다', async () => {
-    mocks.saveBoardArticle.mockResolvedValueOnce({ success: false, message: '저장 서버에 연결할 수 없습니다.' });
+    mocks.saveBoardArticleWithFiles.mockResolvedValueOnce({ success: false, message: '저장 서버에 연결할 수 없습니다.' });
     renderSubject();
     fillTitle();
     addMedia([picture()]);
@@ -452,30 +469,30 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('저장 서버에 연결할 수 없습니다. 입력 내용은 유지됩니다.', 'error'));
     expect(editor()).toHaveValue(content);
     expect(mocks.clearDraft).not.toHaveBeenCalled();
-    const firstFile = submittedData().getAll('files')[0];
+    const firstFile = submittedMultipartData().getAll('files')[0];
     fireEvent.change(screen.getByRole('textbox', { name: '게시글 제목' }), { target: { value: '재시도 제목' } });
     const updated = `${content}<p>추가한 본문</p>`;
     fireEvent.change(editor(), { target: { value: updated } });
 
     submit();
 
-    await waitFor(() => expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(2));
-    expect(submittedData(1).get('pstTtl')).toBe('재시도 제목');
-    expect(submittedData(1).get('pstCn')).toBe(updated);
-    expect(submittedData(1).getAll('files')).toHaveLength(1);
-    expect(submittedData(1).getAll('files')[0]).toBe(firstFile);
+    await waitFor(() => expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(2));
+    expect(submittedMultipartData(1).get('pstTtl')).toBe('재시도 제목');
+    expect(submittedMultipartData(1).get('pstCn')).toBe(updated);
+    expect(submittedMultipartData(1).getAll('files')).toHaveLength(1);
+    expect(submittedMultipartData(1).getAll('files')[0]).toBe(firstFile);
     await waitFor(() => expect(mocks.clearDraft).toHaveBeenCalledTimes(1));
   });
 
   it('저장 중에는 에디터와 첨부 입력을 잠그고 중복 제출하지 않는다', async () => {
     let finish!: (result: { success: boolean; redirect: string }) => void;
-    mocks.saveBoardArticle.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    mocks.saveBoardArticleWithFiles.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     renderSubject();
     fillTitle();
     addMedia([picture()]);
     const content = editor().value;
     submit();
-    await waitFor(() => expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1));
 
     expect(screen.getByRole('textbox', { name: '게시글 제목' })).toBeDisabled();
     expect(editor()).toHaveProperty('readOnly', true);
@@ -486,9 +503,9 @@ describe('BoardRegistClient 본문 미디어 저장', () => {
     expect(pending).toBeDisabled();
     expect(pending).toHaveAttribute('aria-busy', 'true');
     fireEvent.submit(pending.closest('form')!);
-    expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1);
+    expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1);
     expect(editor()).toHaveValue(content);
     await act(async () => finish({ success: true, redirect: '/boards' }));
-    expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1);
+    expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1);
   });
 });

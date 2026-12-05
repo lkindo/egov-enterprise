@@ -1,75 +1,33 @@
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
-import type { FlattenedCodeNode } from './treeUtils';
 import { CodeHierarchyTree } from './CodeHierarchyExplorer';
 import { useCommonCodeNavigation } from './use-common-code-navigation';
-import {
-  Search,
-  SearchSlash,
-  Plus,
-  Settings,
-  Trash2,
-  Save,
-  Loader2
-} from 'lucide-react';
+import { Search, SearchSlash, Settings, Trash2, Save, Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useRouter } from 'next/navigation';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useAppForm } from '@/hooks/useAppForm';
-import { Form, FormErrorSummary } from '@/components/ui/form';
 import { Column } from '@/app/components/ui/standard-data-table';
-import { StandardModal } from '@/app/components/ui/standard-modal';
 import { CodePicker } from '@/app/components/ui/code-picker';
 import { codeAdminService } from '@/services/foundation/system/CodeAdminService';
 import { commonCodeKeys } from '@/queries/common-code-keys';
-import { z } from 'zod';
-import {
-  saveCodeDetail,
-  deleteCodeDetail,
-  saveCmmnCodeHierarchyAction,
-  saveClCodeAction,
-  saveCmmnCodeAction
-} from '@/app/actions/codeActions';
-import {
-  CmmnClCode,
-  CmmnCode,
-  CmmnDetailCode
-} from '@/types/foundation/system';
+import { deleteCodeDetail, saveCmmnCodeHierarchyAction } from '@/app/actions/codeActions';
+import { CmmnClCode, CmmnCode, CmmnDetailCode } from '@/types/foundation/system';
 import { GroupCode } from '@/types/foundation/code';
 import { MasterDetailPage } from '@/app/components/patterns/master-detail-page';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
-
-import {
-  codeClusterFormSchema,
-  codeDetailFormSchema,
-  codeGroupFormSchema,
-  CODE_CLUSTER_FIELD_LABELS,
-  CODE_DETAIL_FIELD_LABELS,
-  CODE_GROUP_FIELD_LABELS,
-} from './common-code-form-schemas';
-import {
-  COMMON_DETAIL_COLUMNS,
-  CommonCodeDetailActions,
-  CommonCodeDetailPanel,
-} from './CodeTreeNode';
-import { CodeClusterFields, CodeDetailFields, CodeGroupFields } from './CodeFormFields';
+import { COMMON_DETAIL_COLUMNS, CommonCodeDetailActions, CommonCodeDetailPanel } from './CodeTreeNode';
 import { CommonCodeChangeHistoryDialog, type CodeChangeHistoryTarget } from './CommonCodeChangeHistoryDialog';
-import { CODE_USAGE_DETAILS_LABEL, CodeUsageList, codeGroupLabel, codeUsagesOf } from './code-usage';
-
-/** 새 상세 코드 폼의 기본값 — 폼 생성과 등록 모달 열기가 같은 값을 쓴다. */
-const DETAIL_FORM_DEFAULTS: z.infer<typeof codeDetailFormSchema> = {
-  dtlCd: '',
-  dtlCdNm: '',
-  useYn: 'Y',
-  dtlCdExpln: ''
-};
-/** 새 코드 분류 폼의 기본값 — 폼 생성과 분류 등록 열기가 같은 값을 쓴다. */
-const CLUSTER_FORM_DEFAULTS: z.infer<typeof codeClusterFormSchema> = { clsfCd: '', clsfCdNm: '', clsfCdExpln: '', useYn: 'Y' };
+import { CODE_USAGE_DETAILS_LABEL, CodeUsageList, codeUsagesOf } from './code-usage';
+import {
+  CommonCodeStructureModal,
+  type CommonCodeStructureModalHandle,
+} from './CommonCodeStructureModal';
+import { CommonCodeDetailModal } from './CommonCodeDetailModal';
 
 interface CommonCodeClientProps {
   clCodes: CmmnClCode[];
@@ -94,86 +52,25 @@ export default function CommonCodeClient({
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
-  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(CODE_READ)만으로 들어와 폼을 채운 뒤에야 403 을 만나지 않게 한다(표시 판정일 뿐 서버 인가는 그대로다). 그룹 소속 저장은 CODE_UPDATE 다.
+  // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(CODE_READ)만으로 들어와 폼을 채운 뒤에야 403 을 만나지 않게 한다.
   const { user } = useAuth();
   const canCreateCode = canPermission(user, 'CODE_CREATE');
   const canUpdateCode = canPermission(user, 'CODE_UPDATE');
   const canDeleteCode = canPermission(user, 'CODE_DELETE');
 
-  // --- State ---
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isModalOpen, setIsOpen] = useState(false);
   const hierarchySaveFlight = useSingleFlight();
-  const detailSubmitAttemptRef = useRef(false);
-  const detailSavePendingRef = useRef(false);
   const detailDeletePendingRef = useRef(false);
-  const [isDetailSaving, setIsDetailSaving] = useState(false);
+  const [isDetailFormPending, setIsDetailFormPending] = useState(false);
   const [deletingDetailKey, setDeletingDetailKey] = useState<string | null>(null);
   const [editingDetail, setEditingDetail] = useState<CmmnDetailCode | null>(null);
   const [modalTargetGroup, setModalTargetGroup] = useState<Pick<GroupCode, 'cdId' | 'cdIdNm'> | null>(null);
-
-  /**
-   * 구조(분류·그룹) 편집 모달 상태.
-   *
-   * 종전에는 상세 코드만 등록·수정할 수 있었고 그 상위인 분류·그룹은 화면에서 만들 수도 고칠 수도
-   * 없었다 — 서버와 프런트 서비스에는 CRUD 6종이 전부 살아 있는데 배선만 없었다. 그래서 새 코드
-   * 체계를 도입하려면 DB 를 직접 건드려야 했다.
-   */
-  /*
-    [2026-10-18] version 은 수정 창을 열 때 읽은 낙관적 잠금 버전이다. 저장은 이 값을 보내고, 그 사이 다른 사람이 고쳤으면
-    서버가 409 로 거부해 덮어쓰지 않는다. 창이 열린 동안 목록이 다시 읽혀도 바꾸지 않는다 — 최신으로 고치려면 다시 연다.
-  */
-  const [structureModal, setStructureModal] = useState<
-    { kind: 'cluster' | 'group'; mode: 'create' | 'edit'; version?: number } | null
-  >(null);
-  const [isStructureSaving, setIsStructureSaving] = useState(false);
-  const structureSubmitAttemptRef = useRef(false);
-  const structureSavePendingRef = useRef(false);
-
-  const form = useAppForm<
-    typeof codeDetailFormSchema,
-    z.infer<typeof codeDetailFormSchema>
-  >(codeDetailFormSchema, {
-    defaultValues: DETAIL_FORM_DEFAULTS
-  });
-  const resetForm = form.reset;
-  const isDetailFormPending = isDetailSaving || form.formState.isSubmitting;
-  const isDetailWritePending = isDetailFormPending || deletingDetailKey !== null;
-
-  // 구조(분류·그룹) 폼. 두 종류가 필드 집합이 다르므로 폼을 각각 둔다.
-  const clusterForm = useAppForm<
-    typeof codeClusterFormSchema,
-    z.infer<typeof codeClusterFormSchema>
-  >(codeClusterFormSchema, {
-    defaultValues: CLUSTER_FORM_DEFAULTS
-  });
-  const groupForm = useAppForm<
-    typeof codeGroupFormSchema,
-    z.infer<typeof codeGroupFormSchema>
-  >(codeGroupFormSchema, {
-    defaultValues: { cdId: '', cdIdNm: '', cdIdExpln: '', clsfCd: '', useYn: 'Y' }
-  });
-  const isStructureFormPending = isStructureSaving
-    || clusterForm.formState.isSubmitting
-    || groupForm.formState.isSubmitting;
-
-  useEffect(() => {
-    if (isModalOpen) {
-      if (editingDetail) {
-        resetForm({
-          dtlCd: editingDetail.dtlCd,
-          dtlCdNm: editingDetail.dtlCdNm,
-          useYn: (editingDetail.useYn as 'Y' | 'N') || 'Y',
-          dtlCdExpln: editingDetail.dtlCdExpln || ''
-        });
-      } else {
-        resetForm(DETAIL_FORM_DEFAULTS);
-      }
-    }
-  }, [editingDetail, isModalOpen, resetForm]);
-
-  // [2026-09-27 DIP B5 F11] 변경 이력 대화상자 — 열릴 때만 마운트한다.
+  const structureModalRef = useRef<CommonCodeStructureModalHandle>(null);
+  const [isStructureFormPending, setIsStructureFormPending] = useState(false);
   const [historyTarget, setHistoryTarget] = useState<CodeChangeHistoryTarget | null>(null);
+
+  const isDetailWritePending = isDetailFormPending || deletingDetailKey !== null;
 
   // 분류·그룹 선택·검색·탐색기 — 쓰기가 없는 선택 상태는 use-common-code-navigation 이 맡는다(2026-11-27 분해).
   const {
@@ -189,11 +86,6 @@ export default function CommonCodeClient({
   } = useCommonCodeNavigation({ clCodes, groups, selectedGroupId, toast, isSavingHierarchy: hierarchySaveFlight.pending });
   const { flattenedNodes, hasExplorerChanges, setHasExplorerChanges, hierarchyRevisionRef } = explorer;
 
-  /*
-   * [P1-1] 상세코드 조회를 useQuery 로 옮긴다.
-   * 종전에는 catch→toast 후 직전 목록이 그대로 남아 "조회 성공"처럼 보였고 재시도 수단이 없었다.
-   * 이제 실패는 StandardDataTable 의 error/onRetry 로 화면에 드러난다.
-   */
   const selectedCdId = selectedGroup?.cdId ?? null;
   const {
     data: detailRows,
@@ -211,13 +103,8 @@ export default function CommonCodeClient({
           page,
           size,
         }));
-      // 페일세이프: contains 검색 결과를 선택한 그룹과 정확히 일치하도록 한 번 더 거른다.
       return rows.filter(item => item && item.cdId === selectedCdId);
     },
-    /*
-     * SSR 로 이미 받아 둔 상세 목록만 자리표시자로 재사용한다.
-     * 직전 그룹의 데이터(prev)를 넘기면 다른 그룹의 코드가 잠깐 노출되므로 쓰지 않는다.
-     */
     placeholderData: selectedCdId && selectedCdId === selectedGroupId
       ? details.filter((item): item is CmmnDetailCode => Boolean(item) && item.cdId === selectedCdId)
       : undefined,
@@ -226,20 +113,18 @@ export default function CommonCodeClient({
   const detailList: CmmnDetailCode[] = detailRows ?? [];
 
   const openCreateCluster = () => {
-    clusterForm.reset(CLUSTER_FORM_DEFAULTS);
-    setStructureModal({ kind: 'cluster', mode: 'create' });
+    structureModalRef.current?.openCreateCluster();
   };
 
   const openEditCluster = () => {
     if (selectedNode?.type !== 'cluster') return;
     const source = clCodes.find((cl) => cl.clsfCd === selectedNode.id);
-    clusterForm.reset({
+    structureModalRef.current?.openEditCluster({
       clsfCd: selectedNode.id,
       clsfCdNm: source?.clsfCdNm ?? selectedNode.name,
       clsfCdExpln: source?.clsfCdExpln ?? '',
       useYn: (source?.useYn as 'Y' | 'N') ?? 'Y',
-    });
-    setStructureModal({ kind: 'cluster', mode: 'edit', version: source?.version });
+    }, source?.version);
   };
 
   /** 새 그룹은 반드시 분류에 속한다 — 서버가 clsfCd 를 필수로 요구한다. */
@@ -249,151 +134,19 @@ export default function CommonCodeClient({
       : selectedNode?.type === 'group'
         ? selectedNode.parentId ?? ''
         : clCodes[0]?.clsfCd ?? '';
-    groupForm.reset({ cdId: '', cdIdNm: '', cdIdExpln: '', clsfCd: defaultCluster, useYn: 'Y' });
-    setStructureModal({ kind: 'group', mode: 'create' });
+    structureModalRef.current?.openCreateGroup(defaultCluster);
   };
 
   const openEditGroup = () => {
     if (selectedNode?.type !== 'group') return;
     const source = groups.find((g) => g.cdId === selectedNode.id);
-    groupForm.reset({
+    structureModalRef.current?.openEditGroup({
       cdId: selectedNode.id,
       cdIdNm: source?.cdIdNm ?? selectedNode.name,
       cdIdExpln: source?.cdIdExpln ?? '',
       clsfCd: selectedNode.parentId ?? source?.clsfCd ?? '',
       useYn: (source?.useYn as 'Y' | 'N') ?? 'Y',
-    });
-    setStructureModal({ kind: 'group', mode: 'edit', version: source?.version });
-  };
-
-  const closeStructureModal = () => {
-    if (structureSubmitAttemptRef.current || structureSavePendingRef.current) return;
-    setStructureModal(null);
-  };
-
-  const onSubmitCluster = async (values: z.infer<typeof codeClusterFormSchema>) => {
-    if (structureSavePendingRef.current) return;
-    const isNew = structureModal?.mode === 'create';
-
-    /*
-     * 분류를 미사용으로 바꾸면 **소속 코드 그룹이 전부 목록에서 사라진다** —
-     * 코드그룹 조회가 commonCodeCategory.useYn.eq("Y") 로 조인 필터를 걸기 때문이다
-     * (CommonCodeGroupRepositoryImpl). 되돌릴 수는 있지만 사용자에게는 데이터가 없어진 것처럼
-     * 보이므로, 저장 전에 결과를 그대로 말한다.
-     */
-    if (!isNew && values.useYn === 'N') {
-      const affected = groupCountOf(values.clsfCd);
-      if (affected > 0) {
-        // [2026-10-20] 사라질 그룹 가운데 이 제품이 읽는 그룹이 있으면 그 사용처를 함께 보인다.
-        const readGroups = flattenedNodes.filter((node): node is Extract<FlattenedCodeNode, { type: 'group' }> =>
-          node.type === 'group' && node.parentId === values.clsfCd && codeUsagesOf(node.data).length > 0);
-        const ok = await confirm({
-          title: '분류를 미사용으로 전환',
-          message: '이 분류를 미사용으로 바꾸면 소속 코드 그룹 ' + affected + '개가 목록에서 함께 사라집니다. 그룹과 상세 코드가 지워지는 것은 아니며, 분류를 다시 사용으로 되돌리면 그대로 나타납니다.'
-            + (readGroups.length > 0 ? ' 이 가운데 ' + readGroups.length + '개는 이 제품이 읽는 그룹이라, 분류를 다시 사용으로 되돌릴 때까지 아래 사용처가 그 코드를 받지 못합니다.' : ''),
-          confirmText: '미사용으로 전환',
-          ...(readGroups.length > 0 ? {
-            detailsLabel: CODE_USAGE_DETAILS_LABEL,
-            details: (
-              <div className="space-y-3">
-                {readGroups.map((node) => (
-                  <div key={node.id} className="space-y-1">
-                    <p className="text-sm font-semibold text-foreground">{codeGroupLabel(node.data)}</p>
-                    <CodeUsageList usages={codeUsagesOf(node.data)} />
-                  </div>
-                ))}
-              </div>
-            ),
-          } : {}),
-        });
-        // 확인을 취소하면 제출 시도 잠금을 푼다 — 남겨 두면 창을 닫을 수도 다시 저장할 수도 없다.
-        if (!ok) { structureSubmitAttemptRef.current = false; return; }
-      }
-    }
-
-    structureSavePendingRef.current = true;
-    setIsStructureSaving(true);
-    try {
-      const res = await saveClCodeAction(null, { ...values, isNew, version: isNew ? undefined : structureModal?.version });
-      if (res.success) {
-        toast(res.message, 'success');
-        setStructureModal(null);
-        router.refresh();
-      } else {
-        // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
-        if (res.conflict) router.refresh();
-        if (!clusterForm.applyServerErrors(res)) toast(res.message, 'error');
-      }
-    } catch (error) {
-      if (!clusterForm.applyServerErrors(error)) {
-        toast('서버 통신 중 오류가 발생했습니다. 입력 내용은 유지되므로 잠시 후 다시 시도해 주세요.', 'error');
-      }
-    } finally {
-      structureSavePendingRef.current = false;
-      structureSubmitAttemptRef.current = false;
-      setIsStructureSaving(false);
-    }
-  };
-
-  const onSubmitGroup = async (values: z.infer<typeof codeGroupFormSchema>) => {
-    if (structureSavePendingRef.current) return;
-    const isNew = structureModal?.mode === 'create';
-
-    /*
-     * [2026-10-20] 이 제품이 읽는 그룹을 사용 안 함으로 바꾸기 전에 사용처를 보인다. 상세 코드 목록은 '사용' 그룹의 상세 코드만
-     * 보이므로(CommonCodeRepositoryImpl) 바꾼 뒤에는 이 화면에서 그 상세 코드를 볼 수 없다는 점도 말한다.
-     */
-    const source = isNew ? undefined : groups.find((group) => group.cdId === values.cdId);
-    const usages = codeUsagesOf(source);
-    if (!isNew && source && source.useYn !== 'N' && values.useYn === 'N' && usages.length > 0) {
-      const ok = await confirm({
-        title: '이 제품이 읽는 그룹을 사용 안 함으로 전환',
-        message: `${codeGroupLabel(source)} 그룹은 이 제품이 읽는 그룹입니다. 사용 안 함으로 바꾸면 이 화면의 상세 코드 목록에 그 상세 코드가 보이지 않습니다. 아래 사용처도 이 그룹의 코드를 더 받지 못합니다(예: 결재 업무 구분이 비면 결재를 올릴 수 없습니다). 아래 사용처를 확인한 뒤 진행하세요.`,
-        details: <CodeUsageList usages={usages} />,
-        detailsLabel: CODE_USAGE_DETAILS_LABEL,
-        confirmText: '사용 안 함으로 전환',
-      });
-      if (!ok) { structureSubmitAttemptRef.current = false; return; }
-    }
-
-    structureSavePendingRef.current = true;
-    setIsStructureSaving(true);
-    try {
-      const res = await saveCmmnCodeAction(null, { ...values, isNew, version: isNew ? undefined : structureModal?.version });
-      if (res.success) {
-        toast(res.message, 'success');
-        setStructureModal(null);
-        router.refresh();
-      } else {
-        // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
-        if (res.conflict) router.refresh();
-        if (!groupForm.applyServerErrors(res)) toast(res.message, 'error');
-      }
-    } catch (error) {
-      if (!groupForm.applyServerErrors(error)) {
-        toast('서버 통신 중 오류가 발생했습니다. 입력 내용은 유지되므로 잠시 후 다시 시도해 주세요.', 'error');
-      }
-    } finally {
-      structureSavePendingRef.current = false;
-      structureSubmitAttemptRef.current = false;
-      setIsStructureSaving(false);
-    }
-  };
-
-  const submitStructureForm = (event?: React.BaseSyntheticEvent) => {
-    if (structureSubmitAttemptRef.current || structureSavePendingRef.current) {
-      event?.preventDefault();
-      return;
-    }
-    structureSubmitAttemptRef.current = true;
-    const handler = structureModal?.kind === 'cluster'
-      ? clusterForm.handleSubmit(onSubmitCluster, () => { structureSubmitAttemptRef.current = false; })
-      : groupForm.handleSubmit(onSubmitGroup, () => { structureSubmitAttemptRef.current = false; });
-    void handler(event).catch(() => {
-      structureSubmitAttemptRef.current = false;
-      structureSavePendingRef.current = false;
-      setIsStructureSaving(false);
-    });
+    }, source?.version);
   };
 
   const handleSaveExplorerChanges = async () => {
@@ -412,8 +165,6 @@ export default function CommonCodeClient({
           }
         } else {
           toast(res.message, 'error');
-          // 다른 관리자가 먼저 고쳤다(409) — 아무것도 저장되지 않았으니 서버 구조를 다시 읽는다. 구조가 바뀌면 탐색기가
-          //   저장하지 않은 이동을 버리고 알린다(useCodeHierarchyExplorer). 낡은 버전으로 다시 보내지 않게 이동을 남겨 두지 않는다.
           if (res.conflict) router.refresh();
         }
       } catch {
@@ -423,8 +174,7 @@ export default function CommonCodeClient({
   };
 
   const handleEditDetail = (detail: CmmnDetailCode) => {
-    if (!selectedGroup || isModalOpen || detailSubmitAttemptRef.current
-      || detailSavePendingRef.current || detailDeletePendingRef.current) return;
+    if (!selectedGroup || isModalOpen || isDetailFormPending || detailDeletePendingRef.current) return;
     setModalTargetGroup({ cdId: selectedGroup.cdId, cdIdNm: selectedGroup.cdIdNm });
     setEditingDetail(detail);
     setIsOpen(true);
@@ -432,18 +182,13 @@ export default function CommonCodeClient({
 
   /** [P1-9] 확인 본문에 대상 식별자(코드·명칭)를 노출해 오삭제를 막는다. */
   const handleDeleteDetail = async (detail: CmmnDetailCode) => {
-    if (!selectedGroup || isModalOpen || detailSubmitAttemptRef.current
-      || detailSavePendingRef.current || detailDeletePendingRef.current) return;
+    if (!selectedGroup || isModalOpen || isDetailFormPending || detailDeletePendingRef.current) return;
     detailDeletePendingRef.current = true;
     const targetGroup = selectedGroup;
     const targetGroupId = targetGroup.cdId;
     setDeletingDetailKey(`${targetGroupId}:${detail.dtlCd}`);
 
     try {
-      /*
-       * [2026-10-20] 삭제는 행을 지우지 않고 사용 안 함으로 바꾼다(CommonCode#delete) — 종전 문구 '영구히 삭제합니다. 되돌릴 수
-       * 없습니다'는 사실과 달랐다. 이 제품이 읽는 그룹이면 사용처를 함께 보인다.
-       */
       const usages = codeUsagesOf(targetGroup);
       const ok = await confirm({
         title: '상세 코드 삭제',
@@ -472,8 +217,7 @@ export default function CommonCodeClient({
   };
 
   const handleCreateDetail = () => {
-    if (isModalOpen || detailSubmitAttemptRef.current
-      || detailSavePendingRef.current || detailDeletePendingRef.current) return;
+    if (isModalOpen || isDetailFormPending || detailDeletePendingRef.current) return;
     if (!selectedGroup) {
       toast('상세 코드를 등록할 코드 그룹을 먼저 선택해 주세요.', 'info');
       return;
@@ -483,102 +227,14 @@ export default function CommonCodeClient({
     setIsOpen(true);
   };
 
-  const forceCloseDetailModal = () => {
+  const closeDetailModal = () => {
     setIsOpen(false);
     setEditingDetail(null);
     setModalTargetGroup(null);
   };
 
-  const closeDetailModal = () => {
-    if (detailSubmitAttemptRef.current || detailSavePendingRef.current
-      || detailDeletePendingRef.current || form.formState.isSubmitting) return;
-    forceCloseDetailModal();
-  };
-
-  const onSubmit = async (values: z.infer<typeof codeDetailFormSchema>) => {
-    if (detailSavePendingRef.current || detailDeletePendingRef.current) return;
-    if (!modalTargetGroup) {
-      const message = '저장할 코드 그룹을 확인할 수 없습니다. 창을 닫고 다시 시도해 주세요.';
-      form.setError('root.server', { type: 'server', message });
-      void form.focusError('root.server', 'server');
-      detailSubmitAttemptRef.current = false;
-      return;
-    }
-    const targetGroupId = modalTargetGroup.cdId;
-
-    /*
-     * [2026-10-20] 이 제품이 읽는 그룹의 상세 코드를 사용 안 함으로 바꾸거나 이름을 바꾸면 그 사용처의 선택지·검증·표시 이름이
-     * 바뀐다. 저장 전에 사용처를 보이고 확인을 받는다. 새 상세 코드 등록은 의도한 선택지 추가라 묻지 않는다.
-     */
-    const usages = codeUsagesOf(groups.find((group) => group.cdId === targetGroupId));
-    if (editingDetail && usages.length > 0) {
-      const disabling = editingDetail.useYn !== 'N' && values.useYn === 'N';
-      const renaming = (editingDetail.dtlCdNm ?? '') !== values.dtlCdNm;
-      if (disabling || renaming) {
-        const ok = await confirm({
-          title: disabling ? '이 제품이 읽는 상세 코드를 사용 안 함으로 전환' : '이 제품이 읽는 상세 코드의 이름 변경',
-          message: `${codeGroupLabel(modalTargetGroup)} 그룹은 이 제품이 읽는 그룹입니다. ‘${editingDetail.dtlCdNm}’(코드 ${editingDetail.dtlCd})의 `
-            + (disabling ? '사용 여부를 바꾸면' : '이름을 바꾸면') + ' 아래 사용처에 바로 반영됩니다.',
-          details: <CodeUsageList usages={usages} />,
-          detailsLabel: CODE_USAGE_DETAILS_LABEL,
-          confirmText: '저장',
-        });
-        if (!ok) { detailSubmitAttemptRef.current = false; return; }
-      }
-    }
-
-    detailSavePendingRef.current = true;
-    setIsDetailSaving(true);
-    try {
-      const res = await saveCodeDetail(null, {
-        ...values,
-        useYn: values.useYn as 'Y' | 'N',
-        cdId: targetGroupId,
-        isNew: !editingDetail,
-        // [2026-10-18] 수정 창을 열 때 읽은 버전 — 그 사이 다른 사람이 고쳤으면 서버가 409 로 거부해 덮어쓰지 않는다.
-        version: editingDetail?.version,
-      });
-
-      if (res.success) {
-        toast(res.message, 'success');
-        await queryClient.invalidateQueries({ queryKey: commonCodeKeys.detailCodes(targetGroupId) });
-        forceCloseDetailModal();
-      } else {
-        if (res.conflict) void queryClient.invalidateQueries({ queryKey: commonCodeKeys.detailCodes(targetGroupId) });
-        if (!form.applyServerErrors(res)) {
-          toast(res.message, 'error');
-        }
-      }
-    } catch (error) {
-      if (!form.applyServerErrors(error)) {
-        toast('서버 통신 중 오류가 발생했습니다. 입력 내용은 유지되므로 잠시 후 다시 시도해 주세요.', 'error');
-      }
-    } finally {
-      detailSavePendingRef.current = false;
-      detailSubmitAttemptRef.current = false;
-      setIsDetailSaving(false);
-    }
-  };
-
-  const submitDetailForm = (event?: React.BaseSyntheticEvent) => {
-    if (detailSubmitAttemptRef.current || detailSavePendingRef.current || detailDeletePendingRef.current) {
-      event?.preventDefault();
-      return;
-    }
-    detailSubmitAttemptRef.current = true;
-    const submit = form.handleSubmit(onSubmit, () => {
-      detailSubmitAttemptRef.current = false;
-    });
-    void submit(event).catch(() => {
-      detailSubmitAttemptRef.current = false;
-      detailSavePendingRef.current = false;
-      setIsDetailSaving(false);
-    });
-  };
-
   const columns: Column<CmmnDetailCode>[] = [
     ...COMMON_DETAIL_COLUMNS,
-    // 수정·삭제 권한이 하나도 없으면 관리 열을 두지 않는다.
     ...(canUpdateCode || canDeleteCode ? [{
       header: '관리',
       className: 'text-right w-24',
@@ -617,7 +273,7 @@ export default function CommonCodeClient({
             )}
           </div>
         );
-      }
+      },
     }] : []),
   ];
 
@@ -645,8 +301,6 @@ export default function CommonCodeClient({
           </Button>
         ) : undefined}
         masterTitle="코드 분류 및 그룹"
-        // 건수는 다른 시험이 동시에 분류·그룹을 만들면 바뀌는 값이다. 시각 회귀 mask 가 한 줄을 통째로 가리도록 문구 전체를
-        //   tabular-nums 하나로 감싼다 — 숫자만 감싸면 가린 상자 둘의 위치가 실행마다 달라 그 사이 글자가 차이로 잡혔다.
         masterDescription={<span className="tabular-nums">분류 {clCodes.length}개 · 그룹 {groups.length}개</span>}
         masterTools={(
           <div className="flex flex-wrap items-center gap-2">
@@ -755,55 +409,15 @@ export default function CommonCodeClient({
         saveShortcutDisabled={saveDisabled}
       />
 
-
-      {/* 구조(분류·그룹) 편집 모달 — 상세 코드 모달과 폼 패턴을 공유한다. */}
-      <StandardModal
-        isOpen={structureModal !== null}
-        onClose={closeStructureModal}
-        closeDisabled={isStructureFormPending}
-        title={structureModal?.kind === 'cluster'
-          ? (structureModal.mode === 'create' ? '코드 분류 등록' : '코드 분류 수정')
-          : (structureModal?.mode === 'create' ? '코드 그룹 등록' : '코드 그룹 수정')}
-        maxWidth="2xl"
-        footer={
-          <div className="flex w-full gap-4">
-            <Button
-              variant="outline"
-              onClick={closeStructureModal}
-              disabled={isStructureFormPending}
-              className="flex-1 rounded-lg border-2 border-border text-xs font-bold shadow-sm"
-            >
-              취소
-            </Button>
-            <Button
-              type="button"
-              onClick={() => submitStructureForm()}
-              disabled={isStructureFormPending}
-              aria-busy={isStructureFormPending || undefined}
-              className="flex-[2] rounded-lg border-none bg-primary text-xs font-bold text-primary-foreground shadow-sm"
-            >
-              <Save size={18} aria-hidden="true" />
-              {isStructureFormPending ? '저장 중…' : '저장'}
-            </Button>
-          </div>
-        }
-      >
-        {structureModal?.kind === 'cluster' ? (
-          <Form {...clusterForm}>
-            <form noValidate onSubmit={submitStructureForm} className="space-y-8 pt-4">
-              <FormErrorSummary labels={CODE_CLUSTER_FIELD_LABELS} onNavigate={clusterForm.focusError} />
-              <CodeClusterFields form={clusterForm} mode={structureModal.mode} />
-            </form>
-          </Form>
-        ) : structureModal ? (
-          <Form {...groupForm}>
-            <form noValidate onSubmit={submitStructureForm} className="space-y-8 pt-4">
-              <FormErrorSummary labels={CODE_GROUP_FIELD_LABELS} onNavigate={groupForm.focusError} />
-              <CodeGroupFields form={groupForm} mode={structureModal.mode} clCodes={clCodes} />
-            </form>
-          </Form>
-        ) : null}
-      </StandardModal>
+      <CommonCodeStructureModal
+        ref={structureModalRef}
+        clCodes={clCodes}
+        groups={groups}
+        flattenedNodes={flattenedNodes}
+        groupCountOf={groupCountOf}
+        onRefresh={() => router.refresh()}
+        onPendingChange={setIsStructureFormPending}
+      />
 
       {historyTarget && (
         <CommonCodeChangeHistoryDialog target={historyTarget} onClose={() => setHistoryTarget(null)} />
@@ -816,46 +430,15 @@ export default function CommonCodeClient({
         onSelect={handlePickCode}
       />
 
-      {/* Standard Modal for CRUD */}
-      <StandardModal
+      <CommonCodeDetailModal
         isOpen={isModalOpen}
+        editingDetail={editingDetail}
+        modalTargetGroup={modalTargetGroup}
+        groups={groups}
+        isDeletingDetail={deletingDetailKey !== null}
         onClose={closeDetailModal}
-        title={editingDetail ? '상세 코드 수정' : '상세 코드 등록'}
-        maxWidth="3xl"
-        footer={
-          <div className="flex w-full gap-4">
-            <Button
-              variant="outline"
-              onClick={closeDetailModal}
-              disabled={isDetailWritePending}
-              className="flex-1 rounded-lg border-2 border-border text-xs font-bold shadow-sm"
-            >
-              취소
-            </Button>
-            <Button
-              type="button"
-              onClick={() => submitDetailForm()}
-              disabled={isDetailWritePending}
-              aria-busy={isDetailFormPending || undefined}
-              className="flex-[2] rounded-lg border-none bg-primary text-xs font-bold text-primary-foreground shadow-sm"
-            >
-              <Plus size={18} aria-hidden="true" className="group-hover:rotate-90 transition-transform" />
-              {isDetailFormPending ? '저장 중…' : '저장'}
-            </Button>
-          </div>
-        }
-      >
-        <Form {...form}>
-          <form noValidate onSubmit={submitDetailForm} className="space-y-10 pt-4">
-            <FormErrorSummary
-              labels={CODE_DETAIL_FIELD_LABELS}
-              onNavigate={form.focusError}
-            />
-            <CodeDetailFields form={form} parentGroupId={modalTargetGroup?.cdId} isEditing={!!editingDetail} />
-          </form>
-        </Form>
-      </StandardModal>
+        onPendingChange={setIsDetailFormPending}
+      />
     </div>
   );
 }
-
