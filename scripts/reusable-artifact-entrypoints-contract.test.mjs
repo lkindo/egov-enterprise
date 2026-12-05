@@ -78,6 +78,8 @@ test('producer fixtures and the actual generated product preserve a distinct non
     assert.deepEqual([...jobs.keys()], ['artifact-verification']);
     const job = jobs.get('artifact-verification');
     assert.match(job, /^        run: node scripts\/adopter-project\.mjs verify$/m);
+    // 산출물 검증은 컴파일·하네스·스키마·타입·lint·build 까지다. 시험은 CI 가 따로 돌린다 — 빠지면 생성 제품에서 시험이 한 번도 돌지 않는다.
+    assert.match(job, /^        run: make test-ci\n      - name: Run frontend tests\n        run: pnpm -C frontend exec vitest run$/m);
     assert.match(read(root, '.githooks/pre-push'), /^node scripts\/adopter-project\.mjs verify$/m);
     assert.doesNotMatch(job, /verify-reusable-base|matrix\.profile|deploy\.sh|--execute/);
     assert.match(job, /gitleaks detect --source \. --no-git/);

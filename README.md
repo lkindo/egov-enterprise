@@ -34,13 +34,13 @@
 - **Database**: PostgreSQL (JPA/Hibernate)
 - **Architecture**: 멀티 모듈 (`foundation` / `business-core` / `business-app` / `api-server`). 단방향 의존·도메인 격리(ArchUnit)
 - **Mapping**: MapStruct (엔티티↔DTO 컴파일타임 매핑 표준)
-- **DB Migration**: Flyway (표준 베이스라인 — 빈 DB 부팅 가능)
+- **DB Migration**: Flyway (표준 베이스라인)
 - **Security**: Spring Security 7.x, JWT (Json Web Token)
 - **API**: RESTful API with OpenAPI 3.1 (springdoc 3.x)
 - **Build**: Gradle 9.7.1 (Version Catalog)
 <!-- upstream-only:start -->
 - **Legacy migration**: 온라인 모듈과 분리된 오프라인 이관 CLI `migration-tool`(이관할 때만 선택 실행)
-- **Flyway 기준선**: 원본 저장소의 버전 체인은 `V2_0` Postgres 표준 베이스라인에서 시작한다(생성 프로젝트는 DB 번들의 기준선을 쓴다)
+- **Flyway 기준선**: 원본 저장소의 버전 체인은 `V2_0` Postgres 표준 베이스라인에서 시작한다(생성 프로젝트는 DB 번들의 기준선을 쓴다). 이 체인은 새 빈 DB 에서 한 번에 끝까지 가지 않는다 — 「환경 설정 및 데이터베이스 자동 부트스트랩」의 원본 저장소 안내를 본다
 <!-- upstream-only:end -->
 
 ---
@@ -192,6 +192,8 @@ pnpm dev
 
 <!-- upstream-only:start -->
 원본 저장소의 버전 체인에서는 V2_2 가 `ROLE_ADMIN` 등 권한/메뉴 구조를 시드합니다.
+
+> ⚠ **원본 저장소의 체인은 새 빈 DB 에서 한 번에 끝나지 않습니다.** V2_99 까지가 구 인가 테이블을 만들고, 그 테이블을 걷는 Contract 는 운영자 절차라 일반 기동이 실행하지 않습니다. 그래서 부트스트랩이 만든 새 `egovdb` 에 `npm run dev`·`bootRun` 을 그대로 올리면 V2_100 이 `Menu reorganization requires authorization Contract after V2_99` 로 멈춥니다. 새 로컬 DB 는 [권한 모델 배포 전환 절차 — 격리 검증과 새 프로젝트 초기화](./docs/04-operations/authorization-cutover-runbook.md#격리-검증과-새-프로젝트-초기화)의 리허설 오버레이(`docker-compose.authz-e2e.yml`, 별도 볼륨의 `authz_e2e` DB)로 만들거나, 폐기해도 되는 DB 임을 확인한 뒤 같은 문서의 Expand → Contract 순서를 밟습니다. 브라우저 검증만 필요하면 격리 실행기(`npm run verify:e2e`)가 DB 를 스스로 만듭니다. 생성 프로젝트의 DB 번들은 Contract 까지 리허설한 최종 스키마라 이 단계가 없습니다.
 <!-- upstream-only:end -->
 
 아래 원클릭 부트스트랩 명령을 실행하면 필요한 환경 파일 준비와 로컬 개발 환경 구성이 자동 수행됩니다.

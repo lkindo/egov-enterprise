@@ -207,7 +207,8 @@ export function inspectReusableGovernance(root = ROOT, { requireLock = true, ado
       // 이관 승인 원장은 이관 도구를 실제로 포함한 구성에만 둔다(ADR-0062 이후 생성물은 미포함).
       check(Boolean(metadata.migrationEnvironmentReview) === hasMigrationTool(lock), 'Migration review scope differs from the migration-tool boundary');
     }
-    check(exact(adopter?.revision.codeScope ?? metadata.codeScope, projectedCodeScope(root)), 'Source evidence scope changed; inherited approval requires review before artifact certification');
+    check(exact(adopter?.revision.codeScope ?? metadata.codeScope, projectedCodeScope(root)), 'Source evidence scope changed; inherited approval requires review before artifact certification'
+      + ' — if Java or permissions were added on purpose, register them (docs/03-guides/generated-project-additions.md) and run npm run verify:adopter');
     const activeArtifacts = metadata.activeArtifacts ?? [];
     check(exact(activeArtifacts.map(row => row.path).sort(), [...ACTIVE_ARTIFACTS].sort()), 'Active artifact hash population must be exact');
     for (const artifact of activeArtifacts) {

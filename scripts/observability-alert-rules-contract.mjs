@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 export const PATHS = Object.freeze({
   rules: 'config/observability/prometheus-alert-rules.yml',
+  scrapeConfig: 'config/observability/prometheus.yml',
   applicationYml: 'api-server/src/main/resources/application.yml',
   rateLimitFilter: 'business-core/src/main/java/nuri/business/security/filter/RateLimitFilter.java',
   rateLimitTest: 'business-core/src/test/java/nuri/business/security/filter/RateLimitFilterTest.java',
@@ -44,15 +45,23 @@ export const REQUIRED_ALERTS = Object.freeze(['EgovRateLimitRejectionsSustained'
   'EgovAttachmentIntegrityNoHealthyRun', 'EgovAttachmentIntegrityDisabled', 'EgovAttachmentIntegrityUnhealthy',
   'EgovAttachmentIntegrityObservationFailed', 'EgovDurableWorkFailed', 'EgovDurableWorkDueBacklog',
   'EgovDurableWorkObservationFailed', 'EgovApiServerErrorRateHigh', 'EgovDbConnectionPoolTimeout',
-  'EgovDbConnectionPoolPendingHigh', 'EgovApiLatencyHigh']);
+  'EgovDbConnectionPoolPendingHigh', 'EgovApiLatencyHigh', 'EgovApiTargetDown', 'EgovApiTargetAbsent']);
 
 const APPLICATION_TAG_EVIDENCE = [PATHS.applicationYml, 'application: ${spring.application.name'];
+// job 이름은 값 전체가 같아야 한다 — 앞부분만 같은 이름(egov-api-prod)이면 규칙의 job="egov-api" 가 대상을 잃는다.
+const SCRAPE_JOB_EVIDENCE = [PATHS.scrapeConfig, /^\s*-?\s*job_name\s*:\s*["']?egov-api["']?(?:\s+#.*)?\s*$/m];
 
 /**
  * 경보가 참조할 수 있는 메트릭. 새 메트릭을 경보에 쓰려면 원천과 **노출 이름·태그를 실제로 확인한 테스트**를 함께 적는다.
- * evidence 는 [파일, 코드 조각] 이며 주석을 제거한 원문에 있어야 한다.
+ * evidence 는 [파일, 코드 조각 또는 정규식] 이며 주석을 제거한 원문에 있어야 한다.
  */
 export const METRIC_BINDINGS = Object.freeze({
+  // up 은 앱이 내보내지 않고 Prometheus 가 스크레이프 대상마다 남긴다 — 원천은 스크레이프 설정의 job 이름이다.
+  up: {
+    labels: ['job', 'instance'],
+    evidence: [SCRAPE_JOB_EVIDENCE],
+    labelValues: { job: { 'egov-api': SCRAPE_JOB_EVIDENCE } },
+  },
   security_ratelimit_rejected_total: {
     labels: ['application', 'bucket'],
     evidence: [
@@ -298,7 +307,8 @@ export function evaluateAlertRules(files) {
   const rulesSource = files[PATHS.rules];
   if (rulesSource == null) return [`${PATHS.rules}: 경보 규칙 파일이 없습니다.`];
 
-  const hasEvidence = ([path, snippet]) => files[path] != null && codeOf(path, files[path]).includes(snippet);
+  const hasEvidence = ([path, snippet]) => files[path] != null
+    && (snippet instanceof RegExp ? snippet.test(codeOf(path, files[path])) : codeOf(path, files[path]).includes(snippet));
   const requireEvidence = (owner, evidence) => {
     if (!hasEvidence(evidence)) {
       errors.push(`${owner}: 결속 증거가 코드에 없습니다 — ${evidence[0]} 에 \`${evidence[1]}\` (주석은 증거가 아닙니다).`);

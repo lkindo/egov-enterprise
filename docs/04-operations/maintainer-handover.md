@@ -37,6 +37,7 @@
 | 비밀 키를 바꾼다(JWT·암호화·MFA) | 키 교체 절차와 백업을 따른다 — 잃으면 암호문을 읽지 못한다 | [crypto-key-rotation.md](crypto-key-rotation.md), [mfa-operations.md](mfa-operations.md) |
 | 백업·복원 | 앱 중지 창의 한 세트(덤프·첨부·manifest)로 받고 훈련 도구로 복원을 확인한다 | [backup-and-restore-runbook.md](backup-and-restore-runbook.md) |
 | 운영 배포 | 운영 오버레이와 배포 스크립트의 사전 검증을 지난다 | [docker-compose.prod.yml](../../docker-compose.prod.yml), [deploy.sh](../../scripts/deploy.sh) |
+| 릴리스를 자른다(도입자에게 영향 있는 변경이 쌓였을 때, 최소 월 1회) | main 이력 사전 점검 뒤 `v*` 태그를 밀고 릴리스 본문에 도입자 이행 노트를 붙인다. 태그는 운영 배포를 일으키지 않는다 | [release-runbook.md](release-runbook.md) |
 | 위험이 새로 보인다 | 재현할 수 있으면 gap 으로 남긴다. 추측은 남기지 않는다 | [known-gaps.md](../../.agent/memory/known-gaps.md) |
 | 결정을 내린다 | 아키텍처·제품 경계는 ADR, 앞으로의 작업을 제약하는 운영 규칙은 그것이 속한 규범 문서에 문장으로, 승인은 그 승인이 걸리는 원장·런북에 남긴다(운영 결정 번호는 원장·계약이 번호를 요구하는 승인에만 새로 쓴다) | [AGENTS.md Documentation and memory](../../AGENTS.md#documentation-and-memory), [ADR 색인](../02-architecture/decisions/README.md) |
 
