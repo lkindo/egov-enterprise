@@ -85,7 +85,9 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    - `FILE_UPLOAD_ALLOW_UNSCANNED` — 검사기 없는 이미지면 `true`([upload-malware-scanning.md](upload-malware-scanning.md)).
    - `ADMIN_INITIAL_PASSWORD` — 첫 기동 때 관리자 계정에 한 번 설정된다. 보호계정이라 첫 로그인 뒤 TOTP 등록을 요구한다(`MFA_REQUIRE_PROTECTED` 기본 `true`).
    - `EDGE_HTTP_PORT=127.0.0.1:8088`, `EDGE_TRUSTED_UPSTREAM=<edge 가 보는 TLS 프록시 출발지>/32` — 아래 6번.
-   - 메모리가 작은 서버는 `API_MEM_LIMIT`(힙은 그 70%)·`FRONTEND_MEM_LIMIT`·`DB_MEM_LIMIT`·`EDGE_MEM_LIMIT` 를 줄인다.
+   - 메모리가 작은 서버는 `API_MEM_LIMIT`(힙은 그 70%)·`FRONTEND_MEM_LIMIT`·`DB_MEM_LIMIT` 를 줄인다. `EDGE_MEM_LIMIT` 는
+     160MiB(edge `/tmp` 128MB + 32MiB) 아래로 내리면 `deploy.sh` 가 배포를 멈춘다 — edge 가 받는 중인 요청 본문이 그 메모리에
+     들어, 상한이 `/tmp` 에 가까우면 겹친 업로드에서 edge 가 OOM 으로 종료된다([실측](deployment-topology-boundary.md#4-업로드-본문과-컨테이너-메모리)).
      1GB 서버에서는 API 기동이 스왑 탓에 8~15분 걸려 헬스 판정(30초 × 10회)을 넘으므로, 아래 5번의 overlay 에서 api 에
      `healthcheck.start_period`(예: `25m`)를 주고 `JAVA_OPTS` 로 힙을 물리 여유에 맞춰 줄인다(예: `-XX:MaxRAMPercentage=50
      -XX:+UseSerialGC -XX:TieredStopAtLevel=1`) — 큰 힙이 스왑되면 GC 가 그것을 훑느라 기동이 더 늦어진다. 그래도 기동 검사의
