@@ -49,12 +49,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  *   <li>{@code docker-compose.prod.yml} 이 {@code SPRING_APPLICATION_JSON} 을 재정의하지 않으면 위반 —
  *       base 의 JSON 이 datasource 를 개발 DB 로 못 박고 있고 SAJ 는 OS 환경변수·prod yml 보다 <b>상위</b>라,
  *       교체하지 않으면 운영 DB 설정이 조용히 무시된다.</li>
- *   <li>{@code application.yml}/{@code application-prod.yml} 의 {@code spring.datasource} 에 {@code jdbc-url}
+ *   <li>{@code application.yml}/{@code application-prod.yml} 의 {@code spring.datasource} 에 {@code url}
  *       키가 없으면 위반(기동 차단 결함).</li>
- *   <li>base {@code application.yml} 에 flat {@code spring.datasource.connection-timeout} 이 없거나 상한
+ *   <li>base {@code application.yml} 에 {@code spring.datasource.hikari.connection-timeout} 이 없거나 상한
  *       ({@value #MAX_CONNECTION_TIMEOUT_MS}ms)을 넘으면 위반.</li>
- *   <li>실효가 없는 {@code spring.datasource.hikari.*} 키가 재유입되거나, flat 최대/최소 풀 크기가
- *       누락·역전·과대 설정되면 위반.</li>
+ *   <li>Boot 가 조용히 무시하는 평평한 {@code spring.datasource.{jdbc-url,connection-timeout,...}} 키가 재유입되거나,
+ *       hikari 최대/최소 풀 크기·pool-name 이 누락·역전·과대 설정되거나, main 에 수동 DataSource 빈이 생기면 위반.</li>
  * </ol>
  *
  * <p><b>수량 하한 동결은 의도적으로 만들지 않는다</b> — 풀 크기 등 "N 이상" 동결은 항목 교체로 우회되고
@@ -84,13 +84,18 @@ class ConfigSafetyLinterTest {
     private static final String KEY_ALLOW_CIRCULAR_REFERENCES = "spring.main.allow-circular-references";
     private static final String KEY_EXPOSURE_INCLUDE = "management.endpoints.web.exposure.include";
     private static final String KEY_SHOW_DETAILS = "management.endpoint.health.show-details";
-    private static final String KEY_JDBC_URL = "spring.datasource.jdbc-url";
-    private static final String KEY_CONNECTION_TIMEOUT = "spring.datasource.connection-timeout";
-    private static final String KEY_MAX_POOL_SIZE = "spring.datasource.maximum-pool-size";
-    private static final String KEY_MIN_IDLE = "spring.datasource.minimum-idle";
+    private static final String KEY_DATASOURCE_URL = "spring.datasource.url";
+    private static final String KEY_CONNECTION_TIMEOUT = "spring.datasource.hikari.connection-timeout";
+    private static final String KEY_MAX_POOL_SIZE = "spring.datasource.hikari.maximum-pool-size";
+    private static final String KEY_MIN_IDLE = "spring.datasource.hikari.minimum-idle";
+    private static final String KEY_POOL_NAME = "spring.datasource.hikari.pool-name";
     private static final String KEY_MULTIPART_MAX_FILE_SIZE = "spring.servlet.multipart.max-file-size";
     private static final String KEY_MULTIPART_MAX_REQUEST_SIZE = "spring.servlet.multipart.max-request-size";
-    private static final String IGNORED_HIKARI_PREFIX = "spring.datasource.hikari";
+    /** Boot DataSourceAutoConfiguration 이 바인딩하지 않는 평평한 키 — 선언해도 조용히 무시된다. */
+    private static final Set<String> IGNORED_FLAT_DATASOURCE_KEYS = Set.of(
+            "spring.datasource.jdbc-url", "spring.datasource.connection-timeout",
+            "spring.datasource.maximum-pool-size", "spring.datasource.minimum-idle",
+            "spring.datasource.pool-name", "spring.datasource.leak-detection-threshold");
     /** [W1-12] 관리 포트 분리 여부. 이 키가 선언된 순간 헬스체크 이전·호스트 미노출 두 전제가 함께 요구된다. */
     private static final String KEY_MANAGEMENT_PORT = "management.server.port";
 
@@ -297,13 +302,14 @@ class ConfigSafetyLinterTest {
         // ── 4·5) prod 오버레이: 프로파일 prod 고정 + SPRING_APPLICATION_JSON 재정의
         auditProdOverlay(composeProdSrc, violations);
 
-        // ── 6) datasource jdbc-url (LegacyConfig 바인딩 제약 — 없으면 기동 불가)
-        auditJdbcUrl("application.yml", base, violations);
-        auditJdbcUrl("application-prod.yml", prod, violations);
+        // ── 6) datasource url (Boot 표준 바인딩 — 없으면 기동 불가)
+        auditDatasourceUrl("application.yml", base, violations);
+        auditDatasourceUrl("application-prod.yml", prod, violations);
 
-        // ── 7) flat connection-timeout 상한
+        // ── 7) hikari connection-timeout 상한
         auditConnectionTimeout(base, violations);
         auditEffectiveHikariKeys(base, prod, violations);
+        auditNoManualDataSourceBean(root, violations);
         auditMultipartLimits(base, prod, violations);
 
         // ── 8) [W1-12] 관리 포트 분리 형상의 두 전제 (헬스체크 이전 · 호스트 미노출)
@@ -367,12 +373,12 @@ class ConfigSafetyLinterTest {
             }
             sb.append("\n💡 이 게이트가 지키는 것: 운영 배포가 개발 기본값(약한 시크릿·넓은 actuator 노출면·개발 DB)으로\n");
             sb.append("   조용히 굳는 경로. 설정을 되돌리기 전에 'prod 프로파일이 실제로 적용되는가' 를 먼저 자문하십시오.\n");
-            sb.append("   참조: docker-compose.prod.yml 머리주석 · application-prod.yml 의 jdbc-url 주석.\n");
+            sb.append("   참조: docker-compose.prod.yml 머리주석 · application-prod.yml 의 datasource 주석.\n");
             fail(sb.toString());
         }
 
         log.info("✅ 배포 형상 안전성 OK — prod 오버레이 존재(프로파일 prod + SAJ 재정의), actuator 노출면 {}종 배제, "
-                        + "jdbc-url 양쪽 선언, connection-timeout ≤ {}ms.",
+                        + "datasource url 양쪽 선언, hikari.connection-timeout ≤ {}ms.",
                 FORBIDDEN_ACTUATOR_ENDPOINTS.size(), MAX_CONNECTION_TIMEOUT_MS);
     }
 
@@ -1546,20 +1552,33 @@ class ConfigSafetyLinterTest {
     }
 
     /**
-     * {@code spring.datasource.jdbc-url} 부재는 스타일 문제가 아니라 <b>기동 차단 결함</b>이다.
-     * LegacyConfig.dataSource() 가 @Primary + @ConfigurationProperties("spring.datasource") 로
-     * HikariDataSource 에 직접 바인딩하는데 HikariConfig 에는 setUrl() 이 없다 → {@code url} 은 바인딩되지 않고
-     * jdbcUrl 이 null 인 채 driverClassName 만 세팅되어 HikariConfig.validate() 가
-     * "jdbcUrl is required with driverClassName." 로 실패한다.
+     * {@code spring.datasource.url} 부재는 기동 차단 결함이다. DataSource 는 Spring Boot 자동 설정이 {@code spring.datasource.url} 과
+     * {@code spring.datasource.hikari.*} 로 만들며, 평평한 {@code jdbc-url} 은 읽히지 않는다.
      */
-    private void auditJdbcUrl(String label, Map<String, String> yaml, List<String> violations) {
-        String jdbcUrl = yaml.get(KEY_JDBC_URL);
-        if (jdbcUrl == null || unquote(jdbcUrl).isEmpty()) {
-            violations.add(label + ": " + KEY_JDBC_URL + " 키가 없습니다 — 이것은 스타일이 아니라 **기동 차단**입니다."
-                    + " LegacyConfig.dataSource() 가 @Primary + @ConfigurationProperties(\"spring.datasource\") 로"
-                    + " HikariDataSource 에 직접 바인딩하는데 HikariConfig 에는 setUrl() 이 없어, `url` 만 두면"
-                    + " jdbcUrl 이 null 인 채 driverClassName 만 세팅되고 HikariConfig.validate() 가"
-                    + " \"jdbcUrl is required with driverClassName.\" 로 죽습니다. url 과 함께 jdbc-url 을 선언하십시오.");
+    private void auditDatasourceUrl(String label, Map<String, String> yaml, List<String> violations) {
+        String url = yaml.get(KEY_DATASOURCE_URL);
+        if (url == null || unquote(url).isEmpty()) {
+            violations.add(label + ": " + KEY_DATASOURCE_URL + " 키가 없습니다 — Boot DataSourceAutoConfiguration 이"
+                    + " 접속 주소를 못 받아 기동할 수 없습니다.");
+        }
+    }
+
+    /** 수동 {@code @Bean DataSource} 는 hikari.* 바인딩을 조용히 무력화하므로 main 소스에서 금지한다. */
+    private void auditNoManualDataSourceBean(Path root, List<String> violations) throws IOException {
+        Path multiModule = root.resolve("api-server/src/main/java/nuri/api/config");
+        Path configDir = Files.isDirectory(multiModule) ? multiModule : root.resolve("src/main/java/nuri/api/config");
+        if (!Files.isDirectory(configDir)) {
+            return;
+        }
+        try (var files = Files.walk(configDir)) {
+            for (Path file : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".java"))::iterator) {
+                String src = stripComments(Files.readString(file, StandardCharsets.UTF_8));
+                if ((src.contains("@Bean") && Pattern.compile("\\bDataSource\\s+\\w+\\s*\\(").matcher(src).find())
+                        || src.contains("DataSourceBuilder.create()")) {
+                    violations.add(root.relativize(file).toString().replace('\\', '/')
+                            + ": 수동 DataSource @Bean 이 있습니다 — Boot 표준 spring.datasource.hikari.* 바인딩을 덮어쓰면 풀 설정이 조용히 무시됩니다.");
+                }
+            }
         }
     }
 
@@ -1736,7 +1755,40 @@ class ConfigSafetyLinterTest {
     }
 
     @Test
-    @DisplayName("[2026-12-05 · H5] 관측 오버레이는 api 9090 을 obs-net 고정 IP 에만 바인딩한다 — 0.0.0.0·IP 불일치·서브넷 충돌은 red")
+    @DisplayName("[2026-12-05 · H5] datasource 풀 설정은 Boot 표준 hikari.* 만 인정 — 평평한 키·hikari 키 누락은 red")
+    void datasourcePoolKeysFollowBootStandardBinding() {
+        Map<String, String> ok = new LinkedHashMap<>();
+        ok.put(KEY_DATASOURCE_URL, "${DB_URL}");
+        ok.put(KEY_CONNECTION_TIMEOUT, "3000");
+        ok.put(KEY_MAX_POOL_SIZE, "20");
+        ok.put(KEY_MIN_IDLE, "2");
+        ok.put(KEY_POOL_NAME, "egov-hikaricp");
+        List<String> clean = new ArrayList<>();
+        auditDatasourceUrl("ok", ok, clean);
+        auditConnectionTimeout(ok, clean);
+        auditEffectiveHikariKeys(ok, ok, clean);
+        assertTrue(clean.isEmpty(), clean::toString);
+
+        for (String ignored : IGNORED_FLAT_DATASOURCE_KEYS) {
+            Map<String, String> flat = new LinkedHashMap<>(ok);
+            flat.put(ignored, "1");
+            List<String> violations = new ArrayList<>();
+            auditEffectiveHikariKeys(flat, ok, violations);
+            assertFalse(violations.isEmpty(), ignored);
+        }
+        for (String required : List.of(KEY_DATASOURCE_URL, KEY_CONNECTION_TIMEOUT, KEY_MAX_POOL_SIZE, KEY_POOL_NAME)) {
+            Map<String, String> missing = new LinkedHashMap<>(ok);
+            missing.remove(required);
+            List<String> violations = new ArrayList<>();
+            auditDatasourceUrl("missing", missing, violations);
+            auditConnectionTimeout(missing, violations);
+            auditEffectiveHikariKeys(missing, ok, violations);
+            assertFalse(violations.isEmpty(), required);
+        }
+    }
+
+    @Test
+    @DisplayName("[2026-12-05 · H5] observability 오버레이는 api 9090 을 obs-net 고정 IP 에만 바인딩한다")
     void observabilityOverlayRejectsBroadBindingAndSubnetDrift() throws IOException {
         Path root = resolveRepoRoot();
         Path obsPath = root.resolve(COMPOSE_OBSERVABILITY);
@@ -1801,12 +1853,11 @@ class ConfigSafetyLinterTest {
         return m.matches() ? m.group(1).trim() : value;
     }
 
-    /** flat 키만 실효를 가진다(nested spring.datasource.hikari.* 는 LegacyConfig 바인딩상 조용히 무시됨). */
+    /** Boot 표준 바인딩에서는 spring.datasource.hikari.connection-timeout 만 실효를 가진다. */
     private void auditConnectionTimeout(Map<String, String> base, List<String> violations) {
         String raw = base.get(KEY_CONNECTION_TIMEOUT);
         if (raw == null || unquote(raw).isEmpty()) {
-            violations.add("application.yml: flat " + KEY_CONNECTION_TIMEOUT + " 키가 사라졌습니다 —"
-                    + " nested spring.datasource.hikari.* 는 LegacyConfig 바인딩상 런타임에 적용되지 않으므로,"
+            violations.add("application.yml: " + KEY_CONNECTION_TIMEOUT + " 키가 사라졌습니다 —"
                     + " 이 키가 없으면 실효값이 Hikari 기본 30초로 되돌아가고 커넥션 고갈이 대량 500 으로 표출됩니다.");
             return;
         }
@@ -1822,7 +1873,7 @@ class ConfigSafetyLinterTest {
         }
     }
 
-    /** LegacyConfig 직접 바인딩에서 실제로 먹는 flat Hikari 키와 보수적 풀 예산을 검증한다. */
+    /** Boot 표준 바인딩에서 실제로 먹는 hikari.* 키와 보수적 풀 예산을 검증하고, 조용히 무시되는 평평한 키는 금지한다. */
     private void auditEffectiveHikariKeys(
             Map<String, String> base,
             Map<String, String> prod,
@@ -1831,15 +1882,18 @@ class ConfigSafetyLinterTest {
                 "application.yml", base,
                 "application-prod.yml", prod).entrySet()) {
             profile.getValue().keySet().stream()
-                    .filter(key -> key.equals(IGNORED_HIKARI_PREFIX)
-                            || key.startsWith(IGNORED_HIKARI_PREFIX + "."))
+                    .filter(IGNORED_FLAT_DATASOURCE_KEYS::contains)
                     .forEach(key -> violations.add(profile.getKey() + ": 실효 없는 키 '" + key
-                            + "' 가 있습니다 — LegacyConfig는 HikariDataSource에 spring.datasource를 직접 바인딩하므로"
-                            + " spring.datasource.hikari.* 를 조용히 무시합니다. flat 키로 옮기십시오."));
+                            + "' 가 있습니다 — Boot 자동 설정은 spring.datasource 바로 아래의 풀 키를"
+                            + " 조용히 무시합니다. spring.datasource.hikari.* 로 옮기십시오."));
         }
 
         Long maxPool = parsePositiveConfig(base.get(KEY_MAX_POOL_SIZE), KEY_MAX_POOL_SIZE, violations);
         Long minIdle = parsePositiveConfig(base.get(KEY_MIN_IDLE), KEY_MIN_IDLE, violations);
+        String poolName = base.get(KEY_POOL_NAME);
+        if (poolName == null || unquote(poolName).isEmpty()) {
+            violations.add("application.yml: " + KEY_POOL_NAME + " 키가 없습니다 — Prometheus 경보의 pool=\"egov-hikaricp\" 레이블이 사라집니다.");
+        }
         if (maxPool != null && maxPool > MAX_POOL_SIZE) {
             violations.add("application.yml: " + KEY_MAX_POOL_SIZE + "=" + maxPool + "가 안전 상한("
                     + MAX_POOL_SIZE + ")을 넘습니다 — DB max_connections 예산 확인 없이 풀을 확장하지 마십시오.");
@@ -1918,7 +1972,7 @@ class ConfigSafetyLinterTest {
 
     private Long parsePositiveConfig(String raw, String key, List<String> violations) {
         if (raw == null || unquote(raw).isEmpty()) {
-            violations.add("application.yml: flat " + key + " 키가 없습니다.");
+            violations.add("application.yml: " + key + " 키가 없습니다.");
             return null;
         }
         Long value = parseMillis(unquote(raw));

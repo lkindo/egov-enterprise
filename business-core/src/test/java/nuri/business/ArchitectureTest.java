@@ -14,7 +14,7 @@ import nuri.business.architecture.LayeredArchitectureRules;
  * 스캔 대상은 모듈마다 다르므로 {@code @AnalyzeClasses} 만 여기 남기고 규칙은 포함해 쓴다.
  */
 @AnalyzeClasses(
-        packages = "nuri",
+        packages = {"nuri", "egovframework"},
         importOptions = {
                 ImportOption.DoNotIncludeTests.class,
                 LayeredArchitectureRules.ExcludeQClasses.class,

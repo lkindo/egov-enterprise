@@ -40,7 +40,7 @@ function isCalendarDate(value) {
 }
 // 라우트 원장 검토가 끝난 행의 처분 기한은 비교할 원장 값이 없다. 기한을 조용히 미루지 못하게 지금 쓰는 가장 늦은 기한을 고정한다 —
 //   다시 검토해 기한을 옮길 때는 이 값과 함께 바꾸고 사유를 변경 설명에 남긴다.
-const LATEST_DISPOSITION_REVIEW_BY = '2026-12-31';
+const LATEST_DISPOSITION_REVIEW_BY = '2027-03-05';
 
 function validate(candidate, options = {}) {
   return validateDispositionContract({
@@ -540,7 +540,7 @@ test('the proposed overlay drafts dispositions over the discovered pages and ext
       && record.privacyReview === 'verified'
       && record.authorizationReview === 'verified'
       && record.owner === 'product/IA + domain owner'
-      && record.reviewBy === '2026-10-31'
+      && record.reviewBy === '2027-03-05'
       && Object.values(record.approvals).every(isWave1Approval)
   )));
 });

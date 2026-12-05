@@ -26,7 +26,6 @@ public class ProdRequiredPropertiesGuard implements InitializingBean {
     private static final List<String> REQUIRED_PROD_KEYS = List.of(
             "spring.mail.host",
             "spring.datasource.url",
-            "spring.datasource.jdbc-url",
             "spring.datasource.username",
             "spring.datasource.password",
             "Globals.File.algorithmKey",

@@ -12,7 +12,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
  * api-server 모듈 아키텍처 검증 테스트 (ArchUnit)
  */
 @AnalyzeClasses(
-    packages = "nuri",
+    packages = {"nuri", "egovframework"},
     importOptions = {
         ImportOption.DoNotIncludeTests.class
     }

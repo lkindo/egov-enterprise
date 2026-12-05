@@ -103,7 +103,7 @@ public final class LayeredArchitectureRules {
 
     @ArchTest
     public static final ArchRule foundation_should_not_depend_on_business =
-            noClasses().that().resideInAPackage("nuri.foundation..")
+            noClasses().that().resideInAnyPackage("nuri.foundation..", "egovframework..")
                     .should().dependOnClassesThat().resideInAPackage("nuri.business..")
                     .because("프레임워크 핵심(foundation) 모듈은 애플리케이션(business) 모듈에 의존해서는 안 됩니다");
 }

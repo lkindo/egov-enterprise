@@ -292,9 +292,6 @@ subprojects { subproject ->
         constraints {
             // egovframe-rte-fdl-property:5.0.0 경유. YAML/JSON 파싱 시 StackOverflowError.
             implementation('org.apache.commons:commons-configuration2') { version { require '2.15.0' } }
-            // commons-email:1.6.0 경유의 레거시 javax 계열. SMTP 인젝션.
-            // (Boot mail starter 가 쓰는 org.eclipse.angus:jakarta.mail 2.0.5 와는 별개 아티팩트다.)
-            implementation('com.sun.mail:jakarta.mail') { version { require '1.6.8' } }
             // googleauth:1.5.0(TOTP 2FA) 경유. httpclient 4.x 는 Boot 3.x BOM 관리 대상이 아니다.
             implementation('org.apache.httpcomponents:httpclient') { version { require '4.5.13' } }
             // springdoc 3.2.0 경유. swagger-ui 5.34.0 webjar 의 번들 JS 가 DOMPurify 3.4.16 을 묶는다

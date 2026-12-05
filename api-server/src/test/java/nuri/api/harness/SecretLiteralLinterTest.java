@@ -614,8 +614,8 @@ class SecretLiteralLinterTest {
                 }
             }
         }
-        if (dbUrlLines < 2) {
-            fail("게이트 무결성 파손: " + name + " 의 url/jdbc-url 스캔이 하한(2) 미만입니다.");
+        if (dbUrlLines < 1) {
+            fail("게이트 무결성 파손: " + name + " 의 url/jdbc-url 스캔이 하한(1) 미만입니다.");
         }
     }
 

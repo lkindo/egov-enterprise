@@ -17,19 +17,16 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
-import javax.sql.DataSource;
 import nuri.foundation.core.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
 import org.springframework.boot.jdbc.autoconfigure.metrics.DataSourcePoolMetricsAutoConfiguration;
 import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsAutoConfiguration;
 import org.springframework.boot.micrometer.metrics.autoconfigure.export.prometheus.PrometheusMetricsExportAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -82,21 +79,28 @@ class GoldenSignalMetricsTest {
     }
 
     @Test
-    @DisplayName("LegacyConfig 식 @Primary HikariDataSource 에도 DataSourcePoolMetricsAutoConfiguration 이 pool=egov-hikaricp 메트릭을 바인딩한다")
+    @DisplayName("Boot DataSourceAutoConfiguration 이 spring.datasource.hikari.* 를 바인딩하고 DataSourcePoolMetricsAutoConfiguration 이 pool=egov-hikaricp 메트릭을 노출한다")
     void hikariPoolMetricsAndTimeoutsAreScrapedWithConfiguredPoolName() throws Exception {
-        String configuredPoolName = mainYamlProperty("spring.datasource.pool-name");
+        String configuredPoolName = mainYamlProperty("spring.datasource.hikari.pool-name");
         assertThat(configuredPoolName).isEqualTo("egov-hikaricp");
 
         ApplicationContextRunner runner = new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
                         MetricsAutoConfiguration.class,
                         PrometheusMetricsExportAutoConfiguration.class,
+                        DataSourceAutoConfiguration.class,
                         DataSourcePoolMetricsAutoConfiguration.class))
-                .withUserConfiguration(PrimaryHikariConfig.class)
                 .withPropertyValues(
                         "management.metrics.tags.application=egov-enterprise",
                         "management.prometheus.metrics.export.enabled=true",
-                        "test.hikari.pool-name=" + configuredPoolName);
+                        "spring.datasource.url=jdbc:h2:mem:golden_signal_pool;DB_CLOSE_DELAY=-1",
+                        "spring.datasource.driver-class-name=org.h2.Driver",
+                        "spring.datasource.username=sa",
+                        "spring.datasource.password=",
+                        "spring.datasource.hikari.pool-name=" + configuredPoolName,
+                        "spring.datasource.hikari.maximum-pool-size=1",
+                        "spring.datasource.hikari.minimum-idle=1",
+                        "spring.datasource.hikari.connection-timeout=250");
 
         runner.run(context -> {
             PrometheusMeterRegistry prometheus = context.getBean(PrometheusMeterRegistry.class);
@@ -180,25 +184,6 @@ class GoldenSignalMetricsTest {
         Object value = sources.get(0).getProperty(key);
         assertThat(value).as("%s 가 %s 에 없다", key, file).isNotNull();
         return value.toString();
-    }
-
-    @Configuration(proxyBeanMethods = false)
-    static class PrimaryHikariConfig {
-
-        @Bean(name = "dataSource")
-        @Primary
-        DataSource dataSource(org.springframework.core.env.Environment environment) {
-            HikariDataSource dataSource = new HikariDataSource();
-            dataSource.setPoolName(environment.getRequiredProperty("test.hikari.pool-name"));
-            dataSource.setDriverClassName("org.h2.Driver");
-            dataSource.setJdbcUrl("jdbc:h2:mem:golden_signal_pool;DB_CLOSE_DELAY=-1");
-            dataSource.setUsername("sa");
-            dataSource.setPassword("");
-            dataSource.setMaximumPoolSize(1);
-            dataSource.setMinimumIdle(1);
-            dataSource.setConnectionTimeout(250);
-            return dataSource;
-        }
     }
 
     @RestController

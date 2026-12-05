@@ -21,18 +21,14 @@ dependencies {
     testCompileOnly 'org.projectlombok:lombok'
     testAnnotationProcessor 'org.projectlombok:lombok'
 
-    implementation 'jakarta.json:jakarta.json-api:2.1.3'
-    implementation libs.parsson
     implementation libs.postgresql
-
-    implementation libs.commons.email
 
     // [2026-10-19 제거] Spring Batch(spring-batch-infrastructure·starter-batch)·egovframe-rte-bat-core·starter-quartz·
     //   commons-net·jdom2·commons-dbcp2·scribejava(apis·core). 소스 import·설정·자동 구성 제외 목록 어디에도 쓰는 곳이 없었다
     //   (2026-10-19 품질 평가 과제 7). 배치·예약 작업은 @Scheduled 와 tb_sys_job 내구 원장(ADR-0025)이 맡고, 커넥션 풀은
     //   HikariCP, 외부 로그인(OAuth)·FTP·XML 트리 처리는 없다. 되살릴 때는 쓰는 코드와 함께 넣는다.
-    implementation libs.egovframe.rte.fdl.excel
-    implementation libs.egovframe.rte.fdl.security
+    // XlsxExport 가 SXSSFWorkbook 을 직접 쓴다. 종전에는 egovframe-rte-fdl-excel 의 전이로만 들어왔다.
+    implementation libs.poi.ooxml
     // [2026-08-07 제거] spring-ai-pgvector-store — VectorStore 사용처 0건이었고,
     //   test/e2e 프로파일은 PgVectorStoreAutoConfiguration 을 명시적으로 배제하고 있었다.
 
@@ -46,6 +42,8 @@ dependencies {
     testImplementation 'org.springframework.boot:spring-boot-starter-opentelemetry-test'
     testImplementation 'org.springframework.security:spring-security-test'
     testImplementation libs.h2
+    // foundation 은 TOTP 라이브러리를 implementation 으로만 쓴다 — MfaFlowIntegrationTest 가 직접 쓴다.
+    testImplementation 'com.warrenstrange:googleauth:1.5.0'
     testImplementation testFixtures(project(':business-core'))
     testImplementation testFixtures(project(':business-app'))
     testRuntimeOnly libs.h2

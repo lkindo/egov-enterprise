@@ -37,20 +37,18 @@ spring:
   datasource:
     # DB 접속 설정 (환경변수 우선, 미설정 시 로컬 PostgreSQL 기본값)
     url: ${DB_URL:jdbc:postgresql://localhost:5432/egovdb?currentSchema=public&prepareThreshold=0}
-    jdbc-url: ${DB_URL:jdbc:postgresql://localhost:5432/egovdb?currentSchema=public&prepareThreshold=0}
     username: ${DB_USERNAME:egov}
     password: ${DB_PASSWORD:egov123}
     driver-class-name: org.postgresql.Driver
 
-    # ⚠ LegacyConfig.dataSource()가 @Primary + @ConfigurationProperties("spring.datasource")로
-    #   HikariDataSource에 직접 바인딩하므로 Hikari 키는 flat 레벨에 둔다(spring.datasource.hikari.* 무시).
-    #   HikariConfig에 setUrl()이 없어 위 url/jdbc-url 중복 선언이 필요하다.
-    # 커넥션 획득 대기 상한(ms). 타임아웃 시 GlobalExceptionHandler가 503 + Retry-After로 응답한다.
-    connection-timeout: ${DB_POOL_CONNECTION_TIMEOUT_MS:3000}
-    # 요청 처리 및 비동기 실행자(audit·notification·durable-work·taskExecutor·logExecutor) 경합 여유 확보
-    maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
-    minimum-idle: ${DB_POOL_MIN_IDLE:2}
-    pool-name: egov-hikaricp
+    # Spring Boot 표준 바인딩: url 은 spring.datasource.url, 풀 설정은 spring.datasource.hikari.* 만 실효를 가진다(평평한 spring.datasource.connection-timeout 등은 조용히 무시된다).
+    hikari:
+      # 커넥션 획득 대기 상한(ms). 타임아웃 시 GlobalExceptionHandler가 503 + Retry-After로 응답한다.
+      connection-timeout: ${DB_POOL_CONNECTION_TIMEOUT_MS:3000}
+      # 요청 처리 및 비동기 실행자(audit·notification·durable-work·taskExecutor·logExecutor) 경합 여유 확보
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:20}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      pool-name: egov-hikaricp
 
   jpa:
     open-in-view: false

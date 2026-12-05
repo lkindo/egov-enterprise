@@ -1,14 +1,10 @@
 package nuri.api.config;
 
-import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.jdbc.DataSourceBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.PropertySource;
 import org.springframework.context.support.PropertySourcesPlaceholderConfigurer;
 import org.springframework.core.io.ClassPathResource;
-import javax.sql.DataSource;
 
 @Configuration
 @PropertySource(value = "classpath:/egovframework/egovProps/globals.properties", ignoreResourceNotFound = true)
@@ -24,12 +20,8 @@ public class LegacyConfig {
         return configurer;
     }
 
-    @Bean(name = "dataSource")
-    @Primary
-    @ConfigurationProperties(prefix = "spring.datasource")
-    public DataSource dataSource() {
-        return DataSourceBuilder.create().build();
-    }
+    // DataSource 는 Spring Boot 자동 설정이 만든다 — spring.datasource.url 과 spring.datasource.hikari.* 가 표준 바인딩이다.
+    //  수동 @Bean DataSource 를 두면 hikari.* 가 조용히 무시되므로 두지 않는다(ConfigSafetyLinterTest 가 고정).
 
     // [정리 2026-07-18(2)] egov.dataSource lazy 별칭 빈 제거 — egov IdGnr/SqlMap(§2.A) 소거 후 소비처 0
     //  (@Qualifier("egov.dataSource") 참조 0 실측). primary dataSource 로의 死 별칭이라 컨테이너 표면 축소.

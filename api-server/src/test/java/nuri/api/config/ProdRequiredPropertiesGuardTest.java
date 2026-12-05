@@ -52,7 +52,6 @@ class ProdRequiredPropertiesGuardTest {
         assertThatThrownBy(guard::validate)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("spring.datasource.url")
-                .hasMessageContaining("spring.datasource.jdbc-url")
                 .hasMessageContaining("spring.datasource.password");
     }
 
