@@ -49,7 +49,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class LockWaitTimeoutIntegrationTest {
 
     private static final String LOCK_TIMEOUT_KEY = "spring.jpa.properties.jakarta.persistence.lock.timeout";
+    private static final String QUERY_TIMEOUT_KEY = "spring.jpa.properties.jakarta.persistence.query.timeout";
+    private static final String JDBC_QUERY_TIMEOUT_KEY = "spring.jdbc.template.query-timeout";
 
+    @Autowired private jakarta.persistence.EntityManager entityManager;
     @Autowired private DeptManageRepository departments;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
@@ -82,6 +85,38 @@ class LockWaitTimeoutIntegrationTest {
         assertThat(Integer.parseInt(configured)).as("몇 초(1~10초) 안에서 끊는다").isBetween(1_000, 10_000);
         assertThat(environment.getProperty(LOCK_TIMEOUT_KEY)).as("테스트 컨텍스트 %s", LOCK_TIMEOUT_KEY)
                 .isEqualTo(configured);
+    }
+
+    /**
+     * 문장 하나가 도는 시간에도 상한을 둔다 — 없으면 느린 질의가 요청 스레드와 DB 연결을 끝까지 쥔다. 상한을 넘긴 문장을
+     * 드라이버가 취소한 뒤의 503 응답은 {@link DatabaseExceptionTranslationIntegrationTest} 가 실제 DB 로 본다. 여기서는 그
+     * 상한이 설정에서 JPA 질의와 JdbcTemplate 까지 실제로 닿는지 본다.
+     */
+    @Test
+    @DisplayName("질의 시간 상한은 main application.yml 과 테스트 설정이 같고, JPA 질의와 JdbcTemplate 에 기본값으로 실린다")
+    void statementTimeoutMatchesProductionConfigurationAndReachesQueries() {
+        YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+        yaml.setResources(new FileSystemResource("src/main/resources/application.yml"));
+        Properties production = yaml.getObject();
+
+        assertThat(production).isNotNull();
+        String jpaConfigured = production.getProperty(QUERY_TIMEOUT_KEY);
+        String jdbcConfigured = production.getProperty(JDBC_QUERY_TIMEOUT_KEY);
+        assertThat(jpaConfigured).as("main application.yml %s", QUERY_TIMEOUT_KEY).isNotBlank();
+        assertThat(jdbcConfigured).as("main application.yml %s", JDBC_QUERY_TIMEOUT_KEY).isNotBlank();
+        String millis = environment.resolveRequiredPlaceholders(jpaConfigured);
+        assertThat(environment.getProperty(QUERY_TIMEOUT_KEY)).as("테스트 컨텍스트 %s", QUERY_TIMEOUT_KEY).isEqualTo(millis);
+        assertThat(environment.getProperty(JDBC_QUERY_TIMEOUT_KEY)).as("테스트 컨텍스트 %s", JDBC_QUERY_TIMEOUT_KEY)
+                .isEqualTo(environment.resolveRequiredPlaceholders(jdbcConfigured))
+                .as("두 설정은 같은 값으로 움직인다").isEqualTo(millis + "ms");
+        int seconds = Math.toIntExact(Long.parseLong(millis) / 1_000);
+        assertThat(seconds).as("기본값은 수십 초다(잠금 대기 상한보다 길다)").isBetween(10, 120);
+
+        assertThat(jdbc.getQueryTimeout()).as("JdbcTemplate 이 문장에 거는 상한(초)").isEqualTo(seconds);
+        Integer applied = new TransactionTemplate(transactionManager).execute(status -> entityManager
+                .createQuery("SELECT COUNT(d) FROM DeptManage d", Long.class)
+                .unwrap(org.hibernate.query.Query.class).getTimeout());
+        assertThat(applied).as("JPA 질의가 문장에 거는 상한(초)").isEqualTo(seconds);
     }
 
     @Test

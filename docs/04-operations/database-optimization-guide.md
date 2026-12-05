@@ -193,7 +193,17 @@ PostgreSQL → `JdbcTemplate` → HTTP 응답과 잠금·시간초과 후 연결
 timeout을 정하기 전 `pg_settings`의 `setting`, `reset_val`, `source`와 해당 role/database 설정을 함께 읽는다.
 [db-bridge](../../.agent/scripts/db-bridge.js)는 진단용 트랜잭션에 `statement_timeout`과 `lock_timeout`을
 각각 3초로 설정하므로, 그 세션의 `setting`을 애플리케이션 설정으로 오인하지 않는다.
-애플리케이션 접속의 유효 설정은 별도로 확인하며 온라인 요청·migration·배치의 상한은 운영 승인 후 적용한다.
+애플리케이션 접속의 유효 설정은 별도로 확인하며 migration·배치의 상한은 운영 승인 후 적용한다.
+
+온라인 요청의 문장 시간 상한은 애플리케이션이 건다. `DB_QUERY_TIMEOUT_MS`(기본 30000)가 JPA 질의(JPQL·Criteria·네이티브)와
+자동 구성 `JdbcTemplate` 에 기본값으로 실리고, 넘기면 드라이버가 문장을 취소해 위 표의 503 으로 끝난다. DB 의
+`statement_timeout` 이나 역할 설정으로 걸지 않는 것은 같은 접속을 쓰는 Flyway 마이그레이션까지 끊지 않기 위해서다.
+
+- 대상이 아닌 문장: `em.find` 와 flush 가 내는 문장, 직접 만든 `JdbcTemplate`(스케줄러 잠금·기동 때 인가 스키마 확인·첨부 참조 점검).
+- 질의 힌트를 따로 둔 질의(영속 작업 선점 2~3초)는 그 값이 앞선다. `@Transactional(timeout)` 안에서는 `JdbcTemplate` 문장이
+  트랜잭션의 남은 시간을 따르고, JPA 질의는 이 상한을 따른다 — 트랜잭션 기한이 이미 지났으면 문장을 준비할 때 실패한다.
+- `0` 은 상한 없음이다. 드라이버에는 초 단위로 실리므로 1000 미만은 쓰지 않는다.
+- 이 상한은 느린 질의가 요청 스레드와 연결을 끝까지 쥐는 것을 막을 뿐, 느린 질의를 고치지 않는다. 503 이 반복되면 실행 계획을 본다.
 
 ### 변경 전후 비교
 
