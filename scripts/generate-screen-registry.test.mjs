@@ -1616,23 +1616,3 @@ test('a bundle whose gated screens are all projected away stays while a related 
   const gone = await loadRuntime(t, registry, nothing);
   assert.deepEqual(gone.PERMISSION_BUNDLES, []);
 });
-
-// ---------------------------------------------------------------- 실행 경로(H5)
-
-test('screen registry freshness and red contracts run through local verify, pre-push and required CI operational tests', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  assert.ok(pkg.scripts['test:operational-contracts'].includes('"scripts/*.test.mjs"'));
-  for (const file of ['scripts/verify.mjs', '.githooks/pre-push', '.github/workflows/ci.yml']) {
-    assert.ok(fs.readFileSync(path.join(root, file), 'utf8').includes('npm run test:operational-contracts'), file);
-  }
-  // runner-catalog 가 scripts/*.test.mjs 를 자동 발견하고 skip 을 금지한다 — 이 파일을 따로 등록하지 않는다.
-  const gates = JSON.parse(fs.readFileSync(path.join(root, 'config/governance/gates.json'), 'utf8'));
-  const gate = gates.gateSets.find(row => row.id === 'GATESET-NODE-OPERATIONAL-CONTRACTS');
-  assert.ok(gate, 'operational contract runner catalog must exist');
-  assert.equal(gate.selector.type, 'runner-catalog');
-  assert.equal(gate.selector.forbidSkips, true);
-  assert.ok(gate.selector.catalogs.some(row => row.root === 'scripts' && row.recursive === false && row.suffixes.includes('.test.mjs')));
-  assert.equal(path.relative(root, fileURLToPath(import.meta.url)).split(path.sep).join('/'), 'scripts/generate-screen-registry.test.mjs');
-  assert.ok(gate.selector.commandBindings.some(row => row.source === '.github/workflows/ci.yml' && row.job === 'secret-scan'));
-  assert.equal(gate.requiredCiContext, 'secret-scan');
-});

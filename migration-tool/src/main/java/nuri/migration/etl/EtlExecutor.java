@@ -5,34 +5,22 @@ import nuri.migration.adapter.SourceReadSessionPolicy;
 import nuri.migration.archive.ArchiveRun;
 import nuri.migration.archive.ArchiveRun.DumpOnlyRead;
 import nuri.migration.archive.ArchiveRun.TableArchive;
-import nuri.migration.archive.ArchiveWriteException;
 import nuri.migration.domain.DomainViolation;
 import nuri.migration.domain.TargetValueGuard;
-import nuri.migration.etl.EtlChunkWriter.PreparedRow;
-import nuri.migration.etl.EtlChunkWriter.WriteOutcome;
+import nuri.migration.etl.EtlChunkCoordinator.TableExecution;
 import nuri.migration.etl.EtlRowTransformer.NullifyTally;
-import nuri.migration.etl.EtlRowTransformer.WritePlan;
 import nuri.migration.identity.JdbcTypedValueCodec;
-import nuri.migration.identity.TypedKeyTuple;
 import nuri.migration.isolate.IsolationTally;
 import nuri.migration.isolate.RowIsolationPolicy;
 import nuri.migration.keymap.KeyMapRegistry;
-import nuri.migration.keymap.KeyMapRegistry.Checkpoint;
 import nuri.migration.lookup.LookupMisses;
 import nuri.migration.lookup.LookupRules;
 import nuri.migration.mapping.MappingIndex;
 import nuri.migration.model.MappingSpec;
-import nuri.migration.model.MappingSpec.ColumnMapping;
-import nuri.migration.model.MappingSpec.CompositeForeignKey;
-import nuri.migration.model.MappingSpec.RunContext;
 import nuri.migration.model.MappingSpec.TableMapping;
 import nuri.migration.protect.ColumnProtector;
-import nuri.migration.schema.MigrationSchemaManager;
 import nuri.migration.source.SourceIntrospector;
-import nuri.migration.state.KeyDiagnostics;
-import nuri.migration.state.MigrationScratchIndex;
 import nuri.migration.state.MigrationStateStore;
-import nuri.migration.state.MigrationStateStore.CheckpointEntry;
 import nuri.migration.transform.TransformerRegistry;
 import nuri.migration.verify.ReconciliationRun;
 import nuri.migration.verify.ReconciliationRun.MappingTally;
@@ -44,19 +32,15 @@ import javax.sql.DataSource;
 import java.math.BigInteger;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -65,7 +49,8 @@ import java.util.function.Supplier;
  * 배치·트랜잭션 타깃 적재의 전체 수명주기를 조율한다.
  *
  * <p>원천 읽기({@link EtlSourceReader}), 행 변환/정제/격리({@link EtlRowTransformer}),
- * 대상 청크 쓰기({@link EtlChunkWriter}), 사전 계약 검증({@link EtlContractSupport}),
+ * 대상 청크 쓰기({@link EtlChunkWriter}), 청크 실행 조율({@link EtlChunkCoordinator}),
+ * 시퀀스·세션 조율({@link EtlSequenceCoordinator}), 사전 계약 검증({@link EtlContractSupport}),
  * 원천 SQL/조회 조인({@link EtlSourceQuerySupport}) 협력 객체로 책임을 나눈다.
  */
 @Component
@@ -85,6 +70,7 @@ public class EtlExecutor {
     private final EtlRowTransformer rowTransformer;
     private final EtlChunkWriter chunkWriter;
     private final EtlSourceReader sourceReader;
+    private final EtlChunkCoordinator chunkCoordinator;
 
     @Autowired
     public EtlExecutor(SourceIntrospector introspector, TransformerRegistry transformers) {
@@ -107,6 +93,7 @@ public class EtlExecutor {
         this.rowTransformer = new EtlRowTransformer(this.transformers, this.identityCodec);
         this.chunkWriter = new EtlChunkWriter(this.rowTransformer, this.identityCodec);
         this.sourceReader = new EtlSourceReader(CHUNK, this.seenIdentitiesSupplier, this.rowTransformer);
+        this.chunkCoordinator = new EtlChunkCoordinator(this.sourceReader, this.rowTransformer, this.chunkWriter);
     }
 
     /**
@@ -325,10 +312,10 @@ public class EtlExecutor {
         if (mode == MigrationMode.COMMIT && spec.target() == null) {
             throw new IllegalArgumentException("commit 모드에는 mapping.target 접속 설정이 필수입니다.");
         }
-        requireSourceReadSession(sourceReadPolicy, sourceFreezeAcknowledged);
+        EtlSequenceCoordinator.requireSourceReadSession(sourceReadPolicy, sourceFreezeAcknowledged);
         boolean commit = mode == MigrationMode.COMMIT;
         // [ADR-0029 L3c] 매핑 키 중복·keymap 소유 매핑 둘·id 형식 오류는 모드와 무관하게 연결을 열기 전에 멈춘다.
-        MappingIndex index = requireMappingIndex(spec.tables());
+        MappingIndex index = EtlSequenceCoordinator.requireMappingIndex(spec.tables());
         // [ADR-0029 L3d] 조회 조인의 선언 오류(id·순서 키 없음, 별칭 미선언 등)도 연결을 열기 전에 멈춘다.
         List<String> lookupViolations = LookupRules.violations(spec.tables());
         if (!lookupViolations.isEmpty()) {
@@ -344,12 +331,12 @@ public class EtlExecutor {
         requireIsolationRules(spec, guards);
         requireArchiveRules(spec, archives, commit);
         List<DumpOnlyRead> dumpOnlyReads = ArchiveRun.dumpOnlyReads(spec);
-        DataSource sourceDs = requireDataSource(sourceJt, "source JDBC");
+        DataSource sourceDs = EtlSequenceCoordinator.requireDataSource(sourceJt, "source JDBC");
         DataSource targetDs = targetJt == null ? null : targetJt.getDataSource();
         if (commit && targetDs == null) {
             throw new IllegalArgumentException("commit 모드에는 target JDBC DataSource가 필수입니다.");
         }
-        RunContext run = spec.run();
+        MappingSpec.RunContext run = spec.run();
         KeyMapRegistry registry = commit
                 ? new KeyMapRegistry(run.runId(), run.sourceNamespace())
                 : new KeyMapRegistry();
@@ -363,14 +350,14 @@ public class EtlExecutor {
                 requireCompositeForeignKeyOrder(orderedTables);
                 if (orderedTables.isEmpty()) {
                     if (commit) {
-                        initializeCommitState(targetJt, registry, state, spec.tables(),
+                        EtlSequenceCoordinator.initializeCommitState(targetJt, registry, state, spec.tables(),
                                 controlSchemaUpgradeAcknowledged);
                         stateInitialized = true;
                     }
                 } else {
                     // 원본 키를 쓰는 컬럼의 시퀀스를 행을 쓰기 전에 정한다. 정할 수 없으면 여기서 멈춘다.
                     List<TargetSequenceSynchronizer.Target> sequencePlan = commit
-                            ? planTargetSequences(targetDs, orderedTables)
+                            ? EtlSequenceCoordinator.planTargetSequences(targetDs, orderedTables)
                             : List.of();
                     boolean tablesRan = false;
                     // [ADR-0029 L3b] 격리한 행이 시퀀스 컬럼에 썼을 정수 키 최댓값(표 → 컬럼). 메모리에만 두고 결과에 싣지 않는다.
@@ -383,7 +370,7 @@ public class EtlExecutor {
                             // [ADR-0029 L4 D2] 원천 표를 훑기 전에 대상 쓰기 세션의 복제 역할을 한 번 본다. 표마다 쓰기 연결을 열 때도
                             //   다시 본다.
                             TableResult roleFailure = commit
-                                    ? requireOriginRole(targetDs, orderedTables, reconciliation)
+                                    ? EtlSequenceCoordinator.requireOriginRole(targetDs, orderedTables, reconciliation)
                                     : null;
                             TableResult preflightFailure = roleFailure != null ? roleFailure
                                     : EtlSourceQuerySupport.preflightOrderTupleUniqueness(
@@ -408,8 +395,8 @@ public class EtlExecutor {
                                 safeRollback(sourceConnection);
                             } else {
                                 if (commit) {
-                                    initializeCommitState(targetJt, registry, state, spec.tables(),
-                                            controlSchemaUpgradeAcknowledged);
+                                    EtlSequenceCoordinator.initializeCommitState(targetJt, registry, state,
+                                            spec.tables(), controlSchemaUpgradeAcknowledged);
                                     stateInitialized = true;
                                 }
                                 boolean sourceSessionFailed = false;
@@ -419,13 +406,14 @@ public class EtlExecutor {
                                     if (stoppedAt != null) {
                                         // 앞 테이블의 행 변환·쓰기 실패로 run 을 멈췄다.
                                         //   남은 테이블은 읽지도 쓰지도 않고, 처리하지 않았다는 사실을 결과에 남긴다.
-                                        results.add(notProcessed(table, stoppedAt, state));
+                                        results.add(EtlChunkCoordinator.notProcessed(table, stoppedAt, state));
                                         continue;
                                     }
-                                    TableExecution execution = runTable(
+                                    TableExecution execution = chunkCoordinator.runTable(
                                             sourceConnection, targetDs, spec, index, table, registry, state, commit,
                                             protector, guards.getOrDefault(lower(MappingIndex.label(table)), Map.of()),
-                                            sequenceColumns(sequencePlan, table), archives, reconciliation);
+                                            EtlSequenceCoordinator.sequenceColumns(sequencePlan, table),
+                                            archives, reconciliation);
                                     results.add(execution.result());
                                     isolatedKeys.put(lower(MappingIndex.label(table)), execution.isolatedKeys());
                                     if (execution.sourceSessionFailed()) {
@@ -460,7 +448,8 @@ public class EtlExecutor {
                     }
                     if (tablesRan) {
                         // 오류가 난 테이블도 앞선 chunk 는 남으므로 재설정한다. 앞으로만 옮기므로 재실행해도 같다.
-                        synchronizeTargetSequences(targetDs, sequencePlan, results, isolatedKeys);
+                        EtlSequenceCoordinator.synchronizeTargetSequences(targetDs, sequencePlan, results,
+                                isolatedKeys);
                     }
                 }
             } catch (SQLException sourceConnectionFailure) {
@@ -490,145 +479,9 @@ public class EtlExecutor {
         EtlContractSupport.requireArchiveRules(spec, archives, commit);
     }
 
-    private static List<TargetSequenceSynchronizer.Target> planTargetSequences(
-            DataSource targetDs,
-            List<TableMapping> orderedTables
-    ) {
-        try (Connection target = targetDs.getConnection()) {
-            return TargetSequenceSynchronizer.plan(target, orderedTables);
-        } catch (SQLException failure) {
-            throw new IllegalStateException("대상 시퀀스 카탈로그를 읽지 못해 적재를 시작하지 않습니다", failure);
-        }
-    }
-
-    /**
-     * 실행한 테이블마다 재설정 기록이나 실패를 결과에 붙인다. 실패는 그 테이블의 오류가 되어 run 을 FAILED 로 만든다.
-     * {@code isolatedKeys} 는 표·컬럼마다 격리한 행의 정수 키 최댓값이다 — 재설정 목표가 그 번호 뒤까지 간다(ADR-0029 L3b).
-     */
-    private static void synchronizeTargetSequences(
-            DataSource targetDs,
-            List<TargetSequenceSynchronizer.Target> plan,
-            List<TableResult> results,
-            Map<String, Map<String, BigInteger>> isolatedKeys
-    ) {
-        if (plan.isEmpty()) {
-            return;
-        }
-        Map<String, List<TargetSequenceSynchronizer.SequenceReset>> resets = new LinkedHashMap<>();
-        Map<String, List<String>> failures = new LinkedHashMap<>();
-        // [ADR-0029 L3c] 결과와 재설정 대상은 매핑 라벨로 잇는다 — 한 소스를 나눈 두 매핑의 재설정이 서로 섞이지 않는다.
-        Set<String> ranTables = new HashSet<>();
-        for (TableResult result : results) {
-            ranTables.add(resultLabel(result));
-        }
-        try (Connection target = targetDs.getConnection()) {
-            for (TargetSequenceSynchronizer.Target planned : plan) {
-                String table = planned.mapping().toLowerCase(Locale.ROOT);
-                if (!ranTables.contains(table)) {
-                    continue;
-                }
-                BigInteger isolatedMax = isolatedKeys.getOrDefault(table, Map.of())
-                        .get(planned.column().toLowerCase(Locale.ROOT));
-                try {
-                    resets.computeIfAbsent(table, ignored -> new ArrayList<>())
-                            .add(TargetSequenceSynchronizer.apply(target, planned, isolatedMax));
-                } catch (SQLException failure) {
-                    safeRollback(target);
-                    failures.computeIfAbsent(table, ignored -> new ArrayList<>())
-                            .add(sequenceFailure(planned, "SQL_EXECUTION_FAILED"));
-                } catch (IllegalStateException failure) {
-                    safeRollback(target);
-                    failures.computeIfAbsent(table, ignored -> new ArrayList<>())
-                            .add(sequenceFailure(planned, failure.getMessage()));
-                }
-            }
-        } catch (SQLException connectionFailure) {
-            for (TargetSequenceSynchronizer.Target planned : plan) {
-                String table = planned.mapping().toLowerCase(Locale.ROOT);
-                if (ranTables.contains(table)) {
-                    failures.computeIfAbsent(table, ignored -> new ArrayList<>())
-                            .add(sequenceFailure(planned, "SQL_EXECUTION_FAILED"));
-                }
-            }
-        }
-        for (int i = 0; i < results.size(); i++) {
-            TableResult result = results.get(i);
-            String table = resultLabel(result);
-            if (!resets.containsKey(table) && !failures.containsKey(table)) {
-                continue;
-            }
-            List<String> errors = new ArrayList<>(result.errors());
-            errors.addAll(failures.getOrDefault(table, List.of()));
-            results.set(i, new TableResult(result.sourceTable(), result.targetTable(), result.read(),
-                    result.transformed(), result.written(), errors, resets.getOrDefault(table, List.of()),
-                    result.nullified(), result.mappingId(), result.lookupMisses(), result.isolated(),
-                    result.isolations()));
-        }
-    }
-
-    /** 결과의 매핑 라벨(소문자). {@link TargetSequenceSynchronizer.Target#mapping} 과 같은 규칙이다. */
-    private static String resultLabel(TableResult result) {
-        String label = result.mappingId() == null ? result.sourceTable() : result.sourceTable() + "#" + result.mappingId();
-        return label.toLowerCase(Locale.ROOT);
-    }
-
-    private static String sequenceFailure(TargetSequenceSynchronizer.Target planned, String reason) {
-        return "시퀀스 재설정 실패(" + planned.targetTable() + "." + planned.column() + "): " + reason;
-    }
-
-    /**
-     * 제어 스키마를 만들거나(확인이 있으면) 올리고, 기존 keymap·checkpoint 를 읽는다. 재개 가드(ADR-0029 L3c)가 이 run 의
-     * checkpoint 에 있는데 mapping 에 없는 매핑 id 를 찾으면 run 상태를 바꾸거나 행을 쓰기 전에 멈춘다.
-     */
-    private static void initializeCommitState(
-            JdbcTemplate target,
-            KeyMapRegistry registry,
-            MigrationStateStore state,
-            List<TableMapping> declared,
-            boolean controlSchemaUpgradeAcknowledged
-    ) {
-        new MigrationSchemaManager().migrateAndValidate(target, controlSchemaUpgradeAcknowledged);
-        registry.preload(target); // 재실행 멱등: 기존 대응 재사용
-        state.initialize(target, declared);
-    }
-
-    /** 매핑 색인 오류를 고정 어휘로 알린다. 문구는 소스 표기·매핑 id 뿐이다. */
-    private static MappingIndex requireMappingIndex(List<TableMapping> tables) {
-        MappingIndex index = MappingIndex.of(tables);
-        if (!index.errors().isEmpty()) {
-            throw new IllegalArgumentException(index.errors().getFirst());
-        }
-        return index;
-    }
-
-    /** 결과·문구에서 매핑을 가리는 라벨. 기본 매핑은 소스 표기 그대로다. */
-    private static String label(TableMapping table) {
-        return MappingIndex.label(table);
-    }
-
     /** 결과에 싣는 매핑 id. 기본 매핑은 null 이다(실행 증거에 싣지 않는다). */
     static String resultMappingId(TableMapping table) {
         return table.id();
-    }
-
-    private static void requireSourceReadSession(
-            SourceReadSessionPolicy policy,
-            boolean sourceFreezeAcknowledged
-    ) {
-        if (policy == null || !policy.supported()) {
-            throw new IllegalStateException("source read session policy is unsupported");
-        }
-        if (policy.sourceFreezeRequired() && !sourceFreezeAcknowledged) {
-            throw new IllegalStateException("source freeze acknowledgement is required");
-        }
-    }
-
-    private static DataSource requireDataSource(JdbcTemplate jdbc, String boundary) {
-        DataSource dataSource = jdbc == null ? null : jdbc.getDataSource();
-        if (dataSource == null) {
-            throw new IllegalArgumentException(boundary + " DataSource가 없습니다.");
-        }
-        return dataSource;
     }
 
     static void requireCommitContract(MappingSpec spec) {
@@ -643,18 +496,6 @@ public class EtlExecutor {
         EtlContractSupport.requireIsolationRules(spec, guards);
     }
 
-    /** 이 매핑에서 시퀀스를 재설정할 대상 컬럼(소문자). COMMIT 이 아니거나 none 선언뿐이면 비어 있다. */
-    private static Set<String> sequenceColumns(List<TargetSequenceSynchronizer.Target> plan, TableMapping table) {
-        Set<String> columns = new HashSet<>();
-        String mapping = label(table);
-        for (TargetSequenceSynchronizer.Target planned : plan) {
-            if (planned.sequence() != null && planned.mapping().equalsIgnoreCase(mapping)) {
-                columns.add(planned.column().toLowerCase(Locale.ROOT));
-            }
-        }
-        return columns;
-    }
-
     private static String lower(String value) {
         return value.toLowerCase(Locale.ROOT);
     }
@@ -662,161 +503,6 @@ public class EtlExecutor {
     static void requireCompositeForeignKeyOrder(List<TableMapping> orderedTables) {
         EtlContractSupport.requireCompositeForeignKeyOrder(orderedTables);
     }
-
-    private TableExecution runTable(Connection sourceConnection, DataSource targetDs, MappingSpec spec,
-                                    MappingIndex index, TableMapping t, KeyMapRegistry reg,
-                                    MigrationStateStore state, boolean commit, ColumnProtector protector,
-                                    Map<String, TargetValueGuard.Limit> guards, Set<String> sequenceColumns,
-                                    ArchiveRun archives, ReconciliationRun reconciliation) {
-        List<String> errors = new ArrayList<>();
-        // [ADR-0029 L3e] 이 표의 보관 덤프를 읽기 전에 연다(COMMIT 은 파일 이름을 예약한다). 못 열면 읽지 않고 멈춘다.
-        TableArchive archive;
-        try {
-            archive = archives.mappedTable(spec, t);
-        } catch (ArchiveWriteException failure) {
-            errors.add(archiveFailure(t, failure));
-            return new TableExecution(new TableResult(t.source(), t.target(), 0L, 0L,
-                    state == null ? 0L : state.count(t.source(), t.effectiveId()), errors, List.of(), Map.of(),
-                    resultMappingId(t)), false, true, Map.of());
-        }
-        List<String> targetCols = canonicalTargetColumns(t);
-        List<String> insertCols = insertTargetColumns(t);
-        List<String> returningCols = EtlContractSupport.returningTargetColumns(t);
-        RowIsolationPolicy isolation = RowIsolationPolicy.of(t);
-        WritePlan writePlan = new WritePlan(
-                targetCols,
-                insertCols,
-                returningCols,
-                buildInsertSql(t.target(), insertCols, returningCols),
-                protector,
-                guards,
-                isolation,
-                sequenceColumns);
-        TableCounts counts = new TableCounts(isolation.active()
-                ? new IsolationTally(label(t), isolation.caps()) : null, archive,
-                reconciliation.table(lower(label(t))));
-        boolean sourceSessionFailed = false;
-        boolean rowFailureStopped = false;
-
-        Connection targetConn = null;
-        try {
-            if (commit) {
-                targetConn = targetDs.getConnection();
-                targetConn.setReadOnly(false);
-                targetConn.setAutoCommit(false);
-                // [ADR-0029 L4 D2] 물리 FK 집행 증명의 전제 — 쓰기 세션이 RI 트리거를 끄지 않았다(origin). 아니면 쓰지 않는다.
-                if (reconciliation.active() && !replicationRoleOrigin(targetConn, reconciliation)) {
-                    errors.add("이관 실패(" + label(t) + "): SESSION_REPLICATION_ROLE_NOT_ORIGIN");
-                    return new TableExecution(new TableResult(t.source(), t.target(), 0L, 0L,
-                            state == null ? 0L : state.count(t.source(), t.effectiveId()), errors, List.of(),
-                            Map.of(), resultMappingId(t)), false, true, Map.of());
-                }
-            }
-            preMintSelfReferences(sourceConnection, targetConn, index, t, reg);
-            Connection chunkTarget = targetConn;
-            EtlSourceReader.ChunkProcessor chunkProcessor = (chunk, lookups) -> processChunk(
-                    chunk, lookups, spec, t, writePlan, reg, state, chunkTarget, counts, errors);
-            if (t.effectiveOrderKeys().isEmpty()) {
-                rowFailureStopped = !sourceReader.streamUnorderedDryRun(
-                        sourceConnection, t, counts, chunkProcessor);
-            } else {
-                rowFailureStopped = !sourceReader.readKeysetPages(
-                        sourceConnection, t, counts, chunkProcessor);
-            }
-            if (!rowFailureStopped && errors.isEmpty()) {
-                // [ADR-0029 L3e] 끝까지 읽은 표만 덤프·격리 키 파일을 최종 이름으로 옮긴다. 덤프 행 수 = 조회 수를 검증이 본다.
-                archive.complete(counts.read);
-            }
-        } catch (ArchiveWriteException failure) {
-            errors.add(archiveFailure(t, failure));
-            rowFailureStopped = true;
-            safeRollback(targetConn);
-        } catch (SQLException failure) {
-            sourceSessionFailed = true;
-            String reason = failure instanceof nuri.migration.jdbc.JdbcLobReader.ContentReadException content
-                    ? content.reason() : "SQL_EXECUTION_FAILED";
-            errors.add("이관 실패(" + label(t) + "): " + reason);
-            safeRollback(targetConn);
-        } catch (Throwable failure) {
-            safeRollback(targetConn);
-            throw propagate(failure);
-        } finally {
-            // 마치지 않은 이 실행의 덤프·격리 키 파일은 지운다(마친 파일은 그대로).
-            archive.close();
-            safeClose(targetConn);
-        }
-        long durableWritten = state == null ? counts.written : state.count(t.source(), t.effectiveId());
-        IsolationTally isolated = counts.isolated;
-        return new TableExecution(
-                new TableResult(t.source(), t.target(), counts.read, counts.transformed, durableWritten, errors,
-                        List.of(), counts.nullified.columns(), resultMappingId(t), counts.lookupMisses.counts(),
-                        isolated == null ? 0L : isolated.isolated(),
-                        isolated == null ? List.of() : isolated.isolations()),
-                sourceSessionFailed, rowFailureStopped,
-                isolated == null ? Map.of() : isolated.maxPreservedKeys());
-    }
-
-    /**
-     * [ADR-0029 L4 D2] 대사가 활성이면 원천을 읽기 전에 대상 연결 하나로 복제 역할을 본다. origin 이 아니면 첫 표의 결과에 고정
-     * 사유만 남기고 아무것도 읽지 않는다 — 원천 표 전체를 훑는 집계·사전 검사보다 먼저 멈춘다.
-     */
-    private static TableResult requireOriginRole(DataSource targetDs, List<TableMapping> orderedTables,
-                                                 ReconciliationRun reconciliation) {
-        if (!reconciliation.active() || orderedTables.isEmpty()) {
-            return null;
-        }
-        try (Connection target = targetDs.getConnection()) {
-            if (replicationRoleOrigin(target, reconciliation)) {
-                return null;
-            }
-        } catch (SQLException failure) {
-            throw new IllegalStateException("대상 세션의 복제 역할을 읽지 못해 적재를 시작하지 않습니다", failure);
-        }
-        TableMapping first = orderedTables.getFirst();
-        return new TableResult(first.source(), first.target(), 0, 0, 0,
-                List.of("이관 실패(" + label(first) + "): SESSION_REPLICATION_ROLE_NOT_ORIGIN"),
-                List.of(), Map.of(), resultMappingId(first));
-    }
-
-    /**
-     * [ADR-0029 L4 D2] PostgreSQL 대상 쓰기 연결의 {@code session_replication_role} 이 origin 인가. replica 세션에서는 기본
-     * ({@code tgenabled = 'O'}) RI 트리거가 발화하지 않아 물리 FK 집행을 증명할 수 없으므로 그 표를 쓰지 않는다. local 세션은
-     * 기본 트리거가 발화하지만 origin 만 받는다(보수적). 결과는 대사 홀더에 남긴다. PostgreSQL 이 아니면 확인하지 않는다(승인
-     * workflow 의 대상은 PostgreSQL 이다).
-     */
-    private static boolean replicationRoleOrigin(Connection target, ReconciliationRun reconciliation)
-            throws SQLException {
-        if (!"PostgreSQL".equals(target.getMetaData().getDatabaseProductName())) {
-            return true;
-        }
-        boolean origin;
-        try (Statement statement = target.createStatement();
-             ResultSet rows = statement.executeQuery("SELECT current_setting('session_replication_role')")) {
-            origin = rows.next() && "origin".equals(rows.getString(1));
-        }
-        reconciliation.replicationRole(origin);
-        return origin;
-    }
-
-    /** 보관 파일을 열거나 쓰지 못해 멈춘 표의 오류. 사유 코드만 싣고 경로·값은 싣지 않는다(ADR-0029 L3e). */
-    private static String archiveFailure(TableMapping table, ArchiveWriteException failure) {
-        return "보관 파일을 쓰지 못했습니다(" + label(table) + "): " + failure.reason()
-                + " — 이 표의 보관 파일은 지우고 적재를 멈췄습니다";
-    }
-
-    /** 행 변환·쓰기 실패로 run 이 멈춘 뒤의 테이블. 앞서 커밋된 checkpoint 수만 기록 건수로 보인다. */
-    private static TableResult notProcessed(TableMapping table, TableMapping stoppedAt,
-                                            MigrationStateStore state) {
-        long durableWritten = state == null ? 0L : state.count(table.source(), table.effectiveId());
-        return new TableResult(table.source(), table.target(), 0L, 0L, durableWritten,
-                List.of("적재 중단으로 처리하지 않음(" + label(table) + "): 앞 테이블 "
-                        + label(stoppedAt) + " 의 행 실패 — RUN_STOPPED_BY_ROW_FAILURE"),
-                List.of(), Map.of(), resultMappingId(table));
-    }
-
-    /** {@code isolatedKeys} 는 격리한 행이 시퀀스 컬럼(소문자)에 썼을 정수 키 최댓값이다. 결과·문구에 싣지 않는다. */
-    private record TableExecution(TableResult result, boolean sourceSessionFailed,
-                                  boolean rowFailureStopped, Map<String, BigInteger> isolatedKeys) {}
 
     static final class TableCounts {
         long read;
@@ -831,7 +517,7 @@ public class EtlExecutor {
         /** 이 매핑의 대사 수집(ADR-0029 L4 D2·D7). 대사가 비활성이면 아무 일도 하지 않는 수집이다. */
         final MappingTally reconciliation;
 
-        private TableCounts(IsolationTally isolated, TableArchive archive, MappingTally reconciliation) {
+        TableCounts(IsolationTally isolated, TableArchive archive, MappingTally reconciliation) {
             this.isolated = isolated;
             this.archive = archive;
             this.reconciliation = reconciliation;
@@ -861,187 +547,6 @@ public class EtlExecutor {
     private void preMintSelfReferences(Connection sourceConnection, Connection targetConn, MappingIndex index,
                                        TableMapping table, KeyMapRegistry registry) throws SQLException {
         sourceReader.preMintSelfReferences(sourceConnection, targetConn, index, table, registry);
-    }
-
-    /**
-     * chunk 를 변환한 뒤 한 transaction 으로 쓴다.
-     *
-     * <p>행 하나라도 변환(transform·codemap·type·fkRef·identity)에 실패하면
-     * 그 chunk 는 한 행도 쓰지 않는다. 이 chunk 에서 새로 만든 keymap 도 버리고 테이블과 run 을 멈춘다.
-     *
-     * <p>[ADR-0029 L3b] isolate 를 선언한 표는 수집 모드로 돈다.
-     *
-     * @return 계속 진행하면 true, 행 변환·쓰기 실패로 멈추면 false
-     */
-    private boolean processChunk(List<Map<String, Object>> chunk, EtlSourceQuerySupport.ChunkLookups lookups,
-                                 MappingSpec spec, TableMapping t, WritePlan writePlan, KeyMapRegistry reg,
-                                 MigrationStateStore state, Connection targetConn,
-                                 TableCounts counts, List<String> errors) {
-        reg.beginChunkCache();
-        try {
-            prefetchChunkKeys(chunk, t, reg);
-            return processChunkWithCache(chunk, lookups, spec, t, writePlan, reg, state, targetConn, counts, errors);
-        } finally {
-            reg.clearChunkCache();
-        }
-    }
-
-    private void prefetchChunkKeys(List<Map<String, Object>> chunk, TableMapping t, KeyMapRegistry reg) {
-        if (chunk.isEmpty()) {
-            return;
-        }
-        if (t.idStrategy() != null && t.idStrategy().sourceKey() != null) {
-            String keyColumn = t.idStrategy().sourceKey().toLowerCase(Locale.ROOT);
-            List<String> sourceIds = new ArrayList<>(chunk.size());
-            for (Map<String, Object> row : chunk) {
-                Object raw = row.get(keyColumn);
-                if (raw != null) {
-                    sourceIds.add(raw.toString());
-                }
-            }
-            reg.prefetch(t.source(), sourceIds);
-        }
-        for (ColumnMapping col : t.columns()) {
-            if (col.source() == null || col.fkRef() == null || col.fkRef().isBlank()
-                    || !isBlank(col.transform()) || !isBlank(col.codemap())) {
-                continue;
-            }
-            String sourceCol = col.source().toLowerCase(Locale.ROOT);
-            List<String> fkValues = new ArrayList<>(chunk.size());
-            for (Map<String, Object> row : chunk) {
-                Object raw = row.get(sourceCol);
-                if (raw != null) {
-                    fkValues.add(raw.toString());
-                }
-            }
-            reg.prefetch(col.fkRef(), fkValues);
-        }
-        for (CompositeForeignKey fk : t.foreignKeys()) {
-            List<TypedKeyTuple> fkTuples = new ArrayList<>(chunk.size());
-            for (Map<String, Object> row : chunk) {
-                boolean hasNull = fk.sourceComponents().stream()
-                        .anyMatch(component -> EtlRowTransformer.valueIgnoreCase(row, component.column()) == null);
-                if (hasNull) {
-                    continue;
-                }
-                try {
-                    fkTuples.add(rowTransformer.tupleFromValues(row, fk.sourceComponents()));
-                } catch (RuntimeException ignored) {
-                    // 행 변환 단계에서 원래 오류 코드로 보고한다.
-                }
-            }
-            reg.prefetchTyped(fk.parentSource(), fkTuples);
-        }
-        if (t.identity() != null) {
-            List<TypedKeyTuple> identityTuples = new ArrayList<>(chunk.size());
-            for (Map<String, Object> row : chunk) {
-                try {
-                    identityTuples.add(rowTransformer.tupleFromValues(row, t.identity().sourceComponents()));
-                } catch (RuntimeException ignored) {
-                    // 행 변환 단계에서 원래 오류 코드로 보고한다.
-                }
-            }
-            reg.prefetchTyped(t.source(), identityTuples);
-        }
-    }
-
-    private boolean processChunkWithCache(List<Map<String, Object>> chunk, EtlSourceQuerySupport.ChunkLookups lookups,
-                                          MappingSpec spec, TableMapping t, WritePlan writePlan, KeyMapRegistry reg,
-                                          MigrationStateStore state, Connection targetConn,
-                                          TableCounts counts, List<String> errors) {
-        long firstOrdinal = counts.read - chunk.size() + 1;
-        if (EtlContractSupport.isTargetGenerated(t)) {
-            return chunkWriter.processGeneratedRows(chunk, lookups, spec, t, writePlan, reg, state, targetConn,
-                    counts, errors, firstOrdinal);
-        }
-        boolean collect = writePlan.isolation().active();
-        Checkpoint chunkCheckpoint = reg.checkpoint();
-        List<PreparedRow> batch = new ArrayList<>(chunk.size());
-        for (int index = 0; index < chunk.size(); index++) {
-            Map<String, Object> row = chunk.get(index);
-            Checkpoint rowCheckpoint = reg.checkpoint();
-            try {
-                List<RuntimeException> failures = collect ? new ArrayList<>(0) : null;
-                if (collect) {
-                    // [ADR-0029 L3d·L3b] 조회 실패(LOOKUP_*)는 격리하지 않고 멈춘다. 짝 없는 행은 적재할 행만 센다 — 격리한
-                    //   행은 nullify 처럼 세지 않는다.
-                    lookups.requireResolved(row);
-                } else {
-                    lookups.check(row, counts.lookupMisses);
-                }
-                Map<String, Object> out = rowTransformer.transformRow(row, spec, t, reg, writePlan, counts.nullified,
-                        failures, counts.reconciliation);
-                if (failures != null && !failures.isEmpty()) {
-                    reg.rollback(rowCheckpoint);
-                    // 짝 없는 조회의 NULL 로 그 조회 컬럼이 실패했으면 격리하지 않고 멈춘다(LOOKUP_MISSING).
-                    lookups.requireNoFailureOfMissedLookup(row, t, failures);
-                    String stopped = rowTransformer.isolateRow(row, out, t, writePlan, state, counts.isolated,
-                            counts.archive, counts.reconciliation, failures, firstOrdinal + index);
-                    if (stopped != null) {
-                        reg.rollback(chunkCheckpoint);
-                        errors.add(stopped);
-                        return false;
-                    }
-                    continue;
-                }
-                if (collect) {
-                    lookups.countMisses(row, counts.lookupMisses);
-                }
-                counts.transformed++;
-                CheckpointEntry checkpoint = null;
-                if (state != null) {
-                    checkpoint = rowTransformer.identityCheckpoint(row, out, t, writePlan);
-                    CheckpointEntry durable = state.find(t.source(), t.effectiveId(), checkpoint.sourceKey());
-                    if (durable != null) {
-                        if (t.identity() != null
-                                && reg.checkpoint().pendingSize() > rowCheckpoint.pendingSize()) {
-                            reg.rollback(chunkCheckpoint);
-                            errors.add("resume checkpoint/keymap missing for durable typed identity("
-                                    + label(t) + ", sourceDigest="
-                                    + KeyDiagnostics.digest(checkpoint.sourceKey()) + ")");
-                            return false;
-                        }
-                        if (!durable.rowChecksum().equals(checkpoint.rowChecksum())
-                                || !durable.targetKey().equals(checkpoint.targetKey())
-                                || !durable.targetTable().equalsIgnoreCase(checkpoint.targetTable())) {
-                            reg.rollback(chunkCheckpoint);
-                            errors.add("resume checkpoint/source checksum 불일치(" + label(t)
-                                    + ", sourceDigest=" + KeyDiagnostics.digest(checkpoint.sourceKey()) + ")");
-                            return false;
-                        }
-                        // [ADR-0029 L4 D2] 검증을 통과해 재개로 건너뛸 행만 확정된 대상 키로 표본에 넣는다.
-                        counts.reconciliation.accepted(firstOrdinal + index, row, durable.targetKey());
-                        counts.reconciliation.resumed();
-                        reg.rollback(rowCheckpoint);
-                        continue;
-                    }
-                }
-                batch.add(new PreparedRow(row, EtlRowTransformer.toArguments(out, writePlan.insertColumns()),
-                        checkpoint, firstOrdinal + index));
-            } catch (MigrationScratchIndex.ScratchIndexException failure) {
-                reg.rollback(chunkCheckpoint);
-                throw failure;
-            } catch (RuntimeException failure) {
-                reg.rollback(chunkCheckpoint);
-                errors.add(rowFailureMessage(t, failure, firstOrdinal + index));
-                return false;
-            }
-        }
-        if (batch.isEmpty()) {
-            reg.rollback(chunkCheckpoint);
-            return true;
-        }
-        if (targetConn == null) {
-            // dry-run에서도 이후 자식 fkRef 검증에 성공한 부모 keymap은 필요하지만 pending 표식은 남기지 않는다.
-            reg.accept(chunkCheckpoint);
-            EtlChunkWriter.recordAcceptedSamples(counts.reconciliation, batch);
-            return true;
-        }
-        WriteOutcome outcome = chunkWriter.writeChunkAtomically(
-                targetConn, writePlan.insertSql(), batch, spec, t, writePlan, reg, state,
-                chunkCheckpoint, counts.reconciliation, errors);
-        counts.written += outcome.written();
-        return outcome.completed();
     }
 
     static String rowFailureMessage(TableMapping table, RuntimeException failure, long ordinal) {
@@ -1170,7 +675,7 @@ public class EtlExecutor {
     }
 
     /** checked source failures are wrapped; non-fatal Errors stay visible to the outer sanitize boundary. */
-    private static RuntimeException propagate(Throwable failure) {
+    static RuntimeException propagate(Throwable failure) {
         if (failure instanceof VirtualMachineError fatal) {
             throw fatal;
         }
@@ -1183,7 +688,7 @@ public class EtlExecutor {
         return new IllegalStateException("migration execution failed");
     }
 
-    private static void safeClose(Connection conn) {
+    static void safeClose(Connection conn) {
         if (conn == null) {
             return;
         }
@@ -1194,7 +699,7 @@ public class EtlExecutor {
         }
     }
 
-    private static boolean isBlank(String s) {
+    static boolean isBlank(String s) {
         return s == null || s.isBlank();
     }
 }

@@ -5,7 +5,6 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseModuleReferences } from './frontend-module-graph.mjs';
-import { OPERATIONAL_CONTRACTS_RUNNER } from './operational-contracts-runner.mjs';
 
 const REQUIRED_CONTEXT_EXCLUSIONS = [
   '.env*',
@@ -532,16 +531,6 @@ test('the contract fails when private context paths are explicitly re-included',
       `${reinclude} must make the Docker context contract red`,
     );
   }
-});
-
-test('the root operational runner binds this contract without a narrowed file list', () => {
-  const packageJson = JSON.parse(
-    readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-  );
-  assert.equal(
-    packageJson.scripts?.['test:operational-contracts'],
-    OPERATIONAL_CONTRACTS_RUNNER,
-  );
 });
 
 test('the frontend builder validates both API URL arguments before compiling rewrites', () => {

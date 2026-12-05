@@ -7,11 +7,13 @@ import nuri.migration.archive.ArchiveFileWriter;
 import nuri.migration.archive.ArchiveRun;
 import nuri.migration.domain.DomainValues;
 import nuri.migration.domain.TargetValueGuard;
+import nuri.migration.etl.EtlChunkCoordinator;
 import nuri.migration.etl.EtlChunkWriter;
 import nuri.migration.etl.EtlContractSupport;
 import nuri.migration.etl.EtlExecutor;
 import nuri.migration.etl.EtlPostgresCopySupport;
 import nuri.migration.etl.EtlRowTransformer;
+import nuri.migration.etl.EtlSequenceCoordinator;
 import nuri.migration.etl.EtlSourceQuerySupport;
 import nuri.migration.etl.EtlSourceReader;
 import nuri.migration.isolate.IsolationTally;
@@ -85,6 +87,8 @@ public record MigrationExecutionContract(
             EtlSourceReader.class,
             EtlRowTransformer.class,
             EtlChunkWriter.class,
+            EtlChunkCoordinator.class,
+            EtlSequenceCoordinator.class,
             EtlPostgresCopySupport.class,
             TypeConverter.class,
             MappingValidator.class,

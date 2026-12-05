@@ -1816,193 +1816,101 @@ test('Git attributes force canonical LF for tracked summary and index paths', ()
 });
 
 test('JSON schemas mirror the executable closed summary and index contracts', () => {
-  const summarySchema = JSON.parse(readFileSync(
-    new URL('../config/ui-quality-baseline-summary.schema.json', import.meta.url),
-    'utf8',
-  ));
-  const indexSchema = JSON.parse(readFileSync(
-    new URL('../config/ui-quality-baseline-index.schema.json', import.meta.url),
-    'utf8',
-  ));
-  const combinedSchema = JSON.parse(readFileSync(
-    new URL('../config/ui-quality-baseline-combined-summary-v2.schema.json', import.meta.url),
-    'utf8',
-  ));
-  const policy = JSON.parse(readFileSync(
-    new URL('../config/ui-quality-evidence-policy.json', import.meta.url),
-    'utf8',
-  ));
-  const index = JSON.parse(readFileSync(
-    new URL('../config/ui-quality-baseline-index.json', import.meta.url),
-    'utf8',
-  ));
+  const readConfig = name => JSON.parse(readFileSync(new URL(`../config/${name}`, import.meta.url), 'utf8'));
+  const [summarySchema, indexSchema, combinedSchema, policy, index] = [
+    'ui-quality-baseline-summary.schema.json',
+    'ui-quality-baseline-index.schema.json',
+    'ui-quality-baseline-combined-summary-v2.schema.json',
+    'ui-quality-evidence-policy.json',
+    'ui-quality-baseline-index.json',
+  ].map(readConfig);
   const summary = sampleSummary();
   const combined = sampleCombinedSummary();
 
-  assert.equal(summarySchema.additionalProperties, false);
-  assert.deepEqual([...summarySchema.required].sort(), Object.keys(summary).sort());
-  assert.deepEqual([...summarySchema.$defs.provenance.required].sort(), Object.keys(summary.provenance).sort());
-  assert.deepEqual([...summarySchema.$defs.sourceInventory.required].sort(), Object.keys(summary.sourceInventory).sort());
-  assert.deepEqual([...summarySchema.$defs.automated.required].sort(), Object.keys(summary.automated).sort());
-  assert.deepEqual([...summarySchema.$defs.stateCase.required].sort(), Object.keys(summary.automated.stateCases[0]).sort());
-  assert.deepEqual([...summarySchema.$defs.scenario.required].sort(), Object.keys(summary.automated.scenarios[0]).sort());
-  assert.deepEqual([...summarySchema.$defs.performanceCase.required].sort(), Object.keys(summary.automated.performance[0]).sort());
-
-  assert.equal(indexSchema.additionalProperties, false);
-  assert.deepEqual([...indexSchema.required].sort(), Object.keys(index).sort());
+  for (const [schemaDef, actual] of [
+    [summarySchema, summary],
+    [summarySchema.$defs.provenance, summary.provenance],
+    [summarySchema.$defs.sourceInventory, summary.sourceInventory],
+    [summarySchema.$defs.automated, summary.automated],
+    [summarySchema.$defs.stateCase, summary.automated.stateCases[0]],
+    [summarySchema.$defs.scenario, summary.automated.scenarios[0]],
+    [summarySchema.$defs.performanceCase, summary.automated.performance[0]],
+    [indexSchema, index],
+    [combinedSchema, combined],
+    [combinedSchema.$defs.provenance, combined.provenance],
+    [combinedSchema.$defs.sourceRun, combined.sourceRun],
+    [combinedSchema.$defs.sourceInventory, combined.sourceInventory],
+    [combinedSchema.$defs.manual, combined.manual],
+    [combinedSchema.$defs.manualObservation, combined.manual.observations[0]],
+  ]) assert.deepEqual([...schemaDef.required].sort(), Object.keys(actual).sort());
+  for (const s of [summarySchema, indexSchema, combinedSchema]) assert.equal(s.additionalProperties, false);
   assert.deepEqual(indexSchema.$defs.indexEntry.required, policy.indexSchema.requiredFields);
-  assert.equal(
-    indexSchema.$defs.indexEntry.properties.immutableObjectIdentity.pattern,
-    '^git-blob-sha1:[0-9a-f]{40}$',
-  );
+  assert.equal(indexSchema.$defs.indexEntry.properties.immutableObjectIdentity.pattern, '^git-blob-sha1:[0-9a-f]{40}$');
   assert.equal(indexSchema.$defs.indexEntry.properties.status.const, 'published');
-  assert.equal(combinedSchema.additionalProperties, false);
-  assert.deepEqual([...combinedSchema.required].sort(), Object.keys(combined).sort());
-  assert.deepEqual([...combinedSchema.$defs.provenance.required].sort(),
-    Object.keys(combined.provenance).sort());
-  assert.deepEqual([...combinedSchema.$defs.sourceRun.required].sort(),
-    Object.keys(combined.sourceRun).sort());
-  assert.deepEqual([...combinedSchema.$defs.sourceInventory.required].sort(),
-    Object.keys(combined.sourceInventory).sort());
-  assert.deepEqual([...combinedSchema.$defs.manual.required].sort(),
-    Object.keys(combined.manual).sort());
-  assert.deepEqual([...combinedSchema.$defs.manualObservation.required].sort(),
-    Object.keys(combined.manual.observations[0]).sort());
 
   const ajv = new Ajv2020({
-    allErrors: true,
-    strict: true,
-    strictTypes: false,
-    formats: {
-      'date-time': {
-        type: 'string',
-        validate: isUtcInstant,
-      },
-    },
+    allErrors: true, strict: true, strictTypes: false,
+    formats: { 'date-time': { type: 'string', validate: isUtcInstant } },
   });
-  const validateSummary = ajv.compile(summarySchema);
-  const validateCombined = ajv.compile(combinedSchema);
-  const validateIndex = ajv.compile(indexSchema);
+  const [validateSummary, validateCombined, validateIndex] = [summarySchema, combinedSchema, indexSchema].map(s => ajv.compile(s));
   assert.equal(validateSummary(summary), true, JSON.stringify(validateSummary.errors));
   assert.equal(validateCombined(combined), true, JSON.stringify(validateCombined.errors));
   assert.equal(validateIndex(index), true, JSON.stringify(validateIndex.errors));
 
-  const combinedMissing = structuredClone(combined);
-  combinedMissing.manual.observations.pop();
-  combinedMissing.manual.completedEvidenceCount = 47;
-  assert.equal(validateCombined(combinedMissing), false, 'combined schema must reject 47/48 manual evidence');
-  const combinedIncomplete = structuredClone(combined);
-  combinedIncomplete.manual.observations[0].status = 'blocked';
-  assert.equal(validateCombined(combinedIncomplete), false, 'combined schema must reject blocked manual evidence');
-  const combinedUnsafe = structuredClone(combined);
-  combinedUnsafe.manual.observations[0].rawPath = 'forbidden';
-  assert.equal(validateCombined(combinedUnsafe), false, 'combined schema must reject raw forbidden fields');
-  const combinedMixedAttempt = structuredClone(combined);
-  combinedMixedAttempt.manual.observations[0].executionId = 'not-an-execution-id';
-  assert.equal(validateCombined(combinedMixedAttempt), false, 'combined schema must reject invalid execution identity');
-  const combinedWrongEnvironmentKind = structuredClone(combined);
-  const keyboardObservation = combinedWrongEnvironmentKind.manual.observations.find(
-    ({ checkId }) => checkId === 'keyboard-only',
-  );
-  keyboardObservation.environment.kind = 'nvda-chrome-manual';
-  recomputeManualDigest(combinedWrongEnvironmentKind);
-  assert.equal(
-    validateCombined(combinedWrongEnvironmentKind),
-    false,
-    'combined schema must bind every manual check ID to its exact environment kind',
-  );
-
-  const manualExtra = structuredClone(summary);
-  manualExtra.manual.unexpected = true;
-  assert.equal(validateSummary(manualExtra), false, 'summary schema must reject nested extra fields');
-  const falseManualCompletion = structuredClone(summary);
-  falseManualCompletion.manual.completedEvidenceCount = 48;
-  assert.equal(validateSummary(falseManualCompletion), false, 'automated-only schema must reject manual completion');
-  const falseCombined = structuredClone(summary);
-  falseCombined.evidenceScope = 'combined';
-  assert.equal(validateSummary(falseCombined), false, 'r12 schema must reject a fabricated combined scope');
-  const falseProtocolCapture = structuredClone(summary);
-  falseProtocolCapture.provenance.protocolHash = HEX64;
-  falseProtocolCapture.provenance.protocolHashStatus = 'recorded';
-  assert.equal(validateSummary(falseProtocolCapture), false, 'r12 schema must reject a retrospective protocol hash');
-  for (const [key, value] of [
-    ['protocolVersion', 2],
-    ['runnerVersion', 999],
-    ['buildSha', '0'.repeat(40)],
+  for (const [label, mutate] of [
+    ['47/48 manual evidence', c => { c.manual.observations.pop(); c.manual.completedEvidenceCount = 47; }],
+    ['blocked manual evidence', c => { c.manual.observations[0].status = 'blocked'; }],
+    ['raw forbidden fields', c => { c.manual.observations[0].rawPath = 'forbidden'; }],
+    ['invalid execution identity', c => { c.manual.observations[0].executionId = 'not-an-execution-id'; }],
+    ['mismatched manual environment kind', c => { c.manual.observations.find(({ checkId }) => checkId === 'keyboard-only').environment.kind = 'nvda-chrome-manual'; recomputeManualDigest(c); }],
   ]) {
-    const forgedProvenance = structuredClone(summary);
-    forgedProvenance.provenance[key] = value;
-    assert.equal(validateSummary(forgedProvenance), false, `schema must reject forged ${key}`);
+    const mutated = structuredClone(combined); mutate(mutated);
+    assert.equal(validateCombined(mutated), false, `combined schema must reject ${label}`);
   }
-  const invalidCalendar = structuredClone(summary);
-  invalidCalendar.provenance.startedAt = '2026-02-31T08:03:03.803Z';
-  assert.equal(validateSummary(invalidCalendar), false, 'schema date-time validation must reject invalid calendar dates');
+
+  for (const [label, mutate] of [
+    ['nested extra fields', s => { s.manual.unexpected = true; }],
+    ['manual completion in automated summary', s => { s.manual.completedEvidenceCount = 48; }],
+    ['fabricated combined scope', s => { s.evidenceScope = 'combined'; }],
+    ['retrospective protocol hash', s => { s.provenance.protocolHash = HEX64; s.provenance.protocolHashStatus = 'recorded'; }],
+    ['forged protocolVersion', s => { s.provenance.protocolVersion = 2; }],
+    ['forged runnerVersion', s => { s.provenance.runnerVersion = 999; }],
+    ['forged buildSha', s => { s.provenance.buildSha = '0'.repeat(40); }],
+    ['invalid calendar date', s => { s.provenance.startedAt = '2026-02-31T08:03:03.803Z'; }],
+  ]) {
+    const mutated = structuredClone(summary); mutate(mutated);
+    assert.equal(validateSummary(mutated), false, `summary schema must reject ${label}`);
+  }
 
   const approvedSummary = structuredClone(summary);
-  approvedSummary.redaction.humanReviewCompletedCount = 8;
-  approvedSummary.redaction.humanReviewPendingCount = 0;
-  approvedSummary.redaction.approvedByRoles = ['quality-engineering'];
-  approvedSummary.redaction.status = 'approved';
-  approvedSummary.limitations = approvedSummary.limitations.filter(
-    (value) => value !== 'human-redaction-review-pending',
-  );
+  Object.assign(approvedSummary.redaction, { humanReviewCompletedCount: 8, humanReviewPendingCount: 0, approvedByRoles: ['quality-engineering'], status: 'approved' });
+  approvedSummary.limitations = approvedSummary.limitations.filter(value => value !== 'human-redaction-review-pending');
   approvedSummary.promotion.blockerCodes = ['manual-at-evidence'];
   assert.equal(validateSummary(approvedSummary), true, JSON.stringify(validateSummary.errors));
-  const digest = sha256Hex(canonicalJsonBytes(approvedSummary));
   const entry = {
-    schemaVersion: 1,
-    baselineRunId: 'r12',
-    evidenceScope: 'automated-only',
-    buildSha: approvedSummary.provenance.buildSha,
-    protocolVersion: 1,
-    protocolHash: null,
-    protocolHashStatus: 'not-recorded-in-r12',
-    buildInputTreeHash: approvedSummary.provenance.buildInputTreeHash,
-    dirtyBuildInputDiffHash: approvedSummary.provenance.dirtyBuildInputDiffHash,
-    executionScenarioManifestHash: approvedSummary.provenance.executionScenarioManifestHash,
-    executionPlanHash: approvedSummary.provenance.executionPlanHash,
-    runnerHash: approvedSummary.provenance.runnerHash,
-    coreHash: approvedSummary.provenance.coreHash,
-    runnerContractHash: approvedSummary.provenance.runnerContractHash,
-    scenarioContractHash: approvedSummary.provenance.scenarioContractHash,
-    routeTruthHash: approvedSummary.provenance.routeTruthHash,
-    privacyRuleHash: approvedSummary.provenance.privacyRuleHash,
+    schemaVersion: 1, baselineRunId: 'r12', evidenceScope: 'automated-only',
+    buildSha: approvedSummary.provenance.buildSha, protocolVersion: 1, protocolHash: null, protocolHashStatus: 'not-recorded-in-r12',
+    ...Object.fromEntries(['buildInputTreeHash', 'dirtyBuildInputDiffHash', 'executionScenarioManifestHash', 'executionPlanHash',
+      'runnerHash', 'coreHash', 'runnerContractHash', 'scenarioContractHash', 'routeTruthHash', 'privacyRuleHash']
+      .map(k => [k, approvedSummary.provenance[k]])),
     sourceArtifactAggregateDigest: approvedSummary.sourceInventory.inventoryDigest,
-    artifactDigest: digest,
-    jsonFileCount: 1,
-    automatedJsonFileCount: 282,
-    diagnosticJsonFileCount: 8,
-    manualEvidenceCount: 0,
-    mediaType: 'application/vnd.egov.ui-quality-baseline-summary+json',
-    immutableObjectIdentity: `git-blob-sha1:${HEX40}`,
-    createdAt: '2026-08-21T08:13:41.730Z',
-    retentionExpiry: '2036-08-18T08:13:41.730Z',
-    redactionStatus: 'approved',
-    status: 'published',
-    supersedes: null,
+    artifactDigest: sha256Hex(canonicalJsonBytes(approvedSummary)),
+    jsonFileCount: 1, automatedJsonFileCount: 282, diagnosticJsonFileCount: 8, manualEvidenceCount: 0,
+    mediaType: 'application/vnd.egov.ui-quality-baseline-summary+json', immutableObjectIdentity: `git-blob-sha1:${HEX40}`,
+    createdAt: '2026-08-21T08:13:41.730Z', retentionExpiry: '2036-08-18T08:13:41.730Z',
+    redactionStatus: 'approved', status: 'published', supersedes: null,
   };
-  const activeIndex = { ...index, currentDigest: digest, entries: [entry] };
+  const activeIndex = { ...index, currentDigest: entry.artifactDigest, entries: [entry] };
   assert.equal(validateIndex(activeIndex), true, JSON.stringify(validateIndex.errors));
   const pendingEntry = structuredClone(activeIndex);
   pendingEntry.entries[0].redactionStatus = 'automated-privacy-guard-passed-human-review-pending';
   assert.equal(validateIndex(pendingEntry), false, 'published index entries must reject pending redaction');
 
   const publishedR12 = assertCanonicalJsonBytes(readFileSync(new URL(
-    `../config/ui-quality-baseline/summaries/sha256-${R12_PUBLISHED_DIGEST}.json`,
-    import.meta.url,
+    `../config/ui-quality-baseline/summaries/sha256-${R12_PUBLISHED_DIGEST}.json`, import.meta.url,
   )));
-  const r12Entry = buildPublishedIndexEntry({
-    summary: publishedR12,
-    immutableObjectIdentity: `git-blob-sha1:${HEX40}`,
-    createdAt: '2026-08-21T14:45:54.299Z',
-    supersedes: null,
-  });
-  const combinedEntry = buildPublishedIndexEntry({
-    summary: combined,
-    immutableObjectIdentity: `git-blob-sha1:${'c'.repeat(40)}`,
-    createdAt: '2026-08-22T02:00:00.000Z',
-    supersedes: R12_PUBLISHED_DIGEST,
-  });
+  const r12Entry = buildPublishedIndexEntry({ summary: publishedR12, immutableObjectIdentity: `git-blob-sha1:${HEX40}`, createdAt: '2026-08-21T14:45:54.299Z', supersedes: null });
+  const combinedEntry = buildPublishedIndexEntry({ summary: combined, immutableObjectIdentity: `git-blob-sha1:${'c'.repeat(40)}`, createdAt: '2026-08-22T02:00:00.000Z', supersedes: R12_PUBLISHED_DIGEST });
   const combinedIndex = fixtureIndex([r12Entry, combinedEntry]);
   assert.equal(validateIndex(combinedIndex), true, JSON.stringify(validateIndex.errors));
   const wrongPredecessor = structuredClone(combinedIndex);

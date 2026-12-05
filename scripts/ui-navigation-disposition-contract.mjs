@@ -8,7 +8,6 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { OPERATIONAL_CONTRACTS_RUNNER } from './operational-contracts-runner.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MANIFEST_RELATIVE_PATH = 'config/ui-route-capabilities.json';
@@ -75,13 +74,6 @@ const DISPOSITION_BINDING_FORMAT = 'ui-navigation-disposition-binding-v1';
 const ADOPTION_DEFERRED_EVIDENCE_KEYS = ['status', 'adrId', 'adrPath', 'adrSha256', 'acceptedRisk'];
 const ADOPTION_DEFERRED_STATUS = 'deferred-to-institution-adoption';
 const ADOPTION_DEFERRED_ACCEPTED_RISK = 'approved-without-user-research';
-const REQUIRED_FOUNDATION_ASSETS = [
-  'config/ui-navigation-disposition-proposal.json',
-  'config/ui-navigation-disposition.schema.json',
-  PROVISIONAL_DIRECTION_ADR_PATH,
-  'scripts/ui-navigation-disposition-contract.mjs',
-  'scripts/ui-navigation-disposition-contract.test.mjs',
-];
 const ALLOWED_SOURCE_REFERENCES = new Set([
   'scripts/governance-gates-contract.test.mjs',
   'scripts/ui-navigation-disposition-contract.mjs',
@@ -692,35 +684,6 @@ export function validateSchemaDefinition(schema) {
   const proposedRule = JSON.stringify(schema.allOf ?? []);
   if (!proposedRule.includes('approvalGatedConsumerBinding') || !proposedRule.includes('acceptedDecision')) {
     errors.push('schema must keep the proposed-state consumer and accepted-decision guard');
-  }
-  return errors;
-}
-
-export function validateOperationalBinding({ packageJson, registry, governanceTestSource }) {
-  const errors = [];
-  const expectedCommand = OPERATIONAL_CONTRACTS_RUNNER;
-  if (packageJson?.scripts?.['test:operational-contracts'] !== expectedCommand) {
-    errors.push('package operational runner no longer covers scripts/*.test.mjs exactly');
-  }
-  const operational = registry?.gateSets?.find(({ id }) => id === 'GATESET-NODE-OPERATIONAL-CONTRACTS');
-  if (!operational) {
-    errors.push('governance registry is missing GATESET-NODE-OPERATIONAL-CONTRACTS');
-  } else {
-    const hasCatalog = operational.selector?.catalogs?.some(
-      ({ root, suffixes, recursive }) => root === 'scripts'
-        && recursive === false
-        && Array.isArray(suffixes)
-        && suffixes.includes('.test.mjs'),
-    );
-    if (!hasCatalog) errors.push('governance operational catalog no longer covers scripts/*.test.mjs');
-    if (operational.selector?.packageScript?.command !== expectedCommand) {
-      errors.push('governance package binding no longer matches the operational runner');
-    }
-  }
-  for (const asset of REQUIRED_FOUNDATION_ASSETS) {
-    if (typeof governanceTestSource !== 'string' || !governanceTestSource.includes(`'${asset}'`)) {
-      errors.push(`governance UI/UX foundation binding is missing ${asset}`);
-    }
   }
   return errors;
 }

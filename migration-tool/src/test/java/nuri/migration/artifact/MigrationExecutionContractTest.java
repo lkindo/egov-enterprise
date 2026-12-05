@@ -70,6 +70,8 @@ class MigrationExecutionContractTest {
                 "nuri.migration.etl.EtlSourceReader",
                 "nuri.migration.etl.EtlRowTransformer",
                 "nuri.migration.etl.EtlChunkWriter",
+                "nuri.migration.etl.EtlChunkCoordinator",
+                "nuri.migration.etl.EtlSequenceCoordinator",
                 "nuri.migration.etl.EtlPostgresCopySupport",
                 "nuri.migration.transform.TypeConverter",
                 "nuri.migration.validate.MappingValidator",

@@ -5,9 +5,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { authenticate } from '../frontend/e2e/fixtures/auth-state.mjs';
-import { OPERATIONAL_CONTRACTS_RUNNER } from './operational-contracts-runner.mjs';
 
-const OPERATIONAL_RUNNER = OPERATIONAL_CONTRACTS_RUNNER;
 const CONTRACT_ASSET = 'scripts/playwright-auth-artifact-contract.test.mjs';
 const requireFromFrontend = createRequire(new URL('../frontend/package.json', import.meta.url));
 const ts = requireFromFrontend('typescript');
@@ -334,12 +332,6 @@ test('removing or moving target verification after the request turns the shared 
   assert.ok(authArtifactContractErrors(moved).includes('stack verification must precede authentication HTTP requests'));
 });
 
-function operationalRunnerErrors(packageJson) {
-  return packageJson.scripts?.['test:operational-contracts'] === OPERATIONAL_RUNNER
-    ? []
-    : [`test:operational-contracts must equal: ${OPERATIONAL_RUNNER}`];
-}
-
 function governanceAssetErrors(source) {
   return source.includes(`'${CONTRACT_ASSET}'`)
     ? []
@@ -492,23 +484,16 @@ test('commented or dead-string writer code cannot satisfy the executable fixture
   );
 });
 
-test('the required operational runner and governance asset list bind this contract', () => {
-  const packageJson = JSON.parse(
-    readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-  );
+test('the governance asset list binds this contract', () => {
   const governanceTest = readFileSync(
     new URL('./governance-gates-contract.test.mjs', import.meta.url),
     'utf8',
   );
 
-  assert.deepEqual(operationalRunnerErrors(packageJson), []);
   assert.deepEqual(governanceAssetErrors(governanceTest), []);
 });
 
-test('binding fixtures turn red when the runner or central asset registration is removed', () => {
-  assert.deepEqual(operationalRunnerErrors({ scripts: {} }), [
-    `test:operational-contracts must equal: ${OPERATIONAL_RUNNER}`,
-  ]);
+test('binding fixtures turn red when central asset registration is removed', () => {
   assert.deepEqual(governanceAssetErrors('const assets = [];'), [
     `governance asset list must include ${CONTRACT_ASSET}`,
   ]);

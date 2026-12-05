@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createCliRunner, findClaudeExecutable } from './ai-cli.mjs';
+import { createCliRunner, DEFAULT_AI_MODEL, DEFAULT_AI_PROVIDER, findAiExecutable, findClaudeExecutable, isValidAiModel, resolveAiConfig, SUPPORTED_AI_PROVIDERS } from './ai-cli.mjs';
 
 function fixture(t, body) {
   const cwd = mkdtempSync(join(tmpdir(), 'synthetic-ai-cli-'));
@@ -102,4 +102,37 @@ test('PDF attachments use document content rather than filesystem read tools', a
   const base64 = readFileSync(new URL('./test-fixtures/receipt.pdf', import.meta.url)).toString('base64');
   const result = await runner()({ request: {}, schema: {}, cwd, attachments: [{ mediaType: 'application/pdf', base64 }] });
   assert.equal(result.output.input.message.content[1].type, 'document');
+});
+
+test('AI provider and model resolve from config/environment and fail closed on invalid configuration', async t => {
+  assert.deepEqual(SUPPORTED_AI_PROVIDERS, ['claude']);
+  assert.equal(isValidAiModel('claude-opus-5-5'), true);
+  assert.equal(isValidAiModel('bad model\n'), false);
+  assert.deepEqual(resolveAiConfig({ env: {} }), { provider: DEFAULT_AI_PROVIDER, model: DEFAULT_AI_MODEL });
+  assert.deepEqual(resolveAiConfig({ env: { REQUIREMENTS_AI_PROVIDER: ' CLAUDE ', REQUIREMENTS_AI_MODEL: ' claude-sonnet-4-6 ' } }), {
+    provider: 'claude', model: 'claude-sonnet-4-6',
+  });
+  assert.deepEqual(resolveAiConfig({ provider: 'claude', model: 'explicit-model', env: { REQUIREMENTS_AI_MODEL: 'env-model' } }), {
+    provider: 'claude', model: 'explicit-model',
+  });
+  for (const provider of ['openai', 'gemini', '', '   ', 'claude;id']) {
+    assert.throws(() => resolveAiConfig({ provider, env: {} }), { code: 'AI_PROVIDER_UNSUPPORTED' });
+    assert.throws(() => createCliRunner({ provider, env: {} }), { code: 'AI_PROVIDER_UNSUPPORTED' });
+    assert.throws(() => findAiExecutable({ provider, env: {} }), { code: 'AI_PROVIDER_UNSUPPORTED' });
+  }
+  for (const model of ['', '   ', 'claude opus', 'bad;model', '../escape']) {
+    assert.throws(() => resolveAiConfig({ model, env: {} }), { code: 'AI_CONFIGURATION_INVALID' });
+    assert.throws(() => createCliRunner({ model, env: {} }), { code: 'AI_CONFIGURATION_INVALID' });
+  }
+
+  const { cwd, runner } = fixture(t, `let data='';for await(const chunk of process.stdin)data+=chunk;process.stdout.write(JSON.stringify({type:'result',subtype:'success',is_error:false,structured_output:{args:process.argv.slice(2)},modelUsage:{'claude-sonnet-4-6':{inputTokens:2,outputTokens:4}}}));`);
+  const configured = await runner({ env: { REQUIREMENTS_AI_PROVIDER: 'claude', REQUIREMENTS_AI_MODEL: 'claude-sonnet-4-6' } })({ request: {}, schema: {}, cwd });
+  assert.equal(configured.provider, 'claude');
+  assert.equal(configured.model, 'claude-sonnet-4-6');
+  assert.equal(configured.output.args[configured.output.args.indexOf('--model') + 1], 'claude-sonnet-4-6');
+
+  await assert.rejects(
+    runner({ model: 'different-model', env: {} })({ request: {}, schema: {}, cwd }),
+    { code: 'AI_MODEL_MISMATCH' },
+  );
 });

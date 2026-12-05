@@ -45,6 +45,7 @@ const messages = {
   AI_STALE_RESULT: '생성 중 입력이 바뀐 결과입니다. 현재 자료로 AI를 다시 실행하세요.',
   AI_BUSY: 'AI 작업을 실행 중입니다. 완료를 기다리거나 현재 작업을 취소하세요.',
   AI_CLI_UNAVAILABLE: 'Claude CLI 실행 파일을 찾지 못했습니다. 이 PC에 CLI를 설치하고 로그인 상태를 확인하세요.',
+  AI_PROVIDER_UNSUPPORTED: '지원하지 않는 AI CLI 프로바이더입니다. 환경 설정을 확인해 주세요.',
   AI_CLI_FAILED: 'CLI 실행이 완료되지 않았습니다. 터미널에서 Claude 로그인·사용 한도를 확인한 후 다시 시도하세요.',
   AI_MODEL_MISMATCH: '선택한 모델과 실제 실행 모델이 달라 결과를 적용하지 않았습니다.',
   AI_OUTPUT_INVALID: 'AI 결과의 형식·원문 근거·연결 관계를 검증하지 못했습니다. 원본은 유지했으며 다시 실행할 수 있습니다.',

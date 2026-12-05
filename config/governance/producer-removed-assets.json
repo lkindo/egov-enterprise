@@ -139,11 +139,6 @@
       "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
     },
     {
-      "file": "scripts/aggregate-required-check.test.mjs",
-      "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
-      "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
-    },
-    {
       "file": "scripts/api-docker-context-contract.test.mjs",
       "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
       "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
@@ -385,11 +380,6 @@
     },
     {
       "file": "scripts/ledger-precheck.test.mjs",
-      "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
-      "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
-    },
-    {
-      "file": "scripts/load-test-command-contract.test.mjs",
       "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
       "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
     },
@@ -799,11 +789,6 @@
       "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
     },
     {
-      "file": "scripts/ui-quality-scenario-contract-hash.test.mjs",
-      "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
-      "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
-    },
-    {
       "file": "scripts/ui-route-capabilities-contract.test.mjs",
       "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
       "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
@@ -820,11 +805,6 @@
     },
     {
       "file": "scripts/update-visual-baseline-contract.test.mjs",
-      "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
-      "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
-    },
-    {
-      "file": "scripts/verify-branch-protection.test.mjs",
       "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
       "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
     },

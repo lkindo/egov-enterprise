@@ -1,11 +1,15 @@
 import { $, element, field, feedback } from './dom.js';
+import {
+  VENDORS as vendors,
+  DEFAULT_PORTS as ports,
+  profileIdentity as identity,
+  evaluateCredentialChoice,
+  buildProfilePayload,
+  resolveCredentialAction,
+  vendorFieldConfig,
+} from './workspace-logic.mjs';
 
-const vendors = [['postgresql', 'PostgreSQL'], ['oracle', 'Oracle'], ['mysql', 'MySQL'], ['mariadb', 'MariaDB'], ['sqlserver', 'Microsoft SQL Server']];
-const ports = { postgresql: '5432', oracle: '1521', mysql: '3306', mariadb: '3306', sqlserver: '1433' };
-const drivers = { postgresql: 'org.postgresql.Driver', oracle: 'oracle.jdbc.OracleDriver', mysql: 'com.mysql.cj.jdbc.Driver', mariadb: 'org.mariadb.jdbc.Driver', sqlserver: 'com.microsoft.sqlserver.jdbc.SQLServerDriver' };
 const forms = new Map();
-const identityFields = ['vendor', 'host', 'port', 'database', 'username', 'oracleMode', 'instance', 'driverJar', 'driverClass'];
-const identity = profile => JSON.stringify(identityFields.map(name => name === 'oracleMode' && profile.vendor !== 'oracle' || name === 'instance' && profile.vendor !== 'sqlserver' ? '' : String(profile[name] ?? '').trim()));
 
 export function createProfiles(onSave) {
   for (const role of ['source', 'target']) {
@@ -47,21 +51,28 @@ export function createProfiles(onSave) {
     forms.set(role, entry);
     const currentProfile = () => Object.fromEntries([...controls].filter(([name]) => name !== 'password').map(([name, input]) => [name, input.value]));
     const updateCredentialChoice = () => {
-      const changedIdentity = entry.savedProfile && identity(entry.savedProfile) !== identity(currentProfile());
-      keepWrapper.hidden = !entry.credentialReady;
-      keepPassword.disabled = !entry.credentialReady || !!changedIdentity || !!controls.get('password').value;
-      credentialHint.textContent = controls.get('password').value ? '새 비밀번호로 교체합니다.' : changedIdentity ? '접속 대상·계정·드라이버가 바뀌어 기존 비밀번호를 유지할 수 없습니다. 새 비밀번호를 입력하세요.' : keepPassword.checked ? '현재 세션 비밀번호를 유지합니다. 다시 시작한 실행기에는 비밀번호를 재입력해야 합니다.' : '새 비밀번호 없이 저장하면 현재 세션 비밀번호가 해제됩니다.';
+      const choice = evaluateCredentialChoice({
+        credentialReady: entry.credentialReady,
+        savedProfile: entry.savedProfile,
+        currentProfile: currentProfile(),
+        password: controls.get('password').value,
+        keepPassword: keepPassword.checked,
+      });
+      keepWrapper.hidden = choice.keepHidden;
+      keepPassword.disabled = choice.keepDisabled;
+      credentialHint.textContent = choice.hint;
     };
     entry.updateCredentialChoice = updateCredentialChoice;
     const updateFields = (changePort = false) => {
       const value = vendor.input.value;
-      controls.get('driverClass').value = drivers[value];
-      if (changePort && Object.values(ports).includes(controls.get('port').value)) controls.get('port').value = ports[value];
-      oracleMode.wrapper.hidden = value !== 'oracle';
-      instance.wrapper.hidden = value !== 'sqlserver';
-      controls.get('port').disabled = value === 'sqlserver' && !!instance.input.value.trim();
-      database.wrapper.firstElementChild.textContent = value === 'oracle' ? (controls.get('oracleMode').value === 'sid' ? 'Oracle SID' : 'Oracle 서비스 이름') : '데이터베이스 이름';
-      schema.input.placeholder = value === 'oracle' ? '스키마 소유자' : value === 'sqlserver' ? 'dbo' : value === 'postgresql' ? 'public' : '데이터베이스와 동일한 범위';
+      const cfg = vendorFieldConfig(value, controls.get('oracleMode').value, instance.input.value);
+      controls.get('driverClass').value = cfg.driverClass;
+      if (changePort && Object.values(ports).includes(controls.get('port').value)) controls.get('port').value = cfg.defaultPort;
+      oracleMode.wrapper.hidden = !cfg.showOracleMode;
+      instance.wrapper.hidden = !cfg.showInstance;
+      controls.get('port').disabled = cfg.portDisabled;
+      database.wrapper.firstElementChild.textContent = cfg.databaseLabel;
+      schema.input.placeholder = cfg.schemaPlaceholder;
       updateCredentialChoice();
     };
     entry.updateFields = updateFields;
@@ -71,17 +82,13 @@ export function createProfiles(onSave) {
     instance.input.addEventListener('input', () => updateFields());
     form.addEventListener('submit', event => {
       event.preventDefault();
-      const profile = {};
-      for (const [name, input] of controls) {
-        if (name === 'password' || (name === 'oracleMode' && vendor.input.value !== 'oracle') || (name === 'instance' && vendor.input.value !== 'sqlserver')) continue;
-        if (input.value.trim()) profile[name] = name === 'port' ? Number(input.value) : input.value.trim();
-      }
+      const profile = buildProfilePayload(currentProfile());
       const password = controls.get('password').value;
       if (!password && entry.credentialReady && keepPassword.checked && identity(entry.savedProfile) !== identity(profile)) {
         feedback(`${role}-profile-feedback`, '접속 대상·계정·드라이버가 바뀌었습니다. 새 세션 비밀번호를 입력한 뒤 저장하세요.', true);
         controls.get('password').focus(); return;
       }
-      const credentialAction = password ? 'replace' : entry.credentialReady && keepPassword.checked ? 'keep' : 'clear';
+      const credentialAction = resolveCredentialAction({ password, credentialReady: entry.credentialReady, keepPassword: keepPassword.checked });
       onSave(role, profile, password, entry.editGeneration, credentialAction);
     });
     updateFields();

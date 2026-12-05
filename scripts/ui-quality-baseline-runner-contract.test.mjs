@@ -1676,87 +1676,44 @@ test('scenario runtime aggregation keeps declared plan cardinality when observat
   assert.equal(complete.authoritativeTaskReadbackComplete, true);
   assert.equal(complete.status, 'measured');
 
-  const missing = aggregate(completeStateResults.slice(0, -1));
-  assert.equal(missing.plannedStateCaseCount, 12);
-  assert.equal(missing.completedStateCaseCount, 11);
-  assert.equal(missing.authoritativeTaskReadbackComplete, false);
-  assert.equal(missing.status, 'partial-automated-evidence');
-
-  const substituted = structuredClone(completeStateResults);
-  substituted.at(-1).caseId = substituted[0].caseId;
-  assert.equal(aggregate(substituted).plannedStateCaseCount, 12);
-  assert.equal(aggregate(substituted).authoritativeTaskReadbackComplete, false);
-  assert.equal(aggregate(substituted).status, 'partial-automated-evidence');
-
-  const substitutedIdentity = structuredClone(completeStateResults);
-  substitutedIdentity.at(-1).identity.viewport = 'unreviewed-1440';
-  assert.equal(aggregate(substitutedIdentity).statePopulationExact, false);
-  assert.equal(aggregate(substitutedIdentity).authoritativeTaskReadbackComplete, false);
-  assert.equal(aggregate(substitutedIdentity).status, 'partial-automated-evidence');
-
-  const unexpected = structuredClone(completeStateResults);
-  unexpected.push({ ...unexpected[0], caseId: 'uiq-unplanned-state-case' });
-  assert.equal(aggregate(unexpected).statePopulationExact, false);
-  assert.equal(aggregate(unexpected).status, 'partial-automated-evidence');
+  const incompleteSummary = aggregate(completeStateResults.slice(0, -1));
+  assert.equal(incompleteSummary.plannedStateCaseCount, 12);
+  assert.equal(incompleteSummary.completedStateCaseCount, 11);
+  assert.equal(incompleteSummary.authoritativeTaskReadbackComplete, false);
+  assert.equal(incompleteSummary.status, 'partial-automated-evidence');
 
   const requiredEvidenceCases = completeStateResults
     .map((result, index) => ({ result, index }))
     .filter(({ result }) => result.taskEvidence.length === 1);
-  const copiedAcrossDimensions = structuredClone(completeStateResults);
-  copiedAcrossDimensions[requiredEvidenceCases[1].index].taskEvidence = structuredClone(
-    copiedAcrossDimensions[requiredEvidenceCases[0].index].taskEvidence,
-  );
-  assert.equal(aggregate(copiedAcrossDimensions).authoritativeTaskReadbackComplete, false);
-  assert.equal(aggregate(copiedAcrossDimensions).status, 'partial-automated-evidence');
+  for (const [label, mutateState, check] of [
+    ['substituted caseId', r => { r.at(-1).caseId = r[0].caseId; }, s => s.plannedStateCaseCount === 12 && !s.authoritativeTaskReadbackComplete],
+    ['substituted viewport', r => { r.at(-1).identity.viewport = 'unreviewed-1440'; }, s => !s.statePopulationExact && !s.authoritativeTaskReadbackComplete],
+    ['unexpected caseId', r => { r.push({ ...r[0], caseId: 'uiq-unplanned-state-case' }); }, s => !s.statePopulationExact],
+    ['copied evidence across dimensions', r => { r[requiredEvidenceCases[1].index].taskEvidence = structuredClone(r[requiredEvidenceCases[0].index].taskEvidence); }, s => !s.authoritativeTaskReadbackComplete],
+    ['swapped evidence across dimensions', r => {
+      [r[requiredEvidenceCases[0].index].taskEvidence, r[requiredEvidenceCases[1].index].taskEvidence] = [r[requiredEvidenceCases[1].index].taskEvidence, r[requiredEvidenceCases[0].index].taskEvidence];
+    }, s => !s.authoritativeTaskReadbackComplete],
+    ['missing caseId in evidence', r => { delete r[requiredEvidenceCases[0].index].taskEvidence[0].caseId; }, s => !s.authoritativeTaskReadbackComplete],
+  ]) {
+    const mutated = structuredClone(completeStateResults); mutateState(mutated);
+    const summary = aggregate(mutated);
+    assert.ok(check(summary), label);
+    assert.equal(summary.status, 'partial-automated-evidence', label);
+  }
 
-  const swappedAcrossDimensions = structuredClone(completeStateResults);
-  [swappedAcrossDimensions[requiredEvidenceCases[0].index].taskEvidence,
-    swappedAcrossDimensions[requiredEvidenceCases[1].index].taskEvidence] = [
-    swappedAcrossDimensions[requiredEvidenceCases[1].index].taskEvidence,
-    swappedAcrossDimensions[requiredEvidenceCases[0].index].taskEvidence,
-  ];
-  assert.equal(aggregate(swappedAcrossDimensions).authoritativeTaskReadbackComplete, false);
-  assert.equal(aggregate(swappedAcrossDimensions).status, 'partial-automated-evidence');
-
-  const missingEvidenceCaseId = structuredClone(completeStateResults);
-  const missingCaseIdTarget = missingEvidenceCaseId[requiredEvidenceCases[0].index].taskEvidence[0];
-  delete missingCaseIdTarget.caseId;
-  assert.equal(aggregate(missingEvidenceCaseId).authoritativeTaskReadbackComplete, false);
-  assert.equal(aggregate(missingEvidenceCaseId).status, 'partial-automated-evidence');
-
-  const missingPerformance = aggregate(
-    completeStateResults,
-    completePerformanceResults.slice(0, -1),
-  );
-  assert.equal(missingPerformance.plannedPerformanceCaseCount, 6);
-  assert.equal(missingPerformance.completedPerformanceCaseCount, 5);
-  assert.equal(missingPerformance.performancePopulationExact, false);
-  assert.equal(missingPerformance.status, 'partial-automated-evidence');
-
-  const substitutedPerformanceResults = structuredClone(completePerformanceResults);
-  substitutedPerformanceResults.at(-1).renderCaseId = substitutedPerformanceResults[0].renderCaseId;
-  const substitutedPerformance = aggregate(completeStateResults, substitutedPerformanceResults);
-  assert.equal(substitutedPerformance.completedPerformanceCaseCount, 5);
-  assert.equal(substitutedPerformance.performancePopulationExact, false);
-  assert.equal(substitutedPerformance.status, 'partial-automated-evidence');
-
-  const unexpectedPerformanceResults = structuredClone(completePerformanceResults);
-  unexpectedPerformanceResults.push({
-    ...unexpectedPerformanceResults[0],
-    renderCaseId: 'uiq-unplanned-performance-case',
-  });
-  const unexpectedPerformance = aggregate(completeStateResults, unexpectedPerformanceResults);
-  assert.equal(unexpectedPerformance.performancePopulationExact, false);
-  assert.equal(unexpectedPerformance.status, 'partial-automated-evidence');
-
-  const crossScenarioSubstitution = structuredClone(completePerformanceResults);
-  crossScenarioSubstitution.at(-1).renderCaseId = plan.performanceCases.find((performanceCase) => (
-    performanceCase.scenarioId !== scenarioId
-  )).renderCaseId;
-  const substitutedAcrossScenarios = aggregate(completeStateResults, crossScenarioSubstitution);
-  assert.equal(substitutedAcrossScenarios.completedPerformanceCaseCount, 5);
-  assert.equal(substitutedAcrossScenarios.performancePopulationExact, false);
-  assert.equal(substitutedAcrossScenarios.status, 'partial-automated-evidence');
+  const otherRenderCaseId = plan.performanceCases.find(p => p.scenarioId !== scenarioId).renderCaseId;
+  for (const [label, mutatePerf, expectedCompleted] of [
+    ['missing performance', p => p.slice(0, -1), 5],
+    ['substituted performance', p => { p.at(-1).renderCaseId = p[0].renderCaseId; return p; }, 5],
+    ['unexpected performance', p => [...p, { ...p[0], renderCaseId: 'uiq-unplanned-performance-case' }], undefined],
+    ['cross-scenario performance', p => { p.at(-1).renderCaseId = otherRenderCaseId; return p; }, 5],
+  ]) {
+    const perfSummary = aggregate(completeStateResults, mutatePerf(structuredClone(completePerformanceResults)));
+    assert.equal(perfSummary.plannedPerformanceCaseCount, 6, label);
+    if (expectedCompleted !== undefined) assert.equal(perfSummary.completedPerformanceCaseCount, expectedCompleted, label);
+    assert.equal(perfSummary.performancePopulationExact, false, label);
+    assert.equal(perfSummary.status, 'partial-automated-evidence', label);
+  }
 
   for (const status of ['invalid-run', 'substituted', 'undeclared', 'unknown-observation']) {
     const untrustedPerformanceResults = completePerformanceResults.map((result) => ({
@@ -3506,86 +3463,29 @@ test('automated run seal binds paths, canonical bytes and the compact automated 
   );
   assert.equal(seal.sealDigest, sha256(Buffer.from(`${stableJson(sealProjection)}\n`, 'utf8')));
 
-  const mixed = [...entries];
-  mixed[10] = asEntry(mixed[10].relativePath, {
-    baselineRunId: 'r13',
-    executionId: '123e4567-e89b-42d3-a456-426614174001',
-  });
-  assert.throws(
-    () => createAutomatedRunSeal({
-      artifactEntries: mixed,
-      automatedProjection,
-      provenance,
-      executionPlan,
-    }),
-    /mixed execution identity/i,
-  );
+  for (const [label, opts, pattern] of [
+    ['mixed execution identity', { artifactEntries: entries.map((e, i) => i === 10 ? asEntry(e.relativePath, { baselineRunId: 'r13', executionId: '123e4567-e89b-42d3-a456-426614174001' }) : e) }, /mixed execution identity/i],
+    ['noncanonical bytes', { artifactEntries: entries.map((e, i) => i === 10 ? { ...e, bytes: Buffer.from(JSON.stringify(JSON.parse(e.bytes.toString('utf8'))), 'utf8') } : e) }, /canonical JSON artifact bytes/i],
+    ['substituted path', { artifactEntries: [...entries.slice(0, -1), { ...entries.at(-1), relativePath: 'checkpoints/substituted-existing-shape.json' }] }, /artifact path population is incomplete/i],
+    ['dirty build input diff hash', { provenance: { ...provenance, dirtyBuildInputDiffHash: 'f'.repeat(64) } }, /provenance is incomplete/i],
+  ]) {
+    assert.throws(() => createAutomatedRunSeal({ artifactEntries: entries, automatedProjection, provenance, executionPlan, ...opts }), pattern, label);
+  }
   const swappedSlots = entries.map((entry) => ({ ...entry }));
-  [swappedSlots[10].bytes, swappedSlots[11].bytes] = [
-    swappedSlots[11].bytes,
-    swappedSlots[10].bytes,
-  ];
+  [swappedSlots[10].bytes, swappedSlots[11].bytes] = [swappedSlots[11].bytes, swappedSlots[10].bytes];
   assert.equal(
     aggregateArtifactContentDigest(swappedSlots.map(({ bytes }) => bytes)),
     aggregateArtifactContentDigest(entries.map(({ bytes }) => bytes)),
     'the legacy content-only digest cannot detect a cross-slot swap',
   );
-  const swappedSeal = createAutomatedRunSeal({
-    artifactEntries: swappedSlots,
-    automatedProjection,
-    provenance,
-    executionPlan,
-  });
+  const swappedSeal = createAutomatedRunSeal({ artifactEntries: swappedSlots, automatedProjection, provenance, executionPlan });
   assert.notEqual(swappedSeal.automatedInventoryDigest, seal.automatedInventoryDigest);
 
   const mutatedProjection = structuredClone(automatedProjection);
   mutatedProjection.performance[0].cold.lcpMs.median += 1;
-  const projectionMutatedSeal = createAutomatedRunSeal({
-    artifactEntries: entries,
-    automatedProjection: mutatedProjection,
-    provenance,
-    executionPlan,
-  });
+  const projectionMutatedSeal = createAutomatedRunSeal({ artifactEntries: entries, automatedProjection: mutatedProjection, provenance, executionPlan });
   assert.notEqual(projectionMutatedSeal.automatedProjectionDigest, seal.automatedProjectionDigest);
   assert.notEqual(projectionMutatedSeal.sealDigest, seal.sealDigest);
-
-  const noncanonical = entries.map((entry) => ({ ...entry }));
-  noncanonical[10].bytes = Buffer.from(JSON.stringify(
-    JSON.parse(noncanonical[10].bytes.toString('utf8')),
-  ), 'utf8');
-  assert.throws(
-    () => createAutomatedRunSeal({
-      artifactEntries: noncanonical,
-      automatedProjection,
-      provenance,
-      executionPlan,
-    }),
-    /canonical JSON artifact bytes/i,
-  );
-  const substitutedPath = [...entries];
-  substitutedPath[substitutedPath.length - 1] = {
-    ...substitutedPath.at(-1),
-    relativePath: 'checkpoints/substituted-existing-shape.json',
-  };
-  assert.throws(
-    () => createAutomatedRunSeal({
-      artifactEntries: substitutedPath,
-      automatedProjection,
-      provenance,
-      executionPlan,
-    }),
-    /artifact path population is incomplete/i,
-  );
-  assert.throws(
-    () => createAutomatedRunSeal({
-      artifactEntries: entries,
-      automatedProjection,
-      provenance: { ...provenance, dirtyBuildInputDiffHash: 'f'.repeat(64) },
-      executionPlan,
-    }),
-    /provenance is incomplete/i,
-    'a combined-eligible r13 seal must come from a clean production build-input tree',
-  );
 });
 
 test('dirty build-input fingerprint canonically covers tracked, staged, deleted and untracked inputs', () => {

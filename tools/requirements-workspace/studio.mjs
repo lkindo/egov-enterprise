@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertExternalWorkspace } from './store.mjs';
-import { AI_MODEL, aiEffortForPhase, createCliRunner, findClaudeExecutable } from './ai-cli.mjs';
+import { aiEffortForPhase, createCliRunner, findAiExecutable, resolveAiConfig } from './ai-cli.mjs';
 import { collectSensitivityWarnings } from './privacy-warnings.mjs';
 import { ARTIFACT_IDS, ARTIFACT_TYPES, DERIVED_DOCUMENTS, REQUIREMENT_CATEGORIES, REQUIREMENT_FIELDS, REQUIREMENT_KIND, fieldConflicts, fieldLabels, isFilled, isKind, mergeFieldsAdditive } from './studio-catalog.mjs';
 import { createIndex, similarity } from './studio-index.mjs';
@@ -20,7 +20,7 @@ const exact = (value, keys) => { if (!value || typeof value !== 'object' || Arra
 const CONSENT = ['consent', 'model', 'sensitivityAcknowledged'];
 // Failures of the CLI itself stop a run; a reply that cannot be used only costs that one request.
 // A state the store refuses to save is a defect in this tool, so it stops the run as well instead of being counted away.
-const FATAL = /^(AI_CLI_UNAVAILABLE|AI_CLI_FAILED|AI_MODEL_MISMATCH|AI_TIMEOUT|AI_CONFIGURATION_INVALID|STUDIO_CAPACITY|STUDIO_ISSUE_CAPACITY|STUDIO_CALL_CAPACITY|STUDIO_STATE_INVALID|INVALID_METADATA|INVALID_REQUEST|BACKLOG_INVALID|REQUIREMENTS_[A-Z_]+|WORKSPACE_REVISION_CONFLICT)$/;
+const FATAL = /^(AI_CLI_UNAVAILABLE|AI_PROVIDER_UNSUPPORTED|AI_CLI_FAILED|AI_MODEL_MISMATCH|AI_TIMEOUT|AI_CONFIGURATION_INVALID|STUDIO_CAPACITY|STUDIO_ISSUE_CAPACITY|STUDIO_CALL_CAPACITY|STUDIO_STATE_INVALID|INVALID_METADATA|INVALID_REQUEST|BACKLOG_INVALID|REQUIREMENTS_[A-Z_]+|WORKSPACE_REVISION_CONFLICT)$/;
 const STAGES = { classify: '조각 분류와 요구사항 후보 추출', extract: '켜 둔 산출물의 항목 추출', settle: '기존 요구사항·항목과 대조', gather: '같은 질문 묶기' };
 const errorCode = error => /^[A-Z][A-Z0-9_]{2,80}$/.test(error?.code ?? '') ? error.code : 'STUDIO_RUN_FAILED';
 
@@ -41,8 +41,9 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
   }
   const current = () => { const snapshot = store.read(); return { studio: snapshotStudio(snapshot), backlog: snapshot.backlog }; };
 
+  const activeModel = () => resolveAiConfig().model;
   function requireConsent(payload) {
-    if (payload.consent !== true || payload.model !== AI_MODEL) fail('AI_CONSENT_REQUIRED');
+    if (payload.consent !== true || payload.model !== activeModel()) fail('AI_CONSENT_REQUIRED');
     if (payload.sensitivityAcknowledged !== true) fail('FILE_REDACTION_REQUIRED');
   }
   function begin(kind, body, target) {
@@ -86,7 +87,7 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
     if (context.signal.aborted) fail('AI_CANCELLED');
     if (++context.calls > maxCalls) fail('STUDIO_CALL_CAPACITY');
     const response = await runner({ request: built.request, schema: built.schema, cwd: context.cwd, signal: context.signal, attachments: [] });
-    if (response?.model !== AI_MODEL || response.effort !== aiEffortForPhase(built.request.phase)) fail('AI_MODEL_MISMATCH');
+    if (response?.model !== activeModel() || response.effort !== aiEffortForPhase(built.request.phase)) fail('AI_MODEL_MISMATCH');
     const pending = context.pending;
     pending.calls += 1; pending.requestBytes += built.bytes; pending.maxRequestBytes = Math.max(pending.maxRequestBytes, built.bytes);
     pending.outputBytes += Buffer.byteLength(JSON.stringify(response.output ?? null));
@@ -450,9 +451,9 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
     const stories = (studio.plan?.stories ?? []).map(story => ({ ...story, stale: orphans.has(story.id) || story.hash !== meaningHash(itemById(studio, story.reqId)) }));
     // Scanning every record for sensitive patterns is skipped while a run is committing every few seconds.
     if (!active && advisories.revision !== snapshot.revision) advisories = { revision: snapshot.revision, list: collectSensitivityWarnings({ items: studio.items.map(item => ({ name: item.name, fields: item.fields })), stories: studio.plan?.stories ?? [] }, 'workspace') };
-    if (!available) { try { findClaudeExecutable(); available = true; } catch { /* Shown as unavailable; probed again on the next view. */ } }
+    if (!available) { try { findAiExecutable(); available = true; } catch { /* Shown as unavailable; probed again on the next view. */ } }
     return {
-      revision: snapshot.revision, project: snapshot.backlog.project, model: AI_MODEL, available, readOnly: Boolean(store.readOnly), promptVersion: STUDIO_PROMPT_VERSION, requestLimit: REQUEST_LIMIT,
+      revision: snapshot.revision, project: snapshot.backlog.project, model: activeModel(), available, readOnly: Boolean(store.readOnly), promptVersion: STUDIO_PROMPT_VERSION, requestLimit: REQUEST_LIMIT,
       catalog: { categories: REQUIREMENT_CATEGORIES, requirementFields: REQUIREMENT_FIELDS, types: ARTIFACT_TYPES, derived: DERIVED_DOCUMENTS, development: DEVELOPMENT_CATEGORIES, quality: QUALITY_CATEGORIES },
       sources, imports: (snapshot.metadata.imports ?? []).slice(-30).map(job => ({ requestId: job.requestId, filename: job.filename, status: job.status, errorCode: job.errorCode, sourceId: job.sourceId, readingProgress: job.readingProgress })),
       enabled: studio.enabled, items, proposals: studio.proposals.map(proposal => ({ ...proposal, sources: describeEvidence(proposal.evidence, clauses) })),

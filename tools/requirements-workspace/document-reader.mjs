@@ -3,7 +3,7 @@ import { prepareDocumentInputs } from './document-inputs.mjs';
 import { buildStagePrompt, PROMPT_VERSION } from './ai-prompts.mjs';
 import { validatePrivateAiValue } from './ai-contract.mjs';
 import { collectSensitivityWarnings, mergeSensitivityWarnings, validateSensitivityWarnings } from './privacy-warnings.mjs';
-import { AI_MODEL, AI_EFFORT, createCliRunner } from './ai-cli.mjs';
+import { AI_EFFORT, createCliRunner, resolveAiConfig } from './ai-cli.mjs';
 
 const string = maxLength => ({ type: 'string', minLength: 1, maxLength });
 const array = (items, maxItems = 500) => ({ type: 'array', items, minItems: 0, maxItems });
@@ -136,7 +136,7 @@ export async function readDocument(input, { cwd, signal, sourceType = 'other', e
     const promptHash = createHash('sha256').update(request.instructions).digest('hex');
     prompts.set(promptHash, { stage: 'reading', version: PROMPT_VERSION, sha256: promptHash, instructions: request.instructions });
     const response = await execute({ request, schema: DOCUMENT_READING_SCHEMA, attachments, cwd, signal }); cancelled();
-    if (response.model !== undefined && response.model !== AI_MODEL || response.effort !== undefined && response.effort !== AI_EFFORT) fail('AI_MODEL_MISMATCH');
+    if (response.model !== undefined && response.model !== resolveAiConfig().model || response.effort !== undefined && response.effort !== AI_EFFORT) fail('AI_MODEL_MISMATCH');
     const value = structuredClone(validateReading(response.output, units));
     sensitivityWarnings = mergeSensitivityWarnings(sensitivityWarnings, collectSensitivityWarnings(value, 'reading'));
     referenceChecks.push(...compareNativeReferences(value, units));

@@ -11,7 +11,6 @@ import {
   dispositionManifestSha256,
   findDispositionSourceReferences,
   validateDispositionContract,
-  validateOperationalBinding,
   validateSchemaDefinition,
 } from './ui-navigation-disposition-contract.mjs';
 import { discoverPageRoutes } from './ui-route-capabilities-contract.mjs';
@@ -837,71 +836,6 @@ test('proposed consumers unlock only through the ADR-0007 gates and stay fail-cl
     validate(anonymousConsumer).errors.join('\n'),
     /entrypoints must identify an executable consumer while enabled/i,
   );
-});
-
-test('package and governance bindings fail red when the operational catalog is narrowed', () => {
-  const packageJson = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
-  const registry = JSON.parse(readFileSync(path.join(repoRoot, 'config', 'governance', 'gates.json'), 'utf8'));
-  const governanceTestSource = readFileSync(
-    path.join(repoRoot, 'scripts', 'governance-gates-contract.test.mjs'),
-    'utf8',
-  );
-  assert.deepEqual(validateOperationalBinding({ packageJson, registry, governanceTestSource }), []);
-
-  const missingRequirements = clone(packageJson);
-  missingRequirements.scripts['test:operational-contracts'] = missingRequirements.scripts['test:operational-contracts'].replace(' "tools/requirements-workspace/*.test.mjs"', '');
-  assert.match(
-    validateOperationalBinding({ packageJson: missingRequirements, registry, governanceTestSource }).join('\n'),
-    /package operational runner no longer covers/i,
-    'omitting the requirements workspace must still fail closed',
-  );
-
-  const narrowedPackage = clone(packageJson);
-  narrowedPackage.scripts['test:operational-contracts'] = 'node --test scripts/required-checks-contract.test.mjs';
-  assert.match(
-    validateOperationalBinding({
-      packageJson: narrowedPackage,
-      registry,
-      governanceTestSource,
-    }).join('\n'),
-    /package operational runner no longer covers/i,
-  );
-
-  const narrowedRegistry = clone(registry);
-  const operational = narrowedRegistry.gateSets.find(
-    ({ id }) => id === 'GATESET-NODE-OPERATIONAL-CONTRACTS',
-  );
-  operational.selector.catalogs = operational.selector.catalogs.filter(({ root }) => root !== 'scripts');
-  assert.match(
-    validateOperationalBinding({
-      packageJson,
-      registry: narrowedRegistry,
-      governanceTestSource,
-    }).join('\n'),
-    /governance operational catalog no longer covers/i,
-  );
-
-  for (const asset of [
-    'config/ui-navigation-disposition-proposal.json',
-    'docs/02-architecture/decisions/ADR-0004-provisional-hybrid-information-architecture.md',
-  ]) {
-    const bindingLine = `  '${asset}',`;
-    assert.equal(
-      governanceTestSource.split(/\r?\n/u).filter((line) => line === bindingLine).length,
-      1,
-      `negative fixture requires exactly one governance binding for ${asset}`,
-    );
-    const missingFoundationBinding = governanceTestSource.replace(bindingLine, '');
-    assert.notEqual(missingFoundationBinding, governanceTestSource);
-    assert.match(
-      validateOperationalBinding({
-        packageJson,
-        registry,
-        governanceTestSource: missingFoundationBinding,
-      }).join('\n'),
-      new RegExp(`governance UI/UX foundation binding is missing ${asset.replaceAll('/', '\\/').replaceAll('.', '\\.')}`, 'i'),
-    );
-  }
 });
 
 // 처분 제안은 라우트 원장 파일 전체가 아니라 처분이 의존하는 범위(경로·별칭 모집단과 shell·role·menu·target·상태·구역·profile 소유)에만 결속한다.

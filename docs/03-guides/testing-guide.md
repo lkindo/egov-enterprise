@@ -266,7 +266,7 @@ powershell -ExecutionPolicy Bypass -File scripts/run-load-test.ps1 `
   -BaseUrl http://localhost:8080
 ```
 
-`k6 run --scenario ...`은 유효한 k6 CLI 계약이 아니다. [`load-test-command-contract.test.mjs`](../../scripts/load-test-command-contract.test.mjs)는 wrapper·installer·scenario source에서 이 옵션의 재도입을 막고 `K6_SCENARIO` 전달과 unknown-selection 실패를 검사한다. 이 저비용 테스트는 `npm run test:operational-contracts` catalog를 통해 pre-push와 required `secret-scan`에서 실행된다.
+`k6 run --scenario ...`은 유효한 k6 CLI 계약이 아니다. [`load-test-response-contract.test.mjs`](../../scripts/load-test-response-contract.test.mjs)는 wrapper·installer·scenario source에서 이 옵션의 재도입을 막고 `K6_SCENARIO` 전달과 unknown-selection 실패를 검사한다. 이 저비용 테스트는 `npm run test:operational-contracts` catalog를 통해 pre-push와 required `secret-scan`에서 실행된다.
 
 이 계약이 green이어도 실제 처리량·지연·오류율을 증명하지는 않는다. 실제 부하는 대상 API·격리 계정·데이터와 k6 실행 환경이 필요하며, 실행·artifact·판정 방법은 [k6 부하 테스트 운영 가이드](../04-operations/load-test-guide.md)를 따른다.
 

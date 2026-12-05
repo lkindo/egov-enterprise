@@ -6,7 +6,7 @@ import { collectSensitivityWarnings, mergeSensitivityWarnings, validateSensitivi
 import { ARTIFACT_EXTENSIONS, MAX_ARTIFACT_BYTES, extractArtifact } from './artifact-extractor.mjs';
 import { assertExternalWorkspace } from './store.mjs';
 import { readDocument, validateReadingRecord, readingOmissions } from './document-reader.mjs';
-import { AI_MODEL, AI_EFFORT, createCliRunner } from './ai-cli.mjs';
+import { AI_EFFORT, createCliRunner, resolveAiConfig } from './ai-cli.mjs';
 import { PROMPT_VERSION } from './ai-prompts.mjs';
 import { prepareDocumentInputs } from './document-inputs.mjs';
 const fail = code => { throw Object.assign(new Error(code), { code }); };
@@ -14,7 +14,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 const canonical = value => Array.isArray(value) ? value.map(canonical) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 export const sourceEvidenceDigest = source => sha(JSON.stringify((source.clauses ?? []).map(clause => ({ id: clause.id, text: clause.text, locator: clause.locator }))));
 export const sourceStateDigest = source => sha(JSON.stringify(canonical(source)));
-export const documentReadingProfile = (sourceType, classification, promptVersion = PROMPT_VERSION) => sha(JSON.stringify({ sourceType, classification, promptVersion, model: AI_MODEL, effort: AI_EFFORT }));
+export const documentReadingProfile = (sourceType, classification, promptVersion = PROMPT_VERSION) => sha(JSON.stringify({ sourceType, classification, promptVersion, model: resolveAiConfig().model, effort: AI_EFFORT }));
 // The previous prompt was stricter about sensitivity. Its verified evidence is
 // reusable after this advisory-only policy change; no other version is accepted.
 export const isReusableDocumentReading = (job, source) => Boolean(source && job.status === 'ready' && job.method === 'ai-document' && [PROMPT_VERSION, '2026-11-07.1'].includes(job.promptVersion) && job.sha256 === source.fileSha256 && job.readingProfile === documentReadingProfile(source.sourceType, source.classification, job.promptVersion) && job.sourceDigest === sourceEvidenceDigest(source));
@@ -105,7 +105,8 @@ export function createArtifactImports({ store, commit, extractor = extractArtifa
       if (closed) fail('FILE_CLOSED');
       if (active) fail('FILE_BUSY');
       exact(payload, ['sourceId', 'requestId', 'consent', 'model', 'redacted', 'sensitivityAcknowledged']);
-      if (payload.consent !== true || payload.model !== AI_MODEL) fail('FILE_AI_CONSENT_REQUIRED');
+      const configuredModel = resolveAiConfig().model;
+      if (payload.consent !== true || payload.model !== configuredModel) fail('FILE_AI_CONSENT_REQUIRED');
       if (payload.redacted !== true && payload.sensitivityAcknowledged !== true) fail('FILE_REDACTION_REQUIRED');
       const source = snapshot.backlog.sources.find(source => source.id === payload.sourceId); if (!source) fail('SOURCE_FILE_NOT_FOUND');
       if (!uuid(payload.requestId)) fail('FILE_METADATA_INVALID');
@@ -115,7 +116,7 @@ export function createArtifactImports({ store, commit, extractor = extractArtifa
       }
       const original = sourceFile(source.id);
       if (source.fileSha256 !== original.sha256) fail('FILE_SOURCE_CHANGED');
-      return action(revision, 'source.ingest', { requestId: payload.requestId, filename: original.filename, base64: original.base64, classification: source.classification, sourceType: source.sourceType, sensitivityAcknowledged: true, readWithAI: true, consent: true, model: AI_MODEL });
+      return action(revision, 'source.ingest', { requestId: payload.requestId, filename: original.filename, base64: original.base64, classification: source.classification, sourceType: source.sourceType, sensitivityAcknowledged: true, readWithAI: true, consent: true, model: configuredModel });
     }
     if (name === 'source.ingest.cancel') {
       exact(payload, ['requestId']);
@@ -127,7 +128,7 @@ export function createArtifactImports({ store, commit, extractor = extractArtifa
     if (closed) fail('FILE_CLOSED');
     if (payload.readWithAI !== undefined && typeof payload.readWithAI !== 'boolean') fail('FILE_METADATA_INVALID');
     const withAI = payload.readWithAI === true;
-    if (withAI && (payload.consent !== true || payload.model !== AI_MODEL)) fail('FILE_AI_CONSENT_REQUIRED');
+    if (withAI && (payload.consent !== true || payload.model !== resolveAiConfig().model)) fail('FILE_AI_CONSENT_REQUIRED');
     if (payload.redacted !== true && payload.sensitivityAcknowledged !== true) fail('FILE_REDACTION_REQUIRED');
     if (!uuid(payload.requestId) || typeof payload.filename !== 'string' || !payload.filename.trim() || payload.filename.length > 200 || payload.filename.trim() !== payload.filename || /[\u0000-\u001f/\\:]/.test(payload.filename) || (!withAI && !ARTIFACT_EXTENSIONS.includes(extname(payload.filename).slice(1).toLowerCase())) || /\.(exe|dll|com|bat|cmd|ps1|sh|msi|scr|jar)$/i.test(payload.filename) || !SOURCE_TYPES.includes(payload.sourceType) || !SOURCE_CLASSIFICATIONS.includes(payload.classification)) fail('FILE_METADATA_INVALID');
     if (typeof payload.base64 !== 'string' || !payload.base64.length || payload.base64.length > Math.ceil(MAX_ARTIFACT_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(payload.base64) || payload.base64.length % 4) fail('FILE_ENCODING_INVALID');
