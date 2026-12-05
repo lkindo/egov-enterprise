@@ -172,7 +172,7 @@ test('layout identity, single project shape and executable runtime aliases are e
     assert.ok(validateReusableArtifactEntrypoints(root).some(error => error.includes('project includes')));
     write(root, 'reusable-base-lock.json', JSON.stringify(lock));
     const pkg = json(root, 'package.json');
-    pkg.scripts.backend = 'gradlew.bat :api-server:bootRun';
+    pkg.scripts.backend = 'node scripts/run-gradle.mjs :api-server:bootRun';
     write(root, 'package.json', JSON.stringify(pkg));
     assert.ok(validateReusableArtifactEntrypoints(root).length > 0);
   }

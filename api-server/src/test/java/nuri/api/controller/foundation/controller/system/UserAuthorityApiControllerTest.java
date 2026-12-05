@@ -13,11 +13,14 @@ import org.springframework.http.MediaType;
 import nuri.business.security.annotation.WithMockCustomUser;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -80,5 +83,31 @@ class UserAuthorityApiControllerTest extends ControllerTestSupport {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("[\"USER1\", \"USER2\"]"))
                 .andExpect(status().isOk());
+    }
+
+    @Test
+    @WithMockCustomUser(role = "ADMIN")
+    @DisplayName("사용자 권한 할당 삭제는 최대 100개 ID를 허용하고 101개 이상은 서비스 호출 전에 400으로 거부한다")
+    void deleteUserAuthoritiesBatchSizeBoundaryTest() throws Exception {
+        List<String> maxIds = IntStream.range(0, UserAuthorityManageService.MAX_BULK_DELETE_AUTHORITIES)
+                .mapToObj(i -> "USER" + i)
+                .toList();
+        mockMvc.perform(delete("/api/v1/admin/system/user-authorities")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(maxIds)))
+                .andExpect(status().isOk());
+        verify(userAuthorityManageService).deleteUserAuthorities(maxIds);
+
+        clearInvocations(userAuthorityManageService);
+        List<String> oversizedIds = IntStream.range(0, UserAuthorityManageService.MAX_BULK_DELETE_AUTHORITIES + 1)
+                .mapToObj(i -> "USER" + i)
+                .toList();
+        mockMvc.perform(delete("/api/v1/admin/system/user-authorities")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(oversizedIds)))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(userAuthorityManageService);
     }
 }

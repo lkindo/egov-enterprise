@@ -69,7 +69,7 @@ describe.each([
 ])('$path 브라우저 별칭 계약', ({ path, handler, body }) => {
   it('토큰을 HttpOnly 쿠키로만 전달하고 표시 권한과 refresh 쿠키를 보존한다', async () => {
     const token = tokenWithExp(inOneHour());
-    const refreshCookie = 'refreshToken=fixture; Path=/; HttpOnly; Secure; SameSite=Strict';
+    const refreshCookie = 'refreshToken=fixture; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict';
     mockedPost.mockResolvedValue({
       status: 200,
       data: tokenEnvelope({ accessToken: token, role: 'ROLE_USER' }),
@@ -110,7 +110,7 @@ describe('/api/v1/auth/logout 브라우저 별칭 계약', () => {
     }));
 
     expect(response.status).toBe(200);
-    expectClearedAuthCookies(response, true);
+    expectClearedAuthCookies(response, true, '/api/v1/auth');
   });
 });
 
@@ -269,10 +269,14 @@ function expectSessionCookiePolicy(response: Response, expectedSecure: boolean):
   }
 }
 
-function expectClearedAuthCookies(response: Response, expectedSecure: boolean): void {
+function expectClearedAuthCookies(
+  response: Response,
+  expectedSecure: boolean,
+  expectedRefreshPath: '/api/auth' | '/api/v1/auth' = '/api/auth',
+): void {
   for (const [name, expectedPath, expectedHttpOnly] of [
     ['accessToken', '/', true],
-    ['refreshToken', '/', true],
+    ['refreshToken', expectedRefreshPath, true],
     ['session_exp', '/', false],
     ['mfa_challenge', '/api/auth', true],
     ['mfa_reauth', '/api/auth', true],
@@ -434,17 +438,19 @@ describe('POST /api/auth/login', () => {
     expect(hint?.attrs.has('httponly')).toBe(false);
   });
 
-  it('백엔드가 준 Set-Cookie(refreshToken)를 그대로 포워딩한다', async () => {
+  it('백엔드가 준 Set-Cookie(refreshToken)를 BFF 경로(/api/auth)로 좁혀 포워딩한다', async () => {
     mockedPost.mockResolvedValue({
       status: 200,
       data: tokenEnvelope({ accessToken: tokenWithExp(inOneHour()), role: 'ROLE_USER' }),
-      headers: { 'set-cookie': ['refreshToken=rt-value; Path=/; HttpOnly'] },
+      headers: { 'set-cookie': ['refreshToken=rt-value; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict'] },
     });
 
     const response = await login(postRequest('/api/auth/login', { userId: 'u', password: 'p' }));
 
     // ④ 이게 빠지면 재발급이 영영 불가능해진다.
-    expect(setCookie(response, 'refreshToken')?.value).toBe('rt-value');
+    const refresh = setCookie(response, 'refreshToken');
+    expect(refresh?.value).toBe('rt-value');
+    expect(refresh?.attrs.get('path')).toBe('/api/auth');
   });
 
   it('자격증명이 틀리면 상태만 보존하고 backend 상세는 안전한 로그인 오류로 정규화한다', async () => {
@@ -579,6 +585,24 @@ describe('POST /api/auth/reissue', () => {
     expect(body).toEqual({ success: true, data: authorization });
     expect(JSON.stringify(body)).not.toContain(token);
     expect(setCookie(response, 'accessToken')?.value).toBe(token);
+  });
+
+  it('백엔드 회전 refreshToken Set-Cookie 의 Path 를 BFF 경로(/api/auth)로 축소해 전달한다', async () => {
+    const token = tokenWithExp(inOneHour());
+    mockedPost.mockResolvedValue({
+      status: 200,
+      data: tokenEnvelope({ accessToken: token }),
+      headers: {
+        'set-cookie': ['refreshToken=rt-rotated; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict'],
+      },
+    });
+
+    const response = await reissue(postRequest('/api/auth/reissue', undefined, { cookie: 'refreshToken=rt' }));
+
+    expect(response.status).toBe(200);
+    const refresh = setCookie(response, 'refreshToken');
+    expect(refresh?.value).toBe('rt-rotated');
+    expect(refresh?.attrs.get('path')).toBe('/api/auth');
   });
 
   it('재발급 쿠키 수명도 새 토큰 exp 를 따른다', async () => {

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
 import { authUpstreamRequestConfig } from '@/lib/auth/auth-request-policy';
 import { authLogoutResponseSchema } from '@/lib/auth/auth-bff-contract';
-import { clearMfaCookies, clearSessionCookies } from '@/lib/auth/auth-session-response';
+import { clearMfaCookies, clearSessionCookies, forwardAuthSetCookies } from '@/lib/auth/auth-session-response';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
 import { forwardedCsrfTokenHeader } from '@/lib/api/forwarded-csrf-token';
 import {
@@ -52,12 +52,10 @@ export async function POST(request: NextRequest) {
 
     const nextResponse = logoutResponse();
 
-    // 백엔드가 돌려준 Set-Cookie 헤더(예: refreshToken 삭제 쿠키 등)가 있으면 포워딩
+    // 백엔드가 돌려준 Set-Cookie 헤더(예: refreshToken 삭제 쿠키 등)가 있으면 BFF 경로에 맞게 정규화해 포워딩
     const setCookieHeader = response.headers['set-cookie'];
     if (setCookieHeader) {
-      setCookieHeader.forEach((cookieStr) => {
-        nextResponse.headers.append('Set-Cookie', cookieStr);
-      });
+      forwardAuthSetCookies(request, nextResponse, setCookieHeader);
     }
 
     // 백엔드 응답과 무관하게 로컬 세션 쿠키를 마지막에 만료시킨다.

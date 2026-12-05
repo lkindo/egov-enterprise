@@ -22,12 +22,12 @@ const MULTI_MIGRATION_TASKS = Object.freeze([
 ]);
 const MIGRATION_SOURCE_COMMAND = 'run(`${gradlew} :migration-tool:compileJava :migration-tool:compileTestJava :migration-tool:test :migration-tool:bootJar jacocoMigrationCoverageVerification --no-daemon --warning-mode fail --console=plain -Dfile.encoding=UTF-8`);';
 const TEST_ALIASES = Object.freeze([
-  ['test', 'npx cross-env TZ=Asia/Seoul gradlew.bat test -Dfile.encoding=UTF-8',
-    'npx cross-env TZ=Asia/Seoul gradlew.bat allTests -Dfile.encoding=UTF-8'],
-  ['test:ci', 'npx cross-env TZ=Asia/Seoul gradlew.bat test --continue -Dfile.encoding=UTF-8',
-    'npx cross-env TZ=Asia/Seoul gradlew.bat allTests --continue -Dfile.encoding=UTF-8'],
-  ['test:coverage', 'npx cross-env TZ=Asia/Seoul gradlew.bat test jacocoRootCoverageVerification --continue -Dfile.encoding=UTF-8',
-    'npx cross-env TZ=Asia/Seoul gradlew.bat allTests jacocoRootCoverageVerification --continue -Dfile.encoding=UTF-8'],
+  ['test', 'node scripts/run-gradle.mjs --tz=Asia/Seoul test -Dfile.encoding=UTF-8',
+    'node scripts/run-gradle.mjs --tz=Asia/Seoul allTests -Dfile.encoding=UTF-8'],
+  ['test:ci', 'node scripts/run-gradle.mjs --tz=Asia/Seoul test --continue -Dfile.encoding=UTF-8',
+    'node scripts/run-gradle.mjs --tz=Asia/Seoul allTests --continue -Dfile.encoding=UTF-8'],
+  ['test:coverage', 'node scripts/run-gradle.mjs --tz=Asia/Seoul test jacocoRootCoverageVerification --continue -Dfile.encoding=UTF-8',
+    'node scripts/run-gradle.mjs --tz=Asia/Seoul allTests jacocoRootCoverageVerification --continue -Dfile.encoding=UTF-8'],
 ]);
 const DOCKER_LINES = Object.freeze([
   ['RUN ./gradlew :api-server:classes --no-daemon || true', 'RUN ./gradlew classes --no-daemon || true'],
@@ -99,7 +99,7 @@ export function installSingleModuleRuntime(outputRoot, { migration = true } = {}
   const root = realpathSync.native(resolve(outputRoot));
   if (root === realpathSync.native(resolve(dirname(SCRIPT_PATH), '..'))) fail('refusing to rewrite the source repository');
   const pkg = JSON.parse(read(root, 'package.json'));
-  if (pkg.scripts?.backend !== 'gradlew.bat :api-server:bootRun') fail('unexpected package backend command');
+  if (pkg.scripts?.backend !== 'node scripts/run-gradle.mjs :api-server:bootRun') fail('unexpected package backend command');
   if (migration && pkg.scripts?.['verify:migration'] !== 'node scripts/verify.mjs migration') fail('unexpected package verify:migration command');
   for (const [alias, expected] of TEST_ALIASES) if (pkg.scripts?.[alias] !== expected) fail(`unexpected package ${alias} command`);
   const dev = read(root, 'scripts/dev.mjs');
@@ -115,7 +115,7 @@ export function installSingleModuleRuntime(outputRoot, { migration = true } = {}
   for (const [before, after] of DOCKER_LINES) docker = replaceLine(docker, before, after, 'Docker command', 'docker');
   for (const [, after] of DOCKER_LINES) exactLine(docker, after, 'projected Docker command', 'docker');
   if (/^[ \t]*RUN\b[^\n]*\s:[\w-]+:/m.test(executable(docker, 'docker'))) fail('unexpected module-qualified Docker task');
-  pkg.scripts.backend = 'gradlew.bat bootRun';
+  pkg.scripts.backend = 'node scripts/run-gradle.mjs bootRun';
   if (migration) pkg.scripts['verify:migration'] = MIGRATION_ALIAS;
   for (const [alias, , command] of TEST_ALIASES) pkg.scripts[alias] = command;
   const changed = new Map([
@@ -138,7 +138,7 @@ export function validateSingleModuleRuntime(outputRoot) {
     }
     const pkg = JSON.parse(read(root, 'package.json'));
     const migration = hasMigrationTool(lock);
-    if (pkg.scripts?.backend !== 'gradlew.bat bootRun') errors.push('single-module runtime: invalid backend alias');
+    if (pkg.scripts?.backend !== 'node scripts/run-gradle.mjs bootRun') errors.push('single-module runtime: invalid backend alias');
     if (pkg.scripts?.['verify:migration'] !== (migration ? MIGRATION_ALIAS : undefined)) errors.push('single-module runtime: invalid verify:migration alias');
     for (const [alias, , command] of TEST_ALIASES) {
       if (pkg.scripts?.[alias] !== command) errors.push(`single-module runtime: invalid ${alias} alias`);

@@ -7,7 +7,11 @@ import nuri.business.domain.common.BaseSearchDto;
 import nuri.business.service.auth.UserAuthorityManageService;
 import nuri.business.service.auth.dto.UserAuthorityDto;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -57,11 +61,16 @@ public class UserAuthorityApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "사용자 권한 할당 삭제", description = "해당 사용자들의 권한 할당 정보를 삭제합니다.")
+    @Operation(summary = "사용자 권한 할당 삭제", description = "한 번에 최대 "
+            + UserAuthorityManageService.MAX_BULK_DELETE_AUTHORITIES + "명의 사용자 권한 할당 정보를 삭제합니다.")
     @DeleteMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.UserAuthorityApiController#deleteUserAuthorities')")
     public ResponseEntity<ApiResponse<Void>> deleteUserAuthorities(
-            @RequestBody List<String> uniqIds) {
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(array = @ArraySchema(schema = @Schema(implementation = String.class),
+                            maxItems = UserAuthorityManageService.MAX_BULK_DELETE_AUTHORITIES)))
+            @RequestBody @Size(max = UserAuthorityManageService.MAX_BULK_DELETE_AUTHORITIES,
+                    message = "한 번에 삭제할 사용자 ID는 {max}개 이하여야 합니다.") List<String> uniqIds) {
 
         userAuthorityManageService.deleteUserAuthorities(uniqIds);
         return ResponseEntity.ok(ApiResponse.success(null));

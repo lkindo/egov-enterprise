@@ -46,6 +46,7 @@ public class SurveyResultService {
 
     /** 응답 목록(관리). 응답자명 부분일치. */
     public Page<SurveyResultDto> getResponseList(String keyword, Pageable pageable) {
+        SecurityUtil.assertPermission("SURVEY_RSP_READ");
         Page<SurveyResult> page = resultRepository.searchByRspnsNm(keyword == null ? "" : keyword,
                 SurveyPageSort.newestFirst(pageable, "srvyRspnsSn"));
         Map<Long, SurveyArticle> articles = selectedArticles(page.getContent());
@@ -53,6 +54,7 @@ public class SurveyResultService {
     }
 
     public SurveyResultDto getResponse(Long srvyRspnsSn) {
+        SecurityUtil.assertPermission("SURVEY_RSP_READ");
         SurveyResult result = resultRepository.findById(Objects.requireNonNull(srvyRspnsSn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         return toResponseDto(result, selectedArticles(List.of(result)));

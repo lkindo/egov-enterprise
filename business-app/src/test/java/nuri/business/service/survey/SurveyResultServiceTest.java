@@ -5,8 +5,13 @@ import nuri.business.service.survey.dto.SurveyResponseSubmitDto;
 import nuri.business.service.survey.dto.SurveyResultDto;
 import nuri.business.service.survey.dto.SurveyStatsDto;
 import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.security.service.CustomUserDetails;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -123,7 +128,8 @@ class SurveyResultServiceTest {
         given(articleRepository.findAllById(List.of(401L, 402L)))
                 .willReturn(List.of(article(401L, 301L, "예"), article(402L, 302L, "문화")));
 
-        var result = service.getResponseList(null, pageable);
+        authenticateWithPermissions("SURVEY_RSP_READ");
+        Page<SurveyResultDto> result = service.getResponseList(null, pageable);
 
         assertThat(result.getContent()).extracting(SurveyResultDto::rspdntAnsCn)
                 .containsExactly("예", "문화", "예", "직접 쓴 답변", null);
@@ -146,7 +152,8 @@ class SurveyResultServiceTest {
                 response(2L, 201L, 301L, 401L, null, "기타 원문"),
                 response(3L, 201L, 301L, 401L, "기존 답변 우선", "기타 원문"))));
 
-        var result = service.getResponseList("응답자", pageable).getContent();
+        authenticateWithPermissions("SURVEY_RSP_READ");
+        List<SurveyResultDto> result = service.getResponseList("응답자", pageable).getContent();
 
         assertThat(result).extracting(SurveyResultDto::rspdntAnsCn).containsExactly("  자유서술 원문  ", null, "기존 답변 우선");
         assertThat(result).extracting(SurveyResultDto::etcAnsCn).containsExactly(null, "기타 원문", "기타 원문");
@@ -165,7 +172,8 @@ class SurveyResultServiceTest {
                 SurveyArticle.builder().srvyArtclSn(401L).srvySn(999L).srvyQstnSn(301L).artclCn("다른 설문의 내용").build(),
                 article(402L, 999L, "다른 문항의 내용")));
 
-        var result = service.getResponseList(null, pageable).getContent();
+        authenticateWithPermissions("SURVEY_RSP_READ");
+        List<SurveyResultDto> result = service.getResponseList(null, pageable).getContent();
 
         assertThat(result).extracting(SurveyResultDto::rspdntAnsCn).containsExactly(null, null, "");
         verifyNoInteractions(questionRepository, infoRepository);
@@ -177,7 +185,9 @@ class SurveyResultServiceTest {
         given(resultRepository.findById(1L)).willReturn(java.util.Optional.of(response(1L, 201L, 301L, 401L, null, null)));
         given(articleRepository.findAllById(List.of(401L))).willReturn(List.of(article(401L, 301L, "선택 내용")));
 
-        assertThat(service.getResponse(1L).rspdntAnsCn()).isEqualTo("선택 내용");
+        authenticateWithPermissions("SURVEY_RSP_READ");
+        SurveyResultDto detail = service.getResponse(1L);
+        assertThat(detail.rspdntAnsCn()).isEqualTo("선택 내용");
 
         verify(articleRepository).findAllById(List.of(401L));
         verifyNoMoreInteractions(articleRepository);
@@ -189,9 +199,48 @@ class SurveyResultServiceTest {
         var pageable = PageRequest.of(0, 10);
         given(resultRepository.searchByRspnsNm("", NEWEST)).willReturn(Page.empty(pageable));
 
+        authenticateWithPermissions("SURVEY_RSP_READ");
         assertThat(service.getResponseList(null, pageable)).isEmpty();
 
         verifyNoInteractions(articleRepository, questionRepository, infoRepository);
+    }
+
+    @AfterEach
+    void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
+
+    private void authenticateWithPermissions(String... permissions) {
+        CustomUserDetails userDetails = CustomUserDetails.builder()
+                .userId("survey-reader")
+                .esntlId("USR_SURVEY_001")
+                .enabled(true)
+                .permissions(List.of(permissions))
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities()));
+    }
+
+    @Test
+    @DisplayName("🔒 응답 목록·단건 조회는 SURVEY_RSP_READ 권한이 없으면 저장소에 닿지 않고 ACCESS_DENIED 를 던진다")
+    void responseReadRejectsCallerWithoutSurveyRspReadPermission() {
+        SecurityContextHolder.clearContext();
+        assertThatThrownBy(() -> service.getResponseList(null, PageRequest.of(0, 10)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        assertThatThrownBy(() -> service.getResponse(1L))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+
+        authenticateWithPermissions("SURVEY_READ_ALL");
+        assertThatThrownBy(() -> service.getResponseList("", PageRequest.of(0, 10)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        assertThatThrownBy(() -> service.getResponse(1L))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+
+        verifyNoInteractions(resultRepository, articleRepository, questionRepository, infoRepository);
     }
 
     private static SurveyResult response(Long id, Long surveyId, Long questionId, Long articleId, String answer, String other) {

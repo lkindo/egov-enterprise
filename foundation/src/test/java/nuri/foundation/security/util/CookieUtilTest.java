@@ -19,7 +19,7 @@ class CookieUtilTest {
         assertThat(cookie.getValue()).isEqualTo("dummy-refresh-token");
         assertThat(cookie.isHttpOnly()).isTrue();
         assertThat(cookie.isSecure()).isTrue();
-        assertThat(cookie.getPath()).isEqualTo("/");
+        assertThat(cookie.getPath()).isEqualTo(CookieUtil.REFRESH_TOKEN_COOKIE_PATH);
         assertThat(cookie.getSameSite()).isEqualTo("Strict");
         assertThat(cookie.getMaxAge().getSeconds()).isEqualTo(3600);
     }
@@ -32,6 +32,7 @@ class CookieUtilTest {
         assertThat(cookie.getName()).isEqualTo("refreshToken");
         assertThat(cookie.getValue()).isEmpty();
         assertThat(cookie.isHttpOnly()).isTrue();
+        assertThat(cookie.getPath()).isEqualTo(CookieUtil.REFRESH_TOKEN_COOKIE_PATH);
         assertThat(cookie.getSameSite()).isEqualTo("Strict");
         assertThat(cookie.getMaxAge().getSeconds()).isZero();
     }

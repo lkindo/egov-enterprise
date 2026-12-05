@@ -13,14 +13,41 @@ function isSecureCookieRequest(request: NextRequest): boolean {
   );
 }
 
+export function refreshTokenCookiePath(request: NextRequest): '/api/auth' | '/api/v1/auth' {
+  return request.nextUrl.pathname.startsWith('/api/v1/auth') ? '/api/v1/auth' : '/api/auth';
+}
+
+export function forwardAuthSetCookies(
+  request: NextRequest,
+  response: NextResponse,
+  setCookieHeaders: readonly string[],
+): void {
+  const targetPath = refreshTokenCookiePath(request);
+  for (const cookieStr of setCookieHeaders) {
+    if (cookieStr.trimStart().startsWith('refreshToken=')) {
+      const rewritten = /;\s*path=[^;]*/i.test(cookieStr)
+        ? cookieStr.replace(/;\s*path=[^;]*/i, `; Path=${targetPath}`)
+        : `${cookieStr}; Path=${targetPath}`;
+      response.headers.append('Set-Cookie', rewritten);
+    } else {
+      response.headers.append('Set-Cookie', cookieStr);
+    }
+  }
+}
+
 export function clearSessionCookies(request: NextRequest, response: NextResponse) {
   const secure = isSecureCookieRequest(request);
-  for (const name of ['accessToken', 'refreshToken', 'session_exp']) {
+  const refreshPath = refreshTokenCookiePath(request);
+  for (const [name, cookiePath, httpOnly] of [
+    ['accessToken', '/', true],
+    ['refreshToken', refreshPath, true],
+    ['session_exp', '/', false],
+  ] as const) {
     response.cookies.set(name, '', {
-      httpOnly: name !== 'session_exp',
+      httpOnly,
       secure,
       sameSite: 'strict',
-      path: '/',
+      path: cookiePath,
       expires: new Date(0),
     });
   }
@@ -80,6 +107,6 @@ export function authenticationResponse(request: NextRequest, value: unknown, set
   if (expMs) response.cookies.set('session_exp', String(expMs), { httpOnly: false, secure, sameSite: 'strict', path: '/', maxAge });
   clearMfaCookies(request, response);
   // ResponseCookies reserializes Set-Cookie on set(); append upstream cookies last.
-  for (const header of setCookieHeaders) response.headers.append('Set-Cookie', header);
+  forwardAuthSetCookies(request, response, setCookieHeaders);
   return response;
 }

@@ -24,6 +24,8 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class UserAuthorityManageService {
 
+    public static final int MAX_BULK_DELETE_AUTHORITIES = 100;
+
     private final UserAuthorityRepository userAuthorityRepository;
 
     /**

@@ -55,11 +55,15 @@ describe('MFA BFF restricted session boundary', () => {
     expect(json).not.toContain('accessToken');
     const cookie = response.headers.getSetCookie().find(value => value.startsWith(`mfa_challenge=${challenge}`))!;
     expect(cookie).toContain('HttpOnly'); expect(cookie).toContain('Secure'); expect(cookie).toContain('SameSite=strict'); expect(cookie).toContain('Path=/api/auth');
-    for (const name of ['accessToken', 'refreshToken', 'session_exp']) {
+    for (const [name, expectedPath] of [
+      ['accessToken', '/'],
+      ['refreshToken', '/api/auth'],
+      ['session_exp', '/'],
+    ] as const) {
       const raw = response.headers.getSetCookie().find(value => value.startsWith(`${name}=`))!;
       expect(raw).toContain('Secure');
       expect(raw).toContain('SameSite=strict');
-      expect(raw).toContain('Path=/');
+      expect(raw).toContain(`Path=${expectedPath}`);
       expect(raw).toContain('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
       if (name === 'session_exp') expect(raw).not.toContain('HttpOnly');
       else expect(raw).toContain('HttpOnly');
@@ -80,7 +84,7 @@ describe('MFA BFF restricted session boundary', () => {
     expect(startResponse.status).toBe(200);
     for (const [name, expectedPath, expectedHttpOnly] of [
       ['accessToken', '/', true],
-      ['refreshToken', '/', true],
+      ['refreshToken', '/api/auth', true],
       ['session_exp', '/', false],
       ['mfa_reauth', '/api/auth', true],
     ] as const) {
@@ -102,7 +106,7 @@ describe('MFA BFF restricted session boundary', () => {
     expect(disableResponse.status).toBe(200);
     for (const [name, expectedPath, expectedHttpOnly] of [
       ['accessToken', '/', true],
-      ['refreshToken', '/', true],
+      ['refreshToken', '/api/auth', true],
       ['session_exp', '/', false],
       ['mfa_challenge', '/api/auth', true],
       ['mfa_reauth', '/api/auth', true],

@@ -291,11 +291,34 @@ fi
 # 운영 배포와 백업/복원은 같은 immutable release 이미지를 사용해야 한다. 로컬 checkout을
 # `up --build`로 즉석 빌드하면 registry에서 다시 얻을 수 없어 clean host 복원이 불가능하고,
 # 백업 manifest의 image provenance도 거짓이 된다. API/프런트 이미지는 동일 revision label을
-# 가진 digest reference만 허용한다.
+# 가진 digest reference만 허용하며, pull 전에 GitHub build provenance attestation 을 검증한다.
+if ! command -v gh >/dev/null 2>&1; then
+    echo "ERROR: 이미지 빌드 provenance attestation 검증에는 gh CLI가 필요합니다." >&2
+    exit 1
+fi
+ATTESTATION_REPO="${DEPLOY_ATTESTATION_REPO:-}"
+if [ -z "$ATTESTATION_REPO" ] && command -v git >/dev/null 2>&1; then
+    ORIGIN_URL=$(git -C "$WORKSPACE_DIR" remote get-url origin 2>/dev/null || true)
+    ATTESTATION_REPO=$(printf '%s\n' "$ORIGIN_URL" \
+        | sed -nE 's#^(https://github\.com/|git@github\.com:)([A-Za-z0-9-]+/[A-Za-z0-9._-]+)$#\2#p' \
+        | sed 's/\.git$//')
+fi
+if ! printf '%s\n' "$ATTESTATION_REPO" | grep -Eq '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'; then
+    echo "ERROR: 이미지 provenance 검증 대상 저장소(DEPLOY_ATTESTATION_REPO 또는 GitHub origin)를 확인하지 못했습니다." >&2
+    exit 1
+fi
+
 for v in API_IMAGE_REF FRONTEND_IMAGE_REF; do
     eval "ref=\${$v:-}"
     if ! printf '%s\n' "$ref" | grep -Eq '^[^[:space:]@]+@sha256:[0-9a-f]{64}$'; then
         echo "ERROR: $v 는 pull 가능한 registry digest reference여야 합니다." >&2
+        exit 1
+    fi
+    if ! gh attestation verify "oci://${ref}" \
+        --repo "$ATTESTATION_REPO" \
+        --signer-workflow "${ATTESTATION_REPO}/.github/workflows/release.yml" \
+        --bundle-from-oci >/dev/null 2>&1; then
+        echo "ERROR: $v 의 빌드 provenance attestation 검증에 실패했습니다(repo=${ATTESTATION_REPO})." >&2
         exit 1
     fi
     docker pull "$ref"
