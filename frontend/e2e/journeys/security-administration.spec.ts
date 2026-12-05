@@ -363,7 +363,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 await expect(confirmation.getByText(/다른 그룹은 유지됩니다/)).toBeVisible();
                 const saved = page.waitForResponse(response => new URL(response.url()).pathname === `${AUTHORIZATION}/departments/${departmentId}/memberships`
                     && response.request().method() === 'PUT');
-                await confirmation.getByRole('button', { name: '확인', exact: true }).click();
+                await confirmation.getByRole('button', { name: '그룹 배정', exact: true }).click();
                 expect((await saved).status(), '선택 구성원 그룹 추가 UI 저장').toBe(200);
                 const added = await departmentSnapshot(request, auth, departmentId);
                 expect(added.users.find(member => member.loginId === userA)?.groups).toEqual([groupCode, 'ROLE_USER']);
@@ -384,7 +384,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 const [removed] = await Promise.all([
                     page.waitForResponse(response => new URL(response.url()).pathname === `${AUTHORIZATION}/departments/${departmentId}/memberships`
                         && response.request().method() === 'PUT'),
-                    confirmation.getByRole('button', { name: '확인', exact: true }).click(),
+                    confirmation.getByRole('button', { name: '권한 회수', exact: true }).click(),
                 ]);
                 expect(removed.status(), '선택 구성원 그룹 회수 UI 저장').toBe(200);
                 const after = await departmentSnapshot(request, auth, departmentId);

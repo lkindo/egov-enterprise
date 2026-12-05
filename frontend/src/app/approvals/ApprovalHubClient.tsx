@@ -374,7 +374,7 @@ export default function ApprovalHubClient() {
     try {
       const isConfirmed = await confirm({
         title: `결재 ${actionNm}`,
-        message: `‘${documentLabel(item)}’ 문서 전체를 반려합니다. 반려하면 되돌릴 수 없으며 남은 모든 결재가 종료되고 사유가 기안자에게 전달됩니다. 보완만 필요하면 반려 대신 보완 요청을 쓰세요.`,
+        message: `‘${documentLabel(item)}’ 문서 전체를 반려합니다. 반려하면 되돌릴 수 없으며 남은 모든 결재는 종료되고 사유가 기안자에게 전달됩니다. 보완만 필요하면 반려 대신 보완 요청을 쓰세요.`,
         confirmText: `결재 ${actionNm}`,
         variant: 'destructive',
       });
