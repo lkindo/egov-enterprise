@@ -1570,14 +1570,12 @@ class ConfigSafetyLinterTest {
         if (!Files.isDirectory(configDir)) {
             return;
         }
-        try (var files = Files.walk(configDir)) {
-            for (Path file : (Iterable<Path>) files.filter(p -> p.toString().endsWith(".java"))::iterator) {
-                String src = stripComments(Files.readString(file, StandardCharsets.UTF_8));
-                if ((src.contains("@Bean") && Pattern.compile("\\bDataSource\\s+\\w+\\s*\\(").matcher(src).find())
-                        || src.contains("DataSourceBuilder.create()")) {
-                    violations.add(root.relativize(file).toString().replace('\\', '/')
-                            + ": 수동 DataSource @Bean 이 있습니다 — Boot 표준 spring.datasource.hikari.* 바인딩을 덮어쓰면 풀 설정이 조용히 무시됩니다.");
-                }
+        for (Path file : HarnessSourceIndex.filesUnder(configDir, p -> p.toString().endsWith(".java"))) {
+            String src = stripComments(HarnessSourceIndex.read(file));
+            if ((src.contains("@Bean") && Pattern.compile("\\bDataSource\\s+\\w+\\s*\\(").matcher(src).find())
+                    || src.contains("DataSourceBuilder.create()")) {
+                violations.add(root.relativize(file).toString().replace('\\', '/')
+                        + ": 수동 DataSource @Bean 이 있습니다 — Boot 표준 spring.datasource.hikari.* 바인딩을 덮어쓰면 풀 설정이 조용히 무시됩니다.");
             }
         }
     }
