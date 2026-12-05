@@ -27,10 +27,13 @@ import { describe, expect, it } from 'vitest';
 import { BoardSaveRequestSchema } from '@/types/generated-zod';
 import { missingOutsideLedger, readInProjection } from '@/test-utils/projection';
 
-const SOURCE_PATH = path.resolve(__dirname, '..', '..', '..', '..', 'actions', 'boardActions.ts');
-// 게시판을 고르지 않은 생성물(core 시작 구성 포함)에서는 저장 액션이 투영으로 빠져 이 계약의 대상이 없다(원장으로 확인한다).
+const ACTION_PATH = path.resolve(__dirname, '..', '..', '..', '..', 'actions', 'boardActions.ts');
+const SOURCE_PATH = path.resolve(__dirname, '..', '..', '..', '..', '..', 'lib', 'board', 'board-article-submission.ts');
+// 게시판을 고르지 않은 생성물(core 시작 구성 포함)에서는 저장 액션과 본문 조립 모듈이 투영으로 빠져 이 계약의 대상이 없다(원장으로 확인한다).
+const PROJECTED_ACTION = readInProjection(ACTION_PATH);
 const PROJECTED_SOURCE = readInProjection(SOURCE_PATH);
 const SOURCE = PROJECTED_SOURCE ?? '';
+const COMBINED_SOURCE = `${PROJECTED_ACTION ?? ''}\n${SOURCE}`;
 
 /** 서버가 받아들이는 키 집합(생성 계약 원본). */
 const SERVER_KEYS = new Set(Object.keys(BoardSaveRequestSchema.shape));
@@ -42,17 +45,17 @@ const SERVER_KEYS = new Set(Object.keys(BoardSaveRequestSchema.shape));
  * 결함(`articleData.replyYn = 'Y'`)이 그대로 통과한다.
  */
 function payloadKeys(): string[] {
-  const literal = SOURCE.match(/const articleData: BoardArticle = \{([\s\S]*?)\n {4}\};/);
+  const literal = SOURCE.match(/const articleData: BoardArticlePayload = \{([\s\S]*?)\n {2}\};/);
   expect(literal, 'articleData 리터럴을 찾지 못했다 — 계약이 vacuous 하게 통과한다').not.toBeNull();
 
   const fromLiteral = [...literal![1]!.matchAll(/^\s*([A-Za-z_$][\w$]*)\s*[:,]/gm)].map((m) => m[1]!);
-  const fromAssign = [...SOURCE.matchAll(/articleData\.([A-Za-z_$][\w$]*)\s*=/g)].map((m) => m[1]!);
+  const fromAssign = [...COMBINED_SOURCE.matchAll(/articleData\.([A-Za-z_$][\w$]*)\s*=/g)].map((m) => m[1]!);
   return [...new Set([...fromLiteral, ...fromAssign])];
 }
 
 describe('게시글 저장 요청 본문 계약의 대상', () => {
   it('저장 액션은 남아 있거나 투영으로 빠졌다', () => {
-    expect(missingOutsideLedger([SOURCE_PATH])).toEqual([]);
+    expect(missingOutsideLedger([ACTION_PATH, SOURCE_PATH])).toEqual([]);
   });
 });
 
@@ -72,7 +75,7 @@ if (PROJECTED_SOURCE !== undefined) describe('게시글 저장 요청 본문 계
 
   it('[DIP B5 F9] 폐기된 게시글 비밀번호를 싣지 않는다 — 종전에는 1 을 채워 평문으로 쌓였다', () => {
     expect(payloadKeys()).not.toContain('pswd');
-    expect(SOURCE).not.toMatch(/pswd\s*\|\|\s*'1'/);
+    expect(COMBINED_SOURCE).not.toMatch(/pswd\s*\|\|\s*'1'/);
     const client = readFileSync(path.resolve(__dirname, '..', 'insert-board-article', 'BoardRegistClient.tsx'), 'utf8');
     expect(client).not.toMatch(/pswd:\s*initialData\?\.pswd\s*\|\|\s*'1'/);
   });
