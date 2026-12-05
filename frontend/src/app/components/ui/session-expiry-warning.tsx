@@ -43,6 +43,10 @@ export function SessionExpiryWarning() {
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const countdownRef = useRef<NodeJS.Timeout | null>(null);
   const extendButtonRef = useRef<HTMLButtonElement>(null);
+  /** 마지막으로 읽은 만료 시각(ms). 만료 힌트 쿠키는 만료와 함께 사라지므로, 그 뒤에는 이 값으로 남은 시간을 구한다. */
+  const lastExpiryRef = useRef<number | null>(null);
+  /** 연장 요청의 응답을 기다리는 중인가. 그사이 만료 시각이 지나도 그 요청이 연장했을 세션을 끊지 않는다. */
+  const extendingRef = useRef(false);
 
   useEffect(() => {
     if (showWarning) {
@@ -66,6 +70,7 @@ export function SessionExpiryWarning() {
   const handleExtendSession = useCallback(async () => {
     setExtendFailure(null);
     let failureCode: string | undefined;
+    extendingRef.current = true;
     try {
       // ⚠ 반드시 authService.reissue()(= Next Route Handler '/api/auth/reissue')를 쓴다.
       //   종전에는 client.post('/auth/reissue') 였고, axios baseURL 이 브라우저에서 '/api/v1' 이라
@@ -81,6 +86,8 @@ export function SessionExpiryWarning() {
     } catch (error) {
       // 여기서 곧장 실패로 단정하지 않는다 — 아래에서 결과로 판정한다.
       failureCode = reissueFailureCode(error);
+    } finally {
+      extendingRef.current = false;
     }
 
     // [판정 기준] "내 요청이 성공했는가"가 아니라 "세션이 실제로 연장됐는가"를 본다.
@@ -146,13 +153,14 @@ export function SessionExpiryWarning() {
     const checkExpiry = () => {
       const expiry = getTokenExpiry();
       if (!expiry) return;
+      lastExpiryRef.current = expiry;
 
       const now = Date.now();
       const timeLeft = expiry - now;
 
       if (timeLeft <= 0) {
         // 이미 만료됨
-        handleLogout();
+        if (!extendingRef.current) handleLogout();
       } else if (timeLeft <= WARNING_THRESHOLD_MS && !showWarning) {
         // 5분 이내: 경고 표시
         setRemainingSeconds(Math.floor(timeLeft / 1000));
@@ -170,7 +178,9 @@ export function SessionExpiryWarning() {
     };
   }, [user, getTokenExpiry, handleLogout, showWarning]);
 
-  // 카운트다운 타이머
+  // 카운트다운 타이머. 남은 시간은 화면의 숫자가 아니라 매 틱 만료 시각에서 다시 구한다 — 만료 힌트 쿠키는 같은 브라우저의
+  // 탭이 함께 쓰므로, 다른 탭이 세션을 연장하면 이 탭도 그 만료 시각을 따라야 한다. 숫자만 세다 0 에서 로그아웃하면
+  // 방금 연장한 세션을 이 탭이 서버에서 끊는다. 숨은 탭은 타이머가 느려지므로 틱 수로 세면 남은 시간도 어긋난다.
   useEffect(() => {
     if (!showWarning) {
       if (countdownRef.current) clearInterval(countdownRef.current);
@@ -178,19 +188,26 @@ export function SessionExpiryWarning() {
     }
 
     countdownRef.current = setInterval(() => {
-      setRemainingSeconds(prev => {
-        if (prev <= 1) {
-          handleLogout();
-          return 0;
-        }
-        return prev - 1;
-      });
+      const read = getTokenExpiry();
+      if (read !== null) lastExpiryRef.current = read;
+      // 경고는 만료 시각을 읽은 뒤에만 뜨므로 여기서 값이 없을 수는 없다.
+      const expiry = read ?? lastExpiryRef.current;
+      if (expiry === null) return;
+
+      const timeLeft = expiry - Date.now();
+      if (timeLeft > WARNING_THRESHOLD_MS) {
+        setShowWarning(false);
+      } else if (timeLeft > 0) {
+        setRemainingSeconds(Math.ceil(timeLeft / 1000));
+      } else if (!extendingRef.current) {
+        handleLogout();
+      }
     }, 1000);
 
     return () => {
       if (countdownRef.current) clearInterval(countdownRef.current);
     };
-  }, [showWarning, handleLogout]);
+  }, [showWarning, handleLogout, getTokenExpiry]);
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60);

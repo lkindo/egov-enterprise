@@ -138,7 +138,7 @@ export function installReusableVerification(output, layout = 'multi-module', { u
   mkdirSync(join(output, '.githooks'), { recursive: true });
   writeFileSync(join(output, '.githooks/pre-push'), `#!/bin/sh\nset -e\n${CURRENT_ARTIFACT_COMMAND}\n`);
   writeFileSync(join(output, 'REUSABLE_VERIFICATION.md'), '# Generated product verification\n\n'
-    + '`npm run verify`는 원본 결속을, 생성물 CI는 유효한 등록 유무에 따른 현재 프로젝트의 원장·Java 하네스·스키마·프런트 타입·lint·build를 검증한다. CI는 working-tree·incremental gitleaks 검사도 유지한다.\n\n'
+    + '`npm run verify`는 원본 결속을, 생성물 CI는 유효한 등록 유무에 따른 현재 프로젝트의 원장·Java 하네스·스키마·프런트 타입·lint·build를 검증한다. CI는 working-tree·incremental gitleaks 검사도 유지하고, 검증 뒤 백엔드 시험(`make test-ci`)과 프런트 시험(`pnpm -C frontend exec vitest run`)을 실행한다. pre-push 와 `npm run verify*`는 이 시험을 실행하지 않는다.\n\n'
     + '`verify:docs`는 contracts, `verify:be`는 backend, `verify:fe`는 frontend이며 `verify:full`·`verify:fast`는 원본 full, `verify:push`는 현재 프로젝트 검사에 연결한다. 각 scope는 공통 활성 계약을 먼저 실행한다.\n\n'
     + '생산자 전용 `base:*`, 오프라인 이관 도구(`migration-tool`·`migration:*`·`verify:migration`), 기관 실행 환경이 필요한 `verify:e2e`·`verify:ops`는 생성 프로젝트에 포함하지 않는다(ADR-0062). 독립 이관 제품 export(`npm run migration:export`)는 원본 저장소에서 실행한다. 기관 브라우저 시나리오와 원격 ruleset은 기관에서 별도로 결속한다.\n\n'
     + '현재 CI의 required context 제안은 `artifact-verification` 하나이다. `.github/required-checks.json`의 remoteApplied=false는 기관 branch protection을 실제 적용하지 않았다는 뜻이다. 원본 6개 required context와 동등한 보증이 아니다.\n\n'

@@ -156,6 +156,10 @@ ${secretScanRun.split('\n').map(line => `          ${line}`).join('\n')}
           path: build/reports/reusable-base/*.json
           if-no-files-found: error
           retention-days: 7
+      - name: Run backend tests
+        run: make test-ci
+      - name: Run frontend tests
+        run: pnpm -C frontend exec vitest run
 `;
   const manifest = {
     version: 1, authority: 'adopter-required-check-template', profile,

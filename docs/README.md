@@ -127,6 +127,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [durable-work-recovery.md](04-operations/durable-work-recovery.md) | 후속 작업 상태·시도 한도·감사와 결속한 재처리, 교체 파일 보호와 중단 후 재개 |
 | [sms-provider-operations.md](04-operations/sms-provider-operations.md) | SENS 설정, 접수·최종 전달 구분과 불확실한 발송의 재전송 방지 |
 | [continuous-deploy.md](04-operations/continuous-deploy.md) | main 병합 → CI 성공 → 이미지 게시 → SSH 로 단일 서버 배포까지의 지속 배포, 켜는 법·서버 준비·되돌리기 |
+| [release-runbook.md](04-operations/release-runbook.md) | `v*` 태그 릴리스 — 태그가 하는 일과 하지 않는 일, 버전 번호의 정본, 자르는 시점(최소 월 1회), 사전 점검·태그·확인 절차, 도입자 이행 노트 항목 |
 | [upload-malware-scanning.md](04-operations/upload-malware-scanning.md) | 업로드 악성코드 검사 — 기본 형식 검사의 한계, 운영 기동 조건(검사기 등록 또는 `FILE_UPLOAD_ALLOW_UNSCANNED=true`), 검사기 계약과 ClamAV 연동 |
 | [mfa-operations.md](04-operations/mfa-operations.md) | TOTP 등록·로그인·분실 복구, 키 설정·백업, 세션 폐기·감사와 보호계정 단계 적용 경계 |
 | [authorization-cutover-runbook.md](04-operations/authorization-cutover-runbook.md) | 구 writer 중지·백업·V2_98/99·검증·수동 Contract·새 앱 기동 및 복구 경계 |
@@ -137,7 +138,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [log-retention-policy.md](04-operations/log-retention-policy.md) | 로그 보존기간·개인정보 파기 정책 |
 | [log-duration-transition-proposal.md](04-operations/log-duration-transition-proposal.md) | 로그 밀리초 표준의 Expand·500행 Sync·Redirect 조건·복구 및 후속 Contract 적용 패킷 |
 | [numeric-column-transition-proposal.md](04-operations/numeric-column-transition-proposal.md) | 승인된 빈 표·정비창 한정 숫자 NUMERIC 전환의 적용·복구 패킷 |
-| [observability-baseline.md](04-operations/observability-baseline.md) | 요청·첨부 점검·영속 작업 상태 지표, 9개 경보와 실제 promtool 시간 흐름 검증 |
+| [observability-baseline.md](04-operations/observability-baseline.md) | 요청·첨부 점검·영속 작업 상태 지표, 15개 경보와 실제 promtool 시간 흐름 검증 |
 | [database-optimization-guide.md](04-operations/database-optimization-guide.md) | DB 최적화 |
 | [performance-optimization-guide.md](04-operations/performance-optimization-guide.md) | 성능 최적화 |
 | [load-test-guide.md](04-operations/load-test-guide.md) | k6 부하 테스트 |

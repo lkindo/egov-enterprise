@@ -61,6 +61,9 @@ test('every way an alert can go silently dark is red', () => {
     ['replica sum replaces pool pending max', mutate(PATHS.rules, 'max by (application, pool) (hikaricp_connections_pending{pool="egov-hikaricp"}) >= 5', 'sum by (application, pool) (hikaricp_connections_pending{pool="egov-hikaricp"}) >= 5'), /query expectation drifted/],
     ['p95 SLO bucket config removed', mutate(PATHS.applicationYml, 'http.server.requests: 50ms, 100ms, 250ms, 500ms, 1s, 1500ms, 2500ms, 5s, 10s', 'http.server.requests: 1s'), /http\.server\.requests/],
     ['p95 bucket scrape proof removed', mutate(PATHS.goldenSignalMetricsTest, 'http_server_requests_seconds_bucket', 'http_server_requests_removed'), /http_server_requests_seconds_bucket/],
+    ['scrape job renamed to a name that only starts the same', mutate(PATHS.scrapeConfig, 'job_name: egov-api', 'job_name: egov-api-prod'), /prometheus\.yml 에 .*job_name/],
+    ['scrape job label typo in rule', mutate(PATHS.rules, 'up{job="egov-api"} == 0', 'up{job="egov"} == 0'), /job="egov" 는 테스트가 확인한 값이 아닙니다/],
+    ['process-down alert removed', mutate(PATHS.rules, '- alert: EgovApiTargetDown', '- alert: EgovApiDown'), /EgovApiTargetDown 가 없/],
     ['all critical severities downgraded to warning', mutate(PATHS.rules, 'severity: critical', 'severity: warning'), /최소 1건 이상의 critical 경보가 필요합니다/],
   ];
   for (const [name, files, expected] of cases) {

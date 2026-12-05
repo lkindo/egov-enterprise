@@ -80,6 +80,21 @@ spring:
         persistence:
           lock:
             timeout: 5000
+          # 문장 하나가 도는 시간의 상한(ms). 없으면 느린 질의 하나가 요청 스레드와 DB 연결을 끝까지 쥐어 풀이 마른다.
+          #   넘기면 드라이버가 문장을 취소하고 GlobalExceptionHandler 가 503 + Retry-After 로 응답한다. JPQL·Criteria·네이티브
+          #   질의에 기본값으로 실린다. @Transactional(timeout) 안에서는 트랜잭션의 남은 시간이 이 값을 대신하고, 질의 힌트를
+          #   따로 둔 질의는 그 힌트가 마지막에 적용된다. em.find 와 flush 가 내는 문장, 직접 만든 JdbcTemplate 은 대상이 아니다.
+          #   0 은 이 기본값만 끈다(트랜잭션 기한과 질의 힌트는 그대로다). 1000 의 배수로 쓴다 — 드라이버에는 초 단위로 실리는데
+          #   JPA 는 반올림하고 JdbcTemplate 은 버려 두 경로가 어긋난다. 위 잠금 대기 상한보다 짧으면 잠금 경합이 409 가 아니라
+          #   503 으로 끝난다. 아래 spring.jdbc.template.query-timeout 과 같은 값으로 움직인다(LockWaitTimeoutIntegrationTest).
+          query:
+            timeout: ${DB_QUERY_TIMEOUT_MS:30000}
+
+  # 자동 구성 JdbcTemplate 이 문장마다 거는 상한. 위 JPA 질의 상한과 같은 환경 변수를 쓰고, @Transactional(timeout) 안에서는
+  #   JPA 질의처럼 트랜잭션의 남은 시간이 이 값을 대신한다.
+  jdbc:
+    template:
+      query-timeout: ${DB_QUERY_TIMEOUT_MS:30000}ms
 
   # [ADR-0036] 목록 페이지는 1-based(page)이며 건수 상한은 100이다(초과 400 응답은 PaginationRequestFilter 담당).
   # 테스트 application.yml·PageableTestResolvers와 정합을 맞추며 PageableConstructionLinterTest가 검증한다.

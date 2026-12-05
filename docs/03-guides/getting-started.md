@@ -163,6 +163,8 @@ docker compose up -d db     # postgres:17 (docker-compose.yml)
  
 > **Flyway 자동 구성**: 빈 PostgreSQL 데이터베이스만 기동해두면 백엔드 서버 기동 시 현재 versioned migration과 repeatable seed가 순서대로 적용됩니다. 테이블 수·최신 migration 번호는 계속 변하므로 문서의 과거 수치를 기준으로 삼지 말고 `api-server/src/main/resources/db/migration/`, `flyway_schema_history`, `information_schema`에서 확인합니다. 엔티티·DDL 변경은 `:api-server:schemaValidationTest`로 빈 PostgreSQL 적용과 Hibernate `validate`를 검증합니다.
 >
+> ⚠ **원본 저장소의 체인은 예외입니다.** 새 빈 DB 에서는 V2_99 까지가 만든 구 인가 테이블을 걷는 Contract(운영자 절차)를 일반 기동이 실행하지 않아 V2_100 이 `Menu reorganization requires authorization Contract after V2_99` 로 멈춥니다. 새 로컬 DB 는 [권한 모델 배포 전환 절차](../04-operations/authorization-cutover-runbook.md#격리-검증과-새-프로젝트-초기화)의 리허설 오버레이(`docker-compose.authz-e2e.yml`, `authz_e2e` DB)로 만듭니다. 재사용 생성물의 DB 번들은 Contract 까지 리허설한 최종 스키마라 이 단계가 없습니다.
+>
 > ⚠ **관리자 행은 시드되지만 기본 비밀번호는 시드되지 않습니다.** `R__seed_framework.sql` 은 `webmaster`(`USRCNFRM_00000000001`)와 `ROLE_ADMIN` 매핑을 만들되, 비밀번호에는 로그인 불가 sentinel(`{disabled}...`)을 넣습니다. 최초 기동 전에 `ADMIN_INITIAL_PASSWORD` 환경변수를 주면 `AdminPasswordProvisioner`가 sentinel 상태일 때만 BCrypt 비밀번호를 1회 설정합니다. 설정 후에는 즉시 비밀번호를 변경하고 환경변수를 제거하십시오. 환경변수를 주지 않으면 계정은 로그인 불가 상태로 유지되며, 수동 INSERT는 필요하지 않습니다.
 
 ---
@@ -324,7 +326,7 @@ public class ProductService extends BaseAbstractService {
 
 ### 6.1 빈 DB와 스키마 검증
 
-새 환경은 빈 PostgreSQL에 현재 Flyway 체인을 적용해 만든다. 과거 DB dump를 수동 복원하거나 문서에 적힌 테이블 수를 목표로 삼지 않는다. 엔티티·DDL 변경 전후에는 `:api-server:schemaValidationTest`로 Flyway 전량 적용과 Hibernate `validate`를 확인한다. H2 단위 테스트의 green은 물리 PostgreSQL 정합 증거가 아니다.
+새 환경은 빈 PostgreSQL에 현재 Flyway 체인을 적용해 만든다(원본 저장소의 전체 체인은 V2_99 와 V2_100 사이에 인가 Contract 가 필요하다 — §3.3). 과거 DB dump를 수동 복원하거나 문서에 적힌 테이블 수를 목표로 삼지 않는다. 엔티티·DDL 변경 전후에는 `:api-server:schemaValidationTest`로 Flyway 전량 적용과 Hibernate `validate`를 확인한다. H2 단위 테스트의 green은 물리 PostgreSQL 정합 증거가 아니다.
 
 ### 6.2 RBAC와 소유권
 

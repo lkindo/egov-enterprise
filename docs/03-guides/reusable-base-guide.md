@@ -601,7 +601,9 @@ ADR-0062 에 따라 생성 애플리케이션 프로젝트는 `migration-tool`·
 
 생산 저장소는 기존 6개 required context를 유지하며 main 에서 시작 구성마다 두 레이아웃(PR 은 `ci.pr` 레이아웃, null 이면 제외)의 생성 조합을 검사한다. 생성물은
 `artifact-verification` 한 job에서 자기 프로필·레이아웃의 산출물 runner를 직접 실행하고, 기존 버전의 gitleaks
-working-tree·incremental 검사를 함께 수행한다. 실제 실행 설정은
+working-tree·incremental 검사를 함께 수행한다. 검증 뒤에는 같은 job에서 백엔드 시험(`make test-ci`)과 프런트 시험
+(`pnpm -C frontend exec vitest run`)을 실행한다 — 산출물 runner는 컴파일·하네스·스키마·타입·lint·build까지만 보므로, 도입자가
+고친 동작의 회귀는 이 시험이 잡는다. pre-push 와 `npm run verify*` 는 시험을 실행하지 않는다. 실제 실행 설정은
 [생성물 실행 경로 계약](../../scripts/reusable-artifact-entrypoints-contract.mjs)이 정한다.
 
 생산 저장소의 workflow 전부·required-check 명세·package·pre-push는

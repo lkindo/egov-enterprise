@@ -106,6 +106,30 @@ groups:
 
   - name: egov-api-availability
     rules:
+      # 프로세스가 죽거나 관리 포트에 닿지 못하면 이 파일의 다른 경보는 그 인스턴스의 메트릭이 수집되지 않아 식이 빈 결과가
+      #   되고, 빈 결과는 발화하지 않는다 — 인스턴스가 하나면 가장 큰 장애에서 나머지 경보가 모두 조용해지고, 여럿이면 남은
+      #   인스턴스의 값만으로 계산돼 죽은 인스턴스가 드러나지 않는다. up 은 앱이 아니라 Prometheus 가
+      #   스크레이프마다 남기는 시계열이라 그때도 0 으로 남는다. job 값은 스크레이프 설정(prometheus.yml)의 job_name 과 같아야 한다.
+      - alert: EgovApiTargetDown
+        expr: up{job="egov-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API 메트릭 수집이 2분째 실패합니다 (instance={{ $labels.instance }})"
+          description: "api 프로세스·컨테이너 상태와 관리 포트(MANAGEMENT_PORT·MANAGEMENT_ADDRESS) 도달 여부를 확인합니다. 이 인스턴스의 메트릭이 끊겨, 이 장애는 다른 경보로 드러나지 않을 수 있습니다."
+
+      # 수집 대상이 하나도 없으면 up 시계열 자체가 없어 위 경보도 조용하다 — 스크레이프 설정에서 job 이 빠졌거나 이름이
+      #   달라진 경우다. 이 규칙 파일을 job 이름이 다른 Prometheus 에 적재했을 때도 여기서 드러난다.
+      - alert: EgovApiTargetAbsent
+        expr: absent(up{job="egov-api"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "API 수집 대상(job=egov-api)이 5분째 없습니다"
+          description: "Prometheus 스크레이프 설정의 job_name 과 대상 목록을 확인합니다. job 이름을 바꿨다면 이 파일의 두 수집 대상 경보도 함께 바꿉니다."
+
       # HTTP 5xx(outcome="SERVER_ERROR") 비율과 분당 건수를 함께 본다. 소량 트래픽의 우발 5xx 오탐을 막고
       # 실제 장애 수준(> 5% AND >= 5/min, 5분 지속)에서만 critical 경보를 울린다.
       - alert: EgovApiServerErrorRateHigh
