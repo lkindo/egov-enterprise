@@ -73,6 +73,7 @@ describe('server upload limits contract', () => {
     const limit = (key: string) => Number(nextConfig.match(new RegExp(`\\b${key}\\s*:\\s*['"](\\d+)mb['"]`, 'i'))?.[1]);
     expect({ serverActions: limit('bodySizeLimit'), proxy: limit('proxyClientMaxBodySize') })
       .toEqual({ serverActions: GENERAL_PROXY_MAX_BODY_MIB, proxy: GENERAL_PROXY_MAX_BODY_MIB });
+    expect(nextConfig).toMatch(/async\s+rewrites\s*\(\)\s*\{[\s\S]*?\bfallback\s*:\s*\[[\s\S]*?source\s*:\s*['"]\/api\/v1\/:path\*['"]/);
 
     const proxySource = readFileSync(join(SRC_DIR, 'proxy.ts'), 'utf8');
     expect(proxySource).toContain('files|admin/(?:system|content|operation)/files|boards/[^/]+/posts(?:/[^/]+)?/with-files');
