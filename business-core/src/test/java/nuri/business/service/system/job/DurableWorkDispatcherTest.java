@@ -27,6 +27,7 @@ import nuri.foundation.core.job.DurableWork;
 import nuri.foundation.core.job.DurableWorkHandler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -261,6 +262,137 @@ class DurableWorkDispatcherTest {
                 DurableWorkDispatcher.class.getDeclaredMethod("claimAvailable").getModifiers())).isFalse();
         assertThat(java.lang.reflect.Modifier.isSynchronized(
                 DurableWorkDispatcher.class.getDeclaredMethod("releaseExecution", String.class).getModifiers())).isFalse();
+    }
+
+    @Test
+    void constructorValidatesConcurrencyAndDuplicateHandlerAndConfiguresTransactions() {
+        DurableWorkHandler invalidLimit = mock(DurableWorkHandler.class);
+        when(invalidLimit.maximumConcurrentExecutions()).thenReturn(0);
+        assertThatThrownBy(() -> new DurableWorkDispatcher(repository, List.of(invalidLimit), manager, true))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        DurableWorkHandler duplicate = mock(DurableWorkHandler.class);
+        when(duplicate.type()).thenReturn(work.type());
+        when(duplicate.maximumConcurrentExecutions()).thenReturn(1);
+        assertThatThrownBy(() -> new DurableWorkDispatcher(repository, List.of(handler, duplicate), manager, true))
+                .isInstanceOf(IllegalStateException.class);
+
+        var simple = new DurableWorkDispatcher(repository, List.of(handler), manager, true);
+        var tx = (org.springframework.transaction.support.TransactionTemplate)
+                ReflectionTestUtils.getField(simple, "transaction");
+        var hbTx = (org.springframework.transaction.support.TransactionTemplate)
+                ReflectionTestUtils.getField(simple, "heartbeatTransaction");
+        assertThat(tx.getPropagationBehavior())
+                .isEqualTo(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        assertThat(hbTx.getPropagationBehavior())
+                .isEqualTo(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        assertThat(hbTx.getTimeout()).isEqualTo(3);
+    }
+
+    @Test
+    void disabledDispatcherAndSaturatedTypesAndWorkerExceptionsAreHandledSafely() {
+        var disabled = new DurableWorkDispatcher(repository, List.of(handler), manager, false);
+        disabled.dispatch();
+        verifyNoInteractions(repository);
+
+        List<Runnable> admitted = new ArrayList<>();
+        var active = dispatcher(admitted::add);
+        when(repository.claimNext(any(), anyCollection())).thenThrow(new IllegalStateException("claim failed"));
+        active.dispatch();
+        assertThat(admitted).hasSize(4);
+        admitted.getFirst().run();
+        verify(repository, times(1)).claimNext(any(), anyCollection());
+
+        // 20-item per-drain cap stops even when jobs remain available
+        reset(repository);
+        when(repository.claimNext(any(), anyCollection())).thenAnswer(call -> {
+            DurableJob item = job(work, 99);
+            when(repository.findLocked(BigInteger.valueOf(99))).thenReturn(Optional.of(item));
+            return Optional.of(item);
+        });
+        List<Runnable> drainWorkers = new ArrayList<>();
+        dispatcher(drainWorkers::add).dispatch();
+        drainWorkers.getFirst().run();
+        verify(repository, times(20)).claimNext(any(), anyCollection());
+        verify(handler, times(20)).execute(work);
+    }
+
+    @Test
+    void concurrencyRemainingBranchAndStaleOwnershipAndFindLockedEmptyPreserveState() {
+        when(handler.maximumConcurrentExecutions()).thenReturn(2);
+        when(handler.discardPayloadOnCompletion()).thenReturn(true);
+        DurableJob first = job(work, 1);
+        DurableWork secondWork = new DurableWork(UUID.randomUUID(), work.type(), "second");
+        DurableJob second = job(secondWork, 2);
+        Map<BigInteger, DurableJob> jobs = Map.of(BigInteger.ONE, first, BigInteger.TWO, second);
+        when(repository.claimNext(any(), anyCollection()))
+                .thenReturn(Optional.of(first))
+                .thenReturn(Optional.of(second));
+        when(repository.findLocked(any())).thenAnswer(call -> Optional.ofNullable(jobs.get(call.getArgument(0))));
+
+        var sync = new DurableWorkDispatcher(repository, List.of(handler), manager, true, null, Runnable::run, null);
+        // Simulate first slot already active before releasing second
+        @SuppressWarnings("unchecked")
+        Map<String, Integer> running = (Map<String, Integer>) ReflectionTestUtils.getField(sync, "runningCounts");
+        running.put(work.type(), 1);
+        assertThat(sync.dispatchOne()).isTrue();
+        // Second claim sees concurrency limit=2 (1+1==2), third claim finds no eligible types
+        running.put(work.type(), 2);
+        assertThat(sync.dispatchOne()).isFalse();
+        running.clear();
+
+        verify(handler).onTerminal(work, true);
+        assertThat(first.getJobCn()).isEqualTo("{}");
+
+        // Stale lease ownership or missing row on acknowledge leaves state untouched
+        DurableJob lostOwnership = job(work, 3);
+        when(repository.claimNext(any(), anyCollection())).thenReturn(Optional.of(lostOwnership));
+        doAnswer(call -> {
+            ReflectionTestUtils.setField(lostOwnership, "jobNo", "stolen-token");
+            return null;
+        }).when(handler).execute(work);
+        when(repository.findLocked(BigInteger.valueOf(3))).thenReturn(Optional.of(lostOwnership));
+        assertThat(sync.dispatchOne()).isTrue();
+        assertThat(lostOwnership.getPrcsSttsNm()).isEqualTo("RUNNING");
+
+        DurableJob missingLocked = job(work, 4);
+        when(repository.claimNext(any(), anyCollection())).thenReturn(Optional.of(missingLocked));
+        doNothing().when(handler).execute(work);
+        when(repository.findLocked(BigInteger.valueOf(4))).thenReturn(Optional.empty());
+        assertThat(sync.dispatchOne()).isTrue();
+        assertThat(missingLocked.getPrcsSttsNm()).isEqualTo("RUNNING");
+    }
+
+    @Test
+    void eighthAttemptFailureTransitionsToFailedAndExposesPrometheusCounterAndDiscardsPayload() {
+        var prometheus = new io.micrometer.prometheusmetrics.PrometheusMeterRegistry(
+                io.micrometer.prometheusmetrics.PrometheusConfig.DEFAULT);
+        var beans = new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        beans.addBean("meterRegistry", prometheus);
+
+        when(handler.discardPayloadOnCompletion()).thenReturn(true);
+        DurableJob finalAttempt = job(work, 1);
+        ReflectionTestUtils.setField(finalAttempt, "rtryNmtm", BigInteger.valueOf(7));
+        when(repository.claimNext(any(), anyCollection())).thenReturn(Optional.of(finalAttempt));
+        when(repository.findLocked(BigInteger.ONE)).thenReturn(Optional.of(finalAttempt));
+        doThrow(new IllegalStateException("permanent failure")).when(handler).execute(work);
+
+        var metered = new DurableWorkDispatcher(repository, List.of(handler), manager, true,
+                beans.getBeanProvider(io.micrometer.core.instrument.MeterRegistry.class), Runnable::run, scheduler);
+        assertThat(metered.dispatchOne()).isTrue();
+
+        assertThat(finalAttempt.getPrcsSttsNm()).isEqualTo("FAILED");
+        assertThat(finalAttempt.getJobCn()).isEqualTo("{}");
+        verify(handler).onTerminal(work, false);
+        assertThat(prometheus.scrape())
+                .contains("nuri_durable_work_failed_total{type=\"TEST\"} 1.0");
+
+        // Renewed lease extends by +120s around current ServiceTime
+        verify(scheduler).scheduleWithFixedDelay(any(Runnable.class), any(Instant.class), eq(Duration.ofSeconds(30)));
+        renewal.get().run();
+        ArgumentCaptor<LocalDateTime> expiryCaptor = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(repository).renewLease(eq(BigInteger.ONE), anyString(), expiryCaptor.capture());
+        assertThat(expiryCaptor.getValue()).isAfter(LocalDateTime.now().plusSeconds(100));
     }
 
     private DurableJob readyJob() {

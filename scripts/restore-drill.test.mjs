@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -125,4 +126,27 @@ test('훈련 DB 는 compose db 서비스와 같은 PostgreSQL digest 를 쓴다'
   const compose = readFileSync(path.join(ROOT, 'docker-compose.yml'), 'utf8');
   assert.match(postgresImage(compose), /^postgres:17@sha256:[0-9a-f]{64}$/u);
   assert.throws(() => postgresImage(compose.replace(/(image: postgres:17)@sha256:[0-9a-f]{64}/u, '$1')), /digest/u);
+});
+
+test('정합 백업 스크립트와 스케줄 템플릿은 비밀 기본값 없이 §2 계약과 격리 훈련을 따른다', () => {
+  const scriptPath = path.join(ROOT, 'scripts/backup-consistent.sh');
+  const script = readFileSync(scriptPath, 'utf8');
+  assert.doesNotMatch(script, /\r\n/u, 'backup-consistent.sh 는 LF 개행이어야 한다');
+  for (const needle of ['umask 077', 'flock -n 9', ...BACKUP_SET_FILES, CHECKSUM_FILE,
+    'algorithm_key_id', 'rrno_active_key_id', 'mfa_active_key_id', 'jwt_signing_active_kid', 'BACKUP_POST_HOOK']) {
+    assert.ok(script.includes(needle), `backup-consistent.sh 에 ${needle} 가 없다`);
+  }
+  assert.doesNotMatch(script, /\$\{?(?:ALGORITHM_KEY|DB_PASSWORD|POSTGRES_PASSWORD|RRNO_KEYS_JSON|MFA_KEYS_JSON|JWT_SIGNING_KEYS_JSON):-/u);
+  let syntax = spawnSync('bash', ['-n', scriptPath], { encoding: 'utf8' });
+  if (syntax.status !== 0 && process.platform === 'win32' && /execvpe\(\/bin\/bash\) failed/u.test(syntax.stderr ?? '')) {
+    syntax = spawnSync('C:\\Program Files\\Git\\bin\\bash.exe', ['-n', scriptPath], { encoding: 'utf8' });
+  }
+  if (!syntax.error) assert.equal(syntax.status, 0, syntax.stderr);
+
+  for (const rel of ['egov-backup.cron', 'egov-backup.service', 'egov-backup.timer', 'egov-restore-drill.service', 'egov-restore-drill.timer']) {
+    const content = readFileSync(path.join(ROOT, 'config/backup/templates', rel), 'utf8');
+    assert.doesNotMatch(content, /(?:PASSWORD|SECRET|KEYS_JSON)=/u, `${rel} 에 비밀 리터럴이 있으면 안 된다`);
+    if (rel.endsWith('.service')) assert.match(content, /UMask=0077[\s\S]*NoNewPrivileges=yes/u);
+    if (rel.endsWith('.timer')) assert.match(content, /OnCalendar=.*Asia\/Seoul/u);
+  }
 });

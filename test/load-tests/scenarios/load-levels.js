@@ -14,7 +14,7 @@
 
 import http from 'k6/http';
 import { check, sleep } from 'k6';
-import { Config, defaultOptions } from '../config.js';
+import { Config, defaultOptions, getTestAccount } from '../config.js';
 import { AuthTokenManager } from '../utils.js';
 import { hasDashboardResponse, hasPageResponse, verifySettledDashboard } from '../response-contracts.mjs';
 import { createHtmlReport, textSummary } from '../utils/report.js';
@@ -223,9 +223,10 @@ function runLoginTest() {
   //   setup() 의 AuthTokenManager 와 같은 계약이어야 하므로 함께 맞춘다
   //   (여기만 틀리면 전체 트래픽의 40% 가 404 를 받으면서도 "부하 테스트 성공" 으로 보고된다).
   const url = `${Config.BASE_URL}${Config.API_PREFIX}/auth/login`;
+  const account = getTestAccount(__VU);
   const payload = {
-    userId: Config.TEST_USERNAME,
-    password: Config.TEST_PASSWORD,
+    userId: account.username,
+    password: account.password,
   };
 
   const response = http.post(url, JSON.stringify(payload), {

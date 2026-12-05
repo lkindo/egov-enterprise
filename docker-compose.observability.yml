@@ -1,4 +1,4 @@
-# 선택형 관측 스택 오버레이 (Prometheus + Grafana)
+# 선택형 관측 스택 오버레이 (Prometheus + Alertmanager + Grafana)
 #
 #   GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD=<강한_비밀번호> \
 #     docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
@@ -8,8 +8,8 @@
 #   - 이 오버레이를 명시적으로 겹칠 때만 api 와 관측 서비스 전용 브리지(obs-net)를 연결해 스크레이프하며,
 #     api 의 MANAGEMENT_ADDRESS 를 0.0.0.0 이 아닌 obs-net 고정 주소(172.29.0.10)로만 바인딩해
 #     egov-net 의 다른 컨테이너(frontend·edge·db)가 무인증 9090/actuator/prometheus 에 도달하지 못하게 차단한다.
-#   - frontend·edge·db 가 속한 egov-net 에는 Prometheus·Grafana 를 붙이지 않는다.
-#   - 관리 포트는 호스트로 공개하지 않으며, Prometheus(9091)·Grafana(3002)도 기본 루프백 바인딩만 연다.
+#   - frontend·edge·db 가 속한 egov-net 에는 Prometheus·Alertmanager·Grafana 를 붙이지 않는다.
+#   - 관리 포트는 호스트로 공개하지 않으며, Prometheus(9091)·Alertmanager(9093)·Grafana(3002)도 기본 루프백 바인딩만 연다.
 services:
   api:
     environment:
@@ -53,6 +53,8 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      alertmanager:
+        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:9090/-/healthy || exit 1"]
       interval: 15s
@@ -75,6 +77,41 @@ services:
     networks:
       - obs-net
 
+  alertmanager:
+    image: prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba
+    container_name: egov-alertmanager
+    restart: unless-stopped
+    user: "65534:65534"
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+    ports:
+      - "${ALERTMANAGER_HOST_BIND:-127.0.0.1}:${ALERTMANAGER_PORT:-9093}:9093"
+    volumes:
+      - ./config/observability/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager_data:/alertmanager
+    healthcheck:
+      test: ["CMD-SHELL", "wget --spider -q http://127.0.0.1:9093/-/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    mem_limit: ${ALERTMANAGER_MEM_LIMIT:-128m}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    pids_limit: ${ALERTMANAGER_PIDS_LIMIT:-64}
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    networks:
+      - obs-net
+
   grafana:
     # grafana/grafana:12.1.2 (CVE-2025-6023 및 후속 우회 패치 포함)
     image: grafana/grafana@sha256:d709daa8c978ac6064865086500f16102deb560956177d012a21b529c627c65c
@@ -93,6 +130,8 @@ services:
       GF_PATHS_PROVISIONING: /etc/grafana/provisioning
     volumes:
       - ./config/observability/grafana/provisioning/datasources/prometheus.yml:/etc/grafana/provisioning/datasources/prometheus.yml:ro
+      - ./config/observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./config/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana_data:/var/lib/grafana
     depends_on:
       prometheus:
@@ -131,4 +170,5 @@ networks:
 
 volumes:
   prometheus_data:
+  alertmanager_data:
   grafana_data:

@@ -139,7 +139,12 @@ HTML 하나만으로 성공을 선언하지 않는다. report가 실제 실행 �
 - `LOAD_TEST_BASE_URL`
 - `LOAD_TEST_USERNAME`
 - `LOAD_TEST_PASSWORD`
-- 선택: `K6_CLOUD_TOKEN`
+- 선택: `LOAD_TEST_ACCOUNTS` (`user1:pass1,user2:pass2` 형식의 다중 테스트 계정 풀 — 미지정 시 단일 `TEST_USERNAME`/`TEST_PASSWORD` 로 폴백)
+
+`workflow_dispatch` 는 기존 `load_level`(`100`/`500`/`1000`) 외에 두 실행 모드를 제공한다.
+
+- `target_path`: `api-direct`([`load-levels.js`](../../test/load-tests/scenarios/load-levels.js), 기본값) 또는 `edge-bff`([`edge-bff-load.js`](../../test/load-tests/scenarios/edge-bff-load.js) — `Edge`/`Next.js BFF(/api/auth/login -> HttpOnly accessToken -> /api/v1/*)` 전체 경로 검증)
+- `rate_limit_mode`: `capacity`(기본값, IP 한도 `1,000,000/min` 완화) 또는 `realistic`([`rate-limit-realistic.js`](../../test/load-tests/scenarios/rate-limit-realistic.js) — 로그인 `30/min`·일반 `10,000/min` 한도에서 정상 트래픽 200 과 로그인 버스트 429 차단을 함께 검증)
 
 secret 미설정 fallback은 개발 compose용일 뿐 운영 성능 계정 정책이 아니다. workflow 완료 뒤 다음 artifact를 확인한다.
 
@@ -196,8 +201,8 @@ CI 의 workflow 는 GitHub 공용 러너 한 대에서 `db`·`api`(e2e 프로필
 
 ## 현재 한계
 
-- 공식 주간 실행은 `load-levels.js` 하나다. `users-list-test.js`·`mixed-workload.js`는
-  같은 응답 계약(`response-contracts.mjs`)과 `checks: rate==1`을 쓰는 수동 시나리오이고, 주간 workflow의 증적이 아니다.
+- 공식 주간 실행은 `load-levels.js`(`capacity` + `api-direct`) 하나다. `edge-bff-load.js`·`rate-limit-realistic.js`는 `workflow_dispatch` 로 선택 실행하며, `users-list-test.js`·`mixed-workload.js`는
+  같은 응답 계약(`response-contracts.mjs`)과 `checks: rate==1`을 쓰는 수동 시나리오이고 주간 workflow의 증적이 아니다.
   2026-10-07 현재 API와 맞지 않던 legacy 시나리오(`/login`·`body.token`·`/version` 등 이전 경로를 쓰던
   `login-test.js`·`simple-login-test.js`·`post-create-test.js`·`create-test-user.js`·`scripts/basic-test.js`·`k6.config.js`)는
   거짓 green 을 낼 수 있어 걷었다. 2026-10-19 에는 `checks` 임계가 없어 check 가 실패해도 통과하던 수동

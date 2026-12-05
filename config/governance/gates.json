@@ -330,7 +330,6 @@
       },
       "excludedClasses": [
         "nuri.foundation.core.config.*",
-        "nuri.foundation.core.exception.*",
         "nuri.api.config.*",
         "nuri.business.support.*",
         "nuri.foundation.support.*",
@@ -344,7 +343,6 @@
       ],
       "baselineExcludedClasses": [
         "nuri.foundation.core.config.*",
-        "nuri.foundation.core.exception.*",
         "nuri.api.config.*",
         "nuri.business.support.*",
         "nuri.foundation.support.*",
@@ -2160,6 +2158,20 @@
             "gradle": ":api-server:pitest",
             "classes": "nuri.api.interceptor.SortParameterGuard,nuri.api.interceptor.PasswordChangeRequiredGuard,nuri.api.interceptor.OperationalAuditInterceptor,nuri.config.websocket.WebSocketAuthorizationInterceptor,nuri.config.websocket.WebSocketCookieAuthenticationFilter*,nuri.api.support.XlsxExport",
             "tests": "nuri.api.interceptor.SortParameterGuardTest*,nuri.api.interceptor.PasswordChangeRequiredGuardTest*,nuri.api.interceptor.OperationalAuditInterceptorTest*,nuri.config.websocket.WebSocketAuthorizationInterceptorTest*,nuri.config.websocket.WebSocketCookieAuthenticationFilterTest*,nuri.api.support.XlsxExportTest*"
+          },
+          {
+            "scope": "business-core-durable-work",
+            "job": "mutation-scope",
+            "gradle": ":business-core:pitest",
+            "classes": "nuri.business.service.system.job.DurableWorkService,nuri.business.service.system.job.DurableWorkDispatcher",
+            "tests": "nuri.business.service.system.job.DurableWorkServiceTest*,nuri.business.service.system.job.DurableWorkDispatcherTest*"
+          },
+          {
+            "scope": "foundation-exception-handler",
+            "job": "mutation-scope",
+            "gradle": ":foundation:pitest",
+            "classes": "nuri.foundation.core.exception.GlobalExceptionHandler*",
+            "tests": "nuri.foundation.core.exception.GlobalExceptionHandlerTest*,nuri.foundation.core.exception.StorageDriftResponseParityTest*"
           }
         ]
       },

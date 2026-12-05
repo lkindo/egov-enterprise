@@ -18,6 +18,22 @@ on:
           - "100"
           - "500"
           - "1000"
+      rate_limit_mode:
+        description: "Rate Limit Mode (capacity: disabled 1M/min, realistic: 30 login / 10000 general)"
+        required: true
+        default: "capacity"
+        type: choice
+        options:
+          - "capacity"
+          - "realistic"
+      target_path:
+        description: "Target Path (api-direct or edge-bff via Next.js BFF)"
+        required: true
+        default: "api-direct"
+        type: choice
+        options:
+          - "api-direct"
+          - "edge-bff"
       # [2026-08-09 삭제] `duration` 입력이 있었으나 **어디에서도 참조되지 않았다**(실측 0건).
       #   부하 시간은 load-levels.js 의 시나리오 stages 에 박혀 있어서, 이 칸에 무엇을 넣든
       #   실행 시간은 바뀌지 않았다 — 조작 가능해 보이는데 아무 효과가 없는 입력은
@@ -47,6 +63,7 @@ jobs:
     env:
       COMPOSE_FILE: docker-compose.yml:docker-compose.authz-e2e.yml
       BASE_URL: ${{ secrets.LOAD_TEST_BASE_URL || 'http://localhost:8080' }}
+      EDGE_BASE_URL: ${{ secrets.LOAD_TEST_BASE_URL || 'http://localhost:3000' }}
       LOAD_TEST_NOTICE_BOARD_ID: ${{ vars.LOAD_TEST_NOTICE_BOARD_ID }}
       LOAD_TEST_TASK_BOARD_ID: ${{ vars.LOAD_TEST_TASK_BOARD_ID }}
       LOAD_TEST_SEED_EMPTY_BOARDS: ${{ secrets.LOAD_TEST_BASE_URL && 'false' || 'true' }}
@@ -55,8 +72,7 @@ jobs:
       #   (E2E 와 같은 계정 — frontend/e2e/test-credentials.ts)
       TEST_USERNAME: ${{ secrets.LOAD_TEST_USERNAME || 'webmaster' }}
       TEST_PASSWORD: ${{ secrets.LOAD_TEST_PASSWORD || '1' }}
-      # if: 조건에서 판정하려면 secrets 가 아니라 env 로 노출돼 있어야 한다(아래 Dashboard 스텝 참조)
-      K6_CLOUD_TOKEN: ${{ secrets.K6_CLOUD_TOKEN }}
+      LOAD_TEST_ACCOUNTS: ${{ secrets.LOAD_TEST_ACCOUNTS }}
 
 
     steps:
@@ -119,30 +135,38 @@ jobs:
       #   1000명은 429 96,795건(로그인 69,615·전체 27,180)이 실패 요청의 대부분이었다. 요청 제한 자체는 RateLimitFilterTest 가 본다.
       - name: Start Backend (docker compose)
         env:
-          RATE_LIMIT_REQUESTS_PER_MINUTE: '1000000'
-          RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE: '1000000'
-          RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE: '1000000'
+          RATE_LIMIT_REQUESTS_PER_MINUTE: ${{ github.event.inputs.rate_limit_mode == 'realistic' && '10000' || '1000000' }}
+          RATE_LIMIT_LOGIN_REQUESTS_PER_MINUTE: ${{ github.event.inputs.rate_limit_mode == 'realistic' && '30' || '1000000' }}
+          RATE_LIMIT_DENIED_REQUESTS_PER_MINUTE: ${{ github.event.inputs.rate_limit_mode == 'realistic' && '100' || '1000000' }}
         run: |
           set -o pipefail
-          docker compose up -d --wait db api 2>&1 | tee /tmp/lt-compose.log
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ] && [ "${{ github.event.inputs.target_path }}" == "edge-bff" ] && [ "${{ github.event.inputs.rate_limit_mode }}" != "realistic" ]; then
+            docker compose up -d --wait db api frontend 2>&1 | tee /tmp/lt-compose.log
+          else
+            docker compose up -d --wait db api 2>&1 | tee /tmp/lt-compose.log
+          fi
 
       - name: Diagnose on failure
         if: failure()
         run: |
           docker compose ps -a
-          docker compose logs --tail 150 db api || true
+          docker compose logs --tail 150 db api frontend || true
 
       - name: Run k6 Load Test
         run: |
           # Determine which scenario to run
           if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
             LOAD_LEVEL="${{ github.event.inputs.load_level }}"
+            RATE_LIMIT_MODE="${{ github.event.inputs.rate_limit_mode }}"
+            TARGET_PATH="${{ github.event.inputs.target_path }}"
           else
-            # Default to 100 for CI runs
+            # Default to 100 / capacity / api-direct for scheduled CI runs
             LOAD_LEVEL="100"
+            RATE_LIMIT_MODE="capacity"
+            TARGET_PATH="api-direct"
           fi
 
-          echo "Running load test with $LOAD_LEVEL concurrent users"
+          echo "Running load test (level=$LOAD_LEVEL, rate_limit_mode=$RATE_LIMIT_MODE, target_path=$TARGET_PATH)"
           # 로그인 지연은 해시가 CPU 를 쓰므로 러너 CPU 에 따라 갈린다 — 실행끼리 수치를 견줄 때 대조한다.
           echo "Runner CPU: $(nproc) x $(lscpu | sed -n 's/^Model name:[[:space:]]*//p')"
 
@@ -150,28 +174,27 @@ jobs:
           mkdir -p test-results/k6
           mkdir -p test/load-tests/results
 
-          # [2026-08-09 정정] 종전 `--scenario users-$LOAD_LEVEL` 은 **존재하지 않는 플래그**였다.
-          #   실측(k6 v1.7.1): level=error msg="unknown flag: --scenario" → exit 255.
-          #   그래서 이 스텝은 한 번도 완주한 적이 없다(그 앞의 DB 파손이 8월 8일에 걷히면서
-          #   비로소 드러났다 — 두 파손이 서로를 가리고 있었다).
-          #
-          #   k6 는 시나리오를 CLI 로 고르는 수단을 제공하지 않는다. 스크립트가 __ENV 를 읽어
-          #   options.scenarios 를 좁히는 것이 정석이고, load-levels.js 를 그렇게 고쳤다.
-          #
-          #   ⚠ 시스템 환경변수가 아니라 **`-e` 플래그**로 넘긴다. `k6 run` 은
-          #   --include-system-env-vars 가 기본 true 지만 `k6 inspect` 는 아니다(실측).
-          #   서브커맨드별 기본값에 기대지 않고 양쪽 모두 명시한다.
-          #
-          #   K6_SCENARIO 를 빼먹으면 세 시나리오가 동시에 돈다(1600 VU · 20분).
-          #   오타면 스크립트가 즉시 실패한다(실측 exit 107).
+          if [ "$RATE_LIMIT_MODE" == "realistic" ]; then
+            SCENARIO_SCRIPT="test/load-tests/scenarios/rate-limit-realistic.js"
+            SCENARIO_ARGS=()
+          elif [ "$TARGET_PATH" == "edge-bff" ]; then
+            SCENARIO_SCRIPT="test/load-tests/scenarios/edge-bff-load.js"
+            SCENARIO_ARGS=(-e "K6_SCENARIO=users-$LOAD_LEVEL")
+          else
+            SCENARIO_SCRIPT="test/load-tests/scenarios/load-levels.js"
+            SCENARIO_ARGS=(-e "K6_SCENARIO=users-$LOAD_LEVEL")
+          fi
+
           # HTML report will be automatically generated by handleSummary function
           k6 run \
             --out json=test-results/k6/results.json \
             --tag load_level=$LOAD_LEVEL \
+            --tag rate_limit_mode=$RATE_LIMIT_MODE \
+            --tag target_path=$TARGET_PATH \
             --tag git_sha=$GITHUB_SHA \
             --tag git_ref=$GITHUB_REF \
-            -e K6_SCENARIO=users-$LOAD_LEVEL \
-            test/load-tests/scenarios/load-levels.js
+            "${SCENARIO_ARGS[@]}" \
+            "$SCENARIO_SCRIPT"
 
           # Copy generated HTML report to central location
           if [ -f test/load-tests/results/*.html ]; then
@@ -181,11 +204,9 @@ jobs:
             echo "Warning: No HTML report generated"
           fi
 
-          # Generate summary — 여기도 같은 시나리오로 좁혀야 한다.
-          #   빼먹으면 실행한 것과 다른(세 시나리오 합산) 요구사항을 출력해 보고서가 어긋난다.
           k6 inspect --execution-requirements \
-            -e K6_SCENARIO=users-$LOAD_LEVEL \
-            test/load-tests/scenarios/load-levels.js
+            "${SCENARIO_ARGS[@]}" \
+            "$SCENARIO_SCRIPT"
 
       - name: Report Virtual Thread Pinning
         if: always()
@@ -246,17 +267,6 @@ jobs:
             test-results/k6/report.html
             test/load-tests/results/*.html
           retention-days: 30
-
-      # ⚠ if: 조건에서는 secrets 컨텍스트를 쓸 수 없다(사용 가능: github·env·steps·needs·job·runner·vars·inputs).
-      #   종전 `if: always() && secrets.K6_CLOUD_TOKEN != ''` 이 **파일 전체를 무효(startup_failure)** 로
-      #   만들고 있었다 — 이것이 load-test 가 한 번도 실행되지 못한 두 번째 원인이다(첫째는 workflow-level
-      #   env 의 secrets 참조). 잡 레벨 env 로 승격한 값을 env 컨텍스트로 판정한다.
-      - name: Upload k6 results to Dashboard (optional)
-        if: always() && env.K6_CLOUD_TOKEN != ''
-        run: |
-          # Convert to k6 Cloud format if token is available
-          echo "K6 Cloud upload skipped (configure K6_CLOUD_TOKEN secret to enable)"
-        continue-on-error: true
 
       - name: Stop Backend (docker compose)
         if: always()

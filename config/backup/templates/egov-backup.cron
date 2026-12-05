@@ -1,0 +1,10 @@
+# eGov Enterprise — 정합 백업 및 주간 복원 훈련 Cron 템플릿
+#
+# 설치 안내: 이 파일을 호스트에 자동 등록하지 마십시오.
+# 운영 호스트 /etc/cron.d/egov-backup 등에 복사할 때 권한 0644, 환경 파일(/etc/egov-enterprise/backup.env)은 0600 으로 둡니다.
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+CRON_TZ=Asia/Seoul
+
+# 매일 02:00 Asia/Seoul 정합 백업 실행 (첨부 점검 03:15·로그 파기 04:00 이전 창)
+0 2 * * * root set -a; . /etc/egov-enterprise/backup.env; set +a; cd /opt/egov-enterprise && /opt/egov-enterprise/scripts/backup-consistent.sh >> /var/log/egov-backup.log 2>&1

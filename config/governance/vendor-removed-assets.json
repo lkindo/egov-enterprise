@@ -2,10 +2,12 @@
   "schemaVersion": 1,
   "authority": "ADR-0047 벤더 프로젝트에서 빼는 PostgreSQL 전용 자산의 원장이다. 생성기가 이 목록대로 걷고 잠금과 생성물 거버넌스가 부재를 대조한다.",
   "assets": [
+    "config/backup/templates",
     "docker-compose.authz-e2e.yml",
     "docker-compose.managed-db.yml",
     "frontend/scripts/ui-quality-baseline-auth.mjs",
     "scripts/ReleaseSmokeProbe.java",
+    "scripts/backup-consistent.sh",
     "scripts/e2e-compose-preflight.mjs",
     "scripts/historical-release-fixture.mjs",
     "scripts/managed-db-env-check.mjs",

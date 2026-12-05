@@ -9,6 +9,8 @@
         "reason": "복원 도구가 pg_dump 전용입니다. 이 DB 의 백업·복원은 도입 기관이 준비합니다.",
         "paths": [
           "api-server/src/test/java/nuri/api/schema/BackupRestoreDrillIntegrationTest.java",
+          "config/backup/templates",
+          "scripts/backup-consistent.sh",
           "scripts/restore-drill.mjs",
           "scripts/restore-drill.test.mjs"
         ]

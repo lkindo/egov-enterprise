@@ -944,4 +944,105 @@ class GlobalExceptionHandlerTest {
                 response.getBody().errors());
         assertEquals("코드는 필수입니다, 1 이상이어야 합니다, 제목은 필수입니다", response.getBody().message());
     }
+
+    @Test
+    @DisplayName("MessageSource 생성자와 폴백·resolveMessage·HandlerMethodValidation 빈 이름/빈 메시지 분기를 처리한다")
+    void testMessageSourceAndValidationFallbacks() {
+        org.springframework.context.MessageSource ms = mock(org.springframework.context.MessageSource.class);
+        when(ms.getMessage(
+                org.mockito.ArgumentMatchers.eq(CommonErrorCode.INVALID_INPUT_VALUE.getCode()),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(CommonErrorCode.INVALID_INPUT_VALUE.getMessage()),
+                org.mockito.ArgumentMatchers.any()))
+                .thenReturn("Localized Input Error");
+        when(ms.getMessage(
+                org.mockito.ArgumentMatchers.eq(CommonErrorCode.RESOURCE_NOT_FOUND.getCode()),
+                org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.eq(CommonErrorCode.RESOURCE_NOT_FOUND.getMessage()),
+                org.mockito.ArgumentMatchers.any()))
+                .thenReturn("Localized Not Found");
+        var localized = new GlobalExceptionHandler(ms);
+
+        // custom rawMessage overrides MessageSource; default message triggers resolve(errorCode)
+        assertEquals("Custom Message",
+                localized.handleBusinessException(new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "Custom Message"))
+                        .getBody().message());
+        assertEquals("Localized Input Error",
+                localized.handleBusinessException(new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE))
+                        .getBody().message());
+        assertEquals("Localized Not Found",
+                localized.handleNoResourceFound(new org.springframework.web.servlet.resource.NoResourceFoundException(
+                        org.springframework.http.HttpMethod.GET, "/missing", "/missing"))
+                        .getBody().message());
+
+        // MethodArgumentTypeMismatch -> 400 C005
+        var mismatch = new org.springframework.web.method.annotation.MethodArgumentTypeMismatchException(
+                "abc", Long.class, "id", null, new NumberFormatException("abc"));
+        ResponseEntity<ApiResponse<Void>> mismatchRes = localized.handleMethodArgumentTypeMismatch(mismatch);
+        assertEquals(HttpStatus.BAD_REQUEST, mismatchRes.getStatusCode());
+        assertEquals("C005", mismatchRes.getBody().code());
+
+        // UnsatisfiedServletRequestParameterException -> name == null fallback
+        var unsatisfied = new org.springframework.web.bind.UnsatisfiedServletRequestParameterException(
+                new String[] { "mode=edit" }, java.util.Map.of());
+        ResponseEntity<ApiResponse<Void>> missingRes = localized.handleMissingRequestInput(unsatisfied);
+        assertEquals(HttpStatus.BAD_REQUEST, missingRes.getStatusCode());
+        assertEquals("Localized Input Error", missingRes.getBody().message());
+
+        // MissingServletRequestParameterException & MissingServletRequestPartException
+        var missingPart = new org.springframework.web.multipart.support.MissingServletRequestPartException("file");
+        assertEquals("필수 요청 값 'file'이(가) 없습니다.",
+                handler.handleMissingRequestInput(missingPart).getBody().message());
+
+        // HandlerMethodValidationException with blank paramName, null/empty codes, and blank default message
+        HandlerMethodValidationException ex = mock(HandlerMethodValidationException.class);
+        java.lang.reflect.Method method = mock(java.lang.reflect.Method.class);
+        when(ex.getMethod()).thenReturn(method);
+        when(method.getName()).thenReturn("blankCase");
+        org.springframework.core.MethodParameter blankParam = mock(org.springframework.core.MethodParameter.class);
+        when(blankParam.getParameterName()).thenReturn("  ");
+        when(blankParam.getParameterIndex()).thenReturn(2);
+        var blankMsgErr = new org.springframework.context.support.DefaultMessageSourceResolvable(
+                new String[0], null, "   ");
+        var nullCodesErr = new org.springframework.context.support.DefaultMessageSourceResolvable(
+                null, null, "");
+        var pResult = mock(org.springframework.validation.method.ParameterValidationResult.class);
+        when(pResult.getMethodParameter()).thenReturn(blankParam);
+        when(pResult.getResolvableErrors()).thenReturn(List.of(blankMsgErr, nullCodesErr));
+        when(ex.getParameterValidationResults()).thenReturn(List.of(pResult));
+        ResponseEntity<ApiResponse<Object>> valRes = localized.handleHandlerMethodValidationException(ex);
+        assertEquals(HttpStatus.BAD_REQUEST, valRes.getStatusCode());
+        assertEquals("Localized Input Error", valRes.getBody().message());
+        assertEquals("parameter2", ((List<nuri.foundation.core.response.FieldErrorItem>) valRes.getBody().errors()).getFirst().field());
+    }
+
+    @Test
+    @DisplayName("PostgreSQL 57014 취소와 순환 원인 체인·속성 누락 정렬 예외를 안전하게 분류한다")
+    void testSqlState57014CyclicCausesAndUnknownSortWithoutAttribute() throws Exception {
+        // 57014 -> 503 SERVICE_UNAVAILABLE
+        assertDatabaseResponse(handler, new org.springframework.jdbc.UncategorizedSQLException(
+                "cancelled", null, new java.sql.SQLException("cancelled", "57014")), 503, "S002", "5");
+
+        // PostgreSQL lock SQLStates -> 409
+        for (String lockState : List.of("55P03", "40001", "40P01")) {
+            assertDatabaseResponse(handler, new org.springframework.jdbc.UncategorizedSQLException(
+                    "lock", null, new java.sql.SQLException("lock", lockState)), 409, "C013", null);
+        }
+
+        // Cyclic cause chain terminates cleanly in AuthenticationServiceException and DataIntegrityViolation
+        RuntimeException c1 = new IllegalStateException("a");
+        RuntimeException c2 = new IllegalStateException("b", c1);
+        c1.initCause(c2);
+        var authCycle = new org.springframework.security.authentication.AuthenticationServiceException("cycle", c1);
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, handler.handleAuthenticationServiceException(authCycle).getStatusCode());
+        var dataCycle = new org.springframework.dao.DataIntegrityViolationException("cycle", c1);
+        assertEquals(HttpStatus.CONFLICT, handler.handleDataIntegrityViolation(dataCycle).getStatusCode());
+
+        // unknownSortProperty without `attribute '...'` returns 500
+        var weirdSort = new org.springframework.dao.InvalidDataAccessApiUsageException("wrapped",
+                new org.hibernate.query.sqm.UnknownPathException("Unexpected path without pattern"));
+        var req = new org.springframework.mock.web.MockHttpServletRequest();
+        req.addParameter("sort", "name,ASC");
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, handler.handleInvalidDataAccessApiUsage(weirdSort, req).getStatusCode());
+    }
 }

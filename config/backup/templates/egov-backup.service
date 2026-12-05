@@ -1,0 +1,16 @@
+[Unit]
+Description=eGov Enterprise consistent DB and attachment backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/egov-enterprise
+EnvironmentFile=/etc/egov-enterprise/backup.env
+ExecStart=/opt/egov-enterprise/scripts/backup-consistent.sh
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

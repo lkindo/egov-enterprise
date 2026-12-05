@@ -17,6 +17,8 @@
 | 내구 작업 실패 카운터 | `nuri_durable_work_failed_total{type=...}` — 실행기가 재시도 예산 소진에 따른 FAILED 전이를 기록한 보조 신호. 재기동 전 누적 실패와 시도 예산이 이미 소진된 임대 회수는 상태 gauge로 확인 | [DurableWorkDispatcher](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkDispatcher.java) |
 | OTLP 메트릭 push | 기본 꺼짐. `OTLP_METRICS_EXPORT_ENABLED=true` 와 `OTLP_METRICS_URL` 로 켠다(Boot 4 자체 기본값은 켜짐이라 설정으로 끈다) | [application.yml](../../api-server/src/main/resources/application.yml), [OtlpMetricsExportOptInTest](../../api-server/src/test/java/nuri/api/config/OtlpMetricsExportOptInTest.java) |
 | 경보 규칙 예시 | 429 지속·로그인 실패·첨부 점검 4건·내구 작업 3건 + 수집 대상 다운·부재 2건 + API 5xx·지연·Hikari 풀 타임아웃/대기 4건(`critical` 4건·`warning` 11건), 총 15건 | [prometheus-alert-rules.yml](../../config/observability/prometheus-alert-rules.yml) |
+| Alertmanager 기본 템플릿 | 안전 기본 `null` 수신처 + `critical`/`warning` 및 풀 고갈→5xx 억제 규칙, opt-in webhook 주석 템플릿(`127.0.0.1:9093`, `obs-net` 전용) | [alertmanager.yml](../../config/observability/alertmanager.yml), [docker-compose.observability.yml](../../docker-compose.observability.yml) |
+| Grafana 기본 대시보드 | Golden Signals 대시보드 JSON 1종(API up·5xx 비율/RPS·p95 지연·HikariCP 활성/대기/타임아웃·429/로그인 401·`tb_sys_job` 상태/적체/실패) 자동 프로비저닝 | [egov-golden-signals.json](../../config/observability/grafana/dashboards/egov-golden-signals.json), [dashboards.yml](../../config/observability/grafana/provisioning/dashboards/dashboards.yml) |
 
 ⚠ 요청 제한 필터는 HTTP 관측 필터보다 먼저 응답을 끝낸다. 그래서 **429 는 `http_server_requests` 에 나타나지 않는다.**
 429 추세는 반드시 전용 카운터로 본다.
@@ -44,20 +46,21 @@ SPRING_PROFILES_ACTIVE: prod,json-logs
    관측 오버레이(`docker-compose.observability.yml`)는 `obs-net`(`172.29.0.0/24`)의 `api` 고정 주소(`OBSERVABILITY_API_IP`, 기본 `172.29.0.10`)에만 `MANAGEMENT_ADDRESS`를 바인딩한다.
    `0.0.0.0` 으로 열지 않으므로 `egov-net`(`frontend`·`edge`·`db`)의 다른 컨테이너는 무인증 `/actuator/prometheus` 에 닿을 수 없으며, `api` 헬스체크도 같은 `obs-net` 주소를 사용한다.
 2. `rule_files` 에 [prometheus-alert-rules.yml](../../config/observability/prometheus-alert-rules.yml) 을 넣는다.
-3. 적재 전에 고정 digest의 Prometheus 2.55.1 `promtool`로 문법과 합성 시계열의 발화·해제를 확인한다.
+3. 적재 전에 고정 digest의 Prometheus 2.55.1 `promtool`과 Alertmanager v0.28.1 `amtool`로 규칙 문법·합성 시계열·Alertmanager 설정을 확인한다.
 
 ```bash
 npm run verify:alerts
 ```
 
 [실행기](../../scripts/run-prometheus-alert-tests.mjs)는 로컬 Docker daemon에서
-`prom/prometheus@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`를 사용한다.
-규칙 디렉터리를 읽기 전용으로 연결하고 네트워크 없이 `check rules`와
-`test rules`를 차례로 실행한다. [합성 시계열](../../config/observability/prometheus-alert-rules.test.yml)은
+`prom/prometheus@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3`와
+`prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba`를 사용한다.
+규칙 디렉터리를 읽기 전용으로 연결하고 네트워크 없이 `promtool check rules`, `promtool test rules`,
+`amtool check-config`를 차례로 실행한다. [합성 시계열](../../config/observability/prometheus-alert-rules.test.yml)은
 22개 테스트 그룹으로 임계값·지속 시간 전후의 침묵과 발화, 상태 해제, 복제본 집계를 검사한다.
 
-2026-12-05 로컬 검증은 `SUCCESS: 15 rules found`와 22개 테스트 그룹 통과였다. 운영 Prometheus 적재,
-실제 장애 주입, Alertmanager 전달은 실행하지 않았다. 수신자·채널·억제 규칙은 인수처가 정한다.
+2026-12-05 로컬 검증은 `SUCCESS: 15 rules found`와 22개 테스트 그룹 통과였다. Alertmanager 기본 템플릿
+([alertmanager.yml](../../config/observability/alertmanager.yml))은 `critical`→`warning` 억제와 `EgovDbConnectionPoolTimeout`→`EgovApiServerErrorRateHigh` 억제를 포함하되 수신처를 `'null'` 로 두므로, 운영 웹훅/Slack/PagerDuty 채널·자격 연결과 실제 전달 검증은 인수처가 정한다.
 
 | 경보 | 조건(시작점) | 먼저 볼 것 |
 |---|---|---|
@@ -93,7 +96,7 @@ GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD='<강한_비밀번호>' \
 ```
 
 - `api` 관리 포트(`MANAGEMENT_PORT`, 기본 `9090`)는 `obs-net`(`172.29.0.0/24`) 전용 고정 주소(`OBSERVABILITY_API_IP`, 기본 `172.29.0.10`)에만 바인딩해 Prometheus·Grafana 내부 스크레이프용으로만 연다. `0.0.0.0` 바인딩을 쓰지 않으므로 `egov-net` 의 `frontend`·`edge`·`db` 컨테이너에서 무인증 `9090` 으로 접근할 수 없고 호스트에도 노출하지 않는다. `api` 헬스체크도 같은 고정 주소(`http://${OBSERVABILITY_API_IP:-172.29.0.10}:${MANAGEMENT_PORT:-9090}/actuator/health`)를 사용한다.
-- Prometheus(`127.0.0.1:9091`) 와 Grafana(`127.0.0.1:3002`, v12.1.2, 가입·익명 접근 비활성) 도 기본 루프백 바인딩을 사용한다. 스크레이프 규칙은 [prometheus.yml](../../config/observability/prometheus.yml) 을 `MANAGEMENT_PORT` 와 동기화해 적재하며, Grafana 데이터소스는 [datasources/prometheus.yml](../../config/observability/grafana/provisioning/datasources/prometheus.yml) 이 정의한다.
+- Prometheus(`127.0.0.1:9091`), Alertmanager(`127.0.0.1:9093`, v0.28.1, `obs-net` 전용), Grafana(`127.0.0.1:3002`, v12.1.2, 가입·익명 접근 비활성) 모두 기본 루프백 바인딩과 `read_only`·`cap_drop: ALL`·`no-new-privileges` 하드닝을 적용한다. Prometheus 는 [prometheus.yml](../../config/observability/prometheus.yml) 을 `MANAGEMENT_PORT` 와 동기화하고 `alertmanager:9093` 으로 경보를 전송하며, Grafana 는 데이터소스([datasources/prometheus.yml](../../config/observability/grafana/provisioning/datasources/prometheus.yml), `uid: prometheus`)와 Golden Signals 대시보드([dashboards.yml](../../config/observability/grafana/provisioning/dashboards/dashboards.yml), [egov-golden-signals.json](../../config/observability/grafana/dashboards/egov-golden-signals.json))를 자동 프로비저닝한다.
 
 첨부 상태 파일은 진단 디렉터리의 고정 이름 `health.json`(`schemaVersion: 1`, 4필드)에 집계 값만 저장한다. 최초 활성화 시각·마지막 PASS
 시각·최근 실행 실패 여부는 재기동 후에도 유지되므로, 미실행 유예가 다시 시작되거나 DRIFT가 PASS로 바뀌지 않는다.
@@ -112,8 +115,8 @@ RUNNING이 FAILED로 전환되어 전이 카운터가 오르지 않는 경로도
 
 Prometheus 경보는 메트릭 이름이나 라벨이 틀려도 오류를 내지 않고 조용해질 뿐이다. 다음 검증이 이 결속을 지킨다.
 
-- [observability-alert-rules 계약](../../scripts/observability-alert-rules-contract.test.mjs)은 경보가 참조하는 메트릭·라벨·라벨 값을
-  원천 코드와 테스트에 대조한다(수집 대상 경보의 `job` 값은 스크레이프 설정의 `job_name` 에 대조한다). `npm run test:operational-contracts` 로 실행되며 CI 는 required `secret-scan` 이 돌린다.
+- [observability-alert-rules 계약](../../scripts/observability-alert-rules-contract.test.mjs)은 경보·Grafana 대시보드 패널이 참조하는 메트릭·라벨·라벨 값을
+  원천 코드와 테스트에 대조하고, Alertmanager 설정·하드닝 오버레이·`amtool`/`promtool` 실행 결속까지 검증한다(수집 대상 경보의 `job` 값은 스크레이프 설정의 `job_name` 에 대조한다). `npm run test:operational-contracts` 로 실행되며 CI 는 required `secret-scan` 이 돌린다.
 - `RateLimitFilterTest` 는 Prometheus 레지스트리의 실제 scrape 출력으로 카운터 이름을 고정한다.
 - `AuthenticationControllerIntegrationTest` 는 실패한 로그인 요청이 `uri`·`status` 태그로 기록되는지 확인한다.
 - [GoldenSignalMetricsTest](../../api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java) 는 실제 `ServerHttpObservationFilter` 의 `outcome="SERVER_ERROR"`·`http_server_requests_seconds_{sum,bucket}`(유한 SLO 10버킷) 및 `DataSourcePoolMetricsAutoConfiguration` 의 `hikaricp_connections_{timeout_total,pending}` (`pool="egov-hikaricp"`) scrape 출력을 고정한다.
@@ -133,5 +136,5 @@ required CI의 [`secret-scan`](../../.github/workflows/ci.yml)은 Node 운영 �
 ## 5. 제공하지 않는 것
 
 - 로그 수집·보존 스택과 보존 기간: [PD-OPS-001](pending-decisions.md), [로그 보존 정책](log-retention-policy.md)
-- 대시보드, Alertmanager 설정, 온콜 책임
+- 외부 경보 수신 채널 자격·라우팅 확정(webhook/Slack/PagerDuty), 기관별 업무 대시보드, 온콜 책임
 - 운영 규모에서 정한 임계값: [기관 채택 통제 `operational-assurance`](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)

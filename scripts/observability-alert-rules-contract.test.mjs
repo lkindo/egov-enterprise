@@ -98,9 +98,15 @@ test('timed alert checks must execute the pinned promtool through required CI', 
   for (const [file, from, to] of [
     [PATHS.promtoolRunner, "'test', 'rules', '/rules/prometheus-alert-rules.test.yml'", "'check', 'rules', '/rules/prometheus-alert-rules.test.yml'"],
     [PATHS.promtoolRunner, '2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3', '0'.repeat(64)],
+    [PATHS.promtoolRunner, '27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba', '0'.repeat(64)],
+    [PATHS.scrapeConfig, 'alertmanager:9093', 'localhost:9093'],
+    [PATHS.grafanaDatasource, 'uid: prometheus', 'uid: other'],
     [PATHS.requiredCi, 'run: npm run verify:alerts', 'run: echo alert-validation'],
     [PATHS.packageJson, '"verify:alerts": "node scripts/run-prometheus-alert-tests.mjs"', '"verify:alerts": "echo unchecked"'],
   ]) assert.ok(evaluateAlertRules(mutate(file, from, to)).some(error => error.includes('promtool execution binding')));
+
+  assert.ok(evaluateAlertRules(mutate(PATHS.goldenSignalsDashboard, 'nuri_durable_work_jobs{}', 'nuri_unknown_metric{}')).some(e => e.includes('METRIC_BINDINGS')));
+  assert.ok(evaluateAlertRules(mutate(PATHS.goldenSignalsDashboard, 'max by (application, status) (nuri_durable_work_jobs{})', 'sum by (application, status) (nuri_durable_work_jobs{})')).some(e => e.includes('복제본 합산')));
 });
 
 test('parsers read metric names and labels without confusing matcher values', () => {

@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: eGov Enterprise
+    orgId: 1
+    folder: eGov Enterprise
+    type: file
+    disableDeletion: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

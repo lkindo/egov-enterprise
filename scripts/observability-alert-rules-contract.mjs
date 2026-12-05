@@ -23,6 +23,11 @@ import { fileURLToPath } from 'node:url';
 export const PATHS = Object.freeze({
   rules: 'config/observability/prometheus-alert-rules.yml',
   scrapeConfig: 'config/observability/prometheus.yml',
+  alertmanager: 'config/observability/alertmanager.yml',
+  observabilityCompose: 'docker-compose.observability.yml',
+  grafanaDatasource: 'config/observability/grafana/provisioning/datasources/prometheus.yml',
+  grafanaDashboardProvider: 'config/observability/grafana/provisioning/dashboards/dashboards.yml',
+  goldenSignalsDashboard: 'config/observability/grafana/dashboards/egov-golden-signals.json',
   applicationYml: 'api-server/src/main/resources/application.yml',
   rateLimitFilter: 'business-core/src/main/java/nuri/business/security/filter/RateLimitFilter.java',
   rateLimitTest: 'business-core/src/test/java/nuri/business/security/filter/RateLimitFilterTest.java',
@@ -31,6 +36,7 @@ export const PATHS = Object.freeze({
   attachmentMetrics: 'business-core/src/main/java/nuri/business/service/file/AttachmentIntegrityMetrics.java',
   attachmentSchedulerTest: 'business-core/src/test/java/nuri/business/service/file/AttachmentIntegritySchedulerTest.java',
   durableDispatcher: 'business-core/src/main/java/nuri/business/service/system/job/DurableWorkDispatcher.java',
+  durableDispatcherTest: 'business-core/src/test/java/nuri/business/service/system/job/DurableWorkDispatcherTest.java',
   durableMetrics: 'business-core/src/main/java/nuri/business/service/system/job/DurableWorkMetrics.java',
   durableWorkTest: 'api-server/src/test/java/nuri/api/schema/DurableWorkIntegrationTest.java',
   goldenSignalMetricsTest: 'api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java',
@@ -50,6 +56,11 @@ export const REQUIRED_ALERTS = Object.freeze(['EgovRateLimitRejectionsSustained'
 const APPLICATION_TAG_EVIDENCE = [PATHS.applicationYml, 'application: ${spring.application.name'];
 // job 이름은 값 전체가 같아야 한다 — 앞부분만 같은 이름(egov-api-prod)이면 규칙의 job="egov-api" 가 대상을 잃는다.
 const SCRAPE_JOB_EVIDENCE = [PATHS.scrapeConfig, /^\s*-?\s*job_name\s*:\s*["']?egov-api["']?(?:\s+#.*)?\s*$/m];
+const hikariBinding = (metric) => ({
+  labels: ['application', 'pool'],
+  evidence: [APPLICATION_TAG_EVIDENCE, [PATHS.applicationYml, 'pool-name: egov-hikaricp'], [PATHS.goldenSignalMetricsTest, metric]],
+  labelValues: { pool: { 'egov-hikaricp': [PATHS.goldenSignalMetricsTest, 'pool=\\"egov-hikaricp\\"'] } },
+});
 
 /**
  * 경보가 참조할 수 있는 메트릭. 새 메트릭을 경보에 쓰려면 원천과 **노출 이름·태그를 실제로 확인한 테스트**를 함께 적는다.
@@ -175,27 +186,19 @@ export const METRIC_BINDINGS = Object.freeze({
     ],
     labelValues: {},
   },
-  hikaricp_connections_timeout_total: {
-    labels: ['application', 'pool'],
+  hikaricp_connections_timeout_total: hikariBinding('hikaricp_connections_timeout_total'),
+  hikaricp_connections_pending: hikariBinding('hikaricp_connections_pending'),
+  hikaricp_connections_active: hikariBinding('hikaricp_connections_active'),
+  hikaricp_connections_max: hikariBinding('hikaricp_connections_max'),
+  nuri_durable_work_failed_total: {
+    labels: ['application', 'type'],
     evidence: [
       APPLICATION_TAG_EVIDENCE,
-      [PATHS.applicationYml, 'pool-name: egov-hikaricp'],
-      [PATHS.goldenSignalMetricsTest, 'hikaricp_connections_timeout_total'],
+      [PATHS.durableDispatcher, 'FAILED_METRIC = "nuri.durable.work.failed"'],
+      [PATHS.durableDispatcher, 'TYPE_TAG = "type"'],
+      [PATHS.durableDispatcherTest, 'nuri_durable_work_failed_total{type=\\"TEST\\"} 1.0'],
     ],
-    labelValues: {
-      pool: { 'egov-hikaricp': [PATHS.goldenSignalMetricsTest, 'pool=\\"egov-hikaricp\\"'] },
-    },
-  },
-  hikaricp_connections_pending: {
-    labels: ['application', 'pool'],
-    evidence: [
-      APPLICATION_TAG_EVIDENCE,
-      [PATHS.applicationYml, 'pool-name: egov-hikaricp'],
-      [PATHS.goldenSignalMetricsTest, 'hikaricp_connections_pending'],
-    ],
-    labelValues: {
-      pool: { 'egov-hikaricp': [PATHS.goldenSignalMetricsTest, 'pool=\\"egov-hikaricp\\"'] },
-    },
+    labelValues: {},
   },
 });
 
@@ -302,6 +305,46 @@ export function labelUsage(expr) {
   return { grouping, matchers };
 }
 
+function validatePromQlBindings(owner, expr, requireEvidence, errors) {
+  const metrics = metricNames(expr);
+  if (metrics.length === 0) errors.push(`${owner}: expr 에서 메트릭을 찾지 못했습니다 — 결속을 확인할 수 없는 표현은 두지 않습니다.`);
+  const bindings = [];
+  for (const metric of metrics) {
+    const binding = METRIC_BINDINGS[metric];
+    if (!binding) {
+      errors.push(`${owner}: 메트릭 ${metric} 이 METRIC_BINDINGS 에 없습니다 — 원천 코드와 노출 이름을 확인한 테스트를 함께 등록하십시오.`);
+      continue;
+    }
+    bindings.push(binding);
+    for (const evidence of binding.evidence) requireEvidence(`${owner} (${metric})`, evidence);
+  }
+  if (bindings.length === 0) return;
+
+  const { grouping, matchers } = labelUsage(expr);
+  for (const label of grouping) {
+    if (!bindings.some((binding) => binding.labels.includes(label))) {
+      errors.push(`${owner}: 라벨 ${label} 은 참조한 메트릭의 라벨이 아닙니다 — 집계 결과에서 조용히 사라집니다.`);
+    }
+  }
+  for (const { label, op, value } of matchers) {
+    const owners = bindings.filter((binding) => binding.labels.includes(label));
+    if (owners.length === 0) {
+      errors.push(`${owner}: 매처 라벨 ${label} 은 참조한 메트릭의 라벨이 아닙니다.`);
+      continue;
+    }
+    if (op !== '=') {
+      errors.push(`${owner}: ${label}${op}"${value}" — 정확 일치(=) 매처만 결속을 확인할 수 있습니다.`);
+      continue;
+    }
+    const evidence = owners.map((binding) => binding.labelValues[label]?.[value]).find(Boolean);
+    if (!evidence) {
+      errors.push(`${owner}: ${label}="${value}" 는 테스트가 확인한 값이 아닙니다 — 오타면 경보가 영원히 조용합니다. METRIC_BINDINGS.labelValues 에 증거와 함께 등록하십시오.`);
+    } else {
+      requireEvidence(`${owner} (${label}="${value}")`, evidence);
+    }
+  }
+}
+
 export function evaluateAlertRules(files) {
   const errors = [];
   const rulesSource = files[PATHS.rules];
@@ -329,44 +372,7 @@ export function evaluateAlertRules(files) {
     if (!['warning', 'critical'].includes(rule.severity)) errors.push(`${owner}: labels.severity 는 warning 또는 critical 입니다.`);
     if (!rule.summary) errors.push(`${owner}: annotations.summary 가 없습니다.`);
     if (!rule.expr) continue;
-
-    const metrics = metricNames(rule.expr);
-    if (metrics.length === 0) errors.push(`${owner}: expr 에서 메트릭을 찾지 못했습니다 — 결속을 확인할 수 없는 경보는 두지 않습니다.`);
-    const bindings = [];
-    for (const metric of metrics) {
-      const binding = METRIC_BINDINGS[metric];
-      if (!binding) {
-        errors.push(`${owner}: 메트릭 ${metric} 이 METRIC_BINDINGS 에 없습니다 — 원천 코드와 노출 이름을 확인한 테스트를 함께 등록하십시오.`);
-        continue;
-      }
-      bindings.push(binding);
-      for (const evidence of binding.evidence) requireEvidence(`${owner} (${metric})`, evidence);
-    }
-    if (bindings.length === 0) continue;
-
-    const { grouping, matchers } = labelUsage(rule.expr);
-    for (const label of grouping) {
-      if (!bindings.some((binding) => binding.labels.includes(label))) {
-        errors.push(`${owner}: 라벨 ${label} 은 참조한 메트릭의 라벨이 아닙니다 — 집계 결과에서 조용히 사라집니다.`);
-      }
-    }
-    for (const { label, op, value } of matchers) {
-      const owners = bindings.filter((binding) => binding.labels.includes(label));
-      if (owners.length === 0) {
-        errors.push(`${owner}: 매처 라벨 ${label} 은 참조한 메트릭의 라벨이 아닙니다.`);
-        continue;
-      }
-      if (op !== '=') {
-        errors.push(`${owner}: ${label}${op}"${value}" — 정확 일치(=) 매처만 결속을 확인할 수 있습니다.`);
-        continue;
-      }
-      const evidence = owners.map((binding) => binding.labelValues[label]?.[value]).find(Boolean);
-      if (!evidence) {
-        errors.push(`${owner}: ${label}="${value}" 는 테스트가 확인한 값이 아닙니다 — 오타면 경보가 영원히 조용합니다. METRIC_BINDINGS.labelValues 에 증거와 함께 등록하십시오.`);
-      } else {
-        requireEvidence(`${owner} (${label}="${value}")`, evidence);
-      }
-    }
+    validatePromQlBindings(owner, rule.expr, requireEvidence, errors);
   }
 
   for (const required of REQUIRED_ALERTS) {
@@ -378,11 +384,46 @@ export function evaluateAlertRules(files) {
   errors.push(...evaluatePromtoolFixtures(files, rules));
   for (const evidence of [
     [PATHS.promtoolRunner, "prom/prometheus@sha256:2659f4c2ebb718e7695cb9b25ffa7d6be64db013daba13e05c875451cf51b0d3"],
+    [PATHS.promtoolRunner, "prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba"],
     [PATHS.promtoolRunner, "'check', 'rules', '/rules/prometheus-alert-rules.yml'"],
     [PATHS.promtoolRunner, "'test', 'rules', '/rules/prometheus-alert-rules.test.yml'"],
+    [PATHS.promtoolRunner, "'check-config', '/rules/alertmanager.yml'"],
+    [PATHS.scrapeConfig, 'alertmanager:9093'],
+    [PATHS.alertmanager, 'receiver:'],
+    [PATHS.alertmanager, 'inhibit_rules:'],
+    [PATHS.observabilityCompose, 'prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba'],
+    [PATHS.observabilityCompose, 'ALERTMANAGER_HOST_BIND:-127.0.0.1'],
+    [PATHS.observabilityCompose, '/var/lib/grafana/dashboards:ro'],
+    [PATHS.grafanaDatasource, 'uid: prometheus'],
+    [PATHS.grafanaDashboardProvider, '/var/lib/grafana/dashboards'],
     [PATHS.packageJson, '"verify:alerts": "node scripts/run-prometheus-alert-tests.mjs"'],
     [PATHS.requiredCi, 'run: npm run verify:alerts'],
   ]) requireEvidence('promtool execution binding', evidence);
+  if (files[PATHS.alertmanager] && /https?:\/\//i.test(codeOf(PATHS.alertmanager, files[PATHS.alertmanager]))) {
+    errors.push(`${PATHS.alertmanager}: 기본 템플릿에는 주석 밖 외부 webhook URL 을 두지 않습니다.`);
+  }
+  const dashRaw = files[PATHS.goldenSignalsDashboard];
+  if (dashRaw == null) {
+    errors.push(`${PATHS.goldenSignalsDashboard}: Grafana 대시보드 JSON 이 없습니다.`);
+  } else {
+    try {
+      const dash = JSON.parse(dashRaw);
+      const panels = Array.isArray(dash.panels) ? dash.panels : [];
+      if (panels.length === 0) errors.push(`${PATHS.goldenSignalsDashboard}: 패널이 비어 있습니다.`);
+      for (const panel of panels) {
+        if (panel.datasource?.uid !== 'prometheus') errors.push(`${PATHS.goldenSignalsDashboard}: ${panel.title} 데이터소스 uid 가 prometheus 가 아닙니다.`);
+        for (const target of panel.targets ?? []) {
+          if (target.datasource?.uid !== 'prometheus') errors.push(`${PATHS.goldenSignalsDashboard}: ${panel.title} 타깃 데이터소스가 prometheus 가 아닙니다.`);
+          validatePromQlBindings(`${PATHS.goldenSignalsDashboard}: ${panel.title}`, target.expr ?? '', requireEvidence, errors);
+          if (/\bsum\b/.test(target.expr ?? '') && /(?:nuri_durable_work_jobs|nuri_durable_work_oldest_due_age_seconds|hikaricp_connections_pending)/.test(target.expr ?? '')) {
+            errors.push(`${PATHS.goldenSignalsDashboard}: ${panel.title} 는 복제본 합산 대신 max/min 집계를 써야 합니다.`);
+          }
+        }
+      }
+    } catch {
+      errors.push(`${PATHS.goldenSignalsDashboard}: 유효한 JSON 이 아닙니다.`);
+    }
+  }
   return errors;
 }
 
