@@ -16,6 +16,7 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
 import java.net.MalformedURLException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
@@ -33,6 +34,8 @@ import java.util.Iterator;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -48,8 +51,11 @@ import java.util.stream.Stream;
 public class LocalFileStorageService implements FileStorageService {
 
     static final int MAX_ORPHAN_SCAN_PER_RUN = 10_000;
+    private static final long REAL_PATH_WARNING_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
 
     private final Path rootLocation;
+    /** 실제 경로 확인 실패를 마지막으로 적은 시각(nanoTime). 저장 볼륨이 사라지면 점검하는 파일마다 같은 실패가 난다. */
+    private final AtomicReference<Long> realPathWarnedAt = new AtomicReference<>();
 
     public LocalFileStorageService(@Value("${file.upload.path:./storage/uploads}") String uploadPath) {
         try {
@@ -197,7 +203,7 @@ public class LocalFileStorageService implements FileStorageService {
         try {
             BasicFileAttributes fileAttrs = readAttributesIfExists(file);
             if (fileAttrs == null) return "ABSENT";
-            if (!fileAttrs.isRegularFile()) throw new IOException("Not a regular storage object");
+            if (!fileAttrs.isRegularFile()) throw new StorageStateException("Not a regular storage object");
             Path quarantine = resolveWithinRoot(".deletions");
             Files.createDirectories(quarantine);
             assertRealPathWithinRoot(quarantine);
@@ -213,7 +219,7 @@ public class LocalFileStorageService implements FileStorageService {
                 try { Files.deleteIfExists(anchor); }
                 catch (IOException cleanup) { failure.addSuppressed(cleanup); }
             }
-            log.error("Failed to capture the deletion identity of a stored file", failure);
+            log.error("Failed to capture the deletion identity of a stored file ({})", cause(failure));
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
@@ -224,7 +230,7 @@ public class LocalFileStorageService implements FileStorageService {
         try {
             Files.deleteIfExists(identityAnchor(identity));
         } catch (IOException failure) {
-            log.error("Failed to release a deletion identity anchor", failure);
+            log.error("Failed to release a deletion identity anchor ({})", cause(failure));
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
@@ -247,9 +253,9 @@ public class LocalFileStorageService implements FileStorageService {
             try (FileChannel channel = FileChannel.open(lockPath, StandardOpenOption.CREATE,
                     StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
                     FileLock lease = channel.tryLock()) {
-                if (lease == null) throw new IOException("Deletion already in progress");
+                if (lease == null) throw new StorageStateException("Deletion already in progress");
                 if (readAttributesIfExists(completed) != null) {
-                    if (!identity.equals(Files.readString(completed))) throw new IOException("Invalid deletion receipt");
+                    if (!identity.equals(Files.readString(completed))) throw new StorageStateException("Invalid deletion receipt");
                     Files.deleteIfExists(anchor);
                     return;
                 }
@@ -278,7 +284,7 @@ public class LocalFileStorageService implements FileStorageService {
                 finishDeletion(completed, anchor, identity);
             }
         } catch (IOException failure) {
-            log.error("Failed to delete a captured stored file (intent={})", intent, failure);
+            log.error("Failed to delete a captured stored file (intent={}, {})", intent, cause(failure));
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
@@ -444,7 +450,7 @@ public class LocalFileStorageService implements FileStorageService {
         assertRealPathWithinRoot(file);
         BasicFileAttributes before = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         if (!before.isRegularFile() || before.isSymbolicLink()) {
-            throw new IOException("Storage identity is unavailable");
+            throw new StorageStateException("Storage identity is unavailable");
         }
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -457,7 +463,7 @@ public class LocalFileStorageService implements FileStorageService {
             BasicFileAttributes after = Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!Objects.equals(before.fileKey(), after.fileKey()) || before.size() != after.size()
                     || !before.lastModifiedTime().equals(after.lastModifiedTime())) {
-                throw new IOException("Storage object changed during identity capture");
+                throw new StorageStateException("Storage object changed during identity capture");
             }
             return HexFormat.of().formatHex(digest.digest());
         } catch (NoSuchAlgorithmException impossible) {
@@ -474,7 +480,7 @@ public class LocalFileStorageService implements FileStorageService {
                     .filter(p -> !p.equals(path))
                     .map(path::relativize);
         } catch (IOException e) {
-            log.error("Failed to list stored files", e);
+            log.error("Failed to list stored files ({})", cause(e));
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
@@ -548,9 +554,34 @@ public class LocalFileStorageService implements FileStorageService {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
             }
         } catch (IOException exception) {
-            // 삭제·점검이 파일마다 거치는 자리라 예외 종류만 남긴다. 호출한 쪽이 실패를 삼키기도 한다(exists).
-            log.warn("Could not resolve a real path inside the storage root (type={})", exception.getClass().getSimpleName());
+            // 호출한 쪽이 이 실패를 삼키기도 해서(exists) 여기서 남긴다. 파일마다 거치는 자리라 1분에 한 번만 적는다.
+            long now = System.nanoTime();
+            Long last = realPathWarnedAt.get();
+            if ((last == null || now - last >= REAL_PATH_WARNING_INTERVAL_NANOS) && realPathWarnedAt.compareAndSet(last, now)) {
+                log.warn("Could not resolve a real path inside the storage root ({}). Repeats are not logged for one minute.",
+                        cause(exception));
+            }
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
+     * 파일 작업 실패의 원인을 경로 없이 적는다. NIO 예외는 메시지에 저장 경로와 파일명을 담으므로 예외 객체를 로거에 넘기지
+     * 않고, 예외 종류와 운영체제가 준 사유(읽기 전용·공간 부족 등)만 남긴다.
+     */
+    static String cause(IOException failure) {
+        if (failure instanceof StorageStateException) return failure.getMessage();
+        String type = failure.getClass().getSimpleName();
+        String reason = failure instanceof FileSystemException fileSystem ? fileSystem.getReason() : null;
+        return reason == null ? type : type + ": " + reason;
+    }
+
+    /** 이 클래스가 스스로 판정한 실패. 메시지가 경로 없는 고정 문구라 로그에 그대로 남긴다. */
+    private static final class StorageStateException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        StorageStateException(String message) {
+            super(message);
         }
     }
 }

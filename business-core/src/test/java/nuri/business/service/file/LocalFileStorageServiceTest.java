@@ -16,6 +16,7 @@ import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -251,13 +252,16 @@ class LocalFileStorageServiceTest {
         // 존재하지 않는 디렉토리 스캔을 시도하면 IOException 발생, BusinessException으로 변환됨
         ListAppender<ILoggingEvent> logs = captureStorageLogs();
         try {
-            assertThatThrownBy(() -> storageService.loadAll("not_exists"))
-                    .isInstanceOf(BusinessException.class)
-                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INTERNAL_SERVER_ERROR);
+            // 저장 볼륨이 사라지면 점검하는 파일마다 같은 실패가 난다 — 두 번 실패해도 한 번만 적는다.
+            for (int attempt = 0; attempt < 2; attempt++) {
+                assertThatThrownBy(() -> storageService.loadAll("not_exists"))
+                        .isInstanceOf(BusinessException.class)
+                        .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INTERNAL_SERVER_ERROR);
+            }
             // 응답은 원인을 가린 500 이라, 실패한 종류는 로그에서만 알 수 있다.
             assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage)
-                    .contains("Could not resolve a real path inside the storage root (type="
-                            + NoSuchFileException.class.getSimpleName() + ")");
+                    .containsExactly("Could not resolve a real path inside the storage root ("
+                            + NoSuchFileException.class.getSimpleName() + "). Repeats are not logged for one minute.");
         } finally {
             releaseStorageLogs(logs);
         }
@@ -272,13 +276,40 @@ class LocalFileStorageServiceTest {
             assertThatThrownBy(() -> storageService.captureDeletionIdentity("folder", ""))
                     .isInstanceOf(BusinessException.class)
                     .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INTERNAL_SERVER_ERROR);
-            assertThat(logs.list).anySatisfy(event -> {
-                assertThat(event.getFormattedMessage()).isEqualTo("Failed to capture the deletion identity of a stored file");
-                assertThat(event.getThrowableProxy().getMessage()).isEqualTo("Not a regular storage object");
-            });
+            assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .containsExactly("Failed to capture the deletion identity of a stored file (Not a regular storage object)");
         } finally {
             releaseStorageLogs(logs);
         }
+    }
+
+    @Test
+    @DisplayName("파일 작업 실패 로그는 예외 종류만 남기고 저장 경로와 파일명을 남기지 않는다")
+    void fileSystemFailure_LogsCauseWithoutPath() throws IOException {
+        // 비어 있지 않은 폴더는 지워지지 않는다 — 운영체제와 무관하게 경로를 메시지에 담은 NIO 예외가 난다.
+        String preparation = UUID.randomUUID().toString();
+        Path anchor = Files.createDirectories(tempDir.resolve(".deletions").resolve(preparation + ".anchor"));
+        Files.writeString(anchor.resolve("child"), "x");
+        ListAppender<ILoggingEvent> logs = captureStorageLogs();
+        try {
+            assertThatThrownBy(() -> storageService.releaseDeletionIdentity(preparation + ":" + "0".repeat(64)))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INTERNAL_SERVER_ERROR);
+            assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .containsExactly("Failed to release a deletion identity anchor (DirectoryNotEmptyException)");
+            // 예외 객체를 넘기면 메시지와 스택 추적 머리에 경로가 실린다.
+            assertThat(logs.list).allSatisfy(event -> assertThat(event.getThrowableProxy()).isNull());
+        } finally {
+            releaseStorageLogs(logs);
+        }
+    }
+
+    @Test
+    @DisplayName("운영체제가 준 실패 사유는 남기고 그 예외가 담은 경로는 남기지 않는다")
+    void cause_KeepsOperatingSystemReasonWithoutPath() {
+        assertThat(LocalFileStorageService.cause(
+                new FileSystemException("/data/uploads/a.txt", "/data/uploads/b.txt", "Read-only file system")))
+                .isEqualTo("FileSystemException: Read-only file system");
     }
 
     private static ListAppender<ILoggingEvent> captureStorageLogs() {
