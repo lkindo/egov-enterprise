@@ -30,7 +30,7 @@
     "retryCommand": "node scripts/menu-census.mjs --json",
     "review": {
       "owner": "product/IA + DB operator",
-      "reviewBy": "2026-11-30",
+      "reviewBy": "2027-03-05",
       "reason": "Structural census of tb_menu_info ran read-only on 2026-09-25: 77 menus, 71 active, rows identical to the Flyway menu snapshot (config/project-composer-menus.json, sourceMigrationHash 4dee2758cafe7c5dbec6f15c6cc7b7cd0baab7dc8d50a1b36e1cfd5f94e47048) at main 7feaac35f. Per-route menuExposure records that structural observation only. What remains blocked is role-aware exposure: which menus each group actually sees (NAVIGATION grants and an effective sample-user menu artifact bound to a release), so G1 stays blocked."
     }
   },
@@ -3417,7 +3417,7 @@
           ],
           "unsupportedVisibleActions": [],
           "actorScope": "AUTHENTICATED",
-          "visibleLabel": "알림 스트림",
+          "visibleLabel": "알림 목록",
           "primaryTask": true,
           "evidenceLevel": "E4",
           "evidence": [
@@ -7868,7 +7868,7 @@
       ],
       "review": {
         "owner": "product/UX + domain owner",
-        "reviewBy": "2026-11-30",
+        "reviewBy": "2027-03-05",
         "reason": "Remaining field (roles): the page permission has no default group by design (DEC-OPS-181, DEC-OPS-202), so no default-installation persona opens this page until an institution grants the permission explicitly. profileOwners and journeys were confirmed on 2026-11-08 (DEC-OPS-404)."
       }
     },
@@ -8005,17 +8005,25 @@
       "status": "partial",
       "dataSource": "mixed",
       "supportedActions": [
+        "add-reference",
         "attach-file",
+        "change-approver",
         "confirm",
         "create",
         "download-attachment",
         "filter",
         "list",
+        "re-notify",
+        "recall",
         "refresh",
         "reject",
+        "resubmit",
+        "save-draft",
         "search",
         "select-detail",
-        "substitute-confirm"
+        "substitute-confirm",
+        "supplement-answer",
+        "supplement-request"
       ],
       "profileOwners": [
         "approval",
@@ -8045,17 +8053,25 @@
           "status": "partial",
           "dataSource": "mixed",
           "actions": [
+            "add-reference",
             "attach-file",
+            "change-approver",
             "confirm",
             "create",
             "download-attachment",
             "filter",
             "list",
+            "re-notify",
+            "recall",
             "refresh",
             "reject",
+            "resubmit",
+            "save-draft",
             "search",
             "select-detail",
-            "substitute-confirm"
+            "substitute-confirm",
+            "supplement-answer",
+            "supplement-request"
           ],
           "unsupportedVisibleActions": [],
           "actorScope": "AUTHENTICATED",
@@ -8422,7 +8438,7 @@
       ],
       "review": {
         "owner": "product/UX + domain owner",
-        "reviewBy": "2026-11-30",
+        "reviewBy": "2027-03-05",
         "reason": "Remaining field (roles): the page permission has no default group by design (DEC-OPS-181, DEC-OPS-202), so no default-installation persona opens this page until an institution grants the permission explicitly. profileOwners and journeys were confirmed on 2026-11-08 (DEC-OPS-404)."
       }
     },
@@ -10471,17 +10487,25 @@
       "status": "partial",
       "dataSource": "mixed",
       "supportedActions": [
+        "add-reference",
         "attach-file",
+        "change-approver",
         "confirm",
         "create",
         "download-attachment",
         "filter",
         "list",
+        "re-notify",
+        "recall",
         "refresh",
         "reject",
+        "resubmit",
+        "save-draft",
         "search",
         "select-detail",
-        "substitute-confirm"
+        "substitute-confirm",
+        "supplement-answer",
+        "supplement-request"
       ],
       "profileOwners": [
         "approval",
@@ -10509,14 +10533,22 @@
           "candidateStatus": "live",
           "dataSource": "approvals-api",
           "actions": [
+            "add-reference",
+            "change-approver",
             "confirm",
             "create",
             "filter",
             "list",
+            "re-notify",
+            "recall",
             "refresh",
             "reject",
+            "resubmit",
+            "save-draft",
             "search",
-            "select-detail"
+            "select-detail",
+            "supplement-answer",
+            "supplement-request"
           ],
           "unsupportedVisibleActions": [],
           "actorScope": "AUTHENTICATED",
@@ -10532,7 +10564,7 @@
             "frontend/src/services/business/user/approval/ApprovalUserService.ts"
           ],
           "decisionSafe": false,
-          "lastVerifiedAt": "2026-10-13",
+          "lastVerifiedAt": "2026-12-05",
           "owner": "product/UX + domain owner"
         },
         {

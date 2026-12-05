@@ -38,7 +38,7 @@ const KNOWN_ROUTE_CAPABILITIES = {
     {
       id: 'notifications.stream', status: 'live', dataSource: 'notifications-api+websocket', actions: ['delete', 'mark-all-read', 'mark-read', 'navigate', 'paginate', 'refresh', 'server-search', 'tab-filter', 'view-list'],
       // [2026-11-08] 진입 권한 NOTI_READ 의 기본 그룹에 ROLE_USER 가 있다 — 기본 설치에서 인증 사용자가 쓴다.
-      unsupportedVisibleActions: [], actorScope: 'AUTHENTICATED', visibleLabel: '알림 스트림', primaryTask: true,
+      unsupportedVisibleActions: [], actorScope: 'AUTHENTICATED', visibleLabel: '알림 목록', primaryTask: true,
       evidenceLevel: 'E4', evidence: ['frontend/src/app/components/ui/__tests__/smart-notification-hub.test.tsx', 'frontend/src/app/admin/notifications/NotificationsClient.tsx', 'frontend/src/app/components/ui/smart-notification-hub.tsx', 'frontend/src/lib/hooks/use-notifications.ts', 'frontend/e2e/journeys/notifications.spec.ts'],
       roundtrips: [
         {
@@ -74,7 +74,7 @@ const KNOWN_ROUTE_CAPABILITIES = {
       // 'server-search' 를 지원하지 않는다는 판정은 2026-09-26 에 제목·요청일 기간·문서
       //   상태 조건을 서버 조회로 넣은 뒤에도 남아 있었다 — 그 조건은 search·filter 로 옮긴다. 같은 화면의
       //   'approvals.visualization-metrics'(워크플로우·무결성 지표, demo)도 걷는다 — 결재 허브에 지표 화면이 없어 아무것도 가리키지 않았다.
-      id: 'approvals.pending-history', status: 'partial', candidateStatus: 'live', dataSource: 'approvals-api', actions: ['list', 'select-detail', 'confirm', 'reject', 'create', 'refresh', 'search', 'filter'],
+      id: 'approvals.pending-history', status: 'partial', candidateStatus: 'live', dataSource: 'approvals-api', actions: ['add-reference', 'change-approver', 'confirm', 'create', 'filter', 'list', 're-notify', 'recall', 'refresh', 'reject', 'resubmit', 'save-draft', 'search', 'select-detail', 'supplement-answer', 'supplement-request'],
       unsupportedVisibleActions: [], actorScope: 'AUTHENTICATED', visibleLabel: '결재 기안·목록·승인·반려', primaryTask: true,
       evidenceLevel: 'E3', evidence: ['frontend/src/app/approvals/ApprovalHubClient.tsx', 'frontend/src/app/approvals/ApprovalDraftDialog.tsx', 'frontend/src/app/approvals/__tests__/ApprovalHubClient.actions.test.tsx', 'frontend/src/services/business/user/approval/ApprovalUserService.ts', 'frontend/e2e/journeys/approvals.spec.ts'],
     },

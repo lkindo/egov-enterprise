@@ -252,7 +252,7 @@ export default function SecurityGroupClient() {
       className: 'w-64'
     },
     {
-      header: '그룹 아키텍처 명칭',
+      header: '그룹 이름',
       accessor: (item: GroupManage) => (
         <div className="flex flex-col gap-0.5">
           <span className="font-bold text-foreground tracking-tight text-md uppercase leading-none mb-1">{item.groupNm}</span>
@@ -430,7 +430,7 @@ export default function SecurityGroupClient() {
                 }}
                 maxLength={4000}
                 className="min-h-[160px] pl-16 p-8 rounded-lg border-2 bg-muted/50 text-xs font-bold focus:ring-8 focus:ring-primary/5 outline-none transition-all resize-none shadow-inner"
-                placeholder="상세 명세 입력..."
+                placeholder="상세 설명 입력..."
               />
             </div>
           </FormField>

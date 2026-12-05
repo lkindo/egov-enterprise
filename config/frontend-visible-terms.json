@@ -2,12 +2,12 @@
   "schemaVersion": "1.1.0",
   "status": "draft-blocked-input",
   "language": "ko-KR",
-  "lastReviewedAt": "2026-11-07",
-  "normsReviewedAt": "2026-11-07",
+  "lastReviewedAt": "2026-12-05",
+  "normsReviewedAt": "2026-12-05",
   "owner": "content-design",
   "ownerAssignment": "저장소 소유자(DEC-OPS-013 제품 owner)",
   "ownerAssignmentRef": "DEC-OPS-417",
-  "reviewBy": "2027-02-05",
+  "reviewBy": "2027-03-05",
   "normPolicy": {
     "decisionRef": "DEC-OPS-100",
     "canonicalLabel": "default-wording-for-new-copy",
@@ -249,7 +249,7 @@
       "evidenceLevel": "static-source",
       "status": "remediated-local",
       "owner": "content-design",
-      "reviewBy": "2027-02-05",
+      "reviewBy": "2027-03-05",
       "findings": [
         {
           "kind": "unapproved-product-positioning",
@@ -257,7 +257,7 @@
           "removedSourceEvidence": ["글로벌 통합 관리 콘솔", "SITE_IDENTITY.siteDescription"],
           "status": "remediated-local",
           "owner": "product-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "site-identity-short-name",
@@ -267,7 +267,7 @@
           "decisionRef": "DEC-OPS-099",
           "decidedAt": "2026-09-15",
           "owner": "product-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         }
       ]
     },
@@ -293,7 +293,7 @@
       "evidenceLevel": "static-source-and-contract-test",
       "status": "remediated-local",
       "owner": "content-design",
-      "reviewBy": "2027-02-05",
+      "reviewBy": "2027-03-05",
       "findings": [
         {
           "kind": "fabricated-activity-and-operational-state",
@@ -301,7 +301,7 @@
           "removedSourceEvidence": ["실시간 피드", "보안 지수", "value=\"안전\"", "시스템 활성 지표", "CPU 사용률", "24%", "42%", "홍길동", "이순신 과장"],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "unreceived-statistics-presented-as-zero",
@@ -309,7 +309,7 @@
           "removedSourceEvidence": ["실시간 접속자", "activeUsers: 0", "visitsPerMinute: 0", "newPosts: 0", "alerts: 0"],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "uncountable-approvals-shown-as-zero",
@@ -317,7 +317,7 @@
           "removedSourceEvidence": ["data.pendingApprovalCount || 0"],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "instance-local-count-without-scope",
@@ -325,7 +325,7 @@
           "removedSourceEvidence": ["trend=\"현재\""],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "permanently-empty-section",
@@ -333,7 +333,7 @@
           "removedSourceEvidence": ["최근 활동 데이터가 연결되지 않았습니다.", "activityNote"],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "all-users-count-shown-as-personal-status",
@@ -341,7 +341,7 @@
           "removedSourceEvidence": ["title=\"전체 미읽음 알림\"", "'/user/queue/notifications'", "new Notification("],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "connecting-shown-as-disconnected",
@@ -349,7 +349,7 @@
           "removedSourceEvidence": ["{isConnected ? '실시간 연결됨' : '연결 끊김'}"],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         }
       ]
     },
@@ -365,7 +365,7 @@
       "evidenceLevel": "static-source-and-contract-test",
       "status": "remediated-local",
       "owner": "content-design",
-      "reviewBy": "2027-02-05",
+      "reviewBy": "2027-03-05",
       "findings": [
         {
           "kind": "unproven-intelligence-label",
@@ -373,7 +373,7 @@
           "removedSourceEvidence": ["인텔리전스 센터", "지능형 데이터 분석", "보안 거버넌스", "AI_INSIGHT_ENGINE"],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "guessed-audit-severity-and-dotted-dates",
@@ -381,7 +381,7 @@
           "removedSourceEvidence": ["(log.severity || 'low').toUpperCase()", "AI 기반 변경 감지 엔진", "${digits.slice(0, 4)}.${digits.slice(4, 6)}"],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "failed-requests-named-security-audit",
@@ -389,7 +389,7 @@
           "removedSourceEvidence": ["최근 보안 감사 이력", "수집된 전체 감사 로그 건수", "시스템 로그(감사 보기)", "최근 감사 이력"],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "transport-error-text-in-warning",
@@ -397,7 +397,7 @@
           "removedSourceEvidence": ["auditError instanceof Error ? ` (${auditError.message})` : ''"],
           "status": "remediated-local",
           "owner": "dashboard-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         }
       ]
     },
@@ -412,7 +412,7 @@
       "evidenceLevel": "static-source",
       "status": "accepted-by-owner",
       "owner": "content-design",
-      "reviewBy": "2027-02-05",
+      "reviewBy": "2027-03-05",
       "findings": [
         {
           "kind": "technical-audit-fields",
@@ -422,7 +422,7 @@
           "decisionRef": "DEC-OPS-099",
           "decidedAt": "2026-09-15",
           "owner": "security-privacy",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "unmeasured-output-exported-as-zero",
@@ -430,7 +430,7 @@
           "removedSourceEvidence": ["XlsxExport.nullSafe(dto.otptCnt())", "\"삭제\", \"출력\", \"오류\""],
           "status": "remediated-local",
           "owner": "security-privacy",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "storage-date-shown-raw",
@@ -438,7 +438,7 @@
           "removedSourceEvidence": ["{item.ocrnYmd || '-'}"],
           "status": "remediated-local",
           "owner": "content-design",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "loading-count-shown-as-zero",
@@ -446,7 +446,7 @@
           "removedSourceEvidence": ["totalCount={error ? undefined : totalCount}"],
           "status": "remediated-local",
           "owner": "security-privacy",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "requester-id-names-two-identifiers",
@@ -454,7 +454,7 @@
           "removedSourceEvidence": ["\"발생일자\", \"요청자 ID\""],
           "status": "remediated-local",
           "owner": "security-privacy",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         }
       ]
     },
@@ -482,7 +482,7 @@
       "evidenceLevel": "static-source",
       "status": "remediated-local",
       "owner": "content-design",
-      "reviewBy": "2027-02-05",
+      "reviewBy": "2027-03-05",
       "findings": [
         {
           "kind": "internal-stream-metaphor",
@@ -490,7 +490,7 @@
           "removedSourceEvidence": ["스트림에서 부서 또는 사용자를 선택하여 관리를 시작하십시오."],
           "status": "remediated-local",
           "owner": "user-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "unproven-realtime-claim",
@@ -498,7 +498,7 @@
           "removedSourceEvidence": ["실시간 데이터 동기화"],
           "status": "remediated-local",
           "owner": "user-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "transport-error-text-in-warning",
@@ -506,7 +506,7 @@
           "removedSourceEvidence": ["{error instanceof Error ? ` (${error.message})` : ''}"],
           "status": "remediated-local",
           "owner": "user-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "absence-loading-shown-as-present",
@@ -514,7 +514,7 @@
           "removedSourceEvidence": ["if (isAbsencesError) return null;"],
           "status": "remediated-local",
           "owner": "user-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "password-input-shorter-than-policy",
@@ -522,7 +522,7 @@
           "removedSourceEvidence": ["{ PASSWORD_RULE_HELP, passwordRuleSchema }"],
           "status": "remediated-local",
           "owner": "user-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "first-use-empty-offers-unpermitted-action",
@@ -530,7 +530,7 @@
           "removedSourceEvidence": [": '등록된 부서가 없습니다. 오른쪽 위 부서 등록으로 첫 부서를 만듭니다.'}"],
           "status": "remediated-local",
           "owner": "user-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "load-failure-shown-as-no-departments",
@@ -538,7 +538,7 @@
           "removedSourceEvidence": ["isOpen, users, isSaving, onClose, footer, departments, isLoading, departmentId, onDepartmentChange,"],
           "status": "remediated-local",
           "owner": "user-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         }
       ]
     },
@@ -553,9 +553,9 @@
         "frontend/src/app/actions/boardActions.ts"
       ],
       "evidenceLevel": "static-source-and-contract-test",
-      "status": "open",
+      "status": "remediated-local",
       "owner": "content-design",
-      "reviewBy": "2027-02-05",
+      "reviewBy": "2027-03-05",
       "findings": [
         {
           "kind": "raw-error-console-log",
@@ -563,7 +563,7 @@
           "removedSourceEvidence": ["console.error("],
           "status": "remediated-local",
           "owner": "frontend-platform",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "internal-or-unproven-composer-copy",
@@ -571,7 +571,7 @@
           "removedSourceEvidence": ["INJECT SUBJECT LINE", "Enterprise Command Node", "보안 등급"],
           "status": "remediated-local",
           "owner": "content-design",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "generic-save-state",
@@ -579,7 +579,7 @@
           "removedSourceEvidence": ["저장 중...", "<span>저장 중…</span>"],
           "status": "remediated-local",
           "owner": "content-design",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "pending-state-hidden-from-assistive-tech",
@@ -587,7 +587,7 @@
           "removedSourceEvidence": ["aria-label={pstSn ? '게시글 수정' : '게시글 등록'}"],
           "status": "remediated-local",
           "owner": "content-design",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "version-conflict-reads-as-negation",
@@ -595,15 +595,15 @@
           "removedSourceEvidence": ["다른 사용자가 먼저 이 글을 고쳐 저장하지 않았습니다."],
           "status": "remediated-local",
           "owner": "content-design",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "permission-message-names-board-editing",
-          "evidence": "권한 안내가 거부된 작업(새 글 쓰기·이 글 수정)을 '게시판 편집' 이라 불러 게시판 관리로 읽힌다(permission-denied 의 requiredInformation). 같은 라우트의 선택 화면과 서버 액션은 '게시글을 쓸 권한'·'글을 쓰거나 이 글을 고칠 권한' 이라 말한다. 벤더 대표 E2E(board-articles.spec.ts)가 이 문구를 고정해 고치면 인증 엔진 여섯의 증거를 다시 기록해야 하므로, 그 재기록(다음 Boot 갱신)과 함께 고친다.",
-          "sourceEvidence": ["이 게시판을 편집할 권한이 없습니다.", "게시판 편집 권한을 확인하지 못했습니다."],
-          "status": "open",
+          "evidence": "권한 안내가 거부된 작업(새 글 쓰기·이 글 수정)을 '게시판 편집' 이라 불러 게시판 관리로 읽혔다(permission-denied 의 requiredInformation). 2026-12-05: 같은 라우트의 선택 화면·서버 액션과 맞춰 '게시글 작성 권한을 확인하지 못했습니다'·'이 게시판에 글을 쓰거나 수정할 권한이 없습니다'·'게시글 작성 권한을 확인하고 있습니다' 로 고치고 대표 E2E(board-articles.spec.ts)와 단위 시험을 함께 갱신했다.",
+          "removedSourceEvidence": ["이 게시판을 편집할 권한이 없습니다.", "게시판 편집 권한을 확인하지 못했습니다."],
+          "status": "remediated-local",
           "owner": "content-design",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         }
       ]
     },
@@ -620,7 +620,7 @@
       "evidenceLevel": "static-source-and-contract-test",
       "status": "accepted-by-owner",
       "owner": "content-design",
-      "reviewBy": "2027-02-05",
+      "reviewBy": "2027-03-05",
       "findings": [
         {
           "kind": "mixed-language-options",
@@ -628,7 +628,7 @@
           "removedSourceEvidence": ["Highly Satisfied", "Satisfied", "Neutral", "Unsatisfied"],
           "status": "remediated-local",
           "owner": "content-design",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "fixed-hidden-answer-model",
@@ -638,7 +638,7 @@
           "decisionRef": "DEC-OPS-099",
           "decidedAt": "2026-09-15",
           "owner": "survey-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "loading-count-shown-as-zero",
@@ -646,7 +646,7 @@
           "removedSourceEvidence": ["totalCount={isError ? undefined : total}"],
           "status": "remediated-local",
           "owner": "survey-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         }
       ]
     },
@@ -662,7 +662,7 @@
       "evidenceLevel": "static-source",
       "status": "remediated-local",
       "owner": "content-design",
-      "reviewBy": "2027-02-05",
+      "reviewBy": "2027-03-05",
       "findings": [
         {
           "kind": "shared-hub-copy-boundary",
@@ -670,7 +670,7 @@
           "removedSourceEvidence": ["워크허브 영역 선택"],
           "status": "remediated-local",
           "owner": "work-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         },
         {
           "kind": "loading-count-shown-as-zero",
@@ -678,7 +678,7 @@
           "removedSourceEvidence": ["totalCount={isScheduleError ? undefined : schedules.length}"],
           "status": "remediated-local",
           "owner": "work-domain-owner",
-          "reviewBy": "2027-02-05"
+          "reviewBy": "2027-03-05"
         }
       ]
     }

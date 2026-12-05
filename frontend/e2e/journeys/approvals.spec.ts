@@ -192,7 +192,7 @@ test.describe('Enterprise Workflow & Productivity', () => {
         await finalPage.getByRole('textbox', { name: '결재 의견 (반려·보완 요청 시 필수)' }).fill('예산 근거 보완 필요');
         await finalPage.getByRole('button', { name: '결재 반려', exact: true }).click();
         await expect(finalPage.getByRole('dialog')).toContainText('남은 모든 결재는 종료');
-        await finalPage.getByRole('dialog').getByRole('button', { name: '확인', exact: true }).click();
+        await finalPage.getByRole('dialog').getByRole('button', { name: '결재 반려', exact: true }).click();
         await expect(finalPage.getByText('성공적으로 반려되었습니다.')).toBeVisible();
         await page.reload();
         await page.getByRole('tab', { name: '내가 올린 결재' }).click();

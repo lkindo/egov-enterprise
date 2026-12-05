@@ -113,7 +113,7 @@ describe('LoginPage Component', () => {
     mockLogin.mockImplementationOnce(() => new Promise(() => undefined));
     render(<LoginPage />);
     
-    const idInput = screen.getByPlaceholderText(/아이디를 입력하세요.../i);
+    const idInput = screen.getByPlaceholderText(/아이디를 입력하세요/i);
     const pwInput = screen.getByPlaceholderText(/비밀번호를 입력하세요/i);
     const submitButton = screen.getByRole('button', { name: /로그인/i });
 
@@ -140,7 +140,7 @@ describe('LoginPage Component', () => {
     
     render(<LoginPage />);
     
-    const idInput = screen.getByPlaceholderText(/아이디를 입력하세요.../i);
+    const idInput = screen.getByPlaceholderText(/아이디를 입력하세요/i);
     const pwInput = screen.getByPlaceholderText(/비밀번호를 입력하세요/i);
     const submitButton = screen.getByRole('button', { name: /로그인/i });
 
@@ -168,7 +168,7 @@ describe('LoginPage Component', () => {
     mockLogin.mockRejectedValueOnce(new Error(message));
     render(<LoginPage />);
 
-    fireEvent.change(screen.getByPlaceholderText(/아이디를 입력하세요.../i), { target: { value: 'user01' } });
+    fireEvent.change(screen.getByPlaceholderText(/아이디를 입력하세요/i), { target: { value: 'user01' } });
     fireEvent.change(screen.getByPlaceholderText(/비밀번호를 입력하세요/i), { target: { value: 'pass1234' } });
     fireEvent.click(screen.getByRole('button', { name: /로그인/i }));
 

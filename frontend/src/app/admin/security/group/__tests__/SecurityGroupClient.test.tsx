@@ -174,7 +174,7 @@ describe('SecurityGroupClient', () => {
 
     fireEvent.change(screen.getByPlaceholderText('그룹 식별자'), { target: { value: 'GROUP_NEW' } });
     fireEvent.change(screen.getByPlaceholderText('그룹 명칭 입력'), { target: { value: '신규 그룹' } });
-    fireEvent.change(screen.getByPlaceholderText('상세 명세 입력...'), { target: { value: '신규 정책' } });
+    fireEvent.change(screen.getByPlaceholderText('상세 설명 입력...'), { target: { value: '신규 정책' } });
     fireEvent.click(screen.getByRole('button', { name: /^\S*그룹 등록$/ }));
 
     await waitFor(() => expect(mocks.create).toHaveBeenCalledWith({
