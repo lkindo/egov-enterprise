@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useTransition } from 'react';
+import { useState, useMemo, useTransition, type ComponentProps } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { RefreshCcw, Download } from 'lucide-react';
@@ -41,11 +41,8 @@ function renderLogTable<T extends object>(
     isPending: boolean;
     searchKeyword: string;
     period: PeriodValue;
-    page: number;
-    pageSize: number;
     onSelectRow: (id: string | number) => void;
-    onPageSizeChange: (size: number) => void;
-    onPageChange: (page: number) => void;
+    pagination: ComponentProps<typeof StandardDataTable<T>>['pagination'];
   },
 ) {
   return (
@@ -61,13 +58,7 @@ function renderLogTable<T extends object>(
       emptyMessage={config.searchable
         ? emptyResultMessage(opts.searchKeyword, config.emptyMessage, hasAppliedPeriod(opts.period))
         : config.emptyMessage}
-      pagination={{
-        currentPage: opts.page,
-        totalPages: config.totalPage,
-        pageSize: opts.pageSize,
-        onPageSizeChange: opts.onPageSizeChange,
-        onPageChange: opts.onPageChange,
-      }}
+      pagination={opts.pagination}
     />
   );
 }
@@ -287,6 +278,14 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     .map((item) => item.label)
     .join('·');
 
+  const tablePagination = listConfig ? {
+    currentPage: page,
+    totalPages: listConfig.totalPage,
+    pageSize,
+    onPageSizeChange: (size: number) => { setPageSize(size); setPage(1); },
+    onPageChange: setPage,
+  } : undefined;
+
   return (
     <>
       <WorkListPage
@@ -367,25 +366,10 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
             />
           ) : listConfig ? (
             listConfig.kind === 'SYSTEM'
-              ? renderLogTable(listConfig, {
-                  isPending, searchKeyword, period, page, pageSize,
-                  onSelectRow: setSelectedItemId,
-                  onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-                  onPageChange: setPage,
-                })
+              ? renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
               : listConfig.kind === 'LOGIN'
-                ? renderLogTable(listConfig, {
-                    isPending, searchKeyword, period, page, pageSize,
-                    onSelectRow: setSelectedItemId,
-                    onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-                    onPageChange: setPage,
-                  })
-                : renderLogTable(listConfig, {
-                    isPending, searchKeyword, period, page, pageSize,
-                    onSelectRow: setSelectedItemId,
-                    onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-                    onPageChange: setPage,
-                  })
+                ? renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
+                : renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
           ) : null}
 
           <MonitoringSelectedItemDetail
