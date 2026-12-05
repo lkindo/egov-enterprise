@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 
 export const PATHS = Object.freeze({
   rules: 'config/observability/prometheus-alert-rules.yml',
+  scrapeConfig: 'config/observability/prometheus.yml',
   applicationYml: 'api-server/src/main/resources/application.yml',
   rateLimitFilter: 'business-core/src/main/java/nuri/business/security/filter/RateLimitFilter.java',
   rateLimitTest: 'business-core/src/test/java/nuri/business/security/filter/RateLimitFilterTest.java',
@@ -44,7 +45,7 @@ export const REQUIRED_ALERTS = Object.freeze(['EgovRateLimitRejectionsSustained'
   'EgovAttachmentIntegrityNoHealthyRun', 'EgovAttachmentIntegrityDisabled', 'EgovAttachmentIntegrityUnhealthy',
   'EgovAttachmentIntegrityObservationFailed', 'EgovDurableWorkFailed', 'EgovDurableWorkDueBacklog',
   'EgovDurableWorkObservationFailed', 'EgovApiServerErrorRateHigh', 'EgovDbConnectionPoolTimeout',
-  'EgovDbConnectionPoolPendingHigh', 'EgovApiLatencyHigh']);
+  'EgovDbConnectionPoolPendingHigh', 'EgovApiLatencyHigh', 'EgovApiTargetDown', 'EgovApiTargetAbsent']);
 
 const APPLICATION_TAG_EVIDENCE = [PATHS.applicationYml, 'application: ${spring.application.name'];
 
@@ -53,6 +54,12 @@ const APPLICATION_TAG_EVIDENCE = [PATHS.applicationYml, 'application: ${spring.a
  * evidence 는 [파일, 코드 조각] 이며 주석을 제거한 원문에 있어야 한다.
  */
 export const METRIC_BINDINGS = Object.freeze({
+  // up 은 앱이 내보내지 않고 Prometheus 가 스크레이프 대상마다 남긴다 — 원천은 스크레이프 설정의 job 이름이다.
+  up: {
+    labels: ['job', 'instance'],
+    evidence: [[PATHS.scrapeConfig, 'job_name: egov-api']],
+    labelValues: { job: { 'egov-api': [PATHS.scrapeConfig, 'job_name: egov-api'] } },
+  },
   security_ratelimit_rejected_total: {
     labels: ['application', 'bucket'],
     evidence: [

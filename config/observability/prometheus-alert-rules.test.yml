@@ -781,3 +781,60 @@ tests:
         eval_time: "16m"
         alertname: "EgovApiLatencyHigh"
         exp_alerts: []
+  -
+    interval: "1m"
+    input_series:
+      -
+        series: "up{job=\"egov-api\",instance=\"api:9090\"}"
+        values: "1x5 0x10 1x5"
+    alert_rule_test:
+      -
+        eval_time: "7m"
+        alertname: "EgovApiTargetDown"
+        exp_alerts: []
+      -
+        eval_time: "8m"
+        alertname: "EgovApiTargetDown"
+        exp_alerts:
+          -
+            exp_labels:
+              job: "egov-api"
+              instance: "api:9090"
+              severity: "critical"
+            exp_annotations:
+              summary: "API 메트릭 수집이 2분째 실패합니다 (instance=api:9090)"
+              description: "api 프로세스·컨테이너 상태와 관리 포트(MANAGEMENT_PORT·MANAGEMENT_ADDRESS) 도달 여부를 확인합니다. 이 상태에서는 다른 경보가 발화하지 않습니다."
+      -
+        eval_time: "17m"
+        alertname: "EgovApiTargetDown"
+        exp_alerts: []
+      -
+        eval_time: "16m"
+        alertname: "EgovApiTargetAbsent"
+        exp_alerts: []
+  -
+    interval: "1m"
+    input_series:
+      -
+        series: "up{job=\"another-job\",instance=\"other:9090\"}"
+        values: "1x20"
+    alert_rule_test:
+      -
+        eval_time: "4m"
+        alertname: "EgovApiTargetAbsent"
+        exp_alerts: []
+      -
+        eval_time: "5m"
+        alertname: "EgovApiTargetAbsent"
+        exp_alerts:
+          -
+            exp_labels:
+              job: "egov-api"
+              severity: "critical"
+            exp_annotations:
+              summary: "API 수집 대상(job=egov-api)이 5분째 없습니다"
+              description: "Prometheus 스크레이프 설정의 job_name 과 대상 목록을 확인합니다. job 이름을 바꿨다면 이 파일의 두 수집 대상 경보도 함께 바꿉니다."
+      -
+        eval_time: "20m"
+        alertname: "EgovApiTargetDown"
+        exp_alerts: []
