@@ -264,6 +264,30 @@ else
     exit 1
 fi
 
+# edge 는 받는 중인 요청 본문을 /tmp(tmpfs)에 두고, 그 바이트는 edge 컨테이너의 메모리 상한에 든다. 상한이 /tmp 크기에 가까우면
+# 겹친 업로드에서 edge 가 OOM 으로 종료돼 받던 연결이 모두 끊긴다 — 기존 컨테이너를 바꾸기 전에 서버 overlay 까지 겹친 최종
+# 구성으로 확인한다. 여유 32MiB 는 edge 가 본문 합계 위에 더 쓴 실측 최고(25MiB)를 덮는다. 상한이 없거나 /tmp 크기를
+# size=<숫자>[kmg] 로 읽을 수 없는 구성(무제한·비율·긴 문법)은 판정하지 않는다. 해석된 구성에는 시크릿이 들어 있고 이 출력은
+# 공개 배포 로그로 가므로 두 명령의 오류 출력은 버린다.
+if ! EDGE_MEMORY_SHORTFALL=$(docker compose "${COMPOSE_FILES[@]}" config --format json 2>/dev/null | jq -er '
+    def bytes: capture("^(?<n>[0-9]+)(?<u>[kmg]?)b?$") | (.n | tonumber) * ({"": 1, "k": 1024, "m": 1048576, "g": 1073741824}[.u]);
+    (.services.edge // {}) as $edge
+    | ($edge.mem_limit // "0" | tostring | ascii_downcase | bytes) as $limit
+    | ([$edge.tmpfs] | flatten
+        | map(strings | ascii_downcase | select(startswith("/tmp:")) | capture("[:,]size=(?<size>[0-9]+[kmg]?)(,|$)").size | bytes)
+        | last // 0) as $tmp
+    | if $limit > 0 and $tmp > 0 and $limit < $tmp + 33554432
+      then "\($limit / 1048576 | floor) \($tmp / 1048576 | floor)" else "" end
+' 2>/dev/null); then
+    echo "ERROR: 최종 compose 구성에서 edge 의 메모리 상한과 /tmp 크기를 읽지 못했습니다(서버에서 docker compose config --quiet 로 확인하십시오)." >&2
+    exit 1
+fi
+if [ -n "$EDGE_MEMORY_SHORTFALL" ]; then
+    echo "ERROR: edge 메모리 상한(${EDGE_MEMORY_SHORTFALL% *}MiB)이 edge /tmp(${EDGE_MEMORY_SHORTFALL#* }MiB)에 32MiB 를 더한 값보다 작습니다." >&2
+    echo "       EDGE_MEM_LIMIT 를 올리십시오(docs/04-operations/deployment-topology-boundary.md 4절)." >&2
+    exit 1
+fi
+
 # 운영 배포와 백업/복원은 같은 immutable release 이미지를 사용해야 한다. 로컬 checkout을
 # `up --build`로 즉석 빌드하면 registry에서 다시 얻을 수 없어 clean host 복원이 불가능하고,
 # 백업 manifest의 image provenance도 거짓이 된다. API/프런트 이미지는 동일 revision label을

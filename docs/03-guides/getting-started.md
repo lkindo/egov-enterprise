@@ -149,7 +149,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 운영에서 메일 발신자·로그인 잠금·첨부 점검·추가 오리진(`CORS_ORIGIN_2`) 등 선택 조정 변수는 `docker-compose.prod.yml` 에 값 없는 형태로 전달하며, 호스트/`.env` 에 값이 있을 때만 컨테이너에 들어간다(빈 값 `VAR=` 은 앱 기본값을 덮으므로 쓰지 않는다). 전달 목록은 `scripts/deploy-env-forwarding-contract.test.mjs` 가 앱이 읽는 변수와 대조한다.
 
-운영 오버레이는 `api`·`frontend`·`edge` 컨테이너의 리눅스 권한을 모두 빼고(`cap_drop: ALL`, `no-new-privileges`) 메모리 상한을 두며, 네 서비스(`db`·`api`·`frontend`·`edge`) 모두 `json-file` 로그 롤링(`50m` × 5)을 적용한다. 메모리 상한은 `DB_MEM_LIMIT`(기본 `1024m`)·`API_MEM_LIMIT`(`1536m`)·`FRONTEND_MEM_LIMIT`(`768m`)·`EDGE_MEM_LIMIT`(`128m`)로 바꾼다. `api` 힙은 상한에 비례해(시작 35%·최대 70%) 정해지며, JVM 옵션은 호스트 환경으로 받지 않는다(`ConfigSafetyLinterTest` 가 `api`·`frontend`·`edge` 격리와 고정 힙을 고정한다; `cap_drop`/`no-new-privileges`는 번들 `db` 대상이 아니다). 컨테이너 루트 파일 시스템을 읽기 전용(`read_only`)으로 두는 것은 아직 적용하지 않은 후속 과제다.
+운영 오버레이는 `api`·`frontend`·`edge` 컨테이너의 리눅스 권한을 모두 빼고(`cap_drop: ALL`, `no-new-privileges`) 메모리 상한을 두며, 네 서비스(`db`·`api`·`frontend`·`edge`) 모두 `json-file` 로그 롤링(`50m` × 5)을 적용한다. 메모리 상한은 `DB_MEM_LIMIT`(기본 `1024m`)·`API_MEM_LIMIT`(`1536m`)·`FRONTEND_MEM_LIMIT`(`768m`)·`EDGE_MEM_LIMIT`(`192m`, 받는 중인 요청 본문이 머무는 `/tmp` 128MB 를 포함하며 160MiB 아래로는 `deploy.sh` 가 배포를 멈춘다)로 바꾼다. `api` 힙은 상한에 비례해(시작 35%·최대 70%) 정해지며, JVM 옵션은 호스트 환경으로 받지 않는다(`ConfigSafetyLinterTest` 가 `api`·`frontend`·`edge` 격리와 고정 힙을 고정한다; `cap_drop`/`no-new-privileges`는 번들 `db` 대상이 아니다). `api`·`frontend`·`edge` 는 루트 파일 시스템도 읽기 전용(`read_only`)이다.
  
 > 로컬/개발은 `application.yml`의 개발용 기본값으로 동작하거나, `bootstrap`이 템플릿에서 만드는 루트 `.env`·`frontend/.env.local`로 구동되지만, **운영(`prod`) 프로필은 위 값이 없으면 기동을 거부**한다. 시크릿은 절대 커밋하지 말 것(`.gitignore`가 `*.key`/`*.pem` 차단, `pre-commit`에 gitleaks 훅 — 설치 시 스테이징 시크릿 차단).
 
