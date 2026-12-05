@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "b9b136855b92e40b37a2b64b810b86920cc7644527a9d7edf213cbce21a93dc3"
+    "inventoryHash": "f6120d8eda51bc51bc71074cd662ebd17565fc29e651d7dd2113845359b3a336"
   },
   "summary": {
-    "records": 489,
+    "records": 491,
     "syntaxOccurrences": 591,
-    "ambiguousRecords": 440,
-    "unverifiedRecords": 489,
+    "ambiguousRecords": 442,
+    "unverifiedRecords": 491,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -43,7 +43,7 @@
     "byKind": {
       "config-redirect": 12,
       "dynamic-segment": 13,
-      "form-producer": 68,
+      "form-producer": 70,
       "navigation-producer": 239,
       "page-redirect": 18,
       "query-builder": 25,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 482,
+      "navigation": 484,
       "request-telemetry": 7
     }
   },
@@ -8402,6 +8402,82 @@
       }
     },
     {
+      "id": "URL-9CB71110341605",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx",
+      "producerFile": "frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/survey",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (prevent-default); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 3
+      }
+    },
+    {
+      "id": "URL-1F9221766B50FF",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/app/admin/survey/components/SurveyQuestionCreateForm.tsx",
+      "producerFile": "frontend/src/app/admin/survey/components/SurveyQuestionCreateForm.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/survey",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (prevent-default); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/survey/components/SurveyQuestionCreateForm.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 1
+      }
+    },
+    {
       "id": "URL-604FE8092DF0FE",
       "surface": "navigation",
       "kind": "form-producer",
@@ -8436,7 +8512,7 @@
       "evidence": {
         "source": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
         "detector": "jsx-form",
-        "occurrenceCount": 5
+        "occurrenceCount": 1
       }
     },
     {

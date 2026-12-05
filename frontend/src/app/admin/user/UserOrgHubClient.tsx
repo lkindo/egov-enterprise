@@ -1,127 +1,80 @@
 'use client';
 
-import { useState, use, useRef, useTransition, useCallback, useId, useMemo } from 'react';
+import { use, useCallback, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { isConflictError } from '@/lib/query/list-query-defaults';
-import { Button } from '@/components/ui/button';
-import {
-  Network,
-  UserMinus,
-  UserPlus,
-  LayoutGrid,
-  Loader2,
-  UserCheck,
-  Activity,
-} from 'lucide-react';
-import { cn } from '@/lib/utils';
-import { userAdminService } from '@/services/foundation/system/UserAdminService';
-import { userOrgKeys } from '@/queries/user-org-keys';
-import { UserManage } from '@/types/foundation/user';
-import { deptAdminService, Department } from '@/services/foundation/system/DeptAdminService';
-import { ABSENT, PRESENT, userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
-import { useToast } from '@/app/components/ui/toast';
-import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { Activity, Network, UserMinus } from 'lucide-react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { MasterDetailLayout } from '@/app/components/patterns/master-detail-page';
-import { useConfirm } from '@/app/components/ui/confirm-modal';
-import { useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { saveDeptHierarchyAction } from '@/app/actions/deptActions';
-import {
-  bulkUpdateUserStatusAction,
-  bulkMoveUserDeptAction,
-  bulkDeleteUsersAction,
-} from '@/app/actions/userActions';
-
+import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { Column, StandardDataTable, type ServerSortState } from '@/app/components/ui/standard-data-table';
 import { StandardModal } from '@/app/components/ui/standard-modal';
-
-import { UserManageForm, UserFormValues } from '@/components/admin/user/UserManageForm';
+import { useToast } from '@/app/components/ui/toast';
 import { AdminPasswordResetForm } from '@/components/admin/user/AdminPasswordResetForm';
-import { DepartmentForm, DeptFormValues } from '@/components/admin/user/DepartmentForm';
-import { extractFieldErrors } from '@/app/actions/actionUtils';
-import {
-  AbsenceStateBadge,
-  AbsenceStatusNotice,
-  buildStandardUserColumns,
-  COMMON_USER_COLUMNS,
-  EMPTY_USER_FILTERS,
-  OrgPolicyPanel,
-  UserListFilterFields,
-  type UserListFilters,
-  UserOrgDetailPanel,
-} from './UserOrgHubParts';
-import { useDeptTree } from './useDeptTree';
-import type { UserOrgPrefetch, UserOrgTab } from './user-org-prefetch';
-import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
-import { failureMessage } from '@/lib/safe-error-log';
+import { DepartmentForm, type DeptFormValues } from '@/components/admin/user/DepartmentForm';
+import { UserManageForm, type UserFormValues } from '@/components/admin/user/UserManageForm';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
-import { USER_DELETE_CONSEQUENCE, USER_PAGE_SIZE_OPTIONS, userOrgToolbarCounts, type UserOrgWriteOperation } from './user-org-hub-model';
+import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
+import { requestAccountMfa } from '@/lib/navigation/command-center-bridge';
+import { handOffTarget } from '@/lib/navigation/target-handoff';
+import { isConflictError } from '@/lib/query/list-query-defaults';
+import { failureMessage } from '@/lib/safe-error-log';
+import { cn } from '@/lib/utils';
+import { userOrgKeys } from '@/queries/user-org-keys';
+import { deptAdminService, type Department } from '@/services/foundation/system/DeptAdminService';
+import { ABSENT } from '@/services/foundation/system/UserAbsenceAdminService';
+import { userAdminService } from '@/services/foundation/system/UserAdminService';
+import type { UserManage } from '@/types/foundation/user';
+import { AbsenceActionCell, absenceStaticColumns, UserOrgAbsenceBanner } from './UserOrgAbsenceColumns';
+import { UserOrgBulkMoveDialog, UserOrgBulkStatusDialog } from './UserOrgBulkDialogs';
+import { UserOrgDeptMaster } from './UserOrgDeptMaster';
+import { DeptDetailActions, UserDetailActions } from './UserOrgDetailActions';
+import {
+  buildStandardUserColumns, COMMON_USER_COLUMNS, EMPTY_USER_FILTERS, OrgPolicyPanel,
+  UserListFilterFields, UserOrgDetailPanel, type UserListFilters,
+} from './UserOrgHubParts';
+import { UserOrgFilterBar, UserOrgTabNav } from './UserOrgListControls';
+import { UserOrgHeaderAction, UserOrgToolbarActions } from './UserOrgToolbarActions';
+import { useDeptTree } from './useDeptTree';
 import { useUserOrgAbsences } from './useUserOrgAbsences';
-import { AbsenceDelegationDialog } from './AbsenceDelegationDialog';
 import { useUserOrgDialogs } from './useUserOrgDialogs';
 import { useUserOrgSelection } from './useUserOrgSelection';
-import { DeptDetailActions, UserDetailActions } from './UserOrgDetailActions';
-import { UserOrgToolbarActions } from './UserOrgToolbarActions';
-import { UserOrgFilterBar, UserOrgTabNav } from './UserOrgListControls';
-import { UserOrgDeptMaster } from './UserOrgDeptMaster';
-import { UserOrgBulkMoveDialog, UserOrgBulkStatusDialog } from './UserOrgBulkDialogs';
+import { useUserOrgWriteActions } from './useUserOrgWriteActions';
 import { TAB_META, TAB_ROUTE_MAP } from './user-org-hub-config';
-import { handOffTarget } from '@/lib/navigation/target-handoff';
-import { requestAccountMfa } from '@/lib/navigation/command-center-bridge';
+import { USER_PAGE_SIZE_OPTIONS, userOrgToolbarCounts, type UserOrgWriteOperation } from './user-org-hub-model';
+import type { UserOrgPrefetch, UserOrgTab } from './user-org-prefetch';
 
 function userAccessControlLinks({ displayedUser, router, canAssignAuthority, canAuditAuthority, canOpenLoginLog, canRecoverMfa }: {
-  displayedUser: UserManage | undefined;
-  router: Pick<ReturnType<typeof useRouter>, 'push'>;
-  canAssignAuthority: boolean;
-  canAuditAuthority: boolean;
-  canOpenLoginLog: boolean;
-  canRecoverMfa: boolean;
+  displayedUser: UserManage | undefined; router: Pick<ReturnType<typeof useRouter>, 'push'>;
+  canAssignAuthority: boolean; canAuditAuthority: boolean; canOpenLoginLog: boolean; canRecoverMfa: boolean;
 }) {
   const handOffUser = displayedUser?.esntlId
     ? { id: displayedUser.esntlId, loginId: displayedUser.userId ?? '', name: displayedUser.userNm ?? displayedUser.userId ?? '' }
     : null;
-  return handOffUser && (canAssignAuthority || canAuditAuthority || canOpenLoginLog || (canRecoverMfa && displayedUser?.mfaEnabled))
-    ? {
-        onOpen: canAssignAuthority ? () => { handOffTarget('authority-user', handOffUser); router.push('/admin/security/authority'); } : undefined,
-        onOpenHistory: canAuditAuthority && handOffUser.loginId ? () => { handOffTarget('authority-history-user', handOffUser); router.push('/admin/security/authority'); } : undefined,
-        onOpenLoginLog: canOpenLoginLog && handOffUser.loginId ? () => { handOffTarget('login-log-user', handOffUser); router.push('/admin/system/logs/login'); } : undefined,
-        onRecoverMfa: canRecoverMfa && displayedUser?.mfaEnabled ? () => { handOffTarget('mfa-recover-user', handOffUser); requestAccountMfa(); } : undefined,
-      }
-    : null;
+  if (!handOffUser || (!canAssignAuthority && !canAuditAuthority && !canOpenLoginLog && !(canRecoverMfa && displayedUser?.mfaEnabled))) return null;
+  return {
+    onOpen: canAssignAuthority ? () => { handOffTarget('authority-user', handOffUser); router.push('/admin/security/authority'); } : undefined,
+    onOpenHistory: canAuditAuthority && handOffUser.loginId ? () => { handOffTarget('authority-history-user', handOffUser); router.push('/admin/security/authority'); } : undefined,
+    onOpenLoginLog: canOpenLoginLog && handOffUser.loginId ? () => { handOffTarget('login-log-user', handOffUser); router.push('/admin/system/logs/login'); } : undefined,
+    onRecoverMfa: canRecoverMfa && displayedUser?.mfaEnabled ? () => { handOffTarget('mfa-recover-user', handOffUser); requestAccountMfa(); } : undefined,
+  };
 }
 
-/*
- * 폼 검증 census 는 단추의 처리기를 심볼로 따라가 쓰기·동기 잠금·처리 중 표시를 함께 본다. 다른 파일 컴포넌트에 넘기는 처리기는
- * handle… 속성 이름으로만 따라간다(docs/03-guides/frontend-form-validation-loop.md 「처리기 해석 범위」). 폼 제출 처리기
- * (onUserSubmit·onDeptSubmit·onPasswordResetSubmit)와 그 폼, URL 을 바꾸는 코드(탭 이동·페이지)는 이 파일에 둔다 — census 가
- * 파일 단위로 본다.
- */
-
-/**
- * 이 라우트가 URL 에 싣는 쿼리 키 전수 — 모르는 이름이 이동마다 다시 붙지 않게 허용 키만 남긴다.
- * 새 파라미터를 도입하면 이 목록에 함께 넣는다. 빠뜨리면 이동 시 조용히 사라진다.
- */
+/** 이 라우트가 URL 에 싣는 쿼리 키 전수 — 새 파라미터를 도입하면 여기에 추가해 이동 시 보존한다. */
 const LIST_PARAM_KEYS = ['page'] as const;
 
-/**
- * 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 이 화면은 조회 권한(USER_READ)만으로 들어올 수 있다. 표시 판정일 뿐이며 서버 인가는
- * 그대로 집행된다(H3).
- *
- * <p>이 파일에 둔다 — operation 소비 census 의 쓰기 권한 표시 축(축 3)은 쓰기를 부르는 화면 파일이 그 권한 코드를 직접 언급하는지
- * 본다. 다른 모듈로 옮기면 판정은 그대로여도 이 허브의 쓰기 10건이 표시 판정 없음으로 세인다.
- */
+/** operation 소비 census 축 3(쓰기 권한 표시)을 이 허브 화면 파일에서 직접 판정하도록 유지한다(표시 판정용, 서버 인가 별도). */
 function useUserOrgPermissions() {
-  // 권한 그룹 화면은 이 허브와 권한이 다르다 — 라우트 게이트와 같은 판정으로만 길을 보인다.
   const { user: currentUser } = useAuth();
   const canOpenAuthority = canOpenPage(currentUser, '/admin/security/authority');
   return {
     canOpenLoginLog: canOpenPage(currentUser, '/admin/system/logs/login'),
     canAssignAuthority: canOpenAuthority && canPermission(currentUser, 'AUTHRT_READ'),
     canAuditAuthority: canOpenAuthority && canPermission(currentUser, 'AUTHRT_AUDIT'),
-    // 인증앱을 잃은 사용자의 복구 승인. 승인 자체는 계정 메뉴의 추가 인증 관리가 재인증과 함께 집행한다.
     canRecoverMfa: canPermission(currentUser, 'MFA_RECOVER'),
     canCreateUser: canPermission(currentUser, 'USER_CREATE'),
     canUpdateUser: canPermission(currentUser, 'USER_UPDATE'),
@@ -136,260 +89,50 @@ function useUserOrgPermissions() {
   };
 }
 
-/**
- * 사용자·부재 탭이 같은 목록을 본다. 페이지·검색어는 허브가 소유한다(페이지는 URL 에 싣는다). 이 파일에 둔다 — 페이지당 건수
- * census 는 표에 onPageSizeChange 를 넘기는 파일이 그 크기를 조회 키(queryKey)에 넣는지 같은 파일에서 본다.
- */
+/** 페이지당 건수 census 와 queryKey 결속을 위해 표가 있는 이 파일에서 사용자 조회 훅을 유지한다. */
 function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, initialUsers }: {
-  activeTab: UserOrgTab;
-  searchKeyword: string;
-  userPage: number;
-  userPageSize: number;
+  activeTab: UserOrgTab; searchKeyword: string; userPage: number; userPageSize: number;
   initialUsers: Awaited<UserOrgPrefetch['usersPromise']>;
 }) {
-  // 사용자 탭의 계정 상태·소속 부서·로그인 잠금 조건. 부재 탭은 전체 사용자를 그대로 본다.
   const [userFilters, setUserFilters] = useState<UserListFilters>(EMPTY_USER_FILTERS);
-  // 사용자 탭의 서버 정렬 — 로그인 ID·이름·등록일시(인덱스가 받치는 열)로 목록 전체를 정렬한다(GAP-UI-001).
   const [userSort, setUserSort] = useState<ServerSortState>({});
   const appliedUserFilters = activeTab === 'USERS' ? userFilters : EMPTY_USER_FILTERS;
   const appliedUserSort = activeTab === 'USERS' ? userSort : {};
   const hasUserFilter = Boolean(appliedUserFilters.userSttsCd || appliedUserFilters.ognzId || appliedUserFilters.lckYn);
   const { data: usersData, isLoading: isUsersLoading, isError: isUsersError, error: usersError, refetch: refetchUsers } = useQuery({
     queryKey: [...userOrgKeys.users.all, searchKeyword, userPage, userPageSize, appliedUserFilters, appliedUserSort] as const,
-    // 서버(GET /admin/system/users)는 searchKeyword + page(1부터)·size 를 읽는다(ADR-0036).
     queryFn: () => userAdminService.getUserList({
-      page: userPage, size: userPageSize, searchKeyword: searchKeyword,
+      page: userPage, size: userPageSize, searchKeyword,
       ...(appliedUserFilters.userSttsCd ? { userSttsCd: appliedUserFilters.userSttsCd } : {}),
       ...(appliedUserFilters.ognzId ? { ognzId: appliedUserFilters.ognzId } : {}),
       ...(appliedUserFilters.lckYn ? { lckYn: appliedUserFilters.lckYn } : {}),
       ...(appliedUserSort.sortBy ? { sortBy: appliedUserSort.sortBy, sortDir: appliedUserSort.sortDir ?? 'asc' } : {}),
     }),
     enabled: activeTab === 'USERS' || activeTab === 'ABSENCES',
-    // 서버 프리페치가 실패했다면(null) 시드를 쓰지 않는다 — 빈 목록을 시드로 넣으면
-    // staleTime 동안 재조회가 막혀 조회 실패가 '0건'으로 위장된다.
     initialData: (userPage === 1 && userPageSize === 10 && !searchKeyword && !hasUserFilter && !appliedUserSort.sortBy)
-      ? (initialUsers ?? undefined) : undefined
+      ? (initialUsers ?? undefined) : undefined,
   });
-  const users = useMemo(() => {
-    const list = usersData?.list;
-    return (Array.isArray(list) ? list.filter(Boolean) : []) as UserManage[];
-  }, [usersData]);
+  const users = useMemo(() => (Array.isArray(usersData?.list) ? usersData.list.filter(Boolean) : []) as UserManage[], [usersData]);
 
   return { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersError, usersError, refetchUsers, users };
 }
 
-function useUserOrgWriteLock() {
-  const [activeWriteOperation, setActiveWriteOperation] = useState<UserOrgWriteOperation | null>(null);
-  const actionRequestRef = useRef<UserOrgWriteOperation | null>(null);
-  const isSaving = activeWriteOperation !== null;
-
-  const beginNonFormAction = (operation: UserOrgWriteOperation) => {
-    if (actionRequestRef.current) return false;
-    actionRequestRef.current = operation;
-    setActiveWriteOperation(operation);
-    return true;
-  };
-
-  const finishNonFormAction = (operation: UserOrgWriteOperation) => {
-    if (actionRequestRef.current !== operation) return;
-    actionRequestRef.current = null;
-    setActiveWriteOperation(null);
-  };
-
-  return { activeWriteOperation, actionRequestRef, isSaving, beginNonFormAction, finishNonFormAction };
-}
-
-/** 상세·일괄 쓰기 동작. 실패는 서버 문구로 알리고 화면 상태를 지운다(토스트 하나). */
-function useUserOrgWriteActions({
-  lock, selectedItemId, setSelectedItemId, selectedItem, selectedDept, absenceOf, refetchUsers, refetchDepts, dialogs, dept, permissions,
-}: {
-  lock: ReturnType<typeof useUserOrgWriteLock>;
-  selectedItemId: string | number | null;
-  setSelectedItemId: (value: string | number | null) => void;
-  selectedItem: UserManage | Department | null;
-  selectedDept: Department | undefined;
-  absenceOf: (user: UserManage) => string | null;
-  refetchUsers: () => unknown;
-  refetchDepts: () => unknown;
-  dialogs: ReturnType<typeof useUserOrgDialogs>;
-  dept: Pick<ReturnType<typeof useDeptTree>, 'hasDeptChanges' | 'flattenedDepts' | 'baselineDepts' | 'markDeptChangesSaved'>;
-  permissions: { canChangeUserStatus: boolean; canMoveUserDept: boolean; canDeleteUser: boolean };
-}) {
-  const queryClient = useQueryClient();
-  const { toast } = useToast();
-  const confirm = useConfirm();
-  const router = useRouter();
-  const { beginNonFormAction, finishNonFormAction, isSaving, activeWriteOperation } = lock;
-  const { canChangeUserStatus, canMoveUserDept, canDeleteUser } = permissions;
-  const { selectedBulkItems, targetStatus, targetDeptId, setIsBulkStatusModalOpen, setIsBulkMoveModalOpen, isDeptModalOpen } = dialogs;
-  const { hasDeptChanges, flattenedDepts, baselineDepts, markDeptChangesSaved } = dept;
-  const [absencePendingId, setAbsencePendingId] = useState<string | null>(null);
-  const absencePendingRef = useRef(false);
-
-  const handleToggleAbsence = async (user: UserManage) => {
-    const esntlId = user?.esntlId;
-    if (absencePendingRef.current || !esntlId) return;
-    const current = absenceOf(user);
-    if (current === null) return;
-    const next = current === ABSENT ? PRESENT : ABSENT;
-    absencePendingRef.current = true;
-    setAbsencePendingId(esntlId);
-    try {
-      await userAbsenceAdminService.updateAbsence(esntlId, next);
-      toast(next === ABSENT ? `${user.userNm ?? user.userId}님을 부재로 표시했습니다.` : `${user.userNm ?? user.userId}님을 복귀 처리했습니다.`, 'success');
-      queryClient.invalidateQueries({ queryKey: userOrgKeys.absences.all });
-    } catch (error) { toast(failureMessage(error, '부재 상태를 변경하지 못했습니다.'), 'error'); }
-    finally { absencePendingRef.current = false; setAbsencePendingId(null); }
-  };
-
-  const handleUnlockUser = async () => {
-    const operation = 'unlock-user' as const;
-    if (!selectedItemId || !beginNonFormAction(operation)) return;
-    try {
-      await userAdminService.unlockUser(selectedItemId as string);
-      toast('계정 잠금을 해제했습니다.', 'success');
-      await queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.detail(selectedItemId) });
-    } catch (error) { toast(failureMessage(error, '계정 잠금을 해제하지 못했습니다.'), 'error'); }
-    finally { finishNonFormAction(operation); }
-  };
-
-  const handleForceLogout = async () => {
-    const operation = 'force-logout' as const;
-    if (!selectedItemId || !beginNonFormAction(operation)) return;
-    try {
-      const targetName = (selectedItem as UserManage)?.userNm ?? String(selectedItemId);
-      const ok = await confirm({
-        title: '강제 로그아웃', confirmText: '강제 로그아웃', cancelText: '취소', variant: 'destructive',
-        message: `'${targetName}(${selectedItemId})' 사용자의 모든 로그인 세션을 지금 끊습니다. 계정 상태와 비밀번호는 바뀌지 않아 다시 로그인할 수 있습니다.`,
-      });
-      if (!ok) return;
-      await userAdminService.forceLogout(selectedItemId as string);
-      toast(`'${targetName}' 사용자의 세션을 끊었습니다.`, 'success');
-    } catch (error) { toast(failureMessage(error, '강제 로그아웃하지 못했습니다.'), 'error'); }
-    finally { finishNonFormAction(operation); }
-  };
-
-  const handleDeleteUser = async () => {
-    const operation = 'delete-user' as const;
-    if (!selectedItemId || !beginNonFormAction(operation)) return;
-    try {
-      const targetName = (selectedItem as UserManage)?.userNm ?? String(selectedItemId);
-      const ok = await confirm({
-        title: '사용자 삭제', variant: 'destructive', confirmText: '삭제',
-        message: `'${targetName}(${selectedItemId})' 사용자의 계정과 접근 권한을 영구히 삭제합니다. ${USER_DELETE_CONSEQUENCE}`,
-      });
-      if (ok) { await userAdminService.deleteUser(selectedItemId as string); toast(`'${targetName}' 사용자를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchUsers(); }
-    } catch (error) { toast(failureMessage(error, '사용자 삭제 중 오류가 발생했습니다.'), 'error'); }
-    finally { finishNonFormAction(operation); }
-  };
-
-  const handleDeleteDept = async () => {
-    const operation = 'delete-dept' as const;
-    if (!selectedItemId || !beginNonFormAction(operation)) return;
-    try {
-      const targetName = (selectedItem as Department)?.ognzNm ?? String(selectedItemId);
-      const ok = await confirm({
-        title: '부서 삭제', variant: 'destructive', confirmText: '삭제',
-        message: `'${targetName}(${selectedItemId})' 부서를 삭제하시겠습니까? 소속 사용자나 하위 부서가 남아 있으면 삭제할 수 없습니다.`,
-      });
-      if (ok) { await deptAdminService.deleteDept(selectedItemId as string); toast(`'${targetName}' 부서를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchDepts(); }
-    } catch (error) { toast(failureMessage(error, '부서 삭제 중 오류가 발생했습니다.'), 'error'); }
-    finally { finishNonFormAction(operation); }
-  };
-
-  const handleBulkDelete = async (items: (UserManage | Department)[]) => {
-    const operation = 'bulk-delete' as const;
-    if (!beginNonFormAction(operation)) return;
-    const userItems = items as UserManage[];
-    const names = userItems.map(u => u.userNm).filter(Boolean);
-    const preview = names.slice(0, 5).join(', ') + (names.length > 5 ? ` 외 ${names.length - 5}명` : '');
-    try {
-      const ok = await confirm({
-        title: '사용자 일괄 삭제', variant: 'destructive', confirmText: '삭제',
-        message: `${userItems.length}명의 계정과 접근 권한을 영구히 삭제합니다. ${USER_DELETE_CONSEQUENCE}\n대상: ${preview}`,
-      });
-      if (ok) {
-        const res = await bulkDeleteUsersAction(userItems.map(u => u.userId));
-        toast(res.message, res.success ? 'success' : 'error');
-        if (res.success) refetchUsers();
-      }
-    } catch (error) { toast(failureMessage(error, '일괄 삭제 중 오류가 발생했습니다.'), 'error'); }
-    finally { finishNonFormAction(operation); }
-  };
-
-  const handleBulkStatusUpdate = async () => {
-    const operation = 'bulk-status' as const;
-    if (!beginNonFormAction(operation)) return;
-    try {
-      const res = await bulkUpdateUserStatusAction(selectedBulkItems.map(u => u.userId), targetStatus);
-      toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) { refetchUsers(); setIsBulkStatusModalOpen(false); }
-    } catch (error) { toast(failureMessage(error, '상태 변경 중 오류가 발생했습니다.'), 'error'); }
-    finally { finishNonFormAction(operation); }
-  };
-
-  const handleBulkDeptMove = async () => {
-    if (!targetDeptId) { toast('이동할 부서를 선택해주세요.', 'error'); return; }
-    const operation = 'bulk-move' as const;
-    if (!beginNonFormAction(operation)) return;
-    try {
-      const res = await bulkMoveUserDeptAction(selectedBulkItems.map(u => u.userId), targetDeptId);
-      toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) { refetchUsers(); void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all }); setIsBulkMoveModalOpen(false); }
-    } catch (error) { toast(failureMessage(error, '부서 이동 중 오류가 발생했습니다.'), 'error'); }
-    finally { finishNonFormAction(operation); }
-  };
-
-  const handleSaveDeptHierarchy = async () => {
-    const operation = 'dept-hierarchy' as const;
-    if (!selectedDept || !hasDeptChanges || isDeptModalOpen || !beginNonFormAction(operation)) return;
-    try {
-      const res = await saveDeptHierarchyAction(flattenedDepts, baselineDepts);
-      toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) { markDeptChangesSaved(); await queryClient.invalidateQueries({ queryKey: userOrgKeys.depts.all }); router.refresh(); }
-    } catch (error) { toast(failureMessage(error, '구조 저장 중 오류가 발생했습니다.'), 'error'); }
-    finally { finishNonFormAction(operation); }
-  };
-
-  const userBulkActions = [
-    ...(canChangeUserStatus ? [{ label: '상태 변경', icon: <Activity size={16} />, disabled: isSaving, onClick: (items: (UserManage | Department)[]) => dialogs.openBulkStatus(items as UserManage[]) }] : []),
-    ...(canMoveUserDept ? [{ label: '부서 이동', icon: <Network size={16} />, disabled: isSaving, onClick: (items: (UserManage | Department)[]) => dialogs.openBulkMove(items as UserManage[]) }] : []),
-    ...(canDeleteUser ? [{ label: '일괄 삭제', icon: <UserMinus size={16} />, variant: 'destructive' as const, disabled: isSaving, ariaBusy: activeWriteOperation === 'bulk-delete', pendingLabel: '일괄 삭제 처리 중…', onClick: handleBulkDelete }] : []),
-  ];
-
-  return {
-    userBulkActions, absencePendingId, handleToggleAbsence, handleUnlockUser, handleForceLogout,
-    handleDeleteUser, handleDeleteDept, handleBulkDelete, handleBulkStatusUpdate, handleBulkDeptMove, handleSaveDeptHierarchy,
-  };
-}
-
-/**
- * 페이지는 URL 에 싣고(허용 키만 남긴다), 탭은 그 라우트로 이동한다. URL 을 바꾸는 코드는 이 파일에 둔다(URL 상태 census 가 파일
- * 단위로 센다).
- */
+/** URL 상태 census 는 파일 단위로 세므로 페이지·탭 이동 코드를 이 파일에 둔다. */
 function useUserOrgNavigation({ defaultTab, setSelectedItemId }: {
-  defaultTab: UserOrgTab;
-  setSelectedItemId: (value: string | number | null) => void;
+  defaultTab: UserOrgTab; setSelectedItemId: (value: string | number | null) => void;
 }) {
   const [isPending, startTransition] = useTransition();
   const [activeTab, setActiveTab] = useState<UserOrgTab>(defaultTab);
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  /** 페이지 번호는 URL 에 반영한다 — 새로고침·공유·뒤로가기가 복원된다. */
   const [userPage, setUserPage] = useState(() => {
     const raw = Number(searchParams.get('page'));
     return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
   });
-  /** 페이지당 건수(A1 필수)는 URL 에 싣지 않는다 — PD-UX-002 의 census 승인 경계 밖에서 새 URL producer 를 만들지 않는다. */
   const [userPageSize, setUserPageSize] = useState(10);
-
-  /** 라우트(=탭) 이동 시 서버가 내려준 defaultTab 으로 동기화한다. */
   const [prevDefaultTab, setPrevDefaultTab] = useState(defaultTab);
-  if (defaultTab !== prevDefaultTab) {
-    setPrevDefaultTab(defaultTab);
-    setActiveTab(defaultTab);
-  }
+  if (defaultTab !== prevDefaultTab) { setPrevDefaultTab(defaultTab); setActiveTab(defaultTab); }
 
   const goToPage = useCallback((page: number) => {
     setUserPage(page);
@@ -400,112 +143,18 @@ function useUserOrgNavigation({ defaultTab, setSelectedItemId }: {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  /** 현재 라우트가 가리키는 탭이면 이동하지 않는다(로그인정책/개인정보정책 공용 탭). */
   const handleTabChange = useCallback((tab: UserOrgTab) => {
-    startTransition(() => {
-      setActiveTab(tab);
-      setSelectedItemId(null);
-    });
-    if (tab !== defaultTab) {
-      router.push(TAB_ROUTE_MAP[tab]);
-    }
+    startTransition(() => { setActiveTab(tab); setSelectedItemId(null); });
+    if (tab !== defaultTab) router.push(TAB_ROUTE_MAP[tab]);
   }, [defaultTab, router, startTransition, setSelectedItemId]);
 
-  /** 페이지당 건수를 바꾸면 현재 페이지 번호가 의미를 잃으므로 1페이지로 되돌린다. */
-  const handlePageSizeChange = useCallback((size: number) => {
-    setUserPageSize(size);
-    goToPage(1);
-  }, [goToPage]);
-
+  const handlePageSizeChange = useCallback((size: number) => { setUserPageSize(size); goToPage(1); }, [goToPage]);
   return { isPending, activeTab, router, userPage, userPageSize, goToPage, handleTabChange, handlePageSizeChange };
 }
 
-/** 부재 탭의 열. [V2_151] 부재 중인 사람의 대리결재자와 기간을 부재 여부 아래에 보인다. */
-function absenceColumns({ absenceOf, delegationOf, nameOf, canUpdateAbsence, absencePendingId, handleToggleAbsence, onEditDelegation }: {
-  absenceOf: (user: UserManage) => string | null;
-  delegationOf: (user: UserManage) => { sbtAprvrId: string; absnBgngYmd: string | null; absnEndYmd: string | null } | null;
-  nameOf: (esntlId: string) => string;
-  canUpdateAbsence: boolean;
-  absencePendingId: string | null;
-  handleToggleAbsence: (user: UserManage) => Promise<void>;
-  onEditDelegation: (user: UserManage) => void;
-}): Column<UserManage>[] {
-  return [
-      {
-        header: '직함',
-        className: 'w-32',
-        accessor: (user: UserManage) => user.ofcpsNm || <span className="text-muted-foreground">-</span>,
-      },
-      {
-        header: '부재 여부',
-        className: 'w-28',
-        accessor: (user: UserManage) => {
-          const state = absenceOf(user);
-          const delegation = delegationOf(user);
-          return (
-            <AbsenceStateBadge
-              isUnknown={state === null}
-              isAbsent={state === ABSENT}
-              delegation={delegation}
-              delegateName={delegation ? nameOf(delegation.sbtAprvrId) : undefined}
-            />
-          );
-        },
-      },
-      // 부재를 바꿀 권한(ABSENCE_UPDATE)이 없으면 조치 열을 두지 않는다 — 부재 여부는 그대로 보인다.
-      ...(canUpdateAbsence ? [{
-        header: '조치',
-        className: 'text-right w-56',
-        accessor: (user: UserManage) => {
-          const state = absenceOf(user);
-          if (state === null) return null;
-          // 바깥 useTransition 의 isPending(탭 전환 흐림)과 다른 값이다 — 이 행의 부재 처리가 진행 중인지만 뜻한다.
-          const isRowPending = absencePendingId !== null && absencePendingId === user.esntlId;
-          const label = state === ABSENT
-            ? `${user.userNm ?? user.userId} 복귀 처리`
-            : `${user.userNm ?? user.userId} 부재 처리`;
-          return (
-            <div className="flex flex-wrap justify-end gap-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={absencePendingId !== null}
-                aria-label={`${user.userNm ?? user.userId} 대리결재 지정`}
-                onClick={(event) => { event.stopPropagation(); onEditDelegation(user); }}
-              >
-                대리결재 지정
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={absencePendingId !== null}
-                aria-busy={isRowPending}
-                aria-label={isRowPending ? `${label} 중` : label}
-                onClick={(event) => { event.stopPropagation(); void handleToggleAbsence(user); }}
-                className="gap-1.5"
-              >
-                {isRowPending
-                  ? <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                  : (state === ABSENT
-                      ? <UserCheck size={14} aria-hidden="true" />
-                      : <UserMinus size={14} aria-hidden="true" />)}
-                {/* 같은 행에 상태 '부재/정상' 이 함께 있어 동사 없이 '부재' 만 쓰면 상태 표시와 구분되지 않는다. */}
-                {state === ABSENT ? '복귀 처리' : '부재 처리'}
-              </Button>
-            </div>
-          );
-        },
-      }] : []),
-  ] satisfies Column<UserManage>[];
-}
-
 export default function UserOrgHubClient({
-  defaultTab = 'USERS',
-  usersPromise,
-  deptsPromise
-}: UserOrgPrefetch & {
-  defaultTab?: UserOrgTab;
-}) {
+  defaultTab = 'USERS', usersPromise, deptsPromise,
+}: UserOrgPrefetch & { defaultTab?: UserOrgTab }) {
   const initialUsers = use(usersPromise);
   const initialDepts = use(deptsPromise);
   const queryClient = useQueryClient();
@@ -515,22 +164,49 @@ export default function UserOrgHubClient({
     canCreateUser, canUpdateUser, canResetPassword, canChangeUserStatus, canMoveUserDept, canDeleteUser,
     canCreateDept, canUpdateDept, canDeleteDept, canUpdateAbsence,
   } = useUserOrgPermissions();
-  const lock = useUserOrgWriteLock();
-  const { activeWriteOperation, actionRequestRef, isSaving, beginNonFormAction, finishNonFormAction } = lock;
-  /**
-   * 검색어는 `조회`/Enter 로 적용된 값이다(카탈로그 G2) — 조회 버튼이 조건을 적용하는 유일한 경로다. 부서 탭에서는 입력 중
-   * 재조회가 없어, 저장하지 않은 드래그 중에 트리가 바뀌는 경로도 줄어든다.
-   */
+  const [activeWriteOperation, setActiveWriteOperation] = useState<UserOrgWriteOperation | null>(null);
+  const actionRequestRef = useRef<UserOrgWriteOperation | null>(null);
+  const isSaving = activeWriteOperation !== null;
+  const beginNonFormAction = (operation: UserOrgWriteOperation) => {
+    if (actionRequestRef.current) return false;
+    actionRequestRef.current = operation;
+    setActiveWriteOperation(operation);
+    return true;
+  };
+  const finishNonFormAction = (operation: UserOrgWriteOperation) => {
+    if (actionRequestRef.current !== operation) return;
+    actionRequestRef.current = null;
+    setActiveWriteOperation(null);
+  };
+
   const [searchKeyword, setSearchKeyword] = useState('');
   const [selectedItemId, setSelectedItemId] = useState<string | number | null>(null);
-  const {
-    isPending, activeTab, router, userPage, userPageSize, goToPage, handleTabChange, handlePageSizeChange,
-  } = useUserOrgNavigation({ defaultTab, setSelectedItemId });
-
+  const { isPending, activeTab, router, userPage, userPageSize, goToPage, handleTabChange, handlePageSizeChange } = useUserOrgNavigation({ defaultTab, setSelectedItemId });
   const dialogs = useUserOrgDialogs(actionRequestRef, selectedItemId);
   const { isUserModalOpen, setIsUserModalOpen, isPasswordModalOpen, setIsPasswordModalOpen, isDeptModalOpen, setIsDeptModalOpen, formMode } = dialogs;
 
-  /** 서버 호출 실패는 그대로 throw 한다 — 폼이 필드 오류 매핑·입력 보존·안내를 소유한다. */
+  const { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersError, usersError, refetchUsers, users } = useUserOrgUsers({
+    activeTab, searchKeyword, userPage, userPageSize, initialUsers,
+  });
+  const userFilterId = useId();
+  const applyUserFilter = (patch: Partial<UserListFilters>) => { setUserFilters((prev) => ({ ...prev, ...patch })); if (userPage !== 1) goToPage(1); };
+
+  const { isAbsencesLoading, isAbsencesError, absencesError, refetchAbsences, absenceOf, delegationOf } = useUserOrgAbsences(activeTab === 'ABSENCES', users);
+  const [delegationTarget, setDelegationTarget] = useState<UserManage | null>(null);
+  const deptKeyword = activeTab === 'DEPTS' ? searchKeyword : '';
+  const deptTree = useDeptTree({
+    deptKeyword, initialDepts, onDragSelect: setSelectedItemId,
+    enabled: activeTab === 'DEPTS' || activeTab === 'USERS' || dialogs.isBulkMoveModalOpen || isUserModalOpen,
+  });
+  const { isDeptsLoading, isDeptsError, refetchDepts, departments, deptTotal, flattenedDepts, hasDeptChanges } = deptTree;
+
+  const { deptMembersLabel, selectedDept, selectedFlatDept, selectedDeptParentId, selectedItem, selectedUserDetail, displayedUser, isSelectedUserDetailFetching } = useUserOrgSelection({
+    activeTab, selectedItemId, users, departments, flattenedDepts,
+  });
+
+  const openedUserVersionRef = useRef<number | undefined>(undefined);
+  const openedDeptVersionRef = useRef<number | undefined>(undefined);
+
   const onPasswordResetSubmit = async (newPassword: string) => {
     const operation = 'password-reset' as const;
     if (!selectedItemId || !beginNonFormAction(operation)) return;
@@ -539,44 +215,8 @@ export default function UserOrgHubClient({
       const targetName = (selectedItem as UserManage)?.userNm ?? String(selectedItemId);
       toast(`'${targetName}' 사용자의 비밀번호를 초기화했습니다. 새 비밀번호를 사용자에게 직접 전달해 주세요.`, 'success');
       setIsPasswordModalOpen(false);
-    } finally {
-      finishNonFormAction(operation);
-    }
+    } finally { finishNonFormAction(operation); }
   };
-
-  const { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersError, usersError, refetchUsers, users } = useUserOrgUsers({
-    activeTab, searchKeyword, userPage, userPageSize, initialUsers,
-  });
-  const userFilterId = useId();
-  // 조건이 바뀌면 1페이지로 돌아간다 — 검색어와 같은 규칙.
-  const applyUserFilter = (patch: Partial<UserListFilters>) => {
-    setUserFilters((prev) => ({ ...prev, ...patch }));
-    if (userPage !== 1) goToPage(1);
-  };
-
-  const { isAbsencesLoading, isAbsencesError, absencesError, refetchAbsences, absenceOf, delegationOf } = useUserOrgAbsences(activeTab === 'ABSENCES', users);
-  const [delegationTarget, setDelegationTarget] = useState<UserManage | null>(null);
-
-  /**
-   * 검색 입력은 사용자/부서 탭이 공유한다. USERS 탭에서 입력한 사용자 검색어가 부서 조회에 섞이면
-   * '부서 이동' 모달의 대상 목록이 그 키워드로 걸러져 비어 버린다 — 부서 탭에서만 키워드를 태운다.
-   */
-  const deptKeyword = activeTab === 'DEPTS' ? searchKeyword : '';
-  const deptTree = useDeptTree({
-    deptKeyword,
-    initialDepts,
-    // 사용자 탭은 상세의 소속·목록의 부서 열·'소속 부서' 조건을 이름으로 보이므로 부서 목록도 늘 읽는다(캐시 공유).
-    //   서버 프리페치(전량)가 있으면 그것이 initialData 라 추가 요청이 없다.
-    enabled: activeTab === 'DEPTS' || activeTab === 'USERS' || dialogs.isBulkMoveModalOpen || isUserModalOpen,
-    onDragSelect: setSelectedItemId,
-  });
-  const { isDeptsLoading, isDeptsError, refetchDepts, departments, deptTotal, flattenedDepts, hasDeptChanges } = deptTree;
-
-  /**
-   * [V2_156] 사용자 수정 창을 연 순간의 프로필 편집 버전(상세 응답). 창이 열린 동안 상세가 다시 조회돼도 폼은 연 때의 내용을
-   * 들고 있으므로, 새 버전을 보내면 그 사이 다른 사람의 저장을 덮는다 — 부서 편집(openedDeptVersionRef)과 같은 이유다.
-   */
-  const openedUserVersionRef = useRef<number | undefined>(undefined);
 
   const onUserSubmit = async (values: UserFormValues) => {
     const operation = 'user-form' as const;
@@ -586,36 +226,18 @@ export default function UserOrgHubClient({
         await userAdminService.createUser(values as UserManage);
         toast('사용자가 성공적으로 등록되었습니다.', 'success');
       } else {
-        // [V2_156] 연 사용자의 편집 버전을 함께 보낸다 — 그 사이 다른 관리자(또는 본인)가 고쳤으면 서버가 409 로 거부한다.
         const openedVersion = openedUserVersionRef.current;
-        if (openedVersion === undefined) {
-          toast('사용자 정보를 다시 불러온 뒤 수정해 주세요.', 'error');
-          return;
-        }
+        if (openedVersion === undefined) { toast('사용자 정보를 다시 불러온 뒤 수정해 주세요.', 'error'); return; }
         await userAdminService.updateUser(selectedItemId as string, { ...(values as UserManage), version: openedVersion });
         toast('사용자 정보가 수정되었습니다.', 'success');
       }
-      refetchUsers();
-      queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all });
-      setIsUserModalOpen(false);
+      refetchUsers(); queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all }); setIsUserModalOpen(false);
     } catch (error) {
       if (extractFieldErrors(error)) throw error;
-      // [V2_156] 동시 수정(409)이면 상세(와 편집 버전)를 다시 읽는다 — 창을 다시 열 때 캐시의 옛 버전을 또 보내지 않게 한다.
       if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all });
-      // 인가 실패(403 등)를 포함한 서버 메시지를 그대로 보여준다 — 일반 문구로 뭉개면
-      // 사용자는 권한 문제인지 입력 문제인지 알 수 없다(H3 의미 보존).
-      const message = failureMessage(error, '사용자 저장 중 오류가 발생했습니다.');
-      toast(message, 'error');
-    } finally {
-      finishNonFormAction(operation);
-    }
+      toast(failureMessage(error, '사용자 저장 중 오류가 발생했습니다.'), 'error');
+    } finally { finishNonFormAction(operation); }
   };
-
-  /**
-   * [V2_155] 편집 창을 연 순간의 부서 버전. 창이 열린 동안 조직도가 다시 조회되면 선택 항목은 새 버전으로 바뀌지만
-   * 폼은 연 때의 내용을 그대로 들고 있다 — 저장할 때 새 버전을 보내면 그 사이 다른 관리자가 고친 내용을 덮는다.
-   */
-  const openedDeptVersionRef = useRef<number | undefined>(undefined);
 
   const onDeptSubmit = async (values: DeptFormValues) => {
     const operation = 'dept-form' as const;
@@ -625,134 +247,87 @@ export default function UserOrgHubClient({
         await deptAdminService.createDept(values as Department);
         toast('부서가 성공적으로 등록되었습니다.', 'success');
       } else {
-        // [V2_155] 연 부서의 버전을 함께 보낸다 — 그 사이 다른 관리자가 고치거나 옮겼으면 서버가 409 로 거부한다.
         const openedVersion = openedDeptVersionRef.current;
-        await deptAdminService.updateDept(selectedItemId as string, {
-          ...(values as Department),
-          ...(openedVersion !== undefined ? { version: openedVersion } : {}),
-        });
+        await deptAdminService.updateDept(selectedItemId as string, { ...(values as Department), ...(openedVersion !== undefined ? { version: openedVersion } : {}) });
         toast('부서 정보가 수정되었습니다.', 'success');
       }
-      refetchDepts();
-      setIsDeptModalOpen(false);
+      refetchDepts(); setIsDeptModalOpen(false);
     } catch (error) {
       if (extractFieldErrors(error)) throw error;
-      // 동시 수정(409)처럼 칸에 붙지 않는 거절은 서버가 준 안내를 그대로 보인다.
       toast(failureMessage(error, '부서 저장 중 오류가 발생했습니다.'), 'error');
-    } finally {
-      finishNonFormAction(operation);
-    }
+    } finally { finishNonFormAction(operation); }
   };
 
   const {
-    deptMembersLabel, selectedDept, selectedFlatDept, selectedDeptParentId, selectedItem, selectedUserDetail, displayedUser,
-    isSelectedUserDetailFetching,
-  } = useUserOrgSelection({ activeTab, selectedItemId, users, departments, flattenedDepts });
-
-  const {
     absencePendingId, handleToggleAbsence, handleUnlockUser, handleForceLogout, handleDeleteUser, handleDeleteDept,
-    handleBulkStatusUpdate, handleBulkDeptMove, handleSaveDeptHierarchy, userBulkActions,
+    handleBulkDelete, handleBulkStatusUpdate, handleBulkDeptMove, handleSaveDeptHierarchy,
   } = useUserOrgWriteActions({
-    lock, selectedItemId, setSelectedItemId, selectedItem, selectedDept, absenceOf, refetchUsers, refetchDepts, dialogs, dept: deptTree,
-    permissions: { canChangeUserStatus, canMoveUserDept, canDeleteUser },
+    actionRequestRef, setActiveWriteOperation, selectedItemId, setSelectedItemId,
+    selectedItem, selectedDept, absenceOf, refetchUsers, refetchDepts, dialogs, dept: deptTree,
   });
+
+  const userBulkActions = [
+    ...(canChangeUserStatus ? [{ label: '상태 변경', icon: <Activity size={16} />, disabled: isSaving, onClick: (items: (UserManage | Department)[]) => dialogs.openBulkStatus(items as UserManage[]) }] : []),
+    ...(canMoveUserDept ? [{ label: '부서 이동', icon: <Network size={16} />, disabled: isSaving, onClick: (items: (UserManage | Department)[]) => dialogs.openBulkMove(items as UserManage[]) }] : []),
+    ...(canDeleteUser ? [{ label: '일괄 삭제', icon: <UserMinus size={16} />, variant: 'destructive' as const, disabled: isSaving, ariaBusy: activeWriteOperation === 'bulk-delete', pendingLabel: '일괄 삭제 처리 중…', onClick: handleBulkDelete }] : []),
+  ];
 
   const userColumns: Column<UserManage>[] = [
     ...COMMON_USER_COLUMNS,
-    // 부재 탭은 부재 여부·조치가 주 관심사이므로 연락 정보 대신 그 두 열을 붙인다(G9 — 열 과밀 금지).
     ...(activeTab === 'ABSENCES'
-      ? absenceColumns({
-        absenceOf, delegationOf, canUpdateAbsence, absencePendingId, handleToggleAbsence,
-        nameOf: (esntlId: string) => users.find(candidate => candidate.esntlId === esntlId)?.userNm ?? esntlId,
-        onEditDelegation: setDelegationTarget,
-      })
+      ? [
+          ...absenceStaticColumns({ absenceOf, delegationOf, nameOf: (esntlId: string) => users.find(candidate => candidate.esntlId === esntlId)?.userNm ?? esntlId }),
+          ...(canUpdateAbsence ? [{
+            header: '조치', className: 'text-right w-56',
+            accessor: (user: UserManage) => <AbsenceActionCell user={user} absenceState={absenceOf(user)} absencePendingId={absencePendingId} onEditDelegation={setDelegationTarget} handleToggleAbsence={handleToggleAbsence} />,
+          }] : []),
+        ] satisfies Column<UserManage>[]
       : buildStandardUserColumns(departments)),
   ];
 
   const meta = TAB_META[activeTab];
   const isPolicies = activeTab === 'POLICIES';
   const isDeptTab = activeTab === 'DEPTS';
-  const { toolbarTotalCount, userRowRange } = userOrgToolbarCounts({
-    activeTab, isDeptsError, deptTotal, isUsersError, usersTotal: usersData?.total, userPage, userPageSize,
-  });
+  const { toolbarTotalCount, userRowRange } = userOrgToolbarCounts({ activeTab, isDeptsError, deptTotal, isUsersError, usersTotal: usersData?.total, userPage, userPageSize });
 
   const detailActions = isDeptTab ? (
     <DeptDetailActions
-      canUpdateDept={canUpdateDept}
-      canDeleteDept={canDeleteDept}
-      locked={isSaving}
-      deleteBusy={activeWriteOperation === 'delete-dept'}
-      onOpenEdit={() => {
-        openedDeptVersionRef.current = (selectedItem as Department | null)?.version;
-        dialogs.handleOpenDeptEdit();
-      }}
+      canUpdateDept={canUpdateDept} canDeleteDept={canDeleteDept} locked={isSaving} deleteBusy={activeWriteOperation === 'delete-dept'}
+      onOpenEdit={() => { openedDeptVersionRef.current = (selectedItem as Department | null)?.version; dialogs.handleOpenDeptEdit(); }}
       handleDeleteDept={handleDeleteDept}
     />
   ) : (
     <UserDetailActions
-      canUpdateUser={canUpdateUser}
-      canResetPassword={canResetPassword}
-      canUnlock={displayedUser?.lckYn === 'Y' && canChangeUserStatus}
-      canForceLogout={canChangeUserStatus}
-      canDeleteUser={canDeleteUser}
-      locked={isSaving}
-      // [V2_156] 상세를 다시 읽는 중이면 아직 열지 않는다 — 열면 옛 편집 버전을 잡아 다음 저장도 409 가 된다.
-      detailLoaded={Boolean(selectedUserDetail) && !isSelectedUserDetailFetching}
-      unlockBusy={activeWriteOperation === 'unlock-user'}
-      forceLogoutBusy={activeWriteOperation === 'force-logout'}
-      deleteBusy={activeWriteOperation === 'delete-user'}
-      onOpenEdit={() => {
-        openedUserVersionRef.current = (selectedUserDetail as UserManage | undefined)?.version;
-        dialogs.handleOpenUserEdit();
-      }}
-      onOpenPasswordReset={dialogs.handleOpenPasswordReset}
-      onUnlock={() => void handleUnlockUser()}
-      onForceLogout={() => void handleForceLogout()}
-      handleDeleteUser={handleDeleteUser}
+      canUpdateUser={canUpdateUser} canResetPassword={canResetPassword} canUnlock={displayedUser?.lckYn === 'Y' && canChangeUserStatus}
+      canForceLogout={canChangeUserStatus} canDeleteUser={canDeleteUser} locked={isSaving} detailLoaded={Boolean(selectedUserDetail) && !isSelectedUserDetailFetching}
+      unlockBusy={activeWriteOperation === 'unlock-user'} forceLogoutBusy={activeWriteOperation === 'force-logout'} deleteBusy={activeWriteOperation === 'delete-user'}
+      onOpenEdit={() => { openedUserVersionRef.current = (selectedUserDetail as UserManage | undefined)?.version; dialogs.handleOpenUserEdit(); }}
+      onOpenPasswordReset={dialogs.handleOpenPasswordReset} onUnlock={() => void handleUnlockUser()}
+      onForceLogout={() => void handleForceLogout()} handleDeleteUser={handleDeleteUser}
     />
   );
 
+  const delegation = delegationTarget ? delegationOf(delegationTarget) : null;
+  const delegationId = delegation?.sbtAprvrId;
+
   return (
     <WorkListPage
-      title={meta.title}
-      description={meta.description}
-      breadcrumbItems={isDeptTab
-        ? [{ label: '사용자 관리' }, { label: '부서 관리' }]
-        : [{ label: '사용자 관리' }, { label: meta.title }]}
-      filterStateKey="user-org-hub"
-      totalCount={toolbarTotalCount}
-      actions={isDeptTab ? (canCreateDept ? (
-        <Button type="button" onClick={dialogs.handleOpenDeptCreate} disabled={isSaving} className="gap-2">
-          <LayoutGrid size={16} aria-hidden="true" /> 부서 등록
-        </Button>
-      ) : undefined) : activeTab === 'USERS' && canCreateUser ? (
-        <Button type="button" onClick={dialogs.handleOpenUserCreate} disabled={isSaving} className="gap-2">
-          <UserPlus size={16} aria-hidden="true" /> 사용자 등록
-        </Button>
-      ) : undefined}
+      title={meta.title} description={meta.description}
+      breadcrumbItems={isDeptTab ? [{ label: '사용자 관리' }, { label: '부서 관리' }] : [{ label: '사용자 관리' }, { label: meta.title }]}
+      filterStateKey="user-org-hub" totalCount={toolbarTotalCount}
+      actions={<UserOrgHeaderAction isDeptTab={isDeptTab} activeTab={activeTab} canCreateDept={canCreateDept} canCreateUser={canCreateUser} isSaving={isSaving} onCreateDept={dialogs.handleOpenDeptCreate} onCreateUser={dialogs.handleOpenUserCreate} />}
       navigation={<UserOrgTabNav activeTab={activeTab} onTabChange={handleTabChange} />}
       filter={isPolicies ? undefined : (
         <UserOrgFilterBar isDeptTab={isDeptTab}>
-          {/* 보이는 라벨과 접근 이름을 같게 둔다(WCAG 2.5.3). e2e(department-hierarchy·security-administration)는
-              이 접근 이름('부서 검색')으로, user-administration 은 placeholder('검색어를 입력하세요...')로 입력을 찾는다 —
-              문구를 바꾸면 그 스펙도 함께 고친다. */}
+          {/* 보이는 라벨과 접근 이름을 같게 둔다(WCAG 2.5.3). */}
           <KeywordFilter
             label={isDeptTab ? '부서 검색' : '사용자 검색'}
             placeholder="검색어를 입력하세요..."
             value={searchKeyword}
-            onSearch={(next) => {
-              setSearchKeyword(next);
-              if (isDeptTab) setSelectedItemId(null);
-              if (userPage !== 1) goToPage(1);
-            }}
-            onReset={() => {
-              setSearchKeyword('');
-              if (isDeptTab) setSelectedItemId(null);
-              else setUserFilters(EMPTY_USER_FILTERS);
-              if (userPage !== 1) goToPage(1);
-            }}
+            onSearch={(next) => { setSearchKeyword(next); if (isDeptTab) setSelectedItemId(null); if (userPage !== 1) goToPage(1); }}
+            onReset={() => { setSearchKeyword(''); if (isDeptTab) setSelectedItemId(null); else setUserFilters(EMPTY_USER_FILTERS); if (userPage !== 1) goToPage(1); }}
           >
-            {/* 부재 탭은 부재를 판정하려고 전체 사용자를 보므로 조건을 두지 않는다. 부서는 직속 소속만 본다. */}
+            {/* 부재 탭은 부재를 판정하려고 전체 사용자를 보므로 조건을 두지 않는다. */}
             {activeTab === 'USERS' && (
               <UserListFilterFields
                 userFilterId={userFilterId}
@@ -764,213 +339,91 @@ export default function UserOrgHubClient({
           </KeywordFilter>
         </UserOrgFilterBar>
       )}
-      toolbarActions={isPolicies ? undefined : (
-        <UserOrgToolbarActions rowRange={userRowRange} refreshing={isUsersLoading || isDeptsLoading} />
-      )}
+      toolbarActions={isPolicies ? undefined : <UserOrgToolbarActions rowRange={userRowRange} refreshing={isUsersLoading || isDeptsLoading} />}
     >
       {isPolicies ? (
         <OrgPolicyPanel onNavigate={(href) => router.push(href)} />
       ) : (
         <MasterDetailLayout
-          active={activeTab === 'DEPTS'}
-          onSaveShortcut={handleSaveDeptHierarchy}
-          saveShortcutDisabled={!hasDeptChanges || isSaving || isDeptModalOpen}
-          className={cn(
-            !isDeptTab && 'grid min-w-0 gap-4',
-            // 상세 패널은 선택했을 때만 자리를 차지한다 — 미선택에 자리를 내주면 목록 열이 그만큼 좁아진다(선택 상태는
-            // 뷰포트가 아니라 앱 상태라 ADR-0006 의 뷰포트 분기 금지와 무관하다).
-            // ⚠ 분할 시작점은 `lg`(1024)여야 한다 — `xl`(1280)로 올리면 1024~1279 에서 행을 눌렀을 때 상세가 표 **아래**
-            //   수백 px 뒤에 렌더돼 "눌렀는데 아무 일도 없는" 화면이 된다. 1024×768 은 e2e 가 상시 돌리는 해상도다.
-            !isDeptTab && selectedItem && 'lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]',
-            isPending && 'opacity-60 pointer-events-none',
-          )}
+          active={activeTab === 'DEPTS'} onSaveShortcut={handleSaveDeptHierarchy} saveShortcutDisabled={!hasDeptChanges || isSaving || isDeptModalOpen}
+          className={cn(!isDeptTab && 'grid min-w-0 gap-4', !isDeptTab && selectedItem && 'lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]', isPending && 'opacity-60 pointer-events-none')}
         >
           <div className={cn('flex min-w-0 flex-col gap-3', isDeptTab && 'h-full')}>
-            {delegationTarget && (
-              <AbsenceDelegationDialog
-                key={delegationTarget.esntlId}
-                target={{ ...delegationTarget, delegation: delegationOf(delegationTarget) }}
-                delegateName={(() => {
-                  const delegateId = delegationOf(delegationTarget)?.sbtAprvrId;
-                  return delegateId ? users.find(candidate => candidate.esntlId === delegateId)?.userNm ?? undefined : undefined;
-                })()}
-                onClose={() => setDelegationTarget(null)}
-              />
-            )}
-            {activeTab === 'ABSENCES' && (
-              <AbsenceStatusNotice
-                isError={isAbsencesError}
-                error={absencesError}
-                isLoading={isUsersLoading || isAbsencesLoading}
-                absentCount={users.filter((user) => absenceOf(user) === ABSENT).length}
-                onRetry={() => { void refetchAbsences(); }}
-              />
-            )}
-
+            <UserOrgAbsenceBanner
+              activeTab={activeTab} delegationTarget={delegationTarget} delegation={delegation}
+              delegateName={delegationId ? users.find(candidate => candidate.esntlId === delegationId)?.userNm ?? undefined : undefined}
+              onCloseDelegation={() => setDelegationTarget(null)} isAbsencesError={isAbsencesError} absencesError={absencesError}
+              isLoading={isUsersLoading || isAbsencesLoading} absentCount={users.filter((user) => absenceOf(user) === ABSENT).length}
+              onRetry={() => { void refetchAbsences(); }}
+            />
             {isDeptTab ? (
               <UserOrgDeptMaster
-                canCreateDept={canCreateDept}
-                canUpdateDept={canUpdateDept}
-                locked={isSaving}
-                saveBusy={activeWriteOperation === 'dept-hierarchy'}
-                hasSelectedDept={Boolean(selectedDept)}
-                isDeptModalOpen={isDeptModalOpen}
-                handleSaveDeptHierarchy={handleSaveDeptHierarchy}
-                deptTree={deptTree}
-                deptKeyword={deptKeyword}
-                selectedItemId={selectedItemId}
-                onSelectDept={setSelectedItemId}
+                canCreateDept={canCreateDept} canUpdateDept={canUpdateDept} locked={isSaving}
+                saveBusy={activeWriteOperation === 'dept-hierarchy'} hasSelectedDept={Boolean(selectedDept)}
+                isDeptModalOpen={isDeptModalOpen} handleSaveDeptHierarchy={handleSaveDeptHierarchy}
+                deptTree={deptTree} deptKeyword={deptKeyword} selectedItemId={selectedItemId} onSelectDept={setSelectedItemId}
               />
             ) : (
               <StandardDataTable<UserManage>
-                  columns={userColumns as Column<UserManage>[]}
-                  data={users}
-                  loading={isUsersLoading}
-                  // 조회 실패는 목록 영역에 ErrorStateDisplay(다시 시도 버튼 포함)로 상주 노출한다.
-                  // 사라지는 토스트만으로는 "데이터 없음"과 구분되지 않는다.
-                  error={isUsersError ? (usersError as Error) : null}
-                  onRetry={() => refetchUsers()}
-                  onRowClick={(item) => {
-                      if (item.userId) setSelectedItemId(item.userId);
-                  }}
-                  rowActionLabel={(item) => `${item.userNm || item.userId || '사용자'} 상세 열기`}
-                  keyField="userId"
-                  // ⚠ e2e 가 /검색 결과가 없습니다|데이터가 존재하지 않습니다/ 로 단언한다.
-                  emptyMessage={hasUserFilter && !searchKeyword.trim() ? '조건에 맞는 사용자가 없습니다.' : emptyResultMessage(searchKeyword, '데이터가 존재하지 않습니다.')}
-                  enableSelection={canChangeUserStatus || canMoveUserDept || canDeleteUser}
-                  bulkActions={userBulkActions}
-                  className="border-none shadow-none bg-transparent"
-                  // ⚠ 총 건수는 셸의 결과 툴바가 단독으로 소유한다 — 여기에 totalCount 를 다시 넘기면
-                  //   같은 수치가 표 위아래로 두 번 나온다(work-list-adoption-census 가 red 로 막는다).
-                  serverSort={activeTab === 'USERS' ? {
-                      ...userSort,
-                      onSortChange: (next) => {
-                          setUserSort(next);
-                          if (userPage !== 1) goToPage(1);
-                      },
-                  } : undefined}
-                  pagination={{
-                      currentPage: userPage,
-                      totalPages: usersData?.totalPage || 1,
-                      pageSize: userPageSize,
-                      onPageSizeChange: handlePageSizeChange,
-                      pageSizeOptions: USER_PAGE_SIZE_OPTIONS,
-                      onPageChange: goToPage
-                  }}
+                columns={userColumns as Column<UserManage>[]} data={users} loading={isUsersLoading}
+                error={isUsersError ? (usersError as Error) : null} onRetry={() => refetchUsers()}
+                onRowClick={(item) => { if (item.userId) setSelectedItemId(item.userId); }}
+                rowActionLabel={(item) => `${item.userNm || item.userId || '사용자'} 상세 열기`} keyField="userId"
+                emptyMessage={hasUserFilter && !searchKeyword.trim() ? '조건에 맞는 사용자가 없습니다.' : emptyResultMessage(searchKeyword, '데이터가 존재하지 않습니다.')}
+                enableSelection={canChangeUserStatus || canMoveUserDept || canDeleteUser}
+                bulkActions={userBulkActions} className="border-none shadow-none bg-transparent"
+                serverSort={activeTab === 'USERS' ? { ...userSort, onSortChange: (next) => { setUserSort(next); if (userPage !== 1) goToPage(1); } } : undefined}
+                pagination={{ currentPage: userPage, totalPages: usersData?.totalPage || 1, pageSize: userPageSize, onPageSizeChange: handlePageSizeChange, pageSizeOptions: USER_PAGE_SIZE_OPTIONS, onPageChange: goToPage }}
               />
             )}
           </div>
-
-          <div
-            data-a2-detail={activeTab === 'DEPTS' ? '' : undefined}
-            tabIndex={isDeptTab ? -1 : undefined}
-            className={cn('min-w-0', isDeptTab ? 'h-full' : !selectedItem && 'hidden')}
-          >
+          <div data-a2-detail={activeTab === 'DEPTS' ? '' : undefined} tabIndex={isDeptTab ? -1 : undefined} className={cn('min-w-0', isDeptTab ? 'h-full' : !selectedItem && 'hidden')}>
             <UserOrgDetailPanel
-              isDeptTab={isDeptTab}
-              selectedItem={selectedItem}
-              displayedUser={displayedUser}
-              detailActions={detailActions}
-              selectedDeptParentId={selectedDeptParentId}
-              departments={departments}
-              deptMembersLabel={deptMembersLabel}
-              canUpdateDept={canUpdateDept}
-              selectedFlatDept={selectedFlatDept}
-              flattenedDepts={flattenedDepts}
-              isSaving={isSaving}
-              isDeptModalOpen={isDeptModalOpen}
-              onMoveDeptToParent={deptTree.moveDeptToParent}
-              onShiftDept={deptTree.shiftDept}
-              accessControlLinks={isDeptTab ? null : userAccessControlLinks({
-                displayedUser, router, canAssignAuthority, canAuditAuthority, canOpenLoginLog, canRecoverMfa,
-              })}
+              isDeptTab={isDeptTab} selectedItem={selectedItem} displayedUser={displayedUser} detailActions={detailActions}
+              selectedDeptParentId={selectedDeptParentId} departments={departments} deptMembersLabel={deptMembersLabel}
+              canUpdateDept={canUpdateDept} selectedFlatDept={selectedFlatDept} flattenedDepts={flattenedDepts}
+              isSaving={isSaving} isDeptModalOpen={isDeptModalOpen} onMoveDeptToParent={deptTree.moveDeptToParent} onShiftDept={deptTree.shiftDept}
+              accessControlLinks={isDeptTab ? null : userAccessControlLinks({ displayedUser, router, canAssignAuthority, canAuditAuthority, canOpenLoginLog, canRecoverMfa })}
             />
           </div>
         </MasterDetailLayout>
       )}
-
-      <StandardModal
-        isOpen={isUserModalOpen}
-        onClose={dialogs.handleCloseUserModal}
-        title={formMode === 'create' ? '신규 사용자 등록' : '사용자 정보 수정'}
-        maxWidth="2xl"
-      >
+      <StandardModal isOpen={isUserModalOpen} onClose={dialogs.handleCloseUserModal} title={formMode === 'create' ? '신규 사용자 등록' : '사용자 정보 수정'} maxWidth="2xl">
         <UserManageForm
-          // 수정 시드는 반드시 상세 레코드여야 한다. 목록 행에는 ognzId 가 없어 '' 로 왕복되고,
-          // 부분수정 계약("" = 지움)이 실제 소속 부서를 지운다. 목록 행의 휴대전화·이메일은 가린 값이라
-          // 목록 행으로는 시드하지 않는다 — 수정 버튼도 상세가 온 뒤에만 열린다.
           key={formMode === 'edit' ? `edit-${selectedUserDetail?.userId ?? ''}-detail` : 'create'}
-          mode={formMode}
-          initialData={formMode === 'edit' ? (selectedUserDetail as UserManage | undefined) : undefined}
-          departments={departments}
-          onSubmit={onUserSubmit}
-          onCancel={dialogs.handleCloseUserModal}
+          mode={formMode} initialData={formMode === 'edit' ? (selectedUserDetail as UserManage | undefined) : undefined}
+          departments={departments} onSubmit={onUserSubmit} onCancel={dialogs.handleCloseUserModal}
           onCheckLoginId={canCreateUser ? (userId) => userAdminService.isLoginIdRegistered(userId) : undefined}
-          isPending={activeWriteOperation === 'user-form'}
-          externalBusy={activeWriteOperation !== null && activeWriteOperation !== 'user-form'}
-          canChangeDepartment={canMoveUserDept}
+          isPending={activeWriteOperation === 'user-form'} externalBusy={activeWriteOperation !== null && activeWriteOperation !== 'user-form'} canChangeDepartment={canMoveUserDept}
         />
       </StandardModal>
-
-      <StandardModal
-        isOpen={isPasswordModalOpen}
-        onClose={dialogs.handleClosePasswordModal}
-        title="비밀번호 초기화"
-        maxWidth="md"
-      >
-        {/* 열릴 때마다 빈 폼으로 시작하도록 대상별 key 를 준다. */}
+      <StandardModal isOpen={isPasswordModalOpen} onClose={dialogs.handleClosePasswordModal} title="비밀번호 초기화" maxWidth="md">
         <AdminPasswordResetForm
           key={`password-reset-${String(selectedItemId ?? '')}`}
           targetLabel={`${(selectedItem as UserManage)?.userNm ?? ''}${selectedItemId ? `(${String(selectedItemId)})` : ''}`.trim() || String(selectedItemId ?? '')}
-          onSubmit={onPasswordResetSubmit}
-          onCancel={dialogs.handleClosePasswordModal}
-          isPending={activeWriteOperation === 'password-reset'}
-          externalBusy={activeWriteOperation !== null && activeWriteOperation !== 'password-reset'}
+          onSubmit={onPasswordResetSubmit} onCancel={dialogs.handleClosePasswordModal}
+          isPending={activeWriteOperation === 'password-reset'} externalBusy={activeWriteOperation !== null && activeWriteOperation !== 'password-reset'}
         />
       </StandardModal>
-
-      <StandardModal
-        isOpen={isDeptModalOpen}
-        onClose={dialogs.handleCloseDeptModal}
-        title={formMode === 'create' ? '신규 부서 등록' : '부서 정보 수정'}
-        maxWidth="lg"
-      >
+      <StandardModal isOpen={isDeptModalOpen} onClose={dialogs.handleCloseDeptModal} title={formMode === 'create' ? '신규 부서 등록' : '부서 정보 수정'} maxWidth="lg">
         <DepartmentForm
-          mode={formMode}
-          initialData={formMode === 'edit' ? (selectedItem as Department) : undefined}
-          parentOptions={flattenedDepts
-            .filter((dept) => dept.ognzId)
-            .map((dept) => ({ ognzId: dept.ognzId as string, label: `${'　'.repeat(dept.depth)}${dept.ognzNm ?? dept.ognzId}` }))}
-          onSubmit={onDeptSubmit}
-          onCancel={dialogs.handleCloseDeptModal}
-          isPending={activeWriteOperation === 'dept-form'}
-          externalBusy={activeWriteOperation !== null && activeWriteOperation !== 'dept-form'}
+          mode={formMode} initialData={formMode === 'edit' ? (selectedItem as Department) : undefined}
+          parentOptions={flattenedDepts.filter((dept) => dept.ognzId).map((dept) => ({ ognzId: dept.ognzId as string, label: `${'　'.repeat(dept.depth)}${dept.ognzNm ?? dept.ognzId}` }))}
+          onSubmit={onDeptSubmit} onCancel={dialogs.handleCloseDeptModal}
+          isPending={activeWriteOperation === 'dept-form'} externalBusy={activeWriteOperation !== null && activeWriteOperation !== 'dept-form'}
         />
       </StandardModal>
-
       <UserOrgBulkStatusDialog
-        isOpen={dialogs.isBulkStatusModalOpen}
-        users={dialogs.selectedBulkItems}
-        locked={isSaving}
-        applyBusy={activeWriteOperation === 'bulk-status'}
-        onClose={dialogs.handleCloseBulkStatusModal}
-        status={dialogs.targetStatus}
-        onStatusChange={dialogs.setTargetStatus}
-        handleBulkStatusUpdate={handleBulkStatusUpdate}
+        isOpen={dialogs.isBulkStatusModalOpen} users={dialogs.selectedBulkItems} locked={isSaving}
+        applyBusy={activeWriteOperation === 'bulk-status'} onClose={dialogs.handleCloseBulkStatusModal}
+        status={dialogs.targetStatus} onStatusChange={dialogs.setTargetStatus} handleBulkStatusUpdate={handleBulkStatusUpdate}
       />
       <UserOrgBulkMoveDialog
-        isOpen={dialogs.isBulkMoveModalOpen}
-        users={dialogs.selectedBulkItems}
-        locked={isSaving}
-        moveBusy={activeWriteOperation === 'bulk-move'}
-        onClose={dialogs.handleCloseBulkMoveModal}
-        departments={flattenedDepts}
-        isLoading={isDeptsLoading}
-        isError={isDeptsError}
-        onRetry={() => { void refetchDepts(); }}
-        departmentId={dialogs.targetDeptId}
-        onDepartmentChange={dialogs.setTargetDeptId}
-        handleBulkDeptMove={handleBulkDeptMove}
+        isOpen={dialogs.isBulkMoveModalOpen} users={dialogs.selectedBulkItems} locked={isSaving}
+        moveBusy={activeWriteOperation === 'bulk-move'} onClose={dialogs.handleCloseBulkMoveModal}
+        departments={flattenedDepts} isLoading={isDeptsLoading} isError={isDeptsError}
+        onRetry={() => { void refetchDepts(); }} departmentId={dialogs.targetDeptId}
+        onDepartmentChange={dialogs.setTargetDeptId} handleBulkDeptMove={handleBulkDeptMove}
       />
     </WorkListPage>
   );

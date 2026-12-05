@@ -131,7 +131,8 @@ const FIXED_HEIGHT = /^h-(\d+(\.\d+)?|px|\[[\d.]+(px|rem)\])$/;
  */
 const CONTROL_HEIGHT_OVERRIDES: Readonly<Record<string, number>> = {
   'app/admin/collaboration/mail-send/MailSendHubClient.tsx': 1,
-  'app/admin/survey/components/SurveyQuestionsPanel.tsx': 3,
+  'app/admin/survey/components/SurveyQuestionCard.tsx': 2,
+  'app/admin/survey/components/SurveyQuestionsPanel.tsx': 1,
   'app/admin/uss/ion/sms/SmsAdminClient.tsx': 1,
   'app/components/dashboard/BannerSlider.tsx': 1,
   'app/cop/sms/selectSmsList/SmsHubClient.tsx': 3,

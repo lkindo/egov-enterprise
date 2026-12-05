@@ -4,7 +4,7 @@
   "generatedAt": "2026-08-26",
   "expected": {
     "nativeFormOccurrences": 81,
-    "nativeFormFiles": 72,
+    "nativeFormFiles": 74,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 27,
@@ -29,99 +29,6 @@
       ]
     },
     {
-      "key": "secondary-action:frontend/src/app/admin/community/boards/master/BoardMasterListClient.tsx#BoardMasterListClient.bulkAction:사용 안 함으로 바꾸기[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/community/boards/master/BoardMasterListClient.tsx",
-      "owner": "BoardMasterListClient",
-      "handler": "bulkAction:사용 안 함으로 바꾸기",
-      "triggerLabel": "사용 안 함으로 바꾸기",
-      "writeSinks": [
-        "boardAdminService.batchUpdateBoardMasterStatus"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/master/__tests__/BoardMasterListClient.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/community/boards/master/BoardMasterListClient.tsx#BoardMasterListClient.bulkAction:사용으로 바꾸기[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/community/boards/master/BoardMasterListClient.tsx",
-      "owner": "BoardMasterListClient",
-      "handler": "bulkAction:사용으로 바꾸기",
-      "triggerLabel": "사용으로 바꾸기",
-      "writeSinks": [
-        "boardAdminService.batchUpdateBoardMasterStatus"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/master/__tests__/BoardMasterListClient.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/community/boards/master/[id]/BoardPostBatchDialog.tsx#BoardPostBatchDialog[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostBatchDialog.tsx",
-      "owner": "BoardPostBatchDialog",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:batchDateFormSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostBatchDialog.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/community/boards/master/[id]/BoardPostPeriodDialog.tsx#BoardPostPeriodDialog[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostPeriodDialog.tsx",
-      "owner": "BoardPostPeriodDialog",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:postPeriodFormSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostPeriodDialog.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/community/boards/master/[id]/BoardPostPinDialog.tsx#BoardPostPinDialog[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostPinDialog.tsx",
-      "owner": "BoardPostPinDialog",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:postPinFormSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostPinDialog.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
       "key": "formless-write:frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx#BoardPostsTab",
       "kind": "formless-write",
       "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx",
@@ -135,113 +42,6 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostsTab.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx#BoardPostsTab.bulkAction:종료일 해제하기[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx",
-      "owner": "BoardPostsTab",
-      "handler": "bulkAction:종료일 해제하기",
-      "triggerLabel": "종료일 해제하기",
-      "writeSinks": [
-        "boardAdminService.updatePostPeriodsInBatch"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostsTab.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx#BoardPostsTab.bulkAction:고정 해제하기[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx",
-      "owner": "BoardPostsTab",
-      "handler": "bulkAction:고정 해제하기",
-      "triggerLabel": "고정 해제하기",
-      "writeSinks": [
-        "boardAdminService.updatePostPinsInBatch"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostsTab.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx#BoardSettingsTab[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx",
-      "owner": "BoardSettingsTab",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:settingsSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardSettingsTab.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx#BoardSettingsTab.purge[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx",
-      "owner": "BoardSettingsTab",
-      "handler": "purge",
-      "writeSinks": [
-        "boardAdminService.deleteBoardMasterPhysically"
-      ],
-      "classification": "destructive",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardSettingsTab.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx#BoardSettingsTab.save[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx",
-      "owner": "BoardSettingsTab",
-      "handler": "save",
-      "writeSinks": [
-        "boardAdminService.updateBoardMaster"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "validated-secondary-ui-action",
-      "schemaSource": "local:settingsSchema",
-      "validatedFields": [
-        "atchPsbltyFileQty",
-        "atchPsbltyFileSzMb",
-        "bbsExpln",
-        "bbsTtl",
-        "upendFixBscDayCnt",
-        "upendFixUplmtNocs"
-      ],
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardSettingsTab.test.tsx"
       ]
     },
     {
@@ -259,33 +59,6 @@
       "testEvidence": [
         "frontend/src/app/admin/community/templates/__tests__/TemplateAdminClient.test.tsx",
         "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "formless-write:frontend/src/app/admin/security/authority/SecurityHubClient.tsx#SecurityHubClient",
-      "kind": "formless-write",
-      "file": "frontend/src/app/admin/security/authority/SecurityHubClient.tsx",
-      "owner": "SecurityHubClient",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "composed-child-form-validation",
-      "schemaSource": "composed:AuthorizationGroupForm",
-      "errorNavigation": "composed-child-summary-inline-focus-first-invalid",
-      "serverErrors": "composed-child-field-errors-mapped-with-value-retention",
-      "pendingGuard": "composed-child-submit-and-action-locks",
-      "composedChildContracts": [
-        {
-          "actionHandlers": [],
-          "component": "AuthorizationGroupForm",
-          "handler": "inline-action",
-          "writeSinks": [
-            "authorizationAdminService.createGroup"
-          ]
-        }
-      ],
-      "testEvidence": [
-        "frontend/src/app/admin/security/authority/__tests__/SecurityHubClient.test.tsx",
-        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx"
       ]
     },
     {
@@ -362,6 +135,33 @@
       ]
     },
     {
+      "key": "formless-write:frontend/src/app/admin/security/authority/SecurityHubClient.tsx#SecurityHubClient",
+      "kind": "formless-write",
+      "file": "frontend/src/app/admin/security/authority/SecurityHubClient.tsx",
+      "owner": "SecurityHubClient",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "composed-child-form-validation",
+      "schemaSource": "composed:AuthorizationGroupForm",
+      "errorNavigation": "composed-child-summary-inline-focus-first-invalid",
+      "serverErrors": "composed-child-field-errors-mapped-with-value-retention",
+      "pendingGuard": "composed-child-submit-and-action-locks",
+      "composedChildContracts": [
+        {
+          "actionHandlers": [],
+          "component": "AuthorizationGroupForm",
+          "handler": "inline-action",
+          "writeSinks": [
+            "authorizationAdminService.createGroup"
+          ]
+        }
+      ],
+      "testEvidence": [
+        "frontend/src/app/admin/security/authority/__tests__/SecurityHubClient.test.tsx",
+        "frontend/src/components/__tests__/shared-form-validation-contract.test.tsx"
+      ]
+    },
+    {
       "key": "formless-write:frontend/src/app/admin/security/dept-authority/SecurityDeptAuthorityClient.tsx#DepartmentMembershipEditor",
       "kind": "formless-write",
       "file": "frontend/src/app/admin/security/dept-authority/SecurityDeptAuthorityClient.tsx",
@@ -413,20 +213,35 @@
       ]
     },
     {
-      "key": "native-form:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
-      "owner": "<anonymous>",
+      "key": "formless-write:frontend/src/app/admin/system/comments/CommentModerationClient.tsx#CommentModerationClient",
+      "kind": "formless-write",
+      "file": "frontend/src/app/admin/system/comments/CommentModerationClient.tsx",
+      "owner": "CommentModerationClient",
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/comments/__tests__/CommentModerationClient.test.tsx"
+      ]
+    },
+    {
+      "key": "formless-write:frontend/src/app/admin/system/content-pages/SectionEditor.tsx#FilesCellEditor",
+      "kind": "formless-write",
+      "file": "frontend/src/app/admin/system/content-pages/SectionEditor.tsx",
+      "owner": "FilesCellEditor",
       "classification": "mutation",
       "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:contentPageDraftFormSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
-        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+        "frontend/src/app/admin/system/content-pages/__tests__/SectionEditor.test.tsx"
       ]
     },
     {
@@ -528,81 +343,6 @@
       ]
     },
     {
-      "key": "formless-write:frontend/src/app/approvals/ApprovalSavedLinesPanel.tsx#ApprovalSavedLinesPanel",
-      "kind": "formless-write",
-      "file": "frontend/src/app/approvals/ApprovalSavedLinesPanel.tsx",
-      "owner": "ApprovalSavedLinesPanel",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:nameSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/approvals/__tests__/ApprovalSavedLinesPanel.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "formless-write:frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx#ScheduleCalendarClient",
-      "kind": "formless-write",
-      "file": "frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx",
-      "owner": "ScheduleCalendarClient",
-      "composedChildContracts": [
-        {
-          "actionHandlers": [
-            "handleDeleteSchedule"
-          ],
-          "component": "ScheduleCreateForm",
-          "handler": "handleSubmitSchedule",
-          "writeSinks": [
-            "createDeptSchedule",
-            "updateDeptSchedule"
-          ]
-        }
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "composed-child-form-validation",
-      "schemaSource": "composed:ScheduleCreateForm+schedule-actions",
-      "errorNavigation": "composed-child-summary-inline-focus-first-invalid",
-      "serverErrors": "composed-child-field-errors-mapped-with-value-retention",
-      "pendingGuard": "composed-child-submit-and-action-locks",
-      "testEvidence": [
-        "frontend/src/app/smart-toolkit/schedule/__tests__/ScheduleCalendarClient.errors.test.tsx"
-      ]
-    },
-    {
-      "key": "formless-write:frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx#WorkReportClient",
-      "kind": "formless-write",
-      "file": "frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx",
-      "owner": "WorkReportClient",
-      "composedChildContracts": [
-        {
-          "actionHandlers": [
-            "handleDeleteReport"
-          ],
-          "component": "ReportCreateForm",
-          "handler": "handleSubmitReport",
-          "writeSinks": [
-            "reportService.createReport",
-            "reportService.updateReport"
-          ]
-        }
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "composed-child-form-validation",
-      "schemaSource": "composed:ReportCreateForm+work-report-actions",
-      "errorNavigation": "composed-child-summary-inline-focus-first-invalid",
-      "serverErrors": "composed-child-field-errors-mapped-with-value-retention",
-      "pendingGuard": "composed-child-submit-and-action-locks",
-      "testEvidence": [
-        "frontend/src/app/smart-toolkit/work-report/__tests__/WorkReportClient.errors.test.tsx"
-      ]
-    },
-    {
       "key": "formless-write:frontend/src/app/approvals/ApprovalHubClient.tsx#ApprovalHubClient",
       "kind": "formless-write",
       "file": "frontend/src/app/approvals/ApprovalHubClient.tsx",
@@ -633,6 +373,23 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/approvals/__tests__/ApprovalReferencePanel.test.tsx"
+      ]
+    },
+    {
+      "key": "formless-write:frontend/src/app/approvals/ApprovalSavedLinesPanel.tsx#ApprovalSavedLinesPanel",
+      "kind": "formless-write",
+      "file": "frontend/src/app/approvals/ApprovalSavedLinesPanel.tsx",
+      "owner": "ApprovalSavedLinesPanel",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:nameSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/approvals/__tests__/ApprovalSavedLinesPanel.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },
     {
@@ -752,6 +509,64 @@
       ]
     },
     {
+      "key": "formless-write:frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx#ScheduleCalendarClient",
+      "kind": "formless-write",
+      "file": "frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx",
+      "owner": "ScheduleCalendarClient",
+      "composedChildContracts": [
+        {
+          "actionHandlers": [
+            "handleDeleteSchedule"
+          ],
+          "component": "ScheduleCreateForm",
+          "handler": "handleSubmitSchedule",
+          "writeSinks": [
+            "createDeptSchedule",
+            "updateDeptSchedule"
+          ]
+        }
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "composed-child-form-validation",
+      "schemaSource": "composed:ScheduleCreateForm+schedule-actions",
+      "errorNavigation": "composed-child-summary-inline-focus-first-invalid",
+      "serverErrors": "composed-child-field-errors-mapped-with-value-retention",
+      "pendingGuard": "composed-child-submit-and-action-locks",
+      "testEvidence": [
+        "frontend/src/app/smart-toolkit/schedule/__tests__/ScheduleCalendarClient.errors.test.tsx"
+      ]
+    },
+    {
+      "key": "formless-write:frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx#WorkReportClient",
+      "kind": "formless-write",
+      "file": "frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx",
+      "owner": "WorkReportClient",
+      "composedChildContracts": [
+        {
+          "actionHandlers": [
+            "handleDeleteReport"
+          ],
+          "component": "ReportCreateForm",
+          "handler": "handleSubmitReport",
+          "writeSinks": [
+            "reportService.createReport",
+            "reportService.updateReport"
+          ]
+        }
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "composed-child-form-validation",
+      "schemaSource": "composed:ReportCreateForm+work-report-actions",
+      "errorNavigation": "composed-child-summary-inline-focus-first-invalid",
+      "serverErrors": "composed-child-field-errors-mapped-with-value-retention",
+      "pendingGuard": "composed-child-submit-and-action-locks",
+      "testEvidence": [
+        "frontend/src/app/smart-toolkit/work-report/__tests__/WorkReportClient.errors.test.tsx"
+      ]
+    },
+    {
       "key": "formless-write:frontend/src/app/survey/response/SurveyResponseClient.tsx#SurveyResponseClient",
       "kind": "formless-write",
       "file": "frontend/src/app/survey/response/SurveyResponseClient.tsx",
@@ -793,23 +608,6 @@
       "pendingGuard": "composed-child-submit-and-action-locks",
       "testEvidence": [
         "frontend/src/components/business/deptJob/__tests__/DeptJobListSection.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/components/features/comment/CommentSection.tsx#CommentSection[1]",
-      "kind": "native-form",
-      "file": "frontend/src/components/features/comment/CommentSection.tsx",
-      "owner": "CommentSection",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:commentCreateFormSchema+commentEditFormSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/components/features/comment/__tests__/CommentSection.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },
     {
@@ -946,6 +744,74 @@
       ]
     },
     {
+      "key": "native-form:frontend/src/app/admin/community/boards/master/[id]/BoardPostBatchDialog.tsx#BoardPostBatchDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostBatchDialog.tsx",
+      "owner": "BoardPostBatchDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:batchDateFormSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostBatchDialog.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/community/boards/master/[id]/BoardPostPeriodDialog.tsx#BoardPostPeriodDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostPeriodDialog.tsx",
+      "owner": "BoardPostPeriodDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:postPeriodFormSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostPeriodDialog.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/community/boards/master/[id]/BoardPostPinDialog.tsx#BoardPostPinDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostPinDialog.tsx",
+      "owner": "BoardPostPinDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:postPinFormSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostPinDialog.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx#BoardSettingsTab[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx",
+      "owner": "BoardSettingsTab",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:settingsSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardSettingsTab.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
       "key": "native-form:frontend/src/app/admin/community/boards/select-board-list/components/BoardListFilters.tsx#BoardListFilters[1]",
       "kind": "native-form",
       "file": "frontend/src/app/admin/community/boards/select-board-list/components/BoardListFilters.tsx",
@@ -1012,6 +878,23 @@
       ]
     },
     {
+      "key": "native-form:frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx#MemoReportComposeModal[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx",
+      "owner": "MemoReportComposeModal",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useAppForm-zod",
+      "schemaSource": "generated-or-derived:memoComposeSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/operation/memo-reports/__tests__/MemoReportDetail.test.tsx",
+        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
       "key": "native-form:frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx#MemoReportManagementClient[1]",
       "kind": "native-form",
       "file": "frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx",
@@ -1033,23 +916,6 @@
       "kind": "native-form",
       "file": "frontend/src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx",
       "owner": "MemoReportManagementClient",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useAppForm-zod",
-      "schemaSource": "generated-or-derived:memoComposeSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/operation/memo-reports/__tests__/MemoReportDetail.test.tsx",
-        "frontend/src/hooks/__tests__/useAppForm.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx#MemoReportComposeModal[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/operation/memo-reports/MemoReportComposeModal.tsx",
-      "owner": "MemoReportComposeModal",
       "classification": "mutation",
       "status": "compliant",
       "validationMode": "useAppForm-zod",
@@ -1141,23 +1007,6 @@
       "testEvidence": []
     },
     {
-      "key": "native-form:frontend/src/app/admin/security/login-policy/MfaSitePolicyCard.tsx#SitePolicyConfirmDialog[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/security/login-policy/MfaSitePolicyCard.tsx",
-      "owner": "SitePolicyConfirmDialog",
-      "classification": "auth",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "local:mfaBrowserRequests",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "form-level-auth-error-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/security/login-policy/__tests__/MfaSitePolicyCard.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
       "key": "native-form:frontend/src/app/admin/security/login-policy/LoginPolicyAdminClient.tsx#LoginPolicyAdminClient[1]",
       "kind": "native-form",
       "file": "frontend/src/app/admin/security/login-policy/LoginPolicyAdminClient.tsx",
@@ -1175,6 +1024,23 @@
       ]
     },
     {
+      "key": "native-form:frontend/src/app/admin/security/login-policy/MfaSitePolicyCard.tsx#SitePolicyConfirmDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/security/login-policy/MfaSitePolicyCard.tsx",
+      "owner": "SitePolicyConfirmDialog",
+      "classification": "auth",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "local:mfaBrowserRequests",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "form-level-auth-error-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/security/login-policy/__tests__/MfaSitePolicyCard.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
       "key": "native-form:frontend/src/app/admin/survey/components/SurveyCopyDialog.tsx#SurveyCopyDialog[1]",
       "kind": "native-form",
       "file": "frontend/src/app/admin/survey/components/SurveyCopyDialog.tsx",
@@ -1188,74 +1054,6 @@
       "pendingGuard": "synchronous-submit-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/admin/survey/components/__tests__/SurveyCopyDialog.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#<anonymous>[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
-      "owner": "<anonymous>",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:surveyItemEditSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/survey/components/__tests__/SurveyQuestionsPanel.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyQuestionCard[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
-      "owner": "SurveyQuestionCard",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:surveyQuestionEditSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/survey/components/__tests__/SurveyQuestionsPanel.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyQuestionCard[2]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
-      "owner": "SurveyQuestionCard",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:surveyItemCreateSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/survey/components/__tests__/SurveyQuestionsPanel.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyQuestionCreateForm[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
-      "owner": "SurveyQuestionCreateForm",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:surveyQuestionCreateSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/survey/components/__tests__/SurveyQuestionsPanel.test.tsx",
         "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },
@@ -1277,10 +1075,78 @@
       ]
     },
     {
-      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyEditForm[1]",
+      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx#<anonymous>[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx",
+      "owner": "<anonymous>",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:surveyItemEditSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/survey/components/__tests__/SurveyQuestionsPanel.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx#SurveyQuestionCard[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx",
+      "owner": "SurveyQuestionCard",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:surveyQuestionEditSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/survey/components/__tests__/SurveyQuestionsPanel.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx#SurveyQuestionCard[2]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/survey/components/SurveyQuestionCard.tsx",
+      "owner": "SurveyQuestionCard",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:surveyItemCreateSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/survey/components/__tests__/SurveyQuestionsPanel.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionCreateForm.tsx#SurveyQuestionCreateForm[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/survey/components/SurveyQuestionCreateForm.tsx",
+      "owner": "SurveyQuestionCreateForm",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:surveyQuestionCreateSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/survey/components/__tests__/SurveyQuestionsPanel.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyQuestionsPanel[1]",
       "kind": "native-form",
       "file": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
-      "owner": "SurveyEditForm",
+      "owner": "SurveyQuestionsPanel",
       "classification": "mutation",
       "status": "compliant",
       "validationMode": "useManualFormValidation-zod",
@@ -1431,19 +1297,19 @@
       ]
     },
     {
-      "key": "native-form:frontend/src/app/admin/system/content-pages/PublishDialog.tsx#PublishDialog[1]",
+      "key": "native-form:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>[1]",
       "kind": "native-form",
-      "file": "frontend/src/app/admin/system/content-pages/PublishDialog.tsx",
-      "owner": "PublishDialog",
+      "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
+      "owner": "<anonymous>",
       "classification": "mutation",
       "status": "compliant",
       "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:contentPagePublishFormSchema",
+      "schemaSource": "generated-or-derived:contentPageDraftFormSchema",
       "errorNavigation": "summary-inline-focus-first-invalid",
       "serverErrors": "field-errors-mapped-with-value-retention",
       "pendingGuard": "synchronous-submit-lock-and-disabled",
       "testEvidence": [
-        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.publish.test.tsx",
+        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx",
         "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },
@@ -1475,6 +1341,57 @@
       "pendingGuard": "synchronous-submit-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/admin/system/content-pages/__tests__/ContentPagesClient.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/system/content-pages/PublishDialog.tsx#PublishDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/system/content-pages/PublishDialog.tsx",
+      "owner": "PublishDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:contentPagePublishFormSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.publish.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/system/content-pages/PurgeDialogs.tsx#PurgePageDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/system/content-pages/PurgeDialogs.tsx",
+      "owner": "PurgePageDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:CmsPagePurgeRequestRequestSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.revisions.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/system/content-pages/PurgeDialogs.tsx#PurgeRevisionForm[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/system/content-pages/PurgeDialogs.tsx",
+      "owner": "PurgeRevisionForm",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:CmsRevisionPurgeRequestRequestSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.revisions.test.tsx",
         "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },
@@ -1527,6 +1444,23 @@
       "testEvidence": [
         "frontend/src/app/admin/system/policies/__tests__/PolicyAdminClient.behavior.test.tsx",
         "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/app/admin/user/AbsenceDelegationDialog.tsx#AbsenceDelegationDialog[1]",
+      "kind": "native-form",
+      "file": "frontend/src/app/admin/user/AbsenceDelegationDialog.tsx",
+      "owner": "AbsenceDelegationDialog",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:delegationSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/user/__tests__/AbsenceDelegationDialog.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },
     {
@@ -1888,6 +1822,23 @@
       ]
     },
     {
+      "key": "native-form:frontend/src/components/business/community/CommunityOperatorPanel.tsx#CommunityOperatorPanel[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/business/community/CommunityOperatorPanel.tsx",
+      "owner": "CommunityOperatorPanel",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:profileSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/business/community/__tests__/CommunityOperatorPanel.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
+      ]
+    },
+    {
       "key": "native-form:frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx#DeptJobBoxManageDialogContent[1]",
       "kind": "native-form",
       "file": "frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx",
@@ -1958,6 +1909,23 @@
         "frontend/src/components/business/schedule/__tests__/ScheduleCreateForm.test.tsx",
         "frontend/src/app/smart-toolkit/schedule/__tests__/ScheduleCalendarClient.errors.test.tsx",
         "frontend/src/hooks/__tests__/useAppForm.test.tsx"
+      ]
+    },
+    {
+      "key": "native-form:frontend/src/components/features/comment/CommentSection.tsx#CommentSection[1]",
+      "kind": "native-form",
+      "file": "frontend/src/components/features/comment/CommentSection.tsx",
+      "owner": "CommentSection",
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "useManualFormValidation-zod",
+      "schemaSource": "generated-or-derived:commentCreateFormSchema+commentEditFormSchema",
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "synchronous-submit-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/features/comment/__tests__/CommentSection.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },
     {
@@ -2199,6 +2167,158 @@
       ]
     },
     {
+      "key": "secondary-action:frontend/src/app/admin/community/boards/maker/components/BoardMakerWizard.tsx#BoardMakerWizard.switchBoardToUse[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/community/boards/maker/components/BoardMakerWizard.tsx",
+      "owner": "BoardMakerWizard",
+      "handler": "switchBoardToUse",
+      "writeSinks": [
+        "boardAdminService.batchUpdateBoardMasterStatus"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/maker/components/__tests__/BoardMakerWizard.validation.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx#BoardPostsTab.bulkAction:고정 해제하기[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx",
+      "owner": "BoardPostsTab",
+      "handler": "bulkAction:고정 해제하기",
+      "triggerLabel": "고정 해제하기",
+      "writeSinks": [
+        "boardAdminService.updatePostPinsInBatch"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostsTab.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx#BoardPostsTab.bulkAction:종료일 해제하기[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardPostsTab.tsx",
+      "owner": "BoardPostsTab",
+      "handler": "bulkAction:종료일 해제하기",
+      "triggerLabel": "종료일 해제하기",
+      "writeSinks": [
+        "boardAdminService.updatePostPeriodsInBatch"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardPostsTab.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx#BoardSettingsTab.handlePurge[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx",
+      "owner": "BoardSettingsTab",
+      "handler": "handlePurge",
+      "writeSinks": [
+        "boardAdminService.deleteBoardMasterPhysically"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardSettingsTab.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx#BoardSettingsTab.handleSave[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/community/boards/master/[id]/BoardSettingsTab.tsx",
+      "owner": "BoardSettingsTab",
+      "handler": "handleSave",
+      "writeSinks": [
+        "boardAdminService.updateBoardMaster"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "validated-secondary-ui-action",
+      "schemaSource": "local:settingsSchema",
+      "validatedFields": [
+        "atchPsbltyFileQty",
+        "atchPsbltyFileSzMb",
+        "bbsExpln",
+        "bbsTtl",
+        "upendFixBscDayCnt",
+        "upendFixUplmtNocs"
+      ],
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/master/[id]/__tests__/BoardSettingsTab.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/community/boards/master/BoardMasterListClient.tsx#BoardMasterListClient.bulkAction:사용 안 함으로 바꾸기[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/community/boards/master/BoardMasterListClient.tsx",
+      "owner": "BoardMasterListClient",
+      "handler": "bulkAction:사용 안 함으로 바꾸기",
+      "triggerLabel": "사용 안 함으로 바꾸기",
+      "writeSinks": [
+        "boardAdminService.batchUpdateBoardMasterStatus"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/master/__tests__/BoardMasterListClient.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/community/boards/master/BoardMasterListClient.tsx#BoardMasterListClient.bulkAction:사용으로 바꾸기[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/community/boards/master/BoardMasterListClient.tsx",
+      "owner": "BoardMasterListClient",
+      "handler": "bulkAction:사용으로 바꾸기",
+      "triggerLabel": "사용으로 바꾸기",
+      "writeSinks": [
+        "boardAdminService.batchUpdateBoardMasterStatus"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/community/boards/master/__tests__/BoardMasterListClient.test.tsx"
+      ]
+    },
+    {
       "key": "secondary-action:frontend/src/app/admin/community/boards/select-board-list/BoardListClient.tsx#BoardListClient.handleLike[1]",
       "kind": "secondary-action",
       "file": "frontend/src/app/admin/community/boards/select-board-list/BoardListClient.tsx",
@@ -2237,6 +2357,50 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/admin/community/templates/__tests__/TemplateAdminClient.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/operation/events/EventApplicationsPanel.tsx#EventApplicationsPanel.run[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/operation/events/EventApplicationsPanel.tsx",
+      "owner": "EventApplicationsPanel",
+      "handler": "run",
+      "writeSinks": [
+        "decide.mutateAsync",
+        "eventParticipationService.approve",
+        "eventParticipationService.reject"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/operation/events/__tests__/EventApplicationsPanel.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/operation/events/EventApplicationsPanel.tsx#EventApplicationsPanel.run[2]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/operation/events/EventApplicationsPanel.tsx",
+      "owner": "EventApplicationsPanel",
+      "handler": "run",
+      "writeSinks": [
+        "decide.mutateAsync",
+        "eventParticipationService.approve",
+        "eventParticipationService.reject"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/operation/events/__tests__/EventApplicationsPanel.test.tsx"
       ]
     },
     {
@@ -2503,10 +2667,10 @@
       ]
     },
     {
-      "key": "secondary-action:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyQuestionCard.beginDelete[1]",
+      "key": "secondary-action:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyQuestionsPanel.beginDelete[1]",
       "kind": "secondary-action",
       "file": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
-      "owner": "SurveyQuestionCard",
+      "owner": "SurveyQuestionsPanel",
       "handler": "beginDelete",
       "writeSinks": [
         "removeQuestion.mutate",
@@ -2524,10 +2688,10 @@
       ]
     },
     {
-      "key": "secondary-action:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyQuestionCard.beginDelete[2]",
+      "key": "secondary-action:frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx#SurveyQuestionsPanel.beginDelete[2]",
       "kind": "secondary-action",
       "file": "frontend/src/app/admin/survey/components/SurveyQuestionsPanel.tsx",
-      "owner": "SurveyQuestionCard",
+      "owner": "SurveyQuestionsPanel",
       "handler": "beginDelete",
       "writeSinks": [
         "removeItem.mutate",
@@ -2688,6 +2852,26 @@
       ]
     },
     {
+      "key": "secondary-action:frontend/src/app/admin/system/comments/CommentModerationClient.tsx#CommentModerationClient.handleDeleteComment[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/system/comments/CommentModerationClient.tsx",
+      "owner": "CommentModerationClient",
+      "handler": "handleDeleteComment",
+      "writeSinks": [
+        "deleteCommentMutation.mutateAsync"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/comments/__tests__/CommentModerationClient.test.tsx"
+      ]
+    },
+    {
       "key": "secondary-action:frontend/src/app/admin/system/common-code/CommonCodeClient.tsx#CommonCodeClient.handleDeleteDetail[1]",
       "kind": "secondary-action",
       "file": "frontend/src/app/admin/system/common-code/CommonCodeClient.tsx",
@@ -2729,6 +2913,48 @@
       ],
       "testEvidence": [
         "frontend/src/app/admin/system/common-code/__tests__/CommonCodeClient.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>.deletePage[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
+      "owner": "<anonymous>",
+      "handler": "deletePage",
+      "writeSinks": [
+        "cmsService.deleteDraftPage"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>.saveDraft[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
+      "owner": "<anonymous>",
+      "handler": "saveDraft",
+      "writeSinks": [
+        "cmsService.saveDraft"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "validated-secondary-ui-action",
+      "schemaSource": "local:contentPageDraftFormSchema",
+      "validatedFields": [],
+      "errorNavigation": "summary-inline-focus-first-invalid",
+      "serverErrors": "field-errors-mapped-with-value-retention",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx",
+        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
       ]
     },
     {
@@ -2775,134 +3001,6 @@
       "testEvidence": [
         "frontend/src/app/admin/system/menus/__tests__/MenuAdminClient.test.tsx",
         "frontend/src/app/admin/system/menus/__tests__/menuDraft.test.ts"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/system/comments/CommentModerationClient.tsx#CommentModerationClient.handleDeleteComment[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/system/comments/CommentModerationClient.tsx",
-      "owner": "CommentModerationClient",
-      "handler": "handleDeleteComment",
-      "writeSinks": [
-        "deleteCommentMutation.mutateAsync"
-      ],
-      "classification": "destructive",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/system/comments/__tests__/CommentModerationClient.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>.saveDraft[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
-      "owner": "<anonymous>",
-      "handler": "saveDraft",
-      "writeSinks": [
-        "cmsService.saveDraft"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "validated-secondary-ui-action",
-      "schemaSource": "local:contentPageDraftFormSchema",
-      "validatedFields": [],
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "formless-write:frontend/src/app/admin/system/content-pages/SectionEditor.tsx#FilesCellEditor",
-      "kind": "formless-write",
-      "file": "frontend/src/app/admin/system/content-pages/SectionEditor.tsx",
-      "owner": "FilesCellEditor",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/system/content-pages/__tests__/SectionEditor.test.tsx"
-      ]
-    },
-    {
-      "key": "formless-write:frontend/src/app/admin/system/comments/CommentModerationClient.tsx#CommentModerationClient",
-      "kind": "formless-write",
-      "file": "frontend/src/app/admin/system/comments/CommentModerationClient.tsx",
-      "owner": "CommentModerationClient",
-      "classification": "destructive",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/system/comments/__tests__/CommentModerationClient.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/system/content-pages/PurgeDialogs.tsx#PurgePageDialog[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/system/content-pages/PurgeDialogs.tsx",
-      "owner": "PurgePageDialog",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:CmsPagePurgeRequestRequestSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.revisions.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/system/content-pages/PurgeDialogs.tsx#PurgeRevisionForm[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/system/content-pages/PurgeDialogs.tsx",
-      "owner": "PurgeRevisionForm",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:CmsRevisionPurgeRequestRequestSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.revisions.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx#<anonymous>.deletePage[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
-      "owner": "<anonymous>",
-      "handler": "deletePage",
-      "writeSinks": [
-        "cmsService.deleteDraftPage"
-      ],
-      "classification": "destructive",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/system/content-pages/__tests__/ContentPageEditor.test.tsx"
       ]
     },
     {
@@ -3042,10 +3140,10 @@
       ]
     },
     {
-      "key": "secondary-action:frontend/src/app/admin/user/UserOrgHubClient.tsx#absenceColumns.handleToggleAbsence[1]",
+      "key": "secondary-action:frontend/src/app/admin/user/UserOrgHubClient.tsx#UserOrgHubClient.handleToggleAbsence[1]",
       "kind": "secondary-action",
       "file": "frontend/src/app/admin/user/UserOrgHubClient.tsx",
-      "owner": "absenceColumns",
+      "owner": "UserOrgHubClient",
       "handler": "handleToggleAbsence",
       "writeSinks": [
         "userAbsenceAdminService.updateAbsence"
@@ -3079,127 +3177,6 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/admin/uss/olh/online-manual/__tests__/ManualAdminClient.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/approvals/ApprovalSavedLinesPanel.tsx#ApprovalSavedLinesPanel.handleDeleteLine[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/approvals/ApprovalSavedLinesPanel.tsx",
-      "owner": "ApprovalSavedLinesPanel",
-      "handler": "handleDeleteLine",
-      "writeSinks": [
-        "deleteMutation.mutateAsync"
-      ],
-      "classification": "destructive",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/approvals/__tests__/ApprovalSavedLinesPanel.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/components/layout/NavBookmarkToggle.tsx#NavBookmarkToggle.toggle[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/components/layout/NavBookmarkToggle.tsx",
-      "owner": "NavBookmarkToggle",
-      "handler": "toggle",
-      "writeSinks": [
-        "menuService.removeBookmark",
-        "mutation.mutateAsync"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/components/layout/__tests__/NavBookmarkToggle.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/components/layout/sidebar.tsx#Sidebar.inline-action[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/components/layout/sidebar.tsx",
-      "owner": "Sidebar",
-      "handler": "inline-action",
-      "writeSinks": [
-        "mutation.mutateAsync"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/components/layout/__tests__/sidebar-load-state.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/components/ui/app-notification-drawer.tsx#AppNotificationDrawer.handleNotificationAction[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/components/ui/app-notification-drawer.tsx",
-      "owner": "AppNotificationDrawer",
-      "handler": "handleNotificationAction",
-      "writeSinks": [
-        "action.submit"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/components/ui/__tests__/app-notification-drawer.actions.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx#WorkReportClient.handleDeleteReport[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx",
-      "owner": "WorkReportClient",
-      "handler": "handleDeleteReport",
-      "writeSinks": [
-        "reportService.deleteReport"
-      ],
-      "classification": "destructive",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/smart-toolkit/work-report/__tests__/WorkReportClient.errors.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx#ScheduleCalendarClient.handleDeleteSchedule[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx",
-      "owner": "ScheduleCalendarClient",
-      "handler": "handleDeleteSchedule",
-      "writeSinks": [
-        "deleteDeptSchedule"
-      ],
-      "classification": "destructive",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/smart-toolkit/schedule/__tests__/ScheduleCalendarClient.errors.test.tsx"
       ]
     },
     {
@@ -3375,6 +3352,87 @@
       "stateInvariant": "The approver whose turn it is adds only chosen people who are not the drafter, not on the current cycle line and not already references of this cycle (an earlier-cycle reference may be designated again without taking another of the 20 document slots), after a named irreversible confirmation, with the version read from the detail; a 409 is shown with the server reason, the picks are kept and the document and lists are reloaded."
     },
     {
+      "key": "secondary-action:frontend/src/app/approvals/ApprovalSavedLinesPanel.tsx#ApprovalSavedLinesPanel.handleDeleteLine[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/approvals/ApprovalSavedLinesPanel.tsx",
+      "owner": "ApprovalSavedLinesPanel",
+      "handler": "handleDeleteLine",
+      "writeSinks": [
+        "deleteMutation.mutateAsync"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/approvals/__tests__/ApprovalSavedLinesPanel.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/components/layout/NavBookmarkToggle.tsx#NavBookmarkToggle.toggle[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/components/layout/NavBookmarkToggle.tsx",
+      "owner": "NavBookmarkToggle",
+      "handler": "toggle",
+      "writeSinks": [
+        "menuService.removeBookmark",
+        "mutation.mutateAsync"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/components/layout/__tests__/NavBookmarkToggle.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/components/layout/sidebar.tsx#Sidebar.inline-action[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/components/layout/sidebar.tsx",
+      "owner": "Sidebar",
+      "handler": "inline-action",
+      "writeSinks": [
+        "mutation.mutateAsync"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/components/layout/__tests__/sidebar-load-state.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/components/ui/app-notification-drawer.tsx#AppNotificationDrawer.handleNotificationAction[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/components/ui/app-notification-drawer.tsx",
+      "owner": "AppNotificationDrawer",
+      "handler": "handleNotificationAction",
+      "writeSinks": [
+        "action.submit"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/components/ui/__tests__/app-notification-drawer.actions.test.tsx"
+      ]
+    },
+    {
       "key": "secondary-action:frontend/src/app/cop/cmy/selectCommunityDetail/[id]/CommunityDetailHubClient.tsx#CommunityDetailHubClient.handleJoin[1]",
       "kind": "secondary-action",
       "file": "frontend/src/app/cop/cmy/selectCommunityDetail/[id]/CommunityDetailHubClient.tsx",
@@ -3413,6 +3471,50 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/cop/cmy/selectCommunityDetail/[id]/CommunityDetailHubClient.pending.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/events/EventParticipationClient.tsx#EventParticipationClient.run[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/events/EventParticipationClient.tsx",
+      "owner": "EventParticipationClient",
+      "handler": "run",
+      "writeSinks": [
+        "apply.mutateAsync",
+        "cancel.mutateAsync",
+        "eventParticipationService.cancel"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/events/__tests__/EventParticipationClient.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/events/EventParticipationClient.tsx#EventParticipationClient.run[2]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/events/EventParticipationClient.tsx",
+      "owner": "EventParticipationClient",
+      "handler": "run",
+      "writeSinks": [
+        "apply.mutateAsync",
+        "cancel.mutateAsync",
+        "eventParticipationService.cancel"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/events/__tests__/EventParticipationClient.test.tsx"
       ]
     },
     {
@@ -3474,6 +3576,46 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/smart-toolkit/schedule/dept/__tests__/ScheduleDeptClient.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx#ScheduleCalendarClient.handleDeleteSchedule[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/smart-toolkit/schedule/ScheduleCalendarClient.tsx",
+      "owner": "ScheduleCalendarClient",
+      "handler": "handleDeleteSchedule",
+      "writeSinks": [
+        "deleteDeptSchedule"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/smart-toolkit/schedule/__tests__/ScheduleCalendarClient.errors.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx#WorkReportClient.handleDeleteReport[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/smart-toolkit/work-report/WorkReportClient.tsx",
+      "owner": "WorkReportClient",
+      "handler": "handleDeleteReport",
+      "writeSinks": [
+        "reportService.deleteReport"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/smart-toolkit/work-report/__tests__/WorkReportClient.errors.test.tsx"
       ]
     },
     {
@@ -3603,6 +3745,66 @@
       ]
     },
     {
+      "key": "secondary-action:frontend/src/components/business/community/CommunityOperatorPanel.tsx#CommunityOperatorPanel.inline-action[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/components/business/community/CommunityOperatorPanel.tsx",
+      "owner": "CommunityOperatorPanel",
+      "handler": "inline-action",
+      "writeSinks": [
+        "communityOperatorService.approve"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/business/community/__tests__/CommunityOperatorPanel.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/components/business/community/CommunityOperatorPanel.tsx#CommunityOperatorPanel.inline-action[2]",
+      "kind": "secondary-action",
+      "file": "frontend/src/components/business/community/CommunityOperatorPanel.tsx",
+      "owner": "CommunityOperatorPanel",
+      "handler": "inline-action",
+      "writeSinks": [
+        "communityOperatorService.reject"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/business/community/__tests__/CommunityOperatorPanel.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/components/business/community/CommunityOperatorPanel.tsx#CommunityOperatorPanel.inline-action[3]",
+      "kind": "secondary-action",
+      "file": "frontend/src/components/business/community/CommunityOperatorPanel.tsx",
+      "owner": "CommunityOperatorPanel",
+      "handler": "inline-action",
+      "writeSinks": [
+        "communityOperatorService.withdraw"
+      ],
+      "classification": "mutation",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/components/business/community/__tests__/CommunityOperatorPanel.test.tsx"
+      ]
+    },
+    {
       "key": "secondary-action:frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx#DeptJobBoxManageDialogContent.handleDelete[1]",
       "kind": "secondary-action",
       "file": "frontend/src/components/business/deptJob/DeptJobBoxManageDialog.tsx",
@@ -3706,208 +3908,6 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/components/features/satisfaction/__tests__/SatisfactionSection.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/community/boards/maker/components/BoardMakerWizard.tsx#BoardMakerWizard.switchBoardToUse[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/community/boards/maker/components/BoardMakerWizard.tsx",
-      "owner": "BoardMakerWizard",
-      "handler": "switchBoardToUse",
-      "writeSinks": [
-        "boardAdminService.batchUpdateBoardMasterStatus"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/community/boards/maker/components/__tests__/BoardMakerWizard.validation.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/app/admin/user/AbsenceDelegationDialog.tsx#AbsenceDelegationDialog[1]",
-      "kind": "native-form",
-      "file": "frontend/src/app/admin/user/AbsenceDelegationDialog.tsx",
-      "owner": "AbsenceDelegationDialog",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:delegationSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/user/__tests__/AbsenceDelegationDialog.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "native-form:frontend/src/components/business/community/CommunityOperatorPanel.tsx#CommunityOperatorPanel[1]",
-      "kind": "native-form",
-      "file": "frontend/src/components/business/community/CommunityOperatorPanel.tsx",
-      "owner": "CommunityOperatorPanel",
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "useManualFormValidation-zod",
-      "schemaSource": "generated-or-derived:profileSchema",
-      "errorNavigation": "summary-inline-focus-first-invalid",
-      "serverErrors": "field-errors-mapped-with-value-retention",
-      "pendingGuard": "synchronous-submit-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/components/business/community/__tests__/CommunityOperatorPanel.test.tsx",
-        "frontend/src/hooks/__tests__/useManualFormValidation.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/operation/events/EventApplicationsPanel.tsx#EventApplicationsPanel.run[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/operation/events/EventApplicationsPanel.tsx",
-      "owner": "EventApplicationsPanel",
-      "handler": "run",
-      "writeSinks": [
-        "decide.mutateAsync",
-        "eventParticipationService.approve",
-        "eventParticipationService.reject"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/operation/events/__tests__/EventApplicationsPanel.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/admin/operation/events/EventApplicationsPanel.tsx#EventApplicationsPanel.run[2]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/admin/operation/events/EventApplicationsPanel.tsx",
-      "owner": "EventApplicationsPanel",
-      "handler": "run",
-      "writeSinks": [
-        "decide.mutateAsync",
-        "eventParticipationService.approve",
-        "eventParticipationService.reject"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/admin/operation/events/__tests__/EventApplicationsPanel.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/events/EventParticipationClient.tsx#EventParticipationClient.run[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/events/EventParticipationClient.tsx",
-      "owner": "EventParticipationClient",
-      "handler": "run",
-      "writeSinks": [
-        "apply.mutateAsync",
-        "cancel.mutateAsync",
-        "eventParticipationService.cancel"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/events/__tests__/EventParticipationClient.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/app/events/EventParticipationClient.tsx#EventParticipationClient.run[2]",
-      "kind": "secondary-action",
-      "file": "frontend/src/app/events/EventParticipationClient.tsx",
-      "owner": "EventParticipationClient",
-      "handler": "run",
-      "writeSinks": [
-        "apply.mutateAsync",
-        "cancel.mutateAsync",
-        "eventParticipationService.cancel"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/events/__tests__/EventParticipationClient.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/components/business/community/CommunityOperatorPanel.tsx#CommunityOperatorPanel.inline-action[1]",
-      "kind": "secondary-action",
-      "file": "frontend/src/components/business/community/CommunityOperatorPanel.tsx",
-      "owner": "CommunityOperatorPanel",
-      "handler": "inline-action",
-      "writeSinks": [
-        "communityOperatorService.approve"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/components/business/community/__tests__/CommunityOperatorPanel.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/components/business/community/CommunityOperatorPanel.tsx#CommunityOperatorPanel.inline-action[2]",
-      "kind": "secondary-action",
-      "file": "frontend/src/components/business/community/CommunityOperatorPanel.tsx",
-      "owner": "CommunityOperatorPanel",
-      "handler": "inline-action",
-      "writeSinks": [
-        "communityOperatorService.reject"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/components/business/community/__tests__/CommunityOperatorPanel.test.tsx"
-      ]
-    },
-    {
-      "key": "secondary-action:frontend/src/components/business/community/CommunityOperatorPanel.tsx#CommunityOperatorPanel.inline-action[3]",
-      "kind": "secondary-action",
-      "file": "frontend/src/components/business/community/CommunityOperatorPanel.tsx",
-      "owner": "CommunityOperatorPanel",
-      "handler": "inline-action",
-      "writeSinks": [
-        "communityOperatorService.withdraw"
-      ],
-      "classification": "mutation",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/components/business/community/__tests__/CommunityOperatorPanel.test.tsx"
       ]
     }
   ],

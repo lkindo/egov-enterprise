@@ -13,7 +13,6 @@ import {
   type SurveyQuestionUpdate,
 } from './survey-questions-model';
 import {
-  surveyInfoValidationLabels,
   surveyItemEditSchema,
   surveyQuestionEditSchema,
   surveyTitleEditSchema,
@@ -45,12 +44,13 @@ import {
  * 내용에 새 버전이 붙어, 저장 시점의 값을 쓰면 편집하는 사이 다시 읽힌 버전이 붙어 다른 관리자의 변경을 조용히 덮는다. 저장이 끝나면
  * 문항과 설문지 목록을 다시 읽은 뒤에 편집을 닫는다 — 다음 편집이 오른 버전을 붙잡게 한다.
  */
-export function useSurveyEditing({ setError, srvySn, invalidateQuestions }: {
+export function useSurveyEditing({ setError, srvySn, invalidateQuestions, titleEditValidation }: {
   setError: (message: string | null) => void;
   /** 고른 설문지 — 문항 수정 요청의 경로이고, 편집을 열 때 버전과 함께 붙잡는다. */
   srvySn: number | null;
   /** 고른 설문지의 문항 목록과 설문지 목록을 다시 읽는다 — 다시 읽기가 끝나면 풀린다. */
   invalidateQuestions: () => Promise<unknown>;
+  titleEditValidation: ReturnType<typeof useManualFormValidation<typeof surveyTitleEditSchema>>;
 }) {
   const [editingTarget, setEditingTarget] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
@@ -61,9 +61,6 @@ export function useSurveyEditing({ setError, srvySn, invalidateQuestions }: {
   const editingVersion = editingToken?.version ?? null;
   const editPendingRef = useRef(false);
 
-  const titleEditValidation = useManualFormValidation(surveyTitleEditSchema, {
-    labels: surveyInfoValidationLabels,
-  });
   const questionEditValidation = useManualFormValidation(surveyQuestionEditSchema, {
     labels: { qstnCn: '문항 내용' },
   });

@@ -1,0 +1,193 @@
+'use client';
+
+import { useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { saveDeptHierarchyAction } from '@/app/actions/deptActions';
+import {
+  bulkDeleteUsersAction,
+  bulkMoveUserDeptAction,
+  bulkUpdateUserStatusAction,
+} from '@/app/actions/userActions';
+import { useConfirm } from '@/app/components/ui/confirm-modal';
+import { useToast } from '@/app/components/ui/toast';
+import { failureMessage } from '@/lib/safe-error-log';
+import { userOrgKeys } from '@/queries/user-org-keys';
+import { deptAdminService, type Department } from '@/services/foundation/system/DeptAdminService';
+import { ABSENT, PRESENT, userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
+import { userAdminService } from '@/services/foundation/system/UserAdminService';
+import type { UserManage } from '@/types/foundation/user';
+import type { useDeptTree } from './useDeptTree';
+import type { useUserOrgDialogs } from './useUserOrgDialogs';
+import { USER_DELETE_CONSEQUENCE, type UserOrgWriteOperation } from './user-org-hub-model';
+
+/** 상세·일괄 쓰기 동작. 실패는 서버 문구로 알리고 화면 상태를 지운다(토스트 하나). */
+export function useUserOrgWriteActions({
+  actionRequestRef, setActiveWriteOperation, selectedItemId, setSelectedItemId,
+  selectedItem, selectedDept, absenceOf, refetchUsers, refetchDepts, dialogs, dept,
+}: {
+  actionRequestRef: MutableRefObject<UserOrgWriteOperation | null>;
+  setActiveWriteOperation: Dispatch<SetStateAction<UserOrgWriteOperation | null>>;
+  selectedItemId: string | number | null;
+  setSelectedItemId: (value: string | number | null) => void;
+  selectedItem: UserManage | Department | null;
+  selectedDept: Department | undefined;
+  absenceOf: (user: UserManage) => string | null;
+  refetchUsers: () => unknown;
+  refetchDepts: () => unknown;
+  dialogs: ReturnType<typeof useUserOrgDialogs>;
+  dept: Pick<ReturnType<typeof useDeptTree>, 'hasDeptChanges' | 'flattenedDepts' | 'baselineDepts' | 'markDeptChangesSaved'>;
+}) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const confirm = useConfirm();
+  const router = useRouter();
+  const { selectedBulkItems, targetStatus, targetDeptId, setIsBulkStatusModalOpen, setIsBulkMoveModalOpen, isDeptModalOpen } = dialogs;
+  const { hasDeptChanges, flattenedDepts, baselineDepts, markDeptChangesSaved } = dept;
+  const [absencePendingId, setAbsencePendingId] = useState<string | null>(null);
+  const absencePendingRef = useRef(false);
+
+  const beginNonFormAction = (operation: UserOrgWriteOperation) => {
+    if (actionRequestRef.current) return false;
+    actionRequestRef.current = operation;
+    setActiveWriteOperation(operation);
+    return true;
+  };
+  const finishNonFormAction = (operation: UserOrgWriteOperation) => {
+    if (actionRequestRef.current !== operation) return;
+    actionRequestRef.current = null;
+    setActiveWriteOperation(null);
+  };
+
+  const handleToggleAbsence = async (user: UserManage) => {
+    const esntlId = user?.esntlId;
+    if (absencePendingRef.current || !esntlId) return;
+    const current = absenceOf(user);
+    if (current === null) return;
+    const next = current === ABSENT ? PRESENT : ABSENT;
+    absencePendingRef.current = true;
+    setAbsencePendingId(esntlId);
+    try {
+      await userAbsenceAdminService.updateAbsence(esntlId, next);
+      toast(next === ABSENT ? `${user.userNm ?? user.userId}님을 부재로 표시했습니다.` : `${user.userNm ?? user.userId}님을 복귀 처리했습니다.`, 'success');
+      queryClient.invalidateQueries({ queryKey: userOrgKeys.absences.all });
+    } catch (error) { toast(failureMessage(error, '부재 상태를 변경하지 못했습니다.'), 'error'); }
+    finally { absencePendingRef.current = false; setAbsencePendingId(null); }
+  };
+
+  const handleUnlockUser = async () => {
+    const operation = 'unlock-user' as const;
+    if (!selectedItemId || !beginNonFormAction(operation)) return;
+    try {
+      await userAdminService.unlockUser(selectedItemId as string);
+      toast('계정 잠금을 해제했습니다.', 'success');
+      await queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.detail(selectedItemId) });
+    } catch (error) { toast(failureMessage(error, '계정 잠금을 해제하지 못했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
+  };
+
+  const handleForceLogout = async () => {
+    const operation = 'force-logout' as const;
+    if (!selectedItemId || !beginNonFormAction(operation)) return;
+    try {
+      const targetName = (selectedItem as UserManage)?.userNm ?? String(selectedItemId);
+      const ok = await confirm({
+        title: '강제 로그아웃', confirmText: '강제 로그아웃', cancelText: '취소', variant: 'destructive',
+        message: `'${targetName}(${selectedItemId})' 사용자의 모든 로그인 세션을 지금 끊습니다. 계정 상태와 비밀번호는 바뀌지 않아 다시 로그인할 수 있습니다.`,
+      });
+      if (!ok) return;
+      await userAdminService.forceLogout(selectedItemId as string);
+      toast(`'${targetName}' 사용자의 세션을 끊었습니다.`, 'success');
+    } catch (error) { toast(failureMessage(error, '강제 로그아웃하지 못했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
+  };
+
+  const handleDeleteUser = async () => {
+    const operation = 'delete-user' as const;
+    if (!selectedItemId || !beginNonFormAction(operation)) return;
+    try {
+      const targetName = (selectedItem as UserManage)?.userNm ?? String(selectedItemId);
+      const ok = await confirm({
+        title: '사용자 삭제', variant: 'destructive', confirmText: '삭제',
+        message: `'${targetName}(${selectedItemId})' 사용자의 계정과 접근 권한을 영구히 삭제합니다. ${USER_DELETE_CONSEQUENCE}`,
+      });
+      if (ok) { await userAdminService.deleteUser(selectedItemId as string); toast(`'${targetName}' 사용자를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchUsers(); }
+    } catch (error) { toast(failureMessage(error, '사용자 삭제 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
+  };
+
+  const handleDeleteDept = async () => {
+    const operation = 'delete-dept' as const;
+    if (!selectedItemId || !beginNonFormAction(operation)) return;
+    try {
+      const targetName = (selectedItem as Department)?.ognzNm ?? String(selectedItemId);
+      const ok = await confirm({
+        title: '부서 삭제', variant: 'destructive', confirmText: '삭제',
+        message: `'${targetName}(${selectedItemId})' 부서를 삭제하시겠습니까? 소속 사용자나 하위 부서가 남아 있으면 삭제할 수 없습니다.`,
+      });
+      if (ok) { await deptAdminService.deleteDept(selectedItemId as string); toast(`'${targetName}' 부서를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchDepts(); }
+    } catch (error) { toast(failureMessage(error, '부서 삭제 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
+  };
+
+  const handleBulkDelete = async (items: (UserManage | Department)[]) => {
+    const operation = 'bulk-delete' as const;
+    if (!beginNonFormAction(operation)) return;
+    const userItems = items as UserManage[];
+    const names = userItems.map(u => u.userNm).filter(Boolean);
+    const preview = names.slice(0, 5).join(', ') + (names.length > 5 ? ` 외 ${names.length - 5}명` : '');
+    try {
+      const ok = await confirm({
+        title: '사용자 일괄 삭제', variant: 'destructive', confirmText: '삭제',
+        message: `${userItems.length}명의 계정과 접근 권한을 영구히 삭제합니다. ${USER_DELETE_CONSEQUENCE}\n대상: ${preview}`,
+      });
+      if (ok) {
+        const res = await bulkDeleteUsersAction(userItems.map(u => u.userId));
+        toast(res.message, res.success ? 'success' : 'error');
+        if (res.success) refetchUsers();
+      }
+    } catch (error) { toast(failureMessage(error, '일괄 삭제 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
+  };
+
+  const handleBulkStatusUpdate = async () => {
+    const operation = 'bulk-status' as const;
+    if (!beginNonFormAction(operation)) return;
+    try {
+      const res = await bulkUpdateUserStatusAction(selectedBulkItems.map(u => u.userId), targetStatus);
+      toast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { refetchUsers(); setIsBulkStatusModalOpen(false); }
+    } catch (error) { toast(failureMessage(error, '상태 변경 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
+  };
+
+  const handleBulkDeptMove = async () => {
+    if (!targetDeptId) { toast('이동할 부서를 선택해주세요.', 'error'); return; }
+    const operation = 'bulk-move' as const;
+    if (!beginNonFormAction(operation)) return;
+    try {
+      const res = await bulkMoveUserDeptAction(selectedBulkItems.map(u => u.userId), targetDeptId);
+      toast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { refetchUsers(); void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all }); setIsBulkMoveModalOpen(false); }
+    } catch (error) { toast(failureMessage(error, '부서 이동 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
+  };
+
+  const handleSaveDeptHierarchy = async () => {
+    const operation = 'dept-hierarchy' as const;
+    if (!selectedDept || !hasDeptChanges || isDeptModalOpen || !beginNonFormAction(operation)) return;
+    try {
+      const res = await saveDeptHierarchyAction(flattenedDepts, baselineDepts);
+      toast(res.message, res.success ? 'success' : 'error');
+      if (res.success) { markDeptChangesSaved(); await queryClient.invalidateQueries({ queryKey: userOrgKeys.depts.all }); router.refresh(); }
+    } catch (error) { toast(failureMessage(error, '구조 저장 중 오류가 발생했습니다.'), 'error'); }
+    finally { finishNonFormAction(operation); }
+  };
+
+  return {
+    absencePendingId,
+    handleToggleAbsence, handleUnlockUser, handleForceLogout,
+    handleDeleteUser, handleDeleteDept, handleBulkDelete,
+    handleBulkStatusUpdate, handleBulkDeptMove, handleSaveDeptHierarchy,
+  };
+}

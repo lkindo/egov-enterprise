@@ -949,7 +949,7 @@ test('all baseline login probes consume the names declared by the actual login f
 
 test('the FAQ composer probe uses the accessible name forwarded by the actual editor', () => {
   const boardSource = readFileSync(
-    join(repoRoot, 'frontend/src/app/admin/community/boards/insert-board-article/BoardRegistClient.tsx'), 'utf8',
+    join(repoRoot, 'frontend/src/app/admin/community/boards/insert-board-article/board-regist-form.tsx'), 'utf8',
   );
   const editorSource = readFileSync(
     join(repoRoot, 'frontend/src/components/ui/RichTextEditor.tsx'), 'utf8',
