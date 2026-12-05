@@ -167,11 +167,11 @@ jobs:
 
   build-and-push:
     needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     # 문서만 바뀐 지속 배포는 여기서 끝난다 — 이 잡이 건너뛰어지면 deploy 도 건너뛰어진다. 태그 릴리스와 수동 실행은 판정
     # 단계가 돌지 않아 값이 비므로 늘 진행한다.
     if: needs.verify.outputs.skip_deploy != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
     permissions:
       contents: write
       packages: write
