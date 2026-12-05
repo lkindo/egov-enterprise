@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
-import { authUpstreamRequestConfig, forwardedLanguageHeaders } from '@/lib/auth/auth-request-policy';
+import { AUTH_JSON_BODY_MAX_BYTES, authUpstreamRequestConfig, forwardedLanguageHeaders } from '@/lib/auth/auth-request-policy';
 import { authenticationResponse } from '@/lib/auth/auth-session-response';
 import { safeLoginFailure } from '@/lib/auth/login-error';
 import { authLoginResponseSchema } from '@/lib/auth/auth-bff-contract';
+import { readBoundedJson, RequestBodyTooLargeError } from '@/lib/api/bounded-json-body';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
 import {
   parseGeneratedOperationRequest,
@@ -31,13 +32,13 @@ function loginResponse(body: unknown, status: number) {
 export async function POST(request: NextRequest) {
   let upstreamRequest: GeneratedOperationRequest<'login'>;
   try {
-    upstreamRequest = parseGeneratedOperationRequest(loginOperation, await request.json());
-  } catch {
+    upstreamRequest = parseGeneratedOperationRequest(loginOperation, await readBoundedJson(request, AUTH_JSON_BODY_MAX_BYTES));
+  } catch (error) {
     return loginResponse({
       success: false,
       code: 'LOGIN_INVALID_REQUEST',
       message: '로그인에 실패했습니다. 아이디 또는 비밀번호를 확인해주세요.',
-    }, 400);
+    }, error instanceof RequestBodyTooLargeError ? 413 : 400);
   }
 
   try {

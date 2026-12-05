@@ -102,6 +102,8 @@ export function reusableMatrix(profileNames = REUSABLE_PROFILE_NAMES,
   };
 }
 
+// 지속 배포는 마지막 배포 이후 이 분류의 경로만 바뀌었으면 배포를 건너뛴다(release-main-history.mjs 의 deployScope).
+// 운영 이미지·compose·edge 가 읽는 파일을 여기에 넣으면 그 변경이 배포되지 않는다.
 const DOCUMENTATION_ONLY = [
   /^(?:README|AGENTS|GEMINI|CLAUDE)\.md$/,
   /^docs\/.*\.(?:md|mdx|txt|csv|png|jpe?g|gif|svg|webp|ico|pdf|woff2?|ttf|eot|mp4|webm)$/i,

@@ -3,6 +3,10 @@
 export const AUTH_BROWSER_REQUEST_TIMEOUT_MS = 20_000;
 const AUTH_UPSTREAM_REQUEST_TIMEOUT_MS = 15_000;
 
+// 인증 BFF 가 받는 JSON 은 아이디·비밀번호·인증 코드뿐이라 가장 긴 요청도 수 KB 에 못 미친다. 로그인 전에 부를 수 있는 경로라
+// 그보다 큰 본문은 읽지 않는다.
+export const AUTH_JSON_BODY_MAX_BYTES = 16 * 1024;
+
 export function authUpstreamRequestConfig(request?: Pick<Request, 'signal'>) {
   const deadline = AbortSignal.timeout(AUTH_UPSTREAM_REQUEST_TIMEOUT_MS);
   return {

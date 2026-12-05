@@ -12,10 +12,14 @@
  *   · main push 실행이 아예 없으면(push 이벤트 누락) 다음 push 가 이 커밋을 검증되지 않은 기준으로 보고 전수를 돌렸다 —
  *     중간 커밋은 막지 않고, 다음이 없는 태그 대상 커밋은 막는다.
  * 조회에 실패하면 확인하지 못한 것으로 보고 막는다(fail-closed). 실행 목록은 페이지로 한 번에 받아 커밋 수만큼 부르지 않는다.
+ *
+ * 같은 main 이력으로 지속 배포의 범위도 판정한다(--deploy-scope, 아래 deployScope) — 마지막으로 성공한 배포 이후 문서만
+ * 바뀌었으면 배포를 건너뛴다. 이쪽은 확인하지 못하면 배포한다.
  */
 import { execFileSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { listMainPushRuns } from './ci-change-scope.mjs';
+import { classifyChangedFiles, listMainPushRuns } from './ci-change-scope.mjs';
 
 /** 이 규칙의 원본. 규칙이 들어오기 전의 이력은 검사하지 않는다 — 그때의 빨간 실행은 이 규칙 없이 남은 것이다. */
 export const RULE_SOURCE = 'scripts/release-main-history.mjs';
@@ -177,7 +181,76 @@ export async function verifyReleaseHistory({ tagSha, repository, token, fetchImp
   return { commits, blocking: blockingCommits(commits, verdicts, fullRunShas) };
 }
 
+const SHA = /^[0-9a-f]{40}$/u;
+/** release.yml 의 deploy 잡이 쓰는 환경 이름. GitHub 는 그 잡이 돌 때마다 이 환경의 배포 기록을 남긴다. */
+const DEPLOY_ENVIRONMENT = 'production';
+
+/**
+ * 배포 환경의 가장 최근 배포 기록이 성공으로 끝났을 때 그 커밋. 가장 최근 배포가 실패했거나 아직 돌면 서버가 어느 커밋에 있는지
+ * 알 수 없으므로 그 앞의 성공 기록으로 물러나지 않는다. 수신기가 과거 커밋을 건너뛰고 성공으로 끝낸 기록이면 기준이 서버보다
+ * 과거가 되지만, 그만큼 살피는 구간이 넓어질 뿐이다. 확인하지 못하면 null 이다.
+ */
+export async function lastDeployedSha({ repository, token, environment = DEPLOY_ENVIRONMENT, fetchImpl = globalThis.fetch }) {
+  if (!REPOSITORY.test(repository ?? '') || !token || typeof fetchImpl !== 'function') return null;
+  const api = `https://api.github.com/repos/${repository}/deployments`;
+  try {
+    const list = await fetchImpl(`${api}?environment=${encodeURIComponent(environment)}&per_page=1`, { headers: headers(token) });
+    if (!list?.ok) return null;
+    const [deployment] = await list.json();
+    if (!Number.isInteger(deployment?.id) || !SHA.test(deployment.sha ?? '')) return null;
+    const statuses = await fetchImpl(`${api}/${deployment.id}/statuses?per_page=1`, { headers: headers(token) });
+    if (!statuses?.ok) return null;
+    const [latest] = await statuses.json();
+    return latest?.state === 'success' ? deployment.sha : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 지속 배포를 건너뛸지. 마지막으로 성공한 배포의 커밋부터 이 커밋까지, 커밋마다 바꾼 경로가 모두 문서 전용(CI 의 docsOnly
+ * 분류)일 때만 건너뛴다. 비교 기준은 부모 커밋이 아니다 — 앞 커밋의 배포가 건너뛰어졌으면(그새 main 이 앞서간 경우) 그 변경은 뒤
+ * 커밋의 배포에 실려 가므로, 끝 커밋만 보면 배포되지 않은 운영 변경을 놓친다. 끝 상태의 차이도 아니다 — 운영 변경과 그것을
+ * 되돌린 커밋은 끝 상태에서 상쇄되지만, 그 사이의 배포가 돌고 있거나 실패했으면 서버에는 바뀐 쪽이 남아 있을 수 있다.
+ * 기준을 확인하지 못하거나 구간을 믿을 수 없으면 배포한다. 사람이 다시 돌린 실행(runAttempt 가 1 이 아님)은 판정하지 않고
+ * 배포한다 — 배포 기록이 서버와 어긋났을 때(새 서버, 서버에서 되돌린 뒤) main 끝 커밋을 올리는 길이다.
+ */
+export async function deployScope({ sha, repository, token, runAttempt = 1, fetchImpl = globalThis.fetch, git = runGit }) {
+  const deploy = (reason, base = null) => ({ skip: false, base, reason });
+  if (!SHA.test(sha ?? '')) return deploy('배포할 커밋을 읽지 못했다');
+  if (Number(runAttempt) !== 1) return deploy('다시 돌린 실행은 판정하지 않고 배포한다');
+  const base = await lastDeployedSha({ repository, token, fetchImpl });
+  if (!base) return deploy('성공한 배포 기록을 확인하지 못했다');
+  if (base === sha) return deploy('이미 배포한 커밋을 다시 배포한다', base);
+  let files;
+  try {
+    git(['merge-base', '--is-ancestor', base, sha]);
+    files = [...new Set(git(['log', '--no-renames', '-m', '--name-only', '--format=', '-z', `${base}..${sha}`]).split('\0').filter(Boolean))];
+  } catch {
+    return deploy('마지막 배포 커밋부터의 변경을 읽지 못했다(이 커밋의 조상이 아니거나 저장소에 없다)', base);
+  }
+  let docsOnly = false;
+  try {
+    ({ docsOnly } = classifyChangedFiles(files));
+  } catch {
+    return deploy('변경 경로를 분류하지 못했다', base);
+  }
+  return docsOnly
+    ? { skip: true, base, reason: `마지막 배포 뒤 문서 ${files.length}개만 바뀌었다` }
+    : deploy(`마지막 배포 뒤 바뀐 ${files.length}개 경로에 문서가 아닌 것이 있다`, base);
+}
+
 async function main(argv, env = process.env) {
+  const scopeIndex = argv.indexOf('--deploy-scope');
+  if (scopeIndex >= 0) {
+    const scope = await deployScope({
+      sha: argv[scopeIndex + 1], repository: env.GITHUB_REPOSITORY, token: env.GH_TOKEN, runAttempt: env.GITHUB_RUN_ATTEMPT,
+    });
+    const base = scope.base ? ` (마지막 배포 ${scope.base.slice(0, 12)})` : '';
+    console.log(`::notice title=deploy-scope::${scope.skip ? '배포를 건너뛴다' : '배포한다'} — ${scope.reason}${base}`);
+    if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `skip=${scope.skip}\n`, 'utf8');
+    return;
+  }
   const index = argv.indexOf('--tag-sha');
   const tagSha = index >= 0 ? argv[index + 1] : '';
   if (!/^[0-9a-f]{40}$/u.test(tagSha ?? '')) throw new Error('usage: release-main-history.mjs --tag-sha <40-hex sha>');

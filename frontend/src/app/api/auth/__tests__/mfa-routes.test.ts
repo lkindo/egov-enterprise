@@ -183,6 +183,25 @@ describe('MFA BFF restricted session boundary', () => {
     expect(axios.post).not.toHaveBeenCalled();
   });
 
+  it('rejects an oversized body without reading it and before transport', async () => {
+    const declared = new NextRequest('https://example.test/api/auth/mfa/verify', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json', Origin: 'https://example.test', 'X-XSRF-TOKEN': csrfToken,
+        cookie: `mfa_challenge=${challenge}; ${csrfCookie}`, 'content-length': String(48 * 1024 * 1024),
+      },
+      body: JSON.stringify({ code: '012345' }),
+    });
+    const response = await POST(declared, ctx('verify'));
+    expect(response.status).toBe(413);
+    expect(declared.bodyUsed).toBe(false);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+
+    // 길이를 선언하지 않은 큰 본문은 읽다가 상한에서 끊는다.
+    expect((await POST(request('verify', { code: '012345', padding: 'A'.repeat(64 * 1024) }), ctx('verify'))).status).toBe(413);
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
   it('requires recent proof for recovery approval and keeps references bounded', async () => {
     expect((await POST(request('recovery/admin', { esntlId: 'target', verificationReference: 'TICKET-123' }, 'accessToken=session'), ctx('recovery/admin'))).status).toBe(401);
     expect((await POST(request('recovery/admin', { esntlId: 'target', verificationReference: 'name@example.test' }, 'accessToken=session; mfa_reauth=proof'), ctx('recovery/admin'))).status).toBe(400);

@@ -485,6 +485,29 @@ describe('POST /api/auth/login', () => {
     consoleError.mockRestore();
   });
 
+  it('본문이 상한을 넘으면 읽지 않고 413 으로 끝내며 백엔드를 부르지 않는다', async () => {
+    const declared = postRequest('/api/auth/login', { userId: 'u', password: 'p' }, { 'content-length': String(48 * 1024 * 1024) });
+
+    const response = await login(declared);
+
+    expect(response.status).toBe(413);
+    expect(declared.bodyUsed).toBe(false);
+    expect(await response.json()).toEqual({ success: false, code: 'LOGIN_INVALID_REQUEST', message: LOGIN_ERROR_COPY });
+    expect(response.headers.get('cache-control')).toBe('no-store');
+
+    // 길이를 선언하지 않은 큰 본문은 읽다가 상한에서 끊는다.
+    const undeclared = postRequest('/api/auth/login', { userId: 'u', password: 'p', padding: 'A'.repeat(64 * 1024) });
+    expect((await login(undeclared)).status).toBe(413);
+    expect(mockedPost).not.toHaveBeenCalled();
+  });
+
+  it('상한 안의 잘못된 본문은 종전대로 400 이다', async () => {
+    const response = await login(postRequest('/api/auth/login', { userId: 'u' }));
+
+    expect(response.status).toBe(400);
+    expect(mockedPost).not.toHaveBeenCalled();
+  });
+
   it('백엔드에 닿지 못하면 500 과 중개 오류 코드를 낸다', async () => {
     mockedPost.mockRejectedValue(new Error('connect ECONNREFUSED'));
 
