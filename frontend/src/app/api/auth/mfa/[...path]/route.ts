@@ -1,8 +1,9 @@
 import { timingSafeEqual } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
-import { authUpstreamRequestConfig, forwardedLanguageHeaders } from '@/lib/auth/auth-request-policy';
+import { AUTH_JSON_BODY_MAX_BYTES, authUpstreamRequestConfig, forwardedLanguageHeaders } from '@/lib/auth/auth-request-policy';
 import { z } from 'zod';
+import { readBoundedJson, RequestBodyTooLargeError } from '@/lib/api/bounded-json-body';
 import { parseGeneratedOperationRequest, parseGeneratedOperationResponse } from '@/lib/api/generated-operation';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
 import { authenticationResponse, clearMfaCookies, clearSessionCookies, setRestrictedCookie } from '@/lib/auth/auth-session-response';
@@ -118,8 +119,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
   const action = path as keyof typeof operations;
   const operation = operations[action];
   let body: Record<string, unknown>;
-  try { body = mfaBrowserRequests[action].parse(await request.json()); }
-  catch { return failure(400); }
+  try { body = mfaBrowserRequests[action].parse(await readBoundedJson(request, AUTH_JSON_BODY_MAX_BYTES)); }
+  catch (error) { return failure(error instanceof RequestBodyTooLargeError ? 413 : 400); }
   const restricted = ['enrollment/prepare', 'enrollment/confirm', 'verify'].includes(action);
   if (restricted) {
     const challengeToken = request.cookies.get('mfa_challenge')?.value;
