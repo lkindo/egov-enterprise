@@ -4357,6 +4357,30 @@
       ]
     },
     {
+      "target": "SurveyResultService#getResponseList",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "SURVEY_RSP_READ"
+        }
+      ]
+    },
+    {
+      "target": "SurveyResultService#getResponse",
+      "policy": "ADMIN_OR_SYSTEM",
+      "mechanisms": [
+        {
+          "helper": "assertPermission",
+          "count": 1,
+          "identityAxis": "PERMISSION",
+          "permission": "SURVEY_RSP_READ"
+        }
+      ]
+    },
+    {
       "target": "OnlinePollService#assertManagementReadPermissions",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [
