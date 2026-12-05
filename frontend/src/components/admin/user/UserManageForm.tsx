@@ -249,7 +249,7 @@ export function UserManageForm({
                         "rounded-lg text-xs font-medium border-input shadow-sm transition-all focus:ring-4 focus:ring-primary/10",
                         fieldState.error && "border-destructive-emphasis ring-destructive/10 ring-4"
                       )}
-                      placeholder="010-0000-0000"
+                      placeholder="01000000000"
                     />
                   </FormControl>
                   <FormMessage className="text-xs font-bold text-destructive-emphasis mt-2 ml-2" />

@@ -186,7 +186,7 @@ export default function AdminDashboardClient() {
       const row: UIAuditLog = {
         id: String(log.sysLogSn ?? log.dmndId ?? `log-${i}`),
         entityName,
-        performedBy: log.dmndUserId || '시스템',
+        performedBy: log.dmndUserId === 'ANONYMOUS' ? '미인증' : (log.dmndUserId || '시스템'),
         timestamp: toDisplayYmd(log.ocrnYmd),
         ipAddress: log.rqesterIp || '-',
       };

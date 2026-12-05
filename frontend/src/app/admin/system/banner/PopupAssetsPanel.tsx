@@ -375,7 +375,7 @@ export function usePopupAssetsPanel({
 
   const popupColumns: Column<Popup>[] = [
     {
-      header: '팝업 명세',
+      header: '팝업 정보',
       accessor: (item: Popup) => (
         <div className="flex flex-col gap-0.5 py-1">
           <span className="text-[length:var(--font-size-body)] font-medium leading-tight text-foreground">{item.popupTtlNm}</span>
@@ -478,7 +478,7 @@ export function usePopupAssetsPanel({
     <StandardModal
       isOpen={isModalOpen}
       onClose={closeAssetModal}
-      title={editingItem ? '팝업 아키텍처 수정' : '신규 레이어 팝업 설계'}
+      title={editingItem ? '팝업 설정 수정' : '신규 레이어 팝업 설계'}
       maxWidth="3xl"
       footer={
         <div className="flex w-full gap-2">

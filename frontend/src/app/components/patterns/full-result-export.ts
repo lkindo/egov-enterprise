@@ -50,6 +50,12 @@ export function isOverExportCap(totalCount?: number): boolean {
   return typeof totalCount === 'number' && totalCount > MAX_EXPORT_ROWS;
 }
 
+/** 서버 내보내기 행 상한 초과 안내 문구. */
+export function exportCapExceededMessage(totalCount: number): string {
+  return `전체 결과가 ${totalCount.toLocaleString('ko-KR')}건으로 내보내기 상한(`
+    + `${MAX_EXPORT_ROWS.toLocaleString('ko-KR')}건)을 초과합니다. 검색 조건이나 기간을 좁혀 다시 시도해 주세요.`;
+}
+
 /**
  * 상한을 확인하고 전체 결과 파일을 요청한다.
  *
@@ -64,10 +70,7 @@ export function requestFullExport({
   onTooMany,
 }: FullExportRequest): boolean {
   if (isOverExportCap(totalCount)) {
-    onTooMany(
-      `전체 결과가 ${totalCount!.toLocaleString('ko-KR')}건으로 export 상한(`
-      + `${MAX_EXPORT_ROWS.toLocaleString('ko-KR')}건)을 초과합니다. 검색 조건이나 기간을 좁혀 다시 시도해 주세요.`,
-    );
+    onTooMany(exportCapExceededMessage(totalCount!));
     return false;
   }
 

@@ -386,7 +386,7 @@ export function useBannerAssetsPanel({
     <StandardModal
       isOpen={isModalOpen}
       onClose={closeAssetModal}
-      title={editingItem ? '배너 명세 수정' : '신규 비주얼 자산 등록'}
+      title={editingItem ? '배너 정보 수정' : '신규 비주얼 자산 등록'}
       maxWidth="3xl"
       footer={
         <div className="flex w-full gap-2">

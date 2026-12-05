@@ -83,7 +83,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
             {poll.pollNm}
           </span>
           <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest opacity-60">
-            SN: {poll.pollSn}
+            번호: {poll.pollSn}
           </span>
         </div>
       )

@@ -75,7 +75,7 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
     pendingRef.current = true;
     setPending(true);
     try {
-      const approved = await confirm({ title: '부서 사용자 그룹 변경', message: `선택한 ${selectedUsers.size}명에게 ${groupCode} 그룹을 ${action === 'ADD' ? '추가' : '회수'}합니다. 다른 그룹은 유지됩니다.`, variant: action === 'REMOVE' ? 'destructive' : 'default' });
+      const approved = await confirm({ title: '부서 사용자 그룹 변경', message: `선택한 ${selectedUsers.size}명에게 ${groupCode} 그룹을 ${action === 'ADD' ? '추가' : '회수'}합니다. 다른 그룹은 유지됩니다.`, confirmText: action === 'REMOVE' ? '권한 회수' : '그룹 배정', variant: action === 'REMOVE' ? 'destructive' : 'default' });
       if (!approved) return;
       const updated = await authorizationAdminService.updateDepartmentMemberships(baseline.departmentId, validated);
       setBaseline(updated); setSelectedUsers(new Set());

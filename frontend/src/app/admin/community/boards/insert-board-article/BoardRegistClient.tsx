@@ -297,10 +297,10 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
 
       <Form {...form}>
         {isBoardMetaError ? <div role="alert" className="space-y-2">
-          <p>게시판 편집 권한을 확인하지 못했습니다. 입력 내용은 유지됩니다.</p>
+          <p>게시글 작성 권한을 확인하지 못했습니다. 입력 내용은 유지됩니다.</p>
           <Button type="button" variant="outline" onClick={() => { void refetchBoardMeta(); }}>권한 다시 확인</Button>
         </div> : !canWrite && <p role="status" className="text-sm text-muted-foreground">
-          {boardMeta ? '이 게시판을 편집할 권한이 없습니다. 필요한 권한은 관리자에게 문의해 주세요.' : '게시판 편집 권한을 확인하고 있습니다.'}
+          {boardMeta ? '이 게시판에 글을 쓰거나 수정할 권한이 없습니다. 필요한 권한은 관리자에게 문의해 주세요.' : '게시글 작성 권한을 확인하고 있습니다.'}
         </p>}
         <form noValidate onSubmit={(event) => { void form.handleSubmit(onSubmit)(event); }} className="space-y-4">
           <fieldset disabled={!canWrite || isSubmitting} className="contents">

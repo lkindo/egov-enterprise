@@ -13,7 +13,7 @@ import { clearTargetHandoff, useTargetHandoff } from '@/lib/navigation/target-ha
 import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
 import { useToast } from '@/app/components/ui/toast';
-import { isOverExportCap, MAX_EXPORT_ROWS, requestFullExport } from '@/app/components/patterns/full-result-export';
+import { exportCapExceededMessage, isOverExportCap, requestFullExport } from '@/app/components/patterns/full-result-export';
 import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reason-dialog';
 import { exportLoginLogsOperation } from '@/types/generated-operations';
 import { FileDown } from 'lucide-react';
@@ -99,10 +99,7 @@ const SystemLogsLoginClient = () => {
      */
     const handleFullExport = () => {
         if (isOverExportCap(totalCount)) {
-            toastError(
-                `전체 결과가 ${totalCount.toLocaleString('ko-KR')}건으로 export 상한(`
-                + `${MAX_EXPORT_ROWS.toLocaleString('ko-KR')}건)을 초과합니다. 검색 조건이나 기간을 좁혀 다시 시도해 주세요.`,
-            );
+            toastError(exportCapExceededMessage(totalCount));
             return;
         }
         setExportOpen(true);

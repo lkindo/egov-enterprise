@@ -257,7 +257,7 @@ describe('BannerAdminClient', () => {
     expect(screen.getByRole('img', { name: '메인 배너 배너 이미지' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '메인 배너 배너 수정' }));
-    expect(screen.getByRole('region', { name: '배너 명세 수정' })).toHaveTextContent('기존 파일 식별자');
+    expect(screen.getByRole('region', { name: '배너 정보 수정' })).toHaveTextContent('기존 파일 식별자');
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
 
     fireEvent.click(screen.getByRole('button', { name: '메인 배너 배너 삭제' }));
@@ -291,7 +291,7 @@ describe('BannerAdminClient', () => {
     expect(screen.getByText('대기 중')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '긴급 공지 팝업 수정' }));
-    expect(screen.getByRole('region', { name: '팝업 아키텍처 수정' })).toHaveTextContent('/api/v1/files/88');
+    expect(screen.getByRole('region', { name: '팝업 설정 수정' })).toHaveTextContent('/api/v1/files/88');
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
 
     fireEvent.click(screen.getByRole('button', { name: '긴급 공지 팝업 삭제' }));
@@ -409,7 +409,7 @@ describe('BannerAdminClient', () => {
     renderClient();
 
     fireEvent.click(await screen.findByRole('button', { name: '메인 배너 배너 수정' }));
-    const modal = screen.getByRole('region', { name: '배너 명세 수정' });
+    const modal = screen.getByRole('region', { name: '배너 정보 수정' });
     expect(modal).toHaveTextContent('기존 파일 식별자');
     expect(screen.queryByRole('button', { name: '테스트 파일 선택' })).toBeNull();
     expect(modal).not.toHaveTextContent('미디어 자산 업로드');

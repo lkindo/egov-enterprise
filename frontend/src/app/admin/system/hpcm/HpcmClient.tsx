@@ -263,7 +263,7 @@ export default function HpcmClient({
 
   const columns: Column<Hpcm>[] = [
     {
-      header: '콘텐츠 명세',
+      header: '콘텐츠 설명',
       accessor: (item) => (
         <div className="flex items-center gap-5 py-4">
           <div className="w-12 h-12 rounded-lg bg-surface-inverse flex items-center justify-center text-white/40 shadow-xl group-hover:scale-110 transition-transform">

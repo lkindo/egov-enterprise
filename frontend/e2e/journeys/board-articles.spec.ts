@@ -110,7 +110,7 @@ test.describe('게시판과 커뮤니티', () => {
         //   목록이 막 보낸 /api 요청이 이동에 끊긴다(2026-11-05) — 목록의 요청이 끝난 뒤 작성 화면으로 간다.
         await listRequests.settled(userPage.getByRole('heading', { level: 1 }));
         await userPage.goto(`/admin/community/boards/insert-board-article?bbsId=${bbsId}`);
-        await expect(userPage.getByText('이 게시판을 편집할 권한이 없습니다. 필요한 권한은 관리자에게 문의해 주세요.', { exact: true })).toBeVisible();
+        await expect(userPage.getByText('이 게시판에 글을 쓰거나 수정할 권한이 없습니다. 필요한 권한은 관리자에게 문의해 주세요.', { exact: true })).toBeVisible();
         await expect(userPage.locator('input[name="pstTtl"]')).toBeDisabled();
         await expect(userPage.getByRole('button', { name: '게시글 등록', exact: true })).toBeDisabled();
         const denied = await userRequest.post('/api/v1/boards/posts', {
