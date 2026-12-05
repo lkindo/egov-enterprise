@@ -599,6 +599,7 @@ class JwtTokenProviderTest {
         assertThat(setCookieHeader).isNotNull();
         assertThat(setCookieHeader).contains("refreshToken=" + token);
         assertThat(setCookieHeader).contains("HttpOnly");
+        assertThat(setCookieHeader).contains("Path=/api/v1/auth");
         assertThat(setCookieHeader).contains("SameSite=Strict");
     }
 
@@ -651,6 +652,7 @@ class JwtTokenProviderTest {
         String setCookieHeader = response.getHeader(org.springframework.http.HttpHeaders.SET_COOKIE);
         assertThat(setCookieHeader).isNotNull();
         assertThat(setCookieHeader).contains("Max-Age=0");
+        assertThat(setCookieHeader).contains("Path=/api/v1/auth");
         assertThat(setCookieHeader).contains("SameSite=Strict");
     }
 

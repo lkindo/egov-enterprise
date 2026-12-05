@@ -10,32 +10,33 @@ import jakarta.servlet.http.HttpServletResponse;
 public final class CookieUtil {
 
     public static final String REFRESH_TOKEN_COOKIE_NAME = "refreshToken";
+    public static final String REFRESH_TOKEN_COOKIE_PATH = "/api/v1/auth";
 
     private CookieUtil() {
         // Private constructor for utility class
     }
 
     /**
-     * Builds a ResponseCookie for Refresh Token with SameSite=Strict, HttpOnly, Secure, Path=/
+     * Builds a ResponseCookie for Refresh Token with SameSite=Strict, HttpOnly, Secure, Path=/api/v1/auth
      */
     public static ResponseCookie createRefreshTokenCookie(String refreshToken, boolean secure, long maxAgeInSeconds) {
         return ResponseCookie.from(REFRESH_TOKEN_COOKIE_NAME, refreshToken)
                 .httpOnly(true)
                 .secure(secure)
-                .path("/")
+                .path(REFRESH_TOKEN_COOKIE_PATH)
                 .maxAge(maxAgeInSeconds)
                 .sameSite("Strict")
                 .build();
     }
 
     /**
-     * Builds an expired ResponseCookie to remove Refresh Token with SameSite=Strict, HttpOnly, Secure, Path=/
+     * Builds an expired ResponseCookie to remove Refresh Token with SameSite=Strict, HttpOnly, Secure, Path=/api/v1/auth
      */
     public static ResponseCookie deleteRefreshTokenCookie(boolean secure) {
         return ResponseCookie.from(REFRESH_TOKEN_COOKIE_NAME, "")
                 .httpOnly(true)
                 .secure(secure)
-                .path("/")
+                .path(REFRESH_TOKEN_COOKIE_PATH)
                 .maxAge(0)
                 .sameSite("Strict")
                 .build();

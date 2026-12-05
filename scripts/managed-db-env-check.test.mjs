@@ -797,3 +797,103 @@ exit 98
     rmSync(work, { recursive: true, force: true });
   }
 });
+
+test('deploy.sh provenance 검증 실동작: gh 누락·저장소 불명·attestation 실패는 모두 pull 전에 exit 1 하고 통과 시 두 이미지를 검증 후 pull 한다', () => {
+  const bashExe = process.platform === 'win32' && existsSync('C:\\Program Files\\Git\\bin\\bash.exe')
+    ? 'C:\\Program Files\\Git\\bin\\bash.exe'
+    : 'bash';
+  const source = readFileSync(new URL('./deploy.sh', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const start = source.indexOf('if ! command -v gh >/dev/null 2>&1; then');
+  const end = source.indexOf('\n\nfor v in API_IMAGE_REF FRONTEND_IMAGE_REF; do');
+  const loopEnd = source.indexOf('\n\nAPI_RELEASE_REVISION=$(');
+  assert.ok(start >= 0 && end > start && loopEnd > end, 'provenance + pull 블록을 추출할 수 있어야 한다');
+  const block = source.slice(start, loopEnd);
+
+  const apiDigest = 'ghcr.io/lkindo/egov-api@sha256:' + 'a'.repeat(64);
+  const webDigest = 'ghcr.io/lkindo/egov-frontend@sha256:' + 'b'.repeat(64);
+  const work = mkdtempSync(join(tmpdir(), 'deploy-provenance-'));
+  const toBashPath = (p) => (process.platform === 'win32'
+    ? p.replace(/^([A-Za-z]):/u, (_, d) => `/${d.toLowerCase()}`).replace(/\\/g, '/')
+    : p);
+  try {
+    const binDir = join(work, 'bin');
+    const repoOk = join(work, 'repo-ok');
+    const repoBad = join(work, 'repo-bad');
+    mkdirSync(binDir);
+    mkdirSync(repoOk);
+    mkdirSync(repoBad);
+    execFileSync('git', ['-C', repoOk, 'init', '-q']);
+    execFileSync('git', ['-C', repoOk, 'remote', 'add', 'origin', 'https://github.com/lkindo/egov-enterprise.git']);
+    execFileSync('git', ['-C', repoBad, 'init', '-q']);
+    execFileSync('git', ['-C', repoBad, 'remote', 'add', 'origin', 'https://example.com/private/repo.git']);
+    const logPath = join(work, 'calls.log');
+
+    writeFileSync(join(binDir, 'gh'), `#!/bin/sh
+printf 'GH:%s\\n' "$*" >> "$CALL_LOG"
+case "$*" in
+  *"$FAIL_ATTEST_REF"*)
+    exit 1
+    ;;
+esac
+exit 0
+`);
+    chmodSync(join(binDir, 'gh'), 0o755);
+
+    writeFileSync(join(binDir, 'docker'), `#!/bin/sh
+printf 'DOCKER:%s\\n' "$*" >> "$CALL_LOG"
+exit 0
+`);
+    chmodSync(join(binDir, 'docker'), 0o755);
+
+    const runBlock = (extraEnv = {}, { workspace = repoOk, hideGh = false } = {}) => {
+      writeFileSync(logPath, '');
+      const res = spawnSync(bashExe, ['-c', [
+        'set -euo pipefail',
+        `export PATH="${toBashPath(binDir)}:$PATH"`,
+        hideGh ? 'command() { if [ "$1" = "-v" ] && [ "$2" = "gh" ]; then return 1; fi; builtin command "$@"; }' : '',
+        `WORKSPACE_DIR="${toBashPath(workspace)}"`,
+        `API_IMAGE_REF="${apiDigest}"`,
+        `FRONTEND_IMAGE_REF="${webDigest}"`,
+        block,
+        'echo PROVENANCE_OK',
+      ].join('\n')], {
+        env: {
+          ...process.env,
+          CALL_LOG: toBashPath(logPath),
+          FAIL_ATTEST_REF: 'none',
+          DEPLOY_ATTESTATION_REPO: '',
+          ...extraEnv,
+        },
+        encoding: 'utf8',
+      });
+      return { res, calls: readFileSync(logPath, 'utf8').trim().split('\n').filter(Boolean) };
+    };
+
+    const pass = runBlock();
+    assert.equal(pass.res.status, 0, `${pass.res.stdout}\n${pass.res.stderr}`);
+    assert.match(pass.res.stdout, /PROVENANCE_OK/);
+    assert.deepEqual(pass.calls, [
+      `GH:attestation verify oci://${apiDigest} --repo lkindo/egov-enterprise --signer-workflow lkindo/egov-enterprise/.github/workflows/release.yml --bundle-from-oci`,
+      `DOCKER:pull ${apiDigest}`,
+      `GH:attestation verify oci://${webDigest} --repo lkindo/egov-enterprise --signer-workflow lkindo/egov-enterprise/.github/workflows/release.yml --bundle-from-oci`,
+      `DOCKER:pull ${webDigest}`,
+    ]);
+
+    const missingGh = runBlock({}, { hideGh: true });
+    assert.equal(missingGh.res.status, 1);
+    assert.match(missingGh.res.stderr, /gh CLI가 필요합니다/);
+    assert.deepEqual(missingGh.calls, []);
+
+    const badRepo = runBlock({}, { workspace: repoBad });
+    assert.equal(badRepo.res.status, 1);
+    assert.match(badRepo.res.stderr, /검증 대상 저장소/);
+    assert.deepEqual(badRepo.calls, []);
+
+    const failedAttest = runBlock({ FAIL_ATTEST_REF: webDigest });
+    assert.equal(failedAttest.res.status, 1);
+    assert.match(failedAttest.res.stderr, /FRONTEND_IMAGE_REF.*attestation 검증에 실패/);
+    assert.ok(!failedAttest.calls.includes(`DOCKER:pull ${webDigest}`), 'attestation 실패 이미지는 pull 하지 않는다');
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});

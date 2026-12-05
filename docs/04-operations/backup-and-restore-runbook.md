@@ -17,15 +17,16 @@
 |---|---|---|---|
 | 1 | 데이터베이스 | compose volume `postgres_data` (PostgreSQL 17) | — |
 | 2 | 첨부 파일 실물 | compose volume `attachment_storage` (`/app/storage/uploads`) | 화면은 첨부가 있다고 말하는데 다운로드만 실패한다 |
-| 3 | 암호화 마스터 키 | `ALGORITHM_KEY` 환경변수 (저장소 밖) | 주민등록번호 등 PII 가 **영구히 읽히지 않는다** |
+| 3 | 암호화·서명 키 | `ALGORITHM_KEY`, `RRNO_ACTIVE_KEY_ID`·`RRNO_KEYS_JSON`, `MFA_ACTIVE_KEY_ID`·`MFA_KEYS_JSON`, `JWT_SIGNING_ACTIVE_KID`·`JWT_SIGNING_KEYS_JSON` 환경변수 (저장소 밖) | 주민등록번호·MFA 시크릿이 영구히 복호화되지 않거나, 기존 발급 세션/토큰 검증이 일괄 실패한다 |
 
 ### 왜 셋이 한 세트인가
 
 - **DB ↔ 첨부**: 첨부 레코드(`tb_atch_file_*`)는 DB 에, 실물은 파일 저장소에 있다. 한쪽만
   복원하면 관리자 첨부 정합성 점검(`GET /api/v1/admin/files/integrity`)이 대량 불일치를
   보고한다. 그 점검이 바로 이 상태를 탐지하도록 만들어져 있으므로, **복원 검증에 그대로 쓴다**.
-- **DB ↔ 키**: 개인정보 컬럼은 `RrnoEncryptionConverter` 로 ALGORITHM_KEY 에 묶여 암호화돼
-  저장된다. 백업 시점과 다른 키로 복원하면 암호문은 남지만 평문을 되찾을 수 없다.
+- **DB ↔ 키**: 개인정보 컬럼은 레거시 ARIA(`ALGORITHM_KEY`)와 v2 AES-256-GCM 키링(`RRNO_ACTIVE_KEY_ID`·`RRNO_KEYS_JSON`),
+  MFA TOTP 비밀키는 `MFA_ACTIVE_KEY_ID`·`MFA_KEYS_JSON`, 액세스/재발급 토큰 서명은 `JWT_SIGNING_ACTIVE_KID`·`JWT_SIGNING_KEYS_JSON`에 묶여 있다.
+  백업 시점과 다른 키로 복원하면 암호문은 남지만 평문을 되찾을 수 없다(JWT 서명 키 분실 시에는 활성 세션만 무효화되고 로그인 재발급이 필요하지만, RRNO/MFA 암호화 키 분실은 영구 복호화 불능으로 이어진다).
   키 교체 중이라면 [crypto-key-rotation.md](crypto-key-rotation.md) 의 회전 창 규약을 함께 본다.
 
 > **⚠ 최초 볼륨 전환은 일반 재배포가 아니다.** 2026-09-02 이전 형상은 `api` 서비스에 volume 이
@@ -40,10 +41,11 @@
 `scripts/deploy.sh`를 실행하지 않는다.**
 
 `scripts/deploy.sh`는 운영 배포와 clean-host 복원의 provenance를 일치시키기 위해
-승인된 GitHub Release에서 받은 완성된 `release-manifest.json`을 인자로 요구한다(jq 필요).
+승인된 GitHub Release에서 받은 완성된 `release-manifest.json`을 인자로 요구한다(`jq`·`openssl`·`gh` 필요).
 manifest의 두 registry digest를 `API_IMAGE_REF`와 `FRONTEND_IMAGE_REF`로 주입하며,
 기존 환경값이 있으면 manifest와 일치해야 한다. manifest는 서명이나 운영 배포 승인을 대신하지 않는다.
-두 이미지는 동일한 `org.opencontainers.image.revision` label을 가져야 하며, 스크립트가 pull과
+`deploy.sh`는 `docker pull` 전에 `gh attestation verify --bundle-from-oci`로 빌드 provenance attestation을
+fail-closed 검증하고, 두 이미지는 동일한 `org.opencontainers.image.revision` label을 가져야 하며, 스크립트가 pull과
 검증을 마친 뒤 `--no-build`로만 기동한다. 운영 호스트의 checkout에서 이미지를 즉석 빌드하지 않는다.
 
 ```bash

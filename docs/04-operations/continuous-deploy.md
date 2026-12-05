@@ -16,10 +16,10 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    push CI 가 직전 커밋과의 차이만 본 커밋도 배포된다. 앞 커밋의 실패가 그대로 남은 결함인지는 병합하는 사람이 본다.
    끝으로 마지막 배포 이후 문서만 바뀌었는지 보고, 그렇다면 4·5단계를 건너뛴다(1.1절).
 4. `build-and-push` — 두 이미지를 빌드해 revision 라벨을 대조하고, 취약점 검사(Trivy)·SBOM 을 만든 뒤 GHCR 에
-   `sha-<커밋>` 태그로 올리고 digest 매니페스트를 낸다. GitHub 릴리스는 만들지 않는다.
+   `sha-<커밋>` 태그로 올리고 digest 매니페스트를 내며 `actions/attest-build-provenance` 로 각 이미지의 빌드 provenance attestation 을 레지스트리에 서명 게시한다. GitHub 릴리스는 만들지 않는다.
 5. `deploy` — `production` 환경의 SSH 키로 서버에 접속해 GHCR 읽기 토큰 한 줄과 매니페스트만 표준 입력으로 보낸다.
    서버의 [수신기](../../scripts/deploy-receiver.sh)가 검증한 뒤 같은 커밋의 compose 파일로 번들 DB 를 덤프하고
-   [deploy.sh](../../scripts/deploy.sh) 를 실행한다. 새 API 는 기동하면서 Flyway 마이그레이션을 적용한다.
+   [deploy.sh](../../scripts/deploy.sh) 를 실행한다. `deploy.sh` 는 이미지를 `docker pull` 하기 전에 `gh attestation verify --bundle-from-oci` 로 두 digest 가 이 저장소의 `release.yml` 에서 빌드됐는지 fail-closed 검증한다. 새 API 는 기동하면서 Flyway 마이그레이션을 적용한다.
 
 운영 시크릿(JWT·MFA·주민번호 키링, DB 비밀번호 등)은 서버 파일에만 있고 GitHub 에는 없다. 배포 키는 서버에서 수신기만
 실행하게 묶여 있고, 수신기는 main 이력에 있는 커밋과 이 저장소 소유자의 GHCR 이미지(`egov-api`·`egov-frontend`)만
@@ -68,7 +68,7 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
 
 ## 3. 서버 준비(한 번)
 
-1. Docker Engine 과 compose 플러그인(시스템 경로 설치 — 수신기는 `DOCKER_CONFIG` 를 임시 디렉터리로 바꾼다), `git`·`jq`·`flock`·`timeout`.
+1. Docker Engine 과 compose 플러그인(시스템 경로 설치 — 수신기는 `DOCKER_CONFIG` 를 임시 디렉터리로 바꾼다), `git`·`jq`·`openssl`·`gh`(GitHub CLI — `deploy.sh` 가 `docker pull` 전 `gh attestation verify` 로 빌드 provenance 를 검증하며, 저장소 origin 이 GitHub 가 아닌 복제 환경이면 `DEPLOY_ATTESTATION_REPO=<owner>/<repo>` 를 함께 지정한다)·`flock`·`timeout`.
 2. 배포 사용자(예: `egov-deploy`)를 만들고 `docker` 그룹에 넣는다. `docker` 그룹은 root 와 같은 권한이므로 이 사용자의
    `authorized_keys` 에는 아래 묶인 키만 둔다.
 3. `/opt/egov-service` 를 배포 사용자 소유로 만들고 `/opt/egov-service/src` 에 이 저장소를 `https://github.com/<소유자>/<저장소>`

@@ -2442,7 +2442,7 @@ export interface paths {
         post: operations["saveUserAuthorities"];
         /**
          * 사용자 권한 할당 삭제
-         * @description 해당 사용자들의 권한 할당 정보를 삭제합니다.
+         * @description 한 번에 최대 100명의 사용자 권한 할당 정보를 삭제합니다.
          */
         delete: operations["deleteUserAuthorities"];
         options?: never;

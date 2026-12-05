@@ -499,12 +499,18 @@ class SurveySubmissionConcurrencyIntegrationTest {
     }
 
     private Page<SurveyResultDto> measuredResponseList(String respondent, int pageSize) {
+        var previous = SecurityContextHolder.getContext().getAuthentication();
+        var principal = CustomUserDetails.builder().userId("survey-reader").esntlId("SURVEY_TEST_INTERNAL")
+                .enabled(true).permissions(List.of("SURVEY_RSP_READ")).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
         QueryCountInspector.start();
         try {
             return service.getResponseList(respondent, PageRequest.of(0, pageSize, Sort.by("srvyRspnsSn")));
         } finally {
             measuredSql = QueryCountInspector.getQueries();
             QueryCountInspector.clear();
+            SecurityContextHolder.getContext().setAuthentication(previous);
         }
     }
 

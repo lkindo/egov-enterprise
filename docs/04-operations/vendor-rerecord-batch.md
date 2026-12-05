@@ -45,7 +45,6 @@
 
 ### 업무 도메인
 
-- **메일 사용자별 발송 한도(GAP-MAIL-001 ②)** — `MAIL_SEND` 는 일반 사용자 기능으로 두고 `MailService` 에 기간별 수신자 수 한도를 둔다. 한도 값은 그때 DEC 로 정한다.
 - **설문 객관식 글 답** — 지금은 거부 대신 저장하지 않는다. `SurveySubmissionConcurrencyIntegrationTest.answers()` 고정물을 고칠 때 거부(400)로 바꿀지 판단한다.
 - **`User`·`DeptManage` 의 `@Version`, 공통코드 상세 표시 순서 컬럼** — 스키마 변경.
 - **부서 업무함 FK** — `tb_dept_job_bx.dept_id` → `tb_ognz_info`(NOT VALID → 고아 0건이면 VALIDATE). 스키마 승인 필요.
