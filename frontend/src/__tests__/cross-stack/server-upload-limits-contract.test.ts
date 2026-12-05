@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -8,6 +8,10 @@ import {
   SERVER_MAX_FILES_PER_REQUEST,
   SERVER_UPLOAD_EXTENSIONS,
 } from '@/lib/attachments/server-upload-limits';
+import {
+  GENERAL_PROXY_MAX_BODY_MIB,
+  STREAMING_UPLOAD_MAX_BODY_MIB,
+} from '@/lib/bff/streaming-multipart-proxy';
 
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const REPO_DIR = join(SRC_DIR, '..', '..');
@@ -51,7 +55,7 @@ describe('server upload limits contract', () => {
       .toEqual([...SERVER_UPLOAD_EXTENSIONS, ...serverMediaExtensions].sort());
   });
 
-  it('서버 액션과 프록시는 서버 요청 50MiB와 multipart 여유 2MiB까지 받는다', () => {
+  it('일반 프록시·서버 액션 상한은 2MiB 로 조이고, 52MiB 업로드는 전용 스트리밍 Route Handler 와 edge 업로드 경로로 분리한다', () => {
     const requestSize = source.match(/MAX_REQUEST_SIZE_BYTES\s*=\s*(\d+)L\s*\*\s*1024\s*\*\s*1024;/);
     expect(requestSize, 'FileService.MAX_REQUEST_SIZE_BYTES를 찾지 못했다').not.toBeNull();
     const backendRequestMiB = Number(requestSize![1]);
@@ -62,10 +66,30 @@ describe('server upload limits contract', () => {
     expect(parserDefault, 'HTTP multipart 파서의 기본 요청 상한을 찾지 못했다').not.toBeNull();
     expect(Number(parserDefault![1])).toBe(backendRequestMiB);
 
+    expect(STREAMING_UPLOAD_MAX_BODY_MIB).toBe(backendRequestMiB + 2);
+
     const nextConfig = readFileSync(join(REPO_DIR, 'frontend/next.config.ts'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
     const limit = (key: string) => Number(nextConfig.match(new RegExp(`\\b${key}\\s*:\\s*['"](\\d+)mb['"]`, 'i'))?.[1]);
-    expect({ serverActions: limit('bodySizeLimit'), proxy: limit('proxyClientMaxBodySize') }, '서버 액션과 프록시(기본 10MB)의 본문 상한을 모두 명시해야 한다')
-      .toEqual({ serverActions: backendRequestMiB + 2, proxy: backendRequestMiB + 2 });
+    expect({ serverActions: limit('bodySizeLimit'), proxy: limit('proxyClientMaxBodySize') })
+      .toEqual({ serverActions: GENERAL_PROXY_MAX_BODY_MIB, proxy: GENERAL_PROXY_MAX_BODY_MIB });
+
+    const proxySource = readFileSync(join(SRC_DIR, 'proxy.ts'), 'utf8');
+    expect(proxySource).toContain('files|admin/(?:system|content|operation)/files|boards/[^/]+/posts(?:/[^/]+)?/with-files');
+
+    for (const routeFile of [
+      'src/app/api/v1/files/route.ts',
+      'src/app/api/v1/admin/system/files/route.ts',
+      'src/app/api/v1/admin/content/files/route.ts',
+      'src/app/api/v1/admin/operation/files/route.ts',
+      'src/app/api/v1/boards/[bbsId]/posts/with-files/route.ts',
+      'src/app/api/v1/boards/[bbsId]/posts/[pstSn]/with-files/route.ts',
+    ]) {
+      expect(existsSync(join(REPO_DIR, 'frontend', routeFile)), `${routeFile} 가 존재해야 한다`).toBe(true);
+    }
+
+    const edgeTemplate = readFileSync(join(REPO_DIR, 'config/edge/default.conf.template'), 'utf8');
+    expect(edgeTemplate).toMatch(/^\s*client_max_body_size\s+2m\s*;/m);
+    expect(edgeTemplate).toMatch(/location\s+~\s+\^\/api\/v1\/\(\?:files\|admin\/\(\?:system\|content\|operation\)\/files\|boards\/\[\^\/\]\+\/posts\(\?:\/\[\^\/\]\+\)\?\/with-files\)\$\s*\{[\s\S]*?client_max_body_size\s+\$\{EDGE_CLIENT_MAX_BODY_SIZE\};[\s\S]*?proxy_request_buffering\s+off;/);
   });
 });

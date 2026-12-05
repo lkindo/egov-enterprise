@@ -3,6 +3,7 @@ import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@t
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import NoteHubClient from '../NoteHubClient';
+import { NoteComposeModal, type NoteComposeModalHandle } from '../NoteComposeModal';
 import NotePage from '../page';
 
 // [2026-11-14] 쪽지함이 홈의 '안 읽은 쪽지' 카드 캐시를 무효화하려고 쿼리 클라이언트를 쓴다 — 렌더마다 새 클라이언트로 감싼다.
@@ -627,5 +628,18 @@ describe('NotePage validation contract', () => {
       });
     });
     expect(mocks.toast).toHaveBeenCalledWith('쪽지가 성공적으로 전송되었습니다.', 'success');
+  });
+
+  it('NoteComposeModal 을 단독 렌더해 필수값이 비면 sendNote 를 호출하지 않는다', async () => {
+    const ref = React.createRef<NoteComposeModalHandle>();
+    render(<NoteComposeModal ref={ref} canUploadAttachments={false} />);
+
+    await act(async () => {
+      ref.current?.openNewCompose();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+
+    expect(await screen.findByText('수신자를 선택해 주세요.')).toBeInTheDocument();
+    expect(mocks.sendNote).not.toHaveBeenCalled();
   });
 });

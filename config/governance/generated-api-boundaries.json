@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 418,
-    "eligible": 394,
+    "total": 420,
+    "eligible": 396,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 394,
+      "generated": 396,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "22119d83fd6d25b8a1d5d44aedb97e3d2204c5fd5dac94ed8478d4a7477afe89",
+  "inventoryHash": "4550db2f8540b8f79b0578cee055a6a9f4441597e0c11fbc1f70e1cf3062776d",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -592,6 +592,38 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "e699cc4a0e02a4ace663"
+    },
+    {
+      "file": "frontend/src/lib/board/save-board-article-client.ts",
+      "owner": "saveBoardArticleWithFiles",
+      "ordinal": 1,
+      "enclosingMethod": "saveBoardArticleWithFiles",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedMultipartOperation",
+      "method": "put",
+      "target": "/api/v1/boards/{bbsId}/posts/{pstSn}/with-files",
+      "operationId": "updatePostWithFiles",
+      "descriptorName": "updatePostWithFilesOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "29cb0360e2baa74aa60b"
+    },
+    {
+      "file": "frontend/src/lib/board/save-board-article-client.ts",
+      "owner": "saveBoardArticleWithFiles",
+      "ordinal": 2,
+      "enclosingMethod": "saveBoardArticleWithFiles",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedMultipartOperation",
+      "method": "post",
+      "target": "/api/v1/boards/{bbsId}/posts/with-files",
+      "operationId": "createPostWithFiles",
+      "descriptorName": "createPostWithFilesOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "9f76e6bc54c4438a762f"
     },
     {
       "file": "frontend/src/lib/hooks/use-notifications.ts",

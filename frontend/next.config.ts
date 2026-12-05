@@ -22,14 +22,12 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   output: dockerStandalone ? 'standalone' : undefined,
   experimental: {
-    // Next 기본 1MiB 제한은 첨부가 있는 게시글 저장 전에 적용된다.
-    // 서버 요청 상한 50MiB와 multipart/액션 메타데이터 여유 2MiB를 합치며 파일당 제한은 서버가 유지한다.
+    // 멀티파트 업로드는 전용 App Router 스트리밍 Route Handler(52MiB 상한)가 직접 처리하고,
+    // 일반 프록시·서버 액션은 2MiB 로 제한해 인증 전 대용량 본문의 메모리 버퍼링을 차단한다(GAP-FE-002).
     serverActions: {
-      bodySizeLimit: '52mb',
+      bodySizeLimit: '2mb',
     },
-    // 프록시(src/proxy.ts)가 있으면 Next 는 요청 본문을 이 크기까지만 다음 단계로 넘긴다(기본 10MB). 서버 액션 상한과 같게
-    // 두지 않으면 첨부 합계가 10MB 를 넘는 저장이 잘린 본문으로 실패한다.
-    proxyClientMaxBodySize: '52mb',
+    proxyClientMaxBodySize: '2mb',
     optimizePackageImports: ['radix-ui', 'lucide-react', '@tanstack/react-query', '@dnd-kit/core', '@dnd-kit/sortable', '@tiptap/react', '@tiptap/core', '@tiptap/extensions', '@tiptap/extension-list', 'zod'],
   },
   // Instrument transformed JavaScript after SWC, keeping next/font and RSC transforms intact.

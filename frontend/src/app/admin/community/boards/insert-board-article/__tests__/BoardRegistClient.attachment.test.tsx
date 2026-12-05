@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   restoreDraft: vi.fn(),
   saveBoardArticle: vi.fn(),
+  saveBoardArticleWithFiles: vi.fn(),
   toast: vi.fn(),
 }));
 
@@ -55,6 +56,10 @@ vi.mock('next/dynamic', () => ({
 
 vi.mock('@/app/actions/boardActions', () => ({
   saveBoardArticle: (...args: unknown[]) => mocks.saveBoardArticle(...args),
+}));
+
+vi.mock('@/lib/board/save-board-article-client', () => ({
+  saveBoardArticleWithFiles: (...args: unknown[]) => mocks.saveBoardArticleWithFiles(...args),
 }));
 
 vi.mock('@/hooks/use-auto-save-draft', () => ({
@@ -123,16 +128,24 @@ function submittedFormData(): FormData {
   return formData as FormData;
 }
 
+function submittedMultipartFormData(): FormData {
+  expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1);
+  const formData = mocks.saveBoardArticleWithFiles.mock.calls[0]![0];
+  expect(formData).toBeInstanceOf(FormData);
+  return formData as FormData;
+}
+
 describe('BoardRegistClient attachment contract', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.saveBoardArticle.mockResolvedValue({ success: true, redirect: '/boards' });
+    mocks.saveBoardArticleWithFiles.mockResolvedValue({ success: true, redirect: '/boards' });
     mocks.confirm.mockResolvedValue(true);
     mocks.deleteFile.mockResolvedValue(undefined);
     mocks.getFileList.mockResolvedValue([]);
   });
 
-  it('붙인 파일을 서버 액션 FormData 의 files 로 실어 보낸다 — 종전에는 파일 입력이 없어 한 번도 실린 적이 없었다', async () => {
+  it('붙인 파일을 스트리밍 multipart FormData 의 files 로 실어 보낸다 — 종전에는 파일 입력이 없어 한 번도 실린 적이 없었다', async () => {
     const user = userEvent.setup();
     renderSubject();
     fillRequiredFields();
@@ -141,8 +154,9 @@ describe('BoardRegistClient attachment contract', () => {
     await user.upload(screen.getByLabelText('파일 첨부 선택'), file);
     await user.click(screen.getByRole('button', { name: '게시글 등록' }));
 
-    await waitFor(() => expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1));
-    const files = submittedFormData().getAll('files');
+    await waitFor(() => expect(mocks.saveBoardArticleWithFiles).toHaveBeenCalledTimes(1));
+    expect(mocks.saveBoardArticle).not.toHaveBeenCalled();
+    const files = submittedMultipartFormData().getAll('files');
     expect(files).toHaveLength(1);
     expect((files[0] as File).name).toBe('evidence.txt');
   });

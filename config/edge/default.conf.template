@@ -58,9 +58,25 @@ server {
     real_ip_header X-Forwarded-For;
     real_ip_recursive on;
 
-    # 백엔드 업로드 상한(FILE_UPLOAD_MAX_REQUEST_SIZE 기본 50MB)과 맞춘다. 여기서 먼저 막히면
-    # 사용자는 백엔드의 필드 오류 대신 413 을 본다.
-    client_max_body_size ${EDGE_CLIENT_MAX_BODY_SIZE};
+    # 일반 요청은 2MiB 로 제한해 인증 전 대용량 요청의 /tmp 버퍼링 소진을 막고,
+    # 50MiB 상한(${EDGE_CLIENT_MAX_BODY_SIZE})과 무버퍼 프록시는 아래 멀티파트 업로드 경로 6종에만 적용한다(GAP-FE-002).
+    client_max_body_size 2m;
+
+    # 모든 프록시 location 이 동일 헤더·타임아웃 정책을 상속하도록 server 수준에 1회 정의한다.
+    proxy_http_version 1.1;
+    # Next 의 Origin 검사(proxy.ts)는 Host 를 기준으로 판정한다 — 포트까지 원래 값을 넘긴다.
+    proxy_set_header Host $http_host;
+    # 덮어쓴다. `$proxy_add_x_forwarded_for` 로 이어 붙이면 클라이언트가 보낸 값이 앞에 남는다.
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Host $http_host;
+    # 표준 Forwarded 는 쓰지 않으므로 클라이언트 값을 넘기지 않는다. X-Forwarded-Proto 는 건드리지 않는다 — 이 서버는 평문이라
+    # $scheme 이 늘 http 이고, 앞단이 TLS 를 끝낼 때 넘긴 https 를 덮으면 Next 의 출처 판정이 어긋난다.
+    proxy_set_header Forwarded "";
+    # /ws 는 Next rewrite 를 거쳐 백엔드 STOMP 로 간다.
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_read_timeout 300s;
 
     # compose 헬스체크 전용. 뒤 서비스의 준비 여부는 frontend 자신의 헬스체크가 판정한다.
     location = /__edge/health {
@@ -78,6 +94,13 @@ server {
         return 429 $edge_login_limited_body;
     }
 
+    # 멀티파트 업로드 6종 전용 — /tmp 버퍼링을 끄고 Next 스트리밍 Route Handler 로 바로 파이프한다(GAP-FE-002).
+    location ~ ^/api/v1/(?:files|admin/(?:system|content|operation)/files|boards/[^/]+/posts(?:/[^/]+)?/with-files)$ {
+        client_max_body_size ${EDGE_CLIENT_MAX_BODY_SIZE};
+        proxy_request_buffering off;
+        proxy_pass http://frontend:3000;
+    }
+
     location / {
         # 위 map 이 로그인 경로에만 키를 준다. 버스트는 한도와 같고 기다리게 하지 않는다(백엔드 토큰 버킷과 같은 꼴).
         limit_req zone=edge_login burst=${EDGE_LOGIN_REQUESTS_PER_MINUTE} nodelay;
@@ -86,22 +109,6 @@ server {
         error_page 429 = @edge_login_limited;
 
         proxy_pass http://frontend:3000;
-        proxy_http_version 1.1;
-
-        # Next 의 Origin 검사(proxy.ts)는 Host 를 기준으로 판정한다 — 포트까지 원래 값을 넘긴다.
-        proxy_set_header Host $http_host;
-        # 덮어쓴다. `$proxy_add_x_forwarded_for` 로 이어 붙이면 클라이언트가 보낸 값이 앞에 남는다.
-        proxy_set_header X-Forwarded-For $remote_addr;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-Host $http_host;
-        # 표준 Forwarded 는 쓰지 않으므로 클라이언트 값을 넘기지 않는다. X-Forwarded-Proto 는 건드리지 않는다 — 이 서버는 평문이라
-        # $scheme 이 늘 http 이고, 앞단이 TLS 를 끝낼 때 넘긴 https 를 덮으면 Next 의 출처 판정이 어긋난다.
-        proxy_set_header Forwarded "";
-
-        # /ws 는 Next rewrite 를 거쳐 백엔드 STOMP 로 간다.
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-        proxy_read_timeout 300s;
     }
 }
 
