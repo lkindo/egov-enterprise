@@ -78,7 +78,7 @@ npm run verify:alerts
 | `EgovApiLatencyHigh` | 전체 HTTP 요청 p95 응답 시간이 1.5초 초과(분당 10건 이상) 5분 지속 (`warning`) | 느린 엔드포인트·장시간 내보내기(`XlsxExport`/스트리밍 응답)·DB 대기·외부 발송/SMTP 지연 |
 
 API 가용성 경보 운영 메모:
-- 프로세스가 죽으면 앱 메트릭이 수집되지 않아 다른 경보의 식은 빈 결과가 되고, 빈 결과는 발화하지 않는다. 그때 남는 신호는 Prometheus 가 스크레이프마다 남기는 `up` 뿐이라 `EgovApiTargetDown`·`EgovApiTargetAbsent` 가 그것을 본다. 두 경보의 `job="egov-api"` 는 [prometheus.yml](../../config/observability/prometheus.yml) 의 `job_name` 과 같아야 한다 — 기관 Prometheus 가 다른 job 이름으로 스크레이프하면 규칙의 값을 그 이름으로 바꾼다(바꾸지 않으면 `EgovApiTargetAbsent` 가 계속 발화해 불일치를 알린다).
+- 프로세스가 죽으면 그 인스턴스의 앱 메트릭이 수집되지 않아 다른 경보의 식은 빈 결과가 되거나(인스턴스가 하나일 때) 남은 인스턴스의 값만으로 계산되고, 어느 쪽도 죽은 인스턴스를 알리지 않는다. 그때 남는 신호는 Prometheus 가 스크레이프마다 남기는 `up` 뿐이라 `EgovApiTargetDown`·`EgovApiTargetAbsent` 가 그것을 본다. 두 경보의 `job="egov-api"` 는 [prometheus.yml](../../config/observability/prometheus.yml) 의 `job_name` 과 같아야 한다 — 기관 Prometheus 가 다른 job 이름으로 스크레이프하면 규칙의 값을 그 이름으로 바꾼다(바꾸지 않으면 `EgovApiTargetAbsent` 가 계속 발화해 불일치를 알린다).
 - DB 풀이 고갈되면 HTTP 요청이 `503` 으로 실패해 `EgovDbConnectionPoolTimeout` 과 `EgovApiServerErrorRateHigh` 가 함께 발화할 수 있으므로, Alertmanager 도입 시 억제(inhibition) 규칙을 함께 둔다.
 - `EgovDbConnectionPoolPendingHigh` 는 복제본 간 중복 합산을 피하기 위해 `max by (application, pool)` 로 집계하므로, 발화 시 인스턴스별 `hikaricp_connections_pending` 을 조회해 포화 복제본을 특정한다.
 - `EgovApiLatencyHigh` 는 `application.yml` 에 선언한 유한 SLO 버킷(`50ms`~`10s`, 기본 지수 버킷·클라이언트 percentile 비활성) 위에서 `histogram_quantile(0.95, ...)` 로 측정하므로 카디널리티를 고정한 채 꼬리 지연을 잡는다. 대용량 Excel 내보내기 등 정상 장기 요청 비중에 따라 기관 환경에서 임계값·제외 URI 를 조정한다.

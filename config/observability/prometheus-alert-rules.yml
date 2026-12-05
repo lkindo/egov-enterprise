@@ -106,8 +106,9 @@ groups:
 
   - name: egov-api-availability
     rules:
-      # 프로세스가 죽거나 관리 포트에 닿지 못하면 이 파일의 다른 경보는 메트릭이 수집되지 않아 식이 빈 결과가 되고,
-      #   빈 결과는 발화하지 않는다 — 가장 큰 장애에서 나머지 경보가 모두 조용해진다. up 은 앱이 아니라 Prometheus 가
+      # 프로세스가 죽거나 관리 포트에 닿지 못하면 이 파일의 다른 경보는 그 인스턴스의 메트릭이 수집되지 않아 식이 빈 결과가
+      #   되고, 빈 결과는 발화하지 않는다 — 인스턴스가 하나면 가장 큰 장애에서 나머지 경보가 모두 조용해지고, 여럿이면 남은
+      #   인스턴스의 값만으로 계산돼 죽은 인스턴스가 드러나지 않는다. up 은 앱이 아니라 Prometheus 가
       #   스크레이프마다 남기는 시계열이라 그때도 0 으로 남는다. job 값은 스크레이프 설정(prometheus.yml)의 job_name 과 같아야 한다.
       - alert: EgovApiTargetDown
         expr: up{job="egov-api"} == 0
@@ -116,7 +117,7 @@ groups:
           severity: critical
         annotations:
           summary: "API 메트릭 수집이 2분째 실패합니다 (instance={{ $labels.instance }})"
-          description: "api 프로세스·컨테이너 상태와 관리 포트(MANAGEMENT_PORT·MANAGEMENT_ADDRESS) 도달 여부를 확인합니다. 이 상태에서는 다른 경보가 발화하지 않습니다."
+          description: "api 프로세스·컨테이너 상태와 관리 포트(MANAGEMENT_PORT·MANAGEMENT_ADDRESS) 도달 여부를 확인합니다. 이 인스턴스의 메트릭이 끊겨, 이 장애는 다른 경보로 드러나지 않을 수 있습니다."
 
       # 수집 대상이 하나도 없으면 up 시계열 자체가 없어 위 경보도 조용하다 — 스크레이프 설정에서 job 이 빠졌거나 이름이
       #   달라진 경우다. 이 규칙 파일을 job 이름이 다른 Prometheus 에 적재했을 때도 여기서 드러난다.

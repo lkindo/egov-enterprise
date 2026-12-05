@@ -4,6 +4,9 @@
 `v*` 태그뿐이다. 이 문서는 태그를 언제·어떻게 자르고, 도입자에게 무엇을 함께 넘기는지를 정한다. 워크플로 단계의 정본은
 [release.yml](../../.github/workflows/release.yml)이다.
 
+원본 저장소의 절차다. 생성 프로젝트에는 릴리스 워크플로와 4절의 사전 점검 스크립트가 없다 — 생성 프로젝트는 원본 릴리스의
+이행 노트(5절)를 읽는 쪽이고, 자기 릴리스 절차는 도입 기관이 따로 정한다.
+
 ## 1. 태그가 하는 일과 하지 않는 일
 
 `v*` 태그를 push 하면 `release.yml` 이 돈다.
@@ -20,9 +23,11 @@
 - **[마이그레이션 릴리스 기록](migration-release-log.md)에 행을 만들지 않는다.** 그 표는 배포 사실의 기록이라, 태그만 있고 배포하지 않은
   릴리스는 적지 않는다.
 
-태그는 생성기의 공식 산출물 조건이기도 하다. [재사용 Base 생성](../03-guides/reusable-base-guide.md)과
-[프로젝트 생성기](../03-guides/project-composer-guide.md)는 `HEAD` 가 정확한 `v*` 태그이고 작업 트리가 깨끗할 때만 공식 산출물을
-내고, 그 밖에는 개발용 산출물(`localDevelopmentBuild`)로 기록한다. 기관에 넘길 프로젝트는 태그를 체크아웃해 만든다.
+태그는 생성기의 공식 산출물 조건이기도 하다. 생성기는 로컬 `HEAD` 를 가리키는 `v*` 태그가 있고 작업 트리가 깨끗할 때만 공식
+산출물로 기록한다. [재사용 Base 생성](../03-guides/reusable-base-guide.md)은 그 밖의 상태를 기본으로 거부하고 허용 옵션을 줬을
+때만 개발용(`localDevelopmentBuild`)으로 만들며, [프로젝트 생성기](../03-guides/project-composer-guide.md)는 개발용으로 기록해
+만든다. 기관에 넘길 프로젝트는 릴리스 워크플로가 성공한 태그를 체크아웃해 만든다 — 생성기는 태그의 유무만 보고 그 태그의
+릴리스가 발행됐는지는 보지 않는다.
 
 ## 2. 버전 번호
 
@@ -48,13 +53,20 @@
 
 ## 4. 절차
 
-1. **대상 커밋.** main 끝 커밋으로 한다. 그 커밋의 main CI 가 끝나 필수 체크 6종이 성공이어야 한다.
-2. **사전 점검.** 태그를 밀기 전에 `verify` 가 볼 main 이력을 같은 스크립트로 먼저 본다. 태그를 민 뒤에 막히면 발행되지 않은 태그가 남는다.
+1. **대상 커밋.** main 끝 커밋으로 한다. 그 커밋의 main CI 가 끝나 필수 체크 6종이 성공이어야 한다. 커밋은 한 번만 정해
+   아래 단계가 모두 같은 값을 쓴다 — 단계마다 `origin/main` 을 다시 읽으면 그사이 main 이 움직여 점검한 커밋과 태그한 커밋이
+   달라진다.
 
    ```bash
    git fetch origin main --tags
+   TARGET="$(git rev-parse origin/main)"
+   ```
+
+2. **사전 점검.** 태그를 밀기 전에 `verify` 가 볼 main 이력을 같은 스크립트로 먼저 본다. 태그를 민 뒤에 막히면 발행되지 않은 태그가 남는다.
+
+   ```bash
    GITHUB_REPOSITORY=<소유자>/<저장소> GH_TOKEN="$(gh auth token)" \
-     node scripts/release-main-history.mjs --tag-sha "$(git rev-parse origin/main)"
+     node scripts/release-main-history.mjs --tag-sha "$TARGET"
    ```
 
    막는 커밋이 나오면 그 커밋의 main 실행에서 실패한 잡만 다시 돌려 초록을 만든 뒤 다시 점검한다. GitHub 는 첫 실행 뒤 30일까지만
@@ -67,14 +79,19 @@
 4. **태그.** 주석 태그로 만들어 민다.
 
    ```bash
-   git tag -a vX.Y.Z "$(git rev-parse origin/main)" -m "vX.Y.Z"
+   git tag -a vX.Y.Z "$TARGET" -m "vX.Y.Z"
    git push origin vX.Y.Z
    ```
 
 5. **결과 확인.** `release.yml` 의 `verify`·`build-and-push` 가 성공하고 GitHub 릴리스가 생겼는지 본다. 기반 설비 문제로 실패했으면
    실패한 잡만 다시 돌린다. 대상 커밋을 바꿔야 하면 밀어 둔 태그를 옮기지 않고 다음 PATCH 번호로 새로 자른다 — 태그를 받아 간
    체크아웃과 어긋나지 않게 한다.
-6. **릴리스 본문.** 자동 생성 노트 위에 이행 노트를 붙인다(`gh release edit vX.Y.Z --notes-file <파일>`).
+6. **릴리스 본문.** 자동 생성 노트 위에 이행 노트를 붙인다. `--notes-file` 은 본문을 통째로 바꾸므로 기존 본문을 읽어 합친다.
+
+   ```bash
+   { cat <이행 노트 파일>; echo; gh release view vX.Y.Z --json body --jq .body; } > release-body.md
+   gh release edit vX.Y.Z --notes-file release-body.md
+   ```
 
 ## 5. 도입자 이행 노트
 
@@ -92,6 +109,6 @@
 | 알려진 한계 | 이 릴리스에 남은 위험 가운데 도입자가 알아야 할 것 | [known-gaps.md](../../.agent/memory/known-gaps.md) |
 
 ```bash
-git diff --stat vPREV..vNEXT -- api-server/src/main/resources/db/migration .env.example docker-compose.prod.yml \
+git diff --stat vPREV.."$TARGET" -- api-server/src/main/resources/db/migration .env.example docker-compose.prod.yml \
   config/governance/permission-catalog.json config/modules config/edge config/observability
 ```
