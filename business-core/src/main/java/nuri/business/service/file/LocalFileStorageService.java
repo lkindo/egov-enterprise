@@ -213,6 +213,7 @@ public class LocalFileStorageService implements FileStorageService {
                 try { Files.deleteIfExists(anchor); }
                 catch (IOException cleanup) { failure.addSuppressed(cleanup); }
             }
+            log.error("Failed to capture the deletion identity of a stored file", failure);
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
@@ -223,6 +224,7 @@ public class LocalFileStorageService implements FileStorageService {
         try {
             Files.deleteIfExists(identityAnchor(identity));
         } catch (IOException failure) {
+            log.error("Failed to release a deletion identity anchor", failure);
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
@@ -276,6 +278,7 @@ public class LocalFileStorageService implements FileStorageService {
                 finishDeletion(completed, anchor, identity);
             }
         } catch (IOException failure) {
+            log.error("Failed to delete a captured stored file (intent={})", intent, failure);
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
@@ -471,6 +474,7 @@ public class LocalFileStorageService implements FileStorageService {
                     .filter(p -> !p.equals(path))
                     .map(path::relativize);
         } catch (IOException e) {
+            log.error("Failed to list stored files", e);
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
@@ -544,6 +548,8 @@ public class LocalFileStorageService implements FileStorageService {
                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
             }
         } catch (IOException exception) {
+            // 삭제·점검이 파일마다 거치는 자리라 예외 종류만 남긴다. 호출한 쪽이 실패를 삼키기도 한다(exists).
+            log.warn("Could not resolve a real path inside the storage root (type={})", exception.getClass().getSimpleName());
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }

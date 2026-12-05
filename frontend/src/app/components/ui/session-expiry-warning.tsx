@@ -170,7 +170,9 @@ export function SessionExpiryWarning() {
     };
   }, [user, getTokenExpiry, handleLogout, showWarning]);
 
-  // 카운트다운 타이머
+  // 카운트다운 타이머. 남은 시간은 화면의 숫자가 아니라 매 틱 만료 힌트 쿠키에서 다시 구한다 — 쿠키는 같은 브라우저의
+  // 탭이 함께 쓰므로, 다른 탭이 세션을 연장하면 이 탭도 그 만료 시각을 따라야 한다. 숫자만 세다 0 에서 로그아웃하면
+  // 방금 연장한 세션을 이 탭이 서버에서 끊는다.
   useEffect(() => {
     if (!showWarning) {
       if (countdownRef.current) clearInterval(countdownRef.current);
@@ -178,6 +180,19 @@ export function SessionExpiryWarning() {
     }
 
     countdownRef.current = setInterval(() => {
+      const expiry = getTokenExpiry();
+      if (expiry !== null) {
+        const timeLeft = expiry - Date.now();
+        if (timeLeft > WARNING_THRESHOLD_MS) {
+          setShowWarning(false);
+        } else if (timeLeft > 0) {
+          setRemainingSeconds(Math.ceil(timeLeft / 1000));
+        } else {
+          handleLogout();
+        }
+        return;
+      }
+      // 만료 힌트를 읽을 수 없으면 화면의 남은 초로 센다.
       setRemainingSeconds(prev => {
         if (prev <= 1) {
           handleLogout();
@@ -190,7 +205,7 @@ export function SessionExpiryWarning() {
     return () => {
       if (countdownRef.current) clearInterval(countdownRef.current);
     };
-  }, [showWarning, handleLogout]);
+  }, [showWarning, handleLogout, getTokenExpiry]);
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60);

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
@@ -133,5 +133,56 @@ describe('SessionExpiryWarning', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('세션이 만료되었습니다');
         expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: '다시 로그인' })).toBeInTheDocument();
+    });
+
+    /**
+     * 만료 힌트 쿠키는 같은 브라우저의 탭이 함께 쓴다. 한 탭에서 연장하면 다른 탭의 경고는 화면의 숫자가 아니라
+     * 그 쿠키를 따라야 한다 — 숫자만 세다 0 에서 로그아웃하면 방금 연장한 세션을 다른 탭이 끊는다.
+     */
+    describe('다른 탭이 세션을 연장했을 때', () => {
+        beforeEach(() => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            // 로그아웃 뒤의 화면 이동(jsdom 미구현)까지 가지 않게 끝나지 않는 로그아웃으로 둔다.
+            logoutMock.mockReturnValue(new Promise(() => {}));
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('만료가 경고 구간 밖으로 밀리면 경고를 닫고 로그아웃하지 않는다', async () => {
+            setSessionExp(2 * 60 * 1000);
+            render(<SessionExpiryWarning />);
+            expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+            setSessionExp(30 * 60 * 1000); // 다른 탭의 연장이 공유 쿠키를 갱신했다
+            await act(() => vi.advanceTimersByTimeAsync(1500));
+
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+            expect(logoutMock).not.toHaveBeenCalled();
+        });
+
+        it('화면의 남은 시간이 다 돼도 그사이 늘어난 만료 시각 전에는 로그아웃하지 않는다', async () => {
+            setSessionExp(1500);
+            render(<SessionExpiryWarning />);
+            expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+            setSessionExp(4 * 60 * 1000); // 여전히 경고 구간이지만 처음 본 만료 시각은 지나도 된다
+            await act(() => vi.advanceTimersByTimeAsync(3000));
+
+            expect(logoutMock).not.toHaveBeenCalled();
+            expect(screen.getByRole('dialog')).toBeInTheDocument();
+            expect(screen.getByText(/^3:5\d$/)).toBeInTheDocument();
+        });
+
+        it('아무도 연장하지 않으면 만료 시각에 로그아웃한다', async () => {
+            setSessionExp(1500);
+            render(<SessionExpiryWarning />);
+            expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+            await act(() => vi.advanceTimersByTimeAsync(3000));
+
+            expect(logoutMock).toHaveBeenCalled();
+        });
     });
 });

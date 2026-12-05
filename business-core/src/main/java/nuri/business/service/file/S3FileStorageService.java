@@ -141,7 +141,7 @@ public class S3FileStorageService implements FileStorageService {
                     HttpRequest.BodyPublishers.fromPublisher(HttpRequest.BodyPublishers.ofInputStream(() -> body), length),
                     HttpResponse.BodyHandlers.discarding(), transferTimeout);
         } catch (IOException e) {
-            log.error("Could not read multipart file for object storage");
+            log.error("Could not read multipart file for object storage: {}", e.getClass().getSimpleName());
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         } catch (RuntimeException failure) {
             cleanupUnreturnedUploadedKeyBestEffort(key, uploadToken, failure);
@@ -287,8 +287,10 @@ public class S3FileStorageService implements FileStorageService {
     public void deleteCaptured(UUID intent, String filename, String targetPath, String identity) {
         Objects.requireNonNull(intent);
         if (FileDeletionIntent.isAbsentIdentity(identity)) return;
-        String expectedEtag = FileDeletionIntent.parseS3Etag(identity).orElseThrow(
-                () -> new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR));
+        String expectedEtag = FileDeletionIntent.parseS3Etag(identity).orElseThrow(() -> {
+            log.error("Captured deletion identity is not a strong ETag; refusing to delete");
+            return new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+        });
         deleteByStrongEtag(filename, targetPath, expectedEtag, null);
     }
 
@@ -297,11 +299,13 @@ public class S3FileStorageService implements FileStorageService {
         // identity format: utok:<36-char-uuid>:<strong-etag>
         if (identity == null || !identity.startsWith(UPLOAD_IDENTITY_PREFIX) || identity.length() < UPLOAD_IDENTITY_PREFIX.length() + 38
                 || identity.charAt(UPLOAD_IDENTITY_PREFIX.length() + 36) != ':') {
+            log.error("Upload identity is malformed; refusing to delete");
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
         String uploadToken = identity.substring(UPLOAD_IDENTITY_PREFIX.length(), UPLOAD_IDENTITY_PREFIX.length() + 36);
         String expectedEtag = identity.substring(UPLOAD_IDENTITY_PREFIX.length() + 37);
         if (!FileDeletionIntent.isCanonicalUuid(uploadToken) || !FileDeletionIntent.isStrongEtag(expectedEtag)) {
+            log.error("Upload identity carries an invalid token or ETag; refusing to delete");
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
         deleteByStrongEtag(filename, targetPath, expectedEtag, uploadToken);
@@ -419,10 +423,11 @@ public class S3FileStorageService implements FileStorageService {
         try {
             return http.send(request.build(), handler);
         } catch (IOException e) {
-            log.error("Object storage request failed: method={}", method);
+            log.error("Object storage request failed: method={}, type={}", method, e.getClass().getSimpleName());
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            log.warn("Object storage request interrupted: method={}", method);
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
@@ -443,6 +448,7 @@ public class S3FileStorageService implements FileStorageService {
             factory.setNamespaceAware(false);
             return factory.newDocumentBuilder().parse(new java.io.ByteArrayInputStream(xml));
         } catch (Exception e) {
+            log.error("Object storage answered with a body that could not be parsed: {}", e.getClass().getSimpleName());
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
         }
     }

@@ -1,18 +1,23 @@
 package nuri.business.service.file;
 import nuri.foundation.core.exception.CommonErrorCode;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.storage.StorageObjectMissingException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.UUID;
 
@@ -244,9 +249,47 @@ class LocalFileStorageServiceTest {
     @DisplayName("존재하지 않는 폴더 loadAll 예외")
     void loadAll_Exception() {
         // 존재하지 않는 디렉토리 스캔을 시도하면 IOException 발생, BusinessException으로 변환됨
-        assertThatThrownBy(() -> storageService.loadAll("not_exists"))
-                .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INTERNAL_SERVER_ERROR);
+        ListAppender<ILoggingEvent> logs = captureStorageLogs();
+        try {
+            assertThatThrownBy(() -> storageService.loadAll("not_exists"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INTERNAL_SERVER_ERROR);
+            // 응답은 원인을 가린 500 이라, 실패한 종류는 로그에서만 알 수 있다.
+            assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .contains("Could not resolve a real path inside the storage root (type="
+                            + NoSuchFileException.class.getSimpleName() + ")");
+        } finally {
+            releaseStorageLogs(logs);
+        }
+    }
+
+    @Test
+    @DisplayName("삭제 식별자 확보 실패는 원인을 로그에 남긴다")
+    void captureDeletionIdentity_Failure_LogsCause() throws IOException {
+        Files.createDirectory(tempDir.resolve("folder"));
+        ListAppender<ILoggingEvent> logs = captureStorageLogs();
+        try {
+            assertThatThrownBy(() -> storageService.captureDeletionIdentity("folder", ""))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INTERNAL_SERVER_ERROR);
+            assertThat(logs.list).anySatisfy(event -> {
+                assertThat(event.getFormattedMessage()).isEqualTo("Failed to capture the deletion identity of a stored file");
+                assertThat(event.getThrowableProxy().getMessage()).isEqualTo("Not a regular storage object");
+            });
+        } finally {
+            releaseStorageLogs(logs);
+        }
+    }
+
+    private static ListAppender<ILoggingEvent> captureStorageLogs() {
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        ((Logger) LoggerFactory.getLogger(LocalFileStorageService.class)).addAppender(appender);
+        return appender;
+    }
+
+    private static void releaseStorageLogs(ListAppender<ILoggingEvent> appender) {
+        ((Logger) LoggerFactory.getLogger(LocalFileStorageService.class)).detachAppender(appender);
     }
 
     @Test

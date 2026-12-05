@@ -318,7 +318,18 @@ class S3FileStorageServiceTest {
         var unreachable = new S3FileStorageService(new S3FileStorageService.Settings("http://127.0.0.1:1", "ap-northeast-2",
                 "egov-files", "AKIDEXAMPLE", "secret-example", "tenant-a", true), HttpClient.newHttpClient(),
                 Clock.fixed(Instant.parse("2026-11-12T00:00:00Z"), ZoneOffset.UTC));
-        assertThatThrownBy(() -> unreachable.exists(saved, "general")).as("연결 실패").isInstanceOf(BusinessException.class);
+        var logs = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        logs.start();
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(S3FileStorageService.class);
+        logger.addAppender(logs);
+        try {
+            assertThatThrownBy(() -> unreachable.exists(saved, "general")).as("연결 실패").isInstanceOf(BusinessException.class);
+            // 응답은 원인을 가린 500 이라, 연결 거부인지 시간 초과인지는 로그의 예외 종류로만 가른다.
+            assertThat(logs.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                    .contains("Object storage request failed: method=HEAD, type=ConnectException");
+        } finally {
+            logger.detachAppender(logs);
+        }
     }
 
     @Test
