@@ -39,10 +39,10 @@ SPRING_PROFILES_ACTIVE: prod,json-logs
 
 ## 3. 경보 규칙 적재
 
-1. Prometheus 가 egov-net 안에서 api 서비스 관리 포트(9090)의 `/actuator/prometheus` 를 스크레이프하도록 설정한다.
-   운영 오버레이는 2026-11-25 부터 관리 포트를 컨테이너 안 루프백(`MANAGEMENT_ADDRESS=127.0.0.1`)에만 연다 —
-   스크레이퍼를 egov-net 에 붙일 때는 호스트 환경(.env)에 `MANAGEMENT_ADDRESS=0.0.0.0` 을 명시해야 `api:9090` 에 닿는다.
-   그 네트워크에 함께 둘 컨테이너를 먼저 판정한다(관리 포트에는 인증이 없다). 주지 않으면 헬스체크는 통과해도 외부 스크레이프는 연결이 거부된다.
+1. Prometheus 가 `obs-net` 안에서 api 서비스 관리 포트(9090)의 `/actuator/prometheus` 를 스크레이프하도록 설정한다.
+   기본 운영 오버레이(`docker-compose.prod.yml`)는 관리 포트를 컨테이너 안 루프백(`MANAGEMENT_ADDRESS=127.0.0.1`)에만 열고,
+   관측 오버레이(`docker-compose.observability.yml`)는 `obs-net`(`172.29.0.0/24`)의 `api` 고정 주소(`OBSERVABILITY_API_IP`, 기본 `172.29.0.10`)에만 `MANAGEMENT_ADDRESS`를 바인딩한다.
+   `0.0.0.0` 으로 열지 않으므로 `egov-net`(`frontend`·`edge`·`db`)의 다른 컨테이너는 무인증 `/actuator/prometheus` 에 닿을 수 없으며, `api` 헬스체크도 같은 `obs-net` 주소를 사용한다.
 2. `rule_files` 에 [prometheus-alert-rules.yml](../../config/observability/prometheus-alert-rules.yml) 을 넣는다.
 3. 적재 전에 고정 digest의 Prometheus 2.55.1 `promtool`로 문법과 합성 시계열의 발화·해제를 확인한다.
 
@@ -89,7 +89,7 @@ GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD='<강한_비밀번호>' \
   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
 ```
 
-- `api` 관리 포트(`MANAGEMENT_PORT`, 기본 `9090`)는 `api`와 Prometheus·Grafana 만 공유하는 격리 브리지(`obs-net`) 내부 스크레이프용으로만 열리며, `frontend`·`edge`·`db` 망(`egov-net`)에서 관측 컨테이너로의 접근을 차단하고 호스트에도 노출하지 않는다.
+- `api` 관리 포트(`MANAGEMENT_PORT`, 기본 `9090`)는 `obs-net`(`172.29.0.0/24`) 전용 고정 주소(`OBSERVABILITY_API_IP`, 기본 `172.29.0.10`)에만 바인딩해 Prometheus·Grafana 내부 스크레이프용으로만 연다. `0.0.0.0` 바인딩을 쓰지 않으므로 `egov-net` 의 `frontend`·`edge`·`db` 컨테이너에서 무인증 `9090` 으로 접근할 수 없고 호스트에도 노출하지 않는다. `api` 헬스체크도 같은 고정 주소(`http://${OBSERVABILITY_API_IP:-172.29.0.10}:${MANAGEMENT_PORT:-9090}/actuator/health`)를 사용한다.
 - Prometheus(`127.0.0.1:9091`) 와 Grafana(`127.0.0.1:3002`, v12.1.2, 가입·익명 접근 비활성) 도 기본 루프백 바인딩을 사용한다. 스크레이프 규칙은 [prometheus.yml](../../config/observability/prometheus.yml) 을 `MANAGEMENT_PORT` 와 동기화해 적재하며, Grafana 데이터소스는 [datasources/prometheus.yml](../../config/observability/grafana/provisioning/datasources/prometheus.yml) 이 정의한다.
 
 첨부 상태 파일은 진단 디렉터리의 고정 이름 `health.json`(`schemaVersion: 1`, 4필드)에 집계 값만 저장한다. 최초 활성화 시각·마지막 PASS

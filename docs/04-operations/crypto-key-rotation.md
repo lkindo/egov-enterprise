@@ -13,8 +13,10 @@ TLS 인증서, SSH 키, provider credential 폐기는 각 provider 런북과 [.a
   암호화·복호화 실패를 fail-closed 처리한다. 명확한 주민등록번호 형식의 과거 평문만 제한적으로 읽는다.
 - 운영 compose는 [`docker-compose.prod.yml`](../../docker-compose.prod.yml)에서 활성 키를 필수로 받고,
   이전 키는 회전 창에서만 전달한다.
-- 상시 재암호화 runner는 구현돼 있지 않다. 대상 행이 있으면 아래 acceptance contract를 만족하는 일회성
-  도구를 먼저 구현·검토·리허설해야 한다.
+- 일회성 RRNO v2 재암호화 명령은 `rrno-reencrypt` 프로필(`RrnoReencryptionService`, §7.3)로 구현돼 있어,
+  레거시 ARIA 평문·암호문과 이전 v2 키 봉투를 활성 `RRNO_ACTIVE_KEY_ID` 로 다시 쓸 수 있다.
+  반면 **레거시 `ALGORITHM_KEY` 단독(v2 키링 없이 ARIA → ARIA 재암호화)** 상시 재암호화 runner는 구현돼 있지 않으므로,
+  `ALGORITHM_KEY` 만 교체할 대상 행이 있으면 아래 §4.2 acceptance contract 를 만족하는 도구를 별도로 구현·검증해야 한다.
 
 ## 1. 사전 승인과 범위 확인
 

@@ -3,6 +3,7 @@ import axios from 'axios';
 import { authUpstreamRequestConfig } from '@/lib/auth/auth-request-policy';
 import { getJwtExpiryMs, cookieMaxAgeSecondsFrom } from '@/lib/auth/jwt';
 import { authReissueResponseSchema } from '@/lib/auth/auth-bff-contract';
+import { forwardAuthSetCookies } from '@/lib/auth/auth-session-response';
 import { shouldUseSecureSessionCookie } from '@/lib/auth/session-cookie-policy';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
 import { forwardedCsrfTokenHeader } from '@/lib/api/forwarded-csrf-token';
@@ -133,12 +134,10 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      // 백엔드가 돌려준 Set-Cookie가 있으면 포워딩
+      // 백엔드가 돌려준 Set-Cookie가 있으면 BFF 경로에 맞게 refreshToken Path 를 정규화해 포워딩한다.
       const setCookieHeader = response.headers['set-cookie'];
       if (setCookieHeader) {
-        setCookieHeader.forEach((cookieStr) => {
-          nextResponse.headers.append('Set-Cookie', cookieStr);
-        });
+        forwardAuthSetCookies(request, nextResponse, setCookieHeader);
       }
 
       return nextResponse;

@@ -71,6 +71,7 @@ class ConfigSafetyLinterTest {
     // ---- 감사 대상 파일 (하나라도 없으면 게이트 파손 → 즉시 실패) ----------------------
     private static final String COMPOSE_BASE = "docker-compose.yml";
     private static final String COMPOSE_PROD = "docker-compose.prod.yml";
+    private static final String COMPOSE_OBSERVABILITY = "docker-compose.observability.yml";
     private static final String API_DOCKERFILE = "api-server/Dockerfile";
     private static final String ASYNC_CONFIG =
             "foundation/src/main/java/nuri/foundation/core/config/AsyncConfig.java";
@@ -307,6 +308,14 @@ class ConfigSafetyLinterTest {
 
         // ── 8) [W1-12] 관리 포트 분리 형상의 두 전제 (헬스체크 이전 · 호스트 미노출)
         auditManagementPortSeparation(prod, composeProdSrc, composeBaseSrc, violations);
+        Path composeObsPath = root.resolve(COMPOSE_OBSERVABILITY);
+        if (!ReusableHarnessProfile.current().projected()) {
+            String composeObsSrc = stripComments(HarnessSourceIndex.read(requireFile(root, COMPOSE_OBSERVABILITY)));
+            violations.addAll(observabilityManagementIsolationViolations(composeBaseSrc, composeObsSrc));
+        } else if (Files.isRegularFile(composeObsPath)) {
+            String composeObsSrc = stripComments(HarnessSourceIndex.read(composeObsPath));
+            violations.addAll(observabilityManagementIsolationViolations(composeBaseSrc, composeObsSrc));
+        }
 
         // ── 9) [W0-04 보완] 배포 스크립트가 prod 오버레이를 물고 있는가
         auditDeployScriptUsesProdOverlay(root, violations);
@@ -1617,6 +1626,146 @@ class ConfigSafetyLinterTest {
                 }
             }
         }
+    }
+
+    private static final Pattern COMPOSE_OBSERVABILITY_MGMT_ADDRESS = Pattern.compile(
+            "(?m)^\\s*MANAGEMENT_ADDRESS\\s*:\\s*\"?\\$\\{OBSERVABILITY_API_IP:-([0-9.]+)}\"?\\s*$");
+    private static final Pattern COMPOSE_OBSERVABILITY_API_IP = Pattern.compile(
+            "(?m)^\\s*ipv4_address\\s*:\\s*\"?\\$\\{OBSERVABILITY_API_IP:-([0-9.]+)}\"?\\s*$");
+    private static final Pattern COMPOSE_ANY_MGMT_ADDRESS = Pattern.compile(
+            "(?m)^\\s*MANAGEMENT_ADDRESS\\s*:(.*)$");
+
+    /**
+     * [2026-12-05] 관측 오버레이(docker-compose.observability.yml)가 api 의 관리 포트(9090)를
+     * 0.0.0.0 으로 열어 egov-net 의 다른 컨테이너(frontend·edge·db)에 무인증 /actuator/prometheus 를
+     * 노출하지 않는지 검증한다. api 는 obs-net 에만 부여한 고정 IP 에 바인딩되고, 그 서브넷은 egov-net 과
+     * 겹치지 않으며, api healthcheck 도 같은 obs-net 고정 주소를 찔러야 한다.
+     */
+    static List<String> observabilityManagementIsolationViolations(String composeBaseSrc, String composeObsSrc) {
+        List<String> violations = new ArrayList<>();
+        String apiBlock = composeServiceBlock(composeObsSrc, "api");
+        if (apiBlock == null) {
+            violations.add(COMPOSE_OBSERVABILITY + ": 'api' 서비스 블록이 없습니다.");
+            return violations;
+        }
+        Matcher anyMgmt = COMPOSE_ANY_MGMT_ADDRESS.matcher(apiBlock);
+        if (anyMgmt.find()) {
+            String rawValue = anyMgmt.group(1);
+            if (rawValue.contains("0.0.0.0") || rawValue.contains("::")) {
+                violations.add(COMPOSE_OBSERVABILITY + ": api.environment.MANAGEMENT_ADDRESS 가 모든 인터페이스("
+                        + rawValue.trim() + ")를 열어 egov-net 컨테이너에 무인증 9090 을 노출합니다.");
+            }
+        }
+        Matcher mgmtMatch = COMPOSE_OBSERVABILITY_MGMT_ADDRESS.matcher(apiBlock);
+        String mgmtIp = mgmtMatch.find() ? mgmtMatch.group(1).trim() : null;
+        if (mgmtIp == null) {
+            violations.add(COMPOSE_OBSERVABILITY + ": api.environment.MANAGEMENT_ADDRESS 는 ${OBSERVABILITY_API_IP:-<ipv4>} 형식의 obs-net 고정 주소여야 합니다.");
+        }
+
+        Matcher staticIpMatch = COMPOSE_OBSERVABILITY_API_IP.matcher(apiBlock);
+        String apiObsIp = staticIpMatch.find() ? staticIpMatch.group(1).trim() : null;
+        if (apiObsIp == null) {
+            violations.add(COMPOSE_OBSERVABILITY + ": api.networks.obs-net.ipv4_address 가 ${OBSERVABILITY_API_IP:-<ipv4>} 고정 주소를 갖지 않습니다.");
+        } else if (mgmtIp != null && !mgmtIp.equals(apiObsIp)) {
+            violations.add(COMPOSE_OBSERVABILITY + ": api MANAGEMENT_ADDRESS 기본값(" + mgmtIp
+                    + ")과 obs-net ipv4_address(" + apiObsIp + ")가 일치하지 않습니다.");
+        }
+
+        Matcher hc = Pattern.compile("http://\\$\\{OBSERVABILITY_API_IP:-([0-9.]+)}:[^/]+/actuator/health").matcher(apiBlock);
+        if (!hc.find()) {
+            violations.add(COMPOSE_OBSERVABILITY + ": api.healthcheck 가 ${OBSERVABILITY_API_IP:-<ipv4>} 를 찌르지 않습니다(127.0.0.1 프로브는 실패합니다).");
+        } else if (apiObsIp != null && !apiObsIp.equals(hc.group(1).trim())) {
+            violations.add(COMPOSE_OBSERVABILITY + ": api.healthcheck 대상 IP(" + hc.group(1).trim()
+                    + ")가 obs-net 고정 주소(" + apiObsIp + ")와 다릅니다.");
+        }
+
+        String networksSection = composeTopLevelSection(composeObsSrc, "networks");
+        if (networksSection == null) {
+            violations.add(COMPOSE_OBSERVABILITY + ": 최상위 networks 선언이 없습니다.");
+            return violations;
+        }
+        Matcher obsSubnetMatch = Pattern.compile("(?m)^\\s*-\\s*subnet\\s*:\\s*(?:\\$\\{OBSERVABILITY_SUBNET:-)?([0-9./]+)}?\\s*$").matcher(networksSection);
+        Matcher obsGatewayMatch = Pattern.compile("(?m)^\\s*gateway\\s*:\\s*(?:\\$\\{OBSERVABILITY_GATEWAY:-)?([0-9.]+)}?\\s*$").matcher(networksSection);
+        Matcher obsRangeMatch = Pattern.compile("(?m)^\\s*ip_range\\s*:\\s*(?:\\$\\{OBSERVABILITY_IP_RANGE:-)?([0-9./]+)}?\\s*$").matcher(networksSection);
+
+        long[] obsNet = obsSubnetMatch.find() ? cidr(obsSubnetMatch.group(1).trim()) : null;
+        Long obsGateway = obsGatewayMatch.find() ? ipv4(obsGatewayMatch.group(1).trim()) : null;
+        long[] obsRange = obsRangeMatch.find() ? cidr(obsRangeMatch.group(1).trim()) : null;
+        if (obsNet == null || obsGateway == null || !inRange(obsGateway, obsNet) || obsRange == null) {
+            violations.add(COMPOSE_OBSERVABILITY + ": obs-net networks IPAM(subnet·gateway·ip_range) 선언이 불완전합니다.");
+            return violations;
+        }
+        Long apiIpValue = apiObsIp == null ? null : ipv4(apiObsIp);
+        if (apiIpValue == null || !inRange(apiIpValue, obsNet) || apiIpValue == obsGateway
+                || apiIpValue == obsNet[0] || apiIpValue == obsNet[1] || inRange(apiIpValue, obsRange)) {
+            violations.add(COMPOSE_OBSERVABILITY + ": api obs-net 고정 주소(" + apiObsIp
+                    + ")가 obs-net 서브넷 밖이거나 게이트웨이·동적 할당 구간과 겹칩니다.");
+        }
+        Matcher egovSubnetMatch = COMPOSE_NET_SUBNET.matcher(composeBaseSrc);
+        if (egovSubnetMatch.find()) {
+            long[] egovNet = cidr(egovSubnetMatch.group(1).trim());
+            if (egovNet != null && !(obsNet[1] < egovNet[0] || obsNet[0] > egovNet[1])) {
+                violations.add(COMPOSE_OBSERVABILITY + ": obs-net 서브넷(" + obsSubnetMatch.group(1).trim()
+                        + ")이 egov-net(" + egovSubnetMatch.group(1).trim() + ")과 겹칩니다.");
+            }
+        }
+        return violations;
+    }
+
+    private static String composeTopLevelSection(String source, String sectionName) {
+        String[] lines = source.replace("\r\n", "\n").split("\n", -1);
+        int start = -1;
+        for (int i = 0; i < lines.length; i++) {
+            if (lines[i].equals(sectionName + ":")) {
+                start = i;
+                break;
+            }
+        }
+        if (start < 0) {
+            return null;
+        }
+        StringBuilder section = new StringBuilder();
+        for (int i = start + 1; i < lines.length; i++) {
+            String line = lines[i];
+            if (!line.isBlank() && !line.trim().startsWith("#") && !Character.isWhitespace(line.charAt(0))) {
+                break;
+            }
+            section.append(line).append('\n');
+        }
+        return section.toString();
+    }
+
+    @Test
+    @DisplayName("[2026-12-05 · H5] 관측 오버레이는 api 9090 을 obs-net 고정 IP 에만 바인딩한다 — 0.0.0.0·IP 불일치·서브넷 충돌은 red")
+    void observabilityOverlayRejectsBroadBindingAndSubnetDrift() throws IOException {
+        Path root = resolveRepoRoot();
+        Path obsPath = root.resolve(COMPOSE_OBSERVABILITY);
+        if (ReusableHarnessProfile.current().projected() && !Files.isRegularFile(obsPath)) {
+            return;
+        }
+        String baseSrc = stripComments(HarnessSourceIndex.read(requireFile(root, COMPOSE_BASE)));
+        String obsSrc = stripComments(HarnessSourceIndex.read(requireFile(root, COMPOSE_OBSERVABILITY)));
+        assertTrue(observabilityManagementIsolationViolations(baseSrc, obsSrc).isEmpty(),
+                () -> observabilityManagementIsolationViolations(baseSrc, obsSrc).toString());
+
+        Map<String, List<String>> broken = new LinkedHashMap<>();
+        broken.put("0.0.0.0 바인딩", observabilityManagementIsolationViolations(
+                baseSrc, obsSrc.replace("${OBSERVABILITY_API_IP:-172.29.0.10}", "${OBSERVABILITY_MANAGEMENT_ADDRESS:-0.0.0.0}")));
+        broken.put("api 고정 IP 불일치", observabilityManagementIsolationViolations(
+                baseSrc, obsSrc.replace("ipv4_address: \"${OBSERVABILITY_API_IP:-172.29.0.10}\"",
+                        "ipv4_address: \"${OBSERVABILITY_API_IP:-172.29.0.11}\"")));
+        broken.put("healthcheck 127.0.0.1 복귀", observabilityManagementIsolationViolations(
+                baseSrc, obsSrc.replace("http://${OBSERVABILITY_API_IP:-172.29.0.10}:${MANAGEMENT_PORT:-9090}/actuator/health",
+                        "http://127.0.0.1:9090/actuator/health")));
+        broken.put("obs-net 서브넷과 egov-net 충돌", observabilityManagementIsolationViolations(
+                baseSrc, obsSrc.replace("172.29.0.0/24", "172.28.0.0/24")
+                        .replace("172.29.0.128/25", "172.28.0.128/25")
+                        .replace("172.29.0.1", "172.28.0.1")
+                        .replace("172.29.0.10", "172.28.0.11")));
+        broken.put("obs-net ip_range 누락", observabilityManagementIsolationViolations(
+                baseSrc, obsSrc.replaceFirst("(?m)^\\s*ip_range\\s*:.*\n", "")));
+
+        broken.forEach((name, violations) -> assertFalse(violations.isEmpty(), name));
     }
 
     /**
