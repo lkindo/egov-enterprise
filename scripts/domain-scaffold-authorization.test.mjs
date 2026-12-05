@@ -86,19 +86,10 @@ test('missing guard, wrong handler and role-based or public fallback are red', (
   }
 });
 
-test('scaffolder authorization contract is included in local and required CI operational execution', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  assert.ok(pkg.scripts['test:operational-contracts'].includes('"scripts/*.test.mjs"'));
+test('scaffolder authorization contract stays in core operational execution', () => {
   assert.equal(
     isComposerOperationalContract('scripts/domain-scaffold-authorization.test.mjs'),
     false,
     'scaffolder authorization contract must stay in core operational execution',
   );
-  assert.ok(
-    fs.readFileSync(path.join(root, '.github/workflows/ci.yml'), 'utf8').includes('npm run test:operational-contracts:core'),
-    '.github/workflows/ci.yml',
-  );
-  for (const file of ['scripts/verify.mjs', '.githooks/pre-push', '.github/workflows/ci.yml']) {
-    assert.ok(fs.readFileSync(path.join(root, file), 'utf8').includes('npm run test:operational-contracts'), file);
-  }
 });

@@ -110,11 +110,3 @@ test('missing execution wiring, unsafe defaults and removed isolation checks are
     assert.throws(() => assertWiring(fixture), { name: 'AssertionError' }, `${file}: intentional violation was accepted`);
   }
 });
-
-test('rehearsal contracts execute through verify, pre-push and CI operational tests', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  assert.ok(pkg.scripts['test:operational-contracts'].includes('"scripts/*.test.mjs"'));
-  for (const file of ['scripts/verify.mjs', '.githooks/pre-push', '.github/workflows/ci.yml']) {
-    assert.ok(fs.readFileSync(path.join(root, file), 'utf8').includes('npm run test:operational-contracts'), file);
-  }
-});

@@ -10,7 +10,7 @@ import { createEngine } from './engine.mjs';
 import { createAi } from './ai.mjs';
 import { checkedPath, readBoundedFile, inspectFolder, inspectZip, extractZip, parseDdl, INPUT_LIMITS } from './inputs.mjs';
 
-const STATIC = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/api.js': ['api.js', 'text/javascript; charset=utf-8'], '/dom.js': ['dom.js', 'text/javascript; charset=utf-8'], '/profiles.js': ['profiles.js', 'text/javascript; charset=utf-8'], '/styles.css': ['styles.css', 'text/css; charset=utf-8'], '/fonts/PretendardVariable.woff2': ['fonts/PretendardVariable.woff2', 'font/woff2'] };
+const STATIC = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/api.js': ['api.js', 'text/javascript; charset=utf-8'], '/dom.js': ['dom.js', 'text/javascript; charset=utf-8'], '/profiles.js': ['profiles.js', 'text/javascript; charset=utf-8'], '/workspace-logic.mjs': ['workspace-logic.mjs', 'text/javascript; charset=utf-8'], '/styles.css': ['styles.css', 'text/css; charset=utf-8'], '/fonts/PretendardVariable.woff2': ['fonts/PretendardVariable.woff2', 'font/woff2'] };
 const IMPORT_KINDS = ['ledger', 'confirmed-ledger', 'skeleton', 'review', 'standard-columns'];
 // 실행 비밀(launch secret)을 싣는 전용 헤더. 비밀은 터미널 주소의 조각(#launch=)으로만 화면에 전달된다.
 const LAUNCH_HEADER = 'x-migration-workspace-launch';

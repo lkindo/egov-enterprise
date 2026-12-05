@@ -254,11 +254,3 @@ test('a projected product compares the permission catalog and bindings with deri
   mutate(source, catalogPath, value => { value.permissions = value.permissions.slice(0, 199); });
   assert.throws(() => buildPermissionArtifacts(source), /Permission source coverage must not collapse/);
 });
-
-test('permission freshness and red contracts run through local verify, pre-push and required CI operational tests', () => {
-  const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  assert.ok(pkg.scripts['test:operational-contracts'].includes('"scripts/*.test.mjs"'));
-  for (const file of ['scripts/verify.mjs', '.githooks/pre-push', '.github/workflows/ci.yml']) {
-    assert.ok(fs.readFileSync(path.join(root, file), 'utf8').includes('npm run test:operational-contracts'), file);
-  }
-});

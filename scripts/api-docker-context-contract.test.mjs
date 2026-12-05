@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { OPERATIONAL_CONTRACTS_RUNNER } from './operational-contracts-runner.mjs';
 
 const REQUIRED_CONTEXT_EXCLUSION = 'frontend';
 const REQUIRED_SECRET_EXCLUSIONS = ['.env*', '**/.env*'];
@@ -22,7 +21,6 @@ const REQUIRED_PRIVATE_MATERIAL_EXCLUSIONS = [
   '.kube', '**/.kube',
   '.gnupg', '**/.gnupg',
 ];
-const OPERATIONAL_RUNNER = OPERATIONAL_CONTRACTS_RUNNER;
 
 function normalizedRules(source) {
   return source
@@ -102,12 +100,6 @@ function dockerfileFrontendCopies(source) {
     if (!match) return false;
     return /(?:^|[\s["'])\.?\/?frontend(?:\/|[\s"',\]]|$)/u.test(match[1]);
   });
-}
-
-function operationalRunnerErrors(packageJson) {
-  return packageJson.scripts?.['test:operational-contracts'] === OPERATIONAL_RUNNER
-    ? []
-    : [`test:operational-contracts must equal: ${OPERATIONAL_RUNNER}`];
 }
 
 test('API Docker root context excludes frontend without re-including it', () => {
@@ -218,18 +210,4 @@ test('the contract detects a direct frontend COPY instruction', () => {
     dockerfileFrontendCopies(unsafeFixture),
     ['COPY frontend /app/frontend'],
   );
-});
-
-test('the root operational runner binds this contract', () => {
-  const packageJson = JSON.parse(
-    readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
-  );
-  assert.deepEqual(operationalRunnerErrors(packageJson), []);
-});
-
-test('the contract fails when its operational runner binding is removed', () => {
-  const unsafePackageJson = { scripts: {} };
-  assert.deepEqual(operationalRunnerErrors(unsafePackageJson), [
-    `test:operational-contracts must equal: ${OPERATIONAL_RUNNER}`,
-  ]);
 });

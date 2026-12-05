@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import {
   mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
 } from 'node:fs';
@@ -14,6 +15,7 @@ import {
   assertRepositoryIndexAppendOnly,
   canonicalJsonBytes,
 } from './ui-quality-evidence-durability.mjs';
+import { SCENARIO_CONTRACT_SOURCES, scenarioContractSourceHash } from './ui-quality-scenario-contract-hash.mjs';
 
 const POLICY_ROOT_KEYS = [
   'schemaVersion', 'decisionId', 'status', 'storeMode', 'artifactProvider',
@@ -341,4 +343,23 @@ test('required operational CI passes the immutable event base to the append-only
     workflow,
     /UI_QUALITY_INDEX_BASE_SHA:\s*\$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.event\.before \}\}/u,
   );
+});
+
+test('scenario provenance binds the validator, original regression tests and hash algorithm', () => {
+  assert.deepEqual(SCENARIO_CONTRACT_SOURCES, [
+    'scripts/ui-quality-scenarios-contract.test.mjs',
+    'scripts/ui-quality-scenarios-contract.mjs',
+    'scripts/ui-quality-scenario-contract-hash.mjs',
+  ]);
+  const files = Object.fromEntries(SCENARIO_CONTRACT_SOURCES.map(path => [path,
+    createHash('sha256').update(readFileSync(new URL(`../${path}`, import.meta.url))).digest('hex')]));
+  const initial = scenarioContractSourceHash(path => files[path]);
+  for (const changed of SCENARIO_CONTRACT_SOURCES) {
+    assert.notEqual(scenarioContractSourceHash(path => path === changed ? '0'.repeat(64) : files[path]), initial, changed);
+  }
+  assert.throws(() => scenarioContractSourceHash(() => undefined), /Invalid scenario contract source hash/);
+  const runner = readFileSync(new URL('../frontend/scripts/ui-quality-baseline-runner.mjs', import.meta.url), 'utf8');
+  const readback = readFileSync(new URL('./ui-quality-evidence-durability.mjs', import.meta.url), 'utf8');
+  assert.match(runner, /scenarioContractSourceHash\(relativePath => boundSourceFileHash\(buildSha, relativePath\)\)/);
+  assert.match(readback, /hashKey === 'scenarioContractHash'[\s\S]*?scenarioContractSourceHash\(readHash\)/);
 });

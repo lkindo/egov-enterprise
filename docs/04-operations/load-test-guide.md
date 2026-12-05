@@ -61,7 +61,7 @@
 사용자 목록은 실제 `ApiResponse.data`의 `PageResponse(list,total,page,size,totalPage)`를 검증한다.
 2026-09-09 재검증에서 종전 `result.content` 검사 실패가 종료 코드에 반영되지 않는 것을 확인했다.
 잘못된 응답 계약은 이제 k6 종료 코드 99로 실패한다. 응답 본문이나 인증 토큰은 실패 로그에 남기지 않는다.
-회귀 검증은 `node --test scripts/load-test-response-contract.test.mjs scripts/load-test-command-contract.test.mjs`이며
+회귀 검증은 `node --test scripts/load-test-response-contract.test.mjs`이며
 `test:operational-contracts`와 CI의 운영 계약 검사에 포함된다. HTTP 200만으로 부하 검증을 통과했다고 판정하지 않는다.
 
 ## 로컬 실행

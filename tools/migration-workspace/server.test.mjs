@@ -44,6 +44,7 @@ test('loopback server rejects cross-origin/Host/token bypass and serves only all
   assert.equal(await navigate(app.url), 200);
   assert.equal(await navigate(`${app.url}/api/session`), 403);
   assert.equal(await navigate(`${app.url}/app.js`), 403);
+  assert.equal((await fetch(`${app.url}/workspace-logic.mjs`)).status, 200);
   assert.equal((await fetch(`${app.url}/../workspace.json`)).status, 403);
   assert.equal((await fetch(`${app.url}/api/state`, { headers })).status, 200);
 });

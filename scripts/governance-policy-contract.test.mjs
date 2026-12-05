@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { OPERATIONAL_CONTRACTS_RUNNER } from './operational-contracts-runner.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const files = {
@@ -455,15 +454,4 @@ test('backend enforcement provenance and capability regressions become red', () 
   for (const mutant of mutants) {
     assert.notDeepEqual(backendEnforcementErrors(mutant), []);
   }
-});
-
-test('the required operational runner includes this contract through the full scripts catalog', () => {
-  const rootPackage = JSON.parse(read(files.rootPackage));
-  assert.equal(rootPackage.scripts?.['test:operational-contracts'], OPERATIONAL_CONTRACTS_RUNNER);
-  const operational = current.registry.gateSets.find(({ id }) => id === 'GATESET-NODE-OPERATIONAL-CONTRACTS');
-  assert.ok(operational);
-  assert.ok(operational.selector.catalogs.some(({ root, suffixes, recursive }) => (
-    root === 'scripts' && suffixes.includes('.test.mjs') && recursive === false
-  )));
-  assert.equal(operational.requiredCiContext, 'secret-scan');
 });

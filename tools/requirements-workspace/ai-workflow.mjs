@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { ANALYSIS_SCHEMA, BATCH_ANALYSIS_SCHEMA, DECOMPOSITION_SCHEMA, MAX_PROJECT_ISSUES, aiInputDigest, buildAiRequest, buildCorrectionRequest, seedAnalysis, validateAnalysisProposal, validateAnalysisBatchProposal, validateDecompositionProposal, projectAnalysisBacklog, safeValidationFailures, validatePrivateAiValue } from './ai-contract.mjs';
 import { planAnalysisBatches, coalesceAnalysisBatches, MAX_ANALYSIS_BATCHES, fitsDirectAnalysis } from './ai-analysis-batches.mjs';
-import { AI_MODEL, AI_EFFORT, AI_ANALYSIS_EFFORT, MAX_ANALYSIS_MODEL_CALLS, aiEffortForPhase, createCliRunner, findClaudeExecutable } from './ai-cli.mjs';
+import { AI_EFFORT, AI_ANALYSIS_EFFORT, MAX_ANALYSIS_MODEL_CALLS, aiEffortForPhase, createCliRunner, findAiExecutable, isValidAiModel, resolveAiConfig } from './ai-cli.mjs';
 import { assertExternalWorkspace } from './store.mjs';
 import { prepareVisualAttachments } from './ai-attachments.mjs';
 import { PROMPT_VERSION } from './ai-prompts.mjs';
@@ -46,7 +46,7 @@ export function validateAiMetadata(value) {
   for (const job of value.jobs) {
     exact(job, ['id', 'phase', 'status', 'inputDigest', 'startedAt', 'completedAt', 'appliedAt', 'model', 'effort', 'includeVisuals', 'analysisAttachmentPolicy', 'analysisBatchLimit', 'attempts', 'batches', 'inputRef', 'contextRef', 'resultRef', 'errorCode', 'usage', 'fullPipeline', 'promptVersion', 'stage', 'stageProgress', 'modelCalls', 'checkpoints', 'reusedStages', 'resumeFrom', 'promptRefs', 'sensitivityWarnings', 'validationFailures', 'callMetrics', 'checkpointResets']);
     try { validateSensitivityWarnings(job.sensitivityWarnings ?? []); } catch { fail('AI_METADATA_INVALID'); }
-    if (!/^[a-f0-9-]{36}$/.test(job.id ?? '') || ids.has(job.id) || !['analysis', 'decomposition'].includes(job.phase) || !statuses.includes(job.status) || !/^[a-f0-9]{64}$/.test(job.inputDigest ?? '') || !Number.isFinite(Date.parse(job.startedAt)) || job.model !== AI_MODEL || ![AI_EFFORT, AI_ANALYSIS_EFFORT].includes(job.effort)) fail('AI_METADATA_INVALID');
+    if (!/^[a-f0-9-]{36}$/.test(job.id ?? '') || ids.has(job.id) || !['analysis', 'decomposition'].includes(job.phase) || !statuses.includes(job.status) || !/^[a-f0-9]{64}$/.test(job.inputDigest ?? '') || !Number.isFinite(Date.parse(job.startedAt)) || !isValidAiModel(job.model) || ![AI_EFFORT, AI_ANALYSIS_EFFORT].includes(job.effort)) fail('AI_METADATA_INVALID');
     ids.add(job.id); reference(job.inputRef, 'baseline'); reference(job.contextRef, 'ai');
     if (job.includeVisuals !== undefined && typeof job.includeVisuals !== 'boolean') fail('AI_METADATA_INVALID');
     if (job.analysisAttachmentPolicy !== undefined && (job.phase !== 'analysis' || !['none', 'direct'].includes(job.analysisAttachmentPolicy) || job.analysisAttachmentPolicy === 'direct' && (job.fullPipeline || job.checkpoints?.discovery))) fail('AI_METADATA_INVALID');
@@ -118,7 +118,7 @@ export function createAiWorkflow({ store, commit, confirmAnalysis, applyDecompos
   }
   function view(snapshot) {
     let available = true;
-    if (!runner) { try { findClaudeExecutable(); } catch { available = false; } }
+    if (!runner) { try { findAiExecutable(); } catch { available = false; } }
     const workflow = ai(snapshot), job = current(snapshot);
     let result, unavailable = false;
     try { result = proposal(job); }
@@ -132,7 +132,7 @@ export function createAiWorkflow({ store, commit, confirmAnalysis, applyDecompos
       try { const batches = planAnalysisBatches(snapshot, workflow.decisions); if (batches.length > 1) seedAnalysis(snapshot); planCache = { digest: inputDigests.analysis, value: { batches: batches.length } }; }
       catch (error) { planCache = { digest: inputDigests.analysis, value: { errorCode: /^[A-Z][A-Z_]+$/.test(error.code ?? '') ? error.code : 'AI_RUN_FAILED' } }; }
     }
-    return { available, model: AI_MODEL, effort: AI_ANALYSIS_EFFORT, readingEffort: AI_EFFORT, current: visible ?? null, active: Boolean(active), proposal: result, decisions: workflow.decisions, history: workflow.jobs.slice(-10), analysisPlan: planCache.value, inputDigests };
+    return { available, model: resolveAiConfig().model, effort: AI_ANALYSIS_EFFORT, readingEffort: AI_EFFORT, current: visible ?? null, active: Boolean(active), proposal: result, decisions: workflow.decisions, history: workflow.jobs.slice(-10), analysisPlan: planCache.value, inputDigests };
   }
   function mark(id, mutate) {
     const snapshot = store.read();
@@ -144,7 +144,8 @@ export function createAiWorkflow({ store, commit, confirmAnalysis, applyDecompos
     const snapshot = store.read(), workflow = ai(snapshot);
     if (snapshot.revision !== revision) fail('WORKSPACE_REVISION_CONFLICT');
     if (!['analysis', 'decomposition'].includes(payload.phase)) fail('AI_PHASE_INVALID');
-    if (payload.consent !== true || payload.model !== AI_MODEL) fail('AI_CONSENT_REQUIRED');
+    const configuredModel = resolveAiConfig().model;
+    if (payload.consent !== true || payload.model !== configuredModel) fail('AI_CONSENT_REQUIRED');
     if (payload.includeVisuals !== undefined && typeof payload.includeVisuals !== 'boolean') fail('AI_CONSENT_REQUIRED');
     if (payload.fullPipeline !== undefined && typeof payload.fullPipeline !== 'boolean' || payload.fullPipeline && payload.phase !== 'analysis') fail('AI_PHASE_INVALID');
     if (payload.reuseCheckpoints !== undefined && typeof payload.reuseCheckpoints !== 'boolean') fail('AI_PHASE_INVALID');
@@ -166,7 +167,7 @@ export function createAiWorkflow({ store, commit, confirmAnalysis, applyDecompos
     }
     const useEvidenceReferences = payload.phase === 'analysis' || payload.fullPipeline === true;
     const request = buildAiRequest(snapshot, payload.phase, workflow.decisions, { ...batchOptions(0), previousAnalysis: initialAnalysis, analysisEvidence, evidenceReferences: useEvidenceReferences });
-    if (!runner) findClaudeExecutable();
+    if (!runner) findAiExecutable();
     const progress = job => job.batches?.completed ?? (job.checkpoints?.analysis ? 1 : 0);
     const depth = job => Number(Boolean(job.checkpoints?.planning)) * 4 + Number(Boolean(job.checkpoints?.review)) * 2 + Number(Boolean(job.checkpoints?.discovery));
     const requestedPolicy = payload.fullPipeline || payload.includeVisuals === false ? 'none' : 'direct';
@@ -175,7 +176,7 @@ export function createAiWorkflow({ store, commit, confirmAnalysis, applyDecompos
     const callMetrics = emptyCallMetrics();
     const saved = resumable?.checkpoints ?? {};
     const checkpoints = payload.fullPipeline ? structuredClone(saved) : Object.fromEntries(['discovery', 'analysis'].filter(key => saved[key]).map(key => [key, structuredClone(saved[key])]));
-    const job = { id: jobId, phase: payload.phase, status: 'running', inputDigest, startedAt: now(), model: AI_MODEL, effort: AI_ANALYSIS_EFFORT, includeVisuals: payload.includeVisuals !== false, ...(payload.phase === 'analysis' ? { analysisAttachmentPolicy: requestedPolicy, analysisBatchLimit: priorSingleBatch ? 1 : 3 } : {}), promptVersion: PROMPT_VERSION, ...(payload.fullPipeline ? { fullPipeline: true } : {}), stage: payload.fullPipeline ? 'reading' : payload.phase, modelCalls: 0, callMetrics: structuredClone(callMetrics), promptRefs: [], checkpoints, reusedStages: [], ...(resumable ? { resumeFrom: resumable.id } : {}),
+    const job = { id: jobId, phase: payload.phase, status: 'running', inputDigest, startedAt: now(), model: configuredModel, effort: AI_ANALYSIS_EFFORT, includeVisuals: payload.includeVisuals !== false, ...(payload.phase === 'analysis' ? { analysisAttachmentPolicy: requestedPolicy, analysisBatchLimit: priorSingleBatch ? 1 : 3 } : {}), promptVersion: PROMPT_VERSION, ...(payload.fullPipeline ? { fullPipeline: true } : {}), stage: payload.fullPipeline ? 'reading' : payload.phase, modelCalls: 0, callMetrics: structuredClone(callMetrics), promptRefs: [], checkpoints, reusedStages: [], ...(resumable ? { resumeFrom: resumable.id } : {}),
       ...(batches?.length > 1 ? { batches: { completed: 0, total: batches.length } } : {}), sensitivityWarnings: collectSensitivityWarnings({ backlog: snapshot.backlog, decisions: workflow.decisions }), inputRef: store.writeArchive('baseline', JSON.stringify(snapshot.backlog)), contextRef: store.writeArchive('ai', JSON.stringify(snapshot.metadata.context)) };
     commit(revision, next => { next.metadata.ai ??= empty(); next.metadata.ai.jobs.push(job); });
     const controller = new AbortController();
@@ -271,7 +272,7 @@ export function createAiWorkflow({ store, commit, confirmAnalysis, applyDecompos
           let response, waitMs = 0; const began = performance.now();
           try {
             try { response = await execute(wire); } finally { waitMs = Math.max(0, Math.round(performance.now() - began)); }
-            if (response.model !== AI_MODEL || response.effort !== aiEffortForPhase(args.request.phase)) fail('AI_MODEL_MISMATCH');
+            if (response.model !== configuredModel || response.effort !== aiEffortForPhase(args.request.phase)) fail('AI_MODEL_MISMATCH');
             usage.inputTokens += response.usage?.inputTokens ?? 0; usage.outputTokens += response.usage?.outputTokens ?? 0; operation.usage = { ...usage };
             if (!await isCurrent()) fail('AI_STALE_INPUT');
             return evidence ? { ...response, output: evidence.resolve(response.output) } : response;
@@ -424,7 +425,7 @@ export function createAiWorkflow({ store, commit, confirmAnalysis, applyDecompos
             try {
               response = await run({ request: attemptRequest, attachments: visuals.attachments, schema: responseSchema, cwd, signal: controller.signal, preparedEvidence: attemptRequest === currentRequest ? preparedEvidence : undefined });
               if (!await isCurrent()) return;
-              if (response.model !== AI_MODEL || response.effort !== aiEffortForPhase(attemptRequest.phase)) fail('AI_MODEL_MISMATCH');
+              if (response.model !== configuredModel || response.effort !== aiEffortForPhase(attemptRequest.phase)) fail('AI_MODEL_MISMATCH');
               delta = response.output;
               next = batches?.length > 1 ? validateAnalysisBatchProposal(response.output, snapshot, group.sources, output, { idPrefix: currentRequest.data.analysisBatch.idPrefix }) : response.output;
               if (!(batches?.length > 1) || group.end === batches.length - 1) validated = job.phase === 'analysis' ? validateAnalysisProposal(next, snapshot) : validateDecompositionProposal(next, snapshot);
@@ -570,7 +571,7 @@ export function createAiWorkflow({ store, commit, confirmAnalysis, applyDecompos
         }
       });
       if (payload.continueWithAI === true) {
-        const next = store.read(), phase = planningOnly ? 'decomposition' : 'analysis'; await begin(next.revision, { phase, consent: true, model: AI_MODEL, includeVisuals: job.includeVisuals !== false, ...(job.fullPipeline ? { fullPipeline: true } : {}), inputDigest: aiInputDigest(next, phase, ai(next).decisions) });
+        const next = store.read(), phase = planningOnly ? 'decomposition' : 'analysis'; await begin(next.revision, { phase, consent: true, model: resolveAiConfig().model, includeVisuals: job.includeVisuals !== false, ...(job.fullPipeline ? { fullPipeline: true } : {}), inputDigest: aiInputDigest(next, phase, ai(next).decisions) });
       }
       return;
     }
@@ -592,7 +593,7 @@ export function createAiWorkflow({ store, commit, confirmAnalysis, applyDecompos
         const stored = next.metadata.ai.jobs.find(item => item.id === job.id); stored.status = 'applied'; stored.appliedAt = now();
       });
       if (job.phase === 'analysis' && !job.fullPipeline && payload.continueWithAI === true) {
-        const next = store.read(); await begin(next.revision, { phase: 'decomposition', consent: true, model: AI_MODEL, includeVisuals: job.includeVisuals !== false, inputDigest: aiInputDigest(next, 'decomposition', ai(next).decisions) });
+        const next = store.read(); await begin(next.revision, { phase: 'decomposition', consent: true, model: resolveAiConfig().model, includeVisuals: job.includeVisuals !== false, inputDigest: aiInputDigest(next, 'decomposition', ai(next).decisions) });
       }
       return;
     }

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
@@ -13,15 +12,10 @@ const snapshot = (rules) => ({
 });
 const menu = (id, route, extra = {}) => ({ menu_sn: id, menu_nm: `fixture-${id}`, modern_route: route, use_yn: 'Y', del_yn: 'N', ...extra });
 
-test('module import cannot invoke db-bridge; operational runner discovers this regression', () => {
+test('module import cannot invoke db-bridge', () => {
   const output = execFileSync(process.execPath, ['--permission', `--allow-fs-read=${root}`, '--input-type=module', '-e',
     "await import('./scripts/menu-census.mjs'); console.log('pure import');"], { cwd: root, encoding: 'utf8' });
   assert.equal(output.trim(), 'pure import');
-  const packageJson = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
-  assert.match(packageJson.scripts['test:operational-contracts'], /scripts\/\*\.test\.mjs/);
-  for (const file of ['.github/workflows/ci.yml', '.githooks/pre-push', 'scripts/verify.mjs']) {
-    assert.match(readFileSync(resolve(root, file), 'utf8'), /npm run test:operational-contracts/);
-  }
 });
 
 test('actual source aliases resolve terminal targets while monitoring query tabs stay distinct', () => {

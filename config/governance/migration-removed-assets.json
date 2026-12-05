@@ -84,6 +84,11 @@
       "coveredBy": "원본 저장소 test:migration-workspace 및 test:operational-contracts"
     },
     {
+      "file": "tools/migration-workspace/public-logic.test.mjs",
+      "reason": "로컬 이관 작업공간 UI 순수 로직 시험으로 생성 애플리케이션 프로젝트에서 제외된다.",
+      "coveredBy": "원본 저장소 test:migration-workspace 및 test:operational-contracts"
+    },
+    {
       "file": "tools/migration-workspace/server.test.mjs",
       "reason": "로컬 이관 작업공간 서버 시험으로 생성 애플리케이션 프로젝트에서 제외된다.",
       "coveredBy": "원본 저장소 test:migration-workspace 및 test:operational-contracts"
