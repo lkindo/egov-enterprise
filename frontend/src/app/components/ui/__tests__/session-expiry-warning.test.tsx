@@ -137,9 +137,10 @@ describe('SessionExpiryWarning', () => {
 
     /**
      * 만료 힌트 쿠키는 같은 브라우저의 탭이 함께 쓴다. 한 탭에서 연장하면 다른 탭의 경고는 화면의 숫자가 아니라
-     * 그 쿠키를 따라야 한다 — 숫자만 세다 0 에서 로그아웃하면 방금 연장한 세션을 다른 탭이 끊는다.
+     * 그 쿠키를 따라야 한다 — 숫자만 세다 0 에서 로그아웃하면 방금 연장한 세션을 다른 탭이 끊는다. 같은 이유로
+     * 쿠키가 만료와 함께 사라진 뒤와 연장 응답을 기다리는 동안에도 화면의 숫자가 아니라 만료 시각으로 판단한다.
      */
-    describe('다른 탭이 세션을 연장했을 때', () => {
+    describe('카운트다운은 화면의 숫자가 아니라 만료 시각을 따른다', () => {
         beforeEach(() => {
             vi.useFakeTimers({ shouldAdvanceTime: true });
             // 로그아웃 뒤의 화면 이동(jsdom 미구현)까지 가지 않게 끝나지 않는 로그아웃으로 둔다.
@@ -182,6 +183,60 @@ describe('SessionExpiryWarning', () => {
 
             await act(() => vi.advanceTimersByTimeAsync(3000));
 
+            expect(logoutMock).toHaveBeenCalled();
+        });
+
+        it('만료와 함께 힌트 쿠키가 사라져도 마지막으로 읽은 만료 시각에 로그아웃한다', async () => {
+            setSessionExp(90 * 1000);
+            render(<SessionExpiryWarning />);
+            expect(await screen.findByRole('dialog')).toBeInTheDocument();
+
+            // 숨은 탭처럼 타이머가 밀린 사이 만료 시각이 지났고, 힌트 쿠키도 수명이 다해 사라졌다.
+            document.cookie = 'session_exp=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
+            vi.setSystemTime(Date.now() + 2 * 60 * 1000);
+            await act(() => vi.advanceTimersByTimeAsync(1500));
+
+            expect(logoutMock).toHaveBeenCalled();
+        });
+
+        it('연장 응답을 기다리는 사이 만료 시각이 지나도 그 요청이 연장한 세션을 끊지 않는다', async () => {
+            setSessionExp(1500);
+            let respond: () => void = () => {};
+            reissueMock.mockImplementation(() => new Promise<void>(resolve => {
+                respond = () => {
+                    setSessionExp(30 * 60 * 1000);
+                    resolve();
+                };
+            }));
+            render(<SessionExpiryWarning />);
+            const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+            await user.click(await screen.findByRole('button', { name: '세션 연장' }));
+            await waitFor(() => expect(reissueMock).toHaveBeenCalledTimes(1));
+
+            await act(() => vi.advanceTimersByTimeAsync(3000)); // 만료 시각이 지났고 응답은 아직 없다
+            expect(logoutMock).not.toHaveBeenCalled();
+
+            await act(async () => respond());
+            await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+            expect(logoutMock).not.toHaveBeenCalled();
+        });
+
+        it('기다린 연장이 실패로 끝나면 지난 만료 시각대로 로그아웃한다', async () => {
+            setSessionExp(1500);
+            let fail: () => void = () => {};
+            reissueMock.mockImplementation(() => new Promise<void>((_, reject) => {
+                fail = () => reject(new Error('503 Service Unavailable'));
+            }));
+            render(<SessionExpiryWarning />);
+            const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+            await user.click(await screen.findByRole('button', { name: '세션 연장' }));
+            await waitFor(() => expect(reissueMock).toHaveBeenCalledTimes(1));
+
+            await act(() => vi.advanceTimersByTimeAsync(3000));
+            expect(logoutMock).not.toHaveBeenCalled();
+
+            await act(async () => fail());
+            await act(() => vi.advanceTimersByTimeAsync(1500));
             expect(logoutMock).toHaveBeenCalled();
         });
     });
