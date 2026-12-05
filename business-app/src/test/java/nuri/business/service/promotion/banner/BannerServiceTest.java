@@ -486,4 +486,43 @@ class BannerServiceTest {
                         BannerDto.builder().bnrSn(1L).bnrNm("새 이름").linkUrl("javascript:alert(1)").version(0).build()))
                 .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
     }
+
+    @Test
+    @DisplayName("배너 목록 조회 — 빈 문자열 키워드는 전체 조회로 분기한다")
+    void getBannerList_emptyKeywordUsesFindAll() {
+        Pageable pageable = PageRequest.of(0, 10);
+        Banner banner = Banner.builder().bnrSn(1L).bnrNm("Banner").build();
+        given(bannerRepository.findAll(pageable)).willReturn(new PageImpl<>(List.of(banner)));
+
+        Page<BannerDto> result = bannerService.getBannerList("", pageable);
+
+        assertThat(result.getContent()).hasSize(1);
+        verify(bannerRepository).findAll(pageable);
+        verify(bannerRepository, org.mockito.Mockito.never()).findByBnrNmContaining(any(), any());
+    }
+
+    @Test
+    @DisplayName("배너 수정·삭제 — 이전 첨부가 null 일 때 새 첨부 추가·첨부 없는 삭제는 flush 나 release 를 호출하지 않는다")
+    void updateAndDeleteBanner_whenPreviousAttachmentWasNullSkipsRelease() {
+        authenticate("BANNER_UPDATE");
+        Banner existing = Banner.builder().bnrSn(5L).bnrNm("Old").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
+        given(bannerRepository.findById(5L)).willReturn(Optional.of(existing));
+
+        bannerService.updateBanner(BannerDto.builder()
+                .bnrSn(5L).bnrNm("Attached").atchFileSn(202L).version(0).build());
+
+        assertThat(existing.getAtchFileSn()).isEqualTo(202L);
+        verify(attachmentAssignmentPolicy).assertAssignable(202L);
+        verify(bannerRepository, org.mockito.Mockito.never()).flush();
+        verify(attachmentAssignmentPolicy, org.mockito.Mockito.never()).releaseIfUnreferenced(any());
+
+        authenticate("BANNER_DELETE");
+        Banner noAttachment = Banner.builder().bnrSn(6L).bnrNm("NoFile").build();
+        given(bannerRepository.findById(6L)).willReturn(Optional.of(noAttachment));
+        bannerService.deleteBanner(6L);
+        verify(bannerRepository).delete(noAttachment);
+        verify(bannerRepository, org.mockito.Mockito.never()).flush();
+        verify(attachmentAssignmentPolicy, org.mockito.Mockito.never()).releaseIfUnreferenced(any());
+    }
 }

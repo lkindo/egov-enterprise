@@ -1555,4 +1555,111 @@ class SurveyServiceTest {
         given(infoRepository.findSurveyIdByArticleId(articleId)).willReturn(Optional.of(201L));
         given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(versioned(SurveyInfo.builder().srvySn(201L).build())));
     }
+
+    private enum SurveyWriteOp {
+        INSERT_TMPLAT, UPDATE_TMPLAT, DELETE_TMPLAT,
+        INSERT_SURVEY, UPDATE_SURVEY, COPY_SURVEY, DELETE_SURVEY,
+        INSERT_QUESTION, UPDATE_QUESTION, DELETE_QUESTION,
+        INSERT_ITEM, UPDATE_ITEM, DELETE_ITEM
+    }
+
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> deniedSurveyWrites() {
+        return java.util.Arrays.stream(SurveyWriteOp.values()).flatMap(op ->
+                java.util.stream.Stream.of("NONE", "WRONG_PERMISSION")
+                        .map(identity -> org.junit.jupiter.params.provider.Arguments.of(op, identity)));
+    }
+
+    @ParameterizedTest(name = "{0} denies {1} before repository access")
+    @org.junit.jupiter.params.provider.MethodSource("deniedSurveyWrites")
+    @DisplayName("설문 쓰기 메서드 전부는 필요한 권한이 없으면 의존성 조회 전에 ACCESS_DENIED 로 거부한다")
+    void allWriteOperationsRequireExactPermissionBeforeRepositoryAccess(SurveyWriteOp op, String identity) {
+        if ("NONE".equals(identity)) {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        } else {
+            String wrongPermission = switch (op) {
+                case INSERT_TMPLAT, INSERT_SURVEY, COPY_SURVEY, INSERT_QUESTION, INSERT_ITEM -> "SURVEY_UPDATE_ALL";
+                case UPDATE_TMPLAT, UPDATE_SURVEY, UPDATE_QUESTION, UPDATE_ITEM -> "SURVEY_CREATE_ALL";
+                case DELETE_TMPLAT, DELETE_SURVEY, DELETE_QUESTION, DELETE_ITEM -> "SURVEY_UPDATE_ALL";
+            };
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                    nuri.business.support.AuthorizationTestPrincipal.authentication("viewer", "VIEWER", wrongPermission));
+        }
+
+        Runnable action = switch (op) {
+            case INSERT_TMPLAT -> () -> surveyService.insertTmplat(SurveyTemplateDto.builder().srvyTmpltTypeCd("A").build());
+            case UPDATE_TMPLAT -> () -> surveyService.updateTmplat(SurveyTemplateDto.builder().srvyTmpltSn(1L).version(0).build());
+            case DELETE_TMPLAT -> () -> surveyService.deleteTmplat(1L);
+            case INSERT_SURVEY -> () -> surveyService.insertSurvey(SurveyInfoDto.builder().srvyTtl("S").srvyTmpltSn(1L).build());
+            case UPDATE_SURVEY -> () -> surveyService.updateSurvey(SurveyInfoDto.builder().srvySn(1L).srvyTmpltSn(1L).version(0).build());
+            case COPY_SURVEY -> () -> surveyService.copySurvey(1L, nuri.business.service.survey.dto.SurveyCopyRequest.builder().srvyTtl("Copy").build());
+            case DELETE_SURVEY -> () -> surveyService.deleteSurvey(1L);
+            case INSERT_QUESTION -> () -> surveyService.insertQuestion(SurveyQuestionDto.builder().srvySn(1L).srvyVersion(0).build());
+            case UPDATE_QUESTION -> () -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyQstnSn(1L).srvySn(1L).srvyVersion(0).build());
+            case DELETE_QUESTION -> () -> surveyService.deleteQuestion(1L, 2L, 0);
+            case INSERT_ITEM -> () -> surveyService.insertItem(SurveyArticleDto.builder().srvyQstnSn(1L).srvyVersion(0).build());
+            case UPDATE_ITEM -> () -> surveyService.updateItem(SurveyArticleDto.builder().srvyArtclSn(1L).srvyVersion(0).build());
+            case DELETE_ITEM -> () -> surveyService.deleteItem(1L, 0);
+        };
+
+        assertThatThrownBy(action::run)
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+        verifyNoInteractions(tmplatRepository, infoRepository, qesitmRepository, iemRepository, rsltRepository, rspdntRepository, entityManager);
+    }
+
+    @Test
+    @DisplayName("설문 등록·수정 — 존재하지 않는 템플릿 번호는 RESOURCE_NOT_FOUND 이고 저장·잠금하지 않는다")
+    void insertAndUpdateSurvey_rejectMissingTemplate() {
+        given(tmplatRepository.existsById(999L)).willReturn(false);
+
+        assertThatThrownBy(() -> surveyService.insertSurvey(SurveyInfoDto.builder()
+                .srvyTtl("제목").srvyTmpltSn(999L).build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
+
+        assertThatThrownBy(() -> surveyService.updateSurvey(SurveyInfoDto.builder()
+                .srvySn(201L).srvyTtl("제목").srvyTmpltSn(999L).version(0).build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
+
+        verify(infoRepository, never()).save(any());
+        verify(infoRepository, never()).findByIdForSubmission(any());
+    }
+
+    @Test
+    @DisplayName("설문 수정 — 문항이 없어도 응답자가 있으면 템플릿 변경을 거부하고 기존 템플릿을 유지한다")
+    void updateSurvey_withRespondentsButNoQuestions_rejectsTemplateChange() {
+        SurveyInfo info = versioned(SurveyInfo.builder().srvySn(201L).srvyTmpltSn(101L).srvyTtl("OLD").build());
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(Optional.of(info));
+        given(tmplatRepository.existsById(102L)).willReturn(true);
+        given(qesitmRepository.existsBySrvySn(201L)).willReturn(false);
+        given(rspdntRepository.existsBySrvySn(201L)).willReturn(true);
+
+        assertThatThrownBy(() -> surveyService.updateSurvey(SurveyInfoDto.builder()
+                .srvySn(201L).srvyTmpltSn(102L).srvyTtl("NEW").version(0).build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
+                .hasMessageContaining("템플릿은 변경할 수 없습니다");
+        assertThat(info.getSrvyTmpltSn()).isEqualTo(101L);
+    }
+
+    @Test
+    @DisplayName("설문 복제 — 원본 문항이 없으면 선택 항목 저장소 조회·저장 없이 사본만 만든다")
+    void copySurvey_withZeroQuestionsSkipsItemRepository() {
+        SurveyInfo source = SurveyInfo.builder().srvySn(10L).srvyTtl("원본").srvyTmpltSn(3L).build();
+        given(infoRepository.findByIdForSubmission(10L)).willReturn(Optional.of(source));
+        given(infoRepository.save(any(SurveyInfo.class))).willAnswer(inv -> {
+            SurveyInfo saved = inv.getArgument(0);
+            org.springframework.test.util.ReflectionTestUtils.setField(saved, "srvySn", 25L);
+            return saved;
+        });
+        given(qesitmRepository.findBySrvySnOrderByQstnSnAsc(10L)).willReturn(List.of());
+
+        Long copySn = surveyService.copySurvey(10L, nuri.business.service.survey.dto.SurveyCopyRequest.builder()
+                .srvyTtl("빈 설문 사본").build());
+
+        assertThat(copySn).isEqualTo(25L);
+        verify(qesitmRepository, never()).save(any());
+        verifyNoInteractions(iemRepository);
+    }
 }

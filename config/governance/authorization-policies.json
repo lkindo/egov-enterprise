@@ -1681,7 +1681,7 @@
       "policy": "STRICT_OWNER",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#remindApprovers')",
       "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "InformalSanctionService#remindApprovers"
+      "guardRef": "InformalSanctionFollowUpCoordinator#remindApprovers"
     },
     {
       "method": "PUT",
@@ -1690,7 +1690,7 @@
       "policy": "STRICT_OWNER",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#replaceApprover')",
       "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "InformalSanctionService#replaceApprover"
+      "guardRef": "InformalSanctionFollowUpCoordinator#replaceApprover"
     },
     {
       "method": "POST",
@@ -1699,7 +1699,7 @@
       "policy": "STRICT_OWNER",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#requestSupplement')",
       "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "InformalSanctionService#requestSupplement"
+      "guardRef": "InformalSanctionFollowUpCoordinator#requestSupplement"
     },
     {
       "method": "POST",
@@ -1708,7 +1708,7 @@
       "policy": "STRICT_OWNER",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#answerSupplement')",
       "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "InformalSanctionService#answerSupplement"
+      "guardRef": "InformalSanctionFollowUpCoordinator#answerSupplement"
     },
     {
       "method": "POST",
@@ -1717,7 +1717,7 @@
       "policy": "STRICT_OWNER",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#addReferences')",
       "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "InformalSanctionService#addReferences"
+      "guardRef": "InformalSanctionFollowUpCoordinator#addReferences"
     },
     {
       "method": "POST",
@@ -4375,7 +4375,7 @@
       ]
     },
     {
-      "target": "InformalSanctionService#answerSupplement",
+      "target": "InformalSanctionFollowUpCoordinator#answerSupplement",
       "policy": "STRICT_OWNER",
       "mechanisms": [
         {
@@ -4386,7 +4386,7 @@
       ]
     },
     {
-      "target": "InformalSanctionService#remindApprovers",
+      "target": "InformalSanctionFollowUpCoordinator#remindApprovers",
       "policy": "STRICT_OWNER",
       "mechanisms": [
         {
@@ -4397,7 +4397,7 @@
       ]
     },
     {
-      "target": "InformalSanctionService#replaceApprover",
+      "target": "InformalSanctionFollowUpCoordinator#replaceApprover",
       "policy": "STRICT_OWNER",
       "mechanisms": [
         {
@@ -4408,7 +4408,7 @@
       ]
     },
     {
-      "target": "InformalSanctionService#requestSupplement",
+      "target": "InformalSanctionFollowUpCoordinator#requestSupplement",
       "policy": "STRICT_OWNER",
       "mechanisms": [
         {
@@ -4419,7 +4419,7 @@
       ]
     },
     {
-      "target": "InformalSanctionService#addReferences",
+      "target": "InformalSanctionFollowUpCoordinator#addReferences",
       "policy": "STRICT_OWNER",
       "mechanisms": [
         {
@@ -5268,8 +5268,8 @@
       "parameterCount": 5
     },
     {
-      "target": "InformalSanctionService#requestSupplement",
-      "source": "business-app/src/main/java/nuri/business/service/informalsanction/InformalSanctionService.java",
+      "target": "InformalSanctionFollowUpCoordinator#requestSupplement",
+      "source": "business-app/src/main/java/nuri/business/service/informalsanction/InformalSanctionFollowUpCoordinator.java",
       "policy": "STRICT_OWNER",
       "denyReferences": 2,
       "requiredTokens": [
@@ -5287,8 +5287,8 @@
       ]
     },
     {
-      "target": "InformalSanctionService#addReferences",
-      "source": "business-app/src/main/java/nuri/business/service/informalsanction/InformalSanctionService.java",
+      "target": "InformalSanctionFollowUpCoordinator#addReferences",
+      "source": "business-app/src/main/java/nuri/business/service/informalsanction/InformalSanctionFollowUpCoordinator.java",
       "policy": "STRICT_OWNER",
       "denyReferences": 2,
       "requiredTokens": [

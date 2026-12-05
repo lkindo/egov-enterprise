@@ -778,4 +778,69 @@ class PopupServiceImplTest {
             java.util.TimeZone.setDefault(previous);
         }
     }
+
+    @Test
+    @DisplayName("팝업 목록 조회 — 빈 문자열 키워드는 전체 조회로 분기한다")
+    void getPopupList_emptyKeywordUsesFindAll() {
+        Pageable pageable = PageRequest.of(0, 10);
+        Popup popup = Popup.builder().popupSn(1L).popupTtlNm("팝업").build();
+        given(popupRepository.findAll(pageable)).willReturn(new PageImpl<>(List.of(popup)));
+
+        Page<PopupDto> result = popupService.getPopupList("", pageable);
+
+        assertThat(result.getContent()).hasSize(1);
+        verify(popupRepository).findAll(pageable);
+        verify(popupRepository, never()).findByPopupTtlNmContaining(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("팝업 수정 — 이전 URL 이 null 이거나 비정식 내부 URL 이었으면 새 내부 첨부로 교체해도 releaseIfUnreferenced 를 부르지 않는다")
+    void updatePopup_replacingNullOrMalformedPersistedUrlSkipsRelease() {
+        authenticate("POPUP_UPDATE");
+        Popup withoutUrl = Popup.builder().popupSn(9L).popupTtlNm("NO_URL").fileUrl(null).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(withoutUrl, "version", 0);
+        given(popupRepository.findById(9L)).willReturn(Optional.of(withoutUrl));
+
+        popupService.updatePopup(9L, "updater", PopupDto.builder()
+                .popupTtlNm("ATTACHED").fileUrl("/api/v1/files/101").version(0).build());
+        assertThat(withoutUrl.getFileUrl()).isEqualTo("/api/v1/files/101");
+
+        Popup malformed = Popup.builder().popupSn(10L).popupTtlNm("OLD").fileUrl("/api/v1/files/broken").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(malformed, "version", 0);
+        given(popupRepository.findById(10L)).willReturn(Optional.of(malformed));
+
+        popupService.updatePopup(10L, "updater", PopupDto.builder()
+                .popupTtlNm("FIXED").fileUrl("/api/v1/files/202").version(0).build());
+
+        assertThat(malformed.getFileUrl()).isEqualTo("/api/v1/files/202");
+        verify(attachmentAssignmentPolicy).assertAssignable(101L);
+        verify(attachmentAssignmentPolicy).assertAssignable(202L);
+        verify(popupRepository, never()).flush();
+        verify(attachmentAssignmentPolicy, never()).releaseIfUnreferenced(any());
+    }
+
+    @Test
+    @DisplayName("팝업 수정 — 기존 비정규 경로 유지 허용, 새 위험 URL 거부, 버전 누락 400")
+    void updatePopup_keepsLegacyUrlRejectsNewUnsafeUrlAndMissingVersion() {
+        authenticate("POPUP_UPDATE");
+        Popup existing = Popup.builder().popupSn(11L).popupTtlNm("기존").fileUrl("legacy-popup-path").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 1);
+        given(popupRepository.findById(11L)).willReturn(Optional.of(existing));
+
+        assertThatThrownBy(() -> popupService.updatePopup(11L, "updater", PopupDto.builder()
+                .popupTtlNm("버전 누락").fileUrl("legacy-popup-path").build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+
+        popupService.updatePopup(11L, "updater", PopupDto.builder()
+                .popupTtlNm("기존 경로 유지").fileUrl("legacy-popup-path").version(1).build());
+        assertThat(existing.getPopupTtlNm()).isEqualTo("기존 경로 유지");
+
+        assertThatThrownBy(() -> popupService.updatePopup(11L, "updater", PopupDto.builder()
+                .popupTtlNm("위험 URL").fileUrl("javascript:alert(1)").version(1).build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(existing.getFileUrl()).isEqualTo("legacy-popup-path");
+        verifyNoInteractions(attachmentAssignmentPolicy);
+    }
 }

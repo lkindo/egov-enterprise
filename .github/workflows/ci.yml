@@ -1844,6 +1844,14 @@ jobs:
             tests: "nuri.business.service.log.*,nuri.business.service.stats.*,nuri.business.service.system.signal.*,nuri.business.service.code.CommonCodeUsageCatalogTest*"
             threshold: 75
 
+          # api-server 경계 가드(정렬 허용 목록·비밀번호 변경 강제·감사·WebSocket 인가/쿠키·수식 인젝션 방어) 변이 검증.
+          # 로컬 실측 248 mutations, 84%(시험 강도 89%), 96초(모듈 컴파일 포함, 첫 main CI 실측 전 잠정 순서).
+          - scope: api-server-security-boundary
+            gradle: ":api-server:pitest"
+            classes: "nuri.api.interceptor.SortParameterGuard,nuri.api.interceptor.PasswordChangeRequiredGuard,nuri.api.interceptor.OperationalAuditInterceptor,nuri.config.websocket.WebSocketAuthorizationInterceptor,nuri.config.websocket.WebSocketCookieAuthenticationFilter*,nuri.api.support.XlsxExport"
+            tests: "nuri.api.interceptor.SortParameterGuardTest*,nuri.api.interceptor.PasswordChangeRequiredGuardTest*,nuri.api.interceptor.OperationalAuditInterceptorTest*,nuri.config.websocket.WebSocketAuthorizationInterceptorTest*,nuri.config.websocket.WebSocketCookieAuthenticationFilterTest*,nuri.api.support.XlsxExportTest*"
+            threshold: 75
+
           # [2026-11-17] TOTP 대조·재사용(counter) 차단·복구 코드·MFA 키링 — 백엔드 헌법 제16조의 '보안' 핵심 경계인데 PIT 대상이 아니었다.
           #   로컬 실측 123 mutations, 92%, 81초(첫 main CI 실측 전 잠정 순서).
           - scope: foundation-mfa

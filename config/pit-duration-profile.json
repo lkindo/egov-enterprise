@@ -32,6 +32,7 @@
       "business-app-cms": 187,
       "business-core-user-org": 169,
       "business-core-observability": 146,
+      "api-server-security-boundary": 96,
       "foundation-mfa": 81,
       "foundation-security-filter": 72,
       "foundation-jwt": 70,

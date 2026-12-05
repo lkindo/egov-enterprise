@@ -42,6 +42,24 @@
       ]
     },
     {
+      "file": "board/BoardWriteHelper.java",
+      "owner": "board",
+      "target": "file",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.file.FileService"
+      ]
+    },
+    {
+      "file": "board/BoardWriteHelper.java",
+      "owner": "board",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.user.UserService"
+      ]
+    },
+    {
       "file": "board/BoardService.java",
       "owner": "board",
       "target": "file",
@@ -190,6 +208,34 @@
       ]
     },
     {
+      "file": "informalsanction/InformalSanctionFollowUpCoordinator.java",
+      "owner": "informalsanction",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.repository.UserAbsenceRepository"
+      ]
+    },
+    {
+      "file": "informalsanction/InformalSanctionLineValidator.java",
+      "owner": "informalsanction",
+      "target": "code",
+      "module": "business-core",
+      "types": [
+        "nuri.business.service.code.CommonCodeService"
+      ]
+    },
+    {
+      "file": "informalsanction/InformalSanctionLineValidator.java",
+      "owner": "informalsanction",
+      "target": "user",
+      "module": "business-core",
+      "types": [
+        "nuri.business.domain.user.entity.User",
+        "nuri.business.domain.user.repository.UserRepository"
+      ]
+    },
+    {
       "file": "informalsanction/InformalSanctionReadAssembler.java",
       "owner": "informalsanction",
       "target": "user",
@@ -235,10 +281,8 @@
       "target": "user",
       "module": "business-core",
       "types": [
-        "nuri.business.domain.user.entity.User",
         "nuri.business.domain.user.repository.UserAbsenceRepository",
-        "nuri.business.domain.user.repository.UserRepository",
-        "nuri.business.service.user.dto.UserSearchDto"
+        "nuri.business.domain.user.repository.UserRepository"
       ]
     },
     {
