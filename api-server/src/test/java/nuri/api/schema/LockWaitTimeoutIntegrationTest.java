@@ -88,35 +88,46 @@ class LockWaitTimeoutIntegrationTest {
     }
 
     /**
-     * 문장 하나가 도는 시간에도 상한을 둔다 — 없으면 느린 질의가 요청 스레드와 DB 연결을 끝까지 쥔다. 상한을 넘긴 문장을
-     * 드라이버가 취소한 뒤의 503 응답은 {@link DatabaseExceptionTranslationIntegrationTest} 가 실제 DB 로 본다. 여기서는 그
-     * 상한이 설정에서 JPA 질의와 JdbcTemplate 까지 실제로 닿는지 본다.
+     * 문장 하나가 도는 시간에도 상한을 둔다 — 없으면 느린 질의가 요청 스레드와 DB 연결을 끝까지 쥔다. 취소된 문장(SQLSTATE
+     * 57014)이 503 으로 끝나는 것은 {@link DatabaseExceptionTranslationIntegrationTest} 가 실제 DB 로 본다. 여기서는 그 상한이
+     * 설정에서 JPA 질의와 JdbcTemplate 까지 실제로 닿는지 본다.
      */
     @Test
-    @DisplayName("질의 시간 상한은 main application.yml 과 테스트 설정이 같고, JPA 질의와 JdbcTemplate 에 기본값으로 실린다")
+    @DisplayName("질의 시간 상한은 main application.yml 과 테스트 설정의 선언이 같고, JPA 질의와 JdbcTemplate 에 기본값으로 실린다")
     void statementTimeoutMatchesProductionConfigurationAndReachesQueries() {
-        YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
-        yaml.setResources(new FileSystemResource("src/main/resources/application.yml"));
-        Properties production = yaml.getObject();
+        Properties production = yamlProperties("src/main/resources/application.yml");
+        Properties test = yamlProperties("src/test/resources/application.yml");
 
-        assertThat(production).isNotNull();
-        String jpaConfigured = production.getProperty(QUERY_TIMEOUT_KEY);
-        String jdbcConfigured = production.getProperty(JDBC_QUERY_TIMEOUT_KEY);
-        assertThat(jpaConfigured).as("main application.yml %s", QUERY_TIMEOUT_KEY).isNotBlank();
-        assertThat(jdbcConfigured).as("main application.yml %s", JDBC_QUERY_TIMEOUT_KEY).isNotBlank();
-        String millis = environment.resolveRequiredPlaceholders(jpaConfigured);
-        assertThat(environment.getProperty(QUERY_TIMEOUT_KEY)).as("테스트 컨텍스트 %s", QUERY_TIMEOUT_KEY).isEqualTo(millis);
-        assertThat(environment.getProperty(JDBC_QUERY_TIMEOUT_KEY)).as("테스트 컨텍스트 %s", JDBC_QUERY_TIMEOUT_KEY)
-                .isEqualTo(environment.resolveRequiredPlaceholders(jdbcConfigured))
-                .as("두 설정은 같은 값으로 움직인다").isEqualTo(millis + "ms");
-        int seconds = Math.toIntExact(Long.parseLong(millis) / 1_000);
-        assertThat(seconds).as("기본값은 수십 초다(잠금 대기 상한보다 길다)").isBetween(10, 120);
+        // 값이 아니라 선언을 견준다 — 두 경로와 두 파일이 같은 환경 변수와 기본값을 써야 한쪽만 상한 없이 남지 않는다.
+        String declared = production.getProperty(QUERY_TIMEOUT_KEY);
+        assertThat(declared).as("main application.yml %s", QUERY_TIMEOUT_KEY).isNotNull()
+                .matches("\\$\\{DB_QUERY_TIMEOUT_MS:\\d+}");
+        assertThat(production.getProperty(JDBC_QUERY_TIMEOUT_KEY)).as("main application.yml %s", JDBC_QUERY_TIMEOUT_KEY)
+                .isEqualTo(declared + "ms");
+        assertThat(test.getProperty(QUERY_TIMEOUT_KEY)).as("테스트 application.yml %s", QUERY_TIMEOUT_KEY).isEqualTo(declared);
+        assertThat(test.getProperty(JDBC_QUERY_TIMEOUT_KEY)).as("테스트 application.yml %s", JDBC_QUERY_TIMEOUT_KEY)
+                .isEqualTo(declared + "ms");
+        long defaultMillis = Long.parseLong(declared.substring(declared.indexOf(':') + 1, declared.length() - 1));
+        assertThat(defaultMillis).as("기본값은 수십 초이고 잠금 대기 상한보다 길다(짧으면 잠금 경합이 409 가 아니라 503 으로 끝난다)")
+                .isBetween(10_000L, 120_000L)
+                .isGreaterThan(Long.parseLong(production.getProperty(LOCK_TIMEOUT_KEY)));
+        assertThat(defaultMillis % 1_000).as("1000 의 배수다 — 초로 실릴 때 JPA 는 올리고 JdbcTemplate 은 버린다").isZero();
 
+        // 환경 변수로 바꾼 값(0 은 상한 없음)이어도 두 경로에 같은 초가 실린다.
+        int seconds = Math.toIntExact(Long.parseLong(environment.getRequiredProperty(QUERY_TIMEOUT_KEY)) / 1_000);
         assertThat(jdbc.getQueryTimeout()).as("JdbcTemplate 이 문장에 거는 상한(초)").isEqualTo(seconds);
         Integer applied = new TransactionTemplate(transactionManager).execute(status -> entityManager
                 .createQuery("SELECT COUNT(d) FROM DeptManage d", Long.class)
                 .unwrap(org.hibernate.query.Query.class).getTimeout());
         assertThat(applied).as("JPA 질의가 문장에 거는 상한(초)").isEqualTo(seconds);
+    }
+
+    private static Properties yamlProperties(String path) {
+        YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+        yaml.setResources(new FileSystemResource(path));
+        Properties properties = yaml.getObject();
+        assertThat(properties).as(path).isNotNull();
+        return properties;
     }
 
     @Test

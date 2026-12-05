@@ -23,7 +23,7 @@ spring:
           lock:
             timeout: 5000
           # main application.yml 과 같은 질의 시간 상한(ms). 이 파일이 main 을 가리므로 같은 값을 둔다 — 빠지면 시험만
-          #   상한 없이 돈다. LockWaitTimeoutIntegrationTest 가 두 파일의 일치와 JPA 질의·JdbcTemplate 까지 닿는지를 본다.
+          #   상한 없이 돈다. LockWaitTimeoutIntegrationTest 가 두 파일의 선언 일치와 JPA 질의·JdbcTemplate 까지 닿는지를 본다.
           query:
             timeout: ${DB_QUERY_TIMEOUT_MS:30000}
   jdbc:
