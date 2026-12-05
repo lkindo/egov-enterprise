@@ -106,8 +106,8 @@ test.describe('Public Engagement & Experience', () => {
         const choices = [`찬성 ${marker}`, `반대 ${marker}`] as const;
         const adminMain = adminPage.locator('main#main-content').filter({ visible: true });
         const userMain = userPage.locator('main#main-content').filter({ visible: true });
-        // 빈 결과 행의 문구('"<검색어>"에 대한 검색 결과가 없습니다.')도 제목을 품는다 — 투표 행만 갖는 '설문 SN:' 칸으로 가른다.
-        const pollRow = adminMain.getByRole('row').filter({ hasText: title }).filter({ hasText: '설문 SN:' });
+        // 빈 결과 행의 문구('"<검색어>"에 대한 검색 결과가 없습니다.')도 제목을 품는다 — 투표 행만 갖는 '설문 번호:' 칸으로 가른다.
+        const pollRow = adminMain.getByRole('row').filter({ hasText: title }).filter({ hasText: '설문 번호:' });
         let pollSn: number | undefined;
         // 관리 목록(온라인 투표 종류)의 이 검색어 조회 응답을 기다린다.
         const pollListResponse = (keyword: string) => adminPage.waitForResponse((response) => {
@@ -152,7 +152,7 @@ test.describe('Public Engagement & Experience', () => {
             await test.step('관리자: 검색하면 등록한 투표만 남고 없는 이름은 빈 결과가 된다', async () => {
                 await searchPolls(title);
                 await expect(pollRow, '검색한 온라인 투표 한 건만 남아야 한다').toHaveCount(1);
-                await expect(pollRow).toContainText(`설문 SN: ${pollSn}`);
+                await expect(pollRow).toContainText(`설문 번호: ${pollSn}`);
                 await expect(pollRow.locator('td[data-label="참여 수"]')).toHaveText('0');
                 await searchPolls(`${title}-없음`);
                 await expect(adminMain.getByText(`"${title}-없음"에 대한 검색 결과가 없습니다.`, { exact: true })).toBeVisible();

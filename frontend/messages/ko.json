@@ -38,7 +38,7 @@
     "verifying": "로그인 정보를 확인하는 중...",
     "redirecting": "업무 화면으로 이동하는 중...",
     "sessionExpired": "다른 곳에서 로그인했거나 세션이 만료되었습니다. 다시 로그인해 주세요.",
-    "userIdPlaceholder": "아이디를 입력하세요...",
+    "userIdPlaceholder": "아이디를 입력하세요",
     "passwordPlaceholder": "비밀번호를 입력하세요",
     "hidePassword": "비밀번호 숨기기",
     "showPassword": "비밀번호 표시",

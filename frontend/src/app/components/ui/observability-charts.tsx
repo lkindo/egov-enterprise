@@ -122,7 +122,7 @@ export function GaugeChart({ value, title, unit = '%', color, className }: Gauge
       </div>
       {measured !== null && measured > 90 && (
         <div className="mt-2 px-3 py-1 bg-destructive/10 text-destructive-emphasis text-xs font-bold rounded-lg animate-pulse">
-          CRITICAL THRESHOLD
+          임계치 초과
         </div>
       )}
     </div>

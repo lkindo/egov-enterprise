@@ -7,7 +7,7 @@ import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { PeriodFilter, EMPTY_PERIOD, periodToParams, hasAppliedPeriod } from '@/app/components/patterns/period-filter';
 import { useRememberedListConditions } from '@/lib/hooks/use-remembered-list-conditions';
-import { isOverExportCap, MAX_EXPORT_ROWS, requestFullExport } from '@/app/components/patterns/full-result-export';
+import { exportCapExceededMessage, isOverExportCap, requestFullExport } from '@/app/components/patterns/full-result-export';
 import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reason-dialog';
 import { useToast } from '@/app/components/ui/toast';
 import {
@@ -142,11 +142,7 @@ export default function LogDashboardClient({
 
   const handleFullExport = () => {
     if (isOverExportCap(data?.total)) {
-      toast(
-        `전체 결과가 ${data!.total.toLocaleString('ko-KR')}건으로 export 상한(`
-        + `${MAX_EXPORT_ROWS.toLocaleString('ko-KR')}건)을 초과합니다. 검색 조건이나 기간을 좁혀 다시 시도해 주세요.`,
-        'error',
-      );
+      toast(exportCapExceededMessage(data!.total), 'error');
       return;
     }
     setExportOpen(true);

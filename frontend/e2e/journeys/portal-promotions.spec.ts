@@ -98,7 +98,7 @@ test.describe('Public Engagement & Experience', () => {
             await adminPage.goto('/admin/system/banner');
             await adminPage.getByRole('button', { name: /팝업 설정/ }).click();
             await adminPage.getByRole('button', { name: `${title} 팝업 수정`, exact: true }).click();
-            const dialog = adminPage.getByRole('dialog', { name: '팝업 아키텍처 수정', exact: true });
+            const dialog = adminPage.getByRole('dialog', { name: '팝업 설정 수정', exact: true });
             const width = dialog.locator('input[name="popupWdthSz"]');
             const height = dialog.locator('input[name="popupVrtcSz"]');
             await expect(width).toHaveAttribute('type', 'text');
@@ -316,7 +316,7 @@ test.describe('Public Engagement & Experience', () => {
                 // 목록 행은 서버가 저장한 링크 주소를 함께 보인다.
                 await expect(adminPage.getByRole('row').filter({ has: editButton(bannerTitle) })).toContainText('https://egovframe.go.kr');
                 await editButton(bannerTitle).click();
-                const dialog = adminPage.getByRole('dialog', { name: '배너 명세 수정', exact: true });
+                const dialog = adminPage.getByRole('dialog', { name: '배너 정보 수정', exact: true });
                 const nameInput = dialog.getByRole('textbox', { name: /배너 명칭/ });
                 await expect(nameInput).toHaveValue(bannerTitle);
                 await nameInput.fill(editedBannerTitle);

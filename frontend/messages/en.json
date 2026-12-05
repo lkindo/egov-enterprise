@@ -38,7 +38,7 @@
     "verifying": "Checking your sign-in details...",
     "redirecting": "Opening your workspace...",
     "sessionExpired": "You signed in somewhere else or your session expired. Please sign in again.",
-    "userIdPlaceholder": "Enter your user ID...",
+    "userIdPlaceholder": "Enter your user ID",
     "passwordPlaceholder": "Enter your password",
     "hidePassword": "Hide password",
     "showPassword": "Show password",

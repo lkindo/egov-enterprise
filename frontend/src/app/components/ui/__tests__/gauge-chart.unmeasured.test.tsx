@@ -15,7 +15,7 @@ describe('GaugeChart 측정값 없음', () => {
 
     expect(screen.getByText('측정값 없음')).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/0%/);
-    expect(screen.queryByText('CRITICAL THRESHOLD')).toBeNull();
+    expect(screen.queryByText('임계치 초과')).toBeNull();
     expect(screen.getByRole('img', { name: 'CPU_LOAD: 측정값 없음' })).toBeInTheDocument();
   });
 
@@ -31,7 +31,7 @@ describe('GaugeChart 측정값 없음', () => {
     const { container } = render(<GaugeChart value={95} title="MEM_LOAD" unit="%" />);
 
     expect(screen.getByText('95%')).toBeInTheDocument();
-    expect(screen.getByText('CRITICAL THRESHOLD')).toBeInTheDocument();
+    expect(screen.getByText('임계치 초과')).toBeInTheDocument();
     expect(container.querySelectorAll('svg path')).toHaveLength(2);
   });
 });

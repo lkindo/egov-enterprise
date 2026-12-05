@@ -332,7 +332,7 @@ export function SurveyFormDialog({
           </Button>
           {canSave ? (
           <Button type="submit" data-testid="poll-submit-button" disabled={isSaving} aria-busy={isSaving}>
-            {isSaving ? '저장 중…' : isEdit ? '설문 수정' : '설문 등록'}
+            {isSaving ? (isEdit ? '설문 수정 중…' : '설문 등록 중…') : isEdit ? '설문 수정' : '설문 등록'}
           </Button>
           ) : (
             <p role="status" className="self-center text-sm text-muted-foreground">

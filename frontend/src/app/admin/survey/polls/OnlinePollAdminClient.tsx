@@ -197,7 +197,7 @@ export default function OnlinePollAdminClient() {
           <Vote size={14} className="shrink-0 text-muted-foreground" aria-hidden="true" />
           <div className="min-w-0">
             <span className="block text-[length:var(--font-size-body)] font-medium text-foreground">{item.pollNm}</span>
-            <span className="text-xs tabular-nums text-muted-foreground">설문 SN: {item.pollSn}</span>
+            <span className="text-xs tabular-nums text-muted-foreground">설문 번호: {item.pollSn}</span>
           </div>
         </div>
       )

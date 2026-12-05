@@ -108,7 +108,7 @@ describe('BoardRegistClient validation contract', () => {
   it('공지·FAQ 편집 권한 중 하나라도 없으면 직접 작성 URL에서도 저장하지 않는다', async () => {
     mocks.permissions = ['BOARD_CREATE', 'NOTICE_EDIT'];
     renderSubject();
-    expect(await screen.findByText('이 게시판을 편집할 권한이 없습니다. 필요한 권한은 관리자에게 문의해 주세요.')).toBeVisible();
+    expect(await screen.findByText('이 게시판에 글을 쓰거나 수정할 권한이 없습니다. 필요한 권한은 관리자에게 문의해 주세요.')).toBeVisible();
     expect(screen.getByRole('textbox', { name: '게시글 제목' })).toBeDisabled();
     fireEvent.submit(document.querySelector('form')!);
     await waitFor(() => expect(mocks.saveBoardArticle).not.toHaveBeenCalled());

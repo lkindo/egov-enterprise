@@ -97,7 +97,7 @@ export function DepartmentForm({
         className="space-y-8 pt-4 text-left"
       >
         <FormErrorSummary
-          labels={{ ognzNm: '부서 명칭', upOgnzId: '상위 부서', ognzExpln: '부서 설명명세' }}
+          labels={{ ognzNm: '부서 명칭', upOgnzId: '상위 부서', ognzExpln: '부서 설명' }}
           onNavigate={form.focusError}
         />
         <FormField
@@ -165,7 +165,7 @@ export function DepartmentForm({
             <FormItem>
               <div>
                 <FormLabel className="text-xs font-bold text-foreground flex items-center gap-1.5 ml-1">
-                  부서 설명명세
+                  부서 설명
                 </FormLabel>
                 <FormControl>
                   <textarea

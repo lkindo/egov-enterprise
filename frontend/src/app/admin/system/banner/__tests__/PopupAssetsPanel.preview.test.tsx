@@ -182,7 +182,7 @@ describe('팝업 편집 미리보기', () => {
   it('수정 창의 미리보기는 저장된 그림과 다시보지않기 설정을 그대로 그린다', async () => {
     renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[SAVED_POPUP]} />);
     fireEvent.click(await screen.findByRole('button', { name: '저장된 공지 팝업 수정' }));
-    expect(screen.getByRole('region', { name: '팝업 아키텍처 수정' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '팝업 설정 수정' })).toBeInTheDocument();
     const panel = within(frame('desktop')).getByTestId('notice-popup-panel');
 
     expect(within(panel).getByTestId('preview-attachment')).toHaveAttribute('data-sn', '77');
@@ -196,7 +196,7 @@ describe('팝업 편집 미리보기', () => {
     mocks.getPopups.mockResolvedValue({ ...EMPTY_PAGE, list: [legacy], total: 1 });
     renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[legacy]} />);
     fireEvent.click(await screen.findByRole('button', { name: '저장된 공지 팝업 수정' }));
-    const modal = screen.getByRole('region', { name: '팝업 아키텍처 수정' });
+    const modal = screen.getByRole('region', { name: '팝업 설정 수정' });
     const width = within(modal).getByRole('textbox', { name: /가로 폭/ });
     const height = within(modal).getByRole('textbox', { name: /세로 높이/ });
     expect(width).toHaveValue(legacyWidth);
@@ -229,7 +229,7 @@ describe('팝업 편집 미리보기', () => {
     mocks.getPopups.mockResolvedValue({ ...EMPTY_PAGE, list: [saved], total: 1 });
     renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[saved]} />);
     fireEvent.click(await screen.findByRole('button', { name: '저장된 공지 팝업 수정' }));
-    const modal = screen.getByRole('region', { name: '팝업 아키텍처 수정' });
+    const modal = screen.getByRole('region', { name: '팝업 설정 수정' });
     expect(within(modal).getByRole('textbox', { name: /가로 폭/ })).toHaveValue('400');
     expect(within(modal).getByRole('textbox', { name: /세로 높이/ })).toHaveValue('300');
     fireEvent.click(within(modal).getByRole('button', { name: '자산 수정' }));
@@ -263,7 +263,7 @@ describe('팝업 편집 미리보기', () => {
     mocks.getPopups.mockResolvedValue({ ...EMPTY_PAGE, list: [saved], total: 1 });
     renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[saved]} />);
     fireEvent.click(await screen.findByRole('button', { name: '저장된 공지 팝업 수정' }));
-    const modal = screen.getByRole('region', { name: '팝업 아키텍처 수정' });
+    const modal = screen.getByRole('region', { name: '팝업 설정 수정' });
     const start = within(modal).getByRole('textbox', { name: /게시 시작 시점/ });
     const end = within(modal).getByRole('textbox', { name: /게시 종료 시점/ });
     expect(start).toHaveValue('');
@@ -318,7 +318,7 @@ describe('팝업 편집 미리보기', () => {
     try {
       renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[SAVED_POPUP]} />);
       fireEvent.click(await screen.findByRole('button', { name: '저장된 공지 팝업 수정' }));
-      const modal = screen.getByRole('region', { name: '팝업 아키텍처 수정' });
+      const modal = screen.getByRole('region', { name: '팝업 설정 수정' });
       expect(within(frame('desktop')).getByTestId('preview-attachment')).toHaveAttribute('data-sn', '77');
 
       const fileInput = within(modal).getByLabelText('파일 첨부 선택');
