@@ -23,7 +23,7 @@
 - **[마이그레이션 릴리스 기록](migration-release-log.md)에 행을 만들지 않는다.** 그 표는 배포 사실의 기록이라, 태그만 있고 배포하지 않은
   릴리스는 적지 않는다.
 
-태그는 생성기의 공식 산출물 조건이기도 하다. 생성기는 로컬 `HEAD` 를 가리키는 `v*` 태그가 있고 작업 트리가 깨끗할 때만 공식
+태그는 생성기의 공식 산출물 조건이기도 하다. 생성기는 로컬 `HEAD` 를 가리키는 `v` + 숫자 태그(`v0.2.0`)가 있고 작업 트리가 깨끗할 때만 공식
 산출물로 기록한다. [재사용 Base 생성](../03-guides/reusable-base-guide.md)은 그 밖의 상태를 기본으로 거부하고 허용 옵션을 줬을
 때만 개발용(`localDevelopmentBuild`)으로 만들며, [프로젝트 생성기](../03-guides/project-composer-guide.md)는 개발용으로 기록해
 만든다. 기관에 넘길 프로젝트는 릴리스 워크플로가 성공한 태그를 체크아웃해 만든다 — 생성기는 태그의 유무만 보고 그 태그의
@@ -86,11 +86,15 @@
 5. **결과 확인.** `release.yml` 의 `verify`·`build-and-push` 가 성공하고 GitHub 릴리스가 생겼는지 본다. 기반 설비 문제로 실패했으면
    실패한 잡만 다시 돌린다. 대상 커밋을 바꿔야 하면 밀어 둔 태그를 옮기지 않고 다음 PATCH 번호로 새로 자른다 — 태그를 받아 간
    체크아웃과 어긋나지 않게 한다.
-6. **릴리스 본문.** 자동 생성 노트 위에 이행 노트를 붙인다. `--notes-file` 은 본문을 통째로 바꾸므로 기존 본문을 읽어 합친다.
+6. **릴리스 본문.** 자동 생성 노트 위에 이행 노트를 붙인다. `--notes-file` 은 본문을 통째로 바꾸므로 기존 본문을 읽어 합치고,
+   읽기가 하나라도 실패하면 바꾸지 않는다. 합친 파일은 작업 트리 밖에 둔다 — 미추적 파일이 남은 체크아웃은 생성기가 공식
+   산출물로 보지 않는다.
 
    ```bash
-   { cat <이행 노트 파일>; echo; gh release view vX.Y.Z --json body --jq .body; } > release-body.md
-   gh release edit vX.Y.Z --notes-file release-body.md
+   NOTES=<이행 노트 파일 경로>
+   BODY="$(mktemp)"
+   { cat "$NOTES" && echo && gh release view vX.Y.Z --json body --jq .body; } > "$BODY" \
+     && gh release edit vX.Y.Z --notes-file "$BODY"
    ```
 
 ## 5. 도입자 이행 노트

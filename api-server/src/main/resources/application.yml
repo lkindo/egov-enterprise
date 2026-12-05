@@ -85,7 +85,7 @@ spring:
           #   질의에 기본값으로 실린다. @Transactional(timeout) 안에서는 트랜잭션의 남은 시간이 이 값을 대신하고, 질의 힌트를
           #   따로 둔 질의는 그 힌트가 마지막에 적용된다. em.find 와 flush 가 내는 문장, 직접 만든 JdbcTemplate 은 대상이 아니다.
           #   0 은 이 기본값만 끈다(트랜잭션 기한과 질의 힌트는 그대로다). 1000 의 배수로 쓴다 — 드라이버에는 초 단위로 실리는데
-          #   JPA 는 올리고 JdbcTemplate 은 버려 두 경로가 어긋난다. 위 잠금 대기 상한보다 짧으면 잠금 경합이 409 가 아니라
+          #   JPA 는 반올림하고 JdbcTemplate 은 버려 두 경로가 어긋난다. 위 잠금 대기 상한보다 짧으면 잠금 경합이 409 가 아니라
           #   503 으로 끝난다. 아래 spring.jdbc.template.query-timeout 과 같은 값으로 움직인다(LockWaitTimeoutIntegrationTest).
           query:
             timeout: ${DB_QUERY_TIMEOUT_MS:30000}

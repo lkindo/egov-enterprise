@@ -111,7 +111,7 @@ class LockWaitTimeoutIntegrationTest {
         assertThat(defaultMillis).as("기본값은 수십 초이고 잠금 대기 상한보다 길다(짧으면 잠금 경합이 409 가 아니라 503 으로 끝난다)")
                 .isBetween(10_000L, 120_000L)
                 .isGreaterThan(Long.parseLong(production.getProperty(LOCK_TIMEOUT_KEY)));
-        assertThat(defaultMillis % 1_000).as("1000 의 배수다 — 초로 실릴 때 JPA 는 올리고 JdbcTemplate 은 버린다").isZero();
+        assertThat(defaultMillis % 1_000).as("1000 의 배수다 — 초로 실릴 때 JPA 는 반올림하고 JdbcTemplate 은 버린다").isZero();
 
         // 환경 변수로 바꾼 값(0 은 상한 없음)이어도 두 경로에 같은 초가 실린다.
         int seconds = Math.toIntExact(Long.parseLong(environment.getRequiredProperty(QUERY_TIMEOUT_KEY)) / 1_000);

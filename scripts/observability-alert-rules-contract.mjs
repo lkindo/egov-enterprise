@@ -49,7 +49,7 @@ export const REQUIRED_ALERTS = Object.freeze(['EgovRateLimitRejectionsSustained'
 
 const APPLICATION_TAG_EVIDENCE = [PATHS.applicationYml, 'application: ${spring.application.name'];
 // job 이름은 값 전체가 같아야 한다 — 앞부분만 같은 이름(egov-api-prod)이면 규칙의 job="egov-api" 가 대상을 잃는다.
-const SCRAPE_JOB_EVIDENCE = [PATHS.scrapeConfig, /^\s*-?\s*job_name:\s*["']?egov-api["']?\s*(?:#.*)?$/m];
+const SCRAPE_JOB_EVIDENCE = [PATHS.scrapeConfig, /^\s*-?\s*job_name\s*:\s*["']?egov-api["']?(?:\s+#.*)?\s*$/m];
 
 /**
  * 경보가 참조할 수 있는 메트릭. 새 메트릭을 경보에 쓰려면 원천과 **노출 이름·태그를 실제로 확인한 테스트**를 함께 적는다.
