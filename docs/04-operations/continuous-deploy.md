@@ -19,7 +19,7 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    `sha-<커밋>` 태그로 올리고 digest 매니페스트를 내며 `actions/attest-build-provenance` 로 각 이미지의 빌드 provenance attestation 을 레지스트리에 서명 게시한다. GitHub 릴리스는 만들지 않는다.
 5. `deploy` — `production` 환경의 SSH 키로 서버에 접속해 GHCR 읽기 토큰 한 줄과 매니페스트만 표준 입력으로 보낸다.
    서버의 [수신기](../../scripts/deploy-receiver.sh)가 검증한 뒤 같은 커밋의 compose 파일로 번들 DB 를 덤프하고
-   [deploy.sh](../../scripts/deploy.sh) 를 실행한다. `deploy.sh` 는 이미지를 `docker pull` 하기 전에 `gh attestation verify --bundle-from-oci` 로 두 digest 가 이 저장소의 `release.yml` 에서 빌드됐는지 fail-closed 검증한다. 새 API 는 기동하면서 Flyway 마이그레이션을 적용한다.
+   [deploy.sh](../../scripts/deploy.sh) 를 실행한다. 새 API 는 기동하면서 Flyway 마이그레이션을 적용한다.
 
 운영 시크릿(JWT·MFA·주민번호 키링, DB 비밀번호 등)은 서버 파일에만 있고 GitHub 에는 없다. 배포 키는 서버에서 수신기만
 실행하게 묶여 있고, 수신기는 main 이력에 있는 커밋과 이 저장소 소유자의 GHCR 이미지(`egov-api`·`egov-frontend`)만
@@ -68,7 +68,7 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
 
 ## 3. 서버 준비(한 번)
 
-1. Docker Engine 과 compose 플러그인(시스템 경로 설치 — 수신기는 `DOCKER_CONFIG` 를 임시 디렉터리로 바꾼다), `git`·`jq`·`openssl`·`gh`(GitHub CLI — `deploy.sh` 가 `docker pull` 전 `gh attestation verify` 로 빌드 provenance 를 검증하며, 저장소 origin 이 GitHub 가 아닌 복제 환경이면 `DEPLOY_ATTESTATION_REPO=<owner>/<repo>` 를 함께 지정한다)·`flock`·`timeout`.
+1. Docker Engine 과 compose 플러그인(시스템 경로 설치 — 수신기는 `DOCKER_CONFIG` 를 임시 디렉터리로 바꾼다), `git`·`jq`·`openssl`·`flock`·`timeout`.
 2. 배포 사용자(예: `egov-deploy`)를 만들고 `docker` 그룹에 넣는다. `docker` 그룹은 root 와 같은 권한이므로 이 사용자의
    `authorized_keys` 에는 아래 묶인 키만 둔다.
 3. `/opt/egov-service` 를 배포 사용자 소유로 만들고 `/opt/egov-service/src` 에 이 저장소를 `https://github.com/<소유자>/<저장소>`
@@ -200,4 +200,11 @@ svc() { docker ps -aq --filter "label=com.docker.compose.project=egov-service" -
 - 배포 직전 덤프는 DB 만 담고 성공한 배포 뒤 최근 7개만 남긴다. 첨부 실물과 키를 포함한 정기 백업은 런북대로 따로 한다.
 - `highWater` 는 커밋만 기억하고 그 커밋으로 처음 배포한 이미지 digest 는 기억하지 않는다. 같은 커밋을 다시 빌드한 이미지도
   받는다(GHCR 패키지에 쓰려면 이 저장소의 쓰기 권한이 필요하다).
+- 서버는 이미지의 빌드 provenance attestation 을 검증하지 않는다(`release.yml` 은 서명해 레지스트리에 게시한다). 배포를 받을 때
+  수신기는 소유자 GHCR 이미지인지와 커밋이 main 이력에 있는지를, `deploy.sh` 는 두 이미지의 revision 라벨을 본다. 서버 검증을
+  넣으려면 `gh` 설치, `gh` 가 요구하는 로그인 자격의 공급, 되돌리기(`--restore`) 때의 자격이 먼저 정해져야 한다
+  ([GAP-DEPLOY-001](../../.agent/memory/known-gaps.md)). 손으로는 `gh` 에 로그인한 자리에서(비공개 패키지면
+  `docker login ghcr.io` 로 읽기 자격도 준다)
+  `gh attestation verify oci://<이미지@digest> --repo <소유자>/<저장소> --signer-workflow <소유자>/<저장소>/.github/workflows/release.yml --bundle-from-oci`
+  로 확인한다.
 - 메일·문자 발송은 서버의 `MAIL_HOST`·`NURI_SMS_*` 를 실제 값으로 넣기 전에는 나가지 않는다.

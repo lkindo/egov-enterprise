@@ -41,11 +41,10 @@
 `scripts/deploy.sh`를 실행하지 않는다.**
 
 `scripts/deploy.sh`는 운영 배포와 clean-host 복원의 provenance를 일치시키기 위해
-승인된 GitHub Release에서 받은 완성된 `release-manifest.json`을 인자로 요구한다(`jq`·`openssl`·`gh` 필요).
+승인된 GitHub Release에서 받은 완성된 `release-manifest.json`을 인자로 요구한다(`jq`·`openssl` 필요).
 manifest의 두 registry digest를 `API_IMAGE_REF`와 `FRONTEND_IMAGE_REF`로 주입하며,
 기존 환경값이 있으면 manifest와 일치해야 한다. manifest는 서명이나 운영 배포 승인을 대신하지 않는다.
-`deploy.sh`는 `docker pull` 전에 `gh attestation verify --bundle-from-oci`로 빌드 provenance attestation을
-fail-closed 검증하고, 두 이미지는 동일한 `org.opencontainers.image.revision` label을 가져야 하며, 스크립트가 pull과
+두 이미지는 동일한 `org.opencontainers.image.revision` label을 가져야 하며, 스크립트가 pull과
 검증을 마친 뒤 `--no-build`로만 기동한다. 운영 호스트의 checkout에서 이미지를 즉석 빌드하지 않는다.
 
 ```bash
