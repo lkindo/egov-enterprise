@@ -1,10 +1,42 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { RefreshCcw } from 'lucide-react';
+import { LayoutGrid, RefreshCcw, UserPlus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { userOrgKeys } from '@/queries/user-org-keys';
+import type { UserOrgTab } from './user-org-prefetch';
+
+export function UserOrgHeaderAction({
+  isDeptTab,
+  activeTab,
+  canCreateDept,
+  canCreateUser,
+  isSaving,
+  onCreateDept,
+  onCreateUser,
+}: {
+  isDeptTab: boolean;
+  activeTab: UserOrgTab;
+  canCreateDept: boolean;
+  canCreateUser: boolean;
+  isSaving: boolean;
+  onCreateDept: () => void;
+  onCreateUser: () => void;
+}) {
+  if (isDeptTab) {
+    return canCreateDept ? (
+      <Button type="button" onClick={onCreateDept} disabled={isSaving} className="gap-2">
+        <LayoutGrid size={16} aria-hidden="true" /> 부서 등록
+      </Button>
+    ) : null;
+  }
+  return activeTab === 'USERS' && canCreateUser ? (
+    <Button type="button" onClick={onCreateUser} disabled={isSaving} className="gap-2">
+      <UserPlus size={16} aria-hidden="true" /> 사용자 등록
+    </Button>
+  ) : null;
+}
 
 /**
  * 사용자·조직 허브 결과 툴바의 보조 동작 — 보고 있는 구간과 새로고침(2026-10-18 허브 분해 때 UserOrgHubClient 에서 옮겼다 —

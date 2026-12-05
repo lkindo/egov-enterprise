@@ -9,10 +9,7 @@ import { PageResponse } from '@/types/foundation/system';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useSurveyEditing } from './use-survey-editing';
-import {
-  surveyItemCreateSchema,
-  surveyItemValidationLabels,
-} from './survey-panel-form-validation';
+import { surveyTitleEditSchema } from './survey-panel-form-validation';
 import { PERIOD_FIELDS, SURVEYS_FOR_QUESTIONS_KEY } from './survey-questions-model';
 import { surveyKeys } from '@/queries/survey-keys';
 
@@ -35,7 +32,9 @@ export async function loadSurveyQuestions(srvySn: number): Promise<SurveyQuestio
   return { questions: again, srvyVersion: again[0]?.srvyVersion ?? survey.version ?? null };
 }
 
-export function useSurveyQuestionsPanel() {
+export function useSurveyQuestionsPanel(
+  titleEditValidation: ReturnType<typeof useManualFormValidation<typeof surveyTitleEditSchema>>,
+) {
   const queryClient = useQueryClient();
   // 파괴적 액션은 native confirm 대신 useConfirm — 본문에 대상과 소실 범위를 노출한다.
   const confirm = useConfirm();
@@ -56,9 +55,6 @@ export function useSurveyQuestionsPanel() {
   const deletePendingRef = useRef(false);
   const surveyDeletePendingRef = useRef(false);
   const releasePendingRef = useRef(false);
-  const itemValidation = useManualFormValidation(surveyItemCreateSchema, {
-    labels: surveyItemValidationLabels,
-  });
 
   const { data: surveys } = useQuery<PageResponse<Survey>>({
     queryKey: SURVEYS_FOR_QUESTIONS_KEY,
@@ -86,7 +82,7 @@ export function useSurveyQuestionsPanel() {
     queryClient.invalidateQueries({ queryKey: surveyKeys.adminSurveysRoot }),
   ]);
   // 수정(제목·기간·문항·항목) 상태와 요청 — 한 번에 하나만 고친다(use-survey-editing.ts).
-  const editing = useSurveyEditing({ setError, srvySn, invalidateQuestions: invalidate });
+  const editing = useSurveyEditing({ setError, srvySn, invalidateQuestions: invalidate, titleEditValidation });
   const {
     editingTarget,
     editingText,
@@ -150,7 +146,6 @@ export function useSurveyQuestionsPanel() {
     deletePendingRef,
     surveyDeletePendingRef,
     releasePendingRef,
-    itemValidation,
     surveysKey,
     invalidate,
     editing,

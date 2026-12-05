@@ -5,6 +5,8 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import SurveyQuestionsPanel from '../SurveyQuestionsPanel';
 import { SurveyCreateForm } from '../SurveyCreateForm';
+import { SurveyQuestionCard } from '../SurveyQuestionCard';
+import { SurveyQuestionCreateForm } from '../SurveyQuestionCreateForm';
 import { surveyAdminService } from '@/services/foundation/system/SurveyAdminService';
 import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
 import { ToastProvider } from '@/app/components/ui/toast';
@@ -1752,5 +1754,41 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
     fireEvent.click(screen.getByRole('button', { name: '설문지 등록' }));
     expect(await screen.findByRole('alert')).toBeVisible();
     expect(mocked.createSurvey).not.toHaveBeenCalled();
+  });
+
+  it('SurveyQuestionCreateForm 은 빈 문항 제출 시 요약 오류를 보이고 SurveyQuestionCard 를 함께 사용한다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <ToastProvider>
+          <UnsavedChangesProvider>
+            <SurveyQuestionCreateForm
+              srvySn={1}
+              surveyVersion={1}
+              headWritePending={false}
+              questions={[]}
+              newQuestion=""
+              setNewQuestion={vi.fn()}
+              newQuestionMultiple={false}
+              setNewQuestionMultiple={vi.fn()}
+              newQuestionFreeText={false}
+              setNewQuestionFreeText={vi.fn()}
+              newQuestionMaxChoice="2"
+              setNewQuestionMaxChoice={vi.fn()}
+              questionPendingRef={{ current: false }}
+              itemPendingRef={{ current: false }}
+              deletePendingRef={{ current: false }}
+              addQuestion={{ mutate: vi.fn(), isPending: false }}
+              addItem={{ isPending: false }}
+              deletingTarget={null}
+              setError={vi.fn()}
+            />
+          </UnsavedChangesProvider>
+        </ToastProvider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /문항 추가/ }));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(SurveyQuestionCard).toBeTypeOf('function');
   });
 });

@@ -62,8 +62,8 @@ export function useSurveyQuestionsMutations({
   setNewQuestionMaxChoice: (value: string) => void;
   setNewItemFor: (value: number | null) => void;
   setNewItemText: (value: string) => void;
-  questionValidation: { setFormErrors: (errors: ManualFormErrors, focus?: boolean) => void };
-  itemValidation: { setFormErrors: (errors: ManualFormErrors, focus?: boolean) => void };
+  questionValidation?: { setFormErrors: (errors: ManualFormErrors, focus?: boolean) => void };
+  itemValidation?: { setFormErrors: (errors: ManualFormErrors, focus?: boolean) => void };
   editSurveyPending: boolean;
   editPendingRef: MutableRefObject<boolean>;
   advanceEditingVersion: (targetSrvySn: number, sent: SurveyVersion, returned: number) => void;
@@ -156,13 +156,13 @@ export function useSurveyQuestionsMutations({
       setNewQuestionFreeText(false);
       setNewQuestionMaxChoice('2');
       setError(null);
-      questionValidation.setFormErrors({}, false);
+      questionValidation?.setFormErrors({}, false);
       await invalidate();
       advanceAfterRefetch(targetSrvySn, srvyVersion, result.srvyVersion);
     },
     onError: (mutationError: unknown) => {
       const fieldErrors = extractFieldErrors(mutationError);
-      if (fieldErrors) questionValidation.setFormErrors(fieldErrors);
+      if (fieldErrors) questionValidation?.setFormErrors(fieldErrors);
       else onError(mutationError);
     },
     onSettled: () => {
@@ -192,13 +192,13 @@ export function useSurveyQuestionsMutations({
       setNewItemFor(null);
       setNewItemText('');
       setError(null);
-      itemValidation.setFormErrors({}, false);
+      itemValidation?.setFormErrors({}, false);
       await invalidate();
       advanceAfterRefetch(targetSrvySn, srvyVersion, result.srvyVersion);
     },
     onError: (mutationError: unknown) => {
       const fieldErrors = extractFieldErrors(mutationError);
-      if (fieldErrors) itemValidation.setFormErrors(fieldErrors);
+      if (fieldErrors) itemValidation?.setFormErrors(fieldErrors);
       else onError(mutationError);
     },
     onSettled: () => {
