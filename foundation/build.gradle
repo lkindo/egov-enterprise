@@ -22,10 +22,10 @@ dependencies {
     api 'org.springframework.boot:spring-boot-starter-actuator'
     api libs.caffeine
     api 'com.bucket4j:bucket4j_jdk17-core:8.22.0'
-    api 'com.warrenstrange:googleauth:1.5.0'
+    implementation 'com.warrenstrange:googleauth:1.5.0'
 
     // JWT
-    api libs.jjwt.api
+    implementation libs.jjwt.api
     runtimeOnly libs.jjwt.impl
     runtimeOnly libs.jjwt.jackson
 
@@ -43,16 +43,8 @@ dependencies {
     annotationProcessor "jakarta.annotation:jakarta.annotation-api"
 
     // Egovframe
-    api (libs.egovframe.rte.fdl.cmmn) {
-        exclude group: 'org.apache.logging.log4j', module: 'log4j-slf4j2-impl'
-    }
+    // ProjectCryptoConfig 의 공개 시그니처가 EgovARIACryptoServiceImpl 을 돌려주므로 하위 모듈 컴파일 경로에 보여야 한다(api).
     api (libs.egovframe.rte.fdl.crypto) {
-        exclude group: 'org.apache.logging.log4j', module: 'log4j-slf4j2-impl'
-    }
-    api (libs.egovframe.rte.fdl.access) {
-        exclude group: 'org.apache.logging.log4j', module: 'log4j-slf4j2-impl'
-    }
-    api (libs.egovframe.rte.fdl.idgnr) {
         exclude group: 'org.apache.logging.log4j', module: 'log4j-slf4j2-impl'
     }
 
@@ -79,10 +71,10 @@ dependencies {
     api libs.micrometer.tracing.bridge.otel
     // Boot 4 는 추적(tracing) 자동 설정을 actuator 에서 이 starter 로 옮겼다. 없으면 브리지가 있어도
     //   Tracer 빈이 생기지 않아 로그의 traceId 가 조용히 비고 예외 없이 기동한다.
-    api 'org.springframework.boot:spring-boot-starter-opentelemetry'
-    api libs.opentelemetry.exporter.otlp
+    implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
+    implementation libs.opentelemetry.exporter.otlp
     api libs.micrometer.registry.prometheus
-    api libs.spring.boot.admin.client
+    implementation libs.spring.boot.admin.client
     // [2026-08-04 제거] loki-logback-appender
     //   W1-D2 에서 LOKI appender 를 logback-spring.xml 에서 뺐다 — 수집 스택(loki 서비스)이
     //   저장소에 존재하지 않아 매 로그 이벤트를 없는 호스트로 밀며 내부 오류를 상시 발생시켰다.
@@ -93,15 +85,14 @@ dependencies {
     //     현재 선택 경계는 docs/04-operations/pending-decisions.md 의 PD-OPS-001 이 관리한다.
 
     // Utils
-    api libs.icu4j
+    implementation libs.icu4j
     api 'jakarta.servlet:jakarta.servlet-api'
-    api libs.commons.lang3
-    api libs.commons.io
-    api libs.guava
+    implementation libs.commons.lang3
+    implementation libs.commons.io
+    implementation libs.guava
     implementation libs.jsoup
     // [ADR-0024 2단계] 온라인 본체는 Jackson 3(tools.jackson)만 쓴다. Jackson 2 는 jjwt·swagger 가 자체 의존으로 가져온다.
     api 'tools.jackson.core:jackson-databind'
-    api 'com.github.ben-manes.caffeine:caffeine'
 
     // Testing
     testImplementation 'org.springframework.boot:spring-boot-starter-test'

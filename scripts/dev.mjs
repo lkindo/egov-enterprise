@@ -42,7 +42,7 @@ export function isLocalDatabaseUrl(dbUrl) {
 }
 
 /** 백엔드가 접속할 수 있는 DB 주소들 — application.yml 의 DB_URL 과, 그것을 덮어쓰는 Spring 환경 변수. */
-const DATABASE_URL_KEYS = ['DB_URL', 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_JDBC_URL', 'SPRING_FLYWAY_URL'];
+const DATABASE_URL_KEYS = ['DB_URL', 'SPRING_DATASOURCE_URL', 'SPRING_DATASOURCE_JDBC_URL', 'SPRING_DATASOURCE_HIKARI_JDBC_URL', 'SPRING_FLYWAY_URL'];
 
 /**
  * Next 프로세스에 넘기지 않는 서명 비밀 — ES256 개인키 키링과, ADR-0060 2차로 퇴역한 1차 배포의 HMAC 비밀·수용 스위치.

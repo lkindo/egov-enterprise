@@ -605,7 +605,6 @@ class OpenApiDocumentationTest {
         "--spring.main.allow-bean-definition-overriding=false",
         "--spring.main.allow-circular-references=false",
         "--spring.datasource.url=" + h2Url,
-        "--spring.datasource.jdbc-url=" + h2Url,
         "--spring.datasource.driver-class-name=org.h2.Driver",
         "--spring.datasource.username=sa",
         "--spring.datasource.password=",

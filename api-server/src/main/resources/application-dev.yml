@@ -20,7 +20,6 @@ spring:
 
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/egovdb}
-    jdbc-url: ${DB_URL:jdbc:postgresql://localhost:5433/egovdb}
     username: ${DB_USERNAME:egov}
     password: ${DB_PASSWORD:egov123}
     driver-class-name: org.postgresql.Driver

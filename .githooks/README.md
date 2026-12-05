@@ -57,7 +57,7 @@ pre-push와 `npm run verify`는 CodeQL 분석을 직접 실행하지 않는다. 
 |---|---|
 | `SignupContractLinterTest` | 공개 회원가입 DTO 에 권한 필드 재유입(= 요청 1건 권한 상승) |
 | `SeedLocationLinterTest` | 알려진 자격증명 해시가 운영 마이그레이션 경로로 재유입 |
-| `ConfigSafetyLinterTest` | 배포 형상이 개발 기본값으로 재고착(actuator 확대 노출·prod jdbc-url 누락·프로파일 오버레이 소멸) |
+| `ConfigSafetyLinterTest` | 배포 형상이 개발 기본값으로 재고착(actuator 확대 노출·prod datasource url 누락·평평한 hikari 키 재유입·프로파일 오버레이 소멸) |
 | `SecretLiteralLinterTest` | 배포 스크립트의 시크릿 리터럴 인라인·prod 플레이스홀더 기본값 부활 |
 | `HandlerReachesServiceLinterTest` | 저장 경로 없는 쓰기 핸들러가 200/success 반환(거짓 성공) |
 | `AttachmentSourceRegistryLinterTest` | 첨부 참조원 누락·미등록 writer·원 업로더 가드 삭제 및 저장 후행 |

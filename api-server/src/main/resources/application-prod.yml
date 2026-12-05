@@ -20,13 +20,10 @@ spring:
 
   datasource:
     url: ${DB_URL}
-    # ⚠ LegacyConfig.dataSource()가 @ConfigurationProperties("spring.datasource")로 HikariDataSource에 직접 바인딩하며
-    #   HikariConfig에 setUrl()이 없으므로 prod에서도 url과 함께 jdbc-url을 반드시 선언한다.
-    jdbc-url: ${DB_URL}
     driver-class-name: org.postgresql.Driver
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
-    # 풀 크기·획득 상한은 base의 flat spring.datasource.* 키를 상속하며 DB_POOL_*로 조정한다.
+    # 풀 크기·획득 상한은 base 의 spring.datasource.hikari.* 키를 상속하며 DB_POOL_*로 조정한다.
   jpa:
     open-in-view: false
     hibernate:

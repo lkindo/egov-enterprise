@@ -44,6 +44,8 @@ dependencies {
     testImplementation 'com.h2database:h2'
     testImplementation libs.archunit.junit5
     testImplementation libs.archunit
+    // foundation 은 TOTP 라이브러리를 implementation 으로만 쓴다 — 이 모듈 test 가 직접 쓰는 GoogleAuthenticator 를 선언한다.
+    testImplementation 'com.warrenstrange:googleauth:1.5.0'
 
     // testFixtures dependencies
     testFixturesApi project(':foundation')
