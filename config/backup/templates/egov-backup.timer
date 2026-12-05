@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily consistent backup timer for eGov Enterprise
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 Asia/Seoul
+Persistent=true
+RandomizedDelaySec=0
+
+[Install]
+WantedBy=timers.target

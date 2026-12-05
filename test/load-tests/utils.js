@@ -129,3 +129,23 @@ export class AuthTokenManager {
     this.tokenExpiry = null;
   }
 }
+
+export function mergeCookieMap(target, response) {
+  const cookies = response && response.cookies ? response.cookies : {};
+  for (const [name, entries] of Object.entries(cookies)) {
+    if (!Array.isArray(entries) || entries.length === 0) continue;
+    const latest = entries[entries.length - 1];
+    if (latest && typeof latest.value === 'string') {
+      if (latest.value === '') delete target[name];
+      else target[name] = latest.value;
+    }
+  }
+  return target;
+}
+
+export function formatCookieHeader(cookieMap) {
+  return Object.entries(cookieMap)
+    .filter(([, value]) => typeof value === 'string' && value.length > 0)
+    .map(([name, value]) => `${name}=${value}`)
+    .join('; ');
+}

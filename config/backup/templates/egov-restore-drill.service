@@ -1,0 +1,16 @@
+[Unit]
+Description=eGov Enterprise isolated weekly restore drill
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/egov-enterprise-drill
+EnvironmentFile=/etc/egov-enterprise/restore-drill.env
+ExecStart=/usr/bin/env node scripts/restore-drill.mjs --backup-dir "${DRILL_BACKUP_DIR}" --migrations "${DRILL_MIGRATIONS_DIR}" --output "${DRILL_RESULT_PATH}"
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

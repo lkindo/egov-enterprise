@@ -37,7 +37,9 @@
       "foundation-security-filter": 72,
       "foundation-jwt": 70,
       "foundation-core-util": 69,
-      "foundation-client-ip": 55
+      "foundation-client-ip": 55,
+      "business-core-durable-work": 49,
+      "foundation-exception-handler": 43
     },
     "mutation-scope-migration": {
       "migration-verify": 278,

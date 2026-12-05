@@ -209,3 +209,25 @@ test('board writes forward the CSRF cookie from the setup session as a request h
     assert.equal(response.headers.Authorization, 'synthetic');
   }
 });
+
+test('multi-account pool, edge-bff and realistic rate-limit scenarios satisfy workflow contracts', () => {
+  const configSrc = fs.readFileSync('test/load-tests/config.js', 'utf8');
+  assert.match(configSrc, /export function parseTestAccounts\(/);
+  assert.match(configSrc, /export function getTestAccount\(/);
+  const start = configSrc.indexOf('export function parseTestAccounts(');
+  const end = configSrc.indexOf('const DEFAULT_USERNAME', start);
+  const pool = JSON.parse(runInNewContext(configSrc.slice(start + 'export '.length, end) + '\nJSON.stringify(parseTestAccounts("a:1, b:2:x, broken", "fallback", "pw"))'));
+  assert.deepEqual(pool, [{ username: 'a', password: '1' }, { username: 'b', password: '2:x' }]);
+
+  const edgeSrc = fs.readFileSync('test/load-tests/scenarios/edge-bff-load.js', 'utf8');
+  const realisticSrc = fs.readFileSync('test/load-tests/scenarios/rate-limit-realistic.js', 'utf8');
+  for (const src of [edgeSrc, realisticSrc]) {
+    assert.match(src, /checks:\s*\['rate==1'\]/);
+    assert.match(src, /export function handleSummary\(\{ root_group, options, state, metrics \}\)/);
+  }
+  assert.match(edgeSrc, /\/api\/auth\/login/);
+  assert.match(realisticSrc, /rate_limit_429_hits/);
+  assert.match(workflow, /rate_limit_mode:/);
+  assert.match(workflow, /target_path:/);
+  assert.doesNotMatch(workflow, /K6_CLOUD_TOKEN/);
+});

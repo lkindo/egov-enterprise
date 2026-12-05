@@ -303,6 +303,15 @@ trap - EXIT
 이미지와 백업 당시 clean checkout을 함께 고정한다. 중간 명령이 실패하면 trap이 앱을 다시 시작하고
 임시 디렉터리를 제거한다. 최종 `backup-*` 디렉터리는 모든 파일과 checksum 검증이 끝난 경우에만 나타난다.
 
+### 2.1 자동화 스크립트·오프호스트 연계·스케줄 템플릿
+
+위 §2 절차를 운영 스케줄로 실행할 때는 수기 복사 대신 [scripts/backup-consistent.sh](../../scripts/backup-consistent.sh)와 [cron 템플릿](../../config/backup/templates/egov-backup.cron)·[systemd 백업 서비스](../../config/backup/templates/egov-backup.service)·[systemd 백업 타이머](../../config/backup/templates/egov-backup.timer)를 시작 템플릿으로 사용한다.
+
+- **단일 실행·원자성·비비밀 키 메타**: 스크립트는 `umask 077` 과 `flock` 으로 중복 실행을 막고, `algorithm_key_id`·`rrno_active_key_id`·`mfa_active_key_id`·`jwt_signing_active_kid` 만 `manifest.txt` 에 기록한다(키 원문·DB 비밀번호는 읽지도 저장하지도 않는다). `--dry-run` 으로 앱 중지 없이 사전 조건만 점검할 수 있다.
+- **오프호스트 전송·백업 암호화 연계(`BACKUP_POST_HOOK`)**: 실행 가능한 비공개 파일 경로를 `BACKUP_POST_HOOK` 에 지정하면, `sha256sum -c` 검증과 앱 재기동이 끝난 뒤 완성된 `backup-*` 디렉터리를 인자로 넘겨 백업 파일 암호화·오프호스트 원격 복제를 수행한다(전송 지연이 앱 중지 시간을 늘리지 않는다).
+- **보존 정리**: 백업이 성공한 경우에만 기본 일일 14세대(`BACKUP_DAILY_KEEP=14`)·일요일 주간 8세대(`BACKUP_WEEKLY_KEEP=8`)를 남기고 이전 로컬 디렉터리를 정리한다(`BACKUP_SKIP_PRUNE=true` 로 비활성화 가능).
+- **자동 등록 비활성**: 템플릿 파일은 저장소에 예시로만 제공되며 호스트의 `/etc/cron.d` 나 `systemd` 에 자동 등록하지 않는다. 실제 환경 파일(`/etc/egov-enterprise/backup.env`, 권한 `0600`)과 오프호스트·암호화 훅 구성은 인수 기관이 승인·배포한다.
+
 ## 3. 복원 절차
 
 순서가 중요하다. **애플리케이션을 먼저 내리고 복원한다** — 기동 중인 앱이 있으면 Flyway 가
@@ -523,7 +532,7 @@ dump·키·쿠키·사용자 값은 공개 결과에 넣지 않는다. 측정 �
 
 | 영역 | 저장소가 주는 것 | 비어 있는 것(기관 몫) |
 |---|---|---|
-| DB·첨부 백업 | §2 절차 — 앱을 멈춘 한 시점에 `pg_dump -Fc`·첨부 볼륨 tar·manifest·스키마 버전·행 수·SHA-256 을 한 세트로 받는다 | 실행 일정(cron 등)·성공 감시·보관 위치·백업 파일 암호화 |
+| DB·첨부 백업 | §2 절차 및 [backup-consistent.sh](../../scripts/backup-consistent.sh)·[cron/systemd 템플릿](../../config/backup/templates/egov-backup.timer) — 앱을 멈춘 한 시점에 `pg_dump -Fc`·첨부 볼륨 tar·manifest·스키마 버전·행 수·SHA-256 을 한 세트로 받고 `BACKUP_POST_HOOK` 으로 오프호스트·암호화 훅 연결점과 일일 14/주간 8 보존 정리를 제공 | 호스트 cron/systemd 설치·환경 파일 주입·성공 감시·오프호스트 보관 위치·백업 파일 암호화 훅 구현 |
 | 암호화 키 | manifest 에 비밀이 아닌 key-id 만 결속한다 | 키 자체의 보관·복구(비밀 관리 체계) |
 | 복원 | §3 절차(번들 PostgreSQL 전용, 외부 `DB_URL` 은 거부) | 관리형 DB·스토리지 스냅숏 절차 |
 | 복구 검증 | §3 의 행 수 대조와 확인 4가지, §5.1 훈련 도구, CI 의 합성 복구 시험과 릴리스 복구 smoke(위 "격리 복원 자동 검증") | 운영 규모 훈련 기록과 실측 시간 |
@@ -577,6 +586,8 @@ dump·키·쿠키·사용자 값은 공개 결과에 넣지 않는다. 측정 �
 node scripts/restore-drill.mjs --backup-dir /secure/restore-drill/backup-YYYYMMDDThhmmssZ \
   --migrations <release_revision 체크아웃>/api-server/src/main/resources/db/migration
 ```
+
+주 1회 정기 실행 템플릿은 [복원 훈련 systemd 서비스](../../config/backup/templates/egov-restore-drill.service)와 [복원 훈련 타이머](../../config/backup/templates/egov-restore-drill.timer)(매주 일요일 04:00 Asia/Seoul, 백업 완료 이후)에 두며, 백업 템플릿과 마찬가지로 호스트에 자동 등록하지 않는다.
 
 [훈련 도구](../../scripts/restore-drill.mjs)는 운영 DB·볼륨·`.env` 를 읽지 않는다. compose 의 `db` 와 같은 PostgreSQL
 digest 로 일회용 컨테이너를 내부 전용 네트워크·전용 볼륨에 만들고, 호스트 포트를 열지 않으며, 끝나면 실행 라벨로

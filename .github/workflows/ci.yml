@@ -1888,6 +1888,20 @@ jobs:
             tests: "nuri.foundation.security.net.*"
             threshold: 75
 
+          # 내구 작업 멱등 등록·advisory 잠금·임대·재시도 소진 메트릭 경계를 검증한다(로컬 실측 74 mutations, 92%, 49초).
+          - scope: business-core-durable-work
+            gradle: ":business-core:pitest"
+            classes: "nuri.business.service.system.job.DurableWorkService,nuri.business.service.system.job.DurableWorkDispatcher"
+            tests: "nuri.business.service.system.job.DurableWorkServiceTest*,nuri.business.service.system.job.DurableWorkDispatcherTest*"
+            threshold: 75
+
+          # 전역 예외 처리기(SQLState·검증·정렬·multipart·인증 오류 분류)를 검증한다(로컬 실측 134 mutations, 99%, 43초).
+          - scope: foundation-exception-handler
+            gradle: ":foundation:pitest"
+            classes: "nuri.foundation.core.exception.GlobalExceptionHandler*"
+            tests: "nuri.foundation.core.exception.GlobalExceptionHandlerTest*,nuri.foundation.core.exception.StorageDriftResponseParityTest*"
+            threshold: 75
+
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
