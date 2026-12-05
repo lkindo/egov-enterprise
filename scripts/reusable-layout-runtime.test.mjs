@@ -26,12 +26,12 @@ function fixture(t, eol = '\n') {
     rmSync(root, { recursive: true, force: true });
   });
   write(root, 'package.json', JSON.stringify({ scripts: {
-    backend: 'gradlew.bat :api-server:bootRun',
+    backend: 'node scripts/run-gradle.mjs :api-server:bootRun',
     dev: 'node --env-file-if-exists=.env scripts/dev.mjs',
     'verify:migration': 'node scripts/verify.mjs migration',
-    test: 'npx cross-env TZ=Asia/Seoul gradlew.bat test -Dfile.encoding=UTF-8',
-    'test:ci': 'npx cross-env TZ=Asia/Seoul gradlew.bat test --continue -Dfile.encoding=UTF-8',
-    'test:coverage': 'npx cross-env TZ=Asia/Seoul gradlew.bat test jacocoRootCoverageVerification --continue -Dfile.encoding=UTF-8',
+    test: 'node scripts/run-gradle.mjs --tz=Asia/Seoul test -Dfile.encoding=UTF-8',
+    'test:ci': 'node scripts/run-gradle.mjs --tz=Asia/Seoul test --continue -Dfile.encoding=UTF-8',
+    'test:coverage': 'node scripts/run-gradle.mjs --tz=Asia/Seoul test jacocoRootCoverageVerification --continue -Dfile.encoding=UTF-8',
   } }, null, 2));
   write(root, 'scripts/dev.mjs', [
     '// Historical example: gradlew.bat :api-server:bootRun',
@@ -57,11 +57,11 @@ test('adapts only active backend/Docker commands and the migration alias for LF 
     const result = installSingleModuleRuntime(root);
     assert.deepEqual(result.files, ['package.json', 'scripts/dev.mjs', 'api-server/Dockerfile']);
     assert.deepEqual(validateSingleModuleRuntime(root), []);
-    assert.equal(json(root, 'package.json').scripts.backend, 'gradlew.bat bootRun');
+    assert.equal(json(root, 'package.json').scripts.backend, 'node scripts/run-gradle.mjs bootRun');
     assert.equal(json(root, 'package.json').scripts['verify:migration'], 'node scripts/reusable-layout-runtime.mjs --verify-migration');
-    assert.equal(json(root, 'package.json').scripts.test, 'npx cross-env TZ=Asia/Seoul gradlew.bat allTests -Dfile.encoding=UTF-8');
-    assert.equal(json(root, 'package.json').scripts['test:ci'], 'npx cross-env TZ=Asia/Seoul gradlew.bat allTests --continue -Dfile.encoding=UTF-8');
-    assert.equal(json(root, 'package.json').scripts['test:coverage'], 'npx cross-env TZ=Asia/Seoul gradlew.bat allTests jacocoRootCoverageVerification --continue -Dfile.encoding=UTF-8');
+    assert.equal(json(root, 'package.json').scripts.test, 'node scripts/run-gradle.mjs --tz=Asia/Seoul allTests -Dfile.encoding=UTF-8');
+    assert.equal(json(root, 'package.json').scripts['test:ci'], 'node scripts/run-gradle.mjs --tz=Asia/Seoul allTests --continue -Dfile.encoding=UTF-8');
+    assert.equal(json(root, 'package.json').scripts['test:coverage'], 'node scripts/run-gradle.mjs --tz=Asia/Seoul allTests jacocoRootCoverageVerification --continue -Dfile.encoding=UTF-8');
     assert.match(read(root, 'scripts/dev.mjs'), /Historical example: gradlew\.bat :api-server:bootRun/);
     assert.match(read(root, 'api-server/Dockerfile'), /# Historical build path: \/app\/api-server\/build\/libs\/\*\.jar/);
     assert.equal(read(root, 'scripts/verify.mjs'), originalRunner);
@@ -100,7 +100,7 @@ test('missing files and unknown or duplicate executable targets fail before any 
     { label: 'migration alias drift', mutate: root => write(root, 'package.json', read(root, 'package.json').replace('scripts/verify.mjs migration', 'scripts/verify.mjs full')) },
     ...['test', 'test:ci', 'test:coverage'].map(alias => ({ label: `${alias} drift`, mutate: root => {
       const pkg = json(root, 'package.json');
-      pkg.scripts[alias] = 'gradlew.bat test';
+      pkg.scripts[alias] = 'node scripts/run-gradle.mjs test';
       write(root, 'package.json', JSON.stringify(pkg));
     } })),
     { label: 'duplicate dev command', mutate: root => write(root, 'scripts/dev.mjs', read(root, 'scripts/dev.mjs') + devCommand + '\n') },
@@ -127,11 +127,11 @@ test('missing files and unknown or duplicate executable targets fail before any 
 test('runtime validator rejects wrong layout, alias drift, missing commands and module task reintroduction', t => {
   const changes = [
     ['reusable-base-lock.json', source => source.replace('single-module', 'multi-module')],
-    ['package.json', source => source.replace('gradlew.bat bootRun', 'gradlew.bat :api-server:bootRun')],
+    ['package.json', source => source.replace('run-gradle.mjs bootRun', 'run-gradle.mjs :api-server:bootRun')],
     ['package.json', source => source.replace('scripts/reusable-layout-runtime.mjs --verify-migration', 'scripts/verify.mjs migration')],
-    ['package.json', source => source.replace('gradlew.bat allTests -D', 'gradlew.bat test -D')],
-    ['package.json', source => source.replace('gradlew.bat allTests --continue', 'gradlew.bat test --continue')],
-    ['package.json', source => source.replace('gradlew.bat allTests jacocoRootCoverageVerification', 'gradlew.bat test jacocoRootCoverageVerification')],
+    ['package.json', source => source.replace('allTests -D', 'test -D')],
+    ['package.json', source => source.replace('allTests --continue', 'test --continue')],
+    ['package.json', source => source.replace('allTests jacocoRootCoverageVerification', 'test jacocoRootCoverageVerification')],
     ['scripts/dev.mjs', source => source.replace('" bootRun -D', '" :api-server:bootRun -D')],
     ['api-server/Dockerfile', source => source.replace('/app/build/libs/app.jar', '/app/api-server/build/libs/*.jar')],
     ['api-server/Dockerfile', source => source + 'RUN ./gradlew :migration-tool:bootRun\n'],
@@ -258,7 +258,7 @@ test('installer refuses its own source tree even when the Windows drive letter c
   for (const file of ['reusable-layout.mjs', 'reusable-layout-runtime.mjs', 'reusable-single-module.mjs', 'composition-profiles.mjs']) {
     copyFileSync(join(ROOT, 'scripts', file), join(source, 'scripts', file));
   }
-  const pkg = `${JSON.stringify({ scripts: { 'verify:migration': 'node scripts/verify.mjs migration', backend: 'gradlew.bat :api-server:bootRun' } }, null, 2)}\n`;
+  const pkg = `${JSON.stringify({ scripts: { 'verify:migration': 'node scripts/verify.mjs migration', backend: 'node scripts/run-gradle.mjs :api-server:bootRun' } }, null, 2)}\n`;
   writeFileSync(join(source, 'package.json'), pkg);
   const copy = await import(pathToFileURL(join(source, 'scripts', 'reusable-layout-runtime.mjs')).href);
   const flipped = source.replace(/^[A-Za-z](?=:)/, letter => (letter === letter.toUpperCase() ? letter.toLowerCase() : letter.toUpperCase()));
