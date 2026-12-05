@@ -6,6 +6,7 @@ import { Activity, Network, UserMinus } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { MasterDetailLayout } from '@/app/components/patterns/master-detail-page';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { Column, StandardDataTable, type ServerSortState } from '@/app/components/ui/standard-data-table';
@@ -34,9 +35,9 @@ import { UserOrgDeptMaster } from './UserOrgDeptMaster';
 import { DeptDetailActions, UserDetailActions } from './UserOrgDetailActions';
 import {
   buildStandardUserColumns, COMMON_USER_COLUMNS, EMPTY_USER_FILTERS, OrgPolicyPanel,
-  UserOrgDetailPanel, type UserListFilters,
+  UserListFilterFields, UserOrgDetailPanel, type UserListFilters,
 } from './UserOrgHubParts';
-import { UserOrgFilterSection, UserOrgTabNav } from './UserOrgListControls';
+import { UserOrgFilterBar, UserOrgTabNav } from './UserOrgListControls';
 import { UserOrgHeaderAction, UserOrgToolbarActions } from './UserOrgToolbarActions';
 import { useDeptTree } from './useDeptTree';
 import { useUserOrgAbsences } from './useUserOrgAbsences';
@@ -317,12 +318,26 @@ export default function UserOrgHubClient({
       actions={<UserOrgHeaderAction isDeptTab={isDeptTab} activeTab={activeTab} canCreateDept={canCreateDept} canCreateUser={canCreateUser} isSaving={isSaving} onCreateDept={dialogs.handleOpenDeptCreate} onCreateUser={dialogs.handleOpenUserCreate} />}
       navigation={<UserOrgTabNav activeTab={activeTab} onTabChange={handleTabChange} />}
       filter={isPolicies ? undefined : (
-        <UserOrgFilterSection
-          isDeptTab={isDeptTab} activeTab={activeTab} searchKeyword={searchKeyword} userFilterId={userFilterId}
-          userFilters={userFilters} departments={departments} onChangeFilter={applyUserFilter}
-          onSearch={(next) => { setSearchKeyword(next); if (isDeptTab) setSelectedItemId(null); if (userPage !== 1) goToPage(1); }}
-          onReset={() => { setSearchKeyword(''); if (isDeptTab) setSelectedItemId(null); else setUserFilters(EMPTY_USER_FILTERS); if (userPage !== 1) goToPage(1); }}
-        />
+        <UserOrgFilterBar isDeptTab={isDeptTab}>
+          {/* 보이는 라벨과 접근 이름을 같게 둔다(WCAG 2.5.3). */}
+          <KeywordFilter
+            label={isDeptTab ? '부서 검색' : '사용자 검색'}
+            placeholder="검색어를 입력하세요..."
+            value={searchKeyword}
+            onSearch={(next) => { setSearchKeyword(next); if (isDeptTab) setSelectedItemId(null); if (userPage !== 1) goToPage(1); }}
+            onReset={() => { setSearchKeyword(''); if (isDeptTab) setSelectedItemId(null); else setUserFilters(EMPTY_USER_FILTERS); if (userPage !== 1) goToPage(1); }}
+          >
+            {/* 부재 탭은 부재를 판정하려고 전체 사용자를 보므로 조건을 두지 않는다. */}
+            {activeTab === 'USERS' && (
+              <UserListFilterFields
+                userFilterId={userFilterId}
+                userFilters={userFilters}
+                departments={departments}
+                onChangeFilter={applyUserFilter}
+              />
+            )}
+          </KeywordFilter>
+        </UserOrgFilterBar>
       )}
       toolbarActions={isPolicies ? undefined : <UserOrgToolbarActions rowRange={userRowRange} refreshing={isUsersLoading || isDeptsLoading} />}
     >

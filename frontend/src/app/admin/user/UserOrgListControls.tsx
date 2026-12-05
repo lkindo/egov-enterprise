@@ -1,8 +1,6 @@
 import { Network, ShieldCheck, UserMinus, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
-import type { Department } from '@/services/foundation/system/DeptAdminService';
-import { EMPTY_USER_FILTERS, NavButton, UserListFilterFields, type UserListFilters } from './UserOrgHubParts';
+import { NavButton } from './UserOrgHubParts';
 import type { UserOrgTab } from './user-org-prefetch';
 
 export function UserOrgTabNav({ activeTab, onTabChange }: { activeTab: UserOrgTab; onTabChange: (tab: UserOrgTab) => void }) {
@@ -52,50 +50,3 @@ export function UserOrgFilterBar({ isDeptTab, children }: { isDeptTab: boolean; 
         </div>
   );
 }
-
-export function UserOrgFilterSection({
-  isDeptTab,
-  activeTab,
-  searchKeyword,
-  userFilterId,
-  userFilters,
-  departments,
-  onSearch,
-  onReset,
-  onChangeFilter,
-}: {
-  isDeptTab: boolean;
-  activeTab: UserOrgTab;
-  searchKeyword: string;
-  userFilterId: string;
-  userFilters: UserListFilters;
-  departments: Department[];
-  onSearch: (next: string) => void;
-  onReset: () => void;
-  onChangeFilter: (patch: Partial<UserListFilters>) => void;
-}) {
-  return (
-    <UserOrgFilterBar isDeptTab={isDeptTab}>
-      {/* 보이는 라벨과 접근 이름을 같게 둔다(WCAG 2.5.3). */}
-      <KeywordFilter
-        label={isDeptTab ? '부서 검색' : '사용자 검색'}
-        placeholder="검색어를 입력하세요..."
-        value={searchKeyword}
-        onSearch={onSearch}
-        onReset={onReset}
-      >
-        {/* 부재 탭은 부재를 판정하려고 전체 사용자를 보므로 조건을 두지 않는다. */}
-        {activeTab === 'USERS' && (
-          <UserListFilterFields
-            userFilterId={userFilterId}
-            userFilters={userFilters}
-            departments={departments}
-            onChangeFilter={onChangeFilter}
-          />
-        )}
-      </KeywordFilter>
-    </UserOrgFilterBar>
-  );
-}
-
-export { EMPTY_USER_FILTERS };
