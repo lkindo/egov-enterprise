@@ -4,13 +4,11 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.informalsanction.*;
-import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.code.CommonCodeService;
 import nuri.business.service.code.dto.CommonCodeDto;
 import nuri.business.service.informalsanction.dto.*;
-import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import org.springframework.context.ApplicationEventPublisher;
@@ -22,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 
 import static nuri.business.service.informalsanction.InformalSanctionReadAssembler.*;
 
@@ -57,16 +54,19 @@ public class InformalSanctionService {
     static final String WITHDRAW_PERMISSION = "APPROVAL_CANCEL";
     static final String DRAFT_PERMISSION = "APPROVAL_CREATE";
     /** 참조자가 문서를 읽는 권한 — 이 권한이 없으면 지정해도 읽을 수 없으므로 지정을 거부한다. */
-    private static final String READ_PERMISSION = "APPROVAL_READ";
-    /**
-     * 한 문서의 참조자 상한 — 문서에 누적된 서로 다른 사람 수다(참조는 추가만 하므로 빠진 사람도 자리를 차지한다). 지정은 차수
-     * 단위 행이지만 같은 사람을 다른 차수에 다시 지정해도 자리를 더 차지하지 않는다.
-     */
+    static final String READ_PERMISSION = "APPROVAL_READ";
     static final int MAX_REFERENCES = 20;
     private static final List<String> PROCESSED_STATUS_CODES = List.of("C", "R");
 
     public Page<InformalSanctionDto> getInformalSanctionList(String aplcntId, Pageable pageable) {
         return getInformalSanctionList(aplcntId, ApprovalListFilter.NONE, pageable);
+    }
+
+    static void assertCurrentParticipant(String participant) {
+        if (participant == null || participant.isBlank() || participant.length() > 20) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
+        }
+        SecurityUtil.assertOwnerByEsntlId(participant);
     }
 
     /** 내가 올린 결재. 조건은 제목·요청일 기간·문서 상태다. */
@@ -133,16 +133,12 @@ public class InformalSanctionService {
         return commonCodeService.getCodesByGroup(TASK_TYPE_CODE_GROUP);
     }
 
-    /**
-     * 상세. 신청자·결재선에 든 사람·참조자만 연다(그 밖의 사람에게는 404). 결재자는 참여한 차수만, 신청자와 참조자는 모든
-     * 차수를 본다.
-     */
+    /** 상세. 신청자·결재선에 든 사람·참조자·대리결재자만 연다(그 밖의 사람에게는 404). */
     public InformalSanctionDto getInformalSanction(Long id, String participantId) {
         assertCurrentParticipant(participantId);
         Set<String> delegators = Set.copyOf(delegatorsToday(participantId));
-        // [V2_151] 참여자(신청자·결재선·참조자·대신 결정한 대리결재자)가 아니면, 지금 대신 결정할 차례가 있는 대리결재자만 연다.
         InformalSanction sanction = informalSanctionRepository.findByIdAndParticipant(
-                Objects.requireNonNull(id), participantId)
+                        Objects.requireNonNull(id), participantId)
                 .or(() -> currentSubstitution(id, participantId, delegators))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         List<InformalSanctionDetail> lines = detailRepository.findForDocuments(List.of(id));
@@ -150,22 +146,16 @@ public class InformalSanctionService {
         List<InformalSanctionProcess> processes = processRepository.findForDocuments(List.of(id));
         List<InformalSanctionReference> references = referenceRepository.findForDocuments(List.of(id));
         return toParticipantDto(informalSanctionMapper, sanction, participantId, lines, history, processes, references,
-                userNames(List.of(sanction), lines, processes), absentUsers(lines), taskTypeNames(),
-                referenceProfiles(references), true, delegators);
+                pages().userNames(List.of(sanction), lines, processes), pages().absentUsers(lines),
+                pages().taskTypeNames(), pages().referenceProfiles(references), true, delegators);
     }
 
-    /** 대리결재자가 지금 대신 결정할 수 있는 진행 중 문서인가 — 결정({@link #substitutableLines})과 같은 판정이다. */
     private Optional<InformalSanction> currentSubstitution(Long id, String actor, Set<String> delegators) {
         if (delegators.isEmpty()) return Optional.empty();
         return informalSanctionRepository.findById(id).filter(sanction -> !substitutableLines(sanction,
                 detailRepository.findRevision(id, sanction.getAtrzCycl()), actor, delegators).isEmpty());
     }
 
-    /**
-     * [V2_151] 대리결재자가 대신 결정할 수 있는 줄 — 진행 중인 문서의 지금 차수에서 차례(ACTIVE)인 줄 중 원결재자가 오늘 부재 기간에
-     * 이 사람에게 결재를 맡긴 줄이다. 기안자 본인이거나 그 차수 결재선에 이미 있는 사람은 대신 결정하지 못한다 — 자기 문서를
-     * 결재하거나 한 차수에서 두 줄을 결정하는 길을 만들지 않는다.
-     */
     private static List<InformalSanctionDetail> substitutableLines(InformalSanction sanction,
                                                                    List<InformalSanctionDetail> currentLines,
                                                                    String actor, Set<String> delegators) {
@@ -179,7 +169,6 @@ public class InformalSanctionService {
                 .toList();
     }
 
-    /** 오늘(한국 날짜) 부재 기간에 이 사람에게 결재를 맡긴 사람(esntlId). */
     private List<String> delegatorsToday(String delegate) {
         return userAbsenceRepository.findDelegatorsOn(delegate, serviceToday());
     }
@@ -204,22 +193,19 @@ public class InformalSanctionService {
     @Transactional
     public Long registerInformalSanction(InformalSanctionDto dto, List<ApprovalStageRequest> requests,
                                          List<String> references) {
-        validateDocument(dto);
+        InformalSanctionLineValidator lineValidator = validator();
+        lineValidator.validateDocument(dto);
         assertCurrentParticipant(dto.getAplcntId());
-        List<ApprovalStageRequest> stages = validateStages(dto.getAplcntId(),
+        List<ApprovalStageRequest> stages = lineValidator.validateStages(dto.getAplcntId(),
                 requests == null ? legacyStages(dto) : requests);
-        ReferencePlan designated = validateReferences(dto.getAplcntId(), BigDecimal.ONE, lineUsers(stages), references,
-                List.of());
+        ReferencePlan designated = lineValidator.validateReferences(dto.getAplcntId(), BigDecimal.ONE, lineUsers(stages),
+                references, List.of());
         InformalSanction saved = saveNewDocument(dto, stages.getFirst().approverIds().getFirst());
         createRevision(saved, stages);
-        designateReferences(saved, designated, dto.getAplcntId());
+        lineValidator.designateReferences(saved, designated, dto.getAplcntId());
         return saved.getIfmlAtrzSn();
     }
 
-    /**
-     * 첨부 묶음은 원 업로더만 붙이므로 저장보다 먼저 확인한다(V2_151, 첨부 할당 writer 계약). 첫 차수 이력은 이 묶음을 그대로
-     * 옮겨 남긴다.
-     */
     private InformalSanction saveNewDocument(InformalSanctionDto dto, String firstApprover) {
         Long atchFileSn = dto.getAtchFileSn();
         if (atchFileSn != null) {
@@ -232,10 +218,6 @@ public class InformalSanctionService {
                 .atrzCycl(BigDecimal.ONE).atchFileSn(atchFileSn).build());
     }
 
-    /**
-     * 재상신할 차수의 첨부 묶음을 정한다(V2_151). 지금 묶음을 그대로 두거나({@code null} 이면 첨부 없음) 새로 올린 묶음으로 바꾼다 —
-     * 새 묶음은 원 업로더만 붙인다. 앞 차수의 묶음은 그 차수 이력에 남아 앞 차수 결재자가 계속 연다(지우지 않는다).
-     */
     private void replaceAttachmentForResubmission(InformalSanction sanction, InformalSanctionDto dto) {
         Long atchFileSn = dto.getAtchFileSn();
         if (atchFileSn != null && !atchFileSn.equals(sanction.getAtchFileSn())) {
@@ -247,19 +229,19 @@ public class InformalSanctionService {
     /** 회수한다. 상세에서 읽은 버전이 지금 문서와 같아야 한다 — 버전 없이 회수하는 경로는 두지 않는다. */
     @Transactional
     public void deleteInformalSanction(Long id, Integer expectedVersion) {
-        InformalSanction sanction = lock(id);
+        InformalSanctionFollowUpCoordinator coordinator = followUp();
+        InformalSanction sanction = coordinator.lock(id);
         SecurityUtil.assertOwnerByEsntlId(sanction.getAplcntId());
         assertInProgress(sanction, "회수");
         assertVersion(sanction, expectedVersion);
-        InformalSanctionHistory history = currentHistory(sanction);
+        InformalSanctionHistory history = coordinator.currentHistory(sanction);
         List<InformalSanctionDetail> lines = detailRepository.findRevision(id, sanction.getAtrzCycl());
-        // 차례가 와 있던 결재자에게 회수를 알린다 — 대기함에서 사라진 이유를 모르게 두지 않는다.
         List<String> activeApprovers = lines.stream().filter(d -> d.status() == ApprovalStatus.ACTIVE)
                 .map(d -> d.getId().getUserId()).toList();
         sanction.withdraw();
         lines.forEach(InformalSanctionDetail::cancel);
         history.updateResult(sanction);
-        notifyExisting(UUID.randomUUID(), activeApprovers, "결재가 회수되었습니다",
+        notifier().notifyExisting(UUID.randomUUID(), activeApprovers, "결재가 회수되었습니다",
                 documentLabel(sanction) + "를 신청자가 회수했습니다. 처리할 필요가 없습니다.", "/approvals");
     }
 
@@ -274,33 +256,31 @@ public class InformalSanctionService {
         resubmitInformalSanction(id, dto, expectedVersion, requests, null);
     }
 
-    /**
-     * 재상신에서도 참조자를 지정한다. 보낸 사람은 모두 새 차수에 지정한 것으로 남는다 — 이전 차수 참조자를 다시 보내면 새 차수의
-     * 참조자가 된다(최종 결과 알림을 받고, 이 차수 결재선에 둘 수 없다). 지정 알림은 이 문서에 처음 참조되는 사람에게만 간다.
-     * 참조는 추가만 하므로 빼도 그 사람은 이전 차수의 행으로 계속 읽는다.
-     */
+    /** 재상신에서도 참조자를 지정한다. */
     @Transactional
     public void resubmitInformalSanction(Long id, InformalSanctionDto dto, Integer expectedVersion,
                                          List<ApprovalStageRequest> requests, List<String> references) {
-        InformalSanction sanction = lock(id);
+        InformalSanctionFollowUpCoordinator coordinator = followUp();
+        InformalSanctionLineValidator lineValidator = validator();
+        InformalSanction sanction = coordinator.lock(id);
         SecurityUtil.assertOwnerByEsntlId(sanction.getAplcntId());
         assertVersion(sanction, expectedVersion);
         if (!List.of("R", "W").contains(sanction.getAprvYn())) {
             throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
                     "반려되었거나 회수한 결재만 다시 올릴 수 있습니다. 최신 상태를 확인해 주세요.");
         }
-        validateDocument(dto);
-        List<ApprovalStageRequest> stages = validateStages(sanction.getAplcntId(),
+        lineValidator.validateDocument(dto);
+        List<ApprovalStageRequest> stages = lineValidator.validateStages(sanction.getAplcntId(),
                 requests == null ? legacyStages(dto) : requests);
-        // 새 차수는 아래 resubmit 이 하나 올린 차수다. 그 차수에는 아직 행이 없으므로 보낸 사람이 모두 이 차수의 지정이 된다.
-        ReferencePlan designated = validateReferences(sanction.getAplcntId(), sanction.getAtrzCycl().add(BigDecimal.ONE),
-                lineUsers(stages), references, referenceRepository.findForDocuments(List.of(id)));
-        currentHistory(sanction).updateResult(sanction);
+        ReferencePlan designated = lineValidator.validateReferences(sanction.getAplcntId(),
+                sanction.getAtrzCycl().add(BigDecimal.ONE), lineUsers(stages), references,
+                referenceRepository.findForDocuments(List.of(id)));
+        coordinator.currentHistory(sanction).updateResult(sanction);
         replaceAttachmentForResubmission(sanction, dto);
         sanction.resubmit(dto.getTaskSeCd(), requestDate(dto.getReqYmd()), dto.getDocTtl(), dto.getDocCn(),
                 stages.getFirst().approverIds().getFirst());
         createRevision(sanction, stages);
-        designateReferences(sanction, designated, sanction.getAplcntId());
+        lineValidator.designateReferences(sanction, designated, sanction.getAplcntId());
     }
 
     @Transactional
@@ -308,15 +288,12 @@ public class InformalSanctionService {
         confirmInformalSanction(id, aprvYn, opinion, expectedVersion, null);
     }
 
-    /**
-     * 승인·반려. 결재선에 내 줄이 없으면 대리결재(V2_151)로, 지금 차례인 줄의 원결재자가 오늘 부재 기간에 나에게 맡긴 줄을 대신
-     * 결정한다({@code onBehalfOf} 로 원결재자를 고르며 맡긴 줄이 하나면 비워도 된다). 대신 결정한 줄은 결정자를 따로 남기고, 응답
-     * 전에 민감 작업 감사 원장에 기록하며 원결재자에게 알린다. 기간이 끝났거나 맡기지 않은 사람은 결재선 밖 사람과 같이 403 이다.
-     */
+    /** 승인·반려 및 부재 중 대리결재 처리. */
     @Transactional
     public void confirmInformalSanction(Long id, String aprvYn, String opinion, Integer expectedVersion,
                                         String onBehalfOf) {
-        InformalSanction sanction = lock(id);
+        InformalSanctionFollowUpCoordinator coordinator = followUp();
+        InformalSanction sanction = coordinator.lock(id);
         String actor = SecurityUtil.getCurrentEsntlId()
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED));
         String principal = onBehalfOf == null || onBehalfOf.isBlank() || onBehalfOf.equals(actor) ? null : onBehalfOf;
@@ -335,13 +312,11 @@ public class InformalSanctionService {
             found = candidates.stream().findFirst();
             substitute = found.isPresent();
         }
-        if (found.isEmpty()) assertNotReplacedOut(sanction, actor);
+        if (found.isEmpty()) {
+            coordinator.assertNotReplacedOut(sanction, actor);
+        }
         InformalSanctionDetail ownLine = found.orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED));
         if (!substitute) SecurityUtil.assertOwnerByEsntlId(ownLine.getId().getUserId());
-        /*
-         * 이미 끝난 문서·이미 처리한 라인은 입력 오류가 아니라 먼저 일어난 다른 처리와의 충돌이다(화면은 409 만 충돌로 본다).
-         * 결재선에 있는 사람에게만 도달하는 분기라(위에서 비참여자는 403) 문서 상태를 새로 노출하지 않는다.
-         */
         assertInProgress(sanction, "처리");
         if (ownLine.status() == ApprovalStatus.WAITING) {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED, "아직 결재 차례가 아닙니다. 앞 단계의 결재가 끝나면 알림이 옵니다.");
@@ -354,29 +329,28 @@ public class InformalSanctionService {
         if (!"C".equals(aprvYn) && !"R".equals(aprvYn)) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "잘못된 결재 상태 코드입니다.");
         }
-        InformalSanctionHistory history = currentHistory(sanction);
+        InformalSanctionHistory history = coordinator.currentHistory(sanction);
+        InformalSanctionNotifier notifier = notifier();
         if (substitute) {
             String principalId = ownLine.getId().getUserId();
             ownLine.decideAsSubstitute(actor, "C".equals(aprvYn), opinion, LocalDateTime.now());
             sensitiveAudit.recordMutation(SUBSTITUTE_AUDIT_OPERATION,
                     id + "/" + sanction.getAtrzCycl().toPlainString() + "/" + principalId);
-            notifyExisting(UUID.randomUUID(), List.of(principalId),
+            notifier.notifyExisting(UUID.randomUUID(), List.of(principalId),
                     "대리결재가 처리되었습니다", documentLabel(sanction) + "를 부재 중 대리결재자가 "
                             + ("C".equals(aprvYn) ? "승인" : "반려") + "했습니다.", processedLink(id));
         } else {
             ownLine.decide("C".equals(aprvYn), opinion, LocalDateTime.now());
         }
         if ("R".equals(aprvYn)) {
-            // 병렬 단계에서 한 사람이 반려하면 같은 차례였던 다른 결재자의 라인도 취소된다. 회수와 같이 알린다 —
-            // 알리지 않으면 대기함에서 문서가 이유 없이 사라진다.
             List<String> otherActiveApprovers = lines.stream()
                     .filter(d -> d.status() == ApprovalStatus.ACTIVE && !actor.equals(d.getId().getUserId()))
                     .map(d -> d.getId().getUserId()).sorted().toList();
             sanction.reject(opinion);
             lines.forEach(InformalSanctionDetail::cancel);
             history.updateResult(sanction);
-            publishFinalStatus(sanction, actor, opinion, lines);
-            notifyExisting(UUID.randomUUID(), otherActiveApprovers, "결재가 반려되었습니다",
+            notifier.publishFinalStatus(sanction, actor, opinion, lines);
+            notifier.notifyExisting(UUID.randomUUID(), otherActiveApprovers, "결재가 반려되었습니다",
                     documentLabel(sanction) + "를 다른 결재자가 반려했습니다. 처리할 필요가 없습니다.", "/approvals");
             return;
         }
@@ -389,290 +363,51 @@ public class InformalSanctionService {
             if (next.isEmpty()) {
                 sanction.approve();
                 history.updateResult(sanction);
-                publishFinalStatus(sanction, actor, opinion, lines);
+                notifier.publishFinalStatus(sanction, actor, opinion, lines);
                 return;
             }
             lines.stream().filter(d -> d.getId().getAtrzSeq().compareTo(next.get()) == 0)
                     .forEach(InformalSanctionDetail::activate);
-            publishStageAvailable(sanction, lines);
+            notifier.publishStageAvailable(sanction, lines);
         }
         String representative = lines.stream().filter(d -> d.status() == ApprovalStatus.ACTIVE)
                 .map(d -> d.getId().getUserId()).sorted().findFirst()
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_STATE));
         if (representative.equals(sanction.getAprvrId())) {
-            // 일부 병렬 결재는 header의 업무 필드를 바꾸지 않아도 version을 증가시켜야 한다.
             entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
         } else {
             sanction.selectRepresentativeApprover(representative);
         }
     }
 
-    /**
-     * 기안자가 지금 차례인 결재자에게 재알림을 보낸다. 같은 차수에서 하루 한 번이다 —
-     * 기록이 처리 이력에 남아 다음 날까지 다시 보내지 않는다. 문서 상태와 버전은 바꾸지 않는다.
-     */
+    /** 기안자가 지금 차례인 결재자에게 하루 한 번 재알림을 보낸다. */
     @Transactional
     public int remindApprovers(Long id) {
-        InformalSanction sanction = lock(id);
-        SecurityUtil.assertOwnerByEsntlId(sanction.getAplcntId());
-        assertInProgress(sanction, "재알림");
-        if (cycleProcesses(sanction).stream().anyMatch(InformalSanctionReadAssembler::remindedToday)) {
-            throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE,
-                    "오늘은 이미 재알림을 보냈습니다. 내일 다시 보낼 수 있습니다.");
-        }
-        List<InformalSanctionDetail> lines = detailRepository.findRevision(id, sanction.getAtrzCycl());
-        List<String> active = lines.stream()
-                .filter(d -> d.status() == ApprovalStatus.ACTIVE).map(d -> d.getId().getUserId()).toList();
-        if (active.isEmpty()) throw new BusinessException(CommonErrorCode.INVALID_STATE, "재알림을 받을 결재자가 없습니다.");
-        // 차례인 결재자와 그 부재 기간에 적격 대리결재자로 지정된 활성 사용자까지 함께 알린다.
-        List<String> candidates = new ArrayList<>(active);
-        candidates.addAll(activeDelegatesFor(sanction, lines, active));
-        List<String> receivers = existingUsers(candidates);
-        if (receivers.isEmpty()) {
-            throw new BusinessException(CommonErrorCode.INVALID_STATE,
-                    "차례인 결재자의 계정이 없어 재알림을 보낼 수 없습니다. 결재자를 바꾸거나 회수해 주세요.");
-        }
-        recordProcess(sanction, ApprovalProcessType.REMIND, sanction.getAplcntId(), null, null, null, LocalDateTime.now());
-        UUID eventId = UUID.randomUUID();
-        receivers.forEach(receiver -> eventPublisher.publishEvent(new NotificationRequestedEvent(eventId, receiver,
-                "결재 재알림", documentLabel(sanction) + "를 기다리고 있습니다. 확인해 주세요.", pendingLink(id))));
-        return receivers.size();
+        return followUp().remindApprovers(id);
     }
 
-    private List<String> activeDelegatesFor(InformalSanction sanction, List<InformalSanctionDetail> currentLines,
-                                            List<String> active) {
-        return userAbsenceRepository.findActiveDelegatesFor(active, serviceToday()).stream()
-                .filter(delegate -> delegate != null && !delegate.isBlank())
-                .filter(delegate -> !delegate.equals(sanction.getAplcntId()))
-                .filter(delegate -> currentLines.stream()
-                        .noneMatch(d -> delegate.equals(d.getId().getUserId()) || delegate.equals(d.getSbtAprvrId())))
-                .toList();
-    }
-
-    /**
-     * 기안자가 아직 처리하지 않은 결재자를 다른 사람으로 바꾼다. 앞 단계 승인과 같은 단계 다른 사람의
-     * 결정은 그대로다. 대결·위임이 아니다 — 새 결재자가 자기 이름으로 결재하며, 바꾼 기록은 처리 이력에 남는다.
-     * 새 결재자는 상신 때와 같은 검사(본인·사용 중·결재 권한·중복)를 지나야 한다.
-     */
+    /** 기안자가 아직 처리하지 않은 결재자를 다른 사람으로 바꾼다. */
     @Transactional
     public void replaceApprover(Long id, String fromUserId, String toUserId, Integer expectedVersion) {
-        InformalSanction sanction = lock(id);
-        SecurityUtil.assertOwnerByEsntlId(sanction.getAplcntId());
-        assertInProgress(sanction, "결재자 변경");
-        assertVersion(sanction, expectedVersion);
-        List<InformalSanctionDetail> lines = detailRepository.findRevision(id, sanction.getAtrzCycl());
-        InformalSanctionDetail previous = lines.stream().filter(d -> d.getId().getUserId().equals(fromUserId)).findFirst()
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
-                        "결재선에 없는 사람입니다. 최신 상태를 확인해 주세요."));
-        if (previous.status() != ApprovalStatus.WAITING && previous.status() != ApprovalStatus.ACTIVE) {
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
-                    "이미 처리한 결재자는 바꿀 수 없습니다. 최신 상태를 확인해 주세요.");
-        }
-        // 이 차수에서 다른 결재자 대신 결정한 대리결재자도 결재선에 있는 사람이다 — 넣으면 한 차수에서 두 번 결정한다.
-        if (lines.stream().anyMatch(d -> d.getId().getUserId().equals(toUserId) || toUserId.equals(d.getSbtAprvrId()))) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 결재선에 있는 사람입니다.");
-        }
-        // 이 차수의 참조자는 결재선에 넣지 않는다 — 참조는 지울 수 없어, 넣으면 같은 차수에 참조자와 결재자를
-        //   겸한다('그 차수 결재선에 있는 사람은 참조자가 아니다' 가 깨진다). 결재선을 바꾸려면 회수 후 재상신한다.
-        if (referenceRepository.findForDocuments(List.of(id)).stream().anyMatch(r ->
-                r.designatedIn(sanction.getAtrzCycl()) && r.getId().getUserId().equals(toUserId))) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "이 차수의 참조자는 결재자로 바꿀 수 없습니다. 결재선을 바꾸려면 회수한 뒤 다시 올려 주세요.");
-        }
-        validateStages(sanction.getAplcntId(), List.of(new ApprovalStageRequest(previous.kind(), List.of(toUserId))));
-        boolean wasActive = previous.status() == ApprovalStatus.ACTIVE;
-        InformalSanctionDetail replacement = previous.reassignTo(toUserId);
-        detailRepository.delete(previous);
-        detailRepository.flush();
-        detailRepository.save(replacement);
-        String representative = lines.stream().map(d -> d == previous ? replacement : d)
-                .filter(d -> d.status() == ApprovalStatus.ACTIVE).map(d -> d.getId().getUserId()).sorted().findFirst()
-                .orElse(sanction.getAprvrId());
-        if (representative.equals(sanction.getAprvrId())) {
-            entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-        } else {
-            sanction.selectRepresentativeApprover(representative);
-        }
-        recordProcess(sanction, ApprovalProcessType.REPLACE, sanction.getAplcntId(), toUserId, fromUserId, null,
-                LocalDateTime.now());
-        UUID eventId = UUID.randomUUID();
-        // 빠지는 사람은 계정이 지워졌을 수 있다(그래서 바꾸는 것이다). 새 결재자는 위 validateStages 가 같은 트랜잭션에서 확인했다.
-        notifyExisting(eventId, List.of(fromUserId), "결재선에서 빠졌습니다",
-                documentLabel(sanction) + "의 결재자를 기안자가 다른 사람으로 바꿨습니다. 처리할 필요가 없습니다.", "/approvals");
-        if (wasActive) {
-            eventPublisher.publishEvent(new NotificationRequestedEvent(eventId, toUserId, "결재 순서 도래",
-                    documentLabel(sanction) + "를 확인해 주세요.", pendingLink(id)));
-        }
+        followUp().replaceApprover(id, fromUserId, toUserId, expectedVersion);
     }
 
-    /**
-     * 결재자가 반려하지 않고 기안자에게 보완을 요청한다. 문서는 진행 중으로 남고 요청한 결재자의
-     * 차례도 그대로다. 기안자가 답하면 같은 결재자 차례로 돌아오며 앞 단계 승인은 유지된다. 한 번에 하나만 열린다.
-     */
+    /** 결재자가 반려하지 않고 기안자에게 보완을 요청한다. */
     @Transactional
     public void requestSupplement(Long id, String question, Integer expectedVersion) {
-        InformalSanction sanction = lock(id);
-        String actor = SecurityUtil.getCurrentEsntlId()
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED));
-        List<InformalSanctionDetail> lines = detailRepository.findRevision(id, sanction.getAtrzCycl());
-        Optional<InformalSanctionDetail> found = lines.stream().filter(d -> actor.equals(d.getId().getUserId())).findFirst();
-        if (found.isEmpty()) assertNotReplacedOut(sanction, actor);
-        InformalSanctionDetail ownLine = found.orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED));
-        SecurityUtil.assertOwnerByEsntlId(ownLine.getId().getUserId());
-        assertInProgress(sanction, "보완 요청");
-        if (ownLine.status() == ApprovalStatus.WAITING) {
-            throw new BusinessException(CommonErrorCode.ACCESS_DENIED, "아직 결재 차례가 아닙니다. 앞 단계의 결재가 끝나면 알림이 옵니다.");
-        }
-        if (ownLine.status() != ApprovalStatus.ACTIVE) {
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
-                    "이미 처리한 결재입니다. 최신 상태를 확인해 주세요.");
-        }
-        assertVersion(sanction, expectedVersion);
-        String text = requiredText(question, "보완 요청 내용을 적어 주세요.");
-        if (openSupplement(lines, cycleProcesses(sanction)) != null) {
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
-                    "이미 보완 요청 중인 문서입니다. 기안자의 답을 기다려 주세요.");
-        }
-        recordProcess(sanction, ApprovalProcessType.ASK, actor, sanction.getAplcntId(), null, text, LocalDateTime.now());
-        entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-        notifyExisting(UUID.randomUUID(), List.of(sanction.getAplcntId()),
-                "보완 요청이 왔습니다", documentLabel(sanction)
-                        + "에 결재자가 보완을 요청했습니다. 결재함에서 요청 내용을 확인하고 답해 주세요.", submittedLink(id));
+        followUp().requestSupplement(id, question, expectedVersion);
     }
 
-    /**
-     * 기안자가 열린 보완 요청에 답한다. 본문을 고치면 고치기 전 본문을 처리 이력(REVISE)에 남기고 앞서 승인한 사람에게 알리며,
-     * 승인은 유지된다. 제목은 고치지 않는다 — 앞선 승인자가 본 제목을 남길 자리가 처리 이력에 없다. 저장된 제목도 검사하지 않아
-     * 제목 없이 올라온 문서(V2_101 이전·제목을 비운 기안)도 답할 수 있다. 제목을 바꾸려면 회수 후 재상신한다.
-     */
+    /** 기안자가 열린 보완 요청에 답한다. */
     @Transactional
     public void answerSupplement(Long id, String answer, String docCn, Integer expectedVersion) {
-        InformalSanction sanction = lock(id);
-        SecurityUtil.assertOwnerByEsntlId(sanction.getAplcntId());
-        assertInProgress(sanction, "보완 답변");
-        assertVersion(sanction, expectedVersion);
-        List<InformalSanctionDetail> lines = detailRepository.findRevision(id, sanction.getAtrzCycl());
-        InformalSanctionProcess ask = openSupplement(lines, cycleProcesses(sanction));
-        if (ask == null) {
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION, "답할 보완 요청이 없습니다. 최신 상태를 확인해 주세요.");
-        }
-        String text = requiredText(answer, "보완 요청에 대한 답을 적어 주세요.");
-        String content = docCn == null ? sanction.getDocCn() : docCn;
-        if (content != null && content.length() > 4000) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "본문은 4000자 이내로 적어 주세요.");
-        }
-        boolean revised = !Objects.equals(content, sanction.getDocCn());
-        LocalDateTime now = LocalDateTime.now();
-        String before = sanction.getDocCn();
-        recordProcess(sanction, ApprovalProcessType.ANSWER, sanction.getAplcntId(), ask.getChgUserIdntfr(), null, text, now);
-        if (revised) {
-            recordProcess(sanction, ApprovalProcessType.REVISE, sanction.getAplcntId(), null, null,
-                    before == null || before.isBlank() ? "(본문 없음)" : before, now);
-            sanction.reviseBody(content);
-            currentHistory(sanction).reviseBody(sanction);
-        } else {
-            entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-        }
-        UUID eventId = UUID.randomUUID();
-        notifyExisting(eventId, List.of(ask.getChgUserIdntfr()), "보완 답변이 왔습니다",
-                documentLabel(sanction) + "에 기안자가 답했습니다. 내용을 확인하고 결재해 주세요.", pendingLink(id));
-        if (revised) {
-            notifyExisting(eventId, lines.stream().filter(d -> d.status() == ApprovalStatus.APPROVED)
-                            .map(d -> d.getId().getUserId()).toList(),
-                    "결재한 문서의 내용이 바뀌었습니다", documentLabel(sanction)
-                            + "의 내용을 기안자가 보완했습니다. 앞서 한 승인은 그대로입니다.", processedLink(id));
-        }
+        followUp().answerSupplement(id, answer, docCn, expectedVersion);
     }
 
-    /**
-     * 지금 차례인 결재자가 참조자를 더한다 — 기안자가 이 차수에 참조자를 한 명도 지정하지 않았을 때만이다. 아직 차례가 아니면
-     * 403, 이미 처리했으면 409 다(다른 탭에서 승인한 뒤 누른 사람이 '최신 상태 확인' 으로 간다). 나머지 검사와 차수
-     * 단위 지정은 기안자 지정과 같다. 처리 이력 대신 참조 행이 지정한 사람을 기록하며, 되돌릴 수 없으므로 읽은 버전이 필수다.
-     *
-     * @return 지금 차수에 새로 지정한 사람 수(모두 이 차수에 이미 있었으면 0 이며 문서는 바뀌지 않는다)
-     */
+    /** 지금 차례인 결재자가 참조자를 더한다. */
     @Transactional
     public int addReferences(Long id, List<String> references, Integer expectedVersion) {
-        InformalSanction sanction = lock(id);
-        String actor = SecurityUtil.getCurrentEsntlId()
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED));
-        List<InformalSanctionDetail> lines = detailRepository.findRevision(id, sanction.getAtrzCycl());
-        Optional<InformalSanctionDetail> found = lines.stream().filter(d -> actor.equals(d.getId().getUserId())).findFirst();
-        if (found.isEmpty()) assertNotReplacedOut(sanction, actor);
-        InformalSanctionDetail ownLine = found.orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED,
-                "지금 차례인 결재자만 참조자를 더할 수 있습니다."));
-        SecurityUtil.assertOwnerByEsntlId(ownLine.getId().getUserId());
-        assertInProgress(sanction, "참조자 추가");
-        if (ownLine.status() == ApprovalStatus.WAITING) {
-            throw new BusinessException(CommonErrorCode.ACCESS_DENIED, "지금 차례인 결재자만 참조자를 더할 수 있습니다.");
-        }
-        if (ownLine.status() != ApprovalStatus.ACTIVE) {
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
-                    "이미 처리한 결재입니다. 최신 상태를 확인해 주세요.");
-        }
-        if (expectedVersion == null) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "상세에서 받은 문서 버전을 함께 보내 주세요.");
-        }
-        assertVersion(sanction, expectedVersion);
-        List<InformalSanctionReference> existing = referenceRepository.findForDocuments(List.of(id));
-        if (drafterDesignated(sanction, existing)) {
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
-                    "기안자가 참조자를 지정한 결재는 결재자가 참조자를 더할 수 없습니다.");
-        }
-        Set<String> lineUsers = lines.stream().map(d -> d.getId().getUserId()).collect(Collectors.toSet());
-        ReferencePlan designated = validateReferences(sanction.getAplcntId(), sanction.getAtrzCycl(), lineUsers,
-                references, existing);
-        if (designated.users().isEmpty()) return 0;
-        designateReferences(sanction, designated, actor);
-        entityManager.lock(sanction, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-        return designated.users().size();
-    }
-
-    private List<InformalSanctionProcess> cycleProcesses(InformalSanction sanction) {
-        return processRepository.findForDocuments(List.of(sanction.getIfmlAtrzSn())).stream()
-                .filter(p -> p.getAtrzCycl().compareTo(sanction.getAtrzCycl()) == 0).toList();
-    }
-
-    /**
-     * 처리 이력 한 건을 남긴다. 행위자는 esntlId 로 대조하고, 감사 컬럼(frst_rgtr_id)에는 공통 계약대로 지금 요청한 사람의
-     * 로그인 ID 를 싣는다(백엔드 헌법 제8조 3항) — 처리 이력은 늘 그 행위자 본인의 요청 안에서 남는다.
-     */
-    private void recordProcess(InformalSanction sanction, ApprovalProcessType type, String actor, String targetUserId,
-                               String beforeUserId, String content, LocalDateTime at) {
-        processRepository.save(InformalSanctionProcess.record(sanction, type, actor, currentLoginId(), targetUserId,
-                beforeUserId, content, at));
-    }
-
-    /** 로그인 ID 를 알 수 없으면 'SYSTEM' 으로 채우지 않고 거부한다 — 누가 했는지 모르는 처리 이력을 남기지 않는다. */
-    private static String currentLoginId() {
-        return SecurityUtil.getCurrentLoginId().filter(loginId -> !loginId.isBlank())
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED,
-                        "로그인 정보를 확인할 수 없어 처리하지 못했습니다. 다시 로그인해 주세요."));
-    }
-
-    /**
-     * 결재자 변경으로 빠진 사람이 열어 둔 화면에서 처리하면 자기 라인이 없어 403 인데, 화면은 409 만 충돌로 보고 다시 읽는다.
-     * 그래서 이 차수에 그 사람을 바꾼 기록(REPLACE 의 변경 전 사람)이 있을 때만 409 로 사유를 말한다. 결재선에 있던 적이 없는
-     * 사람은 호출한 쪽이 그대로 403 으로 거부한다(문서 상태를 알리지 않는다, H3).
-     */
-    private void assertNotReplacedOut(InformalSanction sanction, String actor) {
-        boolean replacedOut = cycleProcesses(sanction).stream().anyMatch(p ->
-                p.getPrcsTypeCd() == ApprovalProcessType.REPLACE && actor.equals(p.getBfrUserId()));
-        if (replacedOut) {
-            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
-                    "기안자가 결재자를 바꿔 이 결재선에서 빠졌습니다. 최신 상태를 확인해 주세요.");
-        }
-    }
-
-    private InformalSanction lock(Long id) {
-        return informalSanctionRepository.findByIdForUpdate(Objects.requireNonNull(id))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-    }
-
-    private InformalSanctionHistory currentHistory(InformalSanction sanction) {
-        return historyRepository.findById(new InformalSanctionHistoryId(
-                        sanction.getIfmlAtrzSn(), sanction.getAtrzCycl()))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_STATE, "결재 차수 이력을 확인할 수 없습니다."));
+        return followUp().addReferences(id, references, expectedVersion);
     }
 
     private void createRevision(InformalSanction sanction, List<ApprovalStageRequest> stages) {
@@ -687,183 +422,29 @@ public class InformalSanctionService {
             }
         }
         detailRepository.saveAll(lines);
-        publishStageAvailable(sanction, lines);
+        notifier().publishStageAvailable(sanction, lines);
     }
 
-    // --- 결재 알림 발행 — 본문은 InformalSanctionNotifier(권한 검사 없음) ---
+    private InformalSanctionLineValidator validator() {
+        return new InformalSanctionLineValidator(commonCodeService, userRepository, referenceRepository, eventPublisher);
+    }
+
+    private InformalSanctionFollowUpCoordinator followUp() {
+        return new InformalSanctionFollowUpCoordinator(informalSanctionRepository, detailRepository, historyRepository,
+                processRepository, referenceRepository, userAbsenceRepository, entityManager, eventPublisher,
+                validator(), notifier());
+    }
 
     private InformalSanctionNotifier notifier() {
         return new InformalSanctionNotifier(eventPublisher, approvalRecipients, referenceRepository, userRepository);
     }
-
-    private void publishStageAvailable(InformalSanction sanction, List<InformalSanctionDetail> lines) {
-        notifier().publishStageAvailable(sanction, lines);
-    }
-
-    private List<String> existingUsers(Collection<String> candidates) {
-        return notifier().existingUsers(candidates);
-    }
-
-    private void notifyExisting(UUID eventId, Collection<String> receivers, String title, String content, String link) {
-        notifier().notifyExisting(eventId, receivers, title, content, link);
-    }
-
-    private void publishFinalStatus(InformalSanction sanction, String actor, String opinion,
-                                    List<InformalSanctionDetail> lines) {
-        notifier().publishFinalStatus(sanction, actor, opinion, lines);
-    }
-
-    /**
-     * 참조자 검사. 지정은 차수 단위라 {@code cycle} 차수에 <b>새로</b> 지정할 사람만 돌려준다(그 차수에 이미 있으면 무시, 이전
-     * 차수에만 있던 사람은 이 차수의 지정). 기안자 지정과 결재자 추가가 같은 검사를 쓴다: 형식·중복, 기안자 본인 금지, 이 차수
-     * 결재선과 겹침 금지(이전 차수 참조자는 다음 차수 결재자가 될 수 있다), 문서 누적 서로 다른 20명, 사용 중(P), APPROVAL_READ.
-     * 사용·권한은 새로 지정할 사람 모두가 지금 자격으로 받는다. 사용 중이 아니거나 권한이 없으면 이름을 밝히고, 없는 식별자는
-     * 식별자를 되돌려 주지 않는 일반 문구로 거부한다(결재자 검사와 같은 공개 수준). 거부 사유가 고른 사람이라 모두 400 이다.
-     *
-     * @param cycle     지정할 차수(상신은 1, 재상신은 새 차수, 결재자 추가는 지금 차수)
-     * @param lineUsers 같은 차수의 결재선 사람(상신·재상신은 요청의 결재선, 결재자 추가는 지금 차수의 결재선)
-     * @param existing  이 문서의 참조 행 전부(모든 차수, 새 문서는 빈 목록)
-     */
-    private ReferencePlan validateReferences(String applicant, BigDecimal cycle, Set<String> lineUsers,
-                                             List<String> requested, List<InformalSanctionReference> existing) {
-        ReferencePlan plan = parseReferenceStructure(applicant, cycle, lineUsers, requested, existing);
-        if (plan.users().isEmpty()) return ReferencePlan.NONE;
-        List<String> fresh = plan.users();
-        List<User> found = userRepository.findAllById(fresh);
-        List<String> inactiveNames = found.stream()
-                .filter(u -> !"P".equals(u.getUserSttsCd()))
-                .map(User::getUserNm)
-                .filter(name -> name != null && !name.isBlank())
-                .sorted()
-                .toList();
-        if (!inactiveNames.isEmpty()) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "사용 중이 아닌 계정은 참조자로 지정할 수 없습니다: " + String.join(", ", inactiveNames));
-        }
-        Set<String> active = found.stream()
-                .filter(u -> "P".equals(u.getUserSttsCd())).map(User::getEsntlId).collect(Collectors.toSet());
-        if (!active.containsAll(fresh)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "참조자로 지정할 수 없는 사용자입니다.");
-        }
-        // 보유자 전체가 아니라 지정한 사람 가운데 보유자만 읽는다. fresh 는 위에서 비어 있지 않다.
-        Set<String> readers = new HashSet<>(userRepository.findActiveEsntlIdsHoldingPermissionAmong(READ_PERMISSION, fresh));
-        List<String> unreadableNames = found.stream()
-                .filter(u -> !readers.contains(u.getEsntlId()))
-                .map(u -> u.getUserNm() == null || u.getUserNm().isBlank() ? "이름 없는 사용자" : u.getUserNm())
-                .sorted()
-                .toList();
-        if (!unreadableNames.isEmpty()) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "결재 조회 권한이 없는 사용자는 참조자로 지정할 수 없습니다: " + String.join(", ", unreadableNames));
-        }
-        return plan;
-    }
-
-    /**
-     * 참조 행을 지금 차수로 넣고 이 문서에 처음 참조되는 사람에게만 알린다. 행은 지정 차수가 FK 로 묶인 결재 차수 이력 뒤에 넣는다.
-     * 받는 사람은 {@link #validateReferences} 가 같은 트랜잭션에서 사용 중임을 확인한 계정뿐이라 알림 FK 로 업무가 되돌아가지 않는다.
-     * 결재 순서 알림과 다른 eventId 를 쓴다 — 같은 사람이 두 알림을 받을 수 있고, 멱등 키 (eventId, 받는 사람)가 겹치면 업무가 되돌아간다.
-     */
-    private void designateReferences(InformalSanction sanction, ReferencePlan plan, String designatorId) {
-        if (plan.users().isEmpty()) return;
-        String loginId = currentLoginId();
-        LocalDateTime now = LocalDateTime.now();
-        referenceRepository.saveAll(plan.users().stream()
-                .map(userId -> InformalSanctionReference.designate(sanction, userId, designatorId, loginId, now))
-                .toList());
-        UUID eventId = UUID.randomUUID();
-        plan.firstTime().forEach(receiver -> eventPublisher.publishEvent(new NotificationRequestedEvent(eventId,
-                receiver, "참조로 지정되었습니다", documentLabel(sanction)
-                        + "를 참조로 받았습니다. 결재함의 '참조된 결재' 에서 읽을 수 있습니다.",
-                referencedLink(sanction.getIfmlAtrzSn()))));
-    }
-
-    private List<ApprovalStageRequest> validateStages(String applicant, List<ApprovalStageRequest> requests) {
-        Set<String> participants = new LinkedHashSet<>();
-        List<ApprovalStageRequest> stages = parseStageStructure(applicant, requests, participants);
-        List<User> found = userRepository.findAllById(participants);
-        // 거부 사유에 대상자 이름을 싣는다 — 여러 결재자 중 누가 문제인지 화면이 말할 수 있어야 한다.
-        //   존재하지 않는 식별자는 이름이 없어 일반 문구로 거부한다(식별자를 되돌려 주지 않는다).
-        List<String> inactiveNames = found.stream()
-                .filter(u -> !"P".equals(u.getUserSttsCd()))
-                .map(User::getUserNm)
-                .filter(name -> name != null && !name.isBlank())
-                .sorted()
-                .toList();
-        if (!inactiveNames.isEmpty()) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "사용 중이 아닌 계정은 결재자로 지정할 수 없습니다: " + String.join(", ", inactiveNames));
-        }
-        Set<String> active = found.stream()
-                .filter(u -> "P".equals(u.getUserSttsCd())).map(User::getEsntlId).collect(Collectors.toSet());
-        if (!active.containsAll(participants)) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "결재자로 지정할 수 없는 사용자입니다.");
-        }
-        // 결재 권한(APPROVAL_APPROVE)이 없는 사람에게 올리면 그 단계의 승인이 403 이라 결재자 교체·대리결재 전까지 문서가
-        //   멈춘다. 상신 시점에 이름을 밝혀 거부한다. 보유자 전체가 아니라 지정한 결재자 가운데 보유자만 읽는다.
-        Set<String> approvers = participants.isEmpty() ? Set.of()
-                : new HashSet<>(userRepository.findActiveEsntlIdsHoldingPermissionAmong(APPROVE_PERMISSION, participants));
-        List<String> unauthorizedNames = found.stream()
-                .filter(u -> !approvers.contains(u.getEsntlId()))
-                .map(u -> u.getUserNm() == null || u.getUserNm().isBlank() ? "이름 없는 사용자" : u.getUserNm())
-                .sorted()
-                .toList();
-        if (!unauthorizedNames.isEmpty()) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "결재 권한이 없는 사용자는 결재자로 지정할 수 없습니다: " + String.join(", ", unauthorizedNames));
-        }
-        return stages;
-    }
-
-    private void validateDocument(InformalSanctionDto dto) {
-        Objects.requireNonNull(dto);
-        if (dto.getTaskSeCd() == null || dto.getTaskSeCd().length() > 12
-                || dto.getDocTtl() != null && dto.getDocTtl().length() > 256
-                || dto.getDocCn() != null && dto.getDocCn().length() > 4000) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
-        }
-        boolean known = getTaskTypes().stream().anyMatch(c -> Objects.equals(c.dtlCd(), dto.getTaskSeCd()));
-        if (!known) throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "등록되지 않은 업무 구분 코드입니다.");
-    }
-
-    private static void assertCurrentParticipant(String participant) {
-        if (participant == null || participant.isBlank() || participant.length() > 20) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
-        }
-        SecurityUtil.assertOwnerByEsntlId(participant);
-    }
-
-    private Page<InformalSanctionDto> toDtoPage(Page<InformalSanction> page, String actor) {
-        return toDtoPage(page, actor, Set.of());
-    }
-
-    // --- 목록 조립·화면 이름 조회 — 본문은 InformalSanctionPageAssembler(권한 검사 없음) ---
 
     private InformalSanctionPageAssembler pages() {
         return new InformalSanctionPageAssembler(informalSanctionMapper, detailRepository, historyRepository, processRepository,
                 referenceRepository, userRepository, commonCodeService);
     }
 
-    private Page<InformalSanctionDto> toDtoPage(Page<InformalSanction> page, String actor, Set<String> delegators) {
-        return pages().toDtoPage(page, actor, delegators);
-    }
+    private Page<InformalSanctionDto> toDtoPage(Page<InformalSanction> page, String actor) { return pages().toDtoPage(page, actor, Set.of()); }
 
-    private Map<String, nuri.business.service.user.dto.UserSearchDto> referenceProfiles(
-            List<InformalSanctionReference> references) {
-        return pages().referenceProfiles(references);
-    }
-
-    private Map<String, String> userNames(List<InformalSanction> sanctions, List<InformalSanctionDetail> lines,
-                                          List<InformalSanctionProcess> processes) {
-        return pages().userNames(sanctions, lines, processes);
-    }
-
-    private Set<String> absentUsers(List<InformalSanctionDetail> lines) {
-        return pages().absentUsers(lines);
-    }
-
-    private Map<String, String> taskTypeNames() {
-        return pages().taskTypeNames();
-    }
-
+    private Page<InformalSanctionDto> toDtoPage(Page<InformalSanction> page, String actor, Set<String> delegators) { return pages().toDtoPage(page, actor, delegators); }
 }

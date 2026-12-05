@@ -2153,6 +2153,13 @@
             "gradle": ":business-app:pitest",
             "classes": "nuri.business.service.cms.*",
             "tests": "nuri.business.service.cms.*"
+          },
+          {
+            "scope": "api-server-security-boundary",
+            "job": "mutation-scope",
+            "gradle": ":api-server:pitest",
+            "classes": "nuri.api.interceptor.SortParameterGuard,nuri.api.interceptor.PasswordChangeRequiredGuard,nuri.api.interceptor.OperationalAuditInterceptor,nuri.config.websocket.WebSocketAuthorizationInterceptor,nuri.config.websocket.WebSocketCookieAuthenticationFilter*,nuri.api.support.XlsxExport",
+            "tests": "nuri.api.interceptor.SortParameterGuardTest*,nuri.api.interceptor.PasswordChangeRequiredGuardTest*,nuri.api.interceptor.OperationalAuditInterceptorTest*,nuri.config.websocket.WebSocketAuthorizationInterceptorTest*,nuri.config.websocket.WebSocketCookieAuthenticationFilterTest*,nuri.api.support.XlsxExportTest*"
           }
         ]
       },

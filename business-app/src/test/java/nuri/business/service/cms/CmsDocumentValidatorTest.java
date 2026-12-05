@@ -138,4 +138,196 @@ class CmsDocumentValidatorTest {
                 "cells", List.of(Map.of("kind", "rich", "doc", Map.of("type", "doc", "content", content))));
         return Map.of("schemaVersion", 1, "sections", List.of(section));
     }
+
+    private static Map<String, Object> docWithCells(String layout, List<Map<String, Object>> cells) {
+        return Map.of(
+                "schemaVersion", 1,
+                "sections", List.of(Map.of(
+                        "id", "sec-1", "label", "테스트", "layout", layout,
+                        "tone", "default", "spacing", "normal", "cells", cells)));
+    }
+
+    private static Map<String, Object> richDoc(List<Object> content) {
+        return docWithCells("one", List.of(Map.of("kind", "rich", "doc", Map.of("type", "doc", "content", content))));
+    }
+
+    @Test
+    void rejectsCrossKindAndDuplicateAttachmentReuseAndCollectsDistinctInOrder() {
+        Map<String, Object> imageCell = Map.of("kind", "image", "atchFileSn", 7L, "alt", "대표 이미지", "decorative", false, "caption", "");
+        Map<String, Object> duplicateAcrossKinds = docWithCells("two", List.of(
+                imageCell,
+                Map.of("kind", "files", "items", List.of(Map.of("atchFileSn", 7L, "title", "문서")))));
+        assertThatThrownBy(() -> validator.normalize(duplicateAcrossKinds, Mode.DRAFT))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("같은 파일을 두 곳에 쓸 수 없습니다");
+
+        Map<String, Object> duplicateInFiles = docWithCells("one", List.of(
+                Map.of("kind", "files", "items", List.of(
+                        Map.of("atchFileSn", 9L, "title", "첫 번째"),
+                        Map.of("atchFileSn", 9L, "title", "중복")))));
+        assertThatThrownBy(() -> validator.normalize(duplicateInFiles, Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("같은 파일을 두 곳에 쓸 수 없습니다");
+
+        Map<String, Object> distinct = docWithCells("two", List.of(
+                imageCell,
+                Map.of("kind", "files", "items", List.of(Map.of("atchFileSn", 9L, "title", "첨부")))));
+        CmsDocumentValidator.Normalized normalized = validator.normalize(distinct, Mode.PUBLISH);
+        assertThat(normalized.images()).containsExactly(7L);
+        assertThat(normalized.files()).containsExactly(9L);
+        assertThat(normalized.attachments()).containsExactlyInAnyOrder(7L, 9L);
+    }
+
+    @Test
+    void validatesImageAndFilesCellsAcrossDraftAndPublishModes() {
+        Map<String, Object> nonBooleanDecorative = docWithCells("one", List.of(
+                Map.of("kind", "image", "atchFileSn", 7L, "alt", "", "decorative", "true", "caption", "")));
+        assertThatThrownBy(() -> validator.normalize(nonBooleanDecorative, Mode.DRAFT))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("장식 이미지 여부");
+
+        Map<String, Object> negativeImageId = docWithCells("one", List.of(
+                Map.of("kind", "image", "atchFileSn", -1L, "alt", "", "decorative", false, "caption", "")));
+        assertThatThrownBy(() -> validator.normalize(negativeImageId, Mode.DRAFT))
+                .isInstanceOf(BusinessException.class);
+
+        Map<String, Object> decorativeClearsAlt = docWithCells("one", List.of(
+                Map.of("kind", "image", "atchFileSn", 7L, "alt", "무시될 설명", "decorative", true, "caption", "")));
+        CmsDocumentValidator.Normalized normalizedImage = validator.normalize(decorativeClearsAlt, Mode.PUBLISH);
+        assertThat(normalizedImage.document().get("sections").get(0).get("cells").get(0).get("alt").stringValue()).isEmpty();
+
+        Map<String, Object> unselectedDraftImage = docWithCells("one", List.of(
+                Map.of("kind", "image", "atchFileSn", 0L, "alt", "", "decorative", false, "caption", "")));
+        assertThat(validator.normalize(unselectedDraftImage, Mode.DRAFT).images()).isEmpty();
+        assertThatThrownBy(() -> validator.normalize(unselectedDraftImage, Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+
+        Map<String, Object> blankFilesDraft = docWithCells("one", List.of(Map.of("kind", "files", "items", List.of())));
+        assertThat(validator.normalize(blankFilesDraft, Mode.DRAFT).files()).isEmpty();
+        assertThatThrownBy(() -> validator.normalize(blankFilesDraft, Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+
+        Map<String, Object> missingFileId = docWithCells("one", List.of(
+                Map.of("kind", "files", "items", List.of(Map.of("atchFileSn", 0L, "title", "누락")))));
+        assertThatThrownBy(() -> validator.normalize(missingFileId, Mode.DRAFT))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void rejectsInvalidRichBlocksTableBoundsNestingMarksAndControls() {
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "heading", "attrs", Map.of("level", 1),
+                        "content", List.of(Map.of("type", "text", "text", "H1"))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "heading", "attrs", Map.of("level", 4),
+                        "content", List.of(Map.of("type", "text", "text", "H4"))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "blockquote", "content", List.of(
+                        Map.of("type", "heading", "attrs", Map.of("level", 2),
+                                "content", List.of(Map.of("type", "text", "text", "금지"))))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "bulletList", "content", List.of()))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "orderedList", "attrs", Map.of("start", 0),
+                        "content", List.of(Map.of("type", "listItem",
+                                "content", List.of(Map.of("type", "paragraph"))))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "orderedList", "attrs", Map.of("start", 10_001),
+                        "content", List.of(Map.of("type", "listItem",
+                                "content", List.of(Map.of("type", "paragraph"))))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+
+        CmsDocumentValidator.Normalized startOneOmitted = validator.normalize(richDoc(List.of(
+                Map.of("type", "orderedList", "attrs", Map.of("start", 1),
+                        "content", List.of(Map.of("type", "listItem",
+                                "content", List.of(Map.of("type", "paragraph"))))))), Mode.PUBLISH);
+        assertThat(startOneOmitted.document().get("sections").get(0).get("cells").get(0)
+                .get("doc").get("content").get(0).has("attrs")).isFalse();
+
+        CmsDocumentValidator.Normalized startFivePreserved = validator.normalize(richDoc(List.of(
+                Map.of("type", "orderedList", "attrs", Map.of("start", 5),
+                        "content", List.of(Map.of("type", "listItem",
+                                "content", List.of(Map.of("type", "paragraph"))))))), Mode.PUBLISH);
+        assertThat(startFivePreserved.document().get("sections").get(0).get("cells").get(0)
+                .get("doc").get("content").get(0).get("attrs").get("start").intValue()).isEqualTo(5);
+
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "table", "content", List.of(Map.of("type", "tableRow", "content", List.of(
+                        Map.of("type", "tableCell", "attrs", Map.of("colspan", 21),
+                                "content", List.of(Map.of("type", "paragraph"))))))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "table", "content", List.of(Map.of("type", "tableRow", "content", List.of(
+                        Map.of("type", "tableCell", "attrs", Map.of("colspan", 2, "colwidth", List.of(120)),
+                                "content", List.of(Map.of("type", "paragraph"))))))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "table", "content", List.of(Map.of("type", "tableRow", "content", List.of(
+                        Map.of("type", "tableCell", "attrs", Map.of("colwidth", List.of(71)),
+                                "content", List.of(Map.of("type", "paragraph"))))))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "table", "content", List.of(Map.of("type", "tableRow", "content", List.of(
+                        Map.of("type", "tableCell", "attrs", Map.of("colwidth", List.of(1201)),
+                                "content", List.of(Map.of("type", "paragraph"))))))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+
+        CmsDocumentValidator.Normalized zeroWidthsOmitted = validator.normalize(richDoc(List.of(
+                Map.of("type", "table", "content", List.of(Map.of("type", "tableRow", "content", List.of(
+                        Map.of("type", "tableCell", "attrs", Map.of("colwidth", List.of(0)),
+                                "content", List.of(Map.of("type", "paragraph"))))))))), Mode.PUBLISH);
+        assertThat(zeroWidthsOmitted.document().get("sections").get(0).get("cells").get(0)
+                .get("doc").get("content").get(0).get("content").get(0).get("content").get(0).has("attrs")).isFalse();
+
+        Map<String, Object> deep = Map.of("type", "paragraph");
+        for (int depth = 0; depth < 12; depth++) {
+            deep = Map.of("type", "bulletList", "content", List.of(Map.of("type", "listItem", "content", List.of(deep))));
+        }
+        Map<String, Object> tooDeepDoc = richDoc(List.of(deep));
+        assertThatThrownBy(() -> validator.normalize(tooDeepDoc, Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("중첩");
+
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "paragraph", "content", List.of(Map.of("type", "text", "text", "a\u0007b"))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "paragraph", "content", List.of(Map.of("type", "text", "text", "ok",
+                        "marks", List.of(Map.of("type", "script"))))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> validator.normalize(richDoc(List.of(
+                Map.of("type", "paragraph", "attrs", Map.of("textAlign", "justify"),
+                        "content", List.of(Map.of("type", "text", "text", "ok"))))), Mode.PUBLISH))
+                .isInstanceOf(BusinessException.class);
+
+        CmsDocumentValidator.Normalized normalizedText = validator.normalize(richDoc(List.of(
+                Map.of("type", "paragraph", "attrs", Map.of("textAlign", "left"),
+                        "content", List.of(Map.of("type", "text", "text", "좌측",
+                                "marks", List.of(Map.of("type", "bold"), Map.of("type", "bold"))))),
+                Map.of("type", "paragraph", "attrs", Map.of("textAlign", "center"),
+                        "content", List.of(Map.of("type", "text", "text", "가운데"))))), Mode.PUBLISH);
+        JsonNode paras = normalizedText.document().get("sections").get(0).get("cells").get(0).get("doc").get("content");
+        assertThat(paras.get(0).has("attrs")).isFalse();
+        assertThat(paras.get(0).get("content").get(0).get("marks")).hasSize(1);
+        assertThat(paras.get(1).get("attrs").get("textAlign").stringValue()).isEqualTo("center");
+    }
+
+    @Test
+    void safeHrefRejectsEdgePortUserinfoFragmentAndLengthCases() {
+        assertThat(CmsDocumentValidator.safeHref(null)).isNull();
+        assertThat(CmsDocumentValidator.safeHref("https://example.com:0/a")).isNull();
+        assertThat(CmsDocumentValidator.safeHref("https://example.com:65536/a")).isNull();
+        assertThat(CmsDocumentValidator.safeHref("https://user@example.com/a")).isNull();
+        assertThat(CmsDocumentValidator.safeHref("https://example.com/a#b#c")).isNull();
+        assertThat(CmsDocumentValidator.safeHref("https://example.com/%ZZ")).isNull();
+        assertThat(CmsDocumentValidator.safeHref("https://example.com/" + "a".repeat(2_000))).isNull();
+        assertThat(CmsDocumentValidator.safeHref("  https://example.com:443/path?x=1#top  "))
+                .isEqualTo("https://example.com:443/path?x=1#top");
+    }
 }

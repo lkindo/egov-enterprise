@@ -578,4 +578,81 @@ class RewardManageServiceTest {
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_NOT_FOUND);
         verify(rewardManageRepository, never()).delete(any(RewardManage.class));
     }
+
+    @Test
+    @DisplayName("목록 조회는 공백만 있는 수상자 ID 에 대해 사용자 프로필 조회를 건너뛴다")
+    void getRewardList_skipsBlankAwardeeIdsForProfileLookup() {
+        RewardManage blankAwardee = RewardManage.builder().rwrdSn(1L).rwrdUserId("   ").rwrdNm("포상").build();
+        given(rewardManageRepository.findAll(PAGEABLE)).willReturn(new PageImpl<>(List.of(blankAwardee), PAGEABLE, 1));
+
+        var rows = rewardManageService.getRewardList(null, PAGEABLE).getContent();
+
+        assertThat(rows).hasSize(1);
+        assertThat(rows.getFirst().getRwardwnrNm()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    @DisplayName("포상 등록·수정 — 빈 포상 일자는 null 로 정규화하고, 기존 첨부가 없을 때 새 첨부 지정·해제는 releaseIfUnreferenced 를 부르지 않는다")
+    void createAndUpdateReward_edgeAttachmentAndBlankDateCases() {
+        authorize("REWARD_CREATE");
+        givenAwardee(AWARDEE, "P");
+        given(rewardManageRepository.save(any(RewardManage.class))).willAnswer(inv -> inv.getArgument(0));
+
+        rewardManageService.createReward(RewardManageDto.builder()
+                .rwardwnrId(AWARDEE).rwardCode("R01").rwardNm("포상").rwardDe("").build());
+        org.mockito.ArgumentCaptor<RewardManage> saved = org.mockito.ArgumentCaptor.forClass(RewardManage.class);
+        verify(rewardManageRepository).save(saved.capture());
+        assertThat(saved.getValue().getRwrdYmd()).isNull();
+
+        authorize("REWARD_UPDATE");
+        RewardManage noAttachment = RewardManage.builder().rwrdSn(21L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("기존").build();
+        ReflectionTestUtils.setField(noAttachment, "version", 0);
+        given(rewardManageRepository.findById(21L)).willReturn(Optional.of(noAttachment));
+        given(userRepository.findProfilesByEsntlIds(List.of("U1"))).willReturn(List.of(new UserSearchDto("U1", "홍길동", "총무과", false)));
+
+        rewardManageService.updateReward(21L, RewardManageDto.builder()
+                .rwardwnrId("U1").rwardCode("R01").rwardNm("해제").clearAttachment(true).version(0).build());
+        verify(attachmentAssignmentPolicy, never()).releaseIfUnreferenced(any());
+
+        rewardManageService.updateReward(21L, RewardManageDto.builder()
+                .rwardwnrId("U1").rwardCode("R01").rwardNm("추가").atchFileSn(202L).version(0).build());
+        verify(attachmentAssignmentPolicy).assertAssignable(202L);
+        verify(attachmentAssignmentPolicy, never()).releaseIfUnreferenced(any());
+        assertThat(noAttachment.getAtchFileSn()).isEqualTo(202L);
+    }
+
+    @Test
+    @DisplayName("포상 수정 — 존재하지 않는 수상자로 변경하면 400 AWARDEE_NOT_FOUND 이고 저장하지 않는다")
+    void updateReward_rejectsMissingNewAwardeeWithoutMutating() {
+        authorize("REWARD_UPDATE");
+        RewardManage entity = RewardManage.builder().rwrdSn(22L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("기존").build();
+        ReflectionTestUtils.setField(entity, "version", 0);
+        given(rewardManageRepository.findById(22L)).willReturn(Optional.of(entity));
+        given(userRepository.findById("MISSING")).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> rewardManageService.updateReward(22L, RewardManageDto.builder()
+                .rwardwnrId("MISSING").rwardCode("R01").rwardNm("변경").version(0).build()))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE)
+                .hasMessage(RewardManageService.AWARDEE_NOT_FOUND);
+
+        assertThat(entity.getRwrdUserId()).isEqualTo("U1");
+        assertThat(entity.getRwrdNm()).isEqualTo("기존");
+        verify(rewardManageRepository, never()).flush();
+    }
+
+    @Test
+    @DisplayName("포상 삭제 — 첨부가 없으면 flush 나 attachmentAssignmentPolicy 를 호출하지 않는다")
+    void deleteReward_withoutAttachmentSkipsFlushAndRelease() {
+        authorize("REWARD_DELETE");
+        RewardManage entity = RewardManage.builder().rwrdSn(23L).rwrdNm("NoFile").build();
+        given(rewardManageRepository.findById(23L)).willReturn(Optional.of(entity));
+
+        rewardManageService.deleteReward(23L);
+
+        verify(rewardManageRepository).delete(entity);
+        verify(rewardManageRepository, never()).flush();
+        org.mockito.Mockito.verifyNoInteractions(attachmentAssignmentPolicy);
+    }
 }
