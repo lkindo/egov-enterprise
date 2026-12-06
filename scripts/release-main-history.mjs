@@ -214,13 +214,15 @@ export async function lastDeployedSha({ repository, token, environment = DEPLOY_
  * 되돌린 커밋은 끝 상태에서 상쇄되지만, 그 사이의 배포가 돌고 있거나 실패했으면 서버에는 바뀐 쪽이 남아 있을 수 있다.
  * 기준을 확인하지 못하거나 구간을 믿을 수 없으면 배포한다. 사람이 다시 돌린 실행(runAttempt 가 1 이 아님)은 판정하지 않고
  * 배포한다 — 배포 기록이 서버와 어긋났을 때(새 서버, 서버에서 되돌린 뒤) main 끝 커밋을 올리는 길이다.
+ * 수동 전수 실행(ciEvent 가 workflow_dispatch)은 릴리스 이력을 덮으려고 돌리므로, 이미 배포한 커밋이면 다시 올리지 않는다.
  */
-export async function deployScope({ sha, repository, token, runAttempt = 1, fetchImpl = globalThis.fetch, git = runGit }) {
+export async function deployScope({ sha, repository, token, runAttempt = 1, ciEvent = '', fetchImpl = globalThis.fetch, git = runGit }) {
   const deploy = (reason, base = null) => ({ skip: false, base, reason });
   if (!SHA.test(sha ?? '')) return deploy('배포할 커밋을 읽지 못했다');
   if (Number(runAttempt) !== 1) return deploy('다시 돌린 실행은 판정하지 않고 배포한다');
   const base = await lastDeployedSha({ repository, token, fetchImpl });
   if (!base) return deploy('성공한 배포 기록을 확인하지 못했다');
+  if (base === sha && ciEvent === 'workflow_dispatch') return { skip: true, base, reason: '수동 전수 실행이고 이미 배포한 커밋이다' };
   if (base === sha) return deploy('이미 배포한 커밋을 다시 배포한다', base);
   let files;
   try {
@@ -245,6 +247,7 @@ async function main(argv, env = process.env) {
   if (scopeIndex >= 0) {
     const scope = await deployScope({
       sha: argv[scopeIndex + 1], repository: env.GITHUB_REPOSITORY, token: env.GH_TOKEN, runAttempt: env.GITHUB_RUN_ATTEMPT,
+      ciEvent: env.CI_RUN_EVENT,
     });
     const base = scope.base ? ` (마지막 배포 ${scope.base.slice(0, 12)})` : '';
     console.log(`::notice title=deploy-scope::${scope.skip ? '배포를 건너뛴다' : '배포한다'} — ${scope.reason}${base}`);

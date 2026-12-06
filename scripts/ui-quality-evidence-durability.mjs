@@ -2081,12 +2081,35 @@ function assertResolvableCommit(root, revision, label) {
   return revision;
 }
 
+function committedIndexAt(root, revision, relativePath) {
+  if (gitOutput(root, ['ls-tree', '--name-only', revision, '--', relativePath]).trim() === '') return null;
+  return assertCanonicalJsonBytes(gitOutput(root, ['cat-file', 'blob', `${revision}:${relativePath}`], null));
+}
+
+/**
+ * main first-parent 이력에서 원장을 바꾼 커밋을 처음부터 차례로 이어 전이를 모두 검사하고 HEAD 의 원장을 돌려준다.
+ * 직전 커밋 하나와만 비교하면 그 앞 커밋의 이력 훼손이 가려지므로, 비교할 이벤트 기준이 없는 실행은 이력 전체를 본다.
+ * 얕은 복제에서는 목록이 조용히 짧아지므로 거부한다.
+ */
+function assertFirstParentHistoryAppendOnly(root, relativePath) {
+  if (gitOutput(root, ['rev-parse', '--is-shallow-repository']).trim() !== 'false') {
+    throw new Error('workflow_dispatch history validation requires a complete clone');
+  }
+  const changed = gitOutput(root, ['rev-list', '--first-parent', '--reverse', 'HEAD', '--', relativePath]);
+  let previous = null;
+  for (const commit of changed.split('\n').filter(Boolean)) {
+    previous = assertAppendOnlyIndexTransition(previous, committedIndexAt(root, commit, relativePath));
+  }
+  return previous;
+}
+
 export function assertRepositoryIndexAppendOnly({
   repoRoot = process.cwd(),
   previousRevision,
   githubActions = process.env.GITHUB_ACTIONS === 'true',
   eventName = process.env.GITHUB_EVENT_NAME ?? '',
   eventBaseRevision = process.env.UI_QUALITY_INDEX_BASE_SHA ?? '',
+  ref = process.env.GITHUB_REF ?? '',
 } = {}) {
   const root = path.resolve(repoRoot);
   const relativePath = 'config/ui-quality-baseline-index.json';
@@ -2095,7 +2118,12 @@ export function assertRepositoryIndexAppendOnly({
   if (!revision) {
     if (githubActions) {
       if (eventName === 'workflow_dispatch') {
-        throw new Error('workflow_dispatch cannot establish an immutable event base revision');
+        // 수동 실행에는 이벤트가 준 비교 기준이 없다. main 에서만 이력 전체를 검사해 받는다 — 다른 ref 의 수동 실행을 받으면
+        // PR 머리 커밋에 필수 체크의 초록을 만들어 병합 판정을 대신할 수 있다.
+        if (ref !== 'refs/heads/main') {
+          throw new Error('workflow_dispatch cannot establish an immutable event base revision');
+        }
+        return assertAppendOnlyIndexTransition(assertFirstParentHistoryAppendOnly(root, relativePath), current);
       }
       if (!['pull_request', 'push'].includes(eventName)) {
         throw new Error('required CI event is not authorized for append-only evidence validation');
@@ -2109,11 +2137,7 @@ export function assertRepositoryIndexAppendOnly({
     }
   }
   assertResolvableCommit(root, revision, 'event base revision');
-  const previousPath = gitOutput(root, ['ls-tree', '--name-only', revision, '--', relativePath]).trim();
-  const previous = previousPath === ''
-    ? null
-    : assertCanonicalJsonBytes(gitOutput(root, ['cat-file', 'blob', `${revision}:${relativePath}`], null));
-  return assertAppendOnlyIndexTransition(previous, current);
+  return assertAppendOnlyIndexTransition(committedIndexAt(root, revision, relativePath), current);
 }
 
 function committedBytesAt(root, revision, relativePath, label) {

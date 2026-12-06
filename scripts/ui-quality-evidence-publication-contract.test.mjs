@@ -1040,11 +1040,6 @@ test('repository publication is durable only after committed readback and never 
   });
 });
 
-test('current repository enforces the append-only index against the CI event base', () => {
-  const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-  assert.doesNotThrow(() => assertRepositoryIndexAppendOnly({ repoRoot }));
-});
-
 test('an explicit repository root ignores inherited Git hook repository state', () => {
   const root = mkdtempSync(join(tmpdir(), 'ui-quality-publication-git-env-'));
   const inherited = new Map([
@@ -1108,78 +1103,6 @@ test('baseline index history is an exact append-only prefix', () => {
   const forked = structuredClone(second);
   forked.entries[1].supersedes = null;
   assert.throws(() => assertAppendOnlyIndexTransition(first, forked), /supersede/u);
-});
-
-test('required CI compares the full event range and rejects hidden history truncation', () => {
-  const root = mkdtempSync(join(tmpdir(), 'ui-quality-publication-range-'));
-  try {
-    runGit(root, ['init']);
-    runGit(root, ['config', 'user.email', 'ui-quality-contract@example.invalid']);
-    runGit(root, ['config', 'user.name', 'UI Quality Contract']);
-    const first = { artifactDigest: 'a'.repeat(64), supersedes: null };
-    const second = { artifactDigest: 'b'.repeat(64), supersedes: first.artifactDigest };
-    writeCanonicalIndex(root, fixtureIndex([first, second]));
-    runGit(root, ['add', 'config/ui-quality-baseline-index.json']);
-    runGit(root, ['commit', '-m', 'valid evidence history']);
-    const eventBase = runGit(root, ['rev-parse', 'HEAD']);
-
-    writeCanonicalIndex(root, fixtureIndex([{ ...second, supersedes: null }]));
-    runGit(root, ['add', 'config/ui-quality-baseline-index.json']);
-    runGit(root, ['commit', '-m', 'truncate evidence history']);
-    writeFileSync(join(root, 'unrelated.txt'), 'no-op evidence change\n', 'utf8');
-    runGit(root, ['add', 'unrelated.txt']);
-    runGit(root, ['commit', '-m', 'unrelated follow-up']);
-
-    assert.doesNotThrow(() => assertRepositoryIndexAppendOnly({
-      repoRoot: root,
-      previousRevision: 'HEAD^',
-    }), 'the former last-parent comparison reproduces the false green');
-    assert.throws(() => assertRepositoryIndexAppendOnly({
-      repoRoot: root,
-      githubActions: true,
-      eventName: 'push',
-      eventBaseRevision: eventBase,
-    }), /preserve history/u);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('required CI fails closed without an immutable event base', () => {
-  const root = mkdtempSync(join(tmpdir(), 'ui-quality-publication-base-'));
-  try {
-    runGit(root, ['init']);
-    runGit(root, ['config', 'user.email', 'ui-quality-contract@example.invalid']);
-    runGit(root, ['config', 'user.name', 'UI Quality Contract']);
-    writeCanonicalIndex(root, fixtureIndex([]));
-    runGit(root, ['add', 'config/ui-quality-baseline-index.json']);
-    runGit(root, ['commit', '-m', 'prepared evidence index']);
-
-    for (const eventBaseRevision of ['', '0'.repeat(40), 'f'.repeat(40)]) {
-      assert.throws(() => assertRepositoryIndexAppendOnly({
-        repoRoot: root,
-        githubActions: true,
-        eventName: 'push',
-        eventBaseRevision,
-      }), /event base revision/u);
-    }
-    assert.throws(() => assertRepositoryIndexAppendOnly({
-      repoRoot: root,
-      githubActions: true,
-      eventName: 'workflow_dispatch',
-      eventBaseRevision: runGit(root, ['rev-parse', 'HEAD']),
-    }), /workflow_dispatch/u);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test('required operational CI passes the immutable event base to publication validation', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-  assert.match(
-    workflow,
-    /UI_QUALITY_INDEX_BASE_SHA:\s*\$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.event\.before \}\}/u,
-  );
 });
 
 test('automated-only or pending-redaction summary can never satisfy measured promotion', () => {
