@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "f6120d8eda51bc51bc71074cd662ebd17565fc29e651d7dd2113845359b3a336"
+    "inventoryHash": "824abe4ee2e7f721dfd3e3b0f70309922b4aad73f4f5d41d6ed09d1ba0ffc684"
   },
   "summary": {
-    "records": 491,
+    "records": 492,
     "syntaxOccurrences": 591,
-    "ambiguousRecords": 442,
-    "unverifiedRecords": 491,
+    "ambiguousRecords": 443,
+    "unverifiedRecords": 492,
     "exactPopulations": {
       "filesystemRoutes": 120,
       "dynamicRoutePatterns": 13,
@@ -43,7 +43,7 @@
     "byKind": {
       "config-redirect": 12,
       "dynamic-segment": 13,
-      "form-producer": 70,
+      "form-producer": 71,
       "navigation-producer": 239,
       "page-redirect": 18,
       "query-builder": 25,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 484,
+      "navigation": 485,
       "request-telemetry": 7
     }
   },
@@ -11136,12 +11136,12 @@
       }
     },
     {
-      "id": "URL-B4F4045FEE0768",
+      "id": "URL-9BD7AAAA5BF999",
       "surface": "navigation",
       "kind": "form-producer",
       "operation": "intercepted-submit",
-      "source": "frontend/src/app/admin/system/common-code/CommonCodeClient.tsx",
-      "producerFile": "frontend/src/app/admin/system/common-code/CommonCodeClient.tsx",
+      "source": "frontend/src/app/admin/system/common-code/CommonCodeDetailModal.tsx",
+      "producerFile": "frontend/src/app/admin/system/common-code/CommonCodeDetailModal.tsx",
       "consumerFile": null,
       "routePattern": "/admin/system/common-code",
       "targetCandidate": null,
@@ -11168,9 +11168,9 @@
         "reviewBy": "2026-12-31"
       },
       "evidence": {
-        "source": "frontend/src/app/admin/system/common-code/CommonCodeClient.tsx",
+        "source": "frontend/src/app/admin/system/common-code/CommonCodeDetailModal.tsx",
         "detector": "jsx-form",
-        "occurrenceCount": 3
+        "occurrenceCount": 1
       }
     },
     {
@@ -11365,6 +11365,44 @@
       }
     },
     {
+      "id": "URL-B633140C18A899",
+      "surface": "navigation",
+      "kind": "form-producer",
+      "operation": "intercepted-submit",
+      "source": "frontend/src/app/admin/system/common-code/CommonCodeStructureModal.tsx",
+      "producerFile": "frontend/src/app/admin/system/common-code/CommonCodeStructureModal.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/common-code",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Form submission is intercepted before native navigation (named-handler-prevent-default); no URL state is emitted.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/common-code/CommonCodeStructureModal.tsx",
+        "detector": "jsx-form",
+        "occurrenceCount": 2
+      }
+    },
+    {
       "id": "URL-3D167DE695767A",
       "surface": "navigation",
       "kind": "navigation-producer",
@@ -11495,45 +11533,6 @@
       "evidence": {
         "source": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
         "detector": "jsx-form",
-        "occurrenceCount": 1
-      }
-    },
-    {
-      "id": "URL-0E3D7A3CA7FC75",
-      "surface": "navigation",
-      "kind": "navigation-producer",
-      "operation": "router.push",
-      "source": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
-      "producerFile": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
-      "consumerFile": null,
-      "routePattern": "/admin/system/content-pages",
-      "targetCandidate": null,
-      "stateItems": [],
-      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "computed-navigation-target",
-        "producer-consumer-join-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": null,
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "admin-system",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/app/admin/system/content-pages/ContentPageEditor.tsx",
-        "detector": "router-navigation",
         "occurrenceCount": 1
       }
     },
@@ -11843,6 +11842,45 @@
         "source": "frontend/src/app/admin/system/content-pages/PurgeDialogs.tsx",
         "detector": "jsx-form",
         "occurrenceCount": 2
+      }
+    },
+    {
+      "id": "URL-1A39FB44A4B0CF",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.push",
+      "source": "frontend/src/app/admin/system/content-pages/use-content-page-mutations.ts",
+      "producerFile": "frontend/src/app/admin/system/content-pages/use-content-page-mutations.ts",
+      "consumerFile": null,
+      "routePattern": "/admin/system/content-pages",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/content-pages/use-content-page-mutations.ts",
+        "detector": "router-navigation",
+        "occurrenceCount": 1
       }
     },
     {

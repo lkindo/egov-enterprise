@@ -1,64 +1,70 @@
 'use client';
 
-import { useState, useMemo, useTransition } from 'react';
+import { useState, useMemo, useTransition, type ComponentProps } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-;
 import { Button } from '@/components/ui/button';
-;
-import {
-  ShieldAlert,
-  Terminal,
-  RefreshCcw,
-  LogIn,
-  Download,
-  MonitorCheck,
-  Database,
-  Network,
-  CheckCircle2,
-  AlertCircle } from 'lucide-react';
-
-import { cn } from '@/lib/utils';
-import { DataExportExcel } from '@/app/components/ui/data-export-excel';
-import { Skeleton } from '@/components/ui/skeleton';
+import { RefreshCcw, Download } from 'lucide-react';
 import { auditAdminService } from '@/services/foundation/system/AuditAdminService';
 import { systemLogAdminService } from '@/services/foundation/system/SystemLogAdminService';
 import { monitoringKeys, monitoringQueryOptions } from '@/queries/monitoring-query-options';
 import { attachmentIntegrityService } from '@/services/foundation/system/AttachmentIntegrityService';
 import type { SysLog, LoginLog } from '@/types/foundation/system';
 import type { AuditLog } from '@/services/foundation/system/AuditAdminService';
-import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { PeriodFilter, EMPTY_PERIOD, hasAppliedPeriod, periodToParams, type PeriodValue } from '@/app/components/patterns/period-filter';
-import dynamic from 'next/dynamic';
-// dynamic fallback 은 실제 차트와 동일 높이를 잡아 청크 도착 시 레이아웃 시프트(CLS)를 없앤다.
-const GaugeChart = dynamic(() => import('@/app/components/ui/observability-charts').then(mod => mod.GaugeChart), {
-  ssr: false,
-  loading: () => <Skeleton className="h-[240px] w-full rounded-lg" />
-});
-
-import { StandardModal } from '@/app/components/ui/standard-modal';
+import { StandardDataTable } from '@/app/components/ui/standard-data-table';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { NavButton, StatusIndicator } from './components/MonitoringPanels';
-import { toDisplayDateTime } from '@/lib/format-date';
+import { NavButton } from './components/MonitoringPanels';
 import { LOGIN_LOG_EXPORT_HEADERS } from './log-export-headers';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { MONITORING_TABS, parseMonitoringTab, type MonitoringTab } from './monitoring-tabs';
-import { useChartColors } from '@/lib/hooks/useChartColors';
 import { TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { MonitoringObservabilityPanel } from './components/MonitoringObservabilityPanel';
+import { MonitoringReportModal, MonitoringSelectedItemDetail } from './components/MonitoringReportModal';
+import {
+  MONITORING_NAV_ITEMS,
+  SYS_LOG_EXPORT_HEADERS,
+  TAB_DESCRIPTION,
+  buildAuditColumns,
+  buildLoginLogColumns,
+  buildSystemLogColumns,
+  type BaseListTabConfig,
+  type ListTabConfig,
+} from './components/monitoring-list-columns';
 
-/**
- * 이 라우트가 URL 에 싣는 쿼리 키 전수. `updateQuery` 호출부가 쓰는 키는 `tab`·`page` 둘뿐이다.
- *
- * 종전에는 들어온 쿼리를 통째로 복사해 재발행했다 — 모르는 이름이 한 번 들어오면 이동마다
- * 다시 붙는 캐리어였다. 새 파라미터를 도입하면 이 목록에 함께 넣어야 하고,
- * 빠뜨리면 이동 시 조용히 사라진다.
- */
+function renderLogTable<T extends object>(
+  config: BaseListTabConfig<T>,
+  opts: {
+    isPending: boolean;
+    searchKeyword: string;
+    period: PeriodValue;
+    onSelectRow: (id: string | number) => void;
+    pagination: ComponentProps<typeof StandardDataTable<T>>['pagination'];
+  },
+) {
+  return (
+    <StandardDataTable
+      columns={config.columns}
+      data={config.data}
+      loading={config.loading || opts.isPending}
+      error={config.error}
+      onRetry={config.refetch}
+      onRowClick={(item) => opts.onSelectRow(config.rowId(item))}
+      rowActionLabel={(item) => `${config.label} ${String(config.rowId(item))} 상세 열기`}
+      keyField={config.keyField}
+      emptyMessage={config.searchable
+        ? emptyResultMessage(opts.searchKeyword, config.emptyMessage, hasAppliedPeriod(opts.period))
+        : config.emptyMessage}
+      pagination={opts.pagination}
+    />
+  );
+}
+
+/** 이 라우트가 URL 에 싣는 쿼리 키 전수 (`tab`·`page`). */
 const HUB_PARAM_KEYS = ['tab', 'page'] as const;
-
-// 탭 목록과 `?tab=` 해석은 monitoring-tabs.ts 에 있다(탭 목적지 계약이 메뉴·별칭과 대조한다).
 
 /** 목록 탭(서버 데이터 조회 + 페이저를 쓰는 탭) 여부 */
 const LIST_TABS: readonly string[] = ['SECURITY', 'SYSTEM', 'LOGIN'];
@@ -66,87 +72,25 @@ const LIST_TABS: readonly string[] = ['SECURITY', 'SYSTEM', 'LOGIN'];
 /** 페이지당 건수 기본값. 사용자가 바꾸면 화면 상태가 이긴다(A1 필수 — 페이지당 건수 선택). */
 const DEFAULT_PAGE_SIZE = 50;
 
-
-/** CSV 반출 컬럼 매핑 — 백엔드 DTO(SysLogDto / LoginLog)의 실제 필드명을 따른다. */
-const SYS_LOG_EXPORT_HEADERS = [
-  { label: '시스템 로그 일련번호', key: 'sysLogSn' },
-  { label: '요청ID', key: 'dmndId' },
-  { label: '서비스명', key: 'srvcNm' },
-  { label: '메서드', key: 'methodNm' },
-  { label: '처리구분', key: 'prcsSeCd' },
-  { label: '요청자', key: 'dmndUserId' },
-  { label: '요청IP', key: 'rqesterIp' },
-  { label: '발생일자', key: 'ocrnYmd' },
-  { label: '처리시간(ms)', key: 'prcsTm' }
-];
-
-
-/**
- * 목록 탭의 조회 상태 묶음.
- * 탭마다 행 타입(SysLog / LoginLog / AuditLog)을 제네릭으로 보존한다. 댓글 목록은 댓글 기능의 독립 화면으로 옮겼다(허브 분해 H6).
- */
-interface BaseListTabConfig<T> {
-  columns: Column<T>[];
-  data: T[];
-  loading: boolean;
-  error: Error | null;
-  refetch: () => void;
-  keyField: keyof T & string;
-  rowId: (item: T) => string | number;
-  totalPage: number;
-  totalCount?: number;
-  searchable: boolean;
-  emptyMessage: string;
-  exportName: string;
-  exportHeaders: { label: string; key: string }[];
-  label: string;
-}
-
-type ListTabConfig =
-  | (BaseListTabConfig<SysLog> & { kind: 'SYSTEM' })
-  | (BaseListTabConfig<LoginLog> & { kind: 'LOGIN' })
-  | (BaseListTabConfig<AuditLog> & { kind: 'SECURITY' });
-
-
 export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defaultTab?: MonitoringTab }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // [2026-08-27] POLICY → LOGIN 별칭 제거. 이 허브에는 POLICY 탭이 없는데 별칭이 그 요청을
-  //   LOGIN(로그인 **로그** 목록)으로 떨어뜨려, 정책을 열려던 사용자가 로그 목록을 보고도
-  //   자기가 다른 화면에 있다는 것을 알 수 없었다. 로그인 정책의 정본은
-  //   /admin/security/login-policy 이고 개인정보 정책은 /admin/user/indvdl-info-policy 다.
-  //   이제 ?tab=policy 는 어떤 탭에도 맞지 않아 기본 탭으로 내려간다 — 없는 탭을 있는 척하지 않는다.
-  const chartColors = useChartColors();
   const fallbackTab = MONITORING_TABS.includes(defaultTab) ? defaultTab : 'SECURITY';
   const activeTab = parseMonitoringTab(searchParams.get('tab')) ?? fallbackTab;
-
-  // [P1-7] 페이지도 URL 파생값으로 둔다 → 공유·새로고침·뒤로가기가 조회 위치까지 복원한다.
-  //        ADR-0009는 URL 사용을 의무화하지 않으므로 검색어는 이 화면의 로컬 상태로 유지한다.
   const page = parsePositivePage(searchParams.get('page'));
 
   const [isPending, startTransition] = useTransition();
   const [searchKeyword, setSearchKeyword] = useState('');
   const [period, setPeriod] = useState<PeriodValue>(EMPTY_PERIOD);
-  /* 페이지당 건수는 URL 에 싣지 않는다 — 새 query producer 를 만들지 않는다는 기존 계약을 따른다. */
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selectedItemId, setSelectedItemId] = useState<string | number | null>(null);
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
-  // [P1-8] 타이핑 한 글자마다 서버 요청이 나가던 문제 → 300ms 디바운스 후에만 조회한다.
-
-
-  /**
-   * 현재 경로를 유지한 채 쿼리스트링만 바꾼다.
-   * 과거에는 `/admin/system/monitoring` 로 하드코딩 push 해서 `/hub` 진입 시 사이드바 활성 메뉴가 풀리고
-   * 중복 라우트로 이탈했다(감사 mr-04 / sys-mon-18).
-   */
   const updateQuery = (updates: Record<string, string | null>) => {
     const params = pickAllowedParams(searchParams, HUB_PARAM_KEYS);
-    // [2026-11-08] 바꾸지 않는 키도 화면이 실제로 쓰는 값으로 다시 싣는다 — 보이는 탭(숨긴 기여 탭·별칭·모르는 값은 해석한 탭)과
-    //   1 이상의 정수 쪽. 종전에는 페이지만 바꾸면 주소의 원래 tab 을 그대로 옮겼다(URL 상태 소급 확인).
     if (activeTab === fallbackTab) params.delete('tab');
     else params.set('tab', activeTab.toLowerCase());
     if (page <= 1) params.delete('page');
@@ -165,7 +109,6 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     setSelectedItemId(null);
     setSearchKeyword('');
     setPeriod(EMPTY_PERIOD);
-    // 기본 탭은 주소에 싣지 않는다 — 바꾸지 않는 키를 정리한 뒤에 덮어쓰므로 여기서 지워야 기본값 삭제가 지켜진다(Codex 15차).
     updateQuery({ tab: tab.toUpperCase() === fallbackTab ? null : tab.toLowerCase(), page: null });
   };
 
@@ -173,7 +116,6 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     updateQuery({ page: nextPage <= 1 ? null : String(nextPage) });
   };
 
-  /** [P1-8] 검색어 변경 시 페이지를 1로 되돌린다(3페이지에서 검색 → 빈 화면 방지). */
   const handleSearchKeywordChange = (value: string) => {
     setSearchKeyword(value);
     if (page !== 1) setPage(1);
@@ -184,11 +126,10 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     queryFn: () => auditAdminService.getAuditLogs({
       page,
       size: pageSize,
-      // 서버는 BaseSearchDto.searchKeyword 로 바인딩한다 — `keyword` 는 무시됐다.
       searchKeyword,
       ...periodToParams(period),
     }),
-    enabled: activeTab === 'SECURITY'
+    enabled: activeTab === 'SECURITY',
   });
   const auditLogs = useMemo(() => auditData?.list || [], [auditData]);
 
@@ -200,7 +141,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
       searchWrd: searchKeyword,
       ...periodToParams(period),
     }),
-    enabled: activeTab === 'SYSTEM'
+    enabled: activeTab === 'SYSTEM',
   });
   const systemLogs = useMemo(() => systemLogData?.list || [], [systemLogData]);
 
@@ -212,45 +153,30 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
       searchWrd: searchKeyword,
       ...periodToParams(period),
     }),
-    enabled: activeTab === 'LOGIN'
+    enabled: activeTab === 'LOGIN',
   });
   const loginLogs = useMemo(() => loginLogData?.list || [], [loginLogData]);
 
-
-  // Real-time Metrics Queries
   const { data: healthData, error: healthError, isLoading: isHealthLoading, refetch: refetchHealth, dataUpdatedAt: healthUpdatedAt } = useQuery({
     ...monitoringQueryOptions.health(),
-    enabled: activeTab === 'OBSERVABILITY'
+    enabled: activeTab === 'OBSERVABILITY',
   });
 
-  /**
-   * [P1-1] 액추에이터 조회 실패를 '0%'/'정상'으로 위장하지 않는다.
-   * CPU·메모리 게이지는 서비스가 조회 실패·미측정을 `null` 로 돌려주고 게이지가 측정값 없음을 그린다
-   *   (종전에는 0 으로 폴백해 실패와 유휴가 구분되지 않았다).
-   *   여기서는 health 조회 실패를 근거로 액추에이터 미가용을 화면에 명시한다.
-   */
   const isActuatorUnavailable = activeTab === 'OBSERVABILITY' && !isHealthLoading && (Boolean(healthError) || !healthData);
-  // 조회 중·실패는 장애 단정(점검 필요)도 근거 없는 최상급(최적 상태)도 아니다.
-  //   받은 health 응답과 받은 시각만 말한다(term-operational-status).
   const healthStatus = typeof healthData?.status === 'string' && healthData.status ? healthData.status : null;
   const isHealthKnown = !isHealthLoading && !healthError && healthStatus !== null;
 
   const { data: cpuUsage = null } = useQuery({
     ...monitoringQueryOptions.cpu(),
-    enabled: activeTab === 'OBSERVABILITY'
+    enabled: activeTab === 'OBSERVABILITY',
   });
 
   const { data: memUsage = null } = useQuery({
     ...monitoringQueryOptions.memory(),
-    enabled: activeTab === 'OBSERVABILITY'
+    enabled: activeTab === 'OBSERVABILITY',
   });
 
-  /**
-   * 첨부 정합성 점검 — DB 레코드와 저장소 실물 대조.
-   *
-   * ⚠ 주기 조회를 걸지 않는다(`enabled: false`). 이 점검은 첨부를 <b>전량</b> 훑으므로
-   * 배경에서 30초마다 돌면 진단이 그 자체로 부하가 된다. 관리자가 누를 때만 실행한다.
-   */
+  /** 첨부 정합성 점검 — 전량을 훑으므로 누를 때만 실행한다. */
   const {
     data: integrityReport,
     error: integrityError,
@@ -264,273 +190,22 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     gcTime: 0,
   });
 
-
   const selectedItem = useMemo(() => {
     if (!selectedItemId) return null;
     const idStr = String(selectedItemId);
-
     if (activeTab === 'SECURITY') return auditLogs.find(l => String(l.sysLogSn) === idStr);
     if (activeTab === 'SYSTEM') return systemLogs.find(l => String(l.sysLogSn) === idStr);
     if (activeTab === 'LOGIN') return loginLogs.find(l => String(l.lgnSn) === idStr);
     return null;
   }, [selectedItemId, activeTab, auditLogs, systemLogs, loginLogs]);
 
-  const auditColumns: Column<AuditLog>[] = [
-    {
-      header: '시스템 로그(감사 보기)',
-      accessor: (log) => (
-        <div className="flex items-center gap-3 py-1">
-          <div className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-md transition-colors",
-            selectedItemId === log.sysLogSn ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary"
-          )}>
-            <ShieldAlert size={16} aria-hidden="true" />
-          </div>
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">{log.srvcNm}</span>
-                <span className="text-xs tabular-nums text-muted-foreground">{log.ocrnYmd?.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3')}</span>
-            </div>
-            <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.methodNm}</h4>
-          </div>
-        </div>
-      )
-    }
-  ];
-
-  const systemLogColumns: Column<SysLog>[] = [
-    {
-      header: '시스템 로그',
-      accessor: (log) => (
-        <div className="flex items-center gap-3 py-1">
-          <div className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-md transition-colors",
-            selectedItemId === log.sysLogSn ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-          )}>
-            <Terminal size={16} aria-hidden="true" />
-          </div>
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">{log.srvcNm}</span>
-                <span className="text-xs tabular-nums text-muted-foreground">{log.ocrnYmd?.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3')}</span>
-            </div>
-            <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.methodNm}</h4>
-          </div>
-        </div>
-      )
-    }
-  ];
-
-  const loginLogColumns: Column<LoginLog>[] = [
-    {
-      header: '로그인 시도 이력',
-      accessor: (log) => (
-        <div className="flex items-center gap-3 py-1">
-          <div className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-md transition-colors",
-            selectedItemId === log.lgnSn ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
-          )}>
-            <LogIn size={16} aria-hidden="true" />
-          </div>
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2">
-                <span className="text-xs text-muted-foreground">{log.loginId}</span>
-                <span className="text-xs tabular-nums text-muted-foreground">{log.creatDt}</span>
-            </div>
-            <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.loginMthd}</h4>
-          </div>
-        </div>
-      )
-    },
-    {
-      header: '로그인 결과',
-      accessor: (log) => log.errOccrrAt === 'N' ? '성공' : log.errOccrrAt === 'Y' ? '실패' : '결과 미상',
-    }
-  ];
-
-
-  const renderObservability = () => (
-    <div className="space-y-4">
-      {isActuatorUnavailable && (
-        <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3">
-          <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-destructive-emphasis" />
-          <div className="space-y-2">
-            <p className="text-[length:var(--font-size-body)] font-semibold text-foreground">액추에이터 지표를 가져오지 못했습니다</p>
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              아래 CPU·메모리 수치는 <strong>실측값이 아닐 수 있습니다</strong>. 백엔드 `/actuator` 가용 여부를 확인해 주세요.
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => { void refetchHealth(); }}
-              className="rounded-lg text-xs font-bold h-[var(--control-h)]"
-            >
-              다시 시도
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/*
-        [2026-08-26] DB↔저장소 정합성.
-        DB 와 파일 저장소는 분리 운영이 정상이고 어긋나는 것도 정상 운영에서 생긴다
-        (저장소 경로 변경·다른 환경 DB 연결·백업 복원 시점 불일치). 문제는 어긋났을 때
-        알 방법이 없어 사용자가 깨진 이미지로 먼저 발견했다는 점이다. 여기서 먼저 본다.
-      */}
-      <div className="space-y-3 rounded-md border border-border p-4">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div className="space-y-1">
-            <h4 className="text-[length:var(--font-size-body)] font-semibold text-foreground">
-              첨부 정합성 (DB ↔ 저장소)
-            </h4>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              첨부 레코드와 저장소 실물을 대조합니다. 전량을 훑으므로 누를 때만 실행됩니다.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => { void runIntegrityScan(); }}
-            disabled={isIntegrityRunning}
-            className="rounded-lg text-xs font-bold shrink-0 h-[var(--control-h)]"
-          >
-            {isIntegrityRunning ? '점검 중…' : '점검 실행'}
-          </Button>
-        </div>
-
-        {integrityError && (
-          <div role="alert" className="text-xs font-medium text-destructive-emphasis">
-            점검을 실행하지 못했습니다. 잠시 후 다시 시도해 주세요.
-          </div>
-        )}
-
-        {integrityReport && !integrityError && (
-          integrityReport.missing === 0 ? (
-            <p role="status" className="text-xs font-bold text-success-emphasis">
-              첨부 {integrityReport.checked.toLocaleString()}건 모두 저장소에 실물이 있습니다.
-            </p>
-          ) : (
-            <div role="alert" className="space-y-3">
-              <p className="text-xs font-bold text-destructive-emphasis">
-                첨부 {integrityReport.checked.toLocaleString()}건 중{' '}
-                <strong>{integrityReport.missing.toLocaleString()}건</strong>이 저장소에 없습니다.
-                저장소 설정이 바뀌었거나 파일이 유실됐습니다.
-              </p>
-              {/*
-                레코드를 자동으로 지우지 않는다 — 실물이 없는 이유가 '유실' 일 수도
-                '저장소 설정이 잠깐 틀렸다' 일 수도 있는데, 후자에서 지우면 복구 가능한
-                상황을 복구 불가능하게 만든다. 화면은 대상만 알려주고 판단은 사람이 한다.
-              */}
-              {integrityReport.samples.length > 0 && (
-                <div className="space-y-1">
-                  <p className="text-xs text-muted-foreground">
-                    조치 대상 예시 (최대 {integrityReport.samples.length}건)
-                  </p>
-                  <ul className="max-h-48 overflow-y-auto rounded border border-border bg-muted/40 p-3 space-y-1">
-                    {integrityReport.samples.map((sample) => (
-                      <li key={sample} className="text-[11px] font-mono text-muted-foreground break-all">
-                        {sample}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )
-        )}
-
-        {/*
-          [2026-08-29] 역방향 — 저장소에는 있는데 DB 레코드가 없는 실물.
-          ⚠ '고아' 가 아니라 '후보' 로 부른다. 업로드는 실물을 먼저 쓰고 트랜잭션이 커밋돼야
-            행이 보이므로, 커밋 전 파일과 진짜 고아는 저장소에서 완전히 같은 모습이다.
-            확정처럼 말하면 사람이 살아 있는 업로드를 지운다.
-        */}
-        {integrityReport && !integrityError && (
-          <div className="space-y-2 border-t border-border pt-3">
-            <p className="text-xs text-muted-foreground">
-              저장소 → DB 역방향
-            </p>
-            <p className="text-xs font-medium text-muted-foreground break-all">
-              훑은 범위: <span className="font-mono">{integrityReport.storageRoot}</span>
-            </p>
-            {integrityReport.orphanCandidates === 0 && integrityReport.undecidable === 0 ? (
-              <p role="status" className="text-xs font-bold text-success-emphasis">
-                저장소 실물 {integrityReport.storedFilesChecked.toLocaleString()}건 모두 DB 레코드가 있습니다.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-foreground">
-                  저장소 실물 {integrityReport.storedFilesChecked.toLocaleString()}건 중{' '}
-                  <strong>{integrityReport.orphanCandidates.toLocaleString()}건</strong>이 DB 레코드를 찾지 못했고,{' '}
-                  <strong>{integrityReport.undecidable.toLocaleString()}건</strong>은 판정하지 않았습니다.
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  후보는 <strong>업로드가 아직 커밋되지 않은 파일일 수 있습니다.</strong> 지우기 전에
-                  시간을 두고 다시 점검해 같은 항목이 남는지 확인해 주세요. 판정하지 않은 항목은
-                  옛 저장 규약이라 이 점검이 대응 레코드를 찾을 수 없는 것이며, 고아라는 뜻이 아닙니다.
-                </p>
-                {integrityReport.orphanSamples.length > 0 && (
-                  <ul className="max-h-48 overflow-y-auto rounded border border-border bg-muted/40 p-3 space-y-1">
-                    {integrityReport.orphanSamples.map((sample) => (
-                      <li key={sample} className="text-[11px] font-mono text-muted-foreground break-all">
-                        {sample}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* 실측(액추에이터) 기반 지표 */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <GaugeChart value={cpuUsage === null ? null : Number(cpuUsage.toFixed(1))} title="CPU 사용률" unit="%" color={chartColors.series[1]} />
-        <GaugeChart value={memUsage === null ? null : Number(memUsage.toFixed(1))} title="메모리 사용률" unit="%" color={chartColors.series[0]} />
-      </div>
-
-      <div className="rounded-md border border-surface-inverse-border bg-surface-inverse p-4 text-surface-inverse-foreground">
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <div className={cn(
-              "size-2.5 shrink-0 rounded-full",
-              !isHealthKnown ? "bg-warning" : healthStatus === 'UP' ? "bg-success" : "bg-destructive"
-            )} />
-            <h3 className="text-lg font-semibold tracking-tight">
-              {!isHealthKnown
-                ? '시스템 상태 미확인'
-                : healthStatus === 'UP'
-                  ? `시스템 상태: 정상 (health 응답 UP, ${toDisplayDateTime(healthUpdatedAt)} 기준)`
-                  : `시스템 상태: 점검 필요 (health 응답: ${healthStatus})`}
-            </h3>
-          </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            {/* [P1-5] Redis 는 고정 '안정' 표기였으나 실제 health 컴포넌트를 조회하도록 정정.
-                액추에이터에 해당 컴포넌트가 없으면 'UNKNOWN'(주황)으로 정직하게 표기된다. */}
-            <StatusIndicator label="API Microservices" status={healthData?.status || 'UNKNOWN'} icon={Network} />
-            <StatusIndicator label="PostgreSQL Cluster" status={healthData?.components?.db?.status || 'UNKNOWN'} icon={Database} />
-            <StatusIndicator label="Redis Cache Fabric" status={healthData?.components?.redis?.status || 'UNKNOWN'} icon={CheckCircle2} />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-
-  /**
-   * 현재 탭의 목록 상태(데이터·로딩·오류·재시도·페이저·반출 스키마)를 한 곳에 모은다.
-   * 과거에는 4중 삼항 연산자가 prop 마다 반복돼 error/onRetry 를 붙일 자리가 없었고,
-   * 그 결과 404·500 이 전부 '데이터가 없습니다'로 위장됐다(감사 P1-1 / sys-mon-05).
-   */
   const listConfig: ListTabConfig | null = LIST_TABS.includes(activeTab)
     ? ((): ListTabConfig => {
         switch (activeTab) {
           case 'SYSTEM':
             return {
               kind: 'SYSTEM',
-              columns: systemLogColumns,
+              columns: buildSystemLogColumns(selectedItemId),
               data: systemLogs,
               loading: isSystemLoading,
               error: systemLogError,
@@ -543,12 +218,12 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               emptyMessage: '조회 조건에 해당하는 시스템 로그가 없습니다.',
               exportName: '시스템로그',
               exportHeaders: SYS_LOG_EXPORT_HEADERS,
-              label: '시스템 로그'
+              label: '시스템 로그',
             };
           case 'LOGIN':
             return {
               kind: 'LOGIN',
-              columns: loginLogColumns,
+              columns: buildLoginLogColumns(selectedItemId),
               data: loginLogs,
               loading: isLoginLoading,
               error: loginLogError,
@@ -561,13 +236,13 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               emptyMessage: '조회 조건에 해당하는 로그인 시도 이력이 없습니다.',
               exportName: '로그인시도이력',
               exportHeaders: LOGIN_LOG_EXPORT_HEADERS,
-              label: '로그인 시도 이력'
+              label: '로그인 시도 이력',
             };
           case 'SECURITY':
           default:
             return {
               kind: 'SECURITY',
-              columns: auditColumns,
+              columns: buildAuditColumns(selectedItemId),
               data: auditLogs,
               loading: isAuditLoading,
               error: auditError,
@@ -580,16 +255,12 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               emptyMessage: '조회 조건에 해당하는 감사 로그가 없습니다.',
               exportName: '시스템로그-감사보기',
               exportHeaders: SYS_LOG_EXPORT_HEADERS,
-              label: '시스템 로그(감사 보기)'
+              label: '시스템 로그(감사 보기)',
             };
         }
       })()
     : null;
 
-  /**
-   * [P2] 인자 없는 `invalidateQueries()` 는 메뉴·알림까지 앱 전역 쿼리를 재요청한다.
-   * 현재 탭의 쿼리만 다시 가져오도록 좁힌다.
-   */
   const handleRefreshActiveTab = () => {
     if (listConfig) {
       listConfig.refetch();
@@ -602,241 +273,119 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     }
   };
 
-  const TAB_DESCRIPTION: Record<MonitoringTab, string> = {
-    SECURITY: '시스템 로그 탭과 같은 전체 데이터이며 보안 전용 분류를 제공하지 않습니다.',
-    SYSTEM: '시스템 로그를 조회합니다. 한 건을 선택하면 아래에 상세가 표시됩니다.',
-    LOGIN: '성공·실패·결과 미상 로그인 시도를 조회합니다. 성공 로그인 통계와 집계 범위가 다릅니다.',
-    OBSERVABILITY: '애플리케이션 가동 상태와 자원 사용량을 조회합니다.',
-  };
+  const listTabLabels = MONITORING_NAV_ITEMS
+    .filter((item) => LIST_TABS.includes(item.tab))
+    .map((item) => item.label)
+    .join('·');
 
-  const NAV_ITEMS: Array<{ tab: MonitoringTab; icon: React.ReactNode; label: string }> = [
-    { tab: 'SECURITY', icon: <ShieldAlert size={14} />, label: '시스템 로그(감사 보기)' },
-    { tab: 'SYSTEM', icon: <Terminal size={14} />, label: '시스템 로그' },
-    { tab: 'LOGIN', icon: <LogIn size={14} />, label: '로그인 시도 이력' },
-    { tab: 'OBSERVABILITY', icon: <MonitorCheck size={14} />, label: '가동 상태' },
-    // 기여 탭은 셸의 로그·가동 상태 탭 뒤에 order 순으로 놓는다(종전 탭 순서 그대로).
-  ];
-
-  /**
-   * 반출할 수 있는 목록 탭의 이름. 반출 안내가 이 이름을 그대로 쓴다 — 종전 안내는 마커 밖 문장이라 없는 탭('서비스 피드백')을
-   * 가리켰고, 댓글이 없는 생성물에서도 그 이름을 말했다(허브 분해 H6).
-   */
-  const LIST_TAB_LABELS = NAV_ITEMS.filter((item) => LIST_TABS.includes(item.tab)).map((item) => item.label).join('·');
+  const tablePagination = listConfig ? {
+    currentPage: page,
+    totalPages: listConfig.totalPage,
+    pageSize,
+    onPageSizeChange: (size: number) => { setPageSize(size); setPage(1); },
+    onPageChange: setPage,
+  } : undefined;
 
   return (
     <>
-    <WorkListPage
-      title={NAV_ITEMS.find((item) => item.tab === activeTab)?.label ?? '시스템 모니터링'}
-      description={TAB_DESCRIPTION[activeTab]}
-      breadcrumbItems={[{ label: '시스템관리' }, { label: NAV_ITEMS.find((item) => item.tab === activeTab)?.label ?? '시스템 모니터링' }]}
-      filterStateKey="system-monitoring"
-      totalCount={listConfig && !listConfig.error ? listConfig.totalCount : undefined}
-      actions={
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 종전에는 좌측 3열을 통째로 쓰던 세로 내비게이션이었다. 영역 전환은 조회 조건이 아니라
-              조회 대상 전환이라 헤더에 두고, 본문 폭을 데이터에 돌려준다. */}
-          <TabList
-            aria-label="모니터링 허브 영역 선택"
-            className="flex flex-wrap rounded-md border border-border p-0.5"
-          >
-            {NAV_ITEMS.map((item) => (
-              <NavButton
-                key={item.tab}
-                tab={item.tab}
-                icon={item.icon}
-                label={item.label}
-                active={activeTab === item.tab}
-                onClick={() => setActiveTab(item.tab)}
+      <WorkListPage
+        title={MONITORING_NAV_ITEMS.find((item) => item.tab === activeTab)?.label ?? '시스템 모니터링'}
+        description={TAB_DESCRIPTION[activeTab]}
+        breadcrumbItems={[{ label: '시스템관리' }, { label: MONITORING_NAV_ITEMS.find((item) => item.tab === activeTab)?.label ?? '시스템 모니터링' }]}
+        filterStateKey="system-monitoring"
+        totalCount={listConfig && !listConfig.error ? listConfig.totalCount : undefined}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <TabList
+              aria-label="모니터링 허브 영역 선택"
+              className="flex flex-wrap rounded-md border border-border p-0.5"
+            >
+              {MONITORING_NAV_ITEMS.map((item) => (
+                <NavButton
+                  key={item.tab}
+                  tab={item.tab}
+                  icon={item.icon}
+                  label={item.label}
+                  active={activeTab === item.tab}
+                  onClick={() => setActiveTab(item.tab)}
+                />
+              ))}
+            </TabList>
+            <Button variant="outline" size="sm" onClick={() => setIsReportModalOpen(true)}>
+              <Download size={16} aria-hidden="true" /> 리포트 스냅샷
+            </Button>
+          </div>
+        }
+        filter={
+          listConfig?.searchable ? (
+            <KeywordFilter
+              label={activeTab === 'LOGIN' ? '로그인 ID · 접속 IP' : '서비스명 · 요청ID'}
+              placeholder={activeTab === 'LOGIN' ? '로그인 ID, 접속 IP 검색' : '서비스명, 요청ID 검색'}
+              value={searchKeyword}
+              onSearch={handleSearchKeywordChange}
+              onReset={() => { handleSearchKeywordChange(''); setPeriod(EMPTY_PERIOD); setPage(1); }}
+            >
+              <PeriodFilter
+                label="조회 기간(발생일자)"
+                value={period}
+                onChange={(next) => { setPeriod(next); setPage(1); }}
               />
-            ))}
-          </TabList>
-          <Button variant="outline" size="sm" onClick={() => setIsReportModalOpen(true)}>
-            <Download size={16} aria-hidden="true" /> 리포트 스냅샷
+            </KeywordFilter>
+          ) : undefined
+        }
+        toolbarActions={
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="현재 탭 새로고침"
+            onClick={handleRefreshActiveTab}
+          >
+            <RefreshCcw size={16} aria-hidden="true" />
           </Button>
-        </div>
-      }
-      filter={
-        listConfig?.searchable ? (
-          /*
-            [2026-08-29] 라벨 하나가 세 탭에 공유되는데 **탭마다 서버 술어가 다르다.**
-            - SECURITY·SYSTEM 탭: 둘 다 /logs/system 을 부르고, 술어는
-              `srvcNm.contains OR dmndId.contains` 다(SysLogRepositoryImpl).
-            - LOGIN 탭: /logs/login 이고 술어는 `userId.contains OR lgnIpAddr.contains` 다
-              (LoginLogRepositoryImpl).
-            종전 '서비스명 · 메서드 · 계정' 은 어느 탭에서도 사실이 아니었다 — 메서드로도
-            계정으로도 걸리지 않고, 로그인 탭에서는 서비스명조차 축이 아니다. 조회 조건이
-            틀려도 오류가 나지 않고 빈 결과만 나오므로 "그 계정 기록이 없다" 로 오독된다.
-          */
-          <KeywordFilter
-            label={activeTab === 'LOGIN' ? '로그인 ID · 접속 IP' : '서비스명 · 요청ID'}
-            placeholder={activeTab === 'LOGIN' ? '로그인 ID, 접속 IP 검색' : '서비스명, 요청ID 검색'}
-            value={searchKeyword}
-            onSearch={handleSearchKeywordChange}
-            // [2026-09-26 DIP C6] 초기화는 기간도 지운다.
-            onReset={() => { handleSearchKeywordChange(''); setPeriod(EMPTY_PERIOD); setPage(1); }}
-          >
-            <PeriodFilter
-              label="조회 기간(발생일자)"
-              value={period}
-              onChange={(next) => { setPeriod(next); setPage(1); }}
-            />
-          </KeywordFilter>
-        ) : undefined
-      }
-      toolbarActions={
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label="현재 탭 새로고침"
-          onClick={handleRefreshActiveTab}
-        >
-          <RefreshCcw size={16} aria-hidden="true" />
-        </Button>
-      }
-    >
-      <TabPanel
-        id="monitoring-panel"
-        aria-labelledby={`monitoring-tab-${activeTab}`}
-        className="space-y-4"
+        }
       >
-        {activeTab === 'OBSERVABILITY' ? renderObservability()
-          : listConfig ? (
-            listConfig.kind === 'SYSTEM' ? (
-              <StandardDataTable
-                columns={listConfig.columns}
-                data={listConfig.data}
-                loading={listConfig.loading || isPending}
-                error={listConfig.error}
-                onRetry={listConfig.refetch}
-                onRowClick={(item) => setSelectedItemId(listConfig.rowId(item))}
-                rowActionLabel={(item) => `${listConfig.label} ${String(listConfig.rowId(item))} 상세 열기`}
-                keyField={listConfig.keyField}
-                emptyMessage={listConfig.searchable
-                  ? emptyResultMessage(searchKeyword, listConfig.emptyMessage, hasAppliedPeriod(period))
-                  : listConfig.emptyMessage}
-                pagination={{
-                  currentPage: page,
-                  totalPages: listConfig.totalPage,
-                  pageSize,
-                  onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-                  onPageChange: (p) => setPage(p)
-                }}
-              />
-            ) : listConfig.kind === 'LOGIN' ? (
-              <StandardDataTable
-                columns={listConfig.columns}
-                data={listConfig.data}
-                loading={listConfig.loading || isPending}
-                error={listConfig.error}
-                onRetry={listConfig.refetch}
-                onRowClick={(item) => setSelectedItemId(listConfig.rowId(item))}
-                rowActionLabel={(item) => `${listConfig.label} ${String(listConfig.rowId(item))} 상세 열기`}
-                keyField={listConfig.keyField}
-                emptyMessage={listConfig.searchable
-                  ? emptyResultMessage(searchKeyword, listConfig.emptyMessage, hasAppliedPeriod(period))
-                  : listConfig.emptyMessage}
-                pagination={{
-                  currentPage: page,
-                  totalPages: listConfig.totalPage,
-                  pageSize,
-                  onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-                  onPageChange: (p) => setPage(p)
-                }}
-              />
-            ) : (
-              <StandardDataTable
-                columns={listConfig.columns}
-                data={listConfig.data}
-                loading={listConfig.loading || isPending}
-                error={listConfig.error}
-                onRetry={listConfig.refetch}
-                onRowClick={(item) => setSelectedItemId(listConfig.rowId(item))}
-                rowActionLabel={(item) => `${listConfig.label} ${String(listConfig.rowId(item))} 상세 열기`}
-                keyField={listConfig.keyField}
-                emptyMessage={listConfig.searchable
-                  ? emptyResultMessage(searchKeyword, listConfig.emptyMessage, hasAppliedPeriod(period))
-                  : listConfig.emptyMessage}
-                pagination={{
-                  currentPage: page,
-                  totalPages: listConfig.totalPage,
-                  pageSize,
-                  onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-                  onPageChange: (p) => setPage(p)
-                }}
-              />
-            )
+        <TabPanel
+          id="monitoring-panel"
+          aria-labelledby={`monitoring-tab-${activeTab}`}
+          className="space-y-4"
+        >
+          {activeTab === 'OBSERVABILITY' ? (
+            <MonitoringObservabilityPanel
+              isActuatorUnavailable={isActuatorUnavailable}
+              isHealthKnown={isHealthKnown}
+              healthStatus={healthStatus}
+              healthUpdatedAt={healthUpdatedAt}
+              healthData={healthData}
+              cpuUsage={cpuUsage}
+              memUsage={memUsage}
+              integrityReport={integrityReport}
+              integrityError={integrityError}
+              isIntegrityRunning={isIntegrityRunning}
+              onRetryHealth={() => { void refetchHealth(); }}
+              onRunIntegrityScan={() => { void runIntegrityScan(); }}
+            />
+          ) : listConfig ? (
+            listConfig.kind === 'SYSTEM'
+              ? renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
+              : listConfig.kind === 'LOGIN'
+                ? renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
+                : renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
           ) : null}
 
+          <MonitoringSelectedItemDetail
+            selectedItem={selectedItem}
+            selectedItemId={selectedItemId}
+            onClose={() => setSelectedItemId(null)}
+          />
+        </TabPanel>
+      </WorkListPage>
 
-        {selectedItem && (
-          <section
-            aria-label="선택 항목 상세"
-            className="rounded-md border border-border bg-card"
-          >
-            <header className="flex items-start justify-between gap-2 border-b border-border p-[var(--filter-pad)]">
-              <div className="min-w-0">
-                <h2 className="text-sm font-semibold text-foreground">
-                  선택 항목 상세
-                </h2>
-                <p className="mt-1 text-[length:var(--font-size-body)] text-muted-foreground">
-                  식별자 {selectedItemId}
-                </p>
-              </div>
-              <Button variant="outline" size="sm" onClick={() => setSelectedItemId(null)}>닫기</Button>
-            </header>
-            <div className="p-[var(--filter-pad)]">
-              <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded border border-border bg-muted p-3 text-xs text-foreground">
-                {JSON.stringify(selectedItem, null, 2)}
-              </pre>
-            </div>
-          </section>
-        )}
-      </TabPanel>
-    </WorkListPage>
-
-      <StandardModal 
-         isOpen={isReportModalOpen} 
-         onClose={() => setIsReportModalOpen(false)} 
-         title="현재 조회 결과 반출"
-         maxWidth="xl"
-      >
-         {/*
-            [P1-6] '리포트 스냅샷'은 과거 PDF/XLSX 생성을 약속하고 아무 핸들러도 없는 껍데기였다
-            (진행 바까지 그려 생성 중인 것처럼 보였다). 백엔드 리포트 엔드포인트가 없으므로,
-            이미 동작이 검증된 CSV 반출 컴포넌트(DataExportExcel, UTF-8 BOM)로 실제 기능을 부여한다.
-         */}
-         <div className="p-10 space-y-8 font-sans">
-            <div className="space-y-2">
-               {/* 다이얼로그 제목이 이미 같은 문구를 소유한다 — 소제목을 중복시키면
-                   같은 텍스트가 두 번 잡혀 접근 이름이 모호해진다(CI e2e strict-mode 위반 실측). */}
-               <p className="text-xs font-medium text-muted-foreground leading-relaxed">
-                  {listConfig
-                    ? `‘${listConfig.label}’ 탭에서 현재 조회된 ${listConfig.data.length}건을 엑셀(CSV · UTF-8 BOM)로 내려받습니다. 이 모달은 현재 페이지만 반출하며, 페이지를 이동한 뒤 다시 실행하면 해당 페이지가 반출됩니다.`
-                    : `현재 탭은 목록 데이터가 없어 반출할 수 없습니다. ${LIST_TAB_LABELS} 탭에서 실행해 주세요.`}
-               </p>
-            </div>
-
-            {listConfig && listConfig.data.length > 0 ? (
-               <DataExportExcel<object>
-                 scope="page"
-                 data={listConfig.data}
-                 headers={listConfig.exportHeaders}
-                 filename={listConfig.exportName}
-                 className="w-full h-11 flex items-center justify-center gap-2 rounded-lg bg-surface-inverse text-surface-inverse-foreground font-bold text-xs tracking-tight hover:bg-primary transition-all"
-               />
-            ) : (
-               <div className="p-6 rounded-lg border-2 border-dashed border-border bg-muted/40 text-xs font-bold text-muted-foreground text-center">
-                  반출할 데이터가 없습니다.
-               </div>
-            )}
-
-            <div className="flex gap-4">
-               <Button variant="outline" onClick={() => setIsReportModalOpen(false)} className="flex-1 rounded-lg font-bold text-xs tracking-tight">
-                  닫기
-               </Button>
-            </div>
-         </div>
-      </StandardModal>
+      <MonitoringReportModal
+        isOpen={isReportModalOpen}
+        listConfig={listConfig}
+        listTabLabels={listTabLabels}
+        onClose={() => setIsReportModalOpen(false)}
+      />
     </>
   );
 }

@@ -511,7 +511,7 @@ describe('계측 원천 없는 지표 금지', () => {
       할 수 있는 일을 없다고 말하면 사용자는 존재하는 기능을 찾지 않는다.
     */
     const hub = codeOfRepo(
-      'frontend/src/app/admin/system/monitoring/MonitoringHubClient.tsx',
+      'frontend/src/app/admin/system/monitoring/components/MonitoringReportModal.tsx',
     );
     expect(hub).not.toContain('서버 전량 반출은 지원하지 않으며');
     expect(hub).toContain('이 모달은 현재 페이지만 반출하며');

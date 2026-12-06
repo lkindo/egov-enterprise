@@ -14,6 +14,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/app/components/ui/toast';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { saveBoardArticle } from '@/app/actions/boardActions';
+import { saveBoardArticleWithFiles } from '@/lib/board/save-board-article-client';
 import { useAppForm } from '@/hooks/useAppForm';
 import { Form, FormControl, FormDescription, FormErrorSummary, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { useAuth } from '@/contexts/AuthContext';
@@ -218,7 +219,9 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
       const activePstSn = activeRecordId;
       if (activePstSn) formData.append('pstSn', activePstSn.toString());
 
-      const result = await saveBoardArticle(null, formData);
+      const result = submittedFiles.length > 0
+        ? await saveBoardArticleWithFiles(formData)
+        : await saveBoardArticle(null, formData);
       if (result.success) {
         queryClient.invalidateQueries({ queryKey: boardPostKeys.lists(bbsId) });
         const refreshes: Promise<unknown>[] = [];
