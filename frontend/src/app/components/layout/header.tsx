@@ -363,7 +363,13 @@ export function Header({
                       두 span 사이의 공백은 그려지지 않지만(flex) 보이는 글자를 두 낱말로 가른다 — 없으면 axe 가 '이름사용자'
                       한 낱말로 읽어 이름 안에서 찾지 못한다. */}
                   <PopoverTrigger asChild>
-                    <Button ref={accountMenuTriggerRef} variant="ghost" className="flex items-center gap-2.5 pl-2 pr-1.5 hover:bg-muted rounded-[var(--radius-hub-item)] border border-transparent hover:border-border transition-all">
+                    <Button
+                      ref={accountMenuTriggerRef}
+                      variant="ghost"
+                      lang={contentLang(user.name)}
+                      aria-label={`${user.name} ${t('accountMenuSuffix')}`.trim()}
+                      className="flex items-center gap-2.5 pl-2 pr-1.5 hover:bg-muted rounded-[var(--radius-hub-item)] border border-transparent hover:border-border transition-all"
+                    >
                       <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary border border-primary/20 shrink-0" aria-hidden="true">
                         <User size={16} />
                       </div>
@@ -371,7 +377,6 @@ export function Header({
                         <span lang={contentLang(user.name)} className="text-sm font-bold leading-none">{user.name}</span>{' '}
                         <span className="text-xs text-muted-foreground font-semibold mt-0.5 tracking-tight">{t('userRole')}</span>
                       </div>
-                      <span className="sr-only">{` ${t('accountMenuSuffix')}`}</span>
                       <ChevronDown size={14} aria-hidden="true" className="text-muted-foreground hidden sm:block" />
                     </Button>
                   </PopoverTrigger>
