@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { pendingApprovalCountQuery } from '@/queries/approval-home-query';
 
@@ -16,13 +17,18 @@ import { pendingApprovalCountQuery } from '@/queries/approval-home-query';
  * 오류 화면으로 바꾸지 않는다 — 종전 대시보드 응답의 결재 대기 null 과 같이 이 카드만 '조회 실패' 라고 말한다.
  */
 export function ApprovalPendingCard() {
+  const t = useTranslations('home');
   const pending = useQuery({ ...pendingApprovalCountQuery, throwOnError: false });
   const total = pending.data?.total;
-  const value = pending.isPending ? '확인 중' : pending.isError || typeof total !== 'number' ? '조회 실패' : `${total}건`;
+  const value = pending.isPending
+    ? t('pending')
+    : pending.isError || typeof total !== 'number'
+      ? t('loadFailed')
+      : t('countUnit', { count: total });
   return (
     <li className="rounded-md border border-border bg-card px-4 py-3">
       <Link href="/approvals" className="group block focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        <span className="text-[length:var(--font-size-body)] text-muted-foreground group-hover:text-primary">결재 대기</span>
+        <span className="text-[length:var(--font-size-body)] text-muted-foreground group-hover:text-primary">{t('approvalPendingLabel')}</span>
         <span className="mt-1 block text-2xl font-bold tabular-nums text-foreground">{value}</span>
       </Link>
     </li>
@@ -30,9 +36,10 @@ export function ApprovalPendingCard() {
 }
 
 export function ApprovalOpenAction() {
+  const t = useTranslations('home');
   return (
     <Button asChild size="sm">
-      <Link href="/approvals">결재함 열기</Link>
+      <Link href="/approvals">{t('openApprovals')}</Link>
     </Button>
   );
 }

@@ -1,7 +1,8 @@
 'use client';
 
-import { useContext, useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'use-intl';
 import { QueryClientContext } from '@tanstack/react-query';
 import { X,
   Bell,
@@ -21,6 +22,7 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import { notificationActions } from '@/extensions/generated-notification-actions';
 import { useSlotEntries } from '@/extensions/use-slot-entries';
 import type { NotificationAction, NotificationActionSettlement } from '@/extensions/slots';
+import { contentLang } from '@/i18n/content-lang';
 
 interface Notification {
   id: number;
@@ -89,6 +91,9 @@ type ActionState =
   | { readonly phase: 'done' | 'undone' | 'failed'; readonly message: string };
 
 export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRead, onMarkAllRead, onDelete, error, onRetry, loading = false, unreadCount = 0, centerHref }: AppNotificationDrawerProps) {
+  const t = useTranslations('shell');
+  const tCommon = useTranslations('common');
+  const idPrefix = useId();
   const [activeFilter, setActiveFilter] = useState<FilterType>('ALL');
   const hasUnreadNotifications = unreadCount > 0 || notifications.some(n => !n.isRead);
   /*
@@ -158,7 +163,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
       setAnnouncement(outcome.message);
       if (outcome.undo && outcome.settled) {
         const token = nextToken.current++;
-        const undoneMessage = outcome.undoneMessage ?? '처리를 되돌렸습니다.';
+        const undoneMessage = outcome.undoneMessage ?? t('notifUndoneToast');
         queuedTokenRef.current.set(notif.id, token);
         setActionState(notif.id, { phase: 'queued', token, message: outcome.message, undo: outcome.undo, undoneMessage });
         followQueued(notif, action, token, outcome.settled, undoneMessage);
@@ -180,7 +185,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
     const state = actionStates[id];
     if (state?.phase !== 'queued') return;
     if (!state.undo()) {
-      setAnnouncement('이미 보낸 처리라 되돌릴 수 없습니다. 결과를 곧 알려 드립니다.');
+      setAnnouncement(t('notifUndoTooLateToast'));
       return;
     }
     queuedTokenRef.current.delete(id);
@@ -212,17 +217,17 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
           className="fixed right-0 top-0 bottom-0 z-[1000] h-full w-full max-w-md border-l border-border bg-card text-card-foreground shadow-[-40px_0_80px_rgba(0,0,0,0.1)] overflow-hidden flex flex-col focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right duration-300"
         >
           {/* 접근성 준수를 위한 타이틀/설명 (화면 비표시) */}
-          <DialogPrimitive.Title className="sr-only">알림 센터</DialogPrimitive.Title>
-          <DialogPrimitive.Description className="sr-only">받은 알림 목록입니다.</DialogPrimitive.Description>
+          <DialogPrimitive.Title className="sr-only">{t('notifCenterTitle')}</DialogPrimitive.Title>
+          <DialogPrimitive.Description className="sr-only">{t('notifCenterDesc')}</DialogPrimitive.Description>
 
           {/* Header Fabric */}
           <div className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-border bg-card px-4 py-3">
             <div className="space-y-1">
               <h2 className="flex items-center gap-2 text-base font-semibold tracking-tight text-card-foreground">
                 <Bell size={16} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                알림 센터
+                {t('notifCenterTitle')}
               </h2>
-              <p className="text-xs text-muted-foreground">받은 알림</p>
+              <p className="text-xs text-muted-foreground">{t('notifReceived')}</p>
             </div>
             <div className="flex items-center gap-2">
               {hasUnreadNotifications && (
@@ -236,13 +241,13 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                     [2026-09-26 DIP B4 P2] '불러온 알림 읽음' → '모두 읽음'. 서버 일괄 읽음이 생겨 이 동작은
                     드로어에 불러온 범위가 아니라 받은 알림 전체를 읽음 처리한다(use-notifications markAllAsRead).
                   */}
-                  모두 읽음
+                  {t('notifMarkAll')}
                 </Button>
               )}
               <button 
                 onClick={onClose} 
                 data-testid="e2e-drawer-close"
-                aria-label="알림 센터 닫기"
+                aria-label={t('notifCloseDrawer')}
                 className="rounded-md p-2 transition-colors hover:bg-accent"
               >
                 <X size={16} className="text-muted-foreground" aria-hidden="true" />
@@ -265,10 +270,10 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                          : "border-border bg-background text-muted-foreground hover:bg-accent"
                    )}
                 >
-                   {f === 'ALL' ? '전체' : '읽지 않음'}
+                   {f === 'ALL' ? t('notifFilterAll') : t('notifFilterUnread')}
                 </button>
              ))}
-             <span className="ml-auto self-center text-xs text-muted-foreground">최근 알림</span>
+             <span className="ml-auto self-center text-xs text-muted-foreground">{t('notifRecentHeading')}</span>
              {/*
                 [2026-08-29] '알림 전체 삭제' 휴지통 버튼을 걷었다.
                 onClick·type·form 이 전혀 없어 눌러도 아무 일이 없었는데, hover 하면 빨갛게
@@ -280,7 +285,9 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
 
           {/* 바로 처리의 진행·결과를 보조기술에 알린다(카드 안 문구와 같은 문장). 목록의 '불러오는 중' 상태(role=status)와 겹치지 않게
               역할 없이 live 영역만 두고, 바로 처리 단추가 있을 때만 둔다. */}
-          {queryClient && contributedActions.length > 0 && <p aria-live="polite" className="sr-only">{announcement}</p>}
+          {queryClient && contributedActions.length > 0 && (
+            <p aria-live="polite" lang={contentLang(announcement)} className="sr-only">{announcement}</p>
+          )}
 
           {/* Notification Stream */}
           <div className="custom-scrollbar relative z-10 flex-1 space-y-2 overflow-y-auto p-3">
@@ -293,8 +300,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                   <div className="space-y-1">
                     <p className="text-sm font-bold text-foreground">{error}</p>
                     <p className="text-sm text-muted-foreground">
-                      표시할 알림이 없는 것이 아니라 <strong>조회에 실패</strong>했습니다.
-                      읽지 않은 알림이 있을 수 있습니다.
+                      {t('notifFallbackFetchError')}
                     </p>
                   </div>
                   {onRetry ? (
@@ -303,13 +309,13 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                       onClick={onRetry}
                       className="mt-2 px-5 py-2 rounded-lg border border-border bg-card text-sm font-bold hover:bg-muted transition-colors"
                     >
-                      다시 시도
+                      {tCommon('retry')}
                     </button>
                   ) : null}
                 </div>
              ) : loading && filteredNotifications.length === 0 ? (
                 <div role="status" className="flex h-full items-center justify-center text-sm font-bold text-muted-foreground">
-                  알림을 불러오는 중…
+                  {t('notifLoading')}
                 </div>
              ) : filteredNotifications.length === 0 ? (
                 <div
@@ -317,7 +323,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                 >
                   <Zap size={28} className="mb-3" aria-hidden="true" />
                   <span className="text-[length:var(--font-size-body)] text-muted-foreground">
-                    {activeFilter === 'UNREAD' ? '최근 알림 가운데 읽지 않은 알림이 없습니다' : '받은 알림이 없습니다'}
+                    {activeFilter === 'UNREAD' ? t('notifEmptyUnread') : t('notifEmptyAll')}
                   </span>
                 </div>
              ) : (
@@ -329,7 +335,9 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                     ? contributedActions.flatMap(action => { const target = action.match(linkUrl); return target ? [{ action, target }] : []; })
                     : [];
                   const actionState = actionStates[notif.id];
-                  const actionTitle = notif.title || '알림';
+                  const actionTitle = notif.title || t('notifFallbackTitle');
+                  const itemLabelTitle = notif.title || t('notifFallbackItem');
+                  const cardLabelId = `${idPrefix}-card-${notif.id}`;
                   /* 목적지 링크가 있으면 카드와 링크를 중첩 인터랙션으로 만들지 않는다.
                      링크가 없는 미읽음 알림만 카드 자체가 "읽음 처리" 버튼 역할을 한다. */
                   const cardClassName = cn(
@@ -351,12 +359,12 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                       </div>
                       <div className="flex-1 space-y-1 min-w-0">
                          <div className="flex items-center justify-between">
-                            <h3 className={cn("truncate pr-2 text-[length:var(--font-size-body)] font-medium text-card-foreground", !notif.isRead && "text-foreground")}>
+                            <h3 lang={contentLang(notif.title)} className={cn("truncate pr-2 text-[length:var(--font-size-body)] font-medium text-card-foreground", !notif.isRead && "text-foreground")}>
                                {notif.title}
                             </h3>
                             {!notif.isRead && <div className="size-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />}
                          </div>
-                         <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                         <p lang={contentLang(notif.message)} className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                             {notif.message}
                          </p>
                       </div>
@@ -381,14 +389,16 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                       {notif.linkUrl && matchedActions.length === 0 ? (
                         <Link
                           href={notif.linkUrl}
-                          aria-label={`${notif.title || '알림'} 업무로 이동`}
                           onClick={() => {
                             if (!notif.isRead) onMarkRead(notif.id);
                             onClose();
                           }}
                           className="rounded-sm text-xs text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
                         >
-                          바로가기 →
+                          <span className="sr-only" lang={contentLang(actionTitle)}>
+                            {`${actionTitle} ${t('notifGoToWorkSuffix')}`}
+                          </span>
+                          <span aria-hidden="true">{t('notifShortcutLink')}</span>
                         </Link>
                       ) : null}
                     </div>
@@ -401,39 +411,50 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                       <div className="relative z-10 mt-2 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {actionState?.phase === 'queued' ? (
-                            <Button type="button" size="sm" variant="outline" aria-label={`되돌리기: ${actionTitle}`} onClick={() => undoNotificationAction(notif.id)}>
-                              <Undo2 aria-hidden="true" /> 되돌리기
+                            <Button type="button" size="sm" variant="outline" onClick={() => undoNotificationAction(notif.id)}>
+                              <span className="sr-only" lang={contentLang(actionTitle)}>
+                                {`${t('notifUndoPrefix')}: ${actionTitle}`}
+                              </span>
+                              <Undo2 aria-hidden="true" /> <span aria-hidden="true">{t('notifUndoLabel')}</span>
                             </Button>
                           ) : matchedActions.map(({ action, target }) => {
+                            const actionLabelId = `${idPrefix}-action-${notif.id}-${action.id}`;
                             return (
                               <Button
                                 key={action.id}
                                 type="button"
                                 size="sm"
-                                aria-label={`${action.name}: ${actionTitle}`}
+                                aria-labelledby={actionLabelId}
                                 aria-busy={pendingNotificationId === notif.id || undefined}
                                 disabled={pendingNotificationId !== null || actionState?.phase === 'done'}
                                 onClick={() => { void handleNotificationAction(notif, action, target); }}
                               >
-                                {pendingNotificationId === notif.id ? action.busyLabel : action.label}
+                                <span id={actionLabelId} className="sr-only" lang={contentLang(actionTitle) ?? contentLang(action.name)}>
+                                  {`${action.name}: ${actionTitle}`}
+                                </span>
+                                <span lang={contentLang(pendingNotificationId === notif.id ? action.busyLabel : action.label)}>
+                                  {pendingNotificationId === notif.id ? action.busyLabel : action.label}
+                                </span>
                               </Button>
                             );
                           })}
                           <Button asChild size="sm" variant="ghost">
                             <Link
                               href={notif.linkUrl}
-                              aria-label={`열기: ${actionTitle}`}
                               onClick={() => {
                                 if (!notif.isRead) onMarkRead(notif.id);
                                 onClose();
                               }}
                             >
-                              열기
+                              <span className="sr-only" lang={contentLang(actionTitle)}>
+                                {`${t('notifOpenPrefix')}: ${actionTitle}`}
+                              </span>
+                              <span aria-hidden="true">{t('notifOpenLabel')}</span>
                             </Link>
                           </Button>
                         </div>
                         {actionState && (
-                          <p role={actionState.phase === 'failed' ? 'alert' : undefined} className={cn('text-xs', actionState.phase === 'failed' ? 'text-destructive-emphasis' : 'text-muted-foreground')}>
+                          <p lang={contentLang(actionState.message)} role={actionState.phase === 'failed' ? 'alert' : undefined} className={cn('text-xs', actionState.phase === 'failed' ? 'text-destructive-emphasis' : 'text-muted-foreground')}>
                             {actionState.message}
                           </p>
                         )}
@@ -455,10 +476,13 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                         {canMarkRead ? (
                           <button
                             type="button"
-                            aria-label={`알림: ${notif.title || '알림 항목'}`}
+                            aria-labelledby={cardLabelId}
                             className={cardClassName}
                             onClick={() => onMarkRead(notif.id)}
                           >
+                            <span id={cardLabelId} className="sr-only" lang={contentLang(itemLabelTitle)}>
+                              {`${t('notifItemPrefix')}: ${itemLabelTitle}`}
+                            </span>
                             {cardContent}
                           </button>
                         ) : (
@@ -467,7 +491,8 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                       </div>
                       <button
                         type="button"
-                        aria-label={`${notif.title || '알림 항목'} 삭제`}
+                        lang={contentLang(itemLabelTitle)}
+                        aria-label={`${itemLabelTitle} ${t('notifDeleteSuffix')}`}
                         className="shrink-0 mt-1 p-2 rounded-md text-muted-foreground hover:text-destructive-emphasis hover:bg-destructive/10 transition-colors"
                         onClick={() => onDelete(notif.id)}
                       >
@@ -487,11 +512,11 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                disabled={!hasUnreadNotifications}
                className="w-full"
              >
-                받은 알림 모두 읽음 처리
+                {t('notifMarkAllFooter')}
              </Button>
              {centerHref && (
                <Button asChild variant="outline" className="w-full">
-                 <Link href={centerHref} onClick={onClose}>알림 센터에서 전체 보기</Link>
+                 <Link href={centerHref} onClick={onClose}>{t('notifViewAllCenter')}</Link>
                </Button>
              )}
           </div>

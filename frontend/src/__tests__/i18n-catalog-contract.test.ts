@@ -5,6 +5,7 @@ import ts from 'typescript';
 import ko from '../../messages/ko.json';
 import en from '../../messages/en.json';
 import { REQUEST_PATHNAME_HEADER, TRANSLATED_SURFACES, effectiveLocale, isTranslatedRoute } from '@/i18n/surfaces';
+import { keepInProjection, missingOutsideLedger, projectionRemovedFiles } from '@/test-utils/projection';
 
 /**
  * 화면 카탈로그 완결성(ADR-0063 결정 5). 한국어·영어 카탈로그는 같은 키를 갖고, 번역을 마친 화면의 파일은 고정 문구를 모두 카탈로그에서
@@ -40,6 +41,94 @@ const LANGUAGE_NEUTRAL_IMPORTS: Record<string, Record<string, string>> = {
   'src/lib/auth/mfa-bff-contract.ts': {
     MFA_CODE_PATTERN: '형식 정규식',
     MFA_RECOVERY_CODE_PATTERN: '형식 정규식',
+    mfaBrowserRequests: '추가 인증 BFF 요청 URL·스펙 정의 — 화면 문구 없이 요청 계약만 제공한다(오류 문구는 화면이 카탈로그로 그린다)',
+  },
+  'src/app/actions/actionUtils.ts': {
+    extractFieldErrors: '서버 응답에서 필드별 오류 키/코드 맵만 꺼낸다 — useAppForm 이 카탈로그로 번역한다',
+    extractErrorMessage: '응답 예외 메시지 문자열을 추출하는 공통 helper — 번역 화면은 카탈로그 키($t:) 또는 원문을 분기해 그린다',
+  },
+  'src/app/providers.tsx': {
+    default: '전역 Provider 컨텍스트/훅 진입점 — 화면 문구를 돌려주지 않고 상태·콜백만 제공한다',
+  },
+  'src/lib/api/menu-loader.ts': {
+    getInitialMenus: 'DB 메뉴 트리 데이터 로더 — 메뉴 이름은 DB 원본이라 번역하지 않고 contentLang 으로 lang="ko" 를 단다',
+  },
+  'src/services/business/user/MenuService.ts': {
+    menuService: '메뉴 조회 BFF 서비스 — DB 메뉴 데이터만 반환하고 고정 UI 문구를 돌려주지 않는다',
+  },
+  'src/app/components/layout/nav-icon-map.ts': {
+    navIconForMenu: '메뉴 코드→아이콘 컴포넌트 매핑 helper — UI 문구를 반환하지 않는다',
+  },
+  'src/lib/navigation/search-url-state.ts': {
+    SEARCH_URL_STATE: 'URL 검색 쿼리 키 상수 객체 — UI 문구를 반환하지 않는다',
+    parseSearchUrlState: 'URL 검색 파라미터 파서 — 식별자/필터 값만 반환한다',
+    serializeSearchQuery: 'URL 검색 파라미터 직렬화 helper — 쿼리 문자열만 생성한다',
+  },
+  'src/extensions/generated-notification-actions.ts': {
+    notificationActions: '알림 바로가기 확장 목록 — 한국어/생성 메타 라벨은 카탈로그가 아니라 contentLang 으로 lang="ko" 를 단다',
+  },
+  'src/lib/api/generated-api-client.ts': {
+    executeGeneratedOperation: '생성 API 연산 실행기 — HTTP 결과 데이터만 반환하고 오류 문구는 화면이 카탈로그로 그린다',
+  },
+  'src/types/generated-operations.ts': {
+    deleteNotificationOperation: '알림 삭제 API 연산 메타 — 엔드포인트/스키마 식별자만 제공한다',
+    getNotificationsOperation: '알림 목록 API 연산 메타 — 엔드포인트/스키마 식별자만 제공한다',
+    getUnreadCountOperation: '미확인 알림 수 API 연산 메타 — 엔드포인트/스키마 식별자만 제공한다',
+    markAllAsReadOperation: '전체 읽음 API 연산 메타 — 엔드포인트/스키마 식별자만 제공한다',
+    markAsReadOperation: '단건 읽음 API 연산 메타 — 엔드포인트/스키마 식별자만 제공한다',
+  },
+  'src/lib/notifications/notification-reconciler.ts': {
+    DEFAULT_NOTIFICATION_WINDOW_SIZE: '알림 목록 기본 창 크기 숫자 상수',
+    QUIET: '알림 동기화 상태 플래그 상수',
+    compareNotificationsNewestFirst: '알림 최신순 정렬 비교 함수 — 문구를 반환하지 않는다',
+    deduplicateNotifications: '알림 중복 제거 순수 함수 — 문구를 반환하지 않는다',
+    normalizeNotification: '알림 DTO 정규화 helper — 데이터 필드만 정리한다',
+    overlayLocalChanges: '알림 낙관적 상태 병합 helper — 문구를 반환하지 않는다',
+    rememberNotificationId: '최근 알림 ID 기록 helper — 문구를 반환하지 않는다',
+  },
+  'src/types/generated-zod/user.ts': {
+    UserSelfProfileUpdateRequestSchema: '프로필 수정 생성 Zod 스키마 — useAppForm 이 로케일별 validation.* 으로 변환한다',
+    PasswordChangeRequestSchema: '비밀번호 변경 생성 Zod 스키마 — useAppForm 이 로케일별 validation.* 으로 변환한다',
+  },
+  'src/lib/validations/password-policy.ts': {
+    PASSWORD_MAX_LENGTH: '비밀번호 최대 길이 숫자 상수',
+    passwordRuleSchema: '비밀번호 규칙 스키마 빌더 — 화면이 messages 인자로 카탈로그 문구를 주입한다',
+  },
+  'src/lib/auth/authorization-state.ts': {
+    beginSessionTransition: '세션 전환 상태 동기화 helper — 플래그·라우팅만 수행하고 화면 문구를 반환하지 않는다',
+  },
+  'src/extensions/generated-home-sections.ts': {
+    homeSections: '홈 섹션 레지스트리 데이터 — 권한/컴포넌트 식별만 제공하고 고정 문구는 각 카드가 카탈로그로 그린다',
+  },
+  'src/lib/board/qna-status.ts': {
+    isQnaSolved: 'Q&A 완료 여부 판정 boolean helper — 문구를 반환하지 않는다',
+  },
+  'src/queries/approval-home-query.ts': {
+    pendingApprovalCountQuery: '결재 대기 건수 React Query 옵션 — 숫자 조회만 수행한다',
+  },
+  'src/services/business/memoreport/memoReportService.ts': {
+    memoReportService: '메모/보고 조회 BFF 서비스 — 데이터만 반환하고 고정 UI 문구를 돌려주지 않는다',
+  },
+  'src/lib/survey-status.ts': {
+    getSurveyStatus: '설문 상태 코드 판정 helper — 상태 키만 반환한다',
+  },
+  'src/services/foundation/survey/SurveyParticipationService.ts': {
+    surveyParticipationService: '설문 참여 조회 BFF 서비스 — 데이터만 반환한다',
+  },
+  'src/lib/date/today-ymd.ts': {
+    nextKoreanMidnight: '한국 자정 시각 계산 유틸 — Date/타이머 계산만 수행한다',
+  },
+  'src/queries/cms-query-options.ts': {
+    cmsHomeIntroQuery: 'CMS 홈 소개 React Query 옵션 — DB CMS 본문만 조회한다',
+    cmsKeys: 'CMS React Query 키 팩토리 — 캐시 키 배열만 반환한다',
+  },
+  'src/lib/cms/document.ts': {
+    cellHasContent: 'CMS 표 셀 비어 있음 판정 boolean helper',
+    isInternalHref: 'CMS 내부 링크 판정 boolean helper',
+    safeHref: 'CMS 링크 정제 helper — 안전한 URL 문자열만 반환한다',
+  },
+  'src/i18n/global-error-copy.ts': {
+    globalErrorCopy: 'root global-error 전용 한국어/영어 자급 사전 선택기 — I18nProvider 밖에서 현재 로케일 문구만 돌려준다',
   },
 };
 
@@ -217,7 +306,9 @@ function valueImports(file: string): { module: string; names: string[] }[] {
 describe('i18n 카탈로그 완결성 (ADR-0063)', () => {
   const koKeys = flatten(ko);
   const enKeys = flatten(en);
-  const surfaceFiles = new Set(TRANSLATED_SURFACES.flatMap((surface) => surface.files));
+  const surfaceFiles = new Set(
+    TRANSLATED_SURFACES.flatMap((surface) => keepInProjection(surface.files, (file) => `frontend/${file}`)),
+  );
 
   it('한국어·영어 카탈로그는 같은 키를 갖고 빈 문구가 없다', () => {
     expect(Object.keys(enKeys).sort()).toEqual(Object.keys(koKeys).sort());
@@ -233,13 +324,16 @@ describe('i18n 카탈로그 완결성 (ADR-0063)', () => {
   it('번역 원장의 화면은 실제 경로이고 정확히 그 경로만이며, 그 파일은 고정 문구를 모두 카탈로그에서 그린다', () => {
     expect(TRANSLATED_SURFACES.length).toBeGreaterThan(0);
     for (const surface of TRANSLATED_SURFACES) {
+      expect(missingOutsideLedger(surface.files.map((file) => `frontend/${file}`))).toEqual([]);
       for (const route of surface.routes) {
         expect(fs.existsSync(path.join(FRONTEND, 'src', 'app', ...route.split('/').filter(Boolean), 'page.tsx')), `${surface.id}: ${route}`).toBe(true);
         expect(isTranslatedRoute(route)).toBe(true);
-        expect(isTranslatedRoute(`${route}/`)).toBe(true);
-        expect(isTranslatedRoute(`${route}/child`), '아래 경로를 저절로 번역 화면으로 보지 않는다').toBe(false);
+        expect(isTranslatedRoute(route === '/' ? '//' : `${route}/`)).toBe(true);
+        expect(isTranslatedRoute(route === '/' ? '/child' : `${route}/child`), '아래 경로를 저절로 번역 화면으로 보지 않는다').toBe(false);
       }
-      for (const file of surface.files) expect(fs.existsSync(path.join(FRONTEND, file)), `${surface.id}: ${file}`).toBe(true);
+      for (const file of keepInProjection(surface.files, (f) => `frontend/${f}`)) {
+        expect(fs.existsSync(path.join(FRONTEND, file)), `${surface.id}: ${file}`).toBe(true);
+      }
     }
     const leftovers = [...surfaceFiles].flatMap(hangulLiterals);
     expect(leftovers, '번역을 마친 화면 파일에 한글 고정 문구가 남았다 — 카탈로그로 옮긴다').toEqual([]);
@@ -262,9 +356,12 @@ describe('i18n 카탈로그 완결성 (ADR-0063)', () => {
     expect(violations, '한글 문구를 가진 모듈에서 허용 목록 밖의 이름을 가져왔다 — 그 문구를 카탈로그로 옮기거나 화면에 닿지 않음을 확인해 적는다').toEqual([]);
     // 허용 목록이 낡지 않게 — 번역 화면 파일이 더는 가져오지 않는 항목은 걷는다. 가져오기만 본다: 기능을 뺀 생성물에서는 같은
     //   모듈에 한글이 없어질 수 있다(빈 바닥글 링크 목록) — 그때도 항목은 낡지 않았다(Codex 4차 검토, 생성물 투영에서 붉었다).
-    const stale = Object.entries(LANGUAGE_NEUTRAL_IMPORTS).flatMap(([module, names]) =>
-      Object.keys(names).filter((name) => !used.get(module)?.has(name)).map((name) => `${module}#${name}`));
-    expect(stale).toEqual([]);
+    //   투영으로 일부 파일이 빠진 생성물에서는 미사용처럼 보일 수 있으므로 원본 저장소에서만 낡은 항목을 검사한다.
+    if (projectionRemovedFiles().size === 0) {
+      const stale = Object.entries(LANGUAGE_NEUTRAL_IMPORTS).flatMap(([module, names]) =>
+        Object.keys(names).filter((name) => !used.get(module)?.has(name)).map((name) => `${module}#${name}`));
+      expect(stale).toEqual([]);
+    }
   });
 
   it('번역 화면 파일이 글자로 그리는 사이트 정체는 내용 언어 표지를 단다', () => {

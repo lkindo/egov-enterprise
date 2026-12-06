@@ -1,61 +1,19 @@
 'use client';
 
 import { useState, useMemo, createContext, useContext, useEffect } from 'react';
-import type { ComponentProps, ElementType, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import {
-  LayoutDashboard,
-  CalendarDays,
-  MessageSquare,
-  Settings,
-  Users,
-  ShieldCheck,
-  CircleDot,
-  ChevronDown,
-  UserCircle,
-  BarChart3,
-  BookOpen,
-  ClipboardList,
-  FileText,
-  Building2,
-  Database
-} from 'lucide-react';
+import { useTranslations } from 'use-intl';
+import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLayout } from '@/contexts/LayoutContext';
 import { MenuInfo } from '@/types/foundation/menu';
 import { resolveMenuInternalRoute } from '@/lib/navigation/internal-route';
 import { findActiveMenu, type ActiveMenuMatch } from '@/lib/navigation/active-menu';
 import { recordRecentMenu } from '@/lib/navigation/recent-menus';
-
-const ICON_MAP: Record<string, ElementType> = {
-  '대시보드': LayoutDashboard,
-  '관리자': Settings,
-  '사용자관리': Users,
-  '사용자 계정 및 권한 관리': Users,
-  '보안관리': ShieldCheck,
-  '통합 보안 및 접속 정책': ShieldCheck,
-  '시스템관리': Settings,
-  '시스템 설정': Settings,
-  '게시판': MessageSquare,
-  '업무': Users,
-  '일정관리': CalendarDays,
-  '스마트 일정/일지 관리': CalendarDays,
-  '통계': LayoutDashboard,
-  '감사 및 통계 모니터링': BarChart3,
-  '알림마당': BookOpen,
-  '사용자지원': UserCheckIcon,
-  '설문조사': ClipboardList,
-  '설문조사 및 투표 센터': ClipboardList,
-  '마이페이지': UserCircle,
-  '마이페이지관리': Settings,
-  '공통코드관리': Database,
-  '행정코드관리': Database,
-  '기관코드수신': Database,
-  '로그관리': FileText,
-  '조직도 및 부서 관리': Building2,
-  '기본': CircleDot
-};
+import { contentLang } from '@/i18n/content-lang';
+import { navIconForMenu } from './nav-icon-map';
 
 /**
  * 하위 메뉴 셰브론의 회전(0.2초). [2026-10-19] 사이드바는 모든 라우트에 실리므로 애니메이션 라이브러리 대신 CSS 전환으로 돌린다.
@@ -63,11 +21,6 @@ const ICON_MAP: Record<string, ElementType> = {
  */
 function chevronRotation(isOpen: boolean | undefined): string {
   return cn('transition-transform duration-200', isOpen && 'rotate-180');
-}
-
-// Users 아이콘이 이미 임포트되어 있으므로 UserCheck를 명시적으로 대응합니다.
-function UserCheckIcon(props: ComponentProps<typeof Users>) {
-  return <Users {...props} />;
 }
 
 /** 상단과 같은 판정으로 정본 한 개만 선택하고, 조상은 펼침·강조에만 사용한다. */
@@ -107,13 +60,13 @@ interface NavItemProps {
 }
 
 export function NavItem({ item, depth = 0 }: NavItemProps) {
+  const t = useTranslations('shell');
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const scopedMatch = useContext(ActiveMenuContext);
   const renderBookmark = useContext(NavBookmarkSlotContext);
   const { setSidebarOpen } = useLayout();
   const hasChildren = item.children && item.children.length > 0;
-  const Icon = ICON_MAP[item.menuNm] || ICON_MAP['기본'];
 
   // URL normalization and mapping
   const href = resolveMenuInternalRoute(item);
@@ -155,15 +108,12 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
       depth > 0 && "font-bold"
     )}>
       <div className="flex items-center gap-3">
-        {Icon && depth === 0 && (
-          <Icon
-            size={18}
-            aria-hidden="true"
-            className={cn(
-              "transition-transform duration-200 group-hover:scale-110",
-              isActive ? "text-primary" : "text-muted-foreground"
-            )}
-          />
+        {depth === 0 && navIconForMenu(
+          item.menuNm,
+          cn(
+            "transition-transform duration-200 group-hover:scale-110",
+            isActive ? "text-primary" : "text-muted-foreground"
+          ),
         )}
         {depth > 0 && (
           <div className={cn(
@@ -173,7 +123,7 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
           style={{ left: `${(depth * 12) + 12}px` }}
           />
         )}
-        <span className={cn("truncate", depth > 0 && "text-[13px]")}>{item.menuNm}</span>
+        <span lang={contentLang(item.menuNm)} className={cn("truncate", depth > 0 && "text-[13px]")}>{item.menuNm}</span>
       </div>
       {/* [a11y] isDummyLink 인 경우 바깥 래퍼가 이미 <button>(하위 메뉴 토글)이다. 그 안에 다시 토글
           <button> 을 두면 **버튼 중첩**이 되어 axe `nested-interactive` 위반이자 유효하지 않은 HTML 이며,
@@ -199,11 +149,11 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
           disabled={!hasChildren}
           aria-disabled={!hasChildren ? true : undefined}
           aria-expanded={hasChildren ? isOpen : undefined}
-          aria-label={hasChildren ? `${item.menuNm} 하위 메뉴 토글` : `${item.menuNm} 이동 불가`}
           className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-[var(--radius-hub-item)]"
           onClick={hasChildren ? () => setIsOpen(!isOpen) : undefined}
         >
           {innerContent}
+          <span className="sr-only">{` ${hasChildren ? t('navToggleSubmenuSuffix') : t('unavailableSuffix')}`}</span>
         </button>
       ) : (
         <>
@@ -219,13 +169,16 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
           {hasChildren && (
           <button
             type="button"
-            aria-label={`${item.menuNm} 서브메뉴 ${isOpen ? '접기' : '펼치기'}`}
             aria-expanded={isOpen}
             className="absolute right-2 top-1/2 flex min-h-7 min-w-7 -translate-y-1/2 items-center justify-center rounded-md transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
             onClick={() => setIsOpen(!isOpen)}
           >
+            <span className="sr-only">
+              <span lang={contentLang(item.menuNm)}>{item.menuNm}</span>{' '}
+              {isOpen ? t('navCollapseSuffix') : t('navExpandSuffix')}
+            </span>
             <div className={chevronRotation(isOpen)}>
-              <ChevronDown size={14} className="opacity-60" />
+              <ChevronDown size={14} className="opacity-60" aria-hidden="true" />
             </div>
           </button>
           )}

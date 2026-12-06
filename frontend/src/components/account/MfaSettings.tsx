@@ -1,6 +1,9 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'use-intl';
+import { catalogKey } from '@/i18n/catalog';
+import { contentLang } from '@/i18n/content-lang';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -20,11 +23,17 @@ const managementFormSchema = z.discriminatedUnion('action', [
   mfaBrowserRequests.reauthenticate.extend({ action: z.enum(['regenerate', 'disable']) }),
   mfaBrowserRequests.reauthenticate.extend({ action: z.literal('recover'), ...mfaBrowserRequests['recovery/admin'].shape }),
 ]);
-const fieldLabels = { password: '현재 비밀번호', code: '인증앱 코드', esntlId: '대상 계정 고유 ID', verificationReference: '본인 확인 승인 참조번호' };
-
 export function MfaSettings({ onCloseLockChange }: { onCloseLockChange?: (locked: boolean) => void }) {
+  const t = useTranslations('account');
+  const tMfa = useTranslations('mfa');
   const { user, logout, enterMfaChallenge } = useAuth();
   const id = useId();
+  const fieldLabels = useMemo(() => ({
+    password: t('oldPasswordLabel'),
+    code: tMfa('appCodeLabel'),
+    esntlId: t('mfaFieldTargetId'),
+    verificationReference: t('mfaFieldReference'),
+  }), [t, tMfa]);
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -48,7 +57,7 @@ export function MfaSettings({ onCloseLockChange }: { onCloseLockChange?: (locked
   }, [pending, enrollment, codes, onCloseLockChange]);
   useEffect(() => {
     let active = true;
-    mfaService.status().then(value => { if (active) setStatus(value); }).catch(() => { if (active) setFormErrors({ root: '추가 인증 상태를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.' }); });
+    mfaService.status().then(value => { if (active) setStatus(value); }).catch(() => { if (active) setFormErrors({ root: catalogKey('account.mfaStatusLoadError') }); });
     return () => { active = false; };
   }, [setFormErrors]);
   const finish = () => window.location.reload();
@@ -84,15 +93,15 @@ export function MfaSettings({ onCloseLockChange }: { onCloseLockChange?: (locked
           setCodes(result.recoveryCodes);
         } else if (action === 'disable') { await mfaService.disable(); await leave(); }
         // 화면이 읽어 둔 스위치 상태는 승인하는 사이 바뀔 수 있다 — 어느 상태에서도 맞는 문구로 안내한다.
-        else { await mfaService.recoverAccount(target.trim(), reference.trim()); setTarget(''); setReference(''); setMessage('복구를 승인했습니다. 대상 사용자는 다음 로그인에서 인증앱을 다시 등록해야 합니다. 2단계 인증이 꺼져 있는 동안에는 다시 켜진 뒤의 로그인부터 등록합니다.'); }
+        else { await mfaService.recoverAccount(target.trim(), reference.trim()); setTarget(''); setReference(''); setMessage(t('mfaRecoverApproved')); }
       }
     } catch (error) {
       if ((error as { response?: { status?: number } } | null)?.response?.status === 409) {
         // 관리자가 그사이 사이트 전체 설정을 바꿨다. 낡은 화면에서 다시 누르게 두지 않고 현재 상태를 읽어 화면을 맞춘다.
         const current = await mfaService.status().catch(() => null);
         if (current) setStatus(current);
-        validation.setFormErrors({ root: '2단계 인증 설정이 방금 바뀌어 요청을 처리하지 못했습니다. 현재 상태를 확인해 주세요.' });
-      } else validation.setFormErrors({ root: '요청을 완료하지 못했습니다. 현재 비밀번호·새 인증앱 코드와 권한을 확인해 주세요.' });
+        validation.setFormErrors({ root: catalogKey('account.mfaConflictError') });
+      } else validation.setFormErrors({ root: catalogKey('account.mfaRequestError') });
     }
     finally { setPassword(''); setCode(''); submittingRef.current = false; setPending(false); }
   };
@@ -105,46 +114,50 @@ export function MfaSettings({ onCloseLockChange }: { onCloseLockChange?: (locked
     if (action === 'start' || action === 'regenerate' || action === 'disable' || action === 'recover') void run(action);
   }}>
     <FormErrorSummary errors={validation.errors} labels={fieldLabels} onNavigate={validation.focusError} />
-    {!status && !Object.keys(validation.errors).length && <p role="status">추가 인증 상태를 불러오는 중…</p>}
+    {!status && !Object.keys(validation.errors).length && <p role="status">{t('mfaLoadingStatus')}</p>}
     {status && <>
-      <p>{!status.enabled ? '인증앱을 아직 등록하지 않았습니다.'
-        : siteOff ? `인증앱 등록됨 · 보존 중 · 남은 복구 코드 ${status.recoveryCodesRemaining}개`
-          : `인증앱 사용 중 · 남은 복구 코드 ${status.recoveryCodesRemaining}개`}</p>
+      <p>{!status.enabled ? t('mfaStatusNotEnrolled')
+        : siteOff ? t('mfaStatusPreserved', { count: status.recoveryCodesRemaining })
+          : t('mfaStatusActive', { count: status.recoveryCodesRemaining })}</p>
       {siteOff && <div role="status" className="space-y-1 rounded-md border border-warning/40 bg-warning/15 px-3 py-2 text-sm">
-        <p>관리자가 2단계 인증을 꺼 두었습니다. 지금은 로그인할 때 인증앱 코드를 묻지 않습니다.</p>
-        {status.enabled && <p>다시 켜지면 로그인할 때 인증앱 코드를 입력해야 합니다. 휴대전화의 인증앱에서 이 계정을 지우지 마세요.</p>}
-        <p>꺼져 있는 동안에는 인증앱 등록·해제와 복구 코드 재발급을 할 수 없습니다.</p>
+        <p>{t('mfaSiteDisabled1')}</p>
+        {status.enabled && <p>{t('mfaSiteDisabled2')}</p>}
+        <p>{t('mfaSiteDisabled3')}</p>
       </div>}
-      {!status.available ? <p role="status">추가 인증을 사용할 준비가 되지 않았습니다. 운영 관리자에게 문의해 주세요.</p> : <>
-        {status.required && <p className="text-sm">이 계정은 추가 인증이 필수이며 해제할 수 없습니다.</p>}
+      {!status.available ? <p role="status">{t('mfaUnavailable')}</p> : <>
+        {status.required && <p className="text-sm">{t('mfaRequiredNotice')}</p>}
         {/* 등록을 시작하면 곧바로 유효 시간이 흐르는 등록 단계로 넘어간다 — 인증앱 준비 안내는 시작 단추 앞인 여기서 한다. */}
         {!status.enabled && !siteOff && <>
           <EnrollmentRequirements />
-          <p className="text-sm text-muted-foreground">인증앱을 준비한 뒤 등록을 시작해 주세요. 시작하면 정해진 시간 안에 등록을 마쳐야 하며, 취소하거나 시간이 지나면 다시 로그인해야 합니다.</p>
+          <p className="text-sm text-muted-foreground">{t('mfaEnrollPreHint')}</p>
         </>}
         {(!siteOff || canRecover) && <>
-        <Label htmlFor={`${id}-password`}>현재 비밀번호</Label>
+        <Label htmlFor={`${id}-password`}>{t('oldPasswordLabel')}</Label>
         <Input {...validation.fieldProps('password')} id={`${id}-password`} type="password" aria-required="true" autoComplete="current-password" value={password} onChange={event => { setPassword(event.target.value); validation.clearError('password'); }} disabled={pending} />
         {validation.errors.password && <p {...validation.messageProps('password')} className="text-sm text-destructive-emphasis" />}
         </>}
-        {status.enabled && (!siteOff || canRecover) && <><Label htmlFor={`${id}-code`}>인증앱 코드</Label><Input {...validation.fieldProps('code')} id={`${id}-code`} aria-required="true" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={event => { setCode(event.target.value); validation.clearError('code'); }} disabled={pending} />{validation.errors.code && <p {...validation.messageProps('code')} className="text-sm text-destructive-emphasis" />}</>}
+        {status.enabled && (!siteOff || canRecover) && <><Label htmlFor={`${id}-code`}>{tMfa('appCodeLabel')}</Label><Input {...validation.fieldProps('code')} id={`${id}-code`} aria-required="true" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={event => { setCode(event.target.value); validation.clearError('code'); }} disabled={pending} />{validation.errors.code && <p {...validation.messageProps('code')} className="text-sm text-destructive-emphasis" />}</>}
         {!siteOff && <div className="flex flex-wrap gap-2">
-          {!status.enabled ? <Button type="submit" value="start" disabled={pending}>인증앱 등록</Button> : <>
-            <Button type="submit" value="regenerate" disabled={pending}>복구 코드 재발급</Button>
-            {!status.required && <Button type="submit" value="disable" variant="outline" disabled={pending}>추가 인증 해제 후 로그아웃</Button>}
+          {!status.enabled ? <Button type="submit" value="start" disabled={pending}>{tMfa('enrollTitle')}</Button> : <>
+            <Button type="submit" value="regenerate" disabled={pending}>{t('mfaRegenerateCodes')}</Button>
+            {!status.required && <Button type="submit" value="disable" variant="outline" disabled={pending}>{t('mfaDisableAndLogout')}</Button>}
           </>}
         </div>}
-        {status.enabled && !siteOff && <p className="text-sm">재발급하면 기존 복구 코드는 폐기됩니다. 각 작업에는 새 인증앱 코드가 필요합니다.</p>}
-        {!status.enabled && !siteOff && handedTarget && user?.permissions.includes('MFA_RECOVER') && <p role="status" className="text-sm">{handedTarget.name}님의 복구를 승인하려면 먼저 본인 인증앱을 등록하세요. 승인에는 본인의 새 인증앱 코드가 필요합니다.</p>}
+        {status.enabled && !siteOff && <p className="text-sm">{t('mfaRegenerateWarning')}</p>}
+        {!status.enabled && !siteOff && handedTarget && user?.permissions.includes('MFA_RECOVER') && (
+          <p role="status" className="text-sm">
+            <span lang={contentLang(handedTarget.name)}>{handedTarget.name}</span>{t('mfaEnrollBeforeRecoverPrefix')}
+          </p>
+        )}
         {status.enabled && user?.permissions.includes('MFA_RECOVER') && <fieldset className="space-y-3 border-t pt-4">
-          <legend className="font-medium">분실 계정 복구 승인</legend>
-          {typedTarget === null && handedTarget && <p className="text-sm">대상: <span className="font-medium">{handedTarget.name}</span>{handedTarget.loginId ? ` (${handedTarget.loginId})` : ''}</p>}
-          <p className="text-sm">별도 절차로 본인 확인을 마친 계정만 승인하세요. 신분증이나 개인정보 원문은 입력하지 마세요. 승인 시 대상의 기존 세션과 인증앱이 폐기됩니다.</p>
-          <Label htmlFor={`${id}-target`}>대상 계정 고유 ID</Label><Input {...validation.fieldProps('esntlId')} id={`${id}-target`} value={target} maxLength={20} onChange={event => { setTarget(event.target.value); validation.clearError('esntlId'); }} disabled={pending} />
+          <legend className="font-medium">{t('mfaRecoverLegend')}</legend>
+          {typedTarget === null && handedTarget && <p className="text-sm">{t('mfaRecoverTargetPrefix')} <span lang={contentLang(handedTarget.name)} className="font-medium">{handedTarget.name}</span>{handedTarget.loginId ? ` (${handedTarget.loginId})` : ''}</p>}
+          <p className="text-sm">{t('mfaRecoverPolicyHint')}</p>
+          <Label htmlFor={`${id}-target`}>{t('mfaFieldTargetId')}</Label><Input {...validation.fieldProps('esntlId')} id={`${id}-target`} value={target} maxLength={20} onChange={event => { setTarget(event.target.value); validation.clearError('esntlId'); }} disabled={pending} />
           {validation.errors.esntlId && <p {...validation.messageProps('esntlId')} className="text-sm text-destructive-emphasis" />}
-          <Label htmlFor={`${id}-reference`}>본인 확인 승인 참조번호</Label><Input {...validation.fieldProps('verificationReference')} id={`${id}-reference`} value={reference} maxLength={200} onChange={event => { setReference(event.target.value); validation.clearError('verificationReference'); }} disabled={pending} />
+          <Label htmlFor={`${id}-reference`}>{t('mfaFieldReference')}</Label><Input {...validation.fieldProps('verificationReference')} id={`${id}-reference`} value={reference} maxLength={200} onChange={event => { setReference(event.target.value); validation.clearError('verificationReference'); }} disabled={pending} />
           {validation.errors.verificationReference && <p {...validation.messageProps('verificationReference')} className="text-sm text-destructive-emphasis" />}
-          <Button type="submit" value="recover" variant="outline" disabled={pending}>본인 확인 완료 계정 복구 승인</Button>
+          <Button type="submit" value="recover" variant="outline" disabled={pending}>{t('mfaRecoverSubmit')}</Button>
         </fieldset>}
       </>}
     </>}

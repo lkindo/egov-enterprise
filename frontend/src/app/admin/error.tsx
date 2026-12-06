@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'use-intl';
 import { AlertTriangle, RefreshCcw, Home, ArrowLeft, Bug, Shield } from 'lucide-react';
 import Link from 'next/link';
 import { ErrorReference } from '@/app/components/ui/error-reference';
@@ -32,6 +33,9 @@ export default function AdminError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const t = useTranslations('adminError');
+  const tError = useTranslations('error');
+  const tCommon = useTranslations('common');
   const handleReset = useQueryBoundaryReset(reset);
 
   // 에러 메시지 및 구조화된 프로퍼티에서 HTTP 상태 코드 추출
@@ -44,19 +48,20 @@ export default function AdminError({
   if (is401) {
     return (
       <ErrorLayout
+        referenceLabel={tError('referenceLabel')}
         icon={<Shield className="w-12 h-12" />}
         // palette-frozen: text-amber-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
         iconColor="text-amber-500"
         // palette-frozen: bg-amber-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
         iconBg="bg-amber-500/10"
-        title="세션이 만료되었습니다"
-        description="보안을 위해 일정 시간 동안 활동이 없으면 자동으로 로그아웃됩니다. 다시 로그인하여 이어서 작업하세요."
+        title={t('title401')}
+        description={t('desc401')}
         actions={
           <>
             <ActionButton
               primary
               icon={<Shield size={18} />}
-              label="로그인"
+              label={t('login')}
               onClick={() => {
                 /*
                   ⚠ [2026-09-05] `+ window.location.search` 를 걷었다.
@@ -82,7 +87,7 @@ export default function AdminError({
                 );
               }}
             />
-            <ActionButton icon={<Home size={18} />} label="메인으로" href="/" />
+            <ActionButton icon={<Home size={18} />} label={t('goToMain')} href="/" />
           </>
         }
       />
@@ -92,17 +97,18 @@ export default function AdminError({
   if (is403) {
     return (
       <ErrorLayout
+        referenceLabel={tError('referenceLabel')}
         icon={<Shield className="w-12 h-12" />}
         // palette-frozen: text-red-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
         iconColor="text-red-500"
         // palette-frozen: bg-red-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
         iconBg="bg-red-500/10"
-        title="접근 권한이 없습니다"
-        description="이 페이지에 접근할 수 있는 권한이 부여되지 않았습니다. 관리자에게 권한 요청을 하시거나, 다른 메뉴를 이용해 주세요."
+        title={t('title403')}
+        description={t('desc403')}
         actions={
           <>
-            <ActionButton primary icon={<ArrowLeft size={18} />} label="이전으로" onClick={() => window.history.back()} />
-            <ActionButton icon={<Home size={18} />} label="메인으로" href="/" />
+            <ActionButton primary icon={<ArrowLeft size={18} />} label={t('goBack')} onClick={() => window.history.back()} />
+            <ActionButton icon={<Home size={18} />} label={t('goToMain')} href="/" />
           </>
         }
       />
@@ -112,15 +118,16 @@ export default function AdminError({
   if (is404) {
     return (
       <ErrorLayout
+        referenceLabel={tError('referenceLabel')}
         icon={<Bug className="w-12 h-12" />}
         iconColor="text-muted-foreground"
         iconBg="bg-muted"
-        title="페이지를 찾을 수 없습니다"
-        description="요청하신 페이지가 존재하지 않거나, 주소가 변경되었을 수 있습니다. URL을 다시 확인하시거나 이전 페이지로 돌아가 주세요."
+        title={t('title404')}
+        description={t('desc404')}
         actions={
           <>
-            <ActionButton primary icon={<ArrowLeft size={18} />} label="이전으로" onClick={() => window.history.back()} />
-            <ActionButton icon={<Home size={18} />} label="메인으로" href="/" />
+            <ActionButton primary icon={<ArrowLeft size={18} />} label={t('goBack')} onClick={() => window.history.back()} />
+            <ActionButton icon={<Home size={18} />} label={t('goToMain')} href="/" />
           </>
         }
       />
@@ -130,18 +137,19 @@ export default function AdminError({
   // 기본: 시스템 오류 (500 등)
   return (
     <ErrorLayout
+      referenceLabel={tError('referenceLabel')}
       digest={error.digest}
       icon={<AlertTriangle className="w-12 h-12" />}
       // palette-frozen: text-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
       iconColor="text-rose-500"
       // palette-frozen: bg-rose-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
       iconBg="bg-rose-500/10"
-      title="일시적인 오류가 발생했습니다"
-      description="서버와의 통신 중 문제가 발생했습니다. 잠시 후 다시 시도하시거나, 문제가 지속되면 관리자에게 문의해 주세요."
+      title={t('title500')}
+      description={t('desc500')}
       actions={
         <>
-          <ActionButton primary icon={<RefreshCcw size={18} />} label="다시 시도" onClick={handleReset} />
-          <ActionButton icon={<Home size={18} />} label="메인으로" href="/" />
+          <ActionButton primary icon={<RefreshCcw size={18} />} label={tCommon('retry')} onClick={handleReset} />
+          <ActionButton icon={<Home size={18} />} label={t('goToMain')} href="/" />
         </>
       }
     />
@@ -158,6 +166,7 @@ function ErrorLayout({
   description,
   actions,
   digest,
+  referenceLabel,
 }: {
   icon: React.ReactNode;
   iconColor: string;
@@ -167,6 +176,7 @@ function ErrorLayout({
   actions: React.ReactNode;
   /** 시스템 오류일 때만 넘긴다 — 401·403·404 는 원인이 화면에 이미 적혀 있다. */
   digest?: string;
+  referenceLabel: string;
 }) {
   return (
     <div className="flex items-center justify-center min-h-[60vh] p-8">
@@ -175,7 +185,7 @@ function ErrorLayout({
         <h1 className="text-2xl font-bold text-foreground tracking-tight mb-3">{title}</h1>
         <p className="text-muted-foreground font-medium leading-relaxed mb-8">{description}</p>
         <div className="flex items-center gap-3">{actions}</div>
-        <ErrorReference digest={digest} className="mt-6 text-xs text-muted-foreground" />
+        <ErrorReference digest={digest} label={referenceLabel} className="mt-6 text-xs text-muted-foreground" />
       </div>
     </div>
   );

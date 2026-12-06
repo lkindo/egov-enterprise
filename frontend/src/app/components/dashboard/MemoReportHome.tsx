@@ -1,11 +1,12 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'use-intl';
 import { homeKeys } from '@/queries/home-keys';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { memoReportService } from '@/services/business/memoreport/memoReportService';
-import { HomeSummaryCard, summaryValue } from './HomeSummaryCard';
+import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
 
 /**
  * 업무 홈의 '읽지 않은 받은 보고' 카드(2026-10-20). 메모 보고 기능 소유이고 업무 홈 셸에는 home-sections 기여
@@ -20,6 +21,7 @@ const PAGE_LIMIT = 100;
 const MAX_ITEMS = 2;
 
 export function MemoReportReceivedCard() {
+  const t = useTranslations('home');
   const { user } = useAuth();
   const received = useQuery({
     queryKey: [...homeKeys.all, 'memo-reports-received', user?.id] as const,
@@ -30,13 +32,14 @@ export function MemoReportReceivedCard() {
   const unread = list.filter(report => !report.rptrInqDt);
   const partial = typeof received.data?.total === 'number' && received.data.total > list.length;
   const canOpen = canOpenPage(user, '/admin/operation/memo-reports');
+  const value = useSummaryValue(received, received.data ? unread.length : null);
   return (
     <HomeSummaryCard
       href={canOpen ? '/admin/operation/memo-reports' : undefined}
-      label="읽지 않은 받은 보고"
-      value={summaryValue(received, received.data ? unread.length : null)}
-      items={unread.slice(0, MAX_ITEMS).map(report => report.rptTtl || '제목 없는 보고')}
-      note={partial ? `최근 받은 보고 ${list.length}건에서 셌습니다.` : undefined}
+      label={t('memoReportLabel')}
+      value={value}
+      items={unread.slice(0, MAX_ITEMS).map(report => report.rptTtl || t('memoReportFallback'))}
+      note={partial ? t('memoReportScopeNote', { count: list.length }) : undefined}
     />
   );
 }

@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, type CSSProperties, type RefObject } from 'react';
+import { useTranslations } from 'use-intl';
+import { contentLang } from '@/i18n/content-lang';
 import { X } from 'lucide-react';
 import { popupService } from '@/services/business/user/PopupService';
 import { isCanceledRequest, isSessionExpiredRejection, logErrorSafely } from '@/lib/safe-error-log';
@@ -136,9 +138,11 @@ interface NoticePopupPanelProps {
  * '오늘 하루 보지 않기' 는 관리자가 '다시보지않기 처리' 를 끄면 두지 않는다(종전에는 그 설정과 관계없이 늘 보였다).
  */
 export function NoticePopupPanel({ popup, mode, previewImageUrl, position, total, onDismiss, onHideForToday, titleRef }: NoticePopupPanelProps) {
-    const title = popup.popupTtlNm || '공지';
+    const t = useTranslations('home');
+    const tCommon = useTranslations('common');
+    const title = popup.popupTtlNm || t('popupDefaultTitle');
     const hasNext = position < total;
-    const sequence = total > 1 ? `공지 ${position}/${total}` : '공지';
+    const sequence = total > 1 ? t('popupSequence', { position, total }) : t('popupDefaultTitle');
     const safePreviewBlobUrl = mode === 'preview' && previewImageUrl && LOCAL_PREVIEW_BLOB_URL.test(previewImageUrl)
         ? previewImageUrl
         : null;
@@ -158,12 +162,12 @@ export function NoticePopupPanel({ popup, mode, previewImageUrl, position, total
                     {/* 대화상자에서는 제목·순번이 대화상자의 이름(aria-labelledby)·설명(aria-describedby)이 된다. 미리보기는 대화상자가 아니다. */}
                     {mode === 'dialog' ? (
                         <>
-                            <DialogTitle ref={titleRef} tabIndex={-1} className={titleClass}>{title}</DialogTitle>
+                            <DialogTitle ref={titleRef} tabIndex={-1} lang={contentLang(title)} className={titleClass}>{title}</DialogTitle>
                             <DialogDescription className={sequenceClass}>{sequence}</DialogDescription>
                         </>
                     ) : (
                         <>
-                            <h3 className={titleClass}>{title}</h3>
+                            <h3 lang={contentLang(title)} className={titleClass}>{title}</h3>
                             <p className={sequenceClass}>{sequence}</p>
                         </>
                     )}
@@ -171,7 +175,8 @@ export function NoticePopupPanel({ popup, mode, previewImageUrl, position, total
                 <button
                     type="button"
                     onClick={onDismiss}
-                    aria-label={`${title} 닫기`}
+                    lang={contentLang(title)}
+                    aria-label={`${title} ${tCommon('close')}`}
                     className="shrink-0 rounded-lg p-1 transition-colors hover:bg-muted"
                 >
                     <X size={16} aria-hidden="true" />
@@ -185,21 +190,21 @@ export function NoticePopupPanel({ popup, mode, previewImageUrl, position, total
                 {atchFileSn ? (
                     <AttachmentImage atchFileSn={atchFileSn} alt={title} className="h-full w-full object-contain" />
                 ) : safeImageSrc ? (
-                    <Image src={safeImageSrc} alt={title} fill unoptimized className="object-contain" />
+                    <Image src={safeImageSrc} alt={title} lang={contentLang(title)} fill unoptimized className="object-contain" />
                 ) : (
                     // 종전에는 없는 자리 표시 경로(/api/placeholder)를 그림으로 걸었다 — 깨진 그림 대신 사실을 말한다.
-                    <p className="flex h-full items-center justify-center p-4 text-sm text-muted-foreground">등록된 이미지가 없습니다.</p>
+                    <p className="flex h-full items-center justify-center p-4 text-sm text-muted-foreground">{t('popupNoImage')}</p>
                 )}
             </div>
 
             <footer className="flex shrink-0 items-center justify-between gap-2 border-t bg-muted px-4 py-2">
                 {popup.stopvewSetupYn !== 'N' ? (
                     <Button type="button" variant="ghost" size="sm" onClick={onHideForToday} className="h-auto px-1 text-xs font-medium text-muted-foreground hover:text-primary">
-                        오늘 하루 보지 않기
+                        {t('popupHideToday')}
                     </Button>
                 ) : <span aria-hidden="true" />}
                 <Button type="button" variant={hasNext ? 'default' : 'outline'} size="sm" onClick={onDismiss} className="text-xs font-bold">
-                    {hasNext ? '다음 공지' : '닫기'}
+                    {hasNext ? t('popupNext') : tCommon('close')}
                 </Button>
             </footer>
         </section>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, type ReactNode } from 'react';
+import { useLocale, useTranslations } from 'use-intl';
 import { useWebSocket } from '@/contexts/websocket-context';
 import { TrendingUp, Users, Activity } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -53,13 +54,15 @@ function parseStats(body: string): RealTimeStats | null {
  * 합계 카드('전체 미읽음 알림')도 걷었다: 보는 사람이 처리할 수 있는 숫자가 아니었고 서버가 5초마다 전수 COUNT 를 돌렸다.
  */
 export function RealTimeDashboard() {
+  const t = useTranslations('home');
+  const locale = useLocale();
   const { client, isConnected } = useWebSocket();
   const [stats, setStats] = useState<RealTimeStats | null>(null);
   // [2026-11-07 화면 용어 원장 검토] 연결 객체는 첫 연결 전에도 없다. 종전에는 그때도 '연결 끊김' 이라 말해, 연결을 여는
   //   중인 첫 화면이 끊긴 것처럼 보였다. 이 구역에서 한 번이라도 연결된 뒤에만 끊겼다고 말한다(렌더 중 파생 상태 갱신).
   const [hasConnected, setHasConnected] = useState(isConnected);
   if (isConnected && !hasConnected) setHasConnected(true);
-  const connectionLabel = isConnected ? '실시간 연결됨' : hasConnected ? '연결 끊김' : '실시간 연결 중…';
+  const connectionLabel = isConnected ? t('realtimeConnected') : hasConnected ? t('realtimeDisconnected') : t('realtimeConnecting');
 
   // 실시간 통계 업데이트
   const handleStatsUpdate = useCallback((data: RealTimeStats) => {
@@ -108,7 +111,7 @@ export function RealTimeDashboard() {
           {connectionLabel}
         </span>
         {isConnected && !stats && (
-          <span className="text-sm text-muted-foreground">· 통계 수신 대기 중</span>
+          <span className="text-sm text-muted-foreground">{t('realtimeWaitingStats')}</span>
         )}
       </div>
 
@@ -121,30 +124,33 @@ export function RealTimeDashboard() {
           두면 전체 접속자 수가 아니다 — 공유 저장소를 들이지 않고 그 사실을 카드가 말한다(전 서버 합산·고유 사용자로 읽히지 않게).
         */}
         <RealTimeStatCard
-          title="실시간 연결 세션(이 서버)"
-          description="이 화면이 연결된 서버의 연결 수입니다. 서버를 여러 대 두면 전체 접속자 수가 아니며, 고유 사용자 수도 아닙니다."
+          title={t('realtimeSessionsTitle')}
+          description={t('realtimeSessionsDesc')}
           value={stats?.activeUsers ?? null}
+          locale={locale}
           icon={<Users size={20} />}
-          trend="이 서버"
+          trend={t('realtimeSessionsTrend')}
           color="blue"
         />
         <RealTimeStatCard
-          title="새 연결(이 서버, 1분마다 초기화)"
-          description="마지막 초기화 이후 연결 횟수이며, 활성 세션 수나 고유 사용자 수가 아닙니다."
+          title={t('realtimeVisitsTitle')}
+          description={t('realtimeVisitsDesc')}
           value={stats?.visitsPerMinute ?? null}
+          locale={locale}
           icon={<TrendingUp size={20} />}
-          trend="회"
+          trend={t('realtimeVisitsTrend')}
           color="green"
         />
         {showNewPosts && (
           // [2026-10-23 ADR-0040 결정 3] 작성일 기준 등록 건수다 — 예약 게시를 집행해도 '지금 보이는 글' 이 아니라는 사실을 이름이 말한다.
           <RealTimeStatCard
-            title="오늘 등록된 글"
-            description="작성일이 오늘인 글 수입니다. 예약·비밀·게시 종료 글과 사용 안 함 게시판의 글도 세고, 삭제한 글은 세지 않습니다."
+            title={t('realtimePostsTitle')}
+            description={t('realtimePostsDesc')}
             value={stats?.newPostsAvailable ? stats.newPosts : null}
+            locale={locale}
             icon={<Activity size={20} />}
-            trend="작성일 기준"
-            unavailableMessage={stats && !stats.newPostsAvailable ? '게시글 수 확인 불가' : undefined}
+            trend={t('realtimePostsTrend')}
+            unavailableMessage={stats && !stats.newPostsAvailable ? t('realtimePostsUnavailable') : undefined}
             color="purple"
           />
         )}
@@ -166,13 +172,14 @@ interface RealTimeStatCardProps {
   title: string;
   description?: string;
   value: number | null;
+  locale: string;
   icon: ReactNode;
   trend?: string;
   unavailableMessage?: string;
   color?: keyof typeof statColorClasses;
 }
 
-function RealTimeStatCard({ title, description, value, icon, trend, unavailableMessage, color = 'blue' }: RealTimeStatCardProps) {
+function RealTimeStatCard({ title, description, value, locale, icon, trend, unavailableMessage, color = 'blue' }: RealTimeStatCardProps) {
 
   return (
     <Card className="transition-all hover:shadow-md">
@@ -187,7 +194,7 @@ function RealTimeStatCard({ title, description, value, icon, trend, unavailableM
             </span>
           )}
         </div>
-        <p className="text-2xl font-bold text-foreground">{value === null ? '—' : value.toLocaleString()}</p>
+        <p className="text-2xl font-bold text-foreground">{value === null ? '—' : value.toLocaleString(locale === 'en' ? 'en-US' : 'ko-KR')}</p>
         <p className="text-xs font-bold text-muted-foreground tracking-tight mt-1">
           {title}
         </p>

@@ -1,6 +1,10 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'use-intl';
 import { ArrowUpRight, ChevronRight, ExternalLink } from 'lucide-react';
+import { contentLang } from '@/i18n/content-lang';
 import { AttachmentImage } from '@/app/components/ui/attachment-image';
 import { CmsFileList } from '@/components/cms/CmsFileList';
 import { cn } from '@/lib/utils';
@@ -68,9 +72,12 @@ const TEXT_LINK_CLASS = 'text-primary underline decoration-primary/30 underline-
 const SHORTCUT_CLASS = 'flex items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3 font-medium '
   + 'text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
+type HomeTranslate = ReturnType<typeof useTranslations<'home'>>;
+
 /** 한 번 그리는 동안 쓰는 상태 — 미완성 칸을 보일지, 문서 안 표 순번. */
 interface RenderContext {
   readonly placeholders: boolean;
+  readonly t: HomeTranslate;
   tables: number;
 }
 
@@ -82,7 +89,12 @@ function alignClass(node: CmsRichNode): string | undefined {
 /** 바깥 주소(https)인가 — 새 창으로 열고 그 사실을 눈과 화면낭독기 모두에 알린다. mailto·tel 은 새 창이 아니다. */
 const isExternalHref = (href: string) => href.startsWith('https://');
 
-function renderMarks(text: React.ReactNode, marks: readonly CmsMark[] | undefined, key: string): React.ReactNode {
+function renderMarks(
+  text: React.ReactNode,
+  marks: readonly CmsMark[] | undefined,
+  key: string,
+  t: HomeTranslate,
+): React.ReactNode {
   let result = text;
   for (const mark of marks ?? []) {
     if (mark.type === 'bold') result = <strong key={key}>{result}</strong>;
@@ -104,19 +116,21 @@ function renderMarks(text: React.ReactNode, marks: readonly CmsMark[] | undefine
       {external && (
         <>
           <ExternalLink aria-hidden="true" className="ml-0.5 inline-block h-[0.85em] w-[0.85em] align-baseline" />
-          <span className="sr-only"> (새 창)</span>
+          <span className="sr-only"> {t('newWindowBadge')}</span>
         </>
       )}
     </a>
   );
 }
 
-function renderInline(nodes: readonly CmsRichNode[] | undefined, prefix: string): React.ReactNode[] {
+function renderInline(nodes: readonly CmsRichNode[] | undefined, prefix: string, t: HomeTranslate): React.ReactNode[] {
   return (nodes ?? []).map((node, index) => {
     const key = `${prefix}-${index}`;
     if (node.type === 'hardBreak') return <br key={key} />;
     if (node.type !== 'text' || !node.text) return null;
-    return <React.Fragment key={key}>{renderMarks(node.text, node.marks, key)}</React.Fragment>;
+    const textLanguage = contentLang(node.text);
+    const textNode = textLanguage ? <span lang={textLanguage}>{node.text}</span> : node.text;
+    return <React.Fragment key={key}>{renderMarks(textNode, node.marks, key, t)}</React.Fragment>;
   });
 }
 
@@ -131,7 +145,7 @@ function renderTable(node: CmsRichNode, key: string, context: RenderContext): Re
   // 가로로 스크롤되는 표 상자는 키보드로 닿아야 하고 이름이 있어야 한다. 표가 여럿이면 같은 이름이 겹치지 않게 문서 안 순번을 붙인다.
   context.tables += 1;
   return (
-    <div key={key} className="my-4 overflow-x-auto" role="region" aria-label={`표 ${context.tables}`} tabIndex={0}>
+    <div key={key} className="my-4 overflow-x-auto" role="region" aria-label={context.t('cmsTableRegion', { index: context.tables })} tabIndex={0}>
       <table className="w-full min-w-max border-collapse text-[length:var(--font-size-body)]">
         {widths.some((width) => width > 0) && (
           <colgroup>
@@ -176,17 +190,17 @@ function renderBlocks(nodes: readonly CmsRichNode[] | undefined, prefix: string,
       case 'paragraph':
         return (
           <p key={key} className={cn('min-h-[1lh] leading-relaxed [&:not(:first-child)]:mt-3', alignClass(node))}>
-            {renderInline(node.content, key)}
+            {renderInline(node.content, key, context.t)}
           </p>
         );
       case 'heading':
         return node.attrs?.level === 3 ? (
           <h3 key={key} className={cn('mt-5 text-lg font-semibold text-foreground first:mt-0', alignClass(node))}>
-            {renderInline(node.content, key)}
+            {renderInline(node.content, key, context.t)}
           </h3>
         ) : (
           <h2 key={key} className={cn('mt-6 text-xl font-bold text-foreground first:mt-0', alignClass(node))}>
-            {renderInline(node.content, key)}
+            {renderInline(node.content, key, context.t)}
           </h2>
         );
       case 'bulletList':
@@ -222,8 +236,8 @@ function renderShortcut(item: CmsLinkItem, index: number, context: RenderContext
     if (!context.placeholders) return null;
     return (
       <li key={index}>
-        <span className={cn(PLACEHOLDER_CLASS, 'text-left')} data-cms-placeholder="link">
-          {title ? `${title} — 주소를 아직 넣지 않았습니다` : '이름이나 주소를 아직 넣지 않은 바로가기'}
+        <span className={cn(PLACEHOLDER_CLASS, 'text-left')} data-cms-placeholder="link" lang={title ? contentLang(title) : undefined}>
+          {title ? `${title} — ${context.t('cmsLinkMissingUrlSuffix')}` : context.t('cmsLinkIncomplete')}
         </span>
       </li>
     );
@@ -232,11 +246,11 @@ function renderShortcut(item: CmsLinkItem, index: number, context: RenderContext
   const external = isExternalHref(href);
   const body = (
     <>
-      <span className="min-w-0 break-words">{title}</span>
+      <span lang={contentLang(title)} className="min-w-0 break-words">{title}</span>
       {external
         ? <ArrowUpRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
         : <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />}
-      {external && <span className="sr-only"> (새 창)</span>}
+      {external && <span className="sr-only"> {context.t('newWindowBadge')}</span>}
     </>
   );
   return (
@@ -250,14 +264,14 @@ function renderShortcut(item: CmsLinkItem, index: number, context: RenderContext
   );
 }
 
-function renderImage(cell: Extract<CmsCell, { kind: 'image' }>, key: string): React.ReactNode {
+function renderImage(cell: Extract<CmsCell, { kind: 'image' }>, key: string, context: RenderContext): React.ReactNode {
   const caption = cell.caption && (
-    <figcaption className="mt-2 text-center text-sm text-muted-foreground">{cell.caption}</figcaption>
+    <figcaption lang={contentLang(cell.caption)} className="mt-2 text-center text-sm text-muted-foreground">{cell.caption}</figcaption>
   );
   if (cell.atchFileSn <= 0) {
     return (
       <figure key={key} className="min-w-0">
-        <span className={PLACEHOLDER_CLASS} data-cms-placeholder="image">이미지를 아직 고르지 않았습니다</span>
+        <span className={PLACEHOLDER_CLASS} data-cms-placeholder="image">{context.t('cmsImageIncomplete')}</span>
         {caption}
       </figure>
     );
@@ -278,7 +292,7 @@ function renderImage(cell: Extract<CmsCell, { kind: 'image' }>, key: string): Re
         같은 DOM 하나를 CSS 로만 바꾼다.
       */}
       {alt && (
-        <p aria-hidden="true" data-cms-image-alt=""
+        <p aria-hidden="true" data-cms-image-alt="" lang={contentLang(alt)}
           className="mt-2 hidden text-center text-sm text-foreground group-has-[[role=img]>svg]/cms-image:block">
           {alt}
         </p>
@@ -291,10 +305,10 @@ function renderImage(cell: Extract<CmsCell, { kind: 'image' }>, key: string): Re
 function renderCell(cell: CmsCell, key: string, context: RenderContext): React.ReactNode {
   if (!cellHasContent(cell)) {
     if (context.placeholders) {
-      if (cell.kind === 'image') return renderImage(cell, key);
-      const label = cell.kind === 'links' ? '이름이나 주소를 아직 넣지 않은 바로가기'
-        : cell.kind === 'files' ? '내려받을 파일을 아직 올리지 않았습니다'
-        : '내용이 없는 칸입니다';
+      if (cell.kind === 'image') return renderImage(cell, key, context);
+      const label = cell.kind === 'links' ? context.t('cmsLinkIncomplete')
+        : cell.kind === 'files' ? context.t('cmsFilesIncomplete')
+        : context.t('cmsEmptyCell');
       return <span key={key} className={cn(PLACEHOLDER_CLASS, 'min-w-0')} data-cms-placeholder={cell.kind}>{label}</span>;
     }
     // 사용자 화면은 빈 칸을 그리지 않는다. 넓은 폭에서 단을 나눌 때만 그 단 자리를 비워 옆 칸이 제자리에 남게 한다.
@@ -303,7 +317,7 @@ function renderCell(cell: CmsCell, key: string, context: RenderContext): React.R
   if (cell.kind === 'rich') {
     return <div key={key} className="min-w-0 text-foreground">{renderBlocks(cell.doc.content, key, context)}</div>;
   }
-  if (cell.kind === 'image') return renderImage(cell, key);
+  if (cell.kind === 'image') return renderImage(cell, key, context);
   if (cell.kind === 'files') {
     return <div key={key} className="min-w-0"><CmsFileList items={cell.items} /></div>;
   }
@@ -334,7 +348,8 @@ export function CmsDocumentView({ document, className, showPlaceholders = false 
   /** 관리 미리보기 전용 — 미완성 칸을 점선 자리로 보인다. 사용자 화면은 쓰지 않는다. */
   showPlaceholders?: boolean;
 }) {
-  const context: RenderContext = { placeholders: showPlaceholders, tables: 0 };
+  const t = useTranslations('home');
+  const context: RenderContext = { placeholders: showPlaceholders, t, tables: 0 };
   return (
     <div className={cn('@container w-full space-y-2 text-[length:var(--font-size-body)]', className)}>
       {document.sections.map((section) => renderSection(section, context))}

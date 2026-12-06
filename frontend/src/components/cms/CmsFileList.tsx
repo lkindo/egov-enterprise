@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { useLocale, useTranslations } from 'use-intl';
 import { useQuery } from '@tanstack/react-query';
 import { Download, FileText, RefreshCw } from 'lucide-react';
+import { contentLang } from '@/i18n/content-lang';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/app/components/ui/toast';
 import { fileService } from '@/services/foundation/file/FileService';
@@ -23,7 +25,7 @@ const FILE_INFO_STALE_MS = 10 * 60 * 1000;
 const cmsFileInfoQueryKey = (atchFileSn: number) => [...cmsKeys.all, 'file-info', atchFileSn] as const;
 
 /** 바이트 크기를 읽기 쉬운 단위로 쓴다. 모르면 빈 문자열(형식만 보인다). */
-function formatFileSize(bytes: number | undefined): string {
+function formatFileSize(bytes: number | undefined, locale: string): string {
   if (!bytes || bytes <= 0) return '';
   const units = ['B', 'KB', 'MB', 'GB'];
   let value = bytes;
@@ -32,10 +34,14 @@ function formatFileSize(bytes: number | undefined): string {
     value /= 1024;
     unit += 1;
   }
-  return `${value.toLocaleString('ko-KR', { maximumFractionDigits: unit === 0 ? 0 : 1 })} ${units[unit]}`;
+  const numberLocale = locale === 'en' ? 'en-US' : 'ko-KR';
+  return `${value.toLocaleString(numberLocale, { maximumFractionDigits: unit === 0 ? 0 : 1 })} ${units[unit]}`;
 }
 
 function CmsFileRow({ item }: { item: CmsFileItem }) {
+  const t = useTranslations('home');
+  const tCommon = useTranslations('common');
+  const locale = useLocale();
   const { toast } = useToast();
   const [downloading, setDownloading] = useState(false);
   const info = useQuery({
@@ -47,8 +53,9 @@ function CmsFileRow({ item }: { item: CmsFileItem }) {
     throwOnError: false,
   });
   const file = info.data?.[0];
-  const name = item.title.trim() || file?.orignlFileNm || '내려받기 파일';
-  const size = formatFileSize(file?.fileMg);
+  const rawName = item.title.trim() || file?.orignlFileNm;
+  const name = rawName || t('cmsFileDefaultName');
+  const size = formatFileSize(file?.fileMg, locale);
   const meta = file ? [file.fileExtsn?.toUpperCase(), size].filter(Boolean).join(' · ') : '';
 
   const download = async () => {
@@ -57,7 +64,7 @@ function CmsFileRow({ item }: { item: CmsFileItem }) {
     try {
       await fileService.downloadFile(file.atchFileSn, file.fileSn, file.orignlFileNm);
     } catch {
-      toast(`'${name}' 파일을 내려받지 못했습니다. 잠시 후 다시 시도해 주세요.`, 'error');
+      toast(t('cmsFileDownloadError', { name }), 'error');
     } finally {
       setDownloading(false);
     }
@@ -68,25 +75,25 @@ function CmsFileRow({ item }: { item: CmsFileItem }) {
       <span className="flex min-w-0 flex-1 items-center gap-3">
         <FileText aria-hidden="true" className="h-5 w-5 shrink-0 text-primary" />
         <span className="min-w-0">
-          <span className="block break-words font-medium text-foreground">{name}</span>
+          <span lang={contentLang(name)} className="block break-words font-medium text-foreground">{name}</span>
           <span className="block text-sm text-muted-foreground">
-            {info.isPending ? '파일 정보를 불러오는 중…'
-              : info.isError ? '파일을 불러오지 못했습니다.'
-              : file ? meta || '형식 정보 없음'
-              : '파일을 찾을 수 없습니다.'}
+            {info.isPending ? t('cmsFileLoading')
+              : info.isError ? t('cmsFileLoadError')
+              : file ? meta || t('cmsFileNoFormat')
+              : t('cmsFileNotFound')}
           </span>
         </span>
       </span>
       {info.isError ? (
         <Button type="button" variant="outline" size="sm" onClick={() => void info.refetch()}>
           <RefreshCw aria-hidden="true" />
-          <span className="sr-only">{name} 파일 정보 </span>다시 시도
+          <span className="sr-only"><span lang={contentLang(name)}>{name}</span> {t('cmsFileInfoSuffix')} </span>{tCommon('retry')}
         </Button>
       ) : file ? (
         <Button type="button" variant="outline" size="sm" onClick={() => void download()} disabled={downloading}>
           <Download aria-hidden="true" />
           {/* 보이는 글자를 이름에 그대로 담고 어느 파일인지를 앞에 붙인다(보이는 이름과 접근 이름이 어긋나지 않게). */}
-          <span className="sr-only">{name} </span>{downloading ? '내려받는 중…' : '내려받기'}
+          <span className="sr-only"><span lang={contentLang(name)}>{name}</span> </span>{downloading ? t('cmsDownloading') : t('cmsDownload')}
         </Button>
       ) : null}
     </li>
@@ -95,9 +102,10 @@ function CmsFileRow({ item }: { item: CmsFileItem }) {
 
 /** 내려받기 파일 목록. 항목이 없으면 그리지 않는다(사용자 화면의 빈 칸은 렌더러가 거른다). */
 export function CmsFileList({ items }: { items: readonly CmsFileItem[] }) {
+  const t = useTranslations('home');
   if (items.length === 0) return null;
   return (
-    <ul className="grid min-w-0 gap-2" aria-label="내려받기 파일">
+    <ul className="grid min-w-0 gap-2" aria-label={t('cmsFileListLabel')}>
       {items.map((item) => <CmsFileRow key={item.atchFileSn} item={item} />)}
     </ul>
   );

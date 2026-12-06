@@ -2,7 +2,9 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'use-intl';
 import { useQuery } from '@tanstack/react-query';
+import { contentLang } from '@/i18n/content-lang';
 import { ChevronDown, ChevronRight, ChevronUp, RefreshCw } from 'lucide-react';
 import { CmsDocumentView } from '@/components/cms/CmsDocumentView';
 import { Button } from '@/components/ui/button';
@@ -30,6 +32,8 @@ function remToPx(rem: number): number {
 }
 
 export function CmsHomeIntro() {
+  const t = useTranslations('home');
+  const tCommon = useTranslations('common');
   const intro = useQuery(cmsHomeIntroQuery);
   const headingId = useId();
   const bodyId = useId();
@@ -68,29 +72,29 @@ export function CmsHomeIntro() {
     return (
       <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-card px-4 py-3 text-[length:var(--font-size-body)]">
         <p className="text-muted-foreground">
-          <span className="font-medium text-foreground">업무 홈 소개를 불러오지 못했습니다.</span>{' '}
-          아래 업무 홈 내용은 그대로 쓸 수 있습니다. 잠시 후 다시 시도해 주세요.
+          <span className="font-medium text-foreground">{t('cmsIntroLoadErrorTitle')}</span>{' '}
+          {t('cmsIntroLoadErrorBody')}
         </p>
         <Button type="button" variant="outline" size="sm" onClick={() => void intro.refetch()} disabled={intro.isFetching}>
           <RefreshCw aria-hidden="true" />
-          {intro.isFetching ? '업무 홈 소개 불러오는 중…' : '다시 시도'}
+          {intro.isFetching ? t('cmsIntroReloading') : tCommon('retry')}
         </Button>
       </div>
     );
   }
   if (!page) return null;
-  const title = page.contsTtl?.trim() || '업무 홈 소개';
+  const title = page.contsTtl?.trim() || t('cmsIntroFallbackTitle');
 
   return (
     <section aria-labelledby={headingId} data-testid="cms-home-intro">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={headingId} className="text-lg font-semibold tracking-tight text-foreground">{title}</h2>
+        <h2 id={headingId} lang={contentLang(title)} className="text-lg font-semibold tracking-tight text-foreground">{title}</h2>
         {page.contsPathNm && (
           <Link
             href={cmsPageRoute(page.contsPathNm)}
             className="inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            <span className="sr-only">{title} </span>전체 보기
+            <span className="sr-only"><span lang={contentLang(title)}>{title}</span> </span>{t('cmsViewAll')}
             <ChevronRight aria-hidden="true" className="h-4 w-4" />
           </Link>
         )}
@@ -110,7 +114,7 @@ export function CmsHomeIntro() {
             <Button type="button" variant="outline" size="sm" aria-expanded={expanded} aria-controls={bodyId}
               onClick={() => setExpanded((value) => !value)}>
               {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-              {expanded ? '접기' : '펼치기'}
+              {expanded ? t('cmsCollapse') : t('cmsExpand')}
             </Button>
           </div>
         )}

@@ -1,10 +1,11 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'use-intl';
 import { homeKeys } from '@/queries/home-keys';
 import { useAuth } from '@/contexts/AuthContext';
 import { deptJobUserService } from '@/services/business/user/deptJob/DeptJobUserService';
-import { HomeSummaryCard, summaryValue } from './HomeSummaryCard';
+import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
 
 /**
  * 업무 홈의 '내 담당 업무' 카드(core, 2026-10-20). 부서 업무는 core 기능이라 home-sections 기여가 아니라 업무 홈 셸이 직접 그린다 —
@@ -17,18 +18,20 @@ import { HomeSummaryCard, summaryValue } from './HomeSummaryCard';
 const MAX_ITEMS = 2;
 
 export function DeptJobHomeCard() {
+  const t = useTranslations('home');
   const { user } = useAuth();
   const jobs = useQuery({
     queryKey: [...homeKeys.all, 'dept-jobs-mine', user?.id] as const,
     queryFn: () => deptJobUserService.getDeptJobList({ page: 1, size: MAX_ITEMS, scope: 'mine' }),
     retry: false,
   });
+  const value = useSummaryValue(jobs, jobs.data?.total);
   return (
     <HomeSummaryCard
       href="/smart-toolkit/dept-job"
-      label="내 담당 업무"
-      value={summaryValue(jobs, jobs.data?.total)}
-      items={(jobs.data?.list ?? []).slice(0, MAX_ITEMS).map(job => job.deptTaskNm || '이름 없는 업무')}
+      label={t('deptJobLabel')}
+      value={value}
+      items={(jobs.data?.list ?? []).slice(0, MAX_ITEMS).map(job => job.deptTaskNm || t('deptJobFallback'))}
     />
   );
 }

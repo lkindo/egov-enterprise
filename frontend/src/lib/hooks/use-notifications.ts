@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+import { useTranslations } from 'use-intl';
 import type { IMessage } from '@stomp/stompjs';
 import { executeGeneratedOperation } from '@/lib/api/generated-api-client';
 import { useWebSocket } from '@/contexts/websocket-context';
@@ -31,6 +32,7 @@ import {
 export { normalizeNotification, type Notification };
 
 export function useNotifications() {
+  const t = useTranslations('shell');
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   /** 조회 실패 사유. null 이면 정상. UI 는 이것을 '알림 없음' 과 반드시 구분해 표시해야 한다. */
@@ -111,7 +113,7 @@ export function useNotifications() {
       setSettledOwnerId(userId);
 
       if (listResult.status === 'rejected') {
-        reportFetchError('알림을 불러오지 못했습니다.');
+        reportFetchError(t('notifHookFetchError'));
         return;
       }
 
@@ -127,7 +129,7 @@ export function useNotifications() {
         parsed.push(item);
       }
       if (invalidPayload) {
-        reportFetchError('알림 응답 형식이 올바르지 않습니다.');
+        reportFetchError(t('notifHookInvalidFormat'));
         return;
       }
 
@@ -175,7 +177,7 @@ export function useNotifications() {
         return;
       }
     }
-  }, [replaceNotifications, replaceUnreadCount, reportFetchError, userId]);
+  }, [replaceNotifications, replaceUnreadCount, reportFetchError, t, userId]);
 
   const handleNewNotification = useCallback((message: IMessage) => {
     let decoded: unknown;
@@ -205,9 +207,9 @@ export function useNotifications() {
       replaceUnreadCount(unreadCountRef.current + 1);
     }
 
-    toast(newNotif.notiTtlNm || '새로운 알림이 도착했습니다.', 'success');
+    toast(newNotif.notiTtlNm || t('notifHookNewArrived'), 'success');
     announceNotificationsChanged('header');
-  }, [replaceNotifications, replaceUnreadCount, toast]);
+  }, [replaceNotifications, replaceUnreadCount, t, toast]);
 
   // 사용자 경계가 바뀌면 이전 사용자의 화면 상태와 delayed request를 함께 폐기한다.
   useLayoutEffect(() => {
@@ -340,7 +342,7 @@ export function useNotifications() {
       announceNotificationsChanged('header');
     } catch {
       if (generation === lifecycleGenerationRef.current && ownerIdRef.current === userId) {
-        toast('알림 읽음 처리에 실패했습니다.', 'error');
+        toast(t('notifHookMarkReadFailed'), 'error');
       }
     } finally {
       finishReadMutations([id], generation);
@@ -363,7 +365,7 @@ export function useNotifications() {
       announceNotificationsChanged('header');
     } catch {
       if (generation === lifecycleGenerationRef.current && ownerIdRef.current === userId) {
-        toast('알림을 삭제하지 못했습니다.', 'error');
+        toast(t('notifHookDeleteFailed'), 'error');
       }
     }
   };
@@ -390,12 +392,12 @@ export function useNotifications() {
         ));
       }
       const count = typeof updated === 'number' && Number.isSafeInteger(updated) && updated >= 0 ? updated : null;
-      toast(count === null ? '알림을 모두 읽음 처리했습니다.' : `알림 ${count}건을 읽음 처리했습니다.`, 'success');
+      toast(count === null ? t('notifHookMarkAllDoneNull') : t('notifHookMarkAllDoneCount', { count }), 'success');
       announceNotificationsChanged('header');
     } catch {
       if (generation === lifecycleGenerationRef.current && ownerIdRef.current === userId) {
         reconcile = true;
-        toast('알림을 모두 읽음 처리하지 못했습니다.', 'error');
+        toast(t('notifHookMarkAllFailed'), 'error');
       }
     } finally {
       finishReadMutations(unreadIds, generation);

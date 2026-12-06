@@ -893,11 +893,11 @@ const HOME_PIECES = [
   ['banner', { file: 'frontend/src/app/components/dashboard/BannerSlider.tsx' }],
   ['unreadNotes', { file: 'frontend/src/app/components/dashboard/UnreadNotesCard.tsx' }],
   ['realtime', { file: 'frontend/src/components/features/dashboard/RealTimeDashboard.tsx' }],
-  ['approvalCard', { text: /결재 대기<\/span>/ }],
-  ['approvalButton', { text: />결재함 열기</ }],
-  ['boardCards', { text: /업무게시판 글</ }],
-  ['boardLists', { text: /title="업무게시판 최근 글"/ }],
-  ['newPost', { text: /새 게시글 작성/ }],
+  ['approvalCard', { text: /t\(['"]approvalPendingLabel['"]\)/ }],
+  ['approvalButton', { text: /t\(['"]openApprovals['"]\)/ }],
+  ['boardCards', { text: /t\(['"]boardTaskTotalLabel['"]\)/ }],
+  ['boardLists', { text: /title=\{t\(['"]boardTaskRecentTitle['"]\)\}/ }],
+  ['newPost', { text: /t\(['"]boardNewPost['"]\)/ }],
   ['memoCard', { file: 'frontend/src/app/components/dashboard/MemoReportHome.tsx' }],
   ['scheduleCard', { file: 'frontend/src/app/components/dashboard/ScheduleHome.tsx' }],
   ['surveyCard', { file: 'frontend/src/app/components/dashboard/SurveyHome.tsx' }],
@@ -913,8 +913,8 @@ function homeSurface(selection) {
   for (const path of reached) for (const { to } of plan.edges.get(path) ?? []) if (!plan.removed.has(to)) reached.add(to);
   const text = [...reached].map(path => stripCode(projected.get(path) ?? '')).join('\n');
   const pieces = HOME_PIECES.filter(([, rule]) => (rule.file ? reached.has(join(root, rule.file)) : rule.text.test(text))).map(([name]) => name);
-  if (pieces.some(piece => !HOME_CORE_PIECES.includes(piece)) && /업무 홈 대시보드에 접근할 권한이 없습니다/.test(text)) pieces.push('accessGate');
-  if (pieces.some(piece => HOME_CARDS.includes(piece)) && /확인할 일과 업무 현황입니다/.test(text)) pieces.push('subtitle');
+  if (pieces.some(piece => !HOME_CORE_PIECES.includes(piece)) && /t\(['"]accessDeniedTitle['"]\)/.test(text)) pieces.push('accessGate');
+  if (pieces.some(piece => HOME_CARDS.includes(piece)) && /t\(['"]greetingSummary['"]\)/.test(text)) pieces.push('subtitle');
   return { alive: reached.size > 0, pieces: pieces.sort() };
 }
 

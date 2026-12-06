@@ -1,4 +1,8 @@
+'use client';
+
 import Link from 'next/link';
+import { useTranslations } from 'use-intl';
+import { contentLang } from '@/i18n/content-lang';
 
 /**
  * 업무 홈 요약 카드 한 장(core). 요약 카드 줄(home-sections 의 cards 배치)의 `<li>` 하나를 그린다 — 이름·값은 목적지로 가는 링크이고,
@@ -20,6 +24,7 @@ export interface HomeSummaryCardProps {
 }
 
 export function HomeSummaryCard({ href, label, value, items = [], note }: HomeSummaryCardProps) {
+  const t = useTranslations('home');
   const heading = (
     <>
       <span className="text-[length:var(--font-size-body)] text-muted-foreground group-hover:text-primary">{label}</span>
@@ -36,9 +41,9 @@ export function HomeSummaryCard({ href, label, value, items = [], note }: HomeSu
         <div className="block">{heading}</div>
       )}
       {items.length > 0 && (
-        <ul aria-label={`${label} 최근 항목`} className="mt-2 space-y-1">
+        <ul aria-label={t('recentItems', { label })} className="mt-2 space-y-1">
           {items.map((item, index) => (
-            <li key={`${index}-${item}`} className="truncate text-xs text-muted-foreground" title={item}>{item}</li>
+            <li key={`${index}-${item}`} lang={contentLang(item)} className="truncate text-xs text-muted-foreground" title={item}>{item}</li>
           ))}
         </ul>
       )}
@@ -48,8 +53,9 @@ export function HomeSummaryCard({ href, label, value, items = [], note }: HomeSu
 }
 
 /** 조회 상태 → 카드 값. 셀 수 없으면 0건이 아니라 '조회 실패' 다. */
-export function summaryValue(query: { readonly isPending: boolean; readonly isError: boolean }, count: number | null | undefined): string {
-  if (query.isPending) return '확인 중';
-  if (query.isError || typeof count !== 'number') return '조회 실패';
-  return `${count}건`;
+export function useSummaryValue(query: { readonly isPending: boolean; readonly isError: boolean }, count: number | null | undefined): string {
+  const t = useTranslations('home');
+  if (query.isPending) return t('pending');
+  if (query.isError || typeof count !== 'number') return t('loadFailed');
+  return t('countUnit', { count });
 }

@@ -36,6 +36,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
 import { useQuery } from '@tanstack/react-query';
 import { useMenuAuthorizationScope } from '@/hooks/api/use-menu-authorization-scope';
 import { menuKeys } from '@/queries/menu-keys';
@@ -45,6 +46,7 @@ import { openableMenus } from '@/lib/navigation/openable-menus';
 import { HeaderSearchParamSync } from './HeaderSearchParamSync';
 import { resolveMenuInternalRoute } from '@/lib/navigation/internal-route';
 import { SITE_IDENTITY } from '@/config/site-identity';
+import { contentLang } from '@/i18n/content-lang';
 import { userService } from '@/services/business/user/userService';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
@@ -72,6 +74,7 @@ export function Header({
 }) {
   const resolvedMenus = menusPromise ? use(menusPromise) : initialMenus;
   const router = useRouter();
+  const t = useTranslations('shell');
   const { setTheme, resolvedTheme } = useTheme();
   const { user, logout } = useAuth();
   const navigate = useUnsavedChanges({ dirty: false });
@@ -130,7 +133,7 @@ export function Header({
       setAccountMenuOpen(false);
       setProfileInitial(profile);
     } catch (error: unknown) {
-      toast(extractErrorMessage(error, '내 정보를 불러오지 못했습니다.'), 'error');
+      toast(extractErrorMessage(error, t('profileLoadError')), 'error');
     } finally {
       setProfileLoading(false);
     }
@@ -231,7 +234,7 @@ export function Header({
           size="icon" 
           className="lg:hidden text-muted-foreground mr-1" 
           onClick={toggleSidebar} 
-          aria-label={isSidebarOpen ? '주 메뉴 닫기' : '주 메뉴 열기'}
+          aria-label={isSidebarOpen ? t('closeMainMenu') : t('openMainMenu')}
           aria-expanded={isSidebarOpen}
           aria-controls="primary-sidebar"
         >
@@ -240,16 +243,16 @@ export function Header({
 
         <Link href="/" className="flex items-center gap-2.5 transition-opacity hover:opacity-80 shrink-0">
           <div className="w-10 h-10 bg-surface-inverse rounded-[var(--radius-hub-item)] flex items-center justify-center shadow-lg">
-            <span className="text-surface-inverse-foreground font-bold text-lg">{SITE_IDENTITY.logoMark}</span>
+            <span lang={contentLang(SITE_IDENTITY.logoMark)} className="text-surface-inverse-foreground font-bold text-lg">{SITE_IDENTITY.logoMark}</span>
           </div>
           <div className="hidden sm:flex flex-col">
-            <span className="text-sm font-bold leading-tight text-foreground">{SITE_IDENTITY.brandName}</span>
-            <span className="text-xs text-muted-foreground font-semibold tracking-tight">{SITE_IDENTITY.sitePortalName}</span>
+            <span lang={contentLang(SITE_IDENTITY.brandName)} className="text-sm font-bold leading-tight text-foreground">{SITE_IDENTITY.brandName}</span>
+            <span lang={contentLang(SITE_IDENTITY.sitePortalName)} className="text-xs text-muted-foreground font-semibold tracking-tight">{SITE_IDENTITY.sitePortalName}</span>
           </div>
         </Link>
 
         <div className="flex-1 flex justify-center">
-          <nav className="hidden xl:flex items-center gap-1 bg-muted/50 p-1.5 rounded-[var(--radius-hub-item)] border border-border" aria-label="주메뉴 네비게이션">
+          <nav className="hidden xl:flex items-center gap-1 bg-muted/50 p-1.5 rounded-[var(--radius-hub-item)] border border-border" aria-label={t('primaryNavLabel')}>
             {menus.map((menu, index) => {
               const Icon = DOMAIN_ICON_MAP[menu.menuNo] || CircleDot;
               const isActive = activeMenuNo === menu.menuNo;
@@ -264,8 +267,8 @@ export function Header({
               );
               const itemContent = (
                 <>
-                  <Icon size={14} className={cn("transition-transform", isActive ? "scale-110" : "opacity-100")} />
-                  {menu.menuNm}
+                  <Icon size={14} aria-hidden="true" className={cn("transition-transform", isActive ? "scale-110" : "opacity-100")} />
+                  <span lang={contentLang(menu.menuNm)}>{menu.menuNm}</span>
                 </>
               );
 
@@ -273,7 +276,6 @@ export function Header({
                 <Link
                   key={menu.menuNo || `head-${index}`}
                   href={targetRoute}
-                  aria-label={menu.menuNm}
                   // 활성 도메인은 섹션 표지라 'true' — 'page' 는 하위 화면에서 페이지 사칭이 된다(IA §7.3).
                   aria-current={isActive ? 'true' : undefined}
                   onClick={() => {
@@ -289,7 +291,6 @@ export function Header({
                   type="button"
                   disabled={!canBrowseChildren}
                   aria-disabled={!canBrowseChildren ? 'true' : undefined}
-                  aria-label={canBrowseChildren ? `${menu.menuNm} 메뉴 보기` : `${menu.menuNm} 이동 불가`}
                   aria-pressed={canBrowseChildren ? isActive : undefined}
                   onClick={canBrowseChildren ? () => {
                     setActiveMenuNo(menu.menuNo);
@@ -299,7 +300,8 @@ export function Header({
                   } : undefined}
                   className={cn(itemClassName, !canBrowseChildren && 'cursor-not-allowed opacity-50')}
                 >
-                  {itemContent}
+                  {itemContent}{' '}
+                  <span className="sr-only">{canBrowseChildren ? t('viewMenuSuffix') : t('unavailableSuffix')}</span>
                 </button>
               );
             })}
@@ -314,19 +316,20 @@ export function Header({
             type="button"
             variant="ghost"
             onClick={requestCommandCenter}
-            aria-label="빠른 이동 (Ctrl+K)"
+            aria-label={t('quickNavShortcut')}
             aria-keyshortcuts="Control+K"
-            title="빠른 이동 (Ctrl+K)"
+            title={t('quickNavShortcut')}
             className="hidden md:inline-flex gap-2 text-muted-foreground"
           >
             <Compass size={20} aria-hidden="true" />
-            <span className="hidden lg:inline text-sm font-medium">빠른 이동</span>
+            <span className="hidden lg:inline text-sm font-medium">{t('quickNav')}</span>
           </Button>
-          <Link href="/search" aria-label="통합 검색" title="통합 검색" className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-muted-foreground")}><Search size={20} aria-hidden="true" /></Link>
+          <Link href="/search" aria-label={t('integratedSearch')} title={t('integratedSearch')} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-muted-foreground")}><Search size={20} aria-hidden="true" /></Link>
           {headerShellLinks.map(({ id, href, label, icon: Icon }) => (
             <Link
               key={id}
               href={href}
+              lang={contentLang(label)}
               title={label}
               aria-label={label}
               className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "hidden md:flex text-muted-foreground")}
@@ -340,8 +343,8 @@ export function Header({
             size="icon"
             onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
             className="text-muted-foreground"
-            title="테마 변경"
-            aria-label="테마 변경"
+            title={t('toggleTheme')}
+            aria-label={t('toggleTheme')}
           >
             <Moon size={20} aria-hidden="true" className="dark:hidden" />
             <Sun size={20} aria-hidden="true" className="hidden dark:block" />
@@ -360,77 +363,78 @@ export function Header({
                       두 span 사이의 공백은 그려지지 않지만(flex) 보이는 글자를 두 낱말로 가른다 — 없으면 axe 가 '이름사용자'
                       한 낱말로 읽어 이름 안에서 찾지 못한다. */}
                   <PopoverTrigger asChild>
-                    <Button ref={accountMenuTriggerRef} variant="ghost" className="flex items-center gap-2.5 pl-2 pr-1.5 hover:bg-muted rounded-[var(--radius-hub-item)] border border-transparent hover:border-border transition-all" aria-label={`${user.name} 사용자 계정 메뉴`.trim()}>
-                      <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary border border-primary/20 shrink-0">
+                    <Button ref={accountMenuTriggerRef} variant="ghost" className="flex items-center gap-2.5 pl-2 pr-1.5 hover:bg-muted rounded-[var(--radius-hub-item)] border border-transparent hover:border-border transition-all">
+                      <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary border border-primary/20 shrink-0" aria-hidden="true">
                         <User size={16} />
                       </div>
-                      <div className="flex flex-col items-start mr-1 hidden sm:flex">
-                        <span className="text-sm font-bold leading-none">{user.name}</span>{' '}
-                        <span className="text-xs text-muted-foreground font-semibold mt-0.5 tracking-tight">사용자</span>
+                      <div className="sr-only sm:not-sr-only sm:flex sm:flex-col sm:items-start sm:mr-1">
+                        <span lang={contentLang(user.name)} className="text-sm font-bold leading-none">{user.name}</span>{' '}
+                        <span className="text-xs text-muted-foreground font-semibold mt-0.5 tracking-tight">{t('userRole')}</span>
                       </div>
-                      <ChevronDown size={14} className="text-muted-foreground hidden sm:block" />
+                      <span className="sr-only">{` ${t('accountMenuSuffix')}`}</span>
+                      <ChevronDown size={14} aria-hidden="true" className="text-muted-foreground hidden sm:block" />
                     </Button>
                   </PopoverTrigger>
                   {/* Radix 팝오버 내용은 role="dialog" 다 — 이름이 없으면 화면낭독기가 무엇이 열렸는지 말하지 못한다(axe aria-dialog-name,
                       2026-10-28 컴포넌트 axe 가 처음 잡았다. E2E 감사는 메뉴를 닫은 채 돌아 보지 못했다). */}
-                  <PopoverContent className="w-56 p-2 mt-1" align="end" aria-label="사용자 계정 메뉴">
+                  <PopoverContent className="w-56 p-2 mt-1" align="end" aria-label={t('accountMenuDialog')}>
                     <div className="px-3 py-2 border-b mb-1">
-                      <p className="text-sm font-bold">{user.name}</p>
+                      <p lang={contentLang(user.name)} className="text-sm font-bold">{user.name}</p>
                       <p className="text-sm text-muted-foreground truncate">{user.id}</p>
                     </div>
                     <div className="space-y-0.5">
                       {canReadMenus && (
                         <>
-                          <Link href="/admin/system/menus" aria-label="시스템 메뉴 관리 이동" className={cn(buttonVariants({ variant: "ghost" }), "w-full justify-start text-sm h-9 gap-2 font-medium")}>
-                            <span className="flex items-center gap-2"><Settings size={14} /> 시스템 메뉴 관리</span>
+                          <Link href="/admin/system/menus" aria-label={t('systemMenuManagementLink')} className={cn(buttonVariants({ variant: "ghost" }), "w-full justify-start text-sm h-9 gap-2 font-medium")}>
+                            <span className="flex items-center gap-2"><Settings size={14} aria-hidden="true" /> {t('systemMenuManagement')}</span>
                           </Link>
                           <div className="h-px bg-muted my-1" />
                         </>
                       )}
                       <Button
                         variant="ghost"
-                        aria-label="내 정보 수정"
+                        aria-label={t('editProfile')}
                         className="w-full justify-start text-sm gap-2 font-medium"
                         onClick={openProfile}
                         disabled={isProfileLoading}
                       >
-                        <UserCog size={14} /> {isProfileLoading ? '불러오는 중…' : '내 정보 수정'}
+                        <UserCog size={14} aria-hidden="true" /> {isProfileLoading ? t('loadingEllipsis') : t('editProfile')}
                       </Button>
                       <Button
                         variant="ghost"
-                        aria-label="비밀번호 변경"
+                        aria-label={t('changePassword')}
                         className="w-full justify-start text-sm gap-2 font-medium"
                         onClick={() => {
                           setAccountMenuOpen(false);
                           setPasswordOpen(true);
                         }}
                       >
-                        <KeyRound size={14} /> 비밀번호 변경
+                        <KeyRound size={14} aria-hidden="true" /> {t('changePassword')}
                       </Button>
-                      <Button variant="ghost" aria-label="추가 인증 관리" className="w-full justify-start text-sm gap-2 font-medium" onClick={() => {
+                      <Button variant="ghost" aria-label={t('manageMfa')} className="w-full justify-start text-sm gap-2 font-medium" onClick={() => {
                         setAccountMenuOpen(false);
                         setMfaOpen(true);
                       }}>
-                        <ShieldCheck size={14} /> 추가 인증 관리
+                        <ShieldCheck size={14} aria-hidden="true" /> {t('manageMfa')}
                       </Button>
                       {/* [2026-10-01] 온보딩은 저절로 열리지 않는다 — 여기서 언제든 다시 본다. */}
-                      <Button variant="ghost" aria-label="사용 안내" className="w-full justify-start text-sm gap-2 font-medium" onClick={requestOnboarding}>
-                        <CircleDot size={14} /> 사용 안내
+                      <Button variant="ghost" aria-label={t('userGuide')} className="w-full justify-start text-sm gap-2 font-medium" onClick={requestOnboarding}>
+                        <CircleDot size={14} aria-hidden="true" /> {t('userGuide')}
                       </Button>
                       <Button
                         variant="ghost"
-                        aria-label="로그아웃"
+                        aria-label={t('logout')}
                         className="w-full justify-start text-sm gap-2 text-destructive-emphasis hover:text-destructive-emphasis hover:bg-destructive/10 font-medium"
                         onClick={handleLogout}
                       >
-                        <LogOut size={14} /> 로그아웃
+                        <LogOut size={14} aria-hidden="true" /> {t('logout')}
                       </Button>
                     </div>
                   </PopoverContent>
                 </Popover>
               ) : (
-                <Link href="/login" aria-label="로그인 이동" className={cn(buttonVariants({ size: "sm" }), "rounded-[var(--radius-hub-item)] h-10 px-6 font-bold text-xs tracking-normal uppercase font-mono bg-surface-inverse text-surface-inverse-foreground shadow-xl hover:bg-primary transition-all")}>
-                  로그인
+                <Link href="/login" aria-label={t('goToSignIn')} className={cn(buttonVariants({ size: "sm" }), "rounded-[var(--radius-hub-item)] h-10 px-6 font-bold text-xs tracking-normal uppercase font-mono bg-surface-inverse text-surface-inverse-foreground shadow-xl hover:bg-primary transition-all")}>
+                  {t('signIn')}
                 </Link>
               )}
           </div>
@@ -439,7 +443,7 @@ export function Header({
       {anyModalOpen && (
         <LocalChunkErrorBoundary
           resetKey={`${profileInitial !== null}-${isPasswordOpen}-${isMfaOpen}`}
-          message="계정 대화상자를 표시하지 못했습니다."
+          message={t('accountDialogLoadError')}
           onRetry={modalChunk.retry}
           onClose={closeActiveModalsFromAlert}
           autoFocusRetry
@@ -447,26 +451,26 @@ export function Header({
         >
           {modalChunk.status === 'error' ? (
             <LazyChunkAlert
-              message="대화상자를 불러오지 못했습니다."
+              message={t('dialogLoadError')}
               onRetry={modalChunk.retry}
               onClose={closeActiveModalsFromAlert}
               autoFocusRetry
               className="fixed right-4 top-20 z-50 w-80 rounded-lg border border-destructive/30 bg-background p-4 text-sm text-foreground shadow-lg"
             />
           ) : !StandardModal ? (
-            <div role="status" className="sr-only">대화상자를 불러오는 중입니다…</div>
+            <div role="status" className="sr-only">{t('dialogLoading')}</div>
           ) : (
             <>
               <StandardModal
                 isOpen={profileInitial !== null}
                 onClose={closeProfileModal}
-                title="내 정보 수정"
+                title={t('editProfile')}
                 maxWidth="lg"
               >
                 {profileInitial ? (
                   <LocalChunkErrorBoundary
                     resetKey={profileInitial.version}
-                    message="내 정보 수정 화면을 불러오지 못했습니다."
+                    message={t('editProfileFormLoadError')}
                     onRetry={profileFormChunk.retry}
                     onClose={closeProfileModal}
                   >
@@ -482,7 +486,7 @@ export function Header({
                           setProfilePending(true);
                           try {
                             await userService.updateMe(patch);
-                            toast('내 정보를 저장했습니다.', 'success');
+                            toast(t('profileSaved'), 'success');
                             setProfileInitial(null);
                           } finally {
                             // 실패는 폼이 필드 오류·안내로 처리하도록 그대로 올려보낸다(입력 보존).
@@ -493,13 +497,13 @@ export function Header({
                       />
                     ) : profileFormChunk.status === 'error' ? (
                       <LazyChunkAlert
-                        message="내 정보 수정 화면을 불러오지 못했습니다."
+                        message={t('editProfileFormLoadError')}
                         onRetry={profileFormChunk.retry}
                         onClose={closeProfileModal}
                       />
                     ) : (
                       <p role="status" className="text-sm text-muted-foreground">
-                        내 정보 수정 화면을 불러오는 중입니다…
+                        {t('editProfileFormLoading')}
                       </p>
                     )}
                   </LocalChunkErrorBoundary>
@@ -509,13 +513,13 @@ export function Header({
               <StandardModal
                 isOpen={isPasswordOpen}
                 onClose={closePasswordModal}
-                title="비밀번호 변경"
+                title={t('changePassword')}
                 maxWidth="md"
               >
                 {isPasswordOpen ? (
                   <LocalChunkErrorBoundary
                     resetKey={isPasswordOpen}
-                    message="비밀번호 변경 화면을 불러오지 못했습니다."
+                    message={t('changePasswordFormLoadError')}
                     onRetry={passwordFormChunk.retry}
                     onClose={closePasswordModal}
                   >
@@ -529,7 +533,7 @@ export function Header({
                             await userService.changePassword(oldPassword, newPassword);
                             // 서버가 비밀번호 변경과 함께 refresh token 을 폐기한다. 여기서 세션을 이어 두면
                             // access token 만료 시점에 이유 없이 로그아웃되므로, 지금 알리고 다시 로그인하게 한다.
-                            toast('비밀번호를 변경했습니다. 새 비밀번호로 다시 로그인해 주세요.', 'success');
+                            toast(t('passwordChangedRelogin'), 'success');
                             setPasswordOpen(false);
                             handleLogout();
                           } finally {
@@ -540,23 +544,23 @@ export function Header({
                       />
                     ) : passwordFormChunk.status === 'error' ? (
                       <LazyChunkAlert
-                        message="비밀번호 변경 화면을 불러오지 못했습니다."
+                        message={t('changePasswordFormLoadError')}
                         onRetry={passwordFormChunk.retry}
                         onClose={closePasswordModal}
                       />
                     ) : (
                       <p role="status" className="text-sm text-muted-foreground">
-                        비밀번호 변경 화면을 불러오는 중입니다…
+                        {t('changePasswordFormLoading')}
                       </p>
                     )}
                   </LocalChunkErrorBoundary>
                 ) : null}
               </StandardModal>
-              <StandardModal isOpen={isMfaOpen} onClose={closeMfaModal} closeDisabled={isMfaLocked} title="추가 인증 관리" maxWidth="md">
+              <StandardModal isOpen={isMfaOpen} onClose={closeMfaModal} closeDisabled={isMfaLocked} title={t('manageMfa')} maxWidth="md">
                 {isMfaOpen && (
                   <LocalChunkErrorBoundary
                     resetKey={isMfaOpen}
-                    message="추가 인증 관리 화면을 불러오지 못했습니다."
+                    message={t('mfaFormLoadError')}
                     onRetry={mfaChunk.retry}
                     onClose={closeMfaModal}
                   >
@@ -564,13 +568,13 @@ export function Header({
                       <MfaSettings onCloseLockChange={setMfaLocked} />
                     ) : mfaChunk.status === 'error' ? (
                       <LazyChunkAlert
-                        message="추가 인증 관리 화면을 불러오지 못했습니다."
+                        message={t('mfaFormLoadError')}
                         onRetry={mfaChunk.retry}
                         onClose={closeMfaModal}
                       />
                     ) : (
                       <p role="status" className="text-sm text-muted-foreground">
-                        추가 인증 관리 화면을 불러오는 중입니다…
+                        {t('mfaFormLoading')}
                       </p>
                     )}
                   </LocalChunkErrorBoundary>

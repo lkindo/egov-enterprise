@@ -1,8 +1,10 @@
 'use client';
 
 import { Star } from 'lucide-react';
+import { useTranslations } from 'use-intl';
 import { cn } from '@/lib/utils';
 import { useMenuBookmarkToggle } from '@/hooks/api/use-menu-bookmarks';
+import { contentLang } from '@/i18n/content-lang';
 
 /**
  * 사이드바 말단 메뉴의 즐겨찾기 토글(2026-09-26 DIP B5 F2).
@@ -11,11 +13,11 @@ import { useMenuBookmarkToggle } from '@/hooks/api/use-menu-bookmarks';
  * 늘어놓으면 메뉴 이름보다 별이 먼저 읽힌다. 상태는 aria-pressed 로 말한다.
  */
 export function NavBookmarkToggle({ menuNo, menuNm }: { menuNo: number; menuNm: string }) {
+  const t = useTranslations('shell');
   const { isBookmarked, toggleReady, togglePending, toggle } = useMenuBookmarkToggle(menuNo, menuNm);
   return (
     <button
       type="button"
-      aria-label={`${menuNm} 즐겨찾기`}
       aria-pressed={isBookmarked}
       aria-busy={togglePending || undefined}
       disabled={!toggleReady || togglePending}
@@ -27,6 +29,9 @@ export function NavBookmarkToggle({ menuNo, menuNm }: { menuNo: number; menuNm: 
         isBookmarked ? 'opacity-100 text-primary' : 'opacity-0 text-muted-foreground group-hover/nav:opacity-100 [@media(hover:none)]:opacity-100',
       )}
     >
+      <span className="sr-only">
+        <span lang={contentLang(menuNm)}>{menuNm}</span> {t('bookmarkSuffix')}
+      </span>
       <Star size={14} aria-hidden="true" className={cn(isBookmarked && 'fill-current')} />
     </button>
   );

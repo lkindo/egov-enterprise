@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { useTranslations } from 'use-intl';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUnsavedCloseGuard } from '@/hooks/useDirtyCloseGuard';
@@ -59,6 +60,7 @@ export function StandardModal({
   maxWidth = 'md',
   closeDisabled = false,
 }: StandardModalProps) {
+  const tCommon = useTranslations('common');
   // [2026-10-01] 폼에 입력이 있으면 Esc·배경·X 닫기 전에 확인한다 — 화면이 따로 배선하지 않아도 모든 모달에 걸린다.
   const { requestClose, trackInput } = useUnsavedCloseGuard({ isOpen, onClose, closeDisabled });
   const invoker = React.useRef<HTMLElement | null>(null);
@@ -119,7 +121,7 @@ export function StandardModal({
             <Button
               variant="ghost"
               size="icon"
-              aria-label="닫기"
+              aria-label={tCommon('close')}
               disabled={closeDisabled}
               className="rounded-lg text-muted-foreground hover:text-foreground"
             >

@@ -1,11 +1,12 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'use-intl';
 import { useAuth } from '@/contexts/AuthContext';
 import { todayStorageYmd } from '@/lib/format-date';
 import { getDeptScheduleMonthList } from '@/services/business/schedule/deptScheduleService';
 import type { DeptSchedule } from '@/types/business/schedule';
-import { HomeSummaryCard, summaryValue } from './HomeSummaryCard';
+import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
 import { scheduleHomeKey } from '@/app/smart-toolkit/schedule/schedule-query-keys';
 
 /**
@@ -25,6 +26,7 @@ function coversDay(schedule: DeptSchedule, day: string): boolean {
 }
 
 export function ScheduleTodayCard() {
+  const t = useTranslations('home');
   const { user } = useAuth();
   const today = todayStorageYmd();
   const yearMonth = today.slice(0, 6);
@@ -34,12 +36,13 @@ export function ScheduleTodayCard() {
     retry: false,
   });
   const todays = (schedules.data ?? []).filter(schedule => coversDay(schedule, today));
+  const value = useSummaryValue(schedules, schedules.data ? todays.length : null);
   return (
     <HomeSummaryCard
       href="/smart-toolkit/schedule"
-      label="오늘 일정"
-      value={summaryValue(schedules, schedules.data ? todays.length : null)}
-      items={todays.slice(0, MAX_ITEMS).map(schedule => schedule.schdlNm || '제목 없는 일정')}
+      label={t('todayScheduleLabel')}
+      value={value}
+      items={todays.slice(0, MAX_ITEMS).map(schedule => schedule.schdlNm || t('scheduleFallback'))}
     />
   );
 }

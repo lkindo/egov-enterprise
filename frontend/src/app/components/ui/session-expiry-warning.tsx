@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback, useRef } from 'react';
+import { useTranslations } from 'use-intl';
 import { Shield, Clock } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,8 @@ function reissueFailureCode(error: unknown): string | undefined {
 }
 
 export function SessionExpiryWarning() {
+  const t = useTranslations('shell');
+  const tCommon = useTranslations('common');
   const { user, logout } = useAuth();
   const [showWarning, setShowWarning] = useState(false);
   const [remainingSeconds, setRemainingSeconds] = useState(300); // 5분 = 300초
@@ -221,15 +224,15 @@ export function SessionExpiryWarning() {
     <Dialog open={showWarning}>
       <DialogContent showCloseButton={false} className="max-w-md p-0 overflow-hidden border-border bg-card">
         {/* 접근성을 위한 sr-only 제목 및 설명 */}
-        <DialogTitle className="sr-only">세션 만료 경고</DialogTitle>
-        <DialogDescription className="sr-only">보안을 위해 장시간 활동이 없으면 자동으로 로그아웃됩니다.</DialogDescription>
+        <DialogTitle className="sr-only">{t('sessionWarningTitle')}</DialogTitle>
+        <DialogDescription className="sr-only">{t('sessionWarningDesc')}</DialogDescription>
 
         <div>
           {/* 헤더 */}
           <div className="flex items-center justify-between border-b border-warning/40 bg-warning/10 px-5 py-3">
             <div className="flex items-center gap-2">
               <Shield className="size-4 shrink-0 text-foreground" aria-hidden="true" />
-              <span className="text-[length:var(--font-size-body)] font-medium text-foreground">세션 만료 예정</span>
+              <span className="text-[length:var(--font-size-body)] font-medium text-foreground">{t('sessionExpiringBadge')}</span>
             </div>
             {/* [2026-09-20] 닫기(X) 버튼을 걷었다 — 죽은 어포던스였다.
                 누르면 setShowWarning(false) 로 닫히지만, showWarning 이 만료 감시 effect 의
@@ -249,20 +252,20 @@ export function SessionExpiryWarning() {
               <span aria-hidden="true" className="text-[length:var(--font-size-body)] font-medium tabular-nums text-foreground">{formatTime(remainingSeconds)}</span>
             </div>
             <h3 className="mb-1 text-base font-semibold text-card-foreground">
-              세션이 곧 만료됩니다
+              {t('sessionExpiringHeading')}
             </h3>
             <p className="text-[length:var(--font-size-body)] leading-relaxed text-muted-foreground">
-              보안을 위해 장시간 활동이 없으면 자동으로 로그아웃됩니다.<br />
-              작업을 계속하시려면 세션을 연장해 주세요.
+              {t('sessionWarningDesc')}<br />
+              {t('sessionExpiringPrompt')}
             </p>
             {extendFailure === 'retryable' && (
               <p role="alert" className="mt-3 text-[length:var(--font-size-body)] font-medium text-destructive-emphasis">
-                세션 연장에 실패했습니다. 다시 시도하거나, 작업을 저장한 뒤 다시 로그인해 주세요.
+                {t('sessionExtendRetryableError')}
               </p>
             )}
             {extendFailure === 'expired' && (
               <p role="alert" className="mt-3 text-[length:var(--font-size-body)] font-medium text-destructive-emphasis">
-                세션이 만료되었습니다. 연장할 수 없으니 작업을 저장한 뒤 다시 로그인해 주세요.
+                {t('sessionExtendExpiredError')}
               </p>
             )}
           </div>
@@ -276,7 +279,7 @@ export function SessionExpiryWarning() {
                 onClick={() => void handleLogout('expired')}
                 className="flex-1"
               >
-                다시 로그인
+                {t('sessionRelogin')}
               </Button>
             ) : (
               <>
@@ -286,7 +289,7 @@ export function SessionExpiryWarning() {
                   onClick={() => void handleLogout('manual')}
                   className="flex-1"
                 >
-                  로그아웃
+                  {t('logout')}
                 </Button>
                 <Button
                   type="button"
@@ -294,7 +297,7 @@ export function SessionExpiryWarning() {
                   onClick={handleExtendSession}
                   className="flex-1"
                 >
-                  {extendFailure === 'retryable' ? '다시 시도' : '세션 연장'}
+                  {extendFailure === 'retryable' ? tCommon('retry') : t('sessionExtend')}
                 </Button>
               </>
             )}

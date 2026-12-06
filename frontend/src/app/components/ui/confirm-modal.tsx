@@ -1,5 +1,6 @@
 
 import React, { createContext, useContext, useState, useCallback, useRef, useMemo } from 'react';
+import { useTranslations } from 'use-intl';
 import { AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
@@ -26,6 +27,7 @@ interface ConfirmContextType {
 const ConfirmContext = createContext<ConfirmContextType | undefined>(undefined);
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
+ const tCommon = useTranslations('common');
  const [isOpen, setIsOpen] = useState(false);
  const [options, setOptions] = useState<ConfirmOptions | null>(null);
  /*
@@ -105,7 +107,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             {options.details && (
               <div
                 role="region"
-                aria-label={options.detailsLabel ?? '자세한 내용'}
+                aria-label={options.detailsLabel ?? tCommon('detailsLabel')}
                 tabIndex={0}
                 data-confirm-details=""
                 className="relative mt-4 max-h-60 overflow-y-auto rounded-md border border-border bg-muted/30 p-3 focus-visible:outline-2 focus-visible:outline-ring"
@@ -120,7 +122,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 onClick={handleCancel}
                 className="px-4 py-2 text-sm font-semibold border border-border bg-background text-foreground rounded-md hover:bg-accent transition-colors"
               >
-                {options.cancelText || '취소'}
+                {options.cancelText || tCommon('cancel')}
               </button>
               <button
                 onClick={handleConfirm}
@@ -130,7 +132,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                   options.variant === 'destructive' ? "bg-red-600 hover:bg-red-700" : "bg-primary hover:bg-primary/90"
                 )}
               >
-                {options.confirmText || '확인'}
+                {options.confirmText || tCommon('confirm')}
               </button>
             </DialogFooter>
           </DialogContent>

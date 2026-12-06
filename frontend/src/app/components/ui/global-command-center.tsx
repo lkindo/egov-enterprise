@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTranslations } from 'use-intl';
 import { Search, 
   ArrowRight, 
   LogOut, 
@@ -15,13 +16,14 @@ import { useCommandMenuData } from '@/hooks/api/use-command-menu-data';
 import { readRecentMenuNos } from '@/lib/navigation/recent-menus';
 import { COMMAND_CENTER_OPEN_EVENT } from '@/lib/navigation/command-center-bridge';
 import { walkMenuTree } from '@/lib/navigation/active-menu';
-import { SEARCH_URL_STATE, parseSearchUrlState, serializeSearchQuery, searchUrlErrorMessage } from '@/lib/navigation/search-url-state';
+import { SEARCH_URL_STATE, parseSearchUrlState, serializeSearchQuery } from '@/lib/navigation/search-url-state';
 import {
   normalizeInternalRoute,
   resolveMenuInternalRoute,
 } from '@/lib/navigation/internal-route';
 import { visibleEntries, type ShellLink } from '@/extensions/slots';
 import { shellLinks } from '@/extensions/generated-shell-links';
+import { contentLang } from '@/i18n/content-lang';
 
 /** 명령 센터의 바로가기는 기능의 shell-links 기여(command-center 배치)다 — 이 파일은 기능 경로를 적지 않는다(허브 분해 H1). */
 const isCommandCenterLink = (link: ShellLink) => link.placement === 'command-center';
@@ -40,7 +42,8 @@ interface CommandItem {
  * 결과를 묶어 그리는 분류 순서. 방향키가 고르는 순서도 이 순서다 — 그리는 순서와 고르는 순서가 다르면 '다음 항목' 이
  * 화면의 다음 항목이 아니게 된다(2026-10-10: 메뉴가 있으면 협업 허브 다음이 맨 아래 로그아웃이었다).
  */
-const CATEGORY_ORDER = ['즐겨찾기', '최근 방문', '메뉴', '액션', '시스템', '검색'] as const;
+const CATEGORY_ORDER = ['favorites', 'recents', 'menus', 'actions', 'system', 'search'] as const;
+type CommandCategory = (typeof CATEGORY_ORDER)[number];
 
 /** 항목을 분류 순서로 다시 늘어놓는다. 같은 분류 안의 순서는 그대로 둔다. */
 function inDisplayOrder<T extends { category: CommandItem['category'] }>(items: readonly T[]): T[] {
@@ -53,10 +56,17 @@ function commandOptionId(item: { id: string }): string {
 }
 
 export function GlobalCommandCenter() {
+  const t = useTranslations('shell');
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const parsedSearch = parseSearchUrlState({ q: search });
-  const searchQueryError = parsedSearch.ok ? null : searchUrlErrorMessage(parsedSearch.error);
+  const searchQueryError = parsedSearch.ok
+    ? null
+    : parsedSearch.error === 'duplicate-query'
+      ? t('commandSearchErrorDuplicate')
+      : parsedSearch.error === 'query-too-long'
+        ? t('commandSearchErrorTooLong', { maxLength: SEARCH_URL_STATE.maxLength })
+        : t('commandSearchErrorInvalid');
   const [selectedIndex, setSelectedIndex] = useState(0);
   // [2026-09-26 DIP B5 F2] 검색어가 비었을 때 먼저 보일 즐겨찾기·최근 방문. 메뉴 번호만 들고, 보일 때 지금 볼 수
   //   있는 메뉴 목록과 맞춰 본다 — 배정이 회수된 메뉴는 기록에 있어도 보이지 않는다.
@@ -79,7 +89,7 @@ export function GlobalCommandCenter() {
         id: isHead ? `cmd-head-${node.menuNo}` : `cmd-left-${[...ancestors, node].map(menu => menu.menuNo).join('-')}`,
         name: [...ancestors, node].map(menu => menu.menuNm).join(' > '),
         url,
-        category: '메뉴',
+        category: 'menus',
         icon: isHead ? <LayoutDashboard size={16} /> : <ArrowRight size={14} />,
       };
       byNo.set(node.menuNo, item);
@@ -150,13 +160,13 @@ export function GlobalCommandCenter() {
   //   목적지는 url 키로 옮긴다 — 이 파일은 /search 검색어 승인 바인딩의 원천이라 새 URL 레코드를 만들지 않는다.
   const shortcutLinks: CommandItem[] = useMemo(() => visibleEntries(user, shellLinks, isCommandCenterLink)
     .map(({ id, label, href, icon: Icon, description }) => ({
-      id: `link-${id}`, name: label, url: href, icon: Icon ? <Icon size={16} /> : undefined, category: '메뉴' as const, description,
+      id: `link-${id}`, name: label, url: href, icon: Icon ? <Icon size={16} /> : undefined, category: 'menus' as const, description,
     })), [user]);
 
   const quickActions: CommandItem[] = useMemo(() => [
     ...shortcutLinks,
-    { id: 'sys-logout', name: '로그아웃', action: logoutAndLeaveAuthenticatedSurface, icon: <LogOut size={16} />, category: '시스템' },
-  ], [shortcutLinks, logoutAndLeaveAuthenticatedSurface]);
+    { id: 'sys-logout', name: t('logout'), action: logoutAndLeaveAuthenticatedSurface, icon: <LogOut size={16} />, category: 'system' },
+  ], [shortcutLinks, logoutAndLeaveAuthenticatedSurface, t]);
 
   // 4. 통합 검색 필터링
   const filteredItems = useMemo(() => {
@@ -166,7 +176,7 @@ export function GlobalCommandCenter() {
     const results = search
       ? combined.filter(item =>
         ((item.name || '')).toLowerCase().includes(search.toLowerCase()) ||
-        ((item.category || '')).toLowerCase().includes(search.toLowerCase())
+        t(`commandCategory_${item.category}`).toLowerCase().includes(search.toLowerCase())
       )
       : combined;
 
@@ -176,27 +186,27 @@ export function GlobalCommandCenter() {
     if (search && !searchQueryError) {
       const globalSearch: CommandItem = {
         id: 'global-search',
-        name: `"${search}" 통합 검색 — 게시글 제목·임직원·메뉴`,
+        name: t('commandCenterSearchDescription', { query: search }),
         url: `/search?q=${serializeSearchQuery({ q: search })}`,
-        category: '검색',
+        category: 'search',
         icon: <Search size={16} />
       };
       return inDisplayOrder([...results.slice(0, 9), globalSearch]);
     }
 
     if (!search) {
-      const pick = (nos: readonly number[], category: '즐겨찾기' | '최근 방문', prefix: string, icon: React.ReactNode) =>
+      const pick = (nos: readonly number[], category: Extract<CommandCategory, 'favorites' | 'recents'>, prefix: string, icon: React.ReactNode) =>
         nos.flatMap(no => {
           const menu = menuByNo.get(no);
           return menu ? [{ ...menu, id: `${prefix}-${no}`, category, icon }] : [];
         }).slice(0, 5);
-      const favorites = pick(bookmarkNos, '즐겨찾기', 'fav', <Star size={16} />);
-      const recents = pick(recentNos.filter(no => !bookmarkNos.includes(no)), '최근 방문', 'recent', <History size={16} />);
+      const favorites = pick(bookmarkNos, 'favorites', 'fav', <Star size={16} />);
+      const recents = pick(recentNos.filter(no => !bookmarkNos.includes(no)), 'recents', 'recent', <History size={16} />);
       return inDisplayOrder([...favorites, ...recents, ...results.slice(0, 10)]);
     }
 
     return inDisplayOrder(results.slice(0, 10));
-  }, [search, searchQueryError, menus, quickActions, menuByNo, bookmarkNos, recentNos]);
+  }, [search, searchQueryError, menus, quickActions, menuByNo, bookmarkNos, recentNos, t]);
 
   // 5. 핸들바 및 포커스 관리
   useEffect(() => {
@@ -369,7 +379,7 @@ export function GlobalCommandCenter() {
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label="글로벌 커맨드 센터"
+        aria-label={t('commandCenterDialogLabel')}
         tabIndex={-1}
         className="relative w-full max-w-3xl bg-card border-2 border-primary/20 rounded-lg shadow-2xl overflow-hidden animate-in zoom-in-95 slide-in-from-top-4 duration-500 ring-1 ring-white/30"
         onKeyDown={handleKeyDown}
@@ -388,11 +398,11 @@ export function GlobalCommandCenter() {
             aria-controls="command-center-results"
             aria-autocomplete="list"
             aria-activedescendant={filteredItems[selectedIndex] ? commandOptionId(filteredItems[selectedIndex]) : undefined}
-            aria-label="글로벌 커맨드 센터 검색어 입력"
+            aria-label={t('commandCenterSearchLabel')}
             maxLength={SEARCH_URL_STATE.maxLength}
             aria-invalid={Boolean(searchQueryError) || undefined}
             aria-describedby={searchQueryError ? 'command-search-query-error' : undefined}
-            placeholder="검색..."
+            placeholder={t('commandCenterPlaceholder')}
             className="flex-1 bg-transparent border-none outline-none text-2xl font-bold placeholder:text-muted-foreground tracking-tight"
             value={search}
             onChange={(e) => {
@@ -401,7 +411,7 @@ export function GlobalCommandCenter() {
             }}
           />
           <div className="hidden sm:flex items-center gap-3">
-            <div className="px-3 py-1.5 bg-muted rounded-lg border text-xs font-bold text-muted-foreground tracking-tight">ESC로 닫기</div>
+            <div className="px-3 py-1.5 bg-muted rounded-lg border text-xs font-bold text-muted-foreground tracking-tight">{t('commandCenterEscClose')}</div>
           </div>
         </div>
 
@@ -409,16 +419,17 @@ export function GlobalCommandCenter() {
         <div className="max-h-[500px] overflow-y-auto p-6 scrollbar-hide">
           {searchQueryError ? <p id="command-search-query-error" role="alert" className="text-sm text-destructive-emphasis">{searchQueryError}</p> : null}
           {filteredItems.length > 0 ? (
-            <div id="command-center-results" role="listbox" aria-label="커맨드 센터 결과" className="space-y-6">
+            <div id="command-center-results" role="listbox" aria-label={t('commandCenterResultsLabel')} className="space-y-6">
               {CATEGORY_ORDER.map(cat => {
                 const catItems = filteredItems.filter(item => item.category === cat);
                 if (catItems.length === 0) return null;
+                const categoryLabel = t(`commandCategory_${cat}`);
 
                 return (
-                  <div key={cat} role="group" aria-label={cat} className="space-y-2">
+                  <div key={cat} role="group" aria-label={categoryLabel} className="space-y-2">
                     <p className="text-xs font-bold text-muted-foreground tracking-[0.3em] px-4 mb-3 flex items-center gap-3">
                       <span className="w-4 h-px bg-muted-foreground/30" />
-                      {cat}
+                      {categoryLabel}
                     </p>
                     <div className="grid grid-cols-1 gap-1">
                       {catItems.map((item) => {
@@ -433,6 +444,7 @@ export function GlobalCommandCenter() {
                             aria-selected={isFocused}
                             tabIndex={-1}
                             aria-label={item.name}
+                            lang={contentLang(item.name)}
                             className={cn(
                               "w-full flex items-center justify-between p-5 rounded-lg transition-all duration-300 group text-left",
                               isFocused
@@ -450,9 +462,9 @@ export function GlobalCommandCenter() {
                                 {item.icon || <ShieldCheck size={20} />}
                               </div>
                               <div className="flex flex-col">
-                                <span className="font-bold text-lg tracking-tight leading-none mb-1">{item.name}</span>
+                                <span lang={contentLang(item.name)} className="font-bold text-lg tracking-tight leading-none mb-1">{item.name}</span>
                                 {item.description && (
-                                  <span className={cn(
+                                  <span lang={contentLang(item.description)} className={cn(
                                     "text-sm font-bold opacity-60",
                                     isFocused ? "text-white" : "text-muted-foreground"
                                   )}>
@@ -481,8 +493,8 @@ export function GlobalCommandCenter() {
                 <Zap size={32} className="text-muted-foreground/20" aria-hidden="true" />
               </div>
               <div>
-                <p className="text-xl font-bold text-foreground">결과를 찾을 수 없습니다.</p>
-                <p className="text-sm text-muted-foreground font-bold mt-1">도움이 필요하시면 시스템 관리자에게 문의하세요.</p>
+                <p className="text-xl font-bold text-foreground">{t('commandCenterEmptyTitle')}</p>
+                <p className="text-sm text-muted-foreground font-bold mt-1">{t('commandCenterEmptyHint')}</p>
               </div>
             </div>
           )}
@@ -492,17 +504,17 @@ export function GlobalCommandCenter() {
         <div className="bg-muted px-10 py-6 border-t border-primary/10 flex items-center justify-between">
           <div className="flex items-center gap-8">
             <div className="flex items-center gap-2">
-              <kbd className="px-2 py-1 bg-background border rounded-lg text-xs font-bold">이동</kbd>
-              <span className="text-xs font-bold text-muted-foreground opacity-60">이동</span>
+              <kbd className="px-2 py-1 bg-background border rounded-lg text-xs font-bold">{t('commandCenterKeyMove')}</kbd>
+              <span className="text-xs font-bold text-muted-foreground opacity-60">{t('commandCenterActionMove')}</span>
             </div>
             <div className="flex items-center gap-2">
-              <kbd className="px-2 py-1 bg-background border rounded-lg text-xs font-bold">입력</kbd>
-              <span className="text-xs font-bold text-muted-foreground opacity-60">선택</span>
+              <kbd className="px-2 py-1 bg-background border rounded-lg text-xs font-bold">{t('commandCenterKeyEnter')}</kbd>
+              <span className="text-xs font-bold text-muted-foreground opacity-60">{t('commandCenterActionSelect')}</span>
             </div>
           </div>
 
               <span className="text-xs font-bold text-muted-foreground">
-                업무 메뉴는 현재 계정 권한에 따라 제공됩니다.
+                {t('commandCenterPermissionNotice')}
               </span>
         </div>
       </div>

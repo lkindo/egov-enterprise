@@ -38,7 +38,8 @@ describe('app shell accessibility source contract', () => {
     // 하나라도 빠지면 구조 정보가 그만큼 소실된다.
     const breadcrumb = readAppSource('components', 'layout', 'DynamicBreadcrumb.tsx');
 
-    expect(breadcrumb, 'nav 의 접근 이름이 사라졌습니다').toMatch(/aria-label="현재 위치"/);
+    expect(breadcrumb, 'nav 의 접근 이름이 사라졌습니다').toContain("t('breadcrumbLabel')");
+    expect(ko.shell.breadcrumbLabel).toBe('현재 위치');
     expect(breadcrumb, '순서 목록(ol) 시맨틱이 사라졌습니다').toMatch(/<ol[\s>]/);
     expect(breadcrumb, '현재 항목의 aria-current="page" 가 사라졌습니다')
       .toMatch(/aria-current=\{isCurrent \? 'page' : undefined\}/);
@@ -170,9 +171,11 @@ describe('app shell accessibility source contract', () => {
     expect(asideClasses.filter((name) => /overflow/.test(name))).toEqual([]);
 
     expect(toggle).toContain('data-app-sidebar-edge-toggle=""');
-    expect(toggle).toContain('aria-label={SIDEBAR_TOGGLE_LABEL}');
+    expect(toggle).toContain("const toggleLabel = t('sidebarToggle');");
+    expect(ko.shell.sidebarToggle).toBe('사이드바 접기·펼치기');
+    expect(toggle).toContain('aria-label={toggleLabel}');
     expect(toggle).toContain('aria-controls={SIDEBAR_CONTENT_ID}');
-    expect(header).not.toMatch(/SIDEBAR_TOGGLE_LABEL|PanelLeft|SidebarEdgeToggle/);
+    expect(header).not.toMatch(/SidebarEdgeToggle|PanelLeft/);
     expect(header).toContain('if (isSidebarCollapsed) setSidebarCollapsed(false);');
     expect(layout).not.toMatch(/SidebarRail|SidebarEdgeToggle/);
     expect(listSourceFiles(SRC_DIR).filter((file) => /SidebarRail|data-app-sidebar-rail/.test(readFileSync(file, 'utf8'))))

@@ -1,39 +1,33 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'use-intl';
 import { z } from 'zod';
+import { catalogKey } from '@/i18n/catalog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
-import { PASSWORD_MAX_LENGTH, PASSWORD_RULE_HELP, passwordRuleSchema } from '@/lib/validations/password-policy';
+import { PASSWORD_MAX_LENGTH, passwordRuleSchema } from '@/lib/validations/password-policy';
 import { PasswordChangeRequestSchema } from '@/types/generated-zod/user';
 
-const LABELS = {
-  oldPassword: '현재 비밀번호',
-  newPassword: '새 비밀번호',
-  confirmPassword: '새 비밀번호 확인',
-};
-
-/**
- * 본인 비밀번호 변경 스키마 — 백엔드 SSOT(`PasswordChangeRequest` = 공용 PasswordPolicy)를 확장한다.
- * [2026-09-25 DIP S5] 종전에는 길이(8~20자)만 봤다.
- * 비밀번호는 공백도 문자이므로 trim 하지 않는다.
- */
 export const changePasswordSchema = PasswordChangeRequestSchema.extend({
-  oldPassword: z.string().min(1, '현재 비밀번호를 입력해 주세요.'),
-  newPassword: passwordRuleSchema(),
-  confirmPassword: z.string().min(1, '새 비밀번호를 한 번 더 입력해 주세요.'),
+  oldPassword: z.string().min(1, catalogKey('account.oldPasswordRequired')),
+  newPassword: passwordRuleSchema({
+    length: catalogKey('account.passwordLengthRule'),
+    pattern: catalogKey('account.passwordPatternRule'),
+  }),
+  confirmPassword: z.string().min(1, catalogKey('account.confirmPasswordRequired')),
 })
   .refine((values) => values.newPassword === values.confirmPassword, {
     path: ['confirmPassword'],
-    message: '새 비밀번호와 확인 입력이 일치하지 않습니다.',
+    message: catalogKey('account.passwordMismatch'),
   })
   .refine((values) => values.oldPassword !== values.newPassword, {
     path: ['newPassword'],
-    message: '새 비밀번호가 현재 비밀번호와 같습니다.',
+    message: catalogKey('account.passwordSameAsOld'),
   });
 
 interface ChangePasswordFormProps {
@@ -58,8 +52,15 @@ interface ChangePasswordFormProps {
  * <p>현재 비밀번호를 함께 요구하는 것은 서버 계약이다({@code PasswordChangeRequest.oldPassword}
  * 필수) — 세션만 탈취한 공격자가 비밀번호를 바꿔 계정을 잠그는 경로를 막는다.
  */
-export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, cancelLabel = '취소' }: ChangePasswordFormProps) {
+export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, cancelLabel }: ChangePasswordFormProps) {
+  const t = useTranslations('account');
+  const tCommon = useTranslations('common');
   const { toast } = useToast();
+  const labels = useMemo(() => ({
+    oldPassword: t('oldPasswordLabel'),
+    newPassword: t('newPasswordLabel'),
+    confirmPassword: t('confirmPasswordLabel'),
+  }), [t]);
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -70,7 +71,7 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
   const confirmPasswordRef = useRef<HTMLInputElement>(null);
 
   const validation = useManualFormValidation(changePasswordSchema, {
-    labels: LABELS,
+    labels,
     focusTargets: {
       oldPassword: () => oldPasswordRef.current,
       newPassword: () => newPasswordRef.current,
@@ -96,7 +97,7 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
       // 비밀번호를 세 칸이나 다시 치게 만들지 않는다.
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
-      else toast(extractErrorMessage(error, '비밀번호를 변경하지 못했습니다. 입력한 내용은 유지됩니다.'), 'error');
+      else toast(extractErrorMessage(error, t('passwordChangeFailed')), 'error');
     } finally {
       submitPendingRef.current = false;
       setSubmitPending(false);
@@ -108,20 +109,20 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
   const confirmPasswordProps = validation.fieldProps('confirmPassword');
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-5" aria-label="비밀번호 변경 폼">
+    <form onSubmit={handleSubmit} noValidate className="space-y-5" aria-label={t('passwordChangeFormLabel')}>
       <FormErrorSummary
         errors={validation.errors}
-        labels={LABELS}
+        labels={labels}
         onNavigate={validation.focusError}
       />
 
       <div className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
-        변경하면 기존 비밀번호로는 즉시 로그인할 수 없습니다. 현재 로그인 세션은 유지됩니다.
+        {t('passwordChangeNotice')}
       </div>
 
       <div className="space-y-2">
         <label htmlFor="account-password-old" className="text-sm font-semibold text-foreground">
-          현재 비밀번호
+          {t('oldPasswordLabel')}
         </label>
         <Input
           {...oldPasswordProps}
@@ -144,7 +145,7 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
 
       <div className="space-y-2">
         <label htmlFor="account-password-new" className="text-sm font-semibold text-foreground">
-          새 비밀번호
+          {t('newPasswordLabel')}
         </label>
         <Input
           {...newPasswordProps}
@@ -161,7 +162,7 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
           disabled={isBusy}
           required
         />
-        <p className="text-xs text-muted-foreground">{PASSWORD_RULE_HELP}</p>
+        <p className="text-xs text-muted-foreground">{t('passwordRuleHelp')}</p>
         {validation.errors.newPassword ? (
           <p {...validation.messageProps('newPassword')} className="text-xs font-bold text-destructive-emphasis" />
         ) : null}
@@ -169,7 +170,7 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
 
       <div className="space-y-2">
         <label htmlFor="account-password-confirm" className="text-sm font-semibold text-foreground">
-          새 비밀번호 확인
+          {t('confirmPasswordLabel')}
         </label>
         <Input
           {...confirmPasswordProps}
@@ -193,10 +194,10 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
 
       <div className="flex gap-3 pt-1">
         <Button type="button" variant="outline" className="flex-1" onClick={onCancel} disabled={isBusy}>
-          {cancelLabel}
+          {cancelLabel ?? tCommon('cancel')}
         </Button>
         <Button type="submit" className="flex-[2]" disabled={isBusy} aria-busy={isBusy || undefined}>
-          {isBusy ? '변경 중…' : '비밀번호 변경'}
+          {isBusy ? t('passwordChanging') : t('passwordChangeSubmit')}
         </Button>
       </div>
     </form>

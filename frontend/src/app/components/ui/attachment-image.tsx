@@ -1,8 +1,10 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, useId } from 'react';
+import { useTranslations } from 'use-intl';
 import { useQuery } from '@tanstack/react-query';
 import { ImageOff } from 'lucide-react';
+import { contentLang } from '@/i18n/content-lang';
 import { fileService } from '@/services/foundation/file/FileService';
 import { cn } from '@/lib/utils';
 
@@ -69,6 +71,8 @@ export function AttachmentImage({
   className?: string;
   fallbackClassName?: string;
 }) {
+  const t = useTranslations('home');
+  const labelId = useId();
   const enabled = Boolean(atchFileSn);
   const { data: blob, isError } = useQuery({
     queryKey: attachmentImageQueryKey(atchFileSn ?? 0),
@@ -104,7 +108,7 @@ export function AttachmentImage({
   if (state === 'ready') {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- blob: URL 은 next/image 최적화 대상이 아니다(위 주석 참조).
-      <img ref={attachObjectUrl} alt={alt} className={className} />
+      <img ref={attachObjectUrl} alt={alt} lang={contentLang(alt)} className={className} />
     );
   }
 
@@ -115,8 +119,11 @@ export function AttachmentImage({
         fallbackClassName,
       )}
       role="img"
-      aria-label={state === 'loading' ? `${alt} 불러오는 중` : `${alt} 이미지를 표시할 수 없습니다`}
+      aria-labelledby={labelId}
     >
+      <span id={labelId} className="sr-only">
+        <span lang={contentLang(alt)}>{alt}</span> {state === 'loading' ? t('imageLoading') : t('imageUnavailable')}
+      </span>
       {state === 'loading' ? (
         <div className="h-6 w-6 animate-pulse rounded-full bg-muted-foreground/30" />
       ) : (

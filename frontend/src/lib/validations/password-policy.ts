@@ -19,9 +19,9 @@ const LENGTH_MESSAGE = '비밀번호는 8~64자여야 합니다.';
 const PATTERN_MESSAGE = '비밀번호는 영문·숫자·특수문자를 각각 1자 이상 포함해야 하며 공백은 쓸 수 없습니다.';
 
 /** 새 비밀번호 입력 스키마. 비밀번호는 공백도 문자이므로 trim 하지 않는다. */
-export function passwordRuleSchema() {
+export function passwordRuleSchema(messages?: { readonly length?: string; readonly pattern?: string }) {
   return z.string()
-    .min(PASSWORD_MIN_LENGTH, LENGTH_MESSAGE)
-    .max(PASSWORD_MAX_LENGTH, LENGTH_MESSAGE)
-    .regex(new RegExp(PASSWORD_PATTERN_SOURCE), PATTERN_MESSAGE);
+    .min(PASSWORD_MIN_LENGTH, messages?.length ?? LENGTH_MESSAGE)
+    .max(PASSWORD_MAX_LENGTH, messages?.length ?? LENGTH_MESSAGE)
+    .regex(new RegExp(PASSWORD_PATTERN_SOURCE), messages?.pattern ?? PATTERN_MESSAGE);
 }

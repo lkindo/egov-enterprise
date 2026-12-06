@@ -1,12 +1,15 @@
 import { Suspense } from 'react';
 import { DashboardSkeleton } from '@/app/components/dashboard/DashboardSkeleton';
+import { HomeText } from '@/app/components/layout/ShellText';
 import { HomeDataBoundary } from './home-data-boundary';
 import UnifiedDashboardClient from './UnifiedDashboardClient';
+
+export { generateHomeMetadata as generateMetadata } from './home-metadata';
 
 function DashboardLoading() {
   return (
     <>
-      <h1 className="sr-only">통합 대시보드를 불러오는 중</h1>
+      <h1 className="sr-only"><HomeText k="loadingDashboard" /></h1>
       <DashboardSkeleton />
     </>
   );
@@ -33,7 +36,7 @@ export default async function UnifiedDashboardPage({
           data-testid="dashboard-auth-error"
           className="mx-auto mb-4 max-w-[var(--page-max-w)] rounded-[var(--radius-control)] border border-border bg-muted/40 px-4 py-3 text-sm text-secondary-foreground"
         >
-          접근 권한이 없어 홈으로 이동했습니다.
+          <HomeText k="unauthorizedRedirect" />
         </div>
       )}
       {/*

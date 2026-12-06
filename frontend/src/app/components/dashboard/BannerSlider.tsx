@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { useTranslations } from 'use-intl';
 import { ArrowRight, ChevronLeft, ChevronRight, ExternalLink, Pause, Play } from 'lucide-react';
+import { contentLang } from '@/i18n/content-lang';
 import { bannerService } from '@/services/business/user/BannerService';
 import { isCanceledRequest, isSessionExpiredRejection, logErrorSafely } from '@/lib/safe-error-log';
 import { PublicBanner } from '@/types/foundation/banner';
@@ -31,6 +33,7 @@ function bannerLink(linkUrl?: string | null): BannerLink | null {
 }
 
 export function BannerSlider() {
+  const t = useTranslations('home');
   const [banners, setBanners] = useState<PublicBanner[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -104,7 +107,7 @@ export function BannerSlider() {
     <div
       role="region"
       aria-roledescription="carousel"
-      aria-label="홍보 배너"
+      aria-label={t('bannerRegionLabel')}
       className="relative group w-full h-48 md:h-64 overflow-hidden rounded-lg bg-surface-inverse shadow-lg"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -116,7 +119,7 @@ export function BannerSlider() {
         <button
           type="button"
           onClick={() => setRotationStopped((stopped) => !stopped)}
-          aria-label={rotationStopped ? '자동 넘김 시작' : '자동 넘김 멈춤'}
+          aria-label={rotationStopped ? t('bannerAutoStart') : t('bannerAutoStop')}
           className="absolute bottom-2 right-4 z-10 rounded-md bg-black/30 p-1.5 text-white transition-colors hover:bg-black/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           {rotationStopped ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
@@ -135,20 +138,20 @@ export function BannerSlider() {
         aria-live={rotating ? 'off' : 'polite'}
         className="absolute inset-0 bg-gradient-to-r from-black/70 to-transparent flex flex-col justify-center px-8 md:px-16 text-white"
       >
-        <h2 className="text-2xl md:text-3xl font-bold mb-2 animate-in slide-in-from-left duration-500">
+        <h2 lang={contentLang(currentBanner.bnrNm)} className="text-2xl md:text-3xl font-bold mb-2 animate-in slide-in-from-left duration-500">
           {currentBanner.bnrNm}
         </h2>
-        <p className="text-sm md:text-base text-white/80 mb-6 max-w-md animate-in slide-in-from-left delay-100 duration-500">
+        <p lang={contentLang(currentBanner.bnrExpln ?? '')} className="text-sm md:text-base text-white/80 mb-6 max-w-md animate-in slide-in-from-left delay-100 duration-500">
           {currentBanner.bnrExpln}
         </p>
         {/* linkUrl 은 관리자 자유입력값 — 사이트 안 경로와 http(s) 만 링크로 그린다(bannerLink). */}
         {link?.kind === 'internal' && (
           <Link
             href={link.href}
-            aria-label={`${currentBanner.bnrNm} 자세히 보기`}
             className="flex items-center gap-2 w-fit px-4 py-2 bg-card text-foreground rounded-lg font-bold hover:bg-primary hover:text-white transition-all text-sm"
           >
-            자세히 보기 <ArrowRight size={14} aria-hidden="true" />
+            <span className="sr-only" lang={contentLang(currentBanner.bnrNm)}>{`${currentBanner.bnrNm} ${t('viewDetails')}`}</span>
+            <span aria-hidden="true">{t('viewDetails')}</span> <ArrowRight size={14} aria-hidden="true" />
           </Link>
         )}
         {link?.kind === 'external' && (
@@ -156,10 +159,10 @@ export function BannerSlider() {
             href={link.href}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`${currentBanner.bnrNm} 자세히 보기 새창 열림`}
             className="flex items-center gap-2 w-fit px-4 py-2 bg-card text-foreground rounded-lg font-bold hover:bg-primary hover:text-white transition-all text-sm"
           >
-            자세히 보기 <ExternalLink size={14} />
+            <span className="sr-only" lang={contentLang(currentBanner.bnrNm)}>{`${currentBanner.bnrNm} ${t('viewDetails')} ${t('opensInNewWindow')}`}</span>
+            <span aria-hidden="true">{t('viewDetails')}</span> <ExternalLink size={14} aria-hidden="true" />
           </a>
         )}
       </div>
@@ -170,7 +173,7 @@ export function BannerSlider() {
           <button
             type="button"
             onClick={prevSlide}
-            aria-label="이전 슬라이드"
+            aria-label={t('prevSlide')}
             className="absolute left-4 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-black/30 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-black/50"
           >
             <ChevronLeft size={24} />
@@ -178,7 +181,7 @@ export function BannerSlider() {
           <button
             type="button"
             onClick={nextSlide}
-            aria-label="다음 슬라이드"
+            aria-label={t('nextSlide')}
             className="absolute right-4 top-1/2 -translate-y-1/2 p-2 rounded-lg bg-black/30 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity hover:bg-black/50"
           >
             <ChevronRight size={24} />
@@ -192,7 +195,7 @@ export function BannerSlider() {
                 key={`banner-dot-${banner.bnrSn || idx}`}
                 type="button"
                 onClick={() => setCurrentIndex(idx)}
-                aria-label={`${idx + 1}번 슬라이드로 이동`}
+                aria-label={t('goToSlide', { index: idx + 1 })}
                 aria-current={idx === currentIndex ? 'true' : undefined}
                 className="flex h-6 min-w-6 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
