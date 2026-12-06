@@ -27,15 +27,15 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "824abe4ee2e7f721dfd3e3b0f70309922b4aad73f4f5d41d6ed09d1ba0ffc684"
+    "inventoryHash": "9a884265638706ca0b6addb630c64cf1547a134db9746f6b6ac88dfefa3929e3"
   },
   "summary": {
-    "records": 492,
-    "syntaxOccurrences": 591,
-    "ambiguousRecords": 443,
-    "unverifiedRecords": 492,
+    "records": 491,
+    "syntaxOccurrences": 590,
+    "ambiguousRecords": 442,
+    "unverifiedRecords": 491,
     "exactPopulations": {
-      "filesystemRoutes": 120,
+      "filesystemRoutes": 118,
       "dynamicRoutePatterns": 13,
       "configRedirects": 12,
       "pageRedirects": 18
@@ -44,7 +44,7 @@
       "config-redirect": 12,
       "dynamic-segment": 13,
       "form-producer": 71,
-      "navigation-producer": 239,
+      "navigation-producer": 238,
       "page-redirect": 18,
       "query-builder": 25,
       "query-consumer": 58,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 485,
+      "navigation": 484,
       "request-telemetry": 7
     }
   },
@@ -19780,44 +19780,6 @@
       "resolutionStatus": "ambiguous",
       "canonical": {
         "routeCandidate": "/admin/stats/board",
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "admin-system",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/extensions/board/stats-panels.ts",
-        "detector": "href-navigation",
-        "occurrenceCount": 1
-      }
-    },
-    {
-      "id": "URL-B092372B3C8889",
-      "surface": "navigation",
-      "kind": "navigation-producer",
-      "operation": "href-field",
-      "source": "frontend/src/extensions/board/stats-panels.ts",
-      "producerFile": "frontend/src/extensions/board/stats-panels.ts",
-      "consumerFile": null,
-      "routePattern": "/admin/stats",
-      "targetCandidate": "/admin/stats/data-usage",
-      "stateItems": [],
-      "currentBehavior": "Navigation emits the observed literal or template target.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "producer-consumer-join-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": "/admin/stats/data-usage",
         "status": "unverified"
       },
       "authorizationBoundary": {

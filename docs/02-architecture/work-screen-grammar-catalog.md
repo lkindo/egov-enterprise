@@ -260,7 +260,7 @@
 - **금지:** 차트만 있고 원본 표가 없는 화면, 하드코딩 지표(ADR-0003 `demo`·`unavailable` 위장 금지).
 - **키보드:** 조회조건은 A1과 동일 · 차트는 표로 대체 접근 가능.
 - **합격:** 차트 값과 표 합계 일치 · 지표의 데이터 출처가 화면에서 확인 가능.
-- **현재 화면:** `/admin/stats`(2026-08-25 [ReportPage](../../frontend/src/app/components/patterns/report-page.tsx) 셸로 이행 — [A7 census](../../frontend/src/__tests__/report-adoption-census.test.ts)), `/admin/stats/user`·`screen`·`board`·`data-usage`(2026-10-20 통계 셸 이행 — 요약은 그 탭의 계열, 셸의 `navigation` 슬롯으로 통계 개요와 같은 내비게이션을 쓴다), `/admin/survey/stats`(2026-08-25 이행), `/admin/system/logs`(대시보드), `/admin/system/monitoring`. **셸이 `children`(원본 표)과 `basis`(집계 기준·기간·출처)를 필수 prop 으로 두어 차트만 남는 화면을 구조적으로 막는다** — A4·A5 와 달리 실소비자가 여럿이라 셸이 재사용을 만든다. 같은 현황 영역의 화면 전환은 `navigation`(A1·A2 셸과 같은 계약 — 머리글 아래·조회조건 위)으로 둔다.
+- **현재 화면:** `/admin/stats`(2026-08-25 [ReportPage](../../frontend/src/app/components/patterns/report-page.tsx) 셸로 이행 — [A7 census](../../frontend/src/__tests__/report-adoption-census.test.ts)), `/admin/stats/user`·`screen`·`board`(2026-10-20 통계 셸 이행 — 요약은 그 탭의 계열, 셸의 `navigation` 슬롯으로 통계 개요와 같은 내비게이션을 쓴다), `/admin/survey/stats`(2026-08-25 이행), `/admin/system/logs`(대시보드), `/admin/system/monitoring`. **셸이 `children`(원본 표)과 `basis`(집계 기준·기간·출처)를 필수 prop 으로 두어 차트만 남는 화면을 구조적으로 막는다** — A4·A5 와 달리 실소비자가 여럿이라 셸이 재사용을 만든다. 같은 현황 영역의 화면 전환은 `navigation`(A1·A2 셸과 같은 계약 — 머리글 아래·조회조건 위)으로 둔다.
 
 ### A8. 다단계 마법사 (Wizard)
 

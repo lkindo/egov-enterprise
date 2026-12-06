@@ -41,7 +41,6 @@
 - **설문 응답 진입 권한** — `permission-catalog.json` 의 `pagePermissions` 에서 `/survey/response`·`/survey/response/[id]` 를 `SURVEY_RSP_READ` 로 바꾸고, regen 뒤 라우트 원장 두 행(shell `admin-system`, surface `admin-console`, roles `ADMIN·SYSTEM`)과 처분 해시를 맞춘다. 권한 생성물은 regen 으로 다시 만들고, 두 경로의 허용·거부·권한 조회 실패를 시험으로 고정하며, `admin-link-visibility-census` 의 범위를 점검한다.
 - **구 권한 API 7개 제거** — 권한 원장 변경.
 - **메일 수신주소의 키링 이전** — 메일 수신주소는 ARIA 와 두 갈래 복호로 옮긴다. (주민번호 키링 운영 필수화는 2026-11-25 변환기 밖 — `ProdRequiredPropertiesGuard`·`application-prod.yml`·운영 오버레이 — 에서 끝냈고, JWT 2차 배포도 같은 날 반영했다. 인증 중단 중이라 벤더 증거 보류가 걸리지 않았다.)
-- **`GlobalExceptionHandler` 의 `IllegalArgumentException` 원문 응답을 고정 문구로** — 먼저 그 문구를 화면 안내로 쓰는 호출부를 `BusinessException` 으로 옮긴다.
 
 ### 업무 도메인
 
@@ -54,7 +53,7 @@
 ### 메뉴·IA
 
 - **로그·모니터링 메뉴 정리 마이그레이션(2026-11-08 승인)** — 9040310 숨김 전에 그 메뉴만 배정된 그룹에 9040320 NAVIGATION 을 옮기고(V2_137 형식), 이름 여덟 개를 바꾼다. 병합 뒤 공유 OCI 적용.
-- **IA 보류 행 결정(2026-11-08 사용자 승인)** — 메뉴·권한 원장과 함께 승인할 방향: `/admin` 정본 유지('관리 센터' 아래 '관리 현황' 메뉴, 부모와 같은 ROLE_ADMIN), `/admin/stats/data-usage` unavailable-hidden(메뉴 9040106 과 통계 허브 탭을 함께 숨기고 직접 주소의 미수집 고지는 유지, 재개 조건은 자료 이용 기록을 쓰는 기능), `/survey/response` 정본 유지·`/survey/response/[id]` 메뉴 밖 하위(`SURVEY_RSP_READ` 화면 등록과 함께 '설문·투표 관리' 아래 '응답 관리' 메뉴, ROLE_ADMIN — API 인가·개인정보 접근 기록·조회와 삭제의 분리는 그대로), `/admin/community/board` 정본 유지('소통·지식' 아래 '게시판 둘러보기', ROLE_ADMIN·ROLE_USER), `/admin/work-hub` 정본 통합(`/smart-toolkit/dept-job` 서버 리다이렉트 — 그 탭의 조회 조건을 옮기고 메뉴 활성 표시·상세 복귀·대표 E2E 를 함께 고친다), `/smart-toolkit/schedule/dept` 정본 유지('일정' 아래 '일정 목록' 메뉴, ROLE_ADMIN·ROLE_USER). 퇴역 후보로 승인한 옛 camelCase 별칭 네 건(`/cop/sms/selectSmsList`, `/smart-toolkit/dept-job/insertDeptJob`·`selectDeptJobDetail/[id]`·`selectDeptJobList`)은 리다이렉트·권한 원장 `pagePermissions` 행·라우트·처분 원장 행·SMS 미도달 화면·정적 가드 기준선을 함께 지우고, 리다이렉트를 검증하는 SMS E2E 를 정본 경로로 옮기며, rollback 은 그 커밋을 되돌린다. 각 처분 행은 그 PR 에서 승인으로 바꾼다.
+- **IA 보류 행 결정(2026-11-08 사용자 승인)** — 메뉴·권한 원장과 함께 승인할 방향: `/admin` 정본 유지('관리 센터' 아래 '관리 현황' 메뉴, 부모와 같은 ROLE_ADMIN), `/survey/response` 정본 유지·`/survey/response/[id]` 메뉴 밖 하위(`SURVEY_RSP_READ` 화면 등록과 함께 '설문·투표 관리' 아래 '응답 관리' 메뉴, ROLE_ADMIN — API 인가·개인정보 접근 기록·조회와 삭제의 분리는 그대로), `/admin/community/board` 정본 유지('소통·지식' 아래 '게시판 둘러보기', ROLE_ADMIN·ROLE_USER), `/admin/work-hub` 정본 통합(`/smart-toolkit/dept-job` 서버 리다이렉트 — 그 탭의 조회 조건을 옮기고 메뉴 활성 표시·상세 복귀·대표 E2E 를 함께 고친다), `/smart-toolkit/schedule/dept` 정본 유지('일정' 아래 '일정 목록' 메뉴, ROLE_ADMIN·ROLE_USER). 퇴역 후보로 승인한 옛 camelCase 별칭 네 건(`/cop/sms/selectSmsList`, `/smart-toolkit/dept-job/insertDeptJob`·`selectDeptJobDetail/[id]`·`selectDeptJobList`)은 리다이렉트·권한 원장 `pagePermissions` 행·라우트·처분 원장 행·SMS 미도달 화면·정적 가드 기준선을 함께 지우고, 리다이렉트를 검증하는 SMS E2E 를 정본 경로로 옮기며, rollback 은 그 커밋을 되돌린다. 각 처분 행은 그 PR 에서 승인으로 바꾼다.
 
 ### 검증·CI·도구
 

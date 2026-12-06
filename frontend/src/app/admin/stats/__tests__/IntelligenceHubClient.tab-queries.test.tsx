@@ -8,14 +8,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * [2026-10-20] 요약이 탭마다 그 탭의 계열이 되어(A7), 사용자·접속 통계도 그 탭이 열렸을 때만 부른다 — 종전에는 모든 탭의 요약
  * 카드가 둘을 늘 불렀다. 기간은 고르지 않으면 서버 기본값이고, 양쪽을 다 고른 올바른 기간만 보낸다.
  *
- * [허브 분해 H4] 셸 전용 시험이다 — 기능 레지스트리를 빈 배열로 대역한다. 기능 탭의 조회 조건은 게시판 기여 시험이 본다
- * (stats/board/__tests__/BoardStatsTabs.equivalence.test.tsx).
+ * [허브 분해 H4] 셸 전용 시험이다 — 기능 레지스트리를 빈 배열로 대역한다. 기능 탭의 조회 조건은 게시판 기여 시험
+ * (stats/board/__tests__/BoardStatsTabs.equivalence.test.tsx)과 합성 기여 시험(IntelligenceHubClient.contributed-series.test.tsx)이 본다.
  */
 const services = vi.hoisted(() => ({
   getUserStats: vi.fn(),
   getBbsStats: vi.fn(),
   getConnectStats: vi.fn(),
-  getDataUsageStats: vi.fn(),
 }));
 const params = vi.hoisted(() => ({ value: new URLSearchParams() }));
 
@@ -29,7 +28,6 @@ vi.mock('@/services/foundation/system/StatsAdminService', () => ({
     getUserStats: services.getUserStats,
     getBbsStats: services.getBbsStats,
     getConnectStats: services.getConnectStats,
-    getDataUsageStats: services.getDataUsageStats,
   },
 }));
 vi.mock('@/app/components/ui/observability-charts', () => ({
@@ -55,7 +53,6 @@ describe('통계 허브 탭별 조회', () => {
     renderHub('SYSTEM_STATS');
     await waitFor(() => expect(services.getConnectStats).toHaveBeenCalledWith(undefined));
     expect(services.getUserStats).not.toHaveBeenCalled();
-    expect(services.getDataUsageStats).not.toHaveBeenCalled();
     expect(services.getBbsStats).not.toHaveBeenCalled();
   });
 
@@ -65,11 +62,11 @@ describe('통계 허브 탭별 조회', () => {
     expect(services.getConnectStats).not.toHaveBeenCalled();
   });
 
-  it('이 구성에 없는 탭 값(?tab=DATA_USAGE)은 무시하고 그 라우트의 탭을 열며 그 조회를 하지 않는다', async () => {
-    renderHub('USER_STATS', 'tab=DATA_USAGE');
+  it('이 구성에 없는 탭 값(?tab=CONTENT_STATS)은 무시하고 그 라우트의 탭을 열며 그 조회를 하지 않는다', async () => {
+    renderHub('USER_STATS', 'tab=CONTENT_STATS');
     await waitFor(() => expect(services.getUserStats).toHaveBeenCalled());
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('사용자 통계 분석');
-    expect(services.getDataUsageStats).not.toHaveBeenCalled();
+    expect(services.getBbsStats).not.toHaveBeenCalled();
   });
 
   it('개요 자료 없이 통계 개요를 요청하면(하위 라우트) 성공 로그인 탭을 연다 — 개요는 서버가 읽은 값으로만 그린다', async () => {

@@ -5,7 +5,7 @@
   "schemaRef": "config/ui-navigation-disposition.schema.json",
   "manifestRef": {
     "path": "config/ui-route-capabilities.json",
-    "sha256": "6fb4b460e4a2bf1a5ca034ee03bbc259cf43b5a9afad5480ed6039e93ef8d241"
+    "sha256": "5af39951d94c5b0ff39195d7d2469790bdbd40b6762b186aea840a86508b3135"
   },
   "provisionalDirection": {
     "status": "accepted-provisional-direction",
@@ -1538,51 +1538,6 @@
       }
     },
     {
-      "route": "/admin/operation/rough-map",
-      "reviewState": "approved",
-      "disposition": "unavailable-hidden",
-      "authorizationReview": "verified",
-      "privacyReview": "verified",
-      "effectiveMenuExposureReview": "verified",
-      "capabilityReview": "verified",
-      "profileOwnershipReview": "verified",
-      "owner": "product/UX + domain owner",
-      "reviewBy": "2027-03-05",
-      "approvals": {
-        "domain": {
-          "reviewer": "lkindo (2026-11-08 사용자 승인 · DEC-OPS-404)",
-          "reviewedAt": "2026-11-08",
-          "evidence": [
-            "config/modules/event 소유 → 구성 demo — 생성기와 같은 제거 계획으로 계산한 정적 생존과 같다(scripts/frontend-reachability-census.mjs)",
-            "처분 unavailable-hidden: 주 기능이 unavailable 이고 메뉴·진입 링크가 없어 미지원 화면을 숨긴다(선례 /admin/survey/polls/manage). 재개 조건은 데이터 원천 연동이다"
-          ]
-        },
-        "productIa": {
-          "reviewer": "lkindo (2026-11-08 사용자 승인 · DEC-OPS-404)",
-          "reviewedAt": "2026-11-08",
-          "evidence": [
-            "config/ui-route-capabilities.json routes[/admin/operation/rough-map] menuExposure=not-menued — config/project-composer-menus.json 메뉴 스냅숏과 대조했다",
-            "journeys=없음(IA §4 과업 표에 해당 과업이 없다) — IA §4 과업에 붙인 여정 ID(DEC-OPS-404)"
-          ]
-        },
-        "securityPrivacy": {
-          "reviewer": "lkindo (2026-11-08 사용자 승인 · DEC-OPS-404)",
-          "reviewedAt": "2026-11-08",
-          "evidence": [
-            "config/governance/permission-catalog.json pagePermissions[/admin/operation/rough-map]=EVENT_READ (ANY) — 처분은 이 진입 경계를 넓히지 않는다(AGENTS H3). roles=ADMIN·SYSTEM 는 기본 설치 페르소나다",
-            "개인정보 검토 범위는 처분 변경분이다 — 화면을 새로 만들지 않고 인가·개인정보 경계를 넓히지 않는다. 화면 전체의 개인정보 검토 완료가 아니다"
-          ]
-        },
-        "accessibility": {
-          "reviewer": "lkindo (2026-11-08 사용자 승인 · DEC-OPS-404)",
-          "reviewedAt": "2026-11-08",
-          "evidence": [
-            "처분은 화면 구조·제목·키보드 흐름을 바꾸지 않는다 — 화면 접근성 측정은 UI 품질 원장(config/ui-quality-scenarios.json, GAP-UIQ-001)이 따로 추적한다"
-          ]
-        }
-      }
-    },
-    {
       "route": "/admin/patterns",
       "reviewState": "approved",
       "disposition": "demo-isolated",
@@ -1990,24 +1945,6 @@
             "처분은 화면 구조·제목·키보드 흐름을 바꾸지 않는다 — 화면 접근성 측정은 UI 품질 원장(config/ui-quality-scenarios.json, GAP-UIQ-001)이 따로 추적한다"
           ]
         }
-      }
-    },
-    {
-      "route": "/admin/stats/data-usage",
-      "reviewState": "proposed",
-      "disposition": "retain-canonical",
-      "authorizationReview": "unverified",
-      "privacyReview": "unverified",
-      "effectiveMenuExposureReview": "unverified",
-      "capabilityReview": "unverified",
-      "profileOwnershipReview": "unverified",
-      "owner": "product/UX + domain owner",
-      "reviewBy": "2027-03-05",
-      "approvals": {
-        "domain": null,
-        "productIa": null,
-        "securityPrivacy": null,
-        "accessibility": null
       }
     },
     {

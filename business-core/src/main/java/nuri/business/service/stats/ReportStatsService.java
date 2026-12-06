@@ -5,7 +5,6 @@ import nuri.business.service.stats.dto.StatsPoint;
 import nuri.business.service.stats.dto.UserActivityStats;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
-import nuri.foundation.core.stats.DataUsageStatisticsContributor;
 import nuri.foundation.core.stats.PostStatisticsContributor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
@@ -23,21 +22,21 @@ import java.util.Objects;
 import java.util.TreeMap;
 
 /**
- * 보고서 통계 정보 및 데이터 사용현황 관리를 위한 서비스.
+ * 통계 화면의 시계열과 요약을 내는 서비스.
  * 타임스탬프 조회는 시작일 0시 이상, 종료일 다음날 0시 미만으로 마지막 소수초까지 포함한다.
  *
  * <p>조회 기간 해석은 {@link #range(String, String)} 한 곳에서 한다. 주간 API 스캔이 퍼징하는 파라미터라 형식 오류와
  * 시작일이 종료일보다 늦은 기간은 500 이 아니라 400 이다.
  *
- * <p>보고서 통계(날짜별 조회·등록)는 두지 않는다. 물리 테이블 tb_rptp_stats 는 남긴다(V2_134 는 메뉴만 걷는다).
+ * <p>보고서 통계(날짜별 조회·등록)와 자료 이용 통계는 두지 않는다 — 두 기록에는 쓰는 제품 경로가 없다. 물리 테이블
+ * tb_rptp_stats·tb_dta_use_stats 는 남긴다(V2_134·V2_163 은 메뉴만 걷는다).
  *
  * <p>시계열 응답의 모양은 이 서비스가 한 곳에서 정한다 — 계열마다 날짜 형식·순서가 다르면 화면이 정렬해 그려야 하고, 기간의
  * 빈 날에 점이 없으면 차트가 기록이 있는 날끼리 이어 그린다.
  * <ul>
  *   <li>모든 계열은 {@link StatsPoint}({@code yyyy-MM-dd}, 건수)의 날짜 오름차순 목록이다.</li>
- *   <li><b>측정하는 계열</b>(성공 로그인·사용자 활동·게시글 — 쓰는 쪽이 있다)은 기간 안의 날마다 한 칸이고 기록이 없는 날은
+ *   <li>계열(성공 로그인·사용자 활동·게시글 — 모두 쓰는 쪽이 있다)은 기간 안의 날마다 한 칸이고 기록이 없는 날은
  *       0 이다. 오늘(Asia/Seoul) 뒤의 날은 아직 오지 않아 싣지 않는다.</li>
- *   <li><b>쓰는 쪽이 없는 계열</b>(자료 이용)은 빈 날을 채우지 않는다 — 측정하지 않는 값을 0 으로 지어내지 않는다.</li>
  *   <li>기간을 비우면 오늘까지 최근 1개월이다. 한 번에 {@value #MAX_PERIOD_DAYS}일(시작·종료일 포함)까지 묻고, 넘으면 400 이다.</li>
  * </ul>
  */
@@ -61,14 +60,6 @@ public class ReportStatsService {
      * 빠진 프로필에서도 통계가 뜨게 하기 위해서다 — 그때의 0 은 셀 게시글이 없다는 사실이다.
      */
     private final ObjectProvider<PostStatisticsContributor> postStatistics;
-
-    /**
-     * 자료 이용 집계를 세는 포트. 게시판 도메인이 구현한다({@code tb_dta_use_stats} 는 게시판 데이터다).
-     *
-     * <p>게시글 포트와 같은 이유로 {@code ObjectProvider} 로 받아 게시판이 빠진 구성에서도 통계가 뜨며, 구현이 없을 때의 빈
-     * 목록은 셀 기록이 없다는 사실이다.
-     */
-    private final ObjectProvider<DataUsageStatisticsContributor> dataUsageStatistics;
 
     /**
      * '오늘' 의 기준 시계 — 기본 기간, 아직 오지 않은 날, 오늘 성공 로그인. 운영에서는 항상 Asia/Seoul 시스템 시계다.
@@ -129,26 +120,13 @@ public class ReportStatsService {
                 .build();
     }
 
-    // ========== 데이터 사용현황 ==========
-
-    /**
-     * 날짜별 자료 이용 건수. 기록이 있는 날만 싣는다.
-     *
-     * <p>빈 날을 0 으로 채우지 않는 것은 의도다 — 자료 이용 기록({@code tb_dta_use_stats})에는 제품 코드가 쓰는 경로가 없어
-     * (writer 0) 어떤 날도 측정되지 않는다. 0 을 채우면 측정하지 않은 값을 0 건으로 말한다. 화면은 이 계열을
-     * 미수집으로 고지한다(게시판 기여의 uninstrumented). 쓰는 쪽이 생기면 그때 측정하는 계열로 옮긴다.
-     */
-    public List<StatsPoint> getDtaUseStatsByDate(String fromDate, String toDate) {
-        DateRange range = range(fromDate, toDate);
-        DataUsageStatisticsContributor usage = dataUsageStatistics.getIfAvailable();
-        return usage == null ? List.of() : range.recorded(usage.countDataUsageByDate(range.fromTimestamp(), range.toExclusiveTimestamp()));
-    }
+    // ========== 게시물 통계 ==========
 
     /**
      * 날짜별 게시판 활동 통계. 기록이 없는 날은 0 이다.
      *
-     * <p>게시글({@code tb_bbs_item})을 센다 — 자료 이용({@link #getDtaUseStatsByDate}, {@code tb_dta_use_stats})과 다른
-     * 원천이다. 논리 삭제된 글은 제외한다. 게시판이 빠진 구성에는 셀 게시글의 원천이 없어 빈 목록이다(날을 채우지 않는다).
+     * <p>게시글({@code tb_bbs_item})을 센다. 논리 삭제된 글은 제외한다. 게시판이 빠진 구성에는 셀 게시글의 원천이 없어 빈
+     * 목록이다(날을 채우지 않는다).
      */
     public List<StatsPoint> getBbsStatsByDate(String fromDate, String toDate) {
         DateRange range = range(fromDate, toDate);
@@ -178,7 +156,7 @@ public class ReportStatsService {
         }
 
         /**
-         * 측정하는 계열 — 기간 첫날부터 날마다 한 칸, 기록이 없는 날은 0.
+         * 기간 첫날부터 날마다 한 칸, 기록이 없는 날은 0.
          *
          * <p>마지막 칸은 종료일과 오늘 가운데 이른 날이다 — 아직 오지 않은 날의 0 은 측정값이 아니다. 다만 그 뒤에 기록이 있으면
          * (DB 와 앱의 시계가 어긋난 경우) 기록을 버리지 않고 그날까지 싣는다.
@@ -194,13 +172,6 @@ public class ReportStatsService {
                 points.add(new StatsPoint(day.toString(), byDate.getOrDefault(day, 0L)));
             }
             return List.copyOf(points);
-        }
-
-        /** 기록만 싣는 계열 — 날짜 오름차순, 빈 날을 채우지 않는다. */
-        List<StatsPoint> recorded(List<Object[]> rows) {
-            return byDate(rows, 1).entrySet().stream()
-                    .map(entry -> new StatsPoint(entry.getKey().toString(), entry.getValue()))
-                    .toList();
         }
 
         /**

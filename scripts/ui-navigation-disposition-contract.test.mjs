@@ -194,7 +194,8 @@ function isWave5Approval(approval) {
 
 /*
   웨이브 6(2026-11-08): 정기 검토 2차 행별 승인. 정본 유지 62·메뉴 밖 하위 10·시연 격리 1 을 그대로,
-  4건은 처분을 바꿔 승인했다(약도 미지원 숨김, 투표 참여 정본 유지, 공통코드 하위 정본 통합, 개인정보 정책 메뉴 밖 하위).
+  3건은 처분을 바꿔 승인했다(투표 참여 정본 유지, 공통코드 하위 정본 통합, 개인정보 정책 메뉴 밖 하위).
+  같은 날 미지원 숨김으로 승인한 약도 화면은 화면을 걷어 이 목록에 없다.
   개인정보 검토는 처분 변경분만 본 것이다 — 승인 근거가 그 범위를 밝혀야 한다(화면 전체 검토 완료로 읽히지 않게).
 */
 const WAVE6_APPROVED_ROUTES = [
@@ -218,7 +219,6 @@ const WAVE6_APPROVED_ROUTES = [
   '/admin/operation/external-hr',
   '/admin/operation/memo-reports',
   '/admin/operation/rewards',
-  '/admin/operation/rough-map',
   '/admin/patterns',
   '/admin/security/authority',
   '/admin/security/dept-authority',

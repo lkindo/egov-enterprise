@@ -484,7 +484,6 @@ export { getResponseOperation } from './generated-operations/surveyresponseadmin
 export { deleteResponseOperation } from './generated-operations/surveyresponseadmin';
 export { getUserStatsOperation } from './generated-operations/statistics';
 export { getSummaryOperation } from './generated-operations/statistics';
-export { getDataUsageStatsOperation } from './generated-operations/statistics';
 export { getConnectStats_1Operation } from './generated-operations/statistics';
 export { getBbsStatsOperation } from './generated-operations/statistics';
 export { getPoliciesOperation } from './generated-operations/policy-management';

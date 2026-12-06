@@ -2482,9 +2482,6 @@
     "/admin/operation/rewards": [
       "REWARD_READ"
     ],
-    "/admin/operation/rough-map": [
-      "EVENT_READ"
-    ],
     "/admin/patterns": [
       "OPS_READ"
     ],
@@ -2514,9 +2511,6 @@
       "STATS_ADMIN_READ"
     ],
     "/admin/stats/board": [
-      "STATS_ADMIN_READ"
-    ],
-    "/admin/stats/data-usage": [
       "STATS_ADMIN_READ"
     ],
     "/admin/stats/screen": [

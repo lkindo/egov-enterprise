@@ -239,7 +239,7 @@ export const PERMISSION_CODES = [
   "BOARD_PIN"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "685ad6b6b7e0eed4d00718df9a6acb5ff0f3c389368b56e639c105217c1e7a49";
+export const PERMISSION_CATALOG_VERSION = "e7d5ad5b6b027ddf2a4c079e2136466cb588b1da7dffc81d8bc63913dc9569cf";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -302,9 +302,6 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/admin/operation/rewards": [
     "REWARD_READ"
   ],
-  "/admin/operation/rough-map": [
-    "EVENT_READ"
-  ],
   "/admin/patterns": [
     "OPS_READ"
   ],
@@ -334,9 +331,6 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
     "STATS_ADMIN_READ"
   ],
   "/admin/stats/board": [
-    "STATS_ADMIN_READ"
-  ],
-  "/admin/stats/data-usage": [
     "STATS_ADMIN_READ"
   ],
   "/admin/stats/screen": [

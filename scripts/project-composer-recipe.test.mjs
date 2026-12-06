@@ -46,7 +46,7 @@ test('required cross-domain foreign keys are reported without auto-inclusion whe
 /*
  * Phase 0c 의 종료 조건. 설문만 고르면 설문만 들어오고 게시판은 들어오지 않는다 — 종전에는 설문이 통계를,
  * 통계가 자료 이용 기록의 게시글 외래 키를 끌어와 생성이 막혔다. 통계 화면 중 게시판 데이터만 보여 주는
- * 게시물·자료 이용 화면은 게시판과 함께 빠지고, 나머지 통계 화면은 core 로 남는다.
+ * 게시물 화면은 게시판과 함께 빠지고, 나머지 통계 화면은 core 로 남는다.
  */
 test('selecting only survey generates survey alone without the board or a foreign key violation (Phase 0c)', () => {
   const plan = resolveProjectRecipe(recipe({ domains: ['survey'] }), catalog);
@@ -58,10 +58,10 @@ test('selecting only survey generates survey alone without the board or a foreig
   for (const table of ['tb_srvy_info', 'tb_rptp_stats']) assert.ok(plan.tables.includes(table), table);
   const { menus: projected } = projectCompositionMenus({ menus: loadProjectComposerMenus(resolve(import.meta.dirname, '..')).menus, menuRoutes: plan.menuRoutes, excludedMenuTabs: plan.excludedMenuTabs });
   const menus = new Set(projected.map(row => row.menu_sn));
-  // [2026-10-19] 보고서 통계 메뉴 9040105 는 V2_134 가 걷었다.
+  // 보고서 통계 메뉴 9040105 와 자료이용현황 메뉴 9040106 은 V2_134·V2_163 이 걷었다.
   for (const kept of [9040102, 9040104]) assert.ok(menus.has(kept), `core statistics menu ${kept}`);
-  for (const dropped of [9040101, 9040106]) assert.ok(!menus.has(dropped), `board statistics menu ${dropped}`);
-  assert.ok(plan.frontend.removePaths.includes('src/app/admin/stats/board') && plan.frontend.removePaths.includes('src/app/admin/stats/data-usage'));
+  assert.ok(!menus.has(9040101), 'board statistics menu 9040101');
+  assert.ok(plan.frontend.removePaths.includes('src/app/admin/stats/board'));
   assert.ok(!plan.frontend.removePaths.some(path => path === 'src/app/admin/stats'), 'the statistics shell is core');
 });
 

@@ -34,9 +34,9 @@ const PREDICATE_DISPLAY: ReadonlyArray<{ route: string; bulk: readonly string[];
   { route: '/admin/collaboration/scraps', bulk: ['NOTE_READ', 'SCRAP_READ'], cellOnly: [] },
   { route: '/admin/collaboration/mail-send', bulk: ['ADBK_READ'], cellOnly: [] },
   { route: '/admin/uss/ion/sms', bulk: ['ADBK_READ'], cellOnly: [] },
-  // 보고서 통계 화면(/admin/stats/report)은 퇴역했다 — 남은 통계 셸 화면은 넷이다.
+  // 보고서 통계·자료이용현황 화면은 퇴역했다 — 통계 셸 화면은 개요와 하위 셋이다.
   // [2026-10-20] 통계 개요(/admin/stats)도 통계 셸이 같은 내비게이션과 함께 그린다 — 설문 탭 단추가 개요에도 보인다.
-  ...['', '/board', '/data-usage', '/screen', '/user'].map((tab) => ({ route: `/admin/stats${tab}`, bulk: [], cellOnly: ['SURVEY_READ_ALL'] })),
+  ...['', '/board', '/screen', '/user'].map((tab) => ({ route: `/admin/stats${tab}`, bulk: [], cellOnly: ['SURVEY_READ_ALL'] })),
 ];
 
 /*

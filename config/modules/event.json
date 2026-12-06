@@ -22,7 +22,6 @@
     "frontend": [
       "src/app/admin/operation/events",
       "src/app/admin/operation/external-hr",
-      "src/app/admin/operation/rough-map",
       "src/app/events",
       "src/services/foundation/operation/ExternalHrAdminService.ts",
       "src/services/foundation/operation/eventParticipationService.ts",
@@ -40,7 +39,6 @@
     "routes": [
       "/admin/operation/events",
       "/admin/operation/external-hr",
-      "/admin/operation/rough-map",
       "/events"
     ],
     "exactRoutes": [],

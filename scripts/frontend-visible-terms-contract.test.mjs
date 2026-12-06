@@ -494,7 +494,6 @@ test('screens fixed for term decisions do not bring the overclaiming or misnamed
   for (const file of [
     'frontend/src/app/admin/system/menus/by-authority/MenuByAuthorityClient.tsx',
     'frontend/src/app/admin/system/monitoring/components/MonitoringPanels.tsx',
-    'frontend/src/app/admin/operation/rough-map/page.tsx',
     'frontend/src/app/components/ui/visual-audit-timeline.tsx',
   ]) {
     assert.doesNotMatch(read(file), /인텔리전스|지능형|AI 기반/, file);
