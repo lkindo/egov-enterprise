@@ -1,7 +1,9 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'use-intl';
 import { z } from 'zod';
+import { catalogKey } from '@/i18n/catalog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
@@ -32,37 +34,13 @@ const OPTIONAL_KEYS = [
 type OptionalKey = (typeof OPTIONAL_KEYS)[number];
 type FormValues = { userNm: string } & Record<OptionalKey, string>;
 
-const LABELS: Record<keyof FormValues, string> = {
-  userNm: '이름',
-  emplNo: '사번',
-  ofcpsNm: '직위',
-  emlAddr: '이메일',
-  mblTelno: '휴대전화',
-  officeTelno: '사무실 전화',
-  areaNo: '자택 전화 지역번호',
-  middleTelno: '자택 전화 국번',
-  endTelno: '자택 전화 종번',
-  faxNo: '팩스',
-  zip: '우편번호',
-  homeAddr: '주소',
-  daddr: '상세주소',
-};
-
-/**
- * 내 프로필 수정 스키마 — 백엔드 SSOT(`UserSelfProfileUpdateRequest`)를 확장한다.
- *
- * <p>생성 스키마의 `userNm` 은 정규식 하나뿐이라 빈 값도 형식 오류로만 알려 준다. 빈 값을 먼저
- * 가려내고 그 뒤 같은 정규식(생성 스키마의 것을 그대로 재사용한다 — 복제하지 않는다)으로 형식을
- * 본다. 순서를 뒤집으면 이름을 지운 사용자에게 "형식이 올바르지 않습니다" 만 보인다.
- */
-// 편집 버전(V2_156)은 입력 칸이 아니라 조회한 값을 그대로 싣는 값이다 — 폼 값 검증에서 빼고 제출할 때 따로 싣는다.
 export const profileEditSchema = UserSelfProfileUpdateRequestSchema.omit({ version: true }).extend({
   userNm: z
     .string()
-    .min(1, '이름을 입력해 주세요.')
+    .min(1, catalogKey('account.profileNameRequired'))
     .superRefine((value, ctx) => {
       if (!UserSelfProfileUpdateRequestSchema.shape.userNm.safeParse(value).success) {
-        ctx.addIssue({ code: 'custom', message: '이름은 2~50자의 한글·영문·숫자만 사용할 수 있습니다.' });
+        ctx.addIssue({ code: 'custom', message: catalogKey('account.profileNamePattern') });
       }
     }),
 });
@@ -102,19 +80,38 @@ function toFormValues(initial: Partial<FormValues>): FormValues {
  * <p>소속 그룹·부서·기관은 이 경계가 역직렬화하지 않는다(`UserSelfProfileUpdateRequest` 의
  * `@JsonIgnoreProperties`) — 관리자 소유 필드라 폼에도 두지 않고 그 사실을 화면이 말한다.
  */
+const PROFILE_FIELD_KEYS: readonly (keyof FormValues)[] = ['userNm', ...OPTIONAL_KEYS];
+
 export function ProfileEditForm({ initialValues, editVersion, onSubmit, onCancel, isPending = false }: ProfileEditFormProps) {
+  const t = useTranslations('account');
+  const tCommon = useTranslations('common');
   const { toast } = useToast();
+  const labels = useMemo<Record<keyof FormValues, string>>(() => ({
+    userNm: t('labelUserNm'),
+    emplNo: t('labelEmplNo'),
+    ofcpsNm: t('labelOfcpsNm'),
+    emlAddr: t('labelEmlAddr'),
+    mblTelno: t('labelMblTelno'),
+    officeTelno: t('labelOfficeTelno'),
+    areaNo: t('labelAreaNo'),
+    middleTelno: t('labelMiddleTelno'),
+    endTelno: t('labelEndTelno'),
+    faxNo: t('labelFaxNo'),
+    zip: t('labelZip'),
+    homeAddr: t('labelHomeAddr'),
+    daddr: t('labelDaddr'),
+  }), [t]);
   const initial = useMemo(() => toFormValues(initialValues), [initialValues]);
   const [values, setValues] = useState<FormValues>(initial);
   const submitPendingRef = useRef(false);
   const [isSubmitPending, setSubmitPending] = useState(false);
 
   const validation = useManualFormValidation(profileEditSchema, {
-    labels: LABELS,
+    labels,
     // 13필드라 ref 를 13개 두는 대신 렌더가 부여한 id 로 찾는다 — 포커스 이동은 제출 이후
     // 이벤트 시점이라 그때 DOM 이 이미 있다.
     focusTargets: Object.fromEntries(
-      (Object.keys(LABELS) as (keyof FormValues)[]).map((key) => [
+      PROFILE_FIELD_KEYS.map((key) => [
         key,
         () => document.getElementById(`account-profile-${key}`) as HTMLInputElement | null,
       ]),
@@ -137,7 +134,7 @@ export function ProfileEditForm({ initialValues, editVersion, onSubmit, onCancel
 
     // [V2_156] 연 때의 편집 버전이 없으면 저장하지 않는다 — 서버가 400 으로 거부하고, 다시 열면 최신 값을 읽는다.
     if (editVersion === undefined) {
-      toast('내 정보를 다시 불러온 뒤 저장해 주세요.', 'error');
+      toast(t('profileVersionMissing'), 'error');
       return;
     }
     // 이름은 서버 필수(@NotBlank)라 늘 싣고, 나머지는 초기값과 달라진 것만 싣는다. 편집 버전은 늘 싣는다.
@@ -153,7 +150,7 @@ export function ProfileEditForm({ initialValues, editVersion, onSubmit, onCancel
     } catch (error: unknown) {
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
-      else toast(extractErrorMessage(error, '내 정보를 저장하지 못했습니다. 입력한 내용은 유지됩니다.'), 'error');
+      else toast(extractErrorMessage(error, t('profileSaveFailed')), 'error');
     } finally {
       submitPendingRef.current = false;
       setSubmitPending(false);
@@ -163,7 +160,7 @@ export function ProfileEditForm({ initialValues, editVersion, onSubmit, onCancel
   const renderField = (key: keyof FormValues, options?: { type?: string; maxLength?: number; autoComplete?: string }) => (
     <div className="space-y-2">
       <label htmlFor={`account-profile-${key}`} className="text-sm font-semibold text-foreground">
-        {LABELS[key]}
+        {labels[key]}
         {key === 'userNm' ? <span className="ml-1 text-destructive-emphasis">*</span> : null}
       </label>
       <Input
@@ -183,11 +180,11 @@ export function ProfileEditForm({ initialValues, editVersion, onSubmit, onCancel
   );
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-5" aria-label="내 정보 수정 폼">
-      <FormErrorSummary errors={validation.errors} labels={LABELS} onNavigate={validation.focusError} />
+    <form onSubmit={handleSubmit} noValidate className="space-y-5" aria-label={t('profileFormLabel')}>
+      <FormErrorSummary errors={validation.errors} labels={labels} onNavigate={validation.focusError} />
 
       <div className="rounded-md border border-border bg-muted/30 p-3 text-xs text-muted-foreground">
-        소속 그룹·부서·기관과 권한은 관리자가 관리합니다. 비운 칸은 저장 시 지워집니다.
+        {t('profileScopeNote')}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -200,7 +197,7 @@ export function ProfileEditForm({ initialValues, editVersion, onSubmit, onCancel
       </div>
 
       <fieldset className="space-y-2">
-        <legend className="text-sm font-semibold text-foreground">자택 전화</legend>
+        <legend className="text-sm font-semibold text-foreground">{t('profileHomePhoneLegend')}</legend>
         <div className="grid gap-4 sm:grid-cols-3">
           {renderField('areaNo', { maxLength: 4 })}
           {renderField('middleTelno', { maxLength: 4 })}
@@ -220,10 +217,10 @@ export function ProfileEditForm({ initialValues, editVersion, onSubmit, onCancel
 
       <div className="flex gap-3 pt-1">
         <Button type="button" variant="outline" className="flex-1" onClick={onCancel} disabled={isBusy}>
-          취소
+          {tCommon('cancel')}
         </Button>
         <Button type="submit" className="flex-[2]" disabled={isBusy} aria-busy={isBusy || undefined}>
-          {isBusy ? '저장 중…' : '저장'}
+          {isBusy ? t('profileSaving') : t('profileSave')}
         </Button>
       </div>
     </form>

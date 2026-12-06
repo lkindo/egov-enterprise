@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, type SyntheticEvent } from 'react';
+import { useTranslations } from 'use-intl';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 
 /**
@@ -27,14 +28,6 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
  * @param onClose 실제로 닫는 동작(확인을 통과했을 때만 호출된다)
  * @returns 닫기 요청 핸들러. `onClose` 자리에 그대로 넣는다.
  */
-const UNSAVED_CLOSE_CONFIRM = {
-  title: '저장하지 않은 변경',
-  message: '닫으면 저장하지 않은 변경이 사라집니다. 저장하려면 계속 편집을 선택하세요.',
-  confirmText: '변경 버리고 닫기',
-  cancelText: '계속 편집',
-  variant: 'destructive',
-} as const;
-
 /** 이 훅이 돌려준 닫기 핸들러. 모달이 자기 보호를 한 번 더 걸어 확인이 두 번 뜨지 않게 가려낸다. */
 const guardedCloseHandlers = new WeakSet<() => void>();
 
@@ -45,6 +38,7 @@ export function isGuardedClose(onClose: () => void): boolean {
 
 export function useDirtyCloseGuard(dirty: boolean, onClose: () => void): () => void {
   const confirm = useConfirm();
+  const tShell = useTranslations('shell');
   // 확인 모달이 떠 있는 동안 Esc 연타·배경 연타로 확인이 중첩되는 것을 막는다.
   const confirmingRef = useRef(false);
 
@@ -57,13 +51,19 @@ export function useDirtyCloseGuard(dirty: boolean, onClose: () => void): () => v
     confirmingRef.current = true;
     void (async () => {
       try {
-        const approved = await confirm(UNSAVED_CLOSE_CONFIRM);
+        const approved = await confirm({
+          title: tShell('unsavedTitle'),
+          message: tShell('unsavedCloseMessage'),
+          confirmText: tShell('unsavedDiscardClose'),
+          cancelText: tShell('unsavedKeepEditing'),
+          variant: 'destructive',
+        });
         if (approved) onClose();
       } finally {
         confirmingRef.current = false;
       }
     })();
-  }, [confirm, dirty, onClose]);
+  }, [confirm, dirty, onClose, tShell]);
 
   useEffect(() => {
     guardedCloseHandlers.add(guarded);
@@ -93,6 +93,7 @@ export function useUnsavedCloseGuard({ isOpen, onClose, closeDisabled = false }:
   closeDisabled?: boolean;
 }): { requestClose: () => void; trackInput: (event: SyntheticEvent) => void } {
   const confirm = useConfirm();
+  const tShell = useTranslations('shell');
   const touchedRef = useRef(false);
   const confirmingRef = useRef(false);
 
@@ -119,13 +120,19 @@ export function useUnsavedCloseGuard({ isOpen, onClose, closeDisabled = false }:
     confirmingRef.current = true;
     void (async () => {
       try {
-        const approved = await confirm(UNSAVED_CLOSE_CONFIRM);
+        const approved = await confirm({
+          title: tShell('unsavedTitle'),
+          message: tShell('unsavedCloseMessage'),
+          confirmText: tShell('unsavedDiscardClose'),
+          cancelText: tShell('unsavedKeepEditing'),
+          variant: 'destructive',
+        });
         if (approved) onClose();
       } finally {
         confirmingRef.current = false;
       }
     })();
-  }, [closeDisabled, confirm, onClose]);
+  }, [closeDisabled, confirm, onClose, tShell]);
 
   return { requestClose, trackInput };
 }

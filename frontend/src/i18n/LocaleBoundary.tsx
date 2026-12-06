@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'use-intl';
 import { I18nProvider } from './I18nProvider';
@@ -10,10 +10,16 @@ import { effectiveLocale, rememberRenderedLocale } from './surfaces';
 
 interface BoundaryState {
   preferred: AppLocale;
+  /** 고른 로케일의 카탈로그. */
+  preferredMessages: AppMessages;
   /** 한국어 카탈로그(고른 로케일이 한국어면 그 카탈로그). */
   koreanMessages: AppMessages;
+  /** 한국어 전용 선언이 걸려 있는지 — 걸려 있으면 TranslatedScreen 도 한국어로 유지한다. */
+  koreanOnlyClaimed: boolean;
   /** 이 화면을 경로와 무관하게 한국어 전용으로 선언한다. 돌려준 함수로 푼다. */
   claimKoreanOnly: () => () => void;
+  /** 이 화면을 경로와 무관하게 번역 화면(고른 로케일)으로 선언한다(예: 전역 404). 돌려준 함수로 푼다. */
+  claimTranslated: () => () => void;
 }
 
 const BoundaryContext = createContext<BoundaryState | null>(null);
@@ -60,8 +66,9 @@ interface LocaleBoundaryProps {
 export function LocaleBoundary({ preferred, messages, koreanMessages, children }: LocaleBoundaryProps) {
   const pathname = usePathname();
   const [claims, setClaims] = useState(0);
+  const [translatedClaims, setTranslatedClaims] = useState(0);
   const korean = koreanMessages ?? messages;
-  const effective: AppLocale = claims > 0 ? 'ko' : koreanMessages ? effectiveLocale(preferred, pathname) : preferred;
+  const effective: AppLocale = claims > 0 ? 'ko' : translatedClaims > 0 ? preferred : koreanMessages ? effectiveLocale(preferred, pathname) : preferred;
   const koreanOnly = effective !== preferred;
 
   useLayoutEffect(() => {
@@ -73,7 +80,14 @@ export function LocaleBoundary({ preferred, messages, koreanMessages, children }
     setClaims((count) => count + 1);
     return () => setClaims((count) => count - 1);
   }, []);
-  const state = useMemo<BoundaryState>(() => ({ preferred, koreanMessages: korean, claimKoreanOnly }), [claimKoreanOnly, korean, preferred]);
+  const claimTranslated = useCallback(() => {
+    setTranslatedClaims((count) => count + 1);
+    return () => setTranslatedClaims((count) => count - 1);
+  }, []);
+  const state = useMemo<BoundaryState>(
+    () => ({ preferred, preferredMessages: messages, koreanMessages: korean, koreanOnlyClaimed: claims > 0, claimKoreanOnly, claimTranslated }),
+    [claimKoreanOnly, claimTranslated, claims, korean, messages, preferred],
+  );
 
   return (
     <BoundaryContext.Provider value={state}>
@@ -105,12 +119,31 @@ export function KoreanOnlyScreen({ children }: { children: ReactNode }) {
   // 첫 렌더가 하이드레이션이면 서버가 이 화면을 그린 것이다(메타데이터도 이미 맞다). 클라이언트에서 새로 나타났을 때만 다시 받는다.
   const [mountedOnClient] = useState(useSyncExternalStore(subscribeNothing, clientSnapshot, serverSnapshot));
   const overTranslatedRoute = !!boundary && effectiveLocale(boundary.preferred, pathname) !== 'ko';
+  const refreshedRef = useRef(false);
   useLayoutEffect(() => claim?.(), [claim]);
   useEffect(() => {
-    if (mountedOnClient && overTranslatedRoute) router.refresh();
+    if (mountedOnClient && overTranslatedRoute && !refreshedRef.current) {
+      refreshedRef.current = true;
+      router.refresh();
+    }
   }, [mountedOnClient, overTranslatedRoute, router]);
   if (!boundary) return <>{children}</>;
   return <I18nProvider locale="ko" messages={boundary.koreanMessages}>{children}</I18nProvider>;
+}
+
+/**
+ * 경로가 원장에 없어도 이 화면을 고른 로케일로 그린다(예: 전역 404 화면 — 알 수 없는 경로도 번역된 404 를 보인다).
+ * 한국어 전용 선언({@link KoreanOnlyScreen}, 예: 임시 비밀번호 변경 관문)이 함께 걸려 있으면 한국어 전용이 우선한다.
+ */
+export function TranslatedScreen({ children }: { children: ReactNode }) {
+  const boundary = useContext(BoundaryContext);
+  const claim = boundary?.claimTranslated;
+  useLayoutEffect(() => claim?.(), [claim]);
+  if (!boundary) return <>{children}</>;
+  if (boundary.koreanOnlyClaimed) {
+    return <I18nProvider locale="ko" messages={boundary.koreanMessages}>{children}</I18nProvider>;
+  }
+  return <I18nProvider locale={boundary.preferred} messages={boundary.preferredMessages}>{children}</I18nProvider>;
 }
 
 /** 고른 언어로 쓴 한 줄 안내. 고른 로케일의 공급자 안에서 그린다. */

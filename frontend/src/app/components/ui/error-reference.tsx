@@ -14,12 +14,12 @@ export function trustedErrorDigest(digest: unknown): string | null {
   return typeof digest === 'string' && NEXT_DIGEST.test(digest) ? digest : null;
 }
 
-export function ErrorReference({ digest, className }: { digest?: string; className?: string }) {
+export function ErrorReference({ digest, label, className }: { digest?: string; label: string; className?: string }) {
   const reference = trustedErrorDigest(digest);
   if (!reference) return null;
   return (
     <p className={className ?? 'text-xs text-muted-foreground'}>
-      문의할 때 오류 참조 번호를 알려 주세요: <code className="font-mono select-all">{reference}</code>
+      {label} <code className="font-mono select-all">{reference}</code>
     </p>
   );
 }

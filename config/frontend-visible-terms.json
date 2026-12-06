@@ -288,7 +288,8 @@
         "frontend/src/components/features/dashboard/RealTimeDashboard.tsx",
         "frontend/src/app/components/dashboard/MemoReportHome.tsx",
         "frontend/src/app/components/dashboard/ScheduleHome.tsx",
-        "frontend/src/app/components/dashboard/SurveyHome.tsx"
+        "frontend/src/app/components/dashboard/SurveyHome.tsx",
+        "frontend/messages/ko.json"
       ],
       "evidenceLevel": "static-source-and-contract-test",
       "status": "remediated-local",

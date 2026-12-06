@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useTranslations } from 'use-intl';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -24,6 +25,7 @@ ensurePopstateGate();
  * Reload/close/cross-document traversal use native beforeunload confirmation.
  */
 export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
+  const tShell = useTranslations('shell');
   const router = useContext(AppRouterContext);
   const confirm = useConfirm();
   const { toast } = useToast();
@@ -38,22 +40,24 @@ export function UnsavedChangesProvider({ children }: { children: ReactNode }) {
     if (confirming.current) return false;
     const states = [...guards.current].map((get) => get());
     if (states.some((state) => state.pending)) {
-      toast('저장 중입니다. 처리 결과를 확인한 뒤 이동해 주세요.', 'info');
+      toast(tShell('unsavedSavingToast'), 'info');
       return false;
     }
     if (!states.some((state) => state.dirty)) { action(router); return true; }
     confirming.current = true;
     try {
       const approved = await confirm({
-        title: '저장하지 않은 변경',
-        message: '이동하면 저장하지 않은 변경이 사라집니다. 저장하려면 계속 편집을 선택하세요.',
-        confirmText: '변경 버리고 이동', cancelText: '계속 편집', variant: 'destructive',
+        title: tShell('unsavedTitle'),
+        message: tShell('unsavedNavigateMessage'),
+        confirmText: tShell('unsavedDiscardNavigate'),
+        cancelText: tShell('unsavedKeepEditing'),
+        variant: 'destructive',
       });
       if (!approved || [...guards.current].some((get) => get().pending)) return false;
       action(router);
       return true;
     } finally { confirming.current = false; }
-  }, [confirm, toast, router]);
+  }, [confirm, router, tShell, toast]);
   const protectedRouter = useMemo(() => router && ({
     ...router,
     push: (...args: Parameters<typeof router.push>) => { void navigate(() => router.push(...args)); },

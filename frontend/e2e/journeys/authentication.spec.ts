@@ -453,6 +453,36 @@ test.describe('인증 경계', () => {
         });
     });
 
+    test.describe('Authenticated Home Locale (ADR-0063)', () => {
+        test('업무 홈(/)에서 영어로 전환하면 쉘과 홈이 영어로 그려지고 DB 문구에만 lang="ko"가 남아 표지 없는 한글이 없다', async ({ actorPage, request, baseURL }) => {
+            if (!baseURL) throw new Error('The verified browser base URL is required.');
+            const fixture = await createVisualAdmin(request, baseURL, { group: 'ROLE_USER' });
+            let actor: Awaited<ReturnType<typeof actorPage>> | undefined;
+            try {
+                actor = await actorPage({ storageState: fixture.storageState });
+                const { page } = actor;
+                await page.goto('/');
+                await expect(page.getByRole('heading', { name: '업무 홈', exact: true })).toBeVisible();
+                const switcher = page.getByRole('group', { name: /언어|Language/ }).first();
+                await switcher.getByRole('button', { name: 'English', exact: true }).click();
+
+                await expect(page.locator('html')).toHaveAttribute('lang', 'en', { timeout: 10000 });
+                await expect(page.getByRole('heading', { name: 'Work home', exact: true })).toBeVisible();
+                await expect(page).toHaveTitle(/^Work home \| /);
+                await expect(page.getByTestId('korean-only-notice')).toHaveCount(0);
+                expect(await unmarkedHangul(page), '영어 업무 홈(/)·쉘에 lang 표지 없는 한글이 남았다').toEqual([]);
+
+                const restoreSwitcher = page.getByRole('group', { name: 'Language' }).first();
+                await restoreSwitcher.getByRole('button', { name: '한국어', exact: true }).click();
+                await expect(page.locator('html')).toHaveAttribute('lang', 'ko', { timeout: 10000 });
+                await expect(page.getByRole('heading', { name: '업무 홈', exact: true })).toBeVisible();
+            } finally {
+                if (actor) await actor.context.close();
+                await fixture.dispose();
+            }
+        });
+    });
+
     test.describe('Locale on untranslated screens (ADR-0063)', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
         test('영어 로케일에서 아직 번역하지 않은 화면은 한국어로 그리고(html lang=ko) 그 사실을 영어로 알리며, 입력을 지킨 채 한국어로 돌아간다', async ({ page, context, baseURL }) => {

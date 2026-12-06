@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { useTranslations } from 'use-intl';
 import { Bell } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ import { canPermission } from '@/lib/auth/permissions';
  * 직접 렌더하는 시험(권한 철회)이 본다.
  */
 export function HeaderNotifications() {
+  const t = useTranslations('shell');
   const [isOpen, setIsOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
   const bellButtonRef = useRef<HTMLButtonElement>(null);
@@ -78,7 +80,7 @@ export function HeaderNotifications() {
       >
         {/* 이름은 aria-label 이 아니라 내용에서 나온다. aria-label 로 덮으면 보이는 배지 숫자(3·9+)가 이름의 낱말이 아니라
             보이는 글자가 이름에 없는 단추가 된다(axe 4.14 label-content-name-mismatch, WCAG 2.5.3). 배지는 상태 표시라 이름에서 뺀다. */}
-        <span className="sr-only">{unreadCount > 0 ? `알림, 읽지 않음 ${unreadCount}건` : '알림'}</span>
+        <span className="sr-only">{unreadCount > 0 ? t('bellUnread', { count: unreadCount }) : t('bell')}</span>
         <Bell size={20} aria-hidden="true" className={cn(unreadCount > 0 && 'animate-bounce-subtle')} />
         {unreadCount > 0 && (
           <Badge aria-hidden="true" className="absolute -top-1 -right-1 h-5 w-5 p-0 flex items-center justify-center bg-destructive text-destructive-foreground border-2 border-background font-bold text-xs shadow-lg">
@@ -90,7 +92,7 @@ export function HeaderNotifications() {
       {hasOpened && (
         <LocalChunkErrorBoundary
           resetKey={isOpen}
-          message="알림 창을 불러오지 못했습니다."
+          message={t('notificationDrawerLoadError')}
           onRetry={drawerChunk.retry}
           onClose={closeErrorAlert}
           autoFocusRetry
@@ -125,14 +127,14 @@ export function HeaderNotifications() {
             />
           ) : drawerChunk.status === 'error' && isOpen ? (
             <LazyChunkAlert
-              message="알림 창을 불러오지 못했습니다."
+              message={t('notificationDrawerLoadError')}
               onRetry={drawerChunk.retry}
               onClose={closeErrorAlert}
               autoFocusRetry
               className="fixed right-4 top-20 z-50 w-80 rounded-lg border border-destructive/30 bg-background p-4 text-sm text-foreground shadow-lg"
             />
           ) : isOpen ? (
-            <div role="status" className="sr-only">알림 창을 불러오는 중입니다…</div>
+            <div role="status" className="sr-only">{t('notificationDrawerLoading')}</div>
           ) : null}
         </LocalChunkErrorBoundary>
       )}

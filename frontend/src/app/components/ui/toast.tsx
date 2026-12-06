@@ -7,8 +7,6 @@ import { userFacingErrorMessage } from '@/lib/safe-error-log';
 
 type ToastType = 'success' | 'error' | 'info' | 'loading';
 
-const GENERIC_FAILURE = '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.';
-
 /*
  * [2026-09-30] 실패 한 번에 토스트는 하나다 — 주인은 실패를 아는 쪽이다.
  *
@@ -37,7 +35,7 @@ interface ClaimedFailure {
 }
 
 /** 화면이 실패를 직접 알린다 — 대기 중이거나 방금 뜬 전역 알림을 거둬 간다. */
-function claimFailureAnnouncement(displayMessage: string): ClaimedFailure {
+function claimFailureAnnouncement(displayMessage: string, genericFailure: string): ClaimedFailure {
   const reasons = new Set<string>();
   for (const [timer, message] of pendingGlobalFailures) {
     clearTimeout(timer);
@@ -54,13 +52,13 @@ function claimFailureAnnouncement(displayMessage: string): ClaimedFailure {
   }
 
   reasons.delete(displayMessage);
-  reasons.delete(GENERIC_FAILURE);
+  reasons.delete(genericFailure);
   return { replaceId, reason: reasons.size > 0 ? [...reasons].join(' ') : undefined };
 }
 
 /** 화면이 알리지 않은 실패만 띄운다. */
-function announceUnclaimedFailure(message: unknown): void {
-  const displayMessage = userFacingErrorMessage(message) ?? GENERIC_FAILURE;
+function announceUnclaimedFailure(message: unknown, genericFailure: string): void {
+  const displayMessage = userFacingErrorMessage(message) ?? genericFailure;
   const timer = setTimeout(() => {
     pendingGlobalFailures.delete(timer);
     const id = `api-error:${displayMessage}`;
@@ -78,17 +76,19 @@ function cancelPendingFailureAnnouncements(): void {
 const noop = () => {};
 
 export const useToast = () => {
+  const tTransport = useTranslations('transport');
+  const genericFailure = tTransport('generic');
   const toast = useCallback((message: unknown, type: ToastType = 'info') => {
     // Failsafe: format message as string to prevent rendering errors
     // 문자열을 포함한 모든 값에서 사용자 문장만 뽑는다 — 종전에는 객체를 JSON 원문으로,
     //   axios 오류는 transport 원문으로 보여 줬고, error.message 를 문자열로 넘긴 호출부의 transport 원문도 그대로 보였다.
-    const displayMessage = userFacingErrorMessage(message) ?? GENERIC_FAILURE;
+    const displayMessage = userFacingErrorMessage(message) ?? genericFailure;
 
     if (type === 'success') {
       sonnerToast.success(displayMessage);
     } else if (type === 'error') {
       // 화면이 실패의 주인이다 — 같은 실패의 전역 알림을 취소하거나 교체한다(위 주석).
-      const { replaceId, reason } = claimFailureAnnouncement(displayMessage);
+      const { replaceId, reason } = claimFailureAnnouncement(displayMessage, genericFailure);
       if (replaceId || reason) {
         sonnerToast.error(displayMessage, {
           ...(replaceId ? { id: replaceId } : {}),
@@ -102,7 +102,7 @@ export const useToast = () => {
     } else {
       sonnerToast(displayMessage);
     }
-  }, []);
+  }, [genericFailure]);
 
   const success = useCallback((message: string) => toast(message, 'success'), [toast]);
   const error = useCallback((message: unknown) => toast(message, 'error'), [toast]);
@@ -129,7 +129,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       const { message, status, transport } = detail;
       // 401(인증) 오류는 로그인 처리 영역에서 핸들링하므로 호출하지 않음
       if (status !== 401) {
-        announceUnclaimedFailure(TRANSPORT_FAILURES.has(transport) ? transportRef.current(transport as TransportFailure) : message);
+        announceUnclaimedFailure(
+          TRANSPORT_FAILURES.has(transport) ? transportRef.current(transport as TransportFailure) : message,
+          transportRef.current('generic'),
+        );
       }
     };
 

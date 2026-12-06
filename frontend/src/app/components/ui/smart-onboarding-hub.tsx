@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
+import { useTranslations } from 'use-intl';
 import { X,
   ChevronLeft, 
   Sparkles, 
@@ -48,6 +49,7 @@ function markSeen() {
  * 문구는 모든 프로필에 있는 기능만 말한다(축소 프로필에 없는 '고객지원' 을 안내하지 않는다).
  */
 export function SmartOnboardingHub() {
+  const t = useTranslations('shell');
   const [isOpen, setIsOpen] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
   const previousFocusRef = useRef<HTMLElement | null>(null);
@@ -97,28 +99,28 @@ export function SmartOnboardingHub() {
 
   const steps: TourStep[] = [
     {
-      title: "업무 포털 둘러보기",
-      description: "업무 포털의 주요 이동 방법과 화면 상태 안내를 차례로 확인할 수 있습니다. 언제든 닫고 현재 업무로 돌아갈 수 있습니다.",
+      title: t('onboardingTour1Title'),
+      description: t('onboardingTour1Desc'),
       icon: <Sparkles className="text-primary animate-pulse" size={40} />
     },
     {
-      title: "빠른 메뉴 찾기",
-      description: "화면 위쪽의 '빠른 이동' 을 누르거나 Ctrl(또는 Command)과 K 키를 함께 누르면 메뉴·즐겨찾기·최근 방문을 찾을 수 있습니다. 사이드바의 별로 자주 쓰는 메뉴를 즐겨찾기에 넣을 수 있습니다.",
+      title: t('onboardingTour2Title'),
+      description: t('onboardingTour2Desc'),
       icon: <Command className="text-hub-purple" size={40} />
     },
     {
-      title: "화면 상태 확인",
-      description: "화면은 불러오는 중, 결과 없음, 일부 실패, 권한 없음, 미지원 상태를 구분해 안내합니다. 오류가 계속되면 화면의 다시 시도를 이용하고, 오류 화면에 보이는 참조 번호를 관리자에게 알려 주세요.",
+      title: t('onboardingTour3Title'),
+      description: t('onboardingTour3Desc'),
       icon: <Activity className="text-destructive-emphasis" size={40} />
     },
     {
-      title: "키보드로 이동하기",
-      description: "Tab 키로 주요 작업을 이동하고 Enter 또는 Space 키로 실행할 수 있습니다. 팝업이 열리면 Escape 키로 닫을 수 있습니다.",
+      title: t('onboardingTour4Title'),
+      description: t('onboardingTour4Desc'),
       icon: <Layout className="text-hub-indigo" size={40} />
     },
     {
-      title: "다시 보기",
-      description: "이 안내는 오른쪽 위 계정 메뉴의 '사용 안내' 에서 언제든 다시 볼 수 있습니다. 제공되지 않는 기능은 가능한 작업과 제한 사유를 화면에서 안내합니다.",
+      title: t('onboardingTour5Title'),
+      description: t('onboardingTour5Desc'),
       icon: <CheckCircle2 className="text-success-emphasis" size={40} />
     }
   ];
@@ -127,14 +129,14 @@ export function SmartOnboardingHub() {
     if (hasSeenTour || suppressed) return null;
     return (
       <section
-        aria-label="사용 안내"
+        aria-label={t('userGuide')}
         className="fixed bottom-4 right-4 z-40 w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-border bg-card p-4 shadow-lg"
       >
-        <p className="text-sm font-semibold text-foreground">처음 오셨나요?</p>
-        <p className="mt-1 text-sm text-muted-foreground">메뉴를 찾는 방법과 화면 상태 안내를 짧게 확인할 수 있습니다.</p>
+        <p className="text-sm font-semibold text-foreground">{t('onboardingBannerTitle')}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{t('onboardingBannerDesc')}</p>
         <div className="mt-3 flex justify-end gap-2">
-          <Button type="button" variant="ghost" size="sm" onClick={markSeen}>다음에 보기</Button>
-          <Button type="button" size="sm" onClick={openTour}>사용 안내 보기</Button>
+          <Button type="button" variant="ghost" size="sm" onClick={markSeen}>{t('onboardingLater')}</Button>
+          <Button type="button" size="sm" onClick={openTour}>{t('onboardingOpenGuide')}</Button>
         </div>
       </section>
     );
@@ -179,7 +181,7 @@ export function SmartOnboardingHub() {
           </div>
           <div className="absolute bottom-10 left-10 flex items-center gap-3">
             <div className="w-2 h-2 rounded-full bg-primary animate-ping" />
-            <span className="text-xs font-bold text-surface-inverse-muted tracking-[0.4em]">기능 스포트라이트</span>
+            <span className="text-xs font-bold text-surface-inverse-muted tracking-[0.4em]">{t('onboardingSpotlight')}</span>
           </div>
         </div>
 
@@ -187,7 +189,7 @@ export function SmartOnboardingHub() {
         <div className="flex-1 p-12 flex flex-col justify-between">
           <button
             onClick={handleComplete}
-            aria-label="온보딩 닫기"
+            aria-label={t('onboardingClose')}
             data-testid="onboarding-close"
             className="absolute top-8 right-8 p-3 hover:bg-surface-inverse-foreground/5 rounded-lg transition-colors group"
           >
@@ -198,7 +200,7 @@ export function SmartOnboardingHub() {
             <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-700">
               <div className="flex items-center gap-2">
                 <div className="h-px w-8 bg-primary" />
-                <span className="text-xs font-bold text-surface-inverse-muted tracking-[0.3em]">사용 안내</span>
+                <span className="text-xs font-bold text-surface-inverse-muted tracking-[0.3em]">{t('userGuide')}</span>
               </div>
               <DialogTitle id="smart-onboarding-title" className="text-3xl font-bold tracking-tighter text-surface-inverse-foreground leading-[1.1]">
                 {steps[currentStep]?.title}
@@ -211,28 +213,28 @@ export function SmartOnboardingHub() {
             <div className="flex flex-col gap-4">
               <div className="flex items-center gap-3">
                 <CheckCircle2 size={16} className="text-success-emphasis" />
-                <span className="text-sm font-bold text-surface-inverse-foreground">권한에 맞는 메뉴와 바로가기</span>
+                <span className="text-sm font-bold text-surface-inverse-foreground">{t('onboardingHighlight1')}</span>
               </div>
               <div className="flex items-center gap-3">
                 <CheckCircle2 size={16} className="text-success-emphasis" />
-                <span className="text-sm font-bold text-surface-inverse-foreground">작업 상태와 제한 사항 안내</span>
+                <span className="text-sm font-bold text-surface-inverse-foreground">{t('onboardingHighlight2')}</span>
               </div>
             </div>
           </div>
 
           <div className="flex items-center justify-between gap-4 pt-10 border-t border-surface-inverse-border">
             <Button variant="ghost" onClick={prevStep} className={cn("rounded-lg font-bold px-6 text-surface-inverse-muted hover:text-surface-inverse-foreground transition-all", currentStep === 0 && "invisible")}>
-              <ChevronLeft size={20} /> 이전
+              <ChevronLeft size={20} /> {t('onboardingPrev')}
             </Button>
 
             <div className="flex gap-3">
               {currentStep < steps.length - 1 ? (
                 <Button onClick={nextStep} className="rounded-lg font-bold px-10 bg-primary text-primary-foreground shadow-[0_15px_30px_-5px_rgba(59,130,246,0.3)] hover:scale-[1.05] active:scale-95 transition-all gap-3">
-                  {currentStep === 0 ? "플랫폼 둘러보기" : "다음 기능"} <ArrowRight size={18} />
+                  {currentStep === 0 ? t('onboardingStartTour') : t('onboardingNextFeature')} <ArrowRight size={18} />
                 </Button>
               ) : (
                 <Button onClick={handleComplete} className="rounded-lg font-bold px-12 bg-success text-success-foreground shadow-[0_15px_30px_-5px_rgba(16,185,129,0.3)] hover:scale-[1.05] active:scale-95 transition-all gap-3">
-                  시작하기 <CheckCircle2 size={18} />
+                  {t('onboardingFinish')} <CheckCircle2 size={18} />
                 </Button>
               )}
             </div>

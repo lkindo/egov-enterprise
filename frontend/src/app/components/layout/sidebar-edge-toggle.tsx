@@ -1,9 +1,10 @@
 'use client';
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { useSidebarCollapsed } from '@/lib/layout/use-sidebar-collapsed';
-import { SIDEBAR_CONTENT_ID, SIDEBAR_TOGGLE_LABEL } from '@/lib/layout/sidebar-collapse-script';
+import { SIDEBAR_CONTENT_ID } from '@/lib/layout/sidebar-collapse-script';
 
 /**
  * 넓은 화면(lg 이상)의 사이드바 접기·펼치기 — 사이드바 오른쪽 경계선에 반쯤 걸친 원형 아이콘 단추 하나(2026-10-05).
@@ -37,6 +38,8 @@ import { SIDEBAR_CONTENT_ID, SIDEBAR_TOGGLE_LABEL } from '@/lib/layout/sidebar-c
  * 열기'와 서랍 안 '사이드바 닫기'가 맡는다. 인쇄에서는 globals.css 접힘 블록의 인쇄 규칙이 숨긴다.
  */
 export function SidebarEdgeToggle() {
+  const t = useTranslations('shell');
+  const toggleLabel = t('sidebarToggle');
   const { collapsed, toggle } = useSidebarCollapsed();
   return (
     <Button
@@ -45,10 +48,10 @@ export function SidebarEdgeToggle() {
       size="icon-sm"
       data-app-sidebar-edge-toggle=""
       onClick={toggle}
-      aria-label={SIDEBAR_TOGGLE_LABEL}
+      aria-label={toggleLabel}
       aria-expanded={!collapsed}
       aria-controls={SIDEBAR_CONTENT_ID}
-      title={SIDEBAR_TOGGLE_LABEL}
+      title={toggleLabel}
       className="absolute right-0 top-4 z-10 hidden translate-x-1/2 rounded-full border border-muted-foreground/50 bg-card shadow-md lg:inline-flex"
     >
       <ChevronLeft aria-hidden="true" data-sidebar-icon="collapse" className="size-4 sidebar-collapsed:hidden" />

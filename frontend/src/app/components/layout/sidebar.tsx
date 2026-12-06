@@ -3,6 +3,7 @@
 import { use, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'use-intl';
 import { Database, X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { cn } from '@/lib/utils';
@@ -23,9 +24,10 @@ import { useMenuBookmarkCleanup, useMenuBookmarks } from '@/hooks/api/use-menu-b
 import { SIDEBAR_CONTENT_ID } from '@/lib/layout/sidebar-collapse-script';
 import { SidebarEdgeToggle } from './sidebar-edge-toggle';
 import { LocaleSwitcher } from './LocaleSwitcher';
+import { SITE_IDENTITY } from '@/config/site-identity';
+import { contentLang } from '@/i18n/content-lang';
 
 const renderNavBookmark = (item: MenuInfo) => <NavBookmarkToggle menuNo={item.menuNo} menuNm={item.menuNm} />;
-import { SITE_IDENTITY } from '@/config/site-identity';
 
 const NO_MENUS: MenuInfo[] = [];
 
@@ -37,6 +39,8 @@ export function Sidebar({
   menusPromise?: Promise<MenuInfo[]>;
 }) {
   const resolvedMenus = menusPromise ? use(menusPromise) : initialMenus;
+  const t = useTranslations('shell');
+  const tCommon = useTranslations('common');
   const menuAuthorization = useMenuAuthorizationScope();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -113,12 +117,12 @@ export function Sidebar({
     ? activeMenuNo
     : findActiveMenu(topMenus, pathname, searchParams)?.topMenuNo ?? topMenus[0]?.menuNo ?? null;
   const activeTopMenu = topMenus.find((menu) => menu.menuNo === effectiveActiveMenuNo);
-  const prefetchedLeftMenus = activeTopMenu?.children ?? [];
+  const prefetchedLeftMenus = useMemo(() => activeTopMenu?.children ?? NO_MENUS, [activeTopMenu?.children]);
 
   // 전역 영역 선택은 HeaderSearchParamSync가 현재 URL로 동기화한다.
   // 여기서 첫 영역을 저장하면 같은 commit의 정확한 URL 선택을 덮어쓸 수 있다.
 
-  const { data: assignedMenus = prefetchedLeftMenus, isLoading: loading, isError: leftMenusFailed, refetch: refetchLeftMenus } = useQuery({
+  const { data: queriedLeftMenus, isLoading: loading, isError: leftMenusFailed, refetch: refetchLeftMenus } = useQuery({
     queryKey: menuKeys.left(effectiveActiveMenuNo, menuAuthorization.scope),
     queryFn: async () => {
       if (!effectiveActiveMenuNo) return [];
@@ -129,6 +133,7 @@ export function Sidebar({
     initialData: prefetchedLeftMenus.length > 0 ? prefetchedLeftMenus : undefined,
     staleTime: 5 * 60 * 1000,
   });
+  const assignedMenus = queriedLeftMenus ?? prefetchedLeftMenus;
   const menus = useMemo(() => openableMenus(assignedMenus, user), [assignedMenus, user]);
   const menuTree = useMemo(() => topMenus.map((menu) => menu.menuNo === effectiveActiveMenuNo
     ? { ...menu, children: menus } : menu), [topMenus, effectiveActiveMenuNo, menus]);
@@ -143,7 +148,7 @@ export function Sidebar({
         hidden={!isSidebarOpen}
         className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm opacity-100 transition-[opacity,display] transition-discrete duration-300 starting:opacity-0 [&[hidden]]:opacity-0 lg:hidden"
         onClick={() => setSidebarOpen(false)}
-        aria-label="주 메뉴 닫기"
+        aria-label={t('closeMainMenu')}
         tabIndex={-1}
       />
 
@@ -155,7 +160,7 @@ export function Sidebar({
         id="primary-sidebar"
         data-app-sidebar=""
         ref={sidebarRef}
-        aria-label="주 메뉴"
+        aria-label={t('sidebarLabel')}
         className={cn(
           'fixed left-0 top-0 z-[100] h-full w-[var(--app-sidebar-width)] border-r bg-card transition-[transform,visibility] duration-500 lg:top-[var(--app-header-height)] lg:h-[calc(100dvh-var(--app-header-height))]',
           isSidebarOpen
@@ -172,18 +177,18 @@ export function Sidebar({
           <div className="mb-10 flex items-center justify-between px-2 lg:hidden">
             <Link
               href="/"
-              aria-label="메인 화면으로 이동"
+              aria-label={t('goHome')}
               className="flex items-center gap-3.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               onClick={() => setSidebarOpen(false)}
             >
               <div className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-hub-item)] bg-surface-inverse shadow-lg">
-                <span className="text-lg font-bold text-primary">{SITE_IDENTITY.logoMark}</span>
+                <span lang={contentLang(SITE_IDENTITY.logoMark)} className="text-lg font-bold text-primary">{SITE_IDENTITY.logoMark}</span>
               </div>
               <div className="flex flex-col">
-                <span className="text-base font-bold leading-none tracking-tighter text-foreground">
+                <span lang={contentLang(SITE_IDENTITY.siteShortName)} className="text-base font-bold leading-none tracking-tighter text-foreground">
                   {SITE_IDENTITY.siteShortName}
                 </span>
-                <span className="text-xs font-semibold tracking-tight text-muted-foreground">
+                <span lang={contentLang(SITE_IDENTITY.portalShortName)} className="text-xs font-semibold tracking-tight text-muted-foreground">
                   {SITE_IDENTITY.portalShortName}
                 </span>
               </div>
@@ -193,7 +198,7 @@ export function Sidebar({
               variant="ghost"
               size="icon"
               onClick={() => setSidebarOpen(false)}
-              aria-label="사이드바 닫기"
+              aria-label={t('closeSidebar')}
               className="rounded-lg focus-visible:ring-2 focus-visible:ring-primary"
             >
               <X size={20} className="text-muted-foreground" />
@@ -202,14 +207,14 @@ export function Sidebar({
           {/* [2026-11-26 ADR-0063] 서랍으로 쓰는 폭(lg 미만, 머리글에 언어 선택기를 둘 자리가 없는 폭)은 서랍 맨 위에서 언어를 고른다. */}
           <LocaleSwitcher className="mb-6 self-start lg:hidden" />
 
-          <nav className="flex-1 space-y-1" aria-label="주 메뉴 탐색">
+          <nav className="flex-1 space-y-1" aria-label={t('sidebarNavLabel')}>
             <div
               role="group"
               aria-labelledby="sidebar-domain-heading"
               className="mb-6 space-y-1 border-b border-border/60 pb-5 xl:hidden"
             >
               <p id="sidebar-domain-heading" className="mb-2 px-2 text-xs font-bold text-muted-foreground">
-                서비스 영역
+                {t('serviceDomains')}
               </p>
               {topMenus.map((domain, index) => {
                 const isActive = effectiveActiveMenuNo === domain.menuNo;
@@ -227,7 +232,7 @@ export function Sidebar({
                         : 'text-muted-foreground',
                     )}
                   >
-                    {domain.menuNm}
+                    <span lang={contentLang(domain.menuNm)}>{domain.menuNm}</span>
                   </Button>
                 );
               })}
@@ -235,12 +240,13 @@ export function Sidebar({
 
             {showBookmarks && (
               <div role="group" aria-labelledby="sidebar-favorites-heading" className="mb-6 space-y-1 border-b border-border/60 pb-5">
-                <p id="sidebar-favorites-heading" className="mb-2 px-2 text-xs font-bold text-muted-foreground">즐겨찾기</p>
+                <p id="sidebar-favorites-heading" className="mb-2 px-2 text-xs font-bold text-muted-foreground">{t('favorites')}</p>
                 <ul className="space-y-1">
                   {favoriteMenus.map((menu) => (
                     <li key={menu.menuNo}>
                       <Link
                         href={resolveMenuInternalRoute(menu) ?? '/'}
+                        lang={contentLang(menu.menuNm)}
                         onClick={() => setSidebarOpen(false)}
                         className="flex min-h-[var(--control-h)] items-center rounded-[var(--radius-hub-item)] px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                       >
@@ -251,34 +257,34 @@ export function Sidebar({
                 </ul>
                 {(bookmarksFailed || topMenusFailed) ? (
                   <div role="alert" className="space-y-2 px-2 text-xs text-muted-foreground">
-                    <p>즐겨찾기의 현재 상태를 확인하지 못했습니다.</p>
-                    <Button type="button" variant="outline" size="sm" aria-label="즐겨찾기 상태 다시 확인"
+                    <p>{t('bookmarksError')}</p>
+                    <Button type="button" variant="outline" size="sm" aria-label={t('recheckBookmarkStatus')}
                       onClick={() => { void refetchTopMenus(); void refetchBookmarks(); }}>
-                      상태 다시 확인
+                      {t('recheckStatus')}
                     </Button>
                   </div>
                 ) : unavailableCount === undefined ? (
-                  <p role="status" className="px-2 text-xs text-muted-foreground">즐겨찾기의 현재 상태를 확인하는 중입니다.</p>
+                  <p role="status" className="px-2 text-xs text-muted-foreground">{t('bookmarksChecking')}</p>
                 ) : unavailableCount > 0 ? (
-                  <p className="px-2 text-xs text-muted-foreground">사용할 수 없는 즐겨찾기 {unavailableCount}개가 보관되어 있습니다.</p>
+                  <p className="px-2 text-xs text-muted-foreground">{t('bookmarksUnavailableCount', { count: unavailableCount })}</p>
                 ) : null}
                 {(unavailableCount === undefined || unavailableCount > 0 || bookmarkCleanup.pending) && (
                   <Button type="button" variant="outline" size="sm" className="ml-2 mt-2"
-                    aria-label="사용할 수 없는 즐겨찾기 정리"
+                    aria-label={t('cleanupUnavailableBookmarks')}
                     aria-busy={bookmarkCleanup.pending}
                     aria-disabled={!canCleanupBookmarks || bookmarkCleanup.pending}
                     disabled={!canCleanupBookmarks && !bookmarkCleanup.pending}
                     onClick={() => { void bookmarkCleanup.cleanup(); }}>
-                    정리
+                    {t('cleanupAction')}
                   </Button>
                 )}
               </div>
             )}
 
             <div className="mb-6 flex items-center justify-between px-2">
-              <p className="text-xs font-bold tracking-tight text-muted-foreground">전체 메뉴</p>
+              <p className="text-xs font-bold tracking-tight text-muted-foreground">{t('allMenus')}</p>
               {activeTopMenu && (
-                <Badge variant="secondary" className="border-none px-2 py-0 text-xs">
+                <Badge lang={contentLang(activeTopMenu.menuNm)} variant="secondary" className="border-none px-2 py-0 text-xs">
                   {activeTopMenu.menuNm}
                 </Badge>
               )}
@@ -286,7 +292,7 @@ export function Sidebar({
 
             {loading ? (
               <div className="space-y-4 animate-pulse" role="status">
-                <span className="sr-only">메뉴를 불러오는 중</span>
+                <span className="sr-only">{t('menusLoading')}</span>
                 {[1, 2, 3, 4, 5].map((item) => (
                   <div key={`loading-${item}`} className="h-10 w-full rounded-lg bg-muted/30" />
                 ))}
@@ -297,15 +303,15 @@ export function Sidebar({
                 <Database size={32} className="mx-auto" aria-hidden="true" />
                 {topMenusFailed || leftMenusFailed ? (
                   <div role="alert" className="space-y-3">
-                    <p className="text-sm font-bold tracking-tight">메뉴를 불러오지 못했습니다.</p>
+                    <p className="text-sm font-bold tracking-tight">{t('menusLoadError')}</p>
                     <Button type="button" variant="outline" size="sm"
                       onClick={() => { void refetchTopMenus(); void refetchLeftMenus(); }}>
-                      다시 시도
+                      {tCommon('retry')}
                     </Button>
                   </div>
                 ) : (
                   <p className="text-sm font-bold tracking-tight">
-                    {assignedMenus.length > 0 ? '이 영역에는 열 수 있는 메뉴가 없습니다.' : '이 계정에 배정된 메뉴가 없습니다.'}
+                    {assignedMenus.length > 0 ? t('noOpenableMenus') : t('noAssignedMenus')}
                   </p>
                 )}
               </div>
@@ -323,9 +329,9 @@ export function Sidebar({
 
           <div className="mt-auto px-2 pb-10 pt-8">
             <div className="rounded-[var(--radius-hub-item)] border border-border bg-muted/40 p-4">
-              <p className="text-xs font-bold text-foreground">업무 포털</p>
+              <p className="text-xs font-bold text-foreground">{t('portalCardTitle')}</p>
               <p className="mt-1 text-xs font-medium leading-relaxed text-muted-foreground">
-                계정 권한에 따라 사용할 수 있는 메뉴가 표시됩니다.
+                {t('portalCardDescription')}
               </p>
             </div>
           </div>

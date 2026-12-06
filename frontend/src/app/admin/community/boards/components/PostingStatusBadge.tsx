@@ -1,7 +1,10 @@
+'use client';
+
+import { useTranslations } from 'use-intl';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { toDisplayYmd } from '@/lib/format-date';
-import { isQnaSolved, qnaStatusLabel } from '@/lib/board/qna-status';
+import { isQnaSolved } from '@/lib/board/qna-status';
 import type { BoardPostingStatus } from '@/types/business/board';
 
 /*
@@ -10,10 +13,6 @@ import type { BoardPostingStatus } from '@/types/business/board';
   않는다 — 상태가 없으면(통합 검색·공개 FAQ 응답처럼 서버가 싣지 않는 경로) 아무것도 그리지 않는다. [결정 5] 상단 고정 표지도 같은
   원칙으로 서버 판정(BoardDto.pinned)만 그린다.
 */
-
-const SCHEDULED_NOTE = '게시 시작일 전이라 다른 사용자에게는 보이지 않습니다.';
-const ENDED_NOTE = '게시 종료일이 지나 다른 사용자에게는 보이지 않습니다.';
-const PINNED_NOTE = '게시판 목록 맨 위에 고정한 글입니다.';
 
 // [2026-11-26 PR-3b 6번] 모양은 Badge 의 작은(sm) 연한 변형에서 온다 — 여기는 제목 옆 배치만 더한다.
 const BADGE_CLASS = 'ml-1.5 align-middle font-semibold';
@@ -28,6 +27,7 @@ export function PostingStatusBadge({ status, startYmd }: {
   status?: BoardPostingStatus | null;
   startYmd?: string | null;
 }) {
+  const t = useTranslations('home');
   if (status === 'SCHEDULED') {
     const start = toDisplayYmd(startYmd, '');
     return (
@@ -35,20 +35,20 @@ export function PostingStatusBadge({ status, startYmd }: {
         variant="info-soft"
         size="sm"
         className={BADGE_CLASS}
-        title={start ? `게시 시작일 ${start} 전이라 다른 사용자에게는 보이지 않습니다.` : SCHEDULED_NOTE}
+        title={start ? t('postingScheduledTitle', { date: start }) : t('postingScheduledNote')}
       >
-        예약
-        {start ? <span className="sr-only"> · 게시 시작일 {start}</span> : null}
+        {t('postingStatusScheduled')}
+        {start ? <span className="sr-only">{t('postingStartDateSr', { date: start })}</span> : null}
         {/* [2026-10-26 ADR-0043 1차 UX-14] 설명을 마우스 올림(title)에만 두지 않는다 — 화면 낭독기에도 전한다. */}
-        <span className="sr-only"> · 다른 사용자에게는 아직 보이지 않습니다</span>
+        <span className="sr-only">{t('postingNotVisibleYetSr')}</span>
       </Badge>
     );
   }
   if (status === 'ENDED') {
     return (
-      <Badge variant="muted" size="sm" className={BADGE_CLASS} title={ENDED_NOTE}>
-        게시 종료
-        <span className="sr-only"> · 다른 사용자에게는 보이지 않습니다</span>
+      <Badge variant="muted" size="sm" className={BADGE_CLASS} title={t('postingEndedNote')}>
+        {t('postingStatusEnded')}
+        <span className="sr-only">{t('postingNotVisibleSr')}</span>
       </Badge>
     );
   }
@@ -63,6 +63,7 @@ export function PostingStatusBadge({ status, startYmd }: {
  * @param endYmd 고정 종료일(yyyyMMdd). 서버는 지금 고정 중일 때만 싣는다.
  */
 export function PinnedBadge({ pinned, endYmd }: { pinned?: boolean | null; endYmd?: string | null }) {
+  const t = useTranslations('home');
   if (pinned !== true) return null;
   const end = toDisplayYmd(endYmd, '');
   return (
@@ -70,20 +71,14 @@ export function PinnedBadge({ pinned, endYmd }: { pinned?: boolean | null; endYm
       variant="primary-soft"
       size="sm"
       className={BADGE_CLASS}
-      title={end ? `${end}까지 게시판 목록 맨 위에 고정한 글입니다.` : PINNED_NOTE}
+      title={end ? t('postingPinnedTitle', { date: end }) : t('postingPinnedNote')}
     >
-      상단 고정
-      {end ? <span className="sr-only"> · {end}까지</span> : null}
-      <span className="sr-only"> · 게시판 목록 맨 위에 고정한 글</span>
+      {t('postingStatusPinned')}
+      {end ? <span className="sr-only">{t('postingPinnedUntilSr', { date: end })}</span> : null}
+      <span className="sr-only">{t('postingPinnedSr')}</span>
     </Badge>
   );
 }
-
-const LABELS: Readonly<Record<BoardPostingStatus, string>> = {
-  SCHEDULED: '예약',
-  POSTING: '게시 중',
-  ENDED: '게시 종료',
-};
 
 /** 점과 글자로 그리는 운영 화면 상태 칸 — Badge 의 작은 외곽선 변형에 점 간격·모서리·보통 굵기만 더한다. */
 const DOT_LABEL_CLASS = 'gap-1.5 rounded-md font-normal';
@@ -94,16 +89,23 @@ const DOT_CLASS: Readonly<Record<BoardPostingStatus, string>> = {
   ENDED: 'bg-muted-foreground',
 };
 
+const LABEL_KEY: Readonly<Record<BoardPostingStatus, 'postingStatusScheduled' | 'postingStatusActive' | 'postingStatusEnded'>> = {
+  SCHEDULED: 'postingStatusScheduled',
+  POSTING: 'postingStatusActive',
+  ENDED: 'postingStatusEnded',
+};
+
 /**
  * 운영 화면 게시물 탭의 게시 상태 칸(설계서 §5.4·§5.7 — 게시 중 / 예약 / 게시 종료). 세 상태를 모두 점과 글자로 그린다 — 색만으로
  * 구분하지 않는다(WCAG 1.4.1). 서버가 상태를 싣지 않았으면 지어내지 않고 '—' 로 둔다.
  */
 export function PostingStatusLabel({ status }: { status?: BoardPostingStatus | null }) {
-  if (!status || !(status in LABELS)) return <span className="text-muted-foreground">—</span>;
+  const t = useTranslations('home');
+  if (!status || !(status in LABEL_KEY)) return <span className="text-muted-foreground">—</span>;
   return (
     <Badge variant="outline" size="sm" className={DOT_LABEL_CLASS}>
       <span className={cn('size-1.5 rounded-full', DOT_CLASS[status])} aria-hidden="true" />
-      {LABELS[status]}
+      {t(LABEL_KEY[status])}
     </Badge>
   );
 }
@@ -113,11 +115,12 @@ export function PostingStatusLabel({ status }: { status?: BoardPostingStatus | n
  * '답변 대기' 로 부르지 않는다(해결 표시는 답변 여부가 아니다). 게시 상태 칸과 같게 점과 글자로 그려 색만으로 구분하지 않는다(WCAG 1.4.1).
  */
 export function QnaStatusLabel({ qnaSttsCd }: { qnaSttsCd?: string | null }) {
+  const t = useTranslations('home');
   const solved = isQnaSolved(qnaSttsCd ?? undefined);
   return (
     <Badge variant="outline" size="sm" className={DOT_LABEL_CLASS}>
       <span className={cn('size-1.5 rounded-full', solved ? 'bg-success' : 'bg-warning')} aria-hidden="true" />
-      {qnaStatusLabel(qnaSttsCd)}
+      {solved ? t('qnaSolved') : t('qnaUnsolved')}
     </Badge>
   );
 }

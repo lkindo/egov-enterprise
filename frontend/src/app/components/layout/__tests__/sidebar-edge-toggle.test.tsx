@@ -29,11 +29,11 @@ import {
   SIDEBAR_COLLAPSED_ATTRIBUTE,
   SIDEBAR_COLLAPSED_STORAGE_KEY,
   SIDEBAR_CONTENT_ID,
-  SIDEBAR_TOGGLE_LABEL,
 } from '@/lib/layout/sidebar-collapse-script';
 import { setSidebarCollapsed } from '@/lib/layout/use-sidebar-collapsed';
 import { Sidebar } from '../sidebar';
 import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
+import ko from '../../../../../messages/ko.json';
 
 const menu = vi.hoisted(() => ({ getHeadMenus: vi.fn(), getLeftMenus: vi.fn(), getMyBookmarkStatus: vi.fn() }));
 vi.mock('@/services/business/user/MenuService', () => ({ menuService: menu }));
@@ -57,7 +57,7 @@ function renderSidebar() {
 
 const html = () => document.documentElement;
 const sidebar = () => screen.getByRole('complementary', { name: '주 메뉴' });
-const edgeToggle = () => within(sidebar()).getByRole('button', { name: SIDEBAR_TOGGLE_LABEL });
+const edgeToggle = () => within(sidebar()).getByRole('button', { name: ko.shell.sidebarToggle });
 
 describe('사이드바 경계선 접기·펼치기 단추', () => {
   beforeEach(() => {
@@ -93,10 +93,10 @@ describe('사이드바 경계선 접기·펼치기 단추', () => {
     renderSidebar();
     const toggle = edgeToggle();
 
-    expect(SIDEBAR_TOGGLE_LABEL).toBe('사이드바 접기·펼치기');
+    expect(ko.shell.sidebarToggle).toBe('사이드바 접기·펼치기');
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(toggle).toHaveAttribute('aria-controls', SIDEBAR_CONTENT_ID);
-    expect(toggle).toHaveAttribute('title', SIDEBAR_TOGGLE_LABEL);
+    expect(toggle).toHaveAttribute('title', ko.shell.sidebarToggle);
     // 아이콘만 둔다 — 아이콘 밖에 보이는 글자가 없다(접근 이름은 aria-label). 테스트 설정의 아이콘 대역은 이름을 글자로
     //   그리므로 아이콘을 뺀 나머지만 본다.
     const withoutIcons = toggle.cloneNode(true) as HTMLElement;
@@ -148,8 +148,8 @@ describe('사이드바 경계선 접기·펼치기 단추', () => {
     expect(html()).toHaveAttribute(SIDEBAR_COLLAPSED_ATTRIBUTE, 'true');
     expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY)).toBe('1');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle).toHaveAttribute('title', SIDEBAR_TOGGLE_LABEL);
-    expect(toggle).toHaveAccessibleName(SIDEBAR_TOGGLE_LABEL);
+    expect(toggle).toHaveAttribute('title', ko.shell.sidebarToggle);
+    expect(toggle).toHaveAccessibleName(ko.shell.sidebarToggle);
     // 단추가 DOM 에 남아 같은 요소다 — 포커스가 문서 처음으로 떨어지지 않는다(2.4.3).
     expect(edgeToggle()).toBe(toggle);
     expect(toggle).toHaveFocus();
@@ -203,7 +203,7 @@ describe('사이드바 경계선 접기·펼치기 단추', () => {
 
     renderSidebar();
     expect(edgeToggle()).toHaveAttribute('aria-expanded', 'false');
-    expect(edgeToggle()).toHaveAttribute('title', SIDEBAR_TOGGLE_LABEL);
+    expect(edgeToggle()).toHaveAttribute('title', ko.shell.sidebarToggle);
   });
 });
 

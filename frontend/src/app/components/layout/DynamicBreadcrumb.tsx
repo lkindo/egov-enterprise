@@ -4,7 +4,9 @@ import { useState, useEffect, useSyncExternalStore } from 'react';
 import { browserQueryClient, subscribeBrowserQueryClient } from '@/lib/query/browser-query-client';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { useTranslations } from 'use-intl';
 import { Home, ChevronRight } from 'lucide-react';
+import { contentLang } from '@/i18n/content-lang';
 import { menuService } from '@/services/business/user/MenuService';
 import { menuKeys } from '@/queries/menu-keys';
 import { cn } from '@/lib/utils';
@@ -28,6 +30,7 @@ interface BreadcrumbItem {
  * ② 메뉴의 하위 화면(상세·등록)일 때 마지막 한 단계로만 쓴다. 메뉴 이름은 운영 중 바뀔 수 있으므로 원천은 늘 서버 트리다.
  */
 export function DynamicBreadcrumb({ customItems = [], currentLabel }: { customItems?: BreadcrumbItem[]; currentLabel?: string }) {
+  const t = useTranslations('shell');
   const pathname = usePathname();
   const searchParams = useSearchParams();
   // [2026-10-26] 조회 조건은 값으로 비교한다. 객체로 비교하면 렌더마다 새 객체를 주는 호출자(시험 대역 등)에서 메뉴 조회가 끝없이
@@ -120,13 +123,13 @@ export function DynamicBreadcrumb({ customItems = [], currentLabel }: { customIt
     // 종전에는 이름 없는 <nav> 안에 평평한 Link/span 나열이라, 스크린리더가 "몇 단계 중
     // 어디인가"도 "여기가 현재 페이지인가"도 알 수 없었다.
     <nav
-      aria-label="현재 위치"
+      aria-label={t('breadcrumbLabel')}
       className="flex items-center gap-2 text-sm text-muted-foreground bg-muted/30 p-3 px-5 rounded-lg w-fit mb-4 border border-primary/5 shadow-sm"
     >
       <ol className="flex items-center gap-2">
         <li>
           <Link href="/" className="hover:text-foreground flex items-center gap-1.5 transition-colors">
-            <Home className="w-4 h-4" aria-hidden="true" /> 홈
+            <Home className="w-4 h-4" aria-hidden="true" /> {t('breadcrumbHome')}
           </Link>
         </li>
 
@@ -136,11 +139,12 @@ export function DynamicBreadcrumb({ customItems = [], currentLabel }: { customIt
             <li key={`${item.name}-${index}`} className="flex items-center gap-2">
               <ChevronRight className="w-4 h-4 opacity-30" aria-hidden="true" />
               {item.href && !isCurrent ? (
-                <Link href={item.href} className="hover:text-primary transition-colors font-bold">
+                <Link href={item.href} lang={contentLang(item.name)} className="hover:text-primary transition-colors font-bold">
                   {item.name}
                 </Link>
               ) : (
                 <span
+                  lang={contentLang(item.name)}
                   aria-current={isCurrent ? 'page' : undefined}
                   className={cn("font-bold", isCurrent ? "text-foreground" : "")}
                 >

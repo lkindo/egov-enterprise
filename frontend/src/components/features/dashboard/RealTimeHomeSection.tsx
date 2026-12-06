@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { useTranslations } from 'use-intl';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
@@ -17,10 +18,11 @@ const RealTimeDashboard = dynamic(() => import('@/components/features/dashboard/
 });
 
 export function RealTimeHomeSection() {
+  const t = useTranslations('home');
   return (
     <section aria-labelledby="home-realtime" className="rounded-md border border-border bg-card p-4">
       <h2 id="home-realtime" className="mb-3 text-[length:var(--font-size-body)] font-semibold text-foreground">
-        실시간 상태
+        {t('realtimeHeading')}
       </h2>
       <RealTimeDashboard />
     </section>

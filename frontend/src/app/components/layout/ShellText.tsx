@@ -11,3 +11,8 @@ export function CommonText({ k, values }: { k: keyof AppMessages['common']; valu
   const t = useTranslations('common');
   return t(k, values);
 }
+
+export function HomeText({ k }: { k: keyof AppMessages['home'] }) {
+  const t = useTranslations('home');
+  return t(k);
+}

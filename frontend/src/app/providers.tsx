@@ -51,7 +51,7 @@ z.setErrorMap((issue) => {
   return { message: issue.message || '입력값이 올바르지 않습니다.' };
 });
 
-import { UserInfo } from '@/services/foundation/auth/authService';
+import type { UserInfo } from '@/services/foundation/auth/authService';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { browserQueryClient, rememberBrowserQueryClient } from '@/lib/query/browser-query-client';
 import { RouteHistoryRecorder } from '@/app/components/navigation/RouteHistoryRecorder';

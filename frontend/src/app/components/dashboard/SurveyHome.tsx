@@ -1,12 +1,13 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { useTranslations } from 'use-intl';
 import { homeKeys } from '@/queries/home-keys';
 import { useAuth } from '@/contexts/AuthContext';
 import { todayStorageYmd } from '@/lib/format-date';
 import { getSurveyStatus } from '@/lib/survey-status';
 import { surveyParticipationService } from '@/services/foundation/survey/SurveyParticipationService';
-import { HomeSummaryCard, summaryValue } from './HomeSummaryCard';
+import { HomeSummaryCard, useSummaryValue } from './HomeSummaryCard';
 
 /**
  * 업무 홈의 '참여할 설문' 카드(2026-10-20). 설문 기능 소유이고 업무 홈 셸에는 home-sections 기여(extensions/survey/home-sections.ts)로
@@ -21,6 +22,7 @@ const PAGE_LIMIT = 100;
 const MAX_ITEMS = 2;
 
 export function SurveyToAnswerCard() {
+  const t = useTranslations('home');
   const { user } = useAuth();
   const surveys = useQuery({
     queryKey: [...homeKeys.all, 'surveys-to-answer', user?.id] as const,
@@ -31,13 +33,14 @@ export function SurveyToAnswerCard() {
   const list = surveys.data?.list ?? [];
   const open = list.filter(survey => survey.rlsYn !== 'N' && survey.responded !== true && getSurveyStatus(survey, today) === 'active');
   const partial = typeof surveys.data?.total === 'number' && surveys.data.total > list.length;
+  const value = useSummaryValue(surveys, surveys.data ? open.length : null);
   return (
     <HomeSummaryCard
       href="/survey"
-      label="참여할 설문"
-      value={summaryValue(surveys, surveys.data ? open.length : null)}
-      items={open.slice(0, MAX_ITEMS).map(survey => survey.srvyTtl || `${survey.srvySn}번 설문`)}
-      note={partial ? `설문 ${list.length}건에서 셌습니다.` : undefined}
+      label={t('surveyToAnswerLabel')}
+      value={value}
+      items={open.slice(0, MAX_ITEMS).map(survey => survey.srvyTtl || t('surveyFallback', { sn: survey.srvySn }))}
+      note={partial ? t('surveyScopeNote', { count: list.length }) : undefined}
     />
   );
 }

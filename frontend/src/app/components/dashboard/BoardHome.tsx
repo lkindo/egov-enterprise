@@ -2,7 +2,9 @@
 
 import { useId } from 'react';
 import Link from 'next/link';
+import { useTranslations } from 'use-intl';
 import { useQuery } from '@tanstack/react-query';
+import { contentLang } from '@/i18n/content-lang';
 import { Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -29,12 +31,11 @@ function useBoardHome() {
   운영 상태이지 장애가 아니므로 '조회 실패·잠시 후 다시' 라고 말하지 않고, 글쓰기·전체 보기처럼 닫힌 게시판으로 보내는 단추를 감춘다.
   조회 실패(목록 []·전체 수 null 이고 표지 false)는 지금처럼 실패라고 말한다 — 둘을 합치지 않는다.
 */
-const UNAVAILABLE_BOARD_MESSAGE = '지금 이 게시판을 운영하지 않습니다.';
-
-function totalValue(total: number | null | undefined, pending: boolean, unavailable: boolean) {
-  if (pending) return '확인 중';
-  if (unavailable) return '운영 안 함';
-  return total === null || total === undefined ? '조회 실패' : `${total}건`;
+function useBoardTotalValue(total: number | null | undefined, pending: boolean, unavailable: boolean) {
+  const t = useTranslations('home');
+  if (pending) return t('pending');
+  if (unavailable) return t('boardDisabled');
+  return total === null || total === undefined ? t('loadFailed') : t('countUnit', { count: total });
 }
 
 /*
@@ -45,23 +46,27 @@ function totalValue(total: number | null | undefined, pending: boolean, unavaila
   '조회 실패' 라고 말한다(결재 대기와 같은 규칙).
 */
 export function BoardTaskTotalCard() {
+  const t = useTranslations('home');
   const home = useBoardHome();
+  const value = useBoardTotalValue(home.data?.taskListTotal, home.isPending, home.data?.taskListUnavailable === true);
   if (home.data === null) return null;
   return (
     <li className="rounded-md border border-border bg-card px-4 py-3">
-      <span className="text-[length:var(--font-size-body)] text-muted-foreground">업무게시판 글</span>
-      <span className="mt-1 block text-2xl font-bold tabular-nums text-foreground">{totalValue(home.data?.taskListTotal, home.isPending, home.data?.taskListUnavailable === true)}</span>
+      <span className="text-[length:var(--font-size-body)] text-muted-foreground">{t('boardTaskTotalLabel')}</span>
+      <span className="mt-1 block text-2xl font-bold tabular-nums text-foreground">{value}</span>
     </li>
   );
 }
 
 export function BoardNoticeTotalCard() {
+  const t = useTranslations('home');
   const home = useBoardHome();
+  const value = useBoardTotalValue(home.data?.notiListTotal, home.isPending, home.data?.notiListUnavailable === true);
   if (home.data === null) return null;
   return (
     <li className="rounded-md border border-border bg-card px-4 py-3">
-      <span className="text-[length:var(--font-size-body)] text-muted-foreground">공지사항</span>
-      <span className="mt-1 block text-2xl font-bold tabular-nums text-foreground">{totalValue(home.data?.notiListTotal, home.isPending, home.data?.notiListUnavailable === true)}</span>
+      <span className="text-[length:var(--font-size-body)] text-muted-foreground">{t('boardNoticeTotalLabel')}</span>
+      <span className="mt-1 block text-2xl font-bold tabular-nums text-foreground">{value}</span>
     </li>
   );
 }
@@ -72,6 +77,7 @@ export function BoardNoticeTotalCard() {
   싣는다 — 그 화면은 bbsId 가 없으면 공지사항으로 기본값을 잡는데, 업무 홈에서 누른 글쓰기가 공지 방송이 되면 안 된다.
 */
 export function BoardNewPostAction() {
+  const t = useTranslations('home');
   const home = useBoardHome();
   if (home.data === null) return null;
   // [2026-10-26 ADR-0043 SET-07] 업무게시판을 운영하지 않으면 글쓰기 단추가 닫힌 게시판의 작성 화면으로 보낸다 — 단추를 감춘다.
@@ -79,7 +85,7 @@ export function BoardNewPostAction() {
   return (
     <Button asChild size="sm" variant="outline">
       <Link href={`/admin/community/boards/insert-board-article?bbsId=${TASK_BOARD_ID}`}>
-        <Plus size={16} aria-hidden="true" /> 새 게시글 작성
+        <Plus size={16} aria-hidden="true" /> {t('boardNewPost')}
       </Link>
     </Button>
   );
@@ -106,6 +112,7 @@ function HomeListSection({ title, items, total, unavailable, moreHref, moreLabel
     [2026-10-26] 종전 id 는 `home-section-${moreLabel}` 이라 '공지 전체 보기' 의 공백이 그대로 들어갔다. aria-labelledby 는 공백을 ID
     구분자로 읽으므로 구역이 이름을 잃어 보조기술에 'region' 으로 드러나지 않았다. 공백 없는 React id 를 쓴다(서버·브라우저가 같다).
   */
+  const t = useTranslations('home');
   const headingId = useId();
 
   return (
@@ -125,7 +132,7 @@ function HomeListSection({ title, items, total, unavailable, moreHref, moreLabel
       </div>
       {unavailable ? (
         <p className="px-4 py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">
-          {UNAVAILABLE_BOARD_MESSAGE}
+          {t('boardUnavailable')}
         </p>
       ) : items.length > 0 ? (
         <ul className="divide-y divide-border">
@@ -133,12 +140,16 @@ function HomeListSection({ title, items, total, unavailable, moreHref, moreLabel
             <li key={item.id || `${title}-${index}`} className="flex items-baseline justify-between gap-3 px-4 py-2">
               <span className="min-w-0 flex-1 truncate text-[length:var(--font-size-body)] text-foreground">
                 {item.bbsId && item.pstSn
-                  ? <Link href={`/admin/community/boards/detail?bbsId=${encodeURIComponent(item.bbsId)}&pstSn=${item.pstSn}`} className="underline-offset-4 hover:text-primary hover:underline">{item.title}</Link>
-                  : item.title}
+                  ? (
+                    <Link href={`/admin/community/boards/detail?bbsId=${encodeURIComponent(item.bbsId)}&pstSn=${item.pstSn}`} className="underline-offset-4 hover:text-primary hover:underline">
+                      <span lang={contentLang(item.title ?? '')}>{item.title}</span>
+                    </Link>
+                  )
+                  : <span lang={contentLang(item.title ?? '')}>{item.title}</span>}
                 {/* [2026-10-23 ADR-0040 결정 3] 예약·게시 종료 글(작성자에게만 온다)은 서버 판정 표지를 붙인다. */}
                 <PostingStatusBadge status={item.postingStatus} startYmd={item.postingStartYmd} />
                 {item.isNew && (
-                  <span className="ml-2 rounded bg-info px-1.5 py-0.5 text-xs font-bold text-info-foreground">신규</span>
+                  <span className="ml-2 rounded bg-info px-1.5 py-0.5 text-xs font-bold text-info-foreground">{t('boardNewBadge')}</span>
                 )}
               </span>
               <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{item.date || '-'}</span>
@@ -147,7 +158,7 @@ function HomeListSection({ title, items, total, unavailable, moreHref, moreLabel
         </ul>
       ) : (
         <p className="px-4 py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">
-          {total === null ? '목록을 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.' : emptyMessage}
+          {total === null ? t('boardLoadFailed') : emptyMessage}
         </p>
       )}
     </section>
@@ -155,6 +166,7 @@ function HomeListSection({ title, items, total, unavailable, moreHref, moreLabel
 }
 
 export function BoardHomeLists() {
+  const t = useTranslations('home');
   const home = useBoardHome();
   if (home.data === null) return null;
   if (home.isPending) {
@@ -174,22 +186,22 @@ export function BoardHomeLists() {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <HomeListSection
-        title="업무게시판 최근 글"
+        title={t('boardTaskRecentTitle')}
         items={data?.initialTaskList ?? []}
         total={data ? data.taskListTotal : null}
         unavailable={data?.taskListUnavailable === true}
         moreHref={`/admin/community/boards/select-board-list?bbsId=${TASK_BOARD_ID}`}
-        moreLabel="업무게시판 전체 보기"
-        emptyMessage="업무게시판에 등록된 글이 없습니다."
+        moreLabel={t('boardTaskViewAll')}
+        emptyMessage={t('boardTaskEmpty')}
       />
       <HomeListSection
-        title="최근 공지사항"
+        title={t('boardNoticeRecentTitle')}
         items={data?.initialNotiList ?? []}
         total={data ? data.notiListTotal : null}
         unavailable={data?.notiListUnavailable === true}
         moreHref={`/admin/community/boards/select-board-list?bbsId=${NOTICE_BOARD_ID}`}
-        moreLabel="공지 전체 보기"
-        emptyMessage="새 공지사항이 없습니다."
+        moreLabel={t('boardNoticeViewAll')}
+        emptyMessage={t('boardNoticeEmpty')}
       />
     </div>
   );

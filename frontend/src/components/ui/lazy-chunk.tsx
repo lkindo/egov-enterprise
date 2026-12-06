@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 
 export type LazyChunkStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -83,10 +84,11 @@ export function LazyChunkAlert({
   message,
   onRetry,
   onClose,
-  closeLabel = '닫기',
+  closeLabel,
   autoFocusRetry = false,
   className,
 }: LazyChunkAlertProps) {
+  const tCommon = useTranslations('common');
   const retryButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -106,11 +108,11 @@ export function LazyChunkAlert({
       <p className="font-medium text-destructive-emphasis">{message}</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button ref={retryButtonRef} type="button" size="sm" variant="outline" onClick={onRetry}>
-          다시 시도
+          {tCommon('retry')}
         </Button>
         {onClose && (
           <Button type="button" size="sm" variant="ghost" onClick={onClose}>
-            {closeLabel}
+            {closeLabel ?? tCommon('close')}
           </Button>
         )}
       </div>

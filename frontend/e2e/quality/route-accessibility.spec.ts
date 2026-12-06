@@ -3,7 +3,6 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
 import { LOADING_TEXT, expectContentReady, expectNoAccessibilityViolations } from '../fixtures/accessibility';
 import { HELP_FAQ_BOARD_ID } from '../../src/config/board-ids';
-import { SITE_IDENTITY } from '../../src/config/site-identity';
 test.describe('Quality & Resilience', () => {
     /**
      * [2026-09-14 GAP-UIQ-001] UI 품질 시나리오 8개가 쓰는 화면 중 axe 자동 검사가 없던 곳을 채운다.
@@ -152,7 +151,7 @@ test.describe('Quality & Resilience', () => {
                 await page.emulateMedia({ reducedMotion: 'reduce' });
                 await page.goto('/');
                 await expectContentReady(page);
-                await expect(page).toHaveTitle(SITE_IDENTITY.siteName);
+                await expectPurposeTitle(page, '업무 홈');
                 await expectNoAccessibilityViolations(page, '/');
             });
             test('/approvals/draft 에 axe 위반이 없다', async ({ page }) => {

@@ -295,6 +295,7 @@ test('home route sources are bound to their real entry points and do not expose 
     'frontend/src/app/components/dashboard/MemoReportHome.tsx',
     'frontend/src/app/components/dashboard/ScheduleHome.tsx',
     'frontend/src/app/components/dashboard/SurveyHome.tsx',
+    'frontend/messages/ko.json',
   ]);
   // [2026-09-15] route 진입 파일을 sources 에 넣어 제거 문구의 부재 검사가 실제 화면 경로를 덮게 한다.
   //   InsightBanner 는 참조처 0건인 고아 컴포넌트라 이 화면의 문구 증거가 아니다.

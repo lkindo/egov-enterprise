@@ -1,10 +1,12 @@
 'use client';
 
+import { useTranslations } from 'use-intl';
 import { AlertCircle, RotateCcw, Home } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { ErrorReference } from '@/app/components/ui/error-reference';
+import { contentLang } from '@/i18n/content-lang';
 import { visibleEntries, type ShellLink } from '@/extensions/slots';
 import { shellLinks } from '@/extensions/generated-shell-links';
 import { useQueryBoundaryReset } from '@/lib/query/use-query-boundary-reset';
@@ -19,13 +21,13 @@ export default function Error({
     error: Error & { digest?: string };
     reset: () => void;
 }) {
+    const t = useTranslations('error');
     const handleReset = useQueryBoundaryReset(reset);
     // 오류 경계는 인증 공급자에 기대지 않는다(주체 null). 오류 화면 항목은 /admin 밖 목적지만 둔다(경계 계약).
     const errorShellLinks = visibleEntries(null, shellLinks, isErrorShellLink);
 
-    // [2026-11-26 ADR-0063] 오류 화면은 아직 한국어로만 제공한다 — 영어 문서 안에서도 한국어로 읽히게 내용 언어를 단다.
     return (
-        <div lang="ko" className="min-h-[80vh] flex items-center justify-center p-6 relative overflow-hidden">
+        <div className="min-h-[80vh] flex items-center justify-center p-6 relative overflow-hidden">
             {/* Background Decor */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-destructive/5 rounded-lg blur-[120px] -z-10" />
 
@@ -35,10 +37,10 @@ export default function Error({
                 </div>
 
                 <div className="space-y-4">
-                    <h1 className="text-3xl font-bold tracking-tighter text-foreground">시스템 오류가 발생했습니다</h1>
+                    <h1 className="text-3xl font-bold tracking-tighter text-foreground">{t('title')}</h1>
                     <p className="text-muted-foreground font-medium leading-relaxed">
-                        일시적인 오류이거나 처리 중 예상치 못한 문제가 발생했습니다.<br />
-                        페이지를 새로고침하거나 잠시 후 다시 시도해 주세요.
+                        {t('descriptionLine1')}<br />
+                        {t('descriptionLine2')}
                     </p>
                 </div>
 
@@ -48,21 +50,22 @@ export default function Error({
                         size="lg"
                         className="rounded-lg font-bold bg-destructive hover:bg-destructive/90 text-white shadow-xl shadow-destructive/20 gap-2"
                     >
-                        <RotateCcw size={20} /> 다시 시도하기
+                        <RotateCcw size={20} /> {t('retryFull')}
                     </Button>
                     <Link
                         href="/"
                         className={cn(buttonVariants({ variant: "outline", size: "lg" }), "rounded-lg font-bold border-2 border-primary/10 gap-2")}
                     >
-                        <Home size={20} /> 홈으로 돌아가기
+                        <Home size={20} /> {t('backToHome')}
                     </Link>
                 </div>
 
                 {errorShellLinks.map(({ id, href, label, icon: Icon, description }) => (
                     <div key={id} className="pt-8 border-t border-destructive/5 flex flex-col items-center gap-2">
-                        {description ? <p className="text-sm text-muted-foreground font-bold">{description}</p> : null}
+                        {description ? <p lang={contentLang(description)} className="text-sm text-muted-foreground font-bold">{description}</p> : null}
                         <Link
                             href={href}
+                            lang={contentLang(label)}
                             className={cn(buttonVariants({ variant: "link", size: "sm" }), "text-primary font-bold gap-1")}
                         >
                             {/* 아이콘 뒤 공백과 이름을 한 텍스트 노드로 둔다 — 종전 정적 링크와 같은 DOM 이다. */}
@@ -70,7 +73,7 @@ export default function Error({
                         </Link>
                     </div>
                 ))}
-                <ErrorReference digest={error.digest} />
+                <ErrorReference digest={error.digest} label={t('referenceLabel')} />
             </div>
         </div>
     );

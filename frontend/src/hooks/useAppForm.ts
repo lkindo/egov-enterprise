@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, type BaseSyntheticEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, type BaseSyntheticEvent } from 'react';
 import {
   useForm,
   UseFormProps,
@@ -14,8 +14,17 @@ import {
   Resolver,
   ResolverOptions,
 } from 'react-hook-form';
+import { useLocale, useTranslations } from 'use-intl';
 import { z } from 'zod';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
+import { catalogKeyOf } from '@/i18n/catalog';
+import { contentLang } from '@/i18n/content-lang';
+import {
+  translateFormText,
+  translateZodIssue,
+  type RootTranslate,
+  type ValidationTranslate,
+} from '@/i18n/form-validation-messages';
 import { flattenFormErrors, type FlatFormError } from '@/lib/validation/form-errors';
 
 export type FormErrorSource = 'client' | 'server';
@@ -23,6 +32,8 @@ export type FormErrorSource = 'client' | 'server';
 export interface AppFormBehavior {
   /** 탭·아코디언·wizard step 등 숨겨진 field를 focus 전에 연다. */
   revealField?: (fieldName: string, source: FormErrorSource) => void | Promise<void>;
+  /** 검증 메시지·읽기 안내에 쓸 필드 이름 표. 없으면 필드 이름을 그대로 쓴다. */
+  labels?: Readonly<Record<string, string>>;
 }
 
 /**
@@ -192,38 +203,50 @@ interface ZodIssueLike {
   code: string;
   path: readonly PropertyKey[];
   message: string;
+  origin?: unknown;
+  maximum?: unknown;
+  minimum?: unknown;
   errors?: readonly (readonly ZodIssueLike[])[];
 }
 
-function createZodResolver<
-  TSchema extends z.ZodType<unknown, FieldValues>,
-  TFieldValues extends FieldValues,
->(schema: TSchema): Resolver<TFieldValues, unknown> {
-  return async (values, _context, options) => {
-    const parsed = await schema.safeParseAsync(values);
-    if (parsed.success) return { values: parsed.data as TFieldValues, errors: {} };
-    const errors: Record<string, unknown> = {};
-    const validateAll = options.criteriaMode === 'all';
-    const visit = (issues: readonly ZodIssueLike[], prefix: string[]) => {
-      for (const issue of issues) {
-        const path = [...prefix, ...issue.path.map(String)];
-        if (issue.code === 'invalid_union' && Array.isArray(issue.errors) && issue.errors.some((b) => b.length > 0)) {
-          for (const branch of issue.errors) visit(branch, path);
-          continue;
-        }
-        setNestedFieldError(
-          errors,
-          path,
-          issue.code,
-          issue.message,
-          path.length > 0 ? resolveFieldRef(options.fields, path) : undefined,
-          validateAll,
-        );
-      }
-    };
-    visit(parsed.error.issues as readonly ZodIssueLike[], []);
-    return { values: {}, errors: errors as FieldErrors<TFieldValues> };
-  };
+interface RecordedClientIssue {
+  readonly segments: readonly string[];
+  readonly issue: ZodIssueLike;
+}
+
+type FormNamespace = 'form';
+
+interface FormI18nContext {
+  readonly locale: string;
+  readonly tValidation: ValidationTranslate;
+  readonly tForm: ReturnType<typeof useTranslations<FormNamespace>>;
+  readonly tRoot: RootTranslate;
+  readonly labels?: Readonly<Record<string, string>>;
+}
+
+function issueLabelAndMessage(
+  issue: ZodIssueLike,
+  segments: readonly string[],
+  i18n: FormI18nContext,
+): string {
+  const pathKey = segments.join('.');
+  if (segments.length === 0) {
+    if (catalogKeyOf(issue.message) !== undefined || (i18n.locale === 'ko' && contentLang(issue.message))) {
+      return translateZodIssue(issue, '', i18n.locale, i18n.tValidation, i18n.tRoot);
+    }
+    return i18n.tValidation('formRoot');
+  }
+  const label = i18n.labels?.[pathKey] ?? pathKey;
+  return translateZodIssue(issue, label, i18n.locale, i18n.tValidation, i18n.tRoot);
+}
+
+function currentFieldErrorAt(errors: FieldErrors, path: string): FieldError | undefined {
+  let cursor: unknown = errors;
+  for (const seg of path.split('.')) {
+    if (!cursor || typeof cursor !== 'object') return undefined;
+    cursor = Object.hasOwn(cursor, seg) ? (cursor as Record<string, unknown>)[seg] : undefined;
+  }
+  return cursor && typeof cursor === 'object' && 'type' in cursor ? (cursor as FieldError) : undefined;
 }
 
 /**
@@ -240,12 +263,100 @@ export function useAppForm<
   props?: Omit<UseFormProps<TFieldValues, unknown>, 'resolver'>,
   behavior?: AppFormBehavior,
 ): AppFormReturn<TFieldValues> {
+  const locale = useLocale();
+  const tValidation = useTranslations('validation');
+  const tForm = useTranslations('form');
+  const tRoot = useTranslations();
+  const i18nRef = useRef<FormI18nContext>({
+    locale,
+    tValidation,
+    tForm,
+    tRoot,
+    labels: behavior?.labels,
+  });
+  useLayoutEffect(() => {
+    i18nRef.current = { locale, tValidation, tForm, tRoot, labels: behavior?.labels };
+  });
+  const recordedIssuesRef = useRef<RecordedClientIssue[]>([]);
+
+  const resolver = useCallback<Resolver<TFieldValues, unknown>>(async (values, _context, options) => {
+    const parsed = await schema.safeParseAsync(values);
+    if (parsed.success) {
+      recordedIssuesRef.current = [];
+      return { values: parsed.data as TFieldValues, errors: {} };
+    }
+    const i18n = i18nRef.current;
+    const errors: Record<string, unknown> = {};
+    const recorded: RecordedClientIssue[] = [];
+    const validateAll = options.criteriaMode === 'all';
+    const visit = (issues: readonly ZodIssueLike[], prefix: string[]) => {
+      for (const issue of issues) {
+        const path = [...prefix, ...issue.path.map(String)];
+        if (issue.code === 'invalid_union' && Array.isArray(issue.errors) && issue.errors.some((b) => b.length > 0)) {
+          for (const branch of issue.errors) visit(branch, path);
+          continue;
+        }
+        recorded.push({ segments: path, issue });
+        const message = issueLabelAndMessage(issue, path, i18n);
+        setNestedFieldError(
+          errors,
+          path,
+          issue.code,
+          message,
+          path.length > 0 ? resolveFieldRef(options.fields, path) : undefined,
+          validateAll,
+        );
+      }
+    };
+    visit(parsed.error.issues as readonly ZodIssueLike[], []);
+    recordedIssuesRef.current = recorded;
+    return { values: {}, errors: errors as FieldErrors<TFieldValues> };
+  }, [schema]);
+
   const form = useForm<TFieldValues, unknown>({
     ...props,
     // 오류 이동은 아래 공통 navigator가 단독 소유한다. 호출부가 명시적으로 true를 주면 RHF 기본 동작도 허용한다.
     shouldFocusError: props?.shouldFocusError ?? false,
-    resolver: createZodResolver<TSchema, TFieldValues>(schema),
+    resolver,
   });
+
+  const prevLocaleRef = useRef(locale);
+  const validateAll = props?.criteriaMode === 'all';
+  useEffect(() => {
+    if (prevLocaleRef.current === locale) return;
+    prevLocaleRef.current = locale;
+    const i18n: FormI18nContext = { locale, tValidation, tForm, tRoot, labels: behavior?.labels };
+    i18nRef.current = i18n;
+    const grouped = new Map<string, RecordedClientIssue[]>();
+    for (const entry of recordedIssuesRef.current) {
+      const pathKey = entry.segments.length > 0 ? entry.segments.join('.') : 'root';
+      const list = grouped.get(pathKey);
+      if (list) list.push(entry);
+      else grouped.set(pathKey, [entry]);
+    }
+    for (const [pathKey, entries] of grouped) {
+      const active = currentFieldErrorAt(form.formState.errors, pathKey);
+      if (!active || active.type === 'server') continue;
+      const first = entries[0]!;
+      const message = issueLabelAndMessage(first.issue, first.segments, i18n);
+      let nextTypes: Record<string, string | string[]> | undefined;
+      if (validateAll && active.types) {
+        nextTypes = {};
+        for (const item of entries) {
+          const translated = issueLabelAndMessage(item.issue, item.segments, i18n);
+          const prev = nextTypes[item.issue.code];
+          nextTypes[item.issue.code] = prev === undefined
+            ? translated
+            : [...(Array.isArray(prev) ? prev : [prev]), translated];
+        }
+      }
+      form.setError(pathKey as never, {
+        type: String(active.type ?? first.issue.code),
+        message,
+        ...(nextTypes ? { types: nextTypes } : {}),
+      });
+    }
+  }, [behavior?.labels, form, locale, tForm, tRoot, tValidation, validateAll]);
 
   const mountedRef = useRef(true);
   const submitInFlightRef = useRef(false);
@@ -301,10 +412,11 @@ export function useAppForm<
       if (ownerForm) ownerFormRef.current = ownerForm;
       const visualSummary = scopedErrorSummary(ownerForm);
       if (!visualSummary) {
+        const { tForm: liveForm, labels } = i18nRef.current;
         const details = entries
-          .map((e, i) => `${i + 1}. ${e.name}: ${e.message ?? '입력값을 확인해 주세요.'}`)
+          .map((e, i) => `${i + 1}. ${labels?.[e.name] ?? e.name}: ${e.message ?? liveForm('fieldFallback')}`)
           .join(' ');
-        announcerRef.current.textContent = `입력 오류 ${entries.length}개. ${details}`;
+        announcerRef.current.textContent = liveForm('announcerSummary', { count: entries.length, details });
       }
     };
 
@@ -420,7 +532,10 @@ export function useAppForm<
       return false;
     }
 
-    const entries = Object.entries(fieldErrors);
+    const { tValidation: liveValidation, tRoot: liveRoot } = i18nRef.current;
+    const entries = Object.entries(fieldErrors).map(
+      ([field, message]) => [field, translateFormText(message, liveValidation, liveRoot)] as const,
+    );
     for (const [field, message] of entries) {
       // type:'server' 로 표시해 클라이언트 재검증 시 자동으로 걷히게 한다.
       form.setError(field as never, { type: 'server', message });

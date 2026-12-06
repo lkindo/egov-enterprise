@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, type ComponentType } from 'react';
+import { useLocale, useTranslations } from 'use-intl';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
+import { contentLang } from '@/i18n/content-lang';
 import { DashboardSkeleton } from '@/app/components/dashboard/DashboardSkeleton';
 import { DeptJobHomeCard } from '@/app/components/dashboard/DeptJobHomeCard';
 import { homeSections } from '@/extensions/generated-home-sections';
@@ -53,6 +55,8 @@ function renderSections(sections: readonly Pick<HomeSection, 'id' | 'Component'>
 }
 
 export default function UnifiedDashboardClient() {
+  const t = useTranslations('home');
+  const locale = useLocale();
   const { user, loading, mfaPending } = useAuth();
   const router = useRouter();
   const sections = useSlotEntries(homeSections);
@@ -68,7 +72,7 @@ export default function UnifiedDashboardClient() {
   if (loading || !user) {
     return (
       <>
-        <h1 className="sr-only">업무 홈을 불러오는 중</h1>
+        <h1 className="sr-only">{t('loadingWorkHome')}</h1>
         <DashboardSkeleton />
       </>
     );
@@ -78,10 +82,10 @@ export default function UnifiedDashboardClient() {
   if (homeAccessDenied(user, registered)) {
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-bold tracking-tight text-foreground">업무 홈</h1>
+        <h1 className="text-xl font-bold tracking-tight text-foreground">{t('heading')}</h1>
         <div role="status" className="rounded-md border border-border bg-card px-4 py-3 text-[length:var(--font-size-body)]">
-          <p className="font-medium text-foreground">업무 홈 대시보드에 접근할 권한이 없습니다.</p>
-          <p className="mt-1 text-muted-foreground">메뉴에서 이용 가능한 업무를 선택해 주세요.</p>
+          <p className="font-medium text-foreground">{t('accessDeniedTitle')}</p>
+          <p className="mt-1 text-muted-foreground">{t('accessDeniedHint')}</p>
         </div>
       </div>
     );
@@ -98,12 +102,14 @@ export default function UnifiedDashboardClient() {
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-foreground">업무 홈</h1>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">{t('heading')}</h1>
           {/* 확인할 일(요약 카드)이 없는 구성에서는 '확인할 일과 업무 현황' 을 약속하지 않는다. */}
           <p className="mt-1 text-[length:var(--font-size-body)] text-muted-foreground">
-            안녕하세요, {user.name}님.
+            {t.rich('greeting', {
+              name: () => (locale !== 'ko' && contentLang(user.name) ? <span lang="ko">{user.name}</span> : user.name),
+            })}
             {/* [2026-10-01] '오늘 처리할 업무' 는 개인 항목이 결재 대기 하나뿐이라 실제 내용보다 넓었다. */}
-            {cards.length > 0 && ' 확인할 일과 업무 현황입니다.'}
+            {cards.length > 0 && t('greetingSummary')}
           </p>
         </div>
         {actions.length > 0 && (

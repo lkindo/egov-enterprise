@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'use-intl';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { menuService } from '@/services/business/user/MenuService';
 import type { MenuBookmarkCleanupRequest } from '@/services/business/user/MenuService';
@@ -51,6 +52,7 @@ export function useMenuBookmarks() {
 
 /** 현재 계정·권한에서 최신 개수를 확인하고, 확인 중 상태가 바뀌면 요청을 폐기한다. */
 export function useMenuBookmarkCleanup(ready: boolean) {
+  const t = useTranslations('shell');
   const { user, checkAuth } = useAuth();
   const authorization = useMenuAuthorizationScope();
   const client = useQueryClient();
@@ -85,7 +87,7 @@ export function useMenuBookmarkCleanup(ready: boolean) {
         client.fetchQuery({ queryKey: statusKey, queryFn: ({ signal }) => menuService.getMyBookmarkStatus({ signal }), staleTime: 0, retry: false }),
       ]);
       if (!sameScope()) {
-        toast('즐겨찾기 상태가 변경되었습니다. 다시 확인해 주세요.', 'info');
+        toast(t('bookmarkStateChanged'), 'info');
         return;
       }
       const available = new Set<number>();
@@ -95,15 +97,15 @@ export function useMenuBookmarkCleanup(ready: boolean) {
       const uiUnavailableMenuNos = status.bookmarks.filter(bookmark => !available.has(bookmark.menuNo)).map(bookmark => bookmark.menuNo);
       const count = status.unavailableCount + uiUnavailableMenuNos.length;
       if (count === 0) {
-        toast('정리할 즐겨찾기가 없습니다.', 'info');
+        toast(t('bookmarkNoCleanupTarget'), 'info');
         return;
       }
       const headRevision = client.getQueryState(headKey)?.dataUpdateCount;
       const statusRevision = client.getQueryState(statusKey)?.dataUpdateCount;
       if (!await confirm({
-        title: '사용할 수 없는 즐겨찾기 정리',
-        message: `${count}개를 즐겨찾기에서 삭제할까요? 권한이 복구되어도 자동으로 돌아오지 않습니다.`,
-        confirmText: '정리하기',
+        title: t('bookmarkCleanupConfirmTitle'),
+        message: t('bookmarkCleanupConfirmMessage', { count }),
+        confirmText: t('bookmarkCleanupConfirmButton'),
         variant: 'destructive',
       })) return;
       const headState = client.getQueryState(headKey);
@@ -113,7 +115,7 @@ export function useMenuBookmarkCleanup(ready: boolean) {
         || headState.isInvalidated || statusState.isInvalidated
         || headState.status !== 'success' || statusState.status !== 'success'
         || headState.fetchStatus !== 'idle' || statusState.fetchStatus !== 'idle') {
-        toast('즐겨찾기 상태가 변경되었습니다. 다시 확인해 주세요.', 'info');
+        toast(t('bookmarkStateChanged'), 'info');
         return;
       }
       const result = await mutation.mutateAsync({
@@ -121,7 +123,7 @@ export function useMenuBookmarkCleanup(ready: boolean) {
         expectedServerUnavailableCount: status.unavailableCount,
         uiUnavailableMenuNos,
       });
-      if (sameScope()) toast(`${result.removedCount}개의 즐겨찾기를 정리했습니다.`, 'success');
+      if (sameScope()) toast(t('bookmarkCleanupDone', { count: result.removedCount }), 'success');
     } catch (error) {
       if (!sameScope()) return;
       if (getHttpStatus(error) === 409) {
@@ -131,21 +133,22 @@ export function useMenuBookmarkCleanup(ready: boolean) {
           invalidateBookmarks(client),
           client.invalidateQueries({ queryKey: menuKeys.headAll() }),
         ]);
-        toast('즐겨찾기 상태가 변경되었습니다. 다시 확인한 뒤 정리해 주세요.', 'info');
+        toast(t('bookmarkCleanupConflict'), 'info');
       } else {
-        toast(failureMessage(error, '즐겨찾기 상태를 확인하거나 정리하지 못했습니다. 다시 시도해 주세요.'), 'error');
+        toast(failureMessage(error, t('bookmarkCleanupFailed')), 'error');
       }
     } finally {
       pendingRef.current = false;
       if (lifecycleActiveRef.current) setPending(false);
     }
-  }, [authorization.scope, checkAuth, client, confirm, mutation, ready, scopeKey, toast, user]);
+  }, [authorization.scope, checkAuth, client, confirm, mutation, ready, scopeKey, t, toast, user]);
 
   return { cleanup, pending };
 }
 
 /** 메뉴 하나의 즐겨찾기 추가·빼기. 같은 메뉴를 연달아 눌러도 요청은 하나씩 나간다. */
 export function useMenuBookmarkToggle(menuNo: number, menuNm: string) {
+  const t = useTranslations('shell');
   const { bookmarkedMenuNos, isSuccess: bookmarksLoaded } = useMenuBookmarks();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -167,12 +170,12 @@ export function useMenuBookmarkToggle(menuNo: number, menuNm: string) {
     try {
       await mutation.mutateAsync(add);
     } catch (error) {
-      toast(failureMessage(error, `${menuNm} 즐겨찾기를 ${add ? '추가하지' : '빼지'} 못했습니다.`), 'error');
+      toast(failureMessage(error, add ? t('bookmarkAddFailed', { name: menuNm }) : t('bookmarkRemoveFailed', { name: menuNm })), 'error');
     } finally {
       togglePendingRef.current = false;
       setTogglePending(false);
     }
-  }, [bookmarksLoaded, isBookmarked, menuNm, mutation, toast]);
+  }, [bookmarksLoaded, isBookmarked, menuNm, mutation, t, toast]);
 
   return { isBookmarked, toggleReady: bookmarksLoaded, togglePending, toggle };
 }
