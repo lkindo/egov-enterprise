@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   assertBaselineIndex,
@@ -273,36 +273,72 @@ test('current index preserves the exact committed append-only prefix', () => {
   }));
 });
 
-test('required CI compares the entire event range and rejects a hidden three-commit truncation', () => {
+test('required CI compares the whole range: a push against its event base, a manual main run against every main-line change', () => {
   const root = mkdtempSync(join(tmpdir(), 'ui-quality-index-range-'));
+  const manual = repoRoot => assertRepositoryIndexAppendOnly({
+    repoRoot, githubActions: true, eventName: 'workflow_dispatch', ref: 'refs/heads/main',
+  });
+  const commit = (message, entries) => {
+    if (entries) writeCanonicalIndex(root, fixtureIndex(entries));
+    else writeFileSync(join(root, `${message}.txt`), 'unrelated\n', 'utf8');
+    runGit(root, ['add', '-A']);
+    runGit(root, ['commit', '-q', '-m', message]);
+  };
   try {
-    runGit(root, ['init']);
+    runGit(root, ['init', '-b', 'main']);
+    // 되돌리기·병합이 작업 트리의 원장을 다시 쓸 때 줄 끝을 바꾸지 않게 한다.
+    runGit(root, ['config', 'core.autocrlf', 'false']);
     runGit(root, ['config', 'user.email', 'ui-quality-contract@example.invalid']);
     runGit(root, ['config', 'user.name', 'UI Quality Contract']);
     const first = { artifactDigest: 'a'.repeat(64), supersedes: null };
     const second = { artifactDigest: 'b'.repeat(64), supersedes: first.artifactDigest };
-    writeCanonicalIndex(root, fixtureIndex([first, second]));
-    runGit(root, ['add', 'config/ui-quality-baseline-index.json']);
-    runGit(root, ['commit', '-m', 'valid evidence history']);
-    const eventBase = runGit(root, ['rev-parse', 'HEAD']);
+    const rewritten = [{ ...first, artifactDigest: 'c'.repeat(64) }, second];
+    commit('publish', [first]);
+    commit('one');
+    commit('append', [first, second]);
+    commit('two');
+    const valid = runGit(root, ['rev-parse', 'HEAD']);
+    assert.deepEqual(manual(root).entries, [first, second], 'an append-only main history passes');
 
-    writeCanonicalIndex(root, fixtureIndex([{ ...second, supersedes: null }]));
-    runGit(root, ['add', 'config/ui-quality-baseline-index.json']);
-    runGit(root, ['commit', '-m', 'truncate evidence history']);
-    writeFileSync(join(root, 'unrelated.txt'), 'no-op evidence change\n', 'utf8');
-    runGit(root, ['add', 'unrelated.txt']);
-    runGit(root, ['commit', '-m', 'unrelated follow-up']);
+    // 커밋하지 않은 작업 트리의 원장도 이력의 끝과 이어져야 한다.
+    writeCanonicalIndex(root, fixtureIndex(rewritten));
+    assert.throws(() => manual(root), /historical entry prefix/u);
+    runGit(root, ['reset', '-q', '--hard', valid]);
 
-    assert.doesNotThrow(() => assertRepositoryIndexAppendOnly({
-      repoRoot: root,
-      previousRevision: 'HEAD^',
-    }), 'the former last-parent comparison reproduces the false green');
+    // 얕은 복제는 원장을 바꾼 커밋 목록이 조용히 짧아진다.
+    const shallow = `${root}-shallow`;
+    try {
+      runGit(root, ['clone', '-q', '-c', 'core.autocrlf=false', '--depth', '1', pathToFileURL(root).href, shallow]);
+      assert.throws(() => manual(shallow), /complete clone/u);
+    } finally {
+      rmSync(shallow, { recursive: true, force: true });
+    }
+
+    // 앞 커밋이 이력을 잘라 내고 뒤 커밋이 원장을 건드리지 않으면, 직전 커밋과의 비교는 통과한다.
+    commit('truncate', [{ ...second, supersedes: null }]);
+    commit('three');
+    assert.doesNotThrow(() => assertRepositoryIndexAppendOnly({ repoRoot: root, previousRevision: 'HEAD^' }),
+      'the former last-parent comparison reproduces the false green');
     assert.throws(() => assertRepositoryIndexAppendOnly({
-      repoRoot: root,
-      githubActions: true,
-      eventName: 'push',
-      eventBaseRevision: eventBase,
+      repoRoot: root, githubActions: true, eventName: 'push', eventBaseRevision: valid,
     }), /preserve history/u);
+    assert.throws(() => manual(root), /preserve history/u);
+
+    // 훼손이 병합 커밋의 둘째 부모로 들어와도 main 줄의 변경으로 잡힌다.
+    runGit(root, ['reset', '-q', '--hard', valid]);
+    runGit(root, ['switch', '-q', '-c', 'side']);
+    commit('rewrite', rewritten);
+    runGit(root, ['switch', '-q', 'main']);
+    runGit(root, ['merge', '-q', '--no-ff', '-m', 'merge side', 'side']);
+    commit('four');
+    assert.throws(() => manual(root), /historical entry prefix/u);
+
+    // 원장을 지운 이력은 덧붙이기가 아니다.
+    runGit(root, ['reset', '-q', '--hard', valid]);
+    runGit(root, ['rm', '-q', 'config/ui-quality-baseline-index.json']);
+    runGit(root, ['commit', '-q', '-m', 'delete']);
+    commit('restore', [first, second]);
+    assert.throws(() => manual(root), /must be an object/u);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -326,12 +362,16 @@ test('required CI fails closed for missing, zero, unresolvable, and manual-dispa
         eventBaseRevision,
       }), /event base revision/u);
     }
-    assert.throws(() => assertRepositoryIndexAppendOnly({
-      repoRoot: root,
-      githubActions: true,
-      eventName: 'workflow_dispatch',
-      eventBaseRevision: runGit(root, ['rev-parse', 'HEAD']),
-    }), /workflow_dispatch/u);
+    // main 밖의 수동 실행을 받으면 PR 머리 커밋에 필수 체크의 초록을 만들어 병합 판정을 대신할 수 있다.
+    for (const ref of ['', 'refs/heads/feature', 'refs/heads/main-2', 'refs/pull/1/merge', 'refs/tags/v1.0.0']) {
+      assert.throws(() => assertRepositoryIndexAppendOnly({
+        repoRoot: root,
+        githubActions: true,
+        eventName: 'workflow_dispatch',
+        eventBaseRevision: runGit(root, ['rev-parse', 'HEAD']),
+        ref,
+      }), /workflow_dispatch/u, ref);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

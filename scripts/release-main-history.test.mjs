@@ -272,6 +272,14 @@ test('the deploy runs whenever the last deployment cannot be established', async
   // 같은 커밋을 다시 배포하는 실행은 건너뛰지 않는다.
   assert.equal((await scope(git, deployed, deploymentsApi(record).fetchImpl)).skip, false, 'redeploying the deployed commit');
 
+  // 수동 전수 실행은 이미 배포한 커밋을 다시 올리지 않는다. 아직 배포하지 않은 변경이 있으면 push 실행과 똑같이 판정한다.
+  const manual = sha => deployScope({ sha, repository: 'o/r', token: 't', ciEvent: 'workflow_dispatch', fetchImpl: deploymentsApi(record).fetchImpl, git });
+  assert.equal((await manual(deployed)).skip, true, 'a manual full run leaves the deployed commit alone');
+  const service = commit('service', 'api-server/src/main/java/App.java');
+  assert.equal((await manual(service)).skip, false, 'a manual full run still deploys an undeployed change');
+  assert.equal((await deployScope({ sha: deployed, repository: 'o/r', token: 't', ciEvent: 'workflow_dispatch', runAttempt: '2',
+    fetchImpl: deploymentsApi(record).fetchImpl, git })).skip, false, 'a re-run deploys whatever started it');
+
   // 사람이 실행을 다시 돌리면 판정하지 않는다 — 배포 기록이 서버와 어긋났을 때(새 서버, 서버에서 되돌린 뒤) main 끝을 올리는 길이다.
   const attempt = runAttempt => deployScope({ sha: docs, repository: 'o/r', token: 't', runAttempt, fetchImpl: deploymentsApi(record).fetchImpl, git });
   assert.equal((await attempt('1')).skip, true, 'the first attempt is judged');
