@@ -299,13 +299,13 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("IllegalArgumentException 처리 테스트")
+    @DisplayName("IllegalArgumentException 은 예외 문구를 응답에 싣지 않는다")
     void testHandleIllegalArgumentException() {
-        IllegalArgumentException ex = new IllegalArgumentException("Invalid Arg");
+        IllegalArgumentException ex = new IllegalArgumentException("No enum constant nuri.business.domain.Example.X");
         ResponseEntity<ApiResponse<Void>> response = handler.handleIllegalArgumentException(ex);
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         assertFalse(response.getBody().success());
-        assertEquals("Invalid Arg", response.getBody().message());
+        assertEquals("Invalid Input Value", response.getBody().message());
     }
 
     @Test
