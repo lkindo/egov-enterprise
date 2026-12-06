@@ -80,7 +80,7 @@ public class BoardMasterService extends BaseAbstractService {
     public static final String DESIGNATION_NOTICE = "NOTICE";
     public static final String DESIGNATION_FAQ = "FAQ";
     public static final String DESIGNATION_TASK = "TASK";
-    /** [2026-10-26 ADR-0043 결정 4] Q&A(도움말 센터 1:1 문의·지식 허브 질의응답), 위키(지식 허브 위키 탭). */
+    /** Q&A(도움말 센터 1:1 문의·지식 허브 질의응답), 위키(지식 허브 위키 탭) — ADR-0043 결정 4. */
     public static final String DESIGNATION_QNA = "QNA";
     public static final String DESIGNATION_WIKI = "WIKI";
 
@@ -202,14 +202,9 @@ public class BoardMasterService extends BaseAbstractService {
     }
 
     /**
-     * 커뮤니티에 귀속된 활성 게시판 목록 — <b>승인된 회원(또는 관리자)만</b> 볼 수 있다.
-     *
-     * <p>[2026-09-08 PD-CMTY-001] {@code findByCmntySnAndUseYn} 은 V2_0 이후 선언만 있고 호출자가
-     * 0 이었다(GAP-CMTY-001). 이 메서드가 그 첫 소비자이며, 회원 자격이 처음으로 무언가를 연다.
-     *
-     * <p>인가는 {@code BoardAccessService#assertCommunityAccess} 와 <b>같은 규칙</b>이다 — 관리자는 통과,
-     * 그 밖에는 승인된 회원만, 포트가 없으면 거부. 목록만 열고 글 내용은 게시판 진입 시점에 같은
-     * 게이트가 다시 판정한다(이중 검증).
+     * 커뮤니티에 귀속된 활성 게시판 목록 — 승인된 회원과 전체 열람 권한자(BBS_MST_READ_ALL·BOARD_READ_ALL)만 볼 수 있고
+     * (GAP-CMTY-001), 포트가 없으면 권한자 외에는 거부한다. 목록만 열고 글 내용은 게시판 진입 시점에 {@code BoardAccessService#assertCommunityAccess} 가
+     * 다시 판정한다(이중 검증) — 그 게이트는 BOARD_READ_ALL 만 회원 검사에서 면제한다.
      */
     public List<CommunityBoardDto> getCommunityBoards(@NonNull Long cmntySn) {
         assertCommunityMember(Objects.requireNonNull(cmntySn, "cmntySn 는 null 일 수 없습니다"));
@@ -219,8 +214,8 @@ public class BoardMasterService extends BaseAbstractService {
     }
 
     private void assertCommunityMember(Long cmntySn) {
-        // [2026-09-26 DIP B4 P5] 게시판 진입 게이트(BoardAccessService#assertCommunityAccess)가 통과시키는 전체 열람 권한자도
-        //   목록을 본다 — 종전에는 목록만 BBS_MST_READ_ALL 로 판정해 들어갈 수 있는 관리자가 목록을 보지 못했다.
+        // BBS_MST_READ_ALL 과, 게시판 진입 게이트(BoardAccessService#assertCommunityAccess)가 회원 검사를 면제하는
+        //   BOARD_READ_ALL 은 목록을 본다.
         if (nuri.business.security.util.SecurityUtil.hasPermission("BBS_MST_READ_ALL")
                 || nuri.business.security.util.SecurityUtil.hasPermission("BOARD_READ_ALL")) {
             return;
@@ -234,11 +229,9 @@ public class BoardMasterService extends BaseAbstractService {
     }
 
     /**
-     * 게시판을 없는 커뮤니티에 귀속시키지 못하게 막는다.
-     *
-     * <p>[2026-09-08 PD-CMTY-001] {@code cmnty_sn} 에는 물리 FK 가 없어(V2_0) 오타 한 번이면 아무도
-     * 회원일 수 없는 게시판이 만들어지고, 그 게시판은 관리자 외에게 영구히 닫힌다. 권한 저장 경로가
-     * 같은 이유로 존재를 먼저 확인하는 선례({@code assertAuthoritiesExist}, GAP-AUTH-002)를 따른다.
+     * 게시판을 없는 커뮤니티에 귀속시키지 못하게 막는다 — 없는 커뮤니티에 귀속된 게시판은 아무도 회원일 수 없어 관리자 외에게
+     * 닫힌다. {@code cmnty_sn} 물리 FK(V2_102)는 최종 방어선이고 이 가드가 먼저 사용자 문구로 거부한다. 커뮤니티 기능이
+     * 없으면(포트 없음) 귀속을 받지 않는다.
      */
     private void assertCommunityExists(Long cmntySn) {
         if (cmntySn == null) {
@@ -281,13 +274,13 @@ public class BoardMasterService extends BaseAbstractService {
                 .cmntySn(dto.getCmntySn())
                 .ansYn(dto.getAnsYn())
                 .stsfdgYn(dto.getStsfdgYn())
-                // [2026-10-23 ADR-0040 결정 3·6] 비우면 N(예약 게시를 받지 않음)이다.
+                // [ADR-0040 결정 3·6] 비우면 N(예약 게시를 받지 않음)이다.
                 .rsvtPstgPsbltyYn(dto.getRsvtPstgPsbltyYn())
                 // [ADR-0040 결정 5·6] 비우면 고정 안 받음·5건·30일이다.
                 .upendFixPsbltyYn(dto.getUpendFixPsbltyYn())
                 .upendFixUplmtNocs(toBigInteger(dto.getUpendFixUplmtNocs()))
                 .upendFixBscDayCnt(toBigInteger(dto.getUpendFixBscDayCnt()))
-                // [ADR-0040 결정 6·7] 비우면 비밀글 정책 NONE·추천 받음이다(지금 동작).
+                // [ADR-0040 결정 6·7] 비우면 비밀글 정책 NONE·추천 받음이다.
                 .prvtPstPlcyCd(dto.getPrvtPstPlcyCd())
                 .rcmdtnUseYn(dto.getRcmdtnUseYn())
                 .build();
@@ -335,7 +328,7 @@ public class BoardMasterService extends BaseAbstractService {
         entity.update(bbsTtl, bbsExpln, ansPsbltyYn, fileAtchPsbltyYn,
                 atchPsbltyFileQty, atchPsbltyFileSz, entity.getTmpltId(), useYn,
                 ansYn, stsfdgYn);
-        // [2026-10-23 ADR-0040 결정 3·6] 예약 게시는 새 미래 시작일을 받을지만 정한다 — 이미 있는 글은 손대지 않는다.
+        // [ADR-0040 결정 3·6] 예약 게시는 새 미래 시작일을 받을지만 정한다 — 이미 있는 글은 손대지 않는다.
         entity.changeReservation(request.getRsvtPstgPsbltyYn() != null
                 ? request.getRsvtPstgPsbltyYn() : entity.getRsvtPstgPsbltyYn());
         // [ADR-0040 결정 5·6] 상단 고정 정책은 새 고정만 정한다 — 끄거나 상한을 낮춰도 이미 고정된 글은 종료일까지 그대로다.
@@ -433,8 +426,8 @@ public class BoardMasterService extends BaseAbstractService {
             return false;
         }
         BoardMaster master = o.get();
-        // [2026-11-24] 영구 삭제({@link #deleteBoardMasterPhysically})와 같은 판정이다 — 지정 게시판은 사용 안 함·글 0건이어도
-        //   지우지 않는데(ADR-0043 결정 4), 이 판정만 지정을 보지 않아 '삭제 가능' 이라 답한 뒤 실제 삭제가 409 였다.
+        // 영구 삭제({@link #deleteBoardMasterPhysically})와 같은 판정이다 — 지정 게시판은 사용 안 함·글 0건이어도 지우지 않는다
+        //   (ADR-0043 결정 4).
         if (!designationsOf(bbsId).isEmpty()) {
             return false;
         }
@@ -445,11 +438,8 @@ public class BoardMasterService extends BaseAbstractService {
     }
 
     /**
-     * 게시글 행이 하나라도 남아 있는가 — 물리 FK 가 보는 집합 그대로다(논리 삭제 글 포함).
-     *
-     * <p>[2026-10-23 ADR-0040 A0] 종전 단건 판정은 JPQL COUNT 라 서비스 안에서 켜지는 soft-delete 필터에 걸려 논리 삭제 글을
-     * 빼고 셌다. 그래서 논리 삭제 글만 남은 게시판은 "삭제 가능" 으로 보인 뒤 물리 삭제에서 FK 로 실패했다. 일괄 판정과 같은
-     * 네이티브 질의 하나로 판정한다.
+     * 게시글 행이 하나라도 남아 있는가 — 물리 FK 가 보는 집합 그대로다(논리 삭제 글 포함). 일괄 판정과 같은 네이티브 질의로
+     * 본다(ADR-0040 A0) — 논리 삭제 글을 빼고 세면 그런 글만 남은 게시판을 "삭제 가능" 으로 본 뒤 물리 삭제가 FK 로 실패한다.
      */
     private boolean hasAnyArticleRow(String bbsId) {
         return !boardRepository.findBbsIdsHavingAnyArticles(List.of(bbsId)).isEmpty();
@@ -461,7 +451,7 @@ public class BoardMasterService extends BaseAbstractService {
         BoardMaster master = boardMasterRepository.findById(bbsId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 
-        // [2026-10-26 ADR-0043 결정 4] 지정 게시판은 사용 여부·글 수와 상관없이 영구 삭제하지 않는다(409).
+        // [ADR-0043 결정 4] 지정 게시판은 사용 여부·글 수와 상관없이 영구 삭제하지 않는다(409).
         assertNotDesignated(master);
 
         if (!"N".equals(master.getUseYn())) {
@@ -487,7 +477,7 @@ public class BoardMasterService extends BaseAbstractService {
         List<BoardMaster> masters = loadBoardMastersInRequestOrder(distinctBbsIds);
         for (BoardMaster entity : masters) {
             String beforeUse = entity.getUseYn();
-            // [2026-10-23 ADR-0040 결정 9·10] 상태가 실제로 바뀐 게시판만 고치고 남긴다 — 이미 그 상태인 게시판은 수정자·버전·
+            // [ADR-0040 결정 9·10] 상태가 실제로 바뀐 게시판만 고치고 남긴다 — 이미 그 상태인 게시판은 수정자·버전·
             //   이력이 그대로다(수정자만 써도 버전이 올라 열어 둔 설정 화면이 이유 없이 409 를 받는다).
             if (!Objects.equals(beforeUse, useYn)) {
                 entity.updateUseYn(useYn);
@@ -509,7 +499,7 @@ public class BoardMasterService extends BaseAbstractService {
         Set<String> bbsIdsHavingArticles = new HashSet<>(
                 boardRepository.findBbsIdsHavingAnyArticles(distinctBbsIds));
 
-        // [2026-10-26 ADR-0043 결정 4] 지정 게시판이 하나라도 있으면 어느 대상도 지우지 않는다(409). 다른 대상의 사용·글 검사보다
+        // [ADR-0043 결정 4] 지정 게시판이 하나라도 있으면 어느 대상도 지우지 않는다(409). 다른 대상의 사용·글 검사보다
         //   먼저 모두 본다 — 요청 순서에 따라 400(사용 중·글 있음)과 409 가 갈리지 않게 한다.
         for (BoardMaster master : masters) {
             assertNotDesignated(master);
@@ -530,8 +520,8 @@ public class BoardMasterService extends BaseAbstractService {
         // 자식 FK를 남긴다. fetch join으로 적재한 옵션의 cascade를 보존하는 deleteAll을 한 번 호출하며,
         // 실제 DELETE 문은 전역 hibernate.jdbc.batch_size 설정에 따라 JDBC batch로 묶인다.
         boardMasterRepository.deleteAll(masters);
-        // [2026-11-25] 한 행으로 남긴다 — 감사 원장은 요청마다 커밋 기록을 한 행만 받는다(UNIQUE(요청 ID, 처리 상태)). 대상마다
-        //   남기면 두 번째 기록이 유일 제약에 걸려 일괄 삭제 전체가 503 으로 롤백됐다. 요청 상한(100건)이면 스냅숏 상한 안에 든다.
+        // 한 행으로 남긴다 — 감사 원장은 요청마다 커밋 기록을 한 행만 받아(UNIQUE(요청 ID, 처리 상태)) 대상마다 남기면 두 번째
+        //   기록이 유일 제약에 걸려 일괄 삭제 전체가 롤백된다. 요청 상한(100건)이면 스냅숏 상한 안에 든다.
         sensitiveAudit.recordMutation(PURGE_AUDIT_OPERATION, masters.stream().map(BoardMaster::getBbsId).sorted()
                 .collect(Collectors.joining(",")));
     }
@@ -557,7 +547,7 @@ public class BoardMasterService extends BaseAbstractService {
                 .tmpltId(projection.getTmpltId())
                 .useYn(projection.getUseYn())
                 .crtDt(projection.getCrtDt())
-                // [2026-10-26 ADR-0043 결정 3] 목록이 귀속 커뮤니티(이용 범위)를 알리도록 귀속 번호를 옮긴다.
+                // [ADR-0043 결정 3] 목록이 귀속 커뮤니티(이용 범위)를 알리도록 귀속 번호를 옮긴다.
                 .cmntySn(projection.getCmntySn())
                 .build();
     }

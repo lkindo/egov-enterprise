@@ -38,8 +38,9 @@ import java.util.stream.Collectors;
 
 /**
  * {@link AuthorizationAdministrationService} 의 정적 보조: 버전 해시·스냅숏 조립, 권한·메뉴 계층 입력 검사와 표시 충돌 계산,
- * 권한 카탈로그(classpath) 읽기, 이력 조회 조건·행 변환, 감사용 로그인 ID. DB 조회·잠금·인가 단언과 쓰기 트랜잭션은
- * 서비스에 남는다.
+ * 권한 카탈로그(classpath) 읽기, 이력 조회 조건·행 변환, 감사용 로그인 ID. 인가 단언, 잠금·인가 판정 SQL
+ * ({@code lockAdministration}·{@code lockAndAuthorize}·{@code managerCounts})과 쓰기 트랜잭션은 서비스가, 그룹·권한·배정·이력
+ * 표의 조회와 쓰기 SQL 은 {@link AuthorizationAdministrationDao} 가 맡는다.
  */
 final class AuthorizationAdministrationSupport {
 
@@ -242,14 +243,13 @@ final class AuthorizationAdministrationSupport {
             where.append(" AND h.authrt_cd=:groupCode");
             parameters.addValue("groupCode", groupCode);
         }
-        // [2026-10-01] 대상도 처리자처럼 로그인 ID 로 찾는다 — 종전에는 내부 식별자(esntlId)만 비교해 화면에서 아는 값으로는
-        //   한 건도 찾지 못했다. 이력의 대상 칸은 esntlId 이므로 로그인 ID 는 사용자 표를 거쳐 맞춘다.
+        // 대상도 처리자처럼 화면이 아는 로그인 ID 로 찾는다. 이력의 대상 칸은 esntlId 이므로 로그인 ID 는 사용자 표를 거쳐 맞춘다.
         if (userId != null && !userId.isBlank()) {
             where.append(" AND (h.scrty_dcsn_trgt_id=:userId OR h.scrty_dcsn_trgt_id IN (SELECT esntl_id FROM tb_user_info WHERE user_id=:userId))");
             parameters.addValue("userId", userId);
         }
-        // [2026-09-26 DIP V9] 변경자는 esntlId(chg_user_idntfr)와 로그인 ID(frst_rgtr_id)로 함께 기록된다. 화면은
-        //   '변경자 로그인 ID' 를 받는데 종전 조건은 esntlId 만 비교해 로그인 ID 로는 한 건도 찾지 못했다.
+        // 변경자는 esntlId(chg_user_idntfr)와 로그인 ID(frst_rgtr_id)로 함께 기록되므로 둘 다 비교한다 — 화면은
+        //   '변경자 로그인 ID' 를 받는다.
         if (actorId != null && !actorId.isBlank()) {
             where.append(" AND (h.frst_rgtr_id=:actorId OR h.chg_user_idntfr=:actorId)");
             parameters.addValue("actorId", actorId);

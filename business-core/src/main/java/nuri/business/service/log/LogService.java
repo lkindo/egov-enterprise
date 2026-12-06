@@ -11,11 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * JPA 기반 로그 관리 서비스 구현체
- * - 전자정부 프레임워크 5.0 호환성 인증 요건 충실
- * - BaseAbstractService 상속으로 중복 코드 제거
- */
+/** 로그인 로그 기록(비동기·best-effort)과 최근 로그인 로그 조회. */
 @Service
 @Transactional(readOnly = true)
 public class LogService extends BaseAbstractService {
@@ -65,8 +61,7 @@ public class LogService extends BaseAbstractService {
         try {
             loginLogRepository.save(required(log, "로그 엔티티는 null 일 수 없습니다"));
         } catch (RuntimeException e) {
-            // [2026-11-14] 로그인 응답에는 영향을 주지 않되(비동기·best-effort) 유실을 셀 수 있게 남긴다. 종전에는 다른 로그와 달리
-            //   로그인 로그만 실패가 비동기 예외 처리기의 로그 한 줄로 사라져, 얼마나 잃었는지 셀 수 없었다.
+            // 로그인 응답에는 영향을 주지 않되(비동기·best-effort) 유실을 셀 수 있게 남긴다.
             long total = persistFailureCount.incrementAndGet();
             io.micrometer.core.instrument.MeterRegistry registry = meterRegistryProvider == null ? null : meterRegistryProvider.getIfAvailable();
             if (registry != null) {
@@ -81,9 +76,6 @@ public class LogService extends BaseAbstractService {
         return persistFailureCount.get();
     }
 
-    /**
-     * 최근 로그인 로그 목록 조회
-     */
     public List<LogDto> getRecentLoginLogs() {
         return loginLogRepository.findTop100ByOrderByCrtDtDesc().stream()
                 .map(this::convertToDto)

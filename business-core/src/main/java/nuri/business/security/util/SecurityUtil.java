@@ -75,7 +75,7 @@ public class SecurityUtil {
     }
  
     /**
-     * 현재 인증 주체가 관리자가 초기화한 임시 비밀번호로 로그인했는가(2026-10-01 결정 18). 인증이 없거나 주체가
+     * 현재 인증 주체가 관리자가 초기화한 임시 비밀번호로 로그인했는가. 인증이 없거나 주체가
      * 표시를 갖지 않으면 false 다 — 이 판정은 접근을 좁히는 데만 쓴다.
      */
     public static boolean isPasswordChangeRequired() {
@@ -122,7 +122,7 @@ public class SecurityUtil {
 
     /**
      * 현재 인증 주체의 <b>이름</b>. 이름이 비어 있거나 인증 주체가 없으면 {@code Optional.empty()}.
-     * 요청 본문이 주장하는 이름 대신 서버가 기록할 표시 이름이 필요할 때 쓴다(2026-09-26 DIP V8).
+     * 요청 본문이 주장하는 이름 대신 서버가 기록할 표시 이름이 필요할 때 쓴다.
      */
     public static Optional<String> getCurrentUserNm() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();

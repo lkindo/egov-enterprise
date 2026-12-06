@@ -37,7 +37,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 결재 기안 서버 임시저장(2026-10-03 결재 동선 개선 D3).
+ * 결재 기안 서버 임시저장.
  *
  * <p>기안자 본인만 자기 임시저장을 읽고 고친다 — 관리자 열람 경로는 없다(메일 본문을 발신자 본인 응답에만 싣는 것과 같은 방향). 남의 임시저장 번호는
  * 없는 번호와 같이 404 다(존재를 드러내지 않는다). 한 사람이 20건까지 두며, 만료는 없고 사용자 행이 지워지면 함께 지워진다
@@ -51,7 +51,7 @@ import java.util.stream.Collectors;
  * <p>상신은 임시저장을 같은 트랜잭션에서 소비한다 — 상신 <b>앞에</b> 번호·기안자·버전이 모두 맞는 행만 지우고, 지운 행이
  * 없으면 409 로 거부한다. 상신이 실패하면 트랜잭션이 되돌아가 임시저장도 되살아난다.
  *
- * <p>[2026-10-04 D4] 참조자도 함께 저장한다. 결재선과 같이 형식(20명·중복·결재선과 겹침)만 보고, 자격(사용 중·결재 조회 권한)은
+ * <p>참조자도 함께 저장한다. 결재선과 같이 형식(20명·중복·결재선과 겹침)만 보고, 자격(사용 중·결재 조회 권한)은
  * 다시 열 때 지금 기준으로 판정하며 같은 공개 수준을 지킨다. 상신하면 참조자가 상신 검사를 다시 지난다.
  */
 @Service
@@ -118,7 +118,7 @@ public class ApprovalTemporaryDraftService {
         List<ApprovalLineStageDto> stageDtos = stages.values().stream().map(group -> new ApprovalLineStageDto(
                 group.getFirst().kind(), group.stream().map(line -> profiles.get(line.getId().getUserId())).toList()))
                 .toList();
-        // [D4] 참조자도 같은 사전 확인으로 판정한다 — 참조 자격(referenceEligible)을 쓰고, 비활성 계정의 이름은 싣지 않는다.
+        // 참조자도 같은 사전 확인으로 판정한다 — 참조 자격(referenceEligible)을 쓰고, 비활성 계정의 이름은 싣지 않는다.
         List<String> referenceIds = referenceRepository.findForDrafts(List.of(draft.getIfmlAtrzTmprStrgSn())).stream()
                 .map(reference -> reference.getId().getUserId()).toList();
         List<ApproverProfileDto> references = referenceIds.isEmpty() ? List.of()
@@ -283,7 +283,7 @@ public class ApprovalTemporaryDraftService {
     }
 
     /**
-     * [2026-10-04 D4] 참조자의 형식만 본다 — 20명·빈 값·길이·중복, 그리고 결재선과 겹치지 않는가(한 사람이 결재자이면서
+     * 참조자의 형식만 본다 — 20명·빈 값·길이·중복, 그리고 결재선과 겹치지 않는가(한 사람이 결재자이면서
      * 참조자일 수는 없다). 사람의 자격(본인·사용 중·결재 조회 권한)은 상신 때 서버가 보고, 다시 열 때 사전 확인이 보여 준다.
      */
     private static List<String> references(List<String> requests, List<ApprovalStageRequest> stages) {

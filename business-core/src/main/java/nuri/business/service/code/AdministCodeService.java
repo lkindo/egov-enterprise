@@ -50,9 +50,8 @@ public class AdministCodeService {
         SecurityUtil.assertPermission("ADMCODE_CREATE");
         administCodeRepository.lockHierarchy();
 
-        // [2026-09-17] 등록은 신규 전용이다. 이 엔티티는 클라이언트가 보낸 문자열 PK 를 쓴다 — 종전에는 @Version 이 없어
-        //   save() 가 merge 로 가서 이미 있는 코드로 등록하면 기존 행이 조용히 덮였다. V2_155 로 버전이 생겨 새 엔티티는
-        //   persist 되지만, 중복을 PK 위반(500)이 아니라 이 안내로 알리기 위해 존재 확인과 insert 를 그대로 둔다.
+        // 등록은 신규 전용이다(클라이언트가 보낸 문자열 PK). V2_155 의 @Version 으로 새 엔티티는 판별되지만, 중복을 PK
+        //   위반(500)이 아니라 이 안내로 알리려고 계층 잠금 안에서 존재를 먼저 확인한 뒤 insert(persist) 한다.
         if (administCodeRepository.existsById(dto.getAdmdstCd())) {
             throw new BusinessException(CodeErrorCode.DUPLICATE_CODE,
                     "이미 등록된 행정구역 코드입니다: " + dto.getAdmdstCd());
@@ -78,24 +77,19 @@ public class AdministCodeService {
 
         AdministCode entity = administCodeRepository.findById(code)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다: " + code));
-        // [2026-11-25 V2_155] 화면이 읽은 버전과 대조한다 — 다르면 다른 관리자가 먼저 고친 것이다(409).
+        // 화면이 읽은 버전과 대조한다 — 다르면 다른 관리자가 먼저 고친 것이다(409, V2_155).
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         assertHierarchy(code, dto.getUpAdmdstCd(), entity.getUpAdmdstCd());
         entity.update(dto.getAdmdstSeCd(), dto.getAdmdstZoneNm(), blankToNull(dto.getUpAdmdstCd()), dto.getUseYn(), userId);
     }
 
     /**
-     * 행정구역 코드 삭제.
-     *
-     * <p>이 삭제는 <b>물리 삭제</b>다(공통코드 분류·그룹의 {@code useYn='N'} 논리 삭제와 다르다).
-     * 그래서 두 가지를 먼저 확인한다.
+     * 행정구역 코드 삭제. <b>물리 삭제</b>라(공통코드 분류·그룹의 {@code useYn='N'} 논리 삭제와 다르다) 두 가지를 먼저 확인한다.
      *
      * <ol>
-     *   <li>없는 코드는 조용히 성공하지 않는다 — 종전 {@code deleteById} 는 대상이 없어도
-     *       아무 말 없이 끝나 화면이 "삭제했다" 고 말할 근거가 없었다.</li>
-     *   <li>이 코드를 상위로 두는 하위 코드가 있으면 거부한다 — V2_102 의 자기참조 FK 도
-     *       참조 중인 부모 삭제를 막지만, 서비스에서 먼저 확인해 하위 코드 건수와 함께
-     *       {@code RESOURCE_IN_USE} 를 반환한다.</li>
+     *   <li>없는 코드는 조용히 성공하지 않고 {@code CODE_NOT_FOUND} 다.</li>
+     *   <li>이 코드를 상위로 두는 하위 코드가 있으면 거부한다 — V2_102 의 자기참조 FK 도 참조 중인 부모 삭제를 막지만,
+     *       서비스에서 먼저 확인해 하위 코드 건수와 함께 {@code RESOURCE_IN_USE} 를 반환한다.</li>
      * </ol>
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -134,16 +128,14 @@ public class AdministCodeService {
                 .build();
     }
     /**
-     * 저장 표현과 응답 표현을 각각 고정한다. [2026-09-17]
+     * "상위 없음"의 저장 표현과 응답 표현을 각각 고정한다.
      *
-     * <p><b>저장은 NULL</b> — 화면은 최상위를 빈 문자열로 보내는데(등록 폼의 {@code upAdmdstCd}
-     * 기본값이 {@code ''}), 빈 문자열은 NULL 이 아니므로 V2_102 가 추가한
-     * {@code fk_tb_admdst_cd_up_admdst_cd} 가 그것을 거부한다. 정규화하지 않으면 상위 없는
-     * 시·도를 등록할 수 없게 된다 — 빈 문자열을 그대로 저장하면 최상위 시·도에도 사실상 상위 코드를 요구하게 된다.
+     * <p><b>저장은 NULL</b> — 화면은 최상위를 빈 문자열로 보내는데(등록 폼의 {@code upAdmdstCd} 기본값이 {@code ''}),
+     * 빈 문자열은 NULL 이 아니므로 V2_102 가 추가한 {@code fk_tb_admdst_cd_up_admdst_cd} 가 그것을 거부해 상위 없는 시·도를
+     * 등록할 수 없게 된다.
      *
-     * <p><b>응답은 빈 문자열</b> — 프런트 목록 파서({@code CodeAdminService.requireAdministCode})가
-     * {@code upAdmdstCd} 를 문자열로 요구해, null 을 내보내면 행정코드 목록 화면 전체가 예외로 죽는다.
-     * 그래서 wire 계약은 종전 그대로 두고 물리 표현만 바꾼다. 둘은 같은 뜻("상위 없음")이다.
+     * <p><b>응답은 빈 문자열</b> — 프런트 목록 파서({@code CodeAdminService.requireAdministCode})가 {@code upAdmdstCd} 를
+     * 문자열로 요구해, null 을 내보내면 행정코드 목록 화면 전체가 예외로 죽는다.
      */
     private static String blankToNull(String value) {
         return (value == null || value.isBlank()) ? null : value;
@@ -154,7 +146,7 @@ public class AdministCodeService {
     }
 
     /**
-     * 상위 행정구역 지정의 무결성 검사. [2026-09-17]
+     * 상위 행정구역 지정의 무결성 검사.
      *
      * <p>V2_102 의 자기참조 FK 는 새로 쓰는 부모 참조의 존재와 참조 중인 부모 삭제를 보호하지만
      * 순환은 막지 못한다. {@code NOT VALID} 로 추가하고 고아가 없는 경우에만 검증하므로,

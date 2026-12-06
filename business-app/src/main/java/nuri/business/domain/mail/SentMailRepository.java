@@ -11,7 +11,7 @@ import org.springframework.data.repository.query.Param;
 public interface SentMailRepository extends JpaRepository<SentMail, Long>, SentMailRepositoryCustom {
 
     /**
-     * 재발송 차지(2026-09-26 DIP B5 F7). 발신자 본인의 메일이 실패('F')했거나 대기('P')에 {@code stuckBefore} 전부터
+     * 재발송 차지. 발신자 본인의 메일이 실패('F')했거나 대기('P')에 {@code stuckBefore} 전부터
      * 멈춰 있을 때만 대기로 되돌리고 발송 시각을 지금으로 바꾼다. 한 번의 UPDATE 라 두 번 누른 재발송은 하나만 이긴다 —
      * 진행 중인 대기 건을 다시 보내면 같은 메일이 두 번 나간다.
      *

@@ -77,7 +77,7 @@ public class AddressBookService {
 
         if (dto.getAdbkMan() != null) {
             for (AddressBookUserDto userDto : dto.getAdbkMan()) {
-                // 연결된 사용자는 요청에서 받지 않는다 — 손으로 적는 연락처다(DIP B5 F8).
+                // 연결된 사용자는 요청에서 받지 않는다 — 손으로 적는 연락처다.
                 AddressBookUser userEntity = AddressBookUser.builder()
                         .addressBook(entity)
                         .nm(userDto.getNm())
@@ -109,14 +109,9 @@ public class AddressBookService {
                     CommonErrorCode.CONCURRENT_MODIFICATION);
         }
 
-        // [2026-08-29] useYn 은 생략되면 **기존 값을 보존**한다.
-        //   종전에는 dto.getUseYn() 을 그대로 넘겨 null 로 덮었다. 그런데 목록 질의는
-        //   AddressBookRepositoryImpl:37,49 에서 useYn.eq("Y") 로만 거른다 — 즉 이름만 바꾼
-        //   주소록이 조용히 목록에서 사라졌다. 화면은 그동안 '주소록이 수정되었습니다.' 라고
-        //   알리고 목록으로 되돌아갔으므로, 사용자는 자기가 방금 무엇을 지웠는지 알 수 없었다.
-        //   이 엔드포인트를 부르는 프런트 경로는 useYn 을 보내지 않으므로 모든 수정이 그랬다.
-        //   adbkNm·rlsScopeCd 는 @NotBlank 라 null 이 도달할 수 없어 이 보존이 필요 없다 —
-        //   useYn 한 축만 다루고 나머지는 종전 대입 의미를 유지한다.
+        // useYn 은 생략되면 **기존 값을 보존**한다. 목록 질의(AddressBookRepositoryImpl)는 useYn.eq("Y") 로만 거르므로,
+        //   null 로 덮으면 이름만 바꾼 주소록이 조용히 목록에서 사라진다(이 엔드포인트를 부르는 프런트 경로는 useYn 을 보내지
+        //   않는다). adbkNm·rlsScopeCd 는 @NotBlank 라 null 이 도달할 수 없어 이 보존이 필요 없다.
         String useYn = dto.getUseYn() != null ? dto.getUseYn() : entity.getUseYn();
         if (dto.getAdbkMan() == null) {
             entity.update(dto.getAdbkNm(), dto.getRlsScopeCd(), useYn);
@@ -124,10 +119,8 @@ public class AddressBookService {
         }
 
         /*
-         * [2026-09-26 DIP B5 F8] 구성원은 adbkMbrSn 으로 가리킨다. 종전에는 userId 로 대조했는데 화면이 작성자 자신의 ID 를
-         * 모든 구성원에 넣어, 구성원이 둘 이상이면 모두 같은 키가 되어 첫 구성원만 갱신되고 나머지는 지워지거나 중복됐다.
-         * 요청의 adbkMbrSn 이 이 주소록의 구성원이 아니거나 두 번 나오면 무엇을 고칠지 정할 수 없어 400 이다 —
-         * 남의 주소록 구성원을 번호로 끌어와 고치는 경로도 이것으로 막힌다.
+         * 구성원은 adbkMbrSn 으로 가리킨다. 요청의 adbkMbrSn 이 이 주소록의 구성원이 아니거나 두 번 나오면 무엇을 고칠지
+         * 정할 수 없어 400 이다 — 남의 주소록 구성원을 번호로 끌어와 고치는 경로도 이것으로 막힌다.
          */
         java.util.Map<Long, AddressBookUser> existingById = new java.util.HashMap<>();
         for (AddressBookUser existing : existingUsers) {
@@ -184,10 +177,8 @@ public class AddressBookService {
     }
 
     /**
-     * 주소록에 담을 활성 사용자 선택 — 내부 키·성명·부서만 돌려준다(ADR-0025 D03).
-     *
-     * <p>[2026-10-18] 로그인 ID·이메일·휴대전화를 돌려주던 구 검색(searchUsers)을 걷었다. ADBK_READ 는 일반 사용자 그룹도
-     * 가지므로 그 검색은 전 직원 연락처 열람 창구였고, 화면·E2E 소비자가 없었다.
+     * 주소록에 담을 활성 사용자 선택 — 내부 키·성명·부서만 돌려준다(ADR-0025 D03). ADBK_READ 는 일반 사용자 그룹도 가지므로
+     * 로그인 ID·이메일·휴대전화를 실으면 전 직원 연락처 열람 창구가 된다.
      */
     public Page<AddressBookUserSelectionDto> searchUserSelections(String searchWrd, @NonNull Pageable pageable) {
         nuri.business.security.util.SecurityUtil.assertPermission("ADBK_READ");

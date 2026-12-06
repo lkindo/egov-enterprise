@@ -28,11 +28,6 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 웹 로그 조회 API (Admin).
  *
- * <p>[D-1 이행] 관리 화면 {@code /admin/system/logs/web} 은 이미 존재했고
- * {@code systemLogAdminService.getWebLogs()} 를 호출하고 있었으나 <b>대응 엔드포인트가 없었다</b>.
- * 그 사이 {@code tb_web_log} 에는 28,104행이 쌓여 있었다(2026-08-05 실측) — 수집은 되는데
- * 볼 수 없는 상태였다.
- *
  * <p><b>조회만 노출한다.</b> 적재는 {@code WebAuditLogListener}, 삭제는 보존기간 정책
  * ({@code LogRetentionScheduler})이 담당한다. 감사 로그를 관리자가 임의로 수정·삭제할 수 있으면
  * 증적으로서의 가치가 사라지므로 쓰기 엔드포인트를 두지 않는다.

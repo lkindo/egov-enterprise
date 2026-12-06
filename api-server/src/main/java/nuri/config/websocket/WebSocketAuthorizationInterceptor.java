@@ -110,7 +110,7 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
                 if (!Objects.equals(handshake.getCredentialsChangedAt(), current.getCredentialsChangedAt())) {
                     throw new AccessDeniedException("WebSocket credentials changed; authenticate again");
                 }
-                // [2026-10-18] 로그아웃 뒤의 연결은 받지 않는다 — 핸드셰이크와 지금 사이에 로그아웃했으면 그 토큰은 끝났다.
+                // 로그아웃 뒤의 연결은 받지 않는다 — 핸드셰이크와 지금 사이에 로그아웃했으면 그 토큰은 끝났다.
                 if (!Objects.equals(handshake.getLastLogoutAt(), current.getLastLogoutAt())) {
                     throw new AccessDeniedException("WebSocket session ended by logout; authenticate again");
                 }
@@ -145,7 +145,7 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
                 yield message;
             }
             case SUBSCRIBE -> authorizeSubscription(accessor, current, message);
-            // 클라이언트의 broker/app 직접 SEND는 이전과 같이 전부 거부한다.
+            // 클라이언트의 broker/app 직접 SEND는 전부 거부한다.
             default -> throw new AccessDeniedException("STOMP command is not allowed: " + command);
         };
     }
@@ -207,7 +207,7 @@ public class WebSocketAuthorizationInterceptor implements ChannelInterceptor {
             if (!Objects.equals(connected.credentialsChangedAt(), current.getCredentialsChangedAt())) {
                 throw new AccessDeniedException("WebSocket credentials changed; authenticate again");
             }
-            // [2026-10-18] 연결 뒤 로그아웃했으면 다음 프레임에서 연결을 끊는다(access token 무효화와 같은 기준).
+            // 연결 뒤 로그아웃했으면 다음 프레임에서 연결을 끊는다(access token 무효화와 같은 기준).
             if (!Objects.equals(connected.lastLogoutAt(), current.getLastLogoutAt())) {
                 throw new AccessDeniedException("WebSocket session ended by logout; authenticate again");
             }

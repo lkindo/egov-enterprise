@@ -59,7 +59,7 @@ final class InformalSanctionReadAssembler {
 
     /**
      * 참조자 지정 계획 — {@code cycle} 차수에 새로 넣을 사람(요청 순서)과 그중 이 문서에 처음 참조되는 사람(지정 알림을 받는다).
-     * 이전 차수 참조자를 다시 지정하면 그 차수의 행은 생기지만 알림은 다시 보내지 않는다(개정 1).
+     * 이전 차수 참조자를 다시 지정하면 그 차수의 행은 생기지만 알림은 다시 보내지 않는다.
      */
     record ReferencePlan(List<String> users, List<String> firstTime) {
         static final ReferencePlan NONE = new ReferencePlan(List.of(), List.of());
@@ -87,9 +87,9 @@ final class InformalSanctionReadAssembler {
             Map<String, String> users, Set<String> absent, Map<String, String> tasks,
             Map<String, UserSearchDto> referenceProfiles, boolean includeHistory, Set<String> delegators) {
         boolean owner = actor.equals(sanction.getAplcntId());
-        // [2026-10-04 D4] 참조자는 기안자처럼 모든 차수를 읽는다 — 이 문서에 지금 사용자의 참조 행이 있는가로만 가린다
-        //   (참조자 목록이 비었는지로 가리지 않는다). 쓰기 힌트 계산은 바꾸지 않는다 — 결재선 라인이나 신청자를 요구하므로
-        //   참조자에게는 하나도 켜지지 않는다.
+        // 참조자는 기안자처럼 모든 차수를 읽는다 — 이 문서에 지금 사용자의 참조 행이 있는가로만 가린다(참조자 목록이 비었는지로
+        //   가리지 않는다). 참조 행은 보이는 차수만 넓히고 쓰기 힌트는 켜지 않는다 — 쓰기 힌트는 자기 결재선 줄·신청자 여부와
+        //   대리결재(맡긴 사람의 차례인 줄 + 승인 권한)로 따로 판정하므로, 참조자라도 대리결재 조건을 갖추면 승인 힌트가 켜진다.
         boolean referenceViewer = references.stream().anyMatch(r -> actor.equals(r.getId().getUserId()));
         // [V2_151] 대신 결정한 차수도 내가 든 차수다 — 결정한 그 차수의 내용·첨부를 계속 본다.
         Set<BigDecimal> allowed = lines.stream()
@@ -148,8 +148,8 @@ final class InformalSanctionReadAssembler {
         dto.setCanResubmit(current && owner && List.of("R", "W").contains(sanction.getAprvYn())
                 && SecurityUtil.hasPermission(DRAFT_PERMISSION));
         dto.setHistory(includeHistory ? revisions(revisions, allowed, lines, users, absent) : List.of());
-        // [2026-10-03 결재 동선 개선] 진행 중인 현재 차수에만 붙는 힌트 — 지금 단계 시작 시각, 열린 보완 요청, 기안자의
-        //   재알림·결재자 바꾸기·보완 답변, 결재자의 보완 요청. 서버가 받아 줄 때만 참이다(아래 쓰기 메서드와 같은 판정).
+        // 진행 중인 현재 차수에만 붙는 힌트 — 지금 단계 시작 시각, 열린 보완 요청, 기안자의 재알림·결재자 바꾸기·보완 답변,
+        //   결재자의 보완 요청. 서버가 받아 줄 때만 참이다(쓰기 메서드와 같은 판정).
         boolean inProgress = current && "A".equals(sanction.getAprvYn());
         List<InformalSanctionProcess> cycleProcesses = processes.stream()
                 .filter(p -> p.getAtrzCycl().compareTo(sanction.getAtrzCycl()) == 0).toList();
@@ -165,7 +165,7 @@ final class InformalSanctionReadAssembler {
                 .anyMatch(d -> d.status() == ApprovalStatus.WAITING || d.status() == ApprovalStatus.ACTIVE));
         dto.setCanAnswerSupplement(drafter && openAsk != null);
         dto.setCanRequestSupplement(ownApprovable && openAsk == null);
-        // [2026-10-04 D4 개정 1] 참조자. 숨은 참조가 아니다 — 보는 사람이 볼 수 있는 가장 높은 차수까지 지정된 사람을 사람마다
+        // 참조자. 숨은 참조가 아니다 — 보는 사람이 볼 수 있는 가장 높은 차수까지 지정된 사람을 사람마다
         //   한 줄로 싣는다. 이전 차수에만 참여한 결재자는 그 뒤에 처음 지정된 참조자를 보지 않는다(차수 공개 원칙). 결재자 추가
         //   힌트는 쓰기 메서드와 같은 판정이다(20명은 서로 다른 사람 수다).
         dto.setReferenceViewer(referenceViewer);
@@ -200,7 +200,7 @@ final class InformalSanctionReadAssembler {
     }
 
     /**
-     * [2026-10-04 D4 개정 1] 보는 사람에게 보이는 참조자 — 지정 차수가 그 사람이 볼 수 있는 가장 높은 차수 이하인 행이다(신청자·
+     * 보는 사람에게 보이는 참조자 — 지정 차수가 그 사람이 볼 수 있는 가장 높은 차수 이하인 행이다(신청자·
      * 참조자는 지금 차수까지 모두 본다). 지정은 차수 단위라 한 사람이 여러 행일 수 있어, 사람마다 한 줄로 묶고 그 사람에게 보이는
      * 가장 최근 지정(가장 높은 차수)을 싣는다. 순서는 그 사람이 처음 지정된 순서다(다시 지정돼도 자리가 바뀌지 않는다).
      */
@@ -343,8 +343,8 @@ final class InformalSanctionReadAssembler {
     }
 
     /**
-     * [2026-10-03 D1] 결재 알림은 문서로 바로 간다 — 결재함이 탭과 문서 번호만 읽는다(구조 키, 자유 입력 아님).
-     * 처리할 필요가 없는 알림(회수·병렬 반려·결재선에서 빠짐)은 종전대로 결재함으로만 간다.
+     * 결재 알림은 문서로 바로 간다 — 결재함이 탭과 문서 번호만 읽는다(구조 키, 자유 입력 아님).
+     * 처리할 필요가 없는 알림(회수·병렬 반려·결재선에서 빠짐)은 결재함으로만 간다.
      */
     static String pendingLink(Long id) { return "/approvals?tab=PENDING&doc=" + id; }
 
@@ -352,7 +352,7 @@ final class InformalSanctionReadAssembler {
 
     static String processedLink(Long id) { return "/approvals?tab=PROCESSED&doc=" + id; }
 
-    /** [2026-10-04 D4] 참조자에게 가는 알림(지정·최종 결과)은 '참조된 결재' 의 그 문서로 간다. */
+    /** 참조자에게 가는 알림(지정·최종 결과)은 '참조된 결재' 의 그 문서로 간다. */
     static String referencedLink(Long id) { return "/approvals?tab=REFERENCED&doc=" + id; }
 
     /** 알림 본문에서 문서를 가리키는 말. 제목이 있으면 제목으로, 번호는 결재함 목록에서 찾는 열쇠로 함께 싣는다. */

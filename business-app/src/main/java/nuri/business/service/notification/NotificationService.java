@@ -92,7 +92,7 @@ public class NotificationService {
     }
 
     /**
-     * 관리자 알림 발송 — 선택한 사용자마다 같은 제목·내용의 알림을 만든다(감사 D09-05 후속).
+     * 관리자 알림 발송 — 선택한 사용자마다 같은 제목·내용의 알림을 만든다.
      *
      * <p>수신자는 esntlId 로 받고 코어 사용자 도메인({@link UserContactService})이 존재를 확인한다 — 하나라도 없으면
      * RESOURCE_NOT_FOUND 로 <b>전체를 거부</b>한다(부분 발송 금지, 메일·문자와 같은 규칙). 생성은 개인 알림과 같은
@@ -122,10 +122,6 @@ public class NotificationService {
         return recipients.size();
     }
 
-    /**
-     * 알림 링크는 이 앱 안의 경로만 받는다(2026-11-14). 화면(use-notifications)은 내부 경로가 아니면 링크를 버리지만, 서버는 관리자
-     * 발송의 임의 문자열을 그대로 저장했다 — 외부 주소·스킴·백슬래시·점 세그먼트는 저장 전에 거부한다. 비어 있으면 링크가 없는 알림이다.
-     */
     private static final java.util.regex.Pattern MALFORMED_PERCENT_ESCAPE =
             java.util.regex.Pattern.compile("%(?![0-9a-fA-F]{2})");
     private static final java.util.regex.Pattern ENCODED_CONTROL_CHARACTER =
@@ -133,6 +129,10 @@ public class NotificationService {
     private static final java.util.regex.Pattern ENCODED_PATH_SEPARATOR_OR_DOT =
             java.util.regex.Pattern.compile("%(?:25)*(?:2e|2f|5c)", java.util.regex.Pattern.CASE_INSENSITIVE);
 
+    /**
+     * 알림 링크는 이 앱 안의 경로만 받는다 — 외부 주소·스킴·백슬래시·점 세그먼트는 저장 전에 거부한다(화면 use-notifications 도
+     * 내부 경로가 아니면 링크를 버린다). 비어 있으면 링크가 없는 알림이다.
+     */
     static void requireInternalLink(String link) {
         if (link == null || link.isBlank()) {
             return;

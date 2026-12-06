@@ -15,12 +15,11 @@ import nuri.business.service.informalsanction.dto.InformalSanctionMapper;
 import org.springframework.data.domain.Page;
 
 /**
- * [2026-11-27] 결재 목록 쪽 조립과 화면 이름 조회 — 보이는 결재선·이력·처리·참조를 한 번에 읽어 DTO 쪽으로 만들고, 이름·부재자·
- * 참조자 프로필·업무 유형 이름을 고른다. 종전에는 {@link InformalSanctionService}(983줄) 한 파일에 결재 흐름·권한 검사와 섞여
- * 있었다(품질 평가 A안 6번). 본문은 그대로 옮겼다.
+ * 결재 목록 쪽 조립과 화면 이름 조회 — 보이는 결재선·이력·처리·참조를 한 번에 읽어 DTO 쪽으로 만들고, 이름·부재자·
+ * 참조자 프로필·업무 유형 이름을 고른다.
  *
  * <p>권한 검사는 없다 — 누가 무엇을 보는지는 서비스가 정한 {@code actor}·{@code delegators} 와 저장소의 보이는 범위 질의가
- * 정한다(그 질의는 바꾸지 않았다). 서비스가 같은 협력 객체로 만든다(스프링 빈이 아니다).
+ * 정한다. 서비스가 같은 협력 객체로 만든다(스프링 빈이 아니다).
  */
 final class InformalSanctionPageAssembler {
     private final InformalSanctionMapper informalSanctionMapper;
@@ -77,7 +76,7 @@ final class InformalSanctionPageAssembler {
             history.addAll(historyRepository.findForDocuments(widened));
         }
         List<InformalSanctionProcess> processes = processRepository.findForCurrentCycles(ids);
-        // [D4] 참조자 여부·결재자 추가 힌트에 쓴다. 참조자 목록(이름)은 상세에만 싣는다.
+        // 참조자 여부·결재자 추가 힌트에 쓴다. 참조자 목록(이름)은 상세에만 싣는다.
         List<InformalSanctionReference> references = referenceRepository.findForDocuments(ids);
         Map<String, String> users = userNames(page.getContent(), lines, processes);
         Set<String> absent = absentUsers(lines);
@@ -122,7 +121,7 @@ final class InformalSanctionPageAssembler {
                 u -> u.getUserNm() == null ? "" : u.getUserNm(), (first, second) -> first));
     }
 
-    /** [2026-10-03] 결재선에 있는 사람 중 부재 중인 사람. 결재선을 보는 사람이 늦어질 차례를 미리 안다. */
+    /** 결재선에 있는 사람 중 부재 중인 사람. 결재선을 보는 사람이 늦어질 차례를 미리 안다. */
     Set<String> absentUsers(List<InformalSanctionDetail> lines) {
         Set<String> ids = lines.stream().map(d -> d.getId().getUserId()).collect(Collectors.toSet());
         if (ids.isEmpty()) return Set.of();

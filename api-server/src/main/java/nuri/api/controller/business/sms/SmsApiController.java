@@ -24,9 +24,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/**
- * 문자 메시지(SMS) 관리를 위한 API 컨트롤러 (Admin)
- */
 @Tag(name = "SMS Management", description = "문자 메시지 관리 API (Admin)")
 @Slf4j
 @RestController
@@ -90,7 +87,7 @@ public class SmsApiController {
     public ResponseEntity<ApiResponse<List<SmsRecptnResponseDto>>> getSmsRecipients(
             @Parameter(description = "SMS 전송 일련번호") @PathVariable Long smsTrsmSn) {
         List<SmsRecptnResponseDto> recipients = smsService.getSmsRecipients(smsTrsmSn);
-        // [2026-10-18] 발신자 본인 단건 수신자(사용자 해석)일 때만 정보주체를 기록한다. 타인 조회는 esntlId 를 비워 열거를 막는다.
+        // 발신자 본인 단건 수신자(사용자 해석)일 때만 정보주체를 기록한다. 타인 조회는 esntlId 를 비워 열거를 막는다.
         if (recipients.size() == 1 && recipients.get(0).getEsntlId() != null) {
             nuri.foundation.core.audit.PrivacySubject.identify(recipients.get(0).getEsntlId());
         }

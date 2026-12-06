@@ -8,10 +8,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * 주소록 구성원 정보를 관리하는 JPA Entity
- * 테이블명: COMTNADBK (레거시), NADBK (신규)
- */
+/** 주소록 구성원 정보를 관리하는 JPA Entity */
 @Entity
 @Table(name = "tb_adbk_info")
 @Getter
@@ -82,13 +79,8 @@ public class AddressBookUser extends BaseEntity {
     }
 
     /**
-     * 구성원 연락 정보 갱신.
-     *
-     * <p>[2026-08-28] 종전에는 갱신 경로가 없었다. {@code AddressBookService.updateAddressBook} 이
-     * 같은 {@code userId} 를 만나면 <b>조용히 건너뛰어</b>, 이메일·연락처를 바꿔 보내도 아무 일이
-     * 일어나지 않았다(요청은 200 이라 화면은 저장된 줄 안다).
-     *
-     * <p>{@code userId} 는 소속 판정 키라 여기서 바꾸지 않는다 — 바꾸려면 제거 후 추가다.
+     * 구성원 연락 정보 갱신. {@code AddressBookService.updateAddressBook} 이 요청의 {@code adbkMbrSn} 으로 가리킨 기존 구성원에
+     * 부른다. {@code userId} 는 바꾸지 않는다.
      */
     public void updateContact(String nm, String emlAddr, String homeTelno, String mblTelno,
                               String ofcTelno, String faxNo) {

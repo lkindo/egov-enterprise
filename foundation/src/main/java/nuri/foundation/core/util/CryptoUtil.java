@@ -24,9 +24,9 @@ public class CryptoUtil implements ApplicationContextAware {
 
     @org.springframework.beans.factory.annotation.Value("${Globals.File.algorithmKey:egovframe}")
     public void setAlgorithmKey(String key) {
-        // [보안 H1] 마스터 키 원문을 로그로 남기지 않는다(로드 여부만 기록).
+        // 마스터 키 원문을 로그로 남기지 않는다(로드 여부만 기록).
         log.info("### CryptoUtil: algorithmKey injected (loaded={})", key != null && !key.isBlank());
-        // [보안 C1] 소스에 커밋된 약한 기본키를 운영에서 그대로 쓰면 PII 복호화 위험 → 큰 경고.
+        // 소스에 커밋된 약한 기본키를 운영에서 그대로 쓰면 PII 복호화 위험 → 큰 경고.
         if (key != null && WEAK_DEFAULT_KEYS.contains(key)) {
             log.warn("### [SECURITY] 약한 기본 암호화 키가 사용 중입니다. 외부 시크릿(ALGORITHM_KEY 등)으로 "
                     + "고엔트로피 키를 주입하고, 키 로테이션 시 기존 암호문 재암호화 마이그레이션을 수행하십시오.");
@@ -91,7 +91,7 @@ public class CryptoUtil implements ApplicationContextAware {
         try {
             if (encryptedData == null)
                 return null;
-            // [정합성] encrypt()와 동일하게 초기화 상태를 명시적으로 검증(늦은 정적 주입으로 인한 불명확 NPE 방지).
+            // encrypt()와 동일하게 초기화 상태를 명시적으로 검증(늦은 정적 주입으로 인한 불명확 NPE 방지).
             if (cryptoService == null || algorithmKey == null) {
                 throw new RuntimeException("CryptoUtil not initialized properly");
             }
@@ -120,7 +120,7 @@ public class CryptoUtil implements ApplicationContextAware {
     /**
      * 현재 키와(있으면) 이전 키로 각각 풀어 본 결과를 순서대로 돌려준다 — 예외가 난 키의 결과는 빠진다.
      *
-     * <p>[왜 따로 두는가 — 2026-11-25 Codex 검토] {@link #decrypt} 는 현재 키에서 예외가 날 때만 이전 키를 쓴다. 그런데 ARIA 는
+     * <p>[왜 따로 두는가] {@link #decrypt} 는 현재 키에서 예외가 날 때만 이전 키를 쓴다. 그런데 ARIA 는
      * 다른 키로 풀어도 예외 없이 엉뚱한 바이트를 돌려줄 수 있어, 키 교체 중에는 이전 키로 만든 값을 현재 키로 '성공적으로'
      * 잘못 읽을 수 있다. 다시 쓰는 일괄 작업은 두 결과를 모두 받아 형식으로 판정하고, 하나로 정하지 못하면 쓰지 않는다.
      * 원문·키는 로그에 남기지 않는다.

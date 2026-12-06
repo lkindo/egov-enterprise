@@ -38,12 +38,12 @@ public class OnlinePollService {
     private final OnlinePollResultRepository pollResultRepository;
     private final OnlinePollArticleMapper onlinePollArticleMapper;
 
-    /** [2026-10-01 결정 21] 만족도 조사의 종류 코드 — 만족도 조사 관리 화면이 등록하는 값이다(001 일반 설문·002 투표). */
+    /** 만족도 조사의 종류 코드 — 만족도 조사 관리 화면이 등록하는 값이다(001 일반 설문·002 투표). */
     public static final java.util.List<String> SATISFACTION_KIND_CODES = java.util.List.of("001", "002");
 
     /**
-     * 투표 목록. kind 가 SATISFACTION 이면 만족도 조사만, POLL 이면 온라인 투표만, 비면 전부다(2026-10-01 결정 21).
-     * 종전에는 두 관리 화면이 같은 표를 통째로 보여 서로의 항목이 섞였다.
+     * 투표 목록. kind 가 SATISFACTION 이면 만족도 조사만, POLL 이면 온라인 투표만, 비면 전부다 — 두 관리 화면이 같은 표를
+     * 쓰므로 kind 로 갈라 서로의 항목이 섞이지 않게 한다.
      */
     public Page<OnlinePollManageDto> getPollList(String keyword, String kind, Pageable request) {
         Pageable pageable = SurveyPageSort.newestFirst(Objects.requireNonNull(request), "pollSn");
@@ -60,8 +60,7 @@ public class OnlinePollService {
             entities = pollManageRepository.findByPollNmContaining(searchKeyword, pageable);
         }
 
-        // from() 은 스칼라 필드만 채우고, 항목(pollArticles)은 OnlinePollArticleMapper 로 매핑한다
-        // (수기 OnlinePollArticleDto.from() 제거 — 매핑 단일화).
+        // from() 은 스칼라 필드만 채우고, 항목(pollArticles)은 OnlinePollArticleMapper 로 매핑한다.
         Page<OnlinePollManageDto> dtoPage = entities.map(entity -> {
             OnlinePollManageDto dto = OnlinePollManageDto.from(entity);
             if (entity.getPollArticles() != null) {
@@ -71,7 +70,7 @@ public class OnlinePollService {
             }
             return dto;
         });
-        // 페이지 내 모든 항목의 투표수를 단일 배치 쿼리로 채운다(항목마다 count 하던 N+1 제거).
+        // 페이지 내 모든 항목의 투표수를 단일 배치 쿼리로 채운다(항목마다 count 하는 N+1 방지).
         List<OnlinePollArticleDto> allItems = dtoPage.getContent().stream()
                 .map(dto -> dto.getPollArticles())
                 .filter(Objects::nonNull)
@@ -197,15 +196,12 @@ public class OnlinePollService {
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         
         /*
-         * 자동폐기 여부(pollAtmcDsuseYn)는 **요청에 없으면 기존 값을 유지한다.**
+         * 자동폐기 여부(pollAtmcDsuseYn)는 **요청에 없으면 기존 값을 유지한다**(GAP-POLL-001). 이 필드를 묻는 화면이 없어
+         * 요청에는 늘 빠지는데, update 는 전체 치환이라 그대로 넘기면 저장할 때마다 NULL 이 된다 — 컬럼은 NULL 을 받고
+         * (V2_0 baseline) CHECK(IN ('Y','N')) 도 NULL 은 통과시켜 아무것도 실패하지 않는 조용한 소실이다.
          *
-         * update 는 전체 치환이고 insert 만 null→"N" 을 보정했는데(아래 insertPoll), 이 필드를 묻는
-         * 화면이 하나도 없어 요청에는 언제나 빠져 있었다. 그대로 넘기면 **저장할 때마다 NULL** 이 된다
-         * — 컬럼은 NULL 을 받고(V2_0 baseline) CHECK(IN ('Y','N')) 도 NULL 은 통과시키므로 아무것도
-         * 실패하지 않는다. 즉 조용한 소실이었다(GAP-POLL-001).
-         *
-         * ⚠ 여기서 insert 와 같은 "null → N" 보정을 하면 안 된다 — 화면이 값을 안 보내므로 저장마다
-         *   'Y'(자동폐기 설정됨)가 'N' 으로 뒤집힌다. NULL 소실을 더 나쁜 결함으로 바꾸는 셈이다.
+         * ⚠ insert 와 같은 "null → N" 보정을 하면 안 된다 — 화면이 값을 안 보내므로 저장마다 'Y'(자동폐기 설정됨)가
+         *   'N' 으로 뒤집힌다.
          *
          * 나머지 다섯 필드는 화면이 전부 실어 보내므로 전체 치환 그대로 둔다. 이 비대칭은 의도이며,
          * 값을 묻는 컨트롤이 생기면 그때 이 분기를 걷는다.
@@ -278,21 +274,17 @@ public class OnlinePollService {
         nuri.business.security.util.SecurityUtil.assertPermission("POLL_DELETE");
         assertManagementReadPermissions();
 
-        // 수정/투표와 같은 부모→자식 순서로 잠근다. 없는 ID 삭제는 기존처럼 no-op이다.
+        // 수정/투표와 같은 부모→자식 순서로 잠근다. 없는 ID 삭제는 no-op 이다.
         if (pollManageRepository.findByIdForUpdate(Objects.requireNonNull(pollSn)).isEmpty()) return;
-        // [V2_13 결속] 투표 결과 선정리 — fk_tb_onln_poll_rslt_*(NO ACTION) 하에서 결과 보유 투표 삭제가
-        // 409 로 파손되던 기왕 부채 해소 (항목은 pollArticles cascade 가 정리)
+        // 투표 결과를 먼저 지운다 — fk_tb_onln_poll_rslt_*(V2_6 도입, 현 정의 V2_67, NO ACTION) 때문에 결과가 있는 투표는
+        // 그대로 지울 수 없다(항목은 pollArticles cascade 가 정리).
         pollResultRepository.deleteByPollSn(pollSn);
         pollManageRepository.deleteById(Objects.requireNonNull(pollSn));
     }
 
     /**
-     * 항목 목록 공개 조회. <b>득표수 은닉이 여기에도 걸린다.</b>
-     *
-     * <p>[2026-09-07] 종전에는 목록·상세에만 은닉을 걸고 이 경로는 원본 득표수를 그대로 돌려줬다.
-     * 그런데 사용자가 실제로 투표하는 화면({@code /admin/survey/polls/participate})이 항목을 읽는
-     * 유일한 경로가 바로 이 엔드포인트({@code GET /api/v1/polls/{pollSn}/items})다 — 즉 은닉이
-     * 걸리는 경로에는 소비자가 없고, 소비자가 있는 경로에는 은닉이 없었다.
+     * 항목 목록 공개 조회. <b>득표수 은닉이 여기에도 걸린다</b> — 사용자가 실제로 투표하는 화면
+     * ({@code /admin/survey/polls/participate})이 항목을 읽는 경로가 바로 이 엔드포인트({@code GET /api/v1/polls/{pollSn}/items})다.
      */
     public List<OnlinePollArticleDto> getPollItemList(Long pollSn) {
         List<OnlinePollArticleDto> items = loadPollItems(pollSn);
@@ -346,8 +338,8 @@ public class OnlinePollService {
      * 득표수를 <b>{@code null}</b> 로 지운다 — 0 이 아니다.
      *
      * <p>0 은 "아무도 고르지 않았다" 는 사실 주장이라, 은닉을 0 으로 표현하면 화면이
-     * 전원 0표라고 <b>거짓말</b>하게 된다(만족도 평균이 '평가 없음'을 0.0 으로 뭉개던
-     * GAP-API-001 과 같은 모양). {@code null} 은 "말하지 않았다" 이며, 응답 zod 계약이
+     * 전원 0표라고 <b>거짓말</b>하게 된다(만족도 평균이 '평가 없음'을 0.0 이 아니라 null 로 두는 것과 같은 구분,
+     * GAP-API-001). {@code null} 은 "말하지 않았다" 이며, 응답 zod 계약이
      * non-required 응답 필드를 nullable 로 받는다.
      */
     private void maskVoteCounts(List<OnlinePollArticleDto> items) {
@@ -368,7 +360,7 @@ public class OnlinePollService {
         OnlinePollManage poll = pollManageRepository.findByIdForShare(pollSn)
                 .orElseThrow(() -> new BusinessException("투표를 찾을 수 없습니다.", CommonErrorCode.RESOURCE_NOT_FOUND));
 
-        // [2026-09-26 DIP V7] 참여 화면은 '투표' 인데 오류만 '설문' 이라 말해 문항형 설문조사와 헷갈렸다.
+        // 참여 화면이 '투표'라 오류도 '투표'라 부른다('설문'이라 하면 문항형 설문조사와 헷갈린다).
         if ("Y".equals(poll.getPollDsuseYn())) {
             throw new BusinessException("종료되었거나 폐기된 투표입니다.", CommonErrorCode.INVALID_INPUT_VALUE);
         }

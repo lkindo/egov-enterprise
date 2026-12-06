@@ -39,6 +39,8 @@ import org.hibernate.type.descriptor.jdbc.spi.JdbcTypeRegistry;
  * <p>CUBRID 에는 {@code NOWAIT}·{@code SKIP LOCKED}·문장 단위 대기 상한이 없다. 잠금 대기 힌트는 쓰지 않고, 대기는 연결 초기화가 거는 세션
  * 상한({@code SET TRANSACTION LOCK TIMEOUT})이 묶는다. SKIP LOCKED 를 바라는 작업 선점은 앞 작업을 기다린 뒤 행을 다시 판정해 다음
  * 대기 행을 받는다 — 결과는 같고 처리량이 준다(실측, 원장의 저하 안내).
+ *
+ * <p>아래 생성 키·긴 문자열 타입·예약어 따옴표·예외 번호·DML 대상 별칭 설명의 실측일은 2026-11-06 이다.
  */
 public class NuriCubridDialect extends CUBRIDDialect {
 
@@ -51,7 +53,7 @@ public class NuriCubridDialect extends CUBRIDDialect {
 
     /**
      * 생성 키는 같은 연결의 {@code LAST_INSERT_ID()} 로 읽는다. 드라이버의 {@code getGeneratedKeys} 는 OID 를 재사용하는 표(11.x 기본)에서
-     * -983 을 내거나 키 없이 끝난다(2026-11-06 실측). 기본 속성은 설정 파일 값보다 먼저 깔리므로 설정이 이 값을 덮을 수 있다.
+     * -983 을 내거나 키 없이 끝난다(실측). 기본 속성은 설정 파일 값보다 먼저 깔리므로 설정이 이 값을 덮을 수 있다.
      */
     @Override
     protected void initDefaultProperties() {
@@ -72,7 +74,7 @@ public class NuriCubridDialect extends CUBRIDDialect {
 
     /**
      * 긴 문자열(PostgreSQL text)은 어댑터가 STRING(최대 길이 VARCHAR)으로 옮기고, 드라이버는 그 컬럼을 VARCHAR 로 답한다. Hibernate 는 긴 문자열
-     * 속성에 LONG32VARCHAR 를 기대해 스키마 검증이 불일치로 본다(2026-11-06 실측). 둘 다 문자열 바인딩이라 같은 타입으로 본다. CLOB 은 바인딩이 달라 넣지 않는다.
+     * 속성에 LONG32VARCHAR 를 기대해 스키마 검증이 불일치로 본다(실측). 둘 다 문자열 바인딩이라 같은 타입으로 본다. CLOB 은 바인딩이 달라 넣지 않는다.
      */
     @Override
     public boolean equivalentTypes(int typeCode1, int typeCode2) {
@@ -92,7 +94,7 @@ public class NuriCubridDialect extends CUBRIDDialect {
 
     /**
      * 자동 따옴표를 먼저 켠다 — 빌더는 꺼진 동안 예약어를 받지 않고 버린다. JDBC 환경은 설정({@code hibernate.auto_quote_keyword}, 기본 false)을 건 빌더를
-     * 넘기므로, 예약어를 먼저 넣으면 목록이 빈 채로 따옴표 없이 예약어 컬럼을 내 그 표의 쓰기가 문법 오류였다(2026-11-06 원본 통합 실행·실측).
+     * 넘기므로, 예약어를 먼저 넣으면 목록이 빈 채로 따옴표 없이 예약어 컬럼을 내 그 표의 쓰기가 문법 오류가 된다(원본 통합 실행·실측).
      * 따옴표 설정을 대소문자 규칙보다 먼저 거는 것은 이 메서드가 SQLException 을 내면 Hibernate 가 같은 빌더로 기본 도우미를 만들기 때문이다.
      */
     @Override
@@ -110,7 +112,7 @@ public class NuriCubridDialect extends CUBRIDDialect {
     }
 
     /**
-     * CUBRID 는 SQLState 를 주지 않아 Hibernate 가 제약 위반·잠금 실패를 가르지 못한다(JpaSystemException 이 된다, 2026-11-06 실측). 번호로 가른다.
+     * CUBRID 는 SQLState 를 주지 않아 Hibernate 가 제약 위반·잠금 실패를 가르지 못한다(JpaSystemException 이 된다, 실측). 번호로 가른다.
      * NOT NULL 위반은 BEFORE 트리거가 있는 표에서 -631 대신 -205 다 — CHECK 트리거가 있는 표가 그렇다(실측). CHECK 위반은 어댑터의 ck_ 트리거
      * 거부(-517)만이다. 문장 시간 초과는 -4 다.
      */
@@ -144,7 +146,7 @@ public class NuriCubridDialect extends CUBRIDDialect {
         return matcher.find() ? matcher.group(1) : null;
     }
 
-    /** 대량 갱신·삭제의 조건이 대상 표의 별칭을 쓴다(필터·{@code @SQLRestriction}). CUBRID 는 {@code UPDATE 표 별칭 SET ...} 을 받는다(2026-11-06 실측). */
+    /** 대량 갱신·삭제의 조건이 대상 표의 별칭을 쓴다(필터·{@code @SQLRestriction}). CUBRID 는 {@code UPDATE 표 별칭 SET ...} 을 받는다(실측). */
     @Override
     public DmlTargetColumnQualifierSupport getDmlTargetColumnQualifierSupport() {
         return DmlTargetColumnQualifierSupport.TABLE_ALIAS;

@@ -11,25 +11,15 @@ import java.util.List;
  * 파일 자신이 답할 수 없고, <b>그 첨부를 참조하는 업무 행을 그 사용자가 읽을 수 있는가</b> 로만 답할 수 있다.
  * 이 enum 이 그 역참조 지도다.
  *
- * <p>[실측 근거 · 2026-08-04] {@code information_schema} 전수 조회로 {@code atch_file_sn} 컬럼을 가진
- * 테이블은 {@code tb_file_master}/{@code tb_file_detail} 을 제외하면 정확히 13종이며, 코드의
- * {@code atchFileSn} 보유 엔티티 13종과 1:1 로 대응한다. <b>여기에 {@link #POPUP} 하나가 더 붙어 14종이었다</b> —
- * 팝업만 전용 컬럼이 아니라 {@code file_url} 문자열로 첨부를 참조하기 때문에 컬럼 기준 census 에
- * 잡히지 않았다. 이 대응은 {@code AttachmentSourceRegistryLinterTest} 가 기계로 고정한다 —
- * 신규 도메인이 첨부를 갖는데 여기 등록되지 않으면 pre-push 가 red 다.
- *
- * <p><b>[2026-08-05 현행 12종]</b> 死도메인 정리로 두 참조원이 사라졌다 — 참조원이 줄어든 것이지
- * 판정이 느슨해진 것이 아니다.
- * <ul>
- *   <li>{@code FAQ}({@code tb_faq_info}) — FAQ 가 게시판으로 통합돼 전용 도메인이 死자산이었다(V2_40).</li>
- *   <li>{@code CONSULT}({@code tb_dscsn_list}) — 상담 도메인 전체가 미사용이었다(데이터 0행 · 메뉴 0 · FE 호출 0, V2_41).</li>
- * </ul>
- * 두 테이블 모두 첨부 참조가 0건이었으므로 도달성 판정이 바뀌는 첨부는 없다.
+ * <p>첨부 저장소 자체({@code tb_file_master}/{@code tb_file_detail})를 제외하고 {@code atchFileSn} 을 가진 엔티티의 테이블은
+ * 모두 전용 컬럼 연결 참조원으로 여기 등록되고, 컬럼이 아니라 {@code file_url} 문자열로 첨부를 참조하는 {@link #POPUP} 이
+ * 더해진다. 이 대응은 {@code AttachmentSourceRegistryLinterTest} 가 기계로 고정한다 — 신규 도메인이 {@code atchFileSn} 으로
+ * 첨부를 갖는데 여기 등록되지 않으면 pre-push 가 red 다. FAQ({@code tb_faq_info}, V2_40)·상담({@code tb_dscsn_list}, V2_41) 참조원은 표와 함께
+ * 제거했고, 제거 당시 두 표의 첨부 참조가 0건이라 도달성 판정이 바뀐 첨부는 없다.
  *
  * <p><b>⚠ 누락의 증상은 '뚫림' 이 아니라 '잠김' 이다.</b> 등록되지 않은 참조원은 어떤 근거도 만들지
- * 못하므로(fail-closed) 정상 사용자가 403 을 맞는다. 실제로 팝업 누락은 대시보드 팝업 이미지가
- * 업로더 외 전원에게 403 이 되는 형태로 나타났고, 컴파일·단위 테스트는 전부 그린이었으며
- * <b>E2E({@code 05-public-experience})가 잡았다</b>. 참조 형태를 컬럼 이름으로 가정하지 말 것.
+ * 못하므로(fail-closed) 정상 사용자가 403 을 맞는다. 전용 컬럼 참조원의 누락은 위 린터가 잡지만, {@link #POPUP} 처럼 URL 로
+ * 잇는 참조원은 컬럼 기준 조사로 드러나지 않는다 — 참조 형태를 컬럼 이름으로 가정하지 말 것.
  *
  * <p><b>⚠ 신원 축(identity axis)</b> — 이 저장소의 상습 함정이라 컬럼별로 실측해 고정했다.
  * <ul>
@@ -46,10 +36,8 @@ public enum AttachmentSource {
      * 레이어 팝업. <b>유일하게 {@code atch_file_sn} 가 아니라 URL 문자열로 첨부를 참조한다</b> —
      * {@code tb_popup_info.file_url} 에 {@code /api/v1/files/{id}} 형태를 저장한다.
      *
-     * <p>[놓쳤던 이유 · 2026-08-04] 최초 census 를 {@code atch_file_sn} <b>컬럼 기준</b>으로 돌려
-     * 이 도메인이 통째로 보이지 않았다. 그 결과 팝업 이미지가 업로더(관리자) 외에는 403 이 되어
-     * 대시보드 팝업이 사용자에게 깨져 보였다 — E2E `05-public-experience` 가 잡았다.
-     * 참조 형태를 컬럼 이름으로 가정한 것이 오류였고, 그래서 연결 술어를 참조원별로 선언하게 바꿨다.
+     * <p>그래서 {@code atch_file_sn} <b>컬럼 기준</b> census 에는 잡히지 않는다 — 연결 술어를 참조원별로 선언하는 이유다.
+     * 빠지면 업로더나 {@code FILE_READ_ALL} 보유자처럼 다른 근거가 있는 사용자 말고는 팝업 이미지에서 403 을 받는다.
      *
      * <p>[LIKE 를 쓰지 않는 이유] {@code file_url LIKE '%'||?||'%'} 로 하면 요청자가 {@code %} 를
      * 첨부 ID 로 보내 <b>모든 팝업에 매칭</b>시켜 공유 근거를 만들 수 있다(와일드카드 주입).
@@ -88,8 +76,8 @@ public enum AttachmentSource {
     /**
      * 메모보고. 개인 귀속 — 작성자(소유자)와 보고를 받은 수신자만 연다.
      *
-     * <p>[2026-10-19] 수신자({@code rptr_id}, esntlId 축 — {@code MemoReportService.createMemoReport} 가 활성 사용자의
-     * esntlId 로 검증해 저장한다)는 메모 본문을 읽을 수 있는데 그 첨부는 403 이었다. 수신자를 <b>열람 전용 당사자</b>로 둔다 —
+     * <p>수신자({@code rptr_id}, esntlId 축 — {@code MemoReportService.createMemoReport} 가 활성 사용자의
+     * esntlId 로 검증해 저장한다)는 메모 본문을 읽으므로 그 첨부도 연다. 수신자는 <b>열람 전용 당사자</b>다 —
      * 메모를 고치거나 지울 수 없는 수신자에게 첨부 삭제 근거를 주지 않는다(H3). 관리자 우회 차단(PERSONAL)은 그대로다.
      * 연결 술어는 기본값과 같은 문자열이다(enum 상수 인자에서는 아래 상수를 아직 쓸 수 없다).
      */

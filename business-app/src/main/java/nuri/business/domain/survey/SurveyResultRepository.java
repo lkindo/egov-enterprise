@@ -17,12 +17,12 @@ public interface SurveyResultRepository extends JpaRepository<SurveyResult, Long
     /** 문항 삭제 차단 판정용(응답이 있는 문항은 지우지 않는다). */
     long countBySrvyQstnSn(Long srvyQstnSn);
 
-    // [V2_13 결속] 설문/문항/항목 삭제 시 응답 선정리용 벌크 삭제(clearAutomatically 생략으로 잠긴 부모 SurveyInfo 유지)
+    // [V2_14 결속] 설문/문항/항목 삭제 시 응답 선정리용 벌크 삭제(clearAutomatically 생략으로 잠긴 부모 SurveyInfo 유지)
     @Modifying(flushAutomatically = true)
     @Query("DELETE FROM SurveyResult r WHERE r.srvySn = :srvySn")
     void deleteBySrvySn(@Param("srvySn") Long srvySn);
 
-    /** [2026-10-01 결정 21] 이 설문에 응답이 있는지 — 응답이 모인 뒤에는 문항·선택 항목을 더하지 않는다. */
+    /** 이 설문에 응답이 있는지 — 응답이 모인 뒤에는 문항·선택 항목을 더하지 않는다. */
     boolean existsBySrvySn(Long srvySn);
 
     @Modifying(flushAutomatically = true)
@@ -51,9 +51,7 @@ public interface SurveyResultRepository extends JpaRepository<SurveyResult, Long
             """)
     List<ArticleCount> countGroupedByArticle(@Param("srvySn") Long srvySn);
 
-    /**
-     * 문항별 응답자 수(한 사람이 여러 항목을 골라도 1명). 복수선택 문항의 비율 분모다(2026-09-26 DIP V8).
-     */
+    /** 문항별 응답자 수(한 사람이 여러 항목을 골라도 1명). 복수선택 문항의 비율 분모다. */
     @Query("""
             SELECT r.srvyQstnSn AS srvyQstnSn, COUNT(DISTINCT r.frstRgtrId) AS cnt
             FROM SurveyResult r

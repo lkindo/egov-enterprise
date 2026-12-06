@@ -12,12 +12,8 @@ import lombok.NoArgsConstructor;
 import java.math.BigInteger;
 
 /**
- * 게시판 마스터 엔티티 (TB_BBS_MASTER)
- *
- * <p>[Phase 5.2 규범 적용] 클래스 레벨 {@code @SuperBuilder}/{@code @AllArgsConstructor} 를 제거하고,
- * 빌더는 정적 팩토리 {@link #create}에 {@code @Builder} 로 배치한다. 컬럼 기본값(useYn="Y" 등)은 팩토리에서
- * 재현하고, 감사 필드는 표준 Auditing 파이프라인에 위임한다. {@code option} 연관은 빌더가 아닌
- * {@link #registerOption}으로 관리한다. (참고: 클래스 레벨 {@code @Setter} 제거는 후속 단계)
+ * 게시판 마스터 엔티티(tb_bbs_master). 빌더는 정적 팩토리 {@link #create} 의 {@code @Builder} 이고, 컬럼 기본값(useYn="Y" 등)은
+ * 팩토리가 채운다. 감사 필드는 표준 Auditing 이 채우며, {@code option} 연관은 빌더가 아닌 {@link #registerOption}으로 관리한다.
  */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -69,7 +65,6 @@ public class BoardMaster extends BaseEntity {
     @Column(name = "cmnty_sn")
     private Long cmntySn;
 
-    // --- [OneToOne 지연 로딩 관계 전환] ---
     @OneToOne(mappedBy = "boardMaster", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private BoardMasterOption option;
 
@@ -143,7 +138,7 @@ public class BoardMaster extends BaseEntity {
         this.bbsExpln = bbsExpln;
         this.bbsTypeCd = bbsTypeCd;
         this.bbsAtrbCd = bbsAtrbCd;
-        // 기존 @Builder.Default 재현 (미지정 시 기본값)
+        // 미지정 시 컬럼 기본값
         this.ansPsbltyYn = ansPsbltyYn != null ? ansPsbltyYn : "N";
         this.fileAtchPsbltyYn = fileAtchPsbltyYn != null ? fileAtchPsbltyYn : "N";
         this.atchPsbltyFileQty = atchPsbltyFileQty != null ? atchPsbltyFileQty : 0;
@@ -151,8 +146,7 @@ public class BoardMaster extends BaseEntity {
         this.useYn = useYn != null ? useYn : "Y";
         this.tmpltId = tmpltId;
         this.cmntySn = cmntySn;
-        // [2026-09-27 DIP B5 F9] 댓글·만족도 설정을 집행하면서 기본값을 지금까지의 실제 동작(받음)인 Y 로 둔다.
-        //   종전 기본값 N 은 읽히지 않았으므로 값을 보내지 않는 호출부의 동작이 바뀌지 않는다.
+        // 댓글·만족도 설정을 보내지 않는 호출부(null)가 만든 게시판도 댓글·만족도를 받도록 null 의 기본값을 Y 로 둔다.
         this.ansYn = ansYn != null ? ansYn : "Y";
         this.stsfdgYn = stsfdgYn != null ? stsfdgYn : "Y";
         this.rsvtPstgPsbltyYn = "Y".equals(rsvtPstgPsbltyYn) ? "Y" : "N";

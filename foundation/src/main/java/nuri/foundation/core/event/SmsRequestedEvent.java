@@ -17,7 +17,7 @@ package nuri.foundation.core.event;
  * @param recipientTelno 수신자 전화번호. 발행 측이 이미 해석한 값이다
  * @param content        문자 본문
  * @param recipientEsntlId 수신자가 사용자이면 그 esntlId. 발송 이력의 정보주체를 번호로 추정하지 않기 위해 싣는다
- * @param intentKey      같은 요청을 한 번만 접수하게 하는 키(2026-11-24, {@link MailRequestedEvent#intentKey()} 와 같은 뜻). 없으면 매번 새
+ * @param intentKey      같은 요청을 한 번만 접수하게 하는 키({@link MailRequestedEvent#intentKey()} 와 같은 뜻). 없으면 매번 새
  *                       접수다
  */
 public record SmsRequestedEvent(

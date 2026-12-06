@@ -17,10 +17,9 @@ import java.util.concurrent.atomic.AtomicLong;
 /**
  * 인증 사용자의 API 활동을 일자별로 집계해 {@code tb_user_log}에 누적하는 컴포넌트.
  *
- * <p><b>⚠ 종전에는 이 테이블에 쓰는 코드가 저장소에 하나도 없었다.</b> {@code UserLogRepository}에는
- * 조회·삭제·통계 집계만 있었고 저장 경로가 없어 {@code /admin/system/logs/user}는 <b>영원히 빈 표</b>였다.
- * 나아가 {@code ReportStatsService}가 이 테이블을 읽어 만드는 "날짜별 활동 통계"도 <b>언제나 0</b>이었다 —
- * 즉 빈 화면 하나가 아니라 통계 지표까지 함께 죽어 있었다.
+ * <p>이 컴포넌트가 {@code tb_user_log} 의 유일한 쓰기 경로다 — {@code /admin/system/logs/user} 화면과
+ * {@code ReportStatsService} 의 "날짜별 활동 통계"가 이 테이블을 읽으므로, 적재가 멈추면 둘 다 이후 활동을 반영하지 못한다
+ * (기존 기록은 계속 보이고, 통계는 기록 없는 날을 0 으로 보인다).
  *
  * <p><b>왜 요청마다 쓰지 않고 모았다 쓰나.</b> {@code tb_user_log}는 (일자, 사용자, 서비스, 메서드)
  * 복합 PK의 <b>누적 카운터</b>다. 요청마다 UPSERT 하면 인기 엔드포인트의 같은 행에 쓰기가 직렬화되어

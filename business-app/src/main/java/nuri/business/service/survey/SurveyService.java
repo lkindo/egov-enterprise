@@ -39,7 +39,7 @@ public class SurveyService {
     private final jakarta.persistence.EntityManager entityManager;
 
     /**
-     * 선택지 순서 — 순번, 순번이 비면 뒤, 같으면 등록 순(PK)(2026-11-19). DB 의 NULL 정렬은 벤더마다 달라(PostgreSQL·Oracle 은 뒤,
+     * 선택지 순서 — 순번, 순번이 비면 뒤, 같으면 등록 순(PK). DB 의 NULL 정렬은 벤더마다 달라(PostgreSQL·Oracle 은 뒤,
      * MySQL·SQL Server 는 앞) 저장소 정렬만 믿으면 순번이 빈 옛 선택지와 번호 있는 선택지가 섞인 문항의 순서가 벤더마다 갈리고, 다시
      * 매기면 그 차이가 저장된다. 조회·다시 매김·복사·통계가 이 한 규칙을 쓴다.
      */
@@ -85,11 +85,8 @@ public class SurveyService {
     }
 
     /**
-     * 템플릿 삭제. 이 템플릿으로 만든 설문이 있으면 건수를 밝혀 거부한다.
-     *
-     * <p>[2026-10-01] 종전에는 곧바로 {@code deleteById} 를 불렀다. 쓰이는 템플릿이면 외래 키가 막았지만 화면에는
-     * 사유 없는 409 기본 문구만 보였고, 없는 번호는 조용히 성공했다. 설문이 템플릿을 가리키므로 설문 건수를 말한다
-     * (문항·선택지·응답은 그 설문에 딸려 있다).
+     * 템플릿 삭제. 없는 번호는 404 이고, 이 템플릿으로 만든 설문이 있으면 외래 키의 사유 없는 409 대신 건수를 밝혀 거부한다.
+     * 설문이 템플릿을 가리키므로 설문 건수를 말한다(문항·선택지·응답은 그 설문에 딸려 있다).
      */
     @Transactional
     public void deleteTmplat(Long srvyTmpltSn) {
@@ -108,7 +105,7 @@ public class SurveyService {
 
     // 설문 정보
     public Page<SurveyInfoDto> getSurveyList(String keyword, Pageable pageable) {
-        // [2026-10-01 결정 21] 작성 중인 설문은 설문을 고치는 사람(SURVEY_UPDATE_ALL)에게만 보인다.
+        // 작성 중인 설문은 설문을 고치는 사람(SURVEY_UPDATE_ALL)에게만 보인다.
         boolean editor = canEditSurveys();
         boolean noKeyword = keyword == null || keyword.isEmpty();
         Pageable page0 = SurveyPageSort.newestFirst(Objects.requireNonNull(pageable), "srvySn");
@@ -121,8 +118,7 @@ public class SurveyService {
     }
 
     /**
-     * [2026-10-01] 목록에서도 이미 응답한 설문을 알린다 — 종전에는 상세를 열어야 알 수 있었다(DIP V8 은 상세만).
-     * 판정 축은 제출 중복 검사와 같은 로그인 ID 이고, 한 페이지를 한 번의 조회로 채운다. 모르면 null 이다.
+     * 목록에서도 이미 응답한 설문을 알린다. 판정 축은 제출 중복 검사와 같은 로그인 ID 이고, 한 페이지를 한 번의 조회로 채운다. 모르면 null 이다.
      */
     private void markResponded(List<SurveyInfoDto> surveys) {
         java.util.Optional<String> loginId = nuri.business.security.util.SecurityUtil.getCurrentLoginId();
@@ -135,7 +131,7 @@ public class SurveyService {
         surveys.forEach(dto -> dto.setResponded(responded.contains(dto.getSrvySn())));
     }
 
-    /** [2026-10-01 결정 21] 작성 중인 설문을 볼 수 있는 사람 — 설문을 고치는 권한자. */
+    /** 작성 중인 설문을 볼 수 있는 사람 — 설문을 고치는 권한자. */
     private static boolean canEditSurveys() {
         return nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_UPDATE_ALL");
     }
@@ -143,13 +139,13 @@ public class SurveyService {
     public SurveyInfoDto getSurvey(Long srvySn) {
         SurveyInfo survey = infoRepository.findById(Objects.requireNonNull(srvySn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        // [2026-10-01 결정 21] 작성 중인 설문은 응답자에게 없는 설문과 같다(404).
+        // 작성 중인 설문은 응답자에게 없는 설문과 같다(404).
         if (!survey.isReleased() && !canEditSurveys()) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
         SurveyInfoDto dto = surveyInfoMapper.toDto(survey);
-        // [2026-09-26 DIP V8] 화면을 열 때 이미 응답했는지 알린다 — 종전에는 다 고르고 제출해야 비로소
-        //   '이미 응답한 설문입니다' 로 거부됐다. 판정 축은 제출 중복 검사와 같은 로그인 ID 다.
+        // 화면을 열 때 이미 응답했는지 알린다(다 고른 뒤 제출에서야 거부되지 않게). 판정 축은 제출 중복 검사와 같은
+        //   로그인 ID 다.
         dto.setResponded(nuri.business.security.util.SecurityUtil.getCurrentLoginId()
                 .map(loginId -> rsltRepository.existsBySrvySnAndFrstRgtrId(srvySn, loginId))
                 .orElse(null));
@@ -184,7 +180,7 @@ public class SurveyService {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
         SurveyInfo entity = lockSurvey(dto.getSrvySn());
-        // [2026-10-18] 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다(제목·기간·공개 전환 모두) — 덮지 않고 409.
+        // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다(제목·기간·공개 전환 모두) — 덮지 않고 409.
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         if (!Objects.equals(entity.getSrvyTmpltSn(), dto.getSrvyTmpltSn())
                 && (qesitmRepository.existsBySrvySn(entity.getSrvySn())
@@ -194,14 +190,14 @@ public class SurveyService {
         }
         entity.update(dto.getSrvyTtl(), dto.getSrvyPrps(), dto.getSrvyWrtGdCn(),
                 dto.getSrvyBgngYmd(), dto.getSrvyEndYmd(), dto.getSrvyTrgt(), dto.getSrvyTmpltSn());
-        // [2026-10-01 결정 21] 공개 여부는 값이 올 때만 바꾼다 — 제목만 고치는 저장이 공개 상태를 되돌리지 않는다.
+        // 공개 여부는 값이 올 때만 바꾼다 — 제목만 고치는 저장이 공개 상태를 되돌리지 않는다.
         if (dto.getRlsYn() != null) {
             entity.changeRelease("Y".equals(dto.getRlsYn()));
         }
     }
 
     /**
-     * 설문을 문항·선택 항목까지 복제한다(2026-09-26 DIP B5 F6). 응답·응답자·결과는 복제하지 않는다 — 사본은 새 조사다.
+     * 설문을 문항·선택 항목까지 복제한다. 응답·응답자·결과는 복제하지 않는다 — 사본은 새 조사다.
      *
      * <p>제목과 기간은 요청에서 받는다({@link SurveyCopyRequest} — 원본 기간을 복사하면 같은 설문이 둘 열리고, 비우면
      * 무기한 열린다). 목적·작성 안내·대상·템플릿은 원본을 따른다. 문항 번호·선택 항목 번호·복수 선택 수는 그대로 둔다.
@@ -258,8 +254,7 @@ public class SurveyService {
     public void deleteSurvey(Long srvySn) {
         nuri.business.security.util.SecurityUtil.assertPermission("SURVEY_DELETE_ALL");
         lockSurvey(srvySn);
-        // [V2_13 결속] 설문 참조 FK(NO ACTION) 하에서 자식→부모 순 연쇄 정리.
-        // 기존 V2_6 FK(qstn→info)로 문항 보유 설문 삭제가 409로 파손되던 기왕 부채도 함께 해소.
+        // 설문 참조 FK(V2_6·V2_14 도입, 현 정의 V2_68, 모두 NO ACTION) 때문에 자식→부모 순으로 연쇄 정리한다.
         rsltRepository.deleteBySrvySn(srvySn);
         iemRepository.deleteBySrvySn(srvySn);
         qesitmRepository.deleteBySrvySn(srvySn);
@@ -279,7 +274,7 @@ public class SurveyService {
         Integer srvyVersion = survey.getVersion();
         List<SurveyQuestion> questions = qesitmRepository.findBySrvySnOrderByQstnSnAsc(srvySn);
         List<Long> qstnSns = questions.stream().map(SurveyQuestion::getSrvyQstnSn).collect(Collectors.toList());
-        // 문항마다 getItemList 하던 N+1 을, 전 문항 항목을 단일 IN 조회 후 문항ID 로 그룹핑하는 방식으로 제거.
+        // 전 문항 항목을 단일 IN 조회 후 문항ID 로 그룹핑한다(문항마다 조회하는 N+1 방지).
         java.util.Map<Long, List<SurveyArticleDto>> itemsByQstn = qstnSns.isEmpty()
                 ? java.util.Collections.emptyMap()
                 : iemRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(qstnSns).stream()
@@ -326,8 +321,8 @@ public class SurveyService {
         SurveyInfo survey = lockSurvey(dto.getSrvySn());
         assertSurveyVersion(survey, dto.getSrvyVersion());
         assertNoResponses(survey.getSrvySn());
-        // [2026-09-26 DIP B4 P6] 순번은 서버가 매긴다 — 화면이 '문항 수 + 1' 을 보내, 중간 문항을 지운 뒤 추가하면 마지막
-        //   문항과 순번이 겹쳤다. 이 설문의 가장 큰 순번 다음을 쓴다.
+        // 순번은 서버가 이 설문의 가장 큰 순번 다음으로 매긴다 — '문항 수 + 1' 은 중간 문항을 지운 뒤 추가하면 마지막
+        //   문항과 순번이 겹친다.
         long nextQstnSn = qesitmRepository.findBySrvySnOrderByQstnSnAsc(survey.getSrvySn()).stream()
                 .map(SurveyQuestion::getQstnSn)
                 .filter(Objects::nonNull)
@@ -350,7 +345,7 @@ public class SurveyService {
 
     /**
      * 주관식 문항에 답변 칸(항목)이 없으면 하나 만든다. 응답 결과의 항목 컬럼이 NOT NULL 이라 칸이 없으면 응답자가 답할 수 없고,
-     * 필수 응답 판정에서도 빠져 그 질문이 조용히 건너뛰어졌다(2026-10-27 실측: 공유 DB 의 주관식 1개가 칸 없이 있었다).
+     * 필수 응답 판정에서도 빠져 그 질문이 조용히 건너뛰어진다.
      */
     private void ensureFreeTextArticle(SurveyQuestion question) {
         if (!question.isFreeText() || !iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(question.getSrvyQstnSn()).isEmpty()) {
@@ -375,7 +370,7 @@ public class SurveyService {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
         assertSurveyVersion(locked.survey(), dto.getSrvyVersion());
-        // [2026-09-26 DIP B4 P6] 응답이 모인 뒤 문구·유형·선택 수를 바꾸면 이미 받은 응답이 다른 질문에 대한 답이 된다.
+        // 응답이 모인 뒤 문구·유형·선택 수를 바꾸면 이미 받은 응답이 다른 질문에 대한 답이 된다.
         //   순번(배치)만 바꾸는 것은 허용한다.
         boolean meaningChanged = !Objects.equals(entity.getQstnCn(), dto.getQstnCn())
                 || !Objects.equals(entity.getQstnTypeCd(), dto.getQstnTypeCd())
@@ -400,9 +395,9 @@ public class SurveyService {
     }
 
     /**
-     * 수정 요청의 문항 순번(2026-11-16). 비우면 그대로 둔다 — 화면은 null 을 떨어뜨려 보내므로(omitNulls), 그대로 쓰면 NOT NULL
-     * 컬럼에 null 이 들어가 500 이 됐다. 바꿀 때만 1 이상이어야 하고 같은 설문의 다른 문항과 겹치지 않아야 한다(
-     * 순번만 바꾸는 것은 응답 뒤에도 허용한다). 같은 값을 다시 보내는 것은 검사하지 않는다 — 이미 겹친 옛 문항의 내용 수정을 막지
+     * 수정 요청의 문항 순번. 비우면 그대로 둔다 — 화면은 null 을 떨어뜨려 보내므로(omitNulls), 그대로 쓰면 NOT NULL
+     * 컬럼에 null 이 들어간다. 바꿀 때만 1 이상이어야 하고 같은 설문의 다른 문항과 겹치지 않아야 한다
+     * (순번만 바꾸는 것은 응답 뒤에도 허용한다). 같은 값을 다시 보내는 것은 검사하지 않는다 — 이미 겹친 옛 문항의 내용 수정을 막지
      * 않는다. 설문 행을 잠근 뒤라({@link #questionAfterSurveyLock}) 등록·다른 수정과 겹쳐 같은 순번이 생기지 않는다.
      */
     private Long resolveQuestionOrder(SurveyQuestion entity, Long requested) {
@@ -445,7 +440,7 @@ public class SurveyService {
         assertSurveyVersion(survey, srvyVersion);
         assertNoResponses(rsltRepository.countBySrvyQstnSn(question.getSrvyQstnSn()), "문항");
         Integer newVersion = bumpSurvey(survey);
-        // [V2_13 결속] 문항 삭제 시 응답·항목 선정리 (기존 fk_tb_srvy_artcl_tb_srvy_qstn 기왕 부채 해소)
+        // 응답·항목을 먼저 지워 FK(fk_tb_srvy_artcl_tb_srvy_qstn·fk_tb_srvy_rslt_tb_srvy_qstn, 현 정의 V2_68) 순서를 지킨다.
         rsltRepository.deleteBySrvyQstnSn(question.getSrvyQstnSn());
         iemRepository.deleteBySrvyQstnSn(question.getSrvyQstnSn());
         qesitmRepository.deleteById(question.getSrvyQstnSn());
@@ -508,7 +503,7 @@ public class SurveyService {
                 || (dto.getEtcAnsYn() != null && !Objects.equals(entity.getEtcAnsYn(), dto.getEtcAnsYn()))) {
             assertNotAnswered(rsltRepository.countBySrvyQstnSn(entity.getSrvyQstnSn()), "문항");
         }
-        // [2026-11-19] 비어 온 순번·기타 여부는 지우지 않는다 — 화면은 null 을 떨어뜨려 보내므로(omit-nulls) 빠진 값은 '그대로' 다.
+        // 비어 온 순번·기타 여부는 지우지 않는다 — 화면은 null 을 떨어뜨려 보내므로(omit-nulls) 빠진 값은 '그대로' 다.
         Integer srvyVersion = bumpSurvey(locked.survey());
         entity.update(dto.getArtclSn() != null ? dto.getArtclSn() : entity.getArtclSn(), dto.getArtclCn(),
                 dto.getEtcAnsYn() != null ? dto.getEtcAnsYn() : entity.getEtcAnsYn());
@@ -516,10 +511,9 @@ public class SurveyService {
     }
 
     /**
-     * [2026-11-19] 선택지 순번은 서버가 매긴다(문항 순번과 같은 규칙). 화면은 순번을 보내지 않아 선택지가 모두 NULL 순번으로 저장됐고,
-     * NULL 끼리는 DB 가 순서를 보장하지 않아 문구를 고치면 선택지 순서가 바뀔 수 있었다. 순번이 빈 옛 선택지가 있으면 지금 보이는
-     * 순서(순번, 같으면 등록 순)대로 1부터 다시 매긴 뒤 그다음을 준다 — 새 선택지가 옛 선택지 앞에 끼지 않는다. 응답이 모인 문항은
-     * 호출 전에 거부되므로 다시 매겨도 답의 뜻은 바뀌지 않는다(답은 순번이 아니라 선택지 식별자를 가리킨다).
+     * 선택지 순번은 서버가 매긴다(문항 순번과 같은 규칙). 순번이 빈 옛 선택지가 있으면 조회와 같은 순서({@link #ARTICLE_ORDER} —
+     * 순번 오름차순, 빈 순번은 뒤, 같으면 등록 순)대로 1부터 다시 매긴 뒤 그다음을 준다 — 새 선택지가 옛 선택지 앞에 끼지 않는다.
+     * 응답이 모인 문항은 호출 전에 거부되므로 다시 매겨도 답의 뜻은 바뀌지 않는다(답은 순번이 아니라 선택지 식별자를 가리킨다).
      */
     private static long nextArticleSn(List<SurveyArticle> existing) {
         if (existing.stream().anyMatch(item -> item.getArtclSn() == null)) {
@@ -545,7 +539,7 @@ public class SurveyService {
                     "주관식 문항의 답변 칸은 지울 수 없습니다. 문항이 필요 없으면 문항을 삭제해 주세요.");
         }
         Integer newVersion = bumpSurvey(locked.survey());
-        // [V2_13 결속] 항목 삭제 시 해당 항목 응답 선정리 (기존 fk_tb_srvy_rslt_tb_srvy_artcl 기왕 부채 해소)
+        // 항목의 응답을 먼저 지워 FK(fk_tb_srvy_rslt_tb_srvy_artcl, 현 정의 V2_68) 순서를 지킨다.
         rsltRepository.deleteBySrvyArtclSn(srvyArtclSn);
         iemRepository.deleteById(srvyArtclSn);
         return new SurveyChildWriteResult(srvyArtclSn, newVersion);
@@ -599,11 +593,8 @@ public class SurveyService {
     }
 
     /**
-     * 응답이 있는 문항·항목은 지우지 않는다.
-     *
-     * <p>V2_13 은 FK 오류를 피하려고 삭제 전에 응답을 함께 지우게 했는데, 그 결과 설문을 편집하다 문항 하나를 지우면
-     * 이미 모은 응답이 경고 없이 사라졌다. 편집 중의 삭제는 응답 보존과 양립해야 한다 — 템플릿 변경이 문항·응답자가
-     * 있으면 막히는 것(updateSurvey)과 같은 기준이다. 응답 채로 정리하려면 설문 전체를 삭제한다(명시적 행위).
+     * 응답이 있는 문항·항목은 지우지 않는다 — 편집 중에 문항 하나를 지워 이미 모은 응답이 경고 없이 사라지면 안 된다.
+     * 템플릿 변경이 문항·응답자가 있으면 막히는 것(updateSurvey)과 같은 기준이다. 응답 채로 정리하려면 설문 전체를 삭제한다(명시적 행위).
      * 응답이 없는 문항·항목의 선정리 경로는 그대로 두어 FK 순서를 유지한다.
      */
     private static void assertNoResponses(long responseCount, String target) {
@@ -615,7 +606,6 @@ public class SurveyService {
 
     private void validateSurveyDates(String beginDe, String endDe) {
         if (beginDe != null && !beginDe.isEmpty() && endDe != null && !endDe.isEmpty()) {
-            // Remove dashes for comparison if present
             String start = beginDe.replace("-", "");
             String end = endDe.replace("-", "");
             if (start.compareTo(end) > 0) {
@@ -625,7 +615,7 @@ public class SurveyService {
     }
 
     /**
-     * [2026-10-01 결정 21] 응답이 모인 설문에는 문항·선택 항목을 더하지 않는다. 이미 낸 응답자에게는 새 문항의 답이 없어
+     * 응답이 모인 설문에는 문항·선택 항목을 더하지 않는다. 이미 낸 응답자에게는 새 문항의 답이 없어
      * 통계의 문항별 응답 수가 어긋나고, 모든 문항에 답해야 제출되는 규칙과도 맞지 않는다.
      */
     private void assertNoResponses(Long srvySn) {

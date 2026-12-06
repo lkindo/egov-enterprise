@@ -13,10 +13,10 @@ import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * 주민등록번호 AES-256-GCM 키링(Wave 4, MFA 비밀 암호기와 같은 키 규칙). 암호문은 {@code v2:<keyId>:<nonce>:<ciphertext>}
+ * 주민등록번호 AES-256-GCM 키링(MFA 비밀 암호기와 같은 키 규칙). 암호문은 {@code v2:<keyId>:<nonce>:<ciphertext>}
  * (Base64url, 패딩 없음)이다. 키링이 구성되면 새로 쓰는 값은 활성 키의 v2 암호문이 되고, 키링에 남긴 이전 키의 v2 암호문도 읽는다.
  *
- * <p><b>호환</b>: 키링이 없으면 아무것도 바꾸지 않는다 — 변환기는 종전처럼 ARIA(CryptoUtil) 암호문을 쓴다. 키링이 있어도 접두
+ * <p><b>호환</b>: 키링이 없으면 변환기는 ARIA(CryptoUtil) 암호문을 쓴다. 키링이 있어도 접두
  * {@code v2:} 가 없는 값은 ARIA 암호문(또는 과거 평문)으로 읽는다. ARIA 암호문은 표준 Base64 라 {@code :} 를 담지 않으므로 두 형식은
  * 겹치지 않는다. 이관 도구(ADR-0029)는 ARIA 암호문을 쓰고 온라인은 그것을 늘 읽는다 — 다음 저장 때 활성 키로 다시 암호화된다.
  *
@@ -40,7 +40,7 @@ public final class RrnoKeyring {
     }
 
     /**
-     * 키링을 구성한다. 둘 다 비면 키링을 끈다(종전 ARIA 쓰기). 하나만 있거나 키가 256-bit 표준 Base64 가 아니면 기동을 멈춘다.
+     * 키링을 구성한다. 둘 다 비면 키링을 끈다(ARIA 쓰기). 하나만 있거나 키가 256-bit 표준 Base64 가 아니면 기동을 멈춘다.
      *
      * @param activeKeyId 새 값을 암호화할 키 ID({@code [A-Za-z0-9_-]{1,32}})
      * @param base64Keys  키 ID → 32바이트 키의 표준 Base64(44자). 활성 키를 담아야 한다
@@ -80,7 +80,7 @@ public final class RrnoKeyring {
         ring = new Ring(activeKeyId, Map.copyOf(keys));
     }
 
-    /** 키링이 구성됐는가 — 아니면 변환기는 종전 ARIA 로 쓴다. */
+    /** 키링이 구성됐는가 — 아니면 변환기는 ARIA 로 쓴다. */
     public static boolean active() {
         return ring != null;
     }

@@ -25,10 +25,9 @@ import java.util.stream.Collectors;
 /**
  * 템플릿 정보 서비스.
  *
- * <p>커뮤니티가 쓰는 템플릿 배정 포트({@link TemplateAssignmentPolicy})도 이 서비스가 구현한다. 종전에는 템플릿
- * 디렉터리의 별도 구현을 커뮤니티 지원 파일로 묶어 커뮤니티가 템플릿 기능을 늘 끌어왔다. 이제 템플릿 기능이 빠지면 구현도
- * 함께 빠지고 커뮤니티는 포트가 없는 것으로 판정한다. 템플릿만 고른 구성에서도 이 서비스는 템플릿 API 가 쓰므로 소비자 없는
- * 구현이 남지 않는다.
+ * <p>커뮤니티가 쓰는 템플릿 배정 포트({@link TemplateAssignmentPolicy})도 이 서비스가 구현한다 — 커뮤니티가 템플릿 기능을
+ * 끌어오지 않게, 템플릿 기능이 빠지면 구현도 함께 빠지고 커뮤니티는 포트가 없는 것으로 판정한다. 템플릿만 고른 구성에서도
+ * 이 서비스는 템플릿 API 가 쓰므로 소비자 없는 구현이 남지 않는다.
  */
 @Service
 @Transactional(readOnly = true)
@@ -67,8 +66,8 @@ public class TmplatInfoService extends BaseAbstractService implements TemplateAs
     }
 
     /**
-     * 새로 지정할 수 있는 사용 중 템플릿(이름 순). 종전 관리 창은 템플릿 관리 목록(TEMPLATE_READ)을 받아 화면에서 걸렀다 —
-     * 같은 권한을 여기서 다시 요구해 후보를 보는 주체가 바뀌지 않게 한다(H3).
+     * 새로 지정할 수 있는 사용 중 템플릿(이름 순). 템플릿 관리 목록과 같은 권한(TEMPLATE_READ)을 여기서 다시 요구해
+     * 후보를 보는 주체가 바뀌지 않게 한다(H3).
      */
     @Override
     public List<AssignableTemplate> assignableTemplates() {
@@ -96,7 +95,7 @@ public class TmplatInfoService extends BaseAbstractService implements TemplateAs
         templateRepository.insert(templateDto.toEntity());
     }
 
-    /** 템플릿 수정 — ID 는 바꾸지 않는다(종전에는 등록·조회만 가능했다, 감사 D11-02). */
+    /** 템플릿 수정 — ID 는 바꾸지 않는다. */
     @Transactional
     public TemplateDto updateTmplatInfo(String tmplatId, TemplateDto templateDto) {
         SecurityUtil.assertPermission("TEMPLATE_UPDATE");
@@ -110,10 +109,10 @@ public class TmplatInfoService extends BaseAbstractService implements TemplateAs
     }
 
     /**
-     * 템플릿 삭제. 없는 대상은 RESOURCE_NOT_FOUND 다 — 종전 {@code deleteById} 는 없는 ID 도 조용히 성공했다.
+     * 템플릿 삭제. 없는 대상은 RESOURCE_NOT_FOUND 다.
      * tb_bbs_master.tmplt_id 는 물리 FK 없이 문자열로 참조한다(V2_0) — DB 는 막지 않으므로
      * 참조 도메인이 등록한 {@link TemplateReferenceContributor} 로 건수를 물어 하나라도 있으면 RESOURCE_IN_USE(409) 로
-     * 거부한다(2026-09-06 감사 D11-02 후속). 게시판 도메인을 직접 import 하지 않는 이유는 GAP-ARCH-001 결합 동결이다.
+     * 거부한다. 게시판 도메인을 직접 import 하지 않는 이유는 GAP-ARCH-001 결합 동결이다.
      */
     @Transactional
     public void deleteTmplatInfo(String tmplatId) {

@@ -27,16 +27,12 @@ public class CommunityUserApiController {
 
     private final CommunityService communityService;
     /**
-     * [2026-09-08 PD-CMTY-001] 커뮤니티 귀속 게시판 목록. 게시판 도메인이 소유하는 질의라
+     * 커뮤니티 귀속 게시판 목록. 게시판 도메인이 소유하는 질의라
      * 커뮤니티 서비스를 거치지 않는다 — 커뮤니티가 게시판을 import 하면 서비스 계층 교차 결합
      * (GAP-ARCH-001)이 늘어나므로 조립은 컨트롤러에서 한다.
      */
     private final BoardMasterService boardMasterService;
 
-    /**
-     * [2026-09-02] 사용 중인 커뮤니티만 돌려준다. 종전에는 관리자 목록과 같은 메서드를 불러
-     * 논리 삭제된(useYn='N') 커뮤니티가 일반 사용자에게 그대로 보였다.
-     */
     @Operation(summary = "커뮤니티 목록 조회", description = "사용 중인 커뮤니티 목록을 페이징하여 조회합니다. 관리자가 사용 중지한 커뮤니티는 제외됩니다."
             + " joined=true 면 내가 승인된 회원인 커뮤니티만 돌려줍니다(신청·탈퇴 제외).")
     @GetMapping
@@ -51,9 +47,8 @@ public class CommunityUserApiController {
     }
 
     /**
-     * [2026-09-05] 목록(위 {@code getActiveCommunityList})과 같은 규칙을 상세에도 적용한다.
-     * 종전에는 관리자 상세와 같은 {@code getCommunity} 를 불러, 논리 삭제된 커뮤니티가 cmntySn
-     * 직접 지정으로 열리고 개설자 loginId 가 실렸다. 관리자 경로는 그대로 두고 여기만 갈아 끼운다.
+     * 목록(위 {@code getActiveCommunityList})과 같은 규칙을 상세에도 적용한다. 관리자 상세가 쓰는 {@code getCommunity} 는
+     * 논리 삭제된 커뮤니티도 cmntySn 직접 지정으로 열므로, 관리자 경로는 그대로 두고 여기만 사용자용 메서드를 쓴다.
      */
     @Operation(summary = "커뮤니티 상세 조회", description = "사용 중인 커뮤니티의 상세 정보를 조회합니다.")
     @GetMapping("/{cmntySn}")
@@ -78,9 +73,7 @@ public class CommunityUserApiController {
     }
 
     /**
-     * [2026-09-08 PD-CMTY-001] 회원 자격이 처음으로 여는 기능.
-     *
-     * <p>승인된 회원(또는 관리자)만 목록을 받고 그 밖에는 403 이다. 판정은 게시판 서비스가
+     * 승인된 회원(또는 관리자)만 목록을 받고 그 밖에는 403 이다. 판정은 게시판 서비스가
      * {@code CommunityBoardAccessPort} 로 수행하며 게시판 진입 시점에 같은 게이트가 다시 판정한다.
      */
     @Operation(summary = "커뮤니티 게시판 목록",

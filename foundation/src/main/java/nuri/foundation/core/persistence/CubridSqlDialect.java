@@ -46,7 +46,7 @@ public class CubridSqlDialect implements VendorSqlDialect {
     /**
      * SQLState 가 비어 오는 드라이버라 번호로만 가른다. NOT NULL 은 -631 이고 BEFORE 트리거(CHECK 트리거)가 있는 표에서는 -205 다. 중복은 -670,
      * FK 부모 없음은 -922, FK 삭제·수정 제한은 -924, 대기 초과는 -75, 교착 희생은 -72, 문장 시간 초과는 -4({@code Has been interrupted.}),
-     * 0 나누기는 -539 다(2026-11-06 실측).
+     * 0 나누기는 -539 다(실측).
      *
      * <p>두 번호는 메시지로 가른다. 바인딩 값의 길이·범위·날짜 형식 위반은 일반 의미 오류 -494 이고 메시지가
      * {@code Cannot coerce host var to type} 이다 — 같은 번호가 SQL 결함에도 쓰여 번호만으로 400 이 될 수 없다. CHECK 는 엔진이 집행하지

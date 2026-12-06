@@ -16,8 +16,8 @@ import java.time.LocalDateTime;
 public class BoardMasterDto {
 
     /**
-     * 게시판 첨부 파일 수 상한의 최댓값 — 서버 전역 상한(요청당 20개, {@code FileService.MAX_FILES_PER_REQUEST})과 같다.
-     * [2026-10-26 ADR-0043, ATTR-15] 종전에는 범위 검사가 없어 음수·전역보다 큰 값이 저장됐다. 0 은 '게시판 상한 없음'이다.
+     * 게시판 첨부 파일 수 상한의 최댓값 — 서버 전역 상한(요청당 20개, {@code FileService.MAX_FILES_PER_REQUEST})과 같다(ADR-0043).
+     * 0 은 '게시판 상한 없음'이다.
      */
     public static final int MAX_ATTACHMENT_FILE_COUNT = 20;
 
@@ -31,8 +31,8 @@ public class BoardMasterDto {
     public static final String BBS_ID_PATTERN = "^BBSMSTR_[A-Z0-9]{12}$";
 
     /**
-     * 생성 요청의 게시판 ID. 비우면 서버가 채번한다. [2026-10-26 ADR-0043, ATTR-07] 보낼 때는 운영 화면이 여는 형식
-     * ({@code BBSMSTR_} + 영문 대문자·숫자 12자)만 받는다 — 다른 형식으로 만든 게시판은 운영 화면이 열지 못했다.
+     * 생성 요청의 게시판 ID. 비우면 서버가 채번한다. 보낼 때는 운영 화면이 여는 형식({@code BBSMSTR_} + 영문 대문자·숫자 12자)만
+     * 받는다(ADR-0043).
      */
     @Schema(description = "게시판 ID — 비우면 서버가 채번한다. 보낼 때는 BBSMSTR_ 뒤에 영문 대문자·숫자 12자")
     @Pattern(regexp = BBS_ID_PATTERN, message = "{validation.pattern}")
@@ -68,8 +68,8 @@ public class BoardMasterDto {
     @Min(0)
     private Long atchPsbltyFileSz;
     /**
-     * 화면 유형 템플릿 — 실제 화면을 정하는 값이다. [2026-10-26 ADR-0043 결정 5] 생성 요청은 내장 레이아웃 일곱 개만 받는다
-     * ({@link BoardLayoutIds}). 만든 뒤에는 바꾸지 않는다(설정 수정 요청에 없다).
+     * 화면 유형 템플릿 — 실제 화면을 정하는 값이다. 생성 요청은 내장 레이아웃 일곱 개({@link BoardLayoutIds})만 받는다
+     * (ADR-0043 결정 5). 만든 뒤에는 바꾸지 않는다(설정 수정 요청에 없다).
      */
     @Schema(description = "화면 유형 템플릿(내장 레이아웃 일곱 개). 만든 뒤에는 바꾸지 않는다",
             allowableValues = { BoardLayoutIds.HUB, BoardLayoutIds.LIST, BoardLayoutIds.GALLERY, BoardLayoutIds.QNA,
@@ -121,7 +121,7 @@ public class BoardMasterDto {
     @Max(365)
     private Integer upendFixBscDayCnt;
     /**
-     * 비밀글 정책·추천 받기(ADR-0040 결정 6·7). 생성 요청에서 비우면 NONE·Y(지금 동작)다. 비밀글 정책은 앞으로 저장하는 글에만,
+     * 비밀글 정책·추천 받기(ADR-0040 결정 6·7). 생성 요청에서 비우면 NONE·Y 다. 비밀글 정책은 앞으로 저장하는 글에만,
      * 추천 받기는 새 추천에만 적용된다.
      */
     @Schema(description = "비밀글 정책 — NONE 은 작성 화면에 선택이 없고 요청값을 그대로 저장, OPTIONAL 은 글쓴이가 고름, "

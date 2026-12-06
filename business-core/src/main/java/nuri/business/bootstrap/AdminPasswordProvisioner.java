@@ -20,9 +20,8 @@ import java.util.regex.Pattern;
 /**
  * 최초 관리자 비밀번호 프로비저닝.
  *
- * <p>[존재 이유 — W0-02] 운영 마이그레이션 경로에서 알려진 관리자 비밀번호(bcrypt('1'))를 제거하면서
- * {@code R__seed_framework.sql} 은 webmaster 계정을 로그인 불가 sentinel 로 시드한다.
- * 그 상태만 두면 "운영에서 관리자로 진입할 방법이 없다"는 새 결함이 생기므로,
+ * <p>[존재 이유] 운영 마이그레이션 경로에 알려진 관리자 비밀번호를 두지 않으려고 {@code R__seed_framework.sql} 은
+ * webmaster 계정을 로그인 불가 sentinel 로 시드한다. 그 상태만으로는 운영에서 관리자로 진입할 방법이 없으므로,
  * 환경변수 {@code ADMIN_INITIAL_PASSWORD} 로 최초 1회 비밀번호를 설정할 경로를 제공한다.
  *
  * <p>[동작 규칙]

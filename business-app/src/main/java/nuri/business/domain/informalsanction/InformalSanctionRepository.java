@@ -16,9 +16,9 @@ import java.util.Optional;
  */
 public interface InformalSanctionRepository extends JpaRepository<InformalSanction, Long> {
     /**
-     * 목록 조회 조건(2026-09-26 DIP B5 F4) — 비어 있는 조건은 걸지 않는다. 검색어는 서비스가 소문자·LIKE 이스케이프를
+     * 목록 조회 조건 — 비어 있는 조건은 걸지 않는다. 검색어는 서비스가 소문자·LIKE 이스케이프를
      * 마친 패턴이고, 기간은 요청일(yyyyMMdd) 포함 범위다. 검색어는 제목과 문서 번호에서 찾는다 — 알림이 말하는
-     * '결재(번호 N)' 으로 문서를 찾을 수 있어야 한다(2026-10-01).
+     * '결재(번호 N)' 으로 문서를 찾을 수 있어야 한다.
      */
     String LIST_FILTER = " and (:keyword is null or lower(s.docTtl) like :keyword escape '!'"
             + " or cast(s.ifmlAtrzSn as string) like :keyword escape '!')"
@@ -79,7 +79,7 @@ public interface InformalSanctionRepository extends JpaRepository<InformalSancti
             @Param("status") String status, Pageable pageable);
 
     /**
-     * '참조된 결재'(2026-10-04 D4) — 내가 참조자로 지정된 문서. 참조는 추가만 하므로 문서의 상태·차수와 관계없이 남는다.
+     * '참조된 결재' — 내가 참조자로 지정된 문서. 참조는 추가만 하므로 문서의 상태·차수와 관계없이 남는다.
      * 대기함·처리함과 달리 결재선 표를 보지 않는다(참조자는 결재하지 않는다).
      */
     @Query("select s from InformalSanction s where exists (select r.id from InformalSanctionReference r "
@@ -89,7 +89,7 @@ public interface InformalSanctionRepository extends JpaRepository<InformalSancti
             @Param("status") String status, Pageable pageable);
 
     /**
-     * 상세 열람의 관문 — 신청자, 어느 차수든 결재선에 든 사람, 참조자(2026-10-04 D4)만 문서를 찾는다. 참조자는 차수·상태 조건 없이
+     * 상세 열람의 관문 — 신청자, 어느 차수든 결재선에 든 사람, 참조자만 문서를 찾는다. 참조자는 차수·상태 조건 없이
      * 통과한다(한 번 지정되면 그 문서를 계속 읽는다). 그 밖의 사람에게는 문서가 없는 것과 같다(404, 존재를 드러내지 않는다).
      */
     @Query("SELECT s FROM InformalSanction s WHERE s.ifmlAtrzSn = :id "
@@ -101,7 +101,7 @@ public interface InformalSanctionRepository extends JpaRepository<InformalSancti
             @Param("id") Long id,
             @Param("participantId") String participantId);
 
-    /** 결재선 제안의 원천 — 내가 올린 최근 문서(2026-10-03). 수가 적어 페이지 대신 상한으로 자른다. */
+    /** 결재선 제안의 원천 — 내가 올린 최근 문서. 수가 적어 페이지 대신 상한으로 자른다. */
     List<InformalSanction> findTop40ByAplcntIdOrderByIfmlAtrzSnDesc(String aplcntId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

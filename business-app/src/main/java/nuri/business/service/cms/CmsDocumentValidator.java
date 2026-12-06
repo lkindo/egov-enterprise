@@ -60,8 +60,8 @@ public class CmsDocumentValidator {
     private static final Pattern TEL = Pattern.compile("^tel:\\+?[0-9][0-9-]{1,30}$");
     /*
      * 링크 주소 규칙은 화면 판정기(frontend/src/lib/cms/document.ts)와 글자 하나까지 같다. 각 쪽의 URL 해석기(java.net.URI·WHATWG URL)는
-     * 포트 범위·국제화 도메인·대괄호·잘못된 % 표기·두 번째 # 를 서로 다르게 받아, 한쪽이 저장한 링크를 다른 쪽이 거부했다.
-     * 그래서 받는 모양을 정규식으로 먼저 정하고 해석기는 마지막 확인으로만 쓴다. 공백도 양쪽이 같은 글자만 걷는다.
+     * 포트 범위·국제화 도메인·대괄호·잘못된 % 표기·두 번째 # 를 서로 다르게 받아, 해석기에 맡기면 한쪽이 저장한 링크를 다른 쪽이
+     * 거부한다. 그래서 받는 모양을 정규식으로 먼저 정하고 해석기는 마지막 확인으로만 쓴다. 공백도 양쪽이 같은 글자만 걷는다.
      */
     private static final Pattern URL_EDGE_SPACE = Pattern.compile("^[\\t\\n\\f\\r ]+|[\\t\\n\\f\\r ]+$");
     private static final Pattern UNSAFE_URL_CHAR = Pattern.compile(

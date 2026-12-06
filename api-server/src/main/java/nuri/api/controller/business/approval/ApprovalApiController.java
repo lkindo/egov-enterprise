@@ -43,15 +43,8 @@ public class ApprovalApiController {
     }
 
     /**
-     * 결재 대기함.
-     *
-     * <p>[2026-09-02] 종전에는 상태 조건이 없는 {@code getReceivedInformalSanctionList} 를 불러
-     * <b>이미 승인·반려한 건까지 대기함에 남았다.</b> 결재자는 처리한 문서를 다시 열어 보고서야
-     * 끝난 건임을 알게 됐다. 이름이 약속하는 것(pending)과 실제 질의가 어긋난 자리다.
-     */
-    /**
-     * [Wave 4 GAP-UI-001] 결재 목록 정렬 허용 목록. 종전에는 sort 로 어느 엔티티 속성이든(본문 4000자 포함) 정렬할 수 있었다 — 결재 표는
-     * 기본키 인덱스만 있어 그 밖의 열 정렬은 전체 정렬이다. 결재번호(ifmlAtrzSn)만 받고, 비우면 최신 결재번호 순이다. 그 밖은 400 이다.
+     * 결재 목록 정렬 허용 목록(GAP-UI-001). 결재 표는 기본키 인덱스만 있어 그 밖의 열 정렬은 전체 정렬이다 — 결재번호(ifmlAtrzSn)만
+     * 받고, 비우면 최신 결재번호 순이다. 그 밖은 400 이다.
      */
     private static final nuri.business.domain.common.ServerSortWhitelist APPROVAL_LIST_SORT =
             nuri.business.domain.common.ServerSortWhitelist.of(java.util.Map.of("ifmlAtrzSn", "ifmlAtrzSn"));
@@ -125,7 +118,7 @@ public class ApprovalApiController {
     }
 
     /**
-     * [2026-10-04 D4] 참조된 결재 — 내가 참조자로 지정된 문서. 참조는 추가만 하므로 문서가 반려·회수·승인돼도, 재상신에서
+     * 참조된 결재 — 내가 참조자로 지정된 문서. 참조는 추가만 하므로 문서가 반려·회수·승인돼도, 재상신에서
      * 빠져도 남는다. 참조자는 결재하지 않으므로 대기함·처리함·대기 건수에 섞이지 않는다.
      */
     @Operation(summary = "Get Approvals I Was Referenced On",
@@ -156,12 +149,7 @@ public class ApprovalApiController {
         return ResponseEntity.ok(ApiResponse.success(approvalService.getTaskTypes()));
     }
 
-    /**
-     * 결재 기안(상신). 신청자는 요청 본문이 아니라 인증 주체다.
-     *
-     * <p>[2026-09-05] 종전에는 결재를 <b>올릴</b> 화면이 없었다 — 등록 API 와 프런트 서비스 메서드는
-     * 있었지만 호출부가 0건이었고, 기안 화면은 목업이었다. 결재함의 '새 결재 기안' 이 이 경로를 부른다.
-     */
+    /** 결재 기안(상신). 신청자는 요청 본문이 아니라 인증 주체다. */
     @Operation(summary = "Create Approval Draft",
             description = "현재 사용자를 신청자로 결재를 상신합니다. 업무 구분은 /task-types 의 코드여야 하고 결재자는 사용자 검색의 esntlId 입니다. "
                     + "임시저장을 이어 써서 올리면 temporaryDraftSn·temporaryDraftVersion 을 함께 보냅니다 — 상신과 같은 트랜잭션에서 "
@@ -177,11 +165,11 @@ public class ApprovalApiController {
             @RequestParam(required = false) Long temporaryDraftSn,
             @RequestParam(required = false) Integer temporaryDraftVersion) {
         InformalSanctionDto draft = draftDto(request, userDetails.getEsntlId());
-        // [2026-10-03 D3] 임시저장 참조는 상신 요청 본문에 두지 않는다 — 본문을 상속하는 재상신 요청에 새지 않게 쿼리로 받는다.
+        // 임시저장 참조는 상신 요청 본문에 두지 않는다 — 본문을 상속하는 재상신 요청에 새지 않게 쿼리로 받는다.
         //   둘 중 하나라도 오면 임시저장 서비스가 둘 다 있는지·값이 맞는지 보고, 같은 트랜잭션에서 소비한 뒤 상신한다.
         //   ⚠ 이 두 파라미터에 제약 어노테이션(@Positive 등)을 달지 않는다 — 하나라도 달리면 Spring 7 이 메서드 검증을 켜고
-        //   본문의 @Valid 검증까지 HandlerMethodValidationException 으로 옮겨, 상신 폼이 받던 필드별 오류(errors[].field)가
-        //   사라진다(2026-10-04 실측). 값 검사는 서비스가 한다.
+        //   본문의 @Valid 검증까지 HandlerMethodValidationException 으로 옮겨, 상신 폼이 받는 필드별 오류(errors[].field)가
+        //   사라진다. 값 검사는 서비스가 한다.
         Long id = temporaryDraftSn == null && temporaryDraftVersion == null
                 ? approvalService.registerInformalSanction(draft, request.getStages(), request.getReferences())
                 : temporaryDraftService.submitWithTemporaryDraft(draft, request.getStages(), request.getReferences(),
@@ -203,7 +191,7 @@ public class ApprovalApiController {
     }
 
     /**
-     * [2026-10-04 D4] 지금 차례인 결재자가 참조자를 더한다. 기안자가 이 차수에 참조자를 지정하지 않았을 때만이며, 되돌릴 수
+     * 지금 차례인 결재자가 참조자를 더한다. 기안자가 이 차수에 참조자를 지정하지 않았을 때만이며, 되돌릴 수
      * 없으므로 읽은 버전이 필수다. 경로 변수에 제약 어노테이션을 달지 않는다 — 본문 필드 오류(errors[].field)가 메서드 검증으로
      * 옮겨 사라진다(Spring 7, 상신 핸들러의 주석과 같은 이유).
      */
@@ -244,14 +232,14 @@ public class ApprovalApiController {
     @DeleteMapping("/{id}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.approval.ApprovalApiController#cancelApproval')")
     public ResponseEntity<ApiResponse<Void>> cancelApproval(@PathVariable Long id,
-            // [2026-11-25 품질 평가 과제 6] 다른 결재 쓰기(승인·재상신·보완·결재자 교체·참조자 추가)처럼 읽은 버전을 필수로 받는다 —
+            // 다른 결재 쓰기(승인·재상신·보완·결재자 교체·참조자 추가)처럼 읽은 버전을 필수로 받는다 —
             //   선택이면 버전 없이 보낸 회수가 그 사이 바뀐 문서를 대조 없이 닫는다.
             @RequestParam @jakarta.validation.constraints.Min(0) Integer version) {
         approvalService.deleteInformalSanction(id, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    /** [2026-10-03 결재 동선 개선 B안] 내가 올린 결재에서 다시 쓴 결재선과 최근 결재자를 제안한다. */
+    /** 내가 올린 결재에서 다시 쓴 결재선과 최근 결재자를 제안한다. */
     @Operation(summary = "Get Approval Line Suggestions",
             description = "내가 올린 결재에서 업무 구분(taskSeCd)별로 다시 쓴 결재선(많이 쓴 순 최대 3개), 다른 업무 구분의 결재선, "
                     + "최근 결재자(최대 8명)를 돌려줍니다. 사람마다 결재자로 고를 수 있는지(본인·사용 중·결재 권한)와 부재 여부를 싣습니다.")
@@ -277,7 +265,7 @@ public class ApprovalApiController {
     }
 
     /**
-     * [2026-10-03 결재 동선 개선 D3] 상신하지 않은 기안의 서버 임시저장. 기안자 본인만 읽고 고치며(관리자 열람 없음),
+     * 상신하지 않은 기안의 서버 임시저장. 기안자 본인만 읽고 고치며(관리자 열람 없음),
      * 남의 번호는 없는 번호와 같이 404 다. 결재 표에 들어가지 않으므로 대기함·알림·통계·결재선 제안에 섞이지 않는다.
      */
     @Operation(summary = "List Approval Temporary Drafts",
@@ -336,7 +324,7 @@ public class ApprovalApiController {
     }
 
     /**
-     * [2026-10-16 결재 동선 개선 D2] 나의 결재선. 주인 본인만 읽고 고치며(관리자 열람 없음), 남의 번호는 없는 번호와 같이 404 다.
+     * 나의 결재선. 주인 본인만 읽고 고치며(관리자 열람 없음), 남의 번호는 없는 번호와 같이 404 다.
      * 결재자 자격(본인 아님·사용 중·결재 권한)은 저장할 때와 불러올 때 모두 판정한다. 결재 표에 들어가지 않으므로 대기함·알림·
      * 통계·결재선 제안에 섞이지 않는다.
      */

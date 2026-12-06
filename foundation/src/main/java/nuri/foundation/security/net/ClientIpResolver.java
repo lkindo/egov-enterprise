@@ -12,15 +12,9 @@ import java.util.List;
 /**
  * 클라이언트 IP를 <b>신뢰 경계에 근거해</b> 판정한다.
  *
- * <p>[존재 이유 — W1-07] 종전에는 {@code X-Forwarded-For} 를 <b>검증 없이 신뢰하는</b> 구현이
- * 서로 다른 모듈에 두 벌 있었고 동작도 달랐다:
- * <ul>
- *   <li>{@code api-server}: XFF → Proxy-Client-IP → WL-Proxy-Client-IP → remoteAddr (unknown 처리 있음)</li>
- *   <li>{@code business-core}(RateLimitFilter): XFF 첫 항목만, unknown 미처리</li>
- * </ul>
- * 헤더는 누구나 보낼 수 있으므로 그 결과 <b>레이트리밋 우회</b>(헤더를 바꿔가며 무한 버킷 생성),
- * <b>로그인 IP 제한 우회</b>, <b>감사 로그 IP 위조</b>가 전부 가능했다.
- * 모듈이 갈려 있어(business-core 는 api-server 를 볼 수 없다) 통합하려면 foundation 이 유일한 자리다.
+ * <p>헤더는 누구나 보낼 수 있으므로 {@code X-Forwarded-For} 를 <b>검증 없이 신뢰하면</b> <b>레이트리밋 우회</b>(헤더를
+ * 바꿔가며 무한 버킷 생성), <b>로그인 IP 제한 우회</b>, <b>감사 로그 IP 위조</b>가 전부 가능하다. 모듈마다 따로 읽지 않고
+ * 이 한 벌로 판정한다 — 모듈이 갈려 있어(business-core 는 api-server 를 볼 수 없다) foundation 이 유일한 자리다.
  *
  * <p><b>핵심 원리 — 신뢰는 헤더가 아니라 피어(peer)로 판정한다.</b>
  * {@code remoteAddr} 은 TCP 연결의 상대이므로 위조할 수 없다. 그 피어가 신뢰 목록에 있을 때만
@@ -31,8 +25,8 @@ import java.util.List;
  * </ul>
  * 즉 백엔드 포트가 실수로 외부에 열려도 이 판정은 깨지지 않는다.
  *
- * <p><b>기본값은 루프백뿐이다.</b> 종전 기본값은 사설 대역 셋(10/8·172.16/12·192.168/16)이었고,
- * 그러면 사내망의 다른 접속자도 신뢰 프록시가 되어 자기 XFF 로 요청 한도·감사 IP 를 바꿀 수 있었다. 이 기본값은
+ * <p><b>기본값은 루프백뿐이다.</b> 사설 대역 셋(10/8·172.16/12·192.168/16)을 기본으로 두면
+ * 사내망의 다른 접속자도 신뢰 프록시가 되어 자기 XFF 로 요청 한도·감사 IP 를 바꿀 수 있다. 이 기본값은
  * {@code application.yml} 의 {@code nuri.security.trusted-proxies} 를 빠뜨린 배포(설정을 통째로 바꾼 생성 프로젝트·기관 배포)에서만
  * 쓰이므로 좁은 쪽으로 둔다. 실제 배포는 Next 의 고정 주소를 명시한다(compose 의 {@code TRUSTED_PROXIES}).
  * 신뢰 목록을 비워 두면 XFF 를 전면 불신해 <b>모든 트래픽이 Next 서버 1개 IP 로 수렴</b>하고, 레이트리밋이 전역 단일
@@ -95,22 +89,22 @@ public class ClientIpResolver {
         }
         // 전부 신뢰 대역 — 사내 트래픽이다. **가장 오른쪽** 값을 쓴다.
         //
-        // [왜 최좌측이 아닌가 — 2026-08-03 정정] XFF 는 홉마다 append 하는 헤더다. 따라서
+        // [왜 최좌측이 아닌가] XFF 는 홉마다 append 하는 헤더다. 따라서
         // 최우측 항목은 <b>우리에게 가장 가까운 프록시가 기록한 값</b>이고, 공격자가 끼워넣은 값은
         // 항상 그 왼쪽에 온다(공격자는 앞에 덧붙일 수만 있고 뒤에 쓸 수는 없다).
-        // 종전의 최좌측 채택은 사내망 클라이언트가 스스로 `X-Forwarded-For: 10.1.2.3` 을 실어 보내면
-        // 그 조작값을 그대로 채택했다 — 레이트리밋 키·로그인 IP 제한·감사 IP 를 요청자가 바꿀 수 있었다.
-        // 신뢰 대역에 사설 IP 전 범위가 들어 있으므로 이 조건은 드물지 않다.
+        // 최좌측을 채택하면 신뢰 대역의 클라이언트가 스스로 `X-Forwarded-For: 10.1.2.3` 을 실어 보낸
+        // 조작값을 그대로 쓰게 된다 — 레이트리밋 키·로그인 IP 제한·감사 IP 를 요청자가 바꿀 수 있다.
         //
         // [왜 remoteAddr 폴백이 아닌가] 그쪽이 위조에는 더 강하지만, <b>사내망 사용자 전원의 IP 가
         // 프록시 1개로 수렴</b>해 레이트리밋이 전 사내 트래픽에 대해 단일 버킷이 된다 —
-        // 원장이 경고한 '순서 지뢰 1(전사 로그인 장애)' 과 같은 계열의 가용성 위험이다.
+        // 전사 로그인 장애와 같은 계열의 가용성 위험이다.
         // 최우측 채택은 어느 형상에서도 최좌측보다 나쁘지 않으면서(홉이 1개면 동일),
         // 프록시가 append 하는 형상에서는 실제 클라이언트 IP 를 보존한다.
         //
-        // 운영 compose 는 신뢰 대역을 egov-net 으로 좁혀 이 분기를 실제 프록시 요청에만 허용한다.
-        // LB·nginx·CDN 추가 등 홉이 바뀌면 docker-compose.prod.yml 의 TRUSTED_PROXIES 와 네트워크
-        // 서브넷을 함께 재판정한다. ConfigSafetyLinterTest 가 현재 두 선언의 정합을 강제한다.
+        // 운영 compose(docker-compose.prod.yml)의 TRUSTED_PROXIES 기본값은 egov-net 의 Next 고정 주소 하나(/32)라, 그
+        // 기본값에서는 피어가 Next 인 요청만 XFF 판정에 들어간다. 환경 변수로 TRUSTED_PROXIES 를 바꾸거나 LB·nginx·CDN 추가 등
+        // 홉이 바뀌면 그 값과 네트워크 서브넷을 함께 재판정한다. ConfigSafetyLinterTest 는 compose 기본값과 Next 고정 주소의
+        // 정합을 강제한다(실행 시 재정의한 값은 보지 않는다).
         for (int i = hops.length - 1; i >= 0; i--) {
             String candidate = normalize(hops[i]);
             if (candidate != null) {

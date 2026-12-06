@@ -15,9 +15,6 @@ package nuri.foundation.core.util;
  * String name = ValidationUtils.notBlank(request.name(), "이름은 필수입니다");
  * }</pre>
  *
- * <p>[2026-10-07] 호출자가 없던 {@code required(Supplier,String)}·{@code isTrue}·{@code isFalse}·
- * {@code notEmpty} 를 걷었다. 그 유일한 소비자였던 {@code BaseAbstractService} 래퍼가 먼저 사라졌다.</p>
- *
  * @author eGov Enterprise Modernization Team
  * @since 2026-04-01
  */

@@ -35,7 +35,7 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 /**
- * S3 호환 오브젝트 저장소 어댑터(Wave 4). {@code file.storage.type=s3} 일 때만 빈이 된다 — 기본은 로컬 파일 저장소다
+ * S3 호환 오브젝트 저장소 어댑터. {@code file.storage.type=s3} 일 때만 빈이 된다 — 기본은 로컬 파일 저장소다
  * ({@link LocalFileStorageService}). AWS S3·MinIO 같은 S3 API 호환 저장소에 SigV4 로 서명한 HTTP 요청만 보낸다(SDK 없음).
  *
  * <p>규약은 로컬 저장소와 같다: 저장 이름은 UUID 이고 같은 키를 덮어쓰지 않는다({@code If-None-Match: *}). 실물 부재는
@@ -218,8 +218,8 @@ public class S3FileStorageService implements FileStorageService {
      * 객체가 있으면 true, 저장소가 없다고 답하면(404) false 다. 저장소에 닿지 못했거나(연결·시간 초과) 다른 상태(403·5xx)로
      * 답하면 판정할 수 없으므로 예외를 던진다.
      *
-     * <p>종전에는 판정하지 못한 경우도 false 였다. 저장소 장애 한 번이면 무결성 점검이 모든 첨부를 "실물 없음"으로
-     * 보고해, 장애가 대량 유실처럼 보였다. 예약 점검은 예외를 실패(FAILED)로 남기고 유실(DRIFT)과 구분한다(AttachmentIntegrityScheduler).
+     * <p>판정하지 못한 경우를 false 로 두면 저장소 장애 한 번에 무결성 점검이 모든 첨부를 "실물 없음"으로 보고해 장애가 대량
+     * 유실처럼 보인다. 예약 점검은 예외를 실패(FAILED)로 남기고 유실(DRIFT)과 구분한다(AttachmentIntegrityScheduler).
      */
     @Override
     public boolean exists(String filename, String targetPath) {

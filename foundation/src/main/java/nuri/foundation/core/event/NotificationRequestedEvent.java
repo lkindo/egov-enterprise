@@ -9,11 +9,6 @@ package nuri.foundation.core.event;
  * census 의 숫자만 내려가고 실제로는 어느 도메인도 떼어 낼 수 없다(AGENTS H2 — 신호 은폐).
  * {@link PostCommentCountChangedEvent} 가 comment↔board 를 떼어 놓은 것과 같은 자리다.
  *
- * <p><b>왜 필요했나</b> — {@code NotificationService.createNotification} 의 notification 패키지 밖
- * 호출자가 <b>0건</b>이었다. 즉 알림은 관리자가 손으로 만드는 공지뿐이었고, 결재가 승인되거나
- * 쪽지가 도착해도 시스템이 알림을 만들지 않았다. 미읽음 카운트·WebSocket 전달·화면은 모두
- * 완성돼 있었는데 <b>알릴 사건이 아무것도 들어오지 않는</b> 상태였다.
- *
  * <p>업무 트랜잭션 안에서 동기로 발행한다. 소비자는 알림과 전달 의도를 같은 트랜잭션에
  * 저장하며, 외부 전달만 커밋된 작업으로 재시도한다. 재발행은 같은 eventId를 보존한다.
  *

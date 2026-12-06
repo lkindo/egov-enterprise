@@ -45,8 +45,7 @@ public class OperationalAuditInterceptor implements HandlerInterceptor {
     private static final RequestMatcher AUDIT_SCOPE = PathPatternRequestMatcher.withDefaults().matcher("/api/**");
 
     private final ApplicationEventPublisher eventPublisher;
-    // [W1-07] 신뢰 경계 기반 IP 판정. 정적 유틸이던 것을 foundation 빈으로 통합했다.
-    //   종전에는 X-Forwarded-For 를 무조건 신뢰해 감사 로그의 IP 를 누구나 위조할 수 있었다 —
+    // 신뢰 경계 기반 IP 판정. X-Forwarded-For 를 무조건 신뢰하면 감사 로그의 IP 를 누구나 위조할 수 있다 —
     //   사후 추적의 근거가 되는 값이라 위조 가능성 자체가 감사를 무의미하게 만든다.
     private final ClientIpResolver clientIpResolver;
 
@@ -150,7 +149,7 @@ public class OperationalAuditInterceptor implements HandlerInterceptor {
         return trimmed.startsWith("/") ? trimmed : "/" + trimmed;
     }
 
-    /** 감사 표기용 loginId. {@code tb_web_log}·{@code tb_sys_log}가 종전부터 쓰던 식별자다. */
+    /** 감사 표기용 loginId. {@code tb_web_log}·{@code tb_sys_log}가 쓰는 식별자다. */
     private String resolveLoginId(Authentication authentication) {
         if (isIdentified(authentication)) {
             Object principal = authentication.getPrincipal();

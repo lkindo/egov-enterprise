@@ -34,10 +34,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
-/**
- * 파일 저장 서비스 구현체
- * - 전자정부 표준프레임워크 5.0 호환성 인증 요건 충족을 위한 서비스 구현
- */
+/** 첨부 묶음(FileMaster)과 상세(FileDetail)의 업로드·조회·다운로드·삭제. */
 @Slf4j
 @Service
 @Transactional(readOnly = true)
@@ -119,7 +116,6 @@ public class FileService extends BaseAbstractService {
         return FileUploadValidator.isUnsafeFilenameControlChar(ch);
     }
 
-    /** 파일 업로드 (멀티파트) */
     @Transactional(propagation = Propagation.SUPPORTS)
     public Long uploadFiles(List<MultipartFile> files) throws IOException {
         return createFileGroup(files, UploadProfile.GENERAL);
@@ -252,7 +248,6 @@ public class FileService extends BaseAbstractService {
         storageCoordinator.writeFileDetails(master, masterId, files, firstSequence, "general/" + masterId);
     }
 
-    /** 첨부파일 목록 조회 */
     public List<FileDto> getFileList(Long atchFileSn) {
         return readSupport.listFiles(atchFileSn, this::convertToDto);
     }
@@ -274,7 +269,6 @@ public class FileService extends BaseAbstractService {
         return readSupport.loadFileResource(atchFileSn, fileSn);
     }
 
-    /** 파일 삭제 (단건) */
     @Transactional(propagation = Propagation.SUPPORTS)
     public void deleteFile(Long atchFileSn, Integer fileSn) throws IOException {
         Long masterId = required(atchFileSn, "atchFileSn 는 null 일 수 없습니다");
@@ -379,7 +373,6 @@ public class FileService extends BaseAbstractService {
 
     private record DeletionCandidate(UUID detailId, String storedFilename, String storagePath) {}
 
-    /** 파일 상세 조회 (단건) */
     public FileDto getFileDetail(Long atchFileSn, Integer fileSn) {
         return readSupport.getDetail(atchFileSn, fileSn, this::convertToDto);
     }

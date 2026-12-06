@@ -20,9 +20,6 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 import java.util.List;
 
-/**
- * 로그인 로그 관리를 위한 REST API 컨트롤러 (Admin)
- */
 @Slf4j
 @Tag(name = "LoginLog", description = "로그인 로그 관리 API (Admin)")
 @RestController("systemLoginLogApiController")
@@ -39,7 +36,7 @@ public class LoginLogApiController {
     private final LoginLogManageService loginLogManageService;
 
     /**
-     * [Wave 4 GAP-UI-001] 로그인 로그 정렬 허용 목록 — 접속일시(ix_tb_login_log_crt_dt) 하나다. 비우면 최신순이고, 같은 시각은 로그인
+     * 로그인 로그 정렬 허용 목록(GAP-UI-001) — 접속일시(ix_tb_login_log_crt_dt) 하나다. 비우면 최신순이고, 같은 시각은 로그인
      * 일련번호로 끊는다. 그 밖의 열(로그인 ID·접속 방식)은 인덱스가 없어 받지 않는다(400).
      */
     private static final nuri.business.domain.common.ServerSortWhitelist LOGIN_LOG_SORT =

@@ -22,8 +22,7 @@ import java.util.function.Function;
  * <li>엔티티 페이지를 DTO 페이지로 바꾸는 {@code toPage}</li>
  * </ul>
  * 
- * <p>[2026-10-07] 호출자가 없던 편의 메서드(Supplier 판 required·isTrue/isFalse·notEmpty·toDto·toDtoList·
- * defaultIf*·원인 예외를 버리던 wrapException)는 걷었다. getting-started §5 가 안내하는 세 가드만 남긴다.</p>
+ * <p>getting-started §5 가 안내하는 세 가드({@code required}·{@code notBlank}·{@code toPage})만 둔다.</p>
  * 
  * <h2>사용 예시:</h2>
  * 

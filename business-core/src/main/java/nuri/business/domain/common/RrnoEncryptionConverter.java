@@ -8,7 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 주민등록번호(rrno) 양방향 암호화 JPA Converter.
  *
- * <p>[Wave 4] 키링({@link RrnoKeyring})이 구성되면 새 값은 AES-256-GCM {@code v2:<keyId>:...} 암호문으로 쓴다. 키링이 없으면 종전처럼
+ * <p>키링({@link RrnoKeyring})이 구성되면 새 값은 AES-256-GCM {@code v2:<keyId>:...} 암호문으로 쓴다. 키링이 없으면
  * ARIA(CryptoUtil) 암호문을 쓴다. 읽기는 늘 두 형식을 받는다 — 접두 {@code v2:} 가 있으면 키링으로, 없으면 ARIA(그리고 과거 평문)로
  * 읽는다. 이관 도구의 ARIA 암호문(ADR-0029)과 기존 행은 키링을 켠 뒤에도 그대로 읽히고, 다음 저장 때 활성 키로 다시 암호화된다.
  */
@@ -25,7 +25,7 @@ public class RrnoEncryptionConverter implements AttributeConverter<String, Strin
     }
 
     /**
-     * 깨진 바이트가 없는 글인가 — UTF-8 치환 문자(U+FFFD)와 제어 문자가 없다(탭·줄바꿈은 글에 흔하므로 허용한다, Codex 4차).
+     * 깨진 바이트가 없는 글인가 — UTF-8 치환 문자(U+FFFD)와 제어 문자가 없다(탭·줄바꿈은 글에 흔하므로 허용한다).
      * 다른 키로 푼 ARIA 결과를 가려내는 데 쓴다.
      */
     static boolean isCleanText(String value) {
@@ -42,7 +42,7 @@ public class RrnoEncryptionConverter implements AttributeConverter<String, Strin
         try {
             return RrnoKeyring.active() ? RrnoKeyring.encrypt(attribute) : CryptoUtil.encrypt(attribute);
         } catch (Exception e) {
-            // [보안 D] 암호화 실패 시 평문 PII(주민번호)를 그대로 저장하면 개인정보가 DB에 노출된다.
+            // 암호화 실패 시 평문 PII(주민번호)를 그대로 저장하면 개인정보가 DB에 노출된다.
             // → fail-closed: 저장을 거부하고 예외를 전파한다(무결성·보안 우선).
             log.error("Rrno encryption failed — refusing to persist plaintext PII", e);
             throw new IllegalStateException("Rrno encryption failed; refusing to persist plaintext PII", e);
@@ -63,12 +63,12 @@ public class RrnoEncryptionConverter implements AttributeConverter<String, Strin
                 throw new IllegalStateException("Rrno decryption failed; keyring or ciphertext integrity check required", e);
             }
         }
-        // [2026-11-25 Codex 2차] ARIA 는 IV·MAC 이 없어 다른 키로 풀어도 예외 없이 엉뚱한 바이트를 돌려줄 수 있다. 키 교체 중
-        //   (ALGORITHM_KEY·OLD_ALGORITHM_KEY 둘 다)에는 현재 키가 이전 키 암호문을 '성공적으로' 잘못 풀어, 사용자 수정이 그 값을 새 키로
-        //   다시 암호화해 원문을 잃었다. 두 키의 결과 가운데 주민등록번호 꼴인 것을 현재 키부터 고른다. 꼴인 결과가 없으면 종전과 같이
-        //   현재 키 결과(현재 키가 예외면 이전 키 결과)를 돌려준다 — 형식 밖의 기존 값을 새로 막지 않는다.
-        //   [Codex 3차] 형식 밖의 기존 값(이관·과거 입력)이 이전 키로 저장돼 있으면 주민번호 꼴 후보가 없다. 그때는 깨진 바이트가 없는
+        // ARIA 는 IV·MAC 이 없어 다른 키로 풀어도 예외 없이 엉뚱한 바이트를 돌려줄 수 있다. 키 교체 중
+        //   (ALGORITHM_KEY·OLD_ALGORITHM_KEY 둘 다)에는 현재 키가 이전 키 암호문을 '성공적으로' 잘못 풀고, 사용자 수정이 그 값을 새 키로
+        //   다시 암호화하면 원문을 잃는다. 그래서 두 키의 결과 가운데 주민등록번호 꼴인 것을 현재 키부터 고른다.
+        //   형식 밖의 기존 값(이관·과거 입력)이 이전 키로 저장돼 있으면 주민번호 꼴 후보가 없다. 그때는 깨진 바이트가 없는
         //   후보(UTF-8 치환 문자·제어 문자가 없는 글)를 현재 키부터 고른다 — 다른 키로 푼 결과는 거의 늘 깨진 바이트를 낸다.
+        //   둘 다 없으면 현재 키 결과(현재 키가 예외면 이전 키 결과)를 돌려준다 — 형식 밖의 기존 값을 새로 막지 않는다.
         java.util.List<String> candidates = CryptoUtil.decryptCandidates(dbData);
         if (!candidates.isEmpty()) {
             return candidates.stream().filter(RrnoEncryptionConverter::isRrnoFormat).findFirst()

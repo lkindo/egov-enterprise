@@ -60,9 +60,8 @@ public class PopupService {
     /**
      * 사용자 화면의 단건 조회 — 오늘 게시 중인 팝업만 돌려준다. 게시하지 않았거나 기간 밖이면 없는 것과 같은 404 다.
      *
-     * <p>[2026-10-19] 종전에는 사용자 API 가 관리용 {@link #getPopup} 을 그대로 불러, 번호만 알면 게시를 끈 팝업이나
-     * 아직 시작하지 않은·끝난 팝업도 읽혔다(활성 목록은 게시 중인 것만 보이는데 단건만 새던 것). 판정은 활성 목록과 같은
-     * {@link Popup#isPublishedOn} 이다.
+     * <p>판정은 활성 목록과 같은 {@link Popup#isPublishedOn} 이다. 관리용 {@link #getPopup} 을 쓰면 번호만 알면 게시를 끈
+     * 팝업이나 아직 시작하지 않은·끝난 팝업도 읽힌다.
      */
     public PopupDto getPublishedPopup(Long popupSn) {
         LocalDate today = LocalDate.now(nuri.foundation.core.util.ServiceTime.clock());
@@ -104,7 +103,7 @@ public class PopupService {
         SecurityUtil.assertPermission("POPUP_UPDATE");
         Popup popup = popupRepository.findById(Objects.requireNonNull(popupSn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        // [2026-10-18] 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
+        // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), popup.getVersion());
         validateDimensions(dto);
         LocalDate[] period = noticePeriod(dto);
@@ -152,9 +151,9 @@ public class PopupService {
     }
 
     /**
-     * 게시 기간 — 시작일·종료일을 읽고 순서를 확인한다. [2026-10-18] 종전에는 순서를 화면(배너·팝업 관리 화면의 폼
-     * 스키마)만 확인해, API 를 직접 부르면 종료일이 시작일보다 앞선 팝업이 저장됐고 그 팝업은 어느 날에도 뜨지 않았다
-     * ({@code findActivePopups} 는 오늘이 두 날짜 사이인 행만 고른다). 둘 중 하나가 비면 순서를 볼 수 없어 그대로 둔다.
+     * 게시 기간 — 시작일·종료일을 읽고 순서를 확인한다. 화면 폼만 확인하면 API 를 직접 부를 때 종료일이 시작일보다 앞선
+     * 팝업이 저장되고, 그 팝업은 어느 날에도 뜨지 않는다({@code findActivePopups} 는 오늘이 두 날짜 사이인 행만 고른다).
+     * 둘 중 하나가 비면 순서를 볼 수 없어 그대로 둔다.
      *
      * @return {@code [시작일, 종료일]} — 비어 있으면 null
      */
@@ -168,8 +167,8 @@ public class PopupService {
     }
 
     /**
-     * 게시 일자(YYYY-MM-DD). 형식이 아니거나 없는 날짜면 400 이다 — 종전에는 파싱 예외가 그대로 500 이 됐다
-     * (2026-09-24 ZAP API 스캔). 화면은 같은 규칙을 미리 검사하므로 이 경로는 API 를 직접 부를 때 닿는다.
+     * 게시 일자(YYYY-MM-DD). 형식이 아니거나 없는 날짜면 500 이 아닌 400 이다. 화면은 같은 규칙을 미리 검사하므로 이 경로는
+     * API 를 직접 부를 때 닿는다.
      */
     private static LocalDate noticeDate(String value) {
         if (value == null) {

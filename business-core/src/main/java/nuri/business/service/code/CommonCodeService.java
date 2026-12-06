@@ -60,8 +60,8 @@ public class CommonCodeService extends BaseAbstractService {
                 this.usageCatalog = required(usageCatalog, "CommonCodeUsageCatalog 는 null 일 수 없습니다");
         }
 
-        // --- 변경 이력(2026-09-27 DIP B5 F11) ---
-        // 종전에는 코드 행에 최종 수정자·일시만 덮어써져, 누가 언제 명칭을 바꾸거나 쓰지 않게 했는지 남는 곳이 없었다.
+        // --- 변경 이력 ---
+        // 코드 행은 최종 수정자·일시만 덮어쓰므로, 누가 언제 명칭을 바꾸거나 쓰지 않게 했는지 따로 남긴다.
         // 변경과 같은 트랜잭션에서 한 건씩 남긴다 — 변경이 롤백되면 이력도 남지 않는다. 바뀐 값이 없으면 남기지 않는다.
 
         private static final int CHANGE_TEXT_MAX = 4000;
@@ -106,18 +106,15 @@ public class CommonCodeService extends BaseAbstractService {
         }
 
         /*
-         * [2026-10-20] 그룹의 '사용' 상세 코드. 캐시를 두지 않는다.
+         * 그룹의 '사용' 상세 코드. 캐시를 두지 않는다 — 로컬 캐시는 쓴 인스턴스만 비워, 서버가 여러 대면 다른 인스턴스가 옛 목록으로
+         * 결재 업무 구분을 검증·표시한다(사용 안 함으로 바꾼 코드로 상신이 통과하거나 새 코드가 거부된다). 소비처는 결재(COM075)
+         * 하나이고 요청마다 한 번, (cd_id, use_yn) 조건으로 기본 키 앞부분을 쓰는 수십 행 이하의 조회라 무시할 비용이다. 다시 캐시를
+         * 둔다면 인스턴스 사이 무효화(공유 캐시·버전 키)를 함께 둔다.
          *
-         * 종전에는 Caffeine 로컬 캐시(10분)였고 @CacheEvict 는 쓴 인스턴스의 캐시만 비웠다 — 서버가 여러 대면 다른 인스턴스는
-         * 최대 10분 동안 옛 목록으로 결재 업무 구분을 검증·표시했다(사용 안 함으로 바꾼 코드로 상신이 통과하거나 새 코드가 거부된다).
-         * 소비처는 결재(COM075) 하나이고 요청마다 한 번, (cd_id, use_yn) 조건으로 기본 키 앞부분을 쓰는 수십 행 이하의 조회다 —
-         * 결재 목록·상세·상신 요청이 이미 여러 번의 조회를 하는 것에 비하면 무시할 비용이라, 버전 키나 짧은 TTL 로 정합을 맞추는
-         * 장치를 더하지 않고 캐시를 걷어 늘 DB 를 읽는다. 다시 캐시를 둔다면 인스턴스 사이 무효화(공유 캐시·버전 키)를 함께 둔다.
-         *
-         * [2026-11-14] 그룹과 그 분류가 '사용' 일 때만 상세 코드를 준다. 관리 화면은 분류가 사용 안 함인 그룹, 그룹이 사용 안 함인
-         * 상세 코드를 목록에서 감춘다(CommonCodeGroupRepositoryImpl·CommonCodeRepositoryImpl). 종전에는 소비 경로가 상세 코드의
-         * 사용 여부만 봐서, 그룹을 끄면 관리자는 그 코드를 볼 수도 고칠 수도 없는데 업무(결재 업무 구분)는 계속 그 코드를 썼다.
-         * 순서는 상세 코드 순으로 고정한다 — 순서 없는 조회는 DB 와 실행 계획에 따라 선택 목록의 순서가 바뀐다.
+         * 그룹과 그 분류가 '사용' 일 때만 상세 코드를 준다. 관리 화면은 분류가 사용 안 함인 그룹, 그룹이 사용 안 함인 상세 코드를
+         * 목록에서 감추므로(CommonCodeGroupRepositoryImpl·CommonCodeRepositoryImpl), 상세 코드의 사용 여부만 보면 관리자가 볼 수도
+         * 고칠 수도 없는 코드를 업무(결재 업무 구분)가 계속 쓴다. 순서는 상세 코드 순으로 고정한다 — 순서 없는 조회는 DB 와 실행
+         * 계획에 따라 선택 목록의 순서가 바뀐다.
          */
         @Transactional(readOnly = true)
         public List<CommonCodeDto> getCodesByGroup(@NonNull String codeGroupId) {
@@ -188,11 +185,11 @@ public class CommonCodeService extends BaseAbstractService {
         public void updateCmmnClCode(@NonNull CmmnClCodeDto dto) {
                 SecurityUtil.assertPermission("CODE_UPDATE");
 
-                // [2026-10-18] 없는 분류를 고치면 404 다 — 종전에는 ifPresent 라 아무것도 바꾸지 않고 200 을 돌려줬다.
+                // 없는 분류를 고치면 조용히 성공하지 않고 404 다.
                 CommonCodeCategory entity = commonCodeCategoryRepository
                                 .findById(required(dto.getClsfCd(), "dto.getClsfCd() 는 null 일 수 없습니다"))
                                 .orElseThrow(() -> categoryNotFound(dto.getClsfCd()));
-                // [2026-10-18] 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
+                // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
                 EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
                 String bfrNm = entity.getClsfCdNm(), bfrExpln = entity.getClsfCdExpln(), bfrUse = entity.getUseYn();
                 entity.update(required(dto.getClsfCdNm(), "dto.getClsfCdNm() 는 null 일 수 없습니다"),
@@ -212,7 +209,7 @@ public class CommonCodeService extends BaseAbstractService {
         public void deleteCmmnClCode(@NonNull CmmnClCodeDto dto) {
                 SecurityUtil.assertPermission("CODE_DELETE");
 
-                // [2026-10-18] 없는 분류를 지우면 404 다 — 종전에는 ifPresent 라 200 으로 성공처럼 보였다.
+                // 없는 분류를 지우면 조용히 성공하지 않고 404 다.
                 CommonCodeCategory category = commonCodeCategoryRepository
                                 .findById(required(dto.getClsfCd(), "dto.getClsfCd() 는 null 일 수 없습니다"))
                                 .orElseThrow(() -> categoryNotFound(dto.getClsfCd()));
@@ -272,8 +269,8 @@ public class CommonCodeService extends BaseAbstractService {
                                 .existsById(required(dto.getCdId(), "dto.getCdId() 는 null 일 수 없습니다"))) {
                         throw new BusinessException(CodeErrorCode.DUPLICATE_CODE);
                 }
-                // [2026-11-24] 소속 분류가 실제로 있어야 한다 — 일괄 계층 저장(updateCmmnCodeHierarchy)과 같은 검사다. tb_com_cd.clsf_cd
-                //   에는 FK 가 없고 관리 목록은 분류와 inner join 하므로, 없는 분류로 등록한 그룹은 목록에서 조용히 사라졌다.
+                // 소속 분류가 실제로 있어야 한다 — 일괄 계층 저장(updateCmmnCodeHierarchy)과 같은 검사다. tb_com_cd.clsf_cd
+                //   에는 FK 가 없고 관리 목록은 분류와 inner join 하므로, 없는 분류로 등록한 그룹은 목록에서 조용히 사라진다.
                 String clsfCd = required(dto.getClsfCd(), "dto.getClsfCd() 는 null 일 수 없습니다");
                 if (!commonCodeCategoryRepository.existsById(clsfCd)) {
                         throw new BusinessException("상위 분류코드가 존재하지 않습니다: " + clsfCd,
@@ -295,7 +292,7 @@ public class CommonCodeService extends BaseAbstractService {
         public void updateCmmnCode(@NonNull CmmnCodeDto dto) {
                 SecurityUtil.assertPermission("CODE_UPDATE");
 
-                // [2026-10-18] 없는 그룹을 고치면 404, 읽은 버전이 다르면 409 다(분류 코드와 같은 규칙).
+                // 없는 그룹을 고치면 404, 읽은 버전이 다르면 409 다(분류 코드와 같은 규칙).
                 CommonCodeGroup entity = commonCodeGroupRepository
                                 .findById(required(dto.getCdId(), "dto.getCdId() 는 null 일 수 없습니다"))
                                 .orElseThrow(() -> groupNotFound(dto.getCdId()));
@@ -389,7 +386,7 @@ public class CommonCodeService extends BaseAbstractService {
         public void deleteCmmnCode(@NonNull CmmnCodeDto dto) {
                 SecurityUtil.assertPermission("CODE_DELETE");
 
-                // [2026-10-18] 없는 그룹을 지우면 404 다 — 종전에는 ifPresent 라 200 이었다.
+                // 없는 그룹을 지우면 조용히 성공하지 않고 404 다.
                 CommonCodeGroup group = commonCodeGroupRepository
                                 .findById(required(dto.getCdId(), "dto.getCdId() 는 null 일 수 없습니다"))
                                 .orElseThrow(() -> groupNotFound(dto.getCdId()));
@@ -487,7 +484,7 @@ public class CommonCodeService extends BaseAbstractService {
         public void updateCmmnDetailCode(@NonNull CmmnDetailCodeDto dto) {
                 SecurityUtil.assertPermission("CODE_UPDATE");
 
-                // [2026-10-18] 없는 상세 코드를 고치면 404, 읽은 버전이 다르면 409 다(분류·그룹과 같은 규칙).
+                // 없는 상세 코드를 고치면 404, 읽은 버전이 다르면 409 다(분류·그룹과 같은 규칙).
                 CommonCode entity = commonCodeRepository
                                 .findById(required(
                                                 new nuri.business.domain.code.CommonCodeId(
@@ -517,7 +514,7 @@ public class CommonCodeService extends BaseAbstractService {
         public void deleteCmmnDetailCode(@NonNull CmmnDetailCodeDto dto) {
                 SecurityUtil.assertPermission("CODE_DELETE");
 
-                // [2026-10-18] 없는 상세 코드를 지우면 404 다 — 종전에는 ifPresent 라 200 이었다.
+                // 없는 상세 코드를 지우면 조용히 성공하지 않고 404 다.
                 CommonCode code = commonCodeRepository
                                 .findById(required(
                                                 new nuri.business.domain.code.CommonCodeId(

@@ -60,7 +60,7 @@ public class CommunityService {
      */
     private final org.springframework.beans.factory.ObjectProvider<nuri.foundation.core.template.TemplateAssignmentPolicy> templateAssignmentPolicy;
 
-    /** [2026-09-26 DIP B5 F1] 가입 신청은 승인 권한자에게, 결과는 신청자에게 알린다(커밋 뒤). */
+    /** 가입 신청은 승인 권한자에게, 결과는 신청자에게 알린다(커밋 뒤). */
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     /** 가입 신청을 알릴 승인 권한자 수의 상한 — 권한 그룹이 넓어도 알림이 폭주하지 않게 한다. */
@@ -74,8 +74,7 @@ public class CommunityService {
     public Page<CommunityDto> getCommunityList(String searchCnd, String searchWrd,
             @org.jspecify.annotations.NonNull Pageable pageable) {
         Page<CommunityDto> page = searchCommunities(searchCnd, searchWrd, pageable, false);
-        // [2026-10-01 결정 20] 관리 목록에 승인 대기 가입 신청 수를 싣는다 — 종전에는 커뮤니티마다 회원 관리를 열어
-        //   봐야 신청이 있는지 알았다. 한 페이지를 한 번의 집계로 채우고, 신청이 없으면 0 이다.
+        // 관리 목록에 승인 대기 가입 신청 수를 싣는다. 한 페이지를 한 번의 집계로 채우고, 신청이 없으면 0 이다.
         List<Long> cmntySns = page.getContent().stream().map(CommunityDto::getCmntySn)
                 .filter(Objects::nonNull).toList();
         Map<Long, Long> pending = new java.util.HashMap<>();
@@ -88,14 +87,9 @@ public class CommunityService {
     }
 
     /**
-     * 일반 사용자용 커뮤니티 목록 — 사용 중(useYn='Y')인 것만.
-     *
-     * <p><b>왜 나눴나 — 2026-09-02 실측.</b> 관리자·사용자 컨트롤러가 같은 목록 메서드를 불렀고 그
-     * 메서드는 {@code regSeCd} 만 걸렀다. 그래서 관리자가 '삭제'(논리 삭제, useYn='N')한 커뮤니티가
-     * <b>일반 사용자 목록에 그대로 남았다</b> — 목록 화면에 사용여부 열도 없어 사용자는 죽은
-     * 커뮤니티를 산 것과 구분할 수 없었다. 포틀릿용 목록({@link #getCommunityListPortlet})은
-     * 처음부터 {@code useYn='Y'} 를 걸고 있었으므로 같은 규칙을 사용자 목록에도 적용한다.
-     * 하나의 메서드에 필터를 넣지 않은 것은 관리자 목록의 의미(전체)를 보존하기 위해서다(H3).
+     * 일반 사용자용 커뮤니티 목록 — 사용 중(useYn='Y')인 것만. 관리자가 '삭제'(논리 삭제, useYn='N')한 커뮤니티가 사용자 목록에
+     * 남지 않게 하며, 포틀릿용 목록({@link #getCommunityListPortlet})과 같은 규칙이다. 관리자 목록과 한 메서드에 필터를 넣지 않은
+     * 것은 관리자 목록의 의미(전체)를 보존하기 위해서다(H3).
      */
     public Page<CommunityDto> getActiveCommunityList(String searchCnd, String searchWrd,
             @org.jspecify.annotations.NonNull Pageable pageable) {
@@ -172,17 +166,12 @@ public class CommunityService {
     }
 
     /**
-     * 일반 사용자용 커뮤니티 상세 — 사용 중(useYn='Y')이고 정식 등록(regSeCd='REGC01')인 것만.
+     * 일반 사용자용 커뮤니티 상세 — 사용 중(useYn='Y')이고 정식 등록(regSeCd='REGC01')인 것만. 사용자 경로가 무필터
+     * {@link #getCommunity} 를 쓰면 cmntySn 을 직접 지정해 관리자가 '삭제' 한 커뮤니티를 열 수 있다.
      *
-     * <p>[2026-09-05] 2026-09-02 커밋(7ec5e25fd)이 <b>목록</b>에서 같은 결함을 고쳤다 — 관리자·사용자
-     * 컨트롤러가 같은 메서드를 불러 논리 삭제된 커뮤니티가 사용자에게 보였고, 사용자용
-     * {@link #getActiveCommunityList} 를 분리했다. 그런데 <b>상세는 손대지 않아</b> 사용자 상세가
-     * 여전히 {@link #getCommunity}(무필터 findById) 를 불렀다. cmntySn 을 직접 지정하면 관리자가
-     * '삭제' 한 커뮤니티가 그대로 열리고, 응답에 개설자 loginId({@code frstRgtrId})가 실린다.
-     *
-     * <p><b>{@link #getCommunity} 안에 필터를 넣지 않은 이유</b>는 목록 때와 같다(H3) — 관리자 상세
+     * <p><b>{@link #getCommunity} 안에 필터를 넣지 않은 이유</b>는 목록({@link #getActiveCommunityList})과 같다(H3) — 관리자 상세
      * ({@code admin/.../CommunityApiController}) 도 같은 메서드를 쓰며, 관리자가 중지된 커뮤니티를
-     * 되살리거나 정리하려면 그것을 열 수 있어야 한다. 사용자 경로만 이 메서드로 갈아 끼운다.
+     * 되살리거나 정리하려면 그것을 열 수 있어야 한다.
      *
      * <p>없는 것과 감춰진 것을 구분하지 않고 둘 다 {@code RESOURCE_NOT_FOUND} 로 답한다 —
      * 존재 여부 자체가 정보가 되지 않게 하기 위해서다.
@@ -278,7 +267,7 @@ public class CommunityService {
 
     /**
      * 관리 창의 템플릿 후보. 템플릿 기능이 없으면 {@code available=false} 와 빈 목록이다 — 화면은 템플릿 칸을
-     * 그리지 않는다. 후보는 템플릿 기능이 템플릿 조회 권한을 다시 확인해 준다(종전 관리 창과 같은 주체만 본다).
+     * 그리지 않는다. 후보는 템플릿 기능이 템플릿 조회 권한을 다시 확인해 준다.
      */
     public CommunityTemplateOptionsDto getTemplateOptions() {
         var policy = templateAssignmentPolicy.getIfAvailable();
@@ -302,16 +291,14 @@ public class CommunityService {
 
     @Transactional
     public void joinCommunity(Long cmntySn, String userId) {
-        // 정식 등록(REGC01)이 아닌 커뮤니티는 사용자 상세(getActiveCommunity)처럼 없는 것으로 답한다 — 번호만 알면 신청이 되던 길을 닫는다.
+        // 정식 등록(REGC01)이 아닌 커뮤니티는 사용자 상세(getActiveCommunity)처럼 없는 것으로 답한다 — 번호만 알면 신청이 되는 길을 닫는다.
         Community community = communityRepository.findById(Objects.requireNonNull(cmntySn))
                 .filter(found -> "REGC01".equals(found.getRegSeCd()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
 
-        // [W1-F3] 아래 둘은 '미존재'가 아니라 '상태 위반'이라 404 가 아닌 409 다.
-        //   400 은 "입력이 틀렸다"는 뜻이라 클라이언트가 입력을 고치려 들게 만드는데, 여기엔 고칠 입력이 없다.
-        //   요청 자체는 올바르고 현재 리소스 상태와 충돌하는 것이므로 409 가 정확하다.
-        //   ※ 같은 메서드 안에 '미존재→404'와 '상태위반→409' 두 축이 공존한다 —
-        //     일괄 치환하지 않고 축별로 개별 판정해야 하는 이유의 직접 사례다(AGENTS.md Evidence guardrails H4).
+        // 아래 둘(비활성·이미 가입)은 '미존재'가 아니라 '상태 위반'이라 404·400 이 아닌 409 다 — 요청은 올바르고 현재 리소스
+        //   상태와 충돌할 뿐이라 고칠 입력이 없다. 같은 메서드에 '미존재→404'와 '상태위반→409' 두 축이 함께 있어 축별로
+        //   판정한다(AGENTS.md Evidence guardrails H4).
         if (!"Y".equals(community.getUseYn())) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "비활성 상태인 커뮤니티에는 가입할 수 없습니다.");
         }
@@ -319,8 +306,8 @@ public class CommunityService {
         CommunityUserId id = new CommunityUserId(cmntySn, userId);
         java.util.Optional<CommunityUser> existing = communityUserRepository.findByIdForUpdate(id);
         if (existing.isPresent()) {
-            // [2026-09-25] 탈퇴한 사용자는 다시 신청할 수 있다. 복합 PK 라 새 행을 만들 수 없으므로 같은 행을
-            //   신청 상태로 되돌린다 — 승인 없이 회원으로 되살리지 않는다. 신청·회원·어휘 밖 상태는 종전대로 409 다.
+            // 탈퇴한 사용자는 다시 신청할 수 있다. 복합 PK 라 새 행을 만들 수 없으므로 같은 행을
+            //   신청 상태로 되돌린다 — 승인 없이 회원으로 되살리지 않는다. 신청·회원·어휘 밖 상태는 409 다.
             CommunityUser member = existing.get();
             if (!member.isWithdrawn()) {
                 throw new BusinessException(CommonErrorCode.DUPLICATE_RESOURCE, "이미 가입했거나 가입을 신청한 상태입니다.");
