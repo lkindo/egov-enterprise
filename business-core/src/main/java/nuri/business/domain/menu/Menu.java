@@ -7,10 +7,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Builder;
 
-/**
- * 메뉴 정보 엔티티 (NMENUINFO)
- * [Audit] BaseEntity 상속을 통해 일관된 감사 필드 제공 (PrePersist 제거 및 표준화)
- */
+/** 메뉴 정보 엔티티 (NMENUINFO). 감사 필드는 BaseEntity 상속으로 채운다. */
 @Entity
 @Table(name = "tb_menu_info")
 @Getter
@@ -26,8 +23,6 @@ public class Menu extends BaseEntity {
 
     @Column(nullable = false, length = 100)
     private String menuNm;
-
-    // [2026-10-05] 레거시 연결 프로그램 컬럼(prgrm_file_nm)은 V2_127 이 외래 키·프로그램 원장과 함께 지웠다.
 
     @Column(name = "up_menu_sn")
     private Long upMenuSn;
@@ -72,11 +67,7 @@ public class Menu extends BaseEntity {
     @jakarta.persistence.Version
     private Integer version;
 
-    /**
-     * 영속 엔티티 생성용 private 생성자.
-     * 팩토리(create)에서만 위임 호출한다.
-     * (@Builder.Default 재현: useYn 은 null 병합으로 기본값 "Y" 유지, children 은 필드 초기화로 빈 리스트 유지)
-     */
+    /** 팩토리(create)에서만 부른다. useYn 이 null 이면 기본값 "Y" 이고, children 은 필드 초기화로 빈 리스트다. */
     private Menu(Long menuSn, String menuNm, Long upMenuSn, Integer menuOrdr,
                  String menuExpln, String relImgPath, String relImgNm, String modernRoute, String useYn) {
         this.menuSn = menuSn;
@@ -87,14 +78,10 @@ public class Menu extends BaseEntity {
         this.relImgPath = relImgPath;
         this.relImgNm = relImgNm;
         this.modernRoute = modernRoute;
-        // @Builder.Default 널병합 재현 (기본값 "Y")
         this.useYn = useYn != null ? useYn : "Y";
     }
 
-    /**
-     * 메뉴 엔티티 생성 정적 팩토리.
-     * 기존 Menu.builder()...build() 호출부와 동일하게 동작한다.
-     */
+    /** 메뉴 엔티티 생성 정적 팩토리 — Menu.builder()...build() 가 이 메서드로 위임한다. */
     @Builder
     public static Menu create(Long menuSn, String menuNm, Long upMenuSn, Integer menuOrdr,
                               String menuExpln, String relImgPath, String relImgNm, String modernRoute, String useYn) {
@@ -109,7 +96,7 @@ public class Menu extends BaseEntity {
      * <ul>
      *   <li>{@code upMenuSn} : 전달값을 그대로 반영한다. null 자체가 "루트로 이동"이라는 유효한 의미를 갖기 때문이다.</li>
      *   <li>그 외 값 필드 : null 이면 <b>기존 값을 유지</b>한다. 값을 비우려면 null 이 아니라 빈 문자열을 전달한다.
-     *       (화면에 노출되지 않는 menuExpln/relImgPath/relImgNm 이 수정 1회로 조용히 null 이 되던 문제 차단)</li>
+     *       (화면에 노출되지 않는 menuExpln/relImgPath/relImgNm 이 수정 한 번으로 조용히 null 이 되지 않게 한다)</li>
      * </ul>
      */
     public void update(String menuNm, Long upMenuSn, Integer menuOrdr, String menuExpln,
@@ -149,7 +136,7 @@ public class Menu extends BaseEntity {
     }
 
     /**
-     * [2026-10-02] 메뉴 구조 저장의 속성 치환 — 이름·연결 라우트·설명·사용 여부 네 필드만 통째로 바꾼다.
+     * 메뉴 구조 저장의 속성 치환 — 이름·연결 라우트·설명·사용 여부 네 필드만 통째로 바꾼다.
      * <p>{@link #update}·{@link #updateWithModernRoute} 를 쓰지 않는 이유: 그 둘은 상위 메뉴를 null 이어도 덮어쓰고(루트로
      * 이동), 서비스가 사용 여부 null 을 'Y' 로 바꿔 넘겨 비활성 메뉴가 다시 켜진다. 여기서는 위치·순서를 건드리지 않는다.
      * <p>빈 연결 라우트(null·'')는 라우트 없음이다. 라우트가 있던 메뉴를 비우면 빈 문자열로 저장한다 — null 은 "아직 채우지

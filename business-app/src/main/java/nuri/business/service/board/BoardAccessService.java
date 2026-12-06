@@ -28,8 +28,8 @@ import static nuri.business.service.board.BoardPolicySupport.*;
 /**
  * 게시판·게시글 접근 판정 — 게시판 진입(엄격·열람·쓰기), 글 소속, 댓글·만족도·추천·스크랩의 열람 경계.
  *
- * <p>[2026-11-25 품질 평가 3순위 11] {@link BoardService} 에서 떼어 냈다. 댓글·만족도 컨트롤러와 스크랩({@link BoardPostAccessPort})은
- * 이 판정만 쓰는데 게시판 서비스 전체(첨부·작성자·운영 일정·추천)에 의존하고 있었다. 판정 본문과 순서는 옮기기 전과 같다.
+ * <p>댓글·만족도 컨트롤러와 스크랩({@link BoardPostAccessPort})은 이 판정만 쓰므로 게시판 서비스 전체(첨부·작성자·운영 일정·추천)에
+ * 기대지 않도록 {@link BoardService} 와 따로 둔다.
  *
  * <p>{@link BoardService} 는 같은 의존성으로 이 클래스를 직접 만들어 쓴다 — 패키지 범위 헬퍼(진입 판정·글 소속)를 프록시 없이 자기
  * 트랜잭션 안에서 부르기 위해서다(잠금 조회가 등록 트랜잭션에 그대로 참여한다). 상태는 시계뿐이고 판정은 요청마다 저장소에서 다시 읽으므로
@@ -141,12 +141,8 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
         /**
          * 커뮤니티 귀속 게시판이면 <b>승인된 회원</b>만 통과시킨다(관리자는 예외).
          *
-         * <p>[2026-09-08 PD-CMTY-001] {@code cmnty_sn} 은 V2_0 부터 있었지만 읽는 코드가 없어
-         * 귀속이 아무것도 뜻하지 않았다(GAP-CMTY-001 — 회원이 되어도 열리는 기능이 없었다).
-         * 이제 이 값이 있는 게시판은 회원 전용이다.
-         *
-         * <p>귀속이 없는 게시판({@code cmntySn == null})의 거동은 <b>전혀 바뀌지 않는다</b> —
-         * 현재 저장소의 모든 게시판이 여기 해당한다.
+         * <p>{@code cmnty_sn}(V2_71) 이 있는 게시판은 회원 전용이다(PD-CMTY-001, GAP-CMTY-001). 귀속이 없는 게시판
+         * ({@code cmntySn == null})은 이 가드를 받지 않는다.
          */
         private void assertCommunityAccess(BoardMaster master) {
                 Long cmntySn = master == null ? null : master.getCmntySn();
@@ -167,13 +163,11 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
 
         /**
          * URL 의 게시판에 실제로 속한 글만 돌려준다 — 다르면 없는 글로 본다. 논리 삭제된 글도 없는 글이다
-         * ([2026-10-23 ADR-0040 결정 1] findById 는 soft-delete 필터를 받지 않아 종전에는 지운 글도 고치고 다시 지웠다).
+         * (ADR-0040 결정 1 — findById 는 use_yn 을 거르지 않아, 이 판정이 없으면 지운 글도 고치고 다시 지운다).
          *
-         * <p>수정·삭제는 커뮤니티 가드를 URL 의 {@code bbsId} 로 판정하는데,
-         * 종전에는 글을 번호로만 읽어 그 글의 실제 게시판과 대조하지 않았다. 그래서 커뮤니티 게시판의 글을
-         * 커뮤니티가 아닌 게시판 ID 로 요청하면 가드를 건너뛸 수 있었다. 상세 조회는 이미 (게시판, 글번호)
-         * 쌍으로 읽어 불일치를 404 로 처리하므로 같은 의미로 맞춘다. 가드를 먼저 두는 순서는 유지한다 —
-         * 뒤로 옮기면 비회원이 404/403 차이로 글의 존재를 알아낼 수 있다.
+         * <p>수정·삭제는 커뮤니티 가드를 URL 의 {@code bbsId} 로 판정하므로, 글을 번호로만 읽고 실제 게시판과 대조하지 않으면
+         * 커뮤니티 게시판의 글을 커뮤니티가 아닌 게시판 ID 로 요청해 가드를 건너뛸 수 있다. 상세 조회처럼 (게시판, 글번호)
+         * 불일치를 404 로 처리한다. 가드는 이 판정보다 먼저 둔다 — 뒤로 옮기면 비회원이 404/403 차이로 글의 존재를 알아낼 수 있다.
          */
         Board findPostInBoard(String bbsId, Long pstSn) {
                 Board board = boardRepository
@@ -189,8 +183,8 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
          * 댓글·만족도 등록과 추천, 댓글 수정·삭제 전에 게시글의 실제 소속과 현재 사용자의 열람 권한을 확인한다 — <b>엄격</b>
          * 경계다. 상세 조회와 같은 repository/비밀글 정책을 쓰되 조회수는 올리지 않는다.
          *
-         * <p>[2026-10-23 ADR-0040 결정 1] 사용 안 함 게시판은 운영자에게도 닫는다(새 참여를 받지 않는다). 열람만 하는
-         * 경로는 {@link #assertCommentReadAccess} 를 쓴다. 이 이름이 엄격 경계로 남아 있어, 옮기지 않은 호출부는 계속 닫힌다.
+         * <p>사용 안 함 게시판은 운영자에게도 닫는다(새 참여를 받지 않는다, ADR-0040 결정 1). 열람만 하는
+         * 경로는 {@link #assertCommentReadAccess} 를 쓴다. 이 이름이 엄격 경계라, 열람 경로를 고르지 않은 호출부는 닫힌다.
          */
         @Transactional(readOnly = true)
         public void assertCommentAccess(String bbsId, Long pstSn) {
@@ -199,14 +193,14 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
                                         "댓글의 bbsId와 pstSn은 필수입니다.");
                 }
                 String today = today();
-                // [2026-09-08 PD-CMTY-001] 상세와 같은 경계 — 회원 전용 게시판의 댓글도 회원만 읽고 쓴다. 사용 여부를 먼저 본다.
+                // 상세와 같은 경계(PD-CMTY-001) — 회원 전용 게시판의 댓글도 회원만 읽고 쓴다. 사용 여부를 먼저 본다.
                 assertActiveBoardMaster(bbsId);
                 BoardDetailResult detail = boardRepository.findActiveArticleDetail(bbsId, pstSn)
                                 .orElseThrow(() -> new BusinessException(BoardErrorCode.ARTICLE_NOT_FOUND));
                 if ("Y".equalsIgnoreCase(detail.getScrtYn())) {
                         SecurityUtil.assertOwnerOrPermissionByEsntlId(detail.getUserId(), "BOARD_READ_ALL");
                 }
-                // [2026-10-01 결정 23·2026-10-23 ADR-0040 결정 3] 게시 기간 밖의 글의 댓글·추천·만족도도 상세와 같은 사람만 닿는다.
+                // 게시 기간 밖의 글의 댓글·추천·만족도도 상세와 같은 사람만 닿는다(ADR-0040 결정 3).
                 assertPostingVisible(detail, today);
         }
 
@@ -303,7 +297,7 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
         }
 
         /**
-         * 댓글 등록 전 게시판 설정(댓글 사용 여부 {@code ansYn})을 본다(2026-09-27 DIP B5 F9). 회원·비밀글 가드
+         * 댓글 등록 전 게시판 설정(댓글 사용 여부 {@code ansYn})을 본다. 회원·비밀글 가드
          * ({@link #assertCommentAccess}) 뒤에 부른다. 이미 달린 댓글의 수정·삭제는 막지 않는다 — 설정을 끈 뒤에도
          * 작성자가 자기 댓글을 정리할 수 있어야 한다.
          */
@@ -314,7 +308,7 @@ public class BoardAccessService extends BaseAbstractService implements BoardPost
                 }
         }
 
-        /** 만족도 등록 전 게시판 설정(만족도 조사 사용 여부 {@code stsfdgYn})을 본다(2026-09-27 DIP B5 F9). */
+        /** 만족도 등록 전 게시판 설정(만족도 조사 사용 여부 {@code stsfdgYn})을 본다. */
         @Transactional(readOnly = true)
         public void assertSatisfactionEnabled(String bbsId) {
                 if (!"Y".equals(findBoardMaster(bbsId).getStsfdgYn())) {

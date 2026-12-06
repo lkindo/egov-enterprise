@@ -11,8 +11,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 메일 비동기 발송 처리를 담당하는 컴포넌트
- *
  * 외부 SMTP IO 는 트랜잭션 밖에서 수행한다 — 발송이 tx 안에 있으면 SMTP 지연 동안
  * DB 커넥션을 점유하고, 발송 성공 후 커밋 실패 시 실제 발송과 기록이 어긋난다.
  * 상태와 실패 알림 의도를 짧은 REQUIRES_NEW 트랜잭션(markResult)으로 함께 커밋한다.
@@ -79,10 +77,10 @@ public class MailAsyncProcessor {
     /**
      * 발송만 재시도한다. 결과 기록이나 커밋 실패는 이 경계로 전파되지 않는다.
      *
-     * <p>[2026-11-19] 서버에 닿지도 못한 것이 확실한 실패({@link #failedBeforeTransmission})만 다시 보낸다. 종전에는 모든 예외를
-     * 3회 재시도해, SMTP 서버가 본문(DATA)을 받은 뒤 응답이나 연결 종료에서 난 오류에도 같은 메일을 다시 보냈다 — 받는 사람은
-     * 두세 통을 받는다. 결과를 알 수 없는 실패는 문자 발송과 같은 원칙으로 한 번에 그친다(SmsAsyncProcessor — 수락 뒤 예외로는
-     * 두 번째 전송을 정당화할 수 없다). 실패로 기록되고 발신자에게 실패 알림이 가며, 발신 이력에서 사람이 다시 보낼 수 있다.
+     * <p>서버에 닿지도 못한 것이 확실한 실패({@link #failedBeforeTransmission})만 다시 보낸다 — SMTP 서버가 본문(DATA)을 받은 뒤
+     * 응답이나 연결 종료에서 난 오류까지 재시도하면 받는 사람이 같은 메일을 두세 통 받는다. 결과를 알 수 없는 실패는 문자 발송과 같은
+     * 원칙으로 한 번에 그친다(SmsAsyncProcessor — 수락 뒤 예외로는 두 번째 전송을 정당화할 수 없다). 실패로 기록되고 발신자에게 실패
+     * 알림이 가며, 발신 이력에서 사람이 다시 보낼 수 있다.
      */
     @org.springframework.retry.annotation.Retryable(
         retryFor = { MailNotTransmittedException.class },
@@ -146,9 +144,6 @@ public class MailAsyncProcessor {
         }
     }
 
-    /**
-     * 모든 재시도 실패 시 호출되는 복구 메서드
-     */
     @org.springframework.retry.annotation.Recover
     public boolean recoverSending(Exception e, Long emlDsptchSn, String sj, String emailCn, String dsptchPerson, String recptnPerson) {
         log.error("All retry attempts failed for mail dispatch serial number: {}, errorType: {}",

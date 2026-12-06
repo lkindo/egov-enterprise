@@ -34,7 +34,7 @@ public class ScrapService {
     private static final int MAX_BBS_ID_LENGTH = 20;
 
     private final ScrapRepository scrapRepository;
-    /** 엔티티↔DTO 매핑 단일 창구(MapStruct). 수기 매핑의 필드 누락(스크랩 URL/설명 소실) 재발 방지. */
+    /** 엔티티↔DTO 매핑 단일 창구(MapStruct) — 수기 매핑의 필드 누락(스크랩 URL/설명 소실)을 막는다. */
     private final ScrapMapper scrapMapper;
     private final @Nullable BoardPostAccessPort boardPostAccess;
 
@@ -130,8 +130,7 @@ public class ScrapService {
     /**
      * 스크랩 등록. 한 사용자는 같은 주소를 하나만 보관한다.
      *
-     * <p>[2026-10-19] 종전에는 중복 판정이 없어 같은 글의 스크랩 버튼을 누를 때마다 보관함 행이 하나씩 늘었다
-     * (화면은 '이번 방문에서 한 번' 잠금만 걸었다). 이미 사용 중인 같은 주소의 스크랩이 있으면 409 이고, 사용 안 함(N)으로
+     * <p>이미 사용 중인 같은 주소의 스크랩이 있으면 409 이고, 사용 안 함(N)으로
      * 둔 같은 주소의 스크랩이 있으면 그 행을 새 이름·설명으로 되살린다 — DB 유일 제약
      * ({@code uk_tb_bbs_scrap_frst_rgtr_id_scrap_url})이 사용 안 함 행도 세기 때문이다(만족도 1인 1건과 같은 규칙).
      * 주소가 없는 스크랩(NULL)은 대상을 알 수 없어 겹침을 보지 않는다(DB 도 NULL 끼리 충돌하지 않는다).
@@ -155,10 +154,8 @@ public class ScrapService {
                 return previous.getScrapSn();
             }
         }
-        // [P0] scrapUrl/scrapExpln/useYn 를 반드시 담는다 — 과거 builder 가 이 3개를 통째로 버려
-        // 링크 보관 기능이 구조적으로 무동작이었다(저장된 URL 이 항상 null).
         // bbsId/pstSn 는 요청 본문을 신뢰하지 않으며(mass assignment 차단), 수정 시 URL 변경과 함께
-        // Scrap.update 가 원자적으로 갱신할 수 있을 때까지(Wave 2 엔티티 변경) null 로 일관되게 유지해
+        // Scrap.update 가 원자적으로 갱신할 수 있을 때까지 null 로 일관되게 유지해
         // scrapUrl 과 FK(pst_sn) 불일치를 막는다. 내부 게시글 경로의 열람 권한 검증은 위에서 선행한다.
         Scrap entity = Scrap.builder()
                 .scrapNm(dto.getScrapNm())
@@ -181,10 +178,10 @@ public class ScrapService {
                 : null;
         boolean rawUrlChanged = !Objects.equals(normalizedUrl, entity.getScrapUrl());
         boolean targetUrlChanged = !Objects.equals(normalizedUrl, existingNormalizedUrl);
-        // 요청 DTO 값을 반영한다(과거에는 entity 의 기존 값을 자기 자신에게 재대입해 수정이 무동작이었다).
-        // useYn 만은 미전달(null) 시 기존 값을 보존 — 누락된 요청이 목록 필터(useYn='Y')에서 행을 증발시키는 것을 막는다.
+        // 요청 DTO 값을 반영하되 useYn 만은 미전달(null) 시 기존 값을 보존 — 누락된 요청이 목록 필터(useYn='Y')에서 행을
+        // 증발시키는 것을 막는다.
         String useYn = dto.getUseYn() != null ? dto.getUseYn() : entity.getUseYn();
-        // [2026-10-19] 주소를 바꿔 같은 사용자의 다른 스크랩과 겹치면 409 — 등록과 같은 1인 1주소 규칙이다.
+        // 주소를 바꿔 같은 사용자의 다른 스크랩과 겹치면 409 — 등록과 같은 1인 1주소 규칙이다.
         //   겹침은 스크랩 주인(frstRgtrId) 기준이다. 대리 수정하는 관리자의 보관함이 아니다.
         if (normalizedUrl != null && rawUrlChanged
                 && scrapRepository.findByFrstRgtrIdAndScrapUrlOrderByScrapSnAsc(entity.getFrstRgtrId(), normalizedUrl)

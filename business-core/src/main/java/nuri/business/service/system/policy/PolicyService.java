@@ -55,9 +55,6 @@ public class PolicyService {
         private LocalDateTime mdfcnDt;
     }
 
-    /**
-     * 정책 전체 목록 조회
-     */
     // 늦은 reader가 writer의 evict 뒤에 옛 값을 다시 넣을 수 있어 정책은 DB에서 읽는다.
     public List<Policy> getPolicies() {
         return systemPolicyRepository.findAll().stream()
@@ -65,9 +62,6 @@ public class PolicyService {
                 .collect(Collectors.toList());
     }
 
-    /**
-     * 정책 상세 조회
-     */
     public Optional<Policy> getPolicy(String type) {
         return systemPolicyRepository.findById(type).map(PolicyService::toPolicy);
     }
@@ -158,10 +152,9 @@ public class PolicyService {
     /**
      * 정책 유형 키를 물리 계약에 맞춰 검증한다.
      *
-     * <p><b>왜 필요한가 — 2026-09-02 실측.</b> 이 메서드는 upsert 라 경로 변수 {@code type} 이 그대로
-     * 새 PK 행이 된다. 그런데 요청 DTO 는 제목·본문만 100/4000 으로 묶고 {@code type} 에는 어떤 검증도
-     * 없었다. 컬럼은 varchar(12) 이므로 13자 이상은 Bean Validation 을 통과한 뒤 DB 제약 위반으로
-     * 500 이 났고, 공백·제어문자는 그대로 PK 가 됐다.
+     * <p><b>왜 필요한가.</b> 등록과 없는 유형의 첫 저장(upsert)에서는 경로 변수 {@code type} 이 그대로 새 행의 PK 가 되는데,
+     * 요청 DTO 의 검증은 경로 변수에 걸리지 않는다. 여기서 막지 않으면 varchar(12) 를 넘는 값은 DB 제약 위반으로 500 이 되고,
+     * 공백·제어문자는 그대로 PK 가 된다.
      *
      * <p><b>값 도메인(허용 목록)은 두지 않는다.</b> 어떤 유형 코드가 정당한지는 시드·공통코드·화면
      * 어디에도 정의돼 있지 않다 — 그 목록을 여기서 지어내면 첫 실사용에서 맞지 않는다(H4).

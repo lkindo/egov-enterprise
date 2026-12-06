@@ -40,7 +40,7 @@ public class UserRepositoryImpl implements UserRepositoryCustom {
     }
 
     /**
-     * [2026-10-18] 이미 읽어 둔 사용자 행을 쓰기 잠금으로 다시 읽어 메모리 상태를 DB 의 현재 값으로 덮는다.
+     * 이미 읽어 둔 사용자 행을 쓰기 잠금으로 다시 읽어 메모리 상태를 DB 의 현재 값으로 덮는다.
      *
      * <p>잠금 조회({@code findByUserIdForUpdate})는 같은 영속성 컨텍스트에 이미 있는 엔티티를 그대로 돌려줘 상태를
      * 새로 읽지 않는다 — 잠금만 걸리고 낡은 실패 횟수로 계산하게 된다. {@code refresh} 는 잠금과 재조회를 한 문장으로 한다.
@@ -59,7 +59,7 @@ public class UserRepositoryImpl implements UserRepositoryCustom {
             condition = user.userId.containsIgnoreCase(searchKeyword)
                     .or(user.userNm.containsIgnoreCase(searchKeyword));
         }
-        // [2026-09-26 DIP B5 F4] 계정 상태·소속 부서·로그인 잠금 조건. 비어 있으면 걸지 않는다.
+        // 계정 상태·소속 부서·로그인 잠금 조건. 비어 있으면 걸지 않는다.
         //   잠금 'N' 은 잠기지 않은 계정이며 값이 비어 있는(잠긴 적 없는) 행도 포함한다.
         if (filter != null) {
             if (filter.userSttsCd() != null) condition = and(condition, user.userSttsCd.eq(filter.userSttsCd()));
@@ -89,7 +89,7 @@ public class UserRepositoryImpl implements UserRepositoryCustom {
                 .limit(pageable.getPageSize())
                 .orderBy(userListOrder(pageable))
                 .fetch()
-                // [2026-10-18] 목록은 휴대전화·이메일을 가린다. 원문은 정보주체를 기록하는 상세 조회에서만 나간다(UserDto#withMaskedContacts).
+                // 목록은 휴대전화·이메일을 가린다. 원문은 정보주체를 기록하는 상세 조회에서만 나간다(UserDto#withMaskedContacts).
                 .stream().map(UserDto::withMaskedContacts).toList();
 
         long total = queryFactory
@@ -102,8 +102,8 @@ public class UserRepositoryImpl implements UserRepositoryCustom {
     }
 
     /**
-     * [Wave 4 GAP-UI-001] 목록 정렬 — 컨트롤러 허용 목록이 고른 속성만 고정 경로로 바꾼다(임의 경로를 만들지 않는다). 같은 이름·등록일시
-     * 끼리는 로그인 ID 로 끊어 페이지가 바뀌어도 순서가 흔들리지 않게 한다. 정렬이 없으면 종전대로 로그인 ID 오름차순이다.
+     * 목록 정렬(GAP-UI-001) — 컨트롤러 허용 목록이 고른 속성만 고정 경로로 바꾼다(임의 경로를 만들지 않는다). 같은 이름·등록일시
+     * 끼리는 로그인 ID 로 끊어 페이지가 바뀌어도 순서가 흔들리지 않게 한다. 정렬이 없으면 로그인 ID 오름차순이다.
      */
     private static com.querydsl.core.types.OrderSpecifier<?>[] userListOrder(Pageable pageable) {
         List<com.querydsl.core.types.OrderSpecifier<?>> orders = new java.util.ArrayList<>();
@@ -141,14 +141,14 @@ public class UserRepositoryImpl implements UserRepositoryCustom {
                         user.esntlId,
                         user.userNm,
                         organizationManage.ognzNm,
-                        // [2026-09-26 DIP B4 P4] 부재 표시. 기록이 없으면 정상이다(부재 관리 화면과 같은 판정).
+                        // 부재 표시. 기록이 없으면 정상이다(부재 관리 화면과 같은 판정).
                         userAbsence.userAbsnYn.coalesce("N").eq("Y")))
                 .from(user)
                 .leftJoin(organizationManage).on(organizationManage.ognzId.eq(user.ognzId))
                 .leftJoin(userAbsence).on(userAbsence.userId.eq(user.esntlId))
                 // 검색 축은 성명 하나다. userId(로그인 ID)로도 매칭하면 "kim01" 로 조회해
                 // 로그인 ID ↔ 실명을 이어 붙이는 계정 열거 창구가 된다.
-                // [2026-09-26 DIP B4 P4] 사용 중(P)인 계정만 고를 수 있다. 승인 대기·사용 중지 계정을 담당자·결재자·수신자로
+                // 사용 중(P)인 계정만 고를 수 있다. 승인 대기·사용 중지 계정을 담당자·결재자·수신자로
                 //   고르면 서버가 거부하거나(결재) 아무도 받지 못한다.
                 .where(user.userNm.containsIgnoreCase(trimmed), user.userSttsCd.eq("P"))
                 .orderBy(user.userNm.asc(), user.esntlId.asc())

@@ -6,7 +6,7 @@ import org.springframework.data.domain.Pageable;
 
 public interface UserRepositoryCustom {
     /**
-     * 관리자 사용자 목록. 휴대전화·이메일은 가려서 싣는다(2026-10-18) — 원문은 개인정보 접근 기록과 함께 상세 조회에서만 나간다.
+     * 관리자 사용자 목록. 휴대전화·이메일은 가려서 싣는다 — 원문은 개인정보 접근 기록과 함께 상세 조회에서만 나간다.
      */
     Page<nuri.business.service.user.dto.UserDto> getPagedUserList(String searchKeyword,
             UserListFilter filter, Pageable pageable);
@@ -42,14 +42,14 @@ public interface UserRepositoryCustom {
     java.util.List<nuri.business.service.user.dto.UserSearchDto> searchAssignableUsers(String keyword, int limit);
 
     /**
-     * 한 부서의 사용 중(P) 계정인 직속 소속 인원을 성명 순으로 최대 {@code limit} 건 돌려준다(2026-09-27 DIP B5 F5).
+     * 한 부서의 사용 중(P) 계정인 직속 소속 인원을 성명 순으로 최대 {@code limit} 건 돌려준다.
      * 하위 부서는 포함하지 않는다. 항목은 {@code searchAssignableUsers} 와 같은 최소 필드다.
      */
     java.util.List<nuri.business.service.user.dto.UserSearchDto> findActiveDepartmentMembers(String ognzId, int limit);
 
     /**
      * 식별자 목록의 사람을 검색 결과와 같은 최소 필드(이름·부서명·부재)로 돌려준다. 계정 상태로 거르지 않는다 —
-     * 이미 결재선에 있는 사람이 사용 중지돼도 이름은 보여야 한다. 연락처는 싣지 않는다(2026-10-03 결재 동선 개선).
+     * 이미 결재선에 있는 사람이 사용 중지돼도 이름은 보여야 한다. 연락처는 싣지 않는다.
      */
     java.util.List<nuri.business.service.user.dto.UserSearchDto> findProfilesByEsntlIds(java.util.Collection<String> esntlIds);
 }

@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 저장된 주민등록번호를 지금 활성 키의 v2 키링 암호문으로 다시 쓴다(2026-11-25, 품질 평가 개선 과제 3).
+ * 저장된 주민등록번호를 지금 활성 키의 v2 키링 암호문으로 다시 쓴다.
  *
  * <p>대상은 활성 키로 쓴 v2 봉투가 <b>아닌</b> 모든 값이다 — 종전 ARIA 암호문(IV·MAC 없는 결정적 암호라 같은 번호가 같은 암호문이 되고
  * 변조를 알 수 없다), 과거 평문, 이전 키의 v2 봉투(키 교체).
@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 정하지 못하면 아무것도 쓰지 않고 멈춘다(점검·적용 모두). ② 적용(apply 일 때만): 다시 읽은 값마다 다시 판독해 대상 값을 활성 키로
  * 다시 쓴다. 판독 뒤 다른 쓰기가 값을 정할 수 없게 바꿨으면 그 자리에서 멈춘다 — 그 앞에서 다시 쓴 행은 판독한 원문을 쓴 것이다.
  *
- * <p><b>원문을 하나로 정하는 규칙</b>(2026-11-25 Codex 검토): v2 봉투는 인증 암호라 키가 틀리면 예외다. ARIA 는 다른 키로 풀어도
+ * <p><b>원문을 하나로 정하는 규칙</b>: v2 봉투는 인증 암호라 키가 틀리면 예외다. ARIA 는 다른 키로 풀어도
  * 예외 없이 엉뚱한 바이트를 돌려줄 수 있어, 키 교체 중(ALGORITHM_KEY·OLD_ALGORITHM_KEY 둘 다)에는 현재 키와 이전 키로 각각 풀고
  * 주민등록번호 꼴인 결과가 정확히 하나일 때만 그 값을 쓴다 — 둘이면 어느 키의 값인지 알 수 없으므로 멈춘다. 둘 다 아니면 과거 평문인지
  * 보고, 그것도 아니면 멈춘다.
@@ -102,7 +102,7 @@ public class RrnoReencryptionService {
                     continue;
                 }
                 // 적용 단계도 다시 읽은 값마다 판독한다 — 판독 단계 뒤 다른 쓰기가 값을 바꿨을 수 있다(활성 키 봉투도 풀어 본다).
-                // 정하지 못하면 그 자리에서 멈춘다(종료 코드 1). 앞서 다시 쓴 행은 판독한 원문을 쓴 것이라 올바르다(2026-11-25 Codex 2차).
+                // 정하지 못하면 그 자리에서 멈춘다(종료 코드 1). 앞서 다시 쓴 행은 판독한 원문을 쓴 것이라 올바르다.
                 String plaintext = resolvePlaintext(stored.value());
                 if (plaintext == null) {
                     throw new ReencryptionStopped("Rrno re-encryption stopped while writing: a value changed after verification and cannot be "

@@ -15,12 +15,11 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
 /**
- * [2026-11-27] 권한 관리의 자료 접근 — 그룹·권한·배정·이력 표의 조회와 쓰기 SQL 이다(품질 평가 A안 7번). 종전에는
- * {@link AuthorizationAdministrationService} 한 파일에 권한 검사·업무 판단과 섞여 있었다. SQL 과 인자는 한 글자도 바꾸지 않고
- * 옮겼다.
+ * 권한 관리의 자료 접근 — 그룹·권한·배정·이력 표의 조회와 쓰기 SQL 이다. 권한 검사·업무 판단은
+ * {@link AuthorizationAdministrationService} 가 한다.
  *
  * <p>인가 판정 SQL — 직렬화 잠금({@code lockAdministration}), 현재 계정·권한 재확인({@code lockAndAuthorize}), 활성 권한관리자
- * 수({@code managerCount}) — 은 서비스에 남겼다. 그 원문은 인가 정책 원장(authorization-policies.json manualGuardPolicies)이
+ * 수({@code managerCounts}) — 은 서비스에 둔다. 그 원문은 인가 정책 원장(authorization-policies.json manualGuardPolicies)이
  * 서비스 본문에서 고정하는 판정 경계다(H3). 권한 검사({@code SecurityUtil})도 서비스에만 있다 — 이 클래스는 호출자가 이미 권한을
  * 확인한 트랜잭션 안에서만 쓰인다.
  *
@@ -28,11 +27,10 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
  */
 final class AuthorizationAdministrationDao {
     /**
-     * [2026-10-02] 그룹 버전은 그룹 자신의 이력(GROUP·GROUP_GRANT)만 본다. 종전에는 그룹과 사용자를 같은 조건
-     * ({@code authrt_cd=? OR scrty_dcsn_trgt_id=?})으로 셌는데, 구성원 추가·회수(USER_GROUP 행)도 {@code authrt_cd} 에
-     * 그 그룹을 싣기 때문에 구성원 탭에서 저장하면 같은 그룹의 기능권한 초안이 409 가 됐다. 그룹 스냅샷은 구성원을 담지 않고
-     * 그룹 삭제는 잠금 아래에서 구성원 수를 다시 세므로 이 분리로 막던 것은 없다. 각 축 안의 ABA 방지(마지막 이력 번호)는 유지된다.
-     * 단건({@link #groupLastChange})과 일괄({@link #findGroupLastChanges}) 조회가 이 조건 하나를 함께 쓴다.
+     * 그룹 버전은 그룹 자신의 이력(GROUP·GROUP_GRANT)만 본다 — 구성원 추가·회수(USER_GROUP 행)도 {@code authrt_cd} 에 그 그룹을
+     * 싣기 때문에, 함께 세면 구성원 탭에서 저장할 때 같은 그룹의 기능권한 초안이 409 가 된다. 그룹 스냅샷은 구성원을 담지 않고
+     * 그룹 삭제는 잠금 아래에서 구성원 수를 다시 세므로 구성원 이력을 빼도 놓치는 충돌은 없다. 각 축 안의 ABA 방지(마지막 이력
+     * 번호)는 그대로다. 단건({@link #groupLastChange})과 일괄({@link #findGroupLastChanges}) 조회가 이 조건 하나를 함께 쓴다.
      */
     static final String GROUP_HISTORY = "chg_trgt_type_cd<>'USER_GROUP'";
 
@@ -263,7 +261,7 @@ final class AuthorizationAdministrationDao {
     /** 이력 한 쪽. {@code where} 는 서비스가 바인드 변수로만 만든 조건절이다. */
     Page<Change> history(String where, MapSqlParameterSource parameters, Pageable pageable) {
         var query=new NamedParameterJdbcTemplate(jdbc);
-        // 처리자·대상 사용자 이름을 함께 싣는다 — 종전 화면은 내부 식별자(esntlId)만 보여 누가 바꿨는지 읽을 수 없었다.
+        // 처리자·대상 사용자 이름을 함께 싣는다 — 내부 식별자(esntlId)만으로는 누가 바꿨는지 읽을 수 없다.
         //   탈퇴 등으로 사용자가 없으면 이름은 null 이고 식별자가 남는다.
         var rows=query.query(vendorSql.paginate("SELECT h.*, actor.user_nm AS actor_nm, target.user_nm AS target_user_nm"
                 + " FROM tb_authrt_chg_hstry h"

@@ -34,7 +34,7 @@ public class WebAuditLogListener {
     public static final String DROP_METRIC = "audit.log.persist.failure";
 
     /**
-     * 영속화에 실패한 감사 건수. [W1-E2]
+     * 영속화에 실패한 감사 건수.
      *
      * <p>감사 로그를 best-effort 로 두는 것 자체는 정당한 설계 선택이다 — 준-필수로 올리려면
      * 별도 저장(데드레터·파일 appender)이 필요해 범위가 급격히 커진다.
@@ -48,30 +48,23 @@ public class WebAuditLogListener {
             new java.util.concurrent.atomic.AtomicLong();
 
     /**
-     * 유실 카운터의 <b>외부 관측</b> 경로. [2026-08-04 · E-2 잔여]
+     * 유실 카운터의 <b>외부 관측</b> 경로.
      *
      * <p>[왜 ObjectProvider 인가] business-core 는 Micrometer 를 <b>선택 의존</b>으로 쓴다.
      * {@code MeterRegistry} 를 생성자로 직접 주입하면 그 빈이 없는 컨텍스트에서 이 리스너의 생성이
-     * 실패하고, 그러면 <b>감사 로깅이 통째로 빠진 채 테스트가 초록</b>이 된다
-     * ({@code RateLimitFilter} 가 같은 이유로 메트릭 배선을 포기했던 지점이다).
+     * 실패하고, 그러면 <b>감사 로깅이 통째로 빠진 채 테스트가 초록</b>이 된다.
      * 지연 조회로 두면 레지스트리가 있을 때만 계측하고, 없으면 조용히 폴백한다 — 어느 쪽도 깨지지 않는다.
      */
     private final org.springframework.beans.factory.ObjectProvider<
             io.micrometer.core.instrument.MeterRegistry> meterRegistryProvider;
 
     /**
-     * [W1-E2] {@code auditExecutor} 로 한정한다.
+     * {@code auditExecutor} 로 한정한다 — 모든 API 요청이 감사 INSERT 를 유발하므로, 한정자 없는 {@code @Async} 가 해소되는
+     * api-server 의 {@code taskExecutor}(메일·SMS 발송과 같은 풀)를 쓰면 트래픽이 몰릴 때 감사가 풀을 채워 발송을 굶긴다.
      *
-     * <p>종전의 한정자 없는 {@code @Async} 는 api-server 의 {@code taskExecutor} 로 해소되어
-     * <b>메일·SMS 발송과 같은 풀</b>을 썼다. 모든 API 요청이 감사 INSERT 를 유발하므로
-     * 트래픽이 몰리면 감사가 풀을 채워 발송을 굶겼다.
-     *
-     * <p><b>⚠ {@code @Transactional} 을 의도적으로 붙이지 않는다.</b> [2026-08-04 · E-2 잔여]
-     *
-     * <p>종전에는 이 메서드에 {@code @Transactional} 이 있었다. 그러면 실제 INSERT 는 메서드가
-     * <b>반환된 뒤 커밋 시점</b>에 flush 되므로, 제약 위반·커넥션 실패 같은 <b>지배적 실패 모드가
-     * 아래 catch 를 통과하지 못한다</b> — 예외는 프록시 밖으로 던져져 비동기 미처리 핸들러로 가고,
-     * 유실 카운터는 <b>0 을 유지한다</b>. 즉 "유실을 센다"는 진술이 정작 가장 흔한 유실에는 거짓이었다.
+     * <p><b>⚠ {@code @Transactional} 을 의도적으로 붙이지 않는다.</b> 붙이면 실제 INSERT 가 메서드가 <b>반환된 뒤 커밋
+     * 시점</b>에 flush 되어, 제약 위반·커넥션 실패 같은 <b>지배적 실패 모드가 아래 catch 를 통과하지 못한다</b> — 예외는 프록시
+     * 밖으로 던져져 비동기 미처리 핸들러로 가고 유실 카운터는 0 에 머문다.
      *
      * <p>{@code SimpleJpaRepository.save} 자체가 {@code @Transactional} 이므로, 바깥 트랜잭션이 없으면
      * 저장은 {@code save()} 호출 안에서 열리고 <b>거기서 커밋된다</b>. 따라서 실패가 {@code save()} 에서

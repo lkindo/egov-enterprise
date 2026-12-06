@@ -26,17 +26,13 @@ import java.util.TreeMap;
  * 보고서 통계 정보 및 데이터 사용현황 관리를 위한 서비스.
  * 타임스탬프 조회는 시작일 0시 이상, 종료일 다음날 0시 미만으로 마지막 소수초까지 포함한다.
  *
- * <p>[2026-09-25] 조회 기간 해석을 {@link #range(String, String)} 한 곳에 모은다. 종전에는 호출부마다 날짜를
- * 바로 {@code LocalDate.parse} 해, 형식이 틀리면 {@code DateTimeParseException} 이 500 으로 끝났다(주간 API
- * 스캔이 퍼징하는 파라미터다). 이제 형식 오류와 시작일이 종료일보다 늦은 기간은 400 이다. 컨트롤러가 부르지 않던
- * 목록·건수·유형·상태·게시판별 조회 7개와 그 전용 쿼리(없는 컬럼을 가리키던 쿼리 포함)는 걷었다.
+ * <p>조회 기간 해석은 {@link #range(String, String)} 한 곳에서 한다. 주간 API 스캔이 퍼징하는 파라미터라 형식 오류와
+ * 시작일이 종료일보다 늦은 기간은 500 이 아니라 400 이다.
  *
- * <p>[2026-10-19] 보고서 통계(날짜별 조회·등록)를 걷었다. 등록은 자기 단위 시험만 불러 제품 경로에서 한 번도 실행되지
- * 않았고, 그래서 조회 탭은 어떤 기간에도 비어 있었다. 물리 테이블 tb_rptp_stats 는 남긴다(V2_134 는 메뉴만 걷는다).
+ * <p>보고서 통계(날짜별 조회·등록)는 두지 않는다. 물리 테이블 tb_rptp_stats 는 남긴다(V2_134 는 메뉴만 걷는다).
  *
- * <p>[2026-10-20] 시계열 응답을 한 모양으로 모은다. 종전에는 계열마다 날짜 형식(접속 {@code yyyy-MM-dd} · 사용자
- * {@code yyyyMMdd} · 게시물 {@code yyyy-MM-dd} 최신순)과 순서가 달라 화면이 정렬해 그렸고, 기간의 빈 날은 점이 없어
- * 차트가 기록이 있는 날끼리 이어 그렸다. 이제 이 서비스가 한 곳에서 정한다.
+ * <p>시계열 응답의 모양은 이 서비스가 한 곳에서 정한다 — 계열마다 날짜 형식·순서가 다르면 화면이 정렬해 그려야 하고, 기간의
+ * 빈 날에 점이 없으면 차트가 기록이 있는 날끼리 이어 그린다.
  * <ul>
  *   <li>모든 계열은 {@link StatsPoint}({@code yyyy-MM-dd}, 건수)의 날짜 오름차순 목록이다.</li>
  *   <li><b>측정하는 계열</b>(성공 로그인·사용자 활동·게시글 — 쓰는 쪽이 있다)은 기간 안의 날마다 한 칸이고 기록이 없는 날은
@@ -60,10 +56,8 @@ public class ReportStatsService {
     private final nuri.business.domain.user.repository.UserRepository userRepository;
 
     /**
-     * 게시글 집계를 세는 포트. 게시판 도메인이 구현하며 여기서는 숫자만 받는다.
-     *
-     * <p>종전에는 {@code BoardRepository} 를 인라인 FQN 으로 주입해 stats→board 교차 도메인 결합을
-     * 만들었다(GAP-ARCH-001). {@code ObjectProvider} 로 받는 것은 게시판 도메인이 base projection 에서
+     * 게시글 집계를 세는 포트. 게시판 도메인이 구현하며 여기서는 숫자만 받는다 — stats→board 교차 도메인 결합을 두지 않는다
+     * (GAP-ARCH-001). {@code ObjectProvider} 로 받는 것은 게시판 도메인이 base projection 에서
      * 빠진 프로필에서도 통계가 뜨게 하기 위해서다 — 그때의 0 은 셀 게시글이 없다는 사실이다.
      */
     private final ObjectProvider<PostStatisticsContributor> postStatistics;
@@ -71,17 +65,17 @@ public class ReportStatsService {
     /**
      * 자료 이용 집계를 세는 포트. 게시판 도메인이 구현한다({@code tb_dta_use_stats} 는 게시판 데이터다).
      *
-     * <p>종전에는 그 Repository 를 직접 주입해, 게시판이 빠진 구성에서 통계까지 함께 빠졌다. 게시글 포트와 같은 이유로
-     * {@code ObjectProvider} 로 받으며, 구현이 없을 때의 빈 목록은 셀 기록이 없다는 사실이다.
+     * <p>게시글 포트와 같은 이유로 {@code ObjectProvider} 로 받아 게시판이 빠진 구성에서도 통계가 뜨며, 구현이 없을 때의 빈
+     * 목록은 셀 기록이 없다는 사실이다.
      */
     private final ObjectProvider<DataUsageStatisticsContributor> dataUsageStatistics;
 
     /**
      * '오늘' 의 기준 시계 — 기본 기간, 아직 오지 않은 날, 오늘 성공 로그인. 운영에서는 항상 Asia/Seoul 시스템 시계다.
      *
-     * <p>종전에는 {@code LocalDate.now()}(JVM 시간대)였다. 운영 JVM 은 Asia/Seoul 이지만 시험 JVM 은 UTC 라 KST 자정~09시에
-     * 하루가 갈렸다. 생성자 주입으로 바꾸면 빈 구성과 기존 생성 경로가 흔들리므로 기본값을 둔 필드와 같은 패키지 전용 교체
-     * 지점만 연다({@code LoginPolicyManageService} 와 같은 방식).
+     * <p>JVM 시간대({@code LocalDate.now()})에 기대지 않는다 — 시험 JVM 은 UTC 라 KST 자정~09시에 하루가 갈린다. 생성자
+     * 주입은 빈 구성과 기존 생성 경로를 흔들므로 기본값을 둔 필드와 같은 패키지 전용 교체 지점만 연다
+     * ({@code LoginPolicyManageService} 와 같은 방식).
      */
     private Clock clock = Clock.system(SERVICE_ZONE);
 
@@ -153,13 +147,8 @@ public class ReportStatsService {
     /**
      * 날짜별 게시판 활동 통계. 기록이 없는 날은 0 이다.
      *
-     * <p>[2026-08-28] 종전에는 자료 이용 Repository 의 {@code countByDate} 를 불렀다 —
-     * 바로 위 {@link #getDtaUseStatsByDate} 와 <b>완전히 같은 질의</b>다. 즉 게시물 통계 화면은
-     * 게시글을 하나도 세지 않고 자료이용현황과 같은 숫자를 보여 주고 있었고,
-     * {@code tb_dta_use_stats} 에는 쓰는 코드가 없어(writer 0건) 실제로는 늘 비어 있었다.
-     *
-     * <p>이제 게시글({@code tb_bbs_item})을 실제로 센다. 논리 삭제된 글은 제외한다. 게시판이 빠진 구성에는 셀 게시글의
-     * 원천이 없어 빈 목록이다(날을 채우지 않는다).
+     * <p>게시글({@code tb_bbs_item})을 센다 — 자료 이용({@link #getDtaUseStatsByDate}, {@code tb_dta_use_stats})과 다른
+     * 원천이다. 논리 삭제된 글은 제외한다. 게시판이 빠진 구성에는 셀 게시글의 원천이 없어 빈 목록이다(날을 채우지 않는다).
      */
     public List<StatsPoint> getBbsStatsByDate(String fromDate, String toDate) {
         DateRange range = range(fromDate, toDate);

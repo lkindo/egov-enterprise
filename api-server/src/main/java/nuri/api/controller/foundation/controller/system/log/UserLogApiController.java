@@ -25,9 +25,6 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 사용자 활동 로그 조회 API (Admin).
  *
- * <p>[D-1 이행] 관리 화면 {@code /admin/system/logs/user} 는 이미 존재했고
- * {@code systemLogAdminService.getUserLogs()} 를 호출하고 있었으나 대응 엔드포인트가 없었다.
- *
  * <p>이 로그는 <b>사용자 × 서비스 × 메서드 × 일자 단위 집계</b>이며 값의 본체는 행위 카운터
  * 6종(생성·수정·조회·삭제·출력·오류)이다. 개별 요청 추적이 아니므로 개인정보 로그
  * ({@code ROLE_SYSTEM} 강제 제외)보다 넓게, 조회 {@code USER_LOG_READ}·반출 {@code USER_LOG_EXPORT}
@@ -96,8 +93,8 @@ public class UserLogApiController {
         // 출력 건수는 측정되지 않는다 — ProcessTypeCode 가 채우지 않아 otpt_cnt 는 늘 0 이다.
         //   화면은 미측정으로 고지하는데 엑셀만 숫자를 쓰면 "출력이 한 번도 없었다" 로 읽힌다(화면 용어 원장의
         //   unknownAsZero 금지). 머리글이 미측정을 밝히고 칸은 비운다. 측정이 생기면 둘을 함께 되돌린다.
-        // [2026-11-07 화면 용어 원장 검토] 요청자 칸은 사용자 고유 ID(tb_user_log.dmnd_user_id → tb_user_info.esntl_id)다.
-        //   웹·시스템 로그 내보내기의 같은 머리글 '요청자 ID' 는 로그인 ID 라, 같은 이름이 다른 식별자를 가리켰다.
+        // 요청자 칸은 사용자 고유 ID(tb_user_log.dmnd_user_id → tb_user_info.esntl_id)라 '요청자 고유 ID' 로 쓴다 — 웹·시스템
+        //   로그 내보내기의 '요청자 ID' 는 로그인 ID 라, 같은 머리글이 다른 식별자를 가리키지 않게 한다(화면 용어 원장).
         return XlsxExport.attachment("user-logs.xlsx", "user-logs",
                 new String[]{"발생일자", "요청자 고유 ID", "성명", "서비스명", "메서드명", "등록", "수정", "조회", "삭제", "출력(미측정)", "오류"},
                 rows,

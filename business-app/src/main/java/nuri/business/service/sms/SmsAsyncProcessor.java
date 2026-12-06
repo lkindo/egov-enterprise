@@ -45,9 +45,9 @@ public class SmsAsyncProcessor {
     void setClock(Clock clock) { this.clock = java.util.Objects.requireNonNull(clock); }
 
     /**
-     * The only dispatch entry: SmsDeliveryWorkHandler acknowledges its durable job after this future ends.
-     * The former fire-and-forget processSending entry was removed (2026-10-18) so no caller can bypass the
-     * committed SMS_DELIVERY intent.
+     * SmsDeliveryWorkHandler runs this for a committed SMS_DELIVERY job and blocks on the returned future.
+     * Duplicate POSTs are stopped per recipient by claimSending, not here: sendToRecipient is public and
+     * does not check which job called it.
      */
     @Async("taskExecutor")
     public CompletableFuture<Void> dispatchCommitted(Long smsTrsmSn, String senderTel, String content, String senderEsntlId) {

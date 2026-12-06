@@ -41,7 +41,7 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 /**
- * 로컬 파일 저장 서비스. [Wave 4] 기본 저장소다 — {@code file.storage.type} 이 비었거나 {@code local} 이면 켜지고, {@code s3} 이면
+ * 로컬 파일 저장 서비스. 기본 저장소다 — {@code file.storage.type} 이 비었거나 {@code local} 이면 켜지고, {@code s3} 이면
  * S3 호환 어댑터({@code S3FileStorageConfiguration})가 대신한다.
  */
 @Slf4j
@@ -137,9 +137,9 @@ public class LocalFileStorageService implements FileStorageService {
     /**
      * {@inheritDoc}
      *
-     * <p>[2026-08-26] 실물 부재는 {@link StorageObjectMissingException} 으로 구분해 던진다 —
+     * <p>실물 부재는 {@link StorageObjectMissingException} 으로 구분해 던진다 —
      * DB 레코드 부재(정상 404)와 <b>DB↔저장소 드리프트</b>(운영 사고)를 가르기 위해서다.
-     * 응답은 종전과 같은 404 이며, 구분은 서버 관측에만 쓴다(존재 여부 누출 방지).
+     * 응답은 다른 404 와 같으며, 구분은 서버 관측에만 쓴다(존재 여부 누출 방지).
      */
     @Override
     public Resource loadAsResource(String filename, String targetPath) {

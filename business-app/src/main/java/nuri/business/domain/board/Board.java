@@ -7,13 +7,9 @@ import lombok.*;
 import java.io.Serializable;
 
 /**
- * 게시물 엔티티 (v5 standardized)
- * - DB Schema Sync: TB_BBS_ITEM (pst_sn as BIGINT IDENTITY)
- *
- * <p>[Phase 5.2 규범 적용] 클래스 레벨 {@code @SuperBuilder}/{@code @AllArgsConstructor} 를 제거하고,
- * 빌더는 정적 팩토리 {@link #create}에 {@code @Builder} 로 배치한다. 컬럼 기본값(useYn="Y", qnaSttsCd="OPEN" 등)은
- * 팩토리에서 재현하고, 감사 필드는 표준 Auditing 파이프라인에 위임한다. 연관(boardMaster/fileMaster),
- * comments 컬렉션, {@code @Version} 은 빌더에서 제외한다. (참고: 클래스 레벨 {@code @Setter} 제거는 후속 단계)
+ * 게시물 엔티티(pst_sn IDENTITY). 빌더는 정적 팩토리 {@link #create} 의 {@code @Builder} 이고, 컬럼 기본값
+ * (useYn="Y", qnaSttsCd="OPEN" 등)은 팩토리가 채운다. 감사 필드는 표준 Auditing 이 채우며, 연관(boardMaster/fileMaster)·comments
+ * 컬렉션·{@code @Version} 은 빌더에 없다.
  */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -24,11 +20,8 @@ import java.io.Serializable;
         columnNames = {"bbs_id", "sort_ordr", "ans_sn"}
     )
 })
-// [W1-17] 변경된 컬럼만 UPDATE 한다.
-//   조회수·좋아요는 원자 네이티브 UPDATE 로 빠졌지만, 그것만으로는 부족하다 —
-//   편집자가 엔티티를 저장하면 전(全)컬럼 UPDATE 가 나가면서 **자기 트랜잭션 시작 시점의 inqCnt** 를
-//   되써, 편집 중에 쌓인 조회수를 지운다. 변경 컬럼만 쓰면 그 손실창이 사라진다.
-//   같은 패키지 BoardMaster 에 선례가 있다.
+// 변경된 컬럼만 UPDATE 한다. 조회수·좋아요는 원자 네이티브 UPDATE 로 오르므로, 엔티티 저장이 전(全)컬럼을 쓰면 자기 트랜잭션
+//   시작 시점의 inqCnt 를 되써 편집 중에 쌓인 조회수를 지운다.
 @org.hibernate.annotations.DynamicUpdate
 public class Board extends BaseEntity implements Serializable {
     private static final long serialVersionUID = 1L;
@@ -155,7 +148,7 @@ public class Board extends BaseEntity implements Serializable {
         this.upPstSn = upPstSn;
         this.sortOrdr = sortOrdr;
         this.ttlBoldYn = ttlBoldYn;
-        // 기존 @Builder.Default 재현 (미지정 시 기본값)
+        // 미지정 시 컬럼 기본값
         this.ansLv = ansLv != null ? ansLv : 0;
         this.inqCnt = inqCnt != null ? inqCnt : 0;
         this.useYn = useYn != null ? useYn : "Y";
@@ -216,7 +209,7 @@ public class Board extends BaseEntity implements Serializable {
         this.pstEndYmd = pstEndYmd;
     }
 
-    /** Q&A 해결 상태만 바꾼다 — 본문·작성자 등 다른 필드는 건드리지 않는다(DIP I3). */
+    /** Q&A 해결 상태만 바꾼다 — 본문·작성자 등 다른 필드는 건드리지 않는다. */
     public void markQnaStatus(String qnaSttsCd) {
         this.qnaSttsCd = qnaSttsCd;
     }

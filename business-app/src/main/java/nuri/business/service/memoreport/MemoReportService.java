@@ -49,38 +49,29 @@ public class MemoReportService {
     private final nuri.foundation.core.persistence.VendorSqlDialect vendorSql;
 
     /**
-     * 알림의 목적지. 쿼리를 싣지 않는다 — 승인된 URL 키 없이 딥링크를 만들지 않는다(DIP F1). 수신자는 화면의 기본 탭이
+     * 알림의 목적지. 쿼리를 싣지 않는다 — 승인된 URL 키 없이 딥링크를 만들지 않는다. 수신자는 화면의 기본 탭이
      * '받은 보고' 라 곧바로 보인다.
      */
     private static final String MEMO_REPORT_ROUTE = "/admin/operation/memo-reports";
     /**
      * 보고한 사람에게 보내는 알림의 목적지 — 자기 보고는 '발신함'(tab=MY)에 있다. 쿼리 없는 경로는 기본 탭인
-     * '수신함' 을 열어, 지시가 달린 자기 보고를 찾으려면 탭을 한 번 더 바꿔야 했다(2026-10-01).
+     * '수신함' 을 열어, 지시가 달린 자기 보고를 찾으려면 탭을 한 번 더 바꿔야 한다.
      */
     private static final String MEMO_REPORT_SENT_ROUTE = MEMO_REPORT_ROUTE + "?tab=MY";
 
     /**
-     * 조직 전체 메모보고 목록 — <b>관리자 전용</b>.
-     *
-     * <p>종전에는 인가 없이 {@code findAll} 을 반환해, 로그인만 하면 누구나 조직 전체의 비정형 보고를
-     * 열람할 수 있었다. 컨트롤러 operation binding({@code MEMO_RPT_READ_ALL})과 짝을 이루는
-     * 서비스 레이어 2차 검증({@code SecurityUtil.assertPermission})을 둔다. — 백엔드 헌법 제8조(이중 검증)</p>
+     * 조직 전체 메모보고 목록 — <b>관리자 전용</b>. 컨트롤러 operation binding({@code MEMO_RPT_READ_ALL})과 짝을 이루는
+     * 서비스 레이어 2차 검증({@code SecurityUtil.assertPermission})을 둔다. — 백엔드 헌법 제8조(이중 검증)
      *
      * <p>일반 사용자는 {@code /my}(작성) · {@code /received}(수신) 경로를 쓴다.</p>
      */
     public Page<MemoReportDto> getMemoReportList(String keyword, @NonNull Pageable pageable) {
         Objects.requireNonNull(pageable);
         nuri.business.security.util.SecurityUtil.assertPermission("MEMO_RPT_READ_ALL");
-        // 검색어를 받고도 무시하던 default 구현(findAll)을 실제 제목 검색으로 대체했다.
         return toDtoPage(memoReportRepository.searchByTitle(keyword != null ? keyword : "", newestFirst(pageable)));
     }
 
-    /**
-     * 발신함. 검색어가 있으면 제목으로 좁힌다.
-     *
-     * <p>[2026-08-29] 종전에는 검색어를 받는 경로 자체가 없어 화면의 조회 조건이 무동작이었다.
-     * 소유 스코프(userId)는 그대로 두고 제목 조건만 더한다 — 인가 범위는 넓어지지 않는다.
-     */
+    /** 발신함. 검색어가 있으면 소유 스코프(userId) 안에서 제목 조건만 더한다 — 인가 범위는 넓어지지 않는다. */
     public Page<MemoReportDto> getMyReportList(String writerId, String keyword, @NonNull Pageable pageable) {
         Objects.requireNonNull(pageable);
         Page<MemoReport> page = hasKeyword(keyword)
@@ -89,7 +80,7 @@ public class MemoReportService {
         return toDtoPage(page);
     }
 
-    /** 수신함. 발신함과 같은 이유로 제목 검색을 지원한다(소유 스코프는 rptrId 로 유지). */
+    /** 수신함. 발신함과 같이 제목 검색을 지원한다(소유 스코프는 rptrId 로 유지). */
     public Page<MemoReportDto> getReceivedReportList(String rptUserId, String keyword, @NonNull Pageable pageable) {
         Objects.requireNonNull(pageable);
         Page<MemoReport> page = hasKeyword(keyword)
@@ -99,8 +90,8 @@ public class MemoReportService {
     }
 
     /**
-     * [2026-09-26 DIP C7] 정렬 없는 페이지 조회는 DB 가 순서를 보장하지 않는다 — 페이지를 넘기면 같은 보고가 두 번
-     * 보이거나 빠질 수 있었다. 요청이 정렬을 주지 않으면 최신순(일련번호 역순)으로 둔다.
+     * 정렬 없는 페이지 조회는 DB 가 순서를 보장하지 않는다 — 페이지를 넘기면 같은 보고가 두 번
+     * 보이거나 빠질 수 있다. 요청이 정렬을 주지 않으면 최신순(일련번호 역순)으로 둔다.
      */
     private static Pageable newestFirst(Pageable pageable) {
         return pageable.getSort().isSorted() ? pageable
@@ -116,9 +107,9 @@ public class MemoReportService {
      * 의 기능 권한과 {@code assertOwnerOrPermission} 소유·전체 권한 규칙을
      * 예외 대신 boolean 으로 계산한다.
      *
-     * <p>[2026-09-08 PD-RPT-001] 화면이 인가를 흉내내지 않게 하려고 판정을 서버에 둔다. 그 인가는
+     * <p>화면이 인가를 흉내내지 않게 하려고 판정을 서버에 둔다. 그 인가는
      * loginId 축(감사 컬럼 {@code frstRgtrId})인데 같은 도메인의 열람 인가는 esntlId 축
-     * ({@code userId}·{@code rptrId})이라, 화면은 응답만 보고 판정할 수 없었다.
+     * ({@code userId}·{@code rptrId})이라, 화면은 응답만 보고 판정할 수 없다.
      *
      * <p>⚠ 이 값은 <b>표시용 힌트</b>이고 인가 자체가 아니다. 실제 차단은 쓰기 경로의
      * {@code assertOwnerOrPermission} 과 컨트롤러 기능 권한이 그대로 집행한다(백엔드 헌법 제8조 — 이중 검증).
@@ -162,7 +153,7 @@ public class MemoReportService {
         dto.setWrterNm(entity.getUserId() == null ? null : names.get(entity.getUserId()));
         dto.setRptrNm(entity.getRptrId() == null ? null : names.get(entity.getRptrId()));
         dto.setEditable(!hasInstruction(entity) && canModify(entity, "MEMO_RPT_UPDATE", "MEMO_RPT_UPDATE_ALL"));
-        // [2026-10-01] 지시가 달린 보고는 작성자가 지우지 못한다 — 수정과 같이 지시가 가리키던 내용이 사라진다.
+        // 지시가 달린 보고는 작성자가 지우지 못한다 — 수정과 같이 지시가 가리키던 내용이 사라진다.
         //   전체 삭제 권한자는 정리할 수 있고, 그때는 두 당사자에게 알린다(deleteMemoReport).
         dto.setDeletable(canModify(entity, "MEMO_RPT_DELETE", "MEMO_RPT_DELETE_ALL")
                 && (!hasInstruction(entity) || nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")));
@@ -172,14 +163,14 @@ public class MemoReportService {
 
     @Transactional
     public MemoReportDto getMemoReport(@NonNull Long memoRptSn) {
-        // [2026-11-25 품질 평가] 수신자 열람만 쓰기 잠금을 잡는다. 어느 열람이든 진행 중인 수정이 커밋된 뒤의 한 버전(본문·첨부)을
-        //   읽어야 한다 — 잠그지 않으면 본문과 첨부를 서로 다른 커밋에서 읽고, 수정이 옛 첨부 묶음을 지운 뒤라면 첨부 조회가 404 다
+        // 수신자 열람만 쓰기 잠금을 잡는다. 어느 열람이든 진행 중인 수정이 커밋된 뒤의 한 버전(본문·첨부)을 읽어야 한다 — 잠그지
+        //   않으면 본문과 첨부를 서로 다른 커밋에서 읽고, 수정이 옛 첨부 묶음을 지운 뒤라면 첨부 조회가 404 다
         //   (MemoReportRecipientIntegrityIntegrationTest#detailWaitsForBodyWriter… · authorDetailWaitsForAttachmentReplacement…).
         //   수신자는 최초 열람을 같은 트랜잭션에서 기록하므로 쓰기 잠금이고, 작성자·관리자는 공유 잠금이라 열람끼리는 서로 기다리지
-        //   않는다(종전에는 모든 열람이 쓰기 잠금이라 작성자의 재조회도 줄을 섰다). 수신자는 등록 뒤 바뀌지 않고(수정이 거부한다)
-        //   비어 있을 수 없어(NOT NULL) 잠그기 전에 읽어 갈라도 된다 — 선조회에 행이 없으면 바로 404 다(그 사이 커밋된 행을 잠금 없이
-        //   수신자 경로로 읽지 않게). 당사자도 관리자도 아니면 잠그기 전에 거절한다 — 남의 보고 요청이 진행 중인 수정을 기다리다
-        //   잠금 대기 초과(409)로 끝나지 않게(2026-11-25 Codex 검토). 최종 인가는 아래에서 잠근 행으로 다시 한다.
+        //   않는다. 수신자는 등록 뒤 바뀌지 않고(수정이 거부한다) 비어 있을 수 없어(NOT NULL) 잠그기 전에 읽어 갈라도 된다 — 선조회에
+        //   행이 없으면 바로 404 다(그 사이 커밋된 행을 잠금 없이 수신자 경로로 읽지 않게). 당사자도 관리자도 아니면 잠그기 전에
+        //   거절한다 — 남의 보고 요청이 진행 중인 수정을 기다리다 잠금 대기 초과(409)로 끝나지 않게. 최종 인가는 아래에서 잠근 행으로
+        //   다시 한다.
         MemoReportParties parties = memoReportRepository.findParties(memoRptSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         assertPartyOrAdminBeforeLock(parties);
@@ -278,7 +269,7 @@ public class MemoReportService {
     }
 
     /**
-     * 잠그기 전 선거절 — {@link #assertParticipantOrAdmin(MemoReport)} 와 같은 판정을 선조회한 당사자로 한다(2026-11-25 Codex 검토).
+     * 잠그기 전 선거절 — {@link #assertParticipantOrAdmin(MemoReport)} 와 같은 판정을 선조회한 당사자로 한다.
      * 남의 보고 요청이 진행 중인 수정을 기다리지 않게 한다. 최종 판정은 잠근 행으로 다시 한다.
      */
     private void assertPartyOrAdminBeforeLock(MemoReportParties parties) {
@@ -299,11 +290,11 @@ public class MemoReportService {
 
     @Transactional
     public Long createMemoReport(String userId, MemoReportDto dto) {
-        // 비활성화 UPDATE와 같은 사용자 행을 잠가 등록 중 상태가 바뀌지 않게 한다.
         if (dto.getRptrId() == null || dto.getRptrId().isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "보고 수신자를 선택해 주세요.");
         }
+        // 비활성화 UPDATE와 같은 사용자 행을 잠가 등록 중 상태가 바뀌지 않게 한다.
         userRepository.findByEsntlIdForUpdate(dto.getRptrId())
                 .filter(user -> "P".equals(user.getUserSttsCd()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
@@ -321,7 +312,7 @@ public class MemoReportService {
                 .atchFileSn(atchFileSn)
                 .build();
         Long memoRptSn = memoReportRepository.save(entity).getMemoRptSn();
-        // [2026-09-26 DIP B4 P3] 받은 사람에게 알린다. 자기에게 보낸 보고는 알리지 않는다.
+        // 받은 사람에게 알린다. 자기에게 보낸 보고는 알리지 않는다.
         String recipient = dto.getRptrId();
         if (org.springframework.util.StringUtils.hasText(recipient) && !recipient.equals(userId)) {
             publishNotification(recipient, "메모 보고가 도착했습니다", titleOf(dto.getRptTtl()), MEMO_REPORT_ROUTE);
@@ -333,22 +324,22 @@ public class MemoReportService {
         return org.springframework.util.StringUtils.hasText(rptTtl) ? rptTtl : "(제목 없음)";
     }
 
-    /** 보고와 알림 의도를 같은 트랜잭션에 저장해 함께 commit/rollback한다. */
-    /**
-     * 받을 계정이 있을 때만 알린다(2026-11-24). 메모 보고 행은 사용자 삭제 뒤에도 작성자·수신자 식별자를 그대로 들고 있지만(사용자 FK
-     * 없음) 알림 행(tb_user_noti)은 사용자 FK 가 있고 업무 트랜잭션 안에서 저장된다. 지워진 당사자에게 보내면 FK 위반으로 지시 저장·
-     * 관리자 삭제가 함께 되돌아가 문서를 움직일 수 없었다 — 결재의 {@code ApprovalRecipients} 와 같은 이유다. 알림 저장 쪽에서 일괄로
-     * 거르지 않는 이유도 같다(식별자 축을 잘못 넘긴 호출이 FK 위반으로 드러나는 신호를 지우지 않는다).
-     *
-     * <p>존재는 사용자 행을 잠그고 본다 — 잠그지 않고 보면 아직 커밋되지 않은 계정 삭제 앞의 행을 보고 발행했다가 삭제가 먼저 커밋되면
-     * 같은 FK 위반이 났다(Codex 검토). 잠금은 계정 삭제({@code UserService} 의 사용자 행 잠금)와 직렬화되고, 삭제가 이기면 행이 없어
-     * 건너뛴다. 당사자가 둘이면 호출부가 먼저 {@link #lockPartiesInIdOrder} 로 삭제 경로와 같은 순서(식별자 오름차순)로 잠근다.
-     */
     /** 여러 당사자의 사용자 행을 계정 삭제와 같은 순서(식별자 오름차순)로 잠근다 — 서로 기다리다 교착하지 않게 한다. */
     private void lockPartiesInIdOrder(java.util.Collection<String> esntlIds) {
         esntlIds.stream().distinct().sorted().forEach(userRepository::findByEsntlIdForUpdate);
     }
 
+    /**
+     * 보고와 알림 의도를 같은 트랜잭션에 저장해 함께 commit/rollback한다. 받을 계정이 있을 때만 알린다 — 메모 보고 행은 사용자 삭제
+     * 뒤에도 작성자·수신자 식별자를 그대로 들고 있지만(사용자 FK 없음) 알림 행(tb_user_noti)은 사용자 FK 가 있고 업무 트랜잭션 안에서
+     * 저장된다. 지워진 당사자에게 보내면 FK 위반으로 지시 저장·관리자 삭제가 함께 되돌아가 문서를 움직일 수 없다 — 결재의
+     * {@code ApprovalRecipients} 와 같은 이유다. 알림 저장 쪽에서 일괄로 거르지 않는 이유도 같다(식별자 축을 잘못 넘긴 호출이 FK
+     * 위반으로 드러나는 신호를 지우지 않는다).
+     *
+     * <p>존재는 사용자 행을 잠그고 본다 — 잠그지 않고 보면 아직 커밋되지 않은 계정 삭제 앞의 행을 보고 발행했다가 삭제가 먼저 커밋되면
+     * 같은 FK 위반이 난다. 잠금은 계정 삭제({@code UserService} 의 사용자 행 잠금)와 직렬화되고, 삭제가 이기면 행이 없어
+     * 건너뛴다. 당사자가 둘이면 호출부가 먼저 {@link #lockPartiesInIdOrder} 로 삭제 경로와 같은 순서(식별자 오름차순)로 잠근다.
+     */
     private void publishNotification(String receiverEsntlId, String title, String content, String route) {
         if (userRepository.findByEsntlIdForUpdate(receiverEsntlId).isEmpty()) {
             return;
@@ -358,10 +349,9 @@ public class MemoReportService {
     }
 
     /**
-     * [2026-10-01] 지시를 남길 수 있는가 — 지시 기능 권한과 수신자 규칙(assertRecipient)을 boolean 으로 계산한다.
-     * 종전 화면은 기능 권한을 보지 않아, 권한을 회수해도 지시 칸이 남고 저장 때 403 을 만났다.
-     * [2026-10-16 GAP-MEMO-001] 전체 수정 권한(MEMO_RPT_UPDATE_ALL)은 더 이상 지시를 열지 않는다 — 쓰기 가드와 같다.
-     * 첨부 묶음이 있으면 파일 목록 기능 권한도 필요하다. 실제 파일 접근과 저장 검증은 상세·쓰기 경로가 집행한다.
+     * 지시를 남길 수 있는가 — 지시 기능 권한과 수신자 규칙(assertRecipient)을 boolean 으로 계산한다(권한을 회수한 사용자에게
+     * 지시 칸이 남아 저장 때 403 을 만나지 않게). 전체 수정 권한(MEMO_RPT_UPDATE_ALL)은 지시를 열지 않는다 — 쓰기 가드와 같다
+     * (GAP-MEMO-001). 첨부 묶음이 있으면 파일 목록 기능 권한도 필요하다. 실제 파일 접근과 저장 검증은 상세·쓰기 경로가 집행한다.
      */
     private boolean canInstruct(MemoReport entity) {
         if (!nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_INSTRUCT") || !canReadAttachments(entity)) {
@@ -372,7 +362,7 @@ public class MemoReportService {
                 .isPresent();
     }
 
-    /** 지시가 달렸는가. 지시는 그때의 본문을 두고 내린 것이라, 달린 뒤에는 본문을 바꾸지 않는다(P9). */
+    /** 지시가 달렸는가. 지시는 그때의 본문을 두고 내린 것이라, 달린 뒤에는 본문을 바꾸지 않는다. */
     private static boolean hasInstruction(MemoReport entity) {
         return org.springframework.util.StringUtils.hasText(entity.getDrctnMttr());
     }
@@ -386,7 +376,7 @@ public class MemoReportService {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                     "등록한 보고의 수신자는 변경할 수 없습니다. 새 보고를 작성해 주세요.");
         }
-        // [2026-09-26 DIP B4 P9] 지시가 달린 뒤 본문을 바꾸면 지시가 가리키던 내용이 사라진다 — 관리자도 고치지 않는다.
+        // 지시가 달린 뒤 본문을 바꾸면 지시가 가리키던 내용이 사라진다 — 관리자도 고치지 않는다.
         if (hasInstruction(entity)) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "지시가 달린 보고는 고칠 수 없습니다. 새 보고로 올려 주세요.");
         }
@@ -418,8 +408,8 @@ public class MemoReportService {
         MemoReport entity = memoReportRepository.findByIdForUpdate(memoRptSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "MEMO_RPT_DELETE_ALL"); // [IDOR] 작성자/관리자만 삭제
-        // [2026-10-01] 지시가 달린 보고는 작성자가 지우지 못한다 — 수정 차단(P9)을 삭제로 우회하면 지시와 함께 받은 사람의
-        //   수신함에서도 알림 없이 사라졌다. 전체 삭제 권한자는 정리할 수 있되 두 당사자에게 알린다.
+        // 지시가 달린 보고는 작성자가 지우지 못한다 — 수정 차단을 삭제로 우회하면 지시와 함께 받은 사람의 수신함에서도
+        //   알림 없이 사라진다. 전체 삭제 권한자는 정리할 수 있되 두 당사자에게 알린다.
         boolean instructed = hasInstruction(entity);
         if (instructed && !nuri.business.security.util.SecurityUtil.hasPermission("MEMO_RPT_DELETE_ALL")) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
@@ -460,11 +450,10 @@ public class MemoReportService {
         if (!instructionReadToken.equals(instructionReadToken(entity, snapshot))) {
             throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
         }
-        // [2026-10-01] 이미 지시가 있던 보고에 다른 지시를 남기면 '변경' 으로 알린다 — 종전에는 같은 제목의 알림이라
-        //   작성자가 새 지시인지 바뀐 지시인지 구분할 수 없었다.
+        // 이미 지시가 있던 보고에 다른 지시를 남기면 '변경' 으로 알린다 — 작성자가 새 지시인지 바뀐 지시인지 구분할 수 있게.
         boolean replacing = hasInstruction(entity) && !Objects.equals(entity.getDrctnMttr(), instrCn);
         entity.updateDrctMatter(instrCn, java.time.LocalDateTime.now());
-        // [2026-09-26 DIP B4 P3] 보고한 사람에게 지시가 달렸다고 알린다. 자기 보고는 알리지 않는다.
+        // 보고한 사람에게 지시가 달렸다고 알린다. 자기 보고는 알리지 않는다.
         String author = entity.getUserId();
         String actor = nuri.business.security.util.SecurityUtil.getCurrentEsntlId().orElse(null);
         if (org.springframework.util.StringUtils.hasText(instrCn)
@@ -475,14 +464,13 @@ public class MemoReportService {
     }
 
     /**
-     * 지시사항 작성 권한. 보고의 <b>수신자</b>({@code rptrId}, esntlId 축)만 통과한다 — 관리자 우회는 없다.
+     * 지시사항 작성 권한. 보고의 <b>수신자</b>({@code rptrId}, esntlId 축)만 통과한다 — 관리자 우회는 없다(GAP-MEMO-001).
      *
-     * <p>지시는 보고를 받은 사람이 작성자에게 내리는 것이다. 종전에는 열람 가드(작성자·수신자·관리자)를
-     * 그대로 써서 <b>작성자가 수신자의 지시를 덮어쓸 수 있었다</b>(2026-09-25 DIP I7, D9).</p>
+     * <p>지시는 보고를 받은 사람이 작성자에게 내리는 것이라 열람 가드(작성자·수신자·관리자)를 쓰지 않는다 — 쓰면
+     * <b>작성자가 수신자의 지시를 덮어쓸 수 있다</b>.</p>
      *
-     * <p>[2026-10-16 GAP-MEMO-001] 전체 수정 권한(MEMO_RPT_UPDATE_ALL) 우회를 걷었다. 지시에는 작성자 칸이 없어,
-     * 수신자가 아닌 사람이 단 지시도 보고한 사람에게는 수신자의 지시처럼 보였다. 본문 대행 수정(updateMemoReport)은
-     * 그 권한으로 그대로 한다.</p>
+     * <p>전체 수정 권한(MEMO_RPT_UPDATE_ALL)도 지시를 열지 않는다. 지시에는 작성자 칸이 없어, 수신자가 아닌 사람이 단 지시도
+     * 보고한 사람에게는 수신자의 지시처럼 보인다. 본문 대행 수정(updateMemoReport)은 그 권한으로 한다.</p>
      */
     private void assertRecipient(MemoReport entity) {
         String esntlId = currentEsntlIdOrDeny();

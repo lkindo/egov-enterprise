@@ -84,27 +84,26 @@ public class InformalSanctionDto {
     private boolean canWithdraw;
     private boolean canResubmit;
 
-    /** [2026-10-03] 지금 단계가 시작된 시각(진행 중인 현재 차수만). 목록이 며칠째 기다리는지 말한다. */
+    /** 지금 단계가 시작된 시각(진행 중인 현재 차수만). 목록이 며칠째 기다리는지 말한다. */
     private LocalDateTime currentStageSince;
-    /** [2026-10-03 D7] 아직 답하지 않은 보완 요청(진행 중인 현재 차수만). */
+    /** 아직 답하지 않은 보완 요청(진행 중인 현재 차수만). */
     private ApprovalSupplementDto openSupplement;
-    /** [2026-10-03] 결재자 교체·보완 요청·답변·본문 수정·재알림 기록(상세만). */
+    /** 결재자 교체·보완 요청·답변·본문 수정·재알림 기록(상세만). */
     private List<ApprovalProcessDto> processHistory;
     /** 기안자가 지금 재알림을 보낼 수 있다(하루 한 번). */
     private boolean canRemind;
     /** 기안자가 오늘 이미 재알림을 보냈다. */
     private boolean remindedToday;
-    /** [D6] 기안자가 아직 처리하지 않은 결재자를 바꿀 수 있다. */
+    /** 기안자가 아직 처리하지 않은 결재자를 바꿀 수 있다. */
     private boolean canReplaceApprover;
-    /** [D7] 결재자가 보완을 요청할 수 있다(차례이고 열린 요청이 없을 때). */
+    /** 결재자가 보완을 요청할 수 있다(차례이고 열린 요청이 없을 때). */
     private boolean canRequestSupplement;
-    /** [D7] 기안자가 열린 보완 요청에 답할 수 있다. */
+    /** 기안자가 열린 보완 요청에 답할 수 있다. */
     private boolean canAnswerSupplement;
 
     /*
-     * [2026-10-04 D4] 참조자. 아래 셋은 응답 전용이다 — 이 DTO 는 레거시 등록(POST /informal-sanctions)의 요청 본문이기도 해서,
-     * 요청으로 들어온 값은 바인딩하지 않는다(참조자는 상신·재상신 요청과 결재자 추가 요청으로만 받는다).
-     * [2026-10-18 ADR-0034] 레거시 등록 경로는 걷혔다. 이 DTO 가 다시 요청 본문이 되어도 값을 받지 않도록 표시는 그대로 둔다.
+     * 참조자. 아래 셋은 응답 전용이다 — 참조자는 상신·재상신 요청과 결재자 추가 요청으로만 받는다. 이 DTO 를 요청 본문으로 받는
+     * 레거시 등록 경로는 없지만(ADR-0034) 다시 요청 본문이 되어도 값을 받지 않도록 표시를 둔다.
      */
     /**
      * 이 문서의 참조자 중 보는 사람이 볼 수 있는 가장 높은 차수까지 지정된 사람 — 사람마다 한 줄, 그 사람에게 보이는 가장 최근

@@ -67,12 +67,9 @@ public class LogRetentionScheduler {
     private final LoginLogRepository loginLogRepository;
     private final UserLogRepository userLogRepository;
     /**
-     * [2026-09-02] 개인정보 접근 로그를 파기 대상에 편입한다.
-     *
-     * <p>종전에는 이 테이블만 스케줄러 밖이었다. 조회 서비스 javadoc 이 "삭제는 보존기간 정책이
-     * 담당한다" 고 적어 두었지만 실제 경로는 없었고, 같은 날 리스너가 기록을 시작했으므로
-     * 파기 없이는 접근 증적이 무한히 쌓인다. 개인정보 접속기록은 법정 <b>최저</b> 보존기간이
-     * 있으므로 {@link #purge} 의 하한 가드가 그대로 적용된다 — 짧게 설정해 전량파기하는 경로는 막힌다.
+     * 개인정보 접근 로그도 파기 대상이다 — 리스너(PrivacyAccessLogListener)가 계속 기록하므로 파기 없이는 접근 증적이 무한히
+     * 쌓인다. 개인정보 접속기록은 법정 <b>최저</b> 보존기간이 있으므로 {@link #purgeExpiredLogs} 의 하한 가드가 그대로
+     * 적용된다 — 짧게 설정해 전량파기하는 경로는 막힌다.
      */
     private final PrivacyLogRepository privacyLogRepository;
     private final SensitiveAuditLogRepository sensitiveAuditLogRepository;

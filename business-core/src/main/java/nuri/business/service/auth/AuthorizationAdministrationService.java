@@ -31,7 +31,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     /** 인가 판정 SQL(직렬화 잠금·권한 재확인·활성 권한관리자 수)만 직접 쓴다 — 나머지 자료 접근은 {@link #dao}. */
     private final JdbcTemplate jdbc;
     private final VendorSqlDialect vendorSql;
-    /** [2026-11-27] 그룹·권한·배정·이력 표의 조회와 쓰기 SQL(품질 평가 A안 7번에서 옮김, 문장은 그대로). */
+    /** 그룹·권한·배정·이력 표의 조회와 쓰기 SQL. */
     private final AuthorizationAdministrationDao dao;
     /** 로그인 잠금이 스스로 풀리는 시간 — 인증({@code EgovAuthenticationProvider})과 같은 설정을 읽어 같은 규칙으로 판정한다. */
     private final java.time.Duration lockDuration;
@@ -43,7 +43,6 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     //   화면 생성기가 이 Set.of 리터럴을 읽어 권한 작업대의 보호 안내와 대조한다(generate-screen-registry.test.mjs).
     private static final Set<String> SENSITIVE_ADMINISTRATION_PERMISSIONS =
             Set.of("AUTHRT_GRANT", "AUTHRT_ASSIGN", "USER_PASSWORD", "MFA_RECOVER", "ADT_LOG_READ");
-    // 그룹 버전의 이력 조건(GROUP_HISTORY)은 그 SQL 과 함께 AuthorizationAdministrationDao 로 옮겼다.
 
     public AuthorizationAdministrationService(JdbcTemplate jdbc, VendorSqlDialect vendorSql,
             @org.springframework.beans.factory.annotation.Value("${nuri.security.login.lock-minutes:15}") long lockMinutes) {
@@ -118,9 +117,8 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     }
 
     /**
-     * [2026-10-01] 그룹에 배정된 사용자를 그룹 쪽에서 본다. 종전에는 사용자별·부서별 두 방향뿐이라
-     * '이 그룹을 가진 사람이 누구냐' 에 답하려면 사람이나 부서를 하나씩 열어야 했고, 구성원이 있는 그룹을
-     * 지우려 해도 해제할 대상을 볼 경로가 없었다. 이름·로그인 ID 순이며 연락처는 싣지 않는다.
+     * 그룹에 배정된 사용자를 그룹 쪽에서 본다 — 그 그룹을 가진 사람과, 구성원이 있는 그룹을 지우기 전에 해제할 대상을
+     * 보는 경로다. 이름·로그인 ID 순이며 연락처는 싣지 않는다.
      */
     public Page<UserChoice> groupMembers(String code, int page, int size) {
         SecurityUtil.assertPermission("AUTHRT_READ");
@@ -208,7 +206,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         return new PageImpl<>(rows,pageable,Objects.requireNonNull(total));
     }
 
-    /** [2026-10-02] 저장 뒤 스냅샷을 돌려준다 — 화면이 새 버전을 알아 다른 탭의 초안을 이어받게 하기 위해서다. */
+    /** 저장 뒤 스냅샷을 돌려준다 — 화면이 새 버전을 알아 다른 탭의 초안을 이어받게 하기 위해서다. */
     @Transactional
     public GroupSnapshot createGroup(CreateGroup request) {
         SecurityUtil.assertPermission("AUTHRT_CREATE");
@@ -239,10 +237,10 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     }
 
     /**
-     * [2026-10-02] 그룹 복제. 원본의 기능권한·메뉴 표시를 새 그룹에 그대로 옮기고 구성원은 옮기지 않는다. 새 그룹에
+     * 그룹 복제. 원본의 기능권한·메뉴 표시를 새 그룹에 그대로 옮기고 구성원은 옮기지 않는다. 새 그룹에
      * 권한을 주는 일이므로 생성(AUTHRT_CREATE)과 함께 권한 부여(AUTHRT_GRANT)를 요구하고, 보호 권한이 옮겨 가면
      * {@link #applyGrants} 가 AUTHRT_GRANT·AUTHRT_ASSIGN 둘 다를 요구한다. 이력은 같은 요청 번호로 GROUP·GROUP_GRANT 행을
-     * 남기고 사유 칸에 원본을 적는다 — 이력 표의 변경 유형 CHECK 를 넓히지 않기 위해 새 유형(COPY)을 만들지 않았다.
+     * 남기고 사유 칸에 원본을 적는다 — 이력 표의 변경 유형 CHECK 를 넓히지 않기 위해 새 유형(COPY)을 만들지 않는다.
      */
     @Transactional
     public GroupSnapshot copyGroup(String source, CopyGroup request) {
@@ -281,7 +279,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
                 .collect(Collectors.joining(", ")) + (codes.size() > 5 ? " 외 " + (codes.size()-5) + "개" : "");
     }
 
-    /** [2026-10-02] 전체 그룹의 권한을 한 스냅샷으로 읽는다(코드 순). */
+    /** 전체 그룹의 권한을 한 스냅샷으로 읽는다(코드 순). */
     @Transactional(isolation=Isolation.REPEATABLE_READ, readOnly=true)
     public GrantMatrix grantMatrix() {
         SecurityUtil.assertPermission("AUTHRT_READ");
@@ -294,7 +292,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
         lockAndAuthorize("AUTHRT_DELETE");
         if (RESERVED.contains(code)) invalid("예약된 그룹은 삭제할 수 없습니다.");
         var before = readGroup(code); requireVersion(before.version(),expectedVersion);
-        // [2026-10-01] 거부 사유에 배정 인원을 싣는다 — 종전 409 는 기본 문구뿐이라 몇 명을 해제해야 하는지 알 수 없었다.
+        // 거부 사유에 배정 인원을 실어 몇 명을 해제해야 하는지 알린다.
         long assigned = Objects.requireNonNull(dao.countGroupAssignments(code));
         if (assigned != 0) throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
                 "이 그룹에 배정된 사용자 " + assigned + "명이 있어 삭제할 수 없습니다. 구성원 목록에서 배정을 먼저 해제하세요.");
@@ -406,7 +404,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     }
 
     /**
-     * [2026-10-02 D6] 그룹 쪽에서 구성원을 한꺼번에 추가·회수한다. 각 사용자의 다른 그룹 배정은 그대로다.
+     * 그룹 쪽에서 구성원을 한꺼번에 추가·회수한다. 각 사용자의 다른 그룹 배정은 그대로다.
      * <p>버전 대신 변경의 전제(추가 대상은 아직 구성원이 아니고 회수 대상은 지금 구성원이다)로 동시성을 본다 — 다른
      * 관리자가 먼저 바꾼 사람이 있으면 그 사람을 이름으로 밝혀 409 로 전부 거부한다. 그룹 전체 버전으로 막으면 서로 다른
      * 사람을 고친 두 관리자도 충돌하고, 사람별 버전을 받으면 화면이 고른 사람마다 다시 읽어야 한다.
@@ -515,7 +513,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     }
 
     /**
-     * [2026-10-02 D2] 메뉴 구조 저장이 메뉴를 바꾸기 전에 함께 바꿀 그룹들의 버전을 확인한다. 메뉴 행 → ADMIN 잠금 순서는
+     * 메뉴 구조 저장이 메뉴를 바꾸기 전에 함께 바꿀 그룹들의 버전을 확인한다. 메뉴 행 → ADMIN 잠금 순서는
      * 권한 저장과 같다. 하나라도 낡았으면 409 로 메뉴 변경까지 전부 되돌린다.
      */
     @Transactional(propagation=Propagation.MANDATORY)
@@ -538,7 +536,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     }
 
     /**
-     * [2026-10-02 D2] 메뉴를 옮겼을 때 사이드바에서 숨겨질 그룹을 찾는다. 사이드바는 상위 메뉴 표시가 없는 하위 메뉴를
+     * 메뉴를 옮겼을 때 사이드바에서 숨겨질 그룹을 찾는다. 사이드바는 상위 메뉴 표시가 없는 하위 메뉴를
      * 조용히 버리므로(MenuService#buildMenuTree), 옮긴 메뉴 m 의 표시를 가진 그룹 중 새 상위 p 의 표시가 없는 그룹이 그
      * 대상이다. 요청이 함께 바꾸는 그룹은 저장 뒤 상태(현재 ∪ 추가 − 회수)로 판정한다. 새 메뉴는 음수 임시 번호로 온다.
      * <p>{@code compatibilityCandidates} 는 저장 뒤 호환 관리자 배정을 받을 수 있는 새 메뉴 → 최종 상위(가까운 것부터)이며
@@ -559,7 +557,7 @@ public class AuthorizationAdministrationService implements ProtectedAccountChang
     }
 
     /**
-     * [2026-10-02 D2] 메뉴 구조 저장의 그룹별 메뉴 표시·기능권한 변경. 메뉴를 옮기고 저장(flush)한 뒤 부른다 — 상위 메뉴
+     * 메뉴 구조 저장의 그룹별 메뉴 표시·기능권한 변경. 메뉴를 옮기고 저장(flush)한 뒤 부른다 — 상위 메뉴
      * 검사는 지금 DB 의 부모로 한다. 버전은 메뉴를 바꾸기 전에 {@link #assertGroupVersions} 가 확인했고, 그 사이 이 요청의
      * 메뉴 삭제가 회수한 표시는 여기서 다시 읽은 상태에 반영돼 있다. 상위 메뉴를 묵시로 주지 않는다.
      * <p>{@code compatibilityCandidates} 는 이 요청이 만든 새 메뉴 중 호환 관리자 배정을 받을 수 있는 것(부모 먼저)이다.

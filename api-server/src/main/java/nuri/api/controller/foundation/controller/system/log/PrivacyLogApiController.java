@@ -29,9 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 개인정보 조회 로그 열람 API (Admin 전용).
  *
- * <p>[D-1 이행] 관리 화면 {@code /admin/system/logs/privacy} 는 이미 존재했고
- * {@code systemLogAdminService.getPrivacyLogs()} 를 호출하고 있었으나 대응 엔드포인트가 없었다.
- * <b>볼 수 없는 증적은 증적이 아니다</b>.
+ * <p>관리 화면 {@code /admin/system/logs/privacy} 의 조회 창구다. <b>볼 수 없는 증적은 증적이 아니다</b>.
  *
  * <p><b>⚠ 인가를 다른 로그보다 좁혔다 — 목록은 {@code PRIVACY_READ}, 내보내기는
  * {@code PRIVACY_EXPORT} 권한이 필요하고(기본 그룹 {@code ROLE_ADMIN}), 시스템 운영 그룹
@@ -49,9 +47,8 @@ import org.springframework.web.bind.annotation.RestController;
  * ({@code @PreAuthorize("@permissionPolicy.allowed(...)")})이 같은 binding 을 이중 집행한다.
  * 제외 목록이 바뀌면 {@code SecurityAuthAnnotationLinterTest} 가 "개인정보 SYSTEM 배제 drift" 로 막는다.
  *
- * <p>[2026-08-27 정정 이력] 역할 계층({@code ROLE_SYSTEM > ROLE_ADMIN})을 메서드 인가에 주입하던
- * 시절에는 {@code hasRole('ADMIN')} 이 SYSTEM 보유자도 통과시켜 위 결정이 집행되지 않았다.
- * ADR-0016 이후 역할 계층은 없고, 제외는 위 {@code excludedGroups} 가 집행한다.
+ * <p>역할 계층({@code ROLE_SYSTEM > ROLE_ADMIN})은 두지 않는다(ADR-0016). {@code ROLE_SYSTEM} 배제는 역할 판정이 아니라
+ * 위 {@code excludedGroups} 가 그룹 소속으로 집행한다.
  *
  * <p><b>조회만 노출한다.</b> 적재는 개인정보 접근 지점이, 삭제는 보존기간 정책
  * ({@code LogRetentionScheduler})이 담당한다. 증적을 열람자가 수정·삭제할 수 있으면 증적이 아니다.

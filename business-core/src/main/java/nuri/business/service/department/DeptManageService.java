@@ -48,9 +48,8 @@ public class DeptManageService {
     @Transactional
     public String insertDeptManage(DeptManageDto dto) {
         nuri.business.security.util.SecurityUtil.assertPermission("DEPT_CREATE");
-        // [PK 채번] 종전에는 dto.getOgnzId() 를 그대로 썼고 DTO 가 @NotBlank 였는데, 등록 폼은 이 값을
-        //   수집하지 않는다. 그래서 부서 등록이 항상 400 이었고 조직이 '기본조직' 1건뿐이었다.
-        //   기존 데이터 컨벤션(ORGNZT_...)을 이어가되 서버가 채번한다. 'ORGNZT_'(7) + 13 = 20자(컬럼 상한).
+        // PK 는 서버가 채번한다(등록 폼은 이 값을 수집하지 않는다). 기존 데이터 컨벤션(ORGNZT_...)을 잇고,
+        //   'ORGNZT_'(7) + 13 = 20자(컬럼 상한).
         String ognzId = IdGenerationUtil.generateUniqueId("ORGNZT_", 13, deptManageRepository::existsById);
         validateParent(ognzId, dto.getUpOgnzId());
 
@@ -66,10 +65,7 @@ public class DeptManageService {
         return ognzId;
     }
 
-    /**
-     * [2026-09-26 DIP C5] 순서를 정하지 않은 새 부서는 형제의 맨 뒤에 둔다. 종전에는 0 으로 저장돼, 목록이
-     * 정렬 순서로 읽히면서 새 부서가 형제의 맨 앞으로 끼어들었다. 요청이 1 이상의 순서를 주면 그것을 따른다.
-     */
+    /** 순서를 정하지 않은 새 부서는 형제의 맨 뒤에 둔다(0 이면 정렬 순서상 맨 앞으로 끼어든다). 요청이 1 이상의 순서를 주면 그것을 따른다. */
     private int sortOrderForNewDept(Integer requested, String upOgnzId) {
         if (requested != null && requested > 0) {
             return requested;
@@ -83,15 +79,14 @@ public class DeptManageService {
         nuri.business.security.util.SecurityUtil.assertPermission("DEPT_UPDATE");
         DeptManage entity = deptManageRepository.findByIdForUpdate(Objects.requireNonNull(dto.getOgnzId()))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        // [2026-11-25 V2_155] 행 잠금은 같은 순간의 저장만 줄 세운다 — 화면이 읽은 버전과 대조해 읽은 뒤 다른 관리자가 고친 내용을
-        //   덮지 않는다(409).
+        // 행 잠금은 같은 순간의 저장만 줄 세운다 — 화면이 읽은 버전과 대조해 읽은 뒤 다른 관리자가 고친 내용을
+        //   덮지 않는다(409, V2_155).
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         entity.update(dto.getOgnzNm(), dto.getOgnzExpln());
     }
 
     /**
      * 조직도 편집(드래그앤드롭) 결과를 일괄 반영한다. 각 항목의 상위/순서만 갱신하며 명칭·설명은 건드리지 않는다.
-     * 종전에는 프론트가 존재하지 않는 PUT /batch-hierarchy 를 호출해 404 를 받고 있었다.
      */
     @Transactional
     public void updateDeptHierarchy(List<DeptManageDto> items) {
@@ -159,12 +154,12 @@ public class DeptManageService {
         Objects.requireNonNull(ognzId);
         // 부서 행을 먼저 잠근다 — 업무함 생성·담당 부서 변경(DeptJobBoxService)이 같은 행을 잠그고 존재를 확인하므로, 동시에 들어온
         //   배정과 삭제가 서로의 검사를 비켜 고아 업무함을 남기지 못한다(배정이 먼저면 아래 업무함 수가 그것을 센다).
-        // [2026-11-24] 없는 부서는 404 다 — 종전에는 잠금 결과를 버렸고 deleteById 가 없는 행을 조용히 넘겨 성공으로 끝났다.
+        // 없는 부서는 조용히 성공하지 않고 404 다.
         deptManageRepository.findByIdForUpdate(ognzId).orElseThrow(() -> new BusinessException(
                 CommonErrorCode.RESOURCE_NOT_FOUND, "부서를 찾을 수 없습니다: " + ognzId));
 
-        // [삭제 가드] tb_user_info.ognz_id 와 tb_ognz_info.up_ognz_id 모두 DB FK 가 없어(NO_CONSTRAINT)
-        //   무조건 삭제하면 고아 참조가 남는다. 참조가 있으면 409 로 막고 사용자가 먼저 정리하게 한다.
+        // 소속 사용자·하위 부서가 남아 있으면 409 로 막고 사용자가 먼저 정리하게 한다. V2_102 의 FK(tb_user_info.ognz_id·
+        //   tb_ognz_info.up_ognz_id)도 참조 중인 부서 삭제를 막지만, FK 위반 대신 건수와 함께 알린다.
         long memberCount = userRepository.countByOgnzId(ognzId);
         if (memberCount > 0) {
             throw new BusinessException(
@@ -189,12 +184,9 @@ public class DeptManageService {
     }
 
     /**
-     * "최상위(루트)" 의 저장 표현을 NULL 하나로 모은다. [2026-09-17]
-     *
-     * <p>V2_26 은 컬럼 주석에 "NULL 이면 최상위(루트)" 라고 못박았지만 쓰기 경로는 빈 문자열을
-     * 그대로 저장할 수 있었다. 빈 문자열은 NULL 이 아니므로 V2_102 가 추가한
-     * {@code fk_tb_ognz_info_up_ognz_id} 가 그것을 거부한다. 조직도 편집 화면은 루트를 아예
-     * 전송하지 않아(null) 오늘은 무해하지만, API 직접 호출은 빈 문자열을 보낼 수 있다.
+     * "최상위(루트)" 의 저장 표현을 NULL 하나로 모은다(V2_26 컬럼 주석: "NULL 이면 최상위(루트)"). 빈 문자열은 NULL 이 아니므로
+     * V2_102 가 추가한 {@code fk_tb_ognz_info_up_ognz_id} 가 거부한다. 조직도 편집 화면은 루트를 아예 전송하지 않지만(null),
+     * API 직접 호출은 빈 문자열을 보낼 수 있다.
      */
     private static String blankToNull(String value) {
         return (value == null || value.isBlank()) ? null : value;

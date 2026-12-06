@@ -17,9 +17,9 @@ import java.util.List;
 @Schema(description = "메뉴 정보 DTO")
 public class MenuDto {
     /**
-     * 연결 라우트 형식 — 아래 {@link #modernRoute} 의 설명이 근거다. [2026-10-02] 메뉴 구조 저장의 요청 DTO
-     * ({@link MenuStructureDto})가 같은 규칙·같은 문구를 쓰도록 상수로 뽑았다. 한쪽만 고치면 쿼리 키 제한을 우회하는 경로가
-     * 생기므로 {@code MenuRouteQueryKeyTest} 가 세 DTO 를 함께 검사한다.
+     * 연결 라우트 형식 — 아래 {@link #modernRoute} 의 설명이 근거다. 메뉴 구조 저장의 요청 DTO({@link MenuStructureDto})도
+     * 같은 규칙·같은 문구를 쓴다. 한쪽만 고치면 쿼리 키 제한을 우회하는 경로가 생기므로 {@code MenuRouteQueryKeyTest} 가
+     * 세 DTO 를 함께 검사한다.
      */
     public static final String MODERN_ROUTE_PATTERN =
             "^$|^(?:/(?:[^\\s?#/\\\\]+/)*[^\\s?#/\\\\]*|(?:[A-Za-z0-9._~-]+/)*[A-Za-z0-9._~-]+\\.do)"
@@ -65,32 +65,24 @@ public class MenuDto {
     private String relImgNm;
 
     /**
-     * 현대화 라우트. <b>DB 가 소유하는 URL 공간이므로 저장 시점에 형식을 제한한다.</b>
+     * 현대화 라우트. <b>DB 가 소유하는 URL 공간이므로 저장 시점에 형식을 제한한다</b>(PD-UX-002 Q3).
      *
-     * <p>[2026-09-04 · PD-UX-002 Q3] 종전에는 {@code @Size(max = 500)} 뿐이었다. 그런데 이 값은
-     * 프런트의 {@code normalizeInternalRoute} 를 지나 <b>그대로 URL 이 된다</b> — 그 함수는
-     * origin·제어문자·경로 모호성만 보고 <b>쿼리는 의도적으로 보존</b>한다("Query strings and
-     * fragments remain intact"). 즉 관리자가 메뉴 관리 화면('연결 라우트' 자유 입력칸)에
-     * {@code /admin/x?q=홍길동} 을 타이핑하면 그것이 사용자 URL 이 됐다.
-     * 방어선은 이 DTO 의 길이 제한 하나뿐이었고 DB 에도 형식 CHECK 제약이 없다(실측 확인).
+     * <p>이 값은 프런트의 {@code normalizeInternalRoute} 를 지나 <b>그대로 URL 이 된다</b> — 그 함수는 origin·제어문자·경로
+     * 모호성만 보고 <b>쿼리는 의도적으로 보존</b>한다. DB 에도 형식 CHECK 제약이 없어, 이 제한이 없으면 관리자가 '연결 라우트'
+     * 자유 입력칸에 타이핑한 {@code /admin/x?q=홍길동} 이 그대로 사용자 URL 이 된다.
      *
-     * <p><b>왜 읽기 쪽이 아니라 저장 시점인가.</b> 정규화기에서 잘라내면 이미 저장된 값이 조용히
-     * 달라져 관리자가 이유를 모른다. 저장에서 거부하면 <b>입력한 사람에게 즉시 사유를 말할 수 있다.</b>
+     * <p><b>왜 읽기 쪽이 아니라 저장 시점인가.</b> 정규화기에서 잘라내면 이미 저장된 값이 조용히 달라져 관리자가 이유를 모른다.
+     * 저장에서 거부하면 <b>입력한 사람에게 즉시 사유를 말할 수 있다.</b>
      *
-     * <p><b>허용 범위</b> — 경로는 절대경로(빈 세그먼트·역슬래시 금지) 또는 레거시 {@code .do},
-     * 쿼리 키는 {@code tab}·{@code bbsId} 만, 프래그먼트 허용.
-     * 이 둘이 실제로 쓰이는 전부다(2026-09-04 실측: 메뉴 90행 중 쿼리 보유 12행,
-     * distinct 키는 {@code tab} 1종·값 12개 전부 열거형. {@code bbsId} 는 게시판 생성 마법사가
-     * 런타임에 {@code modern_route} 에 써 넣는 형태다).
+     * <p><b>허용 범위</b> — 경로는 절대경로(빈 세그먼트·역슬래시 금지) 또는 레거시 {@code .do}, 쿼리 키는 {@code tab}·{@code bbsId}
+     * 만, 프래그먼트 허용. 이 둘이 실제로 쓰이는 전부다({@code bbsId} 는 게시판 생성 마법사가 런타임에 {@code modern_route} 에
+     * 써 넣는 형태다). 2026-09-04 실측(읽기 전용): e2e(시드) 메뉴 90행 중 쿼리 보유 12행, distinct 키는 {@code tab} 1종이고
+     * 값 12개는 전부 열거형이다. 운영(OCI)도 메뉴 84행 · {@code modern_route} 보유 70 · 쿼리 보유 12행에 키 {@code tab} 1종
+     * (값 12개 동일)이고, 70행 전부 이 패턴을 통과해 이 제약으로 편집이 막히는 기존 메뉴는 없었다. 이 패턴은 쿼리 키만 제한하고
+     * 값이 열거형인지는 보지 않는다.
      *
-     * <p><b>운영(OCI) 실측으로 배포 안전을 확인했다(2026-09-04, 읽기 전용).</b>
-     * 메뉴 84행 · {@code modern_route} 보유 70 · 쿼리 보유 12행이고 distinct 키는 시드와 똑같이
-     * {@code tab} <b>1종</b>(값 12개 동일)이다. 그 70행 전부를 이 패턴에 넣어 <b>불통과 0</b> 을 확인했다 —
-     * 즉 이 제약으로 편집이 막히는 기존 메뉴는 없다.
-     *
-     * <p>⚠ 키를 늘리려면 이 패턴과 {@code MenuRouteQueryKeyTest} 를 함께 고쳐야 한다.
-     * ⚠ 허용 밖 키를 단 메뉴가 나중에 생기면 그 메뉴의 <b>수정 저장이 막힌다</b>(조회·표시는 영향 없다).
-     *   그때는 패턴을 넓히기 전에 그 키가 URL 에 실려도 되는 값인지부터 판정한다.
+     * <p>⚠ 키를 늘리려면 이 패턴과 {@code MenuRouteQueryKeyTest} 를 함께 고쳐야 한다. 허용 밖 키를 단 메뉴는 <b>수정 저장이
+     * 막힌다</b>(조회·표시는 영향 없다) — 패턴을 넓히기 전에 그 키가 URL 에 실려도 되는 값인지부터 판정한다.
      */
     @Schema(description = "현대화된 라우트 경로 (Next.js). 쿼리 키는 tab·bbsId 만 허용한다.",
             example = "/admin/survey/hub?tab=manage")
@@ -98,7 +90,7 @@ public class MenuDto {
     // ⚠ 빈 문자열을 반드시 허용해야 한다. 라우트가 없는 폴더 메뉴가 실재하고(운영 실측 14행이
     //   modern_route NULL), 관리자 화면의 폼은 그 경우 null 이 아니라 ''를 보낸다.
     //   Bean Validation 의 @Pattern 은 null 만 건너뛰고 ''는 검사하므로, 빈 문자열을 별도 분기로
-    //   열지 않으면 **폴더 메뉴 저장이 통째로 막힌다**(MenuAdminClient 계약 3건이 이를 잡았다).
+    //   열지 않으면 **폴더 메뉴 저장이 통째로 막힌다**.
     @Pattern(regexp = MODERN_ROUTE_PATTERN, message = MODERN_ROUTE_MESSAGE)
     private String modernRoute;
 

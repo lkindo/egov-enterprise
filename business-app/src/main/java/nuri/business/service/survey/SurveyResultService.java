@@ -25,14 +25,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * 설문 응답(`tb_srvy_rslt`) 서비스.
- *
- * <p>[D-4 3단계] 이 테이블을 쓰는 계층이 통째로 없었다. {@code SurveyService} 는
- * {@code SurveyResultRepository} 를 <b>설문 삭제 시 연쇄 정리용으로만</b> 주입하고 있었고,
- * 응답을 적재하거나 집계하는 코드는 어디에도 없었다. 즉 설문을 만들 수는 있어도
- * <b>답할 수는 없는 상태</b>였다(실측 2026-08-05: `tb_srvy_rslt` 0행, `tb_srvy_rspdnt` 0행).
- */
+/** 설문 응답(`tb_srvy_rslt`) 서비스 — 제출·관리 조회·제출 취소·문항별 분포 집계. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -170,10 +163,9 @@ public class SurveyResultService {
      *       DB 가 막는다.</li>
      * </ol>
      *
-     * <p><b>⚠ 종전 주석이 "근본 해결은 {@code (srvy_id, frst_rgtr_id)} 유니크 인덱스" 라고
-     * 적었는데 그것은 틀렸다.</b> 제출 1회가 답변 수만큼 행을 만들고 그 행들이 전부 같은
-     * {@code srvy_id}·{@code frst_rgtr_id} 를 가지므로, 그 조합에 UNIQUE 를 걸면 <b>정상 제출의
-     * 2번째 답변부터 거부된다</b>. 온라인 투표(V2_4)는 1인 1행이라 통했을 뿐이다.
+     * <p><b>⚠ {@code (srvy_id, frst_rgtr_id)} 유니크 인덱스로는 막을 수 없다.</b> 제출 1회가 답변 수만큼 행을 만들고
+     * 그 행들이 전부 같은 {@code srvy_id}·{@code frst_rgtr_id} 를 가지므로, 그 조합에 UNIQUE 를 걸면 <b>정상 제출의
+     * 2번째 답변부터 거부된다</b>. 온라인 투표(V2_4)는 1인 1행이라 그 방식이 통한다.
      *
      * <p>앵커는 이미 존재하는 설문 행이므로 개인정보를 보유한 응답자 테이블을 새로 쓰지 않는다.
      * 제출이 롤백되면 답변과 잠금이 함께 해제되어 이후 정상 제출이 가능하다.
@@ -183,7 +175,7 @@ public class SurveyResultService {
         Objects.requireNonNull(srvySn);
         SurveyInfo survey = infoRepository.findByIdForSubmission(srvySn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        // [2026-10-01 결정 21] 작성 중인 설문에는 응답하지 않는다 — 없는 설문과 같다.
+        // 작성 중인 설문에는 응답하지 않는다 — 없는 설문과 같다.
         if (!survey.isReleased()) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
@@ -233,8 +225,7 @@ public class SurveyResultService {
             }
         }
 
-        // [2026-09-26 DIP V8] 응답자 이름은 인증 주체에서 온다. 화면은 이 값을 보내지 않아 응답 관리 화면의
-        //   이름 열과 이름 검색이 늘 비어 있었고, 보냈다 해도 요청 본문의 이름은 위조할 수 있다.
+        // 응답자 이름은 인증 주체에서 온다 — 요청 본문의 이름은 위조할 수 있어 쓰지 않는다.
         //   이름이 없는 계정만 로그인 ID 를 남긴다. 컬럼은 100자다.
         String respondentName = SecurityUtil.getCurrentUserNm().orElse(submitter);
         if (respondentName.length() > 100) {
@@ -253,7 +244,7 @@ public class SurveyResultService {
                 throw new BusinessException("해당 문항의 항목이 아닙니다: " + a.srvyArtclSn(),
                         CommonErrorCode.INVALID_INPUT_VALUE);
             }
-            // [2026-11-14] 답 칸은 문항 유형이 정한다. 화면(SurveyDetailClient)은 주관식에는 글 답만, 객관식에는 고른 항목이 '기타'일
+            // 답 칸은 문항 유형이 정한다. 화면(SurveyDetailClient)은 주관식에는 글 답만, 객관식에는 고른 항목이 '기타'일
             //   때만 기타 답을 싣는다. 서버가 그 계약을 보지 않으면 API 를 직접 불러 객관식 응답에 임의 글을 실을 수 있고, 그 글이
             //   응답 관리 화면과 내려받기에 그대로 나온다.
             //   객관식의 글 답은 거부하지 않고 저장하지 않는다 — 고른 항목이 답이고 글 칸은 그 문항에 없다. 옛 호출자(원본의 실제 DB
@@ -279,8 +270,8 @@ public class SurveyResultService {
                     .etcAnsCn(a.etcAnsCn())
                     .build());
         }
-        // [2026-09-26 DIP B4 P6, D4] 전 문항 응답이 필수다(소속 검증 뒤 — 남의 문항·항목은 먼저 그 사유로 거부한다). 고를 선택지가 있는 문항에 하나도 답하지 않으면 400 이다 —
-        //   종전에는 한 문항만 골라도 제출돼, 통계의 문항별 응답 수가 설문 응답 수와 어긋났다.
+        // 전 문항 응답이 필수다(소속 검증 뒤 — 남의 문항·항목은 먼저 그 사유로 거부한다). 고를 선택지가 있는 문항에 하나도
+        //   답하지 않으면 400 이다 — 통계의 문항별 응답 수가 설문 응답 수와 어긋나지 않게 한다.
         Set<Long> answeredQuestions = dto.answers().stream()
                 .map(SurveyResponseSubmitDto.Answer::srvyQstnSn)
                 .collect(Collectors.toSet());
@@ -305,11 +296,8 @@ public class SurveyResultService {
     }
 
     /**
-     * 설문 기간 밖의 응답을 막는다.
-     *
-     * <p>[2026-09-05] 종전에는 존재·중복만 검사해 <b>종료된 설문·시작 전 설문에도 응답이 저장</b>됐고
-     * 통계가 오염됐다. 등록·수정은 {@code validateSurveyDates} 로 기간을 검사하면서 제출은 기간을 보지
-     * 않았고, 같은 도메인의 투표({@code OnlinePollService.vote})는 시작 전·종료 후를 막고 있었다.
+     * 설문 기간 밖의 응답을 막는다 — 시작 전·종료 후 응답은 통계를 오염시킨다. 투표({@code OnlinePollService.vote})도
+     * 시작 전·종료 후 참여를 막지만, 아래의 8자리 형식 판정은 설문만 한다.
      *
      * <p>경계가 비어 있으면 그쪽은 열려 있다(시작일 없음 = 즉시, 종료일 없음 = 무기한). 값이 있는데
      * 8자리 날짜가 아니면 판정 불가이므로 <b>열지 않는다</b> — 화면의 {@code survey-status} 판정과 같다.
@@ -393,13 +381,13 @@ public class SurveyResultService {
      * 보여줘야 분포를 읽을 수 있기 때문이다. 집계는 group by 로 끝내고(N+1 회피),
      * 비율은 <b>그 문항에 응답한 사람 수</b>로 나눈다(설문 전체가 아니다 — 문항마다 응답 수가 다르다).
      *
-     * <p>[2026-09-26 DIP V8] 종전 분모는 문항의 선택 합계였다. 복수선택 문항에서 응답자 10명이 두 개씩
-     * 고르면 합계가 20 이라, 10명 모두 고른 항목도 50% 로 보였다. 단일선택이면 두 분모는 같다.
+     * <p>문항의 선택 합계를 분모로 쓰지 않는다 — 복수선택 문항에서 응답자 10명이 두 개씩 고르면 합계가 20 이라,
+     * 10명 모두 고른 항목도 50% 로 보인다. 단일선택이면 두 분모는 같다.
      */
     public List<SurveyStatsDto> getStats(Long srvySn) {
         SurveyInfo survey = infoRepository.findById(Objects.requireNonNull(srvySn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        // [2026-10-01 결정 21] 작성 중인 설문은 설문을 고치는 사람에게만 보인다.
+        // 작성 중인 설문은 설문을 고치는 사람에게만 보인다.
         if (!survey.isReleased() && !nuri.business.security.util.SecurityUtil.hasPermission("SURVEY_UPDATE_ALL")) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }

@@ -26,19 +26,15 @@ import java.util.concurrent.TimeUnit;
 @Profile("!stress-test & !bottleneck-test")
 public class RateLimitFilter implements Filter {
 
-    /** [W1-07] 감사 로그·로그인 IP 제한과 동일한 신뢰 경계 판정을 공유한다. */
+    /** 감사 로그·로그인 IP 제한과 동일한 신뢰 경계 판정을 공유한다. */
     private final nuri.foundation.security.net.ClientIpResolver clientIpResolver;
 
     /**
-     * [2026-09-14 ADR-0019] 한도는 운영 설정으로 받는다.
+     * 한도는 운영 설정으로 받는다(ADR-0019).
      *
-     * <p>종전에는 {@code Integer.getInteger("ratelimit.capacity", 10000)} — JVM 시스템 프로퍼티만 읽어 운영에서
-     * 바꿀 방법이 없었고(설정하는 곳이 테스트뿐), 로그인은 같은 버킷에서 5토큰을 써 IP 당 분당 약 2,000회였다.
-     *
-     * <p>[2026-10-18] 로그인 기본값을 {@value #DEFAULT_LOGIN_REQUESTS_PER_MINUTE} 로 낮췄다. 2,000 이면 한 IP 가 여러 계정에 같은
+     * <p>로그인 기본값({@value #DEFAULT_LOGIN_REQUESTS_PER_MINUTE})은 작게 둔다. 분당 2,000회 수준이면 한 IP 가 여러 계정에 같은
      * 비밀번호를 뿌리는 대입(password spraying)을 막지 못한다 — 계정 잠금은 계정마다 세기 때문이다. 한 IP 를 여럿이 쓰는
      * 형상(NAT·앞단 없는 개발 스택·userland-proxy)에서는 거절 로그를 보고 환경변수로 올린다(application.yml 주석).
-     * 전체 기본값({@value #DEFAULT_REQUESTS_PER_MINUTE})은 그대로다.
      */
     public static final int DEFAULT_REQUESTS_PER_MINUTE = 10000;
     public static final int DEFAULT_LOGIN_REQUESTS_PER_MINUTE = 30;
@@ -62,7 +58,7 @@ public class RateLimitFilter implements Filter {
     private static final String PASSWORD_CHANGE_PATH = "/api/v1/users/me/password";
 
     /**
-     * [2026-09-14] 선택 주입. 이 필터는 {@code HIGHEST_PRECEDENCE} 라 HTTP 관측 필터보다 먼저 응답을 끝내므로
+     * 선택 주입. 이 필터는 {@code HIGHEST_PRECEDENCE} 라 HTTP 관측 필터보다 먼저 응답을 끝내므로
      * 429 는 {@code http.server.requests} 에 **잡히지 않는다**. 그래서 경보의 원천은 이 카운터다.
      * 레지스트리가 없는 컨텍스트에서도 필터 생성이 실패하지 않도록 {@link org.springframework.beans.factory.ObjectProvider} 로 받는다.
      */
@@ -108,14 +104,12 @@ public class RateLimitFilter implements Filter {
     private static final long EXPIRE_AFTER_ACCESS_MINUTES = 10L;
 
     /**
-     * [W0-14] 종전에는 무제한 ConcurrentHashMap 이었다. 버킷 키가 클라이언트 IP 이고
-     * X-Forwarded-For 는 검증 없이 신뢰되므로(getClientIp 참조), 헤더만 바꿔 보내는 요청으로
-     * 엔트리를 무한히 생성시켜 OOM 을 유발할 수 있었다. 상한 + 미접근 축출로 유한화한다.
+     * 클라이언트 IP 별 버킷. 키마다 엔트리가 생기므로 무제한 맵이면 출발지를 바꿔 가며 보내는 요청으로 엔트리를 무한히
+     * 만들어 OOM 을 낼 수 있다. 상한 + 미접근 축출로 유한화한다.
      *
-     * <p>⚠ 이 변경이 줄이는 것은 '버킷 맵의 크기'이지 '허용 요청 수'가 아니다.
-     * 레이트 한도(capacity)는 그대로다.
-     * <p>⚠ 이것은 메모리 무한 증가만 막는다. XFF 위조를 통한 레이트리밋 우회 자체는
-     * 신뢰 프록시 경계(Wave 1)에서 해소된다 — 이 항목 완료를 '레이트리밋이 견고해졌다'로 읽지 말 것.
+     * <p>⚠ 상한이 줄이는 것은 '버킷 맵의 크기'이지 '허용 요청 수'가 아니다. 레이트 한도(capacity)와 무관하다.
+     * <p>⚠ 이것은 메모리 무한 증가만 막는다. XFF 위조를 통한 레이트리밋 우회는 신뢰 프록시 경계({@link #getClientIp})가
+     * 막는다 — 상한을 '레이트리밋이 견고하다'는 근거로 읽지 말 것.
      */
     private final Cache<String, Bucket> buckets = newBucketCache();
 
@@ -225,22 +219,17 @@ public class RateLimitFilter implements Filter {
     }
 
     /**
-     * 429 거절을 관측 가능하게 남긴다. [W0-P1-6 보완 — 2026-08-03]
-     *
-     * <p>Wave 0 의 P1-6 은 ① Caffeine 교체(유계화) ② <b>429 로깅·카운터</b> 를 함께 요구했는데
-     * ①만 이행됐다. 그 결과 레이트리밋이 <b>실제로 발동하는지, 누가 얼마나 맞고 있는지</b> 를
-     * 운영에서 알 방법이 없었다 — 버킷 맵을 유계로 만든 이번 조치의 부작용(축출로 인한 한도 리셋)이
-     * 실제로 일어나는지조차 사후 검증할 신호가 없다.
+     * 429 거절을 관측 가능하게 남긴다 — 레이트리밋이 <b>실제로 발동하는지, 누가 얼마나 맞고 있는지</b>를 운영에서 볼 신호다.
+     * 거절만 기록하므로 버킷 맵 축출로 한도가 리셋됐는지는 이 기록만으로 알 수 없다.
      *
      * <p>[왜 WARN 인가] 429 는 정상 동작이지만 <b>드물어야 정상</b>이다. 상시 발생하면 그 자체가
      * 설정 오류(용량 과소)이거나 공격 신호다. INFO 로 두면 운영 로그에서 묻힌다.
-     * 반대로 ERROR 로 두면 정상 방어 동작이 알람을 무디게 만든다(W1-D4 가 고친 그 패턴).
+     * 반대로 ERROR 로 두면 정상 방어 동작이 알람을 무디게 만든다.
      *
-     * <p>[메트릭은 선택 주입이다 — 2026-09-14] 종전에는 {@code MeterRegistry} 를 생성자 주입하면 그 빈이 없는
-     * 컨텍스트(단위 테스트 슬라이스 등)에서 필터 생성이 실패해 <b>레이트리밋이 통째로 빠진 채 테스트가 초록</b>이
-     * 되는 위험 때문에 로그만 남겼다. 이제 {@link org.springframework.beans.factory.ObjectProvider} 로 받아 그 위험 없이
-     * {@link #REJECTION_METRIC} 을 올린다. 노출면은 이미 관리 포트 분리(W1-12)의 {@code /actuator/prometheus} 다.
-     * 로그는 누가 맞고 있는지(IP·URI), 카운터는 얼마나 자주인지(경보)를 맡는다.
+     * <p>[메트릭은 선택 주입이다] {@code MeterRegistry} 를 생성자 주입하면 그 빈이 없는 컨텍스트(단위 테스트 슬라이스 등)에서
+     * 필터 생성이 실패해 <b>레이트리밋이 통째로 빠진 채 테스트가 초록</b>이 될 수 있어,
+     * {@link org.springframework.beans.factory.ObjectProvider} 로 받아 {@link #REJECTION_METRIC} 을 올린다. 노출면은 관리 포트의
+     * {@code /actuator/prometheus} 다. 로그는 누가 맞고 있는지(IP·URI), 카운터는 얼마나 자주인지(경보)를 맡는다.
      */
     private void recordRejection(HttpServletRequest request, String clientIp, String deniedBy) {
         long total = rejectedCount.incrementAndGet();
@@ -281,15 +270,9 @@ public class RateLimitFilter implements Filter {
     }
 
     /**
-     * [W1-07] 신뢰 경계 기반 판정으로 통합.
-     *
-     * <p>종전 구현은 {@code X-Forwarded-For} 의 <b>첫 항목을 무조건</b> 채택했다. 그 값은 클라이언트가
-     * 임의로 넣을 수 있으므로, 헤더를 바꿔가며 요청하면 매번 새 버킷이 만들어져
-     * <b>레이트리밋이 통째로 무력화</b>됐다(동시에 버킷 맵 무한 증가의 입력이기도 했다 — W0-14).
-     *
-     * <p>이제 피어가 신뢰 프록시일 때만 XFF 를 읽는다. 판정 로직은 감사 로그·로그인 IP 제한과
-     * 동일한 {@link ClientIpResolver} 를 공유한다 — 종전에는 두 벌의 서로 다른 구현이 있었고
-     * 모듈이 갈려 있어(business-core 는 api-server 를 볼 수 없다) 합칠 수 없었다.
+     * 피어가 신뢰 프록시일 때만 {@code X-Forwarded-For} 를 읽는다. 그 값은 클라이언트가 임의로 넣을 수 있어, 그대로 믿으면
+     * 헤더를 바꿔 가며 요청할 때마다 새 버킷이 생겨 <b>레이트리밋이 통째로 무력화</b>된다(버킷 맵 무한 증가의 입력이기도 하다).
+     * 판정 로직은 감사 로그·로그인 IP 제한과 동일한 {@link ClientIpResolver} 를 공유한다.
      */
     private String getClientIp(HttpServletRequest request) {
         return clientIpResolver.resolve(request);

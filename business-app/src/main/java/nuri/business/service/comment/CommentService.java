@@ -42,8 +42,8 @@ public class CommentService {
 
     @Transactional(readOnly = true)
     public Page<CommentDto> getComments(Long pstSn, String bbsId, Pageable pageable) {
-        // [2026-09-26 DIP C7] 글의 댓글은 대화 순서(등록순)로 읽는다. 정렬 없는 조회는 DB 가 순서를 보장하지 않아
-        //   댓글이 화면을 열 때마다 뒤섞일 수 있었다. 요청이 정렬을 주면 그것을 따른다.
+        // 글의 댓글은 대화 순서(등록순)로 읽는다 — 정렬 없는 조회는 DB 가 순서를 보장하지 않아 열 때마다 뒤섞일 수 있다.
+        //   요청이 정렬을 주면 그것을 따른다.
         Pageable ordered = pageable.getSort().isSorted() ? pageable
                 : PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), Sort.by(Sort.Direction.ASC, "ansSn"));
         return commentRepository.findByBbsIdAndPstSn(bbsId, pstSn, ordered)
@@ -68,12 +68,10 @@ public class CommentService {
     }
 
     /**
-     * 관리자 댓글 관리 목록. 게시판·글 번호는 선택 조건이며, 둘 다 없으면 살아 있는 전체 댓글을 최신순으로 준다.
+     * 관리자 댓글 관리 목록. 게시판·글 번호는 선택 조건이며, 둘 다 없으면 살아 있는 전체 댓글을 최신순으로 준다 — 댓글 관리
+     * 화면({@code /admin/system/comments})은 조건을 고르지 않으면 둘 다 보내지 않는다(GAP-DOMAIN-001 ⑥).
      *
-     * <p>종전 관리자 API 는 {@link #getComments} 를 그대로 불러, 조건 없이 부르는 유일한 화면(모니터링 허브의
-     * 댓글 탭)이 언제나 빈 목록을 받았다(2026-09-25 DIP I6 ⑥, GAP-DOMAIN-001 ⑥).</p>
-     *
-     * <p>[Top 1c] {@code BOARD_READ_ALL} 권한이 없는 경우(예: {@code COMMENT_READ_ALL} 만 보유)에는
+     * <p>{@code BOARD_READ_ALL} 권한이 없는 경우(예: {@code COMMENT_READ_ALL} 만 보유)에는
      * 타인의 비밀글·게시 기간 밖 글·비활성 게시판·비가입 커뮤니티의 댓글을 조회 결과에서 제외한다.</p>
      */
     @Transactional(readOnly = true)
@@ -131,10 +129,7 @@ public class CommentService {
     }
 
     /**
-     * 댓글을 등록한다. 작성자 신원은 <b>인증 주체에서 온 값만</b> 저장한다.
-     *
-     * <p>종전에는 {@code commentDto.getWrterId()/getWrterNm()} 을 그대로 썼는데 화면이 그 두 필드를
-     * 보내지 않아 전 건이 null 로 저장됐다(작성자 칸 공백). 게시글이 이미 쓰는 규칙과 같게 맞춘다.
+     * 댓글을 등록한다. 작성자 신원은 요청 본문이 아니라 <b>인증 주체에서 온 값만</b> 저장한다(게시글과 같은 규칙).
      *
      * @param wrterEsntlId 인증 주체의 고유 식별자(esntlId) — 요청 본문에서 오지 않는다
      * @param wrterNm      인증 주체의 성명
@@ -158,10 +153,11 @@ public class CommentService {
 
     /**
      * 댓글이 달린 게시글의 위치. 수정·삭제 전에 게시글 접근 가드(커뮤니티 회원·비밀글)를
-     * 다시 태우기 위해 쓴다(2026-09-25 DIP S8).
+     * 다시 태우기 위해 쓴다.
      *
      * <p>comment 는 board 를 모른다(GAP-ARCH-001 이 역전시킨 방향) — 그래서 가드는 컨트롤러가
-     * 이 위치로 {@code BoardAccessService.assertCommentAccess} 를 부르는 형태로 둔다. 등록·조회가 이미 그렇게 한다.
+     * 이 위치로 {@code BoardAccessService.assertCommentAccess} 를 부르는 형태로 둔다. 등록도 같은 가드를 부르고, 목록 조회는
+     * 열람 가드({@code assertCommentReadAccess})를 부른다.
      */
     @Transactional(readOnly = true)
     public CommentLocation getCommentLocation(Long commentNo) {
@@ -176,8 +172,8 @@ public class CommentService {
     }
 
     /**
-     * 댓글 본문은 비울 수 없다. 화면은 보내기 전에 막지만 API 를 직접 부르면 빈 댓글이 저장되고
-     * 본문 없는 수정({@code {}})이 기존 본문을 null 로 지웠다. CommentDto 는 응답에도 쓰여 DTO 에
+     * 댓글 본문은 비울 수 없다. 화면은 보내기 전에 막지만, 이 판정이 없으면 API 를 직접 불러 빈 댓글을 저장하거나
+     * 본문 없는 수정({@code {}})으로 기존 본문을 지울 수 있다. CommentDto 는 응답에도 쓰여 DTO 에
      * {@code @NotBlank} 를 달면 응답 계약까지 바뀌므로 서비스에서 판정한다.
      */
     private static String requireContent(String content) {
@@ -263,7 +259,7 @@ public class CommentService {
      *
      * <p><b>왜 게시글 작성자를 여기서 찾지 않는가</b> — comment 는 게시글의 작성자를 모른다.
      * 알아내려면 board 를 조회해야 하고 그 순간 comment→board 결합이 되살아난다
-     * (GAP-ARCH-001 이 2026-08-29 에 역전시킨 바로 그 방향이다). 게시글을 소유한 board 가
+     * (GAP-ARCH-001 이 역전시킨 방향이다). 게시글을 소유한 board 가
      * 이 이벤트를 받아 작성자를 판정한다.
      */
     private void publishCommented(String bbsId, Long pstSn, String wrterEsntlId, String wrterNm) {

@@ -70,7 +70,7 @@ public class JwtTokenProvider {
     private String serverAddress;
 
     /**
-     * 외부 서블릿 컨테이너에 WAR 로 배포됐는가 — {@code ApiServerApplication.configure()} 가 표지로 준다(2026-11-25 Codex 검토).
+     * 외부 서블릿 컨테이너에 WAR 로 배포됐는가 — {@code ApiServerApplication.configure()} 가 표지로 준다.
      * 그때는 내장 서버가 없어 {@code WebServerInitializedEvent} 가 오지 않고, 커넥터 바인딩도 이 앱의 {@code server.address} 가
      * 아니라 컨테이너가 정한다. 그래서 루프백 예외 없이 기동 시점에 판정한다.
      */
@@ -81,24 +81,13 @@ public class JwtTokenProvider {
     private boolean cookieSecure;
 
     /**
-     * 액세스 토큰 수명(ms). 기본 1시간 — **운영 기본값은 종전과 동일하며 바꾸지 않는다.**
+     * 액세스 토큰 수명(ms). 운영 기본값은 1시간이다. E2E 전체 실행이 이 수명을 넘기면 저장해 둔 로그인 상태(storageState)가
+     * 만료되고 프런트 프록시가 재발급 없이 /login 으로 돌려, 그 뒤의 시험이 대상 화면 대신 로그인 폼을 보고 실패한다(러너가
+     * 느릴수록 더 많이). 시험을 개별로 고쳐서는 막을 수 없어 E2E 환경에서만 수명을 늘릴 수 있도록 주입 지점을 둔다.
      *
-     * [설정으로 뺀 이유 / 2026-07-28] 종전에는 상수였고, 그 결과 **E2E 전체 실행이 이 수명을
-     * 넘기면 그 시점 이후의 모든 테스트가 한꺼번에 죽었다.** Playwright 는 setup 에서 storageState
-     * 를 한 번만 만들고 재발급하지 않으며, 프론트 미들웨어는 exp 경과 시 재발급을 시도하지 않고
-     * 곧바로 /login 으로 돌린다(middleware.ts). 그래서 증상이 "셀렉터를 못 찾음"으로 나타나
-     * 원인이 전혀 달라 보인다 — 실제로 렌더된 것은 대상 화면이 아니라 로그인 폼이다.
-     *
-     * 실측(2026-07-28, CI run 30279822185): shard 2 가 **66분** 걸렸고 04 후반부터 05·06·07 이
-     * 통째로 red 였다. 만료 토큰을 주입해 동일 증상을 재현·확증했다.
-     * 러너가 느려질수록 더 많은 테스트가 만료 구간에 들어가는 구조라, 테스트를 개별로 고쳐도
-     * 재발한다. E2E 환경에서만 수명을 늘릴 수 있도록 주입 지점을 만든다.
-     *
-     * ⚠ **필드 초기화값을 반드시 함께 유지한다.** `@Value` 는 Spring 이 주입할 때만 채워지므로,
-     * 컨텍스트 없이 `new JwtTokenProvider()` 로 만드는 경로(단위 테스트 등)에서는 0 이 되어
-     * **토큰이 발급 즉시 만료된다**. 실측(2026-07-28): 상수를 @Value 로 바꾸면서 초기화값을
-     * 빠뜨려 JwtTokenProviderTest 3건이 `ExpiredJwtException: JWT expired 716 milliseconds ago`
-     * 로 깨졌다. 컴파일은 통과하므로 `compileTestJava` 만으로는 잡히지 않는다.
+     * ⚠ **필드 초기화값을 반드시 함께 유지한다.** `@Value` 는 Spring 이 주입할 때만 채워지므로, 컨텍스트 없이
+     * `new JwtTokenProvider()` 로 만드는 경로(단위 테스트 등)에서는 0 이 되어 {@code init()} 의 수명 검사에 걸린다.
+     * 컴파일은 통과하므로 `compileTestJava` 만으로는 잡히지 않는다.
      */
     @Value("${jwt.access-token-validity-ms:3600000}")
     private long accessTokenValidityInMilliseconds = 3600000L; // 1 hour
@@ -137,7 +126,7 @@ public class JwtTokenProvider {
 
     @PostConstruct
     protected void init() {
-        // [2026-07-28] 수명이 0 이하면 토큰이 발급 즉시 만료돼 "로그인은 되는데 곧바로 /login" 이라는
+        // 수명이 0 이하면 토큰이 발급 즉시 만료돼 "로그인은 되는데 곧바로 /login" 이라는
         //   원인을 알 수 없는 증상이 된다. 조용히 통과시키지 않고 기동 시점에 즉시 실패시킨다.
         if (accessTokenValidityInMilliseconds <= 0 || refreshTokenValidityInMilliseconds <= 0) {
             throw new IllegalStateException("JWT token validity must be positive (access="
@@ -185,10 +174,10 @@ public class JwtTokenProvider {
     }
 
     /**
-     * 저장소에 커밋된 개발용 서명키는 루프백에 바인딩한 서버에서만 쓴다(ADR-0060 2차, 2026-11-25).
+     * 저장소에 커밋된 개발용 서명키는 루프백에 바인딩한 서버에서만 쓴다(ADR-0060).
      *
      * <p>Spring 의 기본 바인딩은 모든 주소(0.0.0.0)다. 키링 없이 dev·local·기본 프로파일로 띄운 서버가 네트워크에 열려
-     * 있으면, 그 서버에 닿는 사람은 공개 저장소의 개인키로 임의 사용자(고정 관리자 ID 포함)의 토큰을 만들 수 있었다.
+     * 있으면, 그 서버에 닿는 사람은 공개 저장소의 개인키로 임의 사용자(고정 관리자 ID 포함)의 토큰을 만들 수 있다.
      * {@code server.address} 를 정하지 않았거나 루프백이 아니면 기동을 멈춘다 — 개발 스택처럼 컨테이너 안에서 모든 주소에
      * 바인딩해야 하는 경우만 {@code jwt.signing.allow-dev-key-on-network=true} 로 명시하고, 그때는 경고를 남긴다.
      */
@@ -421,10 +410,8 @@ public class JwtTokenProvider {
     }
 
     /**
-     * 토큰 종류 클레임. [W1-06]
-     *
-     * <p>이 클레임이 없던 동안 <b>7일짜리 리프레시 토큰을 그대로 {@code Authorization: Bearer} 로
-     * 사용할 수 있었다</b> — 두 토큰이 같은 키로 서명되고 구조가 같아 구분할 근거가 없었기 때문이다.
+     * 토큰 종류 클레임. 두 토큰은 같은 키로 서명돼 서명 검증만으로는 용도를 가를 수 없으므로, 요청 인증은 {@code typ=access},
+     * 재발급은 {@code typ=refresh} 인 토큰만 받는다 — <b>7일짜리 리프레시 토큰을 {@code Authorization: Bearer} 로 쓰지 못하게 한다.</b>
      */
     private static final String CLAIM_TOKEN_TYPE = "typ";
     /** 세션차수 클레임(V2_153). 이 값이 사용자의 현재 차수와 다르면 토큰을 거부한다. 없는 토큰(이전 발급분)은 0 으로 읽는다. */
@@ -473,7 +460,7 @@ public class JwtTokenProvider {
     }
 
     /**
-     * 만료 시각을 명시해 리프레시 토큰을 발급한다. [W1-06 회전용]
+     * 만료 시각을 명시해 리프레시 토큰을 발급한다.
      *
      * <p>회전 시 <b>절대 만료를 유지</b>하기 위해 존재한다. 회전할 때마다 수명을 새로 7일 주면
      * 탈취된 토큰이 무기한 연장되어(슬라이딩 세션) 회전의 목적이 사라진다.
@@ -549,7 +536,7 @@ public class JwtTokenProvider {
             }
             return verifyKey;
         }
-        // ADR-0060 2차(2026-11-25): HMAC(HS256/384/512) 토큰은 더 받지 않는다 — 서명 비밀(JWT_SECRET)을 걷었다.
+        // HMAC(HS256/384/512) 등 ES256 밖의 알고리즘은 받지 않는다(ADR-0060).
         throw new UnsupportedJwtException("Unsupported JWT algorithm: " + alg);
     }
 
@@ -640,9 +627,9 @@ public class JwtTokenProvider {
     /**
      * 비밀번호가 바뀌기 전에 발급된 access token 을 거부한다.
      *
-     * <p>비밀번호 변경은 refresh token 을 폐기하지만, access token 은 서명 기반이라 자기 만료(기본
-     * 1시간)까지 계속 통과했다 — 탈취된 토큰이 비밀번호를 바꾼 뒤에도 쓰였다. 사용자 정보는 요청마다 저장소에서
-     * 다시 읽으므로 추가 조회 없이 마지막 변경 시각과 발급 시각을 비교할 수 있다.
+     * <p>비밀번호 변경으로 refresh token 을 폐기해도 이미 발급된 access token 은 서명이 유효해 자기 만료(기본 1시간)까지
+     * 남으므로, 탈취된 토큰이 비밀번호를 바꾼 뒤에 쓰이지 않게 발급 시각을 마지막 변경 시각과 비교한다. 사용자 정보는 요청마다
+     * 저장소에서 다시 읽으므로 추가 조회 없이 비교할 수 있다.
      *
      * <p>JWT 의 발급 시각은 초 단위로 내림 저장되므로 변경 시각도 초로 내려 비교한다. 같은 초에 발급된 토큰은
      * 통과시킨다 — 변경 직후 다시 로그인한 토큰을 잘못 거부하지 않는 쪽을 택한 경계다. 변경 시각이 있는데 발급
@@ -656,12 +643,13 @@ public class JwtTokenProvider {
     }
 
     /**
-     * 로그아웃 전에 발급된 access token 을 거부한다. [2026-10-18]
+     * 로그아웃 전에 발급된 access token 을 거부한다.
      *
-     * <p>로그아웃은 refresh token 행을 지우지만 access token 은 서명 기반이라 자기 만료(기본 1시간)까지 계속 통과했다 —
-     * 로그아웃한 브라우저나 그 토큰을 가로챈 사람이 남은 시간 동안 API 를 계속 썼다. 비밀번호 변경 검사와 같은 비교를 쓴다:
+     * <p>로그아웃으로 refresh token 행을 지워도 이미 발급된 access token 은 서명이 유효해 자기 만료(기본 1시간)까지 남으므로,
+     * 로그아웃한 브라우저나 그 토큰을 가로챈 사람이 남은 시간 동안 API 를 쓰지 못하게 발급 시각을 로그아웃 시각과 비교한다.
+     * 비밀번호 변경 검사와 같은 비교를 쓴다:
      * 로그아웃 시각을 초로 내려 발급 시각(초 내림)과 비교하므로 이 시각 검사만으로는 같은 초 토큰을 구별하지 못한다.
-     * 현재 온라인 로그아웃은 세션차수도 올리므로 이전 차수 토큰은 위의 assertSessionCycle 에서 거부한다.
+     * 온라인 로그아웃은 세션차수도 올리므로 이전 차수 토큰은 위의 assertSessionCycle 에서 거부한다.
      * 차수를 제공하지 않는 어댑터는 이 시각 비교의 같은 초 경계를 유지한다.
      *
      * <p>로그아웃 시각은 DB 시계(CURRENT_TIMESTAMP)가 아니라 토큰을 서명하는 애플리케이션 시계로 기록한다
@@ -716,10 +704,10 @@ public class JwtTokenProvider {
                 return null;
             }
             return claims;
-        // [W1-13] 로그 레벨 규율.
-        //   예외 메시지는 SafeLog 로 한 줄·유한 길이로 줄인다 — 헤더의 kid·alg 가 메시지에 그대로 실려
-        //   미인증 요청이 개행으로 가짜 로그 줄을 만들 수 없었다(운영 기본 텍스트 로그).
-        //   이 세 예외는 전부 **공격자가 제어할 수 있는 입력**으로 발생시킬 수 있다. ERROR 로 두면
+        // 로그 레벨 규율.
+        //   예외 메시지는 SafeLog 로 한 줄·유한 길이로 줄인다 — 헤더의 kid·alg 가 메시지에 그대로 실려, 줄이지 않으면
+        //   미인증 요청이 개행으로 가짜 로그 줄을 만들 수 있다(운영 기본 텍스트 로그).
+        //   아래 JWT 예외는 전부 **공격자가 제어할 수 있는 입력**으로 발생시킬 수 있다. ERROR 로 두면
         //   ① 정상 동작이 오류로 계상돼 알람이 무뎌지고 ② 임의 요청으로 ERROR 로그를 무한 생성하는
         //   로그 볼륨 공격면이 된다. 등급을 사실에 맞춘다.
         } catch (io.jsonwebtoken.security.SignatureException e) {
@@ -740,10 +728,10 @@ public class JwtTokenProvider {
     }
 
     /**
-     * 리프레시 토큰으로서 유효한지 검증한다. [W1-06]
+     * 리프레시 토큰으로서 유효한지 검증한다.
      *
      * <p>반대 방향도 막는다 — 액세스 토큰({@code typ=access})을 재발급 자리에 제시하면 거부한다.
-     * {@code typ} 부재는 허용한다(배포 이전 발급분 호환).
+     * {@code typ} 이 없는 토큰도 거부한다.
      */
     public boolean validateRefreshToken(String token) {
         try {

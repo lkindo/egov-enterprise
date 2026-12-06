@@ -28,10 +28,7 @@ import nuri.foundation.core.annotation.PrivacyAccess;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
-/**
- * 사용자 관리 통합 API 컨트롤러
- * 일반 사용자 기능(/api/v1/users)과 관리자용 기능(/api/v1/admin/users)을 통합하여 관리합니다.
- */
+/** 일반 사용자 기능(/api/v1/users)과 관리자 기능(/api/v1/admin/system/users)을 함께 둔다. */
 @Tag(name = "User", description = "사용자 관리 API")
 @Slf4j
 @RestController
@@ -76,9 +73,8 @@ public class UserApiController {
     }
 
 
-    // [2026-09-25 DIP D1] 공개 가입을 두지 않는다(관리자 프로비저닝만). 이 경로는 미인증 요청을
-    //   받아 즉시 활성 계정을 만들고 있었다. 제거 대신 사용자 등록 권한(USER_CREATE)에 결속한다 — 역할을 USER 로
-    //   고정하는 계약(SignupContractLinterTest)은 그대로 유효하다.
+    // 공개 가입을 두지 않는다(관리자 프로비저닝만) — 이 경로는 사용자 등록 권한(USER_CREATE)에 결속한다. 역할을 USER 로
+    //   고정하는 계약은 SignupContractLinterTest 가 지킨다.
     @Operation(summary = "일반 사용자 계정 생성(관리자)", description = "일반 사용자(USER) 계정을 생성합니다. "
             + "공개 가입은 제공하지 않으며 사용자 등록 권한(USER_CREATE)이 필요합니다.")
     @PostMapping("/users/signup")
@@ -89,7 +85,7 @@ public class UserApiController {
         return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(userService.signup(request)));
     }
 
-    // [2026-09-25 DIP D1] 미인증 요청이 로그인 ID 의 존재를 확인할 수 있는 계정 열거 경로였다.
+    // 미인증으로 열면 로그인 ID 의 존재를 확인하는 계정 열거 경로가 되므로 사용자 등록 권한에 결속한다.
     @Operation(summary = "아이디 중복 확인", description = "사용자 아이디가 시스템에 이미 존재하는지 확인합니다. "
             + "사용자 등록 권한(USER_CREATE)이 필요합니다.")
     @GetMapping("/users/check-id")
@@ -101,12 +97,9 @@ public class UserApiController {
     /**
      * 담당자 지정 UI(부서 업무 등록·수정 등)를 위한 사용자 검색.
      *
-     * <p>종전에는 사용자 목록 API 가 아래 {@code /admin/system/users}(관리자 전용) 하나뿐이라
-     * 담당자 선택 UI 를 만들 수 없었다. 그 경로를 일반 사용자에게 개방하는 대안은 기각됐다 —
-     * {@code UserDto} 는 주소·휴대폰·이메일·생년월일까지 실어 나르는 전체 인적사항 레코드라
-     * 담당자 한 명 고르자고 전 직원 개인정보를 여는 꼴이 되기 때문이다.
-     *
-     * <p>대신 <b>최소 정보만</b>({@link UserSearchDto} — esntlId·성명·부서명) 돌려주는 전용 창구를 둔다.
+     * <p>아래 {@code /admin/system/users}(관리자 전용)를 일반 사용자에게 여는 대신 <b>최소 정보만</b>({@link UserSearchDto} —
+     * esntlId·성명·부서명) 돌려주는 전용 창구를 둔다. {@code UserDto} 는 주소·휴대폰·이메일·생년월일까지 실어 나르는
+     * 전체 인적사항 레코드라 담당자 한 명 고르자고 전 직원 개인정보를 여는 꼴이 되기 때문이다.
      * 인가는 로그인 사용자 전체(operation binding {@code AUTHENTICATED})이고, 인명부 전량 수집은
      * 검색어 최소 길이·건수 상한·offset 부재로 서비스 레이어에서 막는다
      * ({@code UserService#searchAssignableUsers}).
@@ -137,7 +130,7 @@ public class UserApiController {
             + "어휘 밖 값은 400 입니다. 휴대전화(mblTelno)·이메일(emlAddr)은 가린 값이며 원문은 사용자 상세 조회에서만 나옵니다. "
             + "정렬은 sortBy(userId 로그인 ID·userNm 이름·crtDt 등록일시, 인덱스가 받치는 열만)와 sortDir(asc·desc)로 목록 전체에 "
             + "걸리며, 비우면 로그인 ID 오름차순이고 그 밖의 값은 400 입니다.")
-    // [2026-10-18] 목록 projection 은 생년월일·주소를 싣지 않고 휴대전화·이메일을 가린다(UserDto#withMaskedContacts).
+    // 목록 projection 은 생년월일·주소를 싣지 않고 휴대전화·이메일을 가린다(UserDto#withMaskedContacts).
     @PrivacyAccess("사용자 목록(가린 휴대전화·이메일, 사무실 전화)")
     @GetMapping("/admin/system/users")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#getUsers')")
@@ -149,7 +142,7 @@ public class UserApiController {
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDir,
             @PageableDefault(size = 10) @nuri.api.support.UnsortedPageable Pageable pageable) {
-        // [Wave 4 GAP-UI-001] 서버 정렬은 허용 목록의 고정 속성만 받는다 — 임의 sort 를 저장소로 넘기지 않는다.
+        // 서버 정렬은 허용 목록의 고정 속성만 받는다 — 임의 sort 를 저장소로 넘기지 않는다(GAP-UI-001).
         org.springframework.data.domain.Sort sort = USER_LIST_SORT.resolve(sortBy, sortDir);
         Page<UserDto> result = userService.getPagedUserList(searchKeyword,
                 UserListFilter.of(userSttsCd, ognzId, lckYn),
@@ -159,7 +152,7 @@ public class UserApiController {
     }
 
     /**
-     * 부서 단위 수신자 선택(2026-09-27 DIP B5 F5). 메일·문자·알림 발송 화면의 수신자 피커가 한 부서를 통째로 고를 때 쓴다.
+     * 부서 단위 수신자 선택. 메일·문자·알림 발송 화면의 수신자 피커가 한 부서를 통째로 고를 때 쓴다.
      *
      * <p>관리자 사용자 목록({@link #getUsers})과 같은 권한(USER_READ)이다 — 그 목록이 같은 사람을 연락처까지 실어 보여 주므로
      * 권한을 넓히지 않는다. 응답은 {@link UserSearchDto} 최소 필드라 개인정보 접근이 아니다(연락처는 발송 때 서버가 해석한다).
@@ -183,13 +176,13 @@ public class UserApiController {
     public ResponseEntity<ApiResponse<UserDto>> getUser(
             @Parameter(description = "사용자 ID") @PathVariable String userId) {
         UserDto user = userService.getUserById(userId);
-        // [2026-10-18] 한 사람의 원문 연락처·주소·생년월일을 돌려주는 조회다 — 개인정보 접근 기록에 그 사람(정보주체)을 남긴다.
+        // 한 사람의 원문 연락처·주소·생년월일을 돌려주는 조회다 — 개인정보 접근 기록에 그 사람(정보주체)을 남긴다.
         //   경로 값은 로그인 ID 일 수도 있어 해석한 내부 키(esntlId)를 쓴다.
         nuri.foundation.core.audit.PrivacySubject.identify(user.esntlId());
         return ResponseEntity.ok(ApiResponse.success(user));
     }
 
-    // [2026-08-11] 등록만 비밀번호 제약(OnCreate)을 함께 요구한다.
+    // 등록만 비밀번호 제약(OnCreate)을 함께 요구한다.
     //   ⚠ `@Validated(OnCreate.class)` 단독으로 쓰면 **기본 그룹의 모든 제약(@Size·@Pattern 등)이
     //     통째로 꺼진다.** Default 를 반드시 함께 명시할 것.
     @Operation(summary = "사용자 등록", description = "새로운 시스템 사용자를 등록합니다. (관리자 권한)")
@@ -198,8 +191,7 @@ public class UserApiController {
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#insertUser')")
     public ResponseEntity<ApiResponse<String>> insertUser(
             @RequestBody @Validated({ Default.class, UserValidationGroups.OnCreate.class }) UserDto dto) {
-        // [2026-08-11] DTO 를 통째로 넘긴다. 종전에는 6개 필드만 뽑아 넘겨서 폼이 보낸
-        //   이메일·연락처·소속 부서가 서비스에 **도달조차 하지 못했다**(UserService.registerUser 주석 참조).
+        // DTO 를 통째로 넘긴다 — 필드를 골라 넘기면 폼이 보낸 이메일·연락처·소속 부서가 서비스에 닿지 않는다.
         String resultId = userService.registerUser(dto);
         return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(resultId));
     }

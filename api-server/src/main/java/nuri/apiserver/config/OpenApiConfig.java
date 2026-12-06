@@ -23,13 +23,10 @@ import io.swagger.v3.oas.models.servers.Server;
 public class OpenApiConfig {
 
     static {
-        // [W1-15] 유령 required 파라미터 제거.
-        //
-        //   springdoc 은 @AuthenticationPrincipal 을 기본으로 무시하지만(SpringDocSecurityConfiguration),
-        //   이 프로젝트는 자체 메타애노테이션 @LoginUser 를 쓴다(14개소). springdoc 은 그것을 모르므로
-        //   CustomUserDetails 를 **클라이언트가 보내야 하는 파라미터**로 문서화했다 —
-        //   실제로는 서버가 SecurityContext 에서 주입하는 값이라, 스펙이 존재하지 않는 요구를 광고한 셈이다.
-        //   그 결과 생성된 타입·Zod 스키마에도 유령 필드가 실렸다.
+        // 유령 required 파라미터를 막는다. springdoc 은 @AuthenticationPrincipal 을 기본으로 무시하지만
+        //   (SpringDocSecurityConfiguration) 이 프로젝트의 메타애노테이션 @LoginUser 는 모르므로, 그대로 두면 서버가
+        //   SecurityContext 에서 주입하는 CustomUserDetails 를 **클라이언트가 보내야 하는 파라미터**로 문서화한다
+        //   (생성된 타입·Zod 스키마에도 유령 필드가 실린다).
         //
         //   타입 기준(addRequestWrapperToIgnore)으로도 막는다 — @LoginUser 없이 CustomUserDetails 를
         //   직접 선언하는 경우까지 덮기 위해서다. 컨트롤러 파라미터는 하나도 건드리지 않는다.
@@ -39,17 +36,14 @@ public class OpenApiConfig {
     }
 
     /**
-     * [W1-15] 표준 응답 봉투의 produces 를 와일드카드에서 {@code application/json} 으로 정정한다.
-     *
-     * <p>전 358개 응답이 와일드카드({@code *}&#47;{@code *})로 선언돼 있어, 생성된 클라이언트가
-     * 응답 타입을 좁히지 못했다.
-     * 다만 전역 {@code springdoc.default-produces-media-type} 으로 일괄 치환하면
-     * <b>파일 다운로드 4건(string/binary)까지 JSON 이라고 거짓 표기</b>한다.
+     * 표준 응답 봉투의 produces 를 와일드카드({@code *}&#47;{@code *})에서 {@code application/json} 으로 정정한다 —
+     * 와일드카드면 생성된 클라이언트가 응답 타입을 좁히지 못한다. 다만 전역 {@code springdoc.default-produces-media-type}
+     * 으로 일괄 치환하면 <b>파일 다운로드(string/binary)까지 JSON 이라고 거짓 표기</b>한다.
      *
      * <p>그래서 일괄 치환 대신 <b>스키마를 근거로 개별 판정</b>한다 — 응답 스키마가
      * 우리 표준 봉투({@code ApiResponse*})를 가리킬 때만 JSON 으로 확정하고, 그 외(바이너리 등)는
      * 손대지 않는다. 판정 근거가 스펙 자체에 있으므로 대상이 늘거나 줄어도 자동으로 맞는다.
-     * (AGENTS.md Evidence guardrails H4 — 의미가 다른 호출부를 같은 방식으로 쓸어담지 않는다.)
+     * (H4 — 의미가 다른 호출부를 같은 방식으로 쓸어담지 않는다.)
      */
     @Bean
     public org.springdoc.core.customizers.OperationCustomizer jsonEnvelopeProducesCustomizer() {
@@ -91,15 +85,14 @@ public class OpenApiConfig {
      * 광고하지 않는다.
      */
     @Bean
-    // [2026-11-25 Codex 검토] 전역 사용자화로 둔다 — 일반 OperationCustomizer 는 기본 문서에만 붙어 그룹 문서(all·admin)에는
-    //   정렬 허용 목록이 빠졌다(쪽지 목록에 sort 가 남았다).
+    // 전역 사용자화로 둔다 — 일반 OperationCustomizer 는 기본 문서에만 붙어 그룹 문서(all·admin)에는 정렬 허용 목록이 빠진다.
     public org.springdoc.core.customizers.GlobalOperationCustomizer paginationParameterCustomizer(
             @org.springframework.beans.factory.annotation.Value("${spring.data.web.sort.sort-parameter:sort}") String sortParameter) {
         return (operation, handlerMethod) -> {
             if (operation.getParameters() == null) {
                 return operation;
             }
-            // [2026-11-25 품질 평가] Pageable 은 기본으로 클라이언트 정렬을 받지 않는다 — @SortableBy 가 있을 때만 sort 를 싣고 허용 속성을
+            // Pageable 은 기본으로 클라이언트 정렬을 받지 않는다 — @SortableBy 가 있을 때만 sort 를 싣고 허용 속성을
             //   설명에 적는다. @UnsortedPageable 과 표시 없는 Pageable 은 sort 를 뺀다(SortParameterGuard 가 같은 규칙으로 거부·무시한다).
             var pageable = java.util.Arrays.stream(handlerMethod.getMethodParameters())
                     .filter(parameter -> org.springframework.data.domain.Pageable.class.isAssignableFrom(parameter.getParameterType())
@@ -143,27 +136,23 @@ public class OpenApiConfig {
     private static final String ERROR_ENVELOPE_REF = "#/components/schemas/" + ERROR_ENVELOPE_SCHEMA;
 
     /**
-     * [2026-08-15] 공통 에러 응답을 스펙에 주입한다.
+     * 공통 에러 응답을 스펙에 주입한다.
      *
-     * <p>[문제] 실측 결과 <b>357개 오퍼레이션 전부가 {@code 200} 만 선언</b>하고 있었다.
-     * 반면 {@code CommonErrorCode} 에는 24종의 코드가 HttpStatus 매핑까지 갖춰 정의돼 있고
-     * {@code GlobalExceptionHandler} 가 그것을 실제로 반환한다 — <b>계약이 코드에는 있고 스펙에는
-     * 없는</b> 상태였다. 그 결과 {@code openapi-typescript} 가 생성하는 타입에 에러 형태가 없어,
-     * 클라이언트는 실패 응답을 추측으로 처리해야 했다. 계약 드리프트 게이트 3종은 성공 경로만
-     * 지키고 있었던 셈이다.
+     * <p>[왜 필요한가] {@code GlobalExceptionHandler} 가 실제로 반환하는 공통 오류({@code CommonErrorCode})를 컨트롤러가
+     * 선언하지 않아도 스펙에 싣는다. 스펙에 없으면 <b>계약이 코드에는 있고 스펙에는 없어</b>, {@code openapi-typescript} 가
+     * 생성하는 타입에 에러 형태가 없고 클라이언트는 실패 응답을 추측으로 처리해야 한다.
      *
-     * <p>[왜 컨트롤러 66개에 애노테이션을 달지 않는가] 그 방식은 66개 파일을 건드리고, 새 컨트롤러가
-     * 추가될 때마다 사람이 기억해야 하므로 <b>반드시 빠진다</b>. 여기서 한 번 주입하면 대상이 늘거나
-     * 줄어도 자동으로 맞는다.
+     * <p>[왜 컨트롤러마다 애노테이션을 달지 않는가] 새 컨트롤러가 추가될 때마다 사람이 기억해야 하므로
+     * <b>반드시 빠진다</b>. 여기서 한 번 주입하면 대상이 늘거나 줄어도 자동으로 맞는다.
      *
-     * <p>[왜 일괄 주입이 아닌가 — AGENTS.md Evidence guardrails H4] 모든 오퍼레이션에 같은 코드를 쓸어 담으면 스펙이 거짓말을
+     * <p>[왜 일괄 주입이 아닌가 — H4] 모든 오퍼레이션에 같은 코드를 쓸어 담으면 스펙이 거짓말을
      * 한다. 그래서 <b>스펙 자체를 근거로 개별 판정</b>한다(위 {@code jsonEnvelopeProducesCustomizer}
      * 와 같은 원칙):
      * <ul>
      *   <li>{@code 400}·{@code 500} — 모든 오퍼레이션. 검증 실패와 서버 오류는 어느 경로에서나 난다.</li>
      *   <li>{@code 401}·{@code 403} — <b>operation binding에서 PUBLIC이 아닌</b> method/path만. 공개 경로는
      *       미인증으로 401 을 내지 않으므로 붙이면 오히려 틀린 문서가 된다.</li>
-     *   <li>{@code security: []} — <b>PUBLIC</b> 연산은 빈 보안 요구로 전역 {@code bearerAuth} 를 지운다(2026-10-24
+     *   <li>{@code security: []} — <b>PUBLIC</b> 연산은 빈 보안 요구로 전역 {@code bearerAuth} 를 지운다.
      *       그대로 두면 공개 연산을 토큰이 필요한 연산으로 광고해 생성 클라이언트·API 스캐너가 틀리게 읽는다.
      *       판정은 401·403 과 같은 operation binding 이다.</li>
      *   <li>{@code 404} — <b>경로 변수를 가진</b> 오퍼레이션만. 식별자로 조회하지 않는 목록 API 에
@@ -178,9 +167,10 @@ public class OpenApiConfig {
      * <p>{@code OperationCustomizer} 가 아니라 {@code OpenApiCustomizer} 인 이유: 401/404 판정에
      * <b>경로 문자열</b>이 필요한데, {@code Operation} 객체는 자신이 어느 경로에 속하는지 모른다.
      *
-     * <p>적용 범위: 이 customizer 와 이 클래스의 operation customizer 들은 기본 문서({@code /v3/api-docs} — 커밋하는
+     * <p>적용 범위: 이 customizer 와 {@code jsonEnvelopeProducesCustomizer} 는 기본 문서({@code /v3/api-docs} — 커밋하는
      * {@code api-docs.json} 계약 정본)에 걸린다. {@code GroupedOpenApi} 그룹 문서(Swagger UI 탐색용)는 Global* customizer 가
-     * 아니면 받지 않으므로 오류 응답·{@code security: []} 표기가 없다. 그룹 문서까지 맞추려면 네 customizer 를 함께 Global* 로 옮긴다.
+     * 아니면 받지 않으므로 오류 응답·{@code security: []} 표기가 없다({@code paginationParameterCustomizer} 는 Global* 라 그룹
+     * 문서에도 걸린다). 그룹 문서까지 맞추려면 이 두 customizer 를 함께 Global* 로 옮긴다.
      */
     @Bean
     public org.springdoc.core.customizers.OpenApiCustomizer commonErrorResponsesCustomizer(
@@ -249,9 +239,6 @@ public class OpenApiConfig {
         responses.addApiResponse(statusCode, response);
     }
 
-    /**
-     * 전체 API 그룹 (v1)
-     */
     @Bean
     public GroupedOpenApi allApi() {
         return GroupedOpenApi.builder()
@@ -260,9 +247,6 @@ public class OpenApiConfig {
                 .build();
     }
 
-    /**
-     * 관리자 API 그룹
-     */
     @Bean
     public GroupedOpenApi adminApi() {
         return GroupedOpenApi.builder()
@@ -271,9 +255,6 @@ public class OpenApiConfig {
                 .build();
     }
 
-    /**
-     * 공통코드 API 그룹
-     */
     @Bean
     public GroupedOpenApi commonCodeApi() {
         return GroupedOpenApi.builder()
@@ -282,9 +263,6 @@ public class OpenApiConfig {
                 .build();
     }
 
-    /**
-     * 사용자 API 그룹
-     */
     @Bean
     public GroupedOpenApi userApi() {
         return GroupedOpenApi.builder()
@@ -293,9 +271,6 @@ public class OpenApiConfig {
                 .build();
     }
 
-    /**
-     * 게시판 API 그룹
-     */
     @Bean
     public GroupedOpenApi boardApi() {
         return GroupedOpenApi.builder()
@@ -304,9 +279,6 @@ public class OpenApiConfig {
                 .build();
     }
 
-    /**
-     * 파운데이션 API 그룹
-     */
     @Bean
     public GroupedOpenApi foundationApi() {
         return GroupedOpenApi.builder()
@@ -315,9 +287,6 @@ public class OpenApiConfig {
             .build();
     }
 
-    /**
-     * 비즈니스 스위트 API 그룹
-     */
     @Bean
     public GroupedOpenApi businessApi() {
         return GroupedOpenApi.builder()
@@ -327,9 +296,6 @@ public class OpenApiConfig {
             .build();
     }
 
-    /**
-     * OpenAPI 커스텀 설정
-     */
     @Bean
     public OpenAPI openAPI() {
         return new OpenAPI()

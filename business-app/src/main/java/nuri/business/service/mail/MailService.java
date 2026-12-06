@@ -23,9 +23,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 메일 서비스 구현체
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -51,7 +48,7 @@ public class MailService {
     }
 
     /**
-     * 대기('P')에 이 시간보다 오래 멈춘 메일은 재발송할 수 있다(2026-09-26 DIP B5 F7). 비동기 발송은 재시도를 포함해도
+     * 대기('P')에 이 시간보다 오래 멈춘 메일은 재발송할 수 있다. 비동기 발송은 재시도를 포함해도
      * 수십 초 안에 끝나므로, 그보다 넉넉히 두어 진행 중인 발송을 다시 보내 같은 메일이 두 번 나가지 않게 한다.
      */
     static final java.time.Duration RESEND_STUCK_AFTER = java.time.Duration.ofMinutes(10);
@@ -59,21 +56,13 @@ public class MailService {
     /** 이력의 수신자 칸이 직접 입력한 주소인가 — 사용자 수신자는 이름, 직접 입력은 주소다. */
     private static final java.util.regex.Pattern ADDRESS = java.util.regex.Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
-    /** 사용자 수신자의 이름을 모를 때 이력에 남기는 표시값. 주소를 대신 적지 않는다(DIP D8). */
+    /** 사용자 수신자의 이름을 모를 때 이력에 남기는 표시값. 주소를 대신 적지 않는다. */
     static final String UNNAMED_RECIPIENT = "(이름 미등록)";
 
     /**
-     * 발송에 쓰는 시스템 메일 주소(SMTP {@code From}).
-     *
-     * <p>[2026-08-27] 종전에는 {@code dto.getDsptchPerson()} 을 그대로 {@code From} 으로 넘겼는데,
-     * 메일 발송 화면은 발신자를 입력받지 않아 이 값이 **항상 null** 이었다. SMTP 가 설정된 배포에서는
-     * {@code RealEmailSender.setFrom(Objects.requireNonNull(from))} 이 NPE 로 죽어 3회 재시도 후
-     * 전건이 실패로 기록됐고, SMTP 미설정 환경에서는 {@code LoggingEmailSender} 가 예외 없이 끝나
-     * '성공'으로 기록돼 그 결함이 검증 단계에서 드러나지 않았다.
-     *
-     * <p>발신 주소를 요청 본문이 아니라 설정에서 가져오면 그 실패가 원천 제거되고, 위조 가능한 축을
-     * 클라이언트가 정하지 않게 된다. 운영에서 개인 주소를 {@code From} 에 넣으면 SPF/DMARC 로
-     * 거부되므로 시스템 메일함 주소를 쓰는 것이 옳다. "누가 보냈는가" 는 별도로 이력에 남긴다.
+     * 발송에 쓰는 시스템 메일 주소(SMTP {@code From}). 요청 본문이 아니라 설정에서 가져와 위조 가능한 축을 클라이언트가 정하지
+     * 않는다. 운영에서 개인 주소를 {@code From} 에 넣으면 SPF/DMARC 로 거부되므로 시스템 메일함 주소를 쓴다. "누가 보냈는가" 는
+     * 별도로 이력에 남긴다.
      */
     @org.springframework.beans.factory.annotation.Value(
             "${nuri.mail.from:${spring.mail.username:no-reply@egov.local}}")
@@ -92,7 +81,7 @@ public class MailService {
     private static final java.util.Set<String> RESULT_CODES = java.util.Set.of("P", "S", "F");
 
     /**
-     * 발신 이력을 조회한다. {@code resultCode} 로 발송 결과를 좁힐 수 있다(2026-10-01) — 실패한 메일을 찾으려고
+     * 발신 이력을 조회한다. {@code resultCode} 로 발송 결과를 좁힐 수 있다 — 실패한 메일을 찾으려고
      * 페이지를 넘기지 않게 한다. 어휘 밖 값은 400 이다(빈 결과로 보이면 입력 실수를 사실로 읽는다).
      */
     public Page<SentMailDto> getSentMailList(String searchCondition, String searchKeyword, String resultCode,
@@ -124,7 +113,7 @@ public class MailService {
     }
 
     /**
-     * 응답 투영. <b>본문은 발신자 본인에게만 싣는다</b>(2026-09-25 DIP D8, GAP-DOMAIN-001 ①).
+     * 응답 투영. <b>본문은 발신자 본인에게만 싣는다</b>(GAP-DOMAIN-001 ①).
      *
      * <p>{@code MAIL_READ_ALL} 관리자는 전 사용자의 발송 이력을 조회하지만, 그 권한은 "누가 누구에게 언제
      * 보냈는가" 를 보는 권한이지 남의 편지를 읽는 권한이 아니다. 화면은 이미 본문을 보여 주지 않는데
@@ -164,11 +153,11 @@ public class MailService {
     }
 
     /**
-     * 실패했거나 대기에 멈춘 본인 메일을 다시 보낸다(2026-09-26 DIP B5 F7).
+     * 실패했거나 대기에 멈춘 본인 메일을 다시 보낸다.
      *
      * <p>같은 이력 행을 대기로 되돌려 다시 보낸다 — 새 행을 만들면 멈춘 'P' 행이 영원히 남고 같은 메일이 두 줄이 된다.
      * 사용자 수신자는 저장된 식별자로 <b>지금</b> 등록된 주소를 다시 해석한다(주소는 이력에 저장하지 않는다).
-     * 식별자가 없는 이 변경 전의 사용자 수신자 행은 누구에게 보냈는지 이름만 남아 다시 보낼 수 없다.
+     * 식별자가 없는 사용자 수신자 행(이름만 남은 옛 이력)은 누구에게 보냈는지 알 수 없어 다시 보낼 수 없다.
      * 상태 확인과 전환은 한 번의 UPDATE 로 한다 — 두 번 누른 재발송은 하나만 이긴다.
      */
     @Transactional
@@ -242,7 +231,7 @@ public class MailService {
                 "이 메일은 수신자를 다시 찾을 수 없어 재발송할 수 없습니다. 새로 작성해 주세요.");
     }
 
-    /** 이 배포에서 메일이 실제로 전달될 수 있는지(2026-09-26 DIP B5 F7). */
+    /** 이 배포에서 메일이 실제로 전달될 수 있는지. */
     public MailDeliveryStatusDto getDeliveryStatus() {
         return new MailDeliveryStatusDto(emailSender.isDeliveryConfigured(), emailSender.getClass().getSimpleName());
     }
@@ -255,8 +244,8 @@ public class MailService {
     }
 
     /**
-     * 발송메일 조회 스코프를 결정한다. 관리자(ADMIN/SYSTEM)는 전건({@code null}),
-     * 일반 사용자는 자신의 loginId 로 한정한다.
+     * 발송메일 조회 스코프를 결정한다. {@code MAIL_READ_ALL} 권한자는 전건({@code null}),
+     * 그 밖의 사용자는 자신의 loginId 로 한정한다.
      *
      * <p>소유 축은 감사 컬럼 {@code frstRgtrId}(=loginId, {@code LoginUserAuditorAware})이며
      * esntlId 가 아니다. — 백엔드 헌법 제8조(서비스 레이어 권한 재검증)</p>
@@ -350,11 +339,8 @@ public class MailService {
     }
 
     /**
-     * 메일 첨부는 발송되지 않는다 — 지정하면 거부한다(2026-09-25 DIP D8).
-     *
-     * <p>종전에는 {@code atchFileSn} 을 이력에만 저장하고 {@code EmailSender} 는 첨부를 싣지 않았다.
-     * 발신자는 "첨부해서 보냈다" 고 믿고 수신자는 파일을 받지 못하는, 성공처럼 보이는 실패였다.
-     * 첨부 발송을 만들기 전까지 약속하지 않는다. 기존 이력의 첨부 번호는 열람 판정용으로 남는다.
+     * 메일 첨부는 발송되지 않는다 — 지정하면 거부한다. {@code EmailSender} 는 첨부를 싣지 않아, 받아 두면 발신자는 첨부해서
+     * 보냈다고 믿고 수신자는 파일을 받지 못한다(성공처럼 보이는 실패). 기존 이력의 첨부 번호는 열람 판정용으로 남는다.
      */
     private static void assertNoAttachment(SentMailDto dto) {
         if (dto.getAtchFileSn() != null) {
@@ -375,8 +361,8 @@ public class MailService {
      *
      * <p>{@code recipients} 의 사용자(esntlId)는 코어 {@link UserContactService} 로
      * 이메일을 해석한다. 등록된 이메일이 없는 사용자가 하나라도 있으면 <b>이름을 밝히고 전체를 거부</b>한다 —
-     * 일부만 보낸 뒤 "발송 요청되었습니다" 로 끝나는 것이 가장 나쁜 결과다. 종전 계약인
-     * {@code recptnPerson}(주소 문자열 1건)은 그대로 받으며 발송 1건이 된다.
+     * 일부만 보낸 뒤 "발송 요청되었습니다" 로 끝나는 것이 가장 나쁜 결과다. 옛 계약인
+     * {@code recptnPerson}(주소 문자열 1건)도 받으며 발송 1건이 된다.
      */
     private List<ResolvedRecipient> resolveRecipients(SentMailDto dto) {
         List<MailRecipientDto> recipients = dto.getRecipients() == null ? List.of() : dto.getRecipients();
@@ -396,8 +382,8 @@ public class MailService {
                 .collect(Collectors.toMap(UserContactService.UserContact::esntlId, Function.identity(),
                         (first, second) -> first));
 
-        // [2026-10-01] 연락처가 없는 수신자를 한 번에 모두 알린다 — 첫 사람에서 멈추면 부서 전체를 담은 사용자는
-        //   한 명씩 빼며 다시 보내야 했다. 전체 거부(부분 발송 금지)는 그대로다.
+        // 연락처가 없는 수신자를 한 번에 모두 알린다 — 첫 사람에서 멈추면 부서 전체를 담은 사용자가 한 명씩 빼며 다시
+        //   보내야 한다. 부분 발송은 하지 않는다(전체 거부).
         List<String> missing = new ArrayList<>();
         for (MailRecipientDto recipient : recipients) {
             if (!hasText(recipient.getEsntlId())) continue;
@@ -421,8 +407,8 @@ public class MailService {
         for (MailRecipientDto recipient : recipients) {
             if (hasText(recipient.getEsntlId())) {
                 UserContactService.UserContact contact = contacts.get(recipient.getEsntlId().trim());
-                // 사용자 수신자의 이력 표시값은 이름이다 — 해석된 주소는 저장·응답하지 않는다(DIP D8).
-                // 재발송이 현재 주소를 다시 찾을 수 있도록 식별자를 남긴다(주소는 남기지 않는다 — DIP B5 F7).
+                // 사용자 수신자의 이력 표시값은 이름이다 — 해석된 주소는 저장·응답하지 않는다.
+                // 재발송이 현재 주소를 다시 찾을 수 있도록 식별자를 남긴다(주소는 남기지 않는다).
                 byAddress.putIfAbsent(contact.emlAddr(), new ResolvedRecipient(contact.emlAddr(),
                         displayNameOf(contact.userNm()), contact.esntlId()));
             } else {
@@ -461,8 +447,9 @@ public class MailService {
     /**
      * 발신자의 이름. 이름이 없거나 계정이 없으면 식별자를 쓴다.
      *
-     * <p>[2026-11-25] 발송 대상 해석({@code resolve})을 쓰지 않는다 — 그것은 사용 중이 아닌 계정을 거부해, 결재자가 퇴직한 뒤
-     * 나가는 결재 결과 메일이 발신자 이름 때문에 접수째 롤백됐다(참여 트랜잭션이라 잡을 수도 없다). 발신자 칸은 귀속 표시일 뿐이다.
+     * <p>발송 대상 해석({@code resolve}) 대신 계정 상태와 관계없이 이름만 찾는 {@code nameOf} 를 쓴다 — {@code resolve} 는 사용
+     * 중이 아닌 계정을 거부하므로, 그것을 쓰면 결재자가 퇴직한 뒤 나가는 결재 결과 메일이 발신자 이름 때문에 접수째 롤백된다(참여
+     * 트랜잭션이라 잡아도 되돌림 표시가 남는다). 발신자 칸은 귀속 표시일 뿐이다.
      */
     private String senderDisplayName(String esntlId) {
         return userContactService.nameOf(esntlId).filter(MailService::hasText).orElse(esntlId);
@@ -480,7 +467,7 @@ public class MailService {
     }
 
     /**
-     * 같은 의도 키로는 한 번만 접수한다(2026-11-24) — 업무 이벤트({@code MailRequestedEvent})의 키 경로.
+     * 같은 의도 키로는 한 번만 접수한다 — 업무 이벤트({@code MailRequestedEvent})의 키 경로.
      *
      * <p>결재 결과 알림처럼 영속 작업이 발행하는 요청은 그 작업이 완료 기록 전에 끊기면 다시 실행된다. 그때 같은 키가 실리므로
      * 이력과 발송 작업을 새로 만들지 않고 처음 접수의 발송 번호를 돌려준다 — 받는 쪽이 중복을 거르지 못하는 메일을 두 번 보내지
@@ -511,8 +498,8 @@ public class MailService {
     private AcceptedMail acceptOne(String userId, SentMailDto dto, ResolvedRecipient recipient) {
         String displayName = recipient.displayName();
 
-        // 발신자 이력은 **인증 주체**에서 온다. 요청 본문의 dsptchPerson 은 화면이 채우지 않아 늘 null 이었고,
-        // 채운다 해도 클라이언트가 스스로를 다른 사람이라 주장할 수 있는 축이다(게시글이 이미 같은 규칙을 쓴다).
+        // 발신자 이력은 **인증 주체**에서 온다. 요청 본문의 dsptchPerson 은 클라이언트가 스스로를 다른 사람이라 주장할 수
+        // 있는 축이다(게시글과 같은 규칙).
         SentMail sentMail = Objects.requireNonNull(SentMail.builder()
                 .emlTtl(dto.getSj())
                 .emlCn(dto.getEmailCn())
@@ -537,13 +524,12 @@ public class MailService {
      *
      * <p>인증 주체({@code userId})가 정본이다. 내부 시스템 발송처럼 인증 주체가 없는 경로에서는
      * 호출자가 명시한 {@code dsptchPerson} 을, 그것도 없으면 시스템 주소를 남긴다 —
-     * 어느 경우에도 이력의 발신자 칸이 비지 않게 한다(종전에는 화면 발송이 전부 null 이었다).
+     * 어느 경우에도 이력의 발신자 칸이 비지 않게 한다.
      *
      * <p>{@code tb_eml_dsptch.sndpty_nm} 은 100자다. 초과 입력이 저장 시점에 터지지 않도록 자른다.
      *
-     * <p>[2026-09-26 DIP V4] 인증 주체는 esntlId 라 종전에는 발신자 칸에 내부 식별자가 저장됐다. 그래서 이력의
-     * 발신자 검색(검색 조건 3)이 이름으로는 한 건도 찾지 못했다. 사용자 이름으로 해석해 저장한다 —
-     * 이름이 없는 계정만 식별자를 남긴다. 이미 쌓인 이력은 소급해 바꾸지 않는다.
+     * <p>인증 주체는 esntlId 라 사용자 이름으로 해석해 저장한다 — 이력의 발신자 검색(검색 조건 3)이 이름으로 찾는다. 이름이
+     * 없는 계정만 식별자를 남긴다. 이미 쌓인 이력은 소급해 바꾸지 않는다.
      */
     private String resolveSenderName(String userId, SentMailDto dto) {
         String resolved = hasText(userId) ? senderDisplayName(userId.trim()) : null;

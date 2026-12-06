@@ -28,8 +28,7 @@ import java.util.regex.Pattern;
  *
  * <p>[왜 필터인가] Spring 은 모르는 query 이름을 오류 없이 무시하고, {@code Pageable} 리졸버는 범위 밖 값을
  * 조용히 깎는다(1 기반 설정에서 {@code page=0} 은 첫 페이지, {@code size=101} 은 100). 그래서 이름이나 기준을 틀린
- * 호출은 red 없이 <b>다른 페이지</b>를 돌려받았다 — 그룹 화면의 건수 선택, E2E 정리의 첫 10건, 부하 시험의 첫 페이지
- * 누락이 같은 부류였다. 이 필터가 그 조용한 경우를 400 으로 바꾼다. 같은 자리의 선례는
+ * 호출은 red 없이 <b>다른 페이지</b>를 돌려받는다. 이 필터가 그 조용한 경우를 400 으로 바꾼다. 같은 자리의 선례는
  * {@code CredentialRequestTargetFilter}(헌법 제11조 3항)다.
  *
  * <p>[규칙] {@code /api/} 아래 GET·HEAD 요청에서

@@ -7,12 +7,11 @@ import jakarta.persistence.*;
 import lombok.*;
 
 /**
- * 게시물 댓글 엔티티 (v5 standardized)
- * - DB Schema Sync: TB_BBS_COMMENT (ans_sn, pst_sn, bbs_id, wrter_id, wrter_nm, ans_cn, use_yn)
+ * 게시물 댓글 엔티티(tb_bbs_comment).
  *
- * <p>[2026-10-19] 물리 컬럼 {@code pswd} 는 매핑하지 않는다. 익명 댓글 비밀번호는 쓰는 경로가 없는 폐기 필드인데도
- * 요청 본문의 값을 평문 그대로 저장하고 있었다(만족도는 ADR-0011 로 같은 경로를 걷었다). 새 행은 이 컬럼을 쓰지 않는다.
- * 컬럼 삭제와 기존 값 파기는 별도 DB 결정·승인 대상이라 그대로 둔다.
+ * <p>물리 컬럼 {@code pswd} 는 매핑하지 않아 새 행은 이 컬럼을 쓰지 않는다 — 익명 댓글 비밀번호는 쓰는 경로가 없는 폐기 필드라
+ * 요청 본문의 평문을 저장하지 않는다(만족도도 ADR-0011 로 같은 경로를 걷었다). 컬럼 삭제와 기존 값 파기는 별도 DB 결정·승인
+ * 대상이라 그대로 둔다.
  */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -53,7 +52,7 @@ public class Comment extends BaseEntity implements Serializable {
      * 팩토리 파라미터(= 빌더로 설정되는 own 필드의 합집합)를 위임받는다.
      * 감사 필드(frstRgtrId/lastMdfrId/crtDt/mdfcnDt)와
      * 읽기전용 연관(board: insertable=false, updatable=false)은 제외한다.
-     * @Builder.Default 재현: useYn 널병합 처리(널이면 기본값 "Y").
+     * useYn 이 널이면 기본값 "Y" 다.
      */
     private Comment(Long ansSn, Long pstSn, String bbsId, String wrterId, String wrterNm,
                     String ansCn, String useYn) {
@@ -66,10 +65,7 @@ public class Comment extends BaseEntity implements Serializable {
         this.useYn = useYn != null ? useYn : "Y";
     }
 
-    /**
-     * 표준 정적 팩토리 (Phase 5.2 빌더 규범).
-     * 기존 Comment.builder()...build() 호출부와 완전 호환된다.
-     */
+    /** 표준 정적 팩토리. 기존 Comment.builder()...build() 호출부와 완전 호환된다. */
     @Builder
     public static Comment create(Long ansSn, Long pstSn, String bbsId, String wrterId, String wrterNm,
                                  String ansCn, String useYn) {
@@ -84,6 +80,4 @@ public class Comment extends BaseEntity implements Serializable {
         this.useYn = "N";
     }
 
-    // ----- [Legacy Getter/Setter & Builder Aliases] -----
-    // 레거시 별칭 완전 철폐 (표준화 동기화)
 }

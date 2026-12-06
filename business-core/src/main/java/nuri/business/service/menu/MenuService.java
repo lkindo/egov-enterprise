@@ -68,7 +68,7 @@ public class MenuService {
     }
 
     /**
-     * 지금 사용자에게 메뉴 배정(NAVIGATION)이 있는 메뉴 번호(2026-09-26 DIP B5 F2 — 즐겨찾기가 같은 판정을 쓴다).
+     * 지금 사용자에게 메뉴 배정(NAVIGATION)이 있는 메뉴 번호(즐겨찾기가 같은 판정을 쓴다).
      * 사용 여부(useYn)는 호출자가 메뉴 행으로 본다.
      */
     public Set<Long> allowedMenuIdsForCurrentUser() {
@@ -222,7 +222,7 @@ public class MenuService {
     }
 
     /**
-     * [2026-10-02 D2] 메뉴 위치·속성·추가·삭제와 그 메뉴의 그룹별 메뉴 표시를 한 초안으로 받아 한 번에 저장한다.
+     * 메뉴 위치·속성·추가·삭제와 그 메뉴의 그룹별 메뉴 표시를 한 초안으로 받아 한 번에 저장한다.
      * <p>순서: 권한 확인 → 형태 검사(400) → 메뉴 전체 잠금(메뉴 → ADMIN 순서) 후 버전 비교(409) → 함께 바꿀 그룹의 버전
      * 확인(409) → 최종 그래프의 존재·순환·3단계·삭제 뒤 남는 하위 검사(400) → 옮긴 메뉴가 숨겨지는 그룹 검사(400) → 새 메뉴
      * (부모 먼저)·위치·속성 반영 → 삭제(메뉴 표시 회수 뒤) → 그룹별 권한 → 새 메뉴의 호환 관리자 배정. 하나라도 실패하면 전부 되돌린다.
@@ -417,9 +417,8 @@ public class MenuService {
 
     /**
      * 메뉴 응답의 chkURL. 경로(modern_route)가 있으면 그 경로이고, 없으면 이동할 곳이 없다는 뜻의 {@code "#"} 이다.
-     * <p>[2026-10-05] 종전에는 경로가 없으면 레거시 파일명(prgrm_file_nm)으로 추정했고, 추정할 수 없으면 {@code "/"} 를
-     * 돌려줬다. 추정으로 얻던 경로는 V2_126 이 modern_route 에 미리 채웠고, 앱은 그 컬럼을 더 이상 읽지 않는다.
-     * 화면은 경로가 없으면 chkURL 로 이동하지 않는다({@code resolveMenuInternalRoute}).
+     * <p>레거시 파일명(prgrm_file_nm)으로 경로를 추정하지 않는다 — 추정으로 얻던 경로는 V2_126 이 modern_route 에 채웠고, 앱은
+     * 그 컬럼을 읽지 않는다. 화면은 경로가 없으면 chkURL 로 이동하지 않는다({@code resolveMenuInternalRoute}).
      */
     private String calculateUrl(Menu menu) {
         String modernRoute = menu.getModernRoute();

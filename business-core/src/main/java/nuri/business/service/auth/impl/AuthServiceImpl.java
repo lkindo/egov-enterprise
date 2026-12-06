@@ -36,7 +36,7 @@ public class AuthServiceImpl implements AuthService {
     private final nuri.business.domain.auth.RefreshTokenRepository refreshTokenRepository;
     private final nuri.business.service.login.LoginPolicyManageService loginPolicyManageService;
     private final nuri.business.domain.login.LoginPolicyRepository loginPolicyRepository;
-    /** [W1-E2] 로그인 감사 기록. 이 배선 전까지 tb_login_log 는 영구히 비어 있었다. */
+    /** 로그인 감사 기록(tb_login_log). */
     private final nuri.business.service.log.LogService logService;
     private final nuri.business.service.auth.mfa.MfaService mfaService;
     /** 로그아웃 시각과 세션차수 기록(access/refresh token 무효화 기준). */
@@ -91,12 +91,12 @@ public class AuthServiceImpl implements AuthService {
      * <b>[트랜잭션 경계] 로그인은 스스로 트랜잭션을 열지 않는다(SUPPORTS).</b>
      *
      * <p>비밀번호 해시 대조(bcrypt, 수백 ms)를 트랜잭션 안에서 하면 그동안 풀 연결을 붙잡는다. 로그인이 몰리면 연결 풀이
-     * 바닥나 로그인과 상관없는 요청까지 연결 대기 시간 초과로 실패한다(2026-11-15 부하 시험, bcrypt 비용 12 뒤). 그래서
+     * 바닥나 로그인과 상관없는 요청까지 연결 대기 시간 초과로 실패한다(2026-11-15 부하 시험, bcrypt 비용 12). 그래서
      * 호출자가 트랜잭션을 열지 않은 실제 경로(컨트롤러)에서는 단계마다 자기 트랜잭션을 쓴다 — 정책 검증·사용자 조회는 각자의
      * 읽기 트랜잭션, 해시 대조는 트랜잭션 밖, 실패 카운터·잠금과 인증 주체 계산은 {@code EgovAuthenticationProvider} 의 짧은
      * 쓰기 트랜잭션, MFA 시작은 그 서비스의 트랜잭션이다.
      *
-     * <p>호출자가 이미 트랜잭션을 열었으면 종전처럼 거기에 참여한다(그 호출자의 연결로 해시를 대조한다 — 호출자의 선택이다).
+     * <p>호출자가 이미 트랜잭션을 열었으면 거기에 참여한다(그 호출자의 연결로 해시를 대조한다 — 호출자의 선택이다).
      * 그때 비밀번호 불일치 예외가 이 인터셉터를 지나도 공유 트랜잭션을 롤백 전용으로 만들지 않도록 {@code noRollbackFor} 를 둔다
      * — 없으면 provider 가 올린 카운터와 잠금이 예외와 함께 통째로 롤백된다(잠금이 영원히 발동하지 않는 무음 결함).
      * NOT_SUPPORTED 로 호출자 트랜잭션을 멈춰 세우지 않는 이유도 같다 — 호출자가 같은 행을 쥔 채 로그인을 부르면 자기 자신을
@@ -113,8 +113,7 @@ public class AuthServiceImpl implements AuthService {
         try {
             return authenticateAndIssue(request, clientIp);
         } catch (AuthenticationException rejected) {
-            // [2026-09-25 DIP S6 ⑤] 실패도 감사 기록에 남긴다. 종전에는 성공만 기록해 로그인 로그 화면의
-            //   '오류' 열이 언제나 비어 있었다. 사유는 응답이 아니라 이 기록에만 남는다(DIP D2).
+            // 실패도 감사 기록에 남긴다. 사유는 응답이 아니라 이 기록에만 남는다.
             //   같은 예외 객체를 다시 던진다 — 비밀번호 불일치의 noRollbackFor(잠금 카운터 보존)가 그대로 적용된다.
             recordLoginFailure(request.getUserId(), clientIp, LoginFailureReason.of(rejected));
             throw rejected;
@@ -142,9 +141,9 @@ public class AuthServiceImpl implements AuthService {
         String esntlId = authentication.getName();   // User @Id · JWT subject · RefreshToken key
         String loginId = request.getUserId();        // TB_LOGIN_POLICY @Id
         CustomUserDetails principal = requireCurrentPrincipal(authentication.getPrincipal(), esntlId);
-        // [2026-11-25] 인증 뒤 정책을 다시 본다 — MFA 완료 경로(completeMfa)와 같다. 비밀번호를 대조하는 동안 관리자가 접속 제한을
-        //   걸면 그 변경은 세션차수도 올리는데, 인증 주체가 그 뒤에 읽히면 오른 차수로 토큰이 나가 차수 검사까지 통과했다. 주체를
-        //   읽은 뒤 다시 판정하면, 그 앞에 커밋된 제한은 여기서 막히고 그 뒤에 커밋된 제한은 옛 차수의 토큰을 무효로 만든다.
+        // 인증 주체를 읽은 뒤 로그인 정책을 다시 본다 — MFA 완료 경로(completeMfa)와 같다. 비밀번호를 대조하는 동안 관리자가
+        //   접속 제한을 걸면 그 변경은 세션차수도 올리므로, 재확인이 없으면 그 뒤에 읽힌 인증 주체의 오른 차수로 토큰이 나가 차수
+        //   검사까지 통과한다. 재확인 앞에 커밋된 제한은 여기서 막히고, 그 뒤에 커밋된 제한은 이미 읽은 차수의 토큰을 무효로 만든다.
         assertLoginPolicy(loginId, clientIp);
 
         // 과거 OTP 플래그는 제한 등록으로 이행한다. 평문 secret/inline Integer OTP로 업무 토큰을 발급하지 않는다.
@@ -173,8 +172,8 @@ public class AuthServiceImpl implements AuthService {
         // JWT에 기록된 초 단위 절대 만료를 저장해야 설정 수명과 회전 후 exp가 일치한다.
         java.time.LocalDateTime refreshExpiry = ServiceTime.toLocal(jwtTokenProvider.getExpiration(refreshToken).toInstant());
 
-        // Refresh Token 저장/갱신 (esntlId 로 키잉 — 기존 거동 유지).
-        // [2026-09-25 DIP D7] 원문이 아니라 SHA-256 해시를 저장한다 — DB 를 읽을 수 있는 사람이 저장된 값으로
+        // Refresh Token 저장/갱신 (esntlId 로 키잉).
+        // 원문이 아니라 SHA-256 해시를 저장한다 — DB 를 읽을 수 있는 사람이 저장된 값으로
         //   재발급할 수 없게 한다. 클라이언트에게는 원문을 쿠키로 준다.
         String storedDigest = RefreshTokenDigest.of(refreshToken);
         nuri.business.domain.auth.RefreshToken rt = refreshTokenRepository.findById(esntlId)
@@ -189,9 +188,7 @@ public class AuthServiceImpl implements AuthService {
                         .build());
         refreshTokenRepository.save(rt);
 
-        // [W1-E2] 로그인 감사 기록. 종전에는 LogService.logLogin 의 프로덕션 호출부가 **0건**이라
-        //   tb_login_log 가 영구히 비어 있었다 — 개인정보 열람 이력과 같은 계열의 **법정 기록 부재**다.
-        //   "감사 추적이 약하다"가 아니라 "기록이 존재하지 않는다"가 정확한 서술이었다.
+        // 로그인 감사 기록 — 개인정보 열람 이력과 같은 계열의 법정 기록이다.
         //   비동기(logExecutor)이고 내부에서 예외를 흡수하므로 로그인 응답을 지연·차단하지 않는다.
         logService.logLogin(loginId, clientIp, "WEB", "N", null);
 
@@ -226,11 +223,11 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 로그인 정책 거부를 인증 실패로 옮긴다(2026-09-25 DIP D2).
+     * 로그인 정책 거부를 인증 실패로 옮긴다.
      *
-     * <p>종전에는 정책 거부가 403 과 사유 문구("허용되지 않은 IP에서의 접속입니다")로 나갔다. 이 검사는
-     * 비밀번호보다 먼저 돌기 때문에, 비밀번호를 모르는 사람도 로그인 ID 만 넣어 보면 계정 존재와 걸린 정책을
-     * 알 수 있었다. 정책 검증기 자체의 오류 코드(A006~A008)는 그대로 두고 경계에서만 바꾼다.
+     * <p>이 검사는 비밀번호보다 먼저 돌기 때문에, 정책 거부를 403 과 사유 문구로 내보내면 비밀번호를 모르는 사람도
+     * 로그인 ID 만 넣어 보고 계정 존재와 걸린 정책을 알 수 있다. 정책 검증기 자체의 오류 코드(A006~A008)는 그대로 두고
+     * 경계에서만 바꾼다.
      */
     private void assertLoginPolicy(String loginId, String clientIp) {
         try {
@@ -255,12 +252,12 @@ public class AuthServiceImpl implements AuthService {
      * 어느 하나라도 아니면 {@code INVALID_TOKEN} 이다. 만료된 행은 별도 트랜잭션으로 지운다.
      */
     private nuri.business.domain.auth.RefreshToken requireLiveStoredToken(String refreshToken, String clientIp) {
-        // [W1-06] 리프레시 자리에는 리프레시 토큰만. 액세스 토큰을 제시하면 거부한다.
+        // 리프레시 자리에는 리프레시 토큰만. 액세스 토큰을 제시하면 거부한다.
         if (refreshToken == null || !jwtTokenProvider.validateRefreshToken(refreshToken)) {
             throw new BusinessException(CommonErrorCode.INVALID_TOKEN);
         }
         
-        // DB에 저장된 토큰과 일치하는지 검증 — 저장값은 해시다(DIP D7).
+        // DB에 저장된 토큰과 일치하는지 검증 — 저장값은 해시다.
         String presentedDigest = RefreshTokenDigest.of(refreshToken);
         java.util.Optional<nuri.business.domain.auth.RefreshToken> found = refreshTokenRepository.findByRfshTkn(presentedDigest);
         if (found.isEmpty()) {
@@ -270,8 +267,8 @@ public class AuthServiceImpl implements AuthService {
         nuri.business.domain.auth.RefreshToken storedToken = found.get();
 
         if (storedToken.getExprtnDt().isBefore(ServiceTime.now())) {
-            // [2026-09-16] 별도 트랜잭션으로 지운다. 아래 예외가 RuntimeException 이라 같은 트랜잭션에서
-            //   지우면 롤백이 삭제까지 되돌려, 종전에는 이 정리가 한 번도 커밋되지 않았다.
+            // 별도 트랜잭션으로 지운다. 아래 예외가 RuntimeException 이라 같은 트랜잭션에서
+            //   지우면 롤백이 삭제까지 되돌린다.
             refreshTokenRepository.deleteIfCurrent(storedToken.getUserId(), presentedDigest);
             throw new BusinessException(CommonErrorCode.INVALID_TOKEN);
         }
@@ -299,7 +296,7 @@ public class AuthServiceImpl implements AuthService {
     public TokenResponse reissue(String refreshToken, String clientIp) {
         // 제시된 토큰의 검증(형식·저장 여부·만료)은 헬퍼에 둔다. 이 메서드 본문에는 요청 값에 좌우되는 분기 없이
         //   정책 재검사까지 곧게 이어지게 한다 — 분기 뒤에 놓인 정책 검사는 정적 분석(CodeQL
-        //   java/user-controlled-bypass)이 "요청이 검사를 건너뛸 수 있다" 로 읽는다(2026-09-25 PR #748).
+        //   java/user-controlled-bypass)이 "요청이 검사를 건너뛸 수 있다" 로 읽는다.
         nuri.business.domain.auth.RefreshToken storedToken = requireLiveStoredToken(refreshToken, clientIp);
         String presentedDigest = RefreshTokenDigest.of(refreshToken);
         String userId = storedToken.getUserId();
@@ -310,8 +307,8 @@ public class AuthServiceImpl implements AuthService {
         JwtTokenProvider.assertMfaSession(principal, mfaEvidence);
         requireCurrentSessionCycle(principal, refreshToken, userId, presentedDigest);
 
-        // [2026-09-25 DIP S6 ②] 재발급도 로그인 정책을 다시 본다. 종전에는 로그인 때 한 번만 봐서, 관리자가
-        //   IP·시간대·접속 제한을 새로 걸어도 리프레시 토큰 수명(최대 7일) 동안 세션이 계속 연장됐다.
+        // 재발급도 현재 요청을 기준으로 로그인 정책을 다시 본다. 접속 제한을 걸거나 바꾸면 세션차수가 올라 위 차수 검사가
+        //   옛 토큰을 거부하지만, 차수가 같아도 재발급 요청의 IP나 시각이 정책(허용 IP·접속 허용 시간)을 벗어날 수 있다.
         //   잠금·비활성은 위 requireCurrentPrincipal 이 이미 본다. 거부되면 저장된 토큰을 지워 세션을 끝낸다.
         try {
             loginPolicyManageService.validateLoginPolicy(principal.getUserId(), clientIp);
@@ -333,15 +330,13 @@ public class AuthServiceImpl implements AuthService {
                 : mfaVersion == null ? jwtTokenProvider.createAccessToken(userId, principal.getAuthorCode())
                 : jwtTokenProvider.createAccessToken(userId, principal.getAuthorCode(), mfaVersion, verifiedAt);
 
-        // [W1-06] 리프레시 토큰 회전.
-        //   종전에는 같은 리프레시 토큰을 계속 돌려줬다. 탈취된 토큰은 만료(최대 7일)까지 유효했고,
-        //   정상 사용자와 공격자가 동일한 토큰을 무한히 함께 쓸 수 있었다.
-        //   회전하면 재발급 시점에 이전 토큰이 무효가 되어 창이 재발급 주기로 좁혀진다.
+        // 리프레시 토큰 회전 — 재발급 시점에 이전 토큰이 무효가 되어, 정상 사용자와 탈취한 쪽이 같은 토큰을 함께 쓸 수 있는
+        //   창이 만료(최대 7일)에서 재발급 주기로 좁혀진다.
         //
         //   ⚠ **절대 만료를 유지한다** — 최초 로그인 시점에 정해진 exprtnDt 를 그대로 물려준다.
         //   회전할 때마다 7일을 새로 주면(슬라이딩 세션) 탈취된 토큰이 무기한 연장되어 회전의 목적이 사라진다.
         java.time.Instant absoluteExpiry = ServiceTime.toInstant(storedToken.getExprtnDt());
-        // 이전 버전은 DB 만료를 7일로 고정했다. 이미 발급된 JWT가 더 일찍 만료되면 그 상한을 따른다.
+        // DB 만료와 제시된 JWT 만료 중 이른 쪽을 따른다 — 이전 버전이 저장한 행은 DB 만료가 7일로 고정돼 JWT 보다 늦을 수 있다.
         java.time.Instant presentedExpiry = jwtTokenProvider.getExpiration(refreshToken).toInstant();
         if (presentedExpiry.isBefore(absoluteExpiry)) {
             absoluteExpiry = presentedExpiry;
@@ -353,8 +348,8 @@ public class AuthServiceImpl implements AuthService {
                 : mfaVersion == null ? jwtTokenProvider.createRefreshToken(userId, java.util.Date.from(absoluteExpiry))
                 : jwtTokenProvider.createRefreshToken(userId, java.util.Date.from(absoluteExpiry), mfaVersion, verifiedAt);
 
-        //   ⚠ **회전은 원자적이어야 한다** — 제시된 토큰이 아직 저장값일 때만 바꾼다(2026-09-16).
-        //   종전처럼 읽어 온 엔티티를 덮어쓰면, 같은 토큰으로 동시에 재발급한 두 요청이 **둘 다 성공**하고
+        //   ⚠ **회전은 원자적이어야 한다** — 제시된 토큰이 아직 저장값일 때만 바꾼다.
+        //   읽어 온 엔티티를 덮어쓰면, 같은 토큰으로 동시에 재발급한 두 요청이 **둘 다 성공**하고
         //   마지막 저장만 남는다. 진 쪽은 서버가 이미 무효화한 리프레시 토큰을 받아 들고 있다가
         //   다음 재발급에서 이유 없이 로그아웃된다 — 실패가 최대 1시간 뒤에 드러나는 조용한 결함이다.
         if (refreshTokenRepository.rotateIfCurrent(userId, presentedDigest,
@@ -427,17 +422,17 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public void logout(String userId, String refreshToken) {
-        // [2026-11-25 품질 평가] 예외를 삼키지 않는다 — 종전 catch(Exception) 는 세션차수 증가·로그아웃 시각 기록(이미 받은 access
-        //   token 을 끊는 일)이 실패해도 로그아웃을 성공처럼 끝냈다. 이미 지워진 토큰은 아래 ifPresent·0행 삭제가 받으므로 예외가 아니다.
+        // 예외를 삼키지 않는다 — 삼키면 세션차수 증가·로그아웃 시각 기록(이미 받은 access token 을 끊는 일)이 실패해도
+        //   로그아웃이 성공처럼 끝난다. 이미 지워진 토큰은 아래 ifPresent·0행 삭제가 받으므로 예외가 아니다.
         if (userId != null) {
             log.info(">>> [Logout] Deleting refresh token for user: {}", userId);
             refreshTokenRepository.findById(userId).ifPresent(this::deleteNow);
             recordLogout(userId);
             return;
         }
-        // [2026-09-25 DIP D7] 액세스 토큰이 만료돼 신원이 없어도, 쿠키로 제시된 리프레시 토큰의 행은 지운다.
-        //   종전에는 인증된 요청만 받아서, 만료 뒤 누른 로그아웃은 브라우저 쿠키만 지우고 서버 세션은 남겼다 —
-        //   그 토큰을 가진 다른 사람은 최대 7일 동안 계속 재발급할 수 있었다. 원문을 가진 것이 곧 증명이다.
+        // 액세스 토큰이 만료돼 신원이 없어도, 쿠키로 제시된 리프레시 토큰의 행은 지운다 — 지우지 않으면 만료 뒤 누른
+        //   로그아웃이 서버 세션을 남겨, 그 토큰을 가진 다른 사람이 최대 7일 동안 계속 재발급할 수 있다.
+        //   원문을 가진 것이 곧 증명이다.
         if (refreshToken != null && !refreshToken.isBlank()) {
             refreshTokenRepository.findByRfshTkn(RefreshTokenDigest.of(refreshToken)).ifPresent(token -> {
                 deleteNow(token);
@@ -453,10 +448,11 @@ public class AuthServiceImpl implements AuthService {
     /**
      * 세션차수를 올려 같은 초에 발급된 토큰까지 끊고, 로그아웃 시각도 함께 남긴다(JwtTokenProvider).
      *
-     * <p>종전에는 refresh token 행만 지워, 이미 받은 access token 은 로그아웃 뒤에도 만료(기본 1시간)까지 통과했다.
+     * <p>refresh token 행만 지우면 이미 받은 access token 이 로그아웃 뒤에도 만료(기본 1시간)까지 통과한다.
      * 한 사용자는 세션이 하나(재발급 토큰 행이 사용자당 하나)이므로 그 사용자의 모든 access token 을 끊는다.
-     * 차수 증가와 시각 기록은 로그아웃의 같은 트랜잭션에서 커밋한다. 시각은 토큰을 서명하는 이 애플리케이션의 시계로 남긴다 — DB 시계로 남기면 두 시계의 차이만큼 로그아웃 직후
-     * 다시 받은 토큰까지 거부될 수 있다. 신원(쿠키의 재발급 토큰 또는 인증 주체)이 확인된 사용자에게만 기록한다.
+     * 차수 증가와 시각 기록은 로그아웃의 같은 트랜잭션에서 커밋한다. 시각은 토큰을 서명하는 이 애플리케이션의 시계로 남긴다 —
+     * DB 시계로 남기면 두 시계의 차이만큼 로그아웃 직후 다시 받은 토큰까지 거부될 수 있다. 신원(쿠키의 재발급 토큰 또는
+     * 인증 주체)이 확인된 사용자에게만 기록한다.
      */
     private void recordLogout(String esntlId) {
         if (esntlId != null && !esntlId.isBlank()) {

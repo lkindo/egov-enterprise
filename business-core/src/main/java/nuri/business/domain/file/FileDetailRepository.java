@@ -4,9 +4,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import java.util.List;
 
-/**
- * 파일 상세 JPA Repository
- */
 @Repository
 public interface FileDetailRepository extends JpaRepository<FileDetail, java.util.UUID> {
     boolean existsByFileStrgPathAndStrgFileNm(String fileStrgPath, String strgFileNm);

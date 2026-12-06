@@ -43,8 +43,8 @@ public class RewardManageService {
      * 포상 목록 조회(페이징). 포상명(name)이 주어지면 부분일치 검색한다.
      * 목록 응답은 컨트롤러에서 {@code PageResponse.of(...)} 로 표준화된다.
      *
-     * <p>[2026-10-20] 수상자 이름·부서를 함께 싣는다 — 종전에는 내부 식별자만 보여 누가 받았는지 화면에서 알 수 없었다.
-     * 한 페이지의 수상자를 한 번에 조회한다(행마다 조회하지 않는다). 계정이 지워졌으면 이름 없이 식별자만 남는다.</p>
+     * <p>수상자 이름·부서를 함께 싣는다. 한 페이지의 수상자를 한 번에 조회한다(행마다 조회하지 않는다). 계정이 지워졌으면
+     * 이름 없이 식별자만 남는다.</p>
      */
     public Page<RewardManageDto> getRewardList(String name, Pageable pageable) {
         Pageable page = Objects.requireNonNull(pageable);
@@ -56,16 +56,6 @@ public class RewardManageService {
         return rewards.map(reward -> convertToDto(reward, profileOf(awardees, reward.getRwrdUserId())));
     }
 
-    /**
-     * 포상 등록.
-     *
-     * <p>감사 필드는 <b>서버가 소유한다</b>. 승인 필드(승인자·승인 여부·승인 일시·반려 사유·연결 결재)는 승인 절차가
-     * 제품에 없어 2026-10-19 API 에서 걷었고, 앱은 그 물리 컬럼에 쓰지 않는다 — 종전에는 새 포상을 언제나 대기('N')로
-     * 적어, 아무도 승인할 수 없는 대기 상태를 만들었다(2026-09-25 DIP I6 ③ 의 위조 차단은 필드 제거로 대체).</p>
-     *
-     * <p>[2026-10-20] 수상자는 있는 사용 중 계정이어야 한다. 종전에는 아무 문자열이나 받아 없는 사람에게 포상이 기록됐다
-     * (화면이 식별자를 자유 입력으로 받았다).</p>
-     */
     private static final java.util.regex.Pattern STORAGE_DATE =
             java.util.regex.Pattern.compile(nuri.foundation.core.validation.Ymd.OPTIONAL_PATTERN);
 
@@ -92,6 +82,14 @@ public class RewardManageService {
         return value.trim();
     }
 
+    /**
+     * 포상 등록.
+     *
+     * <p>감사 필드는 <b>서버가 소유한다</b>. 승인 필드(승인자·승인 여부·승인 일시·반려 사유·연결 결재)는 승인 절차가
+     * 제품에 없어 API 에 두지 않고, 앱은 그 물리 컬럼에 쓰지 않는다 — 쓰면 아무도 승인할 수 없는 대기 상태가 생긴다.</p>
+     *
+     * <p>수상자는 있는 사용 중 계정이어야 한다 — 없는 사람에게 포상이 기록되지 않게 한다.</p>
+     */
     @Transactional
     public RewardManageDto createReward(RewardManageDto dto) {
         SecurityUtil.assertPermission("REWARD_CREATE");
@@ -117,7 +115,7 @@ public class RewardManageService {
     /**
      * 포상 수정 — 화면이 편집하는 필드와 첨부파일을 갱신한다.
      *
-     * <p>[2026-10-20] 수상자를 바꾸면 새 수상자가 있는 사용 중 계정이어야 한다. 수상자를 그대로 두는 수정은 계정 상태를 보지
+     * <p>수상자를 바꾸면 새 수상자가 있는 사용 중 계정이어야 한다. 수상자를 그대로 두는 수정은 계정 상태를 보지
      * 않는다 — 포상은 받은 당시의 기록이라, 수상자가 그 뒤 퇴직(사용 중지)했다고 공적 내용의 오타조차 고칠 수 없게 하지 않는다
      * (첨부도 바뀐 것만 다시 검사한다).</p>
      */
@@ -125,7 +123,7 @@ public class RewardManageService {
     public RewardManageDto updateReward(Long rwrdSn, RewardManageDto dto) {
         SecurityUtil.assertPermission("REWARD_UPDATE");
         RewardManage reward = findRequired(rwrdSn);
-        // [2026-10-18] 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
+        // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), reward.getVersion());
         UserSearchDto awardee = Objects.equals(reward.getRwrdUserId(), dto.getRwardwnrId())
                 ? awardeeProfile(reward.getRwrdUserId())

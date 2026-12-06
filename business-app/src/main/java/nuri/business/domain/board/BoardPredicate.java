@@ -13,11 +13,7 @@ public class BoardPredicate {
     public static BooleanBuilder searchBoard(BoardSearchCondition condition) {
         BooleanBuilder builder = new BooleanBuilder();
 
-        // [W1-25 P3③ 삭제] 검색어 UTF-8 hex 덤프 로그 제거.
-        //   ① 인코딩 디버깅용 일회성 흔적이었고 ② 사용자 검색어를 **평문으로** 로그에 적재했으며
-        //   ③ 문자열 조립이 log.debug 인자 평가보다 앞서 실행되므로 로그 레벨과 무관하게
-        //      검색 1회당 String.format 이 바이트 수만큼 돌았다(한글 20자 = 60회).
-        //   기본/dev 프로파일은 nuri: debug 라 실제로 출력까지 됐다. 가드가 아니라 삭제가 맞다.
+        // 검색어는 사용자 입력이라 로그에 평문으로 남기지 않는다.
 
         if (StringUtils.hasText(condition.getBbsId())) {
             builder.and(bbsIdEq(condition.getBbsId()));
@@ -35,10 +31,10 @@ public class BoardPredicate {
             builder.and(visiblePosts);
         }
 
-        // [2026-10-01 결정 23·2026-10-23 ADR-0040 결정 3] 게시 기간 밖의 글(시작일 전·종료일 뒤)은 일반 사용자의
-        //   목록·검색·통계·업무 홈 카드에서 뺀다. 작성자는 자기 글을 계속 보고(화면이 서버 게시 상태로 '예약'·'게시 종료' 를
-        //   표시), 전체 열람 권한자는 기준일이 비어 이 조건을 받지 않는다. 날짜는 yyyyMMdd 문자열이라 사전순 비교가 날짜 비교와
-        //   같다. 비어 있으면 시작일은 곧바로 게시, 종료일은 기한 없음이다.
+        // 게시 기간 밖의 글(시작일 전·종료일 뒤)은 일반 사용자의 목록·검색·통계·업무 홈 카드에서 뺀다(ADR-0040 결정 3).
+        //   작성자는 자기 글을 계속 보고(화면이 서버 게시 상태로 '예약'·'게시 종료' 를 표시), 전체 열람 권한자는 기준일이 비어
+        //   이 조건을 받지 않는다. 날짜는 yyyyMMdd 문자열이라 사전순 비교가 날짜 비교와 같다. 비어 있으면 시작일은 곧바로 게시,
+        //   종료일은 기한 없음이다.
         if (StringUtils.hasText(condition.getPostingOpenOn())) {
             BooleanBuilder posting = new BooleanBuilder(postingWithin(condition.getPostingOpenOn()));
             if (StringUtils.hasText(condition.getViewerEsntlId())) {
@@ -47,8 +43,8 @@ public class BoardPredicate {
             builder.and(posting);
         }
 
-        // [2026-10-23 ADR-0040 결정 3] 게시 상태 조건 — 가시성과 독립이라 서버 기준일(baseYmd)로 건다. 조회 대행 권한자도 이
-        //   조건으로 좁힌다(그때 postingOpenOn 은 비어 있다). 일반 사용자에게는 위 가시성 안에서만 좁혀진다.
+        // 게시 상태 조건(ADR-0040 결정 3) — 가시성과 독립이라 서버 기준일(baseYmd)로 건다. 조회 대행 권한자도 이 조건으로
+        //   좁힌다(그때 postingOpenOn 은 비어 있다). 일반 사용자에게는 위 가시성 안에서만 좁혀진다.
         if (condition.getPostingStatus() != null && StringUtils.hasText(condition.getBaseYmd())) {
             builder.and(postingStatusIs(condition.getPostingStatus(), condition.getBaseYmd()));
         }
@@ -71,7 +67,7 @@ public class BoardPredicate {
             }
         }
 
-        // [2026-09-26 DIP V6] 캘린더는 행사일(없으면 작성일)로 칸을 배치하므로 기간도 같은 날짜로 거른다.
+        // 캘린더는 행사일(없으면 작성일)로 칸을 배치하므로 기간도 같은 날짜로 거른다.
         com.querydsl.core.types.dsl.DateTimeExpression<java.time.LocalDateTime> periodDate = condition.isEventDateBasis()
                 ? QBoard.board.evntDt.coalesce(QBoard.board.crtDt)
                 : QBoard.board.crtDt;
@@ -97,7 +93,7 @@ public class BoardPredicate {
 
     /**
      * 게시 종료일이 비었거나 기준일(yyyyMMdd) 이후인 글 — 게시 기간의 종료 쪽 구성요소다. 목록·공개 FAQ 는
-     * {@link #postingWithin} 으로 시작 쪽과 함께 쓴다(2026-10-23 ADR-0040 A0·결정 3).
+     * {@link #postingWithin} 으로 시작 쪽과 함께 쓴다(ADR-0040 A0·결정 3).
      */
     public static BooleanExpression postingOpenOn(String ymd) {
         return QBoard.board.pstEndYmd.isNull()
@@ -106,7 +102,7 @@ public class BoardPredicate {
     }
 
     /**
-     * 게시 시작일이 비었거나 기준일(yyyyMMdd) 이전·당일인 글 — 게시 기간의 시작 쪽 구성요소다(2026-10-23 ADR-0040 결정 3).
+     * 게시 시작일이 비었거나 기준일(yyyyMMdd) 이전·당일인 글 — 게시 기간의 시작 쪽 구성요소다(ADR-0040 결정 3).
      * 시작일이 기준일보다 뒤인 글은 예약 글이다.
      */
     public static BooleanExpression postingStartedOn(String ymd) {
@@ -117,14 +113,14 @@ public class BoardPredicate {
 
     /**
      * 기준일에 게시 기간 안인 글(시작했고 끝나지 않았다). 목록·검색·통계·업무 홈 카드와 공개 FAQ 목록·상세가 같은 술어를 쓴다
-     * (2026-10-23 ADR-0040 결정 3). 단건 판정({@code BoardPolicySupport.postingStatusOf})과 첨부 판정이 같은 비교를 한다.
+     * (ADR-0040 결정 3). 단건 판정({@code BoardPolicySupport.postingStatusOf})과 첨부 판정이 같은 비교를 한다.
      */
     public static BooleanExpression postingWithin(String ymd) {
         return postingOpenOn(ymd).and(postingStartedOn(ymd));
     }
 
     /**
-     * 기준일의 게시 상태가 {@code status} 인 글(2026-10-23 ADR-0040 결정 3). 우선순위는 단건 판정과 같다: 종료일이 지났으면 ENDED,
+     * 기준일의 게시 상태가 {@code status} 인 글(ADR-0040 결정 3). 우선순위는 단건 판정과 같다: 종료일이 지났으면 ENDED,
      * 아니고 시작일 전이면 SCHEDULED, 그 밖은 POSTING 이다.
      */
     public static BooleanExpression postingStatusIs(nuri.business.service.board.dto.PostingStatus status, String ymd) {
@@ -139,7 +135,7 @@ public class BoardPredicate {
     }
 
     /**
-     * 게시 기준일(yyyyMMdd) — 작성일자와 게시 시작일 중 늦은 값이다(2026-10-23 ADR-0040 결정 4). 새 컬럼 없이 질의에서 계산한다.
+     * 게시 기준일(yyyyMMdd) — 작성일자와 게시 시작일 중 늦은 값이다(ADR-0040 결정 4). 새 컬럼 없이 질의에서 계산한다.
      * 작성일시({@code crt_dt}, KST 저장)를 날짜 문자열로 바꿔 시작일과 사전순으로 비교한다. 시작일이 비었으면 작성일자다.
      * 작성일시가 없는 행은 null 이 되어 정렬에서 뒤로 간다({@link #postingOrder} 의 nullsLast).
      */
@@ -152,7 +148,7 @@ public class BoardPredicate {
     }
 
     /**
-     * 게시판 목록의 일반 정렬(2026-10-23 ADR-0040 결정 4): 게시 기준일 내림차순(값이 없으면 뒤), 동률이면 작성일시, 작성 순번
+     * 게시판 목록의 일반 정렬(ADR-0040 결정 4): 게시 기준일 내림차순(값이 없으면 뒤), 동률이면 작성일시, 작성 순번
      * 내림차순, 답글 순번 오름차순이다. 공개 FAQ 와 정렬값 없는 경로가 같은 순서를 쓴다.
      */
     public static OrderSpecifier<?>[] postingOrder() {

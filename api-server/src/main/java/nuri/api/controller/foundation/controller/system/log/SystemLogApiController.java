@@ -20,9 +20,6 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 import java.util.List;
 import java.util.Map;
 
-/**
- * 시스템 로그 관리를 위한 REST 컨트롤러 (Admin)
- */
 @Slf4j
 @Tag(name = "SystemLog", description = "시스템 로그 관리 API (Admin)")
 @RestController("systemLogApiController")
@@ -100,7 +97,7 @@ public class SystemLogApiController {
                     row.createCell(6).setCellValue(XlsxExport.nullSafe(dto.getDmndUserId()));
                     row.createCell(7).setCellValue(XlsxExport.nullSafe(dto.getRqesterIp()));
                     row.createCell(8).setCellValue(XlsxExport.nullSafe(dto.getOcrnYmd()));
-                    // [2026-09-02] 실패 분류 3종 — 화면과 같은 값을 내보낸다.
+                    // 실패 분류 3종 — 화면과 같은 값을 내보낸다.
                     row.createCell(9).setCellValue(XlsxExport.nullSafe(dto.getRspnsCd()));
                     row.createCell(10).setCellValue(XlsxExport.nullSafe(dto.getErrSeCd()));
                     row.createCell(11).setCellValue(XlsxExport.nullSafe(dto.getErrCd()));

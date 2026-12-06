@@ -70,10 +70,7 @@ public class BoardApiController {
     }
 
     /**
-     * 통합 검색({@code /search} 화면)의 게시글 창구.
-     *
-     * <p>종전에는 이 엔드포인트가 없어 화면의 게시글 탭이 <b>항상 빈 결과</b>였다(라벨에 '미지원'
-     * 이라고 적혀 있었다). 새 노출 경로를 만들지 않고 기존 게시판 목록과 같은 가시성 술어를
+     * 통합 검색({@code /search} 화면)의 게시글 창구. 새 노출 경로를 만들지 않고 기존 게시판 목록과 같은 가시성 술어를
      * 재사용하므로, 여기서 보이는 글은 모두 해당 게시판 목록에서 이미 보이는 글이다.
      *
      * <p>페이지 번호를 받지 않는다 — 넘겨 가며 전량 수집하는 경로를 만들지 않기 위해서다
@@ -183,13 +180,8 @@ public class BoardApiController {
     }
 
     /**
-     * 첨부를 함께 올리는 게시글 등록.
-     *
-     * <p>종전에는 {@code /api/v1/bbs/{bbsId}} 였고 태그가 "Board Legacy" 였다.
-     * 그러나 이 경로는 레거시가 아니라 <b>첨부를 붙일 수 있는 유일한 등록 경로</b>이고 정본 작성 화면이
-     * 실제로 이것을 부른다. 이름이 사실과 달랐으므로 같은 {@code /api/v1/boards} 네임스페이스로 옮겼다.
-     * 첨부를 함께 보내는 쓰기는 등록·수정 모두 경로 끝이 {@code /with-files} 다. JSON 등록만 {@code bbsId} 를
-     * 본문으로 받는 비대칭이 남지만, 소비자 이행 비용 때문에 이번 범위에서 정리하지 않는다.
+     * 첨부를 함께 올리는 게시글 등록. 첨부를 함께 보내는 쓰기는 등록·수정 모두 경로 끝이 {@code /with-files} 다.
+     * JSON 등록만 {@code bbsId} 를 본문으로 받는 비대칭은 소비자 이행 비용 때문에 남겨 둔다.
      */
     @Operation(summary = "게시글 등록(첨부 포함)", description = "게시글과 첨부 파일을 함께 등록합니다. 경로와 본문의 게시판이 다르면 400 입니다. "
             + "비밀글 정책이 REQUIRED 인 게시판은 scrtYn 과 관계없이 비밀글로 저장합니다.")
@@ -235,9 +227,7 @@ public class BoardApiController {
     }
 
     /**
-     * 첨부를 함께 올리는 게시글 수정 — {@code /api/v1/bbs/{bbsId}/posts/{pstSn}} 에서 옮겨 왔다.
-     *
-     * <p>JSON 수정과 같은 URL 에 {@code consumes} 만 다르게 두는 안은 실측으로 폐기했다 —
+     * 첨부를 함께 올리는 게시글 수정. JSON 수정과 같은 URL 에 {@code consumes} 만 다르게 두지 않는다 —
      * springdoc 이 두 핸들러를 <b>하나의 operation 으로 병합</b>해 requestBody 에 두 미디어 타입을 싣고,
      * 생성기(codegen-zod)가 "must declare exactly one requestBody content type" 로 fail-closed 한다.
      * 그래서 첨부 동반 쓰기는 경로 끝의 {@code /with-files} 로 구분한다(등록·수정 대칭).
@@ -291,7 +281,7 @@ public class BoardApiController {
     public ResponseEntity<ApiResponse<Integer>> likePost(
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
             @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn) {
-        // 열람 가드·1인 1회는 서비스가 집행한다(2026-09-26 DIP I6 ④).
+        // 열람 가드·1인 1회는 서비스가 집행한다.
         return ResponseEntity.ok(ApiResponse.success(boardService.incrementLike(bbsId, pstSn)));
     }
 
@@ -304,12 +294,12 @@ public class BoardApiController {
     public ResponseEntity<ApiResponse<Integer>> cancelLikePost(
             @Parameter(description = "게시판 ID", example = "BBS_000000000001") @PathVariable String bbsId,
             @Parameter(description = "게시글 ID", example = "1") @PathVariable Long pstSn) {
-        // [2026-10-23 ADR-0040 결정 6] 열람 가드와 '내 추천만' 은 서비스가 주체 esntlId 로 집행한다.
+        // 열람 가드와 '내 추천만' 은 서비스가 주체 esntlId 로 집행한다(ADR-0040 결정 6).
         return ResponseEntity.ok(ApiResponse.success(boardService.cancelLike(bbsId, pstSn)));
     }
 
     /**
-     * 첨부 동반 쓰기는 경로와 본문이 같은 게시판을 가리켜야 한다(2026-10-23 ADR-0040 결정 1). 서비스는 등록에서 본문의 게시판을,
+     * 첨부 동반 쓰기는 경로와 본문이 같은 게시판을 가리켜야 한다(ADR-0040 결정 1). 서비스는 등록에서 본문의 게시판을,
      * 수정에서 경로의 게시판을 쓴다 — 둘이 다르면 판정한 게시판과 쓰는 게시판이 갈릴 수 있어 서비스에 닿기 전에 거부한다.
      */
     private static void assertSameBoard(String pathBbsId, BoardSaveRequest request) {

@@ -27,38 +27,22 @@ public class BoardViewCountService {
     private final Map<Long, Integer> viewCountBuffer = new ConcurrentHashMap<>();
 
     /**
-     * 종료할 때 남은 조회수를 반영한다(2026-11-14). 종전에는 마지막 주기(최대 1분) 몫이 프로세스와 함께 사라져, 배포마다 조회수가
-     * 조금씩 빠졌다. 소멸은 의존 역순이라 이 빈이 저장소보다 먼저 정리된다 — 이 시점에 저장소는 아직 쓸 수 있다.
+     * 종료할 때 남은 조회수를 반영해 마지막 주기(최대 1분) 몫이 배포마다 사라지지 않게 한다. 소멸은 의존 역순이라 이 빈이 저장소보다
+     * 먼저 정리된다 — 이 시점에 저장소는 아직 쓸 수 있다.
      */
     @jakarta.annotation.PreDestroy
     public void flushOnShutdown() {
         syncViewCountsToDb();
     }
 
-    /**
-     * 조회수 증가 요청 (버퍼에 저장)
-     */
     public void increaseViewCount(Long pstSn) {
         viewCountBuffer.merge(pstSn, 1, (a, b) -> Integer.sum(a, b));
     }
 
     /**
-     * 주기적으로 버퍼의 내용을 DB에 반영 (1분마다)
-     */
-    /**
-     * 주기적으로 버퍼의 내용을 DB에 반영 (1분마다).
-     *
-     * <p>[W1-17 재작성] 종전 구현에는 결함이 셋 있었다.
-     * <ol>
-     *   <li><b>비원자 증가</b> — findById → 필드 증가 → save 라 같은 게시글에 대한 동시 갱신에서
-     *       증분이 유실됐다. 게다가 이 저장이 {@code @Version} 을 올려, 조회수가 오를 때마다
-     *       <b>아무도 고치지 않았는데 인기글 편집이 409</b> 로 실패했다.</li>
-     *   <li><b>배치 단위 트랜잭션</b> — 메서드에 {@code @Transactional} 이 있어 1건이 실패하면
-     *       그 분(分)의 조회수 전체가 롤백됐다. catch 블록의 버퍼 재적립은 이미 롤백된 뒤라
-     *       실효가 없었다.</li>
-     *   <li><b>손실창</b> — 버퍼를 복사한 뒤 {@code clear()} 하는 사이에 들어온 조회는 그대로 사라졌다.</li>
-     * </ol>
-     * 이제 원자 UPDATE + 키별 remove + 건별 트랜잭션으로 셋 다 해소된다.
+     * 1분마다 버퍼를 DB 에 반영한다. 원자 UPDATE 라 동시 갱신의 증분을 잃지 않고 {@code @Version} 을 올리지 않아 편집과 다투지
+     * 않는다(409 없음). 키별 remove 라 꺼내는 사이에 들어온 조회를 잃지 않고, 건별 트랜잭션이라 한 건의 실패가 그 주기 전체를
+     * 되돌리지 않는다. 메서드에 {@code @Transactional} 을 두지 않는 이유다.
      */
     @Scheduled(fixedDelay = 60000)
     public void syncViewCountsToDb() {
@@ -86,7 +70,7 @@ public class BoardViewCountService {
                 }
             } catch (Exception e) {
                 log.error("Failed to sync view count for pstSn {}: {}", pstSn, e.getMessage());
-                // 실패분만 되돌린다. 건별 트랜잭션이 된 지금에야 이 재적립이 실효를 갖는다.
+                // 실패분만 되돌린다. 건별 트랜잭션이라 이 재적립이 실효를 갖는다.
                 viewCountBuffer.merge(pstSn, count, Integer::sum);
             }
         }

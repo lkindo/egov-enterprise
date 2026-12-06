@@ -75,7 +75,7 @@ final class FileUploadValidator {
     }
 
     /**
-     * [Security] 파일 확장자 화이트리스트·크기·서명·내용 검사기를 순서대로 검증한다.
+     * [Security] 파일 개수·크기 상한·확장자 화이트리스트·서명·내용 검사기를 순서대로 검증한다.
      * 한도가 있는 거부는 구체적인 사유와 상한을 함께 알린다.
      */
     void validateUploadBatch(List<MultipartFile> files, boolean requireNonEmpty, UploadProfile profile)

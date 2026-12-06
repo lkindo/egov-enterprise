@@ -22,12 +22,7 @@ import java.util.List;
 /**
  * 설문 관리 + 일반 열람 API.
  *
- * <p>[2026-08-20 제품 결정 — 설문 제출 일반 개방] 종전에는 이 컨트롤러에 메서드 인가가 전혀 없었고
- * 별칭 경로({@code /api/v1/surveys/**})의 URL 게이트(secure-paths → ADMIN/SYSTEM)에만 의존했다.
- * 그래서 {@code SurveySubmissionApiController} 의 {@code @Authenticated} 제출 엔드포인트가
- * 핸들러에 도달하기 전에 403 으로 죽었다 — 애노테이션 의미와 실행 의미가 어긋난 상태(GAP-AUTH-001).
- *
- * <p>제품 결정에 따라 별칭 경로의 읽기를 일반 사용자에게 열었다(V2_84). 지금 인가는 경로·핸들러별
+ * <p>별칭 경로의 읽기는 제품 결정(설문 제출 일반 개방)에 따라 일반 사용자에게 열려 있다(V2_84, GAP-AUTH-001). 인가는 경로·핸들러별
  * operation binding 이다:
  * <ul>
  *   <li>{@code SURVEY_READ}: 별칭 경로({@code /api/v1/surveys/**})의 목록·상세·문항 조회와 템플릿 상세 —

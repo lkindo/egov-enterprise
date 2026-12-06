@@ -15,12 +15,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 게시판(할 일/공지) 대시보드 위젯 데이터 프로바이더 어댑터 — §2.B 결합 역전.
- *
- * <p>종전 {@code DashboardApiController}(필수 메인 대시보드)가 {@code BoardService}(샘플 도메인)를
- * 직접 주입·호출하던 결합을, 이미 존재하는 {@link DashboardItemProvider} 포트(DIP)로 역전한다.
- * 이로써 board 도메인을 삭제해도
- * 필수 대시보드 컨트롤러가 컴파일 붕괴하지 않는다(프레임워크 재사용성).
+ * 게시판(할 일/공지) 대시보드 위젯 데이터를 {@link DashboardItemProvider} 포트로 공급한다 — 필수 대시보드 컨트롤러가
+ * {@code BoardService} 에 직접 기대지 않아 board 도메인을 빼도 컴파일이 깨지지 않는다(프레임워크 재사용성).
  */
 @Slf4j
 @Component
@@ -28,15 +24,12 @@ import java.util.Map;
 public class BoardDashboardProvider implements DashboardItemProvider {
 
     private final BoardService boardService;
-    /** 게시판 인스턴스 ID 설정({@code nuri.boards.*}) — 리터럴 하드코딩을 설정 소비로 역전(기본값=종전 리터럴). */
+    /** 게시판 인스턴스 ID 설정({@code nuri.boards.*}). */
     private final BoardIdProperties boardIdProperties;
 
     /**
-     * 업무게시판·공지의 최근 5건과 게시판 전체 글 수를 싣는다.
-     *
-     * <p>[2026-09-26 DIP V1] 조회가 실패하면 목록은 비우되 전체 글 수는 {@code null} 로 둔다. 종전에는 실패를
-     * 빈 목록으로만 삼켜 화면이 "등록된 글이 없습니다·0건" 이라는 사실 주장을 했다 — 조회 실패와 글 없음이
-     * 같은 모양이었다. 전체 글 수는 목록 길이(늘 5 이하)가 아니라 게시판의 실제 글 수다.</p>
+     * 업무게시판·공지의 최근 5건과 게시판 전체 글 수(목록 길이가 아닌 실제 글 수)를 싣는다. 조회가 실패하면 목록은 비우되
+     * 전체 글 수는 {@code null} 로 둬, 화면이 조회 실패를 '글 없음·0건'으로 주장하지 않게 한다.
      */
     @Override
     public void provideDashboardData(String userId, Map<String, Object> result) {
@@ -45,10 +38,9 @@ public class BoardDashboardProvider implements DashboardItemProvider {
     }
 
     /**
-     * [2026-10-26 ADR-0043, SET-07] 지정 게시판을 사용 안 함으로 둔(또는 없는) 상태는 장애가 아니라 운영 상태다. 종전에는 조회 실패와
-     * 같이 다뤄 카드가 '불러오지 못했습니다·잠시 후 다시'로 오안내했고 요청마다 오류 로그를 남겼다. 게시판 없음(BOARD_NOT_FOUND)만
-     * 따로 잡아 목록을 비우고 '이용할 수 없음' 표지를 싣고 경고로만 남긴다. 전체 글 수는 비운다 — 0 은 '글이 없다'는 사실 주장이다.
-     * 그 밖의 실패는 지금처럼 오류로 남기고 표지는 false 다(실패를 0건이나 운영 상태로 위장하지 않는다).
+     * 지정 게시판을 사용 안 함으로 둔(또는 없는) 상태는 장애가 아니라 운영 상태다(ADR-0043). 게시판 없음(BOARD_NOT_FOUND)만 따로
+     * 잡아 목록을 비우고 '이용할 수 없음' 표지를 싣고 경고로만 남긴다. 전체 글 수는 비운다 — 0 은 '글이 없다'는 사실 주장이다.
+     * 그 밖의 실패는 오류로 남기고 표지는 false 다(실패를 0건이나 운영 상태로 위장하지 않는다).
      */
     private void putRecentPosts(Map<String, Object> result, String listKey, String totalKey, String unavailableKey,
             String bbsId) {

@@ -9,11 +9,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigInteger;
 
-/**
- * 행사 정보 엔티티
- * [Standardization] BaseEntity 상속을 통한 감사 필드 통합
- * [Modernization] DB character varying(20) 스키마의 8자리 날짜 문자열 데이터와 맞추기 위해 String 타입으로 타입 강건화(Hardening)
- */
+/** 행사 정보 엔티티. 일자 컬럼은 DB 의 8자리 날짜 문자열 데이터와 맞추기 위해 String 이다. */
 @Entity
 @Table(name = "tb_event_info")
 @Getter
@@ -32,7 +28,7 @@ public class EventInfo extends BaseEntity {
     @Column(length = 4)
     private String bizYr;
 
-    // 행사명 — 표준 용어 EVNT_NM(명V200, V2_22). 기존 biz_cd(사업코드)에 명칭을 저장하던 오용을 정화.
+    // 행사명 — 표준 용어 EVNT_NM(명V200, V2_22).
     @Column(length = 200)
     private String evntNm;
 
@@ -71,8 +67,8 @@ public class EventInfo extends BaseEntity {
     private String aplyDdlnYmd;
 
     /*
-     * [2026-10-19] 행사 승인 여부·승인일은 승인 처리 흐름이 제품에 없어 API·화면에서 걷었다. 물리 컬럼은 남기므로
-     *   매핑만 읽기 전용으로 둔다 — 앱은 쓰지 않는다. 수정의 재빌드-merge 도 이 두 컬럼을 덮지 않는다(updatable=false).
+     * 행사 승인 여부·승인일은 승인 처리 흐름이 제품에 없어 API·화면에 싣지 않는다. 물리 컬럼은 남기므로
+     *   매핑만 읽기 전용으로 둔다 — 앱은 쓰지 않고, 엔티티 저장도 이 두 컬럼을 덮지 않는다(insertable·updatable=false).
      */
     @Column(length = 1, insertable = false, updatable = false)
     private String evntAprvYn;
@@ -81,7 +77,7 @@ public class EventInfo extends BaseEntity {
     private String evntAprvYmd;
 
     /**
-     * [Phase 5.2] 빌더를 정적 팩토리에 배치. 기존 EventInfo.builder()...build() 호출부는 그대로 동작한다.
+     * 빌더는 정적 팩토리 {@link #create} 에 둔다. 기존 EventInfo.builder()...build() 호출부는 그대로 동작한다.
      * 감사 필드(frstRgtrId/lastMdfrId 등)는 JPA Auditing 이 채우므로 빌더 파라미터에서 제외한다.
      */
     private EventInfo(Long evntSn, String bizYr, String evntNm, String evntCn,

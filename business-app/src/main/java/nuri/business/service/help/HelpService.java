@@ -58,7 +58,7 @@ public class HelpService {
     }
 
     /**
-     * 일반 사용자의 도움말 목록(2026-10-19). 관리 목록과 같은 표를 읽되 응답은 {@link PublicHpcmDto} 로 좁히고 순서는 서버가
+     * 일반 사용자의 도움말 목록. 관리 목록과 같은 표를 읽되 응답은 {@link PublicHpcmDto} 로 좁히고 순서는 서버가
      * 정한다 — 제목(정의) 가나다순, 같으면 등록 순. 화면이 보낸 정렬은 쓰지 않는다.
      */
     public Page<PublicHpcmDto> getPublicHpcmList(String keyword, Pageable pageable) {
@@ -90,9 +90,8 @@ public class HelpService {
     }
 
     /**
-     * [2026-09-02] 존재 확인을 거친다. 같은 서비스의 조회·수정은 없는 id 에 404 를 주는데 삭제만
-     * {@code deleteById} 를 바로 불러, Spring Data 3 에서는 없는 id 가 <b>조용히 200</b> 으로 끝났다
-     * (수정과 삭제가 같은 id 에 서로 다른 답을 했다). 화면은 성공 토스트를 띄우고 목록은 그대로다.
+     * 존재 확인을 거쳐, 없는 id 에는 같은 서비스의 조회·수정처럼 404 를 준다 — {@code deleteById} 를 바로 부르면 없는 id 가
+     * <b>조용히 200</b> 으로 끝나 화면이 성공 토스트를 띄운다.
      */
     @Transactional
     public void deleteHpcm(Long hlpSn) {
@@ -111,7 +110,7 @@ public class HelpService {
     }
 
     /**
-     * 일반 사용자의 온라인 매뉴얼 목록(2026-10-19). {@link #getPublicHpcmList} 와 같은 이유로 응답을 좁히고 순서를 서버가 정한다 —
+     * 일반 사용자의 온라인 매뉴얼 목록. {@link #getPublicHpcmList} 와 같은 이유로 응답을 좁히고 순서를 서버가 정한다 —
      * 매뉴얼 명 가나다순, 같으면 등록 순.
      */
     public Page<PublicOnlineManualDto> getPublicOnlineManualList(String keyword, Pageable pageable) {

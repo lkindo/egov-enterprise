@@ -1,4 +1,3 @@
-/* IDE Re-indexing Trigger */
 package nuri.business.domain.common;
 
 import jakarta.validation.constraints.*;
@@ -50,8 +49,8 @@ public class BaseSearchDto implements Serializable {
     @Max(value = MAX_PAGE_UNIT, message = "페이지당 조회 건수는 최대 100건입니다.")
     private int size = DEFAULT_PAGE_UNIT;
 
-    // [ADR-0036] 서버가 읽지 않던 pageSize(페이지 네비 크기)·firstIndex·lastIndex·recordCountPerPage 를 걷었다 —
-    //   스펙에 query 로 실려 있었지만 생산 코드 참조가 0이었다. 그 이름으로 오는 요청은 PaginationRequestFilter 가 400 으로 막는다.
+    // 서버가 읽지 않는 옛 이름 pageSize(페이지 네비 크기)·firstIndex·lastIndex·recordCountPerPage 는 필드로 두지 않는다 —
+    //   그 이름으로 오는 요청은 PaginationRequestFilter 가 400 으로 막는다(ADR-0036).
 
     /** 검색 범위 시작일/값 */
     private String searchKeywordFrom = "";
@@ -60,17 +59,8 @@ public class BaseSearchDto implements Serializable {
     private String searchKeywordTo = "";
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Spring Data 페이징 변환
-    //
-    // [2026-08-09 추출] 아래 두 줄이 서비스 계층에 **13개소·10개 파일로 복제**돼 있었다
-    // (계산부는 바이트 단위로 동일했고, 세 번째 줄만 Sort 유무가 달랐다):
-    //
-    //     int pageIndex = Math.max(0, searchVO.getPageIndex() - 1);
-    //     int pageUnit  = searchVO.getPageUnit() > 0 ? searchVO.getPageUnit() : 10;
-    //
-    // 뮤테이션 테스트가 이 복제를 드러냈다 — 같은 모양의 뮤턴트가 호출부마다 따로 살아남아,
-    // 한 스코프에서만 16개 중 10개가 이 두 줄이었다. 호출부마다 같은 테스트를 다시 쓰는 대신
-    // 변환을 한 곳으로 모아 **검증 지점을 1곳**으로 만든다.
+    // Spring Data 페이징 변환 — 서비스마다 복제하지 않고 이곳에 모아 **검증 지점을 1곳**으로 둔다
+    // (복제하면 같은 모양의 뮤턴트가 호출부마다 따로 살아남는다).
     //
     // 재복제 방지는 하네스 린터 PageableConstructionLinterTest 가 기계 강제한다.
     // ─────────────────────────────────────────────────────────────────────────
@@ -107,7 +97,6 @@ public class BaseSearchDto implements Serializable {
         // ⚠ `Math.max(0, page - 1)` 로 쓰면 안 된다.
         //   page 가 Integer.MIN_VALUE 일 때 `- 1` 이 오버플로해 Integer.MAX_VALUE 가 되고,
         //   Math.max(0, MAX_VALUE) 는 그대로 MAX_VALUE 라 **음수를 막겠다는 의도가 무력화**된다.
-        //   종전 16개 호출부가 모두 그 형태였다(2026-08-09 추출 시 테스트로 확인).
         //   비교를 먼저 해서 뺄셈 자체를 하지 않으면 오버플로 경로가 사라진다.
         return page <= 1 ? 0 : page - 1;
     }

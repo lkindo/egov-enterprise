@@ -10,9 +10,8 @@ import org.springframework.stereotype.Component;
 /**
  * 🔒 첨부파일 <b>도달성 기반 인가</b> 정책.
  *
- * <p>[고친 결함] 종전 {@code FileApiController} 는 클래스레벨 {@code @PreAuthorize("isAuthenticated()")}
- * 뿐이었다. 즉 <b>로그인만 하면 임의의 {@code atchFileSn} 로 남의 첨부를 목록 조회·다운로드</b>할 수 있었다
- * (수평 IDOR). {@code atch_file_sn} 는 게시글 목록 응답 등으로 자연히 노출되므로 열거가 필요하지도 않았다.
+ * <p>[막는 위협] 인증 여부만 보면 <b>로그인한 누구나 임의의 {@code atchFileSn} 로 남의 첨부를 목록 조회·다운로드</b>할 수
+ * 있다(수평 IDOR). {@code atch_file_sn} 는 게시글 목록 응답 등으로 자연히 노출되므로 열거도 필요 없다.
  *
  * <p>[판정 표] 위에서부터 먼저 성립하는 것이 결론이다.
  * <ol>
@@ -24,20 +23,20 @@ import org.springframework.stereotype.Component;
  *   <li><b>개인 소유 근거</b> — 개인 귀속(PERSONAL) 참조가 있으면 그 참조의 소유자·당사자만 허용.
  *       같은 파일을 가리키는 공유 참조의 소유자는 개인 첨부를 열 수 없다. 열람 전용 당사자(메모보고 수신자)도 열람은
  *       하지만 삭제 근거는 아니다({@link #assertDeletable}).</li>
- *   <li><b>비개인 참조원의 본문 제한</b> — 일정의 작성자·전체 열람 권한자·같은 부서 공유 독자가 아니면
- *       다른 공유 참조와 FILE_READ_ALL로 첨부만 열 수 없다. 개인 참조 당사자 판정·삭제 권한은 그대로다.</li>
+ *   <li><b>비개인 참조원의 본문 제한</b> — 일정의 작성자·전체 열람 권한자·같은 부서 공유 독자가 아니거나 결재 임시저장의
+ *       기안자 본인이 아니면 다른 공유 참조와 FILE_READ_ALL로 첨부만 열 수 없다. 개인 참조 당사자 판정·삭제 권한은 그대로다.</li>
  *   <li><b>비개인 소유·공유 근거</b> — 개인 참조가 없을 때 참조 행 소유자 또는 공유 콘텐츠 독자 허용.</li>
- *   <li><b>관리자</b>(ADMIN/SYSTEM) → 허용. <b>단 개인 귀속(PERSONAL) 참조원이 하나라도 있으면 불허</b> —
+ *   <li><b>관리자</b>({@code FILE_READ_ALL}) → 허용. <b>단 개인 귀속(PERSONAL) 참조원이 하나라도 있으면 불허</b> —
  *       쪽지·상벌·업무보고 첨부를 관리자가 열람하는 것은 표준화가 아니라 프라이버시 회귀다(AGENTS.md Evidence guardrails H3).</li>
  *   <li>그 외 → <b>403</b>. 참조원을 모르는 첨부는 열지 않는다(fail-closed).</li>
  * </ol>
  *
  * <p>[의도적으로 보수적인 지점] 개인 귀속 도메인의 소유 축은 전 컬럼 실측이 끝난
- * {@code frst_rgtr_id}(loginId) 와 쪽지의 발신/수신(esntlId)만 채택했다. {@code user_id}·
- * {@code rwrd_user_id} 등 축이 미확정인 컬럼은 <b>근거로 쓰지 않는다</b> — 축을 잘못 고르면 뚫리거나
+ * {@code frst_rgtr_id}(loginId) 와 쪽지의 발신/수신(esntlId), 결재 참조원 전용 조회의 기안자({@code aplcnt_id}, esntlId)만
+ * 채택했다. {@code user_id}·{@code rwrd_user_id} 등 축이 미확정인 컬럼은 <b>근거로 쓰지 않는다</b> — 축을 잘못 고르면 뚫리거나
  * 잠기는데, 잠김은 눈에 보이고 뚫림은 보이지 않는다. 잔여는 운영 문서에 이월한다.
- * [2026-10-19] 메모보고 수신자 {@code rptr_id} 는 축이 정해졌다 — 등록 경로가 활성 사용자의 esntlId 로만 받고
- * ({@code MemoReportService.createMemoReport}), 메모 열람 판정도 같은 축으로 비교한다. 그래서 열람 전용 당사자로 채택했다.
+ * 메모보고 수신자 {@code rptr_id} 는 등록 경로가 활성 사용자의 esntlId 로만 받고
+ * ({@code MemoReportService.createMemoReport}), 메모 열람 판정도 같은 축으로 비교하므로 열람 전용 당사자로 채택했다.
  */
 @Slf4j
 @Component
@@ -65,8 +64,7 @@ public class FileAccessPolicy {
             throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
         }
 
-        // 참조원을 한 번만 훑는다 — 미첨부 창 판정(참조 여부)과 근거를 같은 조회에서 얻는다(2026-11-25 품질 평가, 종전에는
-        // 업로더 판정에서 참조 여부를 먼저 따로 조회해 최대 두 번 훑었다).
+        // 참조원을 한 번만 훑는다 — 미첨부 창 판정(참조 여부)과 근거를 같은 조회에서 얻는다.
         AttachmentReferenceResolver.Grants grants = referenceResolver.resolve(atchFileSn, loginId, esntlId);
 
         // 1. 업로더 본인 — 미첨부 창.
@@ -124,7 +122,7 @@ public class FileAccessPolicy {
      *   <li><b>개인 귀속 참조</b> — 당사자도 관리자도 이 경로로 지우지 못한다(ADR-0048). 같은 묶음을 여러 당사자가 보므로 쪽지
      *       수신자 한 명이 지우면 모두의 파일이 사라지고, 지시가 달린 메모는 작성자가 첨부를 빼도 지시가 남는다.</li>
      *   <li><b>비개인 소유 근거</b> — 참조 행의 소유자만 허용.</li>
-     *   <li><b>관리자</b>(ADMIN/SYSTEM) → 허용.</li>
+     *   <li><b>관리자</b>({@code FILE_DELETE_ALL}) → 허용. 단 소유자 본인만 하나씩 빼는 참조원(결재 임시저장)이 가리키면 불허.</li>
      *   <li>그 외 → <b>403</b>. 참조원을 모르는 첨부는 지우지 않는다(fail-closed).</li>
      * </ol>
      *

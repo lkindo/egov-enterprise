@@ -53,7 +53,7 @@ public class User extends BaseEntity implements Serializable {
     private Integer chgPwdCnt;
 
     /**
-     * 관리자가 초기화해 알려 준 임시 비밀번호인가(2026-10-01 결정 18). 'Y' 면 본인이 비밀번호를 바꾸기 전까지
+     * 관리자가 초기화해 알려 준 임시 비밀번호인가(V2_118). 'Y' 면 본인이 비밀번호를 바꾸기 전까지
      * 비밀번호 변경 밖의 기능을 쓸 수 없다. 관리자도 아는 비밀번호가 계정에 계속 남지 않게 한다.
      */
     @Column(name = "tmpr_pswd_yn", nullable = false, length = 1)
@@ -72,7 +72,7 @@ public class User extends BaseEntity implements Serializable {
     private LocalDateTime lckLastPnttm;
 
     /**
-     * 최종로그아웃일시(2026-10-18, V2_131). 이 시각 전에 발급된 access token 은 거부된다(JwtTokenProvider).
+     * 최종로그아웃일시(V2_131). 이 시각 전에 발급된 access token 은 거부된다(JwtTokenProvider).
      *
      * <p>읽기 전용 매핑이다 — 쓰기는 {@code UserRepository#recordLogout} 의 원자적 UPDATE 만 한다. 엔티티 저장은 모든 컬럼을
      * 다시 쓰므로(동적 UPDATE 아님), 쓰기 가능하게 두면 로그아웃과 겹친 다른 저장(로그인 실패 횟수·관리자 수정)이 읽어 둔 옛
@@ -146,7 +146,7 @@ public class User extends BaseEntity implements Serializable {
     private String officeTelno;
 
     // ■ 조직 및 권한
-    // [V2_13] varchar(30)→20 정렬: 그룹 PK(group_id varchar(20))와 도메인 일치 (기존 값 0건 실측)
+    // 길이는 그룹 PK(group_id varchar(20))와 같은 도메인이다(V2_13).
     @Column(name = "group_id", length = 20)
     private String groupId;
 
@@ -253,7 +253,7 @@ public class User extends BaseEntity implements Serializable {
         clearCurrentPasswordFailures();
     }
 
-    /** 관리자가 정한 비밀번호로 바꾸고, 본인이 다시 바꿔야 하는 임시 비밀번호로 표시한다(결정 18). */
+    /** 관리자가 정한 비밀번호로 바꾸고, 본인이 다시 바꿔야 하는 임시 비밀번호로 표시한다. */
     public void issueTemporaryPassword(String pswd) {
         updatePassword(pswd);
         this.tmprPswdYn = "Y";
@@ -266,7 +266,7 @@ public class User extends BaseEntity implements Serializable {
     /**
      * 같은 비밀번호를 새 해시 방식으로만 다시 저장한다 — 자격 변경 시각은 그대로 둔다.
      *
-     * <p>[2026-09-14] {@code chgPswdLastDt} 는 이전에 발급된 access token 을 끊는 기준이다. 로그인 중의 해시
+     * <p>{@code chgPswdLastDt} 는 이전에 발급된 access token 을 끊는 기준이다. 로그인 중의 해시
      * 업그레이드(레거시 SHA-256 → BCrypt, cost 상향)는 사용자가 비밀번호를 바꾼 것이 아니므로 이 시각을 바꾸면
      * 그 사용자의 다른 기기 세션이 이유 없이 끊긴다.
      */
@@ -384,7 +384,7 @@ public class User extends BaseEntity implements Serializable {
      * 계정을 잠근다. <b>잠금 시각(lckLastPnttm)을 반드시 함께 기록</b>한다.
      *
      * <p>시각 없이 {@code lckYn} 만 세우면 자동 해제의 기준 시점이 없어 <b>영구 잠금</b>이 되고,
-     * 사용자는 관리자 개입 없이는 복구할 수 없다(과거 결함).
+     * 사용자는 관리자 개입 없이는 복구할 수 없다.
      */
     public void lockAccount() {
         this.lckYn = "Y";
@@ -412,9 +412,7 @@ public class User extends BaseEntity implements Serializable {
         return !this.lckLastPnttm.plus(lockDuration).isAfter(LocalDateTime.now());
     }
 
-    // [P2 키 규약, 2026-07-17] changeUserId 제거 — loginId(user_id) 는 불변으로 선언한다.
-    // 근거: 가변 자연키는 fk_tb_login_policy_tb_user_info(user_id UNIQUE 대상) 등 loginId 계층 참조를
-    // 파손시킬 수 있다. 프로덕션 호출 0건 데드코드였음(테스트 1곳은 빌더 직접 구성으로 전환).
-    // 로그인 ID 변경이 제품 요구로 필요해지면 Expand-and-Contract + 참조 재키잉 설계로 재도입할 것.
+    // loginId(user_id) 는 불변이라 바꾸는 메서드를 두지 않는다 — 가변 자연키는 fk_tb_login_policy_tb_user_info(user_id
+    //   UNIQUE 대상) 등 loginId 로 거는 참조를 깨뜨린다. 변경이 필요해지면 Expand-and-Contract + 참조 재키잉으로 설계한다.
 }
 

@@ -11,18 +11,17 @@ package nuri.foundation.core.event;
  *
  * <p><b>수신자는 이미 해석된 주소다.</b> esntlId 를 싣고 mail 도메인이 연락처를 찾게 하면 연락처가 없는
  * 사용자에서 예외가 나므로, 발행 측이 자기 업무 규칙대로 주소를 찾아(없으면 발행하지 않고) 넘긴다.
- * 종전 {@code SanctionEventListener} 의 거동을 그대로 옮긴 것이다.
  *
  * <p><b>발행 시점 규약</b> — 반드시 <b>커밋 이후</b>에 발행한다({@code TransactionUtils.runAfterCommit}).
  * 커밋 전에 발행하면 롤백된 업무에 대한 메일이 나간다 — 메일은 되돌릴 수 없다.
  *
  * @param requesterId      발송 요청자 loginId. 발송 이력·로그 귀속에만 쓰이며 인가 판정에 쓰이지 않는다
  * @param recipientAddress 수신자 이메일 주소. 발행 측이 이미 해석한 값이며 발송에만 쓴다
- * @param recipientName    수신자 이름. 발송 이력의 수신자 칸에 남는다 — 주소는 이력에 저장하지 않는다
- *                         (2026-09-25 DIP D8). 비어 있으면 mail 도메인이 이름 미등록으로 적는다
+ * @param recipientName    수신자 이름. 발송 이력의 수신자 칸에 남는다 — 주소는 이력에 저장하지 않는다.
+ *                         비어 있으면 mail 도메인이 이름 미등록으로 적는다
  * @param subject          메일 제목
  * @param content          메일 본문
- * @param intentKey        같은 요청을 한 번만 접수하게 하는 키(2026-11-24). 영속 작업처럼 다시 실행될 수 있는 발행부가 같은 사건에
+ * @param intentKey        같은 요청을 한 번만 접수하게 하는 키. 영속 작업처럼 다시 실행될 수 있는 발행부가 같은 사건에
  *                         같은 키를 싣는다 — mail 도메인은 이 키로 이미 접수한 요청을 다시 만들지 않는다. 없으면 매번 새 접수다
  */
 public record MailRequestedEvent(

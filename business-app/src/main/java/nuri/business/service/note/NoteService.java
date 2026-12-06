@@ -41,15 +41,14 @@ public class NoteService {
     /**
      * 쪽지 수신 알림을 foundation 이벤트로 요청한다({@code NotificationService} 를 주입하지 않는다).
      *
-     * <p>주입하면 note→notification 이라는 새 교차 도메인 결합이 생겨 GAP-ARCH-001 의 잔여
-     * 목록이 늘어난다. 발행만 하면 어느 쪽도 상대를 import 하지 않는다.
+     * <p>주입하면 note→notification 이라는 교차 도메인 결합이 생긴다(교차 도메인 결합 census, GAP-ARCH-001). 발행만 하면 어느 쪽도
+     * 상대를 import 하지 않는다.
      */
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     /**
-     * 발신자·수신자 이름 해석. [2026-09-26 DIP V3] 종전 DTO 는 이름 필드(trnsmiterNm·rcverNm)를 선언만 하고
-     * 채우지 않아, 화면이 이름 대신 내부 식별자(esntlId)를 그대로 보여 주거나 빈 칸으로 두었다.
-     * 페이지 단위로 한 번에 조회해 행마다 조회하는 N+1 을 만들지 않는다. 이름만 싣고 연락처는 내보내지 않는다.
+     * 발신자·수신자 이름 해석. 페이지 단위로 한 번에 조회해 행마다 조회하는 N+1 을 만들지 않는다. 이름만 싣고 연락처는
+     * 내보내지 않는다.
      */
     private final UserRepository userRepository;
     private final nuri.business.service.file.AttachmentAssignmentPolicy attachmentAssignmentPolicy;
@@ -73,11 +72,7 @@ public class NoteService {
     }
 
     /**
-     * 보낸 쪽지함.
-     *
-     * <p>[2026-08-29] 수신자를 함께 싣는다. 종전에는 {@code convertToDto(NoteTrnsmit)} 이
-     * 수신자 정보를 담지 않아 화면의 '수신자' 열이 **모든 행에서 비어 있었다** — 발신자가
-     * 누구에게 보냈는지 목록에서 알 수 없었다.
+     * 보낸 쪽지함. 수신자를 함께 싣는다.
      *
      * <p>행마다 조회하면 페이지당 N+1 이므로 페이지의 발신 일련번호를 모아 한 번만 조회한다.
      * 수신자는 발신자 본인의 쪽지에 속한 값이라 추가 인가 판단이 필요 없다(이 메서드는 이미
@@ -109,17 +104,6 @@ public class NoteService {
         });
     }
 
-    /**
-     * 쪽지 상세 조회. <b>받은 쪽지는 열람과 동시에 읽음 처리된다.</b>
-     *
-     * <p>클래스는 {@code readOnly = true} 지만 이 메서드는 쓰기 트랜잭션이어야 한다 — 받은 쪽지의
-     * {@code openYn} 을 'Y' 로 바꾸기 때문이다. 종전에는 그 전이가 어디에도 없어 수신함의
-     * 모든 쪽지가 영원히 '안 읽음' 이었다({@link NoteRecptn#markOpened} 참조).
-     *
-     * <p>조회 요청(GET)이 상태를 바꾸는 것은 메시지 함의 관례이고, 프런트 서비스 주석도 처음부터
-     * '상세 조회 및 읽음 처리' 로 이 동작을 약속하고 있었다. 발신자가 자기 보낸 쪽지를 보는
-     * 경로에는 읽음 개념이 없으므로 아무것도 바꾸지 않는다.
-     */
     private static boolean isSentNoteType(String type) {
         if ("sent".equals(type)) {
             return true;
@@ -131,12 +115,19 @@ public class NoteService {
                 "type 은 'recv', 'received' 또는 'sent' 여야 합니다.");
     }
 
+    /**
+     * 쪽지 상세 조회. <b>받은 쪽지는 열람과 동시에 읽음 처리된다</b>({@link NoteRecptn#markOpened}).
+     *
+     * <p>클래스는 {@code readOnly = true} 지만 이 메서드는 쓰기 트랜잭션이어야 한다 — 받은 쪽지의
+     * {@code openYn} 을 'Y' 로 바꾸기 때문이다. 조회 요청(GET)이 상태를 바꾸는 것은 메시지 함의 관례다.
+     * 발신자가 자기 보낸 쪽지를 보는 경로에는 읽음 개념이 없으므로 아무것도 바꾸지 않는다.
+     */
     @Transactional
     public NoteDto getNoteDetail(Long noteSn, String type, Long relationSn, String currentUserId) {
         if (isSentNoteType(type)) {
             NoteTrnsmit trnsmit = noteTrnsmitRepository.findById(relationSn)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            // [보안 H1] 발신자 본인만 조회 가능(IDOR 차단). 연결 검사보다 먼저 봐야 403/404 차이로 남의 연결을 알 수 없다.
+            // 발신자 본인만 조회 가능(IDOR 차단). 연결 검사보다 먼저 봐야 403/404 차이로 남의 연결을 알 수 없다.
             if (currentUserId == null || !currentUserId.equals(trnsmit.getSndrId())) {
                 throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
             }
@@ -145,7 +136,7 @@ public class NoteService {
             if ("Y".equals(trnsmit.getDelYn())) {
                 throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
             }
-            // [2026-09-26 DIP V3] 보낸 쪽지 상세는 수신자와 수신자별 읽음을 싣는다 — 목록과 같은 기준(삭제하지 않은 사본).
+            // 보낸 쪽지 상세는 수신자와 수신자별 읽음을 싣는다 — 목록과 같은 기준(삭제하지 않은 사본).
             NoteDto dto = convertTrnsmitToDto(trnsmit);
             List<NoteRecptn> recptns = noteRecptnRepository
                     .findByNoteDsptchNoteSndngSnInAndDelYn(List.of(trnsmit.getNoteSndngSn()), "N");
@@ -155,7 +146,7 @@ public class NoteService {
         } else {
             NoteRecptn recptn = noteRecptnRepository.findById(relationSn)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            // [보안 H1] 수신자 본인만 조회 가능(IDOR 차단). 연결 검사보다 먼저 본다.
+            // 수신자 본인만 조회 가능(IDOR 차단). 연결 검사보다 먼저 본다.
             if (currentUserId == null || !currentUserId.equals(recptn.getRcvrId())) {
                 throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
             }
@@ -175,8 +166,7 @@ public class NoteService {
 
     @Transactional
     public Long sendNote(String dsptchUserId, NoteDto dto) {
-        // 수신자 필드가 아예 없으면 아래 파싱 블록을 건너뛰어 수신자 없는 쪽지가
-        // 200 으로 저장됐다. 공백 수신자는 이미 거부하므로(V2_21) 같은 입력 오류로 저장 전에 거부한다.
+        // 수신자 필드가 없으면 공백 수신자(V2_21)와 같은 입력 오류로 저장 전에 거부한다 — 수신자 없는 쪽지가 저장되지 않게.
         if (dto.getRcverId() == null || dto.getRcverId().isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
         }
@@ -205,8 +195,8 @@ public class NoteService {
                 .map(User::getEsntlId)
                 .collect(Collectors.toSet());
         if (!activeReceiverIds.containsAll(receiverIds)) {
-            // [2026-10-01] 사용 중이 아닌 수신자는 이름을 밝혀 거부한다 — 결재자 지정과 같은 규칙.
-            //   없는 식별자는 종전 문구로 거부하고 식별자를 되돌려 주지 않는다.
+            // 사용 중이 아닌 수신자는 이름을 밝혀 거부한다 — 결재자 지정과 같은 규칙.
+            //   없는 식별자는 기본 입력 오류 문구로 거부하고 식별자를 되돌려 주지 않는다.
             List<String> inactiveNames = receivers.stream()
                     .filter(user -> !"P".equals(user.getUserSttsCd()))
                     .map(User::getUserNm)
@@ -286,7 +276,7 @@ public class NoteService {
         if (isSentNoteType(type)) {
             NoteTrnsmit trnsmit = noteTrnsmitRepository.findById(relationSn)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            // [보안 H1] 발신자 본인만 삭제 가능(IDOR 차단)
+            // 발신자 본인만 삭제 가능(IDOR 차단)
             if (currentUserId == null || !currentUserId.equals(trnsmit.getSndrId())) {
                 throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
             }
@@ -295,7 +285,7 @@ public class NoteService {
         } else {
             NoteRecptn recptn = noteRecptnRepository.findById(relationSn)
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-            // [보안 H1] 수신자 본인만 삭제 가능(IDOR 차단)
+            // 수신자 본인만 삭제 가능(IDOR 차단)
             if (currentUserId == null || !currentUserId.equals(recptn.getRcvrId())) {
                 throw new BusinessException(CommonErrorCode.ACCESS_DENIED);
             }

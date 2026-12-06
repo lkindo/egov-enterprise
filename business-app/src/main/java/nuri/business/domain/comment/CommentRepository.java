@@ -14,19 +14,15 @@ import org.springframework.data.repository.query.Param;
 
 public interface CommentRepository extends JpaRepository<Comment, Long> {
 
-    // [2026-08-12 수정] `useYn = 'Y'` 조건이 **없었다.**
-    //   `CommentService.deleteComment` 는 물리 삭제가 아니라 `useYn='N'` 을 세우는 **논리 삭제**인데
-    //   이 목록 쿼리가 그것을 거르지 않아, 사용자가 댓글을 삭제해도 **목록에서 사라지지 않았다**
-    //   (버튼은 눌리고 서버는 200 을 주는데 화면은 그대로다).
-    //   같은 저장소의 `countByBbsIdAndPstSnAndUseYn(..., "Y")` 는 이미 살아 있는 것만 세고 있었다 —
-    //   '살아 있는 댓글 = useYn Y' 라는 규약은 저장소 자신이 증명한다. 목록만 그 규약에서 벗어나 있었다.
+    // `CommentService.deleteComment` 는 물리 삭제가 아니라 `useYn='N'` 을 세우는 **논리 삭제**라, 목록도
+    //   `countByBbsIdAndPstSnAndUseYn(..., "Y")` 와 같이 살아 있는 댓글(useYn Y)만 싣는다.
     //   회귀 방어: CommentRepositoryTest (조건을 되돌리면 red).
     @Query("SELECT c FROM Comment c WHERE c.bbsId = :bbsId AND c.pstSn = :pstSn AND c.useYn = 'Y'")
     Page<Comment> findByBbsIdAndPstSn(@Param("bbsId") String bbsId, @Param("pstSn") Long pstSn, Pageable pageable);
 
-    // [2026-09-25 DIP I6 ⑥] 관리자 댓글 관리 목록. 게시판·글을 고르지 않은 전체 목록을 위해
+    // 관리자 댓글 관리 목록. 게시판·글을 고르지 않은 전체 목록을 위해
     //   필터 조합마다 파생 쿼리를 둔다 — 위 findByBbsIdAndPstSn 에 null 을 넘기면 `bbs_id = NULL`
-    //   이 되어 늘 0건이었다. `:p IS NULL OR ...` JPQL 대신 조합별 쿼리를 쓰는 것은 PostgreSQL 이
+    //   이 되어 늘 0건이다. `:p IS NULL OR ...` JPQL 대신 조합별 쿼리를 쓰는 것은 PostgreSQL 이
     //   타입 없는 null 파라미터를 거부하는 경로를 만들지 않기 위해서다.
     Page<Comment> findByUseYn(String useYn, Pageable pageable);
 
@@ -35,7 +31,7 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
     Page<Comment> findByPstSnAndUseYn(Long pstSn, String useYn, Pageable pageable);
 
     /**
-     * [Top 1c] {@code BOARD_READ_ALL} 이 없는 댓글 관리자({@code COMMENT_READ_ALL} 만 보유)가 목록에서
+     * {@code BOARD_READ_ALL} 이 없는 댓글 관리자({@code COMMENT_READ_ALL} 만 보유)가 목록에서
      * 타인의 비밀글·게시 기간 밖 글·비활성 게시판·비가입 커뮤니티의 댓글을 보지 못하게 거른다.
      *
      * <p>Oracle 에서 {@code = ''} 는 {@code UNKNOWN} 이므로 빈 문자열 판정은 {@code length(...) = 0} 을 쓰고,
@@ -118,10 +114,6 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
             @Param("today") String today,
             @Param("accessibleCommunityIds") java.util.Collection<Long> accessibleCommunityIds,
             Pageable pageable);
-
-    // [W1-25 P3② 삭제] findMaxId() 제거 — 저장소 전역 호출부 0(선언 1건뿐).
-    //   WHERE 절이 전혀 없는 **전역** MAX(ans_sn) 채번이라, 살아 있었다면 게시글 경계를 넘어
-    //   댓글 순번이 뒤엉키는 구조였다. 실제 댓글 PK 는 JpaRepository<Comment, Long> 표준 경로를 쓴다.
 
     long countByBbsIdAndPstSnAndUseYn(String bbsId, Long pstSn, String useYn);
 

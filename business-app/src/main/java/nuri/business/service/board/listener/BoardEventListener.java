@@ -14,21 +14,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 게시글 통계(댓글 수) 반영 리스너.
- *
- * <p><b>[2026-08-29] 무엇이 고쳐졌는가</b> — 종전에는 {@code PostCreatedEvent}(게시글 생성)를
- * 구독해 {@code CommentRepository} 로 댓글 수를 세어 반영했다. 그런데 <b>게시글이 막 생성된
- * 시점의 댓글 수는 언제나 0</b> 이고, 댓글이 달리거나 지워질 때는 이 경로가 아예 돌지 않았다.
- * 저장소 전체에서 {@code syncCmntCntAtomic} 호출부는 여기 하나뿐이었고 comment 서비스에는
- * {@code cmntCnt} 를 건드리는 코드가 없었으므로, <b>화면의 '댓글 N' 은 영원히 0 이었다</b>.
- *
- * <p>이제 comment 도메인이 같은 트랜잭션에서 {@link PostCommentCountChangedEvent} 를 발행하고 이 리스너가
- * 반영한다. 이벤트는 단건 {@code +1/-1}만 나르고, board 소유 벌크 쿼리가 자기 행에서 원자
- * 누적한다. {@code CommentRepository} 같은 Java 도메인 타입을 주입하거나 comment 테이블을
- * 조회하지 않아 app→app 결합은 되살아나지 않는다.
- *
- * <p>{@code PostCreatedEvent} 구독을 걷어낸 것은 그 핸들러가 하던 일이 "새 글에 0 을 쓰는 것"
- * 뿐이었기 때문이다. 실시간 대시보드의 오늘 게시글 수도 현재는 이벤트 누적 대신 DB 집계로 읽는다.
+ * 게시글 통계(댓글 수) 반영 리스너. comment 도메인이 같은 트랜잭션에서 {@link PostCommentCountChangedEvent} 를 발행하면 이
+ * 리스너가 반영한다. 이벤트는 단건 {@code +1/-1}만 나르고, board 소유 벌크 쿼리가 자기 행에서 원자 누적한다.
+ * {@code CommentRepository} 같은 Java 도메인 타입을 주입하거나 comment 테이블을 조회하지 않아 app→app 결합을 만들지 않는다.
  */
 @Slf4j
 @Component
@@ -52,13 +40,8 @@ public class BoardEventListener {
     }
 
     /**
-     * 댓글 수 반영.
-     *
-     * <p>[W1-D5] 종전에는 {@code @Async} 리스너가 {@code findById → changeCmntCnt → save}
-     * 더티체킹 저장을 했다. 그 스레드에는 SecurityContext 가 없어
-     * 감사 컬럼 {@code last_mdfr_id} 가 실제 수정자를 지우고 {@code SYSTEM} 으로 덮였고,
-     * 동시에 {@code version} 이 올라 글을 편집 중이던 사용자가 409 를 맞았다.
-     * 감사 컬럼·version 을 건드리지 않는 벌크 UPDATE 로 전환한다.
+     * 댓글 수 반영 — 감사 컬럼({@code last_mdfr_id})·{@code version} 을 건드리지 않는 벌크 UPDATE 다. 엔티티 더티체킹 저장이면
+     * 수정자가 덮이고 버전이 올라 글을 편집 중인 사용자가 409 를 받는다.
      */
     private void adjustCommentCount(String bbsId, Long pstSn, int delta) {
         int affected = boardRepository.adjustCmntCntAtomic(bbsId, pstSn, delta);

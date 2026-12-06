@@ -16,8 +16,7 @@ import java.util.Map;
  * 의존하는 핵심 필드는 이 DTO에서 타입과 필수 여부를 고정한다. 추가 provider 값은
  * {@link JsonAnyGetter}로 기존 wire 호환성을 유지한다.</p>
  *
- * <p>[2026-10-20] 결재 대기 건수({@code pendingApprovalCount})를 걷었다. 요청마다 결재선을 셌지만 읽는 화면이 없었다 —
- * 업무 홈의 결재 대기 카드는 결재 기능이 자기 API(결재 대기 목록의 전체 건수)로 센다.</p>
+ * <p>결재 대기 건수는 싣지 않는다 — 업무 홈의 결재 대기 카드는 결재 기능이 자기 API(결재 대기 목록의 전체 건수)로 센다.</p>
  */
 @Schema(name = "DashboardResponse")
 public final class DashboardResponse {
@@ -85,7 +84,7 @@ public final class DashboardResponse {
     /**
      * 업무게시판의 전체 글 수(목록은 최근 5건).
      *
-     * <p>[2026-09-26 DIP V1] 조회에 실패했거나 게시판 공급자가 없으면 {@code null} 이다 — 0 은 "글이 없다" 는
+     * <p>조회에 실패했거나 게시판 공급자가 없으면 {@code null} 이다 — 0 은 "글이 없다" 는
      * 사실 주장이다. 목록이 비어 있고 이 값이 {@code null} 이면 화면은 "불러오지 못했습니다" 라고 말한다.</p>
      */
     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, minimum = "0", nullable = true, types = {"integer", "null"})
@@ -102,7 +101,7 @@ public final class DashboardResponse {
     /**
      * 업무게시판으로 지정한 게시판을 지금 이용할 수 없는지(사용 안 함이거나 없음).
      *
-     * <p>[2026-10-26 ADR-0043, SET-07] 운영 상태와 조회 실패를 가른다 — true 면 목록은 비고 전체 글 수는 {@code null} 이며, 화면은
+     * <p>운영 상태와 조회 실패를 가른다(ADR-0043) — true 면 목록은 비고 전체 글 수는 {@code null} 이며, 화면은
      * '지금 이 게시판을 운영하지 않습니다'로 그린다. 조회 실패나 게시판 공급자가 없으면 false 다(그때 목록이 비고 전체 글 수가
      * {@code null} 이면 '불러오지 못했습니다').</p>
      */

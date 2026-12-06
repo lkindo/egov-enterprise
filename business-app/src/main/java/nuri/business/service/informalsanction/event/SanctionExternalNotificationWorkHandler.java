@@ -21,11 +21,8 @@ import org.springframework.util.StringUtils;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 결재 결과의 문자·메일 요청(2026-11-25).
- *
- * <p>종전에는 결재 커밋 뒤 {@code @Async} 이벤트로 요청해, 그 사이에 프로세스가 끝나거나 실행기가 거부하면 기안자에게 가는 외부
- * 통지가 흔적 없이 사라졌다. 이제 결재 트랜잭션이 이 작업을 함께 저장하고({@link SanctionEventListener}), 커밋 뒤 작업자가
- * 연락처를 읽어 두 채널을 요청한다.
+ * 결재 결과의 문자·메일 요청. 결재 트랜잭션이 이 작업을 함께 저장하고({@link SanctionEventListener}), 커밋 뒤 작업자가 연락처를
+ * 읽어 두 채널을 요청한다 — 커밋 뒤 {@code @Async} 이벤트는 그 사이 프로세스 종료·실행기 거부에 외부 통지를 흔적 없이 잃는다.
  *
  * <p><b>작업 원장에는 참조만 둔다</b> — 결재 번호·차수·상태·기안자·결재자 식별자다. 반려 사유·전화번호·주소는 싣지 않는다.
  * 반려 사유는 그 차수의 이력({@code tb_ifml_atrz_hstry})에서 읽는다. 차수 이력은 결재가 끝난 뒤 바뀌지 않고(재상신은 새 차수다)
@@ -37,9 +34,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 다시 해도 같으므로 메일·문자 리스너가 재시도 대상에서 뺀다.
  *
  * <p><b>받는 사람은 지금 사용 중인 계정의 연락처다</b> — 기안자 식별자(esntlId)로만 해석하고({@link UserContactService}), 실행 때
- * 이미 비활성·삭제된 계정에는 두 채널 모두 보내지 않는다. 문자 접수는 원래 비활성 수신자를 거절했고 메일만 넘겨받은 주소로
- * 나갔다 — 두 채널의 수신자 규칙을 같게 한다. 로그인 ID 를 먼저 찾는 관리 조회는 쓰지 않는다(다른 사람의 로그인 ID 가 이 esntlId 와
- * 같으면 그 사람에게 갈 수 있다).
+ * 이미 비활성·삭제된 계정에는 두 채널 모두 보내지 않는다(두 채널의 수신자 규칙이 같다). 로그인 ID 를 먼저 찾는 관리 조회는 쓰지
+ * 않는다(다른 사람의 로그인 ID 가 이 esntlId 와 같으면 그 사람에게 갈 수 있다).
  */
 @Slf4j
 @Component
@@ -105,7 +101,7 @@ public class SanctionExternalNotificationWorkHandler implements DurableWorkHandl
             }
             reason = history.getRjctRsnCn();
         }
-        // [W1-D5] 발송 요청자는 결재를 실제로 승인·반려한 사람이다. 작업자 스레드에는 SecurityContext 가 없다 — 요청자는
+        // 발송 요청자는 결재를 실제로 승인·반려한 사람이다. 작업자 스레드에는 SecurityContext 가 없다 — 요청자는
         //   발송 이력·로그 귀속에만 쓰이며 인가 판정에 쓰이지 않는다(H3).
         String actorId = StringUtils.hasText(intent.sanctionerId()) ? intent.sanctionerId() : "SYSTEM";
         String message = SanctionResultText.externalMessage(intent.sanctionSn(), status, reason);

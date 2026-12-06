@@ -20,9 +20,6 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-/**
- * 부서 업무함 관리 API 컨트롤러
- */
 @Tag(name = "DeptJob", description = "부서 업무함 관리 API")
 @Slf4j
 @RestController
@@ -104,10 +101,6 @@ public class DeptJobApiController {
     // ─────────────────────────────────────────────────────────────────────────
     // 부서 업무(DeptJob) — 업무'함'(box)과 별개 엔티티다.
     //
-    // DeptJobService 에 CRUD 5본이 모두 구현돼 있었는데 컨트롤러에 노출된 적이 없었다.
-    // 그 결과 프론트의 DeptJobUserService.createDeptJob 이 부르는 POST /api/v1/dept-jobs 가
-    // 매핑 없는 경로였고, 업무 워크플로우 화면의 '업무 등록'이 어느 경로로도 동작하지 않았다.
-    //
     // 인가: 업무 워크플로우 메뉴는 ROLE_USER 에게도 열려 있으므로 쓰기를 관리자로 제한하지 않는다.
     //   대신 수정·삭제는 서비스 계층에서 담당자(picId) 본인 또는 전체 수정·삭제 권한자만 가능하도록
     //   검증한다(IDOR 방어). 아래 @PreAuthorize 는 DEPT_JOB_READ/CREATE/UPDATE/DELETE 기능 권한
@@ -130,7 +123,7 @@ public class DeptJobApiController {
             // 파라미터명은 형제 엔드포인트(/boxes)와 동일하게 searchWrd 로 맞춘다.
             // 프론트 ApiService 가 만들어 보내는 이름과 어긋나면 검색이 조용히 무력화된다.
             @RequestParam(required = false) String searchWrd,
-            // [소유 스코프] 'mine'(기본) = 내가 담당자인 업무만, 'dept' = 내 소속 부서(관리자는 전체, DIP I5).
+            // [소유 스코프] 'mine'(기본) = 내가 담당자인 업무만, 'dept' = 내 소속 부서(관리자는 전체).
             //   기본값을 mine 으로 두는 것이 이 파라미터의 핵심이다. 미지정 시 전체가 나오면
             //   토글을 달아도 실제 기본 노출은 전체라 스코프가 이름만 남는다.
             @RequestParam(defaultValue = "mine") String scope,

@@ -27,9 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class RealTimeDashboardService {
 
     /*
-     * [2026-10-20] 전 사용자의 읽지 않은 알림 합계(알림 도메인이 구현하던 대기 알림 수 포트)를 걷었다. 인스턴스마다 5초에 한 번
-     * 인덱스 없는 read_yn 으로 전수 COUNT 를 돌렸지만, 보는 사람이 처리할 수 있는 숫자가 아니었고 그 카드만 이 값을 읽었다.
-     * 내 알림은 머리글 알림함이 개인 큐 구독 하나로 보인다.
+     * 전 사용자의 읽지 않은 알림 합계는 싣지 않는다 — 보는 사람이 처리할 수 있는 숫자가 아니고, 인스턴스마다 5초에 한 번 전수
+     * COUNT 가 된다. 내 알림은 머리글 알림함이 개인 큐 구독 하나로 보인다.
      */
     private final ObjectProvider<PostStatisticsContributor> postStatistics;
     private final ApplicationEventPublisher eventPublisher;
@@ -79,19 +78,13 @@ public class RealTimeDashboardService {
         }
     }
 
-    /**
-     * 활성 사용자 수 증가
-     */
     public void incrementActiveUsers() {
         activeUsers.incrementAndGet();
         visitsPerMinute.incrementAndGet();
     }
 
-    /**
-     * 활성 사용자 수 감소
-     */
     public void decrementActiveUsers() {
-        // 0 하한 강제 — 짝 없는 disconnect/재기동 후 disconnect 로 카운터가 음수가 되어 대시보드에 음수 활성자 수가 방송되던 것 방지.
+        // 0 하한 — 짝 없는 disconnect(재기동 뒤 disconnect 등)로 카운터가 음수가 되어 음수 활성자 수가 방송되지 않게 한다.
         activeUsers.updateAndGet(v -> Math.max(0, v - 1));
     }
 
@@ -99,8 +92,8 @@ public class RealTimeDashboardService {
      * 한국 시간 오늘 생성된 활성 게시글을 DB에서 읽는다. 재시작·다중 인스턴스·자정에도
      * 프로세스가 받은 이벤트 수에 의존하지 않으며, 기존 게시판 통계의 use_yn='Y' 의미를 따른다.
      *
-     * <p>[2026-09-25] 날짜별 GROUP BY 를 합치던 것을 단순 COUNT 로 바꾸고, 같은 한국 날짜 안에서는
-     * {@link #TODAY_POSTS_TTL} 동안 재사용한다. 캐시 키에 날짜를 넣어 자정이 지나면 TTL 과 무관하게 새로 센다.
+     * <p>같은 한국 날짜 안에서는 {@link #TODAY_POSTS_TTL} 동안 재사용한다. 캐시 키에 날짜를 넣어 자정이 지나면 TTL 과
+     * 무관하게 새로 센다.
      */
     private CountSnapshot getTodayPostsCount() {
         try {
@@ -155,9 +148,6 @@ public class RealTimeDashboardService {
         }
     }
 
-    /**
-     * 분당 방문자 수 초기화 (1분 주기)
-     */
     @Scheduled(fixedRate = 60000)
     public void resetVisitsCounter() {
         visitsPerMinute.set(0);

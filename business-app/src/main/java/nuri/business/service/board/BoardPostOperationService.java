@@ -29,10 +29,11 @@ import static nuri.business.service.board.BoardPolicySupport.*;
 /**
  * 게시판 운영 화면의 게시 기간·상단 고정 처리(ADR-0040 결정 3·5·9·10·12, 설계서 §6 B1·B2) — 단건과 일괄, 바뀐 항목의 변경 이력.
  *
- * <p>[2026-11-25 품질 평가 3순위 11] {@link BoardService} 에서 떼어 냈다. 운영자 경로라 작성자의 등록·수정·삭제와 권한·잠금·이력
- * 규칙이 다르다(BOARD_UPDATE_ALL·BOARD_PIN, 대상별 버전 없음, 변경 이력). 판정 본문과 순서는 옮기기 전과 같다. 게시판 진입·글 소속
- * 판정은 같은 의존성으로 직접 만든 {@link BoardAccessService} 에 맡긴다 — 프록시 없이 이 서비스의 쓰기 트랜잭션 안에서 마스터 행을
- * 잠근다.
+ * <p>운영자 경로라 작성자의 등록·수정·삭제({@link BoardService})와 권한·잠금·이력 규칙이 다르다 — 게시 기간 변경은
+ * BOARD_UPDATE_ALL, 상단 고정·해제는 BOARD_PIN 이 필요하고 바뀐 항목을 변경 이력에 남긴다. 단건 기간 변경만 요청 버전을 보고, 일괄
+ * 기간 변경과 상단 고정·해제는 대상별 버전을 받지 않는다. 게시판 진입·글 소속 판정은 같은 의존성으로 직접 만든
+ * {@link BoardAccessService} 에 맡긴다 — 프록시 없이 이 서비스의 쓰기 트랜잭션 안에서 판정하고, 상단 고정·해제는 마스터 행을 먼저
+ * 잠근다(고정은 그 뒤에 상한을 센다).
  */
 @Service
 @Transactional(readOnly = true)

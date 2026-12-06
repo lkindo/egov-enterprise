@@ -34,8 +34,8 @@ public class EgovMessageConfig {
         messageSource.setDefaultEncoding("UTF-8");
         messageSource.setCacheSeconds(60);
         // 지원하지 않는 로케일(예: Accept-Language: fr) 요청이 **JVM 시스템 로케일**로 새지 않게 한다.
-        // 종전 기본값(fallbackToSystemLocale=true)에서는 같은 요청이 개발 PC(ko_KR)에서는 한국어,
-        // CI/운영 리눅스(en_US)에서는 영어로 갈려 응답 언어가 실행 환경에 의존했다.
+        // 아래 두 설정으로 번들 폴백을 시스템 로케일 대신 Locale.KOREAN 으로 고정한다 — 폴백이 시스템 로케일을 따르면
+        // 응답 언어가 개발 PC(ko_KR)·CI/운영 리눅스(en_US)에 따라 갈린다. 요청 로케일은 localeResolver 가 ko/en 으로 수렴시킨다.
         messageSource.setFallbackToSystemLocale(false);
         messageSource.setDefaultLocale(Locale.KOREAN);
         return messageSource;

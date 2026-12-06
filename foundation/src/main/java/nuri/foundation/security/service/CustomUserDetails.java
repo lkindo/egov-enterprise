@@ -60,7 +60,7 @@ public class CustomUserDetails implements UserDetails {
      */
     private final boolean passwordChangeRequired;
     /**
-     * 마지막으로 로그아웃한 시각(2026-10-18). 이보다 먼저 발급된 access token 은 거부된다(JwtTokenProvider) — 로그아웃 뒤
+     * 마지막으로 로그아웃한 시각. 이보다 먼저 발급된 access token 은 거부된다(JwtTokenProvider) — 로그아웃 뒤
      * 남은 access token 이 만료까지 쓰이지 않게 한다. 알 수 없으면(로그아웃한 적 없음) null 이며, 그때는 이 기준으로 거부하지 않는다.
      */
     private final java.time.Instant lastLogoutAt;

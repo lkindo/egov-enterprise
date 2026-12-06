@@ -40,7 +40,7 @@ public class DeptJobService extends BaseAbstractService {
     private final OrganizationManageRepository organizationManageRepository;
     private final DeptJobMapper deptJobMapper;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
-    /** [2026-09-26 DIP B5 F1] 담당자로 지정된 사람에게 알린다(커밋 뒤). */
+    /** 담당자로 지정된 사람에게 알린다(커밋 뒤). */
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     public DeptJobService(DeptJobRepository deptJobRepository,
@@ -93,13 +93,13 @@ public class DeptJobService extends BaseAbstractService {
      *
      * <p><b>⚠ 식별자 축</b> — {@code pic_id} 에 저장되는 값은 <b>esntlId</b> 다
      * ({@link #createDeptJob} 이 {@code CustomUserDetails.getEsntlId()} 를 넣고,
-     * {@link #toDto} 가 {@code userRepository.findByEsntlId(picId)} 로 이름을 푼다).
+     * {@link #toDtos} 가 {@code userRepository.findByEsntlIdIn(picIds)} 로 이름을 푼다).
      * 반면 감사 컬럼 {@code frstRgtrId} 는 <b>loginId</b> 다({@code LoginUserAuditorAware}).
      * 두 축을 뒤바꿔 비교하면 예외 없이 조용히 0건이 되어 "내 업무가 하나도 안 보이는" 증상이 된다 —
      * 이 저장소에서 반복된 실패 유형이라 축을 각각 명시해 비교한다.</p>
      *
-     * <p><b>[담당자 없는 레거시 행]</b> {@code pic_id} 는 물리 스키마상 nullable 이고, 등록 폼에
-     * 담당자 지정 UI 가 없던 시절이나 직접 INSERT 로 들어온 행은 담당자가 비어 있을 수 있다.
+     * <p><b>[담당자 없는 행]</b> {@code pic_id} 는 물리 스키마상 nullable 이라, 예전 등록·직접 INSERT 로 들어온 행은
+     * 담당자가 비어 있을 수 있다. 담당자 계정을 삭제해 공석이 된 업무({@code DeptJobRepository#releasePicByPicIdIn})도 그렇다.
      * 그런 행을 {@code picId = 나} 로만 거르면 <b>아무에게도 보이지 않는 유령 데이터</b>가 된다.
      * 그래서 담당자가 비어 있으면 <b>등록자(frstRgtrId, loginId)</b> 를 담당자로 간주해 되살린다.
      * (쓰기 인가의 폴백 규칙과 동일하다 — {@link #assertPicOrAdmin} 참조.)</p>
@@ -120,10 +120,8 @@ public class DeptJobService extends BaseAbstractService {
             }
             builder.and(mine);
         } else if (!isDeptJobAdmin()) {
-            // [2026-09-25 DIP I5, D3] '부서 전체' 는 **내 소속 부서**의 업무함에 든 업무다(관리자는 전체).
-            //   종전에는 부서를 묻지 않아 모든 부서의 업무가 보였다 — 화면은 '부서 전체' 라고 말했지만
-            //   실제로는 '조직 전체' 였다. 내가 담당인 업무는 다른 부서 업무함에 있어도 함께 보인다
-            //   ('내 업무' 가 '부서 전체' 의 부분집합으로 남도록).
+            // '부서 전체' 는 **내 소속 부서**의 업무함에 든 업무다(관리자는 전체). 내가 담당인 업무는 다른 부서 업무함에
+            //   있어도 함께 보인다('내 업무' 가 '부서 전체' 의 부분집합으로 남도록).
             BooleanBuilder visible = mineCondition(deptJob);
             List<Long> myBoxSns = currentDeptId()
                     .map(myDept -> deptJobBoxRepository.findByDeptId(myDept).stream()
@@ -165,11 +163,11 @@ public class DeptJobService extends BaseAbstractService {
             }
         }
         Pageable requested = required(pageable, "pageable 는 null 일 수 없습니다");
-        // [2026-09-26 DIP C7] 정렬 없는 페이지 조회는 DB 가 순서를 보장하지 않아 페이지 사이에 같은 업무가 겹치거나
-        //   빠질 수 있었다. 요청이 정렬을 주지 않으면 최신순(일련번호 역순)으로 둔다.
+        // 정렬 없는 페이지 조회는 DB 가 순서를 보장하지 않아 페이지 사이에 같은 업무가 겹치거나 빠질 수 있다.
+        //   요청이 정렬을 주지 않으면 최신순(일련번호 역순)으로 둔다.
         Pageable ordered = requested.getSort().isSorted() ? requested
                 : PageRequest.of(requested.getPageNumber(), requested.getPageSize(), Sort.by(Sort.Direction.DESC, "deptTaskSn"));
-        // [2026-09-26 DIP B5 F10] 업무함·부서·담당자 이름은 페이지 단위로 한 번에 읽는다(행마다 조회하던 N+1).
+        // 업무함·부서·담당자 이름은 페이지 단위로 한 번에 읽는다(행마다 조회하면 N+1).
         Page<DeptJob> page = deptJobRepository.findAll(builder, ordered);
         return new org.springframework.data.domain.PageImpl<>(toDtos(page.getContent()), page.getPageable(),
                 page.getTotalElements());
@@ -183,14 +181,14 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     /**
-     * 부서 업무 상세 열람 권한 — 담당자(공석이면 등록자)·같은 부서 구성원·관리자만 통과한다(2026-09-25 DIP I5, D3).
+     * 부서 업무 상세 열람 권한 — 담당자·등록자·같은 부서 구성원·관리자만 통과한다.
      *
-     * <p>종전에는 로그인한 누구나 번호만 바꿔 다른 부서의 업무를 열 수 있었다(IDOR). 같은 부서는 업무가 든
-     * 업무함의 부서({@code dept_task_box.dept_id})와 내 소속 부서({@code tb_user_info.ognz_id})로 판정한다.
-     * 업무함이 없는 업무는 부서를 알 수 없으므로 담당자·관리자만 연다.</p>
+     * <p>번호만 바꿔 다른 부서의 업무를 여는 IDOR 를 막는다. 같은 부서는 업무가 든
+     * 업무함의 부서({@code tb_dept_job_bx.dept_id})와 내 소속 부서({@code tb_user_info.ognz_id})로 판정한다.
+     * 업무함이 없는 업무는 부서를 알 수 없으므로 담당자·등록자·관리자만 연다.</p>
      */
     private void assertCanViewDeptJob(DeptJob deptJob) {
-        // [2026-10-01 결정 22] 업무를 맡긴 등록자도 연다 — 다른 부서 사람에게 맡기면 등록자가 자기 업무를 볼 수 없었다.
+        // 업무를 맡긴 등록자도 연다 — 다른 부서 사람에게 맡겨도 등록자가 자기 업무를 볼 수 있어야 한다.
         if (isDeptJobAdmin() || isAssignee(deptJob) || isRegistrar(deptJob)) {
             return;
         }
@@ -222,7 +220,7 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     /**
-     * [2026-10-01 결정 22] 담당자를 다시 지정한다. 등록자는 맡긴 업무의 담당자만 바꿀 수 있고 내용 수정·삭제는
+     * 담당자를 다시 지정한다. 등록자는 맡긴 업무의 담당자만 바꿀 수 있고 내용 수정·삭제는
      * 담당자·관리자에게 남는다. 새 담당자는 사용 중 계정이어야 하고 알림을 받는다.
      */
     @Transactional
@@ -311,7 +309,7 @@ public class DeptJobService extends BaseAbstractService {
         // [담당자 기본값] 등록 폼(DeptJobForm)에는 비동기 검색 담당자 피커가 있고 선택 값이
         //   picId 로 그대로 온다. 다만 담당자는 선택 항목이라 미지정으로 올 수 있으므로,
         //   그때는 등록자를 담당자로 둔다(null 로 두면 목록의 담당자 칸이 비고 검색조건
-        //   '담당자ID'가 무의미해진다). 축은 이 컨트롤러의 형제 메서드들과 동일하게 esntlId 다.
+        //   '담당자ID'가 무의미해진다). 축은 이 서비스의 형제 메서드들과 동일하게 esntlId 다.
         String picId = (dto.getPicId() != null && !dto.getPicId().isBlank())
                 ? dto.getPicId()
                 : creatorEsntlId;
@@ -347,7 +345,7 @@ public class DeptJobService extends BaseAbstractService {
         // 소유권 검증(IDOR 방어): 담당자 본인 또는 관리자만 수정 가능.
         // URL 의 id 만으로 남의 업무를 고칠 수 없게 한다.
         assertPicOrAdmin(deptJob, "DEPT_JOB_UPDATE_ALL");
-        // [2026-10-18] 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
+        // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
         //   담당자 재지정(reassignDeptJob)도 버전을 올리므로, 재지정 뒤 옛 화면의 저장은 409 가 된다.
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), deptJob.getVersion());
         validatePriority(dto.getPrrtyRnk());
@@ -410,7 +408,6 @@ public class DeptJobService extends BaseAbstractService {
 
     @Transactional
     public void deleteDeptJob(Long deptTaskSn) {
-        // 종전에는 deleteById 로 존재 여부도 소유권도 확인하지 않고 지웠다.
         // 없는 id 는 404 로, 남의 업무는 인가 실패로 되돌린다.
         DeptJob deptJob = deptJobRepository.findById(required(deptTaskSn, "deptTaskSn 은 null 일 수 없습니다"))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
@@ -559,8 +556,8 @@ public class DeptJobService extends BaseAbstractService {
     }
 
     /**
-     * 수정·삭제 가능 여부 — {@link #assertPicOrAdmin} 과 컨트롤러 기능 권한을 예외 대신 boolean 으로 계산한다
-     * (2026-09-26 DIP B4 P5). 같은 부서 사람은 업무를 보지만 고칠 수 있는 사람은 담당자(공석이면 등록자)·관리자뿐이다.
+     * 수정·삭제 가능 여부 — {@link #assertPicOrAdmin} 과 컨트롤러 기능 권한을 예외 대신 boolean 으로 계산한다.
+     * 같은 부서 사람은 업무를 보지만 고칠 수 있는 사람은 담당자(공석이면 등록자)·관리자뿐이다.
      * 표시용 힌트이고 인가는 쓰기 경로가 집행한다.
      */
     private boolean canWrite(DeptJob deptJob, String operationPermission, String overridePermission) {
@@ -583,10 +580,7 @@ public class DeptJobService extends BaseAbstractService {
         return toDtos(List.of(entity)).getFirst();
     }
 
-    /**
-     * 업무함·부서·담당자 이름을 페이지 단위로 한 번씩 읽어 붙인다(2026-09-26 DIP B5 F10).
-     * 종전에는 행마다 업무함·부서·사용자를 따로 조회해, 목록 한 페이지(20행)가 최대 60번의 추가 조회를 냈다.
-     */
+    /** 업무함·부서·담당자 이름을 페이지 단위로 한 번씩 읽어 붙인다 — 행마다 따로 읽으면 한 페이지(20행)에 최대 60번을 더 조회한다. */
     private List<DeptJobDto> toDtos(List<DeptJob> entities) {
         java.util.Map<Long, nuri.business.domain.deptjob.DeptJobBox> boxes = new java.util.HashMap<>();
         java.util.Set<Long> boxSns = entities.stream().map(DeptJob::getDeptTaskBoxSn).filter(Objects::nonNull)
@@ -617,15 +611,9 @@ public class DeptJobService extends BaseAbstractService {
         dto.setReassignable(SecurityUtil.hasPermission("DEPT_JOB_UPDATE")
                 && (isDeptJobAdmin() || isAssignee(entity) || isRegistrar(entity)));
 
-        // [nullable 데이터에 required() 를 걸지 않는다]
-        // dept_task_box_sn·dept_id·pic_id 는 모두 물리 스키마상 nullable 이다. 그런데 종전에는
-        // 세 곳 모두 required()(null 이면 즉시 예외)로 감싸고 있어, 업무함을 지정하지 않은 업무가
-        // 하나라도 있으면 목록·상세 조회가 통째로 400 으로 떨어졌다.
-        // 등록 폼에 업무함 선택 UI 가 생긴 지금도 업무함은 **선택 항목**이라 미지정 업무가
-        // 계속 만들어진다 — 즉 "데이터가 생기는 순간 조회가 깨지는" 구조였다.
-        // (종전에는 컨트롤러 매핑이 없어 등록 자체가 불가능했던 탓에 이 모순이 드러나지 않았다.)
-        // required() 는 프로그래밍 오류를 잡는 가드이지, 비어 있을 수 있는 도메인 값에 쓸 것이 아니다.
-        // 아래 ifPresent 들이 이미 부재를 정상 흐름으로 다루므로 id 가 없으면 조회를 건너뛴다.
+        // nullable 데이터에 required() 를 걸지 않는다 — dept_task_box_sn·dept_id·pic_id 는 모두 물리 스키마상 nullable 이고,
+        //   업무함은 선택 항목이라 미지정 업무가 계속 만들어진다(null 이면 예외를 내면 목록·상세 조회가 통째로 깨진다).
+        //   required() 는 프로그래밍 오류를 잡는 가드이지 비어 있을 수 있는 도메인 값에 쓸 것이 아니므로, id 가 없으면 조회를 건너뛴다.
         nuri.business.domain.deptjob.DeptJobBox box = entity.getDeptTaskBoxSn() == null ? null
                 : boxes.get(entity.getDeptTaskBoxSn());
         if (box != null) {

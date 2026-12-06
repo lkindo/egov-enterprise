@@ -21,9 +21,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * 부서업무함 서비스
- */
 @Service("deptJobBoxService")
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -162,8 +159,8 @@ public class DeptJobBoxService {
         SecurityUtil.assertPermission("DEPT_BOX_UPDATE");
         // 업무함 행을 잠그고 현재 값을 읽는다. 이름·순서만 고치는 수정도 UPDATE 에 담당 부서를 다시 싣는다(@DynamicUpdate 없음) —
         //   잠금 없이 읽은 낡은 부서를 그대로 쓰면, 그 사이 다른 요청이 이 업무함을 옮기고 원래 부서를 지운 뒤 이 저장이 지워진 부서를
-        //   되살린다(2026-11-17 Codex 2차 검토). 잠근 뒤의 현재 값과 비교하므로, 바뀌지 않은 부서는 지금도 이 업무함이 가리키는
-        //   부서이고 부서 삭제가 그 업무함을 센다.
+        //   되살린다. 잠근 뒤의 현재 값과 비교하므로, 바뀌지 않은 부서는 지금도 이 업무함이 가리키는 부서이고 부서 삭제가 그
+        //   업무함을 센다.
         DeptJobBox entity = java.util.Optional.ofNullable(entityManager.find(DeptJobBox.class,
                         Objects.requireNonNull(deptTaskBoxSn), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + deptTaskBoxSn));
@@ -181,10 +178,8 @@ public class DeptJobBoxService {
     /**
      * 부서 업무함 삭제.
      *
-     * <p><b>산하 업무가 남아 있으면 삭제하지 않고 409(RESOURCE_IN_USE)로 되돌린다.</b>
-     * 종전에는 검사 없이 지웠는데, 업무(tb_dept_task_info)는 업무함 id 를 값으로만 들고 있어
-     * (연관관계 매핑도 FK 도 없었다) 함이 사라져도 아무 오류 없이 <b>고아 업무</b>가 남았다.
-     * 고아가 된 업무는 목록의 업무함 이름·부서가 빈 채로 떠돌고 부서 스코프 조회에서 이탈한다.</p>
+     * <p><b>산하 업무가 남아 있으면 삭제하지 않고 409(RESOURCE_IN_USE)로 되돌린다.</b> 업무(tb_dept_task_info)는 업무함을
+     * 연관관계 매핑 없이 값으로 들고 있어, 함이 사라지면 업무함 이름·부서가 빈 고아 업무가 부서 스코프 조회에서 빠진다.</p>
      *
      * <p>V2_32 가 {@code fk_tb_dept_task_info_tb_dept_job_bx}(NO ACTION)를 걸어 DB 차원에서도
      * 고아 발생을 막는다. 이 선(先)검사는 그 제약 위반을 500(DataIntegrityViolation)이 아니라
@@ -195,8 +190,8 @@ public class DeptJobBoxService {
         SecurityUtil.assertPermission("DEPT_BOX_DELETE");
         Long boxSn = Objects.requireNonNull(deptTaskBoxSn);
 
-        // [2026-11-24] 없는 업무함은 404 다 — deleteById 는 없는 행을 조용히 넘겨 성공으로 끝났다. 수정과 같은 행 잠금으로 읽어,
-        //   같은 업무함을 동시에 지우는 두 요청 가운데 뒤 요청도 앞 삭제가 커밋된 뒤의 상태(없음)를 보고 404 가 된다.
+        // 없는 업무함은 조용히 성공하지 않고 404 다. 수정과 같은 행 잠금으로 읽어, 같은 업무함을 동시에 지우는 두 요청 가운데
+        //   뒤 요청도 앞 삭제가 커밋된 뒤의 상태(없음)를 보고 404 가 된다.
         DeptJobBox entity = java.util.Optional.ofNullable(entityManager.find(DeptJobBox.class, boxSn,
                         jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + boxSn));

@@ -30,7 +30,7 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 
 /**
- * [2026-10-02 D2] 메뉴 구조 저장 요청을 검사하고 최종 메뉴 그래프를 계산한다. DB 를 읽거나 쓰지 않는 순수 계산이며
+ * 메뉴 구조 저장 요청을 검사하고 최종 메뉴 그래프를 계산한다. DB 를 읽거나 쓰지 않는 순수 계산이며
  * {@link MenuService#saveMenuStructure} 가 잠근 행을 넘겨준다.
  *
  * <p>새 메뉴는 저장 전까지 번호가 없으므로 {@code new-<숫자>} 키마다 음수 임시 번호를 둔다(첫 새 메뉴가 -1).
@@ -428,7 +428,7 @@ final class MenuStructurePlan {
 
     /**
      * 메뉴 구조 버전 — 메뉴 전체 행(번호 순)의 번호·상위·순서·이름·사용 여부·연결 라우트·설명 요약값.
-     * [2026-10-05] 앱이 읽지 않는 레거시 연결 프로그램을 빼며 형식 표지를 v2 로 올렸다.
+     * 앱이 읽지 않는 레거시 연결 프로그램은 넣지 않는다.
      * 값마다 길이를 앞에 붙여 구분자가 값 안에 있어도 서로 다른 상태가 같은 문자열이 되지 않게 한다.
      */
     static String versionOf(List<MenuRepository.StructureRow> rows) {

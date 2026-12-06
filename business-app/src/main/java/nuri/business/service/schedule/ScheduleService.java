@@ -44,7 +44,7 @@ public class ScheduleService {
     static final String COMPANY_WIDE = "3";
     private static final java.util.Set<String> SCOPES = java.util.Set.of("1", "2", COMPANY_WIDE);
 
-    /** 일정 구분을 확인하고 전사 일정이면 수정 대행 권한을 요구한다. 비어 있는 구분은 종전대로 받는다(개인 목록·달력이 담당자로 거른다). */
+    /** 일정 구분을 확인하고 전사 일정이면 수정 대행 권한을 요구한다. 비어 있는 구분도 받는다(개인 목록·달력이 담당자로 거른다). */
     private static void assertScope(String schdlSeCd) {
         if (schdlSeCd == null || schdlSeCd.isBlank()) return;
         if (!SCOPES.contains(schdlSeCd)) {
@@ -93,7 +93,7 @@ public class ScheduleService {
                 .map(this::convertToDto);
     }
 
-    /** 부서 축 목록 — 로그인 사용자와 같은 부서의 일정. (종전에는 담당자 축이라 '내가 만든 것'만 보였다.) */
+    /** 부서 축 목록 — 로그인 사용자와 같은 부서의 일정. */
     public Page<ScheduleDto> getDeptScheduleList(String schdlSeCd, String loginId, String searchWrd, @NonNull Pageable pageable) {
         return scheduleRepository.searchDeptSchedules(schdlSeCd, resolveDeptId(loginId), searchWrd, Objects.requireNonNull(pageable))
                 .map(this::convertToDto);
@@ -111,8 +111,8 @@ public class ScheduleService {
     private static final java.util.regex.Pattern YEAR_MONTH = java.util.regex.Pattern.compile("[0-9]{4}(?:0[1-9]|1[0-2])");
 
     /**
-     * [2026-10-18] 월 형식을 확인한다. 종전에는 검사 없이 질의에 붙여, {@code 2026-10}·{@code 202613}·빈 값이 오류 없이
-     * 빈 목록이나 다른 달의 일정을 돌려줬다. 형식이 아니면 400 이다.
+     * 월 형식을 확인한다 — 검사 없이 질의에 붙이면 {@code 2026-10}·{@code 202613}·빈 값이 오류 없이 빈 목록이나 다른 달의
+     * 일정을 돌려준다. 형식이 아니면 400 이다.
      */
     private static String requireYearMonth(String yearMonth) {
         if (yearMonth == null || !YEAR_MONTH.matcher(yearMonth).matches() || yearMonth.startsWith("0000")) {
@@ -168,13 +168,13 @@ public class ScheduleService {
         return convertToDto(entity);
     }
 
-    /**
-     * [2026-10-18] 등록·수정의 시작일은 필수다. 월별 달력({@code findMonthlySchedules})과 기간 조회가 시작일로 거르므로
-     * 시작일 없이 저장된 일정은 어느 달력에도 나타나지 않았다. 화면은 이 칸을 필수로 받아 왔고, API 를 직접 부르는 경로만
-     * 비어 들어왔다. 응답 계약은 그대로 둔다 — 시작일 없이 저장된 기존 일정도 목록에서 계속 읽혀야 한다({@code ScheduleDto}).
-     */
     private static final java.util.regex.Pattern STORAGE_DATE = java.util.regex.Pattern.compile(Ymd.OPTIONAL_PATTERN);
 
+    /**
+     * 등록·수정의 시작일은 필수다. 월별 달력({@code findMonthlySchedules})과 기간 조회가 시작일로 거르므로 시작일 없이 저장된
+     * 일정은 어느 달력에도 나타나지 않는다. 응답 계약은 시작일을 비울 수 있게 둔다 — 시작일 없이 저장된 기존 일정도 목록에서
+     * 계속 읽혀야 한다({@code ScheduleDto}).
+     */
     private static void requireStartDate(ScheduleDto dto) {
         if (dto.getSchdlBgngYmd() == null || dto.getSchdlBgngYmd().isBlank()) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "일정 시작일을 입력하세요.");
@@ -249,7 +249,7 @@ public class ScheduleService {
         Schedule entity = scheduleRepository.findById(Objects.requireNonNull(schdlSn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정
-        // [2026-10-18] 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
+        // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다(인가 판정 뒤).
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         requireStartDate(dto);
         // [V2_152] 전사 일정을 고치거나 전사로 바꾸는 일은 대행 권한 보유자만 — 등록자라는 이유로 전사 공지를 고치지 못한다.
@@ -298,8 +298,8 @@ public class ScheduleService {
         Schedule entity = scheduleRepository.findById(schdlSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
 
-        // [IDOR/정체성 수정] 기존 가드는 userId(컨트롤러 esntlId)와 frstRgtrId(loginId)를 비교해 항상 deny-all 이었다.
-        // SecurityUtil 이 SecurityContext 에서 loginId 를 읽어 소유자/관리자를 올바로 판정한다.
+        // 소유 축은 frstRgtrId(loginId)다. 매개변수 userId 가 아니라 SecurityUtil 이 SecurityContext 에서 읽은 loginId 로
+        // 소유자/관리자를 판정한다(IDOR 방어).
         nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "SCHEDULE_DELETE_ALL");
         // [V2_152] 전사 일정은 삭제 대행 권한 보유자만 지운다.
         assertCompanyWideDelete(entity.getSchdlSeCd());
@@ -321,8 +321,8 @@ public class ScheduleService {
 
     /**
      * 수정·삭제 가능 여부 — {@code assertOwnerOrPermission(frstRgtrId, 전체권한)} 과 컨트롤러 기능 권한을 예외 대신 boolean 으로
-     * 계산한다(2026-09-26 DIP B4 P5). 부서 일정은 같은 부서 사람에게 보이지만 고칠 수 있는 사람은 등록자·관리자뿐이라,
-     * 화면이 소유를 모르고 버튼을 그리면 누를 때마다 403 이 났다. 표시용 힌트이고 인가는 쓰기 경로가 집행한다.
+     * 계산한다. 부서 일정은 같은 부서 사람에게 보이지만 고칠 수 있는 사람은 등록자·관리자뿐이라,
+     * 화면이 소유를 모르고 버튼을 그리면 누를 때마다 403 이 난다. 표시용 힌트이고 인가는 쓰기 경로가 집행한다.
      */
     private boolean canModify(Schedule entity, String operationPermission, String overridePermission) {
         if (!nuri.business.security.util.SecurityUtil.hasPermission(operationPermission)) {

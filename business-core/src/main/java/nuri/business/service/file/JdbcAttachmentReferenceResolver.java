@@ -229,25 +229,18 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
     /**
      * The referenced board's community gate applies before either owner or public-post reachability.
      *
-     * <p>[2026-09-25 DIP S7, GAP-DOMAIN-001 ②] 공유 근거는 <b>게시글과 게시판이 모두 사용 중일 때만</b> 생긴다.
-     * 게시글·게시판 삭제는 {@code use_yn='N'} 논리 삭제라 참조 행이 남는다 — 종전에는 이 행이 계속 공유 근거가
-     * 되어, 화면에서 사라진 공개 글의 첨부를 번호만 알면 인증 사용자 누구나 내려받을 수 있었다. 소유 근거는
-     * 그대로 둔다(작성자는 자기 첨부를 계속 받는다). 판정할 수 없는 값({@code NULL})은 사용 중으로 보지 않는다.
+     * <p>공유 근거는 <b>게시글과 게시판이 모두 사용 중일 때만</b> 생긴다(GAP-DOMAIN-001 ②). 게시글·게시판 삭제는
+     * {@code use_yn='N'} 논리 삭제라 참조 행이 남으므로, 이 조건이 없으면 화면에서 사라진 공개 글의 첨부를 번호만 알면 인증 사용자
+     * 누구나 내려받는다. 판정할 수 없는 값({@code NULL})은 사용 중으로 보지 않는다. 글이 삭제돼도 작성자의 소유 근거는 남는다.
      *
-     * <p>[2026-10-23 ADR-0040] 게시 종료일이 지난 글은 조회 대행 권한({@code BOARD_READ_ALL}) 보유자에게만 공유 근거가
-     * 된다. 본문은 종료 글을 작성자·조회 대행 권한자에게만 여는데, 첨부는 이 조건이 없어 번호만 알면 받을 수
-     * 있었다. 조회 대행 권한은 종료일만 면제한다 — 비밀글·논리 삭제 글의 관리자 경로는 지금처럼 {@code FILE_READ_ALL} 하나다.
-     * 기준일은 본문({@code BoardPolicySupport})과 같은 Asia/Seoul 오늘이며, 두 판정의 일치는 {@code BoardAttachmentAccessTest} 가
-     * 대조한다.
+     * <p>게시 종료일이 지난 글, 게시 시작일 전인 예약 글, 사용 안 함 게시판의 글은 본문처럼 조회 대행 권한({@code BOARD_READ_ALL})
+     * 보유자에게만 공유 근거가 된다(ADR-0040 — 사용 안 함은 결정 1, 예약 글은 결정 3). 이 권한은 비밀글·글의 논리 삭제를 면제하지
+     * 않는다 — 그 관리자 경로는 {@code FILE_READ_ALL} 하나다. 기준일은 본문({@code BoardPolicySupport})과 같은 Asia/Seoul 오늘을
+     * 이 조회에서 한 번 계산하며, 두 판정의 일치는 {@code BoardAttachmentAccessTest} 가 대조한다.
      *
-     * <p>[2026-10-23 ADR-0040 결정 1] 조회 대행 권한은 게시판의 사용 안 함도 면제한다 — 본문이 사용 안 함 게시판의 글을
-     * 운영자에게 여는 것과 같다. 글의 논리 삭제는 면제하지 않는다(그 관리자 경로는 {@code FILE_READ_ALL} 이다).
-     * 사용 안 함 게시판에서는 작성자의 소유 근거도 닫는다 — 이용자에게 읽기·쓰기를 모두 닫고 작성자 본인의 정리도 허용하지
-     * 않는다(D1 기각 ②). 소유 근거는 첨부 열람과 삭제(FileAccessPolicy) 양쪽의 근거다.
-     *
-     * <p>[2026-10-23 ADR-0040 결정 3] 게시 시작일 전인 예약 글도 조회 대행 권한 보유자에게만 공유 근거가 된다 — 본문이 예약 글을
-     * 작성자·조회 대행 권한자에게만 여는 것과 같다. 종료일 조건과 따로 둔 절이다. 소유 근거는 그대로라 작성자는 자기 예약 글의
-     * 첨부를 받는다(본문과 같다). 기준일은 이 요청에서 한 번 계산한다.
+     * <p>사용 안 함 게시판에서는 {@code BOARD_READ_ALL} 이 없는 작성자의 소유 근거도 닫는다 — 이용자에게 읽기·쓰기를 모두 닫고
+     * 작성자 본인의 정리도 허용하지 않는다(ADR-0040 결정 1, D1 기각 ②). 이 권한을 가진 작성자는 소유 근거가 남는다. 예약 글은 소유 근거가 그대로라 작성자가 자기 첨부를 받는다(본문과 같다). 소유 근거는
+     * 첨부 열람과 삭제(FileAccessPolicy) 양쪽의 근거다.
      */
     private SourceHit queryBoard(Long fileId, String loginId, String esntlId) {
         String today = LocalDate.ofInstant(clock.instant(), SERVICE_ZONE).format(DateTimeFormatter.BASIC_ISO_DATE);
@@ -498,11 +491,9 @@ public class JdbcAttachmentReferenceResolver implements AttachmentReferenceResol
     /**
      * 술어에 들어 있는 <b>바인드 자리표시자</b> 개수를 센다.
      *
-     * <p><b>작은따옴표 문자열 리터럴 안의 {@code ?} 는 세지 않는다.</b> 이 구분이 없으면
-     * {@code file_url = '/api/v1/files/download?fileId=1'} 같은 술어에서 URL 안의 {@code ?} 까지 세어
-     * 파라미터를 하나 더 바인딩하고, JDBC 는 자리표시자 개수 불일치로 실패한다
-     * (2026-08-04 실측 — 팝업 참조원을 추가하며 드러났다. JDBC 드라이버는 리터럴 안의 {@code ?} 를
-     * 자리표시자로 보지 않으므로 이 함수도 같은 규칙을 따라야 한다).
+     * <p><b>작은따옴표 문자열 리터럴 안의 {@code ?} 는 세지 않는다</b> — JDBC 드라이버가 리터럴 안의 {@code ?} 를 자리표시자로
+     * 보지 않으므로 같은 규칙을 따른다. 이 구분이 없으면 {@code file_url = '/api/v1/files/download?fileId=1'} 같은 술어에서
+     * URL 안의 {@code ?} 까지 세어 파라미터를 하나 더 바인딩하고, JDBC 는 자리표시자 개수 불일치로 실패한다.
      *
      * <p>SQL 표준의 이스케이프({@code ''})는 따옴표 상태를 두 번 토글해 자연히 처리된다.
      */

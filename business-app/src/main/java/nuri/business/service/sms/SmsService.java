@@ -31,9 +31,6 @@ import java.util.Objects;
 import java.util.List;
 import java.util.stream.Collectors;
 
-/**
- * SMS 서비스 구현체
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -95,7 +92,7 @@ public class SmsService {
 
     /**
      * 목록 한 쪽의 발송 건마다 수신자 결과 수를 싣는다(쿼리 한 번). 수신자가 없는 건은 0 이다.
-     * 번호는 싣지 않는다 — 수신자별 결과는 종전대로 수신자 결과 조회가 보인다.
+     * 번호는 싣지 않는다 — 수신자별 결과는 수신자 결과 조회가 보인다.
      */
     private void attachResultCounts(List<SmsResponseDto> rows) {
         List<Long> ids = rows.stream().map(SmsResponseDto::getSmsTrsmSn).filter(Objects::nonNull).toList();
@@ -208,7 +205,7 @@ public class SmsService {
     }
 
     /**
-     * 같은 의도 키로는 한 번만 접수한다(2026-11-25) — 업무 이벤트({@code SmsRequestedEvent})의 키 경로.
+     * 같은 의도 키로는 한 번만 접수한다 — 업무 이벤트({@code SmsRequestedEvent})의 키 경로.
      *
      * <p>결재 결과 알림처럼 영속 작업이 발행하는 요청은 그 작업이 완료 기록 전에 끊기면 다시 실행된다. 그때 같은 키가 실리므로
      * 헤더·수신자와 발송 작업을 새로 만들지 않고 처음 접수의 전송 번호를 돌려준다(백엔드 헌법 제10조 1항). 접수 규칙(본문 거절·
@@ -293,8 +290,8 @@ public class SmsService {
                 .collect(Collectors.toMap(UserContactService.UserContact::esntlId, Function.identity(),
                         (first, second) -> first));
 
-        // [2026-10-01] 번호가 없는 수신자를 한 번에 모두 알린다 — 부서 전체를 담으면 한 명씩 빼며 다시 보내야 했다.
-        //   전체 거부(부분 발송 금지)는 그대로다.
+        // 번호가 없는 수신자를 한 번에 모두 알린다(부서 전체를 담았을 때 한 명씩 빼며 다시 보내지 않게). 발송은 전체를
+        //   거부한다(부분 발송 금지).
         List<String> missing = new ArrayList<>();
         for (SmsRecptnDto recipient : recipients) {
             if (!hasText(recipient.getEsntlId())) continue;
@@ -317,8 +314,7 @@ public class SmsService {
         Map<String, String> receivers = new LinkedHashMap<>();
         for (SmsRecptnDto recipient : recipients) {
             if (hasText(recipient.getEsntlId())) {
-                // 번호가 없는 사용자는 위에서 모두 거부했다 — 여기의 연락처는 늘 번호가 있다(2026-11-25 품질 평가: 같은 확인을
-                //   두 번 하던 분기를 걷었다).
+                // 번호가 없는 사용자는 위에서 모두 거부했다 — 여기의 연락처는 늘 번호가 있다.
                 UserContactService.UserContact contact = contacts.get(recipient.getEsntlId().trim());
                 addReceiver(receivers, nuri.business.domain.sms.SmsRecipientNumber.requireValid(contact.mblTelno()),
                         recipient.getEsntlId().trim());
