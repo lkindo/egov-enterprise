@@ -44,7 +44,6 @@
       "src/services/business/knowledge/knowledgeService.ts",
       "src/app/admin/community/boards",
       "src/app/admin/stats/board",
-      "src/app/admin/stats/data-usage",
       "src/app/admin/help",
       "src/lib/board",
       "src/extensions/board",
@@ -58,8 +57,7 @@
       "/admin/community/board",
       "/admin/community/boards",
       "/admin/help",
-      "/admin/stats/board",
-      "/admin/stats/data-usage"
+      "/admin/stats/board"
     ],
     "exactRoutes": [],
     "menuTabs": [],
@@ -162,7 +160,7 @@
       },
       {
         "path": "frontend/src/extensions/board/stats-panels.ts",
-        "reason": "게시판 기능이 없으면 통계 화면의 게시물·자료 이용 탭과 전체 등록 건수 칸만 사라지고 통계는 그대로입니다."
+        "reason": "게시판 기능이 없으면 통계 화면의 게시물 탭과 전체 등록 건수 칸만 사라지고 통계는 그대로입니다."
       }
     ],
     "ports": []

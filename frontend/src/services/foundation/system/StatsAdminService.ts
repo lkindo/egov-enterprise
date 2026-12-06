@@ -3,7 +3,6 @@ import { ApiService } from '@/services/core/ApiService';
 import {
   getBbsStatsOperation,
   getConnectStats_1Operation,
-  getDataUsageStatsOperation,
   getSummaryOperation,
   getUserStatsOperation,
 } from '@/types/generated-operations';
@@ -13,7 +12,7 @@ import type { StatsPoint, UserActivityStats } from '@/types/generated-zod';
  * 통계 관리 서비스(Admin) — `/api/v1/admin/system/statistics`
  *
  * [2026-10-20] 시계열 응답은 생성 계약의 `StatsPoint`(`date` yyyy-MM-dd · `value`) 한 모양이다. 서버가 날짜 오름차순으로 내고,
- * 측정하는 계열(성공 로그인·사용자 활동·게시물)은 기간의 빈 날을 0 으로 채운다. 자료 이용은 쓰는 쪽이 없어 채우지 않는다.
+ * 측정하는 계열(성공 로그인·사용자 활동·게시물)은 기간의 빈 날을 0 으로 채운다.
  * 종전의 손으로 쓴 `StatsDto`(늘 0 이던 필드 20여 개와 index signature)와 서버가 버리던 `statsKind` 는 걷었다 — 화면은
  * 받은 순서·형식 그대로 그린다. 사용자 활동은 요청 구분 네 계열(`UserActivityStats`)이다.
  */
@@ -52,12 +51,7 @@ class StatsAdminService extends ApiService {
     return this.executeGenerated(getUserStatsOperation, { query: toDateRange(params), config });
   }
 
-  // [2026-10-19] 보고서 통계 조회(getReportStats)는 쓰는 쪽이 없는 원장만 읽어 API 와 함께 걷었다.
-
-  /** 자료이용현황 통계 조회. 기록이 있는 날만 온다(빈 날을 채우지 않는다). */
-  async getDataUsageStats(params?: DateRange, config?: AxiosRequestConfig): Promise<StatsPoint[]> {
-    return this.executeGenerated(getDataUsageStatsOperation, { query: toDateRange(params), config });
-  }
+  // 보고서 통계·자료이용현황 조회는 두지 않는다 — 두 기록에는 쓰는 쪽이 없고 서버에도 그 API 가 없다.
 }
 
 export const statsAdminService = new StatsAdminService();

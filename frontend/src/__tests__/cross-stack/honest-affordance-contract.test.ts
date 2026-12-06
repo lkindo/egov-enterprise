@@ -115,9 +115,9 @@ if (repoPresent(
 describe('통계: 수집되지 않는 지표를 기간 탓으로 돌리지 않는다', () => {
   const client = codeOfSrc('app/admin/stats/IntelligenceHubClient.tsx');
   /*
-   * [허브 분해 H4] 게시물·자료 이용 탭은 게시판의 stats-panels 기여다. 기능 탭의 미수집 여부는 그 기여가 uninstrumented 로
-   * 밝힌다. 게시판이 빠진 생성물에는 기여가 없다. [2026-10-19] 셸의 미수집 목록(CORE_UNINSTRUMENTED_TABS)에 있던 유일한 탭
-   * (운영 보고서)을 걷어 판정은 기여의 표시 하나다 — 아래 판정식이 셸 탭을 다시 섞으면 이 계약이 잡는다.
+   * [허브 분해 H4] 게시물 탭은 게시판의 stats-panels 기여다. 기능 탭의 미수집 여부는 그 기여가 uninstrumented 로 밝힌다.
+   * 게시판이 빠진 생성물에는 기여가 없다. 셸은 미수집 목록을 따로 두지 않아 판정은 기여의 표시 하나다 — 아래 판정식이 셸 탭을
+   * 다시 섞으면 이 계약이 잡는다.
    */
   const uninstrumentedRule = client.match(/const isUninstrumentedTab = [^;]*;/)?.[0] ?? '';
   const BOARD_PANELS = 'extensions/board/stats-panels.ts';
@@ -133,25 +133,22 @@ describe('통계: 수집되지 않는 지표를 기간 탓으로 돌리지 않�
      * [2026-08-28] CONTENT_STATS 는 이 목록에서 빠졌다 — 아래 별도 케이스가 그 근거를 고정한다.
      * [2026-09-25] USER_STATS 도 빠졌다 — writer 가 생겼다. 역시 아래 별도 케이스가 근거를 고정한다.
      */
-    // [2026-10-19] 운영 보고서(REPORTS)는 쓰는 쪽 없는 원장만 읽어 탭·라우트·조회 API·메뉴(V2_134)를 함께 걷었다. 셸 탭은 모두
-    //   값을 쓰는 쪽이 있으므로 셸이 미수집 목록을 다시 두거나 그 탭을 되살리면 이 계약을 고친다.
+    // 운영 보고서(REPORTS)와 자료이용현황(DATA_USAGE)은 쓰는 쪽 없는 기록만 읽어 탭·라우트·조회 API·메뉴(V2_134·V2_163)를 함께
+    //   걷었다. 남은 탭은 모두 값을 쓰는 쪽이 있으므로 셸이 미수집 목록을 다시 두거나 그 탭을 되살리면 이 계약을 고친다.
     expect(uninstrumentedRule, '미수집 판정을 찾지 못했다 — 계약이 vacuous 하다')
       .toBe("const isUninstrumentedTab = activePanel?.kind === 'series' && activePanel.uninstrumented;");
     expect(client).not.toContain("id: 'REPORTS'");
-    // 기능 탭의 미수집 표시가 판정에 든다 — 셸이 기여의 uninstrumented 를 읽지 않으면 자료 이용 탭이 기간 문구로 돌아간다.
+    expect(boardPanels, '쓰는 쪽이 없는 자료 이용 탭이 되살아났다').not.toContain("id: 'DATA_USAGE'");
+    // 기능 탭의 미수집 표시가 판정에 든다 — 셸이 기여의 uninstrumented 를 읽지 않으면 미수집 탭이 기간 문구로 돌아간다.
     expect(client).toMatch(/activePanel\?\.kind === 'series' && activePanel\.uninstrumented/);
-    if (boardPanels) {
-      expect(panelEntry('DATA_USAGE'), 'DATA_USAGE 가 미수집 표시를 잃었다').toContain('uninstrumented: true');
-    }
     expect(client).toContain('아직 수집되지 않습니다');
   });
 
   /**
    * CONTENT_STATS 를 미수집 목록에서 뺀 근거를 **서버 배선에 결속**한다.
    *
-   * 종전에는 이 탭도 `dtaUseStatsRepository.countByDate` 를 불러 DATA_USAGE 와 완전히 같은
-   * 질의였다 — 게시글을 하나도 세지 않았고, 그 표에는 쓰는 코드가 없어 늘 비어 있었다.
-   * 이제 게시글을 실제로 센다.
+   * 종전에는 이 탭이 `dtaUseStatsRepository.countByDate`(자료 이용 기록)를 불렀다 — 게시글을 하나도 세지 않았고, 그 표에는
+   * 쓰는 코드가 없어 늘 비어 있었다. 이제 게시글을 실제로 센다.
    *
    * 목록에서만 빼고 서버가 되돌아가면 화면이 다시 거짓말한다("기간을 바꾸면 나온다"). 그래서
    * 프런트 목록과 서버 배선을 **함께** 검사한다.
@@ -180,8 +177,6 @@ describe('통계: 수집되지 않는 지표를 기간 탓으로 돌리지 않�
     expect(body, '게시물 통계가 다시 자료이용현황 표를 읽는다').toContain('postStatistics');
     expect(body).toContain('countPostsByDate');
     expect(body).not.toContain('dtaUseStatsRepository');
-    // [Phase 0c] 자료 이용 집계도 포트로 옮겼다. 옛 필드 이름만 보면 그 포트를 불러도 통과한다.
-    expect(body).not.toContain('dataUsageStatistics');
     // [2026-10-20] 게시글은 쓰는 쪽이 있는 측정 계열이라 기간의 빈 날을 0 으로 채운다 — 화면이 '기간' 문구를 쓰는 근거다.
     expect(body).toContain('range.measured(');
 
@@ -191,39 +186,6 @@ describe('통계: 수집되지 않는 지표를 기간 탓으로 돌리지 않�
       expect(contributor, '게시글 집계 포트 구현이 게시판을 세지 않는다')
         .toContain('boardRepository.countPostsByDate');
       expect(contributor).not.toContain('dtaUseStatsRepository');
-    }
-  });
-
-  /**
-   * DATA_USAGE 가 미수집인 근거를 **서버 배선에 결속**한다 — 위 CONTENT_STATS 케이스의 반대 방향이다.
-   *
-   * 자료 이용 탭은 `tb_dta_use_stats` 를 읽고 그 표에는 쓰는 코드가 없어 미수집이다. [Phase 0c] 그 질의를
-   * 게시판 도메인의 포트 구현으로 옮겼다. 구현이 게시글을 세도록 바뀌면 숫자가 생기는데 화면은 계속
-   * "수집되지 않는다" 고 말하게 된다. 그래서 포트를 부르는지와 그 구현이 무엇을 읽는지를 함께 본다.
-   */
-  it('DATA_USAGE 는 자료 이용 기록을 읽는다 — 게시글 집계로 갈아 끼우지 않는다', () => {
-    const service = readRepo(
-      'business-core/src/main/java/nuri/business/service/stats/ReportStatsService.java',
-    );
-    const start = service.indexOf('public List<StatsPoint> getDtaUseStatsByDate');
-    expect(start, 'getDtaUseStatsByDate 를 찾지 못했다 — 계약이 vacuous 하다').toBeGreaterThan(-1);
-    const method = service.slice(start);
-    const body = method.slice(0, method.indexOf('}'));
-    expect(body, '자료 이용 통계가 자료 이용 포트를 부르지 않는다').toContain('dataUsageStatistics');
-    expect(body).toContain('countDataUsageByDate');
-    expect(body).not.toContain('postStatistics');
-    // [2026-10-20] 쓰는 쪽이 없는 계열은 빈 날을 0 으로 채우지 않는다 — 채우면 화면의 '미수집' 고지 옆에서 서버가
-    //   측정하지 않은 0 을 날마다 지어낸다. 쓰는 쪽이 생기면 측정 계열로 옮기고 화면의 uninstrumented 를 함께 거둔다.
-    expect(body, '자료 이용 통계가 빈 날을 0 으로 채운다').toContain('range.recorded(');
-    expect(body).not.toContain('range.measured(');
-
-    // 자료 이용 기록도 게시판이 소유한다(Phase 0c) — 게시판이 빠진 생성물에서는 구현이 없다.
-    if (repoPresent('business-app/src/main/java/nuri/business/service/board/stats/BoardDataUsageStatisticsContributor.java')) {
-      const contributor = codeOfRepo('business-app/src/main/java/nuri/business/service/board/stats/BoardDataUsageStatisticsContributor.java');
-      expect(contributor, '자료 이용 포트 구현이 컴포넌트로 등록되지 않는다').toContain('@Component');
-      expect(contributor, '자료 이용 포트 구현이 자료 이용 기록을 읽지 않는다')
-        .toContain('dtaUseStatsRepository.countByDate');
-      expect(contributor).not.toContain('boardRepository');
     }
   });
 

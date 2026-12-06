@@ -81,13 +81,6 @@ export class OperationalExtensionPage {
         await expect(tabControl).toHaveAttribute('aria-selected', 'true');
     }
 
-    // Rough Map
-    async gotoRoughMap() {
-        console.log('>>> Navigating to Rough Map Management');
-        await this.page.goto('/admin/operation/rough-map');
-        await expect(this.page.getByText('약도 및 거점 관리')).toBeVisible();
-    }
-
     // SMS Service
     async gotoSms() {
         console.log('>>> Navigating to SMS Service');

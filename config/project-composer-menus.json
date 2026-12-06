@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "c0c745ae6cea1cacb994c0ea46cc53f7625e17e8a336ba00ed2295f5fec93465",
+  "sourceMigrationHash": "c433b40ece5782dde3aa05a375d9ab698c36eeeaafb88889837c5623865ff6cc",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -633,16 +633,6 @@
       "del_yn": "N"
     },
     {
-      "menu_sn": 9040106,
-      "up_menu_sn": 9040402,
-      "menu_ordr": 5,
-      "menu_nm": "콘텐츠 사용량 통계",
-      "menu_expln": "",
-      "modern_route": "/admin/stats/data-usage",
-      "use_yn": "Y",
-      "del_yn": "N"
-    },
-    {
       "menu_sn": 9040310,
       "up_menu_sn": 9040000,
       "menu_ordr": 1,
@@ -1025,10 +1015,6 @@
     {
       "authrt_cd": "ROLE_ADMIN",
       "menu_sn": 9040104
-    },
-    {
-      "authrt_cd": "ROLE_ADMIN",
-      "menu_sn": 9040106
     },
     {
       "authrt_cd": "ROLE_ADMIN",

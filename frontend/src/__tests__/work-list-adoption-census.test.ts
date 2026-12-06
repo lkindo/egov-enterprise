@@ -47,7 +47,6 @@ const ADOPTER_SCREENS = [
   'src/app/admin/operation/external-hr/ExternalHrClient.tsx',
   'src/app/admin/operation/memo-reports/MemoReportManagementClient.tsx',
   'src/app/admin/operation/rewards/RewardManageClient.tsx',
-  'src/app/admin/operation/rough-map/RoughMapManagementClient.tsx',
   'src/app/admin/patterns/PatternGalleryClient.tsx',
   'src/app/admin/security/authority/SecurityHubClient.tsx',
   'src/app/admin/security/dept-authority/SecurityDeptAuthorityClient.tsx',

@@ -1003,6 +1003,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/CommunityDecisionConcurrencyIntegrationTest.java"
         },
         {
+          "id": "DB-MIG-DATA-USAGE-STATS-MENU-RETIREMENT",
+          "source": "api-server/src/test/java/nuri/api/schema/DataUsageStatsMenuRetirementMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-MIG-DEFERRED-STANDARD-DESIGN",
           "source": "api-server/src/test/java/nuri/api/schema/DeferredStandardDesignMigrationIntegrationTest.java"
         },

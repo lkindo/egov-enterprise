@@ -46,25 +46,6 @@ export const getSummaryOperation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const getDataUsageStatsOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "getDataUsageStats",
-  method: "get",
-  path: "/api/v1/admin/system/statistics/data-usage",
-  requestKind: "none",
-  responseKind: "json",
-  requestRequired: false,
-  multipartParts: null,
-  pathSchema: null,
-  querySchema: z.object({ "fromDate": z.string().optional(), "toDate": z.string().optional() }).strict(),
-  requestSchema: null,
-  responseSchema: z.array(z.lazy(() => StatsPointResponseSchema)),
-  envelopeSchema: ApiResponseListStatsPointResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
 export const getConnectStats_1Operation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
   id: "getConnectStats_1",

@@ -470,18 +470,6 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     ]
   },
   {
-    "route": "/admin/operation/rough-map",
-    "label": "약도 및 거점 관리",
-    "labelSource": "route-ledger",
-    "shellAccess": "admin-system",
-    "dynamic": false,
-    "demo": false,
-    "entry": {"permissions":["EVENT_READ"],"mode":"ANY"},
-    "permissions": [
-      {"code":"EVENT_READ","action":"READ","source":"entry"}
-    ]
-  },
-  {
     "route": "/admin/patterns",
     "label": "업무 화면 패턴 갤러리",
     "labelSource": "route-ledger",
@@ -572,19 +560,6 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   {
     "route": "/admin/stats/board",
     "label": "게시물통계",
-    "labelSource": "menu",
-    "shellAccess": "admin-system",
-    "dynamic": false,
-    "demo": false,
-    "entry": {"permissions":["STATS_ADMIN_READ"],"mode":"ANY"},
-    "permissions": [
-      {"code":"STATS_ADMIN_READ","action":"ADMIN_READ","source":"entry"},
-      {"code":"SURVEY_READ_ALL","action":"READ_ALL","source":"display"}
-    ]
-  },
-  {
-    "route": "/admin/stats/data-usage",
-    "label": "콘텐츠 사용량 통계",
     "labelSource": "menu",
     "shellAccess": "admin-system",
     "dynamic": false,
@@ -1710,8 +1685,7 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
     "screens": [
       "/admin/operation/events",
       "/admin/operation/external-hr",
-      "/admin/operation/rewards",
-      "/admin/operation/rough-map"
+      "/admin/operation/rewards"
     ],
     "relatedScreens": []
   },
@@ -1939,7 +1913,6 @@ const GENERATED_BUNDLES: readonly PermissionBundle[] = [
       "/admin/security/authority",
       "/admin/stats",
       "/admin/stats/board",
-      "/admin/stats/data-usage",
       "/admin/stats/screen",
       "/admin/stats/user",
       "/admin/system/durable-jobs",

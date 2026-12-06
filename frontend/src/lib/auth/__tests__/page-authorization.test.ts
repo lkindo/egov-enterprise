@@ -55,7 +55,6 @@ describe('page permission mapping', () => {
     ['/admin', 'DASHBOARD_READ', 'DASHBOARD_ADMIN_READ'],
     ['/admin/stats', 'STATS_READ', 'STATS_ADMIN_READ'],
     ['/admin/stats/board', 'STATS_READ', 'STATS_ADMIN_READ'],
-    ['/admin/stats/data-usage', 'STATS_READ', 'STATS_ADMIN_READ'],
     ['/admin/stats/screen', 'STATS_READ', 'STATS_ADMIN_READ'],
     ['/admin/stats/user', 'STATS_READ', 'STATS_ADMIN_READ'],
     ['/admin/survey/polls', 'POLL_READ', 'POLL_READ_ALL'],

@@ -1057,13 +1057,6 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/admin/system/statistics/data-usage",
-    "handler": "nuri.api.controller.foundation.controller.system.stats.StatisticsApiController#getDataUsageStats",
-    "access": "PERMISSION",
-    "permission": "STATS_ADMIN_READ"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/admin/system/statistics/summary",
     "handler": "nuri.api.controller.foundation.controller.system.stats.StatisticsApiController#getSummary",
     "access": "PERMISSION",

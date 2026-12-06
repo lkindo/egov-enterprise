@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 450,
-    "generatedDescriptorCount": 450
+    "openApiOperationCount": 449,
+    "generatedDescriptorCount": 449
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 420,
-    "eligible": 396,
+    "total": 419,
+    "eligible": 395,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 396,
+      "generated": 395,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "4550db2f8540b8f79b0578cee055a6a9f4441597e0c11fbc1f70e1cf3062776d",
+  "inventoryHash": "9a9158a8c8d5cf895581ec94cdd714abc04d3c91e25d7e5abc3ecd653d634b03",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -5920,22 +5920,6 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "dbde4a9537d9a046a547"
-    },
-    {
-      "file": "frontend/src/services/foundation/system/StatsAdminService.ts",
-      "owner": "StatsAdminService.getDataUsageStats",
-      "ordinal": 1,
-      "enclosingMethod": "getDataUsageStats",
-      "classification": "generated",
-      "transport": "generated-executor",
-      "callee": "this.executeGenerated",
-      "method": "get",
-      "target": "/api/v1/admin/system/statistics/data-usage",
-      "operationId": "getDataUsageStats",
-      "descriptorName": "getDataUsageStatsOperation",
-      "mappingStatus": "generated-operation",
-      "specialCase": null,
-      "id": "50fde51713e27d0d67a6"
     },
     {
       "file": "frontend/src/services/foundation/system/SurveyAdminService.ts",

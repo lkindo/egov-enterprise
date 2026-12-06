@@ -163,7 +163,7 @@ test('a declared tab menu must match an active menu row of an existing screen', 
 test('all producer domains and tables have one verified ownership or an explicit shared contract', () => {
   const expectedDomains = Object.keys(modules.declarations.features).sort();
   assert.deepEqual(catalog.capabilities.map(capability => capability.id), expectedDomains);
-  // 통계는 고를 수 있는 기능이 아니라 core 다(Phase 0c). 게시물·자료 이용 화면은 게시판이 소유한다.
+  // 통계는 고를 수 있는 기능이 아니라 core 다(Phase 0c). 게시물 화면은 게시판이 소유한다.
   // [2026-10-19] 쓰임이 없던 인터넷 서비스 안내(isg)를 퇴역했다 — 남는 물리 테이블 tb_intrn_svc 는 core 가 소유한다.
   // 기능 수는 위의 정확한 집합 대조가 기능 선언(config/modules)에서 얻는다 — 수를 따로 적지 않는다.
   assert.ok(!catalog.capabilities.some(capability => capability.id === 'stats'));
@@ -175,7 +175,8 @@ test('all producer domains and tables have one verified ownership or an explicit
   assert.deepEqual(catalog.core.menuRoutes.filter(route => route.startsWith('/admin/stats')),
     ['/admin/stats', '/admin/stats/screen', '/admin/stats/user']);
   const board = catalog.capabilities.find(capability => capability.id === 'board');
-  assert.deepEqual(board.menuRoutes.filter(route => route.startsWith('/admin/stats')), ['/admin/stats/board', '/admin/stats/data-usage']);
+  assert.deepEqual(board.menuRoutes.filter(route => route.startsWith('/admin/stats')), ['/admin/stats/board']);
+  // 자료이용현황 메뉴·화면은 걷었지만(V2_163) 물리 테이블은 남아 게시판이 소유한다.
   assert.ok(board.database.tables.includes('tb_dta_use_stats'));
   assert.deepEqual(catalog.mandatory, ['foundation', 'core']);
   const tables = [...new Set([...catalog.core.tables, ...catalog.capabilities.flatMap(capability => capability.database.tables)])].sort();
@@ -592,7 +593,6 @@ test('every computed Java port connection is an integration or a registration-on
     'board>community (CommunityBoardAccessPort)', 'comment>community (CommunityBoardAccessPort)', 'community>template (TemplateAssignmentPolicy)',
     'core>addressbook (LoginIdReferenceContributor)',
     'core>board (AttachmentSourceContributor)', 'core>board (CommonCodeUsageContributor)', 'core>board (DashboardItemProvider)',
-    'core>board (DataUsageStatisticsContributor)',
     'core>board (LoginIdReferenceContributor)',
     'core>board (PostStatisticsContributor)', 'core>cms (AttachmentSourceContributor)', 'core>comment (LoginIdReferenceContributor)',
     'core>community (CommunityBoardAccessPort)', 'core>informalsanction (AttachmentSourceContributor)',

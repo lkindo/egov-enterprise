@@ -13,7 +13,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * 데이터 사용 통계 JPA Entity
+ * 데이터 사용 통계 JPA Entity.
+ *
+ * <p>이 표에 쓰거나 집계하는 제품 경로는 없다. 매핑은 표가 남아 있는 동안 둔다 — 생성기가 {@code @Table} 로 이 표의 소유 기능
+ * (게시판)을 읽고, 첨부 참조원 등록({@code AttachmentSource.DATA_USE_STATS})은 첨부 컬럼을 가진 엔티티와 짝을 이룬다.
  */
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)

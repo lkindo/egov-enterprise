@@ -301,6 +301,57 @@ SELECT authrt_cd, authrt_type_cd, authrt_grnt_cd FROM tb_authrt_grnt_map
 
 **배정을 되살릴 때.** 지운 배정은 `migration:2.135` 이력의 `authrt_cd`·`authrt_grnt_cd`로 복원할 수 있다. 다만 새 앱의 원장에는 이 코드가 없어 권한 스냅샷이 fail-closed로 실패하므로, 구 버전 앱으로 함께 되돌릴 때만 복원한다.
 
+## 자료이용현황 메뉴 퇴역(V2_163)
+
+[V2_163](../../api-server/src/main/resources/db/migration/V2_163__retire_data_usage_stats_menu.sql)은 메뉴 `9040106`(콘텐츠 사용량 통계, 경로 `/admin/stats/data-usage`) 행을 지운다(2026-12-06 사용자 승인). 같은 변경이 그 메뉴가 열던 통계 허브의 '자료이용현황' 탭과 라우트, 조회 API `GET /api/v1/admin/system/statistics/data-usage`를 걷었다. 그 탭이 읽던 `tb_dta_use_stats`에는 쓰는 제품 경로가 없다(2026-12-06 공유 OCI 읽기: 0행). 물리 테이블과 엔티티 매핑은 남긴다([PD-DB-005](pending-decisions.md)).
+
+함께 지우는 것, 예상과 다른 상태에서 건너뛰지 않고 실패하는 세 조건(경로가 다르다·하위 메뉴가 있다·다른 메뉴 행이 같은 화면을 가리킨다), 앱과 같은 릴리스로 적용해야 하는 이유는 [V2_134](#보고서-통계-메뉴-퇴역v2_134)와 같다. 다른 메뉴 행은 V2_134와 달리 경로로 견준다 — 쿼리·프래그먼트·끝 빗금이 붙은 행도 같은 화면을 열기 때문이다. 이력 표지는 `dmnd_idntfr = 'migration:2.163'`이다.
+
+같은 릴리스가 약도 화면(`/admin/operation/rough-map`)도 걷는다. 그 화면에는 시드 메뉴가 없어 지울 행이 없다. 메뉴 관리에서 그 화면에 연결한 행이 있으면 V2_163은 지우지 않고 실패한다 — 그 행을 다른 화면으로 다시 잇거나 지운 뒤 다시 적용한다.
+
+**적용 전 읽기 확인.** 병합본에서 꺼낸 마이그레이션 폴더만 쓴다. 둘째 질의는 0행이어야 한다(아니면 실패). 첫 질의는 두 경우로 갈린다.
+
+- 경로 `/admin/stats/data-usage`·하위 0인 한 행: 그 행을 지운다. 셋째 질의의 행 수만큼 이력이 남고, 넷째 질의는 지워질 즐겨찾기다.
+- 0행: 이미 걷힌 환경이라 아무것도 바꾸지 않는다. 셋째·넷째 질의에 행이 남아 있어도 그대로 둔다(그 배정이 생긴 경위는 이 변경이 판정하지 않는다).
+
+마지막 두 질의는 행 전체를 낸다 — 즐겨찾기의 사용자 ID와 메뉴 행의 등록자 ID가 들어 있다. 출력은 저장소에 붙이지 않고 적용 직전 백업과 같은 접근 제한 자리에 둔다. [공유 OCI 적용 로그](shared-oci-migration-apply-log.md)에는 대상 건수, 백업 확인, 검증 결과만 적는다. 2026-12-06 공유 OCI 읽기: 첫 질의 한 행(상위 `9040402`, 하위 0), 둘째 0행, 셋째 `ROLE_ADMIN` 1행, 넷째 0행.
+
+```sql
+SELECT menu.menu_sn, menu.up_menu_sn, menu.menu_ordr, menu.menu_nm, menu.modern_route, menu.use_yn, menu.del_yn,
+       (SELECT count(*) FROM tb_menu_info child WHERE child.up_menu_sn = menu.menu_sn) AS child_count
+  FROM tb_menu_info menu
+ WHERE menu.menu_sn = 9040106;
+
+SELECT menu_sn, menu_nm, modern_route FROM tb_menu_info
+ WHERE (menu_sn <> 9040106
+        AND rtrim(split_part(split_part(modern_route, '#', 1), '?', 1), '/') = '/admin/stats/data-usage')
+    OR rtrim(split_part(split_part(modern_route, '#', 1), '?', 1), '/') = '/admin/operation/rough-map';
+
+SELECT authrt_cd, authrt_type_cd, authrt_grnt_cd FROM tb_authrt_grnt_map
+ WHERE authrt_type_cd = 'NAVIGATION' AND authrt_grnt_cd = '9040106';
+
+SELECT menu_id, user_id FROM tb_bkmk_menu_mng_rslt WHERE menu_id = 9040106;
+
+SELECT to_jsonb(menu) FROM tb_menu_info menu WHERE menu.menu_sn = 9040106;
+
+SELECT to_jsonb(bookmark) FROM tb_bkmk_menu_mng_rslt bookmark WHERE bookmark.menu_id = 9040106;
+```
+
+**적용 후 읽기 확인.** 행을 지운 경우 첫·셋째·넷째 질의가 모두 0행이고, 다음 질의가 적용 전 셋째 질의의 행 수와 같아야 한다. 메뉴 전체 수와 활성 메뉴 수가 각각 하나 줄어든다(꺼 둔 행이었다면 활성 수는 그대로다). 이미 걷힌 환경이었다면 모든 질의가 적용 전과 같다(`migration:2.163` 이력 건수도 그대로다 — 앞서 이 변경이 지운 환경에는 그때의 이력이 남아 있다). 어느 경우든 `SELECT count(*) FROM tb_dta_use_stats`는 적용 전과 같다(표는 남는다).
+
+```sql
+SELECT authrt_cd, authrt_grnt_cd, chg_rsn FROM tb_authrt_chg_hstry
+ WHERE dmnd_idntfr = 'migration:2.163' AND chg_type_cd = 'REMOVE';
+
+SELECT count(*) AS menus, count(*) FILTER (WHERE use_yn = 'Y') AS active_menus FROM tb_menu_info;
+```
+
+**되돌릴 때.** 메뉴 행과 즐겨찾기에는 감사 표가 없다. 원본은 적용 직전 pg_dump 백업이고, 그다음은 백업과 함께 둔 `to_jsonb` 출력이다. 되살려도 새 앱에는 그 화면과 조회 API가 없으므로 구 버전 앱으로 함께 되돌릴 때만 의미가 있다.
+
+- 메뉴 행: 백업이나 기록한 출력이 둘 다 없으면 새 base의 값으로만 다시 만들 수 있다 — `menu_sn 9040106`, `up_menu_sn 9040402`, `menu_ordr 5`, `menu_nm '콘텐츠 사용량 통계'`, `menu_expln ''`, `modern_route '/admin/stats/data-usage'`, `use_yn 'Y'`, `del_yn 'N'`(이 변경 전 메뉴 snapshot의 값). 감사 열과 메뉴 관리에서 바꾼 순서·설명은 알 수 없다.
+- 즐겨찾기: 백업이나 기록한 출력 없이는 되살릴 수 없다.
+- 배정: `migration:2.163` 이력의 `authrt_cd`와 `authrt_type_cd` `'NAVIGATION'`, `authrt_grnt_cd`로 넣고, 그 배정마다 `GROUP_GRANT`/`ADD` 이력을 남긴다.
+
 ## 2026-09-11 OCI 메뉴 재편 적용 결과
 
 사용자가 승인한 [ADR-0017](../02-architecture/decisions/ADR-0017-task-oriented-menu-navigation.md)의 메뉴 재편을 2026-09-11 13:09 KST에 적용했다. 실행 전 OCI에서 V2_99, 구 6개 테이블 부재와 기존 Contract 감사 1건을 확인했다. 이번 실행은 이미 완료된 Contract나 계정 활성화를 반복하지 않았다.

@@ -35,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class StatisticsApiControllerTest extends BaseControllerTest {
 
     private static final String BASE = "/api/v1/admin/system/statistics/";
-    private static final List<String> SERIES = List.of("data-usage", "bbs", "connect");
+    private static final List<String> SERIES = List.of("bbs", "connect");
 
     private ReportStatsService reportStatsService;
 
@@ -54,7 +54,6 @@ class StatisticsApiControllerTest extends BaseControllerTest {
 
     private void stub(String endpoint, List<StatsPoint> rows) {
         switch (endpoint) {
-            case "data-usage" -> when(reportStatsService.getDtaUseStatsByDate(any(), any())).thenReturn(rows);
             case "bbs" -> when(reportStatsService.getBbsStatsByDate(any(), any())).thenReturn(rows);
             case "connect" -> when(reportStatsService.getConnectStatsByDate(any(), any())).thenReturn(rows);
             default -> throw new IllegalArgumentException(endpoint);
@@ -64,7 +63,6 @@ class StatisticsApiControllerTest extends BaseControllerTest {
     /** 엔드포인트마다 정해진 서비스 메서드 하나만 그 기간으로 불렸는지 본다. */
     private void verifyPeriod(String endpoint, String from, String to) {
         switch (endpoint) {
-            case "data-usage" -> verify(reportStatsService).getDtaUseStatsByDate(from, to);
             case "bbs" -> verify(reportStatsService).getBbsStatsByDate(from, to);
             case "connect" -> verify(reportStatsService).getConnectStatsByDate(from, to);
             case "user" -> verify(reportStatsService).getUserStatsByDate(from, to);
@@ -74,7 +72,7 @@ class StatisticsApiControllerTest extends BaseControllerTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"data-usage", "bbs", "connect"})
+    @ValueSource(strings = {"bbs", "connect"})
     @DisplayName("시계열은 서비스가 낸 {date, value} 를 순서·값 그대로, 그 두 필드만 싣는다")
     void seriesCarryDateAndValueOnly(String endpoint) throws Exception {
         stub(endpoint, points("2026-10-01=3", "2026-10-02=0", "2026-10-03=12"));
@@ -117,7 +115,7 @@ class StatisticsApiControllerTest extends BaseControllerTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"data-usage", "bbs", "connect", "user"})
+    @ValueSource(strings = {"bbs", "connect", "user"})
     @DisplayName("기간을 생략하면 null, 빈 문자열이면 빈 문자열을 그대로 넘긴다 — 기본값은 서비스가 정한다")
     void omittedOrBlankPeriodIsPassedThrough(String endpoint) throws Exception {
         mockMvc.perform(get(BASE + endpoint).accept(MediaType.APPLICATION_JSON)).andExpect(status().isOk());
@@ -130,7 +128,7 @@ class StatisticsApiControllerTest extends BaseControllerTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"data-usage", "bbs", "connect", "user"})
+    @ValueSource(strings = {"bbs", "connect", "user"})
     @DisplayName("받은 기간은 형식을 바꾸지 않고 그대로 넘긴다")
     void explicitPeriodIsPassedVerbatim(String endpoint) throws Exception {
         mockMvc.perform(get(BASE + endpoint).param("fromDate", "2026-08-01").param("toDate", "20260831")
@@ -155,12 +153,11 @@ class StatisticsApiControllerTest extends BaseControllerTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"data-usage", "bbs", "connect", "user"})
+    @ValueSource(strings = {"bbs", "connect", "user"})
     @DisplayName("서비스가 기간을 거부하면(형식·역순·366일 초과) 400 과 그 사유를 싣는다")
     void rejectedPeriodIs400(String endpoint) throws Exception {
         BusinessException tooLong = new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "조회 기간은 366일을 넘을 수 없습니다.");
         switch (endpoint) {
-            case "data-usage" -> when(reportStatsService.getDtaUseStatsByDate(any(), any())).thenThrow(tooLong);
             case "bbs" -> when(reportStatsService.getBbsStatsByDate(any(), any())).thenThrow(tooLong);
             case "connect" -> when(reportStatsService.getConnectStatsByDate(any(), any())).thenThrow(tooLong);
             case "user" -> when(reportStatsService.getUserStatsByDate(any(), any())).thenThrow(tooLong);
@@ -197,7 +194,7 @@ class StatisticsApiControllerTest extends BaseControllerTest {
     }
 
     @Test
-    @DisplayName("세 시계열 경로는 서로 다른 서비스 메서드에 닿는다")
+    @DisplayName("두 시계열 경로는 서로 다른 서비스 메서드에 닿는다")
     void seriesEndpointsReachDistinctServiceMethods() throws Exception {
         for (String endpoint : SERIES) {
             clearInvocations(reportStatsService);

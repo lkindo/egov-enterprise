@@ -35,19 +35,7 @@ class ReportStatsServiceTest {
     /** 시험의 '오늘' — 2026-10-20 KST 정오. */
     private static final Clock TODAY_2026_10_20 = Clock.fixed(Instant.parse("2026-10-20T03:00:00Z"), SEOUL);
 
-    /**
-     * 명시 생성자로 만든다 — 같은 원시 타입 {@code ObjectProvider} 두 개를 {@code @InjectMocks} 는 구분하지 못한다.
-     */
     private ReportStatsService reportStatsService;
-
-    /**
-     * 자료 이용 집계도 게시판 도메인이 구현하는 포트로 받는다({@code tb_dta_use_stats} 는 게시판 데이터다).
-     */
-    @Mock
-    private org.springframework.beans.factory.ObjectProvider<nuri.foundation.core.stats.DataUsageStatisticsContributor> dataUsageStatistics;
-
-    @Mock
-    private nuri.foundation.core.stats.DataUsageStatisticsContributor dataUsageContributor;
 
     /**
      * 게시글 집계는 게시판 도메인이 구현하는 포트로 받는다(GAP-ARCH-001 의 stats→board 역전).
@@ -66,7 +54,7 @@ class ReportStatsServiceTest {
     @BeforeEach
     void setUp() {
         reportStatsService = new ReportStatsService(userLogRepository, loginLogRepository,
-                userRepository, postStatistics, dataUsageStatistics);
+                userRepository, postStatistics);
         reportStatsService.useClock(TODAY_2026_10_20);
     }
 
@@ -153,13 +141,13 @@ class ReportStatsServiceTest {
     @DisplayName("날짜 형식이 틀리면 400(INVALID_INPUT_VALUE)이고 저장소를 부르지 않는다")
     void malformedDatesAreRejectedAsInvalidInput(String malformed) {
         for (org.junit.jupiter.api.function.Executable call : List.<org.junit.jupiter.api.function.Executable>of(
-                () -> reportStatsService.getDtaUseStatsByDate("2026-09-01", malformed),
+                () -> reportStatsService.getBbsStatsByDate("2026-09-01", malformed),
                 () -> reportStatsService.getBbsStatsByDate(malformed, malformed),
                 () -> reportStatsService.getUserStatsByDate(malformed, "20260925"),
                 () -> reportStatsService.getConnectStatsByDate("20260901", malformed))) {
             assertInvalidInput(call);
         }
-        verifyNoInteractions(dataUsageStatistics, postStatistics);
+        verifyNoInteractions(postStatistics);
         verify(userLogRepository, never()).countByDate(anyString(), anyString());
         verify(loginLogRepository, never()).countLoginsByDate(anyString(), anyString());
     }
@@ -167,12 +155,12 @@ class ReportStatsServiceTest {
     @Test
     @DisplayName("시작일이 종료일보다 늦으면 400(INVALID_INPUT_VALUE)이다 — 같은 날은 허용한다")
     void reversedRangeIsRejectedButSingleDayIsAllowed() {
-        assertThat(assertInvalidInput(() -> reportStatsService.getDtaUseStatsByDate("2026-09-26", "2026-09-25")).getMessage())
+        assertThat(assertInvalidInput(() -> reportStatsService.getBbsStatsByDate("2026-09-26", "2026-09-25")).getMessage())
                 .contains("시작일이 종료일보다 늦습니다");
 
-        given(dataUsageStatistics.getIfAvailable()).willReturn(dataUsageContributor);
-        reportStatsService.getDtaUseStatsByDate("2026-09-25", "20260925");
-        verify(dataUsageContributor).countDataUsageByDate("2026-09-25 00:00:00", "2026-09-26 00:00:00");
+        given(postStatistics.getIfAvailable()).willReturn(postStatisticsContributor);
+        reportStatsService.getBbsStatsByDate("2026-09-25", "20260925");
+        verify(postStatisticsContributor).countPostsByDate("2026-09-25 00:00:00", "2026-09-26 00:00:00");
     }
 
     /** 시작·종료일을 포함해 366일(윤년 한 해)까지다. 하루라도 넘으면 저장소를 부르기 전에 400 이다. */
@@ -195,11 +183,10 @@ class ReportStatsServiceTest {
         for (org.junit.jupiter.api.function.Executable call : List.<org.junit.jupiter.api.function.Executable>of(
                 () -> reportStatsService.getConnectStatsByDate(from, to),
                 () -> reportStatsService.getUserStatsByDate(from, to),
-                () -> reportStatsService.getBbsStatsByDate(from, to),
-                () -> reportStatsService.getDtaUseStatsByDate(from, to))) {
+                () -> reportStatsService.getBbsStatsByDate(from, to))) {
             assertThat(assertInvalidInput(call).getMessage()).contains("366일");
         }
-        verifyNoInteractions(dataUsageStatistics, postStatistics);
+        verifyNoInteractions(postStatistics);
         verify(userLogRepository, never()).countByDate(anyString(), anyString());
         verify(loginLogRepository, never()).countLoginsByDate(anyString(), anyString());
     }
@@ -218,17 +205,14 @@ class ReportStatsServiceTest {
             "20240229, 2024-02-29, 2024-03-01",
             "20261231, 2026-12-31, 2027-01-01"
     })
-    @DisplayName("날짜 단위 통계의 모든 조회는 종료일 다음날 0시를 배타적 상한으로 전달한다")
+    @DisplayName("게시물 통계 조회는 종료일 다음날 0시를 배타적 상한으로 전달한다")
     void dateQueriesUseNextDayExclusiveEnd(String day, String normalizedDay, String nextDay) {
         String start = normalizedDay + " 00:00:00";
         String endExclusive = nextDay + " 00:00:00";
         given(postStatistics.getIfAvailable()).willReturn(postStatisticsContributor);
-        given(dataUsageStatistics.getIfAvailable()).willReturn(dataUsageContributor);
 
-        reportStatsService.getDtaUseStatsByDate(day, day);
         reportStatsService.getBbsStatsByDate(day, day);
 
-        verify(dataUsageContributor).countDataUsageByDate(start, endExclusive);
         verify(postStatisticsContributor).countPostsByDate(start, endExclusive);
     }
 
@@ -258,7 +242,6 @@ class ReportStatsServiceTest {
 
         assertThat(rendered(reportStatsService.getBbsStatsByDate("20261001", "20261003")))
                 .containsExactly("2026-10-01=1", "2026-10-02=0", "2026-10-03=3");
-        verifyNoInteractions(dataUsageStatistics);
     }
 
     /**
@@ -330,51 +313,10 @@ class ReportStatsServiceTest {
         assertThat(rendered(stats.delCnt())).containsExactly("2026-10-01=1", "2026-10-02=0", "2026-10-03=0");
     }
 
-    // ── 자료 이용: 쓰는 쪽이 없는 계열 ───────────────────────────────────────────
+    // ── 게시물: 게시판 도메인의 포트 ──────────────────────────────────────────────
 
-    /**
-     * 자료 이용 기록에는 쓰는 경로가 없다(writer 0). 빈 날을 0 으로 채우면 측정하지 않은 값을 0 건으로 말한다 —
-     * 기록이 있는 날만 오름차순으로 싣는다.
-     */
     @Test
-    @DisplayName("일자별 자료 이용 현황은 자료 이용 포트의 기록만 오름차순으로 싣고 빈 날을 채우지 않는다")
-    void dataUsageIsNotGapFilled() {
-        given(dataUsageStatistics.getIfAvailable()).willReturn(dataUsageContributor);
-        given(dataUsageContributor.countDataUsageByDate("2024-01-01 00:00:00", "2024-02-01 00:00:00")).willReturn(rows(
-                new Object[]{"2024-01-31", 2L}, new Object[]{"2024-01-05", 1L}));
-
-        assertThat(rendered(reportStatsService.getDtaUseStatsByDate("2024-01-01", "2024-01-31")))
-                .containsExactly("2024-01-05=1", "2024-01-31=2");
-        assertThat(reportStatsService.getDtaUseStatsByDate("2024-02-01", "2024-02-29")).isEmpty();
-        verifyNoInteractions(postStatistics);
-    }
-
-    /**
-     * 게시판 도메인이 빠진 구성에서는 자료 이용 포트 구현도 없다. 그때의 빈 목록은 "셀 기록이 없다" 는 사실이며,
-     * 통계 화면이 죽어서는 안 된다.
-     */
-    @Test
-    @DisplayName("자료 이용 집계 구현이 없으면 빈 목록이다")
-    void dataUsageStatisticsAreEmptyWhenNoContributorIsPresent() {
-        given(dataUsageStatistics.getIfAvailable()).willReturn(null);
-
-        assertThat(reportStatsService.getDtaUseStatsByDate("2024-01-01", "2024-01-31")).isEmpty();
-    }
-
-    /**
-     * 게시물 통계가 게시글을 실제로 센다.
-     *
-     * <p>[2026-08-28] 종전 {@code getBbsStatsByDate} 는 {@code dtaUseStatsRepository.countByDate}
-     * 를 불렀다 — 바로 위 {@code getDtaUseStatsByDate} 와 <b>완전히 같은 질의</b>다. 즉 게시물
-     * 통계 화면은 게시글을 하나도 세지 않고 자료이용현황과 같은 숫자를 받고 있었고,
-     * {@code tb_dta_use_stats} 에는 쓰는 코드가 없어(writer 0건) 실제로는 늘 비어 있었다.
-     *
-     * <p>두 축을 함께 고정한다 — 게시판 저장소를 부르는가, 그리고 <b>자료 이용 집계를 더 이상 부르지
-     * 않는가</b>. 앞의 것만 검사하면 둘 다 부르는 어중간한 상태가 통과한다. [Phase 0c] 자료 이용 집계는
-     * 포트로 옮겼으므로 그 포트와의 상호작용 자체가 없어야 한다.
-     */
-    @Test
-    @DisplayName("일자별 게시물 통계는 게시글을 센다 — 자료이용현황 표를 읽지 않는다")
+    @DisplayName("일자별 게시물 통계는 게시글 집계 포트로 게시글을 센다")
     void getBbsStatsByDateCountsPosts() {
         given(postStatistics.getIfAvailable()).willReturn(postStatisticsContributor);
         given(postStatisticsContributor.countPostsByDate(anyString(), anyString())).willReturn(new ArrayList<>());
@@ -382,7 +324,6 @@ class ReportStatsServiceTest {
         reportStatsService.getBbsStatsByDate("2024-01-01", "2024-01-31");
 
         verify(postStatisticsContributor).countPostsByDate("2024-01-01 00:00:00", "2024-02-01 00:00:00");
-        verifyNoInteractions(dataUsageStatistics);
     }
 
     /**
