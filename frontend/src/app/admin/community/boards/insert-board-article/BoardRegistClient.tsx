@@ -182,6 +182,7 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
     activeRecordId,
     initialData,
     form,
+    secretRequired: privatePostPolicy === 'REQUIRED',
     selectedMediaFiles,
     onRestoreFiles: (files) => setMediaCache({ scope: mediaScope, files }),
   });

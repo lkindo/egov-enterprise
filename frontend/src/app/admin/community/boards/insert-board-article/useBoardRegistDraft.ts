@@ -13,6 +13,7 @@ export function useBoardRegistDraft({
   activeRecordId,
   initialData,
   form,
+  secretRequired,
   selectedMediaFiles,
   onRestoreFiles,
 }: {
@@ -21,6 +22,8 @@ export function useBoardRegistDraft({
   activeRecordId: number | undefined;
   initialData: BoardInitialData | null | undefined;
   form: UseFormReturn<BoardFormValues>;
+  /** 게시판이 비밀글을 강제한다(비밀글 정책 REQUIRED) — 폼 값과 무관하게 비밀글로 저장되는 글이다. */
+  secretRequired: boolean;
   selectedMediaFiles: File[];
   onRestoreFiles: (files: File[]) => void;
 }) {
@@ -42,6 +45,8 @@ export function useBoardRegistDraft({
     getData: () => ({
       title: form.getValues('pstTtl'),
       content: form.getValues('pstCn'),
+      // 보관하는 것은 화면이 약속한 열람 범위다 — 비밀글을 강제하는 게시판의 글은 폼 값이 공개여도 비밀글이다.
+      secret: secretRequired || form.getValues('scrtYn') === 'Y',
     }),
     getFiles: () => selectedMediaFiles,
     onRestoreFiles,
@@ -49,6 +54,9 @@ export function useBoardRegistDraft({
     onRestore: (data) => {
       form.setValue('pstTtl', data.title, { shouldDirty: true });
       form.setValue('pstCn', data.content, { shouldDirty: true });
+      // 비밀글은 올리는 쪽으로만 되살린다 — 빠뜨리면 비밀로 쓰던 글이 폼 기본값(공개)으로 저장된다. 공개 초안으로 폼을 내리지는
+      // 않는다: 초안을 쓴 뒤 저장된 글이 비밀글로 바뀌었을 수 있고, 공개로 돌리는 선택은 화면에서 다시 고르면 된다.
+      if (data.secret) form.setValue('scrtYn', 'Y', { shouldDirty: true });
     },
   });
 
@@ -60,7 +68,8 @@ export function useBoardRegistDraft({
       const editing = Boolean(activeRecordId);
       if (editing) {
         const draft = peekDraft();
-        if (!draft || (draft.title === (initialData?.pstTtl ?? '') && draft.content === (initialData?.pstCn ?? ''))) return;
+        if (!draft || (draft.title === (initialData?.pstTtl ?? '') && draft.content === (initialData?.pstCn ?? '')
+          && !(draft.secret && !secretRequired && initialData?.scrtYn !== 'Y'))) return;
       } else if (form.getValues('pstTtl') || form.getValues('pstCn')) {
         return;
       }
@@ -78,7 +87,7 @@ export function useBoardRegistDraft({
       if (restore && restoreDraft()) toast('임시저장 데이터를 복구했습니다.', 'success');
     };
     void checkDraft().finally(() => setDraftRestorePending(false));
-  }, [confirm, hasDraft, restoreDraft, peekDraft, toast, activeRecordId, initialData, form, draftScope]);
+  }, [confirm, hasDraft, restoreDraft, peekDraft, toast, activeRecordId, initialData, form, draftScope, secretRequired]);
 
   return { clearDraft, lastSavedAt };
 }

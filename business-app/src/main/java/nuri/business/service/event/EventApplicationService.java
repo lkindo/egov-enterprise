@@ -56,8 +56,8 @@ public class EventApplicationService {
     private final ApplicationEventPublisher eventPublisher;
 
     /**
-     * 지금 신청을 받는 행사 — 담당자가 정한 마감일이 오늘이거나 그 뒤인 행사 — 와, 마감이 지났어도 내가 신청한 끝나지 않은 행사.
-     * 마감일이 없는 행사(기존 행사 포함)는 신청을 받지 않아 나오지 않는다. 자리 수와 내 신청 상태를 함께 싣는다.
+     * 지금 신청을 받는 행사 — 담당자가 정한 마감일이 오늘이거나 그 뒤인 행사 — 와, 마감이 지났거나 마감일이 비워졌어도 내가 신청한
+     * 끝나지 않은 행사. 마감일이 없고 내가 신청한 적도 없는 행사(기존 행사 포함)는 나오지 않는다. 자리 수와 내 신청 상태를 함께 싣는다.
      */
     public Page<OpenEventDto> getOpenEvents(Pageable pageable) {
         String today = today();

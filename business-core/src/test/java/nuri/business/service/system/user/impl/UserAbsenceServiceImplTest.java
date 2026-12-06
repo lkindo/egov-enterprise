@@ -220,8 +220,24 @@ class UserAbsenceServiceImplTest {
 
         org.mockito.Mockito.reset(userRepository);
         org.mockito.Mockito.reset(userAbsenceRepository);
-        delegationFixture(account("B", "P", "Y"));
+        nuri.business.domain.user.entity.User locked = account("B", "P", "N");
+        locked.lockAccount();
+        delegationFixture(locked);
         assertRejected(delegation("B", "20261112", "20261114"), "사용 중이 아니거나 잠긴");
+    }
+
+    @Test
+    @DisplayName("대리결재 지정 — 잠금 시간이 지난 계정은 다음 로그인에서 풀리므로 잠긴 계정으로 보지 않는다")
+    void updateAbsence_AcceptsDelegateWhoseLockHasExpired() {
+        delegationFixture(nuri.business.domain.user.entity.User.builder().esntlId("B").userId("login-B").userNm("B")
+                .pswd("{bcrypt}x").userSttsCd("P").lckYn("Y")
+                .lckLastPnttm(java.time.LocalDateTime.now().minusMinutes(16)).build());
+        given(userAbsenceRepository.findById("A")).willReturn(Optional.empty());
+        given(userAbsenceRepository.findById("B")).willReturn(Optional.empty());
+
+        userAbsenceService.updateAbsence("A", delegation("B", "20261112", "20261114"));
+
+        verify(userAbsenceRepository).save(any());
     }
 
     @Test
