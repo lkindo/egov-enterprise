@@ -346,10 +346,14 @@ public class GlobalExceptionHandler {
         return null;
     }
 
+    /**
+     * 예외 문구는 로그에만 남긴다(백엔드 헌법 제7조 2항). JDK·라이브러리가 던진 문구에는 클래스 이름이나 입력값이 들어 있고,
+     * 사용자에게 보일 문구는 {@link BusinessException} 으로 던진다.
+     */
     @ExceptionHandler(IllegalArgumentException.class)
     protected ResponseEntity<ApiResponse<Void>> handleIllegalArgumentException(IllegalArgumentException e) {
         log.warn(">>> Illegal Argument: {}", e.getMessage());
-        return ResponseEntity.badRequest().body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, resolveMessage(CommonErrorCode.INVALID_INPUT_VALUE, e.getMessage())));
+        return ResponseEntity.badRequest().body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, resolve(CommonErrorCode.INVALID_INPUT_VALUE)));
     }
 
     @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)

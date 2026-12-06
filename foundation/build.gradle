@@ -85,9 +85,7 @@ dependencies {
     //     현재 선택 경계는 docs/04-operations/pending-decisions.md 의 PD-OPS-001 이 관리한다.
 
     // Utils
-    implementation libs.icu4j
     api 'jakarta.servlet:jakarta.servlet-api'
-    implementation libs.commons.lang3
     implementation libs.commons.io
     implementation libs.guava
     implementation libs.jsoup
