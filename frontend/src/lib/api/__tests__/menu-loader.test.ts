@@ -22,7 +22,10 @@ describe('getInitialMenus', () => {
     expect(getHeadMenus).toHaveBeenCalledTimes(1);
     expect(getHeadMenus).toHaveBeenCalledWith({ headers: { Authorization: 'Bearer token-a' } });
     expect(getLeftMenus).not.toHaveBeenCalled();
-    expect(menus).toEqual([work, { ...admin, children: [] }]);
+    expect(menus).toEqual([
+      { menuNo: 1000000, menuNm: '업무', children: [{ menuNo: 1000001, menuNm: '통합검색' }] },
+      { menuNo: 9000000, menuNm: '관리', children: [] },
+    ]);
   });
 
   it('토큰이 없으면 조회하지 않고, 머리 메뉴 조회가 실패하면 빈 메뉴다', async () => {
