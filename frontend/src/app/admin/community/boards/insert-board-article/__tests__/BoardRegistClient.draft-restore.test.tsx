@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => ({
   restoreDraft: vi.fn(),
   saveBoardArticle: vi.fn(),
   toast: vi.fn(),
-  draft: { hasDraft: false, data: null as null | { title: string; content: string } },
+  draft: { hasDraft: false, data: null as null | { title: string; content: string; secret?: boolean } },
 }));
 
 vi.mock('next/navigation', () => ({
@@ -108,7 +108,7 @@ vi.mock('@/app/components/ui/standard-file-uploader', () => ({
 
 const BBS_ID = 'BBSMSTR_AAAAAAAAAAAA';
 
-function renderSubject(props: { pstSn?: number; initialData?: { pstSn?: number; pstTtl?: string; pstCn?: string; atchFileSn?: number } | null } = {}) {
+function renderSubject(props: { pstSn?: number; initialData?: { pstSn?: number; pstTtl?: string; pstCn?: string; atchFileSn?: number; scrtYn?: 'Y' | 'N' } | null } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -144,6 +144,18 @@ describe('BoardRegistClient draft restore (DIP B5 F9)', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['초안이 비밀글이고 저장된 글이 공개이면 묻는다', true, 'N', 1],
+    ['초안이 공개이고 저장된 글이 비밀글이면 묻지 않는다 — 복구는 비밀글을 풀지 않아 바뀌는 것이 없다', false, 'Y', 0],
+  ] as const)('수정 화면에서 글이 같아도 %s', async (_label, secret, scrtYn, prompts) => {
+    mocks.draft = { hasDraft: true, data: { title: '저장된 제목', content: '<p>저장된 본문</p>', secret } };
+    renderSubject({ pstSn: 7, initialData: { ...saved, scrtYn } });
+
+    if (prompts) await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    else await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.confirm).toHaveBeenCalledTimes(prompts);
   });
 
   it('거절하면 저장된 글을 그대로 둔다', async () => {

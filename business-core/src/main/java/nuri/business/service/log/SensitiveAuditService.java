@@ -122,11 +122,21 @@ public class SensitiveAuditService implements SensitiveAuditPort {
      * 예외 문구에는 저장하려던 행(행위자·IP·대상)이 실릴 수 있어 예외 종류와 SQLSTATE 만 남긴다.
      */
     private static BusinessException auditUnavailable(Context context, RuntimeException error) {
-        Throwable root = NestedExceptionUtils.getMostSpecificCause(error);
         log.error("Sensitive audit record could not be saved: operation={}, error={}, rootCause={}, sqlState={}",
-                context.operation(), error.getClass().getName(), root.getClass().getName(),
-                root instanceof java.sql.SQLException sql ? sql.getSQLState() : "-");
+                context.operation(), error.getClass().getName(),
+                NestedExceptionUtils.getMostSpecificCause(error).getClass().getName(), sqlState(error));
         return new BusinessException(CommonErrorCode.SERVER_OVERLOAD, "감사 기록을 저장할 수 없어 민감 작업을 중단했습니다.");
+    }
+
+    /** 원인 사슬에서 처음 만나는 SQLSTATE. 연결 장애는 JDBC 예외 아래에 입출력 예외가 붙어, 가장 안쪽 원인만 보면 놓친다. */
+    private static String sqlState(Throwable error) {
+        java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Throwable cause = error; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql && sql.getSQLState() != null) {
+                return sql.getSQLState();
+            }
+        }
+        return "-";
     }
 
     private SensitiveAuditLog buildLog(Context context, Outcome outcome, Integer status, LocalDateTime occurredAt) {

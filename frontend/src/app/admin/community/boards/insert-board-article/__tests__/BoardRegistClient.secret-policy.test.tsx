@@ -165,6 +165,28 @@ describe('BoardRegistClient 비밀글 정책', () => {
     expect(await submittedSecretYn('게시글 등록')).toBe('Y');
   });
 
+  it('복구는 비밀글 선택을 올리기만 한다 — 그사이 비밀글로 바뀐 저장본을 공개 초안이 되돌리지 않는다', async () => {
+    mocks.meta = { requiredEditPermissions: [], prvtPstPlcyCd: 'OPTIONAL' };
+    renderSubject(editing('Y'));
+    const secret = screen.getByRole('checkbox', { name: '비밀글로 쓰기' });
+
+    act(() => mocks.draftOptions!.onRestore!({ title: '고치던 문의', content: '<p>고치던 본문</p>', secret: false }));
+    expect(secret).toBeChecked();
+    expect(await submittedSecretYn('게시글 수정')).toBe('Y');
+  });
+
+  it('필수(REQUIRED)이면 초안을 비밀글로 보관한다 — 정책이 풀린 뒤 복구해도 비밀글로 보낸다', async () => {
+    mocks.meta = { requiredEditPermissions: [], prvtPstPlcyCd: 'REQUIRED' };
+    const view = renderSubject();
+    expect(mocks.draftOptions!.getData().secret).toBe(true);
+    view.unmount();
+
+    mocks.meta = { requiredEditPermissions: [], prvtPstPlcyCd: 'NONE' };
+    renderSubject();
+    act(() => mocks.draftOptions!.onRestore!({ title: '쓰던 문의', content: '<p>쓰던 본문</p>', secret: true }));
+    expect(await submittedSecretYn('게시글 등록')).toBe('Y');
+  });
+
   it('필수(REQUIRED)이면 선택 없이 비밀글로 저장된다고 말한다 — 새 글에는 바뀐다는 안내가 없다', () => {
     mocks.meta = { requiredEditPermissions: [], prvtPstPlcyCd: 'REQUIRED' };
     renderSubject();

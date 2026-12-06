@@ -76,8 +76,11 @@ class EventInfoRepositoryTest {
         apply(event("마감일을 비운 내 신청", "20261231", null), "ME");
         apply(event("마감일을 비운 끝난 행사", "20261205", null), "ME");
         event("신청을 받은 적 없는 행사", "20261231", null);
+        // 종료일은 API 가 빈 문자열도 받고, 서비스는 빈 값을 '정하지 않음'으로 본다 — 목록도 같아야 한다.
+        apply(event("종료일이 빈 문자열인 내 신청", "", null), "ME");
 
-        assertThat(listedFor("ME")).containsExactly("받는 중", "마감 뒤 내 신청", "마감일을 비운 내 신청");
+        assertThat(listedFor("ME")).containsExactly("받는 중", "마감 뒤 내 신청", "마감일을 비운 내 신청",
+                "종료일이 빈 문자열인 내 신청");
         assertThat(listedFor("STRANGER")).as("남의 신청은 마감 지난·마감일 없는 행사를 내 목록에 올리지 않는다")
                 .containsExactly("받는 중");
     }
