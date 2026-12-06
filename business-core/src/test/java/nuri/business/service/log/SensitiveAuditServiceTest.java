@@ -39,6 +39,41 @@ class SensitiveAuditServiceTest {
     }
 
     @Test
+    void persistenceFailureLogsItsKindWithoutTheRowContents() {
+        // 원인을 남기지 않으면 운영자는 503 만 본다. 예외 문구에는 저장하려던 행이 실릴 수 있어 종류와 SQLSTATE 만 남긴다.
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(SensitiveAuditService.class);
+        var appender = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            when(repository.saveAndFlush(any()))
+                    .thenThrow(new org.springframework.dao.DataIntegrityViolationException("could not execute statement",
+                            new java.sql.SQLException("Failing row contains (login, 127.0.0.1)", "23514")))
+                    // 연결 장애 — SQLSTATE 는 JDBC 예외에 있고 가장 안쪽 원인은 입출력 예외다.
+                    .thenThrow(new org.springframework.dao.DataAccessResourceFailureException("connection lost",
+                            new java.sql.SQLException("An I/O error occurred", "08006", new java.io.IOException("reset by 127.0.0.1"))));
+            assertThatThrownBy(() -> service.attempted(context)).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> service.attempted(context)).isInstanceOf(BusinessException.class);
+            when(repository.saveAllAndFlush(any())).thenThrow(new IllegalStateException("pool exhausted for login"));
+            assertThatThrownBy(() -> service.recordDenied(context, 403)).isInstanceOf(BusinessException.class);
+        } finally {
+            logger.detachAppender(appender);
+        }
+        assertThat(appender.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                .hasSize(3)
+                .allSatisfy(line -> assertThat(line).contains("UserApiController#read").doesNotContain("login", "127.0.0.1"))
+                .satisfiesExactly(
+                        line -> assertThat(line).contains("DataIntegrityViolationException", "java.sql.SQLException", "sqlState=23514"),
+                        line -> assertThat(line).contains("rootCause=java.io.IOException", "sqlState=08006"),
+                        line -> assertThat(line).contains("rootCause=java.lang.IllegalStateException", "sqlState=-"));
+        // 예외 객체를 로거에 넘기면 스택에 예외 문구(행 내용)가 실린다.
+        assertThat(appender.list).allSatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(ch.qos.logback.classic.Level.ERROR);
+            assertThat(event.getThrowableProxy()).isNull();
+        });
+    }
+
+    @Test
     void projectionFailurePropagatesToCallerBeforeResponse() {
         doThrow(new IllegalStateException("projection unavailable")).when(events).publishEvent(any(PrivacyAccessEvent.class));
         assertThatThrownBy(() -> service.prepared(context)).isInstanceOf(IllegalStateException.class);

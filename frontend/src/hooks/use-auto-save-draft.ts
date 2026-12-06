@@ -11,6 +11,13 @@ import {
 
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000;
 
+/** 초안에 보관하는 입력. secret 은 비밀글 선택이다 — 함께 보관하지 않으면 복원한 글이 폼 기본값(공개)으로 돌아간다. */
+interface DraftContent {
+  title: string;
+  content: string;
+  secret?: boolean;
+}
+
 interface AutoSaveOptions {
   /** 사용자/세션·게시판·작업·레코드까지 포함한 초안 격리 범위. null이면 저장하지 않는다. */
   scope: BoardDraftScope | null;
@@ -23,18 +30,16 @@ interface AutoSaveOptions {
   /** 초안 유효기간. 기본 24시간. */
   ttlMs?: number;
   /** 데이터 획득 함수 */
-  getData: () => { title: string; content: string };
+  getData: () => DraftContent;
   /** 데이터 복원 콜백 */
-  onRestore?: (data: { title: string; content: string }) => void;
+  onRestore?: (data: DraftContent) => void;
   /** 미제출 첨부도 같은 사용자·글 범위의 메모리에서만 보관한다. */
   getFiles?: () => File[];
   onRestoreFiles?: (files: File[]) => void;
 }
 
-interface DraftData {
+interface DraftData extends DraftContent {
   version: 2;
-  title: string;
-  content: string;
   savedAt: string;
   expiresAt: number;
 }
@@ -48,6 +53,7 @@ function readDraftFromStorage(fullKey: string | null, epochValue: number): Draft
     const valid = data.version === 2
       && typeof data.title === 'string'
       && typeof data.content === 'string'
+      && (data.secret === undefined || typeof data.secret === 'boolean')
       && typeof data.savedAt === 'string'
       && typeof data.expiresAt === 'number'
       && Number.isFinite(data.expiresAt);
@@ -107,16 +113,18 @@ export function useAutoSaveDraft(options: AutoSaveOptions) {
   // 저장 실행
   const saveDraft = useCallback(() => {
     if (!enabled || !fullKey || ttlMs <= 0 || epoch.value !== getBoardDraftEpoch()) return;
-    const { title, content } = getDataRef.current();
+    const data = getDataRef.current();
+    const { title, content, secret } = data;
 
     // 최소 글자 수 미만이면 저장하지 않음
     if ((title + content).length < minLength) return;
-    if (JSON.stringify({ title, content }) === clearedDataRef.current) return;
+    if (JSON.stringify(data) === clearedDataRef.current) return;
 
     const draft: DraftData = {
       version: 2,
       title,
       content,
+      ...(secret === undefined ? {} : { secret }),
       savedAt: new Date().toISOString(),
       expiresAt: Date.now() + ttlMs,
     };
@@ -140,7 +148,9 @@ export function useAutoSaveDraft(options: AutoSaveOptions) {
     const data = readDraft();
     if (data) {
       if (fullKey) onRestoreFilesRef.current?.(boardDraftMemoryStorage.getFiles(fullKey));
-      onRestoreRef.current?.({ title: data.title, content: data.content });
+      onRestoreRef.current?.({
+        title: data.title, content: data.content, ...(data.secret === undefined ? {} : { secret: data.secret }),
+      });
     }
     return data;
   }, [readDraft, fullKey]);

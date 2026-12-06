@@ -1,6 +1,7 @@
 package nuri.business.service.log;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import nuri.business.domain.log.SensitiveAuditLog;
 import nuri.business.domain.log.SensitiveAuditLogRepository;
 import nuri.business.security.util.SecurityUtil;
@@ -9,6 +10,7 @@ import nuri.foundation.core.event.PrivacyAccessEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -65,7 +68,7 @@ public class SensitiveAuditService implements SensitiveAuditPort {
                     buildLog(context, Outcome.ATTEMPTED, null, now),
                     buildLog(context, Outcome.DENIED, httpStatus, now)));
         } catch (RuntimeException error) {
-            throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD, "감사 기록을 저장할 수 없어 민감 작업을 중단했습니다.");
+            throw auditUnavailable(context, error);
         }
     }
 
@@ -110,8 +113,30 @@ public class SensitiveAuditService implements SensitiveAuditPort {
         try {
             repository.saveAndFlush(buildLog(context, outcome, status, LocalDateTime.now()));
         } catch (RuntimeException error) {
-            throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD, "감사 기록을 저장할 수 없어 민감 작업을 중단했습니다.");
+            throw auditUnavailable(context, error);
         }
+    }
+
+    /**
+     * 감사 기록을 남기지 못하면 민감 작업을 멈춘다(503). 원인을 남기지 않으면 운영자가 DB 장애인지 기록 한도 초과인지 가르지 못한다.
+     * 예외 문구에는 저장하려던 행(행위자·IP·대상)이 실릴 수 있어 예외 종류와 SQLSTATE 만 남긴다.
+     */
+    private static BusinessException auditUnavailable(Context context, RuntimeException error) {
+        log.error("Sensitive audit record could not be saved: operation={}, error={}, rootCause={}, sqlState={}",
+                context.operation(), error.getClass().getName(),
+                NestedExceptionUtils.getMostSpecificCause(error).getClass().getName(), sqlState(error));
+        return new BusinessException(CommonErrorCode.SERVER_OVERLOAD, "감사 기록을 저장할 수 없어 민감 작업을 중단했습니다.");
+    }
+
+    /** 원인 사슬에서 처음 만나는 SQLSTATE. 연결 장애는 JDBC 예외 아래에 입출력 예외가 붙어, 가장 안쪽 원인만 보면 놓친다. */
+    private static String sqlState(Throwable error) {
+        java.util.Set<Throwable> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (Throwable cause = error; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof java.sql.SQLException sql && sql.getSQLState() != null) {
+                return sql.getSQLState();
+            }
+        }
+        return "-";
     }
 
     private SensitiveAuditLog buildLog(Context context, Outcome outcome, Integer status, LocalDateTime occurredAt) {
