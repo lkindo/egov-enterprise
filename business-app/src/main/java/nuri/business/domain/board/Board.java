@@ -7,7 +7,7 @@ import lombok.*;
 import java.io.Serializable;
 
 /**
- * 게시물 엔티티(tb_bbs_item, pst_sn IDENTITY). 빌더는 정적 팩토리 {@link #create} 의 {@code @Builder} 이고, 컬럼 기본값
+ * 게시물 엔티티(pst_sn IDENTITY). 빌더는 정적 팩토리 {@link #create} 의 {@code @Builder} 이고, 컬럼 기본값
  * (useYn="Y", qnaSttsCd="OPEN" 등)은 팩토리가 채운다. 감사 필드는 표준 Auditing 이 채우며, 연관(boardMaster/fileMaster)·comments
  * 컬렉션·{@code @Version} 은 빌더에 없다.
  */
