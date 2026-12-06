@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardRegistClient } from '../BoardRegistClient';
@@ -21,6 +21,10 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   permissions: ['BOARD_CREATE', 'BOARD_UPDATE'],
   meta: { requiredEditPermissions: [] } as Record<string, unknown>,
+  draftOptions: null as null | {
+    getData: () => { title: string; content: string; secret?: boolean };
+    onRestore?: (data: { title: string; content: string; secret?: boolean }) => void;
+  },
 }));
 
 vi.mock('@/queries/board-master-query-options', () => ({ boardMasterQueryOptions: {
@@ -61,11 +65,10 @@ vi.mock('@/app/actions/boardActions', () => ({
 }));
 
 vi.mock('@/hooks/use-auto-save-draft', () => ({
-  useAutoSaveDraft: () => ({
-    clearDraft: mocks.clearDraft,
-    hasDraft: false,
-    restoreDraft: mocks.restoreDraft,
-  }),
+  useAutoSaveDraft: (options: NonNullable<typeof mocks.draftOptions>) => {
+    mocks.draftOptions = options;
+    return { clearDraft: mocks.clearDraft, hasDraft: false, restoreDraft: mocks.restoreDraft };
+  },
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -144,6 +147,22 @@ describe('BoardRegistClient 비밀글 정책', () => {
     fireEvent.click(secret);
 
     expect(await submittedSecretYn('게시글 수정')).toBe('N');
+  });
+
+  it('선택(OPTIONAL)이면 초안에 비밀글 선택을 싣고, 복구한 비밀글 초안은 비밀글로 보낸다', async () => {
+    mocks.meta = { requiredEditPermissions: [], prvtPstPlcyCd: 'OPTIONAL' };
+    renderSubject();
+    const secret = screen.getByRole('checkbox', { name: '비밀글로 쓰기' });
+    expect(mocks.draftOptions!.getData().secret).toBe(false);
+    fireEvent.click(secret);
+    expect(mocks.draftOptions!.getData().secret).toBe(true);
+    fireEvent.click(secret);
+    expect(secret).not.toBeChecked();
+
+    // 다른 화면에 다녀온 뒤의 복구 — 폼은 공개 기본값으로 열려 있다.
+    act(() => mocks.draftOptions!.onRestore!({ title: '쓰던 문의', content: '<p>쓰던 본문</p>', secret: true }));
+    expect(secret).toBeChecked();
+    expect(await submittedSecretYn('게시글 등록')).toBe('Y');
   });
 
   it('필수(REQUIRED)이면 선택 없이 비밀글로 저장된다고 말한다 — 새 글에는 바뀐다는 안내가 없다', () => {

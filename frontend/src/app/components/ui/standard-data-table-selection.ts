@@ -16,7 +16,7 @@ interface StandardTableSelectionOptions<T> {
  * StandardDataTable 의 행 선택 상태.
  *
  * 선택 집합은 페이지·적용 검색어·selectionScope 범위에 귀속한다. 범위가 바뀐 첫 렌더부터 빈 집합으로 보이므로 effect 의 후행
- * setState·추가 렌더 없이 이전 범위의 선택이 섞이지 않는다. 선택은 지금 보이는 행과의 교집합으로만 읽는다 — 일괄 삭제 뒤 목록을
+ * setState 없이 이전 범위의 선택이 섞이지 않고, 저장된 선택도 그때 지워 이전 범위로 돌아와도 되살아나지 않는다. 선택은 지금 보이는 행과의 교집합으로만 읽는다 — 일괄 삭제 뒤 목록을
  * 다시 읽어도 지워진 행의 키가 남으면 선택 수가 틀리고, 헤더 체크박스가 선택 수와 행 수가 우연히 같을 때 켜진다.
  */
 export function useStandardTableSelection<T extends object>({
@@ -37,6 +37,10 @@ export function useStandardTableSelection<T extends object>({
     && selectionState.appliedKeyword === appliedKeyword
     && selectionState.scope === selectionScope;
   const scopedSelectedIds = selectionMatchesScope ? selectionState.ids : EMPTY_SELECTED_IDS;
+  // 범위가 바뀌면 저장된 선택도 지운다(렌더 중 조정) — 남겨 두면 이전 쪽·검색어로 돌아올 때 선택된 채 돌아온다.
+  if (!selectionMatchesScope && selectionState.ids.size > 0) {
+    setSelectionState({ currentPage, appliedKeyword, scope: selectionScope, ids: EMPTY_SELECTED_IDS });
+  }
   const setSelectedIds = useCallback((action: SetStateAction<Set<unknown>>) => {
     setSelectionState(previous => {
       const previousIds = previous.currentPage === currentPage

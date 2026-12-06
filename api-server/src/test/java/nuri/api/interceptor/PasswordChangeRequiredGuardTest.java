@@ -56,9 +56,39 @@ class PasswordChangeRequiredGuardTest {
     void allowsTheWayOut() {
         signIn(true);
         assertThat(pass("GET", "/api/v1/auth/me")).isTrue();
+        assertThat(pass("POST", "/api/v1/auth/login")).isTrue();
+        assertThat(pass("POST", "/api/v1/auth/reissue")).isTrue();
         assertThat(pass("POST", "/api/v1/auth/logout")).isTrue();
         assertThat(pass("GET", "/api/v1/users/me")).isTrue();
         assertThat(pass("PUT", "/api/v1/users/me/password")).isTrue();
+    }
+
+    @Test
+    @DisplayName("도전 토큰으로 이어지는 로그인 추가 인증 단계는 통과한다 — 이전 세션 쿠키가 실린 채 다시 로그인할 수 있다")
+    void allowsChallengeBoundLoginSteps() {
+        signIn(true);
+        assertThat(pass("POST", "/api/v1/auth/mfa/verify")).isTrue();
+        assertThat(pass("POST", "/api/v1/auth/mfa/enrollment/prepare")).isTrue();
+        assertThat(pass("POST", "/api/v1/auth/mfa/enrollment/confirm")).isTrue();
+    }
+
+    @Test
+    @DisplayName("2단계 인증 관리는 인증 경로 아래에 있어도 임시 비밀번호로는 쓰지 못한다")
+    void rejectsMfaAdministrationUnderTheAuthPrefix() {
+        signIn(true);
+        for (String path : List.of("site-policy", "disable", "recovery-codes", "recovery/admin", "reauthenticate",
+                "enrollment/start")) {
+            assertThatThrownBy(() -> pass("POST", "/api/v1/auth/mfa/" + path)).as(path)
+                    .isInstanceOf(BusinessException.class)
+                    .extracting(error -> ((BusinessException) error).getErrorCode())
+                    .isEqualTo(CommonErrorCode.PASSWORD_CHANGE_REQUIRED);
+        }
+        assertThatThrownBy(() -> pass("GET", "/api/v1/auth/mfa/status")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> pass("GET", "/api/v1/auth/mfa/site-policy")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> pass("DELETE", "/api/v1/auth/me")).as("인증 경로도 메서드까지 맞아야 한다")
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> pass("POST", "/api/v1/auth/later-added")).as("새 인증 경로는 열어 주기 전까지 닫혀 있다")
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

@@ -31,6 +31,10 @@ public class UserAbsenceServiceImpl implements UserAbsenceService {
     /** 부재·대리결재 지정의 커밋 사실(2026-11-25, ADR-0025 D13) — 엔드포인트 표지는 시도와 HTTP 결과만 남긴다. */
     private final nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
 
+    /** 로그인 인증과 같은 연속 실패 잠금 시간(분). 지난 잠금은 다음 로그인에서 풀리므로 잠긴 계정으로 보지 않는다. */
+    @org.springframework.beans.factory.annotation.Value("${nuri.security.login.lock-minutes:15}")
+    private long lockMinutes = 15;
+
     public UserAbsenceServiceImpl(UserAbsenceRepository userAbsenceRepository, UserAbsenceMapper userAbsenceMapper,
             UserRepository userRepository, nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit) {
         this.userAbsenceRepository = userAbsenceRepository;
@@ -133,7 +137,8 @@ public class UserAbsenceServiceImpl implements UserAbsenceService {
                 .orElseThrow(() -> invalid("대리결재자로 지정할 수 없는 사용자입니다.")));
         User delegate = userRepository.findById(substitute)
                 .orElseThrow(() -> invalid("대리결재자로 지정할 수 없는 사용자입니다."));
-        if (!"P".equals(delegate.getUserSttsCd()) || delegate.isLocked()) {
+        if (!"P".equals(delegate.getUserSttsCd())
+                || (delegate.isLocked() && !delegate.hasLockExpired(java.time.Duration.ofMinutes(lockMinutes)))) {
             throw invalid("사용 중이 아니거나 잠긴 계정은 대리결재자로 지정할 수 없습니다.");
         }
         userAbsenceRepository.findById(substitute)

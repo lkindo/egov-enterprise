@@ -368,6 +368,23 @@ describe('StandardDataTable', () => {
     expect(within(screen.getByRole('table')).getAllByRole('checkbox')[0]).not.toBeChecked();
   });
 
+  it('이전 쪽으로 돌아와도 버린 선택이 되살아나지 않는다', async () => {
+    const user = userEvent.setup();
+    const page = (currentPage: number) => (
+      <StandardDataTable columns={columns} data={rows} keyField="id" enableSelection
+        bulkActions={[{ label: '삭제', onClick: vi.fn() }]}
+        pagination={{ currentPage, totalPages: 2, onPageChange: vi.fn() }} />
+    );
+    const { rerender } = render(page(1));
+    await user.click(within(screen.getByRole('table')).getAllByRole('checkbox')[1]!);
+    expect(screen.getByRole('button', { name: '삭제' })).toBeInTheDocument();
+
+    rerender(page(2));
+    rerender(page(1));
+    expect(screen.queryByRole('button', { name: '삭제' })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getAllByRole('checkbox')[1]).not.toBeChecked();
+  });
+
   // [2026-10-23 ADR-0040 §5.4] 표 밖의 조회 조건이 바뀌면 같은 키의 행이 남아 있어도 선택을 풀고, 호출부가 그 수를 알린다.
   it('selectionScope 가 바뀌면 남은 행과 겹쳐도 선택을 풀고, 선택 수를 호출부에 알린다', async () => {
     const user = userEvent.setup();

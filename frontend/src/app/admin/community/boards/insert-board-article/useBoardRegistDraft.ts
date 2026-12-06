@@ -42,6 +42,7 @@ export function useBoardRegistDraft({
     getData: () => ({
       title: form.getValues('pstTtl'),
       content: form.getValues('pstCn'),
+      secret: form.getValues('scrtYn') === 'Y',
     }),
     getFiles: () => selectedMediaFiles,
     onRestoreFiles,
@@ -49,6 +50,8 @@ export function useBoardRegistDraft({
     onRestore: (data) => {
       form.setValue('pstTtl', data.title, { shouldDirty: true });
       form.setValue('pstCn', data.content, { shouldDirty: true });
+      // 비밀글 선택도 되살린다 — 빠뜨리면 비밀로 쓰던 글이 폼 기본값(공개)으로 저장된다.
+      if (data.secret !== undefined) form.setValue('scrtYn', data.secret ? 'Y' : 'N', { shouldDirty: true });
     },
   });
 
@@ -60,7 +63,8 @@ export function useBoardRegistDraft({
       const editing = Boolean(activeRecordId);
       if (editing) {
         const draft = peekDraft();
-        if (!draft || (draft.title === (initialData?.pstTtl ?? '') && draft.content === (initialData?.pstCn ?? ''))) return;
+        if (!draft || (draft.title === (initialData?.pstTtl ?? '') && draft.content === (initialData?.pstCn ?? '')
+          && (draft.secret === undefined || draft.secret === (initialData?.scrtYn === 'Y')))) return;
       } else if (form.getValues('pstTtl') || form.getValues('pstCn')) {
         return;
       }

@@ -200,6 +200,16 @@ describe('useAutoSaveDraft', () => {
       expect(onRestore).toHaveBeenCalledWith({ title: '이전 제목', content: '이전 본문' });
     });
 
+    it('비밀글 선택을 함께 보관하고 복원한다 — 빠지면 복원한 글이 공개 기본값으로 돌아간다', () => {
+      const { result, onRestore } = setup({ getData: () => ({ ...LONG, secret: true }) });
+
+      act(() => { result.current.saveDraft(); });
+      expect(JSON.parse(boardDraftMemoryStorage.getItem(FULL_KEY)!)).toMatchObject({ ...LONG, secret: true });
+
+      act(() => { result.current.restoreDraft(); });
+      expect(onRestore).toHaveBeenCalledWith({ ...LONG, secret: true });
+    });
+
     it('TTL이 지난 초안은 첨부와 함께 삭제하고 복원하지 않는다', () => {
       boardDraftMemoryStorage.setItem(FULL_KEY, JSON.stringify(storedDraft({ expiresAt: NOW.getTime() - 1 })));
       boardDraftMemoryStorage.setFiles(FULL_KEY, [new File(['expired'], 'expired.png', { type: 'image/png' })]);
@@ -365,6 +375,15 @@ describe('useAutoSaveDraft', () => {
       expect(boardDraftMemoryStorage.getItem(FULL_KEY)).toBeNull();
       expect(boardDraftMemoryStorage.getFiles(FULL_KEY)).toEqual([]);
     });
+
+    it('정상 제출 뒤에는 비밀글 선택이 실린 같은 입력도 다시 보관하지 않는다', () => {
+      const { result } = setup({ getData: () => ({ ...LONG, secret: true }) });
+      act(() => result.current.saveDraft());
+      act(() => result.current.clearDraft());
+      act(() => result.current.saveDraft());
+      expect(boardDraftMemoryStorage.getItem(FULL_KEY)).toBeNull();
+    });
+
     it('정상 제출 후 초안을 지우고 상태도 되돌린다', () => {
       boardDraftMemoryStorage.setItem(FULL_KEY, JSON.stringify(storedDraft({ title: 'T', content: 'C' })));
       const { result } = setup();
