@@ -27,6 +27,10 @@ const failure = category => new Error(`Isolated release smoke: ${category}.`);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const privateWrite = (file, bytes) => writeFileSync(file, bytes, { mode: 0o600, flag: 'wx' });
+// A bind-mounted file keeps its host owner and mode inside the container. The edge image runs nginx as a non-root
+// user, so on a Linux engine an owner-only template is unreadable and the edge exits at start. The template is the
+// committed public file; secrets stay in privateWrite files.
+const mountedWrite = (file, bytes) => writeFileSync(file, bytes, { mode: 0o644, flag: 'wx' });
 
 // Engine output can contain credentials or cookie values. It is never included in errors.
 export function smokeCommand(command, args, { cwd = ROOT, env = closedEnvironment(), input,
@@ -351,8 +355,8 @@ export async function waitForSmokeHealth(service, { inspect, diagnose, wait = pa
   let container;
   const reject = async reason => {
     try { await diagnose(service, container, reason); }
-    catch { throw failure(`owned service ${reason}; failure diagnostic unavailable`); }
-    throw failure(`owned service ${reason}; sanitized failure diagnostic saved`);
+    catch { throw failure(`owned service ${service} ${reason}; failure diagnostic unavailable`); }
+    throw failure(`owned service ${service} ${reason}; sanitized failure diagnostic saved`);
   };
   for (let attempt = 0; attempt < 150; attempt += 1) {
     container = inspect(service);
@@ -701,7 +705,7 @@ export async function main(args = process.argv.slice(2)) {
     mkdirSync(path.join(folder, 'config/edge'), { recursive: true });
     privateWrite(path.join(folder, 'base.yml'), baseSource);
     privateWrite(path.join(folder, 'prod.yml'), prodSource);
-    privateWrite(path.join(folder, 'config/edge/default.conf.template'), edgeSource);
+    mountedWrite(path.join(folder, 'config/edge/default.conf.template'), edgeSource);
     privateWrite(path.join(folder, 'owned.env'), Object.entries({ DB_URL: 'jdbc:postgresql://db:5432/unused', DB_USERNAME: 'smoke',
       DB_PASSWORD: credentials.database,
       JWT_SIGNING_ACTIVE_KID: credentials.jwtSigningActiveKid,
