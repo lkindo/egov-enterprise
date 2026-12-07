@@ -120,6 +120,6 @@ public class ScheduleApiController {
      */
     private String currentLoginId() {
         return SecurityUtil.getCurrentLoginId().orElseThrow(
-                () -> new BusinessException("로그인이 필요합니다.", CommonErrorCode.UNAUTHORIZED));
+                () -> new BusinessException(CommonErrorCode.UNAUTHORIZED, "로그인이 필요합니다."));
     }
 }

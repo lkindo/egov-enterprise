@@ -48,7 +48,7 @@ public class AddressBookService {
 
     public AddressBookDto getAddressBook(@NonNull Long adbkSn) {
         AddressBook entity = addressBookRepository.findById(adbkSn)
-                .orElseThrow(() -> new BusinessException("주소록을 찾을 수 없습니다: " + adbkSn, CommonErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "주소록을 찾을 수 없습니다: " + adbkSn));
         // [IDOR] 소유자/관리자만 열람(PII) — 목록(searchAddressBooks)이 wrterId 로만 스코핑되므로 상세도 동일 가드가 필요하다.
         // 공개범위(rlsScopeCd) 예외는 두지 않는다: 코드값이 표준화돼 있지 않고('P'/'G'/'PUBLIC'/'COMPANY' 혼재)
         // 목록 조회도 타인의 '공개' 주소록을 노출하지 않으므로, 상세만 여는 것은 열거 취약점이 된다.
@@ -97,7 +97,7 @@ public class AddressBookService {
     @Transactional
     public void updateAddressBook(String userId, AddressBookDto dto) {
         AddressBook entity = addressBookRepository.findByIdForUpdate(Objects.requireNonNull(dto.getAdbkSn()))
-                .orElseThrow(() -> new BusinessException("수정할 주소록이 존재하지 않습니다.", CommonErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "수정할 주소록이 존재하지 않습니다."));
         nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_UPDATE_ALL"); // [IDOR] 소유자/관리자만 수정(PII)
         assertInUse(entity);
 
@@ -105,8 +105,8 @@ public class AddressBookService {
         // 잠금을 얻은 뒤 현재 상태와 요청의 조회 토큰을 비교하고, 충돌이면 어떤 필드도 바꾸지 않는다.
         List<AddressBookUser> existingUsers = addressBookUserRepository.findByAdbkSn(dto.getAdbkSn());
         if (!Objects.equals(createEditToken(entity, existingUsers), dto.getEditToken())) {
-            throw new BusinessException("주소록이 변경되었습니다. 최신 내용을 확인한 뒤 변경을 다시 적용해 주세요.",
-                    CommonErrorCode.CONCURRENT_MODIFICATION);
+            throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION,
+                    "주소록이 변경되었습니다. 최신 내용을 확인한 뒤 변경을 다시 적용해 주세요.");
         }
 
         // useYn 은 생략되면 **기존 값을 보존**한다. 목록 질의(AddressBookRepositoryImpl)는 useYn.eq("Y") 로만 거르므로,
@@ -133,10 +133,10 @@ public class AddressBookService {
                 continue;
             }
             if (!existingById.containsKey(adbkMbrSn)) {
-                throw new BusinessException("이 주소록의 구성원이 아닙니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이 주소록의 구성원이 아닙니다.");
             }
             if (!kept.add(adbkMbrSn)) {
-                throw new BusinessException("같은 구성원이 두 번 들어 있습니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "같은 구성원이 두 번 들어 있습니다.");
             }
         }
 
@@ -170,7 +170,7 @@ public class AddressBookService {
     @Transactional
     public void deleteAddressBook(Long adbkSn) {
         AddressBook entity = addressBookRepository.findByIdForUpdate(adbkSn)
-                .orElseThrow(() -> new BusinessException("삭제할 주소록이 존재하지 않습니다.", CommonErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "삭제할 주소록이 존재하지 않습니다."));
         nuri.business.security.util.SecurityUtil.assertOwnerOrPermission(entity.getFrstRgtrId(), "ADBK_DELETE_ALL"); // [IDOR] 소유자/관리자만 삭제(PII)
 
         entity.update(entity.getAdbkNm(), entity.getRlsScopeCd(), "N");
@@ -199,7 +199,7 @@ public class AddressBookService {
     /** 삭제는 use_yn 을 끄는 논리 삭제다. 목록에서 사라진 주소록을 번호로 다시 열거나 고치지 않는다. */
     private static void assertInUse(AddressBook entity) {
         if (!"Y".equals(entity.getUseYn())) {
-            throw new BusinessException("주소록을 찾을 수 없습니다: " + entity.getAdbkSn(), CommonErrorCode.RESOURCE_NOT_FOUND);
+            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "주소록을 찾을 수 없습니다: " + entity.getAdbkSn());
         }
     }
 

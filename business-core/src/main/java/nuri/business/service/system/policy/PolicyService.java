@@ -131,8 +131,8 @@ public class PolicyService {
         validatePolicyType(type);
         if (systemPolicyRepository.existsById(type)) {
             throw new nuri.foundation.core.exception.BusinessException(
-                    "이미 등록된 정책 유형입니다. 기존 정책을 수정해 주세요.",
-                    nuri.foundation.core.exception.CommonErrorCode.DUPLICATE_RESOURCE);
+                    nuri.foundation.core.exception.CommonErrorCode.DUPLICATE_RESOURCE,
+                    "이미 등록된 정책 유형입니다. 기존 정책을 수정해 주세요.");
         }
         systemPolicyRepository.insert(SystemPolicy.builder()
                 .plcyTypeCd(type).plcyTtl(title).plcyCn(RichTextHtmlSanitizer.sanitize(content)).build());
@@ -163,18 +163,18 @@ public class PolicyService {
     private static void validatePolicyType(String type) {
         if (type == null || type.isBlank()) {
             throw new nuri.foundation.core.exception.BusinessException(
-                    "정책 유형 코드는 비어 있을 수 없습니다.",
-                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
+                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+                    "정책 유형 코드는 비어 있을 수 없습니다.");
         }
         if (type.length() > POLICY_TYPE_MAX_LENGTH) {
             throw new nuri.foundation.core.exception.BusinessException(
-                    "정책 유형 코드는 " + POLICY_TYPE_MAX_LENGTH + "자 이내여야 합니다: " + type.length() + "자",
-                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
+                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+                    "정책 유형 코드는 " + POLICY_TYPE_MAX_LENGTH + "자 이내여야 합니다: " + type.length() + "자");
         }
         if (!type.matches("[A-Z0-9_]+")) {
             throw new nuri.foundation.core.exception.BusinessException(
-                    "정책 유형 코드는 영대문자·숫자·밑줄만 쓸 수 있습니다.",
-                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
+                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+                    "정책 유형 코드는 영대문자·숫자·밑줄만 쓸 수 있습니다.");
         }
     }
 }

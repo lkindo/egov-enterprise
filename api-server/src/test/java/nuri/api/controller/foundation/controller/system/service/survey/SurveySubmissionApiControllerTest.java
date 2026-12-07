@@ -114,7 +114,7 @@ class SurveySubmissionApiControllerTest extends ControllerTestSupport {
     @DisplayName("중복 제출 거부가 성공으로 번역되지 않는다")
     void submit_propagatesDuplicateRejection() throws Exception {
         given(surveyResultService.submitResponse(anyLong(), any(SurveyResponseSubmitDto.class)))
-                .willThrow(new BusinessException("이미 응답한 설문입니다.", CommonErrorCode.INVALID_INPUT_VALUE));
+                .willThrow(new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 응답한 설문입니다."));
 
         mockMvc.perform(post("/api/v1/surveys/7/responses")
                         .contentType(MediaType.APPLICATION_JSON)

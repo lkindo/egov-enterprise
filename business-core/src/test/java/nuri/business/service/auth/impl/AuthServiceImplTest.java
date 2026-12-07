@@ -197,7 +197,7 @@ class AuthServiceImplTest {
         @DisplayName("🔐 정책 거부는 인증 실패(401)로 바뀌고, 사유는 감사 기록에만 남으며 인증을 시도하지 않는다 (DIP D2)")
         void policyRejectionBecomesGenericAuthenticationFailure(
                 nuri.foundation.core.exception.CommonErrorCode policyCode, LoginFailureReason reason, String auditCode) {
-            org.mockito.BDDMockito.willThrow(new BusinessException("허용되지 않은 IP에서의 접속입니다.", policyCode))
+            org.mockito.BDDMockito.willThrow(new BusinessException(policyCode, "허용되지 않은 IP에서의 접속입니다."))
                     .given(loginPolicyManageService).validateLoginPolicy(anyString(), anyString());
 
             assertThatThrownBy(() -> authService.login(loginRequest(null), CLIENT_IP))
@@ -558,8 +558,8 @@ class AuthServiceImplTest {
             RefreshToken stored = storedToken();
             given(jwtTokenProvider.validateRefreshToken(anyString())).willReturn(true);
             given(refreshTokenRepository.findByRfshTkn(nuri.business.domain.auth.RefreshTokenDigest.of("old"))).willReturn(Optional.of(stored));
-            org.mockito.BDDMockito.willThrow(new BusinessException("허용되지 않은 IP에서의 접속입니다.",
-                            nuri.foundation.core.exception.CommonErrorCode.LOGIN_POLICY_IP_MISMATCH))
+            org.mockito.BDDMockito.willThrow(new BusinessException(nuri.foundation.core.exception.CommonErrorCode.LOGIN_POLICY_IP_MISMATCH,
+                            "허용되지 않은 IP에서의 접속입니다."))
                     .given(loginPolicyManageService).validateLoginPolicy(LOGIN_ID, "10.9.9.9");
 
             assertThatThrownBy(() -> authService.reissue("old", "10.9.9.9"))

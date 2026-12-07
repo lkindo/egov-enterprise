@@ -357,11 +357,11 @@ public class LoginPolicyManageService {
     public void validateLoginPolicy(String userId, String clientIp) {
         loginPolicyRepository.findById(userId).ifPresent(policy -> {
             if ("Y".equals(policy.getLmtYn())) {
-                throw new BusinessException("접속이 제한된 계정입니다.", CommonErrorCode.LOGIN_POLICY_LIMITED);
+                throw new BusinessException(CommonErrorCode.LOGIN_POLICY_LIMITED, "접속이 제한된 계정입니다.");
             }
             if (policy.getIpAddr() != null && !policy.getIpAddr().isEmpty()
                     && !sameIpAddress(policy.getIpAddr(), clientIp)) {
-                throw new BusinessException("허용되지 않은 IP에서의 접속입니다.", CommonErrorCode.LOGIN_POLICY_IP_MISMATCH);
+                throw new BusinessException(CommonErrorCode.LOGIN_POLICY_IP_MISMATCH, "허용되지 않은 IP에서의 접속입니다.");
             }
             if (policy.getBgngTm() != null && !policy.getBgngTm().isEmpty() && policy.getEndTm() != null && !policy.getEndTm().isEmpty()) {
                 try {
@@ -375,7 +375,7 @@ public class LoginPolicyManageService {
                             ? (!now.isBefore(startTime) && !now.isAfter(endTime))
                             : (!now.isBefore(startTime) || !now.isAfter(endTime));
                     if (!withinWindow) {
-                        throw new BusinessException("제한된 접속 시간입니다.", CommonErrorCode.LOGIN_POLICY_TIME_RESTRICTED);
+                        throw new BusinessException(CommonErrorCode.LOGIN_POLICY_TIME_RESTRICTED, "제한된 접속 시간입니다.");
                     }
                 } catch (BusinessException ex) {
                     throw ex;
@@ -386,8 +386,8 @@ public class LoginPolicyManageService {
                     //   관리자에게 문의하지 않아 파손이 방치된다.
                     log.warn(">>> [LoginPolicy] 접속시간 정책 형식 오류로 접속을 차단한다.");
                     throw new BusinessException(
-                            "접속 시간 정책이 올바르지 않습니다. 관리자에게 문의해 주세요.",
-                            CommonErrorCode.LOGIN_POLICY_TIME_RESTRICTED);
+                            CommonErrorCode.LOGIN_POLICY_TIME_RESTRICTED,
+                            "접속 시간 정책이 올바르지 않습니다. 관리자에게 문의해 주세요.");
                 }
             }
         });

@@ -45,7 +45,7 @@ public class CommonCodeChangeService extends BaseAbstractService {
         boolean byGroup = StringUtils.hasText(cdId);
         boolean byClassification = StringUtils.hasText(clsfCd);
         if (byGroup && byClassification) {
-            throw new BusinessException("그룹 ID 와 분류 코드는 함께 줄 수 없습니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "그룹 ID 와 분류 코드는 함께 줄 수 없습니다.");
         }
         Page<CommonCodeChange> page = byGroup
                 ? changeRepository.findByCdIdOrderByCrtDtDescComCdChgHstrySnDesc(cdId.trim(), pageable)

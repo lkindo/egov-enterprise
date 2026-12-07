@@ -403,7 +403,7 @@ class UserServiceTest {
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_USER"));
             
             userService.updateUser("user1", UserDto.builder().version(0).build());
-            verify(user).update(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
+            verify(user).updateProfile(any(User.ProfileChange.class));
             verify(user).markProfileEdited();
             verify(authorizationAdministration, never()).lockAdministration();
         }
