@@ -4630,7 +4630,7 @@ export interface paths {
         };
         /**
          * 사용 중인 공통코드 상세 목록 조회
-         * @description 로그인한 사용자가 그룹의 사용 중인 상세 코드를 코드 순으로 읽습니다. 그룹과 그 분류도 사용 중이어야 하며, 없거나 사용 안 함인 그룹은 빈 목록입니다. 그룹 ID 가 20자를 넘으면 400 입니다. 화면이 새 그룹을 읽으면 그 기능에 공통코드 사용처(CommonCodeUsageContributor)를 함께 둡니다 — 그래야 관리 화면이 그 그룹을 '이 제품이 읽음'으로 보입니다.
+         * @description 로그인한 사용자가 그룹의 사용 중인 상세 코드를 코드 순으로 읽습니다. 값(dtlCd)과 이름(dtlCdNm)만 싣고 설명은 싣지 않습니다. 이름이 없는 행은 상세 코드 값을 이름으로 줍니다. 그룹과 그 분류도 사용 중이어야 하며, 없거나 사용 안 함인 그룹은 빈 목록입니다. 그룹 ID 가 20자를 넘으면 400 입니다. 화면이 새 그룹을 읽으면 그 기능에 공통코드 사용처(CommonCodeUsageContributor)를 함께 둡니다 — 그래야 관리 화면이 그 그룹을 '이 제품이 읽음'으로 보입니다.
          */
         get: operations["getActiveCodes"];
         put?: never;
@@ -10680,29 +10680,23 @@ export interface components {
              */
             totalPage: number;
         };
-        ApiResponseListCommonCodeDto: {
+        ApiResponseListCommonCodeOptionResponse: {
             success?: boolean;
             /** Format: int32 */
             status?: number;
             code?: string;
             message?: string;
-            data?: components["schemas"]["CommonCodeDto"][];
+            data?: components["schemas"]["CommonCodeOptionResponse"][];
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
         };
-        /** @description 공통코드 DTO */
-        CommonCodeDto: {
-            /** @description 코드그룹 ID */
-            cdId: string;
-            /** @description 코드 */
+        /** @description 업무 화면 선택 목록의 공통코드 항목 */
+        CommonCodeOptionResponse: {
+            /** @description 상세 코드(선택 값) */
             dtlCd: string;
-            /** @description 코드명 */
+            /** @description 보이는 이름. 이름이 없는 행은 상세 코드 값이다 */
             dtlCdNm: string;
-            /** @description 코드설명 */
-            dtlCdExpln?: string;
-            /** @description 사용여부 */
-            useYn: string;
         };
         ApiResponsePageResponseBoardDto: {
             success?: boolean;
@@ -11327,6 +11321,30 @@ export interface components {
             mdfcnDt?: string;
             /** Format: int64 */
             atchFileSn?: number;
+        };
+        ApiResponseListCommonCodeDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["CommonCodeDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 공통코드 DTO */
+        CommonCodeDto: {
+            /** @description 코드그룹 ID */
+            cdId: string;
+            /** @description 코드 */
+            dtlCd: string;
+            /** @description 코드명 */
+            dtlCdNm: string;
+            /** @description 코드설명 */
+            dtlCdExpln?: string;
+            /** @description 사용여부 */
+            useYn: string;
         };
         ApiResponseListApprovalSavedLineSummaryDto: {
             success?: boolean;
@@ -37645,7 +37663,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ApiResponseListCommonCodeDto"];
+                    "application/json": components["schemas"]["ApiResponseListCommonCodeOptionResponse"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

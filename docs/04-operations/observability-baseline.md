@@ -61,18 +61,14 @@ npm run verify:alerts
 
 2026-12-05 로컬 검증은 `SUCCESS: 15 rules found`와 22개 테스트 그룹 통과였다. Alertmanager 기본 템플릿
 ([alertmanager.yml](../../config/observability/alertmanager.yml))은 `critical`→`warning` 억제와 `EgovDbConnectionPoolTimeout`→`EgovApiServerErrorRateHigh` 억제를 포함하고 경보를 메일로 보낸다.
-관측 오버레이를 켤 때 아래 셋을 함께 준다(값에는 영문·숫자와 `@ . _ + : , -` 만 쓴다 — 기동 스크립트가 다른 문자를 거부한다).
+관측 오버레이를 켤 때 메일 값 셋을 함께 준다 — 기동 명령은 아래 [선택형 관측 스택 오버레이](#선택형-관측-스택-오버레이)에 있다.
+Alertmanager 는 주소 형식을 첫 발송 때에야 보므로 기동 스크립트가 미리 본다: 값에는 영문·숫자와 `@ . _ + : , -` 만 쓰고,
+보내는 주소는 하나, 받는 주소는 쉼표로 이은 메일 주소, SMTP 서버는 `host:port` 다. 587·25 는 STARTTLS 로, 465 는 처음부터 TLS 로 붙는다.
 
-```bash
-ALERT_SMTP_SMARTHOST=smtp.example.go.kr:25 \
-ALERT_EMAIL_FROM=alertmanager@example.go.kr \
-ALERT_EMAIL_TO=ops@example.go.kr,oncall@example.go.kr \
-GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD=<강한_비밀번호> \
-  docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
-```
-
-SMTP 인증(`smtp_auth_username`·`smtp_auth_password_file`)·TLS 없는 내부 중계·웹훅 전환은 템플릿 머리주석을 따라 기관이 고치고,
-실제 전달은 시험 경보 한 건으로 확인한다(`amtool alert add` 또는 임계값을 잠시 낮춘 규칙).
+SMTP 인증(`smtp_auth_username`·`smtp_auth_password_file`)·TLS 없는 내부 중계·웹훅 전환은 템플릿 머리주석을 따라 기관이 고친다
+(웹훅만 쓰면 오버레이의 메일 필수값과 기동 스크립트도 함께 고친다). 템플릿이나 메일 값을 바꾸면 `/-/reload` 가 아니라 컨테이너를
+다시 만든다(`... up -d --force-recreate alertmanager`) — 기동 때 만든 사본을 읽기 때문이다. 실제 전달은 시험 경보 한 건으로
+확인한다(`amtool alert add` 또는 임계값을 잠시 낮춘 규칙).
 
 | 경보 | 조건(시작점) | 먼저 볼 것 |
 |---|---|---|
@@ -103,6 +99,9 @@ API 가용성 경보 운영 메모:
 기본 [docker-compose.prod.yml](../../docker-compose.prod.yml) 은 `MANAGEMENT_ADDRESS=127.0.0.1` 격리를 유지한다. Prometheus 와 Grafana 를 함께 띄울 때만 [docker-compose.observability.yml](../../docker-compose.observability.yml) 을 마지막 `-f` 로 겹친다.
 
 ```bash
+ALERT_SMTP_SMARTHOST=smtp.example.go.kr:587 \
+ALERT_EMAIL_FROM=alertmanager@example.go.kr \
+ALERT_EMAIL_TO=ops@example.go.kr,oncall@example.go.kr \
 GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD='<강한_비밀번호>' \
   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
 ```

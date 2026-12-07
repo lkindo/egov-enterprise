@@ -36,14 +36,31 @@ class CommonCodeLookupApiControllerTest extends ControllerTestSupport {
                 .extracting(org.springframework.security.core.GrantedAuthority::getAuthority)
                 .doesNotContain("CODE_READ");
         given(commonCodeService.getCodesByGroup("COM075")).willReturn(List.of(
-                new CommonCodeDto("COM075", "01", "일반", null, "Y"),
+                new CommonCodeDto("COM075", "01", "일반", "결재 조회 권한으로만 읽는 기안 양식", "Y"),
                 new CommonCodeDto("COM075", "02", "인사", null, "Y")));
 
         mockMvc.perform(get("/api/v1/codes/COM075"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].dtlCd").value("01"))
-                .andExpect(jsonPath("$.data[1].dtlCdNm").value("인사"));
+                .andExpect(jsonPath("$.data[0].dtlCdNm").value("일반"))
+                .andExpect(jsonPath("$.data[1].dtlCdNm").value("인사"))
+                // 설명(결재 업무 구분은 기안 양식)과 관리용 칸은 싣지 않는다 — 결재 조회 권한을 우회하지 않는다.
+                .andExpect(jsonPath("$.data[0].dtlCdExpln").doesNotExist())
+                .andExpect(jsonPath("$.data[0].useYn").doesNotExist())
+                .andExpect(jsonPath("$.data[0].cdId").doesNotExist());
+    }
+
+    @Test
+    @WithMockCustomUser
+    @DisplayName("이름이 비어 있는 기존 행은 상세 코드 값을 이름으로 보인다")
+    void blankNameFallsBackToCode() throws Exception {
+        given(commonCodeService.getCodesByGroup("COM019")).willReturn(List.of(new CommonCodeDto("COM019", "H", null, null, "Y")));
+
+        mockMvc.perform(get("/api/v1/codes/COM019"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].dtlCd").value("H"))
+                .andExpect(jsonPath("$.data[0].dtlCdNm").value("H"));
     }
 
     /**

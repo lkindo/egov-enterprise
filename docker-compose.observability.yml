@@ -1,7 +1,7 @@
 # 선택형 관측 스택 오버레이 (Prometheus + Alertmanager + Grafana)
 #
-#   ALERT_SMTP_SMARTHOST=smtp.example.go.kr:25 ALERT_EMAIL_FROM=alertmanager@example.go.kr \
-#   ALERT_EMAIL_TO=ops@example.go.kr GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD=<강한_비밀번호> \
+#   ALERT_SMTP_SMARTHOST=smtp.example.go.kr:587 ALERT_EMAIL_FROM=alertmanager@example.go.kr \
+#   ALERT_EMAIL_TO=ops@example.go.kr GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD='<강한_비밀번호>' \
 #     docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
 #
 # [보안 경계]
@@ -84,7 +84,10 @@ services:
     restart: unless-stopped
     user: "65534:65534"
     # 경보 메일 수신처는 필수다 — 비어 있으면 compose 가 기동 전에 멈춘다(경보가 아무 데도 가지 않는 관측 스택을 막는다).
-    # 템플릿의 자리 표시(*.invalid)를 이 값으로 바꾼 사본을 /tmp 에서 읽는다. sed 치환에 끼어들 문자는 기동 전에 거부한다.
+    # 템플릿의 자리 표시(*.invalid)를 이 값으로 바꾼 사본을 /tmp 에서 읽는다. Alertmanager 는 주소 형식을 첫 발송 때에야 보므로
+    # 기동 전에 본다: sed 치환에 끼어들 문자, 보내는 주소 하나, 받는 주소마다의 형식, SMTP 서버 host:port.
+    # 465(처음부터 TLS 로 붙는 포트)는 smtp_require_tls 를 끈다 — 0.28.1 은 이미 암호화된 연결에서도 STARTTLS 광고를 요구해
+    # 발송이 실패한다. 연결은 그대로 TLS 다. 템플릿이나 이 값을 바꾸면 /-/reload 로는 반영되지 않으니 컨테이너를 다시 만든다.
     environment:
       ALERT_SMTP_SMARTHOST: "${ALERT_SMTP_SMARTHOST:?ALERT_SMTP_SMARTHOST(경보 메일 SMTP 서버 host:port)가 필요합니다}"
       ALERT_EMAIL_FROM: "${ALERT_EMAIL_FROM:?ALERT_EMAIL_FROM(경보 메일 보내는 주소)가 필요합니다}"
@@ -97,11 +100,26 @@ services:
         for value in "$$ALERT_SMTP_SMARTHOST" "$$ALERT_EMAIL_FROM" "$$ALERT_EMAIL_TO"; do
         case "$$value" in ''|*[!A-Za-z0-9@._+:,-]*) echo 'ALERT_* 값에 쓸 수 없는 문자가 있습니다' >&2; exit 1;; esac;
         done &&
+        addr_ok() { case "$$1" in *@*@*|*:*|*,*) return 1;; ?*@?*.?*) return 0;; esac; return 1; } &&
+        { addr_ok "$$ALERT_EMAIL_FROM" || { echo 'ALERT_EMAIL_FROM 은 메일 주소 하나여야 합니다' >&2; exit 1; }; } &&
+        case "$$ALERT_EMAIL_TO" in ,*|*,|*,,*) echo 'ALERT_EMAIL_TO 의 쉼표 앞뒤에 주소가 없습니다' >&2; exit 1;; esac &&
+        IFS=, && for to in $$ALERT_EMAIL_TO; do
+        addr_ok "$$to" || { echo "ALERT_EMAIL_TO 에 메일 주소가 아닌 값이 있습니다: $$to" >&2; exit 1; };
+        done && unset IFS &&
+        case "$$ALERT_SMTP_SMARTHOST" in
+        *@*|*,*|:*|*:|*:*:*|*:*[!0-9]*) echo 'ALERT_SMTP_SMARTHOST 는 host:port 입니다' >&2; exit 1;;
+        *:*) ;;
+        *) echo 'ALERT_SMTP_SMARTHOST 는 host:port 입니다' >&2; exit 1;;
+        esac &&
+        require_tls=true &&
+        if [ "$${ALERT_SMTP_SMARTHOST##*:}" = 465 ]; then require_tls=false; fi &&
         sed -e "s|alert-smtp\.invalid:587|$${ALERT_SMTP_SMARTHOST}|"
         -e "s|alertmanager@alert-sender\.invalid|$${ALERT_EMAIL_FROM}|"
         -e "s|alert-recipient@alert-recipient\.invalid|$${ALERT_EMAIL_TO}|"
+        -e "s|smtp_require_tls: true|smtp_require_tls: $${require_tls}|"
         /etc/alertmanager/alertmanager.yml > /tmp/alertmanager.yml &&
-        if grep -v '^[[:space:]]*#' /tmp/alertmanager.yml | grep -q '\.invalid'; then echo '경보 메일 자리 표시가 남았습니다' >&2; exit 1; fi &&
+        if grep -v '^[[:space:]]*#' /tmp/alertmanager.yml | grep -qF -e alert-smtp.invalid -e alert-sender.invalid -e alert-recipient.invalid;
+        then echo '경보 메일 자리 표시가 남았습니다' >&2; exit 1; fi &&
         exec /bin/alertmanager
         --config.file=/tmp/alertmanager.yml
         --storage.path=/alertmanager

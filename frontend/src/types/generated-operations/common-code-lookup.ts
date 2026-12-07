@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
-import { ApiResponseListCommonCodeDtoResponseSchema, CommonCodeDtoResponseSchema } from '../generated-zod/_shared';
+import { ApiResponseListCommonCodeOptionResponseResponseSchema, CommonCodeOptionResponseResponseSchema } from '../generated-zod/common-code-lookup';
 
 export const getActiveCodesOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -19,8 +19,8 @@ export const getActiveCodesOperation = /*#__PURE__*/ (() => {
   pathSchema: z.object({ "codeGroupId": z.string() }).strict(),
   querySchema: null,
   requestSchema: null,
-  responseSchema: z.array(z.lazy(() => CommonCodeDtoResponseSchema)),
-  envelopeSchema: ApiResponseListCommonCodeDtoResponseSchema,
+  responseSchema: z.array(z.lazy(() => CommonCodeOptionResponseResponseSchema)),
+  envelopeSchema: ApiResponseListCommonCodeOptionResponseResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

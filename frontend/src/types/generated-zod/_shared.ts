@@ -298,26 +298,6 @@ export const PageResponseCommentDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type PageResponseCommentDto = z.infer<typeof PageResponseCommentDtoSchema>;
 
-export const ApiResponseListCommonCodeDtoSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional(),
-  status: z.number().int().optional(),
-  code: z.string().optional(),
-  message: z.string().optional(),
-  data: z.array(z.lazy(() => CommonCodeDtoSchema)).optional(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
-  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
-}))();
-export type ApiResponseListCommonCodeDto = z.infer<typeof ApiResponseListCommonCodeDtoSchema>;
-
-export const CommonCodeDtoSchema = /*#__PURE__*/ (() => z.object({
-  cdId: z.string().min(0).max(20),
-  dtlCd: z.string().min(0).max(12),
-  dtlCdNm: z.string().min(0).max(100),
-  dtlCdExpln: z.string().min(0).max(4000).optional(),
-  useYn: z.string().min(0).max(1),
-}))();
-export type CommonCodeDto = z.infer<typeof CommonCodeDtoSchema>;
-
 export const BoardMasterCommunitySchema = /*#__PURE__*/ (() => z.object({
   cmntySn: z.number().int(),
   cmntyNm: z.string().nullable(),
@@ -869,42 +849,6 @@ export const PageResponseCommentDtoResponseSchema = /*#__PURE__*/ (() => z.objec
   page: z.number().int(),
   size: z.number().int(),
   totalPage: z.number().int(),
-}))();
-
-export const ApiResponseListCommonCodeDtoRequestSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional(),
-  status: z.number().int().optional(),
-  code: z.string().optional(),
-  message: z.string().optional(),
-  data: z.array(z.lazy(() => CommonCodeDtoRequestSchema.strict())).optional(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
-  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
-}))();
-
-export const ApiResponseListCommonCodeDtoResponseSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional().nullable(),
-  status: z.number().int().optional().nullable(),
-  code: z.string().optional().nullable(),
-  message: z.string().optional().nullable(),
-  data: z.array(z.lazy(() => CommonCodeDtoResponseSchema)).optional().nullable(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
-  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
-}))();
-
-export const CommonCodeDtoRequestSchema = /*#__PURE__*/ (() => z.object({
-  cdId: z.string().min(0).max(20),
-  dtlCd: z.string().min(0).max(12),
-  dtlCdNm: z.string().min(0).max(100),
-  dtlCdExpln: z.string().min(0).max(4000).optional(),
-  useYn: z.string().min(0).max(1),
-}))();
-
-export const CommonCodeDtoResponseSchema = /*#__PURE__*/ (() => z.object({
-  cdId: z.string().min(0).max(20),
-  dtlCd: z.string().min(0).max(12),
-  dtlCdNm: z.string().min(0).max(100),
-  dtlCdExpln: z.string().min(0).max(4000).optional().nullable(),
-  useYn: z.string().min(0).max(1),
 }))();
 
 export const BoardMasterCommunityRequestSchema = /*#__PURE__*/ (() => z.object({

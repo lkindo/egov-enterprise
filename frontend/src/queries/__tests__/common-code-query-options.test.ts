@@ -11,7 +11,7 @@ describe('업무 화면용 공통코드 조회 옵션', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
   it('관리 API 가 아니라 로그인 사용자용 조회(/api/v1/codes/{codeGroupId})로 그 그룹을 읽는다', async () => {
-    const rows = [{ cdId: 'COM075', dtlCd: '01', dtlCdNm: '일반', useYn: 'Y' }];
+    const rows = [{ dtlCd: '01', dtlCdNm: '일반' }];
     vi.mocked(executeGeneratedOperation).mockResolvedValue(rows);
     const client = new QueryClient();
 

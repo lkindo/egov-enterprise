@@ -4,9 +4,13 @@
 #   자리 표시이며, 관측 스택(docker-compose.observability.yml)은 기동할 때 ALERT_SMTP_SMARTHOST·ALERT_EMAIL_FROM·
 #   ALERT_EMAIL_TO 로 바꾼 사본을 읽는다. 셋 중 하나라도 비어 있으면 compose 단계에서 멈춘다 — 경보가 아무 데도
 #   가지 않는 채로 관측 스택이 '켜진 것처럼' 보이지 않게 하기 위해서다.
+# - 기본은 587·25 포트의 STARTTLS 다. 465(처음부터 TLS)는 기동 스크립트가 smtp_require_tls 를 끈다(연결은 그대로 TLS).
+#   TLS 없는 내부 중계 서버만 쓰면 smtp_require_tls 를 false 로 바꾼다.
 # - SMTP 인증이 필요하면 global 에 smtp_auth_username 과 smtp_auth_password_file(비밀 파일 마운트 경로)을 더한다.
-#   비밀번호·토큰·외부 URL 을 이 파일에 적어 커밋하지 않는다. TLS 없는 내부 중계 서버만 쓰면 smtp_require_tls 를 false 로 바꾼다.
-# - 메일 대신 웹훅을 쓰려면 아래 예시처럼 수신처를 바꾸고 URL 은 url_file 로 비밀 파일에서 읽는다.
+#   비밀번호·토큰·외부 URL 을 이 파일에 적어 커밋하지 않는다.
+# - 이 파일이나 ALERT_* 값을 바꾸면 alertmanager 컨테이너를 다시 만든다 — 기동 때 만든 사본을 읽으므로 /-/reload 로는 반영되지 않는다.
+# - 메일 대신 웹훅을 쓰려면 아래 예시처럼 수신처를 바꾸고 URL 은 url_file 로 비밀 파일에서 읽는다. 이때 관측 오버레이의 ALERT_*
+#   필수값과 기동 스크립트의 치환·검사도 함께 고친다(그대로 두면 메일 값이 없다며 멈춘다).
 global:
   resolve_timeout: 5m
   smtp_smarthost: 'alert-smtp.invalid:587'
