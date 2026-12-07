@@ -307,7 +307,7 @@ class UserServiceAdditionalTest {
             when(passwordEncoder.matches("oldPassword", "encodedOld")).thenReturn(true);
             when(passwordEncoder.encode("previousPassword")).thenReturn("encodedPrevious");
             when(reuse.recentHashes("ESNTL_testUser")).thenReturn(java.util.List.of("h1", "h2"));
-            when(reuse.reusesAny("previousPassword", java.util.List.of("h1", "h2"))).thenReturn(true);
+            when(reuse.reusesAny("previousPassword", java.util.List.of("h1", "h2"), "testUser", "ESNTL_testUser")).thenReturn(true);
 
             assertThatThrownBy(() -> userService.changePassword("testUser", "oldPassword", "previousPassword"))
                     .isInstanceOf(BusinessException.class)
@@ -331,7 +331,7 @@ class UserServiceAdditionalTest {
             assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "newPassword"))
                     .hasFieldOrPropertyWithValue("errorCode", UserErrorCode.INVALID_PASSWORD);
 
-            verify(reuse).reusesAny("newPassword", java.util.List.of("h1"));
+            verify(reuse).reusesAny("newPassword", java.util.List.of("h1"), "testUser", "ESNTL_testUser");
             verify(reuse, never()).recordReplaced(anyString(), anyString(), anyBoolean(), any());
         }
 

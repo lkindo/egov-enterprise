@@ -73,7 +73,7 @@ public class PolicyService {
         private Long plcyRvsnSn;
         private String plcyTtl;
         private String plcyCn;
-        /** 이 판을 저장한 시각(한국 시각). */
+        /** 이 판을 저장한 시각(한국 시각). 옮겨 온 첫 판은 게시 시작을 모르면 비어 있다. */
         private LocalDateTime rvsnDt;
         /** 다음 판이 이 판을 대신한 시각(한국 시각). */
         private LocalDateTime replacedDt;
@@ -168,10 +168,17 @@ public class PolicyService {
                 .build());
 
         String sanitized = RichTextHtmlSanitizer.sanitize(content);
+        // 제목·본문이 그대로인 저장은 새 판이 아니다. 바뀐 필드가 없어 버전 조건 UPDATE 도 나가지 않으므로, 판을 더하면 그사이
+        //   다른 관리자가 고친 지금 정책보다 옛 내용이 '가장 최근 판'이 되고 지금 정책이 이전 방침으로 보인다.
+        boolean revised = existing.isEmpty()
+                || !java.util.Objects.equals(policy.getPlcyTtl(), title)
+                || !java.util.Objects.equals(policy.getPlcyCn(), sanitized);
         policy.update(title, sanitized);
         // 정책 변경을 감사 호출 전에 flush해 실제 낙관적 잠금 실패(409)가 감사 catch-block 에서 503으로 변환되지 않게 한다.
         systemPolicyRepository.saveAndFlush(policy);
-        appendRevision(type, title, sanitized);
+        if (revised) {
+            appendRevision(type, title, sanitized);
+        }
         sensitiveAudit.recordMutation("POLICY_UPDATE", type);
     }
 

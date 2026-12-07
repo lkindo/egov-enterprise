@@ -35,7 +35,7 @@ class LookupIndexAndRevisionHistoryMigrationIntegrationTest extends SharedPostgr
     private static final String INDEXES = "SELECT indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = current_schema()"
             + " AND indexname IN ('ix_tb_schdl_info_schdl_pic_id', 'ix_tb_schdl_info_schdl_dept_id', 'ix_tb_schdl_info_schdl_se_cd',"
             + " 'ix_tb_rpt_info_user_id', 'ix_tb_note_rcptn_rcvr_id') ORDER BY indexname";
-    private static final String REVISIONS = "SELECT plcy_type_cd || '/' || plcy_nm || '/' || plcy_cn || '/' || rvsn_dt::text || '/'"
+    private static final String REVISIONS = "SELECT plcy_type_cd || '/' || plcy_nm || '/' || plcy_cn || '/' || coalesce(rvsn_dt::text, '-') || '/'"
             + " || coalesce(frst_rgtr_id, '-') FROM tb_plcy_rvsn ORDER BY plcy_rvsn_sn";
 
     @Test
@@ -55,6 +55,13 @@ class LookupIndexAndRevisionHistoryMigrationIntegrationTest extends SharedPostgr
                     .hasMessageContaining("ix_tb_rpt_info_user_id")
                     .hasMessageContaining("정의가 다릅니다");
             statement.execute("DROP INDEX ix_tb_rpt_info_user_id");
+            // 열 이름의 '_' 는 와일드카드가 아니다 — 기관이 더한 userxid 에 걸린 같은 이름 인덱스를 user_id 인덱스로 보지 않는다.
+            statement.execute("ALTER TABLE tb_rpt_info ADD COLUMN userxid varchar(20)");
+            statement.execute("CREATE INDEX ix_tb_rpt_info_user_id ON tb_rpt_info (userxid, rptp_sn)");
+            assertThatThrownBy(() -> runRolledBack(connection, indexSql))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("정의가 다릅니다");
+            statement.execute("DROP INDEX ix_tb_rpt_info_user_id");
+            statement.execute("ALTER TABLE tb_rpt_info DROP COLUMN userxid");
 
             // DBA 가 미리 만든 같은 인덱스는 그대로 두고(다시 만들지 않는다) 나머지만 만든다.
             statement.execute("CREATE INDEX ix_tb_rpt_info_user_id ON tb_rpt_info (user_id, rptp_sn)");
@@ -65,6 +72,9 @@ class LookupIndexAndRevisionHistoryMigrationIntegrationTest extends SharedPostgr
                     + " TIMESTAMP '2026-03-04 10:30:00', 'writer', 'editor')");
             statement.executeUpdate("INSERT INTO tb_plcy_manage (plcy_type_cd, plcy_ttl, plcy_cn, crt_dt, frst_rgtr_id)"
                     + " VALUES ('V2165ONCE', '한 번 쓴 정책', '본문', TIMESTAMP '2026-02-03 08:00:00', 'writer')");
+            // 앱 밖에서 넣은 기준선·이관 행은 저장 시각이 없을 수 있다 — 게시 시작을 모르므로 비워 둔다.
+            statement.executeUpdate("INSERT INTO tb_plcy_manage (plcy_type_cd, plcy_ttl, plcy_cn, crt_dt, mdfcn_dt)"
+                    + " VALUES ('V2165NODT', '시각 없는 정책', '옛 본문', NULL, NULL)");
         }
 
         flyway(MigrationVersion.fromVersion("2.164")).migrate();
@@ -83,8 +93,9 @@ class LookupIndexAndRevisionHistoryMigrationIntegrationTest extends SharedPostgr
 
         flyway(MigrationVersion.fromVersion("2.165")).migrate();
         try (var connection = openConnection(); var statement = connection.createStatement()) {
-            assertThat(texts(statement, REVISIONS)).as("있던 정책은 첫 판으로 옮긴다 — 개정일시는 수정일시, 없으면 생성일시").containsExactly(
+            assertThat(texts(statement, REVISIONS)).as("있던 정책은 첫 판으로 옮긴다 — 개정일시는 수정일시, 없으면 생성일시, 둘 다 없으면 비운다").containsExactly(
                     "V2165EDIT/고친 정책/<p>고친 본문</p>/2026-03-04 10:30:00/editor",
+                    "V2165NODT/시각 없는 정책/옛 본문/-/-",
                     "V2165ONCE/한 번 쓴 정책/본문/2026-02-03 08:00:00/writer");
             assertThatThrownBy(() -> statement.executeUpdate("UPDATE tb_plcy_rvsn SET plcy_cn = '바꾼 본문'"))
                     .isInstanceOf(SQLException.class).hasMessageContaining("append-only");

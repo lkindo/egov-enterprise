@@ -72,6 +72,21 @@ class PolicyServiceTest {
     }
 
     @Test
+    @DisplayName("제목·본문이 그대로인 저장은 새 판이 아니라 판을 더하지 않는다 — 지금 정책과 같은 '이전 방침'이 생기지 않는다")
+    void unchangedSaveAddsNoRevision() {
+        SystemPolicy existing = SystemPolicy.builder().plcyTypeCd("PRIVACY").plcyTtl("개인정보 처리방침").plcyCn("<p>본문</p>").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 2);
+        given(systemPolicyRepository.findById("PRIVACY")).willReturn(Optional.of(existing));
+
+        policyService.updatePolicy("PRIVACY", "개인정보 처리방침", "<p>본문</p>", 2);
+        verify(revisionRepository, org.mockito.Mockito.never()).save(any());
+        verify(sensitiveAudit).recordMutation("POLICY_UPDATE", "PRIVACY");
+
+        policyService.updatePolicy("PRIVACY", "개인정보 처리방침", "<p>본문</p><p>추가</p>", 2);
+        verify(revisionRepository).save(any());
+    }
+
+    @Test
     @DisplayName("이전 판은 가장 최근 판(지금 정책)을 빼고 최근 것부터, 다음 판의 개정 시각을 끝으로 싣는다 — 미등록·비정규 유형은 빈 값")
     void previousRevisionsSkipCurrentAndCarryTheirPeriod() {
         java.time.LocalDateTime first = java.time.LocalDateTime.of(2025, 1, 1, 9, 0);

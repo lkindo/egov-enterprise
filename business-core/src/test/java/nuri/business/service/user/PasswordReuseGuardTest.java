@@ -72,19 +72,33 @@ class PasswordReuseGuardTest {
     }
 
     @Test
-    @DisplayName("같은 해시를 찾아도 끝까지 대조하고, 읽을 수 없는 옛 형식은 같지 않은 것으로 본다")
+    @DisplayName("같은 해시를 찾아도 끝까지 대조하고, 표준 인코더가 읽지 못하는 형식은 같지 않은 것으로 본다")
     void comparesEveryHashWithoutShortCircuit() {
         PasswordReuseGuard guard = new PasswordReuseGuard(histories, encoder, 3);
-        when(encoder.matches("new", "h1")).thenReturn(true);
-        when(encoder.matches("new", "legacy")).thenThrow(new IllegalArgumentException("unsupported"));
-        when(encoder.matches("new", "h3")).thenReturn(false);
+        when(encoder.matches("new", "{bcrypt}h1")).thenReturn(true);
+        when(encoder.matches("new", "{unknown}h2")).thenThrow(new IllegalArgumentException("unsupported"));
+        when(encoder.matches("new", "{bcrypt}h3")).thenReturn(false);
 
-        assertThat(guard.reusesAny("new", List.of("h1", "legacy", "h3"))).isTrue();
-        verify(encoder).matches("new", "legacy");
-        verify(encoder).matches("new", "h3");
+        assertThat(guard.reusesAny("new", List.of("{bcrypt}h1", "{unknown}h2", "{bcrypt}h3"), "login1", "E1")).isTrue();
+        verify(encoder).matches("new", "{unknown}h2");
+        verify(encoder).matches("new", "{bcrypt}h3");
 
-        assertThat(guard.reusesAny("new", List.of("legacy", "h3"))).isFalse();
-        assertThat(guard.reusesAny("new", List.of())).isFalse();
+        assertThat(guard.reusesAny("new", List.of("{unknown}h2", "{bcrypt}h3"), "login1", "E1")).isFalse();
+        assertThat(guard.reusesAny("new", List.of(), "login1", "E1")).isFalse();
+    }
+
+    @Test
+    @DisplayName("이관 계정의 옛 eGov 해시는 로그인 검증처럼 로그인 ID·고유 ID 소금으로 대조해, 옛 비밀번호로 돌아가지 못한다")
+    void comparesLegacyEgovHashesWithBothSalts() throws Exception {
+        PasswordReuseGuard guard = new PasswordReuseGuard(histories, encoder, 3);
+        String byLoginId = egovframework.com.utl.sim.service.EgovFileScrty.encryptPassword("old-pass", "login1");
+        String byEsntlId = "{egov}" + egovframework.com.utl.sim.service.EgovFileScrty.encryptPassword("old-pass", "E1");
+
+        assertThat(guard.reusesAny("old-pass", List.of(byLoginId), "login1", "E1")).isTrue();
+        assertThat(guard.reusesAny("old-pass", List.of(byEsntlId), "login1", "E1")).isTrue();
+        assertThat(guard.reusesAny("other-pass", List.of(byLoginId, byEsntlId), "login1", "E1")).isFalse();
+        assertThat(guard.reusesAny("old-pass", List.of(byLoginId), "someone-else", "E9")).isFalse();
+        verifyNoInteractions(encoder);
     }
 
     @Test

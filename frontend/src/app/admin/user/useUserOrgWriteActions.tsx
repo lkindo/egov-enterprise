@@ -11,6 +11,7 @@ import {
 } from '@/app/actions/userActions';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 import { userOrgKeys } from '@/queries/user-org-keys';
 import { deptAdminService, type Department } from '@/services/foundation/system/DeptAdminService';
@@ -133,7 +134,11 @@ export function useUserOrgWriteActions({
         message: `'${targetName}(${selectedItemId})' 부서를 삭제합니다. 삭제한 부서는 되돌릴 수 없으며, 소속 사용자나 하위 부서가 남아 있으면 삭제할 수 없습니다.`,
       });
       if (ok) { await deptAdminService.deleteDept(selectedItemId as string, version); toast(`'${targetName}' 부서를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchDepts(); }
-    } catch (error) { toast(failureMessage(error, '부서 삭제 중 오류가 발생했습니다.'), 'error'); }
+    } catch (error) {
+      toast(failureMessage(error, '부서 삭제 중 오류가 발생했습니다.'), 'error');
+      // 409 는 그사이 다른 관리자가 고쳤거나(버전) 하위 부서·소속 사용자가 남은 것이다 — 조직도를 다시 읽어 다음 시도가 옛 버전을 또 보내지 않게 한다.
+      if (isConflictError(error)) refetchDepts();
+    }
     finally { finishNonFormAction(operation); }
   };
 

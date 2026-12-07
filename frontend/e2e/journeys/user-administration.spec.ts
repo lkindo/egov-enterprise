@@ -1,5 +1,6 @@
 import { expect,test } from '../fixtures/browser-test';
 import { getAdminBearerToken } from '../utils/admin-token';
+import { deleteDepartment } from '../helpers/department-delete';
 test.describe('사용자와 권한 관리', () => {
     test.describe('Admin System (Core Management)', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
@@ -33,7 +34,7 @@ test.describe('사용자와 권한 관리', () => {
             let ownedDeptId: string | undefined;
             test.afterEach(async ({ request }) => {
                 if (ownedDeptId) {
-                    await request.delete(`/api/v1/admin/system/departments/${ownedDeptId}`, { headers: auth() });
+                    await deleteDepartment(request, ownedDeptId, auth());
                     ownedDeptId = undefined;
                 }
             });

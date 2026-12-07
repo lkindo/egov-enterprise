@@ -60,7 +60,7 @@ CREATE TABLE tb_plcy_rvsn (
     plcy_type_cd varchar(12) NOT NULL,
     plcy_nm varchar(300) NOT NULL,
     plcy_cn varchar(4000) NOT NULL,
-    rvsn_dt timestamp without time zone NOT NULL,
+    rvsn_dt timestamp without time zone,
     frst_rgtr_id varchar(20),
     crt_dt timestamp without time zone NOT NULL,
     CONSTRAINT pk_tb_plcy_rvsn PRIMARY KEY (plcy_rvsn_sn),
@@ -75,7 +75,7 @@ COMMENT ON COLUMN tb_plcy_rvsn.plcy_rvsn_sn IS '정책개정일련번호';
 COMMENT ON COLUMN tb_plcy_rvsn.plcy_type_cd IS '정책유형코드 (tb_plcy_manage)';
 COMMENT ON COLUMN tb_plcy_rvsn.plcy_nm IS '정책명 (저장한 판의 제목)';
 COMMENT ON COLUMN tb_plcy_rvsn.plcy_cn IS '정책내용 (저장한 판의 본문, 정제한 HTML)';
-COMMENT ON COLUMN tb_plcy_rvsn.rvsn_dt IS '개정일시 (이 판을 저장한 한국 시각)';
+COMMENT ON COLUMN tb_plcy_rvsn.rvsn_dt IS '개정일시 (이 판을 저장한 한국 시각, 옮겨 온 첫 판은 정책에 저장 시각이 없으면 비운다)';
 COMMENT ON COLUMN tb_plcy_rvsn.frst_rgtr_id IS '최초등록자ID (이 판을 저장한 관리자 loginId)';
 COMMENT ON COLUMN tb_plcy_rvsn.crt_dt IS '생성일시';
 
@@ -83,9 +83,11 @@ CREATE TRIGGER tr_tb_plcy_rvsn_chg_prhb
     BEFORE UPDATE OR DELETE ON tb_plcy_rvsn
     FOR EACH ROW EXECUTE FUNCTION fn_adt_log_chg_prhb();
 
+-- 있던 정책은 첫 판으로 옮긴다. 개정일시는 그 판이 게시되기 시작한 시각이라 수정일시, 없으면 생성일시다. 둘 다 없는 행(앱 밖에서 넣은
+--   기준선·이관 데이터)은 게시 시작을 모르므로 비운다 — 이 마이그레이션 시각을 넣으면 화면이 그날부터 게시된 방침으로 보인다.
 INSERT INTO tb_plcy_rvsn (plcy_type_cd, plcy_nm, plcy_cn, rvsn_dt, frst_rgtr_id, crt_dt)
 SELECT p.plcy_type_cd, p.plcy_ttl, p.plcy_cn,
-       COALESCE(p.mdfcn_dt, p.crt_dt, (now() AT TIME ZONE 'Asia/Seoul')),
+       COALESCE(p.mdfcn_dt, p.crt_dt),
        COALESCE(p.last_mdfr_id, p.frst_rgtr_id),
        (now() AT TIME ZONE 'Asia/Seoul')
   FROM tb_plcy_manage p

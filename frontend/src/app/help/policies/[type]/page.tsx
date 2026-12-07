@@ -42,6 +42,11 @@ type RevisionsView =
  */
 const postedDay = (value?: string | null) => toDisplayYmd(typeof value === 'string' ? value.slice(0, 10) : null);
 
+/** 게시 기간. 옮겨 온 첫 판은 게시 시작을 모를 수 있어(서버가 비워 보낸다) 그때는 끝난 날만 말한다. */
+const postedPeriod = (revision: PublicPolicyRevision) => revision.rvsnDt
+  ? `${postedDay(revision.rvsnDt)} ~ ${postedDay(revision.replacedDt)} 게시`
+  : `${postedDay(revision.replacedDt)}까지 게시`;
+
 const TITLES: Record<string, string> = {
   privacy: '개인정보 처리 방침',
   copyright: '저작권 정책',
@@ -132,7 +137,7 @@ export default async function PolicyViewPage({
               <li key={revision.plcyRvsnSn}>
                 <details className="rounded-lg border bg-card/50">
                   <summary className="cursor-pointer px-6 py-4 font-medium">
-                    {postedDay(revision.rvsnDt)} ~ {postedDay(revision.replacedDt)} 게시 · {revision.plcyTtl}
+                    {postedPeriod(revision)} · {revision.plcyTtl}
                   </summary>
                   <div
                     className={cn(RICH_TEXT_CONTENT_CLASSES, 'px-6 pb-6 leading-relaxed')}

@@ -8,8 +8,10 @@
 --   쪽지 받은 목록 2.2 → 2.1, 건수 153 → 0.3, 안 읽은 수 177 → 6.7
 -- 결재 신청자(aplcnt_id)는 인덱스를 두지 않는다 — 목록은 PK 역순 스캔으로 3.5 ms, 건수는 47 ms 로 위 표들의 절반 아래였다.
 --
--- [잠금] 일반 CREATE INDEX 는 만드는 동안 그 표의 쓰기(새 일정·보고·쪽지)를 막는다. 잠금을 5초 안에 얻지 못하거나 5분 안에 끝나지 않으면
---   마이그레이션이 실패하고 다음 배포에서 다시 돈다(인덱스 없이 성공 이력이 남지 않는다).
+-- [잠금] 일반 CREATE INDEX 는 그 표의 쓰기(새 일정·보고·쪽지)를 막고, 그 잠금은 이 마이그레이션이 커밋할 때까지 이어진다 — 먼저 만든
+--   표는 뒤의 인덱스를 다 만들 때까지 쓰기가 막힌다. 표마다 잠금을 5초 안에 얻지 못하거나 다섯 생성 전체(아래 DO 블록 한 문장)가 5분
+--   안에 끝나지 않으면 마이그레이션이 실패하고 다음 배포에서 다시 돈다(인덱스 없이 성공 이력이 남지 않는다). 그래서 쓰기가 막히는 시간의
+--   상한은 5분이다 — 행이 많아 그보다 길 것 같으면 아래 DBA 절차를 쓴다.
 -- [이미 있으면] 카탈로그를 먼저 본다 — 유효한 같은 인덱스면 생성문을 내지 않고(잠금 없음), 같은 이름이 쓸 수 없거나(INVALID —
 --   CONCURRENTLY 실패 잔여) 정의가 다르면 멈춘다. IF NOT EXISTS 는 INVALID 인덱스를 성공으로 건너뛰어 조회가 인덱스 없이 돈다.
 -- [행이 많은 DB — 배포 전 DBA 절차] 쓰기를 막지 않고 미리 만든다. 그러면 이 마이그레이션은 잠금 없이 건너뛴다.
@@ -47,8 +49,12 @@ BEGIN
          WHERE ic.relname = wanted.index_name
            AND ic.relnamespace = (SELECT relnamespace FROM pg_class WHERE oid = wanted.table_name::regclass);
         IF FOUND THEN
+            -- 열 목록은 끝에서 그대로 대조한다 — LIKE 에 열 이름을 넣으면 '_' 가 아무 한 글자와 같아진다(userxid 가 user_id 로 통과).
+            --   ' USING btree (' 부터 끝까지 같아야 하므로 앞에 열이 더 있거나 WHERE·INCLUDE 가 붙은 인덱스도 다르다고 본다.
             IF found_index.indrelid <> wanted.table_name::regclass OR NOT found_index.indisvalid OR NOT found_index.indisready
-                    OR found_index.definition NOT LIKE 'CREATE INDEX % USING btree (' || wanted.columns || ')' THEN
+                    OR found_index.definition NOT LIKE 'CREATE INDEX %'
+                    OR right(found_index.definition, length(' USING btree (' || wanted.columns || ')'))
+                        <> ' USING btree (' || wanted.columns || ')' THEN
                 RAISE EXCEPTION '인덱스 % 가 이미 있지만 쓸 수 없거나(INVALID) 정의가 다릅니다: % — DROP INDEX CONCURRENTLY % 뒤 다시 만드세요.',
                     wanted.index_name, found_index.definition, wanted.index_name;
             END IF;

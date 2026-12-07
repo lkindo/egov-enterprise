@@ -87,6 +87,15 @@ describe('정책 열람 — 이전 방침', () => {
     expect(document.querySelector('script')).toBeNull();
   });
 
+  it('게시 시작을 모르는 옮겨 온 첫 판은 날짜를 꾸미지 않고 끝난 날만 말한다', async () => {
+    mocks.getPublicPolicy.mockResolvedValueOnce(current);
+    mocks.getPublicPolicyRevisions.mockResolvedValueOnce([
+      { plcyRvsnSn: 1, plcyTtl: '개인정보 처리방침(옮겨 온 판)', plcyCn: '<p>옛 본문</p>', rvsnDt: null, replacedDt: '2026-03-02T09:00:00' },
+    ]);
+    await renderPolicy('PRIVACY');
+    expect(screen.getByText('2026-03-02까지 게시 · 개인정보 처리방침(옮겨 온 판)')).toBeInTheDocument();
+  });
+
   it('이전 판이 없으면 영역을 그리지 않는다', async () => {
     mocks.getPublicPolicy.mockResolvedValueOnce(current);
     mocks.getPublicPolicyRevisions.mockResolvedValueOnce([]);

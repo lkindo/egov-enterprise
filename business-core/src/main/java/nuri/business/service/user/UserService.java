@@ -383,7 +383,8 @@ public class UserService extends BaseAbstractService {
                 //   응답 시간이 정답을 알린다. 해시 계산은 잠금 밖에서 한다.
                 String encodedPassword = passwordEncoder.encode(newPassword);
                 boolean matched = passwordEncoder.matches(oldPassword, observedPassword);
-                boolean reused = passwordReuse.reusesAny(newPassword, snapshot.recentHashes());
+                boolean reused = passwordReuse.reusesAny(newPassword, snapshot.recentHashes(),
+                                snapshot.user().getUserId(), snapshot.esntlId());
 
                 Boolean mismatchRecorded = executeWrite(() -> {
                         User user = standalone

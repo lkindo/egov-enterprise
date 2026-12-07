@@ -40,8 +40,8 @@ public class SystemPolicyRevision {
     @Column(name = "plcy_cn", nullable = false, length = 4000, updatable = false)
     private String plcyCn;
 
-    /** 이 판을 저장한 한국 시각. */
-    @Column(name = "rvsn_dt", nullable = false, updatable = false)
+    /** 이 판을 저장한 한국 시각. 앱이 남긴 판은 늘 있고, V2_165 가 옮긴 첫 판은 정책에 저장 시각이 없었으면 비어 있다. */
+    @Column(name = "rvsn_dt", updatable = false)
     private LocalDateTime rvsnDt;
 
     /** 저장한 관리자(공통 감사 계약의 로그인 ID). */

@@ -2,6 +2,7 @@ package nuri.business.service.user;
 
 import nuri.business.domain.user.entity.PasswordChangeHistory;
 import nuri.business.domain.user.repository.PasswordChangeHistoryRepository;
+import nuri.business.security.service.EgovPasswordEncoder;
 import nuri.foundation.core.util.ServiceTime;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -66,22 +67,42 @@ public class PasswordReuseGuard {
 
     /**
      * 새 비밀번호가 남긴 해시 가운데 하나와 같은가. 트랜잭션 밖에서 부른다. 모든 해시를 끝까지 대조한다 — 일찍 멈추면 응답 시간이
-     * 몇 번째 이력과 같은지를 알린다. 해석할 수 없는 옛 형식 해시는 같지 않은 것으로 본다.
+     * 몇 번째 이력과 같은지를 알린다.
+     *
+     * <p>이관 계정이 첫 로그인 전에 관리자 초기화를 받으면 옛 eGov 해시(SHA-256)가 남는다. 그 해시는 로그인 검증
+     * ({@code EgovAuthenticationProvider})과 같이 로그인 ID 와 고유 ID 두 소금으로 대조한다 — 표준 인코더는 그 형식을 읽지 못해,
+     * 그대로 두면 옛 비밀번호로 돌아가는 변경을 받는다. 그 밖에 해석할 수 없는 형식은 같지 않은 것으로 본다.
      */
-    public boolean reusesAny(String rawPassword, List<String> hashes) {
+    public boolean reusesAny(String rawPassword, List<String> hashes, String loginId, String esntlId) {
         boolean reused = false;
         for (String hash : hashes) {
-            reused |= matches(rawPassword, hash);
+            reused |= matches(rawPassword, hash, loginId, esntlId);
         }
         return reused;
     }
 
-    private boolean matches(String rawPassword, String hash) {
+    private boolean matches(String rawPassword, String hash, String loginId, String esntlId) {
+        if (isLegacy(hash)) {
+            String legacyHash = hash.startsWith(LEGACY_PREFIX) ? hash.substring(LEGACY_PREFIX.length()) : hash;
+            boolean byLoginId = LEGACY_ENCODER.matches(rawPassword, legacyHash, loginId);
+            boolean byEsntlId = LEGACY_ENCODER.matches(rawPassword, legacyHash, esntlId);
+            return byLoginId | byEsntlId;
+        }
         try {
             return passwordEncoder.matches(rawPassword, hash);
         } catch (IllegalArgumentException unsupportedFormat) {
             return false;
         }
+    }
+
+    private static final String LEGACY_PREFIX = "{egov}";
+
+    /** 상태 없는 옛 eGov 대조기. 소금을 받는 대조만 쓴다. */
+    private static final EgovPasswordEncoder LEGACY_ENCODER = new EgovPasswordEncoder();
+
+    /** 로그인 검증과 같은 판정 — {@code {egov}} 표식이나 표식 없는 해시는 옛 eGov 해시다. */
+    private static boolean isLegacy(String hash) {
+        return hash != null && (hash.startsWith(LEGACY_PREFIX) || !hash.startsWith("{"));
     }
 
     /**
