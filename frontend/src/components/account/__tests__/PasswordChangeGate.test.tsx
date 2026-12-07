@@ -9,7 +9,7 @@ import { PasswordChangeGate } from '../PasswordChangeGate';
  * 변경 폼을 보이고, 바꾸면 다시 로그인하게 한다.
  */
 const mocks = vi.hoisted(() => ({
-  user: null as null | { id: string; name: string; passwordChangeRequired?: true },
+  user: null as null | { id: string; name: string; passwordChangeRequired?: true; passwordExpired?: true },
   logout: vi.fn(),
   changePassword: vi.fn(),
   toast: vi.fn(),
@@ -37,6 +37,15 @@ describe('PasswordChangeGate', () => {
     expect(screen.queryByText('업무 화면')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: '비밀번호를 바꿔 주세요' })).toBeInTheDocument();
     expect(screen.getByText(/관리자가 초기화한 임시 비밀번호/)).toBeInTheDocument();
+    expect(screen.queryByText(/사용 기간이 지났습니다/)).not.toBeInTheDocument();
+  });
+
+  it('사용 기간이 지났으면 임시 비밀번호라고 하지 않고 기간이 지났다고 말한다', () => {
+    mocks.user = { id: 'user1', name: '사용자', passwordChangeRequired: true, passwordExpired: true };
+    render(<PasswordChangeGate><p>업무 화면</p></PasswordChangeGate>);
+    expect(screen.queryByText('업무 화면')).not.toBeInTheDocument();
+    expect(screen.getByText(/비밀번호 사용 기간이 지났습니다/)).toBeInTheDocument();
+    expect(screen.queryByText(/임시 비밀번호/)).not.toBeInTheDocument();
   });
 
   it('바꾸면 다시 로그인하게 하고, 미루면 로그아웃한다', async () => {

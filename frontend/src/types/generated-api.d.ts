@@ -917,7 +917,7 @@ export interface paths {
         post?: never;
         /**
          * 부서 삭제
-         * @description 시스템에서 부서를 삭제합니다.
+         * @description 시스템에서 부서를 삭제합니다. 조직도에서 읽은 버전과 다르면 409 입니다.
          */
         delete: operations["deleteDept"];
         options?: never;
@@ -3890,6 +3890,26 @@ export interface paths {
          * @description 로그인한 사용자가 등록된 시스템 정책을 조회합니다. 미등록 정책은 404입니다.
          */
         get: operations["getPublicPolicy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/policies/{type}/revisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 시스템 정책 이전 판 열람
+         * @description 지금 판보다 앞선 판을 최근 것부터 최대 50개 돌려줍니다. 미등록 정책은 404입니다.
+         */
+        get: operations["getPublicPolicyRevisions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8628,6 +8648,7 @@ export interface components {
             readonly permissions: string[];
             readonly authorizationVersion: string;
             readonly passwordChangeRequired?: boolean;
+            readonly passwordExpired?: boolean;
             readonly mfaEnabled?: boolean;
             /**
              * Format: int32
@@ -9519,6 +9540,27 @@ export interface components {
             plcyCn?: string;
             /** Format: date-time */
             mdfcnDt?: string;
+        };
+        ApiResponseListPublicPolicyRevision: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["PublicPolicyRevision"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        PublicPolicyRevision: {
+            /** Format: int64 */
+            plcyRvsnSn?: number;
+            plcyTtl?: string;
+            plcyCn?: string;
+            /** Format: date-time */
+            rvsnDt?: string;
+            /** Format: date-time */
+            replacedDt?: string;
         };
         ApiResponsePageResponseNotificationDto: {
             success?: boolean;
@@ -11127,6 +11169,7 @@ export interface components {
             permissions?: string[];
             authorizationVersion?: string;
             passwordChangeRequired?: boolean;
+            passwordExpired?: boolean;
         };
         ApiResponseInformalSanctionDto: {
             success?: boolean;
@@ -20833,7 +20876,10 @@ export interface operations {
     };
     deleteDept: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description 조직도에서 읽은 낙관적 잠금 버전 */
+                version: number;
+            };
             header?: never;
             path: {
                 /** @description 부서 ID (OgnzId) */
@@ -34928,6 +34974,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponsePublicPolicy"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getPublicPolicyRevisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                type: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListPublicPolicyRevision"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

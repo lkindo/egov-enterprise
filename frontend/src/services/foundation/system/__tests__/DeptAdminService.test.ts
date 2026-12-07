@@ -239,27 +239,27 @@ describe('DeptAdminService — 부서(조직) 관리자 API 계약', () => {
   });
 
   describe('부서 삭제 (deleteDept)', () => {
-    it('지정한 deptId 경로로만 DELETE 하고 컬렉션 전체를 대상으로 하지 않는다', async () => {
-      await deptAdminService.deleteDept('ORG_002');
+    it('지정한 deptId 경로로만 DELETE 하고 조직도에서 받은 버전을 함께 보낸다', async () => {
+      await deptAdminService.deleteDept('ORG_002', 3);
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/ORG_002`, undefined);
-      expect(client.delete).not.toHaveBeenCalledWith(BASE, undefined);
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/ORG_002`, { params: { version: 3 } });
+      expect(client.delete.mock.calls.map((call) => call[0])).not.toContain(BASE);
     });
 
     it('삭제 시 config(signal)가 유실되지 않는다', async () => {
       const { signal } = new AbortController();
 
-      await deptAdminService.deleteDept('ORG_002', { signal });
+      await deptAdminService.deleteDept('ORG_002', 0, { signal });
 
-      expect(client.delete).toHaveBeenCalledWith(`${BASE}/ORG_002`, { signal });
+      expect(client.delete).toHaveBeenCalledWith(`${BASE}/ORG_002`, { signal, params: { version: 0 } });
     });
 
     it('클라이언트는 삭제 가능 여부를 자체 판단하지 않는다 — 서버 409 를 그대로 전파한다', async () => {
-      // 소속 사용자·하위 부서가 있으면 서버가 409 로 막는다. 이를 삼키면 화면이 성공으로 오인한다.
+      // 소속 사용자·하위 부서가 있거나 그사이 부서가 바뀌었으면 서버가 409 로 막는다. 이를 삼키면 화면이 성공으로 오인한다.
       const conflict = new Error('하위 부서가 존재합니다');
       client.delete.mockRejectedValueOnce(conflict);
 
-      await expect(deptAdminService.deleteDept('ORG_001')).rejects.toBe(conflict);
+      await expect(deptAdminService.deleteDept('ORG_001', 1)).rejects.toBe(conflict);
     });
   });
 
@@ -291,7 +291,7 @@ describe('DeptAdminService — 부서(조직) 관리자 API 계약', () => {
       await deptAdminService.createDept({ ognzNm: '신설팀' });
       await deptAdminService.updateDept('ORG_001', { ognzNm: '수정' });
       await deptAdminService.updateDeptHierarchy([{ ognzId: 'ORG_001', sortOrdr: 1, version: 0 }]);
-      await deptAdminService.deleteDept('ORG_002');
+      await deptAdminService.deleteDept('ORG_002', 1);
 
       const paths = [client.get, client.post, client.put, client.delete].flatMap((fn) =>
         fn.mock.calls.map((call) => String(call[0]))

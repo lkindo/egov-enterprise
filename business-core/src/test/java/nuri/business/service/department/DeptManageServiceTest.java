@@ -188,7 +188,7 @@ class DeptManageServiceTest {
     @DisplayName("부서 삭제 테스트")
     void deleteDeptManageTest() {
         given(deptManageRepository.findByIdForUpdate("DEPT1")).willReturn(Optional.of(versioned(mock(DeptManage.class))));
-        deptManageService.deleteDeptManage("DEPT1");
+        deptManageService.deleteDeptManage("DEPT1", 0);
         verify(deptManageRepository).deleteById("DEPT1");
         // [2026-11-17] 부서 행을 먼저 잠근 뒤 담당 업무함을 센다 — 업무함 배정(DeptJobBoxService)이 같은 행을 잠그므로 동시 배정과 직렬화된다.
         var order = org.mockito.Mockito.inOrder(deptManageRepository, deptJobBoxRepository);
@@ -198,11 +198,27 @@ class DeptManageServiceTest {
     }
 
     @Test
+    @DisplayName("부서 삭제 — 버전 누락은 400, 조직도에서 읽은 뒤 바뀐 부서는 409 로 거부하고 참조를 세거나 지우지 않는다")
+    void deleteDeptManage_RejectsMissingOrStaleVersion() {
+        DeptManage entity = DeptManage.builder().ognzId("DEPT1").ognzNm("기존 부서").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 5);
+        given(deptManageRepository.findByIdForUpdate("DEPT1")).willReturn(Optional.of(entity));
+
+        BusinessException missing = assertThrows(BusinessException.class, () -> deptManageService.deleteDeptManage("DEPT1", null));
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, missing.getErrorCode());
+        BusinessException stale = assertThrows(BusinessException.class, () -> deptManageService.deleteDeptManage("DEPT1", 4));
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION, stale.getErrorCode());
+
+        verify(deptManageRepository, never()).deleteById(anyString());
+        verifyNoInteractions(userRepository, deptJobBoxRepository);
+    }
+
+    @Test
     @DisplayName("[2026-11-24] 없는 부서 삭제는 성공으로 끝나지 않고 404 — 참조를 세거나 지우지 않는다")
     void deleteMissingDeptIsNotFound() {
         given(deptManageRepository.findByIdForUpdate("GHOST")).willReturn(Optional.empty());
 
-        BusinessException missing = assertThrows(BusinessException.class, () -> deptManageService.deleteDeptManage("GHOST"));
+        BusinessException missing = assertThrows(BusinessException.class, () -> deptManageService.deleteDeptManage("GHOST", 0));
 
         assertEquals(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND, missing.getErrorCode());
         verify(deptManageRepository, never()).deleteById(anyString());
@@ -245,7 +261,7 @@ class DeptManageServiceTest {
                     nuri.business.domain.deptjob.DeptJobBox.builder().deptTaskBoxSn(1L).deptId("D").build(),
                     nuri.business.domain.deptjob.DeptJobBox.builder().deptTaskBoxSn(2L).deptId("D").build()));
         }
-        BusinessException failure = assertThrows(BusinessException.class, () -> deptManageService.deleteDeptManage("D"));
+        BusinessException failure = assertThrows(BusinessException.class, () -> deptManageService.deleteDeptManage("D", 0));
         assertEquals(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE, failure.getErrorCode());
         verify(deptManageRepository, never()).deleteById(any());
     }

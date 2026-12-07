@@ -108,9 +108,10 @@ class DeptManageServiceImplTest {
     @Test
     @DisplayName("부서 삭제")
     void deleteDeptManage() {
-        given(deptManageRepository.findByIdForUpdate("OR_01"))
-                .willReturn(Optional.of(DeptManage.builder().ognzId("OR_01").ognzNm("Dept").build()));
-        deptManageService.deleteDeptManage("OR_01");
+        DeptManage dept = DeptManage.builder().ognzId("OR_01").ognzNm("Dept").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(dept, "version", 2);
+        given(deptManageRepository.findByIdForUpdate("OR_01")).willReturn(Optional.of(dept));
+        deptManageService.deleteDeptManage("OR_01", 2);
         verify(deptManageRepository).deleteById("OR_01");
     }
 }

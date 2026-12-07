@@ -5,7 +5,7 @@
 
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
-import { ApiResponsePublicPolicyResponseSchema, PublicPolicyResponseSchema } from '../generated-zod/policy-public';
+import { ApiResponseListPublicPolicyRevisionResponseSchema, ApiResponsePublicPolicyResponseSchema, PublicPolicyResponseSchema, PublicPolicyRevisionResponseSchema } from '../generated-zod/policy-public';
 
 export const getPublicPolicyOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -21,6 +21,25 @@ export const getPublicPolicyOperation = /*#__PURE__*/ (() => {
   requestSchema: null,
   responseSchema: z.lazy(() => PublicPolicyResponseSchema),
   envelopeSchema: ApiResponsePublicPolicyResponseSchema,
+  requestForbiddenPaths: [],
+  responseForbiddenPaths: [],
+  });
+})();
+
+export const getPublicPolicyRevisionsOperation = /*#__PURE__*/ (() => {
+  return defineGeneratedOperation({
+  id: "getPublicPolicyRevisions",
+  method: "get",
+  path: "/api/v1/policies/{type}/revisions",
+  requestKind: "none",
+  responseKind: "json",
+  requestRequired: false,
+  multipartParts: null,
+  pathSchema: z.object({ "type": z.string() }).strict(),
+  querySchema: null,
+  requestSchema: null,
+  responseSchema: z.array(z.lazy(() => PublicPolicyRevisionResponseSchema)),
+  envelopeSchema: ApiResponseListPublicPolicyRevisionResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

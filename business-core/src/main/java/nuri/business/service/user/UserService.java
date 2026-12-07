@@ -78,6 +78,17 @@ public class UserService extends BaseAbstractService {
                 this.lockMinutes = minutes;
         }
 
+        /** 로그인 정책의 선택 항목(비밀번호 사용 기간·최근 비밀번호 재사용 금지). 스프링 밖에서 만든 서비스는 둘 다 꺼져 있다. */
+        private PasswordExpiryPolicy passwordExpiry = PasswordExpiryPolicy.DISABLED;
+        private PasswordReuseGuard passwordReuse = PasswordReuseGuard.DISABLED;
+
+        /** 필수 주입이다 — 빠지면 기동이 실패해, 켠 선택 항목이 조용히 꺼진 채 돌지 않는다. */
+        @Autowired
+        void usePasswordLifecycle(PasswordExpiryPolicy expiry, PasswordReuseGuard reuse) {
+                this.passwordExpiry = required(expiry);
+                this.passwordReuse = required(reuse);
+        }
+
 
         private final UserRepository userRepository;
         private final RefreshTokenRepository refreshTokenRepository;
@@ -215,8 +226,11 @@ public class UserService extends BaseAbstractService {
                 //   인증앱 비밀값·복구 코드는 싣지 않는다.
                 boolean mfaActive = mfaCredentials.findBySubject(user.getEsntlId())
                         .map(nuri.business.domain.auth.mfa.MfaCredential::isActive).orElse(false);
+                boolean temporary = user.isTemporaryPassword();
+                boolean expired = passwordExpiry.isExpired(user);
                 return UserDto.from(user).withAuthorization(authorizationSnapshots.load(user.getEsntlId())).toBuilder()
-                        .passwordChangeRequired(user.isTemporaryPassword()).mfaEnabled(mfaActive).build();
+                        .passwordChangeRequired(temporary || expired).passwordExpired(expired && !temporary)
+                        .mfaEnabled(mfaActive).build();
     }
 
         /**
@@ -361,13 +375,15 @@ public class UserService extends BaseAbstractService {
                 PasswordSnapshot snapshot = executeReadOnly(() -> {
                         User user = findByLoginIdOrEsntlIdOrThrow(userId);
                         String observedPassword = user.getPswd();
-                        return new PasswordSnapshot(user, user.getEsntlId(), observedPassword);
+                        return new PasswordSnapshot(user, user.getEsntlId(), observedPassword,
+                                        passwordReuse.recentHashes(user.getEsntlId()));
                 });
                 String observedPassword = snapshot.observedPassword();
-                // 새 비밀번호 해시는 현재 비밀번호가 맞든 틀리든 한 번 계산한다. 맞힌 요청만 해시를 더 계산하면 잠긴 뒤에도 응답 시간이
-                //   정답을 알린다. 해시 계산은 잠금 밖에서 한다.
+                // 새 비밀번호 해시와 최근 비밀번호 대조는 현재 비밀번호가 맞든 틀리든 한 번씩 한다. 맞힌 요청만 더 계산하면 잠긴 뒤에도
+                //   응답 시간이 정답을 알린다. 해시 계산은 잠금 밖에서 한다.
                 String encodedPassword = passwordEncoder.encode(newPassword);
                 boolean matched = passwordEncoder.matches(oldPassword, observedPassword);
+                boolean reused = passwordReuse.reusesAny(newPassword, snapshot.recentHashes());
 
                 Boolean mismatchRecorded = executeWrite(() -> {
                         User user = standalone
@@ -394,6 +410,12 @@ public class UserService extends BaseAbstractService {
                         if (oldPassword.equals(newPassword)) {
                                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "새 비밀번호는 현재 비밀번호와 달라야 합니다.");
                         }
+                        // 로그인 정책의 최근 비밀번호 재사용 금지(기본 꺼짐). 같은 이유로 잠금 판정 뒤에 본다.
+                        if (reused) {
+                                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                                                "최근에 쓴 비밀번호는 다시 쓸 수 없습니다. 다른 비밀번호를 정해 주세요.");
+                        }
+                        passwordReuse.recordReplaced(user.getEsntlId(), user.getPswd(), user.isTemporaryPassword(), user.getUserId());
                         user.updatePassword(encodedPassword);
                         // 비밀번호 변경으로 현재 비밀번호 실패를 초기화하고, 해당 자격의 로그인 실패도 지운다.
                         user.unlockAccount();
@@ -451,7 +473,7 @@ public class UserService extends BaseAbstractService {
                 }
         }
 
-        private record PasswordSnapshot(User user, String esntlId, String observedPassword) {}
+        private record PasswordSnapshot(User user, String esntlId, String observedPassword, List<String> recentHashes) {}
 
         /** 잠겨 있고 잠금 시간이 아직 지나지 않았는가. 지났으면 로그인 인증처럼 여기서 풀고 false 다. */
         private boolean isLockedNow(User user) {
@@ -677,6 +699,9 @@ public class UserService extends BaseAbstractService {
                         User user = findByLoginIdOrEsntlIdOrThrow(userId);
                         authorizationAdministration.authorizeProtectedAccountChange(user.getEsntlId());
                         refreshForUpdateOrThrow(user);
+                        // 바뀌기 전 비밀번호도 최근 비밀번호에 남긴다(재사용 금지가 켜져 있을 때) — 초기화를 거쳐 옛 비밀번호로 돌아가지 못한다.
+                        passwordReuse.recordReplaced(user.getEsntlId(), user.getPswd(), user.isTemporaryPassword(),
+                                        nuri.business.security.util.SecurityUtil.getCurrentLoginId().orElse(null));
                         // 관리자 초기화 비밀번호는 임시 비밀번호로 발급하며, 본인이 새 비밀번호로 로그인·변경할 수 있게 잠금도 함께 푼다.
                         user.issueTemporaryPassword(encodedPassword);
                         user.unlockAccount();

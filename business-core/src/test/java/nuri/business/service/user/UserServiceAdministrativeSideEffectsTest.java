@@ -100,13 +100,70 @@ class UserServiceAdministrativeSideEffectsTest {
         given(userRepository.findByUserId("target")).willReturn(Optional.of(target));
         org.mockito.Mockito.doThrow(new BusinessException(nuri.foundation.core.exception.CommonErrorCode.ACCESS_DENIED))
                 .when(authorizationAdministration).authorizeProtectedAccountChange("USR_TARGET");
+        PasswordReuseGuard reuse = org.mockito.Mockito.mock(PasswordReuseGuard.class);
+        userService.usePasswordLifecycle(PasswordExpiryPolicy.DISABLED, reuse);
 
         assertThatThrownBy(() -> userService.updatePasswordByAdmin("target", "Temp1234!"))
                 .isInstanceOf(BusinessException.class);
 
         assertThat(target.getPswd()).isEqualTo("old-hash");
         verify(userRepository, org.mockito.Mockito.never()).flush();
-        verifyNoInteractions(refreshTokenRepository, sensitiveAudit);
+        verifyNoInteractions(refreshTokenRepository, sensitiveAudit, reuse);
+    }
+
+    @Test
+    @DisplayName("재사용 금지가 켜져 있으면 관리자 초기화도 바뀌기 전 비밀번호를 남긴다 — 초기화를 거쳐 옛 비밀번호로 돌아가지 못한다")
+    void adminPasswordResetRecordsTheReplacedPassword() {
+        User target = lockedUser("target", "USR_TARGET");
+        given(userRepository.findByUserId("target")).willReturn(Optional.of(target));
+        given(passwordEncoder.encode("Temp1234!")).willReturn("new-hash");
+        PasswordReuseGuard reuse = org.mockito.Mockito.mock(PasswordReuseGuard.class);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            assertThat(target.getPswd()).as("바뀌기 전에 남긴다").isEqualTo("old-hash");
+            return null;
+        }).when(reuse).recordReplaced("USR_TARGET", "old-hash", false, "admin");
+        userService.usePasswordLifecycle(PasswordExpiryPolicy.DISABLED, reuse);
+
+        userService.updatePasswordByAdmin("target", "Temp1234!");
+
+        verify(reuse).recordReplaced("USR_TARGET", "old-hash", false, "admin");
+        assertThat(target.getPswd()).isEqualTo("new-hash");
+    }
+
+    @Test
+    @DisplayName("사용 기간이 지난 사용자는 상세에서 변경 필요·기간 지남으로, 임시 비밀번호는 기간 지남 없이 보인다")
+    void detailCarriesTheExpiryReason() {
+        java.time.ZoneId seoul = java.time.ZoneId.of("Asia/Seoul");
+        java.time.LocalDateTime now = java.time.LocalDateTime.of(2026, 12, 7, 10, 0);
+        PasswordExpiryPolicy ninetyDays = new PasswordExpiryPolicy(90,
+                java.time.Clock.fixed(now.atZone(seoul).toInstant(), seoul));
+        userService.usePasswordLifecycle(ninetyDays, PasswordReuseGuard.DISABLED);
+        User stale = User.builder().userId("stale").esntlId("USR_STALE").userNm("오래된").pswd("hash")
+                .chgPswdLastDt(now.minusDays(100)).build();
+        User fresh = User.builder().userId("fresh").esntlId("USR_FRESH").userNm("최근").pswd("hash")
+                .chgPswdLastDt(now.minusDays(1)).build();
+        User temporary = User.builder().userId("temp").esntlId("USR_TEMP").userNm("임시").pswd("hash").build();
+        temporary.issueTemporaryPassword("temp-hash");
+        org.springframework.test.util.ReflectionTestUtils.setField(temporary, "chgPswdLastDt", now.minusDays(100));
+        given(userRepository.findByUserId(org.mockito.ArgumentMatchers.anyString())).willAnswer(invocation ->
+                Optional.of(switch ((String) invocation.getArgument(0)) {
+                    case "stale" -> stale;
+                    case "fresh" -> fresh;
+                    default -> temporary;
+                }));
+        given(authorizationSnapshots.load(org.mockito.ArgumentMatchers.anyString())).willReturn(
+                new nuri.business.security.authorization.AuthorizationSnapshotService.Snapshot(List.of(), List.of(), "v"));
+
+        var staleDetail = userService.getUserById("stale");
+        var freshDetail = userService.getUserById("fresh");
+        var temporaryDetail = userService.getUserById("temp");
+
+        assertThat(staleDetail.passwordChangeRequired()).isTrue();
+        assertThat(staleDetail.passwordExpired()).isTrue();
+        assertThat(freshDetail.passwordChangeRequired()).isFalse();
+        assertThat(freshDetail.passwordExpired()).isFalse();
+        assertThat(temporaryDetail.passwordChangeRequired()).isTrue();
+        assertThat(temporaryDetail.passwordExpired()).as("이유는 임시 비밀번호다").isFalse();
     }
 
     @Test

@@ -121,11 +121,18 @@ export function useUserOrgWriteActions({
     if (!selectedItemId || !beginNonFormAction(operation)) return;
     try {
       const targetName = (selectedItem as Department)?.ognzNm ?? String(selectedItemId);
+      // 서버는 조직도에서 받은 버전과 지금 버전이 같을 때만 지운다. 버전을 모르면 묻지 않고 다시 불러온다.
+      const version = (selectedItem as Department | null)?.version;
+      if (typeof version !== 'number') {
+        toast('부서 정보를 다시 불러온 뒤 삭제해 주세요.', 'error');
+        refetchDepts();
+        return;
+      }
       const ok = await confirm({
         title: '부서 삭제', variant: 'destructive', confirmText: '삭제',
         message: `'${targetName}(${selectedItemId})' 부서를 삭제합니다. 삭제한 부서는 되돌릴 수 없으며, 소속 사용자나 하위 부서가 남아 있으면 삭제할 수 없습니다.`,
       });
-      if (ok) { await deptAdminService.deleteDept(selectedItemId as string); toast(`'${targetName}' 부서를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchDepts(); }
+      if (ok) { await deptAdminService.deleteDept(selectedItemId as string, version); toast(`'${targetName}' 부서를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchDepts(); }
     } catch (error) { toast(failureMessage(error, '부서 삭제 중 오류가 발생했습니다.'), 'error'); }
     finally { finishNonFormAction(operation); }
   };

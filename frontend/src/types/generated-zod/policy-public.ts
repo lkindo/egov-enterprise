@@ -25,6 +25,26 @@ export const PublicPolicySchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type PublicPolicy = z.infer<typeof PublicPolicySchema>;
 
+export const ApiResponseListPublicPolicyRevisionSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => PublicPolicyRevisionSchema)).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseListPublicPolicyRevision = z.infer<typeof ApiResponseListPublicPolicyRevisionSchema>;
+
+export const PublicPolicyRevisionSchema = /*#__PURE__*/ (() => z.object({
+  plcyRvsnSn: z.number().int().optional(),
+  plcyTtl: z.string().optional(),
+  plcyCn: z.string().optional(),
+  rvsnDt: z.iso.datetime({ offset: true, local: true }).optional(),
+  replacedDt: z.iso.datetime({ offset: true, local: true }).optional(),
+}))();
+export type PublicPolicyRevision = z.infer<typeof PublicPolicyRevisionSchema>;
+
 export const ApiResponsePublicPolicyRequestSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -57,4 +77,40 @@ export const PublicPolicyResponseSchema = /*#__PURE__*/ (() => z.object({
   plcyTtl: z.string().optional().nullable(),
   plcyCn: z.string().optional().nullable(),
   mdfcnDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+}))();
+
+export const ApiResponseListPublicPolicyRevisionRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => PublicPolicyRevisionRequestSchema.strict())).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseListPublicPolicyRevisionResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.array(z.lazy(() => PublicPolicyRevisionResponseSchema)).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const PublicPolicyRevisionRequestSchema = /*#__PURE__*/ (() => z.object({
+  plcyRvsnSn: z.number().int().optional(),
+  plcyTtl: z.string().optional(),
+  plcyCn: z.string().optional(),
+  rvsnDt: z.iso.datetime({ offset: true, local: true }).optional(),
+  replacedDt: z.iso.datetime({ offset: true, local: true }).optional(),
+}))();
+
+export const PublicPolicyRevisionResponseSchema = /*#__PURE__*/ (() => z.object({
+  plcyRvsnSn: z.number().int().optional().nullable(),
+  plcyTtl: z.string().optional().nullable(),
+  plcyCn: z.string().optional().nullable(),
+  rvsnDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  replacedDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
 }))();

@@ -174,7 +174,7 @@ export const insertUserOperation = /*#__PURE__*/ (() => {
   requestSchema: UserDtoRequestSchema.strict(),
   responseSchema: z.string(),
   envelopeSchema: ApiResponseStringResponseSchema,
-  requestForbiddenPaths: [["groups"],["permissions"],["authorizationVersion"],["passwordChangeRequired"],["mfaEnabled"]],
+  requestForbiddenPaths: [["groups"],["permissions"],["authorizationVersion"],["passwordChangeRequired"],["passwordExpired"],["mfaEnabled"]],
   responseForbiddenPaths: [],
   });
 })();

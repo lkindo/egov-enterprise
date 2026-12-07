@@ -1,12 +1,17 @@
 import type { Metadata } from 'next';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { sanitizePolicyHtml } from '@/lib/sanitize-html';
-import { helpUserService, type PublicSystemPolicy } from '@/services/business/user/help/HelpUserService';
+import {
+  helpUserService,
+  type PublicPolicyRevision,
+  type PublicSystemPolicy,
+} from '@/services/business/user/help/HelpUserService';
 import { HubHeader } from '@/components/ui/hub/HubHeader';
 import { Card, CardContent } from '@/components/ui/card';
 import { Scale } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { RICH_TEXT_CONTENT_CLASSES } from '@/lib/rich-text-styles';
+import { toDisplayYmd } from '@/lib/format-date';
 
 export const metadata: Metadata = {
   title: `약관 및 정책 | ${SITE_IDENTITY.frameworkName}`,
@@ -25,6 +30,17 @@ type PolicyView =
   | { kind: 'not-registered'; type: string }
   | { kind: 'permission-wall'; type: string }
   | { kind: 'error'; type: string };
+
+/** 이전 판을 읽지 못한 것과 이전 판이 없는 것을 구분한다 — 못 읽었을 때 '없다' 고 말하지 않는다. */
+type RevisionsView =
+  | { kind: 'loaded'; revisions: PublicPolicyRevision[] }
+  | { kind: 'error' };
+
+/*
+ * 이전 판의 날짜는 시행일이 아니라 이 시스템에 저장되고 다음 판으로 바뀐 날이다 — 법적 시행일은 본문이 말한다.
+ * 서버 시각(LocalDateTime, 한국 시각)의 날짜 부분만 쓰고, 해석할 수 없으면 '-' 다.
+ */
+const postedDay = (value?: string | null) => toDisplayYmd(typeof value === 'string' ? value.slice(0, 10) : null);
 
 const TITLES: Record<string, string> = {
   privacy: '개인정보 처리 방침',
@@ -58,6 +74,17 @@ export default async function PolicyViewPage({
     else view = { kind: 'error', type };
   }
 
+  let revisions: RevisionsView | null = null;
+  if (view.kind === 'loaded') {
+    try {
+      // 응답 계약은 목록이 비어 오는 것(null)을 허용한다 — 목록이 아니면 '이전 판이 없다' 가 아니라 못 읽은 것이다.
+      const list: unknown = await helpUserService.getPublicPolicyRevisions(type);
+      revisions = Array.isArray(list) ? { kind: 'loaded', revisions: list as PublicPolicyRevision[] } : { kind: 'error' };
+    } catch {
+      revisions = { kind: 'error' };
+    }
+  }
+
   const heading = view.kind === 'loaded' ? (view.policy.plcyTtl || titleFor(type)) : titleFor(type);
 
   return (
@@ -88,6 +115,35 @@ export default async function PolicyViewPage({
           )}
         </CardContent>
       </Card>
+
+      {revisions?.kind === 'error' ? (
+        <p role="status" className="mt-8 text-muted-foreground">
+          이전 방침을 불러오지 못했습니다.
+        </p>
+      ) : null}
+
+      {revisions?.kind === 'loaded' && revisions.revisions.length > 0 ? (
+        <section aria-labelledby="policy-previous-heading" className="mt-12">
+          <h2 id="policy-previous-heading" className="text-xl font-semibold mb-4">
+            이전 방침
+          </h2>
+          <ul className="space-y-3">
+            {revisions.revisions.map((revision) => (
+              <li key={revision.plcyRvsnSn}>
+                <details className="rounded-lg border bg-card/50">
+                  <summary className="cursor-pointer px-6 py-4 font-medium">
+                    {postedDay(revision.rvsnDt)} ~ {postedDay(revision.replacedDt)} 게시 · {revision.plcyTtl}
+                  </summary>
+                  <div
+                    className={cn(RICH_TEXT_CONTENT_CLASSES, 'px-6 pb-6 leading-relaxed')}
+                    dangerouslySetInnerHTML={{ __html: sanitizePolicyHtml(revision.plcyCn || '') }}
+                  />
+                </details>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {/*
         [2026-08-28] '최종 수정일: {오늘}' 을 제거했다.
