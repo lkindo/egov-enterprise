@@ -13,7 +13,9 @@
 
 ## 2. 세부분야와 가중치
 
-종합점수 = Σ(분야 점수 × 가중치). 소수 첫째 자리로 반올림한다. 도메인 점수(§4)는 종합에 넣지 않는다 — 도메인의 결함은 이미 해당 분야에서 감점된다.
+종합점수 = Σ(분야 점수 × 가중치) ÷ 100. 소수 첫째 자리로 반올림한다. 도메인 점수(§4)는 종합에 넣지 않는다 — 도메인의 결함은 이미 해당 분야에서 감점된다.
+
+발견 하나는 가장 가까운 분야 하나에서만 감점한다. 예를 들어 인덱스가 없어 느린 조회는 7 성능에서, 잠금 순서가 틀려 데이터가 깨지는 것은 3 DB 에서, 화면이 잘못된 값을 보이는 것은 5 업무 정확성에서 깎고, 같은 발견을 다른 분야에서 다시 깎지 않는다.
 
 | # | 분야 | 가중치 | 보는 것 |
 |---|---|---:|---|
@@ -47,14 +49,16 @@
 | 90~94 | 확인된 결함이 하 등급뿐이다 |
 | 85~89 | 중 등급이 한두 건이거나, 알려진 한계(§5.2)가 도입자에게 뚜렷한 부담이다 |
 | 75~84 | 중 등급이 셋 이상이거나, 완화 수단이 있는 상 등급이 있다 |
-| 65~74 | 완화 수단이 없는 상 등급이 있다 |
-| 65 미만 | 결함이 운영을 위협한다 |
+| 65~74 | 완화 수단이 없는 상 등급이 한 건이다 |
+| 65 미만 | 완화 수단이 없는 상 등급이 둘 이상이거나, 기본 설정 그대로 운영을 막는다 |
 
-알려진 한계는 해당 분야 점수에 반영하되 발견 목록에서는 "알려진 한계"로 따로 적는다. 한계가 같으면 회차마다 같은 무게로 센다.
+여러 행에 걸치면 더 낮은 행을 따른다. 구간 안에서는 하한에서 시작해, 그 분야의 대표·실패·경합 경로가 시험으로 확인된 만큼 올리고 그 근거를 적는다.
+
+알려진 한계(§5.2)는 해당 분야 점수에 반영하되 발견 목록에서는 "알려진 한계"로 따로 적는다. 한계가 같으면 회차마다 같은 무게로 센다. 사용자가 하지 않기로 한 것(§5.3)은 known-gaps 에 있어도 감점하지 않고, 그 결정이 다루지 않는 별개의 영향만 본다.
 
 ## 4. 도메인 표
 
-도메인마다 기능 완성도·규칙 견고성·API↔화면 배선·시험 충분성을 같은 비중으로 보고 네 점수의 평균을 도메인 점수로 적는다. 기능 완성도는 엔터프라이즈 베이스로서 있어야 할 기능의 폭이고, 범위를 넓히지 않기로 한 것(§5.3)은 감점하지 않는다. 도메인 목록과 순서는 아래로 고정한다.
+도메인마다 기능 완성도·규칙 견고성·API↔화면 배선·시험 충분성을 같은 비중으로 보고 네 점수의 평균을 도메인 점수로 적는다. 네 항목에도 §3 의 등급과 점수 기준을 그대로 쓴다. 기능 완성도는 엔터프라이즈 베이스로서 있어야 할 기능의 폭이고, 범위를 넓히지 않기로 한 것(§5.3)은 감점하지 않는다. 도메인 목록과 순서는 아래로 고정한다.
 
 | 묶음 | 도메인 |
 |---|---|
@@ -76,22 +80,19 @@
 | 화면 번역이 로그인·홈·셸·오류 화면뿐이다 | 화면 단위로 완결해서 옮긴다 — [ADR-0063](../02-architecture/decisions/ADR-0063-korean-english-ui-with-screen-completeness.md) |
 | 감사 실행기가 포화되면 일반 감사 기록을 버린다 | 최선 노력 설계, 거부를 지표와 경고로 남긴다(민감 감사는 업무 트랜잭션과 묶여 버리지 않는다) — [AsyncConfig](../../foundation/src/main/java/nuri/foundation/core/config/AsyncConfig.java), [#1301](https://github.com/lkindo/egov-enterprise/pull/1301) |
 | 서비스 코드만 바꾼 PR 에서 원본의 실 PostgreSQL 스키마 시험이 돌지 않는다 | 생성물 검증이 `schemaValidationTest` 를 돌리고 required `backend-build` 에 집계된다 — [verify-reusable-artifact.mjs](../../scripts/verify-reusable-artifact.mjs), [#1301](https://github.com/lkindo/egov-enterprise/pull/1301) |
-| 쪽지 빈 제목을 받는다 | 서버가 "(제목 없음)"으로 다루는 관용 — [#1302](https://github.com/lkindo/egov-enterprise/pull/1302) |
 | 댓글을 끈 게시판에서도 기존 댓글을 고치고 지울 수 있다 | [BoardAccessService](../../business-app/src/main/java/nuri/business/service/board/BoardAccessService.java) 주석의 의도 |
-| 분류 그룹 삭제가 존재·버전을 확인하지 않는다 | 화면이 "되돌릴 수 없다"고 고지하고, 권한 그룹 삭제는 확인한다 — [#1302](https://github.com/lkindo/egov-enterprise/pull/1302) |
 | 대체 보안 구성(`SecurityConfig`)이 느슨한 규칙을 가진 채 남아 있다 | 조건부 빈과 스캔 제외로 운영에서 닿지 않는다 — [SecurityConfig](../../business-core/src/main/java/nuri/business/security/config/SecurityConfig.java) |
 | 결재 보완 답변으로 본문이 바뀌어도 앞선 승인이 유지된다 | 승인자에게 바뀌었다고 알리고 이전 본문을 이력으로 남기는 설계 — [InformalSanctionFollowUpCoordinator](../../business-app/src/main/java/nuri/business/service/informalsanction/InformalSanctionFollowUpCoordinator.java) |
-| 조직도 깊이 상한(50)이 옮긴 가지의 후손까지 검사하지 않는다 | 상한은 무한 반복 방지용이고 실제 조직은 닿지 않는다 — [DeptManageService](../../business-core/src/main/java/nuri/business/service/department/DeptManageService.java) |
-| 게시글 본문을 읽을 때 다시 정화하지 않는다 | 저장 때 서버가 허용 목록으로 정화하고 화면이 DOMPurify 로 한 번 더 거른다 |
-| 로그아웃이 서버에서 실패해도 쿠키를 지운다 | 의도된 동작 |
+| 일반 게시글 상세가 읽을 때 본문을 다시 정화하지 않는다 | 저장 때 서버가 허용 목록으로 정화하고 화면이 DOMPurify 로 한 번 더 거른다(공개 FAQ 상세는 읽을 때도 정화한다) |
+| 로그아웃 요청이 서버에서 실패해도 브라우저 쿠키를 지운다 | 의도된 동작. 서버 쪽 폐기 실패를 성공으로 응답하는 점은 이 면제에 들지 않는다 |
 | 운영 프로필에서 루프백 출처를 받는다 | 요청 출처와 서버 이름이 모두 루프백일 때만 통과한다 — [OriginValidationFilter](../../foundation/src/main/java/nuri/foundation/security/filter/OriginValidationFilter.java) |
 | 일괄 부서 이동이 보호 계정을 막지 않는다 | 일반 사용자 관리자가 보호 관리자의 부서를 바꿀 수 있는 권한 의미를 유지한다 — [decisions.md](../../.agent/memory/decisions.md#do-not-break-체크리스트-자동-게이트-미커버-확정-규칙) 3항 |
 | 시간대 있는 컬럼을 쓰지 않는다, 적용된 마이그레이션을 고치지 않는다 | 같은 체크리스트 7항(KST 벽시계)·4항(적용된 Flyway 불변) |
-| 게시판 답글을 등록할 수 없다, 업무 보고에 승인·수신자가 없다 | [ADR-0043](../02-architecture/decisions/ADR-0043-board-publish-flow-and-designated-boards.md) 의 답글 퇴역, 업무 보고는 개인 기록 |
+| 게시판 답글을 등록할 수 없다, 업무 보고에 승인·수신자가 없다 | 같은 체크리스트 19항의 답글 퇴역, 업무 보고는 개인 기록 |
 
 ### 5.2 알려진 한계 — 점수에는 반영하되 새 발견으로 세지 않는다
 
-- [known-gaps.md](../../.agent/memory/known-gaps.md) 의 활성 항목 전부(예: 한 설문 제출의 행 잠금 직렬화, 이관 원천 6종 미검증, PostgreSQL 외 DB 인증 중단, 기관코드 앱 쓰기 경로 없음, 생성 프로젝트의 기존 소스 수정 미지원, `style-src 'unsafe-inline'`).
+- [known-gaps.md](../../.agent/memory/known-gaps.md) 의 활성 항목(예: 한 설문 제출의 행 잠금 직렬화, 이관 원천 6종 미검증, 기관코드 앱 쓰기 경로 없음, 생성 프로젝트의 기존 소스 수정 미지원, `style-src 'unsafe-inline'`). §5.3 의 결정에 해당하는 항목은 빼고 본다.
 - 다중 API 노드 경계(대시보드 접속 수는 노드별, 요청 한도 기본 저장소는 메모리 등) — [배포 토폴로지 경계](../04-operations/deployment-topology-boundary.md).
 - 아래는 known-gaps 밖의 한계다. 고치는 변경에서 지운다.
 
@@ -99,8 +100,8 @@
 |---|---|
 | 기본 백업이 API·프런트를 멈추고 받는다 | DB 와 첨부를 한 시점에 맞추는 설계 — [backup-consistent.sh](../../scripts/backup-consistent.sh) |
 | 경보 수신처 기본값이 비어 있어 경보가 어디로도 가지 않는다 | 기관이 통보 채널을 연결해야 한다 — [alertmanager.yml](../../config/observability/alertmanager.yml) |
-| 배포는 컨테이너를 다시 만들어 짧게 중단되고, 헬스 실패 시 자동으로 되돌리지 않는다 | [deploy.sh](../../scripts/deploy.sh) |
-| 단일 세션이지만 다른 기기에서 다시 로그인해도 이전 접근 토큰은 만료(최대 1시간)까지 유효하다 | [AuthServiceImpl](../../business-core/src/main/java/nuri/business/service/auth/impl/AuthServiceImpl.java) 주석 |
+| 배포 헬스 확인이 실패해도 직전 이미지로 자동으로 되돌리지 않는다(재기동 중의 짧은 중단 자체는 §5.3 의 무중단 배포 결정) | [deploy.sh](../../scripts/deploy.sh) |
+| 단일 세션이지만 다른 기기에서 다시 로그인해도 이전 접근 토큰은 만료(설정, 기본 1시간)까지 유효하다 | [AuthServiceImpl](../../business-core/src/main/java/nuri/business/service/auth/impl/AuthServiceImpl.java) 주석 |
 
 ### 5.3 하지 않기로 한 것 (사용자 결정)
 
