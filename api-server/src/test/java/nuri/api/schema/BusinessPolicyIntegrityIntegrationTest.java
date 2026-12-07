@@ -82,6 +82,8 @@ class BusinessPolicyIntegrityIntegrationTest {
         AuditLedgerFixtures.delete(jdbc,
                 "DELETE FROM tb_sys_adt_log WHERE job_nm IN ('POLICY_CREATE', 'POLICY_UPDATE') AND adt_cn LIKE ?",
                 "%\"" + key + "\"%");
+        // 정책 개정 이력(V2_165)은 감사 원장과 같은 트리거로 지키고 정책 행을 참조한다 — 같은 보존 정리 선언으로 먼저 지운다.
+        AuditLedgerFixtures.delete(jdbc, "DELETE FROM tb_plcy_rvsn WHERE plcy_type_cd=?", key);
         jdbc.update("DELETE FROM tb_plcy_manage WHERE plcy_type_cd=?", key);
     }
 
@@ -98,6 +100,15 @@ class BusinessPolicyIntegrityIntegrationTest {
         assertThat(policies.getPolicy(key).orElseThrow().getPlcyCn()).isEqualTo("처음 본문");
         policies.updatePolicy(key, "정정 제목", "정정 본문", policies.getPolicy(key).orElseThrow().getVersion());
         assertThat(policies.getPolicy(key).orElseThrow().getPlcyCn()).isEqualTo("정정 본문");
+        // 저장한 판마다 개정 이력이 한 행씩 쌓이고(거부된 중복 등록은 남지 않는다), 공개 조회는 지금 판을 뺀 이전 판만 준다.
+        assertThat(jdbc.queryForList("SELECT plcy_nm FROM tb_plcy_rvsn WHERE plcy_type_cd=? ORDER BY plcy_rvsn_sn",
+                String.class, key)).containsExactly("처음 제목", "정정 제목");
+        assertThat(policies.getPublicPolicyRevisions(key).orElseThrow())
+                .singleElement().satisfies(previous -> {
+                    assertThat(previous.getPlcyTtl()).isEqualTo("처음 제목");
+                    assertThat(previous.getPlcyCn()).isEqualTo("처음 본문");
+                    assertThat(previous.getReplacedDt()).isNotNull();
+                });
     }
 
     @Test
@@ -272,7 +283,8 @@ class BusinessPolicyIntegrityIntegrationTest {
         transactions.setTransactionManager(transactionManager);
         transactions.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
         var proxy = new ProxyFactory(new PolicyService(observed,
-                org.mockito.Mockito.mock(nuri.foundation.core.audit.SensitiveAuditPort.class)));
+                org.mockito.Mockito.mock(nuri.foundation.core.audit.SensitiveAuditPort.class),
+                org.mockito.Mockito.mock(nuri.business.domain.system.policy.SystemPolicyRevisionRepository.class)));
         proxy.setProxyTargetClass(true);
         if (order == AdviceOrder.CACHE_OUTER) {
             proxy.addAdvice(caching);

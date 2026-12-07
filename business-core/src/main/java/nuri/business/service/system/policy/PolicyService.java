@@ -2,16 +2,21 @@ package nuri.business.service.system.policy;
 
 import nuri.business.domain.system.policy.SystemPolicy;
 import nuri.business.domain.system.policy.SystemPolicyRepository;
+import nuri.business.domain.system.policy.SystemPolicyRevision;
+import nuri.business.domain.system.policy.SystemPolicyRevisionRepository;
 import nuri.foundation.core.util.RichTextHtmlSanitizer;
+import nuri.foundation.core.util.ServiceTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -25,8 +30,12 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class PolicyService {
 
+    /** 이전 판 열람이 한 번에 돌려주는 최대 개수. 정책 본문은 4,000자까지라 응답이 커지지 않게 둔다. */
+    public static final int MAX_PREVIOUS_REVISIONS = 50;
+
     private final SystemPolicyRepository systemPolicyRepository;
     private final nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
+    private final SystemPolicyRevisionRepository revisionRepository;
 
     @Data
     @Builder
@@ -55,6 +64,21 @@ public class PolicyService {
         private LocalDateTime mdfcnDt;
     }
 
+    /** 지금 판보다 앞선 정책 판. 저장한 관리자는 싣지 않는다. */
+    @Data
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PublicPolicyRevision {
+        private Long plcyRvsnSn;
+        private String plcyTtl;
+        private String plcyCn;
+        /** 이 판을 저장한 시각(한국 시각). 옮겨 온 첫 판은 게시 시작을 모르면 비어 있다. */
+        private LocalDateTime rvsnDt;
+        /** 다음 판이 이 판을 대신한 시각(한국 시각). */
+        private LocalDateTime replacedDt;
+    }
+
     // 늦은 reader가 writer의 evict 뒤에 옛 값을 다시 넣을 수 있어 정책은 DB에서 읽는다.
     public List<Policy> getPolicies() {
         return systemPolicyRepository.findAll().stream()
@@ -76,6 +100,31 @@ public class PolicyService {
             return Optional.empty();
         }
         return systemPolicyRepository.findById(normalized).map(PolicyService::toPublicPolicy);
+    }
+
+    /**
+     * 일반 사용자용 이전 판 목록 — 최근 것부터 {@value #MAX_PREVIOUS_REVISIONS}개까지. 가장 최근 판은 지금 정책과 같아 뺀다.
+     * 미등록·비정규 유형은 {@link #getPublicPolicy} 와 같이 빈 값이다(404).
+     */
+    public Optional<List<PublicPolicyRevision>> getPublicPolicyRevisions(String type) {
+        String normalized = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
+        if (!isValidPolicyType(normalized) || !systemPolicyRepository.existsById(normalized)) {
+            return Optional.empty();
+        }
+        List<SystemPolicyRevision> newestFirst = revisionRepository.findByPlcyTypeCdOrderByPlcyRvsnSnDesc(
+                normalized, PageRequest.of(0, MAX_PREVIOUS_REVISIONS + 1));
+        List<PublicPolicyRevision> previous = new ArrayList<>();
+        for (int i = 1; i < newestFirst.size(); i++) {
+            SystemPolicyRevision revision = newestFirst.get(i);
+            previous.add(PublicPolicyRevision.builder()
+                    .plcyRvsnSn(revision.getPlcyRvsnSn())
+                    .plcyTtl(revision.getPlcyNm())
+                    .plcyCn(RichTextHtmlSanitizer.sanitize(revision.getPlcyCn()))
+                    .rvsnDt(revision.getRvsnDt())
+                    .replacedDt(newestFirst.get(i - 1).getRvsnDt())
+                    .build());
+        }
+        return Optional.of(previous);
     }
 
     private static Policy toPolicy(SystemPolicy entity) {
@@ -118,10 +167,25 @@ public class PolicyService {
                 .plcyTypeCd(type)
                 .build());
 
-        policy.update(title, RichTextHtmlSanitizer.sanitize(content));
+        String sanitized = RichTextHtmlSanitizer.sanitize(content);
+        // 제목·본문이 그대로인 저장은 새 판이 아니다. 바뀐 필드가 없어 버전 조건 UPDATE 도 나가지 않으므로, 판을 더하면 그사이
+        //   다른 관리자가 고친 지금 정책보다 옛 내용이 '가장 최근 판'이 되고 지금 정책이 이전 방침으로 보인다.
+        boolean revised = existing.isEmpty()
+                || !java.util.Objects.equals(policy.getPlcyTtl(), title)
+                || !java.util.Objects.equals(policy.getPlcyCn(), sanitized);
+        policy.update(title, sanitized);
         // 정책 변경을 감사 호출 전에 flush해 실제 낙관적 잠금 실패(409)가 감사 catch-block 에서 503으로 변환되지 않게 한다.
         systemPolicyRepository.saveAndFlush(policy);
+        if (revised) {
+            appendRevision(type, title, sanitized);
+        }
         sensitiveAudit.recordMutation("POLICY_UPDATE", type);
+    }
+
+    /** 저장한 판을 개정 이력에 더한다(V2_165). 같은 트랜잭션이라 정책 저장이 실패하면 판도 남지 않는다. */
+    private void appendRevision(String type, String title, String sanitizedContent) {
+        revisionRepository.save(java.util.Objects.requireNonNull(SystemPolicyRevision.create(type, title, sanitizedContent,
+                nuri.business.security.util.SecurityUtil.getCurrentLoginId().orElse(null), ServiceTime.now())));
     }
 
     /** 첫 등록은 기존 PUT upsert와 구분하고 DB PK로 동시 중복 생성도 거부한다. */
@@ -134,8 +198,10 @@ public class PolicyService {
                     nuri.foundation.core.exception.CommonErrorCode.DUPLICATE_RESOURCE,
                     "이미 등록된 정책 유형입니다. 기존 정책을 수정해 주세요.");
         }
+        String sanitized = RichTextHtmlSanitizer.sanitize(content);
         systemPolicyRepository.insert(SystemPolicy.builder()
-                .plcyTypeCd(type).plcyTtl(title).plcyCn(RichTextHtmlSanitizer.sanitize(content)).build());
+                .plcyTypeCd(type).plcyTtl(title).plcyCn(sanitized).build());
+        appendRevision(type, title, sanitized);
         sensitiveAudit.recordMutation("POLICY_CREATE", type);
     }
 

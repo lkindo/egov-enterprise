@@ -59,11 +59,13 @@ test.describe('조직 ↔ 일정 통합 사슬', () => {
             data: [{ ognzId: parentId, upOgnzId: childId, version: await versionOf(parentId) }],
         });
         expect(cycleRes.status(), '순환 참조는 400 으로 거부되어야 한다').toBe(400);
-        // 4) 삭제 가드 — 하위 부서가 있으면 409.
-        const guardRes = await request.delete(`${DEPT_API}/${parentId}`, { headers: auth });
+        // 4) 삭제도 조직도에서 읽은 버전을 싣는다 — 없으면 400 이다. 하위 부서가 있으면 지금 버전이어도 409 로 막는다.
+        const unversioned = await request.delete(`${DEPT_API}/${childId}`, { headers: auth });
+        expect(unversioned.status(), '버전 없는 부서 삭제는 400 으로 거부되어야 한다').toBe(400);
+        const guardRes = await request.delete(`${DEPT_API}/${parentId}`, { headers: auth, params: { version: await versionOf(parentId) } });
         expect(guardRes.status(), '하위 부서가 있으면 409 로 막아야 한다').toBe(409);
         // 5) 정리 — 자식부터 지우면 부모도 지워진다.
-        expect((await request.delete(`${DEPT_API}/${childId}`, { headers: auth })).ok()).toBeTruthy();
-        expect((await request.delete(`${DEPT_API}/${parentId}`, { headers: auth })).ok()).toBeTruthy();
+        expect((await request.delete(`${DEPT_API}/${childId}`, { headers: auth, params: { version: await versionOf(childId) } })).ok()).toBeTruthy();
+        expect((await request.delete(`${DEPT_API}/${parentId}`, { headers: auth, params: { version: await versionOf(parentId) } })).ok()).toBeTruthy();
     });
 });

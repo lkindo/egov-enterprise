@@ -1,0 +1,162 @@
+package nuri.api.schema;
+
+import org.flywaydb.core.api.MigrationVersion;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * V2_164(조회 인덱스)·V2_165(정책 개정 이력)·V2_166(비밀번호 변경 이력)을 실제 PostgreSQL 에서 적용해 본다.
+ *
+ * <p>[왜 필요한가] V2_164 는 이미 있는 같은 이름의 인덱스를 카탈로그로 판정한다 — 정의가 다르거나 쓸 수 없는 인덱스를 성공으로 건너뛰면
+ * 조회가 인덱스 없이 돈다. V2_165 는 이미 있는 정책을 첫 판으로 옮기고, 판은 고치거나 선언 없이 지울 수 없어야 한다. V2_166 의 이력은
+ * 사용자를 지우면 함께 지워져야 남길 이유 없는 해시가 남지 않는다. 스키마 검증(엔티티 대조)은 이 동작들을 보지 않는다.
+ *
+ * <p>[왜 별도 클래스인가] V2 체인의 이력 검증이다. 투영본은 V2 체인을 V1 번들로 바꾸므로 생성기가
+ * {@code *MigrationIntegrationTest} 를 제거한다.
+ */
+@Tag("schema-validation")
+@DisplayName("V2_164~V2_166 조회 인덱스·정책 개정 이력·비밀번호 변경 이력")
+class LookupIndexAndRevisionHistoryMigrationIntegrationTest extends SharedPostgresMigrationTestSupport {
+
+    private static final String INDEX_RESOURCE = "db/migration/V2_164__add_owner_lookup_indexes.sql";
+    private static final String INDEXES = "SELECT indexname || ' ' || indexdef FROM pg_indexes WHERE schemaname = current_schema()"
+            + " AND indexname IN ('ix_tb_schdl_info_schdl_pic_id', 'ix_tb_schdl_info_schdl_dept_id', 'ix_tb_schdl_info_schdl_se_cd',"
+            + " 'ix_tb_rpt_info_user_id', 'ix_tb_note_rcptn_rcvr_id') ORDER BY indexname";
+    private static final String REVISIONS = "SELECT plcy_type_cd || '/' || plcy_nm || '/' || plcy_cn || '/' || coalesce(rvsn_dt::text, '-') || '/'"
+            + " || coalesce(frst_rgtr_id, '-') FROM tb_plcy_rvsn ORDER BY plcy_rvsn_sn";
+
+    @Test
+    @DisplayName("인덱스는 다른 정의면 멈추고 같으면 건너뛰며, 있던 정책은 첫 판으로 옮겨 고칠 수 없고, 비밀번호 이력은 사용자와 함께 지워진다")
+    void appliesLookupIndexesAndAppendOnlyHistories() throws Exception {
+        AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.163")));
+        String indexSql = new ClassPathResource(INDEX_RESOURCE).getContentAsString(StandardCharsets.UTF_8);
+
+        long preparedIndexOid;
+        try (var connection = openConnection(); var statement = connection.createStatement()) {
+            assertThat(texts(statement, INDEXES)).as("V2_164 전에는 다섯 인덱스가 없다").isEmpty();
+
+            // 같은 이름이지만 정의가 다른 인덱스(예: 손으로 만든 한 열 인덱스)는 성공으로 건너뛰지 않고 멈춘다.
+            statement.execute("CREATE INDEX ix_tb_rpt_info_user_id ON tb_rpt_info (user_id)");
+            assertThatThrownBy(() -> runRolledBack(connection, indexSql))
+                    .isInstanceOf(SQLException.class)
+                    .hasMessageContaining("ix_tb_rpt_info_user_id")
+                    .hasMessageContaining("정의가 다릅니다");
+            statement.execute("DROP INDEX ix_tb_rpt_info_user_id");
+            // 열 이름의 '_' 는 와일드카드가 아니다 — 기관이 더한 userxid 에 걸린 같은 이름 인덱스를 user_id 인덱스로 보지 않는다.
+            statement.execute("ALTER TABLE tb_rpt_info ADD COLUMN userxid varchar(20)");
+            statement.execute("CREATE INDEX ix_tb_rpt_info_user_id ON tb_rpt_info (userxid, rptp_sn)");
+            assertThatThrownBy(() -> runRolledBack(connection, indexSql))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("정의가 다릅니다");
+            statement.execute("DROP INDEX ix_tb_rpt_info_user_id");
+            statement.execute("ALTER TABLE tb_rpt_info DROP COLUMN userxid");
+
+            // DBA 가 미리 만든 같은 인덱스는 그대로 두고(다시 만들지 않는다) 나머지만 만든다.
+            statement.execute("CREATE INDEX ix_tb_rpt_info_user_id ON tb_rpt_info (user_id, rptp_sn)");
+            preparedIndexOid = Long.parseLong(text(statement, "SELECT 'ix_tb_rpt_info_user_id'::regclass::oid::text"));
+
+            statement.executeUpdate("INSERT INTO tb_plcy_manage (plcy_type_cd, plcy_ttl, plcy_cn, crt_dt, mdfcn_dt, frst_rgtr_id, last_mdfr_id)"
+                    + " VALUES ('V2165EDIT', '고친 정책', '<p>고친 본문</p>', TIMESTAMP '2026-01-02 09:00:00',"
+                    + " TIMESTAMP '2026-03-04 10:30:00', 'writer', 'editor')");
+            statement.executeUpdate("INSERT INTO tb_plcy_manage (plcy_type_cd, plcy_ttl, plcy_cn, crt_dt, frst_rgtr_id)"
+                    + " VALUES ('V2165ONCE', '한 번 쓴 정책', '본문', TIMESTAMP '2026-02-03 08:00:00', 'writer')");
+            // 앱 밖에서 넣은 기준선·이관 행은 저장 시각이 없을 수 있다 — 게시 시작을 모르므로 비워 둔다.
+            statement.executeUpdate("INSERT INTO tb_plcy_manage (plcy_type_cd, plcy_ttl, plcy_cn, crt_dt, mdfcn_dt)"
+                    + " VALUES ('V2165NODT', '시각 없는 정책', '옛 본문', NULL, NULL)");
+        }
+
+        flyway(MigrationVersion.fromVersion("2.164")).migrate();
+        try (var connection = openConnection(); var statement = connection.createStatement()) {
+            assertThat(texts(statement, INDEXES)).containsExactly(
+                    "ix_tb_note_rcptn_rcvr_id CREATE INDEX ix_tb_note_rcptn_rcvr_id ON public.tb_note_rcptn USING btree (rcvr_id, del_yn, note_rcptn_sn)",
+                    "ix_tb_rpt_info_user_id CREATE INDEX ix_tb_rpt_info_user_id ON public.tb_rpt_info USING btree (user_id, rptp_sn)",
+                    "ix_tb_schdl_info_schdl_dept_id CREATE INDEX ix_tb_schdl_info_schdl_dept_id ON public.tb_schdl_info USING btree (schdl_dept_id, schdl_bgng_ymd, schdl_sn)",
+                    "ix_tb_schdl_info_schdl_pic_id CREATE INDEX ix_tb_schdl_info_schdl_pic_id ON public.tb_schdl_info USING btree (schdl_pic_id, schdl_bgng_ymd, schdl_sn)",
+                    "ix_tb_schdl_info_schdl_se_cd CREATE INDEX ix_tb_schdl_info_schdl_se_cd ON public.tb_schdl_info USING btree (schdl_se_cd, schdl_bgng_ymd)");
+            assertThat(Long.parseLong(text(statement, "SELECT 'ix_tb_rpt_info_user_id'::regclass::oid::text")))
+                    .as("미리 만든 같은 인덱스는 다시 만들지 않는다").isEqualTo(preparedIndexOid);
+            // 이미 모두 있으면 다시 실행해도 아무것도 하지 않는다.
+            runRolledBack(connection, indexSql);
+            // 세션이 모든 식별자를 따옴표로 내보내도(quote_all_identifiers) 같은 인덱스를 다르다고 보지 않는다.
+            statement.execute("SET quote_all_identifiers = on");
+            runRolledBack(connection, indexSql);
+            statement.execute("RESET quote_all_identifiers");
+        }
+
+        flyway(MigrationVersion.fromVersion("2.165")).migrate();
+        try (var connection = openConnection(); var statement = connection.createStatement()) {
+            assertThat(texts(statement, REVISIONS)).as("있던 정책은 첫 판으로 옮긴다 — 개정일시는 수정일시, 없으면 생성일시, 둘 다 없으면 비운다").containsExactly(
+                    "V2165EDIT/고친 정책/<p>고친 본문</p>/2026-03-04 10:30:00/editor",
+                    "V2165NODT/시각 없는 정책/옛 본문/-/-",
+                    "V2165ONCE/한 번 쓴 정책/본문/2026-02-03 08:00:00/writer");
+            assertThatThrownBy(() -> statement.executeUpdate("UPDATE tb_plcy_rvsn SET plcy_cn = '바꾼 본문'"))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("append-only");
+            assertThatThrownBy(() -> statement.executeUpdate("DELETE FROM tb_plcy_rvsn"))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("append-only");
+            assertThatThrownBy(() -> statement.executeUpdate("DELETE FROM tb_plcy_manage WHERE plcy_type_cd = 'V2165ONCE'"))
+                    .as("판이 남은 정책은 지울 수 없다").isInstanceOf(SQLException.class)
+                    .hasMessageContaining("fk_tb_plcy_rvsn_tb_plcy_manage");
+            assertThat(text(statement, "SELECT count(*) FROM meta_standard_terms WHERE eng_abbr = 'PLCY_RVSN_SN' AND deprecated_yn = 'N'"))
+                    .isEqualTo("1");
+        }
+
+        flyway(MigrationVersion.fromVersion("2.166")).migrate();
+        try (var connection = openConnection(); var statement = connection.createStatement()) {
+            statement.executeUpdate("INSERT INTO tb_user_info (esntl_id, user_id, pswd, user_nm, user_stts_cd, lck_yn)"
+                    + " VALUES ('USRV2166HSTRY', 'v2166user', 'current-hash', '이력 사용자', 'P', 'N')");
+            statement.executeUpdate("INSERT INTO tb_pswd_chg_hstry (user_insd_idntfr, user_enpswd, frst_rgtr_id, crt_dt)"
+                    + " VALUES ('USRV2166HSTRY', 'old-hash-1', 'v2166user', TIMESTAMP '2026-12-01 09:00:00'),"
+                    + " ('USRV2166HSTRY', 'old-hash-2', 'v2166user', TIMESTAMP '2026-12-02 09:00:00')");
+            assertThatThrownBy(() -> statement.executeUpdate("INSERT INTO tb_pswd_chg_hstry (user_insd_idntfr, user_enpswd, crt_dt)"
+                    + " VALUES ('USRNOBODY', 'hash', TIMESTAMP '2026-12-01 09:00:00')"))
+                    .as("없는 사용자의 이력은 남지 않는다").isInstanceOf(SQLException.class)
+                    .hasMessageContaining("fk_tb_pswd_chg_hstry_tb_user_info");
+            statement.executeUpdate("DELETE FROM tb_user_info WHERE esntl_id = 'USRV2166HSTRY'");
+            assertThat(text(statement, "SELECT count(*) FROM tb_pswd_chg_hstry WHERE user_insd_idntfr = 'USRV2166HSTRY'"))
+                    .as("사용자를 지우면 이력도 함께 지운다").isEqualTo("0");
+            assertThat(text(statement, "SELECT count(*) FROM meta_standard_terms WHERE eng_abbr = 'PSWD_CHG_HSTRY_SN' AND deprecated_yn = 'N'"))
+                    .isEqualTo("1");
+        }
+    }
+
+    /** 마이그레이션 SQL 을 한 트랜잭션에서 실행하고 되돌린다. 실패하면 그 예외를 그대로 던진다. */
+    private static void runRolledBack(Connection connection, String sql) throws SQLException {
+        boolean autoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try (Statement statement = connection.createStatement()) {
+            statement.execute(sql);
+        } finally {
+            connection.rollback();
+            connection.setAutoCommit(autoCommit);
+        }
+    }
+
+    private static List<String> texts(Statement statement, String query) throws SQLException {
+        List<String> values = new ArrayList<>();
+        try (ResultSet result = statement.executeQuery(query)) {
+            while (result.next()) {
+                values.add(result.getString(1));
+            }
+        }
+        return values;
+    }
+
+    private static String text(Statement statement, String query) throws SQLException {
+        try (ResultSet result = statement.executeQuery(query)) {
+            assertThat(result.next()).as("질의가 행을 돌려주지 않았다: %s", query).isTrue();
+            return result.getString(1);
+        }
+    }
+}

@@ -287,6 +287,74 @@ class UserServiceAdditionalTest {
         verify(refreshTokenRepository).deleteAllByEsntlIdIn(java.util.List.of("ESNTL_" + userId));
     }
 
+    @org.junit.jupiter.api.Nested
+    @DisplayName("최근 비밀번호 재사용 금지(선택 항목)")
+    class RecentPasswordReuse {
+
+        private PasswordReuseGuard reuse;
+
+        @BeforeEach
+        void enableReuseGuard() {
+            reuse = mock(PasswordReuseGuard.class);
+            userService.usePasswordLifecycle(PasswordExpiryPolicy.DISABLED, reuse);
+        }
+
+        @Test
+        @DisplayName("최근에 쓴 비밀번호로 바꾸려 하면 거부하고 비밀번호·세션·이력을 건드리지 않는다")
+        void rejectsARecentlyUsedPassword() {
+            User user = createBaseUser("testUser").pswd("encodedOld").build();
+            when(userRepository.findById("testUser")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("oldPassword", "encodedOld")).thenReturn(true);
+            when(passwordEncoder.encode("previousPassword")).thenReturn("encodedPrevious");
+            when(reuse.recentHashes("ESNTL_testUser")).thenReturn(java.util.List.of("h1", "h2"));
+            when(reuse.reusesAny("previousPassword", java.util.List.of("h1", "h2"), "testUser", "ESNTL_testUser")).thenReturn(true);
+
+            assertThatThrownBy(() -> userService.changePassword("testUser", "oldPassword", "previousPassword"))
+                    .isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE)
+                    .hasMessageContaining("최근에 쓴 비밀번호는 다시 쓸 수 없습니다");
+
+            assertThat(user.getPswd()).isEqualTo("encodedOld");
+            verify(reuse, never()).recordReplaced(anyString(), anyString(), anyBoolean(), any());
+            verify(refreshTokenRepository, never()).deleteAllByEsntlIdIn(anyList());
+        }
+
+        @Test
+        @DisplayName("현재 비밀번호가 틀려도 최근 비밀번호 대조를 똑같이 한다 — 응답 시간이 정답을 알리지 않는다")
+        void comparesRecentPasswordsEvenWhenTheCurrentOneIsWrong() {
+            userService.useLoginFailureLimits(5, 15);
+            User user = createBaseUser("testUser").pswd("encodedOld").build();
+            when(userRepository.findById("testUser")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("wrong", "encodedOld")).thenReturn(false);
+            when(reuse.recentHashes("ESNTL_testUser")).thenReturn(java.util.List.of("h1"));
+
+            assertThatThrownBy(() -> userService.changePassword("testUser", "wrong", "newPassword"))
+                    .hasFieldOrPropertyWithValue("errorCode", UserErrorCode.INVALID_PASSWORD);
+
+            verify(reuse).reusesAny("newPassword", java.util.List.of("h1"), "testUser", "ESNTL_testUser");
+            verify(reuse, never()).recordReplaced(anyString(), anyString(), anyBoolean(), any());
+        }
+
+        @Test
+        @DisplayName("바꾸면 바뀌기 전 해시를 바꾸기 전에 남긴다")
+        void recordsTheReplacedHashBeforeChanging() {
+            User user = createBaseUser("testUser").pswd("encodedOld").build();
+            when(userRepository.findById("testUser")).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("oldPassword", "encodedOld")).thenReturn(true);
+            when(passwordEncoder.encode("newPassword")).thenReturn("encodedNew");
+            when(reuse.recentHashes("ESNTL_testUser")).thenReturn(java.util.List.of());
+            doAnswer(invocation -> {
+                assertThat(user.getPswd()).as("바뀌기 전에 남긴다").isEqualTo("encodedOld");
+                return null;
+            }).when(reuse).recordReplaced("ESNTL_testUser", "encodedOld", false, "testUser");
+
+            userService.changePassword("testUser", "oldPassword", "newPassword");
+
+            verify(reuse).recordReplaced("ESNTL_testUser", "encodedOld", false, "testUser");
+            assertThat(user.getPswd()).isEqualTo("encodedNew");
+        }
+    }
+
     @Test
     @DisplayName("비밀번호 변경 실패 - 기존 비밀번호 불일치")
     void changePassword_fail_invalidOldPassword() {

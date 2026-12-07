@@ -4,6 +4,7 @@ import { expect,test } from '../fixtures/browser-test';
 import { collectPageCoverage } from '../fixtures/page-observation';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { anonymousCsrfRequestState, CSRF_COOKIE, CSRF_HEADER } from '../fixtures/csrf';
+import { deleteDepartment } from '../helpers/department-delete';
 import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
 /**
  * [2026-10-05 반박 리뷰 반영 — blocker 회귀 방지] 단추 중심의 맨 위 요소가 단추 자신(또는 그 안)인가. 창이 낮을 때(기본 뷰포트
@@ -421,7 +422,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 }
                 if (departmentId) {
                     try {
-                        const removed = await request.delete(`${DEPT_API}/${departmentId}`, { headers: auth });
+                        const removed = await deleteDepartment(request, departmentId, auth);
                         if (removed.status() !== 200)
                             cleanupFailures.push(`department fixture cleanup status=${removed.status()}`);
                     }

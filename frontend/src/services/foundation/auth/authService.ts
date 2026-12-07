@@ -31,10 +31,12 @@ export interface AuthUser extends AuthorizationState {
  userSe?: string;
  email?: string;
  /**
-  * 관리자가 초기화한 임시 비밀번호로 로그인했다(2026-10-01 결정 18). 참이면 서버는 비밀번호 변경 밖의 API 를
-  * 거부하고, 화면은 변경 화면만 보인다(PasswordChangeGate).
+  * 비밀번호를 바꿔야 로그인을 이어 갈 수 있다 — 관리자가 초기화한 임시 비밀번호이거나(2026-10-01 결정 18) 로그인 정책의
+  * 비밀번호 사용 기간이 지났다. 참이면 서버는 비밀번호 변경 밖의 API 를 거부하고, 화면은 변경 화면만 보인다(PasswordChangeGate).
   */
  passwordChangeRequired?: true;
+ /** 바꿔야 하는 이유가 사용 기간이 지난 것이다(임시 비밀번호가 아니다). 변경 화면이 이유를 바르게 말하는 데만 쓴다. */
+ passwordExpired?: true;
 }
 
 /** 기존 소비자 호환 별칭. 신규 인증 경계 코드는 AuthUser 의미를 따른다. */
@@ -75,7 +77,10 @@ export function normalizeAuthUser(value: unknown): AuthUser {
  if (role) user.role = role;
  if (userSe) user.userSe = userSe;
  if (email) user.email = email;
- if (value.passwordChangeRequired === true) user.passwordChangeRequired = true;
+ if (value.passwordChangeRequired === true) {
+   user.passwordChangeRequired = true;
+   if (value.passwordExpired === true) user.passwordExpired = true;
+ }
  return user;
 }
 

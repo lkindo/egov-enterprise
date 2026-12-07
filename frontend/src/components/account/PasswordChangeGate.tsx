@@ -10,7 +10,8 @@ import { ChangePasswordForm } from './ChangePasswordForm';
 import { KoreanOnlyScreen } from '@/i18n/LocaleBoundary';
 
 /**
- * 관리자가 초기화한 임시 비밀번호로 로그인한 사용자에게 앱 대신 비밀번호 변경 화면만 보인다(2026-10-01 결정 18).
+ * 관리자가 초기화한 임시 비밀번호로 로그인했거나 로그인 정책의 비밀번호 사용 기간이 지난 사용자에게 앱 대신 비밀번호 변경 화면만
+ * 보인다(2026-10-01 결정 18). 사용 기간은 선택 항목이라 기본은 꺼져 있다.
  *
  * <p>서버는 이 사용자의 비밀번호 변경 밖 API 를 거부한다(PasswordChangeRequiredGuard). 앱을 그대로 그리면
  * 메뉴·알림·업무 화면의 조회가 모두 거부돼 오류만 보이므로, 앱 셸을 그리지 않고 이유와 할 일을 말한다.
@@ -37,8 +38,10 @@ export function PasswordChangeGate({ children }: { children: ReactNode }) {
       <section aria-labelledby={titleId} className="w-full max-w-md space-y-4 rounded-lg border bg-card p-6 shadow-sm">
         <h1 id={titleId} className="text-xl font-bold">비밀번호를 바꿔 주세요</h1>
         <p className="text-sm text-muted-foreground">
-          관리자가 초기화한 임시 비밀번호로 로그인했습니다. 새 비밀번호로 바꾼 뒤 다시 로그인하면 모든 기능을 쓸 수
-          있습니다. 지금 바꾸지 않으려면 로그아웃하세요.
+          {user.passwordExpired
+            ? '비밀번호 사용 기간이 지났습니다.'
+            : '관리자가 초기화한 임시 비밀번호로 로그인했습니다.'}{' '}
+          새 비밀번호로 바꾼 뒤 다시 로그인하면 모든 기능을 쓸 수 있습니다. 지금 바꾸지 않으려면 로그아웃하세요.
         </p>
         <ChangePasswordForm
           isPending={pending}

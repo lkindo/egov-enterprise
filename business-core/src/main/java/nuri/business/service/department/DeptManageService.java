@@ -148,15 +148,20 @@ public class DeptManageService {
         }
     }
 
+    /**
+     * 부서를 지운다. 화면이 조직도에서 읽은 버전과 대조해, 그사이 다른 관리자가 이름·상위·순서를 바꾼 부서를 보지 못한 채 지우는 것을
+     * 409 로 거부한다(수정·계층 저장과 같은 낙관적 잠금 버전, V2_155).
+     */
     @Transactional
-    public void deleteDeptManage(String ognzId) {
+    public void deleteDeptManage(String ognzId, Integer version) {
         nuri.business.security.util.SecurityUtil.assertPermission("DEPT_DELETE");
         Objects.requireNonNull(ognzId);
         // 부서 행을 먼저 잠근다 — 업무함 생성·담당 부서 변경(DeptJobBoxService)이 같은 행을 잠그고 존재를 확인하므로, 동시에 들어온
         //   배정과 삭제가 서로의 검사를 비켜 고아 업무함을 남기지 못한다(배정이 먼저면 아래 업무함 수가 그것을 센다).
         // 없는 부서는 조용히 성공하지 않고 404 다.
-        deptManageRepository.findByIdForUpdate(ognzId).orElseThrow(() -> new BusinessException(
+        DeptManage dept = deptManageRepository.findByIdForUpdate(ognzId).orElseThrow(() -> new BusinessException(
                 CommonErrorCode.RESOURCE_NOT_FOUND, "부서를 찾을 수 없습니다: " + ognzId));
+        nuri.foundation.core.util.EntityVersions.assertCurrent(version, dept.getVersion());
 
         // 소속 사용자·하위 부서가 남아 있으면 409 로 막고 사용자가 먼저 정리하게 한다. V2_102 의 FK(tb_user_info.ognz_id·
         //   tb_ognz_info.up_ognz_id)도 참조 중인 부서 삭제를 막지만, FK 위반 대신 건수와 함께 알린다.

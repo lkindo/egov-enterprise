@@ -10,6 +10,7 @@ import {
   getPublicHpcmListOperation,
   getPublicManualsOperation,
   getPublicPolicyOperation,
+  getPublicPolicyRevisionsOperation,
 } from '@/types/generated-operations';
 import { AxiosRequestConfig } from 'axios';
 import { HELP_FAQ_BOARD_ID, QNA_BOARD_ID } from '@/config/board-ids';
@@ -20,6 +21,7 @@ const FAQ_BOARD_ID = HELP_FAQ_BOARD_ID;
 type BoardFaqListItem = components['schemas']['PublicFaqListItemResponse'];
 type BoardFaqDetail = components['schemas']['PublicFaqDetailResponse'];
 export type PublicSystemPolicy = components['schemas']['PublicPolicy'];
+export type PublicPolicyRevision = components['schemas']['PublicPolicyRevision'];
 
 export interface FAQ {
   faqId: string;
@@ -240,6 +242,11 @@ class HelpUserService extends ApiService {
   /** 로그인한 일반 사용자가 등록된 시스템 정책을 열람한다. */
   async getPublicPolicy(type: string, config?: AxiosRequestConfig): Promise<PublicSystemPolicy> {
     return this.executeGenerated(getPublicPolicyOperation, { path: { type }, config });
+  }
+
+  /** 지금 정책보다 앞서 적용되던 판들. 최근 것이 먼저이고, 지금 판은 들어 있지 않다. */
+  async getPublicPolicyRevisions(type: string, config?: AxiosRequestConfig): Promise<PublicPolicyRevision[]> {
+    return this.executeGenerated(getPublicPolicyRevisionsOperation, { path: { type }, config });
   }
 }
 

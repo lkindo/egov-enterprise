@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 450,
-    "generatedDescriptorCount": 450
+    "openApiOperationCount": 451,
+    "generatedDescriptorCount": 451
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 420,
-    "eligible": 396,
+    "total": 421,
+    "eligible": 397,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 396,
+      "generated": 397,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "0bbd8b5b0e5d59ab67d0c1dab9d37b15c60ccd9c149ec4da5bc60401e8c7defa",
+  "inventoryHash": "7a4bc696dbaeff22d338182e27bb188b76e21f6fe43877a5541bac811071ec8c",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -2704,6 +2704,22 @@
       "mappingStatus": "generated-operation",
       "specialCase": null,
       "id": "962d7f12803fd21f64cc"
+    },
+    {
+      "file": "frontend/src/services/business/user/help/HelpUserService.ts",
+      "owner": "HelpUserService.getPublicPolicyRevisions",
+      "ordinal": 1,
+      "enclosingMethod": "getPublicPolicyRevisions",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "this.executeGenerated",
+      "method": "get",
+      "target": "/api/v1/policies/{type}/revisions",
+      "operationId": "getPublicPolicyRevisions",
+      "descriptorName": "getPublicPolicyRevisionsOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "30bfd226a40f5243d298"
     },
     {
       "file": "frontend/src/services/business/user/MenuService.ts",

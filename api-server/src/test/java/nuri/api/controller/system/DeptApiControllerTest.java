@@ -195,12 +195,20 @@ public class DeptApiControllerTest extends BaseControllerTest {
 
     @Test
     public void deleteDept_ShouldSucceed() throws Exception {
-        doNothing().when(deptManageService).deleteDeptManage("ORGNZT_0000000000001");
+        doNothing().when(deptManageService).deleteDeptManage("ORGNZT_0000000000001", 3);
 
-        mockMvc.perform(delete("/api/v1/admin/system/departments/ORGNZT_0000000000001"))
+        mockMvc.perform(delete("/api/v1/admin/system/departments/ORGNZT_0000000000001").param("version", "3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        verify(deptManageService, times(1)).deleteDeptManage("ORGNZT_0000000000001");
+        verify(deptManageService, times(1)).deleteDeptManage("ORGNZT_0000000000001", 3);
+    }
+
+    @Test
+    public void deleteDept_WithoutVersionIsBadRequestAndDoesNotDelete() throws Exception {
+        mockMvc.perform(delete("/api/v1/admin/system/departments/ORGNZT_0000000000001"))
+                .andExpect(status().isBadRequest());
+
+        verify(deptManageService, never()).deleteDeptManage(anyString(), any());
     }
 }

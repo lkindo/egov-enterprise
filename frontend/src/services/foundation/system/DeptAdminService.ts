@@ -69,9 +69,12 @@ class DeptAdminService extends ApiService {
     });
   }
 
-  /** 부서 삭제 (소속 사용자·하위 부서가 있으면 서버가 409 로 막는다) */
-  async deleteDept(deptId: string, config?: AxiosRequestConfig): Promise<void> {
-    return this.executeGenerated(deleteDeptOperation, { path: { deptId }, config });
+  /**
+   * 부서 삭제. 조직도에서 받은 version 을 함께 보낸다 — 그사이 다른 관리자가 그 부서를 바꿨으면 409 로 막혀, 바뀐 부서를
+   * 다시 보지 않고 지우지 않는다. 소속 사용자·하위 부서가 있어도 409 다.
+   */
+  async deleteDept(deptId: string, version: number, config?: AxiosRequestConfig): Promise<void> {
+    return this.executeGenerated(deleteDeptOperation, { path: { deptId }, query: { version }, config });
   }
 }
 

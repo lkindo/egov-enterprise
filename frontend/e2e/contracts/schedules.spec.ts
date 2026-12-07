@@ -3,6 +3,7 @@ import { getAdminBearerToken } from '../utils/admin-token';
 import { randomBytes } from 'node:crypto';
 import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
+import { deleteDepartment } from '../helpers/department-delete';
 const SCHEDULE_API = '/api/v1/schedules';
 /** 이 스펙이 만든 자원만 지우기 위한 접두사. cleanup 정책과 충돌하지 않게 고유값을 쓴다. */
 const PREFIX = 'E2E24_';
@@ -215,7 +216,7 @@ test.describe('조직 ↔ 일정 통합 사슬', () => {
                     expect((await adminRequest.delete(`/api/v1/admin/system/users/${id}`)).status()).toBe(200);
                 });
                 for (const id of departments.reverse()) await cleanup(async () => {
-                    expect((await adminRequest.delete(`/api/v1/admin/system/departments/${id}`)).status()).toBe(200);
+                    expect((await deleteDepartment(adminRequest, id)).status()).toBe(200);
                 });
             } finally { await actors.dispose(); }
             if (failures.length) throw new AggregateError(failures, '일정 첨부 시험이 만든 자원을 모두 정리하지 못했습니다.');
