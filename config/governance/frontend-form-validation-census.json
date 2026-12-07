@@ -7,9 +7,9 @@
     "nativeFormFiles": 75,
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
-    "formlessWriteBoundaries": 28,
+    "formlessWriteBoundaries": 27,
     "secondaryActionBoundaries": 92,
-    "candidateCount": 201
+    "candidateCount": 200
   },
   "entries": [
     {
@@ -581,22 +581,6 @@
       "pendingGuard": "composed-child-submit-and-action-locks",
       "testEvidence": [
         "frontend/src/app/smart-toolkit/work-report/__tests__/WorkReportClient.errors.test.tsx"
-      ]
-    },
-    {
-      "key": "formless-write:frontend/src/app/survey/response/SurveyResponseClient.tsx#SurveyResponseClient",
-      "kind": "formless-write",
-      "file": "frontend/src/app/survey/response/SurveyResponseClient.tsx",
-      "owner": "SurveyResponseClient",
-      "classification": "destructive",
-      "status": "compliant",
-      "validationMode": "action-only-no-editable-payload",
-      "schemaSource": "not-applicable:no-editable-payload",
-      "errorNavigation": "not-applicable-action-only",
-      "serverErrors": "action-error-feedback-preserves-state",
-      "pendingGuard": "action-pending-lock-and-disabled",
-      "testEvidence": [
-        "frontend/src/app/survey/response/__tests__/SurveyResponseClient.test.tsx"
       ]
     },
     {

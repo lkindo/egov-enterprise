@@ -23,6 +23,12 @@ public final class PiiMaskUtil {
             "(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}(?![A-Za-z0-9_-])");
     private static final Pattern RRNO_PATTERN = Pattern.compile(
             "(?<![0-9A-Za-z-])(\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01]))-([1-8]\\d{6})(?![0-9A-Za-z-])");
+    /*
+     * 하이픈 없이 붙여 쓴 13자리. 생년월일·성별 자리가 맞아야 한다. 우연히 모양이 맞는 다른 13자리 숫자(밀리초 epoch 일부 등)도
+     * 함께 가려지지만, 로그 시각은 ISO 형식으로 따로 남고 주민번호 노출보다 낫다. 파일명의 밑줄 뒤(`등본_…pdf`)도 가린다.
+     */
+    private static final Pattern RRNO_COMPACT_PATTERN = Pattern.compile(
+            "(?<![0-9A-Za-z.-])(\\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\\d|3[01]))([1-8]\\d{6})(?![0-9A-Za-z-]|\\.\\d)");
     private static final Pattern MOBILE_HYPHEN_PATTERN = Pattern.compile(
             "(?<![0-9A-Za-z_.-])(01[016789])-(\\d{3,4})-(\\d{4})(?![0-9A-Za-z_-]|\\.\\d)");
     private static final Pattern MOBILE_COMPACT_PATTERN = Pattern.compile(
@@ -99,11 +105,14 @@ public final class PiiMaskUtil {
         }
         String masked = BEARER_TOKEN_PATTERN.matcher(text).replaceAll("$1***");
         masked = JWT_PATTERN.matcher(masked).replaceAll("***(jwt)***");
+        // 이메일을 먼저 가린다 — 숫자 패턴이 로컬 부분 안의 숫자를 `*` 로 바꾸면 이메일 모양이 깨져 주소 전체가 남는다.
+        masked = maskEmails(masked);
         masked = RRNO_PATTERN.matcher(masked).replaceAll("$1-*******");
+        masked = RRNO_COMPACT_PATTERN.matcher(masked).replaceAll("$1*******");
         masked = MOBILE_HYPHEN_PATTERN.matcher(masked).replaceAll("$1-****-$3");
         masked = MOBILE_COMPACT_PATTERN.matcher(masked).replaceAll("$1****$3");
         masked = LANDLINE_HYPHEN_PATTERN.matcher(masked).replaceAll("$1-****-$3");
-        return maskEmails(masked);
+        return masked;
     }
 
     private static String maskEmails(String text) {

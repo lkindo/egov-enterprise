@@ -83,6 +83,8 @@
 | 댓글을 끈 게시판에서도 기존 댓글을 고치고 지울 수 있다 | [BoardAccessService](../../business-app/src/main/java/nuri/business/service/board/BoardAccessService.java) 주석의 의도 |
 | 대체 보안 구성(`SecurityConfig`)이 느슨한 규칙을 가진 채 남아 있다 | 조건부 빈과 스캔 제외로 운영에서 닿지 않는다 — [SecurityConfig](../../business-core/src/main/java/nuri/business/security/config/SecurityConfig.java) |
 | 결재 보완 답변으로 본문이 바뀌어도 앞선 승인이 유지된다 | 승인자에게 바뀌었다고 알리고 이전 본문을 이력으로 남기는 설계 — [InformalSanctionFollowUpCoordinator](../../business-app/src/main/java/nuri/business/service/informalsanction/InformalSanctionFollowUpCoordinator.java) |
+| 게시글 작성자 이름이 개명을 따라가지 않는다 | 작성 시점에 저장한 이름을 목록·상세가 같이 보인다 — [BoardRepositoryImpl](../../business-app/src/main/java/nuri/business/domain/board/BoardRepositoryImpl.java) |
+| 부서업무 상세를 처음 열 때 서버 오류(5xx)면 화면 안 안내 대신 오류 경계 화면이 뜬다 | 최초 로드의 5xx 만 오류 경계로 올리는 앱 공통 규칙 — [list-query-defaults](../../frontend/src/lib/query/list-query-defaults.ts) |
 | 일반 게시글 상세가 읽을 때 본문을 다시 정화하지 않는다 | 저장 때 서버가 허용 목록으로 정화하고 화면이 DOMPurify 로 한 번 더 거른다(공개 FAQ 상세는 읽을 때도 정화한다) |
 | 로그아웃 요청이 서버에서 실패해도 브라우저 쿠키를 지운다 | 의도된 동작. 서버 쪽 폐기 실패를 성공으로 응답하는 점은 이 면제에 들지 않는다 |
 | 운영 프로필에서도 루프백 출처를 받는다 | 허용 목록과 별도의 예외로, 요청 출처와 서버 이름이 모두 루프백일 때만 통과한다 — [OriginValidationFilter](../../foundation/src/main/java/nuri/foundation/security/filter/OriginValidationFilter.java) |

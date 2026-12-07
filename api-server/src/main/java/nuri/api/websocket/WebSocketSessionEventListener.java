@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.service.dashboard.RealTimeDashboardService;
 import org.springframework.context.event.EventListener;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionConnectedEvent;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
@@ -18,13 +19,14 @@ public class WebSocketSessionEventListener {
 
     @EventListener
     public void handleConnected(SessionConnectedEvent event) {
-        dashboardService.incrementActiveUsers();
-        log.debug("Authenticated WebSocket session connected: {}", event.getMessage().getHeaders().get("simpSessionId"));
+        String sessionId = SimpMessageHeaderAccessor.getSessionId(event.getMessage().getHeaders());
+        dashboardService.sessionConnected(sessionId);
+        log.debug("Authenticated WebSocket session connected: {}", sessionId);
     }
 
     @EventListener
     public void handleDisconnected(SessionDisconnectEvent event) {
-        dashboardService.decrementActiveUsers();
+        dashboardService.sessionDisconnected(event.getSessionId());
         log.debug("Authenticated WebSocket session disconnected: {}", event.getSessionId());
     }
 }

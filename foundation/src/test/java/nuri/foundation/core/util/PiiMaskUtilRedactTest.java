@@ -105,6 +105,33 @@ class PiiMaskUtilRedactTest {
         }
 
         @Test
+        @DisplayName("하이픈 없이 붙여 쓴 주민번호도 생년월일만 남기고 가리며, 다시 통과시켜도 같다")
+        void masksCompactResidentNumber() {
+            String raw = "rrno=9001011234567, 본문 0101013234567 끝, file=등본_9001011234567.pdf";
+            String masked = PiiMaskUtil.redactText(raw);
+
+            assertThat(masked).isEqualTo("rrno=900101*******, 본문 010101******* 끝, file=등본_900101*******.pdf");
+            assertThat(PiiMaskUtil.redactText(masked)).isEqualTo(masked);
+        }
+
+        @Test
+        @DisplayName("숫자가 든 이메일도 이메일로 가린다 — 숫자를 먼저 가려 주소 전체가 남지 않게")
+        void masksEmailWhoseLocalPartHoldsDigits() {
+            assertThat(PiiMaskUtil.redactText("to=name+9001011234567@example.com, cc=01012345678@x.kr"))
+                    .isEqualTo("to=na***@example.com, cc=01***@x.kr");
+        }
+
+        @Test
+        @DisplayName("붙여 쓴 13자리라도 월·일·성별 자리가 맞지 않거나 더 긴 숫자·영문 식별자의 일부면 가리지 않는다")
+        void preservesCompactLookalikes() {
+            String safe = "badMonth=9013011234567 badDay=9001321234567 badGender=9001019234567 "
+                    + "fourteen=20261207123456 inside=19001011234567 id=USR9001011234567 tail=9001011234567x "
+                    + "epoch=1765012345678 decimal=0.9001011234567";
+
+            assertThat(PiiMaskUtil.redactText(safe)).isEqualTo(safe);
+        }
+
+        @Test
         @DisplayName("문장 끝 마침표 앞 이메일과 $ 포함 문자열 치환도 예외 없이 정확히 가린다")
         void masksEmailBeforeSentencePunctuationSafely() {
             String input = "Sent mail to user.name+tag@sub.corp.go.kr. Also alice@x.kr!";

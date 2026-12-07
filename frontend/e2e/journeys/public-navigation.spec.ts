@@ -385,9 +385,11 @@ test.describe('설문 응답 생명주기', () => {
                 });
                 // [2026-11-10 Codex 51차] 검색창은 서버가 그린 화면에 있다 — 하이드레이션 전에 채우면 검색 요청이 나가지 않는다.
                 await waitForHydration(responseMain.getByLabel('응답자 이름 검색', { exact: true }));
+                // 검색은 입력할 때가 아니라 조회를 누를 때 보낸다.
+                await responseMain.getByLabel('응답자 이름 검색', { exact: true }).fill(respondentName);
                 const [searched] = await Promise.all([
                     respondentSearch(),
-                    responseMain.getByLabel('응답자 이름 검색', { exact: true }).fill(respondentName),
+                    responseMain.getByRole('button', { name: '조회', exact: true }).click(),
                 ]);
                 expect(searched.status(), '응답자 이름 검색이 성공해야 한다').toBe(200);
                 const respondentRows = responseMain.getByRole('row').filter({ hasText: respondentName });

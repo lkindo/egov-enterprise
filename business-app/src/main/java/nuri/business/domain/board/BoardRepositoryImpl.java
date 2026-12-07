@@ -16,7 +16,6 @@ import org.springframework.util.StringUtils;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
-import nuri.business.domain.user.entity.QUser;
 import nuri.foundation.core.board.BoardPostAccessPort.PostRef;
 
 public class BoardRepositoryImpl implements BoardRepositoryCustom {
@@ -102,7 +101,9 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                                  QBoard.board.pstCn,
                                                  QBoard.board.pswd,
                                                  QBoard.board.frstRgtrId.as("frstRgtrId"),
-                                                 QUser.user.userNm.coalesce(QBoard.board.userNm).as("userNm"),
+                                                 // 작성 시점에 저장한 이름이다 — 목록도 같은 값을 보인다. 등록자 감사 컬럼(로그인 ID)을
+                                                 // 사용자 고유 ID 와 잇던 조인은 다른 사람의 현재 이름을 가져올 수 있어 두지 않는다.
+                                                 QBoard.board.userNm,
                                                  QBoard.board.crtDt.as("crtDt"),
                                                  QBoard.board.pstBgngYmd,
                                                  QBoard.board.pstEndYmd,
@@ -131,7 +132,6 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                                  QBoardMaster.boardMaster.atchPsbltyFileQty.as("atchPsbltyFileQty"),
                                                  QBoardMaster.boardMaster.bbsTtl.as("bbsTtl")))
                                 .from(QBoard.board)
-                                .leftJoin(QUser.user).on(QBoard.board.frstRgtrId.eq(QUser.user.esntlId))
                                 .leftJoin(QBoardMaster.boardMaster)
                                 .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
                                 .where(visibility)

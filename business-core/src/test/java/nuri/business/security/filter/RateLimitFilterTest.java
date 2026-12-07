@@ -217,7 +217,11 @@ class RateLimitFilterTest {
         assertEquals(429, blocked.getStatus());
         assertEquals("application/json;charset=UTF-8", blocked.getContentType());
         assertEquals("60", blocked.getHeader("X-Rate-Limit-Retry-After-Seconds"));
-        org.junit.jupiter.api.Assertions.assertTrue(blocked.getContentAsString().contains("\"code\":\"C429\""));
+        assertEquals("60", blocked.getHeader("Retry-After"));
+        // 서비스의 요청 한도 초과(CommonErrorCode.TOO_MANY_REQUESTS)와 같은 코드·봉투다.
+        String body = blocked.getContentAsString();
+        org.junit.jupiter.api.Assertions.assertTrue(body.contains("\"code\":\"C015\""), body);
+        org.junit.jupiter.api.Assertions.assertTrue(body.contains("\"status\":429"), body);
         assertEquals(1, strictDenied.rejectedCountForTest());
         org.junit.jupiter.api.Assertions.assertTrue(
                 prometheus.scrape().contains("security_ratelimit_rejected_total{bucket=\"denied\"} 1.0"),
