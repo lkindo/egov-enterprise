@@ -45,14 +45,14 @@
 
 | 점수 | 기준 |
 |---|---|
-| 95 이상 | 대표·실패·경합 경로가 구현과 시험으로 확인되고 확인된 결함이 없다 |
-| 90~94 | 확인된 결함이 하 등급뿐이다 |
+| 95 이상 | 확인된 결함이 없고, 대표·실패·경합 경로를 코드나 시험으로 확인했다 |
+| 90~94 | 확인된 결함이 없거나 하 등급뿐이다 |
 | 85~89 | 중 등급이 한두 건이거나, 알려진 한계(§5.2)가 도입자에게 뚜렷한 부담이다 |
 | 75~84 | 중 등급이 셋 이상이거나, 완화 수단이 있는 상 등급이 있다 |
 | 65~74 | 완화 수단이 없는 상 등급이 한 건이다 |
 | 65 미만 | 완화 수단이 없는 상 등급이 둘 이상이거나, 기본 설정 그대로 운영을 막는다 |
 
-여러 행에 걸치면 더 낮은 행을 따른다. 구간 안에서는 하한에서 시작해, 그 분야의 대표·실패·경합 경로가 시험으로 확인된 만큼 올리고 그 근거를 적는다.
+여러 행에 걸치면 더 낮은 행을 따른다. 구간 안에서는 가운데 값(예: 90~94 → 92)을 기본으로 하고, 벗어나면 이유를 적는다. 시험이 없거나 약한 것은 6 시험·검증 체계에서만 감점하고 다른 분야의 점수를 그 이유로 낮추지 않는다.
 
 알려진 한계(§5.2)는 해당 분야 점수에 반영하되 발견 목록에서는 "알려진 한계"로 따로 적는다. 한계가 같으면 회차마다 같은 무게로 센다. 사용자가 하지 않기로 한 것(§5.3)은 known-gaps 에 있어도 감점하지 않고, 그 결정이 다루지 않는 별개의 영향만 본다.
 
@@ -76,7 +76,7 @@
 |---|---|
 | 메뉴·권한 판정에 캐시가 없다 | 노드 사이 일관성과 권한 회수의 즉시 반영 — [MenuService](../../business-core/src/main/java/nuri/business/service/menu/MenuService.java), [AuthorizationSnapshotService](../../business-core/src/main/java/nuri/business/security/authorization/AuthorizationSnapshotService.java) |
 | 업로드 악성코드 검사기 구현이 기본으로 없다 | 운영 기동은 검사기를 등록하거나 검사 없이 받겠다고 명시해야 한다 — [UploadContentScanGuard](../../api-server/src/main/java/nuri/api/config/UploadContentScanGuard.java), [운영 문서](../04-operations/upload-malware-scanning.md) |
-| 프록시를 거치는 백엔드 요청이 `Connection: close` 다 | 유휴 소켓 재사용이 500 이 되던 것을 막는 선택 — [proxy.ts](../../frontend/src/proxy.ts) 주석 |
+| 프록시를 거치는 백엔드 요청(WebSocket 업그레이드 제외)이 `Connection: close` 다 | 유휴 소켓 재사용이 500 이 되던 것을 막는 선택 — [proxy.ts](../../frontend/src/proxy.ts) 주석 |
 | 화면 번역이 로그인·홈·셸·오류 화면뿐이다 | 화면 단위로 완결해서 옮긴다 — [ADR-0063](../02-architecture/decisions/ADR-0063-korean-english-ui-with-screen-completeness.md) |
 | 감사 실행기가 포화되면 일반 감사 기록을 버린다 | 최선 노력 설계, 거부를 지표와 경고로 남긴다(민감 감사는 업무 트랜잭션과 묶여 버리지 않는다) — [AsyncConfig](../../foundation/src/main/java/nuri/foundation/core/config/AsyncConfig.java), [#1301](https://github.com/lkindo/egov-enterprise/pull/1301) |
 | 서비스 코드만 바꾼 PR 에서 원본의 실 PostgreSQL 스키마 시험이 돌지 않는다 | 생성물 검증이 `schemaValidationTest` 를 돌리고 required `backend-build` 에 집계된다 — [verify-reusable-artifact.mjs](../../scripts/verify-reusable-artifact.mjs), [#1301](https://github.com/lkindo/egov-enterprise/pull/1301) |
@@ -85,14 +85,14 @@
 | 결재 보완 답변으로 본문이 바뀌어도 앞선 승인이 유지된다 | 승인자에게 바뀌었다고 알리고 이전 본문을 이력으로 남기는 설계 — [InformalSanctionFollowUpCoordinator](../../business-app/src/main/java/nuri/business/service/informalsanction/InformalSanctionFollowUpCoordinator.java) |
 | 일반 게시글 상세가 읽을 때 본문을 다시 정화하지 않는다 | 저장 때 서버가 허용 목록으로 정화하고 화면이 DOMPurify 로 한 번 더 거른다(공개 FAQ 상세는 읽을 때도 정화한다) |
 | 로그아웃 요청이 서버에서 실패해도 브라우저 쿠키를 지운다 | 의도된 동작. 서버 쪽 폐기 실패를 성공으로 응답하는 점은 이 면제에 들지 않는다 |
-| 운영 프로필에서 루프백 출처를 받는다 | 요청 출처와 서버 이름이 모두 루프백일 때만 통과한다 — [OriginValidationFilter](../../foundation/src/main/java/nuri/foundation/security/filter/OriginValidationFilter.java) |
+| 운영 프로필에서도 루프백 출처를 받는다 | 허용 목록과 별도의 예외로, 요청 출처와 서버 이름이 모두 루프백일 때만 통과한다 — [OriginValidationFilter](../../foundation/src/main/java/nuri/foundation/security/filter/OriginValidationFilter.java) |
 | 일괄 부서 이동이 보호 계정을 막지 않는다 | 일반 사용자 관리자가 보호 관리자의 부서를 바꿀 수 있는 권한 의미를 유지한다 — [decisions.md](../../.agent/memory/decisions.md#do-not-break-체크리스트-자동-게이트-미커버-확정-규칙) 3항 |
-| 시간대 있는 컬럼을 쓰지 않는다, 적용된 마이그레이션을 고치지 않는다 | 같은 체크리스트 7항(KST 벽시계)·4항(적용된 Flyway 불변) |
+| 시간대 없는 날짜·시각 컬럼을 쓰고 한국 벽시계로 해석한다, 적용된 마이그레이션을 고치지 않는다 | 같은 체크리스트 7항(KST)·4항(적용된 Flyway 불변) |
 | 게시판 답글을 등록할 수 없다, 업무 보고에 승인·수신자가 없다 | 같은 체크리스트 19항의 답글 퇴역, 업무 보고는 개인 기록 |
 
 ### 5.2 알려진 한계 — 점수에는 반영하되 새 발견으로 세지 않는다
 
-- [known-gaps.md](../../.agent/memory/known-gaps.md) 의 활성 항목(예: 한 설문 제출의 행 잠금 직렬화, 이관 원천 6종 미검증, 기관코드 앱 쓰기 경로 없음, 생성 프로젝트의 기존 소스 수정 미지원, `style-src 'unsafe-inline'`). §5.3 의 결정에 해당하는 항목은 빼고 본다.
+- [known-gaps.md](../../.agent/memory/known-gaps.md) 의 활성 항목(예: 한 설문 제출의 행 잠금 직렬화, 이관 원천 6종 미검증, 기관코드 앱 쓰기 경로 없음, 생성 프로젝트의 추가분 자동 등록이 기존 소스 수정을 받지 않음, `style-src 'unsafe-inline'`). §5.3 의 결정에 해당하는 항목은 빼고 본다.
 - 다중 API 노드 경계(대시보드 접속 수는 노드별, 요청 한도 기본 저장소는 메모리 등) — [배포 토폴로지 경계](../04-operations/deployment-topology-boundary.md).
 - 아래는 known-gaps 밖의 한계다. 고치는 변경에서 지운다.
 
@@ -107,8 +107,9 @@
 
 기능 완성도·분야 점수에서 감점하지 않는다. 다시 권하지 않는다.
 
-| 결정일 | 항목 |
+| 결정(날짜·근거) | 항목 |
 |---|---|
+| 확정 경계(체크리스트 11항) | 단일 세션 유지 — 중복 로그인 허용 컬럼을 읽지 않는다. 다른 기기의 이전 접근 토큰이 만료까지 남는 영향은 §5.2 에서 한 번만 센다 |
 | 2026-12-07 | 포매터·정적 분석 도입, 부서 폐지 이력, 행정구역 일괄 적재, 무중단(블루그린) 배포, 자동 업그레이드 키트, 공통코드 표시 순서 컬럼 |
 | 2026-12-06 | 배포 때 이미지 출처 증명 검증 — 다시 넣을 조건은 known-gaps `GAP-DEPLOY-001` |
 | 2026-11-28 | `UserService` 분할, 시연 화면 둘(패턴 갤러리·테마) 제거 |
