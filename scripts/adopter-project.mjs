@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADOPTION_REVIEW_PATH, UPSTREAM_INHERITED, assertRelinquishmentTarget, containedFile, upstreamInheritanceErrors,
-  upstreamRelinquished } from './adoption-review.mjs';
+import { ADOPTION_REVIEW_PATH, UPSTREAM_INHERITED, assertRelinquishmentTarget, containedFile, generatedLockSha256,
+  upstreamInheritanceErrors, upstreamRelinquished } from './adoption-review.mjs';
 import { createAdopterBaseline, deriveAdopterRevision, adopterHarnessProfile, readAdopterProject,
   ADOPTER_PROJECT_PATH, HARNESS_PROFILE_PATH, validateAdopterHarnessManifest, adopterContractChanged } from './reusable-adopter-project.mjs';
 import { buildAdopterContractArtifacts, isAdopterContractArtifact } from './adopter-api-contract.mjs';
@@ -92,8 +92,9 @@ export function registerAdopterProject(root, reason) {
 }
 
 /**
- * 원본 승계 주장을 포기한다(ADR-0066). 기관 승인 원장에 기록 시각·책임자·사유만 남기고 잠금·투영·하네스 기준선·등록 파일은
- * 고치지 않는다. 해제를 되돌리는 명령은 없다 — 기록을 지우면 원본 결속 검사가 다시 돌아, 소스가 생성 당시와 같을 때만 통과한다.
+ * 원본 승계 주장을 포기한다(ADR-0066). 기관 승인 원장에 기록 시각·책임자·사유·잠금 digest 만 남기고 잠금·투영·하네스 기준선·
+ * 등록 파일은 고치지 않는다. 해제를 되돌리는 명령은 없다 — 기록을 지우면 원본 결속 검사가 다시 돌아, 생성 당시 기준선(유효한
+ * 등록이 있으면 그 등록 기준선)과 같을 때만 통과한다.
  */
 export function detachFromUpstream(root, { owner, reason, now = new Date() } = {}) {
   check(existsSync(resolve(root, 'reusable-base-lock.json')), 'Detach runs only inside a generated project');
@@ -103,7 +104,13 @@ export function detachFromUpstream(root, { owner, reason, now = new Date() } = {
   // 두 해제가 겹치면 나중 것이 앞 기록을 덮지 않게 잠그고, 잠금 안에서 상태를 다시 읽은 뒤 임시 파일을 바꿔 끼운다.
   const lockPath = `${target}.detach-lock`;
   let fd;
-  try { fd = openSync(lockPath, 'wx'); } catch { throw new Error('Another detach is in progress (or left its lock file behind)'); }
+  try { fd = openSync(lockPath, 'wx'); } catch (error) {
+    if (error.code === 'EEXIST') {
+      throw new Error(`Another detach is in progress, or an interrupted one left ${ADOPTION_REVIEW_PATH}.detach-lock — remove it after checking no detach is running`);
+    }
+    throw error;
+  }
+  let temporary;
   try {
     const review = read(root, ADOPTION_REVIEW_PATH);
     assertRelinquishmentTarget(root, review);
@@ -113,15 +120,17 @@ export function detachFromUpstream(root, { owner, reason, now = new Date() } = {
     check(current.length === 0, `Invalid upstream inheritance record: ${current.join('; ')}`);
     check(inheritance.status === 'inherited', 'Upstream inheritance is already relinquished');
     const relinquished = { status: 'relinquished', relinquishedAt: now.toISOString().replace(/\.\d{3}Z$/u, 'Z'),
-      owner: owner.trim(), reason: reason.trim() };
+      owner: owner.trim(), reason: reason.trim(), lockSha256: generatedLockSha256(root) };
     const errors = upstreamInheritanceErrors(relinquished, { nowMs: now.getTime() });
     check(errors.length === 0, errors.join('; '));
     const updated = { ...review, upstreamInheritance: relinquished };
-    const temporary = `${target}.detach-${process.pid}`;
+    temporary = `${target}.detach-${process.pid}`;
     writeFileSync(temporary, render(updated), { flag: 'wx' });
     renameSync(temporary, target);
+    temporary = undefined;
     return updated;
   } finally {
+    if (temporary && existsSync(temporary)) unlinkSync(temporary);
     closeSync(fd);
     unlinkSync(lockPath);
   }

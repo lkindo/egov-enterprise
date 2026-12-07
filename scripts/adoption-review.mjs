@@ -44,10 +44,18 @@ export function validateProductProfile(product, profile) {
 
 /*
   원본 승계 주장(ADR-0066). 생성 프로젝트는 생성 때의 소스 결속으로 원본의 검증을 승계한다고 주장한 채(inherited) 시작한다.
-  도입처가 그 주장을 포기하면(relinquished) 기록 시각·책임자·사유를 남기고, 생성 CI 는 원본 결속 검사 대신 일반 검증을 돈다.
-  잠금·투영 해시는 고치지 않는다. 온라인 제품만 둔다 — 이관 제품에는 결속 해제 경로가 없다.
+  도입처가 그 주장을 포기하면(relinquished) 기록 시각·책임자·사유와 그 생성물 잠금의 digest 를 남기고, 생성 CI 는 원본 결속
+  검사 대신 일반 검증을 돈다. 잠금·투영 해시는 고치지 않는다. 잠금 digest 는 같은 구성 이름(예: custom)의 다른 생성물에서 원장을
+  옮겨 와도 해제로 읽히지 않게 한다. 온라인 제품만 둔다 — 이관 제품에는 결속 해제 경로가 없다.
 */
-export const UPSTREAM_INHERITED = Object.freeze({ status: 'inherited', relinquishedAt: null, owner: null, reason: null });
+export const UPSTREAM_INHERITED = Object.freeze({ status: 'inherited', relinquishedAt: null, owner: null, reason: null, lockSha256: null });
+const SHA256_HEX = /^[a-f0-9]{64}$/u;
+
+/** 생성 잠금의 digest(줄 끝을 LF 로 맞춘 원문). 잠금이 없으면 null 이다. */
+export function generatedLockSha256(repoRoot) {
+  if (!existsSync(resolve(repoRoot, 'reusable-base-lock.json'))) return null;
+  return sha256(readFileSync(containedFile(repoRoot, 'reusable-base-lock.json'), 'utf8').replace(/\r\n/g, '\n'));
+}
 
 export function createPendingAdoptionReview({ product = 'online', profile = 'demo' } = {}) {
   validateProductProfile(product, profile);
@@ -59,14 +67,14 @@ export function createPendingAdoptionReview({ product = 'online', profile = 'dem
   };
 }
 
-/** 원본 승계 기록의 모양. 해제 기록은 지난 UTC 시각·책임자·사유를 모두 가져야 한다. */
+/** 원본 승계 기록의 모양. 해제 기록은 지난 UTC 시각·책임자·사유·잠금 digest 를 모두 가져야 한다. */
 export function upstreamInheritanceErrors(value, { nowMs = Date.now() } = {}) {
   if (!value || typeof value !== 'object' || Array.isArray(value)
-    || Object.keys(value).sort().join(',') !== 'owner,reason,relinquishedAt,status') {
-    return ['upstreamInheritance requires only status, relinquishedAt, owner and reason'];
+    || Object.keys(value).sort().join(',') !== 'lockSha256,owner,reason,relinquishedAt,status') {
+    return ['upstreamInheritance requires only status, relinquishedAt, owner, reason and lockSha256'];
   }
   if (value.status === 'inherited') {
-    return value.relinquishedAt === null && value.owner === null && value.reason === null
+    return value.relinquishedAt === null && value.owner === null && value.reason === null && value.lockSha256 === null
       ? [] : ['inherited upstreamInheritance cannot carry a relinquishment'];
   }
   if (value.status !== 'relinquished') return ['upstreamInheritance status must be inherited or relinquished'];
@@ -75,6 +83,7 @@ export function upstreamInheritanceErrors(value, { nowMs = Date.now() } = {}) {
   if (!Number.isFinite(at) || at > nowMs) errors.push('relinquishedAt must be an actual past UTC instant');
   if (!nonempty(value.owner)) errors.push('relinquishment owner is required');
   if (!nonempty(value.reason)) errors.push('relinquishment reason is required');
+  if (!SHA256_HEX.test(value.lockSha256 ?? '')) errors.push('relinquishment must record the generated lock digest');
   return errors;
 }
 
@@ -105,6 +114,9 @@ export function upstreamRelinquished(repoRoot) {
   if (errors.length) throw new Error(`invalid upstream inheritance record: ${errors.join('; ')}`);
   if (review.upstreamInheritance.status !== 'relinquished') return false;
   const target = relinquishmentTargetErrors(repoRoot, review);
+  if (review.upstreamInheritance.lockSha256 !== generatedLockSha256(repoRoot)) {
+    target.push('relinquishment was recorded for a different generated project (lock digest differs)');
+  }
   if (target.length) throw new Error(`invalid upstream inheritance record: ${target.join('; ')}`);
   return true;
 }

@@ -217,7 +217,7 @@ pnpm -C frontend run type-check        # 프론트엔드 타입 무결성
 
 > 스캐폴드는 명시적 CRUD를 생성한다. Service는 클래스레벨 `@Transactional(readOnly = true)`와 쓰기 메서드 트랜잭션을, Controller는 `api-server`에 배치한다. 정확한 handler `@PreAuthorize` 가드를 생성하지만, 실제 기능 카탈로그·operation binding과 기본 그룹 부여는 자동 등록하지 않는다. 도메인 정책을 검토 등록하기 전에는 요청이 거부되고 인가 린터도 red다. Flyway DDL은 버전·표준용어 충돌을 피하려고 파일로 쓰지 않고 검토용 초안만 출력한다.
 > 생성 직후에도 도메인별 소유권·인가와 표준 용어는 사람이 확정해야 하며, `./gradlew clean compileJava compileTestJava`로 검증한다.
-> 재사용 생성물에서는 새 도메인이 쓰기 API·마이그레이션을 함께 부르므로 추가 전용 등록(새 Java·GET 만)으로 받을 수 없다. 스크립트는 원본 승계를 포기하기 전에는 멈춘다 — 먼저 [원본 결속 해제](generated-project-additions.md#원본-결속-해제)를 한다. 해제한 생성물의 하네스는 새 Java 를 받고 일반 규칙만 적용하므로, 위의 등록(OpenAPI 경로·마이그레이션·테이블 census·인가 바인딩·생성 POST 분류)을 마쳐야 초록이 된다.
+> 이 스크립트는 원본 저장소용이다. 재사용 생성물에서는 멈춘다 — 생성물 하네스가 생성 때의 Java 모집단·투영 타입에 묶여 있어 새 도메인의 파일과 인가 바인딩을 받지 못하고, [원본 결속 해제](generated-project-additions.md#원본-결속-해제) 뒤에도 그 결속은 풀리지 않는다([ADR-0066](../02-architecture/decisions/ADR-0066-adopter-detach-and-upstream-upgrade.md) 결정 4).
 
 #### 5.2.1 컨트롤러·서비스 작성 관례 (실존 코드 기준)
 

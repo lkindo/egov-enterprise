@@ -14,6 +14,7 @@
     "status": "inherited",
     "relinquishedAt": null,
     "owner": null,
-    "reason": null
+    "reason": null,
+    "lockSha256": null
   }
 }

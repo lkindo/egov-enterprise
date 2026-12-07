@@ -12,22 +12,20 @@ param (
     [string]$FieldType = "String"
 )
 
-# 생성 프로젝트에서는 원본 승계 주장을 포기한 뒤에만 뼈대를 만든다(ADR-0066). 새 도메인은 쓰기 API·마이그레이션을 함께 부르므로
-# 추가 전용 등록(ADR-0057, 새 Java·GET 만)으로 받을 수 없고, 결속을 유지한 채 만들면 생성 CI 가 붉다. 원본 저장소에는 잠금 파일이 없다.
-# 뼈대는 현재 디렉터리 기준 상대 경로로 쓰므로, 판정도 쓰는 곳(현재 디렉터리)의 생성물을 본다. 판정은 CI 와 같은 Node 판정 하나다.
-$TargetRoot = (Get-Location).ProviderPath
-if (Test-Path -LiteralPath (Join-Path $TargetRoot 'reusable-base-lock.json')) {
-    $statusJson = & node (Join-Path $PSScriptRoot 'adopter-project.mjs') status --root $TargetRoot
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "승인 원장의 원본 승계 기록을 읽지 못해 도메인 뼈대를 만들지 않는다(위 오류를 고친다)." -ForegroundColor Red
-        exit 1
-    }
-    if (($statusJson | ConvertFrom-Json).upstreamInheritance -cne 'relinquished') {
-        Write-Host "생성 프로젝트는 원본 결속을 유지하는 동안 도메인 뼈대를 만들지 않는다. 먼저 원본 승계 주장을 포기한다:" -ForegroundColor Red
-        Write-Host "  node scripts/adopter-project.mjs detach --owner <책임자> --reason <사유>" -ForegroundColor Red
-        Write-Host "  (docs/03-guides/generated-project-additions.md 의 '원본 결속 해제')" -ForegroundColor Red
-        exit 1
-    }
+# 생성 프로젝트에서는 뼈대를 만들지 않는다(ADR-0066). 생성물 하네스는 생성 때의 Java 모집단·투영 타입에 묶여 있어 새 도메인의
+# 파일과 그 인가 바인딩을 받지 못하고, 원본 결속을 해제해도 그 결속은 풀리지 않는다. 원본 저장소에서만 쓴다.
+# 뼈대는 현재 디렉터리 기준 상대 경로로 쓰므로 현재 디렉터리와 이 스크립트의 저장소를 둘 다 보고, 잠금이 지워져도 구성 표지
+# (config/modules/presets.json 의 active)가 남아 있으면 생성물로 본다.
+$generatedRoot = $null
+foreach ($candidate in @((Get-Location).ProviderPath, (Split-Path -Parent $PSScriptRoot))) {
+    $presets = Join-Path $candidate 'config/modules/presets.json'
+    $marked = (Test-Path -LiteralPath $presets) -and ($null -ne (Get-Content -Raw -Encoding UTF8 -LiteralPath $presets | ConvertFrom-Json).active)
+    if ($marked -or (Test-Path -LiteralPath (Join-Path $candidate 'reusable-base-lock.json'))) { $generatedRoot = $candidate; break }
+}
+if ($generatedRoot) {
+    Write-Host "생성 프로젝트($generatedRoot)에서는 도메인 뼈대를 만들지 않는다 — 생성물 하네스가 생성 때의 Java 모집단·투영 타입에 묶여 있어," -ForegroundColor Red
+    Write-Host "원본 결속을 해제해도 새 도메인의 파일과 인가 바인딩을 받지 못한다(docs/03-guides/generated-project-additions.md 의 '원본 결속 해제')." -ForegroundColor Red
+    exit 1
 }
 
 # 첫 글자 대문자화 (파워쉘 로케일 무관하게 문자 처리)

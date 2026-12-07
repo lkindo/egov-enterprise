@@ -19,9 +19,7 @@ import java.util.TreeSet;
  * Generated artifacts keep an independent, explicit source population. A missing file is never
  * inferred to be an optional domain: only a removal recorded by the source projection plan is optional.
  * Production edits remain possible; source additions/removals and census changes require a reviewed
- * projection-manifest change, which the separate baseline integrity gate also records. A project that recorded
- * its upstream relinquishment (ADR-0066) may add sources, which receive only the general rules; it still may not
- * lose a projected source.
+ * projection-manifest change, which the separate baseline integrity gate also records.
  *
  * <p>생성물 표지는 매니페스트 v2 의 활성 구성(config/modules/presets.json 의 {@code active})이다(11단계 C5). 표지·lock·투영 기록 가운데
  * 하나라도 있으면 생성물로 보고 셋이 서로 맞아야 한다 — 표지 없이 lock 만 있거나, 원본 presets.json 에 표지만 넣어 계획 대조를 끄는
@@ -95,25 +93,6 @@ public final class ReusableHarnessProfile {
         return false;
     }
 
-    /**
-     * 승인 원장의 원본 승계 포기 기록(ADR-0066). 모양·대상 판정의 정본은 scripts/adoption-review.mjs 이고, 생성 CI 는 하네스 전에
-     * 그 판정을 돌린다(adopter-project.mjs verify). 여기서는 같은 칸을 다시 본다 — 해제·이 생성물의 온라인 원장·구성 일치·
-     * 시각·책임자·사유가 모두 있어야 한다.
-     */
-    private static boolean upstreamRelinquished(Path root, ObjectMapper mapper, JsonNode lock) throws IOException {
-        Path reviewPath = root.resolve("config/governance/adoption-review.json");
-        if (!Files.isRegularFile(reviewPath)) return false;
-        JsonNode review = mapper.readTree(reviewPath.toFile());
-        JsonNode inheritance = review.path("upstreamInheritance");
-        return "relinquished".equals(inheritance.path("status").asString())
-                && "adopter-environment-review".equals(review.path("authority").asString())
-                && "online".equals(review.path("product").asString())
-                && review.path("profile").asString().equals(lock.path("profile").asString())
-                && inheritance.path("relinquishedAt").asString().matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{3})?Z")
-                && !inheritance.path("owner").asString().isBlank()
-                && !inheritance.path("reason").asString().isBlank();
-    }
-
     static ReusableHarnessProfile load(Path root) {
         try {
             ObjectMapper mapper = JsonMapper.builder().configureForJackson2().build();
@@ -169,12 +148,7 @@ public final class ReusableHarnessProfile {
             if (expected.isEmpty() || !expected.equals(actual)) {
                 Set<String> missing = new TreeSet<>(expected); missing.removeAll(actual);
                 Set<String> unknown = new TreeSet<>(actual); unknown.removeAll(expected);
-                // 원본 승계를 포기한 프로젝트(ADR-0066)는 새 Java 를 더할 수 있다 — 더한 파일은 투영에 없는 도입처 소스라 원본의 파일별
-                // 예외를 받지 않고 일반 규칙만 받는다. 원본 파일이 사라지는 것(삭제·이동)은 그 파일에 묶인 원본 판정이 조용히 빠지므로
-                // 해제한 뒤에도 거부한다.
-                if (expected.isEmpty() || !missing.isEmpty() || !upstreamRelinquished(root, mapper, lock)) {
-                    throw new IllegalStateException("Projected source population drift: missing=" + missing + ", unknown=" + unknown);
-                }
+                throw new IllegalStateException("Projected source population drift: missing=" + missing + ", unknown=" + unknown);
             }
             return new ReusableHarnessProfile(root, manifest);
         } catch (IOException error) {

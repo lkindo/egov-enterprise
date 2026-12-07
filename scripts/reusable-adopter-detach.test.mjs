@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
-import { createPendingAdoptionReview, upstreamInheritanceErrors, upstreamRelinquished, validateAdoptionReview } from './adoption-review.mjs';
+import { createPendingAdoptionReview, generatedLockSha256, upstreamInheritanceErrors, upstreamRelinquished, validateAdoptionReview } from './adoption-review.mjs';
 import { adopterStatus, detachFromUpstream, initializeAdopterProject, verifyCurrentProject } from './adopter-project.mjs';
 import { INDEPENDENT_SCOPE, verificationSteps, verifyReusableArtifact } from './verify-reusable-artifact.mjs';
 
@@ -50,7 +50,9 @@ test('해제는 승인 원장에 한 번만 기록하고 잠금과 나머지 승
 
   const after = review(root);
   assert.deepEqual(after.upstreamInheritance,
-    { status: 'relinquished', relinquishedAt: '2026-12-07T03:00:00Z', owner: '기관 담당자', reason: '기관 업무 화면을 직접 개발한다' });
+    { status: 'relinquished', relinquishedAt: '2026-12-07T03:00:00Z', owner: '기관 담당자', reason: '기관 업무 화면을 직접 개발한다',
+      lockSha256: generatedLockSha256(root) });
+  assert.match(after.upstreamInheritance.lockSha256, /^[a-f0-9]{64}$/);
   assert.deepEqual({ ...after, upstreamInheritance: before.upstreamInheritance }, before, '환경 승인 칸은 바뀌지 않는다');
   assert.deepEqual(readFileSync(join(root, 'reusable-base-lock.json')), lockBefore, '잠금은 고치지 않는다');
   assert.equal(upstreamRelinquished(root), true);
@@ -99,15 +101,40 @@ test('해제 기록은 이 생성물의 온라인 원장이어야 하고, 손으
   writeFileSync(join(foreign, REVIEW), JSON.stringify(createPendingAdoptionReview({ product: 'online', profile: 'demo' })));
   assert.throws(() => detachFromUpstream(foreign, { owner: '담당자', reason: '사유', now: NOW }), /profile differs/);
   writeFileSync(join(foreign, REVIEW), JSON.stringify({ ...createPendingAdoptionReview({ product: 'online', profile: 'demo' }),
-    upstreamInheritance: { status: 'relinquished', relinquishedAt: '2026-12-07T03:00:00Z', owner: '담당자', reason: '사유' } }));
+    upstreamInheritance: { status: 'relinquished', relinquishedAt: '2026-12-07T03:00:00Z', owner: '담당자', reason: '사유', lockSha256: generatedLockSha256(foreign) } }));
   assert.throws(() => verifyReusableArtifact({ root: foreign, scope: INDEPENDENT_SCOPE, run: () => assert.fail('ran a step') }), /profile differs/);
 
   // 상태만 relinquished 로 바꾼 손편집.
   const partial = generatedProject(t);
   writeFileSync(join(partial, REVIEW), JSON.stringify({ ...review(partial),
-    upstreamInheritance: { status: 'relinquished', relinquishedAt: null, owner: null, reason: null } }));
+    upstreamInheritance: { status: 'relinquished', relinquishedAt: null, owner: null, reason: null, lockSha256: null } }));
   assert.throws(() => verifyReusableArtifact({ root: partial, scope: INDEPENDENT_SCOPE, run: () => assert.fail('ran a step') }), /invalid upstream inheritance/);
   assert.throws(() => verifyCurrentProject(partial, { run: () => assert.fail('ran a step') }), /invalid upstream inheritance/);
+});
+
+test('같은 구성 이름의 다른 생성물에서 옮겨 온 해제 기록은 받지 않는다', (t) => {
+  const source = generatedProject(t);
+  detachFromUpstream(source, { owner: '담당자', reason: '사유', now: NOW });
+  const other = generatedProject(t);
+  // 구성 이름은 같고(core) 생성물만 다르다.
+  writeFileSync(join(other, 'reusable-base-lock.json'), JSON.stringify({ profile: 'core', sourceCommit: '2'.repeat(40) }));
+  writeFileSync(join(other, REVIEW), readFileSync(join(source, REVIEW)));
+  assert.throws(() => upstreamRelinquished(other), /different generated project/);
+  assert.throws(() => verifyReusableArtifact({ root: other, scope: INDEPENDENT_SCOPE, run: () => assert.fail('ran a step') }), /different generated project/);
+});
+
+test('검증 도중 해제가 끝나면 그 실행은 실패하고 인증 지문을 남기지 않는다', (t) => {
+  const root = generatedProject(t);
+  writeFileSync(join(root, 'reusable-base-lock.json'), JSON.stringify({ profile: 'core', sourceCommit: '1'.repeat(40), vendorProjection: { vendor: 'oracle' } }));
+  const steps = verificationSteps('full', 'multi-module', { vendor: 'oracle' }).length;
+  let ran = 0;
+  assert.throws(() => verifyReusableArtifact({ root, scope: 'full', run: () => {
+    ran += 1;
+    if (ran === steps) detachFromUpstream(root, { owner: '담당자', reason: '사유', now: NOW });
+  } }), /changed during verification/);
+  const report = JSON.parse(readFileSync(join(root, 'build/reports/reusable-base/full.json'), 'utf8'));
+  assert.equal(report.result, 'failed');
+  assert.equal(report.artifactFingerprint, undefined);
 });
 
 test('해제한 프로젝트의 어떤 검증 보고서도 인증 적격이 아니다', (t) => {
@@ -146,16 +173,21 @@ test('해제한 프로젝트는 추가분 등록을 쓰지 않는다', (t) => {
   assert.throws(() => initializeAdopterProject(root), /relinquished/);
 });
 
-test('승계 기록은 일부만 채운 해제·앞날의 해제·승계 상태의 해제 흔적을 거부한다', () => {
+test('승계 기록은 일부만 채운 해제·앞날의 해제·잠금 digest 없는 해제·승계 상태의 해제 흔적을 거부한다', () => {
   const now = NOW.getTime();
-  assert.deepEqual(upstreamInheritanceErrors({ status: 'inherited', relinquishedAt: null, owner: null, reason: null }, { nowMs: now }), []);
-  assert.ok(upstreamInheritanceErrors({ status: 'inherited', relinquishedAt: null, owner: '담당자', reason: null }, { nowMs: now }).length);
-  assert.ok(upstreamInheritanceErrors({ status: 'relinquished', relinquishedAt: '2026-12-07T03:00:00Z', owner: '', reason: '사유' }, { nowMs: now }).length);
-  assert.ok(upstreamInheritanceErrors({ status: 'relinquished', relinquishedAt: '2027-01-01T00:00:00Z', owner: '담당자', reason: '사유' }, { nowMs: now }).length);
-  assert.ok(upstreamInheritanceErrors({ status: 'detached', relinquishedAt: null, owner: null, reason: null }, { nowMs: now }).length);
+  const digest = 'a'.repeat(64);
+  const inherited = { status: 'inherited', relinquishedAt: null, owner: null, reason: null, lockSha256: null };
+  const relinquished = { status: 'relinquished', relinquishedAt: '2026-12-07T03:00:00Z', owner: '담당자', reason: '사유', lockSha256: digest };
+  assert.deepEqual(upstreamInheritanceErrors(inherited, { nowMs: now }), []);
+  assert.deepEqual(upstreamInheritanceErrors(relinquished, { nowMs: now }), []);
+  assert.ok(upstreamInheritanceErrors({ ...inherited, owner: '담당자' }, { nowMs: now }).length);
+  assert.ok(upstreamInheritanceErrors({ ...relinquished, owner: '' }, { nowMs: now }).length);
+  assert.ok(upstreamInheritanceErrors({ ...relinquished, relinquishedAt: '2027-01-01T00:00:00Z' }, { nowMs: now }).length);
+  assert.ok(upstreamInheritanceErrors({ ...relinquished, lockSha256: null }, { nowMs: now }).length);
+  assert.ok(upstreamInheritanceErrors({ ...inherited, status: 'detached' }, { nowMs: now }).length);
   // 환경 승인 검사도 같은 모양 검사를 쓴다.
   const pending = { ...createPendingAdoptionReview({ product: 'online', profile: 'core' }),
-    upstreamInheritance: { status: 'relinquished', relinquishedAt: null, owner: '담당자', reason: '사유' } };
+    upstreamInheritance: { ...relinquished, relinquishedAt: null } };
   const errors = validateAdoptionReview(pending, { repoRoot: '.', product: 'online', profile: 'core', environmentId: 'x', scopeDigest: 'y', nowMs: now });
   assert.ok(errors.includes('relinquishedAt must be an actual past UTC instant'), errors.join('\n'));
   // 이관 제품에는 결속 해제 경로가 없어 승계 칸이 없다.

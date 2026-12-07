@@ -57,42 +57,6 @@ class HarnessSourceAccessContractTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> custom.retainsType("sample.Unregistered"));
     }
 
-    @Test
-    @DisplayName("원본 승계를 포기한 생성물은 새 Java 를 더할 수 있고, 원본 소스가 사라지거나 기록이 불완전하면 그대로 red 다 (ADR-0066)")
-    void relinquishedProjectMayAddButNotLoseSources(@org.junit.jupiter.api.io.TempDir Path temporary) throws Exception {
-        String complete = "{\"status\":\"relinquished\",\"relinquishedAt\":\"2026-12-07T03:00:00Z\",\"owner\":\"담당자\",\"reason\":\"직접 개발\"}";
-        Path added = withAdoptionReview(withAddedSource(projectedFixture(temporary.resolve("added"), false, false)), "core", complete);
-        assertTrue(ReusableHarnessProfile.load(added).projected());
-        assertTrue(ReusableHarnessProfile.load(added).retainsType("sample.Core"));
-
-        Path inherited = withAdoptionReview(withAddedSource(projectedFixture(temporary.resolve("inherited"), false, false)), "core",
-                "{\"status\":\"inherited\",\"relinquishedAt\":null,\"owner\":null,\"reason\":null}");
-        assertTrue(org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-                () -> ReusableHarnessProfile.load(inherited)).getMessage().startsWith("Projected source population drift"));
-        Path partial = withAdoptionReview(withAddedSource(projectedFixture(temporary.resolve("partial"), false, false)), "core",
-                "{\"status\":\"relinquished\",\"relinquishedAt\":null,\"owner\":null,\"reason\":null}");
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> ReusableHarnessProfile.load(partial));
-        Path foreign = withAdoptionReview(withAddedSource(projectedFixture(temporary.resolve("foreign"), false, false)), "demo", complete);
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> ReusableHarnessProfile.load(foreign));
-        Path lost = withAdoptionReview(projectedFixture(temporary.resolve("lost"), true, false), "core", complete);
-        assertTrue(org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-                () -> ReusableHarnessProfile.load(lost)).getMessage().contains("missing=[business-core/src/main/java/sample/Core.java]"));
-    }
-
-    private static Path withAddedSource(Path root) throws IOException {
-        Path source = root.resolve("business-app/src/main/java/agency/Added.java");
-        java.nio.file.Files.createDirectories(source.getParent());
-        java.nio.file.Files.writeString(source, "package agency; class Added {}");
-        return root;
-    }
-
-    private static Path withAdoptionReview(Path root, String profile, String upstreamInheritance) throws IOException {
-        java.nio.file.Files.writeString(root.resolve("config/governance/adoption-review.json"),
-                "{\"schemaVersion\":1,\"authority\":\"adopter-environment-review\",\"product\":\"online\",\"profile\":\"" + profile
-                        + "\",\"status\":\"pending\",\"upstreamInheritance\":" + upstreamInheritance + "}");
-        return root;
-    }
-
     private static Path projectedFixture(Path root, boolean missing, boolean wrongProfile) throws Exception {
         return projectedFixture(root, missing, wrongProfile, "core");
     }

@@ -173,6 +173,8 @@ export function verifyReusableArtifact({ root, scope = 'full', run = runCommand 
       report.steps.push({ step: step.id, command: step.command, result: 'passed', durationMs: Date.now() - step.startedAt });
       step = undefined;
     }
+    // 검증 도중 해제가 끝났으면 이 실행은 승계 상태의 증거가 아니다 — 지문을 남기지 않고 실패로 끝낸다.
+    if (upstreamRelinquished(root) !== relinquished) throw new Error('upstream inheritance changed during verification; run it again');
     if (scope === 'full' && lock.vendorProjection && !relinquished) report.artifactFingerprint = vendorArtifactFingerprint(root);
     report.result = 'passed';
   } catch (error) {
