@@ -25,6 +25,9 @@ const GENERIC_BUILD_ERROR = 'Invalid frontend API build configuration.\n';
 const EXPECTED_RELEASE_BUILD_ARGUMENTS = [
   'BACKEND_API_URL=${{ vars.BACKEND_API_URL }}',
   'NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}',
+  // 릴리스 운영 오버레이 스모크가 읽는 빌드 출처 라벨 — 체크아웃 커밋과 그 소스 트리 해시만 받는다.
+  'BASELINE_BUILD_SHA=${{ github.sha }}',
+  'BASELINE_BUILD_INPUT_TREE_SHA256=${{ steps.build-source.outputs.tree }}',
 ];
 const RELEASE_RUNTIME_HANDOFF_MARKER = '<!-- FRONTEND_RELEASE_RUNTIME_API_HANDOFF -->';
 const REQUIRED_RELEASE_RUNTIME_HANDOFF_LINES = [
@@ -199,7 +202,7 @@ function assertReleaseFrontendBuildArguments(source) {
   assert.deepEqual(
     releaseFrontendBuildArguments(source),
     EXPECTED_RELEASE_BUILD_ARGUMENTS,
-    'release frontend build args must exactly bind the two repository variables',
+    'release frontend build args must exactly bind the two repository variables and the build source identity',
   );
 }
 
@@ -679,6 +682,8 @@ test('missing, relative, secret, or defaulted release build args are reproducibl
     '          build-args: |',
     '            BACKEND_API_URL=${{ vars.BACKEND_API_URL }}',
     '            NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}',
+    '            BASELINE_BUILD_SHA=${{ github.sha }}',
+    '            BASELINE_BUILD_INPUT_TREE_SHA256=${{ steps.build-source.outputs.tree }}',
     '',
     '      # next step',
   ].join('\n');
@@ -698,6 +703,7 @@ test('missing, relative, secret, or defaulted release build args are reproducibl
       'vars.NEXT_PUBLIC_API_URL',
       "vars.NEXT_PUBLIC_API_URL || 'http://api:8080/api/v1'",
     ),
+    safeFixture.replace('BASELINE_BUILD_SHA=${{ github.sha }}', 'BASELINE_BUILD_SHA=main'),
   ];
 
   assertReleaseFrontendBuildArguments(safeFixture);
