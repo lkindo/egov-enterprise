@@ -5,6 +5,7 @@
 #      이미지만 받는다. 첫 배포는 main 끝 커밋만, 그 뒤로는 지금까지 배포한 가장 새 커밋 이후만 받는다 — 키가 새도
 #      임의 코드나 과거 버전을 올릴 수 없게 한다.
 #   2) 서버에서 운영자가 `--restore deployed|previous` 로 실행 — 서버가 앞서 검증해 보관한 매니페스트로 되돌린다.
+# 자동 배포가 실패하면(헬스 판정 실패 포함) 마이그레이션 없는 전환에 한해 직전 가동본으로 스스로 되돌린 뒤 실패로 끝난다.
 # 운영 시크릿은 ENV_FILE 에만 있고 CI 는 받지 못한다. 설치·되돌리기: docs/04-operations/continuous-deploy.md
 set -euo pipefail
 umask 077
@@ -200,7 +201,25 @@ else
     fi
 fi
 
-scripts/deploy.sh "$WORK/release-manifest.json"
+if ! scripts/deploy.sh "$WORK/release-manifest.json"; then
+    # 배포가 실패하면(헬스 판정 실패 포함) 기록은 마지막 성공 배포를 가리킨 채 남는다. 자동 배포였고 가동본이 있으며 이번 전환에
+    # 마이그레이션이 없으면 그 가동본으로 바로 되돌린다. 마이그레이션이 있으면 DB 가 이미 앞으로 갔을 수 있어 앱만 되돌리지 않는다
+    # (continuous-deploy.md 4.1: DB 를 먼저 그 전환 직전 덤프로 돌린다). 되돌린 뒤에도 이 배포는 실패로 끝난다.
+    [ "$MODE" = deploy ] || fail "되돌리기 배포가 실패했습니다(revision $REVISION). 서버에서 상태를 확인합니다."
+    [ -n "$RUNNING_REVISION" ] || fail "첫 배포가 실패했습니다(revision $REVISION). 되돌릴 가동본이 없습니다."
+    if ! git -C "$SOURCE_DIR" diff --quiet "$RUNNING_REVISION" "$REVISION" -- api-server/src/main/resources/db/migration; then
+        fail "배포가 실패했습니다(revision $REVISION). 이번 전환에 마이그레이션이 있어 앱만 자동으로 되돌리지 않습니다 — continuous-deploy.md 4.1절대로 DB 를 먼저 되돌린 뒤 --restore deployed 를 씁니다."
+    fi
+    echo "배포가 실패해 직전 가동본(${RUNNING_REVISION:0:12})으로 되돌립니다." >&2
+    jq -c '.current' "$STATE" > "$WORK/rollback-manifest.json"
+    (umask 022 && git -C "$SOURCE_DIR" checkout --quiet --force --detach "$RUNNING_REVISION")
+    API_IMAGE_REF=$(jq -r '.apiImage' "$WORK/rollback-manifest.json")
+    FRONTEND_IMAGE_REF=$(jq -r '.frontendImage' "$WORK/rollback-manifest.json")
+    export API_IMAGE_REF FRONTEND_IMAGE_REF
+    scripts/deploy.sh "$WORK/rollback-manifest.json" \
+        || fail "배포가 실패했고 직전 가동본으로도 되돌리지 못했습니다. 서버에서 --restore deployed 로 맞춥니다."
+    fail "배포가 실패해 직전 가동본(${RUNNING_REVISION:0:12})으로 되돌렸습니다. 원인을 고친 뒤 다시 배포합니다."
+fi
 
 if [ "$EDGE_CHANGED" -eq 1 ]; then
     "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait edge

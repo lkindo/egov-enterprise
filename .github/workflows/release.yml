@@ -169,7 +169,7 @@ jobs:
   build-and-push:
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     # 문서만 바뀐 지속 배포는 여기서 끝난다 — 이 잡이 건너뛰어지면 deploy 도 건너뛰어진다. 태그 릴리스와 수동 실행은 판정
     # 단계가 돌지 않아 값이 비므로 늘 진행한다.
     if: needs.verify.outputs.skip_deploy != 'true'
@@ -193,6 +193,17 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: "22"
+
+      # 운영 오버레이 스모크는 이미지가 이 체크아웃의 소스로 만든 것인지 라벨(커밋·운영 빌드 입력 트리 해시)로 본다. 스모크가
+      # 빌드 뒤 DB 를 띄워 마이그레이션·헬스·인증 경로까지 돌아 잡 시간 상한을 하네스 상한(60분)까지 쓴다.
+      - name: Record the release build source identity
+        id: build-source
+        run: |
+          set -euo pipefail
+          info=$(node scripts/run-isolated-release-smoke.mjs --source-info)
+          test "$(printf '%s' "$info" | jq -r .revision)" = "$GITHUB_SHA"
+          test "$(printf '%s' "$info" | jq -r .dirty)" = false
+          printf 'tree=%s\n' "$(printf '%s' "$info" | jq -r .sourceTreeSha256)" >> "$GITHUB_OUTPUT"
 
       # 소유자 이름을 소문자로 정규화한다. GHCR 은 대문자가 섞인 경로를 거부하므로, 대문자 조직으로
       #   이 템플릿을 가져간 파생 제품에서 push 가 죽는다.
@@ -229,6 +240,9 @@ jobs:
           tags: ${{ steps.meta-backend.outputs.tags }}
           labels: ${{ steps.meta-backend.outputs.labels }}
           cache-from: type=gha
+          build-args: |
+            BASELINE_BUILD_SHA=${{ github.sha }}
+            BASELINE_BUILD_INPUT_TREE_SHA256=${{ steps.build-source.outputs.tree }}
 
       - name: Extract metadata (tags, labels) for Frontend
         id: meta-frontend
@@ -253,6 +267,8 @@ jobs:
           build-args: |
             BACKEND_API_URL=${{ vars.BACKEND_API_URL }}
             NEXT_PUBLIC_API_URL=${{ vars.NEXT_PUBLIC_API_URL }}
+            BASELINE_BUILD_SHA=${{ github.sha }}
+            BASELINE_BUILD_INPUT_TREE_SHA256=${{ steps.build-source.outputs.tree }}
 
       - name: Verify both local release images
         env:
@@ -262,6 +278,19 @@ jobs:
           BACKEND_IMAGE_ID: ${{ steps.build-backend.outputs.imageid }}
           FRONTEND_IMAGE_ID: ${{ steps.build-frontend.outputs.imageid }}
         run: node scripts/release-images.mjs verify
+
+      # 발행·배포 전에 그 두 이미지를 운영 오버레이(docker-compose.yml + docker-compose.prod.yml)로 실제로 띄워 본다 — 일회용
+      # 키·DB 로 마이그레이션·헬스·인증 경로를 돌고 지운다(scripts/run-isolated-release-smoke.mjs). 2026-12-06 배포 사고(#1290)처럼
+      # 운영 형상에서만 드러나는 기동 실패를 서버에 닿기 전에 막는다. 스모크는 저장소에 고정된 db·edge 이미지를 로컬에서 찾는다.
+      - name: Smoke the production overlay with both release images
+        env:
+          BACKEND_IMAGE_ID: ${{ steps.build-backend.outputs.imageid }}
+          FRONTEND_IMAGE_ID: ${{ steps.build-frontend.outputs.imageid }}
+        run: |
+          set -euo pipefail
+          grep -hoE 'image: [^[:space:]]+@sha256:[0-9a-f]{64}' docker-compose.yml docker-compose.prod.yml \
+            | awk '{print $2}' | sort -u | xargs -r -n1 docker pull --quiet
+          node scripts/run-isolated-release-smoke.mjs --api-image "$BACKEND_IMAGE_ID" --frontend-image "$FRONTEND_IMAGE_ID"
 
       - name: Scan both release images and generate SBOMs
         env:

@@ -1,0 +1,193 @@
+/**
+ * 지속 배포 수신기(scripts/deploy-receiver.sh)의 결정 시험. 2026-12-06 #1290 배포 사고(→ #1294)처럼 수신기의 판정이 틀리면
+ * 서버에 바로 나가지만, 그 판정을 실행해 본 시험이 없었다.
+ *
+ * 수신기 사본의 서버 경로(/opt/egov-service, /etc/egov-service)와 GitHub 소유자 판정만 임시 경로로 바꾸고, 로컬 git 원격과
+ * 가짜 docker·가짜 deploy.sh 로 실제 판정 — main 조상 검사, 첫 배포는 main 끝만, 과거 커밋 건너뜀, 멈춤 파일, 잠금,
+ * 실패 시 기록 보존·직전 가동본 자동 되돌리기, --restore — 을 돌린다. bash·git·jq·flock 이 있는 Linux 에서 돈다(CI 는 ubuntu).
+ */
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+const RECEIVER = readFileSync(new URL('./deploy-receiver.sh', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const OWNER = 'test-owner';
+const missingTools = ['bash', 'git', 'jq', 'flock', 'timeout'].filter(tool => spawnSync('bash', ['-c', `command -v ${tool}`]).status !== 0);
+const skip = process.platform === 'win32' || missingTools.length ? `needs Linux bash with ${missingTools.join(', ') || 'flock'}` : false;
+
+/** 서버 경로·소유자 판정·잠금 대기만 바꾼다. 앵커가 없으면 수신기가 바뀐 것이니 시험도 함께 고친다. */
+function receiverCopy(root) {
+  const replace = (text, from, to) => {
+    assert.ok(text.includes(from), `receiver anchor missing: ${from}`);
+    return text.replace(from, to);
+  };
+  let text = RECEIVER;
+  text = replace(text, 'SERVICE_ROOT=/opt/egov-service', `SERVICE_ROOT=${root}/service`);
+  text = replace(text, 'ENV_FILE=/etc/egov-service/deploy.env', `ENV_FILE=${root}/deploy.env`);
+  text = replace(text, 'OWNER=$(git -C "$SOURCE_DIR" remote get-url origin', `OWNER=${OWNER} #$(git -C "$SOURCE_DIR" remote get-url origin`);
+  text = replace(text, 'flock -w 1800 9', 'flock -w 2 9');
+  const path = join(root, 'receiver.sh');
+  writeFileSync(path, text);
+  chmodSync(path, 0o755);
+  return path;
+}
+
+const FAKE_DOCKER = `#!/bin/bash
+echo "$*" >> "$FAKE_ROOT/docker.log"
+case "$*" in
+  login*) cat > /dev/null ;;
+  *" ps -a -q db") printf '%s' "\${FAKE_DB_CONTAINER:-}" ;;
+  *"config --format json") echo '{"volumes":{"postgres_data":{"name":"egov_postgres_data"}}}' ;;
+  "volume ls -q") printf '%s' "\${FAKE_VOLUMES:-}" ;;
+  inspect*) echo true ;;
+  *"exec -T db"*) echo DUMP ;;
+esac
+exit 0
+`;
+
+// 각 커밋에 실리는 가짜 deploy.sh — 받은 매니페스트의 커밋을 남기고 FAKE_DEPLOY_FAIL 에 그 커밋이 들어 있으면 실패한다.
+const FAKE_DEPLOY = `#!/bin/bash
+rev=$(jq -r .revision "$1")
+echo "$rev" >> "$FAKE_ROOT/deploys.log"
+case " \${FAKE_DEPLOY_FAIL:-} " in *" $rev "*) echo "health check failed for $rev" >&2; exit 1 ;; esac
+exit 0
+`;
+
+function git(cwd, ...args) {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8' });
+  assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
+  return result.stdout.trim();
+}
+
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'egov-deploy-receiver-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'bin'));
+  writeFileSync(join(root, 'bin/docker'), FAKE_DOCKER);
+  chmodSync(join(root, 'bin/docker'), 0o755);
+  writeFileSync(join(root, 'deploy.env'), 'MAIL_HOST=mail.example.invalid\n# comment\n');
+  git(root, 'init', '-q', '--bare', '-b', 'main', 'origin.git');
+  const work = join(root, 'work');
+  git(root, 'clone', '-q', join(root, 'origin.git'), work);
+  mkdirSync(join(work, 'scripts'), { recursive: true });
+  mkdirSync(join(work, 'config/edge'), { recursive: true });
+  writeFileSync(join(work, 'scripts/deploy.sh'), FAKE_DEPLOY);
+  chmodSync(join(work, 'scripts/deploy.sh'), 0o755);
+  const commit = (message, migration) => {
+    writeFileSync(join(work, 'config/edge/default.conf.template'), `# ${message}\n`);
+    if (migration) {
+      mkdirSync(join(work, 'api-server/src/main/resources/db/migration'), { recursive: true });
+      writeFileSync(join(work, 'api-server/src/main/resources/db/migration', migration), 'SELECT 1;\n');
+    }
+    git(work, 'add', '-A');
+    git(work, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', message);
+    return git(work, 'rev-parse', 'HEAD');
+  };
+  const pushMain = () => git(work, 'push', '-q', 'origin', 'HEAD:main');
+  const c1 = commit('c1'); const c2 = commit('c2'); const c3 = commit('c3'); pushMain();
+  git(work, 'checkout', '-q', '-b', 'side', c2);
+  const side = commit('side');
+  git(work, 'push', '-q', 'origin', 'side');
+  git(work, 'checkout', '-q', 'main');
+  mkdirSync(join(root, 'service'));
+  git(root, 'clone', '-q', join(root, 'origin.git'), join(root, 'service/src'));
+  const receiver = receiverCopy(root);
+  const env = (extra = {}) => ({ ...process.env, PATH: `${join(root, 'bin')}:${process.env.PATH}`, FAKE_ROOT: root, ...extra });
+  const manifest = (revision, owner = OWNER) => JSON.stringify({ schemaVersion: 1, revision,
+    apiImage: `ghcr.io/${owner}/egov-api@sha256:${'a'.repeat(64)}`, frontendImage: `ghcr.io/${owner}/egov-frontend@sha256:${'b'.repeat(64)}` });
+  const deploy = (revision, extra = {}, owner) => spawnSync('bash', [receiver], { input: `token\n${manifest(revision, owner)}`, encoding: 'utf8', env: env(extra) });
+  const restore = (target, extra = {}) => spawnSync('bash', [receiver, '--restore', target], { encoding: 'utf8', env: env(extra) });
+  const state = () => existsSync(join(root, 'service/deploy-state.json')) ? JSON.parse(readFileSync(join(root, 'service/deploy-state.json'), 'utf8')) : null;
+  const deploys = () => existsSync(join(root, 'deploys.log')) ? readFileSync(join(root, 'deploys.log'), 'utf8').trim().split('\n') : [];
+  const addMain = (message, migration) => { const sha = commit(message, migration); pushMain(); return sha; };
+  return { root, c1, c2, c3, side, deploy, restore, state, deploys, addMain };
+}
+
+test('첫 배포는 main 끝 커밋만 받고, main 에 없는 커밋과 다른 소유자의 이미지는 거부한다', { skip }, (t) => {
+  const f = fixture(t);
+  const older = f.deploy(f.c2);
+  assert.notEqual(older.status, 0);
+  assert.match(older.stderr, /첫 배포는 main 끝 커밋만/);
+  const side = f.deploy(f.side);
+  assert.notEqual(side.status, 0);
+  assert.match(side.stderr, /main 에 없는 커밋/);
+  const foreign = f.deploy(f.c3, {}, 'someone-else');
+  assert.notEqual(foreign.status, 0);
+  assert.match(foreign.stderr, /이 저장소의 이미지가 아닙니다/);
+  assert.equal(f.state(), null, '거부한 배포는 기록을 만들지 않는다');
+  assert.deepEqual(f.deploys(), [], '거부한 배포는 deploy.sh 에 닿지 않는다');
+
+  const first = f.deploy(f.c3);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(f.state().current.revision, f.c3);
+  assert.equal(f.state().highWater, f.c3);
+});
+
+test('이미 배포한 커밋보다 과거 커밋은 건너뛰고, 더 새 커밋은 받아 직전 가동본을 기록한다', { skip }, (t) => {
+  const f = fixture(t);
+  assert.equal(f.deploy(f.c3).status, 0);
+  const past = f.deploy(f.c2);
+  assert.equal(past.status, 0, past.stderr);
+  assert.match(past.stdout, /건너뜀/);
+  assert.deepEqual(f.deploys(), [f.c3], '과거 커밋은 deploy.sh 에 닿지 않는다');
+
+  const c4 = f.addMain('c4');
+  assert.equal(f.deploy(c4).status, 0);
+  assert.equal(f.state().current.revision, c4);
+  assert.equal(f.state().previous.revision, f.c3);
+  assert.equal(f.state().highWater, c4);
+
+  const back = f.restore('previous');
+  assert.equal(back.status, 0, back.stderr);
+  assert.deepEqual(f.deploys(), [f.c3, c4, f.c3]);
+  assert.equal(f.state().current.revision, f.c3);
+  assert.equal(f.state().previous.revision, c4);
+  assert.equal(f.state().highWater, c4, '되돌려도 가장 새 배포 커밋은 그대로다 — 다음 자동 배포가 과거로 가지 않는다');
+});
+
+test('멈춤 파일·앞선 배포의 잠금이 있으면 배포하지 않는다', { skip }, async (t) => {
+  const f = fixture(t);
+  writeFileSync(join(f.root, 'service/deploy.hold'), '');
+  const held = f.deploy(f.c3);
+  assert.notEqual(held.status, 0);
+  assert.match(held.stderr, /자동 배포를 멈춰/);
+  rmSync(join(f.root, 'service/deploy.hold'));
+
+  const holder = spawn('flock', [join(f.root, 'service/deploy.lock'), 'sleep', '6']);
+  t.after(() => holder.kill());
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const locked = f.deploy(f.c3);
+  assert.notEqual(locked.status, 0);
+  assert.match(locked.stderr, /앞선 배포가/);
+  assert.equal(f.state(), null);
+});
+
+test('배포가 실패하면 기록을 그대로 두고 직전 가동본으로 자동으로 되돌린다', { skip }, (t) => {
+  const f = fixture(t);
+  assert.equal(f.deploy(f.c3).status, 0);
+  const c4 = f.addMain('c4');
+  const failed = f.deploy(c4, { FAKE_DEPLOY_FAIL: c4 });
+  assert.notEqual(failed.status, 0, '실패한 배포는 실패로 끝난다');
+  assert.match(failed.stderr, /직전 가동본/);
+  assert.deepEqual(f.deploys(), [f.c3, c4, f.c3], '실패한 커밋 다음에 가동본을 다시 올린다');
+  assert.equal(f.state().current.revision, f.c3);
+  assert.equal(f.state().highWater, f.c3, '실패한 커밋은 가장 새 배포로 기록하지 않는다');
+
+  // 마이그레이션이 든 전환은 DB 가 이미 앞으로 갔을 수 있어 앱만 되돌리지 않는다(DB 먼저 — continuous-deploy.md 4.1).
+  const c5 = f.addMain('c5', 'V9_1__probe.sql');
+  const migrated = f.deploy(c5, { FAKE_DEPLOY_FAIL: c5 });
+  assert.notEqual(migrated.status, 0);
+  assert.match(migrated.stderr, /마이그레이션이 있어/);
+  assert.deepEqual(f.deploys(), [f.c3, c4, f.c3, c5], '가동본을 다시 올리지 않는다');
+  assert.equal(f.state().current.revision, f.c3);
+
+  // 첫 배포는 되돌릴 가동본이 없다 — 실패로 끝나고 기록을 만들지 않는다.
+  const fresh = fixture(t);
+  const firstFailed = fresh.deploy(fresh.c3, { FAKE_DEPLOY_FAIL: fresh.c3 });
+  assert.notEqual(firstFailed.status, 0);
+  assert.deepEqual(fresh.deploys(), [fresh.c3]);
+  assert.equal(fresh.state(), null);
+});
