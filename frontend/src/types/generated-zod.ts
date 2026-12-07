@@ -523,6 +523,10 @@ export { ApiResponsePageResponseCommentDtoSchema } from './generated-zod/_shared
 export type { ApiResponsePageResponseCommentDto } from './generated-zod/_shared';
 export { PageResponseCommentDtoSchema } from './generated-zod/_shared';
 export type { PageResponseCommentDto } from './generated-zod/_shared';
+export { ApiResponseListCommonCodeOptionResponseSchema } from './generated-zod/common-code-lookup';
+export type { ApiResponseListCommonCodeOptionResponse } from './generated-zod/common-code-lookup';
+export { CommonCodeOptionResponseSchema } from './generated-zod/common-code-lookup';
+export type { CommonCodeOptionResponse } from './generated-zod/common-code-lookup';
 export { ApiResponsePageResponseBoardDtoSchema } from './generated-zod/board';
 export type { ApiResponsePageResponseBoardDto } from './generated-zod/board';
 export { PageResponseBoardDtoSchema } from './generated-zod/board';
@@ -1483,6 +1487,10 @@ export { ApiResponsePageResponseCommentDtoRequestSchema } from './generated-zod/
 export { ApiResponsePageResponseCommentDtoResponseSchema } from './generated-zod/_shared';
 export { PageResponseCommentDtoRequestSchema } from './generated-zod/_shared';
 export { PageResponseCommentDtoResponseSchema } from './generated-zod/_shared';
+export { ApiResponseListCommonCodeOptionResponseRequestSchema } from './generated-zod/common-code-lookup';
+export { ApiResponseListCommonCodeOptionResponseResponseSchema } from './generated-zod/common-code-lookup';
+export { CommonCodeOptionResponseRequestSchema } from './generated-zod/common-code-lookup';
+export { CommonCodeOptionResponseResponseSchema } from './generated-zod/common-code-lookup';
 export { ApiResponsePageResponseBoardDtoRequestSchema } from './generated-zod/board';
 export { ApiResponsePageResponseBoardDtoResponseSchema } from './generated-zod/board';
 export { PageResponseBoardDtoRequestSchema } from './generated-zod/board';

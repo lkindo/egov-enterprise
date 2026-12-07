@@ -4621,6 +4621,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/codes/{codeGroupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 사용 중인 공통코드 상세 목록 조회
+         * @description 로그인한 사용자가 그룹의 사용 중인 상세 코드를 코드 순으로 읽습니다. 값(dtlCd)과 이름(dtlCdNm)만 싣고 설명은 싣지 않습니다. 이름이 없는 행은 상세 코드 값을 이름으로 줍니다. 그룹과 그 분류도 사용 중이어야 하며, 없거나 사용 안 함인 그룹은 빈 목록입니다. 그룹 ID 가 20자를 넘으면 400 입니다. 화면이 새 그룹을 읽으면 그 기능에 공통코드 사용처(CommonCodeUsageContributor)를 함께 둡니다 — 그래야 관리 화면이 그 그룹을 '이 제품이 읽음'으로 보입니다.
+         */
+        get: operations["getActiveCodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/boards/{bbsId}": {
         parameters: {
             query?: never;
@@ -10659,6 +10679,24 @@ export interface components {
              * @description 전체 페이지 수
              */
             totalPage: number;
+        };
+        ApiResponseListCommonCodeOptionResponse: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["CommonCodeOptionResponse"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 업무 화면 선택 목록의 공통코드 항목 */
+        CommonCodeOptionResponse: {
+            /** @description 상세 코드(선택 값) */
+            dtlCd: string;
+            /** @description 보이는 이름. 이름이 없는 행은 상세 코드 값이다 */
+            dtlCdNm: string;
         };
         ApiResponsePageResponseBoardDto: {
             success?: boolean;
@@ -37559,6 +37597,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponseListCommunityBoardDto"];
+                };
+            };
+            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 서버 내부 오류 (code: C004/S001) */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+        };
+    };
+    getActiveCodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                codeGroupId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseListCommonCodeOptionResponse"];
                 };
             };
             /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */

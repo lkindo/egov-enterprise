@@ -358,19 +358,19 @@ public class OnlinePollService {
     @Transactional
     public void vote(Long pollSn, Long pollArtclSn, String userId) {
         OnlinePollManage poll = pollManageRepository.findByIdForShare(pollSn)
-                .orElseThrow(() -> new BusinessException("투표를 찾을 수 없습니다.", CommonErrorCode.RESOURCE_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "투표를 찾을 수 없습니다."));
 
         // 참여 화면이 '투표'라 오류도 '투표'라 부른다('설문'이라 하면 문항형 설문조사와 헷갈린다).
         if ("Y".equals(poll.getPollDsuseYn())) {
-            throw new BusinessException("종료되었거나 폐기된 투표입니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종료되었거나 폐기된 투표입니다.");
         }
 
         String today = today();
         if (poll.getPollBgngYmd() != null && poll.getPollBgngYmd().compareTo(today) > 0) {
-            throw new BusinessException("투표 시작 전입니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "투표 시작 전입니다.");
         }
         if (poll.getPollEndYmd() != null && poll.getPollEndYmd().compareTo(today) < 0) {
-            throw new BusinessException("이미 종료된 투표입니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 종료된 투표입니다.");
         }
 
         // 빠른 경로(fast-path): 이미 참여한 사용자면 굳이 INSERT 를 시도하지 않는다.
@@ -379,11 +379,11 @@ public class OnlinePollService {
         // LoginUserAuditorAware 가 감사 컬럼(frstRgtrId)에 기록하는 값도 loginId 이므로,
         // 이 중복 검사와 DB 유니크 제약(V2_4)이 동일한 식별자를 기준으로 동작한다.
         if (!pollItemRepository.existsByPollArtclSnAndPollManagePollSn(pollArtclSn, pollSn)) {
-            throw new BusinessException("투표 항목을 찾을 수 없습니다.", CommonErrorCode.RESOURCE_NOT_FOUND);
+            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "투표 항목을 찾을 수 없습니다.");
         }
 
         if (pollResultRepository.countByPollSnAndFrstRegisterId(pollSn, userId) > 0) {
-            throw new BusinessException("이미 참여한 투표입니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 참여한 투표입니다.");
         }
 
         OnlinePollResult result = OnlinePollResult.builder()
@@ -404,7 +404,7 @@ public class OnlinePollService {
             pollResultRepository.saveAndFlush(Objects.requireNonNull(result));
         } catch (DataIntegrityViolationException e) {
             if (isDuplicateVoteViolation(e)) {
-                throw new BusinessException("이미 참여한 투표입니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 참여한 투표입니다.");
             }
             throw e;
         }
@@ -430,7 +430,7 @@ public class OnlinePollService {
         if (beginDe != null && endDe != null) {
             if (beginDe.compareTo(endDe) > 0) {
                 // 만족도 조사 관리 화면도 이 검증을 지나므로 '투표'·'설문' 어느 쪽도 붙이지 않는다.
-                throw new BusinessException("시작일은 종료일보다 빨라야 합니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "시작일은 종료일보다 빨라야 합니다.");
             }
         }
     }

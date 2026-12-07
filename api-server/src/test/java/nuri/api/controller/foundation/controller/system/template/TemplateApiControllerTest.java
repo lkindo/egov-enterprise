@@ -170,7 +170,7 @@ class TemplateApiControllerTest extends ControllerTestSupport {
     @WithMockCustomUser(role = "ADMIN")
     @DisplayName("게시판이 참조 중인 템플릿의 삭제는 409 와 사유로 거절한다")
     void deleteTmplatInfo_inUse() throws Exception {
-        willThrow(new BusinessException("게시판 2건이 이 템플릿을 사용 중이라 삭제할 수 없습니다.", CommonErrorCode.RESOURCE_IN_USE))
+        willThrow(new BusinessException(CommonErrorCode.RESOURCE_IN_USE, "게시판 2건이 이 템플릿을 사용 중이라 삭제할 수 없습니다."))
                 .given(tmplatInfoService).deleteTmplatInfo("T1");
 
         mockMvc.perform(delete("/api/v1/admin/system/templates/T1").with(csrf()))

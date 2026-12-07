@@ -185,8 +185,8 @@ public class SurveyService {
         if (!Objects.equals(entity.getSrvyTmpltSn(), dto.getSrvyTmpltSn())
                 && (qesitmRepository.existsBySrvySn(entity.getSrvySn())
                         || rspdntRepository.existsBySrvySn(entity.getSrvySn()))) {
-            throw new BusinessException("문항 또는 응답자가 있는 설문의 템플릿은 변경할 수 없습니다.",
-                    CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "문항 또는 응답자가 있는 설문의 템플릿은 변경할 수 없습니다.");
         }
         entity.update(dto.getSrvyTtl(), dto.getSrvyPrps(), dto.getSrvyWrtGdCn(),
                 dto.getSrvyBgngYmd(), dto.getSrvyEndYmd(), dto.getSrvyTrgt(), dto.getSrvyTmpltSn());
@@ -609,7 +609,7 @@ public class SurveyService {
             String start = beginDe.replace("-", "");
             String end = endDe.replace("-", "");
             if (start.compareTo(end) > 0) {
-                throw new BusinessException("설문 시작일은 종료일보다 빨라야 합니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "설문 시작일은 종료일보다 빨라야 합니다.");
             }
         }
     }

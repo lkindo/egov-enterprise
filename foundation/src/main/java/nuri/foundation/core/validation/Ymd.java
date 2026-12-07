@@ -23,12 +23,12 @@ public final class Ymd {
     public static void validateCompatible(String value) {
         if (value == null || value.isEmpty()) return;
         if (!COMPATIBLE_SHAPE.matcher(value).matches()) {
-            throw new BusinessException("날짜 형식은 8자리 YYYYMMDD 또는 YYYY-MM-DD 여야 합니다.",
-                    CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "날짜 형식은 8자리 YYYYMMDD 또는 YYYY-MM-DD 여야 합니다.");
         }
         if (!COMPACT_DATE.matcher(value.replace("-", "")).matches()) {
-            throw new BusinessException("유효하지 않은 날짜 형식입니다: " + value,
-                    CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "유효하지 않은 날짜 형식입니다: " + value);
         }
     }
 

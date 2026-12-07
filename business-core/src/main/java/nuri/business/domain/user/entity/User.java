@@ -213,37 +213,56 @@ public class User extends BaseEntity implements Serializable {
     @Column(updatable = false, length = 8)
     private String sbscrbYmd;
 
-    public void update(String userNm, String pswdHint, String pswdCrans,
-            String emplNo, String rrno, String gndrCd, String brthYmd,
-            String areaNo, String middleTelno, String endTelno,
-            String faxNo, String homeAddr, String daddr, String zip,
-            String officeTelno, String mblTelno, String emlAddr, String ofcpsNm,
-            String groupId, String ognzId, String pstinstCd, Role role, String certDnVl) {
-        if (userNm != null)
-            this.userNm = userNm;
-        this.pswdHint = pswdHint;
-        this.pswdCrans = pswdCrans;
-        this.emplNo = emplNo;
-        this.rrno = rrno;
-        this.gndrCd = gndrCd;
-        this.brthYmd = brthYmd;
-        this.areaNo = areaNo;
-        this.middleTelno = middleTelno;
-        this.endTelno = endTelno;
-        this.faxNo = faxNo;
-        this.homeAddr = homeAddr;
-        this.daddr = daddr;
-        this.zip = zip;
-        this.officeTelno = officeTelno;
-        this.mblTelno = mblTelno;
-        this.emlAddr = emlAddr;
-        this.ofcpsNm = ofcpsNm;
-        this.groupId = groupId;
-        this.ognzId = ognzId;
-        this.pstinstCd = pstinstCd;
-        if (role != null)
-            this.role = role;
-        this.certDnVl = certDnVl;
+    /**
+     * 프로필 칸을 바꾼다. 이름은 {@code null} 이면 두고, 나머지 칸은 받은 값을 그대로 쓴다({@code null} 이면 지운다) — 보내지 않은
+     * 칸을 둘지 지울지는 호출부가 정한다(UserService.updateUser 의 부분 수정 규칙). 비밀번호 힌트·주민번호·역할 같은 칸은 이 경로로
+     * 바꾸지 않는다.
+     */
+    public void updateProfile(@NonNull ProfileChange change) {
+        Objects.requireNonNull(change, "change");
+        if (change.getUserNm() != null)
+            this.userNm = change.getUserNm();
+        this.emplNo = change.getEmplNo();
+        this.areaNo = change.getAreaNo();
+        this.middleTelno = change.getMiddleTelno();
+        this.endTelno = change.getEndTelno();
+        this.faxNo = change.getFaxNo();
+        this.homeAddr = change.getHomeAddr();
+        this.daddr = change.getDaddr();
+        this.zip = change.getZip();
+        this.officeTelno = change.getOfficeTelno();
+        this.mblTelno = change.getMblTelno();
+        this.emlAddr = change.getEmlAddr();
+        this.ofcpsNm = change.getOfcpsNm();
+        this.groupId = change.getGroupId();
+        this.ognzId = change.getOgnzId();
+        this.pstinstCd = change.getPstinstCd();
+    }
+
+    /**
+     * {@link #updateProfile} 에 넘기는 프로필 칸. 칸 이름이 붙는 빌더로만 만든다 — 같은 String 칸이 열여섯 개라(연락처 셋·주소 셋이
+     * 나란히 있다) 위치 인자로 넘기면 순서가 뒤바뀌어도 컴파일이 통과한다.
+     */
+    @Getter
+    @Builder
+    @AllArgsConstructor(access = AccessLevel.PRIVATE)
+    public static final class ProfileChange {
+        private final String userNm;
+        private final String emplNo;
+        private final String areaNo;
+        private final String middleTelno;
+        private final String endTelno;
+        private final String faxNo;
+        private final String homeAddr;
+        private final String daddr;
+        private final String zip;
+        private final String officeTelno;
+        private final String mblTelno;
+        private final String emlAddr;
+        private final String ofcpsNm;
+        private final String groupId;
+        private final String ognzId;
+        private final String pstinstCd;
     }
 
     public void updatePassword(String pswd) {

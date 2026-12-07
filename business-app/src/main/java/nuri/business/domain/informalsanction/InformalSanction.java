@@ -163,7 +163,7 @@ public class InformalSanction extends BaseEntity {
         validateRequestedState();
         if (reason == null || reason.trim().isEmpty()) {
             throw new nuri.foundation.core.exception.BusinessException(
-                "반려 사유는 필수입니다.", nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
+                nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, "반려 사유는 필수입니다.");
         }
         this.aprvYn = SanctionStatus.REJECTED.getCode();
         this.rjctRsnCn = reason;
@@ -173,8 +173,8 @@ public class InformalSanction extends BaseEntity {
     private void validateRequestedState() {
         if (!SanctionStatus.REQUESTED.getCode().equals(this.aprvYn)) {
             throw new nuri.foundation.core.exception.BusinessException(
-                "이미 처리가 완료된 결재 건입니다. (현재 상태: " + SanctionStatus.fromCode(this.aprvYn).getDescription() + ")",
-                nuri.foundation.core.exception.CommonErrorCode.INVALID_STATE);
+                nuri.foundation.core.exception.CommonErrorCode.INVALID_STATE,
+                "이미 처리가 완료된 결재 건입니다. (현재 상태: " + SanctionStatus.fromCode(this.aprvYn).getDescription() + ")");
         }
     }
 

@@ -96,8 +96,8 @@ public class DeptManageService {
         }
         if (items.size() > MAX_HIERARCHY_BATCH_SIZE || items.stream().anyMatch(Objects::isNull)) {
             throw new BusinessException(
-                    "조직도 일괄 저장 항목이 유효하지 않거나 허용 건수(" + MAX_HIERARCHY_BATCH_SIZE + "건)를 초과합니다.",
-                    CommonErrorCode.INVALID_INPUT_VALUE);
+                    CommonErrorCode.INVALID_INPUT_VALUE,
+                    "조직도 일괄 저장 항목이 유효하지 않거나 허용 건수(" + MAX_HIERARCHY_BATCH_SIZE + "건)를 초과합니다.");
         }
         Map<String, String> parents = new LinkedHashMap<>();
         deptManageRepository.findParentLinksForUpdate().forEach(link ->
@@ -109,11 +109,11 @@ public class DeptManageService {
                 throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
             }
             if (changes.putIfAbsent(ognzId, item) != null) {
-                throw new BusinessException("같은 부서는 한 번만 지정할 수 있습니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "같은 부서는 한 번만 지정할 수 있습니다.");
             }
             String parent = blankToNull(item.getUpOgnzId());
             if (parent != null && !parents.containsKey(parent)) {
-                throw new BusinessException("상위 부서가 존재하지 않습니다.", CommonErrorCode.RESOURCE_NOT_FOUND);
+                throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "상위 부서가 존재하지 않습니다.");
             }
             parents.put(ognzId, parent);
         }
@@ -139,12 +139,12 @@ public class DeptManageService {
         java.util.Set<String> visited = new java.util.HashSet<>();
         for (int depth = 0; cursor != null && depth < MAX_HIERARCHY_DEPTH; depth++) {
             if (cursor.equals(ognzId) || !visited.add(cursor)) {
-                throw new BusinessException("순환 참조가 발생하는 상위 부서입니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "순환 참조가 발생하는 상위 부서입니다.");
             }
             cursor = parents.get(cursor);
         }
         if (cursor != null) {
-            throw new BusinessException("허용된 부서 계층 깊이를 초과합니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "허용된 부서 계층 깊이를 초과합니다.");
         }
     }
 
@@ -163,21 +163,21 @@ public class DeptManageService {
         long memberCount = userRepository.countByOgnzId(ognzId);
         if (memberCount > 0) {
             throw new BusinessException(
-                    "소속 사용자가 " + memberCount + "명 있어 삭제할 수 없습니다. 사용자를 다른 부서로 이동한 뒤 다시 시도하세요.",
-                    CommonErrorCode.RESOURCE_IN_USE);
+                    CommonErrorCode.RESOURCE_IN_USE,
+                    "소속 사용자가 " + memberCount + "명 있어 삭제할 수 없습니다. 사용자를 다른 부서로 이동한 뒤 다시 시도하세요.");
         }
         long childCount = deptManageRepository.countByUpOgnzId(ognzId);
         if (childCount > 0) {
             throw new BusinessException(
-                    "하위 부서가 " + childCount + "개 있어 삭제할 수 없습니다. 하위 부서를 먼저 정리하세요.",
-                    CommonErrorCode.RESOURCE_IN_USE);
+                    CommonErrorCode.RESOURCE_IN_USE,
+                    "하위 부서가 " + childCount + "개 있어 삭제할 수 없습니다. 하위 부서를 먼저 정리하세요.");
         }
         // 담당 업무함이 남은 부서를 지우면 그 업무함이 고아가 되어 '부서 전체' 열람에서 조용히 빠진다.
         long boxCount = deptJobBoxRepository.findByDeptId(ognzId).size();
         if (boxCount > 0) {
             throw new BusinessException(
-                    "이 부서를 담당으로 둔 업무함이 " + boxCount + "개 있어 삭제할 수 없습니다. 업무함의 담당 부서를 먼저 바꾸세요.",
-                    CommonErrorCode.RESOURCE_IN_USE);
+                    CommonErrorCode.RESOURCE_IN_USE,
+                    "이 부서를 담당으로 둔 업무함이 " + boxCount + "개 있어 삭제할 수 없습니다. 업무함의 담당 부서를 먼저 바꾸세요.");
         }
 
         deptManageRepository.deleteById(ognzId);
@@ -198,22 +198,22 @@ public class DeptManageService {
             return; // 최상위(루트)
         }
         if (upOgnzId.equals(ognzId)) {
-            throw new BusinessException("자기 자신을 상위 부서로 지정할 수 없습니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "자기 자신을 상위 부서로 지정할 수 없습니다.");
         }
         if (!deptManageRepository.existsById(upOgnzId)) {
-            throw new BusinessException("상위 부서가 존재하지 않습니다.", CommonErrorCode.RESOURCE_NOT_FOUND);
+            throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "상위 부서가 존재하지 않습니다.");
         }
         // 조상 사슬을 거슬러 올라가며 자기 자신이 나오면 순환이다. 깊이는 데이터 이상 시의 무한루프 방지용 상한.
         String cursor = upOgnzId;
         java.util.Set<String> visited = new java.util.HashSet<>();
         for (int depth = 0; cursor != null && depth < MAX_HIERARCHY_DEPTH; depth++) {
             if (cursor.equals(ognzId) || !visited.add(cursor)) {
-                throw new BusinessException("순환 참조가 발생하는 상위 부서입니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "순환 참조가 발생하는 상위 부서입니다.");
             }
             cursor = deptManageRepository.findById(cursor).map(d -> d.getUpOgnzId()).orElse(null);
         }
         if (cursor != null) {
-            throw new BusinessException("허용된 부서 계층 깊이를 초과합니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "허용된 부서 계층 깊이를 초과합니다.");
         }
     }
 }

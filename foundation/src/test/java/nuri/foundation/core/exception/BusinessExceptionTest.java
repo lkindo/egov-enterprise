@@ -22,7 +22,7 @@ class BusinessExceptionTest {
     void testBusinessExceptionWithMessage() {
         String message = "Custom error message";
         ErrorCode errorCode = CommonErrorCode.INTERNAL_SERVER_ERROR;
-        BusinessException exception = new BusinessException(message, errorCode);
+        BusinessException exception = new BusinessException(errorCode, message);
 
         assertEquals(errorCode, exception.getErrorCode());
         assertEquals(message, exception.getMessage());
