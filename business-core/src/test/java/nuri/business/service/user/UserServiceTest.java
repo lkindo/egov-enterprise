@@ -736,6 +736,7 @@ class UserServiceTest {
             org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_ADMIN"));
             User user = mock(User.class);
+            given(user.getEsntlId()).willReturn("USR_DEPT_1");
             given(userRepository.findByUserIdIn(List.of("user1"))).willReturn(List.of(user));
             given(deptManageRepository.existsById("DEPT1")).willReturn(true);
 
@@ -743,6 +744,7 @@ class UserServiceTest {
             verify(authorizationAdministration).lockAndAuthorize("USER_DEPT");
             verify(user).updateOrgnztId("DEPT1");
             verify(userRepository).saveAll(List.of(user));
+            verify(sensitiveAudit).recordMutation("ADMIN_DEPT_MOVE", "USR_DEPT_1");
         }
     }
 

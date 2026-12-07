@@ -1,10 +1,11 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { http } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { server } from '@/mocks/server';
 import { contractJson } from '@/test-utils/contract-response';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import {
   deleteNoteOperation,
   getNoteOperation,
@@ -124,5 +125,104 @@ describe('NoteHubClient MSW integration (real NoteService HTTP path)', () => {
     fireEvent.click(screen.getByRole('button', { name: /월간 점검 요청 삭제/ }));
     await waitFor(() => expect(deletedRelationSn).toBe('201'));
     await waitFor(() => expect(screen.queryByText('월간 점검 요청')).toBeNull());
+  });
+
+  it('지운 쪽지는 목록을 다시 읽어 오기 전에 바로 빠지고, 삭제 전에 보낸 조회가 늦게 와도 되살아나지 않는다', async () => {
+    const row = (noteSn: number, noteRcptnSn: number, noteSj: string) => ({
+      noteSn, noteSndngSn: noteSn * 10, noteRcptnSn, noteSj, noteCn: '본문', trnsmiterNm: '김관리', crtDt: '2026-11-20T09:00:00', openYn: 'Y',
+    });
+    const both = [row(11, 201, '지울 쪽지'), row(12, 202, '남길 쪽지')];
+    const gate = () => { let release: () => void = () => {}; const wait = new Promise<void>((resolve) => { release = resolve; }); return { wait, release }; };
+    const staleRead = gate(); // 삭제 전에 보낸 새 검색어의 첫 조회 — 지운 행이 아직 들어 있다
+    const freshRead = gate(); // 삭제 뒤의 조회
+    let receivedCalls = 0;
+    server.use(
+      http.get('*/api/v1/notes/received', async () => {
+        receivedCalls += 1;
+        const call = receivedCalls;
+        if (call === 2) await staleRead.wait;
+        if (call >= 3) await freshRead.wait;
+        const list = call >= 3 ? [both[1]] : both;
+        return contractJson(getReceivedNotesOperation, { list, total: list.length, page: 1, size: 20, totalPage: 1 });
+      }),
+      http.get('*/api/v1/notes/received/unread-count', () => contractJson(getUnreadReceivedCountOperation, 0)),
+      http.delete('*/api/v1/notes/:relationSn', () => contractJson(deleteNoteOperation)),
+    );
+
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <NoteHubClient />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('지울 쪽지')).toBeInTheDocument();
+    // 새 검색어의 첫 조회가 오는 동안 이전 목록이 자리표시로 남는다 — 그 행을 지운다.
+    fireEvent.change(screen.getByLabelText('제목·내용'), { target: { value: '쪽지' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+    await waitFor(() => expect(receivedCalls).toBe(2));
+
+    fireEvent.click(screen.getByRole('button', { name: /지울 쪽지 삭제/ }));
+    await waitFor(() => expect(receivedCalls).toBe(3));
+    expect(screen.queryByText('지울 쪽지')).toBeNull();
+    expect(screen.getByText('남길 쪽지')).toBeInTheDocument();
+
+    staleRead.release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText('지울 쪽지')).toBeNull();
+    freshRead.release();
+    await waitFor(() => expect(screen.getByText('남길 쪽지')).toBeInTheDocument());
+    expect(screen.queryByText('지울 쪽지')).toBeNull();
+  });
+
+  it('다시 읽는 동안 이미 보인 목록을 비우지 않고, 처음 여는 다른 쪽지함에는 이 쪽지함의 행을 보이지 않는다', async () => {
+    const page = (list: unknown[]) => ({ list, total: list.length, page: 1, size: 20, totalPage: list.length ? 1 : 0 });
+    const gate = () => { let release: () => void = () => {}; const wait = new Promise<void>((resolve) => { release = resolve; }); return { wait, release }; };
+    const receivedAgain = gate();
+    const sentFirst = gate();
+    const releaseReceived = receivedAgain.release;
+    const releaseSent = sentFirst.release;
+    let receivedCalls = 0;
+    server.use(
+      http.get('*/api/v1/notes/received', async () => {
+        receivedCalls += 1;
+        if (receivedCalls >= 2) await receivedAgain.wait;
+        return contractJson(getReceivedNotesOperation, page([{
+          noteSn: 11, noteSndngSn: 101, noteRcptnSn: 201, noteSj: '월간 점검 요청', noteCn: '본문',
+          trnsmiterNm: '김관리', crtDt: '2026-11-20T09:00:00', openYn: 'N',
+        }]));
+      }),
+      http.get('*/api/v1/notes/received/unread-count', () => contractJson(getUnreadReceivedCountOperation, 1)),
+      http.get('*/api/v1/notes/sent', async () => {
+        await sentFirst.wait;
+        return contractJson(getSentNotesOperation, page([{
+          noteSn: 22, noteSndngSn: 302, noteSj: '보낸 안내', noteCn: '본문', crtDt: '2026-11-21T10:00:00',
+          recipients: [{ noteRcptnSn: 401, rcverId: 'USER_LEE', rcverNm: '이담당', recptnSe: 'RECEIPT01', openYn: 'Y' }],
+        }]));
+      }),
+    );
+
+    const client = createAppQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <NoteHubClient />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('월간 점검 요청')).toBeInTheDocument();
+
+    // 처음 여는 보낸 쪽지함이 오는 동안 받은 쪽지함의 행을 그 이름 아래에 보이지 않는다.
+    fireEvent.click(screen.getByRole('tab', { name: /보낸 쪽지함/ }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: /보낸 쪽지함/ })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.queryByText('월간 점검 요청')).toBeNull();
+    releaseSent();
+    expect(await screen.findByText('보낸 안내')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('tab', { name: /받은 쪽지함/ }));
+    expect(await screen.findByText('월간 점검 요청')).toBeInTheDocument();
+
+    // 읽음·삭제 뒤처럼 목록을 다시 읽는 동안 표를 비우지 않는다.
+    act(() => { void client.invalidateQueries({ queryKey: ['notes', 'list'] }); });
+    await waitFor(() => expect(receivedCalls).toBe(2));
+    expect(screen.getByText('월간 점검 요청')).toBeInTheDocument();
+    releaseReceived();
+    await waitFor(() => expect(screen.getByText('월간 점검 요청')).toBeInTheDocument());
   });
 });

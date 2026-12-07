@@ -183,11 +183,16 @@ public class RateLimitFilter implements Filter {
         return false;
     }
 
+    /**
+     * 서비스가 던지는 요청 한도 초과({@code CommonErrorCode.TOO_MANY_REQUESTS})와 같은 코드·봉투를 쓴다. edge 의 로그인 한도
+     * 기본 본문({@code config/edge/default.conf.template})이 이 문자열을 그대로 따르고 신뢰 경계 계약이 둘을 대조한다.
+     */
     private static void writeTooManyRequests(HttpServletResponse httpResponse) throws IOException {
         httpResponse.setStatus(429); // Too Many Requests
+        httpResponse.setHeader("Retry-After", "60");
         httpResponse.setHeader("X-Rate-Limit-Retry-After-Seconds", "60");
         httpResponse.setContentType("application/json;charset=UTF-8");
-        httpResponse.getWriter().write("{\"success\":false,\"code\":\"C429\",\"message\":\"Rate limit exceeded. Too many requests from this IP.\"}");
+        httpResponse.getWriter().write("{\"success\":false,\"status\":429,\"code\":\"C015\",\"message\":\"요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.\"}");
     }
 
     /**

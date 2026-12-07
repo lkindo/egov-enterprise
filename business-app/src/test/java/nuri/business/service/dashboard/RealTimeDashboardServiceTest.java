@@ -62,7 +62,7 @@ class RealTimeDashboardServiceTest {
     @Test
     @DisplayName("실시간 통계 이벤트는 연결 수와 오늘 게시글 수만 싣는다")
     void broadcastRealTimeStats_Success() {
-        realTimeDashboardService.incrementActiveUsers();
+        realTimeDashboardService.sessionConnected("session-1");
         realTimeDashboardService.broadcastRealTimeStats();
 
         var event = org.mockito.ArgumentCaptor.forClass(DashboardStatsUpdatedEvent.class);
@@ -75,17 +75,42 @@ class RealTimeDashboardServiceTest {
     @Test
     @DisplayName("활성 사용자 수 증감 확인")
     void activeUsers_IncrementAndDecrement() {
-        realTimeDashboardService.incrementActiveUsers();
-        realTimeDashboardService.decrementActiveUsers();
+        realTimeDashboardService.sessionConnected("session-1");
+        realTimeDashboardService.sessionDisconnected("session-1");
         realTimeDashboardService.broadcastRealTimeStats();
 
         verify(eventPublisher).publishEvent(argThat((DashboardStatsUpdatedEvent e) -> e.activeUsers() == 0));
     }
 
     @Test
+    @DisplayName("같은 세션의 종료 이벤트가 두 번 와도 남아 있는 다른 연결은 빼지 않는다")
+    void duplicateDisconnectOfOneSessionKeepsOtherSessions() {
+        realTimeDashboardService.sessionConnected("session-a");
+        realTimeDashboardService.sessionConnected("session-b");
+        realTimeDashboardService.sessionDisconnected("session-a");
+        realTimeDashboardService.sessionDisconnected("session-a");
+        realTimeDashboardService.broadcastRealTimeStats();
+
+        verify(eventPublisher).publishEvent(argThat((DashboardStatsUpdatedEvent e) -> e.activeUsers() == 1));
+    }
+
+    @Test
+    @DisplayName("같은 세션의 연결 이벤트가 다시 와도 접속·방문을 한 번만 센다, 모르는 세션의 종료는 무시한다")
+    void duplicateConnectCountsOnceAndUnknownDisconnectIsIgnored() {
+        realTimeDashboardService.sessionConnected("session-a");
+        realTimeDashboardService.sessionConnected("session-a");
+        realTimeDashboardService.sessionDisconnected("session-from-before-restart");
+        realTimeDashboardService.sessionDisconnected(null);
+        realTimeDashboardService.broadcastRealTimeStats();
+
+        verify(eventPublisher).publishEvent(argThat((DashboardStatsUpdatedEvent e) ->
+                e.activeUsers() == 1 && e.visitsPerMinute() == 1));
+    }
+
+    @Test
     @DisplayName("방문자 수 카운터 리셋")
     void resetVisitsCounter_Success() {
-        realTimeDashboardService.incrementActiveUsers();
+        realTimeDashboardService.sessionConnected("session-1");
         realTimeDashboardService.resetVisitsCounter();
         realTimeDashboardService.broadcastRealTimeStats();
 
@@ -97,7 +122,7 @@ class RealTimeDashboardServiceTest {
     void postCountFailurePreservesConnectionCounters() {
         when(postStatistics.getIfAvailable()).thenReturn(postStatisticsContributor);
         when(postStatisticsContributor.countPostsBetween(anyString(), anyString())).thenThrow(new RuntimeException("DB Error"));
-        realTimeDashboardService.incrementActiveUsers();
+        realTimeDashboardService.sessionConnected("session-1");
         realTimeDashboardService.broadcastRealTimeStats();
         verify(eventPublisher).publishEvent(argThat((DashboardStatsUpdatedEvent e) ->
                 e.activeUsers() == 1 && e.visitsPerMinute() == 1 && !e.newPostsAvailable()));

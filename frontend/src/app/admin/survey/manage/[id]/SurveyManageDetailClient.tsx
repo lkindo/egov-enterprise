@@ -18,6 +18,16 @@ import { SurveyFormDialog } from '../SurveyFormDialog';
 import { failureMessage } from '@/lib/safe-error-log';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { getPollStatus, POLL_STATUS_LABEL, type PollPeriod } from '@/lib/poll-status';
+import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
+
+/** 폐기는 수정 화면의 선택지와 같은 이름으로, 나머지는 목록과 같은 기간 판정으로 말한다. 오늘을 아직 모르면 비워 둔다. */
+function pollDetailStatusLabel(poll: PollPeriod | undefined, todayYmd: string): string {
+    if (!poll) return '—';
+    if (poll.pollDsuseYn === 'Y') return '폐기(투표 중지)';
+    if (!todayYmd) return '—';
+    return POLL_STATUS_LABEL[getPollStatus(poll, todayYmd)];
+}
 
 const POLL_KIND_LABEL: Record<string, string> = {
     '001': '일반 설문',
@@ -51,6 +61,8 @@ export default function SurveyManageDetailClient() {
     const { user } = useAuth();
     const canUpdatePoll = canPermission(user, 'POLL_UPDATE');
     const canDeletePoll = canPermission(user, 'POLL_DELETE');
+    // 목록과 같은 판정·같은 오늘(한국 시간)로 진행 상태를 보인다 — 기간이 지났거나 아직 오지 않은 설문을 '진행 중'으로 말하지 않는다.
+    const todayYmd = useTodayStorageYmd();
 
     const rawId = routeParams?.id;
     const pollSnParam = Array.isArray(rawId) ? rawId[0] : (rawId ?? '');
@@ -191,7 +203,7 @@ export default function SurveyManageDetailClient() {
                                 </div>
                                 <div className="space-y-1">
                                     <dt className="text-sm font-bold text-muted-foreground">진행 상태</dt>
-                                    <dd className="text-foreground">{poll?.pollDsuseYn === 'Y' ? '폐기(투표 중지)' : '진행 중'}</dd>
+                                    <dd className="text-foreground">{pollDetailStatusLabel(poll, todayYmd)}</dd>
                                 </div>
                             </dl>
 

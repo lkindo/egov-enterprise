@@ -20,7 +20,7 @@ import { UserPicker } from '@/app/components/ui/user-picker';
 import { AttachmentFileList } from '@/app/components/ui/attachment-file-list';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
-import { isConflictError } from '@/lib/query/list-query-defaults';
+import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 
 /**
@@ -94,7 +94,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
         confirmExitEdit();
     }, [isEditing, editState.pending, confirmExitEdit]);
 
-    const { data: job, isLoading, isError } = useQuery({
+    const { data: job, isLoading, isError, error: loadError, refetch, isFetching } = useQuery({
         queryKey: deptJobKeys.detail(deptTaskSn),
         queryFn: () => deptJobUserService.getDeptJob(deptTaskSn),
         enabled: Number.isSafeInteger(deptTaskSn) && deptTaskSn > 0,
@@ -216,14 +216,28 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
     }
 
     if (isError || !job) {
+        // 없음(404·잘못된 번호)·권한 없음(403)·그 밖의 실패(연결 끊김·5xx)를 나눠 말한다 — 일시적 실패를 '삭제됨'으로 보이면
+        // 사용자가 다시 시도하지 않고 떠난다.
+        const status = isError ? getHttpStatus(loadError) : 404;
+        const message = status === 404
+            ? '업무를 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.'
+            : status === 403
+                ? '이 업무를 볼 권한이 없습니다.'
+                : '업무를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+        const retryable = status !== 404 && status !== 403;
         return (
             <div className="p-10 text-center space-y-4">
-                <h1 className="text-sm font-bold text-muted-foreground">
-                    업무를 찾을 수 없습니다. 이미 삭제되었을 수 있습니다.
-                </h1>
-                <Button variant="outline" onClick={returnToList} className="font-bold">
-                    목록으로
-                </Button>
+                <h1 className="text-sm font-bold text-muted-foreground">{message}</h1>
+                <div className="flex justify-center gap-2">
+                    {retryable && (
+                        <Button variant="outline" onClick={() => { void refetch(); }} disabled={isFetching} className="font-bold">
+                            다시 불러오기
+                        </Button>
+                    )}
+                    <Button variant="outline" onClick={returnToList} className="font-bold">
+                        목록으로
+                    </Button>
+                </div>
             </div>
         );
     }

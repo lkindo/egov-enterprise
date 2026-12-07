@@ -725,6 +725,8 @@ public class UserService extends BaseAbstractService {
                 String normalizedOgnzId = blankToNull(ognzId);
                 users.forEach(user -> user.updateOrgnztId(normalizedOgnzId));
                 userRepository.saveAll(users);
+                // 소속은 부서업무함·부서 공유 일정의 열람 범위를 정한다 — 상태·권한 일괄 변경과 같이 민감 작업 원장에 남긴다.
+                sensitiveAudit.recordMutation("ADMIN_DEPT_MOVE", auditTargets(users.stream().map(User::getEsntlId).toList()));
         }
 
         /** 전역 잠금 뒤 일정한 순서로 모두 새로 읽는다. 하나라도 수정하기 전에 끝내 auto-flush를 피한다. */

@@ -52,7 +52,7 @@ test('every way the edge login limit drifts from the backend bucket or the scree
     ['named location returns another status', mutate(T, 'return 429 $edge_login_limited_body;', 'return 503 $edge_login_limited_body;'), /429 와 경로별 본문/],
     ['screen message changed alone', mutate(PATHS.loginFailureMessages, "LOGIN_RATE_LIMITED_MESSAGE = '로그인 요청이 많습니다.", "LOGIN_RATE_LIMITED_MESSAGE = '요청이 많습니다."), /로그인 BFF 거부 본문/],
     ['MFA BFF message changed alone', mutate(PATHS.mfaBffRoute, "status === 429 ? '인증 요청이 많습니다.", "status === 429 ? '요청이 많습니다."), /추가 인증 BFF 거부 본문/],
-    ['backend body changed alone', mutate(PATHS.backendRateLimitFilter, 'Rate limit exceeded. Too many requests from this IP.', 'Too many requests.'), /백엔드 rewrite 경로 거부 본문/],
+    ['backend body changed alone', mutate(PATHS.backendRateLimitFilter, '요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.', 'Too many requests.'), /백엔드 rewrite 경로 거부 본문/],
     ['BFF login alias gets the backend body', mutate(T, "    ~*^/api/(v1/)?auth/login        '", "    ~*^/api/auth/login              '"), /로그인 BFF 거부 본문/],
     ['BFF MFA alias gets the backend body', mutate(T, "    ~*^/api/(v1/)?auth/mfa/         '", "    ~*^/api/auth/mfa/               '"), /추가 인증 BFF 거부 본문/],
     ['backend predicate drops the password path', mutate(PATHS.backendRateLimitFilter, '|| path.equals(PASSWORD_CHANGE_PATH)', ''), /판정식이 edge 경로 집합을 정할 때와 다릅니다/],

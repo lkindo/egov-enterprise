@@ -16,9 +16,15 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class SensitiveAuditResponseFilter extends OncePerRequestFilter {
     static final String OUTPUT_FAILED = "nuri.audit.outputFailed";
 
+    /** WAR 로 컨텍스트 경로 아래에 배포돼도 같은 API 경로를 감싼다 — 요청 URI 는 컨텍스트 경로를 포함한다. */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/api/");
+        String uri = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        String path = contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)
+                ? uri.substring(contextPath.length())
+                : uri;
+        return !path.startsWith("/api/");
     }
 
     @Override
