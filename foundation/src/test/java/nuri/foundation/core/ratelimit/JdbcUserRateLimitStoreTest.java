@@ -12,6 +12,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -24,6 +26,7 @@ import nuri.foundation.core.util.ServiceTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCreator;
 import org.springframework.jdbc.support.KeyHolder;
@@ -115,10 +118,115 @@ class JdbcUserRateLimitStoreTest {
                 any(Timestamp.class));
 
         result.reservation().release();
+        verify(jdbcTemplate, times(1))
+                .update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(42L));
         result.reservation().release();
 
         verify(jdbcTemplate, times(1))
                 .update(eq("delete from tb_sys_rate_lmt where dmnd_sn = ?"), eq(42L));
+    }
+
+    @Test
+    @DisplayName("예약 행 삽입은 저장 키·건수·창 만료 시각·작성자·현재 시각을 자리마다 바인딩하고 그 문장을 돌려준다")
+    void insertBindsEveryColumnOfTheReservationRow() throws Exception {
+        long window = Duration.ofMinutes(30).toNanos();
+        String expectedNs = JdbcUserRateLimitStore.storageKey("mail", 100);
+        String expectedActor = JdbcUserRateLimitStore.storageKey("user1", 50);
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), eq(expectedNs), eq(expectedActor), any(Timestamp.class)))
+                .thenReturn(0L);
+        AtomicReference<PreparedStatementCreator> creator = new AtomicReference<>();
+        when(jdbcTemplate.update(any(PreparedStatementCreator.class), any(KeyHolder.class))).thenAnswer(inv -> {
+            creator.set(inv.getArgument(0));
+            KeyHolder keyHolder = inv.getArgument(1);
+            keyHolder.getKeyList().add(Map.of("dmnd_sn", 7L));
+            return 1;
+        });
+
+        assertThat(store.tryReserve("mail", "user1", 5, 5, window).isReserved())
+                .as("요청 건수가 상한과 같으면 한 번에 예약할 수 있다").isTrue();
+
+        Connection connection = mock(Connection.class);
+        PreparedStatement statement = mock(PreparedStatement.class);
+        when(connection.prepareStatement(anyString(), any(String[].class))).thenReturn(statement);
+        assertThat(creator.get().createPreparedStatement(connection)).isSameAs(statement);
+
+        Instant now = currentInstant.get();
+        Timestamp nowTs = Timestamp.valueOf(ServiceTime.toLocal(now));
+        Timestamp expiresAt = Timestamp.valueOf(ServiceTime.toLocal(now.plusNanos(window)));
+        verify(connection).prepareStatement(anyString(), eq(new String[] {"dmnd_sn"}));
+        verify(statement).setString(1, expectedNs);
+        verify(statement).setString(2, expectedActor);
+        verify(statement).setInt(3, 5);
+        verify(statement).setTimestamp(4, expiresAt);
+        verify(statement).setString(5, "SYSTEM");
+        verify(statement).setTimestamp(6, nowTs);
+        verify(statement).setString(7, "SYSTEM");
+        verify(statement).setTimestamp(8, nowTs);
+    }
+
+    @Test
+    @DisplayName("소비 가능 여부는 읽기 전용 참여 트랜잭션에서 현재 창 합계에 요청 건수를 더해 상한과 비교한다")
+    void canConsumeComparesActiveSumPlusCountInReadOnlySupportingTransaction() {
+        long window = Duration.ofHours(1).toNanos();
+        String ns = JdbcUserRateLimitStore.storageKey("mail", 100);
+        String actor = JdbcUserRateLimitStore.storageKey("user1", 50);
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), eq(ns), eq(actor), any(Timestamp.class)))
+                .thenReturn(3L);
+
+        assertThat(store.canConsume("mail", "user1", 2, 5, window)).as("3 + 2 = 상한 5").isTrue();
+        assertThat(store.canConsume("mail", "user1", 3, 5, window)).as("3 + 3 > 상한 5").isFalse();
+        assertThat(store.canConsume("mail", "user1", 1, 3, window)).as("한 건도 DB 합계로 판정한다").isFalse();
+
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), eq(ns), eq(actor), any(Timestamp.class)))
+                .thenReturn(0L);
+        assertThat(store.canConsume("mail", "user1", 5, 5, window)).as("상한과 같은 건수는 소비할 수 있다").isTrue();
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), eq(ns), eq(actor), any(Timestamp.class)))
+                .thenReturn(null);
+        assertThat(store.canConsume("mail", "user1", 5, 5, window)).as("합계가 없으면 0 으로 본다").isTrue();
+
+        ArgumentCaptor<TransactionDefinition> definitions = ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(transactionManager, times(5)).getTransaction(definitions.capture());
+        assertThat(definitions.getAllValues()).allSatisfy(definition -> {
+            assertThat(definition.getPropagationBehavior()).isEqualTo(TransactionDefinition.PROPAGATION_SUPPORTS);
+            assertThat(definition.isReadOnly()).isTrue();
+        });
+    }
+
+    @Test
+    @DisplayName("예약은 상위 트랜잭션에 참여하는 쓰기 트랜잭션에서 수행한다")
+    void tryReserveRunsInWritableRequiredTransaction() {
+        when(jdbcTemplate.queryForObject(anyString(), eq(Long.class), anyString(), anyString(), any(Timestamp.class)))
+                .thenReturn(5L);
+
+        store.tryReserve("mail", "user1", 1, 5, Duration.ofHours(1).toNanos());
+
+        ArgumentCaptor<TransactionDefinition> definition = ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(transactionManager).getTransaction(definition.capture());
+        assertThat(definition.getValue().getPropagationBehavior()).isEqualTo(TransactionDefinition.PROPAGATION_REQUIRED);
+        assertThat(definition.getValue().isReadOnly()).isFalse();
+    }
+
+    @Test
+    @DisplayName("만료 행 일괄 정리는 기준 시각 이전 행을 지우고 지운 건수를 돌려준다")
+    void purgeExpiredBeforeDeletesRowsAndReturnsCount() {
+        Instant cutoff = Instant.parse("2026-12-03T01:00:00Z");
+        Timestamp cutoffTs = Timestamp.valueOf(ServiceTime.toLocal(cutoff));
+        when(jdbcTemplate.update("delete from tb_sys_rate_lmt where expry_dt <= ?", cutoffTs)).thenReturn(7);
+
+        assertThat(store.purgeExpiredBefore(cutoff)).isEqualTo(7);
+    }
+
+    @Test
+    @DisplayName("저장 키 길이가 접두를 더해 칸을 넘으면 해시 키로 바꾸고, 잠금 키는 행위자마다 다르다")
+    void storageKeyHashesWhenPrefixWouldOverflowAndLockKeysDifferPerActor() {
+        String justTooLong = "a".repeat(49);
+
+        assertThat(JdbcUserRateLimitStore.storageKey(justTooLong, 50)).hasSize(50).startsWith("h:");
+        assertThat(JdbcUserRateLimitStore.storageKey("a".repeat(48), 50)).isEqualTo("r:" + "a".repeat(48));
+
+        int first = JdbcUserRateLimitStore.advisoryLockKey("r:mail", "r:user1");
+        int second = JdbcUserRateLimitStore.advisoryLockKey("r:mail", "r:user2");
+        assertThat(first).isNotZero().isNotEqualTo(second);
     }
 
     @Test

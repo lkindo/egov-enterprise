@@ -52,6 +52,22 @@ class InMemoryUserRateLimitStoreTest {
     }
 
     @Test
+    @DisplayName("창은 예약 시각에서 흐른 시간으로 만료하며, 예약 시도만으로도 만료된 몫을 비운다")
+    void expiresByElapsedTimeSinceReservationAndTryReserveEvictsOnItsOwn() {
+        long window = Duration.ofSeconds(10).toNanos();
+        AtomicLong now = new AtomicLong(10 * window);
+        InMemoryUserRateLimitStore store = new InMemoryUserRateLimitStore(now::get, 10);
+
+        assertThat(store.tryReserve("mail", "actor", 1, 1, window).isReserved()).isTrue();
+        now.addAndGet(window - 1);
+        assertThat(store.canConsume("mail", "actor", 1, 1, window)).as("창이 끝나기 1ns 전").isFalse();
+
+        now.addAndGet(1);
+        assertThat(store.tryReserve("mail", "actor", 1, 1, window).isReserved())
+                .as("소비 가능 조회 없이 예약만 해도 만료된 몫을 비운다").isTrue();
+    }
+
+    @Test
     @DisplayName("버킷 상한 포화 시 미만료 버킷은 조기 축출하지 않고 CAPACITY_EXHAUSTED 로 거부하며 잘못된 상한은 거부한다")
     void rejectsNewActorsWhenCapacityExhaustedAndValidatesMaxBuckets() {
         assertThatThrownBy(() -> new InMemoryUserRateLimitStore(System::nanoTime, 0))

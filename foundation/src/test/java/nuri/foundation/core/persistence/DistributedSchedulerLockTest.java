@@ -49,6 +49,162 @@ class DistributedSchedulerLockTest {
         return provider;
     }
 
+    private static HikariDataSource hikariPool(int maxPoolSize) throws SQLException {
+        HikariDataSource pool = mock(HikariDataSource.class);
+        when(pool.isWrapperFor(HikariDataSource.class)).thenReturn(true);
+        when(pool.unwrap(HikariDataSource.class)).thenReturn(pool);
+        when(pool.getMaximumPoolSize()).thenReturn(maxPoolSize);
+        return pool;
+    }
+
+    private static double outcomeCount(SimpleMeterRegistry registry, String lockName, String outcome) {
+        return registry.counter(DistributedSchedulerLock.LOCK_OUTCOME_METRIC, "lock", lockName, "outcome", outcome).count();
+    }
+
+    @Test
+    @DisplayName("건너뛰는 경로마다 호출자의 fallback 값을 그대로 돌려주고 잠금 연결 슬롯을 반납해 다음 실행을 막지 않는다")
+    void everySkipPathReturnsCallerFallbackAndReleasesThePoolSlot() throws SQLException {
+        Connection conn = mock(Connection.class);
+        HikariDataSource pool = hikariPool(2);
+        when(pool.getConnection()).thenThrow(new SQLException("pool exhausted")).thenReturn(conn);
+        VendorSqlDialect dialect = mock(VendorSqlDialect.class);
+        when(dialect.tryLockSession(eq(conn), eq(DistributedSchedulerLock.SCHEDULER_NAMESPACE), anyInt()))
+                .thenReturn(SessionLockAttempt.BUSY)
+                .thenThrow(new SQLException("broken socket"))
+                .thenReturn(SessionLockAttempt.UNSUPPORTED, SessionLockAttempt.LOCAL_TEST_FALLBACK, SessionLockAttempt.ACQUIRED);
+        when(dialect.unlockSession(eq(conn), anyInt(), anyInt())).thenReturn(true);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        DistributedSchedulerLock lock = new DistributedSchedulerLock(pool, dialect, provider(registry));
+
+        // 풀 크기 2 는 잠금 연결 슬롯이 하나뿐이라, 어느 경로든 슬롯을 돌려주지 않으면 마지막 실행이 연결도 못 얻고 건너뛴다.
+        assertThat(lock.callExclusive("job", lease -> "ran", () -> "no-connection")).isEqualTo("no-connection");
+        assertThat(lock.callExclusive("job", lease -> "ran", () -> "busy")).isEqualTo("busy");
+        assertThat(lock.callExclusive("job", lease -> "ran", () -> "attempt-failed")).isEqualTo("attempt-failed");
+        assertThat(lock.callExclusive("job", lease -> "ran", () -> "unsupported")).isEqualTo("unsupported");
+        assertThat(lock.callExclusive("job", lease -> "ran", () -> "fallback-closed")).isEqualTo("fallback-closed");
+        assertThat(lock.callExclusive("job", lease -> "ran", () -> "skipped")).isEqualTo("ran");
+
+        verify(pool, times(6)).getConnection();
+        assertThat(outcomeCount(registry, "job", "failed")).isEqualTo(2.0);
+        assertThat(outcomeCount(registry, "job", "skipped")).isEqualTo(1.0);
+        assertThat(outcomeCount(registry, "job", "unsupported")).isEqualTo(2.0);
+        assertThat(outcomeCount(registry, "job", "acquired")).isEqualTo(1.0);
+
+        HikariDataSource poolOfOne = hikariPool(1);
+        DistributedSchedulerLock starved = new DistributedSchedulerLock(poolOfOne, dialect, provider(registry));
+        assertThat(starved.callExclusive("job", lease -> "ran", () -> "no-slot")).isEqualTo("no-slot");
+    }
+
+    @Test
+    @DisplayName("작업이 던지거나 H2 폴백으로 연결을 먼저 돌려줘도 슬롯은 한 번씩만 반납돼 다음 실행이 돈다")
+    void slotIsReturnedAfterThrowingActionAndEarlyH2Release() throws SQLException {
+        Connection conn = mock(Connection.class);
+        HikariDataSource pool = hikariPool(2);
+        when(pool.getConnection()).thenReturn(conn);
+        VendorSqlDialect dialect = mock(VendorSqlDialect.class);
+        when(dialect.tryLockSession(eq(conn), anyInt(), anyInt())).thenReturn(SessionLockAttempt.ACQUIRED);
+        when(dialect.unlockSession(eq(conn), anyInt(), anyInt())).thenReturn(true);
+        DistributedSchedulerLock lock = new DistributedSchedulerLock(pool, dialect, provider(new SimpleMeterRegistry()));
+
+        assertThatThrownBy(() -> lock.callExclusive("job", lease -> {
+            throw new IllegalStateException("boom");
+        }, () -> "skipped")).hasMessage("boom");
+        assertThat(lock.callExclusive("job", () -> "supplied", () -> "skipped")).isEqualTo("supplied");
+
+        Connection h2Conn = mock(Connection.class);
+        HikariDataSource h2Pool = hikariPool(2);
+        when(h2Pool.getConnection()).thenReturn(h2Conn);
+        VendorSqlDialect h2Dialect = mock(VendorSqlDialect.class);
+        when(h2Dialect.tryLockSession(eq(h2Conn), anyInt(), anyInt())).thenReturn(SessionLockAttempt.LOCAL_TEST_FALLBACK);
+        DistributedSchedulerLock h2Lock = new DistributedSchedulerLock(h2Pool, h2Dialect, provider(new SimpleMeterRegistry()), true);
+
+        assertThat(h2Lock.callExclusive("job", lease -> "first", () -> "skipped")).isEqualTo("first");
+        assertThat(h2Lock.callExclusive("job", lease -> "second", () -> "skipped")).isEqualTo("second");
+    }
+
+    @Test
+    @DisplayName("슬롯 반납은 하나만 줄이고, 풀 크기를 모르면 기본 상한을 쓰며, 같은 이름 재진입은 skipped 로 센다")
+    void releaseDecrementsOneSlotUnknownPoolSizeUsesDefaultAndReentryCountsAsSkipped() throws SQLException {
+        Connection conn = mock(Connection.class);
+        HikariDataSource poolOfFour = hikariPool(4);
+        when(poolOfFour.getConnection()).thenReturn(conn);
+        VendorSqlDialect dialect = mock(VendorSqlDialect.class);
+        when(dialect.tryLockSession(eq(conn), anyInt(), anyInt())).thenReturn(SessionLockAttempt.ACQUIRED);
+        when(dialect.unlockSession(eq(conn), anyInt(), anyInt())).thenReturn(true);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        DistributedSchedulerLock lock = new DistributedSchedulerLock(poolOfFour, dialect, provider(registry));
+
+        // 풀 크기 4 → 동시 잠금 연결 2개. 바깥 작업이 하나를 쥔 채 안쪽 작업이 끝나면 하나만 비어야 한다.
+        String result = lock.callExclusive("outer", outer -> {
+            assertThat(lock.callExclusive("outer", nested -> "nested-ran", () -> "nested-skipped"))
+                    .isEqualTo("nested-skipped");
+            assertThat(lock.callExclusive("inner", inner -> "inner-ran", () -> "inner-skipped")).isEqualTo("inner-ran");
+            return lock.callExclusive("second", second ->
+                    lock.callExclusive("third", third -> "third-ran", () -> "third-skipped"), () -> "second-skipped");
+        }, () -> "outer-skipped");
+
+        assertThat(result).isEqualTo("third-skipped");
+        assertThat(outcomeCount(registry, "outer", "skipped")).isEqualTo(1.0);
+
+        HikariDataSource unsized = hikariPool(0);
+        when(unsized.getConnection()).thenReturn(conn);
+        DistributedSchedulerLock unsizedLock = new DistributedSchedulerLock(unsized, dialect, provider(registry));
+        assertThat(unsizedLock.callExclusive("job", lease -> "ran", () -> "skipped")).isEqualTo("ran");
+    }
+
+    @Test
+    @DisplayName("세션 잠금 해제가 false 이거나 예외면 release_failed 를 세고 연결을 폐기한다")
+    void releaseFailureRecordsMetricAndEvictsConnection() throws SQLException {
+        Connection conn = mock(Connection.class);
+        HikariDataSource pool = hikariPool(20);
+        when(pool.getConnection()).thenReturn(conn);
+        VendorSqlDialect dialect = mock(VendorSqlDialect.class);
+        when(dialect.tryLockSession(eq(conn), anyInt(), anyInt())).thenReturn(SessionLockAttempt.ACQUIRED);
+        when(dialect.unlockSession(eq(conn), anyInt(), anyInt()))
+                .thenReturn(false)
+                .thenThrow(new SQLException("socket closed"));
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        DistributedSchedulerLock lock = new DistributedSchedulerLock(pool, dialect, provider(registry));
+
+        assertThat(lock.runExclusive("job", () -> { })).isTrue();
+        assertThat(outcomeCount(registry, "job", "release_failed")).isEqualTo(1.0);
+        verify(pool, times(1)).evictConnection(conn);
+
+        assertThat(lock.runExclusive("job", () -> { })).isTrue();
+        assertThat(outcomeCount(registry, "job", "release_failed")).isEqualTo(2.0);
+        verify(pool, times(2)).evictConnection(conn);
+    }
+
+    @Test
+    @DisplayName("배리어 잠금을 잡은 뒤 세션이 끊긴 것을 보면 롤백 전용으로 표시하고 false 를 돌려준다")
+    void barrierRollsBackWhenSessionIsLostAfterWorkLock() throws SQLException {
+        Connection conn = mock(Connection.class);
+        DataSource ds = mock(DataSource.class);
+        when(ds.getConnection()).thenReturn(conn);
+        VendorSqlDialect dialect = mock(VendorSqlDialect.class);
+        int key = DistributedSchedulerLock.lockKey("job");
+        when(dialect.tryLockSession(conn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key))
+                .thenReturn(SessionLockAttempt.ACQUIRED);
+        when(dialect.isSessionLockHeld(conn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, key)).thenReturn(true, false);
+        DistributedSchedulerLock lock = new DistributedSchedulerLock(ds, dialect, provider(new SimpleMeterRegistry()));
+
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(lock.runExclusive("job", lease -> {
+                SimpleTransactionStatus status = new SimpleTransactionStatus();
+                assertThat(lease.acquireTransactionBarrier(status)).isFalse();
+                assertThat(status.isRollbackOnly()).isTrue();
+            })).isTrue();
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+
+        verify(dialect).lockForTransaction(
+                any(), eq(DistributedSchedulerLock.SCHEDULER_WORK_NAMESPACE), eq(key), eq(Duration.ofSeconds(5)));
+        verify(dialect, never()).unlockSession(any(), anyInt(), anyInt());
+        verify(conn).abort(any());
+    }
+
     @Test
     @DisplayName("유효하지 않은 락 이름·null 인자를 즉시 거부하고 스케줄러 락 키가 서로 충돌하지 않는다")
     void validatesInputsAndProducesDistinctLockKeys() {
