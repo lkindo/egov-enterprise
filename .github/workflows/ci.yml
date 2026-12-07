@@ -1846,7 +1846,7 @@ jobs:
             threshold: 75
 
           # 다중 노드 스케줄러 분산 잠금(건너뛰기 fallback·연결 슬롯 예산·해제 실패 폐기·작업 배리어)과 사용자 발송 한도 저장소(메모리·공유 DB).
-          #   로컬 실측 262 mutations, 90%, 128초(모듈 컴파일 포함, 첫 main CI 실측 전 잠정 순서).
+          #   로컬 실측 270 mutations, 90%. PR CI(47836540280) job 121초(첫 main CI 실측 전 잠정 순서).
           - scope: foundation-scheduler-ratelimit
             gradle: ":foundation:pitest"
             classes: "nuri.foundation.core.persistence.DistributedSchedulerLock*,nuri.foundation.core.ratelimit.*"
@@ -1867,6 +1867,14 @@ jobs:
             gradle: ":foundation:pitest"
             classes: "nuri.foundation.security.mfa.*"
             tests: "nuri.foundation.security.mfa.*"
+            threshold: 75
+
+          # 작업 권한 인가 판정(요청 경로→권한 대응·허용 판정·현재 배정 스냅숏과 모르는 저장 권한의 fail-closed).
+          #   로컬 실측 79 mutations, 97%. PR CI(47836540280) job 74초(첫 main CI 실측 전 잠정 순서).
+          - scope: business-core-authorization
+            gradle: ":business-core:pitest"
+            classes: "nuri.business.security.authorization.*"
+            tests: "nuri.business.security.authorization.*"
             threshold: 75
 
           # 상태변경 요청의 Origin/Referer 검증 우회를 탐지하는 보안 경계다.
@@ -1909,14 +1917,6 @@ jobs:
             gradle: ":foundation:pitest"
             classes: "nuri.foundation.core.exception.GlobalExceptionHandler*"
             tests: "nuri.foundation.core.exception.GlobalExceptionHandlerTest*,nuri.foundation.core.exception.StorageDriftResponseParityTest*"
-            threshold: 75
-
-          # 작업 권한 인가 판정(요청 경로→권한 대응·허용 판정·현재 배정 스냅숏과 모르는 저장 권한의 fail-closed).
-          #   로컬 실측 79 mutations, 97%, 26초(첫 main CI 실측 전 잠정 순서).
-          - scope: business-core-authorization
-            gradle: ":business-core:pitest"
-            classes: "nuri.business.security.authorization.*"
-            tests: "nuri.business.security.authorization.*"
             threshold: 75
 
     steps:
