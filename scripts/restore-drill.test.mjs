@@ -61,7 +61,7 @@ test('런북의 백업 세트 파일 목록과 복원 선택지가 훈련 도구
 
 test('감사 원장 트리거의 기대 집합을 원본 V2 사슬과 pg_dump baseline 형식 모두에서 읽는다', () => {
   const triggers = parseLedgerTriggers(readMigrations(path.join(ROOT, DEFAULT_MIGRATIONS)));
-  assert.deepEqual(triggers.map(entry => entry.table), ['tb_authrt_chg_hstry', 'tb_privacy_log', 'tb_sys_adt_log']);
+  assert.deepEqual(triggers.map(entry => entry.table), ['tb_authrt_chg_hstry', 'tb_plcy_rvsn', 'tb_privacy_log', 'tb_sys_adt_log']);
   for (const { table, trigger } of triggers) assert.equal(trigger, `tr_${table}_chg_prhb`);
   const dumped = `CREATE TRIGGER tr_tb_sys_adt_log_chg_prhb BEFORE DELETE OR UPDATE ON public.tb_sys_adt_log FOR EACH ROW EXECUTE FUNCTION public.${LEDGER_FUNCTION}();`;
   assert.deepEqual(parseLedgerTriggers([{ text: dumped }]), [{ table: 'tb_sys_adt_log', trigger: 'tr_tb_sys_adt_log_chg_prhb' }]);
