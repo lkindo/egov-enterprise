@@ -389,7 +389,7 @@ export function evaluateAlertRules(files) {
     [PATHS.promtoolRunner, "'test', 'rules', '/rules/prometheus-alert-rules.test.yml'"],
     [PATHS.promtoolRunner, "'check-config', '/rules/alertmanager.yml'"],
     [PATHS.scrapeConfig, 'alertmanager:9093'],
-    [PATHS.alertmanager, /receiver: email-default[\s\S]*receiver: email-default[\s\S]*- name: email-default\s+email_configs:\s+- to: 'alert-recipient@alert-recipient\.invalid'/], [PATHS.observabilityCompose, 'ALERT_EMAIL_TO:?'],
+    [PATHS.alertmanager, /^ {2}receiver: email-default\r?$[\s\S]*^ {8}- severity = "critical"\r?\n {6}receiver: email-default\r?$[\s\S]*^ {2}- name: email-default\r?\n {4}email_configs:\s+- to: 'alert-recipient@alert-recipient\.invalid'\r?$/m], [PATHS.observabilityCompose, 'ALERT_EMAIL_TO:?'],
     [PATHS.alertmanager, 'inhibit_rules:'],
     [PATHS.observabilityCompose, 'prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba'],
     [PATHS.observabilityCompose, 'ALERTMANAGER_HOST_BIND:-127.0.0.1'],

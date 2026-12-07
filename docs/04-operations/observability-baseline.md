@@ -66,7 +66,7 @@ Alertmanager 는 주소 형식을 첫 발송 때에야 보므로 기동 스크�
 보내는 주소는 하나, 받는 주소는 쉼표로 이은 메일 주소, SMTP 서버는 `host:port` 다. 587·25 는 STARTTLS 로, 465 는 처음부터 TLS 로 붙는다.
 
 SMTP 인증(`smtp_auth_username`·`smtp_auth_password_file`)·TLS 없는 내부 중계·웹훅 전환은 템플릿 머리주석을 따라 기관이 고친다
-(웹훅만 쓰면 오버레이의 메일 필수값과 기동 스크립트도 함께 고친다). 템플릿이나 메일 값을 바꾸면 `/-/reload` 가 아니라 컨테이너를
+(웹훅만 쓰면 오버레이의 메일 필수값·기동 스크립트와, 두 라우트가 메일 수신처를 가리키는지 보는 [경보 계약](../../scripts/observability-alert-rules-contract.mjs)의 수신처 증거도 웹훅 `url_file` 기준으로 함께 고친다). 템플릿이나 메일 값을 바꾸면 `/-/reload` 가 아니라 컨테이너를
 다시 만든다(`... up -d --force-recreate alertmanager`) — 기동 때 만든 사본을 읽기 때문이다. 실제 전달은 시험 경보 한 건으로
 확인한다(`amtool alert add` 또는 임계값을 잠시 낮춘 규칙).
 
