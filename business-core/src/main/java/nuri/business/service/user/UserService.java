@@ -316,37 +316,31 @@ public class UserService extends BaseAbstractService {
                 //   로그인 실패 횟수 같은 보안 상태 쓰기는 이 버전을 올리지 않는다(User.editVersion).
                 nuri.foundation.core.util.EntityVersions.assertCurrent(userDto.version(), user.getEditVersion());
 
-                // 부분 수정 계약 — null 은 '보내지 않음'이라 기존 값을 두고 "" 는 '지움'이다(keepIfAbsent). User.update() 는
-                //   모든 인자를 대입하는데 화면은 일부 필드만 보내고 나머지를 받지도 못하므로, 이 규칙이 없으면 보내지 않은 칸이
+                // 부분 수정 계약 — null 은 '보내지 않음'이라 기존 값을 두고 "" 는 '지움'이다(keepIfAbsent). User.updateProfile() 은
+                //   모든 칸을 대입하는데 화면은 일부 필드만 보내고 나머지를 받지도 못하므로, 이 규칙이 없으면 보내지 않은 칸이
                 //   지워진다. 전체 치환이 필요하면 별도 엔드포인트로 나눈다.
                 // 소속은 요청이 실제로 보냈고 기존과 다를 때만 검사한다 — 결과값을 검사하면 이미 고아 소속인 사용자가 이름조차
                 //   못 고친다(/users/me 는 소속을 받지 않는다).
                 assertDepartmentChange(userDto.ognzId(), user.getOgnzId());
 
-                user.update(
-                                userDto.userNm(),
-                                user.getPswdHint(),
-                                user.getPswdCrans(),
-                                keepIfAbsent(userDto.emplNo(), user.getEmplNo()),
-                                user.getRrno(),
-                                user.getGndrCd(),
-                                user.getBrthYmd(),
-                                keepIfAbsent(userDto.areaNo(), user.getAreaNo()),
-                                keepIfAbsent(userDto.middleTelno(), user.getMiddleTelno()),
-                                keepIfAbsent(userDto.endTelno(), user.getEndTelno()),
-                                keepIfAbsent(userDto.faxNo(), user.getFaxNo()),
-                                keepIfAbsent(userDto.homeAddr(), user.getHomeAddr()),
-                                keepIfAbsent(userDto.daddr(), user.getDaddr()),
-                                keepIfAbsent(userDto.zip(), user.getZip()),
-                                keepIfAbsent(userDto.officeTelno(), user.getOfficeTelno()),
-                                keepIfAbsent(userDto.mblTelno(), user.getMblTelno()),
-                                keepIfAbsent(userDto.emlAddr(), user.getEmlAddr()),
-                                keepIfAbsent(userDto.ofcpsNm(), user.getOfcpsNm()),
-                                keepIfAbsent(userDto.groupId(), user.getGroupId()),
-                                blankToNull(keepIfAbsent(userDto.ognzId(), user.getOgnzId())),
-                                keepIfAbsent(userDto.pstinstCd(), user.getPstinstCd()),
-                                user.getRole(),
-                                user.getCertDnVl());
+                user.updateProfile(User.ProfileChange.builder()
+                                .userNm(userDto.userNm())
+                                .emplNo(keepIfAbsent(userDto.emplNo(), user.getEmplNo()))
+                                .areaNo(keepIfAbsent(userDto.areaNo(), user.getAreaNo()))
+                                .middleTelno(keepIfAbsent(userDto.middleTelno(), user.getMiddleTelno()))
+                                .endTelno(keepIfAbsent(userDto.endTelno(), user.getEndTelno()))
+                                .faxNo(keepIfAbsent(userDto.faxNo(), user.getFaxNo()))
+                                .homeAddr(keepIfAbsent(userDto.homeAddr(), user.getHomeAddr()))
+                                .daddr(keepIfAbsent(userDto.daddr(), user.getDaddr()))
+                                .zip(keepIfAbsent(userDto.zip(), user.getZip()))
+                                .officeTelno(keepIfAbsent(userDto.officeTelno(), user.getOfficeTelno()))
+                                .mblTelno(keepIfAbsent(userDto.mblTelno(), user.getMblTelno()))
+                                .emlAddr(keepIfAbsent(userDto.emlAddr(), user.getEmlAddr()))
+                                .ofcpsNm(keepIfAbsent(userDto.ofcpsNm(), user.getOfcpsNm()))
+                                .groupId(keepIfAbsent(userDto.groupId(), user.getGroupId()))
+                                .ognzId(blankToNull(keepIfAbsent(userDto.ognzId(), user.getOgnzId())))
+                                .pstinstCd(keepIfAbsent(userDto.pstinstCd(), user.getPstinstCd()))
+                                .build());
                 user.markProfileEdited();
         }
 

@@ -70,7 +70,7 @@ public class BoardSearchCondition {
     public void validateDates() {
         if (startDate != null && endDate != null && startDate.isAfter(endDate)) {
             throw new nuri.foundation.core.exception.BusinessException(
-                "시작일은 종료일보다 빨라야 합니다.", nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE);
+                nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE, "시작일은 종료일보다 빨라야 합니다.");
         }
     }
 }

@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 449,
-    "generatedDescriptorCount": 449
+    "openApiOperationCount": 450,
+    "generatedDescriptorCount": 450
   },
   "target": {
     "generatedPercent": 100,
@@ -28,12 +28,12 @@
     ]
   },
   "summary": {
-    "total": 419,
-    "eligible": 395,
+    "total": 420,
+    "eligible": 396,
     "adoptionPercent": 100,
     "complete": true,
     "byClassification": {
-      "generated": 395,
+      "generated": 396,
       "legacy": 0,
       "direct": 0,
       "unmapped": 0,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "9a9158a8c8d5cf895581ec94cdd714abc04d3c91e25d7e5abc3ecd653d634b03",
+  "inventoryHash": "0bbd8b5b0e5d59ab67d0c1dab9d37b15c60ccd9c149ec4da5bc60401e8c7defa",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -3376,6 +3376,22 @@
       "mappingStatus": "explicit-special-case",
       "specialCase": "auth-route-client",
       "id": "cfcacb9860f5a8139b0a"
+    },
+    {
+      "file": "frontend/src/services/foundation/code/CommonCodeLookupService.ts",
+      "owner": "getActiveCodes",
+      "ordinal": 1,
+      "enclosingMethod": "getActiveCodes",
+      "classification": "generated",
+      "transport": "generated-executor",
+      "callee": "executeGeneratedOperation",
+      "method": "get",
+      "target": "/api/v1/codes/{codeGroupId}",
+      "operationId": "getActiveCodes",
+      "descriptorName": "getActiveCodesOperation",
+      "mappingStatus": "generated-operation",
+      "specialCase": null,
+      "id": "4be5ba45d323f83ffbab"
     },
     {
       "file": "frontend/src/services/foundation/file/FileService.ts",

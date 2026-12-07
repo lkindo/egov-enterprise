@@ -1,13 +1,24 @@
 # eGov Enterprise — Alertmanager 기본 템플릿
 #
-# - 기본 수신처('null')는 외부 URL/비밀번호 없이 안전하게 기동하는 placeholder 입니다.
-# - 운영 도입 시 수신 채널(Webhook/Slack/PagerDuty/Email)과 URL 파일 또는 비밀 마운트를
-#   기관 승인 설정으로 교체하십시오(외부 URL·토큰을 저장소에 커밋하지 마십시오).
+# - 경보는 메일로 받는다. 아래 세 자리 값(*.invalid)은 이 파일을 그대로 검사(amtool check-config)할 수 있게 둔
+#   자리 표시이며, 관측 스택(docker-compose.observability.yml)은 기동할 때 ALERT_SMTP_SMARTHOST·ALERT_EMAIL_FROM·
+#   ALERT_EMAIL_TO 로 바꾼 사본을 읽는다. 셋 중 하나라도 비어 있으면 compose 단계에서 멈춘다 — 경보가 아무 데도
+#   가지 않는 채로 관측 스택이 '켜진 것처럼' 보이지 않게 하기 위해서다.
+# - 기본은 587·25 포트의 STARTTLS 다. 465(처음부터 TLS)는 기동 스크립트가 smtp_require_tls 를 끈다(연결은 그대로 TLS).
+#   TLS 없는 내부 중계 서버만 쓰면 smtp_require_tls 를 false 로 바꾼다.
+# - SMTP 인증이 필요하면 global 에 smtp_auth_username 과 smtp_auth_password_file(비밀 파일 마운트 경로)을 더한다.
+#   비밀번호·토큰·외부 URL 을 이 파일에 적어 커밋하지 않는다.
+# - 이 파일이나 ALERT_* 값을 바꾸면 alertmanager 컨테이너를 다시 만든다 — 기동 때 만든 사본을 읽으므로 /-/reload 로는 반영되지 않는다.
+# - 메일 대신 웹훅을 쓰려면 아래 예시처럼 수신처를 바꾸고 URL 은 url_file 로 비밀 파일에서 읽는다. 이때 관측 오버레이의 ALERT_*
+#   필수값과 기동 스크립트의 치환·검사, 경보 계약(scripts/observability-alert-rules-contract.mjs)의 수신처 증거도 함께 고친다.
 global:
   resolve_timeout: 5m
+  smtp_smarthost: 'alert-smtp.invalid:587'
+  smtp_from: 'alertmanager@alert-sender.invalid'
+  smtp_require_tls: true
 
 route:
-  receiver: 'null'
+  receiver: email-default
   group_by:
     - alertname
     - application
@@ -15,10 +26,10 @@ route:
   group_interval: 5m
   repeat_interval: 4h
   routes:
-    # critical 경보는 재알림 주기를 단축한다. 수신처 연결 시 receiver 를 webhook-default 등으로 바꾼다.
+    # critical 경보는 재알림 주기를 단축한다.
     - matchers:
         - severity = "critical"
-      receiver: 'null'
+      receiver: email-default
       group_wait: 15s
       repeat_interval: 1h
 
@@ -40,8 +51,12 @@ inhibit_rules:
       - application
 
 receivers:
-  - name: 'null'
-  # 운영 웹훅 연동 예시(컨테이너에 secret 파일 마운트 후 주석 해제):
+  - name: email-default
+    email_configs:
+      # 여러 명이면 쉼표로 잇는다(ALERT_EMAIL_TO=ops@example.go.kr,oncall@example.go.kr).
+      - to: 'alert-recipient@alert-recipient.invalid'
+        send_resolved: true
+  # 운영 웹훅 연동 예시(컨테이너에 secret 파일 마운트 후 주석 해제, route 의 receiver 도 바꾼다):
   # - name: webhook-default
   #   webhook_configs:
   #     - url_file: /run/secrets/alertmanager_webhook_url

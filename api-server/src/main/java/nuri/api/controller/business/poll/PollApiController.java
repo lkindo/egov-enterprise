@@ -85,7 +85,7 @@ public class PollApiController {
         // 동일한 식별자여야 하므로 getUsername()(=esntlId) 이 아니라 getCurrentLoginId() 를 쓴다.
         String loginId = nuri.business.security.util.SecurityUtil.getCurrentLoginId()
                 .orElseThrow(() -> new nuri.foundation.core.exception.BusinessException(
-                        "로그인이 필요합니다.", nuri.foundation.core.exception.CommonErrorCode.UNAUTHORIZED));
+                        nuri.foundation.core.exception.CommonErrorCode.UNAUTHORIZED, "로그인이 필요합니다."));
         pollService.vote(pollSn, pollArtclSn, loginId);
         return ResponseEntity.ok(ApiResponse.success(null));
     }

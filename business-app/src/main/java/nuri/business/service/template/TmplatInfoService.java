@@ -133,8 +133,8 @@ public class TmplatInfoService extends BaseAbstractService implements TemplateAs
         }
         if (!inUse.isEmpty()) {
             throw new BusinessException(
-                    String.join(", ", inUse) + "이 이 템플릿을 사용 중이라 삭제할 수 없습니다. 참조를 먼저 다른 템플릿으로 바꿔 주세요.",
-                    CommonErrorCode.RESOURCE_IN_USE);
+                    CommonErrorCode.RESOURCE_IN_USE,
+                    String.join(", ", inUse) + "이 이 템플릿을 사용 중이라 삭제할 수 없습니다. 참조를 먼저 다른 템플릿으로 바꿔 주세요.");
         }
     }
 }

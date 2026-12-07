@@ -182,9 +182,9 @@ public class SurveyResultService {
         assertWithinPeriod(survey);
 
         String submitter = SecurityUtil.getCurrentLoginId()
-                .orElseThrow(() -> new BusinessException("로그인이 필요합니다.", CommonErrorCode.UNAUTHORIZED));
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED, "로그인이 필요합니다."));
         if (resultRepository.existsBySrvySnAndFrstRgtrId(srvySn, submitter)) {
-            throw new BusinessException("이미 응답한 설문입니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "이미 응답한 설문입니다.");
         }
 
         // 제출된 문항·항목이 정말 이 설문의 것인지 확인한다. 확인하지 않으면 다른 설문의
@@ -199,7 +199,7 @@ public class SurveyResultService {
         Set<String> seenAnswers = new HashSet<>();
         for (SurveyResponseSubmitDto.Answer a : dto.answers()) {
             if (!seenAnswers.add(a.srvyQstnSn() + ":" + a.srvyArtclSn())) {
-                throw new BusinessException("동일한 항목을 중복 선택할 수 없습니다.", CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "동일한 항목을 중복 선택할 수 없습니다.");
             }
         }
 
@@ -220,8 +220,8 @@ public class SurveyResultService {
             int maxChoice = (q.getMaxChcCnt() == null || q.getMaxChcCnt() <= 0) ? 1 : q.getMaxChcCnt();
             if (entry.getValue() > maxChoice) {
                 throw new BusinessException(
-                        "문항의 최대 선택 개수를 초과했습니다 (최대 " + maxChoice + "개): " + q.getQstnCn(),
-                        CommonErrorCode.INVALID_INPUT_VALUE);
+                        CommonErrorCode.INVALID_INPUT_VALUE,
+                        "문항의 최대 선택 개수를 초과했습니다 (최대 " + maxChoice + "개): " + q.getQstnCn());
             }
         }
 
@@ -236,13 +236,13 @@ public class SurveyResultService {
         for (SurveyResponseSubmitDto.Answer a : dto.answers()) {
             SurveyQuestion q = questions.get(a.srvyQstnSn());
             if (q == null) {
-                throw new BusinessException("해당 설문의 문항이 아닙니다: " + a.srvyQstnSn(),
-                        CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "해당 설문의 문항이 아닙니다: " + a.srvyQstnSn());
             }
             SurveyArticle artcl = articles.get(a.srvyArtclSn());
             if (artcl == null || !q.getSrvyQstnSn().equals(artcl.getSrvyQstnSn())) {
-                throw new BusinessException("해당 문항의 항목이 아닙니다: " + a.srvyArtclSn(),
-                        CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "해당 문항의 항목이 아닙니다: " + a.srvyArtclSn());
             }
             // 답 칸은 문항 유형이 정한다. 화면(SurveyDetailClient)은 주관식에는 글 답만, 객관식에는 고른 항목이 '기타'일
             //   때만 기타 답을 싣는다. 서버가 그 계약을 보지 않으면 API 를 직접 불러 객관식 응답에 임의 글을 실을 수 있고, 그 글이
@@ -252,13 +252,13 @@ public class SurveyResultService {
             boolean etcAnswer = a.etcAnsCn() != null && !a.etcAnsCn().isBlank();
             String writtenAnswer = q.isFreeText() ? a.rspdntAnsCn() : null;
             if (etcAnswer && (q.isFreeText() || !"Y".equals(artcl.getEtcAnsYn()))) {
-                throw new BusinessException("기타 답은 '기타' 항목을 고를 때만 적을 수 있습니다: " + q.getQstnCn(),
-                        CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "기타 답은 '기타' 항목을 고를 때만 적을 수 있습니다: " + q.getQstnCn());
             }
             // 주관식은 답변 칸을 고르는 것이 아니라 그 칸에 글로 답한다 — 빈 답은 답하지 않은 것과 같다(전 문항 필수).
             if (q.isFreeText() && (a.rspdntAnsCn() == null || a.rspdntAnsCn().isBlank())) {
-                throw new BusinessException("주관식 문항에 답을 적어 주세요: " + q.getQstnCn(),
-                        CommonErrorCode.INVALID_INPUT_VALUE);
+                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                        "주관식 문항에 답을 적어 주세요: " + q.getQstnCn());
             }
             rows.add(SurveyResult.builder()
                     .srvySn(srvySn)
@@ -286,8 +286,8 @@ public class SurveyResultService {
                 .map(SurveyQuestion::getQstnCn)
                 .toList();
         if (!unanswered.isEmpty()) {
-            throw new BusinessException("모든 문항에 답해 주세요. 답하지 않은 문항: " + String.join(", ", unanswered),
-                    CommonErrorCode.INVALID_INPUT_VALUE);
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
+                    "모든 문항에 답해 주세요. 답하지 않은 문항: " + String.join(", ", unanswered));
         }
 
         // frstRgtrId 는 표준 Auditing(@CreatedBy)이 채운다 — 위 중복 검사와 같은 값이어야 한다.
@@ -307,12 +307,12 @@ public class SurveyResultService {
         String begin = normalizeStorageYmd(survey.getSrvyBgngYmd());
         String end = normalizeStorageYmd(survey.getSrvyEndYmd());
         if (begin != null && today.compareTo(begin) < 0) {
-            throw new BusinessException("아직 시작되지 않은 설문입니다. " + displayYmd(begin) + "부터 응답할 수 있습니다.",
-                    CommonErrorCode.INVALID_STATE);
+            throw new BusinessException(CommonErrorCode.INVALID_STATE,
+                    "아직 시작되지 않은 설문입니다. " + displayYmd(begin) + "부터 응답할 수 있습니다.");
         }
         if (end != null && today.compareTo(end) > 0) {
-            throw new BusinessException("이미 종료된 설문입니다. (" + displayYmd(end) + " 종료)",
-                    CommonErrorCode.INVALID_STATE);
+            throw new BusinessException(CommonErrorCode.INVALID_STATE,
+                    "이미 종료된 설문입니다. (" + displayYmd(end) + " 종료)");
         }
     }
 
@@ -364,8 +364,8 @@ public class SurveyResultService {
         }
         String digits = value.replace("-", "").trim();
         if (!digits.matches("\\d{8}")) {
-            throw new BusinessException("설문 기간 정보를 확인할 수 없어 응답할 수 없습니다.",
-                    CommonErrorCode.INVALID_STATE);
+            throw new BusinessException(CommonErrorCode.INVALID_STATE,
+                    "설문 기간 정보를 확인할 수 없어 응답할 수 없습니다.");
         }
         return digits;
     }
@@ -392,7 +392,7 @@ public class SurveyResultService {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
         if (hidesInProgressResults(survey)) {
-            throw new BusinessException(IN_PROGRESS_RESULTS_HIDDEN, CommonErrorCode.INVALID_STATE);
+            throw new BusinessException(CommonErrorCode.INVALID_STATE, IN_PROGRESS_RESULTS_HIDDEN);
         }
 
         List<SurveyQuestion> questions = questionRepository.findBySrvySnOrderByQstnSnAsc(srvySn);

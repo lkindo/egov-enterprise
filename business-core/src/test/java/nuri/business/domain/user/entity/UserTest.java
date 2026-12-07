@@ -30,28 +30,58 @@ class UserTest {
     }
 
     @Test
-    @DisplayName("사용자 정보 업데이트 확인")
-    void testUpdate() {
+    @DisplayName("프로필 수정은 칸마다 이름 붙은 값을 그 칸에 쓰고, 프로필 밖 칸(비밀번호 힌트·주민번호·역할·인증서)은 두지 않는다")
+    void testUpdateProfile() {
         User user = User.builder()
                 .userId("user01")
                 .userNm("홍길동")
                 .pswd("pwd123")
                 .esntlId("ESNTL_01")
+                .pswdHint("hint")
+                .rrno("900101-1234567")
+                .role(Role.ADMIN)
+                .certDnVl("crtfc123")
                 .build();
 
-        user.update("김철수", "hint", "cnsr", "EMP001", "900101-1234567",
-                "M", "19900101", "02", "1234", "5678", "02-123-4567",
-                "서울", "강남", "12345", "02-111-2222", "010-1234-5678",
-                "test@test.com", "대리", "GRP01", "ORG01", "PST01", Role.ADMIN, "crtfc123");
+        user.updateProfile(User.ProfileChange.builder()
+                .userNm("김철수").emplNo("EMP001")
+                .areaNo("02").middleTelno("1234").endTelno("5678").faxNo("02-123-4567")
+                .homeAddr("서울").daddr("강남").zip("12345")
+                .officeTelno("02-111-2222").mblTelno("010-1234-5678").emlAddr("test@test.com")
+                .ofcpsNm("대리").groupId("GRP01").ognzId("ORG01").pstinstCd("PST01")
+                .build());
 
         assertEquals("김철수", user.getUserNm());
-        assertEquals("hint", user.getPswdHint());
-        assertEquals("cnsr", user.getPswdCrans());
         assertEquals("EMP001", user.getEmplNo());
-        assertEquals("M", user.getGndrCd());
+        assertEquals("02", user.getAreaNo());
+        assertEquals("1234", user.getMiddleTelno());
+        assertEquals("5678", user.getEndTelno());
+        assertEquals("02-123-4567", user.getFaxNo());
         assertEquals("서울", user.getHomeAddr());
+        assertEquals("강남", user.getDaddr());
+        assertEquals("12345", user.getZip());
+        assertEquals("02-111-2222", user.getOfficeTelno());
+        assertEquals("010-1234-5678", user.getMblTelno());
+        assertEquals("test@test.com", user.getEmlAddr());
+        assertEquals("대리", user.getOfcpsNm());
+        assertEquals("GRP01", user.getGroupId());
+        assertEquals("ORG01", user.getOgnzId());
+        assertEquals("PST01", user.getPstinstCd());
+        assertEquals("hint", user.getPswdHint());
+        assertEquals("900101-1234567", user.getRrno());
         assertEquals(Role.ADMIN, user.getRole());
         assertEquals("crtfc123", user.getCertDnVl());
+    }
+
+    @Test
+    @DisplayName("프로필 수정에서 이름이 null 이면 이름을 두고, 다른 칸의 null 은 그 칸을 지운다")
+    void testUpdateProfileKeepsNameWhenAbsent() {
+        User user = User.builder().userId("u").userNm("홍길동").pswd("p").esntlId("e").mblTelno("010-0000-0000").build();
+
+        user.updateProfile(User.ProfileChange.builder().build());
+
+        assertEquals("홍길동", user.getUserNm());
+        assertNull(user.getMblTelno());
     }
 
     @Test
