@@ -331,7 +331,7 @@ test('production smoke readiness records terminated, unhealthy and timed out ser
       production: async () => { assert.fail('readiness failure must not continue'); },
       cleanup: async () => { events.push('cleanup'); },
       evidence: async () => { assert.fail('failed readiness must not publish success evidence'); },
-    }), /Isolated release smoke: owned service/u);
+    }), new RegExp(`Isolated release smoke: owned service bootstrap ${reason};`, 'u'));
     assert.equal(inspected, inspections); assert.deepEqual(events, ['diagnostic', 'cleanup']);
   }
   const healthy = { State: { Running: true, Health: { Status: 'healthy' } } };

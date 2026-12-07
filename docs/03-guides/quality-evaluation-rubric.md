@@ -101,7 +101,6 @@
 
 | 한계 | 근거 |
 |---|---|
-| 기본 백업이 API·프런트를 멈추고 받는다 | DB 와 첨부를 한 시점에 맞추는 설계 — [backup-consistent.sh](../../scripts/backup-consistent.sh) |
 | 배포가 실패해도 마이그레이션이 바뀐 전환은 직전 이미지로 자동으로 되돌리지 않는다 — DB 를 먼저 되돌려야 해서다(재기동 중의 짧은 중단 자체는 §5.3 의 무중단 배포 결정) | [deploy-receiver.sh](../../scripts/deploy-receiver.sh), [지속 배포 4절](../04-operations/continuous-deploy.md#4-되돌리기) |
 | 단일 세션이지만 다른 기기에서 다시 로그인해도 이전 접근 토큰은 만료(설정, 기본 1시간)까지 유효하다 | [AuthServiceImpl](../../business-core/src/main/java/nuri/business/service/auth/impl/AuthServiceImpl.java) 주석 |
 | 장기 미접속 계정을 잠그는 선택 항목이 없다(비밀번호 사용 기간·최근 비밀번호 재사용 금지만 있다) | 사용자 행에 마지막 로그인 시각이 없고, 접속 로그는 비동기 기록이라 빠질 수 있어 잠금 근거로 쓰지 않았다 — 2026-12-07 승인 스키마 범위 밖. [application.yml](../../api-server/src/main/resources/application.yml) 의 `nuri.security.login` |

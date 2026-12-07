@@ -93,6 +93,25 @@ class FileDeletionTransactionTest {
     }
 
     @Test
+    void backupHoldPausesDeletionAndKeepsTheFileEvenAfterTheWorkWasClaimed() throws IOException {
+        transaction.executeWithoutResult(status -> deleteOne());
+        ArgumentCaptor<DurableWork> captured = ArgumentCaptor.forClass(DurableWork.class);
+        verify(work).enqueue(captured.capture());
+        FileDeletionWorkHandler handler = new FileDeletionWorkHandler(storage, details, mapper);
+        Path hold = directory.resolve(LocalFileStorageService.DELETION_HOLD_FILE);
+        Files.writeString(hold, java.time.Instant.now().plusSeconds(3600).toString());
+
+        assertThat(handler.paused()).isTrue();
+        assertThatThrownBy(() -> handler.execute(captured.getValue())).isInstanceOf(IllegalStateException.class);
+        assertThat(file).exists();
+
+        Files.delete(hold);
+        assertThat(handler.paused()).isFalse();
+        handler.execute(captured.getValue());
+        assertThat(file).doesNotExist();
+    }
+
+    @Test
     void repositoryFailurePreservesThePhysicalFile() {
         doThrow(new IllegalStateException("injected database failure")).when(details).delete(detail);
         assertThatThrownBy(() -> transaction.executeWithoutResult(status -> deleteOne()))

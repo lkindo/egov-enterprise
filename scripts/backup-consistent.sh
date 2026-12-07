@@ -2,10 +2,13 @@
 # eGov Enterprise — 정합 백업 자동화 스크립트 (bundled PostgreSQL + attachment_storage + 비비밀 키 메타)
 #
 # 사용법:
-#   scripts/backup-consistent.sh [--backup-root <경로>] [--dry-run]
+#   scripts/backup-consistent.sh [--backup-root <경로>] [--stop-app] [--dry-run]
 #
 # 경계:
 # - DB_URL 이 bundled PostgreSQL(jdbc:postgresql://db:5432/egovdb)일 때만 동작한다.
+# - 기본은 온라인 백업이다. 앱을 멈추지 않고 첨부 실물 삭제만 보류한 채, PostgreSQL 이 내보낸 한 스냅숏으로 덤프·행 수·
+#   스키마 버전을 받고 첨부를 담는다. 정합 근거는 backup-and-restore-runbook.md §2.2 다. --stop-app 은 앱을 멈춘 한
+#   시점으로 받는다(정지형).
 # - 키 원문(ALGORITHM_KEY/RRNO_KEYS_JSON/MFA_KEYS_JSON/JWT_SIGNING_KEYS_JSON)이나 DB 비밀번호는
 #   절대 읽거나 백업 세트에 기록하지 않으며, 비밀이 아닌 key-id/version 만 manifest.txt 에 결속한다.
 # - BACKUP_POST_HOOK 이 지정되면 앱 재기동과 SHA-256 봉인이 끝난 뒤에 오프호스트 전송·백업 암호화를 호출한다.
@@ -17,12 +20,24 @@ BACKUP_LOCK_FILE="${BACKUP_LOCK_FILE:-/var/lock/egov-backup.lock}"
 BACKUP_DAILY_KEEP="${BACKUP_DAILY_KEEP:-14}"
 BACKUP_WEEKLY_KEEP="${BACKUP_WEEKLY_KEEP:-8}"
 BACKUP_SKIP_PRUNE="${BACKUP_SKIP_PRUNE:-false}"
+BACKUP_MODE="${BACKUP_MODE:-online}"
+# 첨부 저장 루트(file.upload.path)의 볼륨 안 경로. 앱은 이 루트의 보류 표시를 읽는다.
+BACKUP_STORAGE_PREFIX="${BACKUP_STORAGE_PREFIX:-uploads}"
+# 보류 만료까지의 초. 첨부를 다 담기 전에 만료되면 백업을 실패로 끝낸다. 비정상 종료로 남은 표시도 이 시각에 풀린다.
+BACKUP_HOLD_MAX_SECONDS="${BACKUP_HOLD_MAX_SECONDS:-21600}"
+# 보류 전에 시작한 삭제가 끝나기를 기다리는 초. 영속 작업 임대(120초)보다 길어야 한다.
+BACKUP_DRAIN_TIMEOUT_SECONDS="${BACKUP_DRAIN_TIMEOUT_SECONDS:-180}"
+DELETION_HOLD_FILE=.backup-deletion-hold
 DRY_RUN=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --dry-run)
       DRY_RUN=1
+      shift
+      ;;
+    --stop-app)
+      BACKUP_MODE=stop
       shift
       ;;
     --backup-root)
@@ -60,6 +75,13 @@ done
 
 case "$BACKUP_DAILY_KEEP" in ''|*[!0-9]*) echo "ERROR: BACKUP_DAILY_KEEP 는 0 이상 정수여야 합니다." >&2; exit 1 ;; esac
 case "$BACKUP_WEEKLY_KEEP" in ''|*[!0-9]*) echo "ERROR: BACKUP_WEEKLY_KEEP 는 0 이상 정수여야 합니다." >&2; exit 1 ;; esac
+case "$BACKUP_MODE" in online|stop) ;; *) echo "ERROR: BACKUP_MODE 는 online 또는 stop 이어야 합니다." >&2; exit 1 ;; esac
+case "$BACKUP_HOLD_MAX_SECONDS" in ''|*[!0-9]*|0) echo "ERROR: BACKUP_HOLD_MAX_SECONDS 는 양의 정수여야 합니다." >&2; exit 1 ;; esac
+case "$BACKUP_DRAIN_TIMEOUT_SECONDS" in ''|*[!0-9]*|0) echo "ERROR: BACKUP_DRAIN_TIMEOUT_SECONDS 는 양의 정수여야 합니다." >&2; exit 1 ;; esac
+printf '%s\n' "$BACKUP_STORAGE_PREFIX" | grep -Eq '^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$' || {
+  echo "ERROR: BACKUP_STORAGE_PREFIX 는 볼륨 안의 상대 경로여야 합니다(. 으로 시작하는 구간 금지)." >&2
+  exit 1
+}
 
 if [ -n "${BACKUP_POST_HOOK:-}" ]; then
   test -f "$BACKUP_POST_HOOK" -a -x "$BACKUP_POST_HOOK" || {
@@ -89,7 +111,7 @@ resolve_attachment_volume() {
 
 if [ "$DRY_RUN" -eq 1 ]; then
   "${COMPOSE[@]}" config --quiet
-  echo "DRY-RUN OK: backup_root=$BACKUP_ROOT daily_keep=$BACKUP_DAILY_KEEP weekly_keep=$BACKUP_WEEKLY_KEEP"
+  echo "DRY-RUN OK: mode=$BACKUP_MODE backup_root=$BACKUP_ROOT daily_keep=$BACKUP_DAILY_KEEP weekly_keep=$BACKUP_WEEKLY_KEEP"
   exit 0
 fi
 
@@ -104,10 +126,43 @@ STAMP=$(date -u +%Y%m%dT%H%M%SZ)
 BACKUP_DIR="${BACKUP_ROOT}/backup-${STAMP}"
 test ! -e "$BACKUP_DIR"
 BACKUP_TMP=$(mktemp -d "${BACKUP_ROOT}/.backup-${STAMP}.tmp.XXXXXX")
+TAR_ERRORS="${BACKUP_TMP}.tar-errors"
 APP_STOPPED=0
+HOLD_PLACED=0
+SNAPSHOT_IN=
+SNAPSHOT_PID=
+
+db_psql() {
+  "${COMPOSE[@]}" exec -T db sh -c 'exec psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At'
+}
+
+# 첨부 볼륨에서 짧은 셸 명령을 돌린다. 인자는 $1 부터 넘긴다(볼륨 경로를 셸 문자열에 끼우지 않는다).
+in_attachment_volume() {
+  local script=$1
+  shift
+  docker run --rm --network none --user 0:0 --entrypoint sh \
+    -v "${ATTACHMENT_VOLUME}:/data" "$API_IMAGE_REF" -c "$script" sh "$@"
+}
+
+release_deletion_hold() {
+  in_attachment_volume 'rm -f -- "/data/$1/$2" "/data/$1/$2.tmp"' "$BACKUP_STORAGE_PREFIX" "$DELETION_HOLD_FILE"
+}
+
+close_snapshot_session() {
+  if [ -n "$SNAPSHOT_IN" ]; then
+    { exec {SNAPSHOT_IN}>&-; } 2>/dev/null || true
+    SNAPSHOT_IN=
+    wait "$SNAPSHOT_PID" 2>/dev/null || true
+  fi
+}
 
 cleanup_backup() {
   rc=$?
+  close_snapshot_session
+  if [ "$HOLD_PLACED" -eq 1 ]; then
+    release_deletion_hold || \
+      echo "ERROR: 첨부 삭제 보류 표시를 지우지 못했습니다. ${HOLD_EXPIRES_AT:-만료 시각}이 지나면 앱이 무시합니다." >&2
+  fi
   if [ "$APP_STOPPED" -eq 1 ]; then
     "${COMPOSE[@]}" start api frontend || \
       echo "ERROR: 앱 자동 재기동에 실패했습니다. 운영자가 즉시 확인하십시오." >&2
@@ -115,6 +170,7 @@ cleanup_backup() {
   if [ -n "${BACKUP_TMP:-}" ] && [ -d "$BACKUP_TMP" ]; then
     rm -rf -- "$BACKUP_TMP"
   fi
+  rm -f -- "$TAR_ERRORS"
   trap - EXIT
   exit "$rc"
 }
@@ -154,25 +210,74 @@ test -z "$(git status --porcelain --untracked-files=no -- \
 COMPOSE_BASE_SHA256=$(sha256sum docker-compose.yml | awk '{print $1}')
 COMPOSE_PROD_SHA256=$(sha256sum docker-compose.prod.yml | awk '{print $1}')
 
-APP_STOPPED=1
-"${COMPOSE[@]}" stop frontend api
+if [ "$BACKUP_MODE" = stop ]; then
+  APP_STOPPED=1
+  "${COMPOSE[@]}" stop frontend api
+else
+  # 1) 첨부 실물 삭제를 보류한다. 앱의 영속 작업 분배기는 표시가 있는 동안 첨부 삭제 작업을 새로 집지 않는다.
+  in_attachment_volume 'test -d "/data/$1"' "$BACKUP_STORAGE_PREFIX" || {
+    echo "ERROR: 첨부 볼륨에 저장 루트($BACKUP_STORAGE_PREFIX)가 없습니다. BACKUP_STORAGE_PREFIX 를 file.upload.path 에 맞추십시오." >&2
+    exit 1
+  }
+  HOLD_EXPIRES_EPOCH=$(( $(date -u +%s) + BACKUP_HOLD_MAX_SECONDS ))
+  HOLD_EXPIRES_AT=$(date -u -d "@${HOLD_EXPIRES_EPOCH}" +%Y-%m-%dT%H:%M:%SZ)
+  HOLD_PLACED=1
+  in_attachment_volume 'printf "%s\n" "$3" > "/data/$1/$2.tmp" && mv -f -- "/data/$1/$2.tmp" "/data/$1/$2"' \
+    "$BACKUP_STORAGE_PREFIX" "$DELETION_HOLD_FILE" "$HOLD_EXPIRES_AT"
 
-"${COMPOSE[@]}" exec -T db sh -c \
-  'exec pg_dump -U "$POSTGRES_USER" -Fc "$POSTGRES_DB"' > "$BACKUP_TMP/db.dump"
+  # 2) 보류 전에 집힌 삭제가 끝나기를 기다린다. 임대가 살아 있는 RUNNING 삭제가 0 이 된 뒤에 뜬 스냅숏은
+  #    그 뒤에 지워질 실물을 가리키지 않는다(집은 뒤 보류를 본 삭제는 처리기가 지우지 않는다).
+  drain_deadline=$(( $(date -u +%s) + BACKUP_DRAIN_TIMEOUT_SECONDS ))
+  while :; do
+    running=$(db_psql <<'RUNNING_DELETIONS_SQL'
+SELECT count(*) FROM tb_sys_job
+ WHERE job_se_nm = 'FILE_DELETE' AND prcs_stts_nm = 'RUNNING'
+   AND job_prnmnt_dt > (now() AT TIME ZONE 'Asia/Seoul');
+RUNNING_DELETIONS_SQL
+)
+    [ "$running" = 0 ] && break
+    if [ "$(date -u +%s)" -ge "$drain_deadline" ]; then
+      echo "ERROR: 진행 중인 첨부 삭제 ${running}건이 ${BACKUP_DRAIN_TIMEOUT_SECONDS}초 안에 끝나지 않았습니다." >&2
+      exit 1
+    fi
+    sleep 2
+  done
+fi
 
-docker run --rm --network none --user 0:0 --entrypoint sh \
-  -v "${ATTACHMENT_VOLUME}:/data:ro" "$API_IMAGE_REF" \
-  -c 'tar czf - -C /data .' > "$BACKUP_TMP/files.tar.gz"
+# 3) 한 스냅숏을 내보내고 덤프·스키마 버전·행 수를 모두 그 스냅숏으로 받는다. 내보낸 트랜잭션이 열려 있어야
+#    다른 세션이 스냅숏을 가져올 수 있으므로, 덤프가 끝날 때까지 이 세션을 열어 둔다.
+coproc SNAPSHOT_SESSION { db_psql; }
+SNAPSHOT_IN=${SNAPSHOT_SESSION[1]}
+SNAPSHOT_OUT=${SNAPSHOT_SESSION[0]}
+SNAPSHOT_PID=$SNAPSHOT_SESSION_PID
+printf '%s\n' 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;' 'SELECT pg_export_snapshot();' >&"$SNAPSHOT_IN"
+IFS= read -r -t 120 SNAPSHOT_ID <&"$SNAPSHOT_OUT" || {
+  echo "ERROR: PostgreSQL 스냅숏을 내보내지 못했습니다." >&2
+  exit 1
+}
+printf '%s\n' "$SNAPSHOT_ID" | grep -Eq '^[0-9A-F]+-[0-9A-F]+-[0-9]+$' || {
+  echo "ERROR: 스냅숏 식별자 형식이 다릅니다." >&2
+  exit 1
+}
 
-"${COMPOSE[@]}" exec -T db sh -c \
-  'exec psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc \
-  "SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1"' \
-  > "$BACKUP_TMP/schema-version.txt"
+snapshot_psql() {
+  {
+    printf 'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\n'
+    printf "SET TRANSACTION SNAPSHOT '%s';\n" "$SNAPSHOT_ID"
+    cat
+    printf 'COMMIT;\n'
+  } | db_psql
+}
+
+"${COMPOSE[@]}" exec -T -e BACKUP_SNAPSHOT="$SNAPSHOT_ID" db sh -c \
+  'exec pg_dump -U "$POSTGRES_USER" -Fc --snapshot="$BACKUP_SNAPSHOT" "$POSTGRES_DB"' > "$BACKUP_TMP/db.dump"
+
+snapshot_psql > "$BACKUP_TMP/schema-version.txt" <<'SCHEMA_VERSION_SQL'
+SELECT version FROM flyway_schema_history WHERE success AND version IS NOT NULL ORDER BY installed_rank DESC LIMIT 1;
+SCHEMA_VERSION_SQL
 test -s "$BACKUP_TMP/schema-version.txt"
 
-"${COMPOSE[@]}" exec -T db sh -c \
-  'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' \
-  > "$BACKUP_TMP/table-counts.tsv" <<'TABLE_COUNTS_SQL'
+snapshot_psql > "$BACKUP_TMP/table-counts.tsv" <<'TABLE_COUNTS_SQL'
 SELECT table_name || E'\t' || (xpath('/row/c/text()', query_to_xml(
          format('SELECT count(*) AS c FROM %I.%I', table_schema, table_name), false, true, '')))[1]::text
   FROM information_schema.tables
@@ -180,8 +285,42 @@ SELECT table_name || E'\t' || (xpath('/row/c/text()', query_to_xml(
  ORDER BY table_name;
 TABLE_COUNTS_SQL
 
+printf 'COMMIT;\n' >&"$SNAPSHOT_IN"
+{ exec {SNAPSHOT_IN}>&-; } 2>/dev/null || true
+SNAPSHOT_IN=
+wait "$SNAPSHOT_PID"
+
+# 4) 첨부 실물. 온라인에서는 커밋 전 업로드의 보상 삭제·삭제 영수증 정리처럼 스냅숏이 가리키지 않는 파일이 담는
+#    도중에 사라질 수 있다 — busybox tar 는 그런 파일을 건너뛰고 종료 코드 1 로 끝낸다. 사라진 파일만 있을 때 받는다.
+TAR_STATUS=0
+docker run --rm --network none --user 0:0 --entrypoint sh \
+  -v "${ATTACHMENT_VOLUME}:/data:ro" "$API_IMAGE_REF" \
+  -c 'tar czf - -C /data --exclude "$1" .' sh "./${BACKUP_STORAGE_PREFIX}/${DELETION_HOLD_FILE}" \
+  > "$BACKUP_TMP/files.tar.gz" 2> "$TAR_ERRORS" || TAR_STATUS=$?
+if [ "$TAR_STATUS" -ne 0 ]; then
+  if [ "$BACKUP_MODE" = online ] && [ "$TAR_STATUS" -eq 1 ] && [ -s "$TAR_ERRORS" ] && \
+     ! grep -qvE '(: No such file or directory|^tar: error exit delayed from previous errors)$' "$TAR_ERRORS"; then
+    echo "첨부를 담는 동안 사라진 파일 $(grep -c ': No such file or directory$' "$TAR_ERRORS")개는 건너뛰었습니다(스냅숏이 가리키지 않는 파일)."
+  else
+    cat "$TAR_ERRORS" >&2
+    echo "ERROR: 첨부 묶음을 만들지 못했습니다(tar 종료 코드 $TAR_STATUS)." >&2
+    exit 1
+  fi
+fi
+rm -f -- "$TAR_ERRORS"
+
+if [ "$BACKUP_MODE" = online ]; then
+  if [ "$(date -u +%s)" -ge "$HOLD_EXPIRES_EPOCH" ]; then
+    echo "ERROR: 첨부를 다 담기 전에 삭제 보류가 만료됐습니다. BACKUP_HOLD_MAX_SECONDS 를 늘려 다시 실행하십시오." >&2
+    exit 1
+  fi
+  release_deletion_hold
+  HOLD_PLACED=0
+fi
+
 {
   printf 'stamp=%s\n' "$STAMP"
+  printf 'backup_mode=%s\n' "$BACKUP_MODE"
   printf 'algorithm_key_id=%s\n' "$ALGORITHM_KEY_ID"
   printf 'rrno_active_key_id=%s\n' "$RRNO_ACTIVE_KEY_ID"
   printf 'mfa_active_key_id=%s\n' "$MFA_ACTIVE_KEY_ID"
@@ -201,8 +340,10 @@ TABLE_COUNTS_SQL
 
 mv "$BACKUP_TMP" "$BACKUP_DIR"
 BACKUP_TMP=
-"${COMPOSE[@]}" start api frontend
-APP_STOPPED=0
+if [ "$APP_STOPPED" -eq 1 ]; then
+  "${COMPOSE[@]}" start api frontend
+  APP_STOPPED=0
+fi
 trap - EXIT
 
 if [ -n "${BACKUP_POST_HOOK:-}" ]; then
