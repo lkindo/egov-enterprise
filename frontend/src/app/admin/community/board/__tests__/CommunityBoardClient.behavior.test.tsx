@@ -35,7 +35,8 @@ vi.mock('@/hooks/api/use-board-options', () => ({
   useBoardOptions: () => mocks.boardOptions,
 }));
 
-const post = (pstSn: number, title: string) => ({ pstSn, bbsId: 'BBSMSTR_AAAAAAAAAAAA', pstTtl: title, userNm: '홍길동', crtDt: '2026-10-01 09:00:00', inqCnt: 3, commentCnt: 1 });
+// 작성일시는 API 가 보내는 형식(날짜와 시각 사이 `T`, 소수 초)으로 둔다.
+const post = (pstSn: number, title: string) => ({ pstSn, bbsId: 'BBSMSTR_AAAAAAAAAAAA', pstTtl: title, userNm: '홍길동', crtDt: '2026-10-01T09:00:00.123456', inqCnt: 3, commentCnt: 1 });
 
 function renderScreen() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -110,6 +111,13 @@ describe('게시글 모아보기 동등성', () => {
     await waitFor(() => expect(lastQuery()?.[1]).toEqual(expect.objectContaining({ page: 2 })));
     fireEvent.change(screen.getByLabelText('게시판 선택'), { target: { value: 'BBSMSTR_CCCCCCCCCCCC' } });
     await waitFor(() => expect(lastQuery()).toEqual(['BBSMSTR_CCCCCCCCCCCC', expect.objectContaining({ page: 1 })]));
+  });
+
+  it('작성일시는 날짜만 보인다', async () => {
+    renderScreen();
+    await screen.findByText('첫 공지');
+    expect(screen.getByText('2026-10-01')).toBeInTheDocument();
+    expect(screen.queryByText(/T09:00/)).toBeNull();
   });
 
   it('행을 누르면 그 게시글 상세로 간다', async () => {

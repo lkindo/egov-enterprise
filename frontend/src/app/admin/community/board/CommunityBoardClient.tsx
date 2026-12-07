@@ -211,7 +211,7 @@ function CommunityBoardContent() {
                   </div>
                   <div className="space-y-3 flex-1">
                     <div className="flex items-center gap-3">
-                      <span className="text-xs font-bold text-muted-foreground tracking-widest">{item.crtDt?.split(' ')[0]}</span>
+                      <span className="text-xs font-bold text-muted-foreground tracking-widest">{item.crtDt?.substring(0, 10)}</span>
                     </div>
                     <h3 className="text-xl md:text-2xl font-bold text-foreground tracking-tighter leading-tight group-hover:text-primary transition-colors ">
                       {item.pstTtl}
