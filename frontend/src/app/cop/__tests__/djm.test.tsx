@@ -122,7 +122,8 @@ describe('DeptJobDetailClient', () => {
   });
 
   it('조회 실패 시 목록으로 돌아갈 수단을 제공한다', async () => {
-    getDeptJobMock.mockRejectedValue(new Error('404'));
+    // 없는 업무는 서버가 404 로 답한다. 상태 없는 실패는 '불러오지 못함'(다시 불러오기)이다 — DeptJobDetailClient.load-error.test.
+    getDeptJobMock.mockRejectedValue({ response: { status: 404 } });
     renderDetail(999);
 
     expect(await screen.findByText(/업무를 찾을 수 없습니다/)).toBeInTheDocument();
