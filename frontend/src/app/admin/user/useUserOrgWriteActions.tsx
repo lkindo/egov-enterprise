@@ -137,7 +137,8 @@ export function useUserOrgWriteActions({
     } catch (error) {
       toast(failureMessage(error, '부서 삭제 중 오류가 발생했습니다.'), 'error');
       // 409 는 그사이 다른 관리자가 고쳤거나(버전) 하위 부서·소속 사용자가 남은 것이다 — 조직도를 다시 읽어 다음 시도가 옛 버전을 또 보내지 않게 한다.
-      if (isConflictError(error)) refetchDepts();
+      //   다시 읽기가 끝날 때까지 잠금을 쥔다. 먼저 풀면 그 사이 누른 삭제가 옛 버전을 다시 잡는다.
+      if (isConflictError(error)) await refetchDepts();
     }
     finally { finishNonFormAction(operation); }
   };

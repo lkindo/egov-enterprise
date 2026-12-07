@@ -30,6 +30,9 @@ DECLARE
     wanted record;
     found_index record;
 BEGIN
+    -- 아래 정의 비교는 기본 출력 형식(따옴표 없는 식별자)을 전제한다. 세션이 모든 식별자를 따옴표로 내보내면(quote_all_identifiers)
+    --   같은 인덱스도 '"btree" ("user_id", ...)' 로 나와 다르다고 멈추므로, 이 트랜잭션에서만 끈다.
+    PERFORM set_config('quote_all_identifiers', 'off', true);
     -- 생성문은 리터럴로 둔다 — 명명 린터(SchemaNamingLinterTest)가 줄에서 인덱스 이름을 읽는다.
     FOR wanted IN SELECT * FROM (VALUES
         ('ix_tb_schdl_info_schdl_pic_id', 'tb_schdl_info', 'schdl_pic_id, schdl_bgng_ymd, schdl_sn',

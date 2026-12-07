@@ -820,11 +820,22 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     renderHub('DEPTS');
     fireEvent.click((await screen.findByText('기획부')).closest('button')!);
     const callsBefore = vi.mocked(deptAdminService.getDeptTree).mock.calls.length;
+    // 409 뒤 재조회가 끝나기 전에는 삭제를 다시 받지 않는다 — 받으면 옛 버전 4 를 또 보낸다.
+    const reread = deferred<Awaited<ReturnType<typeof deptAdminService.getDeptTree>>>();
+    vi.mocked(deptAdminService.getDeptTree).mockReturnValueOnce(reread.promise);
     fireEvent.click(await screen.findByRole('button', { name: '부서 삭제' }));
 
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.', 'error'));
     expect(deptAdminService.deleteDept).toHaveBeenCalledWith('D-100', 4);
     await waitFor(() => expect(vi.mocked(deptAdminService.getDeptTree).mock.calls.length).toBeGreaterThan(callsBefore));
+    expect(screen.getByRole('button', { name: '부서 삭제 중…' })).toBeDisabled();
+    act(() => { screen.getByRole('button', { name: '부서 삭제 중…' }).click(); });
+    expect(deptAdminService.deleteDept).toHaveBeenCalledTimes(1);
+
+    await act(async () => reread.resolve([{ ognzId: 'D-100', ognzNm: '기획부', version: 5 }]));
+    fireEvent.click(await screen.findByRole('button', { name: '부서 삭제' }));
+    await waitFor(() => expect(deptAdminService.deleteDept).toHaveBeenCalledTimes(2));
+    expect(deptAdminService.deleteDept).toHaveBeenLastCalledWith('D-100', 5);
   });
 
   it('부서 삭제를 동기 잠금하고 pending·실패 피드백과 선택 상태를 보존한다', async () => {

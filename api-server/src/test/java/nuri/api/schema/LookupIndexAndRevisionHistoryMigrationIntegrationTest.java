@@ -89,6 +89,10 @@ class LookupIndexAndRevisionHistoryMigrationIntegrationTest extends SharedPostgr
                     .as("미리 만든 같은 인덱스는 다시 만들지 않는다").isEqualTo(preparedIndexOid);
             // 이미 모두 있으면 다시 실행해도 아무것도 하지 않는다.
             runRolledBack(connection, indexSql);
+            // 세션이 모든 식별자를 따옴표로 내보내도(quote_all_identifiers) 같은 인덱스를 다르다고 보지 않는다.
+            statement.execute("SET quote_all_identifiers = on");
+            runRolledBack(connection, indexSql);
+            statement.execute("RESET quote_all_identifiers");
         }
 
         flyway(MigrationVersion.fromVersion("2.165")).migrate();
