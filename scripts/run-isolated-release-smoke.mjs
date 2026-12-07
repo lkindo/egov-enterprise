@@ -351,8 +351,8 @@ export async function waitForSmokeHealth(service, { inspect, diagnose, wait = pa
   let container;
   const reject = async reason => {
     try { await diagnose(service, container, reason); }
-    catch { throw failure(`owned service ${reason}; failure diagnostic unavailable`); }
-    throw failure(`owned service ${reason}; sanitized failure diagnostic saved`);
+    catch { throw failure(`owned service ${service} ${reason}; failure diagnostic unavailable`); }
+    throw failure(`owned service ${service} ${reason}; sanitized failure diagnostic saved`);
   };
   for (let attempt = 0; attempt < 150; attempt += 1) {
     container = inspect(service);
