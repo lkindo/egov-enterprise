@@ -27,6 +27,20 @@ param (
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 
+# 생성 프로젝트에서는 원본 승계 주장을 포기한 뒤에만 실제로 바꾼다(ADR-0066). 리브랜딩은 생성 당시 소스 결속을 깨므로, 결속을
+# 유지한 채 바꾸면 생성 CI 가 붉고 벗어날 길이 없다. 영향 범위만 보는 -DryRun 은 막지 않는다. 원본 저장소에는 잠금 파일이 없다.
+if (-not $DryRun -and (Test-Path -LiteralPath (Join-Path $RepoRoot 'reusable-base-lock.json'))) {
+    $reviewPath = Join-Path $RepoRoot 'config/governance/adoption-review.json'
+    $relinquished = (Test-Path -LiteralPath $reviewPath) -and
+        ((Get-Content -Raw -Encoding UTF8 -LiteralPath $reviewPath | ConvertFrom-Json).upstreamInheritance.status -eq 'relinquished')
+    if (-not $relinquished) {
+        Write-Host "생성 프로젝트는 원본 결속을 유지하는 동안 리브랜딩하지 않는다. 먼저 원본 승계 주장을 포기한다:" -ForegroundColor Red
+        Write-Host "  node scripts/adopter-project.mjs detach --owner <책임자> --reason <사유>" -ForegroundColor Red
+        Write-Host "  (docs/03-guides/generated-project-additions.md 의 '원본 결속 해제')" -ForegroundColor Red
+        exit 1
+    }
+}
+
 Write-Host "=============================================" -ForegroundColor Cyan
 Write-Host "Starting project renaming process..." -ForegroundColor Cyan
 Write-Host "  Repo Root:   $RepoRoot"

@@ -9,5 +9,11 @@
   "reviewedAt": null,
   "validUntil": null,
   "scopeDigest": null,
-  "evidence": []
+  "evidence": [],
+  "upstreamInheritance": {
+    "status": "inherited",
+    "relinquishedAt": null,
+    "owner": null,
+    "reason": null
+  }
 }

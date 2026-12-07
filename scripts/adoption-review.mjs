@@ -42,13 +42,56 @@ export function validateProductProfile(product, profile) {
   }
 }
 
+/*
+  원본 승계 주장(ADR-0066). 생성 프로젝트는 생성 때의 소스 결속으로 원본의 검증을 승계한다고 주장한 채(inherited) 시작한다.
+  도입처가 그 주장을 포기하면(relinquished) 기록 시각·책임자·사유를 남기고, 생성 CI 는 원본 결속 검사 대신 일반 검증을 돈다.
+  잠금·투영 해시는 고치지 않는다. 온라인 제품만 둔다 — 이관 제품에는 결속 해제 경로가 없다.
+*/
+export const UPSTREAM_INHERITED = Object.freeze({ status: 'inherited', relinquishedAt: null, owner: null, reason: null });
+
 export function createPendingAdoptionReview({ product = 'online', profile = 'demo' } = {}) {
   validateProductProfile(product, profile);
   return {
     schemaVersion: 1, authority: 'adopter-environment-review', product, profile,
     status: 'pending', environmentId: null, owner: null, reviewedAt: null,
     validUntil: null, scopeDigest: null, evidence: [],
+    ...(product === 'online' ? { upstreamInheritance: { ...UPSTREAM_INHERITED } } : {}),
   };
+}
+
+/** 원본 승계 기록의 모양. 해제 기록은 지난 UTC 시각·책임자·사유를 모두 가져야 한다. */
+export function upstreamInheritanceErrors(value, { nowMs = Date.now() } = {}) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).sort().join(',') !== 'owner,reason,relinquishedAt,status') {
+    return ['upstreamInheritance requires only status, relinquishedAt, owner and reason'];
+  }
+  if (value.status === 'inherited') {
+    return value.relinquishedAt === null && value.owner === null && value.reason === null
+      ? [] : ['inherited upstreamInheritance cannot carry a relinquishment'];
+  }
+  if (value.status !== 'relinquished') return ['upstreamInheritance status must be inherited or relinquished'];
+  const errors = [];
+  const at = instant(value.relinquishedAt);
+  if (!Number.isFinite(at) || at > nowMs) errors.push('relinquishedAt must be an actual past UTC instant');
+  if (!nonempty(value.owner)) errors.push('relinquishment owner is required');
+  if (!nonempty(value.reason)) errors.push('relinquishment reason is required');
+  return errors;
+}
+
+export const ADOPTION_REVIEW_PATH = 'config/governance/adoption-review.json';
+
+/**
+ * 이 생성 프로젝트가 원본 승계 주장을 포기했는가. 승인 원장이 없거나(원본 저장소·이관 제품) 기록이 없으면 아니다. 기록의 모양이
+ * 틀리면 검증 범위를 조용히 고르지 않고 실패한다.
+ */
+export function upstreamRelinquished(repoRoot) {
+  const path = resolve(repoRoot, ADOPTION_REVIEW_PATH);
+  if (!existsSync(path)) return false;
+  const review = JSON.parse(readFileSync(containedFile(repoRoot, ADOPTION_REVIEW_PATH), 'utf8'));
+  if (!Object.hasOwn(review, 'upstreamInheritance')) return false;
+  const errors = upstreamInheritanceErrors(review.upstreamInheritance);
+  if (errors.length) throw new Error(`invalid upstream inheritance record: ${errors.join('; ')}`);
+  return review.upstreamInheritance.status === 'relinquished';
 }
 
 function assertRepositoryRelative(file) {
@@ -164,6 +207,10 @@ export function validateAdoptionReview(review, { repoRoot, product, profile, env
   for (const key of Object.keys(template)) if (!Object.hasOwn(review, key)) errors.push(`missing adoption field: ${key}`);
   for (const key of ['schemaVersion', 'authority', 'product', 'profile']) {
     if (review[key] !== template[key]) errors.push(`adoption ${key} does not match requested scope`);
+  }
+  // 승계를 포기한 프로젝트도 환경 승인을 받는다 — 승인은 그때의 소스 범위 digest 에 묶이므로 기록의 모양만 본다.
+  if (Object.hasOwn(template, 'upstreamInheritance') && Object.hasOwn(review, 'upstreamInheritance')) {
+    errors.push(...upstreamInheritanceErrors(review.upstreamInheritance, { nowMs }));
   }
   if (review.status !== 'approved') errors.push('adopter environment review is pending or not approved');
   if (!nonempty(environmentId) || review.environmentId !== environmentId) errors.push('explicit target environment does not match approval');

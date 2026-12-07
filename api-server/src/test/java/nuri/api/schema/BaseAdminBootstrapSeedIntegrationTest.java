@@ -186,14 +186,19 @@ class BaseAdminBootstrapSeedIntegrationTest extends SharedPostgresMigrationTestS
                 import { readFileSync } from 'node:fs';
                 import { validateReusableGovernance } from './scripts/reusable-governance-integrity.mjs';
                 import { readAdopterProject } from './scripts/reusable-adopter-project.mjs';
+                import { upstreamRelinquished } from './scripts/adoption-review.mjs';
                 import { verifyProjectComposition } from './scripts/project-composer-recipe.mjs';
                 import { compositionDigest } from './scripts/project-composer-catalog.mjs';
                 import { projectCompositionMenus, projectCompositionNavigation } from './scripts/project-composer-db.mjs';
                 import { validateProjectComposerMenus } from './scripts/project-composer-menu-preview.mjs';
                 const read = path => JSON.parse(readFileSync(path, 'utf8'));
-                const adopter = readAdopterProject(process.cwd());
-                if (validateReusableGovernance(process.cwd(), { adopter: Boolean(adopter) }).length)
-                  throw new Error('Composer provenance is invalid');
+                // 원본 승계를 포기한 프로젝트(ADR-0066)는 소스 결속을 주장하지 않으므로 결속 검사를 건너뛴다. 기대값은 아래처럼
+                // 생성 때 남긴 원본 구성 스냅숏에서 그대로 도출한다.
+                if (!upstreamRelinquished(process.cwd())) {
+                  const adopter = readAdopterProject(process.cwd());
+                  if (validateReusableGovernance(process.cwd(), { adopter: Boolean(adopter) }).length)
+                    throw new Error('Composer provenance is invalid');
+                }
                 const selection = read('config/governance/upstream-review/project-composer-selection.json');
                 const composition = verifyProjectComposition(selection.composition, selection.catalog);
                 const raw = read('config/project-composer-menus.json');
