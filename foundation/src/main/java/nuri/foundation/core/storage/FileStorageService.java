@@ -59,6 +59,15 @@ public interface FileStorageService {
     default void releaseDeletionIdentity(String identity) {
         throw new UnsupportedOperationException("This storage adapter does not support safe deferred deletion");
     }
+
+    /**
+     * 백업이 첨부를 담는 동안 실물 삭제를 미루라는 표시가 있는지. 온라인 백업(scripts/backup-consistent.sh)은 DB 스냅숏이
+     * 가리키는 실물이 첨부 묶음에 들어갈 때까지 지워지지 않아야 한다. 표시를 둘 수 없는 원격 저장소는 보류하지 않는다.
+     */
+    default boolean deletionsHeld() {
+        return false;
+    }
+
     Stream<Path> loadAll(String targetPath);
     Stream<Path> loadAll();
     Path load(String filename);

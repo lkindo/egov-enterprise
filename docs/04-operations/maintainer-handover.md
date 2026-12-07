@@ -35,7 +35,7 @@
 | 새 Flyway 마이그레이션을 공유 OCI DB 에 적용한다 | 적용마다 승인을 받고 결과를 적용 로그에 남긴다 | [shared-oci-migration-apply-log.md](shared-oci-migration-apply-log.md) |
 | 게이트가 붉은데 원인을 모른다 | 검증 사각지대 런북의 판정 절차를 따른다. 로컬 훅은 빠른 피드백이고 병합 권위는 required CI 다 | [verification-blindspots.md](verification-blindspots.md), [.githooks/README.md](../../.githooks/README.md) |
 | 비밀 키를 바꾼다(JWT·암호화·MFA) | 키 교체 절차와 백업을 따른다 — 잃으면 암호문을 읽지 못한다 | [crypto-key-rotation.md](crypto-key-rotation.md), [mfa-operations.md](mfa-operations.md) |
-| 백업·복원 | 앱 중지 창의 한 세트(덤프·첨부·manifest)로 받고 훈련 도구로 복원을 확인한다 | [backup-and-restore-runbook.md](backup-and-restore-runbook.md) |
+| 백업·복원 | 앱을 멈추지 않고 첨부 삭제만 보류한 한 스냅숏의 세트(덤프·첨부·manifest)로 받고(정지형은 선택) 훈련 도구로 복원을 확인한다 | [backup-and-restore-runbook.md](backup-and-restore-runbook.md) |
 | 운영 배포 | 운영 오버레이와 배포 스크립트의 사전 검증을 지난다 | [docker-compose.prod.yml](../../docker-compose.prod.yml), [deploy.sh](../../scripts/deploy.sh) |
 | 릴리스를 자른다(도입자에게 영향 있는 변경이 쌓였을 때, 최소 월 1회) | main 이력 사전 점검 뒤 `v*` 태그를 밀고 릴리스 본문에 도입자 이행 노트를 붙인다. 태그는 운영 배포를 일으키지 않는다 | [release-runbook.md](release-runbook.md) |
 | 위험이 새로 보인다 | 재현할 수 있으면 gap 으로 남긴다. 추측은 남기지 않는다 | [known-gaps.md](../../.agent/memory/known-gaps.md) |

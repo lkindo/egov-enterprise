@@ -137,6 +137,7 @@ public class DurableWorkDispatcher {
             List<String> eligibleTypes = handlers.entrySet().stream()
                     .filter(entry -> runningCounts.getOrDefault(entry.getKey(), 0)
                             < entry.getValue().maximumConcurrentExecutions())
+                    .filter(entry -> !paused(entry.getValue()))
                     .map(Map.Entry::getKey).toList();
             if (eligibleTypes.isEmpty()) return null;
             Claim claim = transaction.execute(status -> repository.claimNext(now(), eligibleTypes).map(job -> {
@@ -151,6 +152,16 @@ public class DurableWorkDispatcher {
             return claim;
         } finally {
             claimLock.unlock();
+        }
+    }
+
+    /** 한 유형의 판정 실패가 다른 유형의 분배를 멈추지 않게 그 유형만 이번 회차에서 뺀다. */
+    private static boolean paused(DurableWorkHandler handler) {
+        try {
+            return handler.paused();
+        } catch (RuntimeException failure) {
+            log.warn("Durable work type skipped: type={}, failure={}", handler.type(), failure.getClass().getSimpleName());
+            return true;
         }
     }
 

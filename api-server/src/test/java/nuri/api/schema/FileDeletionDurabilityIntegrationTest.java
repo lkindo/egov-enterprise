@@ -573,6 +573,31 @@ class FileDeletionDurabilityIntegrationTest {
     }
 
     @Test
+    void backupHoldLeavesTheDeletionQueuedWithItsAttemptsUntilTheHoldEnds() throws Exception {
+        deleteFixture();
+        Path hold = storageRoot.resolve(LocalFileStorageService.DELETION_HOLD_FILE);
+        try {
+            Files.writeString(hold, java.time.Instant.now().plusSeconds(3600) + "\n");
+            var dispatcher = new DurableWorkDispatcher(jobs, List.of(handler), manager, false);
+            assertThat(dispatcher.dispatchOne()).isFalse();
+            var queued = jobs.findByJobMngNo(detail.getId().toString()).orElseThrow();
+            assertThat(queued.getPrcsSttsNm()).isEqualTo("PENDING");
+            assertThat(queued.getRtryNmtm()).isZero();
+            assertThatThrownBy(() -> handler.execute(queued.work()))
+                    .as("a delivery claimed just before the hold does not remove the object")
+                    .isInstanceOf(IllegalStateException.class);
+            assertThat(physical).exists();
+
+            Files.writeString(hold, java.time.Instant.now().minusSeconds(1) + "\n");
+            assertThat(dispatcher.dispatchOne()).isTrue();
+            assertThat(physical).doesNotExist();
+            assertThat(jobs.findByJobMngNo(detail.getId().toString()).orElseThrow().getPrcsSttsNm()).isEqualTo("SUCCEEDED");
+        } finally {
+            Files.deleteIfExists(hold);
+        }
+    }
+
+    @Test
     void replacementAtTheSamePathSurvivesDelayedDelivery() throws Exception {
         deleteFixture();
         Path replacement = physical.resolveSibling("replacement.txt");
