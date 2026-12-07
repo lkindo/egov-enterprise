@@ -193,8 +193,9 @@ public class JdbcUserRateLimitStore implements UserRateLimitStore {
         if (rawKey.length() <= maxLength - RAW_PREFIX.length()) {
             return RAW_PREFIX + rawKey;
         }
-        String digest = sha256Hex(rawKey);
-        return (HASHED_PREFIX + digest).substring(0, maxLength);
+        // 해시 키(접두 + 64자)가 칸보다 길 때만 자른다 — 칸이 더 넓은 네임스페이스(100)에서 자르면 범위를 벗어난다.
+        String hashed = HASHED_PREFIX + sha256Hex(rawKey);
+        return hashed.length() > maxLength ? hashed.substring(0, maxLength) : hashed;
     }
 
     static int advisoryLockKey(String storageNamespace, String storageActorKey) {

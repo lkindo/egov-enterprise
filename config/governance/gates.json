@@ -2180,6 +2180,20 @@
             "gradle": ":foundation:pitest",
             "classes": "nuri.foundation.core.exception.GlobalExceptionHandler*",
             "tests": "nuri.foundation.core.exception.GlobalExceptionHandlerTest*,nuri.foundation.core.exception.StorageDriftResponseParityTest*"
+          },
+          {
+            "scope": "foundation-scheduler-ratelimit",
+            "job": "mutation-scope",
+            "gradle": ":foundation:pitest",
+            "classes": "nuri.foundation.core.persistence.DistributedSchedulerLock*,nuri.foundation.core.ratelimit.*",
+            "tests": "nuri.foundation.core.persistence.DistributedSchedulerLockTest*,nuri.foundation.core.ratelimit.*"
+          },
+          {
+            "scope": "business-core-authorization",
+            "job": "mutation-scope",
+            "gradle": ":business-core:pitest",
+            "classes": "nuri.business.security.authorization.*",
+            "tests": "nuri.business.security.authorization.*"
           }
         ]
       },
