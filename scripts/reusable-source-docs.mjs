@@ -354,7 +354,9 @@ export function generatedReadmeIntro({ source, features, layout, vendor = null }
     '- 구성·배치·제거 내역: [REUSABLE_BASE.md](./REUSABLE_BASE.md)',
     '- 검증 명령과 CI 범위: [REUSABLE_VERIFICATION.md](./REUSABLE_VERIFICATION.md)',
     '- Java·권한을 더하기 전에: [도입자 가이드](./docs/03-guides/generated-project-additions.md)의 init → register 절차부터 따른다. '
-      + '아래의 스캐폴드 안내는 골격을 만드는 방법이고, 새 화면·마이그레이션과 기존 소스 수정은 그 등록의 자동 지원 범위 밖이다.',
+      + '아래의 스캐폴드 안내는 골격을 만드는 방법이고, 새 화면·마이그레이션과 기존 소스 수정은 그 등록의 자동 지원 범위 밖이다. '
+      + '그런 개발을 하려면 먼저 `node scripts/adopter-project.mjs detach --owner <책임자> --reason <사유>` 로 원본 승계 주장을 포기한다 — '
+      + 'CI 가 원본 결속 검사 대신 일반 검증을 돌고, 이 프로젝트는 원본 인증을 승계한다고 말하지 않는다(가이드의 「원본 결속 해제」).',
     '',
     '---',
     '',

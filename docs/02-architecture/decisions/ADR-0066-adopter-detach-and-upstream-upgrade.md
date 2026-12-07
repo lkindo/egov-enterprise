@@ -7,14 +7,15 @@
 
 ## 맥락
 
-생성 프로젝트는 생성 때의 소스 해시(codeScope)에 결속되고, 생성 CI·pre-push(`node scripts/adopter-project.mjs verify`)는 그 결속을 검사한다. 추가 전용 등록(ADR-0057)은 새 Java·미배정 권한·GET 연산만 받는다. 그래서 화면 수정·마이그레이션·의존성 갱신, 리브랜딩(`rename-project.ps1`)·스캐폴드(`generate-domain.ps1`) 같은 일상 개발을 하는 순간 생성물 CI 가 붉고, 그 상태를 벗어날 절차가 없었다. 잠금·투영 해시를 덮어써 통과시키는 것은 원본 인증 증거를 고치는 일이라 하지 않는다(체크리스트 22항).
+생성 프로젝트는 생성 때의 소스 해시(codeScope)에 결속되고, 생성 CI·pre-push(`node scripts/adopter-project.mjs verify`)는 그 결속을 검사한다. 추가 전용 등록(ADR-0057)은 새 Java·미배정 권한·GET 연산만 받는다. 그래서 화면 수정·마이그레이션·의존성 갱신·스캐폴드(`generate-domain.ps1`) 같은 일상 개발을 하는 순간 생성물 CI 가 붉고, 그 상태를 벗어날 절차가 없었다. 잠금·투영 해시를 덮어써 통과시키는 것은 원본 인증 증거를 고치는 일이라 하지 않는다(체크리스트 22항).
 
 ## 결정
 
-1. **결속 해제는 승계 주장을 포기하는 기록이다.** 도입처는 `node scripts/adopter-project.mjs detach --owner <책임자> --reason <사유>` 로 기관 승인 원장(`config/governance/adoption-review.json`)의 `upstreamInheritance` 를 `relinquished` 로 바꾸고 기록 시각(UTC)·책임자·사유를 남긴다. 생성 잠금(`reusable-base-lock.json`)·투영·하네스 기준선·등록 파일(`adopter-project.json`)은 고치지 않는다. 되돌리는 명령은 두지 않는다 — 다시 결속을 주장하려면 그 원본 릴리스로 새로 생성한다.
-2. **해제한 프로젝트는 일반 검증을 돈다.** 생성 CI·pre-push 의 `adopter-project.mjs verify` 는 해제 기록을 읽으면 원본 결속 검사(거버넌스·UI 거버넌스·진입점 계약) 대신 컴파일·하네스·스키마(벤더 구성은 벤더 통합·차등)·프런트 타입 검사·lint·빌드를 돈다. CI 의 비밀 스캔·백엔드 시험·프런트 시험 단계는 그대로다. 보고서는 `build/reports/reusable-base/independent.json` 이고 `certificationEligible: false`·`environmentApproved: false` 다.
-3. **해제 뒤에는 원본의 것을 승계한다고 말하지 않는다.** 원본 인증·벤더 인증·하네스 기준선은 해제 시점부터 도입처의 것이다. 하네스 기준선 재동결, SAST 예외 원장 재검토, CI·required check 의 기관 구성은 도입처가 한다. 환경 승인은 원래대로 소스 범위 digest 에 묶여 있어 소스가 바뀌면 다시 받는다. 명시적 `npm run verify`·`verify:full` 은 계속 생성 당시 결속을 검사하므로 해제 뒤에는 실패하는 것이 정상이다.
-4. **결속을 깨는 도구는 해제 전에 멈춘다.** 생성 프로젝트에서 `rename-project.ps1`·`generate-domain.ps1` 를 결속을 유지한 채로 실행하면 파일을 쓰기 전에 멈추고 해제 명령을 안내한다. 원본 저장소에서는 그대로 돈다.
+1. **결속 해제는 승계 주장을 포기하는 기록이다.** 도입처는 `node scripts/adopter-project.mjs detach --owner <책임자> --reason <사유>` 로 기관 승인 원장(`config/governance/adoption-review.json`)의 `upstreamInheritance` 를 `relinquished` 로 바꾸고 기록 시각(UTC)·책임자·사유를 남긴다. 생성 잠금(`reusable-base-lock.json`)·투영·하네스 기준선·등록 파일(`adopter-project.json`)은 고치지 않는다. 기록은 그 생성물의 온라인 원장이어야 하고(구성이 잠금과 같아야 한다) 네 칸이 모두 맞아야 한다 — 손으로 상태만 바꾼 기록은 거부한다. 해제를 되돌리는 명령은 두지 않는다. 기록을 지우면 원본 결속 검사가 다시 돌아 소스가 생성 당시와 같을 때만 통과하므로, 결속 주장은 언제나 해시 대조로만 선다.
+2. **해제한 프로젝트는 일반 검증을 돈다.** 생성 CI·pre-push 의 `adopter-project.mjs verify` 는 해제 기록을 읽으면 원본 결속 검사(거버넌스·UI 거버넌스·진입점 계약) 대신 컴파일·하네스·스키마(벤더 구성은 벤더 통합·차등)·프런트 타입 검사·lint·빌드를 돈다. CI 의 비밀 스캔·백엔드 시험·프런트 시험 단계는 그대로다. 보고서는 `build/reports/reusable-base/independent.json` 이고 `certificationEligible: false`·`environmentApproved: false` 다. 생성물 하네스는 해제한 프로젝트가 새로 더한 Java 를 받고 그 파일에 일반 규칙만 적용한다 — 원본 파일의 삭제·이동은 그 파일에 묶인 원본 판정이 조용히 빠지므로 계속 거부한다.
+3. **해제 뒤에는 원본의 것을 승계한다고 말하지 않는다.** 원본 인증·벤더 인증·하네스 기준선은 해제 시점부터 도입처의 것이다. 하네스 기준선 재동결, SAST 예외 원장 재검토, CI·required check 의 기관 구성은 도입처가 한다. 환경 승인은 원래대로 소스 범위 digest 에 묶여 있어 소스가 바뀌면 다시 받는다. 명시적 `npm run verify`·`verify:full` 은 계속 생성 당시 결속을 검사하므로 해제 뒤에는 실패하는 것이 정상이고, 통과하더라도 해제한 프로젝트의 보고서는 모두 `certificationEligible: false`·`upstreamInheritance: relinquished` 이며 벤더 지문을 남기지 않는다(벤더 인증 증거로 쓰이지 않는다).
+4. **결속을 깨는 도구는 해제 전에 멈춘다.** 생성 프로젝트에서 `generate-domain.ps1` 를 결속을 유지한 채로 실행하면 파일을 쓰기 전에 멈추고 해제 명령을 안내한다. `rename-project.ps1` 은 생성 프로젝트에서 해제 여부와 관계없이 `-DryRun` 밖에서는 멈춘다 — 치환이 생성물 하네스가 결속한 구성 표지(`config/modules/presets.json`)와 원본 검증 이력 스냅숏까지 바꿔 해제한 뒤에도 하네스가 시작하지 못한다(실측). 원본 저장소에서는 둘 다 그대로 돈다.
+   해제 뒤에도 생성물 안의 검사가 생성 당시 스냅숏을 그대로 대조하는 변경 — 원본 Java 삭제·이동, 생성 CI·Makefile·pre-push 변경(하네스의 진입점 계약), 권한·메뉴 추가(권한 생성기·초기 관리자 시드 시험·화면 권한 영역 시험), 환경 승인 실행의 기술 검증(full) — 은 이 결정이 풀지 않는다. 각 검사가 해제 상태에서 무엇을 기준으로 삼을지는 검사마다 판단할 일이라(일괄 완화 금지) 요구가 생길 때 따로 정한다.
 5. **원본 업그레이드는 자동으로 따라가지 않는다.**
    - 결속을 유지한 프로젝트는 새 원본 릴리스로 다시 생성해 옮긴다. ADR-0057 등록분은 새 생성물에서 다시 등록한다.
    - 해제한 프로젝트는 원본 릴리스의 [도입자 이행 노트](../../04-operations/release-runbook.md#5-도입자-이행-노트)를 기준으로 옮길 변경을 사람이 고르고, 자기 검증으로 확인한다.
@@ -22,6 +23,6 @@
 
 ## 결과
 
-- 일상 개발을 하는 생성 프로젝트가 CI 를 끄거나 해시를 덮어쓰지 않고 붉은 상태를 벗어난다. 대가로 원본 승계를 주장하지 못한다.
+- 기존 소스 수정·새 화면·마이그레이션·의존성 갱신·도메인 뼈대 추가를 하는 생성 프로젝트가 CI 를 끄거나 해시를 덮어쓰지 않고 붉은 상태를 벗어난다(새 도메인은 일반 규칙의 등록을 마쳐야 한다). 대가로 원본 승계를 주장하지 못한다. 리브랜딩과 결정 4의 남은 변경은 아직 이 경로로 풀리지 않는다.
 - 해제 여부가 승인 원장 한 곳에 남아, 기관 검토자가 이 프로젝트가 원본 인증을 주장하는지 한 번에 본다.
 - 원본 업그레이드는 계속 사람이 이행 노트로 옮기는 일이다([GAP-COMPOSE-002](../../../.agent/memory/known-gaps.md)).

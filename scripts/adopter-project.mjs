@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /** Explicit local registration; never modifies the original lock, projection or approval records. */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ADOPTION_REVIEW_PATH, containedFile, upstreamInheritanceErrors, upstreamRelinquished } from './adoption-review.mjs';
+import { ADOPTION_REVIEW_PATH, UPSTREAM_INHERITED, assertRelinquishmentTarget, containedFile, upstreamInheritanceErrors,
+  upstreamRelinquished } from './adoption-review.mjs';
 import { createAdopterBaseline, deriveAdopterRevision, adopterHarnessProfile, readAdopterProject,
   ADOPTER_PROJECT_PATH, HARNESS_PROFILE_PATH, validateAdopterHarnessManifest, adopterContractChanged } from './reusable-adopter-project.mjs';
 import { buildAdopterContractArtifacts, isAdopterContractArtifact } from './adopter-api-contract.mjs';
@@ -92,24 +93,44 @@ export function registerAdopterProject(root, reason) {
 
 /**
  * 원본 승계 주장을 포기한다(ADR-0066). 기관 승인 원장에 기록 시각·책임자·사유만 남기고 잠금·투영·하네스 기준선·등록 파일은
- * 고치지 않는다. 되돌리는 명령은 없다 — 다시 결속을 주장하려면 그 원본 릴리스로 새로 생성한다.
+ * 고치지 않는다. 해제를 되돌리는 명령은 없다 — 기록을 지우면 원본 결속 검사가 다시 돌아, 소스가 생성 당시와 같을 때만 통과한다.
  */
 export function detachFromUpstream(root, { owner, reason, now = new Date() } = {}) {
   check(existsSync(resolve(root, 'reusable-base-lock.json')), 'Detach runs only inside a generated project');
   check(typeof owner === 'string' && owner.trim(), 'Detach requires --owner (the person accountable for this project)');
   check(typeof reason === 'string' && reason.trim(), 'Detach requires --reason');
-  const review = read(root, ADOPTION_REVIEW_PATH);
-  check(review.authority === 'adopter-environment-review' && review.product === 'online', 'Unexpected adoption review identity');
-  const current = upstreamInheritanceErrors(review.upstreamInheritance);
-  check(current.length === 0, `Invalid upstream inheritance record: ${current.join('; ')}`);
-  check(review.upstreamInheritance.status === 'inherited', 'Upstream inheritance is already relinquished');
-  const relinquished = { status: 'relinquished', relinquishedAt: now.toISOString().replace(/\.\d{3}Z$/u, 'Z'),
-    owner: owner.trim(), reason: reason.trim() };
-  const errors = upstreamInheritanceErrors(relinquished, { nowMs: now.getTime() });
-  check(errors.length === 0, errors.join('; '));
-  const updated = { ...review, upstreamInheritance: relinquished };
-  writeFileSync(resolve(root, ADOPTION_REVIEW_PATH), render(updated));
-  return updated;
+  const target = resolve(root, ADOPTION_REVIEW_PATH);
+  // 두 해제가 겹치면 나중 것이 앞 기록을 덮지 않게 잠그고, 잠금 안에서 상태를 다시 읽은 뒤 임시 파일을 바꿔 끼운다.
+  const lockPath = `${target}.detach-lock`;
+  let fd;
+  try { fd = openSync(lockPath, 'wx'); } catch { throw new Error('Another detach is in progress (or left its lock file behind)'); }
+  try {
+    const review = read(root, ADOPTION_REVIEW_PATH);
+    assertRelinquishmentTarget(root, review);
+    // 승계 칸이 생기기 전의 원장은 승계 상태로 읽고, 해제할 때 온전한 기록을 쓴다.
+    const inheritance = Object.hasOwn(review, 'upstreamInheritance') ? review.upstreamInheritance : { ...UPSTREAM_INHERITED };
+    const current = upstreamInheritanceErrors(inheritance);
+    check(current.length === 0, `Invalid upstream inheritance record: ${current.join('; ')}`);
+    check(inheritance.status === 'inherited', 'Upstream inheritance is already relinquished');
+    const relinquished = { status: 'relinquished', relinquishedAt: now.toISOString().replace(/\.\d{3}Z$/u, 'Z'),
+      owner: owner.trim(), reason: reason.trim() };
+    const errors = upstreamInheritanceErrors(relinquished, { nowMs: now.getTime() });
+    check(errors.length === 0, errors.join('; '));
+    const updated = { ...review, upstreamInheritance: relinquished };
+    const temporary = `${target}.detach-${process.pid}`;
+    writeFileSync(temporary, render(updated), { flag: 'wx' });
+    renameSync(temporary, target);
+    return updated;
+  } finally {
+    closeSync(fd);
+    unlinkSync(lockPath);
+  }
+}
+
+/** 리브랜딩·스캐폴드 도구가 쓰는 상태 조회. 판정은 CI 와 같은 upstreamRelinquished 하나다. */
+export function adopterStatus(root) {
+  const generated = existsSync(resolve(root, 'reusable-base-lock.json'));
+  return { generated, upstreamInheritance: generated && upstreamRelinquished(root) ? 'relinquished' : 'inherited' };
 }
 
 /**
@@ -126,13 +147,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
-    const usage = 'Usage: init|register|verify|detach [--root PATH] [--reason TEXT] [--owner NAME]';
+    const usage = 'Usage: init|register|verify|detach|status [--root PATH] [--reason TEXT] [--owner NAME]';
     for (let i = 0; i < args.length; i += 2) {
       check(['--root', '--reason', '--owner'].includes(args[i]) && args[i + 1], usage);
       options[args[i].slice(2)] = args[i + 1];
     }
-    check(['init', 'register', 'verify', 'detach'].includes(command), usage);
-    if (command === 'verify') {
+    check(['init', 'register', 'verify', 'detach', 'status'].includes(command), usage);
+    if (command === 'status') {
+      console.log(JSON.stringify(adopterStatus(resolve(options.root))));
+    } else if (command === 'verify') {
       const report = verifyCurrentProject(resolve(options.root));
       console.log(JSON.stringify(report));
       process.exitCode = report.result === 'passed' ? 0 : 1;

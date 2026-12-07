@@ -27,18 +27,14 @@ param (
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 
-# 생성 프로젝트에서는 원본 승계 주장을 포기한 뒤에만 실제로 바꾼다(ADR-0066). 리브랜딩은 생성 당시 소스 결속을 깨므로, 결속을
-# 유지한 채 바꾸면 생성 CI 가 붉고 벗어날 길이 없다. 영향 범위만 보는 -DryRun 은 막지 않는다. 원본 저장소에는 잠금 파일이 없다.
+# 생성 프로젝트에서는 리브랜딩하지 않는다(ADR-0066). 치환이 생성물 하네스가 결속한 구성 표지(config/modules/presets.json)와
+# 원본 검증 이력 스냅숏(config/governance/upstream-verification/)까지 바꿔, 원본 승계를 포기한 뒤에도 하네스가 시작하지 못한다
+# (2026-12-07 실측: 해제한 core 생성물에서 리브랜딩 뒤 하네스 339건 중 133건 실패, 원인은 구성 해시 불일치). 영향 범위만 보는
+# -DryRun 은 막지 않는다. 원본 저장소에는 잠금 파일이 없어 그대로 돈다.
 if (-not $DryRun -and (Test-Path -LiteralPath (Join-Path $RepoRoot 'reusable-base-lock.json'))) {
-    $reviewPath = Join-Path $RepoRoot 'config/governance/adoption-review.json'
-    $relinquished = (Test-Path -LiteralPath $reviewPath) -and
-        ((Get-Content -Raw -Encoding UTF8 -LiteralPath $reviewPath | ConvertFrom-Json).upstreamInheritance.status -eq 'relinquished')
-    if (-not $relinquished) {
-        Write-Host "생성 프로젝트는 원본 결속을 유지하는 동안 리브랜딩하지 않는다. 먼저 원본 승계 주장을 포기한다:" -ForegroundColor Red
-        Write-Host "  node scripts/adopter-project.mjs detach --owner <책임자> --reason <사유>" -ForegroundColor Red
-        Write-Host "  (docs/03-guides/generated-project-additions.md 의 '원본 결속 해제')" -ForegroundColor Red
-        exit 1
-    }
+    Write-Host "생성 프로젝트의 리브랜딩은 지원하지 않는다 — 생성물 하네스가 결속한 구성 표지·원본 검증 이력까지 바뀌어," -ForegroundColor Red
+    Write-Host "원본 결속을 해제해도 하네스가 붉다. 이름이 다른 제품은 원본 저장소를 복제해 리브랜딩하는 경로(getting-started §2)로 만든다." -ForegroundColor Red
+    exit 1
 }
 
 Write-Host "=============================================" -ForegroundColor Cyan

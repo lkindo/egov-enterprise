@@ -44,17 +44,27 @@ npm run verify:adopter
 
 ## 원본 결속 해제
 
-추가 전용 등록 밖의 개발 — 기존 소스 수정, 새 화면·마이그레이션, 의존성 갱신, 리브랜딩(`scripts/rename-project.ps1`), 도메인 뼈대(`scripts/generate-domain.ps1`) — 을 하면 생성 당시 소스 결속이 깨져 생성 CI 가 붉다. 그 개발을 하기로 했으면 먼저 원본 승계 주장을 포기한다.
+추가 전용 등록 밖의 개발 — 기존 소스 수정, 새 화면·마이그레이션, 의존성 갱신, 도메인 뼈대(`scripts/generate-domain.ps1`) — 을 하면 생성 당시 소스 결속이 깨져 생성 CI 가 붉다. 그 개발을 하기로 했으면 먼저 원본 승계 주장을 포기한다.
 
 ```sh
 node scripts/adopter-project.mjs detach --owner "<책임자>" --reason "기관 업무 화면과 마이그레이션을 직접 개발한다"
 ```
 
 - 기관 승인 원장(`config/governance/adoption-review.json`)의 `upstreamInheritance` 가 `relinquished` 가 되고 기록 시각(UTC)·책임자·사유가 남는다. 이 파일을 커밋해 검토자가 보게 한다.
-- 그 뒤 생성 CI·pre-push(`node scripts/adopter-project.mjs verify`)는 원본 결속 검사(거버넌스·UI 거버넌스·진입점 계약) 대신 일반 검증을 돈다: 컴파일·하네스·스키마(벤더 구성은 벤더 통합·차등)·프런트 타입 검사·lint·빌드. CI 의 비밀 스캔·백엔드 시험·프런트 시험은 그대로다. 보고서는 `build/reports/reusable-base/independent.json`(`certificationEligible: false`)이다.
+- 그 뒤 생성 CI·pre-push(`node scripts/adopter-project.mjs verify`)는 원본 결속 검사(거버넌스·UI 거버넌스·진입점 계약) 대신 일반 검증을 돈다: 컴파일·하네스·스키마(벤더 구성은 벤더 통합·차등)·프런트 타입 검사·lint·빌드. CI 의 비밀 스캔·백엔드 시험·프런트 시험은 그대로다. 보고서는 `build/reports/reusable-base/independent.json`(`certificationEligible: false`)이다. 실제 core 생성물에서 해제 뒤 기존 서비스·화면 수정과 새 마이그레이션을 더한 상태로 이 검증이 모두 통과했다(2026-12-07).
+- 벤더 구성은 벤더 기준선(`V1_0__vendor_baseline.sql`)과 번역 입력을 고치면 해제 뒤에도 벤더 통합 단계가 멈춘다 — 스키마는 더 높은 번호의 마이그레이션으로 바꾼다.
 - 잠금·투영·하네스 기준선·`adopter-project.json` 은 고치지 않는다. 해제 뒤에는 추가분 등록(`init`·`register`)을 쓰지 않는다.
-- 해제한 프로젝트는 원본 인증·벤더 인증을 승계한다고 말하지 않는다. 리브랜딩처럼 하네스 기준선이 바뀌는 변경은 `npm run harness:baseline -- --write` 로 다시 동결하고(바뀐 키를 diff 로 확인한다) [SAST 예외 원장](../../config/security/false-positive-review.json)을 재검토한다. 환경 승인은 소스 범위 digest 에 묶여 있어 소스가 바뀌면 다시 받는다.
-- 되돌리는 명령은 없다. 다시 결속을 주장하려면 그 원본 릴리스로 새로 생성한다. `npm run verify`·`verify:full` 은 계속 생성 당시 결속을 검사하므로 해제 뒤에는 실패하는 것이 정상이다.
+- 해제한 프로젝트의 하네스는 새로 더한 Java 를 받고 그 파일에 일반 규칙만 적용한다. 원본 파일이 사라지는 것(삭제·이동)은 그 파일에 묶인 원본 판정이 조용히 빠지므로 해제 뒤에도 거부한다.
+- 해제한 프로젝트는 원본 인증·벤더 인증을 승계한다고 말하지 않는다. 하네스 규칙·예외 목록을 고치면 `npm run harness:baseline -- --write` 로 다시 동결하고(바뀐 키를 diff 로 확인한다) [SAST 예외 원장](../../config/security/false-positive-review.json)을 재검토한다. 환경 승인은 소스 범위 digest 에 묶여 있어 소스가 바뀌면 다시 받는다.
+- 해제 뒤에도 아직 붉은 변경(생성물 안의 검사가 생성 당시 스냅숏을 그대로 대조한다):
+  - 리브랜딩 — 구성 표지·원본 검증 이력 스냅숏까지 바뀌어 하네스가 시작하지 못한다. `rename-project.ps1` 은 생성 프로젝트에서 `-DryRun` 밖에서는 멈춘다.
+  - 원본 Java 파일의 삭제·이동.
+  - 생성 CI 워크플로·Makefile·pre-push 변경 — 하네스의 진입점 계약이 생성 템플릿 전문과 대조한다.
+  - 권한·메뉴 추가 — 권한 생성기·초기 관리자 시드 시험·화면의 권한 영역 시험이 생성 당시 구성을 기대값으로 쓴다.
+  - 환경 승인 실행(`adoption-execute`)의 기술 검증 — 원본 결속 검사(full)를 돈다.
+  
+  남은 결속은 [known-gaps](../../.agent/memory/known-gaps.md) `GAP-COMPOSE-002` 에서 추적한다.
+- 되돌리는 명령은 없다. 기록을 지우면 원본 결속 검사가 다시 돌아 소스가 생성 당시와 같을 때만 통과한다. `npm run verify`·`verify:full` 은 계속 생성 당시 결속을 검사하므로 해제 뒤에는 실패하는 것이 정상이고, 해제한 프로젝트의 보고서는 어느 범위든 인증 증거가 아니다(`certificationEligible: false`).
 - 원본의 갱신은 자동으로 따라오지 않는다. 원본 릴리스의 [도입자 이행 노트](../04-operations/release-runbook.md#5-도입자-이행-노트)를 보고 옮길 변경을 고른다([ADR-0066](../02-architecture/decisions/ADR-0066-adopter-detach-and-upstream-upgrade.md)).
 
 `build/reports/reusable-base/adopter.json`은 등록된 소스의 기술 검증 결과다. `adopterRevision`에는 봉인된 codeScope와 등록 파일의 원시 바이트 SHA가 실리므로 줄 끝이 다른 체크아웃의 등록 SHA는 다를 수 있다. 원본 `full.json`·벤더 인증·기관 승인을 대체하지 않는다. 기관의 권한 부여·업무 시나리오·운영 환경 승인은 현재 소스에 대해 별도로 확보한다. [ADR-0057](../02-architecture/decisions/ADR-0057-adopter-java-and-permission-registration.md)에 경계와 근거가 있다.

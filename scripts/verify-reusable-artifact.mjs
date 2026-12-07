@@ -5,12 +5,13 @@ import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { upstreamRelinquished } from './adoption-review.mjs';
 import { compositionProfiles } from './composition-profiles.mjs';
 import { normalizeBackendLayout } from './reusable-layout.mjs';
 
 // 검증 단계 id 의 정본. 생성기 엔진·서버가 이 목록을 가져가 실패한 단계를 이름으로 말한다.
-// 이 파일은 구성 이름 판정(composition-profiles.mjs, Node 내장만)과 reusable-layout.mjs 밖의 생성기 모듈을 가져오지 않는다 — 이관 제품이
-// 이 셋을 함께 복사한다(generate-migration-product.mjs).
+// 이 파일은 구성 이름 판정(composition-profiles.mjs, Node 내장만)·reusable-layout.mjs·승인 원장 판정(adoption-review.mjs) 밖의 생성기
+// 모듈을 가져오지 않는다 — 이관 제품이 이 넷을 함께 복사한다(generate-migration-product.mjs).
 export const VERIFICATION_STEP_IDS = Object.freeze(['governance', 'ui-governance', 'entrypoints', 'backend', 'typecheck', 'lint', 'build']);
 
 /** 구성의 벤더. PostgreSQL 은 기본 단계표를 쓴다. */
@@ -26,11 +27,6 @@ export const ADOPTER_SCOPE = 'adopter';
  * 승인 원장에 해제 기록이 있을 때만 받는다 — 결속을 유지한 프로젝트가 이 범위로 붉은 결속 검사를 건너뛰지 못하게 한다.
  */
 export const INDEPENDENT_SCOPE = 'independent';
-const ADOPTION_REVIEW_PATH = 'config/governance/adoption-review.json';
-const recordsUpstreamRelinquishment = root => {
-  const path = resolve(root, ADOPTION_REVIEW_PATH);
-  return existsSync(path) && JSON.parse(readFileSync(path, 'utf8')).upstreamInheritance?.status === 'relinquished';
-};
 const GRADLE_OPTIONS = Object.freeze(['--no-daemon', '--warning-mode', 'fail', '--console=plain', '-Dfile.encoding=UTF-8']);
 /** 생성물의 기준선과 도입자 마이그레이션을 실제 Flyway 로 적용한 DB 에서 대조하고, 카탈로그 시험과 시나리오를 돌린다. */
 export const vendorIntegrationStep = (vendor, layout) => ({ id: 'backend', command: 'node', args: ['scripts/project-composer-vendor-integration.mjs', '--input', vendorInputPath(vendor), '--vendor', vendor, '--layout', layout,
@@ -143,7 +139,10 @@ export function verifyReusableArtifact({ root, scope = 'full', run = runCommand 
   const lock = JSON.parse(readFileSync(resolve(root, 'reusable-base-lock.json'), 'utf8'));
   if (!compositionProfiles().includes(lock.profile)) throw new Error('generated product lock is required');
   const layout = normalizeBackendLayout(lock.layout);
-  if (scope === INDEPENDENT_SCOPE && !recordsUpstreamRelinquishment(root)) {
+  // 해제 기록은 모양·대상까지 맞아야 한다(틀리면 여기서 실패한다). 해제한 프로젝트의 어떤 범위 보고서도 인증 증거가 아니다 —
+  // 생성 당시 결속을 다시 검사하는 full 도 돌 수는 있지만 결과는 인증 부적격으로 남고 벤더 지문을 남기지 않는다.
+  const relinquished = upstreamRelinquished(root);
+  if (scope === INDEPENDENT_SCOPE && !relinquished) {
     throw new Error('independent verification requires the upstream relinquishment recorded by `node scripts/adopter-project.mjs detach`');
   }
   const steps = verificationSteps(scope, layout, { vendor: lock.vendorProjection?.vendor });
@@ -152,7 +151,8 @@ export function verifyReusableArtifact({ root, scope = 'full', run = runCommand 
     scope, layout, sourceCommit: lock.sourceCommit, checkedAt: new Date().toISOString(),
     result: 'started', environmentApproved: false, runtimeScenariosExecuted: false, steps: [],
     ...(scope === ADOPTER_SCOPE ? { certificationEligible: false, authority: 'local-adopter-technical-verification' } : {}),
-    ...(scope === INDEPENDENT_SCOPE ? { certificationEligible: false, authority: 'local-independent-verification', upstreamInheritance: 'relinquished' } : {}) };
+    ...(scope === INDEPENDENT_SCOPE ? { authority: 'local-independent-verification' } : {}),
+    ...(relinquished ? { certificationEligible: false, upstreamInheritance: 'relinquished' } : {}) };
   if (scope === ADOPTER_SCOPE) {
     const project = JSON.parse(readFileSync(resolve(root, 'adopter-project.json'), 'utf8'));
     report.adopterRevision = { codeScope: project.revision?.codeScope,
@@ -173,7 +173,7 @@ export function verifyReusableArtifact({ root, scope = 'full', run = runCommand 
       report.steps.push({ step: step.id, command: step.command, result: 'passed', durationMs: Date.now() - step.startedAt });
       step = undefined;
     }
-    if (scope === 'full' && lock.vendorProjection) report.artifactFingerprint = vendorArtifactFingerprint(root);
+    if (scope === 'full' && lock.vendorProjection && !relinquished) report.artifactFingerprint = vendorArtifactFingerprint(root);
     report.result = 'passed';
   } catch (error) {
     if (step) {

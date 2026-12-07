@@ -14,12 +14,15 @@ param (
 
 # 생성 프로젝트에서는 원본 승계 주장을 포기한 뒤에만 뼈대를 만든다(ADR-0066). 새 도메인은 쓰기 API·마이그레이션을 함께 부르므로
 # 추가 전용 등록(ADR-0057, 새 Java·GET 만)으로 받을 수 없고, 결속을 유지한 채 만들면 생성 CI 가 붉다. 원본 저장소에는 잠금 파일이 없다.
-$RepoRoot = Split-Path -Parent $PSScriptRoot
-if (Test-Path -LiteralPath (Join-Path $RepoRoot 'reusable-base-lock.json')) {
-    $reviewPath = Join-Path $RepoRoot 'config/governance/adoption-review.json'
-    $relinquished = (Test-Path -LiteralPath $reviewPath) -and
-        ((Get-Content -Raw -Encoding UTF8 -LiteralPath $reviewPath | ConvertFrom-Json).upstreamInheritance.status -eq 'relinquished')
-    if (-not $relinquished) {
+# 뼈대는 현재 디렉터리 기준 상대 경로로 쓰므로, 판정도 쓰는 곳(현재 디렉터리)의 생성물을 본다. 판정은 CI 와 같은 Node 판정 하나다.
+$TargetRoot = (Get-Location).ProviderPath
+if (Test-Path -LiteralPath (Join-Path $TargetRoot 'reusable-base-lock.json')) {
+    $statusJson = & node (Join-Path $PSScriptRoot 'adopter-project.mjs') status --root $TargetRoot
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "승인 원장의 원본 승계 기록을 읽지 못해 도메인 뼈대를 만들지 않는다(위 오류를 고친다)." -ForegroundColor Red
+        exit 1
+    }
+    if (($statusJson | ConvertFrom-Json).upstreamInheritance -cne 'relinquished') {
         Write-Host "생성 프로젝트는 원본 결속을 유지하는 동안 도메인 뼈대를 만들지 않는다. 먼저 원본 승계 주장을 포기한다:" -ForegroundColor Red
         Write-Host "  node scripts/adopter-project.mjs detach --owner <책임자> --reason <사유>" -ForegroundColor Red
         Write-Host "  (docs/03-guides/generated-project-additions.md 의 '원본 결속 해제')" -ForegroundColor Red

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
 import { createPendingAdoptionReview, upstreamInheritanceErrors, upstreamRelinquished, validateAdoptionReview } from './adoption-review.mjs';
-import { detachFromUpstream, initializeAdopterProject, verifyCurrentProject } from './adopter-project.mjs';
+import { adopterStatus, detachFromUpstream, initializeAdopterProject, verifyCurrentProject } from './adopter-project.mjs';
 import { INDEPENDENT_SCOPE, verificationSteps, verifyReusableArtifact } from './verify-reusable-artifact.mjs';
 
 const REVIEW = 'config/governance/adoption-review.json';
@@ -91,6 +91,53 @@ test('CI·pre-push 검증은 해제 기록이 있을 때만 일반 검증으로 
   assert.equal(report.upstreamInheritance, 'relinquished');
   assert.ok(!independent.some(command => command.includes('verify-reusable-governance')));
   assert.equal(JSON.parse(readFileSync(join(root, 'build/reports/reusable-base/independent.json'), 'utf8')).result, 'passed');
+});
+
+test('해제 기록은 이 생성물의 온라인 원장이어야 하고, 손으로 쓴 불완전한 기록으로는 결속 검사를 건너뛰지 못한다', (t) => {
+  // 다른 구성의 원장을 옮겨 온 경우.
+  const foreign = generatedProject(t);
+  writeFileSync(join(foreign, REVIEW), JSON.stringify(createPendingAdoptionReview({ product: 'online', profile: 'demo' })));
+  assert.throws(() => detachFromUpstream(foreign, { owner: '담당자', reason: '사유', now: NOW }), /profile differs/);
+  writeFileSync(join(foreign, REVIEW), JSON.stringify({ ...createPendingAdoptionReview({ product: 'online', profile: 'demo' }),
+    upstreamInheritance: { status: 'relinquished', relinquishedAt: '2026-12-07T03:00:00Z', owner: '담당자', reason: '사유' } }));
+  assert.throws(() => verifyReusableArtifact({ root: foreign, scope: INDEPENDENT_SCOPE, run: () => assert.fail('ran a step') }), /profile differs/);
+
+  // 상태만 relinquished 로 바꾼 손편집.
+  const partial = generatedProject(t);
+  writeFileSync(join(partial, REVIEW), JSON.stringify({ ...review(partial),
+    upstreamInheritance: { status: 'relinquished', relinquishedAt: null, owner: null, reason: null } }));
+  assert.throws(() => verifyReusableArtifact({ root: partial, scope: INDEPENDENT_SCOPE, run: () => assert.fail('ran a step') }), /invalid upstream inheritance/);
+  assert.throws(() => verifyCurrentProject(partial, { run: () => assert.fail('ran a step') }), /invalid upstream inheritance/);
+});
+
+test('해제한 프로젝트의 어떤 검증 보고서도 인증 적격이 아니다', (t) => {
+  const root = generatedProject(t);
+  detachFromUpstream(root, { owner: '담당자', reason: '사유', now: NOW });
+  const report = verifyReusableArtifact({ root, scope: 'full', run: () => {} });
+  assert.equal(report.certificationEligible, false);
+  assert.equal(report.upstreamInheritance, 'relinquished');
+  assert.equal(report.artifactFingerprint, undefined);
+});
+
+test('승계 칸이 없는 구형 원장은 승계 상태로 읽고, 해제할 때 온전한 기록을 쓴다', (t) => {
+  const root = generatedProject(t);
+  const legacy = review(root);
+  delete legacy.upstreamInheritance;
+  writeFileSync(join(root, REVIEW), JSON.stringify(legacy));
+  assert.equal(upstreamRelinquished(root), false);
+  assert.ok(!validateAdoptionReview(legacy, { repoRoot: root, product: 'online', profile: 'core', environmentId: 'x', scopeDigest: 'y', nowMs: NOW.getTime() })
+    .some(error => error.includes('upstreamInheritance')));
+  assert.deepEqual(adopterStatus(root), { generated: true, upstreamInheritance: 'inherited' });
+  detachFromUpstream(root, { owner: '담당자', reason: '사유', now: NOW });
+  assert.equal(review(root).upstreamInheritance.status, 'relinquished');
+  assert.deepEqual(adopterStatus(root), { generated: true, upstreamInheritance: 'relinquished' });
+});
+
+test('해제는 남은 잠금 파일이 있으면 기록을 쓰지 않는다', (t) => {
+  const root = generatedProject(t);
+  writeFileSync(join(root, `${REVIEW}.detach-lock`), '');
+  assert.throws(() => detachFromUpstream(root, { owner: '담당자', reason: '사유', now: NOW }), /in progress/);
+  assert.equal(review(root).upstreamInheritance.status, 'inherited');
 });
 
 test('해제한 프로젝트는 추가분 등록을 쓰지 않는다', (t) => {

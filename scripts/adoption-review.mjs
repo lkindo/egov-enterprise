@@ -80,9 +80,21 @@ export function upstreamInheritanceErrors(value, { nowMs = Date.now() } = {}) {
 
 export const ADOPTION_REVIEW_PATH = 'config/governance/adoption-review.json';
 
+/** 해제 기록이 이 생성물의 온라인 원장인지 — 다른 제품·구성의 원장을 옮겨 와 해제로 읽히지 않게 한다. */
+function relinquishmentTargetErrors(repoRoot, review) {
+  const errors = [];
+  if (review.schemaVersion !== 1 || review.authority !== 'adopter-environment-review' || review.product !== 'online') {
+    errors.push('relinquishment must be recorded in this project\'s online adoption review');
+  }
+  const lockPath = resolve(repoRoot, 'reusable-base-lock.json');
+  const lock = existsSync(lockPath) ? JSON.parse(readFileSync(containedFile(repoRoot, 'reusable-base-lock.json'), 'utf8')) : null;
+  if (!lock || review.profile !== lock.profile) errors.push('relinquishment profile differs from the generated project lock');
+  return errors;
+}
+
 /**
- * 이 생성 프로젝트가 원본 승계 주장을 포기했는가. 승인 원장이 없거나(원본 저장소·이관 제품) 기록이 없으면 아니다. 기록의 모양이
- * 틀리면 검증 범위를 조용히 고르지 않고 실패한다.
+ * 이 생성 프로젝트가 원본 승계 주장을 포기했는가. 승인 원장이 없거나(원본 저장소·이관 제품) 승계 칸이 없는 구형 원장은 승계 그대로다.
+ * 해제 기록은 모양·대상(이 생성물의 온라인 원장)이 모두 맞아야 한다 — 틀린 기록으로 검증 범위를 조용히 고르지 않고 실패한다.
  */
 export function upstreamRelinquished(repoRoot) {
   const path = resolve(repoRoot, ADOPTION_REVIEW_PATH);
@@ -91,8 +103,17 @@ export function upstreamRelinquished(repoRoot) {
   if (!Object.hasOwn(review, 'upstreamInheritance')) return false;
   const errors = upstreamInheritanceErrors(review.upstreamInheritance);
   if (errors.length) throw new Error(`invalid upstream inheritance record: ${errors.join('; ')}`);
-  return review.upstreamInheritance.status === 'relinquished';
+  if (review.upstreamInheritance.status !== 'relinquished') return false;
+  const target = relinquishmentTargetErrors(repoRoot, review);
+  if (target.length) throw new Error(`invalid upstream inheritance record: ${target.join('; ')}`);
+  return true;
 }
+
+/** 해제 명령이 쓸 원장의 대상 검사(생성물·온라인·구성 일치). 구형 원장도 여기서 받는다. */
+export const assertRelinquishmentTarget = (repoRoot, review) => {
+  const errors = relinquishmentTargetErrors(repoRoot, review);
+  if (errors.length) throw new Error(errors.join('; '));
+};
 
 function assertRepositoryRelative(file) {
   if (!nonempty(file) || isAbsolute(file) || /^[A-Za-z]:/.test(file) || file.includes('\\')
@@ -204,7 +225,10 @@ export function validateAdoptionReview(review, { repoRoot, product, profile, env
   if (!review || typeof review !== 'object' || Array.isArray(review)) return ['adoption review must be an object'];
   const template = createPendingAdoptionReview({ product, profile });
   for (const key of Object.keys(review)) if (!Object.hasOwn(template, key)) errors.push(`unknown adoption field: ${key}`);
-  for (const key of Object.keys(template)) if (!Object.hasOwn(review, key)) errors.push(`missing adoption field: ${key}`);
+  // 승계 칸이 생기기 전의 원장(schemaVersion 1 그대로)은 승계 상태로 읽는다 — CI 범위 판정·해제 명령과 같은 해석이다.
+  for (const key of Object.keys(template)) {
+    if (!Object.hasOwn(review, key) && key !== 'upstreamInheritance') errors.push(`missing adoption field: ${key}`);
+  }
   for (const key of ['schemaVersion', 'authority', 'product', 'profile']) {
     if (review[key] !== template[key]) errors.push(`adoption ${key} does not match requested scope`);
   }
