@@ -1,6 +1,7 @@
 # 선택형 관측 스택 오버레이 (Prometheus + Alertmanager + Grafana)
 #
-#   GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD=<강한_비밀번호> \
+#   ALERT_SMTP_SMARTHOST=smtp.example.go.kr:25 ALERT_EMAIL_FROM=alertmanager@example.go.kr \
+#   ALERT_EMAIL_TO=ops@example.go.kr GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD=<강한_비밀번호> \
 #     docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
 #
 # [보안 경계]
@@ -82,9 +83,28 @@ services:
     container_name: egov-alertmanager
     restart: unless-stopped
     user: "65534:65534"
+    # 경보 메일 수신처는 필수다 — 비어 있으면 compose 가 기동 전에 멈춘다(경보가 아무 데도 가지 않는 관측 스택을 막는다).
+    # 템플릿의 자리 표시(*.invalid)를 이 값으로 바꾼 사본을 /tmp 에서 읽는다. sed 치환에 끼어들 문자는 기동 전에 거부한다.
+    environment:
+      ALERT_SMTP_SMARTHOST: "${ALERT_SMTP_SMARTHOST:?ALERT_SMTP_SMARTHOST(경보 메일 SMTP 서버 host:port)가 필요합니다}"
+      ALERT_EMAIL_FROM: "${ALERT_EMAIL_FROM:?ALERT_EMAIL_FROM(경보 메일 보내는 주소)가 필요합니다}"
+      ALERT_EMAIL_TO: "${ALERT_EMAIL_TO:?ALERT_EMAIL_TO(경보 메일 받는 주소, 여러 명은 쉼표)가 필요합니다}"
+    entrypoint:
+      - /bin/sh
+      - -c
     command:
-      - --config.file=/etc/alertmanager/alertmanager.yml
-      - --storage.path=/alertmanager
+      - >-
+        for value in "$$ALERT_SMTP_SMARTHOST" "$$ALERT_EMAIL_FROM" "$$ALERT_EMAIL_TO"; do
+        case "$$value" in ''|*[!A-Za-z0-9@._+:,-]*) echo 'ALERT_* 값에 쓸 수 없는 문자가 있습니다' >&2; exit 1;; esac;
+        done &&
+        sed -e "s|alert-smtp\.invalid:587|$${ALERT_SMTP_SMARTHOST}|"
+        -e "s|alertmanager@alert-sender\.invalid|$${ALERT_EMAIL_FROM}|"
+        -e "s|alert-recipient@alert-recipient\.invalid|$${ALERT_EMAIL_TO}|"
+        /etc/alertmanager/alertmanager.yml > /tmp/alertmanager.yml &&
+        if grep -v '^[[:space:]]*#' /tmp/alertmanager.yml | grep -q '\.invalid'; then echo '경보 메일 자리 표시가 남았습니다' >&2; exit 1; fi &&
+        exec /bin/alertmanager
+        --config.file=/tmp/alertmanager.yml
+        --storage.path=/alertmanager
     ports:
       - "${ALERTMANAGER_HOST_BIND:-127.0.0.1}:${ALERTMANAGER_PORT:-9093}:9093"
     volumes:

@@ -1,7 +1,7 @@
 # 관측성 기본값 — 메트릭·JSON 로그·경보 예시
 
 이 템플릿이 운영 관측을 위해 **이미 갖춘 것**과 **인수처가 정해야 하는 것**을 구분한다. 수집·보존 스택(PD-OPS-001)과
-경보 수신처는 저장소가 정하지 않는다. 여기 적힌 수치는 모두 시작점이며 운영 트래픽으로 다시 정한다 — 그 운영 증거는 [기관 채택 통제 `operational-assurance`](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)가 요구한다.
+경보를 받을 주소는 저장소가 정하지 않는다 — 관측 스택은 메일 수신처(`ALERT_SMTP_SMARTHOST`·`ALERT_EMAIL_FROM`·`ALERT_EMAIL_TO`)가 없으면 기동하지 않는다. 여기 적힌 수치는 모두 시작점이며 운영 트래픽으로 다시 정한다 — 그 운영 증거는 [기관 채택 통제 `operational-assurance`](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)가 요구한다.
 
 ## 1. 템플릿이 기본 제공하는 것
 
@@ -17,7 +17,7 @@
 | 내구 작업 실패 카운터 | `nuri_durable_work_failed_total{type=...}` — 실행기가 재시도 예산 소진에 따른 FAILED 전이를 기록한 보조 신호. 재기동 전 누적 실패와 시도 예산이 이미 소진된 임대 회수는 상태 gauge로 확인 | [DurableWorkDispatcher](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkDispatcher.java) |
 | OTLP 메트릭 push | 기본 꺼짐. `OTLP_METRICS_EXPORT_ENABLED=true` 와 `OTLP_METRICS_URL` 로 켠다(Boot 4 자체 기본값은 켜짐이라 설정으로 끈다) | [application.yml](../../api-server/src/main/resources/application.yml), [OtlpMetricsExportOptInTest](../../api-server/src/test/java/nuri/api/config/OtlpMetricsExportOptInTest.java) |
 | 경보 규칙 예시 | 429 지속·로그인 실패·첨부 점검 4건·내구 작업 3건 + 수집 대상 다운·부재 2건 + API 5xx·지연·Hikari 풀 타임아웃/대기 4건(`critical` 4건·`warning` 11건), 총 15건 | [prometheus-alert-rules.yml](../../config/observability/prometheus-alert-rules.yml) |
-| Alertmanager 기본 템플릿 | 안전 기본 `null` 수신처 + `critical`/`warning` 및 풀 고갈→5xx 억제 규칙, opt-in webhook 주석 템플릿(`127.0.0.1:9093`, `obs-net` 전용) | [alertmanager.yml](../../config/observability/alertmanager.yml), [docker-compose.observability.yml](../../docker-compose.observability.yml) |
+| Alertmanager 기본 템플릿 | 메일 수신처(`email-default`) + `critical`/`warning` 및 풀 고갈→5xx 억제 규칙, 웹훅 주석 예시(`127.0.0.1:9093`, `obs-net` 전용). 기동할 때 `ALERT_SMTP_SMARTHOST`·`ALERT_EMAIL_FROM`·`ALERT_EMAIL_TO` 로 자리 표시(`*.invalid`)를 바꾼 사본을 읽으며, 셋 중 하나라도 비면 compose 단계에서 멈춘다 | [alertmanager.yml](../../config/observability/alertmanager.yml), [docker-compose.observability.yml](../../docker-compose.observability.yml) |
 | Grafana 기본 대시보드 | Golden Signals 대시보드 JSON 1종(API up·5xx 비율/RPS·p95 지연·HikariCP 활성/대기/타임아웃·429/로그인 401·`tb_sys_job` 상태/적체/실패) 자동 프로비저닝 | [egov-golden-signals.json](../../config/observability/grafana/dashboards/egov-golden-signals.json), [dashboards.yml](../../config/observability/grafana/provisioning/dashboards/dashboards.yml) |
 
 ⚠ 요청 제한 필터는 HTTP 관측 필터보다 먼저 응답을 끝낸다. 그래서 **429 는 `http_server_requests` 에 나타나지 않는다.**
@@ -60,7 +60,19 @@ npm run verify:alerts
 22개 테스트 그룹으로 임계값·지속 시간 전후의 침묵과 발화, 상태 해제, 복제본 집계를 검사한다.
 
 2026-12-05 로컬 검증은 `SUCCESS: 15 rules found`와 22개 테스트 그룹 통과였다. Alertmanager 기본 템플릿
-([alertmanager.yml](../../config/observability/alertmanager.yml))은 `critical`→`warning` 억제와 `EgovDbConnectionPoolTimeout`→`EgovApiServerErrorRateHigh` 억제를 포함하되 수신처를 `'null'` 로 두므로, 운영 웹훅/Slack/PagerDuty 채널·자격 연결과 실제 전달 검증은 인수처가 정한다.
+([alertmanager.yml](../../config/observability/alertmanager.yml))은 `critical`→`warning` 억제와 `EgovDbConnectionPoolTimeout`→`EgovApiServerErrorRateHigh` 억제를 포함하고 경보를 메일로 보낸다.
+관측 오버레이를 켤 때 아래 셋을 함께 준다(값에는 영문·숫자와 `@ . _ + : , -` 만 쓴다 — 기동 스크립트가 다른 문자를 거부한다).
+
+```bash
+ALERT_SMTP_SMARTHOST=smtp.example.go.kr:25 \
+ALERT_EMAIL_FROM=alertmanager@example.go.kr \
+ALERT_EMAIL_TO=ops@example.go.kr,oncall@example.go.kr \
+GRAFANA_ADMIN_USER=admin GRAFANA_ADMIN_PASSWORD=<강한_비밀번호> \
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.observability.yml up -d
+```
+
+SMTP 인증(`smtp_auth_username`·`smtp_auth_password_file`)·TLS 없는 내부 중계·웹훅 전환은 템플릿 머리주석을 따라 기관이 고치고,
+실제 전달은 시험 경보 한 건으로 확인한다(`amtool alert add` 또는 임계값을 잠시 낮춘 규칙).
 
 | 경보 | 조건(시작점) | 먼저 볼 것 |
 |---|---|---|

@@ -78,6 +78,7 @@
 | 업로드 악성코드 검사기 구현이 기본으로 없다 | 운영 기동은 검사기를 등록하거나 검사 없이 받겠다고 명시해야 한다 — [UploadContentScanGuard](../../api-server/src/main/java/nuri/api/config/UploadContentScanGuard.java), [운영 문서](../04-operations/upload-malware-scanning.md) |
 | 프록시를 거치는 백엔드 요청(WebSocket 업그레이드 제외)이 `Connection: close` 다 | 유휴 소켓 재사용이 500 이 되던 것을 막는 선택 — [proxy.ts](../../frontend/src/proxy.ts) 주석 |
 | 화면 번역이 로그인·홈·셸·오류 화면뿐이다 | 화면 단위로 완결해서 옮긴다 — [ADR-0063](../02-architecture/decisions/ADR-0063-korean-english-ui-with-screen-completeness.md) |
+| 공통코드의 사용 중 상세 코드를 로그인 사용자 누구나 읽는다 | 화면이 값과 이름을 잇는 참조 데이터이고 관리 정보(등록자·변경 이력·사용 안 함 코드)는 싣지 않는다 — [CommonCodeLookupApiController](../../api-server/src/main/java/nuri/api/controller/foundation/controller/code/CommonCodeLookupApiController.java) |
 | 감사 실행기가 포화되면 일반 감사 기록을 버린다 | 최선 노력 설계, 거부를 지표와 경고로 남긴다(민감 감사는 업무 트랜잭션과 묶여 버리지 않는다) — [AsyncConfig](../../foundation/src/main/java/nuri/foundation/core/config/AsyncConfig.java), [#1301](https://github.com/lkindo/egov-enterprise/pull/1301) |
 | 서비스 코드만 바꾼 PR 에서 원본의 실 PostgreSQL 스키마 시험이 돌지 않는다 | 생성물 검증이 `schemaValidationTest` 를 돌리고 required `backend-build` 에 집계된다 — [verify-reusable-artifact.mjs](../../scripts/verify-reusable-artifact.mjs), [#1301](https://github.com/lkindo/egov-enterprise/pull/1301) |
 | 댓글을 끈 게시판에서도 기존 댓글을 고치고 지울 수 있다 | [BoardAccessService](../../business-app/src/main/java/nuri/business/service/board/BoardAccessService.java) 주석의 의도 |
@@ -99,7 +100,6 @@
 | 한계 | 근거 |
 |---|---|
 | 기본 백업이 API·프런트를 멈추고 받는다 | DB 와 첨부를 한 시점에 맞추는 설계 — [backup-consistent.sh](../../scripts/backup-consistent.sh) |
-| 경보 수신처 기본값이 비어 있어 경보가 어디로도 가지 않는다 | 기관이 통보 채널을 연결해야 한다 — [alertmanager.yml](../../config/observability/alertmanager.yml) |
 | 배포 헬스 확인이 실패해도 직전 이미지로 자동으로 되돌리지 않는다(재기동 중의 짧은 중단 자체는 §5.3 의 무중단 배포 결정) | [deploy.sh](../../scripts/deploy.sh) |
 | 단일 세션이지만 다른 기기에서 다시 로그인해도 이전 접근 토큰은 만료(설정, 기본 1시간)까지 유효하다 | [AuthServiceImpl](../../business-core/src/main/java/nuri/business/service/auth/impl/AuthServiceImpl.java) 주석 |
 
