@@ -791,13 +791,22 @@ class WorkflowManifestLinterTest {
                 || verifyStep.containsKey("if") || verifyStep.containsKey("continue-on-error")) {
             violations.add("두 이미지 검증 실행 경로 불일치");
         }
+        // 발행·배포 전에 그 두 이미지를 운영 오버레이로 띄워 본다(2026-12-06 배포 사고 #1290 → 운영 형상에서만 드러나는 기동 실패).
+        int smoke = indexOfStep(steps, "Smoke the production overlay with both release images");
+        Map<?, ?> smokeStep = smoke < 0 ? Map.of() : findStep(steps, "Smoke the production overlay with both release images");
+        if (smoke <= verify || scan <= smoke
+                || !Objects.toString(smokeStep.get("run"), "").contains(
+                        "node scripts/run-isolated-release-smoke.mjs --api-image \"$BACKEND_IMAGE_ID\" --frontend-image \"$FRONTEND_IMAGE_ID\"")
+                || smokeStep.containsKey("if") || smokeStep.containsKey("continue-on-error")) {
+            violations.add("두 이미지 검증 뒤·scan 전의 운영 오버레이 기동 스모크 누락 또는 우회");
+        }
         Map<?, ?> scanStep = findStep(steps, "Scan both release images and generate SBOMs");
         if (!"node scripts/release-images.mjs scan".equals(scanStep.get("run"))
                 || scanStep.containsKey("if") || scanStep.containsKey("continue-on-error")) {
             violations.add("두 이미지 scan/SBOM 실행 경로 불일치");
         }
-        for (String stage : List.of("Verify both local release images", "Scan both release images and generate SBOMs",
-                "Publish verified images and complete manifest")) {
+        for (String stage : List.of("Verify both local release images", "Smoke the production overlay with both release images",
+                "Scan both release images and generate SBOMs", "Publish verified images and complete manifest")) {
             Map<?, ?> environment = asMap(findStep(steps, stage).get("env"));
             if (!"${{ steps.build-backend.outputs.imageid }}".equals(environment.get("BACKEND_IMAGE_ID"))
                     || !"${{ steps.build-frontend.outputs.imageid }}".equals(environment.get("FRONTEND_IMAGE_ID"))) {
@@ -858,11 +867,15 @@ class WorkflowManifestLinterTest {
         assertThat(releasePublicationViolations(asMap(new Yaml().load(source)))).isEmpty();
         List<String> fixtures = List.of(
                 source.replaceFirst(
-                        "(?m)(  build-and-push:[^\\r\\n]*\\R\\s+needs: verify\\R\\s+runs-on: ubuntu-latest\\R)\\s+timeout-minutes: 45",
+                        "(?m)(  build-and-push:[^\\r\\n]*\\R\\s+needs: verify\\R\\s+runs-on: ubuntu-latest\\R)\\s+timeout-minutes: 60",
                         "$1"),
                 source.replaceFirst(
-                        "(?m)(  build-and-push:[^\\r\\n]*\\R\\s+needs: verify\\R\\s+runs-on: ubuntu-latest\\R\\s+timeout-minutes: )45",
+                        "(?m)(  build-and-push:[^\\r\\n]*\\R\\s+needs: verify\\R\\s+runs-on: ubuntu-latest\\R\\s+timeout-minutes: )60",
                         "$190"),
+                source.replace("node scripts/run-isolated-release-smoke.mjs --api-image", "echo skipped --api-image"),
+                source.replace("name: Smoke the production overlay with both release images", "name: Skipped smoke"),
+                source.replace("      - name: Smoke the production overlay with both release images",
+                        "      - name: Smoke the production overlay with both release images\n        continue-on-error: true"),
                 source.replace("push: false", "push: true"),
                 source.replace("load: true", "load: false"),
                 source.replace("DOCKER_BUILD_RECORD_UPLOAD: 'false'", "DOCKER_BUILD_RECORD_UPLOAD: 'true'"),
