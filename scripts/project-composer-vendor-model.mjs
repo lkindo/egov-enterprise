@@ -25,6 +25,23 @@ export const REVIEWED_TRIGGER_FUNCTIONS = Object.freeze({
   fn_sync_web_log_prcs_req_msec: { hash: '7f3fc31f92c6b659445b8665f07216727ed3b3ee7c79ea06027a6fe43e9e1be5', intent: { kind: 'sync-pair', legacy: 'prcs_tm', current: 'prcs_req_msec' } },
 });
 
+/**
+ * PostgreSQL 에만 두는 것으로 검토한 인덱스 — 벤더 번역에서 뺀다. 앱은 이 인덱스를 쓰는 질의를 PostgreSQL 에서만 내고
+ * (VendorSqlDialect.supportsReviewedOrderingIndexes), 다른 벤더는 이식 가능한 식으로 같은 순서를 계산한다. 정의가 바뀌면 다시 검토할 때까지
+ * 번역을 멈춘다(트리거 함수 검토 목록과 같다).
+ */
+export const REVIEWED_POSTGRESQL_ONLY_INDEXES = Object.freeze({
+  ix_tb_bbs_item_posting_order: 'CREATE INDEX ix_tb_bbs_item_posting_order ON public.tb_bbs_item USING btree '
+    + '(bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn)',
+});
+
+function postgresqlOnlyIndex(row) {
+  const reviewed = REVIEWED_POSTGRESQL_ONLY_INDEXES[row.name];
+  if (reviewed === undefined) return false;
+  if (row.definition !== reviewed) gap(`PostgreSQL 전용으로 검토한 인덱스 ${row.name} 의 정의가 바뀌었다 — 다시 검토한다: ${row.definition}`);
+  return true;
+}
+
 /** schemaSnapshotSql 은 PostgreSQL 번들 해시의 입력이라 건드리지 않고, 모델에만 필요한 사실을 따로 읽는다. */
 export function vendorSnapshotSql() {
   return `SELECT json_build_object(
@@ -358,7 +375,8 @@ export function buildVendorModel({ snapshot, extras }) {
     const [primaryKey = null, ...extraKeys] = owned('p');
     if (extraKeys.length) gap(`기본 키가 둘이다: ${name}`);
     return { name, comment: comments.get(`${name}.`) ?? null, columns, primaryKey, uniques: owned('u'), foreignKeys: owned('f'), checks: owned('c'),
-      indexes: snapshot.indexes.filter(row => row.table_name === name && !constraintNames.has(row.name)).map(row => parseIndex(row, columnNames, kinds)),
+      indexes: snapshot.indexes.filter(row => row.table_name === name && !constraintNames.has(row.name) && !postgresqlOnlyIndex(row))
+        .map(row => parseIndex(row, columnNames, kinds)),
       triggers: snapshot.triggers.filter(row => row.table_name === name).map(row => parseTrigger(row, functions)) };
   });
   const sequences = snapshot.sequences.filter(row => !identitySequences.has(row.name)).map(row => ({

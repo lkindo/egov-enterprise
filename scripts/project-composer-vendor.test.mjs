@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildVendorModel, parseExpression, tablesInDependencyOrder, VendorTranslationGap } from './project-composer-vendor-model.mjs';
+import { buildVendorModel, parseExpression, REVIEWED_POSTGRESQL_ONLY_INDEXES, tablesInDependencyOrder, VendorTranslationGap } from './project-composer-vendor-model.mjs';
 import { assertCatalogParity, assertCoverage, assertUniqueColumns, createEmission, emitRows, exactNumber, nextValues, renderExpression, violationExpression } from './project-composer-vendor-sql.mjs';
 import { degradationKind, fixedDegradations, loadVendorLedger, MODEL_DEGRADATION_KINDS, selectableVendors, translateForAllVendors, unshownDegradations, VENDOR_ADAPTERS, VENDOR_IDS, VENDOR_LEDGER_PATH, vendorChoices, vendorDegradationNotes, vendorNoticeProblems } from './project-composer-vendors.mjs';
 import { clobLiteral, oracleAdapter } from './project-composer-vendor-oracle.mjs';
@@ -145,6 +145,20 @@ test('constraints and indexes outside the grammar are refused, not dropped', () 
     expression.indexes.push({ table_name: 't_child', name: 'ix_u', definition });
     assert.throws(() => buildVendorModel({ snapshot: expression, extras }), isGap, definition);
   }
+});
+
+test('a reviewed PostgreSQL-only index is left out of the vendor model only while its definition is the reviewed one', () => {
+  const withIndex = definition => {
+    const shape = snapshot();
+    shape.indexes.push({ table_name: 't_child', name: 'ix_tb_bbs_item_posting_order', definition });
+    return shape;
+  };
+  const reviewed = REVIEWED_POSTGRESQL_ONLY_INDEXES.ix_tb_bbs_item_posting_order;
+  const translated = buildVendorModel({ snapshot: withIndex(reviewed), extras });
+  assert.deepEqual(translated.tables.find(table => table.name === 't_child').indexes.map(index => index.name),
+    ['ix_t_child_url', 'ix_t_child_url_trgm'], '검토한 PostgreSQL 전용 인덱스는 벤더로 옮기지 않는다');
+  assert.throws(() => buildVendorModel({ snapshot: withIndex(reviewed.replace('ans_sn)', 'ans_sn DESC)')), extras }),
+    error => isGap(error) && /다시 검토한다/.test(error.message), '정의가 바뀌면 멈춘다');
 });
 
 test('a trigger is translated only while its function body is the reviewed one', () => {

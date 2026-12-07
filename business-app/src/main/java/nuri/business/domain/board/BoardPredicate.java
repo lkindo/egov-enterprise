@@ -135,9 +135,9 @@ public class BoardPredicate {
     }
 
     /**
-     * 게시 기준일(yyyyMMdd) — 작성일자와 게시 시작일 중 늦은 값이다(ADR-0040 결정 4). 새 컬럼 없이 질의에서 계산한다.
-     * 작성일시({@code crt_dt}, KST 저장)를 날짜 문자열로 바꿔 시작일과 사전순으로 비교한다. 시작일이 비었으면 작성일자다.
-     * 작성일시가 없는 행은 null 이 되어 정렬에서 뒤로 간다({@link #postingOrder} 의 nullsLast).
+     * 게시 기준일(yyyyMMdd) — 작성일자와 게시 시작일 중 늦은 값이다(ADR-0040 결정 4). 작성일시({@code crt_dt}, KST 저장)를 날짜
+     * 문자열로 바꿔 시작일과 사전순으로 비교한다. 시작일이 비었으면 작성일자다. 작성일시가 없는 행은 null 이 되어 정렬에서 뒤로 간다.
+     * 이식 가능한 식이라 인덱스로 받지 못한다 — PostgreSQL 은 같은 값을 돌려주는 {@link #postingBaseKey()} 를 쓴다.
      */
     public static StringExpression postingBaseYmd() {
         StringExpression created = Expressions.stringTemplate("format({0} as 'yyyyMMdd')", QBoard.board.crtDt);
@@ -148,12 +148,23 @@ public class BoardPredicate {
     }
 
     /**
-     * 게시판 목록의 일반 정렬(ADR-0040 결정 4): 게시 기준일 내림차순(값이 없으면 뒤), 동률이면 작성일시, 작성 순번
-     * 내림차순, 답글 순번 오름차순이다. 공개 FAQ 와 정렬값 없는 경로가 같은 순서를 쓴다.
+     * {@link #postingBaseYmd()} 와 같은 순서를 주는 DB 함수 {@code fn_bbs_pst_base_ymd}(V2_167) — 작성일시가 없으면 null 대신 빈
+     * 문자열이라 내림차순 맨 뒤(같은 자리)다. 같은 식에 걸린 인덱스({@code ix_tb_bbs_item_posting_order})를 쓰려면 질의가 이 함수를 그대로
+     * 불러야 한다. PostgreSQL 전용이라 {@code VendorSqlDialect#supportsReviewedOrderingIndexes()} 가 참일 때만 쓴다.
      */
-    public static OrderSpecifier<?>[] postingOrder() {
+    public static StringExpression postingBaseKey() {
+        return Expressions.stringTemplate("function('fn_bbs_pst_base_ymd', {0}, {1})",
+                QBoard.board.crtDt, QBoard.board.pstBgngYmd);
+    }
+
+    /**
+     * 게시판 목록의 일반 정렬(ADR-0040 결정 4): 게시 기준일 내림차순(값이 없으면 뒤), 동률이면 작성일시, 작성 순번 내림차순, 답글 순번
+     * 오름차순이다. 공개 FAQ 와 정렬값 없는 경로가 같은 순서를 쓴다. {@code indexed} 면 인덱스 {@code ix_tb_bbs_item_posting_order} 와
+     * 같은 식·방향으로 정렬한다.
+     */
+    public static OrderSpecifier<?>[] postingOrder(boolean indexed) {
         return new OrderSpecifier<?>[] {
-                postingBaseYmd().desc().nullsLast(),
+                indexed ? postingBaseKey().desc() : postingBaseYmd().desc().nullsLast(),
                 QBoard.board.crtDt.desc(),
                 QBoard.board.sortOrdr.desc(),
                 QBoard.board.ansSn.asc()
@@ -167,6 +178,17 @@ public class BoardPredicate {
      */
     public static BooleanExpression pinActiveOn(String ymd) {
         return QBoard.board.upendFixYn.eq("Y").and(QBoard.board.upendFixEndYmd.goe(ymd));
+    }
+
+    /**
+     * {@link #pinActiveOn} 의 여집합 — 값이 비어 있어도 참이어야 해서 {@code pinActiveOn(ymd).not()} 을 쓰지 않는다(비교가 UNKNOWN 이면
+     * NOT 도 UNKNOWN 이라 행이 빠진다). 고정 순위 정렬의 '그 밖(1)' 과 같은 행이다.
+     */
+    public static BooleanExpression notPinnedOn(String ymd) {
+        return QBoard.board.upendFixYn.isNull()
+                .or(QBoard.board.upendFixYn.ne("Y"))
+                .or(QBoard.board.upendFixEndYmd.isNull())
+                .or(QBoard.board.upendFixEndYmd.lt(ymd));
     }
 
     /**

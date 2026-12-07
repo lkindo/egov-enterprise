@@ -221,6 +221,12 @@ public class PostgresqlSqlDialect implements VendorSqlDialect {
         return PRODUCT_NAME;
     }
 
+    /** 기준 스키마(PostgreSQL)는 정렬 함수와 식 인덱스를 마이그레이션으로 가진다(V2_167). */
+    @Override
+    public boolean supportsReviewedOrderingIndexes() {
+        return true;
+    }
+
     /** SQLState 가 위반 종류를 가른다(23514·55P03 등). 드라이버는 오류 번호를 싣지 않는다. */
     @Override
     public VendorErrorCodes errorCodes() {

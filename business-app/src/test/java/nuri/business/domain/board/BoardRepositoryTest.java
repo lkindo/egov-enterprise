@@ -1280,4 +1280,55 @@ class BoardRepositoryTest {
         assertThat(boardRepository.searchArticles(notPinned, PageRequest.of(0, 10)).getContent())
                 .extracting(BoardSearchResult::getPstTtl).containsExactlyInAnyOrder("filter expired", "filter plain");
     }
+
+    /**
+     * 고정 우선 목록은 '고정 중 → 기준일이 오늘 뒤 → 오늘까지' 구간을 나눠 읽는다(V2_167 인덱스). 쪽 경계가 어느 구간에 걸려도 한 질의로
+     * '고정 순위, 기준일' 순 정렬한 결과와 같아야 한다. 일반 사용자는 남의 예약 글을 못 보고 자기 예약 글은 맨 위(고정 다음)에서 본다.
+     */
+    @Test
+    @DisplayName("🚨 고정 우선 목록은 쪽 크기와 쪽 번호가 어떻든 고정 → 예약 → 나머지 순서를 잇고, 일반 사용자에게 남의 예약 글은 없다")
+    void pinnedFirstWindowsStitchSegmentsAcrossPageBoundaries() {
+        String bbs = testMaster.getBbsId();
+        Board pinOld = savePinPost(bbs, "pin old", "N", null, null);
+        Board pinNew = savePinPost(bbs, "pin new", "N", null, null);
+        Board ownScheduled = boardRepository.save(Board.builder().bbsId(bbs).pstTtl("own scheduled").pstCn("b").useYn("Y")
+                .userId("ESNTL_OWNER").pstBgngYmd("20261101").build());
+        Board otherScheduled = boardRepository.save(Board.builder().bbsId(bbs).pstTtl("other scheduled").pstCn("b").useYn("Y")
+                .userId("ESNTL_OTHER").pstBgngYmd("20261105").build());
+        Board n1 = savePinPost(bbs, "n1", "N", null, null);
+        Board n2 = savePinPost(bbs, "n2", "N", null, null);
+        Board n3 = savePinPost(bbs, "n3", "N", "20261012", null);
+        em.flush();
+        setCreatedAt(pinOld, LocalDateTime.of(2026, 10, 1, 9, 0));
+        setCreatedAt(pinNew, LocalDateTime.of(2026, 10, 5, 9, 0));
+        setCreatedAt(ownScheduled, LocalDateTime.of(2026, 10, 10, 9, 0));
+        setCreatedAt(otherScheduled, LocalDateTime.of(2026, 10, 11, 9, 0));
+        setCreatedAt(n1, LocalDateTime.of(2026, 10, 20, 9, 0));
+        setCreatedAt(n2, LocalDateTime.of(2026, 10, 15, 9, 0));
+        setCreatedAt(n3, LocalDateTime.of(2026, 10, 12, 9, 0));
+        markPinned(pinOld, "Y", "20261231");
+        markPinned(pinNew, "Y", "20261231");
+        em.clear();
+
+        BoardSearchCondition owner = pinCondition();
+        owner.setViewerEsntlId("ESNTL_OWNER");
+        owner.setPostingOpenOn(TODAY);
+        List<String> ownerOrder = List.of("pin new", "pin old", "own scheduled", "n1", "n2", "n3");
+        BoardSearchCondition operator = pinCondition();
+        List<String> operatorOrder = List.of("pin new", "pin old", "other scheduled", "own scheduled", "n1", "n2", "n3");
+
+        for (int size = 1; size <= 4; size++) {
+            for (var view : List.of(java.util.Map.entry(owner, ownerOrder), java.util.Map.entry(operator, operatorOrder))) {
+                List<String> stitched = new java.util.ArrayList<>();
+                for (int page = 0; page * size < view.getValue().size(); page++) {
+                    Page<BoardSearchResult> result = boardRepository.searchArticles(view.getKey(), PageRequest.of(page, size));
+                    assertThat(result.getTotalElements()).isEqualTo(view.getValue().size());
+                    result.getContent().forEach(row -> stitched.add(row.getPstTtl()));
+                }
+                assertThat(stitched).as("쪽 크기 %d", size).containsExactlyElementsOf(view.getValue());
+            }
+        }
+        assertThat(boardRepository.searchArticles(owner, PageRequest.of(3, 2)).getContent())
+                .as("마지막 쪽 뒤는 비어 있다").isEmpty();
+    }
 }
