@@ -1280,4 +1280,77 @@ class BoardRepositoryTest {
         assertThat(boardRepository.searchArticles(notPinned, PageRequest.of(0, 10)).getContent())
                 .extracting(BoardSearchResult::getPstTtl).containsExactlyInAnyOrder("filter expired", "filter plain");
     }
+
+    /**
+     * 고정 우선 목록은 PostgreSQL 에서 '고정 중 → 기준일이 오늘 뒤 → 오늘까지' 구간을 나눠 읽고(V2_167 인덱스), 다른 벤더(포트 없음 포함)는
+     * 한 질의로 '고정 순위, 기준일' 순 정렬한다. 쪽 경계가 어느 구간에 걸려도 두 경로가 같은 순서여야 한다. 일반 사용자는 남의 예약 글을
+     * 못 보고 자기 예약 글은 맨 위(고정 다음)에서 본다. 작성일시까지 같은 두 글은 글 번호 순이다.
+     */
+    @Test
+    @DisplayName("🚨 고정 우선 목록은 쪽 크기와 쪽 번호가 어떻든 고정 → 예약 → 나머지 순서를 잇고, 일반 사용자에게 남의 예약 글은 없다")
+    void pinnedFirstWindowsStitchSegmentsAcrossPageBoundaries() {
+        String bbs = testMaster.getBbsId();
+        Board pinOld = savePinPost(bbs, "pin old", "N", null, null);
+        Board pinNew = savePinPost(bbs, "pin new", "N", null, null);
+        Board ownScheduled = boardRepository.save(Board.builder().bbsId(bbs).pstTtl("own scheduled").pstCn("b").useYn("Y")
+                .userId("ESNTL_OWNER").pstBgngYmd("20261101").build());
+        Board otherScheduled = boardRepository.save(Board.builder().bbsId(bbs).pstTtl("other scheduled").pstCn("b").useYn("Y")
+                .userId("ESNTL_OTHER").pstBgngYmd("20261105").build());
+        Board n1 = savePinPost(bbs, "n1", "N", null, null);
+        Board n2 = savePinPost(bbs, "n2", "N", null, null);
+        Board n3 = savePinPost(bbs, "n3", "N", "20261012", null);
+        Board tieA = savePinPost(bbs, "tie a", "N", null, null);
+        Board tieB = savePinPost(bbs, "tie b", "N", null, null);
+        em.flush();
+        setCreatedAt(pinOld, LocalDateTime.of(2026, 10, 1, 9, 0));
+        setCreatedAt(pinNew, LocalDateTime.of(2026, 10, 5, 9, 0));
+        setCreatedAt(ownScheduled, LocalDateTime.of(2026, 10, 10, 9, 0));
+        setCreatedAt(otherScheduled, LocalDateTime.of(2026, 10, 11, 9, 0));
+        setCreatedAt(n1, LocalDateTime.of(2026, 10, 20, 9, 0));
+        setCreatedAt(n2, LocalDateTime.of(2026, 10, 15, 9, 0));
+        setCreatedAt(n3, LocalDateTime.of(2026, 10, 12, 9, 0));
+        setCreatedAt(tieA, LocalDateTime.of(2026, 10, 2, 9, 0));
+        setCreatedAt(tieB, LocalDateTime.of(2026, 10, 2, 9, 0));
+        markPinned(pinOld, "Y", "20261231");
+        markPinned(pinNew, "Y", "20261231");
+        em.clear();
+
+        BoardSearchCondition owner = pinCondition();
+        owner.setViewerEsntlId("ESNTL_OWNER");
+        owner.setPostingOpenOn(TODAY);
+        List<String> ownerOrder = List.of("pin new", "pin old", "own scheduled", "n1", "n2", "n3", "tie a", "tie b");
+        BoardSearchCondition operator = pinCondition();
+        List<String> operatorOrder = List.of("pin new", "pin old", "other scheduled", "own scheduled", "n1", "n2", "n3", "tie a", "tie b");
+
+        // 이 조각은 JpaConfig 가 기본 벤더(PostgreSQL) 포트를 싣는다 — 두 경로를 포트를 골라 직접 만든다(H2 는 시험용 함수 별칭이 받는다).
+        BoardRepositoryImpl portable = new BoardRepositoryImpl(em, new org.springframework.beans.factory.support.StaticListableBeanFactory()
+                .getBeanProvider(nuri.foundation.core.persistence.VendorSqlDialect.class));
+        BoardRepositoryImpl indexed = new BoardRepositoryImpl(em, new org.springframework.beans.factory.support.StaticListableBeanFactory(
+                java.util.Map.of("vendorSqlDialect", new nuri.foundation.core.persistence.PostgresqlSqlDialect()))
+                .getBeanProvider(nuri.foundation.core.persistence.VendorSqlDialect.class));
+        var paths = List.of(java.util.Map.entry("이식 가능한 식(포트 없음)", portable), java.util.Map.entry("구간 읽기(PostgreSQL 포트)", indexed));
+        for (var path : paths) {
+            for (int size = 1; size <= 4; size++) {
+                for (var view : List.of(java.util.Map.entry(owner, ownerOrder), java.util.Map.entry(operator, operatorOrder))) {
+                    List<String> stitched = new java.util.ArrayList<>();
+                    for (int page = 0; page * size < view.getValue().size(); page++) {
+                        Page<BoardSearchResult> result = path.getValue().searchArticles(view.getKey(), PageRequest.of(page, size));
+                        assertThat(result.getTotalElements()).isEqualTo(view.getValue().size());
+                        result.getContent().forEach(row -> stitched.add(row.getPstTtl()));
+                    }
+                    assertThat(stitched).as("%s, 쪽 크기 %d", path.getKey(), size).containsExactlyElementsOf(view.getValue());
+                }
+            }
+            assertThat(path.getValue().searchArticles(owner, PageRequest.of(4, 2)).getContent())
+                    .as("%s: 마지막 쪽 뒤는 비어 있다", path.getKey()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("구간 읽기(PostgreSQL 함수 사용)는 그 함수를 검토한 벤더 포트가 있을 때만 고른다 — 포트를 모르면 이식 가능한 식이다")
+    void indexedOrderingNeedsAReviewedVendorPort() {
+        assertThat(BoardRepositoryImpl.indexedOrdering(null)).isFalse();
+        assertThat(BoardRepositoryImpl.indexedOrdering(new nuri.foundation.core.persistence.PostgresqlSqlDialect())).isTrue();
+        assertThat(BoardRepositoryImpl.indexedOrdering(new nuri.foundation.core.persistence.OracleSqlDialect())).isFalse();
+    }
 }

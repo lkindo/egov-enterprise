@@ -143,6 +143,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [database-optimization-guide.md](04-operations/database-optimization-guide.md) | DB 최적화 |
 | [performance-optimization-guide.md](04-operations/performance-optimization-guide.md) | 성능 최적화 |
 | [load-test-guide.md](04-operations/load-test-guide.md) | k6 부하 테스트 |
+| [data-volume-measurements.md](04-operations/data-volume-measurements.md) | 데이터 규모 실측(게시판 50만·CMS 이력 5,000·공통코드 3,000·화면 LCP)과 기준 판정 |
 | [dependabot-alert-census.md](04-operations/dependabot-alert-census.md) | 의존성 취약점 판정 절차 |
 | [third-party-notices.md](04-operations/third-party-notices.md) | 서드파티 오픈소스·표준프레임워크(Apache-2.0)·외부 스킬·DB 벤더 드라이버/이미지 라이선스 고지 |
 | [readiness-followups.md](04-operations/readiness-followups.md) | 운영 검증 경계 — 날짜·입력, 화면 연결·문구 편차, 첨부 점검, IP 신뢰, ZAP, 이관 리허설 범위와 실측 원문 |

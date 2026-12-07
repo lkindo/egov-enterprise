@@ -151,4 +151,13 @@ public interface VendorSqlDialect {
     default java.time.LocalDateTime storedTimestamp(java.time.LocalDateTime value) {
         return value.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
     }
+
+    /**
+     * 이 벤더 스키마에 PostgreSQL 전용으로 검토한 정렬 함수와 그 식 인덱스(V2_167 의 게시 기준일 등)가 있는가. 벤더 번역기는 그 인덱스를
+     * 옮기지 않으므로({@code REVIEWED_POSTGRESQL_ONLY_INDEXES}) 다른 벤더는 거짓이다 — 질의가 그 함수를 부르지 않고 이식 가능한 식으로 같은
+     * 순서를 계산한다.
+     */
+    default boolean supportsReviewedOrderingIndexes() {
+        return false;
+    }
 }

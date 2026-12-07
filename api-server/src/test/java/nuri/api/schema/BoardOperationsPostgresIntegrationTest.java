@@ -55,10 +55,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * 정렬(결정 3·4), B2 — 상단 고정 우선 정렬·고정 조건·상한 집계와 동시 고정의 상한 직렬화(결정 5), B3 — 같은 사람의 동시 추천
  * 취소가 추천 수를 한 번만 줄이는 것(결정 6)이다.
  *
- * <p>[왜 H2 만으로는 안 되나] 게시 기준일은 HQL {@code format(crtDt as 'yyyyMMdd')} 로 작성일자를 문자열로 바꾸는데, 이 함수는
- * 방언마다 번역이 다르다(H2 {@code formatdatetime}, PostgreSQL {@code to_char}). 또 내림차순에서 NULL 의 기본 위치가 두 DB 에서
- * 반대다(H2 는 뒤, PostgreSQL 은 앞) — 작성일시가 없는 행을 뒤로 보내는 {@code nullsLast} 는 PostgreSQL 에서만 검증된다.
- * H2 시험(BoardRepositoryTest)이 같은 순서를 보더라도 운영 DB 의 번역과 NULL 위치는 여기서만 증명된다.
+ * <p>[왜 H2 만으로는 안 되나] 게시 기준일은 DB 함수 {@code fn_bbs_pst_base_ymd}(V2_167)가 계산하고 같은 식의 인덱스가 순서를
+ * 받는다. H2 시험(BoardRepositoryTest)은 같은 값을 돌려주는 시험용 별칭으로 돌므로, 운영 DB 의 함수 정의(작성일시가 없는 행을
+ * 맨 뒤로 보내는 빈 문자열 포함)와 인덱스 사용은 여기서만 증명된다.
  *
  * <p>[상한의 직렬화] 같은 게시판의 동시 고정은 마스터 행 비관 잠금으로 줄을 선다. 잠금이 없으면 두 요청이 모두 커밋 전 집계(0건)를
  * 보고 상한 1 을 함께 넘긴다 — 행 잠금 의미는 H2 와 달라 여기서만 증명된다.
@@ -198,6 +197,57 @@ class BoardOperationsPostgresIntegrationTest {
         assertThat(faq).containsExactly("F", "A", "E", "D", "C", "B", "N");
         assertThat(inTransaction(() -> boards.countActivePins(bbsId, TODAY))).isEqualTo(1L);
         assertThat(inTransaction(() -> boards.countActivePins(bbsId, "20261024"))).isZero();
+    }
+
+    /**
+     * 고정 우선 목록은 PostgreSQL 에서 '고정 중 → 기준일이 오늘 뒤 → 오늘까지' 구간을 나눠 읽는다(V2_167). 쪽 크기를 바꿔 이어 붙여도
+     * 한 질의로 정렬한 순서(위 시험의 기대값)와 같아야 하고, 기준일 순서는 정렬 단계 없이 식 인덱스로 읽혀야 한다 — 질의가 인덱스와
+     * 다른 식을 쓰면 50만 건 게시판에서 첫 쪽이 0.6초로 돌아간다. 다른 벤더(벤더 시험)는 이식 가능한 식으로 같은 순서를 내는 데까지만 본다.
+     */
+    @Test
+    @DisplayName("PostgreSQL 에서 고정 우선 목록은 쪽 경계를 넘어도 한 번에 정렬한 순서와 같고, 기준일 순서는 식 인덱스로 읽힌다")
+    void pinFirstWindowsStitchAndUseThePostingOrderIndex() {
+        pin("F", "Y", TODAY);
+        BoardSearchCondition operator = readAll(null);
+        operator.setPinFirst(true);
+        BoardSearchCondition owner = visible(author);
+        owner.setPinFirst(true);
+        BoardSearchCondition other = visible("ESNTL_OTHER");
+        other.setPinFirst(true);
+        var expectations = List.of(
+                java.util.Map.entry(operator, List.of("F", "S", "A", "E", "D", "C", "B", "X", "N")),
+                java.util.Map.entry(owner, List.of("F", "S", "A", "E", "D", "C", "B", "N")),
+                java.util.Map.entry(other, List.of("F", "A", "E", "D", "C", "B", "N")));
+        for (int size = 1; size <= 4; size++) {
+            for (var expected : expectations) {
+                List<String> stitched = new ArrayList<>();
+                for (int page = 0; page * size < expected.getValue().size(); page++) {
+                    PageRequest request = PageRequest.of(page, size);
+                    stitched.addAll(inTransaction(() -> boards.searchArticles(expected.getKey(), request).getContent()
+                            .stream().map(BoardSearchResult::getPstTtl).toList()));
+                }
+                assertThat(stitched).as("쪽 크기 %d", size).containsExactlyElementsOf(expected.getValue());
+            }
+        }
+        if (!VendorTestSql.isPostgresql(jdbc)) {
+            return;
+        }
+
+        assertThat(jdbc.queryForList("SELECT indexdef FROM pg_indexes WHERE schemaname = current_schema()"
+                + " AND indexname IN ('ix_tb_bbs_item_posting_order', 'ix_tb_bbs_item_upend_fix') ORDER BY indexname", String.class))
+                .containsExactly(
+                        "CREATE INDEX ix_tb_bbs_item_posting_order ON public.tb_bbs_item USING btree (bbs_id,"
+                                + " fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn, pst_sn)",
+                        "CREATE INDEX ix_tb_bbs_item_upend_fix ON public.tb_bbs_item USING btree (bbs_id, upend_fix_end_ymd)"
+                                + " WHERE ((upend_fix_yn)::text = 'Y'::text)");
+        // 행이 아홉 개뿐이라 순차 스캔을 끄고 본다 — 인덱스가 이 순서를 받을 수 있으면 정렬 단계 없이 인덱스를 읽는다.
+        String plan = new TransactionTemplate(transactionManager).execute(status -> {
+            jdbc.execute("SET LOCAL enable_seqscan = off");
+            return String.join("\n", jdbc.queryForList("EXPLAIN SELECT pst_sn FROM tb_bbs_item WHERE bbs_id = ?"
+                    + " ORDER BY fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn, pst_sn LIMIT 10",
+                    String.class, bbsId));
+        });
+        assertThat(plan).contains("Index Scan using ix_tb_bbs_item_posting_order").doesNotContain("Sort");
     }
 
     /**

@@ -3,11 +3,13 @@ package nuri.business.domain.board;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.OrderSpecifier;
+import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.Projections;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.NumberExpression;
 import com.querydsl.jpa.impl.JPAQueryFactory;
 import jakarta.persistence.EntityManager;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -17,13 +19,29 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import nuri.foundation.core.board.BoardPostAccessPort.PostRef;
+import nuri.foundation.core.persistence.VendorSqlDialect;
 
 public class BoardRepositoryImpl implements BoardRepositoryCustom {
 
         private final JPAQueryFactory queryFactory;
+        private final ObjectProvider<VendorSqlDialect> vendorSql;
 
-        public BoardRepositoryImpl(EntityManager em) {
+        public BoardRepositoryImpl(EntityManager em,
+                        ObjectProvider<VendorSqlDialect> vendorSql) {
                 this.queryFactory = new JPAQueryFactory(em);
+                this.vendorSql = vendorSql;
+        }
+
+        private boolean indexedOrdering() {
+                return indexedOrdering(vendorSql.getIfAvailable());
+        }
+
+        /**
+         * 게시 기준일을 식 인덱스로 받는 벤더(PostgreSQL)인가. 포트가 없으면 아니다 — 그 함수는 PostgreSQL 마이그레이션에만 있어서, 벤더를
+         * 모르는 채 부르면 다른 DB 에서 질의가 실패한다. 이식 가능한 식은 어느 벤더에서나 같은 순서를 준다(느릴 뿐이다).
+         */
+        static boolean indexedOrdering(VendorSqlDialect dialect) {
+                return dialect != null && dialect.supportsReviewedOrderingIndexes();
         }
 
         @Override
@@ -157,11 +175,17 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
 
                 // 일반 정렬은 게시 기준일(작성일자와 게시 시작일 중 늦은 값) 순이다(ADR-0040 결정 4) — 정렬값이 없거나
                 //   'date'·모르는 값이면 그 순서이고, 'views'·'comments' 는 그 열을 먼저 본 뒤 같은 순서로 동률을 가른다(결정적 순서).
-                OrderSpecifier<?>[] orderSpecifiers = BoardPredicate.postingOrder();
+                boolean indexed = indexedOrdering();
+                OrderSpecifier<?>[] orderSpecifiers = BoardPredicate.postingOrder(indexed);
                 // [ADR-0040 결정 5, D-15] 게시판 목록은 기본·최신순(정렬값 없음·'date'·모르는 값)에서 고정 중인 글을 맨 앞에 둔다.
                 //   사용자가 고른 조회순·댓글순과 고정 우선을 끈 경로(통합 검색)는 그대로다. 고정 판정의 기준일은 서버 기준일이다.
+                //   식 인덱스가 있는 벤더는 구간을 나눠 인덱스로 읽고, 없는 벤더는 한 질의에서 고정 순위를 앞에 두고 정렬한다(같은 순서).
                 boolean userChosenOrder = "views".equals(condition.getOrderBy()) || "comments".equals(condition.getOrderBy());
                 if (condition.isPinFirst() && !userChosenOrder && StringUtils.hasText(condition.getBaseYmd())) {
+                        if (indexed) {
+                                return new PageImpl<>(pinnedFirstWindow(condition, pageable, builder, boardInUse, communityScope),
+                                                pageable, countArticles(builder, boardInUse, communityScope));
+                        }
                         orderSpecifiers = leading(BoardPredicate.pinFirstOrder(condition.getBaseYmd()), orderSpecifiers);
                 }
 
@@ -183,7 +207,125 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                         }
                 }
 
-                List<BoardSearchResult> results = queryFactory
+                List<BoardSearchResult> results = selectArticles()
+                                .where(builder, boardInUse, communityScope)
+                                .orderBy(orderSpecifiers)
+                                .offset(pageable.getOffset())
+                                .limit(pageable.getPageSize())
+                                .fetch();
+
+                return new PageImpl<>(results, pageable, countArticles(builder, boardInUse, communityScope));
+        }
+
+        /**
+         * 고정 우선 목록의 한 쪽. 순서는 '지금 고정 중인 글 → 게시 기준일이 오늘보다 뒤인 글 → 오늘까지인 글' 이고, 각 구간 안은
+         * {@link BoardPredicate#postingOrder(boolean)} 다 — 한 질의로 '고정 순위, 기준일' 순으로 정렬한 결과와 같다.
+         *
+         * <p>[왜 나눠 읽는가] 고정 순위는 오늘 날짜로 정해져 인덱스 키에 넣을 수 없다. 한 질의로 정렬하면 게시판 글을 모두 읽고
+         * 정렬한다(50만 건에서 첫 쪽 0.6초). 고정 글은 부분 인덱스로, 나머지는 기준일 식 인덱스(V2_167) 순서로 필요한 만큼만 읽는다.
+         * 기준일이 오늘보다 뒤인 글(게시 전 예약 글)은 대개 일반 사용자에게 보이지 않으므로 앞에 몰려 있으면 인덱스가 그 글들을
+         * 하나씩 거르게 된다 — 그래서 그 구간을 따로 읽고, 일반 사용자에게는 볼 수 있는 행만 담는 조건을 더해 인덱스로 좁힌다.
+         *
+         * <p>[구간 사이] 구간마다 SQL 의 offset·limit 로 쪽에 들 행만 읽는다. 쪽의 시작이 한 구간을 다 지나치면(그 구간에서 읽은 행이 없으면)
+         * 그 구간의 건수만큼 덜 건너뛰고 다음 구간을 읽는다. 문장마다 스냅숏이 따로라(READ COMMITTED) 그 사이에 고정이 풀린 글이 다음
+         * 구간에 또 나올 수 있어 이미 담은 글은 다음 구간의 조건에서 뺀다. 그 사이에 글이 늘거나 고정된 글은 그 한 번의 응답에서 겹치거나
+         * 빠질 수 있다(건수 질의와 같은 정도) — 건너뛸 수가 음수가 되지는 않게 한다.
+         */
+        private List<BoardSearchResult> pinnedFirstWindow(BoardSearchCondition condition, Pageable pageable,
+                        BooleanBuilder builder, BooleanExpression boardInUse, BooleanExpression communityScope) {
+                String today = condition.getBaseYmd();
+                OrderSpecifier<?>[] order = BoardPredicate.postingOrder(true);
+                int size = pageable.getPageSize();
+                List<BoardSearchResult> window = new java.util.ArrayList<>(size);
+
+                List<BoardSearchResult> pinned = selectArticles()
+                                .where(builder, boardInUse, communityScope, BoardPredicate.pinActiveOn(today))
+                                .orderBy(order)
+                                .fetch();
+                long skip = pageable.getOffset();
+                if (skip < pinned.size()) {
+                        int from = (int) skip;
+                        window.addAll(pinned.subList(from, Math.min(pinned.size(), from + size)));
+                        skip = 0;
+                } else {
+                        skip -= pinned.size();
+                }
+                if (window.size() == size) {
+                        return window;
+                }
+
+                BooleanExpression notPinned = BoardPredicate.notPinnedOn(today);
+                Predicate[] upcoming = { builder, boardInUse, communityScope, notPinned,
+                                BoardPredicate.postingBaseKey().gt(today), visibleUpcomingHint(condition, today) };
+                List<BoardSearchResult> upcomingRows = selectArticles()
+                                .where(upcoming)
+                                .where(notTaken(window))
+                                .orderBy(order)
+                                .offset(skip)
+                                .limit(size - window.size())
+                                .fetch();
+                if (upcomingRows.isEmpty() && skip > 0) {
+                        skip = Math.max(0, skip - countWhere(upcoming));
+                } else {
+                        skip = 0;
+                }
+                window.addAll(upcomingRows);
+                if (window.size() == size) {
+                        return window;
+                }
+
+                window.addAll(selectArticles()
+                                .where(builder, boardInUse, communityScope, notPinned,
+                                                BoardPredicate.postingBaseKey().loe(today), notTaken(window))
+                                .orderBy(order)
+                                .offset(skip)
+                                .limit(size - window.size())
+                                .fetch());
+                return window;
+        }
+
+        /**
+         * 게시 기준일이 오늘보다 뒤인 글 가운데 일반 사용자가 볼 수 있는 행을 담는 조건 — 결과를 바꾸지 않고 인덱스로 좁힌다.
+         * 그런 글은 시작일이 오늘 뒤라 게시 기간 밖이어서 작성자 본인만 보거나, 시작일이 없거나 지났는데 작성일자가 오늘 뒤인 글이다
+         * (작성일시는 서버 KST 시각이라 보통 없다). 게시 기간 조건을 받지 않는 전체 열람 권한자에게는 걸지 않는다.
+         */
+        private static BooleanExpression visibleUpcomingHint(BoardSearchCondition condition, String today) {
+                if (!StringUtils.hasText(condition.getPostingOpenOn())) {
+                        return null;
+                }
+                BooleanExpression createdLater = QBoard.board.crtDt.goe(java.time.LocalDate
+                                .parse(today, java.time.format.DateTimeFormatter.BASIC_ISO_DATE).plusDays(1).atStartOfDay());
+                return StringUtils.hasText(condition.getViewerEsntlId())
+                                ? QBoard.board.userId.eq(condition.getViewerEsntlId()).or(createdLater)
+                                : createdLater;
+        }
+
+        /**
+         * 앞 구간에서 이미 담은 글을 빼는 조건 — 담은 글이 있으면 건너뛸 수는 0 이라(앞 구간이 쪽을 채우기 시작했다) offset 계산에는
+         * 끼어들지 않는다.
+         */
+        private static BooleanExpression notTaken(List<BoardSearchResult> window) {
+                return window.isEmpty() ? null
+                                : QBoard.board.pstSn.notIn(window.stream().map(BoardSearchResult::getPstSn).toList());
+        }
+
+        private long countArticles(BooleanBuilder builder, BooleanExpression boardInUse, BooleanExpression communityScope) {
+                return countWhere(builder, boardInUse, communityScope);
+        }
+
+        private long countWhere(Predicate... where) {
+                Long total = queryFactory
+                                .select(QBoard.board.count())
+                                .from(QBoard.board)
+                                .innerJoin(QBoardMaster.boardMaster)
+                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
+                                .where(where)
+                                .fetchOne();
+                return total != null ? total : 0L;
+        }
+
+        private com.querydsl.jpa.impl.JPAQuery<BoardSearchResult> selectArticles() {
+                return queryFactory
                                 .select(Projections.fields(BoardSearchResult.class,
                                                  QBoard.board.pstSn,
                                                  QBoard.board.bbsId,
@@ -215,23 +357,7 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                                  QBoardMaster.boardMaster.bbsTtl.as("bbsTtl")))
                                 .from(QBoard.board)
                                 .innerJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
-                                .where(builder, boardInUse, communityScope)
-                                .orderBy(orderSpecifiers)
-                                .offset(pageable.getOffset())
-                                .limit(pageable.getPageSize())
-                                .fetch();
-
-                Long total = queryFactory
-                                .select(QBoard.board.count())
-                                .from(QBoard.board)
-                                .innerJoin(QBoardMaster.boardMaster)
-                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
-                                .where(builder, boardInUse, communityScope)
-                                .fetchOne();
-
-                return new PageImpl<>(results, pageable,
-                                total != null ? total.longValue() : 0L);
+                                .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId));
         }
 
         @Override
@@ -297,7 +423,7 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                 .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
                                 .where(visibility)
                                 // 게시판 목록의 기본 정렬과 같다(ADR-0040 결정 4·5) — 고정 중인 글이 먼저, 그다음 게시 기준일 순이다.
-                                .orderBy(leading(BoardPredicate.pinFirstOrder(today), BoardPredicate.postingOrder()))
+                                .orderBy(leading(BoardPredicate.pinFirstOrder(today), BoardPredicate.postingOrder(indexedOrdering())))
                                 .offset(pageable.getOffset())
                                 .limit(pageable.getPageSize())
                                 .fetch();

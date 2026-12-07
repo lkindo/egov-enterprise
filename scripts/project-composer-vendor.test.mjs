@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { buildVendorModel, parseExpression, tablesInDependencyOrder, VendorTranslationGap } from './project-composer-vendor-model.mjs';
+import { buildVendorModel, parseExpression, REVIEWED_POSTGRESQL_ONLY_INDEXES, tablesInDependencyOrder, VendorTranslationGap } from './project-composer-vendor-model.mjs';
 import { assertCatalogParity, assertCoverage, assertUniqueColumns, createEmission, emitRows, exactNumber, nextValues, renderExpression, violationExpression } from './project-composer-vendor-sql.mjs';
 import { degradationKind, fixedDegradations, loadVendorLedger, MODEL_DEGRADATION_KINDS, selectableVendors, translateForAllVendors, unshownDegradations, VENDOR_ADAPTERS, VENDOR_IDS, VENDOR_LEDGER_PATH, vendorChoices, vendorDegradationNotes, vendorNoticeProblems } from './project-composer-vendors.mjs';
 import { clobLiteral, oracleAdapter } from './project-composer-vendor-oracle.mjs';
@@ -145,6 +145,32 @@ test('constraints and indexes outside the grammar are refused, not dropped', () 
     expression.indexes.push({ table_name: 't_child', name: 'ix_u', definition });
     assert.throws(() => buildVendorModel({ snapshot: expression, extras }), isGap, definition);
   }
+});
+
+test('a reviewed PostgreSQL-only index is left out of the vendor model only while its definition and function body are the reviewed ones', () => {
+  const withIndex = definition => {
+    const shape = snapshot();
+    shape.indexes.push({ table_name: 't_child', name: 'ix_tb_bbs_item_posting_order', definition });
+    return shape;
+  };
+  // V2_167 을 적용한 PostgreSQL 17 의 pg_get_functiondef 출력 그대로다 — 검토 목록의 해시가 이 본문의 것이어야 한다.
+  const reviewedBody = ['CREATE OR REPLACE FUNCTION public.fn_bbs_pst_base_ymd(p_crt_dt timestamp without time zone, p_pst_bgng_ymd character varying)',
+    ' RETURNS character varying', ' LANGUAGE sql', ' IMMUTABLE PARALLEL SAFE', 'AS $function$',
+    "    SELECT COALESCE(CASE WHEN p_pst_bgng_ymd IS NOT NULL AND p_pst_bgng_ymd > to_char(p_crt_dt, 'YYYYMMDD')",
+    "                         THEN p_pst_bgng_ymd ELSE to_char(p_crt_dt, 'YYYYMMDD') END, '')", '$function$', ''].join('\n');
+  const withBody = body => ({ ...extras, functions: body === undefined ? [] : [{ name: 'fn_bbs_pst_base_ymd', definition: body }] });
+  const reviewed = REVIEWED_POSTGRESQL_ONLY_INDEXES.ix_tb_bbs_item_posting_order.definition;
+  const translated = buildVendorModel({ snapshot: withIndex(reviewed), extras: withBody(reviewedBody) });
+  assert.deepEqual(translated.tables.find(table => table.name === 't_child').indexes.map(index => index.name),
+    ['ix_t_child_url', 'ix_t_child_url_trgm'], '검토한 PostgreSQL 전용 인덱스는 벤더로 옮기지 않는다');
+  assert.throws(() => buildVendorModel({ snapshot: withIndex(reviewed.replace('pst_sn)', 'pst_sn DESC)')), extras: withBody(reviewedBody) }),
+    error => isGap(error) && /정의가 바뀌었다/.test(error.message), '인덱스 정의가 바뀌면 멈춘다');
+  // 인덱스 정의는 그대로 두고 함수 본문만 '작성일자만' 으로 바꾼 변경을 잡는다.
+  assert.throws(() => buildVendorModel({ snapshot: withIndex(reviewed),
+    extras: withBody(reviewedBody.replace("THEN p_pst_bgng_ymd ELSE to_char(p_crt_dt, 'YYYYMMDD')", "THEN to_char(p_crt_dt, 'YYYYMMDD') ELSE to_char(p_crt_dt, 'YYYYMMDD')")) }),
+  error => isGap(error) && /본문이 바뀌었다/.test(error.message), '함수 본문이 바뀌면 멈춘다');
+  assert.throws(() => buildVendorModel({ snapshot: withIndex(reviewed), extras: withBody(undefined) }),
+    error => isGap(error) && /본문을 읽지 못했다/.test(error.message), '함수 본문을 못 읽으면 멈춘다');
 });
 
 test('a trigger is translated only while its function body is the reviewed one', () => {

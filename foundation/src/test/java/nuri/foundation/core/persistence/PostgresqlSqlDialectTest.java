@@ -48,6 +48,16 @@ class PostgresqlSqlDialectTest {
     }
 
     @Test
+    @DisplayName("검토한 정렬 함수·식 인덱스(V2_167)는 기준 스키마인 PostgreSQL 에만 있다 — 다른 벤더는 이식 가능한 식으로 정렬한다")
+    void onlyPostgresqlHasTheReviewedOrderingIndexes() {
+        assertThat(dialect.supportsReviewedOrderingIndexes()).isTrue();
+        for (VendorSqlDialect other : List.of(new OracleSqlDialect(), new MariaDbSqlDialect(), new MySqlSqlDialect(),
+                new SqlServerSqlDialect(), new CubridSqlDialect())) {
+            assertThat(other.supportsReviewedOrderingIndexes()).as(other.databaseProductName()).isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("세션 시간대는 드라이버가 JVM 기본 시간대로 맞춰 접속 주소에 기대지 않으므로 기동 때 세션을 묻지 않는다")
     void noSessionPremiseToCheckAtStartup() {
         JdbcOperations jdbc = mock(JdbcOperations.class);
