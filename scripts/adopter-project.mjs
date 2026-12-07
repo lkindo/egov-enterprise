@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /** Explicit local registration; never modifies the original lock, projection or approval records. */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { containedFile } from './adoption-review.mjs';
+import { ADOPTION_REVIEW_PATH, UPSTREAM_INHERITED, assertRelinquishmentTarget, containedFile, generatedLockSha256,
+  upstreamInheritanceErrors, upstreamRelinquished } from './adoption-review.mjs';
 import { createAdopterBaseline, deriveAdopterRevision, adopterHarnessProfile, readAdopterProject,
   ADOPTER_PROJECT_PATH, HARNESS_PROFILE_PATH, validateAdopterHarnessManifest, adopterContractChanged } from './reusable-adopter-project.mjs';
 import { buildAdopterContractArtifacts, isAdopterContractArtifact } from './adopter-api-contract.mjs';
@@ -22,7 +23,11 @@ const sha256 = value => createHash('sha256').update(value).digest('hex');
 const render = value => `${JSON.stringify(value, null, 2)}\n`;
 const check = (condition, message) => { if (!condition) throw new Error(message); };
 
+// 승계를 포기한 프로젝트는 원본 결속 위의 추가분 등록을 쓰지 않는다 — 검증은 등록과 무관하게 일반 검증이다.
+const assertStillInherited = root => check(!upstreamRelinquished(root), 'Upstream inheritance is relinquished; additive registration no longer applies');
+
 export function initializeAdopterProject(root) {
+  assertStillInherited(root);
   check(!existsSync(resolve(root, ADOPTER_PROJECT_PATH)), 'Adopter registration already exists; the original baseline cannot be replaced');
   const report = verifyReusableGovernance(root);
   check(report.errors.length === 0, `Initialize an unchanged generated project first: ${report.errors.join('; ')}`);
@@ -35,6 +40,7 @@ export function initializeAdopterProject(root) {
 }
 
 export function registerAdopterProject(root, reason) {
+  assertStillInherited(root);
   const project = read(root, ADOPTER_PROJECT_PATH);
   check(project.schemaVersion === 1 && project.authority === 'adopter-project-registration', 'Initialize the adopter project first');
   const revision = deriveAdopterRevision(root, project.baseline, { reason });
@@ -85,8 +91,67 @@ export function registerAdopterProject(root, reason) {
   }
 }
 
-/** CI/pre-push inspect the registered current project; explicit full verification remains unchanged. */
+/**
+ * 원본 승계 주장을 포기한다(ADR-0066). 기관 승인 원장에 기록 시각·책임자·사유·잠금 digest 만 남기고 잠금·투영·하네스 기준선·
+ * 등록 파일은 고치지 않는다. 해제를 되돌리는 명령은 없다 — 기록을 지우면 원본 결속 검사가 다시 돌아, 생성 당시 기준선(유효한
+ * 등록이 있으면 그 등록 기준선)과 같을 때만 통과한다.
+ */
+export function detachFromUpstream(root, { owner, reason, now = new Date() } = {}) {
+  check(existsSync(resolve(root, 'reusable-base-lock.json')), 'Detach runs only inside a generated project');
+  check(typeof owner === 'string' && owner.trim(), 'Detach requires --owner (the person accountable for this project)');
+  check(typeof reason === 'string' && reason.trim(), 'Detach requires --reason');
+  const target = resolve(root, ADOPTION_REVIEW_PATH);
+  // 두 해제가 겹치면 나중 것이 앞 기록을 덮지 않게 잠그고, 잠금 안에서 상태를 다시 읽은 뒤 임시 파일을 바꿔 끼운다.
+  const lockPath = `${target}.detach-lock`;
+  let fd;
+  try { fd = openSync(lockPath, 'wx'); } catch (error) {
+    if (error.code === 'EEXIST') {
+      throw new Error(`Another detach is in progress, or an interrupted one left ${ADOPTION_REVIEW_PATH}.detach-lock — remove it after checking no detach is running`);
+    }
+    throw error;
+  }
+  let temporary;
+  try {
+    const review = read(root, ADOPTION_REVIEW_PATH);
+    assertRelinquishmentTarget(root, review);
+    // 승계 칸이 생기기 전의 원장은 승계 상태로 읽고, 해제할 때 온전한 기록을 쓴다.
+    const inheritance = Object.hasOwn(review, 'upstreamInheritance') ? review.upstreamInheritance : { ...UPSTREAM_INHERITED };
+    const current = upstreamInheritanceErrors(inheritance);
+    check(current.length === 0, `Invalid upstream inheritance record: ${current.join('; ')}`);
+    check(inheritance.status === 'inherited', 'Upstream inheritance is already relinquished');
+    const relinquished = { status: 'relinquished', relinquishedAt: now.toISOString().replace(/\.\d{3}Z$/u, 'Z'),
+      owner: owner.trim(), reason: reason.trim(), lockSha256: generatedLockSha256(root) };
+    const errors = upstreamInheritanceErrors(relinquished, { nowMs: now.getTime() });
+    check(errors.length === 0, errors.join('; '));
+    const updated = { ...review, upstreamInheritance: relinquished };
+    const candidate = `${target}.detach-${process.pid}`;
+    // 이 호출이 배타적으로 만든 임시 파일만 정리 대상으로 삼는다 — 같은 이름의 남은 파일이 있으면 여기서 실패하고 지우지 않는다.
+    writeFileSync(candidate, render(updated), { flag: 'wx' });
+    temporary = candidate;
+    renameSync(temporary, target);
+    temporary = undefined;
+    return updated;
+  } finally {
+    // 임시 파일 정리가 실패해도 잠금은 푼다 — 잠금이 남으면 다음 해제가 영영 막힌다.
+    try { if (temporary && existsSync(temporary)) unlinkSync(temporary); } finally {
+      closeSync(fd);
+      unlinkSync(lockPath);
+    }
+  }
+}
+
+/** 리브랜딩·스캐폴드 도구가 쓰는 상태 조회. 판정은 CI 와 같은 upstreamRelinquished 하나다. */
+export function adopterStatus(root) {
+  const generated = existsSync(resolve(root, 'reusable-base-lock.json'));
+  return { generated, upstreamInheritance: generated && upstreamRelinquished(root) ? 'relinquished' : 'inherited' };
+}
+
+/**
+ * CI/pre-push 가 현재 프로젝트를 검사한다. 승계를 포기했으면 일반 검증(independent), 등록이 있으면 도입자 범위(adopter),
+ * 아니면 생성 당시 결속 그대로(full)다. 명시적 `npm run verify`·`verify:full` 은 계속 생성 당시 결속을 검사한다.
+ */
 export function verifyCurrentProject(root, options = {}) {
+  if (upstreamRelinquished(root)) return verifyReusableArtifact({ root, ...options, scope: 'independent' });
   const adopter = readAdopterProject(root);
   return verifyReusableArtifact({ root, ...options, scope: adopter ? 'adopter' : 'full' });
 }
@@ -95,15 +160,22 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const [command, ...args] = process.argv.slice(2);
     const options = { root: ROOT };
+    const usage = 'Usage: init|register|verify|detach|status [--root PATH] [--reason TEXT] [--owner NAME]';
     for (let i = 0; i < args.length; i += 2) {
-      check(['--root', '--reason'].includes(args[i]) && args[i + 1], 'Usage: init|register [--root PATH] [--reason TEXT]');
+      check(['--root', '--reason', '--owner'].includes(args[i]) && args[i + 1], usage);
       options[args[i].slice(2)] = args[i + 1];
     }
-    check(['init', 'register', 'verify'].includes(command), 'Usage: init|register|verify [--root PATH] [--reason TEXT]');
-    if (command === 'verify') {
+    check(['init', 'register', 'verify', 'detach', 'status'].includes(command), usage);
+    if (command === 'status') {
+      console.log(JSON.stringify(adopterStatus(resolve(options.root))));
+    } else if (command === 'verify') {
       const report = verifyCurrentProject(resolve(options.root));
       console.log(JSON.stringify(report));
       process.exitCode = report.result === 'passed' ? 0 : 1;
+    } else if (command === 'detach') {
+      const review = detachFromUpstream(resolve(options.root), { owner: options.owner, reason: options.reason });
+      console.log(JSON.stringify({ upstreamInheritance: review.upstreamInheritance, certificationEligible: false,
+        next: 'CI and pre-push now run `node scripts/adopter-project.mjs verify` as independent verification' }));
     } else {
     const result = command === 'init' ? initializeAdopterProject(resolve(options.root)) : registerAdopterProject(resolve(options.root), options.reason);
     console.log(JSON.stringify({ initialized: true, registered: Boolean(result.revision),

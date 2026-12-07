@@ -12,6 +12,22 @@ param (
     [string]$FieldType = "String"
 )
 
+# 생성 프로젝트에서는 뼈대를 만들지 않는다(ADR-0066). 생성물 하네스는 생성 때의 Java 모집단·투영 타입에 묶여 있어 새 도메인의
+# 파일과 그 인가 바인딩을 받지 못하고, 원본 결속을 해제해도 그 결속은 풀리지 않는다. 원본 저장소에서만 쓴다.
+# 뼈대는 현재 디렉터리 기준 상대 경로로 쓰므로 현재 디렉터리와 이 스크립트의 저장소를 둘 다 보고, 잠금이 지워져도 구성 표지
+# (config/modules/presets.json 의 active)가 남아 있으면 생성물로 본다.
+$generatedRoot = $null
+foreach ($candidate in @((Get-Location).ProviderPath, (Split-Path -Parent $PSScriptRoot))) {
+    $presets = Join-Path $candidate 'config/modules/presets.json'
+    $marked = (Test-Path -LiteralPath $presets) -and ($null -ne (Get-Content -Raw -Encoding UTF8 -LiteralPath $presets | ConvertFrom-Json).active)
+    if ($marked -or (Test-Path -LiteralPath (Join-Path $candidate 'reusable-base-lock.json'))) { $generatedRoot = $candidate; break }
+}
+if ($generatedRoot) {
+    Write-Host "생성 프로젝트($generatedRoot)에서는 도메인 뼈대를 만들지 않는다 — 생성물 하네스가 생성 때의 Java 모집단·투영 타입에 묶여 있어," -ForegroundColor Red
+    Write-Host "원본 결속을 해제해도 새 도메인의 파일과 인가 바인딩을 받지 못한다(docs/03-guides/generated-project-additions.md 의 '원본 결속 해제')." -ForegroundColor Red
+    exit 1
+}
+
 # 첫 글자 대문자화 (파워쉘 로케일 무관하게 문자 처리)
 $domainCap = $DomainName.Substring(0,1).ToUpper() + $DomainName.Substring(1)
 $fieldCap = $FieldName.Substring(0,1).ToUpper() + $FieldName.Substring(1)

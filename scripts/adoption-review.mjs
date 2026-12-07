@@ -42,14 +42,90 @@ export function validateProductProfile(product, profile) {
   }
 }
 
+/*
+  원본 승계 주장(ADR-0066). 생성 프로젝트는 생성 때의 소스 결속으로 원본의 검증을 승계한다고 주장한 채(inherited) 시작한다.
+  도입처가 그 주장을 포기하면(relinquished) 기록 시각·책임자·사유와 그 생성물 잠금의 digest 를 남기고, 생성 CI 는 원본 결속
+  검사 대신 일반 검증을 돈다. 잠금·투영 해시는 고치지 않는다. 잠금 digest 는 같은 구성 이름(예: custom)의 다른 생성물에서 원장을
+  옮겨 와도 해제로 읽히지 않게 한다. 온라인 제품만 둔다 — 이관 제품에는 결속 해제 경로가 없다.
+*/
+export const UPSTREAM_INHERITED = Object.freeze({ status: 'inherited', relinquishedAt: null, owner: null, reason: null, lockSha256: null });
+const SHA256_HEX = /^[a-f0-9]{64}$/u;
+
+/** 생성 잠금의 digest(줄 끝을 LF 로 맞춘 원문). 잠금이 없으면 null 이다. */
+export function generatedLockSha256(repoRoot) {
+  if (!existsSync(resolve(repoRoot, 'reusable-base-lock.json'))) return null;
+  return sha256(readFileSync(containedFile(repoRoot, 'reusable-base-lock.json'), 'utf8').replace(/\r\n/g, '\n'));
+}
+
 export function createPendingAdoptionReview({ product = 'online', profile = 'demo' } = {}) {
   validateProductProfile(product, profile);
   return {
     schemaVersion: 1, authority: 'adopter-environment-review', product, profile,
     status: 'pending', environmentId: null, owner: null, reviewedAt: null,
     validUntil: null, scopeDigest: null, evidence: [],
+    ...(product === 'online' ? { upstreamInheritance: { ...UPSTREAM_INHERITED } } : {}),
   };
 }
+
+/** 원본 승계 기록의 모양. 해제 기록은 지난 UTC 시각·책임자·사유·잠금 digest 를 모두 가져야 한다. */
+export function upstreamInheritanceErrors(value, { nowMs = Date.now() } = {}) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)
+    || Object.keys(value).sort().join(',') !== 'lockSha256,owner,reason,relinquishedAt,status') {
+    return ['upstreamInheritance requires only status, relinquishedAt, owner, reason and lockSha256'];
+  }
+  if (value.status === 'inherited') {
+    return value.relinquishedAt === null && value.owner === null && value.reason === null && value.lockSha256 === null
+      ? [] : ['inherited upstreamInheritance cannot carry a relinquishment'];
+  }
+  if (value.status !== 'relinquished') return ['upstreamInheritance status must be inherited or relinquished'];
+  const errors = [];
+  const at = instant(value.relinquishedAt);
+  if (!Number.isFinite(at) || at > nowMs) errors.push('relinquishedAt must be an actual past UTC instant');
+  if (!nonempty(value.owner)) errors.push('relinquishment owner is required');
+  if (!nonempty(value.reason)) errors.push('relinquishment reason is required');
+  if (!SHA256_HEX.test(value.lockSha256 ?? '')) errors.push('relinquishment must record the generated lock digest');
+  return errors;
+}
+
+export const ADOPTION_REVIEW_PATH = 'config/governance/adoption-review.json';
+
+/** 해제 기록이 이 생성물의 온라인 원장인지 — 다른 제품·구성의 원장을 옮겨 와 해제로 읽히지 않게 한다. */
+function relinquishmentTargetErrors(repoRoot, review) {
+  const errors = [];
+  if (review.schemaVersion !== 1 || review.authority !== 'adopter-environment-review' || review.product !== 'online') {
+    errors.push('relinquishment must be recorded in this project\'s online adoption review');
+  }
+  const lockPath = resolve(repoRoot, 'reusable-base-lock.json');
+  const lock = existsSync(lockPath) ? JSON.parse(readFileSync(containedFile(repoRoot, 'reusable-base-lock.json'), 'utf8')) : null;
+  if (!lock || review.profile !== lock.profile) errors.push('relinquishment profile differs from the generated project lock');
+  return errors;
+}
+
+/**
+ * 이 생성 프로젝트가 원본 승계 주장을 포기했는가. 승인 원장이 없거나(원본 저장소·이관 제품) 승계 칸이 없는 구형 원장은 승계 그대로다.
+ * 해제 기록은 모양·대상(이 생성물의 온라인 원장)이 모두 맞아야 한다 — 틀린 기록으로 검증 범위를 조용히 고르지 않고 실패한다.
+ */
+export function upstreamRelinquished(repoRoot) {
+  const path = resolve(repoRoot, ADOPTION_REVIEW_PATH);
+  if (!existsSync(path)) return false;
+  const review = JSON.parse(readFileSync(containedFile(repoRoot, ADOPTION_REVIEW_PATH), 'utf8'));
+  if (!Object.hasOwn(review, 'upstreamInheritance')) return false;
+  const errors = upstreamInheritanceErrors(review.upstreamInheritance);
+  if (errors.length) throw new Error(`invalid upstream inheritance record: ${errors.join('; ')}`);
+  if (review.upstreamInheritance.status !== 'relinquished') return false;
+  const target = relinquishmentTargetErrors(repoRoot, review);
+  if (review.upstreamInheritance.lockSha256 !== generatedLockSha256(repoRoot)) {
+    target.push('relinquishment was recorded for a different generated project (lock digest differs)');
+  }
+  if (target.length) throw new Error(`invalid upstream inheritance record: ${target.join('; ')}`);
+  return true;
+}
+
+/** 해제 명령이 쓸 원장의 대상 검사(생성물·온라인·구성 일치). 구형 원장도 여기서 받는다. */
+export const assertRelinquishmentTarget = (repoRoot, review) => {
+  const errors = relinquishmentTargetErrors(repoRoot, review);
+  if (errors.length) throw new Error(errors.join('; '));
+};
 
 function assertRepositoryRelative(file) {
   if (!nonempty(file) || isAbsolute(file) || /^[A-Za-z]:/.test(file) || file.includes('\\')
@@ -161,9 +237,16 @@ export function validateAdoptionReview(review, { repoRoot, product, profile, env
   if (!review || typeof review !== 'object' || Array.isArray(review)) return ['adoption review must be an object'];
   const template = createPendingAdoptionReview({ product, profile });
   for (const key of Object.keys(review)) if (!Object.hasOwn(template, key)) errors.push(`unknown adoption field: ${key}`);
-  for (const key of Object.keys(template)) if (!Object.hasOwn(review, key)) errors.push(`missing adoption field: ${key}`);
+  // 승계 칸이 생기기 전의 원장(schemaVersion 1 그대로)은 승계 상태로 읽는다 — CI 범위 판정·해제 명령과 같은 해석이다.
+  for (const key of Object.keys(template)) {
+    if (!Object.hasOwn(review, key) && key !== 'upstreamInheritance') errors.push(`missing adoption field: ${key}`);
+  }
   for (const key of ['schemaVersion', 'authority', 'product', 'profile']) {
     if (review[key] !== template[key]) errors.push(`adoption ${key} does not match requested scope`);
+  }
+  // 승계를 포기한 프로젝트도 환경 승인을 받는다 — 승인은 그때의 소스 범위 digest 에 묶이므로 기록의 모양만 본다.
+  if (Object.hasOwn(template, 'upstreamInheritance') && Object.hasOwn(review, 'upstreamInheritance')) {
+    errors.push(...upstreamInheritanceErrors(review.upstreamInheritance, { nowMs }));
   }
   if (review.status !== 'approved') errors.push('adopter environment review is pending or not approved');
   if (!nonempty(environmentId) || review.environmentId !== environmentId) errors.push('explicit target environment does not match approval');
