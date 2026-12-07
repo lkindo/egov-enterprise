@@ -17,7 +17,8 @@
 -- [고정 글] 지금 고정 중인지는 오늘 날짜로 정해져 인덱스 키에 넣을 수 없다. 고정 표시가 있는 글만 담는 부분 인덱스로 따로 읽는다.
 -- [잠금·이미 있으면·DBA 절차] V2_164 와 같다 — 표 잠금을 5초 안에 얻지 못하거나 전체가 5분을 넘기면 실패하고 다음 배포에서 다시 돈다.
 --   유효한 같은 인덱스는 건너뛰고, 이름이 같은데 쓸 수 없거나 정의가 다르면 멈춘다. 글이 많은 DB 는 배포 전에 쓰기를 막지 않고 만든다:
---     (함수는 아래 첫 DO 블록을 그대로 먼저 실행한다 — 없으면 만들고, 있으면 대조한다)
+--     (함수는 먼저 BEGIN; SET LOCAL quote_all_identifiers = off; 아래 첫 DO 블록; COMMIT; 으로 만든다 — 없으면 만들고, 있으면
+--      대조한다. 인덱스는 그 커밋 뒤에 트랜잭션 밖에서 만든다)
 --     CREATE INDEX CONCURRENTLY ix_tb_bbs_item_posting_order ON tb_bbs_item
 --         (bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn, pst_sn);
 --     CREATE INDEX CONCURRENTLY ix_tb_bbs_item_upend_fix ON tb_bbs_item (bbs_id, upend_fix_end_ymd) WHERE upend_fix_yn = 'Y';
