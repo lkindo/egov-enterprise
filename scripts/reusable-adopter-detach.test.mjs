@@ -3,7 +3,7 @@
  * 해제는 승인 원장에 기록만 남기고 잠금을 고치지 않으며, 기록이 있을 때만 일반 검증(independent)으로 넘어간다.
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import test from 'node:test';
@@ -165,6 +165,14 @@ test('해제는 남은 잠금 파일이 있으면 기록을 쓰지 않는다', (
   writeFileSync(join(root, `${REVIEW}.detach-lock`), '');
   assert.throws(() => detachFromUpstream(root, { owner: '담당자', reason: '사유', now: NOW }), /in progress/);
   assert.equal(review(root).upstreamInheritance.status, 'inherited');
+
+  // 같은 이름의 임시 파일이 남아 있으면 해제는 실패하되, 남은 파일을 지우지 않고 잠금은 푼다.
+  const stale = generatedProject(t);
+  const temporary = join(stale, `${REVIEW}.detach-${process.pid}`);
+  writeFileSync(temporary, 'left by an interrupted run');
+  assert.throws(() => detachFromUpstream(stale, { owner: '담당자', reason: '사유', now: NOW }), /EEXIST/);
+  assert.equal(readFileSync(temporary, 'utf8'), 'left by an interrupted run');
+  assert.equal(existsSync(join(stale, `${REVIEW}.detach-lock`)), false);
 });
 
 test('해제한 프로젝트는 추가분 등록을 쓰지 않는다', (t) => {

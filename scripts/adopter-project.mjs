@@ -124,15 +124,19 @@ export function detachFromUpstream(root, { owner, reason, now = new Date() } = {
     const errors = upstreamInheritanceErrors(relinquished, { nowMs: now.getTime() });
     check(errors.length === 0, errors.join('; '));
     const updated = { ...review, upstreamInheritance: relinquished };
-    temporary = `${target}.detach-${process.pid}`;
-    writeFileSync(temporary, render(updated), { flag: 'wx' });
+    const candidate = `${target}.detach-${process.pid}`;
+    // 이 호출이 배타적으로 만든 임시 파일만 정리 대상으로 삼는다 — 같은 이름의 남은 파일이 있으면 여기서 실패하고 지우지 않는다.
+    writeFileSync(candidate, render(updated), { flag: 'wx' });
+    temporary = candidate;
     renameSync(temporary, target);
     temporary = undefined;
     return updated;
   } finally {
-    if (temporary && existsSync(temporary)) unlinkSync(temporary);
-    closeSync(fd);
-    unlinkSync(lockPath);
+    // 임시 파일 정리가 실패해도 잠금은 푼다 — 잠금이 남으면 다음 해제가 영영 막힌다.
+    try { if (temporary && existsSync(temporary)) unlinkSync(temporary); } finally {
+      closeSync(fd);
+      unlinkSync(lockPath);
+    }
   }
 }
 
