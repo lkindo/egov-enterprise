@@ -13,6 +13,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { upstreamRelinquished } from './adoption-review.mjs';
 import { composerSourceFingerprint } from './project-composer.mjs';
 import { VENDOR_ENGINES, vendorEngineProblem } from './project-composer-vendor-engine.mjs';
 import { VENDOR_EVIDENCE_SCOPE, VENDOR_LEDGER_PATH, loadVendorLedger, vendorEvidenceProblems } from './project-composer-vendors.mjs';
@@ -87,6 +88,8 @@ function assertArtifactFits(root, artifact, vendorId, commit) {
   const missing = requiredDomains.filter(domain => !present.has(domain));
   if (missing.length) throw refuse(`대표 묶음에 필요한 기능이 이 구성에 없다: ${missing.join(', ')}`);
   const verification = readReport(artifact, 'build/reports/reusable-base/full.json');
+  // 원본 승계를 포기한 생성물(ADR-0066)은 보고서가 언제 만들어졌든 벤더 인증 증거가 아니다.
+  if (upstreamRelinquished(artifact)) throw refuse('원본 승계를 포기한 생성물은 벤더 인증 증거가 아니다.');
   if (verification.certificationEligible === false || verification.scope === 'adopter'
       || verification.authority === 'local-adopter-technical-verification') throw refuse('도입자 기술 검증은 벤더 인증 증거가 아니다.');
   if (verification.result !== 'passed' || verification.sourceCommit !== commit) throw refuse('생성물 전체 검증이 이 커밋에서 통과한 기록이 없다.');

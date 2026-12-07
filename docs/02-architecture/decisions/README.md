@@ -63,7 +63,7 @@
 | [ADR-0054](ADR-0054-production-overlay-mfa-default-and-preflight.md) | 운영 오버레이 보호계정 MFA 기본 강제·배포 전 키링 선검증과 스모크 경계 | Accepted — 일부 ADR-0065로 대체 |
 | [ADR-0055](ADR-0055-requirements-item-store.md) | 요구사항·산출물 항목 저장소, 조각 단위 점진 분석, 요청 크기 상한, 사람의 확정·기준선 | Accepted — 일부 ADR-0056·ADR-0058로 대체 |
 | [ADR-0056](ADR-0056-requirements-wording-notes.md) | 요구사항 스튜디오의 문서마다 다른 표기는 확정을 막지 않는 참고, 모델이 판정한 충돌·질문만 쟁점 | Accepted |
-| [ADR-0057](ADR-0057-adopter-java-and-permission-registration.md) | 원본 인증·승인 기록을 보존하는 생성 프로젝트 Java·미배정 권한 추가분 등록과 별도 기술 검증 | Accepted |
+| [ADR-0057](ADR-0057-adopter-java-and-permission-registration.md) | 원본 인증·승인 기록을 보존하는 생성 프로젝트 Java·미배정 권한 추가분 등록과 별도 기술 검증 | Accepted — 일부 ADR-0066으로 대체 |
 | [ADR-0058](ADR-0058-requirements-question-groups.md) | 요구사항 스튜디오의 같은 것을 묻는 질문은 한 묶음으로 한 번만 답하고, 확정을 막는 기준은 그대로 | Accepted |
 | [ADR-0059](ADR-0059-edge-login-rate-limit.md) | 운영 앞단 프록시(edge)가 로그인·추가 인증·비밀번호 변경을 접속 주소당 백엔드와 같은 한도로 한 번 더 제한 | Accepted |
 | [ADR-0060](ADR-0060-asymmetric-jwt-signing.md) | 접근·재발급 토큰을 ES256 키링으로 서명하고 Next 에는 공개키만 둔다 — 두 번 배포로 전환, 구현은 재기록 묶음 | Accepted |
@@ -72,3 +72,4 @@
 | [ADR-0063](ADR-0063-korean-english-ui-with-screen-completeness.md) | 프런트 UI 를 한국어·영어로 제공하되 번역을 마친 화면만 영어로 그리고(화면 단위 완결성) 나머지는 한국어 영역으로 단계 도입 | Accepted |
 | [ADR-0064](ADR-0064-per-user-attachment-quota.md) | 사람당 첨부 저장 한도(기본 100MB, 관리자 포함, 사용자 행 잠금 아래 재판정)와 등록자 인덱스 | Accepted |
 | [ADR-0065](ADR-0065-site-wide-mfa-switch.md) | 사이트 전체 2단계 인증 스위치(끄면 모든 계정이 비밀번호만으로 로그인, 자격 보존, 다시 켜면 대상 계정 재로그인) | Accepted |
+| [ADR-0066](ADR-0066-adopter-detach-and-upstream-upgrade.md) | 생성 프로젝트의 원본 결속 해제(승인 원장에 승계 포기 기록, CI 는 일반 검증, 해시 덮어쓰기 없음)와 원본 업그레이드 방향(재생성 또는 이행 노트, 비교 도구·자동 키트 보류) | Accepted |

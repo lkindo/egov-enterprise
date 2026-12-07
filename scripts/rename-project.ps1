@@ -27,6 +27,20 @@ param (
 $ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 
+# 생성 프로젝트에서는 리브랜딩하지 않는다(ADR-0066). 치환이 생성물 하네스가 결속한 구성 표지(config/modules/presets.json)와
+# 원본 검증 이력 스냅숏(config/governance/upstream-verification/)까지 바꿔, 원본 승계를 포기한 뒤에도 하네스가 시작하지 못한다
+# (2026-12-07 실측: 해제한 core 생성물에서 리브랜딩 뒤 하네스 339건 중 133건 실패, 원인은 구성 해시 불일치). 영향 범위만 보는
+# -DryRun 은 막지 않는다. 잠금이 지워져도 구성 표지(presets.json 의 active)가 남아 있으면 생성물로 본다. 원본 저장소에는 둘 다
+# 없어 그대로 돈다.
+$presetsPath = Join-Path $RepoRoot 'config/modules/presets.json'
+$generatedMarker = (Test-Path -LiteralPath $presetsPath) -and
+    ($null -ne (Get-Content -Raw -Encoding UTF8 -LiteralPath $presetsPath | ConvertFrom-Json).active)
+if (-not $DryRun -and ($generatedMarker -or (Test-Path -LiteralPath (Join-Path $RepoRoot 'reusable-base-lock.json')))) {
+    Write-Host "생성 프로젝트의 리브랜딩은 지원하지 않는다 — 생성물 하네스가 결속한 구성 표지·원본 검증 이력까지 바뀌어," -ForegroundColor Red
+    Write-Host "원본 결속을 해제해도 하네스가 붉다. 이름이 다른 제품은 원본 저장소를 복제해 리브랜딩하는 경로(getting-started §2)로 만든다." -ForegroundColor Red
+    exit 1
+}
+
 Write-Host "=============================================" -ForegroundColor Cyan
 Write-Host "Starting project renaming process..." -ForegroundColor Cyan
 Write-Host "  Repo Root:   $RepoRoot"
