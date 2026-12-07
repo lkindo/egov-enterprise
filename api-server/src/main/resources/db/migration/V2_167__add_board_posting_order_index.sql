@@ -10,23 +10,50 @@
 --   둔다(질의의 NULLS LAST 와 같은 자리). to_char(timestamp, 'YYYYMMDD') 는 DateStyle·로캘을 보지 않아 같은 입력에 같은 값이므로
 --   IMMUTABLE 로 선언해 식 인덱스에 쓴다. 앱의 정렬과 인덱스가 이 한 정의를 같이 쓴다(BoardPredicate.postingBaseKey).
 --   PostgreSQL 전용이다 — 다른 벤더를 다시 인증할 때 같은 이름의 함수를 벤더 마이그레이션에 둔다.
+--   이미 같은 이름의 함수가 있으면 덮어쓰지 않고 본문·인자·성질을 대조해 다르면 멈춘다 — 다른 본문으로 미리 만든 식 인덱스는 키가 다시
+--   계산되지 않아, 덮어쓰면 인덱스 순서와 질의 결과가 어긋난다.
+-- [동률] 정렬 키의 마지막에 글 번호(pst_sn, 기본 키)를 둔다. sort_ordr·ans_sn 은 비어 있을 수 있어(유일 제약이 NULL 을 막지 않는다) 그것만으로는
+--   쪽 경계의 순서가 정해지지 않는다.
 -- [고정 글] 지금 고정 중인지는 오늘 날짜로 정해져 인덱스 키에 넣을 수 없다. 고정 표시가 있는 글만 담는 부분 인덱스로 따로 읽는다.
 -- [잠금·이미 있으면·DBA 절차] V2_164 와 같다 — 표 잠금을 5초 안에 얻지 못하거나 전체가 5분을 넘기면 실패하고 다음 배포에서 다시 돈다.
 --   유효한 같은 인덱스는 건너뛰고, 이름이 같은데 쓸 수 없거나 정의가 다르면 멈춘다. 글이 많은 DB 는 배포 전에 쓰기를 막지 않고 만든다:
---     (함수는 아래 CREATE OR REPLACE FUNCTION 문을 먼저 실행한다)
+--     (함수는 아래 첫 DO 블록을 그대로 먼저 실행한다 — 없으면 만들고, 있으면 대조한다)
 --     CREATE INDEX CONCURRENTLY ix_tb_bbs_item_posting_order ON tb_bbs_item
---         (bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn);
+--         (bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn, pst_sn);
 --     CREATE INDEX CONCURRENTLY ix_tb_bbs_item_upend_fix ON tb_bbs_item (bbs_id, upend_fix_end_ymd) WHERE upend_fix_yn = 'Y';
 --   CONCURRENTLY 가 중간에 실패하면 INVALID 인덱스가 남는다 — DROP INDEX CONCURRENTLY <이름> 뒤 다시 만든다.
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '300s';
 
-CREATE OR REPLACE FUNCTION fn_bbs_pst_base_ymd(p_crt_dt timestamp, p_pst_bgng_ymd varchar) RETURNS varchar
-    LANGUAGE sql IMMUTABLE PARALLEL SAFE
-AS $$
-    SELECT COALESCE(CASE WHEN p_pst_bgng_ymd IS NOT NULL AND p_pst_bgng_ymd > to_char(p_crt_dt, 'YYYYMMDD')
-                         THEN p_pst_bgng_ymd ELSE to_char(p_crt_dt, 'YYYYMMDD') END, '')
-$$;
+DO $$
+DECLARE
+    body CONSTANT text := '
+    SELECT COALESCE(CASE WHEN p_pst_bgng_ymd IS NOT NULL AND p_pst_bgng_ymd > to_char(p_crt_dt, ''YYYYMMDD'')
+                         THEN p_pst_bgng_ymd ELSE to_char(p_crt_dt, ''YYYYMMDD'') END, '''')
+';
+    found_function record;
+    found_count integer;
+BEGIN
+    SELECT count(*) INTO found_count FROM pg_proc
+     WHERE proname = 'fn_bbs_pst_base_ymd' AND pronamespace = (SELECT relnamespace FROM pg_class WHERE oid = 'tb_bbs_item'::regclass);
+    IF found_count = 0 THEN
+        EXECUTE 'CREATE FUNCTION fn_bbs_pst_base_ymd(p_crt_dt timestamp, p_pst_bgng_ymd varchar) RETURNS varchar'
+            || ' LANGUAGE sql IMMUTABLE PARALLEL SAFE AS ' || quote_literal(body);
+        RETURN;
+    END IF;
+    SELECT p.prosrc, p.provolatile, p.proparallel, pg_get_function_identity_arguments(p.oid) AS arguments,
+           pg_get_function_result(p.oid) AS result, l.lanname INTO found_function
+      FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
+     WHERE p.proname = 'fn_bbs_pst_base_ymd' AND p.pronamespace = (SELECT relnamespace FROM pg_class WHERE oid = 'tb_bbs_item'::regclass);
+    -- 공백만 다른 본문(DBA 가 손으로 만든 경우)은 같은 함수로 본다.
+    IF found_count <> 1 OR found_function.lanname <> 'sql' OR found_function.provolatile <> 'i' OR found_function.proparallel <> 's'
+            OR found_function.arguments <> 'p_crt_dt timestamp without time zone, p_pst_bgng_ymd character varying'
+            OR found_function.result <> 'character varying'
+            OR btrim(regexp_replace(found_function.prosrc, '\s+', ' ', 'g')) <> btrim(regexp_replace(body, '\s+', ' ', 'g')) THEN
+        RAISE EXCEPTION '함수 fn_bbs_pst_base_ymd 가 이미 있지만 정의가 다릅니다(%개, %) — 그 함수로 만든 식 인덱스와 함께 지운 뒤 다시 적용하세요.',
+            found_count, found_function.arguments;
+    END IF;
+END $$;
 
 DO $$
 DECLARE
@@ -38,8 +65,8 @@ BEGIN
     -- 생성문은 리터럴로 둔다 — 명명 린터(SchemaNamingLinterTest)가 줄에서 인덱스 이름을 읽는다.
     FOR wanted IN SELECT * FROM (VALUES
         ('ix_tb_bbs_item_posting_order',
-            ' USING btree (bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn)',
-            'CREATE INDEX ix_tb_bbs_item_posting_order ON tb_bbs_item (bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn)'),
+            ' USING btree (bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn, pst_sn)',
+            'CREATE INDEX ix_tb_bbs_item_posting_order ON tb_bbs_item (bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn, pst_sn)'),
         ('ix_tb_bbs_item_upend_fix',
             ' USING btree (bbs_id, upend_fix_end_ymd) WHERE ((upend_fix_yn)::text = ''Y''::text)',
             'CREATE INDEX ix_tb_bbs_item_upend_fix ON tb_bbs_item (bbs_id, upend_fix_end_ymd) WHERE upend_fix_yn = ''Y''')

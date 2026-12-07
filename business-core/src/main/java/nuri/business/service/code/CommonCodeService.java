@@ -337,7 +337,8 @@ public class CommonCodeService extends BaseAbstractService {
                                         "코드 계층 일괄 저장 항목이 유효하지 않거나 허용 건수(" + MAX_HIERARCHY_BATCH_SIZE + "건)를 초과합니다.");
                 }
                 // 항목마다 분류 존재 확인·그룹 조회를 따로 보내면 문장 수가 항목 수의 두 배가 된다(500건이면 1,000번 왕복).
-                //   한 번씩 묶어 읽고, 아래 검사는 항목 순서대로 그대로 해 같은 입력에 같은 오류를 낸다.
+                //   한 번씩 묶어 읽고, 아래 검사는 항목 순서대로 그대로 해 같은 입력에 같은 오류를 낸다. 묶어 읽은 결과에서 빗나간 값만
+                //   예전처럼 한 건씩 다시 묻는다 — 뒤 공백을 무시하는 DB 처럼 DB 의 같음과 Java 의 같음이 다를 때도 판정이 그대로다.
                 java.util.Set<String> existingCategories = commonCodeCategoryRepository
                                 .findAllById(nonBlankIds(items, CmmnCodeHierarchyDto::getClsfCd)).stream()
                                 .map(CommonCodeCategory::getClsfCd)
@@ -363,7 +364,7 @@ public class CommonCodeService extends BaseAbstractService {
                                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                                                 "자기 자신을 상위 분류로 지정할 수 없습니다: " + cdId);
                         }
-                        if (!existingCategories.contains(clsfCd)) {
+                        if (!existingCategories.contains(clsfCd) && !commonCodeCategoryRepository.existsById(clsfCd)) {
                                 throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
                                                 "상위 분류코드가 존재하지 않습니다: " + clsfCd);
                         }
@@ -372,10 +373,9 @@ public class CommonCodeService extends BaseAbstractService {
                                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
                                                 "같은 코드그룹은 한 번만 지정할 수 있습니다: " + cdId);
                         }
-                        CommonCodeGroup entity = groups.get(cdId);
-                        if (entity == null) {
-                                throw new BusinessException(CodeErrorCode.CODE_NOT_FOUND, "코드그룹이 존재하지 않습니다: " + cdId);
-                        }
+                        CommonCodeGroup entity = groups.containsKey(cdId) ? groups.get(cdId)
+                                        : commonCodeGroupRepository.findById(cdId).orElseThrow(() -> new BusinessException(
+                                                        CodeErrorCode.CODE_NOT_FOUND, "코드그룹이 존재하지 않습니다: " + cdId));
                         EntityVersions.assertCurrent(item.getVersion(), entity.getVersion());
                         targets.put(cdId, entity);
                 }

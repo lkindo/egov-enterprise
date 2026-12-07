@@ -591,6 +591,22 @@ class CommonCodeServiceTest {
     }
 
     @Test
+    @DisplayName("계층 변경: 묶어 읽은 결과에서 빗나간 값만 한 건씩 다시 묻는다 — DB 가 같다고 보는 값(뒤 공백 등)은 예전처럼 통과한다")
+    void updateHierarchyFallsBackToSingleLookupsOnlyForMisses() {
+        CommonCodeGroup stored = groupMock("CD1", 0);
+        stubHierarchyLookups(List.of("CL1"), stored);
+        given(commonCodeCategoryRepository.existsById("CL1 ")).willReturn(true);
+        given(commonCodeGroupRepository.findById("CD1 ")).willReturn(Optional.of(stored));
+
+        commonCodeService.updateCmmnCodeHierarchy(List.of(
+                CmmnCodeHierarchyDto.builder().cdId("CD1 ").clsfCd("CL1 ").version(0).build()));
+
+        verify(commonCodeCategoryRepository).existsById("CL1 ");
+        verify(commonCodeGroupRepository).findById("CD1 ");
+        verify(stored).updateClassification("CL1 ");
+    }
+
+    @Test
     @DisplayName("계층 변경: null·빈 목록은 조용히 통과한다 (저장소 접근 없음)")
     void updateHierarchyIgnoresNullAndEmpty() {
         commonCodeService.updateCmmnCodeHierarchy(null);

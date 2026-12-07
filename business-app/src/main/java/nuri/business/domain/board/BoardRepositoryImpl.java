@@ -3,6 +3,7 @@ package nuri.business.domain.board;
 import com.querydsl.core.BooleanBuilder;
 import com.querydsl.core.Tuple;
 import com.querydsl.core.types.OrderSpecifier;
+import com.querydsl.core.types.Predicate;
 import com.querydsl.core.types.Projections;
 import com.querydsl.core.types.dsl.BooleanExpression;
 import com.querydsl.core.types.dsl.NumberExpression;
@@ -31,13 +32,16 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                 this.vendorSql = vendorSql;
         }
 
-        /**
-         * 게시 기준일을 식 인덱스로 받는 벤더(PostgreSQL)인가. 포트가 없는 시험 조각(@DataJpaTest)은 기본 벤더
-         * ({@code app.database.vendor} 의 기본값 PostgreSQL)와 같은 경로를 쓴다 — H2 는 같은 이름의 시험용 함수가 받는다.
-         */
         private boolean indexedOrdering() {
-                VendorSqlDialect dialect = vendorSql.getIfAvailable();
-                return dialect == null || dialect.supportsReviewedOrderingIndexes();
+                return indexedOrdering(vendorSql.getIfAvailable());
+        }
+
+        /**
+         * 게시 기준일을 식 인덱스로 받는 벤더(PostgreSQL)인가. 포트가 없으면 아니다 — 그 함수는 PostgreSQL 마이그레이션에만 있어서, 벤더를
+         * 모르는 채 부르면 다른 DB 에서 질의가 실패한다. 이식 가능한 식은 어느 벤더에서나 같은 순서를 준다(느릴 뿐이다).
+         */
+        static boolean indexedOrdering(VendorSqlDialect dialect) {
+                return dialect != null && dialect.supportsReviewedOrderingIndexes();
         }
 
         @Override
@@ -221,6 +225,10 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
          * 정렬한다(50만 건에서 첫 쪽 0.6초). 고정 글은 부분 인덱스로, 나머지는 기준일 식 인덱스(V2_167) 순서로 필요한 만큼만 읽는다.
          * 기준일이 오늘보다 뒤인 글(게시 전 예약 글)은 대개 일반 사용자에게 보이지 않으므로 앞에 몰려 있으면 인덱스가 그 글들을
          * 하나씩 거르게 된다 — 그래서 그 구간을 따로 읽고, 일반 사용자에게는 볼 수 있는 행만 담는 조건을 더해 인덱스로 좁힌다.
+         *
+         * <p>[구간 사이] 구간마다 SQL 의 offset·limit 로 쪽에 들 행만 읽는다. 쪽의 시작이 한 구간을 다 지나치면(그 구간에서 읽은 행이 없으면)
+         * 그 구간의 건수만큼 덜 건너뛰고 다음 구간을 읽는다. 문장마다 스냅숏이 따로라(READ COMMITTED) 그 사이에 고정이 풀린 글이 다음
+         * 구간에 또 나올 수 있어 같은 글은 한 번만 담는다 — 그 사이에 새로 고정된 글은 그 한 번의 응답에서 빠질 수 있다(건수 질의와 같은 정도).
          */
         private List<BoardSearchResult> pinnedFirstWindow(BoardSearchCondition condition, Pageable pageable,
                         BooleanBuilder builder, BooleanExpression boardInUse, BooleanExpression communityScope) {
@@ -233,25 +241,38 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                 .where(builder, boardInUse, communityScope, BoardPredicate.pinActiveOn(today))
                                 .orderBy(order)
                                 .fetch();
-                long skip = take(pinned, pageable.getOffset(), size, window);
+                long skip = pageable.getOffset();
+                if (skip < pinned.size()) {
+                        int from = (int) skip;
+                        window.addAll(pinned.subList(from, Math.min(pinned.size(), from + size)));
+                        skip = 0;
+                } else {
+                        skip -= pinned.size();
+                }
                 if (window.size() == size) {
                         return window;
                 }
 
                 BooleanExpression notPinned = BoardPredicate.notPinnedOn(today);
-                long need = skip + (size - window.size());
-                List<BoardSearchResult> upcoming = selectArticles()
-                                .where(builder, boardInUse, communityScope, notPinned,
-                                                BoardPredicate.postingBaseKey().gt(today), visibleUpcomingHint(condition, today))
+                Predicate[] upcoming = { builder, boardInUse, communityScope, notPinned,
+                                BoardPredicate.postingBaseKey().gt(today), visibleUpcomingHint(condition, today) };
+                List<BoardSearchResult> upcomingRows = selectArticles()
+                                .where(upcoming)
                                 .orderBy(order)
-                                .limit(need)
+                                .offset(skip)
+                                .limit(size - window.size())
                                 .fetch();
-                skip = take(upcoming, skip, size, window);
-                if (window.size() == size || upcoming.size() == need) {
+                if (upcomingRows.isEmpty() && skip > 0) {
+                        skip -= countWhere(upcoming);
+                } else {
+                        skip = 0;
+                }
+                appendOnce(window, upcomingRows);
+                if (window.size() == size) {
                         return window;
                 }
 
-                window.addAll(selectArticles()
+                appendOnce(window, selectArticles()
                                 .where(builder, boardInUse, communityScope, notPinned,
                                                 BoardPredicate.postingBaseKey().loe(today))
                                 .orderBy(order)
@@ -277,23 +298,24 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                 : createdLater;
         }
 
-        /** 구간의 행에서 앞의 skip 개를 건너뛰고 쪽이 찰 때까지 담은 뒤, 다음 구간에서 더 건너뛸 수를 돌려준다. */
-        private static long take(List<BoardSearchResult> rows, long skip, int size, List<BoardSearchResult> window) {
-                if (skip >= rows.size()) {
-                        return skip - rows.size();
-                }
-                int from = (int) skip;
-                window.addAll(rows.subList(from, Math.min(rows.size(), from + size - window.size())));
-                return 0;
+        /** 앞 구간에서 이미 담은 글(글 번호가 같은 글)은 다시 담지 않는다. */
+        private static void appendOnce(List<BoardSearchResult> window, List<BoardSearchResult> rows) {
+                java.util.Set<Long> taken = new java.util.HashSet<>();
+                window.forEach(row -> taken.add(row.getPstSn()));
+                rows.stream().filter(row -> taken.add(row.getPstSn())).forEach(window::add);
         }
 
         private long countArticles(BooleanBuilder builder, BooleanExpression boardInUse, BooleanExpression communityScope) {
+                return countWhere(builder, boardInUse, communityScope);
+        }
+
+        private long countWhere(Predicate... where) {
                 Long total = queryFactory
                                 .select(QBoard.board.count())
                                 .from(QBoard.board)
                                 .innerJoin(QBoardMaster.boardMaster)
                                 .on(QBoard.board.bbsId.eq(QBoardMaster.boardMaster.bbsId))
-                                .where(builder, boardInUse, communityScope)
+                                .where(where)
                                 .fetchOne();
                 return total != null ? total : 0L;
         }

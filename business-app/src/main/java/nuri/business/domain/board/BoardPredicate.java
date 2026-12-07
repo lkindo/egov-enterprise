@@ -159,15 +159,16 @@ public class BoardPredicate {
 
     /**
      * 게시판 목록의 일반 정렬(ADR-0040 결정 4): 게시 기준일 내림차순(값이 없으면 뒤), 동률이면 작성일시, 작성 순번 내림차순, 답글 순번
-     * 오름차순이다. 공개 FAQ 와 정렬값 없는 경로가 같은 순서를 쓴다. {@code indexed} 면 인덱스 {@code ix_tb_bbs_item_posting_order} 와
-     * 같은 식·방향으로 정렬한다.
+     * 오름차순, 글 번호 오름차순이다. 작성·답글 순번은 비어 있을 수 있어 마지막의 글 번호(기본 키)가 쪽 경계의 순서를 정한다. 공개 FAQ 와
+     * 정렬값 없는 경로가 같은 순서를 쓴다. {@code indexed} 면 인덱스 {@code ix_tb_bbs_item_posting_order} 와 같은 식·방향으로 정렬한다.
      */
     public static OrderSpecifier<?>[] postingOrder(boolean indexed) {
         return new OrderSpecifier<?>[] {
                 indexed ? postingBaseKey().desc() : postingBaseYmd().desc().nullsLast(),
                 QBoard.board.crtDt.desc(),
                 QBoard.board.sortOrdr.desc(),
-                QBoard.board.ansSn.asc()
+                QBoard.board.ansSn.asc(),
+                QBoard.board.pstSn.asc()
         };
     }
 

@@ -26,19 +26,30 @@ export const REVIEWED_TRIGGER_FUNCTIONS = Object.freeze({
 });
 
 /**
- * PostgreSQL 에만 두는 것으로 검토한 인덱스 — 벤더 번역에서 뺀다. 앱은 이 인덱스를 쓰는 질의를 PostgreSQL 에서만 내고
- * (VendorSqlDialect.supportsReviewedOrderingIndexes), 다른 벤더는 이식 가능한 식으로 같은 순서를 계산한다. 정의가 바뀌면 다시 검토할 때까지
- * 번역을 멈춘다(트리거 함수 검토 목록과 같다).
+ * PostgreSQL 에만 두는 것으로 검토한 인덱스와 그 인덱스가 부르는 함수 — 벤더 번역에서 뺀다. 앱은 이 인덱스를 쓰는 질의를 PostgreSQL 에서만
+ * 내고(VendorSqlDialect.supportsReviewedOrderingIndexes), 다른 벤더는 이식 가능한 식으로 같은 순서를 계산한다. 인덱스 정의나 함수 본문이
+ * 바뀌면 다시 검토할 때까지 번역을 멈춘다 — 함수 본문만 바꿔도 인덱스 정의는 그대로라 본문 해시도 본다(트리거 함수 검토 목록과 같다).
  */
 export const REVIEWED_POSTGRESQL_ONLY_INDEXES = Object.freeze({
-  ix_tb_bbs_item_posting_order: 'CREATE INDEX ix_tb_bbs_item_posting_order ON public.tb_bbs_item USING btree '
-    + '(bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn)',
+  ix_tb_bbs_item_posting_order: Object.freeze({
+    definition: 'CREATE INDEX ix_tb_bbs_item_posting_order ON public.tb_bbs_item USING btree '
+      + '(bbs_id, fn_bbs_pst_base_ymd(crt_dt, pst_bgng_ymd) DESC, crt_dt DESC, sort_ordr DESC, ans_sn, pst_sn)',
+    functions: Object.freeze({ fn_bbs_pst_base_ymd: '9de20d9fc6644b88fc06f220feda93285b2b39155982e014174e4c8e49b60e9b' }),
+  }),
 });
 
-function postgresqlOnlyIndex(row) {
+const REVIEWED_INDEX_FUNCTIONS = Object.values(REVIEWED_POSTGRESQL_ONLY_INDEXES).flatMap(reviewed => Object.keys(reviewed.functions));
+
+function postgresqlOnlyIndex(row, functions) {
   const reviewed = REVIEWED_POSTGRESQL_ONLY_INDEXES[row.name];
   if (reviewed === undefined) return false;
-  if (row.definition !== reviewed) gap(`PostgreSQL 전용으로 검토한 인덱스 ${row.name} 의 정의가 바뀌었다 — 다시 검토한다: ${row.definition}`);
+  if (row.definition !== reviewed.definition) gap(`PostgreSQL 전용으로 검토한 인덱스 ${row.name} 의 정의가 바뀌었다 — 다시 검토한다: ${row.definition}`);
+  for (const [name, hash] of Object.entries(reviewed.functions)) {
+    const body = functions.get(name);
+    if (body === undefined) gap(`PostgreSQL 전용으로 검토한 인덱스 ${row.name} 의 함수 본문을 읽지 못했다: ${name}`);
+    const current = functionHash(body);
+    if (current !== hash) gap(`PostgreSQL 전용으로 검토한 인덱스 ${row.name} 의 함수 ${name} 본문이 바뀌었다 — 다시 검토한다(현재 해시 ${current})`);
+  }
   return true;
 }
 
@@ -46,7 +57,8 @@ function postgresqlOnlyIndex(row) {
 export function vendorSnapshotSql() {
   return `SELECT json_build_object(
     'functions', COALESCE((SELECT json_agg(json_build_object('name',p.proname,'definition',pg_get_functiondef(p.oid)) ORDER BY p.proname)
-      FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.prorettype='trigger'::regtype),'[]'::json),
+      FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public'
+        AND (p.prorettype='trigger'::regtype OR p.proname IN (${REVIEWED_INDEX_FUNCTIONS.map(name => `'${name}'`).join(',')}))),'[]'::json),
     'comments', COALESCE((SELECT json_agg(json_build_object('table',c.relname,'column',a.attname,'comment',d.description) ORDER BY c.relname,a.attnum)
       FROM pg_description d JOIN pg_class c ON c.oid=d.objoid JOIN pg_namespace n ON n.oid=c.relnamespace
       LEFT JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum=d.objsubid AND d.objsubid>0
@@ -375,7 +387,7 @@ export function buildVendorModel({ snapshot, extras }) {
     const [primaryKey = null, ...extraKeys] = owned('p');
     if (extraKeys.length) gap(`기본 키가 둘이다: ${name}`);
     return { name, comment: comments.get(`${name}.`) ?? null, columns, primaryKey, uniques: owned('u'), foreignKeys: owned('f'), checks: owned('c'),
-      indexes: snapshot.indexes.filter(row => row.table_name === name && !constraintNames.has(row.name) && !postgresqlOnlyIndex(row))
+      indexes: snapshot.indexes.filter(row => row.table_name === name && !constraintNames.has(row.name) && !postgresqlOnlyIndex(row, functions))
         .map(row => parseIndex(row, columnNames, kinds)),
       triggers: snapshot.triggers.filter(row => row.table_name === name).map(row => parseTrigger(row, functions)) };
   });
