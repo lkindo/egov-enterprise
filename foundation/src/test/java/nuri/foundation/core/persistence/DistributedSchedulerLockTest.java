@@ -85,6 +85,8 @@ class DistributedSchedulerLockTest {
         assertThat(lock.callExclusive("job", lease -> "ran", () -> "skipped")).isEqualTo("ran");
 
         verify(pool, times(6)).getConnection();
+        // 세션 잠금을 잡지 못한 연결은 해제할 것이 없다 — 잡은 마지막 실행만 해제한다.
+        verify(dialect, times(1)).unlockSession(eq(conn), eq(DistributedSchedulerLock.SCHEDULER_NAMESPACE), anyInt());
         assertThat(outcomeCount(registry, "job", "failed")).isEqualTo(2.0);
         assertThat(outcomeCount(registry, "job", "skipped")).isEqualTo(1.0);
         assertThat(outcomeCount(registry, "job", "unsupported")).isEqualTo(2.0);

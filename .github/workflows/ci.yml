@@ -1845,6 +1845,14 @@ jobs:
             tests: "nuri.business.service.log.*,nuri.business.service.stats.*,nuri.business.service.system.signal.*,nuri.business.service.code.CommonCodeUsageCatalogTest*"
             threshold: 75
 
+          # 다중 노드 스케줄러 분산 잠금(건너뛰기 fallback·연결 슬롯 예산·해제 실패 폐기·작업 배리어)과 사용자 발송 한도 저장소(메모리·공유 DB).
+          #   로컬 실측 262 mutations, 90%, 128초(모듈 컴파일 포함, 첫 main CI 실측 전 잠정 순서).
+          - scope: foundation-scheduler-ratelimit
+            gradle: ":foundation:pitest"
+            classes: "nuri.foundation.core.persistence.DistributedSchedulerLock,nuri.foundation.core.ratelimit.*"
+            tests: "nuri.foundation.core.persistence.DistributedSchedulerLockTest*,nuri.foundation.core.ratelimit.*"
+            threshold: 75
+
           # api-server 경계 가드(정렬 허용 목록·비밀번호 변경 강제·감사·WebSocket 인가/쿠키·수식 인젝션 방어) 변이 검증.
           # 로컬 실측 248 mutations, 84%(시험 강도 89%), 96초(모듈 컴파일 포함, 첫 main CI 실측 전 잠정 순서).
           - scope: api-server-security-boundary
@@ -1901,6 +1909,14 @@ jobs:
             gradle: ":foundation:pitest"
             classes: "nuri.foundation.core.exception.GlobalExceptionHandler*"
             tests: "nuri.foundation.core.exception.GlobalExceptionHandlerTest*,nuri.foundation.core.exception.StorageDriftResponseParityTest*"
+            threshold: 75
+
+          # 작업 권한 인가 판정(요청 경로→권한 대응·허용 판정·현재 배정 스냅숏과 모르는 저장 권한의 fail-closed).
+          #   로컬 실측 79 mutations, 97%, 26초(첫 main CI 실측 전 잠정 순서).
+          - scope: business-core-authorization
+            gradle: ":business-core:pitest"
+            classes: "nuri.business.security.authorization.*"
+            tests: "nuri.business.security.authorization.*"
             threshold: 75
 
     steps:

@@ -341,6 +341,12 @@ export function validateCriticalMutationTargets(scopes) {
     'business-core-user-org': ['nuri.business.service.user.UserService', 'nuri.business.service.user.LoginIdReuseGuard'],
     // [2026-11-17] TOTP 대조·재사용 차단과 MFA 비밀 암호화는 백엔드 헌법 제16조의 '보안' 핵심 경계다 — 범위를 걷거나 좁혀 빠지지 않게 한다.
     'foundation-mfa': ['nuri.foundation.security.mfa.TotpVerifier', 'nuri.foundation.security.mfa.MfaSecretCipher'],
+    // 요청 경로를 작업 권한에 잇고(Manager), 허용을 판정하고(Policy), 판정의 원천인 현재 배정을 읽는다(Snapshot) — 인가 판정 전체다.
+    'business-core-authorization': [
+      'nuri.business.security.authorization.OperationAuthorizationManager',
+      'nuri.business.security.authorization.PermissionPolicy',
+      'nuri.business.security.authorization.AuthorizationSnapshotService',
+    ],
   };
   return Object.entries(required).flatMap(([scope, targets]) => {
     const entry = scopes.find(candidate => candidate?.scope === scope);
