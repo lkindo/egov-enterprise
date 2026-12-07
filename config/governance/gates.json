@@ -2185,7 +2185,7 @@
             "scope": "foundation-scheduler-ratelimit",
             "job": "mutation-scope",
             "gradle": ":foundation:pitest",
-            "classes": "nuri.foundation.core.persistence.DistributedSchedulerLock,nuri.foundation.core.ratelimit.*",
+            "classes": "nuri.foundation.core.persistence.DistributedSchedulerLock*,nuri.foundation.core.ratelimit.*",
             "tests": "nuri.foundation.core.persistence.DistributedSchedulerLockTest*,nuri.foundation.core.ratelimit.*"
           },
           {

@@ -122,6 +122,25 @@ class DistributedSchedulerLockTest {
 
         assertThat(h2Lock.callExclusive("job", lease -> "first", () -> "skipped")).isEqualTo("first");
         assertThat(h2Lock.callExclusive("job", lease -> "second", () -> "skipped")).isEqualTo("second");
+
+        // 풀 크기 4 → 슬롯 2개. 바깥 DB 작업이 하나를 쥔 채 H2 폴백 작업이 슬롯을 일찍 돌려주면 바깥 몫 하나만 남아야 한다 —
+        //   폴백 작업이 끝날 때 한 번 더 돌려주면 바깥 몫까지 비어, 둘째·셋째 작업이 함께 슬롯을 얻는다.
+        Connection mixedConn = mock(Connection.class);
+        HikariDataSource mixedPool = hikariPool(4);
+        when(mixedPool.getConnection()).thenReturn(mixedConn);
+        VendorSqlDialect mixedDialect = mock(VendorSqlDialect.class);
+        when(mixedDialect.tryLockSession(eq(mixedConn), anyInt(), anyInt())).thenReturn(SessionLockAttempt.ACQUIRED);
+        when(mixedDialect.tryLockSession(mixedConn, DistributedSchedulerLock.SCHEDULER_NAMESPACE, DistributedSchedulerLock.lockKey("h2-job")))
+                .thenReturn(SessionLockAttempt.LOCAL_TEST_FALLBACK);
+        when(mixedDialect.unlockSession(eq(mixedConn), anyInt(), anyInt())).thenReturn(true);
+        DistributedSchedulerLock mixedLock = new DistributedSchedulerLock(mixedPool, mixedDialect, provider(new SimpleMeterRegistry()), true);
+
+        String mixed = mixedLock.callExclusive("outer", outer -> {
+            assertThat(mixedLock.callExclusive("h2-job", lease -> "h2-ran", () -> "h2-skipped")).isEqualTo("h2-ran");
+            return mixedLock.callExclusive("second", second ->
+                    mixedLock.callExclusive("third", third -> "third-ran", () -> "third-skipped"), () -> "second-skipped");
+        }, () -> "outer-skipped");
+        assertThat(mixed).isEqualTo("third-skipped");
     }
 
     @Test
@@ -152,6 +171,12 @@ class DistributedSchedulerLockTest {
         when(unsized.getConnection()).thenReturn(conn);
         DistributedSchedulerLock unsizedLock = new DistributedSchedulerLock(unsized, dialect, provider(registry));
         assertThat(unsizedLock.callExclusive("job", lease -> "ran", () -> "skipped")).isEqualTo("ran");
+        // 기본 상한은 동시 잠금 연결 4개다 — 넷이 쥔 채 다섯째는 건너뛴다.
+        String fifth = unsizedLock.callExclusive("a", a -> unsizedLock.callExclusive("b", b ->
+                unsizedLock.callExclusive("c", c -> unsizedLock.callExclusive("d", d ->
+                        unsizedLock.callExclusive("e", e -> "e-ran", () -> "e-skipped"),
+                        () -> "d-skipped"), () -> "c-skipped"), () -> "b-skipped"), () -> "a-skipped");
+        assertThat(fifth).isEqualTo("e-skipped");
     }
 
     @Test

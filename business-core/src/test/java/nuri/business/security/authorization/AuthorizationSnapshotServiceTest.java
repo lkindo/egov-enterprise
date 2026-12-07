@@ -6,11 +6,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -23,6 +23,7 @@ import org.springframework.jdbc.core.RowCallbackHandler;
 class AuthorizationSnapshotServiceTest {
 
     private static final String OPERATION = PermissionCodes.ALL.stream().sorted().findFirst().orElseThrow();
+    private static final String OTHER_OPERATION = PermissionCodes.ALL.stream().sorted().skip(1).findFirst().orElseThrow();
 
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
     private final AuthorizationSnapshotService service = new AuthorizationSnapshotService(jdbc);
@@ -44,27 +45,38 @@ class AuthorizationSnapshotServiceTest {
 
     @Test
     @DisplayName("한 번의 조회로 사용자마다 그룹·작업 권한·버전 지문을 만들고, 배정이 없는 사용자도 빈 스냅숏으로 돌려준다")
-    void buildsSnapshotsPerUserFromOneQuery() throws SQLException {
+    void buildsSnapshotsPerUserFromOneQuery() {
         storedRows(
                 new String[] {"U1", "G_ADMIN", "OPERATION", OPERATION},
                 new String[] {"U1", "G_ADMIN", "NAVIGATION", "MENU_X"},
-                new String[] {"U1", "G_USER", null, null});
+                new String[] {"U1", "G_USER", null, null},
+                new String[] {"U2", "G_AUDIT", "OPERATION", OTHER_OPERATION});
 
-        Map<String, AuthorizationSnapshotService.Snapshot> snapshots = service.loadAll(List.of("U1", "U2"));
+        Map<String, AuthorizationSnapshotService.Snapshot> snapshots = service.loadAll(List.of("U1", "U2", "U3"));
 
-        assertThat(snapshots).containsOnlyKeys("U1", "U2");
+        verify(jdbc, times(1)).query(any(PreparedStatementCreator.class), any(RowCallbackHandler.class));
+        assertThat(snapshots).containsOnlyKeys("U1", "U2", "U3");
         AuthorizationSnapshotService.Snapshot u1 = snapshots.get("U1");
         assertThat(u1.groups()).containsExactly("G_ADMIN", "G_USER");
         assertThat(u1.permissions()).containsExactly(OPERATION);
         assertThat(u1.authorizationVersion()).isEqualTo(AuthorizationSnapshotService.digest(
                 PermissionCodes.CATALOG_VERSION + "\n[G_ADMIN, G_USER]\n[G_ADMIN:NAVIGATION:MENU_X, G_ADMIN:OPERATION:" + OPERATION + "]"));
         AuthorizationSnapshotService.Snapshot u2 = snapshots.get("U2");
-        assertThat(u2.groups()).isEmpty();
-        assertThat(u2.permissions()).isEmpty();
-        assertThat(u2.authorizationVersion())
+        assertThat(u2.groups()).containsExactly("G_AUDIT");
+        assertThat(u2.permissions()).containsExactly(OTHER_OPERATION);
+        AuthorizationSnapshotService.Snapshot u3 = snapshots.get("U3");
+        assertThat(u3.groups()).isEmpty();
+        assertThat(u3.permissions()).isEmpty();
+        assertThat(u3.authorizationVersion())
                 .isEqualTo(AuthorizationSnapshotService.digest(PermissionCodes.CATALOG_VERSION + "\n[]\n[]"))
-                .isNotEqualTo(u1.authorizationVersion());
+                .isNotEqualTo(u1.authorizationVersion())
+                .isNotEqualTo(u2.authorizationVersion());
 
+        // 한 사용자 조회는 그 사용자의 행만 받는다(질의가 IN (:ids) 로 거른다).
+        storedRows(
+                new String[] {"U1", "G_ADMIN", "OPERATION", OPERATION},
+                new String[] {"U1", "G_ADMIN", "NAVIGATION", "MENU_X"},
+                new String[] {"U1", "G_USER", null, null});
         assertThat(service.load("U1")).isEqualTo(u1);
     }
 

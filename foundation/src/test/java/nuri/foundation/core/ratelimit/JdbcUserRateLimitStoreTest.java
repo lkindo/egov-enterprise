@@ -223,6 +223,9 @@ class JdbcUserRateLimitStoreTest {
 
         assertThat(JdbcUserRateLimitStore.storageKey(justTooLong, 50)).hasSize(50).startsWith("h:");
         assertThat(JdbcUserRateLimitStore.storageKey("a".repeat(48), 50)).isEqualTo("r:" + "a".repeat(48));
+        // 네임스페이스 칸(100)은 해시 키(접두 + 64자 = 66자)보다 넓다 — 자르지 않고 그대로 쓴다.
+        assertThat(JdbcUserRateLimitStore.storageKey("n".repeat(98), 100)).isEqualTo("r:" + "n".repeat(98));
+        assertThat(JdbcUserRateLimitStore.storageKey("n".repeat(99), 100)).hasSize(66).startsWith("h:");
 
         int first = JdbcUserRateLimitStore.advisoryLockKey("r:mail", "r:user1");
         int second = JdbcUserRateLimitStore.advisoryLockKey("r:mail", "r:user2");

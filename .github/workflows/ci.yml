@@ -1849,7 +1849,7 @@ jobs:
           #   로컬 실측 262 mutations, 90%, 128초(모듈 컴파일 포함, 첫 main CI 실측 전 잠정 순서).
           - scope: foundation-scheduler-ratelimit
             gradle: ":foundation:pitest"
-            classes: "nuri.foundation.core.persistence.DistributedSchedulerLock,nuri.foundation.core.ratelimit.*"
+            classes: "nuri.foundation.core.persistence.DistributedSchedulerLock*,nuri.foundation.core.ratelimit.*"
             tests: "nuri.foundation.core.persistence.DistributedSchedulerLockTest*,nuri.foundation.core.ratelimit.*"
             threshold: 75
 
