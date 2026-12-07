@@ -1000,7 +1000,7 @@ const QUERY_FILES = {
   'business-app/src/main/java/nuri/business/domain/board/BoardMasterRepository.java': '@Query+@Lock',
   'business-core/src/main/java/nuri/business/domain/auth/RefreshTokenRepository.java': 'JPQL UPDATE',
   'business-app/src/main/java/nuri/business/domain/comment/CommentRepository.java': '@Query+@Lock',
-  'business-app/src/main/java/nuri/business/domain/board/BoardRepositoryImpl.java': 'QueryDSL',
+  'business-app/src/main/java/nuri/business/domain/board/BoardMasterRepositoryImpl.java': 'QueryDSL',
   'business-app/src/main/java/nuri/business/domain/sms/SmsRepositoryImpl.java': 'QueryDSL template',
   'business-core/src/main/java/nuri/business/domain/login/LoginPolicyRepositoryImpl.java': 'QueryDSL template',
   'business-core/src/main/java/nuri/business/service/deptjob/DeptJobService.java': 'QueryDSL in a service',
