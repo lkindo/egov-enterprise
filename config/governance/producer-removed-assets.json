@@ -4,6 +4,7 @@
   "assets": [
     "docs/02-architecture/project-composer-design.md",
     "docs/03-guides/project-composer-guide.md",
+    "docs/03-guides/quality-evaluation-rubric.md",
     "docs/04-operations/vendor-rerecord-batch.md",
     "docs/archived/constitution-compaction-2026-11-22.md",
     "docs/archived/operational-decisions-history.md",
