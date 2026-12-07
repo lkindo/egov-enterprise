@@ -133,7 +133,9 @@ test('정합 백업 스크립트와 스케줄 템플릿은 비밀 기본값 없�
   const script = readFileSync(scriptPath, 'utf8');
   assert.doesNotMatch(script, /\r\n/u, 'backup-consistent.sh 는 LF 개행이어야 한다');
   for (const needle of ['umask 077', 'flock -n 9', ...BACKUP_SET_FILES, CHECKSUM_FILE,
-    'algorithm_key_id', 'rrno_active_key_id', 'mfa_active_key_id', 'jwt_signing_active_kid', 'BACKUP_POST_HOOK']) {
+    'algorithm_key_id', 'rrno_active_key_id', 'mfa_active_key_id', 'jwt_signing_active_kid', 'BACKUP_POST_HOOK',
+    // 온라인 백업의 정합 근거(런북 §2.2): 한 스냅숏 결속과 앱이 읽는 첨부 삭제 보류 표시.
+    'pg_export_snapshot()', '--snapshot="$BACKUP_SNAPSHOT"', 'SET TRANSACTION SNAPSHOT', 'DELETION_HOLD_FILE=.backup-deletion-hold']) {
     assert.ok(script.includes(needle), `backup-consistent.sh 에 ${needle} 가 없다`);
   }
   assert.doesNotMatch(script, /\$\{?(?:ALGORITHM_KEY|DB_PASSWORD|POSTGRES_PASSWORD|RRNO_KEYS_JSON|MFA_KEYS_JSON|JWT_SIGNING_KEYS_JSON):-/u);

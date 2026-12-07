@@ -77,6 +77,28 @@ class DurableWorkDispatcherTest {
     }
 
     @Test
+    void pausedTypeIsNotClaimedAndAFailingPauseCheckSkipsOnlyThatType() {
+        DurableWorkHandler other = mock(DurableWorkHandler.class);
+        when(other.type()).thenReturn("OTHER");
+        when(other.maximumConcurrentExecutions()).thenReturn(1);
+        when(repository.claimNext(any(), anyCollection())).thenReturn(Optional.empty());
+        var sync = new DurableWorkDispatcher(repository, List.of(handler, other), manager, true, null, Runnable::run, null);
+
+        when(handler.paused()).thenReturn(true);
+        assertThat(sync.dispatchOne()).isFalse();
+        verify(repository).claimNext(any(), eq(List.of("OTHER")));
+
+        when(handler.paused()).thenThrow(new IllegalStateException("unreadable marker"));
+        assertThat(sync.dispatchOne()).isFalse();
+        verify(repository, times(2)).claimNext(any(), eq(List.of("OTHER")));
+
+        when(other.paused()).thenReturn(true);
+        assertThat(sync.dispatchOne()).isFalse();
+        verify(repository, times(2)).claimNext(any(), anyCollection());
+        verify(handler, never()).execute(any());
+    }
+
+    @Test
     void interruptedWorkerDoesNotClaimAnotherJobDuringShutdown() {
         List<Runnable> admitted = new ArrayList<>();
         dispatcher(admitted::add).dispatch();

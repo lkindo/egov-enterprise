@@ -29,6 +29,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.Locale;
@@ -51,11 +52,15 @@ import java.util.stream.Stream;
 public class LocalFileStorageService implements FileStorageService {
 
     static final int MAX_ORPHAN_SCAN_PER_RUN = 10_000;
+    /** 온라인 백업이 저장소 루트에 두는 삭제 보류 표시. 내용은 보류 만료 시각(UTC ISO-8601) 한 줄이다. */
+    public static final String DELETION_HOLD_FILE = ".backup-deletion-hold";
     private static final long REAL_PATH_WARNING_INTERVAL_NANOS = TimeUnit.MINUTES.toNanos(1);
 
     private final Path rootLocation;
     /** 실제 경로 확인 실패를 마지막으로 적은 시각(nanoTime). 저장 볼륨이 사라지면 점검하는 파일마다 같은 실패가 난다. */
     private final AtomicReference<Long> realPathWarnedAt = new AtomicReference<>();
+    /** 보류 표시를 읽지 못했다고 마지막으로 적은 시각(nanoTime). 분배기가 몇 초마다 묻는다. */
+    private final AtomicReference<Long> holdWarnedAt = new AtomicReference<>();
 
     public LocalFileStorageService(@Value("${file.upload.path:./storage/uploads}") String uploadPath) {
         try {
@@ -286,6 +291,37 @@ public class LocalFileStorageService implements FileStorageService {
         } catch (IOException failure) {
             log.error("Failed to delete a captured stored file (intent={}, {})", intent, cause(failure));
             throw new BusinessException(CommonErrorCode.INTERNAL_SERVER_ERROR);
+        }
+    }
+
+    /**
+     * 보류 표시가 있고 만료 전이면 보류다. 백업이 비정상 종료해 표시가 남아도 만료 시각이 지나면 삭제가 다시 돈다.
+     * 표시를 읽거나 해석하지 못하면 보류로 본다 — 백업 중에 지우면 백업의 첨부가 DB 스냅숏과 어긋난다.
+     */
+    @Override
+    public boolean deletionsHeld() {
+        String expiry;
+        try {
+            expiry = Files.readString(rootLocation.resolve(DELETION_HOLD_FILE), StandardCharsets.US_ASCII).strip();
+        } catch (NoSuchFileException absent) {
+            return false;
+        } catch (IOException | RuntimeException unreadable) {
+            warnHeldMarker("unreadable");
+            return true;
+        }
+        try {
+            return Instant.parse(expiry).isAfter(Instant.now());
+        } catch (DateTimeParseException malformed) {
+            warnHeldMarker("not an ISO-8601 instant");
+            return true;
+        }
+    }
+
+    private void warnHeldMarker(String reason) {
+        long now = System.nanoTime();
+        Long last = holdWarnedAt.get();
+        if ((last == null || now - last >= REAL_PATH_WARNING_INTERVAL_NANOS) && holdWarnedAt.compareAndSet(last, now)) {
+            log.warn("Attachment deletions stay held: the backup hold marker is {}. Repeats are not logged for one minute.", reason);
         }
     }
 

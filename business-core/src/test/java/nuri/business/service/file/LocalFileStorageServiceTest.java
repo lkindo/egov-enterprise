@@ -39,6 +39,30 @@ class LocalFileStorageServiceTest {
     }
 
     @Test
+    void backupHoldMarkerHoldsDeletionsUntilItsExpiryAndFailsClosedWhenUnreadable() throws IOException {
+        Path hold = tempDir.resolve(LocalFileStorageService.DELETION_HOLD_FILE);
+        assertThat(storageService.deletionsHeld()).isFalse();
+        Files.writeString(hold, java.time.Instant.now().plusSeconds(600) + "\n");
+        assertThat(storageService.deletionsHeld()).isTrue();
+        Files.writeString(hold, java.time.Instant.now().minusSeconds(1).toString());
+        assertThat(storageService.deletionsHeld()).as("a marker left by a killed backup stops holding at its expiry").isFalse();
+        ListAppender<ILoggingEvent> logs = captureStorageLogs();
+        try {
+            Files.writeString(hold, "tomorrow");
+            assertThat(storageService.deletionsHeld()).isTrue();
+            Files.delete(hold);
+            Files.createDirectory(hold);
+            assertThat(storageService.deletionsHeld()).as("an unreadable marker still holds").isTrue();
+            // 분배기가 몇 초마다 묻는다 — 1분 안의 반복은 한 번만 적는다.
+            assertThat(logs.list).extracting(ILoggingEvent::getFormattedMessage).containsExactly(
+                    "Attachment deletions stay held: the backup hold marker is not an ISO-8601 instant."
+                            + " Repeats are not logged for one minute.");
+        } finally {
+            releaseStorageLogs(logs);
+        }
+    }
+
+    @Test
     void deferredDeletionIsIdempotentAndPreservesLaterReplacement() throws IOException {
         Path file = tempDir.resolve("same.txt");
         Files.writeString(file, "old contents");

@@ -24,11 +24,22 @@ public class FileDeletionWorkHandler implements DurableWorkHandler {
         return TYPE;
     }
 
+    /** 온라인 백업이 첨부를 담는 동안은 새 삭제를 집지 않는다. 작업은 시도 횟수를 쓰지 않고 대기열에 남는다. */
+    @Override
+    public boolean paused() {
+        return storage.deletionsHeld();
+    }
+
     @Override
     public void execute(DurableWork work) {
         FileDeletionIntent intent = mapper.readValue(work.payload(), FileDeletionIntent.class);
         if (details.existsByFileStrgPathAndStrgFileNm(intent.targetPath(), intent.filename())) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE);
+        }
+        // 집은 뒤에 보류가 걸렸으면 지우지 않는다. 이 시도는 실패로 세지고 재시도 간격 뒤에 다시 온다. 백업은 보류를 건 뒤
+        // RUNNING 인 삭제가 끝나기를 기다렸다가 DB 스냅숏을 뜬다 — 이 검사 전에 지나간 삭제는 그 대기에 걸린다.
+        if (storage.deletionsHeld()) {
+            throw new IllegalStateException("Attachment deletions are held by a running backup");
         }
         storage.deleteCaptured(work.key(), intent.filename(), intent.targetPath(), intent.identity());
     }
