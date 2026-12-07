@@ -10,6 +10,7 @@ import { assertIsolatedTarget } from '../../../scripts/e2e-isolation.mjs';
 import { ENTERPRISE_TASKS, EnterpriseObservation, LAB_CONTEXT, persistTaskMeasurement,
   type CacheMode, type EnterpriseTask } from '../helpers/enterprise-task-observation';
 import { screenYmd } from '../helpers/screen-date';
+import { deleteDepartment } from '../helpers/department-delete';
 
 const USERS = '/api/v1/admin/system/users';
 const DEPARTMENTS = '/api/v1/admin/system/departments';
@@ -55,6 +56,9 @@ async function poll(verify: () => Promise<boolean>) {
 async function safeDelete(api: APIRequestContext, route: string) {
   expect((await api.delete(route)).status(), 'Owned task fixture delete status').toBe(200);
 }
+async function safeDeleteDepartment(api: APIRequestContext, id: string) {
+  expect((await deleteDepartment(api, id)).status(), 'Owned task fixture delete status').toBe(200);
+}
 
 async function openModal(context: Context, trigger: Locator, name: string) {
   const { page, observation: observation } = context; const dialog = page.getByRole('dialog', { name, exact: true });
@@ -99,7 +103,7 @@ async function confirmDelete(context: Context, trigger: Locator, confirmText = '
 async function userWorkflow(context: Context): Promise<Workflow> {
   const { page, api, suffix, observation, defer } = context;
   const department = await created<string>(api, DEPARTMENTS, { ognzNm: `Lab User Dept ${suffix}` });
-  defer(async () => { await safeDelete(api, `${DEPARTMENTS}/${department}`); });
+  defer(async () => { await safeDeleteDepartment(api, department); });
   const userId = `lab_${suffix}`; const name = `Lab User ${suffix}`; const updated = `${name} Updated`;
   let exists = false;
   defer(async () => { if (exists) await safeDelete(api, `${USERS}/${userId}`); });
@@ -141,7 +145,7 @@ async function departmentWorkflow(context: Context): Promise<Workflow> {
   for (const name of [`${prefix} A`, `${prefix} B`]) ids.push(await created<string>(api, DEPARTMENTS, { ognzNm: name }));
   const rows = (await read<{ list: { ognzId: string; ognzNm: string }[] }>(api, `${DEPARTMENTS}?keyword=${prefix}&page=1&size=10`)).list;
   expect(rows).toHaveLength(2); const child = rows[0]; const parent = rows[1]; let childExists = true;
-  defer(async () => { if (childExists) await safeDelete(api, `${DEPARTMENTS}/${child!.ognzId}`); await safeDelete(api, `${DEPARTMENTS}/${parent!.ognzId}`); });
+  defer(async () => { if (childExists) await safeDeleteDepartment(api, child!.ognzId); await safeDeleteDepartment(api, parent!.ognzId); });
   return { route: '/admin/user/departments', ready: () => expect(page.getByRole('heading', { name: '부서 및 조직 관리', exact: true })).toBeVisible(),
     execute: async () => {
       const search = page.getByRole('textbox', { name: '부서 검색', exact: true });

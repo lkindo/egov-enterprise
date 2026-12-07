@@ -28,7 +28,7 @@ class JpaUserAuthAdapterTest {
     private final nuri.business.service.auth.mfa.MfaSettings mfaSettings = new nuri.business.service.auth.mfa.MfaSettings("", "", false);
     private final nuri.business.domain.auth.AuthSiteSettingRepository siteSettings = mock(nuri.business.domain.auth.AuthSiteSettingRepository.class);
     private final JpaUserAuthAdapter adapter = new JpaUserAuthAdapter(userRepository, snapshots, mfaCredentials, mfaSettings,
-            new nuri.business.service.auth.mfa.MfaSitePolicy(siteSettings));
+            new nuri.business.service.auth.mfa.MfaSitePolicy(siteSettings), nuri.business.service.user.PasswordExpiryPolicy.DISABLED);
 
     private User user(LocalDateTime changedAt) {
         User user = User.builder().esntlId("USR_ESNTL_1").userId("staff").userNm("직원").pswd("{bcrypt}x")
@@ -149,6 +149,21 @@ class JpaUserAuthAdapterTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                         new org.springframework.security.authentication.AccountStatusUserDetailsChecker().check(details))
                 .isInstanceOf(org.springframework.security.authentication.DisabledException.class);
+    }
+
+    @Test
+    @DisplayName("비밀번호 사용 기간은 기본 꺼짐이라 오래된 비밀번호도 변경을 요구하지 않고, 켜면 지난 비밀번호만 변경을 요구한다")
+    void passwordExpiryRequiresChangeOnlyWhenEnabledAndElapsed() {
+        user(LocalDateTime.now().minusDays(400));
+        assertThat(((CustomUserDetails) adapter.loadUserByUsername("USR_ESNTL_1")).isPasswordChangeRequired())
+                .as("기본(꺼짐)은 지금 동작과 같다").isFalse();
+
+        var expiring = new JpaUserAuthAdapter(userRepository, snapshots, mfaCredentials, mfaSettings,
+                new nuri.business.service.auth.mfa.MfaSitePolicy(siteSettings), new nuri.business.service.user.PasswordExpiryPolicy(90));
+        assertThat(((CustomUserDetails) expiring.loadUserByUsername("USR_ESNTL_1")).isPasswordChangeRequired()).isTrue();
+
+        user(LocalDateTime.now().minusDays(10));
+        assertThat(((CustomUserDetails) expiring.loadUserByUsername("USR_ESNTL_1")).isPasswordChangeRequired()).isFalse();
     }
 
     @Test

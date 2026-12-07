@@ -2,6 +2,7 @@ import type { Response } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
 import { waitForHydration } from '../fixtures/hydration';
 import { getAdminBearerToken } from '../utils/admin-token';
+import { deleteDepartment } from '../helpers/department-delete';
 test.describe('Modernization: Hierarchical Interface Verification', () => {
     test.use({ storageState: 'playwright/.auth/admin.json' });
     test('Department Topology Tree (Hub)', async ({ page, request }) => {
@@ -37,7 +38,7 @@ test.describe('Modernization: Hierarchical Interface Verification', () => {
             await expect(page.getByRole('heading', { level: 2, name: deptName, exact: true })).toBeVisible();
         }
         finally {
-            await request.delete(`/api/v1/admin/system/departments/${createdId}`, { headers: auth });
+            await deleteDepartment(request, createdId, auth);
         }
         console.log('>>> Department Topology Tree UI: PASS');
     });
@@ -186,8 +187,8 @@ test.describe('Modernization: Hierarchical Interface Verification', () => {
         }
         finally {
             // 자식부터 지운다 — 하위 부서가 있으면 삭제가 409 로 막힌다.
-            await request.delete(`${DEPT_API}/${childId}`, { headers: auth });
-            await request.delete(`${DEPT_API}/${parentId}`, { headers: auth });
+            await deleteDepartment(request, childId, auth);
+            await deleteDepartment(request, parentId, auth);
         }
     });
     /**
@@ -304,7 +305,7 @@ test.describe('Modernization: Hierarchical Interface Verification', () => {
             await page.goto('about:blank');
             const cleanup: Array<[string, number]> = [];
             for (const id of owned) {
-                cleanup.push([id, (await request.delete(`${DEPT_API}/${id}`, { headers: auth })).status()]);
+                cleanup.push([id, (await deleteDepartment(request, id, auth)).status()]);
             }
             expect(cleanup, '여정 전용 부서 정리').toEqual([...owned].map(id => [id, 200]));
         }

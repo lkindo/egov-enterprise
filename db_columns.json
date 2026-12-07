@@ -3360,6 +3360,34 @@
     "column_name": "version"
   },
   {
+    "table_name": "tb_plcy_rvsn",
+    "column_name": "plcy_rvsn_sn"
+  },
+  {
+    "table_name": "tb_plcy_rvsn",
+    "column_name": "plcy_type_cd"
+  },
+  {
+    "table_name": "tb_plcy_rvsn",
+    "column_name": "plcy_nm"
+  },
+  {
+    "table_name": "tb_plcy_rvsn",
+    "column_name": "plcy_cn"
+  },
+  {
+    "table_name": "tb_plcy_rvsn",
+    "column_name": "rvsn_dt"
+  },
+  {
+    "table_name": "tb_plcy_rvsn",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_plcy_rvsn",
+    "column_name": "crt_dt"
+  },
+  {
     "table_name": "tb_popup_info",
     "column_name": "ntce_yn"
   },
@@ -3470,6 +3498,26 @@
   {
     "table_name": "tb_privacy_log",
     "column_name": "trpr_id"
+  },
+  {
+    "table_name": "tb_pswd_chg_hstry",
+    "column_name": "pswd_chg_hstry_sn"
+  },
+  {
+    "table_name": "tb_pswd_chg_hstry",
+    "column_name": "user_insd_idntfr"
+  },
+  {
+    "table_name": "tb_pswd_chg_hstry",
+    "column_name": "user_enpswd"
+  },
+  {
+    "table_name": "tb_pswd_chg_hstry",
+    "column_name": "frst_rgtr_id"
+  },
+  {
+    "table_name": "tb_pswd_chg_hstry",
+    "column_name": "crt_dt"
   },
   {
     "table_name": "tb_rpt_info",

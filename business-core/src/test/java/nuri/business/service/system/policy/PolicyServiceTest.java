@@ -42,6 +42,93 @@ class PolicyServiceTest {
     @Mock
     private nuri.foundation.core.audit.SensitiveAuditPort sensitiveAudit;
 
+    @Mock
+    private nuri.business.domain.system.policy.SystemPolicyRevisionRepository revisionRepository;
+
+    @Test
+    @DisplayName("등록·수정은 저장한 판(정제한 본문·저장한 관리자)을 개정 이력에 더하고, 거부된 수정은 판을 남기지 않는다")
+    void savesEachStoredVersionAsRevision() {
+        String raw = "<p>본문</p><script>alert(1)</script>";
+        policyService.createPolicy("PRIVACY", "개인정보 처리방침", raw);
+
+        SystemPolicy existing = SystemPolicy.builder().plcyTypeCd("PRIVACY").plcyTtl("개인정보 처리방침").plcyCn("<p>본문</p>").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 2);
+        given(systemPolicyRepository.findById("PRIVACY")).willReturn(Optional.of(existing));
+        policyService.updatePolicy("PRIVACY", "개정 제목", "<p>개정 본문</p>", 2);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> policyService.updatePolicy("PRIVACY", "낡은 화면", "덮어쓰기", 1))
+                .isInstanceOf(nuri.foundation.core.exception.BusinessException.class);
+
+        var saved = org.mockito.ArgumentCaptor.forClass(nuri.business.domain.system.policy.SystemPolicyRevision.class);
+        verify(revisionRepository, org.mockito.Mockito.times(2)).save(saved.capture());
+        var created = saved.getAllValues().get(0);
+        assertThat(created.getPlcyTypeCd()).isEqualTo("PRIVACY");
+        assertThat(created.getPlcyNm()).isEqualTo("개인정보 처리방침");
+        assertThat(created.getPlcyCn()).contains("<p>본문</p>").doesNotContain("<script");
+        assertThat(created.getFrstRgtrId()).isEqualTo("fixture");
+        assertThat(created.getRvsnDt()).isNotNull().isEqualTo(created.getCrtDt());
+        var updated = saved.getAllValues().get(1);
+        assertThat(updated.getPlcyNm()).isEqualTo("개정 제목");
+        assertThat(updated.getPlcyCn()).isEqualTo("<p>개정 본문</p>");
+    }
+
+    @Test
+    @DisplayName("제목·본문이 그대로인 저장은 새 판이 아니라 판을 더하지 않는다 — 지금 정책과 같은 '이전 방침'이 생기지 않는다")
+    void unchangedSaveAddsNoRevision() {
+        SystemPolicy existing = SystemPolicy.builder().plcyTypeCd("PRIVACY").plcyTtl("개인정보 처리방침").plcyCn("<p>본문</p>").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 2);
+        given(systemPolicyRepository.findById("PRIVACY")).willReturn(Optional.of(existing));
+
+        policyService.updatePolicy("PRIVACY", "개인정보 처리방침", "<p>본문</p>", 2);
+        verify(revisionRepository, org.mockito.Mockito.never()).save(any());
+        verify(sensitiveAudit).recordMutation("POLICY_UPDATE", "PRIVACY");
+
+        policyService.updatePolicy("PRIVACY", "개인정보 처리방침", "<p>본문</p><p>추가</p>", 2);
+        verify(revisionRepository).save(any());
+    }
+
+    @Test
+    @DisplayName("이전 판은 가장 최근 판(지금 정책)을 빼고 최근 것부터, 다음 판의 개정 시각을 끝으로 싣는다 — 미등록·비정규 유형은 빈 값")
+    void previousRevisionsSkipCurrentAndCarryTheirPeriod() {
+        java.time.LocalDateTime first = java.time.LocalDateTime.of(2025, 1, 1, 9, 0);
+        java.time.LocalDateTime second = java.time.LocalDateTime.of(2025, 7, 1, 9, 0);
+        java.time.LocalDateTime third = java.time.LocalDateTime.of(2026, 1, 1, 9, 0);
+        var current = nuri.business.domain.system.policy.SystemPolicyRevision.create("PRIVACY", "3판", "<p>3</p>", "admin", third);
+        var middle = nuri.business.domain.system.policy.SystemPolicyRevision.create("PRIVACY", "2판", "<p>2</p><script>x</script>", "admin", second);
+        var oldest = nuri.business.domain.system.policy.SystemPolicyRevision.create("PRIVACY", "1판", "<p>1</p>", "admin", first);
+        org.springframework.test.util.ReflectionTestUtils.setField(middle, "plcyRvsnSn", 2L);
+        given(systemPolicyRepository.existsById("PRIVACY")).willReturn(true);
+        given(revisionRepository.findByPlcyTypeCdOrderByPlcyRvsnSnDesc(org.mockito.ArgumentMatchers.eq("PRIVACY"), any()))
+                .willReturn(List.of(current, middle, oldest));
+
+        List<PolicyService.PublicPolicyRevision> previous = policyService.getPublicPolicyRevisions(" privacy ").orElseThrow();
+
+        assertThat(previous).extracting(PolicyService.PublicPolicyRevision::getPlcyTtl).containsExactly("2판", "1판");
+        assertThat(previous.get(0).getPlcyRvsnSn()).isEqualTo(2L);
+        assertThat(previous.get(0).getRvsnDt()).isEqualTo(second);
+        assertThat(previous.get(0).getReplacedDt()).isEqualTo(third);
+        assertThat(previous.get(0).getPlcyCn()).contains("<p>2</p>").doesNotContain("<script");
+        assertThat(previous.get(1).getReplacedDt()).isEqualTo(second);
+        var page = org.mockito.ArgumentCaptor.forClass(org.springframework.data.domain.Pageable.class);
+        verify(revisionRepository).findByPlcyTypeCdOrderByPlcyRvsnSnDesc(org.mockito.ArgumentMatchers.eq("PRIVACY"), page.capture());
+        assertThat(page.getValue().getPageSize()).isEqualTo(PolicyService.MAX_PREVIOUS_REVISIONS + 1);
+
+        assertThat(policyService.getPublicPolicyRevisions("COPYRIGHT")).as("미등록 정책은 404").isEmpty();
+        assertThat(policyService.getPublicPolicyRevisions("../ETC")).as("비정규 유형은 조회 없이 404").isEmpty();
+        verify(systemPolicyRepository, org.mockito.Mockito.never()).existsById("../ETC");
+        verify(revisionRepository, org.mockito.Mockito.times(1)).findByPlcyTypeCdOrderByPlcyRvsnSnDesc(any(), any());
+    }
+
+    @Test
+    @DisplayName("판이 하나뿐이면(지금 판) 이전 판은 빈 목록이다")
+    void onlyCurrentRevisionMeansNoPreviousVersions() {
+        given(systemPolicyRepository.existsById("PRIVACY")).willReturn(true);
+        given(revisionRepository.findByPlcyTypeCdOrderByPlcyRvsnSnDesc(org.mockito.ArgumentMatchers.eq("PRIVACY"), any()))
+                .willReturn(List.of(nuri.business.domain.system.policy.SystemPolicyRevision.create(
+                        "PRIVACY", "1판", "<p>1</p>", null, java.time.LocalDateTime.of(2026, 1, 1, 0, 0))));
+
+        assertThat(policyService.getPublicPolicyRevisions("PRIVACY")).hasValue(List.of());
+    }
+
     @Test
     void createInsertsNewPolicyAndRejectsExistingCodeWithoutMerge() {
         try (var security = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {

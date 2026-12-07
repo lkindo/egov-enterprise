@@ -35,6 +35,7 @@ export const CurrentUserResponseSchema = /*#__PURE__*/ (() => z.object({
   permissions: z.array(z.string()).optional(),
   authorizationVersion: z.string().optional(),
   passwordChangeRequired: z.boolean().optional(),
+  passwordExpired: z.boolean().optional(),
 }))();
 export type CurrentUserResponse = z.infer<typeof CurrentUserResponseSchema>;
 
@@ -81,6 +82,7 @@ export const CurrentUserResponseRequestSchema = /*#__PURE__*/ (() => z.object({
   permissions: z.array(z.string()).optional(),
   authorizationVersion: z.string().optional(),
   passwordChangeRequired: z.boolean().optional(),
+  passwordExpired: z.boolean().optional(),
 }))();
 
 export const CurrentUserResponseResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -94,4 +96,5 @@ export const CurrentUserResponseResponseSchema = /*#__PURE__*/ (() => z.object({
   permissions: z.array(z.string().optional().nullable()).optional().nullable(),
   authorizationVersion: z.string().optional().nullable(),
   passwordChangeRequired: z.boolean().optional().nullable(),
+  passwordExpired: z.boolean().optional().nullable(),
 }))();

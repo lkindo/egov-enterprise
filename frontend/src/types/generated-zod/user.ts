@@ -113,6 +113,7 @@ export const UserDtoSchema = /*#__PURE__*/ (() => z.object({
   permissions: z.array(z.string()),
   authorizationVersion: z.string(),
   passwordChangeRequired: z.boolean().optional(),
+  passwordExpired: z.boolean().optional(),
   mfaEnabled: z.boolean().optional(),
   version: z.number().int().min(0).optional(),
 }))();
@@ -426,6 +427,7 @@ export const UserDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   permissions: z.array(z.string().optional().nullable()),
   authorizationVersion: z.string(),
   passwordChangeRequired: z.boolean().optional().nullable(),
+  passwordExpired: z.boolean().optional().nullable(),
   mfaEnabled: z.boolean().optional().nullable(),
   version: z.number().int().min(0).optional().nullable(),
 }))();

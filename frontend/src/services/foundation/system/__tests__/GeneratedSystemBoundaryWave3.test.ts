@@ -58,7 +58,7 @@ describe('generated system boundary wave 3', () => {
     await deptAdminService.createDept({ ognzNm: '신설부' });
     await deptAdminService.updateDept('ORG_001', { ognzNm: '수정부' });
     await deptAdminService.updateDeptHierarchy([{ ognzId: 'ORG_001', sortOrdr: 1, version: 0 }]);
-    await deptAdminService.deleteDept('ORG_001');
+    await deptAdminService.deleteDept('ORG_001', 2);
 
     expect(client.getRaw.mock.calls.map(([url]) => url)).toEqual([
       'admin/system/departments/tree',

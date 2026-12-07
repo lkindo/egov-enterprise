@@ -114,12 +114,14 @@ public class DeptApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "부서 삭제", description = "시스템에서 부서를 삭제합니다.")
+    @Operation(summary = "부서 삭제", description = "시스템에서 부서를 삭제합니다. 조직도에서 읽은 버전과 다르면 409 입니다.")
     @DeleteMapping("/{deptId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.system.DeptApiController#deleteDept')")
     public ResponseEntity<ApiResponse<Void>> deleteDept(
-            @Parameter(description = "부서 ID (OgnzId)") @PathVariable String deptId) {
-        deptManageService.deleteDeptManage(deptId);
+            @Parameter(description = "부서 ID (OgnzId)") @PathVariable String deptId,
+            @Parameter(description = "조직도에서 읽은 낙관적 잠금 버전") @RequestParam @jakarta.validation.constraints.NotNull
+            @jakarta.validation.constraints.Min(0) Integer version) {
+        deptManageService.deleteDeptManage(deptId, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 }

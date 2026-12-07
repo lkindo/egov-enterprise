@@ -104,7 +104,17 @@ test.describe('Ops Governance', () => {
 
         await userPage.goto(`/help/policies/${code.toLowerCase()}`);
         await expect(userMain.getByRole('heading', { name: refreshedTitle, exact: true })).toBeVisible();
-        await expect(userMain.getByText(updatedContent, { exact: true })).toBeVisible();
+        // 제목만 바꾼 직전 판도 같은 본문이라, 접힌 이전 방침 안에 숨은 사본이 하나 더 있다. 보이는 것은 지금 정책의 본문 하나다.
+        await expect(userMain.getByText(updatedContent, { exact: true }).filter({ visible: true })).toHaveCount(1);
+        // 이전 방침은 지금 판을 빼고 최근 판부터 보인다 — 등록·수정·제목 변경으로 판이 셋이니 이전 판은 둘이다.
+        const previous = userMain.getByRole('region', { name: '이전 방침', exact: true });
+        const previousSummaries = previous.locator('summary');
+        await expect(previousSummaries).toHaveCount(2);
+        await expect(previousSummaries.nth(0)).toHaveText(new RegExp(` · ${updatedTitle}$`));
+        await expect(previousSummaries.nth(1)).toHaveText(new RegExp(` · ${title}$`));
+        await expect(previous.getByText(content, { exact: true })).toBeHidden();
+        await previousSummaries.nth(1).click();
+        await expect(previous.getByText(content, { exact: true })).toBeVisible();
         expect((await userRequest.get(`/api/v1/policies/NOSUCH_${code.slice(0, 5)}`)).status()).toBe(404);
     });
 });

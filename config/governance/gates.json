@@ -1075,6 +1075,10 @@
           "source": "api-server/src/test/java/nuri/api/schema/LoginLogBigintMigrationIntegrationTest.java"
         },
         {
+          "id": "DB-MIG-LOOKUP-INDEX-REVISION-HISTORY",
+          "source": "api-server/src/test/java/nuri/api/schema/LookupIndexAndRevisionHistoryMigrationIntegrationTest.java"
+        },
+        {
           "id": "DB-MIG-MEMO-REPORT-BIGINT",
           "source": "api-server/src/test/java/nuri/api/schema/MemoReportBigintMigrationIntegrationTest.java"
         },

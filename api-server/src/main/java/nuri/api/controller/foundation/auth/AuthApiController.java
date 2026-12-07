@@ -108,7 +108,8 @@ public class AuthApiController {
                     principal.getGroups(),
                     principal.getPermissions(),
                     principal.getAuthorizationVersion(),
-                    principal.isPasswordChangeRequired() ? Boolean.TRUE : null);
+                    principal.isPasswordChangeRequired() ? Boolean.TRUE : null,
+                    principal.isPasswordChangeRequired() && Boolean.TRUE.equals(userDto.passwordExpired()) ? Boolean.TRUE : null);
             return ApiResponse.success(body);
         }
         throw new BusinessException(CommonErrorCode.INVALID_TOKEN);

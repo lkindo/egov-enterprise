@@ -134,9 +134,14 @@ public record UserDto(
     @Schema(accessMode = Schema.AccessMode.READ_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) java.util.List<String> permissions,
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Schema(accessMode = Schema.AccessMode.READ_ONLY, requiredMode = Schema.RequiredMode.REQUIRED) String authorizationVersion,
-    /** 관리자가 초기화한 임시 비밀번호라 본인이 바꿔야 하는가(V2_118). 상세 조회만 채운다. */
+    /**
+     * 본인이 비밀번호를 바꿔야 하는가 — 관리자가 초기화한 임시 비밀번호(V2_118)이거나 로그인 정책의 사용 기간이 지났다. 상세 조회만 채운다.
+     */
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Schema(accessMode = Schema.AccessMode.READ_ONLY) Boolean passwordChangeRequired,
+    /** 바꿔야 하는 이유가 사용 기간이 지난 것인가(임시 비밀번호가 아니다). 상세 조회만 채운다. */
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    @Schema(accessMode = Schema.AccessMode.READ_ONLY) Boolean passwordExpired,
     /** 인증앱 추가 인증을 쓰고 있는가. 상세 조회만 채우며, 복구 승인 대상인지 화면이 판단한다. */
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     @Schema(accessMode = Schema.AccessMode.READ_ONLY) Boolean mfaEnabled,
@@ -214,7 +219,7 @@ public record UserDto(
             userSttsCd,
             lckYn,
             crtDt,
-            java.util.List.of(), java.util.List.of(), null, null, null,
+            java.util.List.of(), java.util.List.of(), null, null, null, null,
             null // version — 목록 행은 편집 버전을 싣지 않는다
         );
     }

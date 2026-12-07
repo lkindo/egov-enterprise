@@ -19,6 +19,7 @@ public class JpaUserAuthAdapter implements UserAuthPort {
     private final nuri.business.domain.auth.mfa.MfaCredentialRepository mfaCredentials;
     private final nuri.business.service.auth.mfa.MfaSettings mfaSettings;
     private final nuri.business.service.auth.mfa.MfaSitePolicy mfaSitePolicy;
+    private final nuri.business.service.user.PasswordExpiryPolicy passwordExpiry;
 
     @Override
     @Transactional(readOnly = true)
@@ -47,7 +48,8 @@ public class JpaUserAuthAdapter implements UserAuthPort {
                 //   여기서 필수로 판정돼 인증 필터가 거부한다 — 켠 뒤 따로 세션을 지우지 않아도 다시 로그인하게 된다.
                 .mfaRequired(((mfa != null && (mfa.isActive() || mfa.requiresEnrollment()))
                         || (mfaSettings.requireProtected() && protectedAccount)) && mfaSitePolicy.enabled())
-                .passwordChangeRequired(user.isTemporaryPassword())
+                // 임시 비밀번호이거나 로그인 정책의 사용 기간이 지났다(기본 꺼짐) — 바꾸기 전까지 변경 밖의 API 를 거부한다.
+                .passwordChangeRequired(passwordExpiry.changeRequired(user))
                 // 저장 시각은 LocalDateTime.now()(JVM 기본 시간대)이므로 같은 기준으로 되돌린다.
                 .credentialsChangedAt(user.getChgPswdLastDt() == null ? null
                         : user.getChgPswdLastDt().atZone(java.time.ZoneId.systemDefault()).toInstant())

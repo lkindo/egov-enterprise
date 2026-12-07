@@ -215,6 +215,15 @@ describe('authService', () => {
     });
   });
 
+  it('keeps the expired-password reason only together with the change obligation', () => {
+    expect(normalizeAuthUser({ id: 'user01', name: 'Tester', passwordChangeRequired: true, passwordExpired: true }))
+      .toMatchObject({ passwordChangeRequired: true, passwordExpired: true });
+    expect(normalizeAuthUser({ id: 'user01', name: 'Tester', passwordChangeRequired: true }))
+      .not.toHaveProperty('passwordExpired');
+    expect(normalizeAuthUser({ id: 'user01', name: 'Tester', passwordExpired: true }))
+      .not.toHaveProperty('passwordExpired');
+  });
+
   it.each([
     null,
     {},

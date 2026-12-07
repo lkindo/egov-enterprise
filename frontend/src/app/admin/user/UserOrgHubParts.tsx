@@ -718,7 +718,7 @@ export function UserOrgDetailPanel({
                 로그인 잠김
               </span>
             )}
-            {/* [결정 18] 관리자가 초기화한 임시 비밀번호 — 본인이 바꾸기 전까지 다른 기능을 쓸 수 없다. */}
+            {/* [결정 18] 관리자가 초기화한 임시 비밀번호이거나 사용 기간이 지난 비밀번호 — 본인이 바꾸기 전까지 다른 기능을 쓸 수 없다. */}
             {!isDeptTab && displayedUser?.passwordChangeRequired && (
               <span className="rounded bg-warning/15 px-1.5 py-0.5 text-xs font-semibold text-foreground">
                 비밀번호 변경 필요

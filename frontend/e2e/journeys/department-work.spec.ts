@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect,test } from '../fixtures/browser-test';
 import { DeptJobPage } from '../pages/DeptJobPage';
 import { getAdminBearerToken } from '../utils/admin-token';
+import { deleteDepartment } from '../helpers/department-delete';
 const JOB_API = '/api/v1/dept-jobs';
 const BOX_API = `${JOB_API}/boxes`;
 const DEPT_API = '/api/v1/admin/system/departments';
@@ -116,7 +117,7 @@ test.describe('부서 업무 ↔ 업무 보고 사슬', () => {
             }
             finally {
                 if (departmentId) {
-                    const cleanupDepartment = await request.delete(`${DEPT_API}/${departmentId}`, { headers: auth });
+                    const cleanupDepartment = await deleteDepartment(request, departmentId, auth);
                     expect(cleanupDepartment.status(), '테스트 부서 정리가 성공해야 한다').toBe(200);
                 }
             }
