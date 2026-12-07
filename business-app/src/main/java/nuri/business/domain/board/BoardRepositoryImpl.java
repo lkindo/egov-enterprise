@@ -228,7 +228,8 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
          *
          * <p>[구간 사이] 구간마다 SQL 의 offset·limit 로 쪽에 들 행만 읽는다. 쪽의 시작이 한 구간을 다 지나치면(그 구간에서 읽은 행이 없으면)
          * 그 구간의 건수만큼 덜 건너뛰고 다음 구간을 읽는다. 문장마다 스냅숏이 따로라(READ COMMITTED) 그 사이에 고정이 풀린 글이 다음
-         * 구간에 또 나올 수 있어 같은 글은 한 번만 담는다 — 그 사이에 새로 고정된 글은 그 한 번의 응답에서 빠질 수 있다(건수 질의와 같은 정도).
+         * 구간에 또 나올 수 있어 이미 담은 글은 다음 구간의 조건에서 뺀다. 그 사이에 글이 늘거나 고정된 글은 그 한 번의 응답에서 겹치거나
+         * 빠질 수 있다(건수 질의와 같은 정도) — 건너뛸 수가 음수가 되지는 않게 한다.
          */
         private List<BoardSearchResult> pinnedFirstWindow(BoardSearchCondition condition, Pageable pageable,
                         BooleanBuilder builder, BooleanExpression boardInUse, BooleanExpression communityScope) {
@@ -258,23 +259,24 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                 BoardPredicate.postingBaseKey().gt(today), visibleUpcomingHint(condition, today) };
                 List<BoardSearchResult> upcomingRows = selectArticles()
                                 .where(upcoming)
+                                .where(notTaken(window))
                                 .orderBy(order)
                                 .offset(skip)
                                 .limit(size - window.size())
                                 .fetch();
                 if (upcomingRows.isEmpty() && skip > 0) {
-                        skip -= countWhere(upcoming);
+                        skip = Math.max(0, skip - countWhere(upcoming));
                 } else {
                         skip = 0;
                 }
-                appendOnce(window, upcomingRows);
+                window.addAll(upcomingRows);
                 if (window.size() == size) {
                         return window;
                 }
 
-                appendOnce(window, selectArticles()
+                window.addAll(selectArticles()
                                 .where(builder, boardInUse, communityScope, notPinned,
-                                                BoardPredicate.postingBaseKey().loe(today))
+                                                BoardPredicate.postingBaseKey().loe(today), notTaken(window))
                                 .orderBy(order)
                                 .offset(skip)
                                 .limit(size - window.size())
@@ -298,11 +300,13 @@ public class BoardRepositoryImpl implements BoardRepositoryCustom {
                                 : createdLater;
         }
 
-        /** 앞 구간에서 이미 담은 글(글 번호가 같은 글)은 다시 담지 않는다. */
-        private static void appendOnce(List<BoardSearchResult> window, List<BoardSearchResult> rows) {
-                java.util.Set<Long> taken = new java.util.HashSet<>();
-                window.forEach(row -> taken.add(row.getPstSn()));
-                rows.stream().filter(row -> taken.add(row.getPstSn())).forEach(window::add);
+        /**
+         * 앞 구간에서 이미 담은 글을 빼는 조건 — 담은 글이 있으면 건너뛸 수는 0 이라(앞 구간이 쪽을 채우기 시작했다) offset 계산에는
+         * 끼어들지 않는다.
+         */
+        private static BooleanExpression notTaken(List<BoardSearchResult> window) {
+                return window.isEmpty() ? null
+                                : QBoard.board.pstSn.notIn(window.stream().map(BoardSearchResult::getPstSn).toList());
         }
 
         private long countArticles(BooleanBuilder builder, BooleanExpression boardInUse, BooleanExpression communityScope) {

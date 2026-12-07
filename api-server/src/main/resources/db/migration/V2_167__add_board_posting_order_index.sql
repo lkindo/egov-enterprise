@@ -24,6 +24,8 @@
 --   CONCURRENTLY 가 중간에 실패하면 INVALID 인덱스가 남는다 — DROP INDEX CONCURRENTLY <이름> 뒤 다시 만든다.
 SET LOCAL lock_timeout = '5s';
 SET LOCAL statement_timeout = '300s';
+-- 함수 인자·인덱스 정의 비교는 기본 출력 형식(따옴표 없는 식별자)을 전제한다 — V2_164 와 같은 이유로 이 트랜잭션에서만 끈다.
+SET LOCAL quote_all_identifiers = off;
 
 DO $$
 DECLARE
@@ -41,12 +43,13 @@ BEGIN
             || ' LANGUAGE sql IMMUTABLE PARALLEL SAFE AS ' || quote_literal(body);
         RETURN;
     END IF;
-    SELECT p.prosrc, p.provolatile, p.proparallel, pg_get_function_identity_arguments(p.oid) AS arguments,
+    SELECT p.prosrc, p.provolatile, p.proparallel, p.proisstrict, p.prokind, pg_get_function_identity_arguments(p.oid) AS arguments,
            pg_get_function_result(p.oid) AS result, l.lanname INTO found_function
       FROM pg_proc p JOIN pg_language l ON l.oid = p.prolang
      WHERE p.proname = 'fn_bbs_pst_base_ymd' AND p.pronamespace = (SELECT relnamespace FROM pg_class WHERE oid = 'tb_bbs_item'::regclass);
-    -- 공백만 다른 본문(DBA 가 손으로 만든 경우)은 같은 함수로 본다.
-    IF found_count <> 1 OR found_function.lanname <> 'sql' OR found_function.provolatile <> 'i' OR found_function.proparallel <> 's'
+    -- 공백만 다른 본문(DBA 가 손으로 만든 경우)은 같은 함수로 본다. STRICT 면 시작일이 빈 글의 키가 NULL 이 되어 목록 구간에서 빠진다.
+    IF found_count <> 1 OR found_function.prokind <> 'f' OR found_function.lanname <> 'sql' OR found_function.proisstrict
+            OR found_function.provolatile <> 'i' OR found_function.proparallel <> 's'
             OR found_function.arguments <> 'p_crt_dt timestamp without time zone, p_pst_bgng_ymd character varying'
             OR found_function.result <> 'character varying'
             OR btrim(regexp_replace(found_function.prosrc, '\s+', ' ', 'g')) <> btrim(regexp_replace(body, '\s+', ' ', 'g')) THEN
@@ -60,8 +63,6 @@ DECLARE
     wanted record;
     found_index record;
 BEGIN
-    -- 정의 비교는 기본 출력 형식(따옴표 없는 식별자)을 전제한다 — V2_164 와 같은 이유로 이 트랜잭션에서만 끈다.
-    PERFORM set_config('quote_all_identifiers', 'off', true);
     -- 생성문은 리터럴로 둔다 — 명명 린터(SchemaNamingLinterTest)가 줄에서 인덱스 이름을 읽는다.
     FOR wanted IN SELECT * FROM (VALUES
         ('ix_tb_bbs_item_posting_order',
