@@ -60,6 +60,20 @@ describe('SurveyResponseClient destructive boundary', () => {
     });
   });
 
+  it('검색어를 칠 때마다 조회하지 않고 조회를 누를 때 한 번 첫 쪽부터 찾는다', async () => {
+    const user = userEvent.setup();
+    renderSubject();
+    await screen.findByText('홍길동');
+    expect(mocks.getResponses).toHaveBeenCalledTimes(1);
+
+    await user.type(screen.getByRole('textbox', { name: '응답자 이름 검색' }), '홍길');
+    expect(mocks.getResponses).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: '조회' }));
+    await waitFor(() => expect(mocks.getResponses).toHaveBeenCalledTimes(2));
+    expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '홍길' });
+  });
+
   it.each([['통계 보기', '/survey/stats'], ['홍길동 응답 상세보기', '/survey/response/7']])(
     '%s 이동은 중첩 버튼 없는 단일 링크이고 Tab으로 진입·이탈한다', async (name, href) => {
       const user = userEvent.setup();
@@ -130,7 +144,7 @@ describe('SurveyResponseClient destructive boundary', () => {
 
     await waitFor(() => expect(mocks.deleteResponse).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('button', { name: '홍길동 전체 제출 취소 중' })).toBeDisabled();
-    expect(screen.getByRole('searchbox', { name: '응답자 이름 검색' })).toBeVisible();
+    expect(screen.getByRole('textbox', { name: '응답자 이름 검색' })).toBeVisible();
 
     await act(async () => pending.resolve());
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('전체 제출을 취소했습니다.'));

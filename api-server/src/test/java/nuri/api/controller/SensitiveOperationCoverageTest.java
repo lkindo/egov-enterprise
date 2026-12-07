@@ -27,6 +27,7 @@ class SensitiveOperationCoverageTest {
             "nuri.api.controller.UserApiController|unlockUser|계정 잠금 해제",
             "nuri.api.controller.UserApiController|updateUsersStatus|계정 상태 일괄 변경",
             "nuri.api.controller.UserApiController|updateUsersRole|사용자 권한 일괄 변경",
+            "nuri.api.controller.UserApiController|moveUsersToDept|사용자 부서 일괄 이동",
             "nuri.api.controller.foundation.controller.system.login.LoginPolicyApiController|insertLoginPolicy|로그인 정책 등록",
             "nuri.api.controller.foundation.controller.system.login.LoginPolicyApiController|updateLoginPolicy|로그인 정책 변경",
             "nuri.api.controller.foundation.controller.system.login.LoginPolicyApiController|deleteLoginPolicy|로그인 정책 삭제",

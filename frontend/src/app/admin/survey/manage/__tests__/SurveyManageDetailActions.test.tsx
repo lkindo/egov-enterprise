@@ -87,6 +87,25 @@ describe('여론조사 상세 — 폐기와 삭제', () => {
     mocks.confirm.mockResolvedValue(true);
   });
 
+  it.each([
+    ['아직 시작하지 않은 설문', { pollBgngYmd: '20261208', pollEndYmd: '20261231', pollDsuseYn: 'N' }, '예정'],
+    ['기간이 지난 설문', { pollBgngYmd: '20261101', pollEndYmd: '20261206', pollDsuseYn: 'N' }, '종료'],
+    ['기간 안의 설문', { pollBgngYmd: '20261201', pollEndYmd: '20261231', pollDsuseYn: 'N' }, '진행중'],
+    ['폐기한 설문', { pollBgngYmd: '20261201', pollEndYmd: '20261231', pollDsuseYn: 'Y' }, '폐기(투표 중지)'],
+  ])('진행 상태는 목록과 같은 기간 판정을 따른다 — %s', async (_name, period, label) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-07T03:00:00Z')); // 한국 시간 2026-12-07 12:00
+    try {
+      mocks.getPollDetail.mockResolvedValue({ ...POLL, ...period });
+      renderClient();
+
+      const term = await screen.findByText('진행 상태', { selector: 'dt' });
+      expect(term.nextElementSibling).toHaveTextContent(label);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('응답 선택지와 득표수를 보여 준다 — 종전에는 화면이 존재를 몰랐다', async () => {
     renderClient();
 

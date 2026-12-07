@@ -275,6 +275,7 @@ public class UserApiController {
     }
 
     @Operation(summary = "사용자 부서 일괄 이동", description = "여러 명의 사용자 소속 부서를 한꺼번에 변경합니다. (관리자 권한)")
+    @nuri.foundation.core.annotation.SensitiveOperation("사용자 부서 일괄 이동")
     @PatchMapping("/admin/system/users/dept")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#moveUsersToDept')")
     public ResponseEntity<ApiResponse<Void>> moveUsersToDept(

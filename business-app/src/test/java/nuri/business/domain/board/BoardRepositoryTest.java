@@ -117,6 +117,32 @@ class BoardRepositoryTest {
     }
 
     @Test
+    @DisplayName("상세의 작성자 이름은 작성 시점에 저장한 이름이고, 등록자 로그인 ID 와 같은 고유 ID 를 가진 다른 사용자의 이름을 가져오지 않는다")
+    void detailAuthorNameIsTheStoredNameNotAnotherUserMatchedByLoginId() {
+        Board saved = boardRepository.saveAndFlush(Board.builder()
+                .bbsId(testMaster.getBbsId())
+                .pstTtl("Author name")
+                .pstCn("body")
+                .useYn("Y")
+                .userId("USR_AUTHOR")
+                .userNm("Stored author")
+                .build());
+        // 등록자 감사 컬럼은 로그인 ID 다. 그 값과 같은 고유 ID 를 가진 다른 사용자를 둔다.
+        em.createNativeQuery("UPDATE tb_bbs_item SET frst_rgtr_id = 'USR_COLLIDE' WHERE pst_sn = :id")
+                .setParameter("id", saved.getPstSn()).executeUpdate();
+        em.createNativeQuery("INSERT INTO tb_user_info (esntl_id, user_id, user_type_cd, user_nm, pswd, tmpr_pswd_yn, ssn_cycl, version)"
+                        + " VALUES ('USR_COLLIDE', 'other-login', 'EMP', 'Someone else', '{disabled}x', 'N', 0, 0)")
+                .executeUpdate();
+        em.flush();
+        em.clear();
+
+        Optional<BoardDetailResult> result = boardRepository.findActiveArticleDetail(testMaster.getBbsId(), saved.getPstSn());
+
+        assertThat(result).isPresent();
+        assertThat(result.get().getUserNm()).isEqualTo("Stored author");
+    }
+
+    @Test
     @DisplayName("영구삭제 가드 조회는 숨김 게시글도 포함해 게시판 ID를 한 번에 반환한다")
     void findBbsIdsHavingAnyArticles_includesSoftDeletedRows() {
         BoardMaster emptyMaster = boardMasterRepository.save(BoardMaster.builder()

@@ -11,7 +11,7 @@
 
 - **Frontend**: 차세대 React 프레임워크인 Next.js 16을 활용한 고성능 UI/UX 구현.
 - **Backend**: Spring Boot 4.1 및 JPA를 통한 비즈니스 로직의 현대화 및 도메인 중심 설계.
-- **Visual Analytics**: 데이터 시각화 라이브러리를 활용한 통계 대시보드 제공.
+- **Visual Analytics**: 자체 SVG 차트 컴포넌트로 통계 대시보드 제공(외부 차트 라이브러리 없음).
 <!-- upstream-only:start -->
 - **재사용 베이스 프레임워크**: 이 저장소는 **신규 SI 구축·레거시 재개발을 위한 참조 구현과 재사용 베이스**다. 프로필 기반 추출과 레거시 이관 경계는 구현되어 있으나, 운영 투입 전에는 [활성 gap](./.agent/memory/known-gaps.md)과 환경별 검증을 확인한다. 시작은 [온보딩 런북](./docs/03-guides/getting-started.md)을 참조한다.
 <!-- upstream-only:end -->
@@ -25,7 +25,7 @@
 - **Language**: TypeScript 5.x (Strict Mode)
 - **Styling**: Tailwind CSS 4.x, Shadcn/UI (Modern Component System)
 - **State/Data**: Axios, TanStack Query 5.x, Client/Server Components
-- **Visualization**: Recharts (Chart components)
+- **Visualization**: 자체 차트 컴포넌트(`observability-charts`·`standard-chart-area`)
 - **Communication**: WebSocket (STOMP/SockJS)
 - **Icons**: Lucide React
 
@@ -75,7 +75,7 @@ egov-enterprise/
 - **Security & IAM**: 권한 관리, 롤 관리, 그룹 관리 등 정교한 RBAC 시스템.
 - **Collaboration Suite**: 공지사항, 갤러리 게시판, 동호회 관리, 주소록.
 - **Operational Support**: 부서/개인 일정 관리, 개인 업무 보고 기록(승인·수신자 없음), 온라인 설문 참여 및 결과 조회.
-- **Analytics Dashboard**: User/Screen 방문 정보 시각화 (Recharts 기반).
+- **Analytics Dashboard**: User/Screen 방문 정보 시각화(자체 차트 컴포넌트).
 - **CI/CD & DevOps**: GitHub Actions 통합 파이프라인, Docker Compose 개발/운영 환경.
 
 ---
@@ -277,8 +277,8 @@ make bootstrap
    ```
 
 2. **코드 포맷**
-   - Java: Google Java Style 적용
-   - TypeScript: ESLint + Prettier 자동 포맷팅
+   - Java: 자동 포매터는 두지 않는다 — `.editorconfig` 와 주변 코드의 형식을 따르고, 컴파일은 경고를 오류로 다룬다(`-Werror`)
+   - TypeScript: ESLint(경고 0 허용, `frontend` 의 `lint` 스크립트) — Prettier 는 쓰지 않는다
 
 3. **커밋 메시지 컨벤션**
    ```

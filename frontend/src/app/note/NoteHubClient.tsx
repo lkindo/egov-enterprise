@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
@@ -75,6 +76,9 @@ export default function NoteHubClient() {
         ? noteService.getReceivedNotes(query)
         : noteService.getSentNotes(query);
     },
+    // 쪽·검색어를 바꾸는 동안은 이전 목록을 두되, 다른 쪽지함의 행을 이 쪽지함의 것처럼 보이지 않게 한다.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === tab ? keepPreviousPageData(previous) : undefined,
     retry: false,
   });
 
@@ -85,11 +89,12 @@ export default function NoteHubClient() {
     retry: false,
   });
 
-  const loading = listQuery.isPending || listQuery.isFetching;
-  const listError = !loading && listQuery.isError
+  // 골격은 보여 줄 목록이 아직 없을 때만 그린다 — 지우거나 읽은 뒤의 다시 읽기 동안에도 표를 비우지 않는다.
+  const loading = listQuery.isPending;
+  const listError = !listQuery.isFetching && listQuery.isError
     ? new Error('쪽지 목록을 불러오지 못했습니다.')
     : null;
-  const notes = !loading && !listQuery.isError ? (listQuery.data?.list ?? []) : [];
+  const notes = listQuery.isError ? [] : (listQuery.data?.list ?? []);
   const total = listQuery.data
     ? (typeof listQuery.data.total === 'number' ? listQuery.data.total : (listQuery.data.list?.length ?? 0))
     : 0;
@@ -248,6 +253,22 @@ export default function NoteHubClient() {
         await noteService.deleteNote(relationSn, { type: deleteTab });
         // 안 읽은 받은 쪽지를 지우면 홈 카드의 수가 줄어든다 — 탭을 바꿔 아래 목록 재조회를 건너뛰어도 무효화한다.
         if (deleteTab === 'received') void invalidateNoteUnreadCount(queryClient);
+        // 다시 읽는 동안에도 표가 남으므로, 지운 행은 응답을 기다리지 않고 바로 뺀다 — 남겨 두면 열었을 때 404 다.
+        // 진행 중인 조회를 먼저 멈춘다(삭제 전에 보낸 조회가 늦게 도착해 행을 되살리지 않게). 그 행이 있던 쪽과 같은
+        // 크기·검색어의 다른 쪽도 총 건수를 함께 줄인다.
+        await queryClient.cancelQueries({ queryKey: noteListTabKey(deleteTab) });
+        const isDeletedRow = (row: Note) => (deleteTab === 'received' ? row.noteRcptnSn : row.noteSndngSn) === relationSn;
+        const cached = queryClient.getQueriesData<{ list?: Note[]; total?: number }>({ queryKey: noteListTabKey(deleteTab) });
+        const scopeOf = (key: readonly unknown[]) => JSON.stringify(key.slice(4)); // [쪽 크기, 검색어]
+        const scopes = new Set(cached.filter(([, page]) => page?.list?.some(isDeletedRow)).map(([key]) => scopeOf(key)));
+        for (const [key, page] of cached) {
+          if (!page?.list || !scopes.has(scopeOf(key))) continue;
+          queryClient.setQueryData(key, {
+            ...page,
+            list: page.list.filter((row) => !isDeletedRow(row)),
+            total: typeof page.total === 'number' ? Math.max(0, page.total - 1) : page.total,
+          });
+        }
         toast('삭제되었습니다.', 'success');
         await queryClient.invalidateQueries({ queryKey: noteListTabKey(deleteTab) });
       } catch {

@@ -14,6 +14,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -43,8 +45,11 @@ public class RealTimeDashboardService {
     /** 마지막으로 성공한 오늘 게시글 수. 실패는 담지 않아 다음 방송이 곧바로 다시 센다. */
     private volatile CachedCount todayPosts;
 
-    // 실시간 통계 데이터 관리(로컬 메모리 활용)
-    private final AtomicInteger activeUsers = new AtomicInteger(0);
+    /*
+     * 접속 수는 세션 id 집합의 크기다. Spring 은 같은 세션의 종료 이벤트를 두 번 이상 보낼 수 있어
+     * (SessionDisconnectEvent 문서), 이벤트 수를 세면 남아 있는 다른 연결까지 빼게 된다.
+     */
+    private final Set<String> activeSessions = ConcurrentHashMap.newKeySet();
     private final AtomicInteger visitsPerMinute = new AtomicInteger(0);
 
     /** 날짜 경계 회귀 테스트에서 운영과 같은 시간대의 시계를 고정한다. */
@@ -59,7 +64,7 @@ public class RealTimeDashboardService {
     @Scheduled(fixedRate = 5000)
     public void broadcastRealTimeStats() {
         try {
-            int currentActiveUsers = activeUsers.get();
+            int currentActiveUsers = activeSessions.size();
             int currentVisits = visitsPerMinute.get();
             CountSnapshot currentPosts = getTodayPostsCount();
 
@@ -78,14 +83,18 @@ public class RealTimeDashboardService {
         }
     }
 
-    public void incrementActiveUsers() {
-        activeUsers.incrementAndGet();
-        visitsPerMinute.incrementAndGet();
+    /** 인증 소켓이 연결됐다. 같은 세션 id 가 다시 와도 한 번만 센다. */
+    public void sessionConnected(String sessionId) {
+        if (sessionId != null && activeSessions.add(sessionId)) {
+            visitsPerMinute.incrementAndGet();
+        }
     }
 
-    public void decrementActiveUsers() {
-        // 0 하한 — 짝 없는 disconnect(재기동 뒤 disconnect 등)로 카운터가 음수가 되어 음수 활성자 수가 방송되지 않게 한다.
-        activeUsers.updateAndGet(v -> Math.max(0, v - 1));
+    /** 인증 소켓이 끊겼다. 모르는 세션(재기동 전 연결)이나 이미 뺀 세션의 종료는 무시한다. */
+    public void sessionDisconnected(String sessionId) {
+        if (sessionId != null) {
+            activeSessions.remove(sessionId);
+        }
     }
 
     /**

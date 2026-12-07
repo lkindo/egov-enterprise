@@ -99,7 +99,7 @@ class ApiSecurityDeniedRateLimitTest extends ControllerTestSupport {
             req.setRemoteAddr(ip403);
             return req;
         })).andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("C429"));
+                .andExpect(jsonPath("$.code").value("C015"));
 
         verify(operationalAuditInterceptor, times(2)).publishSecurityFailure(any(), eq(403));
         double after = meterRegistry.find(RateLimitFilter.REJECTION_METRIC).tag("bucket", "denied").counter().count();
@@ -125,7 +125,7 @@ class ApiSecurityDeniedRateLimitTest extends ControllerTestSupport {
             req.setRemoteAddr(sharedNatIp);
             return req;
         })).andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("C429"));
+                .andExpect(jsonPath("$.code").value("C015"));
         verify(operationalAuditInterceptor, times(2)).publishSecurityFailure(any(), eq(401));
 
         WithMockCustomUser adminRole = ApiSecurityDeniedRateLimitTest.class

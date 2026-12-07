@@ -21,11 +21,10 @@ import {
   CardHeader,
   CardTitle
 } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import {
   Loader2,
-  Search,
   RotateCcw,
   ChevronLeft,
   ChevronRight,
@@ -87,8 +86,8 @@ export default function SurveyResponseClient() {
     },
   });
 
-  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchKeyword(e.target.value);
+  const handleSearch = (keyword: string) => {
+    setSearchKeyword(keyword);
     setPageNo(1);
   };
 
@@ -142,16 +141,13 @@ export default function SurveyResponseClient() {
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <CardTitle className="text-lg font-medium">응답 목록</CardTitle>
-            <div className="relative w-full sm:w-64">
-              <label htmlFor="survey-response-search" className="sr-only">응답자 이름 검색</label>
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                id="survey-response-search"
-                type="search"
-                placeholder="응답자 이름 검색..."
+            <div className="w-full sm:w-auto">
+              {/* 입력할 때마다가 아니라 조회·Enter 로 찾는다 — 글자마다 요청을 보내지 않는다. */}
+              <KeywordFilter
+                label="응답자 이름 검색"
+                placeholder="응답자 이름"
                 value={searchKeyword}
-                onChange={handleSearch}
-                className="pl-9"
+                onSearch={handleSearch}
               />
             </div>
           </div>

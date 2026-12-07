@@ -16,7 +16,7 @@ class WebSocketSessionEventListenerTest {
     private final WebSocketSessionEventListener listener = new WebSocketSessionEventListener(dashboardService);
 
     @Test
-    void realSessionLifecycleUpdatesActiveUserCount() {
+    void realSessionLifecyclePassesTheSessionIdToTheDashboard() {
         var message = MessageBuilder.withPayload(new byte[0])
                 .setHeader("simpSessionId", "session-1")
                 .build();
@@ -25,7 +25,7 @@ class WebSocketSessionEventListenerTest {
         listener.handleDisconnected(new SessionDisconnectEvent(
                 this, message, "session-1", CloseStatus.NORMAL, null));
 
-        verify(dashboardService).incrementActiveUsers();
-        verify(dashboardService).decrementActiveUsers();
+        verify(dashboardService).sessionConnected("session-1");
+        verify(dashboardService).sessionDisconnected("session-1");
     }
 }
