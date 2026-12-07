@@ -7546,6 +7546,13 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/codes/{codeGroupId}",
+      "handler": "nuri.api.controller.foundation.controller.code.CommonCodeLookupApiController#getActiveCodes",
+      "access": "AUTHENTICATED",
+      "permission": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/comments",
       "handler": "nuri.api.controller.business.comment.CommentApiController#getComments",
       "access": "PERMISSION",
