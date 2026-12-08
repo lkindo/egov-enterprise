@@ -200,6 +200,21 @@ describe('경로와 하위 메뉴를 함께 가진 상위 메뉴의 접기·펼�
     expect(screen.queryByRole('link', { name: /설문 통계 및 결과 분석/ })).not.toBeInTheDocument();
   });
 
+  it('하위 화면이 현재이면 현재 페이지 표시는 그 하위 항목 하나다 — 경로를 가진 상위는 강조·펼침만 받는다', () => {
+    mocks.pathname = '/admin/survey/hub';
+    mocks.searchParams = new URLSearchParams('tab=stats');
+
+    render(
+      <NavQueryScope menus={[surveyParent]}>
+        <NavItem item={surveyParent} />
+      </NavQueryScope>,
+    );
+
+    expect(activeLink('설문 통계 및 결과 분석')).toHaveAttribute('aria-current', 'page');
+    expect(activeLink('설문·투표 관리')).not.toHaveAttribute('aria-current');
+    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  });
+
   it('현재 활성 경로에서도 토글 버튼으로 하위 메뉴를 접고 다시 펼칠 수 있다', async () => {
     const user = userEvent.setup();
     mocks.pathname = '/admin/survey/hub';

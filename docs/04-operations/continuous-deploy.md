@@ -146,7 +146,7 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
 배포한 가장 새 커밋(`highWater`)을 남기고, 가동본과 직전 가동본의 이미지를 지우지 않는다. 기록은 배포가 성공한 뒤에만
 바뀐다. 서버에서 배포 사용자로 실행한다.
 
-자동 배포가 실패하면(deploy.sh 의 사전 검증·기동·헬스 판정 실패) 수신기가 스스로 직전 가동본(`current`)으로 되돌린 뒤 배포를
+자동 배포가 실패하면(deploy.sh 의 사전 검증·기동·헬스 판정 실패, 템플릿이 바뀐 edge 를 다시 만들지 못한 경우 포함) 수신기가 스스로 직전 가동본(`current`)으로 되돌린 뒤 배포를
 실패로 끝낸다. 단 이번 전환에 마이그레이션(`api-server/src/main/resources/db/migration`)이 바뀌었으면 DB 가 이미 앞으로 갔을 수
 있어 앱만 되돌리지 않는다 — 그때는 4.1 절대로 DB 를 먼저 되돌린다. 첫 배포는 되돌릴 가동본이 없어 실패로만 끝난다. 자동
 되돌리기마저 실패했거나 마이그레이션 때문에 멈췄으면 아래 `--restore deployed` 로 맞춘다.
@@ -222,4 +222,8 @@ svc() { docker ps -aq --filter "label=com.docker.compose.project=egov-service" -
   `docker login ghcr.io` 로 읽기 자격도 준다)
   `gh attestation verify oci://<이미지@digest> --repo <소유자>/<저장소> --signer-workflow <소유자>/<저장소>/.github/workflows/release.yml --bundle-from-oci`
   로 확인한다.
+- 되돌리기(`--restore`)는 앱을 먼저 되돌린 뒤 edge 를 다시 만든다. edge 가 떠 있되 healthy 가 아닌 채로 남아 있으면(마이그레이션이
+  든 전환에서 새 템플릿의 edge 를 다시 만들다 실패해 자동으로 되돌리지 않은 경우) `deploy.sh` 가 edge 헬스에서 멈춰 되돌리기가
+  끝나지 않을 수 있다. 이 경우의 복구 순서는 실제 서버에서 검증하지 않았다
+  ([GAP-DEPLOY-002](../../.agent/memory/known-gaps.md)).
 - 메일·문자 발송은 서버의 `MAIL_HOST`·`NURI_SMS_*` 를 실제 값으로 넣기 전에는 나가지 않는다.

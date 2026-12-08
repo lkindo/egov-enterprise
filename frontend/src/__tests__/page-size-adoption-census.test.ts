@@ -41,8 +41,8 @@ function screenFiles(directory: string): string[] {
  * 이제 `onPageSizeChange` 를 (주석 밖에서) 넘기는 src/app 파일은 모두 다음 다섯 갈래 중 **정확히 하나**다. 어디에도 들지 않으면 red 다.
  *  (a) 리터럴 queryKey 결속 — 조회 훅을 쓰고 `queryKey: [...]` 배열을 직접 적는다. 종전 판정 그대로 표에 넘긴 값의 식별자가 그 배열에 있는지 본다.
  *  (b) factory 결속 — 조회 훅을 쓰고 리터럴 queryKey 가 없다. 표에 넘긴 크기의 식별자가 조회 훅 첫 인자인 factory 호출의 인자에 있는지
- *      구문 트리로 본다. factory 가 그 인자를 queryKey 에 넣는다는 사실은 factory **함수**마다 src/queries/__tests__ 의 단위 시험 it 하나가
- *      지키고, 아래 FACTORY_KEY_TESTS 가 그 it 를 함수 단위 exact 로 가리킨다.
+ *      구문 트리로 본다. factory 가 그 인자를 queryKey 에 넣는다는 사실은 factory **함수**마다 src/queries/__tests__ 의 단위 시험이
+ *      실제 반환값 판정(expectPageSizeInQueryKey)으로 지키고, 아래 FACTORY_KEY_PROBES 가 그 함수를 exact 로 적는다.
  *  (c) 수동 조회, (d) 클라이언트 페이징, (e) 표 컴포넌트 자신 — React Query 조회가 아니어서 queryKey 판정 밖이다. 사유와 함께 exact 목록이다.
  *      목록에 있는데 조회 훅을 쓰기 시작하면 분류가 겹쳐 red 다 — 목록에서 빼고 (a)·(b) 판정을 받는다.
  *      사유 문장(크기가 재조회 인자·slice 계산에 쓰인다)은 이 census 가 아니라 화면마다 크기를 바꾸는 렌더 시험이 지킨다 —
@@ -169,6 +169,22 @@ function factoryArgumentIdentifiers(factory: ts.CallExpression): Set<string> {
   return names;
 }
 
+/**
+ * factory 호출에서 그 이름들이 값으로 넘어간 자리 — 위치 인자는 `1`, 객체 인자의 속성은 `0.size`. 화면이 크기를 넘기는 자리와 단위 시험의
+ * 판정이 크기를 넘기는 자리가 같아야, 판정이 쪽 번호 같은 다른 인자를 바꿔 보며 통과하지 않는다.
+ */
+function argumentSlots(factory: ts.CallExpression, names: ReadonlySet<string>): string[] {
+  const carries = (node: ts.Node) => [...valueIdentifiers(node)].some((name) => names.has(name));
+  return factory.arguments.flatMap((argument, index) => {
+    if (!ts.isObjectLiteralExpression(argument)) return carries(argument) ? [`${index}`] : [];
+    return argument.properties.flatMap((property) => {
+      if (ts.isShorthandPropertyAssignment(property)) return names.has(property.name.text) ? [`${index}.${property.name.text}`] : [];
+      return ts.isPropertyAssignment(property) && (ts.isIdentifier(property.name) || ts.isStringLiteral(property.name)) && carries(property.initializer)
+        ? [`${index}.${property.name.text}`] : [];
+    });
+  });
+}
+
 /** 호출한 함수의 이름 경로(`scrapQueryOptions.list(...)` → `scrapQueryOptions.list`). 이름과 점으로만 된 호출이 아니면 undefined. */
 function calleePath(call: ts.CallExpression): string | undefined {
   const names: string[] = [];
@@ -195,7 +211,7 @@ function factoryModule(sourceFile: ts.SourceFile, name: string): string | undefi
 /**
  * 크기 결속을 증명한 factory 함수의 키 — `@/queries/<모듈>#<callee>`(예: `@/queries/scrap-query-options#scrapQueryOptions.list`).
  * 모듈만 기록하면 같은 모듈의 다른 함수(크기를 인자로 받고 키에는 넣지 않는 새 함수)도 그 모듈의 시험 파일 하나로 통과했다(R5-2).
- * 키를 만들 수 없으면 그 사유를 돌려준다 — FACTORY_KEY_TESTS 에 없는 값이라 표 대조가 red 로 드러낸다.
+ * 키를 만들 수 없으면 그 사유를 돌려준다 — FACTORY_KEY_PROBES 에 없는 값이라 표 대조가 red 로 드러낸다.
  */
 function factoryKey(sourceFile: ts.SourceFile, factory: ts.CallExpression): string {
   const callee = calleePath(factory);
@@ -205,22 +221,20 @@ function factoryKey(sourceFile: ts.SourceFile, factory: ts.CallExpression): stri
 }
 
 /**
- * (b) factory 결속의 키 보장 — factory 함수마다 그 사실을 단언하는 단위 시험(src/queries/__tests__/<모듈>.test.ts)의 it 제목. 그 it 는
- * 크기만 다른 두 호출의 queryKey 가 다르다고 단언해야 한다(keyTestProblems). 모집단에서 관측한 factory 함수와 양방향 exact 다 —
+ * (b) factory 결속의 키 보장 — 화면이 크기를 넘기는 factory 함수. 함수마다 단위 시험(src/queries/__tests__/<모듈>.test.ts)이 크기만 다른
+ * 두 호출의 queryKey 를 실제로 견주는 판정을 불러야 한다(keyProbeProblems). 모집단에서 관측한 factory 함수와 양방향 exact 다 —
  * 표에 없는 함수(같은 모듈의 새 함수 포함)도, 관측되지 않는 낡은 행도 red 다. 투영으로 빠진 행은 원장이 증명한다.
  */
-const FACTORY_KEY_TESTS: Readonly<Record<string, string>> = {
-  '@/queries/board-master-query-options#boardMasterQueryOptions.list':
-    '목록 query options의 queryKey가 쪽·크기를 담는다(페이지 크기 결속 census 가 이 사실에 기댄다)',
-  // [2026-10-23 ADR-0040 §5.4 B1] 운영 화면 게시물 탭이 리터럴 queryKey 대신 상세 키 아래의 factory 로 옮겼다.
-  '@/queries/board-master-query-options#boardMasterQueryOptions.operationPosts':
-    '운영 게시물 query options의 queryKey가 쪽·크기를 담는다(페이지 크기 결속 census 가 이 사실에 기댄다)',
-  '@/queries/comment-query-options#commentQueryOptions.adminList':
-    '관리자 목록 query options의 queryKey가 쪽·크기를 담는다(페이지 크기 결속 census 가 이 사실에 기댄다)',
-  '@/queries/scrap-query-options#scrapQueryOptions.list':
-    '목록 query options의 queryKey가 쪽·크기를 담는다(페이지 크기 결속 census 가 이 사실에 기댄다)',
-  '@/queries/survey-query-options#surveyListOptions': '목록 queryKey 가 쪽·크기를 담아 크기를 바꾸면 다른 캐시 항목이 된다',
-};
+const FACTORY_KEY_PROBES: readonly string[] = [
+  '@/queries/board-master-query-options#boardMasterQueryOptions.list',
+  '@/queries/board-master-query-options#boardMasterQueryOptions.operationPosts',
+  '@/queries/comment-query-options#commentQueryOptions.adminList',
+  '@/queries/scrap-query-options#scrapQueryOptions.list',
+  '@/queries/survey-query-options#surveyListOptions',
+];
+
+/** 크기만 다른 두 호출의 queryKey 를 반환값으로 견주는 판정(src/test-utils/page-size-key.ts). 이 census 는 선택 기능의 factory 를 import 할 수 없어 단위 시험이 부른다. */
+const KEY_PROBE = 'expectPageSizeInQueryKey';
 
 /** 표 키의 모듈 이름과 callee. 형식이 아니면 undefined. */
 function parseFactoryKey(key: string): { module: string; callee: string } | undefined {
@@ -243,35 +257,43 @@ function factoryKeyTableDiff(observed: readonly string[], expected: readonly str
 }
 
 /**
- * 단위 시험 소스에서 제목이 `title` 인 it 가 queryKey 결속을 단언하는지. 문제 목록(비면 통과).
- * 그 it 안에서 `callee` 를 두 번 이상 부르고, `.queryKey` 를 읽고, `.not.toEqual`(또는 toStrictEqual)로 두 키가 다르다고 단언해야 한다.
- * 주석 속 제목·호출은 세지 않는다.
+ * 단위 시험 소스가 `callee` 의 키 결속을 판정에 맡기는지. 문제 목록(비면 통과).
+ * 등록된 시험(it·test) 본문의 문장으로 `expectPageSizeInQueryKey((size) => callee(…size…))` 를 직접 불러야 하고, 화살표 함수의 인자는
+ * 화면이 크기를 넘기는 자리(`screenSlots`)에만 넘어가야 한다 — 다른 자리까지 함께 바꾸면 크기를 키에 고정한 factory 도 통과한다.
+ * 두 키를 견주는 일은 판정이 실제 반환값으로 하므로 여기서는 판정이 실제로 돌고 견줄 대상과 자리가 맞는지만 본다.
+ * 안쪽 함수나 시험 밖 도우미에 넣어 둔 호출, 주석 속 호출은 세지 않는다(부르지 않으면 돌지 않는다).
  */
-function keyTestProblems(testSource: string, testFile: string, callee: string, title: string): string[] {
+function keyProbeProblems(testSource: string, testFile: string, callee: string, screenSlots: readonly string[]): string[] {
   const sourceFile = parse(codeWithoutComments(testSource, testFile), testFile);
-  const blocks: ts.CallExpression[] = [];
+  const probed: string[] = [];
   walk(sourceFile, (node) => {
     if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || !['it', 'test'].includes(node.expression.text)) return;
-    const name = node.arguments[0];
-    if (name !== undefined && (ts.isStringLiteral(name) || ts.isNoSubstitutionTemplateLiteral(name)) && name.text === title) blocks.push(node);
+    const run = node.arguments[1];
+    if (run === undefined || !(ts.isArrowFunction(run) || ts.isFunctionExpression(run))) return;
+    // 블록 본문은 최상위 문장만, 식 하나짜리 화살표 본문(`() => expectPageSizeInQueryKey(…)`)은 그 식을 본다(감싼 괄호는 벗긴다).
+    const direct = ts.isBlock(run.body)
+      ? run.body.statements.flatMap((statement) => (ts.isExpressionStatement(statement) ? [statement.expression] : []))
+      : [run.body];
+    for (const expression of direct) {
+      let call: ts.Expression = expression;
+      while (ts.isParenthesizedExpression(call)) call = call.expression;
+      if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression) || call.expression.text !== KEY_PROBE) continue;
+      const probe = call.arguments[0];
+      if (probe === undefined || !ts.isArrowFunction(probe) || probe.parameters.length !== 1) continue;
+      const size = probe.parameters[0]!.name;
+      if (!ts.isIdentifier(size)) continue;
+      walk(probe.body, (inner) => {
+        if (ts.isCallExpression(inner) && calleePath(inner) === callee) probed.push(argumentSlots(inner, new Set([size.text])).sort().join(','));
+      });
+    }
   });
-  if (blocks.length !== 1) return [`${testFile}: it('${title}') 가 ${blocks.length}개다 — 하나여야 한다`];
-  const body = blocks[0]!.arguments[1];
-  let calls = 0;
-  let readsKey = false;
-  let assertsDifferent = false;
-  if (body !== undefined) {
-    walk(body, (node) => {
-      if (ts.isCallExpression(node) && calleePath(node) === callee) calls += 1;
-      if (ts.isPropertyAccessExpression(node) && node.name.text === 'queryKey') readsKey = true;
-      if (ts.isPropertyAccessExpression(node) && ['toEqual', 'toStrictEqual'].includes(node.name.text)
-        && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'not') assertsDifferent = true;
-    });
-  }
-  const problems: string[] = [];
-  if (calls < 2) problems.push(`${testFile}: it('${title}') 가 ${callee} 를 두 번 이상 부르지 않는다(${calls}회)`);
-  if (!readsKey || !assertsDifferent) problems.push(`${testFile}: it('${title}') 가 두 호출의 queryKey 가 다르다고 단언하지 않는다`);
-  return problems;
+  const wanted = [...screenSlots].sort().join(',');
+  // 화면의 자리를 가르지 못했으면(펼친 객체로 넘긴 경우 등) 판정이 어느 자리를 바꿔 보는지도 대조할 수 없다 — 일치로 치지 않는다.
+  if (wanted === '') return [`${testFile}: 화면이 ${callee} 에 크기를 넘기는 자리를 가를 수 없다 — 인자나 객체 속성으로 직접 넘기세요`];
+  if (probed.includes(wanted)) return [];
+  return probed.some((slots) => slots !== '')
+    ? [`${testFile}: ${KEY_PROBE} 가 ${callee} 의 크기 자리(${wanted})만 바꿔 보지 않는다 — 화면이 크기를 넘기는 자리와 같아야 한다`]
+    : [`${testFile}: 시험 본문에 ${KEY_PROBE}((size) => ${callee}(…size…)) 호출이 없다 — 크기만 다른 두 호출의 queryKey 를 그 판정으로 견주세요`];
 }
 
 /**
@@ -291,8 +313,10 @@ interface PageSizeVerdict {
   readonly kind?: PageSizeKind;
   /** 분류·결속 위반. 비어 있으면 통과다. */
   readonly problems: string[];
-  /** 크기 결속을 증명한 factory 함수(`@/queries/<모듈>#<callee>`) — FACTORY_KEY_TESTS 의 단위 시험 it 가 queryKey 결속을 지킨다. */
+  /** 크기 결속을 증명한 factory 함수(`@/queries/<모듈>#<callee>`) — FACTORY_KEY_PROBES 의 단위 시험 판정이 queryKey 결속을 지킨다. */
   readonly factoryKeys: string[];
+  /** factoryKeys 와 같은 순서로, 화면이 그 factory 호출에서 크기를 넘긴 자리(쉼표로 이음). 단위 시험의 판정이 같은 자리를 바꿔 봐야 한다. */
+  readonly sizeSlots?: string[];
 }
 
 /** 한 파일의 판정. `file` 은 frontend 기준 경로(`src/app/...`), `code` 는 주석을 뺀 소스다. */
@@ -320,6 +344,7 @@ function judgePageSizeScreen(file: string, code: string): PageSizeVerdict {
   const factories = hooks.flatMap(factoryCalls);
   const problems: string[] = [];
   const factoryKeys: string[] = [];
+  const sizeSlots: string[] = [];
   for (const { line, identifiers } of sizes) {
     if (identifiers.size === 0) {
       problems.push(`${line}행: pageSize 를 onPageSizeChange 와 같은 객체로 넘기지 않아 판정할 수 없다`);
@@ -330,9 +355,16 @@ function judgePageSizeScreen(file: string, code: string): PageSizeVerdict {
       problems.push(`${line}행: 표에 넘긴 크기(${[...identifiers].join(', ')})가 queryKey 에도 factory 인자에도 없다`);
       continue;
     }
+    // 자리는 화면마다 가른다 — factory 별로 모은 뒤에 보면 한 화면의 '가르지 못함'이 다른 화면의 자리에 가려진다.
+    const slots = argumentSlots(binding, identifiers);
+    if (slots.length === 0) {
+      problems.push(`${line}행: 크기(${[...identifiers].join(', ')})를 factory 에 넘기는 자리를 가를 수 없다 — 인자나 객체 속성으로 직접 넘기세요`);
+      continue;
+    }
     factoryKeys.push(factoryKey(sourceFile, binding));
+    sizeSlots.push(slots.join(','));
   }
-  return { kind, problems, factoryKeys };
+  return { kind, problems, factoryKeys, sizeSlots };
 }
 
 describe('페이지당 건수 채택 census', () => {
@@ -388,11 +420,11 @@ describe('페이지당 건수 채택 census', () => {
       for (const [, table] of LISTED) for (const reason of Object.values(table)) expect(reason.trim().length).toBeGreaterThan(0);
     });
 
-    // factory 인자에 크기가 있다는 것만으로는 그 인자가 queryKey 에 들어간다는 보장이 없다 — 그 사실은 factory 함수마다 단위 시험 it 가
-    //   고정하고, 그 it 를 FACTORY_KEY_TESTS 가 함수 단위 exact 로 가리킨다. 종전에는 모듈의 시험 파일이 있는지만 보았다(R5-2).
-    const keyRows = Object.entries(FACTORY_KEY_TESTS).map(([key, title]) => ({ key, title, parsed: parseFactoryKey(key) }));
+    // factory 인자에 크기가 있다는 것만으로는 그 인자가 queryKey 에 들어간다는 보장이 없다 — 그 사실은 factory 함수마다 단위 시험의
+    //   반환값 판정이 고정하고, 그 함수를 FACTORY_KEY_PROBES 가 exact 로 적는다. 모듈의 시험 파일이 있는지만 보면 새 함수가 샌다(R5-2).
+    const keyRows = FACTORY_KEY_PROBES.map((key) => ({ key, parsed: parseFactoryKey(key) }));
 
-    it('factory 결속 화면이 부르는 factory 함수는 키 결속 단위 시험 표(FACTORY_KEY_TESTS)와 exact 다', () => {
+    it('factory 결속 화면이 부르는 factory 함수는 키 결속 판정 표(FACTORY_KEY_PROBES)와 exact 다', () => {
       expect(keyRows.filter(({ parsed }) => parsed === undefined).map(({ key }) => key), '표 키는 @/queries/<모듈>#<callee> 형식이다').toEqual([]);
       // 투영으로 빠진 행은 원장이 증명하고(factory 모듈·단위 시험이 함께 빠진다), 남은 행은 지금도 모집단이 불러야 한다.
       const files = keyRows.flatMap(({ parsed }) => (parsed === undefined ? [] : factoryKeyFiles(parsed.module)));
@@ -401,17 +433,19 @@ describe('페이지당 건수 채택 census', () => {
       const observed = population.flatMap(({ factoryKeys }) => factoryKeys);
       expect(
         factoryKeyTableDiff(observed, expected),
-        'unknown: 표에 없는 factory 함수 — 크기만 다른 두 호출의 queryKey 가 다르다고 단언하는 단위 시험 it 를 두고 표에 적으세요. '
+        `unknown: 표에 없는 factory 함수 — 단위 시험에서 ${KEY_PROBE} 로 판정하고 표에 적으세요. `
           + 'stale: 모집단이 더는 부르지 않는 표 행 — 지우세요.',
       ).toEqual({ unknown: [], stale: [] });
     });
 
-    it('표의 행마다 그 단위 시험 it 가 크기만 다른 두 호출의 queryKey 가 다르다고 단언한다', () => {
+    it('표의 행마다 그 단위 시험이 화면과 같은 자리의 크기만 바꿔 queryKey 를 반환값 판정으로 견준다', () => {
       const rows = keepInProjection(keyRows, ({ parsed }) => (parsed === undefined ? [] : factoryKeyFiles(parsed.module)));
-      const problems = rows.flatMap(({ parsed, title }) => {
+      const screenSlots = (key: string) => [...new Set(population.flatMap(({ factoryKeys, sizeSlots }) =>
+        factoryKeys.flatMap((observed, index) => (observed === key ? (sizeSlots?.[index] ?? '').split(',').filter(Boolean) : []))))];
+      const problems = rows.flatMap(({ key, parsed }) => {
         if (parsed === undefined) return [];
         const testFile = factoryKeyFiles(parsed.module)[1]!;
-        return keyTestProblems(readFileSync(testFile, 'utf8'), frontendPath(testFile), parsed.callee, title);
+        return keyProbeProblems(readFileSync(testFile, 'utf8'), frontendPath(testFile), parsed.callee, screenSlots(key));
       });
       expect(problems, 'factory 키 결속 단위 시험이 표와 맞지 않습니다').toEqual([]);
     });
@@ -430,8 +464,13 @@ describe('페이지당 건수 채택 census', () => {
     ].join('\n');
     const judge = (source: string, file = 'src/app/x/X.tsx') => judgePageSizeScreen(file, codeWithoutComments(source, file));
 
-    it('factory 인자에 크기를 넘기면 (b) 결속이고 그 factory 모듈을 가리킨다', () => {
-      expect(judge(SURVEY_LIKE)).toEqual({ kind: 'factory', problems: [], factoryKeys: ['@/queries/survey-query-options#surveyListOptions'] });
+    it('factory 인자에 크기를 넘기면 (b) 결속이고 그 factory 모듈과 크기를 넘긴 자리를 가리킨다', () => {
+      expect(judge(SURVEY_LIKE)).toEqual({ kind: 'factory', problems: [], factoryKeys: ['@/queries/survey-query-options#surveyListOptions'], sizeSlots: ['1'] });
+      const objectArgument = SURVEY_LIKE.replace('surveyListOptions(page, pageSize)', 'surveyListOptions({ page, size: pageSize })');
+      expect(judge(objectArgument).sizeSlots).toEqual(['0.size']);
+      // 펼친 객체로 넘기면 어느 자리가 크기인지 가를 수 없다 — 그 화면에서 바로 red 다(다른 화면의 자리에 가려지지 않는다).
+      const spreadArgument = SURVEY_LIKE.replace('surveyListOptions(page, pageSize)', 'surveyListOptions({ ...paging(pageSize, 20) })');
+      expect(judge(spreadArgument).problems).toEqual(['6행: 크기(pageSize)를 factory 에 넘기는 자리를 가를 수 없다 — 인자나 객체 속성으로 직접 넘기세요']);
     });
 
     it('factory 인자에서 크기를 빼면 red 다(종전 판정은 queryKey: 가 없어 건너뛰었다)', () => {
@@ -450,7 +489,7 @@ describe('페이지당 건수 채택 census', () => {
       // 펼친 factory 호출의 인자는 키 계산이다.
       const spread = SURVEY_LIKE.replace('useQuery(surveyListOptions(page, pageSize))',
         'useQuery({ ...surveyListOptions(page, pageSize), enabled: true })');
-      expect(judge(spread)).toEqual({ kind: 'factory', problems: [], factoryKeys: ['@/queries/survey-query-options#surveyListOptions'] });
+      expect(judge(spread)).toEqual({ kind: 'factory', problems: [], factoryKeys: ['@/queries/survey-query-options#surveyListOptions'], sizeSlots: ['1'] });
     });
 
     it('리터럴 queryKey 화면은 종전 판정 그대로다', () => {
@@ -478,31 +517,49 @@ describe('페이지당 건수 채택 census', () => {
         .replace("import { surveyListOptions } from '@/queries/survey-query-options';", "import { approvalQueryOptions } from '@/queries/approval-query-options';")
         .replace('surveyListOptions(page, pageSize)', 'approvalQueryOptions.paged(page, pageSize)');
       const verdict = judge(paged);
-      expect(verdict).toEqual({ kind: 'factory', problems: [], factoryKeys: ['@/queries/approval-query-options#approvalQueryOptions.paged'] });
-      const tableKeys = Object.keys(FACTORY_KEY_TESTS);
+      expect(verdict).toEqual({ kind: 'factory', problems: [], factoryKeys: ['@/queries/approval-query-options#approvalQueryOptions.paged'], sizeSlots: ['1'] });
+      const tableKeys = [...FACTORY_KEY_PROBES];
       expect(factoryKeyTableDiff([...tableKeys, ...verdict.factoryKeys], tableKeys))
         .toEqual({ unknown: ['@/queries/approval-query-options#approvalQueryOptions.paged'], stale: [] });
       // 표의 행을 아무도 부르지 않으면 낡은 행이다.
       expect(factoryKeyTableDiff([], ['@/queries/x#y'])).toEqual({ unknown: [], stale: ['@/queries/x#y'] });
     });
 
-    it('키 결속 it 는 그 제목으로 하나 있고, 크기만 다른 두 호출의 queryKey 가 다르다고 단언해야 한다', () => {
+    it('단위 시험은 시험 본문에서, 화면과 같은 자리에 화살표 함수의 크기 인자를 넘겨 반환값 판정을 불러야 한다', () => {
       const UNIT = [
+        "import { expectPageSizeInQueryKey } from '@/test-utils/page-size-key';",
         "it('목록 키가 크기를 담는다', () => {",
-        '  expect(surveyListOptions(2, 50).queryKey).not.toEqual(surveyListOptions(2, 20).queryKey);',
+        '  expectPageSizeInQueryKey((size) => surveyListOptions(2, size));',
         '});',
       ].join('\n');
-      const check = (source: string) => keyTestProblems(source, 'x.test.ts', 'surveyListOptions', '목록 키가 크기를 담는다');
+      const check = (source: string, screenSlots: readonly string[] = ['1']) => keyProbeProblems(source, 'x.test.ts', 'surveyListOptions', screenSlots);
       expect(check(UNIT)).toEqual([]);
-      // 제목이 지워지거나 바뀌면 red 다. 주석으로 남긴 it 도 세지 않는다.
-      const missing = ["x.test.ts: it('목록 키가 크기를 담는다') 가 0개다 — 하나여야 한다"];
-      expect(check(UNIT.replace('크기를 담는다', '쪽을 담는다'))).toEqual(missing);
-      expect(check(`/*\n${UNIT}\n*/`)).toEqual(missing);
-      // 두 키가 같다고 단언하거나, factory 를 한 번만 부르면 결속 증명이 아니다.
-      expect(check(UNIT.replace('.not.toEqual', '.toEqual')))
-        .toEqual(["x.test.ts: it('목록 키가 크기를 담는다') 가 두 호출의 queryKey 가 다르다고 단언하지 않는다"]);
-      expect(check(UNIT.replace('surveyListOptions(2, 20).queryKey', "['surveys']")))
-        .toEqual(["x.test.ts: it('목록 키가 크기를 담는다') 가 surveyListOptions 를 두 번 이상 부르지 않는다(1회)"]);
+      // 객체 인자의 줄임 속성(`{ page: 2, size }`)도 값이고, 식 하나짜리 화살표 본문도 시험이 직접 부른 것이다.
+      expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions({ page: 2, size })'), ['0.size'])).toEqual([]);
+      expect(check(UNIT.replace('() => {\n  expectPageSizeInQueryKey((size) => surveyListOptions(2, size));\n}', '() => expectPageSizeInQueryKey((size) => surveyListOptions(2, size))'))).toEqual([]);
+      expect(check(UNIT.replace('() => {\n  expectPageSizeInQueryKey((size) => surveyListOptions(2, size));\n}', '() => (expectPageSizeInQueryKey((size) => surveyListOptions(2, size)))'))).toEqual([]);
+      // 화면의 자리를 가르지 못하면 판정의 자리도 대조할 수 없다 — 양쪽이 모두 비어도 일치가 아니다.
+      expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions({ ...paging(size, 20) })'), []))
+        .toEqual(['x.test.ts: 화면이 surveyListOptions 에 크기를 넘기는 자리를 가를 수 없다 — 인자나 객체 속성으로 직접 넘기세요']);
+      // 화면은 둘째 인자로 크기를 넘기는데 판정이 쪽 번호를 바꿔 보거나 함께 바꾸면, 크기를 키에 고정한 factory 도 통과한다.
+      const wrongSlot = ['x.test.ts: expectPageSizeInQueryKey 가 surveyListOptions 의 크기 자리(1)만 바꿔 보지 않는다 — 화면이 크기를 넘기는 자리와 같아야 한다'];
+      expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions(size, 20)'))).toEqual(wrongSlot);
+      expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions(size, size)'))).toEqual(wrongSlot);
+      expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions({ page: size, size: 20 })'), ['0.size']))
+        .toEqual([wrongSlot[0]!.replace('자리(1)', '자리(0.size)')]);
+      const missing = ['x.test.ts: 시험 본문에 expectPageSizeInQueryKey((size) => surveyListOptions(…size…)) 호출이 없다 — 크기만 다른 두 호출의 queryKey 를 그 판정으로 견주세요'];
+      // 판정을 시험 밖 도우미나 시험 안의 함수에 넣어 두고 부르지 않으면 돌지 않는다.
+      expect(check(UNIT.replace("it('목록 키가 크기를 담는다', () => {", 'function probeListKey() {').replace('});', '}')
+        + "\nit('목록 키가 크기를 담는다', () => { expect(1).toBe(1); });")).toEqual(missing);
+      expect(check(UNIT.replace('  expectPageSizeInQueryKey', '  const unused = () => expectPageSizeInQueryKey'))).toEqual(missing);
+      // 판정을 부르지 않고 무관한 값을 견주는 시험, 주석으로 남긴 호출은 결속 증명이 아니다.
+      expect(check(UNIT.replace('expectPageSizeInQueryKey((size) => surveyListOptions(2, size));',
+        'surveyListOptions(2, 20); surveyListOptions(2, 20); expect([1].queryKey).not.toEqual([2]);'))).toEqual(missing);
+      expect(check(UNIT.replace('  expectPageSizeInQueryKey', '  // expectPageSizeInQueryKey'))).toEqual(missing);
+      // 크기 인자를 넘기지 않거나(고정 값·속성 이름뿐), 다른 함수를 견주면 그 함수의 증명이 아니다.
+      expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions(2, 20)'))).toEqual(missing);
+      expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions({ page: 2, size: 20 })'))).toEqual(missing);
+      expect(check(UNIT.replace('surveyListOptions(2, size)', 'otherListOptions(2, size)'))).toEqual(missing);
     });
   });
 });

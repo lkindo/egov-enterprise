@@ -6,6 +6,7 @@ vi.mock('@/services/foundation/survey/SurveyParticipationService', () => ({ surv
 
 import { invalidateAfterSurveyResponse, surveyListOptions, surveyResponseStaleKeys } from '../survey-query-options';
 import { surveyKeys } from '../survey-keys';
+import { expectPageSizeInQueryKey } from '@/test-utils/page-size-key';
 
 /*
  * 설문 참여 목록(SurveyClient)은 이 factory 로 조회한다. 페이지 크기 결속 census 는 화면이 쪽·크기를 factory 인자로 넘기는지만 보고,
@@ -16,7 +17,7 @@ describe('survey query ownership', () => {
 
   it('목록 queryKey 가 쪽·크기를 담아 크기를 바꾸면 다른 캐시 항목이 된다', () => {
     expect(surveyListOptions(2, 20).queryKey).toEqual(['surveys', 'list', { page: 2, size: 20 }]);
-    expect(surveyListOptions(2, 50).queryKey).not.toEqual(surveyListOptions(2, 20).queryKey);
+    expectPageSizeInQueryKey((size) => surveyListOptions(2, size));
     expect(surveyListOptions(3, 20).queryKey).not.toEqual(surveyListOptions(2, 20).queryKey);
   });
 

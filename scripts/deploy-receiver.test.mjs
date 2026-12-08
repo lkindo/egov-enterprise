@@ -46,14 +46,23 @@ case "$*" in
   "volume ls -q") printf '%s' "\${FAKE_VOLUMES:-}" ;;
   inspect*) echo true ;;
   *"exec -T db"*) echo DUMP ;;
+  *"--force-recreate --wait edge")
+    rev=$(git -C "$FAKE_ROOT/service/src" rev-parse HEAD)
+    echo "edge template $rev" >> "$FAKE_ROOT/docker.log"
+    case " \${FAKE_EDGE_FAIL:-} " in *" $rev "*) echo "edge unhealthy at $rev" >&2; exit 1 ;; esac ;;
+  *"--force-recreate edge")
+    echo "edge template $(git -C "$FAKE_ROOT/service/src" rev-parse HEAD)" >> "$FAKE_ROOT/docker.log" ;;
 esac
 exit 0
 `;
 
 // 각 커밋에 실리는 가짜 deploy.sh — 받은 매니페스트의 커밋을 남기고 FAKE_DEPLOY_FAIL 에 그 커밋이 들어 있으면 실패한다.
+// docker 기록에도 한 줄 남겨 edge 다시 만들기와의 앞뒤를 볼 수 있게 한다. 가짜 docker 는 edge 를 다시 만들 때 그 순간 체크아웃된
+// 커밋(edge 가 읽을 템플릿)을 함께 남긴다.
 const FAKE_DEPLOY = `#!/bin/bash
 rev=$(jq -r .revision "$1")
 echo "$rev" >> "$FAKE_ROOT/deploys.log"
+echo "deploy.sh $rev" >> "$FAKE_ROOT/docker.log"
 case " \${FAKE_DEPLOY_FAIL:-} " in *" $rev "*) echo "health check failed for $rev" >&2; exit 1 ;; esac
 exit 0
 `;
@@ -105,8 +114,14 @@ function fixture(t) {
   const restore = (target, extra = {}) => spawnSync('bash', [receiver, '--restore', target], { encoding: 'utf8', env: env(extra) });
   const state = () => existsSync(join(root, 'service/deploy-state.json')) ? JSON.parse(readFileSync(join(root, 'service/deploy-state.json'), 'utf8')) : null;
   const deploys = () => existsSync(join(root, 'deploys.log')) ? readFileSync(join(root, 'deploys.log'), 'utf8').trim().split('\n') : [];
+  /** 앱 전환(deploy.sh)과 edge 다시 만들기(그때 체크아웃된 템플릿의 커밋)를 일어난 순서대로. */
+  const steps = () => readFileSync(join(root, 'docker.log'), 'utf8').trim().split('\n').flatMap(line => {
+    if (line.startsWith('deploy.sh ') || line.startsWith('edge template ')) return [line];
+    if (line.endsWith('--force-recreate --wait edge')) return ['edge recreate --wait'];
+    return line.endsWith('--force-recreate edge') ? ['edge recreate'] : [];
+  });
   const addMain = (message, migration) => { const sha = commit(message, migration); pushMain(); return sha; };
-  return { root, c1, c2, c3, side, deploy, restore, state, deploys, addMain };
+  return { root, c1, c2, c3, side, deploy, restore, state, deploys, steps, addMain };
 }
 
 test('첫 배포는 main 끝 커밋만 받고, main 에 없는 커밋과 다른 소유자의 이미지는 거부한다', { skip }, (t) => {
@@ -146,9 +161,18 @@ test('이미 배포한 커밋보다 과거 커밋은 건너뛰고, 더 새 커�
   const back = f.restore('previous');
   assert.equal(back.status, 0, back.stderr);
   assert.deepEqual(f.deploys(), [f.c3, c4, f.c3]);
+  assert.deepEqual(f.steps().slice(-3), [`deploy.sh ${f.c3}`, 'edge recreate --wait', `edge template ${f.c3}`],
+    '되돌리기도 앱을 먼저 되돌리고 그 커밋의 템플릿으로 edge 를 다시 만든다');
   assert.equal(f.state().current.revision, f.c3);
   assert.equal(f.state().previous.revision, c4);
   assert.equal(f.state().highWater, c4, '되돌려도 가장 새 배포 커밋은 그대로다 — 다음 자동 배포가 과거로 가지 않는다');
+
+  // 되돌리기의 앱 전환(이미지 받기·사전 검증 포함)이 실패하면 가동 중인 edge 를 건드리지 않는다.
+  const before = f.steps().length;
+  const blocked = f.restore('previous', { FAKE_DEPLOY_FAIL: c4 });
+  assert.notEqual(blocked.status, 0);
+  assert.deepEqual(f.steps().slice(before), [`deploy.sh ${c4}`]);
+  assert.equal(f.state().current.revision, f.c3, '실패한 되돌리기는 기록을 바꾸지 않는다');
 });
 
 test('멈춤 파일·앞선 배포의 잠금이 있으면 배포하지 않는다', { skip }, async (t) => {
@@ -176,6 +200,7 @@ test('배포가 실패하면 기록을 그대로 두고 직전 가동본으로 �
   assert.notEqual(failed.status, 0, '실패한 배포는 실패로 끝난다');
   assert.match(failed.stderr, /직전 가동본/);
   assert.deepEqual(f.deploys(), [f.c3, c4, f.c3], '실패한 커밋 다음에 가동본을 다시 올린다');
+  assert.deepEqual(f.steps().slice(-2), [`deploy.sh ${c4}`, `deploy.sh ${f.c3}`], '앱 전환에서 실패하면 edge 는 건드리지 않는다');
   assert.equal(f.state().current.revision, f.c3);
   assert.equal(f.state().highWater, f.c3, '실패한 커밋은 가장 새 배포로 기록하지 않는다');
 
@@ -193,4 +218,27 @@ test('배포가 실패하면 기록을 그대로 두고 직전 가동본으로 �
   assert.notEqual(firstFailed.status, 0);
   assert.deepEqual(fresh.deploys(), [fresh.c3]);
   assert.equal(fresh.state(), null);
+});
+
+test('앱은 떴는데 edge 를 다시 만들지 못해도 배포 실패로 보고, 직전 템플릿의 edge 부터 세운 뒤 가동본으로 되돌린다', { skip }, (t) => {
+  const f = fixture(t);
+  assert.equal(f.deploy(f.c3).status, 0);
+  const c4 = f.addMain('c4');
+  const failed = f.deploy(c4, { FAKE_EDGE_FAIL: c4 });
+  assert.notEqual(failed.status, 0, 'edge 가 뜨지 않은 배포는 실패로 끝난다');
+  assert.deepEqual(f.steps().slice(-6),
+    [`deploy.sh ${c4}`, 'edge recreate --wait', `edge template ${c4}`, 'edge recreate', `edge template ${f.c3}`, `deploy.sh ${f.c3}`],
+    '깨진 edge 를 직전 템플릿으로 먼저 다시 만들고 앱을 되돌린다');
+  assert.equal(f.state().current.revision, f.c3, '기록은 실제로 도는 가동본을 가리킨다');
+  assert.equal(f.state().highWater, f.c3);
+  assert.match(failed.stderr, /edge 를 다시 만들지 못했습니다/);
+  assert.match(failed.stderr, /직전 가동본\([0-9a-f]{12}\)으로 되돌렸습니다/);
+
+  // 마이그레이션이 든 전환은 edge 만 실패해도 앱을 자동으로 되돌리지 않는다 — DB 가 이미 앞으로 갔다.
+  const c5 = f.addMain('c5', 'V9_1__probe.sql');
+  const migrated = f.deploy(c5, { FAKE_EDGE_FAIL: c5 });
+  assert.notEqual(migrated.status, 0);
+  assert.match(migrated.stderr, /마이그레이션이 있어/);
+  assert.deepEqual(f.steps().slice(-3), [`deploy.sh ${c5}`, 'edge recreate --wait', `edge template ${c5}`], '가동본을 다시 올리지 않는다');
+  assert.equal(f.state().current.revision, f.c3);
 });

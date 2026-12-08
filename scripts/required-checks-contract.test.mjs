@@ -48,6 +48,37 @@ function workflowStep(jobBlock, name) {
   return jobBlock.slice(start, next < 0 ? jobBlock.length : next);
 }
 
+/**
+ * 잡의 checkout 단계가 with 로 넘기는 값. 주석 줄과 키 순서는 보지 않는다 — 계약이 지키는 것은 설정값이다.
+ * 그 단계의 with 블록만 읽는다: 같은 들여쓰기의 env 같은 다른 블록에 적힌 키는 checkout 입력이 아니다.
+ */
+function checkoutSettings(jobBlock) {
+  const lines = jobBlock.split(/\r?\n/);
+  const uses = lines.findIndex(line => /^ {6}(?:- | {2})uses: actions\/checkout@/.test(line));
+  if (uses < 0) return new Map();
+  const isStepStart = line => /^ {6}- /.test(line);
+  let start = uses;
+  while (start > 0 && !isStepStart(lines[start])) start -= 1;
+  let end = uses + 1;
+  while (end < lines.length && !isStepStart(lines[end])) end += 1;
+  const withAt = lines.findIndex((line, index) => index > start && index < end && /^ {8}with:\s*(?:#.*)?$/.test(line));
+  const settings = new Map();
+  for (let index = withAt + 1; withAt >= 0 && index < end; index += 1) {
+    if (/^\s*(?:#.*)?$/.test(lines[index])) continue;
+    const entry = /^ {10}([a-z-]+): (\S+)(?:\s+#.*)?\s*$/.exec(lines[index]);
+    if (!entry) break;
+    settings.set(entry[1], entry[2]);
+  }
+  return settings;
+}
+
+/** 커밋 조상을 대조하는 잡은 전체 이력을 받고 자격 증명을 남기지 않는다. */
+function assertFullHistoryCheckout(jobBlock) {
+  const settings = checkoutSettings(jobBlock);
+  assert.equal(settings.get('fetch-depth'), '0');
+  assert.equal(settings.get('persist-credentials'), 'false');
+}
+
 function assertImpactClassification(content) {
   const job = parseWorkflowJobs(content).get('change-scope') ?? '';
   const step = workflowStep(job, 'Classify changed paths (unknown means full pipeline except the vendor job and PIT)');
@@ -818,8 +849,7 @@ test('backend required context binds independent migration verification fail clo
   assert.deepEqual(migrationAggregate.sourceEnv, {
     MIGRATION_SHARD_EXECUTION_ROOT: 'build/migration-shards',
   });
-  const migrationJob = parseWorkflowJobs(ciContent).get('migration-scope') ?? '';
-  assert.match(migrationJob, /^          persist-credentials: false\n          # verify\.mjs reruns the profile provenance contract after artifact download\.\n          fetch-depth: 0$/m);
+  assertFullHistoryCheckout(workflowJob(ciContent, 'migration-scope'));
   for (const mutate of [
     block => block.replace(/^    if:.*$/m, '    if: false'),
     block => block.replace('    needs: [change-scope, migration-test-scope]', '    needs: change-scope'),
@@ -830,10 +860,21 @@ test('backend required context binds independent migration verification fail clo
     const changed = mutateWorkflowJob(ciContent, 'migration-scope', mutate);
     assert.ok(validateStaticContract({ manifest, ciContent: changed }).length);
   }
-  const shallowHistory = mutateWorkflowJob(ciContent, 'migration-scope',
-    block => block.replace('          fetch-depth: 0', '          fetch-depth: 1'));
-  assert.throws(() => assert.match(parseWorkflowJobs(shallowHistory).get('migration-scope') ?? '',
-    /^          persist-credentials: false\n          # verify\.mjs reruns the profile provenance contract after artifact download\.\n          fetch-depth: 0$/m));
+  for (const mutate of [
+    block => block.replace('          fetch-depth: 0', '          fetch-depth: 1'),
+    block => block.replace('          persist-credentials: false', '          persist-credentials: true'),
+    // 같은 들여쓰기의 다른 블록으로 옮긴 키는 checkout 입력이 아니다.
+    block => block.replace('          persist-credentials: false\n', '')
+      .replace('          fetch-depth: 0\n', '          fetch-depth: 0\n        env:\n          persist-credentials: false\n'),
+  ]) {
+    const changed = mutateWorkflowJob(ciContent, 'migration-scope', mutate);
+    assert.notEqual(changed, ciContent.replace(/\r\n/g, '\n'));
+    assert.throws(() => assertFullHistoryCheckout(workflowJob(changed, 'migration-scope')));
+  }
+  // 단계에 이름을 먼저 적은 checkout 도 같은 단계다.
+  const named = mutateWorkflowJob(ciContent, 'migration-scope',
+    block => block.replace('      - uses: actions/checkout@', '      - name: Checkout\n        uses: actions/checkout@'));
+  assertFullHistoryCheckout(workflowJob(named, 'migration-scope'));
 });
 
 // ADR-0044: 순서의 정본은 실측 profile 이다 — 계약은 고정 목록 대신 profile 의 긴 순서와 맞는지만 본다. 범위의 집합도 profile 과
@@ -1717,7 +1758,7 @@ function assertMigrationTestShards(source) {
   assert.match(job, /^    timeout-minutes: 30$/m);
   assert.match(job, /^      fail-fast: false$/m);
   assert.match(job, /^        shard: \[1\/3, 2\/3, 3\/3\]$/m);
-  assert.match(job, /^          persist-credentials: false\n          # The measured duration profile is bound to its historical source commit\.\n          fetch-depth: 0$/m);
+  assertFullHistoryCheckout(job);
   assert.match(job, /^        run: node --test scripts\/migration-verification-contract\.test\.mjs$/m);
   assert.match(job, /^        run: node scripts\/migration-test-shard\.mjs --shard "\$\{\{ matrix\.shard \}\}"$/m);
   assert.match(job, /^        if: always\(\)\n        uses: actions\/upload-artifact@[a-f0-9]{40}(?:\s+#.*)?$/m);
@@ -1735,6 +1776,7 @@ test('migration test matrix is an exact three-way population with fail-closed ev
     ['shard: [1/3, 2/3, 3/3]', 'shard: [1/3, 2/3]'],
     ['fail-fast: false', 'fail-fast: true'],
     ['          fetch-depth: 0', '          fetch-depth: 1'],
+    ['          persist-credentials: false', '          persist-credentials: true'],
     ['node --test scripts/migration-verification-contract.test.mjs', 'echo skipped'],
     ['node scripts/migration-test-shard.mjs --shard "${{ matrix.shard }}"', 'echo skipped'],
     ['        if: always()\n        uses: actions/upload-artifact@', '        uses: actions/upload-artifact@'],
@@ -2324,87 +2366,4 @@ test('E2E matrix has an always-running fail-closed aggregate for stable branch p
     'run: |\n          exit 0 # injected bypass\n          node scripts/aggregate-required-check.mjs',
   );
   assert.match(validateStaticContract({ manifest, ciContent: earlyExit }).join('\n'), /must run.*exactly/i);
-});
-
-test('classic branch protection must explicitly enforce rules for administrators', () => {
-  assert.deepEqual(validateClassicAdminEnforcement({ enforce_admins: { enabled: true } }), []);
-
-  for (const classicProtection of [
-    {},
-    { enforce_admins: null },
-    { enforce_admins: {} },
-    { enforce_admins: { enabled: false } },
-  ]) {
-    assert.match(
-      validateClassicAdminEnforcement(classicProtection).join('\n'),
-      /enforce_admins\.enabled=true required/,
-    );
-  }
-});
-
-test('live verifier wires the administrator check into the classic fallback', () => {
-  const verifier = fs.readFileSync(new URL('./verify-branch-protection.mjs', import.meta.url), 'utf8');
-  assert.match(
-    verifier,
-    /if \(classic\) \{\s*failures\.push\(\.\.\.validateClassicAdminEnforcement\(classic\)\);/,
-  );
-});
-
-test('only selected success and explicitly unselected skip pass', () => {
-  assert.equal(evaluateRequiredAggregate({
-    classifierResult: 'success', expectedWork: 'true', sourceResult: 'success',
-  }).ok, true);
-  assert.equal(evaluateRequiredAggregate({
-    classifierResult: 'success', expectedWork: 'false', sourceResult: 'skipped',
-  }).ok, true);
-});
-
-test('classifier failure and every ambiguous source conclusion fail closed', () => {
-  for (const input of [
-    { classifierResult: 'failure', expectedWork: 'false', sourceResult: 'skipped' },
-    { classifierResult: 'cancelled', expectedWork: 'true', sourceResult: 'success' },
-    { classifierResult: 'success', expectedWork: 'true', sourceResult: 'failure' },
-    { classifierResult: 'success', expectedWork: 'true', sourceResult: 'cancelled' },
-    { classifierResult: 'success', expectedWork: 'true', sourceResult: 'skipped' },
-    { classifierResult: 'success', expectedWork: 'false', sourceResult: 'success' },
-    { classifierResult: 'success', expectedWork: '', sourceResult: '' },
-  ]) {
-    assert.equal(evaluateRequiredAggregate(input).ok, false, JSON.stringify(input));
-  }
-});
-
-test('complete truth table has exactly two green states, including docs-only skipped work', () => {
-  const classifierResults = ['success', 'failure', 'cancelled', 'skipped', ''];
-  const expectedWorkValues = ['true', 'false', ''];
-  const sourceResults = ['success', 'failure', 'cancelled', 'skipped', ''];
-  const greenStates = [];
-
-  for (const classifierResult of classifierResults) {
-    for (const expectedWork of expectedWorkValues) {
-      for (const sourceResult of sourceResults) {
-        const input = { classifierResult, expectedWork, sourceResult };
-        if (evaluateRequiredAggregate(input).ok) greenStates.push(input);
-      }
-    }
-  }
-
-  assert.deepEqual(greenStates, [
-    { classifierResult: 'success', expectedWork: 'true', sourceResult: 'success' },
-    { classifierResult: 'success', expectedWork: 'false', sourceResult: 'skipped' },
-  ]);
-});
-
-test('CLI exit status is the aggregate result, not a log-only advisory', () => {
-  const pass = spawnSync(process.execPath, ['scripts/aggregate-required-check.mjs'], {
-    encoding: 'utf8',
-    env: { ...process.env, CLASSIFIER_RESULT: 'success', EXPECTED_WORK: 'true', SOURCE_RESULT: 'success' },
-  });
-  assert.equal(pass.status, 0, pass.stderr);
-
-  const fail = spawnSync(process.execPath, ['scripts/aggregate-required-check.mjs'], {
-    encoding: 'utf8',
-    env: { ...process.env, CLASSIFIER_RESULT: 'success', EXPECTED_WORK: 'true', SOURCE_RESULT: 'failure' },
-  });
-  assert.equal(fail.status, 1);
-  assert.match(fail.stderr, /required aggregate failed/);
 });

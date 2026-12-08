@@ -12,6 +12,7 @@ import {
   commentMutationOptions,
   commentQueryOptions,
 } from '../comment-query-options';
+import { expectPageSizeInQueryKey } from '@/test-utils/page-size-key';
 
 describe('comment query ownership', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -29,8 +30,7 @@ describe('comment query ownership', () => {
     expect(commentQueryOptions.adminList({ page: 1, size: 50 }).queryKey).toEqual([
       'comments', 'admin', 'list', { page: 1, size: 50 },
     ]);
-    expect(commentQueryOptions.adminList({ page: 1, size: 20 }).queryKey)
-      .not.toEqual(commentQueryOptions.adminList({ page: 1, size: 50 }).queryKey);
+    expectPageSizeInQueryKey((size) => commentQueryOptions.adminList({ page: 1, size }));
   });
 
   it('사용자·관리자 query options가 각 서비스 호출까지 소유한다', async () => {
