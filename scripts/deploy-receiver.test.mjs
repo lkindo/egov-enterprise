@@ -16,7 +16,9 @@ import test from 'node:test';
 const RECEIVER = readFileSync(new URL('./deploy-receiver.sh', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const OWNER = 'test-owner';
 const missingTools = ['bash', 'git', 'jq', 'flock', 'timeout'].filter(tool => spawnSync('bash', ['-c', `command -v ${tool}`]).status !== 0);
-const skip = process.platform === 'win32' || missingTools.length ? `needs Linux bash with ${missingTools.join(', ') || 'flock'}` : false;
+// 수신기는 Linux 서버·러너에서만 돈다. 건너뛰기는 플랫폼으로만 정한다 — Linux 에서 도구가 빠졌다고 건너뛰면 판정 시험이
+//   0건인 채 초록이 되므로, 도구 부재는 fixture 가 붉힌다.
+const skip = process.platform !== 'linux' ? 'needs Linux bash with git, jq, flock, timeout' : false;
 
 /** 서버 경로·소유자 판정·잠금 대기만 바꾼다. 앵커가 없으면 수신기가 바뀐 것이니 시험도 함께 고친다. */
 function receiverCopy(root) {
@@ -63,6 +65,7 @@ function git(cwd, ...args) {
 }
 
 function fixture(t) {
+  assert.deepEqual(missingTools, [], `수신기 판정 시험에 필요한 도구가 없다: ${missingTools.join(', ')}`);
   const root = mkdtempSync(join(tmpdir(), 'egov-deploy-receiver-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'bin'));

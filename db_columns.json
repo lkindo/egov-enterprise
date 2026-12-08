@@ -1632,6 +1632,10 @@
     "column_name": "dept_task_box_sn"
   },
   {
+    "table_name": "tb_dept_job_bx",
+    "column_name": "version"
+  },
+  {
     "table_name": "tb_dept_task_info",
     "column_name": "prrty_rnk"
   },

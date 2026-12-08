@@ -30,7 +30,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>[왜 필요한가] 트리거가 DELETE 를 막으므로, 보존 정리 저장소가 삭제 선언을 같은 트랜잭션에서 하지 않으면 보존 기간이 지난 접근
  * 기록이 영영 지워지지 않는다(매일 04:00 정리가 조용히 실패한다). 반대로 그 선언이 다른 경로로 새면 보호가 사라진다. {@code LogRetentionScheduler}
  * 가 실제로 호출하는 청크 정리 메서드({@code PrivacyLogRepository#deleteExpiredBatch}·{@code SensitiveAuditLogRepository#deleteExpiredBatch})와
- * 하위 호환 메서드({@code deleteOldLogs}·{@code deleteBefore})로 만료 행은 지워지고 기간 안의 행은 남는지, 같은 행을 앱 계정의 임의 SQL 로는
+ * {@code SensitiveAuditLogRepository#deleteBefore} 로 만료 행은 지워지고 기간 안의 행은 남는지, 같은 행을 앱 계정의 임의 SQL 로는
  * 고치거나 지울 수 없는지 함께 고정한다.
  */
 @Tag("schema-validation")
@@ -90,7 +90,8 @@ class AuditLedgerRetentionIntegrationTest {
     @Test
     @DisplayName("보존 정리는 만료 행을 지우고 기간 안의 행은 남긴다 — 선언은 그 정리 트랜잭션 밖으로 새지 않는다")
     void retentionStillPurgesExpiredRows() {
-        privacyLogs.deleteOldLogs(RETENTION_MONTHS);
+        privacyLogs.deleteExpiredBatch(LocalDateTime.now().minusMonths(RETENTION_MONTHS),
+                nuri.business.domain.log.LogRetentionBatch.MAX_BATCH_SIZE);
         int purged = sensitiveAuditLogs.deleteBefore(LocalDateTime.now().minusMonths(RETENTION_MONTHS));
 
         assertThat(privacyRows("RX" + suffix)).as("만료 접근 기록이 지워지지 않았다").isZero();

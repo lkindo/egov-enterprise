@@ -87,8 +87,9 @@ public class UserLogApiController {
         int totalCount = (int) userLogManageService.selectUserLogList(searchDto).getTotalElements();
         XlsxExport.assertWithinCap(totalCount);
 
-        searchDto.setPageUnit(Math.max(totalCount, 1));
+        searchDto.setPageUnit(XlsxExport.READ_PAGE_SIZE);
         List<UserLogDto> rows = userLogManageService.selectUserLogList(searchDto).getContent();
+        XlsxExport.assertWithinCap(rows.size());
 
         // 출력 건수는 측정되지 않는다 — ProcessTypeCode 가 채우지 않아 otpt_cnt 는 늘 0 이다.
         //   화면은 미측정으로 고지하는데 엑셀만 숫자를 쓰면 "출력이 한 번도 없었다" 로 읽힌다(화면 용어 원장의

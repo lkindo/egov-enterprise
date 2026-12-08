@@ -63,7 +63,8 @@ class LegacySecurityFilterChainProdTest extends ControllerTestSupport {
                 .andExpect(header().string("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"))
                 .andExpect(header().string("Cross-Origin-Resource-Policy", "same-origin"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"))
-                .andExpect(header().string("X-Frame-Options", "SAMEORIGIN"))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string("X-XSS-Protection", "0"))
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"));
 
         given(jwtTokenProvider.resolveToken(any())).willAnswer(invocation -> {
@@ -84,7 +85,7 @@ class LegacySecurityFilterChainProdTest extends ControllerTestSupport {
                         .secure(true))
                 .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403))
                 .andExpect(header().string("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'"))
-                .andExpect(header().string("Strict-Transport-Security", "max-age=31536000 ; includeSubDomains ; preload"));
+                .andExpect(header().string("Strict-Transport-Security", "max-age=63072000 ; includeSubDomains ; preload"));
     }
 
     @Test

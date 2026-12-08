@@ -10,8 +10,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 
@@ -82,16 +80,6 @@ public class WebLogRepositoryImpl implements WebLogRepositoryCustom {
         return QWebLog.webLog.occrYmd.between(
                 LogSearchPeriod.toCompact(searchBgnDe, "searchKeywordFrom"),
                 LogSearchPeriod.toCompact(searchEndDe, "searchKeywordTo"));
-    }
-
-    @Override
-    @Transactional
-    public void deleteOldLogs(int months) {
-        String targetDe = LocalDate.now().minusMonths(months).format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String sql = "DELETE FROM tb_web_log WHERE OCCR_YMD < :targetDe";
-        entityManager.createNativeQuery(sql)
-                .setParameter("targetDe", targetDe)
-                .executeUpdate();
     }
 
     @Override

@@ -95,8 +95,9 @@ public class LoginLogApiController {
         // 페이지 파라미터를 전체 결과로 덮어쓴다 — 화면 페이징 값이 무엇이든 export 는 전량이다.
         // (0건이어도 effectivePageUnit 이 기본값으로 대체하므로 안전하다.)
         searchDto.setPageIndex(1);
-        searchDto.setPageUnit(Math.max(totalCount, 1));
+        searchDto.setPageUnit(XlsxExport.READ_PAGE_SIZE);
         List<LoginLogDto> rows = loginLogManageService.selectLoginLogList(searchDto);
+        XlsxExport.assertWithinCap(rows.size());
 
         return XlsxExport.attachment("login-logs.xlsx", "login-logs",
                 new String[]{"로그인 일련번호", "접속 ID", "접속 IP", "접속방식", "오류발생여부", "오류코드", "생성일시"},

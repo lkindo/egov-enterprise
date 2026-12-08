@@ -321,7 +321,7 @@ public class MenuService {
 
     private static Menu requireMenu(Map<Long, Menu> menus, Long id) {
         Menu menu = menus.get(id);
-        if (menu == null) throw new BusinessException(CommonErrorCode.ENTITY_NOT_FOUND);
+        if (menu == null) throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "메뉴를 찾을 수 없습니다: " + id);
         return menu;
     }
 
@@ -391,7 +391,7 @@ public class MenuService {
 
     public MenuDto selectMenuManage(Long menuNo) {
         Menu menu = menuRepository.findById(Objects.requireNonNull(menuNo))
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.ENTITY_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "메뉴를 찾을 수 없습니다: " + menuNo));
         return toManageDto(menu);
     }
 

@@ -86,8 +86,10 @@ public class PolicyService {
                 .collect(Collectors.toList());
     }
 
+    /** 관리용 정책 조회. PK 가 대문자 규약이라 일반 사용자용 조회와 같이 정규화한다 — 소문자 유형으로 불러도 같은 정책을 찾는다. */
     public Optional<Policy> getPolicy(String type) {
-        return systemPolicyRepository.findById(type).map(PolicyService::toPolicy);
+        String normalized = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
+        return systemPolicyRepository.findById(normalized).map(PolicyService::toPolicy);
     }
 
     /**

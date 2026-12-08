@@ -164,6 +164,8 @@ public class DeptJobBoxService {
         DeptJobBox entity = java.util.Optional.ofNullable(entityManager.find(DeptJobBox.class,
                         Objects.requireNonNull(deptTaskBoxSn), jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "부서업무함을 찾을 수 없습니다: " + deptTaskBoxSn));
+        // 행 잠금은 같은 순간의 저장만 줄 세운다 — 먼저 연 화면의 늦은 저장이 그 사이의 저장을 덮지 않게 읽은 버전과 대조한다(없으면 400, 다르면 409).
+        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         // 이미 고아가 된 담당 부서를 그대로 왕복시키는 수정(이름·순서만 고침)은 막지 않는다 — 바뀐 값만 묻는다.
         if (!Objects.equals(dto.getDeptId(), entity.getDeptId())) {
             assertDepartmentExists(dto.getDeptId());

@@ -19,6 +19,7 @@ import {
   surveyTemplateValidationLabels,
 } from './survey-panel-form-validation';
 import { surveyKeys } from '@/queries/survey-keys';
+import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 
 /**
  * 설문 템플릿 관리 패널 — 허브의 `templates` 탭에서 렌더한다.
@@ -51,9 +52,13 @@ export default function SurveyTemplatesPanel() {
     labels: surveyTemplateValidationLabels,
   });
 
-  const { data, isLoading } = useQuery<PageResponse<SurveyTemplate>>({
+  const { data, isLoading, isError, refetch } = useQuery<PageResponse<SurveyTemplate>>({
     queryKey: surveyKeys.adminTemplatesList(),
-    queryFn: () => surveyAdminService.getTemplateList({ page: 1, size: 50 }),
+    // 선택지는 전부여야 맞다 — 한 쪽만 읽으면 그보다 오래된 항목을 고를 수 없다. 상한 크기로 끝까지 따라간다(건수가 어긋나면 던진다).
+    queryFn: async () => {
+      const list = await fetchAllPages((page, size) => surveyAdminService.getTemplateList({ page, size }));
+      return { list, total: list.length, page: 1, size: list.length, totalPage: 1 };
+    },
   });
 
   const templates = data?.list ?? [];
@@ -238,6 +243,12 @@ export default function SurveyTemplatesPanel() {
       {isLoading ? (
         <div className="flex justify-center py-16">
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        </div>
+      ) : isError ? (
+        // 조회 실패를 '템플릿 없음'으로 말하지 않는다 — 전량 조회는 건수가 어긋나거나 상한을 넘으면 실패로 끝난다.
+        <div role="alert" className="p-16 text-center bg-card rounded-lg border-2 border-dashed space-y-3">
+          <p className="text-muted-foreground">템플릿 목록을 불러오지 못했습니다.</p>
+          <Button type="button" variant="outline" onClick={() => void refetch()}>다시 시도</Button>
         </div>
       ) : templates.length === 0 ? (
         <div className="p-16 text-center bg-card rounded-lg border-2 border-dashed">

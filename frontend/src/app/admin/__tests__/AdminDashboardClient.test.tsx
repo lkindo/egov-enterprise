@@ -125,7 +125,8 @@ describe('관리자 홈 — 권한에 맞는 조회와 원천에 맞는 이름',
     renderHome();
 
     expect(await screen.findByText('1건')).toBeInTheDocument();
-    expect(card('실패한 후속 작업')).toHaveAttribute('href', '/admin/system/durable-jobs');
+    // 성공 행이 쌓여도 실패만 보이게 상태 필터로 연다.
+    expect(card('실패한 후속 작업')).toHaveAttribute('href', '/admin/system/durable-jobs?status=FAILED');
     expect(await screen.findByText('61')).toBeInTheDocument();
     expect(api.getUserList).not.toHaveBeenCalled();
     expect(api.getAuthorList).not.toHaveBeenCalled();

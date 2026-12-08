@@ -61,6 +61,8 @@ class DeptJobBoxServiceTest {
                 .deptId("DEPT1")
                 .sortOrdr(1L)
                 .build();
+        // 저장된 행은 버전 0 에서 시작한다(V2_168 DEFAULT 0). 수정 요청은 읽은 버전을 함께 보낸다.
+        org.springframework.test.util.ReflectionTestUtils.setField(deptJobBox, "version", 0);
         // 쓰기 경로는 SecurityUtil.assertPermission(DEPT_BOX_*) 2차 가드를 통과해야 하므로 그 권한을 기본 배정받는
         // ROLE_ADMIN 컨텍스트를 심는다.
         setAuthorities("ROLE_ADMIN");
@@ -159,6 +161,7 @@ class DeptJobBoxServiceTest {
         verify(deptJobBoxRepository, never()).save(any(DeptJobBox.class));
 
         when(entityManager.find(org.mockito.ArgumentMatchers.eq(DeptJobBox.class), org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))).thenReturn(deptJobBox);
+        ghost.setVersion(0);
         BusinessException updated = assertThrows(BusinessException.class,
                 () -> deptJobBoxService.updateDeptJobBox(1L, "user1", ghost));
         assertEquals(CommonErrorCode.RESOURCE_NOT_FOUND, updated.getErrorCode());
@@ -182,10 +185,33 @@ class DeptJobBoxServiceTest {
         dto.setDeptTaskBoxNm("Updated Box");
         dto.setDeptId("DEPT1");
         dto.setSortOrdr(2L);
+        dto.setVersion(0);
 
         deptJobBoxService.updateDeptJobBox(1L, "user1", dto);
 
         assertEquals("Updated Box", deptJobBox.getDeptTaskBoxNm());
+    }
+
+    @Test
+    @DisplayName("부서함 수정 - 읽은 뒤 다른 사람이 저장했으면 409, 버전 없이 보내면 400 이고 어느 쪽도 덮어쓰지 않는다")
+    void updateDeptJobBoxRejectsStaleOrMissingVersion() {
+        when(entityManager.find(org.mockito.ArgumentMatchers.eq(DeptJobBox.class), org.mockito.ArgumentMatchers.eq(1L), org.mockito.ArgumentMatchers.eq(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE))).thenReturn(deptJobBox);
+        org.springframework.test.util.ReflectionTestUtils.setField(deptJobBox, "version", 1);
+
+        DeptJobBoxDto stale = new DeptJobBoxDto();
+        stale.setDeptTaskBoxNm("Late Box");
+        stale.setDeptId("DEPT1");
+        stale.setVersion(0);
+        BusinessException conflict = assertThrows(BusinessException.class,
+                () -> deptJobBoxService.updateDeptJobBox(1L, "user1", stale));
+        assertEquals(CommonErrorCode.CONCURRENT_MODIFICATION, conflict.getErrorCode());
+
+        stale.setVersion(null);
+        BusinessException missing = assertThrows(BusinessException.class,
+                () -> deptJobBoxService.updateDeptJobBox(1L, "user1", stale));
+        assertEquals(CommonErrorCode.INVALID_INPUT_VALUE, missing.getErrorCode());
+
+        assertEquals("Test Box", deptJobBox.getDeptTaskBoxNm());
     }
 
     @Test

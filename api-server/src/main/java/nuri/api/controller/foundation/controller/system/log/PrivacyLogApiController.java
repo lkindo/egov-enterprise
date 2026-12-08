@@ -116,8 +116,9 @@ public class PrivacyLogApiController {
         int totalCount = (int) privacyLogManageService.selectPrivacyLogList(searchDto).getTotalElements();
         XlsxExport.assertWithinCap(totalCount);
 
-        searchDto.setPageUnit(Math.max(totalCount, 1));
+        searchDto.setPageUnit(XlsxExport.READ_PAGE_SIZE);
         List<PrivacyLogDto> rows = privacyLogManageService.selectPrivacyLogList(searchDto).getContent();
+        XlsxExport.assertWithinCap(rows.size());
 
         return XlsxExport.attachment("privacy-logs.xlsx", "privacy-logs",
                 new String[]{"개인정보 로그 일련번호", "요청 ID", "조회일시", "서비스명", "조회정보", "정보주체 ID", "요청자 ID", "요청 IP"},

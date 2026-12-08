@@ -49,6 +49,13 @@ public class NotificationRetentionScheduler {
     @Value("${nuri.notification.retention.read-months:0}")
     private int readMonths;
 
+    /**
+     * 한 회차의 묶음 상한. 하루 유입이 상한(묶음 × 크기)을 넘으면 밀린 양이 늘어 보존기간이 지난 행을 제때 지우지 못하므로
+     * {@code nuri.notification.retention.max-batches-per-run} 으로 올릴 수 있게 하고, 상한에 닿으면 WARN 으로 알린다.
+     */
+    @Value("${nuri.notification.retention.max-batches-per-run:" + MAX_BATCHES_PER_RUN + "}")
+    private int maxBatchesPerRun = MAX_BATCHES_PER_RUN;
+
     @Autowired
     public NotificationRetentionScheduler(NotificationRepository notificationRepository,
             PlatformTransactionManager transactionManager,
@@ -80,7 +87,9 @@ public class NotificationRetentionScheduler {
         LocalDateTime cutoff = ServiceTime.now().minusMonths(readMonths);
         Long afterId = null;
         int totalDeleted = 0;
-        for (int batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
+        int limit = Math.max(1, maxBatchesPerRun);
+        boolean capped = true;
+        for (int batch = 0; batch < limit; batch++) {
             Long batchAfterId = afterId;
             BatchResult result = transactionTemplate.execute(status -> {
                 if (!lease.acquireTransactionBarrier(status)) {
@@ -95,6 +104,7 @@ public class NotificationRetentionScheduler {
             }
             totalDeleted += result.deleted();
             if (result.selected() < BATCH_SIZE) {
+                capped = false;
                 break;
             }
             // 다른 경로에서 먼저 삭제된 행이 있어도 조회한 마지막 ID부터 계속한다.
@@ -102,6 +112,10 @@ public class NotificationRetentionScheduler {
         }
         log.info("[notification-retention] {} 이전에 생성된 읽은 알림 {}건 정리 (read-months={})",
                 cutoff, totalDeleted, readMonths);
+        if (capped) {
+            log.warn("[notification-retention] 한 회차 상한({}묶음 × {}건)에 닿아 남은 읽은 알림은 다음 실행에서 지운다 — 매일 닿으면 nuri.notification.retention.max-batches-per-run 을 올린다",
+                    limit, BATCH_SIZE);
+        }
     }
 
     private BatchResult deleteNextBatch(LocalDateTime cutoff, Long afterId) {

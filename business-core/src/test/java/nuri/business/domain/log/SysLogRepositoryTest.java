@@ -74,28 +74,6 @@ class SysLogRepositoryTest extends PersistenceTestSupport {
     }
 
     @Test
-    @DisplayName("오래된 로그 삭제")
-    void deleteOldLogs() {
-        // given
-        SysLog oldLog = SysLog.builder()
-                .dmndId("REQ_OLD")
-                .ocrnYmd("20200101")
-                .build();
-        sysLogRepository.save(oldLog);
-        Long sysLogSn = oldLog.getSysLogSn();
-        entityManager.flush();
-        entityManager.clear();
-
-        // when
-        sysLogRepository.deleteOldLogs(12);
-        entityManager.flush();
-        entityManager.clear();
-
-        // then
-        assertThat(sysLogRepository.findById(sysLogSn)).isEmpty();
-    }
-
-    @Test
     @DisplayName("시스템 로그 청크 삭제는 오래된 순으로 묶음 상한만큼만 지우고 잘못된 인자를 거부한다")
     void deleteExpiredBatchDeletesOldestUpToBatchSizeAndPreservesNewerRows() {
         SysLog oldest = sysLogRepository.save(SysLog.builder().dmndId("SYS_1").ocrnYmd("20200101").build());

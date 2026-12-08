@@ -42,7 +42,7 @@ export default function SurveyQuestionsPanel() {
     deletingTarget, setDeletingTarget, questionPendingRef, itemPendingRef,
     deletePendingRef, surveyDeletePendingRef, releasePendingRef, surveysKey, invalidate,
     editing, navigate, questions, questionsVersion, isLoading, isQuestionsError,
-    questionsError, refetchQuestions, templateOptions, surveyOptions, selectedSurvey,
+    questionsError, refetchQuestions, templateOptions, templatesLoaded, isTemplatesError, refetchTemplates, surveyOptions, selectedSurvey,
   } = useSurveyQuestionsPanel(titleEditValidation);
 
   const {
@@ -82,11 +82,17 @@ export default function SurveyQuestionsPanel() {
         <SurveyCreateForm
           templateOptions={templateOptions}
           setError={setError}
-          emptyTemplatesHint={(
+          emptyTemplatesHint={isTemplatesError ? (
+            // 조회 실패를 '템플릿 없음'으로 말하지 않는다 — 있는 템플릿을 새로 만들라고 안내하게 된다.
+            <p role="alert" className="text-xs text-destructive-emphasis">
+              템플릿 목록을 불러오지 못했습니다.{' '}
+              <button type="button" className="underline" onClick={() => void refetchTemplates()}>다시 불러오기</button>
+            </p>
+          ) : templatesLoaded ? (
             <p className="text-xs text-muted-foreground">
               등록된 템플릿이 없습니다. <Link href="/admin/survey/hub?tab=templates" className="text-primary underline">템플릿 만들기</Link> 후 설문지를 등록하세요.
             </p>
-          )}
+          ) : null}
         />
       )}
 

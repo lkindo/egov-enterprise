@@ -35934,6 +35934,15 @@
               "maximum": 100,
               "minimum": 1
             }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "처리 상태(PENDING·RETRY·RUNNING·SUCCEEDED·FAILED). 비우면 전체",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -40594,6 +40603,12 @@
             ],
             "format": "date-time",
             "readOnly": true
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32",
+            "description": "낙관적 잠금 버전(V2_168). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.",
+            "minimum": 0
           }
         },
         "required": [

@@ -57,28 +57,6 @@ class WebLogRepositoryTest extends PersistenceTestSupport {
     }
 
     @Test
-    @DisplayName("웹 로그 삭제")
-    void deleteOldLogs() {
-        // given
-        WebLog oldLog = WebLog.builder()
-                .occrYmd("20200101")
-                .build();
-        webLogRepository.save(oldLog);
-        entityManager.flush();
-        Long oldLogSn = oldLog.getWebLogSn();
-        assertThat(oldLogSn).isPositive();
-        entityManager.clear();
-
-        // when
-        webLogRepository.deleteOldLogs(12);
-        entityManager.flush();
-        entityManager.clear();
-
-        // then
-        assertThat(webLogRepository.findById(oldLogSn)).isEmpty();
-    }
-
-    @Test
     @DisplayName("웹 로그 청크 삭제는 오래된 순으로 묶음 상한만큼만 지우고 잘못된 인자를 거부한다")
     void deleteExpiredBatchDeletesOldestUpToBatchSizeAndPreservesNewerRows() {
         WebLog oldest = webLogRepository.save(WebLog.builder().occrYmd("20200101").url("/oldest").build());

@@ -1,7 +1,7 @@
 package nuri.api.controller.foundation.controller.system.log;
 
-import nuri.business.service.log.LoginLogManageService;
-import nuri.business.service.log.dto.LoginLogDto;
+import nuri.business.domain.log.LoginLog;
+import nuri.business.domain.log.LoginLogRepository;
 import nuri.foundation.security.jwt.JwtTokenProvider;
 import nuri.foundation.security.iam.CustomUserDetailsService;
 import nuri.foundation.security.service.CustomUserDetails;
@@ -60,7 +60,7 @@ class LoginLogExportSecurityIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private LoginLogManageService loginLogManageService;
+    private LoginLogRepository loginLogRepository;
 
     @MockitoBean
     private CustomUserDetailsService customUserDetailsService;
@@ -71,9 +71,9 @@ class LoginLogExportSecurityIntegrationTest {
     @BeforeEach
     void setUp() {
         jdbcTemplate.execute("DELETE FROM tb_login_log");
-        loginLogManageService.logInsertLoginLog(loginLog("userA", "10.0.0.1", "PWD"));
-        loginLogManageService.logInsertLoginLog(loginLog("userB", "10.0.0.2", "PWD"));
-        loginLogManageService.logInsertLoginLog(loginLog("userC", "10.0.0.3", "SSO"));
+        loginLogRepository.save(loginLog("userA", "10.0.0.1", "PWD"));
+        loginLogRepository.save(loginLog("userB", "10.0.0.2", "PWD"));
+        loginLogRepository.save(loginLog("userC", "10.0.0.3", "SSO"));
     }
 
     @Test
@@ -131,12 +131,12 @@ class LoginLogExportSecurityIntegrationTest {
         }
     }
 
-    private static LoginLogDto loginLog(String loginId, String ip, String method) {
-        return LoginLogDto.builder()
-                .loginId(loginId)
-                .loginIp(ip)
-                .loginMthd(method)
-                .errOccrrAt("N")
+    private static LoginLog loginLog(String loginId, String ip, String method) {
+        return LoginLog.builder()
+                .userId(loginId)
+                .lgnIpAddr(ip)
+                .cntnMthdCd(method)
+                .errOcrnYn("N")
                 .build();
     }
 }

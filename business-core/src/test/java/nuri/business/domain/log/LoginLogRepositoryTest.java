@@ -71,33 +71,6 @@ class LoginLogRepositoryTest extends PersistenceTestSupport {
     }
 
     @Test
-    @DisplayName("로그인 로그 삭제")
-    void deleteOldLogs() {
-        // given
-        LoginLog oldLog = LoginLog.builder()
-                .build();
-        loginLogRepository.save(oldLog);
-        entityManager.flush();
-
-        Long lgnSn = oldLog.getLgnSn();
-        entityManager.createNativeQuery("UPDATE TB_LOGIN_LOG SET CRT_DT = :createdDate WHERE LGN_SN = :lgnSn")
-                .setParameter("createdDate", LocalDateTime.of(2020, 1, 1, 10, 0))
-                .setParameter("lgnSn", lgnSn)
-                .executeUpdate();
-
-        entityManager.flush();
-        entityManager.clear();
-
-        // when
-        loginLogRepository.deleteOldLogs(12);
-        entityManager.flush();
-        entityManager.clear();
-
-        // then
-        assertThat(loginLogRepository.findById(lgnSn)).isEmpty();
-    }
-
-    @Test
     @DisplayName("로그인 로그 청크 삭제는 만료 시각 이전만 오래된 순으로 묶음 상한만큼 지우고 경계 시각은 보존한다")
     void deleteExpiredBatchDeletesOldestBeforeCutoffAndPreservesBoundary() {
         LoginLog first = loginLogRepository.save(LoginLog.builder().userId("u1").build());

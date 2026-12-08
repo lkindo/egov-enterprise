@@ -21,6 +21,9 @@ public interface DurableJobRepository extends JpaRepository<DurableJob, BigInteg
     /** 그 처리 상태인 작업 수 — 관리자 홈의 운영 신호(OperationalSignalService)가 FAILED 를 센다. 본문·식별자는 읽지 않는다. */
     long countByPrcsSttsNm(String prcsSttsNm);
 
+    /** 관리 화면의 상태별 목록 — 관리자 홈의 '실패한 후속 작업' 신호가 FAILED 로 이 목록을 연다. */
+    org.springframework.data.domain.Page<DurableJob> findByPrcsSttsNm(String prcsSttsNm, Pageable pageable);
+
     /** 잠긴 행은 건너뛴다. 페이징과 잠금 절은 Hibernate 가 벤더 문법으로 만든다(-2 는 SKIP LOCKED 다). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))

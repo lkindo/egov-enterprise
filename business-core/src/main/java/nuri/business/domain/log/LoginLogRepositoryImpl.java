@@ -10,7 +10,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
@@ -82,18 +81,6 @@ public class LoginLogRepositoryImpl implements LoginLogRepositoryCustom {
         LocalDateTime start = LogSearchPeriod.toLocalDate(searchBgnDe, "searchKeywordFrom").atStartOfDay();
         LocalDateTime end = LogSearchPeriod.toLocalDate(searchEndDe, "searchKeywordTo").atTime(LocalTime.MAX);
         return loginLog.crtDt.between(start, end);
-    }
-
-    @Override
-    @Transactional
-    public void deleteOldLogs(int months) {
-        // 컬럼 원형(timestamp)을 컷오프 시각과 직접 비교한다 — TO_CHAR(CRT_DT,...) 같은 함수 적용은 인덱스/스캔
-        // 최적화를 막는다(sargable).
-        LocalDateTime cutoffTs = LocalDate.now().minusMonths(months).atStartOfDay();
-        String sql = "DELETE FROM tb_login_log WHERE CRT_DT < :cutoffTs";
-        entityManager.createNativeQuery(sql)
-                .setParameter("cutoffTs", cutoffTs)
-                .executeUpdate();
     }
 
     @Override

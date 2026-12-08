@@ -187,7 +187,9 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             return loadPrincipalUnderLock(userEntity.getEsntlId());
         }
 
-        log.warn(">>> Password mismatch for user: {}", userId);
+        // 실패한 로그인 ID 는 운영 로그에 싣지 않는다(위 catch 와 같은 원칙) — 대입 공격이 대상 ID 를 로그에 쌓는다. 실패
+        //   대상·사유는 로그인 로그(tb_login_log)에 남고, 잠금은 내부 식별자(esntlId)로만 알린다.
+        log.warn(">>> Password mismatch");
         userEntity.incrementLockCount();
         // 임계값 도달 → 잠금. lockAccount()가 잠금 시각까지 남기므로 lockMinutes 경과 후 스스로 풀린다.
         // save() 는 잠금 판정 '뒤'에 와야 lckYn/lckLastPnttm 이 같은 커밋에 함께 실린다.
@@ -195,8 +197,8 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
         boolean locked = maxLoginFailures > 0 && failures != null && failures >= maxLoginFailures;
         if (locked) {
             userEntity.lockAccount();
-            log.warn(">>> Account locked for user: {} (연속 실패 {}회 도달, {}분 후 자동 해제)",
-                    userId, failures, lockMinutes);
+            log.warn(">>> Account locked: esntlId={} (연속 실패 {}회 도달, {}분 후 자동 해제)",
+                    userEntity.getEsntlId(), failures, lockMinutes);
         }
         // 로그인 실패로 건 잠금은 비밀번호·MFA 대조만 막고 이미 받은 세션은 끊지 않는다.
         //   로그인 실패는 인증 없이 누구나 낼 수 있다 — 여기서 세션차수를 올리면 로그인 ID 만 아는 사람이
@@ -363,7 +365,8 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             // 또는 실패 경로(카운터 저장)의 커밋에 그대로 실려 영속되므로, 인증 전(前) 단계에서
             // 미인증 요청마다 쓰기를 유발하지 않는 편이 안전하다.
             user.unlockAccount();
-            log.info(">>> 잠금 기간 경과로 계정 자동 해제: {}", user.getUserId());
+            // 인증 결과를 알기 전이라 틀린 비밀번호 시도에서도 찍힌다 — 로그인 ID 대신 내부 식별자로 남긴다.
+            log.info(">>> 잠금 기간 경과로 계정 자동 해제: esntlId={}", user.getEsntlId());
             return;
         }
 

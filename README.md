@@ -102,6 +102,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 
 <!-- upstream-only:start -->
 격리 E2E runner(`npm run verify:e2e`)는 환경 파일이 있는 클론에서 시작하지 않으므로, 브라우저 E2E는 `.env`가 없는 별도 격리 worktree에서 실행한다.
+
+> ⚠ 부트스트랩이 만든 새 빈 DB 에 아래 `npm run dev` 를 바로 올리면 원본 저장소에서는 V2_100 이 권한 Contract 를 요구하며 멈춘다. 먼저 아래 「2. 환경 설정 및 데이터베이스 자동 부트스트랩」의 ⚠ 안내대로 DB 를 준비한다.
 <!-- upstream-only:end -->
 
 ### 로컬 개발 통합 실행

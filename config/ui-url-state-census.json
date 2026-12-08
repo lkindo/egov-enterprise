@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "9a884265638706ca0b6addb630c64cf1547a134db9746f6b6ac88dfefa3929e3"
+    "inventoryHash": "87c03a4cabaa448fe971ca3c03473da2c4d37ee8cd7a35d500dfc28ef7a884f0"
   },
   "summary": {
-    "records": 491,
-    "syntaxOccurrences": 590,
-    "ambiguousRecords": 442,
-    "unverifiedRecords": 491,
+    "records": 496,
+    "syntaxOccurrences": 595,
+    "ambiguousRecords": 446,
+    "unverifiedRecords": 496,
     "exactPopulations": {
       "filesystemRoutes": 118,
       "dynamicRoutePatterns": 13,
@@ -44,16 +44,16 @@
       "config-redirect": 12,
       "dynamic-segment": 13,
       "form-producer": 71,
-      "navigation-producer": 238,
+      "navigation-producer": 240,
       "page-redirect": 18,
-      "query-builder": 25,
-      "query-consumer": 58,
-      "query-producer": 49,
+      "query-builder": 26,
+      "query-consumer": 59,
+      "query-producer": 50,
       "request-query-producer": 4,
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 484,
+      "navigation": 489,
       "request-telemetry": 7
     }
   },
@@ -835,7 +835,7 @@
       }
     },
     {
-      "id": "URL-2D4839CDA2CF47",
+      "id": "URL-BAC9CD3C10B3A6",
       "surface": "navigation",
       "kind": "navigation-producer",
       "operation": "href-field",
@@ -843,8 +843,17 @@
       "producerFile": "frontend/src/app/admin/AdminDashboardClient.tsx",
       "consumerFile": null,
       "routePattern": "/admin",
-      "targetCandidate": "/admin/system/durable-jobs",
-      "stateItems": [],
+      "targetCandidate": "/admin/system/durable-jobs?status=FAILED",
+      "stateItems": [
+        {
+          "name": "status",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
       "currentBehavior": "Navigation emits the observed literal or template target.",
       "riskSignals": [],
       "ambiguityReasons": [
@@ -3377,6 +3386,56 @@
       },
       "evidence": {
         "source": "frontend/src/app/admin/community/boards/insert-board-article/BoardWritePicker.tsx",
+        "detector": "href-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-515195CF4268E2",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/admin/community/boards/insert-board-article/page.tsx",
+      "producerFile": "frontend/src/app/admin/community/boards/insert-board-article/page.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/community/boards/insert-board-article",
+      "targetCandidate": "/admin/community/boards/select-board-list?bbsId=[computed]",
+      "stateItems": [
+        {
+          "name": "bbsId",
+          "dataClass": "unverified",
+          "recommendation": "deny",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": [
+            "record-locator-name-signal"
+          ]
+        }
+      ],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/admin/community/boards/select-board-list",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/community/boards/insert-board-article/page.tsx",
         "detector": "href-navigation",
         "occurrenceCount": 1
       }
@@ -11880,6 +11939,175 @@
       "evidence": {
         "source": "frontend/src/app/admin/system/content-pages/use-content-page-mutations.ts",
         "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-AA67AB2F1B7E50",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "router.replace",
+      "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/durable-jobs",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "Navigation target is computed and cannot be dispositioned from syntax alone.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "computed-navigation-target",
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+        "detector": "router-navigation",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-CEC0161AE0BFD8",
+      "surface": "navigation",
+      "kind": "query-builder",
+      "operation": "construct-query",
+      "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "consumerFile": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "routePattern": "/admin/system/durable-jobs",
+      "targetCandidate": null,
+      "stateItems": [],
+      "currentBehavior": "A URLSearchParams builder is created; its complete key population needs review.",
+      "riskSignals": [],
+      "ambiguityReasons": [],
+      "resolutionStatus": "identified",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+        "detector": "url-search-params-constructor",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-221500FA798686",
+      "surface": "navigation",
+      "kind": "query-consumer",
+      "operation": "get",
+      "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "producerFile": null,
+      "consumerFile": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "routePattern": "/admin/system/durable-jobs",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "status",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is consumed with get().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+        "detector": "url-search-param-method",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-58DCF1DF13736D",
+      "surface": "navigation",
+      "kind": "query-producer",
+      "operation": "set",
+      "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "producerFile": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+      "consumerFile": null,
+      "routePattern": "/admin/system/durable-jobs",
+      "targetCandidate": null,
+      "stateItems": [
+        {
+          "name": "status",
+          "dataClass": "unverified",
+          "recommendation": "deny-until-reviewed",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
+      "currentBehavior": "URL search parameter is mutated with set().",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": null,
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "admin-system",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+        "detector": "url-search-param-method",
         "occurrenceCount": 1
       }
     },

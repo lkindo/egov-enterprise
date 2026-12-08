@@ -29,16 +29,15 @@ function requireManual(item: components['schemas']['OnlineManualDto']): ManualDt
   if (
     typeof item.onlnMnlNm !== 'string'
     || typeof item.onlnMnlSeCd !== 'string'
-    || typeof item.onlnMnlDfn !== 'string'
-    || typeof item.onlnMnlExpln !== 'string'
   ) {
     throw new Error('온라인 매뉴얼 응답이 필수 계약과 일치하지 않습니다.');
   }
   return {
     ...(item.onlnMnlSn === undefined ? {} : { onlnMnlSn: item.onlnMnlSn }),
     onlnMnlNm: item.onlnMnlNm,
-    onlnMnlExpln: item.onlnMnlExpln,
-    onlnMnlDfn: item.onlnMnlDfn,
+    // 정의·설명은 NULL 허용 칸이다(DTO 도 선택) — 빈 칸 하나로 매뉴얼 목록 전체가 오류가 되지 않게 빈 문자열로 옮긴다.
+    onlnMnlExpln: item.onlnMnlExpln ?? '',
+    onlnMnlDfn: item.onlnMnlDfn ?? '',
     onlnMnlSeCd: item.onlnMnlSeCd,
     ...(item.frstRgtrId === undefined ? {} : { frstRgtrId: item.frstRgtrId }),
     ...(item.crtDt === undefined ? {} : { crtDt: item.crtDt }),

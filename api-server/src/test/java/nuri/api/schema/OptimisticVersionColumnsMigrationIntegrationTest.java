@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("schema-validation")
 // 한 클래스가 격리 DB 하나를 쓰므로 마이그레이션 버전 순서대로 돈다(뒤 시험이 스키마를 앞으로 보낸다).
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@DisplayName("V2_133·V2_149·V2_155 낙관적 잠금 버전 컬럼")
+@DisplayName("V2_133·V2_149·V2_155·V2_168 낙관적 잠금 버전 컬럼")
 class OptimisticVersionColumnsMigrationIntegrationTest extends SharedPostgresMigrationTestSupport {
 
     private static final List<String> VERSIONED_TABLES = List.of(
@@ -188,6 +188,41 @@ class OptimisticVersionColumnsMigrationIntegrationTest extends SharedPostgresMig
 
             assertThatThrownBy(() -> s.executeUpdate("UPDATE tb_authrt_group_info SET version = -1 WHERE group_id = 'V155OLD'"))
                     .isInstanceOf(SQLException.class).hasMessageContaining("ck_tb_authrt_group_info_version");
+        }
+    }
+
+    @Test
+    @Order(4)
+    @DisplayName("V2_168: 부서업무함에 version 이 생기고, 있던 행은 0, 생략 INSERT 도 0, 음수는 거부한다")
+    void v2_168AddsDeptJobBoxVersion() throws Exception {
+        AuthorizationCutoverTestSupport.migrate(flyway(MigrationVersion.fromVersion("2.167")));
+
+        try (var c = openConnection(); var s = c.createStatement()) {
+            assertThat(count(s, "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema()"
+                    + " AND table_name = 'tb_dept_job_bx' AND column_name = 'version'"))
+                    .as("tb_dept_job_bx 에는 V2_168 이전까지 버전 컬럼이 없다").isZero();
+            s.executeUpdate("INSERT INTO tb_dept_job_bx (dept_task_box_nm) VALUES ('V168OLD')");
+        }
+
+        flyway(MigrationVersion.fromVersion("2.168")).migrate();
+
+        try (var c = openConnection(); var s = c.createStatement()) {
+            try (ResultSet column = s.executeQuery("SELECT data_type, is_nullable, column_default FROM information_schema.columns"
+                    + " WHERE table_schema = current_schema() AND table_name = 'tb_dept_job_bx' AND column_name = 'version'")) {
+                assertThat(column.next()).as("tb_dept_job_bx.version 이 생겼다").isTrue();
+                assertThat(column.getString(1)).isEqualTo("integer");
+                assertThat(column.getString(2)).isEqualTo("NO");
+                assertThat(column.getString(3)).isEqualTo("0");
+            }
+            assertThat(count(s, "SELECT count(*) FROM pg_constraint WHERE conname = 'ck_tb_dept_job_bx_version'")).isOne();
+            assertThat(text(s, "SELECT version FROM tb_dept_job_bx WHERE dept_task_box_nm = 'V168OLD'")).isEqualTo("0");
+
+            // 컬럼을 모르는 이전 앱의 INSERT 도 기본값으로 채워진다(Expand).
+            s.executeUpdate("INSERT INTO tb_dept_job_bx (dept_task_box_nm) VALUES ('V168NEW')");
+            assertThat(text(s, "SELECT version FROM tb_dept_job_bx WHERE dept_task_box_nm = 'V168NEW'")).isEqualTo("0");
+
+            assertThatThrownBy(() -> s.executeUpdate("UPDATE tb_dept_job_bx SET version = -1 WHERE dept_task_box_nm = 'V168OLD'"))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("ck_tb_dept_job_bx_version");
         }
     }
 

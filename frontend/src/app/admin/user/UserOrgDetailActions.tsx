@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 export function DeptDetailActions({ canUpdateDept, canDeleteDept, locked, deleteBusy, onOpenEdit, handleDeleteDept }: {
   canUpdateDept: boolean;
   canDeleteDept: boolean;
-  /** 진행 중인 쓰기가 있다(허브의 쓰기 잠금). */
+  /** 진행 중인 쓰기가 있거나(허브의 쓰기 잠금) 조직도를 다시 읽지 못해 상세의 버전이 낡았을 수 있다. */
   locked: boolean;
   /** 진행 중인 쓰기가 부서 삭제다. */
   deleteBusy: boolean;

@@ -21,6 +21,7 @@ import { getPollStatus, POLL_STATUS_LABEL, isPollActive } from '@/lib/poll-statu
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { surveyKeys } from '@/queries/survey-keys';
+import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 
 export default function OnlinePollParticipateClient() {
   const toast = useToast();
@@ -47,7 +48,11 @@ export default function OnlinePollParticipateClient() {
 
   const pollListQuery = useQuery({
     queryKey: surveyKeys.pollParticipateList(),
-    queryFn: () => pollUserService.getPollList({ page: 1, size: 100 }),
+    // 선택지는 전부여야 맞다 — 한 쪽만 읽으면 그보다 오래된 항목을 고를 수 없다. 상한 크기로 끝까지 따라간다(건수가 어긋나면 던진다).
+    queryFn: async () => {
+      const list = await fetchAllPages((page, size) => pollUserService.getPollList({ page, size }));
+      return { list, total: list.length, page: 1, size: list.length, totalPage: 1 };
+    },
     retry: false,
   });
 
