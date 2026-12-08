@@ -108,7 +108,7 @@ public class MailRetentionScheduler {
         }
         log.info("[mail-retention] {} 이전 메일 발송 {}건 정리 (months={})", cutoff, deletedTotal, months);
         if (capped) {
-            log.warn("[mail-retention] 한 회차 상한({}묶음 × {}건)에 닿아 남은 메일 이력은 다음 실행에서 지운다 — 매일 닿으면 nuri.mail.retention.max-batches-per-run 을 올린다",
+            log.warn("[mail-retention] 한 회차 상한({}묶음 × {}건)에 닿았다 — 남은 메일 이력이 있으면 다음 실행에서 지운다 — 매일 닿으면 nuri.mail.retention.max-batches-per-run 을 올린다",
                     limit, BATCH_SIZE);
         }
     }

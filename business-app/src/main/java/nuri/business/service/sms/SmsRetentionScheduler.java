@@ -116,7 +116,7 @@ public class SmsRetentionScheduler {
         log.info("[sms-retention] {} 이전 SMS 발송 {}건·수신자 {}건 정리 (months={})",
                 cutoff, transmissions, recipients, months);
         if (capped) {
-            log.warn("[sms-retention] 한 회차 상한({}묶음 × {}건)에 닿아 남은 SMS 이력은 다음 실행에서 지운다 — 매일 닿으면 nuri.sms.retention.max-batches-per-run 을 올린다",
+            log.warn("[sms-retention] 한 회차 상한({}묶음 × {}건)에 닿았다 — 남은 SMS 이력이 있으면 다음 실행에서 지운다 — 매일 닿으면 nuri.sms.retention.max-batches-per-run 을 올린다",
                     limit, BATCH_SIZE);
         }
     }

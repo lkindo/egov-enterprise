@@ -32,7 +32,7 @@ public class AdministCodeDto {
     @Size(max = 12)
     private String upAdmdstCd;
 
-    @Schema(description = "사용여부")
+    @Schema(description = "사용여부(Y·N). 등록·수정에서는 필수다. 사용 여부가 비어 있는 이관 행은 조회 응답에서 빈 문자열(미지정)이다.")
     @Size(max = 1)
     @NotBlank
     private String useYn;

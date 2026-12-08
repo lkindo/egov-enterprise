@@ -26,7 +26,7 @@ const mocks = vi.hoisted(() => ({
 
 // 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 기본은 쓰기 권한을 모두 가진 관리자이고, 표시 판정 테스트만 권한을 줄인다.
 const READ_ONLY_PERMISSIONS = ['EXT_HR_READ'];
-const FULL_PERMISSIONS = [...READ_ONLY_PERMISSIONS, 'EXT_HR_CREATE', 'EXT_HR_UPDATE', 'EXT_HR_DELETE'];
+const FULL_PERMISSIONS = [...READ_ONLY_PERMISSIONS, 'EXT_HR_CREATE', 'EXT_HR_UPDATE', 'EXT_HR_DELETE', 'EVENT_READ'];
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
 beforeEach(() => { auth.permissions = FULL_PERMISSIONS; });
@@ -270,6 +270,35 @@ describe('외부인사 쓰기 권한 표시', () => {
     expect(screen.queryByRole('button', { name: '인사 등록' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 삭제' })).not.toBeInTheDocument();
+  });
+
+  it('행사 조회 권한(EVENT_READ)이 없으면 행사 목록을 부르지 않고, 등록 창은 다시 불러오기 대신 권한이 없다고 알린다', async () => {
+    auth.permissions = FULL_PERMISSIONS.filter((code) => code !== 'EVENT_READ');
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: /인사 등록/ }));
+    const modal = await screen.findByRole('region', { name: '외부 인사 정보 등록' });
+    expect(await within(modal).findByText(/행사를 볼 권한이 없어 소속 행사를 고를 수 없습니다/)).toBeInTheDocument();
+    expect(within(modal).queryByRole('button', { name: '다시 불러오기' })).not.toBeInTheDocument();
+    expect(mocks.getEvents).not.toHaveBeenCalled();
+
+    // 필터는 닫힌 상태에서도 거를 수 없는 이유를 보이고 고르지 못하게 한다.
+    const filter = screen.getByRole('combobox', { name: '참여 행사 필터' });
+    expect(filter).toBeDisabled();
+    expect(filter).toHaveDisplayValue('행사를 볼 권한이 없어 행사로 거를 수 없습니다');
+  });
+
+  it('행사 조회 권한이 없어도 수정 창은 연 행의 행사 번호를 보이고 권한 요청 안내를 띄우지 않는다 — 수정은 행사를 바꾸지 않는다', async () => {
+    auth.permissions = FULL_PERMISSIONS.filter((code) => code !== 'EVENT_READ');
+    mocks.getExternalHr.mockResolvedValue(HR);
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '홍길동 수정' }));
+    const modal = await screen.findByRole('region', { name: '외부 인사 정보 수정' });
+    const eventSelect = within(modal).getByRole('combobox', { name: /소속 행사/ });
+    await waitFor(() => expect(eventSelect).toHaveDisplayValue('행사 #1'));
+    expect(within(modal).queryByText(/행사를 볼 권한이 없어/)).not.toBeInTheDocument();
+    expect(mocks.getEvents).not.toHaveBeenCalled();
   });
 
   it('외부인사 권한은 동작마다 따로 본다 — 삭제 권한만 있으면 삭제 버튼만 보인다', async () => {

@@ -54,6 +54,9 @@ describe('generated DTO constraints stay attached to form schemas', () => {
     expect(administCodeSchema.safeParse({ ...validCode, admdstSeCd: '1'.repeat(13) }).success).toBe(false);
     expect(administCodeSchema.safeParse({ ...validCode, upAdmdstCd: '1'.repeat(13) }).success).toBe(false);
     expect(administCodeSchema.safeParse({ ...validCode, useYn: 'YN' }).success).toBe(false);
+    // 조회 응답은 비어 있는 이관 행을 빈 문자열(미지정)로 주지만, 등록·수정 폼은 계속 사용 여부를 요구한다.
+    expect(administCodeSchema.safeParse({ ...validCode, useYn: '' }).success).toBe(false);
+    expect(administCodeSchema.safeParse({ ...validCode, useYn: null }).success).toBe(false);
   });
 
   // 약식 결재 화면(IsmClient·ismSchema)은 /approvals 로 통합돼 사라졌다. 결재 반려 사유의

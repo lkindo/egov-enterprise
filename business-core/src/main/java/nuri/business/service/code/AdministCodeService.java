@@ -117,7 +117,9 @@ public class AdministCodeService {
                 .admdstSeCd(entity.getAdmdstSeCd())
                 .admdstZoneNm(entity.getAdmdstZoneNm())
                 .upAdmdstCd(nullToBlank(entity.getUpAdmdstCd()))
-                .useYn(entity.getUseYn())
+                // 컬럼은 NULL 을 허용한다(이관한 옛 행). 응답 계약은 필수 문자열이라 null 이면 목록 한 쪽 전체가 화면에서 거부된다 —
+                //   빈 문자열(미지정)로 내보내고, Y·N 중 하나로 지어내지 않는다. 수정은 화면이 사용 여부를 고르게 한다.
+                .useYn(nullToBlank(entity.getUseYn()))
                 .crtYmd(entity.getCrtYmd())
                 .ablYmd(entity.getAblYmd())
                 .frstRgtrId(entity.getFrstRgtrId())

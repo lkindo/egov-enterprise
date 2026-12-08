@@ -132,6 +132,32 @@ describe('AdministCodeClient 정정 경로', () => {
     expect(screen.getByRole('button', { name: /저장$/ })).toBeInTheDocument();
   });
 
+  it('사용 여부가 비어 있는 이관 행은 미지정으로 보이고, 수정은 사용 여부를 고르기 전에는 보내지 않는다', async () => {
+    const legacy = { ...SEOUL, useYn: '' };
+    mocks.getAdministCodeList.mockResolvedValue({ list: [legacy], total: 1, page: 1, size: 10, totalPage: 1 });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AdministCodeClient initialData={{ list: [legacy], total: 1, page: 1, size: 10, totalPage: 1 }} />
+      </QueryClientProvider>,
+    );
+
+    expect((await screen.findAllByText('미지정')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('중단')).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: '서울특별시 수정' }));
+    await screen.findByRole('region', { name: '행정 구역 코드 수정' });
+    const useYn = screen.getByRole('combobox', { name: /사용 여부/ });
+    expect(useYn).toHaveValue('');
+
+    fireEvent.click(screen.getByRole('button', { name: /저장$/ }));
+    await waitFor(() => expect(useYn).toHaveAttribute('aria-invalid', 'true'));
+    expect(mocks.updateAdministCode).not.toHaveBeenCalled();
+
+    fireEvent.change(useYn, { target: { value: 'N' } });
+    fireEvent.click(screen.getByRole('button', { name: /저장$/ }));
+    await waitFor(() => expect(mocks.updateAdministCode).toHaveBeenCalledWith('1100000000', expect.objectContaining({ useYn: 'N' })));
+  });
+
   it('수정 저장은 대상 코드와 함께 갱신 값을 보낸다', async () => {
     renderClient();
     fireEvent.click(await screen.findByRole('button', { name: '서울특별시 수정' }));

@@ -7526,7 +7526,7 @@ export interface components {
             admdstZoneNm?: string;
             /** @description 상위행정구역코드 */
             upAdmdstCd?: string;
-            /** @description 사용여부 */
+            /** @description 사용여부(Y·N). 등록·수정에서는 필수다. 사용 여부가 비어 있는 이관 행은 조회 응답에서 빈 문자열(미지정)이다. */
             useYn: string;
             /** @description 생성일자 */
             crtYmd?: string;

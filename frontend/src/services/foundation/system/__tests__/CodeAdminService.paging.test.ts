@@ -121,6 +121,17 @@ describe('CodeAdminService — 조회 조건이 서버에 실제로 닿는다', 
 
       expect(page.list[0]).toMatchObject({ admdstCd: '1100000000', admdstSeCd: '', admdstZoneNm: '', upAdmdstCd: '' });
     });
+
+    it('사용 여부가 비어 있는 이관 행(서버가 빈 문자열로 준다)도 생성 응답 계약을 통과하고 빈 값(미지정)으로 담긴다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [{ admdstCd: '1100000000', admdstSeCd: '1', admdstZoneNm: '서울특별시', upAdmdstCd: null, useYn: '', version: 0 }],
+        total: 1, page: 1, size: 10, totalPage: 1,
+      });
+
+      const page = await codeAdminService.getAdministCodeList({ page: 1, size: 10 });
+
+      expect(page.list[0]).toMatchObject({ admdstCd: '1100000000', useYn: '' });
+    });
   });
 
   describe('기관코드 목록 (getInstitutionCodeList)', () => {
