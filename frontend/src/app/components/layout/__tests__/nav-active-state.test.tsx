@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MenuInfo } from '@/types/foundation/menu';
 import { NavItem, NavQueryScope } from '../NavItem';
@@ -154,5 +155,80 @@ describe('메뉴 활성 표시가 화면 내 상호작용에 살아남는다', (
     render(<NavItem item={menu({ menuNm: '업무 허브', modernRoute: '/admin/work-hub' })} />);
 
     expect(activeLink('업무 허브')).not.toHaveAttribute('aria-current');
+  });
+});
+
+describe('경로와 하위 메뉴를 함께 가진 상위 메뉴의 접기·펼치기', () => {
+  const surveyParent = menu({
+    menuNo: 2010000,
+    menuNm: '설문·투표 관리',
+    modernRoute: '/admin/survey/hub?tab=manage',
+    children: [
+      menu({ menuNo: 2010001, menuNm: '설문 통계 및 결과 분석', upMenuSn: 2010000, modernRoute: '/admin/survey/hub?tab=stats' }),
+      menu({ menuNo: 2010002, menuNm: '설문템플릿관리', upMenuSn: 2010000, modernRoute: '/admin/survey/templates' }),
+    ],
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.pathname = '/';
+    mocks.searchParams = new URLSearchParams();
+  });
+
+  it('비활성 상태에서 펼치면 토글 버튼은 부모 행의 위치 기준에만 묶이고 다시 눌러 접을 수 있다', async () => {
+    const user = userEvent.setup();
+    mocks.pathname = '/admin';
+    mocks.searchParams = new URLSearchParams();
+
+    render(<NavItem item={surveyParent} />);
+
+    const toggle = screen.getByRole('button', { name: /설문·투표 관리/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: /설문 통계 및 결과 분석/ })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const parentLink = activeLink('설문·투표 관리');
+    const childLink = activeLink('설문 통계 및 결과 분석');
+    const positioningContainer = toggle.parentElement;
+    expect(positioningContainer).toHaveClass('relative');
+    expect(positioningContainer).toContainElement(parentLink);
+    expect(positioningContainer).not.toContainElement(childLink);
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: /설문 통계 및 결과 분석/ })).not.toBeInTheDocument();
+  });
+
+  it('현재 활성 경로에서도 토글 버튼으로 하위 메뉴를 접고 다시 펼칠 수 있다', async () => {
+    const user = userEvent.setup();
+    mocks.pathname = '/admin/survey/hub';
+    mocks.searchParams = new URLSearchParams('tab=manage');
+
+    render(
+      <NavQueryScope menus={[surveyParent]}>
+        <NavItem item={surveyParent} />
+      </NavQueryScope>,
+    );
+
+    const parentLink = activeLink('설문·투표 관리');
+    const toggle = screen.getByRole('button', { name: /설문·투표 관리/ });
+    expect(parentLink).toHaveAttribute('aria-current', 'page');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveClass('text-surface-inverse-foreground');
+
+    const childLink = activeLink('설문 통계 및 결과 분석');
+    const positioningContainer = toggle.parentElement;
+    expect(positioningContainer).toHaveClass('relative');
+    expect(positioningContainer).toContainElement(parentLink);
+    expect(positioningContainer).not.toContainElement(childLink);
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('link', { name: /설문 통계 및 결과 분석/ })).not.toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(activeLink('설문 통계 및 결과 분석')).toBeInTheDocument();
   });
 });

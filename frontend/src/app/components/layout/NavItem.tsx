@@ -142,59 +142,69 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
   );
 
   return (
-    <ActiveMenuContext.Provider value={match}><div className="w-full relative group/nav">
-      {isNonNavigable ? (
-        <button
-          type="button"
-          disabled={!hasChildren}
-          aria-disabled={!hasChildren ? true : undefined}
-          aria-expanded={hasChildren ? isOpen : undefined}
-          className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-[var(--radius-hub-item)]"
-          onClick={hasChildren ? () => setIsOpen(!isOpen) : undefined}
-        >
-          {innerContent}
-          <span className="sr-only">{` ${hasChildren ? t('navToggleSubmenuSuffix') : t('unavailableSuffix')}`}</span>
-        </button>
-      ) : (
-        <>
-          <Link
-            href={href}
-            aria-current={isCurrentPage ? 'page' : undefined}
-            className="block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-[var(--radius-hub-item)]"
-            onClick={handleLinkClick}
-          >
-            {innerContent}
-          </Link>
-          {!hasChildren && renderBookmark?.(item)}
-          {hasChildren && (
-          <button
-            type="button"
-            aria-expanded={isOpen}
-            className="absolute right-2 top-1/2 flex min-h-7 min-w-7 -translate-y-1/2 items-center justify-center rounded-md transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            onClick={() => setIsOpen(!isOpen)}
-          >
-            <span className="sr-only">
-              <span lang={contentLang(item.menuNm)}>{item.menuNm}</span>{' '}
-              {isOpen ? t('navCollapseSuffix') : t('navExpandSuffix')}
-            </span>
-            <div className={chevronRotation(isOpen)}>
-              <ChevronDown size={14} className="opacity-60" aria-hidden="true" />
-            </div>
-          </button>
+    <ActiveMenuContext.Provider value={match}>
+      <div className="w-full">
+        {/* 상대 위치 기준을 부모 행에만 묶어 펼친 하위 메뉴가 토글 버튼의 세로 중앙 정렬을 밀어내거나 가리지 않게 한다. */}
+        <div className="w-full relative group/nav">
+          {isNonNavigable ? (
+            <button
+              type="button"
+              disabled={!hasChildren}
+              aria-disabled={!hasChildren ? true : undefined}
+              aria-expanded={hasChildren ? isOpen : undefined}
+              className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-[var(--radius-hub-item)]"
+              onClick={hasChildren ? () => setIsOpen(!isOpen) : undefined}
+            >
+              {innerContent}
+              <span className="sr-only">{` ${hasChildren ? t('navToggleSubmenuSuffix') : t('unavailableSuffix')}`}</span>
+            </button>
+          ) : (
+            <>
+              <Link
+                href={href}
+                aria-current={isCurrentPage ? 'page' : undefined}
+                className="peer block w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-[var(--radius-hub-item)]"
+                onClick={handleLinkClick}
+              >
+                {innerContent}
+              </Link>
+              {!hasChildren && renderBookmark?.(item)}
+              {hasChildren && (
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  className={cn(
+                    'absolute right-2 top-1/2 flex min-h-7 min-w-7 -translate-y-1/2 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                    isActive
+                      ? 'text-surface-inverse-foreground hover:bg-white/10'
+                      : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground peer-hover:text-surface-inverse-foreground',
+                  )}
+                  onClick={() => setIsOpen(!isOpen)}
+                >
+                  <span className="sr-only">
+                    <span lang={contentLang(item.menuNm)}>{item.menuNm}</span>{' '}
+                    {isOpen ? t('navCollapseSuffix') : t('navExpandSuffix')}
+                  </span>
+                  <div className={chevronRotation(isOpen)}>
+                    <ChevronDown size={14} className="opacity-60" aria-hidden="true" />
+                  </div>
+                </button>
+              )}
+            </>
           )}
-        </>
-      )}
-
-      {hasChildren && isOpen && (
-        <div className={cn(
-          "mt-1 space-y-0.5 relative",
-          depth === 0 && "ml-5 border-l border-border/40"
-        )}>
-          {item.children?.map((child, idx) => (
-            <NavItem key={child.menuNo || `child-${idx}`} item={child} depth={depth + 1} />
-          ))}
         </div>
-      )}
-    </div></ActiveMenuContext.Provider>
+
+        {hasChildren && isOpen && (
+          <div className={cn(
+            "mt-1 space-y-0.5 relative",
+            depth === 0 && "ml-5 border-l border-border/40"
+          )}>
+            {item.children?.map((child, idx) => (
+              <NavItem key={child.menuNo || `child-${idx}`} item={child} depth={depth + 1} />
+            ))}
+          </div>
+        )}
+      </div>
+    </ActiveMenuContext.Provider>
   );
 }
