@@ -233,6 +233,24 @@ describe('AuthContext', () => {
     expect(localStorage.getItem('unrelated-preference')).toBe('keep');
   });
 
+  it('대체된 세션 정리(localOnly)는 로컬 전용 로그아웃 옵션을 authService.logout 으로 전달한다', async () => {
+    markSignedIn();
+    const mockUser = { id: 'test', name: 'Test User', role: 'USER' };
+    (authService.getCurrentUser as any).mockResolvedValue(mockUser);
+    (authService.logout as any).mockResolvedValue({});
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.user).toEqual(mockUser));
+
+    await act(async () => {
+      await result.current.logout({ localOnly: true });
+    });
+
+    expect(authService.logout).toHaveBeenCalledWith({ localOnly: true });
+    expect(result.current.user).toBeNull();
+    expect(isSignedOut()).toBe(true);
+  });
+
   it('🚨 로그아웃은 캐시를 비우기 전에 요청을 막고, 다시 로그인하면 푼다 (DIP B4)', async () => {
     markSignedIn();
     const mockUser = { id: 'test', name: 'Test User', role: 'USER' };

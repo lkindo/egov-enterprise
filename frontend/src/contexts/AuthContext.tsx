@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { authService, UserInfo } from '@/services/foundation/auth/authService';
+import { authService, type LogoutOptions, UserInfo } from '@/services/foundation/auth/authService';
 import { advanceAuthorizationRequestEpoch, AUTHORIZATION_CHANGED_EVENT, markSignedIn, markSignedOut } from '@/lib/auth/authorization-state';
 import { runBeforeSignOut, runOnSessionLost } from '@/lib/auth/before-sign-out';
 import type { AuthLoginData } from '@/lib/auth/auth-bff-contract';
@@ -26,7 +26,7 @@ interface AuthContextType {
   loading: boolean;
   mfaPending: boolean;
   login: (credentials: LoginCredentials) => Promise<AuthLoginData>;
-  logout: () => Promise<void>;
+  logout: (options?: LogoutOptions) => Promise<void>;
   /** {@code afterAuthorizationChange} 는 서버가 권한 변경(버전 충돌 등)을 알린 뒤의 확인이다 — 답을 받지 못하면 이전 권한을 남기지 않는다. */
   checkAuth: (options?: AuthCheckOptions) => Promise<void>;
   enterMfaChallenge: () => void;
@@ -223,7 +223,7 @@ export function AuthProvider({
     }
   }, [clearTransientRetry, commitUser, enterMfaChallenge]);
 
-  const signOut = useCallback(async () => {
+  const signOut = useCallback(async (options?: LogoutOptions) => {
     // [2026-11-25 품질 평가] 로그아웃 표지를 세우기 전에 등록된 일을 끝낸다 — 결재함의 되돌리기 대기 중 승인처럼 화면이 사라지며
     //   보내던 요청이 아래 markSignedOut 에 막혀 조용히 사라지지 않게 한다. 상한을 넘기면 남은 일은 결과를 모른다고 안내를 남긴다.
     const { timedOut } = await runBeforeSignOut();
@@ -240,7 +240,11 @@ export function AuthProvider({
     setLoading(false);
     try {
       // Next.js Route Handler 로그아웃 호출 (쿠키 만료 처리 포함)
-      await authService.logout();
+      if (options?.localOnly) {
+        await authService.logout(options);
+      } else {
+        await authService.logout();
+      }
     } catch {
       // 로그아웃 요청이 실패해도 로컬 인증 상태는 반드시 제거한다.
     } finally {
@@ -253,10 +257,10 @@ export function AuthProvider({
   }, [clearTransientRetry, commitUser]);
 
   /** 겹친 로그아웃(만료 감시·수동 클릭)은 같은 정리를 기다린다 — 둘째가 첫째가 보내는 중인 승인을 추월해 세션을 먼저 닫지 않는다. */
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (options?: LogoutOptions) => {
     const userId = currentUser.current?.id ?? null;
     if (signingOut.current && signingOut.current.userId === userId) return signingOut.current.run;
-    const run = signOut();
+    const run = signOut(options);
     const entry = { run, userId };
     signingOut.current = entry;
     try {

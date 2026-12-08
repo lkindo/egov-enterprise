@@ -29,7 +29,9 @@ vi.mock('@/components/ui/dialog', () => ({
     Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
         open ? <div role="dialog">{children}</div> : null,
     DialogContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-    DialogTitle: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+    DialogTitle: ({ children, className }: { children: React.ReactNode; className?: string }) => (
+        <h2 className={className}>{children}</h2>
+    ),
     DialogDescription: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
@@ -119,9 +121,9 @@ describe('SessionExpiryWarning', () => {
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
-    it('세션이 실제로 만료돼 재시도가 무의미하면 다시 로그인을 안내한다', async () => {
+    it('세션이 실제로 만료돼 재시도가 무의미하면 모달 상·하단을 종료 안내로 전환한다', async () => {
         // Route Handler 는 401/403 을 SESSION_EXPIRED 로 구분해 내려준다.
-        // 이때 '다시 시도'는 눌러도 절대 성공할 수 없는 죽은 어포던스다.
+        // 이때 '다시 시도'는 눌러도 절대 성공할 수 없는 죽은 어포던스이고, 연장 권유 문구도 함께 거둔다.
         setSessionExp(2 * 60 * 1000);
         reissueMock.mockRejectedValue({
             response: { status: 401, data: { code: 'SESSION_EXPIRED' } },
@@ -130,9 +132,73 @@ describe('SessionExpiryWarning', () => {
         render(<SessionExpiryWarning />);
         await userEvent.click(await screen.findByRole('button', { name: '세션 연장' }));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent('세션이 만료되었습니다');
+        expect(await screen.findByRole('alert')).toHaveTextContent('세션이 만료되었거나 종료되어 연장할 수 없습니다');
+        expect(screen.getByText('세션 종료')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: '세션을 연장할 수 없습니다' })).toBeInTheDocument();
+        expect(screen.queryByText('세션 만료 예정')).not.toBeInTheDocument();
+        expect(screen.queryByText('세션이 곧 만료됩니다')).not.toBeInTheDocument();
+        expect(screen.queryByText(/작업을 계속하시려면 세션을 연장해 주세요/)).not.toBeInTheDocument();
         expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: '다시 로그인' })).toBeInTheDocument();
+    });
+
+    it('다른 곳에서 로그인해 연장할 수 없으면 모달 제목·배지·본문을 교체 사유로 전환하고 연장 권유 문구를 감춘다', async () => {
+        setSessionExp(3 * 60 * 1000);
+        reissueMock.mockRejectedValue({
+            response: { status: 401, data: { code: 'SESSION_REPLACED' } },
+        });
+
+        render(<SessionExpiryWarning />);
+        await userEvent.click(await screen.findByRole('button', { name: '세션 연장' }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            '다른 곳에서 같은 계정으로 로그인하여 현재 세션을 연장할 수 없습니다',
+        );
+        expect(screen.getByText('다른 곳에서 로그인됨')).toBeInTheDocument();
+        expect(screen.getAllByRole('heading', { name: '세션을 연장할 수 없습니다' })).toHaveLength(1);
+        expect(screen.getByText(/자동 로그아웃까지/)).toBeInTheDocument();
+        expect(screen.queryByText('세션 만료 예정')).not.toBeInTheDocument();
+        expect(screen.queryByText('세션이 곧 만료됩니다')).not.toBeInTheDocument();
+        expect(screen.queryByText(/작업을 계속하시려면 세션을 연장해 주세요/)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '세션 연장' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: '다시 로그인' })).toBeInTheDocument();
+    });
+
+    it('다른 탭이 먼저 세션을 연장해 session_exp 가 연장됐다면 내 요청이 SESSION_EXPIRED 여도 모달을 닫는다', async () => {
+        setSessionExp(2 * 60 * 1000);
+        reissueMock.mockImplementation(async () => {
+            setSessionExp(55 * 60 * 1000);
+            throw { response: { status: 401, data: { code: 'SESSION_EXPIRED' } } };
+        });
+
+        render(<SessionExpiryWarning />);
+        await userEvent.click(await screen.findByRole('button', { name: '세션 연장' }));
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('대체 안내 상태에서 다시 로그인을 누르면 expired=replaced 사유를 실어 로그인으로 이동한다', async () => {
+        setSessionExp(3 * 60 * 1000);
+        reissueMock.mockRejectedValue({
+            response: { status: 401, data: { code: 'SESSION_REPLACED' } },
+        });
+        logoutMock.mockResolvedValueOnce(undefined);
+        const originalLocation = window.location;
+        const fakeLocation = { pathname: '/admin/survey/hub', search: '?tab=manage', href: '' };
+        Object.defineProperty(window, 'location', { value: fakeLocation, configurable: true, writable: true });
+        try {
+            render(<SessionExpiryWarning />);
+            await userEvent.click(await screen.findByRole('button', { name: '세션 연장' }));
+            await userEvent.click(await screen.findByRole('button', { name: '다시 로그인' }));
+
+            await waitFor(() => expect(logoutMock).toHaveBeenCalledTimes(1));
+            expect(logoutMock).toHaveBeenCalledWith({ localOnly: true });
+            expect(fakeLocation.href).toContain('/login?expired=replaced&redirect=');
+        } finally {
+            Object.defineProperty(window, 'location', { value: originalLocation, configurable: true, writable: true });
+        }
     });
 
     /**
@@ -238,6 +304,30 @@ describe('SessionExpiryWarning', () => {
             await act(async () => fail());
             await act(() => vi.advanceTimersByTimeAsync(1500));
             expect(logoutMock).toHaveBeenCalled();
+        });
+
+        it('대체 안내 상태에서 카운트다운이 끝나 자동 종료돼도 로컬 정리(localOnly)와 expired=replaced 사유를 유지한다', async () => {
+            setSessionExp(2500);
+            reissueMock.mockRejectedValue({
+                response: { status: 401, data: { code: 'SESSION_REPLACED' } },
+            });
+            logoutMock.mockResolvedValueOnce(undefined);
+            const originalLocation = window.location;
+            const fakeLocation = { pathname: '/admin/work-hub', search: '', href: '' };
+            Object.defineProperty(window, 'location', { value: fakeLocation, configurable: true, writable: true });
+            try {
+                render(<SessionExpiryWarning />);
+                const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+                await user.click(await screen.findByRole('button', { name: '세션 연장' }));
+                expect(await screen.findByText('다른 곳에서 로그인됨')).toBeInTheDocument();
+
+                await act(() => vi.advanceTimersByTimeAsync(4000));
+
+                await waitFor(() => expect(logoutMock).toHaveBeenCalledWith({ localOnly: true }));
+                expect(fakeLocation.href).toContain('/login?expired=replaced&redirect=');
+            } finally {
+                Object.defineProperty(window, 'location', { value: originalLocation, configurable: true, writable: true });
+            }
         });
     });
 });

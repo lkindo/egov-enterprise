@@ -353,6 +353,16 @@ describe('세션 만료 안내', () => {
     expect(banner).not.toHaveClass('text-secondary');
   });
 
+  it('expired=replaced 로 들어오면 다른 곳 로그인으로 종료됐다는 사유를 말한다', async () => {
+    mockSearchParams.set('expired', 'replaced');
+
+    await act(async () => { render(<LoginPage />); });
+
+    const banner = screen.getByTestId('login-session-expired');
+    expect(banner).toHaveTextContent('다른 곳에서 같은 계정으로 로그인하여 이전 세션이 종료되었습니다');
+    expect(banner).toHaveAttribute('role', 'status');
+  });
+
   it('[2026-11-25] 세션이 끝나며 보내지 못한 일의 안내를 한 번 보이고 지운다', async () => {
     rememberSignOutNotice('signOut.unsentApprovals', { count: 1 });
 

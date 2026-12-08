@@ -367,6 +367,29 @@ describe('API 클라이언트 인터셉터', () => {
       expect(authCheckResult).toBe(authCheckError);
     });
 
+    it('재발급이 SESSION_REPLACED(401)로 거절되면 로그아웃 상태로 전환하고 로그인 이동 중 추가 재발급을 막는다', async () => {
+      const win = { location: { pathname: '/admin', href: '' }, dispatchEvent: vi.fn() };
+      Object.defineProperty(globalThis, 'window', { value: win, configurable: true, writable: true });
+      const { instance, captured } = await loadClient();
+      const initial = await captured.requestOk!({ url: '/notifications', headers: {} });
+      const inFlight = await captured.requestOk!({ url: '/auth/me', headers: {} });
+      const replaced = Object.assign(new Error('session replaced'), {
+        response: { status: 401, data: { success: false, code: 'SESSION_REPLACED', message: 'replaced' } },
+      });
+      instance.post.mockRejectedValue(replaced);
+
+      await expect(captured.responseErr!({ config: initial, response: { status: 401 } })).rejects.toBe(replaced);
+      expect(win.location.href).toContain('/login?expired=replaced');
+      const lateResult = await captured.responseErr!({ config: inFlight, response: { status: 401 } }).catch((error: unknown) => error);
+      const authCheck = await captured.requestOk!({ url: '/auth/me', headers: {} });
+      const authCheckError = { config: authCheck, response: { status: 401 } };
+      const authCheckResult = await captured.responseErr!(authCheckError).catch((error: unknown) => error);
+
+      expect(instance.post).toHaveBeenCalledTimes(1);
+      expect(lateResult).toMatchObject({ name: 'CanceledError' });
+      expect(authCheckResult).toBe(authCheckError);
+    });
+
     it.each([
       { name: '네트워크 단절', response: undefined },
       { name: '일시적 서비스 장애', response: { status: 502, data: { success: false, code: 'REISSUE_PROXY_ERROR', message: 'proxy down' } } },
