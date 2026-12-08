@@ -61,7 +61,7 @@ function checkoutSettings(jobBlock) {
   while (start > 0 && !isStepStart(lines[start])) start -= 1;
   let end = uses + 1;
   while (end < lines.length && !isStepStart(lines[end])) end += 1;
-  const withAt = lines.findIndex((line, index) => index > start && index < end && /^ {8}with:\s*$/.test(line));
+  const withAt = lines.findIndex((line, index) => index > start && index < end && /^ {8}with:\s*(?:#.*)?$/.test(line));
   const settings = new Map();
   for (let index = withAt + 1; withAt >= 0 && index < end; index += 1) {
     if (/^\s*(?:#.*)?$/.test(lines[index])) continue;

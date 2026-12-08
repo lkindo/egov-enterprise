@@ -120,7 +120,7 @@ export default function SurveyDetailClient({
       : (selected[question.srvyQstnSn] ?? []).length === 0)).length;
   // 제출은 조회와 권한이 다르다(SURVEY_SUBMIT). 조회 권한만 있는 사람이 모든 문항에 답한 뒤에야 서버 거부를 만나지 않게 화면이 먼저
   //   닫는다 — 표시 판정이며 서버 인가는 그대로 집행된다.
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const maySubmit = canPermission(user, 'SURVEY_SUBMIT');
   const canSubmit = maySubmit && isOpen && answerableQuestions.length > 0 && unansweredCount === 0 && !isSubmitting && !answered;
 
@@ -400,8 +400,8 @@ export default function SurveyDetailClient({
               {answered
                 ? '이 설문에는 한 번만 응답할 수 있습니다.'
                 : !maySubmit
-                  // 사용자 정보를 아직 받지 못한 순간을 거부로 단정하지 않는다.
-                  ? (user ? '설문 응답 권한이 없어 제출할 수 없습니다.' : '응답 권한을 확인하는 중입니다.')
+                  // 사용자 정보를 받는 중인 순간을 거부로 단정하지 않는다.
+                  ? (authLoading ? '응답 권한을 확인하는 중입니다.' : '설문 응답 권한이 없어 제출할 수 없습니다.')
                   : unansweredCount > 0
                     ? `${answerableQuestions.length}개 문항 중 ${answerableQuestions.length - unansweredCount}개 답함 — 모든 문항에 답해야 제출할 수 있습니다.`
                     : `${answerableQuestions.length}개 문항에 모두 답했습니다.`}

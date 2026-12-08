@@ -31,12 +31,15 @@ const mocks = vi.hoisted(() => ({
   push: vi.fn(),
   notFound: vi.fn(() => { throw new Error('NEXT_NOT_FOUND'); }),
   permissions: ['SURVEY_READ', 'SURVEY_SUBMIT'] as string[],
-  signedIn: true,
+  authLoading: false,
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }), notFound: mocks.notFound }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: mocks.signedIn ? { permissions: mocks.permissions, authorizationVersion: 'test' } : null }),
+  useAuth: () => ({
+    user: mocks.authLoading ? null : { permissions: mocks.permissions, authorizationVersion: 'test' },
+    loading: mocks.authLoading,
+  }),
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/services/foundation/survey/SurveyParticipationService', () => ({
@@ -94,7 +97,7 @@ describe('설문 응답 제출', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.permissions = ['SURVEY_READ', 'SURVEY_SUBMIT'];
-    mocks.signedIn = true;
+    mocks.authLoading = false;
     mocks.getQuestions.mockResolvedValue(QUESTIONS);
     mocks.getSurvey.mockResolvedValue(OPEN_SURVEY);
     mocks.submitAnswers.mockResolvedValue(1);
@@ -245,8 +248,8 @@ describe('설문 응답 제출', () => {
     expect(mocks.submitAnswers).not.toHaveBeenCalled();
   });
 
-  it('사용자 정보를 아직 받지 못했으면 거부로 단정하지 않고 확인 중이라고 알린다', async () => {
-    mocks.signedIn = false;
+  it('사용자 정보를 받는 중이면 거부로 단정하지 않고 확인 중이라고 알린다', async () => {
+    mocks.authLoading = true;
     renderClient();
 
     fireEvent.click(await screen.findByRole('radio', { name: '만족' }));
