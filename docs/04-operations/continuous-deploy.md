@@ -158,7 +158,8 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
   `sudo -u egov-deploy /usr/local/bin/egov-deploy-receiver --restore previous`
 
 되돌리기도 deploy.sh 를 거치므로 이미지 digest 를 레지스트리에서 다시 받는다. 패키지가 비공개면 그 전에 배포 사용자로
-`docker login ghcr.io`(읽기 권한 토큰)를 해 둔다.
+`docker login ghcr.io`(읽기 권한 토큰)를 해 둔다. edge 는 healthy 면 앱을 되돌린 뒤에 다시 만들고, healthy 가 아니면 대상
+템플릿으로 먼저 다시 만든다 — 깨진 edge 가 떠 있으면 deploy.sh 의 헬스 판정이 거기서 멈춘다.
 
 ### 4.1 스키마를 바꾼 배포의 DB 되돌리기
 

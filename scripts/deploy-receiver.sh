@@ -203,10 +203,16 @@ fi
 
 # 전환 한 번은 앱(deploy.sh)과 edge 다시 만들기까지다. 어느 쪽이 실패해도 아래 되돌리기 분기로 간다 — edge 만 실패한 채 끝내면
 # 새 앱이 뜬 상태에서 진입점이 죽고 기록은 직전 가동본을 가리킨다.
-# 가동 중인 edge 는 체크아웃으로 바뀐 템플릿을 읽지 않고, deploy.sh 는 edge 까지 healthy 여야 끝난다. 그래서 깨진 edge 가 떠 있을 수
-# 있는 경로(--restore, 자동 되돌림)는 대상 템플릿으로 edge 를 먼저 다시 만들고 헬스는 deploy.sh 가 앱과 함께 기다린다. 자동 배포의
-# 정방향만 앱이 뜬 뒤에 다시 만든다 — 앱 전환이 실패하면 가동 중인 edge 를 건드리지 않는다.
+# 순서는 앱 먼저, edge 나중이 기본이다 — 이미지 받기·사전 검증·앱 전환이 실패하면 가동 중인 edge 를 건드리지 않는다. 다만 가동 중인
+# edge 는 체크아웃으로 바뀐 템플릿을 읽지 않고 deploy.sh 는 edge 까지 healthy 여야 끝난다. 그래서 edge 가 이미 깨져 있으면(자동
+# 되돌림에서 방금 다시 만들다 실패했거나, --restore 를 부를 때 healthy 가 아니면) 대상 템플릿으로 먼저 다시 만들고 헬스는 deploy.sh 가
+# 앱과 함께 기다린다.
 EDGE_RECREATED=0
+edge_is_healthy() {
+    local id
+    id=$("${COMPOSE[@]}" ps -q edge 2>/dev/null) || return 1
+    [ -n "$id" ] && [ "$(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null)" = healthy ]
+}
 recreate_edge_first() {
     "${COMPOSE[@]}" up -d --no-deps --force-recreate edge || {
         echo "edge 를 다시 만들지 못했습니다." >&2
@@ -214,7 +220,7 @@ recreate_edge_first() {
     }
 }
 roll_out() {
-    if [ "$MODE" = restore ]; then
+    if [ "$MODE" = restore ] && ! edge_is_healthy; then
         recreate_edge_first || return 1
         scripts/deploy.sh "$WORK/release-manifest.json" || return 1
         return 0
