@@ -67,6 +67,8 @@ export interface InstitutionCode {
 }
 
 export interface InstitutionCodeRecptn {
+    /** 수신 한 건의 화면용 식별자 — 표의 PK(발생일자·기관코드·작업일련번호)를 잇는다. 작업일련번호만으로는 기관 사이에 겹친다. */
+    receptionKey: string;
     ocrnYmd: string;
     instCd: string;
     jobSn: number;
@@ -192,13 +194,15 @@ function requireAdministCode(item: components['schemas']['AdministCodeDto']): Ad
 function toInstitutionCode(
     item: components['schemas']['InstitutionCodeDto'],
 ): InstitutionCode {
-    if (typeof item.instCd !== 'string' || typeof item.allInstNm !== 'string') {
+    // 원장 행은 기관이 DB 에 직접 적재하고 기관명 칸은 NULL 을 허용한다 — 필수로 요구하면 이름 없는 행 하나 때문에 목록 전체가
+    //   오류가 된다. 키(기관코드)만 필수로 보고 빈 기관명은 빈 문자열로 옮긴다.
+    if (typeof item.instCd !== 'string') {
         throw new Error('기관코드 응답이 필수 계약과 일치하지 않습니다.');
     }
     return {
         ...item,
         instCd: item.instCd,
-        allInstNm: item.allInstNm,
+        allInstNm: item.allInstNm ?? '',
         lwtrkInstNm: item.lwstInstNm,
         upInstCd: item.uprInstCd,
         rprsInstCd: item.reprsInstCd,
@@ -208,41 +212,30 @@ function toInstitutionCode(
 function toInstitutionReception(
     item: components['schemas']['InstitutionCodeRecptnDto'],
 ): InstitutionCodeRecptn {
-    if (
-        typeof item.ocrnYmd !== 'string'
-        || typeof item.instCd !== 'string'
-        || typeof item.jobSn !== 'number'
-        || typeof item.chgSeCd !== 'string'
-        || typeof item.procSe !== 'string'
-        || typeof item.allInstNm !== 'string'
-        || typeof item.etcCd !== 'string'
-        || typeof item.telno !== 'string'
-        || typeof item.faxNo !== 'string'
-        || typeof item.crtYmd !== 'string'
-        || typeof item.ablYmd !== 'string'
-        || typeof item.ablYn !== 'string'
-        || typeof item.crtDt !== 'string'
-        || typeof item.frstRgtrId !== 'string'
-    ) {
+    // 수신 로그에서 NOT NULL 은 키(발생일자·기관코드·작업일련번호)뿐이다. 행은 기관이 DB 에 직접 적재하므로 나머지 칸은 비어
+    //   있을 수 있고, 그 칸을 필수로 요구하면 한 행 때문에 수신 이력 전체가 오류가 된다. 빈 칸은 빈 문자열로 옮긴다 — 화면은
+    //   빈 변경구분을 '구분 없음', 빈 처리구분을 '대기'로 그린다.
+    if (typeof item.ocrnYmd !== 'string' || typeof item.instCd !== 'string' || typeof item.jobSn !== 'number') {
         throw new Error('기관코드 수신 응답이 필수 계약과 일치하지 않습니다.');
     }
     return {
         ...item,
+        receptionKey: `${item.ocrnYmd}:${item.instCd}:${item.jobSn}`,
         ocrnYmd: item.ocrnYmd,
         instCd: item.instCd,
         jobSn: item.jobSn,
-        chgSeCd: item.chgSeCd,
-        procSe: item.procSe,
-        etcCd: item.etcCd,
-        allInstNm: item.allInstNm,
+        chgSeCd: item.chgSeCd ?? '',
+        procSe: item.procSe ?? '',
+        etcCd: item.etcCd ?? '',
+        allInstNm: item.allInstNm ?? '',
         lwtrkInstNm: item.lwstInstNm ?? '',
-        telno: item.telno,
-        faxNo: item.faxNo,
-        crtYmd: item.crtYmd,
-        ablYmd: item.ablYmd,
-        ablYn: item.ablYn,
-        crtDt: item.crtDt,
-        frstRgtrId: item.frstRgtrId,
+        telno: item.telno ?? '',
+        faxNo: item.faxNo ?? '',
+        crtYmd: item.crtYmd ?? '',
+        ablYmd: item.ablYmd ?? '',
+        ablYn: item.ablYn ?? '',
+        crtDt: item.crtDt ?? '',
+        frstRgtrId: item.frstRgtrId ?? '',
     };
 }
 

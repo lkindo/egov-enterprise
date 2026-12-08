@@ -64,7 +64,7 @@ const SURVEYS: SurveyRow[] = [
   { srvySn: 11, srvyTtl: '사내 식당 만족도', srvyBgngYmd: '20000101', srvyEndYmd: '20991231', srvyTmpltSn: 1 },
   { srvySn: 12, srvyTtl: '', srvyBgngYmd: '19990101', srvyEndYmd: '19991231', srvyTmpltSn: 1 },
   { srvySn: 13, srvyTtl: '차년도 수요 조사', srvyBgngYmd: '20980101', srvyEndYmd: '20981231', srvyTmpltSn: 2 },
-  { srvySn: 14, srvyTtl: '기간 미상 조사', srvyBgngYmd: null, srvyEndYmd: null, srvyTmpltSn: 2 },
+  { srvySn: 14, srvyTtl: '기간 없는 상시 조사', srvyBgngYmd: null, srvyEndYmd: null, srvyTmpltSn: 2 },
 ];
 
 let surveyResponse: () => Promise<unknown>;
@@ -122,14 +122,15 @@ describe('통계 허브 설문조사 탭 — 동등성', () => {
       '사내 식당 만족도',
       '(제목 없음)',
       '차년도 수요 조사',
-      '기간 미상 조사',
+      '기간 없는 상시 조사',
     ]);
 
     const expected: Array<[string, string, string]> = [
       ['사내 식당 만족도', '진행중', '종료일: 2099-12-31'],
       ['(제목 없음)', '종료', '종료일: 1999-12-31'],
       ['차년도 수요 조사', '예정', '종료일: 2098-12-31'],
-      ['기간 미상 조사', '알 수 없음', '종료일: -'],
+      // 빈 시작·종료일은 열린 경계다 — 서버의 응답 기간 판정·설문 참여 화면과 같이 진행 중이다.
+      ['기간 없는 상시 조사', '진행중', '종료일: -'],
     ];
     for (const [title, status, endDate] of expected) {
       const row = rowOf(title);
@@ -156,7 +157,7 @@ describe('통계 허브 설문조사 탭 — 동등성', () => {
       { srvySn: 11, srvyTtl: '사내 식당 만족도', srvyBgngYmd: '2000-01-01', srvyEndYmd: '2099-12-31' },
       { srvySn: 12, srvyTtl: '', srvyBgngYmd: '1999-01-01', srvyEndYmd: '1999-12-31' },
       { srvySn: 13, srvyTtl: '차년도 수요 조사', srvyBgngYmd: '2098-01-01', srvyEndYmd: '2098-12-31' },
-      { srvySn: 14, srvyTtl: '기간 미상 조사', srvyBgngYmd: '-', srvyEndYmd: '-' },
+      { srvySn: 14, srvyTtl: '기간 없는 상시 조사', srvyBgngYmd: '-', srvyEndYmd: '-' },
     ]);
   });
 

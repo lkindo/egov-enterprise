@@ -1057,12 +1057,15 @@ class UserServiceTest {
                     UserDto.builder().version(0).userNm("바뀐 이름").ognzId("DEPT_NEW").build())));
             assertEquals("기존", moved.getUserNm());
             assertEquals("DEPT_OLD", moved.getOgnzId());
+            // 소속을 그대로 둔 수정과 거부된 변경은 민감 작업 원장에 남기지 않는다.
+            verify(sensitiveAudit, never()).recordMutation(anyString(), anyString());
 
-            // (다) 허용되면 소속이 바뀐다.
+            // (다) 허용되면 소속이 바뀌고, 일괄 이동과 같은 작업으로 원장에 남는다.
             deny.set(false);
             userService.updateUser("moved", UserDto.builder().version(0).ognzId("DEPT_NEW").build());
             assertEquals("DEPT_NEW", moved.getOgnzId());
             mockedSecurity.verify(() -> nuri.business.security.util.SecurityUtil.assertPermission("USER_DEPT"), org.mockito.Mockito.times(2));
+            verify(sensitiveAudit).recordMutation("ADMIN_DEPT_MOVE", "ESNTL_MOVED");
 
             // (라) 소속 없는 사용자의 이름 수정 — 폼은 빈 소속을 "" 로 보낸다. 저장값 null 과 같은 상태라 부서 변경 권한을 묻지 않는다.
             User unassigned = User.builder().userId("unassigned").userNm("기존").esntlId("ESNTL_UNASSIGNED")
@@ -1071,11 +1074,14 @@ class UserServiceTest {
             userService.updateUser("unassigned", UserDto.builder().version(0).userNm("새 이름").ognzId("").build());
             assertEquals("새 이름", unassigned.getUserNm());
             mockedSecurity.verify(() -> nuri.business.security.util.SecurityUtil.assertPermission("USER_DEPT"), org.mockito.Mockito.times(2));
+            verify(sensitiveAudit, never()).recordMutation("ADMIN_DEPT_MOVE", "ESNTL_UNASSIGNED");
 
             // (마) 실제 소속을 "" 로 지우는 것은 소속 변경이다 — 부서 변경 권한을 다시 묻는다. (다)의 저장으로 편집 버전이 1 이 됐다.
             userService.updateUser("moved", UserDto.builder().version(1).ognzId("").build());
             assertNull(moved.getOgnzId());
             mockedSecurity.verify(() -> nuri.business.security.util.SecurityUtil.assertPermission("USER_DEPT"), org.mockito.Mockito.times(3));
+            verify(sensitiveAudit, org.mockito.Mockito.times(2)).recordMutation("ADMIN_DEPT_MOVE", "ESNTL_MOVED");
+            verify(sensitiveAudit, org.mockito.Mockito.times(2)).recordMutation(anyString(), anyString());
         }
     }
 

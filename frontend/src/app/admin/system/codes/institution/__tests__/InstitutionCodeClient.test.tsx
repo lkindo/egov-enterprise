@@ -19,7 +19,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -49,15 +49,17 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({
   }) => <main><h1>{title}</h1>{actions}{filter}{children}</main>,
 }));
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data, emptyMessage }: {
+  StandardDataTable: ({ columns, data, emptyMessage, keyField }: {
     columns: Array<{ header: string; accessor: (item: Record<string, unknown>) => ReactNode }>;
     data: Array<Record<string, unknown>>;
     emptyMessage?: string;
+    keyField?: string;
   }) => (
     <div>
       {data.length === 0 && emptyMessage ? <p>{emptyMessage}</p> : null}
       {data.map((item, row) => (
-        <div key={row}>{columns.map((column, index) => (
+        // 실제 표처럼 넘겨받은 keyField 값을 행 키로 쓴다 — 시험이 그 값을 읽는다.
+        <div key={row} data-testid="table-row" data-row-key={String(keyField ? item[keyField] : row)}>{columns.map((column, index) => (
           <span key={`${row}-${index}`}>{column.accessor(item)}</span>
         ))}</div>
       ))}
@@ -69,6 +71,7 @@ import InstitutionCodeClient, { INSTITUTION_EMPTY_MESSAGE, RECEPTION_EMPTY_MESSA
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const RECEPTION = {
+  receptionKey: '20260828:A001:1',
   ocrnYmd: '20260828',
   instCd: 'A001',
   jobSn: 1,
@@ -76,6 +79,9 @@ const RECEPTION = {
   chgSeCd: '1',
   procSe: '0',
 };
+
+/** 처리 단추의 접근성 이름 — 같은 기관의 수신 건끼리 구별되도록 발생 일자와 작업 번호를 싣는다. */
+const BUTTON_NAME = '서울특별시 20260828 작업 번호 1 수신 건 처리 완료로 표시';
 
 const renderClient = () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -126,7 +132,7 @@ describe('기관코드 수신 처리 — 없는 원장 반영을 약속하지 �
     renderClient();
     await openReceptionTab();
 
-    fireEvent.click(screen.getByRole('button', { name: '서울특별시 수신 건 처리 완료로 표시' }));
+    fireEvent.click(screen.getByRole('button', { name: BUTTON_NAME }));
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     const message = String(mocks.confirm.mock.calls[0]![0].message);
@@ -140,7 +146,7 @@ describe('기관코드 수신 처리 — 없는 원장 반영을 약속하지 �
     renderClient();
     await openReceptionTab();
 
-    fireEvent.click(screen.getByRole('button', { name: '서울특별시 수신 건 처리 완료로 표시' }));
+    fireEvent.click(screen.getByRole('button', { name: BUTTON_NAME }));
 
     await waitFor(() => expect(mocks.process).toHaveBeenCalledWith({
       ocrnYmd: '20260828', instCd: 'A001', jobSn: 1,
@@ -151,12 +157,35 @@ describe('기관코드 수신 처리 — 없는 원장 반영을 약속하지 �
     expect(said).not.toMatch(/반영되었습니다/);
   });
 
+  it('같은 날 같은 기관의 대기 건이 여럿이면 작업 번호로 구별되고, 누른 건만 처리한다', async () => {
+    mocks.getReceptions.mockResolvedValue({
+      list: [RECEPTION, { ...RECEPTION, receptionKey: '20260828:A001:2', jobSn: 2 }], total: 2, totalPage: 1,
+    });
+    renderClient();
+    fireEvent.click(screen.getByRole('tab', { name: /수신 이력/ }));
+    await screen.findAllByText('서울특별시');
+
+    // 행 키는 수신 한 건의 식별자다 — 작업 번호만 쓰면 기관이 다른 같은 번호 행끼리 겹친다.
+    const rows = screen.getAllByTestId('table-row');
+    expect(rows.map((row) => row.getAttribute('data-row-key'))).toEqual(['20260828:A001:1', '20260828:A001:2']);
+    // 처리 단추가 없는 조회 전용 담당자도 두 건을 가르도록 각 행에 작업 번호가 보인다.
+    expect(within(rows[0]!).getByText('1')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: BUTTON_NAME })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '서울특별시 20260828 작업 번호 2 수신 건 처리 완료로 표시' }));
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    expect(String(mocks.confirm.mock.calls[0]![0].message)).toContain('발생 일자 20260828, 작업 번호 2');
+    await waitFor(() => expect(mocks.process).toHaveBeenCalledWith({ ocrnYmd: '20260828', instCd: 'A001', jobSn: 2 }));
+    expect(mocks.process).toHaveBeenCalledTimes(1);
+  });
+
   it('확인을 취소하면 아무것도 보내지 않는다', async () => {
     mocks.confirm.mockResolvedValue(false);
     renderClient();
     await openReceptionTab();
 
-    fireEvent.click(screen.getByRole('button', { name: '서울특별시 수신 건 처리 완료로 표시' }));
+    fireEvent.click(screen.getByRole('button', { name: BUTTON_NAME }));
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     expect(mocks.process).not.toHaveBeenCalled();
@@ -169,7 +198,7 @@ describe('기관코드 수신 처리 — 없는 원장 반영을 약속하지 �
     await openReceptionTab();
 
     expect(screen.getByText('대기')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '서울특별시 수신 건 처리 완료로 표시' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: BUTTON_NAME })).not.toBeInTheDocument();
   });
 });
 

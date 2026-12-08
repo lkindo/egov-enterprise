@@ -128,6 +128,30 @@ describe('CodeAdminService — 조회 조건이 서버에 실제로 닿는다', 
         size: 20,
       });
     });
+
+    it('기관명이 비어 있는 원장 행도 담는다 — 한 행 때문에 기관 목록 전체가 오류가 되지 않는다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [
+          { instCd: '1234567', allInstNm: '서울특별시교육청' },
+          { instCd: '7654321', allInstNm: null, lwstInstNm: null },
+        ],
+        total: 2, page: 1, size: 10, totalPage: 1,
+      });
+
+      const page = await codeAdminService.getInstitutionCodeList({ page: 1, size: 10 });
+
+      expect(page.list.map((code) => [code.instCd, code.allInstNm])).toEqual([['1234567', '서울특별시교육청'], ['7654321', '']]);
+    });
+
+    it('기관코드가 빠진 행은 계약 위반으로 거부한다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [{ instCd: null, allInstNm: '서울특별시교육청' }],
+        total: 1, page: 1, size: 10, totalPage: 1,
+      });
+
+      await expect(codeAdminService.getInstitutionCodeList({ page: 1, size: 10 }))
+        .rejects.toThrow('기관코드 응답이 필수 계약과 일치하지 않습니다.');
+    });
   });
 
   describe('기관코드 수신 이력 (getInstitutionCodeRecptnList)', () => {
@@ -145,6 +169,49 @@ describe('CodeAdminService — 조회 조건이 서버에 실제로 닿는다', 
         page: 4,
         size: 10,
       });
+    });
+
+    it('기관이 직접 적재해 키 밖의 칸이 비어 있는 행도 담는다 — 한 행 때문에 수신 이력 전체가 오류가 되지 않는다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [{
+          ocrnYmd: '20261201', instCd: '1234567', jobSn: 1,
+          chgSeCd: null, procSe: null, etcCd: null, allInstNm: null, lwstInstNm: null,
+          telno: null, faxNo: null, crtYmd: null, ablYmd: null, ablYn: null, crtDt: null, frstRgtrId: null,
+        }],
+        total: 1, page: 1, size: 10, totalPage: 1,
+      });
+
+      const page = await codeAdminService.getInstitutionCodeRecptnList({ page: 1, size: 10 });
+
+      expect(page.list).toHaveLength(1);
+      expect(page.list[0]).toMatchObject({
+        ocrnYmd: '20261201', instCd: '1234567', jobSn: 1,
+        chgSeCd: '', procSe: '', allInstNm: '', telno: '', crtDt: '', frstRgtrId: '',
+      });
+    });
+
+    it('작업일련번호가 같아도 기관이 다르면 수신 행 식별자가 다르다 — 표의 행 키가 겹치지 않는다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [
+          { ocrnYmd: '20261201', instCd: '1234567', jobSn: 1 },
+          { ocrnYmd: '20261201', instCd: '7654321', jobSn: 1 },
+        ],
+        total: 2, page: 1, size: 10, totalPage: 1,
+      });
+
+      const page = await codeAdminService.getInstitutionCodeRecptnList({ page: 1, size: 10 });
+
+      expect(page.list.map((row) => row.receptionKey)).toEqual(['20261201:1234567:1', '20261201:7654321:1']);
+    });
+
+    it('키(발생일자·기관코드·작업일련번호)가 빠진 행은 계약 위반으로 거부한다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [{ ocrnYmd: '20261201', instCd: null, jobSn: 1 }],
+        total: 1, page: 1, size: 10, totalPage: 1,
+      });
+
+      await expect(codeAdminService.getInstitutionCodeRecptnList({ page: 1, size: 10 }))
+        .rejects.toThrow('기관코드 수신 응답이 필수 계약과 일치하지 않습니다.');
     });
   });
 

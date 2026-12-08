@@ -4,7 +4,7 @@ import { Vote } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { HubListSkeleton } from '@/components/ui/hub/HubSkeleton';
 import { toDisplayYmd } from '@/lib/format-date';
-import { getPollStatus, POLL_STATUS_LABEL } from '@/lib/poll-status';
+import { getSurveyStatus, SURVEY_STATUS_LABEL } from '@/lib/survey-status';
 import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
 import { surveyAdminService } from '@/services/foundation/system/SurveyAdminService';
 import { HubEmptyState, HubErrorState } from '@/app/admin/stats/StatsHubParts';
@@ -57,14 +57,11 @@ export function SurveyStatsBody({ query }: { readonly query: StatsPanelQuery }) 
   return (
     <div className="space-y-4">
       {/*
-        과거 이 목록은 `qestnrId/qestnrSj/qestnrEndDe` 를 읽었으나 백엔드 계약은
-        `SurveyInfoDto{srvySn, srvyTtl, srvyBgngYmd, srvyEndYmd}` 다 → 전 행 제목 공백 +
-        상태 배지 전건 오판정이었다. 상태 판정은 공용 SSOT(`lib/poll-status`)로 통일한다.
+        상태는 설문 판정(`lib/survey-status`)으로 그린다 — 설문의 빈 시작·종료일은 열린 경계라(서버의 응답 기간 판정과 같다)
+        기간 없는 상시 설문은 진행 중이다. 투표 판정은 빈 날짜를 '알 수 없음'으로 보므로 설문에 쓰지 않는다.
       */}
       {surveys.list.map((s) => {
-        const status = today
-          ? getPollStatus({ pollBgngYmd: s.srvyBgngYmd, pollEndYmd: s.srvyEndYmd }, today)
-          : null;
+        const status = today ? getSurveyStatus(s, today) : null;
         return (
           <div
             key={s.srvySn}
@@ -82,7 +79,7 @@ export function SurveyStatsBody({ query }: { readonly query: StatsPanelQuery }) 
                     ? "bg-emerald-500/10 text-emerald-600"
                     : "bg-muted text-muted-foreground"
                 )}>
-                  {status ? POLL_STATUS_LABEL[status] : '…'}
+                  {status ? SURVEY_STATUS_LABEL[status] : '…'}
                 </span>
                 <span className="text-[10px] font-bold text-muted-foreground font-mono">
                   종료일: {toDisplayYmd(s.srvyEndYmd)}

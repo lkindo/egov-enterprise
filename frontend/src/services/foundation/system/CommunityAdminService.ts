@@ -123,18 +123,16 @@ function toCommunityRequest(data: Partial<Community>): CommunityWire {
 }
 
 function fromCommunity(value: CommunityWire): Community {
-  if (
-    typeof value.cmntySn !== 'number'
-    || typeof value.cmntyNm !== 'string'
-    || typeof value.cmntyIntroCn !== 'string'
-  ) {
+  // 소개는 선택 칸이다(컬럼 NULL 허용, 운영자가 비우면 NULL 로 저장된다). 필수로 요구하면 소개 없는 커뮤니티 하나 때문에
+  //   관리 목록 전체가 오류가 된다 — 빈 소개는 빈 문자열로 옮기고 화면이 '소개 없음'으로 그린다.
+  if (typeof value.cmntySn !== 'number' || typeof value.cmntyNm !== 'string') {
     throw new Error('커뮤니티 응답이 필수 계약과 일치하지 않습니다.');
   }
   return {
     ...value,
     cmntySn: value.cmntySn,
     cmntyNm: value.cmntyNm,
-    cmntyIntrcn: value.cmntyIntroCn,
+    cmntyIntrcn: value.cmntyIntroCn ?? '',
     useYn: value.useYn,
     rgstrSeCd: value.regSeCd,
   };
