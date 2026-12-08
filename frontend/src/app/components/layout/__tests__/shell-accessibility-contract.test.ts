@@ -424,8 +424,9 @@ describe('app shell accessibility source contract', () => {
     expect(dashboardPage.match(/<DashboardLoading\s*\/>/g)).toHaveLength(1);
     expect(dashboardPage).toMatch(/<Suspense fallback=\{<DashboardLoading \/>\}>/);
     if (addressBookPage !== undefined) expect(addressBookPage).toMatch(/AddressBookListSkeleton[\s\S]*?<h1\b/);
-    // 로딩 화면은 진행 표시를 함께 그리려고 감싸는 div 하나를 둘 수 있다 — 그 첫 요소가 h1 이어야 한다.
-    const loadingStartsWithH1 = /loading:\s*\(\)\s*=>\s*(?:\(\s*<div\b[^>]*>\s*)?<h1\b/;
+    // 로딩 화면은 진행 표시를 함께 그리려고 감싸는 div 하나를 둘 수 있다 — 그 첫 요소가 h1 이어야 하고, 감싸는 div 가
+    //   aria-hidden 이면 제목과 진행 안내가 함께 화면 낭독기에서 사라진다.
+    const loadingStartsWithH1 = /loading:\s*\(\)\s*=>\s*(?:\(\s*<div\b(?![^>]*\baria-hidden\b)[^>]*>\s*)?<h1\b/;
     if (boardMasterPage !== undefined) expect(boardMasterPage).toMatch(loadingStartsWithH1);
     if (boardMakerPage !== undefined) expect(boardMakerPage).toMatch(loadingStartsWithH1);
   });

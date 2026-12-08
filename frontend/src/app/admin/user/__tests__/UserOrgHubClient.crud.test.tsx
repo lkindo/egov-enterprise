@@ -588,6 +588,39 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     await waitFor(() => expect(deptAdminService.updateDept).toHaveBeenLastCalledWith('D-100', expect.objectContaining({ version: 10 })));
   });
 
+  it('부서 수정 409 뒤 조직도 다시 읽기마저 실패하면 다시 읽을 때까지 상세의 수정·삭제를 잠근다 — 옛 버전으로 다시 고치지 않는다', async () => {
+    vi.mocked(deptAdminService.getDeptTree).mockResolvedValue([
+      { ognzId: 'D-100', ognzNm: '기획부', version: 9 },
+      { ognzId: 'D-200', ognzNm: '개발부' },
+    ]);
+    vi.mocked(deptAdminService.updateDept).mockRejectedValueOnce({ response: { status: 409, data: { success: false, message: '다른 사용자가 먼저 수정했습니다.' } } });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderHub('DEPTS', queryClient);
+    fireEvent.click((await screen.findByText('기획부')).closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: '정보 수정' }));
+    const dialog = await screen.findByRole('dialog');
+
+    // 409 뒤 다시 읽기는 503 으로 실패하고, 그 다음 다시 시도는 다른 관리자가 저장한 버전 10 을 준다.
+    vi.mocked(deptAdminService.getDeptTree)
+      .mockRejectedValueOnce({ response: { status: 503, data: { success: false } } })
+      .mockResolvedValue([
+        { ognzId: 'D-100', ognzNm: '기획조정부', version: 10 },
+        { ognzId: 'D-200', ognzNm: '개발부' },
+      ]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'dept-form-submit' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: '정보 수정' })).toBeDisabled();
+
+    // 조직도 오류 표시의 다시 시도와 같다(이 시험의 오류 표시는 단추 없는 모의다).
+    await act(async () => { await queryClient.refetchQueries(); });
+    await waitFor(() => expect(screen.getByRole('button', { name: '정보 수정' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '정보 수정' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'dept-form-submit' }));
+    await waitFor(() => expect(deptAdminService.updateDept).toHaveBeenLastCalledWith('D-100', expect.objectContaining({ version: 10 })));
+    expect(deptAdminService.updateDept).toHaveBeenCalledTimes(2);
+  });
+
   it('[2026-11-25 V2_155] 편집 창이 열린 동안 조직도가 다시 조회돼도 저장은 연 때의 버전을 보낸다 — 새 버전으로 남의 변경을 덮지 않는다', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     vi.mocked(deptAdminService.getDeptTree).mockResolvedValue([

@@ -655,6 +655,31 @@ describe('SurveyQuestionsPanel', () => {
     expect(await screen.findByTestId('error-state-display', {}, { timeout: 5000 })).toHaveAttribute('role', 'alert');
   });
 
+  it('앱 QueryClient 에서 템플릿 선택지의 첫 503 은 오류 경계로 올리지 않고 등록 폼 아래에서 알리며, 다시 불러오면 지운다', async () => {
+    mocked.getTemplateList.mockRejectedValueOnce({ response: { status: 503, data: { code: 'C001', message: '잠시 후 다시 시도' } } });
+    const client = createAppQueryClient();
+    client.setQueryDefaults(surveyKeys.adminTemplatesOptions(), { retry: false });
+    const user = userEvent.setup();
+    renderPanel(client);
+
+    const failure = await screen.findByText('템플릿 목록을 불러오지 못했습니다.');
+    expect(failure.closest('[role="alert"]')).not.toBeNull();
+    expect(screen.queryByText(/등록된 템플릿이 없습니다/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /설문지 등록/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    await waitFor(() => expect(screen.queryByText('템플릿 목록을 불러오지 못했습니다.')).not.toBeInTheDocument());
+    expect(mocked.getTemplateList).toHaveBeenCalledTimes(2);
+  });
+
+  it('템플릿 선택지를 읽는 동안에는 템플릿이 없다고 안내하지 않는다', async () => {
+    mocked.getTemplateList.mockReturnValue(new Promise(() => undefined));
+    renderPanel();
+
+    expect(await screen.findByRole('button', { name: /설문지 등록/ })).toBeInTheDocument();
+    expect(screen.queryByText(/등록된 템플릿이 없습니다/)).not.toBeInTheDocument();
+  });
+
   it('문항을 불러오는 동안 상태 알림으로 알린다', async () => {
     mocked.getQuestions.mockReturnValue(new Promise(() => undefined));
     const user = userEvent.setup();

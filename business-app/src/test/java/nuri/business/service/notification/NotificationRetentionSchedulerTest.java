@@ -122,7 +122,7 @@ class NotificationRetentionSchedulerTest {
     }
 
     @Test
-    @DisplayName("묶음 상한은 설정으로 바꾸고, 상한에 닿아 남은 행이 있으면 WARN 으로 알린다 — 다 지운 회차는 알리지 않는다")
+    @DisplayName("묶음 상한은 설정으로 바꾸고, 마지막 묶음까지 가득 찬 채 상한에 닿으면 WARN 으로 알린다 — 덜 찬 묶음으로 끝난 회차는 알리지 않는다")
     @ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
     void configuredCapWarnsOnlyWhenRowsRemain(org.springframework.boot.test.system.CapturedOutput output) {
         setMonths(6);
@@ -145,7 +145,9 @@ class NotificationRetentionSchedulerTest {
 
         scheduler.purgeReadNotifications();
         assertThat(remaining).as("설정한 2묶음(1,000건)만 정리한다").hasSize(200);
-        assertThat(output.getOut()).contains("[notification-retention] 한 회차 상한");
+        // 문구만 보면 같은 문구의 INFO 로 바뀌어도 통과한다 — 그 줄의 수준까지 본다.
+        assertThat(output.getOut().lines().filter(line -> line.contains("[notification-retention] 한 회차 상한")).toList())
+                .singleElement().asString().contains(" WARN ");
 
         int seen = output.getOut().length();
         scheduler.purgeReadNotifications();

@@ -298,8 +298,9 @@ export default function UserOrgHubClient({
   const { toolbarTotalCount, userRowRange } = userOrgToolbarCounts({ activeTab, isDeptsError, deptTotal, isUsersError, usersTotal: usersData?.total, userPage, userPageSize });
 
   const detailActions = isDeptTab ? (
+    // 조직도를 다시 읽지 못했으면 상세는 옛 버전을 들고 있다 — 다시 읽을 때까지 수정·삭제를 잠근다(409 뒤 재조회 실패 포함).
     <DeptDetailActions
-      canUpdateDept={canUpdateDept} canDeleteDept={canDeleteDept} locked={isSaving} deleteBusy={activeWriteOperation === 'delete-dept'}
+      canUpdateDept={canUpdateDept} canDeleteDept={canDeleteDept} locked={isSaving || isDeptsError} deleteBusy={activeWriteOperation === 'delete-dept'}
       onOpenEdit={() => { openedDeptVersionRef.current = (selectedItem as Department | null)?.version; dialogs.handleOpenDeptEdit(); }}
       handleDeleteDept={handleDeleteDept}
     />

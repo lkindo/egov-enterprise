@@ -172,7 +172,9 @@ class MailRetentionSchedulerTest {
         scheduler.purgeExpiredHistory();
 
         Mockito.verify(repository, Mockito.times(2)).deleteFinishedByIdIn(Mockito.any(), Mockito.any());
-        assertThat(output.getOut()).contains("[mail-retention] 한 회차 상한");
+        // 문구만 보면 같은 문구의 INFO 로 바뀌어도 통과한다 — 그 줄의 수준까지 본다.
+        assertThat(output.getOut().lines().filter(line -> line.contains("[mail-retention] 한 회차 상한")).toList())
+                .singleElement().asString().contains(" WARN ");
     }
 
     @Test

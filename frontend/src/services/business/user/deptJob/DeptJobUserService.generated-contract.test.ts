@@ -117,6 +117,12 @@ describe('DeptJobUserService generated contract', () => {
       method: 'post',
       data: boxRequest,
     });
+    // 수정 본문에 버전이 실린다 — 빠지면 서버가 400 으로 거부하고, 옛 버전이 실리면 남의 저장을 덮지 못하게 409 다.
+    expect(client.requestRaw).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      url: 'dept-jobs/boxes/2',
+      method: 'put',
+      data: { ...boxRequest, version: 0 },
+    }));
     expect(client.requestRaw).toHaveBeenNthCalledWith(4, {
       url: 'dept-jobs',
       method: 'post',

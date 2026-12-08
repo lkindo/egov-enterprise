@@ -42,7 +42,7 @@ export default function SurveyQuestionsPanel() {
     deletingTarget, setDeletingTarget, questionPendingRef, itemPendingRef,
     deletePendingRef, surveyDeletePendingRef, releasePendingRef, surveysKey, invalidate,
     editing, navigate, questions, questionsVersion, isLoading, isQuestionsError,
-    questionsError, refetchQuestions, templateOptions, isTemplatesError, refetchTemplates, surveyOptions, selectedSurvey,
+    questionsError, refetchQuestions, templateOptions, templatesLoaded, isTemplatesError, refetchTemplates, surveyOptions, selectedSurvey,
   } = useSurveyQuestionsPanel(titleEditValidation);
 
   const {
@@ -88,11 +88,11 @@ export default function SurveyQuestionsPanel() {
               템플릿 목록을 불러오지 못했습니다.{' '}
               <button type="button" className="underline" onClick={() => void refetchTemplates()}>다시 불러오기</button>
             </p>
-          ) : (
+          ) : templatesLoaded ? (
             <p className="text-xs text-muted-foreground">
               등록된 템플릿이 없습니다. <Link href="/admin/survey/hub?tab=templates" className="text-primary underline">템플릿 만들기</Link> 후 설문지를 등록하세요.
             </p>
-          )}
+          ) : null}
         />
       )}
 

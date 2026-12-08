@@ -74,6 +74,9 @@ export function useSurveyQuestionsPanel(
       const list = await fetchAllPages((page, size) => surveyAdminService.getTemplateList({ page, size }));
       return { list, total: list.length, page: 1, size: list.length, totalPage: 1 };
     },
+    // 템플릿은 이 패널의 보조 선택지다 — 첫 5xx 를 라우트 오류 경계로 올리면 문항 편집 화면 전체가 오류 화면이 된다.
+    //   실패는 등록 폼 아래의 안내와 다시 불러오기로 다룬다.
+    throwOnError: false,
   });
 
   const templateOptions = templates?.list ?? [];
@@ -165,6 +168,7 @@ export function useSurveyQuestionsPanel(
     questionsError,
     refetchQuestions,
     templateOptions,
+    templatesLoaded: templates !== undefined,
     isTemplatesError,
     refetchTemplates,
     surveyOptions,
