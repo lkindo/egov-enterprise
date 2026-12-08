@@ -154,6 +154,28 @@ class MailRetentionSchedulerTest {
     }
 
     @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("묶음 상한은 설정으로 바꾸고, 상한에 닿아 남은 행이 있으면 WARN 으로 알린다")
+    @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void configuredCapWarnsWhenRowsRemain(org.springframework.boot.test.system.CapturedOutput output) {
+        SentMailRepository repository = Mockito.mock(SentMailRepository.class);
+        // 늘 가득 찬 묶음을 돌려준다 — 상한까지 돌고도 남은 행이 있는 회차다.
+        Mockito.when(repository.findFinishedIdsBefore(Mockito.any(), Mockito.any()))
+                .thenAnswer(call -> java.util.stream.LongStream
+                        .rangeClosed(1, call.<org.springframework.data.domain.Pageable>getArgument(1).getPageSize()).boxed().toList());
+        Mockito.when(repository.deleteFinishedByIdIn(Mockito.any(), Mockito.any()))
+                .thenAnswer(call -> call.<List<Long>>getArgument(0).size());
+
+        MailRetentionScheduler scheduler = new MailRetentionScheduler(repository, transactionManager);
+        ReflectionTestUtils.setField(scheduler, "months", 1);
+        ReflectionTestUtils.setField(scheduler, "maxBatchesPerRun", 2);
+        scheduler.purgeExpiredHistory();
+
+        Mockito.verify(repository, Mockito.times(2)).deleteFinishedByIdIn(Mockito.any(), Mockito.any());
+        assertThat(output.getOut()).contains("[mail-retention] 한 회차 상한");
+    }
+
+    @Test
     @DisplayName("발송 시각이 없는 옛 행은 등록 시각으로 기간을 판정한다")
     void fallsBackToCreationTimeWhenDispatchTimeIsMissing() {
         SentMail legacyOld = mail("S", null, ServiceTime.now().minusYears(2));

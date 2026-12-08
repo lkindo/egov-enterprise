@@ -187,11 +187,12 @@ function DeptJobBoxManageDialogContent({ onClose }: { onClose: () => void }) {
       invalidate();
     } catch (error) {
       if (editing && isConflictError(error)) {
-        // 덮어쓰지 않았다 — 목록을 다시 읽어 지금 값과 비교하게 한다. 입력은 남기고, 다시 저장하면 새로 읽은 버전으로 보낸다.
-        toast('다른 사용자가 먼저 이 업무함을 고쳐 저장해서, 이 변경은 저장하지 않았습니다. 지금 값을 다시 불러왔으니 비교한 뒤 다시 저장하세요.', 'error');
-        const refreshed = await refetch();
-        const latest = refreshed.data?.list?.find((box) => box.deptTaskBoxSn === editing.deptTaskBoxSn);
-        if (latest) setEditing(latest);
+        // 덮어쓰지 않았다 — 목록을 다시 읽고 편집을 끝내, 최신 값으로 다시 열어 고치게 한다. 옛 입력 전체를 새 버전으로 다시 보내면
+        //   상대가 고친, 이쪽이 손대지 않은 칸(이름·담당 부서)까지 되돌린다(조용한 덮어쓰기).
+        toast('다른 사용자가 먼저 이 업무함을 고쳐 저장해서, 이 변경은 저장하지 않았습니다. 목록에서 다시 열어 지금 값으로 고쳐 주세요.', 'error');
+        setEditing(null);
+        form.reset(EMPTY_FORM);
+        await refetch();
         return;
       }
       if (!form.applyServerErrors(error)) {

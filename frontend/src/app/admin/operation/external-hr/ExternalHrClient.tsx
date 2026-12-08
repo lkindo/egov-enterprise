@@ -148,6 +148,8 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
     queryKey: operationKeys.externalHrEventOptions,
     staleTime: 5 * 60 * 1000,
     queryFn: () => fetchAllPages((page, size) => eventService.getEvents({ page, size })),
+    // 선택지 조회의 실패는 등록 창이 직접 알린다 — 첫 조회 5xx 를 오류 경계로 올리면 목록은 멀쩡한데 화면 전체가 오류로 바뀐다.
+    throwOnError: false,
   });
   const eventOptions = useMemo(() => events ?? [], [events]);
 

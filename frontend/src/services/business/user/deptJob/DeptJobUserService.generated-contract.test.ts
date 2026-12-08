@@ -88,7 +88,8 @@ describe('DeptJobUserService generated contract', () => {
       .resolves.toMatchObject({ list: [boxResponse], total: 1 });
     await expect(deptJobUserService.getDeptJobBox(2)).resolves.toEqual(boxResponse);
     await expect(deptJobUserService.createDeptJobBox(boxRequest)).resolves.toBe(2);
-    await expect(deptJobUserService.updateDeptJobBox(2, boxRequest)).resolves.toBeUndefined();
+    // 수정은 조회한 버전을 함께 보낸다(V2_168) — 서버가 버전 없는 수정을 400 으로 거부한다.
+    await expect(deptJobUserService.updateDeptJobBox(2, { ...boxRequest, version: 0 })).resolves.toBeUndefined();
     await expect(deptJobUserService.deleteDeptJobBox(2)).resolves.toBeUndefined();
     await expect(deptJobUserService.getDeptJobList({
       searchWrd: '계획',
@@ -211,8 +212,9 @@ describe('DeptJobUserService generated contract', () => {
     expect(createRequestSchema.safeParse(jobRequest).success).toBe(true);
     expect(updateRequestSchema.safeParse(jobRequest).success).toBe(true);
 
+    // [V2_168] 업무함도 version 이 요청·응답 양방향이다 — 수정 요청이 읽은 버전을 그대로 돌려보낸다(등록에서는 무시).
     expect(Object.keys(DeptJobBoxDtoRequestSchema.shape)).toStrictEqual([
-      'deptTaskBoxNm', 'deptId', 'sortOrdr',
+      'deptTaskBoxNm', 'deptId', 'sortOrdr', 'version',
     ]);
     // [2026-10-18 V2_133] version 은 요청·응답 양방향이다 — 수정 요청이 읽은 버전을 그대로 돌려보낸다.
     expect(Object.keys(DeptJobSaveRequestRequestSchema.shape)).toStrictEqual([
@@ -220,7 +222,7 @@ describe('DeptJobUserService generated contract', () => {
     ]);
     expect(Object.keys(DeptJobBoxDtoResponseSchema.shape)).toStrictEqual([
       'deptTaskBoxSn', 'deptTaskBoxNm', 'deptId', 'deptNm', 'sortOrdr',
-      'frstRgtrId', 'crtDt', 'lastMdfrId', 'mdfcnDt',
+      'frstRgtrId', 'crtDt', 'lastMdfrId', 'mdfcnDt', 'version',
     ]);
     expect(Object.keys(DeptJobDtoResponseSchema.shape)).toStrictEqual([
       'deptTaskSn', 'deptTaskBoxSn', 'deptTaskBoxNm', 'deptId', 'deptNm',

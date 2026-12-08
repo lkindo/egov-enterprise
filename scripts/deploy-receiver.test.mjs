@@ -19,7 +19,7 @@ const missingTools = ['bash', 'git', 'jq', 'flock', 'timeout'].filter(tool => sp
 const skip = process.platform === 'win32' || missingTools.length ? `needs Linux bash with ${missingTools.join(', ') || 'flock'}` : false;
 
 // 아래 판정 시험은 도구가 없으면 건너뛴다 — Linux(CI)에서 도구가 빠지면 판정 시험이 0건인 채 초록이 되므로 여기서 붉힌다.
-test('Linux 러너에는 수신기가 쓰는 도구가 모두 있다', { skip: process.platform === 'win32' ? 'Windows 는 수신기 실행 환경이 아니다' : false }, () => {
+test('Linux 러너에는 수신기가 쓰는 도구가 모두 있다', { skip: process.platform !== 'linux' ? '수신기는 Linux 서버·러너에서만 돈다' : false }, () => {
   assert.deepEqual(missingTools, [], `수신기 판정 시험에 필요한 도구가 없다: ${missingTools.join(', ')}`);
 });
 

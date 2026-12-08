@@ -111,6 +111,7 @@
 | 게시판 관리·만들기 화면은 `ssr: false` 로만 그린다(대기 중 진행 표시는 있다) | 두 컴포넌트의 서버 렌더 안전성을 따로 확인해야 해 2026-12-08 정리에서 진행 표시만 보완했다 — [master/page.tsx](../../frontend/src/app/admin/community/boards/master/page.tsx) |
 | 생성물에 그대로 실리는 AGENTS.md·훅 안내가 원본 전용 명령(`verify:ops`)과 원본 pre-push 단계를 말한다 | 생성기의 문서 투영을 바꾸면 생성물 검증 전체를 다시 돌려야 해 2026-12-08 정리에서 하지 않았다 — 실제 안내는 생성물의 REUSABLE_VERIFICATION.md |
 | 이관 작업공간이 COMMIT 자격을 원천 이름으로 따로 판정한다(어댑터 판정과 두 곳) | 어긋나도 막는 쪽(fail-closed)이라 위험은 없고 유지보수 부담만 있다 — [engine.mjs](../../tools/migration-workspace/engine.mjs) |
+| 행정코드 사용 여부(`use_yn`)가 NULL 인 레거시 적재 행은 생성 응답 계약(사용 여부 필수)에서 거부돼 그 목록 쪽이 오류가 된다 | NULL 을 사용·미사용 중 무엇으로 읽을지 계약 결정이 필요해 2026-12-08 정리에서 하지 않았다 — 화면 손 파서는 다른 선택 칸을 받는다 |
 
 ### 5.3 하지 않기로 한 것 (사용자 결정)
 

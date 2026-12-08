@@ -65,7 +65,7 @@ vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.co
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 
 const boxes = [
-  { deptTaskBoxSn: 1, deptTaskBoxNm: '기획', deptId: 'D1', deptNm: '기획부', sortOrdr: 1 },
+  { deptTaskBoxSn: 1, deptTaskBoxNm: '기획', deptId: 'D1', deptNm: '기획부', sortOrdr: 1, version: 3 },
   { deptTaskBoxSn: 2, deptTaskBoxNm: '인사', deptId: undefined, sortOrdr: undefined },
 ];
 
@@ -160,8 +160,24 @@ describe('DeptJobBoxManageDialog', () => {
     await user.click(screen.getByRole('button', { name: '수정 저장' }));
 
     await waitFor(() => expect(mocks.updateDeptJobBox).toHaveBeenCalledTimes(1));
-    expect(mocks.updateDeptJobBox).toHaveBeenCalledWith(1, { deptTaskBoxNm: '기획조정', deptId: 'D1', sortOrdr: 1 });
+    // 편집을 시작할 때 읽은 버전을 보낸다(V2_168) — 그 사이 다른 사람이 저장했으면 서버가 409 로 막는다.
+    expect(mocks.updateDeptJobBox).toHaveBeenCalledWith(1, { deptTaskBoxNm: '기획조정', deptId: 'D1', sortOrdr: 1, version: 3 });
     expect(mocks.createDeptJobBox).not.toHaveBeenCalled();
+  });
+
+  it('수정이 409 면 덮어쓰지 않았다고 알리고 편집을 끝낸 뒤 목록을 다시 읽는다 — 옛 입력을 새 버전으로 다시 보내지 않는다', async () => {
+    const user = userEvent.setup();
+    mocks.updateDeptJobBox.mockRejectedValueOnce({ response: { status: 409, data: { success: false, code: 'C013' } } });
+    renderDialog();
+    const list = await screen.findByRole('list', { name: '업무함 목록' });
+    await user.click(within(list).getByRole('button', { name: '기획 수정' }));
+    const loadsBefore = mocks.getDeptJobBoxes.mock.calls.length;
+    await user.click(screen.getByRole('button', { name: '수정 저장' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('저장하지 않았습니다'), 'error'));
+    expect(screen.getByRole('form', { name: '업무함 등록' })).toBeInTheDocument();
+    await waitFor(() => expect(mocks.getDeptJobBoxes.mock.calls.length).toBeGreaterThan(loadsBefore));
+    expect(mocks.updateDeptJobBox).toHaveBeenCalledTimes(1);
   });
 
   it('부서 초기 조회 중에는 선택과 저장을 막고 조회 완료 뒤 작성한 이름을 유지한다', async () => {
@@ -237,7 +253,7 @@ describe('DeptJobBoxManageDialog', () => {
     expect(nameInput).toHaveValue('기획조정');
     expect(screen.getByTestId('mock-select')).toHaveValue('D2');
     await user.click(screen.getByRole('button', { name: '수정 저장' }));
-    await waitFor(() => expect(mocks.updateDeptJobBox).toHaveBeenCalledWith(1, { deptTaskBoxNm: '기획조정', deptId: 'D2', sortOrdr: 1 }));
+    await waitFor(() => expect(mocks.updateDeptJobBox).toHaveBeenCalledWith(1, { deptTaskBoxNm: '기획조정', deptId: 'D2', sortOrdr: 1, version: 3 }));
   });
 
   it('부서 조회 권한이 없으면 API를 부르지 않고 신규 미지정 안내와 수정의 기존 부서를 보존한다', async () => {
@@ -262,7 +278,7 @@ describe('DeptJobBoxManageDialog', () => {
     // 이벤트를 강제로 보내도 조회 권한 없는 수정에서 기존 소속을 제거할 수 없다.
     fireEvent.change(screen.getByTestId('mock-select'), { target: { value: '__none__' } });
     await user.click(screen.getByRole('button', { name: '수정 저장' }));
-    await waitFor(() => expect(mocks.updateDeptJobBox).toHaveBeenCalledWith(1, { deptTaskBoxNm: '기획조정', deptId: 'D1', sortOrdr: 1 }));
+    await waitFor(() => expect(mocks.updateDeptJobBox).toHaveBeenCalledWith(1, { deptTaskBoxNm: '기획조정', deptId: 'D1', sortOrdr: 1, version: 3 }));
     expect(mocks.getDeptTree).not.toHaveBeenCalled();
   });
 

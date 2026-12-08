@@ -365,7 +365,8 @@ public class EgovAuthenticationProvider implements AuthenticationProvider {
             // 또는 실패 경로(카운터 저장)의 커밋에 그대로 실려 영속되므로, 인증 전(前) 단계에서
             // 미인증 요청마다 쓰기를 유발하지 않는 편이 안전하다.
             user.unlockAccount();
-            log.info(">>> 잠금 기간 경과로 계정 자동 해제: {}", user.getUserId());
+            // 인증 결과를 알기 전이라 틀린 비밀번호 시도에서도 찍힌다 — 로그인 ID 대신 내부 식별자로 남긴다.
+            log.info(">>> 잠금 기간 경과로 계정 자동 해제: esntlId={}", user.getEsntlId());
             return;
         }
 

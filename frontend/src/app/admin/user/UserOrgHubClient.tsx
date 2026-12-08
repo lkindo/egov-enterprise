@@ -255,12 +255,12 @@ export default function UserOrgHubClient({
     } catch (error) {
       if (extractFieldErrors(error)) throw error;
       toast(failureMessage(error, '부서 저장 중 오류가 발생했습니다.'), 'error');
-      // 409 는 그사이 다른 관리자가 고친 것이다 — 덮어쓰지 않았다. 조직도를 다시 읽고, 창의 입력은 남긴 채 다시 저장하면 새로 읽은
-      //   버전으로 보내게 한다. 다시 읽기가 끝날 때까지 잠금을 쥔다 — 먼저 풀면 그 사이 누른 저장이 옛 버전을 또 보낸다.
+      // 409 는 그사이 다른 관리자가 고친 것이다 — 덮어쓰지 않았다. 조직도를 다시 읽고 창을 닫아, 최신 값으로 다시 열어 고치게 한다.
+      //   창의 옛 값 전체를 새 버전으로 다시 보내면 상대가 고친, 이쪽이 손대지 않은 칸까지 되돌린다(조용한 덮어쓰기). 다시 읽기가
+      //   끝날 때까지 잠금을 쥔다 — 먼저 풀면 그 사이 다시 연 창이 옛 버전을 잡는다.
       if (formMode !== 'create' && isConflictError(error)) {
-        const refreshed = await refetchDepts();
-        const latest = refreshed.data?.find((dept) => dept.ognzId === selectedItemId);
-        if (latest) openedDeptVersionRef.current = latest.version;
+        await refetchDepts();
+        setIsDeptModalOpen(false);
       }
     } finally { finishNonFormAction(operation); }
   };

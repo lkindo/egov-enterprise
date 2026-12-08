@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ExternalHrClient from '../ExternalHrClient';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
+import { operationKeys } from '@/queries/operation-keys';
 
 const mocks = vi.hoisted(() => ({
   getEvents: vi.fn(),
@@ -153,6 +155,18 @@ describe('ExternalHrClient useAppForm 소비', () => {
     mocks.getEvents.mockResolvedValue({ list: [{ evntSn: 1, evntNm: '가을 워크숍' }], total: 1, totalPage: 1 });
     fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
     expect(await screen.findByRole('option', { name: '가을 워크숍' })).toBeInTheDocument();
+  });
+
+  it('앱 설정의 QueryClient 에서도 행사 조회의 첫 503 은 오류 경계로 올리지 않고 등록 창이 알린다', async () => {
+    mocks.getEvents.mockRejectedValue({ response: { status: 503 } });
+    const appClient = createAppQueryClient();
+    // 앱 규칙은 5xx 를 한 번 재시도한다 — 시험에서는 기다리지 않게 그 조회만 재시도를 끈다.
+    appClient.setQueryDefaults(operationKeys.externalHrEventOptions, { retry: false });
+    render(<QueryClientProvider client={appClient}><ExternalHrClient initialPage={EMPTY_PAGE} /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: /인사 등록/ }));
+
+    expect(await screen.findByText('행사 목록을 불러오지 못했습니다.', { exact: false, selector: '[role="alert"]' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /최종 등록/ })).toBeInTheDocument();
   });
 
   it('ExternalHr: server field error를 보존한 값과 해당 필드에 연결한다', async () => {

@@ -122,6 +122,38 @@ class NotificationRetentionSchedulerTest {
     }
 
     @Test
+    @DisplayName("묶음 상한은 설정으로 바꾸고, 상한에 닿아 남은 행이 있으면 WARN 으로 알린다 — 다 지운 회차는 알리지 않는다")
+    @ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
+    void configuredCapWarnsOnlyWhenRowsRemain(org.springframework.boot.test.system.CapturedOutput output) {
+        setMonths(6);
+        ReflectionTestUtils.setField(scheduler, "maxBatchesPerRun", 2);
+        var remaining = new TreeSet<>(LongStream.rangeClosed(1, 1_200).boxed().toList());
+        when(transactionManager.getTransaction(any())).thenAnswer(invocation -> new SimpleTransactionStatus());
+        when(notificationRepository.findExpiredReadIds(any(), nullable(Long.class), any(Pageable.class)))
+                .thenAnswer(invocation -> {
+                    Long afterId = invocation.getArgument(1);
+                    Pageable page = invocation.getArgument(2);
+                    var candidates = afterId == null ? remaining : remaining.tailSet(afterId, false);
+                    return candidates.stream().limit(page.getPageSize()).toList();
+                });
+        when(notificationRepository.deleteExpiredReadByIds(any(), any())).thenAnswer(invocation -> {
+            List<Long> ids = invocation.getArgument(0);
+            int beforeDelete = remaining.size();
+            remaining.removeAll(ids);
+            return beforeDelete - remaining.size();
+        });
+
+        scheduler.purgeReadNotifications();
+        assertThat(remaining).as("설정한 2묶음(1,000건)만 정리한다").hasSize(200);
+        assertThat(output.getOut()).contains("[notification-retention] 한 회차 상한");
+
+        int seen = output.getOut().length();
+        scheduler.purgeReadNotifications();
+        assertThat(remaining).isEmpty();
+        assertThat(output.getOut().substring(seen)).doesNotContain("한 회차 상한");
+    }
+
+    @Test
     @DisplayName("한 회차에 읽은 만료 알림은 최대 10,000건만 정리하며 다음 회차에서 나머지를 처리한다")
     void capsRowsPerRunAndContinuesOnNextRun() {
         setMonths(6);
