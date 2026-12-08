@@ -269,10 +269,13 @@ function keyProbeProblems(testSource: string, testFile: string, callee: string, 
   walk(sourceFile, (node) => {
     if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || !['it', 'test'].includes(node.expression.text)) return;
     const run = node.arguments[1];
-    if (run === undefined || !(ts.isArrowFunction(run) || ts.isFunctionExpression(run)) || !ts.isBlock(run.body)) return;
-    for (const statement of run.body.statements) {
-      const call = ts.isExpressionStatement(statement) ? statement.expression : undefined;
-      if (call === undefined || !ts.isCallExpression(call) || !ts.isIdentifier(call.expression) || call.expression.text !== KEY_PROBE) continue;
+    if (run === undefined || !(ts.isArrowFunction(run) || ts.isFunctionExpression(run))) return;
+    // 블록 본문은 최상위 문장만, 식 하나짜리 화살표 본문(`() => expectPageSizeInQueryKey(…)`)은 그 식을 본다.
+    const direct = ts.isBlock(run.body)
+      ? run.body.statements.flatMap((statement) => (ts.isExpressionStatement(statement) ? [statement.expression] : []))
+      : [run.body];
+    for (const call of direct) {
+      if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression) || call.expression.text !== KEY_PROBE) continue;
       const probe = call.arguments[0];
       if (probe === undefined || !ts.isArrowFunction(probe) || probe.parameters.length !== 1) continue;
       const size = probe.parameters[0]!.name;
@@ -283,6 +286,8 @@ function keyProbeProblems(testSource: string, testFile: string, callee: string, 
     }
   });
   const wanted = [...screenSlots].sort().join(',');
+  // 화면의 자리를 가르지 못했으면(펼친 객체로 넘긴 경우 등) 판정이 어느 자리를 바꿔 보는지도 대조할 수 없다 — 일치로 치지 않는다.
+  if (wanted === '') return [`${testFile}: 화면이 ${callee} 에 크기를 넘기는 자리를 가를 수 없다 — 인자나 객체 속성으로 직접 넘기세요`];
   if (probed.includes(wanted)) return [];
   return probed.some((slots) => slots !== '')
     ? [`${testFile}: ${KEY_PROBE} 가 ${callee} 의 크기 자리(${wanted})만 바꿔 보지 않는다 — 화면이 크기를 넘기는 자리와 같아야 한다`]
@@ -518,8 +523,12 @@ describe('페이지당 건수 채택 census', () => {
       ].join('\n');
       const check = (source: string, screenSlots: readonly string[] = ['1']) => keyProbeProblems(source, 'x.test.ts', 'surveyListOptions', screenSlots);
       expect(check(UNIT)).toEqual([]);
-      // 객체 인자의 줄임 속성(`{ page: 2, size }`)도 값이다.
+      // 객체 인자의 줄임 속성(`{ page: 2, size }`)도 값이고, 식 하나짜리 화살표 본문도 시험이 직접 부른 것이다.
       expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions({ page: 2, size })'), ['0.size'])).toEqual([]);
+      expect(check(UNIT.replace('() => {\n  expectPageSizeInQueryKey((size) => surveyListOptions(2, size));\n}', '() => expectPageSizeInQueryKey((size) => surveyListOptions(2, size))'))).toEqual([]);
+      // 화면의 자리를 가르지 못하면 판정의 자리도 대조할 수 없다 — 양쪽이 모두 비어도 일치가 아니다.
+      expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions({ ...paging(size, 20) })'), []))
+        .toEqual(['x.test.ts: 화면이 surveyListOptions 에 크기를 넘기는 자리를 가를 수 없다 — 인자나 객체 속성으로 직접 넘기세요']);
       // 화면은 둘째 인자로 크기를 넘기는데 판정이 쪽 번호를 바꿔 보거나 함께 바꾸면, 크기를 키에 고정한 factory 도 통과한다.
       const wrongSlot = ['x.test.ts: expectPageSizeInQueryKey 가 surveyListOptions 의 크기 자리(1)만 바꿔 보지 않는다 — 화면이 크기를 넘기는 자리와 같아야 한다'];
       expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions(size, 20)'))).toEqual(wrongSlot);

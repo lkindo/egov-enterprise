@@ -32,12 +32,13 @@ const mocks = vi.hoisted(() => ({
   notFound: vi.fn(() => { throw new Error('NEXT_NOT_FOUND'); }),
   permissions: ['SURVEY_READ', 'SURVEY_SUBMIT'] as string[],
   authLoading: false,
+  signedOut: false,
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }), notFound: mocks.notFound }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({
-    user: mocks.authLoading ? null : { permissions: mocks.permissions, authorizationVersion: 'test' },
+    user: mocks.authLoading || mocks.signedOut ? null : { permissions: mocks.permissions, authorizationVersion: 'test' },
     loading: mocks.authLoading,
   }),
 }));
@@ -98,6 +99,7 @@ describe('설문 응답 제출', () => {
     vi.clearAllMocks();
     mocks.permissions = ['SURVEY_READ', 'SURVEY_SUBMIT'];
     mocks.authLoading = false;
+    mocks.signedOut = false;
     mocks.getQuestions.mockResolvedValue(QUESTIONS);
     mocks.getSurvey.mockResolvedValue(OPEN_SURVEY);
     mocks.submitAnswers.mockResolvedValue(1);
@@ -256,6 +258,16 @@ describe('설문 응답 제출', () => {
     const submit = screen.getByRole('button', { name: '응답 제출' });
     expect(submit).toBeDisabled();
     expect(submit).toHaveAccessibleDescription('응답 권한을 확인하는 중입니다.');
+  });
+
+  it('사용자 조회가 끝났는데 사용자 정보가 없으면 확인 중이 아니라 제출할 수 없다고 알린다', async () => {
+    mocks.signedOut = true;
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('radio', { name: '만족' }));
+    const submit = screen.getByRole('button', { name: '응답 제출' });
+    expect(submit).toBeDisabled();
+    expect(submit).toHaveAccessibleDescription('설문 응답 권한이 없어 제출할 수 없습니다.');
   });
 
   it('[DIP B4 P6, D4] 선택지가 있는 모든 문항에 답해야 제출할 수 있다 — 남은 문항 수를 말한다', async () => {
