@@ -270,11 +270,13 @@ function keyProbeProblems(testSource: string, testFile: string, callee: string, 
     if (!ts.isCallExpression(node) || !ts.isIdentifier(node.expression) || !['it', 'test'].includes(node.expression.text)) return;
     const run = node.arguments[1];
     if (run === undefined || !(ts.isArrowFunction(run) || ts.isFunctionExpression(run))) return;
-    // 블록 본문은 최상위 문장만, 식 하나짜리 화살표 본문(`() => expectPageSizeInQueryKey(…)`)은 그 식을 본다.
+    // 블록 본문은 최상위 문장만, 식 하나짜리 화살표 본문(`() => expectPageSizeInQueryKey(…)`)은 그 식을 본다(감싼 괄호는 벗긴다).
     const direct = ts.isBlock(run.body)
       ? run.body.statements.flatMap((statement) => (ts.isExpressionStatement(statement) ? [statement.expression] : []))
       : [run.body];
-    for (const call of direct) {
+    for (const expression of direct) {
+      let call: ts.Expression = expression;
+      while (ts.isParenthesizedExpression(call)) call = call.expression;
       if (!ts.isCallExpression(call) || !ts.isIdentifier(call.expression) || call.expression.text !== KEY_PROBE) continue;
       const probe = call.arguments[0];
       if (probe === undefined || !ts.isArrowFunction(probe) || probe.parameters.length !== 1) continue;
@@ -353,8 +355,14 @@ function judgePageSizeScreen(file: string, code: string): PageSizeVerdict {
       problems.push(`${line}행: 표에 넘긴 크기(${[...identifiers].join(', ')})가 queryKey 에도 factory 인자에도 없다`);
       continue;
     }
+    // 자리는 화면마다 가른다 — factory 별로 모은 뒤에 보면 한 화면의 '가르지 못함'이 다른 화면의 자리에 가려진다.
+    const slots = argumentSlots(binding, identifiers);
+    if (slots.length === 0) {
+      problems.push(`${line}행: 크기(${[...identifiers].join(', ')})를 factory 에 넘기는 자리를 가를 수 없다 — 인자나 객체 속성으로 직접 넘기세요`);
+      continue;
+    }
     factoryKeys.push(factoryKey(sourceFile, binding));
-    sizeSlots.push(argumentSlots(binding, identifiers).join(','));
+    sizeSlots.push(slots.join(','));
   }
   return { kind, problems, factoryKeys, sizeSlots };
 }
@@ -460,6 +468,9 @@ describe('페이지당 건수 채택 census', () => {
       expect(judge(SURVEY_LIKE)).toEqual({ kind: 'factory', problems: [], factoryKeys: ['@/queries/survey-query-options#surveyListOptions'], sizeSlots: ['1'] });
       const objectArgument = SURVEY_LIKE.replace('surveyListOptions(page, pageSize)', 'surveyListOptions({ page, size: pageSize })');
       expect(judge(objectArgument).sizeSlots).toEqual(['0.size']);
+      // 펼친 객체로 넘기면 어느 자리가 크기인지 가를 수 없다 — 그 화면에서 바로 red 다(다른 화면의 자리에 가려지지 않는다).
+      const spreadArgument = SURVEY_LIKE.replace('surveyListOptions(page, pageSize)', 'surveyListOptions({ ...paging(pageSize, 20) })');
+      expect(judge(spreadArgument).problems).toEqual(['6행: 크기(pageSize)를 factory 에 넘기는 자리를 가를 수 없다 — 인자나 객체 속성으로 직접 넘기세요']);
     });
 
     it('factory 인자에서 크기를 빼면 red 다(종전 판정은 queryKey: 가 없어 건너뛰었다)', () => {
@@ -526,6 +537,7 @@ describe('페이지당 건수 채택 census', () => {
       // 객체 인자의 줄임 속성(`{ page: 2, size }`)도 값이고, 식 하나짜리 화살표 본문도 시험이 직접 부른 것이다.
       expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions({ page: 2, size })'), ['0.size'])).toEqual([]);
       expect(check(UNIT.replace('() => {\n  expectPageSizeInQueryKey((size) => surveyListOptions(2, size));\n}', '() => expectPageSizeInQueryKey((size) => surveyListOptions(2, size))'))).toEqual([]);
+      expect(check(UNIT.replace('() => {\n  expectPageSizeInQueryKey((size) => surveyListOptions(2, size));\n}', '() => (expectPageSizeInQueryKey((size) => surveyListOptions(2, size)))'))).toEqual([]);
       // 화면의 자리를 가르지 못하면 판정의 자리도 대조할 수 없다 — 양쪽이 모두 비어도 일치가 아니다.
       expect(check(UNIT.replace('surveyListOptions(2, size)', 'surveyListOptions({ ...paging(size, 20) })'), []))
         .toEqual(['x.test.ts: 화면이 surveyListOptions 에 크기를 넘기는 자리를 가를 수 없다 — 인자나 객체 속성으로 직접 넘기세요']);
