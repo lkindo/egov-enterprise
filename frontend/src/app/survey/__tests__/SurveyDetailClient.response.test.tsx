@@ -30,9 +30,13 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   push: vi.fn(),
   notFound: vi.fn(() => { throw new Error('NEXT_NOT_FOUND'); }),
+  permissions: ['SURVEY_READ', 'SURVEY_SUBMIT'] as string[],
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mocks.push }), notFound: mocks.notFound }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { permissions: mocks.permissions, authorizationVersion: 'test' } }),
+}));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/services/foundation/survey/SurveyParticipationService', () => ({
   surveyParticipationService: {
@@ -88,6 +92,7 @@ function renderClient(client = new QueryClient({ defaultOptions: { queries: { re
 describe('설문 응답 제출', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.permissions = ['SURVEY_READ', 'SURVEY_SUBMIT'];
     mocks.getQuestions.mockResolvedValue(QUESTIONS);
     mocks.getSurvey.mockResolvedValue(OPEN_SURVEY);
     mocks.submitAnswers.mockResolvedValue(1);
@@ -224,6 +229,18 @@ describe('설문 응답 제출', () => {
 
     await screen.findByRole('radio', { name: '만족' });
     expect(screen.getByRole('button', { name: '응답 제출' })).toBeDisabled();
+  });
+
+  it('조회 권한만 있으면 모든 문항에 답해도 제출이 닫혀 있고 요청을 보내지 않는다', async () => {
+    mocks.permissions = ['SURVEY_READ'];
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('radio', { name: '만족' }));
+    const submit = screen.getByRole('button', { name: '응답 제출' });
+    expect(submit).toBeDisabled();
+    expect(screen.getByText('설문 응답 권한이 없어 제출할 수 없습니다.')).toBeInTheDocument();
+    fireEvent.click(submit);
+    expect(mocks.submitAnswers).not.toHaveBeenCalled();
   });
 
   it('[DIP B4 P6, D4] 선택지가 있는 모든 문항에 답해야 제출할 수 있다 — 남은 문항 수를 말한다', async () => {
