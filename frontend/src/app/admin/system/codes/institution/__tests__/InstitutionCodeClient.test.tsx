@@ -19,7 +19,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -166,8 +166,11 @@ describe('기관코드 수신 처리 — 없는 원장 반영을 약속하지 �
     await screen.findAllByText('서울특별시');
 
     // 행 키는 수신 한 건의 식별자다 — 작업 번호만 쓰면 기관이 다른 같은 번호 행끼리 겹친다.
-    expect(screen.getAllByTestId('table-row').map((row) => row.getAttribute('data-row-key')))
-      .toEqual(['20260828:A001:1', '20260828:A001:2']);
+    const rows = screen.getAllByTestId('table-row');
+    expect(rows.map((row) => row.getAttribute('data-row-key'))).toEqual(['20260828:A001:1', '20260828:A001:2']);
+    // 처리 단추가 없는 조회 전용 담당자도 두 건을 가르도록 각 행에 작업 번호가 보인다.
+    expect(within(rows[0]!).getByText('1')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('2')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: BUTTON_NAME })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '서울특별시 20260828 작업 번호 2 수신 건 처리 완료로 표시' }));
 
