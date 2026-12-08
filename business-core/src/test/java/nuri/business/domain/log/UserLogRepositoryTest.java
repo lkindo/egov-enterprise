@@ -153,39 +153,6 @@ class UserLogRepositoryTest extends PersistenceTestSupport {
         assertThat(result).isNotNull();
     }
 
-    @Test
-    @DisplayName("오래된 로그 삭제 테스트")
-    void deleteOldLogs() {
-        // given
-        User user = User.builder()
-                .userId("user03")
-                .userNm("Tester3")
-                .pswd("password")
-                .esntlId("ESNTL_03")
-                .build();
-        entityManager.persist(user);
-
-        UserLog oldLog = UserLog.builder()
-                .ocrnYmd("20000101") // 아주 오래된 날짜
-                .dmndUserId("ESNTL_03")
-                .srvcNm("OldService")
-                .mthdNm("oldMethod")
-                .crtCnt(1)
-                .build();
-        userLogRepository.save(oldLog);
-        entityManager.flush();
-        entityManager.clear();
-
-        // when
-        userLogRepository.deleteOldLogs(6); // 6개월 이전 데이터 삭제
-        entityManager.flush();
-        entityManager.clear();
-
-        // then
-        Page<UserLog> result = userLogRepository.searchUserLogs(null, null, null, PageRequest.of(0, 10));
-        assertThat(result.getContent()).isEmpty(); // 전부 삭제되었어야 함
-    }
-
     /**
      * [2026-10-20] 통계 서비스가 이 질의의 열을 순서로 읽는다 — [일자, 조회, 등록, 수정, 삭제]. 순서가 바뀌면 화면의 '조회 요청' 에
      * 등록 수가 실리는데 타입으로는 잡히지 않는다. 그래서 실제로 실행해 값마다 다른 숫자로 열을 가린다. 같은 날의 여러 행(사용자·서비스별)은

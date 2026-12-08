@@ -6,8 +6,6 @@ import org.springframework.data.domain.Pageable;
 public interface UserLogRepositoryCustom {
     Page<UserLog> searchUserLogs(String searchWrd, String searchBgnDe, String searchEndDe, Pageable pageable);
 
-    void deleteOldLogs(int months);
-
     int deleteExpiredBatch(String cutoffYmd, int batchSize);
 
     /**

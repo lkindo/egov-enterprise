@@ -265,6 +265,9 @@ public class DurableJobRetentionScheduler {
         } else if (!aborted) {
             // 꼬리→선두 순환 직후 상한에 닿은 경우 0으로 표시해 다음 실행이 선두부터 이어 가게 한다.
             resumeAfterJobSn.set(cursorJobSn == null ? BigInteger.ZERO : cursorJobSn);
+            // 한 회차 상한에 닿아 순환을 다 돌지 못했다 — 매일 닿으면 성공 행이 보존기간을 넘겨 쌓이므로 알린다.
+            log.warn("[durable-work-retention] 한 회차 상한({}묶음 × {}건)에 닿아 남은 완료 작업은 다음 실행에서 이어서 정리한다",
+                    MAX_BATCHES_PER_RUN, BATCH_SIZE);
         } else if (cursorJobSn != null) {
             resumeAfterJobSn.set(cursorJobSn);
         }

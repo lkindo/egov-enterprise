@@ -27,6 +27,7 @@ export const DeptJobBoxDtoSchema = /*#__PURE__*/ (() => z.object({
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   lastMdfrId: z.string().optional().nullable(),
   mdfcnDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  version: z.number().int().min(0).optional(),
 }))();
 export type DeptJobBoxDto = z.infer<typeof DeptJobBoxDtoSchema>;
 
@@ -145,6 +146,7 @@ export const DeptJobBoxDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   deptTaskBoxNm: z.string().min(0).max(100),
   deptId: z.string().min(0).max(20).optional(),
   sortOrdr: z.number().int().optional(),
+  version: z.number().int().min(0).optional(),
 }))();
 
 export const DeptJobBoxDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -157,6 +159,7 @@ export const DeptJobBoxDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   lastMdfrId: z.string().optional().nullable(),
   mdfcnDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  version: z.number().int().min(0).optional().nullable(),
 }))();
 
 export const DeptJobAssigneeRequestRequestSchema = /*#__PURE__*/ (() => z.object({

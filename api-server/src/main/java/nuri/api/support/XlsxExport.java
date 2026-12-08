@@ -45,6 +45,12 @@ public final class XlsxExport {
     /** 서버측 전체 결과 export 의 행 상한. */
     public static final int MAX_EXPORT_ROWS = 100_000;
 
+    /**
+     * 전량 export 가 한 번에 읽는 쪽 크기 — 상한보다 하나 더 읽고, 읽은 행 수로 {@link #assertWithinCap} 을 다시 본다. 미리 센
+     * 건수만큼만 읽으면 세는 사이에 들어온 새 행이 최신순 첫 쪽을 채워 기간의 가장 오래된 행이 파일에서 조용히 빠진다.
+     */
+    public static final int READ_PAGE_SIZE = MAX_EXPORT_ROWS + 1;
+
     /** SXSSF 메모리 창 — 이 행 수를 넘는 행은 임시 파일로 flush 되어 힙에 남지 않는다. */
     private static final int SXSSF_ROW_WINDOW = 200;
 

@@ -357,6 +357,26 @@ class AuthServiceImplTest {
         }
 
         @Test
+        @DisplayName("같은 계정의 다른 로그인이 같은 순간 행을 먼저 만들면 그 행을 이 로그인의 토큰으로 고친다 — 키 충돌로 로그인이 실패하지 않는다")
+        void concurrentFirstLoginUpdatesTheRowThatWon() {
+            RefreshToken winner = RefreshToken.builder()
+                    .userId(ESNTL_ID).rfshTkn("other-login")
+                    .exprtnDt(ServiceTime.toLocal(Instant.now().plus(Duration.ofDays(7)))).build();
+            // 조회 때는 없었고(둘 다 새 행을 만든다), 저장에서 진 뒤 다시 읽으면 이긴 쪽의 행이 있다.
+            given(refreshTokenRepository.findById(ESNTL_ID)).willReturn(Optional.empty()).willReturn(Optional.of(winner));
+            given(refreshTokenRepository.save(any(RefreshToken.class)))
+                    .willThrow(new org.springframework.dao.DataIntegrityViolationException("pk_tb_rfsh_tkn"))
+                    .willAnswer(invocation -> invocation.getArgument(0));
+
+            assertThat(authService.login(loginRequest(null), CLIENT_IP).getAccessToken()).isEqualTo("access-token");
+
+            ArgumentCaptor<RefreshToken> saved = ArgumentCaptor.forClass(RefreshToken.class);
+            verify(refreshTokenRepository, org.mockito.Mockito.times(2)).save(saved.capture());
+            assertThat(saved.getAllValues().get(1)).isSameAs(winner);
+            assertThat(winner.getRfshTkn()).isEqualTo(nuri.business.domain.auth.RefreshTokenDigest.of("refresh-token"));
+        }
+
+        @Test
         @DisplayName("로그인 성공은 감사 로그를 남긴다 — tb_login_log 는 비어 있으면 안 된다")
         void writesLoginAuditRecord() {
             authService.login(loginRequest(null), CLIENT_IP);

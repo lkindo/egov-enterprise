@@ -11,8 +11,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.transaction.annotation.Transactional;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -117,16 +115,6 @@ public class UserLogRepositoryImpl implements UserLogRepositoryCustom {
         Long total = entityManager.createQuery(countCq).getSingleResult();
 
         return new PageImpl<>(Objects.requireNonNull(content), pageable, total);
-    }
-
-    @Override
-    @Transactional
-    public void deleteOldLogs(int months) {
-        String targetDe = LocalDate.now().minusMonths(months).format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String sql = "DELETE FROM tb_user_log WHERE OCRN_YMD < :targetDe";
-        entityManager.createNativeQuery(sql)
-                .setParameter("targetDe", targetDe)
-                .executeUpdate();
     }
 
     /**

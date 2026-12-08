@@ -24,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { PagePagination } from '@/components/common/PagePagination';
 import { deptJobUserService } from '@/services/business/user/deptJob/DeptJobUserService';
 import { deptAdminService } from '@/services/foundation/system/DeptAdminService';
@@ -170,6 +171,8 @@ function DeptJobBoxManageDialogContent({ onClose }: { onClose: () => void }) {
         // 부서 조회 권한은 업무함 수정 권한과 별개다. 조회 불가 시 기존 소속을 변경하지 않는다.
         deptId: (canReadDepartments ? values.deptId : editing?.deptId) || undefined,
         ...(values.sortOrdr ? { sortOrdr: Number(values.sortOrdr) } : {}),
+        // 편집을 시작할 때 읽은 버전을 보낸다 — 그 사이 다른 사람이 저장했으면 서버가 409 로 막는다(V2_168).
+        ...(editing ? { version: editing.version ?? undefined } : {}),
       };
       if (editing) {
         await deptJobUserService.updateDeptJobBox(editing.deptTaskBoxSn, payload);
@@ -183,6 +186,14 @@ function DeptJobBoxManageDialogContent({ onClose }: { onClose: () => void }) {
       form.reset(EMPTY_FORM);
       invalidate();
     } catch (error) {
+      if (editing && isConflictError(error)) {
+        // 덮어쓰지 않았다 — 목록을 다시 읽어 지금 값과 비교하게 한다. 입력은 남기고, 다시 저장하면 새로 읽은 버전으로 보낸다.
+        toast('다른 사용자가 먼저 이 업무함을 고쳐 저장해서, 이 변경은 저장하지 않았습니다. 지금 값을 다시 불러왔으니 비교한 뒤 다시 저장하세요.', 'error');
+        const refreshed = await refetch();
+        const latest = refreshed.data?.list?.find((box) => box.deptTaskBoxSn === editing.deptTaskBoxSn);
+        if (latest) setEditing(latest);
+        return;
+      }
       if (!form.applyServerErrors(error)) {
         toast(extractErrorMessage(error, editing ? '업무함 수정에 실패했습니다.' : '업무함 등록에 실패했습니다.'), 'error');
       }

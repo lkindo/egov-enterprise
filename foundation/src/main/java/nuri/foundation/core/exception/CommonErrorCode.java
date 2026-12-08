@@ -24,7 +24,11 @@ public enum CommonErrorCode implements ErrorCode {
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "C011", "Unsupported Media Type"),
     INVALID_STATE(HttpStatus.BAD_REQUEST, "C012", "Invalid State Transition"),
     CONCURRENT_MODIFICATION(HttpStatus.CONFLICT, "C013", "Concurrent Modification Conflict"),
-    /** 다른 자원이 참조 중이라 삭제/변경할 수 없을 때. (예: 소속 사용자나 하위 부서가 남아 있는 부서 삭제) */
+    /**
+     * 요청은 올바르지만 자원의 현재 상태와 충돌해 처리할 수 없을 때 — 고칠 입력이 없어 400 이 아니다. 참조가 남은 삭제(소속 사용자나
+     * 하위 부서가 남은 부서), 정원·마감·비활성으로 받지 않는 신청·가입, 보관 한도에 닿은 저장이 여기에 든다. 동시 수정 충돌은
+     * {@link #CONCURRENT_MODIFICATION} 이다 — 화면은 둘을 코드로 가른다.
+     */
     RESOURCE_IN_USE(HttpStatus.CONFLICT, "C014", "Resource In Use"),
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "C015", "Too Many Requests"),
 

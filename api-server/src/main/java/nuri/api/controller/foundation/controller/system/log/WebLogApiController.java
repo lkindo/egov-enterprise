@@ -96,8 +96,9 @@ public class WebLogApiController {
         int totalCount = (int) webLogManageService.selectWebLogList(searchDto).getTotalElements();
         XlsxExport.assertWithinCap(totalCount);
 
-        searchDto.setPageUnit(Math.max(totalCount, 1));
+        searchDto.setPageUnit(XlsxExport.READ_PAGE_SIZE);
         List<WebLogDto> rows = webLogManageService.selectWebLogList(searchDto).getContent();
+        XlsxExport.assertWithinCap(rows.size());
 
         return XlsxExport.attachment("web-logs.xlsx", "web-logs",
                 new String[]{"웹 로그 일련번호", "URL", "요청자 ID", "요청 IP", "발생일자", "처리시간(ms)"},

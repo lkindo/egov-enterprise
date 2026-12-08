@@ -186,7 +186,17 @@ public class AuthServiceImpl implements AuthService {
                         .rfshTkn(storedDigest)
                         .exprtnDt(refreshExpiry)
                         .build());
-        refreshTokenRepository.save(rt);
+        try {
+            refreshTokenRepository.save(rt);
+        } catch (org.springframework.dao.DataIntegrityViolationException raced) {
+            // 로그아웃 직후 같은 계정의 두 로그인이 같은 순간 행을 새로 만들면 한쪽이 키 충돌로 진다. 일반 로그인(트랜잭션 밖)이면
+            //   먼저 생긴 행을 이 로그인의 토큰으로 고친다 — 단일 세션이라 나중 저장이 남는다. 트랜잭션 안(MFA 완료)에서는 이미
+            //   롤백 표시가 붙어 다시 쓸 수 없으므로 그대로 올린다.
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) throw raced;
+            nuri.business.domain.auth.RefreshToken winner = refreshTokenRepository.findById(esntlId).orElseThrow(() -> raced);
+            winner.updateToken(storedDigest, refreshExpiry);
+            refreshTokenRepository.save(winner);
+        }
 
         // 로그인 감사 기록 — 개인정보 열람 이력과 같은 계열의 법정 기록이다.
         //   비동기(logExecutor)이고 내부에서 예외를 흡수하므로 로그인 응답을 지연·차단하지 않는다.

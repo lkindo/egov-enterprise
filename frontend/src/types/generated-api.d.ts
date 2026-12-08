@@ -6716,6 +6716,11 @@ export interface components {
             readonly lastMdfrId?: string | null;
             /** Format: date-time */
             readonly mdfcnDt?: string | null;
+            /**
+             * Format: int32
+             * @description 낙관적 잠금 버전(V2_168). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.
+             */
+            version?: number;
         };
         /** @description 커뮤니티 소개·기본 정보 수정(운영자) */
         ProfileRequest: {
@@ -11837,17 +11842,17 @@ export interface components {
              * Format: int64
              * @description 총 사용자 수
              */
-            totalUsers?: number;
+            totalUsers: number;
             /**
              * Format: int64
              * @description 총 게시글 수
              */
-            totalPosts?: number;
+            totalPosts: number;
             /**
              * Format: int64
              * @description 오늘 접속(로그인) 수
              */
-            todayConnects?: number;
+            todayConnects: number;
         };
         ApiResponsePageResponsePopupDto: {
             success?: boolean;
@@ -41007,6 +41012,8 @@ export interface operations {
                 page?: number;
                 /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 size?: number;
+                /** @description 처리 상태(PENDING·RETRY·RUNNING·SUCCEEDED·FAILED). 비우면 전체 */
+                status?: string;
             };
             header?: never;
             path?: never;

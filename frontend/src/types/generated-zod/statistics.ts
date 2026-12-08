@@ -37,9 +37,9 @@ export const ApiResponseSummaryStatsDtoSchema = /*#__PURE__*/ (() => z.object({
 export type ApiResponseSummaryStatsDto = z.infer<typeof ApiResponseSummaryStatsDtoSchema>;
 
 export const SummaryStatsDtoSchema = /*#__PURE__*/ (() => z.object({
-  totalUsers: z.number().int().optional(),
-  totalPosts: z.number().int().optional(),
-  todayConnects: z.number().int().optional(),
+  totalUsers: z.number().int(),
+  totalPosts: z.number().int(),
+  todayConnects: z.number().int(),
 }))();
 export type SummaryStatsDto = z.infer<typeof SummaryStatsDtoSchema>;
 
@@ -98,13 +98,13 @@ export const ApiResponseSummaryStatsDtoResponseSchema = /*#__PURE__*/ (() => z.o
 }))();
 
 export const SummaryStatsDtoRequestSchema = /*#__PURE__*/ (() => z.object({
-  totalUsers: z.number().int().optional(),
-  totalPosts: z.number().int().optional(),
-  todayConnects: z.number().int().optional(),
+  totalUsers: z.number().int(),
+  totalPosts: z.number().int(),
+  todayConnects: z.number().int(),
 }))();
 
 export const SummaryStatsDtoResponseSchema = /*#__PURE__*/ (() => z.object({
-  totalUsers: z.number().int().optional().nullable(),
-  totalPosts: z.number().int().optional().nullable(),
-  todayConnects: z.number().int().optional().nullable(),
+  totalUsers: z.number().int(),
+  totalPosts: z.number().int(),
+  todayConnects: z.number().int(),
 }))();

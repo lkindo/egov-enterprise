@@ -80,8 +80,9 @@ public class SystemLogApiController {
 
         // 화면 페이징 값이 무엇이든 export 는 전량이다(0건이어도 pageUnit 하한 가드가 기본값으로 수렴).
         searchDto.setPageIndex(1);
-        searchDto.setPageUnit(Math.max(totalCount, 1));
+        searchDto.setPageUnit(XlsxExport.READ_PAGE_SIZE);
         List<SysLogDto> rows = logManageService.selectSysLogList(searchDto);
+        XlsxExport.assertWithinCap(rows.size());
 
         return XlsxExport.attachment("system-logs.xlsx", "system-logs",
                 new String[]{"로그 일련번호", "요청 ID", "서비스명", "메서드명", "처리구분", "처리시간",

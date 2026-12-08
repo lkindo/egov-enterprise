@@ -81,7 +81,7 @@ DB 계층이며, 앱과 같은 DB 계정의 실수·주입을 막는다.
 [`NotificationRepository`](../../business-app/src/main/java/nuri/business/domain/notification/NotificationRepository.java),
 [`application.yml`](../../api-server/src/main/resources/application.yml)의 `nuri.notification.retention.*`.
 기본 cron 은 매일 04:30 Asia/Seoul(로그 파기 04:00 뒤)이고 `nuri.notification.retention.cron` 으로 바꿀 수 있다.
-한 회차는 알림 번호 순으로 최대 500건씩 20묶음을 정리하고 묶음마다 따로 커밋한다. 분산 잠금 임대와
+한 회차는 알림 번호 순으로 최대 500건씩 기본 20묶음(`nuri.notification.retention.max-batches-per-run`)을 정리하고 묶음마다 따로 커밋한다. 상한에 닿으면 WARN 으로 알리므로, 매 회차 닿으면 상한을 올린다. 분산 잠금 임대와
 트랜잭션 배리어를 확보한 묶음만 정리한다. 남은 만료 행은 다음 회차에 정리한다.
 
 켜는 방법(2026-09-24 결정): 운영 배포는 `docker-compose.prod.yml` 이
@@ -102,7 +102,7 @@ DB 계층이며, 앱과 같은 DB 계정의 실수·주입을 막는다.
 
 | 데이터 | 현재 처리 | 설정·제약 | 운영 확인 사항 |
 |---|---|---|---|
-| `tb_sms_info`·`tb_sms_rcptn` | 만료 배치 파기(선택) — 발송 건의 `crt_dt` 가 기준이고 수신자를 먼저 지운다 | `nuri.sms.retention.enabled` 기본 `false`, `months` 기본 `6` — 1 미만이면 켜져 있어도 삭제하지 않는다. 한 번에 500건씩 20묶음까지 따로 커밋한다 | 켜기 전에 보존 기간을 처리방침과 맞춘다. 결과가 확정되지 않은(`P`) 수신자도 기간이 지나면 지운다 — 내구 작업은 발송 건이 없으면 아무것도 하지 않는다 |
+| `tb_sms_info`·`tb_sms_rcptn` | 만료 배치 파기(선택) — 발송 건의 `crt_dt` 가 기준이고 수신자를 먼저 지운다 | `nuri.sms.retention.enabled` 기본 `false`, `months` 기본 `6` — 1 미만이면 켜져 있어도 삭제하지 않는다. 한 번에 500건씩 기본 20묶음(`max-batches-per-run`)까지 따로 커밋하고, 상한에 닿으면 WARN 으로 알린다 | 켜기 전에 보존 기간을 처리방침과 맞춘다. 결과가 확정되지 않은(`P`) 수신자도 기간이 지나면 지운다 — 내구 작업은 발송 건이 없으면 아무것도 하지 않는다 |
 
 정본 구현: [`SmsRetentionScheduler`](../../business-app/src/main/java/nuri/business/service/sms/SmsRetentionScheduler.java),
 [`SmsRepository`](../../business-app/src/main/java/nuri/business/domain/sms/SmsRepository.java)·[`SmsRecptnRepository`](../../business-app/src/main/java/nuri/business/domain/sms/SmsRecptnRepository.java),
@@ -118,7 +118,7 @@ DB 계층이며, 앱과 같은 DB 계정의 실수·주입을 막는다.
 
 | 데이터 | 현재 처리 | 설정·제약 | 운영 확인 사항 |
 |---|---|---|---|
-| `tb_email_dsptch_manage` | 만료 배치 파기(선택) — 결과가 확정된(`S`·`F`) 첨부 없는 발송만, 마지막 시도 시각 `dsptch_dt`(없으면 `crt_dt`)가 기준이다 | `nuri.mail.retention.enabled` 기본 `false`, `months` 기본 `6` — 1 미만이면 켜져 있어도 삭제하지 않는다. 한 번에 500건씩 20묶음까지 따로 커밋한다 | 켜기 전에 보존 기간을 처리방침과 맞춘다. 대기(`Q`)·결과 미확정(`P`) 발송은 내구 작업·재발송이 아직 쓸 수 있어 남기고, 재발송으로 결과가 확정되면 그 마지막 시도로부터 보존 기간이 지난 뒤 지운다. 읽은 뒤 재발송된 행은 지우는 쿼리가 조건을 다시 보아 남긴다. 첨부가 있는 발송은 남긴다 — 이 행이 첨부를 보낸 사람만 열게 하는 개인 참조라서, 지우면 전체 파일 열람 권한 관리자가 그 첨부를 열 수 있게 된다. 첨부와 그 발송 이력은 기관 `attachment-operations` 통제에서 함께 처분한다(GAP-FILE-001). 발신자나 관리자가 이력을 직접 지우면 다른 참조가 남지 않은 첨부도 함께 거둔다 |
+| `tb_email_dsptch_manage` | 만료 배치 파기(선택) — 결과가 확정된(`S`·`F`) 첨부 없는 발송만, 마지막 시도 시각 `dsptch_dt`(없으면 `crt_dt`)가 기준이다 | `nuri.mail.retention.enabled` 기본 `false`, `months` 기본 `6` — 1 미만이면 켜져 있어도 삭제하지 않는다. 한 번에 500건씩 기본 20묶음(`max-batches-per-run`)까지 따로 커밋하고, 상한에 닿으면 WARN 으로 알린다 | 켜기 전에 보존 기간을 처리방침과 맞춘다. 대기(`Q`)·결과 미확정(`P`) 발송은 내구 작업·재발송이 아직 쓸 수 있어 남기고, 재발송으로 결과가 확정되면 그 마지막 시도로부터 보존 기간이 지난 뒤 지운다. 읽은 뒤 재발송된 행은 지우는 쿼리가 조건을 다시 보아 남긴다. 첨부가 있는 발송은 남긴다 — 이 행이 첨부를 보낸 사람만 열게 하는 개인 참조라서, 지우면 전체 파일 열람 권한 관리자가 그 첨부를 열 수 있게 된다. 첨부와 그 발송 이력은 기관 `attachment-operations` 통제에서 함께 처분한다(GAP-FILE-001). 발신자나 관리자가 이력을 직접 지우면 다른 참조가 남지 않은 첨부도 함께 거둔다 |
 
 정본 구현: [`MailRetentionScheduler`](../../business-app/src/main/java/nuri/business/service/mail/MailRetentionScheduler.java),
 [`SentMailRepository`](../../business-app/src/main/java/nuri/business/domain/mail/SentMailRepository.java),

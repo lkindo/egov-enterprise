@@ -354,6 +354,7 @@ class DeptJobReassignmentConcurrencyIntegrationTest {
                         boxService.updateDeptJobBox(boxSn, "admin", DeptJobBoxDto.builder()
                                 .deptTaskBoxNm(fixture + " 이동함")
                                 .deptId(deptB)
+                                .version(0)
                                 .build());
                         boxLocked.countDown();
                         await(releaseMoveCommit);
