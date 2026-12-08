@@ -192,13 +192,15 @@ function requireAdministCode(item: components['schemas']['AdministCodeDto']): Ad
 function toInstitutionCode(
     item: components['schemas']['InstitutionCodeDto'],
 ): InstitutionCode {
-    if (typeof item.instCd !== 'string' || typeof item.allInstNm !== 'string') {
+    // 원장 행은 기관이 DB 에 직접 적재하고 기관명 칸은 NULL 을 허용한다 — 필수로 요구하면 이름 없는 행 하나 때문에 목록 전체가
+    //   오류가 된다. 키(기관코드)만 필수로 보고 빈 기관명은 빈 문자열로 옮긴다.
+    if (typeof item.instCd !== 'string') {
         throw new Error('기관코드 응답이 필수 계약과 일치하지 않습니다.');
     }
     return {
         ...item,
         instCd: item.instCd,
-        allInstNm: item.allInstNm,
+        allInstNm: item.allInstNm ?? '',
         lwtrkInstNm: item.lwstInstNm,
         upInstCd: item.uprInstCd,
         rprsInstCd: item.reprsInstCd,
