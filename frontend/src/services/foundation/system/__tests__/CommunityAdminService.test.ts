@@ -247,6 +247,31 @@ describe('CommunityAdminService — 커뮤니티 관리자 API 계약', () => {
     });
   });
 
+  describe('목록 조회 — 선택 칸 응답', () => {
+    it('운영자가 소개를 비운 커뮤니티(소개 null)도 목록에 담는다 — 한 행 때문에 관리 목록 전체가 오류가 되지 않는다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [
+          { cmntySn: 1, cmntyNm: '소개 있음', cmntyIntroCn: '소개', useYn: 'Y' },
+          { cmntySn: 2, cmntyNm: '소개 없음', cmntyIntroCn: null, useYn: 'Y' },
+        ],
+        total: 2, page: 1, size: 10, totalPage: 1,
+      });
+
+      const page = await communityAdminService.getCommunityList();
+
+      expect(page.list.map((community) => [community.cmntySn, community.cmntyIntrcn])).toEqual([[1, '소개'], [2, '']]);
+    });
+
+    it('식별번호가 빠진 행은 계약 위반으로 거부한다 — 수정·회원 관리가 그 번호로 대상을 찾는다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [{ cmntySn: null, cmntyNm: '커뮤니티', cmntyIntroCn: '소개', useYn: 'Y' }],
+        total: 1, page: 1, size: 10, totalPage: 1,
+      });
+
+      await expect(communityAdminService.getCommunityList()).rejects.toThrow('커뮤니티 응답이 필수 계약과 일치하지 않습니다.');
+    });
+  });
+
   describe('config 전달 · 응답 무가공 전달', () => {
     it('목록 조회 시 호출부의 timeout·signal 이 params 와 함께 보존된다', async () => {
       const { signal } = new AbortController();

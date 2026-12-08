@@ -117,7 +117,7 @@ class InstitutionCodeServiceTest {
     void selectInstitutionCodeRecptnList() {
         // given
         InstitutionCodeRecptnLogId id = new InstitutionCodeRecptnLogId("20240101", "I1", 1L);
-        InstitutionCodeRecptnLog entity = InstitutionCodeRecptnLog.builder().id(id).build();
+        InstitutionCodeRecptnLog entity = InstitutionCodeRecptnLog.builder().id(id).frstRgtrId("loader").build();
         when(institutionCodeRecptnLogRepository
                 .findByAllInstNmContainingOrIdInstCdContainingIgnoreCase(any(), any(), any()))
                 .thenReturn(new PageImpl<>(List.of(entity)));
@@ -130,6 +130,9 @@ class InstitutionCodeServiceTest {
         // then — 전량 findAll() 로 되돌아가면 red 다. 그 형태가 화면에 거짓 페이지 번호를 그렸다.
         assertThat(result.getContent()).hasSize(1);
         verify(institutionCodeRecptnLogRepository, never()).findAll();
+        // 응답 계약에 있는 등록일시·등록자를 행에서 옮긴다 — 빠지면 늘 null 로 나가 화면이 받은 값을 쓸 수 없다.
+        assertThat(result.getContent().getFirst().getCrtDt()).isEqualTo(entity.getCrtDt()).isNotNull();
+        assertThat(result.getContent().getFirst().getFrstRgtrId()).isEqualTo("loader");
 
         /*
          * 검색어는 기관명과 코드 두 자리에 같은 값으로 실려야 한다. 수신 이력은 목록 탭과

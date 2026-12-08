@@ -132,9 +132,11 @@ export default function InstitutionCodeClient({
    * 해석하면 코어 데이터를 잘못 덮어쓴다(GAP-CODE-001).
    */
   const handleProcess = async (item: InstitutionCodeRecptn) => {
+    // 기관명이 빈 수신 행도 있다(기관이 직접 적재) — 그때는 기관코드로 대상을 가리킨다.
+    const target = item.allInstNm ? `‘${item.allInstNm}’(코드 ${item.instCd})` : `코드 ${item.instCd}`;
     const ok = await confirm({
       title: '수신 내역 처리 완료',
-      message: `‘${item.allInstNm}’(코드 ${item.instCd}) 수신 건을 처리 완료로 표시합니다. 기관코드 원장은 이 동작으로 바뀌지 않으며, 표시 후에는 되돌릴 수 없습니다.`,
+      message: `${target} 수신 건을 처리 완료로 표시합니다. 기관코드 원장은 이 동작으로 바뀌지 않으며, 표시 후에는 되돌릴 수 없습니다.`,
       confirmText: '처리 완료로 표시',
     });
     if (!ok) return;
@@ -272,7 +274,7 @@ export default function InstitutionCodeClient({
         item.procSe !== '1' ? (
           <Button
             onClick={() => handleProcess(item)}
-            aria-label={`${item.allInstNm} 수신 건 처리 완료로 표시`}
+            aria-label={`${item.allInstNm || `코드 ${item.instCd}`} 수신 건 처리 완료로 표시`}
             size="sm"
             className="gap-1.5"
           >

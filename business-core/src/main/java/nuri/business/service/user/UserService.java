@@ -335,7 +335,7 @@ public class UserService extends BaseAbstractService {
                 //   지워진다. 전체 치환이 필요하면 별도 엔드포인트로 나눈다.
                 // 소속은 요청이 실제로 보냈고 기존과 다를 때만 검사한다 — 결과값을 검사하면 이미 고아 소속인 사용자가 이름조차
                 //   못 고친다(/users/me 는 소속을 받지 않는다).
-                assertDepartmentChange(userDto.ognzId(), user.getOgnzId());
+                boolean departmentChanged = assertDepartmentChange(userDto.ognzId(), user.getOgnzId());
 
                 user.updateProfile(User.ProfileChange.builder()
                                 .userNm(userDto.userNm())
@@ -356,6 +356,10 @@ public class UserService extends BaseAbstractService {
                                 .pstinstCd(keepIfAbsent(userDto.pstinstCd(), user.getPstinstCd()))
                                 .build());
                 user.markProfileEdited();
+                // 소속은 부서업무함·부서 공유 일정의 열람 범위를 정한다 — 일괄 이동(moveUsersToDept)과 같은 작업으로 원장에 남긴다.
+                if (departmentChanged) {
+                        sensitiveAudit.recordMutation("ADMIN_DEPT_MOVE", user.getEsntlId());
+                }
         }
 
         /** 부분 수정 규칙 — {@code null}(보내지 않음)이면 기존 값, 빈 문자열(비움)을 포함한 그 밖의 값은 요청 값을 쓴다. */
@@ -822,16 +826,21 @@ public class UserService extends BaseAbstractService {
                 }
         }
 
-        /** 요청이 소속을 실제로 바꿀 때만 검사한다 — 기존 고아 값을 그대로 왕복시키는 수정은 막지 않는다. */
-        private void assertDepartmentChange(String requested, String current) {
+        /**
+         * 요청이 소속을 실제로 바꿀 때만 검사한다 — 기존 고아 값을 그대로 왕복시키는 수정은 막지 않는다.
+         *
+         * @return 소속이 바뀌면 true
+         */
+        private boolean assertDepartmentChange(String requested, String current) {
                 // null 은 '보내지 않음'. 빈 문자열은 '소속 없음' 이라 저장값 null 과 같은 상태다 — 소속 없는 사용자의 이름만
                 //   고치는 폼은 "" 를 보내므로, 정규화 없이 비교하면 부서 변경으로 오판해 USER_DEPT 없는 담당자를 403 으로 막는다.
                 if (requested == null || java.util.Objects.equals(blankToNull(requested), blankToNull(current))) {
-                        return;
+                        return false;
                 }
                 // 소속 변경은 USER_DEPT 의 의미라 USER_UPDATE 만으로 우회하지 못한다(H3). 판정은 요청 시점 권한이다(전역 잠금은
                 //   소속 입력이 있으면 updateUser 가 이미 잡았다). 일괄 이동은 잠금 뒤 DB 재확인까지 한다.
                 nuri.business.security.util.SecurityUtil.assertPermission("USER_DEPT");
                 assertDepartmentExists(requested);
+                return true;
         }
 }

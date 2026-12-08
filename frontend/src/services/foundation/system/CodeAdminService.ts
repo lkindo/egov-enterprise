@@ -208,22 +208,10 @@ function toInstitutionCode(
 function toInstitutionReception(
     item: components['schemas']['InstitutionCodeRecptnDto'],
 ): InstitutionCodeRecptn {
-    if (
-        typeof item.ocrnYmd !== 'string'
-        || typeof item.instCd !== 'string'
-        || typeof item.jobSn !== 'number'
-        || typeof item.chgSeCd !== 'string'
-        || typeof item.procSe !== 'string'
-        || typeof item.allInstNm !== 'string'
-        || typeof item.etcCd !== 'string'
-        || typeof item.telno !== 'string'
-        || typeof item.faxNo !== 'string'
-        || typeof item.crtYmd !== 'string'
-        || typeof item.ablYmd !== 'string'
-        || typeof item.ablYn !== 'string'
-        || typeof item.crtDt !== 'string'
-        || typeof item.frstRgtrId !== 'string'
-    ) {
+    // 수신 로그에서 NOT NULL 은 키(발생일자·기관코드·작업일련번호)뿐이다. 행은 기관이 DB 에 직접 적재하므로 나머지 칸은 비어
+    //   있을 수 있고, 그 칸을 필수로 요구하면 한 행 때문에 수신 이력 전체가 오류가 된다. 빈 칸은 빈 문자열로 옮긴다 — 화면은
+    //   빈 변경구분을 '구분 없음', 빈 처리구분을 '대기'로 그린다.
+    if (typeof item.ocrnYmd !== 'string' || typeof item.instCd !== 'string' || typeof item.jobSn !== 'number') {
         throw new Error('기관코드 수신 응답이 필수 계약과 일치하지 않습니다.');
     }
     return {
@@ -231,18 +219,18 @@ function toInstitutionReception(
         ocrnYmd: item.ocrnYmd,
         instCd: item.instCd,
         jobSn: item.jobSn,
-        chgSeCd: item.chgSeCd,
-        procSe: item.procSe,
-        etcCd: item.etcCd,
-        allInstNm: item.allInstNm,
+        chgSeCd: item.chgSeCd ?? '',
+        procSe: item.procSe ?? '',
+        etcCd: item.etcCd ?? '',
+        allInstNm: item.allInstNm ?? '',
         lwtrkInstNm: item.lwstInstNm ?? '',
-        telno: item.telno,
-        faxNo: item.faxNo,
-        crtYmd: item.crtYmd,
-        ablYmd: item.ablYmd,
-        ablYn: item.ablYn,
-        crtDt: item.crtDt,
-        frstRgtrId: item.frstRgtrId,
+        telno: item.telno ?? '',
+        faxNo: item.faxNo ?? '',
+        crtYmd: item.crtYmd ?? '',
+        ablYmd: item.ablYmd ?? '',
+        ablYn: item.ablYn ?? '',
+        crtDt: item.crtDt ?? '',
+        frstRgtrId: item.frstRgtrId ?? '',
     };
 }
 

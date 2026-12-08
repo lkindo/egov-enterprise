@@ -156,6 +156,8 @@ public class InstitutionCodeService extends BaseAbstractService {
                 .chgTm(entity.getChgTm())
                 .crtrYmd(entity.getCrtrYmd())
                 .sortOrdr(entity.getSortOrdr())
+                .crtDt(entity.getCrtDt())
+                .frstRgtrId(entity.getFrstRgtrId())
                 .build();
     }
 }

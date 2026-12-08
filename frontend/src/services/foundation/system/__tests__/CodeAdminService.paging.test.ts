@@ -146,6 +146,35 @@ describe('CodeAdminService — 조회 조건이 서버에 실제로 닿는다', 
         size: 10,
       });
     });
+
+    it('기관이 직접 적재해 키 밖의 칸이 비어 있는 행도 담는다 — 한 행 때문에 수신 이력 전체가 오류가 되지 않는다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [{
+          ocrnYmd: '20261201', instCd: '1234567', jobSn: 1,
+          chgSeCd: null, procSe: null, etcCd: null, allInstNm: null, lwstInstNm: null,
+          telno: null, faxNo: null, crtYmd: null, ablYmd: null, ablYn: null, crtDt: null, frstRgtrId: null,
+        }],
+        total: 1, page: 1, size: 10, totalPage: 1,
+      });
+
+      const page = await codeAdminService.getInstitutionCodeRecptnList({ page: 1, size: 10 });
+
+      expect(page.list).toHaveLength(1);
+      expect(page.list[0]).toMatchObject({
+        ocrnYmd: '20261201', instCd: '1234567', jobSn: 1,
+        chgSeCd: '', procSe: '', allInstNm: '', telno: '', crtDt: '', frstRgtrId: '',
+      });
+    });
+
+    it('키(발생일자·기관코드·작업일련번호)가 빠진 행은 계약 위반으로 거부한다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [{ ocrnYmd: '20261201', instCd: null, jobSn: 1 }],
+        total: 1, page: 1, size: 10, totalPage: 1,
+      });
+
+      await expect(codeAdminService.getInstitutionCodeRecptnList({ page: 1, size: 10 }))
+        .rejects.toThrow('기관코드 수신 응답이 필수 계약과 일치하지 않습니다.');
+    });
   });
 
   describe('기관코드 수신 반영 (processInstitutionCodeRecptn)', () => {
