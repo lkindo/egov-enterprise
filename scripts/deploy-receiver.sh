@@ -132,7 +132,7 @@ else
 fi
 
 # edge 는 설정 템플릿을 기동할 때만 읽는다. 가동 중인 배포와 템플릿이 다르면 edge 를 다시 만든다. 되돌리기는 앞선 실패가
-# edge 를 어떤 템플릿으로 띄웠는지 모르므로 늘 다시 만든다.
+# edge 를 어떤 템플릿으로 띄웠는지 모르므로 늘 다시 만든다(아래 roll_out).
 RUNNING_REVISION=""
 if [ -f "$STATE" ]; then
     RUNNING_REVISION=$(jq -r '.current.revision // empty' "$STATE")
@@ -201,10 +201,24 @@ else
     fi
 fi
 
-# 전환 한 번은 앱(deploy.sh)과, 템플릿이 바뀌었으면 edge 다시 만들기까지다. 어느 쪽이 실패해도 아래 되돌리기 분기로 간다 —
-# edge 만 실패한 채 끝내면 새 앱이 뜬 상태에서 진입점이 죽고 기록은 직전 가동본을 가리킨다.
+# 전환 한 번은 앱(deploy.sh)과 edge 다시 만들기까지다. 어느 쪽이 실패해도 아래 되돌리기 분기로 간다 — edge 만 실패한 채 끝내면
+# 새 앱이 뜬 상태에서 진입점이 죽고 기록은 직전 가동본을 가리킨다.
+# 가동 중인 edge 는 체크아웃으로 바뀐 템플릿을 읽지 않고, deploy.sh 는 edge 까지 healthy 여야 끝난다. 그래서 깨진 edge 가 떠 있을 수
+# 있는 경로(--restore, 자동 되돌림)는 대상 템플릿으로 edge 를 먼저 다시 만들고 헬스는 deploy.sh 가 앱과 함께 기다린다. 자동 배포의
+# 정방향만 앱이 뜬 뒤에 다시 만든다 — 앱 전환이 실패하면 가동 중인 edge 를 건드리지 않는다.
 EDGE_RECREATED=0
+recreate_edge_first() {
+    "${COMPOSE[@]}" up -d --no-deps --force-recreate edge || {
+        echo "edge 를 다시 만들지 못했습니다." >&2
+        return 1
+    }
+}
 roll_out() {
+    if [ "$MODE" = restore ]; then
+        recreate_edge_first || return 1
+        scripts/deploy.sh "$WORK/release-manifest.json" || return 1
+        return 0
+    fi
     scripts/deploy.sh "$WORK/release-manifest.json" || return 1
     if [ "$EDGE_CHANGED" -eq 1 ]; then
         EDGE_RECREATED=1
@@ -230,11 +244,8 @@ if ! roll_out; then
     API_IMAGE_REF=$(jq -r '.apiImage' "$WORK/rollback-manifest.json")
     FRONTEND_IMAGE_REF=$(jq -r '.frontendImage' "$WORK/rollback-manifest.json")
     export API_IMAGE_REF FRONTEND_IMAGE_REF
-    # 새 템플릿으로 다시 만든 edge 는 체크아웃으로 돌아온 템플릿을 읽지 않는다. 직전 템플릿으로 먼저 다시 만들어 두어야 deploy.sh 의
-    # 헬스 판정이 깨진 edge 에서 멈추지 않는다(헬스는 deploy.sh 가 앱과 함께 기다린다).
     if [ "$EDGE_RECREATED" -eq 1 ]; then
-        "${COMPOSE[@]}" up -d --no-deps --force-recreate edge \
-            || fail "배포가 실패했고 직전 가동본으로도 되돌리지 못했습니다. 서버에서 --restore deployed 로 맞춥니다."
+        recreate_edge_first || fail "배포가 실패했고 직전 가동본으로도 되돌리지 못했습니다. 서버에서 --restore deployed 로 맞춥니다."
     fi
     scripts/deploy.sh "$WORK/rollback-manifest.json" \
         || fail "배포가 실패했고 직전 가동본으로도 되돌리지 못했습니다. 서버에서 --restore deployed 로 맞춥니다."
