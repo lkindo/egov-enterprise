@@ -78,6 +78,19 @@ class AdministCodeServiceTest {
     }
 
     @Test
+    @DisplayName("사용 여부가 비어 있는 이관 행은 응답에서 빈 문자열(미지정)이다 — 필수 응답 계약이라 null 이면 목록 한 쪽이 화면에서 거부된다")
+    void blankUseYnIsSentAsEmptyString() {
+        PageRequest pageable = PageRequest.of(0, 10);
+        AdministCode legacy = AdministCode.builder().admdstCd("1100000000").admdstZoneNm("서울특별시").build();
+        given(administCodeRepository.findAll(pageable)).willReturn(new PageImpl<>(Collections.singletonList(legacy)));
+
+        AdministCodeDto row = administCodeService.getAdministCodeList(null, pageable).getContent().get(0);
+
+        // Y·N 중 하나로 지어내지 않는다 — 미지정은 화면이 보이고 수정할 때 고르게 한다.
+        assertThat(row.getUseYn()).isEmpty();
+    }
+
+    @Test
     @DisplayName("행정코드 검색 조회 성공")
     void getAdministCodeList_WithSearch_Success() {
         // given

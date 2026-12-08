@@ -16,9 +16,12 @@ import nuri.foundation.core.exception.CommonErrorCode;
  */
 public final class EntityVersions {
 
-    /** 버전을 보내지 않은 수정 요청의 안내. 버전은 화면이 상세·목록에서 받은 값을 그대로 돌려보낸다. */
+    /**
+     * 버전을 보내지 않은 수정 요청의 안내. 버전은 화면이 상세·목록에서 받은 값을 그대로 돌려보낸다. 버전 컬럼을 더한 배포 전부터
+     * 열려 있던 화면은 버전을 싣지 않으므로, 화면 사용자에게는 새로 고치라고 알린다.
+     */
     public static final String MISSING_VERSION_MESSAGE =
-            "고치려는 항목을 불러올 때 받은 버전(version)을 함께 보내 주세요.";
+            "고치려는 항목의 버전(version)이 없어 저장하지 않았습니다. 화면을 새로 고쳐 다시 불러온 뒤 저장해 주세요.";
 
     /** 읽은 뒤 다른 사람이 먼저 고친 경우의 안내. 덮어쓰지 않았음을 알리고 다시 불러오게 한다. */
     public static final String STALE_VERSION_MESSAGE =

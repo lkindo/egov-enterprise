@@ -427,6 +427,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["EXT_HR_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"EVENT_READ","action":"READ","source":"display"},
       {"code":"EXT_HR_CREATE","action":"CREATE","source":"write"},
       {"code":"EXT_HR_DELETE","action":"DELETE","source":"write"},
       {"code":"EXT_HR_READ","action":"READ","source":"entry"},

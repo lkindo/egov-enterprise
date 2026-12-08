@@ -181,6 +181,7 @@ function requireAdministCode(item: components['schemas']['AdministCodeDto']): Ad
         admdstZoneNm: item.admdstZoneNm ?? '',
         admdstSeCd: item.admdstSeCd ?? '',
         upAdmdstCd: item.upAdmdstCd ?? '',
+        // 사용 여부가 비어 있는 이관 행은 서버가 빈 문자열(미지정)로 준다 — 화면이 '미지정'으로 보이고 수정할 때 고르게 한다.
         useYn: item.useYn,
         ...versionOf(item),
     };

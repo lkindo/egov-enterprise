@@ -113,7 +113,7 @@ public class NotificationRetentionScheduler {
         log.info("[notification-retention] {} 이전에 생성된 읽은 알림 {}건 정리 (read-months={})",
                 cutoff, totalDeleted, readMonths);
         if (capped) {
-            log.warn("[notification-retention] 한 회차 상한({}묶음 × {}건)에 닿아 남은 읽은 알림은 다음 실행에서 지운다 — 매일 닿으면 nuri.notification.retention.max-batches-per-run 을 올린다",
+            log.warn("[notification-retention] 한 회차 상한({}묶음 × {}건)에 닿았다 — 남은 읽은 알림이 있으면 다음 실행에서 지운다 — 매일 닿으면 nuri.notification.retention.max-batches-per-run 을 올린다",
                     limit, BATCH_SIZE);
         }
     }

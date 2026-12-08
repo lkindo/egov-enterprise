@@ -135,10 +135,12 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   const canCreateExternalHr = canPermission(user, 'EXT_HR_CREATE');
   const canUpdateExternalHr = canPermission(user, 'EXT_HR_UPDATE');
   const canDeleteExternalHr = canPermission(user, 'EXT_HR_DELETE');
+  const canReadEvents = canPermission(user, 'EVENT_READ');
 
   /**
    * 소속 행사 선택지. 행사 목록 API 를 그대로 소비한다(신규 API 없음).
-   * 이 화면과 행사 API 는 둘 다 관리자 전용이라 403 함정이 없다.
+   * 행사 목록은 EVENT_READ 이고 이 화면은 EXT_HR_READ 다 — 기본 묶음은 둘을 함께 주지만 따로 줄 수 있다. 권한이 없으면
+   * 부르지 않는다(403 을 받고 '다시 불러오기'를 보이면 몇 번을 눌러도 같다). 등록 창과 필터가 그 사실을 알린다.
    *
    * [ADR-0036] 선택지와 아래 행사명 사전은 행사 **전량**이 있어야 맞다 — 잘리면 101번째 행사부터 등록·수정에서 고를 수
    * 없고 목록의 '소속 행사' 열은 번호로만 보인다. 종전 `size: 200` 한 페이지는 서버 상한(100)을 넘어 이제 400 이고,
@@ -148,6 +150,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
     queryKey: operationKeys.externalHrEventOptions,
     staleTime: 5 * 60 * 1000,
     queryFn: () => fetchAllPages((page, size) => eventService.getEvents({ page, size })),
+    enabled: canReadEvents,
     // 선택지 조회의 실패는 등록 창이 직접 알린다 — 첫 조회 5xx 를 오류 경계로 올리면 목록은 멀쩡한데 화면 전체가 오류로 바뀐다.
     throwOnError: false,
   });
@@ -522,8 +525,10 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
                 setSelectedEvntSn(raw ? Number(raw) : undefined);
               }}
               className="w-full rounded-lg text-sm"
+              disabled={!canReadEvents}
             >
-              <option value="">전체 행사</option>
+              {/* 권한이 없으면 닫힌 선택기에서도 거를 수 없는 이유가 보이게 그 문구를 첫 선택지로 둔다. */}
+              <option value="">{canReadEvents ? '전체 행사' : '행사를 볼 권한이 없어 행사로 거를 수 없습니다'}</option>
               {eventsError ? <option value="" disabled>행사 목록을 불러오지 못했습니다</option> : null}
               {eventOptions.map((ev) => (
                 <option key={ev.evntSn} value={String(ev.evntSn)}>
@@ -613,8 +618,8 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               제품에 없었다** — 행사 목록의 '번호' 열은 행 순번(index+1)이고 evntSn 은 keyField·
               삭제 인자로만 쓰여 화면에 렌더된 적이 없다(전 저장소 grep 실측). 스키마도 positive()
               만 봐서 존재하지 않는 번호를 그대로 통과시켰다. 사용자가 맞힐 방법이 없는 입력이었다.
-              이 화면은 /admin/operation 아래라 관리자 전용이고, 행사 목록 API 도 같은 인가라
-              403 함정이 없다(proxy USER_ACCESSIBLE_ADMIN_PATHS 실측).
+              행사 목록은 EVENT_READ 라 이 화면(EXT_HR_READ)과 따로 준다 — 권한이 없으면 선택지를 부르지 않고,
+              등록 창이 그 사실을 알린다. 수정은 행사를 바꾸지 않으므로 연 행의 번호를 그대로 보인다.
             */}
             <ShadcnFormField
               control={form.control}
@@ -632,6 +637,9 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
                       className="w-full rounded-lg bg-muted text-sm disabled:opacity-60"
                     >
                       <option value="">— 행사를 선택하세요 —</option>
+                      {editing !== null && field.value && !eventNameBySn.has(field.value) ? (
+                        <option value={field.value}>행사 #{field.value}</option>
+                      ) : null}
                       {eventOptions.map((event) => (
                         <option key={event.evntSn} value={event.evntSn}>
                           {event.evntNm}
@@ -639,7 +647,12 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
                       ))}
                     </NativeSelect>
                   </FormControl>
-                  {eventsError ? (
+                  {editing !== null ? null : !canReadEvents ? (
+                    // 권한이 없으면 고를 행사가 없다 — 다시 불러와도 같으니 권한을 받아야 한다고 알린다.
+                    <p role="alert" className="text-xs text-destructive-emphasis">
+                      행사를 볼 권한이 없어 소속 행사를 고를 수 없습니다. 관리자에게 행사 조회 권한을 요청해 주세요.
+                    </p>
+                  ) : eventsError ? (
                     // 조회 실패를 '행사 없음'으로 말하지 않는다 — 행사가 있는데 먼저 등록하라고 안내하게 된다.
                     <p role="alert" className="text-xs text-destructive-emphasis">
                       행사 목록을 불러오지 못했습니다.{' '}

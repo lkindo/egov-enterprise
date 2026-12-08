@@ -194,7 +194,8 @@ export default function AdministCodeClient({
      admdstSeCd: item.admdstSeCd ?? '1',
      admdstZoneNm: item.admdstZoneNm ?? '',
      upAdmdstCd: item.upAdmdstCd ?? '',
-     useYn: item.useYn ?? 'Y',
+     // 사용 여부가 비어 있는 이관 행은 비운 채 연다 — '사용'으로 채워 두면 확인 없이 저장돼 뜻이 바뀐다.
+     useYn: item.useYn,
    });
    setIsModalOpen(true);
  };
@@ -266,7 +267,10 @@ export default function AdministCodeClient({
  { 
  header: '상태', 
  accessor: (item: AdministCode) => (
- <HubStatusBadge status={item.useYn === 'Y' ? '활성' : '중단'} variant={item.useYn === 'Y' ? 'success' : 'secondary'} />
+ <HubStatusBadge
+   status={item.useYn === 'Y' ? '활성' : item.useYn === 'N' ? '중단' : '미지정'}
+   variant={item.useYn === 'Y' ? 'success' : item.useYn === 'N' ? 'secondary' : 'warning'}
+ />
  ),
  className: 'w-24'
  },
@@ -482,6 +486,7 @@ export default function AdministCodeClient({
              <FormLabel className="text-[length:var(--font-size-body)] font-medium">사용 여부</FormLabel>
              <FormControl>
                <NativeSelect {...field} className="w-full bg-transparent">
+                 <option value="" disabled>사용 여부를 고르세요</option>
                  <option value="Y">활성 (사용함)</option>
                  <option value="N">중단 (사용안함)</option>
                </NativeSelect>
