@@ -132,11 +132,12 @@ export default function InstitutionCodeClient({
    * 해석하면 코어 데이터를 잘못 덮어쓴다(GAP-CODE-001).
    */
   const handleProcess = async (item: InstitutionCodeRecptn) => {
-    // 기관명이 빈 수신 행도 있다(기관이 직접 적재) — 그때는 기관코드로 대상을 가리킨다.
+    // 기관명이 빈 수신 행도 있다(기관이 직접 적재) — 그때는 기관코드로 대상을 가리킨다. 처리는 수신 한 건(발생일자·기관코드·
+    //   작업 번호)에 걸리므로, 같은 날 같은 기관의 대기 건이 여럿이어도 어느 건인지 문구로 확인하게 한다.
     const target = item.allInstNm ? `‘${item.allInstNm}’(코드 ${item.instCd})` : `코드 ${item.instCd}`;
     const ok = await confirm({
       title: '수신 내역 처리 완료',
-      message: `${target} 수신 건을 처리 완료로 표시합니다. 기관코드 원장은 이 동작으로 바뀌지 않으며, 표시 후에는 되돌릴 수 없습니다.`,
+      message: `${target}의 수신 건(발생 일자 ${item.ocrnYmd}, 작업 번호 ${item.jobSn})을 처리 완료로 표시합니다. 기관코드 원장은 이 동작으로 바뀌지 않으며, 표시 후에는 되돌릴 수 없습니다.`,
       confirmText: '처리 완료로 표시',
     });
     if (!ok) return;
@@ -221,6 +222,13 @@ export default function InstitutionCodeClient({
       ),
       className: 'w-40'
     },
+    {
+      header: '작업 번호',
+      accessor: (item: InstitutionCodeRecptn) => (
+        <span className="text-[length:var(--font-size-body)] tabular-nums text-muted-foreground">{item.jobSn}</span>
+      ),
+      className: 'w-24'
+    },
     { header: '기관 명칭', accessor: (item) => <span className="text-[length:var(--font-size-body)] font-medium text-foreground">{item.allInstNm}</span> },
     {
       header: '변경 구분',
@@ -274,7 +282,7 @@ export default function InstitutionCodeClient({
         item.procSe !== '1' ? (
           <Button
             onClick={() => handleProcess(item)}
-            aria-label={`${item.allInstNm || `코드 ${item.instCd}`} 수신 건 처리 완료로 표시`}
+            aria-label={`${item.allInstNm || `코드 ${item.instCd}`} ${item.ocrnYmd} 작업 번호 ${item.jobSn} 수신 건 처리 완료로 표시`}
             size="sm"
             className="gap-1.5"
           >
@@ -360,6 +368,7 @@ export default function InstitutionCodeClient({
             headers={[
               { label: '발생일자', key: 'ocrnYmd' },
               { label: '기관코드', key: 'instCd' },
+              { label: '작업번호', key: 'jobSn' },
               { label: '기관명', key: 'allInstNm' },
               { label: '변경구분', key: 'chgSeCd' },
               { label: '처리구분', key: 'procSe' },
@@ -400,7 +409,7 @@ export default function InstitutionCodeClient({
             loading={receptionQuery.isLoading}
             error={receptionQuery.error}
             onRetry={() => receptionQuery.refetch()}
-            keyField="jobSn"
+            keyField="receptionKey"
             emptyMessage={emptyResultMessage(keyword, RECEPTION_EMPTY_MESSAGE)}
             pagination={{
               currentPage: page,

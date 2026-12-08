@@ -190,6 +190,20 @@ describe('CodeAdminService — 조회 조건이 서버에 실제로 닿는다', 
       });
     });
 
+    it('작업일련번호가 같아도 기관이 다르면 수신 행 식별자가 다르다 — 표의 행 키가 겹치지 않는다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [
+          { ocrnYmd: '20261201', instCd: '1234567', jobSn: 1 },
+          { ocrnYmd: '20261201', instCd: '7654321', jobSn: 1 },
+        ],
+        total: 2, page: 1, size: 10, totalPage: 1,
+      });
+
+      const page = await codeAdminService.getInstitutionCodeRecptnList({ page: 1, size: 10 });
+
+      expect(page.list.map((row) => row.receptionKey)).toEqual(['20261201:1234567:1', '20261201:7654321:1']);
+    });
+
     it('키(발생일자·기관코드·작업일련번호)가 빠진 행은 계약 위반으로 거부한다', async () => {
       client.get.mockResolvedValueOnce({
         list: [{ ocrnYmd: '20261201', instCd: null, jobSn: 1 }],

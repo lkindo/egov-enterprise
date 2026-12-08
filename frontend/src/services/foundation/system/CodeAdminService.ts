@@ -67,6 +67,8 @@ export interface InstitutionCode {
 }
 
 export interface InstitutionCodeRecptn {
+    /** 수신 한 건의 화면용 식별자 — 표의 PK(발생일자·기관코드·작업일련번호)를 잇는다. 작업일련번호만으로는 기관 사이에 겹친다. */
+    receptionKey: string;
     ocrnYmd: string;
     instCd: string;
     jobSn: number;
@@ -218,6 +220,7 @@ function toInstitutionReception(
     }
     return {
         ...item,
+        receptionKey: `${item.ocrnYmd}:${item.instCd}:${item.jobSn}`,
         ocrnYmd: item.ocrnYmd,
         instCd: item.instCd,
         jobSn: item.jobSn,
