@@ -201,7 +201,21 @@ else
     fi
 fi
 
-if ! scripts/deploy.sh "$WORK/release-manifest.json"; then
+# 전환 한 번은 앱(deploy.sh)과, 템플릿이 바뀌었으면 edge 다시 만들기까지다. 어느 쪽이 실패해도 아래 되돌리기 분기로 간다 —
+# edge 만 실패한 채 끝내면 새 앱이 뜬 상태에서 진입점이 죽고 기록은 직전 가동본을 가리킨다.
+EDGE_RECREATED=0
+roll_out() {
+    scripts/deploy.sh "$WORK/release-manifest.json" || return 1
+    if [ "$EDGE_CHANGED" -eq 1 ]; then
+        EDGE_RECREATED=1
+        "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait edge || {
+            echo "edge 를 다시 만들지 못했습니다." >&2
+            return 1
+        }
+    fi
+}
+
+if ! roll_out; then
     # 배포가 실패하면(헬스 판정 실패 포함) 기록은 마지막 성공 배포를 가리킨 채 남는다. 자동 배포였고 가동본이 있으며 이번 전환에
     # 마이그레이션이 없으면 그 가동본으로 바로 되돌린다. 마이그레이션이 있으면 DB 가 이미 앞으로 갔을 수 있어 앱만 되돌리지 않는다
     # (continuous-deploy.md 4.1: DB 를 먼저 그 전환 직전 덤프로 돌린다). 되돌린 뒤에도 이 배포는 실패로 끝난다.
@@ -216,13 +230,15 @@ if ! scripts/deploy.sh "$WORK/release-manifest.json"; then
     API_IMAGE_REF=$(jq -r '.apiImage' "$WORK/rollback-manifest.json")
     FRONTEND_IMAGE_REF=$(jq -r '.frontendImage' "$WORK/rollback-manifest.json")
     export API_IMAGE_REF FRONTEND_IMAGE_REF
+    # 새 템플릿으로 다시 만든 edge 는 체크아웃으로 돌아온 템플릿을 읽지 않는다. 직전 템플릿으로 먼저 다시 만들어 두어야 deploy.sh 의
+    # 헬스 판정이 깨진 edge 에서 멈추지 않는다(헬스는 deploy.sh 가 앱과 함께 기다린다).
+    if [ "$EDGE_RECREATED" -eq 1 ]; then
+        "${COMPOSE[@]}" up -d --no-deps --force-recreate edge \
+            || fail "배포가 실패했고 직전 가동본으로도 되돌리지 못했습니다. 서버에서 --restore deployed 로 맞춥니다."
+    fi
     scripts/deploy.sh "$WORK/rollback-manifest.json" \
         || fail "배포가 실패했고 직전 가동본으로도 되돌리지 못했습니다. 서버에서 --restore deployed 로 맞춥니다."
     fail "배포가 실패해 직전 가동본(${RUNNING_REVISION:0:12})으로 되돌렸습니다. 원인을 고친 뒤 다시 배포합니다."
-fi
-
-if [ "$EDGE_CHANGED" -eq 1 ]; then
-    "${COMPOSE[@]}" up -d --no-deps --force-recreate --wait edge
 fi
 
 # 성공한 뒤에만 기록을 바꾼다. 실패하면 기록은 마지막 성공 배포를 가리킨 채 남아 --restore deployed 가 그리로 맞춘다.
