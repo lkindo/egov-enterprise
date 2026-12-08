@@ -11,8 +11,6 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Objects;
 
@@ -66,16 +64,6 @@ public class SysLogRepositoryImpl implements SysLogRepositoryCustom {
             return new com.querydsl.core.types.OrderSpecifier<?>[] {QSysLog.sysLog.ocrnYmd.asc(), QSysLog.sysLog.sysLogSn.asc()};
         }
         return new com.querydsl.core.types.OrderSpecifier<?>[] {QSysLog.sysLog.ocrnYmd.desc(), QSysLog.sysLog.sysLogSn.desc()};
-    }
-
-    @Override
-    @Transactional
-    public void deleteOldLogs(int months) {
-        String targetDe = LocalDate.now().minusMonths(months).format(DateTimeFormatter.ofPattern("yyyyMMdd"));
-        String sql = "DELETE FROM tb_sys_log WHERE OCRN_YMD < :targetDe";
-        entityManager.createNativeQuery(sql)
-                .setParameter("targetDe", targetDe)
-                .executeUpdate();
     }
 
     @Override

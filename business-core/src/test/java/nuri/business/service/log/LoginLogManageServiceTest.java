@@ -34,25 +34,6 @@ class LoginLogManageServiceTest {
     @InjectMocks
     private LoginLogManageService loginLogManageService;
 
-    @Test
-    @DisplayName("로그인 로그 등록은 클라이언트 식별자를 무시하고 DB 자동 채번을 사용한다")
-    void insertUsesDatabaseGeneratedIdentifier() {
-        LoginLogDto dto = LoginLogDto.builder()
-                .lgnSn(999L)
-                .loginId("user01")
-                .loginIp("127.0.0.1")
-                .loginMthd("LOGIN")
-                .errOccrrAt("N")
-                .build();
-
-        loginLogManageService.logInsertLoginLog(dto);
-
-        ArgumentCaptor<LoginLog> captor = ArgumentCaptor.forClass(LoginLog.class);
-        verify(loginLogRepository).save(captor.capture());
-        assertNull(captor.getValue().getLgnSn());
-        assertEquals("user01", captor.getValue().getUserId());
-    }
-
     @Nested
     @DisplayName("로그인 로그 조회 테스트")
     class SelectLoginLogTests {

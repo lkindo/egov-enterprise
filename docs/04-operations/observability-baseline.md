@@ -148,4 +148,7 @@ required CI의 [`secret-scan`](../../.github/workflows/ci.yml)은 Node 운영 �
 
 - 로그 수집·보존 스택과 보존 기간: [PD-OPS-001](pending-decisions.md), [로그 보존 정책](log-retention-policy.md)
 - 외부 경보 수신 채널 자격·라우팅 확정(webhook/Slack/PagerDuty), 기관별 업무 대시보드, 온콜 책임
+- API 밖 구성 요소의 수집·경보: Prometheus 는 API 관리 포트 하나만 수집한다. 사용자 진입점인 Next(frontend)·edge, DB, 호스트 디스크는
+  수집도 경보도 없다 — Next·edge 가 멈춰도 `up{job="egov-api"}` 는 1 이라 경보가 울리지 않는다. 기관이 외부 가용성 감시(진입 URL 점검)와
+  DB·호스트 exporter 를 더한다
 - 운영 규모에서 정한 임계값: [기관 채택 통제 `operational-assurance`](../03-guides/governance-review-lifecycle.md#3-온라인-제품의-기관-도입)

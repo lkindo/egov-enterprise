@@ -24,10 +24,24 @@ public class DurableJobAdministrationService {
     private final DurableJobRepository repository;
     private final SensitiveAuditPort audit;
 
-    public Page<Status> getJobs(int page, int size) {
+    /** 처리 상태 어휘 — 이 밖의 값으로 거르면 조용히 0건이 되므로 400 으로 알린다. */
+    static final java.util.Set<String> STATUSES = java.util.Set.of("PENDING", "RETRY", "RUNNING", "SUCCEEDED", "FAILED");
+
+    /**
+     * 최신순 목록. 상태를 주면 그 상태만 본다 — 성공 행이 쌓여도 관리자 홈의 '실패한 후속 작업'에서 실패만 연다.
+     *
+     * @param status 처리 상태({@link #STATUSES}). 비우면 전체
+     */
+    public Page<Status> getJobs(int page, int size, String status) {
         SecurityUtil.assertPermission("DWORK_READ");
         if (page < 0 || size < 1 || size > 100) throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE);
-        return repository.findAll(PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "jobSn"))).map(Status::from);
+        PageRequest request = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "jobSn"));
+        if (status == null || status.isBlank()) return repository.findAll(request).map(Status::from);
+        String normalized = status.trim().toUpperCase(java.util.Locale.ROOT);
+        if (!STATUSES.contains(normalized)) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "알 수 없는 처리 상태입니다: " + status);
+        }
+        return repository.findByPrcsSttsNm(normalized, request).map(Status::from);
     }
 
     @Transactional

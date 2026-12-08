@@ -502,7 +502,7 @@ class DurableWorkIntegrationTest {
         var previous = SecurityContextHolder.getContext().getAuthentication();
         try {
             authenticate(List.of("DWORK_READ"));
-            return administration.getJobs(0, 100).stream().filter(status -> id.equals(status.id()))
+            return administration.getJobs(0, 100, null).stream().filter(status -> id.equals(status.id()))
                     .findFirst().orElseThrow();
         } finally {
             SecurityContextHolder.getContext().setAuthentication(previous);

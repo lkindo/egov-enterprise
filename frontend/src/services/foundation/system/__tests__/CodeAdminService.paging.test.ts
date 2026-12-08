@@ -110,6 +110,17 @@ describe('CodeAdminService — 조회 조건이 서버에 실제로 닿는다', 
 
       expect(page.list[0]).toMatchObject({ admdstCd: '1100000000', version: 5 });
     });
+
+    it('구역명·구분·상위 코드가 빈 행(최상위·레거시 적재)도 담는다 — 한 행 때문에 목록 전체가 오류가 되지 않는다', async () => {
+      client.get.mockResolvedValueOnce({
+        list: [{ admdstCd: '1100000000', admdstSeCd: null, admdstZoneNm: null, upAdmdstCd: null, useYn: 'Y', version: 0 }],
+        total: 1, page: 1, size: 10, totalPage: 1,
+      });
+
+      const page = await codeAdminService.getAdministCodeList({ page: 1, size: 10 });
+
+      expect(page.list[0]).toMatchObject({ admdstCd: '1100000000', admdstSeCd: '', admdstZoneNm: '', upAdmdstCd: '' });
+    });
   });
 
   describe('기관코드 목록 (getInstitutionCodeList)', () => {

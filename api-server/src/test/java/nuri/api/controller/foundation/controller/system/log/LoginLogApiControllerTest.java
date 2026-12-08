@@ -123,7 +123,8 @@ class LoginLogApiControllerTest {
         assertThat(bound.getSearchKeywordFrom()).isEqualTo("2026-08-01");
         assertThat(bound.getSearchKeywordTo()).isEqualTo("2026-08-31");
         assertThat(bound.getPageIndex()).isEqualTo(1);
-        assertThat(bound.getPageUnit()).isEqualTo(rows.size());
+        // 미리 센 건수가 아니라 상한보다 하나 더 읽는다 — 세는 사이 들어온 새 행이 오래된 행을 밀어내지 않게 한다.
+        assertThat(bound.getPageUnit()).isEqualTo(nuri.api.support.XlsxExport.READ_PAGE_SIZE);
 
         byte[] body = asyncStarted.getResponse().getContentAsByteArray();
         try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(body))) {
@@ -133,6 +134,32 @@ class LoginLogApiControllerTest {
             assertThat(sheet.getRow(1).getCell(1).getStringCellValue()).isEqualTo("userA");
             assertThat(sheet.getRow(2).getCell(5).getStringCellValue()).isEqualTo("E001");
             assertThat(sheet.getRow(3).getCell(3).getStringCellValue()).isEqualTo("SSO");
+        }
+    }
+
+    @Test
+    @DisplayName("xlsx export — 건수를 센 뒤 새 로그가 들어와도 기간의 오래된 행이 빠지지 않는다")
+    void testExportLoginLogs_keepsOldestRowsWhenRowsArriveAfterCount() throws Exception {
+        // 센 건수는 2인데 읽는 순간에는 새 로그 하나가 더 있다(최신순이라 맨 앞). 건수만큼만 읽으면 가장 오래된 userA 가 빠진다.
+        List<LoginLogDto> rows = List.of(
+                loginLog(3L, "userC", "10.0.0.3", "PWD", "N", null, "2026-08-03T09:00"),
+                loginLog(2L, "userB", "10.0.0.2", "PWD", "N", null, "2026-08-02T09:00"),
+                loginLog(1L, "userA", "10.0.0.1", "PWD", "N", null, "2026-08-01T09:00"));
+        when(loginLogManageService.selectLoginLogListTotCnt(any())).thenReturn(2);
+        when(loginLogManageService.selectLoginLogList(any())).thenAnswer(invocation -> {
+            BaseSearchDto bound = invocation.getArgument(0);
+            return rows.subList(0, Math.min(rows.size(), bound.getPageUnit()));
+        });
+
+        MvcResult asyncStarted = mockMvc.perform(get(EXPORT_URL).param("reason", "감사 점검"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+        mockMvc.perform(asyncDispatch(asyncStarted)).andExpect(status().isOk());
+
+        try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(asyncStarted.getResponse().getContentAsByteArray()))) {
+            Sheet sheet = workbook.getSheetAt(0);
+            assertThat(sheet.getLastRowNum()).isEqualTo(3);
+            assertThat(sheet.getRow(3).getCell(1).getStringCellValue()).isEqualTo("userA");
         }
     }
 

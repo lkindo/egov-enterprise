@@ -103,18 +103,19 @@ function toCodeSearchQuery(params?: SearchParams): CodeSearchQuery {
     return generatedQuery;
 }
 
+// 코드 표의 설명 칸은 NULL 을 허용한다(기관이 SQL 로 적재한 레거시 코드에 흔하다). 설명을 필수로 요구하면 한 행 때문에 목록 전체가
+//   오류가 되므로, 식별자·이름만 필수로 보고 빈 설명은 빈 문자열로 옮긴다.
 function requireClCode(item: components['schemas']['CmmnClCodeDto']): CmmnClCode {
     if (
         typeof item.clsfCd !== 'string'
         || typeof item.clsfCdNm !== 'string'
-        || typeof item.clsfCdExpln !== 'string'
     ) {
         throw new Error('분류코드 응답이 필수 계약과 일치하지 않습니다.');
     }
     return {
         clsfCd: item.clsfCd,
         clsfCdNm: item.clsfCdNm,
-        clsfCdExpln: item.clsfCdExpln,
+        clsfCdExpln: item.clsfCdExpln ?? '',
         useYn: item.useYn,
         frstRgtrId: item.frstRgtrId,
         lastMdfrId: item.lastMdfrId,
@@ -134,7 +135,6 @@ function requireCmmnCode(item: components['schemas']['CmmnCodeDto']): CmmnCode {
     if (
         typeof item.cdId !== 'string'
         || typeof item.cdIdNm !== 'string'
-        || typeof item.cdIdExpln !== 'string'
         || typeof item.clsfCd !== 'string'
     ) {
         throw new Error('공통코드 응답이 필수 계약과 일치하지 않습니다.');
@@ -142,7 +142,7 @@ function requireCmmnCode(item: components['schemas']['CmmnCodeDto']): CmmnCode {
     return {
         cdId: item.cdId,
         cdIdNm: item.cdIdNm,
-        cdIdExpln: item.cdIdExpln,
+        cdIdExpln: item.cdIdExpln ?? '',
         clsfCd: item.clsfCd,
         useYn: item.useYn,
         ...(item.clsfCdNm === undefined ? {} : { clsfCdNm: item.clsfCdNm }),
@@ -157,7 +157,6 @@ function requireDetailCode(item: components['schemas']['CmmnDetailCodeDto']): Cm
         typeof item.cdId !== 'string'
         || typeof item.dtlCd !== 'string'
         || typeof item.dtlCdNm !== 'string'
-        || typeof item.dtlCdExpln !== 'string'
     ) {
         throw new Error('상세코드 응답이 필수 계약과 일치하지 않습니다.');
     }
@@ -165,7 +164,7 @@ function requireDetailCode(item: components['schemas']['CmmnDetailCodeDto']): Cm
         cdId: item.cdId,
         dtlCd: item.dtlCd,
         dtlCdNm: item.dtlCdNm,
-        dtlCdExpln: item.dtlCdExpln,
+        dtlCdExpln: item.dtlCdExpln ?? '',
         useYn: item.useYn,
         ...(item.cdIdNm === undefined ? {} : { cdIdNm: item.cdIdNm }),
         ...versionOf(item),
@@ -173,19 +172,15 @@ function requireDetailCode(item: components['schemas']['CmmnDetailCodeDto']): Cm
 }
 
 function requireAdministCode(item: components['schemas']['AdministCodeDto']): AdministCode {
-    if (
-        typeof item.admdstCd !== 'string'
-        || typeof item.admdstZoneNm !== 'string'
-        || typeof item.admdstSeCd !== 'string'
-        || typeof item.upAdmdstCd !== 'string'
-    ) {
+    // 행정코드 표에서 NOT NULL 은 코드뿐이다 — 구역명·구분·상위 코드가 빈 행(최상위·레거시 적재)도 목록에 담는다.
+    if (typeof item.admdstCd !== 'string') {
         throw new Error('행정코드 응답이 필수 계약과 일치하지 않습니다.');
     }
     return {
         admdstCd: item.admdstCd,
-        admdstZoneNm: item.admdstZoneNm,
-        admdstSeCd: item.admdstSeCd,
-        upAdmdstCd: item.upAdmdstCd,
+        admdstZoneNm: item.admdstZoneNm ?? '',
+        admdstSeCd: item.admdstSeCd ?? '',
+        upAdmdstCd: item.upAdmdstCd ?? '',
         useYn: item.useYn,
         ...versionOf(item),
     };

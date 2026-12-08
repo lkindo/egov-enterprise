@@ -273,13 +273,16 @@ public class ApiSecurityConfig {
         private static void configureSecurityHeaders(
                         org.springframework.security.config.annotation.web.configurers.HeadersConfigurer<HttpSecurity> headers,
                         String cspDirectives) {
+                // 프레임·XSS 필터·HSTS 값은 프런트 헌법 제10조의 보안 헤더 베이스라인(Next 정적 헤더)과 같게 둔다 — 같은 출처의
+                //   응답이 경로에 따라 다른 정책을 말하지 않게 한다. 모든 체인의 CSP 가 frame-ancestors 'none' 이라 DENY 와 맞고,
+                //   X-XSS-Protection 은 폐기된 필터(XS-Leaks 벡터)라 끈다(0).
                 headers
-                                .frameOptions(frame -> frame.sameOrigin())
+                                .frameOptions(frame -> frame.deny())
                                 .contentTypeOptions(org.springframework.security.config.Customizer.withDefaults())
                                 .xssProtection(xss -> xss.headerValue(
-                                                org.springframework.security.web.header.writers.XXssProtectionHeaderWriter.HeaderValue.ENABLED_MODE_BLOCK))
+                                                org.springframework.security.web.header.writers.XXssProtectionHeaderWriter.HeaderValue.DISABLED))
                                 .httpStrictTransportSecurity(hsts -> hsts
-                                                .maxAgeInSeconds(31536000L)
+                                                .maxAgeInSeconds(63072000L)
                                                 .includeSubDomains(true)
                                                 .preload(true))
                                 .referrerPolicy(referrer -> referrer.policy(

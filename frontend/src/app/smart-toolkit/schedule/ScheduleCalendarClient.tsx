@@ -132,6 +132,17 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
     return schedules.flatMap((s) => scheduleSpanDates(s.schdlBgngYmd, s.schdlEndYmd, { start, end }));
   }, [schedules, currentDate]);
 
+  /**
+   * 날짜 선택. 앞뒤 달(회색) 칸을 고르면 그 달로 넘어간다 — 일정은 보이는 달과 겹치는 것만 받으므로, 넘어가지 않으면 다음 달에만
+   * 있는 일정이 그 칸에서 '없음'으로 보인다.
+   */
+  const selectDate = (date: Date | undefined) => {
+    if (date && (date.getFullYear() !== currentDate.getFullYear() || date.getMonth() !== currentDate.getMonth())) {
+      setCurrentDate(new Date(date.getFullYear(), date.getMonth(), 1));
+    }
+    setSelectedDate(date);
+  };
+
   /** 선택한 날짜의 일정(미선택이면 그 달 전체). 일정은 일 단위라 시작일 기준으로 매칭한다. */
   const visibleSchedules = useMemo(() => {
     if (!selectedDate) return schedules;
@@ -303,7 +314,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
             <Calendar
               mode="single"
               selected={selectedDate}
-              onSelect={setSelectedDate}
+              onSelect={selectDate}
               month={currentDate}
               onMonthChange={(month) => { setCurrentDate(month); setSelectedDate(undefined); }}
               fixedWeeks

@@ -31,10 +31,12 @@ public class DurableJobApiController {
     @GetMapping("")
     @PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.job.DurableJobApiController#getJobs')")
     public ResponseEntity<ApiResponse<PageResponse<DurableJobAdministrationService.Status>>> getJobs(
-            @PageableDefault(size = 20) @UnsortedPageable Pageable page) {
+            @PageableDefault(size = 20) @UnsortedPageable Pageable page,
+            @io.swagger.v3.oas.annotations.Parameter(description = "처리 상태(PENDING·RETRY·RUNNING·SUCCEEDED·FAILED). 비우면 전체")
+            @org.springframework.web.bind.annotation.RequestParam(required = false) String status) {
         // [ADR-0036] 다른 목록과 같은 PageResponse 다 — 종전에는 Spring Page 원형(content·number·0 기반)을 그대로 내보냈다.
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(
-                service.getJobs(page.getPageNumber(), page.getPageSize()))));
+                service.getJobs(page.getPageNumber(), page.getPageSize(), status))));
     }
 
     @Operation(operationId = "durableJobRetry", summary = "재시도 한도에 도달한 작업 재처리")

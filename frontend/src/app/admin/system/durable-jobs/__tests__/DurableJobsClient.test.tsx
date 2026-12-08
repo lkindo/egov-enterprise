@@ -23,6 +23,13 @@ vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.to
 vi.mock('@/services/foundation/system/OperationsRecordAdminService', () => ({
   operationsRecordAdminService: { getDurableJobs: mocks.getDurableJobs, retryDurableJob: mocks.retryDurableJob },
 }));
+// 상태 필터는 주소 파생값이라 주소와 replace 를 시험이 쥔다.
+const nav = vi.hoisted(() => ({ params: new URLSearchParams(), replace: vi.fn() }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: nav.replace, prefetch: vi.fn() }),
+  usePathname: () => '/admin/system/durable-jobs',
+  useSearchParams: () => nav.params,
+}));
 
 const JOBS = {
   list: [
@@ -41,6 +48,7 @@ function renderClient() {
 describe('DurableJobsClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    nav.params = new URLSearchParams();
     mocks.permissions = ['DWORK_READ'];
     mocks.getDurableJobs.mockResolvedValue(JOBS);
   });
@@ -49,7 +57,8 @@ describe('DurableJobsClient', () => {
     renderClient();
     expect(await screen.findByText('알림 전달')).toBeInTheDocument();
     expect(screen.getByText('첨부 파일 삭제')).toBeInTheDocument();
-    expect(screen.getByText('실패')).toBeInTheDocument();
+    // 상태 필터의 선택지에도 같은 말이 있다 — 표의 상태만 본다.
+    expect(screen.getByText('실패', { ignore: 'option, script, style' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /다시 처리/ })).toBeNull();
   });
 
@@ -75,7 +84,7 @@ describe('DurableJobsClient', () => {
     renderClient();
     expect(await screen.findByText('메일 발송')).toBeInTheDocument();
     expect(screen.getByText('문자 발송')).toBeInTheDocument();
-    expect(screen.getByText('재시도 대기')).toBeInTheDocument();
+    expect(screen.getByText('재시도 대기', { ignore: 'option, script, style' })).toBeInTheDocument();
     expect(screen.getByText('새로 보내야 함')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /다시 처리/ })).toBeNull();
   });
@@ -128,5 +137,25 @@ describe('DurableJobsClient', () => {
     fireEvent.click(button);
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
     expect(screen.getByRole('button', { name: /다시 처리/ })).not.toBeDisabled();
+  });
+  it('주소의 status=FAILED 로 열면 실패한 작업만 조회하고, 상태를 바꾸면 주소를 replace 로 바꾼다', async () => {
+    nav.params = new URLSearchParams('status=FAILED');
+    renderClient();
+
+    await waitFor(() => expect(mocks.getDurableJobs).toHaveBeenCalledWith(1, 20, 'FAILED'));
+    const select = screen.getByLabelText('처리 상태') as HTMLSelectElement;
+    expect(select.value).toBe('FAILED');
+
+    fireEvent.change(select, { target: { value: '' } });
+    expect(nav.replace).toHaveBeenCalledWith('/admin/system/durable-jobs', { scroll: false });
+    fireEvent.change(select, { target: { value: 'PENDING' } });
+    expect(nav.replace).toHaveBeenLastCalledWith('/admin/system/durable-jobs?status=PENDING', { scroll: false });
+  });
+
+  it('어휘 밖의 status 는 버리고 전체를 조회한다 — 서버가 400 으로 거부할 값을 보내지 않는다', async () => {
+    nav.params = new URLSearchParams('status=DONE');
+    renderClient();
+
+    await waitFor(() => expect(mocks.getDurableJobs).toHaveBeenCalledWith(1, 20, undefined));
   });
 });

@@ -128,9 +128,23 @@ describe('ManualAdminService generated operation 계약', () => {
     await expect(manualAdminService.getManualList({ page: 1 })).resolves.toStrictEqual(page);
   });
 
-  it('OpenAPI에서 optional이지만 공개 반환에 필수인 필드가 없으면 fail-closed 한다', async () => {
+  it('정의·설명이 빈 매뉴얼(컬럼·계약 모두 NULL 허용)은 빈 값으로 담는다 — 한 행 때문에 목록 전체가 오류가 되지 않는다', async () => {
     client.getRaw.mockResolvedValueOnce(success({
-      list: [{ onlnMnlSn: 1, onlnMnlNm: '불완전', onlnMnlSeCd: 'GNR' }],
+      list: [{ onlnMnlSn: 1, onlnMnlNm: '설명 없음', onlnMnlSeCd: 'GNR', onlnMnlDfn: null }],
+      total: 1,
+      page: 1,
+      size: 10,
+      totalPage: 1,
+    }));
+
+    const page = await manualAdminService.getManualList();
+
+    expect(page.list[0]).toMatchObject({ onlnMnlNm: '설명 없음', onlnMnlDfn: '', onlnMnlExpln: '' });
+  });
+
+  it('이름이 빠진 매뉴얼은 fail-closed 한다 — 생성 응답 계약이 이름·구분을 필수로 둔다', async () => {
+    client.getRaw.mockResolvedValueOnce(success({
+      list: [{ onlnMnlSn: 1, onlnMnlSeCd: 'GNR', onlnMnlDfn: '/path', onlnMnlExpln: '설명' }],
       total: 1,
       page: 1,
       size: 10,
@@ -138,7 +152,7 @@ describe('ManualAdminService generated operation 계약', () => {
     }));
 
     await expect(manualAdminService.getManualList()).rejects.toThrow(
-      '온라인 매뉴얼 응답이 필수 계약과 일치하지 않습니다.',
+      '생성 API 응답이 OpenAPI 계약과 일치하지 않습니다.',
     );
   });
 

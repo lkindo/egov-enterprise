@@ -45,6 +45,10 @@ public class DeptJobBoxDto {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private LocalDateTime mdfcnDt;
 
+    @Schema(description = "낙관적 잠금 버전(V2_168). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.")
+    @Min(0)
+    private Integer version;
+
     public static DeptJobBoxDto fromEntity(DeptJobBox entity) {
         if (entity == null)
             return null;
@@ -57,6 +61,7 @@ public class DeptJobBoxDto {
                 .crtDt(entity.getCrtDt())
                 .lastMdfrId(entity.getLastMdfrId())
                 .mdfcnDt(entity.getMdfcnDt())
+                .version(entity.getVersion())
                 .build();
     }
 

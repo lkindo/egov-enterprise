@@ -69,7 +69,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
   });
 
   it('🚨 이미 참여한 진행 중 투표는 결과로 열고 참여 완료를 표시한다', async () => {
-    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: true }] });
+    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: true }], total: 1 });
     render(<OnlinePollParticipateClient />);
 
     expect(await screen.findByText('참여 완료 · 결과 보기')).toBeInTheDocument();
@@ -85,7 +85,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
   });
 
   it('대조군: 참여하지 않은 진행 중 투표는 투표 화면으로 연다', async () => {
-    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }] });
+    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }], total: 1 });
     render(<OnlinePollParticipateClient />);
 
     fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
@@ -122,7 +122,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     mocks.getPollList.mockResolvedValue({ list: [
       { ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false },
       { ...activePoll, pollSn: 2, pollNm: '회의 시간', hasVoted: false },
-    ] });
+    ], total: 2 });
     mocks.getPollItemList.mockResolvedValueOnce(firstItems)
       .mockReturnValueOnce(voteRefresh.promise)
       .mockResolvedValueOnce(nextItems);
@@ -152,7 +152,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
   it('투표 후 목록으로 돌아가면 늦은 항목 재조회가 상세 화면을 다시 열지 않는다', async () => {
     const items = [{ pollSn: 1, pollArtclSn: 11, pollArtclNm: '점심 첫 항목', pollIemCo: 3 }];
     const voteRefresh = deferred<typeof items>();
-    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }] });
+    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }], total: 1 });
     mocks.getPollItemList.mockResolvedValueOnce(items).mockReturnValueOnce(voteRefresh.promise);
     mocks.participatePoll.mockResolvedValue(undefined);
     render(<OnlinePollParticipateClient />);
@@ -176,7 +176,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     const submission = deferred<void>();
     const reselectedItems = deferred<typeof items>();
     const voteRefresh = deferred<typeof items>();
-    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }] });
+    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }], total: 1 });
     mocks.getPollItemList.mockResolvedValueOnce(items)
       .mockReturnValueOnce(reselectedItems.promise)
       .mockReturnValueOnce(voteRefresh.promise);
@@ -207,7 +207,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     const submission = deferred<void>();
     const reselectedItems = deferred<typeof items>();
     const voteRefresh = deferred<typeof items>();
-    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }] });
+    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }], total: 1 });
     mocks.getPollItemList.mockResolvedValueOnce(items)
       .mockReturnValueOnce(reselectedItems.promise)
       .mockReturnValueOnce(voteRefresh.promise);
@@ -247,7 +247,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
       const submission = deferred<void>();
       const reselectedItems = deferred<typeof hiddenItems>();
       const voteRefresh = deferred<typeof revealedItems>();
-      mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }] });
+      mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }], total: 1 });
       mocks.getPollItemList.mockResolvedValueOnce(hiddenItems)
         .mockReturnValueOnce(reselectedItems.promise)
         .mockReturnValueOnce(voteRefresh.promise)
@@ -292,7 +292,7 @@ describe('투표 제출 확인', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.confirm.mockImplementation(async () => true);
-    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }] });
+    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }], total: 1 });
     mocks.getPollItemList.mockResolvedValue([
       { pollSn: 1, pollArtclSn: 11, pollArtclNm: '찬성', pollIemCo: null },
       { pollSn: 1, pollArtclSn: 12, pollArtclNm: '반대', pollIemCo: null },
@@ -344,6 +344,7 @@ describe('투표 제출 확인', () => {
     let votedOnServer = false;
     mocks.getPollList.mockImplementation(async () => ({
       list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: votedOnServer }],
+      total: 1,
     }));
     mocks.participatePoll.mockImplementationOnce(async () => { votedOnServer = true; });
     mocks.getPollItemList.mockResolvedValue([

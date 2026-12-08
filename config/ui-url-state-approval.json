@@ -455,6 +455,25 @@
         "securityPrivacy": null,
         "domain": null
       }
+    },
+    {
+      "classId": "status-filter",
+      "description": "status — 후속 작업 목록의 처리 상태 필터. 값은 서버의 처리 상태 어휘(PENDING·RETRY·RUNNING·SUCCEEDED·FAILED)이고, 화면은 어휘 밖 값을 전체로 읽으며 서버는 어휘 밖 값을 400 으로 거부한다. 관리 홈의 실패 작업 신호가 FAILED 로 연다. 사람 검토 전이다.",
+      "selector": {
+        "stateItemNames": [
+          "status"
+        ]
+      },
+      "reviewState": "proposed",
+      "dataClass": "unverified",
+      "privacyReview": "unverified",
+      "authorizationReview": "unverified",
+      "owner": "security/privacy + FE/domain owner",
+      "reviewBy": "2027-03-31",
+      "approvals": {
+        "securityPrivacy": null,
+        "domain": null
+      }
     }
   ]
 }

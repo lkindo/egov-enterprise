@@ -62,6 +62,15 @@ describe('SurveyTemplatesPanel validation contract', () => {
     });
   });
 
+  it('템플릿 목록 조회가 실패하면 "템플릿 없음" 대신 실패와 다시 시도를 보인다', async () => {
+    mocked.getTemplateList.mockRejectedValue(new Error('network'));
+    renderPanel();
+
+    expect(await screen.findByText('템플릿 목록을 불러오지 못했습니다.')).toBeInTheDocument();
+    expect(screen.queryByText('등록된 템플릿이 없습니다.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+  });
+
   it('generated SurveyTemplateDto의 유형/설명 최대 길이와 UI 필수를 보존한다', () => {
     const valid = {
       srvyTmpltTypeCd: 'A'.repeat(12),

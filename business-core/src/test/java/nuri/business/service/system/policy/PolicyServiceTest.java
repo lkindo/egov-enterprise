@@ -383,4 +383,14 @@ class PolicyServiceTest {
                     .doesNotContain("<script");
         }
     }
+
+    @Test
+    @DisplayName("관리용 정책 조회는 유형의 대소문자·공백을 정규화한다 — 설명의 소문자 예시로 불러도 같은 정책을 찾는다")
+    void adminLookupNormalizesType() {
+        SystemPolicy policy = SystemPolicy.builder().plcyTypeCd("COPYRIGHT").plcyTtl("저작권").plcyCn("<p>본문</p>").build();
+        given(systemPolicyRepository.findById("COPYRIGHT")).willReturn(Optional.of(policy));
+
+        assertThat(policyService.getPolicy(" copyright ")).isPresent();
+        verify(systemPolicyRepository).findById("COPYRIGHT");
+    }
 }

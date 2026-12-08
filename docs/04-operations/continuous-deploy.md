@@ -112,6 +112,10 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
    `docker network inspect $(docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'` 로
    서버의 다른 네트워크와 겹치지 않는지 먼저 본다. 겹치면 overlay 에서 서브넷·게이트웨이·`ip_range`·frontend
    `ipv4_address`·`TRUSTED_PROXIES`(그 주소의 `/32`)를 함께 바꾼다.
+
+   `DEPLOY_COMPOSE_OVERLAY` 는 파일 하나만 받는다. 관측 스택([관측 기준선](observability-baseline.md))을 지속 배포와 함께 쓰려면
+   서버 overlay 와 `docker-compose.observability.yml` 의 내용을 서버의 한 overlay 파일로 합쳐 지정한다. 합친 파일은 저장소 변경을
+   따라가지 않으므로, 관측 오버레이가 바뀐 병합 뒤에는 서버 파일도 다시 맞춘다.
 6. TLS 종단 프록시를 edge 앞에 둔다. edge 는 평문만 받고, 운영 프로필은 로그인 쿠키를 HTTPS 전용으로 보내므로 HTTPS 없이는
    로그인할 수 없다. 예: Caddy 를 호스트 네트워크로 띄우고 Caddyfile 에 `<주소> { reverse_proxy 127.0.0.1:8088 }` 를 둔다.
    도메인이 없으면 `<IP 의 점을 대시로>.sslip.io` 로도 Let's Encrypt 인증서를 받는다. edge 는 `EDGE_TRUSTED_UPSTREAM` 이 보낸

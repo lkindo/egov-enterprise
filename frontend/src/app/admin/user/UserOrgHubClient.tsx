@@ -255,6 +255,13 @@ export default function UserOrgHubClient({
     } catch (error) {
       if (extractFieldErrors(error)) throw error;
       toast(failureMessage(error, '부서 저장 중 오류가 발생했습니다.'), 'error');
+      // 409 는 그사이 다른 관리자가 고친 것이다 — 덮어쓰지 않았다. 조직도를 다시 읽고 창을 닫아, 최신 값으로 다시 열어 고치게 한다.
+      //   창의 옛 값 전체를 새 버전으로 다시 보내면 상대가 고친, 이쪽이 손대지 않은 칸까지 되돌린다(조용한 덮어쓰기). 다시 읽기가
+      //   끝날 때까지 잠금을 쥔다 — 먼저 풀면 그 사이 다시 연 창이 옛 버전을 잡는다.
+      if (formMode !== 'create' && isConflictError(error)) {
+        await refetchDepts();
+        setIsDeptModalOpen(false);
+      }
     } finally { finishNonFormAction(operation); }
   };
 
@@ -291,8 +298,9 @@ export default function UserOrgHubClient({
   const { toolbarTotalCount, userRowRange } = userOrgToolbarCounts({ activeTab, isDeptsError, deptTotal, isUsersError, usersTotal: usersData?.total, userPage, userPageSize });
 
   const detailActions = isDeptTab ? (
+    // 조직도를 다시 읽지 못했으면 상세는 옛 버전을 들고 있다 — 다시 읽을 때까지 수정·삭제를 잠근다(409 뒤 재조회 실패 포함).
     <DeptDetailActions
-      canUpdateDept={canUpdateDept} canDeleteDept={canDeleteDept} locked={isSaving} deleteBusy={activeWriteOperation === 'delete-dept'}
+      canUpdateDept={canUpdateDept} canDeleteDept={canDeleteDept} locked={isSaving || isDeptsError} deleteBusy={activeWriteOperation === 'delete-dept'}
       onOpenEdit={() => { openedDeptVersionRef.current = (selectedItem as Department | null)?.version; dialogs.handleOpenDeptEdit(); }}
       handleDeleteDept={handleDeleteDept}
     />

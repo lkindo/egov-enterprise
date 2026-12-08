@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within, cleanup } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeptSchedule } from '@/types/business/schedule';
 
@@ -57,6 +57,8 @@ const scheduleFields = { schdlSeCd: '2', schdlDeptId: 'TEST_DEPT', schdlCn: '' }
 describe('ScheduleCalendarClient 장기 일정 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // 달별 응답을 흉내 낸 시험이 구현을 바꾸므로 매번 되돌린다.
+    mocks.query.mockReset();
     mocks.rows = [];
   });
 
@@ -101,18 +103,39 @@ describe('ScheduleCalendarClient 장기 일정 표시', () => {
     expect(cells.map(cell => cell.dataset.day))
       .toEqual(['2027-01-31', ...daysInMonth('2027-02', 28), ...daysInMonth('2027-03', 13)]);
     expect(cells.filter(cell => cell.classList.contains('underline'))).toHaveLength(42);
-    for (const [day, expected] of [
-      ['2027-01-31', ['장기 점검', '전달 경계 점검']],
-      ['2027-03-01', ['장기 점검', '다음 달 경계 점검']],
+    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ queryKey: ['work-schedules', '202702'] }));
+    cleanup();
+
+    // 앞뒤 달 칸을 고르면 그 달로 넘어가 그 달의 일정을 받는다 — 표시된 마커와 선택일 목록이 같다.
+    for (const [day, month, expected] of [
+      ['2027-01-31', '202701', ['장기 점검', '전달 경계 점검']],
+      ['2027-03-01', '202703', ['장기 점검', '다음 달 경계 점검']],
     ] as const) {
-      const cell = container.querySelector<HTMLElement>(`[role="gridcell"][data-day="${day}"]`);
+      const view = render(<ScheduleCalendarClient initialYmd="20270201" />);
+      const cell = view.container.querySelector<HTMLElement>(`[role="gridcell"][data-day="${day}"]`);
       expect(cell).not.toBeNull();
       expect(cell).toHaveClass('underline');
       fireEvent.click(within(cell!).getByRole('button'));
+      expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ queryKey: ['work-schedules', month] }));
       expect(within(screen.getByRole('list', { name: '표시 일정' })).getAllByRole('listitem')
         .map(row => row.textContent)).toEqual(expected);
+      view.unmount();
     }
-    expect(mocks.query).toHaveBeenLastCalledWith(expect.objectContaining({ queryKey: ['work-schedules', '202702'] }));
+  });
+
+  it('보이는 달과 겹치지 않는 다음 달 일정도 그 날의 앞뒤 달 칸을 고르면 보인다', () => {
+    // 조회는 달마다 그 달과 겹치는 일정만 돌려준다 — 2월에는 3월 5일 일정이 오지 않는다.
+    mocks.query.mockImplementation((options: { queryKey: unknown[] }) => {
+      mocks.rows = options.queryKey[1] === '202703'
+        ? [{ ...scheduleFields, schdlSn: 9, schdlNm: '3월 5일 회의', schdlBgngYmd: '20270305', schdlEndYmd: '20270305' }]
+        : [];
+    });
+    const { container } = render(<ScheduleCalendarClient initialYmd="20270201" />);
+
+    fireEvent.click(within(container.querySelector<HTMLElement>('[role="gridcell"][data-day="2027-03-05"]')!).getByRole('button'));
+
+    expect(within(screen.getByRole('list', { name: '표시 일정' })).getAllByRole('listitem')
+      .map(row => row.textContent)).toEqual(['3월 5일 회의']);
   });
 
   it('윤년 2월 말에서 다음 달로 이어지는 일정도 실제 해당 셀과 선택일 목록에 표시한다', () => {

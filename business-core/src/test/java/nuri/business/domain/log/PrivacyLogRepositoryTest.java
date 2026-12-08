@@ -71,35 +71,6 @@ class PrivacyLogRepositoryTest extends PersistenceTestSupport {
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    @DisplayName("만료 로그 벌크 삭제는 호출자 트랜잭션 없이도 자체 쓰기 트랜잭션으로 실행된다")
-    void deleteOldLogsStartsItsOwnWriteTransaction() {
-        privacyLogRepository.deleteAll();
-        try {
-            PrivacyLog expired = PrivacyLog.builder()
-                    .dmndId("RETENTION_OLD")
-                    .inqDt(LocalDateTime.now().minusMonths(13))
-                    .inqInfo("expired")
-                    .build();
-            PrivacyLog current = PrivacyLog.builder()
-                    .dmndId("RETENTION_CURRENT")
-                    .inqDt(LocalDateTime.now())
-                    .inqInfo("current")
-                    .build();
-            privacyLogRepository.save(expired);
-            privacyLogRepository.save(current);
-
-            privacyLogRepository.deleteOldLogs(12);
-
-            assertThat(privacyLogRepository.findAll())
-                    .extracting(PrivacyLog::getDmndId)
-                    .containsExactly("RETENTION_CURRENT");
-        } finally {
-            privacyLogRepository.deleteAll();
-        }
-    }
-
-    @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("개인정보 로그 청크 삭제는 호출자 트랜잭션 없이도 오래된 순으로 묶음 상한만큼만 지운다")
     void deleteExpiredBatchStartsOwnTransactionAndRespectsBatchSize() {
         privacyLogRepository.deleteAll();

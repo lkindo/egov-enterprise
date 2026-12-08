@@ -184,18 +184,18 @@ public class ApiSecurityConfigTest extends ControllerTestSupport {
      *
      * <p><b>판별력 고지</b> — 아래 단언 중 {@code X-Content-Type-Options: nosniff} 는 Spring Security
      * <b>기본값의 재진술</b>이라 {@code .contentTypeOptions()} 를 지워도 red 가 되지 않는다(회귀 감지력 없음).
-     * 판별력이 있는 것은 설정으로 기본값을 바꾼 4개다: {@code frameOptions}(기본 DENY → SAMEORIGIN),
-     * {@code X-XSS-Protection}(기본 0 → 1; mode=block), HSTS {@code preload}(기본 false → true),
-     * {@code Referrer-Policy}(기본 no-referrer → strict-origin-when-cross-origin).
+     * 판별력이 있는 것은 설정으로 기본값을 바꾼 것이다: {@code Referrer-Policy}(기본 no-referrer → strict-origin-when-cross-origin),
+     * CORP(기본 없음), HSTS {@code max-age}·{@code preload}(아래 HTTPS 시험). {@code X-Frame-Options: DENY}·
+     * {@code X-XSS-Protection: 0} 은 프런트 헌법 제10조 베이스라인과 같게 명시한 값인데 Spring Security 기본값과도 같아,
+     * 설정에서 지워도 red 가 되지 않는다 — 다른 값(SAMEORIGIN·1; mode=block)으로 바뀌는 회귀만 잡는다.
      */
     @Test
     @DisplayName("운영 보안 응답 헤더 - ApiSecurityConfig 가 설정한 값이 실제 응답에 실린다")
     void securityResponseHeadersTest() throws Exception {
         mockMvc.perform(get("/api/v1/health"))
-                // 기본 DENY 를 SAMEORIGIN 으로 바꾼 설정값
-                .andExpect(header().string("X-Frame-Options", "SAMEORIGIN"))
-                // Spring Security 6 기본은 "0"(비활성) — ENABLED_MODE_BLOCK 설정이 살아있어야 한다
-                .andExpect(header().string("X-XSS-Protection", "1; mode=block"))
+                // 헌법 제10조 베이스라인(Next 정적 헤더와 같은 값) — 프레임 차단, 폐기된 XSS 필터는 끈다
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string("X-XSS-Protection", "0"))
                 // 기본 no-referrer 를 바꾼 설정값
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
                 // [2026-09-23 ZAP 90004] CORP 는 Spring Security 기본값이 아니다 — 설정을 지우면 헤더가
@@ -224,11 +224,10 @@ public class ApiSecurityConfigTest extends ControllerTestSupport {
         // 검증도 HTTPS 요청으로 해야 한다. (이 사실을 모르고 평문으로 단언하면
         // "헤더가 없다" 는 결과를 설정 누락으로 오진하게 된다 — 실제로 그렇게 한 번 red 가 났다.)
         mockMvc.perform(get("/api/v1/health").secure(true))
-                // preload 는 기본 false 라 이 단언이 HSTS 3속성 중 유일한 판별 축이다.
-                // 나머지 둘(max-age=31536000·includeSubDomains)은 HstsHeaderWriter 기본값과 같아
-                // 설정에서 지워도 red 가 되지 않는다 — 회귀 감지력이 없음을 알고 둔다.
+                // preload(기본 false)와 max-age 2년(기본 1년)이 판별 축이다 — 헌법 제10조 베이스라인·Next 정적 헤더와 같은 값.
+                // includeSubDomains 는 HstsHeaderWriter 기본값과 같아 설정에서 지워도 red 가 되지 않는다.
                 .andExpect(header().string("Strict-Transport-Security", containsString("preload")))
-                .andExpect(header().string("Strict-Transport-Security", containsString("max-age=31536000")))
+                .andExpect(header().string("Strict-Transport-Security", containsString("max-age=63072000")))
                 .andExpect(header().string("Strict-Transport-Security", containsString("includeSubDomains")));
     }
 

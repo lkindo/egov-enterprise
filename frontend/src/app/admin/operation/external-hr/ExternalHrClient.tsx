@@ -144,10 +144,12 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
    * 없고 목록의 '소속 행사' 열은 번호로만 보인다. 종전 `size: 200` 한 페이지는 서버 상한(100)을 넘어 이제 400 이고,
    * 100 으로 낮추면 조용히 잘린다. 그래서 상한 크기로 끝까지 따라간다(fetchAllPages — 건수가 맞지 않으면 던진다).
    */
-  const { data: events } = useQuery({
+  const { data: events, isError: eventsError, refetch: refetchEvents } = useQuery({
     queryKey: operationKeys.externalHrEventOptions,
     staleTime: 5 * 60 * 1000,
     queryFn: () => fetchAllPages((page, size) => eventService.getEvents({ page, size })),
+    // 선택지 조회의 실패는 등록 창이 직접 알린다 — 첫 조회 5xx 를 오류 경계로 올리면 목록은 멀쩡한데 화면 전체가 오류로 바뀐다.
+    throwOnError: false,
   });
   const eventOptions = useMemo(() => events ?? [], [events]);
 
@@ -522,6 +524,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               className="w-full rounded-lg text-sm"
             >
               <option value="">전체 행사</option>
+              {eventsError ? <option value="" disabled>행사 목록을 불러오지 못했습니다</option> : null}
               {eventOptions.map((ev) => (
                 <option key={ev.evntSn} value={String(ev.evntSn)}>
                   {ev.evntNm}
@@ -636,7 +639,13 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
                       ))}
                     </NativeSelect>
                   </FormControl>
-                  {eventOptions.length === 0 ? (
+                  {eventsError ? (
+                    // 조회 실패를 '행사 없음'으로 말하지 않는다 — 행사가 있는데 먼저 등록하라고 안내하게 된다.
+                    <p role="alert" className="text-xs text-destructive-emphasis">
+                      행사 목록을 불러오지 못했습니다.{' '}
+                      <button type="button" className="underline" onClick={() => void refetchEvents()}>다시 불러오기</button>
+                    </p>
+                  ) : events !== undefined && eventOptions.length === 0 ? (
                     // 행사가 없으면 외부인사를 붙일 곳이 없다. 빈 셀렉트만 두면 이유를 알 수 없다.
                     <p className="text-xs text-muted-foreground">
                       등록된 행사가 없습니다. ‘행사 관리’에서 먼저 행사를 등록해 주세요.

@@ -33,6 +33,9 @@ describe('팝업 게시 상태 판정', () => {
     expect(popupPostingState(POPUP as never, '20260831')).toBe('scheduled');
     expect(popupPostingState(POPUP as never, '20261001')).toBe('ended');
     expect(popupPostingState({ ...POPUP, ntceYn: 'N' } as never, '20260915')).toBe('off');
+    // 서버는 두 날짜가 모두 있어야 띄운다 — 날짜가 빈 팝업을 관리자에게 '게시 중'이라 말하지 않는다.
+    expect(popupPostingState({ ...POPUP, ntceBgnde: null } as never, '20260915')).toBe('noPeriod');
+    expect(popupPostingState({ ...POPUP, ntceEndde: '' } as never, '20260915')).toBe('noPeriod');
     // 오늘을 모르면(서버 렌더) 단정하지 않는다.
     expect(popupPostingState(POPUP as never, '')).toBe('unknown');
   });

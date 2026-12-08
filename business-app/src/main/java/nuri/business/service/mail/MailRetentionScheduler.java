@@ -53,6 +53,13 @@ public class MailRetentionScheduler {
     @Value("${nuri.mail.retention.months:0}")
     private int months;
 
+    /**
+     * 한 회차의 묶음 상한. 하루 유입이 상한(묶음 × 크기)을 넘으면 밀린 양이 늘어 보존기간이 지난 행을 제때 지우지 못하므로
+     * {@code nuri.mail.retention.max-batches-per-run} 으로 올릴 수 있게 하고, 상한에 닿으면 WARN 으로 알린다.
+     */
+    @Value("${nuri.mail.retention.max-batches-per-run:" + MAX_BATCHES_PER_RUN + "}")
+    private int maxBatchesPerRun = MAX_BATCHES_PER_RUN;
+
     @Autowired
     public MailRetentionScheduler(SentMailRepository mailRepository, PlatformTransactionManager transactionManager,
                                   DistributedSchedulerLock schedulerLock) {
@@ -78,7 +85,9 @@ public class MailRetentionScheduler {
     private void doPurgeExpiredHistory(DistributedSchedulerLock.LockLease lease) {
         LocalDateTime cutoff = ServiceTime.now().minusMonths(months);
         long deletedTotal = 0;
-        for (int batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
+        int limit = Math.max(1, maxBatchesPerRun);
+        boolean capped = true;
+        for (int batch = 0; batch < limit; batch++) {
             Batch result = transaction.execute(status -> {
                 if (!lease.acquireTransactionBarrier(status)) {
                     return null;
@@ -87,15 +96,21 @@ public class MailRetentionScheduler {
             });
             if (result == null) {
                 log.warn("[mail-retention] 분산 잠금 세션 상실 또는 배리어 확보 실패 — 남은 메일 이력 정리를 중단");
+                capped = false;
                 break;
             }
             deletedTotal += result.deleted();
             // 끝은 읽은 건수로 판정한다 — 읽은 뒤 재발송으로 빠진 행 때문에 지운 건수가 적어도 다음 묶음이 남았을 수 있다.
             if (result.read() < BATCH_SIZE) {
+                capped = false;
                 break;
             }
         }
         log.info("[mail-retention] {} 이전 메일 발송 {}건 정리 (months={})", cutoff, deletedTotal, months);
+        if (capped) {
+            log.warn("[mail-retention] 한 회차 상한({}묶음 × {}건)에 닿아 남은 메일 이력은 다음 실행에서 지운다 — 매일 닿으면 nuri.mail.retention.max-batches-per-run 을 올린다",
+                    limit, BATCH_SIZE);
+        }
     }
 
     private Batch purgeBatch(LocalDateTime cutoff) {

@@ -26,18 +26,6 @@ public class LoginLogManageService extends BaseAbstractService {
         this.loginLogRepository = required(loginLogRepository, "LoginLogRepository 는 null 일 수 없습니다");
     }
 
-    @Transactional
-    public void logInsertLoginLog(@NonNull LoginLogDto dto) {
-        LoginLog entity = LoginLog.builder()
-                .userId(dto.getLoginId())
-                .lgnIpAddr(dto.getLoginIp())
-                .cntnMthdCd(dto.getLoginMthd())
-                .errOcrnYn(dto.getErrOccrrAt())
-                .errCd(dto.getErrorCode())
-                .build();
-        loginLogRepository.save(required(entity, "entity 는 null 일 수 없습니다"));
-    }
-
     public List<LoginLogDto> selectLoginLogList(@NonNull BaseSearchDto searchVO) {
         return selectLoginLogList(searchVO, org.springframework.data.domain.Sort.unsorted());
     }
