@@ -1495,7 +1495,7 @@ describe('SurveyQuestionsPanel 설문 버전', () => {
   it('다른 설문에 보낸 쓰기의 응답은 연 편집의 버전을 옮기지 않는다', async () => {
     const original = { ...SURVEYS.list[0]!, version: 0 };
     const copy = { ...SURVEYS.list[0]!, srvySn: 305, srvyTtl: '만족도 조사 사본', version: 0 };
-    mocked.getSurveyList.mockResolvedValue({ ...SURVEYS, list: [original, copy] } as never);
+    mocked.getSurveyList.mockResolvedValue({ ...SURVEYS, list: [original, copy], total: 2 } as never);
     mocked.getQuestions.mockImplementation(async (srvySn: number) => (srvySn === 201 ? questionsAt(0) : []) as never);
     mocked.copySurvey.mockResolvedValueOnce(305);
     mocked.updateSurvey.mockResolvedValue(undefined as never);

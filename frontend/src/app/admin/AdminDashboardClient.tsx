@@ -56,7 +56,8 @@ const SIGNAL_VIEW: Record<OperationalSignalKind, { title: string; description: s
   FAILED_DURABLE_JOBS: {
     title: '실패한 후속 작업',
     description: '재시도 한도에 이르러 멈춘 후속 작업 수',
-    href: '/admin/system/durable-jobs',
+    // 성공 행이 쌓여도 실패한 작업만 바로 보이게 상태 필터로 연다.
+    href: '/admin/system/durable-jobs?status=FAILED',
     icon: <ListX className="w-5 h-5" />,
   },
   LOCKED_ACCOUNTS: {

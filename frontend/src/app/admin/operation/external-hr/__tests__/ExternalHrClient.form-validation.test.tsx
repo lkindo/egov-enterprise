@@ -142,6 +142,19 @@ describe('ExternalHrClient useAppForm 소비', () => {
     expect(mocks.createExternalHr).not.toHaveBeenCalled();
   });
 
+  it('행사 목록 조회가 실패하면 "행사 없음" 대신 조회 실패와 다시 불러오기를 보인다', async () => {
+    mocks.getEvents.mockRejectedValue(new Error('network'));
+    renderWithClient(<ExternalHrClient initialPage={EMPTY_PAGE} />);
+    fireEvent.click(screen.getByRole('button', { name: /인사 등록/ }));
+
+    expect(await screen.findByText('행사 목록을 불러오지 못했습니다.', { exact: false, selector: '[role="alert"]' })).toBeInTheDocument();
+    expect(screen.queryByText(/등록된 행사가 없습니다/)).not.toBeInTheDocument();
+
+    mocks.getEvents.mockResolvedValue({ list: [{ evntSn: 1, evntNm: '가을 워크숍' }], total: 1, totalPage: 1 });
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    expect(await screen.findByRole('option', { name: '가을 워크숍' })).toBeInTheDocument();
+  });
+
   it('ExternalHr: server field error를 보존한 값과 해당 필드에 연결한다', async () => {
     const message = '이미 등록된 외부인사입니다.';
     mocks.createExternalHr.mockRejectedValueOnce({

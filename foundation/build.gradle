@@ -116,6 +116,11 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    // MessageBundleContractTest 는 다른 모듈의 운영 소스(ErrorCode·검증 메시지 키)를 읽는다 — 입력으로 선언하지 않으면 그 모듈만
+    //   바뀐 실행에서 이 시험이 빌드 캐시 결과로 다시 돌지 않아 새 키의 번들 누락을 놓친다(migration-tool 의 교차 입력과 같은 방식).
+    inputs.files(rootProject.files('business-core/src/main/java', 'business-app/src/main/java', 'api-server/src/main/java'))
+            .withPropertyName('messageBundleScannedSources')
+            .withPathSensitivity(PathSensitivity.RELATIVE)
     // ArchUnit 테스트 활성화
     // exclude '**/ArchunitTest.class'
     finalizedBy jacocoTestReport

@@ -568,10 +568,19 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '정보 수정' }));
     const dialog = await screen.findByRole('dialog');
+    // 그사이 다른 관리자가 고쳐 서버의 버전은 10 이다 — 409 뒤 다시 읽는 조직도가 그 값을 준다.
+    vi.mocked(deptAdminService.getDeptTree).mockResolvedValue([
+      { ognzId: 'D-100', ognzNm: '기획부', version: 10 },
+      { ognzId: 'D-200', ognzNm: '개발부' },
+    ]);
     fireEvent.click(within(dialog).getByRole('button', { name: 'dept-form-submit' }));
 
     await waitFor(() => expect(deptAdminService.updateDept).toHaveBeenCalledWith('D-100', expect.objectContaining({ version: 9 })));
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith(conflict, 'error'));
+
+    // 덮어쓰지 않았고 조직도를 다시 읽었다 — 창의 입력을 그대로 다시 저장하면 새로 읽은 버전으로 보내 같은 409 가 되풀이되지 않는다.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'dept-form-submit' }));
+    await waitFor(() => expect(deptAdminService.updateDept).toHaveBeenLastCalledWith('D-100', expect.objectContaining({ version: 10 })));
   });
 
   it('[2026-11-25 V2_155] 편집 창이 열린 동안 조직도가 다시 조회돼도 저장은 연 때의 버전을 보낸다 — 새 버전으로 남의 변경을 덮지 않는다', async () => {

@@ -28,8 +28,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 /**
- * 부하 테스트 (Standalone)
+ * 컨트롤러 동시 호출 스모크(Standalone MockMvc) — 부하 시험이 아니다.
+ *
+ * <p>서비스는 목이고 DB·보안 체인·실제 네트워크가 없어 성능 회귀를 잡지 못한다. 여러 스레드가 같은 컨트롤러를 동시에 불러도
+ * 응답 계약이 깨지지 않는지만 본다. 실제 부하·응답 시간 측정은 주간 k6 워크플로(.github/workflows/load-test.yml)와
+ * 데이터 규모 실측(docs/04-operations/data-volume-measurements.md)이 맡는다.
  */
+@org.junit.jupiter.api.DisplayName("컨트롤러 동시 호출 스모크(목 서비스 — 부하 시험 아님)")
 class LoadTest {
 
   private MockMvc mockMvc;

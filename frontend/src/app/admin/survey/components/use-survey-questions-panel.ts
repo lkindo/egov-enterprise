@@ -12,6 +12,7 @@ import { useSurveyEditing } from './use-survey-editing';
 import { surveyTitleEditSchema } from './survey-panel-form-validation';
 import { PERIOD_FIELDS, SURVEYS_FOR_QUESTIONS_KEY } from './survey-questions-model';
 import { surveyKeys } from '@/queries/survey-keys';
+import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 
 /** 문항 목록과 그 내용보다 먼저 읽은 설문 버전. */
 export interface SurveyQuestionsWithVersion {
@@ -58,14 +59,21 @@ export function useSurveyQuestionsPanel(
 
   const { data: surveys } = useQuery<PageResponse<Survey>>({
     queryKey: SURVEYS_FOR_QUESTIONS_KEY,
-    queryFn: () => surveyAdminService.getSurveyList({ page: 1, size: 100 }),
+    // 선택지는 전부여야 맞다 — 한 쪽만 읽으면 그보다 오래된 항목을 고를 수 없다. 상한 크기로 끝까지 따라간다(건수가 어긋나면 던진다).
+    queryFn: async () => {
+      const list = await fetchAllPages((page, size) => surveyAdminService.getSurveyList({ page, size }));
+      return { list, total: list.length, page: 1, size: list.length, totalPage: 1 };
+    },
   });
 
   const surveysKey = surveyKeys.adminSurveysRoot;
   /** 템플릿은 설문지 등록의 필수 입력이다(SurveyInfoDto.srvyTmpltSn @NotNull). */
   const { data: templates } = useQuery({
     queryKey: surveyKeys.adminTemplatesOptions(),
-    queryFn: () => surveyAdminService.getTemplateList({ page: 1, size: 100 }),
+    queryFn: async () => {
+      const list = await fetchAllPages((page, size) => surveyAdminService.getTemplateList({ page, size }));
+      return { list, total: list.length, page: 1, size: list.length, totalPage: 1 };
+    },
   });
 
   const templateOptions = templates?.list ?? [];

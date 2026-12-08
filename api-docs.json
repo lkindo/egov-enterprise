@@ -53271,12 +53271,7 @@
             "format": "int64",
             "description": "오늘 접속(로그인) 수"
           }
-        },
-        "required": [
-          "todayConnects",
-          "totalPosts",
-          "totalUsers"
-        ]
+        }
       },
       "ApiResponsePageResponsePopupDto": {
         "type": "object",

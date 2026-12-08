@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { BoardRegistClient } from './BoardRegistClient';
 import { BoardWritePicker } from './BoardWritePicker';
@@ -27,9 +30,17 @@ export default async function InsertBoardArticlePage({ searchParams }: PageProps
 
   let initialData = null;
   if (pstSn) {
-    // 수정 대상 조회 실패를 빈 신규 작성 폼으로 위장하지 않고 상위 error boundary에 맡긴다.
+    // 수정 대상 조회 실패를 빈 신규 작성 폼으로 위장하지 않는다. 운영 빌드에서 서버 컴포넌트가 던진 오류는 상태 코드를 잃고 오류
+    //   경계에 '시스템 오류'로 닿으므로, 없는 글(404)·볼 수 없는 글(403)은 여기서 가르고 그 밖의 실패만 오류 경계에 맡긴다.
     // 수정 화면 진입은 글을 읽는 것이 아니다 — 조회수를 올리지 않는다(DIP I8).
-    initialData = await knowledgeService.getArticle(bbsId, pstSn, { countView: false });
+    try {
+      initialData = await knowledgeService.getArticle(bbsId, pstSn, { countView: false });
+    } catch (error) {
+      const status = getHttpStatus(error);
+      if (status === 404) notFound();
+      if (status === 403) return <ArticleEditForbidden bbsId={bbsId} />;
+      throw error;
+    }
   }
 
   return (
@@ -38,5 +49,20 @@ export default async function InsertBoardArticlePage({ searchParams }: PageProps
       bbsId={bbsId}
       pstSn={pstSn}
     />
+  );
+}
+
+/** 권한으로 막힌 글은 장애가 아니다 — '다시 시도' 대신 이유와 돌아갈 길만 준다(게시글 상세의 같은 안내). */
+function ArticleEditForbidden({ bbsId }: { readonly bbsId: string }) {
+  return (
+    <div role="alert" className="flex flex-col items-center justify-center min-h-[600px] space-y-6 text-center px-6">
+      <div className="space-y-2">
+        <h1 className="text-xl font-bold text-foreground">고칠 수 없는 게시글입니다</h1>
+        <p className="text-sm font-medium text-muted-foreground max-w-md">이 게시글을 볼 권한이 없습니다.</p>
+      </div>
+      <Link href={`/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(bbsId)}`} className="underline">
+        목록으로
+      </Link>
+    </div>
   );
 }

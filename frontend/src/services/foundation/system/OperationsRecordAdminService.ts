@@ -92,9 +92,10 @@ export const operationsRecordAdminService = {
    * <p>[ADR-0036] 서버가 Spring `Page` 원형(content·totalElements·totalPages, 0 기반 number) 대신 다른 목록과 같은
    * `PageResponse`(list·total·page·size·totalPage)를 돌려준다. 화면이 쓰는 모양(list·total·totalPages)은 그대로 둔다.
    */
-  async getDurableJobs(page: number, size: number) {
+  /** @param status 처리 상태(PENDING·RETRY·RUNNING·SUCCEEDED·FAILED). 비우면 전체 */
+  async getDurableJobs(page: number, size: number, status?: string) {
     const result = requirePageResponse<DurableJobStatus>(
-      await executeGeneratedOperation(durableJobListOperation, { query: { page, size } }),
+      await executeGeneratedOperation(durableJobListOperation, { query: { page, size, ...(status ? { status } : {}) } }),
       '후속 작업',
     );
     return {

@@ -11842,17 +11842,17 @@ export interface components {
              * Format: int64
              * @description 총 사용자 수
              */
-            totalUsers: number;
+            totalUsers?: number;
             /**
              * Format: int64
              * @description 총 게시글 수
              */
-            totalPosts: number;
+            totalPosts?: number;
             /**
              * Format: int64
              * @description 오늘 접속(로그인) 수
              */
-            todayConnects: number;
+            todayConnects?: number;
         };
         ApiResponsePageResponsePopupDto: {
             success?: boolean;

@@ -1,11 +1,13 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { RotateCcw } from 'lucide-react';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { useAuth } from '@/contexts/AuthContext';
@@ -35,6 +37,11 @@ const STATUS_LABELS: Record<string, string> = {
 
 const formatDateTime = (value?: string | null) => toSeoulDisplayDateTime(value);
 
+/** 주소의 상태 값은 어휘 안의 것만 받는다 — 모르는 값으로 거르면 서버가 400 으로 거부한다. */
+function parseStatusFilter(raw: string | null): string | undefined {
+  return raw && Object.hasOwn(STATUS_LABELS, raw) ? raw : undefined;
+}
+
 /**
  * 후속 작업 상태(2026-10-01 결정 19).
  *
@@ -50,16 +57,29 @@ export default function DurableJobsClient() {
   const { toast } = useToast();
   const confirm = useConfirm();
   const canRetry = canPermission(user, 'DWORK_RETRY');
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  // 상태 필터는 주소 파생값이다 — 관리자 홈의 '실패한 후속 작업' 신호가 ?status=FAILED 로 이 목록을 연다.
+  const statusFilter = parseStatusFilter(searchParams.get('status'));
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE_OPTIONS[0]);
   const retryLockRef = useRef(false);
   const [pendingRetryId, setPendingRetryId] = useState<string | null>(null);
 
   const { data, isLoading, error, refetch } = useQuery({
-    queryKey: ['admin-durable-jobs', page, pageSize],
-    queryFn: () => operationsRecordAdminService.getDurableJobs(page, pageSize),
+    queryKey: ['admin-durable-jobs', statusFilter ?? 'ALL', page, pageSize],
+    queryFn: () => operationsRecordAdminService.getDurableJobs(page, pageSize, statusFilter),
   });
   const total = data?.total ?? 0;
+
+  const changeStatusFilter = (next: string) => {
+    const params = new URLSearchParams();
+    if (next) params.set('status', next);
+    const qs = params.toString();
+    setPage(1);
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
 
   const handleRetry = async (job: DurableJobStatus) => {
     if (!job.id || retryLockRef.current) return;
@@ -124,6 +144,24 @@ export default function DurableJobsClient() {
       breadcrumbItems={[{ label: '시스템관리' }, { label: '후속 작업 상태' }]}
       // 받은 값이 없거나 조회가 실패하면 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={error || data === undefined ? undefined : total}
+      filter={
+        <div className="min-w-48 space-y-1">
+          <label htmlFor="durable-job-status-filter" className="text-[length:var(--font-size-body)] font-medium">
+            처리 상태
+          </label>
+          <NativeSelect
+            id="durable-job-status-filter"
+            value={statusFilter ?? ''}
+            onChange={(event) => changeStatusFilter(event.target.value)}
+            className="w-full rounded-lg text-sm"
+          >
+            <option value="">전체 상태</option>
+            {Object.entries(STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </NativeSelect>
+        </div>
+      }
     >
       <StandardDataTable
         accessibleLabel="후속 작업 목록"
@@ -132,7 +170,7 @@ export default function DurableJobsClient() {
         loading={isLoading}
         error={error}
         onRetry={() => refetch()}
-        emptyMessage="기록된 후속 작업이 없습니다."
+        emptyMessage={statusFilter ? `${STATUS_LABELS[statusFilter]} 상태인 후속 작업이 없습니다.` : '기록된 후속 작업이 없습니다.'}
         keyField="id"
         pagination={{
           currentPage: page,
