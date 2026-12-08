@@ -54,8 +54,12 @@ function fixtureDoc(paths) {
   return { paths };
 }
 
+// 세 축의 현재 저장소 판정은 전수 조사 한 번의 결과를 나눠 본다 — 조사는 저장소를 읽기만 하고 세 시험은 결과를 바꾸지 않는다.
+let repositoryCensus;
+const currentCensus = () => (repositoryCensus ??= runCensus());
+
 test('현재 저장소의 모든 operation 이 소비·별칭·원장 중 하나로 분류된다', () => {
-  const result = runCensus();
+  const result = currentCensus();
   assert.deepEqual(result.errors, [], JSON.stringify(result.errors, null, 2));
 
   const { summary } = result;
@@ -335,7 +339,7 @@ test('operationId 가 없는 문서는 조용히 넘어가지 않고 fail-closed
 });
 
 test('축 2 — 현재 저장소의 화면 도달성이 래칫 안에 있고 귀속 실패가 없다', () => {
-  const result = runCensus();
+  const result = currentCensus();
   assert.deepEqual(result.errors, [], JSON.stringify(result.errors, null, 2));
   assert.equal(
     result.reachability.unattributed.length,
@@ -635,7 +639,7 @@ function affordanceFixture(t, files) {
 const SERVICE_IMPORT = "import { thingService } from '@/services/ThingService';";
 
 test('축 3 — 현재 저장소의 쓰기 권한 표시 부채가 래칫과 정확히 같다', () => {
-  const result = runCensus();
+  const result = currentCensus();
   assert.deepEqual(result.errors, [], JSON.stringify(result.errors, null, 2));
   assert.equal(result.summary.ungatedWrites, result.summary.ungatedWriteMax);
   assert.ok(result.affordance.writeMethods > 100, '쓰기 메서드를 거의 못 찾았다면 판정이 비어 있는 것이다');

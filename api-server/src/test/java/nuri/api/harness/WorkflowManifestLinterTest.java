@@ -128,19 +128,7 @@ class WorkflowManifestLinterTest {
     }
 
     @Test
-    @DisplayName("OpenAPI 생성과 드리프트 검사는 같은 저장소 루트의 절대경로를 사용한다")
-    void auditOpenApiExportMatchesDriftCheckRoot() throws IOException {
-        Path root = resolveRepoRoot();
-        if (ReusableHarnessProfile.current().projected()) {
-            requireArtifactContract(root);
-            return;
-        }
-        assertThat(openApiExportViolations(HarnessSourceIndex.read(root.resolve(WORKFLOW_DIR).resolve("ci.yml"))))
-                .as("Test JVM의 모듈별 workingDir가 OpenAPI 검증 산출물을 바꾸면 안 된다").isEmpty();
-    }
-
-    @Test
-    @DisplayName("OpenAPI 상대경로·다른 파일 검사·생략된 검사 fixture는 red")
+    @DisplayName("OpenAPI 생성과 드리프트 검사는 같은 저장소 루트의 절대경로를 쓰고, 상대경로·다른 파일 검사·생략된 검사 fixture는 red")
     void openApiExportRejectsDisconnectedOutputFixtures() throws IOException {
         Path root = resolveRepoRoot();
         if (ReusableHarnessProfile.current().projected()) {
