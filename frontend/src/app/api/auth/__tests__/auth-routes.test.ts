@@ -667,6 +667,41 @@ describe('POST /api/auth/reissue', () => {
     expect(setCookie(response, 'accessToken')).toBeNull();
   });
 
+  it('다른 곳 로그인으로 대체된 경우(401 A010) SESSION_REPLACED 로 구분해 전달한다', async () => {
+    const privateMessage = 'replaced by session for private-user@example.test';
+    mockedPost.mockRejectedValue(axiosError(401, {
+      success: false,
+      code: 'A010',
+      message: privateMessage,
+    }));
+
+    const response = await reissue(postRequest('/api/auth/reissue'));
+    const body = await response.json();
+
+    expect(response.status).toBe(401);
+    expect(body).toEqual({
+      success: false,
+      code: 'SESSION_REPLACED',
+      message: '다른 곳에서 로그인하여 현재 세션을 연장할 수 없습니다. 다시 로그인해 주세요.',
+    });
+    expect(JSON.stringify(body)).not.toContain(privateMessage);
+    expect(setCookie(response, 'accessToken')).toBeNull();
+  });
+
+  it('403 응답이면 코드가 A010 이더라도 SESSION_EXPIRED 로 정규화한다', async () => {
+    mockedPost.mockRejectedValue(axiosError(403, {
+      success: false,
+      code: 'A010',
+      message: 'forbidden',
+    }));
+
+    const response = await reissue(postRequest('/api/auth/reissue'));
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body.code).toBe('SESSION_EXPIRED');
+  });
+
   it('백엔드 5xx의 원문과 응답 데이터를 클라이언트에 노출하지 않는다', async () => {
     const privateMessage = 'jdbc://internal-db/private-user failed';
     mockedPost.mockRejectedValue(axiosError(503, {
@@ -746,6 +781,18 @@ describe('POST /api/auth/logout', () => {
 
     const [, , config] = mockedPost.mock.calls[0]!;
     expect((config as { headers: Record<string, string> }).headers.Authorization).toBe('Bearer tok-123');
+  });
+
+  it('X-Logout-Scope: local 요청은 백엔드 로그아웃을 부르지 않고 현재 브라우저 쿠키만 만료한다', async () => {
+    const response = await logout(postRequest('/api/auth/logout', undefined, {
+      cookie: 'accessToken=tok-123; refreshToken=rt-123',
+      'x-logout-scope': 'local',
+    }));
+
+    expect(mockedPost).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    await expect(response.clone().json()).resolves.toEqual({ success: true, data: { cleared: true } });
+    expectClearedAuthCookies(response, true);
   });
 
   it('쿠키 자격과 함께 브라우저의 이중 제출 CSRF 헤더를 백엔드로 넘긴다', async () => {

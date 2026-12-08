@@ -20,6 +20,10 @@ import {
  * 인증 서비스
  */
 
+export interface LogoutOptions {
+  localOnly?: boolean;
+}
+
 export type LoginResponse = AuthLoginData;
 
 export interface AuthUser extends AuthorizationState {
@@ -115,8 +119,11 @@ export const authService = {
  },
 
  /** 로그아웃 (Next.js Route Handler를 통해 로컬/원격 세션 쿠키 해제) */
- logout: async (): Promise<void> => {
-   const response = await axios.post<unknown>('/api/auth/logout', undefined, ROUTE_HANDLER);
+ logout: async (options?: LogoutOptions): Promise<void> => {
+   const config = options?.localOnly
+     ? { ...ROUTE_HANDLER, headers: { 'X-Logout-Scope': 'local' } }
+     : ROUTE_HANDLER;
+   const response = await axios.post<unknown>('/api/auth/logout', undefined, config);
    const parsed = authLogoutResponseSchema.parse(response.data);
    authLogoutDataSchema.parse(parsed.data);
  },

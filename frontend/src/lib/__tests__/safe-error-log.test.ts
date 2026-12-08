@@ -129,3 +129,14 @@ describe('failureMessage', () => {
     expect(failureMessage(new Error('응답 형식이 올바르지 않습니다.'), '불러오지 못했습니다.')).toBe('응답 형식이 올바르지 않습니다.');
   });
 });
+
+describe('isSessionExpiredRejection', () => {
+  it('재발급 종료 코드(SESSION_EXPIRED, SESSION_REPLACED)의 401만 세션 종료 거절로 판정한다', async () => {
+    const { isSessionExpiredRejection } = await import('../safe-error-log');
+    expect(isSessionExpiredRejection({ response: { status: 401, data: { code: 'SESSION_EXPIRED' } } })).toBe(true);
+    expect(isSessionExpiredRejection({ response: { status: 401, data: { code: 'SESSION_REPLACED' } } })).toBe(true);
+    expect(isSessionExpiredRejection({ response: { status: 429, data: { code: 'REISSUE_RATE_LIMITED' } } })).toBe(false);
+    expect(isSessionExpiredRejection({ response: { status: 502, data: { code: 'REISSUE_PROXY_ERROR' } } })).toBe(false);
+    expect(isSessionExpiredRejection({ response: { status: 500, data: { code: 'SESSION_REPLACED' } } })).toBe(false);
+  });
+});

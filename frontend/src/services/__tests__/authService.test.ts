@@ -117,6 +117,21 @@ describe('authService', () => {
     });
   });
 
+  it('logout with localOnly sends X-Logout-Scope: local to the local auth BFF', async () => {
+    mockedPost.mockResolvedValue({
+      data: { success: true, data: { cleared: true } },
+    });
+
+    await authService.logout({ localOnly: true });
+
+    expect(mockedPost).toHaveBeenCalledWith('/api/auth/logout', undefined, {
+      baseURL: '',
+      withCredentials: true,
+      timeout: 20_000,
+      headers: { 'X-Logout-Scope': 'local' },
+    });
+  });
+
   it('logout rejects a local BFF payload that is not the strict cleared acknowledgement', async () => {
     mockedPost.mockResolvedValue({
       data: {

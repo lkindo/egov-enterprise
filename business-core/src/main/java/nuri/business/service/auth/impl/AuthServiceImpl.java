@@ -271,8 +271,7 @@ public class AuthServiceImpl implements AuthService {
         String presentedDigest = RefreshTokenDigest.of(refreshToken);
         java.util.Optional<nuri.business.domain.auth.RefreshToken> found = refreshTokenRepository.findByRfshTkn(presentedDigest);
         if (found.isEmpty()) {
-            revokeReplayedFamily(refreshToken, clientIp);
-            throw new BusinessException(CommonErrorCode.INVALID_TOKEN);
+            throw new BusinessException(classifyMissingStoredToken(refreshToken, clientIp));
         }
         nuri.business.domain.auth.RefreshToken storedToken = found.get();
 
@@ -371,45 +370,71 @@ public class AuthServiceImpl implements AuthService {
     }
 
     /**
-     * 회전으로 이미 바뀐 refresh token 이 다시 오면 그 사용자의 세션을 끊는다. 서버는 정상 사용자와 토큰을 훔친 쪽 가운데 누가 먼저
-     * 회전했는지 알 수 없으므로, 같은 계열의 토큰이 두 번 쓰였다는 사실만으로 계열 전체를 폐기한다(세션차수를 올려 access token 까지 끊는다).
+     * DB 에서 일치하는 해시를 찾지 못한 리프레시 토큰의 성격을 판정한다.
      *
      * <ul>
-     *   <li>같은 계열: 회전은 첫 로그인의 절대 만료를 물려주므로, 제시된 토큰의 만료가 저장된 만료와 같고 세션차수가 지금 차수와 같을
-     *       때만 그 계열이다. 다른 기기의 새 로그인이 행을 바꾼 경우(만료가 다르다)와 이미 끊긴 세션(차수가 다르다)은 끊지 않는다.</li>
-     *   <li>경합: 마지막 회전에서 {@link #REUSE_GRACE} 안이면 여러 탭이 같은 토큰으로 동시에 재발급한 경우로 보고 거부만 한다.</li>
-     *   <li>폐기 순서: 판정한 저장 행을 그 해시로 먼저 지우고, 지운 경우에만 세션차수를 올린다 — 판정 뒤 새 로그인이 행을 바꿨으면
-     *       해시가 달라 0건이 되어 새 세션을 건드리지 않는다. 지운 직후 끝난 새 로그인은 오른 차수에 걸려 다시 로그인해야 한다.</li>
+     *   <li>같은 절대 만료의 회전 토큰이 다시 온 경우: 탈취·재사용 가능성을 검증하고({@link #revokeReplayedFamily}) {@code INVALID_TOKEN} 을 돌려준다.</li>
+     *   <li>활성 계정·동일 세션차수·동일 MFA 자격 상태에서 현재 유효한 더 늦은 만료 행(새 로그인)으로 대체된 경우: {@code SESSION_REPLACED} 로 구분한다.</li>
+     *   <li>계정 잠금·비활성, 세션차수 불일치, MFA 버전 불일치, 이미 만료된 행 등 그 밖의 경우는 모두 {@code INVALID_TOKEN} 이다.</li>
      * </ul>
-     * 판정할 수 없으면(사용자 없음·차수를 모름) 끊지 않는다 — 요청은 어느 쪽이든 {@code INVALID_TOKEN} 으로 끝난다.
-     *
-     * <p>한계: 유예는 행의 마지막 회전 시각으로 재므로, 정상 회전 직후 60초 안에 더 오래된 토큰이 와도 경합으로 보고 거부만 한다. 판정과
-     * 삭제 사이에 같은 계열의 정상 회전이 먼저 끝나도 해시가 달라 끊지 않는다. 둘 다 탐지를 놓칠 뿐 그 토큰은 통하지 않는다. 회전은 됐는데
-     * 응답이 유실돼 브라우저가 옛 쿠키를 들고 유예 뒤 다시 오면 재사용으로 보고 끊는다 — 그 재시도는 이 탐지가 없어도 실패해 다시
-     * 로그인으로 끝난다. 삭제와 차수 증가 사이에 끝난 새 로그인을 막으려면 로그인이 차수를 올려야 하는데, 그것은 단일 세션 동작을 바꾸는
-     * 일이라 여기서 하지 않는다.
      */
-    private void revokeReplayedFamily(String refreshToken, String clientIp) {
+    private CommonErrorCode classifyMissingStoredToken(String refreshToken, String clientIp) {
         String esntlId = jwtTokenProvider.getUserId(refreshToken);
-        nuri.business.domain.auth.RefreshToken stored = refreshTokenRepository.findById(esntlId).orElse(null);
-        if (stored == null || stored.getMdfcnDt() == null
-                || stored.getMdfcnDt().isAfter(ServiceTime.now().minus(REUSE_GRACE))) {
-            return;
+        java.util.Date presentedExpDate = jwtTokenProvider.getExpiration(refreshToken);
+        if (esntlId == null || presentedExpDate == null) {
+            return CommonErrorCode.INVALID_TOKEN;
         }
-        java.time.LocalDateTime presentedExpiry = ServiceTime.toLocal(jwtTokenProvider.getExpiration(refreshToken).toInstant())
-                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
-        if (!presentedExpiry.equals(stored.getExprtnDt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS))) {
-            return;
+        nuri.business.domain.auth.RefreshToken stored = refreshTokenRepository.findById(esntlId).orElse(null);
+        if (stored == null || stored.getExprtnDt() == null) {
+            return CommonErrorCode.INVALID_TOKEN;
         }
         CustomUserDetails principal;
         try {
-            if (!(userDetailsService.loadUserByUsername(esntlId) instanceof CustomUserDetails loaded)) return;
+            if (!(userDetailsService.loadUserByUsername(esntlId) instanceof CustomUserDetails loaded)) {
+                return CommonErrorCode.INVALID_TOKEN;
+            }
             principal = loaded;
         } catch (org.springframework.security.core.userdetails.UsernameNotFoundException gone) {
-            return;
+            return CommonErrorCode.INVALID_TOKEN;
         }
         Integer currentCycle = principal.getSessionCycle();
-        if (currentCycle == null || currentCycle != jwtTokenProvider.getSessionCycle(refreshToken)) {
+        int presentedCycle = jwtTokenProvider.getSessionCycle(refreshToken);
+        if (currentCycle == null || currentCycle != presentedCycle) {
+            return CommonErrorCode.INVALID_TOKEN;
+        }
+        java.time.LocalDateTime presentedExpiry = ServiceTime.toLocal(presentedExpDate.toInstant())
+                .truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        java.time.LocalDateTime storedExpiry = stored.getExprtnDt().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        if (presentedExpiry.equals(storedExpiry)) {
+            revokeReplayedFamily(stored, esntlId, principal, currentCycle, clientIp);
+            return CommonErrorCode.INVALID_TOKEN;
+        }
+        if (!principal.isEnabled() || !principal.isAccountNonLocked()) {
+            return CommonErrorCode.INVALID_TOKEN;
+        }
+        if (stored.getExprtnDt().isAfter(ServiceTime.now()) && storedExpiry.isAfter(presentedExpiry)) {
+            try {
+                JwtTokenProvider.assertMfaSession(principal, jwtTokenProvider.getMfaEvidence(refreshToken));
+            } catch (org.springframework.security.core.AuthenticationException mfaMismatch) {
+                return CommonErrorCode.INVALID_TOKEN;
+            }
+            return CommonErrorCode.SESSION_REPLACED;
+        }
+        return CommonErrorCode.INVALID_TOKEN;
+    }
+
+    /**
+     * 회전으로 이미 바뀐 refresh token 이 유예 창 뒤에 다시 오면 그 계열의 세션을 끊는다. 서버는 정상 사용자와
+     * 토큰을 훔친 쪽 가운데 누가 먼저 회전했는지 알 수 없으므로, 같은 계열의 토큰이 두 번 쓰였다는 사실만으로
+     * 계열 전체를 폐기한다(세션차수를 올려 access token 까지 끊는다).
+     *
+     * <p>판정한 저장 행을 그 해시로 먼저 지우고, 지운 경우에만 세션차수를 올린다 — 판정 뒤 새 로그인이 행을 바꿨으면
+     * 해시가 달라 0건이 되어 새 세션을 건드리지 않는다.
+     */
+    private void revokeReplayedFamily(nuri.business.domain.auth.RefreshToken stored, String esntlId,
+            CustomUserDetails principal, int currentCycle, String clientIp) {
+        if (stored.getMdfcnDt() == null
+                || stored.getMdfcnDt().isAfter(ServiceTime.now().minus(REUSE_GRACE))) {
             return;
         }
         if (refreshTokenRepository.deleteIfCurrent(esntlId, stored.getRfshTkn()) != 1) {

@@ -42,6 +42,8 @@ public enum CommonErrorCode implements ErrorCode {
     LOGIN_POLICY_TIME_RESTRICTED(HttpStatus.FORBIDDEN, "A008", "Login Policy Restricted (Time Out of Range)"),
     /** 관리자가 초기화한 임시 비밀번호로는 비밀번호 변경 밖의 기능을 쓸 수 없다(2026-10-01 결정 18). */
     PASSWORD_CHANGE_REQUIRED(HttpStatus.FORBIDDEN, "A009", "Password Change Required"),
+    /** 단일 세션 정책에서 다른 기기·브라우저의 새 로그인으로 현재 리프레시 토큰이 대체됐을 때. */
+    SESSION_REPLACED(HttpStatus.UNAUTHORIZED, "A010", "Session Replaced By Another Login"),
 
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "S001", "Internal Server Error"),
     SERVER_OVERLOAD(HttpStatus.SERVICE_UNAVAILABLE, "S002", "Server Overload"),
