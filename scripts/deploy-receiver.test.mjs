@@ -44,8 +44,6 @@ case "$*" in
   *" ps -a -q db") printf '%s' "\${FAKE_DB_CONTAINER:-}" ;;
   *"config --format json") echo '{"volumes":{"postgres_data":{"name":"egov_postgres_data"}}}' ;;
   "volume ls -q") printf '%s' "\${FAKE_VOLUMES:-}" ;;
-  *" ps -q edge") printf 'edge-container' ;;
-  inspect*Health*) echo "\${FAKE_EDGE_HEALTH:-healthy}" ;;
   inspect*) echo true ;;
   *"exec -T db"*) echo DUMP ;;
   *"--force-recreate --wait edge")
@@ -164,23 +162,17 @@ test('이미 배포한 커밋보다 과거 커밋은 건너뛰고, 더 새 커�
   assert.equal(back.status, 0, back.stderr);
   assert.deepEqual(f.deploys(), [f.c3, c4, f.c3]);
   assert.deepEqual(f.steps().slice(-3), [`deploy.sh ${f.c3}`, 'edge recreate --wait', `edge template ${f.c3}`],
-    'edge 가 healthy 면 앱을 먼저 되돌리고 edge 를 다시 만든다');
+    '되돌리기도 앱을 먼저 되돌리고 그 커밋의 템플릿으로 edge 를 다시 만든다');
   assert.equal(f.state().current.revision, f.c3);
   assert.equal(f.state().previous.revision, c4);
   assert.equal(f.state().highWater, c4, '되돌려도 가장 새 배포 커밋은 그대로다 — 다음 자동 배포가 과거로 가지 않는다');
 
-  // edge 가 깨진 채 떠 있으면 deploy.sh 의 헬스 판정이 거기서 멈춘다 — 대상 템플릿의 edge 를 먼저 다시 만든다.
-  const healed = f.restore('previous', { FAKE_EDGE_HEALTH: 'unhealthy' });
-  assert.equal(healed.status, 0, healed.stderr);
-  assert.deepEqual(f.steps().slice(-3), ['edge recreate', `edge template ${c4}`, `deploy.sh ${c4}`]);
-  assert.equal(f.state().current.revision, c4);
-
-  // edge 가 healthy 면 앱 전환(이미지 받기·사전 검증 포함)이 실패해도 가동 중인 edge 를 건드리지 않는다.
+  // 되돌리기의 앱 전환(이미지 받기·사전 검증 포함)이 실패하면 가동 중인 edge 를 건드리지 않는다.
   const before = f.steps().length;
-  const blocked = f.restore('previous', { FAKE_DEPLOY_FAIL: f.c3 });
+  const blocked = f.restore('previous', { FAKE_DEPLOY_FAIL: c4 });
   assert.notEqual(blocked.status, 0);
-  assert.deepEqual(f.steps().slice(before), [`deploy.sh ${f.c3}`]);
-  assert.equal(f.state().current.revision, c4, '실패한 되돌리기는 기록을 바꾸지 않는다');
+  assert.deepEqual(f.steps().slice(before), [`deploy.sh ${c4}`]);
+  assert.equal(f.state().current.revision, f.c3, '실패한 되돌리기는 기록을 바꾸지 않는다');
 });
 
 test('멈춤 파일·앞선 배포의 잠금이 있으면 배포하지 않는다', { skip }, async (t) => {

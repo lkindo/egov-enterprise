@@ -158,8 +158,7 @@ main 에 병합된 커밋을 사람 손 없이 서버 한 대(Docker Compose)에
   `sudo -u egov-deploy /usr/local/bin/egov-deploy-receiver --restore previous`
 
 되돌리기도 deploy.sh 를 거치므로 이미지 digest 를 레지스트리에서 다시 받는다. 패키지가 비공개면 그 전에 배포 사용자로
-`docker login ghcr.io`(읽기 권한 토큰)를 해 둔다. edge 는 healthy 면 앱을 되돌린 뒤에 다시 만들고, healthy 가 아니면 대상
-템플릿으로 먼저 다시 만든다 — 깨진 edge 가 떠 있으면 deploy.sh 의 헬스 판정이 거기서 멈춘다.
+`docker login ghcr.io`(읽기 권한 토큰)를 해 둔다.
 
 ### 4.1 스키마를 바꾼 배포의 DB 되돌리기
 
@@ -223,4 +222,8 @@ svc() { docker ps -aq --filter "label=com.docker.compose.project=egov-service" -
   `docker login ghcr.io` 로 읽기 자격도 준다)
   `gh attestation verify oci://<이미지@digest> --repo <소유자>/<저장소> --signer-workflow <소유자>/<저장소>/.github/workflows/release.yml --bundle-from-oci`
   로 확인한다.
+- 되돌리기(`--restore`)는 앱을 먼저 되돌린 뒤 edge 를 다시 만든다. edge 가 떠 있되 healthy 가 아닌 채로 남아 있으면(마이그레이션이
+  든 전환에서 새 템플릿의 edge 를 다시 만들다 실패해 자동으로 되돌리지 않은 경우) `deploy.sh` 가 edge 헬스에서 멈춰 되돌리기가
+  끝나지 않을 수 있다. 이 경우의 복구 순서는 실제 서버에서 검증하지 않았다
+  ([GAP-DEPLOY-002](../../.agent/memory/known-gaps.md)).
 - 메일·문자 발송은 서버의 `MAIL_HOST`·`NURI_SMS_*` 를 실제 값으로 넣기 전에는 나가지 않는다.
