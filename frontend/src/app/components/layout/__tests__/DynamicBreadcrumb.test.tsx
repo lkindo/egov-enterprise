@@ -58,6 +58,9 @@ describe('DynamicBreadcrumb', () => {
     render(<DynamicBreadcrumb customItems={[{ name: '업무' }, { name: '결재함' }]} />);
     await waitFor(() => expect(nav.getHeadMenus).toHaveBeenCalled());
     expect(crumbs()).toEqual(['홈', '업무', '결재함']);
+    // 현재 위치는 마지막 항목 하나다 — 링크 없는 중간 항목('업무')까지 현재로 표시하면 화면 낭독기가 위치를 가르지 못한다.
+    expect(screen.getByText('결재함')).toHaveAttribute('aria-current', 'page');
+    expect(document.querySelectorAll('[aria-current]')).toHaveLength(1);
   });
   it('[2026-11-25] 늦게 도착한 이전 주소의 메뉴 응답은 경로를 덮지 않는다', async () => {
     let releaseFirst: (value: typeof menus) => void = () => {};

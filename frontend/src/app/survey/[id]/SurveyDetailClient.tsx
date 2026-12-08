@@ -392,14 +392,16 @@ export default function SurveyDetailClient({
               onClick={() => void handleSubmit()}
               disabled={!canSubmit}
               aria-busy={isSubmitting || undefined}
+              aria-describedby="survey-submit-hint"
             >
               {isSubmitted ? '제출 완료' : alreadyResponded ? '응답 완료' : isSubmitting ? '제출 중…' : '응답 제출'}
             </Button>
-            <span className="text-xs text-muted-foreground">
+            <span id="survey-submit-hint" className="text-xs text-muted-foreground">
               {answered
                 ? '이 설문에는 한 번만 응답할 수 있습니다.'
                 : !maySubmit
-                  ? '설문 응답 권한이 없어 제출할 수 없습니다.'
+                  // 사용자 정보를 아직 받지 못한 순간을 거부로 단정하지 않는다.
+                  ? (user ? '설문 응답 권한이 없어 제출할 수 없습니다.' : '응답 권한을 확인하는 중입니다.')
                   : unansweredCount > 0
                     ? `${answerableQuestions.length}개 문항 중 ${answerableQuestions.length - unansweredCount}개 답함 — 모든 문항에 답해야 제출할 수 있습니다.`
                     : `${answerableQuestions.length}개 문항에 모두 답했습니다.`}

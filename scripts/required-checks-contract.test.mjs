@@ -48,14 +48,28 @@ function workflowStep(jobBlock, name) {
   return jobBlock.slice(start, next < 0 ? jobBlock.length : next);
 }
 
-/** 잡의 checkout 단계가 with 로 넘기는 값. 주석 줄과 키 순서는 보지 않는다 — 계약이 지키는 것은 설정값이다. */
+/**
+ * 잡의 checkout 단계가 with 로 넘기는 값. 주석 줄과 키 순서는 보지 않는다 — 계약이 지키는 것은 설정값이다.
+ * 그 단계의 with 블록만 읽는다: 같은 들여쓰기의 env 같은 다른 블록에 적힌 키는 checkout 입력이 아니다.
+ */
 function checkoutSettings(jobBlock) {
-  const marker = '      - uses: actions/checkout@';
-  const start = jobBlock.indexOf(marker);
-  if (start < 0) return new Map();
-  const next = jobBlock.indexOf('\n      - ', start + marker.length);
-  const step = jobBlock.slice(start, next < 0 ? jobBlock.length : next);
-  return new Map([...step.matchAll(/^ {10}([a-z-]+): (\S+)(?:\s+#.*)?\s*$/gm)].map(([, key, value]) => [key, value]));
+  const lines = jobBlock.split(/\r?\n/);
+  const uses = lines.findIndex(line => /^ {6}(?:- | {2})uses: actions\/checkout@/.test(line));
+  if (uses < 0) return new Map();
+  const isStepStart = line => /^ {6}- /.test(line);
+  let start = uses;
+  while (start > 0 && !isStepStart(lines[start])) start -= 1;
+  let end = uses + 1;
+  while (end < lines.length && !isStepStart(lines[end])) end += 1;
+  const withAt = lines.findIndex((line, index) => index > start && index < end && /^ {8}with:\s*$/.test(line));
+  const settings = new Map();
+  for (let index = withAt + 1; withAt >= 0 && index < end; index += 1) {
+    if (/^\s*(?:#.*)?$/.test(lines[index])) continue;
+    const entry = /^ {10}([a-z-]+): (\S+)(?:\s+#.*)?\s*$/.exec(lines[index]);
+    if (!entry) break;
+    settings.set(entry[1], entry[2]);
+  }
+  return settings;
 }
 
 /** 커밋 조상을 대조하는 잡은 전체 이력을 받고 자격 증명을 남기지 않는다. */
@@ -846,13 +860,21 @@ test('backend required context binds independent migration verification fail clo
     const changed = mutateWorkflowJob(ciContent, 'migration-scope', mutate);
     assert.ok(validateStaticContract({ manifest, ciContent: changed }).length);
   }
-  for (const [before, after] of [
-    ['          fetch-depth: 0', '          fetch-depth: 1'],
-    ['          persist-credentials: false', '          persist-credentials: true'],
+  for (const mutate of [
+    block => block.replace('          fetch-depth: 0', '          fetch-depth: 1'),
+    block => block.replace('          persist-credentials: false', '          persist-credentials: true'),
+    // 같은 들여쓰기의 다른 블록으로 옮긴 키는 checkout 입력이 아니다.
+    block => block.replace('          persist-credentials: false\n', '')
+      .replace('          fetch-depth: 0\n', '          fetch-depth: 0\n        env:\n          persist-credentials: false\n'),
   ]) {
-    const changed = mutateWorkflowJob(ciContent, 'migration-scope', block => block.replace(before, after));
+    const changed = mutateWorkflowJob(ciContent, 'migration-scope', mutate);
+    assert.notEqual(changed, ciContent.replace(/\r\n/g, '\n'));
     assert.throws(() => assertFullHistoryCheckout(workflowJob(changed, 'migration-scope')));
   }
+  // 단계에 이름을 먼저 적은 checkout 도 같은 단계다.
+  const named = mutateWorkflowJob(ciContent, 'migration-scope',
+    block => block.replace('      - uses: actions/checkout@', '      - name: Checkout\n        uses: actions/checkout@'));
+  assertFullHistoryCheckout(workflowJob(named, 'migration-scope'));
 });
 
 // ADR-0044: 순서의 정본은 실측 profile 이다 — 계약은 고정 목록 대신 profile 의 긴 순서와 맞는지만 본다. 범위의 집합도 profile 과
