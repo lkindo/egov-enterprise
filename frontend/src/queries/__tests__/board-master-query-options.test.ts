@@ -15,6 +15,7 @@ vi.mock('@/services/foundation/system/BoardAdminService', () => ({ boardAdminSer
 vi.mock('@/services/business/user/board/BoardUserService', () => ({ boardUserService: userService }));
 
 import { boardMasterKeys, boardMasterQueryOptions, invalidateBoardOperationPosts } from '../board-master-query-options';
+import { expectPageSizeInQueryKey } from '@/test-utils/page-size-key';
 
 describe('board master query ownership', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -32,8 +33,7 @@ describe('board master query ownership', () => {
     expect(boardMasterQueryOptions.list({ searchKeyword: '', page: 2, size: 20 }).queryKey).toEqual([
       'board-masters', 'list', { searchKeyword: '', page: 2, size: 20 },
     ]);
-    expect(boardMasterQueryOptions.list({ searchKeyword: '', page: 2, size: 50 }).queryKey)
-      .not.toEqual(boardMasterQueryOptions.list({ searchKeyword: '', page: 2, size: 20 }).queryKey);
+    expectPageSizeInQueryKey((size) => boardMasterQueryOptions.list({ searchKeyword: '', page: 2, size }));
   });
 
   it('query options가 generated 파라미터와 서비스 호출을 함께 소유한다', async () => {
@@ -99,8 +99,7 @@ describe('board master query ownership', () => {
   });
 
   it('운영 게시물 query options의 queryKey가 쪽·크기를 담는다(페이지 크기 결속 census 가 이 사실에 기댄다)', () => {
-    expect(boardMasterQueryOptions.operationPosts('BBSMSTR_A', { page: 2, size: 50 }).queryKey)
-      .not.toEqual(boardMasterQueryOptions.operationPosts('BBSMSTR_A', { page: 2, size: 20 }).queryKey);
+    expectPageSizeInQueryKey((size) => boardMasterQueryOptions.operationPosts('BBSMSTR_A', { page: 2, size }));
     expect(boardMasterQueryOptions.operationPosts('BBSMSTR_A', { page: 1, size: 20 }).queryKey)
       .not.toEqual(boardMasterQueryOptions.operationPosts('BBSMSTR_A', { page: 2, size: 20 }).queryKey);
   });

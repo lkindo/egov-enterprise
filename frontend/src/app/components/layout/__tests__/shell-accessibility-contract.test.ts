@@ -32,29 +32,20 @@ describe('app shell accessibility source contract', () => {
     expect(pageHeader).toContain('<DynamicBreadcrumb customItems={customItems} />');
   });
 
-  it('breadcrumb 은 이름 있는 nav + 순서 목록 + aria-current 구조를 유지한다 (KRDS/WCAG)', () => {
-    // [2026-08-22 정렬] 종전에는 이름 없는 <nav> 안에 평평한 Link/span 나열이라 스크린리더가
-    // "몇 단계 중 어디"도 "여기가 현재 페이지"도 알 수 없었다. 네 요소가 한 세트다 —
-    // 하나라도 빠지면 구조 정보가 그만큼 소실된다.
+  it('breadcrumb 은 이름 있는 nav + 순서 목록 구조를 유지한다 (KRDS/WCAG)', () => {
+    // 이름 없는 <nav> 안의 평평한 Link/span 나열은 스크린리더에 "몇 단계 중 어디"를 알리지 못한다. 현재 항목의 aria-current 는
+    // 렌더 시험(DynamicBreadcrumb.test.tsx)이 실제 DOM 으로 지킨다 — 여기서는 렌더 시험이 보지 않는 구조만 본다.
     const breadcrumb = readAppSource('components', 'layout', 'DynamicBreadcrumb.tsx');
 
     expect(breadcrumb, 'nav 의 접근 이름이 사라졌습니다').toContain("t('breadcrumbLabel')");
     expect(ko.shell.breadcrumbLabel).toBe('현재 위치');
     expect(breadcrumb, '순서 목록(ol) 시맨틱이 사라졌습니다').toMatch(/<ol[\s>]/);
-    expect(breadcrumb, '현재 항목의 aria-current="page" 가 사라졌습니다')
-      .toMatch(/aria-current=\{isCurrent \? 'page' : undefined\}/);
     expect(breadcrumb, '장식 구분자(ChevronRight)가 접근성 트리에 노출됩니다')
       .toMatch(/<ChevronRight[^>]*aria-hidden="true"/);
   });
 
-  it('primary nav 는 현재 route 의 canonical node 에 aria-current 를 선언한다 (IA §7.3)', () => {
-    // 사이드바: 공통 matcher가 선택한 정본만 현재 페이지이고 조상은 강조·자동 펼침용이다.
-    const navItem = readAppSource('components', 'layout', 'NavItem.tsx');
-    expect(navItem, '사이드바 canonical node 의 aria-current="page" 가 사라졌습니다')
-      .toMatch(/aria-current=\{isCurrentPage \? 'page' : undefined\}/);
-    expect(navItem, 'aria-current 판정이 선택된 정본 메뉴 ID와 다릅니다')
-      .toMatch(/const isCurrentPage = match\?\.menuNo === item\.menuNo/);
-
+  it('GNB 는 활성 도메인을 aria-current="true" 로 선언한다 (IA §7.3)', () => {
+    // 사이드바의 정본 항목 판정(aria-current="page")은 렌더 시험(nav-active-state.test.tsx)이 실제 DOM 으로 지킨다.
     // GNB: 활성 도메인은 섹션 표지다. 'page' 를 쓰면 하위 화면에서도 페이지를 사칭하므로 'true' 로 선언한다.
     const header = readAppSource('components', 'layout', 'header.tsx');
     expect(header, 'GNB 활성 도메인의 aria-current="true" 가 사라졌습니다')

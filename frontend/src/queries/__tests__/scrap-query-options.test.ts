@@ -16,6 +16,7 @@ import {
   scrapMutationOptions,
   scrapQueryOptions,
 } from '../scrap-query-options';
+import { expectPageSizeInQueryKey } from '@/test-utils/page-size-key';
 
 describe('scrap query ownership', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -32,8 +33,7 @@ describe('scrap query ownership', () => {
     expect(scrapQueryOptions.list({ page: 2, size: 20 }).queryKey).toEqual([
       'scraps', 'list', { page: 2, size: 20 },
     ]);
-    expect(scrapQueryOptions.list({ page: 2, size: 50 }).queryKey)
-      .not.toEqual(scrapQueryOptions.list({ page: 2, size: 20 }).queryKey);
+    expectPageSizeInQueryKey((size) => scrapQueryOptions.list({ page: 2, size }));
   });
 
   it('목록·상세 query options가 service 호출까지 소유한다', async () => {
