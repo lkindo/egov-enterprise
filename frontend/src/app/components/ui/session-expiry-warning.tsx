@@ -6,6 +6,7 @@ import { Shield, Clock } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { cn } from '@/lib/utils';
 import { loginReturnPath } from '@/lib/auth/login-return-path';
 
 /**
@@ -23,11 +24,12 @@ const WARNING_THRESHOLD_MS = 5 * 60 * 1000;
 /**
  * 연장 실패의 성격.
  * - `retryable`: 일시적 실패. 다시 시도가 의미 있다.
+ * - `replaced`: 다른 곳에서 새로 로그인해 현재 리프레시 토큰이 대체됐다.
  * - `expired`: 세션 자체가 끝났다. 다시 시도는 눌러도 절대 성공하지 못하는 죽은 어포던스다.
  */
-type ExtendFailure = 'retryable' | 'expired';
+type ExtendFailure = 'retryable' | 'expired' | 'replaced';
 
-/** Route Handler 가 내려주는 실패 코드(SESSION_EXPIRED / REISSUE_RATE_LIMITED / REISSUE_PROXY_ERROR). */
+/** Route Handler 가 내려주는 실패 코드(SESSION_EXPIRED / SESSION_REPLACED / REISSUE_RATE_LIMITED / REISSUE_PROXY_ERROR). */
 function reissueFailureCode(error: unknown): string | undefined {
   if (!error || typeof error !== 'object') return undefined;
   const response = (error as { response?: { data?: { code?: unknown } } }).response;
@@ -50,6 +52,15 @@ export function SessionExpiryWarning() {
   const lastExpiryRef = useRef<number | null>(null);
   /** 연장 요청의 응답을 기다리는 중인가. 그사이 만료 시각이 지나도 그 요청이 연장했을 세션을 끊지 않는다. */
   const extendingRef = useRef(false);
+  /** 타이머와 재로그인 버튼이 같은 종료 사유(특히 'replaced')를 참조하도록 동기 유지한다. */
+  const extendFailureRef = useRef<ExtendFailure | null>(null);
+  /** 한 번 로그아웃 정리가 시작되면 재렌더된 만료 감시 effect 가 중복 실행하지 않게 막는다. */
+  const loggingOutRef = useRef(false);
+
+  const updateExtendFailure = useCallback((next: ExtendFailure | null) => {
+    extendFailureRef.current = next;
+    setExtendFailure(next);
+  }, []);
 
   useEffect(() => {
     if (showWarning) {
@@ -58,7 +69,7 @@ export function SessionExpiryWarning() {
       }, 100);
       return () => clearTimeout(timeoutId);
     }
-  }, [showWarning]);
+  }, [showWarning, extendFailure]);
 
   const getTokenExpiry = useCallback((): number | null => {
     if (typeof window === 'undefined') return null;
@@ -71,7 +82,7 @@ export function SessionExpiryWarning() {
   }, []);
 
   const handleExtendSession = useCallback(async () => {
-    setExtendFailure(null);
+    updateExtendFailure(null);
     let failureCode: string | undefined;
     extendingRef.current = true;
     try {
@@ -104,23 +115,32 @@ export function SessionExpiryWarning() {
     // (200 인데 쿠키는 옛 만료시각 그대로). 결과로만 판정하면 두 방향이 함께 막힌다.
     const expiry = getTokenExpiry();
     if (expiry !== null && expiry - Date.now() > WARNING_THRESHOLD_MS) {
+      updateExtendFailure(null);
       setShowWarning(false);
       return;
     }
 
     // 연장되지 않았다. 경고를 닫으면 사용자가 만료를 모른 채 작업하다 튕기므로 유지하되,
-    // 재시도가 의미 있는 실패인지 아닌지는 구분해서 알린다.
-    setExtendFailure(failureCode === 'SESSION_EXPIRED' ? 'expired' : 'retryable');
-  }, [getTokenExpiry]);
+    // 재시도가 의미 있는 실패인지와 종료 사유를 구분해서 알린다.
+    updateExtendFailure(
+      failureCode === 'SESSION_REPLACED'
+        ? 'replaced'
+        : failureCode === 'SESSION_EXPIRED'
+          ? 'expired'
+          : 'retryable',
+    );
+  }, [getTokenExpiry, updateExtendFailure]);
 
-  // 시간이 다 돼 끊긴 경우(expired)와 사용자가 '로그아웃' 을 누른 경우를 나눈다(2026-10-01 결정 17) — 직접 로그아웃한
-  // 사람에게 '세션이 만료되었습니다' 를 말하지 않는다. 만료일 때만 보던 자리를 넘긴다.
-  const handleLogout = useCallback(async (reason: 'expired' | 'manual' = 'expired') => {
+  // 시간이 다 돼 끊긴 경우(expired)와 다른 로그인에 밀린 경우(replaced), 사용자가 '로그아웃' 을 누른 경우를 나눈다(2026-10-01 결정 17) — 직접 로그아웃한
+  // 사람에게 '세션이 만료되었습니다' 를 말하지 않는다. 대체된 세션은 서버 세션을 지우지 않고 이 브라우저 쿠키·상태만 정리한다.
+  const handleLogout = useCallback(async (reason: 'expired' | 'replaced' | 'manual' = 'expired') => {
+    if (loggingOutRef.current) return;
+    loggingOutRef.current = true;
     setShowWarning(false);
-    await logout();
+    await (reason === 'replaced' ? logout({ localOnly: true }) : logout());
     window.location.href = reason === 'manual'
       ? '/login'
-      : `/login?expired=true&redirect=${encodeURIComponent(loginReturnPath(window.location.pathname, window.location.search))}`;
+      : `/login?expired=${reason === 'replaced' ? 'replaced' : 'true'}&redirect=${encodeURIComponent(loginReturnPath(window.location.pathname, window.location.search))}`;
   }, [logout]);
 
   // ⚠ [2026-09-22] 객체 참조가 아니라 **안정 키**로 비교한다. 렌더 중 파생 패턴은 조건이
@@ -140,6 +160,8 @@ export function SessionExpiryWarning() {
 
   useEffect(() => {
     if (!user) {
+      extendFailureRef.current = null;
+      loggingOutRef.current = false;
       if (timerRef.current) {
         clearInterval(timerRef.current);
         timerRef.current = null;
@@ -163,11 +185,13 @@ export function SessionExpiryWarning() {
 
       if (timeLeft <= 0) {
         // 이미 만료됨
-        if (!extendingRef.current) handleLogout();
+        if (!extendingRef.current) {
+          void handleLogout(extendFailureRef.current === 'replaced' ? 'replaced' : 'expired');
+        }
       } else if (timeLeft <= WARNING_THRESHOLD_MS && !showWarning) {
         // 5분 이내: 경고 표시
         setRemainingSeconds(Math.floor(timeLeft / 1000));
-        setExtendFailure(null);
+        updateExtendFailure(null);
         setShowWarning(true);
       }
     };
@@ -179,7 +203,7 @@ export function SessionExpiryWarning() {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [user, getTokenExpiry, handleLogout, showWarning]);
+  }, [user, getTokenExpiry, handleLogout, showWarning, updateExtendFailure]);
 
   // 카운트다운 타이머. 남은 시간은 화면의 숫자가 아니라 매 틱 만료 시각에서 다시 구한다 — 만료 힌트 쿠키는 같은 브라우저의
   // 탭이 함께 쓰므로, 다른 탭이 세션을 연장하면 이 탭도 그 만료 시각을 따라야 한다. 숫자만 세다 0 에서 로그아웃하면
@@ -199,18 +223,19 @@ export function SessionExpiryWarning() {
 
       const timeLeft = expiry - Date.now();
       if (timeLeft > WARNING_THRESHOLD_MS) {
+        updateExtendFailure(null);
         setShowWarning(false);
       } else if (timeLeft > 0) {
         setRemainingSeconds(Math.ceil(timeLeft / 1000));
       } else if (!extendingRef.current) {
-        handleLogout();
+        void handleLogout(extendFailureRef.current === 'replaced' ? 'replaced' : 'expired');
       }
     }, 1000);
 
     return () => {
       if (countdownRef.current) clearInterval(countdownRef.current);
     };
-  }, [showWarning, handleLogout, getTokenExpiry]);
+  }, [showWarning, handleLogout, getTokenExpiry, updateExtendFailure]);
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60);
@@ -218,21 +243,35 @@ export function SessionExpiryWarning() {
     return `${m}:${s.toString().padStart(2, '0')}`;
   };
 
+  const isTerminalFailure = extendFailure === 'expired' || extendFailure === 'replaced';
+  const terminalMessage = extendFailure === 'replaced'
+    ? t('sessionExtendReplacedError')
+    : t('sessionExtendExpiredError');
+  const headerBadge = extendFailure === 'replaced'
+    ? t('sessionReplacedBadge')
+    : extendFailure === 'expired'
+      ? t('sessionEndedBadge')
+      : t('sessionExpiringBadge');
+
   // 닫기 경로를 열어 두면 Esc·배경 클릭이 X 버튼과 같은 깜빡임을 만든다(닫힌 뒤 즉시 재개방).
   // 이 경고는 연장하거나 로그아웃할 때까지 유지되는 것이 설계다.
   return (
     <Dialog open={showWarning}>
       <DialogContent showCloseButton={false} className="max-w-md p-0 overflow-hidden border-border bg-card">
-        {/* 접근성을 위한 sr-only 제목 및 설명 */}
-        <DialogTitle className="sr-only">{t('sessionWarningTitle')}</DialogTitle>
-        <DialogDescription className="sr-only">{t('sessionWarningDesc')}</DialogDescription>
+        {/* 접근성을 위한 sr-only 설명 */}
+        <DialogDescription className="sr-only">
+          {isTerminalFailure ? terminalMessage : t('sessionWarningDesc')}
+        </DialogDescription>
 
         <div>
           {/* 헤더 */}
-          <div className="flex items-center justify-between border-b border-warning/40 bg-warning/10 px-5 py-3">
+          <div className={cn(
+            'flex items-center justify-between border-b px-5 py-3',
+            isTerminalFailure ? 'border-destructive/40 bg-destructive/10' : 'border-warning/40 bg-warning/10',
+          )}>
             <div className="flex items-center gap-2">
               <Shield className="size-4 shrink-0 text-foreground" aria-hidden="true" />
-              <span className="text-[length:var(--font-size-body)] font-medium text-foreground">{t('sessionExpiringBadge')}</span>
+              <span className="text-[length:var(--font-size-body)] font-medium text-foreground">{headerBadge}</span>
             </div>
             {/* [2026-09-20] 닫기(X) 버튼을 걷었다 — 죽은 어포던스였다.
                 누르면 setShowWarning(false) 로 닫히지만, showWarning 이 만료 감시 effect 의
@@ -244,39 +283,48 @@ export function SessionExpiryWarning() {
 
           {/* 본문 */}
           <div className="px-5 py-4">
-            <div
-              className="mb-3 inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1"
-            >
-              <Clock size={14} className="shrink-0 text-foreground" aria-hidden="true" />
-              {/* 매초 낭독(verbose) 방지: 시각 카운트다운은 aria-hidden, 경고 자체는 dialog role로 1회 고지 */}
-              <span aria-hidden="true" className="text-[length:var(--font-size-body)] font-medium tabular-nums text-foreground">{formatTime(remainingSeconds)}</span>
-            </div>
-            <h3 className="mb-1 text-base font-semibold text-card-foreground">
-              {t('sessionExpiringHeading')}
-            </h3>
-            <p className="text-[length:var(--font-size-body)] leading-relaxed text-muted-foreground">
-              {t('sessionWarningDesc')}<br />
-              {t('sessionExpiringPrompt')}
-            </p>
-            {extendFailure === 'retryable' && (
-              <p role="alert" className="mt-3 text-[length:var(--font-size-body)] font-medium text-destructive-emphasis">
-                {t('sessionExtendRetryableError')}
-              </p>
+            {(!isTerminalFailure || remainingSeconds > 0) && (
+              <div
+                className="mb-3 inline-flex items-center gap-1.5 rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1"
+              >
+                <Clock size={14} className="shrink-0 text-foreground" aria-hidden="true" />
+                {/* 매초 낭독(verbose) 방지: 시각 카운트다운은 aria-hidden, 경고 자체는 dialog role로 1회 고지 */}
+                <span aria-hidden="true" className="text-[length:var(--font-size-body)] font-medium tabular-nums text-foreground">
+                  {isTerminalFailure
+                    ? t('sessionRemainingTime', { time: formatTime(remainingSeconds) })
+                    : formatTime(remainingSeconds)}
+                </span>
+              </div>
             )}
-            {extendFailure === 'expired' && (
-              <p role="alert" className="mt-3 text-[length:var(--font-size-body)] font-medium text-destructive-emphasis">
-                {t('sessionExtendExpiredError')}
+            <DialogTitle className="mb-1 text-base font-semibold text-card-foreground">
+              {isTerminalFailure ? t('sessionCannotExtendHeading') : t('sessionExpiringHeading')}
+            </DialogTitle>
+            {!isTerminalFailure ? (
+              <>
+                <p className="text-[length:var(--font-size-body)] leading-relaxed text-muted-foreground">
+                  {t('sessionWarningDesc')}<br />
+                  {t('sessionExpiringPrompt')}
+                </p>
+                {extendFailure === 'retryable' && (
+                  <p role="alert" className="mt-3 text-[length:var(--font-size-body)] font-medium text-destructive-emphasis">
+                    {t('sessionExtendRetryableError')}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p role="alert" className="text-[length:var(--font-size-body)] font-medium leading-relaxed text-destructive-emphasis">
+                {terminalMessage}
               </p>
             )}
           </div>
 
           {/* 액션 — 세션이 끝난 뒤에는 '다시 시도'를 남겨 두지 않는다. 눌러도 성공할 수 없다. */}
           <div className="flex gap-2 border-t border-border bg-muted px-5 py-3">
-            {extendFailure === 'expired' ? (
+            {isTerminalFailure ? (
               <Button
                 type="button"
                 ref={extendButtonRef}
-                onClick={() => void handleLogout('expired')}
+                onClick={() => void handleLogout(extendFailure === 'replaced' ? 'replaced' : 'expired')}
                 className="flex-1"
               >
                 {t('sessionRelogin')}

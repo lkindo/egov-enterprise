@@ -95,7 +95,7 @@ export function resolveMenuInternalRoute(source: MenuRouteSource): string | null
 export function hardNavigateToInternalRoute(
   rawRoute: string,
   locationTarget: { href: string; origin?: string } = window.location,
-  fallbackRoute: '/' | '/login' | '/login?expired=true' = '/',
+  fallbackRoute: '/' | '/login' | '/login?expired=true' | '/login?expired=replaced' = '/',
 ): void {
   const normalized = rawRoute.startsWith('/') ? normalizeInternalRoute(rawRoute) : null;
   const safePath = normalized ?? fallbackRoute;

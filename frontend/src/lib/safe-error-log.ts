@@ -1,3 +1,5 @@
+import { isTerminalReissueFailureCode } from '@/lib/auth/auth-reissue-contract';
+
 /**
  * 오류를 로그에 남길 때 **요청 파라미터가 함께 새지 않도록** 요약한다.
  *
@@ -131,5 +133,5 @@ export function isCanceledRequest(error: unknown): boolean {
 export function isSessionExpiredRejection(error: unknown): boolean {
   if (!isRecord(error) || !isRecord(error.response) || error.response.status !== 401) return false;
   const data = error.response.data;
-  return isRecord(data) && data.code === 'SESSION_EXPIRED';
+  return isRecord(data) && isTerminalReissueFailureCode(data.code);
 }

@@ -17,6 +17,8 @@ const BACKEND_URL = (process.env.BACKEND_API_URL || 'http://127.0.0.1:8080/api/v
 
 // [2026-09-26 DIP B4 P7, D5] 단일 세션이다 — 다른 곳에서 로그인하면 이 세션의 재발급 토큰이 폐기된다. 만료만 말하면 이유를 모른다.
 const SESSION_EXPIRED_MESSAGE = '다른 곳에서 로그인했거나 세션이 만료되었습니다. 다시 로그인해 주세요.';
+const SESSION_REPLACED_MESSAGE = '다른 곳에서 로그인하여 현재 세션을 연장할 수 없습니다. 다시 로그인해 주세요.';
+const SESSION_REPLACED_BACKEND_CODE = 'A010';
 const REISSUE_UNAVAILABLE_MESSAGE = '세션 연장 서비스에 일시적으로 연결할 수 없습니다.';
 
 function upstreamStatus(error: unknown): number | undefined {
@@ -27,7 +29,28 @@ function upstreamStatus(error: unknown): number | undefined {
   return typeof status === 'number' ? status : undefined;
 }
 
-function safeReissueFailure(status?: number) {
+function upstreamErrorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const response = (error as { response?: unknown }).response;
+  if (!response || typeof response !== 'object') return undefined;
+  const data = (response as { data?: unknown }).data;
+  if (!data || typeof data !== 'object') return undefined;
+  const code = (data as { code?: unknown }).code;
+  return typeof code === 'string' ? code : undefined;
+}
+
+function safeReissueFailure(status?: number, backendCode?: string) {
+  if (status === 401 && backendCode === SESSION_REPLACED_BACKEND_CODE) {
+    return {
+      status,
+      body: {
+        success: false as const,
+        code: 'SESSION_REPLACED' as const,
+        message: SESSION_REPLACED_MESSAGE,
+      },
+    };
+  }
+
   if (status === 401 || status === 403) {
     return {
       status,
@@ -146,7 +169,7 @@ export async function POST(request: NextRequest) {
     const failure = safeReissueFailure(502);
     return reissueResponse(failure.body, failure.status);
   } catch (error: unknown) {
-    const failure = safeReissueFailure(upstreamStatus(error));
+    const failure = safeReissueFailure(upstreamStatus(error), upstreamErrorCode(error));
     return reissueResponse(failure.body, failure.status);
   }
 }

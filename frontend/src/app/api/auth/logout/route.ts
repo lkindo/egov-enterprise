@@ -26,6 +26,14 @@ function logoutResponse() {
 }
 
 export async function POST(request: NextRequest) {
+  // 다른 곳의 새 로그인으로 대체된 세션에서는 백엔드 로그아웃을 호출하면 새 로그인의 리프레시 토큰과
+  // 세션차수까지 폐기되므로, 현재 브라우저의 HttpOnly 세션·MFA 쿠키만 만료한다.
+  if (request.headers.get('x-logout-scope') === 'local') {
+    const nextResponse = logoutResponse();
+    expireLocalSessionCookies(request, nextResponse);
+    return nextResponse;
+  }
+
   try {
     // 백엔드로 로그아웃 전송 (쿠키 및 Authorization 헤더 포함 중개)
     const cookieHeader = request.headers.get('cookie') || '';

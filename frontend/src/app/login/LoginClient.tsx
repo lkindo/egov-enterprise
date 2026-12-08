@@ -106,8 +106,10 @@ function LoginContent() {
     //   (API 401 처리기·만료 경고 모달·서버 컴포넌트 리다이렉트 5)인데 consumer 0 이었다.
     //   같은 URL 의 `redirect` 는 바로 위에서 읽으므로, 사용자는 원래 자리로 되돌아가긴 해도
     //   **왜 갑자기 로그인 화면인지는 듣지 못했다.** 작업 중 튕긴 사용자에게 가장 먼저 필요한 정보다.
-    //   값 비교는 'true' 정확 일치다 — 존재만 보면 `?expired=false` 도 만료로 읽힌다.
-    const sessionExpired = searchParams.get('expired') === 'true';
+    //   값 비교는 'true' / 'replaced' 정확 일치다 — 존재만 보면 `?expired=false` 도 만료로 읽힌다.
+    const expiredParam = searchParams.get('expired');
+    const sessionReplaced = expiredParam === 'replaced';
+    const sessionExpired = expiredParam === 'true' || sessionReplaced;
     // [2026-11-25 품질 평가] 세션이 끝나며 보내지 못했거나 결과를 모르는 일(결재 대기 승인)의 안내 — 이 탭이 남긴 것을 한 번 읽는다.
     //   서버 렌더와 하이드레이션은 빈 목록이고, 그 뒤 브라우저가 한 번 꺼낸 목록을 같은 화면 동안 그대로 보인다.
     const storedSignOutNotices = React.useSyncExternalStore(subscribeSignOutNotices, signOutNoticesSnapshot, serverSignOutNoticesSnapshot);
@@ -291,7 +293,7 @@ function LoginContent() {
                                     data-testid="login-session-expired"
                                     className="text-sm text-center text-secondary-foreground bg-muted/40 p-3 rounded-[var(--radius-hub-item)] border border-border"
                                 >
-                                    {t('sessionExpired')}
+                                    {sessionReplaced ? t('sessionReplaced') : t('sessionExpired')}
                                 </div>
                             )}
 
