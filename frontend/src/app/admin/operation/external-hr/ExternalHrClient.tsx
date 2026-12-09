@@ -135,6 +135,15 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   const canCreateExternalHr = canPermission(user, 'EXT_HR_CREATE');
   const canUpdateExternalHr = canPermission(user, 'EXT_HR_UPDATE');
   const canDeleteExternalHr = canPermission(user, 'EXT_HR_DELETE');
+  // 남이 등록한 행은 그 동작의 대행 권한(EXT_HR_*_ALL)이 있어야 고치고 지운다 — 서버 인가와 같은 판정이고, 집행은 서버가 한다.
+  const canUpdateAllExternalHr = canPermission(user, 'EXT_HR_UPDATE_ALL');
+  const canDeleteAllExternalHr = canPermission(user, 'EXT_HR_DELETE_ALL');
+  const isExternalHrRegistrant = (item: Pick<ExternalHrListItem, 'frstRgtrId'>) =>
+    Boolean(user?.id) && Boolean(item.frstRgtrId) && item.frstRgtrId === user?.id;
+  const canEditExternalHrRow = (item: Pick<ExternalHrListItem, 'frstRgtrId'>) =>
+    canUpdateExternalHr && (canUpdateAllExternalHr || isExternalHrRegistrant(item));
+  const canDeleteExternalHrRow = (item: Pick<ExternalHrListItem, 'frstRgtrId'>) =>
+    canDeleteExternalHr && (canDeleteAllExternalHr || isExternalHrRegistrant(item));
   const canReadEvents = canPermission(user, 'EVENT_READ');
 
   /**
@@ -436,7 +445,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         const label = item.otsdHrNm || item.otsdHrId;
         return (
           <div className="flex items-center justify-end gap-1 pr-2">
-            {canUpdateExternalHr && (
+            {canEditExternalHrRow(item) && (
             <Button
               variant="ghost"
               size="icon"
@@ -451,7 +460,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
                 : <Pencil size={16} aria-hidden="true" />}
             </Button>
             )}
-            {canDeleteExternalHr && (
+            {canDeleteExternalHrRow(item) && (
             <Button
               variant="ghost"
               size="icon"

@@ -93,8 +93,9 @@ public class ExternalHrService {
 
     /**
      * 외부인사 수정 — 식별자(evntSn·otsdHrId)는 바꾸지 않는다.
-     * 등록과 같은 ADMIN/SYSTEM 서비스 경계를 지나며, 수정자는 요청 본문이 아니라 인증 주체에서 fail-closed 로
-     * 해석한다({@link #currentLoginId()}) — 클라이언트가 스스로를 다른 사람이라 주장할 수 없다.
+     * 수정 권한에 더해 그 행의 등록자이거나 수정 대행 권한({@code EXT_HR_UPDATE_ALL})이 있어야 한다. 수정자는 요청 본문이
+     * 아니라 인증 주체에서 fail-closed 로 해석한다({@link #currentLoginId()}) — 클라이언트가 스스로를 다른 사람이라
+     * 주장할 수 없다.
      */
     @Transactional
     public ExternalHrDto updateExternalHr(Long evntSn, String otsdHrId, ExternalHrDto dto) {
@@ -102,6 +103,7 @@ public class ExternalHrService {
         requireContactFormats(dto);
         String actorLoginId = currentLoginId();
         ExternalHr hr = findRequired(evntSn, otsdHrId);
+        assertUpdateOwnerOrAll(hr);
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), hr.getVersion());
         hr.update(dto.getGndrCd(), dto.getOtsdHrNm(), dto.getCrTypeCd(), dto.getOgdpInstNm(), dto.getBrdtYmd(),
                 dto.getAreaNo(), dto.getMdTelno(), dto.getEndTelno(), dto.getEmlAddr(), actorLoginId);
@@ -110,11 +112,16 @@ public class ExternalHrService {
         return convertToDto(hr);
     }
 
-    /** 외부인사 삭제. 없는 대상은 RESOURCE_NOT_FOUND — 조용히 성공으로 끝내지 않는다. 등록·수정과 같은 관리자 경계다. */
+    /**
+     * 외부인사 삭제. 없는 대상은 RESOURCE_NOT_FOUND — 조용히 성공으로 끝내지 않는다. 삭제 권한에 더해 그 행의 등록자이거나
+     * 삭제 대행 권한({@code EXT_HR_DELETE_ALL})이 있어야 한다.
+     */
     @Transactional
     public void deleteExternalHr(Long evntSn, String otsdHrId) {
         SecurityUtil.assertPermission("EXT_HR_DELETE");
-        externalHrRepository.delete(findRequired(evntSn, otsdHrId));
+        ExternalHr hr = findRequired(evntSn, otsdHrId);
+        assertDeleteOwnerOrAll(hr);
+        externalHrRepository.delete(hr);
         sensitiveAuditPort.recordMutation("EXTERNAL_HR_DELETE", auditTarget(evntSn, otsdHrId));
     }
 
@@ -164,6 +171,15 @@ public class ExternalHrService {
     private String currentLoginId() {
         return SecurityUtil.getCurrentLoginId()
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.ACCESS_DENIED));
+    }
+
+    // 등록자는 그 행을 등록한 사람의 로그인 아이디다(행사의 등록자가 아니다). 등록자가 비어 있는 행은 대행 권한 보유자만 다룬다.
+    private static void assertUpdateOwnerOrAll(ExternalHr hr) {
+        SecurityUtil.assertOwnerOrPermission(hr.getFrstRgtrId(), "EXT_HR_UPDATE_ALL");
+    }
+
+    private static void assertDeleteOwnerOrAll(ExternalHr hr) {
+        SecurityUtil.assertOwnerOrPermission(hr.getFrstRgtrId(), "EXT_HR_DELETE_ALL");
     }
 
     private ExternalHrDto convertToDto(ExternalHr hr) {

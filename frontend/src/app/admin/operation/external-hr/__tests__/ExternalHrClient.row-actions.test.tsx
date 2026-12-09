@@ -24,11 +24,12 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
-// 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 기본은 쓰기 권한을 모두 가진 관리자이고, 표시 판정 테스트만 권한을 줄인다.
+// 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 기본은 자기가 등록한 행에 쓰기 권한을 모두 가진 담당자(대행 권한 없음)이고,
+// 표시 판정 테스트만 권한이나 등록자를 바꾼다.
 const READ_ONLY_PERMISSIONS = ['EXT_HR_READ'];
 const FULL_PERMISSIONS = [...READ_ONLY_PERMISSIONS, 'EXT_HR_CREATE', 'EXT_HR_UPDATE', 'EXT_HR_DELETE', 'EVENT_READ'];
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
 beforeEach(() => { auth.permissions = FULL_PERMISSIONS; });
 
 vi.mock('next/navigation', () => ({
@@ -107,13 +108,15 @@ vi.mock('@/services/foundation/operation/ExternalHrAdminService', () => ({
 const HR = {
   evntSn: 1, otsdHrId: 'HR-001', otsdHrNm: '홍길동', ogdpInstNm: '테스트 기관',
   areaNo: '02', mdTelno: '1234', endTelno: '5678', emlAddr: 'hong@example.com', brdtYmd: '19900101', version: 0,
+  frstRgtrId: 'operator',
 };
+const HR_OF_OTHERS = { ...HR, frstRgtrId: 'other-writer' };
 /**
- * 식별자만 있는 행 — API·이관으로 최소 필드만 들어오면 이 모습이다.
+ * 식별자와 등록자만 있는 행 — API 로 최소 필드만 등록하면 이 모습이다(등록자는 서버가 채운다).
  * 서버 DTO·엔티티·물리 컬럼 어디에도 나머지 값이 필수라는 선언이 없다.
  * 응답에서 값이 없는 필드는 Jackson 이 생략하므로 부재(undefined)로 온다 — 화면은 `?? ''` 로 받는다.
  */
-const SPARSE_HR = { evntSn: 1, otsdHrId: 'HR-002' };
+const SPARSE_HR = { evntSn: 1, otsdHrId: 'HR-002', frstRgtrId: 'operator' };
 
 function pageOf<T>(item: T) {
   return { list: [item], total: 1, page: 1, size: 10, totalPage: 1 };
@@ -308,6 +311,46 @@ describe('외부인사 쓰기 권한 표시', () => {
     expect(await screen.findByRole('button', { name: '홍길동 삭제' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '인사 등록' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['남이 등록한 행', HR_OF_OTHERS],
+    ['등록자가 비어 있는 행', { ...HR, frstRgtrId: undefined }],
+  ])('%s은 대행 권한(EXT_HR_*_ALL) 없이 수정·삭제 버튼을 보이지 않는다', async (_label, hr) => {
+    mocks.getExternalHrList.mockResolvedValue(pageOf(hr));
+    renderWithClient(<ExternalHrClient initialPage={pageOf(hr)} />);
+
+    // 목록과 등록은 그대로다 — 가리는 것은 그 행의 수정·삭제뿐이다.
+    expect(await screen.findByText('홍길동')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /인사 등록/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '홍길동 삭제' })).not.toBeInTheDocument();
+  });
+
+  it('대행 권한은 동작마다 따로 본다 — 남이 등록한 행은 가진 대행 권한의 동작만 보인다', async () => {
+    auth.permissions = [...FULL_PERMISSIONS, 'EXT_HR_UPDATE_ALL'];
+    mocks.getExternalHrList.mockResolvedValue(pageOf(HR_OF_OTHERS));
+    const { unmount } = renderWithClient(<ExternalHrClient initialPage={pageOf(HR_OF_OTHERS)} />);
+
+    expect(await screen.findByRole('button', { name: '홍길동 수정' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '홍길동 삭제' })).not.toBeInTheDocument();
+    unmount();
+
+    auth.permissions = [...FULL_PERMISSIONS, 'EXT_HR_DELETE_ALL'];
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR_OF_OTHERS)} />);
+
+    expect(await screen.findByRole('button', { name: '홍길동 삭제' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
+  });
+
+  it('대행 권한만으로는 쓰지 못한다 — 그 동작의 기능 권한이 없으면 버튼을 보이지 않는다', async () => {
+    auth.permissions = [...READ_ONLY_PERMISSIONS, 'EXT_HR_UPDATE_ALL', 'EXT_HR_DELETE_ALL'];
+    mocks.getExternalHrList.mockResolvedValue(pageOf(HR_OF_OTHERS));
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR_OF_OTHERS)} />);
+
+    expect(await screen.findByText('홍길동')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '홍길동 삭제' })).not.toBeInTheDocument();
   });
 
   it('목록은 마스킹돼 있어도 수정을 누르면 단건 상세 API 로 원문을 불러와 채우고 실패 시 모달을 열지 않는다', async () => {

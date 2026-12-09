@@ -587,7 +587,7 @@ test('every computed Java port connection is an integration or a registration-on
   const owner = ownerOfSource();
   const ports = derivePortConnections(ROOT, owner);
   const keys = ports.connections.map(portKey);
-  // [2026-10-18] LoginIdReferenceContributor 12개 — 사용자 등록(core)이 기능마다 로그인 ID 를 주인으로 담은 기록 컬럼을 모은다.
+  // LoginIdReferenceContributor 13개 — 사용자 등록(core)이 기능마다 로그인 ID 를 주인으로 담은 기록 컬럼을 모은다.
   // [2026-10-20] CommonCodeUsageContributor 2개 — 공통코드 관리(core)가 그룹을 읽는 기능(게시판·결재)의 사용처를 모은다.
   assert.deepEqual(keys, [
     'board>community (CommunityBoardAccessPort)', 'comment>community (CommunityBoardAccessPort)', 'community>template (TemplateAssignmentPolicy)',
@@ -595,7 +595,8 @@ test('every computed Java port connection is an integration or a registration-on
     'core>board (AttachmentSourceContributor)', 'core>board (CommonCodeUsageContributor)', 'core>board (DashboardItemProvider)',
     'core>board (LoginIdReferenceContributor)',
     'core>board (PostStatisticsContributor)', 'core>cms (AttachmentSourceContributor)', 'core>comment (LoginIdReferenceContributor)',
-    'core>community (CommunityBoardAccessPort)', 'core>informalsanction (AttachmentSourceContributor)',
+    'core>community (CommunityBoardAccessPort)', 'core>event (LoginIdReferenceContributor)',
+    'core>informalsanction (AttachmentSourceContributor)',
     'core>informalsanction (CommonCodeUsageContributor)',
     // [2026-11-25] 결재 결과의 문자·메일 요청이 영속 작업이 됐다(SanctionExternalNotificationWorkHandler).
     'core>informalsanction (DurableWorkHandler)',

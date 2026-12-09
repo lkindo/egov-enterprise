@@ -431,8 +431,10 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
       {"code":"EVENT_READ","action":"READ","source":"display"},
       {"code":"EXT_HR_CREATE","action":"CREATE","source":"write"},
       {"code":"EXT_HR_DELETE","action":"DELETE","source":"write"},
+      {"code":"EXT_HR_DELETE_ALL","action":"DELETE_ALL","source":"display"},
       {"code":"EXT_HR_READ","action":"READ","source":"entry"},
-      {"code":"EXT_HR_UPDATE","action":"UPDATE","source":"write"}
+      {"code":"EXT_HR_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"EXT_HR_UPDATE_ALL","action":"UPDATE_ALL","source":"display"}
     ]
   },
   {
@@ -467,8 +469,10 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"REWARD_CREATE","action":"CREATE","source":"write"},
       {"code":"REWARD_DELETE","action":"DELETE","source":"write"},
+      {"code":"REWARD_DELETE_ALL","action":"DELETE_ALL","source":"display"},
       {"code":"REWARD_READ","action":"READ","source":"entry"},
-      {"code":"REWARD_UPDATE","action":"UPDATE","source":"write"}
+      {"code":"REWARD_UPDATE","action":"UPDATE","source":"write"},
+      {"code":"REWARD_UPDATE_ALL","action":"UPDATE_ALL","source":"display"}
     ]
   },
   {

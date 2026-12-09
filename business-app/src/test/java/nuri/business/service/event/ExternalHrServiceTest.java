@@ -14,6 +14,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -29,6 +32,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -398,6 +402,89 @@ class ExternalHrServiceTest {
 
         verify(externalHrRepository).delete(entity);
         verify(sensitiveAuditPort).recordMutation("EXTERNAL_HR_DELETE", "EXTERNAL_HR:1:HR1");
+    }
+
+    private static void authenticateWithPermissions(String loginId, String... permissions) {
+        CustomUserDetails principal = CustomUserDetails.builder().userId(loginId).esntlId("ESNTL_" + loginId)
+                .enabled(true).permissions(List.of(permissions)).build();
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken(
+                principal, null, principal.getAuthorities()));
+        SecurityContextHolder.setContext(context);
+    }
+
+    private static ExternalHr registeredBy(String registrant) {
+        ExternalHr entity = ExternalHr.builder().evntSn(1L).otsdHrId("HR1").otsdHrNm("Old").frstRgtrId(registrant).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
+        return entity;
+    }
+
+    @Test
+    @DisplayName("등록자는 대행 권한 없이 자기가 등록한 외부인사를 수정·삭제한다")
+    void registrantUpdatesAndDeletesOwnRowWithoutAllPermission() {
+        authenticateWithPermissions("registrar", "EXT_HR_UPDATE", "EXT_HR_DELETE");
+        ExternalHr own = registeredBy("registrar");
+        given(externalHrRepository.findById(new ExternalHrId(1L, "HR1"))).willReturn(Optional.of(own));
+
+        externalHrService.updateExternalHr(1L, "HR1", ExternalHrDto.builder().otsdHrNm("New").version(0).build());
+        assertThat(own.getOtsdHrNm()).isEqualTo("New");
+        assertThat(own.getLastMdfrId()).isEqualTo("registrar");
+
+        externalHrService.deleteExternalHr(1L, "HR1");
+        verify(externalHrRepository).delete(own);
+    }
+
+    @Test
+    @DisplayName("대행 권한 보유자는 남이 등록한 외부인사를 수정·삭제한다")
+    void allPermissionHolderHandlesRowsOfOthers() {
+        authenticateWithPermissions("deputy", "EXT_HR_UPDATE", "EXT_HR_UPDATE_ALL", "EXT_HR_DELETE", "EXT_HR_DELETE_ALL");
+        ExternalHr foreign = registeredBy("other-registrar");
+        given(externalHrRepository.findById(new ExternalHrId(1L, "HR1"))).willReturn(Optional.of(foreign));
+
+        externalHrService.updateExternalHr(1L, "HR1", ExternalHrDto.builder().otsdHrNm("New").version(0).build());
+        assertThat(foreign.getOtsdHrNm()).isEqualTo("New");
+        // 대행으로 고쳐도 등록자는 그대로다.
+        assertThat(foreign.getFrstRgtrId()).isEqualTo("other-registrar");
+
+        externalHrService.deleteExternalHr(1L, "HR1");
+        verify(externalHrRepository).delete(foreign);
+    }
+
+    static Stream<Arguments> writesOnRowsOfOthers() {
+        return Stream.of(
+                Arguments.of("UPDATE", "other-registrar", null),
+                // 다른 동작의 대행 권한은 이 동작을 열지 않는다.
+                Arguments.of("UPDATE", "other-registrar", "EXT_HR_DELETE_ALL"),
+                // 등록자가 비어 있는 행은 누구의 것도 아니다 — 대행 권한 보유자만 다룬다.
+                Arguments.of("UPDATE", null, null),
+                Arguments.of("DELETE", "other-registrar", null),
+                Arguments.of("DELETE", "other-registrar", "EXT_HR_UPDATE_ALL"),
+                Arguments.of("DELETE", null, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("writesOnRowsOfOthers")
+    @DisplayName("🔒 남이 등록한 외부인사는 수정·삭제 권한만으로 고치거나 지울 수 없다 — 등록자이거나 그 동작의 대행 권한(EXT_HR_*_ALL)이 있어야 한다")
+    void rowsOfOthersNeedTheMatchingAllPermission(String operation, String registrant, String unrelatedPermission) {
+        if (unrelatedPermission == null) {
+            authenticateWithPermissions("registrar", "EXT_HR_" + operation);
+        } else {
+            authenticateWithPermissions("registrar", "EXT_HR_" + operation, unrelatedPermission);
+        }
+        ExternalHr foreign = registeredBy(registrant);
+        given(externalHrRepository.findById(new ExternalHrId(1L, "HR1"))).willReturn(Optional.of(foreign));
+        Runnable write = operation.equals("UPDATE")
+                ? () -> externalHrService.updateExternalHr(1L, "HR1", ExternalHrDto.builder().otsdHrNm("New").version(0).build())
+                : () -> externalHrService.deleteExternalHr(1L, "HR1");
+
+        assertThatThrownBy(write::run).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+
+        assertThat(foreign.getOtsdHrNm()).isEqualTo("Old");
+        verify(externalHrRepository, never()).delete(any(ExternalHr.class));
+        verify(externalHrRepository, never()).flush();
+        // 거부된 요청은 민감정보 변경 감사에 성공한 변경으로 남지 않는다.
+        org.mockito.Mockito.verifyNoInteractions(sensitiveAuditPort);
     }
 
     @Test

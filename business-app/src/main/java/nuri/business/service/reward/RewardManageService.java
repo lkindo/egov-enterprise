@@ -118,11 +118,14 @@ public class RewardManageService {
      * <p>수상자를 바꾸면 새 수상자가 있는 사용 중 계정이어야 한다. 수상자를 그대로 두는 수정은 계정 상태를 보지
      * 않는다 — 포상은 받은 당시의 기록이라, 수상자가 그 뒤 퇴직(사용 중지)했다고 공적 내용의 오타조차 고칠 수 없게 하지 않는다
      * (첨부도 바뀐 것만 다시 검사한다).</p>
+     *
+     * <p>수정 권한에 더해 그 기록의 등록자이거나 수정 대행 권한({@code REWARD_UPDATE_ALL})이 있어야 한다.</p>
      */
     @Transactional
     public RewardManageDto updateReward(Long rwrdSn, RewardManageDto dto) {
         SecurityUtil.assertPermission("REWARD_UPDATE");
         RewardManage reward = findRequired(rwrdSn);
+        assertUpdateOwnerOrAll(reward);
         // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), reward.getVersion());
         UserSearchDto awardee = Objects.equals(reward.getRwrdUserId(), dto.getRwardwnrId())
@@ -152,11 +155,15 @@ public class RewardManageService {
         return convertToDto(reward, awardee);
     }
 
-    /** 포상 삭제. 없는 대상은 RESOURCE_NOT_FOUND. */
+    /**
+     * 포상 삭제. 없는 대상은 RESOURCE_NOT_FOUND. 삭제 권한에 더해 그 기록의 등록자이거나 삭제 대행 권한
+     * ({@code REWARD_DELETE_ALL})이 있어야 한다.
+     */
     @Transactional
     public void deleteReward(Long rwrdSn) {
         SecurityUtil.assertPermission("REWARD_DELETE");
         RewardManage entity = findRequired(rwrdSn);
+        assertDeleteOwnerOrAll(entity);
         Long atchFileSn = entity.getAtchFileSn();
         rewardManageRepository.delete(entity);
         if (atchFileSn != null) {
@@ -168,6 +175,15 @@ public class RewardManageService {
     private RewardManage findRequired(Long rwrdSn) {
         return rewardManageRepository.findById(Objects.requireNonNull(rwrdSn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    // 등록자는 감사 컬럼의 로그인 아이디다. 등록자가 비어 있는 기록은 대행 권한 보유자만 고치고 지운다.
+    private static void assertUpdateOwnerOrAll(RewardManage reward) {
+        SecurityUtil.assertOwnerOrPermission(reward.getFrstRgtrId(), "REWARD_UPDATE_ALL");
+    }
+
+    private static void assertDeleteOwnerOrAll(RewardManage reward) {
+        SecurityUtil.assertOwnerOrPermission(reward.getFrstRgtrId(), "REWARD_DELETE_ALL");
     }
 
     /**
