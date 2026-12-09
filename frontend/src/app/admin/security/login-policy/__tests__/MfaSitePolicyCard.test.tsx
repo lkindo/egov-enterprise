@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { MfaSitePolicyCard } from '../MfaSitePolicyCard';
 import { mfaService } from '@/services/foundation/auth/mfaService';
 
@@ -169,6 +170,17 @@ describe('사이트 전체 2단계 인증 카드', () => {
     vi.mocked(mfaService.sitePolicy).mockResolvedValue(off);
     fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
     await waitFor(() => expect(screen.getByTestId('mfa-site-policy-state')).toHaveTextContent('꺼짐'));
+  });
+
+  it('첫 조회가 5xx 로 실패해도 로그인 정책 화면을 오류 경계로 바꾸지 않고 카드 안에서 다시 불러오게 한다', async () => {
+    vi.mocked(mfaService.sitePolicy).mockRejectedValue(Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } }));
+    // 앱 전역 QueryClient — 데이터 없는 첫 조회의 5xx 를 (한 번 재시도한 뒤) 오류 경계로 올리는 기본 규칙이 켜져 있다.
+    render(<QueryClientProvider client={createAppQueryClient()}><MfaSitePolicyCard /></QueryClientProvider>);
+
+    expect(await screen.findByRole('alert', {}, { timeout: 5000 })).toHaveTextContent('2단계 인증 상태를 불러오지 못했습니다.');
+    vi.mocked(mfaService.sitePolicy).mockResolvedValue(on);
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    expect(await screen.findByRole('switch', { name: '2단계 인증 사용' })).toBeChecked();
   });
 
   it('상태를 불러오지 못하면 스위치를 내지 않고 다시 불러오게 한다', async () => {

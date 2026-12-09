@@ -24,6 +24,8 @@ export function UnreadNotesCard() {
     queryFn: () => noteService.getUnreadReceivedCount(),
     enabled: canRead,
     retry: false,
+    // 홈 카드의 보조 조회다 — 첫 5xx 도 오류 경계로 올리지 않고 카드 안에서 '조회 실패'로 말한다.
+    throwOnError: false,
   });
   if (!canRead) return null;
   const value = unread.isPending

@@ -474,7 +474,7 @@ export default function ApprovalHubClient() {
             <PeriodFilter label="요청일" value={period} onChange={(next) => applyListFilter(() => setPeriod(next))} />
             {activeTab !== 'PENDING' && (
               <div className="space-y-1">
-                <label htmlFor={statusFilterId} className="text-[length:var(--font-size-body)] font-medium">문서 상태</label>
+                <label htmlFor={statusFilterId} className="block text-[length:var(--font-size-body)] font-medium">문서 상태</label>
                 <NativeSelect
                   id={statusFilterId}
                   value={statusFilter}
@@ -491,7 +491,7 @@ export default function ApprovalHubClient() {
               </div>
             )}
             <div className="space-y-1">
-              <label htmlFor={sortId} className="text-[length:var(--font-size-body)] font-medium">정렬</label>
+              <label htmlFor={sortId} className="block text-[length:var(--font-size-body)] font-medium">정렬</label>
               <NativeSelect
                 id={sortId}
                 value={sortDir}
@@ -559,14 +559,14 @@ export default function ApprovalHubClient() {
         </TabPanel>
       )}
       selectedItemLabel={selectedItem?.ifmlAtrzSn !== undefined ? `#${selectedItem.ifmlAtrzSn}` : undefined}
-      detailTitle={selectedItem?.docTtl || selectedItem?.taskSeNm || selectedItem?.taskSeCd || '일반 결재 요청'}
+      detailTitle={selectedItem?.docTtl || selectedItem?.taskSeNm || selectedItem?.taskSeCd || '결재 문서'}
       detailDescription={
         selectedItem && (selectedItem.aplcntNm || selectedItem.aplcntId)
           ? `기안자 ${selectedItem.aplcntNm || selectedItem.aplcntId}`
           : undefined
       }
       emptyDetailTitle="결재 문서를 선택하세요"
-      emptyDetailDescription="왼쪽 목록에서 문서를 고르면 결재선과 처리 의견이 표시됩니다."
+      emptyDetailDescription="목록에서 문서를 고르면 결재선과 처리 의견이 표시됩니다."
       detail={selectedItem ? (
         <div className="space-y-6">
           <ApprovalDetailNotices

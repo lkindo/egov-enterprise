@@ -91,7 +91,7 @@ export default function BannerAdminClient({ initialBanners, initialPopups }: Ban
                 onClick={() => setTab('banner')}
                 className={cn(
                   'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-4 text-xs font-bold transition-colors',
-                  activeTab === 'banner' ? 'bg-muted text-primary' : 'text-muted-foreground hover:text-foreground',
+                  activeTab === 'banner' ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 <ImageIcon size={14} aria-hidden="true" /> 배너 설정
@@ -102,7 +102,7 @@ export default function BannerAdminClient({ initialBanners, initialPopups }: Ban
                 onClick={() => setTab('popup')}
                 className={cn(
                   'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-4 text-xs font-bold transition-colors',
-                  activeTab === 'popup' ? 'bg-muted text-primary' : 'text-muted-foreground hover:text-foreground',
+                  activeTab === 'popup' ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 <Monitor size={14} aria-hidden="true" /> 팝업 설정

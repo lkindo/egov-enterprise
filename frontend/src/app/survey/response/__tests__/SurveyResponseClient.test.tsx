@@ -118,6 +118,8 @@ describe('SurveyResponseClient destructive boundary', () => {
       title: '전체 제출 취소',
       message: expect.stringContaining('모든 문항·선택 답변을 함께 취소'),
       confirmText: '전체 제출 취소',
+      // 취소 동작 옆의 닫기 단추를 '취소'라 부르지 않는다 — 어느 쪽이 취소인지 헷갈린다.
+      cancelText: '그대로 두기',
     }));
     expect(mocks.deleteResponse).not.toHaveBeenCalled();
     expect(cancel).toBeEnabled();

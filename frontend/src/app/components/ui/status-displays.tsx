@@ -2,6 +2,7 @@ import { AlertCircle, RefreshCw, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { userFacingErrorMessage } from '@/lib/safe-error-log';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
 
 /**
  * 에러 객체에서 사용자에게 보여 줄 수 있는 문장만 뽑는다(없으면 undefined — 아래 기본 안내가 말한다).
@@ -24,6 +25,9 @@ export function ErrorStateDisplay({
   className?: string;
 }) {
   const detailMessage = extractErrorMessage(error);
+  // 403 은 기다리거나 다시 시도해도 풀리지 않는다 — 일시 오류 안내와 재시도 단추 대신 권한 안내를 보인다
+  // (화면 용어 원장 permission-denied.mustNotImply). 목록 밖(문항·메뉴·부서 트리)에서도 쓰여 대상을 적지 않는다.
+  const forbidden = getHttpStatus(error) === 403;
 
   return (
     <div
@@ -50,32 +54,39 @@ export function ErrorStateDisplay({
           </div>
         ) : null}
         <p className="text-xs text-foreground dark:text-muted-foreground font-medium tracking-tight max-w-[360px] mx-auto leading-relaxed mt-4">
-          일시적인 오류로 데이터를 불러오지 못했습니다. <br />네트워크 상태를 확인한 뒤 다시 시도해 주세요.
+          {forbidden ? (
+            <>조회할 권한이 없습니다. <br />필요하면 시스템 관리자에게 문의해 주세요.</>
+          ) : (
+            <>일시적인 오류로 데이터를 불러오지 못했습니다. <br />네트워크 상태를 확인한 뒤 다시 시도해 주세요.</>
+          )}
         </p>
       </div>
-      <div className="flex gap-4 mt-6">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          data-testid="error-state-retry"
-          className="rounded-md text-xs px-4 hover:bg-surface-inverse hover:text-surface-inverse-foreground transition-colors group"
-          onClick={() => {
-            if (onRetry) {
-              onRetry();
-              return;
-            }
-            if (typeof window !== 'undefined') {
-              window.location.reload();
-            }
-          }}
-        >
-          <RefreshCw size={14} className="mr-2 group-hover:rotate-180 transition-transform duration-700" aria-hidden="true" />
-          다시 시도
-          {/* 접근 이름은 보이는 글자로 시작하고 무엇을 다시 하는지 낱말로 잇는다(WCAG 2.5.3) — "다시 시도 데이터 불러오기". */}
-          {' '}<span className="sr-only">데이터 불러오기</span>
-        </Button>
-      </div>
+      {forbidden ? null : (
+        <div className="flex gap-4 mt-6">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="error-state-retry"
+            // 다크에서는 surface-inverse 가 card 와 같은 값이라 반전 호버가 보이지 않는다 — 다크 호버만 accent 면으로 둔다.
+            className="rounded-md text-xs px-4 hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground transition-colors group"
+            onClick={() => {
+              if (onRetry) {
+                onRetry();
+                return;
+              }
+              if (typeof window !== 'undefined') {
+                window.location.reload();
+              }
+            }}
+          >
+            <RefreshCw size={14} className="mr-2 group-hover:rotate-180 transition-transform duration-700" aria-hidden="true" />
+            다시 시도
+            {/* 접근 이름은 보이는 글자로 시작하고 무엇을 다시 하는지 낱말로 잇는다(WCAG 2.5.3) — "다시 시도 데이터 불러오기". */}
+            {' '}<span className="sr-only">데이터 불러오기</span>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -123,7 +134,7 @@ export function EmptyStateDisplay({
           size="sm"
           aria-label="목록 다시 불러오기"
           data-testid="empty-state-retry"
-          className="rounded-md text-xs px-4 hover:bg-surface-inverse hover:text-surface-inverse-foreground transition-colors group"
+          className="rounded-md text-xs px-4 hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground transition-colors group"
           onClick={onRetry}
         >
           <RefreshCw size={14} className="mr-2 group-hover:rotate-180 transition-transform duration-700" aria-hidden="true" />

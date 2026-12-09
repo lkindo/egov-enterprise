@@ -62,6 +62,13 @@ describe('DurableJobsClient', () => {
     expect(screen.queryByRole('button', { name: /다시 처리/ })).toBeNull();
   });
 
+  it('메뉴 밖 화면이라 쓰는 고정 이동 경로는 지금의 메뉴 영역 이름으로 시작한다', async () => {
+    renderClient();
+    expect(await screen.findByText('알림 전달')).toBeInTheDocument();
+    expect(screen.getByText('관리 센터')).toBeInTheDocument();
+    expect(screen.queryByText('시스템관리')).toBeNull();
+  });
+
   it('원장의 시각은 이미 한국 시각이라 그대로 보인다(시간을 더하지 않는다)', async () => {
     renderClient();
     expect(await screen.findByText('알림 전달')).toBeInTheDocument();

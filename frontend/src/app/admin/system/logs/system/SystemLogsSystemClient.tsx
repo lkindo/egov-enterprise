@@ -16,6 +16,7 @@ import { FileDown } from 'lucide-react';
 import { useToast } from '@/app/components/ui/toast';
 import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
+import { Button } from '@/components/ui/button';
 import { Clock, Terminal, FileText } from 'lucide-react';
 import { usePageParam } from '../use-log-url-state';
 import { useAuth } from '@/contexts/AuthContext';
@@ -52,7 +53,7 @@ const SystemLogsSystemClient = () => {
     const [sort, setSort] = useState<ServerSortState>({});
     const { toast } = useToast();
 
-    const { data, isLoading, error, refetch } = useQuery<PageResponse<SysLog>>({
+    const { data, isLoading, isError, isPlaceholderData, error, refetch } = useQuery<PageResponse<SysLog>>({
         queryKey: ['admin-logs-system', page, pageSize, searchKeyword, sort, periodToParams(period)],
         queryFn: () => systemLogAdminService.getSystemLogs({
             page,
@@ -148,8 +149,9 @@ const SystemLogsSystemClient = () => {
             // 실제 값인 처리구분(prcsSeCd)을 노출한다.
             header: '처리구분',
             sortKey: 'prcsSeCd',
+            // 가운데 정렬은 표 모드(md 이상)에서만 — md 미만 카드에서는 다른 칸처럼 값이 라벨 옆 왼쪽에 붙는다.
             accessor: (item: SysLog) => (
-                <div className="flex items-center justify-center">
+                <div className="flex items-center md:justify-center">
                     <span className="px-2 py-0.5 bg-muted text-muted-foreground text-xs font-bold rounded-md border border-border tracking-tighter">
                         {item.prcsSeCd || '-'}
                     </span>
@@ -165,7 +167,7 @@ const SystemLogsSystemClient = () => {
             header: '응답',
             sortKey: 'rspnsCd',
             accessor: (item: SysLog) => (
-                <div className="flex items-center justify-center gap-1.5">
+                <div className="flex items-center gap-1.5 md:justify-center">
                     <span className={
                         item.errSeCd === 'SERVER'
                             ? 'px-2 py-0.5 rounded-md border text-xs font-bold tabular-nums bg-destructive/10 text-destructive-emphasis border-destructive/30'
@@ -209,25 +211,29 @@ const SystemLogsSystemClient = () => {
             toolbarActions={
                 <div className="flex items-center gap-2">
                     {/* 종전 '실시간 모니터링' 버튼은 onClick 이 없는 死버튼이라 삭제하고,
-                        검증된 CSV(BOM 포함) 반출을 배선했다. 이쪽은 현재 페이지 범위다. */}
+                        검증된 CSV(BOM 포함) 반출을 배선했다. 이쪽은 현재 페이지 범위다.
+                        첫 조회 중·실패·이전 쪽 자리표시 데이터일 때는 잠근다(확인된 0건은 잠그지 않는다). */}
                     <DataExportExcel
                         scope="page"
                         data={logs}
                         headers={EXPORT_HEADERS}
                         filename="시스템로그"
+                        disabled={isPlaceholderData || data === undefined || isError}
                         className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
                     />
 
                     {/* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 위 버튼과 범위가 다르다. */}
                     {canExport ? (
-                    <button
+                    <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={handleFullExport}
-                        className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-primary/40 px-3 text-xs font-bold text-primary transition-colors hover:bg-primary/5"
+                        className="gap-2 border-primary/40 text-xs font-bold text-primary hover:bg-primary/5 hover:text-primary"
                     >
                         <FileDown size={16} aria-hidden="true" />
                         전체 결과 엑셀 다운로드
-                    </button>
+                    </Button>
                     ) : null}
                 </div>
             }

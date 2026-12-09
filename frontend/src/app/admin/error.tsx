@@ -182,9 +182,9 @@ function ErrorLayout({
     <div className="flex items-center justify-center min-h-[60vh] p-8">
       <div className="flex flex-col items-center text-center max-w-lg">
         <div className={`p-6 rounded-lg ${iconBg} ${iconColor} mb-6`}>{icon}</div>
-        <h1 className="text-2xl font-bold text-foreground tracking-tight mb-3">{title}</h1>
-        <p className="text-muted-foreground font-medium leading-relaxed mb-8">{description}</p>
-        <div className="flex items-center gap-3">{actions}</div>
+        <h1 className="text-2xl font-bold text-foreground tracking-tight mb-3 break-keep">{title}</h1>
+        <p className="text-muted-foreground font-medium leading-relaxed mb-8 break-keep">{description}</p>
+        <div className="flex flex-wrap items-center justify-center gap-3">{actions}</div>
         <ErrorReference digest={digest} label={referenceLabel} className="mt-6 text-xs text-muted-foreground" />
       </div>
     </div>
@@ -204,10 +204,10 @@ function ActionButton({
   onClick?: () => void;
   href?: string;
 }) {
-  const className = `flex items-center gap-2 px-6 py-3 rounded-lg font-bold text-sm transition-all active:scale-95 ${
+  const className = `flex items-center gap-2 whitespace-nowrap px-6 py-3 rounded-lg font-bold text-sm transition-all active:scale-95 ${
     primary
       ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-xl'
-      : 'border-2 border-border text-muted-foreground hover:bg-accent'
+      : 'border-2 border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground'
   }`;
   const content = (
     <>

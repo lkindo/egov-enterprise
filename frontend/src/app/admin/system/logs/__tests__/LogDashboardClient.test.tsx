@@ -16,6 +16,7 @@ interface MockTableProps {
   data: Array<Record<string, unknown>>;
   onRowClick?: (item: Record<string, unknown>) => void;
   rowActionLabel: string | ((item: Record<string, unknown>, index: number) => string);
+  emptyMessage?: ReactNode;
 }
 
 interface MockQueryOptions {
@@ -116,6 +117,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
     const props = rawProps as MockTableProps;
     return (
       <div data-testid="dashboard-table">
+        {props.data.length === 0 ? <p data-testid="dashboard-empty">{props.emptyMessage}</p> : null}
         {props.data.map((item, rowIndex) => {
           const actionLabel = typeof props.rowActionLabel === 'function'
             ? props.rowActionLabel(item, rowIndex)
@@ -362,5 +364,22 @@ describe('integrated log dashboard contracts', () => {
     expect(screen.getByRole('dialog', { name: '로그 상세 정보' })).toHaveTextContent(
       '20260813/user-001/UserService/updateUser',
     );
+  });
+
+  // 분류 이름 끝의 받침이 섞여 있어(사용자 활동·웹 로그) 이름 뒤에 고정 조사를 붙이면 한쪽이 틀린다.
+  it.each([
+    ['SYS', '조회된 시스템로그 기록이 없습니다.'],
+    ['LGN', '조회된 로그인로그 기록이 없습니다.'],
+    ['USR', '조회된 사용자 활동 기록이 없습니다.'],
+    ['WEB', '조회된 웹 로그 기록이 없습니다.'],
+  ] as const)('%s 분류가 조건 없이 0건이면 조사 없이 "%s" 라고 알린다', async (category, message) => {
+    // 앞 시험이 고른 기간이 이 브라우저에 남으면 '기간 결과 없음' 문구가 된다.
+    window.localStorage.clear();
+    dashboardHarness.activeCategory = category;
+    dashboardHarness.queryData = { list: [], total: 0, page: 1, size: 10, totalPage: 0 };
+
+    await renderDashboard();
+
+    expect(screen.getByTestId('dashboard-empty')).toHaveTextContent(message);
   });
 });

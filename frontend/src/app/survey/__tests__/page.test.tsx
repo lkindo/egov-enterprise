@@ -70,8 +70,9 @@ describe('설문 목록 탐색과 복구', () => {
     renderPage();
     expect(await screen.findByText('1번째 설문')).toBeInTheDocument();
     expect(screen.getAllByText('응답 완료')).toHaveLength(1);
-    expect(screen.getByRole('button', { name: '1번째 설문 설문 결과 보기' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '2번째 설문 설문 응답 열기' })).toBeInTheDocument();
+    // 접근 이름은 어느 설문인지까지 말하고, 단추에 보이는 글자는 짧은 동작만이다 — 긴 제목이 동작 칸을 밀어내지 않는다.
+    expect(screen.getByRole('button', { name: '1번째 설문 설문 결과 보기' })).toHaveTextContent(/^결과 보기$/);
+    expect(screen.getByRole('button', { name: '2번째 설문 설문 응답 열기' })).toHaveTextContent(/^응답 열기$/);
   });
 
   it('성공한 빈 응답에서만 등록된 설문이 없다고 안내한다', async () => {

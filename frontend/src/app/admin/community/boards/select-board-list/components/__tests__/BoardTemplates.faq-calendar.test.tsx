@@ -157,4 +157,30 @@ describe('캘린더 템플릿', () => {
     expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['9월 3일: 정기 점검', '9월 24일: 정기 점검']);
     expect(screen.getByRole('link', { name: '9월 24일: 정기 점검' })).toHaveAttribute('href', '/admin/community/boards/detail?bbsId=BBS-FAQ&pstSn=2');
   });
+
+  /*
+    좁은 폭에서 7열 칸이 글 1~2자 폭까지 줄지 않게 격자에 최소 폭을 두고 달력 안에서 가로로 스크롤한다. 일정이 없는 달에는 칸 안에
+    초점 갈 곳이 없으므로, 넘칠 때는 상자 자체가 이름 있는 영역·탭 정지가 돼야 키보드로 뒤쪽 요일을 볼 수 있다.
+  */
+  it('좁은 폭에서 달력이 넘치면 이름 있는 가로 스크롤 영역이 되고, 넘치지 않으면 영역을 두지 않는다', () => {
+    const list = [{ pstSn: 1, pstTtl: '행사', evntDt: '2026-09-15T10:00:00' } as never];
+    const scrollWidth = vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(640);
+    const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(320);
+    try {
+      const { unmount } = render(<CalendarTemplate {...props} totalCount={1} list={list} />);
+      const region = screen.getByRole('region', { name: '달력 스크롤 영역' });
+      expect(region).toHaveAttribute('tabindex', '0');
+      expect(region).toHaveClass('relative', 'overflow-x-auto');
+      expect(region).toContainElement(screen.getByRole('link', { name: '9월 15일: 행사' }));
+      // 넘침을 만드는 것은 격자의 최소 폭이다 — 위 너비 대역은 넘침만 흉내 내고 격자와 무관하므로, 칸이 다시 눌리지 않는다는 것은 이 클래스로 본다.
+      expect(region.firstElementChild).toHaveClass('grid', 'grid-cols-7', 'min-w-[40rem]');
+      unmount();
+    } finally {
+      scrollWidth.mockRestore();
+      clientWidth.mockRestore();
+    }
+
+    render(<CalendarTemplate {...props} totalCount={1} list={list} />);
+    expect(screen.queryByRole('region', { name: '달력 스크롤 영역' })).toBeNull();
+  });
 });

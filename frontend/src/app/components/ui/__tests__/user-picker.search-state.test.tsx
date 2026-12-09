@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserSearchResult } from '@/services/business/user/UserSearchService';
@@ -46,7 +46,25 @@ describe('UserPicker 검색 상태', () => {
     renderPicker();
 
     expect(screen.queryByText(/검색 결과가 없습니다/)).toBeNull();
-    expect(screen.getByText('이름을 두 글자 이상 입력하고 엔터를 눌러주세요')).toBeInTheDocument();
+    expect(screen.getByText('이름을 두 글자 이상 입력하고 엔터를 눌러 주세요')).toBeInTheDocument();
+  });
+
+  it('검색 칸은 search 랜드마크 안에 있어 검색어만 입력하고 닫을 때 미저장 확인을 띄우지 않는다', () => {
+    renderPicker();
+
+    // StandardModal 의 미저장 가드는 [role="search"] 안의 입력을 편집으로 세지 않는다.
+    expect(screen.getByRole('search')).toContainElement(screen.getByPlaceholderText('이름으로 검색'));
+  });
+
+  it('검색 중에는 진행 상태를 status 로 알린다', async () => {
+    const pending = deferredSearch();
+    search.searchAssignableUsers.mockReturnValue(pending.promise);
+    renderPicker();
+    submitSearch('홍길');
+
+    expect(screen.getByRole('status')).toHaveTextContent('검색 중..');
+    await act(async () => pending.resolve([]));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
   it('검색한 이름에 맞는 사용자가 없으면 그 검색어를 밝혀 결과 없음을 말한다', async () => {
@@ -84,6 +102,33 @@ describe('UserPicker 검색 상태', () => {
     const present = screen.getByRole('button', { name: '사용자 선택: 홍길순' });
     expect(absent).toHaveTextContent('부재 중');
     expect(present).not.toHaveTextContent('부재 중');
+  });
+
+  it('후보 단추 이름은 이름 하나로 두고, 부재·부서는 설명으로 들린다', async () => {
+    search.searchAssignableUsers.mockResolvedValue([
+      { esntlId: 'E1', userNm: '홍길동', deptNm: '기획팀', absent: true },
+      { esntlId: 'E2', userNm: '홍길동', deptNm: '총무팀', absent: false },
+      { esntlId: 'E3', userNm: '홍길순' },
+    ]);
+    renderPicker();
+    submitSearch('홍길');
+
+    const [absent, present] = await screen.findAllByRole('button', { name: '사용자 선택: 홍길동' });
+    // 단추 이름(aria-label)은 자식 글자를 덮는다 — 동명이인·부재자는 설명으로 가른다.
+    expect(absent).toHaveAccessibleDescription('부재 중 기획팀');
+    expect(present).toHaveAccessibleDescription('총무팀');
+    expect(screen.getByRole('button', { name: '사용자 선택: 홍길순' })).toHaveAccessibleDescription('소속 부서 없음');
+  });
+
+  it('고유 ID 는 종류를 밝히고, 마우스를 올릴 때뿐 아니라 키보드 초점에서도 보인다', async () => {
+    search.searchAssignableUsers.mockResolvedValue([{ esntlId: 'E1', userNm: '홍길동', deptNm: '기획팀' }]);
+    renderPicker();
+    submitSearch('홍길');
+
+    const row = await screen.findByRole('button', { name: '사용자 선택: 홍길동' });
+    const id = within(row).getByText('고유 ID: E1');
+    expect(id).toHaveClass('opacity-0', 'group-hover:opacity-100', 'group-focus-visible:opacity-100');
+    expect(row).toHaveClass('group');
   });
 
   it('늦은 이전 검색 결과가 최신 검색어와 선택 대상을 덮지 않는다', async () => {

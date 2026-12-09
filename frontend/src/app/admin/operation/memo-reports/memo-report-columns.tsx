@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@/lib/utils';
+import { Badge } from '@/components/ui/badge';
 import { MemoReportInfo } from '@/services/business/memoreport/memoReportService';
 import { Column } from '@/app/components/ui/standard-data-table';
 
@@ -25,7 +25,7 @@ export function buildMemoReportColumns(page: number, pageSize: number): Column<M
               {report.rptTtl}
             </span>
           </div>
-          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest opacity-60">
+          <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
             {report.memoRptYmd}
           </span>
         </div>
@@ -52,11 +52,7 @@ export function buildMemoReportColumns(page: number, pageSize: number): Column<M
     {
       header: '상태',
       accessor: (report) => (
-        <div className={cn(
-          "inline-flex items-center px-3 py-1 rounded-lg text-[10px] font-black tracking-widest transition-all",
-          // palette-frozen: bg-emerald-500/10 text-emerald-600 border-emerald-500/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-          report.rptrInqDt ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20" : "bg-muted text-muted-foreground border border-border"
-        )}>
+        <Badge variant={report.rptrInqDt ? 'success-soft' : 'muted'} size="sm">
           {/*
             [2026-08-28] '수신확인' → '열람됨'. 당시 서버는 열람 주체를 구분하지 않아 작성자가
             자기 보고를 다시 열기만 해도 열람됨이 됐다.
@@ -64,7 +60,7 @@ export function buildMemoReportColumns(page: number, pageSize: number): Column<M
             "받은 사람이 열어 봤다" 를 뜻한다(MemoReportService.readMemoReport).
           */}
           {report.rptrInqDt ? '열람됨' : '미열람'}
-        </div>
+        </Badge>
       ),
       className: 'w-36 text-center'
     },

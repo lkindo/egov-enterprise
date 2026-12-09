@@ -1,6 +1,7 @@
 'use client';
 
-import { useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useTranslations } from 'use-intl';
 import { memoReportService } from '@/services/business/memoreport/memoReportService';
 import { fileService } from '@/services/foundation/file/FileService';
 import { getTodayYmd } from '@/lib/date/today-ymd';
@@ -15,6 +16,7 @@ import { UserPicker } from '@/app/components/ui/user-picker';
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField as ShadcnFormField,
   FormItem,
   FormLabel,
@@ -40,6 +42,8 @@ export function MemoReportComposeModal({
   const [isComposeOpen, setComposeOpen] = useState(false);
   const [isPickerOpen, setPickerOpen] = useState(false);
   const [recipientName, setRecipientName] = useState<string | null>(null);
+  const recipientRequiredId = useId();
+  const tForm = useTranslations('form');
   const composeFilesRef = useRef<File[]>([]);
   const composeFilesGenerationRef = useRef(0);
   const [composeUploaderKey, setComposeUploaderKey] = useState(0);
@@ -153,28 +157,49 @@ export function MemoReportComposeModal({
               )}
             />
 
-            {/* rptrId 는 esntlId 축이므로 UserPicker 로 선택한다. */}
+            {/*
+              rptrId 는 esntlId 축이므로 UserPicker 로 선택한다. 타이핑할 값이 아니라 폼 필드는 고르기 단추가 맡는다 — 필드 ref·오류
+              연결(aria-invalid·aria-errormessage)·오류 초점이 모두 보이는 단추에 닿는다(포상 수상자 피커와 같은 구조).
+            */}
             <ShadcnFormField
               control={composeForm.control}
               name="rptrId"
               required
-              render={({ field }) => (
-                <FormItem className="space-y-2">
-                  <FormLabel className="text-sm font-bold text-foreground">받는 사람</FormLabel>
-                  <FormControl>
-                    <input type="hidden" {...field} />
-                  </FormControl>
-                  <div className="flex items-center gap-3">
-                    <Button type="button" variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
-                      {recipientName ? '받는 사람 변경' : '받는 사람 선택'}
-                    </Button>
-                    <span className="text-sm text-muted-foreground">
-                      {recipientName ?? '선택된 사람이 없습니다.'}
-                    </span>
-                  </div>
-                  <FormMessage className="text-xs font-bold text-destructive-emphasis" />
-                </FormItem>
-              )}
+              render={({ field }) => {
+                const label = recipientName ? '받는 사람 변경' : '받는 사람 선택';
+                return (
+                  <FormItem className="space-y-2">
+                    <FormLabel className="text-sm font-bold text-foreground">받는 사람</FormLabel>
+                    <div className="flex items-center gap-3">
+                      {/*
+                        button 역할은 aria-required 를 가질 수 없다 — FormControl 이 넣는 값을 자식 prop(undefined)으로 덮는다(Slot 은 자식이 이긴다).
+                        이름은 aria-label 이라 FormLabel 의 필수 표시가 닿지 않으므로, 필수 사실은 숨긴 문구를 설명으로 잇는다(Slot 이 설명 id 를 합친다).
+                      */}
+                      <FormControl>
+                        <Button
+                          ref={field.ref}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          aria-label={label}
+                          aria-required={undefined}
+                          aria-describedby={recipientRequiredId}
+                          onBlur={field.onBlur}
+                          onClick={() => setPickerOpen(true)}
+                        >
+                          {label}
+                        </Button>
+                      </FormControl>
+                      <span id={recipientRequiredId} hidden>{tForm('required')}</span>
+                      {/* 고른 사람은 단추의 설명(aria-describedby)으로도 읽힌다 — FormControl 이 설명 id 를 단추에 잇는다. */}
+                      <FormDescription className="text-sm text-muted-foreground">
+                        {recipientName ?? '선택된 사람이 없습니다.'}
+                      </FormDescription>
+                    </div>
+                    <FormMessage className="text-xs font-bold text-destructive-emphasis" />
+                  </FormItem>
+                );
+              }}
             />
 
             <ShadcnFormField
@@ -189,7 +214,7 @@ export function MemoReportComposeModal({
                       {...field}
                       maxLength={4000}
                       placeholder="보고 내용을 입력하세요."
-                      className="w-full min-h-[180px] rounded-md border border-input bg-muted/40 p-4 text-sm outline-none focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all resize-y"
+                      className="w-full min-h-[180px] rounded-md border border-input bg-muted/40 p-4 text-sm outline-none focus:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-all resize-y"
                     />
                   </FormControl>
                   <FormMessage className="text-xs font-bold text-destructive-emphasis" />

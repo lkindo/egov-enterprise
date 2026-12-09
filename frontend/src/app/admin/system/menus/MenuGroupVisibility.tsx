@@ -143,7 +143,7 @@ export function MenuGroupVisibility({
                   {group.name} 메뉴 표시<span className="ml-1 text-xs text-muted-foreground">({group.code})</span>
                 </label>
                 {changed && (
-                  <span className="rounded bg-primary/10 px-1.5 text-xs font-semibold text-primary">
+                  <span className="rounded bg-primary/15 px-1.5 text-xs font-semibold text-foreground">
                     <span className="sr-only">저장 전 </span>{checked ? '표시 켬' : '표시 끔'}
                   </span>
                 )}

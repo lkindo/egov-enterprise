@@ -47,7 +47,7 @@ export function PagePagination({ total, page, size, onPageChange }: PagePaginati
     if (startPage > 1) {
       pages.push(
         <PaginationItem key="1">
-          <PaginationLink href="#" onClick={(e) => { e.preventDefault(); onPageChange(1); }} isActive={currentPageNo === 1}>1</PaginationLink>
+          <PaginationLink onClick={() => onPageChange(1)} isActive={currentPageNo === 1}>1</PaginationLink>
         </PaginationItem>
       );
       if (startPage > 2) pages.push(<PaginationItem key="ellipsis-start"><PaginationEllipsis /></PaginationItem>);
@@ -57,9 +57,8 @@ export function PagePagination({ total, page, size, onPageChange }: PagePaginati
       pages.push(
         <PaginationItem key={i}>
           <PaginationLink
-            href="#"
             isActive={currentPageNo === i}
-            onClick={(e) => { e.preventDefault(); onPageChange(i); }}
+            onClick={() => onPageChange(i)}
           >
             {i}
           </PaginationLink>
@@ -71,7 +70,7 @@ export function PagePagination({ total, page, size, onPageChange }: PagePaginati
       if (endPage < totalPageCount - 1) pages.push(<PaginationItem key="ellipsis-end"><PaginationEllipsis /></PaginationItem>);
       pages.push(
         <PaginationItem key={totalPageCount}>
-          <PaginationLink href="#" onClick={(e) => { e.preventDefault(); onPageChange(totalPageCount); }} isActive={currentPageNo === totalPageCount}>{totalPageCount}</PaginationLink>
+          <PaginationLink onClick={() => onPageChange(totalPageCount)} isActive={currentPageNo === totalPageCount}>{totalPageCount}</PaginationLink>
         </PaginationItem>
       );
     }
@@ -85,12 +84,10 @@ export function PagePagination({ total, page, size, onPageChange }: PagePaginati
         <PaginationContent>
           <PaginationItem key="pagination-prev">
             <PaginationPrevious
-              href="#"
               aria-disabled={isFirstPage || undefined}
               tabIndex={isFirstPage ? -1 : undefined}
               className={cn(isFirstPage && 'pointer-events-none opacity-50')}
-              onClick={(e) => {
-                e.preventDefault();
+              onClick={() => {
                 if (!isFirstPage) onPageChange(currentPageNo - 1);
               }}
             />
@@ -100,12 +97,10 @@ export function PagePagination({ total, page, size, onPageChange }: PagePaginati
 
           <PaginationItem key="pagination-next">
             <PaginationNext
-              href="#"
               aria-disabled={isLastPage || undefined}
               tabIndex={isLastPage ? -1 : undefined}
               className={cn(isLastPage && 'pointer-events-none opacity-50')}
-              onClick={(e) => {
-                e.preventDefault();
+              onClick={() => {
                 if (!isLastPage) onPageChange(currentPageNo + 1);
               }}
             />

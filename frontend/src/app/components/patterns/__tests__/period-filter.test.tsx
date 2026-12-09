@@ -83,4 +83,13 @@ describe('PeriodFilter', () => {
     render(<Harness initial={{ from: '2026-09-10', to: '2026-09-01' }} />);
     expect(screen.getByRole('status')).toHaveTextContent('시작일이 종료일보다 늦습니다.');
   });
+
+  it('좁은 칸에서 "~" 는 종료일과 한 묶음으로 줄을 바꾸고, 프리셋 묶음은 카드 밖으로 나가지 않게 줄을 바꿀 수 있다', () => {
+    render(<Harness />);
+    const from = screen.getByLabelText('조회 기간 시작일');
+    const toGroup = screen.getByLabelText('조회 기간 종료일').parentElement as HTMLElement;
+    expect(toGroup).toHaveTextContent('~');
+    expect(toGroup).not.toContainElement(from);
+    expect(screen.getByRole('group', { name: '조회 기간 프리셋' })).toHaveClass('flex-wrap');
+  });
 });

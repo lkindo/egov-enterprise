@@ -274,7 +274,7 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
         </Button>
         <div className="min-w-0 space-y-1">
           {boardName && (
-            <span className="inline-block max-w-full truncate rounded border border-primary/30 bg-primary/10 px-2 py-0.5 text-xs text-primary">
+            <span className="inline-block max-w-full truncate rounded border border-primary/30 bg-primary/15 px-2 py-0.5 text-xs text-foreground">
               {boardName}
             </span>
           )}
@@ -307,7 +307,9 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
           {boardMeta ? '이 게시판에 글을 쓰거나 수정할 권한이 없습니다. 필요한 권한은 관리자에게 문의해 주세요.' : '게시글 작성 권한을 확인하고 있습니다.'}
         </p>}
         <form noValidate onSubmit={(event) => { void form.handleSubmit(onSubmit)(event); }} className="space-y-4">
-          <fieldset disabled={!canWrite || isSubmitting} className="contents">
+          {/* fieldset 은 disabled 잠금을 안쪽 칸에 물려주려고 둔다. 자식 사이 간격은 여기서 준다(contents 면 form 의 space-y 가 닿지 않는다).
+              min-w-0 은 fieldset 기본 min-inline-size:min-content 가 넓은 자식으로 폼을 밀어내지 않게 한다. */}
+          <fieldset disabled={!canWrite || isSubmitting} className="min-w-0 space-y-4">
             <p className="text-sm text-muted-foreground">
               초안 임시 보관은 현재 탭에서만 유효합니다. 새로고침하거나 탭을 닫으면 사라지므로 게시글을 등록해 주세요.
             </p>

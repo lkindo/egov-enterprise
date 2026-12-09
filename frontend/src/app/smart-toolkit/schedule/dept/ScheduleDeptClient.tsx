@@ -33,7 +33,7 @@ import { FormErrorSummary } from '@/components/ui/form';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { todayStorageYmd } from '@/lib/format-date';
-import { isConflictError } from '@/lib/query/list-query-defaults';
+import { getHttpStatus, isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 import { deptScheduleFormSchema } from './schedule-form-validation';
 import { PagePagination } from '@/components/common/PagePagination';
@@ -282,6 +282,9 @@ export default function ScheduleDeptClient() {
         if (!nextOpen) validation.setFormErrors({}, false);
     };
 
+    // 403 은 기다리거나 다시 시도해도 풀리지 않는다 — 일시 장애 안내와 재시도 단추 대신 권한 안내를 보인다.
+    const fetchForbidden = fetchError !== null && getHttpStatus(fetchError) === 403;
+
     return (
         <div className="space-y-6 p-6">
             <div className="flex justify-between items-center">
@@ -341,10 +344,17 @@ export default function ScheduleDeptClient() {
                                 <TableCell colSpan={5} className="h-32 text-center">
                                     <div role="alert" className="space-y-3">
                                         <p className="font-bold text-destructive-emphasis">부서 일정 목록을 불러오지 못했습니다.</p>
-                                        <p className="text-sm text-muted-foreground">{fetchError.message}</p>
-                                        <Button variant="outline" onClick={fetchList} className="rounded-lg font-bold">
-                                            다시 시도
-                                        </Button>
+                                        {/* 전송 오류 원문(Network Error 등)은 사용자 문장이 아니다 — 서버 사유가 없으면 다시 시도 안내(403 은 권한 안내)로 둔다. */}
+                                        <p className="text-sm text-muted-foreground">
+                                            {fetchForbidden
+                                                ? failureMessage(fetchError, '조회할 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')
+                                                : failureMessage(fetchError, '잠시 뒤 다시 시도해 주세요.')}
+                                        </p>
+                                        {fetchForbidden ? null : (
+                                            <Button variant="outline" onClick={fetchList} className="rounded-lg font-bold">
+                                                다시 시도
+                                            </Button>
+                                        )}
                                     </div>
                                 </TableCell>
                             </TableRow>
@@ -352,7 +362,7 @@ export default function ScheduleDeptClient() {
                                 // <tbody> 직속 자식은 <tr> 이어야 한다. TableRow 없이 TableCell 을 두면
                                 // 브라우저가 DOM 을 교정하면서 SSR 결과와 어긋나 hydration 오류가 난다.
                                 <TableRow>
-                                    <TableCell colSpan={5} className="h-32 text-center text-muted-foreground font-bold tracking-tight opacity-40">
+                                    <TableCell colSpan={5} className="h-32 text-center text-muted-foreground font-bold tracking-tight">
                                         등록된 부서 일정이 존재하지 않습니다.
                                     </TableCell>
                                 </TableRow>

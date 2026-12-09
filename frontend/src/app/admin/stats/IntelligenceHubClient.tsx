@@ -248,7 +248,7 @@ export default function IntelligenceHubClient({
   if (authPending && !tabs.some((tab) => tab.id === requestedTab)) return <StatsHubFallback />;
 
   const navigation = <StatsHubNavigation tabs={tabs} activeTab={activeTab} onSelect={handleSelectTab} />;
-  const breadcrumbItems = [{ label: '시스템관리' }, { label: '분석 대시보드' }];
+  const breadcrumbItems = [{ label: '관리 센터' }, { label: '통계' }];
   const refreshButton = (fetching: boolean) => (
     <Button variant="outline" size="sm" onClick={handleForceRefresh} aria-busy={fetching || undefined} className="gap-2">
       <RefreshCcw size={16} className={cn(fetching && 'animate-spin')} aria-hidden="true" /> 통계 새로고침

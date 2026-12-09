@@ -124,3 +124,13 @@ describe('협업 허브 스크랩 탭: 등록·수정은 라우트 이동이 아
     expect(mocks.push).not.toHaveBeenCalled();
   });
 });
+
+describe('협업 허브 스크랩 탭: 표 이름', () => {
+  it('표 탐색으로 들어온 화면 낭독기 사용자에게 기본값이 아니라 스크랩 목록이라고 알린다', async () => {
+    renderHub();
+
+    await screen.findByRole('button', { name: '참고 자료 스크랩 열기' });
+    expect(screen.getByRole('table', { name: '스크랩 목록' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: '데이터 목록' })).toBeNull();
+  });
+});

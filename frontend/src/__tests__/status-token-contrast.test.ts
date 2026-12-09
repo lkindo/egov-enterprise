@@ -261,7 +261,7 @@ describe('입력 경계 토큰의 소비', () => {
   });
 
   it('입력의 포커스·오류 경계가 3:1 을 보장한 토큰을 쓴다', () => {
-    for (const name of ['input', 'select', 'native-select', 'checkbox']) {
+    for (const name of ['input', 'select', 'native-select', 'checkbox', 'textarea']) {
       expect(classes(name).has('focus-visible:border-ring'), `${name} 포커스 경계`).toBe(true);
       expect(classes(name).has('aria-invalid:border-destructive-emphasis'), `${name} 오류 경계`).toBe(true);
       expect(classes(name).has('aria-invalid:border-destructive'), `${name} 오류 경계가 다크에서 약합니다`).toBe(false);

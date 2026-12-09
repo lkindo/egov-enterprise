@@ -120,7 +120,7 @@ export function BannerSlider() {
           type="button"
           onClick={() => setRotationStopped((stopped) => !stopped)}
           aria-label={rotationStopped ? t('bannerAutoStart') : t('bannerAutoStop')}
-          className="absolute bottom-2 right-4 z-10 rounded-md bg-black/30 p-1.5 text-white transition-colors hover:bg-black/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          className="absolute bottom-2 right-4 z-10 rounded-md bg-black/30 p-1.5 text-white transition-colors hover:bg-black/50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white"
         >
           {rotationStopped ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
         </button>
@@ -136,12 +136,12 @@ export function BannerSlider() {
 
       <div
         aria-live={rotating ? 'off' : 'polite'}
-        className="absolute inset-0 bg-gradient-to-r from-black/70 to-transparent flex flex-col justify-center px-8 md:px-16 text-white"
+        className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/60 to-transparent flex flex-col justify-center px-8 md:px-16 text-white"
       >
         <h2 lang={contentLang(currentBanner.bnrNm)} className="text-2xl md:text-3xl font-bold mb-2 animate-in slide-in-from-left duration-500">
           {currentBanner.bnrNm}
         </h2>
-        <p lang={contentLang(currentBanner.bnrExpln ?? '')} className="text-sm md:text-base text-white/80 mb-6 max-w-md animate-in slide-in-from-left delay-100 duration-500">
+        <p lang={contentLang(currentBanner.bnrExpln ?? '')} className="text-sm md:text-base text-white mb-6 max-w-md animate-in slide-in-from-left delay-100 duration-500">
           {currentBanner.bnrExpln}
         </p>
         {/* linkUrl 은 관리자 자유입력값 — 사이트 안 경로와 http(s) 만 링크로 그린다(bannerLink). */}
@@ -197,7 +197,7 @@ export function BannerSlider() {
                 onClick={() => setCurrentIndex(idx)}
                 aria-label={t('goToSlide', { index: idx + 1 })}
                 aria-current={idx === currentIndex ? 'true' : undefined}
-                className="flex h-6 min-w-6 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="flex h-6 min-w-6 items-center justify-center rounded-full focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white"
               >
                 <span
                   aria-hidden="true"

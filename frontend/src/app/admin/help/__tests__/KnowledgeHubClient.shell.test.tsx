@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BookOpen } from 'lucide-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * 여기서는 레지스트리를 가짜 기여로 바꿔 셸이 하는 일만 본다. 실제 커뮤니티 탭은 커뮤니티 디렉터리의 시험이 실제 레지스트리로 본다.
  */
 
-const mocks = vi.hoisted(() => ({ search: '', getArticles: vi.fn(), tabs: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({ search: '', getArticles: vi.fn(), getHotArticles: vi.fn(), getStats: vi.fn(), tabs: [] as unknown[] }));
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -27,11 +28,12 @@ vi.mock('@/services/business/user/board/BoardUserService', () => ({
 }));
 vi.mock('@/services/business/knowledge/knowledgeService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/business/knowledge/knowledgeService')>()),
-  knowledgeService: { getArticles: mocks.getArticles, getHotArticles: async () => ({ list: [] }), getStats: async () => ({}) },
+  knowledgeService: { getArticles: mocks.getArticles, getHotArticles: mocks.getHotArticles, getStats: mocks.getStats },
 }));
 vi.mock('@/extensions/generated-hub-tabs-knowledge', () => ({ hubTabsKnowledge: [mocks.tabs] }));
 
 import KnowledgeHubClient from '../KnowledgeHubClient';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
 const Actions = () => <button type="button">가짜 머리 동작</button>;
 const tab = (id: string, order: number, label: string, bbsId: string) =>
@@ -48,6 +50,8 @@ const tabNames = () => within(screen.getByRole('tablist', { name: '지식 카테
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getArticles.mockResolvedValue({ list: [], total: 0 });
+  mocks.getHotArticles.mockResolvedValue({ list: [] });
+  mocks.getStats.mockResolvedValue({});
   // 대역 모듈이 같은 배열을 들고 있어 제자리에서 바꾼다. 레지스트리는 지식 허브 전용이라(GAP-SLOT-001) 다른 허브의 탭이 섞일 수 없다.
   mocks.tabs.splice(0, Infinity, tab('LOUNGE', 50, '라운지', 'BBSMSTR_LOUNGE'), tab('CLUB', 40, '동호회', 'BBSMSTR_CLUB'));
 });
@@ -75,5 +79,46 @@ describe('지식 허브 게시판 셸', () => {
     mocks.tabs.splice(0, Infinity);
     renderHub('tab=COMMUNITY');
     expect(tabNames()).toEqual([['위키', 'true'], ['자주 묻는 질문', 'false'], ['질의응답(Q&A)', 'false']]);
+  });
+
+  // 앱 QueryClient 는 데이터 없는 첫 조회의 5xx 를 오류 경계로 올린다. 인기 문서·통계는 패널 안에서 실패를 말하는 보조 조회라
+  // 그 실패로 주 목록까지 오류 화면으로 바뀌지 않는다.
+  it('🚨 인기 문서·통계의 첫 조회가 5xx 여도 허브를 오류 경계로 바꾸지 않고 패널 안에서 알린다', async () => {
+    const serverError = () => Object.assign(new Error('HTTP 503'), { response: { status: 503 } });
+    mocks.getHotArticles.mockRejectedValue(serverError());
+    mocks.getStats.mockRejectedValue(serverError());
+    mocks.search = '';
+    render(<QueryClientProvider client={createAppQueryClient()}><KnowledgeHubClient /></QueryClientProvider>);
+
+    expect(await screen.findByText('인기 문서를 불러오지 못했습니다.', undefined, { timeout: 5000 })).toHaveAttribute('role', 'alert');
+    await waitFor(() => expect(screen.getAllByText('조회 실패')).toHaveLength(3));
+    expect(screen.getByRole('tablist', { name: '지식 카테고리' })).toBeInTheDocument();
+  });
+
+  it('🚨 인기 문서·통계의 5xx 실패 안내 자리의 다시 시도는 그 조회만 다시 불러 패널을 채운다', async () => {
+    const serverError = () => Object.assign(new Error('HTTP 503'), { response: { status: 503 } });
+    mocks.getHotArticles.mockRejectedValue(serverError());
+    mocks.getStats.mockRejectedValue(serverError());
+    mocks.search = '';
+    const user = userEvent.setup();
+    render(<QueryClientProvider client={createAppQueryClient()}><KnowledgeHubClient /></QueryClientProvider>);
+
+    const hotAlert = await screen.findByText('인기 문서를 불러오지 못했습니다.', undefined, { timeout: 5000 });
+    await waitFor(() => expect(screen.getAllByText('조회 실패')).toHaveLength(3));
+    const articleCalls = mocks.getArticles.mock.calls.length;
+    mocks.getHotArticles.mockResolvedValue({ list: [{ pstSn: 7, bbsId: 'BBSMSTR_HOT', pstTtl: '복구된 인기 문서', inqCnt: 5 }] });
+    mocks.getStats.mockResolvedValue({ totalArticles: 12, totalViews: 34, topContributor: '복구 작성자' });
+
+    await user.click(within(hotAlert.parentElement as HTMLElement).getByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('복구된 인기 문서')).toBeInTheDocument();
+    expect(screen.queryByText('인기 문서를 불러오지 못했습니다.')).toBeNull();
+
+    const statsPanel = screen.getByText('게시판 이용 현황').closest('details') as HTMLElement;
+    await user.click(within(statsPanel).getByRole('button', { name: '다시 시도' }));
+    await waitFor(() => expect(within(statsPanel).queryAllByText('조회 실패')).toHaveLength(0));
+    expect(within(statsPanel).getByText('복구 작성자')).toBeInTheDocument();
+    expect(within(statsPanel).queryByRole('button', { name: '다시 시도' })).toBeNull();
+    // 보조 패널의 재시도는 주 목록을 다시 부르지 않는다.
+    expect(mocks.getArticles).toHaveBeenCalledTimes(articleCalls);
   });
 });

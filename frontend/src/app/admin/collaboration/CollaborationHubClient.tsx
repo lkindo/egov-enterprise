@@ -78,7 +78,7 @@ export default function CollaborationHubClient({ defaultTab = 'MESSAGES' }: { de
           onClick={() => handleTabChange(tab.id)}
           className={cn(
             'flex h-[var(--control-h-sm)] items-center rounded px-4 text-xs font-bold transition-colors',
-            activeId === tab.id ? 'bg-muted text-primary' : 'text-muted-foreground hover:text-foreground',
+            activeId === tab.id ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
           {tab.label}

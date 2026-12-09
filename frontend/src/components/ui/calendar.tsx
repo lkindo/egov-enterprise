@@ -75,6 +75,12 @@ function startOfMonth(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), 1)
 }
 
+// 대상 달에 같은 날이 없으면(1월 31일 → 2월) 그 달 말일로 자른다 — Date 의 넘침 보정에 맡기면 한 달을 건너뛴다.
+function shiftMonthClamped(date: Date, delta: number): Date {
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + delta + 1, 0).getDate()
+  return new Date(date.getFullYear(), date.getMonth() + delta, Math.min(date.getDate(), lastDay))
+}
+
 function isSameCalendarDay(a: Date, b: Date): boolean {
   return (
     a.getFullYear() === b.getFullYear() &&
@@ -118,12 +124,12 @@ const DEFAULT_CLASS_NAMES: Record<CalendarClassNameKey, string> = {
   nav: "flex items-center",
   button_previous: cn(
     buttonVariants({ variant: "outline" }),
-    "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100",
+    "h-7 w-7 bg-transparent p-0",
     "absolute left-1 top-1",
   ),
   button_next: cn(
     buttonVariants({ variant: "outline" }),
-    "h-7 w-7 bg-transparent p-0 opacity-50 hover:opacity-100",
+    "h-7 w-7 bg-transparent p-0",
     "absolute right-1 top-1",
   ),
   month_grid: "w-full border-collapse space-y-1",
@@ -141,7 +147,7 @@ const DEFAULT_CLASS_NAMES: Record<CalendarClassNameKey, string> = {
     "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground focus:bg-primary focus:text-primary-foreground",
   today: "bg-accent text-accent-foreground",
   outside:
-    "day-outside text-muted-foreground opacity-50 aria-selected:bg-accent/50 aria-selected:text-muted-foreground aria-selected:opacity-30",
+    "day-outside text-muted-foreground aria-selected:bg-accent/50 aria-selected:text-muted-foreground",
   disabled: "text-muted-foreground opacity-50",
   range_middle: "aria-selected:bg-accent aria-selected:text-accent-foreground",
   hidden: "invisible",
@@ -250,10 +256,10 @@ function Calendar({
         target = new Date(date.getFullYear(), date.getMonth(), date.getDate() + (6 - date.getDay()))
         break
       case "PageUp":
-        target = new Date(date.getFullYear(), date.getMonth() - 1, date.getDate())
+        target = shiftMonthClamped(date, -1)
         break
       case "PageDown":
-        target = new Date(date.getFullYear(), date.getMonth() + 1, date.getDate())
+        target = shiftMonthClamped(date, 1)
         break
       default:
         return
@@ -374,13 +380,14 @@ function Calendar({
                           tabIndex={dayIso === activeTabDayIso ? 0 : -1}
                           data-selected={isSelected ? "true" : undefined}
                           aria-label={explicitLabel}
+                          // 선택 표시를 맨 뒤에 둔다 — 호출부 modifier·인접 월 글자색이 선택 칩(bg-primary) 위의 글자색을 덮지 않게 한다.
                           className={cn(
                             merged.day_button,
                             isToday && merged.today,
-                            isSelected && merged.selected,
                             isOutside && merged.outside,
                             isDisabled && merged.disabled,
                             ...customModifierClasses,
+                            isSelected && merged.selected,
                           )}
                           onFocus={() => setFocusedDayIso(dayIso)}
                           onKeyDown={(event) => handleDayKeyDown(event, date)}

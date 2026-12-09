@@ -199,7 +199,7 @@ export function NoticePopupPanel({ popup, mode, previewImageUrl, position, total
 
             <footer className="flex shrink-0 items-center justify-between gap-2 border-t bg-muted px-4 py-2">
                 {popup.stopvewSetupYn !== 'N' ? (
-                    <Button type="button" variant="ghost" size="sm" onClick={onHideForToday} className="h-auto px-1 text-xs font-medium text-muted-foreground hover:text-primary">
+                    <Button type="button" variant="ghost" size="sm" onClick={onHideForToday} className="px-1 text-xs font-medium text-muted-foreground hover:text-primary dark:hover:text-foreground">
                         {t('popupHideToday')}
                     </Button>
                 ) : <span aria-hidden="true" />}
@@ -250,8 +250,8 @@ export function NoticePopupDialog({ popup, open, position, total, onDismiss, onH
                 aria-modal="true"
                 className={cn(
                     NOTICE_POPUP_FRAME_CLASS,
-                    // 기본 대화상자 상자(가운데 정렬·여백·테두리)를 걷어 화면 전체 틀로 쓴다. 눈에 보이는 상자는 패널이다.
-                    'inset-0 top-0 left-0 block h-full w-full max-w-none translate-x-0 translate-y-0 gap-0 rounded-none border-0 bg-transparent p-0 shadow-none sm:max-w-none',
+                    // 기본 대화상자 상자(가운데 정렬·여백·테두리·높이 상한·스크롤)를 걷어 화면 전체 틀로 쓴다. 눈에 보이는 상자는 패널이다.
+                    'inset-0 top-0 left-0 block h-full max-h-none w-full max-w-none translate-x-0 translate-y-0 gap-0 overflow-visible rounded-none border-0 bg-transparent p-0 shadow-none sm:max-w-none',
                 )}
                 onOpenAutoFocus={(event) => {
                     invoker.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;

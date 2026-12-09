@@ -178,7 +178,7 @@ export function useUserOrgWriteActions({
   };
 
   const handleBulkDeptMove = async () => {
-    if (!targetDeptId) { toast('이동할 부서를 선택해주세요.', 'error'); return; }
+    if (!targetDeptId) { toast('이동할 부서를 선택해 주세요.', 'error'); return; }
     const operation = 'bulk-move' as const;
     if (!beginNonFormAction(operation)) return;
     try {

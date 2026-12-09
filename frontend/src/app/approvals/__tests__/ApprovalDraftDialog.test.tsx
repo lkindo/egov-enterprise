@@ -55,7 +55,7 @@ async function pick(stage: number, name: string, adding = false) {
   const picker = await screen.findByRole('group', { name: `${stage}단계 결재자 고르기` });
   await search(picker, name);
   fireEvent.click(await within(picker).findByRole('button', { name: new RegExp(`^${name}`) }));
-  fireEvent.click(within(picker).getByRole('button', { name: '다 골랐어요' }));
+  fireEvent.click(within(picker).getByRole('button', { name: '후보 목록 닫기' }));
 }
 async function search(picker: HTMLElement, name: string) {
   fireEvent.change(within(picker).getByRole('textbox', { name: '결재자 이름 검색' }), { target: { value: name } });
@@ -157,6 +157,8 @@ describe('ApprovalDraftDialog', () => {
     const picker = await screen.findByRole('group', { name: '1단계 결재자 고르기' });
     await search(picker, '결재');
     await waitFor(() => expect(within(picker).getByRole('button', { name: /^박최종.*결재 권한 없음/ })).toBeDisabled());
+    // 동명이인을 가르는 식별자는 어떤 ID 인지 밝힌다(맨 'ID:' 라벨 금지).
+    expect(within(picker).getByRole('button', { name: /^김결재/ })).toHaveTextContent('고유 ID: BOSS');
     fireEvent.click(within(picker).getByRole('button', { name: /^김결재/ }));
     fireEvent.click(within(picker).getByRole('button', { name: /^이합의/ }));
     expect(within(screen.getByLabelText('1단계 결재자')).getAllByRole('listitem')).toHaveLength(2);
@@ -164,7 +166,7 @@ describe('ApprovalDraftDialog', () => {
     fireEvent.click(within(picker).getByRole('button', { name: /^김결재/ }));
     expect(within(screen.getByLabelText('1단계 결재자')).getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByText('김결재를 1단계에서 뺐습니다.')).toBeInTheDocument();
-    fireEvent.click(within(picker).getByRole('button', { name: '다 골랐어요' }));
+    fireEvent.click(within(picker).getByRole('button', { name: '후보 목록 닫기' }));
     expect(screen.queryByRole('group', { name: '1단계 결재자 고르기' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     fireEvent.click(screen.getByRole('button', { name: '결재 상신' }));
@@ -791,7 +793,7 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
     const candidate = await within(picker).findByRole('button', { name: new RegExp(`^${name}`) });
     await waitFor(() => expect(candidate).toBeEnabled());
     fireEvent.click(candidate);
-    fireEvent.click(within(picker).getByRole('button', { name: '다 골랐어요' }));
+    fireEvent.click(within(picker).getByRole('button', { name: '후보 목록 닫기' }));
   }
 
   it('참조자는 결재 권한이 아니라 결재 조회 권한으로 고르고, 결재선에 든 사람과 본인은 사유와 함께 막으며, 상신 본문에 실린다', async () => {
@@ -812,7 +814,7 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
     fireEvent.click(await within(picker).findByRole('button', { name: /^최참조/ }));
     expect(within(screen.getByRole('list', { name: '참조자' })).getByText(/최참조/)).toBeInTheDocument();
     expect(screen.getByText('참조자 1/20명')).toBeInTheDocument();
-    fireEvent.click(within(picker).getByRole('button', { name: '다 골랐어요' }));
+    fireEvent.click(within(picker).getByRole('button', { name: '후보 목록 닫기' }));
 
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     const preview = screen.getByRole('region', { name: '상신 참조자 미리보기' });
@@ -837,7 +839,7 @@ describe('ApprovalDraftDialog 참조자 (D4)', () => {
     const linePicker = await screen.findByRole('group', { name: '1단계 결재자 고르기' });
     await search(linePicker, '이합의');
     expect(within(linePicker).getByRole('button', { name: /^이합의.*참조자로 지정되어 있습니다/ })).toBeDisabled();
-    fireEvent.click(within(linePicker).getByRole('button', { name: '다 골랐어요' }));
+    fireEvent.click(within(linePicker).getByRole('button', { name: '후보 목록 닫기' }));
 
     fireEvent.click(await screen.findByRole('button', { name: /일반 결재선 가져오기/ }));
     expect(screen.getByRole('list', { name: '1단계 결재자' })).toHaveTextContent('이합의');

@@ -20,7 +20,7 @@ export function Footer({ className }: FooterProps) {
   return (
     <footer className={cn("border-t py-4 px-4 md:px-6 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60", className)}>
       <div className={cn(
-        "flex flex-col items-center justify-between gap-2 md:flex-row max-w-7xl mx-auto",
+        "flex flex-col items-center justify-between gap-2 md:flex-row max-w-[var(--page-max-w)] mx-auto",
       )}>
         <div className="flex flex-col gap-1 text-center md:text-left">
           {/* [2026-11-26 ADR-0063] 사이트 정체와 한국어로만 제공하는 화면으로 가는 링크 이름은 번역하지 않고 내용 언어를 단다(결정 6). */}

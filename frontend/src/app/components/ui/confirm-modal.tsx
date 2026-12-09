@@ -88,7 +88,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             }}
             onCloseAutoFocus={(e) => { e.preventDefault(); triggerRef.current?.focus?.(); }}
           >
-            <DialogHeader className="flex flex-row items-start gap-4 text-left">
+            <DialogHeader className="flex flex-row items-start gap-4 pr-0 text-left">
               <div className={cn(
                 "p-2 rounded-lg shrink-0",
                 // palette-frozen: bg-red-100 text-red-600 bg-red-950/30 text-red-400 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)

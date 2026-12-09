@@ -111,6 +111,8 @@ export default function AdminDashboardClient() {
     refetchInterval: 60000,
     retry: 1,
     retryDelay: 5000,
+    // 네 조회의 실패는 아래 화면 안 경고·카드의 '조회 실패'가 알린다 — 첫 조회의 5xx 도 홈 전체를 오류 경계로 바꾸지 않는다.
+    throwOnError: false,
   });
   const auditReason = userFacingErrorMessage(auditError);
 
@@ -125,6 +127,7 @@ export default function AdminDashboardClient() {
     enabled: canReadUsers,
     retry: 1,
     retryDelay: 5000,
+    throwOnError: false,
   });
 
   const {
@@ -138,6 +141,7 @@ export default function AdminDashboardClient() {
     enabled: canReadAuthorities,
     retry: 1,
     retryDelay: 5000,
+    throwOnError: false,
   });
 
   const {
@@ -152,6 +156,7 @@ export default function AdminDashboardClient() {
     refetchInterval: 60000,
     retry: 1,
     retryDelay: 5000,
+    throwOnError: false,
   });
 
   const hasError = isAuditError || isUsersError || isAuthorsError || isSignalsError;
@@ -332,7 +337,7 @@ export default function AdminDashboardClient() {
 
       {canReadSystemLog && (
         <div className="rounded-lg bg-card border border-border shadow-sm p-6 md:p-8 flex flex-col gap-6">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="p-2 bg-surface-inverse rounded-lg text-surface-inverse-foreground shadow-xl">
                 <Clock size={18} />
@@ -345,7 +350,7 @@ export default function AdminDashboardClient() {
             {canOpenSystemLog && (
               <Link
                 href="/admin/system/logs/system"
-                className="text-xs font-bold text-primary underline-offset-4 hover:underline"
+                className="shrink-0 whitespace-nowrap text-xs font-bold text-primary underline-offset-4 hover:underline"
               >
                 전체 보기
               </Link>
@@ -450,7 +455,7 @@ function DashboardStatCard({
           </div>
         </Link>
       </TooltipTrigger>
-      <TooltipContent side="bottom" className="bg-surface-inverse text-surface-inverse-foreground border-none rounded-lg px-4 py-2 text-xs font-bold tracking-widest">
+      <TooltipContent side="bottom" className="bg-surface-inverse text-surface-inverse-foreground border-none rounded-lg px-4 py-2 text-xs font-bold">
         {title} 상세 페이지로 이동
       </TooltipContent>
     </Tooltip>

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchResultsContent } from '../SearchClient';
 import { inProjection } from '@/test-utils/projection';
@@ -187,6 +188,32 @@ describe('SearchResultsContent 사용자 검색 계약', () => {
       expect(mocks.searchAssignableUsers).not.toHaveBeenCalled();
       expect(mocks.searchPosts).not.toHaveBeenCalled();
     });
+  });
+
+  // 머리글 검색 아이콘은 검색어 없이 /search 로 온다 — 검색하기 전의 빈 화면을 '결과 없음'으로 말하지 않는다(first-use-empty).
+  it('검색어 없이 들어오면 결과 없음 대신 검색 방법만 안내한다', () => {
+    render(<SearchResultsContent initialResults={emptyResults} query="" />);
+
+    expect(screen.getByText('검색어를 입력하고 검색 실행을 눌러 주세요.')).toBeInTheDocument();
+    expect(screen.queryByText('일치하는 결과가 없습니다.')).not.toBeInTheDocument();
+  });
+
+  // renderToString 은 효과 전, 곧 서버 HTML 이 하이드레이션까지 보이는 그 렌더다. 조회 전에 '결과 없음'을 말하면 안 된다.
+  it('검색어로 들어온 첫 렌더는 결과 없음이 아니라 불러오는 중 자리를 그린다', () => {
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(<SearchResultsContent initialResults={emptyResults} query="홍길" />);
+
+    expect(container.textContent).not.toContain('일치하는 결과가 없습니다.');
+    expect(container.textContent).not.toContain('검색어를 입력하고 검색 실행을 눌러 주세요.');
+    expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
+  });
+
+  it('검색 범위는 머리 설명문 한 곳에서만 알린다 — 같은 고지를 되풀이하는 범위 카드가 없다', () => {
+    render(<SearchResultsContent initialResults={emptyResults} query="" />);
+
+    expect(screen.queryByRole('heading', { name: '현재 검색 범위' })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/찾습니다\.|검색합니다\./)).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 2, name: '도움말' })).toBeInTheDocument();
   });
 
   /*

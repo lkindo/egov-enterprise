@@ -145,7 +145,7 @@ export function BoardMakerResultView({
                 게시판 목록 보기
               </Button>
             )}
-            <Button variant="ghost" onClick={startOver} className="text-muted-foreground hover:text-primary">
+            <Button variant="ghost" onClick={startOver} className="text-muted-foreground hover:text-primary dark:hover:text-foreground">
               다른 게시판 만들기
             </Button>
           </div>

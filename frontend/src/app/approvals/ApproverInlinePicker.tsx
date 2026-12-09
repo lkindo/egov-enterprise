@@ -188,7 +188,8 @@ export function ApproverInlinePicker({
                   <span className="text-xs text-muted-foreground">{person.deptNm || '소속 부서 없음'}</span>
                   <AbsenceBadge absent={person.absent} />
                   {/* 이름이 같은 사람을 가른다. 종전 피커는 마우스를 올릴 때만 보여 키보드로는 구분할 수 없었다. */}
-                  {person.esntlId && <span className="font-mono text-xs text-muted-foreground">ID: {person.esntlId}</span>}
+                  {/* 한국어 라벨은 본문 글꼴로 두고 식별자 값만 고정폭으로 쓴다. */}
+                  {person.esntlId && <span className="text-xs text-muted-foreground">고유 ID: <span className="font-mono">{person.esntlId}</span></span>}
                   {reason && <span className="text-xs text-muted-foreground">· {reason}</span>}
                   {selected && <Check aria-hidden="true" className="ml-auto size-4 text-primary" />}
                 </button>
@@ -201,7 +202,7 @@ export function ApproverInlinePicker({
         <p className="text-xs text-muted-foreground">{footerNote ?? (isReference
           ? '결재 조회 권한이 있는 사용 중인 사람만 고를 수 있습니다. 고른 사람은 바로 참조자 목록에 들어가고 이 목록은 열려 있습니다.'
           : '결재 권한이 있는 사용 중인 사람만 고를 수 있습니다. 고른 사람은 바로 결재선에 들어가고 이 목록은 열려 있습니다.')}</p>
-        <Button type="button" size="sm" onClick={onClose}>다 골랐어요</Button>
+        <Button type="button" size="sm" onClick={onClose}>후보 목록 닫기</Button>
       </div>
     </div>
   );

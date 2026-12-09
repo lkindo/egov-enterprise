@@ -114,8 +114,8 @@ export function parseBoardSubmissionFormData(formData: FormData): ParsedBoardSub
   const bbsId = formData.get('bbsId') as string;
   const isEdit = !!pstSn && pstSn !== '';
 
-  if (!pstTtl || pstTtl.trim() === '') return { ok: false, error: { success: false, message: '제목을 입력해주세요.', field: 'pstTtl' } };
-  if (!pstCn || pstCn.trim() === '') return { ok: false, error: { success: false, message: '내용을 입력해주세요.', field: 'pstCn' } };
+  if (!pstTtl || pstTtl.trim() === '') return { ok: false, error: { success: false, message: '제목을 입력해 주세요.', field: 'pstTtl' } };
+  if (!pstCn || pstCn.trim() === '') return { ok: false, error: { success: false, message: '내용을 입력해 주세요.', field: 'pstCn' } };
 
   const evntDt = formData.get('evntDt') as string;
   const qnaSttsCdRaw = formData.get('qnaSttsCd');

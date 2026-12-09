@@ -1,9 +1,10 @@
 import { Suspense } from 'react';
 import IntelligenceHubClient from '../IntelligenceHubClient';
 import { StatsHubFallback } from '../StatsHubFallback';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 export const metadata = {
-  title: '사용자 통계 | 전자정부 프레임워크',
+  title: `사용자 통계 | ${SITE_IDENTITY.frameworkName}`,
   description: '인증 사용자의 요청 구분별(조회·등록·수정·삭제) API 요청 수 추이를 분석합니다',
 };
 

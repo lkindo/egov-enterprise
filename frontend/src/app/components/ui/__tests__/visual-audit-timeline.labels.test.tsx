@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { VisualAuditTimeline, type AuditLog } from '../visual-audit-timeline';
 
 /**
@@ -35,5 +35,64 @@ describe('VisualAuditTimeline 라벨', () => {
 
     expect(screen.getByText('삭제')).toBeInTheDocument();
     expect(screen.getByText('중요도 높음')).toBeInTheDocument();
+  });
+});
+
+describe('VisualAuditTimeline 펼침', () => {
+  const failedRequest = (id: string, entityName: string): AuditLog => ({
+    id, entityName, performedBy: '시스템', timestamp: '2026-09-15', ipAddress: '-',
+  });
+
+  it('펼칠 변경 내용이 없는 기록은 단추·펼침 상태 없이 정적 항목으로 그린다', () => {
+    render(<VisualAuditTimeline logs={[failedRequest('log-1', 'StatisticsService.getSummary'), failedRequest('log-2', 'BoardService.getBoardPosts')]} />);
+
+    expect(screen.getByText('StatisticsService.getSummary')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(document.querySelector('[aria-expanded]')).toBeNull();
+    expect(screen.queryByText('변경 내용')).toBeNull();
+  });
+
+  it('처음에는 변경 내용이 있는 첫 기록을 펼친다', () => {
+    const withChanges: AuditLog = { ...failedRequest('log-2', 'UserService.updateUser'), changes: [{ field: '이름', before: '가', after: '나' }] };
+    render(<VisualAuditTimeline logs={[failedRequest('log-1', 'StatisticsService.getSummary'), withChanges]} />);
+
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('변경 내용')).toBeInTheDocument();
+  });
+
+  it('처음 펼칠 기록은 마운트 때 한 번만 찾는다 — 검색어를 입력해 다시 그려도 기록을 다시 훑지 않는다', () => {
+    const withChanges: AuditLog = { ...failedRequest('log-2', 'UserService.updateUser'), changes: [{ field: '이름', before: '가', after: '나' }] };
+    const logs = [failedRequest('log-1', 'StatisticsService.getSummary'), withChanges];
+    const find = vi.spyOn(logs, 'find');
+    render(<VisualAuditTimeline logs={logs} />);
+
+    fireEvent.change(screen.getByRole('textbox', { name: '시스템 로그 검색' }), { target: { value: 'User' } });
+
+    expect(screen.queryByText('StatisticsService.getSummary')).toBeNull();
+    expect(find).toHaveBeenCalledTimes(1);
+  });
+
+  it('Space 로 펼침을 바꾸고 기본 동작(스크롤)은 막는다', () => {
+    const withChanges: AuditLog = { ...failedRequest('log-1', 'UserService.updateUser'), changes: [{ field: '이름', before: '가', after: '나' }] };
+    render(<VisualAuditTimeline logs={[withChanges]} />);
+    const card = screen.getByRole('button');
+
+    // fireEvent 는 preventDefault 가 불리면 false 를 돌려준다.
+    expect(fireEvent.keyDown(card, { key: ' ' })).toBe(false);
+    expect(card).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('변경 내용')).toBeNull();
+    expect(fireEvent.keyDown(card, { key: 'Enter' })).toBe(false);
+    expect(card).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('좁은 화면에서 긴 서비스·메서드 이름은 카드 밖으로 잘리지 않고 줄을 바꾼다', () => {
+    render(<VisualAuditTimeline logs={[failedRequest('log-1', 'StatisticsService.getSummary')]} />);
+
+    const name = screen.getByText('StatisticsService.getSummary');
+    expect(name).toHaveClass('break-all');
+    // 이름을 담은 flex 자식이 내용 폭 아래로 줄어들 수 있어야 줄바꿈이 일어난다.
+    expect(name.parentElement).toHaveClass('min-w-0');
+    expect(name.parentElement?.parentElement).toHaveClass('min-w-0');
   });
 });

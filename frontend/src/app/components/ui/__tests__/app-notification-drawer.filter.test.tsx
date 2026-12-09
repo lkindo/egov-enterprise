@@ -1,4 +1,5 @@
-import { render, screen, within } from '@testing-library/react';
+import { useEffect, useRef, useState } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { AppNotificationDrawer } from '../app-notification-drawer';
@@ -32,5 +33,58 @@ describe('AppNotificationDrawer 필터', () => {
     render(<AppNotificationDrawer isOpen notifications={[notifications[0]!]} {...handlers} />);
     await userEvent.click(screen.getByRole('button', { name: '읽지 않음' }));
     expect(screen.getByText('최근 알림 가운데 읽지 않은 알림이 없습니다')).toBeInTheDocument();
+  });
+});
+
+/**
+ * 서랍은 Radix Trigger 없이 머리글 벨이 상태로 연다. Radix 는 닫힐 때 Trigger 로만 초점을 되돌리므로, 서랍이 연 요소를
+ * 기억했다가 초점이 문서 바닥으로 떨어졌을 때만 되돌린다 — 다음 Tab 이 문서 처음부터 시작하지 않게.
+ */
+describe('AppNotificationDrawer 닫힘 뒤 초점', () => {
+  const handlers = { onMarkRead: vi.fn(), onMarkAllRead: vi.fn(), onDelete: vi.fn() };
+
+  function DrawerHarness({ moveFocusOnClose = false }: { moveFocusOnClose?: boolean }) {
+    const [open, setOpen] = useState(false);
+    const elsewhereRef = useRef<HTMLButtonElement>(null);
+    const wasOpen = useRef(false);
+    useEffect(() => {
+      if (open) {
+        wasOpen.current = true;
+        return;
+      }
+      if (wasOpen.current && moveFocusOnClose) elsewhereRef.current?.focus();
+    }, [open, moveFocusOnClose]);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>알림 열기</button>
+        <button type="button" ref={elsewhereRef}>다른 곳</button>
+        <AppNotificationDrawer isOpen={open} notifications={[]} {...handlers} onClose={() => setOpen(false)} />
+      </>
+    );
+  }
+
+  it('닫히면 서랍을 연 단추로 초점을 되돌린다', async () => {
+    render(<DrawerHarness />);
+    const opener = screen.getByRole('button', { name: '알림 열기' });
+    await userEvent.click(opener);
+    await screen.findByRole('dialog');
+
+    await userEvent.click(screen.getByTestId('e2e-drawer-close'));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(opener).toHaveFocus());
+  });
+
+  it('닫는 쪽이 초점을 다른 곳에 두었으면 연 단추로 빼앗지 않는다', async () => {
+    render(<DrawerHarness moveFocusOnClose />);
+    await userEvent.click(screen.getByRole('button', { name: '알림 열기' }));
+    await screen.findByRole('dialog');
+
+    await userEvent.click(screen.getByTestId('e2e-drawer-close'));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Radix 의 닫힘 뒤 초점 처리는 setTimeout(0) 뒤에 돈다 — 그 뒤까지 기다려 본다.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    expect(screen.getByRole('button', { name: '다른 곳' })).toHaveFocus();
   });
 });

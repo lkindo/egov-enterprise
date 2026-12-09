@@ -396,6 +396,7 @@ export default function NoteHubClient() {
           onRetry={() => { void loadNotes(); }}
           onRowClick={handleDetail}
           rowActionLabel={(item) => `${item.noteSj || `${item.noteSn}번`} 쪽지 열기`}
+          rowActionText="쪽지 열기"
           emptyMessage={emptyResultMessage(searchKeyword, tab === 'received' ? '받은 쪽지가 없습니다.' : '보낸 쪽지가 없습니다.')}
           pagination={{
             currentPage: page,

@@ -153,6 +153,9 @@ export function DeptJobListSection({
   });
   const jobs = jobData?.list || [];
   const jobTotalPages = jobData?.totalPage ?? 1;
+  // 번호는 서버 기본 정렬(최신순)에 맞춰 전체 건수에서 거꾸로 센다. 기준은 표가 그리는 행과 **같은 응답**의
+  // total·page·size 다 — 요청 값(jobPage·pageUnit)으로 세면 쪽을 옮기는 사이 이전 쪽 행에 새 쪽 번호가 섞여 0·음수가 나온다.
+  const jobRowNumberBase = jobData ? jobData.total - (jobData.page - 1) * jobData.size : 0;
 
   /**
    * 부서 업무 등록. 저장 후 목록에 그대로 머물러 조회 조건(검색어·페이지·조회범위)을 보존한다.
@@ -229,7 +232,7 @@ export function DeptJobListSection({
   const jobColumns: Column<DeptJobVO>[] = [
     {
       header: '번호',
-      accessor: (_, index) => <span className="font-mono text-xs font-bold text-muted-foreground">{(index! + 1).toString().padStart(2, '0')}</span>,
+      accessor: (_, index) => <span className="font-mono text-xs font-bold text-muted-foreground">{jobRowNumberBase - (index ?? 0)}</span>,
       className: 'w-20 text-center'
     },
     {
@@ -237,7 +240,7 @@ export function DeptJobListSection({
       accessor: (item) => (
         <Link href={`/smart-toolkit/dept-job/${item.deptTaskSn}`} className="flex flex-col gap-1 py-1">
           <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">{item.deptTaskNm}</span>
-          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest opacity-60">
+          <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
             {item.deptTaskBoxNm || '업무함 미지정'}
           </span>
         </Link>
@@ -263,7 +266,7 @@ export function DeptJobListSection({
           <Button
             variant="ghost"
             size="sm"
-            className="font-bold text-[11px] h-[var(--control-h)]"
+            className="font-bold h-[var(--control-h)]"
             aria-label={`${item.deptTaskNm || '업무'} 상세 보기`}
             disabled={jobAction !== null}
             onClick={() => router.push(`/smart-toolkit/dept-job/${item.deptTaskSn}`)}
@@ -282,7 +285,7 @@ export function DeptJobListSection({
             disabled={jobAction !== null}
             /* 상태색은 하드코딩 팔레트(rose)가 아니라 시맨틱 토큰을 쓴다 — design-tokens.md 의
                치환 지침 `red·rose → destructive(강조는 -emphasis)`. */
-            className="px-3 font-bold text-[11px] text-destructive-emphasis hover:bg-destructive hover:text-destructive-foreground h-[var(--control-h)]"
+            className="px-3 font-bold text-destructive-emphasis hover:bg-destructive hover:text-destructive-foreground h-[var(--control-h)]"
             onClick={() => handleDeleteJob(item)}
           >
             삭제
@@ -298,6 +301,7 @@ export function DeptJobListSection({
     <StandardDataTable
       columns={jobColumns}
       data={jobs}
+      accessibleLabel="부서 업무 목록"
       loading={isJobLoading}
       // 목록이 '내 업무'로 좁혀진 상태의 빈 화면은 데이터 유실처럼 보이기 쉽다.
       // 왜 비었는지와 다음 행동('부서 전체' 선택)을 문구로 알려 준다.
@@ -367,7 +371,7 @@ export function DeptJobListSection({
                     onClick={() => { setJobScope(scope); setJobPage(1); }}
                     className={cn(
                       'flex h-[var(--control-h-sm)] items-center rounded px-4 text-xs font-bold transition-colors',
-                      jobScope === scope ? 'bg-muted text-primary' : 'text-muted-foreground hover:text-foreground',
+                      jobScope === scope ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
                     )}
                   >
                     {scope === 'mine' ? '내 업무' : '부서 전체'}

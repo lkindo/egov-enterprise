@@ -66,11 +66,11 @@ const STATUS_OPTIONS = [
 const columns: Column<SampleRequest>[] = [
   // G4 — 첫 열은 상세로 갈 수 있는 식별 정보다. 표본에는 상세 화면이 없으므로 링크 대신
   // 식별자만 두고, 실제 화면에서는 이 자리에 상세 링크가 들어간다는 사실을 문서로 남긴다.
-  { header: '요청번호', accessor: 'reqNo', sortKey: 'reqNo', className: 'font-mono' },
+  { header: '요청번호', accessor: 'reqNo', sortKey: 'reqNo', className: 'font-mono whitespace-nowrap' },
   { header: '제목', accessor: 'title', sortKey: 'title' },
   { header: '담당부서', accessor: 'dept', sortKey: 'dept' },
   { header: '상태', accessor: (item) => <StatusBadge status={item.status} /> },
-  { header: '요청일', accessor: 'requestedAt', sortKey: 'requestedAt' },
+  { header: '요청일', accessor: 'requestedAt', sortKey: 'requestedAt', className: 'whitespace-nowrap' },
   // G6 — 양적 데이터는 우측 정렬한다.
   {
     header: '건수',

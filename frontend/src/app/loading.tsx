@@ -33,7 +33,7 @@ export default function GlobalLoading() {
           <div className="w-1.5 h-1.5 bg-primary rounded-full animate-[bounce_1s_infinite_200ms]" />
           <div className="w-1.5 h-1.5 bg-primary rounded-full animate-[bounce_1s_infinite_400ms]" />
         </div>
-        <p className="text-xs font-bold text-muted-foreground tracking-[0.2em] mt-2 opacity-70">
+        <p className="text-xs font-bold text-muted-foreground tracking-[0.2em] mt-2">
           <CommonText k="globalLoadingStatus" />
         </p>
       </div>

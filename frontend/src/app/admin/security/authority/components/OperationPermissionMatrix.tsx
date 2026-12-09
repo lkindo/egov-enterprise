@@ -254,7 +254,8 @@ export function OperationPermissionMatrix({
                         );
                       })}
                       <td className={`border-b border-border ${CELL_PAD}`}>
-                        <div className="flex flex-wrap gap-1">
+                        {/* 접혀 여러 줄이 되면 줄 사이 체크박스 간격이 24px 이상이 되게 세로 간격을 넓힌다(가로는 동작 글자가 사이에 있다, 2.5.8). */}
+                        <div className="flex flex-wrap gap-x-1 gap-y-2">
                           {cells.filter((entry) => entry.position.col >= PERMISSION_MATRIX_COLUMNS.length).map((entry) => renderCell(entry, row, true))}
                         </div>
                       </td>

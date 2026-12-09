@@ -85,6 +85,7 @@ export function ScrapCollaborationTab() {
       }
     >
       <StandardDataTable<Scrap>
+        accessibleLabel="스크랩 목록"
         columns={columns}
         data={scraps}
         keyField="scrapSn"
@@ -93,6 +94,7 @@ export function ScrapCollaborationTab() {
         onRetry={handleRetry}
         onRowClick={(item) => openScrapEdit(item)}
         rowActionLabel={(item) => `${item.scrapNm || `${item.scrapSn}번`} 스크랩 열기`}
+        rowActionText="스크랩 열기"
         emptyMessage="저장된 스크랩이 없습니다."
       />
       {scrapFormMode ? (

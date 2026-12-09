@@ -24,7 +24,7 @@ export function HubMetricSkeleton() {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
       {[1, 2, 3, 4].map((i) => (
-        <Card key={i} className="bg-white/60 backdrop-blur-xl border-white/5 rounded-lg p-6 space-y-4">
+        <Card key={i} className="bg-white/60 backdrop-blur-xl border-white/5 dark:bg-card dark:border-border rounded-lg p-6 space-y-4">
           <div className="flex justify-between items-start">
             <Skeleton className="w-10 h-10 rounded-lg" />
             <Skeleton className="w-10 h-4 rounded-lg" />

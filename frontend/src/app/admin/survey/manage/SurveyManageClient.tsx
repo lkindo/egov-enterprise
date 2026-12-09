@@ -33,6 +33,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
     ? {
         onRowClick: (poll: OnlinePollManageVO) => router.push(`/admin/survey/manage/${poll.pollSn}`),
         rowActionLabel: (poll: OnlinePollManageVO) => `${poll.pollNm || `${poll.pollSn}번`} 여론조사 관리 열기`,
+        rowActionText: '관리 열기',
       }
     : { onRowClick: undefined };
   // [2026-10-01] 등록 버튼은 등록 권한으로 보인다. 이 목록은 설문 조회 권한만으로 들어올 수 있어, 종전에는 폼을 다 채운
@@ -82,7 +83,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
           <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">
             {poll.pollNm}
           </span>
-          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest opacity-60">
+          <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
             번호: {poll.pollSn}
           </span>
         </div>

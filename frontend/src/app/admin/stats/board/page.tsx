@@ -1,9 +1,10 @@
 import { Suspense } from 'react';
 import IntelligenceHubClient from '../IntelligenceHubClient';
 import { StatsHubFallback } from '../StatsHubFallback';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 export const metadata = {
-  title: '게시물 통계 | 전자정부 프레임워크',
+  title: `게시물 통계 | ${SITE_IDENTITY.frameworkName}`,
   description: '게시물 등록 집계 추이를 분석합니다',
 };
 

@@ -101,7 +101,7 @@ export function BoardMakerStep1Fields({
           maxLength={4000}
           aria-invalid={errors.bbsExpln ? 'true' : 'false'}
           aria-describedby={errors.bbsExpln ? 'bbsExpln-error' : undefined}
-          placeholder="게시판의 목적과 사용 대상을 간단히 설명해주세요."
+          placeholder="게시판의 목적과 사용 대상을 간단히 설명해 주세요."
           className="min-h-[5rem] border-input bg-card text-[length:var(--font-size-body)] text-left"
           {...register('bbsExpln')}
         />

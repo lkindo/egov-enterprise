@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { useSingleFlight } from '@/hooks/use-single-flight';
 
 type InstitutionTab = 'list' | 'reception';
 
@@ -61,6 +62,8 @@ export default function InstitutionCodeClient({
   // [2026-10-01] 처리 완료 버튼은 그 동작의 기능 권한(INST_CODE_IMPORT)으로 보인다 — 조회 권한만으로는 눌러도 403 이다(표시 판정일 뿐 서버 인가는 그대로다).
   const { user } = useAuth();
   const canProcessReception = canPermission(user, 'INST_CODE_IMPORT');
+  // 처리 완료는 한 번에 수신 한 건만 — 확인 창부터 재조회까지 잠그고, 누른 건(receptionKey)만 진행 중으로 알린다.
+  const processFlight = useSingleFlight<string>();
 
   /** SSR 초기 목록. 1페이지·무검색 첫 진입에서만 자리표시자로 쓴다. */
   const seedList: InstitutionCode[] = initialData?.list ?? [];
@@ -132,30 +135,35 @@ export default function InstitutionCodeClient({
    * 해석하면 코어 데이터를 잘못 덮어쓴다(GAP-CODE-001).
    */
   const handleProcess = async (item: InstitutionCodeRecptn) => {
-    // 기관명이 빈 수신 행도 있다(기관이 직접 적재) — 그때는 기관코드로 대상을 가리킨다. 처리는 수신 한 건(발생일자·기관코드·
-    //   작업 번호)에 걸리므로, 같은 날 같은 기관의 대기 건이 여럿이어도 어느 건인지 문구로 확인하게 한다.
-    const target = item.allInstNm ? `‘${item.allInstNm}’(코드 ${item.instCd})` : `코드 ${item.instCd}`;
-    const ok = await confirm({
-      title: '수신 내역 처리 완료',
-      message: `${target}의 수신 건(발생 일자 ${item.ocrnYmd}, 작업 번호 ${item.jobSn})을 처리 완료로 표시합니다. 기관코드 원장은 이 동작으로 바뀌지 않으며, 표시 후에는 되돌릴 수 없습니다.`,
-      confirmText: '처리 완료로 표시',
-    });
-    if (!ok) return;
-
-    try {
-      // 서버는 @RequestBody 를 요구한다. 종전에는 본문 없이 쿼리스트링으로 보내
-      // 400(Required request body is missing)이 되어 이 버튼이 항상 실패했다.
-      // 완료 구분값(procSe)은 서버가 정한다 — 클라이언트가 상태를 정하지 않는다.
-      await codeAdminService.processInstitutionCodeRecptn({
-        ocrnYmd: item.ocrnYmd,
-        instCd: item.instCd,
-        jobSn: item.jobSn,
+    // 확인 창도 잠금 안에 둔다 — 같은 틱에 두 번 눌러도 확인 창과 요청이 한 번만 나간다.
+    await processFlight.runFor(item.receptionKey, async () => {
+      // 기관명이 빈 수신 행도 있다(기관이 직접 적재) — 그때는 기관코드로 대상을 가리킨다. 처리는 수신 한 건(발생일자·기관코드·
+      //   작업 번호)에 걸리므로, 같은 날 같은 기관의 대기 건이 여럿이어도 어느 건인지 문구로 확인하게 한다.
+      const target = item.allInstNm ? `‘${item.allInstNm}’(코드 ${item.instCd})` : `코드 ${item.instCd}`;
+      const ok = await confirm({
+        title: '수신 내역 처리 완료',
+        message: `${target}의 수신 건(발생 일자 ${item.ocrnYmd}, 작업 번호 ${item.jobSn})을 처리 완료로 표시합니다. 기관코드 원장은 이 동작으로 바뀌지 않으며, 표시 후에는 되돌릴 수 없습니다.`,
+        confirmText: '처리 완료로 표시',
       });
-      toast('수신 내역을 처리 완료로 표시했습니다.', 'success');
-      receptionQuery.refetch();
-    } catch {
-      toast('처리 완료 표시 중 오류가 발생했습니다.', 'error');
-    }
+      if (!ok) return;
+
+      try {
+        // 서버는 @RequestBody 를 요구한다. 종전에는 본문 없이 쿼리스트링으로 보내
+        // 400(Required request body is missing)이 되어 이 버튼이 항상 실패했다.
+        // 완료 구분값(procSe)은 서버가 정한다 — 클라이언트가 상태를 정하지 않는다.
+        await codeAdminService.processInstitutionCodeRecptn({
+          ocrnYmd: item.ocrnYmd,
+          instCd: item.instCd,
+          jobSn: item.jobSn,
+        });
+        toast('수신 내역을 처리 완료로 표시했습니다.', 'success');
+        // 재조회로 행이 '완료'가 된 뒤에 잠금을 푼다 — 먼저 풀면 아직 '대기'로 보이는 단추를 다시 누를 수 있다.
+        //   refetch 는 실패해도 던지지 않아(throwOnError 기본 false) 아래 실패 알림으로 새지 않는다.
+        await receptionQuery.refetch();
+      } catch {
+        toast('처리 완료 표시 중 오류가 발생했습니다.', 'error');
+      }
+    });
   };
 
   const listColumns: Column<InstitutionCode>[] = [
@@ -234,7 +242,7 @@ export default function InstitutionCodeClient({
       header: '변경 구분',
       accessor: (item: InstitutionCodeRecptn) => {
         const typeMap: Record<string, { label: string; color: string; icon: React.ReactNode }> = {
-          '1': { label: '신규', color: 'bg-primary/10 text-primary border-primary/20', icon: <Plus size={12} aria-hidden="true" /> },
+          '1': { label: '신규', color: 'bg-primary/15 text-foreground border-primary/20', icon: <Plus size={12} aria-hidden="true" /> },
           '2': { label: '수정', color: 'border-warning/40 bg-warning/15 text-foreground', icon: <RefreshCw size={12} aria-hidden="true" /> },
           '3': { label: '정제', color: 'border-destructive/40 bg-destructive/10 text-foreground', icon: <ShieldCheck size={12} aria-hidden="true" /> }
         };
@@ -278,18 +286,25 @@ export default function InstitutionCodeClient({
     // 처리 권한이 없으면 관리 열을 두지 않는다 — 처리 상태(완료·대기)는 그대로 보인다.
     ...(canProcessReception ? [{
       header: '관리',
-      accessor: (item: InstitutionCodeRecptn) => (
-        item.procSe !== '1' ? (
+      accessor: (item: InstitutionCodeRecptn) => {
+        if (item.procSe === '1') return null;
+        const busy = processFlight.pendingKey === item.receptionKey;
+        // 보이는 글자(진행 중 글자 포함)가 접근 이름 안에 그대로 들어 있어야 한다(WCAG 2.5.3).
+        // 잠금은 disabled 가 아니라 aria-disabled 다 — 확인 창이 닫힐 때 초점을 이 단추로 되돌리므로 그동안에도 초점을 받을 수
+        //   있어야 한다. 잠긴 동안 누른 것은 runFor 가 무시한다.
+        return (
           <Button
             onClick={() => handleProcess(item)}
-            aria-label={`${item.allInstNm || `코드 ${item.instCd}`} ${item.ocrnYmd} 작업 번호 ${item.jobSn} 수신 건 처리 완료로 표시`}
+            aria-label={`${item.allInstNm || `코드 ${item.instCd}`} ${item.ocrnYmd} 작업 번호 ${item.jobSn} 수신 건 ${busy ? '처리 완료 표시 중…' : '처리 완료로 표시'}`}
+            aria-disabled={processFlight.pending || undefined}
+            aria-busy={busy}
             size="sm"
-            className="gap-1.5"
+            className="gap-1.5 aria-disabled:opacity-50"
           >
-            <MonitorCheck size={14} aria-hidden="true" /> 처리 완료
+            <MonitorCheck size={14} aria-hidden="true" /> {busy ? '처리 완료 표시 중…' : '처리 완료'}
           </Button>
-        ) : null
-      ),
+        );
+      },
       className: 'w-24 text-right'
     }] : []),
   ];
@@ -317,7 +332,7 @@ export default function InstitutionCodeClient({
             onClick={() => handleTabChange('list')}
             className={cn(
               "flex h-[var(--control-h-sm)] items-center gap-2 rounded px-4 text-xs font-bold transition-colors",
-              activeTab === 'list' ? "bg-muted text-primary" : "text-muted-foreground hover:text-foreground"
+              activeTab === 'list' ? "bg-muted text-primary dark:text-foreground" : "text-muted-foreground hover:text-foreground"
             )}>
             <Server size={14} aria-hidden="true" /> 기관 목록
           </Tab>
@@ -328,7 +343,7 @@ export default function InstitutionCodeClient({
             onClick={() => handleTabChange('reception')}
             className={cn(
               "flex h-[var(--control-h-sm)] items-center gap-2 rounded px-4 text-xs font-bold transition-colors",
-              activeTab === 'reception' ? "bg-muted text-primary" : "text-muted-foreground hover:text-foreground"
+              activeTab === 'reception' ? "bg-muted text-primary dark:text-foreground" : "text-muted-foreground hover:text-foreground"
             )}>
             <History size={14} aria-hidden="true" /> 수신 이력
           </Tab>
@@ -346,11 +361,13 @@ export default function InstitutionCodeClient({
         /*
           * [P1-6] 무동작 Export 버튼 → 동작 검증된 DataExportExcel(BOM 포함 CSV) 배선.
           * 서버 전량 반출이 아니라 현재 페이지 반출이며, 탭별 실제 컬럼을 헤더로 매핑한다.
+          * 첫 조회 중·실패·이전 쪽 자리표시 데이터일 때는 잠근다(확인된 0건은 잠그지 않는다).
           */
         activeTab === 'list' ? (
           <DataExportExcel
             scope="page"
             data={listData}
+            disabled={listQuery.isPlaceholderData || listQuery.data === undefined || listQuery.isError}
             headers={[
               { label: '기관코드', key: 'instCd' },
               { label: '기관명', key: 'allInstNm' },
@@ -359,12 +376,13 @@ export default function InstitutionCodeClient({
               { label: '폐지여부', key: 'ablYn' },
             ]}
             filename="기관코드"
-            className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
+            className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
           />
         ) : (
           <DataExportExcel
             scope="page"
             data={receptionData}
+            disabled={receptionQuery.isPlaceholderData || receptionQuery.data === undefined || receptionQuery.isError}
             headers={[
               { label: '발생일자', key: 'ocrnYmd' },
               { label: '기관코드', key: 'instCd' },
@@ -374,7 +392,7 @@ export default function InstitutionCodeClient({
               { label: '처리구분', key: 'procSe' },
             ]}
             filename="기관코드_수신이력"
-            className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
+            className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
           />
         )
       }

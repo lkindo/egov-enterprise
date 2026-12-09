@@ -241,7 +241,7 @@ async function approvalWorkflow(context: Context): Promise<Workflow> {
       await observation.fill(picker.getByLabel('사용자 검색어 입력'), '최고관리자');
       await observation.enter(picker.getByRole('button', { name: '검색', exact: true }));
       const candidate = picker.getByRole('button', { name: '사용자 선택: 최고관리자', exact: true })
-        .filter({ has: page.getByText(`ID: ${approver.esntlId}`, { exact: true }) });
+        .filter({ has: page.getByText(`고유 ID: ${approver.esntlId}`, { exact: true }) });
       await observation.enter(candidate); await expect(picker).toBeHidden();
       await observation.enter(dialog.getByRole('button', { name: '다음', exact: true }));
       const submit = dialog.getByRole('button', { name: '결재 상신', exact: true }); await observation.tabTo(submit);

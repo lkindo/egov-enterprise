@@ -345,7 +345,7 @@ describe('DeptJobBoxManageDialog', () => {
     renderDialog();
     await screen.findByRole('list', { name: '업무함 목록' });
 
-    await user.click(screen.getByRole('link', { name: '2' }));
+    await user.click(screen.getByRole('button', { name: '2' }));
     const page2List = await screen.findByRole('list', { name: '업무함 목록' });
     expect(within(page2List).getByText('마지막함')).toBeInTheDocument();
 
@@ -431,7 +431,7 @@ describe('DeptJobBoxManageDialog', () => {
     renderDialog();
     await screen.findByRole('list', { name: '업무함 목록' });
 
-    await user.click(screen.getByRole('link', { name: '2' }));
+    await user.click(screen.getByRole('button', { name: '2' }));
 
     const list = await screen.findByRole('list', { name: '업무함 목록' });
     expect(within(list).getByText('남은 함')).toBeInTheDocument();

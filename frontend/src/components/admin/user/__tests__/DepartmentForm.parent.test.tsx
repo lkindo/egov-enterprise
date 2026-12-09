@@ -39,3 +39,20 @@ describe('DepartmentForm 상위 부서', () => {
     expect(screen.queryByRole('combobox', { name: '상위 부서' })).not.toBeInTheDocument();
   });
 });
+
+describe('DepartmentForm 단추·설명 칸 표시', () => {
+  it('다크에서는 surface-inverse 가 창 바탕과 같아 주 단추가 primary 면을 쓰고, 설명 칸은 키보드 초점 고리를 보인다', () => {
+    render(<DepartmentForm mode="create" onSubmit={vi.fn()} onCancel={vi.fn()} />);
+
+    expect(screen.getByRole('button', { name: /부서 등록/ })).toHaveClass(
+      'dark:bg-primary', 'dark:text-primary-foreground', 'hover:bg-primary', 'hover:text-primary-foreground',
+    );
+    expect(screen.getByRole('button', { name: '취소' })).toHaveClass('dark:hover:bg-accent', 'dark:hover:text-accent-foreground');
+
+    const description = screen.getByRole('textbox', { name: /부서 설명/ });
+    expect(description).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-ring', 'focus-visible:outline-hidden');
+    // 접두 없는 outline-none 은 강제 색상 모드에서 초점을 지운다.
+    expect(description).not.toHaveClass('outline-none');
+    expect(description).not.toHaveClass('focus:ring-primary/10');
+  });
+});

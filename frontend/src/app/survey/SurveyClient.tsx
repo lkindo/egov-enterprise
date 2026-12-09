@@ -19,6 +19,10 @@ export default function SurveyClient() {
   const { data, isFetching, isError, error, refetch } = useQuery(surveyListOptions(page, pageSize));
   // 목록은 클라이언트에서 불러오므로 기준일이 SSR 마크업에 실리지 않는다.
   const [today] = useState(() => todayStorageYmd());
+  // 행 동작의 보이는 글자와 접근 이름이 같은 판정을 쓰게 한 곳에서 정한다.
+  const rowAction = (item: Survey) => (
+    getSurveyStatus(item, today) === 'active' && item.responded !== true ? '응답 열기' : '결과 보기'
+  );
 
   const columns = [
 
@@ -107,11 +111,8 @@ export default function SurveyClient() {
         error={isError ? error : null}
         onRetry={() => void refetch()}
         onRowClick={(item) => router.push(`/survey/${item.srvySn}`)}
-        rowActionLabel={(item) => (
-          getSurveyStatus(item, today) === 'active' && item.responded !== true
-            ? `${item.srvyTtl || `${item.srvySn}번`} 설문 응답 열기`
-            : `${item.srvyTtl || `${item.srvySn}번`} 설문 결과 보기`
-        )}
+        rowActionLabel={(item) => `${item.srvyTtl || `${item.srvySn}번`} 설문 ${rowAction(item)}`}
+        rowActionText={rowAction}
         emptyMessage="등록된 설문 조사가 없습니다."
         pagination={{
           currentPage: page,

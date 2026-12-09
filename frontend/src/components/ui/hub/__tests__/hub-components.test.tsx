@@ -4,6 +4,7 @@ import type { LucideProps } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import { HubHeader } from '../HubHeader';
 import { HubMetricCard } from '../HubMetrics';
+import { HubMetricSkeleton } from '../HubSkeleton';
 import type { LucideIcon } from 'lucide-react';
 
 // lucide-react 아이콘과 같은 forwardRef 객체다. 런타임 typeof가 `object`이므로
@@ -52,5 +53,33 @@ describe('Hub 공통 컴포넌트', () => {
 
     rerender(<HubMetricCard title="처리 건수" value={3} icon={DotIcon} status="정적 예시" />);
     expect(screen.getByText('정적 예시')).toBeInTheDocument();
+  });
+
+  // 다크의 --hub-indigo 는 글자용 밝은 값이라 흰 아이콘을 얹으면 보이지 않는다 — 다크에서는 배경색을 얹는다.
+  it('indigo 아이콘 칩은 다크에서 흰 아이콘 대신 배경색을 얹는다', () => {
+    const DotIcon = (() => null) as unknown as LucideIcon;
+    const { container } = render(<HubMetricCard title="처리 건수" value={3} icon={DotIcon} color="indigo" />);
+    const chip = container.querySelector('.bg-hub-indigo');
+
+    expect(chip).not.toBeNull();
+    const tokens = (chip?.getAttribute('class') ?? '').split(/\s+/);
+    expect(tokens).toEqual(expect.arrayContaining(['text-white', 'dark:text-background']));
+  });
+
+  // 라이트는 반투명 흰 면·블러를 그대로 두고, 흰색 고정 면이 흰 카드로 튀는 다크에서만 테마의 카드 면·경계 토큰을 얹는다.
+  it('지표 골격 카드는 라이트 면을 보존하고 다크에서만 테마 카드 면을 쓴다', () => {
+    const { container } = render(<HubMetricSkeleton />);
+    const cards = container.querySelectorAll('[data-slot="card"]');
+
+    expect(cards).toHaveLength(4);
+    for (const card of cards) {
+      const tokens = (card.getAttribute('class') ?? '').split(/\s+/);
+      // 라이트 보존 — 무접두 면·경계·블러는 기존 값이고, 무접두 테마 면(bg-card)은 병합에서 밀려나 남지 않는다.
+      expect(tokens).toEqual(expect.arrayContaining(['bg-white/60', 'backdrop-blur-xl', 'border-white/5']));
+      expect(tokens).not.toContain('bg-card');
+      expect(tokens).not.toContain('border-border');
+      // 다크 보정 — 흰색 고정 면 대신 카드 면·경계 토큰.
+      expect(tokens).toEqual(expect.arrayContaining(['dark:bg-card', 'dark:border-border']));
+    }
   });
 });

@@ -257,7 +257,7 @@ export function SessionExpiryWarning() {
   // 이 경고는 연장하거나 로그아웃할 때까지 유지되는 것이 설계다.
   return (
     <Dialog open={showWarning}>
-      <DialogContent showCloseButton={false} className="max-w-md p-0 overflow-hidden border-border bg-card">
+      <DialogContent showCloseButton={false} className="max-w-md p-0 overflow-x-hidden overflow-y-auto border-border bg-card">
         {/* 접근성을 위한 sr-only 설명 */}
         <DialogDescription className="sr-only">
           {isTerminalFailure ? terminalMessage : t('sessionWarningDesc')}

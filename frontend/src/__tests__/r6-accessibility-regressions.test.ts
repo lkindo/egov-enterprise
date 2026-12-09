@@ -88,7 +88,7 @@ describe('r6 accessibility regressions', () => {
     // 미선택 안내 자체에 고정한다 — 합친 소스에는 정책 링크의 다른 role="status"(UserOrgHubParts)가 먼저 있어,
     // 앞의 느슨한 정규식은 안내가 사라지거나 흐려져도 green 이었다.
     expect(userHub).toMatch(
-      /<p\s+role="status"\s+className="(?:[^"]*\s)?text-muted-foreground(?=[\s"])[^"]*"\s*>\s*왼쪽 조직 구조에서 확인하거나 편집할 부서를 선택하세요\./,
+      /<p\s+role="status"\s+className="(?:[^"]*\s)?text-muted-foreground(?=[\s"])[^"]*"\s*>\s*조직 구조에서 확인하거나 편집할 부서를 선택하세요\./,
     );
   });
 
@@ -156,7 +156,7 @@ describe('r6 accessibility regressions', () => {
     //   outline-none 은 그때도 윤곽선을 지워 초점이 보이지 않고(WCAG 2.4.7), 접두 없는 outline-hidden 은 초점이 없는 칸에도 같은
     //   윤곽선을 그려 현재 위치를 가리지 못한다(Codex 검토 2회차). focus-visible:outline-hidden 이 초점일 때만 시스템 색으로 남긴다.
     // 파일마다 초점을 받는 부품 수만큼 있어야 한다 — select.tsx 는 트리거와 항목 둘이라, 한쪽이 빠져도 다른 쪽이 가리지 않게 센다.
-    const expected: Record<string, number> = { input: 1, textarea: 1, select: 2, 'native-select': 1, checkbox: 1 };
+    const expected: Record<string, number> = { input: 1, textarea: 1, select: 2, 'native-select': 1, checkbox: 1, switch: 1 };
     for (const [name, count] of Object.entries(expected)) {
       // 주석은 뺀다 — native-select.tsx 의 설명 주석이 이 낱말들을 말한다.
       const code = source(`components/ui/${name}.tsx`).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');

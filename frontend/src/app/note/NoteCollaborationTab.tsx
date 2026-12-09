@@ -44,7 +44,7 @@ export function NoteCollaborationTab() {
             {item.openYn === 'N' && <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />}
             <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">{item.noteSj}</span>
           </div>
-          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest opacity-60">SN: {item.noteSn}</span>
+          <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">SN: {item.noteSn}</span>
         </div>
       ),
     },
@@ -83,6 +83,7 @@ export function NoteCollaborationTab() {
       <StandardDataTable<Note>
         columns={columns}
         data={notes}
+        accessibleLabel="받은 쪽지 목록"
         keyField="noteSn"
         loading={notesQuery.isLoading}
         error={tableError}

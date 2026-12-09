@@ -221,7 +221,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
       }
       filter={
         <form onSubmit={handleSearch} className="flex flex-wrap items-end gap-[var(--form-gap)]">
-          <div className="min-w-60 flex-1 space-y-1">
+          <div className="min-w-[min(15rem,100%)] flex-1 space-y-1">
             <label htmlFor="address-book-search" className="text-[length:var(--font-size-body)] font-medium">
               주소록 명칭
             </label>

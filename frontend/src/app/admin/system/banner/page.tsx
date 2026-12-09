@@ -3,10 +3,11 @@ import { cookies } from 'next/headers';
 import { bannerAdminService } from '@/services/foundation/system/BannerAdminService';
 import { popupAdminService } from '@/services/foundation/system/PopupAdminService';
 import { Banner, Popup } from '@/types/foundation/banner';
+import { SITE_IDENTITY } from '@/config/site-identity';
 import BannerAdminClient from './BannerAdminClient';
 
 export const metadata = {
-  title: '배너 및 팝업 관리 | 시스템 설정',
+  title: `배너 및 팝업 관리 | ${SITE_IDENTITY.frameworkName}`,
   description: '시스템 전반에 노출되는 배너와 팝업 자산을 관리합니다.',
 };
 

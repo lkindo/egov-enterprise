@@ -22,8 +22,9 @@ const BoardMakerWizard = dynamic(
  * /admin/community/boards/maker
  */
 export default function BoardMakerPage() {
+  // 쪽 여백·최대 폭은 셸(ApplicationFrame)이 준다 — 여기서 다시 주면 여백이 두 번 걸린다.
   return (
-    <div className="container mx-auto py-10 min-h-screen bg-muted/30">
+    <div className="min-h-screen bg-muted/30">
       <BoardMakerWizard />
     </div>
   );

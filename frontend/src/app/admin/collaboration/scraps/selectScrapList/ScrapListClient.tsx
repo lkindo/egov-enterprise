@@ -14,6 +14,7 @@ import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { parseScrapUrl } from '../scrap-url';
 import { useSingleFlight } from '@/hooks/use-single-flight';
+import { failureMessage } from '@/lib/safe-error-log';
 
 export { parseScrapUrl } from '../scrap-url';
 
@@ -55,7 +56,7 @@ const ScrapListClient = () => {
             toast('스크랩이 삭제되었습니다.', 'success');
         },
         onError: (error: Error) => {
-            toast(error instanceof Error && error.message ? error.message : '삭제에 실패했습니다.', 'error');
+            toast(failureMessage(error, '삭제에 실패했습니다.'), 'error');
         },
     });
 
@@ -155,7 +156,7 @@ const ScrapListClient = () => {
                         )}
                         {targetUnavailable ? (
                             <span className="text-xs font-semibold text-destructive-emphasis">
-                                원본 글을 지금은 열 수 없어요(삭제·비공개 전환·게시 기간 종료 등).
+                                원본 글을 지금은 열 수 없습니다(삭제·비공개 전환·게시 기간 종료 등).
                             </span>
                         ) : null}
                         <span className="text-sm text-muted-foreground font-medium truncate max-w-[500px]">
@@ -176,7 +177,7 @@ const ScrapListClient = () => {
         {
             header: '관리',
             accessor: (item) => (
-                <div className="flex items-center justify-center gap-1">
+                <div className="flex items-center md:justify-center gap-1">
                     <Button
                         variant="ghost"
                         size="icon-sm"

@@ -482,7 +482,7 @@ export default function MailHistoryHubClient() {
         </div>
       ) : undefined}
       emptyDetailTitle="발신 이력을 선택하세요"
-      emptyDetailDescription="왼쪽 목록에서 확인할 발신 이력을 선택하세요."
+      emptyDetailDescription="목록에서 확인할 발신 이력을 선택하세요."
     />
   );
 }

@@ -619,7 +619,11 @@ describe('메모보고 열람', () => {
     });
     renderClient();
 
-    expect(await screen.findByText('열람됨')).toBeVisible();
+    const readStatus = await screen.findByText('열람됨');
+    expect(readStatus).toBeVisible();
+    // 상태 표지는 대비가 계약된 공용 배지 변형을 쓴다 — 낱색 팔레트 글자는 카드 위 4.5:1 을 보장하지 못한다.
+    expect(readStatus).toHaveAttribute('data-slot', 'badge');
+    expect(readStatus).toHaveAttribute('data-variant', 'success-soft');
     expect(screen.getByText('(수신자가 처음 열람한 시각을 기록합니다)')).toBeVisible();
     expect(screen.queryByText('수신확인')).not.toBeInTheDocument();
   });
@@ -1000,6 +1004,14 @@ describe('메모보고 작성', () => {
 
     expect(await form.findByText('받는 사람을 선택해 주세요.')).toBeVisible();
     expect(mocks.createMemoReport).not.toHaveBeenCalled();
+    // 오류 초점은 요약에 머물지 않고 고르기 단추로 가고, 그 단추에서 오류 이유와 필수 여부를 들을 수 있다.
+    const picker = form.getByRole('button', { name: '받는 사람 선택' });
+    await waitFor(() => expect(picker).toHaveFocus());
+    expect(picker).toHaveAttribute('aria-invalid', 'true');
+    expect(picker).toHaveAccessibleErrorMessage('받는 사람을 선택해 주세요.');
+    // button 역할은 aria-required 를 가질 수 없다(axe aria-allowed-attr) — 필수 사실은 설명으로 전한다.
+    expect(picker).not.toHaveAttribute('aria-required');
+    expect(picker).toHaveAccessibleDescription(/^\(필수\) 선택된 사람이 없습니다\./);
   });
 
   it('등록에 실패하면 입력을 지우지 않고 사유를 남긴다', async () => {

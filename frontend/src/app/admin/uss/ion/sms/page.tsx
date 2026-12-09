@@ -2,9 +2,10 @@ import { Suspense } from 'react';
 import { smsAdminService } from '@/services/foundation/operation/SmsAdminService';
 import { cookies } from 'next/headers';
 import SmsAdminClient from './SmsAdminClient';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 export const metadata = {
-  title: '문자 메시지 관리 | 부가서비스',
+  title: `문자 메시지 관리 | ${SITE_IDENTITY.frameworkName}`,
 };
 
 export default async function SmsAdminPage() {

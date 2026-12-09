@@ -27,12 +27,13 @@ export function HubMetricCard({
 
   // rose 는 라이트에서 파스텔 틴트 배경 위 흰 아이콘(실측 1.10:1)으로 오류 지표가 보이지 않던 결함이라
   // 양 프로필에서 4.5:1 이상이 검증된 semantic pair 로 치환한다. indigo/slate 는 측정된 실패가 없어 유지.
+  // 다크의 --hub-indigo 는 글자용으로 밝은 값이라 흰 아이콘이 아니라 어두운 배경색을 얹는다.
   const iconBgMap = {
     primary: "bg-primary text-primary-foreground shadow-primary/20",
     emerald: "bg-success text-success-foreground shadow-success/20",
     rose: "bg-destructive text-destructive-foreground shadow-destructive/20",
     amber: "bg-warning text-warning-foreground shadow-warning/20",
-    indigo: "bg-hub-indigo text-white shadow-hub-indigo/20",
+    indigo: "bg-hub-indigo text-white dark:text-background shadow-hub-indigo/20",
     slate: "bg-primary/10 text-primary border border-primary/20 shadow-primary/5 dark:bg-primary/20 dark:text-primary",
   };
 

@@ -88,6 +88,9 @@ describe('명령 센터 바로가기(shell-links 의 command-center 배치)', ()
     const menus = screen.getByRole('option', { name: '메뉴 바로가기' });
     expect(within(menus).getByText('메뉴 관리 화면으로 이동')).toBeInTheDocument();
     expect(within(screen.getByRole('option', { name: '검색 바로가기' })).getByText('통합 검색으로 이동')).toBeInTheDocument();
+    // option 의 자식은 표현용이라 설명은 aria-describedby 로 이어야 낭독된다. 설명 없는 항목은 잇지 않는다.
+    expect(menus).toHaveAccessibleDescription('메뉴 관리 화면으로 이동');
+    expect(screen.getByRole('option', { name: '로그아웃' })).not.toHaveAttribute('aria-describedby');
     for (const other of ['머리글 전용', '바닥글 전용', '협업 허브 전용']) {
       expect(screen.queryByRole('option', { name: other })).toBeNull();
     }

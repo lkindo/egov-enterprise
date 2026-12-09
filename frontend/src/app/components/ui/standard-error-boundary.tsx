@@ -17,18 +17,20 @@ interface State {
 function StandardErrorFallback({ stack }: { stack?: string }) {
   const t = useTranslations('error');
   const tCommon = useTranslations('common');
+  // 루트 경계는 셸(ApplicationFrame 의 <main> 포함) 전체를 대체하므로, 폴백이 본문 랜드마크·문서 제목·알림을 직접 맡는다.
   return (
-    <div className="flex flex-col items-center justify-center min-h-[400px] p-6 text-center border-2 border-dashed rounded-lg bg-destructive/5 border-destructive/20">
+    <main id="main-content" tabIndex={-1} className="flex flex-col items-center justify-center min-h-[400px] p-6 text-center border-2 border-dashed rounded-lg bg-destructive/5 border-destructive/20">
       <div className="p-4 bg-destructive/10 text-destructive-emphasis rounded-lg mb-4">
         <AlertTriangle size={48} />
       </div>
-      <h2 className="text-2xl font-bold text-foreground mb-2">{t('title')}</h2>
-      <p className="text-muted-foreground max-w-md mb-8">
+      <h1 className="text-2xl font-bold text-foreground mb-2">{t('title')}</h1>
+      <p role="alert" className="text-muted-foreground max-w-md mb-8">
         {t('boundaryDescriptionLine1')} <br />
         {t('boundaryDescriptionLine2')}
       </p>
       <div className="flex gap-3">
         <button
+          type="button"
           onClick={() => window.location.reload()}
           className="flex items-center gap-2 px-6 py-2.5 bg-primary text-primary-foreground rounded-md font-semibold hover:bg-primary/90 transition-colors"
         >
@@ -36,6 +38,7 @@ function StandardErrorFallback({ stack }: { stack?: string }) {
           {tCommon('retry')}
         </button>
         <button
+          type="button"
           onClick={() => hardNavigateToInternalRoute('/')}
           className="flex items-center gap-2 px-6 py-2.5 border rounded-md font-semibold hover:bg-accent transition-colors"
         >
@@ -48,7 +51,7 @@ function StandardErrorFallback({ stack }: { stack?: string }) {
           {stack}
         </pre>
       )}
-    </div>
+    </main>
   );
 }
 

@@ -1,6 +1,8 @@
+import { Component, type ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import BannerAdminClient from '../BannerAdminClient';
 import type { fileAdminService } from '@/services/foundation/system/FileAdminService';
 
@@ -185,7 +187,7 @@ const banner = {
   bnrNm: '메인 배너',
   linkUrl: '/main',
   sortOrdr: 2,
-  rfltYn: 'Y',
+  rfltYn: 'Y' as const,
   bnrExpln: '메인 설명',
   atchFileSn: 77,
   bnrImgNm: 'main.png',
@@ -274,7 +276,7 @@ describe('BannerAdminClient', () => {
     renderClient();
     fireEvent.click(screen.getByRole('button', { name: /신규 배너 등록/ }));
     fireEvent.click(screen.getByRole('button', { name: '테스트 파일 선택' }));
-    fireEvent.click(screen.getByRole('button', { name: /운영 배포/ }));
+    fireEvent.click(screen.getByRole('button', { name: '배너 등록' }));
 
     await waitFor(() => expect(mocks.saveBanner).toHaveBeenCalledWith(null, expect.objectContaining({
       mode: 'create',
@@ -299,7 +301,7 @@ describe('BannerAdminClient', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /신규 팝업 등록/ }));
     fireEvent.click(screen.getByRole('button', { name: '테스트 파일 선택' }));
-    fireEvent.click(screen.getByRole('button', { name: /운영 배포/ }));
+    fireEvent.click(screen.getByRole('button', { name: '팝업 등록' }));
     await waitFor(() => expect(mocks.savePopup).toHaveBeenCalledWith(null, expect.objectContaining({
       mode: 'create',
       data: expect.objectContaining({ fileUrl: '/api/v1/files/999' }),
@@ -420,5 +422,42 @@ describe('BannerAdminClient', () => {
       data: expect.objectContaining({ atchFileSn: 77, bnrImgNm: 'main.png' }),
     })));
     expect(mocks.upload).not.toHaveBeenCalled();
+  });
+
+  // 앱 전역 QueryClient 는 첫 조회의 5xx 를 오류 경계로 올린다. 비활성 탭의 조회는 툴바 요약의 건수만 채우므로 요약이 실패를 알린다.
+  it('비활성 탭의 건수 조회가 5xx 로 실패해도 화면을 오류 경계로 바꾸지 않고 요약에 조회 실패를 보인다', async () => {
+    class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+      state = { failed: false };
+      static getDerivedStateFromError() { return { failed: true }; }
+      render() { return this.state.failed ? <p>오류 경계</p> : this.props.children; }
+    }
+    mocks.getPopups.mockRejectedValue(Object.assign(new Error('HTTP 503'), { response: { status: 503 } }));
+    mocks.query = '';
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <Boundary><BannerAdminClient initialBanners={[]} initialPopups={[]} /></Boundary>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.getByTestId('work-list-toolbar')).toHaveTextContent('팝업 조회 실패'), { timeout: 5000 });
+    expect(screen.queryByText('오류 경계')).toBeNull();
+    expect(screen.getByText('메인 배너')).toBeInTheDocument();
+  });
+
+  // SSR 초기값은 1쪽 목록이다 — 다른 쪽으로 바로 들어오면 첫 응답 전에 1쪽 행을 그 쪽의 행처럼 보이지 않는다.
+  it.each([
+    { query: 'tab=banner&page=1', shown: true },
+    { query: 'tab=banner&page=2', shown: false },
+  ])('첫 응답 전 SSR 목록은 1쪽에서만 쓴다 ($query)', ({ query, shown }) => {
+    mocks.getBanners.mockReturnValue(new Promise(() => undefined));
+    mocks.query = query;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BannerAdminClient initialBanners={[banner]} initialPopups={[]} />
+      </QueryClientProvider>,
+    );
+
+    if (shown) expect(screen.getByText('메인 배너')).toBeInTheDocument();
+    else expect(screen.queryByText('메인 배너')).toBeNull();
   });
 });

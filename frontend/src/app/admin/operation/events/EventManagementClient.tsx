@@ -140,6 +140,8 @@ const ymdToDisplay = (value?: string) => {
   return ymd.length === 8 ? `${ymd.slice(0, 4)}.${ymd.slice(4, 6)}.${ymd.slice(6, 8)}` : (value ?? '-');
 };
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
@@ -310,7 +312,7 @@ export default function EventManagementClient() {
     } catch (mutationError: unknown) {
       const fieldErrors = extractFieldErrors(mutationError);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
-      else toast(extractErrorMessage(mutationError, '행사 생성에 실패했습니다.'), 'error');
+      else toast(extractErrorMessage(mutationError, editingEvent ? '행사 정보를 수정하지 못했습니다.' : '행사를 등록하지 못했습니다.'), 'error');
     } finally {
       submitPendingRef.current = false;
       setIsSubmitting(false);
@@ -543,7 +545,7 @@ export default function EventManagementClient() {
 
           잘라내는 것과 스크롤을 주는 것의 차이가 곧 "저장할 수 있는가" 다.
         */}
-        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg border-none p-0 shadow-lg">
+        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="max-h-[90vh] overflow-y-auto rounded-lg border-none p-0 shadow-lg">
           <div className="border-b border-border bg-card pb-3 pl-5 pr-10 pt-4">
             <DialogHeader>
               <DialogTitle className="text-base font-semibold text-foreground">
@@ -567,9 +569,9 @@ export default function EventManagementClient() {
               onNavigate={validation.focusError}
             />
             {/* 조회 전용이면 입력을 통째로 잠근다 — 값은 읽히고 바꿀 수는 없다. */}
-            <fieldset disabled={isViewOnly} className="contents">
-            <div className="grid grid-cols-2 gap-[var(--form-gap)]">
-              <div className="col-span-2 space-y-2">
+            <fieldset disabled={isViewOnly} className="min-w-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-[var(--form-gap)]">
+              <div className="sm:col-span-2 space-y-2">
                 <Label htmlFor="evntNm" className="text-[length:var(--font-size-body)] font-medium text-foreground">
                   행사 명칭 <span aria-hidden="true" className="text-destructive-emphasis">*</span>
                 </Label>
@@ -591,7 +593,7 @@ export default function EventManagementClient() {
                   <p {...validation.messageProps('evntNm')} className="text-xs font-bold text-destructive-emphasis" />
                 ) : null}
               </div>
-              <div className="col-span-2 space-y-2">
+              <div className="sm:col-span-2 space-y-2">
                 <Label htmlFor="evntCn" className="text-[length:var(--font-size-body)] font-medium text-foreground">
                   상세 내용 <span aria-hidden="true" className="text-destructive-emphasis">*</span>
                 </Label>
@@ -655,7 +657,7 @@ export default function EventManagementClient() {
                   <p {...validation.messageProps('evntEndYmd')} className="text-xs font-bold text-destructive-emphasis" />
                 ) : null}
               </div>
-              <div className="col-span-2 space-y-2">
+              <div className="sm:col-span-2 space-y-2">
                 <Label htmlFor="evntUseCnt" className="text-[length:var(--font-size-body)] font-medium text-foreground">
                   참여 정원 (명) <span aria-hidden="true" className="text-destructive-emphasis">*</span>
                 </Label>
@@ -728,7 +730,7 @@ export default function EventManagementClient() {
                 유지됩니다") 값이 무엇인지는 제품 어디에서도 볼 수 없었다. 필수는 아니다 —
                 기존 행에 값이 없을 수 있고 서버도 요구하지 않는다.
               */}
-              <div className="col-span-2 space-y-2">
+              <div className="sm:col-span-2 space-y-2">
                 <Label htmlFor="picNm" className="text-[length:var(--font-size-body)] font-medium text-foreground">
                   담당자
                 </Label>
@@ -749,11 +751,11 @@ export default function EventManagementClient() {
                   <p {...validation.messageProps('picNm')} className="text-xs font-bold text-destructive-emphasis" />
                 ) : null}
               </div>
-              <div className="col-span-2 space-y-2">
+              <div className="sm:col-span-2 space-y-2">
                 <Label htmlFor="prepMttr" className="text-[length:var(--font-size-body)] font-medium text-foreground">
                   준비사항
                 </Label>
-                <textarea
+                <Textarea
                   id="prepMttr"
                   {...validation.fieldProps('prepMttr')}
                   aria-label="준비사항"
@@ -764,7 +766,9 @@ export default function EventManagementClient() {
                   }}
                   maxLength={2500}
                   placeholder="예: 버스 2대 예약, 현수막 제작"
-                  className="w-full min-h-[96px] resize-y rounded-md border border-input bg-transparent px-3 py-2 text-[length:var(--font-size-body)] text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                  // 글자 크기는 다른 칸과 같은 본문 토큰이다(공용 기본 text-base md:text-sm 을 둘 다 덮는다). 조회 전용은 읽으러 연 본문이라
+                  //   잠가도 흐리게 하지 않는다.
+                  className={cn('min-h-[96px] resize-y text-[length:var(--font-size-body)] md:text-[length:var(--font-size-body)]', isViewOnly && 'disabled:opacity-100')}
                 />
                 {validation.errors.prepMttr ? (
                   <p {...validation.messageProps('prepMttr')} className="text-xs font-bold text-destructive-emphasis" />
@@ -794,7 +798,7 @@ export default function EventManagementClient() {
       </Dialog>
 
       <Dialog open={applicantsEvent !== null} onOpenChange={(open) => { if (!open) setApplicantsEvent(null); }}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{applicantsEvent?.evntNm} 신청자</DialogTitle>
             <DialogDescription>참가 신청을 승인하거나 반려합니다. 반려한 신청은 다시 신청할 수 없습니다.</DialogDescription>

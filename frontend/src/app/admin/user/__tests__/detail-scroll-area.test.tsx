@@ -58,6 +58,20 @@ describe('상세 본문 스크롤 영역', () => {
     expect(region).toHaveAttribute('tabindex', '0');
   });
 
+  it('초점은 고리로 보이고, 강제 색상 모드에서 고리가 사라져도 초점일 때만 윤곽선이 남는다', () => {
+    // outline-none 은 강제 색상 모드에서도 윤곽선을 지우고 고리(box-shadow)도 그때 사라져 초점이 보이지 않는다(WCAG 2.4.7).
+    //   접두 없는 outline-hidden 은 초점이 없을 때도 윤곽선을 그려 쓰지 않는다.
+    setOverflow(500, 100);
+    render(<LateMountHarness />);
+    fireEvent.click(screen.getByRole('button', { name: '선택' }));
+
+    const tokens = screen.getByRole('region', { name: '상세 정보 스크롤 영역' }).className.split(/\s+/);
+    expect(tokens).toContain('focus-visible:outline-hidden');
+    expect(tokens).toContain('focus-visible:ring-2');
+    expect(tokens).not.toContain('outline-none');
+    expect(tokens).not.toContain('outline-hidden');
+  });
+
   it('넘치지 않으면 불필요한 tab stop 을 만들지 않는다', () => {
     setOverflow(100, 100);
     render(<LateMountHarness />);

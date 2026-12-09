@@ -33,6 +33,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { GroupManageDtoSchema } from '@/types/generated-zod';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
+import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { FormErrorSummary } from '@/components/ui/form';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -40,6 +41,10 @@ import { canPermission } from '@/lib/auth/permissions';
 
 /** 이 화면이 소유한 쿼리 키. 새로고침/무효화는 반드시 이 범위로만 좁힌다. */
 const GROUPS_QUERY_KEY = ['admin-groups'] as const;
+
+/** 미저장 판정에 쓰는 입력 칸. version·groupCrtDt 는 사용자가 고치는 값이 아니라 비교하지 않는다. */
+const GROUP_FORM_KEYS = ['groupId', 'groupNm', 'groupDc'] as const;
+const EMPTY_GROUP_FORM: Pick<GroupManage, (typeof GROUP_FORM_KEYS)[number]> = { groupId: '', groupNm: '', groupDc: '' };
 
 export const securityGroupFormSchema = GroupManageDtoSchema.extend({
   groupId: GroupManageDtoSchema.shape.groupId.unwrap().trim()
@@ -99,7 +104,7 @@ export default function SecurityGroupClient() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: GROUPS_QUERY_KEY });
       setIsDialogOpen(false);
-      toast('보안 그룹을 등록했습니다.', 'success');
+      toast('분류 그룹을 등록했습니다.', 'success');
     },
     onError: (error) => {
       const fieldErrors = extractFieldErrors(error);
@@ -114,7 +119,7 @@ export default function SecurityGroupClient() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: GROUPS_QUERY_KEY });
       setIsDialogOpen(false);
-      toast('보안 그룹을 수정했습니다.', 'success');
+      toast('분류 그룹을 수정했습니다.', 'success');
     },
     onError: (error) => {
       const fieldErrors = extractFieldErrors(error);
@@ -140,7 +145,7 @@ export default function SecurityGroupClient() {
     await bulkDeleteFlight.run(async () => {
       try {
         const ok = await confirm({
-          title: '보안 그룹 일괄 삭제',
+          title: '분류 그룹 일괄 삭제',
           message: `선택한 ${targets.length}개 그룹을 삭제합니다. 이 그룹들에 배정된 사용자의 그룹 지정이 해제되며 되돌릴 수 없습니다.`,
           confirmText: '삭제',
           variant: 'destructive',
@@ -160,7 +165,7 @@ export default function SecurityGroupClient() {
     mutationFn: (groupId: string) => groupAdminService.deleteGroup(groupId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: GROUPS_QUERY_KEY });
-      toast('보안 그룹을 삭제했습니다.', 'success');
+      toast('분류 그룹을 삭제했습니다.', 'success');
     },
     onError: () => toast('삭제 처리 중 시스템 예외가 발생했습니다.', 'error'),
     onSettled: () => {
@@ -176,6 +181,11 @@ export default function SecurityGroupClient() {
     if (submitPendingRef.current || deletePendingRef.current) return;
     setIsDialogOpen(false);
   };
+  // 창을 연 때 채운 값(수정이면 그 그룹, 등록이면 빈 값)과 다를 때만 미저장으로 본다 — 수정 창을 열자마자 묻지 않는다.
+  //   내용이 form 이 아닌 div 라 모달의 자동 입력 감지가 세지 않으므로, Esc·배경·X·취소 모두 이 함수로 닫는다.
+  const dialogBaseline = editingGroup ?? EMPTY_GROUP_FORM;
+  const isDialogDirty = GROUP_FORM_KEYS.some((key) => (formData[key] ?? '') !== (dialogBaseline[key] ?? ''));
+  const handleRequestCloseDialog = useDirtyCloseGuard(isDialogDirty, handleCloseDialog);
 
   const handleCreate = () => {
     if (submitPendingRef.current || deletePendingRef.current) return;
@@ -200,7 +210,7 @@ export default function SecurityGroupClient() {
     setDeletingGroupId(group.groupId);
     try {
       const ok = await confirm({
-        title: '보안 그룹 삭제',
+        title: '분류 그룹 삭제',
         message: `'${group.groupNm || group.groupId}'(${group.groupId}) 그룹을 삭제하시겠습니까? 이 그룹에 배정된 사용자의 그룹 지정이 해제됩니다.`,
         confirmText: '삭제',
         variant: 'destructive',
@@ -245,7 +255,7 @@ export default function SecurityGroupClient() {
           </div>
           <div className="flex flex-col">
             <span className="text-xs font-bold text-muted-foreground tracking-tight leading-none mb-1">그룹 ID</span>
-            <span className="font-mono text-xs font-bold text-foreground tracking-widest uppercase">{item.groupId}</span>
+            <span className="font-mono text-xs font-bold text-foreground">{item.groupId}</span>
           </div>
         </div>
       ),
@@ -255,7 +265,7 @@ export default function SecurityGroupClient() {
       header: '그룹 이름',
       accessor: (item: GroupManage) => (
         <div className="flex flex-col gap-0.5">
-          <span className="font-bold text-foreground tracking-tight text-md uppercase leading-none mb-1">{item.groupNm}</span>
+          <span className="font-bold text-foreground tracking-tight text-md leading-none mb-1">{item.groupNm}</span>
           <span className="text-xs font-bold text-muted-foreground truncate block max-w-[300px] leading-none">{item.groupDc || '설명 없음'}</span>
         </div>
       )
@@ -265,7 +275,7 @@ export default function SecurityGroupClient() {
       accessor: (item: GroupManage) => (
         <div className="flex items-center gap-2 text-xs font-bold text-muted-foreground font-mono tracking-tighter">
           <Calendar size={12} className="opacity-40" />
-          {item.groupCrtDt || 'N/A'}
+          {item.groupCrtDt || '-'}
         </div>
       ),
       className: 'w-48'
@@ -328,9 +338,10 @@ export default function SecurityGroupClient() {
         </>
       }
       filter={
+        // 서버는 분류 그룹 이름의 앞부분 일치로만 찾는다(그룹 ID 는 보지 않는다) — 라벨이 그 밖의 검색을 약속하지 않게 한다.
         <KeywordFilter
-          label="그룹ID · 그룹명"
-          placeholder="그룹ID 또는 그룹명으로 검색"
+          label="분류 그룹 이름"
+          placeholder="이름 앞부분으로 검색"
           value={searchKeyword}
           onSearch={(next) => { setSearchKeyword(next); setPage(1); }}
         />
@@ -340,6 +351,8 @@ export default function SecurityGroupClient() {
         accessibleLabel="사용자 분류 그룹 목록"
         // 일괄 삭제 권한이 없으면 일괄 작업도 선택 체크박스도 두지 않는다.
         enableSelection={canDeleteGroup}
+        // 검색어·쪽 크기가 바뀌면 선택을 비운다 — 캐시된 결과에 같은 행이 남아도 이전 조건의 선택이 일괄 삭제 대상으로 살아남지 않게.
+        selectionScope={`${searchKeyword}|${pageSize}`}
         bulkActions={canDeleteGroup ? [{
           label: '선택 그룹 삭제',
           variant: 'destructive',
@@ -367,20 +380,23 @@ export default function SecurityGroupClient() {
       {/* Group Configuration Modal */}
       <StandardModal
         isOpen={isDialogOpen}
-        onClose={handleCloseDialog}
+        onClose={handleRequestCloseDialog}
         title={editingGroup ? '분류 그룹 수정' : '분류 그룹 등록'}
         maxWidth="xl"
+        closeDisabled={isSubmitPending || isDeletePending}
       >
-        <div className="p-4 space-y-12">
+        {/* 본문 간격을 좁게 둔다 — 오류 요약이 뜨면 그만큼 바닥 단추가 창 아래로 밀린다. 두 칸은 sm 미만에서 한 열로 쌓는다
+            — 좁은 창에서 두 열이면 입력 칸의 글자 영역이 몇 글자로 줄어든다. */}
+        <div className="p-4 space-y-6">
           <FormErrorSummary
             errors={validation.errors}
             labels={validationLabels}
             onNavigate={(name) => { validation.focusError(name); }}
           />
-          <div className="grid grid-cols-2 gap-10">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 sm:gap-10">
             <FormField htmlFor="groupId" label="분류 그룹 ID" required error={validation.errors.groupId} description="다른 분류 그룹과 겹치지 않는 식별자입니다. 등록 뒤에는 바꿀 수 없습니다.">
               <div className="relative group/id">
-                <Fingerprint size={18} className="absolute left-6 top-1/2 -translate-y-1/2 text-muted-foreground opacity-30 group-focus-within/id:opacity-100 transition-opacity" />
+                <Fingerprint size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground opacity-30 group-focus-within/id:opacity-100 transition-opacity" />
                 <Input
                   id="groupId"
                   {...validation.fieldProps('groupId')}
@@ -390,16 +406,17 @@ export default function SecurityGroupClient() {
                     setFormData(prev => ({ ...prev, groupId: e.target.value }));
                   }}
                   disabled={!!editingGroup}
+                  readOnly={isSubmitPending}
                   required
                   maxLength={20}
-                  className="pl-16 rounded-lg border-2 text-md font-bold tracking-widest uppercase shadow-inner"
+                  className="pl-10 rounded-lg border-2 text-md font-bold shadow-inner"
                   placeholder="그룹 식별자"
                 />
               </div>
             </FormField>
             <FormField htmlFor="groupNm" label="분류 그룹 이름" required error={validation.errors.groupNm} description="목록과 사용자 등록 화면의 선택지에 보이는 이름입니다.">
               <div className="relative group/nm">
-                <Users size={18} className="absolute left-6 top-1/2 -translate-y-1/2 text-muted-foreground opacity-30 group-focus-within/nm:opacity-100 transition-opacity" />
+                <Users size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground opacity-30 group-focus-within/nm:opacity-100 transition-opacity" />
                 <Input
                   id="groupNm"
                   {...validation.fieldProps('groupNm')}
@@ -408,9 +425,12 @@ export default function SecurityGroupClient() {
                     validation.clearError('groupNm');
                     setFormData(prev => ({ ...prev, groupNm: e.target.value }));
                   }}
+                  // 저장 중에는 disabled 가 아니라 readOnly 로 잠근다 — 서버 칸 오류의 초점 이동은 잠금이 풀리기 전에 돌 수 있고,
+                  //   disabled 칸은 초점을 받지 못해 오류 칸을 건너뛴다. readOnly 는 타이핑만 막고 초점은 받는다.
+                  readOnly={isSubmitPending}
                   required
                   maxLength={100}
-                  className="pl-16 rounded-lg border-2 text-md font-bold tracking-tight shadow-inner"
+                  className="pl-10 rounded-lg border-2 text-md font-bold tracking-tight shadow-inner"
                   placeholder="그룹 명칭 입력"
                 />
               </div>
@@ -418,8 +438,9 @@ export default function SecurityGroupClient() {
           </div>
 
           <FormField htmlFor="groupDc" label="분류 기준 설명" error={validation.errors.groupDc} description="사용자를 분류하는 목적과 기준을 입력하세요. 접근권한은 별도로 설정합니다.">
+            {/* 아이콘 자리를 비우는 pl 은 p 뒤에 둔다 — cn(twMerge)은 뒤의 p 가 앞의 pl 을 지워 아이콘이 글자와 겹친다. */}
             <div className="relative group/dc">
-              <Binary size={18} className="absolute left-6 top-6 text-muted-foreground opacity-30 group-focus-within/dc:opacity-100 transition-opacity" />
+              <Binary size={18} className="absolute left-3 top-4 text-muted-foreground opacity-30 group-focus-within/dc:opacity-100 transition-opacity" />
               <Textarea
                 id="groupDc"
                 {...validation.fieldProps('groupDc')}
@@ -428,8 +449,9 @@ export default function SecurityGroupClient() {
                   validation.clearError('groupDc');
                   setFormData(prev => ({ ...prev, groupDc: e.target.value }));
                 }}
+                readOnly={isSubmitPending}
                 maxLength={4000}
-                className="min-h-[160px] pl-16 p-8 rounded-lg border-2 bg-muted/50 text-xs font-bold focus:ring-8 focus:ring-primary/5 outline-none transition-all resize-none shadow-inner"
+                className="min-h-[160px] p-4 pl-10 rounded-lg border-2 bg-muted/50 text-xs font-bold focus:ring-8 focus:ring-primary/5 outline-none transition-all resize-none shadow-inner"
                 placeholder="상세 설명 입력..."
               />
             </div>
@@ -438,13 +460,13 @@ export default function SecurityGroupClient() {
           <div className="flex gap-6 pt-4">
             <button
               type="button"
-              onClick={handleCloseDialog}
+              onClick={handleRequestCloseDialog}
               disabled={isSubmitPending || isDeletePending}
-              className="flex-1 h-[var(--control-h)] rounded-lg font-bold text-xs tracking-widest border border-border text-muted-foreground bg-card hover:bg-surface-inverse hover:text-surface-inverse-foreground transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer flex items-center justify-center"
+              className="flex-1 h-[var(--control-h)] rounded-lg font-bold text-xs border border-border text-muted-foreground bg-card hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer flex items-center justify-center"
             >
               취소
             </button>
-            <Button onClick={handleSubmit} aria-busy={isSubmitPending || undefined} disabled={isSubmitPending || isDeletePending} className="flex-[2] rounded-lg bg-surface-inverse border-none text-surface-inverse-foreground font-bold text-xs tracking-widest shadow-2xl hover:bg-primary transition-all hover:-translate-y-2 group">
+            <Button onClick={handleSubmit} aria-busy={isSubmitPending || undefined} disabled={isSubmitPending || isDeletePending} className="flex-[2] rounded-lg bg-surface-inverse border-none text-surface-inverse-foreground font-bold text-xs shadow-2xl hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all hover:-translate-y-2 group">
               {isSubmitPending ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} className="group-hover:animate-pulse" />}
               <span className="ml-2">{editingGroup ? '그룹 수정' : '그룹 등록'}</span>
             </Button>

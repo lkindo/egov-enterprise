@@ -98,9 +98,10 @@ export default function SecurityHubClient() {
   const groups = useQuery({ queryKey: [...scope, 'groups'], queryFn: () => authorizationAdminService.getGroups(), enabled: canRead, retry: false });
   /*
    * 그룹 단추의 '메뉴 n · 기능 n' — 그룹 비교·사용자 메뉴 미리보기가 쓰는 전체 그룹 권한 조회(같은 조회 키)를 같이 쓴다. 저장된
-   * 권한의 수다(편집 중인 변경은 '변경 n'이 말한다). 보조 정보라 실패하면 수를 생략할 뿐 화면을 막지 않는다.
+   * 권한의 수다(편집 중인 변경은 '변경 n'이 말한다). 보조 정보라 실패하면 수를 생략할 뿐 화면을 막지 않는다 — 첫 조회의 5xx 도
+   * 오류 경계로 올리지 않는다(실패는 전역 오류 알림이 말한다).
    */
-  const grantMatrix = useQuery({ queryKey: [...scope, 'grant-matrix'], queryFn: () => authorizationAdminService.getGrantMatrix(), enabled: canRead && tab === 'groups', retry: false });
+  const grantMatrix = useQuery({ queryKey: [...scope, 'grant-matrix'], queryFn: () => authorizationAdminService.getGrantMatrix(), enabled: canRead && tab === 'groups', retry: false, throwOnError: false });
   const grantCounts = useMemo(() => new Map((grantMatrix.data?.groups ?? []).map((entry) => [entry.code, {
     menus: entry.grants.filter((grant) => grant.type === 'NAVIGATION').length,
     operations: entry.grants.filter((grant) => grant.type === 'OPERATION').length,
@@ -173,7 +174,9 @@ export default function SecurityHubClient() {
       >
       {!canRead && !canAudit && <p role="alert">권한 관리 조회 권한이 없습니다.</p>}
       {currentError && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3">{extractErrorMessage(currentError, '권한 정보를 불러오지 못했습니다. 다시 조회해 주세요.')}</p>}
-      {tab === 'groups' && canRead && <div className="grid gap-4 lg:grid-cols-[14rem_minmax(0,1fr)] work-fill:min-h-0 work-fill:flex-1 work-fill:grid-rows-[minmax(0,1fr)]">
+      {/* 기본 열(grid-cols-1 = minmax(0,1fr))이 없으면 lg 미만에서 암묵 auto 열이 권한 표 최소 폭까지 늘어 페이지가 가로로 넘친다 —
+          열을 화면 폭에 묶어 표 넘침을 표 상자(PermissionScrollRegion) 안 가로 스크롤로 가둔다. */}
+      {tab === 'groups' && canRead && <div className="grid grid-cols-1 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)] work-fill:min-h-0 work-fill:flex-1 work-fill:grid-rows-[minmax(0,1fr)]">
         <section aria-label="권한 그룹 목록" className="flex flex-col gap-2 work-fill:min-h-0">
           <h2 className="sr-only">권한 그룹</h2>
           <div className="flex items-center gap-1.5">
@@ -228,7 +231,10 @@ export default function SecurityHubClient() {
                 onChangeCountChange={reportDraftChanges} />
               {canCopy && copySource === selectedGroup && <GroupCopyDialog key={copySource} source={group.data} onClose={() => setCopySource(null)}
                 onCopied={(created) => { setCopySource(null); adoptSnapshot(created); notifyAuthorizationChanged(); void refresh(); setCopiedGroup(created.code); }} />}</>
-              : <p role="status" className="rounded-lg border border-border p-4">{selectedGroup && (group.isFetching || catalog.isFetching) ? '전체 권한을 불러오는 중입니다…' : '설정할 권한 그룹을 선택하세요.'}</p>}
+              : <p role="status" className="rounded-lg border border-border p-4">{selectedGroup && (group.isFetching || catalog.isFetching) ? '전체 권한을 불러오는 중입니다…'
+                // 고른 그룹을 다시 눌러도 무시되므로(선택 유지) 다시 읽는 길은 위의 '새로 조회'뿐이다 — 고르라는 안내 대신 그 길을 말한다.
+                : selectedGroup && (group.isError || catalog.isError) ? "이 그룹을 불러오지 못했습니다. 위의 '새로 조회'로 다시 시도하세요."
+                  : '설정할 권한 그룹을 선택하세요.'}</p>}
         </div>
       </div>}
       {tab === 'users' && canRead && <div className="grid gap-6 lg:grid-cols-2">
@@ -241,7 +247,9 @@ export default function SecurityHubClient() {
         <div className="space-y-3">{selectedUser && <h2 className="font-semibold">{selectedUser.name}</h2>}
           {selectedUser && membership.data && groups.data && !membership.isError && !groups.isError ? <AuthorizationMembershipEditor key={`${user?.id}:${user?.authorizationVersion}:${selectedUser.id}`} snapshot={membership.data} groups={groups.data} refreshing={membership.isFetching || groups.isFetching} onRefresh={refresh}
             userName={selectedUser.name} onFixMenu={fixMenu} />
-            : <p role="status">{selectedUser && membership.isFetching ? '사용자의 전체 그룹을 불러오는 중입니다…' : '배정할 사용자를 선택하세요.'}</p>}
+            : <p role="status">{selectedUser && membership.isFetching ? '사용자의 전체 그룹을 불러오는 중입니다…'
+              : selectedUser && (membership.isError || groups.isError) ? "이 사용자의 그룹 배정을 불러오지 못했습니다. 위의 '새로 조회'로 다시 시도하세요."
+                : '배정할 사용자를 선택하세요.'}</p>}
         </div>
       </div>}
       {tab === 'compare' && canRead && <GroupComparison selection={comparisonSelection} onSelectionChange={setComparisonSelection} onEdit={focusGroupEditor} />}

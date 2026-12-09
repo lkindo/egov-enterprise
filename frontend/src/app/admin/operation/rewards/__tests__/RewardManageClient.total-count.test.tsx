@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Reward } from '@/services/foundation/operation/RewardAdminService';
 import type { PageResponse } from '@/types/foundation/system';
-import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
+import { createAppQueryClient, keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import RewardManageClient from '../RewardManageClient';
 
 /**
@@ -15,7 +15,7 @@ import RewardManageClient from '../RewardManageClient';
  * 받은 값이 없으면 비우고, 서버가 미리 채운 값과 이전 페이지(앱 목록 기본값 keepPreviousPageData)는 그대로 보인다.
  * 시험의 QueryClient 도 앱과 같은 이전 페이지 유지 규칙으로 만든다 — 빼면 실제 앱에 없는 동작을 고정한다(독립 검토 반례).
  */
-type Pagination = { onPageChange: (page: number) => void };
+type Pagination = { onPageChange: (page: number) => void; onPageSizeChange: (size: number) => void };
 const mocks = vi.hoisted(() => ({
   getRewardList: vi.fn(),
   pagination: undefined as Pagination | undefined,
@@ -149,5 +149,21 @@ describe('포상 — 셸 툴바의 총 건수', () => {
 
     await waitFor(() => expect(screen.getByTestId('table-error')).toHaveTextContent('조회 실패'));
     expect(screen.getByTestId('shell-total-count')).toHaveTextContent('없음');
+  });
+
+  it('쪽당 건수를 바꾸면 미리 채운 10건을 그 크기의 값으로 쓰지 않고 다시 조회한다', async () => {
+    mocks.getRewardList.mockReturnValue(new Promise(() => undefined));
+    // 앱 QueryClient 는 받은 값을 60초 동안 신선하게 본다 — 선채움이 새 키에 들어가면 그동안 다시 조회하지 않는다.
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <RewardManageClient initialPage={PREFILLED} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.pagination).toBeDefined());
+    expect(mocks.getRewardList).not.toHaveBeenCalled();
+
+    act(() => mocks.pagination?.onPageSizeChange(20));
+
+    await waitFor(() => expect(mocks.getRewardList).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 })));
   });
 });

@@ -14,7 +14,7 @@
  * 메이저 승급에서 어휘가 바뀌면 이 계약이 먼저 red 가 된다.
  */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Calendar } from '../calendar';
 
@@ -103,5 +103,65 @@ describe('Calendar classNames 어휘가 실제로 적용된다', () => {
 
     // `...classNames` 전개가 살아 있어야 소비자가 조정할 수 있다.
     expect(container.querySelector('.overridden-month')).not.toBeNull();
+  });
+
+  it('달 이동 단추와 인접 월 날짜를 투명도로 흐리지 않는다 — 비텍스트 3:1·글자 4.5:1 대비', () => {
+    const { container } = render(<Calendar mode="single" defaultMonth={new Date(2026, 7, 1)} />);
+    const tokens = (el: Element | null) => (el?.getAttribute('class') ?? '').split(/\s+/);
+
+    for (const name of ['이전 달', '다음 달']) {
+      expect(tokens(screen.getByRole('button', { name }))).not.toContain('opacity-50');
+    }
+    // 2026년 8월 1일은 토요일이라 첫 주에 7월 26~31일이 인접 월로 보인다. td·button 이 같은 클래스를 받아 투명도가 겹쳤다.
+    const outsideCell = container.querySelector('[data-day="2026-07-31"]');
+    const outsideButton = outsideCell?.querySelector('button') ?? null;
+    for (const el of [outsideCell, outsideButton]) {
+      expect(tokens(el)).toContain('text-muted-foreground');
+      expect(tokens(el)).not.toContain('opacity-50');
+      expect(tokens(el)).not.toContain('aria-selected:opacity-30');
+    }
+  });
+
+  it('선택한 날의 글자색은 호출부 modifier·인접 월 글자색보다 뒤에 와서 선택 칩 위에서 읽힌다', () => {
+    const { container, rerender } = render(
+      <Calendar
+        mode="single"
+        defaultMonth={new Date(2026, 7, 1)}
+        selected={new Date(2026, 7, 14)}
+        modifiers={{ hasSchedule: [new Date(2026, 7, 14)] }}
+        modifiersClassNames={{ hasSchedule: 'font-bold text-primary underline' }}
+      />,
+    );
+    const tokens = (iso: string) =>
+      (container.querySelector(`[data-day="${iso}"] button`)?.getAttribute('class') ?? '').split(/\s+/);
+
+    // 선택 칩은 bg-primary 다 — modifier 의 text-primary 가 이기면 글자가 배경과 같은 색이 된다.
+    expect(tokens('2026-08-14')).toEqual(expect.arrayContaining(['bg-primary', 'text-primary-foreground', 'underline']));
+    expect(tokens('2026-08-14')).not.toContain('text-primary');
+
+    rerender(<Calendar mode="single" defaultMonth={new Date(2026, 7, 1)} selected={new Date(2026, 6, 31)} />);
+    expect(tokens('2026-07-31')).toEqual(expect.arrayContaining(['bg-primary', 'text-primary-foreground']));
+    expect(tokens('2026-07-31')).not.toContain('text-muted-foreground');
+  });
+
+  it('PageDown·PageUp 은 대상 달에 같은 날이 없으면 그 달 말일로 간다 — 한 달을 건너뛰지 않는다', async () => {
+    const { container, unmount } = render(
+      <Calendar mode="single" defaultMonth={new Date(2026, 0, 1)} selected={new Date(2026, 0, 31)} />,
+    );
+    fireEvent.keyDown(container.querySelector('[data-day="2026-01-31"] button')!, { key: 'PageDown' });
+
+    expect(screen.getByText('2026년 2월')).toBeInTheDocument();
+    const feb28 = container.querySelector<HTMLButtonElement>('[data-day="2026-02-28"] button')!;
+    expect(feb28.tabIndex).toBe(0);
+    await waitFor(() => expect(feb28).toHaveFocus());
+    unmount();
+
+    const view = render(
+      <Calendar mode="single" defaultMonth={new Date(2026, 2, 1)} selected={new Date(2026, 2, 31)} />,
+    );
+    fireEvent.keyDown(view.container.querySelector('[data-day="2026-03-31"] button')!, { key: 'PageUp' });
+
+    expect(screen.getByText('2026년 2월')).toBeInTheDocument();
+    expect(view.container.querySelector<HTMLButtonElement>('[data-day="2026-02-28"] button')!.tabIndex).toBe(0);
   });
 });

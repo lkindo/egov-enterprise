@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import SecurityHubClient from '../SecurityHubClient';
 import { pageInProjection } from '@/test-utils/projection';
 
@@ -697,6 +698,16 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.getByRole('alert')).toHaveTextContent('시작일은 종료일보다 늦을 수 없습니다');
     expect(mocks.getHistory).toHaveBeenCalledTimes(count);
   });
+  it('변경 이력 0건은 조건을 적용했을 때만 조건에 맞는 이력이 없다고 말한다', async () => {
+    mocks.permissions = ['AUTHRT_AUDIT'];
+    setup();
+    expect(await screen.findByText('변경 이력이 없습니다.')).toHaveAttribute('role', 'status');
+    fireEvent.change(screen.getByRole('textbox', { name: '그룹 코드' }), { target: { value: 'NONE' } });
+    await userEvent.click(screen.getByRole('button', { name: '이력 조회' }));
+    await waitFor(() => expect(mocks.getHistory).toHaveBeenLastCalledWith(1, 20, { groupCode: 'NONE' }));
+    expect(await screen.findByText('조회 조건에 맞는 변경 이력이 없습니다.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('변경 이력이 없습니다.')).not.toBeInTheDocument();
+  });
 
   it('AuthorizationEffectivePermissions는 저장된 기능의 제공 그룹을 조회하고 변경된 배정은 확정하지 않는다', async () => {
     const view = await openMembership();
@@ -1352,6 +1363,38 @@ describe('SecurityHub: 한 화면 작업대', () => {
     await waitFor(() => expect(deleteGroup).toHaveBeenCalledWith('CONTENT', 'v1'));
     expect(await screen.findByText('설정할 권한 그룹을 선택하세요.')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: /권한 설정$/ })).not.toBeInTheDocument();
+  });
+
+  it('고른 그룹을 읽지 못하면 고르라는 안내 대신 새로 조회로 다시 시도하라고 말하고, 선택은 그대로 둔다', async () => {
+    mocks.getGroup.mockRejectedValueOnce(new Error('그룹 상세 조회 실패'));
+    setup();
+    expect(await screen.findByText("이 그룹을 불러오지 못했습니다. 위의 '새로 조회'로 다시 시도하세요.")).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('설정할 권한 그룹을 선택하세요.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /콘텐츠 담당.*CONTENT/ })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
+    expect(await screen.findByRole('region', { name: '콘텐츠 담당 권한 설정' })).toBeInTheDocument();
+  });
+
+  it('고른 사용자의 그룹 배정을 읽지 못하면 고르라는 안내 대신 새로 조회로 다시 시도하라고 말하고, 선택은 그대로 둔다', async () => {
+    mocks.getMemberships.mockRejectedValueOnce(new Error('사용자 배정 조회 실패'));
+    setup();
+    await userEvent.click(screen.getByRole('button', { name: '사용자 배정' }));
+    await userEvent.click(await screen.findByRole('button', { name: '사용자 가 · login-a' }));
+    expect(await screen.findByText("이 사용자의 그룹 배정을 불러오지 못했습니다. 위의 '새로 조회'로 다시 시도하세요.")).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('배정할 사용자를 선택하세요.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '사용자 가 · login-a' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
+    expect(await screen.findByRole('region', { name: '사용자 권한 그룹 배정' })).toBeInTheDocument();
+  });
+
+  it('그룹 단추의 저장된 수를 읽는 조회가 첫 5xx 로 실패해도 허브를 오류 경계로 바꾸지 않고 수만 뺀다', async () => {
+    mocks.getGrantMatrix.mockRejectedValue(Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } }));
+    // 앱 전역 QueryClient — 데이터 없는 첫 조회의 5xx 를 오류 경계로 올리는 기본 규칙이 켜져 있다.
+    const client = createAppQueryClient();
+    render(hubTree(client));
+    await waitFor(() => expect(client.getQueryState(['authorization', 'operator', 'auth-v1', 'grant-matrix'])?.status).toBe('error'));
+    expect(await screen.findByRole('region', { name: '콘텐츠 담당 권한 설정' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /콘텐츠 담당.*CONTENT/ })).not.toHaveTextContent('· 메뉴');
   });
 
   it('그룹 단추는 저장된 메뉴·기능 수(전체 그룹 권한 조회)와 지금 편집 중인 그룹의 저장하지 않은 변경 수를 보인다', async () => {

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GlobalCommandCenter } from '../global-command-center';
 import { GlobalShortcutProvider } from '../global-shortcut-provider';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { pageInProjection } from '@/test-utils/projection';
 
 // 고정 메뉴의 경로 — 원본에서는 로그인만 요구하는 관리 화면이 게이트를 통과하는지를 함께 본다. 그 화면이 투영으로 빠진
@@ -309,6 +310,147 @@ describe('GlobalCommandCenter accessibility contract', () => {
     await user.keyboard('{Enter}');
     expect(mocks.push).toHaveBeenCalledWith('/search');
     expect(mocks.logout).not.toHaveBeenCalled();
+  });
+
+  it('방향키로 고른 항목을 결과 상자 안으로 끌어온다', async () => {
+    const user = userEvent.setup();
+    renderCommandCenter();
+    await openFromTrigger(user);
+    fireEvent.change(screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' }), { target: { value: '로그' } });
+    const options = await screen.findAllByRole('option');
+    const scrollIntoView = vi.fn();
+    options[1]!.scrollIntoView = scrollIntoView;
+
+    await user.keyboard('{ArrowDown}');
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('한글 조합을 끝내는 Enter 는 선택 항목을 실행하지 않는다', async () => {
+    const user = userEvent.setup();
+    renderCommandCenter();
+    await openFromTrigger(user);
+    const input = screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' });
+    fireEvent.change(input, { target: { value: '로그' } });
+    expect(await screen.findByRole('option', { name: '로그아웃' })).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(mocks.logout).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
+  });
+
+  it('결과가 0건이면 방향키가 선택 위치를 망가뜨리지 않는다 — 항목이 다시 생기면 첫 항목이 골라져 있다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tooLong = '한'.repeat(201);
+    mocks.getHeadMenus.mockResolvedValueOnce([]);
+    const user = userEvent.setup();
+    render(<CommandCenterHarness queryClient={queryClient} />);
+    await openFromTrigger(user);
+    const input = screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' });
+    fireEvent.change(input, { target: { value: tooLong } });
+    await waitFor(() => expect(mocks.getHeadMenus).toHaveBeenCalledOnce());
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{ArrowUp}');
+
+    // 검색어를 바꾸지 않은 채 메뉴가 다시 읽혀 일치 항목이 생긴다(검색어를 바꾸면 선택 위치가 0 으로 돌아가 결함이 가려진다).
+    mocks.getHeadMenus.mockResolvedValue([{ menuNo: 5, menuNm: tooLong, modernRoute: HELP_ROUTE }]);
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ['menus'] }); });
+    const option = await screen.findByRole('option', { name: tooLong });
+    expect(option).toHaveAttribute('aria-selected', 'true');
+    expect(input).toHaveAttribute('aria-activedescendant', option.id);
+  });
+
+  it.each([
+    ['Radix 대화상자(data-state=open)', { role: 'dialog', 'data-state': 'open' }],
+    ['확인 창(alertdialog)', { role: 'alertdialog', 'data-state': 'open' }],
+    ['aria-modal 대화상자', { role: 'dialog', 'aria-modal': 'true' }],
+  ])('%s 가 열려 있으면 Ctrl+K 로 열지 않고 키의 기본 동작도 막지 않는다', async (_label, attributes) => {
+    renderCommandCenter();
+    const modal = document.createElement('div');
+    for (const [name, value] of Object.entries(attributes)) modal.setAttribute(name, value);
+    document.body.appendChild(modal);
+    try {
+      const notPrevented = fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+      expect(notPrevented).toBe(true);
+      expect(screen.queryByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeNull();
+    } finally {
+      modal.remove();
+    }
+
+    // 모달이 닫히면 다시 열린다(처리한 키라 기본 동작을 막는다).
+    let prevented = false;
+    act(() => { prevented = !fireEvent.keyDown(window, { key: 'k', ctrlKey: true }); });
+    expect(prevented).toBe(true);
+    expect(await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+  });
+
+  it('비모달 Popover(머리글 계정 메뉴)가 열려 있어도 Ctrl+K 로 연다', async () => {
+    render(
+      <>
+        <CommandCenterHarness />
+        <Popover defaultOpen>
+          <PopoverTrigger>계정</PopoverTrigger>
+          <PopoverContent aria-label="계정 메뉴">계정 메뉴 내용</PopoverContent>
+        </Popover>
+      </>,
+    );
+    // 실제 Popover 도 role="dialog"·data-state="open" 을 낸다 — 모달 판정이 이것을 잡으면 단축키가 막힌다.
+    expect(await screen.findByRole('dialog', { name: '계정 메뉴' })).toHaveAttribute('data-state', 'open');
+
+    act(() => { fireEvent.keyDown(window, { key: 'k', ctrlKey: true }); });
+
+    expect(await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+  });
+
+  it('실제 모달 Dialog 가 열려 있으면 Ctrl+K 로 열지 않는다', async () => {
+    // 전역 setup 의 Dialog 대역은 aria-modal 만 낸다 — 실제 Radix 모달이 내는 표지(data-state)로 판정되는지 실물로 본다.
+    const { Dialog, DialogContent, DialogDescription, DialogTitle } =
+      await vi.importActual<typeof import('@/components/ui/dialog')>('@/components/ui/dialog');
+    render(
+      <>
+        <CommandCenterHarness />
+        <Dialog defaultOpen>
+          <DialogContent>
+            <DialogTitle>편집 창</DialogTitle>
+            <DialogDescription>편집 중인 내용</DialogDescription>
+          </DialogContent>
+        </Dialog>
+      </>,
+    );
+    expect(await screen.findByRole('dialog', { name: '편집 창' })).toBeInTheDocument();
+
+    const notPrevented = fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+
+    expect(notPrevented).toBe(true);
+    expect(screen.queryByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeNull();
+  });
+
+  it('결과 상자의 높이 상한은 낮은 화면에서도 10rem 아래로 내려가지 않는다(넘치는 몫은 바깥 스크롤이 받는다)', async () => {
+    const user = userEvent.setup();
+    renderCommandCenter();
+    await openFromTrigger(user);
+
+    const results = screen.getByRole('listbox', { name: '커맨드 센터 결과' }).parentElement;
+    expect(results).toHaveClass('max-h-[min(500px,max(10rem,calc(100dvh-20rem)))]', 'overflow-y-auto');
+  });
+
+  it('닫힌 Radix 대화상자(data-state=closed)는 열기를 막지 않는다', async () => {
+    renderCommandCenter();
+    const closed = document.createElement('div');
+    closed.setAttribute('role', 'dialog');
+    closed.setAttribute('data-state', 'closed');
+    document.body.appendChild(closed);
+    try {
+      act(() => { fireEvent.keyDown(window, { key: 'k', ctrlKey: true }); });
+      expect(await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+    } finally {
+      closed.remove();
+    }
   });
 
   it('프로그램으로 주입된 길이 초과 검색어도 이동 제안으로 만들지 않는다', async () => {

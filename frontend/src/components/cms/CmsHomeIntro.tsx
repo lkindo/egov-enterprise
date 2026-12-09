@@ -34,7 +34,8 @@ function remToPx(rem: number): number {
 export function CmsHomeIntro() {
   const t = useTranslations('home');
   const tCommon = useTranslations('common');
-  const intro = useQuery(cmsHomeIntroQuery);
+  // 업무 홈의 보조 조각이다 — 첫 5xx 도 오류 경계로 올리지 않고 아래 실패 안내가 말한다(업무 홈은 그대로 쓴다).
+  const intro = useQuery({ ...cmsHomeIntroQuery, throwOnError: false });
   const headingId = useId();
   const bodyId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);

@@ -14,6 +14,16 @@ vi.mock('sonner', () => ({
 import { Toaster } from '../sonner';
 
 describe('Toaster semantic contrast tokens', () => {
+  // 테마 토큰은 HSL 성분만 담는다 — hsl() 로 감싸지 않으면 기본·진행 토스트의 배경·테두리가 무효가 되어 투명해진다.
+  it('wraps the popover/border channel tokens in hsl() for default and loading messages', () => {
+    render(<Toaster />);
+
+    const toaster = screen.getByTestId('sonner');
+    expect(toaster.style.getPropertyValue('--normal-bg')).toBe('hsl(var(--popover))');
+    expect(toaster.style.getPropertyValue('--normal-text')).toBe('hsl(var(--popover-foreground))');
+    expect(toaster.style.getPropertyValue('--normal-border')).toBe('hsl(var(--border))');
+  });
+
   it('uses the accessible destructive foreground/background pair for error messages', () => {
     render(<Toaster />);
 

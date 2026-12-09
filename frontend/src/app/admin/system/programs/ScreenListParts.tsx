@@ -134,7 +134,7 @@ export function ScreenMenuLinkCellView({ cell }: { cell: ScreenMenuLinkCell }) {
           {cell.menus.map((menu) => (
             <li key={menu.menuNo}>
               {menu.menuNm}
-              <span className="ml-1 font-mono">(ID: {menu.menuNo})</span>
+              <span className="ml-1 font-mono">(메뉴 ID: {menu.menuNo})</span>
               {!menu.inUse && <span className="ml-1">· 사용 안 함</span>}
               {menu.viaAlias && <span className="ml-1">· {menu.viaAlias} 경유</span>}
             </li>

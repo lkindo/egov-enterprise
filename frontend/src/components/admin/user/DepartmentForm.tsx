@@ -172,7 +172,7 @@ export function DepartmentForm({
                     {...field}
                     maxLength={4000}
                     className={cn(
-                        "w-full min-h-[120px] p-6 rounded-lg border-2 border-input bg-muted text-xs font-bold outline-none resize-none shadow-inner transition-all focus:ring-4 focus:ring-primary/10",
+                        "w-full min-h-[120px] p-6 rounded-lg border-2 border-input bg-muted text-xs font-bold resize-none shadow-inner transition-all focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden",
                         fieldState.error && "border-destructive-emphasis ring-destructive/10 ring-4"
                     )}
                     placeholder="부서의 역할 및 책임 정의..."
@@ -191,7 +191,7 @@ export function DepartmentForm({
             onClick={() => {
               if (!areActionsDisabled) onCancel();
             }}
-            className="flex-1 h-[var(--control-h)] rounded-lg font-bold text-xs tracking-widest border border-border text-muted-foreground bg-card hover:bg-surface-inverse hover:text-surface-inverse-foreground transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer flex items-center justify-center"
+            className="flex-1 h-[var(--control-h)] rounded-lg font-bold text-xs tracking-widest border border-border text-muted-foreground bg-card hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer flex items-center justify-center"
           >
             취소
           </button>
@@ -199,7 +199,7 @@ export function DepartmentForm({
             type="submit"
             disabled={areActionsDisabled}
             aria-busy={isWritePending || undefined}
-            className="flex-[2] rounded-lg font-bold text-xs tracking-widest shadow-xl bg-surface-inverse text-surface-inverse-foreground hover:bg-primary transition-all group"
+            className="flex-[2] rounded-lg font-bold text-xs tracking-widest shadow-xl bg-surface-inverse text-surface-inverse-foreground hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all group"
           >
             <Zap size={18} className="group-hover:animate-pulse mr-2" />
             {isWritePending ? (mode === 'create' ? '부서 등록 중…' : '부서 수정 중…') : mode === 'create' ? '부서 등록' : '정보 수정'}

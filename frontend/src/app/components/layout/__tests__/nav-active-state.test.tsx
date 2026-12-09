@@ -1,13 +1,16 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MenuInfo } from '@/types/foundation/menu';
-import { NavItem, NavQueryScope } from '../NavItem';
+import { NavBookmarkSlot, NavItem, NavQueryScope } from '../NavItem';
+import { NavBookmarkToggle } from '../NavBookmarkToggle';
 
 const mocks = vi.hoisted(() => ({
   pathname: '/',
   searchParams: new URLSearchParams(),
   setSidebarOpen: vi.fn(),
+  getMyBookmarkStatus: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -17,6 +20,14 @@ vi.mock('next/navigation', () => ({
 
 vi.mock('@/contexts/LayoutContext', () => ({
   useLayout: () => ({ setSidebarOpen: mocks.setSidebarOpen }),
+}));
+
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'staff01', authorizationVersion: 'v1' } }),
+}));
+
+vi.mock('@/services/business/user/MenuService', () => ({
+  menuService: { getMyBookmarkStatus: mocks.getMyBookmarkStatus, addBookmark: vi.fn(), removeBookmark: vi.fn() },
 }));
 
 function menu(overrides: Partial<MenuInfo>): MenuInfo {
@@ -155,6 +166,62 @@ describe('메뉴 활성 표시가 화면 내 상호작용에 살아남는다', (
     render(<NavItem item={menu({ menuNm: '업무 허브', modernRoute: '/admin/work-hub' })} />);
 
     expect(activeLink('업무 허브')).not.toHaveAttribute('aria-current');
+  });
+
+  it('다크에서도 활성·호버 면이 사이드바 바탕과 갈린다 — surface-inverse 는 다크 card 와 같은 값이라 accent 면과 그 전경색을 짝으로 둔다', () => {
+    mocks.pathname = '/admin/system/logs/login';
+    mocks.searchParams = new URLSearchParams();
+
+    render(
+      <>
+        <NavItem item={menu({ menuNo: 10, menuNm: '로그관리', children: [
+          menu({ menuNo: 11, menuNm: '로그인 로그', upMenuSn: 10, modernRoute: '/admin/system/logs/login' }),
+          menu({ menuNo: 12, menuNm: '접속 로그', upMenuSn: 10, modernRoute: '/admin/system/logs/access' }),
+        ] })} />
+        <NavItem item={menu({ menuNo: 20, menuNm: '대시보드', modernRoute: '/admin/dashboard' })} />
+      </>,
+    );
+
+    // 활성 상위 행: 면·글자·아이콘 모두 다크 짝이 있다. 호버 면은 hover:bg-surface-inverse 가 더 구체적이라 dark:hover: 짝이 있어야 한다.
+    const activeParentRow = screen.getByRole('button', { name: /로그관리/ }).firstElementChild!;
+    expect(activeParentRow).toHaveClass('bg-surface-inverse', 'dark:bg-accent', 'dark:text-accent-foreground', 'dark:hover:bg-accent', 'dark:hover:text-accent-foreground');
+    expect(screen.getByTestId('icon-filetext')).toHaveClass('text-primary', 'dark:text-accent-foreground');
+
+    // 활성 하위 행의 점 표지도 다크 accent 면 위에서 전경색으로 그린다.
+    const activeChildRow = activeLink('로그인 로그').firstElementChild!;
+    expect(activeChildRow).toHaveClass('dark:bg-accent');
+    expect(activeChildRow.querySelector('.rounded-full')).toHaveClass('bg-primary', 'dark:bg-accent-foreground', 'dark:border-accent-foreground');
+
+    // 비활성 행은 호버 때만 면이 바뀌고, 아이콘은 반전된 면 위 글자와 같은 전경색으로 바뀐다.
+    const inactiveRow = activeLink('대시보드').firstElementChild!;
+    expect(inactiveRow).not.toHaveClass('dark:bg-accent');
+    expect(inactiveRow).toHaveClass('hover:bg-surface-inverse', 'dark:hover:bg-accent', 'dark:hover:text-accent-foreground');
+    expect(screen.getByTestId('icon-layoutdashboard')).toHaveClass('text-muted-foreground', 'group-hover:text-surface-inverse-foreground');
+  });
+
+  it('다크 accent 면 위의 즐겨찾기 별과 그 초점 고리도 면의 전경색을 쓴다 — 별은 링크의 형제라 행의 전경색을 물려받지 않는다', async () => {
+    mocks.pathname = '/admin/system/logs/login';
+    mocks.searchParams = new URLSearchParams();
+    mocks.getMyBookmarkStatus.mockResolvedValue({ bookmarks: [{ menuNo: 11, menuNm: '로그인 로그' }], unavailableCount: 0 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
+    // 사이드바가 채우는 슬롯과 같은 모양 — 실제 별 단추(NavBookmarkToggle)를 말단 행 옆에 그린다.
+    render(
+      <QueryClientProvider client={client}>
+        <NavBookmarkSlot value={(item) => <NavBookmarkToggle menuNo={item.menuNo} menuNm={item.menuNm} />}>
+          <NavItem item={menu({ menuNo: 11, menuNm: '로그인 로그', modernRoute: '/admin/system/logs/login' })} />
+        </NavBookmarkSlot>
+      </QueryClientProvider>,
+    );
+
+    const star = screen.getByRole('button', { name: '로그인 로그 즐겨찾기' });
+    await waitFor(() => expect(star).toHaveAttribute('aria-pressed', 'true'));
+    // 즐겨찾기한 활성 말단 행: 행 면은 다크에서 accent 다.
+    expect(activeLink('로그인 로그')).toHaveAttribute('aria-current', 'page');
+    expect(activeLink('로그인 로그').firstElementChild).toHaveClass('dark:bg-accent', 'dark:hover:bg-accent');
+    // 그 면 위의 켜진 별과 키보드 초점 고리는 라이트에서 primary, 다크에서 accent 의 전경색이다.
+    expect(star).toHaveClass('text-primary', 'dark:text-accent-foreground');
+    expect(star).toHaveClass('focus-visible:ring-primary', 'dark:focus-visible:ring-accent-foreground');
   });
 });
 

@@ -151,4 +151,25 @@ describe('ScheduleCalendarClient 장기 일정 표시', () => {
     expect(within(screen.getByRole('list', { name: '표시 일정' })).getAllByRole('listitem')
       .map(row => row.textContent)).toEqual(['윤년 점검']);
   });
+
+  // 날짜 칸은 줄지 않는 고정 폭이다. sm 미만에서 카드 테두리 2 + 카드 여백 8×2 + 달력 여백 0 + 36×7 = 270px 라
+  //   320 폭(가용 272px)에서도 가로로 넘치지 않는다. jsdom 은 배치를 재지 않으므로 그 계산의 입력인 클래스를 고정한다.
+  it('좁은 폭에서는 36px 칸과 작은 여백으로 달력을 두고 sm 부터 월간 크기로 키운다', () => {
+    const { container } = render(<ScheduleCalendarClient initialYmd="20270201" />);
+    const tokens = (el: Element | null | undefined) => (el?.getAttribute('class') ?? '').split(/\s+/);
+
+    const cell = container.querySelector<HTMLElement>('[role="gridcell"][data-day="2027-02-15"]');
+    expect(tokens(cell)).toEqual(expect.arrayContaining(['size-9', 'sm:size-12']));
+    expect(tokens(cell?.querySelector('button'))).toEqual(expect.arrayContaining(['e2e-day-button', 'size-9', 'sm:size-12']));
+    expect(tokens(container.querySelector('th[scope="col"]'))).toEqual(expect.arrayContaining(['w-9', 'sm:w-12']));
+
+    const card = container.querySelector('[role="grid"]')?.closest('.rounded-md.border');
+    expect(tokens(card)).toEqual(expect.arrayContaining(['p-2', 'sm:p-[var(--filter-pad)]']));
+    // 달력 루트의 기본 p-3 은 sm 부터만 둔다(twMerge 가 호출부 여백으로 바꾼다).
+    const calendarRoot = card?.firstElementChild;
+    expect(tokens(calendarRoot)).toEqual(expect.arrayContaining(['p-0', 'sm:p-3']));
+    expect(tokens(calendarRoot)).not.toContain('p-3');
+    // 바깥 격자의 기본 열이 auto 면 카드와 아래 목록이 내용 폭만큼 넓어진다 — 좁은 폭에서는 화면 폭을 넘지 않는 열로 둔다.
+    expect(tokens(card?.parentElement)).toEqual(expect.arrayContaining(['grid-cols-[minmax(0,1fr)]', 'lg:grid-cols-[auto_1fr]']));
+  });
 });

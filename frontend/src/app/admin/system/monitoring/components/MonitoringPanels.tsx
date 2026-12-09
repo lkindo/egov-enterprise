@@ -19,7 +19,7 @@ export function NavButton({ tab, icon, label, active, onClick }: { tab: string, 
       onClick={onClick}
       className={cn(
         'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-3 text-[length:var(--font-size-body)] font-medium transition-colors',
-        active ? 'bg-muted text-primary' : 'text-muted-foreground hover:text-foreground',
+        active ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
       )}
     >
       <span aria-hidden="true" className="shrink-0">{icon}</span>
@@ -47,9 +47,9 @@ export function StatusIndicator({ label, status, icon: Icon }: { label: string, 
             isUp ? "bg-success" : isUnknown ? "bg-warning" : "bg-destructive"
           )}
         />
-        {/* 상태는 색이 아니라 이 문자열이 말한다 — 점은 보조 신호다(WCAG 1.4.1). */}
+        {/* 상태는 색이 아니라 이 문자열이 말한다 — 점은 보조 신호다(WCAG 1.4.1). 읽지 못했거나 값이 없으면 '상태 미확인'이다. */}
         <span className="text-lg font-semibold text-surface-inverse-foreground">
-          {status}
+          {isUnknown ? '상태 미확인' : status}
         </span>
       </div>
     </div>

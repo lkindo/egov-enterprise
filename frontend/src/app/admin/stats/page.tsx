@@ -4,9 +4,10 @@ import { statsAdminService, type StatsPoint } from '@/services/foundation/system
 import IntelligenceHubClient from './IntelligenceHubClient';
 import AdminStatsClient from './AdminStatsClient';
 import { SummaryStats } from '@/types/foundation/stats';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 export const metadata = {
-  title: '관리자 통계 | 전자정부 프레임워크',
+  title: `관리자 통계 | ${SITE_IDENTITY.frameworkName}`,
   description: '최근 1개월 접속 집계와 누적 현황을 확인합니다',
 };
 

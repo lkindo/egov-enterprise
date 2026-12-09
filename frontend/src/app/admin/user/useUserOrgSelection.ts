@@ -3,10 +3,9 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
-import { userOrgKeys } from '@/queries/user-org-keys';
 import type { UserManage } from '@/types/foundation/user';
 import type { Department } from '@/services/foundation/system/DeptAdminService';
-import { DEPT_MEMBER_PREVIEW, formatDeptMembersLabel } from './UserOrgHubParts';
+import { DEPT_MEMBER_PREVIEW, formatDeptMembersLabel, userDetailQueryOptions } from './UserOrgHubParts';
 import type { useDeptTree } from './useDeptTree';
 import type { UserOrgTab } from './user-org-prefetch';
 
@@ -59,9 +58,9 @@ export function useUserOrgSelection({ activeTab, selectedItemId, users, departme
    * 실존 상세 API(GET /admin/system/users/{userId})로 전체 레코드를 가져와 패널·수정 폼에 쓴다.
    */
   // [V2_156] isFetching — 409·부서 이동 뒤 상세를 다시 읽는 동안에는 수정 창을 열지 않는다(옛 편집 버전을 잡지 않게).
+  // 상세 패널(UserOrgDetailPanel)도 같은 옵션으로 이 조회의 진행·실패 상태를 읽는다.
   const { data: selectedUserDetail, isFetching: isSelectedUserDetailFetching } = useQuery({
-    queryKey: userOrgKeys.userDetail.detail(selectedItemId),
-    queryFn: () => userAdminService.getUser(selectedItemId as string),
+    ...userDetailQueryOptions(selectedItemId),
     enabled: Boolean(selectedUser) && activeTab !== 'DEPTS',
   });
   const displayedUser: UserManage | undefined =

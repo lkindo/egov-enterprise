@@ -181,7 +181,7 @@ export function SmartOnboardingHub() {
           </div>
           <div className="absolute bottom-10 left-10 flex items-center gap-3">
             <div className="w-2 h-2 rounded-full bg-primary animate-ping" />
-            <span className="text-xs font-bold text-surface-inverse-muted tracking-[0.4em]">{t('onboardingSpotlight')}</span>
+            <span className="text-xs font-bold text-surface-inverse-muted">{t('onboardingSpotlight')}</span>
           </div>
         </div>
 
@@ -200,7 +200,7 @@ export function SmartOnboardingHub() {
             <div className="space-y-4 animate-in fade-in slide-in-from-right-4 duration-700">
               <div className="flex items-center gap-2">
                 <div className="h-px w-8 bg-primary" />
-                <span className="text-xs font-bold text-surface-inverse-muted tracking-[0.3em]">{t('userGuide')}</span>
+                <span className="text-xs font-bold text-surface-inverse-muted">{t('userGuide')}</span>
               </div>
               <DialogTitle id="smart-onboarding-title" className="text-3xl font-bold tracking-tighter text-surface-inverse-foreground leading-[1.1]">
                 {steps[currentStep]?.title}
@@ -210,20 +210,23 @@ export function SmartOnboardingHub() {
               </DialogDescription>
             </div>
 
+            {/* 체크 아이콘은 고정 남색 면의 전경색을 쓴다 — 모드 따라 바뀌는 *-emphasis 는 라이트에서 어두운 값이라 이 면 위에서 묻힌다. */}
             <div className="flex flex-col gap-4">
               <div className="flex items-center gap-3">
-                <CheckCircle2 size={16} className="text-success-emphasis" />
+                <CheckCircle2 size={16} className="text-surface-inverse-foreground" />
                 <span className="text-sm font-bold text-surface-inverse-foreground">{t('onboardingHighlight1')}</span>
               </div>
               <div className="flex items-center gap-3">
-                <CheckCircle2 size={16} className="text-success-emphasis" />
+                <CheckCircle2 size={16} className="text-surface-inverse-foreground" />
                 <span className="text-sm font-bold text-surface-inverse-foreground">{t('onboardingHighlight2')}</span>
               </div>
             </div>
           </div>
 
           <div className="flex items-center justify-between gap-4 pt-10 border-t border-surface-inverse-border">
-            <Button variant="ghost" onClick={prevStep} className={cn("rounded-lg font-bold px-6 text-surface-inverse-muted hover:text-surface-inverse-foreground transition-all", currentStep === 0 && "invisible")}>
+            {/* 창 면은 모드와 무관하게 남색(surface-inverse)이다 — ghost 의 hover:bg-muted 를 그대로 두면 라이트에서 연회색 칸 위
+                흰 글자가 된다. 닫기 단추와 같은 반투명 전경색 면으로 덮는다. */}
+            <Button variant="ghost" onClick={prevStep} className={cn("rounded-lg font-bold px-6 text-surface-inverse-muted hover:bg-surface-inverse-foreground/5 hover:text-surface-inverse-foreground transition-all", currentStep === 0 && "invisible")}>
               <ChevronLeft size={20} /> {t('onboardingPrev')}
             </Button>
 
@@ -233,7 +236,8 @@ export function SmartOnboardingHub() {
                   {currentStep === 0 ? t('onboardingStartTour') : t('onboardingNextFeature')} <ArrowRight size={18} />
                 </Button>
               ) : (
-                <Button onClick={handleComplete} className="rounded-lg font-bold px-12 bg-success text-success-foreground shadow-[0_15px_30px_-5px_rgba(16,185,129,0.3)] hover:scale-[1.05] active:scale-95 transition-all gap-3">
+                // 기본 변형의 호버 면(primary 계열)을 덮는다 — 남겨 두면 호버 때 초록이 파랑으로 바뀌고 다크에서 글자 대비가 4.5:1 아래다.
+                <Button onClick={handleComplete} className="rounded-lg font-bold px-12 bg-success text-success-foreground hover:bg-success/90 shadow-[0_15px_30px_-5px_rgba(16,185,129,0.3)] hover:scale-[1.05] active:scale-95 transition-all gap-3">
                   {t('onboardingFinish')} <CheckCircle2 size={18} />
                 </Button>
               )}

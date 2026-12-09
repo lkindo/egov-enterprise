@@ -99,20 +99,19 @@ export class PromotionPage {
 
     private async clickSubmitAndWait() {
         console.log('>>> [Promotion] Clicking submit button...');
-        // 모달 푸터의 실제 제출 버튼 텍스트는 '운영 배포'(신규)/'자산 수정'(수정)뿐.
-        // ('등록'|'저장'을 넣으면 모달을 여는 '신규 배너/팝업 등록' 버튼이 .first()로 먼저 매칭돼 폼이 제출되지 않았음.)
-        const submitBtn = this.page.getByRole('button', { name: /운영 배포|자산 수정/i }).first();
+        // 제출 단추 이름은 '배너 등록'·'팝업 등록'(신규)/'자산 수정'(수정)이다. 모달을 여는 '신규 배너/팝업 등록' 단추와
+        // 겹치지 않게 대화상자 안에서 이름 전체가 일치하는 것만 고른다.
+        const dialog = this.page.getByRole('dialog');
+        const submitBtn = dialog.getByRole('button', { name: /^(배너 등록|팝업 등록|자산 수정)$/ });
         await submitBtn.waitFor({ state: 'visible', timeout: 5000 });
         // [2026-09-02] `force: true` 를 걷어낸다. 위에서 visible 을 이미 기다렸고, force 는
         //   그 위에 안정성·오버레이·포인터 수신 검사를 건너뛴다 — 가려진 버튼도 통과한다.
         await submitBtn.click();
         console.log('>>> [Promotion] Submit button clicked, waiting for response...');
-        // [2026-07-27] 종전에는 3초 blind wait 이었다. 그러면 **등록이 실패해도 그냥 지나간다** —
-        //   검증 대상이 "무엇이 일어났는가"가 아니라 "시간이 지났는가"였기 때문이다.
-        //   실제 완료 신호는 모달이 닫히는 것이다(성공 시에만 닫힌다). 실패하면 모달이 열린 채
-        //   남으므로 여기서 즉시·명확하게 실패한다.
+        // 완료 신호는 모달이 닫히는 것이다(성공할 때만 닫힌다). 단추가 아니라 대화상자를 기다린다 — 저장 중에는
+        //   단추 이름이 진행 문구로 바뀌어, 단추를 기다리면 닫히기 전에 통과한다. 실패하면 모달이 열린 채 남아 여기서 실패한다.
         await expect(
-            submitBtn,
+            dialog,
             '등록 모달이 닫히지 않았다 — 제출이 실패했거나 유효성 오류가 남아 있다',
         ).toBeHidden({ timeout: 15000 });
         console.log('>>> [Promotion] Creation step completed');

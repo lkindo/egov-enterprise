@@ -12,6 +12,7 @@ import { useRememberedListConditions } from '@/lib/hooks/use-remembered-list-con
 import { clearTargetHandoff, useTargetHandoff } from '@/lib/navigation/target-handoff';
 import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
+import { Button } from '@/components/ui/button';
 import { useToast } from '@/app/components/ui/toast';
 import { exportCapExceededMessage, isOverExportCap, requestFullExport } from '@/app/components/patterns/full-result-export';
 import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reason-dialog';
@@ -81,7 +82,7 @@ const SystemLogsLoginClient = () => {
     // [Wave 4 GAP-UI-001] 발생시점 열은 서버가 접속일시로 목록 전체를 정렬한다(인덱스가 받치는 열). 비우면 최신순이다.
     const [sort, setSort] = useState<ServerSortState>({});
 
-    const { data, isLoading, error, refetch } = useQuery<PageResponse<LoginLog>>({
+    const { data, isLoading, isError, isPlaceholderData, error, refetch } = useQuery<PageResponse<LoginLog>>({
         queryKey: ['admin-logs-login', page, pageSize, searchKeyword, sort, periodToParams(period)],
         queryFn: () => systemLogAdminService.getLoginLogs({
             page,
@@ -152,7 +153,7 @@ const SystemLogsLoginClient = () => {
         {
             header: '접속IP',
             accessor: (item: LoginLog) => (
-                <div className="flex items-center gap-2 font-mono text-xs font-bold text-muted-foreground/80 tabular-nums">
+                <div className="flex items-center gap-2 font-mono text-xs font-bold text-muted-foreground tabular-nums">
                     {item.loginIp || '-'}
                 </div>
             ),
@@ -161,8 +162,9 @@ const SystemLogsLoginClient = () => {
         {
             header: '구분',
             sortKey: 'loginMthd',
+            // 가운데 정렬은 표 모드(md 이상)에서만 — md 미만 카드에서는 다른 칸처럼 값이 라벨 옆 왼쪽에 붙는다.
             accessor: (item: LoginLog) => (
-                <div className="flex items-center justify-center">
+                <div className="flex items-center md:justify-center">
                     <span className={`px-2 py-0.5 rounded-md text-xs font-bold border tracking-tighter ${
                         item.loginMthd === 'LOGIN' ? 'bg-hub-indigo/10 text-hub-indigo border-hub-indigo/20' : 'bg-muted text-muted-foreground border-border'
                     }`}>
@@ -176,7 +178,7 @@ const SystemLogsLoginClient = () => {
             // 계약에 존재하는 실제 값(errOccrrAt/errorCode)만 표기한다.
             header: '오류',
             accessor: (item: LoginLog) => (
-                <div className="flex items-center justify-center">
+                <div className="flex items-center md:justify-center">
                     {item.errOccrrAt === 'Y' ? (
                         <span
                             className="px-2 py-0.5 rounded-md text-xs font-bold border bg-destructive/10 text-destructive-emphasis border-destructive/40"
@@ -219,24 +221,29 @@ const SystemLogsLoginClient = () => {
             }
             toolbarActions={
                 <>
-                    {/* 현재 페이지 CSV(기존 자산) — 전체 결과 xlsx 와 라벨로 범위를 구분한다. */}
+                    {/* 현재 페이지 CSV(기존 자산) — 전체 결과 xlsx 와 라벨로 범위를 구분한다.
+                        첫 조회 중·실패·이전 쪽 자리표시 데이터일 때는 잠근다 — 실패가 0행 파일로, 이전 쪽 행이 지금 쪽으로 나간다.
+                        확인된 0건은 잠그지 않는다. */}
                     <DataExportExcel
             scope="page"
                         data={logs}
                         headers={EXPORT_HEADERS}
                         filename="로그인로그"
-                        className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
+                        disabled={isPlaceholderData || data === undefined || isError}
+                        className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary disabled:opacity-40"
                     />
                     {/* 전체 결과 xlsx — 로그 5종 공통 서버 스트리밍 export. */}
                     {canExport ? (
-                    <button
+                    <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={handleFullExport}
-                        className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-primary/40 px-3 text-xs font-bold text-primary transition-colors hover:bg-primary/5"
+                        className="gap-2 border-primary/40 text-xs font-bold text-primary hover:bg-primary/5 hover:text-primary"
                     >
                         <FileDown size={16} aria-hidden="true" />
                         전체 결과 엑셀 다운로드
-                    </button>
+                    </Button>
                     ) : null}
                 </>
             }

@@ -71,7 +71,7 @@ describe('CommonCodeChangeHistoryDialog', () => {
     const dialog = await screen.findByRole('dialog', { name: '사용자 상태 변경 이력' });
     await within(dialog).findByText('상세 코드 ACTIVE');
 
-    fireEvent.click(within(dialog).getByRole('link', { name: '다음 페이지로 이동' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '다음 페이지로 이동' }));
     await waitFor(() => expect(mocks.getHistory).toHaveBeenLastCalledWith({ cdId: 'GRP1' }, 2, 10));
   });
 

@@ -36,8 +36,8 @@ export async function createComment(prevState: unknown, formData: FormData): Pro
   if (!ansCn || ansCn.trim() === '') {
     return {
       success: false,
-      message: '댓글 내용을 입력해주세요.',
-      fieldErrors: { ansCn: '댓글 내용을 입력해주세요.' },
+      message: '댓글 내용을 입력해 주세요.',
+      fieldErrors: { ansCn: '댓글 내용을 입력해 주세요.' },
     };
   }
 
@@ -111,8 +111,8 @@ export async function updateComment(prevState: unknown, formData: FormData): Pro
   if (!ansCn || ansCn.trim() === '') {
     return {
       success: false,
-      message: '댓글 내용을 입력해주세요.',
-      fieldErrors: { ansCn: '댓글 내용을 입력해주세요.' },
+      message: '댓글 내용을 입력해 주세요.',
+      fieldErrors: { ansCn: '댓글 내용을 입력해 주세요.' },
     };
   }
 

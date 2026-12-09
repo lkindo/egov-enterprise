@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CmsHomeIntro } from '../CmsHomeIntro';
 import type { CmsDocument } from '@/lib/cms/document';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
 const cms = vi.hoisted(() => ({ getHomeIntro: vi.fn() }));
 
@@ -114,5 +115,14 @@ describe('CmsHomeIntro — 업무 홈 맨 위 소개(ADR-0042)', () => {
     expect(status).toHaveTextContent('아래 업무 홈 내용은 그대로 쓸 수 있습니다.');
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(await screen.findByRole('heading', { level: 2, name: '기관 업무 안내' })).toBeInTheDocument();
+  });
+
+  // 앱 기본은 첫 조회의 5xx 를 오류 경계로 올린다. 소개는 업무 홈의 보조 조각이라 스스로 실패를 말하고 업무 홈을 막지 않는다.
+  it('첫 조회가 5xx 로 실패해도 오류 경계로 올리지 않고 소개 자리에서 실패를 알린다', async () => {
+    cms.getHomeIntro.mockRejectedValue(Object.assign(new Error('HTTP 503'), { response: { status: 503 } }));
+    render(<QueryClientProvider client={createAppQueryClient()}><CmsHomeIntro /></QueryClientProvider>);
+    const status = await screen.findByRole('status', {}, { timeout: 5000 });
+    expect(status).toHaveTextContent('업무 홈 소개를 불러오지 못했습니다.');
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeEnabled();
   });
 });

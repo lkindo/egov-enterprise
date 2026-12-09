@@ -1,9 +1,10 @@
 import type { PropsWithChildren } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ExternalHrListItem } from '@/services/foundation/operation/ExternalHrAdminService';
 import type { PageResponse } from '@/types/foundation/system';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import ExternalHrClient from '../ExternalHrClient';
 
 /**
@@ -13,7 +14,12 @@ import ExternalHrClient from '../ExternalHrClient';
  * 첫 응답 전에는 툴바가 "총 0건" 을 보이고 읽어 줬다(불러오는 중을 '데이터 없음' 으로 말한다). 받은 값이 없으면 비우고,
  * 서버가 미리 채운 값은 그대로 보인다.
  */
-const mocks = vi.hoisted(() => ({ getExternalHrList: vi.fn(), getEvents: vi.fn() }));
+type Pagination = { onPageSizeChange: (size: number) => void };
+const mocks = vi.hoisted(() => ({
+  getExternalHrList: vi.fn(),
+  getEvents: vi.fn(),
+  pagination: undefined as Pagination | undefined,
+}));
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['EXT_HR_READ'], authorizationVersion: 'v1' } }) }));
 vi.mock('next/navigation', () => ({
@@ -38,9 +44,12 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({
   ),
 }));
 vi.mock('@/app/components/patterns/keyword-filter', () => ({ KeywordFilter: () => null }));
-// 실패 시험이 실패 상태에 닿은 뒤에 보게, 표가 받은 오류만 드러낸다.
+// 실패 시험이 실패 상태에 닿은 뒤에 보게, 표가 받은 오류를 드러낸다(쪽당 건수 변경은 표의 pagination 으로 부른다).
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ error }: { error?: unknown }) => <div data-testid="table-error">{error ? '조회 실패' : ''}</div>,
+  StandardDataTable: ({ error, pagination }: { error?: unknown; pagination: Pagination }) => {
+    mocks.pagination = pagination;
+    return <div data-testid="table-error">{error ? '조회 실패' : ''}</div>;
+  },
 }));
 
 const HR: ExternalHrListItem = { evntSn: 1, otsdHrId: 'HR-001', otsdHrNm: '홍길동' };
@@ -57,6 +66,7 @@ function renderList(initialPage: PageResponse<ExternalHrListItem> | null) {
 describe('외부인사 — 셸 툴바의 총 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.pagination = undefined;
     window.localStorage.clear();
     mocks.getEvents.mockResolvedValue({ list: [], total: 0, page: 1, size: 100, totalPage: 0 });
   });
@@ -103,5 +113,21 @@ describe('외부인사 — 셸 툴바의 총 건수', () => {
 
     await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('shell-total-count')).toHaveTextContent('12');
+  });
+
+  it('쪽당 건수를 바꾸면 미리 채운 10건을 그 크기의 값으로 쓰지 않고 다시 조회한다', async () => {
+    mocks.getExternalHrList.mockReturnValue(new Promise(() => undefined));
+    // 앱 QueryClient 는 받은 값을 60초 동안 신선하게 본다 — 선채움이 새 키에 들어가면 그동안 다시 조회하지 않는다.
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <ExternalHrClient initialPage={{ list: [HR], total: 12, page: 1, size: 10, totalPage: 2 }} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.pagination).toBeDefined());
+    expect(mocks.getExternalHrList).not.toHaveBeenCalled();
+
+    act(() => mocks.pagination?.onPageSizeChange(20));
+
+    await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 })));
   });
 });

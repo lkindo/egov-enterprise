@@ -231,7 +231,7 @@ export default function MasterDetailSample() {
       title="코드 그룹 관리"
       headingLevel={2}
       showBreadcrumb={false}
-      description="A2 마스터-디테일 + A3 인라인 편집 — 왼쪽에서 고르고 오른쪽 칸에서 고칩니다."
+      description="A2 마스터-디테일 + A3 인라인 편집 — 코드 그룹 목록에서 고르고 상세 칸에서 고칩니다."
       masterTitle="코드 그룹"
       masterDescription={<span className="tabular-nums">{visible.length}개</span>}
       masterTools={(

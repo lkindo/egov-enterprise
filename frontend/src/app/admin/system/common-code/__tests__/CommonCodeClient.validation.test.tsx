@@ -207,6 +207,19 @@ describe('CommonCodeClient structure form validation', () => {
     expect(mocks.saveGroup).not.toHaveBeenCalled();
   });
 
+  // 공용 Textarea 는 md 이상에서 14px(md:text-sm)로 키운다 — 설명칸은 모든 폭에서 12px 를 유지해야 둘이 함께 남지 않는다.
+  it.each([
+    { label: '상세 코드', opener: /신규 상세 코드 등록/, placeholder: /코드 사용처 및 시스템 제약 조건 설명/ },
+    { label: '분류', opener: '분류 등록', placeholder: /이 분류가 무엇을 묶는지 설명/ },
+    { label: '그룹', opener: '그룹 등록', placeholder: /이 그룹의 용도와 제약 설명/ },
+  ])('$label 등록 창의 설명칸은 넓은 화면에서도 작은 글자 크기를 유지한다', ({ opener, placeholder }) => {
+    renderClient();
+    fireEvent.click(screen.getByRole('button', { name: opener }));
+    const description = screen.getByPlaceholderText(placeholder);
+    expect(description).toHaveClass('text-xs', 'md:text-xs');
+    expect(description).not.toHaveClass('md:text-sm');
+  });
+
   it('CommonCodeDetailModal 을 단독 렌더해 필수 코드 식별자가 비면 write 하지 않는다', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(

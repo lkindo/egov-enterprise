@@ -25,10 +25,10 @@ const columns: Column<TestRow>[] = [
 ];
 
 type TestTableOverrides = Partial<
-  Omit<StandardDataTableProps<TestRow>, 'onRowClick' | 'rowActionLabel'>
+  Omit<StandardDataTableProps<TestRow>, 'onRowClick' | 'rowActionLabel' | 'rowActionText'>
 > & (
-  | { onRowClick: (item: TestRow) => void; rowActionLabel: RowActionLabel<TestRow> }
-  | { onRowClick?: undefined; rowActionLabel?: never }
+  | { onRowClick: (item: TestRow) => void; rowActionLabel: RowActionLabel<TestRow>; rowActionText?: RowActionLabel<TestRow> }
+  | { onRowClick?: undefined; rowActionLabel?: never; rowActionText?: never }
 );
 
 function renderTable(overrides: TestTableOverrides = {}) {
@@ -59,6 +59,61 @@ describe('StandardDataTable', () => {
     // "이게 무슨 값인지" 알 수 없게 된다.
     expect(labels).toContain('이름');
     expect(labels).toContain('상태');
+  });
+
+  it('머리 글자를 숨긴 열은 카드 라벨을 내지 않는다 — 빈 라벨은 카드에 빈 라벨 칸을 남긴다', () => {
+    renderTable({
+      columns: [
+        { header: '이름', accessor: 'name' },
+        { header: '작업', accessor: (row) => `${row.state} 열기`, hideHeader: true },
+      ],
+    });
+
+    const firstBodyRow = within(screen.getByRole('table')).getAllByRole('row')[1];
+    const [nameCell, actionCell] = within(firstBodyRow!).getAllByRole('cell');
+    expect(nameCell).toHaveAttribute('data-label', '이름');
+    expect(actionCell).not.toHaveAttribute('data-label');
+    // 화면 낭독기에는 머리칸 이름이 그대로 남는다.
+    expect(screen.getByRole('columnheader', { name: '작업' })).toBeInTheDocument();
+  });
+
+  it('본문 셀 글자 크기는 밀도 토큰(--font-size-body)을 따르고 줄 높이는 20px 로 둔다', () => {
+    renderTable();
+
+    const firstBodyRow = within(screen.getByRole('table')).getAllByRole('row')[1];
+    for (const cell of within(firstBodyRow!).getAllByRole('cell')) {
+      expect(cell).toHaveClass('text-[length:var(--font-size-body)]', 'leading-5');
+      // 고정 text-sm 이면 compact 밀도(13px)에서도 셀 글자가 14px 로 남는다.
+      expect(cell).not.toHaveClass('text-sm');
+    }
+  });
+
+  it('머리글 내용 상자는 인라인이라 열 className 의 text-align(text-right·text-center)을 따른다', () => {
+    renderTable({
+      columns: [
+        { header: '이름', accessor: 'name', sortKey: 'name', className: 'text-right' },
+        { header: '상태', accessor: 'state', className: 'text-center' },
+      ],
+    });
+
+    const sortButton = within(screen.getByRole('columnheader', { name: '이름' })).getByRole('button', { name: /이름/ });
+    expect(sortButton).toHaveClass('inline-flex');
+    expect(sortButton).not.toHaveClass('flex');
+    const plainHeaderBox = screen.getByRole('columnheader', { name: '상태' }).firstElementChild;
+    expect(plainHeaderBox).toHaveClass('inline-flex');
+    expect(plainHeaderBox).not.toHaveClass('flex');
+  });
+
+  it('정렬 단추·스크롤 상자의 초점 고리는 고대비(forced-colors)에서도 윤곽선이 남는 focus-visible:outline-hidden 을 쓴다', () => {
+    const { container } = renderTable({ columns: [{ header: '이름', accessor: 'name', sortKey: 'name' }] });
+
+    const sortButton = screen.getByRole('button', { name: /이름/ });
+    const region = container.querySelector<HTMLElement>('[data-slot="standard-data-table-scroll-region"]')!;
+    for (const element of [sortButton, region]) {
+      expect(element).toHaveClass('focus-visible:outline-hidden', 'focus-visible:ring-2');
+      // outline-none 은 outline-style 만 지우고 강제 색상 모드의 대체 윤곽선이 없어, 그림자 고리가 사라지면 초점이 보이지 않는다.
+      expect(element).not.toHaveClass('outline-none');
+    }
   });
 
   it('표에 접근 가능한 이름을 제공하고 클릭 콜백이 없으면 모바일 카드를 버튼으로 노출하지 않는다', () => {
@@ -213,6 +268,26 @@ describe('StandardDataTable', () => {
     await user.keyboard('{Enter}');
     expect(onRowClick).toHaveBeenCalledOnce();
     expect(onRowClick).toHaveBeenCalledWith(rows[0]);
+  });
+
+  it('행 동작 단추는 짧은 글자를 그리고 접근 이름은 어느 행인지까지 말한다', () => {
+    renderTable({
+      onRowClick: vi.fn(),
+      rowActionLabel: (row) => `${row.name} 상세 열기`,
+      rowActionText: '상세 열기',
+    });
+
+    expect(screen.getByRole('button', { name: '홍길동 상세 열기' })).toHaveTextContent(/^상세 열기$/);
+  });
+
+  it('보이는 글자가 접근 이름에 들어 있지 않으면 이름 전체를 그린다', () => {
+    renderTable({
+      onRowClick: vi.fn(),
+      rowActionLabel: (row) => `${row.name} 상세 열기`,
+      rowActionText: () => '자세히',
+    });
+
+    expect(screen.getByRole('button', { name: '홍길동 상세 열기' })).toHaveTextContent(/^홍길동 상세 열기$/);
   });
 
   it('키 접근자와 함수 접근자를 데스크톱·모바일 뷰에 동일하게 렌더링한다', () => {
@@ -512,7 +587,8 @@ describe('StandardDataTable', () => {
   it('불러오는 동안 표를 busy 로 표시하고 보조기술에 진행 상태를 알린다', () => {
     const { container } = renderTable({ data: [], loading: true, accessibleLabel: '사용자 목록' });
 
-    expect(screen.getByRole('status')).toHaveTextContent('사용자 목록을(를) 불러오는 중…');
+    // 이름은 받침 유무가 섞인 동적 값이라 조사를 붙이지 않는다('을(를)' 병기 금지).
+    expect(screen.getByRole('status')).toHaveTextContent('사용자 목록 불러오는 중…');
     expect(container.querySelector('table')).toHaveAttribute('aria-busy', 'true');
   });
 

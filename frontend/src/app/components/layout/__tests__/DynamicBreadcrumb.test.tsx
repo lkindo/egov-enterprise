@@ -62,6 +62,17 @@ describe('DynamicBreadcrumb', () => {
     expect(screen.getByText('결재함')).toHaveAttribute('aria-current', 'page');
     expect(document.querySelectorAll('[aria-current]')).toHaveLength(1);
   });
+
+  it('공백 없는 긴 이름도 좁은 폭에서 항목 안에서 접힌다 — 낱말 단위 줄바꿈(break-keep)에 한 줄보다 긴 낱말의 접기를 짝으로 둔다', async () => {
+    // 안내 페이지는 게시된 제목 전체를 마지막 항목으로 넘긴다. break-keep 만 두면 공백 없는 긴 한글 제목이 320px 에서 가로로 넘친다.
+    const longTitle = '개인정보처리방침및영상정보처리기기운영관리방침안내';
+    nav.pathname = '/pages/privacy';
+    render(<DynamicBreadcrumb customItems={[{ name: '안내' }, { name: longTitle }]} />);
+    await waitFor(() => expect(nav.getHeadMenus).toHaveBeenCalled());
+
+    const item = screen.getByText(longTitle).closest('li');
+    expect(item).toHaveClass('break-keep', '[overflow-wrap:anywhere]');
+  });
   it('[2026-11-25] 늦게 도착한 이전 주소의 메뉴 응답은 경로를 덮지 않는다', async () => {
     let releaseFirst: (value: typeof menus) => void = () => {};
     nav.getHeadMenus.mockReset()

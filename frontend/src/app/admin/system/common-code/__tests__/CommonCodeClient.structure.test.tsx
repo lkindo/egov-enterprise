@@ -20,7 +20,7 @@
  */
 
 import { createRef } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CommonCodeClient from '../CommonCodeClient';
@@ -196,6 +196,21 @@ describe('공통코드 — 분류·그룹 구조 편집', () => {
     expect(modal).toHaveTextContent('DOMAIN');
     // 편집 가능한 것처럼 보이면 "저장했는데 소속이 그대로"인 침묵 실패가 된다.
     expect(modal).toHaveTextContent('소속 분류는 이 창에서 바꿀 수 없습니다');
+    // 탐색기는 좁은 폭에서 위로 쌓이므로 위치어가 아니라 목록 이름으로 가리킨다.
+    const clusterGuide = within(modal).getByText(/소속 분류는 이 창에서 바꿀 수 없습니다/);
+    expect(clusterGuide).toHaveTextContent(
+      /^소속 분류는 이 창에서 바꿀 수 없습니다\. ‘코드 분류 및 그룹’ 목록에서 그룹을 다른 분류로 끌어다 놓은 뒤 ‘그룹 소속 저장’을 누르세요\.$/,
+    );
+    expect(clusterGuide).not.toHaveTextContent(/왼쪽|오른쪽/);
+    // 수정 창의 그룹 코드는 읽기 전용이라 회색 면으로 편집 칸과 구별하고, 편집 칸은 공용 입력 경계를 쓴다.
+    const groupCode = within(modal).getByPlaceholderText(/예: COM001/);
+    expect(groupCode).toHaveAttribute('readonly');
+    expect(groupCode).toHaveClass('read-only:bg-muted', 'border-input');
+    const groupName = within(modal).getByPlaceholderText(/그룹명 입력/);
+    expect(groupName).not.toHaveAttribute('readonly');
+    expect(groupName).toHaveClass('border-input');
+    expect(groupName).not.toHaveClass('border-none');
+    expect(groupName).not.toHaveClass('bg-muted');
   });
 
   it('그룹 등록은 소속 분류를 선택지로 제공한다 — 등록 시에는 서버가 실제로 반영한다', () => {
@@ -206,6 +221,12 @@ describe('공통코드 — 분류·그룹 구조 편집', () => {
     expect(modal).toHaveTextContent('업무 도메인 (DOMAIN)');
     expect(modal).toHaveTextContent('기타 분류 (OTHER)');
     expect(modal).not.toHaveTextContent('소속 분류는 이 창에서 바꿀 수 없습니다');
+    // 등록 창의 그룹 코드는 편집 칸이다 — 같은 Input 이 수정 창에서만 읽기 전용 면을 쓴다.
+    const groupCode = within(modal).getByPlaceholderText(/예: COM001/);
+    expect(groupCode).not.toHaveAttribute('readonly');
+    expect(groupCode).toHaveClass('border-input');
+    expect(groupCode).not.toHaveClass('border-none');
+    expect(groupCode).not.toHaveClass('bg-muted');
   });
 
   it('분류를 미사용으로 바꾸기 전에 소속 그룹이 함께 사라진다고 고지한다', async () => {

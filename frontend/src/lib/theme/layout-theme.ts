@@ -254,7 +254,10 @@ function normalizeConfig(raw: unknown): ThemeConfig {
   };
 }
 
-/** 저장과 새 로드 복원은 같은 토큰 변환을 사용한다. */
+/**
+ * 모든 토큰(색 포함)을 조건 없이 :root 인라인에 쓴다. 다크·기본색 가드가 없으므로 라이트에서 사용자가 고른 색을
+ * 그대로 적용할 때만 쓴다. 다크 저장과 새 로드 복원은 restoreThemeTokens 로 가드를 지난다.
+ */
 export function applyThemeTokens(config: ThemeConfig) {
   Object.entries(buildTokenVars(config)).forEach(([key, value]) => {
     document.documentElement.style.setProperty(key, value);

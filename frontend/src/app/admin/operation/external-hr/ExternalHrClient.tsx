@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
@@ -19,6 +19,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { Eye, Loader2, Pencil, Plus, RefreshCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useSingleFlight } from '@/hooks/use-single-flight';
+import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -128,6 +129,11 @@ const EMPTY_FORM: ExternalHrFormValues = {
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 50];
 
+const rowKey = (item: Pick<ExternalHrListItem, 'evntSn' | 'otsdHrId'>) => `${item.evntSn}:${item.otsdHrId}`;
+
+/** 표의 행. 외부인사는 (행사, 외부인사 ID) 복합키라 ID 하나로는 행사마다 같은 행 key 가 생긴다. */
+type ExternalHrRow = ExternalHrListItem & { rowKey: string };
+
 export default function ExternalHrClient({ initialPage }: { initialPage: PageResponse<ExternalHrListItem> | null }) {
   const queryClient = useQueryClient();
   // [2026-10-01] 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 조회 권한(EXT_HR_READ)만으로 들어온 사람은 종전에 눌러 본 뒤에야 403 을 만났다(표시 판정일 뿐, 서버 인가는 그대로다).
@@ -204,6 +210,9 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   const [registerLoading, setRegisterLoading] = useState(false);
   const [loadingEditKey, setLoadingEditKey] = useState<string | null>(null);
   const registerSubmitLock = useRef(false);
+  // 저장 실패 뒤의 초점은 입력 잠금이 풀린 커밋 뒤에 준다 — 아래 효과가 이 두 값을 소비한다.
+  const serverErrorAfterUnlockRef = useRef<unknown>(undefined);
+  const focusBeforeSubmitRef = useRef<Element | null>(null);
   const editFetchLock = useRef(false);
   const editRequestSeqRef = useRef(0);
   const confirm = useConfirm();
@@ -230,6 +239,8 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
     setIsModalOpen(false);
     setEditing(null);
   };
+  // 창을 열 때 form.reset 으로 기본값을 그 값에 맞추므로, 수정·조회로 연 직후는 dirty 가 아니다. 취소도 같은 확인을 거친다.
+  const requestCloseRegisterModal = useDirtyCloseGuard(form.formState.isDirty, closeRegisterModal);
 
   const openCreate = () => {
     editRequestSeqRef.current += 1;
@@ -239,8 +250,6 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
     form.reset(EMPTY_FORM);
     setIsModalOpen(true);
   };
-
-  const rowKey = (item: Pick<ExternalHrListItem, 'evntSn' | 'otsdHrId'>) => `${item.evntSn}:${item.otsdHrId}`;
 
   const openEdit = async (item: ExternalHrListItem) => {
     if (editFetchLock.current) return;
@@ -311,12 +320,18 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
       page,
       size: pageSize,
     }),
-    // SSR 프리페치 결과는 검색어·행사 필터 없는 1페이지에 한해서만 초기값으로 쓴다.
+    // SSR 프리페치 결과는 검색어·행사 필터 없는 1페이지, 프리페치와 같은 쪽당 건수(page.tsx 10건)에 한해서만 초기값으로 쓴다.
+    // 크기가 다른 키에 넣으면 그 값이 신선한 동안 다시 조회하지 않아 더 고른 행이 보이지 않는다.
     // 서버 프리페치가 실패했으면 initialPage 가 null 이므로 클라이언트가 다시 조회하고 실패를 노출한다.
-    initialData: (!searchKeyword && selectedEvntSn === undefined && page === 1 && initialPage) ? initialPage : undefined,
+    initialData: (!searchKeyword && selectedEvntSn === undefined && page === 1 && pageSize === DEFAULT_PAGE_SIZE && initialPage)
+      ? initialPage
+      : undefined,
   });
 
-  const rows: ExternalHrListItem[] = data?.list ?? [];
+  const rows = useMemo<ExternalHrRow[]>(
+    () => (data?.list ?? []).map((item) => ({ ...item, rowKey: rowKey(item) })),
+    [data],
+  );
   const totalItems = data?.total ?? 0;
   const totalPages = data?.totalPage ?? Math.ceil(totalItems / pageSize);
 
@@ -330,6 +345,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
     if (isViewOnly) return;
     if (registerSubmitLock.current) return;
     registerSubmitLock.current = true;
+    focusBeforeSubmitRef.current = document.activeElement;
     try {
       setRegisterLoading(true);
       // [2026-08-27] 종전에는 gndrCd:'M'·crTypeCd:'STANDARD' 를 덧붙여 보냈다.
@@ -348,6 +364,8 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         await externalHrAdminService.createExternalHr({ ...values });
         toast('성공적으로 등록되었습니다.', 'success');
       }
+      // 성공하면 창이 닫힌다 — 닫히는 창 안으로 초점을 되돌리지 않는다.
+      focusBeforeSubmitRef.current = null;
       const wasEditing = editing !== null;
       setIsModalOpen(false);
       setEditing(null);
@@ -356,7 +374,9 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
       if (!wasEditing && page !== 1) setPage(1);
       queryClient.invalidateQueries({ queryKey: operationKeys.externalHrRoot });
     } catch (error) {
-      if (!form.applyServerErrors(error)) {
+      if (form.applyServerErrors(error)) {
+        serverErrorAfterUnlockRef.current = error;
+      } else {
         toast(editing ? '수정 중 오류가 발생했습니다.' : '등록 중 오류가 발생했습니다.', 'error');
       }
     } finally {
@@ -365,8 +385,26 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
     }
   };
 
+  /*
+    저장 요청 중에는 fieldset 이 입력을 잠그고, 잠긴 칸은 초점을 받지 못한다. 그래서 실패 뒤의 초점은 잠금이 풀린 커밋 뒤에 다시 준다.
+    서버 필드 오류는 같은 오류를 한 번 더 걸어(앞선 초점 이동을 대체한다) 그 칸으로 보내고, 필드 오류가 아닌 실패는 잠금 때문에
+    body 로 빠진 초점을 제출 전 자리(Enter 로 제출한 입력 등)로 되돌린다. 사용자가 그사이 옮긴 초점은 빼앗지 않는다.
+  */
+  useEffect(() => {
+    if (registerLoading) return;
+    const serverError = serverErrorAfterUnlockRef.current;
+    const origin = focusBeforeSubmitRef.current;
+    serverErrorAfterUnlockRef.current = undefined;
+    focusBeforeSubmitRef.current = null;
+    if (serverError !== undefined) {
+      form.applyServerErrors(serverError);
+    } else if (origin instanceof HTMLElement && origin.isConnected && document.activeElement === document.body) {
+      origin.focus();
+    }
+  }, [registerLoading, form]);
+
   // 컬럼 접근자는 백엔드 ExternalHrListItemDto 필드명(SSOT)만 사용한다.
-  const columns: Column<ExternalHrListItem>[] = [
+  const columns: Column<ExternalHrRow>[] = [
     {
       header: '번호',
       accessor: (_, index) => (
@@ -566,10 +604,11 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         error={isError ? (error as Error) : null}
         onRetry={() => refetch()}
         emptyMessage={emptyResultMessage(
-          searchKeyword || (selectedEvntSn !== undefined ? String(selectedEvntSn) : ''),
-          '등록된 외부인사 정보가 없습니다.',
+          searchKeyword,
+          // 검색어 없이 행사만 고른 0건은 그 행사에 참여자가 없다는 뜻이다 — 전체가 없다고 말하지 않는다.
+          selectedEvntSn !== undefined ? '선택한 행사에 참여한 외부 인사가 없습니다.' : '등록된 외부인사 정보가 없습니다.',
         )}
-        keyField="otsdHrId"
+        keyField="rowKey"
         pagination={{
           currentPage: page,
           totalPages: totalPages,
@@ -583,17 +622,18 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
 
       <StandardModal
         isOpen={isModalOpen}
-        onClose={closeRegisterModal}
+        onClose={requestCloseRegisterModal}
         title={isViewOnly ? '외부 인사 정보 상세' : editing ? '외부 인사 정보 수정' : '외부 인사 정보 등록'}
         maxWidth="xl"
+        closeDisabled={registerLoading}
         footer={
           <div className="flex w-full gap-4">
             <Button
               type="button"
               variant="outline"
-              onClick={closeRegisterModal}
+              onClick={requestCloseRegisterModal}
               disabled={registerLoading || form.formState.isSubmitting}
-              className="flex-1 rounded-lg font-bold text-xs tracking-widest border-2"
+              className="flex-1 rounded-lg font-bold text-xs border-2"
             >
               {isViewOnly ? '닫기' : '취소'}
             </Button>
@@ -602,9 +642,11 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               type="submit"
               form="external-hr-register-form"
               disabled={registerLoading || form.formState.isSubmitting}
-              className="flex-[2] bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs tracking-widest shadow-2xl flex items-center justify-center gap-3 hover:bg-primary transition-all active:scale-95 group"
+              aria-busy={registerLoading || undefined}
+              // surface-inverse 는 다크에서 창 바탕(card)과 같은 값이라 면이 사라진다 — 다크는 primary 면을 쓰고, 아이콘은 그 면 위 글자색으로 둔다.
+              className="flex-[2] bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs shadow-2xl flex items-center justify-center gap-3 hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all active:scale-95 group"
             >
-              <ShieldCheck size={18} strokeWidth={3} className="text-primary group-hover:rotate-12 transition-transform" aria-hidden="true" />
+              <ShieldCheck size={18} strokeWidth={3} className="text-primary dark:text-primary-foreground group-hover:text-primary-foreground group-hover:rotate-12 transition-transform" aria-hidden="true" />
               {registerLoading ? (editing ? '저장 중…' : '등록 중…') : (editing ? '수정 저장' : '최종 등록')}
             </Button>
             )}
@@ -618,8 +660,12 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
             onSubmit={(event) => { void form.handleSubmit(onRegisterSubmit)(event); }}
             className="space-y-6 pt-4 text-left"
           >
-            {/* 조회 전용이면 입력을 통째로 잠근다 — 값은 읽히고 바꿀 수는 없다. */}
-            <fieldset disabled={isViewOnly} className="contents">
+            {/*
+              조회 전용이면 입력을 통째로 잠근다 — 값은 읽히고 바꿀 수는 없다. 저장 요청 중에도 잠가, 보낸 뒤 고친 값이 응답과 함께 사라지지 않게 한다.
+              fieldset 은 form 의 직계 자식 하나라 form 의 space-y 가 항목 사이에 닿지 않는다 — 간격은 fieldset 이 준다.
+              min-w-0 은 fieldset 기본 min-inline-size(min-content)가 넓은 자식으로 창을 밀지 않게 한다.
+            */}
+            <fieldset disabled={isViewOnly || registerLoading} className="min-w-0 space-y-6">
             <FormErrorSummary
               labels={{
                 evntSn: '소속 행사',
@@ -649,7 +695,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               required
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-bold text-muted-foreground tracking-widest">소속 행사</FormLabel>
+                  <FormLabel className="text-[length:var(--font-size-body)] font-medium">소속 행사</FormLabel>
                   <FormControl>
                     <NativeSelect
                       {...field}
@@ -696,7 +742,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               required
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-bold text-muted-foreground tracking-widest">외부인사 ID</FormLabel>
+                  <FormLabel className="text-[length:var(--font-size-body)] font-medium">외부인사 ID</FormLabel>
                   <FormControl>
                     <Input
                       {...field}
@@ -719,7 +765,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               required
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-bold text-muted-foreground tracking-widest">성명</FormLabel>
+                  <FormLabel className="text-[length:var(--font-size-body)] font-medium">성명</FormLabel>
                   <FormControl>
                     <Input {...field} maxLength={100} placeholder="홍길동" className="rounded-lg bg-muted border-input" />
                   </FormControl>
@@ -733,7 +779,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               required
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-bold text-muted-foreground tracking-widest">소속기관</FormLabel>
+                  <FormLabel className="text-[length:var(--font-size-body)] font-medium">소속기관</FormLabel>
                   <FormControl>
                     <Input {...field} maxLength={200} placeholder="한국인재개발원" className="rounded-lg bg-muted border-input" />
                   </FormControl>
@@ -748,7 +794,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
                 required
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-xs font-bold text-muted-foreground tracking-widest">지역번호</FormLabel>
+                    <FormLabel className="text-[length:var(--font-size-body)] font-medium">지역번호</FormLabel>
                     <FormControl>
                       <Input {...field} maxLength={4} inputMode="numeric" placeholder="02" className="rounded-lg bg-muted border-input" />
                     </FormControl>
@@ -762,7 +808,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
                 required
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-xs font-bold text-muted-foreground tracking-widest">국번</FormLabel>
+                    <FormLabel className="text-[length:var(--font-size-body)] font-medium">국번</FormLabel>
                     <FormControl>
                       <Input {...field} maxLength={4} inputMode="numeric" placeholder="1234" className="rounded-lg bg-muted border-input" />
                     </FormControl>
@@ -776,7 +822,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
                 required
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-xs font-bold text-muted-foreground tracking-widest">종번</FormLabel>
+                    <FormLabel className="text-[length:var(--font-size-body)] font-medium">종번</FormLabel>
                     <FormControl>
                       <Input {...field} maxLength={4} inputMode="numeric" placeholder="5678" className="rounded-lg bg-muted border-input" />
                     </FormControl>
@@ -791,7 +837,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               required
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-bold text-muted-foreground tracking-widest">이메일</FormLabel>
+                  <FormLabel className="text-[length:var(--font-size-body)] font-medium">이메일</FormLabel>
                   <FormControl>
                     <Input {...field} type="email" maxLength={320} placeholder="example@domain.com" className="rounded-lg bg-muted border-input" />
                   </FormControl>
@@ -805,7 +851,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               required
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className="text-xs font-bold text-muted-foreground tracking-widest">생년월일 (8자리)</FormLabel>
+                  <FormLabel className="text-[length:var(--font-size-body)] font-medium">생년월일 (8자리)</FormLabel>
                   <FormControl>
                     <Input {...field} maxLength={8} inputMode="numeric" placeholder="19900101" className="rounded-lg bg-muted border-input" />
                   </FormControl>

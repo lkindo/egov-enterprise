@@ -1,9 +1,10 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
+import { SITE_IDENTITY } from '@/config/site-identity';
 import SystemLogsUserClient from './SystemLogsUserClient';
 
 export const metadata: Metadata = {
-    title: '사용자 로그 | 전자정부 엔터프라이즈 포털',
+    title: `사용자 로그 | ${SITE_IDENTITY.frameworkName}`,
     description: '사용자 활동 로그를 조회하고 검색 조건에 따른 결과를 확인합니다.',
 };
 

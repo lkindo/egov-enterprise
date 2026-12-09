@@ -30,13 +30,13 @@ describe('knowledge list server pagination', () => {
     await screen.findByRole('button', { name: 'date-페이지-1 상세 보기' });
     // [DIP B5 F10] 최근 활동은 기본 목록과 같은 조회다 — 첫 화면은 게시판을 한 번만 부른다.
     expect(mocks.getArticles).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('link', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
     await screen.findByText('date-페이지-2');
     expect(mocks.getArticles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, size: 20, orderBy: 'date' }));
     fireEvent.click(screen.getByRole('button', { name: '조회순' }));
     await screen.findByText('views-페이지-1');
     expect(mocks.getArticles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, orderBy: 'views' }));
-    fireEvent.click(screen.getByRole('link', { name: '3' }));
+    fireEvent.click(screen.getByRole('button', { name: '3' }));
     await screen.findByText('views-페이지-3');
     fireEvent.change(screen.getByRole('textbox', { name: '지식 검색어' }), { target: { value: '검색어' } });
     // [DIP C9] 검색어는 조회 버튼이나 Enter 로 적용한다.

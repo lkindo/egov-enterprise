@@ -42,8 +42,8 @@ function renderSidebar() {
   return { ...rendered, client, refresh: () => rendered.rerender(tree()) };
 }
 
-const cleanupButton = () => screen.getByRole('button', { name: '사용할 수 없는 즐겨찾기 정리' });
-const confirmDialog = () => screen.findByRole('dialog', { name: '사용할 수 없는 즐겨찾기 정리' });
+const cleanupButton = () => screen.getByRole('button', { name: '사용할 수 없는 즐겨찾기 삭제' });
+const confirmDialog = () => screen.findByRole('dialog', { name: '사용할 수 없는 즐겨찾기 삭제' });
 
 describe('사이드바 메뉴 조회 상태', () => {
   beforeEach(() => {
@@ -155,7 +155,7 @@ describe('사이드바 메뉴 조회 상태', () => {
     expect(screen.queryByText('화면에서 열 수 없는 이름')).not.toBeInTheDocument();
     await userEvent.click(cleanupButton());
     const dialog = await confirmDialog();
-    await userEvent.click(within(dialog).getByRole('button', { name: '정리하기' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }));
     await waitFor(() => expect(menu.cleanupUnavailableBookmarks).toHaveBeenCalledWith({
       expectedAuthorizationVersion: 'v1', expectedServerUnavailableCount: 1, uiUnavailableMenuNos: [99],
     }));
@@ -171,7 +171,7 @@ describe('사이드바 메뉴 조회 상태', () => {
     await userEvent.click(cleanupButton());
     const dialog = await confirmDialog();
     expect(within(dialog).getByText('3개를 즐겨찾기에서 삭제할까요? 권한이 복구되어도 자동으로 돌아오지 않습니다.')).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole('button', { name: '정리하기' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }));
     await waitFor(() => expect(menu.cleanupUnavailableBookmarks).toHaveBeenCalledWith({
       expectedAuthorizationVersion: 'v1', expectedServerUnavailableCount: 2, uiUnavailableMenuNos: [99],
     }));
@@ -185,7 +185,7 @@ describe('사이드바 메뉴 조회 상태', () => {
     const dialog = await confirmDialog();
     auth.user = { ...auth.user, ...(change === 'account' ? { id: 'other' } : { authorizationVersion: 'v2' }) };
     refresh();
-    await userEvent.click(within(dialog).getByRole('button', { name: '정리하기' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('즐겨찾기 상태가 변경되었습니다. 다시 확인해 주세요.', 'info'));
     expect(menu.cleanupUnavailableBookmarks).not.toHaveBeenCalled();
   });
@@ -197,7 +197,7 @@ describe('사이드바 메뉴 조회 상태', () => {
     await userEvent.click(cleanupButton());
     const dialog = await confirmDialog();
     await act(() => client.invalidateQueries({ queryKey: ['menus', 'bookmarks'], refetchType: 'none' }));
-    await userEvent.click(within(dialog).getByRole('button', { name: '정리하기' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: '삭제' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('즐겨찾기 상태가 변경되었습니다. 다시 확인해 주세요.', 'info'));
     expect(menu.cleanupUnavailableBookmarks).not.toHaveBeenCalled();
   });
@@ -208,12 +208,12 @@ describe('사이드바 메뉴 조회 상태', () => {
     renderSidebar();
     await screen.findByText('사용할 수 없는 즐겨찾기 1개가 보관되어 있습니다.');
     await userEvent.click(cleanupButton());
-    await userEvent.click(within(await confirmDialog()).getByRole('button', { name: '정리하기' }));
+    await userEvent.click(within(await confirmDialog()).getByRole('button', { name: '삭제' }));
     await waitFor(() => expect(auth.checkAuth).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(cleanupButton()).not.toHaveAttribute('aria-busy', 'true'));
     expect(menu.cleanupUnavailableBookmarks).toHaveBeenCalledTimes(1);
     await userEvent.click(cleanupButton());
-    await userEvent.click(within(await confirmDialog()).getByRole('button', { name: '정리하기' }));
+    await userEvent.click(within(await confirmDialog()).getByRole('button', { name: '삭제' }));
     await waitFor(() => expect(menu.cleanupUnavailableBookmarks).toHaveBeenCalledTimes(2));
   });
 
@@ -226,7 +226,7 @@ describe('사이드바 메뉴 조회 상태', () => {
     act(() => { cleanupButton().click(); cleanupButton().click(); });
     const dialog = await confirmDialog();
     expect(menu.getMyBookmarkStatus).toHaveBeenCalledTimes(2);
-    const submit = within(dialog).getByRole('button', { name: '정리하기' });
+    const submit = within(dialog).getByRole('button', { name: '삭제' });
     act(() => { submit.click(); submit.click(); });
     await waitFor(() => expect(menu.cleanupUnavailableBookmarks).toHaveBeenCalledTimes(1));
     try {
@@ -248,14 +248,14 @@ describe('사이드바 메뉴 조회 상태', () => {
     menu.getMyBookmarkStatus.mockResolvedValue({ bookmarks: [], unavailableCount: 1 });
     mutation.mockImplementationOnce(() => new Promise((_, reject) => { rejectCleanup = reject; }));
     renderSidebar();
-    const cleanup = await screen.findByRole('button', { name: '사용할 수 없는 즐겨찾기 정리' });
+    const cleanup = await screen.findByRole('button', { name: '사용할 수 없는 즐겨찾기 삭제' });
     // 상태를 확정하기 전에는 정리할 수 없다.
     expect(cleanup).toBeDisabled();
     await act(async () => { finishHead([]); });
     await screen.findByText('사용할 수 없는 즐겨찾기 1개가 보관되어 있습니다.');
     await waitFor(() => expect(cleanup).not.toBeDisabled());
     await userEvent.click(cleanup);
-    const submit = within(await confirmDialog()).getByRole('button', { name: '정리하기' });
+    const submit = within(await confirmDialog()).getByRole('button', { name: '삭제' });
     act(() => { submit.click(); submit.click(); });
     // 대기 중에는 초점을 지키려고 disabled 대신 aria-disabled 로 막는다 — 다시 눌러도 확인창·요청이 새로 생기지 않는다.
     await waitFor(() => expect(cleanup).toHaveAttribute('aria-busy', 'true'));
@@ -264,7 +264,7 @@ describe('사이드바 메뉴 조회 상태', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mutation).toHaveBeenCalledTimes(1);
     await act(async () => { rejectCleanup({ response: { status: 500 } }); });
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('즐겨찾기 상태를 확인하거나 정리하지 못했습니다. 다시 시도해 주세요.', 'error'));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('즐겨찾기 상태를 확인하거나 삭제하지 못했습니다. 다시 시도해 주세요.', 'error'));
     expect(cleanup).not.toHaveAttribute('aria-busy', 'true');
     expect(mutation).toHaveBeenCalledTimes(1);
   });

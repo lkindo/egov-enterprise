@@ -505,6 +505,9 @@ describe('콘텐츠 페이지 목록(ADR-0042)', () => {
     act(() => { editorProps.onDeleted?.(); });
 
     expect(await screen.findByText('페이지를 고르세요')).toBeInTheDocument();
+    // 좁은 폭에서는 편집 칸이 목록 아래로 쌓인다 — 안내는 위치어 없이 대상만 가리킨다(전체 일치).
+    expect(screen.getByText(/페이지를 고르거나 새 페이지를 만드세요/))
+      .toHaveTextContent(/^목록에서 페이지를 고르거나 새 페이지를 만드세요\.$/);
     expect(screen.getByRole('region', { name: '페이지 편집' })).toBeInTheDocument();
     await waitFor(() => expect(mocks.getPages.mock.calls.length).toBeGreaterThan(before));
   });

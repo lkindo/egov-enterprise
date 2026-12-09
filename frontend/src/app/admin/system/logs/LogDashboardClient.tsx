@@ -142,8 +142,10 @@ export default function LogDashboardClient({
           return systemLogAdminService.getSystemLogs(apiParams);
       }
     },
+    // 서버 렌더는 SYS 첫 쪽을 10건으로 가져온다(page.tsx). 쪽당 건수가 다르면 그 10건을 새 키에 채우지 않는다
+    // — 채우면 신선한 값으로 남아 다시 조회하지 않고, 기억된 건수로 들어올 때마다 11번째 행부터 빠진다.
     initialData:
-      activeCategory === 'SYS' && page === 1 && !searchKeyword && !period.from && !period.to && initialSystemLogs.ok
+      activeCategory === 'SYS' && page === 1 && pageSize === 10 && !searchKeyword && !period.from && !period.to && initialSystemLogs.ok
         ? initialSystemLogs.data
         : undefined,
   });
@@ -306,7 +308,7 @@ export default function LogDashboardClient({
                 onClick={() => setActiveCategory(cat.id)}
                 className={cn(
                   'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-3 text-xs font-bold transition-colors',
-                  activeCategory === cat.id ? 'bg-muted text-primary' : 'text-muted-foreground hover:text-foreground',
+                  activeCategory === cat.id ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
                 {cat.label}
@@ -376,7 +378,9 @@ export default function LogDashboardClient({
           onRetry={() => refetch()}
           onRowClick={(item) => setSelectedLog({ category: activeCategory, row: item })}
           rowActionLabel={(item) => `${activeLabel} ${getLogIdentifier(item, activeCategory)} 상세 열기`}
-          emptyMessage={emptyResultMessage(searchKeyword, `조회된 ${activeLabel}가 없습니다.`, hasAppliedPeriod(period))}
+          rowActionText="상세 열기"
+          // 분류 이름 끝의 받침이 섞여 있어(사용자 활동·웹 로그) 조사를 이름에 붙이지 않는다.
+          emptyMessage={emptyResultMessage(searchKeyword, `조회된 ${activeLabel} 기록이 없습니다.`, hasAppliedPeriod(period))}
           pagination={{
             currentPage: page,
             totalPages: Math.max(totalPages, 1),

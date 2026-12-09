@@ -70,9 +70,9 @@ test.describe('약식결재 첨부·부재 대리결재', () => {
       const picker = dialog.getByRole('group', { name: '1단계 결재자 고르기' });
       await picker.getByRole('textbox', { name: '결재자 이름 검색' }).fill(me.userNm!);
       await picker.getByRole('button', { name: '찾기', exact: true }).click();
-      const candidate = picker.getByRole('button').filter({ has: page.getByText(`ID: ${approver.esntlId}`, { exact: true }) });
+      const candidate = picker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${approver.esntlId}`, { exact: true }) });
       await candidate.click();
-      await picker.getByRole('button', { name: '다 골랐어요', exact: true }).click();
+      await picker.getByRole('button', { name: '후보 목록 닫기', exact: true }).click();
       await dialog.getByRole('button', { name: '다음', exact: true }).click();
       const [submitted] = await Promise.all([
         page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/api/v1/approvals'),

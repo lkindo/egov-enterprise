@@ -120,7 +120,9 @@ export default function ManualAdminClient({
       page,
       size: pageSize,
     }),
-    initialData: (page === 1 && !searchKeyword) ? (initialManuals ?? undefined) : undefined,
+    // SSR 프리페치 결과는 검색어 없는 1페이지, 프리페치와 같은 쪽당 건수(page.tsx 10건)에 한해서만 초기값으로 쓴다.
+    // 크기가 다른 키에 넣으면 그 값이 신선한 동안 다시 조회하지 않아 더 고른 행이 보이지 않는다.
+    initialData: (page === 1 && pageSize === 10 && !searchKeyword) ? (initialManuals ?? undefined) : undefined,
   });
 
   const manuals = data?.list ?? [];
@@ -242,7 +244,7 @@ export default function ManualAdminClient({
             <span className="font-bold text-foreground tracking-tighter">
               {item.onlnMnlNm}
             </span>
-            <span className="text-xs font-bold text-muted-foreground mt-1 tracking-widest opacity-40">
+            <span className="text-xs font-bold text-muted-foreground mt-1 tracking-widest">
               SN: {item.onlnMnlSn}
             </span>
           </div>
@@ -395,7 +397,7 @@ export default function ManualAdminClient({
                   required
                   render={({ field }) => (
                     <FormItem className="space-y-3">
-                      <FormLabel className="text-xs font-bold text-muted-foreground tracking-[0.2em] ml-2">매뉴얼 명칭</FormLabel>
+                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2">매뉴얼 명칭</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
@@ -414,7 +416,7 @@ export default function ManualAdminClient({
                   name="onlnMnlDfn"
                   render={({ field }) => (
                     <FormItem className="space-y-3">
-                      <FormLabel className="text-xs font-bold text-muted-foreground tracking-[0.2em] ml-2">리소스 경로</FormLabel>
+                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2">리소스 경로</FormLabel>
                       <FormControl>
                         <Input
                           {...field}
@@ -433,7 +435,7 @@ export default function ManualAdminClient({
                   name="onlnMnlExpln"
                   render={({ field }) => (
                     <FormItem className="space-y-3">
-                      <FormLabel className="text-xs font-bold text-muted-foreground tracking-[0.2em] ml-2">상세 설명</FormLabel>
+                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2">상세 설명</FormLabel>
                       <FormControl>
                         <Textarea
                           {...field}
@@ -454,7 +456,7 @@ export default function ManualAdminClient({
                   variant="outline"
                   disabled={isWritePending}
                   onClick={() => handleFormOpenChange(false)}
-                  className="px-10 rounded-lg border-2 border-border font-bold text-xs tracking-[0.2em] hover:bg-muted transition-all flex-1"
+                  className="px-10 rounded-lg border-2 border-border font-bold text-xs tracking-[0.2em] hover:bg-muted hover:text-foreground transition-all flex-1"
                 >
                   취소
                 </Button>
@@ -462,7 +464,7 @@ export default function ManualAdminClient({
                   type="submit"
                   disabled={isWritePending || form.formState.isSubmitting}
                   aria-busy={isSaving || undefined}
-                  className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs tracking-[0.3em] shadow-2xl hover:bg-primary transition-all hover:-translate-y-1 active:scale-95 flex-1"
+                  className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-xs tracking-[0.3em] shadow-2xl hover:bg-primary hover:text-primary-foreground transition-all hover:-translate-y-1 active:scale-95 flex-1"
                 >
                   {isSaving ? (mode === 'edit' ? '매뉴얼 수정 중…' : '매뉴얼 등록 중…') : mode === 'edit' ? '수정 완료' : '등록 완료'}
                 </Button>

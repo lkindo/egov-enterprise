@@ -126,7 +126,7 @@ export default function CommentModerationClient() {
 
   // ⚠ 백엔드 CommentApiController 는 키워드 검색을 지원하지 않는다(CommentAdminService 주석 참조) — 검색어 입력을 두지 않는다.
   //   게시판·글 조건(bbsId·pstSn)은 서버가 받는다. 빈 조건은 보내지 않는다.
-  const { data: commentData, isLoading, error, refetch } = useQuery(commentQueryOptions.adminList({
+  const { data: commentData, isLoading, isError, isPlaceholderData, error, refetch } = useQuery(commentQueryOptions.adminList({
     page,
     size: pageSize,
     ...(boardId ? { bbsId: boardId } : {}),
@@ -254,11 +254,13 @@ export default function CommentModerationClient() {
       breadcrumbItems={[{ label: '관리 센터' }, { label: '콘텐츠 운영' }, { label: '댓글 및 평가 관리' }]}
       totalCount={error ? undefined : commentData?.total}
       actions={
+        // 첫 조회 중·실패·이전 쪽 자리표시 데이터일 때는 잠근다(확인된 0건은 잠그지 않는다).
         <DataExportExcel
           scope="page"
           data={comments}
           headers={COMMENT_EXPORT_HEADERS}
           filename="댓글목록"
+          disabled={isPlaceholderData || commentData === undefined || isError}
         />
       }
       filter={
@@ -284,7 +286,7 @@ export default function CommentModerationClient() {
             }}
           >
             <div className="space-y-1">
-              <label htmlFor="comment-board-filter" className="text-[length:var(--font-size-body)] font-medium">게시판</label>
+              <label htmlFor="comment-board-filter" className="block text-[length:var(--font-size-body)] font-medium">게시판</label>
               <NativeSelect
                 id="comment-board-filter"
                 value={boardDraft}
@@ -307,6 +309,7 @@ export default function CommentModerationClient() {
     >
       <div className="space-y-4">
         <StandardDataTable
+          accessibleLabel={`${LIST_LABEL} 목록`}
           columns={columns}
           data={comments}
           loading={isLoading || isPending}
@@ -314,6 +317,7 @@ export default function CommentModerationClient() {
           onRetry={() => { void refetch(); }}
           onRowClick={(item) => setSelectedItemId(item.ansSn)}
           rowActionLabel={(item) => `${LIST_LABEL} ${String(item.ansSn)} 상세 열기`}
+          rowActionText="상세 열기"
           keyField="ansSn"
           // 조건으로 거른 0건은 '댓글 없음' 이 아니라 '조건에 맞는 결과 없음' 이다(G15). 검색어(글 번호)가 있으면 공용 문구로 그 값을 말한다.
           emptyMessage={emptyResultMessage(

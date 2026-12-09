@@ -132,11 +132,12 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
         <nav
           role="navigation"
           aria-label="페이지 탐색"
-          className="order-1 sm:order-2"
+          className="order-1 sm:order-2 max-w-full"
         >
           {/* 페이지 컨트롤은 순서 목록(ol/li)이어야 스크린리더가 "몇 개 중 몇 번째"를
-              셈할 수 있다 — breadcrumb(DynamicBreadcrumb)과 동일한 KRDS/WCAG 규격이다. */}
-          <ol className="flex items-center gap-1.5">
+              셈할 수 있다 — breadcrumb(DynamicBreadcrumb)과 동일한 KRDS/WCAG 규격이다.
+              좁은 폭에서는 단추 크기를 줄이지 않고 줄을 바꿔 문서 가로 넘침을 막는다. */}
+          <ol className="flex flex-wrap items-center justify-center gap-1.5">
             <li>
               <Button
                 variant="outline"
@@ -177,7 +178,7 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
                   size="icon"
                   className={cn(
                     "rounded-lg font-bold",
-                    pageNo === pagination.currentPage && "border-2 border-primary text-primary"
+                    pageNo === pagination.currentPage && "border-2 border-primary text-primary dark:border-primary dark:bg-transparent"
                   )}
                   onClick={() => pagination.onPageChange(pageNo)}
                   aria-label={`${pageNo} 페이지`}

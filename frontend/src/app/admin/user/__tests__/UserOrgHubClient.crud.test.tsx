@@ -27,6 +27,7 @@ import {
   bulkUpdateUserStatusAction,
 } from '@/app/actions/userActions';
 import { saveDeptHierarchyAction } from '@/app/actions/deptActions';
+import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
 
 const { mockToast, mockConfirm, mockUserFormError, mockDeptFormError, mockPasswordFormError } = vi.hoisted(() => ({
   mockToast: vi.fn(),
@@ -119,21 +120,40 @@ vi.mock('@/components/ui/hub/HubSectionCard', () => ({
   HubSectionCard: ({ children }: any) => <section>{children}</section>,
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mockToast }) }));
-vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mockConfirm }));
+// 미저장 닫기 확인의 실제 경로(공용 모달 → 화면의 닫기 가드 → 확인 창)를 보는 시험만 realUi.on 으로 실제 부품을 쓴다.
+//   나머지 시험은 대역(mockConfirm·modal-close·user-form-*)으로 허브 배선만 본다.
+const realUi = vi.hoisted(() => ({ on: false }));
+vi.mock('@/app/components/ui/confirm-modal', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/app/components/ui/confirm-modal')>();
+  return {
+    ...actual,
+    useConfirm: () => {
+      const realConfirm = actual.useConfirm();
+      return realUi.on ? realConfirm : mockConfirm;
+    },
+  };
+});
 vi.mock('@/app/components/ui/status-displays', () => ({
   ErrorStateDisplay: ({ error }: any) => <div role="alert">{String(error)}</div>,
 }));
 vi.mock('@/lib/hooks/use-debounced-value', () => ({ useDebouncedValue: (value: any) => value }));
-vi.mock('@/app/components/ui/standard-modal', () => ({
-  StandardModal: ({ isOpen, onClose, title, children }: any) =>
-    isOpen ? (
-      <div role="dialog">
-        <h2>{title}</h2>
-        <button type="button" onClick={onClose}>modal-close</button>
-        {children}
-      </div>
-    ) : null,
-}));
+// closeDisabled 는 속성으로만 드러낸다 — modal-close 는 잠그지 않고 눌러, 허브의 닫기 처리기 잠금을 따로 본다.
+vi.mock('@/app/components/ui/standard-modal', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/app/components/ui/standard-modal')>();
+  return {
+    StandardModal: (props: any) => {
+      if (realUi.on) return <actual.StandardModal {...props} />;
+      const { isOpen, onClose, title, children, closeDisabled } = props;
+      return isOpen ? (
+        <div role="dialog" data-close-disabled={closeDisabled ? 'true' : undefined}>
+          <h2>{title}</h2>
+          <button type="button" onClick={onClose}>modal-close</button>
+          {children}
+        </div>
+      ) : null;
+    },
+  };
+});
 vi.mock('@/app/components/ui/standard-data-table', () => ({
   StandardDataTable: (props: any) => (
     <div data-testid="standard-data-table">
@@ -157,33 +177,42 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
     </div>
   ),
 }));
-vi.mock('@/components/admin/user/UserManageForm', () => ({
-  UserManageForm: ({ mode, initialData, onSubmit, onCancel, isPending, externalBusy }: any) => (
-    <div>
-      <div data-testid="user-form-mode">{mode}</div>
-      <div data-testid="user-form-initial">{JSON.stringify(initialData ?? null)}</div>
-      <button
-        type="button"
-        aria-busy={isPending || undefined}
-        disabled={isPending || externalBusy}
-        onClick={() => {
-          void onSubmit({
-            userId: initialData?.userId ?? 'newuser1',
-            userNm: initialData?.userNm ?? '신규사용자',
-            emlAddr: initialData?.emlAddr ?? '',
-            mblTelno: initialData?.mblTelno ?? '',
-            // 실제 폼과 동일한 왕복 계약: 시드에 없으면 '' 로 나간다("" = 지움).
-            ognzId: initialData?.ognzId ?? '',
-            pswd: mode === 'create' ? 'Password1!' : '',
-          }).catch(mockUserFormError);
-        }}
-      >
-        {isPending ? 'form-submit-pending' : 'form-submit'}
-      </button>
-      <button type="button" disabled={isPending || externalBusy} onClick={onCancel}>user-form-cancel</button>
-    </div>
-  ),
-}));
+vi.mock('@/components/admin/user/UserManageForm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/admin/user/UserManageForm')>();
+  return {
+    UserManageForm: (props: any) => {
+      if (realUi.on) return <actual.UserManageForm {...props} />;
+      const { mode, initialData, onSubmit, onCancel, isPending, externalBusy, onDirtyChange } = props;
+      return (
+        <div>
+          <div data-testid="user-form-mode">{mode}</div>
+          {/* 실제 폼은 입력이 연 때 값에서 바뀌면 이 콜백으로 알린다. */}
+          <button type="button" onClick={() => onDirtyChange?.(true)}>user-form-make-dirty</button>
+          <div data-testid="user-form-initial">{JSON.stringify(initialData ?? null)}</div>
+          <button
+            type="button"
+            aria-busy={isPending || undefined}
+            disabled={isPending || externalBusy}
+            onClick={() => {
+              void onSubmit({
+                userId: initialData?.userId ?? 'newuser1',
+                userNm: initialData?.userNm ?? '신규사용자',
+                emlAddr: initialData?.emlAddr ?? '',
+                mblTelno: initialData?.mblTelno ?? '',
+                // 실제 폼과 동일한 왕복 계약: 시드에 없으면 '' 로 나간다("" = 지움).
+                ognzId: initialData?.ognzId ?? '',
+                pswd: mode === 'create' ? 'Password1!' : '',
+              }).catch(mockUserFormError);
+            }}
+          >
+            {isPending ? 'form-submit-pending' : 'form-submit'}
+          </button>
+          <button type="button" disabled={isPending || externalBusy} onClick={onCancel}>user-form-cancel</button>
+        </div>
+      );
+    },
+  };
+});
 vi.mock('@/components/admin/user/DepartmentForm', () => ({
   DepartmentForm: ({ onSubmit, onCancel, isPending, externalBusy }: any) => (
     <div>
@@ -297,16 +326,20 @@ function renderHub(
 ) {
   return render(
     <QueryClientProvider client={queryClient}>
-      <Suspense fallback={<div>loading</div>}>
-        <UserOrgHubClient
-          defaultTab={defaultTab}
-          usersPromise={resolvedThenable(null)}
-          deptsPromise={resolvedThenable(null)}
-        />
-      </Suspense>
+      <ConfirmProvider>
+        <Suspense fallback={<div>loading</div>}>
+          <UserOrgHubClient
+            defaultTab={defaultTab}
+            usersPromise={resolvedThenable(null)}
+            deptsPromise={resolvedThenable(null)}
+          />
+        </Suspense>
+      </ConfirmProvider>
     </QueryClientProvider>,
   );
 }
+
+beforeEach(() => { realUi.on = false; });
 
 async function selectFirstRow() {
   renderHub();
@@ -331,7 +364,10 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     const layout = await screen.findByTestId('master-detail-incremental-layout');
     expect(screen.getByRole('heading', { level: 1, name: '부서 및 조직 관리' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: '부서 조직 구조' })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('왼쪽 조직 구조에서 확인하거나 편집할 부서를 선택하세요.');
+    // 상세는 lg 미만에서 목록 아래로 쌓인다 — 안내는 위치어 대신 대상 이름(조직 구조)으로 가리킨다.
+    const emptySelection = screen.getByRole('status');
+    expect(emptySelection).toHaveTextContent('조직 구조에서 확인하거나 편집할 부서를 선택하세요.');
+    expect(emptySelection).not.toHaveTextContent(/왼쪽|오른쪽/);
 
     const saveButton = screen.getByRole('button', { name: '조직 계층 저장' });
     expect(saveButton).toBeDisabled();
@@ -487,6 +523,8 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
     expect(cancel).toBeDisabled();
+    // 저장하는 동안 Esc·배경·X 닫기도 막는다.
+    expect(dialog).toHaveAttribute('data-close-disabled', 'true');
     const bulkDelete = screen.getByRole('button', { name: 'bulk-일괄 삭제' });
     expect(bulkDelete).toBeDisabled();
     expect(bulkDelete).not.toHaveAttribute('aria-busy');
@@ -506,6 +544,84 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     expect(within(dialog).getByRole('button', { name: 'form-submit' })).toBeEnabled();
     expect(cancel).toBeEnabled();
     expect(bulkDelete).toBeEnabled();
+    expect(dialog).not.toHaveAttribute('data-close-disabled');
+  });
+
+  it('사용자 창은 바뀐 입력이 있으면 취소와 Esc·배경·X 닫기에 같은 미저장 확인을 묻고, 저장에 성공해 닫을 때는 묻지 않는다', async () => {
+    // clearAllMocks 는 앞 시험이 남긴 1회용 응답을 지우지 않는다 — 확인 응답은 이 시험에서만 정한다.
+    mockConfirm.mockReset();
+    vi.mocked(userAdminService.createUser).mockResolvedValue(undefined as any);
+    renderHub();
+    await screen.findByText('row-user1');
+
+    // 바뀐 입력이 없으면 묻지 않고 닫는다.
+    fireEvent.click(screen.getByRole('button', { name: /사용자 등록/ }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'user-form-cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(mockConfirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /사용자 등록/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'user-form-make-dirty' }));
+
+    mockConfirm.mockResolvedValueOnce(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'user-form-cancel' }));
+    await waitFor(() => expect(mockConfirm).toHaveBeenCalledTimes(1));
+    expect(mockConfirm).toHaveBeenLastCalledWith(expect.objectContaining({ variant: 'destructive' }));
+    expect(dialog).toBeInTheDocument();
+
+    // 모달 자체의 닫기 요청(Esc·배경·X)도 같은 확인을 한 번만 거친다.
+    mockConfirm.mockResolvedValueOnce(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'modal-close' }));
+    await waitFor(() => expect(mockConfirm).toHaveBeenCalledTimes(2));
+    expect(dialog).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'form-submit' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(userAdminService.createUser).toHaveBeenCalledTimes(1);
+    expect(mockConfirm).toHaveBeenCalledTimes(2);
+  });
+
+  // 공용 모달은 화면이 넘긴 닫기 함수가 이미 미저장 확인을 거치는지 그 함수 자체로 가려낸다 — 화면이 그 함수를 감싸 넘기면
+  //   모달의 확인과 화면의 확인이 차례로 두 번 뜬다. 그래서 실제 폼·공용 모달·확인 창을 거쳐 Esc 로 닫아 본다.
+  it('실제 사용자 폼과 공용 모달에서 값을 바꾸고 Esc 로 닫으면 미저장 확인이 한 번만 열리고, 버리면 창이 닫힌다', async () => {
+    realUi.on = true;
+    renderHub();
+    await screen.findByText('row-user1');
+    fireEvent.click(screen.getByRole('button', { name: /사용자 등록/ }));
+    const modal = await screen.findByRole('dialog', { name: '신규 사용자 등록' });
+    const userName = within(modal).getByPlaceholderText('예: 홍길동');
+    fireEvent.change(userName, { target: { value: '작성 중 사용자' } });
+
+    fireEvent.keyDown(modal, { key: 'Escape' });
+    expect(await screen.findAllByRole('heading', { name: '저장하지 않은 변경' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '계속 편집' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '저장하지 않은 변경' })).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: '신규 사용자 등록' })).toBeInTheDocument();
+    expect(userName).toHaveValue('작성 중 사용자');
+
+    fireEvent.keyDown(modal, { key: 'Escape' });
+    expect(await screen.findAllByRole('heading', { name: '저장하지 않은 변경' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '변경 버리고 닫기' }));
+    // 버린 뒤에는 두 번째 확인 없이 닫힌다.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '신규 사용자 등록' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('heading', { name: '저장하지 않은 변경' })).not.toBeInTheDocument();
+    expect(userAdminService.createUser).not.toHaveBeenCalled();
+  });
+
+  it('사용자 창에서 버리기를 확인하면 바뀐 입력이 있어도 닫는다', async () => {
+    mockConfirm.mockReset();
+    renderHub();
+    await screen.findByText('row-user1');
+    fireEvent.click(screen.getByRole('button', { name: /사용자 등록/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'user-form-make-dirty' }));
+
+    mockConfirm.mockResolvedValueOnce(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'user-form-cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
   });
 
   it('부서 form submit은 delete/edit을 잠그고 서버 필드 오류 뒤 모달 상태를 복구한다', async () => {
@@ -532,6 +648,7 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
     expect(cancel).toBeDisabled();
+    expect(dialog).toHaveAttribute('data-close-disabled', 'true');
     const remove = screen.getByRole('button', { name: '부서 삭제' });
     const edit = screen.getByRole('button', { name: '정보 수정' });
     expect(remove).toBeDisabled();
@@ -554,6 +671,7 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     expect(within(dialog).getByRole('button', { name: 'dept-form-submit' })).toBeEnabled();
     expect(cancel).toBeEnabled();
     expect(remove).toBeEnabled();
+    expect(dialog).not.toHaveAttribute('data-close-disabled');
   });
 
   it('[2026-11-25 V2_155] 부서 수정은 조직도에서 연 부서의 버전을 함께 보내고, 동시 수정 거절(409)은 서버 안내를 그대로 보인다', async () => {
@@ -699,6 +817,45 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     // 배지만 본다 — 사용자 탭의 '계정 상태' 조건 선택지에도 '정상' 이 있다(DIP B5 F4).
     await screen.findByText('정상', { selector: 'span' });
     expect(screen.getByText('ROLE_USER, ROLE_REPORTER')).toBeInTheDocument();
+  });
+
+  describe('권한 그룹 칸은 상세를 받기 전·실패 뒤를 없음과 가른다', () => {
+    // 목록 행에는 권한 그룹이 없다 — 상세가 오기 전에 '없음' 을 보이면 그룹이 있는 사용자를 그룹 없는 사용자로 말한다.
+    const groupsValue = () => screen.getByText('권한 그룹', { selector: 'dt' }).nextElementSibling as HTMLElement;
+
+    it('상세를 받는 동안에는 불러오는 중이라고 말하고, 받으면 그룹을 보인다', async () => {
+      const detail = deferred<typeof detailRecord>();
+      vi.mocked(userAdminService.getUser).mockReturnValueOnce(detail.promise as any);
+      await selectFirstRow();
+
+      await waitFor(() => expect(groupsValue()).toHaveTextContent('권한 그룹을 불러오는 중입니다.'));
+      expect(within(groupsValue()).getByRole('status')).toHaveTextContent('권한 그룹을 불러오는 중입니다.');
+      expect(groupsValue()).not.toHaveTextContent('없음');
+      // 목록 행의 기본 정보는 상세를 기다리지 않고 그대로 보인다.
+      expect(screen.getByRole('heading', { level: 2, name: '홍길동' })).toBeInTheDocument();
+
+      await act(async () => detail.resolve(detailRecord));
+      await waitFor(() => expect(groupsValue()).toHaveTextContent('ROLE_USER, ROLE_REPORTER'));
+      expect(within(groupsValue()).queryByRole('status')).toBeNull();
+    });
+
+    it('상세 조회가 실패하면 확인하지 못했다고 말한다(없음으로 남지 않는다)', async () => {
+      vi.mocked(userAdminService.getUser).mockRejectedValueOnce(
+        Object.assign(new Error('사용자를 찾을 수 없습니다.'), { response: { status: 404 } }),
+      );
+      await selectFirstRow();
+
+      await waitFor(() => expect(groupsValue()).toHaveTextContent('권한 그룹을 확인하지 못했습니다.'));
+      expect(groupsValue()).not.toHaveTextContent('없음');
+      expect(within(groupsValue()).queryByRole('status')).toBeNull();
+    });
+
+    it('상세에 그룹이 없으면 그때 없음이라고 말한다', async () => {
+      vi.mocked(userAdminService.getUser).mockResolvedValueOnce({ ...detailRecord, groups: [] } as any);
+      await selectFirstRow();
+
+      await waitFor(() => expect(groupsValue()).toHaveTextContent(/^없음$/));
+    });
   });
 
   it('[2026-10-18] 상세가 오기 전에는 수정을 열지 않는다 — 목록 행의 가린 연락처로 폼을 채우지 않는다', async () => {
@@ -992,6 +1149,7 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     const busy = screen.getByRole('button', { name: '상태 일괄 적용 중…' });
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-close-disabled', 'true');
     const bulkDelete = screen.getByRole('button', { name: 'bulk-일괄 삭제' });
     expect(bulkDelete).toBeDisabled();
     expect(bulkDelete).not.toHaveAttribute('aria-busy');
@@ -1000,6 +1158,7 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith('상태 변경 API 장애', 'error'));
     expect(screen.getByText('사용자 상태 일괄 변경')).toBeVisible();
     expect(screen.getByRole('button', { name: '상태 일괄 적용' })).toBeEnabled();
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('data-close-disabled');
   });
 
   it('상태 일괄 변경 인가 실패 시 액션 실패 메시지를 error 로 표시한다', async () => {
@@ -1062,12 +1221,14 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     const busy = screen.getByRole('button', { name: '부서 이동 실행 중…' });
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('dialog')).toHaveAttribute('data-close-disabled', 'true');
 
     await act(async () => pending.reject(new Error('부서 이동 API 장애')));
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith('부서 이동 API 장애', 'error'));
     expect(screen.getByText('부서 일괄 이동')).toBeVisible();
     expect(screen.getByRole('radio', { name: /개발부/ })).toBeChecked();
     expect(screen.getByRole('button', { name: '부서 이동 실행' })).toBeEnabled();
+    expect(screen.getByRole('dialog')).not.toHaveAttribute('data-close-disabled');
   });
 
   /**
@@ -1099,6 +1260,7 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     expect(busy).toBeDisabled();
     expect(busy).toHaveAttribute('aria-busy', 'true');
     expect(cancel).toBeDisabled();
+    expect(dialog).toHaveAttribute('data-close-disabled', 'true');
     // 초기화가 진행 중이면 같은 화면의 삭제·일괄 작업도 잠긴다.
     expect(screen.getByRole('button', { name: '사용자 삭제' })).toBeDisabled();
     const bulkDelete = screen.getByRole('button', { name: 'bulk-일괄 삭제' });
@@ -1122,6 +1284,7 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     expect(within(dialog).getByRole('button', { name: 'password-form-submit' })).toBeEnabled();
     expect(cancel).toBeEnabled();
     expect(screen.getByRole('button', { name: '사용자 삭제' })).toBeEnabled();
+    expect(dialog).not.toHaveAttribute('data-close-disabled');
   });
 
   it('비밀번호 초기화 성공을 안내하고 모달을 닫는다', async () => {
@@ -1288,6 +1451,16 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     expect(screen.queryByRole('button', { name: '부서 삭제' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /조직 계층 저장/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /순서 이동 핸들/ })).not.toBeInTheDocument();
+    // 상세는 lg 미만에서 아래로 쌓인다 — 위치어 없이 말한다(문자열 getByText 는 전체 일치).
+    expect(screen.getByText('부서를 선택하면 상세가 열립니다.')).toBeInTheDocument();
+  });
+
+  it('부서 조직 구조의 설명은 자르지 않아 끝의 키보드 대안 안내까지 보인다', async () => {
+    renderHub('DEPTS');
+
+    const description = await screen.findByText(/키보드로는 부서를 고른 뒤 상세의 부서 자리 바꾸기를 씁니다\.$/);
+    expect(description).not.toHaveClass('truncate');
+    expect(description).toHaveClass('break-keep');
   });
 
   // [2026-11-07 화면 용어 원장 검토] 빈 부서 목록이 권한과 관계없이 '오른쪽 위 부서 등록으로 첫 부서를 만듭니다' 라고
@@ -1298,12 +1471,13 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     const view = renderHub('DEPTS');
 
     expect(await screen.findByText('등록된 부서가 없습니다.')).toBeInTheDocument();
-    expect(screen.queryByText(/부서 등록으로 첫 부서를 만듭니다/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/첫 부서를 만듭니다/)).not.toBeInTheDocument();
     view.unmount();
 
     auth.permissions = FULL_PERMISSIONS;
     renderHub('DEPTS');
-    expect(await screen.findByText('등록된 부서가 없습니다. 오른쪽 위 부서 등록으로 첫 부서를 만듭니다.')).toBeInTheDocument();
+    // 문자열 getByText 는 전체 일치다 — '오른쪽 위' 같은 위치어가 되살아나면 찾지 못한다(단추는 좁은 폭에서 제목 아래로 내려간다).
+    expect(await screen.findByText('등록된 부서가 없습니다. 부서 등록 단추로 첫 부서를 만듭니다.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '부서 등록' })).toBeInTheDocument();
   });
 });

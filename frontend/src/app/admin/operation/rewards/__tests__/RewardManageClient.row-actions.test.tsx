@@ -206,6 +206,25 @@ describe('RewardManageClient 행 액션', () => {
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     expect(mocks.deleteReward).not.toHaveBeenCalled();
   });
+
+  it('수정으로 연 창은 채운 값 그대로면 확인 없이 닫히고, 한 글자라도 고치면 닫기 전에 한 번 확인한다', async () => {
+    renderWithClient(<RewardManageClient initialPage={pageOf(REWARD)} />);
+    fireEvent.click(await screen.findByRole('button', { name: '모범 사원상 수정' }));
+    await screen.findByRole('region', { name: '포상 기록 수정' });
+
+    fireEvent.click(screen.getByRole('button', { name: '모달 닫기 요청' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '포상 기록 수정' })).not.toBeInTheDocument());
+    expect(mocks.confirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '모범 사원상 수정' }));
+    const scope = within(await screen.findByRole('region', { name: '포상 기록 수정' }));
+    fireEvent.change(scope.getByRole('textbox', { name: /^포상 명칭/ }), { target: { value: '모범 사원상!' } });
+    fireEvent.click(scope.getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: '포상 기록 수정' })).not.toBeInTheDocument());
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }));
+  });
 });
 
 /*
@@ -238,11 +257,21 @@ describe('포상 쓰기 권한 표시', () => {
     const scope = within(await screen.findByRole('region', { name: '포상 기록 상세' }));
     expect(scope.getByRole('textbox', { name: /^포상 명칭/ })).toHaveValue('모범 사원상');
     expect(scope.getByRole('textbox', { name: /^포상 명칭/ })).toBeDisabled();
+    // 공적 내용은 읽으러 연 본문이라 잠가도 공용 Textarea 의 disabled 흐림(opacity-50)을 받지 않는다.
+    const merit = scope.getByRole('textbox', { name: /^공적 내용/ });
+    expect(merit).toHaveValue('공적 내용');
+    expect(merit).toBeDisabled();
+    expect(merit).toHaveClass('disabled:opacity-100');
     // 조회 전용 창에서는 수상자를 바꿀 수 없다.
     expect(scope.getByRole('button', { name: '수상자 변경' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: '수정 저장' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '닫기' })).toBeInTheDocument();
     expect(mocks.updateReward).not.toHaveBeenCalled();
+
+    // 조회 전용은 입력이 잠겨 고친 것이 없다 — 닫기는 미저장 확인 없이 닫는다.
+    fireEvent.click(screen.getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '포상 기록 상세' })).not.toBeInTheDocument());
+    expect(mocks.confirm).not.toHaveBeenCalled();
   });
 
   it('포상 권한은 동작마다 따로 본다 — 등록 권한만 있으면 등록 버튼만 보인다', async () => {

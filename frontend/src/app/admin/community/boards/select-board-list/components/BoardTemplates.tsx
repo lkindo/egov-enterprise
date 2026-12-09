@@ -52,6 +52,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  useOverflowRegion,
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import type { BoardPostingStatus } from '@/types/business/board';
@@ -358,6 +359,7 @@ export const CalendarTemplate = ({ list, bbsId, currentViewDate, onPrevMonth, on
   }, {});
 
   const today = koreanToday();
+  const calendarScrollRegion = useOverflowRegion<HTMLDivElement>('달력 스크롤 영역');
 
   return (
     <div className="space-y-3 p-[var(--filter-pad)]">
@@ -382,63 +384,71 @@ export const CalendarTemplate = ({ list, bbsId, currentViewDate, onPrevMonth, on
         </p>
       )}
 
-      <div className="grid grid-cols-7 gap-px rounded-md border border-border bg-border">
-        {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
-          <div key={d} className="bg-muted py-1 text-center text-xs font-medium text-muted-foreground">{d}</div>
-        ))}
-        {Array.from({ length: 42 }, (_, i) => i - firstDayOfMonth + 1).map((day, i) => {
-          const isCurrentMonth = day > 0 && day <= daysInMonth;
-          const dayPosts = isCurrentMonth ? postsByDay[day] || [] : [];
-          const isToday = isCurrentMonth
-            && day === today.getDate() && month === today.getMonth() && year === today.getFullYear();
+      {/* 7열 칸이 글을 읽을 폭 아래로 줄지 않게 격자에 최소 폭을 두고, 좁은 화면은 달력 안에서 가로로 스크롤한다.
+          넘칠 때만 이름 있는 영역·탭 정지가 된다. 칸 안 sr-only 날짜가 상자에 잘리도록 relative 를 둔다. */}
+      <div
+        {...calendarScrollRegion}
+        className="relative overflow-x-auto rounded-md focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <div className="grid min-w-[40rem] grid-cols-7 gap-px rounded-md border border-border bg-border">
+          {['일', '월', '화', '수', '목', '금', '토'].map((d) => (
+            <div key={d} className="bg-muted py-1 text-center text-xs font-medium text-muted-foreground">{d}</div>
+          ))}
+          {Array.from({ length: 42 }, (_, i) => i - firstDayOfMonth + 1).map((day, i) => {
+            const isCurrentMonth = day > 0 && day <= daysInMonth;
+            const dayPosts = isCurrentMonth ? postsByDay[day] || [] : [];
+            const isToday = isCurrentMonth
+              && day === today.getDate() && month === today.getMonth() && year === today.getFullYear();
 
-          return (
-            <div
-              key={i}
-              className={cn(
-                'min-h-[5.5rem] bg-card p-1.5',
-                isToday && 'bg-primary/5',
-                !isCurrentMonth && 'bg-muted/40',
-              )}
-            >
-              {isCurrentMonth && (
-                <div className="mb-1 flex items-center justify-between">
-                  <span className={cn(
-                    'text-xs tabular-nums',
-                    isToday ? 'font-semibold text-primary' : 'text-muted-foreground',
-                  )}>
-                    {day}
-                  </span>
-                  {dayPosts.length > 0 && (
-                    <span className="rounded bg-muted px-1 text-xs tabular-nums text-muted-foreground">
-                      {dayPosts.length}
+            return (
+              <div
+                key={i}
+                className={cn(
+                  'min-h-[5.5rem] bg-card p-1.5',
+                  isToday && 'bg-primary/5',
+                  !isCurrentMonth && 'bg-muted/40',
+                )}
+              >
+                {isCurrentMonth && (
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className={cn(
+                      'text-xs tabular-nums',
+                      isToday ? 'font-semibold text-primary' : 'text-muted-foreground',
+                    )}>
+                      {day}
                     </span>
-                  )}
-                </div>
-              )}
-              <div className="space-y-0.5">
-                {dayPosts.map((post) => (
-                  <div key={post.pstSn}>
-                    {/*
-                      [2026-10-26 ADR-0043 UX-13] 칸 안의 날짜 숫자는 링크와 관계가 프로그램으로 이어지지 않아 화면낭독기는 제목만 읽었다.
-                      링크 이름 앞에 날짜를 붙인다('10월 26일: 제목') — 보이는 제목은 그대로라 이름이 화면 글자를 담는다(WCAG 2.5.3).
-                    */}
-                    <Link
-                      href={detailHref(bbsId, post.pstSn)}
-                      className="block truncate rounded bg-muted px-1.5 py-0.5 text-xs text-foreground hover:bg-primary hover:text-primary-foreground"
-                      title={post.pstTtl}
-                    >
-                      {/* 띄어쓰기는 숨긴 날짜 밖에 둔다 — 안에 두면 접근 이름 계산이 끝 공백을 지워 '15일:제목' 이 된다. */}
-                      <span className="sr-only">{`${month + 1}월 ${day}일:`}</span>{' '}
-                      {post.pstTtl}
-                    </Link>
-                    <PostStateBadges item={post} className="-ml-1.5" />
+                    {dayPosts.length > 0 && (
+                      <span className="rounded bg-muted px-1 text-xs tabular-nums text-muted-foreground">
+                        {dayPosts.length}
+                      </span>
+                    )}
                   </div>
-                ))}
+                )}
+                {/* 20px 높이 링크의 중심 간격을 24px 로 둬, 같은 칸의 이웃 링크와 24px 표적 원이 겹치지 않게 한다(WCAG 2.5.8). */}
+                <div className="space-y-1">
+                  {dayPosts.map((post) => (
+                    <div key={post.pstSn}>
+                      {/*
+                        [2026-10-26 ADR-0043 UX-13] 칸 안의 날짜 숫자는 링크와 관계가 프로그램으로 이어지지 않아 화면낭독기는 제목만 읽었다.
+                        링크 이름 앞에 날짜를 붙인다('10월 26일: 제목') — 보이는 제목은 그대로라 이름이 화면 글자를 담는다(WCAG 2.5.3).
+                      */}
+                      <Link
+                        href={detailHref(bbsId, post.pstSn)}
+                        className="block truncate rounded bg-muted px-1.5 py-0.5 text-xs text-foreground hover:bg-primary hover:text-primary-foreground"
+                        title={post.pstTtl}
+                      >
+                        {/* 띄어쓰기는 숨긴 날짜 밖에 둔다 — 안에 두면 접근 이름 계산이 끝 공백을 지워 '15일:제목' 이 된다. */}
+                        <span className="sr-only">{`${month + 1}월 ${day}일:`}</span>{' '}
+                        {post.pstTtl}
+                      </Link>
+                      <PostStateBadges item={post} className="-ml-1.5" />
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     </div>
   );

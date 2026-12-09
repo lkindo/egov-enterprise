@@ -1,6 +1,6 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render as rtlRender, screen } from '@testing-library/react';
+import { act, render as rtlRender, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { expectNoAxeViolations } from '@/test-utils/axe';
@@ -41,6 +41,22 @@ vi.mock('@/app/components/ui/toast', () => ({
 import HelpClient from '../HelpClient';
 
 describe('HelpClient accessibility semantics', () => {
+  /*
+    좁은 폭에서 탭 글자가 음절마다 꺾이지 않게 탭은 줄바꿈하지 않고(nowrap·shrink-0), 대신 목록이 줄을 바꾼다(flex-wrap).
+    둘은 함께여야 한다 — 탭만 nowrap 이면 네 탭 합이 머리글 행을 밀어 640~880px 에서 가로로 넘친다.
+  */
+  it('도움말 구분 탭 목록은 줄을 바꾸고 탭 글자는 꺾이지 않는다', () => {
+    render(<HelpClient />);
+
+    const tablist = screen.getByRole('tablist', { name: '도움말 구분' });
+    expect(tablist).toHaveClass('flex-wrap');
+    const tabs = within(tablist).getAllByRole('tab');
+    expect(tabs).toHaveLength(4);
+    for (const tab of tabs) {
+      expect(tab).toHaveClass('whitespace-nowrap', 'shrink-0');
+    }
+  });
+
   it('도움말에서 개인정보 처리 방침과 저작권 정책을 열 수 있다', () => {
     render(<HelpClient />);
 

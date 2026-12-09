@@ -59,7 +59,7 @@ describe('EventApplicationsPanel', () => {
     await screen.findByRole('button', { name: '홍신청 승인' });
     expect(mocks.getApplications).toHaveBeenLastCalledWith(7, { page: 1, size: 20 });
 
-    await user.click(screen.getByRole('link', { name: '2' }));
+    await user.click(screen.getByRole('button', { name: '2' }));
     await screen.findByRole('button', { name: '백스물하나 승인' });
     expect(mocks.getApplications).toHaveBeenLastCalledWith(7, { page: 2, size: 20 });
   });

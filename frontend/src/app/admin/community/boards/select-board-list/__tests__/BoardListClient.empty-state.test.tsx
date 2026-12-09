@@ -18,7 +18,16 @@ const mocks = vi.hoisted(() => ({
   setQueryData: vi.fn(),
   toast: vi.fn(),
   permissions: ['BOARD_CREATE', 'NOTICE_EDIT', 'FAQ_EDIT'],
+  boardList: {} as { data: unknown; isLoading: boolean; isError: boolean; error: unknown; refetch: () => void },
 }));
+
+const loadedEmptyList = () => ({
+  data: { list: [], total: 0, totalPage: 0 },
+  isLoading: false,
+  isError: false,
+  error: null,
+  refetch: vi.fn(),
+});
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => ({ get: (key: string) => mocks.params.get(key) ?? null, toString: () => new URLSearchParams([...mocks.params]).toString() }),
@@ -33,13 +42,7 @@ vi.mock('@/services/business/user/board/BoardUserService', () => ({ boardUserSer
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/app/components/layout/DynamicBreadcrumb', () => ({ DynamicBreadcrumb: () => <nav /> }));
 vi.mock('@/hooks/api/use-board-list', () => ({
-  useBoardList: () => ({
-    data: { list: [], total: 0, totalPage: 0 },
-    isLoading: false,
-    isError: false,
-    error: null,
-    refetch: vi.fn(),
-  }),
+  useBoardList: () => mocks.boardList,
 }));
 vi.mock('../components/BoardListFilters', () => ({ BoardListFilters: () => <div /> }));
 vi.mock('../components/BoardPagination', () => ({ BoardPagination: () => <div /> }));
@@ -124,6 +127,7 @@ describe('BoardListClient empty state (DIP B5 F9 · G15)', () => {
     mocks.permissions = ['BOARD_CREATE', 'NOTICE_EDIT', 'FAQ_EDIT'];
     vi.clearAllMocks();
     mocks.params = new Map([['bbsId', 'BBS-1']]);
+    mocks.boardList = loadedEmptyList();
   });
 
   // [2026-10-23 ADR-0040 결정 1] 사용 안 함 게시판의 목록은 조회 대행 권한자에게만 열린다 — 이용자 화면과 구별되게 알린다.
@@ -181,5 +185,33 @@ describe('BoardListClient empty state (DIP B5 F9 · G15)', () => {
     expect(screen.queryByText('게시글이 아직 없습니다.')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '필터 초기화' }));
     expect(mocks.replace).toHaveBeenCalledWith('/admin/community/boards/select-board-list?bbsId=BBS-1');
+  });
+
+  // 필터가 걸린 첫 진입은 SSR 결과를 쓰지 않는다 — 첫 응답 전에는 수를 모르므로 '0건'을 말하지 않는다.
+  it('필터 첫 조회의 응답 전에는 건수 문장을 내지 않는다', async () => {
+    mocks.params = new Map([['bbsId', 'BBS-1'], ['startDate', '2026-09-01'], ['endDate', '2026-09-10']]);
+    mocks.boardList = { data: undefined, isLoading: true, isError: false, error: null, refetch: vi.fn() };
+    await renderList();
+
+    expect(screen.queryByText(/검색 결과/)).toBeNull();
+    expect(screen.queryByText(/0건/)).toBeNull();
+    expect(screen.queryByText('게시글 수를 확인할 수 없습니다.')).toBeNull();
+  });
+
+  it('서버 사유 없는 전송 오류는 원문 대신 과업 문구로 말하고 건수는 확인할 수 없다고 말한다', async () => {
+    mocks.params = new Map([['bbsId', 'BBS-1'], ['searchWrd', '예산']]);
+    mocks.boardList = {
+      data: undefined,
+      isLoading: false,
+      isError: true,
+      error: Object.assign(new Error('Network Error'), { isAxiosError: true }),
+      refetch: vi.fn(),
+    };
+    await renderList();
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('게시글 목록을 불러오지 못했습니다.');
+    expect(alert).not.toHaveTextContent('Network Error');
+    expect(screen.getByText('게시글 수를 확인할 수 없습니다.')).toBeInTheDocument();
   });
 });

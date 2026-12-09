@@ -134,11 +134,11 @@ test.describe('Enterprise Workflow & Productivity', () => {
             const picker = dialog.getByRole('group', { name: `${stage}단계 결재자 고르기` });
             await picker.getByRole('textbox', { name: '결재자 이름 검색' }).fill(me.userNm!);
             await picker.getByRole('button', { name: '찾기', exact: true }).click();
-            const candidate = picker.getByRole('button').filter({ has: page.getByText(`ID: ${actor.esntlId}`, { exact: true }) });
+            const candidate = picker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${actor.esntlId}`, { exact: true }) });
             await expect(candidate).toBeEnabled();
             await candidate.click();
             await expect(candidate).toHaveAttribute('aria-pressed', 'true');
-            await picker.getByRole('button', { name: '다 골랐어요', exact: true }).click();
+            await picker.getByRole('button', { name: '후보 목록 닫기', exact: true }).click();
             await expect(picker).toBeHidden();
         };
         await pickActor(1, approver);
@@ -288,10 +288,10 @@ test.describe('Enterprise Workflow & Productivity', () => {
             const picker = dialog.getByRole('group', { name: '1단계 결재자 고르기' });
             await picker.getByRole('textbox', { name: '결재자 이름 검색' }).fill(me.userNm!);
             await picker.getByRole('button', { name: '찾기', exact: true }).click();
-            const candidate = picker.getByRole('button').filter({ has: page.getByText(`ID: ${approver.esntlId}`, { exact: true }) });
+            const candidate = picker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${approver.esntlId}`, { exact: true }) });
             await expect(candidate).toBeEnabled();
             await candidate.click();
-            await picker.getByRole('button', { name: '다 골랐어요', exact: true }).click();
+            await picker.getByRole('button', { name: '후보 목록 닫기', exact: true }).click();
             await expect(picker).toBeHidden();
 
             // 1) 임시저장 — 결재선까지 서버에 보관된다.
@@ -416,10 +416,10 @@ test.describe('Enterprise Workflow & Productivity', () => {
             const linePicker = dialog.getByRole('group', { name: '1단계 결재자 고르기' });
             await linePicker.getByRole('textbox', { name: '결재자 이름 검색' }).fill(me.userNm!);
             await linePicker.getByRole('button', { name: '찾기', exact: true }).click();
-            const approverCandidate = linePicker.getByRole('button').filter({ has: page.getByText(`ID: ${approver.esntlId}`, { exact: true }) });
+            const approverCandidate = linePicker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${approver.esntlId}`, { exact: true }) });
             await expect(approverCandidate).toBeEnabled();
             await approverCandidate.click();
-            await linePicker.getByRole('button', { name: '다 골랐어요', exact: true }).click();
+            await linePicker.getByRole('button', { name: '후보 목록 닫기', exact: true }).click();
             await expect(linePicker).toBeHidden();
 
             await dialog.getByRole('button', { name: '참조자 선택', exact: true }).click();
@@ -427,12 +427,12 @@ test.describe('Enterprise Workflow & Productivity', () => {
             await refereePicker.getByRole('textbox', { name: '참조자 이름 검색' }).fill(me.userNm!);
             await refereePicker.getByRole('button', { name: '찾기', exact: true }).click();
             // 결재선에 든 사람은 참조자로 고를 수 없다.
-            await expect(refereePicker.getByRole('button').filter({ has: page.getByText(`ID: ${approver.esntlId}`, { exact: true }) })).toBeDisabled();
-            const refereeCandidate = refereePicker.getByRole('button').filter({ has: page.getByText(`ID: ${referee.esntlId}`, { exact: true }) });
+            await expect(refereePicker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${approver.esntlId}`, { exact: true }) })).toBeDisabled();
+            const refereeCandidate = refereePicker.getByRole('button').filter({ has: page.getByText(`고유 ID: ${referee.esntlId}`, { exact: true }) });
             await expect(refereeCandidate).toBeEnabled();
             await refereeCandidate.click();
             await expect(refereeCandidate).toHaveAttribute('aria-pressed', 'true');
-            await refereePicker.getByRole('button', { name: '다 골랐어요', exact: true }).click();
+            await refereePicker.getByRole('button', { name: '후보 목록 닫기', exact: true }).click();
             await expect(refereePicker).toBeHidden();
             await expect(dialog.getByRole('list', { name: '참조자', exact: true }).getByRole('listitem')).toHaveCount(1);
 

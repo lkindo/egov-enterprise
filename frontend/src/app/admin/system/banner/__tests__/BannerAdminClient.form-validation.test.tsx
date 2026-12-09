@@ -48,17 +48,20 @@ vi.mock('next/dynamic', () => ({
     footer,
     isOpen,
     onClose,
+    closeDisabled,
     title,
   }: {
     children: ReactNode;
     footer?: ReactNode;
     isOpen: boolean;
     onClose?: () => void;
+    closeDisabled?: boolean;
     title: string;
   }) {
+    // StandardModal 은 closeDisabled 일 때 닫기 단추를 끄고 Esc·배경 닫기를 막는다 — 대역은 닫기 단추로 그 잠금을 보인다.
     return isOpen ? (
       <section aria-label={title}>
-        <button type="button" onClick={onClose}>모달 닫기 요청</button>
+        <button type="button" onClick={onClose} disabled={closeDisabled}>모달 닫기 요청</button>
         {children}{footer}
       </section>
     ) : null;
@@ -183,7 +186,7 @@ describe('BannerAdminClient useAppForm 소비', () => {
     fireEvent.click(screen.getByRole('button', { name: /신규 배너 등록/ }));
     const firstField = screen.getByRole('textbox', { name: /배너 명칭/ });
 
-    fireEvent.click(screen.getByRole('button', { name: /운영 배포/ }));
+    fireEvent.click(screen.getByRole('button', { name: '배너 등록' }));
 
     await waitFor(() => expect(firstField).toHaveFocus());
     expect(firstField).toHaveAttribute('aria-required', 'true');
@@ -214,7 +217,7 @@ describe('BannerAdminClient useAppForm 소비', () => {
     fireEvent.click(screen.getByRole('button', { name: /신규 배너 등록/ }));
     fillTextBox(/배너 명칭/, '신규 배너');
 
-    fireEvent.click(screen.getByRole('button', { name: /운영 배포/ }));
+    fireEvent.click(screen.getByRole('button', { name: '배너 등록' }));
 
     expect(await screen.findByText(message)).toBeVisible();
     const target = screen.getByRole('textbox', { name: /배너 명칭/ });
@@ -229,7 +232,7 @@ describe('BannerAdminClient useAppForm 소비', () => {
     renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[]} />);
     fireEvent.click(screen.getByRole('button', { name: /신규 배너 등록/ }));
     fillTextBox(/배너 명칭/, '신규 배너');
-    const submit = screen.getByRole('button', { name: /운영 배포/ });
+    const submit = screen.getByRole('button', { name: '배너 등록' });
 
     act(() => {
       submit.click();
@@ -237,6 +240,8 @@ describe('BannerAdminClient useAppForm 소비', () => {
     });
 
     await waitFor(() => expect(mocks.saveBanner).toHaveBeenCalledTimes(1));
+    // 진행 중 라벨은 대기 라벨의 동작(등록)을 잇는다.
+    expect(submit).toHaveTextContent('등록 중…');
     await act(async () => pending.resolve({ success: true, message: '저장 완료' }));
   });
 
@@ -247,17 +252,20 @@ describe('BannerAdminClient useAppForm 소비', () => {
     fireEvent.click(screen.getByRole('button', { name: /신규 배너 등록/ }));
     fillTextBox(/배너 명칭/, '보존할 배너');
     const modal = screen.getByRole('region', { name: '신규 비주얼 자산 등록' });
-    const submit = screen.getByRole('button', { name: /운영 배포/ });
+    const submit = screen.getByRole('button', { name: '배너 등록' });
     const cancel = screen.getByRole('button', { name: '취소' });
+    const closeRequest = within(modal).getByRole('button', { name: '모달 닫기 요청' });
 
     act(() => {
       submit.click();
       cancel.click();
-      within(modal).getByRole('button', { name: '모달 닫기 요청' }).click();
+      closeRequest.click();
     });
 
     await waitFor(() => expect(mocks.saveBanner).toHaveBeenCalledTimes(1));
     expect(cancel).toBeDisabled();
+    // 저장 중에는 창 닫기(닫기 단추·Esc·배경)도 잠근다.
+    expect(closeRequest).toBeDisabled();
     expect(screen.getByRole('region', { name: '신규 비주얼 자산 등록' })).toBeVisible();
 
     await act(async () => pending.resolve({
@@ -271,6 +279,7 @@ describe('BannerAdminClient useAppForm 소비', () => {
     expect(document.querySelector('[data-form-error-summary="true"]')).toHaveTextContent('이미 사용 중인 배너 명칭입니다.');
     expect(screen.getByRole('region', { name: '신규 비주얼 자산 등록' })).toBeVisible();
     expect(cancel).toBeEnabled();
+    expect(closeRequest).toBeEnabled();
   });
 
   it('Popup: invalid submit은 write 없이 summary와 첫 필드로 연결된다', async () => {
@@ -279,7 +288,7 @@ describe('BannerAdminClient useAppForm 소비', () => {
     fireEvent.click(screen.getByRole('button', { name: /신규 팝업 등록/ }));
     const firstField = screen.getByRole('textbox', { name: /팝업 타이틀/ });
 
-    fireEvent.click(screen.getByRole('button', { name: /운영 배포/ }));
+    fireEvent.click(screen.getByRole('button', { name: '팝업 등록' }));
 
     await waitFor(() => expect(firstField).toHaveFocus());
     expect(firstField).toHaveAttribute('aria-required', 'true');
@@ -301,7 +310,7 @@ describe('BannerAdminClient useAppForm 소비', () => {
     fireEvent.click(screen.getByRole('button', { name: /신규 팝업 등록/ }));
     fillPopupForm();
 
-    fireEvent.click(screen.getByRole('button', { name: /운영 배포/ }));
+    fireEvent.click(screen.getByRole('button', { name: '팝업 등록' }));
 
     expect(await screen.findByText(message)).toBeVisible();
     const target = screen.getByRole('textbox', { name: /팝업 타이틀/ });
@@ -317,7 +326,7 @@ describe('BannerAdminClient useAppForm 소비', () => {
     renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[]} />);
     fireEvent.click(screen.getByRole('button', { name: /신규 팝업 등록/ }));
     fillPopupForm();
-    const submit = screen.getByRole('button', { name: /운영 배포/ });
+    const submit = screen.getByRole('button', { name: '팝업 등록' });
 
     act(() => {
       submit.click();
@@ -325,6 +334,8 @@ describe('BannerAdminClient useAppForm 소비', () => {
     });
 
     await waitFor(() => expect(mocks.savePopup).toHaveBeenCalledTimes(1));
+    // 진행 중 라벨은 대기 라벨의 동작(등록)을 잇는다.
+    expect(submit).toHaveTextContent('등록 중…');
     await act(async () => pending.resolve({ success: true, message: '저장 완료' }));
   });
 
@@ -335,8 +346,10 @@ describe('BannerAdminClient useAppForm 소비', () => {
     renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[]} />);
     fireEvent.click(screen.getByRole('button', { name: /신규 팝업 등록/ }));
     fillPopupForm();
-    const submit = screen.getByRole('button', { name: /운영 배포/ });
+    const submit = screen.getByRole('button', { name: '팝업 등록' });
     const cancel = screen.getByRole('button', { name: '취소' });
+    const closeRequest = within(screen.getByRole('region', { name: '신규 레이어 팝업 설계' }))
+      .getByRole('button', { name: '모달 닫기 요청' });
 
     act(() => {
       submit.click();
@@ -345,6 +358,8 @@ describe('BannerAdminClient useAppForm 소비', () => {
 
     await waitFor(() => expect(mocks.savePopup).toHaveBeenCalledTimes(1));
     expect(cancel).toBeDisabled();
+    // 저장 중에는 창 닫기(닫기 단추·Esc·배경)도 잠근다.
+    expect(closeRequest).toBeDisabled();
     expect(screen.getByRole('region', { name: '신규 레이어 팝업 설계' })).toBeVisible();
 
     await act(async () => pending.resolve({
@@ -358,5 +373,6 @@ describe('BannerAdminClient useAppForm 소비', () => {
     expect(document.querySelector('[data-form-error-summary="true"]')).toHaveTextContent('이미 사용 중인 팝업 제목입니다.');
     expect(screen.getByRole('region', { name: '신규 레이어 팝업 설계' })).toBeVisible();
     expect(cancel).toBeEnabled();
+    expect(closeRequest).toBeEnabled();
   });
 });

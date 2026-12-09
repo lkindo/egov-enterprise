@@ -31,6 +31,7 @@
  *    `getCpuUsage`/`getMemoryUsage` 는 예외·미측정을 `null`(측정값 없음)로, `getUptime` 은 `0` 으로 폴백한다(대시보드
  *    위젯 하나가 전체 화면을 깨뜨리지 않게). 반대로 `getHealth`/`getMetric` 은 예외를
  *    **그대로 던진다** — 여기에 폴백을 넣으면 장애 중인 서버가 화면상 정상으로 보인다.
+ *    `getHealth` 는 503 이 health 본문(DOWN 등)을 실었을 때만 그 상태 값을 돌려준다 — 실패를 정상으로 바꾸는 폴백이 아니다.
  *    어느 쪽이든 반대로 바뀌면 아무도 눈치채지 못한 채 관측이 죽는다.
  *
  * 따라서 본 테스트는 "호출됐다" 가 아니라 **어떤 인스턴스 설정·경로·변환·폴백으로
@@ -118,7 +119,56 @@ describe('MonitoringAdminService — 액추에이터 모니터링 계약', () =>
 
       await monitoringAdminService.getHealth();
 
-      expect(actuatorClient.get).toHaveBeenCalledWith('health');
+      expect(actuatorClient.get).toHaveBeenCalledWith('health', expect.objectContaining({ validateStatus: expect.any(Function) }));
+    });
+
+    it('200 과 503 만 응답으로 받는다 — 503 은 Spring Boot 가 DOWN·OUT_OF_SERVICE 본문을 싣는 상태 코드다', async () => {
+      actuatorClient.get.mockResolvedValueOnce({ data: { status: 'UP' } });
+
+      await monitoringAdminService.getHealth();
+
+      const { validateStatus } = actuatorClient.get.mock.calls[0]![1] as { validateStatus: (status: number) => boolean };
+      for (const status of [200, 503]) expect(validateStatus(status)).toBe(true);
+      for (const status of [500, 502, 504, 404]) expect(validateStatus(status)).toBe(false);
+    });
+
+    it('503 에 실린 DOWN 본문은 실패가 아니라 장애 상태 값으로 돌려준다', async () => {
+      const health = { status: 'DOWN', components: { db: { status: 'DOWN' } } };
+      actuatorClient.get.mockResolvedValueOnce({ data: health, status: 503 });
+
+      await expect(monitoringAdminService.getHealth()).resolves.toEqual(health);
+    });
+
+    it('health 꼴이 아닌 503 본문(게이트웨이 HTML 등)은 계약 불일치로 거부한다', async () => {
+      actuatorClient.get.mockResolvedValueOnce({ data: '<html><body>503 Service Unavailable</body></html>', status: 503 });
+
+      await expect(monitoringAdminService.getHealth()).rejects.toThrow(
+        'Actuator health 응답이 계약과 일치하지 않습니다.',
+      );
+    });
+
+    it('503 이 UP 을 말하면 계약 불일치로 거부한다 — 장애 응답을 정상으로 그리지 않는다', async () => {
+      actuatorClient.get.mockResolvedValueOnce({ data: { status: 'UP' }, status: 503 });
+
+      await expect(monitoringAdminService.getHealth()).rejects.toThrow(
+        'Actuator health 응답이 계약과 일치하지 않습니다.',
+      );
+    });
+
+    // 503 이 받는 상태는 DOWN·OUT_OF_SERVICE 둘뿐이다 — 경계 양쪽을 짝으로 둔다.
+    it('503 이 UNKNOWN 을 말하면 조회 실패로 거부한다 — 확인한 상태로 받으면 화면이 실패 배너와 재시도를 생략한다', async () => {
+      actuatorClient.get.mockResolvedValueOnce({ data: { status: 'UNKNOWN' }, status: 503 });
+
+      await expect(monitoringAdminService.getHealth()).rejects.toThrow(
+        'Actuator health 응답이 계약과 일치하지 않습니다.',
+      );
+    });
+
+    it('503 에 실린 OUT_OF_SERVICE 본문은 실패가 아니라 장애 상태 값으로 돌려준다', async () => {
+      const health = { status: 'OUT_OF_SERVICE' };
+      actuatorClient.get.mockResolvedValueOnce({ data: health, status: 503 });
+
+      await expect(monitoringAdminService.getHealth()).resolves.toEqual(health);
     });
 
     it('응답 봉투가 아니라 res.data 를 반환한다 — .data 를 빠뜨리면 화면이 HTTP status 200 을 헬스 상태로 읽는다', async () => {
@@ -172,9 +222,9 @@ describe('MonitoringAdminService — 액추에이터 모니터링 계약', () =>
     });
 
     it('조회 실패는 삼키지 않고 그대로 전파한다 — 0/UP 으로 폴백하면 장애 중 서버가 정상으로 보인다', async () => {
-      actuatorClient.get.mockRejectedValueOnce(new Error('actuator 503'));
+      actuatorClient.get.mockRejectedValueOnce(new Error('actuator 502'));
 
-      await expect(monitoringAdminService.getHealth()).rejects.toThrow('actuator 503');
+      await expect(monitoringAdminService.getHealth()).rejects.toThrow('actuator 502');
     });
   });
 

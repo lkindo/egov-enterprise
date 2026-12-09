@@ -45,7 +45,7 @@ export class SecurityAdminPage {
         console.log(`>>> Clicking '그룹 등록' button`);
         await this.page.getByRole('button', { name: /^그룹 등록$/ }).click({ force: true });
         console.log(`>>> Waiting for success toast`);
-        await expect(this.page.getByText('보안 그룹을 등록했습니다.').first()).toBeVisible({ timeout: 10000 });
+        await expect(this.page.getByText('분류 그룹을 등록했습니다.').first()).toBeVisible({ timeout: 10000 });
         console.log(`>>> Group Created Successfully`);
     }
 

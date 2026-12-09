@@ -5,6 +5,7 @@ import CommonCodeHubClient from '../CommonCodeHubClient';
 const mocks = vi.hoisted(() => ({
   activeTab: 'STANDARD',
   replace: vi.fn(),
+  seeds: [] as Array<{ tab: string; initialData: unknown }>,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -22,12 +23,20 @@ vi.mock('../CommonCodeClient', () => ({
     </section>
   ),
 }));
-vi.mock('../../codes/administ/AdministCodeClient', () => ({ default: ({ embedded }: { embedded?: boolean }) => (
-  <section>{!embedded && <nav aria-label="현재 위치" />}{embedded ? <h2>행정 구역 코드 관리</h2> : <h1>행정 구역 코드 관리</h1>}<div>행정 표준 목록</div></section>
-) }));
-vi.mock('../../codes/institution/InstitutionCodeClient', () => ({ default: ({ embedded }: { embedded?: boolean }) => (
-  <section>{!embedded && <nav aria-label="현재 위치" />}{embedded ? <h2>공공기관 코드 관리</h2> : <h1>공공기관 코드 관리</h1>}<div>기관 코드 목록</div></section>
-) }));
+vi.mock('../../codes/administ/AdministCodeClient', () => ({ default: (props: { embedded?: boolean; initialData?: unknown }) => {
+  mocks.seeds.push({ tab: 'ADMINIST', initialData: props.initialData });
+  const { embedded } = props;
+  return (
+    <section>{!embedded && <nav aria-label="현재 위치" />}{embedded ? <h2>행정 구역 코드 관리</h2> : <h1>행정 구역 코드 관리</h1>}<div>행정 표준 목록</div></section>
+  );
+} }));
+vi.mock('../../codes/institution/InstitutionCodeClient', () => ({ default: (props: { embedded?: boolean; initialData?: unknown }) => {
+  mocks.seeds.push({ tab: 'INSTITUTION', initialData: props.initialData });
+  const { embedded } = props;
+  return (
+    <section>{!embedded && <nav aria-label="현재 위치" />}{embedded ? <h2>공공기관 코드 관리</h2> : <h1>공공기관 코드 관리</h1>}<div>기관 코드 목록</div></section>
+  );
+} }));
 vi.mock('@/app/components/layout/page-header', () => ({
   PageHeader: ({ title }: { title: string }) => (
     <header data-testid="common-code-page-header">
@@ -53,6 +62,7 @@ function renderHub() {
 describe('CommonCodeHubClient tabs', () => {
   beforeEach(() => {
     mocks.activeTab = 'STANDARD';
+    mocks.seeds = [];
     mocks.replace.mockReset();
     mocks.replace.mockImplementation((url: string) => {
       const nextUrl = new URL(url, 'http://localhost');
@@ -117,5 +127,19 @@ describe('CommonCodeHubClient tabs', () => {
     view.rerenderHub();
     await waitFor(() => expect(screen.getByRole('tab', { name: '표준 코드' })).toHaveFocus());
     expect(within(screen.getByRole('tabpanel')).getByRole('heading', { level: 2, name: '공통 코드 관리' })).toBeVisible();
+  });
+
+  it('행정·기관 탭에는 선채움을 넘기지 않는다 — 허브는 서버에서 미리 조회하지 않아 빈 목록은 확인된 0건이 아니다', () => {
+    mocks.activeTab = 'ADMINIST';
+    const administView = renderHub();
+    expect(within(screen.getByRole('tabpanel')).getByText('행정 표준 목록')).toBeVisible();
+    administView.unmount();
+
+    mocks.activeTab = 'INSTITUTION';
+    renderHub();
+    expect(within(screen.getByRole('tabpanel')).getByText('기관 코드 목록')).toBeVisible();
+
+    expect(mocks.seeds.map(({ tab }) => tab)).toEqual(expect.arrayContaining(['ADMINIST', 'INSTITUTION']));
+    for (const seed of mocks.seeds) expect(seed.initialData ?? null).toBeNull();
   });
 });

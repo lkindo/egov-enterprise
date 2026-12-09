@@ -47,7 +47,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
 
 const { default: ScrapListClient } = await import('../selectScrapList/ScrapListClient');
 
-const NOTICE = /원본 글을 지금은 열 수 없어요/u;
+const NOTICE = /원본 글을 지금은 열 수 없습니다/u;
 
 function renderList() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

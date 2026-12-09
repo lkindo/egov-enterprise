@@ -177,7 +177,7 @@ export function StandardTabs({
   return (
     <TabList
       aria-label={label}
-      className={cn(underline ? 'flex border-b w-full' : 'flex bg-card border rounded-lg p-1.5 w-fit shadow-sm', className)}
+      className={cn(underline ? 'flex border-b w-full' : 'flex flex-wrap gap-y-1 bg-card border rounded-lg p-1.5 w-fit max-w-full shadow-sm', className)}
     >
       {items.map((item) => {
         const selected = activeTab === item.id;

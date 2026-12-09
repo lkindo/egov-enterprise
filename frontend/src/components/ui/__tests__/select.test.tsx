@@ -50,4 +50,21 @@ describe('Select Component', () => {
 
  expect(onValueChange).toHaveBeenCalledWith('opt1');
  });
+
+ // 화살표 색은 트리거의 [&_svg:not([class*='text-'])]:text-muted-foreground 가 정한다 — 투명도로 더 흐리면 비텍스트 3:1 에 못 미친다.
+ it('does not dim the chevron with opacity (non-text contrast)', () => {
+ render(
+ <Select>
+ <SelectTrigger aria-label="선택">
+ <SelectValue placeholder="선택" />
+ </SelectTrigger>
+ </Select>
+ );
+
+ // lucide-react 는 vitest.setup.ts 에서 data-testid 를 단 span 으로 대체된다.
+ const chevron = screen.getByTestId('icon-chevrondownicon');
+ expect(screen.getByLabelText('선택')).toContainElement(chevron);
+ expect(chevron.getAttribute('class')?.split(/\s+/)).toContain('size-4');
+ expect(chevron.getAttribute('class')?.split(/\s+/)).not.toContain('opacity-50');
+ });
 });

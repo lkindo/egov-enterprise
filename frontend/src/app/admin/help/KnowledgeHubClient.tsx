@@ -208,21 +208,25 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
     }),
   });
 
-  const { data: hotData, isError: isHotError } = useQuery({
+  // 인기 문서·통계는 보조 패널이다. 실패는 패널 안('인기 문서를 불러오지 못했습니다'·'조회 실패')이 알리고 그 자리의 '다시 시도'가
+  //   그 조회만 다시 부른다 — 첫 조회의 5xx 로 주 목록까지 오류 경계로 바꾸지 않는다.
+  const { data: hotData, isError: isHotError, isPending: isHotPending, refetch: refetchHot } = useQuery({
     queryKey: [...knowledgeKeys.hotRoot, activeCategory],
     queryFn: () => knowledgeService.getHotArticles(currentBbsId),
+    throwOnError: false,
   });
 
-  const { data: statsData, isError: isStatsError, isLoading: isStatsLoading } = useQuery({
+  const { data: statsData, isError: isStatsError, isLoading: isStatsLoading, refetch: refetchStats } = useQuery({
     queryKey: [...knowledgeKeys.statsRoot, activeCategory],
     queryFn: () => knowledgeService.getStats(currentBbsId),
+    throwOnError: false,
   });
 
   // [2026-09-26 DIP B5 F10] 최근 활동은 기본 목록(최신순 1쪽)과 같은 조회다 — 같은 키를 써서 한 번만 요청한다.
   //   종전에는 기본 화면에서 같은 게시판을 두 번 불렀다. 검색·정렬·쪽을 바꿔도 피드는 기본 목록에 머문다.
   // [2026-10-26 ADR-0043] 기본 목록은 상단 고정 글을 먼저 싣는다(서버 정렬, 바꾸지 않는다). 그래서 오래된 고정 글이 '최근 활동' 맨 위에
   //   최신 글처럼 보였다 — 고정 글에는 상단 고정 표지를 붙이고(서버 판정 pinned 만 본다) 절 설명이 그 순서를 말한다.
-  const { data: activityData, isError: isActivityError } = useQuery({
+  const { data: activityData, isError: isActivityError, isPending: isActivityPending } = useQuery({
     queryKey: [...knowledgeKeys.articlesRoot, activeCategory, '', 'latest', 1, 'ALL'],
     queryFn: () => knowledgeService.getArticles({
       bbsId: currentBbsId,
@@ -430,7 +434,15 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <AsideSection title="인기 문서" description="조회수가 높은 문서" icon={TrendingUp}>
             {isHotError ? (
-              <p role="alert" className="py-6 text-center text-[length:var(--font-size-body)] text-destructive-emphasis">인기 문서를 불러오지 못했습니다.</p>
+              <div className="flex flex-col items-center gap-2 py-6">
+                <p role="alert" className="text-center text-[length:var(--font-size-body)] text-destructive-emphasis">인기 문서를 불러오지 못했습니다.</p>
+                <Button type="button" size="sm" variant="outline" onClick={() => void refetchHot()}>
+                  다시 시도
+                </Button>
+              </div>
+            ) : isHotPending ? (
+              // 첫 응답 전(오프라인 멈춤 포함)에는 문서가 없다고 단정하지 않는다.
+              <p role="status" className="py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">인기 문서를 불러오는 중입니다.</p>
             ) : hotItems.length === 0 ? (
               <p className="py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">표시할 문서가 없습니다.</p>
             ) : (
@@ -463,6 +475,8 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
           <AsideSection title="최근 활동" description="상단 고정 글을 먼저, 그다음 최근 등록 순" icon={History}>
             {isActivityError ? (
               <p role={isArticlesError ? undefined : 'alert'} className="py-6 text-center text-[length:var(--font-size-body)] text-destructive-emphasis">{/* 최근 활동은 기본 목록과 같은 조회라, 목록이 이미 실패를 알렸으면 같은 실패를 한 번 더 알리지 않는다. */}최근 활동을 불러오지 못했습니다.</p>
+            ) : isActivityPending ? (
+              <p role="status" className="py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">최근 활동을 불러오는 중입니다.</p>
             ) : (activityData || []).length === 0 ? (
               <p className="py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">표시할 활동이 없습니다.</p>
             ) : (
@@ -517,6 +531,13 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
               desc="게시글 등록이 가장 많은 사용자"
             />
           </div>
+          {isStatsError ? (
+            <div className="flex justify-end border-t border-border px-[var(--filter-pad)] py-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => void refetchStats()}>
+                다시 시도
+              </Button>
+            </div>
+          ) : null}
         </details>
       </WorkListPage>
 

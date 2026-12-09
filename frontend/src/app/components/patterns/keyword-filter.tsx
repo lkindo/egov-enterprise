@@ -69,7 +69,8 @@ export function KeywordFilter({
         onSearch(draft.trim());
       }}
     >
-      <div className="min-w-60 flex-1 space-y-1">
+      {/* 하한은 입력을 단추와 다른 줄로 내리되 그릇 폭은 넘지 않는다(min-w-0 이면 flex-1 칸이 단추 옆으로 올라와 좁아진다). */}
+      <div className="min-w-[min(15rem,100%)] flex-1 space-y-1">
         <label htmlFor={inputId} className="text-[length:var(--font-size-body)] font-medium">
           {label}
         </label>

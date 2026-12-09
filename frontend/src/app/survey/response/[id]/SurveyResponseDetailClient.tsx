@@ -57,7 +57,7 @@ export default function SurveyResponseDetailClient({ srvyRspnsSn }: { srvyRspnsS
                         <User size={120} />
                     </div>
                     <CardHeader>
-                        <CardTitle className="text-xs font-bold uppercase tracking-[0.2em] opacity-50">응답자 정보</CardTitle>
+                        <CardTitle className="text-xs font-bold uppercase tracking-[0.2em] text-surface-inverse-muted">응답자 정보</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-6 relative z-10">
                         <div className="space-y-1">

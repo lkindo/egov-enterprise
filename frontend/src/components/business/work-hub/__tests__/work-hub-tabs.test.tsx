@@ -86,6 +86,16 @@ describe('나의 업무 탭 줄', () => {
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'work-hub-tab-calendar');
   });
 
+  // 선택 탭의 text-primary 는 다크 bg-muted 위에서 3.97:1 이라 본문 글자 기준(4.5:1)에 못 미친다 — 다크에서는 본문색으로 둔다.
+  it('선택 탭 글자는 다크에서 본문색이고 고르지 않은 탭은 흐린 글자다', () => {
+    mocks.shellLinks = [[REPORT]];
+    render(<Harness activeHref="/smart-toolkit/dept-job" />);
+    expect(screen.getByRole('tab', { name: '업무 관리' })).toHaveClass('bg-muted', 'text-primary', 'dark:text-foreground');
+    const idle = screen.getByRole('tab', { name: '업무 보고' });
+    expect(idle).toHaveClass('text-muted-foreground');
+    expect(idle).not.toHaveClass('dark:text-foreground');
+  });
+
   it('탭을 누르면 그 탭의 화면 경로로 간다(스크롤 유지)', () => {
     mocks.shellLinks = [[REPORT]];
     render(<Harness activeHref="/smart-toolkit/dept-job" />);

@@ -77,6 +77,13 @@ describe('CodePicker', () => {
     expect(mocks.getGroups).not.toHaveBeenCalled();
   });
 
+  it('그룹 검색 칸은 search 랜드마크 안에 있어 검색어만 입력하고 닫을 때 미저장 확인을 띄우지 않는다', () => {
+    renderPicker();
+
+    // StandardModal 의 미저장 가드(useDirtyCloseGuard)는 [role="search"] 안의 입력을 편집으로 세지 않는다.
+    expect(screen.getByRole('search')).toContainElement(screen.getByRole('textbox', { name: '코드 그룹 검색어 입력' }));
+  });
+
   it('그룹을 코드명 축으로 검색해 결과를 보여준다', async () => {
     renderPicker();
     await searchGroups('상태');

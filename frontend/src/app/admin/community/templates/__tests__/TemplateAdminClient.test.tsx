@@ -73,7 +73,7 @@ async function openCreateDialog(user: ReturnType<typeof userEvent.setup>) {
     name: scope.getByRole('textbox', { name: '템플릿 명칭' }),
     path: scope.getByRole('textbox', { name: '소스 경로' }),
     cancel: scope.getByRole('button', { name: '취소' }),
-    submit: scope.getByRole('button', { name: '등록 승인' }),
+    submit: scope.getByRole('button', { name: '템플릿 등록' }),
   };
 }
 
@@ -244,7 +244,7 @@ describe('TemplateAdminClient 수정·삭제', () => {
     expect(screen.getByText('게시판')).toBeInTheDocument();
   });
 
-  it('수정을 누르면 값이 채워진 다이얼로그가 열리고 템플릿 ID 는 잠기며, 승인은 update 를 경로 ID 로 부른다', async () => {
+  it('수정을 누르면 값이 채워진 다이얼로그가 열리고 템플릿 ID 는 잠기며, 저장은 update 를 경로 ID 로 부른다', async () => {
     const user = userEvent.setup();
     renderClient([ROW]);
 
@@ -256,7 +256,7 @@ describe('TemplateAdminClient 수정·삭제', () => {
     expect(scope.getByRole('textbox', { name: '템플릿 명칭' })).toHaveValue('공지 템플릿');
 
     fireEvent.change(scope.getByRole('textbox', { name: '템플릿 명칭' }), { target: { value: '새 이름' } });
-    await user.click(scope.getByRole('button', { name: '수정 승인' }));
+    await user.click(scope.getByRole('button', { name: '템플릿 저장' }));
 
     await waitFor(() => expect(mocks.updateTemplate).toHaveBeenCalledTimes(1));
     expect(mocks.updateTemplate).toHaveBeenCalledWith('TMPLT_1', expect.objectContaining({ tmpltNm: '새 이름', tmpltPath: '/t/notice.html', version: 0 }));

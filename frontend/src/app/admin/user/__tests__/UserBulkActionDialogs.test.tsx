@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { BulkUserDepartmentDialog } from '../UserBulkActionDialogs';
+import { BulkUserDepartmentDialog, BulkUserStatusDialog } from '../UserBulkActionDialogs';
 import type { UserManage } from '@/types/foundation/user';
+import type { FlattenedDept } from '../departments/treeUtils';
 
 /**
  * 부서 일괄 이동 대화상자의 빈 목록 문구.
@@ -54,5 +56,77 @@ describe('부서 일괄 이동 — 빈 목록', () => {
 
     expect(screen.getByText('부서 목록을 불러오는 중입니다...')).toBeInTheDocument();
     expect(screen.queryByText('이동할 수 있는 부서가 없습니다.')).not.toBeInTheDocument();
+  });
+});
+
+const DEPARTMENTS = [
+  { ognzId: 'D-100', ognzNm: '기획부', parentId: null, depth: 0, index: 0 },
+  { ognzId: 'D-200', ognzNm: '개발부', parentId: null, depth: 0, index: 1 },
+] as FlattenedDept[];
+
+describe('부서 일괄 이동 — 부서 코드 대비', () => {
+  it('고른 행의 부서 코드는 투명도로 흐리지 않고 단추 글자색을 그대로 받는다', () => {
+    renderDialog({ departments: DEPARTMENTS, departmentId: 'D-100' });
+
+    const selected = screen.getByText('D-100');
+    expect(screen.getByRole('radio', { name: /기획부/ })).toHaveAttribute('aria-checked', 'true');
+    expect(selected.className).not.toMatch(/(?:^|\s)opacity-/);
+    expect(selected).not.toHaveClass('text-muted-foreground');
+
+    const other = screen.getByText('D-200');
+    expect(other.className).not.toMatch(/(?:^|\s)opacity-/);
+    expect(other).toHaveClass('text-muted-foreground');
+  });
+});
+
+describe('일괄 작업 대화상자 — 저장 중 닫기', () => {
+  it('부서 이동을 실행하는 동안 Esc·닫기 단추로 창을 닫지 않는다', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderDialog({ isSaving: true, onClose, departments: DEPARTMENTS, departmentId: 'D-100' });
+
+    expect(screen.getByRole('button', { name: '닫기' })).toBeDisabled();
+    // 저장 중에는 단추가 모두 잠겨 있다 — 초점은 창 제목(tabIndex -1)에 둔다.
+    screen.getByRole('heading', { name: '부서 일괄 이동' }).focus();
+    await user.keyboard('{Escape}');
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: '부서 일괄 이동' })).toBeVisible();
+  });
+
+  it('부서 이동을 실행하지 않을 때는 Esc 로 닫는다', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    renderDialog({ onClose });
+
+    const close = screen.getByRole('button', { name: '닫기' });
+    expect(close).toBeEnabled();
+    close.focus();
+    await user.keyboard('{Escape}');
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('상태를 적용하는 동안 Esc·닫기 단추로 창을 닫지 않는다', async () => {
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <BulkUserStatusDialog
+        isOpen
+        users={USERS}
+        isSaving
+        onClose={onClose}
+        footer={null}
+        status="P"
+        onStatusChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '닫기' })).toBeDisabled();
+    screen.getByRole('heading', { name: '사용자 상태 일괄 변경' }).focus();
+    await user.keyboard('{Escape}');
+
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: '사용자 상태 일괄 변경' })).toBeVisible();
   });
 });

@@ -79,7 +79,7 @@ export function SatisfactionEditForm({ item, onSubmit, onCancel, isPending = fal
       <div ref={scoreGroupRef} role="radiogroup" aria-label="만족도 점수 수정">
         <Stars
           score={score}
-          size={14}
+          size={20}
           onSelect={(n) => {
             validation.clearError('dgstfnScr');
             setScore(n);
@@ -101,7 +101,7 @@ export function SatisfactionEditForm({ item, onSubmit, onCancel, isPending = fal
         rows={2}
         maxLength={4000}
         disabled={isBusy}
-        className="w-full text-sm border border-input rounded-md p-2 bg-background resize-none"
+        className="w-full text-sm border border-input rounded-md p-2 bg-background resize-none aria-invalid:border-destructive-emphasis"
       />
       {validation.errors.dgstfnCn ? (
         <p {...validation.messageProps('dgstfnCn')} className="text-xs font-bold text-destructive-emphasis" />

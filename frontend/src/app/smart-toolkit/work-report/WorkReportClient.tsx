@@ -172,7 +172,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
       accessor: (item) => (
         <div className="flex flex-col gap-1 py-1">
           <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">{item.rptTtl}</span>
-          <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest opacity-60">보고 일자: {toDisplayYmd(item.rptYmd)}</span>
+          <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">보고 일자: {toDisplayYmd(item.rptYmd)}</span>
         </div>
       )
     },
@@ -201,7 +201,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
             <Button
               variant="ghost"
               size="sm"
-              className="font-bold text-[11px] h-[var(--control-h)]"
+              className="font-bold h-[var(--control-h)]"
               aria-label={`${item.rptTtl || '제목 없음'} 보고 수정`}
               disabled={reportAction !== null}
               onClick={(e) => {
@@ -218,7 +218,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
               variant="ghost"
               size="sm"
               // palette-frozen: text-rose-600 text-rose-700 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-              className="font-bold text-[11px] text-rose-600 hover:text-rose-700 h-[var(--control-h)]"
+              className="font-bold text-rose-600 hover:text-rose-700 h-[var(--control-h)]"
               aria-label={`${item.rptTtl || '제목 없음'} 보고 ${reportAction?.type === 'delete' && reportAction.id === item.rptpSn ? '삭제 중' : '삭제'}`}
               aria-busy={reportAction?.type === 'delete' && reportAction.id === item.rptpSn || undefined}
               disabled={reportAction !== null}
@@ -301,9 +301,11 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
         <StandardDataTable
           columns={reportColumns}
           data={reports}
+          accessibleLabel="업무 보고 목록"
           loading={isReportLoading}
           onRowClick={(item) => setDetailReport(item)}
           rowActionLabel={(item) => `${item.rptTtl || '제목 없음'} 업무 보고 상세 보기`}
+          rowActionText="상세 보기"
           emptyMessage={emptyResultMessage(searchKeyword, '등록된 업무 보고가 없습니다.')}
           error={isReportError ? (reportError instanceof Error ? reportError : new Error('업무 보고를 불러오지 못했습니다.')) : null}
           onRetry={() => void refetchReports()}

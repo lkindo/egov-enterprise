@@ -94,7 +94,7 @@ export default function AdminStatsClient({
     <ReportPage
       title="관리자 통계"
       description="누적 현황과 일자별 성공 로그인 집계를 확인합니다."
-      breadcrumbItems={[{ label: '시스템관리' }, { label: '분석 대시보드' }]}
+      breadcrumbItems={[{ label: '관리 센터' }, { label: '통계' }]}
       navigation={navigation}
       // A7 필수 — 무엇을·언제까지·어디서 센 값인지 없으면 지표는 검증할 수 없는 주장이 된다.
       basis={`집계 기준: 최근 1개월 성공 로그인만 집계 · 집계 일수 ${loadError ? '조회 실패' : `${connectData.length}일(기록이 없는 날은 0)`} · 실패·결과 미상 시도 제외 · 출처: 시스템 접속 통계 API`}

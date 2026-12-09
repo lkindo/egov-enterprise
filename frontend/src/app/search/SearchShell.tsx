@@ -21,7 +21,7 @@ const SearchShell = ({ children }: { children: React.ReactNode }) => {
           진행바는 실제 진행률을 모르는 채 움직이던 장식이라 함께 제거했다.
         */}
         <Suspense fallback={
-            <div className="mx-auto flex max-w-[var(--page-max-w)] flex-col items-center gap-3 p-[var(--page-pad)] py-20 text-center">
+            <div className="mx-auto flex max-w-[var(--page-max-w)] flex-col items-center gap-3 py-20 text-center">
                 <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
                 <div className="flex items-center gap-2">
                     <Database className="size-4 text-muted-foreground" aria-hidden="true" />

@@ -1,6 +1,8 @@
+import { Component, type ReactNode } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import MonitoringHubClient from '../MonitoringHubClient';
 
 // [허브 분해 H6] 댓글 탭의 시험(검색 없음·확인 후 영구 삭제·동기 선점·삭제 대행 권한 표시)은 댓글 기능의 독립 화면 시험으로 옮겼다
@@ -85,8 +87,9 @@ vi.mock('@/app/components/ui/standard-modal', () => ({
 }));
 
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data, onRowClick, onRetry, pagination, rowActionLabel }: any) => (
+  StandardDataTable: ({ columns, data, onRowClick, onRetry, pagination, rowActionLabel, emptyMessage }: any) => (
     <div>
+      {data.length === 0 && <p role="status">{emptyMessage}</p>}
       <table>
         <tbody>
           {data.map((item: any, rowIndex: number) => {
@@ -116,12 +119,20 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
   ),
 }));
 
-vi.mock('../components/MonitoringPanels', () => ({
-  NavButton: ({ label, active, onClick }: any) => (
-    <button type="button" role="tab" aria-selected={active} onClick={onClick}>{label}</button>
-  ),
-  StatusIndicator: ({ label, status }: any) => <span>{label}: {status}</span>,
-}));
+// 상태 카드는 실제 부품을 그린다 — 받은 상태값이 아니라 사용자가 읽는 문구('상태 미확인' 등)를 본다. 탭 단추만 대역이다.
+vi.mock('../components/MonitoringPanels', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../components/MonitoringPanels')>();
+  return {
+    ...actual,
+    NavButton: ({ label, active, onClick }: any) => (
+      <button type="button" role="tab" aria-selected={active} onClick={onClick}>{label}</button>
+    ),
+  };
+});
+
+/** 이름표(label)로 실제 상태 카드를 찾는다 — 카드 안에서 그 구성요소의 상태 문구를 읽는다. */
+const statusCard = (label: string) => screen.getByText(label, { selector: 'p' }).parentElement!.parentElement!;
+const findStatusCard = async (label: string) => (await screen.findByText(label, { selector: 'p' })).parentElement!.parentElement!;
 
 const auditRow = {
   sysLogSn: 11,
@@ -166,9 +177,10 @@ describe('MonitoringHubClient', () => {
     mocks.audit.mockResolvedValue(page([auditRow]));
     mocks.system.mockResolvedValue(page([systemRow]));
     mocks.login.mockResolvedValue(page([loginRow]));
+    // 기본 백엔드의 health 응답에는 redis 구성요소가 없다.
     mocks.health.mockResolvedValue({
       status: 'UP',
-      components: { db: { status: 'UP' }, redis: { status: 'UP' } },
+      components: { db: { status: 'UP' } },
     });
     mocks.cpu.mockResolvedValue(12.34);
     mocks.memory.mockResolvedValue(45.67);
@@ -243,6 +255,25 @@ describe('MonitoringHubClient', () => {
       .toHaveTextContent('1건 반출');
   });
 
+  // 조건 없이 비면 기록 자체가 없다는 첫 사용 문구, 검색어로 비면 검색어를 인용한다(G15) — 조건 없는 0건이 조건을 암시하지 않는다.
+  it.each([
+    ['', mocks.audit, '기록된 감사 로그가 없습니다.', LOG_SEARCH_LABEL],
+    ['tab=system', mocks.system, '기록된 시스템 로그가 없습니다.', LOG_SEARCH_LABEL],
+    ['tab=login', mocks.login, '기록된 로그인 시도 이력이 없습니다.', LOGIN_SEARCH_LABEL],
+  ])('빈 목록 문구는 조건 적용 여부를 가른다 (%s)', async (query, service, firstUse, searchLabel) => {
+    service.mockResolvedValue(page([]));
+    renderHub(query);
+
+    expect(await screen.findByText(firstUse)).toBeInTheDocument();
+    expect(screen.queryByText(/조회 조건에 해당하는/)).toBeNull();
+
+    fireEvent.change(screen.getByRole('textbox', { name: searchLabel }), { target: { value: 'needle' } });
+    fireEvent.click(screen.getByRole('button', { name: '조회' }));
+
+    expect(await screen.findByText('"needle"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByText(firstUse)).toBeNull();
+  });
+
   // [허브 분해 H6] 댓글 탭은 댓글 기능의 독립 화면으로 옮겼다. 종전 주소는 없는 탭을 그리지 않고 기본 탭으로 떨어진다.
   it('[H6] 댓글 탭은 없다 — `?tab=comments` 는 기본 탭을 연다', () => {
     renderHub('tab=comments');
@@ -281,10 +312,94 @@ describe('MonitoringHubClient', () => {
     mocks.health.mockRejectedValueOnce(new Error('actuator unavailable'));
     renderHub('tab=observability');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('액추에이터 지표를 가져오지 못했습니다');
-    expect(screen.getByText('API Microservices: UNKNOWN')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('서버 상태 정보를 가져오지 못했습니다');
+    expect(within(statusCard('API 서버')).getByText('상태 미확인')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     await waitFor(() => expect(mocks.health).toHaveBeenCalledTimes(2));
+  });
+
+  // 배너는 실패한 health 조회만 말한다 — CPU·메모리는 따로 조회해 값이 없으면 게이지가 '측정값 없음'을 그린다.
+  it('health 실패 배너는 CPU·메모리 수치를 불신하라고 하지 않고 내부 경로를 보이지 않는다', async () => {
+    mocks.health.mockRejectedValueOnce(new Error('actuator unavailable'));
+    renderHub('tab=observability');
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('다시 시도하거나 운영 담당자에게 알려 주세요.');
+    expect(alert).not.toHaveTextContent(/CPU|메모리|실측값/);
+    expect(alert).not.toHaveTextContent(/actuator|`/);
+  });
+
+  // 갱신이 실패하면 남아 있는 이전 응답(UP)으로 지시등을 그리지 않는다 — '상태 미확인' 제목과 한 화면에서 어긋난다.
+  it('UP 을 받은 뒤 갱신이 실패하면 상태 카드는 이전 UP 대신 상태 미확인이라고 말한다', async () => {
+    renderHub('tab=observability');
+    expect(await within(await findStatusCard('API 서버')).findByText('UP')).toBeInTheDocument();
+
+    mocks.health.mockRejectedValue(new Error('actuator unavailable'));
+    fireEvent.click(screen.getByRole('button', { name: '현재 탭 새로고침' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('서버 상태 정보를 가져오지 못했습니다');
+    for (const label of ['API 서버', '데이터베이스']) {
+      const card = statusCard(label);
+      expect(within(card).getByText('상태 미확인')).toBeInTheDocument();
+      expect(within(card).queryByText('UP')).toBeNull();
+      expect(within(card).queryByText('UNKNOWN')).toBeNull();
+    }
+    expect(screen.getByText('시스템 상태 미확인')).toBeInTheDocument();
+  });
+
+  // 앱 전역 QueryClient 는 첫 조회의 5xx 를 오류 경계로 올린다. health 실패는 관측 패널이 배너로 알리므로 허브 전체를 바꾸지 않는다.
+  it('첫 health 조회가 5xx 로 실패해도 허브를 오류 경계로 바꾸지 않고 배너로 알린다', async () => {
+    class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+      state = { failed: false };
+      static getDerivedStateFromError() { return { failed: true }; }
+      render() { return this.state.failed ? <p>오류 경계</p> : this.props.children; }
+    }
+    mocks.health.mockRejectedValue(Object.assign(new Error('HTTP 500'), { response: { status: 500 } }));
+    mocks.query = 'tab=observability';
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <Boundary><MonitoringHubClient /></Boundary>
+      </QueryClientProvider>,
+    );
+
+    // 앱 QueryClient 는 5xx 를 한 번 다시 보낸 뒤(기본 지연 1초) 실패를 확정한다.
+    expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent('서버 상태 정보를 가져오지 못했습니다');
+    expect(screen.queryByText('오류 경계')).toBeNull();
+    expect(within(statusCard('API 서버')).getByText('상태 미확인')).toBeInTheDocument();
+  });
+
+  // 기본 백엔드에는 Redis 가 없다 — 응답에 없는 구성요소를 늘 '미확인' 카드로 그리면 정상(UP) 제목과 한 화면에서 어긋난다.
+  it('health 응답에 redis 가 없으면 Redis 카드를 그리지 않고 두 카드로 격자를 채운다', async () => {
+    renderHub('tab=observability');
+
+    const apiCard = await findStatusCard('API 서버');
+    expect(await within(apiCard).findByText('UP')).toBeInTheDocument();
+    expect(within(statusCard('데이터베이스')).getByText('UP')).toBeInTheDocument();
+    expect(screen.queryByText(/Redis/)).toBeNull();
+    expect(apiCard.parentElement).toHaveClass('md:grid-cols-2');
+    expect(apiCard.parentElement).not.toHaveClass('md:grid-cols-3');
+  });
+
+  it('health 응답에 redis 가 있으면 그 실제 상태로 Redis 카드를 그린다', async () => {
+    mocks.health.mockResolvedValue({
+      status: 'UP',
+      components: { db: { status: 'UP' }, redis: { status: 'DOWN' } },
+    });
+    renderHub('tab=observability');
+
+    const redisCard = await findStatusCard('Redis 캐시');
+    expect(await within(redisCard).findByText('DOWN')).toBeInTheDocument();
+    expect(redisCard.parentElement).toHaveClass('md:grid-cols-3');
+  });
+
+  // 탭 패널 안의 두 구획은 형제다 — 화면 제목(h1) 아래 같은 단계로 읽혀야 제목 탐색이 단계를 건너뛰지 않는다.
+  it('가동 상태 탭의 두 구획 제목은 모두 h2 다', async () => {
+    renderHub('tab=observability');
+
+    expect(await screen.findByRole('heading', { level: 2, name: '첨부 정합성 (DB ↔ 저장소)' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: /^시스템 상태: 정상/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull();
+    expect(screen.queryByRole('heading', { level: 4 })).toBeNull();
   });
 
   /*
@@ -297,6 +412,20 @@ describe('MonitoringHubClient', () => {
 
     // 전량 스캔이 배경에서 주기적으로 돌면 진단이 그 자체로 부하가 된다.
     expect(mocks.integrity).not.toHaveBeenCalled();
+  });
+
+  // 단추의 disabled 와 aria-busy 는 같은 상태로 묶는다(use-single-flight 관례).
+  it('점검이 도는 동안 단추는 잠기고 aria-busy 로 진행 중임을 알린다', async () => {
+    mocks.integrity.mockReturnValue(new Promise(() => {}));
+    renderHub('tab=observability');
+
+    const idle = await screen.findByRole('button', { name: '점검 실행' });
+    expect(idle).not.toHaveAttribute('aria-busy');
+    fireEvent.click(idle);
+
+    const running = await screen.findByRole('button', { name: '점검 중…' });
+    expect(running).toBeDisabled();
+    expect(running).toHaveAttribute('aria-busy', 'true');
   });
 
   it('어긋난 첨부가 있으면 건수와 조치 대상을 알린다', async () => {
@@ -368,6 +497,27 @@ describe('MonitoringHubClient', () => {
     fireEvent.click(screen.getByRole('button', { name: '점검 실행' }));
 
     expect(await screen.findByText(/점검을 실행하지 못했습니다/)).toBeInTheDocument();
+  });
+
+  // 앱 전역 QueryClient 는 첫 조회의 5xx 를 오류 경계로 올린다. 점검 실패는 관측 패널이 인라인으로 알리므로 허브 전체를 바꾸지 않는다.
+  it('첫 점검이 5xx 로 실패해도 허브를 오류 경계로 바꾸지 않고 인라인으로 알린다', async () => {
+    class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+      state = { failed: false };
+      static getDerivedStateFromError() { return { failed: true }; }
+      render() { return this.state.failed ? <p>오류 경계</p> : this.props.children; }
+    }
+    mocks.integrity.mockRejectedValue(Object.assign(new Error('HTTP 503'), { response: { status: 503 } }));
+    mocks.query = 'tab=observability';
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <Boundary><MonitoringHubClient /></Boundary>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '점검 실행' }));
+
+    expect(await screen.findByText(/점검을 실행하지 못했습니다/)).toBeInTheDocument();
+    expect(screen.queryByText('오류 경계')).toBeNull();
   });
 
   // 인프라 구성도 탭은 계측 소스 없이 늘 빈 화면이라 네트워크 모니터링과 함께 걷었다.

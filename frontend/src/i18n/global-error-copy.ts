@@ -17,17 +17,18 @@ export interface GlobalErrorCopy {
 export const GLOBAL_ERROR_COPY: Readonly<Record<AppLocale, GlobalErrorCopy>> = {
   ko: {
     title: '치명적인 시스템 에러',
-    description: '애플리케이션 전역 레이어에서 예상치 못한 치명적인 오류가 검출되었습니다.',
+    description: '예상치 못한 문제가 발생하여 화면을 표시할 수 없습니다.',
     hiddenNotice: '오류 세부 정보는 안전하게 숨겨졌습니다.',
     referenceLabel: '문의할 때 오류 참조 번호를 알려 주세요:',
-    retry: '시스템 리셋 및 복구',
+    // 단추는 reset() 으로 화면을 다시 그려 볼 뿐 시스템을 되돌리지 않는다 — 일반 오류 화면의 재시도 이름(error.retryFull)과 같다.
+    retry: '다시 시도하기',
   },
   en: {
     title: 'Critical system error',
-    description: 'An unexpected critical error occurred at the global application layer.',
+    description: 'An unexpected problem prevented this screen from displaying.',
     hiddenNotice: 'Error details have been safely hidden.',
     referenceLabel: 'Share this error reference number when contacting support:',
-    retry: 'Reset and recover system',
+    retry: 'Try again',
   },
 };
 

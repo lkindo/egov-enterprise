@@ -261,8 +261,9 @@ export function Header({
               const canBrowseChildren = !targetRoute && !!menu.children?.length;
               const itemClassName = cn(
                 "inline-flex items-center justify-center whitespace-nowrap px-3 h-9 font-bold text-xs tracking-tight transition-all rounded-[var(--radius-hub-item)] gap-2.5",
+                // 다크에서는 surface-inverse 가 card 와 같은 값이라 활성 알약이 나열 바탕과 거의 같다 — 다크만 accent 면으로 둔다.
                 isActive
-                  ? "bg-surface-inverse text-surface-inverse-foreground shadow-xl"
+                  ? "bg-surface-inverse text-surface-inverse-foreground shadow-xl dark:bg-accent dark:text-accent-foreground"
                   : "text-muted-foreground hover:text-foreground hover:bg-card"
               );
               const itemContent = (
@@ -438,7 +439,9 @@ export function Header({
                   </PopoverContent>
                 </Popover>
               ) : (
-                <Link href="/login" aria-label={t('goToSignIn')} className={cn(buttonVariants({ size: "sm" }), "rounded-[var(--radius-hub-item)] h-10 px-6 font-bold text-xs tracking-normal uppercase font-mono bg-surface-inverse text-surface-inverse-foreground shadow-xl hover:bg-primary transition-all")}>
+                // 다크에서는 surface-inverse 가 card 와 같은 값이라 단추 면이 머리글에 묻힌다 — 다크만 primary 면으로 둔다.
+                //   호버 면(primary) 위 글자는 그 면의 전경색이어야 krds·다크에서도 4.5:1 을 넘는다.
+                <Link href="/login" aria-label={t('goToSignIn')} className={cn(buttonVariants({ size: "sm" }), "rounded-[var(--radius-hub-item)] h-10 px-6 font-bold text-xs tracking-normal bg-surface-inverse text-surface-inverse-foreground shadow-xl hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all")}>
                   {t('signIn')}
                 </Link>
               )}
@@ -469,6 +472,7 @@ export function Header({
               <StandardModal
                 isOpen={profileInitial !== null}
                 onClose={closeProfileModal}
+                closeDisabled={isProfilePending}
                 title={t('editProfile')}
                 maxWidth="lg"
               >
@@ -518,6 +522,7 @@ export function Header({
               <StandardModal
                 isOpen={isPasswordOpen}
                 onClose={closePasswordModal}
+                closeDisabled={isPasswordPending}
                 title={t('changePassword')}
                 maxWidth="md"
               >

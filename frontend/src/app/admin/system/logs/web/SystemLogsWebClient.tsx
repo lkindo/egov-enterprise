@@ -15,6 +15,7 @@ import { exportWebLogsOperation } from '@/types/generated-operations';
 import { FileDown } from 'lucide-react';
 import { useToast } from '@/app/components/ui/toast';
 import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
+import { Button } from '@/components/ui/button';
 import { Globe, Clock, Terminal, Link } from 'lucide-react';
 import { usePageParam } from '../use-log-url-state';
 import { useAuth } from '@/contexts/AuthContext';
@@ -122,7 +123,7 @@ const SystemLogsWebClient = () => {
         {
             header: '요청자IP',
             accessor: (item: WebLog) => (
-                <div className="flex items-center gap-2 font-mono text-xs font-bold text-muted-foreground/80 tabular-nums">
+                <div className="flex items-center gap-2 font-mono text-xs font-bold text-muted-foreground tabular-nums">
                     <Globe size={12} className="opacity-30" />
                     {item.dmndUserIpAddr || '-'}
                 </div>
@@ -152,14 +153,16 @@ const SystemLogsWebClient = () => {
             toolbarActions={
                 /* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 현재 페이지 반출과 다르다. */
                 canExport ? (
-                <button
+                <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={handleFullExport}
-                    className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-primary/40 px-3 text-xs font-bold text-primary transition-colors hover:bg-primary/5"
+                    className="gap-2 border-primary/40 text-xs font-bold text-primary hover:bg-primary/5 hover:text-primary"
                 >
                     <FileDown size={16} aria-hidden="true" />
                     전체 결과 엑셀 다운로드
-                </button>
+                </Button>
                 ) : undefined
             }
             filter={

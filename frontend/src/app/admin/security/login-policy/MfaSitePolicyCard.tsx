@@ -40,12 +40,14 @@ export function MfaSitePolicyCard() {
   const switchId = useId();
   const switchNoteId = useId();
   const [target, setTarget] = useState<boolean | null>(null);
+  // 로그인 정책 화면의 보조 카드다 — 첫 조회의 5xx 도 화면 전체를 오류 경계로 바꾸지 않고 아래 조회 실패 안내와 '다시 불러오기'가 말한다.
   const { data, isError, refetch } = useQuery({
     queryKey: MFA_SITE_POLICY_QUERY_KEY,
     queryFn: async (): Promise<SitePolicyView> => {
       const [policy, own] = await Promise.all([mfaService.sitePolicy(), mfaService.status()]);
       return { policy, ownAuthenticator: own.enabled };
     },
+    throwOnError: false,
   });
 
   const canChange = canPermission(user, 'LOGIN_POL_UPDATE');

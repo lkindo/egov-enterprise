@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   createManual: vi.fn(),
   deleteManual: vi.fn(),
   manuals: [] as Array<Record<string, unknown>>,
+  /** 마지막 렌더에서 목록 조회에 넘긴 옵션 — 조회 키와 선채움(initialData) 판정을 본다. */
+  listQueryOptions: undefined as { queryKey: unknown[]; initialData?: unknown } | undefined,
+  pagination: undefined as { onPageSizeChange: (size: number) => void } | undefined,
   refetch: vi.fn(),
   replace: vi.fn(),
   toast: vi.fn(),
@@ -28,14 +31,17 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({
-    data: { list: mocks.manuals, total: mocks.manuals.length, totalPage: 1 },
-    isLoading: false,
-    isError: false,
-    error: null,
-    refetch: mocks.refetch,
-    isFetching: false,
-  }),
+  useQuery: (options: { queryKey: unknown[]; initialData?: unknown }) => {
+    mocks.listQueryOptions = options;
+    return {
+      data: { list: mocks.manuals, total: mocks.manuals.length, totalPage: 1 },
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: mocks.refetch,
+      isFetching: false,
+    };
+  },
 }));
 
 vi.mock('@/services/foundation/user/ManualAdminService', () => ({
@@ -56,9 +62,12 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({
   ),
 }));
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data }: { columns: Array<{ accessor: (item: Record<string, unknown>, index: number) => React.ReactNode }>; data: Array<Record<string, unknown>> }) => (
-    <div>{data.map((item, index) => <div key={String(item.onlnMnlSn)}>{columns.map((column, columnIndex) => <React.Fragment key={columnIndex}>{column.accessor(item, index)}</React.Fragment>)}</div>)}</div>
-  ),
+  StandardDataTable: ({ columns, data, pagination }: { columns: Array<{ accessor: (item: Record<string, unknown>, index: number) => React.ReactNode }>; data: Array<Record<string, unknown>>; pagination?: { onPageSizeChange: (size: number) => void } }) => {
+    mocks.pagination = pagination;
+    return (
+      <div>{data.map((item, index) => <div key={String(item.onlnMnlSn)}>{columns.map((column, columnIndex) => <React.Fragment key={columnIndex}>{column.accessor(item, index)}</React.Fragment>)}</div>)}</div>
+    );
+  },
 }));
 
 import ManualAdminClient from '../ManualAdminClient';
@@ -352,5 +361,31 @@ describe('ManualAdminClient 쓰기 권한 표시', () => {
     expect(screen.getByRole('button', { name: /새 매뉴얼 등록/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '결재 매뉴얼 수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '결재 매뉴얼 삭제' })).not.toBeInTheDocument();
+  });
+});
+
+/*
+ * 서버 렌더(page.tsx)는 1쪽 10건만 가져온다. 그 10건을 다른 쪽당 건수의 조회 키에 초기값으로 넣으면,
+ * 앱 QueryClient 가 받은 값을 60초 동안 신선하게 보므로 11번째 행부터 다시 조회하지 않는다.
+ */
+describe('ManualAdminClient 서버 렌더 선채움 재사용 범위', () => {
+  const PREFILLED = { list: [], total: 42, page: 1, size: 10, totalPage: 5 };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.manuals = [];
+    mocks.listQueryOptions = undefined;
+    mocks.pagination = undefined;
+  });
+
+  it('쪽당 건수를 바꾸면 미리 채운 10건을 그 크기의 초기값으로 쓰지 않는다', () => {
+    render(<ManualAdminClient initialManuals={PREFILLED} />);
+    expect(mocks.listQueryOptions?.queryKey).toContain(10);
+    expect(mocks.listQueryOptions?.initialData).toBe(PREFILLED);
+
+    act(() => mocks.pagination?.onPageSizeChange(20));
+
+    expect(mocks.listQueryOptions?.queryKey).toContain(20);
+    expect(mocks.listQueryOptions?.initialData).toBeUndefined();
   });
 });

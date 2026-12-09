@@ -689,6 +689,7 @@ export function BoardMakerWizard() {
                 }}
                 size="lg"
                 disabled={isSubmitting}
+                aria-busy={isSubmitting || undefined}
                 className={cn(
                   "w-full font-semibold transition-colors sm:w-auto",
                   currentStep === STEPS.length

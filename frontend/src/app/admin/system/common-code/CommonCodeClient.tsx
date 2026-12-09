@@ -404,7 +404,7 @@ export default function CommonCodeClient({
           ) : undefined
         }
         emptyDetailTitle="선택된 코드 없음"
-        emptyDetailDescription="왼쪽 목록에서 코드 분류 또는 그룹을 선택하세요."
+        emptyDetailDescription="목록에서 코드 분류 또는 그룹을 선택하세요."
         onSaveShortcut={canUpdateCode ? handleSaveExplorerChanges : undefined}
         saveShortcutDisabled={saveDisabled}
       />

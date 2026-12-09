@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { ADMIN_DASHBOARD_QUERY_PERMISSIONS } from '../admin-dashboard-queries';
 
 /**
@@ -198,6 +199,30 @@ describe('관리자 홈 — 권한에 맞는 조회와 원천에 맞는 이름',
     const alert = await screen.findByRole('alert', undefined, { timeout: 8000 });
     expect(alert).toHaveTextContent('실패 요청 기록 조회에 실패했습니다. (로그 저장소를 점검하고 있습니다.)');
     expect(alert).not.toHaveTextContent('status code');
+  });
+
+  // 앱 QueryClient 는 데이터 없는 첫 조회의 5xx 를 오류 경계로 올린다. 네 조회는 모두 화면 안 경고·카드가 실패를 말하므로
+  // 하나라도 그 규칙을 따르면 관리자 홈 전체가 오류 화면으로 바뀐다 — 넷 다 5xx 로 실패시켜 모두 화면 안에 남는지 본다.
+  it('🚨 첫 조회가 5xx 로 실패해도 관리자 홈을 오류 경계로 바꾸지 않고 화면 안 경고로 알린다', { timeout: 15000 }, async () => {
+    signIn(ADMIN);
+    const serverError = () => Object.assign(new Error('HTTP 503'), { response: { status: 503 } });
+    api.getAuditLogs.mockRejectedValue(serverError());
+    api.getUserList.mockRejectedValue(serverError());
+    api.getAuthorList.mockRejectedValue(serverError());
+    api.getOperationalSignals.mockRejectedValue(serverError());
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <TooltipProvider>
+          <AdminDashboardClient />
+        </TooltipProvider>
+      </QueryClientProvider>,
+    );
+
+    const alert = await screen.findByRole('alert', undefined, { timeout: 8000 });
+    expect(alert).toHaveTextContent('관리 현황을 불러오지 못했습니다.');
+    await waitFor(() => expect(alert).toHaveTextContent('사용자 수 · 권한 그룹 수 · 실패 요청 기록 · 운영 신호 조회에 실패했습니다.'));
+    expect(within(card('등록 사용자')).getByText('조회 실패')).toBeInTheDocument();
+    expect(screen.getByText('실패 요청 기록을 불러오지 못했습니다.')).toBeInTheDocument();
   });
 
   it('서버 미리 채우기는 화면과 같은 조회 권한을 쓴다', () => {

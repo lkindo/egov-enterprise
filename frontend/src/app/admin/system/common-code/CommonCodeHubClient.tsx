@@ -138,6 +138,7 @@ export default function CommonCodeHubClient({
         id="code-hub-panel"
         aria-labelledby={activeTabId}
       >
+        {/* 행정·기관 탭은 허브가 서버에서 미리 조회하지 않는다 — 빈 목록을 넘기면 두 화면이 '확인된 0건'으로 선채움한다. */}
         {activeTab === 'STANDARD' ? (
           <CommonCodeClient
             clCodes={clCodes}
@@ -149,9 +150,9 @@ export default function CommonCodeHubClient({
             embedded
           />
         ) : activeTab === 'ADMINIST' ? (
-          <AdministCodeClient initialData={{ list: [], total: 0 }} embedded />
+          <AdministCodeClient embedded />
         ) : (
-          <InstitutionCodeClient initialData={{ list: [], total: 0 }} embedded />
+          <InstitutionCodeClient embedded />
         )}
       </TabPanel>
     </div>

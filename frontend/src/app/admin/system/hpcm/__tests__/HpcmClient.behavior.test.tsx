@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import HpcmClient from '../HpcmClient';
 
 const mocks = vi.hoisted(() => ({
@@ -66,7 +67,12 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
     columns: Array<{ header: string; accessor: (item: Record<string, unknown>) => ReactNode }>;
     data: Array<Record<string, unknown>>;
     error?: Error | null;
-    pagination?: { currentPage: number; totalPages: number; onPageChange: (n: number) => void };
+    pagination?: {
+      currentPage: number;
+      totalPages: number;
+      onPageChange: (n: number) => void;
+      onPageSizeChange?: (size: number) => void;
+    };
   }) => (
     <div>
       {error ? <p role="alert">{error.message}</p> : null}
@@ -80,6 +86,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
         <nav data-testid="pager">
           <span data-testid="total-pages">{pagination.totalPages}</span>
           <button type="button" onClick={() => pagination.onPageChange(pagination.currentPage + 1)}>다음 페이지</button>
+          <button type="button" onClick={() => pagination.onPageSizeChange?.(20)}>20건씩 보기</button>
         </nav>
       ) : null}
     </div>
@@ -313,6 +320,33 @@ describe('도움말 콘텐츠 — 목록 조회', () => {
     await waitFor(() => expect(mocks.list).toHaveBeenCalled());
     const last = mocks.list.mock.calls[mocks.list.mock.calls.length - 1]![0];
     expect(last.sort).toBe('hlpSn,DESC');
+  });
+
+  // 서버 렌더는 10건만 가져온다. 그 10건을 20건 키에 채우면 신선한 값으로 남아 11번째 행부터 다시 조회하지 않는다.
+  //   앱과 같은 조회 기본값(신선 유지 시간·이전 쪽 자리표시)을 쓰는 QueryClient 로 본다.
+  it('쪽당 건수를 바꾸면 서버 렌더의 10건을 재사용하지 않고 새 크기로 다시 조회해 11번째 행부터 보인다', async () => {
+    const rows = Array.from({ length: 20 }, (_, index) => ({ ...ROW, hlpSn: 100 + index, hlpDfn: `도움말 ${index + 1}` }));
+    let resolveTwenty!: (page: unknown) => void;
+    mocks.list.mockImplementation(({ size }: { size: number }) => (
+      size === 20
+        ? new Promise((resolve) => { resolveTwenty = resolve; })
+        : Promise.resolve({ list: rows.slice(0, 10), total: 42, page: 1, size: 10, totalPage: 5 })
+    ));
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <HpcmClient initialData={{ list: rows.slice(0, 10), total: 42, totalPage: 5 }} />
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByText('도움말 10')).toBeInTheDocument();
+    expect(screen.queryByText('도움말 11')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '20건씩 보기' }));
+
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 })));
+    act(() => resolveTwenty({ list: rows, total: 42, page: 1, size: 20, totalPage: 3 }));
+    expect(await screen.findByText('도움말 11')).toBeInTheDocument();
+    expect(screen.getByText('도움말 20')).toBeInTheDocument();
+    expect(screen.getByTestId('total-count')).toHaveTextContent('42');
   });
 
   it('검색어는 서버로 나가고 1페이지로 되돌린다', async () => {

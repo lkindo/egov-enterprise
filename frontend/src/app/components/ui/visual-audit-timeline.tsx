@@ -43,7 +43,8 @@ interface VisualAuditTimelineProps {
 // [2026-10-20] 기본 제목은 원천을 말한다 — 유일한 소비자(관리자 홈)는 시스템 로그(tb_sys_log, 4xx 이상 실패 요청)를 넘기며, 그것은
 //   보안 감사가 아니다. 검색 입력의 이름도 제목을 따른다.
 export function VisualAuditTimeline({ logs, className, title = "시스템 로그" }: VisualAuditTimelineProps) {
-  const [expandedLog, setExpandedLog] = useState<string | null>(logs?.[0]?.id || null);
+  // 처음 펼쳐 두는 것은 펼칠 변경 내용이 있는 첫 기록이다 — 내용 없는 기록을 펼침 상태로 두지 않는다.
+  const [expandedLog, setExpandedLog] = useState<string | null>(() => logs?.find((log) => log.changes?.length)?.id ?? null);
   const [filter, setFilter] = useState<string>('');
 
   const filteredLogs = (logs || []).filter(Boolean).filter(log =>
@@ -92,7 +93,7 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
           <div className="relative flex-1 md:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
             <input
-              className="w-full h-[var(--control-h-sm)] bg-background border border-input rounded-md pl-9 pr-3 text-[length:var(--font-size-body)] font-medium outline-none focus:ring-2 focus:ring-primary/20 transition-colors"
+              className="w-full h-[var(--control-h-sm)] bg-background border border-input rounded-md pl-9 pr-3 text-[length:var(--font-size-body)] font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-colors"
               placeholder="검색"
               aria-label={`${title} 검색`}
               value={filter}
@@ -109,43 +110,22 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
 
       {/* Timeline Stream */}
       <div className="relative space-y-2 pl-10 before:absolute before:left-4 before:top-2 before:bottom-2 before:w-1 before:bg-border before:rounded-lg">
-        {filteredLogs.map((log) => (
-          <div
-            key={log.id}
-            className="relative"
-          >
-            {/* Timeline Node Icon */}
-            <div className={cn(
-              "absolute -left-10 top-0 w-8 h-8 rounded-lg border-4 border-card flex items-center justify-center transition-colors",
-              expandedLog === log.id ? "bg-primary text-primary-foreground ring-2 ring-primary/30" : "bg-muted text-muted-foreground"
-            )}>
-              {getActionIcon(log.action)}
-            </div>
-
-            {/* Log Card */}
-            <div
-              onClick={() => setExpandedLog(expandedLog === log.id ? null : log.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  setExpandedLog(expandedLog === log.id ? null : log.id);
-                }
-              }}
-              role="button"
-              tabIndex={0}
-              aria-expanded={expandedLog === log.id}
-              className={cn(
-                "group cursor-pointer rounded-md border transition-colors overflow-hidden outline-none focus:ring-2 focus:ring-primary",
-                expandedLog === log.id
-                  ? "bg-card border-primary"
-                  : "bg-card border-transparent hover:bg-muted/40"
-              )}
-            >
+        {filteredLogs.map((log) => {
+          // 펼칠 변경 내용이 있는 기록만 펼침 단추다. 내용 없는 기록에 단추·펼침 상태를 두면 눌러도 펼쳐지는 것이 없다.
+          const expandable = Boolean(log.changes?.length);
+          const expanded = expandable && expandedLog === log.id;
+          const toggle = () => setExpandedLog(expanded ? null : log.id);
+          const cardClassName = cn(
+            "group rounded-md border transition-colors overflow-hidden",
+            expanded ? "bg-card border-primary" : "bg-card border-transparent"
+          );
+          const summary = (
               <div className="px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <div className="w-8 h-8 rounded-md bg-muted flex items-center justify-center">
                     <User size={16} className="text-muted-foreground" />
                   </div>
-                  <div className="space-y-1">
+                  <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-3">
                       <span className="text-sm font-bold text-foreground">{log.performedBy}</span>
                       {log.severity ? (
@@ -154,7 +134,7 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
                         </span>
                       ) : null}
                     </div>
-                    <p className="text-sm font-bold text-foreground tracking-tight">
+                    <p className="text-sm font-bold text-foreground tracking-tight break-all">
                       {log.action ? <><span className="text-primary font-bold">{ACTION_LABEL[log.action]}</span>{' '}</> : null}{log.entityName}
                     </p>
                   </div>
@@ -167,12 +147,47 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
                     </div>
                     <p className="text-xs font-bold text-foreground font-mono mt-1 opacity-100">{log.ipAddress}</p>
                   </div>
-                  {expandedLog === log.id ? <ChevronUp size={16} className="text-primary" /> : <ChevronDown size={16} className="text-muted-foreground" />}
+                  {expandable ? (expanded ? <ChevronUp size={16} className="text-primary" /> : <ChevronDown size={16} className="text-muted-foreground" />) : null}
                 </div>
               </div>
+          );
+          return (
+          <div
+            key={log.id}
+            className="relative"
+          >
+            {/* Timeline Node Icon */}
+            <div className={cn(
+              "absolute -left-10 top-0 w-8 h-8 rounded-lg border-4 border-card flex items-center justify-center transition-colors",
+              expanded ? "bg-primary text-primary-foreground ring-2 ring-primary/30" : "bg-muted text-muted-foreground"
+            )}>
+              {getActionIcon(log.action)}
+            </div>
+
+            {/* Log Card */}
+            {expandable ? (
+            <div
+              onClick={toggle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  // Space 의 기본 동작(스크롤)이 둘레 스크롤 상자와 문서를 함께 움직이지 않게 막는다.
+                  e.preventDefault();
+                  toggle();
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              aria-expanded={expanded}
+              className={cn(
+                cardClassName,
+                "cursor-pointer focus-visible:outline-hidden focus:ring-2 focus:ring-primary",
+                !expanded && "hover:bg-muted/40"
+              )}
+            >
+              {summary}
 
               {/* Expanded Detail: Side-by-Side Diff */}
-              {expandedLog === log.id && log.changes && (
+              {expanded && (
                 <div className="px-4 pb-3 pt-3 border-t border-border bg-muted space-y-3">
                   <h4 className="text-xs font-bold text-primary mb-2 flex items-center gap-2">
                     <FileEdit size={12} /> 변경 내용
@@ -206,8 +221,12 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
                 </div>
               )}
             </div>
+            ) : (
+              <div className={cardClassName}>{summary}</div>
+            )}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {/* Footer System Stats */}

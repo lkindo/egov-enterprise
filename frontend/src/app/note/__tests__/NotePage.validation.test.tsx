@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import NoteHubClient from '../NoteHubClient';
 import { NoteComposeModal, type NoteComposeModalHandle } from '../NoteComposeModal';
 import NotePage from '../page';
+import type { Note } from '@/services/business/user/NoteService';
 
 // [2026-11-14] 쪽지함이 홈의 '안 읽은 쪽지' 카드 캐시를 무효화하려고 쿼리 클라이언트를 쓴다 — 렌더마다 새 클라이언트로 감싼다.
 // 무효화를 보는 시험은 클라이언트를 넘긴다.
@@ -24,9 +25,15 @@ const mocks = vi.hoisted(() => ({
   deleteNote: vi.fn(),
 }));
 
+// 닫기 단추는 StandardModal 의 X·Esc·배경 닫기 요청(onClose)과 저장 중 잠금(closeDisabled)을 대신한다.
 vi.mock('next/dynamic', () => ({
-  default: () => function MockModal({ isOpen, title, footer, children }: any) {
-    return isOpen ? <section aria-label={title}>{children}{footer}</section> : null;
+  default: () => function MockModal({ isOpen, title, footer, children, onClose, closeDisabled }: any) {
+    return isOpen ? (
+      <section aria-label={title}>
+        <button type="button" disabled={closeDisabled} onClick={onClose}>{`${title} 닫기`}</button>
+        {children}{footer}
+      </section>
+    ) : null;
   },
 }));
 
@@ -170,6 +177,7 @@ describe('NotePage validation contract', () => {
     expect(screen.getByTestId('note-form-error-summary')).toHaveTextContent('입력 오류');
     const pickerButton = screen.getByRole('button', { name: /받는 사람 고르기/ });
     expect(pickerButton).toHaveAttribute('aria-invalid', 'true');
+    expect(pickerButton).toHaveAccessibleDescription('수신자를 선택해 주세요.');
     await waitFor(() => expect(pickerButton).toHaveFocus());
   });
 
@@ -641,5 +649,99 @@ describe('NotePage validation contract', () => {
 
     expect(await screen.findByText('수신자를 선택해 주세요.')).toBeInTheDocument();
     expect(mocks.sendNote).not.toHaveBeenCalled();
+  });
+
+  it('새 쪽지를 연 직후에는 닫기·취소가 묻지 않고 닫는다', () => {
+    openComposer();
+    fireEvent.click(screen.getByRole('button', { name: '쪽지 쓰기 닫기' }));
+    expect(screen.queryByRole('region', { name: '쪽지 쓰기' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '새 쪽지 쓰기' }));
+    fireEvent.click(within(screen.getByRole('region', { name: '쪽지 쓰기' })).getByRole('button', { name: '취소' }));
+    expect(screen.queryByRole('region', { name: '쪽지 쓰기' })).not.toBeInTheDocument();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+
+  it('제목을 쓴 뒤 취소하면 한 번 묻고, 계속 쓰기를 고르면 입력을 보존하며 버리기를 고르면 닫는다', async () => {
+    mocks.confirm.mockResolvedValueOnce(false);
+    openComposer();
+    const composer = screen.getByRole('region', { name: '쪽지 쓰기' });
+    fireEvent.change(within(composer).getByRole('textbox', { name: '제목' }), { target: { value: '쓰던 제목' } });
+
+    fireEvent.click(within(composer).getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+    expect(within(composer).getByRole('textbox', { name: '제목' })).toHaveValue('쓰던 제목');
+
+    fireEvent.click(within(composer).getByRole('button', { name: '쪽지 쓰기 닫기' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '쪽지 쓰기' })).not.toBeInTheDocument());
+    expect(mocks.confirm).toHaveBeenCalledTimes(2);
+  });
+
+  // 제목·본문을 건드리지 않고 받는 사람만 골라도 미저장 입력이다 — 수신자 판정을 빼면 묻지 않고 칩이 사라진다.
+  it('받는 사람만 고른 뒤 닫으면 한 번 묻고, 계속 쓰기를 고르면 수신자 칩이 남는다', async () => {
+    mocks.confirm.mockResolvedValueOnce(false);
+    openComposer();
+    selectRecipient();
+    const composer = screen.getByRole('region', { name: '쪽지 쓰기' });
+    expect(within(composer).getByRole('button', { name: '홍길동 수신자 제거' })).toBeInTheDocument();
+
+    fireEvent.click(within(composer).getByRole('button', { name: '쪽지 쓰기 닫기' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+
+    expect(screen.getByRole('region', { name: '쪽지 쓰기' })).toBeInTheDocument();
+    expect(within(composer).getByRole('button', { name: '홍길동 수신자 제거' })).toBeInTheDocument();
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('답장·전달로 미리 채운 값은 미저장으로 보지 않고, 한 글자 고치면 닫기 전에 묻는다', async () => {
+    const original = {
+      noteSn: 3, noteSj: '회의 일정', noteCn: '원문 본문', dsptchUserId: 'sender-3', trnsmiterNm: '김발신', crtDt: '2026-12-01',
+    } as Note;
+    const ref = React.createRef<NoteComposeModalHandle>();
+    render(<NoteComposeModal ref={ref} canUploadAttachments={false} />);
+
+    await act(async () => { ref.current?.openReplyCompose(original); });
+    expect(screen.getByRole('textbox', { name: '제목' })).toHaveValue('Re: 회의 일정');
+    fireEvent.click(screen.getByRole('button', { name: '쪽지 쓰기 닫기' }));
+    expect(screen.queryByRole('region', { name: '쪽지 쓰기' })).not.toBeInTheDocument();
+
+    await act(async () => { ref.current?.openForwardCompose(original, 'received'); });
+    expect(screen.getByRole('textbox', { name: '제목' })).toHaveValue('Fwd: 회의 일정');
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    expect(screen.queryByRole('region', { name: '쪽지 쓰기' })).not.toBeInTheDocument();
+    expect(mocks.confirm).not.toHaveBeenCalled();
+
+    await act(async () => { ref.current?.openReplyCompose(original); });
+    fireEvent.change(screen.getByRole('textbox', { name: '내용' }), { target: { value: '네' } });
+    fireEvent.click(screen.getByRole('button', { name: '쪽지 쓰기 닫기' }));
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: '쪽지 쓰기' })).not.toBeInTheDocument());
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('보내는 동안 받는 사람·제목·본문과 창 닫기를 잠그고, 보내기에 성공하면 묻지 않고 닫는다', async () => {
+    let finishSend: (() => void) | undefined;
+    mocks.sendNote.mockImplementationOnce(() => new Promise<void>((resolve) => { finishSend = resolve; }));
+    openComposer();
+    selectRecipient();
+    const title = screen.getByRole('textbox', { name: '제목' });
+    const body = screen.getByRole('textbox', { name: '내용' });
+    fireEvent.change(title, { target: { value: '보낼 제목' } });
+
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+
+    expect(screen.getByRole('button', { name: /받는 사람 고르기/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '홍길동 수신자 제거' })).toBeDisabled();
+    expect(title).toHaveAttribute('readonly');
+    expect(body).toHaveAttribute('readonly');
+    const composer = screen.getByRole('region', { name: '쪽지 쓰기' });
+    expect(within(composer).getByRole('button', { name: '쪽지 쓰기 닫기' })).toBeDisabled();
+    expect(within(composer).getByRole('button', { name: '취소' })).toBeDisabled();
+
+    finishSend?.();
+    await waitFor(() => expect(screen.queryByRole('region', { name: '쪽지 쓰기' })).not.toBeInTheDocument());
+    expect(mocks.confirm).not.toHaveBeenCalled();
   });
 });

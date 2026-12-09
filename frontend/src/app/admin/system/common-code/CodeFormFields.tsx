@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
   FormControl,
   FormField as ShadcnFormField,
@@ -41,7 +42,7 @@ export function CodeClusterFields({
                 {...field}
                 readOnly={mode === 'edit'}
                 maxLength={12}
-                className="rounded-lg border-none bg-muted font-mono text-xs font-bold shadow-inner"
+                className="font-mono text-xs font-bold read-only:bg-muted"
                 placeholder="예: SYS (최대 12자)"
               />
             </FormControl>
@@ -57,7 +58,7 @@ export function CodeClusterFields({
           <FormItem className="space-y-1.5">
             <FormLabel className="text-xs font-bold text-foreground">분류명</FormLabel>
             <FormControl>
-              <Input {...field} maxLength={100} className="rounded-lg border-none bg-muted text-sm font-bold shadow-inner" placeholder="분류명 입력 (최대 100자)" />
+              <Input {...field} maxLength={100} className="text-sm font-bold" placeholder="분류명 입력 (최대 100자)" />
             </FormControl>
             <FormMessage className="text-xs font-bold text-destructive-emphasis" />
           </FormItem>
@@ -71,7 +72,7 @@ export function CodeClusterFields({
             <FormLabel className="text-xs font-bold text-foreground">사용 여부</FormLabel>
             <Select onValueChange={field.onChange} value={field.value}>
               <FormControl>
-                <SelectTrigger className="rounded-lg border-none bg-muted text-xs font-bold shadow-inner">
+                <SelectTrigger className="text-xs font-bold">
                   <SelectValue />
                 </SelectTrigger>
               </FormControl>
@@ -94,7 +95,7 @@ export function CodeClusterFields({
           <FormItem className="space-y-1.5">
             <FormLabel className="text-xs font-bold text-foreground">분류 설명</FormLabel>
             <FormControl>
-              <textarea {...field} maxLength={4000} className="w-full min-h-[120px] resize-none rounded-lg border-none bg-muted p-4 text-xs font-bold shadow-inner outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="이 분류가 무엇을 묶는지 설명 (최대 4000자)" />
+              <Textarea {...field} maxLength={4000} className="min-h-[120px] resize-none p-4 text-xs md:text-xs font-bold" placeholder="이 분류가 무엇을 묶는지 설명 (최대 4000자)" />
             </FormControl>
             <FormMessage className="text-xs font-bold text-destructive-emphasis" />
           </FormItem>
@@ -127,7 +128,7 @@ export function CodeGroupFields({
                 {...field}
                 readOnly={mode === 'edit'}
                 maxLength={20}
-                className="rounded-lg border-none bg-muted font-mono text-xs font-bold shadow-inner"
+                className="font-mono text-xs font-bold read-only:bg-muted"
                 placeholder="예: COM001 (최대 20자)"
               />
             </FormControl>
@@ -143,7 +144,7 @@ export function CodeGroupFields({
           <FormItem className="space-y-1.5">
             <FormLabel className="text-xs font-bold text-foreground">그룹명</FormLabel>
             <FormControl>
-              <Input {...field} maxLength={100} className="rounded-lg border-none bg-muted text-sm font-bold shadow-inner" placeholder="그룹명 입력 (최대 100자)" />
+              <Input {...field} maxLength={100} className="text-sm font-bold" placeholder="그룹명 입력 (최대 100자)" />
             </FormControl>
             <FormMessage className="text-xs font-bold text-destructive-emphasis" />
           </FormItem>
@@ -159,7 +160,7 @@ export function CodeGroupFields({
               <FormLabel className="text-xs font-bold text-foreground">소속 분류</FormLabel>
               <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
-                  <SelectTrigger className="rounded-lg border-none bg-muted text-xs font-bold shadow-inner">
+                  <SelectTrigger className="text-xs font-bold">
                     <SelectValue placeholder="분류 선택" />
                   </SelectTrigger>
                 </FormControl>
@@ -186,7 +187,7 @@ export function CodeGroupFields({
           </div>
           {/* 서버의 updateCmmnCode 는 clsfCd 를 갱신하지 않는다. 편집 가능한 것처럼 보이면 저장된 척하고 아무 일도 일어나지 않는다. */}
           <p className="px-1 text-xs text-muted-foreground">
-            소속 분류는 이 창에서 바꿀 수 없습니다. 왼쪽 탐색기에서 그룹을 다른 분류로 끌어다 놓은 뒤 &lsquo;그룹 소속 저장&rsquo;을 누르세요.
+            소속 분류는 이 창에서 바꿀 수 없습니다. &lsquo;코드 분류 및 그룹&rsquo; 목록에서 그룹을 다른 분류로 끌어다 놓은 뒤 &lsquo;그룹 소속 저장&rsquo;을 누르세요.
           </p>
         </div>
       )}
@@ -198,7 +199,7 @@ export function CodeGroupFields({
             <FormLabel className="text-xs font-bold text-foreground">사용 여부</FormLabel>
             <Select onValueChange={field.onChange} value={field.value}>
               <FormControl>
-                <SelectTrigger className="rounded-lg border-none bg-muted text-xs font-bold shadow-inner">
+                <SelectTrigger className="text-xs font-bold">
                   <SelectValue />
                 </SelectTrigger>
               </FormControl>
@@ -218,7 +219,7 @@ export function CodeGroupFields({
           <FormItem className="space-y-1.5">
             <FormLabel className="text-xs font-bold text-foreground">그룹 설명</FormLabel>
             <FormControl>
-              <textarea {...field} maxLength={4000} className="w-full min-h-[120px] resize-none rounded-lg border-none bg-muted p-4 text-xs font-bold shadow-inner outline-none focus-visible:ring-2 focus-visible:ring-ring" placeholder="이 그룹의 용도와 제약 설명 (최대 4000자)" />
+              <Textarea {...field} maxLength={4000} className="min-h-[120px] resize-none p-4 text-xs md:text-xs font-bold" placeholder="이 그룹의 용도와 제약 설명 (최대 4000자)" />
             </FormControl>
             <FormMessage className="text-xs font-bold text-destructive-emphasis" />
           </FormItem>
@@ -267,7 +268,7 @@ export function CodeDetailFields({
                   {...field}
                   readOnly={isEditing}
                   maxLength={12}
-                  className="rounded-lg font-mono text-xs font-bold shadow-inner border-none bg-muted focus:bg-card transition-all text-left"
+                  className="font-mono text-xs font-bold text-left read-only:bg-muted"
                   placeholder="Unique code indicator (최대 12자)"
                 />
               </FormControl>
@@ -289,7 +290,7 @@ export function CodeDetailFields({
                 <Input
                   {...field}
                   maxLength={100}
-                  className="rounded-lg text-sm font-bold tracking-tight shadow-inner border-none bg-muted focus:bg-card transition-all text-left"
+                  className="text-sm font-bold tracking-tight text-left"
                   placeholder="레이블 명칭 입력 (최대 100자)"
                 />
               </FormControl>
@@ -314,7 +315,7 @@ export function CodeDetailFields({
                 value={field.value}
               >
                 <FormControl>
-                  <SelectTrigger className="rounded-lg border-none bg-muted text-xs font-bold shadow-inner">
+                  <SelectTrigger className="text-xs font-bold">
                     <SelectValue />
                   </SelectTrigger>
                 </FormControl>
@@ -341,10 +342,10 @@ export function CodeDetailFields({
                 설명
               </FormLabel>
               <FormControl>
-                <textarea
+                <Textarea
                   {...field}
                   maxLength={4000}
-                  className="w-full min-h-[160px] resize-none rounded-lg border-none bg-muted p-6 text-left text-xs font-bold shadow-inner outline-none transition-all focus-visible:ring-2 focus-visible:ring-ring"
+                  className="min-h-[160px] resize-none p-6 text-xs md:text-xs font-bold"
                   placeholder="코드 사용처 및 시스템 제약 조건 설명... (최대 4000자)"
                 />
               </FormControl>

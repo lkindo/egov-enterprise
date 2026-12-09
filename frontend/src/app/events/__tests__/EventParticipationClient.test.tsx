@@ -111,7 +111,7 @@ describe('EventParticipationClient', () => {
     await screen.findByRole('listitem', { name: '가을 워크숍' });
     expect(mocks.getOpenEvents).toHaveBeenLastCalledWith({ page: 1, size: 20 });
 
-    await user.click(screen.getByRole('link', { name: '2' }));
+    await user.click(screen.getByRole('button', { name: '2' }));
     const card = await screen.findByRole('listitem', { name: '스물한째 행사' });
     expect(mocks.getOpenEvents).toHaveBeenLastCalledWith({ page: 2, size: 20 });
     await user.click(within(card).getByRole('button', { name: '스물한째 행사 참가 신청' }));

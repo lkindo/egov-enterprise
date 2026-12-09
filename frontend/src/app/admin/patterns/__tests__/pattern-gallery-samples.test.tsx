@@ -16,6 +16,9 @@ describe('A2 마스터-디테일 + A3 인라인 편집 표본', () => {
     render(<MasterDetailSample />);
 
     expect(screen.getByText('항목을 선택하세요')).toBeInTheDocument();
+    // 목록은 lg 미만 폭에서 상세 위로 쌓인다 — 안내는 위치(왼쪽·오른쪽)가 아니라 대상 이름으로 가리킨다.
+    expect(screen.getByText('A2 마스터-디테일 + A3 인라인 편집 — 코드 그룹 목록에서 고르고 상세 칸에서 고칩니다.')).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/왼쪽|오른쪽/);
     await user.click(screen.getByRole('button', { name: /COM002/ }));
 
     expect(screen.getByRole('button', { name: /COM002/ })).toHaveAttribute('aria-current', 'true');

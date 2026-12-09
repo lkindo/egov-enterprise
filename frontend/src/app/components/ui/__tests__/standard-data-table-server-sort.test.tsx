@@ -61,9 +61,13 @@ describe('서버 정렬', () => {
     ];
     render(<StandardDataTable<Row> columns={mixed} data={rows} keyField="id" pagination={pagination}
       serverSort={{ sortBy: 'userNm', sortDir: 'asc', onSortChange }} />);
+    // 서버 정렬 열로 목록 전체를 정렬하는 동안에는 현재 페이지 고지를 하지 않는다(머리글 title 과 같은 사실).
+    expect(screen.queryByText(NOTICE)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /번호/ }));
     expect(onSortChange).toHaveBeenLastCalledWith({});
     expect(screen.getByRole('columnheader', { name: '번호' })).toHaveAttribute('aria-sort', 'ascending');
+    // 보이는 순서가 현재 페이지 정렬이면 부모가 sortBy 를 아직 비우지 않았어도 고지한다.
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
   });
 
   it('serverSort 를 주지 않는 표에서 같은 열은 종전 현재 페이지 정렬이고 고지를 한다', () => {

@@ -416,6 +416,9 @@ describe('CommonCodeClient', () => {
 
     view.rerenderClient(null);
     expect(within(screen.getByTestId('master-detail-detail')).getByRole('status')).toHaveTextContent('선택된 코드 없음');
+    // 좁은 폭에서는 상세가 목록 아래로 쌓인다 — 안내는 위치어 없이 대상만 가리킨다(전체 일치).
+    expect(within(screen.getByTestId('master-detail-detail')).getByText(/코드 분류 또는 그룹을 선택하세요/))
+      .toHaveTextContent(/^목록에서 코드 분류 또는 그룹을 선택하세요\.$/);
 
     view.rerenderClient('UNKNOWN');
     expect(within(screen.getByTestId('master-detail-detail')).getByRole('status')).toHaveTextContent('선택된 코드 없음');
@@ -488,6 +491,14 @@ describe('CommonCodeClient', () => {
     fireEvent.click(screen.getByRole('button', { name: '활성 코드 수정' }));
     const editModal = screen.getByRole('region', { name: '상세 코드 수정' });
     expect(editModal).toHaveTextContent('GRP1');
+    // 수정 창의 코드 식별자는 읽기 전용 면으로, 편집 칸은 공용 입력 경계로 보인다.
+    const editCode = within(editModal).getByPlaceholderText(/Unique code indicator/);
+    expect(editCode).toHaveAttribute('readonly');
+    expect(editCode).toHaveClass('read-only:bg-muted', 'border-input');
+    const editLabel = within(editModal).getByPlaceholderText(/레이블 명칭 입력/);
+    expect(editLabel).toHaveClass('border-input');
+    expect(editLabel).not.toHaveClass('border-none');
+    expect(editLabel).not.toHaveClass('bg-muted');
     fireEvent.click(within(editModal).getByRole('button', { name: /저장$/ }));
     await waitFor(() => expect(mocks.saveDetail).toHaveBeenCalledWith(null, expect.objectContaining({
       cdId: 'GRP1', isNew: false,
@@ -496,8 +507,11 @@ describe('CommonCodeClient', () => {
     fireEvent.click(screen.getByRole('button', { name: '신규 상세 코드 등록' }));
     const createModal = screen.getByRole('region', { name: '상세 코드 등록' });
     expect(within(createModal).getByTestId('common-code-form-error-summary')).toBeInTheDocument();
-    expect(within(createModal).getByPlaceholderText(/코드 사용처 및 시스템 제약 조건 설명/))
-      .toHaveClass('focus-visible:ring-2', 'focus-visible:ring-ring');
+    const createExplanation = within(createModal).getByPlaceholderText(/코드 사용처 및 시스템 제약 조건 설명/);
+    expect(createExplanation).toHaveClass('focus-visible:outline-hidden', 'focus-visible:ring-[3px]', 'border-input');
+    expect(createExplanation).not.toHaveClass('border-none');
+    expect(createExplanation).not.toHaveClass('bg-muted');
+    expect(within(createModal).getByPlaceholderText(/Unique code indicator/)).not.toHaveAttribute('readonly');
     fireEvent.click(within(createModal).getByRole('button', { name: /저장$/ }));
     await waitFor(() => expect(mocks.saveDetail).toHaveBeenLastCalledWith(null, expect.objectContaining({
       cdId: 'GRP1', isNew: true,

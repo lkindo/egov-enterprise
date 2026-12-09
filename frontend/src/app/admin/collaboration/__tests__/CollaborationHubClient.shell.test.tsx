@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CollaborationHubFrame } from '../collaboration-hub-frame';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 /**
  * 협업 허브 core 셸의 호스트 계약(허브 분해 H1). 셸은 기능 코드를 모르고 hub-tabs-collaboration·shell-links 레지스트리만 읽는다 — 여기서는 두
@@ -95,7 +96,7 @@ describe('협업 허브 core 셸', () => {
     // 셸은 core 다 — 빈 구성에서 설명·문서 제목이 이 구성에 없는 기능(쪽지·스크랩)을 말하지 않는다.
     expect(screen.getByText('구성에 포함된 협업 기능의 목록을 탭으로 모아 봅니다.')).toBeInTheDocument();
     expect(screen.queryByText(/쪽지|스크랩/)).toBeNull();
-    expect(String(metadata.title)).toBe('협업 목록 | eGov Enterprise');
+    expect(String(metadata.title)).toBe(`협업 목록 | ${SITE_IDENTITY.frameworkName}`);
     expect(String(metadata.description)).not.toMatch(/쪽지|스크랩/);
   });
 

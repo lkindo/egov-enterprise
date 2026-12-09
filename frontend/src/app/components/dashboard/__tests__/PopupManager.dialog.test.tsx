@@ -134,6 +134,9 @@ describe('공지 팝업 대화상자', () => {
     // 틀은 화면 전체이고 컨테이너 질의(폭·높이)의 기준이다.
     expect(dialog.className).toContain('[container-type:size]');
     expect(dialog.className).toContain('inset-0');
+    // 대화상자 기본의 높이 상한·스크롤을 걷어 틀이 화면 높이 그대로 남는다.
+    expect(dialog.className).toContain('max-h-none');
+    expect(dialog.className).toContain('overflow-visible');
     // 기본(휴대폰 폭) 클래스는 아래쪽 시트다.
     expect(panel.className).toContain('inset-x-0');
     expect(panel.className).toContain('bottom-0');

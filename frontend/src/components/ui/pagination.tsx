@@ -14,7 +14,7 @@ function Pagination({ className, ...props }: React.ComponentProps<"nav">) {
       role="navigation"
       aria-label="페이지 탐색"
       data-slot="pagination"
-      className={cn("mx-auto flex w-full justify-center", className)}
+      className={cn("mx-auto flex w-full max-w-full justify-center", className)}
       {...props}
     />
   )
@@ -27,7 +27,8 @@ function PaginationContent({
   return (
     <ul
       data-slot="pagination-content"
-      className={cn("flex flex-row items-center gap-1", className)}
+      // 휴대폰 폭에서 쪽 번호가 본문보다 길면 줄을 바꿔 가로로 넘치지 않는다.
+      className={cn("flex flex-row flex-wrap items-center justify-center gap-1", className)}
       {...props}
     />
   )
@@ -39,10 +40,12 @@ function PaginationItem({ ...props }: React.ComponentProps<"li">) {
 
 import { type VariantProps } from "class-variance-authority"
 
+// 이 저장소의 쪽 이동은 모두 화면 상태만 바꿔 갈 주소가 없다. href="#" 링크로 두면 새 탭 열기·주소 복사가
+// 어느 쪽에서도 현재 주소의 '#' 만 얻으므로 단추로 그린다(이름은 shadcn 원본의 PaginationLink 를 따른다).
 type PaginationLinkProps = {
   isActive?: boolean
 } & Pick<VariantProps<typeof buttonVariants>, "size"> &
-  React.ComponentProps<"a">
+  React.ComponentProps<"button">
 
 function PaginationLink({
   className,
@@ -51,7 +54,8 @@ function PaginationLink({
   ...props
 }: PaginationLinkProps) {
   return (
-    <a
+    <button
+      type="button"
       aria-current={isActive ? "page" : undefined}
       data-slot="pagination-link"
       data-active={isActive}
@@ -107,12 +111,11 @@ function PaginationEllipsis({
 }: React.ComponentProps<"span">) {
   return (
     <span
-      aria-hidden
       data-slot="pagination-ellipsis"
       className={cn("flex size-9 items-center justify-center", className)}
       {...props}
     >
-      <MoreHorizontalIcon className="size-4" />
+      <MoreHorizontalIcon className="size-4" aria-hidden="true" />
       <span className="sr-only">더 많은 페이지</span>
     </span>
   )

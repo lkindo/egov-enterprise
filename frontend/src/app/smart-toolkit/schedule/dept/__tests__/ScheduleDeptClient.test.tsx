@@ -70,18 +70,18 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     await screen.findByText('부서 일정 1');
     expect(screen.queryByText('부서 일정 11')).toBeNull();
     for (let page = 2; page <= Math.ceil(11 / pageSize); page++) {
-      await user.click(screen.getByRole('link', { name: '다음 페이지로 이동' }));
+      await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
       await screen.findByText(`부서 일정 ${(page - 1) * pageSize + 1}`);
       expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(expect.objectContaining({ page, size: pageSize }));
     }
     const lastRow = screen.getByText('부서 일정 11').closest('tr')!;
     expect(within(lastRow).getByRole('cell', { name: /^11$/ })).toBeVisible();
-    expect(screen.getByRole('link', { name: '다음 페이지로 이동' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: '다음 페이지로 이동' })).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.change(screen.getByPlaceholderText('일정명으로 검색하세요'), { target: { value: '일정 11' } });
     await waitFor(() => expect(harness.getDeptScheduleList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, schdlNm: '일정 11' })));
     expect(await screen.findByText('부서 일정 11')).toBeVisible();
-    expect(screen.queryByRole('link', { name: '다음 페이지로 이동' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '다음 페이지로 이동' })).toBeNull();
   });
 
   it('페이지 탐색: 이전 페이지의 늦은 응답이 새 검색 결과를 덮어쓰지 않는다', async () => {
@@ -94,7 +94,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     const user = userEvent.setup();
     render(<ScheduleDeptClient />);
     await screen.findByText('첫 페이지');
-    await user.click(screen.getByRole('link', { name: '다음 페이지로 이동' }));
+    await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
     fireEvent.change(screen.getByPlaceholderText('일정명으로 검색하세요'), { target: { value: '새 검색' } });
     await screen.findByText('새 검색 결과');
     await act(async () => resolveOld({ list: [{ schdlSn: 11, schdlNm: '늦게 온 이전 결과' }], total: 11, size: 10 }));
@@ -109,7 +109,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     const user = userEvent.setup();
     render(<ScheduleDeptClient />);
     await screen.findByText('첫 페이지');
-    await user.click(screen.getByRole('link', { name: '다음 페이지로 이동' }));
+    await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('후속 페이지 장애');
     await user.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(await screen.findByText('열한 번째 일정')).toBeVisible();
@@ -127,6 +127,53 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
     // 실패가 빈 목록 문구로 표시되면 이 계약의 존재 이유가 사라진다.
     expect(screen.queryByText('등록된 부서 일정이 존재하지 않습니다.')).not.toBeInTheDocument();
+  });
+
+  // 서버 사유가 없는 전송 실패(연결 끊김·시간 초과·edge 502)에서 axios 원문을 안내처럼 보이지 않는다(server-error mustNotImply).
+  it('서버 사유 없는 전송 오류는 원문 대신 다시 시도 안내를 보이고, 서버가 준 사유는 그대로 보인다', async () => {
+    harness.getDeptScheduleList.mockRejectedValueOnce(Object.assign(new Error('Network Error'), { isAxiosError: true }));
+    const { unmount } = render(<ScheduleDeptClient />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('부서 일정 목록을 불러오지 못했습니다.');
+    expect(alert).toHaveTextContent('잠시 뒤 다시 시도해 주세요.');
+    expect(alert).not.toHaveTextContent('Network Error');
+    unmount();
+
+    harness.getDeptScheduleList.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 503'), {
+      isAxiosError: true,
+      response: { status: 503, data: { message: '부서 일정 서비스를 점검하고 있습니다.' } },
+    }));
+    render(<ScheduleDeptClient />);
+
+    const serverAlert = await screen.findByRole('alert');
+    expect(serverAlert).toHaveTextContent('부서 일정 서비스를 점검하고 있습니다.');
+    expect(serverAlert).not.toHaveTextContent('Request failed with status code');
+  });
+
+  // 403 은 기다리거나 다시 시도해도 풀리지 않는다 — 일시 장애 문구와 재시도 대신 권한 안내를 보인다(서버 사유가 있으면 그 문장).
+  it('사유 본문 없는 403 은 권한 안내를 보이고 다시 시도 단추를 두지 않는다', async () => {
+    harness.getDeptScheduleList.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 403'), {
+      isAxiosError: true,
+      response: { status: 403 },
+    }));
+    const { unmount } = render(<ScheduleDeptClient />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('조회할 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.');
+    expect(alert).not.toHaveTextContent('잠시 뒤 다시 시도해 주세요.');
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+    unmount();
+
+    harness.getDeptScheduleList.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 403'), {
+      isAxiosError: true,
+      response: { status: 403, data: { message: '소속 부서의 일정만 볼 수 있습니다.' } },
+    }));
+    render(<ScheduleDeptClient />);
+
+    const serverAlert = await screen.findByRole('alert');
+    expect(serverAlert).toHaveTextContent('소속 부서의 일정만 볼 수 있습니다.');
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
   });
 
   it('재시도 버튼이 실제로 재조회해 성공 데이터를 렌더한다', async () => {

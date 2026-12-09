@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SmartOnboardingHub } from '../smart-onboarding-hub';
@@ -104,6 +104,21 @@ describe('SmartOnboardingHub', () => {
     expect(localStorage.getItem('egov_smart_tour_v1')).toBe('true');
     expect(originalAction).toHaveFocus();
     expect(screen.queryByRole('region', { name: '사용 안내' })).not.toBeInTheDocument();
+  });
+
+  it('남색 창 위 단추의 호버 면은 기본 변형의 면(연회색·primary)이 아니라 창에 맞춘 면만 남는다', async () => {
+    render(<SmartOnboardingHub />);
+    const dialog = await openFromBanner();
+    const hoverSurfaces = (element: HTMLElement) => element.className.split(/\s+/).filter((name) => name.startsWith('hover:bg-'));
+
+    for (const next of [/플랫폼 둘러보기/, /다음 기능/, /다음 기능/, /다음 기능/]) {
+      fireEvent.click(within(dialog).getByRole('button', { name: next }));
+    }
+
+    // ghost 의 hover:bg-muted 가 남으면 라이트에서 연회색 칸 위 흰 글자(1.05:1)가 된다.
+    expect(hoverSurfaces(within(dialog).getByRole('button', { name: /이전/ }))).toEqual(['hover:bg-surface-inverse-foreground/5']);
+    // 기본 변형의 primary 호버 면이 남으면 호버 때 초록이 파랑으로 바뀌고 다크에서 글자 대비가 4.5:1 아래다.
+    expect(hoverSurfaces(within(dialog).getByRole('button', { name: /시작하기/ }))).toEqual(['hover:bg-success/90']);
   });
 
   it('계정 메뉴의 사용 안내 요청으로 이미 본 사용자도 다시 연다', async () => {

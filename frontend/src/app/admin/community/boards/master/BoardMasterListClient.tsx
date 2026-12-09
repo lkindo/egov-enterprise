@@ -284,8 +284,8 @@ export function BoardMasterListClient() {
     {
       header: '게시판 사용',
       accessor: (board: BoardMasterSummary) => (
-        <div className="flex justify-center">
-          {/* 색만으로 구분하지 않는다(WCAG 1.4.1) — 점과 글자를 함께 둔다. */}
+        <div className="flex md:justify-center">
+          {/* 색만으로 구분하지 않는다(WCAG 1.4.1) — 점과 글자를 함께 둔다. 좁은 폭 카드에서는 다른 값처럼 왼쪽에 둔다. */}
           <Badge className={cn(
             "inline-flex items-center gap-1.5 rounded-md border px-1.5 py-0.5 text-xs font-normal",
             board.useYn === 'Y'
@@ -333,8 +333,8 @@ export function BoardMasterListClient() {
           ? `${board.bbsTtl} 이용 화면 열기`
           : `${board.bbsTtl} 사용 안 함 게시판이라 이용 화면을 열 수 없습니다`;
         return (
-          <div className="flex flex-wrap items-center justify-end gap-1">
-            {/* [ADR-0043, G4] 운영 화면 탭 바로가기 — 운영 화면에 들어가 탭을 다시 고르지 않는다. */}
+          <div className="flex flex-wrap items-center gap-1 md:justify-end">
+            {/* [ADR-0043, G4] 운영 화면 탭 바로가기 — 운영 화면에 들어가 탭을 다시 고르지 않는다. 좁은 폭 카드에서는 다른 값처럼 왼쪽에 둔다. */}
             {rowTabs.map((tab) => (
               <Button key={tab} asChild size="xs" variant="ghost" className="rounded-md">
                 <Link href={boardOperationsHref(board.bbsId, tab)} aria-label={`${board.bbsTtl} ${BOARD_OPERATIONS_TAB_LABELS[tab]} 탭 열기`}>
@@ -392,7 +392,7 @@ export function BoardMasterListClient() {
           onReset={() => { setPage(1); setSearchWrd(''); setUseDraft(''); setUseFilter(''); setMenuDraft(''); setMenuFilter(''); }}
         >
           <div className="space-y-1">
-            <label htmlFor="board-master-use-filter" className="text-[length:var(--font-size-body)] font-medium">게시판 사용</label>
+            <label htmlFor="board-master-use-filter" className="block text-[length:var(--font-size-body)] font-medium">게시판 사용</label>
             <NativeSelect
               id="board-master-use-filter"
               value={useDraft}
@@ -403,7 +403,7 @@ export function BoardMasterListClient() {
             </NativeSelect>
           </div>
           <div className="space-y-1">
-            <label htmlFor="board-master-menu-filter" className="text-[length:var(--font-size-body)] font-medium">메뉴 연결</label>
+            <label htmlFor="board-master-menu-filter" className="block text-[length:var(--font-size-body)] font-medium">메뉴 연결</label>
             <NativeSelect
               id="board-master-menu-filter"
               value={menuFilterUnavailable ? '' : menuDraft}
@@ -484,9 +484,10 @@ export function BoardMasterListClient() {
               onClick: (items: BoardMasterSummary[]) => { void handleBulkStatusChange(items, 'N', 'deactivate'); }
             }] : []}
           accessibleLabel="게시판 관리 목록"
+          // 게시판 사용 조건은 서버 조건이다 — 그 조건만 걸린 0건을 '등록된 게시판이 없다'로 말하지 않는다(G15).
           emptyMessage={filteredOutAll
             ? '이 페이지에는 메뉴 연결 조건에 맞는 게시판이 없습니다.'
-            : emptyResultMessage(searchWrd, '등록된 게시판이 없습니다.')}
+            : emptyResultMessage(searchWrd, useFilter ? '조회 조건에 맞는 게시판이 없습니다.' : '등록된 게시판이 없습니다.')}
         />
     </WorkListPage>
   );

@@ -85,8 +85,18 @@ class MonitoringAdminService {
    * 전체 시스템 헬스 체크
    */
   async getHealth(): Promise<HealthResponse> {
-    const res = await actuatorInstance.get<unknown>('health');
-    return parseHealthResponse(res.data);
+    // Spring Boot 는 DOWN·OUT_OF_SERVICE 를 503 과 health 본문으로 준다 — 조회 실패가 아니라 장애 상태 값이다.
+    // 본문이 health 꼴이 아닌 503(게이트웨이 등)은 parseHealthResponse 가, 그 밖의 상태 코드는 axios 가 실패로 던진다.
+    const res = await actuatorInstance.get<unknown>('health', {
+      validateStatus: (status) => status === 200 || status === 503,
+    });
+    const health = parseHealthResponse(res.data);
+    // 503 이 받는 상태는 Spring Boot 가 503 에 싣는 DOWN·OUT_OF_SERVICE 뿐이다. UP·UNKNOWN 을 말하는 503 은 본문을 믿을 수
+    // 없으니 조회 실패로 던진다 — 확인한 상태로 그리면 화면이 조회 실패 배너와 재시도를 생략한다.
+    if (res.status === 503 && health.status !== 'DOWN' && health.status !== 'OUT_OF_SERVICE') {
+      throw new Error('Actuator health 응답이 계약과 일치하지 않습니다.');
+    }
+    return health;
   }
 
   /**

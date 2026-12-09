@@ -1,4 +1,4 @@
-import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import LoginPage from '../page';
@@ -7,8 +7,10 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { forgetShownSignOutNotices, rememberSignOutNotice, takeSignOutNotices } from '@/lib/auth/before-sign-out';
+import { LOGIN_RATE_LIMITED_MESSAGE, LOGIN_UNAVAILABLE_MESSAGE } from '@/lib/auth/login-error';
 
-const LOGIN_ERROR_COPY = '로그인에 실패했습니다. 아이디 또는 비밀번호를 확인해주세요.';
+// 화면에 보이는 문구(번역 카탈로그). 서버 경로가 던지는 오류 메시지는 종류를 가르는 비교값이라 따로 둔다.
+const LOGIN_ERROR_COPY = '로그인에 실패했습니다. 아이디 또는 비밀번호를 확인해 주세요.';
 
 // Mock Modules
 const mockLogin = vi.fn();
@@ -157,15 +159,18 @@ describe('LoginPage Component', () => {
       // error surface while preserving the AA contrast pair.
       expect(alert).toHaveClass('text-destructive-emphasis', 'bg-destructive/5');
       expect(alert).not.toHaveClass('bg-destructive/10');
+      // 오류문은 본문 글꼴 그대로 읽힌다 — 고정폭 글꼴에는 한글이 없고, 대문자 변환은 영어 문장 전체를 대문자로 만든다.
+      expect(alert).not.toHaveClass('uppercase');
+      expect(alert).not.toHaveClass('font-mono');
       expect(screen.queryByText(privateError, { exact: false })).not.toBeInTheDocument();
     });
   });
 
   it.each([
-    ['로그인 요청이 많습니다. 잠시 후 다시 시도해주세요.'],
-    ['로그인 서비스에 일시적으로 연결할 수 없습니다. 잠시 후 다시 시도해주세요.'],
-  ])('요청 제한·서비스 장애는 비밀번호 탓으로 말하지 않는다 (DIP D2): %s', async (message) => {
-    mockLogin.mockRejectedValueOnce(new Error(message));
+    [LOGIN_RATE_LIMITED_MESSAGE, '로그인 요청이 많습니다. 잠시 후 다시 시도해 주세요.'],
+    [LOGIN_UNAVAILABLE_MESSAGE, '로그인 서비스에 일시적으로 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.'],
+  ])('요청 제한·서비스 장애는 비밀번호 탓으로 말하지 않는다 (DIP D2): %s', async (thrown, message) => {
+    mockLogin.mockRejectedValueOnce(new Error(thrown));
     render(<LoginPage />);
 
     fireEvent.change(screen.getByPlaceholderText(/아이디를 입력하세요/i), { target: { value: 'user01' } });
@@ -214,6 +219,10 @@ describe('LoginPage Component', () => {
       expect(form).not.toHaveAttribute('inert');
       expect(idInput).toHaveFocus();
     });
+    // 머리의 언어 선택기 잠금도 폼과 같은 렌더에서 풀린다.
+    for (const button of within(screen.getByRole('group', { name: '언어' })).getAllByRole('button')) {
+      expect(button.closest('[inert]')).toBeNull();
+    }
   });
 
   it('renders authentication as a page without hiding other page landmarks', () => {
@@ -240,6 +249,8 @@ describe('LoginPage Component', () => {
   it('announces submission progress and makes the covered form inert', async () => {
     mockLogin.mockImplementationOnce(() => new Promise(() => undefined));
     render(<LoginPage />);
+    const localeButtons = within(screen.getByRole('group', { name: '언어' })).getAllByRole('button');
+    for (const button of localeButtons) expect(button.closest('[inert]')).toBeNull();
 
     fireEvent.change(screen.getByRole('textbox', { name: '아이디' }), { target: { value: 'testuser' } });
     fireEvent.change(screen.getByLabelText('비밀번호'), { target: { value: 'password123' } });
@@ -251,6 +262,9 @@ describe('LoginPage Component', () => {
     expect(progress).toHaveFocus();
     expect(form).toHaveAttribute('inert');
     expect(form).toHaveAttribute('aria-hidden', 'true');
+    // 언어 선택기도 덮개 아래에 있다 — Tab 초점이 덮개 밑으로 숨지 않게 함께 잠긴다.
+    expect(localeButtons).toHaveLength(2);
+    for (const button of localeButtons) expect(button.closest('[inert]')).not.toBeNull();
   });
 
   function expectNoHiddenAncestor(element: Element, boundary: Element) {
@@ -351,6 +365,8 @@ describe('세션 만료 안내', () => {
     expect(banner).toHaveTextContent('다른 곳에서 로그인했거나 세션이 만료되었습니다');
     expect(banner).toHaveClass('text-secondary-foreground');
     expect(banner).not.toHaveClass('text-secondary');
+    // 진입 초점은 아이디 칸이다 — 처음부터 있는 status 는 낭독되지 않을 수 있어 그 칸의 설명으로 잇는다.
+    expect(screen.getByRole('textbox', { name: '아이디' })).toHaveAccessibleDescription(/세션/);
   });
 
   it('expired=replaced 로 들어오면 다른 곳 로그인으로 종료됐다는 사유를 말한다', async () => {
@@ -361,6 +377,27 @@ describe('세션 만료 안내', () => {
     const banner = screen.getByTestId('login-session-expired');
     expect(banner).toHaveTextContent('다른 곳에서 같은 계정으로 로그인하여 이전 세션이 종료되었습니다');
     expect(banner).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('textbox', { name: '아이디' })).toHaveAccessibleDescription(/세션/);
+  });
+
+  it('만료 안내와 아이디 검증 오류는 서로 덮지 않고 함께 아이디 칸의 설명이 된다', async () => {
+    mockSearchParams.set('expired', 'true');
+
+    await act(async () => { render(<LoginPage />); });
+    const idInput = screen.getByRole('textbox', { name: '아이디' });
+    fireEvent.click(screen.getByRole('button', { name: /로그인/ }));
+
+    await screen.findByText('아이디를 입력해 주세요.');
+    expect(screen.getByTestId('login-session-expired')).toBeInTheDocument();
+    expect(idInput).toHaveAccessibleDescription(/아이디를 입력해 주세요\./);
+    expect(idInput).toHaveAccessibleDescription(/세션/);
+  });
+
+  it('만료 파라미터가 없고 안내도 없으면 아이디 칸에 빈 설명 연결을 남기지 않는다', async () => {
+    forgetShownSignOutNotices();
+    await act(async () => { render(<LoginPage />); });
+
+    expect(screen.getByRole('textbox', { name: '아이디' })).not.toHaveAttribute('aria-describedby');
   });
 
   it('[2026-11-25] 세션이 끝나며 보내지 못한 일의 안내를 한 번 보이고 지운다', async () => {
@@ -369,6 +406,7 @@ describe('세션 만료 안내', () => {
     await act(async () => { render(<LoginPage />); });
 
     expect(screen.getByTestId('login-sign-out-notices')).toHaveTextContent('보내지 못한 승인이 1건');
+    expect(screen.getByRole('textbox', { name: '아이디' })).toHaveAccessibleDescription(/보내지 못한 승인이 1건/);
     expect(takeSignOutNotices()).toEqual([]);
     forgetShownSignOutNotices();
   });

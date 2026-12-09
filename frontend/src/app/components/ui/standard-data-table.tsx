@@ -31,7 +31,7 @@ export interface Column<T> {
   serverSortKey?: string;
   /**
    * [2026-11-14] 머리 글자를 화면에서만 숨긴다(아이콘 단추 열 등). 화면 낭독기에는 `header` 가 머리칸 이름으로 읽힌다 — 빈 머리칸은
-   * axe `empty-table-header` 에 걸리고 어느 열인지 알 수 없다. 좁은 화면 카드의 열 이름도 그리지 않는다(종전 빈 머리칸과 같은 모양).
+   * axe `empty-table-header` 에 걸리고 어느 열인지 알 수 없다. 좁은 화면 카드에서는 열 이름 칸을 두지 않아 값이 카드 폭을 다 쓴다.
    */
   hideHeader?: boolean;
 }
@@ -166,11 +166,18 @@ export type RowActionLabel<T> = string | ((item: T, index: number) => string);
 type StandardDataTableRowActionProps<T> =
   | {
       onRowClick: (item: T) => void;
+      /** 단추의 접근 이름. 어느 행인지까지 말한다(예: '홍길동 상세 열기'). */
       rowActionLabel: RowActionLabel<T>;
+      /**
+       * 단추에 보이는 글자. 접근 이름은 행 이름을 담아 길어서, 그대로 그리면 동작 칸이 다른 열을 밀어낸다.
+       * 이름 안에 든 짧은 동사구만 넘긴다(예: '상세 열기'). 생략하면 접근 이름을 그대로 그린다.
+       */
+      rowActionText?: RowActionLabel<T>;
     }
   | {
       onRowClick?: undefined;
       rowActionLabel?: never;
+      rowActionText?: never;
     };
 
 export type StandardDataTableProps<T> = StandardDataTableBaseProps<T> & StandardDataTableRowActionProps<T>;
@@ -184,6 +191,7 @@ interface DataRowProps<T extends object> {
   onToggle: () => void;
   onRowClick?: (item: T) => void;
   rowActionLabel?: string;
+  rowActionText?: string;
   rowTestId?: string;
   selectionLabel: string;
   cellPadClass: string;
@@ -214,6 +222,20 @@ function resolveRowActionLabel<T extends object>(
   return resolved?.trim() || `${index + 1}번째 항목 작업`;
 }
 
+/**
+ * 보이는 글자는 접근 이름 안에 그대로 들어 있어야 한다(WCAG 2.5.3 — 보이는 글자로 부르는 음성 명령이 이름과 맞아야 한다).
+ * 호출부가 준 글자가 이름의 일부가 아니면 이름 전체를 그려 그 관계를 지킨다.
+ */
+function resolveRowActionText<T extends object>(
+  text: RowActionLabel<T> | undefined,
+  label: string,
+  item: T,
+  index: number,
+): string {
+  const resolved = (typeof text === 'function' ? text(item, index) : text)?.trim();
+  return resolved && label.includes(resolved) ? resolved : label;
+}
+
 function DataRowComponent<T extends object>({
   item,
   columns,
@@ -223,6 +245,7 @@ function DataRowComponent<T extends object>({
   onToggle,
   onRowClick,
   rowActionLabel,
+  rowActionText,
   rowTestId,
   selectionLabel,
   cellPadClass,
@@ -234,7 +257,7 @@ function DataRowComponent<T extends object>({
       role="row"
       data-testid={rowTestId}
       className={cn(
-        "group transition-all duration-300 outline-none focus-within:bg-muted/30 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset",
+        "group transition-all duration-300 focus-visible:outline-hidden focus-within:bg-muted/30 focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset",
         isSelected ? "bg-primary/5" : "hover:bg-muted/40"
       )}
     >
@@ -252,10 +275,11 @@ function DataRowComponent<T extends object>({
           role="cell"
           key={`row-cell-${colIdx}`}
           // md 미만에서 thead 가 시각적으로 숨겨지므로 각 셀이 자기 열 이름을 스스로 보여줘야 한다.
-          // 문자열 header 만 라벨로 쓴다(ReactNode header 는 CSS content 로 표현할 수 없다).
-          data-label={typeof column.header === 'string' ? (column.hideHeader ? '' : column.header) : undefined}
+          // 문자열 header 만 라벨로 쓴다(ReactNode header 는 CSS content 로 표현할 수 없다). 머리 글자를 숨긴 열은
+          // 라벨을 내지 않는다 — 빈 라벨은 globals.css 의 :not([data-label]) 에 걸리지 않아 카드에 빈 라벨 칸이 남는다.
+          data-label={typeof column.header === 'string' && !column.hideHeader ? column.header : undefined}
           className={cn(
-            `${cellPadClass} text-sm font-medium text-foreground/80 tracking-tight transition-colors group-hover:text-foreground`,
+            `${cellPadClass} text-[length:var(--font-size-body)] leading-5 font-medium text-foreground/80 tracking-tight transition-colors group-hover:text-foreground`,
             column.className
           )}
         >
@@ -273,7 +297,7 @@ function DataRowComponent<T extends object>({
             aria-label={rowActionLabel}
             onClick={() => onRowClick(item)}
           >
-            {rowActionLabel}
+            {rowActionText ?? rowActionLabel}
           </Button>
         </td>
       )}
@@ -292,6 +316,7 @@ export function StandardDataTable<T extends object>({
   loading,
   onRowClick,
   rowActionLabel,
+  rowActionText,
   emptyMessage = "데이터가 없습니다.",
   enableSelection = false,
   selectionLabel,
@@ -385,17 +410,6 @@ export function StandardDataTable<T extends object>({
     ready: Boolean(pagination) && !loading && !error,
     onPageChange: pagination?.onPageChange,
   });
-  /**
-   * 정렬이 **현재 페이지 안에서만** 동작하는 상태인지.
-   *
-   * 정렬은 클라이언트 정렬이라 서버가 내려준 이 페이지의 행만 재배열한다. 그런데 화면에는
-   * 정렬 화살표와 `aria-sort` 만 보이므로, 여러 페이지짜리 결과에서 사용자는 **전체가 정렬됐다**고
-   * 읽는다. 로그 조사처럼 "가장 최근 것부터" 를 전제로 판단하는 화면에서 이 오해는 결론을 바꾼다.
-   * 서버 정렬 계약을 만들기 전까지, 최소한 범위를 화면이 말하게 한다.
-   */
-  const sortScopeIsPageOnly = columns.some((column) => column.sortKey !== undefined && !(serverSort && column.serverSortKey))
-    && pagination !== undefined
-    && pagination.totalPages > 1;
   /*
    * 정렬 단추의 title. [2026-10-05] 쪽이 하나뿐이라고 알면(pagination.totalPages ≤ 1) 정렬은 목록 전체에 걸리므로 '현재 페이지의
    * 행만 정렬합니다' 라고 말하지 않는다 — 종전에는 쪽 수와 무관하게 늘 그렇게 말해 페이저 고지(sortScopeIsPageOnly)와 반대 사실을
@@ -412,6 +426,18 @@ export function StandardDataTable<T extends object>({
 
   const [clientSort, setClientSort] = useState<{ colIdx: number; dir: 'asc' | 'desc' } | null>(null);
   const hasAnyClientSort = columns.some((column) => column.sortKey !== undefined);
+  /**
+   * 정렬이 **현재 페이지 안에서만** 동작하는 상태인지.
+   *
+   * 정렬은 클라이언트 정렬이라 서버가 내려준 이 페이지의 행만 재배열한다. 그런데 화면에는
+   * 정렬 화살표와 `aria-sort` 만 보이므로, 여러 페이지짜리 결과에서 사용자는 **전체가 정렬됐다**고
+   * 읽는다. 로그 조사처럼 "가장 최근 것부터" 를 전제로 판단하는 화면에서 이 오해는 결론을 바꾼다.
+   * 서버 정렬 열로 목록 전체를 정렬하는 동안에는 말하지 않는다 — 머리글 title('목록 전체를 정렬합니다')과 맞춘다.
+   */
+  const sortScopeIsPageOnly = columns.some((column) => column.sortKey !== undefined && !(serverSort && column.serverSortKey))
+    && (clientSort !== null || !serverSortColumns.some((column) => column.serverSortKey === serverSort?.sortBy))
+    && pagination !== undefined
+    && pagination.totalPages > 1;
 
   const tableData = useMemo(() => data ?? [], [data]);
   const getRowId = useCallback(
@@ -499,7 +525,7 @@ export function StandardDataTable<T extends object>({
           <div className="flex flex-wrap items-center gap-3 sm:gap-4 w-full sm:w-auto">
             <div className="flex items-center gap-1.5 text-xs text-muted-foreground shrink-0">
               <span>선택 항목</span>
-              <span className="text-sm font-bold text-primary">{selectedIds.size}</span>
+              <span className="text-sm font-bold text-foreground">{selectedIds.size}</span>
               <span>개</span>
             </div>
 
@@ -542,7 +568,7 @@ export function StandardDataTable<T extends object>({
           accessor 가 행×열마다 2회 실행되고 accessor 가 만든 testid·aria-label 이 2벌씩 생겼다.
           md 미만 카드 표현은 globals.css 의 `.standard-data-table-responsive` 규칙이 담당한다. */}
       <div className={cn(
-        "block w-full rounded-md border border-border bg-card relative outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+        "block w-full rounded-md border border-border bg-card relative focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         stickyHeader ? "max-h-[700px] overflow-auto" : "overflow-x-auto overflow-y-hidden",
         // 남은 높이 채움은 조건(work-fill) 안에서만 바뀐다 — 조건 밖은 기본과 같다(stickyHeader 를 끈 표는 지금처럼 높이 제한
         //   없이 페이지가 스크롤한다). 조건 안에서는 남은 높이를 채우려 세로 스크롤을 켜고, 상한은 셸 높이다(WORK_FILL_SCROLL_CLASS).
@@ -556,8 +582,9 @@ export function StandardDataTable<T extends object>({
         {...desktopScrollRegionProps}
       >
         <div className="w-full">
-          {/* 로딩 스켈레톤은 aria-hidden 이라 보조기술에는 빈 표로 읽혔다 — 진행 상태를 말한다. */}
-          {loading ? <p role="status" className="sr-only">{`${accessibleLabel}을(를) 불러오는 중…`}</p> : null}
+          {/* 로딩 스켈레톤은 aria-hidden 이라 보조기술에는 빈 표로 읽혔다 — 진행 상태를 말한다.
+              accessibleLabel 은 받침 유무가 섞인 동적 이름이라 조사를 붙이지 않는다. */}
+          {loading ? <p role="status" className="sr-only">{`${accessibleLabel} 불러오는 중…`}</p> : null}
           {/* [2026-10-01] 좁은 화면(md 미만)에서는 머리글 행을 숨기고 그 안의 컨트롤을 탭 순서에서 뺀다(globals.css) —
               보이지 않는 포커스 정지점이었다. 대신 카드 위에 보이는 전체 선택·정렬을 한 번 둔다. 데이터가 아니라 컨트롤이라
               단일 DOM 원칙(ADR-0006)과 부딪히지 않는다. */}
@@ -672,7 +699,7 @@ export function StandardDataTable<T extends object>({
                           // 서버 페이지네이션은 그대로다 — 정렬 범위를 정직하게 문서화한다(쪽이 하나면 말하지 않는다).
                           // 서버 정렬 열은 목록 전체를 정렬하므로 현재 페이지 고지를 하지 않는다.
                           title={serverKey !== undefined ? '목록 전체를 정렬합니다' : sortButtonTitle}
-                          className="flex items-center gap-2 font-semibold text-foreground transition-colors hover:text-primary outline-none rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+                          className="inline-flex items-center gap-2 font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-hidden rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           {column.hideHeader ? <span className="sr-only">{column.header}</span> : column.header}
                           {sortDirection === 'asc' ? (
@@ -684,7 +711,7 @@ export function StandardDataTable<T extends object>({
                           )}
                         </button>
                       ) : (
-                        <div className="flex items-center gap-2">
+                        <div className="inline-flex items-center gap-2">
                           {column.hideHeader ? <span className="sr-only">{column.header}</span> : column.header}
                         </div>
                       )}
@@ -736,6 +763,7 @@ export function StandardDataTable<T extends object>({
                 tableRows.map((row, displayIdx) => {
                   const item = row.original;
                   if (!item) return null;
+                  const actionLabel = resolveRowActionLabel(rowActionLabel, item, displayIdx);
                   return (
                     <DataRow
                       key={`row-${row.id}`}
@@ -746,7 +774,8 @@ export function StandardDataTable<T extends object>({
                       enableSelection={enableSelection}
                       onToggle={() => toggleOne(item?.[keyField])}
                       onRowClick={onRowClick}
-                      rowActionLabel={resolveRowActionLabel(rowActionLabel, item, displayIdx)}
+                      rowActionLabel={actionLabel}
+                      rowActionText={resolveRowActionText(rowActionText, actionLabel, item, displayIdx)}
                       rowTestId={rowTestId}
                       selectionLabel={selectionLabel ? selectionLabel(item, displayIdx) : defaultSelectionLabel(columns, item, displayIdx)}
                       cellPadClass={cellPadClass}

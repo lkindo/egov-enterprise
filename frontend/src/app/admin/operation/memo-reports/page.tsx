@@ -1,9 +1,10 @@
 import { Suspense } from 'react';
 import { Metadata } from 'next';
+import { SITE_IDENTITY } from '@/config/site-identity';
 import MemoReportManagementClient from './MemoReportManagementClient';
 
 export const metadata: Metadata = {
-  title: '메모보고 관리 | eGov Enterprise System',
+  title: `메모보고 관리 | ${SITE_IDENTITY.frameworkName}`,
   description: '에고브 엔터프라이즈 통합 커뮤니케이션 및 비정형 보고 관리 센터',
 };
 
