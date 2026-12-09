@@ -13,7 +13,6 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   columnHeaders: [] as unknown[],
   exportHeaders: [] as { label: string; key: string }[],
-  exportDisabled: undefined as boolean | undefined,
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: mocks.permissions, authorizationVersion: 'v1' } }) }));
@@ -44,9 +43,8 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({
 }));
 
 vi.mock('@/app/components/ui/data-export-excel', () => ({
-  DataExportExcel: ({ headers, disabled }: { headers: { label: string; key: string }[]; disabled?: boolean }) => {
+  DataExportExcel: ({ headers }: { headers: { label: string; key: string }[] }) => {
     mocks.exportHeaders = headers;
-    mocks.exportDisabled = disabled;
     return null;
   },
 }));
@@ -76,7 +74,8 @@ const addressBook = {
   wrterId: 'user-1',
 };
 
-function renderClient(initialData: { list: (typeof addressBook)[]; total: number; totalPage: number; fetchError?: string } = { list: [addressBook], total: 1, totalPage: 1 }) {
+function renderClient() {
+  const initialData = { list: [addressBook], total: 1, totalPage: 1 };
   const dataPromise = Object.assign(Promise.resolve(initialData), {
     status: 'fulfilled' as const,
     value: initialData,
@@ -148,114 +147,5 @@ describe('AddressBookListClient delete guard', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제에 실패했습니다.', 'error'));
     expect(screen.getByText('보존할 주소록')).toBeInTheDocument();
     expect(remove).not.toBeDisabled();
-  });
-});
-
-// 내보내기는 넘겨받은 행 그대로 파일을 만든다 — 지금 조건의 결과가 아닌 행(재조회 중·실패)이면 잠근다.
-describe('AddressBookListClient 내보내기 잠금', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.exportDisabled = undefined;
-    mocks.permissions = ['ADBK_READ'];
-  });
-
-  it('조회된 행과 확인된 0건은 내보낼 수 있다', () => {
-    const { unmount } = renderClient();
-    expect(mocks.exportDisabled).toBe(false);
-    unmount();
-
-    renderClient({ list: [], total: 0, totalPage: 0 });
-    expect(mocks.exportDisabled).toBe(false);
-  });
-
-  it('첫 조회가 실패했으면 머리글만 있는 파일을 내보내지 않는다', () => {
-    renderClient({ list: [], total: 0, totalPage: 0, fetchError: '주소록 목록을 불러오지 못했습니다.' });
-    expect(mocks.exportDisabled).toBe(true);
-  });
-
-  it('재조회 중에는 이전 행을 내보내지 않고, 실패하면 잠근 채 둔다', async () => {
-    let rejectFetch!: (reason?: unknown) => void;
-    mocks.getAddressBooks.mockReturnValueOnce(new Promise((_, reject) => { rejectFetch = reject; }));
-    renderClient();
-    expect(mocks.exportDisabled).toBe(false);
-
-    fireEvent.click(screen.getByRole('button', { name: '주소록 목록 새로고침' }));
-    await waitFor(() => expect(mocks.exportDisabled).toBe(true));
-
-    // 실패 뒤에도 표에는 이전 행이 남지만, 그 행은 지금 조건의 결과라고 확인된 것이 아니다.
-    await act(async () => { rejectFetch(new Error('조회 서버 오류')); });
-    expect(screen.getByText('보존할 주소록')).toBeInTheDocument();
-    expect(mocks.exportDisabled).toBe(true);
-
-    mocks.getAddressBooks.mockResolvedValueOnce({ list: [addressBook], total: 1, totalPage: 1 });
-    fireEvent.click(screen.getByRole('button', { name: '주소록 목록 새로고침' }));
-    await waitFor(() => expect(mocks.exportDisabled).toBe(false));
-  });
-
-  // 조회가 겹치면 가장 나중에 시작한 조회만 목록·오류·잠금을 정한다.
-  const page = (adbkSn: number, adbkNm: string) => ({ list: [{ ...addressBook, adbkSn, adbkNm }], total: 1, totalPage: 1 });
-
-  it('겹친 조회에서 앞선 조회가 먼저 끝나도 나중 조회가 끝날 때까지 잠그고 앞선 행을 넣지 않는다', async () => {
-    let resolveEarlier!: (value: unknown) => void;
-    let resolveLater!: (value: unknown) => void;
-    mocks.getAddressBooks
-      .mockReturnValueOnce(new Promise((resolve) => { resolveEarlier = resolve; }))
-      .mockReturnValueOnce(new Promise((resolve) => { resolveLater = resolve; }));
-    renderClient();
-    const refresh = screen.getByRole('button', { name: '주소록 목록 새로고침' });
-
-    fireEvent.click(refresh);
-    fireEvent.click(refresh);
-    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(2));
-    expect(mocks.exportDisabled).toBe(true);
-
-    await act(async () => { resolveEarlier(page(8, '앞선 조회의 주소록')); });
-    expect(screen.queryByText('앞선 조회의 주소록')).toBeNull();
-    expect(mocks.exportDisabled).toBe(true);
-
-    await act(async () => { resolveLater(page(9, '나중 조회의 주소록')); });
-    expect(screen.getByText('나중 조회의 주소록')).toBeInTheDocument();
-    expect(mocks.exportDisabled).toBe(false);
-  });
-
-  it('나중 조회가 먼저 성공한 뒤 앞선 조회가 늦게 실패해도 받은 행을 그대로 내보낼 수 있다', async () => {
-    let rejectEarlier!: (reason?: unknown) => void;
-    let resolveLater!: (value: unknown) => void;
-    mocks.getAddressBooks
-      .mockReturnValueOnce(new Promise((_, reject) => { rejectEarlier = reject; }))
-      .mockReturnValueOnce(new Promise((resolve) => { resolveLater = resolve; }));
-    renderClient();
-    const refresh = screen.getByRole('button', { name: '주소록 목록 새로고침' });
-
-    fireEvent.click(refresh);
-    fireEvent.click(refresh);
-    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(2));
-
-    await act(async () => { resolveLater(page(9, '나중 조회의 주소록')); });
-    expect(mocks.exportDisabled).toBe(false);
-
-    await act(async () => { rejectEarlier(new Error('늦게 온 실패')); });
-    expect(screen.getByText('나중 조회의 주소록')).toBeInTheDocument();
-    expect(mocks.exportDisabled).toBe(false);
-  });
-
-  it('나중 조회가 먼저 성공한 뒤 앞선 조회가 늦게 성공해도 나중 조회의 행이 남는다', async () => {
-    let resolveEarlier!: (value: unknown) => void;
-    let resolveLater!: (value: unknown) => void;
-    mocks.getAddressBooks
-      .mockReturnValueOnce(new Promise((resolve) => { resolveEarlier = resolve; }))
-      .mockReturnValueOnce(new Promise((resolve) => { resolveLater = resolve; }));
-    renderClient();
-    const refresh = screen.getByRole('button', { name: '주소록 목록 새로고침' });
-
-    fireEvent.click(refresh);
-    fireEvent.click(refresh);
-    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(2));
-
-    await act(async () => { resolveLater(page(9, '나중 조회의 주소록')); });
-    await act(async () => { resolveEarlier(page(8, '앞선 조회의 주소록')); });
-    expect(screen.getByText('나중 조회의 주소록')).toBeInTheDocument();
-    expect(screen.queryByText('앞선 조회의 주소록')).toBeNull();
-    expect(mocks.exportDisabled).toBe(false);
   });
 });

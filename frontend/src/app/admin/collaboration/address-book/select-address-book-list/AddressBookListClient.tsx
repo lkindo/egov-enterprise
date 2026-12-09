@@ -65,10 +65,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     initialData.fetchError ? new Error(initialData.fetchError) : null
   );
 
-  // 조회가 겹치면 가장 나중에 시작한 것만 화면을 바꾼다 — 늦게 끝난 앞선 조회가 목록·오류·잠금을 덮지 않는다.
-  const fetchSeqRef = useRef(0);
   const fetchList = async (targetPageNo: number, targetSearchWrd: string, targetPageUnit = pageUnit) => {
-    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       // 백엔드는 1부터 세는 page·size 를 받는다(ADR-0036). 화면 번호를 그대로 보낸다.
@@ -77,7 +74,6 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         size: targetPageUnit,
         searchWrd: targetSearchWrd
       });
-      if (seq !== fetchSeqRef.current) return;
 
       setList(response.list || []);
       setTotalCount(response.total || 0);
@@ -85,10 +81,9 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
       setFetchError(null);
     } catch (error) {
       logErrorSafely('Failed to fetch address books', error);
-      if (seq !== fetchSeqRef.current) return;
       setFetchError(error instanceof Error ? error : new Error('주소록 목록을 불러오지 못했습니다.'));
     } finally {
-      if (seq === fetchSeqRef.current) setLoading(false);
+      setLoading(false);
     }
   };
 
@@ -242,20 +237,17 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         </form>
       }
       toolbarActions={
-        /* [P1-6] 동작하는 CSV 내보내기 컴포넌트를 재사용한다(현재 페이지 기준).
-           재조회 중에는 list 가 이전 조건의 행이고, 실패하면 마지막으로 받은 행(첫 조회 실패면 빈 배열)이라 잠근다.
-           확인된 0건은 잠그지 않는다. */
+        /* [P1-6] 동작하는 CSV 내보내기 컴포넌트를 재사용한다(현재 페이지 기준). */
         <DataExportExcel
           scope="page"
           data={list}
-          disabled={loading || fetchError !== null}
           headers={[
             { label: '주소록 일련번호', key: 'adbkSn' },
             { label: '주소록 명칭', key: 'adbkNm' },
             { label: '등록일자', key: 'crtDt' },
           ]}
           filename="address_book"
-          className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-50"
+          className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
         />
       }
     >
