@@ -640,8 +640,10 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "entry": {"permissions":["POLL_READ","POLL_READ_ALL"],"mode":"ALL"},
     "permissions": [
       {"code":"POLL_CREATE","action":"CREATE","source":"write"},
+      {"code":"POLL_DELETE","action":"DELETE","source":"write"},
       {"code":"POLL_READ","action":"READ","source":"entry"},
-      {"code":"POLL_READ_ALL","action":"READ_ALL","source":"entry"}
+      {"code":"POLL_READ_ALL","action":"READ_ALL","source":"entry"},
+      {"code":"POLL_UPDATE","action":"UPDATE","source":"write"}
     ]
   },
   {

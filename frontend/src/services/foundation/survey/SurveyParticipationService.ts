@@ -52,17 +52,27 @@ function requireSurvey(item: components['schemas']['SurveyInfoDto']): Survey {
   };
 }
 
+/** 비어 있거나(null·누락) 그 형이면 통과한다 — 값이 있는데 형이 다를 때만 계약 위반이다. */
+function absentOr(value: unknown, type: 'string' | 'number'): boolean {
+  return value == null || typeof value === type;
+}
+
+/*
+ * 문항·항목은 식별자만 필수로 본다. 순번·유형·최대 선택 수·기타 여부·등록 정보는 컬럼이 NULL 을 허용하고
+ * (tb_srvy_qstn·tb_srvy_artcl) 옛 문항에는 실제로 비어 있다. 그 칸을 필수로 보면 문항 하나 때문에 목록 전체가
+ * 실패해 그 설문에는 아무도 응답할 수 없다 — 관리 화면은 같은 행을 그대로 연다.
+ */
 function requireSurveyAnswer(item: components['schemas']['SurveyArticleDto']): SurveyAnswer {
   if (
     typeof item.srvyArtclSn !== 'number'
     || typeof item.srvyQstnSn !== 'number'
     || typeof item.srvySn !== 'number'
-    || typeof item.artclSn !== 'number'
-    || typeof item.artclCn !== 'string'
-    || typeof item.etcAnsYn !== 'string'
     || typeof item.srvyTmpltSn !== 'number'
-    || typeof item.frstRgtrId !== 'string'
-    || typeof item.crtDt !== 'string'
+    || !absentOr(item.artclSn, 'number')
+    || !absentOr(item.artclCn, 'string')
+    || !absentOr(item.etcAnsYn, 'string')
+    || !absentOr(item.frstRgtrId, 'string')
+    || !absentOr(item.crtDt, 'string')
   ) {
     throw new Error('설문 항목 응답이 필수 계약과 일치하지 않습니다.');
   }
@@ -70,12 +80,13 @@ function requireSurveyAnswer(item: components['schemas']['SurveyArticleDto']): S
     srvyArtclSn: item.srvyArtclSn,
     srvyQstnSn: item.srvyQstnSn,
     srvySn: item.srvySn,
-    artclSn: item.artclSn,
-    artclCn: item.artclCn,
-    etcAnsYn: item.etcAnsYn,
+    ...(item.artclSn == null ? {} : { artclSn: item.artclSn }),
+    artclCn: item.artclCn ?? '',
+    // 비어 있으면 '기타' 항목이 아니다 — 서버가 새 항목에 넣는 기본값과 같다.
+    etcAnsYn: item.etcAnsYn ?? 'N',
     srvyTmpltSn: item.srvyTmpltSn,
-    frstRgtrId: item.frstRgtrId,
-    crtDt: item.crtDt,
+    ...(item.frstRgtrId == null ? {} : { frstRgtrId: item.frstRgtrId }),
+    crtDt: item.crtDt ?? '',
     srvyVersion: item.srvyVersion,
   };
 }
@@ -84,13 +95,13 @@ function requireSurveyQuestion(item: components['schemas']['SurveyQuestionDto'])
   if (
     typeof item.srvyQstnSn !== 'number'
     || typeof item.srvySn !== 'number'
-    || typeof item.qstnSn !== 'number'
-    || typeof item.qstnTypeCd !== 'string'
-    || typeof item.qstnCn !== 'string'
-    || typeof item.maxChcCnt !== 'number'
     || typeof item.srvyTmpltSn !== 'number'
-    || typeof item.frstRgtrId !== 'string'
-    || typeof item.crtDt !== 'string'
+    || !absentOr(item.qstnSn, 'number')
+    || !absentOr(item.qstnTypeCd, 'string')
+    || !absentOr(item.qstnCn, 'string')
+    || !absentOr(item.maxChcCnt, 'number')
+    || !absentOr(item.frstRgtrId, 'string')
+    || !absentOr(item.crtDt, 'string')
     || !Array.isArray(item.items)
   ) {
     throw new Error('설문 문항 응답이 필수 계약과 일치하지 않습니다.');
@@ -98,13 +109,15 @@ function requireSurveyQuestion(item: components['schemas']['SurveyQuestionDto'])
   return {
     srvyQstnSn: item.srvyQstnSn,
     srvySn: item.srvySn,
-    qstnSn: item.qstnSn,
-    qstnTypeCd: item.qstnTypeCd,
-    qstnCn: item.qstnCn,
-    maxChcCnt: item.maxChcCnt,
+    ...(item.qstnSn == null ? {} : { qstnSn: item.qstnSn }),
+    // 유형이 비어 있으면 주관식이 아니다(서버의 주관식 판정과 같다).
+    qstnTypeCd: item.qstnTypeCd ?? '',
+    qstnCn: item.qstnCn ?? '',
+    // 최대 선택 수가 비어 있으면 하나만 고른다 — 서버의 응답 판정과 같다.
+    maxChcCnt: item.maxChcCnt ?? 1,
     srvyTmpltSn: item.srvyTmpltSn,
-    frstRgtrId: item.frstRgtrId,
-    crtDt: item.crtDt,
+    ...(item.frstRgtrId == null ? {} : { frstRgtrId: item.frstRgtrId }),
+    crtDt: item.crtDt ?? '',
     items: item.items.map(requireSurveyAnswer),
     srvyVersion: item.srvyVersion,
   };

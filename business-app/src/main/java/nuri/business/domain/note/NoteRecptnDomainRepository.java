@@ -37,10 +37,11 @@ public interface NoteRecptnDomainRepository extends JpaRepository<NoteRecptn, Lo
      * 발신 건 여러 개의 수신자를 한 번에 가져온다.
      *
      * <p>보낸 쪽지함의 '수신자' 열을 채운다. 행마다 {@link #findByNoteDsptchNoteSndngSn} 을 부르면 페이지당 N+1 이 되므로,
-     * 페이지의 발신 일련번호를 모아 한 번만 조회한다. 삭제된 수신 사본은 제외한다.
+     * 페이지의 발신 일련번호를 모아 한 번만 조회한다. 수신자가 자기 사본을 지워도 그 행은 포함한다 — 삭제는 자기 쪽지함에서만
+     * 숨기는 것이고 발신자의 기록(누구에게 보냈는지)은 그대로여야 한다. 보낸 순서(일련번호)로 돌려준다.
      */
-    java.util.List<NoteRecptn> findByNoteDsptchNoteSndngSnInAndDelYn(
-            java.util.List<Long> noteSndngSns, String delYn);
+    java.util.List<NoteRecptn> findByNoteDsptchNoteSndngSnInOrderByNoteRcptnSnAsc(
+            java.util.List<Long> noteSndngSns);
 
     /** 특정 쪽지(note)를 참조하는 수신 사본 수(info 물리삭제 안전성 판정용). */
     long countByNoteNoteSn(Long noteSn);

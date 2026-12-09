@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CommunityBoardClient from '../CommunityBoardClient';
 
@@ -104,10 +104,35 @@ describe('게시글 모아보기 동등성', () => {
     expect(mocks.push).toHaveBeenCalledWith('/admin/community/boards/insert-board-article?bbsId=BBSMSTR_AAAAAAAAAAAA');
   });
 
+  // 쪽 번호를 전체 쪽 수만큼 그리면 글이 50만 건인 게시판에서 단추가 5만 개가 된다.
+  it('글이 아주 많아도 쪽 번호는 현재 쪽 둘레와 처음·끝만 그린다', async () => {
+    mocks.getPosts.mockResolvedValue({ list: [post(7, '첫 공지')], total: 500_000 });
+    renderScreen();
+    await screen.findByText('첫 공지');
+    const pageLinks = () => within(screen.getByRole('navigation', { name: '페이지 탐색' })).getAllByRole('link');
+    // 이전·다음(아이콘과 함께 그린다)을 뺀 쪽 번호: 1~5 + 마지막(50000)
+    const pageNumbers = () => pageLinks().map((link) => link.textContent ?? '').filter((text) => /^\d+$/.test(text));
+    expect(pageNumbers()).toEqual(['1', '2', '3', '4', '5', '50000']);
+    expect(pageLinks()).toHaveLength(8);
+
+    fireEvent.click(screen.getByRole('link', { name: '50000' }));
+    await waitFor(() => expect(lastQuery()?.[1]).toEqual(expect.objectContaining({ page: 50_000 })));
+    // 새 쪽을 받는 동안에는 총 건수를 몰라 쪽 번호가 없다 — 받은 뒤에 본다.
+    expect(await screen.findByRole('link', { name: '50000' })).toHaveAttribute('aria-current', 'page');
+    expect(pageNumbers()).toEqual(['1', '49996', '49997', '49998', '49999', '50000']);
+  });
+
+  it('한 쪽에 다 들어가면 쪽 번호를 그리지 않는다', async () => {
+    mocks.getPosts.mockResolvedValue({ list: [post(7, '첫 공지')], total: 10 });
+    renderScreen();
+    await screen.findByText('첫 공지');
+    expect(screen.queryByRole('navigation', { name: '페이지 탐색' })).toBeNull();
+  });
+
   it('게시판을 바꾸면 그 게시판의 1페이지를 조회한다', async () => {
     renderScreen();
     await screen.findByText('첫 공지');
-    fireEvent.click(screen.getByRole('button', { name: '2 페이지로 이동' }));
+    fireEvent.click(screen.getByRole('link', { name: '2' }));
     await waitFor(() => expect(lastQuery()?.[1]).toEqual(expect.objectContaining({ page: 2 })));
     fireEvent.change(screen.getByLabelText('게시판 선택'), { target: { value: 'BBSMSTR_CCCCCCCCCCCC' } });
     await waitFor(() => expect(lastQuery()).toEqual(['BBSMSTR_CCCCCCCCCCCC', expect.objectContaining({ page: 1 })]));
@@ -150,7 +175,7 @@ describe('게시글 모아보기 동등성', () => {
   it('검색어로 그 게시판의 1페이지를 조회한다', async () => {
     renderScreen();
     await screen.findByText('첫 공지');
-    fireEvent.click(screen.getByRole('button', { name: '2 페이지로 이동' }));
+    fireEvent.click(screen.getByRole('link', { name: '2' }));
     await waitFor(() => expect(lastQuery()?.[1]).toEqual(expect.objectContaining({ page: 2 })));
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '예산' } });
     fireEvent.submit(screen.getByRole('search'));

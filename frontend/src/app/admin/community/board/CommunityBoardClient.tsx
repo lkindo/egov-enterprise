@@ -16,6 +16,7 @@ import { cn } from '@/lib/utils';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { HubListSkeleton } from '@/components/ui/hub/HubSkeleton';
+import { PagePagination } from '@/components/common/PagePagination';
 import { NOTICE_BOARD_ID } from '@/config/board-ids';
 import { useBoardOptions } from '@/hooks/api/use-board-options';
 import { normalizeRouteKey } from '@/lib/navigation/url-state-values';
@@ -242,26 +243,17 @@ function CommunityBoardContent() {
             <Sparkles size={16} className="text-primary" aria-hidden="true" />
             <span className="text-xs font-bold text-muted-foreground tracking-widest">총 <span className="text-foreground font-mono">{totalCount.toLocaleString()}</span>건</span>
           </div>
-          <div className="w-px h-6 bg-border" />
-          <nav className="flex flex-wrap gap-2" aria-label="페이지 이동">
-            {Array.from({ length: Math.ceil(totalCount / PAGE_SIZE) }).map((_, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setPage(i + 1)}
-                className={cn(
-                  "rounded-lg font-bold text-xs font-mono transition-all size-[var(--control-h)]",
-                  page === i + 1
-                    ? "bg-surface-inverse text-surface-inverse-foreground shadow-lg scale-110"
-                    : "bg-card text-muted-foreground border border-border hover:border-primary/20 hover:text-primary"
-                )}
-                aria-label={`${i + 1} 페이지로 이동`}
-                aria-current={page === i + 1 ? 'page' : undefined}
-              >
-                {String(i + 1).padStart(2, '0')}
-              </button>
-            ))}
-          </nav>
+          {/* 쪽 번호는 공용 컴포넌트의 창(현재 쪽 둘레 5칸·처음·끝)으로 그린다. 전체 쪽 수만큼 단추를 만들면 글이 많은
+              게시판에서 단추가 수만 개가 된다. 한 쪽뿐이면 그리지 않는다. */}
+          {totalCount > PAGE_SIZE ? (
+            <>
+              <div className="w-px h-6 bg-border" />
+              {/* 공용 컴포넌트의 위 여백은 표 아래에 둘 때를 위한 것이다 — 이 줄에서는 총 건수와 높이를 맞춘다. */}
+              <div className="[&>div]:mt-0">
+                <PagePagination total={totalCount} page={page} size={PAGE_SIZE} onPageChange={setPage} />
+              </div>
+            </>
+          ) : null}
         </div>
       </div>
     </div>

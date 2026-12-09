@@ -321,7 +321,32 @@ class DeptJobServiceTest {
     }
 
     @Test
-    @DisplayName("소속 부서가 없으면 '부서 전체' 도 내 업무만 보인다 — 조직 전체로 승격되지 않는다 (DIP I5)")
+    @DisplayName("'부서 전체' 는 내가 등록해 남에게 맡긴 업무도 보인다 — '내 업무' 에는 넣지 않는다")
+    void getDeptJobList_deptScopeIncludesJobsIRegistered() {
+        // 업무함을 정하지 않고 다른 사람을 담당자로 등록하면 담당자·내 부서 업무함 어느 조건에도 들지 않는다.
+        //   등록자는 그 상세를 열 수 있으므로(assertCanViewDeptJob) 목록에서도 찾을 수 있어야 한다.
+        authenticateAs("member", "ESNTL_MEMBER");
+        givenMemberOf("ESNTL_MEMBER", "DEPT1");
+        when(deptJobBoxRepository.findByDeptId("DEPT1")).thenReturn(Collections.singletonList(deptJobBox));
+        when(deptJobRepository.findAll(any(Predicate.class), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(Collections.emptyList(), PageRequest.of(0, 10), 0));
+        String registeredByMe = "|| deptJob.frstRgtrId = member";
+
+        deptJobService.getDeptJobList(null, null, null, null, false, PageRequest.of(0, 10));
+        deptJobService.getDeptJobList(null, null, null, null, true, PageRequest.of(0, 10));
+
+        ArgumentCaptor<Predicate> captor = ArgumentCaptor.forClass(Predicate.class);
+        verify(deptJobRepository, org.mockito.Mockito.times(2)).findAll(captor.capture(), any(PageRequest.class));
+        String deptScope = String.valueOf(captor.getAllValues().get(0));
+        String mineScope = String.valueOf(captor.getAllValues().get(1));
+        assertTrue(deptScope.contains(registeredByMe), "담당자와 무관하게 내가 등록한 업무가 보여야 한다: " + deptScope);
+        // '내 업무' 는 담당자 기준이다 — 등록자 조건은 담당자가 공석일 때만 붙는다.
+        assertTrue(mineScope.contains("deptJob.picId is null && deptJob.frstRgtrId = member"), mineScope);
+        assertFalse(mineScope.contains(registeredByMe), "'내 업무' 에 남에게 맡긴 업무가 섞이면 안 된다: " + mineScope);
+    }
+
+    @Test
+    @DisplayName("소속 부서가 없으면 '부서 전체' 도 내 업무와 내가 등록한 업무만 보인다 — 조직 전체로 승격되지 않는다 (DIP I5)")
     void getDeptJobList_deptScopeWithoutDepartmentShowsOnlyMine() {
         authenticateAs("member", "ESNTL_MEMBER");
         givenMemberOf("ESNTL_MEMBER", null);

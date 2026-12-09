@@ -72,10 +72,11 @@ function requireSurveyResponsePage(
 function requireSurveyStats(
   item: components['schemas']['SurveyStatsDto'],
 ): SurveyResultStats {
+  // 문항 내용·유형은 컬럼이 NULL 을 허용한다 — 비어 있는 문항 하나 때문에 통계 전체를 막지 않는다.
   if (
     typeof item.srvyQstnSn !== 'number'
-    || typeof item.qstnCn !== 'string'
-    || typeof item.qstnTypeCd !== 'string'
+    || (item.qstnCn != null && typeof item.qstnCn !== 'string')
+    || (item.qstnTypeCd != null && typeof item.qstnTypeCd !== 'string')
     || typeof item.srvyArtclSn !== 'number'
     || typeof item.count !== 'number'
     || typeof item.percentage !== 'number'
@@ -86,8 +87,8 @@ function requireSurveyStats(
   }
   return {
     srvyQstnSn: item.srvyQstnSn,
-    qstnCn: item.qstnCn,
-    qstnTypeCd: item.qstnTypeCd,
+    qstnCn: item.qstnCn ?? '',
+    qstnTypeCd: item.qstnTypeCd ?? '',
     srvyArtclSn: item.srvyArtclSn,
     ...(typeof item.artclCn === 'string' ? { artclCn: item.artclCn } : {}),
     count: item.count,

@@ -24,6 +24,7 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
   pollUserService: { getPollList: mocks.list, createPoll: vi.fn() },
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
   WorkListPage: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
 }));

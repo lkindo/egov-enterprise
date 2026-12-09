@@ -8,8 +8,8 @@
     "memberFormOccurrences": 0,
     "memberFormFiles": 0,
     "formlessWriteBoundaries": 27,
-    "secondaryActionBoundaries": 92,
-    "candidateCount": 200
+    "secondaryActionBoundaries": 93,
+    "candidateCount": 201
   },
   "entries": [
     {
@@ -2791,6 +2791,26 @@
       "pendingGuard": "action-pending-lock-and-disabled",
       "testEvidence": [
         "frontend/src/app/admin/survey/manage/__tests__/SurveyManageDetailActions.test.tsx"
+      ]
+    },
+    {
+      "key": "secondary-action:frontend/src/app/admin/survey/polls/OnlinePollAdminClient.tsx#OnlinePollAdminClient.handleDelete[1]",
+      "kind": "secondary-action",
+      "file": "frontend/src/app/admin/survey/polls/OnlinePollAdminClient.tsx",
+      "owner": "OnlinePollAdminClient",
+      "handler": "handleDelete",
+      "writeSinks": [
+        "pollUserService.deletePoll"
+      ],
+      "classification": "destructive",
+      "status": "compliant",
+      "validationMode": "action-only-no-editable-payload",
+      "schemaSource": "not-applicable:no-editable-payload",
+      "errorNavigation": "not-applicable-action-only",
+      "serverErrors": "action-error-feedback-preserves-state",
+      "pendingGuard": "action-pending-lock-and-disabled",
+      "testEvidence": [
+        "frontend/src/app/admin/survey/polls/__tests__/OnlinePollAdminClient.manage.test.tsx"
       ]
     },
     {

@@ -87,8 +87,17 @@ describe('foundation generated operation wave2 경계', () => {
       emlAddr: 'user1@example.com',
       userSttsCd: 'A',
     };
-    client.getRaw.mockResolvedValueOnce(success({ ...safeUser, ...authorizationSnapshot }));
-    await expect(userAdminService.getUser('user_1')).resolves.toStrictEqual(safeUser);
+    // 상세는 권한 그룹만 싣는다 — 같은 응답의 권한 목록·인가 버전은 화면이 쓰지 않아 버린다.
+    client.getRaw.mockResolvedValueOnce(success({
+      ...safeUser,
+      ...authorizationSnapshot,
+      groups: ['ROLE_USER', 'ROLE_REPORTER'],
+      permissions: ['USER_READ'],
+    }));
+    await expect(userAdminService.getUser('user_1')).resolves.toStrictEqual({
+      ...safeUser,
+      groups: ['ROLE_USER', 'ROLE_REPORTER'],
+    });
 
     client.getRaw.mockResolvedValueOnce(success({
       ...safeUser,
@@ -108,7 +117,7 @@ describe('foundation generated operation wave2 경계', () => {
     };
     client.getRaw.mockResolvedValueOnce(success({ ...userWithoutEmail, ...authorizationSnapshot }));
 
-    await expect(userAdminService.getUser('user_2')).resolves.toStrictEqual(userWithoutEmail);
+    await expect(userAdminService.getUser('user_2')).resolves.toStrictEqual({ ...userWithoutEmail, groups: [] });
   });
 
   it('목록 projection에 없는 상태 코드는 임의로 요구하거나 합성하지 않는다', async () => {

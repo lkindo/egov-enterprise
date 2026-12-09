@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
@@ -18,6 +18,8 @@ import {
   XCircle,
   Trash2,
   Clock,
+  Pencil,
+  Loader2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -32,8 +34,11 @@ import {
 } from "@/components/ui/dialog";
 // sonner 직접 호출 대신 useToast 로 수렴(문자열 정규화 페일세이프 — '[object Object]' 방지, P2)
 import { useToast } from '@/app/components/ui/toast';
+import { useConfirm } from '@/app/components/ui/confirm-modal';
+import { useSingleFlight } from '@/hooks/use-single-flight';
 import {
   fromDateInputValue,
+  parseStorageYmd,
   toDateInputValue,
   toDisplayYmd,
   toStorageYmd,
@@ -46,6 +51,7 @@ import { FormErrorSummary } from '@/components/ui/form';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { adminPollFormSchema } from '../manage/poll-form-validation';
+import { SurveyFormDialog } from '../manage/SurveyFormDialog';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -64,6 +70,12 @@ const LIST_PARAM_KEYS = ['page'] as const;
 /** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않는다. */
 const DEFAULT_PAGE_SIZE = 10;
 
+/**
+ * 이 화면이 만드는 투표의 유형 코드. 서버는 유형이 여론조사(001·002)가 아니면 온라인 투표로 가른다 — 유형이 비어 있는 옛 투표를
+ * 이 화면에서 고쳐 저장하면 이 코드가 실리고, 목록 구분에서는 같은 쪽에 남는다.
+ */
+const ONLINE_POLL_KIND_CODE = 'POLL01';
+
 /** 설문 1건의 총 득표수 = 항목별 pollIemCo 합계 */
 function totalVotesOf(poll: OnlinePollDto): number {
   return poll.pollArticles?.reduce((sum, item) => sum + (item.pollIemCo || 0), 0) ?? 0;
@@ -76,6 +88,11 @@ export default function OnlinePollAdminClient() {
   const { success, error: toastError } = useToast();
   const { user } = useAuth();
   const canCreate = ['POLL_READ', 'POLL_READ_ALL', 'POLL_CREATE'].every(permission => canPermission(user, permission));
+  // 수정·삭제도 서버가 관리 조회 권한 둘과 그 동작의 권한을 함께 요구한다(OnlinePollService). 표시 판정일 뿐이며 인가는 서버가 집행한다.
+  const canUpdate = ['POLL_READ', 'POLL_READ_ALL', 'POLL_UPDATE'].every(permission => canPermission(user, permission));
+  const canDelete = ['POLL_READ', 'POLL_READ_ALL', 'POLL_DELETE'].every(permission => canPermission(user, permission));
+  const queryClient = useQueryClient();
+  const confirm = useConfirm();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   // 페이지는 URL 파생값이다 — 공유·새로고침·뒤로가기에서 위치가 복원된다(P1-7).
@@ -127,7 +144,7 @@ export default function OnlinePollAdminClient() {
     pollNm: '',
     pollBgngYmd: todayStorageYmd(),
     pollEndYmd: toStorageYmd(koreanDaysFromNow(7)),
-    pollKndCd: 'POLL01',
+    pollKndCd: ONLINE_POLL_KIND_CODE,
     pollDsuseYn: 'N',
     pollArticles: [{ pollArtclNm: '' }, { pollArtclNm: '' }],
   });
@@ -189,6 +206,46 @@ export default function OnlinePollAdminClient() {
     }
   };
 
+  // 수정 모달은 열릴 때만 마운트한다 — 폼 상태가 props 를 초기값으로 한 번만 읽어, 상시 마운트하면 먼저 연 투표의 값이 남는다.
+  const [editing, setEditing] = useState<OnlinePollDto | null>(null);
+  const deleteFlight = useSingleFlight<number>();
+  // 토스트는 사라진다 — 되돌릴 수 없는 동작이 왜 실패했는지는 화면에도 남긴다.
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  /** 이름·기간·폐기 여부가 바뀌면 관리 목록과 참여 목록이 함께 낡는다. */
+  const refreshPollLists = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: surveyKeys.adminOnlinePollsRoot }),
+    queryClient.invalidateQueries({ queryKey: surveyKeys.pollParticipateRoot }),
+  ]);
+
+  /**
+   * 투표 삭제. 되돌릴 수 없다 — 서버가 투표 결과를 먼저 지운다(OnlinePollService#deletePoll). 진행을 멈추기만 하려면
+   * 수정의 '폐기'로 충분하고 그쪽은 되돌릴 수 있어, 확인 문구가 두 길을 함께 말한다.
+   */
+  const handleDelete = async (poll: OnlinePollDto) => {
+    const pollSn = poll.pollSn;
+    if (pollSn === undefined || !canDelete || editing) return;
+    await deleteFlight.runFor(pollSn, async () => {
+      setDeleteError(null);
+      try {
+        const ok = await confirm({
+          title: '투표 삭제',
+          message: `'${poll.pollNm}' 투표를 삭제하시겠습니까? 이미 모인 투표 결과도 함께 삭제되며 되돌릴 수 없습니다. 진행을 멈추기만 하려면 '수정'에서 '폐기'를 사용하세요.`,
+          confirmText: '삭제',
+          variant: 'destructive',
+        });
+        if (!ok) return;
+        await pollUserService.deletePoll(pollSn);
+        success('투표를 삭제했습니다.');
+        await refreshPollLists();
+      } catch (e) {
+        const message = failureMessage(e, '투표 삭제에 실패했습니다.');
+        setDeleteError(`'${poll.pollNm}' 투표를 삭제하지 못했습니다. ${message}`);
+        toastError(message);
+      }
+    });
+  };
+
   const columns: Column<OnlinePollDto>[] = [
     {
       header: '설문명',
@@ -248,7 +305,46 @@ export default function OnlinePollAdminClient() {
           </span>
         );
       }
-    }
+    },
+    // 할 수 있는 동작이 없으면 빈 열을 그리지 않는다.
+    ...(canUpdate || canDelete ? [{
+      header: '관리',
+      className: 'w-24 text-right',
+      accessor: (item: OnlinePollDto) => {
+        const isDeleting = item.pollSn !== undefined && deleteFlight.pendingKey === item.pollSn;
+        return (
+          <div className="flex items-center justify-end gap-1">
+            {canUpdate && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={deleteFlight.pendingKey !== null}
+                aria-label={`${item.pollNm} 수정`}
+                onClick={() => setEditing(item)}
+                className="text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <Pencil size={16} aria-hidden="true" />
+              </Button>
+            )}
+            {canDelete && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                disabled={deleteFlight.pendingKey !== null}
+                aria-busy={isDeleting}
+                aria-label={isDeleting ? `${item.pollNm} 삭제 중` : `${item.pollNm} 삭제`}
+                onClick={() => { void handleDelete(item); }}
+                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive-emphasis"
+              >
+                {isDeleting
+                  ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
+                  : <Trash2 size={16} aria-hidden="true" />}
+              </Button>
+            )}
+          </div>
+        );
+      },
+    } satisfies Column<OnlinePollDto>] : []),
   ];
 
   return (
@@ -302,6 +398,9 @@ export default function OnlinePollAdminClient() {
         )
       }
     >
+      {deleteError ? (
+        <p role="alert" className="mb-2 text-sm font-medium text-destructive-emphasis">{deleteError}</p>
+      ) : null}
       <StandardDataTable
         accessibleLabel="온라인 투표 목록"
         columns={columns}
@@ -498,6 +597,26 @@ export default function OnlinePollAdminClient() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {editing && editing.pollSn !== undefined && canUpdate ? (
+        <SurveyFormDialog
+          isOpen
+          mode="edit"
+          kindFixed
+          pollSn={editing.pollSn}
+          initialValues={{
+            pollNm: editing.pollNm ?? '',
+            pollKndCd: editing.pollKndCd || ONLINE_POLL_KIND_CODE,
+            pollDsuseYn: editing.pollDsuseYn ?? 'N',
+            // 저장 포맷이 손상된 날짜는 '미선택'으로 뜬다 — 임의 보정하지 않고, 다시 고르지 않으면 저장이 막힌다.
+            beginDate: parseStorageYmd(editing.pollBgngYmd) ?? undefined,
+            endDate: parseStorageYmd(editing.pollEndYmd) ?? undefined,
+            version: editing.version,
+          }}
+          onClose={() => setEditing(null)}
+          onSaved={() => { void refreshPollLists(); }}
+        />
+      ) : null}
     </WorkListPage>
   );
 }

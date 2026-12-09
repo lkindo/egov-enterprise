@@ -64,6 +64,7 @@ export function SurveyFormDialog({
   mode,
   pollSn,
   initialValues,
+  kindFixed = false,
   onClose,
   onSaved,
 }: {
@@ -71,6 +72,11 @@ export function SurveyFormDialog({
   mode: 'create' | 'edit';
   pollSn?: number;
   initialValues?: SurveyFormInitialValues;
+  /**
+   * 유형을 묻지 않고 받은 값 그대로 돌려보낸다. 온라인 투표 관리 화면이 쓴다 — 그 화면의 유형 코드는 아래 선택지(001·002)에
+   * 없어, 선택지를 보이면 이름을 고치다 온라인 투표가 여론조사로 바뀌어 다른 관리 화면의 목록으로 넘어간다.
+   */
+  kindFixed?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -251,6 +257,7 @@ export function SurveyFormDialog({
           설문 유형은 종전 전용 등록 페이지가 갖고 있던 컨트롤이다(SurveyManageCreateClient).
           모달 이행에서 빠지면서 새 설문이 전부 001(일반 설문)로 굳었다 — 되돌린다.
         */}
+        {kindFixed ? null : (
         <div className="space-y-2">
           <Label htmlFor="poll-knd-cd">설문 유형</Label>
           <Select
@@ -276,6 +283,7 @@ export function SurveyFormDialog({
             <p {...validation.messageProps('pollKndCd')} className="text-xs font-bold text-destructive-emphasis" />
           ) : null}
         </div>
+        )}
 
         {/*
           진행 상태는 **수정에서만** 묻는다 — 새로 만드는 설문을 폐기 상태로 두는 것은 의미가 없고,

@@ -87,7 +87,7 @@ class NoteServiceImplTest {
          * 한 번만 조회한다(그 배치 호출이 일어나는지도 함께 고정한다).
          */
         NoteTrnsmit dsptch = NoteTrnsmit.builder().noteSndngSn(1L).build();
-        given(noteRecptnRepository.findByNoteDsptchNoteSndngSnInAndDelYn(List.of(1L), "N"))
+        given(noteRecptnRepository.findByNoteDsptchNoteSndngSnInOrderByNoteRcptnSnAsc(List.of(1L)))
                 .willReturn(List.of(
                         NoteRecptn.builder().noteRcptnSn(11L).noteDsptch(dsptch).rcvrId("rcv1").build(),
                         NoteRecptn.builder().noteRcptnSn(12L).noteDsptch(dsptch).rcvrId("rcv2").build()));
@@ -118,7 +118,7 @@ class NoteServiceImplTest {
 
         assertThat(result.getContent()).isEmpty();
         verify(noteTrnsmitRepository, times(1)).searchNoteTrnsmits(eq("word"), eq("user1"), eq(pageable));
-        verify(noteRecptnRepository, never()).findByNoteDsptchNoteSndngSnInAndDelYn(any(), any());
+        verify(noteRecptnRepository, never()).findByNoteDsptchNoteSndngSnInOrderByNoteRcptnSnAsc(any());
     }
 
     @Test
@@ -145,7 +145,7 @@ class NoteServiceImplTest {
         List<NoteRecptn> recptns = List.of(
                 NoteRecptn.builder().noteRcptnSn(11L).noteDsptch(dsptch).rcvrId("R1").openYn("Y").rcptnSeCd("1").build(),
                 NoteRecptn.builder().noteRcptnSn(12L).noteDsptch(dsptch).rcvrId("R2").openYn("N").rcptnSeCd("1").build());
-        given(noteRecptnRepository.findByNoteDsptchNoteSndngSnInAndDelYn(List.of(1L), "N")).willReturn(recptns);
+        given(noteRecptnRepository.findByNoteDsptchNoteSndngSnInOrderByNoteRcptnSnAsc(List.of(1L))).willReturn(recptns);
         given(userRepository.findByEsntlIdIn(List.of("R1", "R2"))).willReturn(List.of(user("R1", "김수신"), user("R2", "이수신")));
 
         NoteDto listed = noteService.getSentNotes("me", null, PageRequest.of(0, 10)).getContent().get(0);
@@ -155,6 +155,29 @@ class NoteServiceImplTest {
             assertThat(dto.getRecipients())
                     .extracting(r -> r.getRcverNm() + ":" + r.getOpenYn())
                     .containsExactly("김수신:Y", "이수신:N");
+        }
+    }
+
+    @Test
+    @DisplayName("보낸 쪽지 목록·상세는 수신자가 자기 사본을 지운 뒤에도 그 수신자를 싣는다 — 삭제는 자기 쪽지함에서만 숨긴다")
+    void sentNotes_keepRecipientsWhoDeletedTheirCopy() {
+        NoteTrnsmit dsptch = NoteTrnsmit.builder().noteSndngSn(1L).sndrId("me")
+                .note(Note.builder().noteSn(9L).noteTtl("t").build()).build();
+        given(noteTrnsmitRepository.searchNoteTrnsmits(any(), eq("me"), any())).willReturn(new PageImpl<>(List.of(dsptch)));
+        given(noteTrnsmitRepository.findById(1L)).willReturn(Optional.of(dsptch));
+        NoteRecptn deletedCopy = NoteRecptn.builder().noteRcptnSn(11L).noteDsptch(dsptch).rcvrId("R1").openYn("Y").build();
+        deletedCopy.markDeleted();
+        // 삭제 여부로 거르지 않는 조회만 지운 사본을 돌려준다 — 거르는 조회로 되돌아가면 이 고정이 맞지 않아 수신자가 빈다.
+        given(noteRecptnRepository.findByNoteDsptchNoteSndngSnInOrderByNoteRcptnSnAsc(List.of(1L))).willReturn(List.of(deletedCopy));
+        given(userRepository.findByEsntlIdIn(List.of("R1"))).willReturn(List.of(user("R1", "김수신")));
+
+        NoteDto listed = noteService.getSentNotes("me", null, PageRequest.of(0, 10)).getContent().get(0);
+        NoteDto detail = noteService.getNoteDetail(9L, "sent", 1L, "me");
+
+        for (NoteDto dto : List.of(listed, detail)) {
+            assertThat(dto.getRecipients())
+                    .extracting(r -> r.getRcverNm() + ":" + r.getOpenYn())
+                    .containsExactly("김수신:Y");
         }
     }
 

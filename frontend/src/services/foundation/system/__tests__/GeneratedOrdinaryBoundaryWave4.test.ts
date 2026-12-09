@@ -48,6 +48,36 @@ describe('foundation ordinary generated boundary wave4', () => {
     expect(page.list[0]).not.toHaveProperty('frstRgtrId');
   });
 
+  it.each([undefined, null])('옛 설문 문항·항목의 비어 있는(%s) 순번·유형·최대 선택 수·기타 여부·등록 정보가 문항 목록 전체를 막지 않는다', async (empty) => {
+    const question = {
+      srvyQstnSn: 11, srvySn: 7, qstnSn: empty, qstnTypeCd: empty, qstnCn: '옛 문항', maxChcCnt: empty,
+      srvyTmpltSn: 1, frstRgtrId: empty, crtDt: empty, srvyVersion: 3,
+      items: [{ srvyArtclSn: 21, srvyQstnSn: 11, srvySn: 7, artclSn: empty, artclCn: '옛 항목', etcAnsYn: empty,
+        srvyTmpltSn: 1, frstRgtrId: empty, crtDt: empty, srvyVersion: 3 }],
+    };
+    client.getRaw.mockResolvedValueOnce(success([question]));
+
+    // 최대 선택 수가 비면 하나만 고르고(서버 판정과 같다), 기타 여부가 비면 기타 항목이 아니다.
+    await expect(surveyParticipationService.getQuestions(7)).resolves.toStrictEqual([{
+      srvyQstnSn: 11, srvySn: 7, qstnTypeCd: '', qstnCn: '옛 문항', maxChcCnt: 1, srvyTmpltSn: 1, crtDt: '', srvyVersion: 3,
+      items: [{ srvyArtclSn: 21, srvyQstnSn: 11, srvySn: 7, artclCn: '옛 항목', etcAnsYn: 'N', srvyTmpltSn: 1, crtDt: '', srvyVersion: 3 }],
+    }]);
+  });
+
+  it('설문 문항·항목은 식별자가 없거나 값의 형이 다르면 여전히 거부한다', async () => {
+    const item = { srvyArtclSn: 21, srvyQstnSn: 11, srvySn: 7, artclCn: '항목', srvyTmpltSn: 1, srvyVersion: 3 };
+    const question = { srvyQstnSn: 11, srvySn: 7, qstnCn: '문항', srvyTmpltSn: 1, srvyVersion: 3, items: [item] };
+    for (const broken of [
+      { ...question, srvyQstnSn: undefined },
+      { ...question, maxChcCnt: '2' },
+      { ...question, items: [{ ...item, srvyArtclSn: undefined }] },
+      { ...question, items: [{ ...item, etcAnsYn: 1 }] },
+    ]) {
+      client.getRaw.mockResolvedValueOnce(success([broken]));
+      await expect(surveyParticipationService.getQuestions(7)).rejects.toThrow();
+    }
+  });
+
   it('survey response still rejects missing identity and malformed optional text', async () => {
     for (const survey of [
       { srvyTtl: 'missing id', srvyTmpltSn: 1 },

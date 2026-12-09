@@ -145,7 +145,10 @@ class UserAdminService extends ApiService {
   /** 사용자 상세 조회 */
   async getUser(userId: string, config?: AxiosRequestConfig): Promise<UserManage> {
     const response = await this.executeGenerated(getUserOperation, { path: { userId }, config });
-    return toUserManage(response);
+    const user = toUserManage(response);
+    // 권한 그룹은 상세의 '권한 그룹' 칸이 읽는다. 같은 응답의 권한 목록·인가 버전은 화면이 쓰지 않아 싣지 않고,
+    // 목록 행에는 그룹도 싣지 않는다(UserManage.groups 는 상세 전용이다).
+    return Array.isArray(response.groups) ? { ...user, groups: response.groups } : user;
   }
 
   /** 사용자 등록 */
