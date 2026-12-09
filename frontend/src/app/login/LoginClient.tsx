@@ -198,6 +198,14 @@ function LoginContent() {
         }
     };
 
+    // 진입 초점은 아이디 칸이라 처음부터 있는 안내(status)는 낭독되지 않을 수 있다 — 설명으로 잇는다.
+    //   검증 오류 연결과 함께 두어야 하므로 둘을 합친다(어느 한쪽이 덮지 않게).
+    const userIdDescribedBy = [
+        validation.fieldProps('userId')['aria-describedby'],
+        sessionExpired && !error ? 'login-session-notice' : undefined,
+        signOutNotices.length > 0 ? 'login-sign-out-notices' : undefined,
+    ].filter(Boolean).join(' ') || undefined;
+
     return (
         <div
             ref={loginRootRef}
@@ -330,13 +338,8 @@ function LoginContent() {
                                         maxLength={20}
                                         aria-required="true"
                                         {...validation.fieldProps('userId')}
-                                        // 진입 초점은 이 칸이라 처음부터 있는 위 안내(status)는 낭독되지 않을 수 있다 — 설명으로 잇는다.
-                                        //   검증 오류 연결과 함께 두어야 하므로 펼침 뒤에서 둘을 합친다(어느 한쪽이 덮지 않게).
-                                        aria-describedby={[
-                                            validation.fieldProps('userId')['aria-describedby'],
-                                            sessionExpired && !error ? 'login-session-notice' : undefined,
-                                            signOutNotices.length > 0 ? 'login-sign-out-notices' : undefined,
-                                        ].filter(Boolean).join(' ') || undefined}
+                                        // 펼침 뒤에 둔다 — 검증 오류 연결과 안내 연결을 합친 값이 펼침의 값을 대신한다.
+                                        aria-describedby={userIdDescribedBy}
                                         ref={idInputRef}
                                         placeholder={t('userIdPlaceholder')}
                                         value={id}

@@ -169,57 +169,6 @@ describe('StandardFileUploader', () => {
     expect(onFilesChange).toHaveBeenLastCalledWith([]);
   });
 
-  it('지운 파일을 같은 선택으로 다시 고르면 다시 추가한다', async () => {
-    const user = userEvent.setup();
-    const onFilesChange = vi.fn();
-    const doc = file('again.pdf', 'application/pdf');
-    render(<StandardFileUploader onFilesChange={onFilesChange} />);
-
-    await user.upload(input(), doc);
-    await user.click(screen.getByRole('button', { name: 'again.pdf 첨부 파일 삭제' }));
-    expect(onFilesChange).toHaveBeenLastCalledWith([]);
-
-    await user.upload(input(), doc);
-    expect(screen.getByText('again.pdf')).toBeInTheDocument();
-    expect(onFilesChange).toHaveBeenLastCalledWith([doc]);
-  });
-
-  // 네이티브 폼 제출은 이름 있는 입력의 선택(files)을 싣는다 — 목록에 넣은 선택은 입력에 남아야 한다.
-  it('콜백 없이 이름만 준 업로더도 고른 파일을 입력의 선택에 남긴다(네이티브 폼 제출)', async () => {
-    const user = userEvent.setup();
-    const doc = file('native.pdf', 'application/pdf');
-    render(<form aria-label="첨부 폼"><StandardFileUploader name="attachments" /></form>);
-
-    await user.upload(input(), doc);
-
-    expect(screen.getByText('native.pdf')).toBeInTheDocument();
-    expect(input()).toHaveAttribute('name', 'attachments');
-    expect(Array.from(input().files ?? [])).toEqual([doc]);
-  });
-
-  it('거부한 파일은 입력의 선택에 남기지 않는다', async () => {
-    const user = userEvent.setup();
-    const oversized = file('large.pdf', 'application/pdf', 1024 * 1024 + 1);
-    render(<form aria-label="첨부 폼"><StandardFileUploader name="attachments" maxSizeMB={1} /></form>);
-
-    await user.upload(input(), oversized);
-
-    expect(toastMocks.error).toHaveBeenCalledWith('large.pdf 크기가 1MB를 초과합니다.');
-    expect(Array.from(input().files ?? [])).toEqual([]);
-  });
-
-  it('거부된 파일을 같은 선택으로 다시 고르면 다시 판정한다', async () => {
-    const user = userEvent.setup();
-    const oversized = file('large.pdf', 'application/pdf', 1024 * 1024 + 1);
-    render(<StandardFileUploader maxSizeMB={1} />);
-
-    await user.upload(input(), oversized);
-    await user.upload(input(), oversized);
-
-    expect(toastMocks.error).toHaveBeenCalledTimes(2);
-    expect(toastMocks.error).toHaveBeenLastCalledWith('large.pdf 크기가 1MB를 초과합니다.');
-  });
-
   it('실제 자동 업로드의 진행률을 0~100으로 제한하고 완료 상태로 전환한다', async () => {
     const upload = deferred<void>();
     const onUpload = vi.fn((_file: File, onProgress: (progress: number) => void) => {

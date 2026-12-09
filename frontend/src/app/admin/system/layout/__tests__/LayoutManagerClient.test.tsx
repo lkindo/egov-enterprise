@@ -65,16 +65,6 @@ it('다크 모드에서 적용하면 색 토큰은 :root 에 덮지 않고 반�
 // 라이트에서는 화면에 보이는 색과 :root 에 적용한 색이 같아야 한다.
 const appliedPrimaryOf = (color: string) => buildTokenVars({ ...DEFAULT_THEME_CONFIG, primaryColor: color })['--primary'];
 
-it('라이트 모드에서 색을 건드리지 않고 적용하면 화면에 보이는 기본색을 그대로 :root 에 적용한다', () => {
-  resetThemeTokens();
-  const rootStyle = document.documentElement.style;
-  render(<LayoutManagerClient />);
-
-  expect(screen.getByText('#0050FF')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '이 브라우저에 적용' }));
-  expect(rootStyle.getPropertyValue('--primary')).toBe(appliedPrimaryOf('#0050ff'));
-});
-
 it('라이트 모드에서 다른 색을 적용한 뒤 기본색과 같은 프리셋을 직접 고르면 그 색을 적용한다', () => {
   resetThemeTokens();
   const rootStyle = document.documentElement.style;

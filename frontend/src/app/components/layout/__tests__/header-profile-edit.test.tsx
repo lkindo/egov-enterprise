@@ -288,5 +288,9 @@ describe('Header 비밀번호 변경 뒤 세션 처리', () => {
     await user.click(within(dialog).getByRole('button', { name: '닫기' }));
     await waitFor(() => expect(testState.confirm).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('dialog', { name: '비밀번호 변경' })).toBe(dialog);
+    // 남은 창은 쓰던 입력을 그대로 갖는다 — 거절한 폐기가 값을 비우지 않는다.
+    expect(within(dialog).getByLabelText('현재 비밀번호')).toHaveValue('Oldpass1!');
+    expect(within(dialog).getByLabelText('새 비밀번호')).toHaveValue('Newpass1!');
+    expect(within(dialog).getByLabelText('새 비밀번호 확인')).toHaveValue('Newpass1!');
   });
 });

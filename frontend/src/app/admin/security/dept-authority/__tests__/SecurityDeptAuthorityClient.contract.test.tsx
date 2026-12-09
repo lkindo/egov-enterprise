@@ -63,6 +63,18 @@ describe('department multi-group assignment', () => {
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 1명에게 설문 (SURVEY_BR) 그룹을 추가합니다.') }));
     expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'SURVEY_BR', action: 'ADD', version: 'd1', complete: true });
   });
+  it('코드를 붙인 표시명이 다른 그룹의 이름과 겹치면 모든 그룹에 코드를 붙여 선택지와 확인문을 가른다', async () => {
+    mocks.getGroups.mockResolvedValue([{ code: 'HQ', name: '설문', version: 'g1' }, { code: 'BR', name: '설문', version: 'g2' }, { code: 'LAB', name: '설문 (HQ)', version: 'g3' }, { code: 'CONTENT', name: '콘텐츠', version: 'g4' }]);
+    await setup();
+    const groupSelect = screen.getByRole('combobox', { name: '권한 그룹' });
+    const optionNames = within(groupSelect).getAllByRole('option').map((option) => option.textContent);
+    expect(optionNames).toEqual(['그룹 선택', '설문 (HQ)', '설문 (BR)', '설문 (HQ) (LAB)', '콘텐츠 (CONTENT)']);
+    await userEvent.selectOptions(groupSelect, 'LAB');
+    await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가 · login-a/ }));
+    await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 1명에게 설문 (HQ) (LAB) 그룹을 추가합니다.') }));
+    expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'LAB', action: 'ADD', version: 'd1', complete: true });
+  });
   it('회수는 REMOVE delta로 전송하고 전체 구성원 선택도 명시적으로 수행한다', async () => {
     await setup();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '변경 방식' }), 'REMOVE');

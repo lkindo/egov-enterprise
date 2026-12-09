@@ -73,8 +73,12 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
   const writable = canPermission(user, 'AUTHRT_ASSIGN') && currentBaseline && complete && !refreshing && !pending;
   const validSelection = selectedUsers.size > 0 && [...selectedUsers].every((id) => baseline.users.some((member) => member.userId === id)) && groups.some((group) => group.code === groupCode) && !(action === 'ADD' && groupCode === 'ROLE_ANONYMOUS');
   // 서버는 그룹을 코드로 식별하고 이름이 겹치는 것을 허용한다 — 이름이 겹치는 그룹만 코드를 붙여 선택지와 확인문에서 가른다.
-  const sharedNames = new Set(groups.map((group) => group.name).filter((name, index, names) => names.indexOf(name) !== index));
-  const groupLabel = (group: AuthorizationGroupSummary) => (sharedNames.has(group.name) ? `${group.name} (${group.code})` : group.name);
+  //   그렇게 만든 표시명이 다시 겹치면(그룹 이름에는 괄호를 쓸 수 있다) 모든 그룹에 코드를 붙인다 — 코드는 고유하고 괄호를 담지 못한다.
+  const repeated = (values: string[]) => new Set(values.filter((value, index) => values.indexOf(value) !== index));
+  const sharedNames = repeated(groups.map((group) => group.name));
+  const labelWithCode = (group: AuthorizationGroupSummary) => `${group.name} (${group.code})`;
+  const shortLabel = (group: AuthorizationGroupSummary) => (sharedNames.has(group.name) ? labelWithCode(group) : group.name);
+  const groupLabel = repeated(groups.map(shortLabel)).size > 0 ? labelWithCode : shortLabel;
   const save = async () => {
     if (!writable || !validSelection || pendingRef.current) return;
     const validated = validation.validate({ userIds: [...selectedUsers].sort(), groupCode, action, version: baseline.version, complete: true });
