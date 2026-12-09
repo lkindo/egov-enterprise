@@ -19,7 +19,7 @@ import java.util.List;
  */
 public interface PostStatisticsContributor {
 
-    /** 논리 삭제를 포함한 전체 게시글 수({@code tb_bbs_item} 행 수). */
+    /** 논리 삭제된 글을 뺀 전체 게시글 수 — 날짜별 집계와 같은 글 집합을 기간 없이 센다. */
     long countPosts();
 
     /**

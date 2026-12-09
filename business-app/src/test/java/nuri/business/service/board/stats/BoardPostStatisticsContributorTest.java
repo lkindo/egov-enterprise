@@ -12,6 +12,8 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("BoardPostStatisticsContributor 단위 테스트")
@@ -24,11 +26,12 @@ class BoardPostStatisticsContributorTest {
     private BoardPostStatisticsContributor contributor;
 
     @Test
-    @DisplayName("전체 게시글 수는 게시판 저장소의 행 수다")
-    void countsAllPosts() {
-        given(boardRepository.count()).willReturn(41L);
+    @DisplayName("전체 게시글 수는 논리 삭제하지 않은 글만 센다 — 저장소의 전체 행 수를 쓰지 않는다")
+    void countsOnlyPostsInUse() {
+        given(boardRepository.countByUseYn("Y")).willReturn(41L);
 
         assertThat(contributor.countPosts()).isEqualTo(41L);
+        verify(boardRepository, never()).count();
     }
 
     /** 경계만 옮긴 변경이므로 기간 문자열은 가공 없이 그대로 전달한다. */
