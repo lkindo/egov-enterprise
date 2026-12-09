@@ -641,6 +641,7 @@ class CommunityServiceImplTest {
         org.mockito.Mockito.clearInvocations(eventPublisher);
         authenticateWithRole("ROLE_ADMIN");
         given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(membership(101L, "user1", "A")));
+        given(communityRepository.findByIdForUpdate(101L)).willReturn(Optional.of(community));
         communityService.approveMember(101L, "user1");
         verify(eventPublisher, times(1)).publishEvent(events.capture());
         var approved = (nuri.foundation.core.event.NotificationRequestedEvent) events.getValue();
@@ -663,7 +664,7 @@ class CommunityServiceImplTest {
         authenticateWithRole("ROLE_ADMIN");
         var member = membership(101L, "user1", "A");
         given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(member));
-        given(communityRepository.findById(101L))
+        given(communityRepository.findByIdForUpdate(101L))
                 .willReturn(Optional.of(Community.builder().cmntySn(101L).regSeCd("REGC01").useYn("Y").build()));
 
         communityService.approveMember(101L, "user1");
@@ -671,6 +672,8 @@ class CommunityServiceImplTest {
         assertThat(member.getMbrSttsCd()).isEqualTo("P");
         assertThat(member.isRequested()).isFalse();
         verify(communityUserRepository, never()).findById(any());
+        // 사용 여부는 잠그고 읽은 행으로 판정한다 — 잠그지 않은 읽기는 닫는 처리와 겹치면 닫히기 전 값을 본다.
+        verify(communityRepository).findByIdForUpdate(101L);
     }
 
     @Test
@@ -679,7 +682,7 @@ class CommunityServiceImplTest {
         authenticateWithRole("ROLE_ADMIN");
         var member = membership(101L, "user1", "A");
         given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(member));
-        given(communityRepository.findById(101L))
+        given(communityRepository.findByIdForUpdate(101L))
                 .willReturn(Optional.of(Community.builder().cmntySn(101L).cmntyNm("중지됨").regSeCd("REGC01").useYn("N").build()));
 
         nuri.foundation.core.exception.BusinessException thrown = org.junit.jupiter.api.Assertions.assertThrows(

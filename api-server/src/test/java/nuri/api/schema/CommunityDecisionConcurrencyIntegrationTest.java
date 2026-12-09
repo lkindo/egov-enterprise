@@ -26,6 +26,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -68,8 +69,10 @@ class CommunityDecisionConcurrencyIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PlatformTransactionManager transactionManager;
     @PersistenceContext private EntityManager entityManager;
+    @Autowired private javax.sql.DataSource dataSource;
     private long community;
     private String deletedMember;
+    private String operator;
 
     @BeforeEach
     void prepareRequestedMembership() {
@@ -89,6 +92,7 @@ class CommunityDecisionConcurrencyIntegrationTest {
         jdbc.update("DELETE FROM tb_cmnty_user_map WHERE cmnty_sn=?", community);
         jdbc.update("DELETE FROM tb_cmnty_info WHERE cmnty_sn=?", community);
         if (deletedMember != null) jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", deletedMember);
+        if (operator != null) jdbc.update("DELETE FROM tb_user_info WHERE esntl_id=?", operator);
     }
 
     @Test
@@ -267,6 +271,81 @@ class CommunityDecisionConcurrencyIntegrationTest {
         } else {
             assertThat(states).isEmpty();
         }
+    }
+
+    @ParameterizedTest(name = "approver is the community operator={0}")
+    @ValueSource(booleans = {false, true})
+    void approvalWaitsForAConcurrentCloseAndThenLeavesTheRequestPending(boolean byOperator) throws Exception {
+        if (byOperator) {
+            operator = "CO" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+            jdbc.update("""
+                    INSERT INTO tb_user_info (esntl_id,user_id,pswd,user_nm,user_stts_cd,lck_yn)
+                    VALUES (?,?,'unused-fixture-password','커뮤니티 운영자','P','N')
+                    """, operator, operator);
+            jdbc.update("""
+                    INSERT INTO tb_cmnty_user_map (cmnty_sn, user_id, mbr_stts_cd, mngr_yn, use_yn)
+                    VALUES (?, ?, 'P', 'Y', 'Y')
+                    """, community, operator);
+        }
+        String session = "community-approval-behind-close";
+        RuntimeException refusal;
+        try (var executor = Executors.newSingleThreadExecutor(); var closing = dataSource.getConnection()) {
+            closing.setAutoCommit(false);
+            // An uncommitted close holds the community row and raises its version, as the service's locked update does.
+            try (var close = closing.prepareStatement(
+                    "UPDATE tb_cmnty_info SET use_yn='N', version=version+1 WHERE cmnty_sn=?")) {
+                close.setLong(1, community);
+                close.executeUpdate();
+            }
+            Future<RuntimeException> approval = executor.submit(() -> {
+                authenticateApprover(byOperator);
+                try {
+                    new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        VendorTestSql.nameSession(jdbc, session);
+                        service.approveMember(community, USER_ID);
+                    });
+                    return null;
+                } catch (RuntimeException failure) {
+                    return failure;
+                } finally {
+                    SecurityContextHolder.clearContext();
+                }
+            });
+            try {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+                int waiting;
+                do {
+                    waiting = VendorTestSql.waitingSessions(jdbc, session);
+                    if (waiting == 0) Thread.sleep(20);
+                } while (waiting == 0 && System.nanoTime() < deadline);
+                // An approval that read the community without the lock would finish here on the still-open state.
+                assertThat(waiting).as("the approval waits for the close that holds the community row").isEqualTo(1);
+            } finally {
+                closing.commit();
+            }
+            refusal = approval.get(20, TimeUnit.SECONDS);
+        }
+
+        if (byOperator) {
+            // The operator check already read the community, so the locked read reports the version the close raised.
+            assertThat(refusal).isInstanceOf(OptimisticLockingFailureException.class);
+        } else {
+            assertThat(refusal).isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.RESOURCE_IN_USE);
+        }
+        assertThat(jdbc.queryForObject("SELECT mbr_stts_cd FROM tb_cmnty_user_map WHERE cmnty_sn=? AND user_id=?",
+                String.class, community, USER_ID))
+                .as("the request stays pending once the close committed first").isEqualTo("A");
+    }
+
+    private void authenticateApprover(boolean byOperator) {
+        var principal = byOperator
+                ? CustomUserDetails.builder().userId("community-operator").esntlId(operator)
+                        .enabled(true).permissions(List.of()).build()
+                : CustomUserDetails.builder().userId("community-reviewer").esntlId(USER_ID)
+                        .enabled(true).permissions(List.of("COMMUNITY_APPROVE")).build();
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
 
     private void decide(boolean approve) {

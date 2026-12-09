@@ -110,7 +110,6 @@ class StatisticsCompositionEquivalenceTest extends PersistenceTestSupport {
         insertPost("Y", LocalDateTime.of(2026, 8, 5, 10, 0));
         insertPost("Y", LocalDateTime.of(2020, 1, 1, 0, 0));
         insertPost("N", LocalDateTime.of(2026, 8, 6, 10, 0));
-        insertPost("N", LocalDateTime.of(2026, 8, 7, 10, 0));
         em.createNativeQuery("""
                         INSERT INTO tb_user_info (esntl_id, user_id, user_type_cd, user_nm, pswd, tmpr_pswd_yn)
                         VALUES ('ESNTL_EQ_STATS', 'eq-stats', 'EMP', '동등성', 'x', 'N')
@@ -124,7 +123,7 @@ class StatisticsCompositionEquivalenceTest extends PersistenceTestSupport {
         SummaryStatsDto summary = reportStatsService.getSummary();
         LocalDate after = LocalDate.now(ZoneId.of("Asia/Seoul"));
 
-        // 넣은 네 건 가운데 삭제한 두 건은 세지 않는다.
+        // 사용 두 건·삭제 한 건 — 건수가 달라 삭제한 글만 세거나 전부 세는 집계와 구별된다.
         assertThat(summary.getTotalPosts()).isEqualTo(postsBefore + 2);
         assertThat(summary.getTotalUsers()).isEqualTo(usersBefore + 1);
         assertThat(summary.getTodayConnects()).isEqualTo(5);

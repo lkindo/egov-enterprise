@@ -12,7 +12,7 @@ import java.util.List;
  *
  * <p>종전에는 {@code ReportStatsService} 가 {@link BoardRepository} 를 인라인 FQN 으로 주입해
  * stats→board 결합을 만들었다(GAP-ARCH-001). 전체 건수·날짜별 집계·기간 건수 모두 논리 삭제된 글을 제외한다
- * ({@code use_yn='Y'}) — 한 화면에 나란히 놓이는 수치가 같은 글 집합을 센다.
+ * ({@code use_yn='Y'}) — 한 화면에 나란히 놓이는 수치가 같은 논리 삭제 조건으로 센다.
  */
 @Component
 @RequiredArgsConstructor
