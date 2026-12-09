@@ -319,12 +319,15 @@ describe('외부인사 쓰기 권한 표시', () => {
     ['남이 등록한 행', HR_OF_OTHERS],
     ['등록자가 비어 있는 행', { ...HR, frstRgtrId: undefined }],
   ])('%s은 대행 권한(EXT_HR_*_ALL) 없이 수정·삭제를 숨기고, 원문 상세는 조회 전용 창으로 연다', async (_label, hr) => {
-    mocks.getExternalHrList.mockResolvedValue(pageOf({ ...hr, mdTelno: '****', emlAddr: 'ho***@example.com' }));
+    // 목록은 마스킹된 값만 싣는다 — 창의 원문은 단건 상세 응답에서만 올 수 있다.
+    const maskedRow = { ...hr, mdTelno: '****', emlAddr: 'ho***@example.com' };
+    mocks.getExternalHrList.mockResolvedValue(pageOf(maskedRow));
     mocks.getExternalHr.mockResolvedValue(hr);
-    renderWithClient(<ExternalHrClient initialPage={pageOf(hr)} />);
+    renderWithClient(<ExternalHrClient initialPage={pageOf(maskedRow)} />);
 
     // 목록과 등록은 그대로다 — 가리는 것은 그 행의 수정·삭제뿐이다.
-    expect(await screen.findByRole('button', { name: '홍길동 상세 보기' })).toBeInTheDocument();
+    expect(await screen.findByText('홍길동')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '홍길동 상세 보기' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /인사 등록/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 삭제' })).not.toBeInTheDocument();
@@ -339,7 +342,13 @@ describe('외부인사 쓰기 권한 표시', () => {
     expect(scope.queryByRole('button', { name: '수정 저장' })).not.toBeInTheDocument();
     expect(scope.getByRole('button', { name: '닫기' })).toBeInTheDocument();
     expect(scope.queryByText(/삭제 후 다시 등록하세요/)).not.toBeInTheDocument();
+
+    // 저장 단추가 없어도 폼에 제출이 직접 들어올 수 있다 — 그래도 저장하지 않는다.
+    fireEvent.submit(document.getElementById('external-hr-register-form')!);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
     expect(mocks.updateExternalHr).not.toHaveBeenCalled();
+    expect(mocks.createExternalHr).not.toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: '외부 인사 정보 상세' })).toBeInTheDocument();
   });
 
   it('대행 권한은 동작마다 따로 본다 — 남이 등록한 행은 가진 대행 권한의 동작만 보인다', async () => {
