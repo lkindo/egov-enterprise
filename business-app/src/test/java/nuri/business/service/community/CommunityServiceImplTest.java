@@ -682,8 +682,10 @@ class CommunityServiceImplTest {
         authenticateWithRole("ROLE_ADMIN");
         var member = membership(101L, "user1", "A");
         given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(member));
-        given(communityRepository.findByIdForUpdate(101L))
-                .willReturn(Optional.of(Community.builder().cmntySn(101L).cmntyNm("중지됨").regSeCd("REGC01").useYn("N").build()));
+        // 승인의 잠금 읽기와 반려 알림의 일반 읽기 모두 같은 닫힌 커뮤니티를 본다.
+        Community closed = Community.builder().cmntySn(101L).cmntyNm("중지됨").regSeCd("REGC01").useYn("N").build();
+        given(communityRepository.findByIdForUpdate(101L)).willReturn(Optional.of(closed));
+        given(communityRepository.findById(101L)).willReturn(Optional.of(closed));
 
         nuri.foundation.core.exception.BusinessException thrown = org.junit.jupiter.api.Assertions.assertThrows(
                 nuri.foundation.core.exception.BusinessException.class,
