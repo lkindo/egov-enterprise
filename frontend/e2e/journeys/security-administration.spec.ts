@@ -210,13 +210,13 @@ test.describe('권한 변경과 충돌 제어', () => {
             await actorBrowser.reload();
             await actorBrowser.setViewportSize({ width: 390, height: 844 });
             await actorBrowser.getByRole('button', { name: '주 메뉴 열기', exact: true }).click();
-            const cleanup = favorites.getByRole('button', { name: '사용할 수 없는 즐겨찾기 정리', exact: true });
+            const cleanup = favorites.getByRole('button', { name: '사용할 수 없는 즐겨찾기 삭제', exact: true });
             let cleanupRequests = 0;
             actorBrowser.on('request', request => {
                 if (new URL(request.url()).pathname === '/api/v1/menus/bookmarks/cleanup' && request.method() === 'POST') cleanupRequests++;
             });
             await cleanup.click();
-            const confirmation = actorBrowser.getByRole('dialog', { name: '사용할 수 없는 즐겨찾기 정리', exact: true });
+            const confirmation = actorBrowser.getByRole('dialog', { name: '사용할 수 없는 즐겨찾기 삭제', exact: true });
             await expect(confirmation).toBeVisible();
             await expect(confirmation.getByRole('button', { name: '취소', exact: true })).toBeFocused();
             await test.info().attach('bookmark-cleanup-mobile', { body: await actorBrowser.screenshot(), contentType: 'image/png' });
@@ -228,7 +228,7 @@ test.describe('권한 변경과 충돌 제어', () => {
             expect(cleanupRequests).toBe(0);
             await cleanup.click();
             const cleaned = actorBrowser.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/menus/bookmarks/cleanup' && response.request().method() === 'POST');
-            await confirmation.getByRole('button', { name: '정리하기', exact: true }).click();
+            await confirmation.getByRole('button', { name: '삭제', exact: true }).click();
             expect((await cleaned).status()).toBe(200);
             expect(cleanupRequests).toBe(1);
             expect(await status()).toEqual({ bookmarks: [], unavailableCount: 0 });
@@ -355,7 +355,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                 const editor = page.getByRole('region', { name: '부서 구성원 그룹 배정', exact: true });
                 await expect(editor.getByRole('heading', { name: '전체 구성원 2명', exact: true })).toBeVisible();
                 await expect(editor.getByRole('button', { name: '선택한 0명에게 적용', exact: true })).toBeDisabled();
-                await expect(editor.getByText('선택한 사용자에게 지정한 그룹만 추가·회수합니다. 다른 그룹 배정은 유지됩니다.', { exact: true })).toBeVisible();
+                await expect(editor.getByText('선택한 사용자에게 지정한 그룹만 추가합니다. 다른 그룹 배정은 유지됩니다.', { exact: true })).toBeVisible();
                 await editor.getByRole('combobox', { name: '권한 그룹', exact: true }).selectOption(groupCode);
                 await editor.getByRole('list', { name: '부서 전체 구성원', exact: true }).getByRole('listitem')
                     .filter({ hasText: userA }).getByRole('checkbox').check();

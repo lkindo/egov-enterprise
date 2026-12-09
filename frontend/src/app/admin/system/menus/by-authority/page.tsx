@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { authorAdminService, AuthorInfo } from '@/services/foundation/system/AuthorAdminService';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
+import { failureMessage } from '@/lib/safe-error-log';
 import MenuByAuthorityClient, { type FetchResult } from './MenuByAuthorityClient';
 
 export const metadata: Metadata = {
@@ -23,9 +24,11 @@ export default async function MenuByAuthorityPage() {
   )
     .then((data) => ({ data, error: null }))
     .catch((error: unknown) => {
+      // 전송 오류 원문은 사용자 문장이 아니라 버리고 서버가 준 사유만 쓴다(failureMessage). 기본 문구는 화면이 클라이언트
+      // 재조회 실패에 쓰는 문구와 같다 — 경고 앞머리가 이미 '권한 목록을 불러오지 못했습니다.'라 같은 문장을 되풀이하지 않는다.
       return {
         data: [] as AuthorInfo[],
-        error: error instanceof Error && error.message ? error.message : '권한 목록을 불러오지 못했습니다.',
+        error: failureMessage(error, '네트워크 상태를 확인한 뒤 다시 시도해 주세요.'),
       };
     });
 

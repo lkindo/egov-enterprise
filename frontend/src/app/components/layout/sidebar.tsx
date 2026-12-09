@@ -175,23 +175,26 @@ export function Sidebar({
           className="relative flex h-full flex-col overflow-y-auto px-5 py-8 no-scrollbar"
         >
           <div className="mb-10 flex items-center justify-between px-2 lg:hidden">
+            {/* 이름은 보이는 로고 글자로 시작해야 한다 — 음성 입력은 보이는 글자로 링크를 부른다(WCAG 2.5.3). 그래서 aria-label 대신
+                내용이 이름이 되고, 목적은 끝의 sr-only 덧말로 잇는다. 요소 사이의 공백은 flex 라 그려지지 않지만 보이는 글자를
+                낱말로 가른다 — 없으면 'EG엔터프라이즈포털 5.0' 한 덩어리로 읽힌다. */}
             <Link
               href="/"
-              aria-label={t('goHome')}
-              className="flex items-center gap-3.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className="flex items-center gap-3.5 rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
               onClick={() => setSidebarOpen(false)}
             >
               <div className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-hub-item)] bg-surface-inverse shadow-lg">
-                <span lang={contentLang(SITE_IDENTITY.logoMark)} className="text-lg font-bold text-primary">{SITE_IDENTITY.logoMark}</span>
-              </div>
+                <span lang={contentLang(SITE_IDENTITY.logoMark)} className="text-lg font-bold text-surface-inverse-foreground">{SITE_IDENTITY.logoMark}</span>
+              </div>{' '}
               <div className="flex flex-col">
                 <span lang={contentLang(SITE_IDENTITY.siteShortName)} className="text-base font-bold leading-none tracking-tighter text-foreground">
                   {SITE_IDENTITY.siteShortName}
-                </span>
+                </span>{' '}
                 <span lang={contentLang(SITE_IDENTITY.portalShortName)} className="text-xs font-semibold tracking-tight text-muted-foreground">
                   {SITE_IDENTITY.portalShortName}
                 </span>
-              </div>
+              </div>{' '}
+              <span className="sr-only">{t('goHome')}</span>
             </Link>
             <Button
               ref={closeButtonRef}
@@ -227,8 +230,10 @@ export function Sidebar({
                     onClick={() => setActiveMenuNo(domain.menuNo)}
                     className={cn(
                       'w-full justify-start rounded-[var(--radius-hub-item)] px-3 text-xs font-bold',
+                      // 다크에서는 surface-inverse 가 서랍 바탕(card)과 같은 값이라 활성 면이 보이지 않는다 — 다크만 accent 면으로 둔다.
+                      //   hover:bg-surface-inverse 가 dark:bg-accent 보다 구체적이라 다크 호버 짝도 함께 둔다.
                       isActive
-                        ? 'bg-surface-inverse text-surface-inverse-foreground hover:bg-surface-inverse hover:text-surface-inverse-foreground'
+                        ? 'bg-surface-inverse text-surface-inverse-foreground hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent dark:hover:text-accent-foreground'
                         : 'text-muted-foreground',
                     )}
                   >
@@ -248,7 +253,7 @@ export function Sidebar({
                         href={resolveMenuInternalRoute(menu) ?? '/'}
                         lang={contentLang(menu.menuNm)}
                         onClick={() => setSidebarOpen(false)}
-                        className="flex min-h-[var(--control-h)] items-center rounded-[var(--radius-hub-item)] px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        className="flex min-h-[var(--control-h)] items-center rounded-[var(--radius-hub-item)] px-3 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
                       >
                         {menu.menuNm}
                       </Link>

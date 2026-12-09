@@ -48,7 +48,7 @@ describe('boardActions', () => {
       const result = await saveBoardArticle({}, formData);
 
       expect(result.success).toBe(false);
-      expect(result.message).toBe('제목을 입력해주세요.');
+      expect(result.message).toBe('제목을 입력해 주세요.');
       expect(result.field).toBe('pstTtl');
     });
 
@@ -60,7 +60,7 @@ describe('boardActions', () => {
       const result = await saveBoardArticle({}, formData);
 
       expect(result.success).toBe(false);
-      expect(result.message).toBe('내용을 입력해주세요.');
+      expect(result.message).toBe('내용을 입력해 주세요.');
       expect(result.field).toBe('pstCn');
     });
 

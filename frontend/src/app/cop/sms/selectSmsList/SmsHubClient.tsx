@@ -214,14 +214,15 @@ export default function SmsHubClient({
                 <DialogTrigger asChild>
                   <Button 
                     size="lg" 
-                    className="h-11 px-10 rounded-[var(--radius-hub-item)] bg-surface-inverse border-none text-surface-inverse-foreground font-bold text-xs tracking-tight shadow-2xl hover:bg-primary transition-all hover:-translate-y-1 gap-3 group"
+                    className="h-11 px-10 rounded-[var(--radius-hub-item)] bg-surface-inverse border-none text-surface-inverse-foreground font-bold text-xs tracking-tight shadow-2xl hover:bg-primary hover:text-primary-foreground transition-all hover:-translate-y-1 gap-3 group"
                   >
                     <Plus size={20} />
                     신규 문자 발송
-                    <Zap size={16} className="text-primary opacity-0 group-hover:opacity-100 transition-all group-hover:scale-125" />
+                    <Zap size={16} className="group-hover:text-primary-foreground opacity-0 group-hover:opacity-100 transition-all group-hover:scale-125" />
                   </Button>
                 </DialogTrigger>
-                <DialogContent className="sm:max-w-xl bg-card border-none shadow-[0_0_100px_rgba(0,0,0,0.1)] p-0 overflow-hidden rounded-lg">
+                {/* 기본 닫기가 첫 자식인 어두운 머리 띠 위에 놓인다 — 띠의 글자색을 주고, 호버 면(bg-muted)에서는 ghost 기본 글자색으로 돌린다. */}
+                <DialogContent className="sm:max-w-xl bg-card border-none shadow-[0_0_100px_rgba(0,0,0,0.1)] p-0 overflow-hidden rounded-lg [&>[data-slot=dialog-close]]:text-surface-inverse-foreground [&>[data-slot=dialog-close]]:hover:text-foreground">
                     <div className="bg-surface-inverse p-10 text-surface-inverse-foreground relative overflow-hidden">
                         <div className="absolute top-0 right-0 p-10 opacity-5 rotate-12 scale-150">
                             <Send size={150} />
@@ -430,6 +431,7 @@ export default function SmsHubClient({
                     <StandardDataTable<SmsDto>
                       columns={columns}
                       data={smsList}
+                      accessibleLabel="문자 발송 내역"
                       loading={isLoading}
                       error={error as Error | null}
                       onRetry={() => refetch()}

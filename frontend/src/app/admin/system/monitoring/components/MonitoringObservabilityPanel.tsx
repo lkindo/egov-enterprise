@@ -50,6 +50,9 @@ export function MonitoringObservabilityPanel({
   onRunIntegrityScan,
 }: MonitoringObservabilityPanelProps) {
   const chartColors = useChartColors();
+  // 지시등은 지금 확인된 응답만 그린다 — 갱신이 실패한 뒤 남은 이전 응답(UP)을 그리면 '상태 미확인' 제목과 어긋난다.
+  const knownHealth = isHealthKnown ? healthData : undefined;
+  const redisHealth = healthData?.components?.redis;
 
   return (
     <div className="space-y-4">
@@ -57,9 +60,9 @@ export function MonitoringObservabilityPanel({
         <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3">
           <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-destructive-emphasis" />
           <div className="space-y-2">
-            <p className="text-[length:var(--font-size-body)] font-semibold text-foreground">액추에이터 지표를 가져오지 못했습니다</p>
+            <p className="text-[length:var(--font-size-body)] font-semibold text-foreground">서버 상태 정보를 가져오지 못했습니다</p>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              아래 CPU·메모리 수치는 <strong>실측값이 아닐 수 있습니다</strong>. 백엔드 `/actuator` 가용 여부를 확인해 주세요.
+              다시 시도하거나 운영 담당자에게 알려 주세요.
             </p>
             <Button
               type="button"
@@ -78,9 +81,9 @@ export function MonitoringObservabilityPanel({
       <div className="space-y-3 rounded-md border border-border p-4">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="space-y-1">
-            <h4 className="text-[length:var(--font-size-body)] font-semibold text-foreground">
+            <h2 className="text-[length:var(--font-size-body)] font-semibold text-foreground">
               첨부 정합성 (DB ↔ 저장소)
-            </h4>
+            </h2>
             <p className="text-xs text-muted-foreground leading-relaxed">
               첨부 레코드와 저장소 실물을 대조합니다. 전량을 훑으므로 누를 때만 실행됩니다.
             </p>
@@ -91,6 +94,7 @@ export function MonitoringObservabilityPanel({
             size="sm"
             onClick={onRunIntegrityScan}
             disabled={isIntegrityRunning}
+            aria-busy={isIntegrityRunning || undefined}
             className="rounded-lg text-xs font-bold shrink-0 h-[var(--control-h)]"
           >
             {isIntegrityRunning ? '점검 중…' : '점검 실행'}
@@ -183,18 +187,21 @@ export function MonitoringObservabilityPanel({
               'size-2.5 shrink-0 rounded-full',
               !isHealthKnown ? 'bg-warning' : healthStatus === 'UP' ? 'bg-success' : 'bg-destructive',
             )} />
-            <h3 className="text-lg font-semibold tracking-tight">
+            <h2 className="text-lg font-semibold tracking-tight">
               {!isHealthKnown
                 ? '시스템 상태 미확인'
                 : healthStatus === 'UP'
                   ? `시스템 상태: 정상 (health 응답 UP, ${toDisplayDateTime(healthUpdatedAt)} 기준)`
                   : `시스템 상태: 점검 필요 (health 응답: ${healthStatus})`}
-            </h3>
+            </h2>
           </div>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <StatusIndicator label="API Microservices" status={healthData?.status || 'UNKNOWN'} icon={Network} />
-            <StatusIndicator label="PostgreSQL Cluster" status={healthData?.components?.db?.status || 'UNKNOWN'} icon={Database} />
-            <StatusIndicator label="Redis Cache Fabric" status={healthData?.components?.redis?.status || 'UNKNOWN'} icon={CheckCircle2} />
+          {/* 기본 백엔드에는 Redis 가 없다 — health 응답에 redis 구성요소가 있을 때(도입처가 붙인 경우)만 그 카드를 그린다. */}
+          <div className={cn('grid grid-cols-1 gap-3', redisHealth ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
+            <StatusIndicator label="API 서버" status={knownHealth?.status || 'UNKNOWN'} icon={Network} />
+            <StatusIndicator label="데이터베이스" status={knownHealth?.components?.db?.status || 'UNKNOWN'} icon={Database} />
+            {redisHealth && (
+              <StatusIndicator label="Redis 캐시" status={knownHealth?.components?.redis?.status || 'UNKNOWN'} icon={CheckCircle2} />
+            )}
           </div>
         </div>
       </div>

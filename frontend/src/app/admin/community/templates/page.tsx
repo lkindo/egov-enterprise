@@ -2,9 +2,10 @@ import { Suspense } from 'react';
 import { templateAdminService } from '@/services/foundation/system/TemplateAdminService';
 import { cookies } from 'next/headers';
 import TemplateAdminClient from './TemplateAdminClient';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 export const metadata = {
-  title: '템플릿 관리 | 시스템 관리',
+  title: `템플릿 관리 | ${SITE_IDENTITY.frameworkName}`,
 };
 
 export default async function TemplateAdminPage() {

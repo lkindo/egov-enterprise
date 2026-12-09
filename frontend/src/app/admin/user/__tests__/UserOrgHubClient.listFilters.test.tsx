@@ -78,8 +78,8 @@ vi.mock('@/app/components/ui/standard-modal', () => ({ StandardModal: () => null
 
 // 부재 상태·조치는 표의 열 accessor 안에 산다 — 열을 실제로 렌더하는 표 mock 이어야 보인다.
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data, emptyMessage }: any) => (
-    <table>
+  StandardDataTable: ({ columns, data, emptyMessage, accessibleLabel }: any) => (
+    <table aria-label={accessibleLabel}>
       <thead>
         <tr>{(columns ?? []).map((column: any, index: number) => <th key={index}>{column.header}</th>)}</tr>
       </thead>
@@ -181,6 +181,27 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     expect(within(activeRow).getByText('정상')).toBeInTheDocument();
     expect(within(activeRow).getByText('미지정')).toBeInTheDocument();
     expect(within(activeRow).queryByText('로그인 잠김')).toBeNull();
+
+    // 열이 많은 표는 칸을 최소 폭까지 줄인다 — 짧은 고정 라벨은 음절 사이에서 꺾이지 않게 한 줄로 둔다.
+    for (const label of ['승인 대기', '로그인 잠김']) expect(within(lockedRow).getByText(label)).toHaveClass('whitespace-nowrap');
+    for (const label of ['정상', '미지정']) expect(within(activeRow).getByText(label)).toHaveClass('whitespace-nowrap');
+  });
+
+  it('사용자 목록 표는 화면에 맞는 이름을 갖는다', async () => {
+    renderHub();
+
+    expect(await screen.findByRole('table', { name: '사용자 목록' })).toBeInTheDocument();
+  });
+
+  it('조건 라벨은 선택 상자 위 한 줄에 둔다', async () => {
+    renderHub();
+    await screen.findByText('김대기');
+
+    for (const name of ['계정 상태', '소속 부서', '로그인 잠금']) {
+      const select = screen.getByLabelText(name);
+      const label = document.querySelector(`label[for="${select.id}"]`);
+      expect(label).toHaveClass('block');
+    }
   });
 
   it('조건은 서버 쿼리 이름 그대로 나가고 1페이지로 돌아가며, 초기화는 조건을 모두 푼다', async () => {

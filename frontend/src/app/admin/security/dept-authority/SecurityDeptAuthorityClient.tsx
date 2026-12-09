@@ -11,6 +11,7 @@ import { authorizationDepartmentChangeSchema, type AuthorizationDepartmentSnapsh
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { FormErrorSummary } from '@/components/ui/form';
 import { MasterDetailLayout } from '@/app/components/patterns/master-detail-page';
+import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -31,6 +32,7 @@ export default function SecurityDeptAuthorityClient() {
   const groups = useQuery({ queryKey: [...scope, 'groups'], queryFn: () => authorizationAdminService.getGroups(), enabled: canRead, retry: false });
   const roster = useQuery({ queryKey: [...scope, 'department-memberships', selectedDepartment], queryFn: () => authorizationAdminService.getDepartmentMemberships(selectedDepartment), enabled: canRead && !!selectedDepartment, retry: false });
   const error = departments.error || groups.error || roster.error;
+  const shownDepartments = (departments.data ?? []).filter((department) => `${department.name} ${department.id}`.includes(filter));
   const refresh = async () => { await queryClient.invalidateQueries({ queryKey: authorizationKeys.all }); };
   return (
     <WorkListPage title="부서별 그룹 배정" description="부서 구성원을 확인한 뒤 선택한 사용자에게 그룹을 추가하거나 회수합니다." breadcrumbItems={[{ label: '보안' }, { label: '부서별 권한 그룹' }]}
@@ -40,10 +42,11 @@ export default function SecurityDeptAuthorityClient() {
         {error && <p role="alert" className="mb-4 text-destructive-emphasis">{extractErrorMessage(error, '전체 부서 명부를 불러오지 못했습니다.')}</p>}
         <MasterDetailLayout>
           <section aria-label="부서 목록"><h2 className="mb-3 font-semibold">부서</h2>{departments.isPending && <p role="status">부서를 불러오는 중입니다…</p>}
-            <ul className="space-y-2">{(departments.data ?? []).filter((department) => `${department.name} ${department.id}`.includes(filter)).map((department) => <li key={department.id}><Button type="button" variant={selectedDepartment === department.id ? 'secondary' : 'outline'} className="w-full justify-start" data-a2-master-item aria-current={selectedDepartment === department.id ? 'true' : undefined} aria-pressed={selectedDepartment === department.id} onClick={() => setSelectedDepartment(department.id)}>{department.name}</Button></li>)}</ul>
+            <ul className="space-y-2">{shownDepartments.map((department) => <li key={department.id}><Button type="button" variant={selectedDepartment === department.id ? 'secondary' : 'outline'} className="w-full justify-start" data-a2-master-item aria-current={selectedDepartment === department.id ? 'true' : undefined} aria-pressed={selectedDepartment === department.id} onClick={() => setSelectedDepartment(department.id)}>{department.name}</Button></li>)}</ul>
+            {departments.isSuccess && shownDepartments.length === 0 && <p role="status" className="text-sm">{emptyResultMessage(filter, '등록된 부서가 없습니다.')}</p>}
           </section>
           <div data-a2-detail tabIndex={-1}>{selectedDepartment && roster.data && groups.data && !roster.isError && !groups.isError ? <DepartmentMembershipEditor key={`${user?.id}:${user?.authorizationVersion}:${selectedDepartment}`} snapshot={roster.data} groups={groups.data} refreshing={roster.isFetching || groups.isFetching} onRefresh={refresh} />
-            : <p role="status">{selectedDepartment && roster.isFetching ? '부서 전체 구성원과 그룹을 불러오는 중입니다…' : '부서를 선택하세요.'}</p>}</div>
+            : <p role="status" className="rounded-lg border border-border p-4 text-sm">{selectedDepartment && roster.isFetching ? '부서 전체 구성원과 그룹을 불러오는 중입니다…' : '부서를 선택하세요.'}</p>}</div>
         </MasterDetailLayout>
       </>}
     </WorkListPage>
@@ -75,7 +78,8 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
     pendingRef.current = true;
     setPending(true);
     try {
-      const approved = await confirm({ title: '부서 사용자 그룹 변경', message: `선택한 ${selectedUsers.size}명에게 ${groupCode} 그룹을 ${action === 'ADD' ? '추가' : '회수'}합니다. 다른 그룹은 유지됩니다.`, confirmText: action === 'REMOVE' ? '권한 회수' : '그룹 배정', variant: action === 'REMOVE' ? 'destructive' : 'default' });
+      const groupName = groups.find((group) => group.code === groupCode)?.name ?? groupCode;
+      const approved = await confirm({ title: '부서 사용자 그룹 변경', message: action === 'ADD' ? `선택한 ${selectedUsers.size}명에게 ${groupName} 그룹을 추가합니다. 다른 그룹은 유지됩니다.` : `선택한 ${selectedUsers.size}명에게서 ${groupName} 그룹을 회수합니다. 다른 그룹은 유지됩니다.`, confirmText: action === 'REMOVE' ? '권한 회수' : '그룹 배정', variant: action === 'REMOVE' ? 'destructive' : 'default' });
       if (!approved) return;
       const updated = await authorizationAdminService.updateDepartmentMemberships(baseline.departmentId, validated);
       setBaseline(updated); setSelectedUsers(new Set());
@@ -99,7 +103,7 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
         <label className="space-y-1 text-sm">권한 그룹<NativeSelect className="block" aria-label="권한 그룹" {...validation.fieldProps('groupCode')} value={groupCode} disabled={!writable} onChange={(event) => { setGroupCode(event.target.value); validation.clearError('groupCode'); }}><option value="">그룹 선택</option>{groups.filter((group) => action === 'REMOVE' || group.code !== 'ROLE_ANONYMOUS').map((group) => <option key={group.code} value={group.code}>{group.name}</option>)}</NativeSelect><span className="block text-destructive-emphasis" {...validation.messageProps('groupCode')} /></label>
         <label className="space-y-1 text-sm">변경 방식<NativeSelect className="block" aria-label="변경 방식" {...validation.fieldProps('action')} value={action} disabled={!writable} onChange={(event) => { setAction(event.target.value as 'ADD' | 'REMOVE'); if (groupCode === 'ROLE_ANONYMOUS') setGroupCode(''); }}><option value="ADD">그룹 추가</option><option value="REMOVE">그룹 회수</option></NativeSelect><span className="block text-destructive-emphasis" {...validation.messageProps('action')} /></label>
       </div>
-      <p className="text-sm text-muted-foreground">선택한 사용자에게 지정한 그룹만 추가·회수합니다. 다른 그룹 배정은 유지됩니다.</p>
+      <p className="text-sm text-muted-foreground">{action === 'ADD' ? '선택한 사용자에게 지정한 그룹만 추가합니다.' : '선택한 사용자에게서 지정한 그룹만 회수합니다.'} 다른 그룹 배정은 유지됩니다.</p>
       <Button type="button" variant="outline" {...validation.fieldProps('userIds')} disabled={!writable} onClick={() => setSelectedUsers(new Set(baseline.users.map((member) => member.userId)))}>전체 구성원 선택</Button>
       <p className="text-sm text-destructive-emphasis" {...validation.messageProps('userIds')} />
       <ul aria-label="부서 전체 구성원" className="max-h-96 space-y-3 overflow-auto">{baseline.users.map((member) => <li key={member.userId}><label className="flex items-center gap-3"><Checkbox checked={selectedUsers.has(member.userId)} disabled={!writable} onCheckedChange={() => { if (!writable) return; setSelectedUsers((previous) => { const next = new Set(previous); if (next.has(member.userId)) next.delete(member.userId); else next.add(member.userId); return next; }); }} /><span>{member.userName || member.loginId || member.userId}{member.userName && member.loginId ? ` · ${member.loginId}` : ''}<span className="block text-xs text-muted-foreground">현재 그룹: {member.groups.map((code) => groups.find((group) => group.code === code)?.name ?? code).join(', ') || '없음'}</span></span></label></li>)}</ul>

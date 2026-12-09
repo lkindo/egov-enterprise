@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   createReward: vi.fn(),
   getRewardList: vi.fn(),
   toast: vi.fn(),
+  confirm: vi.fn(),
 }));
 
 // 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 쓰기 권한을 모두 가진 관리자로 렌더한다.
@@ -19,22 +20,25 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+// 닫기 잠금(closeDisabled)은 실제 StandardModal 이 Esc·배경·X 에 집행한다(standard-modal 시험). 여기서는 화면이 넘긴 값만 드러낸다.
 vi.mock('next/dynamic', () => ({
   default: () => function TestModal({
     children,
+    closeDisabled,
     footer,
     isOpen,
     onClose,
     title,
   }: {
     children: ReactNode;
+    closeDisabled?: boolean;
     footer?: ReactNode;
     isOpen: boolean;
     onClose?: () => void;
     title: string;
   }) {
     return isOpen ? (
-      <section aria-label={title}>
+      <section aria-label={title} data-close-disabled={closeDisabled ? 'true' : undefined}>
         <button type="button" onClick={onClose}>모달 닫기 요청</button>
         {children}{footer}
       </section>
@@ -66,6 +70,10 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
 
 vi.mock('@/app/components/ui/toast', () => ({
   useToast: () => ({ toast: mocks.toast }),
+}));
+
+vi.mock('@/app/components/ui/confirm-modal', () => ({
+  useConfirm: () => mocks.confirm,
 }));
 
 
@@ -126,11 +134,21 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+/** jsdom 은 초점이 있던 칸이 잠겨도 초점을 옮기지 않는다(focus fixup 없음) — 브라우저처럼 body 로 옮긴다. */
+function moveFocusToBodyLikeBrowser() {
+  act(() => {
+    document.body.tabIndex = -1;
+    document.body.focus();
+    document.body.removeAttribute('tabindex');
+  });
+}
+
 describe('RewardManageClient useAppForm 소비', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getRewardList.mockResolvedValue(EMPTY_PAGE);
     mocks.createReward.mockResolvedValue({});
+    mocks.confirm.mockResolvedValue(true);
   });
 
   it('Reward: invalid submit은 write 없이 summary와 첫 필드로 연결된다', async () => {
@@ -144,8 +162,26 @@ describe('RewardManageClient useAppForm 소비', () => {
     expect(firstField).toHaveAttribute('aria-required', 'true');
     expect(firstField).toHaveAttribute('aria-invalid', 'true');
     expect(firstField).toHaveAttribute('maxlength', '300');
+    // 공적 내용은 공용 Textarea 라 다른 칸과 같은 오류 경계를 받는다(data-slot 은 FormControl 이 덮어 판정에 쓰지 않는다).
+    const merit = screen.getByRole('textbox', { name: /공적 내용/ });
+    expect(merit).toHaveAttribute('aria-invalid', 'true');
+    expect(merit).toHaveClass('aria-invalid:border-destructive-emphasis');
     expect(document.querySelector('[data-form-error-summary="true"]')).toHaveTextContent(/입력 오류/);
     expect(mocks.createReward).not.toHaveBeenCalled();
+  });
+
+  it('포상 일자 칸의 자리표시자는 형식 오류 문구와 같은 예시를 보인다 — 한 칸에 예시가 둘이 되지 않는다', async () => {
+    renderWithClient(<RewardManageClient initialPage={EMPTY_PAGE} />);
+    fireEvent.click(screen.getByRole('button', { name: /포상 기록 등록/ }));
+    const dateField = screen.getByRole('textbox', { name: /포상 일자/ });
+
+    // 빈 값은 생성 스키마의 날짜 정규식을 지나 8자리 길이 검사의 안내 문구를 받는다.
+    fireEvent.click(screen.getByRole('button', { name: /최종 등록/ }));
+
+    const [message] = await screen.findAllByText(/포상일자 8자리를 입력하세요/);
+    const example = message?.textContent?.match(/예: (\d{8})/)?.[1];
+    expect(example).toMatch(/^\d{8}$/);
+    expect(dateField).toHaveAttribute('placeholder', example);
   });
 
   it('Reward: server field error를 inline summary와 해당 필드에 연결한다', async () => {
@@ -204,6 +240,9 @@ describe('RewardManageClient useAppForm 소비', () => {
     await waitFor(() => expect(picker).toHaveFocus());
     expect(picker).toHaveAttribute('aria-invalid', 'true');
     expect(picker).toHaveAccessibleErrorMessage('수상자를 선택해 주세요.');
+    // button 역할은 aria-required 를 가질 수 없다(axe aria-allowed-attr) — 필수 사실은 설명으로 전한다.
+    expect(picker).not.toHaveAttribute('aria-required');
+    expect(picker).toHaveAccessibleDescription(/^\(필수\) 선택한 수상자가 없습니다/);
     expect(document.querySelector('[data-form-error-summary="true"]')).toHaveTextContent('수상자');
     expect(mocks.createReward).not.toHaveBeenCalled();
   });
@@ -287,5 +326,106 @@ describe('RewardManageClient useAppForm 소비', () => {
     expect(await screen.findByText('저장할 수 없는 포상 명칭입니다.')).toBeVisible();
     expect(screen.getByRole('textbox', { name: /^포상 명칭.*필수/ })).toHaveValue('모범 사원상');
     expect(cancel).toBeEnabled();
+  });
+
+  it('입력 없이 연 등록 창은 취소하면 확인 없이 닫힌다', async () => {
+    renderWithClient(<RewardManageClient initialPage={EMPTY_PAGE} />);
+    fireEvent.click(screen.getByRole('button', { name: /포상 기록 등록/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: '포상 기록 등록' })).not.toBeInTheDocument());
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+
+  it('수상자를 피커로만 골라도 미저장 입력이다 — 취소·닫기 요청은 확인을 거치고, 계속 작성을 고르면 창을 남긴다', async () => {
+    renderWithClient(<RewardManageClient initialPage={EMPTY_PAGE} />);
+    fireEvent.click(screen.getByRole('button', { name: /포상 기록 등록/ }));
+    pickAwardee();
+
+    mocks.confirm.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('region', { name: '포상 기록 등록' })).toBeVisible();
+    expect(screen.getByRole('button', { name: '수상자 변경' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '모달 닫기 요청' }));
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: '포상 기록 등록' })).not.toBeInTheDocument());
+    expect(mocks.confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('저장 요청 중에는 입력과 닫기를 잠그고 제출 단추가 진행 중임을 알리며, 실패하면 다시 푼다', async () => {
+    const pending = deferred<Record<string, never>>();
+    mocks.createReward.mockReturnValueOnce(pending.promise);
+    renderWithClient(<RewardManageClient initialPage={EMPTY_PAGE} />);
+    fireEvent.click(screen.getByRole('button', { name: /포상 기록 등록/ }));
+    fillRewardForm();
+    const modal = screen.getByRole('region', { name: '포상 기록 등록' });
+    const name = screen.getByRole('textbox', { name: /^포상 명칭.*필수/ });
+
+    fireEvent.click(screen.getByRole('button', { name: /최종 등록/ }));
+
+    await waitFor(() => expect(name).toBeDisabled());
+    expect(screen.getByRole('button', { name: '수상자 변경' })).toBeDisabled();
+    expect(modal).toHaveAttribute('data-close-disabled', 'true');
+    expect(screen.getByRole('button', { name: '등록 중…' })).toHaveAttribute('aria-busy', 'true');
+
+    await act(async () => pending.reject(new Error('server')));
+
+    await waitFor(() => expect(name).toBeEnabled());
+    expect(modal).not.toHaveAttribute('data-close-disabled');
+    expect(screen.getByRole('button', { name: /최종 등록/ })).not.toHaveAttribute('aria-busy');
+    expect(name).toHaveValue('모범 사원상');
+  });
+
+  it('초점 이동이 잠금 해제 커밋보다 먼저 돌아도 서버 필드 오류 칸에 초점을 준다', async () => {
+    // 초점 이동을 잠금 해제 커밋 전으로 당긴다 — 잠긴 칸에 한 번 준 초점은 무시되므로, 해제 뒤 다시 주는지가 판정이다.
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(performance.now());
+      return 0;
+    });
+    try {
+      const message = '포상 명칭이 중복되었습니다.';
+      const pending = deferred<Record<string, never>>();
+      mocks.createReward.mockReturnValueOnce(pending.promise);
+      renderWithClient(<RewardManageClient initialPage={EMPTY_PAGE} />);
+      fireEvent.click(screen.getByRole('button', { name: /포상 기록 등록/ }));
+      fillRewardForm();
+      const target = screen.getByRole('textbox', { name: /^포상 명칭.*필수/ });
+
+      fireEvent.click(screen.getByRole('button', { name: /최종 등록/ }));
+      // 잠금이 커밋된 뒤에 거부해야 첫 초점 시도가 잠긴 칸에 닿는다. act 로 감싸지 않아 해제는 실제처럼 다음 커밋에 일어난다.
+      await waitFor(() => expect(target).toBeDisabled());
+      pending.reject({ response: { data: { errors: [{ field: 'rwardNm', message }] } } });
+
+      expect(await screen.findByText(message)).toBeVisible();
+      await waitFor(() => expect(target).toHaveFocus());
+      expect(target).toBeEnabled();
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
+  it('입력에서 Enter 로 제출해 필드 오류가 아닌 실패(500)를 받으면 초점을 그 입력으로 되돌린다', async () => {
+    const pending = deferred<Record<string, never>>();
+    mocks.createReward.mockReturnValueOnce(pending.promise);
+    renderWithClient(<RewardManageClient initialPage={EMPTY_PAGE} />);
+    fireEvent.click(screen.getByRole('button', { name: /포상 기록 등록/ }));
+    fillRewardForm();
+    const code = screen.getByRole('textbox', { name: /포상 코드/ });
+    act(() => code.focus());
+
+    // 입력 안의 Enter 는 그 form 을 제출한다(암묵 제출) — 제출 순간의 초점은 그 입력이다.
+    fireEvent.submit(document.getElementById('reward-register-form')!);
+    await waitFor(() => expect(code).toBeDisabled());
+    moveFocusToBodyLikeBrowser();
+    expect(document.body).toHaveFocus();
+
+    await act(async () => pending.reject({ isAxiosError: true, response: { status: 500, data: {} } }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('포상 기록 등록 중 오류가 발생했습니다.', 'error'));
+    await waitFor(() => expect(code).toHaveFocus());
   });
 });

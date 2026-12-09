@@ -24,8 +24,11 @@ export default async function HpcmPage() {
         total = res.total;
         totalPage = res.totalPage;
     } catch (error) {
-        fetchError = error instanceof Error && error.message
-            ? error.message
+        // 서버가 준 사유(response.data.message)만 화면에 넘긴다. 그 밖의 error.message 는 전송 원문이거나
+        //   서버 쪽 연결 오류라 내부 주소가 섞일 수 있으므로 고정 문장을 쓴다.
+        const reason = (error as { response?: { data?: { message?: unknown } } } | null)?.response?.data?.message;
+        fetchError = typeof reason === 'string' && reason.trim()
+            ? reason.trim()
             : '도움말 콘텐츠를 불러오지 못했습니다.';
     }
 

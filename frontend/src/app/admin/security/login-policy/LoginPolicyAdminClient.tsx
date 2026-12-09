@@ -414,6 +414,7 @@ export default function LoginPolicyAdminClient() {
       )}
     >
       <StandardDataTable
+        accessibleLabel="로그인 정책 목록"
         columns={columns}
         data={data}
         loading={isLoading}
@@ -442,7 +443,8 @@ export default function LoginPolicyAdminClient() {
           else unsavedGuard.requestClose();
         }}
       >
-        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg border-none shadow-2xl p-0">
+        {/* 기본 닫기(X)는 첫 자식인 어두운 머리 띠 위에 놓인다 — 띠의 글자색을 받아야 띠 위에서 보인다. */}
+        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg border-none shadow-2xl p-0 [&>[data-slot=dialog-close]]:text-surface-inverse-foreground">
           <div className="bg-surface-inverse p-8 text-surface-inverse-foreground flex items-center justify-between">
             <div className="space-y-1">
               <DialogHeader>
@@ -451,7 +453,7 @@ export default function LoginPolicyAdminClient() {
                   {selectedPolicy?.regYn === 'Y' ? '정책 수정' : '정책 신규 등록'}
                 </DialogTitle>
               </DialogHeader>
-              <p className="text-xs font-bold text-surface-inverse-foreground/40 tracking-[0.3em] uppercase">로그인 ID: {selectedPolicy?.userId}</p>
+              <p className="text-xs font-bold text-surface-inverse-muted">로그인 ID: {selectedPolicy?.userId}</p>
               {selectedPolicy?.regYn !== 'Y' ? (
                 <p className="text-xs font-semibold text-surface-inverse-foreground/70">
                   이 사용자에게는 아직 로그인 정책이 없습니다. 저장하면 새로 등록됩니다.
@@ -472,14 +474,14 @@ export default function LoginPolicyAdminClient() {
                   name="ipAddr"
                   render={({ field }) => (
                     <FormItem className="col-span-2">
-                      <FormLabel className="text-xs font-bold tracking-widest uppercase opacity-40">접속 제한 IP</FormLabel>
+                      <FormLabel className="text-xs font-bold">접속 제한 IP</FormLabel>
                       <div className="relative group">
                         <Globe className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors" size={18} />
                         <FormControl>
                           <Input {...field} maxLength={45} placeholder="예: 192.168.0.1 또는 2001:db8::1 (미입력 시 제한 없음)" className="pl-12 rounded-lg border-2 bg-muted/50 font-bold" />
                         </FormControl>
                       </div>
-                      <FormDescription className="text-xs font-medium opacity-60">특정 IP에서만 접근을 허용하려면 입력해 주세요.</FormDescription>
+                      <FormDescription className="text-xs font-medium">특정 IP에서만 접근을 허용하려면 입력해 주세요.</FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -490,7 +492,7 @@ export default function LoginPolicyAdminClient() {
                   name="bgngTm"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs font-bold tracking-widest uppercase opacity-40">접속 허용 시작 시간</FormLabel>
+                      <FormLabel className="text-xs font-bold">접속 허용 시작 시간</FormLabel>
                       <div className="relative group">
                         <Timer className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors" size={18} />
                         <FormControl>
@@ -507,7 +509,7 @@ export default function LoginPolicyAdminClient() {
                   name="endTm"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className="text-xs font-bold tracking-widest uppercase opacity-40">접속 허용 종료 시간</FormLabel>
+                      <FormLabel className="text-xs font-bold">접속 허용 종료 시간</FormLabel>
                       <div className="relative group">
                         <Clock className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors" size={18} />
                         <FormControl>
@@ -527,7 +529,7 @@ export default function LoginPolicyAdminClient() {
                       <FormItem className="flex items-center justify-between space-y-0">
                         <div className="space-y-1">
                           <FormLabel className="text-sm font-bold tracking-tight">계정 접속 전면 제한</FormLabel>
-                          <p className="text-xs font-bold text-muted-foreground opacity-60 uppercase">켜면 이 계정은 로그인할 수 없습니다</p>
+                          <p className="text-xs font-bold text-muted-foreground">켜면 이 계정은 로그인할 수 없습니다</p>
                         </div>
                         <FormControl>
                           <Switch 
@@ -561,9 +563,9 @@ export default function LoginPolicyAdminClient() {
               </div>
 
               <DialogFooter className="pt-6">
-                <Button variant="ghost" type="button" disabled={form.formState.isSubmitting} onClick={() => setIsEditModalOpen(false)} className="px-8 rounded-lg font-bold text-xs tracking-widest uppercase">취소</Button>
-                <Button type="submit" disabled={form.formState.isSubmitting} className="px-10 rounded-lg bg-surface-inverse text-surface-inverse-foreground font-bold text-xs tracking-widest uppercase shadow-xl hover:bg-primary transition-all">
-                  {form.formState.isSubmitting ? '정책 적용 중…' : '정책 동기화 적용'}
+                <Button variant="ghost" type="button" disabled={form.formState.isSubmitting} onClick={() => setIsEditModalOpen(false)} className="px-8 rounded-lg font-bold text-xs">취소</Button>
+                <Button type="submit" disabled={form.formState.isSubmitting} className="px-10 rounded-lg bg-surface-inverse text-surface-inverse-foreground font-bold text-xs shadow-xl hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all">
+                  {form.formState.isSubmitting ? '정책 저장 중…' : '정책 저장'}
                 </Button>
               </DialogFooter>
             </form>

@@ -478,8 +478,8 @@ describe('ProgramAdminClient Component', () => {
       const summary = links.querySelector('summary');
       expect(summary).toHaveTextContent('화면 관리 외 1개');
       expect(within(links).getAllByRole('listitem', { hidden: true }).map((item) => item.textContent)).toEqual([
-        '화면 관리(ID: 30)',
-        '옛 화면 관리(ID: 31)· 사용 안 함',
+        '화면 관리(메뉴 ID: 30)',
+        '옛 화면 관리(메뉴 ID: 31)· 사용 안 함',
       ]);
       expect(mocks.getMenuStructure).toHaveBeenCalledTimes(1);
       expect(mocks.getMenuStructure).toHaveBeenCalledWith({ suppressErrorToast: true });

@@ -132,11 +132,11 @@ export const getInitialBoardData = async (params: {
     if (response?.status === 401) redirect('/login');
     logErrorSafely('BoardListServer: Failed to fetch board list', error);
     const responseData = response && isRecord(response.data) ? response.data : null;
-    const fetchError = typeof responseData?.message === 'string'
+    // 서버가 준 사유만 화면에 넘긴다. 그 밖의 error.message 는 전송 원문이거나(서버 쪽 연결 오류에는 내부 주소가 섞일 수 있다)
+    //   사용자가 할 일을 말하지 않으므로 고정 문장을 쓴다.
+    const fetchError = typeof responseData?.message === 'string' && responseData.message.trim()
       ? responseData.message
-      : error instanceof Error && error.message
-        ? error.message
-        : '게시글 목록을 불러오지 못했습니다.';
+      : '게시글 목록을 불러오지 못했습니다.';
     return { list: [], total: 0, totalPage: 0, masterInfo: null, fetchError };
   }
 }

@@ -1,9 +1,20 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { readSavedThemeConfig, resetThemeTokens } from '@/lib/theme/layout-theme';
 import LayoutManagerClient from '../LayoutManagerClient';
 
-vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+const toastHarness = vi.hoisted(() => ({ toast: vi.fn() }));
+vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: toastHarness.toast }) }));
+
+const mode = vi.hoisted(() => ({ resolvedTheme: 'light' as string | undefined }));
+vi.mock('next-themes', () => ({
+  useTheme: () => ({ resolvedTheme: mode.resolvedTheme }),
+}));
+
+beforeEach(() => {
+  mode.resolvedTheme = 'light';
+  toastHarness.toast.mockReset();
+});
 
 afterEach(() => {
   resetThemeTokens();
@@ -30,4 +41,38 @@ it('미리보기만 바꾸다가 적용한 설정을 이 브라우저에 저장�
   expect(rootStyle.getPropertyValue('--radius-hub-section')).toBe('');
   expect(readSavedThemeConfig()).toBeNull();
   expect(rootStyle.getPropertyValue('--test-unrelated-token')).toBe('keep');
+  // 사용자에게 내부 파일 이름을 보이지 않는다 — 기본 토큰은 브랜드 프로필에서 온다.
+  expect(toastHarness.toast).toHaveBeenLastCalledWith('디자인 토큰을 기본값으로 되돌렸습니다.', 'success');
+});
+
+// 저장은 새 로드 복원과 같은 가드를 쓴다 — 라이트에서 고른 색을 다크 화면의 :root 에 덮으면 대비가 무너진다.
+it('다크 모드에서 적용하면 색 토큰은 :root 에 덮지 않고 반경만 적용하며, 고른 색은 저장한다', () => {
+  mode.resolvedTheme = 'dark';
+  resetThemeTokens();
+  const rootStyle = document.documentElement.style;
+  render(<LayoutManagerClient />);
+
+  fireEvent.click(screen.getByRole('button', { name: '브랜드 색상 #f43f5e 선택' }));
+  fireEvent.change(screen.getByRole('slider', { name: '곡률 베이스 값(rem)' }), { target: { value: '1.2' } });
+  fireEvent.click(screen.getByRole('button', { name: '이 브라우저에 적용' }));
+
+  expect(rootStyle.getPropertyValue('--primary')).toBe('');
+  expect(rootStyle.getPropertyValue('--color-primary')).toBe('');
+  expect(rootStyle.getPropertyValue('--radius-hub-section')).toBe('2.4rem');
+  expect(readSavedThemeConfig()?.primaryColor).toBe('#f43f5e');
+});
+
+it('라이트 모드에서는 고른 색을 바로 :root 에 적용하고, 기본색 그대로면 브랜드 프로필 색을 덮지 않는다', () => {
+  resetThemeTokens();
+  const rootStyle = document.documentElement.style;
+  const view = render(<LayoutManagerClient />);
+
+  fireEvent.click(screen.getByRole('button', { name: '브랜드 색상 #f43f5e 선택' }));
+  fireEvent.click(screen.getByRole('button', { name: '이 브라우저에 적용' }));
+  expect(rootStyle.getPropertyValue('--primary')).not.toBe('');
+
+  fireEvent.click(screen.getByRole('button', { name: '브랜드 색상 #0050ff 선택' }));
+  fireEvent.click(screen.getByRole('button', { name: '이 브라우저에 적용' }));
+  expect(rootStyle.getPropertyValue('--primary')).toBe('');
+  view.unmount();
 });

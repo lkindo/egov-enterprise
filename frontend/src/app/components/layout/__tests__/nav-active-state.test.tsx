@@ -156,6 +156,37 @@ describe('메뉴 활성 표시가 화면 내 상호작용에 살아남는다', (
 
     expect(activeLink('업무 허브')).not.toHaveAttribute('aria-current');
   });
+
+  it('다크에서도 활성·호버 면이 사이드바 바탕과 갈린다 — surface-inverse 는 다크 card 와 같은 값이라 accent 면과 그 전경색을 짝으로 둔다', () => {
+    mocks.pathname = '/admin/system/logs/login';
+    mocks.searchParams = new URLSearchParams();
+
+    render(
+      <>
+        <NavItem item={menu({ menuNo: 10, menuNm: '로그관리', children: [
+          menu({ menuNo: 11, menuNm: '로그인 로그', upMenuSn: 10, modernRoute: '/admin/system/logs/login' }),
+          menu({ menuNo: 12, menuNm: '접속 로그', upMenuSn: 10, modernRoute: '/admin/system/logs/access' }),
+        ] })} />
+        <NavItem item={menu({ menuNo: 20, menuNm: '대시보드', modernRoute: '/admin/dashboard' })} />
+      </>,
+    );
+
+    // 활성 상위 행: 면·글자·아이콘 모두 다크 짝이 있다. 호버 면은 hover:bg-surface-inverse 가 더 구체적이라 dark:hover: 짝이 있어야 한다.
+    const activeParentRow = screen.getByRole('button', { name: /로그관리/ }).firstElementChild!;
+    expect(activeParentRow).toHaveClass('bg-surface-inverse', 'dark:bg-accent', 'dark:text-accent-foreground', 'dark:hover:bg-accent', 'dark:hover:text-accent-foreground');
+    expect(screen.getByTestId('icon-filetext')).toHaveClass('text-primary', 'dark:text-accent-foreground');
+
+    // 활성 하위 행의 점 표지도 다크 accent 면 위에서 전경색으로 그린다.
+    const activeChildRow = activeLink('로그인 로그').firstElementChild!;
+    expect(activeChildRow).toHaveClass('dark:bg-accent');
+    expect(activeChildRow.querySelector('.rounded-full')).toHaveClass('bg-primary', 'dark:bg-accent-foreground', 'dark:border-accent-foreground');
+
+    // 비활성 행은 호버 때만 면이 바뀌고, 아이콘은 반전된 면 위 글자와 같은 전경색으로 바뀐다.
+    const inactiveRow = activeLink('대시보드').firstElementChild!;
+    expect(inactiveRow).not.toHaveClass('dark:bg-accent');
+    expect(inactiveRow).toHaveClass('hover:bg-surface-inverse', 'dark:hover:bg-accent', 'dark:hover:text-accent-foreground');
+    expect(screen.getByTestId('icon-layoutdashboard')).toHaveClass('text-muted-foreground', 'group-hover:text-surface-inverse-foreground');
+  });
 });
 
 describe('경로와 하위 메뉴를 함께 가진 상위 메뉴의 접기·펼치기', () => {

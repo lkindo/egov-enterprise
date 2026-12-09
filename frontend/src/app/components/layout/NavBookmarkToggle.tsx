@@ -24,7 +24,7 @@ export function NavBookmarkToggle({ menuNo, menuNm }: { menuNo: number; menuNm: 
       onClick={() => void toggle()}
       className={cn(
         'absolute right-2 top-1/2 flex min-h-7 min-w-7 -translate-y-1/2 items-center justify-center rounded-md transition-opacity',
-        'focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+        'focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
         // [2026-10-01] 마우스가 없는 기기(hover:none)에서는 늘 보인다 — 종전에는 보이지 않는 채로 터치에 토글됐다.
         isBookmarked ? 'opacity-100 text-primary' : 'opacity-0 text-muted-foreground group-hover/nav:opacity-100 [@media(hover:none)]:opacity-100',
       )}

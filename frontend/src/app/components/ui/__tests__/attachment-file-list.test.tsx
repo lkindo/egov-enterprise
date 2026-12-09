@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { AttachmentFileList } from '../attachment-file-list';
 
 const mocks = vi.hoisted(() => ({
@@ -83,6 +84,18 @@ describe('AttachmentFileList', () => {
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
 
     expect(await screen.findByText('업무계획.pdf')).toBeInTheDocument();
+  });
+
+  it('첫 목록 조회가 5xx 로 실패해도 앱 기본의 오류 경계로 올리지 않고 인라인 실패와 다시 시도를 둔다', async () => {
+    mocks.getFileList.mockRejectedValueOnce(Object.assign(new Error('HTTP 503'), { response: { status: 503 } }));
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <AttachmentFileList atchFileSn={55} />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('첨부파일 목록을 불러오지 못했습니다.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
   });
 
   it('목록 조회 응답이 배열이 아니어도 예외 없이 비표시로 방어한다', async () => {

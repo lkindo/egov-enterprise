@@ -62,8 +62,8 @@ describe('남은 서버 액션', () => {
       // 공백만 있는 댓글을 서버로 보내면 빈 댓글이 목록에 쌓인다.
       expect(result).toEqual({
         success: false,
-        message: '댓글 내용을 입력해주세요.',
-        fieldErrors: { ansCn: '댓글 내용을 입력해주세요.' },
+        message: '댓글 내용을 입력해 주세요.',
+        fieldErrors: { ansCn: '댓글 내용을 입력해 주세요.' },
       });
       expect(commentService.createComment).not.toHaveBeenCalled();
     });
@@ -145,13 +145,13 @@ describe('남은 서버 액션', () => {
 
       expect(created).toEqual({
         success: false,
-        message: '댓글 내용을 입력해주세요.',
-        fieldErrors: { ansCn: '댓글 내용을 입력해주세요.' },
+        message: '댓글 내용을 입력해 주세요.',
+        fieldErrors: { ansCn: '댓글 내용을 입력해 주세요.' },
       });
       expect(updated).toEqual({
         success: false,
-        message: '댓글 내용을 입력해주세요.',
-        fieldErrors: { ansCn: '댓글 내용을 입력해주세요.' },
+        message: '댓글 내용을 입력해 주세요.',
+        fieldErrors: { ansCn: '댓글 내용을 입력해 주세요.' },
       });
       expect(commentService.createComment).not.toHaveBeenCalled();
       expect(commentService.updateComment).not.toHaveBeenCalled();

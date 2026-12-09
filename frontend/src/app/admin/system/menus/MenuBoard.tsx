@@ -82,9 +82,9 @@ const BADGE_LABEL: Record<MenuBadgeKind, string> = {
 const BADGE_TONE: Record<MenuBadgeKind, string> = {
   new: 'bg-success/15 text-success-emphasis',
   deleted: 'bg-destructive/10 text-destructive-emphasis',
-  move: 'bg-primary/10 text-primary',
+  move: 'bg-primary/15 text-foreground',
   order: 'bg-warning/15 text-foreground',
-  edited: 'bg-primary/10 text-primary',
+  edited: 'bg-primary/15 text-foreground',
 };
 
 /**
@@ -251,13 +251,13 @@ interface ItemButtonProps {
 
 /**
  * 선택 단위(A2) — 영역 머리·카드 머리·줄이 같은 단추를 쓴다. 평소 한 줄이고, 이름 묶음(순번·아이콘·이름)이 8rem 을 먼저 받은 뒤
- * 남는 자리에 배지가 들어가지 않으면 배지를 다음 줄로 내린다(이름은 그때만 말줄임). 'ID: n' 은 접근 이름에만 두고(sr-only),
+ * 남는 자리에 배지가 들어가지 않으면 배지를 다음 줄로 내린다(이름은 그때만 말줄임). '메뉴 ID: n' 은 접근 이름에만 두고(sr-only),
  * 번호·연결 경로는 title 로 보이며 고른 줄의 상세가 같은 값을 늘 보인다. 설명(aria-describedby)은 연결 경로다 — 설명을 따로
- * 주지 않으면 브라우저가 title 을 설명으로 써서 이름의 'ID: n' 을 한 번 더 읽는다.
+ * 주지 않으면 브라우저가 title 을 설명으로 써서 이름의 '메뉴 ID: n' 을 한 번 더 읽는다.
  */
 function ItemButton({ item, items, view, isSelected, isTabStop, icon, seq, onSelect, onKeyDown, keyShortcuts, dimmed = false }: ItemButtonProps) {
   const route = (item.modernRoute ?? '').trim();
-  const idText = isNewMenu(item.menuNo) ? 'ID: 저장 전' : `ID: ${item.menuNo}`;
+  const idText = isNewMenu(item.menuNo) ? '메뉴 ID: 저장 전' : `메뉴 ID: ${item.menuNo}`;
   const describedById = useId();
   return (
     <button
@@ -466,7 +466,7 @@ function AreaTab({ area, items, selected, count, menuCount, panelId, tabId, onAc
           'ml-0.5 inline-block rounded px-1 text-center text-xs tabular-nums',
           // 미리보기의 '보임/전체' 자리를 늘 잡아 둔다 — 미리보기를 켜고 끌 때 탭 폭이 바뀌어 탭 줄이 접히면 보드가 밀린다.
           'min-w-[5ch]',
-          searchHit ? 'bg-primary/10 font-semibold text-primary' : 'text-muted-foreground',
+          searchHit ? 'bg-primary/15 font-semibold text-foreground' : 'text-muted-foreground',
         )}
       >
         {/* 보이는 숫자가 접근 이름에 그대로 이어지고, 설명은 숨긴 글자로 뒤에 붙는다(Chrome 은 화면 밖 요소 앞에 공백을 넣어

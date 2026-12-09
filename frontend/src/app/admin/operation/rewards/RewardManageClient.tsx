@@ -1,10 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Loader2, Pencil, Plus, RefreshCcw, Trash2 } from 'lucide-react';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useSingleFlight } from '@/hooks/use-single-flight';
+import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
@@ -16,6 +17,7 @@ import type { PageResponse } from '@/types/foundation/system';
 import { useToast } from '@/app/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { z } from 'zod';
 import { useAppForm } from '@/hooks/useAppForm';
 import {
@@ -108,6 +110,9 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [registerLoading, setRegisterLoading] = useState(false);
   const registerSubmitLock = useRef(false);
+  // 저장 실패 뒤의 초점은 입력 잠금이 풀린 커밋 뒤에 준다 — 아래 효과가 이 두 값을 소비한다.
+  const serverErrorAfterUnlockRef = useRef<unknown>(undefined);
+  const focusBeforeSubmitRef = useRef<Element | null>(null);
   const [size, setSize] = useState(initialPage?.size || 10);
   const confirm = useConfirm();
   /** 수정 대상. null 이면 등록 모달이다(종전에는 등록만 되고 고칠 수 없었다, 감사 D11-01). */
@@ -122,6 +127,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   */
   const [isPickerOpen, setPickerOpen] = useState(false);
   const [awardee, setAwardee] = useState<Awardee | null>(null);
+  const awardeeRequiredId = useId();
 
   const form = useAppForm(rewardSchema, {
     defaultValues: EMPTY_FORM,
@@ -132,6 +138,9 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
     setIsModalOpen(false);
     setEditing(null);
   };
+  // 창을 열 때 form.reset 으로 기본값을 그 값에 맞추므로, 수정·조회로 연 직후는 dirty 가 아니다. 피커로 바꾼 수상자도
+  // setValue(shouldDirty)로 dirty 에 든다. 취소도 같은 확인을 거친다.
+  const requestCloseRegisterModal = useDirtyCloseGuard(form.formState.isDirty, closeRegisterModal);
 
   const openCreate = () => {
     setEditing(null);
@@ -189,8 +198,9 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
       page,
       size
     }),
-    // SSR 프리페치 결과는 검색어 없는 1페이지에 한해서만 초기값으로 사용한다
-    initialData: (!searchKeyword && page === 1 && initialPage) ? initialPage : undefined,
+    // SSR 프리페치 결과는 검색어 없는 1페이지, 프리페치와 같은 쪽당 건수(page.tsx 10건)에 한해서만 초기값으로 사용한다.
+    // 크기가 다른 키에 넣으면 그 값이 신선한 동안 다시 조회하지 않아 더 고른 행이 보이지 않는다.
+    initialData: (!searchKeyword && page === 1 && size === 10 && initialPage) ? initialPage : undefined,
   });
 
   const rewards = data?.list || [];
@@ -201,6 +211,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
     if (isViewOnly) return;
     if (registerSubmitLock.current) return;
     registerSubmitLock.current = true;
+    focusBeforeSubmitRef.current = document.activeElement;
     try {
       setRegisterLoading(true);
       /*
@@ -223,6 +234,8 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
         // 최신 등록건은 crtDt DESC 정렬로 1페이지 선두에 노출된다
         setPage(1);
       }
+      // 성공하면 창이 닫힌다 — 닫히는 창 안으로 초점을 되돌리지 않는다.
+      focusBeforeSubmitRef.current = null;
       setIsModalOpen(false);
       setEditing(null);
       form.reset(EMPTY_FORM);
@@ -232,7 +245,9 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
         // 다른 사람이 먼저 고쳤다 — 서버 사유를 그대로 보이고 목록을 다시 읽는다. 입력한 내용은 창에 그대로 둔다.
         toast(failureMessage(error, '다른 사용자가 먼저 수정했습니다. 최신 내용을 다시 불러온 뒤 고쳐 주세요.'), 'error');
         void queryClient.invalidateQueries({ queryKey: operationKeys.rewardsRoot });
-      } else if (!form.applyServerErrors(error)) {
+      } else if (form.applyServerErrors(error)) {
+        serverErrorAfterUnlockRef.current = error;
+      } else {
         // 서버가 준 사유(예: 수상자가 사용 중인 계정이 아니다)를 그대로 보인다 — 무엇을 고쳐야 하는지 알 수 있어야 한다.
         toast(failureMessage(error, editing ? '포상 기록 수정 중 오류가 발생했습니다.' : '포상 기록 등록 중 오류가 발생했습니다.'), 'error');
       }
@@ -241,6 +256,24 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
       setRegisterLoading(false);
     }
   };
+
+  /*
+    저장 요청 중에는 fieldset 이 입력을 잠그고, 잠긴 칸은 초점을 받지 못한다. 그래서 실패 뒤의 초점은 잠금이 풀린 커밋 뒤에 다시 준다.
+    서버 필드 오류는 같은 오류를 한 번 더 걸어(앞선 초점 이동을 대체한다) 그 칸으로 보내고, 필드 오류가 아닌 실패(409 포함)는 잠금 때문에
+    body 로 빠진 초점을 제출 전 자리(Enter 로 제출한 입력 등)로 되돌린다. 사용자가 그사이 옮긴 초점은 빼앗지 않는다.
+  */
+  useEffect(() => {
+    if (registerLoading) return;
+    const serverError = serverErrorAfterUnlockRef.current;
+    const origin = focusBeforeSubmitRef.current;
+    serverErrorAfterUnlockRef.current = undefined;
+    focusBeforeSubmitRef.current = null;
+    if (serverError !== undefined) {
+      form.applyServerErrors(serverError);
+    } else if (origin instanceof HTMLElement && origin.isConnected && document.activeElement === document.body) {
+      origin.focus();
+    }
+  }, [registerLoading, form]);
 
   // 컬럼 접근자는 백엔드 RewardManageDto 필드명(SSOT)만 사용한다.
   const columns: Column<Reward>[] = [
@@ -381,15 +414,16 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
 
       <StandardModal
         isOpen={isModalOpen}
-        onClose={closeRegisterModal}
+        onClose={requestCloseRegisterModal}
         title={isViewOnly ? '포상 기록 상세' : editing ? '포상 기록 수정' : '포상 기록 등록'}
         maxWidth="xl"
+        closeDisabled={registerLoading}
         footer={
           <div className="flex w-full gap-2">
             <Button
               type="button"
               variant="outline"
-              onClick={closeRegisterModal}
+              onClick={requestCloseRegisterModal}
               disabled={registerLoading || form.formState.isSubmitting}
               className="flex-1"
             >
@@ -400,6 +434,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
               type="submit"
               form="reward-register-form"
               disabled={registerLoading || form.formState.isSubmitting}
+              aria-busy={registerLoading || undefined}
               className="flex-[2]"
             >
 {registerLoading ? (editing ? '저장 중…' : '등록 중…') : (editing ? '수정 저장' : '최종 등록')}
@@ -415,8 +450,12 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
             onSubmit={(event) => { void form.handleSubmit(onRegisterSubmit)(event); }}
             className="space-y-[var(--form-gap)] pt-2 text-left"
           >
-            {/* 조회 전용이면 입력을 통째로 잠근다 — 값은 읽히고 바꿀 수는 없다. */}
-            <fieldset disabled={isViewOnly} className="contents">
+            {/*
+              조회 전용이면 입력을 통째로 잠근다 — 값은 읽히고 바꿀 수는 없다. 저장 요청 중에도 잠가, 보낸 뒤 고친 값이 응답과 함께 사라지지 않게 한다.
+              fieldset 은 form 의 직계 자식 하나라 form 의 space-y 가 항목 사이에 닿지 않는다 — 간격은 fieldset 이 준다.
+              min-w-0 은 fieldset 기본 min-inline-size(min-content)가 넓은 자식으로 창을 밀지 않게 한다.
+            */}
+            <fieldset disabled={isViewOnly || registerLoading} className="min-w-0 space-y-[var(--form-gap)]">
             <FormErrorSummary
               labels={{
                 rwardNm: '포상 명칭',
@@ -455,6 +494,10 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
                   <FormItem>
                     <FormLabel className="text-[length:var(--font-size-body)] font-medium">수상자</FormLabel>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      {/*
+                        button 역할은 aria-required 를 가질 수 없다 — FormControl 이 넣는 값을 자식 prop(undefined)으로 덮는다(Slot 은 자식이 이긴다).
+                        이름은 aria-label 이라 FormLabel 의 '(필수)' 가 닿지 않으므로, 필수 사실은 숨긴 문구를 설명으로 잇는다(Slot 이 설명 id 를 합친다).
+                      */}
                       <FormControl>
                         <Button
                           ref={field.ref}
@@ -462,12 +505,15 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
                           variant="outline"
                           size="sm"
                           aria-label={label}
+                          aria-required={undefined}
+                          aria-describedby={awardeeRequiredId}
                           onBlur={field.onBlur}
                           onClick={() => setPickerOpen(true)}
                         >
                           {label}
                         </Button>
                       </FormControl>
+                      <span id={awardeeRequiredId} hidden>(필수)</span>
                       {/* 고른 사람은 단추의 설명(aria-describedby)으로도 읽힌다 — FormControl 이 설명 id 를 단추에 잇는다. */}
                       <FormDescription aria-live="polite" className="text-[length:var(--font-size-body)]">
                         {awardee
@@ -502,7 +548,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
                 <FormItem>
                   <FormLabel className="text-[length:var(--font-size-body)] font-medium">포상 일자 (8자리)</FormLabel>
                   <FormControl>
-                    <Input {...field} maxLength={8} inputMode="numeric" placeholder="20260606" className="h-[var(--control-h)]" />
+                    <Input {...field} maxLength={8} inputMode="numeric" placeholder="20260515" className="h-[var(--control-h)]" />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -516,11 +562,11 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
                 <FormItem>
                   <FormLabel className="text-[length:var(--font-size-body)] font-medium">공적 내용</FormLabel>
                   <FormControl>
-                    <textarea 
-                      {...field} 
+                    <Textarea
+                      {...field}
                       maxLength={4000}
-                      placeholder="사내 인프라 아키텍처 개선 및 현대화 프로젝트 공헌" 
-                      className="w-full min-h-[96px] resize-none rounded-md border border-input bg-transparent px-3 py-2 text-[length:var(--font-size-body)] leading-relaxed text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                      placeholder="사내 인프라 아키텍처 개선 및 현대화 프로젝트 공헌"
+                      className="min-h-[96px] resize-none"
                     />
                   </FormControl>
                   <FormMessage />

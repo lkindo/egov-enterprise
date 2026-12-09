@@ -25,4 +25,23 @@ describe('StandardErrorBoundary', () => {
     expect(screen.getByRole('button', { name: /메인으로/u })).toBeInTheDocument();
     expect(screen.queryByText(/private-token|internal\.example/u)).not.toBeInTheDocument();
   });
+
+  it('셸 전체를 대체하므로 본문 랜드마크·1단계 제목·알림을 직접 제공하고 단추는 제출하지 않는다', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    render(
+      <StandardErrorBoundary>
+        <ThrowingChild />
+      </StandardErrorBoundary>,
+    );
+
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('id', 'main-content');
+    expect(main).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('heading', { level: 1, name: '시스템 오류가 발생했습니다' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('예상치 못한 문제가 발생하여 화면을 표시할 수 없습니다.');
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(2);
+    for (const button of buttons) expect(button).toHaveAttribute('type', 'button');
+  });
 });

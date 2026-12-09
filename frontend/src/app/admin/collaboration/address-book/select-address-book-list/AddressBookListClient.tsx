@@ -221,7 +221,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
       }
       filter={
         <form onSubmit={handleSearch} className="flex flex-wrap items-end gap-[var(--form-gap)]">
-          <div className="min-w-60 flex-1 space-y-1">
+          <div className="min-w-[min(15rem,100%)] flex-1 space-y-1">
             <label htmlFor="address-book-search" className="text-[length:var(--font-size-body)] font-medium">
               주소록 명칭
             </label>
@@ -237,17 +237,20 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         </form>
       }
       toolbarActions={
-        /* [P1-6] 동작하는 CSV 내보내기 컴포넌트를 재사용한다(현재 페이지 기준). */
+        /* [P1-6] 동작하는 CSV 내보내기 컴포넌트를 재사용한다(현재 페이지 기준).
+           재조회 중에는 list 가 이전 조건의 행이고, 실패하면 마지막으로 받은 행(첫 조회 실패면 빈 배열)이라 잠근다.
+           확인된 0건은 잠그지 않는다. */
         <DataExportExcel
           scope="page"
           data={list}
+          disabled={loading || fetchError !== null}
           headers={[
             { label: '주소록 일련번호', key: 'adbkSn' },
             { label: '주소록 명칭', key: 'adbkNm' },
             { label: '등록일자', key: 'crtDt' },
           ]}
           filename="address_book"
-          className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
+          className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary disabled:pointer-events-none disabled:opacity-50"
         />
       }
     >

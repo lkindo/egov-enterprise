@@ -176,12 +176,15 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
   const atchFileSn = article?.atchFileSn;
   const {
     data: attachments = [],
+    isPending: isAttachmentPending,
     isError: isAttachmentError,
     refetch: refetchAttachments,
   } = useQuery({
     queryKey: boardPostKeys.files(atchFileSn),
     queryFn: () => fileService.getFileList(atchFileSn!),
     enabled: !!atchFileSn,
+    // 실패는 첨부파일 구역의 경고와 '다시 시도'가 알린다 — 보조 조회의 첫 5xx 로 본문까지 오류 경계로 바꾸지 않는다.
+    throwOnError: false,
   });
 
   const tmpltId = masterInfo?.tmpltId || 'TMPLT_LIST';
@@ -388,7 +391,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
           </Button>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline" className="border-primary/30 bg-primary/10 text-xs font-medium text-primary">
+            <Badge variant="outline" className="border-primary/30 bg-primary/15 text-xs font-medium text-foreground">
               {masterInfo?.bbsTtl || '게시판'}
             </Badge>
             <span className="text-xs tabular-nums text-muted-foreground">게시글 번호: {pstSn}</span>
@@ -457,11 +460,12 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
               aria-busy={activeAction === 'like' || undefined}
               aria-pressed={recommended}
               aria-label="게시글 추천"
-              aria-describedby={recommended ? 'board-detail-like-hint' : undefined}
+              // 이름은 '게시글 추천'으로 고정이라 단추 안의 추천 수는 이름에 실리지 않는다 — 수는 설명으로 잇는다.
+              aria-describedby={recommended ? 'board-detail-like-count board-detail-like-hint' : 'board-detail-like-count'}
               size="sm"
               className="gap-1.5"
             >
-              <ThumbsUp size={16} className={recommended ? undefined : 'text-primary'} aria-hidden="true" /> 추천 <span className="tabular-nums">{like.count.toLocaleString()}</span>
+              <ThumbsUp size={16} className={recommended ? undefined : 'text-primary'} aria-hidden="true" /> <span id="board-detail-like-count">추천 <span className="tabular-nums">{like.count.toLocaleString()}</span></span>
             </Button>
           ) : (
             // 추천 단추가 없을 때(권한 없음·사용 안 함 게시판·추천을 받지 않는 게시판)도 쌓인 추천 수는 그대로 보인다.
@@ -515,7 +519,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
               onClick={() => { void handleDelete(); }}
               aria-busy={activeAction === 'delete' || undefined}
               size="sm"
-              className="gap-1.5 border-destructive/40 text-destructive-emphasis hover:bg-destructive/10"
+              className="gap-1.5 border-destructive/40 text-destructive-emphasis hover:bg-destructive/10 hover:text-destructive-emphasis"
               aria-label={activeAction === 'delete' ? '게시글 삭제 중' : '게시글 삭제'}
             >
               {/* 아이콘만 있는 파괴적 버튼은 무엇이 지워지는지 말하지 않는다 — 라벨을 함께 둔다. */}
@@ -579,6 +583,9 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
                 다시 시도
               </Button>
             </div>
+          ) : isAttachmentPending ? (
+            // 첫 응답 전(오프라인 멈춤 포함)에는 목록을 받지 않았다 — '없습니다'로 단정하지 않는다.
+            <p role="status" className="text-[length:var(--font-size-body)] text-muted-foreground">첨부파일 목록을 불러오는 중입니다.</p>
           ) : attachments.length === 0 ? (
             <p className="text-[length:var(--font-size-body)] text-muted-foreground">등록된 첨부파일이 없습니다.</p>
           ) : (

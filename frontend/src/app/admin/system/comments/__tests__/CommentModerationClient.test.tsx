@@ -98,6 +98,27 @@ describe('댓글 및 평가 관리', () => {
     expect(mocks.exported).toMatchObject({ scope: 'page', filename: '댓글목록' });
     expect((mocks.exported?.headers as { key: string }[]).map((header) => header.key))
       .toEqual(['ansSn', 'ansCn', 'wrterId', 'wrterNm', 'crtDt', 'bbsId', 'pstSn']);
+    expect(mocks.exported?.disabled).toBe(false);
+  });
+
+  // 넘겨받은 행이 지금 조건의 결과가 아니면 실패가 0행 파일로, 이전 쪽 행이 지금 쪽으로 나간다 — 그때는 잠근다.
+  it('첫 조회가 끝나기 전에는 반출을 잠그고, 확인된 0건은 잠그지 않는다', async () => {
+    let resolveComments!: (value: unknown) => void;
+    mocks.comments.mockReturnValueOnce(new Promise((resolve) => { resolveComments = resolve; }));
+    renderScreen();
+    expect(mocks.exported?.disabled).toBe(true);
+
+    resolveComments(page([]));
+    await waitFor(() => expect(mocks.exported?.disabled).toBe(false));
+    expect(mocks.exported?.data).toEqual([]);
+  });
+
+  it('조회가 실패하면 반출을 잠근다 — 실패를 머리글만 있는 파일로 위장하지 않는다', async () => {
+    mocks.comments.mockRejectedValue(new Error('조회 실패'));
+    renderScreen();
+    await waitFor(() => expect(mocks.comments).toHaveBeenCalled());
+    await screen.findByRole('button', { name: /다시 시도/ });
+    expect(mocks.exported?.disabled).toBe(true);
   });
 
   it('목록에서 숨겨지고 화면에서 복구할 수 없음을 확인한 뒤 삭제하고 상세를 닫는다', async () => {

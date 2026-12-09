@@ -14,7 +14,7 @@ describe('survey statistics selection', () => {
   it('selects by name across pages and resets the query page when searching', async () => {
     setup(); await screen.findByRole('button', { name: '첫 설문' });
     expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
     fireEvent.click(await screen.findByRole('button', { name: '두 번째 설문' }));
     expect(mocks.push).toHaveBeenCalledWith('/survey/stats?srvySn=22');
     fireEvent.change(screen.getByRole('textbox', { name: '설문 제목' }), { target: { value: '검색' } });

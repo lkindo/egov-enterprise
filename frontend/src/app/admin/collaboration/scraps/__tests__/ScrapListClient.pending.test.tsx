@@ -114,4 +114,14 @@ describe('ScrapListClient delete pending contract', () => {
     expect(remove).not.toBeDisabled();
     expect(remove).not.toHaveAttribute('aria-busy');
   });
+
+  it('서버 사유 없는 전송 오류는 원문 대신 과업 문구로 알린다', async () => {
+    mocks.delete.mockRejectedValueOnce(Object.assign(new Error('Network Error'), { isAxiosError: true }));
+    render(<ScrapListClient />);
+
+    fireEvent.click(screen.getByRole('button', { name: '삭제할 스크랩 삭제' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('삭제에 실패했습니다.', 'error'));
+    expect(mocks.toast).not.toHaveBeenCalledWith('Network Error', 'error');
+  });
 });

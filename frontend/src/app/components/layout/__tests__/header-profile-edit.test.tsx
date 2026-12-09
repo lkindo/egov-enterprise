@@ -161,6 +161,30 @@ describe('Header 내 정보 수정 경계', () => {
     expect(screen.getByLabelText(/^휴대전화/)).toHaveValue('01099998888');
   });
 
+  it('저장 중에는 Esc·닫기 단추로 창을 닫을 수 없고, 실패해 잠금이 풀리면 다시 닫을 수 있다', async () => {
+    const user = userEvent.setup();
+    let reject: (error: unknown) => void = () => undefined;
+    testState.updateMe.mockReturnValue(new Promise((_, next) => { reject = next; }));
+
+    renderHeader();
+    const saveButton = await openProfileDialog(user);
+    const phone = screen.getByLabelText(/^휴대전화/);
+    await user.clear(phone);
+    await user.type(phone, '01099998888');
+    await user.click(saveButton);
+    await waitFor(() => expect(testState.updateMe).toHaveBeenCalledTimes(1));
+
+    const dialog = screen.getByRole('dialog', { name: '내 정보 수정' });
+    expect(within(dialog).getByRole('button', { name: '닫기' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: '내 정보 수정' })).toBe(dialog);
+
+    reject(new Error('서버 오류'));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: '닫기' })).toBeEnabled());
+    await user.click(within(dialog).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '내 정보 수정' })).toBeNull());
+  });
+
   it('현재 값을 읽지 못하면 다이얼로그를 열지 않고 이유를 말한다', async () => {
     const user = userEvent.setup();
     testState.getMe.mockRejectedValue(new Error('조회 실패'));
@@ -215,6 +239,25 @@ describe('Header 비밀번호 변경 뒤 세션 처리', () => {
     await submitPasswordChange(user);
 
     await waitFor(() => expect(testState.toast).toHaveBeenCalledWith(expect.stringContaining('일치하지 않습니다'), 'error'));
+    expect(testState.logout).not.toHaveBeenCalled();
+  });
+
+  it('변경 요청 중에는 Esc·닫기 단추로 창을 닫을 수 없고, 실패해 잠금이 풀리면 닫기 단추가 돌아온다', async () => {
+    const user = userEvent.setup();
+    let reject: (error: unknown) => void = () => undefined;
+    testState.changePassword.mockReturnValue(new Promise((_, next) => { reject = next; }));
+
+    renderHeader();
+    await submitPasswordChange(user);
+    await waitFor(() => expect(testState.changePassword).toHaveBeenCalledTimes(1));
+
+    const dialog = screen.getByRole('dialog', { name: '비밀번호 변경' });
+    expect(within(dialog).getByRole('button', { name: '닫기' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: '비밀번호 변경' })).toBe(dialog);
+
+    reject(new Error('현재 비밀번호가 일치하지 않습니다.'));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: '닫기' })).toBeEnabled());
     expect(testState.logout).not.toHaveBeenCalled();
   });
 });

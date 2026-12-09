@@ -48,6 +48,8 @@ export function AttachmentFileList({
     queryFn: ({ signal }) => fileService.getFileList(atchFileSn ?? 0, { signal, suppressErrorToast: true }),
     enabled: enabled && canReadList,
     retry: false,
+    // 본문 옆의 보조 조회다 — 첫 5xx 도 오류 경계로 올리지 않고 아래 인라인 실패 문구와 다시 시도로 다룬다.
+    throwOnError: false,
   });
 
   if (!enabled) return null;

@@ -142,14 +142,19 @@ export function useBannerAssetsPanel({
    */
   const { data: bannerPageData, isLoading: isBannersLoading, error: bannerError, refetch: refetchBanners } = useQuery({
     queryKey: ['admin-banners', bannerPage, pageSize],
-    queryFn: () => bannerAdminService.getBannerList({ page: bannerPage, size: pageSize })
+    queryFn: () => bannerAdminService.getBannerList({ page: bannerPage, size: pageSize }),
+    /*
+     * 활성 탭의 조회는 이 화면의 주 목록이라 최초 5xx 를 전역 규칙대로 오류 경계로 올린다. 비활성 탭의 조회는 툴바 요약의
+     * 건수만 채우고 실패는 그 요약이 '조회 실패'로 알리므로 올리지 않는다. undefined 를 넘기면 전역 기본값을 덮어 조건부로만 지정한다.
+     */
+    ...(active ? {} : { throwOnError: false }),
   });
 
   /*
    * [P1-1] 조회 실패 시에는 SSR 초기값으로 되돌아가 "데이터가 있는 척" 하지 않는다.
-   * 실패는 StandardDataTable 의 error/onRetry 로 화면에 드러낸다.
+   * 실패는 StandardDataTable 의 error/onRetry 로 화면에 드러낸다. SSR 초기값은 1쪽이라 다른 쪽을 조회하는 동안에는 쓰지 않는다.
    */
-  const banners: Banner[] = bannerPageData?.list ?? (bannerError ? [] : initialBanners);
+  const banners: Banner[] = bannerPageData?.list ?? (bannerError || bannerPage !== 1 ? [] : initialBanners);
   /** 지표는 현재 페이지 길이가 아니라 서버가 내려준 전체 건수(total)를 쓴다. */
   const bannerTotal = bannerPageData?.total ?? (bannerError ? 0 : initialBanners.length);
 
@@ -177,7 +182,7 @@ export function useBannerAssetsPanel({
     try {
       const ok = await confirm({
         title: '배너 삭제 확인',
-        message: `‘${name}’ 배너을(를) 시스템에서 영구적으로 삭제합니다. 게시 중인 경우 즉시 중단되며 되돌릴 수 없습니다.`,
+        message: `‘${name}’ 배너를 시스템에서 영구적으로 삭제합니다. 게시 중인 경우 즉시 중단되며 되돌릴 수 없습니다.`,
         variant: 'destructive',
         confirmText: '삭제'
       });
@@ -364,6 +369,7 @@ export function useBannerAssetsPanel({
 
   const table = (
     <StandardDataTable<Banner>
+      accessibleLabel="배너 목록"
       columns={bannerColumns}
       data={banners}
       loading={isBannersLoading}
@@ -386,6 +392,7 @@ export function useBannerAssetsPanel({
     <StandardModal
       isOpen={isModalOpen}
       onClose={closeAssetModal}
+      closeDisabled={isAssetWritePending}
       title={editingItem ? '배너 정보 수정' : '신규 비주얼 자산 등록'}
       maxWidth="3xl"
       footer={
@@ -397,7 +404,7 @@ export function useBannerAssetsPanel({
             aria-busy={isAssetSubmitting || undefined}
             className="flex-[2]"
           >
-            <Zap size={16} className="mr-2" aria-hidden="true" /> {isAssetSubmitting ? '배포 중…' : editingItem ? '자산 수정' : '운영 배포'}
+            <Zap size={16} className="mr-2" aria-hidden="true" /> {isAssetSubmitting ? (editingItem ? '수정 중…' : '등록 중…') : editingItem ? '자산 수정' : '배너 등록'}
           </Button>
         </div>
       }
@@ -498,7 +505,7 @@ export function useBannerAssetsPanel({
                     <FormItem className="space-y-1.5 p-0.5">
                       <FormLabel className="flex items-center gap-1.5 text-[length:var(--font-size-body)] font-medium text-foreground">설명</FormLabel>
                       <FormControl>
-                        <textarea {...field} maxLength={4000} className="w-full min-h-[120px] p-6 rounded-lg border-2 border-input bg-muted text-xs font-bold focus:ring-4 focus:ring-primary/10 outline-none resize-none shadow-inner" placeholder="배너 자산 용도 및 노출 조건 설명" />
+                        <textarea {...field} maxLength={4000} className="w-full min-h-[120px] p-6 rounded-lg border-2 border-input bg-muted text-xs font-bold focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden resize-none shadow-inner" placeholder="배너 자산 용도 및 노출 조건 설명" />
                       </FormControl>
                       <FormMessage className="mt-1 px-1 text-xs text-destructive-emphasis" />
                     </FormItem>

@@ -111,7 +111,7 @@ test.describe('Collaboration & Knowledge Extension', () => {
                 scrapSn, scrapNm: editedName, scrapExpln: editedDescription, scrapUrl: canonicalPath, targetAvailable: false,
             }));
             const row = page.getByRole('row').filter({ has: page.getByRole('button', { name: editedName, exact: true }) });
-            await expect(row.getByText('원본 글을 지금은 열 수 없어요', { exact: false })).toBeVisible();
+            await expect(row.getByText('원본 글을 지금은 열 수 없습니다', { exact: false })).toBeVisible();
             await expect(row.locator(`a[href="${canonicalPath}"]`)).toHaveCount(0);
             await tracker.settled(page.locator('body'));
         } finally {

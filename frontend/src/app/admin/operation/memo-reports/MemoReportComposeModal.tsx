@@ -165,7 +165,8 @@ export function MemoReportComposeModal({
                     <input type="hidden" {...field} />
                   </FormControl>
                   <div className="flex items-center gap-3">
-                    <Button type="button" variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
+                    {/* 값을 든 hidden input 은 초점을 받지 못한다 — 받는 사람 오류의 초점은 고르기 단추가 받는다. */}
+                    <Button type="button" variant="outline" size="sm" data-error-focus="rptrId" onClick={() => setPickerOpen(true)}>
                       {recipientName ? '받는 사람 변경' : '받는 사람 선택'}
                     </Button>
                     <span className="text-sm text-muted-foreground">
@@ -189,7 +190,7 @@ export function MemoReportComposeModal({
                       {...field}
                       maxLength={4000}
                       placeholder="보고 내용을 입력하세요."
-                      className="w-full min-h-[180px] rounded-md border border-input bg-muted/40 p-4 text-sm outline-none focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all resize-y"
+                      className="w-full min-h-[180px] rounded-md border border-input bg-muted/40 p-4 text-sm outline-none focus:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-all resize-y"
                     />
                   </FormControl>
                   <FormMessage className="text-xs font-bold text-destructive-emphasis" />

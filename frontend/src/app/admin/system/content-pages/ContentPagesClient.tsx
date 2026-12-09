@@ -361,7 +361,7 @@ export default function ContentPagesClient() {
         />
       ) : undefined}
       emptyDetailTitle="페이지를 고르세요"
-      emptyDetailDescription="왼쪽 목록에서 페이지를 고르거나 새 페이지를 만드세요."
+      emptyDetailDescription="목록에서 페이지를 고르거나 새 페이지를 만드세요."
       onSaveShortcut={() => editorRef.current?.save()}
     />
     {creating && (

@@ -46,13 +46,15 @@ vi.mock('@/components/ui/hub/HubSectionCard', () => ({
 }));
 vi.mock('@/components/ui/hub/HubStatusBadge', () => ({ HubStatusBadge: () => <span /> }));
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data }: {
+  // 표 이름(accessibleLabel)은 실제 표에서 caption·스크롤 영역 이름이 된다 — mock 은 그 값을 영역 이름으로 옮겨 보인다.
+  StandardDataTable: ({ columns, data, accessibleLabel }: {
     columns: Array<{ accessor: (item: Record<string, unknown>) => ReactNode }>;
     data: Array<Record<string, unknown>>;
+    accessibleLabel?: string;
   }) => (
-    <div>{data.map((item, row) => columns.map((column, index) => (
+    <section aria-label={accessibleLabel}>{data.map((item, row) => columns.map((column, index) => (
       <div key={`${row}-${index}`}>{column.accessor(item)}</div>
-    )))}</div>
+    )))}</section>
   ),
 }));
 vi.mock('@/components/ui/dialog', () => ({
@@ -116,7 +118,7 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     // 화면이 그 사실을 먼저 말한다 — 저장하고 나서 알게 하지 않는다.
     expect(screen.getByText(/아직 로그인 정책이 없습니다/)).toBeVisible();
 
-    fireEvent.click(screen.getByRole('button', { name: '정책 동기화 적용' }));
+    fireEvent.click(screen.getByRole('button', { name: '정책 저장' }));
 
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
     expect(mocks.create.mock.calls[0]![0]).toBe('newbie');
@@ -130,7 +132,7 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     renderClient();
 
     fireEvent.click(await screen.findByRole('button', { name: '테스트 사용자 로그인 정책 수정' }));
-    fireEvent.click(screen.getByRole('button', { name: '정책 동기화 적용' }));
+    fireEvent.click(screen.getByRole('button', { name: '정책 저장' }));
 
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('tester', expect.objectContaining({ version: 6 })));
     expect(mocks.create).not.toHaveBeenCalled();
@@ -180,13 +182,59 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     expect(screen.queryByRole('button', { name: '신규 사용자 로그인 정책 해제' })).toBeNull();
   });
 
+  it('목록 표는 이 화면의 이름으로 불린다 — 공용 기본값(데이터 목록)으로 남지 않는다', async () => {
+    renderClient();
+
+    await screen.findByText('테스트 사용자');
+    expect(screen.getByRole('region', { name: '로그인 정책 목록' })).toBeInTheDocument();
+  });
+
+  it('편집 창의 로그인 ID 는 저장된 대소문자 그대로 보인다 — CSS 대문자 변환을 걸지 않는다', async () => {
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '테스트 사용자 로그인 정책 수정' }));
+    const loginId = screen.getByText('로그인 ID: tester');
+    expect(loginId).not.toHaveClass('uppercase');
+  });
+
+  it('편집 창의 이름표·안내 글은 투명도로 흐리게 그리지 않는다 — 흐린 글자는 바탕 위 대비가 AA 에 못 미친다', async () => {
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '테스트 사용자 로그인 정책 수정' }));
+    const texts = [
+      ...['접속 제한 IP', '접속 허용 시작 시간', '접속 허용 종료 시간'].map((name) => screen.getByText(name, { selector: 'label' })),
+      screen.getByText('특정 IP에서만 접근을 허용하려면 입력해 주세요.'),
+      screen.getByText('켜면 이 계정은 로그인할 수 없습니다'),
+      screen.getByText('로그인 ID: tester'),
+    ];
+    for (const element of texts) {
+      expect(element.className).not.toMatch(/(?:^|\s)opacity-\d|\/\d+(?:\s|$)/);
+    }
+    // 어두운 머리 띠 위 보조 글자는 그 띠의 보조 글자 토큰을 쓴다.
+    expect(screen.getByText('로그인 ID: tester')).toHaveClass('text-surface-inverse-muted');
+  });
+
+  it('저장하는 동안 단추는 정책 저장 중임을 말하고 다시 누를 수 없다', async () => {
+    let resolve: () => void = () => undefined;
+    mocks.save.mockReturnValue(new Promise<void>((next) => { resolve = next; }));
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '테스트 사용자 로그인 정책 수정' }));
+    fireEvent.click(screen.getByRole('button', { name: '정책 저장' }));
+
+    const pending = await screen.findByRole('button', { name: '정책 저장 중…' });
+    expect(pending).toBeDisabled();
+    resolve();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('로그인 정책이 성공적으로 업데이트되었습니다.', 'success'));
+  });
+
   it('정책이 있는 사용자는 수정 경로로 저장한다', async () => {
     renderClient();
 
     fireEvent.click(await screen.findByRole('button', { name: '테스트 사용자 로그인 정책 수정' }));
     expect(screen.queryByText(/아직 로그인 정책이 없습니다/)).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: '정책 동기화 적용' }));
+    fireEvent.click(screen.getByRole('button', { name: '정책 저장' }));
 
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
     expect(mocks.create).not.toHaveBeenCalled();
@@ -201,7 +249,7 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     expect(screen.getByTestId('login-policy-otp-notice')).toHaveTextContent('각 계정의 보안 설정(인증앱 등록·확인)에서 관리합니다.');
     expect(screen.getByText(/계정에 등록된 인증앱\(MFA\) 자격에는 영향을 주지 않습니다/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '정책 동기화 적용' }));
+    fireEvent.click(screen.getByRole('button', { name: '정책 저장' }));
 
     await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(1));
     expect(mocks.save.mock.calls[0]![1]).toMatchObject({ otpUseYn: 'N' });
@@ -217,12 +265,12 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     expect(ip).toHaveAttribute('maxLength', '45');
 
     fireEvent.change(ip, { target: { value: 'a'.repeat(46) } });
-    fireEvent.click(screen.getByRole('button', { name: '정책 동기화 적용' }));
+    fireEvent.click(screen.getByRole('button', { name: '정책 저장' }));
     expect(await screen.findByText('접속 제한 IP는 최대 45자까지 입력할 수 있습니다.')).toBeVisible();
     expect(mocks.save).not.toHaveBeenCalled();
 
     fireEvent.change(ip, { target: { value: ipv6 } });
-    fireEvent.click(screen.getByRole('button', { name: '정책 동기화 적용' }));
+    fireEvent.click(screen.getByRole('button', { name: '정책 저장' }));
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('tester', expect.objectContaining({ ipAddr: ipv6 })));
   });
 
@@ -232,7 +280,7 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     const startTime = screen.getByRole('textbox', { name: '접속 허용 시작 시간' });
     fireEvent.change(startTime, { target: { value: '24:00' } });
 
-    fireEvent.click(screen.getByRole('button', { name: '정책 동기화 적용' }));
+    fireEvent.click(screen.getByRole('button', { name: '정책 저장' }));
 
     expect(await screen.findByText('시작 시간은 HH:mm 형식으로 입력해 주세요.')).toBeVisible();
     expect(mocks.save).not.toHaveBeenCalled();
@@ -251,13 +299,13 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     const ip = screen.getByRole('textbox', { name: '접속 제한 IP' });
     fireEvent.change(ip, { target: { value: '10.20.30.40' } });
 
-    fireEvent.click(screen.getByRole('button', { name: '정책 동기화 적용' }));
+    fireEvent.click(screen.getByRole('button', { name: '정책 저장' }));
 
     expect(await screen.findByText(message)).toBeVisible();
     expect(ip).toHaveValue('10.20.30.40');
     expect(ip).toHaveAttribute('aria-invalid', 'true');
     await waitFor(() => expect(ip).toHaveFocus());
-    expect(screen.getByRole('button', { name: '정책 동기화 적용' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '정책 저장' })).toBeInTheDocument();
     expect(mocks.toast).not.toHaveBeenCalledWith(expect.any(String), 'error');
   });
 

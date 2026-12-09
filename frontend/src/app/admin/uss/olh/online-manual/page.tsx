@@ -2,9 +2,10 @@ import { Suspense } from 'react';
 import { manualAdminService } from '@/services/foundation/user/ManualAdminService';
 import { cookies } from 'next/headers';
 import ManualAdminClient from './ManualAdminClient';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 export const metadata = {
-  title: '온라인 매뉴얼 관리 | 부가서비스',
+  title: `온라인 매뉴얼 관리 | ${SITE_IDENTITY.frameworkName}`,
 };
 
 export default async function ManualAdminPage() {

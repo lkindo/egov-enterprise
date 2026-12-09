@@ -142,4 +142,19 @@ describe('form accessibility contract', () => {
     expect(screen.getByText('저장 오류')).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent('저장할 수 없습니다.');
   });
+
+  it('오류 이동 단추는 접힌 문구의 첫 줄에 글머리표를 두고 낱말 중간에서 끊지 않으며, 강제 색상 모드에서도 초점이 보인다', () => {
+    render(
+      <FormErrorSummary
+        errors={{ userNm: '이름을 입력하세요.' }}
+        labels={{ userNm: '사용자 이름' }}
+        onNavigate={vi.fn()}
+      />,
+    );
+
+    const button = screen.getByRole('button', { name: /사용자 이름.*이름을 입력하세요/ });
+    // inline-block 은 마지막 줄이 기준선이라, 위로 맞추지 않으면 글머리표가 접힌 문구의 끝줄에 붙는다.
+    expect(button).toHaveClass('align-top', 'break-keep', 'focus-visible:outline-hidden', 'focus-visible:ring-2');
+    expect(button.className.split(/\s+/).filter((token) => token.split(':').pop() === 'outline-none')).toEqual([]);
+  });
 });

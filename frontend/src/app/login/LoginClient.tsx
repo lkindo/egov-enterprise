@@ -250,7 +250,11 @@ function LoginContent() {
                     )}
 
                     <CardHeader className="relative space-y-2 text-center pt-10">
-                        <LocaleSwitcher className="absolute right-4 top-4" />
+                        {/* 제출 중에는 언어 선택기도 진행 덮개 아래에 있다 — 폼처럼 inert 로 잠가 Tab 초점이 덮개 밑으로 숨지 않게 한다.
+                            머리 전체를 숨기지 않는 이유: h1 이 루트 aria-labelledby 의 대상이다. */}
+                        <div className="absolute right-4 top-4" inert={isSubmitting || undefined}>
+                            <LocaleSwitcher />
+                        </div>
                         <div className="w-12 h-12 bg-primary/10 rounded-[var(--radius-hub-item)] mx-auto flex items-center justify-center mb-2">
                             <Zap className="text-primary w-6 h-6 fill-primary" />
                         </div>
@@ -289,6 +293,7 @@ function LoginContent() {
                                 assertive 로 사용자의 첫 탐색을 끊을 필요가 없다. */}
                             {sessionExpired && !error && (
                                 <div
+                                    id="login-session-notice"
                                     role="status"
                                     data-testid="login-session-expired"
                                     className="text-sm text-center text-secondary-foreground bg-muted/40 p-3 rounded-[var(--radius-hub-item)] border border-border"
@@ -299,6 +304,7 @@ function LoginContent() {
 
                             {signOutNotices.length > 0 && (
                                 <div
+                                    id="login-sign-out-notices"
                                     role="status"
                                     data-testid="login-sign-out-notices"
                                     className="text-sm text-secondary-foreground bg-muted/40 p-3 rounded-[var(--radius-hub-item)] border border-border space-y-1"
@@ -324,6 +330,13 @@ function LoginContent() {
                                         maxLength={20}
                                         aria-required="true"
                                         {...validation.fieldProps('userId')}
+                                        // 진입 초점은 이 칸이라 처음부터 있는 위 안내(status)는 낭독되지 않을 수 있다 — 설명으로 잇는다.
+                                        //   검증 오류 연결과 함께 두어야 하므로 펼침 뒤에서 둘을 합친다(어느 한쪽이 덮지 않게).
+                                        aria-describedby={[
+                                            validation.fieldProps('userId')['aria-describedby'],
+                                            sessionExpired && !error ? 'login-session-notice' : undefined,
+                                            signOutNotices.length > 0 ? 'login-sign-out-notices' : undefined,
+                                        ].filter(Boolean).join(' ') || undefined}
                                         ref={idInputRef}
                                         placeholder={t('userIdPlaceholder')}
                                         value={id}
@@ -332,7 +345,8 @@ function LoginContent() {
                                             setError('');
                                             validation.clearError('userId');
                                         }}
-                                        className="pl-12 rounded-[var(--radius-hub-item)] border-input bg-muted/50 focus:bg-card transition-all shadow-inner font-mono text-sm"
+                                        // 입력값은 l·1·I 를 가르려고 고정폭으로 두되, 한국어 자리표시자는 고정폭 글꼴에 한글이 없어 본문 글꼴로 그린다.
+                                        className="pl-12 rounded-[var(--radius-hub-item)] border-input bg-muted/50 focus:bg-card transition-all shadow-inner font-mono placeholder:font-sans text-sm"
                                         autoComplete="username"
                                     />
                                 </div>
@@ -359,7 +373,7 @@ function LoginContent() {
                                             setError('');
                                             validation.clearError('password');
                                         }}
-                                        className="pl-12 pr-12 rounded-[var(--radius-hub-item)] border-input bg-muted/50 focus:bg-card transition-all shadow-inner font-mono"
+                                        className="pl-12 pr-12 rounded-[var(--radius-hub-item)] border-input bg-muted/50 focus:bg-card transition-all shadow-inner font-mono placeholder:font-sans"
                                         autoComplete="current-password"
                                     />
                                     <Button
@@ -395,7 +409,7 @@ function LoginContent() {
                                     //   (시각 사용자만 animate-shake 로 인지했다).
                                     role="alert"
                                     data-testid="login-error"
-                                    className="text-xs font-bold text-destructive-emphasis text-center bg-destructive/5 p-4 rounded-[var(--radius-hub-item)] border border-destructive/20 animate-shake uppercase font-mono"
+                                    className="text-xs font-bold text-destructive-emphasis text-center bg-destructive/5 p-4 rounded-[var(--radius-hub-item)] border border-destructive/20 animate-shake"
                                 >
                                     {t('errorPrefix')} {t(error === 'rateLimited' ? 'errorRateLimited' : error === 'unavailable' ? 'errorUnavailable' : 'errorFailure')}
                                 </div>
@@ -405,7 +419,8 @@ function LoginContent() {
                         <CardFooter className="px-8 pb-10 pt-2">
                             <div className="w-full">
                                 <Button
-                                    className="w-full rounded-[var(--radius-hub-item)] bg-surface-inverse hover:bg-primary text-surface-inverse-foreground hover:text-primary-foreground font-bold text-xs tracking-tight shadow-2xl transition-all active:scale-[0.98] flex items-center justify-center gap-3 group"
+                                    // 다크에서는 surface-inverse 가 카드(card)와 같은 값이라 단추 면이 사라진다 — 다크만 primary 면으로 둔다.
+                                    className="w-full rounded-[var(--radius-hub-item)] bg-surface-inverse hover:bg-primary text-surface-inverse-foreground hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground font-bold text-xs tracking-tight shadow-2xl transition-all active:scale-[0.98] flex items-center justify-center gap-3 group"
                                     type="submit"
                                     disabled={isSubmitting}
                                 >

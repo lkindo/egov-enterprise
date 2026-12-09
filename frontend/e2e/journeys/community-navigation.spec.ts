@@ -137,7 +137,7 @@ test.describe('Board & Community (Business Flow)', () => {
             for (let page = 1; page < pages && await manageMembers.count() === 0; page++) {
                 const next = adminPage.waitForResponse(response => new URL(response.url()).pathname === communities
                     && new URL(response.url()).searchParams.get('page') === String(page));
-                await dialog.getByRole('link', { name: '다음 페이지로 이동', exact: true }).click();
+                await dialog.getByRole('button', { name: '다음 페이지로 이동', exact: true }).click();
                 expect((await next).status()).toBe(200);
                 await expect(dialog.locator('[aria-current="page"]')).toHaveText(String(page + 1));
             }
@@ -246,7 +246,7 @@ test.describe('Board & Community (Business Flow)', () => {
             for (let page = 1; page < pages && await edit.count() === 0; page++) {
                 const next = adminPage.waitForResponse(result => new URL(result.url()).pathname === communities
                     && new URL(result.url()).searchParams.get('page') === String(page));
-                await dialog.getByRole('link', { name: '다음 페이지로 이동', exact: true }).click();
+                await dialog.getByRole('button', { name: '다음 페이지로 이동', exact: true }).click();
                 expect((await next).status()).toBe(200);
                 await expect(dialog.locator('[aria-current="page"]')).toHaveText(String(page + 1));
             }

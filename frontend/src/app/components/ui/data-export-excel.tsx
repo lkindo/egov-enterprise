@@ -18,6 +18,11 @@ interface DataExportExcelProps<T extends object = object> {
   scope: ExportScope;
   filename?: string;
   className?: string;
+  /**
+   * 넘겨받은 행이 지금 조회 조건의 결과가 아닐 때 호출부가 잠근다(첫 조회 중·실패·이전 쪽 자리표시 데이터).
+   * 그때 내보내면 실패가 0행 파일로, 이전 쪽 행이 지금 쪽으로 위장된다. 확인된 0건은 잠그지 않는다.
+   */
+  disabled?: boolean;
 }
 
 /**
@@ -59,6 +64,7 @@ export function DataExportExcel<T extends object = object>({
   scope,
   filename = "export_data",
   className,
+  disabled = false,
 }: DataExportExcelProps<T>) {
   const downloadExcel = () => {
     // 1. Create CSV header
@@ -90,8 +96,10 @@ export function DataExportExcel<T extends object = object>({
 
  return (
  <button
+ type="button"
  onClick={downloadExcel}
- className={className || "flex items-center gap-2 px-3 py-2 text-sm font-semibold border rounded-md hover:bg-accent transition-colors"}
+ disabled={disabled}
+ className={className || "flex items-center gap-2 px-3 py-2 text-sm font-semibold border rounded-md hover:bg-accent transition-colors disabled:pointer-events-none disabled:opacity-50"}
  >
  <Download size={16} />
  {scope === 'page' ? '현재 페이지 엑셀 내보내기' : '엑셀 내보내기'}

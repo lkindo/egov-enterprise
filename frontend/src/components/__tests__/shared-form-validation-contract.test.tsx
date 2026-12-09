@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -364,5 +364,55 @@ describe('shared useAppForm visual validation contract', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(cancel).toBeEnabled();
     expect(onCancel).not.toHaveBeenCalled();
+  });
+
+  /*
+   * 저장 중 잠금(isPending)이 풀리는 커밋보다 초점 시도가 먼저 와도 서버 오류 칸으로 가야 한다. jsdom 의 requestAnimationFrame 은
+   * 약 16ms 뒤에 돌아 잠금 해제 커밋이 늘 먼저이므로, 동기로 당겨야 잠금만 걸고 커밋 뒤 재적용이 없는 구현이 붉어진다.
+   * 부모는 UserOrgHubClient 처럼 저장 중 isPending 을 켜고, 필드 오류를 다시 던지기 전에 finally 에서 끈다.
+   */
+  it('UserManageForm: 잠금이 풀리는 커밋 전에 초점을 시도해도 서버 필드 오류 칸으로 간다', async () => {
+    const pending = deferred();
+    function PendingUserForm() {
+      const [isPending, setIsPending] = useState(false);
+      return (
+        <UserManageForm
+          mode="edit"
+          initialData={{ userId: 'user_01', userNm: '보존할 사용자' }}
+          departments={[]}
+          isPending={isPending}
+          onSubmit={async () => {
+            setIsPending(true);
+            try {
+              await pending.promise;
+            } finally {
+              setIsPending(false);
+            }
+          }}
+          onCancel={vi.fn()}
+        />
+      );
+    }
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      callback(performance.now());
+      return 0;
+    });
+    try {
+      renderWithClient(<PendingUserForm />);
+      const field = screen.getByRole('textbox', { name: /사용자 성함/ });
+
+      fireEvent.click(screen.getByRole('button', { name: /정보 수정/ }));
+      expect(await screen.findByRole('button', { name: /사용자 수정 중/ })).toHaveAttribute('aria-busy', 'true');
+
+      // act 로 감싸지 않는다 — act 는 잠금 해제를 초점 시도보다 먼저 밀어 넣어 이 경합을 지운다.
+      pending.reject({
+        response: { data: { errors: [{ field: 'userNm', message: '이미 사용 중인 사용자명입니다.' }] } },
+      });
+
+      expect(await screen.findByText('이미 사용 중인 사용자명입니다.')).toBeVisible();
+      await waitFor(() => expect(field).toHaveFocus());
+    } finally {
+      raf.mockRestore();
+    }
   });
 });

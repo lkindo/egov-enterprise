@@ -155,7 +155,7 @@ async function renderClient(options: {
   };
 }
 
-const rowButton = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} ID: `) });
+const rowButton = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} 메뉴 ID: `) });
 /** 영역 탭 — 접근 이름이 '{영역} ' 으로 시작한다(뒤에 하위 수·보임 수·일치 수와 변경 수가 붙는다). */
 const areaTab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name} `) });
 const undoButton = () => screen.getByRole('button', { name: '직전 변경 되돌리기' });
@@ -568,7 +568,7 @@ describe('새 메뉴 — 그 자리 맨 끝에 초안으로 만들고 이름 칸
     fireEvent.click(screen.getByRole('button', { name: '결재 아래 화면 추가' }));
 
     expect(rowOrder()).toEqual(['1', '2', '3', '4', '-1', '8']);
-    const created = screen.getByRole('button', { name: /^이름 없는 새 메뉴 ID: 저장 전/ });
+    const created = screen.getByRole('button', { name: /^이름 없는 새 메뉴 메뉴 ID: 저장 전/ });
     expect(created).toHaveAttribute('aria-current', 'true');
     expect(within(created).getByText('새 메뉴')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('textbox', { name: '메뉴 이름' })).toHaveFocus());
@@ -970,7 +970,7 @@ describe('포커스 — 누른 단추가 사라져도 문서 밖으로 빠지지
     fireEvent.click(areaTab('관리'));
     expect(screen.getByText('메뉴를 선택하세요')).toBeInTheDocument();
     fireEvent.click(areaTab('업무'));
-    const created = screen.getByRole('button', { name: /^이름 없는 새 메뉴 ID: 저장 전/ });
+    const created = screen.getByRole('button', { name: /^이름 없는 새 메뉴 메뉴 ID: 저장 전/ });
     created.focus();
     fireEvent.click(created);
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
@@ -1151,10 +1151,10 @@ describe('시안 밀도 — 한 줄 줄·카드 순번·변경 목록 여닫기�
   it('줄은 한 줄이다 — ID 는 접근 이름에만, 번호·연결 경로는 title 에 두고 보드에 경로 글자를 그리지 않는다', async () => {
     await renderClient();
     const row = rowButton('결재함');
-    expect(row).toHaveAccessibleName('결재함 ID: 3');
-    expect(row).toHaveAttribute('title', 'ID: 3 · /approvals');
-    // 'ID: 3' 은 sr-only 안에만 있다 — 보이는 글자로 그리지 않는다.
-    expect(within(row).getByText('ID: 3')).toHaveClass('sr-only');
+    expect(row).toHaveAccessibleName('결재함 메뉴 ID: 3');
+    expect(row).toHaveAttribute('title', '메뉴 ID: 3 · /approvals');
+    // '메뉴 ID: 3' 은 sr-only 안에만 있다 — 보이는 글자로 그리지 않는다.
+    expect(within(row).getByText('메뉴 ID: 3')).toHaveClass('sr-only');
     const master = within(screen.getByTestId('master-detail-master'));
     expect(master.queryByText('/approvals')).not.toBeInTheDocument();
     // 고른 줄의 상세는 번호와 연결 경로를 늘 보인다(헌법 제16조 2항 — hover 에만 두지 않는다).
@@ -1178,7 +1178,7 @@ describe('시안 밀도 — 한 줄 줄·카드 순번·변경 목록 여닫기�
     //   보드를 밀었다(Chromium 실측 1366 폭 77px·1280 폭 113px). 탭 줄에는 영역 탭만 있다.
     const tablistRow = screen.getByRole('tablist', { name: '메뉴 영역' }).parentElement as HTMLElement;
     expect(within(tablistRow).queryAllByRole('button')).toHaveLength(0);
-    const areaHead = screen.getByRole('button', { name: /^업무 ID: 1$/ }).closest('[data-menu-entry="area"]') as HTMLElement;
+    const areaHead = screen.getByRole('button', { name: /^업무 메뉴 ID: 1$/ }).closest('[data-menu-entry="area"]') as HTMLElement;
     expect(within(areaHead).getByRole('button', { name: '섹션 추가(업무)' })).toBeInTheDocument();
     expect(within(areaHead).getByRole('button', { name: '영역 추가' })).toBeInTheDocument();
   });

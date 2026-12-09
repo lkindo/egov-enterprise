@@ -1,7 +1,8 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import type { PageResponse } from '@/types/foundation/system';
 import type { SmsDto } from '@/services/foundation/operation/SmsAdminService';
 
@@ -12,7 +13,12 @@ import type { SmsDto } from '@/services/foundation/operation/SmsAdminService';
  * 첫 응답 전에는 툴바가 "총 0건" 을 보이고 aria-live 로 읽어 줬다(불러오는 중을 '데이터 없음' 으로 말한다). 서버가 미리 채운 총계는
  * 받은 값이므로 다시 조회하는 동안에도 그대로 둔다.
  */
-const mocks = vi.hoisted(() => ({ getSmsList: vi.fn(), getDeliveryStatus: vi.fn() }));
+type Pagination = { onPageSizeChange: (size: number) => void };
+const mocks = vi.hoisted(() => ({
+  getSmsList: vi.fn(),
+  getDeliveryStatus: vi.fn(),
+  pagination: undefined as Pagination | undefined,
+}));
 
 vi.mock('@/services/foundation/operation/SmsAdminService', () => ({
   smsAdminService: {
@@ -41,9 +47,12 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({
     </main>
   ),
 }));
-// 오류 상태에 실제로 닿았는지 기다릴 수 있게 표에 넘긴 오류만 드러낸다.
+// 오류 상태에 실제로 닿았는지 기다릴 수 있게 표에 넘긴 오류만 드러내고, 쪽당 건수 변경은 넘긴 처리기로 직접 부른다.
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ error }: { error?: Error | null }) => <div data-testid="table-error">{error ? '오류' : ''}</div>,
+  StandardDataTable: ({ error, pagination }: { error?: Error | null; pagination?: Pagination }) => {
+    mocks.pagination = pagination;
+    return <div data-testid="table-error">{error ? '오류' : ''}</div>;
+  },
 }));
 
 const { default: SmsAdminClient } = await import('../SmsAdminClient');
@@ -65,6 +74,7 @@ describe('문자 발송 이력 — 셸 툴바의 총 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    mocks.pagination = undefined;
     mocks.getDeliveryStatus.mockResolvedValue({ deliveryConfigured: false, defaultSenderTelno: null });
   });
 
@@ -110,5 +120,21 @@ describe('문자 발송 이력 — 셸 툴바의 총 건수', () => {
 
     await waitFor(() => expect(mocks.getSmsList).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('shell-total-count')).toHaveTextContent('12');
+  });
+
+  it('쪽당 건수를 바꾸면 미리 채운 10건을 그 크기의 값으로 쓰지 않고 다시 조회한다', async () => {
+    mocks.getSmsList.mockReturnValue(new Promise(() => undefined));
+    // 앱 QueryClient 는 받은 값을 60초 동안 신선하게 본다 — 선채움이 새 키에 들어가면 그동안 다시 조회하지 않는다.
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <SmsAdminClient initialSmsList={pageOf(12)} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(mocks.pagination).toBeDefined());
+    expect(mocks.getSmsList).not.toHaveBeenCalled();
+
+    act(() => mocks.pagination?.onPageSizeChange(20));
+
+    await waitFor(() => expect(mocks.getSmsList).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 })));
   });
 });

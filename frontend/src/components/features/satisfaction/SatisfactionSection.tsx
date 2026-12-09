@@ -76,17 +76,23 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
 
   const listKey = ['satisfactions', bbsId, pstSn];
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  // 게시글 상세의 보조 구획이다 — 첫 5xx 도 오류 경계로 올리지 않고 아래 인라인 실패 안내가 말한다.
+  const { data, isError, refetch } = useQuery({
     queryKey: listKey,
     queryFn: () => satisfactionService.list(bbsId, pstSn),
+    throwOnError: false,
   });
   const list = data ?? [];
   // 한 번도 읽지 못한 목록은 '없음'이 아니다 — 빈 목록 문구와 0명으로 그리면 실패가 평가 없음으로 읽힌다.
   const listUnavailable = isError && data === undefined;
+  // 대기는 isLoading 이 아니라 '값 없음'으로 가른다 — 오프라인으로 멈춘 조회는 isLoading 이 거짓이라 빈 목록으로 보인다.
+  const listPending = data === undefined && !isError;
 
+  // 평균을 읽지 못하면 머리글이 비고(전역 안내가 실패를 알린다) 목록은 그대로 쓴다.
   const { data: avg } = useQuery({
     queryKey: ['satisfaction-average', bbsId, pstSn],
     queryFn: () => satisfactionService.average(bbsId, pstSn),
+    throwOnError: false,
   });
 
   const invalidate = () => {
@@ -202,7 +208,7 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
             <span className="text-sm text-muted-foreground">아직 평가가 없습니다</span>
           ) : (
             <>
-              <Stars score={Math.round(average!)} />
+              <Stars score={Math.round(average!)} decorative />
               <span className="text-sm font-bold text-foreground tabular-nums">
                 {average!.toFixed(1)}
               </span>
@@ -273,10 +279,10 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
             validation.clearError('dgstfnCn');
             setContent(e.target.value);
           }}
-          placeholder="의견을 남겨주세요 (선택)"
+          placeholder="의견을 남겨 주세요 (선택)"
           rows={2}
           maxLength={4000}
-          className="w-full text-sm border border-input rounded-md p-2 bg-background resize-none"
+          className="w-full text-sm border border-input rounded-md p-2 bg-background resize-none aria-invalid:border-destructive-emphasis"
         />
         {validation.errors.dgstfnCn ? (
           <p {...validation.messageProps('dgstfnCn')} className="text-xs font-bold text-destructive-emphasis" />
@@ -294,16 +300,17 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
             strict mode violation). 실제 수정은 그 테스트의 셀렉터에서 이 버튼을 맞춘 적조차
             없는 '등록' 대안을 제거한 것이다. 이 라벨 변경은 UI 명료성 목적으로 남긴다.
           */}
-          <Button type="submit" size="sm" disabled={createMutation.isPending}>
+          <Button type="submit" size="sm" disabled={createMutation.isPending} aria-busy={createMutation.isPending || undefined}>
             {createMutation.isPending ? '만족도 등록 중…' : '만족도 등록'}
           </Button>
         </div>
       </form>
       )}
 
-      {isLoading ? (
-        <div className="flex justify-center py-8">
+      {listPending ? (
+        <div role="status" className="flex justify-center py-8">
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
+          <span className="sr-only">만족도를 불러오는 중입니다.</span>
         </div>
       ) : listUnavailable ? (
         <div role="alert" className="flex flex-col items-center gap-3 py-8 text-sm text-destructive-emphasis">

@@ -66,7 +66,12 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
     columns: Array<{ header: string; accessor: (item: Record<string, unknown>) => ReactNode }>;
     data: Array<Record<string, unknown>>;
     error?: Error | null;
-    pagination?: { currentPage: number; totalPages: number; onPageChange: (n: number) => void };
+    pagination?: {
+      currentPage: number;
+      totalPages: number;
+      onPageChange: (n: number) => void;
+      onPageSizeChange?: (size: number) => void;
+    };
   }) => (
     <div>
       {error ? <p role="alert">{error.message}</p> : null}
@@ -80,6 +85,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
         <nav data-testid="pager">
           <span data-testid="total-pages">{pagination.totalPages}</span>
           <button type="button" onClick={() => pagination.onPageChange(pagination.currentPage + 1)}>다음 페이지</button>
+          <button type="button" onClick={() => pagination.onPageSizeChange?.(20)}>20건씩 보기</button>
         </nav>
       ) : null}
     </div>
@@ -313,6 +319,22 @@ describe('도움말 콘텐츠 — 목록 조회', () => {
     await waitFor(() => expect(mocks.list).toHaveBeenCalled());
     const last = mocks.list.mock.calls[mocks.list.mock.calls.length - 1]![0];
     expect(last.sort).toBe('hlpSn,DESC');
+  });
+
+  // 서버 렌더는 10건만 가져온다. 그 10건을 20건 키에 채우면 신선한 값으로 남아 11번째 행부터 다시 조회하지 않는다.
+  it('쪽당 건수를 바꾸면 서버 렌더의 10건을 재사용하지 않고 새 크기로 다시 조회한다', async () => {
+    mocks.list.mockImplementation(({ size }: { size: number }) => (
+      size === 20 ? new Promise(() => undefined) : Promise.resolve(PAGE)
+    ));
+    renderClient({ initialData: { list: [ROW], total: 42, totalPage: 5 } });
+    expect(await screen.findByTestId('total-count')).toHaveTextContent('42');
+
+    fireEvent.click(screen.getByRole('button', { name: '20건씩 보기' }));
+
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 })));
+    // 새 크기의 응답이 오기 전까지 10건짜리 결과의 행·총건수를 그 크기의 결과처럼 보이지 않는다.
+    expect(screen.getByTestId('total-count')).toHaveTextContent('없음');
+    expect(screen.queryByText('게시판 삭제 가이드')).not.toBeInTheDocument();
   });
 
   it('검색어는 서버로 나가고 1페이지로 되돌린다', async () => {

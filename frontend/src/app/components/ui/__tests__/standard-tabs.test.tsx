@@ -204,4 +204,20 @@ describe('StandardTabs', () => {
     fireEvent.keyDown(all, { key: 'ArrowRight' });
     expect(onChange).toHaveBeenCalledWith('users');
   });
+
+  it('알약 목록은 좁은 폭에서 줄을 바꾸고(호출자 클래스와 합쳐도 유지), 밑줄 목록은 한 줄을 유지한다', () => {
+    const props = {
+      items: [{ id: 'all', label: '전체결과' }, { id: 'menus', label: '메뉴바로가기' }],
+      activeTab: 'all',
+      onChange: vi.fn(),
+      label: '결과 구분',
+      idPrefix: 'search',
+      panelId: 'search-panel',
+    };
+    const { rerender } = render(<StandardTabs {...props} className="rounded-md bg-muted/30 p-1" />);
+    expect(screen.getByRole('tablist', { name: '결과 구분' })).toHaveClass('flex-wrap', 'gap-y-1', 'max-w-full');
+
+    rerender(<StandardTabs {...props} variant="underline" />);
+    expect(screen.getByRole('tablist', { name: '결과 구분' })).not.toHaveClass('flex-wrap');
+  });
 });

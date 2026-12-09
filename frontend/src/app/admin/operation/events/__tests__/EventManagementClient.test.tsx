@@ -244,6 +244,17 @@ describe('EventManagementClient create validation', () => {
     expect(fields.content).toHaveValue('사내 행사 상세 내용');
   });
 
+  it('서버 사유 없이 등록이 실패하면 등록하지 못했다고 안내한다', async () => {
+    mocks.createEvent.mockRejectedValueOnce({ isAxiosError: true, message: 'Request failed with status code 500', response: { status: 500 } });
+    const user = userEvent.setup();
+    const fields = await enterValidEvent(user);
+
+    fireEvent.submit(fields.form);
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('행사를 등록하지 못했습니다.', 'error'));
+    expect(fields.name).toHaveValue('사내 행사');
+  });
+
   it('등록 pending 중 동기 재제출해도 write sink를 한 번만 호출한다', async () => {
     let resolveCreate!: (value: number) => void;
     mocks.createEvent.mockReturnValueOnce(new Promise<number>((resolve) => {

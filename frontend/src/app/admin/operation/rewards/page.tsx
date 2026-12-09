@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { SITE_IDENTITY } from '@/config/site-identity';
 import {
   rewardAdminService,
   type Reward,
@@ -7,7 +8,7 @@ import type { PageResponse } from '@/types/foundation/system';
 import RewardManageClient from './RewardManageClient';
 
 export const metadata = {
-  title: '포상 및 상훈 관리 | 전자정부 프레임워크',
+  title: `포상 및 상훈 관리 | ${SITE_IDENTITY.frameworkName}`,
   description: '운영 관리 포상 및 상훈 정보를 관리합니다.',
 };
 

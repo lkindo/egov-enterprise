@@ -122,6 +122,9 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
     return () => window.removeEventListener('beforeunload', warn);
   }, [queuedCount]);
 
+  // 서랍은 Trigger 없이 열린다 — Radix 는 닫힐 때 Trigger 로만 초점을 되돌리므로 연 요소를 기억해 둔다.
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+
   const setActionState = (id: number, state: ActionState) => setActionStates(current => ({ ...current, [id]: state }));
   // 지금 그 알림에 걸린 대기 처리의 표지. 되돌리거나 결과가 나면 지운다.
   const queuedTokenRef = useRef(new Map<number, number>());
@@ -214,6 +217,19 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
 
         {/* 알림 드로어 */}
         <DialogPrimitive.Content
+          onOpenAutoFocus={() => {
+            const opener = document.activeElement;
+            returnFocusRef.current = opener instanceof HTMLElement && opener !== document.body ? opener : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            const opener = returnFocusRef.current;
+            returnFocusRef.current = null;
+            // 닫는 쪽이 이미 초점을 다른 곳에 두었으면 그대로 둔다. 문서 바닥으로 떨어졌을 때만 연 요소로 되돌린다.
+            const current = document.activeElement;
+            if (event.defaultPrevented || (current && current !== document.body) || !opener?.isConnected) return;
+            event.preventDefault();
+            opener.focus({ preventScroll: true });
+          }}
           className="fixed right-0 top-0 bottom-0 z-[1000] h-full w-full max-w-md border-l border-border bg-card text-card-foreground shadow-[-40px_0_80px_rgba(0,0,0,0.1)] overflow-hidden flex flex-col focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right duration-300"
         >
           {/* 접근성 준수를 위한 타이틀/설명 (화면 비표시) */}
@@ -235,7 +251,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                   variant="ghost" 
                   size="sm" 
                   onClick={onMarkAllRead}
-                  className="px-2 text-xs hover:text-primary"
+                  className="px-2 text-xs hover:text-primary dark:hover:text-foreground"
                 >
                   {/*
                     [2026-09-26 DIP B4 P2] '불러온 알림 읽음' → '모두 읽음'. 서버 일괄 읽음이 생겨 이 동작은
@@ -267,7 +283,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
                       "cursor-pointer rounded-md border px-3 py-1.5 text-[length:var(--font-size-body)] transition-colors",
                       activeFilter === f
                          ? "border-primary bg-primary text-primary-foreground"
-                         : "border-border bg-background text-muted-foreground hover:bg-accent"
+                         : "border-border bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground"
                    )}
                 >
                    {f === 'ALL' ? t('notifFilterAll') : t('notifFilterUnread')}

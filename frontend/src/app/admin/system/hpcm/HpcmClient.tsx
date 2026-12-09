@@ -149,12 +149,14 @@ export default function HpcmClient({
       size: pageSize,
       sort: LIST_SORT,
     }),
-    // 첫 페이지·무검색일 때만 서버 렌더 결과를 재사용한다. 조회가 실패했으면 재사용하지
-    // 않는다 — 실패를 빈 목록으로 굳히면 화면이 '없음'이라고 거짓말한다.
+    // 첫 페이지·무검색·서버 렌더와 같은 쪽당 건수(page.tsx 가 10건을 가져온다)일 때만 서버 렌더
+    // 결과를 재사용한다. 크기가 다르면 10건짜리 선채움이 새 키에 신선한 값으로 남아 11번째 행부터
+    // 다시 조회하지 않는다. 조회가 실패했으면 재사용하지 않는다 — 실패를 빈 목록으로 굳히면
+    // 화면이 '없음'이라고 거짓말한다.
     //
     // totalPage 를 빠뜨리면 안 된다 — 없으면 아래 페이저가 `|| 1` 로 떨어져 42건이 있어도
     // "1페이지" 로 보이고, 2페이지로 가는 길이 서버 렌더 직후에만 사라진다.
-    initialData: (page === 1 && !keyword && !fetchError)
+    initialData: (page === 1 && pageSize === 10 && !keyword && !fetchError)
       ? ({
           list: initialData.list,
           total: initialData.total ?? initialData.list.length,
@@ -401,15 +403,15 @@ export default function HpcmClient({
         maxWidth="xl"
         footer={
           <div className="flex w-full gap-4">
-            <Button variant="outline" type="button" disabled={savePending} onClick={closeModal} className="flex-1 rounded-lg font-bold text-xs tracking-widest uppercase border-2">취소</Button>
+            <Button variant="outline" type="button" disabled={savePending} onClick={closeModal} className="flex-1 rounded-lg font-bold text-xs border-2">취소</Button>
             <Button
               type="submit"
               form="hpcm-create-form"
               disabled={savePending}
               aria-busy={savePending || undefined}
-              className="flex-[2] bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs tracking-widest uppercase shadow-2xl flex items-center justify-center gap-3 hover:bg-primary transition-all active:scale-95 group"
+              className="flex-[2] bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs shadow-2xl flex items-center justify-center gap-3 hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all active:scale-95 group"
             >
-              <ShieldCheck size={18} strokeWidth={3} aria-hidden="true" className="text-primary group-hover:rotate-12 transition-transform" />
+              <ShieldCheck size={18} strokeWidth={3} aria-hidden="true" className="text-primary dark:text-primary-foreground group-hover:text-primary-foreground group-hover:rotate-12 transition-transform" />
               {savePending
                 ? (mode === 'edit' ? '수정 중…' : '등록 중…')
                 : (mode === 'edit' ? '수정 저장' : '최종 등록')}
@@ -460,7 +462,7 @@ export default function HpcmClient({
                       {...field}
                       maxLength={4000}
                       placeholder="도움말 상세 설명"
-                      className="w-full min-h-[160px] rounded-lg border border-input bg-muted/40 p-4 outline-none focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all resize-y"
+                      className="w-full min-h-[160px] rounded-lg border border-input bg-muted/40 p-4 focus:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-all resize-y"
                     />
                   </FormControl>
                   <FormMessage className="text-xs font-bold text-destructive-emphasis" />

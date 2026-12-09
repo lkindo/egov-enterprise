@@ -215,6 +215,23 @@ describe('BoardMasterListClient', () => {
     expect(screen.getByRole('combobox', { name: '게시판 사용' })).toHaveValue('');
   });
 
+  // G15 — 게시판 사용 조건만 걸린 0건은 조건에 맞는 게시판이 없다는 뜻이다. 조건이 없을 때만 등록된 게시판이 없다고 말한다.
+  it('빈 결과 문구는 게시판 사용 조건이 걸렸는지에 따라 다르다', async () => {
+    mocks.boards = [];
+    mocks.pageInfo = { total: 0, totalPage: 1 };
+    const user = userEvent.setup();
+    render(<BoardMasterListClient />);
+    expect(screen.getByText('등록된 게시판이 없습니다.')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: '게시판 사용' }), 'N');
+    await user.click(screen.getByRole('button', { name: '조회' }));
+    expect(screen.getByText('조회 조건에 맞는 게시판이 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByText('등록된 게시판이 없습니다.')).toBeNull();
+
+    await user.type(screen.getByRole('textbox', { name: '게시판명' }), '공지{Enter}');
+    expect(screen.getByText('"공지"에 대한 검색 결과가 없습니다.')).toBeInTheDocument();
+  });
+
   it('지정 용도·화면 유형·짝 불일치·사용 상태를 보인다', () => {
     render(<BoardMasterListClient />);
     const notice = rowOf('공지사항');

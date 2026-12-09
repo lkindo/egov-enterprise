@@ -61,7 +61,8 @@ import HelpClient from '../HelpClient';
 
 const openQnaTab = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.click(screen.getByRole('tab', { name: /1:1 Q&A 문의/ }));
-  await screen.findByText('문의 내역');
+  // 표 이름(caption)도 같은 글자라 글자로 집으면 모호해진다 — 화면 제목을 역할로 집는다.
+  await screen.findByRole('heading', { name: '문의 내역' });
 };
 
 /** 목록에도 '제목' 열이 있으므로 폼 조회는 모달 안으로 범위를 좁힌다. */
@@ -257,5 +258,15 @@ describe('도움말 Q&A — 상태와 범위를 사실대로 말한다', () => {
 
     expect(screen.queryByText(/나의 문의 내역/)).not.toBeInTheDocument();
     expect(screen.getByText(/공개된 문의를 함께 보여 줍니다/)).toBeVisible();
+  });
+
+  it('문의 표는 기본 이름(데이터 목록) 대신 화면 제목과 같은 이름으로 읽힌다', async () => {
+    const user = userEvent.setup();
+    harness.getQnas.mockResolvedValue({ list: [] });
+    render(<HelpClient />);
+    await openQnaTab(user);
+
+    expect(screen.getByRole('table', { name: '문의 내역' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: '데이터 목록' })).toBeNull();
   });
 });

@@ -69,21 +69,21 @@ describe('HelpClient 조회 상태', () => {
       await screen.findByText('도움말 항목 1');
     }
     const getList = tab === 'faq' ? harness.getFaqs : harness.getQnas;
-    await user.click(screen.getByRole('link', { name: /^1$/ }));
+    await user.click(screen.getByRole('button', { name: /^1$/ }));
     expect(screen.queryByText('자주 묻는 질문을 불러오는 중…')).toBeNull();
     for (let page = 1; page < Math.ceil(11 / pageSize); page++) {
-      await user.click(screen.getByRole('link', { name: '다음 페이지로 이동' }));
+      await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
       if (tab === 'faq') await screen.findByRole('button', { name: new RegExp(`도움말 항목 ${page * pageSize + 1}(?!\\d)`) });
       else await screen.findByText(`도움말 항목 ${page * pageSize + 1}`);
       expect(getList).toHaveBeenLastCalledWith(expect.objectContaining({ page: page + 1, size: pageSize }));
     }
     expect(screen.getByText('도움말 항목 11', { exact: false })).toBeVisible();
-    expect(screen.getByRole('link', { name: '다음 페이지로 이동' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: '다음 페이지로 이동' })).toHaveAttribute('aria-disabled', 'true');
 
     fireEvent.change(screen.getByRole('textbox', { name: '도움말 키워드 검색' }), { target: { value: '항목 11' } });
     await waitFor(() => expect(getList).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, keyword: '항목 11' })));
     expect(await screen.findByText('도움말 항목 11', { exact: false })).toBeVisible();
-    expect(screen.queryByRole('link', { name: '다음 페이지로 이동' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '다음 페이지로 이동' })).toBeNull();
 
     await user.click(screen.getByRole('tab', { name: tab === 'faq' ? /1:1 Q&A 문의/ : /FAQ 자주 묻는 질문/ }));
     const other = tab === 'faq' ? harness.getQnas : harness.getFaqs;
@@ -99,7 +99,7 @@ describe('HelpClient 조회 상태', () => {
     const user = userEvent.setup();
     render(<HelpClient />);
     await screen.findByRole('button', { name: /첫 페이지/ });
-    await user.click(screen.getByRole('link', { name: '다음 페이지로 이동' }));
+    await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
     await waitFor(() => expect(harness.getFaqs).toHaveBeenCalledTimes(2));
     fireEvent.change(screen.getByRole('textbox', { name: '도움말 키워드 검색' }), { target: { value: '새 검색' } });
     await screen.findByText('자주 묻는 질문을 불러오지 못했습니다.');
@@ -194,7 +194,7 @@ describe('HelpClient 조회 상태', () => {
     );
 
     expect(await screen.findByRole('button', { name: /첫 페이지 질문/ })).toBeInTheDocument();
-    await user.click(screen.getByRole('link', { name: '다음 페이지로 이동' }));
+    await user.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
 
     expect(await screen.findByText('자주 묻는 질문을 불러오지 못했습니다.')).toBeInTheDocument();
     expect(screen.queryByText('전체 화면 오류 경계')).toBeNull();

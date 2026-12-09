@@ -55,12 +55,17 @@ export function AuthorizationGroupMembers({ code, name, anonymous, protectedGran
   const [chosen, setChosen] = useState<ReadonlyMap<string, AuthorizationUserChoice>>(() => new Map());
   const revokeFlight = useSingleFlight();
   const [addOpen, setAddOpen] = useState(false);
+  /*
+   * 편집기는 이 탭을 숨긴 채 마운트해 두므로(forceMount) 두 조회는 다른 탭을 보는 동안에도 돈다. 그래서 첫 조회의 5xx 도 허브 전체를
+   * 오류 경계로 바꾸지 않는다 — 구성원 실패는 아래 경고와 '다시 시도'가, 부서 실패는 부서 이름 대신 부서 ID 와 전역 오류 알림이 말한다.
+   */
   const members = useQuery({
     queryKey: [...scope, 'group-members', code, page],
     queryFn: () => authorizationAdminService.getGroupMembers(code, page, PAGE_SIZE),
     retry: false,
+    throwOnError: false,
   });
-  const departments = useQuery({ queryKey: [...scope, 'departments'], queryFn: () => authorizationAdminService.getDepartments(), retry: false });
+  const departments = useQuery({ queryKey: [...scope, 'departments'], queryFn: () => authorizationAdminService.getDepartments(), retry: false, throwOnError: false });
   const departmentName = (id: string | null) => (id ? departments.data?.find((department) => department.id === id)?.name ?? id : '부서 없음');
   const total = members.data?.total;
   // 마지막 페이지를 비우면 앞 페이지로 돌아간다. 조회 중·오류일 때의 총수는 믿지 않는다.

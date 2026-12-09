@@ -35,6 +35,22 @@ describe('StandardDataTablePagination', () => {
     expect(screen.getByRole('button', { name: '10 페이지' })).toHaveAttribute('aria-current', 'page');
   });
 
+  it('좁은 폭에서는 번호 줄이 단추 크기를 줄이지 않고 줄을 바꿔 감싼 폭을 넘지 않는다', () => {
+    renderPager({ currentPage: 10, totalPages: 20 });
+    const nav = screen.getByRole('navigation', { name: '페이지 탐색' });
+    expect(nav).toHaveClass('max-w-full');
+    expect(within(nav).getByRole('list')).toHaveClass('flex-wrap', 'justify-center');
+  });
+
+  it('현재 쪽은 다크에서도 outline 변형의 채움·테두리 대신 주색 테두리를 쓰고 글자를 면에 바로 놓는다', () => {
+    renderPager({ currentPage: 2, totalPages: 3 });
+    const current = screen.getByRole('button', { name: '2 페이지' });
+    // outline 변형의 dark:bg-input-fill/30 위에서는 주색 글자 대비가 모자란다 — 병합에서 덮여야 한다.
+    expect(current).toHaveClass('text-primary', 'border-primary', 'dark:border-primary', 'dark:bg-transparent');
+    expect(current).not.toHaveClass('dark:bg-input-fill/30');
+    expect(current).not.toHaveClass('dark:border-input-fill');
+  });
+
   it('창이 처음·끝에 닿으면 5개를 채우고, 창에 붙은 쪽에는 생략부호를 두지 않는다', () => {
     const { unmount } = renderPager({ currentPage: 1, totalPages: 20 });
     expect(pageButtons()).toEqual({

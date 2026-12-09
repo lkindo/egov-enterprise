@@ -468,7 +468,8 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
             <PopoverTrigger asChild>
               <Button type="button" variant="ghost" size="sm" disabled={!dirty}>변경 내용 보기</Button>
             </PopoverTrigger>
-            <PopoverContent side="top" align="start" className="w-96 space-y-2 p-3" aria-label="저장하지 않은 권한 변경">
+            {/* 384px 미만 화면에서도 넘치지 않게 폭을 화면에 묶고, 화면 끝에 붙지 않게 여백을 둔다. */}
+            <PopoverContent side="top" align="start" collisionPadding={16} className="w-[min(24rem,calc(100vw-2rem))] space-y-2 p-3" aria-label="저장하지 않은 권한 변경">
               <p className="text-xs text-muted-foreground">저장하면 이 그룹을 배정받은 사용자에게 적용되며, 다른 그룹이 제공하는 같은 권한은 유지됩니다.</p>
               <div className="relative max-h-56 space-y-2 overflow-y-auto">
                 {([['추가', addedKeys], ['회수', removedKeys]] as const).map(([title, keys]) => keys.length > 0 && (

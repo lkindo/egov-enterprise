@@ -112,6 +112,9 @@ export default function SurveyClient() {
             ? `${item.srvyTtl || `${item.srvySn}번`} 설문 응답 열기`
             : `${item.srvyTtl || `${item.srvySn}번`} 설문 결과 보기`
         )}
+        rowActionText={(item) => (
+          getSurveyStatus(item, today) === 'active' && item.responded !== true ? '응답 열기' : '결과 보기'
+        )}
         emptyMessage="등록된 설문 조사가 없습니다."
         pagination={{
           currentPage: page,

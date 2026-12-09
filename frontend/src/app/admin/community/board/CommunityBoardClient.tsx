@@ -22,6 +22,7 @@ import { useBoardOptions } from '@/hooks/api/use-board-options';
 import { normalizeRouteKey } from '@/lib/navigation/url-state-values';
 import { usePageClamp } from '@/lib/hooks/use-page-clamp';
 import { communityKeys } from '@/queries/community-keys';
+import { failureMessage } from '@/lib/safe-error-log';
 
 const DEFAULT_BBS_ID = NOTICE_BOARD_ID; // 공지사항 기본값
 
@@ -87,7 +88,7 @@ function CommunityBoardContent() {
         <div className="flex items-center gap-4">
           <button
             onClick={() => router.push(`/admin/community/boards/insert-board-article?bbsId=${encodeURIComponent(bbsId)}`)}
-            className="h-[var(--control-h)] px-10 rounded-lg bg-surface-inverse text-surface-inverse-foreground font-bold tracking-widest text-xs hover:scale-105 active:scale-95 transition-all shadow-2xl flex items-center gap-3 group"
+            className="h-[var(--control-h)] px-10 rounded-lg bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground font-bold tracking-widest text-xs hover:scale-105 active:scale-95 transition-all shadow-2xl flex items-center gap-3 group"
           >
             <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform" aria-hidden="true" /> 새 게시글
           </button>
@@ -171,7 +172,7 @@ function CommunityBoardContent() {
             <div className="space-y-2">
               <h3 className="text-xl font-bold text-foreground tracking-tight">게시글을 불러오지 못했습니다</h3>
               <p className="text-sm font-medium text-muted-foreground max-w-md mx-auto leading-relaxed">
-                {error instanceof Error && error.message ? error.message : '네트워크 또는 서버 오류로 목록 조회에 실패했습니다.'}
+                {failureMessage(error, '네트워크 또는 서버 오류로 목록 조회에 실패했습니다.')}
               </p>
             </div>
             <Button type="button" onClick={() => void refetch()} className="gap-2">
@@ -246,26 +247,33 @@ function CommunityBoardContent() {
       </div>
 
       {/* 4. Footer Matrix */}
-      <div className="flex justify-center pt-10">
-        <div className="inline-flex flex-wrap items-center justify-center gap-6 px-10 py-4 bg-muted rounded-lg border border-border shadow-xl">
-          <div className="flex items-center gap-3">
-            <Sparkles size={16} className="text-primary" aria-hidden="true" />
-            <span className="text-xs font-bold text-muted-foreground tracking-widest">총 <span className="text-foreground font-mono">{totalCount.toLocaleString()}</span>건</span>
+      {/* 받은 값이 없으면(첫 조회 중·오프라인 멈춤) 총 건수를 모른다 — '총 0건'으로 단정하지 않는다. 실패면 모른다고 말한다. */}
+      {isError || boardData !== undefined ? (
+        <div className="flex justify-center pt-10">
+          <div className="inline-flex flex-wrap items-center justify-center gap-6 px-10 py-4 bg-muted rounded-lg border border-border shadow-xl">
+            <div className="flex items-center gap-3">
+              <Sparkles size={16} className="text-primary" aria-hidden="true" />
+              {isError ? (
+                <span className="text-xs font-bold text-muted-foreground">게시글 수를 확인할 수 없습니다.</span>
+              ) : (
+                <span className="text-xs font-bold text-muted-foreground tracking-widest">총 <span className="text-foreground font-mono">{totalCount.toLocaleString()}</span>건</span>
+              )}
+            </div>
+            {/* 쪽 번호는 공용 컴포넌트의 창(현재 쪽 둘레 5칸·처음·끝)으로 그린다. 전체 쪽 수만큼 단추를 만들면 글이 많은
+                게시판에서 단추가 수만 개가 된다. 한 쪽뿐이면 그리지 않는다. */}
+            {totalCount > PAGE_SIZE ? (
+              <>
+                <div className="w-px h-6 bg-border" />
+                {/* 공용 컴포넌트의 위 여백은 표 아래에 둘 때를 위한 것이다 — 이 줄에서는 총 건수와 높이를 맞춘다. 쪽 번호는 좁은
+                    화면에서 줄을 바꾼다 — 이 줄은 좌우 여백이 커서 한 줄로 두면 넘친다. */}
+                <div className="[&>div]:mt-0 [&_ul]:flex-wrap [&_ul]:justify-center">
+                  <PagePagination total={totalCount} page={page} size={PAGE_SIZE} onPageChange={setPage} />
+                </div>
+              </>
+            ) : null}
           </div>
-          {/* 쪽 번호는 공용 컴포넌트의 창(현재 쪽 둘레 5칸·처음·끝)으로 그린다. 전체 쪽 수만큼 단추를 만들면 글이 많은
-              게시판에서 단추가 수만 개가 된다. 한 쪽뿐이면 그리지 않는다. */}
-          {totalCount > PAGE_SIZE ? (
-            <>
-              <div className="w-px h-6 bg-border" />
-              {/* 공용 컴포넌트의 위 여백은 표 아래에 둘 때를 위한 것이다 — 이 줄에서는 총 건수와 높이를 맞춘다. 쪽 번호는 좁은
-                  화면에서 줄을 바꾼다 — 이 줄은 좌우 여백이 커서 한 줄로 두면 넘친다. */}
-              <div className="[&>div]:mt-0 [&_ul]:flex-wrap [&_ul]:justify-center">
-                <PagePagination total={totalCount} page={page} size={PAGE_SIZE} onPageChange={setPage} />
-              </div>
-            </>
-          ) : null}
         </div>
-      </div>
+      ) : null}
     </div>
   );
 }

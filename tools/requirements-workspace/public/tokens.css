@@ -1,9 +1,9 @@
 /*
  * eGov Enterprise 시안 토큰 키트 — 생성물, 직접 고치지 않는다(pnpm -C frontend run prototype:kit).
  * 값의 정본은 아래 원본이다. 이 파일은 그 값을 그대로 옮긴다.
- *   - src/styles/themes/premium.css sha256:2c1b640c9ab9318d342af93ab00809c721bae9e464810d86dea0c376a058ec45
- *   - src/styles/themes/krds-aligned.css sha256:b9fb2b88e7ce8d26f49e95551cd3f3a352ca9a5e767c58b906beb8a45ac012f3
- *   - src/app/globals.css sha256:02e3c62204cdef0482fae5bae67fd2bb8341be123acb0a11467c452c4c874402
+ *   - src/styles/themes/premium.css sha256:f9e839c8e2aba0fb400871213cdedc2c54eff795e47b8b364fb5a1187a0bfdad
+ *   - src/styles/themes/krds-aligned.css sha256:d7e20cd471d0eb8b27b197239cfcffdd78d2e0ee7cbc884be7ee6fd31d1c46d5
+ *   - src/app/globals.css sha256:44b4bad1cd3dd0906085bf252ff0c59f4827dda9d0089b3327be44e751b9c211
  * 쓰는 법: <html data-brand-theme="premium"> 또는 "krds-aligned", 다크는 class="dark".
  *   배경과 글자는 시맨틱 짝(예: var(--color-primary) 위에 var(--color-primary-foreground))으로만 쓰고 hex 를 새로 고르지 않는다.
  */
@@ -178,11 +178,17 @@
        2~3:1 로 떨어져, 소비자들이 dark:text-emerald-400 류 리터럴로 메워 왔다(색상 가드 census 잔존分).
        같은 hue/sat 축에서 종전 리터럴(-400 계열)과 유사한 명도로 올려 시각 연속성을 지키고
        리터럴을 토큰으로 회수한다. 실측(card 11.2% / background 4.3% 기준):
-       emerald 10.37/11.58 · rose 6.76/7.55 · amber 9.20/10.28 · orange 7.48/8.35 — 전부 AA(4.5:1) 이상. */
+       emerald 10.37/11.58 · rose 6.76/7.55 · amber 9.20/10.28 · orange 7.48/8.35 · blue 5.68/6.35 ·
+       indigo 6.05/6.76 · purple 5.82/6.50 — 전부 AA(4.5:1) 이상.
+       blue·indigo·purple 은 자기 색 /10 틴트 위 글자로도 쓰여 card 위 틴트에서도 잰다: 4.97 · 5.25 · 5.09
+       (purple 을 chart-4 의 68% 로 두면 틴트 위가 AA 에 못 미친다). */
     --hub-emerald: 142.1 70.6% 58%;
     --hub-rose: 346.8 77.2% 71%;
     --hub-amber: 37.9 94.1% 56%;
     --hub-orange: 24.6 95% 61%;
+    --hub-blue: 219 100% 66%;
+    --hub-indigo: 243 75% 74%;
+    --hub-purple: 262.1 83.3% 72%;
 
     --chart-1: 217.2 91.2% 59.8%;
     --chart-2: 142.1 70.6% 58%;
@@ -336,11 +342,16 @@
     --success-emphasis: 142 70% 55%; /* 142 70% 55% DEVIATION: 공식 success 단계 중 다크 4.5:1 을 만족하는 유채색 없음(50=4.03) — premium 다크값 유지 */
     /* hub 장식 액센트 다크 전경값 — 라이트 축(hue/sat)을 유지하고 명도만 올린 DEVIATION.
        실측(card 12.9% / background 8% 기준): emerald 8.50/9.68 · rose 5.61/6.39 ·
-       amber 9.05/10.31 · orange 5.68/6.46 — 전부 AA(4.5:1) 이상. */
+       amber 9.05/10.31 · orange 5.68/6.46 · blue 6.10/6.95 · indigo 6.25/7.12 · purple 6.31/7.19
+       — 전부 AA(4.5:1) 이상. blue·indigo·purple 은 자기 색 /10 틴트 위 글자로도 쓰여 card 위 틴트에서도
+       잰다: 5.19 · 5.31 · 5.35. */
     --hub-emerald: 133.1 59.8% 58%;
     --hub-rose: 354.9 65.1% 68%;
     --hub-amber: 40.2 100% 55%;
     --hub-orange: 17.5 88.3% 60%;
+    --hub-blue: 218.8 90.4% 70%;
+    --hub-indigo: 211.9 69.6% 66%;
+    --hub-purple: 262.1 83.3% 76%;
     --chart-1: 219.2 90.4% 63.1%; /* #4C87F6 primary-40 */
     --chart-2: 133.1 59.8% 58%;
     --chart-3: 40.2 100% 55%;

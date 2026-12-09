@@ -89,6 +89,20 @@ describe('application error boundaries', () => {
     expect(reset).toHaveBeenCalled();
   });
 
+  it('루트 경계의 재시도 단추 호버 면은 반투명이 아니라 Button destructive 변형과 같은 섞은 색이다', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ErrorBoundary error={new Error('failure')} reset={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    const retry = screen.getByRole('button', { name: /다시 시도하기/ });
+    expect(retry).toHaveClass('bg-destructive', 'hover:bg-[color-mix(in_oklab,var(--color-destructive)_90%,var(--color-foreground))]');
+    expect(retry).not.toHaveClass('hover:bg-destructive/90');
+    // 기본 변형의 primary 호버는 뒤에 준 destructive 호버에 밀려 남지 않는다.
+    expect(retry.className).not.toContain('var(--color-primary)');
+  });
+
   it('does not expose a fatal error message or client-supplied digest', () => {
     const reset = vi.fn();
     const privateMessage = 'Bearer private-token at https://internal.example/users/42';
@@ -100,7 +114,7 @@ describe('application error boundaries', () => {
     expect(view.queryByText(privateMessage, { exact: false })).not.toBeInTheDocument();
     expect(view.queryByText('오류 세부 정보는 안전하게 숨겨졌습니다.')).not.toBeNull();
     expect(view.queryByText('FATAL-7', { exact: false })).not.toBeInTheDocument();
-    fireEvent.click(view.getByRole('button', { name: /시스템 리셋 및 복구/ }));
+    fireEvent.click(view.getByRole('button', { name: /다시 시도/ }));
     expect(reset).toHaveBeenCalledOnce();
   });
 
@@ -159,10 +173,10 @@ describe('application error boundaries', () => {
 
   it('global-error uses AA-contrast inverse-muted text and rose-600 recovery action without muted-foreground or raw slate', () => {
     const view = renderGlobalError(Object.assign(new Error('failure'), { digest: '3441716416' }));
-    const description = view.getByText(/애플리케이션 전역 레이어에서/);
+    const description = view.getByText(/예상치 못한 문제가 발생하여 화면을 표시할 수 없습니다/);
     const hiddenDetailNotice = view.getByText('오류 세부 정보는 안전하게 숨겨졌습니다.');
     const digestParagraph = view.getByText('3441716416').closest('p');
-    const retryButton = view.getByRole('button', { name: /시스템 리셋 및 복구/ });
+    const retryButton = view.getByRole('button', { name: /다시 시도/ });
 
     expect(description).toHaveClass('text-surface-inverse-muted');
     expect(description).not.toHaveClass('text-muted-foreground');
@@ -175,6 +189,19 @@ describe('application error boundaries', () => {
     expect(digestParagraph).not.toHaveClass('text-slate-300');
     expect(retryButton).toHaveClass('bg-rose-600');
     expect(retryButton).not.toHaveClass('bg-rose-500');
+  });
+
+  it('global-error 는 루트 레이아웃 대신 그려지므로 스스로 main 랜드마크를 두고, 재시도 이름은 실제 동작(다시 그리기)을 말한다', () => {
+    const view = renderGlobalError(Object.assign(new Error('failure'), { digest: '3441716416' }));
+    const main = view.getByRole('main');
+    const retryButton = view.getByRole('button', { name: /다시 시도하기/ });
+
+    expect(main).toContainElement(view.getByRole('heading', { level: 1 }));
+    expect(main).toContainElement(retryButton);
+    expect(view.queryByText(/전역 레이어|리셋|복구/)).toBeNull();
+    // 한국어에는 대문자 변환이 없고 넓은 자간만 붙는다 — 영어는 문장 전체가 대문자가 된다.
+    expect(retryButton).not.toHaveClass('uppercase');
+    expect(retryButton).not.toHaveClass('tracking-widest');
   });
 
   it('[DIP B5 F11] digest 가 없으면 참조 번호 줄을 두지 않는다', () => {

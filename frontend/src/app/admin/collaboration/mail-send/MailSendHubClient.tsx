@@ -104,11 +104,13 @@ export default function MailSendHubClient() {
    * [2026-09-26 DIP B5 F7] 이 배포에 SMTP 가 없으면 접수는 되지만 모든 메일이 실패로 기록된다. 보내기 전에 알린다.
    * 판정할 수 없으면(조회 중·실패) 경고하는 쪽으로 기운다 — 문자 작성 화면과 같은 규칙이다.
    */
-  const { data: deliveryStatus } = useQuery({
+  const { data: deliveryStatus, isError: isDeliveryStatusError } = useQuery({
     queryKey: ['mail-delivery-status'],
     queryFn: () => mailService.getDeliveryStatus(),
     // 이 조회도 발송 권한(MAIL_SEND)을 요구한다. 보낼 수 없는 사람에게 403 과 '설정을 확인하지 못했습니다' 를 띄우지 않는다.
     enabled: canSendMail,
+    // 실패는 아래 '설정을 확인하지 못했습니다' 고지가 알린다 — 보조 조회의 첫 5xx 로 작성 화면 전체를 오류 경계로 바꾸지 않는다.
+    throwOnError: false,
   });
   const deliveryConfigured = deliveryStatus?.deliveryConfigured === true;
 
@@ -231,7 +233,14 @@ export default function MailSendHubClient() {
           >
             <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
             <div className="space-y-1 text-xs font-bold leading-relaxed text-foreground">
-              <p>{deliveryStatus ? '이 배포에는 메일 발송 설정(SMTP)이 없어 지금은 메일이 실제로 발송되지 않습니다.' : '메일 발송 설정을 확인하지 못했습니다.'}</p>
+              {/* 조회 중과 실패를 가른다 — 조회 중에 '확인하지 못했습니다'라고 하면 SMTP 가 있는 배포에서도 실패처럼 읽힌다. */}
+              <p>
+                {deliveryStatus
+                  ? '이 배포에는 메일 발송 설정(SMTP)이 없어 지금은 메일이 실제로 발송되지 않습니다.'
+                  : isDeliveryStatusError
+                    ? '메일 발송 설정을 확인하지 못했습니다.'
+                    : '메일 발송 설정을 확인하는 중입니다.'}
+              </p>
               <p className="font-normal">
                 발송을 누르면 요청은 이력에 남지만 결과가 ‘실패’로 기록될 수 있습니다. 발신 이력에서 확인할 수 있습니다.
               </p>
@@ -256,8 +265,7 @@ export default function MailSendHubClient() {
               </div>
               <div className="flex items-center gap-3">
                 {selectedRecipients.length > 0 && (
-                  // palette-frozen: bg-emerald-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-                  <Badge className="bg-emerald-500 text-white border-none font-bold text-xs px-3 py-1.5 rounded-lg tracking-tight animate-in zoom-in duration-300">
+                  <Badge variant="success" size="sm" className="animate-in zoom-in duration-300">
                     {selectedRecipients.length}명 선택됨
                   </Badge>
                 )}
@@ -317,7 +325,7 @@ export default function MailSendHubClient() {
                     {...validation.fieldProps('recipients')}
                     data-testid="mail-recipient-input"
                     placeholder={`이메일 주소를 직접 입력하거나 ‘수신자 찾기’로 ${pickerSourceLabel}에서 고르세요`}
-                    className="font-bold tracking-tight bg-muted border-none rounded-lg focus-visible:ring-2 focus-visible:ring-primary/20 transition-all placeholder:text-muted-foreground"
+                    className="font-bold tracking-tight transition-all placeholder:text-muted-foreground"
                     value={recipientSearch}
                     onChange={(e) => {
                       validation.clearError('recipients');
@@ -439,7 +447,7 @@ export default function MailSendHubClient() {
               type="button"
               variant="outline"
               onClick={() => router.back()}
-              className="flex-1 sm:flex-none px-10 rounded-lg border-2 font-bold tracking-tight text-xs hover:bg-muted transition-all bg-card"
+              className="flex-1 sm:flex-none px-10 rounded-lg border-2 font-bold tracking-tight text-xs hover:bg-muted hover:text-foreground transition-all bg-card"
             >
               취소
             </Button>
@@ -448,7 +456,7 @@ export default function MailSendHubClient() {
               type="submit"
               data-testid="mail-send-btn"
               disabled={isSubmitting}
-              className="flex-1 sm:flex-none px-12 rounded-lg bg-surface-inverse text-surface-inverse-foreground font-bold tracking-tight text-xs hover:scale-105 active:scale-95 transition-all shadow-2xl gap-3 group"
+              className="flex-1 sm:flex-none px-12 rounded-lg bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground font-bold tracking-tight text-xs hover:scale-105 active:scale-95 transition-all shadow-2xl gap-3 group"
             >
               {isSubmitting ? (
                 <span className="animate-pulse">발송 중...</span>

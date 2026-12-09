@@ -58,7 +58,7 @@ export function useWorkHubTabStrip(activeHref: string): WorkHubTabStrip {
             onClick={() => router.push(tab.href, { scroll: false })}
             className={cn(
               'flex h-[var(--control-h-sm)] items-center rounded px-4 text-xs font-bold transition-colors',
-              tab.id === activeId ? 'bg-muted text-primary' : 'text-muted-foreground hover:text-foreground',
+              tab.id === activeId ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
             )}
           >
             {tab.label}

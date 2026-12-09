@@ -117,6 +117,22 @@ describe('RichTextEditor toolbar accessibility', () => {
     expect(editable).toHaveAttribute('aria-multiline', 'true');
   });
 
+  // 편집 면 초점은 감싼 틀의 경계(ring 토큰)로 보인다 — primary/20 경계는 흰 면 대비 1.38:1 이라 거의 보이지 않는다.
+  //   편집 면의 outline-none 은 강제 색상 모드에서 그 경계마저 시스템 색이 되어 초점이 사라지므로 초점일 때만 윤곽선을 남긴다.
+  it('편집 면과 감싼 틀이 3:1 을 넘는 초점 경계를 쓴다', () => {
+    const { container } = render(<RichTextEditor value="" onChange={vi.fn()} aria-label="본문" />);
+    const tokens = (el: Element | null) => (el?.getAttribute('class') ?? '').split(/\s+/);
+
+    const editable = screen.getByRole('textbox', { name: '본문' });
+    expect(tokens(editable)).toContain('focus-visible:outline-hidden');
+    expect(tokens(editable)).not.toContain('outline-none');
+
+    const frame = container.firstElementChild;
+    expect(frame).toContainElement(editable);
+    expect(tokens(frame)).toContain('focus-within:border-ring');
+    expect(tokens(frame)).not.toContain('focus-within:border-primary/20');
+  });
+
   it('아이콘 도구에 한국어 이름과 도움말을 제공하고 토글 상태를 노출한다', () => {
     render(<RichTextEditor value="" onChange={vi.fn()} />);
 

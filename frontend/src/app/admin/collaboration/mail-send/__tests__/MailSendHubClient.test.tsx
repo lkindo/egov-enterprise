@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import MailSendHubClient from '../MailSendHubClient';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { useRecipientAddressBook } from '@/app/components/ui/recipient-picker-sources';
 import { inProjection } from '@/test-utils/projection';
 
@@ -123,11 +124,47 @@ describe('MailSendHubClient 발송 가능 상태 (DIP B5 F7)', () => {
     await waitFor(() => expect(screen.queryByText(/메일 발송 설정/)).not.toBeInTheDocument());
   });
 
-  it('상태를 확인하지 못하면 안심시키지 않고 확인하지 못했다고 말한다', async () => {
-    mocks.getDeliveryStatus.mockRejectedValue(new Error('network'));
+  it('상태를 확인하지 못하면 안심시키지 않고 확인하지 못했다고 말한다 — 거절 뒤에만', async () => {
+    let rejectStatus!: (reason?: unknown) => void;
+    mocks.getDeliveryStatus.mockReturnValue(new Promise((_, reject) => { rejectStatus = reject; }));
     renderCompose();
 
+    await waitFor(() => expect(mocks.getDeliveryStatus).toHaveBeenCalled());
+    expect(screen.queryByText('메일 발송 설정을 확인하지 못했습니다.')).not.toBeInTheDocument();
+
+    await act(async () => rejectStatus(new Error('network')));
     expect(await screen.findByText('메일 발송 설정을 확인하지 못했습니다.')).toBeInTheDocument();
+    expect(screen.queryByText('메일 발송 설정을 확인하는 중입니다.')).not.toBeInTheDocument();
+  });
+
+  it('조회 중에는 실패로 단정하지 않고 확인하는 중이라고 말하며 경고는 그대로 둔다', async () => {
+    mocks.getDeliveryStatus.mockReturnValue(new Promise(() => {}));
+    renderCompose();
+
+    await waitFor(() => expect(mocks.getDeliveryStatus).toHaveBeenCalled());
+    expect(screen.getByText('메일 발송 설정을 확인하는 중입니다.')).toBeInTheDocument();
+    expect(screen.queryByText('메일 발송 설정을 확인하지 못했습니다.')).not.toBeInTheDocument();
+    // 판정할 수 없는 동안에도 결과가 실패로 남을 수 있다는 경고는 보인다(기존 의도).
+    expect(screen.getByText(/결과가 ‘실패’로 기록될 수 있습니다/)).toBeInTheDocument();
+  });
+
+  // 앱 QueryClient 는 데이터 없는 첫 조회의 5xx 를 오류 경계로 올린다. 이 조회는 보조 조회라 고지로만 알리고 작성 화면은 남는다.
+  it('🚨 상태 조회가 5xx 로 실패해도 작성 화면을 오류 경계로 바꾸지 않고 확인하지 못했다고 말한다', async () => {
+    mocks.getDeliveryStatus.mockRejectedValue(Object.assign(new Error('HTTP 503'), { response: { status: 503 } }));
+    const client = createAppQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <MailSendHubClient />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(client.getQueryState(['mail-delivery-status'])?.status).toBe('error'), { timeout: 5000 });
+    // 캐시가 실패로 바뀐 뒤 화면이 그 상태로 다시 그려질 때까지 기다린다 — 오류 경계로 올라가면 이 렌더에서 던진다.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(screen.getByText('메일 발송 설정을 확인하지 못했습니다.')).toBeInTheDocument();
+    expect(screen.getByTestId('mail-send-btn')).toBeInTheDocument();
   });
 
   it('1초마다 화면 전체를 다시 그리던 현재 시각 장식을 두지 않는다', () => {

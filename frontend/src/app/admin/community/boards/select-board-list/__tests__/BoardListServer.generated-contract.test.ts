@@ -119,6 +119,22 @@ describe('BoardListServer generated 경계', () => {
     expect(boardUserService.getBoardMeta).toHaveBeenCalledTimes(3);
   });
 
+  it('목록 조회 실패는 서버가 준 사유만 넘기고, 그 밖의 오류 원문은 고정 문장으로 바꾼다', async () => {
+    const params = { bbsId: 'BBS_1', page: 1, searchWrd: '', searchCnd: '', orderBy: '' };
+    boardUserService.getBoardMeta.mockResolvedValue(null);
+
+    client.getRaw.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 403'), {
+      response: { status: 403, data: { message: '이 게시판을 볼 권한이 없습니다.' } },
+    }));
+    await expect(getInitialBoardData(params)).resolves.toMatchObject({ fetchError: '이 게시판을 볼 권한이 없습니다.' });
+
+    // 서버 쪽 연결 오류 원문에는 내부 주소가 섞일 수 있다 — 화면으로 넘기지 않는다.
+    client.getRaw.mockRejectedValueOnce(Object.assign(new Error('connect ECONNREFUSED 10.0.0.5:8080'), { isAxiosError: true }));
+    const result = await getInitialBoardData(params);
+    expect(result.fetchError).toBe('게시글 목록을 불러오지 못했습니다.');
+    expect(result.list).toEqual([]);
+  });
+
   it('토큰이 없으면 어떤 HTTP 경계도 실행하지 않는다', async () => {
     cookieState.accessToken = undefined;
 

@@ -16,6 +16,7 @@ import { AdminPasswordResetForm } from '@/components/admin/user/AdminPasswordRes
 import { DepartmentForm, type DeptFormValues } from '@/components/admin/user/DepartmentForm';
 import { UserManageForm, type UserFormValues } from '@/components/admin/user/UserManageForm';
 import { useAuth } from '@/contexts/AuthContext';
+import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
@@ -184,6 +185,9 @@ export default function UserOrgHubClient({
   const { isPending, activeTab, router, userPage, userPageSize, goToPage, handleTabChange, handlePageSizeChange } = useUserOrgNavigation({ defaultTab, setSelectedItemId });
   const dialogs = useUserOrgDialogs(actionRequestRef, selectedItemId);
   const { isUserModalOpen, setIsUserModalOpen, isPasswordModalOpen, setIsPasswordModalOpen, isDeptModalOpen, setIsDeptModalOpen, formMode } = dialogs;
+  // 사용자 창의 Esc·배경·X 와 '취소'는 같은 확인을 거친다 — 바뀐 입력이 있는지는 폼만 알아 폼이 알려 준다. 저장에 성공해 닫을 때는 묻지 않는다.
+  const [isUserFormDirty, setIsUserFormDirty] = useState(false);
+  const requestCloseUserModal = useDirtyCloseGuard(isUserFormDirty, dialogs.handleCloseUserModal);
 
   const { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersError, usersError, refetchUsers, users } = useUserOrgUsers({
     activeTab, searchKeyword, userPage, userPageSize, initialUsers,
@@ -375,10 +379,11 @@ export default function UserOrgHubClient({
               />
             ) : (
               <StandardDataTable<UserManage>
+                accessibleLabel="사용자 목록"
                 columns={userColumns as Column<UserManage>[]} data={users} loading={isUsersLoading}
                 error={isUsersError ? (usersError as Error) : null} onRetry={() => refetchUsers()}
                 onRowClick={(item) => { if (item.userId) setSelectedItemId(item.userId); }}
-                rowActionLabel={(item) => `${item.userNm || item.userId || '사용자'} 상세 열기`} keyField="userId"
+                rowActionLabel={(item) => `${item.userNm || item.userId || '사용자'} 상세 열기`} rowActionText="상세 열기" keyField="userId"
                 emptyMessage={hasUserFilter && !searchKeyword.trim() ? '조건에 맞는 사용자가 없습니다.' : emptyResultMessage(searchKeyword, '데이터가 존재하지 않습니다.')}
                 enableSelection={canChangeUserStatus || canMoveUserDept || canDeleteUser}
                 bulkActions={userBulkActions} className="border-none shadow-none bg-transparent"
@@ -398,16 +403,17 @@ export default function UserOrgHubClient({
           </div>
         </MasterDetailLayout>
       )}
-      <StandardModal isOpen={isUserModalOpen} onClose={dialogs.handleCloseUserModal} title={formMode === 'create' ? '신규 사용자 등록' : '사용자 정보 수정'} maxWidth="2xl">
+      {/* 닫기 처리기는 쓰기가 하나라도 진행 중이면 아무것도 하지 않는다 — 그동안 Esc·배경·X 도 같은 잠금(isSaving)으로 막는다. */}
+      <StandardModal isOpen={isUserModalOpen} onClose={requestCloseUserModal} closeDisabled={isSaving} title={formMode === 'create' ? '신규 사용자 등록' : '사용자 정보 수정'} maxWidth="2xl">
         <UserManageForm
           key={formMode === 'edit' ? `edit-${selectedUserDetail?.userId ?? ''}-detail` : 'create'}
           mode={formMode} initialData={formMode === 'edit' ? (selectedUserDetail as UserManage | undefined) : undefined}
-          departments={departments} onSubmit={onUserSubmit} onCancel={dialogs.handleCloseUserModal}
+          departments={departments} onSubmit={onUserSubmit} onCancel={requestCloseUserModal} onDirtyChange={setIsUserFormDirty}
           onCheckLoginId={canCreateUser ? (userId) => userAdminService.isLoginIdRegistered(userId) : undefined}
           isPending={activeWriteOperation === 'user-form'} externalBusy={activeWriteOperation !== null && activeWriteOperation !== 'user-form'} canChangeDepartment={canMoveUserDept}
         />
       </StandardModal>
-      <StandardModal isOpen={isPasswordModalOpen} onClose={dialogs.handleClosePasswordModal} title="비밀번호 초기화" maxWidth="md">
+      <StandardModal isOpen={isPasswordModalOpen} onClose={dialogs.handleClosePasswordModal} closeDisabled={isSaving} title="비밀번호 초기화" maxWidth="md">
         <AdminPasswordResetForm
           key={`password-reset-${String(selectedItemId ?? '')}`}
           targetLabel={`${(selectedItem as UserManage)?.userNm ?? ''}${selectedItemId ? `(${String(selectedItemId)})` : ''}`.trim() || String(selectedItemId ?? '')}
@@ -415,7 +421,7 @@ export default function UserOrgHubClient({
           isPending={activeWriteOperation === 'password-reset'} externalBusy={activeWriteOperation !== null && activeWriteOperation !== 'password-reset'}
         />
       </StandardModal>
-      <StandardModal isOpen={isDeptModalOpen} onClose={dialogs.handleCloseDeptModal} title={formMode === 'create' ? '신규 부서 등록' : '부서 정보 수정'} maxWidth="lg">
+      <StandardModal isOpen={isDeptModalOpen} onClose={dialogs.handleCloseDeptModal} closeDisabled={isSaving} title={formMode === 'create' ? '신규 부서 등록' : '부서 정보 수정'} maxWidth="lg">
         <DepartmentForm
           mode={formMode} initialData={formMode === 'edit' ? (selectedItem as Department) : undefined}
           parentOptions={flattenedDepts.filter((dept) => dept.ognzId).map((dept) => ({ ognzId: dept.ognzId as string, label: `${'　'.repeat(dept.depth)}${dept.ognzNm ?? dept.ognzId}` }))}

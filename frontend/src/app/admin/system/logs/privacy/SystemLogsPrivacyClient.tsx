@@ -15,6 +15,7 @@ import { exportPrivacyLogsOperation } from '@/types/generated-operations';
 import { FileDown } from 'lucide-react';
 import { useToast } from '@/app/components/ui/toast';
 import { StandardDataTable, Column, type ServerSortState } from '@/app/components/ui/standard-data-table';
+import { Button } from '@/components/ui/button';
 import { Calendar, User, Tag } from 'lucide-react';
 import { usePageParam } from '../use-log-url-state';
 import { useAuth } from '@/contexts/AuthContext';
@@ -137,7 +138,7 @@ const SystemLogsPrivacyClient = () => {
         {
             header: '조회자 IP',
             accessor: (item: PrivacyLog) => (
-                <div className="font-mono text-xs font-bold text-muted-foreground/70 tabular-nums">
+                <div className="font-mono text-xs font-bold text-muted-foreground tabular-nums">
                     {item.dmndUserIpAddr || '-'}
                 </div>
             ),
@@ -156,14 +157,16 @@ const SystemLogsPrivacyClient = () => {
             toolbarActions={
                 /* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 현재 페이지 반출과 다르다. */
                 canExport ? (
-                <button
+                <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={handleFullExport}
-                    className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-primary/40 px-3 text-xs font-bold text-primary transition-colors hover:bg-primary/5"
+                    className="gap-2 border-primary/40 text-xs font-bold text-primary hover:bg-primary/5 hover:text-primary"
                 >
                     <FileDown size={16} aria-hidden="true" />
                     전체 결과 엑셀 다운로드
-                </button>
+                </Button>
                 ) : undefined
             }
             filter={

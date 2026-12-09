@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { AbsenceBadge } from '@/app/components/ui/absence-badge';
+import { EmptyStateDisplay } from '@/app/components/ui/status-displays';
 import { PagePagination } from '@/components/common/PagePagination';
 import { SANCTION_STATUS, type InformalSanctionDto } from '@/services/business/user/approval/ApprovalUserService';
 import { documentLabel } from './approval-decision';
@@ -99,10 +100,9 @@ export function ApprovalQueueList({
           </Button>
         </div>
       ) : list.length === 0 ? (
-        <div role="status" className="rounded-md border border-dashed border-border p-6 text-center">
-          <p className="text-sm font-semibold text-foreground">
-            {emptyText}
-          </p>
+        // EmptyStateDisplay 는 role 이 없다 — 감싸는 상자가 상태 알림을 맡는다.
+        <div role="status">
+          <EmptyStateDisplay message={emptyText} className="rounded-md border border-dashed border-border px-6" />
         </div>
       ) : (
         <ul aria-label={`${listLabel} 목록`} className="space-y-2">

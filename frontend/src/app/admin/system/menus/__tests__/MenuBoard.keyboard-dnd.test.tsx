@@ -72,7 +72,7 @@ beforeEach(() => {
 describe('키보드 끌기(실제 dnd-kit)', () => {
   it('놓을 수 없는 자리에 놓으면 끌기 안내도 옮겼다고 말하지 않고, 화면 안내가 이유를 말한다', async () => {
     await renderClient();
-    fireEvent.click(screen.getByRole('button', { name: /^빈 영역 ID: / }));
+    fireEvent.click(screen.getByRole('button', { name: /^빈 영역 메뉴 ID: / }));
     fireEvent.click(screen.getByRole('button', { name: '메뉴 삭제' }));
     fireEvent.click(screen.getByRole('tab', { name: /^업무/ }));
 
@@ -109,7 +109,7 @@ describe('키보드 끌기(실제 dnd-kit)', () => {
     handle.focus();
     fireEvent.keyDown(handle, { key: ' ', code: 'Space' });
     await tick();
-    expect(screen.getByRole('button', { name: /^결재 ID: / })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: /^결재 메뉴 ID: / })).toHaveAttribute('aria-current', 'true');
     expect(handle).toHaveFocus();
     fireEvent.keyDown(document, { key: 'Escape', code: 'Escape' });
     await tick();

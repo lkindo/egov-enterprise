@@ -60,6 +60,56 @@ describe('StandardDataTable 접근성', () => {
     expect(theadRule.slice(0, theadRule.indexOf('}'))).not.toMatch(/visibility|display:\s*none/);
   });
 
+  it('좁은 화면 카드 스택에서는 스크롤 상자의 세로 상한만 풀어 카드가 상자 안에서 잘리지 않는다', () => {
+    const css = readFileSync(join(__dirname, '../../../globals.css'), 'utf8');
+    const start = css.indexOf('@media (max-width: 767px)');
+    // 카드 규칙과 같은 미디어 블록 안이어야 카드 전환과 높이 해제 사이에 틈이 없다.
+    const narrowBlock = css.slice(start, css.indexOf('@media', start + 1));
+    const selector = 'div[data-slot="standard-data-table-scroll-region"] {';
+    expect(narrowBlock).toContain(selector);
+    const regionRule = narrowBlock.slice(narrowBlock.indexOf(selector));
+    const body = regionRule.slice(0, regionRule.indexOf('}'));
+    expect(body).toContain('max-height: none');
+    // 가로 넘침을 가두는 overflow 는 풀지 않는다(스크롤 상자 계약).
+    expect(body).not.toMatch(/overflow/);
+  });
+
+  it('좁은 화면 카드는 한국어 열 이름을 벌리지 않고, 긴 값·열 max-w·빈/오류 행이 카드 틀을 깨지 않는다', () => {
+    const css = readFileSync(join(__dirname, '../../../globals.css'), 'utf8');
+    const start = css.indexOf('@media (max-width: 767px)');
+    const narrowBlock = css.slice(start, css.indexOf('@media', start + 1));
+    // 같은 선택자가 블록 첫머리의 display:block 묶음에도 있어 마지막 규칙(카드 격자)을 고른다.
+    const ruleBody = (selector: string) => {
+      const at = narrowBlock.lastIndexOf(`${selector} {`);
+      expect(at, selector).toBeGreaterThan(-1);
+      const rest = narrowBlock.slice(at);
+      return rest.slice(0, rest.indexOf('}'));
+    };
+
+    // 열 이름 라벨에 대문자 변환·넓은 자간을 주면 한국어 라벨이 글자마다 벌어진다.
+    const label = ruleBody('.standard-data-table-responsive > tbody > tr > td::before');
+    expect(label).toContain('letter-spacing: 0.025em');
+    expect(label).toContain('text-transform: none');
+    expect(label).not.toMatch(/uppercase/);
+    // 값 칸의 최소가 min-content 면 끊을 곳 없는 긴 값(URL·토큰)이 카드 밖으로 나간다. 열 className 의 max-w 는 카드에서 푼다.
+    const cell = ruleBody('.standard-data-table-responsive > tbody > tr > td');
+    expect(cell).toContain('grid-template-columns: minmax(5rem, 38%) minmax(0, 1fr)');
+    expect(cell).toContain('overflow-wrap: anywhere');
+    expect(cell).toContain('max-width: none');
+    expect(ruleBody('.standard-data-table-responsive > tbody > tr > td:not([data-label])'))
+      .toContain('grid-template-columns: minmax(0, 1fr)');
+    // 빈 결과·오류 행(colSpan 칸)에 카드 테두리를 그리면 스크롤 상자 안에 상자가 또 생긴다.
+    expect(ruleBody('.standard-data-table-responsive > tbody > tr:has(> td[colspan])')).toContain('border: 0');
+
+    // 그 선택자가 고르는 것은 빈·오류 행뿐이다 — 데이터 행 칸에는 colSpan 이 없어 카드로 남는다.
+    const { unmount } = render(<StandardDataTable columns={columns} data={[]} keyField="id" />);
+    expect(screen.getByTestId('empty-table-msg')).toHaveAttribute('colspan');
+    unmount();
+    render(<StandardDataTable columns={columns} data={rows} keyField="id" />);
+    const dataCells = within(screen.getAllByRole('rowgroup')[1]!).getAllByRole('cell');
+    expect(dataCells.some((cellElement) => cellElement.hasAttribute('colspan'))).toBe(false);
+  });
+
   it('끝 페이지의 다음 버튼은 disabled 가 아니라 aria-disabled 라 누른 뒤에도 포커스가 남는다', async () => {
     const onPageChange = vi.fn();
     render(

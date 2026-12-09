@@ -5,6 +5,7 @@ import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useQueryClient, useMutation } from '@tanstack/react-query';
 import { boardUserService } from '@/services/business/user/board/BoardUserService';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { failureMessage } from '@/lib/safe-error-log';
 import Link from 'next/link';
 import { useSearchParams, usePathname, useRouter } from 'next/navigation';
 import { useBoardList, type BoardListParams } from '@/hooks/api/use-board-list';
@@ -361,7 +362,7 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
  // initialData 로 그대로 쓰므로, 이 값이 없으면 실패가 "0건"으로 위장된다(감사 P1-1).
  const ssrFetchError: string | null = hasFilter ? null : (initialData?.fetchError ?? null);
  const listError: string | null = isError
-   ? (error instanceof Error && error.message ? error.message : '게시글 목록을 불러오지 못했습니다.')
+   ? failureMessage(error, '게시글 목록을 불러오지 못했습니다.')
    : ssrFetchError;
 
  const renderTemplate = () => {
@@ -497,16 +498,19 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
          사용 안 함 게시판입니다. 이용자에게 닫혀 있고, 운영자는 글을 정리할 수 있습니다.
        </p>
      )}
-     {/* 감사 P1-5: 조회가 실패한 상태에서 "총 0개"라고 단정하지 않는다.
+     {/* 감사 P1-5: 조회가 실패한 상태에서 "총 0개"라고 단정하지 않는다. 받은 값이 없을 때(필터·캘린더 첫 조회 중, 오프라인 멈춤)도
+         수를 모르므로 숫자 문장을 내지 않는다.
          [2026-10-26 ADR-0043 UX-15] 조건(검색어·기간)이 걸린 수는 게시판 전체가 아니라 검색 결과다. 캘린더는 보이는 달의 일정 수다. */}
      <p className="text-xs text-muted-foreground">
        {listError
          ? '게시글 수를 확인할 수 없습니다.'
-         : isCalendar
-           ? <>이 달의 일정 <span className="font-semibold tabular-nums text-foreground">{(totalCount || 0).toLocaleString()}건</span></>
-           : querySearchWrd || queryHasPeriod
-             ? <>검색 결과 <span className="font-semibold tabular-nums text-foreground">{(totalCount || 0).toLocaleString()}건</span></>
-             : <>총 <span className="font-semibold tabular-nums text-foreground">{(totalCount || 0).toLocaleString()}개</span>의 게시글이 등록되어 있습니다.</>}
+         : loading || data === undefined
+           ? null
+           : isCalendar
+             ? <>이 달의 일정 <span className="font-semibold tabular-nums text-foreground">{(totalCount || 0).toLocaleString()}건</span></>
+             : querySearchWrd || queryHasPeriod
+               ? <>검색 결과 <span className="font-semibold tabular-nums text-foreground">{(totalCount || 0).toLocaleString()}건</span></>
+               : <>총 <span className="font-semibold tabular-nums text-foreground">{(totalCount || 0).toLocaleString()}개</span>의 게시글이 등록되어 있습니다.</>}
      </p>
    </div>
    {/* [2026-10-26 ADR-0043 UX-15] 이동 동작은 링크 하나다 — 종전에는 링크 안에 단추를 넣어(Link > button) 키보드 초점이 두 번 걸리고

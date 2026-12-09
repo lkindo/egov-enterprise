@@ -10,6 +10,7 @@ import { RecipientPicker, type RecipientSelection } from '@/app/components/ui/re
 import { useRecipientDepartmentSource } from '@/app/components/ui/recipient-department-source';
 import { StandardFileUploader } from '@/app/components/ui/standard-file-uploader';
 import { useToast } from '@/app/components/ui/toast';
+import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { failureMessage } from '@/lib/safe-error-log';
@@ -44,6 +45,15 @@ interface NoteComposeModalProps {
   canUploadAttachments: boolean;
 }
 
+/** 열 때 채운 값. 답장·전달은 제목·본문·수신자를 미리 채우므로 빈 값이 아니라 이 값과 비교해야 연 직후를 미저장으로 보지 않는다. */
+type ComposeBaseline = Pick<NoteComposeFormData, 'rcverId' | 'noteSj' | 'noteCn'>;
+
+const EMPTY_COMPOSE_BASELINE: ComposeBaseline = {
+  rcverId: INITIAL_NOTE_COMPOSE_FORM.rcverId,
+  noteSj: INITIAL_NOTE_COMPOSE_FORM.noteSj,
+  noteCn: INITIAL_NOTE_COMPOSE_FORM.noteCn,
+};
+
 export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteComposeModalProps>(
   function NoteComposeModal({ canUploadAttachments }, ref) {
     const queryClient = useQueryClient();
@@ -54,6 +64,7 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
     const [isWriteModalOpen, setWriteOpen] = useState(false);
     const [isPickerOpen, setPickerOpen] = useState(false);
     const [formData, setFormData] = useState<NoteComposeFormData>(INITIAL_NOTE_COMPOSE_FORM);
+    const [baseline, setBaseline] = useState<ComposeBaseline>(EMPTY_COMPOSE_BASELINE);
     const [recipients, setRecipients] = useState<NoteRecipient[]>([]);
     const [pendingFiles, setPendingFiles] = useState<File[]>([]);
     const [uploaderKey, setUploaderKey] = useState(0);
@@ -91,6 +102,7 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
 
     useImperativeHandle(ref, () => ({
       openNewCompose: () => {
+        setBaseline(EMPTY_COMPOSE_BASELINE);
         validation.setFormErrors({}, false);
         resetComposeAttachments();
         setWriteOpen(true);
@@ -100,6 +112,7 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
         const body = forwardedBody(note, tab);
         applyRecipients([]);
         setFormData((current) => ({ ...current, noteSj: subject, noteCn: body }));
+        setBaseline({ rcverId: '', noteSj: subject, noteCn: body });
         resetComposeAttachments();
         validation.setFormErrors({}, false);
         setWriteOpen(true);
@@ -111,6 +124,7 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
         // [2026-09-26 DIP V3] 원 발신자를 수신자 칩으로 넣는다.
         applyRecipients(recipientId ? [{ esntlId: recipientId, name: recipientName }] : []);
         setFormData((current) => ({ ...current, noteSj: subject, noteCn: '' }));
+        setBaseline({ rcverId: recipientId, noteSj: subject, noteCn: '' });
         resetComposeAttachments();
         validation.setFormErrors({}, false);
         setWriteOpen(true);
@@ -141,6 +155,14 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
       resetComposeAttachments();
       validation.setFormErrors({}, false);
     };
+
+    // 열 때 채운 값에서 바뀌었거나 첨부를 더했으면 Esc·배경·X·취소 어느 경로로 닫아도 먼저 묻는다.
+    //   보내기에 성공해 스스로 닫는 경로(handleSend)는 이 가드를 지나지 않는다.
+    const isDirty = formData.rcverId !== baseline.rcverId
+      || formData.noteSj !== baseline.noteSj
+      || formData.noteCn !== baseline.noteCn
+      || pendingFiles.length > 0;
+    const requestCloseWriteModal = useDirtyCloseGuard(isDirty, closeWriteModal);
 
     const handleSend = async () => {
       if (sendingRef.current) return;
@@ -190,11 +212,12 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
       <>
         <StandardModal
           isOpen={isWriteModalOpen}
-          onClose={closeWriteModal}
+          onClose={requestCloseWriteModal}
           title="쪽지 쓰기"
+          closeDisabled={isSending}
           footer={
             <>
-              <Button variant="ghost" disabled={isSending} onClick={closeWriteModal}>취소</Button>
+              <Button variant="ghost" disabled={isSending} onClick={requestCloseWriteModal}>취소</Button>
               <Button disabled={isSending} aria-busy={isSending} onClick={handleSend}>
                 {isSending ? '보내는 중…' : '보내기'}
               </Button>
@@ -215,9 +238,10 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
                     id="note-recipient-picker-button"
                     type="button"
                     aria-label="받는 사람 고르기"
+                    disabled={isSending}
                     onClick={() => setPickerOpen(true)}
                     aria-invalid={validation.errors.rcverId ? 'true' : undefined}
-                    aria-describedby={validation.errors.rcverId ? 'rcverId-error' : undefined}
+                    aria-describedby={validation.errors.rcverId ? 'note-recipient-picker-button-error' : undefined}
                     variant="outline"
                   >
                     <UserPlus size={14} aria-hidden="true" /> 받는 사람 고르기
@@ -239,6 +263,7 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
                         <span>{rec.name}</span>
                         <button
                           type="button"
+                          disabled={isSending}
                           onClick={() => removeRecipient(rec.esntlId)}
                           className="ml-1 rounded-sm text-muted-foreground hover:text-destructive-emphasis focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
                           aria-label={`${rec.name} 수신자 제거`}
@@ -260,6 +285,8 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
                 type="text"
                 aria-required="true"
                 maxLength={256}
+                // 보내는 동안 잠그되 readOnly 로 둔다 — disabled 와 달리 서버 필드 오류 초점을 받을 수 있다.
+                readOnly={isSending}
                 {...validation.fieldProps('noteSj')}
                 value={formData.noteSj}
                 onChange={(e) => {
@@ -274,6 +301,7 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
               <textarea
                 id="noteCn"
                 maxLength={4000}
+                readOnly={isSending}
                 {...validation.fieldProps('noteCn')}
                 value={formData.noteCn}
                 onChange={(e) => {

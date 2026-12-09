@@ -160,6 +160,8 @@ export function StandardFileUploader({
     if (e.target.files) {
       handleFiles(Array.from(e.target.files));
     }
+    // 목록 상태가 정본이라, 지우거나 거부된 파일을 같은 선택으로 다시 골라도 change 가 나도록 입력 선택을 비운다.
+    e.target.value = '';
   };
 
   const onDrop = (e: React.DragEvent) => {

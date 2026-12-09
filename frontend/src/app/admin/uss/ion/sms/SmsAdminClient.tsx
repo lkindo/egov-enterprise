@@ -190,7 +190,9 @@ export default function SmsAdminClient({
       page,
       size: pageSize,
     }),
-    initialData: (page === 1 && !searchKeyword) ? (initialSmsList ?? undefined) : undefined,
+    // SSR 프리페치 결과는 검색어 없는 1페이지, 프리페치와 같은 쪽당 건수(page.tsx 10건)에 한해서만 초기값으로 쓴다.
+    // 크기가 다른 키에 넣으면 그 값이 신선한 동안 다시 조회하지 않아 더 고른 행이 보이지 않는다.
+    initialData: (page === 1 && pageSize === 10 && !searchKeyword) ? (initialSmsList ?? undefined) : undefined,
   });
 
   const smsList = data?.list ?? [];
@@ -548,7 +550,7 @@ export default function SmsAdminClient({
                 </div>
                 <div className="text-center space-y-2">
                   <DialogTitle className="text-4xl font-bold text-foreground tracking-tighter leading-none">메시지 작성</DialogTitle>
-                  <DialogDescription className="text-xs font-bold tracking-[0.4em] text-muted-foreground">
+                  <DialogDescription className="text-xs font-bold text-muted-foreground">
                     발송할 문자 메시지를 구성합니다
                   </DialogDescription>
                 </div>
@@ -562,7 +564,7 @@ export default function SmsAdminClient({
                   required
                   render={({ field }) => (
                     <FormItem className="space-y-4">
-                      <FormLabel className="text-xs font-bold text-muted-foreground tracking-[0.2em] ml-2 flex items-center gap-3">
+                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2 flex items-center gap-3">
                         <div className="w-1.5 h-1.5 bg-primary rounded-full" aria-hidden="true" />
                         발신 번호
                       </FormLabel>
@@ -572,7 +574,7 @@ export default function SmsAdminClient({
                           inputMode="tel"
                           maxLength={13}
                           placeholder="02-000-0000"
-                          className="rounded-lg border-none bg-muted font-bold tabular-nums focus:bg-card focus:ring-8 focus:ring-primary/5 transition-all shadow-inner tracking-wider"
+                          className="font-bold tabular-nums transition-all tracking-wider"
                         />
                       </FormControl>
                       <p className="text-xs text-muted-foreground ml-2">
@@ -591,7 +593,7 @@ export default function SmsAdminClient({
                   required={recipients.length === 0}
                   render={({ field }) => (
                     <FormItem className="space-y-4">
-                      <FormLabel className="text-xs font-bold text-muted-foreground tracking-[0.2em] ml-2 flex items-center gap-3">
+                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2 flex items-center gap-3">
                         <div className="w-1.5 h-1.5 bg-primary rounded-full" aria-hidden="true" />
                         수신 번호
                       </FormLabel>
@@ -638,7 +640,7 @@ export default function SmsAdminClient({
                                   handleAddNumber();
                                 }
                               }}
-                              className="pl-16 pr-8 rounded-lg border-none bg-muted font-bold tabular-nums focus:bg-card focus:ring-8 focus:ring-primary/5 transition-all shadow-inner tracking-wider"
+                              className="pl-16 pr-8 font-bold tabular-nums transition-all tracking-wider"
                             />
                           </FormControl>
                         </div>
@@ -669,7 +671,7 @@ export default function SmsAdminClient({
                   required
                   render={({ field }) => (
                     <FormItem className="space-y-4">
-                      <FormLabel className="text-xs font-bold text-muted-foreground tracking-[0.2em] ml-2 flex items-center gap-3">
+                      <FormLabel className="text-xs font-bold text-muted-foreground ml-2 flex items-center gap-3">
                         <div className="w-1.5 h-1.5 bg-primary rounded-full" aria-hidden="true" />
                         메시지 내용
                       </FormLabel>
@@ -679,7 +681,7 @@ export default function SmsAdminClient({
                             {...field}
                             maxLength={80}
                             placeholder="메시지 내용을 입력하세요..."
-                            className="min-h-[180px] p-8 rounded-lg border-none bg-muted text-base font-bold outline-none focus:bg-card focus:ring-8 focus:ring-primary/5 transition-all resize-none shadow-inner leading-relaxed"
+                            className="min-h-[180px] p-8 text-base font-bold transition-all resize-none leading-relaxed"
                           />
                         </FormControl>
                       </div>
@@ -696,7 +698,7 @@ export default function SmsAdminClient({
                   variant="outline"
                   onClick={() => handleSendOpenChange(false)}
                   disabled={isSending || form.formState.isSubmitting}
-                  className="px-10 rounded-lg border-2 border-border font-bold text-xs tracking-widest hover:bg-muted transition-all hover:border-border"
+                  className="px-10 rounded-lg border-2 border-border font-bold text-xs tracking-widest hover:bg-muted hover:text-foreground transition-all hover:border-border"
                 >
                   취소
                 </Button>
@@ -704,7 +706,7 @@ export default function SmsAdminClient({
                   type="submit"
                   disabled={isSending || form.formState.isSubmitting}
                   aria-busy={isSending || form.formState.isSubmitting}
-                  className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs tracking-[0.3em] shadow-2xl hover:bg-primary transition-all hover:-translate-y-1 active:scale-95 flex items-center gap-3 flex-1"
+                  className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-xs tracking-[0.3em] shadow-2xl hover:bg-primary hover:text-primary-foreground transition-all hover:-translate-y-1 active:scale-95 flex items-center gap-3 flex-1"
                 >
                   {isSending ? <RefreshCcw size={18} className="animate-spin" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
                   {isSending ? '발송 중…' : '발송'}

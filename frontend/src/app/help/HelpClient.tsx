@@ -298,10 +298,10 @@ export default function HelpClient() {
     <WorkListPage
       title="도움말 센터"
       description="자주 묻는 질문·도움말·온라인 매뉴얼을 읽거나 1:1 문의 내역을 조회합니다."
-      breadcrumbItems={[{ label: '지원서비스' }, { label: '도움말센터' }]}
+      breadcrumbItems={[{ label: '지원서비스' }, { label: '도움말 센터' }]}
       filterStateKey="help-center"
       actions={
-        <TabList aria-label="도움말 구분" className="flex rounded-md border border-border p-0.5">
+        <TabList aria-label="도움말 구분" className="flex flex-wrap gap-y-0.5 rounded-md border border-border p-0.5">
           <TabButton
             id={helpTabId('faq')}
             active={tab === 'faq'}
@@ -333,7 +333,7 @@ export default function HelpClient() {
         </TabList>
       }
       filter={
-        <div className="min-w-60 max-w-xl space-y-1">
+        <div className="min-w-[min(15rem,100%)] max-w-xl space-y-1">
           <label htmlFor="help-search" className="text-[length:var(--font-size-body)] font-medium">
             도움말 키워드
           </label>
@@ -387,12 +387,12 @@ export default function HelpClient() {
                     aria-controls={`faq-answer-${faq.faqId}`}
                     aria-expanded={expandedFaq === faq.faqId}
                     onClick={() => toggleFaq(faq.faqId)}
-                    className="w-full px-12 py-10 flex items-center justify-between group text-left"
+                    className="w-full px-4 py-4 sm:px-12 sm:py-10 flex items-center justify-between group text-left"
                   >
-                    <span className="font-bold text-2xl text-foreground group-hover:text-primary transition-colors flex items-start gap-4 tracking-tighter">
+                    <span className="font-bold text-lg sm:text-2xl text-foreground group-hover:text-primary transition-colors flex items-start gap-4 tracking-tighter">
                       <span className="text-primary text-3xl">Q.</span> {faq.qstnTtl}
                     </span>
-                    <div className={cn("w-12 h-12 rounded-lg flex items-center justify-center transition-all", expandedFaq === faq.faqId ? "bg-primary text-white rotate-180" : "bg-muted font-bold text-muted-foreground group-hover:bg-accent")}>
+                    <div className={cn("w-12 h-12 shrink-0 rounded-lg flex items-center justify-center transition-all", expandedFaq === faq.faqId ? "bg-primary text-white rotate-180" : "bg-muted font-bold text-muted-foreground group-hover:bg-accent")}>
                       <ChevronDown size={24} />
                     </div>
                   </button>
@@ -401,10 +401,10 @@ export default function HelpClient() {
                       id={`faq-answer-${faq.faqId}`}
                       role="region"
                       aria-labelledby={`faq-question-${faq.faqId}`}
-                      className="px-12 pb-12 pt-2"
+                      className="px-4 pb-4 pt-2 sm:px-12 sm:pb-12"
                     >
                       <div
-                        className="p-10 bg-accent/30 rounded-lg border-2 border-accent/50 text-foreground/80 font-bold leading-[1.8] text-lg flex items-start gap-4 shadow-inner"
+                        className="p-4 sm:p-10 bg-accent/30 rounded-lg border-2 border-accent/50 text-foreground/80 font-bold leading-[1.8] text-base sm:text-lg flex items-start gap-4 shadow-inner"
                       >
                         <span className="text-primary text-3xl font-bold shrink-0 pt-1">A.</span>
                         <FaqAnswer
@@ -421,7 +421,7 @@ export default function HelpClient() {
         ) : (
           <div
             key="qna-content"
-            className="space-y-8 bg-card p-12 rounded-lg border-2 border-border/40 shadow-xl overflow-hidden"
+            className="space-y-8 bg-card p-4 sm:p-12 rounded-lg border-2 border-border/40 shadow-xl overflow-hidden"
           >
               <div className="flex justify-between items-center pb-8 border-b border-border/40 gap-6">
                   <div className="space-y-1">
@@ -457,6 +457,7 @@ export default function HelpClient() {
               <StandardDataTable
                 columns={qnaColumns}
                 data={qnas}
+                accessibleLabel="문의 내역"
                 keyField="qaId"
                 loading={loading}
                 error={currentLoadError}
@@ -498,7 +499,7 @@ export default function HelpClient() {
                               {...field}
                               maxLength={CONTENT_MAX}
                               placeholder="문의 내용을 입력해 주세요."
-                              className="w-full min-h-[180px] rounded-lg border border-input bg-muted/40 p-4 outline-none focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all resize-y"
+                              className="w-full min-h-[180px] rounded-lg border border-input bg-muted/40 p-4 focus:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-all resize-y"
                             />
                           </FormControl>
                           <p className="text-xs text-muted-foreground">
@@ -583,7 +584,7 @@ function TabButton({ id, active, onClick, icon, label }: TabButtonProps) {
       aria-controls={HELP_TABPANEL_ID}
       onClick={onClick}
       className={cn(
-        "flex h-[var(--control-h-sm)] items-center gap-2 rounded px-4 text-xs font-bold transition-colors",
+        "flex h-[var(--control-h-sm)] shrink-0 items-center gap-2 whitespace-nowrap rounded px-4 text-xs font-bold transition-colors",
         active ? "bg-muted text-primary dark:text-foreground" : "text-muted-foreground hover:text-foreground"
       )}
     >

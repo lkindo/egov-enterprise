@@ -237,6 +237,8 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     fireEvent.click(screen.getByRole('button', { name: '최근 1일' }));
     expect(await screen.findByText('조건에 맞는 결재가 없습니다.')).toBeInTheDocument();
     expect(screen.queryByText('대기 중인 결재가 없습니다.')).not.toBeInTheDocument();
+    // 공용 빈 상태 부품에는 role 이 없다 — 목록이 감싸 상태 알림으로 읽힌다.
+    expect(screen.getByText('조건에 맞는 결재가 없습니다.').closest('[role="status"]')).not.toBeNull();
   });
 
   it('🚨 대기 탭은 조건과 무관한 전체 대기 건수를 배지로 보이고 보조기술에도 알린다 (DIP B5 F4)', async () => {
@@ -296,7 +298,7 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     expect(mocks.getPending).toHaveBeenCalledWith({ page: 1, size: 20 });
     expect(await screen.findByRole('button', { name: '결재 승인' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('link', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
 
     await screen.findByText('두 번째 페이지 건');
     expect(mocks.getPending).toHaveBeenCalledWith({ page: 2, size: 20 });
@@ -314,7 +316,7 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     });
     renderClient();
     await screen.findByText('1페이지 건');
-    fireEvent.click(screen.getByRole('link', { name: '3' }));
+    fireEvent.click(screen.getByRole('button', { name: '3' }));
     await screen.findByText('세 번째 페이지 건');
 
     // 마지막 페이지의 유일한 문서가 처리돼 전체가 40건(2페이지)으로 줄었다.
@@ -994,7 +996,7 @@ describe('ApprovalHubClient 결재 동선 검토 수정', () => {
     expect(within(queueRegion).getByRole('button', { name: '‘첫 문서’ 승인 되돌리기' })).toBeInTheDocument();
     expect(within(queueRegion).getByRole('button', { name: '‘둘째 문서’ 승인 지금 처리' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('link', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
     await screen.findByText('다음 쪽 문서');
     expect(within(screen.getByRole('region', { name: '처리 예정' })).getByText(/‘첫 문서’ 승인을 10초 뒤 처리합니다/)).toBeInTheDocument();
 

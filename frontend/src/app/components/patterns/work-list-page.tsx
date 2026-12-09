@@ -181,13 +181,13 @@ export function WorkListPage({
       )}
 
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0">
-          <PageHeading className="truncate text-xl font-bold tracking-tight text-foreground">{title}</PageHeading>
+        <div className="min-w-0 flex-1 sm:min-w-[16rem]">
+          <PageHeading className="break-words text-xl font-bold tracking-tight text-foreground">{title}</PageHeading>
           {description && (
-            <p className="mt-1 text-[length:var(--font-size-body)] text-muted-foreground">{description}</p>
+            <p className="mt-1 break-keep text-[length:var(--font-size-body)] text-muted-foreground">{description}</p>
           )}
         </div>
-        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
       </header>
 
       {navigation && <div data-testid="work-list-navigation">{navigation}</div>}

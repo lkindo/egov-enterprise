@@ -28,3 +28,15 @@ describe('KeywordFilter 검색 랜드마크', () => {
     expect(screen.getByLabelText('제목')).toBeInstanceOf(HTMLInputElement);
   });
 });
+
+describe('KeywordFilter 좁은 폭', () => {
+  it('입력 칸의 하한은 그릇 폭을 넘지 않고, 넓은 폭에서는 단추와 다른 줄로 내리는 15rem 을 지킨다', () => {
+    render(<KeywordFilter label="제목" value="" onSearch={() => undefined} />);
+
+    const field = screen.getByLabelText('제목').parentElement as HTMLElement;
+    expect(field).toHaveClass('min-w-[min(15rem,100%)]', 'flex-1');
+    expect(field).not.toHaveClass('min-w-60');
+    // min-w-0 은 flex-1(기준 0) 칸을 단추 옆 같은 줄로 올려 좁힌다.
+    expect(field).not.toHaveClass('min-w-0');
+  });
+});

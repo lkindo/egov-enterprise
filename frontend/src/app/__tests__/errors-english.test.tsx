@@ -139,6 +139,7 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     const enErr = Object.assign(new Error('global crash'), { digest: '7654321' });
     const enView = render(<GlobalError error={enErr} reset={vi.fn()} />);
     expect(screen.getByRole('heading', { name: 'Critical system error' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Try again/ })).toBeInTheDocument();
     expect(screen.getByText('7654321')).toBeInTheDocument();
     expect(unmarkedHangul(enView.container)).toEqual([]);
     enView.unmount();

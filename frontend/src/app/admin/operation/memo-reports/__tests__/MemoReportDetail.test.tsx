@@ -619,7 +619,11 @@ describe('메모보고 열람', () => {
     });
     renderClient();
 
-    expect(await screen.findByText('열람됨')).toBeVisible();
+    const readStatus = await screen.findByText('열람됨');
+    expect(readStatus).toBeVisible();
+    // 상태 표지는 대비가 계약된 공용 배지 변형을 쓴다 — 낱색 팔레트 글자는 카드 위 4.5:1 을 보장하지 못한다.
+    expect(readStatus).toHaveAttribute('data-slot', 'badge');
+    expect(readStatus).toHaveAttribute('data-variant', 'success-soft');
     expect(screen.getByText('(수신자가 처음 열람한 시각을 기록합니다)')).toBeVisible();
     expect(screen.queryByText('수신확인')).not.toBeInTheDocument();
   });
@@ -1000,6 +1004,8 @@ describe('메모보고 작성', () => {
 
     expect(await form.findByText('받는 사람을 선택해 주세요.')).toBeVisible();
     expect(mocks.createMemoReport).not.toHaveBeenCalled();
+    // 값은 hidden input 이 들고 있어 초점을 받지 못한다 — 오류 초점은 요약에 머물지 않고 고르기 단추로 간다.
+    await waitFor(() => expect(form.getByRole('button', { name: '받는 사람 선택' })).toHaveFocus());
   });
 
   it('등록에 실패하면 입력을 지우지 않고 사유를 남긴다', async () => {

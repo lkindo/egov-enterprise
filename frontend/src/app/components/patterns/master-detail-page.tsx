@@ -267,7 +267,7 @@ export function MasterDetailLayout({
       onKeyDown={handleKeyDown}
       onClick={handleClick}
       className={cn(
-        'grid min-h-[32rem] min-w-0 gap-4 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]',
+        'grid min-h-[32rem] min-w-0 gap-4 max-lg:content-start lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]',
         className,
       )}
       {...props}
@@ -294,7 +294,7 @@ export function MasterDetailPage({
   detailActions,
   detail,
   emptyDetailTitle = '항목을 선택하세요',
-  emptyDetailDescription = '왼쪽 목록에서 확인하거나 편집할 항목을 선택하세요.',
+  emptyDetailDescription = '목록에서 확인하거나 편집할 항목을 선택하세요.',
   onSaveShortcut,
   saveShortcutDisabled = false,
   saveShortcutScope = 'detail',
@@ -452,7 +452,7 @@ export function MasterDetailPage({
       <div
         data-testid="master-detail-layout"
         className={cn(
-          'grid min-h-[32rem] min-w-0 gap-4 lg:h-[min(70vh,48rem)]',
+          'grid min-h-[32rem] min-w-0 gap-4 max-lg:content-start lg:h-[min(70vh,48rem)]',
           masterSize === 'wide'
             ? 'lg:grid-cols-[minmax(0,1fr)_minmax(20rem,26rem)]'
             : 'lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]',

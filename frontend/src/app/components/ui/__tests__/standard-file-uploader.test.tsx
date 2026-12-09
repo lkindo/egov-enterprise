@@ -169,6 +169,21 @@ describe('StandardFileUploader', () => {
     expect(onFilesChange).toHaveBeenLastCalledWith([]);
   });
 
+  it('지운 파일을 같은 선택으로 다시 고르면 다시 추가한다', async () => {
+    const user = userEvent.setup();
+    const onFilesChange = vi.fn();
+    const doc = file('again.pdf', 'application/pdf');
+    render(<StandardFileUploader onFilesChange={onFilesChange} />);
+
+    await user.upload(input(), doc);
+    await user.click(screen.getByRole('button', { name: 'again.pdf 첨부 파일 삭제' }));
+    expect(onFilesChange).toHaveBeenLastCalledWith([]);
+
+    await user.upload(input(), doc);
+    expect(screen.getByText('again.pdf')).toBeInTheDocument();
+    expect(onFilesChange).toHaveBeenLastCalledWith([doc]);
+  });
+
   it('실제 자동 업로드의 진행률을 0~100으로 제한하고 완료 상태로 전환한다', async () => {
     const upload = deferred<void>();
     const onUpload = vi.fn((_file: File, onProgress: (progress: number) => void) => {

@@ -255,6 +255,8 @@ describe('BoardDetailClient action pending contract', () => {
     expect(like).toHaveAttribute('aria-busy', 'true');
     // [2026-10-23 ADR-0040 결정 6] 이름은 '게시글 추천' 하나이고 상태는 aria-pressed 가 전한다(낙관 값).
     expect(like).toHaveAccessibleName('게시글 추천');
+    // 이름이 고정이라 단추 안의 추천 수는 설명으로 읽힌다.
+    expect(like).toHaveAccessibleDescription('추천 3 추천한 글입니다. 다시 누르면 추천을 거둡니다.');
     expect(like).toHaveAttribute('aria-pressed', 'true');
     expect(like).toHaveTextContent('추천 3');
     expect(screen.getByRole('button', { name: '게시글 삭제' })).toBeDisabled();
@@ -265,6 +267,7 @@ describe('BoardDetailClient action pending contract', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('추천 처리 중 오류가 발생했습니다.', 'error'));
     expect(like).not.toBeDisabled();
     expect(like).toHaveAccessibleName('게시글 추천');
+    expect(like).toHaveAccessibleDescription('추천 2');
     expect(like).toHaveAttribute('aria-pressed', 'false');
     expect(like).toHaveTextContent('추천 2');
   });
@@ -294,7 +297,7 @@ describe('BoardDetailClient action pending contract', () => {
     expect(like).toBeEnabled();
     expect(like).toHaveAttribute('aria-pressed', 'true');
     expect(like).toHaveTextContent('추천 2');
-    expect(like).toHaveAccessibleDescription('추천한 글입니다. 다시 누르면 추천을 거둡니다.');
+    expect(like).toHaveAccessibleDescription('추천 2 추천한 글입니다. 다시 누르면 추천을 거둡니다.');
     fireEvent.click(like);
 
     await waitFor(() => expect(mocks.cancelLikePost).toHaveBeenCalledWith('BBS-1', 31));
@@ -378,7 +381,7 @@ describe('BoardDetailClient action pending contract', () => {
     const like = await screen.findByRole('button', { name: '게시글 추천' });
 
     expect(like).toHaveAttribute('aria-pressed', 'true');
-    expect(like).toHaveAccessibleDescription('이 게시판은 새 추천을 받지 않습니다. 내 추천은 거둘 수 있습니다.');
+    expect(like).toHaveAccessibleDescription('추천 2 이 게시판은 새 추천을 받지 않습니다. 내 추천은 거둘 수 있습니다.');
     fireEvent.click(like);
 
     await waitFor(() => expect(mocks.cancelLikePost).toHaveBeenCalledWith('BBS-1', 31));

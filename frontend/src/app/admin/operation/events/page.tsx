@@ -1,9 +1,10 @@
 import { Suspense } from 'react';
 import { Metadata } from 'next';
+import { SITE_IDENTITY } from '@/config/site-identity';
 import EventManagementClient from './EventManagementClient';
 
 export const metadata: Metadata = {
-  title: '행사 정보 관리 | eGov Enterprise System',
+  title: `행사 정보 관리 | ${SITE_IDENTITY.frameworkName}`,
   description: '에고브 엔터프라이즈 통합 행사 및 운영 관리 센터',
 };
 

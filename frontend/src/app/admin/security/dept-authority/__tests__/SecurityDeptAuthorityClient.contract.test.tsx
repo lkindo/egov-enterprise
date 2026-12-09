@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -46,14 +46,32 @@ describe('department multi-group assignment', () => {
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
     expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'SURVEY', action: 'ADD', version: 'd1', complete: true });
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('다른 그룹은 유지됩니다') }));
+    // 확인창은 선택지에 보이는 그룹 이름으로 말한다 — 그룹 코드를 보이지 않는다.
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 1명에게 설문 그룹을 추가합니다.') }));
+    expect(mocks.confirm.mock.calls[0]![0].message).not.toContain('SURVEY');
   });
   it('회수는 REMOVE delta로 전송하고 전체 구성원 선택도 명시적으로 수행한다', async () => {
     await setup();
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '변경 방식' }), 'REMOVE');
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'CONTENT');
     await userEvent.click(screen.getByRole('button', { name: '전체 구성원 선택' }));
+    expect(screen.getByText(/선택한 사용자에게서 지정한 그룹만 회수합니다\./)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '선택한 2명에게 적용' }));
     expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A', 'ESNTL_B'], groupCode: 'CONTENT', action: 'REMOVE', version: 'd1', complete: true });
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 2명에게서 콘텐츠 그룹을 회수합니다.') }));
+  });
+  it('부서가 없거나 검색어와 맞는 부서가 없으면 빈 목록 안내를 보인다', async () => {
+    mocks.getDepartments.mockResolvedValue([]);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><SecurityDeptAuthorityClient /></QueryClientProvider>);
+    const departmentList = screen.getByRole('region', { name: '부서 목록' });
+    expect(await within(departmentList).findByText('등록된 부서가 없습니다.')).toHaveAttribute('role', 'status');
+    mocks.getDepartments.mockResolvedValue([{ id: 'D1', name: '기획부' }]);
+    await act(async () => { await client.invalidateQueries(); });
+    await within(departmentList).findByRole('button', { name: '기획부' });
+    expect(within(departmentList).queryByRole('status')).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox', { name: '부서 검색' }), '없는부서');
+    expect(within(departmentList).getByRole('status')).toHaveTextContent('"없는부서"에 대한 검색 결과가 없습니다.');
   });
   it('명부 구성원의 부분 배정 응답은 변경을 막는다', async () => {
     mocks.getDepartmentMemberships.mockResolvedValue({ ...snapshot, users: [{ ...snapshot.users[0], complete: false }] });

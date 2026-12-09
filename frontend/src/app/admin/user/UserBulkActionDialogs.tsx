@@ -31,7 +31,7 @@ export function BulkUserStatusDialog({
   onStatusChange: (status: UserStatusCode) => void;
 }) {
   return (
-    <StandardModal isOpen={isOpen} onClose={onClose} title="사용자 상태 일괄 변경" maxWidth="sm">
+    <StandardModal isOpen={isOpen} onClose={onClose} title="사용자 상태 일괄 변경" maxWidth="sm" closeDisabled={isSaving}>
       <div className="space-y-4">
         <BulkSelectionSummary users={users} />
         <div className="space-y-2">
@@ -75,7 +75,7 @@ export function BulkUserDepartmentDialog({
   onDepartmentChange: (departmentId: string) => void;
 }) {
   return (
-    <StandardModal isOpen={isOpen} onClose={onClose} title="부서 일괄 이동" maxWidth="md">
+    <StandardModal isOpen={isOpen} onClose={onClose} title="부서 일괄 이동" maxWidth="md" closeDisabled={isSaving}>
       <div className="space-y-4">
         <BulkSelectionSummary users={users} />
         <div className="space-y-2">
@@ -107,7 +107,12 @@ export function BulkUserDepartmentDialog({
                   )}
                 >
                   <span className="min-w-0 truncate text-[length:var(--font-size-body)]">{node.ognzNm}</span>
-                  <span className="ml-auto shrink-0 text-xs tabular-nums opacity-70">{node.ognzId}</span>
+                  {/* 부서 코드는 투명도로 흐리지 않는다 — 고른 행의 primary 면 위에서 대비가 AA 아래로 떨어진다.
+                      고른 행은 단추의 primary-foreground 를 그대로 받고, 나머지 행만 muted 토큰으로 보조 정보임을 보인다. */}
+                  <span className={cn(
+                    'ml-auto shrink-0 text-xs tabular-nums',
+                    departmentId !== node.ognzId && 'text-muted-foreground',
+                  )}>{node.ognzId}</span>
                 </button>
               </div>
             ))}

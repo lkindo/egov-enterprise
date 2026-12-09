@@ -53,3 +53,44 @@ describe('ErrorStateDisplay 상세 문구', () => {
     expect(screen.getByText('목록을 불러오지 못했습니다.')).toBeInTheDocument();
   });
 });
+
+/**
+ * 403 은 기다리거나 다시 시도해도 풀리지 않는다 — 화면 용어 원장 permission-denied 는 '일시적 오류' 암시를 금지한다.
+ * 권한 안내를 보이고 재시도 단추를 두지 않는다. 그 밖의 상태(500 등)는 일시 오류 안내와 재시도를 유지한다.
+ */
+describe('ErrorStateDisplay 상태별 안내', () => {
+  it('403 이면 권한 안내를 보이고 일시 오류 안내와 다시 시도 단추를 두지 않는다', () => {
+    const error = Object.assign(new Error('Request failed with status code 403'), {
+      isAxiosError: true,
+      response: { status: 403, data: { message: '접근 권한이 없습니다.' } },
+    });
+    const onRetry = vi.fn();
+    render(<ErrorStateDisplay error={error} onRetry={onRetry} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('조회할 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.');
+    expect(screen.queryByText(/일시적인 오류로/)).toBeNull();
+    expect(screen.queryByTestId('error-state-retry')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('상태가 평탄화된 서버 액션 오류(status 403)도 권한 안내로 본다', () => {
+    render(<ErrorStateDisplay error={{ status: 403, message: '접근 권한이 없습니다.' }} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('조회할 권한이 없습니다.');
+    expect(screen.queryByTestId('error-state-retry')).toBeNull();
+  });
+
+  it('500 이면 일시 오류 안내와 다시 시도 단추를 그대로 둔다', () => {
+    const error = Object.assign(new Error('Request failed with status code 500'), {
+      isAxiosError: true,
+      response: { status: 500, data: {} },
+    });
+    const onRetry = vi.fn();
+    render(<ErrorStateDisplay error={error} onRetry={onRetry} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('일시적인 오류로 데이터를 불러오지 못했습니다.');
+    expect(screen.queryByText(/조회할 권한이 없습니다/)).toBeNull();
+    fireEvent.click(screen.getByTestId('error-state-retry'));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+});

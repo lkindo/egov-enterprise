@@ -79,7 +79,7 @@ function Table({ className, scrollRegionLabel = "표 스크롤 영역", ...props
   return (
     <div
       data-slot="table-container"
-      className="relative w-full overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      className="relative w-full overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
       {...scrollRegionProps}
     >
       <table

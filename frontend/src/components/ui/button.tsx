@@ -6,13 +6,15 @@ import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius)] text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[var(--radius)] text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
+        // 호버 면은 반투명(/90)이 아니라 전경색 쪽으로 10% 섞은 불투명 색이다 — 반투명은 아래 면이 비쳐
+        //   krds 라이트·premium 다크에서 흰/어두운 글자가 4.5:1 아래로 내려간다. 섞은 색은 바탕과 무관하게 AA 다.
+        default: "bg-primary text-primary-foreground hover:bg-[color-mix(in_oklab,var(--color-primary)_90%,var(--color-foreground))]",
         destructive:
-          "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
+          "bg-destructive text-white hover:bg-[color-mix(in_oklab,var(--color-destructive)_90%,var(--color-foreground))] dark:bg-destructive/60",
         outline:
           "border border-border bg-background text-muted-foreground shadow-xs hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:bg-input-fill/30 dark:border-input-fill transition-all",
         secondary:

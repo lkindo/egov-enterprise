@@ -182,7 +182,7 @@ interface RealTimeStatCardProps {
 function RealTimeStatCard({ title, description, value, locale, icon, trend, unavailableMessage, color = 'blue' }: RealTimeStatCardProps) {
 
   return (
-    <Card className="transition-all hover:shadow-md">
+    <Card className="py-0">
       <CardContent className="p-6">
         <div className="flex justify-between items-start mb-4">
           <div className={cn("p-3 rounded-lg", statColorClasses[color])}>

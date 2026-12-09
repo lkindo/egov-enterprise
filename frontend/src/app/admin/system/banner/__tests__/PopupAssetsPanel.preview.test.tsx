@@ -1,5 +1,5 @@
 import type { ReactElement, ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import BannerAdminClient from '../BannerAdminClient';
@@ -247,7 +247,7 @@ describe('팝업 편집 미리보기', () => {
     fireEvent.change(within(modal).getByRole('textbox', { name: /팝업 타이틀/ }), { target: { value: '신규 공지' } });
     fireEvent.change(modal.querySelector('input[name="ntceBgnde"]')!, { target: { value: '2026-10-01' } });
     fireEvent.change(modal.querySelector('input[name="ntceEndde"]')!, { target: { value: '2026-10-31' } });
-    fireEvent.click(within(modal).getByRole('button', { name: /운영 배포/ }));
+    fireEvent.click(within(modal).getByRole('button', { name: '팝업 등록' }));
     await waitFor(() => expect(mocks.requestRaw).toHaveBeenCalledTimes(1));
     const submitted = mocks.savePopup.mock.calls[0]![1].data;
     expect(PopupSaveRequestRequestSchema.strict().safeParse(submitted).success).toBe(true);
@@ -337,5 +337,75 @@ describe('팝업 편집 미리보기', () => {
       createObjectUrlSpy.mockRestore();
       revokeObjectUrlSpy.mockRestore();
     }
+  });
+
+  it('창을 닫거나 화면을 떠나면 고른 그림의 객체 주소를 놓는다', () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:http://localhost:3001/closing-uuid');
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const pickImage = (modal: HTMLElement) => fireEvent.change(within(modal).getByLabelText('파일 첨부 선택'), {
+      target: { files: [new File(['png-bytes'], 'notice.png', { type: 'image/png' })] },
+    });
+    try {
+      const { unmount } = renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[]} />);
+      fireEvent.click(screen.getByRole('button', { name: /신규 팝업 등록/ }));
+      const modal = screen.getByRole('region', { name: '신규 레이어 팝업 설계' });
+      pickImage(modal);
+      expect(revokeObjectUrlSpy).not.toHaveBeenCalled();
+
+      fireEvent.click(within(modal).getByRole('button', { name: '취소' }));
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:http://localhost:3001/closing-uuid');
+
+      revokeObjectUrlSpy.mockClear();
+      createObjectUrlSpy.mockReturnValue('blob:http://localhost:3001/leaving-uuid');
+      fireEvent.click(screen.getByRole('button', { name: /신규 팝업 등록/ }));
+      pickImage(screen.getByRole('region', { name: '신규 레이어 팝업 설계' }));
+      // 다시 열 때는 닫으며 이미 놓은 주소를 두 번 놓지 않는다.
+      expect(revokeObjectUrlSpy).not.toHaveBeenCalled();
+
+      unmount();
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:http://localhost:3001/leaving-uuid');
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+    }
+  });
+
+  it('저장에 성공해 창이 닫히면 고른 그림의 객체 주소를 놓는다', async () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:http://localhost:3001/saved-uuid');
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    mocks.savePopup.mockResolvedValueOnce({ success: true, message: '저장되었습니다.' });
+    try {
+      renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[]} />);
+      fireEvent.click(screen.getByRole('button', { name: /신규 팝업 등록/ }));
+      const modal = screen.getByRole('region', { name: '신규 레이어 팝업 설계' });
+      fireEvent.change(within(modal).getByLabelText('파일 첨부 선택'), {
+        target: { files: [new File(['png-bytes'], 'notice.png', { type: 'image/png' })] },
+      });
+      fireEvent.change(within(modal).getByRole('textbox', { name: /팝업 타이틀/ }), { target: { value: '신규 공지' } });
+      fireEvent.change(modal.querySelector('input[name="ntceBgnde"]')!, { target: { value: '2026-10-01' } });
+      fireEvent.change(modal.querySelector('input[name="ntceEndde"]')!, { target: { value: '2026-10-31' } });
+
+      fireEvent.click(within(modal).getByRole('button', { name: '팝업 등록' }));
+
+      await waitFor(() => expect(screen.queryByRole('region', { name: '신규 레이어 팝업 설계' })).not.toBeInTheDocument());
+      expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:http://localhost:3001/saved-uuid');
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+    }
+  });
+
+  it('수정 저장 중의 진행 라벨은 등록이 아니라 수정을 말한다', async () => {
+    let finishSave: (value: { success: boolean; message: string }) => void = () => undefined;
+    mocks.savePopup.mockImplementationOnce(() => new Promise((resolve) => { finishSave = resolve; }));
+    renderWithClient(<BannerAdminClient initialBanners={[]} initialPopups={[SAVED_POPUP]} />);
+    fireEvent.click(await screen.findByRole('button', { name: '저장된 공지 팝업 수정' }));
+    const modal = screen.getByRole('region', { name: '팝업 설정 수정' });
+
+    fireEvent.click(within(modal).getByRole('button', { name: '자산 수정' }));
+
+    expect(await within(modal).findByRole('button', { name: '수정 중…' })).toBeDisabled();
+    expect(within(modal).queryByRole('button', { name: '등록 중…' })).not.toBeInTheDocument();
+    await act(async () => finishSave({ success: true, message: '저장되었습니다.' }));
   });
 });

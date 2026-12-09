@@ -67,15 +67,19 @@ vi.mock('@/app/components/patterns/keyword-filter', () => ({
 }));
 
 // 행 액션은 표의 열 accessor 안에 산다 — 열을 실제로 렌더하는 표 mock 이어야 버튼이 보인다.
+// 행 key(keyField 값)와 빈 결과 문구도 실제 표처럼 드러낸다.
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ columns, data }: {
+  StandardDataTable: ({ columns, data, emptyMessage, keyField }: {
     columns: Array<{ header: string; accessor: string | ((item: never, index: number) => ReactNode) }>;
     data: Array<Record<string, unknown>>;
+    emptyMessage?: string;
+    keyField?: string;
   }) => (
     <table>
       <tbody>
+        {data.length === 0 ? <tr><td>{emptyMessage}</td></tr> : null}
         {data.map((item, rowIndex) => (
-          <tr key={rowIndex}>
+          <tr key={rowIndex} data-row-key={String(item[keyField ?? 'id'] ?? '')}>
             {columns.map((column, columnIndex) => (
               <td key={columnIndex}>
                 {typeof column.accessor === 'function'
@@ -250,6 +254,49 @@ describe('ExternalHrClient 행 액션', () => {
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     expect(mocks.deleteExternalHr).not.toHaveBeenCalled();
   });
+
+  it('수정으로 연 창은 채운 값 그대로면 확인 없이 닫히고, 한 글자라도 고치면 닫기 전에 한 번 확인한다', async () => {
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
+    fireEvent.click(await screen.findByRole('button', { name: '홍길동 수정' }));
+    await screen.findByRole('region', { name: '외부 인사 정보 수정' });
+
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '외부 인사 정보 수정' })).not.toBeInTheDocument());
+    expect(mocks.confirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '홍길동 수정' }));
+    const scope = within(await screen.findByRole('region', { name: '외부 인사 정보 수정' }));
+    fireEvent.change(scope.getByRole('textbox', { name: /^성명/ }), { target: { value: '홍길동A' } });
+    fireEvent.click(scope.getByRole('button', { name: '모달 닫기 요청' }));
+
+    await waitFor(() => expect(screen.queryByRole('region', { name: '외부 인사 정보 수정' })).not.toBeInTheDocument());
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ variant: 'destructive' }));
+  });
+
+  it('같은 외부인사 ID 가 두 행사에 있어도 행 key 는 행사와 ID 를 함께 써서 겹치지 않는다', async () => {
+    const page = { list: [HR, { ...HR, evntSn: 2 }], total: 2, page: 1, size: 10, totalPage: 1 };
+    mocks.getExternalHrList.mockResolvedValue(page);
+    renderWithClient(<ExternalHrClient initialPage={page} />);
+
+    await screen.findAllByRole('button', { name: '홍길동 수정' });
+    const keys = Array.from(document.querySelectorAll('tr[data-row-key]')).map((row) => row.getAttribute('data-row-key'));
+    expect(keys).toEqual(['1:HR-001', '2:HR-001']);
+  });
+
+  it('검색어 없이 행사만 고른 0건은 행사 번호를 검색어처럼 인용하지 않고 그 행사에 참여자가 없다고 말한다', async () => {
+    mocks.getExternalHrList.mockImplementation(({ evntSn }: { evntSn?: number }) => Promise.resolve(
+      evntSn === undefined ? pageOf(HR) : { list: [], total: 0, page: 1, size: 10, totalPage: 0 },
+    ));
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
+
+    const eventSelect = await screen.findByRole('combobox', { name: '참여 행사 필터' });
+    await within(eventSelect).findByRole('option', { name: '가을 워크숍' });
+    fireEvent.change(eventSelect, { target: { value: '1' } });
+
+    expect(await screen.findByText('선택한 행사에 참여한 외부 인사가 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByText(/"1"에 대한 검색 결과가 없습니다/)).not.toBeInTheDocument();
+  });
 });
 
 /*
@@ -349,6 +396,11 @@ describe('외부인사 쓰기 권한 표시', () => {
     expect(mocks.updateExternalHr).not.toHaveBeenCalled();
     expect(mocks.createExternalHr).not.toHaveBeenCalled();
     expect(screen.getByRole('region', { name: '외부 인사 정보 상세' })).toBeInTheDocument();
+
+    // 조회 전용은 입력이 잠겨 고친 것이 없다 — 닫기는 미저장 확인 없이 닫는다.
+    fireEvent.click(scope.getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(screen.queryByRole('region', { name: '외부 인사 정보 상세' })).not.toBeInTheDocument());
+    expect(mocks.confirm).not.toHaveBeenCalled();
   });
 
   it('대행 권한은 동작마다 따로 본다 — 남이 등록한 행은 가진 대행 권한의 동작만 보인다', async () => {

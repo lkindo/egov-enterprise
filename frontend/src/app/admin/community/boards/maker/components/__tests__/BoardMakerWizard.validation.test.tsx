@@ -722,6 +722,7 @@ describe('BoardMakerWizard validation', () => {
     await waitFor(() => expect(createBoardMaster).toHaveBeenCalledTimes(1));
     expect(submit).toBeDisabled();
     expect(submit).toHaveTextContent('게시판 만드는 중…');
+    expect(submit).toHaveAttribute('aria-busy', 'true');
 
     await act(async () => resolveBoard(BOARD_ID));
     await screen.findByRole('heading', { name: '게시판 만들기 완료' });

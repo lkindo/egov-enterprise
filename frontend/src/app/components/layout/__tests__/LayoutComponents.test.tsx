@@ -16,6 +16,7 @@ import { HeaderSearchParamSync } from '../HeaderSearchParamSync';
 import { LayoutProvider, useLayout } from '@/contexts/LayoutContext';
 import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
 import type { MenuInfo } from '@/types/foundation/menu';
+import { SITE_IDENTITY } from '@/config/site-identity';
 import { pageInProjection } from '@/test-utils/projection';
 
 vi.unmock('@/app/components/ui/confirm-modal');
@@ -223,5 +224,14 @@ describe('Sidebar responsive primary navigation', () => {
     vi.mocked(window.matchMedia).mockClear();
     renderSidebar(<Sidebar initialMenus={sidebarMenus} />);
     expect(window.matchMedia).not.toHaveBeenCalled();
+  });
+
+  it('서랍 머리의 홈 링크 이름은 보이는 로고 글자를 낱말로 갈라 시작하고 목적을 덧붙인다(WCAG 2.5.3)', () => {
+    renderSidebar(<Sidebar initialMenus={sidebarMenus} />);
+    const { logoMark, siteShortName, portalShortName } = SITE_IDENTITY;
+    const home = screen.getByRole('link', { name: `${logoMark} ${siteShortName} ${portalShortName} 메인 화면으로 이동` });
+
+    expect(home).toHaveAttribute('href', '/');
+    expect(home).not.toHaveAttribute('aria-label');
   });
 });

@@ -77,7 +77,7 @@ export function UserOrgDeptMaster({
   return (
               <UserOrgMasterSection
                 title="조직 구조"
-                description={canUpdateDept ? '끌어서 순서를 바꾸고 오른쪽으로 밀어 하위 부서로 만듭니다. 키보드로는 부서를 고른 뒤 상세의 부서 자리 바꾸기를 씁니다.' : '부서를 선택하면 오른쪽에 상세가 열립니다.'}
+                description={canUpdateDept ? '끌어서 순서를 바꾸고 오른쪽으로 밀어 하위 부서로 만듭니다. 키보드로는 부서를 고른 뒤 상세의 부서 자리 바꾸기를 씁니다.' : '부서를 선택하면 상세가 열립니다.'}
                 icon={Network}
                 tools={canUpdateDept ? (
                   <Button
@@ -108,7 +108,7 @@ export function UserOrgDeptMaster({
                   role="region"
                   aria-label="부서 조직 구조"
                   tabIndex={0}
-                  className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto pr-1 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                  className="max-h-[60vh] min-h-0 flex-1 overflow-y-auto pr-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
                 >
                   {/* 조직도는 테이블이 아니라 D&D 트리다. 실패를 토스트로만 알리면 화면은
                       '부서 0건'으로 남아 조회 실패와 구분되지 않는다(감사 P1-1). */}
@@ -169,7 +169,7 @@ export function UserOrgDeptMaster({
                                 ? `'${deptKeyword}' 에 해당하는 부서가 없습니다.`
                                 // [2026-11-07] 등록 단추는 DEPT_CREATE 가 있을 때만 그린다 — 없는 사람에게 그 단추를 안내하지 않는다.
                                 : canCreateDept
-                                  ? '등록된 부서가 없습니다. 오른쪽 위 부서 등록으로 첫 부서를 만듭니다.'
+                                  ? '등록된 부서가 없습니다. 부서 등록 단추로 첫 부서를 만듭니다.'
                                   : '등록된 부서가 없습니다.'}
                           </p>
                       )}

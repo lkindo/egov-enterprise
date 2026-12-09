@@ -108,13 +108,15 @@ export function StandardModal({
         className={cn(
           'flex flex-col gap-0 overflow-hidden p-0',
           'w-[calc(100%-2rem)] border-border shadow-xl',
-          'max-h-[calc(100vh-2rem)] md:max-h-[calc(100vh-4rem)]',
+          // dvh: 모바일 브라우저 도구줄이 보이는 동안에도 창 아래가 화면 밖으로 나가지 않는다.
+          'max-h-[calc(100dvh-2rem)] md:max-h-[calc(100dvh-4rem)]',
           maxWidthClasses[maxWidth]
         )}
       >
-        {/* Header */}
-        <div className="flex h-11 items-center justify-between border-b border-border/50 px-6 shrink-0 bg-card">
-          <DialogTitle ref={titleRef} tabIndex={-1} className="text-lg font-bold text-foreground tracking-tight">
+        {/* Header — 높이는 최소 44px 이고 긴 제목은 줄을 바꿔 늘어난다. 세로 여백은 제목에 둬서 한 줄 제목은 두 밀도 모두
+            44px 그대로다(머리글에 두면 닫기 단추 높이에 더해져 커진다). min-w-0 이 없으면 끊을 수 없는 긴 낱말이 닫기를 밀어낸다. */}
+        <div className="flex min-h-11 items-center justify-between gap-2 border-b border-border/50 px-6 shrink-0 bg-card">
+          <DialogTitle ref={titleRef} tabIndex={-1} className="min-w-0 py-2 text-lg leading-snug font-bold text-foreground tracking-tight break-words">
             {title}
           </DialogTitle>
           <DialogClose asChild>

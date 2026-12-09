@@ -88,7 +88,7 @@ describe('r6 accessibility regressions', () => {
     // 미선택 안내 자체에 고정한다 — 합친 소스에는 정책 링크의 다른 role="status"(UserOrgHubParts)가 먼저 있어,
     // 앞의 느슨한 정규식은 안내가 사라지거나 흐려져도 green 이었다.
     expect(userHub).toMatch(
-      /<p\s+role="status"\s+className="(?:[^"]*\s)?text-muted-foreground(?=[\s"])[^"]*"\s*>\s*왼쪽 조직 구조에서 확인하거나 편집할 부서를 선택하세요\./,
+      /<p\s+role="status"\s+className="(?:[^"]*\s)?text-muted-foreground(?=[\s"])[^"]*"\s*>\s*조직 구조에서 확인하거나 편집할 부서를 선택하세요\./,
     );
   });
 

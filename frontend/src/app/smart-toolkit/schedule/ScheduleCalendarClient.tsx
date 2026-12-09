@@ -244,7 +244,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
             data-testid="schedule-edit"
             aria-label={`${item.schdlNm || '제목 없음'} 일정 수정`}
             disabled={scheduleAction !== null}
-            className="px-3 text-[10px] font-black uppercase"
+            className="px-3"
             onClick={(e) => {
               e.stopPropagation();
               setEditingSchedule(item);
@@ -262,7 +262,7 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
             aria-label={`${item.schdlNm || '제목 없음'} 일정 ${scheduleAction?.type === 'delete' && scheduleAction.id === item.schdlSn ? '삭제 중' : '삭제'}`}
             aria-busy={scheduleAction?.type === 'delete' && scheduleAction.id === item.schdlSn || undefined}
             disabled={scheduleAction !== null}
-            className="px-3 text-xs font-black uppercase text-destructive-emphasis hover:bg-destructive hover:text-destructive-foreground"
+            className="px-3 text-destructive-emphasis hover:bg-destructive hover:text-destructive-foreground"
             onClick={(e) => {
               e.stopPropagation();
               void handleDeleteSchedule(item);
@@ -309,9 +309,10 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
       }
     >
       {tabs.panel(
-        <div className="grid items-start gap-6 lg:grid-cols-[auto_1fr]">
-          <div className="rounded-md border border-border bg-card p-[var(--filter-pad)]">
+        <div className="grid items-start gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[auto_1fr]">
+          <div className="rounded-md border border-border bg-card p-2 sm:p-[var(--filter-pad)]">
             <Calendar
+              className="p-0 sm:p-3"
               mode="single"
               selected={selectedDate}
               onSelect={selectDate}
@@ -322,14 +323,15 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
               // '건수' 같은 가변 정보는 표현할 수 없다(react-day-picker v9 제약).
               modifiers={{ hasSchedule: scheduleDates }}
               modifiersClassNames={{ hasSchedule: 'font-bold text-primary underline decoration-2 underline-offset-4' }}
-              // 래퍼 기본 셀 크기는 Popover 선택기용(h-9 w-9)이라 월간 뷰에 맞게 키운다.
+              // 래퍼 기본 셀 크기는 Popover 선택기용(h-9 w-9)이라 sm 부터 월간 뷰에 맞게 키운다.
+              // 칸은 줄지 않는 고정 폭이라, sm 미만은 36px 칸과 작은 여백으로 7칸을 320px 폭 안에 둔다.
               // calendar.tsx 가 호출자 classNames 를 뒤에 스프레드하므로 이 값이 이긴다.
               classNames={{
                 months: 'relative flex flex-col',
                 month_grid: 'w-full border-collapse',
-                day: 'h-12 w-12 text-center p-0',
-                day_button: 'e2e-day-button h-12 w-12 rounded-lg font-bold hover:bg-muted transition-colors',
-                weekday: 'w-12 text-[11px] font-bold uppercase text-muted-foreground',
+                day: 'size-9 sm:size-12 text-center p-0',
+                day_button: 'e2e-day-button size-9 sm:size-12 rounded-lg font-bold hover:bg-muted transition-colors',
+                weekday: 'w-9 sm:w-12 text-xs font-medium text-muted-foreground',
                 outside: 'day-outside text-muted-foreground',
               }}
             />
@@ -350,10 +352,12 @@ export default function ScheduleCalendarClient({ initialYmd }: ScheduleCalendarC
             <StandardDataTable
               columns={scheduleColumns}
               data={visibleSchedules}
+              accessibleLabel="일정 목록"
               loading={isScheduleLoading}
               keyField="schdlSn"
               onRowClick={(item) => setDetailSchedule(item)}
               rowActionLabel={(item) => `${item.schdlNm || '제목 없음'} 일정 상세 보기`}
+              rowActionText="상세 보기"
               emptyMessage="등록된 일정이 없습니다."
               // 조회 실패를 '데이터 없음'으로 위장하지 않는다.
               error={isScheduleError ? (scheduleError instanceof Error ? scheduleError : new Error('일정을 불러오지 못했습니다.')) : null}

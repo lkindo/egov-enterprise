@@ -133,7 +133,8 @@ export function AuthorizationHistory({ initialUserId = '', fill = false }: { ini
           </table>
         </PermissionScrollRegion>
       )}
-      {history.isSuccess && rows.length === 0 && <p role="status">변경 이력이 없습니다.</p>}
+      {/* 조건을 적용한 0건은 이력이 아예 없다는 뜻이 아니다 — 적용한 조건이 있으면 조건에 맞는 이력이 없다고 말한다. */}
+      {history.isSuccess && rows.length === 0 && <p role="status">{Object.keys(historyFilters).length > 0 ? '조회 조건에 맞는 변경 이력이 없습니다.' : '변경 이력이 없습니다.'}</p>}
       <PagePagination total={history.data?.total ?? 0} page={historyPage} size={PAGE_SIZE} onPageChange={setHistoryPage} />
     </section>
   );

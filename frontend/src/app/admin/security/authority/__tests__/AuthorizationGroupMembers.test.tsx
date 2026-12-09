@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { AuthorizationGroupMembers } from '../components/AuthorizationGroupMembers';
 
 const mocks = vi.hoisted(() => ({
@@ -141,7 +142,7 @@ describe('권한 그룹 구성원 탭', () => {
     });
     renderMembers();
     await screen.findByRole('heading', { name: '배정된 사용자 (21명)' });
-    await userEvent.click(screen.getByRole('link', { name: '다음 페이지로 이동' }));
+    await userEvent.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
     await userEvent.click(await screen.findByRole('checkbox', { name: '사용자 21 (login-21) 선택' }));
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명 회수' }));
     // 2페이지는 이제 비었다 — 앞 페이지(남은 마지막 페이지)로 돌아가 남은 20명을 보인다.
@@ -184,6 +185,23 @@ describe('권한 그룹 구성원 탭', () => {
     expect(await screen.findByText(/공개 메뉴 그룹은 로그인 사용자에게 배정할 수 없습니다/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '구성원 추가' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '선택한 0명 회수' })).toBeInTheDocument();
+  });
+
+  it('숨긴 탭에서도 도는 조회라 첫 5xx 도 허브를 오류 경계로 바꾸지 않는다 — 구성원은 경고와 다시 시도를, 부서는 부서 ID 를 보인다', async () => {
+    const unavailable = () => Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } });
+    mocks.getGroupMembers.mockRejectedValueOnce(unavailable());
+    mocks.getDepartments.mockRejectedValue(unavailable());
+    // 앱 전역 QueryClient — 데이터 없는 첫 조회의 5xx 를 오류 경계로 올리는 기본 규칙이 켜져 있다.
+    const client = createAppQueryClient();
+    render(<QueryClientProvider client={client}>
+      <AuthorizationGroupMembers code="CONTENT" name="콘텐츠 담당" anonymous={false} protectedGrants={false} onEditMember={vi.fn()} />
+    </QueryClientProvider>);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('배정된 사용자를 불러오지 못했습니다.');
+    await waitFor(() => expect(client.getQueryState(['authorization', 'operator', 'auth-v1', 'departments'])?.status).toBe('error'));
+    await userEvent.click(within(alert).getByRole('button', { name: '다시 시도' }));
+    const list = await screen.findByRole('list', { name: '배정된 사용자 목록' });
+    expect(within(list).getByText('D1')).toBeInTheDocument();
   });
 
   it('구성원 추가는 대화상자를 열고, 닫으면 목록으로 돌아온다', async () => {

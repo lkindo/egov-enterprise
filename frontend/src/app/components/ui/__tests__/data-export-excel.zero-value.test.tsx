@@ -46,6 +46,34 @@ describe('DataExportExcel 값 표기', () => {
     expect(chunks.join('')).toContain('"20260915","0",""');
   });
 
+  it('호출부가 잠그면(조회 중·실패·이전 쪽 자리표시) 눌러도 파일을 만들지 않는다', () => {
+    render(<DataExportExcel scope="page" disabled data={[{ statsCo: 1 }]} headers={[{ label: '접속 건수', key: 'statsCo' }]} />);
+
+    const button = screen.getByRole('button', { name: /현재 페이지 엑셀 내보내기/ });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+
+    expect(chunks).toHaveLength(0);
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled();
+  });
+
+  it('확인된 0건은 잠그지 않고, 폼 안에 두어도 제출 단추가 되지 않는다', () => {
+    const onSubmit = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+    render(
+      <form onSubmit={onSubmit}>
+        <DataExportExcel scope="page" data={[]} headers={[{ label: '접속 건수', key: 'statsCo' }]} />
+      </form>,
+    );
+
+    const button = screen.getByRole('button', { name: /현재 페이지 엑셀 내보내기/ });
+    expect(button).toBeEnabled();
+    expect(button).toHaveAttribute('type', 'button');
+    fireEvent.click(button);
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(chunks.join('')).toContain('"접속 건수"');
+  });
+
   it('[2026-11-24] 내려받기를 시작한 뒤 Blob URL 을 놓는다', () => {
     vi.useFakeTimers();
     try {

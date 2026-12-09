@@ -432,6 +432,7 @@ export function CommonCodeDetailPanel({
           </div>
         </div>
         <StandardDataTable<CmmnDetailCode>
+          accessibleLabel="상세 코드 목록"
           columns={columns}
           data={detailList}
           loading={detailsLoading && detailList.length === 0}

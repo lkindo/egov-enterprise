@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { SITE_IDENTITY } from '@/config/site-identity';
 import {
     externalHrAdminService,
     type ExternalHrListItem,
@@ -7,7 +8,7 @@ import type { PageResponse } from '@/types/foundation/system';
 import ExternalHrClient from './ExternalHrClient';
 
 export const metadata = {
-    title: '외부인사정보 관리 | 전자정부 프레임워크',
+    title: `외부인사정보 관리 | ${SITE_IDENTITY.frameworkName}`,
     description: '운영 관리 외부인사 정보를 관리합니다.',
 };
 

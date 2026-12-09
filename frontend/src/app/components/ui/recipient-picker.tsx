@@ -271,6 +271,12 @@ export function RecipientPicker({
   };
 
   const channelLabel = channel === 'mail' ? '이메일' : channel === 'sms' ? '휴대전화 번호' : null;
+  // 조사는 채널 이름 끝 글자의 받침을 따른다('이메일'은 받침이 있고 '번호'는 없다) — 이름 뒤에 조사를 고정하면 '이메일는' 이 된다.
+  const channelWithParticle = channel === 'mail'
+    ? { topic: '이메일은', subject: '이메일이' }
+    : channel === 'sms'
+      ? { topic: '휴대전화 번호는', subject: '휴대전화 번호가' }
+      : null;
   const sourceTabs = ([
     { value: 'users', label: '사용자 검색', icon: <User size={14} aria-hidden="true" /> },
     { value: 'department', label: '부서', icon: <Building2 size={14} aria-hidden="true" /> },
@@ -332,19 +338,19 @@ export function RecipientPicker({
               value={keyword}
               onChange={(event) => setKeyword(event.target.value)}
               placeholder="이름으로 검색 (두 글자 이상)"
-              className="w-full h-[var(--control-h)] pl-10 pr-20 rounded-lg border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+              className="w-full h-[var(--control-h)] pl-10 pr-20 rounded-lg border border-input bg-background text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-all"
               autoFocus
             />
             <button
               type="submit"
-              className="absolute right-2 top-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-sm font-bold shadow-sm"
+              className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1 bg-primary text-primary-foreground rounded-lg text-sm font-bold shadow-sm"
             >
               검색
             </button>
           </form>
           <p className="text-xs text-muted-foreground">
-            {channelLabel
-              ? `사용자의 ${channelLabel}는 화면에 표시되지 않으며, 발송 시 서버가 등록된 연락처로 보냅니다. 등록된 연락처가 없으면 발송이 거부됩니다.`
+            {channelWithParticle
+              ? `사용자의 ${channelWithParticle.topic} 화면에 표시되지 않으며, 발송 시 서버가 등록된 연락처로 보냅니다. 등록된 연락처가 없으면 발송이 거부됩니다.`
               : '앱 내 알림은 선택한 사용자의 계정으로 전달됩니다. 연락처 정보는 필요하지 않습니다.'}
           </p>
           <div className="bg-card border rounded-lg min-h-[260px] max-h-[320px] overflow-y-auto">
@@ -420,7 +426,7 @@ export function RecipientPicker({
           )}
           <p className="text-xs text-muted-foreground">
             사용 중인 계정인 직속 인원만 표시합니다. 하위 부서 인원은 포함하지 않습니다.
-            {channelLabel ? ` 연락처는 화면에 표시되지 않으며, 등록된 ${channelLabel}가 없는 사람이 있으면 발송이 거부됩니다.` : ''}
+            {channelWithParticle ? ` 연락처는 화면에 표시되지 않으며, 등록된 ${channelWithParticle.subject} 없는 사람이 있으면 발송이 거부됩니다.` : ''}
           </p>
           {departmentMembersState === 'done' && departmentRecipients.length > 0 && (
             <div className="flex items-center gap-3 rounded-lg border bg-muted/40 px-4 py-2">

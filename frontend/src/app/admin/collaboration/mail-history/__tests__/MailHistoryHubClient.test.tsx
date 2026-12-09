@@ -88,6 +88,16 @@ function renderClient() {
   );
 }
 
+/**
+ * 상세가 비었을 때의 안내. 목록은 lg 미만 폭에서 상세 위로 쌓이므로 안내는 위치(왼쪽·오른쪽)를 말하지 않는다 —
+ * toHaveTextContent(문자열)은 부분 일치라 위치어가 되살아나도 기대 문구만으로는 잡지 못해 부정 단언을 함께 둔다.
+ */
+function expectEmptyDetailGuide() {
+  const status = within(screen.getByTestId('master-detail-detail')).getByRole('status');
+  expect(status).toHaveTextContent('목록에서 확인할 발신 이력을 선택하세요.');
+  expect(status).not.toHaveTextContent(/왼쪽|오른쪽/);
+}
+
 function deferred<T>() {
   let resolve: (value: T) => void = () => undefined;
   let reject: (reason?: unknown) => void = () => undefined;
@@ -205,8 +215,7 @@ describe('MailHistoryHubClient A2 master-detail 계약', () => {
     const secondMail = screen.getByRole('button', {
       name: '장애 알림 발신 이력 상세 열기',
     });
-    expect(within(screen.getByTestId('master-detail-detail')).getByRole('status'))
-      .toHaveTextContent('왼쪽 목록에서 확인할 발신 이력을 선택하세요.');
+    expectEmptyDetailGuide();
     expect(screen.getAllByTestId('mail-item')).toHaveLength(3);
     expect(screen.getByText('성공')).toHaveClass('bg-success', 'text-success-foreground');
     expect(screen.getByText('대기')).toHaveClass('bg-warning', 'text-warning-foreground');
@@ -246,8 +255,7 @@ describe('MailHistoryHubClient A2 master-detail 계약', () => {
     fireEvent.click(closeButton);
     expect(secondMail).toHaveFocus();
     expect(secondMail).not.toHaveAttribute('aria-current');
-    expect(within(screen.getByTestId('master-detail-detail')).getByRole('status'))
-      .toHaveTextContent('왼쪽 목록에서 확인할 발신 이력을 선택하세요.');
+    expectEmptyDetailGuide();
   });
 
   it('페이지와 검색 조건 변경 시 숨은 상세 선택을 지우고 1부터 세는 조회를 유지한다', async () => {
@@ -262,21 +270,19 @@ describe('MailHistoryHubClient A2 master-detail 계약', () => {
       name: '월간 운영 보고 발신 이력 상세 열기',
     });
     fireEvent.click(firstMail);
-    fireEvent.click(screen.getByRole('link', { name: '다음 페이지로 이동' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음 페이지로 이동' }));
     await waitFor(() => expect(mocks.getSentMails).toHaveBeenLastCalledWith({
       page: 2,
       size: 20,
       searchKeyword: '',
       searchCondition: '1',
     }));
-    expect(within(screen.getByTestId('master-detail-detail')).getByRole('status'))
-      .toHaveTextContent('왼쪽 목록에서 확인할 발신 이력을 선택하세요.');
+    expectEmptyDetailGuide();
 
     fireEvent.change(screen.getByRole('textbox', { name: '메일 검색' }), {
       target: { value: '장애' },
     });
-    expect(within(screen.getByTestId('master-detail-detail')).getByRole('status'))
-      .toHaveTextContent('왼쪽 목록에서 확인할 발신 이력을 선택하세요.');
+    expectEmptyDetailGuide();
     expect(screen.queryByRole('heading', { level: 3, name: '월간 운영 보고' })).toBeNull();
     await waitFor(() => expect(mocks.getSentMails).toHaveBeenLastCalledWith({
       page: 1,

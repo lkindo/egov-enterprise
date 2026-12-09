@@ -480,7 +480,7 @@ export default function TemplateAdminClient({
               variant="outline"
               disabled={isAdding}
               onClick={() => handleAddOpenChange(false)}
-              className="px-10 rounded-lg border-2 border-border font-bold text-sm tracking-tight hover:bg-muted transition-all"
+              className="px-10 rounded-lg border-2 border-border font-bold text-sm tracking-tight hover:bg-muted hover:text-foreground transition-all"
             >
               취소
             </Button>
@@ -489,11 +489,11 @@ export default function TemplateAdminClient({
               onClick={handleAdd}
               disabled={loading || isAdding}
               aria-busy={isAdding || undefined}
-              aria-label={isAdding ? (editingId ? '템플릿 수정 중' : '템플릿 등록 중') : (editingId ? '수정 승인' : '등록 승인')}
-              className="px-14 bg-surface-inverse text-surface-inverse-foreground rounded-lg font-bold text-sm tracking-[0.2em] shadow-xl hover:bg-primary transition-all hover:-translate-y-1 active:scale-95 flex items-center gap-3 flex-1"
+              aria-label={isAdding ? (editingId ? '템플릿 수정 중' : '템플릿 등록 중') : (editingId ? '템플릿 저장' : '템플릿 등록')}
+              className="px-14 bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-sm tracking-[0.2em] shadow-xl hover:bg-primary hover:text-primary-foreground transition-all hover:-translate-y-1 active:scale-95 flex items-center gap-3 flex-1"
             >
               {isAdding ? <RefreshCcw size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-              {isAdding ? (editingId ? '수정 중...' : '등록 중...') : (editingId ? '수정 승인' : '등록 승인')}
+              {isAdding ? (editingId ? '수정 중...' : '등록 중...') : (editingId ? '템플릿 저장' : '템플릿 등록')}
             </Button>
           </DialogFooter>
         </DialogContent>

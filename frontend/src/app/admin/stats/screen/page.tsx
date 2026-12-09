@@ -1,9 +1,10 @@
 import { Suspense } from 'react';
 import IntelligenceHubClient from '../IntelligenceHubClient';
 import { StatsHubFallback } from '../StatsHubFallback';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 export const metadata = {
-  title: '시스템 활성 통계 | 전자정부 프레임워크',
+  title: `시스템 활성 통계 | ${SITE_IDENTITY.frameworkName}`,
   description: '일자별 성공 로그인 수를 분석합니다',
 };
 

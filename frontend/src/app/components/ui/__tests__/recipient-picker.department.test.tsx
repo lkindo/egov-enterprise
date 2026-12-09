@@ -94,6 +94,9 @@ describe('RecipientPicker — 부서 탭', () => {
     // 하위 부서는 조직도 깊이만큼 들여 쓴다.
     expect(screen.getByRole('option', { name: /예산계/ }).textContent).toBe('　예산계');
 
+    // 메일 채널 안내의 조사는 '이메일' 받침에 맞춘다('이메일가' 가 아니다).
+    expect(screen.getByText(/등록된 이메일이 없는 사람이 있으면 발송이 거부됩니다/)).toBeInTheDocument();
+
     await user.click(await screen.findByRole('checkbox', { name: '기획팀 전체 선택' }));
     expect(screen.getByText('2명 선택')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '선택 추가 (2)' }));

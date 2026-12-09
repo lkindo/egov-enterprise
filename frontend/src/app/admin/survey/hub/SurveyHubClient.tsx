@@ -162,7 +162,7 @@ export function SurveyHubClient() {
             label="설문조사 관리 탭"
             idPrefix={SURVEY_HUB_ID_PREFIX}
             panelId={SURVEY_HUB_PANEL_ID}
-            className="overflow-x-auto scrollbar-hide"
+            className="overflow-x-auto"
           />
           {/* 온라인 투표(항목 하나 고르기)는 문항형 설문조사와 다른 제품이라 허브 탭이 아니라
      별도 화면으로 안내한다(감사 D12-02 — 종전에는 허브 어디에도 투표로 가는 길이 없었다). */}
@@ -270,16 +270,16 @@ function MetricCard({
   return (
     <div className="hub-glass-premium p-8 rounded-lg border-2 border-border/50 flex flex-col gap-4 group hover:ring-[20px] hover:ring-border/30 transition-all shadow-sm">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-muted-foreground tracking-tight">{label}</span>
+        <h3 className="text-xs font-bold text-muted-foreground tracking-tight">{label}</h3>
         <div className={cn("p-2 rounded-lg border", colorMap[color])}>
           <Icon size={14} />
         </div>
       </div>
       <div className="space-y-1">
-        <h3 className="text-3xl font-bold tracking-tighter text-foreground tabular-nums flex items-baseline gap-1.5">
+        <p className="text-3xl font-bold tracking-tighter text-foreground tabular-nums flex items-baseline gap-1.5">
           {value === null ? '—' : value.toLocaleString()}
           {value !== null && unit && <span className="text-xs font-bold text-muted-foreground">{unit}</span>}
-        </h3>
+        </p>
         <div className="h-[1px] w-full bg-muted" />
       </div>
     </div>

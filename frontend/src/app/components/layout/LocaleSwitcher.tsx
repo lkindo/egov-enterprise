@@ -35,7 +35,7 @@ export function LocaleSwitcher({ className }: { className?: string }) {
           disabled={pending}
           onClick={() => choose(locale)}
           className={cn(
-            'rounded px-2 py-1 font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+            'rounded px-2 py-1 font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
             locale === current ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >

@@ -4,10 +4,11 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { codeAdminService } from '@/services/foundation/system/CodeAdminService';
 import { CmmnClCode, CmmnCode, CmmnDetailCode } from '@/types/foundation/system';
+import { SITE_IDENTITY } from '@/config/site-identity';
 import CommonCodeHubClient from './CommonCodeHubClient';
 
 export const metadata = {
-  title: '통합 코드 허브 | 전자정부 프레임워크',
+  title: `통합 코드 허브 | ${SITE_IDENTITY.frameworkName}`,
   description: '공통코드, 행정코드, 기업코드 등 시스템 전반의 메타데이터를 통합 관리합니다.',
 };
 

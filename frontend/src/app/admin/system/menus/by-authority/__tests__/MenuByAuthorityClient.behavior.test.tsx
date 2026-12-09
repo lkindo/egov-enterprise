@@ -26,13 +26,14 @@ vi.mock('@/services/foundation/system/MenuAdminService', () => ({
   },
 }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ title, filter, toolbarActions, children }: {
-    title: string; filter: ReactNode; toolbarActions: ReactNode; children: ReactNode;
+  WorkListPage: ({ title, filter, toolbarActions, totalCount, children }: {
+    title: string; filter: ReactNode; toolbarActions: ReactNode; totalCount?: number; children: ReactNode;
   }) => (
     <div>
       <h1>{title}</h1>
       <div>{filter}</div>
       <div>{toolbarActions}</div>
+      {typeof totalCount === 'number' && <p data-testid="total-count">총 {totalCount}건</p>}
       <div>{children}</div>
     </div>
   ),
@@ -50,7 +51,10 @@ vi.mock('@/components/ui/select', () => ({
   },
 }));
 
-async function renderWithClient(initialData: Array<{ authrtCd: string; authrtNm: string }> = [{ authrtCd: 'ROLE_USER', authrtNm: '일반 사용자' }]) {
+async function renderWithClient(
+  initialData: Array<{ authrtCd: string; authrtNm: string }> = [{ authrtCd: 'ROLE_USER', authrtNm: '일반 사용자' }],
+  initialError: string | null = null,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -59,7 +63,7 @@ async function renderWithClient(initialData: Array<{ authrtCd: string; authrtNm:
     rendered = render(
       <QueryClientProvider client={queryClient}>
         <Suspense fallback={null}>
-          <MenuByAuthorityClient authorsPromise={Promise.resolve({ data: initialData, error: null })} />
+          <MenuByAuthorityClient authorsPromise={Promise.resolve({ data: initialData, error: initialError })} />
         </Suspense>
       </QueryClientProvider>,
     );
@@ -140,5 +144,56 @@ describe('MenuByAuthorityClient behavior', () => {
     expect(branchBtn).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('공지사항')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /공지사항/ })).toBeNull();
+  });
+
+  it('그룹을 고른 뒤 배정 응답을 받기 전에는 총 건수를 0건으로 보이지 않는다', async () => {
+    let resolveMenus: (value: unknown) => void = () => undefined;
+    mocks.getAuthorMenus.mockImplementationOnce(() => new Promise((resolve) => { resolveMenus = resolve; }));
+    mocks.getAllMenus.mockResolvedValue([{ menuNo: 10, menuNm: '게시판', upMenuSn: null, menuOrdr: 1 }]);
+
+    await renderWithClient();
+    fireEvent.click(await screen.findByRole('button', { name: '일반 사용자 (ROLE_USER)' }));
+
+    expect(await screen.findByText('선택한 권한 그룹의 메뉴를 불러오는 중입니다.')).toBeInTheDocument();
+    expect(screen.queryByTestId('total-count')).toBeNull();
+
+    await act(async () => { resolveMenus([{ menuSn: 10, authrtCd: 'ROLE_USER', chkYeoBu: 1 }]); });
+    expect(await screen.findByTestId('total-count')).toHaveTextContent('총 1건');
+  });
+
+  it('배정 조회가 실패하면 총 건수를 숨긴다', async () => {
+    mocks.getAuthorMenus.mockRejectedValue(new Error('배정 메뉴를 불러오지 못했습니다.'));
+    mocks.getAllMenus.mockResolvedValue([]);
+
+    await renderWithClient();
+    fireEvent.click(await screen.findByRole('button', { name: '일반 사용자 (ROLE_USER)' }));
+
+    expect(await screen.findByText(/배정 메뉴를 불러오지 못했습니다/)).toBeInTheDocument();
+    expect(screen.queryByTestId('total-count')).toBeNull();
+  });
+
+  it('서버 조회가 실패해도 마운트 뒤 재조회가 성공하면 경고를 지운다', async () => {
+    mocks.getAuthorList.mockResolvedValue({ list: [{ authrtCd: 'ROLE_USER', authrtNm: '일반 사용자' }], total: 1, page: 1, size: 100, totalPage: 1 });
+    mocks.getAllMenus.mockResolvedValue([]);
+
+    await renderWithClient([], '네트워크 상태를 확인한 뒤 다시 시도해 주세요.');
+
+    expect(await screen.findByText('조회된 권한 그룹 1개')).toBeInTheDocument();
+    expect(mocks.getAuthorList).toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('서버 조회와 재조회가 모두 실패하면 경고를 유지하고 전송 원문과 권한 그룹 개수를 보이지 않는다', async () => {
+    mocks.getAuthorList.mockRejectedValue(Object.assign(new Error('Network Error'), { isAxiosError: true }));
+    mocks.getAllMenus.mockResolvedValue([]);
+
+    await renderWithClient([], '네트워크 상태를 확인한 뒤 다시 시도해 주세요.');
+
+    await waitFor(() => expect(mocks.getAuthorList).toHaveBeenCalled());
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => expect(alert).toHaveTextContent('권한 목록을 불러오지 못했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.'));
+    expect(alert).not.toHaveTextContent('Network Error');
+    // 목록을 받지 못한 동안의 개수는 0 이 아니라 '알 수 없음'이다.
+    expect(screen.queryByText(/조회된 권한 그룹/)).toBeNull();
   });
 });

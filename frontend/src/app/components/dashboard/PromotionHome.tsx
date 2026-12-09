@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
  * ssr:false 는 서버 컴포넌트에서 쓸 수 없으므로 이 모듈은 'use client' 다(서버 자식도 레지스트리를 읽는다, 경계 계약).
  */
 const BannerSlider = dynamic(() => import('@/app/components/dashboard/BannerSlider').then(mod => mod.BannerSlider), {
-  loading: () => <Skeleton className="h-[400px] w-full rounded-lg" />,
+  loading: () => <Skeleton className="h-48 md:h-64 w-full rounded-lg" />,
   ssr: false,
 });
 const PopupManager = dynamic(() => import('@/app/components/dashboard/PopupManager').then(mod => mod.PopupManager), { ssr: false });

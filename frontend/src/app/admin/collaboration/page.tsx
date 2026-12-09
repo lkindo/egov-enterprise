@@ -2,10 +2,11 @@ import { Suspense } from 'react';
 import CollaborationHubClient from './CollaborationHubClient';
 import { Metadata } from 'next';
 import { HubListSkeleton } from '@/components/ui/hub/HubSkeleton';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 export const metadata: Metadata = {
   // 협업 허브는 core 셸이고 탭은 기능의 기여다 — 탭이 없는 구성(core 등)에서도 맞도록 기능 이름을 적지 않는다.
-  title: '협업 목록 | eGov Enterprise',
+  title: `협업 목록 | ${SITE_IDENTITY.frameworkName}`,
   description: '구성에 포함된 협업 기능의 목록을 탭으로 모아 보는 화면',
 };
 

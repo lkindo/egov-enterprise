@@ -129,8 +129,9 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
                 className={cn(
                   "px-4 py-2 text-sm font-semibold rounded-md shadow-sm transition-colors",
                   // 글자색은 바탕의 짝 토큰을 쓴다 — 어두운 테마의 primary 는 밝아서 흰 글자로는 대비가 모자란다.
+                  // 호버 면은 Button 기본 변형과 같은 섞은 불투명 색이다 — 반투명(/90)은 아래 면이 비쳐 글자 대비가 떨어진다.
                   // palette-frozen: bg-red-600 bg-red-700 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-                  options.variant === 'destructive' ? "bg-red-600 hover:bg-red-700 text-white" : "bg-primary hover:bg-primary/90 text-primary-foreground"
+                  options.variant === 'destructive' ? "bg-red-600 hover:bg-red-700 text-white" : "bg-primary hover:bg-[color-mix(in_oklab,var(--color-primary)_90%,var(--color-foreground))] text-primary-foreground"
                 )}
               >
                 {options.confirmText || tCommon('confirm')}

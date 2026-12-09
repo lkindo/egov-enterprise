@@ -29,12 +29,14 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
     columns = [],
     data = [],
     pagination,
+    accessibleLabel,
   }: {
     columns?: { header: string; accessor: (item: unknown) => React.ReactNode }[];
     data?: unknown[];
     pagination?: { currentPage: number; totalPages: number; onPageChange: (page: number) => void };
+    accessibleLabel?: string;
   }) => (
-    <div>
+    <div data-accessible-label={accessibleLabel}>
       {columns.map((column, colIdx) => (
         <span key={colIdx}>{column.header}</span>
       ))}
@@ -69,10 +71,10 @@ vi.mock('@/components/ui/dialog', async () => {
         onClick: () => context.onOpenChange(true),
       });
     },
-    DialogContent: ({ children }: React.PropsWithChildren) => {
+    DialogContent: ({ children, className }: React.PropsWithChildren<{ className?: string }>) => {
       const context = React.useContext(DialogContext);
       return context.open ? (
-        <div role="dialog">
+        <div role="dialog" className={className}>
           <button type="button" onClick={() => context.onOpenChange(false)}>모달 닫기 요청</button>
           {children}
         </div>
@@ -296,6 +298,30 @@ describe('SmsHubClient send validation', () => {
         searchKeyword: '긴급',
       }),
     );
+  });
+
+  /*
+    단추는 호버 때 primary 면으로 바뀐다 — 글자와 호버 때만 보이는 아이콘도 그 면의 글자색으로 바꿔야 다크·krds 에서 읽힌다.
+    창의 기본 닫기는 어두운 머리 띠 위에 놓여 띠의 글자색을 받고, 호버 면(bg-muted)에서는 본문 글자색으로 돌아온다.
+  */
+  it('발송 단추·호버 아이콘·머리 띠 위 닫기의 글자색이 바뀐 면을 따른다', async () => {
+    const { dialog } = await openSendDialog(userEvent.setup());
+
+    const trigger = screen.getByRole('button', { name: /신규 문자 발송/ });
+    expect(trigger).toHaveClass('hover:bg-primary', 'hover:text-primary-foreground');
+    const hoverIcon = within(trigger).getByTestId('icon-zap');
+    expect(hoverIcon).toHaveClass('group-hover:text-primary-foreground');
+    expect(hoverIcon).not.toHaveClass('text-primary');
+    expect(dialog).toHaveClass(
+      '[&>[data-slot=dialog-close]]:text-surface-inverse-foreground',
+      '[&>[data-slot=dialog-close]]:hover:text-foreground',
+    );
+  });
+
+  it('발송 내역 표는 기본 이름(데이터 목록) 대신 화면의 목록 이름을 넘긴다', () => {
+    renderClient();
+
+    expect(document.querySelector('[data-accessible-label]')).toHaveAttribute('data-accessible-label', '문자 발송 내역');
   });
 
   it('타인 발송 건으로 sndngCn 이 null 이면 발신자 전용 안내 문구를 보인다', () => {

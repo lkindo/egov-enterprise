@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import SatisfactionSection from '../SatisfactionSection';
 import { satisfactionService } from '@/services/business/board/SatisfactionService';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { satisfactionCreateSchema } from '../satisfaction-form-validation';
 
 const testState = vi.hoisted(() => ({
@@ -44,6 +45,19 @@ function renderWidget(acceptsNewRatings = true) {
     </QueryClientProvider>
   );
 }
+
+/** 앱 전역 규칙(첫 5xx 는 오류 경계로 승격)을 그대로 쓴다 — 보조 구획이 그 규칙에서 빠지는지 본다. */
+function renderWithAppClient() {
+  const queryClient = createAppQueryClient();
+  render(
+    <QueryClientProvider client={queryClient}>
+      <SatisfactionSection bbsId="BBS_01" pstSn={1} />
+    </QueryClientProvider>
+  );
+  return queryClient;
+}
+
+const http503 = () => Object.assign(new Error('HTTP 503'), { response: { status: 503 } });
 
 describe('SatisfactionSection', () => {
   beforeEach(() => {
@@ -116,6 +130,68 @@ describe('SatisfactionSection', () => {
     expect(await screen.findByText('평가자 비공개')).toBeInTheDocument();
   });
 
+  // 별 아이콘은 이름이 없어 보조기술에서 빠진다 — 개별 평가는 점수를 글자로 함께 두고, 숫자가 옆에 보이는 평균은 두 번 읽지 않는다.
+  it('개별 평가의 점수를 보조기술에 글자로 알리고 평균 별점은 숫자와 겹쳐 읽지 않는다', async () => {
+    mocked.average.mockResolvedValue({ average: 4.25 });
+    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 3, useYn: 'Y' }]);
+
+    renderWidget();
+
+    expect(await screen.findByText('5점 만점에 3점')).toBeInTheDocument();
+    expect(await screen.findByText('4.3')).toBeInTheDocument();
+    expect(screen.queryByText('5점 만점에 4점')).not.toBeInTheDocument();
+  });
+
+  it('목록을 불러오는 동안 대기 상태를 보조기술에 알린다', async () => {
+    mocked.list.mockReturnValue(new Promise(() => undefined));
+
+    renderWidget();
+
+    expect(await screen.findByRole('status')).toHaveTextContent('만족도를 불러오는 중입니다.');
+    expect(screen.queryByText('아직 등록된 만족도가 없습니다.')).not.toBeInTheDocument();
+  });
+
+  // 오프라인으로 멈춘 조회는 isLoading 이 거짓이다 — 값이 없는 동안은 평가가 없다고 말하지 않는다.
+  it('오프라인으로 조회가 멈춰 있으면 평가가 없다고 하지 않고 대기 상태로 둔다', async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderWidget();
+
+      expect(await screen.findByRole('status')).toHaveTextContent('만족도를 불러오는 중입니다.');
+      expect(screen.queryByText('아직 등록된 만족도가 없습니다.')).not.toBeInTheDocument();
+      expect(mocked.list).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('목록 첫 조회가 5xx 로 실패해도 오류 경계로 올리지 않고 구획 안에서 실패를 알린다', async () => {
+    mocked.list.mockRejectedValue(http503());
+
+    renderWithAppClient();
+
+    const failure = await screen.findByRole('alert', {}, { timeout: 5000 });
+    expect(failure).toHaveTextContent('만족도 목록을 불러오지 못했습니다.');
+    expect(within(failure).getByRole('button', { name: '다시 시도' })).toBeEnabled();
+  });
+
+  it('평균 첫 조회가 5xx 로 실패해도 오류 경계로 올리지 않고 목록은 그대로 보인다', async () => {
+    mocked.average.mockRejectedValue(http503());
+    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]);
+
+    const queryClient = renderWithAppClient();
+
+    expect(await screen.findByText('좋아요')).toBeInTheDocument();
+    await waitFor(
+      () => expect(queryClient.getQueryState(['satisfaction-average', 'BBS_01', 1])?.status).toBe('error'),
+      { timeout: 5000 },
+    );
+    // 실패 상태로 다시 그린 뒤에 본다 — 승격되면 이 렌더에서 던져 구획이 사라진다.
+    await act(async () => {});
+    expect(screen.getByText('좋아요')).toBeInTheDocument();
+    expect(screen.queryByText('아직 평가가 없습니다')).not.toBeInTheDocument();
+  });
+
   /** 별점 없이 제출하면 서버까지 가지 않는다 — 서버는 어차피 거부하지만 왕복이 낭비다. */
   it('별점을 고르지 않고 제출하면 서비스를 호출하지 않는다', async () => {
     const user = userEvent.setup();
@@ -180,9 +256,11 @@ describe('SatisfactionSection', () => {
 
     await waitFor(() => expect(mocked.create).toHaveBeenCalledTimes(1));
     expect(submit).toBeDisabled();
+    expect(submit).toHaveAttribute('aria-busy', 'true');
     await act(async () => {
       resolveCreate(1);
     });
+    expect(submit).not.toHaveAttribute('aria-busy');
   });
 
   it('별점을 고르고 제출하면 선택한 점수가 그대로 전달된다', async () => {

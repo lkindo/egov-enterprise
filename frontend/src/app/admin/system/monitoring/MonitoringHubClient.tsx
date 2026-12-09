@@ -47,6 +47,7 @@ function renderLogTable<T extends object>(
 ) {
   return (
     <StandardDataTable
+      accessibleLabel={`${config.label} 목록`}
       columns={config.columns}
       data={config.data}
       loading={config.loading || opts.isPending}
@@ -54,6 +55,7 @@ function renderLogTable<T extends object>(
       onRetry={config.refetch}
       onRowClick={(item) => opts.onSelectRow(config.rowId(item))}
       rowActionLabel={(item) => `${config.label} ${String(config.rowId(item))} 상세 열기`}
+      rowActionText="상세 열기"
       keyField={config.keyField}
       emptyMessage={config.searchable
         ? emptyResultMessage(opts.searchKeyword, config.emptyMessage, hasAppliedPeriod(opts.period))
@@ -187,6 +189,8 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     queryFn: () => attachmentIntegrityService.scan(),
     enabled: false,
     retry: false,
+    // 실패는 관측 패널이 인라인으로 알린다 — 첫 점검의 5xx 가 감시 허브 전체를 오류 경계로 바꾸지 않게 한다.
+    throwOnError: false,
     gcTime: 0,
   });
 
@@ -215,7 +219,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               totalPage: systemLogData?.totalPage || 1,
               totalCount: systemLogData?.total,
               searchable: true,
-              emptyMessage: '조회 조건에 해당하는 시스템 로그가 없습니다.',
+              emptyMessage: '기록된 시스템 로그가 없습니다.',
               exportName: '시스템로그',
               exportHeaders: SYS_LOG_EXPORT_HEADERS,
               label: '시스템 로그',
@@ -233,7 +237,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               totalPage: loginLogData?.totalPage || 1,
               totalCount: loginLogData?.total,
               searchable: true,
-              emptyMessage: '조회 조건에 해당하는 로그인 시도 이력이 없습니다.',
+              emptyMessage: '기록된 로그인 시도 이력이 없습니다.',
               exportName: '로그인시도이력',
               exportHeaders: LOGIN_LOG_EXPORT_HEADERS,
               label: '로그인 시도 이력',
@@ -252,7 +256,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               totalPage: auditData?.totalPage || 1,
               totalCount: auditData?.total,
               searchable: true,
-              emptyMessage: '조회 조건에 해당하는 감사 로그가 없습니다.',
+              emptyMessage: '기록된 감사 로그가 없습니다.',
               exportName: '시스템로그-감사보기',
               exportHeaders: SYS_LOG_EXPORT_HEADERS,
               label: '시스템 로그(감사 보기)',

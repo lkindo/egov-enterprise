@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useLayoutEffect, useRef } from 'react';
+import React, { useState, useCallback, useId, useLayoutEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 const StandardModal = dynamic(() => import('./standard-modal').then(mod => mod.StandardModal), { ssr: false });
 import { VirtualScrollList } from './virtual-scroll-list';
@@ -31,6 +31,7 @@ export function UserPicker({
   const [searchedKeyword, setSearchedKeyword] = useState<string | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
   const requestGeneration = useRef(0);
+  const rowIdPrefix = useId();
   const [previousOpen, setPreviousOpen] = useState(isOpen);
 
   // 완료한 검색은 보존하고, 닫힌 사이 취소된 요청의 진행 표시만 걷는다.
@@ -71,11 +72,16 @@ export function UserPicker({
     }
   }, [keyword, isOpen]);
 
-  const renderUserItem = (user: UserSearchResult) => (
+  const renderUserItem = (user: UserSearchResult, index: number) => {
+    // 단추 이름(aria-label)이 자식 글자를 덮어 부재·부서가 들리지 않는다 — 동명이인·부재자를 가르도록 설명으로 잇는다.
+    const absenceId = `${rowIdPrefix}-${index}-absence`;
+    const deptId = `${rowIdPrefix}-${index}-dept`;
+    return (
     <div
       role="button"
       tabIndex={0}
       aria-label={`사용자 선택: ${user.userNm}`}
+      aria-describedby={user.absent ? `${absenceId} ${deptId}` : deptId}
       className="flex items-center justify-between px-6 py-3 border-b hover:bg-primary/5 transition-colors cursor-pointer group"
       onClick={() => {
         onSelect(user);
@@ -94,15 +100,19 @@ export function UserPicker({
           <User size={16} />
         </div>
         <div>
-          <p className="flex items-center gap-1.5 text-sm font-bold text-foreground">{user.userNm}<AbsenceBadge absent={user.absent} /></p>
-          <p className="text-xs text-muted-foreground">{user.deptNm || '소속 부서 없음'}</p>
+          <p className="flex items-center gap-1.5 text-sm font-bold text-foreground">
+            {user.userNm}
+            {user.absent ? <span id={absenceId} className="flex"><AbsenceBadge absent /></span> : null}
+          </p>
+          <p id={deptId} className="text-xs text-muted-foreground">{user.deptNm || '소속 부서 없음'}</p>
         </div>
       </div>
-      <div className="text-sm font-mono text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity">
-        ID: {user.esntlId}
+      <div className="text-sm font-mono text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+        고유 ID: {user.esntlId}
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <StandardModal
@@ -120,7 +130,7 @@ export function UserPicker({
    방어를 위해 **의도적으로 배제**돼 있다 — 화면이 그 결정을 뒤집어 약속하면,
    되지 않는 검색을 반복하다 "그런 사람이 없다" 고 잘못 결론 내린다.
  */}
-        <form onSubmit={handleSearch} className="relative">
+        <form onSubmit={handleSearch} className="relative" role="search">
           <Search className="absolute left-3 top-2.5 text-muted-foreground" size={18} />
           <input
             type="text"
@@ -128,12 +138,12 @@ export function UserPicker({
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
             placeholder="이름으로 검색"
-            className="w-full h-[var(--control-h)] pl-10 pr-4 rounded-lg border border-input bg-background text-sm outline-none focus:ring-2 focus:ring-primary/20 transition-all"
+            className="w-full h-[var(--control-h)] pl-10 pr-20 rounded-lg border border-input bg-background text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-all"
             autoFocus
           />
           <button
             type="submit"
-            className="absolute right-2 top-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-sm font-bold shadow-sm"
+            className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1 bg-primary text-primary-foreground rounded-lg text-sm font-bold shadow-sm"
           >
             검색 </button>
         </form>
@@ -141,7 +151,7 @@ export function UserPicker({
         {/* Results Area */}
         <div className="bg-card border rounded-lg overflow-hidden min-h-[350px] flex flex-col">
           {loading ? (
-            <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground animate-pulse font-medium">
+            <div role="status" className="flex-1 flex items-center justify-center text-sm text-muted-foreground animate-pulse font-medium">
               검색 중..
             </div>
           ) : searchFailed ? (
@@ -154,7 +164,7 @@ export function UserPicker({
               {searchedKeyword !== null ? (
                 <p className="text-sm font-bold">{emptyResultMessage(searchedKeyword, '검색 결과가 없습니다.')}</p>
               ) : null}
-              <p className="text-xs">이름을 두 글자 이상 입력하고 엔터를 눌러주세요</p>
+              <p className="text-xs">이름을 두 글자 이상 입력하고 엔터를 눌러 주세요</p>
             </div>
           ) : (
             <VirtualScrollList

@@ -37,7 +37,7 @@ export const approvalTabId = (tab: ApprovalTab) => `approval-tab-${tab}`;
 
 export const EMPTY_MESSAGES: Record<ApprovalTab, string> = {
   PENDING: '대기 중인 결재가 없습니다.',
-  SUBMITTED: '올린 결재가 없습니다. 오른쪽 위 \'새 결재 기안\' 으로 상신할 수 있습니다.',
+  SUBMITTED: '올린 결재가 없습니다. \'새 결재 기안\' 단추로 상신할 수 있습니다.',
   PROCESSED: '승인하거나 반려한 결재가 없습니다.',
   REFERENCED: '참조된 결재가 없습니다. 다른 사람이 나를 참조자로 지정하면 여기에서 읽을 수 있습니다.',
 };

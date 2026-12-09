@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '@/types/generated-api';
 import type { PageResponse } from '@/types/foundation/system';
 
@@ -42,8 +42,11 @@ interface MockTableProps {
 
 const clientHarness = vi.hoisted(() => ({
   queryData: undefined as unknown,
+  queryIsError: false,
+  queryIsPlaceholderData: false,
   latestTableProps: undefined as unknown,
   latestQueryOptions: undefined as unknown,
+  latestExportProps: undefined as unknown,
   setPage: vi.fn(),
 }));
 
@@ -69,7 +72,9 @@ vi.mock('@tanstack/react-query', () => ({
     clientHarness.latestQueryOptions = options;
     return {
       data: clientHarness.queryData,
-      error: null,
+      error: clientHarness.queryIsError ? new Error('조회 실패') : null,
+      isError: clientHarness.queryIsError,
+      isPlaceholderData: clientHarness.queryIsPlaceholderData,
       isLoading: false,
       refetch: vi.fn(),
     };
@@ -104,7 +109,10 @@ vi.mock('@/components/ui/hub/HubHeader', () => ({
 }));
 
 vi.mock('@/app/components/ui/data-export-excel', () => ({
-  DataExportExcel: () => null,
+  DataExportExcel: (props: unknown) => {
+    clientHarness.latestExportProps = props;
+    return null;
+  },
 }));
 
 vi.mock('@/app/components/ui/standard-data-table', () => ({
@@ -136,6 +144,7 @@ import SystemLogsSystemClient from '../system/SystemLogsSystemClient';
 import SystemLogsUserClient from '../user/SystemLogsUserClient';
 import SystemLogsWebClient from '../web/SystemLogsWebClient';
 import { metadata as userLogMetadata } from '../user/page';
+import { SITE_IDENTITY } from '@/config/site-identity';
 import { systemLogAdminService } from '@/services/foundation/system/SystemLogAdminService';
 import {
   exportLoginLogsOperation,
@@ -230,7 +239,7 @@ describe('dedicated system log clients generated-DTO contracts', () => {
   });
 
   it('publishes a stable descriptive document title for the user-log route', () => {
-    expect(userLogMetadata.title).toBe('사용자 로그 | 전자정부 엔터프라이즈 포털');
+    expect(userLogMetadata.title).toBe(`사용자 로그 | ${SITE_IDENTITY.frameworkName}`);
     expect(userLogMetadata.description).toBeTruthy();
   });
 
@@ -291,7 +300,7 @@ describe('dedicated system log clients generated-DTO contracts', () => {
       expect(table.getByText(value)).toBeInTheDocument();
     }
     expect(table.queryByText('20260813')).toBeNull();
-    expect(table.getByLabelText('출력 건수 측정 안 함')).toBeInTheDocument();
+    expect(table.getByText('출력 건수 측정 안 함')).toHaveClass('sr-only');
     expect(table.queryByText('5')).toBeNull();
 
     const props = currentTableProps();
@@ -582,5 +591,68 @@ describe('logs cluster modernization (m-1): LGN full-result xlsx export wiring',
     authHarness.permissions = [permission];
     render(<Component />);
     expect(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' })).toBeInTheDocument();
+  });
+});
+
+/*
+ * 현재 페이지 CSV 는 넘겨받은 행을 그대로 파일로 쓴다. 그 행이 지금 조회 조건의 결과가 아니면
+ * (첫 조회 중·실패·쪽을 바꾼 직후의 이전 쪽 자리표시 데이터) 실패가 0행 파일로, 이전 쪽 행이 지금 쪽으로 나간다.
+ */
+describe('logs cluster: current-page CSV export is locked until the rows belong to the current query', () => {
+  const EXPORT_CASES = [
+    ['LGN', SystemLogsLoginClient, LOGIN_ROW],
+    ['SYS', SystemLogsSystemClient, SYSTEM_ROW],
+  ] as const;
+
+  function currentExportDisabled(): boolean | undefined {
+    if (!clientHarness.latestExportProps) throw new Error('DataExportExcel was not rendered');
+    return (clientHarness.latestExportProps as { disabled?: boolean }).disabled;
+  }
+
+  beforeEach(() => {
+    clientHarness.queryData = undefined;
+    clientHarness.queryIsError = false;
+    clientHarness.queryIsPlaceholderData = false;
+    clientHarness.latestExportProps = undefined;
+  });
+  afterEach(() => {
+    clientHarness.queryIsError = false;
+    clientHarness.queryIsPlaceholderData = false;
+  });
+
+  it.each(EXPORT_CASES)('%s: 확인된 결과는 행이 있든 0건이든 내보낼 수 있다', (_name, Component, row) => {
+    clientHarness.queryData = pageOf(row);
+    const withRows = render(<Component />);
+    expect(currentExportDisabled()).toBe(false);
+    withRows.unmount();
+
+    clientHarness.queryData = { list: [], total: 0, page: 1, size: 10, totalPage: 0 };
+    render(<Component />);
+    expect(currentExportDisabled()).toBe(false);
+  });
+
+  it.each(EXPORT_CASES)('%s: 첫 조회가 끝나기 전에는 잠근다', (_name, Component) => {
+    clientHarness.queryData = undefined;
+    render(<Component />);
+    expect(currentExportDisabled()).toBe(true);
+  });
+
+  it.each(EXPORT_CASES)('%s: 조회가 실패하면 잠근다 — 실패를 머리글만 있는 파일로 위장하지 않는다', (_name, Component, row) => {
+    clientHarness.queryIsError = true;
+    const firstFailure = render(<Component />);
+    expect(currentExportDisabled()).toBe(true);
+    firstFailure.unmount();
+
+    // 다시 조회가 실패해도 직전 결과 행은 남는다 — 그 행을 지금 조건의 결과로 내보내지 않는다.
+    clientHarness.queryData = pageOf(row);
+    render(<Component />);
+    expect(currentExportDisabled()).toBe(true);
+  });
+
+  it.each(EXPORT_CASES)('%s: 쪽·조건을 바꾼 직후 이전 결과를 자리표시로 보일 때는 잠근다', (_name, Component, row) => {
+    clientHarness.queryData = pageOf(row);
+    clientHarness.queryIsPlaceholderData = true;
+    render(<Component />);
+    expect(currentExportDisabled()).toBe(true);
   });
 });

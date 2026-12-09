@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "87c03a4cabaa448fe971ca3c03473da2c4d37ee8cd7a35d500dfc28ef7a884f0"
+    "inventoryHash": "24f7bda89f6a293f138bab2285874e67e0251a43bc0e786d39cefb57dc1b2bb9"
   },
   "summary": {
-    "records": 496,
-    "syntaxOccurrences": 595,
-    "ambiguousRecords": 446,
-    "unverifiedRecords": 496,
+    "records": 495,
+    "syntaxOccurrences": 590,
+    "ambiguousRecords": 445,
+    "unverifiedRecords": 495,
     "exactPopulations": {
       "filesystemRoutes": 118,
       "dynamicRoutePatterns": 13,
@@ -44,7 +44,7 @@
       "config-redirect": 12,
       "dynamic-segment": 13,
       "form-producer": 71,
-      "navigation-producer": 240,
+      "navigation-producer": 239,
       "page-redirect": 18,
       "query-builder": 26,
       "query-consumer": 59,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 489,
+      "navigation": 488,
       "request-telemetry": 7
     }
   },
@@ -19583,45 +19583,6 @@
         "source": "frontend/src/components/cms/CmsRichTextEditor.tsx",
         "detector": "href-navigation",
         "occurrenceCount": 1
-      }
-    },
-    {
-      "id": "URL-9AB2FD303B634D",
-      "surface": "navigation",
-      "kind": "navigation-producer",
-      "operation": "jsx-href",
-      "source": "frontend/src/components/common/PagePagination.tsx",
-      "producerFile": "frontend/src/components/common/PagePagination.tsx",
-      "consumerFile": null,
-      "routePattern": "unresolved",
-      "targetCandidate": "#",
-      "stateItems": [],
-      "currentBehavior": "Navigation emits the observed literal or template target.",
-      "riskSignals": [],
-      "ambiguityReasons": [
-        "producer-consumer-join-unresolved",
-        "route-context-unresolved"
-      ],
-      "resolutionStatus": "ambiguous",
-      "canonical": {
-        "routeCandidate": "#",
-        "status": "unverified"
-      },
-      "authorizationBoundary": {
-        "shellAccessEvidence": "unverified",
-        "capabilityRoles": "unverified",
-        "objectAuthorization": "unverified"
-      },
-      "review": {
-        "status": "unverified",
-        "decisionSafe": false,
-        "owner": "security/privacy + FE/domain owner",
-        "reviewBy": "2026-12-31"
-      },
-      "evidence": {
-        "source": "frontend/src/components/common/PagePagination.tsx",
-        "detector": "href-navigation",
-        "occurrenceCount": 5
       }
     },
     {

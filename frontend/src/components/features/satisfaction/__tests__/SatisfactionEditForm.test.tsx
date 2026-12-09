@@ -33,6 +33,47 @@ describe('SatisfactionEditForm', () => {
     expect(within(group).getByRole('radio', { name: '2점' })).toBeChecked();
   });
 
+  // 라디오 묶음 규칙: Tab 은 선택된 별 하나에만 멈추고, 방향키가 선택과 초점을 함께 옮긴다(끝에서는 반대쪽 끝으로 돈다).
+  it('별점은 선택된 별 하나만 Tab 정지점이고 방향키로 점수를 바꾼다', () => {
+    renderForm();
+    const group = screen.getByRole('radiogroup', { name: '만족도 점수 수정' });
+    const radio = (n: number) => within(group).getByRole('radio', { name: `${n}점` });
+
+    expect(radio(2)).toHaveAttribute('tabindex', '0');
+    for (const n of [1, 3, 4, 5]) expect(radio(n)).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(radio(2), { key: 'ArrowRight' });
+    expect(radio(3)).toBeChecked();
+    expect(radio(3)).toHaveFocus();
+    expect(radio(3)).toHaveAttribute('tabindex', '0');
+    expect(radio(2)).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(radio(3), { key: 'ArrowUp' });
+    expect(radio(2)).toBeChecked();
+    fireEvent.keyDown(radio(2), { key: 'ArrowLeft' });
+    fireEvent.keyDown(radio(1), { key: 'ArrowLeft' });
+    expect(radio(5)).toBeChecked();
+    expect(radio(5)).toHaveFocus();
+    fireEvent.keyDown(radio(5), { key: 'ArrowDown' });
+    expect(radio(1)).toBeChecked();
+  });
+
+  it('점수가 없으면 첫 별이 Tab 정지점이다', () => {
+    renderForm(vi.fn().mockResolvedValue(undefined), { ...ITEM, dgstfnScr: 0 });
+    const group = screen.getByRole('radiogroup', { name: '만족도 점수 수정' });
+
+    expect(within(group).getByRole('radio', { name: '1점' })).toHaveAttribute('tabindex', '0');
+    expect(within(group).getAllByRole('radio').filter((radio) => radio.getAttribute('tabindex') === '0')).toHaveLength(1);
+  });
+
+  // 별끼리 겹치지 않는 24px 누름 영역(아이콘 20 + 여백)을 등록 폼과 같게 둔다.
+  it('수정 폼의 별 크기는 등록 폼과 같다', () => {
+    renderForm();
+    const group = screen.getByRole('radiogroup', { name: '만족도 점수 수정' });
+    // 시험 환경의 lucide 대역은 아이콘을 span 으로 그리고 size 를 그대로 속성으로 싣는다(vitest.setup.ts).
+    expect(within(within(group).getByRole('radio', { name: '1점' })).getByTestId('icon-star')).toHaveAttribute('size', '20');
+  });
+
   it('점수와 내용을 보낸다 — 서버가 갱신하는 두 필드다', async () => {
     const { onSubmit } = renderForm();
     const group = screen.getByRole('radiogroup', { name: '만족도 점수 수정' });

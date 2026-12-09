@@ -476,7 +476,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
           }}
         >
           <div className="space-y-1">
-            <label htmlFor="board-posts-search-condition" className="text-[length:var(--font-size-body)] font-medium">검색 구분</label>
+            <label htmlFor="board-posts-search-condition" className="block text-[length:var(--font-size-body)] font-medium">검색 구분</label>
             <NativeSelect
               id="board-posts-search-condition"
               value={searchCndDraft}
@@ -487,7 +487,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
             </NativeSelect>
           </div>
           <div className="space-y-1">
-            <label htmlFor="board-posts-status-filter" className="text-[length:var(--font-size-body)] font-medium">게시 상태</label>
+            <label htmlFor="board-posts-status-filter" className="block text-[length:var(--font-size-body)] font-medium">게시 상태</label>
             <NativeSelect
               id="board-posts-status-filter"
               value={statusDraft}
@@ -498,7 +498,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
             </NativeSelect>
           </div>
           <div className="space-y-1">
-            <label htmlFor="board-posts-pinned-filter" className="text-[length:var(--font-size-body)] font-medium">상단 고정</label>
+            <label htmlFor="board-posts-pinned-filter" className="block text-[length:var(--font-size-body)] font-medium">상단 고정</label>
             <NativeSelect
               id="board-posts-pinned-filter"
               value={pinnedDraft}
@@ -510,7 +510,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
           </div>
           {isQna && (
             <div className="space-y-1">
-              <label htmlFor="board-posts-qna-status-filter" className="text-[length:var(--font-size-body)] font-medium">해결 상태</label>
+              <label htmlFor="board-posts-qna-status-filter" className="block text-[length:var(--font-size-body)] font-medium">해결 상태</label>
               <NativeSelect
                 id="board-posts-qna-status-filter"
                 value={qnaStatusDraft}
@@ -551,6 +551,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
         bulkActions={bulkActions}
         onRowClick={(post) => router.push(`/admin/community/boards/detail?bbsId=${bbsId}&pstSn=${post.pstSn}`)}
         rowActionLabel={(post) => `${post.pstTtl} 글 상세 열기`}
+        rowActionText="상세 열기"
         pagination={{
           currentPage: page,
           totalPages,

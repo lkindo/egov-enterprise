@@ -15,6 +15,7 @@ import { exportUserLogsOperation } from '@/types/generated-operations';
 import { FileDown } from 'lucide-react';
 import { useToast } from '@/app/components/ui/toast';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
+import { Button } from '@/components/ui/button';
 import { Terminal, FileText, Calendar } from 'lucide-react';
 import { usePageParam } from '../use-log-url-state';
 import { useAuth } from '@/contexts/AuthContext';
@@ -152,13 +153,15 @@ const SystemLogsUserClient = () => {
                     <span className="text-muted-foreground/40" aria-hidden="true">/</span>
                     <span className="text-destructive-emphasis font-bold">{item.delCnt ?? 0}</span>
                     <span className="text-muted-foreground/40" aria-hidden="true">/</span>
+                    {/* 역할 없는 span 에는 aria-label 을 붙일 수 없어, 보이는 '–' 는 숨기고 같은 뜻을 화면 낭독 글자로 둔다. */}
                     <span
                         className="text-muted-foreground font-bold"
                         title="출력 건수는 현재 측정하지 않습니다. 다운로드·내보내기는 HTTP 메서드만으로 조회와 구분되지 않습니다."
-                        aria-label="출력 건수 측정 안 함"
+                        aria-hidden="true"
                     >
                         –
                     </span>
+                    <span className="sr-only">출력 건수 측정 안 함</span>
                     <span className="text-muted-foreground/40" aria-hidden="true">/</span>
                     {/* palette-frozen: text-rose-600 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
                     <span className={(item.errCnt ?? 0) > 0 ? 'text-rose-600 font-black' : 'text-muted-foreground font-bold'}>
@@ -181,14 +184,16 @@ const SystemLogsUserClient = () => {
             toolbarActions={
                 /* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 현재 페이지 반출과 다르다. */
                 canExport ? (
-                <button
+                <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={handleFullExport}
-                    className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-primary/40 px-3 text-xs font-bold text-primary transition-colors hover:bg-primary/5"
+                    className="gap-2 border-primary/40 text-xs font-bold text-primary hover:bg-primary/5 hover:text-primary"
                 >
                     <FileDown size={16} aria-hidden="true" />
                     전체 결과 엑셀 다운로드
-                </button>
+                </Button>
                 ) : undefined
             }
             filter={

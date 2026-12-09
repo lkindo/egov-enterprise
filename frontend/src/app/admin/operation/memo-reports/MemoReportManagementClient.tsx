@@ -386,7 +386,7 @@ export default function MemoReportManagementClient() {
               aria-controls="memo-report-tabpanel"
               variant="ghost"
               size="sm"
-              className={cn('px-4 font-bold text-xs', activeTab === tab && 'bg-muted text-primary')}
+              className={cn('px-4 font-bold text-xs', activeTab === tab && 'bg-muted text-primary dark:text-foreground')}
               onClick={() => handleTabChange(tab)}
             >
               {TAB_LABELS[tab]}
@@ -429,6 +429,7 @@ export default function MemoReportManagementClient() {
           emptyMessage={emptyResultMessage(searchKeyword, '등록된 메모 보고가 없습니다.')}
           onRowClick={openDetail}
           rowActionLabel={(report) => `${report.rptTtl || `${report.memoRptSn}번`} 보고 열기`}
+          rowActionText="보고 열기"
           keyField="memoRptSn"
           pagination={{
             currentPage: page,
@@ -473,7 +474,7 @@ export default function MemoReportManagementClient() {
                   onClick={() => { void handleDeleteReport(); }}
                   disabled={isEditing || isDeletePending}
                   aria-busy={isDeletePending || undefined}
-                  className="flex-1 text-destructive-emphasis hover:bg-destructive/10"
+                  className="flex-1 text-destructive-emphasis hover:bg-destructive/10 hover:text-destructive-emphasis"
                 >
                   {isDeletePending ? '삭제 중…' : '삭제'}
                 </Button>
@@ -557,7 +558,7 @@ export default function MemoReportManagementClient() {
                                 {...field}
                                 maxLength={4000}
                                 disabled={isEditPending}
-                                className="w-full min-h-[160px] rounded-md border border-input bg-muted/40 p-4 text-sm outline-none focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all resize-y"
+                                className="w-full min-h-[160px] rounded-md border border-input bg-muted/40 p-4 text-sm outline-none focus:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-all resize-y"
                               />
                             </FormControl>
                             <FormMessage className="text-xs font-bold text-destructive-emphasis" />
@@ -671,7 +672,7 @@ export default function MemoReportManagementClient() {
                               maxLength={2000}
                               readOnly={!!attachmentRestriction}
                               placeholder="이 보고에 대한 지시사항을 입력하세요."
-                              className="w-full min-h-[100px] rounded-md border border-input bg-muted/40 p-3 text-sm outline-none focus:bg-card focus:ring-4 focus:ring-primary/10 transition-all resize-y"
+                              className="w-full min-h-[100px] rounded-md border border-input bg-muted/40 p-3 text-sm outline-none focus:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden transition-all resize-y"
                             />
                           </FormControl>
                           <FormMessage className="text-xs font-bold text-destructive-emphasis" />

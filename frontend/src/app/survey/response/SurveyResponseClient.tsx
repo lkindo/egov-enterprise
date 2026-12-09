@@ -99,6 +99,7 @@ export default function SurveyResponseClient() {
       title: '전체 제출 취소',
       message: `${name || '선택한 응답자'}님의 이 설문에 대한 모든 문항·선택 답변을 함께 취소합니다. 취소한 답변은 복구할 수 없습니다. 설문 기간 안이고 참여 권한이 있으면 다시 제출할 수 있습니다.`,
       confirmText: '전체 제출 취소',
+      cancelText: '그대로 두기',
       variant: 'destructive',
     });
     if (!ok) {

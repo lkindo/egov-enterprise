@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useSyncExternalStore } from 'react';
+import { useTheme } from 'next-themes';
 import { Palette,
   CheckCircle2,
   Info,
@@ -20,8 +21,8 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/app/components/ui/toast';
 
 import {
-  DEFAULT_THEME_CONFIG, RADIUS_MULTIPLIER, applyThemeTokens, buildTokenVars, parseBaseRadius,
-  parseSavedThemeSnapshot, readSavedThemeSnapshot, resetThemeTokens, subscribeSavedThemeConfig,
+  DEFAULT_THEME_CONFIG, RADIUS_MULTIPLIER, buildTokenVars, parseBaseRadius,
+  parseSavedThemeSnapshot, readSavedThemeSnapshot, resetThemeTokens, restoreThemeTokens, subscribeSavedThemeConfig,
   writeSavedThemeConfig, type ThemeConfig,
 } from '@/lib/theme/layout-theme';
 
@@ -48,6 +49,7 @@ const PRESET_COLORS = ['#0050ff', '#10b981', '#f43f5e', '#8b5cf6'] as const;
  */
 export default function LayoutManagerClient() {
   const { toast } = useToast();
+  const { resolvedTheme } = useTheme();
 
   // --- 디자인 토큰 상태 ---
   // 전역 복원은 ThemeProvider가 맡고, 이 화면은 SSR 초기값(null → DEFAULT_THEME_CONFIG)과 일치시킨 뒤
@@ -72,7 +74,9 @@ export default function LayoutManagerClient() {
 
   // --- 핸들러 ---
   const handleThemeSave = () => {
-    applyThemeTokens(themeConfig);
+    // 저장도 새 로드 복원(ThemeProvider)과 같은 가드를 쓴다 — 다크에서는 라이트에서 고른 색으로 다크 색을 덮지 않고,
+    //   기본색 그대로면 브랜드 프로필 색을 따른다. 반경은 모드와 무관하게 바로 적용한다.
+    restoreThemeTokens(themeConfig, resolvedTheme === 'dark');
     const persisted = writeSavedThemeConfig(themeConfig);
     setDraftThemeConfig(persisted ? null : themeConfig);
     if (!persisted) {
@@ -88,14 +92,14 @@ export default function LayoutManagerClient() {
   const handleThemeReset = () => {
     resetThemeTokens();
     setDraftThemeConfig(DEFAULT_THEME_CONFIG);
-    toast('디자인 토큰을 기본값(globals.css)으로 되돌렸습니다.', 'success');
+    toast('디자인 토큰을 기본값으로 되돌렸습니다.', 'success');
   };
 
   return (
     // 루트 레이아웃이 이미 max-w-7xl · p-6/md:p-12/lg:p-16 을 제공하므로 화면 단위 p-10/max-w 이중 지정을 제거한다.
     <div className="flex flex-col gap-8 bg-transparent">
       {/* 테마 관리 헤더 */}
-      <div className="flex items-center justify-between border-b pb-8 border-border">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-8 border-border">
         <div>
           {/* 근거 없는 버전 표기('v2.0 Beta')는 산출 출처가 없어 제거했다. */}
           <div className="flex items-center gap-3 mb-2">
@@ -107,10 +111,10 @@ export default function LayoutManagerClient() {
           </h1>
           <p className="mt-3 text-muted-foreground font-bold text-lg">
             에지(Edge) 곡률 및 브랜드 컬러 토큰을 정의합니다.
-            <span className="text-hub-amber"> 설정은 이 브라우저에만 저장됩니다.</span>
+            <span className="text-foreground"> 설정은 이 브라우저에만 저장됩니다.</span>
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="outline"
             onClick={handleThemeReset}
@@ -233,7 +237,7 @@ export default function LayoutManagerClient() {
 
             <div
               key={`${themeConfig.borderRadius}-${themeConfig.primaryColor}`}
-              className="bg-card shadow-[0_60px_120px_rgba(0,0,0,0.12)] p-14 w-[580px] flex flex-col items-center text-center gap-12 transition-all"
+              className="bg-card shadow-[0_60px_120px_rgba(0,0,0,0.12)] p-14 w-full max-w-[580px] flex flex-col items-center text-center gap-12 transition-all"
               style={{
                 borderRadius: 'var(--radius-hub-section)',
                 borderColor: 'hsl(var(--primary))',

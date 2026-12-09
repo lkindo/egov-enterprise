@@ -105,6 +105,16 @@ describe('RecipientPicker', () => {
     expect(mocks.onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('연락처 안내의 조사는 채널 이름 받침에 맞춘다 — "이메일은"·"휴대전화 번호는"', () => {
+    const { unmount } = renderPicker('mail');
+    expect(screen.getByText(/사용자의 이메일은 화면에 표시되지 않으며/)).toBeInTheDocument();
+    expect(screen.queryByText(/이메일는/)).toBeNull();
+    unmount();
+
+    renderPicker('sms');
+    expect(screen.getByText(/사용자의 휴대전화 번호는 화면에 표시되지 않으며/)).toBeInTheDocument();
+  });
+
   it('두 글자 미만 검색어는 조회하지 않고, 조회 실패는 "결과 없음" 으로 위장하지 않는다', async () => {
     const user = userEvent.setup();
     mocks.searchAssignableUsers.mockRejectedValueOnce(new Error('검색 서버 오류'));

@@ -208,6 +208,26 @@ describe('StandardModal', () => {
     expect(screen.getByRole('dialog')).toHaveClass('max-w-md');
   });
 
+  it('긴 제목은 머리글을 늘려 줄을 바꾸고, 한 줄 제목의 머리글은 최소 높이(44px) 그대로다', () => {
+    render(
+      <StandardModal isOpen onClose={() => { }} title="긴 제목">
+        <div>본문 내용</div>
+      </StandardModal>
+    );
+
+    const title = screen.getByRole('heading', { name: '긴 제목' });
+    const header = title.parentElement!;
+    // 고정 높이(h-11)면 두 줄 제목의 위쪽이 창의 overflow-hidden 에 잘린다.
+    expect(header).toHaveClass('min-h-11');
+    expect(header).not.toHaveClass('h-11');
+    // 세로 여백을 머리글에 두면 닫기 단추 높이에 더해져 한 줄 제목의 머리글도 커진다 — 여백은 제목이 갖는다.
+    expect(header.className).not.toMatch(/(^|\s)py-/);
+    // min-w-0 이 없으면 끊을 수 없는 긴 낱말이 닫기 단추를 창 밖으로 밀어낸다.
+    expect(title).toHaveClass('min-w-0', 'py-2', 'leading-snug', 'break-words');
+    // 모바일 브라우저 도구줄이 보이는 동안에도 창 높이 상한이 보이는 화면 안이다.
+    expect(screen.getByRole('dialog')).toHaveClass('max-h-[calc(100dvh-2rem)]');
+  });
+
   it('열려 있는 동안 body 스크롤을 잠그고 닫히면 되돌린다', () => {
     const { rerender } = render(
       <StandardModal isOpen onClose={() => { }} title="기본 제목">

@@ -44,9 +44,17 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ title, actions, filter, children }: {
-    title: string; actions?: ReactNode; filter?: ReactNode; children: ReactNode;
-  }) => <main><h1>{title}</h1>{actions}{filter}{children}</main>,
+  WorkListPage: ({ title, actions, filter, toolbarActions, children }: {
+    title: string; actions?: ReactNode; filter?: ReactNode; toolbarActions?: ReactNode; children: ReactNode;
+  }) => <main><h1>{title}</h1>{actions}{filter}{toolbarActions}{children}</main>,
+}));
+// 현재 쪽 반출 단추가 받은 값만 본다 — 파일 쓰기는 그 부품의 시험이 본다.
+const exportHarness = vi.hoisted(() => ({ props: {} as Record<string, { disabled?: boolean; data?: unknown[] }> }));
+vi.mock('@/app/components/ui/data-export-excel', () => ({
+  DataExportExcel: (props: { filename?: string; disabled?: boolean; data?: unknown[] }) => {
+    exportHarness.props[String(props.filename)] = props;
+    return null;
+  },
 }));
 vi.mock('@/app/components/ui/standard-data-table', () => ({
   StandardDataTable: ({ columns, data, emptyMessage, keyField }: {
@@ -118,6 +126,47 @@ describe('기관코드 빈 상태 — 왜 비었는지 말한다(GAP-CODE-001)',
   });
 });
 
+// 넘겨받은 행이 지금 조건의 결과가 아니면 실패가 0행 파일로, 이전 쪽 행이 지금 쪽으로 나간다 — 그때는 잠근다.
+describe('기관코드 현재 쪽 반출 — 지금 조건의 결과일 때만 연다', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.permissions = FULL_PERMISSIONS;
+    exportHarness.props = {};
+  });
+
+  it('첫 조회가 끝나기 전에는 잠그고, 확인된 0건은 잠그지 않는다', async () => {
+    let resolveList!: (value: unknown) => void;
+    mocks.getList.mockReturnValueOnce(new Promise((resolve) => { resolveList = resolve; }));
+    renderClient();
+    expect(exportHarness.props['기관코드']?.disabled).toBe(true);
+
+    resolveList({ list: [], total: 0, totalPage: 1 });
+    await waitFor(() => expect(exportHarness.props['기관코드']?.disabled).toBe(false));
+    expect(exportHarness.props['기관코드']?.data).toEqual([]);
+  });
+
+  it('조회가 실패하면 잠근다 — 수신 이력 탭도 같다', async () => {
+    mocks.getList.mockRejectedValue(new Error('조회 실패'));
+    mocks.getReceptions.mockRejectedValue(new Error('조회 실패'));
+    renderClient();
+    await waitFor(() => expect(mocks.getList).toHaveBeenCalled());
+    expect(exportHarness.props['기관코드']?.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole('tab', { name: /수신 이력/ }));
+    await waitFor(() => expect(mocks.getReceptions).toHaveBeenCalled());
+    expect(exportHarness.props['기관코드_수신이력']?.disabled).toBe(true);
+  });
+
+  it('수신 이력이 조회되면 그 탭의 반출을 연다', async () => {
+    mocks.getList.mockResolvedValue({ list: [], total: 0, totalPage: 1 });
+    mocks.getReceptions.mockResolvedValue({ list: [RECEPTION], total: 1, totalPage: 1 });
+    renderClient();
+    await openReceptionTab();
+    expect(exportHarness.props['기관코드_수신이력']?.disabled).toBe(false);
+    expect(exportHarness.props['기관코드_수신이력']?.data).toHaveLength(1);
+  });
+});
+
 describe('기관코드 수신 처리 — 없는 원장 반영을 약속하지 않는다', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -177,6 +226,44 @@ describe('기관코드 수신 처리 — 없는 원장 반영을 약속하지 �
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
     expect(String(mocks.confirm.mock.calls[0]![0].message)).toContain('발생 일자 20260828, 작업 번호 2');
     await waitFor(() => expect(mocks.process).toHaveBeenCalledWith({ ocrnYmd: '20260828', instCd: 'A001', jobSn: 2 }));
+    expect(mocks.process).toHaveBeenCalledTimes(1);
+  });
+
+  it('처리하는 동안 누른 건을 진행 중으로 알리고, 재조회로 완료가 보일 때까지 다시 누를 수 없다', async () => {
+    const SECOND = { ...RECEPTION, receptionKey: '20260828:A001:2', jobSn: 2 };
+    const PENDING_NAME = '서울특별시 20260828 작업 번호 1 수신 건 처리 완료 표시 중…';
+    const SECOND_NAME = '서울특별시 20260828 작업 번호 2 수신 건 처리 완료로 표시';
+    let resolveProcess!: () => void;
+    mocks.process.mockReturnValueOnce(new Promise<void>((resolve) => { resolveProcess = resolve; }));
+    mocks.getReceptions.mockResolvedValue({ list: [RECEPTION, SECOND], total: 2, totalPage: 1 });
+    renderClient();
+    fireEvent.click(screen.getByRole('tab', { name: /수신 이력/ }));
+    await screen.findAllByText('서울특별시');
+
+    fireEvent.click(screen.getByRole('button', { name: BUTTON_NAME }));
+
+    const pending = await screen.findByRole('button', { name: PENDING_NAME });
+    expect(pending).toBeDisabled();
+    expect(pending).toHaveAttribute('aria-busy', 'true');
+    expect(pending).toHaveTextContent('처리 완료 표시 중…');
+    // 한 번에 한 건만 처리한다 — 다른 건의 단추도 함께 잠긴다.
+    expect(screen.getByRole('button', { name: SECOND_NAME })).toBeDisabled();
+    fireEvent.click(pending);
+    await waitFor(() => expect(mocks.process).toHaveBeenCalledTimes(1));
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+
+    // 서버 처리가 끝나도, 재조회가 행을 '완료'로 바꾸기 전에는 잠금을 풀지 않는다.
+    let resolveRefetch!: (page: unknown) => void;
+    mocks.getReceptions.mockReturnValueOnce(new Promise((resolve) => { resolveRefetch = resolve; }));
+    resolveProcess();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('수신 내역을 처리 완료로 표시했습니다.', 'success'));
+    await waitFor(() => expect(mocks.getReceptions).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole('button', { name: PENDING_NAME })).toBeDisabled();
+    expect(screen.getByRole('button', { name: SECOND_NAME })).toBeDisabled();
+
+    resolveRefetch({ list: [{ ...RECEPTION, procSe: '1' }, SECOND], total: 2, totalPage: 1 });
+    await waitFor(() => expect(screen.queryByRole('button', { name: /작업 번호 1 수신 건/ })).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: SECOND_NAME })).toBeEnabled();
     expect(mocks.process).toHaveBeenCalledTimes(1);
   });
 

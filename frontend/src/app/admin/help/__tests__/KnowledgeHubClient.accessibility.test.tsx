@@ -11,6 +11,8 @@ const harness = vi.hoisted(() => ({
   search: 'tab=FAQ',
   statsLoading: false,
   articlesError: null as Error | null,
+  /** 인기 문서·최근 활동(기본 목록과 같은 조회)의 첫 응답 전 — 받은 값이 아직 없다. */
+  asidePending: false,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -54,8 +56,10 @@ vi.mock('@tanstack/react-query', () => ({
         if (harness.articlesError) {
           return { ...common, isError: true, error: harness.articlesError, data: undefined };
         }
+        if (harness.asidePending) return { ...common, isPending: true, isLoading: true, data: undefined };
         return { ...common, data: select ? select({ list: [article], total: 1 }) : { list: [article], total: 1 } };
       case 'hot-articles':
+        if (harness.asidePending) return { ...common, isPending: true, isLoading: true, data: undefined };
         return { ...common, data: { list: [article] } };
       case 'knowledge-stats':
         if (harness.statsLoading) return { ...common, isLoading: true, data: undefined };
@@ -84,6 +88,7 @@ describe('KnowledgeHubClient accessibility semantics', () => {
     harness.search = 'tab=FAQ';
     harness.statsLoading = false;
     harness.articlesError = null;
+    harness.asidePending = false;
   });
 
   it('uses semantic foregrounds on matching card surfaces and preserves truthful FAQ status', async () => {
@@ -172,6 +177,16 @@ describe('KnowledgeHubClient accessibility semantics', () => {
       expect(within(card).getByText('불러오는 중…')).toBeInTheDocument();
       expect(within(card).queryByText('0')).toBeNull();
     }
+  });
+
+  it('인기 문서·최근 활동은 첫 응답 전에 없다고 단정하지 않고 불러오는 중이라고 말한다', () => {
+    harness.asidePending = true;
+    render(<KnowledgeHubClient defaultTab="FAQ" />);
+
+    expect(screen.getByText('인기 문서를 불러오는 중입니다.')).toHaveAttribute('role', 'status');
+    expect(screen.getByText('최근 활동을 불러오는 중입니다.')).toHaveAttribute('role', 'status');
+    expect(screen.queryByText('표시할 문서가 없습니다.')).toBeNull();
+    expect(screen.queryByText('표시할 활동이 없습니다.')).toBeNull();
   });
 
   /**

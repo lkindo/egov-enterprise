@@ -16,6 +16,7 @@
  *   - 반복 모션·회전·워터마크를 두지 않는다(카탈로그 §3 금지 목록).
  */
 import React, { useId } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { defaultDropAnimationSideEffects, type DropAnimation } from '@dnd-kit/core';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -26,6 +27,8 @@ import { useOverflowRegion } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 import type { UserManage } from '@/types/foundation/user';
 import type { Department } from '@/services/foundation/system/DeptAdminService';
+import { userAdminService } from '@/services/foundation/system/UserAdminService';
+import { userOrgKeys } from '@/queries/user-org-keys';
 import type { Column } from '@/app/components/ui/standard-data-table';
 import { toDisplayYmd } from '@/lib/format-date';
 import { userFacingErrorMessage } from '@/lib/safe-error-log';
@@ -170,7 +173,8 @@ export function UserOrgMasterSection({
           <Icon size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
           <div className="min-w-0">
             <h2 id={titleId} className="truncate text-[length:var(--font-size-body)] font-semibold text-foreground">{title}</h2>
-            {description && <p className="truncate text-xs text-muted-foreground">{description}</p>}
+            {/* 설명은 자르지 않는다 — 부서 조직 구조의 설명 끝에 끌기의 키보드 대안 안내가 있다. */}
+            {description && <p className="break-keep text-xs text-muted-foreground">{description}</p>}
           </div>
         </div>
         {tools && <div className="flex shrink-0 flex-wrap items-center gap-2">{tools}</div>}
@@ -205,7 +209,7 @@ export function UserStatusBadge({ code }: { code: string | undefined }) {
   if (!status) return <span className="text-xs text-muted-foreground">-</span>;
   return (
     <span className={cn(
-      'inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-medium',
+      'inline-flex items-center whitespace-nowrap rounded border px-1.5 py-0.5 text-xs font-medium',
       status.className,
     )}>
       {status.label}
@@ -354,7 +358,7 @@ export function OrgPolicyPanel({ onNavigate }: { onNavigate: (href: string) => v
     {
       href: '/admin/security/login-policy',
       title: '로그인 정책 관리',
-      description: '사용자별 접속 IP·허용 시간대·2단계 인증(OTP)을 관리합니다.',
+      description: '사이트 전체 2단계 인증과 사용자별 접속 IP·허용 시간대·접속 제한을 관리합니다.',
     },
     {
       href: '/admin/system/policies',
@@ -433,7 +437,7 @@ export function DetailScrollArea({ children }: { children: React.ReactNode }) {
       {...scrollRegionProps}
       // [2026-10-05] relative — 안쪽 sr-only(절대 위치) 요소가 이 상자에 잘리지 않고 문서 높이를 늘리지 않게 한다
       //   (scroll-region-containment 계약).
-      className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-[var(--filter-pad)] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-[var(--filter-pad)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       {children}
     </div>
@@ -505,6 +509,33 @@ export function formatDeptMembersLabel(deptMembersQuery: {
   );
 }
 
+/**
+ * 사용자 상세 조회. 허브의 선택 훅(useUserOrgSelection)이 조회를 켜고, 상세 패널은 같은 캐시 항목의 상태만 읽는다
+ * — 키와 조회 함수를 여기 한 곳에 두어 두 쪽이 다른 항목을 보지 않게 한다.
+ */
+export function userDetailQueryOptions(userId: string | number | null) {
+  return {
+    queryKey: userOrgKeys.userDetail.detail(userId),
+    queryFn: () => userAdminService.getUser(userId as string),
+  };
+}
+
+/**
+ * 권한 그룹 칸. 목록 행에는 권한 그룹이 없어(상세 조회만 싣는다) 상세가 오기 전과 실패 뒤를 '없음'과 가른다.
+ * 다시 읽는 동안에는 이미 받은 값을 그대로 보인다.
+ */
+function formatUserGroups(detailQuery: {
+  data: UserManage | undefined;
+  isError: boolean;
+  isFetching: boolean;
+}): React.ReactNode {
+  if (detailQuery.data !== undefined) {
+    return detailQuery.data.groups?.length ? detailQuery.data.groups.join(', ') : '없음';
+  }
+  if (detailQuery.isError && !detailQuery.isFetching) return '권한 그룹을 확인하지 못했습니다.';
+  return <span role="status">권한 그룹을 불러오는 중입니다.</span>;
+}
+
 export const COMMON_USER_COLUMNS: Column<UserManage>[] = [
   {
     header: '이름',
@@ -537,13 +568,13 @@ export function buildStandardUserColumns(
       className: 'w-32',
       accessor: (user: UserManage) => (user.ognzId
         ? departmentLabel(user.ognzId, departments)
-        : <span className="text-muted-foreground">미지정</span>),
+        : <span className="whitespace-nowrap text-muted-foreground">미지정</span>),
     },
     {
       header: '잠금',
       className: 'w-24',
       accessor: (user: UserManage) => (user.lckYn === 'Y'
-        ? <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-semibold text-destructive-emphasis">로그인 잠김</span>
+        ? <span className="whitespace-nowrap rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-semibold text-destructive-emphasis">로그인 잠김</span>
         : <span className="text-muted-foreground">-</span>),
     },
     {
@@ -594,7 +625,7 @@ export function UserListFilterFields({
   return (
     <>
       <div className="space-y-1">
-        <label htmlFor={`${userFilterId}-status`} className="text-[length:var(--font-size-body)] font-medium">계정 상태</label>
+        <label htmlFor={`${userFilterId}-status`} className="block text-[length:var(--font-size-body)] font-medium">계정 상태</label>
         <NativeSelect
           id={`${userFilterId}-status`}
           value={userFilters.userSttsCd}
@@ -608,7 +639,7 @@ export function UserListFilterFields({
         </NativeSelect>
       </div>
       <div className="space-y-1">
-        <label htmlFor={`${userFilterId}-dept`} className="text-[length:var(--font-size-body)] font-medium">소속 부서</label>
+        <label htmlFor={`${userFilterId}-dept`} className="block text-[length:var(--font-size-body)] font-medium">소속 부서</label>
         <NativeSelect
           id={`${userFilterId}-dept`}
           value={userFilters.ognzId}
@@ -622,7 +653,7 @@ export function UserListFilterFields({
         </NativeSelect>
       </div>
       <div className="space-y-1">
-        <label htmlFor={`${userFilterId}-lock`} className="text-[length:var(--font-size-body)] font-medium">로그인 잠금</label>
+        <label htmlFor={`${userFilterId}-lock`} className="block text-[length:var(--font-size-body)] font-medium">로그인 잠금</label>
         <NativeSelect
           id={`${userFilterId}-lock`}
           value={userFilters.lckYn}
@@ -676,6 +707,12 @@ export function UserOrgDetailPanel({
     onRecoverMfa?: () => void;
   } | null;
 }) {
+  // 조회를 켜지 않는다(enabled: false) — 허브가 켠 상세 조회의 진행·실패 상태만 읽는다.
+  const userDetailQuery = useQuery({
+    ...userDetailQueryOptions(isDeptTab ? null : (displayedUser?.userId ?? null)),
+    enabled: false,
+  });
+
   if (!selectedItem) {
     if (!isDeptTab) return null;
     /* 미선택 안내. 종전에는 `p-20` + 점선 4px 테두리 + 96px 아이콘 상자 + 장식 아이콘
@@ -688,7 +725,7 @@ export function UserOrgDetailPanel({
         role="status"
         className="rounded-md border border-dashed border-border bg-muted/30 px-[var(--filter-pad)] py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground"
       >
-        왼쪽 조직 구조에서 확인하거나 편집할 부서를 선택하세요.
+        조직 구조에서 확인하거나 편집할 부서를 선택하세요.
       </p>
     );
   }
@@ -761,10 +798,10 @@ export function UserOrgDetailPanel({
           <DetailFieldList>
             <DetailField label="사번" value={displayedUser?.emplNo || '미지정'} />
             <DetailField label="직함" value={displayedUser?.ofcpsNm || '미지정'} />
-            {/* 소속은 목록 projection 에 없다 — 상세 API(displayedUser)에서만 나온다.
+            {/* 소속은 목록 행에도 실린다(UserListItemDto.ognzId) — 상세를 기다리지 않고 그린다.
                 [2026-09-26 DIP V9] 부서 ID 대신 이름을 보인다. 목록에 없는 ID 는 원문으로 남겨 잘못된 소속을 찾게 한다. */}
             <DetailField label="소속 부서" value={departmentLabel(displayedUser?.ognzId, departments)} />
-            <DetailField label="권한 그룹" value={displayedUser?.groups?.length ? displayedUser.groups.join(', ') : '없음'} />
+            <DetailField label="권한 그룹" value={formatUserGroups(userDetailQuery)} />
             <DetailField label="이메일 주소" value={displayedUser?.emlAddr || '미지정'} />
             <DetailField label="휴대전화" value={displayedUser?.mblTelno || '미등록'} />
             <DetailField label="사무실 전화" value={displayedUser?.officeTelno || '미등록'} />

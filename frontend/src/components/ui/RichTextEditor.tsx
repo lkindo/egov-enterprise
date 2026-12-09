@@ -184,7 +184,7 @@ function buildEditableAttributes({
   return {
     class: cn(
       RICH_TEXT_CONTENT_CLASSES,
-      'min-h-[400px] outline-none p-10 font-sans text-lg focus:ring-0',
+      'min-h-[400px] focus-visible:outline-hidden p-10 font-sans text-lg focus:ring-0',
       enableTables && RICH_TEXT_TABLE_CLASSES,
     ),
     role: 'textbox',
@@ -454,7 +454,7 @@ function RichTextEditorInstance({
   if (!editor) return null;
 
   return (
-    <div className={cn("relative group border-2 border-border/50 rounded-lg bg-card dark:bg-muted/10 overflow-hidden transition-all focus-within:border-primary/20 focus-within:shadow-2xl focus-within:shadow-primary/5", className)}>
+    <div className={cn("relative group border-2 border-border/50 rounded-lg bg-card dark:bg-muted/10 overflow-hidden transition-all focus-within:border-ring focus-within:shadow-2xl focus-within:shadow-primary/5", className)}>
       
       {/* --- Top Persistent Toolbar --- */}
       <div

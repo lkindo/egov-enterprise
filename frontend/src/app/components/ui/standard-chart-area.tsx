@@ -186,9 +186,13 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
         <svg
           viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
           className="w-full h-full overflow-visible"
-          role="img"
+          role="group"
           aria-label="일자별 추이 영역 차트"
-          onMouseLeave={() => setActiveIdx(null)}
+          onMouseLeave={() => {
+            // 키보드 초점이 남아 있는 점이 있으면 표시와 로빙 정지점을 그 점으로 되돌린다.
+            const focused = hitRefs.current.findIndex((el) => el !== null && el === document.activeElement);
+            setActiveIdx(focused >= 0 ? focused : null);
+          }}
         >
           <defs>
             <linearGradient id={areaGradientId} x1="0" y1="0" x2="0" y2="1">
@@ -214,6 +218,7 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
                 fill={c.tick}
                 fontSize={10}
                 fontWeight={800}
+                aria-hidden="true"
               >
                 {tick.value.toLocaleString()}
               </text>
@@ -313,6 +318,7 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
                 fill="transparent"
                 className="cursor-pointer outline-none"
                 tabIndex={idx === rovingIdx ? 0 : -1}
+                role="img"
                 aria-label={`${xLabels[idx]}: ${keys.map((k) => `${k} ${toFiniteNumber(records[idx]?.[k]).toLocaleString()}`).join(', ')}`}
                 onMouseEnter={() => setActiveIdx(idx)}
                 onFocus={() => setActiveIdx(idx)}

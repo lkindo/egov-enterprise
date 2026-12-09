@@ -21,6 +21,8 @@ export const monitoringQueryOptions = {
     queryFn: () => monitoringAdminService.getHealth(),
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
+    // 실패는 관측 패널이 '상태 미확인'과 배너로 알린다 — 첫 조회의 5xx 가 감시 허브 전체를 오류 경계로 바꾸지 않게 한다.
+    throwOnError: false,
   }),
   cpu: () => queryOptions({
     queryKey: monitoringKeys.cpu(),

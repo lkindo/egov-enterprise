@@ -109,16 +109,16 @@ describe('게시글 모아보기 동등성', () => {
     mocks.getPosts.mockResolvedValue({ list: [post(7, '첫 공지')], total: 500_000 });
     renderScreen();
     await screen.findByText('첫 공지');
-    const pageLinks = () => within(screen.getByRole('navigation', { name: '페이지 탐색' })).getAllByRole('link');
+    const pageLinks = () => within(screen.getByRole('navigation', { name: '페이지 탐색' })).getAllByRole('button');
     // 이전·다음(아이콘과 함께 그린다)을 뺀 쪽 번호: 1~5 + 마지막(50000)
     const pageNumbers = () => pageLinks().map((link) => link.textContent ?? '').filter((text) => /^\d+$/.test(text));
     expect(pageNumbers()).toEqual(['1', '2', '3', '4', '5', '50000']);
     expect(pageLinks()).toHaveLength(8);
 
-    fireEvent.click(screen.getByRole('link', { name: '50000' }));
+    fireEvent.click(screen.getByRole('button', { name: '50000' }));
     await waitFor(() => expect(lastQuery()?.[1]).toEqual(expect.objectContaining({ page: 50_000 })));
     // 새 쪽을 받는 동안에는 총 건수를 몰라 쪽 번호가 없다 — 받은 뒤에 본다.
-    expect(await screen.findByRole('link', { name: '50000' })).toHaveAttribute('aria-current', 'page');
+    expect(await screen.findByRole('button', { name: '50000' })).toHaveAttribute('aria-current', 'page');
     expect(pageNumbers()).toEqual(['1', '49996', '49997', '49998', '49999', '50000']);
   });
 
@@ -138,7 +138,7 @@ describe('게시글 모아보기 동등성', () => {
     mocks.getPosts.mockImplementation(pages(11, [post(8, '두 번째 쪽 글')]));
     renderScreen();
     await screen.findByText('첫 공지');
-    fireEvent.click(screen.getByRole('link', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
     await screen.findByText('두 번째 쪽 글');
 
     mocks.getPosts.mockImplementation(pages(10, []));
@@ -152,7 +152,7 @@ describe('게시글 모아보기 동등성', () => {
   it('게시판을 바꾸면 그 게시판의 1페이지를 조회한다', async () => {
     renderScreen();
     await screen.findByText('첫 공지');
-    fireEvent.click(screen.getByRole('link', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
     await waitFor(() => expect(lastQuery()?.[1]).toEqual(expect.objectContaining({ page: 2 })));
     fireEvent.change(screen.getByLabelText('게시판 선택'), { target: { value: 'BBSMSTR_CCCCCCCCCCCC' } });
     await waitFor(() => expect(lastQuery()).toEqual(['BBSMSTR_CCCCCCCCCCCC', expect.objectContaining({ page: 1 })]));
@@ -191,11 +191,34 @@ describe('게시글 모아보기 동등성', () => {
     expect(mocks.getPosts.mock.calls.length).toBeGreaterThan(calls);
   });
 
+  it('서버 사유 없는 전송 오류는 원문 대신 과업 문구로 말하고, 총 건수를 0건이 아니라 확인할 수 없다고 말한다', async () => {
+    mocks.getPosts.mockRejectedValue(Object.assign(new Error('Network Error'), { isAxiosError: true }));
+    renderScreen();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('네트워크 또는 서버 오류로 목록 조회에 실패했습니다.');
+    expect(alert).not.toHaveTextContent('Network Error');
+    expect(screen.getByText('게시글 수를 확인할 수 없습니다.')).toBeInTheDocument();
+    expect(screen.queryByText(/^총/)).toBeNull();
+  });
+
+  it('첫 응답 전에는 총 건수를 0건으로 보이지 않는다', async () => {
+    let resolvePosts!: (value: unknown) => void;
+    mocks.getPosts.mockReturnValue(new Promise((resolve) => { resolvePosts = resolve; }));
+    renderScreen();
+    await waitFor(() => expect(mocks.getPosts).toHaveBeenCalled());
+    expect(screen.queryByText(/^총/)).toBeNull();
+    expect(screen.queryByText('게시글 수를 확인할 수 없습니다.')).toBeNull();
+
+    resolvePosts({ list: [post(7, '첫 공지')], total: 25 });
+    expect(await screen.findByText('첫 공지')).toBeInTheDocument();
+    expect(screen.getByText(/^총/)).toHaveTextContent('총 25건');
+  });
+
   // 이행 뒤 바뀐 유일한 행동: 조회 시점은 조회 또는 Enter 다(카탈로그 G2). 종전에는 입력을 디바운스해 바로 조회했다.
   it('검색어로 그 게시판의 1페이지를 조회한다', async () => {
     renderScreen();
     await screen.findByText('첫 공지');
-    fireEvent.click(screen.getByRole('link', { name: '2' }));
+    fireEvent.click(screen.getByRole('button', { name: '2' }));
     await waitFor(() => expect(lastQuery()?.[1]).toEqual(expect.objectContaining({ page: 2 })));
     fireEvent.change(screen.getByLabelText('제목'), { target: { value: '예산' } });
     fireEvent.submit(screen.getByRole('search'));

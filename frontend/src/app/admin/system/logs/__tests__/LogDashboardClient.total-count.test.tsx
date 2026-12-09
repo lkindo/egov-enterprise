@@ -121,4 +121,15 @@ describe('로그 통합 조회 — 셸 툴바의 총 건수', () => {
     await waitFor(() => expect(mocks.getSystemLogs).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('shell-total-count')).toHaveTextContent('12');
   });
+
+  // 서버 렌더는 10건만 가져온다. 기억된 쪽당 건수가 다르면 그 10건을 새 크기의 결과로 채우지 않는다
+  // — 채우면 신선한 값으로 남아 다시 조회하지 않고, 들어올 때마다 11번째 행부터 빠진다.
+  it('기억된 쪽당 건수가 서버 렌더의 10건과 다르면 첫 쪽을 재사용하지 않고 그 크기로 조회한다', async () => {
+    window.localStorage.setItem('egov.list-conditions.v1:logs-integrated', JSON.stringify({ pageSize: 20 }));
+    mocks.getSystemLogs.mockReturnValue(new Promise(() => undefined));
+    await renderDashboard({ ok: true, data: pageOf(12) });
+
+    await waitFor(() => expect(mocks.getSystemLogs).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 })));
+    expect(screen.getByTestId('shell-total-count')).toHaveTextContent('없음');
+  });
 });

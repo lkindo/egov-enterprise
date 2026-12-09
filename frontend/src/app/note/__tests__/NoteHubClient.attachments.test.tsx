@@ -172,6 +172,21 @@ describe('NoteHubClient attachments', () => {
     }));
   });
 
+  it('첨부만 더해도 닫기 전에 묻고, 계속 쓰기를 고르면 창을 그대로 둔다', async () => {
+    mocks.confirm.mockResolvedValue(false);
+    renderWithQuery(<NoteHubClient />);
+    fireEvent.click(await screen.findByRole('button', { name: /새 쪽지 쓰기/ }));
+
+    const dialog = screen.getByRole('dialog', { name: '쪽지 쓰기' });
+    const attachment = new File(['notes'], 'handover.txt', { type: 'text/plain' });
+    fireEvent.change(within(dialog).getByLabelText('파일 첨부 선택'), { target: { files: [attachment] } });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '모달 닫기' }));
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('dialog', { name: '쪽지 쓰기' })).toBeInTheDocument();
+  });
+
   it('쪽지 상세 모달에서 첨부파일 목록과 내려받기를 제공한다', async () => {
     renderWithQuery(<NoteHubClient />);
 

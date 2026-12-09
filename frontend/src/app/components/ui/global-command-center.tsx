@@ -55,6 +55,14 @@ function commandOptionId(item: { id: string }): string {
   return `command-option-${item.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
 }
 
+/** 열린 모달 — Radix 대화상자는 aria-modal 없이 data-state 로 열림을 표시한다. */
+const OPEN_MODAL_SELECTOR = '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [aria-modal="true"]';
+
+/** 커맨드 센터(self) 밖에 열린 모달이 있는가. */
+function hasOtherOpenModal(self: HTMLElement | null): boolean {
+  return Array.from(document.querySelectorAll(OPEN_MODAL_SELECTOR)).some(element => !self?.contains(element));
+}
+
 export function GlobalCommandCenter() {
   const t = useTranslations('shell');
   const [isOpen, setIsOpen] = useState(false);
@@ -138,9 +146,11 @@ export function GlobalCommandCenter() {
   useShortcut('k', true, () => {
     if (isOpen) {
       closeCommandCenter();
-    } else {
-      openCommandCenter();
+      return;
     }
+    // 다른 모달 위로 열면 그 모달을 inert 로 덮어 버린다 — 열지 않고, 처리하지 않은 키로 돌려 기본 동작도 막지 않는다.
+    if (hasOtherOpenModal(dialogRef.current)) return false;
+    openCommandCenter();
   });
 
   // 3. 고정 액션 정의
@@ -345,13 +355,19 @@ export function GlobalCommandCenter() {
         e.preventDefault();
         firstElement.focus();
       }
-    } else if (e.key === 'ArrowDown') {
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      // 결과가 0건(검색어 오류)이면 고를 항목이 없다 — % 0 은 NaN 이다.
+      if (filteredItems.length === 0) return;
       e.preventDefault();
-      setSelectedIndex(prev => (prev + 1) % filteredItems.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSelectedIndex(prev => (prev - 1 + filteredItems.length) % filteredItems.length);
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      const nextIndex = (selectedIndex + step + filteredItems.length) % filteredItems.length;
+      setSelectedIndex(nextIndex);
+      // 결과 상자는 높이가 제한돼 있다 — 방향키로 고른 항목이 상자 밖에 남지 않게 끌어온다(마우스 선택은 이미 보이는 항목이다).
+      const nextItem = filteredItems[nextIndex];
+      if (nextItem) document.getElementById(commandOptionId(nextItem))?.scrollIntoView?.({ block: 'nearest' });
     } else if (e.key === 'Enter') {
+      // 한글 조합을 끝내는 Enter 는 항목 실행이 아니다 — 조합 중인 글자가 검색어에 들어가기 전에 선택 항목이 열린다.
+      if (e.nativeEvent.isComposing) return;
       e.preventDefault();
       // 결과가 비어 고른 항목이 없으면 아무것도 하지 않는다 — handleSelect 의 빈 항목 처리와 같다.
       const selected = filteredItems[selectedIndex];
@@ -365,7 +381,7 @@ export function GlobalCommandCenter() {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[10000] flex items-start justify-center pt-[12vh] px-4 md:px-6">
+    <div className="fixed inset-0 z-[10000] flex items-start justify-center overflow-y-auto pt-[12vh] px-4 md:px-6">
       <div
         aria-hidden="true"
         data-testid="global-command-backdrop"
@@ -385,7 +401,8 @@ export function GlobalCommandCenter() {
         onKeyDown={handleKeyDown}
       >
         {/* Search Header */}
-        <div className="flex items-center px-10 py-8 border-b border-primary/10 gap-6">
+        {/* 입력칸이 늘 초점을 가진다(열 때 자동 초점, Tab 도 이 칸에 머문다) — 초점 고리는 테두리 없는 입력 대신 이 줄에 그린다. */}
+        <div className="flex items-center px-4 py-4 gap-3 sm:px-10 sm:py-8 sm:gap-6 border-b border-primary/10 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
           <div className="p-3 bg-primary/10 rounded-lg text-primary animate-pulse">
             <Search size={28} />
           </div>
@@ -403,7 +420,7 @@ export function GlobalCommandCenter() {
             aria-invalid={Boolean(searchQueryError) || undefined}
             aria-describedby={searchQueryError ? 'command-search-query-error' : undefined}
             placeholder={t('commandCenterPlaceholder')}
-            className="flex-1 bg-transparent border-none outline-none text-2xl font-bold placeholder:text-muted-foreground tracking-tight"
+            className="flex-1 min-w-0 bg-transparent border-none focus-visible:outline-hidden text-lg sm:text-2xl font-bold placeholder:text-muted-foreground tracking-tight"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -416,7 +433,7 @@ export function GlobalCommandCenter() {
         </div>
 
         {/* Results Container */}
-        <div className="max-h-[500px] overflow-y-auto p-6 scrollbar-hide">
+        <div className="max-h-[min(500px,calc(100dvh-20rem))] overflow-y-auto p-6 scrollbar-hide">
           {searchQueryError ? <p id="command-search-query-error" role="alert" className="text-sm text-destructive-emphasis">{searchQueryError}</p> : null}
           {filteredItems.length > 0 ? (
             <div id="command-center-results" role="listbox" aria-label={t('commandCenterResultsLabel')} className="space-y-6">
@@ -427,7 +444,7 @@ export function GlobalCommandCenter() {
 
                 return (
                   <div key={cat} role="group" aria-label={categoryLabel} className="space-y-2">
-                    <p className="text-xs font-bold text-muted-foreground tracking-[0.3em] px-4 mb-3 flex items-center gap-3">
+                    <p className="text-xs font-bold text-muted-foreground px-4 mb-3 flex items-center gap-3">
                       <span className="w-4 h-px bg-muted-foreground/30" />
                       {categoryLabel}
                     </p>
@@ -435,6 +452,8 @@ export function GlobalCommandCenter() {
                       {catItems.map((item) => {
                         const globalIndex = filteredItems.indexOf(item);
                         const isFocused = globalIndex === selectedIndex;
+                        // option 의 자식은 접근 트리에서 표현용이라 설명 글자가 낭독되지 않는다 — 설명으로 따로 잇는다.
+                        const descriptionId = item.description ? `${commandOptionId(item)}-description` : undefined;
 
                         return (
                           <button
@@ -444,6 +463,7 @@ export function GlobalCommandCenter() {
                             aria-selected={isFocused}
                             tabIndex={-1}
                             aria-label={item.name}
+                            aria-describedby={descriptionId}
                             lang={contentLang(item.name)}
                             className={cn(
                               "w-full flex items-center justify-between p-5 rounded-lg transition-all duration-300 group text-left",
@@ -464,8 +484,8 @@ export function GlobalCommandCenter() {
                               <div className="flex flex-col">
                                 <span lang={contentLang(item.name)} className="font-bold text-lg tracking-tight leading-none mb-1">{item.name}</span>
                                 {item.description && (
-                                  <span lang={contentLang(item.description)} className={cn(
-                                    "text-sm font-bold opacity-60",
+                                  <span id={descriptionId} lang={contentLang(item.description)} className={cn(
+                                    "text-sm font-bold",
                                     isFocused ? "text-primary-foreground" : "text-muted-foreground"
                                   )}>
                                     {item.description}
@@ -501,15 +521,15 @@ export function GlobalCommandCenter() {
         </div>
 
         {/* Intelligence Footer */}
-        <div className="bg-muted px-10 py-6 border-t border-primary/10 flex items-center justify-between">
+        <div className="bg-muted px-4 sm:px-10 py-6 border-t border-primary/10 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-8">
             <div className="flex items-center gap-2">
               <kbd className="px-2 py-1 bg-background border rounded-lg text-xs font-bold">{t('commandCenterKeyMove')}</kbd>
-              <span className="text-xs font-bold text-muted-foreground opacity-60">{t('commandCenterActionMove')}</span>
+              <span className="text-xs font-bold text-muted-foreground">{t('commandCenterActionMove')}</span>
             </div>
             <div className="flex items-center gap-2">
               <kbd className="px-2 py-1 bg-background border rounded-lg text-xs font-bold">{t('commandCenterKeyEnter')}</kbd>
-              <span className="text-xs font-bold text-muted-foreground opacity-60">{t('commandCenterActionSelect')}</span>
+              <span className="text-xs font-bold text-muted-foreground">{t('commandCenterActionSelect')}</span>
             </div>
           </div>
 

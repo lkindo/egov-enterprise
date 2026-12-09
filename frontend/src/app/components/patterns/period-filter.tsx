@@ -109,7 +109,7 @@ export function PeriodFilter({ value, onChange, label, presets }: PeriodFilterPr
     <div className="space-y-1">
       <span className="block text-[length:var(--font-size-body)] font-medium">{label}</span>
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label={`${label} 프리셋`} className="flex rounded-md border border-border p-0.5">
+        <div role="group" aria-label={`${label} 프리셋`} className="flex flex-wrap rounded-md border border-border p-0.5">
           {PRESETS.filter((preset) => !presets || presets.includes(preset.key)).map((preset) => (
             <button
               key={preset.key}
@@ -136,17 +136,20 @@ export function PeriodFilter({ value, onChange, label, presets }: PeriodFilterPr
           onChange={(event) => onChange({ ...value, from: event.target.value })}
           aria-describedby={problem ? hintId : undefined}
         />
-        <span aria-hidden="true" className="text-muted-foreground">~</span>
-        <label htmlFor={toId} className="sr-only">{`${label} 종료일`}</label>
-        <Input
-          id={toId}
-          type="date"
-          className="w-40"
-          value={value.to}
-          min={value.from || undefined}
-          onChange={(event) => onChange({ ...value, to: event.target.value })}
-          aria-describedby={problem ? hintId : undefined}
-        />
+        {/* '~' 가 시작일 뒤에 홀로 남지 않도록 종료일과 한 묶음으로 줄을 바꾼다. 시작~종료 전체를 묶으면 좁은 칸에서 넘친다. */}
+        <span className="flex items-center gap-2">
+          <span aria-hidden="true" className="text-muted-foreground">~</span>
+          <label htmlFor={toId} className="sr-only">{`${label} 종료일`}</label>
+          <Input
+            id={toId}
+            type="date"
+            className="w-40"
+            value={value.to}
+            min={value.from || undefined}
+            onChange={(event) => onChange({ ...value, to: event.target.value })}
+            aria-describedby={problem ? hintId : undefined}
+          />
+        </span>
       </div>
       {problem && (
         <p id={hintId} role="status" className="text-xs text-destructive-emphasis">{problem}</p>

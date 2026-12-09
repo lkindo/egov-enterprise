@@ -69,4 +69,14 @@ describe('AdminStatsClient 요약 수치', () => {
     // 양성 대조 — 합계 문구를 실제로 찾을 수 있어야 위 실패 단언이 의미가 있다.
     expect(renderedTotal(container)?.[1]).toBe('1');
   });
+
+  // 이 화면은 메뉴 트리에 경로가 없어 이동 경로가 화면이 넘긴 항목 그대로 보인다 — 현재 메뉴 이름(관리 센터 > 통계)을 쓴다.
+  it('이동 경로는 현재 메뉴 이름을 쓴다', () => {
+    render(<AdminStatsClient initialSummary={null} initialConnectData={[]} />);
+
+    // 전역 lucide 대역이 구분자 아이콘 이름을 글자로 그린다 — 항목은 끝맺음으로 본다.
+    const trail = screen.getAllByRole('listitem').map((item) => item.textContent ?? '');
+    expect(trail.slice(-2)).toEqual([expect.stringMatching(/관리 센터$/), expect.stringMatching(/통계$/)]);
+    expect(trail.join(' ')).not.toMatch(/시스템관리|분석 대시보드/);
+  });
 });

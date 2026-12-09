@@ -4,10 +4,10 @@ export function DashboardSkeleton() {
   return (
     <div className="space-y-12 pb-20 animate-pulse">
       <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-10">
-        <div className="space-y-6">
+        <div className="w-full space-y-6">
           <Skeleton className="h-8 w-48 rounded-lg opacity-40" />
-          <Skeleton className="h-11 w-96 rounded-lg opacity-50" />
-          <Skeleton className="h-6 w-[500px] rounded-lg opacity-30" />
+          <Skeleton className="h-11 w-full max-w-96 rounded-lg opacity-50" />
+          <Skeleton className="h-6 w-full max-w-[500px] rounded-lg opacity-30" />
         </div>
         <div className="flex gap-4 w-full lg:w-auto">
           <Skeleton className="h-11 w-full lg:w-40 rounded-lg opacity-30" />

@@ -75,12 +75,12 @@ function renderHub() {
   );
 }
 
-/** 카드 값 — 이름에서 올라가 값 제목(h3)을 품은 가장 가까운 요소의 h3. */
+/** 카드 값 — 카드 이름은 제목(h3)이고 값은 제목이 아닌 문단이다. 이름 제목의 카드 안에서 값 문단을 찾는다. */
 function cardValue(label: string): HTMLElement {
-  let el: HTMLElement | null = screen.getByText(label);
-  while (el && !el.querySelector('h3')) el = el.parentElement;
-  if (!el) throw new Error(`요약 카드를 찾지 못했습니다: ${label}`);
-  return el.querySelector('h3')!;
+  const card = screen.getByRole('heading', { level: 3, name: label }).closest<HTMLElement>('div.flex-col');
+  const value = card?.querySelector<HTMLElement>('p.tabular-nums');
+  if (!value) throw new Error(`요약 카드 값을 찾지 못했습니다: ${label}`);
+  return value;
 }
 
 /** 요약의 <summary> — 허브가 embed 하는 목록에도 <summary> 가 있어 제목으로 가른다. */
@@ -119,6 +119,12 @@ describe('설문 관리 허브 요약 — 동등성', () => {
     expect(cardValue('총 사용자').textContent).toBe('1,234명');
     expect(within(cardValue('총 사용자')).getByText('명')).toBeInTheDocument();
     expect(cardValue('오늘 접속').textContent).toBe('—');
+    // 제목 탐색에는 지표 이름이 나오고 수치('7건')는 나오지 않는다 — 카드 안의 제목은 이름 하나뿐이다.
+    for (const label of ['등록된 설문지', '총 사용자', '오늘 접속']) {
+      const heading = screen.getByRole('heading', { level: 3, name: label });
+      const card = heading.closest('div.flex-col');
+      expect(Array.from(card?.querySelectorAll('h1, h2, h3, h4, h5, h6') ?? [])).toEqual([heading]);
+    }
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(summaryElement().textContent).toBe(SUMMARY_TITLE);
   });

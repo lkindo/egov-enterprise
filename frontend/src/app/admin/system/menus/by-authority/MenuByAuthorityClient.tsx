@@ -81,6 +81,7 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
   const {
     data: authorities = [],
     isFetching: isAuthorFetching,
+    isFetchedAfterMount: isAuthorFetchedAfterMount,
     isError: isAuthorError,
     error: authorError,
     refetch: refetchAuthorities,
@@ -94,13 +95,16 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
     staleTime: initialAuthors.error ? 0 : 5 * 60 * 1000,
   });
 
-  /** 서버(SSR) 실패 또는 클라이언트 재조회 실패 — 둘 중 하나라도 있으면 사용자에게 드러낸다. */
+  /**
+   * 클라이언트 재조회 실패, 또는 마운트 뒤 재조회가 아직 끝나지 않은 동안의 서버(SSR) 실패를 드러낸다.
+   * SSR 봉투는 렌더마다 같은 값이라, 마운트 뒤 재조회가 성공하면 그 사유를 버려야 배너가 회복을 따라간다.
+   */
   const authorityErrorMessage = isAuthorError
     ? failureMessage(authorError, '네트워크 상태를 확인한 뒤 다시 시도해 주세요.')
-    : initialAuthors.error;
+    : isAuthorFetchedAfterMount ? null : initialAuthors.error;
 
   const {
-    data: rawMenus = [],
+    data: rawMenus,
     isLoading: isMenuLoading,
     isFetching: isMenuFetching,
     isError: isMenuError,
@@ -140,7 +144,7 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
   /** 선택 권한에 실제로 부여된 메뉴 번호. 응답은 '메뉴 전체 + 할당 플래그' 라 플래그로 거른다. */
   const assignedMenuSns = useMemo(
     () => new Set(
-      rawMenus
+      (rawMenus ?? [])
         .filter(m => m.chkYeoBu === 1)
         .map(m => m.menuSn)
         .filter((sn): sn is number => typeof sn === 'number'),
@@ -257,9 +261,10 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
   return (
     <WorkListPage
       title="그룹별 메뉴 현황"
-      description="권한 그룹을 고르면 그 그룹에 배정된 메뉴 계층을 보여 줍니다. 배정 편집은 권한 그룹 관리 화면이 소유합니다."
+      description="권한 그룹을 고르면 그 그룹에 배정된 메뉴 계층을 보여 줍니다. 배정은 권한 그룹 관리 화면에서 바꿉니다."
       breadcrumbItems={[{ label: '권한 보안' }, { label: '그룹별 메뉴 현황' }]}
-      totalCount={selectedAuthority ? assignedMenuSns.size : undefined}
+      // 배정 조회의 응답을 받기 전(그룹을 고른 직후)이나 조회가 실패한 동안의 건수는 0 이 아니라 '알 수 없음'이다.
+      totalCount={selectedAuthority && rawMenus !== undefined && !isMenuError && !isAllMenusError ? assignedMenuSns.size : undefined}
       actions={(
         <Button type="button" variant="outline" size="sm" onClick={() => router.push('/admin/security/authority')} className="gap-1.5">
           <ShieldCheck size={14} aria-hidden="true" /> 권한 그룹 관리
@@ -285,10 +290,13 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
               </SelectContent>
             </Select>
           </div>
-          <p className="basis-full text-xs text-muted-foreground">
-            조회된 권한 그룹 {authorities.length}개
-            {selectedAuthority && treeDepth > 0 ? ` · 선택한 그룹의 메뉴 계층 ${treeDepth}단계` : ''}
-          </p>
+          {/* 권한 목록 조회가 실패한 동안의 개수는 0 이 아니라 '알 수 없음'이다 — 사유는 아래 경고가 말한다. */}
+          {!authorityErrorMessage && (
+            <p className="basis-full text-xs text-muted-foreground">
+              조회된 권한 그룹 {authorities.length}개
+              {selectedAuthority && treeDepth > 0 ? ` · 선택한 그룹의 메뉴 계층 ${treeDepth}단계` : ''}
+            </p>
+          )}
         </div>
       )}
       toolbarActions={(

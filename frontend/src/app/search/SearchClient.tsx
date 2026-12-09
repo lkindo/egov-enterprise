@@ -119,7 +119,9 @@ export const SearchResultsContent = ({
     //   하이드레이션 이후의 상태 변경이라 불일치와 무관하다.
     //   (회귀 방어: `__tests__/SearchClient.hydration.test.tsx` — 렌더 중 useSearchParams 를
     //    읽으면 red 가 된다.)
-    const [loading, setLoading] = useState(false);
+    // 검색어로 들어온 첫 렌더(서버 HTML 포함)는 조회 전이다 — '결과 없음'이 아니라 불러오는 중으로 시작한다.
+    //   prop 파생이라 서버·클라이언트 첫 렌더가 같다. 아래 조회 효과와 같은 조건(검색어가 있으면)이다.
+    const [loading, setLoading] = useState(Boolean(query));
     const [fetchedResults, setResults] = useState(initialResults);
     // [2026-10-01] 메뉴 바로가기는 라우트 게이트와 같은 판정으로 보인다 — 배정됐어도 기능 권한이 없어 들어갈 수 없는
     //   메뉴를 결과로 내면, 누를 때마다 사유 없이 홈으로 되돌려진다. 권한 상태를 아직 모르면 거르지 않는다.
@@ -253,7 +255,7 @@ export const SearchResultsContent = ({
                 : results.menus.length;
 
     return (
-        <div className="mx-auto max-w-[var(--page-max-w)] space-y-4 p-[var(--page-pad)]">
+        <div className="space-y-4">
             {/*
               [2026-09-08] 포털형 히어로(어두운 반전 배경 · 500px 블러 펄스 · text-3xl 제목 ·
               8px 밑줄 · p-12)를 업무 화면 헤더로 바꿨다. 이 화면은 결과를 읽는 곳이지 랜딩이
@@ -271,9 +273,7 @@ export const SearchResultsContent = ({
                             색인 작업은 여전히 없으므로 운영자가 "인덱스가 돌고 있다"고 믿을 근거를 UI 가
                             만들면 안 된다(감사 클러스터 E — 실패를 정상 상태로 번역하지 않는다).
                             검색 범위를 사실대로 적는다. */}
-                        {/* [2026-09-08] 우측 배지('게시글 제목 · 임직원 · 바로가기 검색')를 걷었다.
-                            바로 위 설명문과 아래 '현재 검색 범위' 카드가 같은 말을 하고 있어 한 화면에서
-                            같은 사실을 세 번 반복했다. 범위 고지는 설명문 한 곳이 소유한다. */}
+                        {/* 범위 고지는 설명문 한 곳이 소유한다 — 배지·카드로 같은 사실을 되풀이하지 않는다. */}
                     </header>
 
                     {/*
@@ -319,14 +319,8 @@ export const SearchResultsContent = ({
             ) : null}
 
             <div className="flex flex-col gap-4 md:flex-row">
-                {/* 검색 범위 안내 */}
+                {/* 도움말 */}
                 <aside className="w-full shrink-0 space-y-3 md:w-56">
-                    {/* [2026-09-08] 두 카드의 p-8·그림자·블러 장식을 걷고 업무 화면 카드 규격으로 맞췄다. */}
-                    <div className="space-y-1 rounded-md border border-border bg-card p-4">
-                        <h2 className="text-[length:var(--font-size-body)] font-bold text-foreground">현재 검색 범위</h2>
-                        <p className="text-[length:var(--font-size-body)] leading-relaxed text-muted-foreground">{hasArticleSearch ? '게시글 제목, 임직원, 메뉴 바로가기를 검색합니다. 게시글 본문은 검색하지 않습니다.' : '임직원과 메뉴 바로가기를 검색합니다.'}</p>
-                    </div>
-
                     {/* ⚠ [2026-09-08] 단축키가 여는 대상 이름이 틀려 있었다 — Ctrl+K 는 '커뮤니티 센터'가
                         아니라 **글로벌 커맨드 센터**를 연다(GlobalCommandCenter, dialog name '글로벌 커맨드 센터').
                         단축키 자체는 실재하므로 안내는 남기고 이름만 사실대로 고친다. */}
@@ -393,6 +387,11 @@ export const SearchResultsContent = ({
                                 <AlertTriangle size={20} className="text-warning" aria-hidden="true" />
                                 <p className="text-[length:var(--font-size-body)] text-muted-foreground">현재 표시할 수 있는 정상 응답 결과가 없습니다.</p>
                             </div>
+                        ) : visibleResultCount === 0 && !trimmedQuery ? (
+                            // 검색하기 전(머리글 검색 아이콘 등으로 검색어 없이 들어온 화면)은 결과 없음이 아니다 — 할 일만 알린다.
+                            <p className="py-12 text-center text-[length:var(--font-size-body)] text-muted-foreground">
+                                검색어를 입력하고 검색 실행을 눌러 주세요.
+                            </p>
                         ) : visibleResultCount === 0 ? (
                             <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
                                 <div className="flex size-12 items-center justify-center rounded-md bg-muted/40">

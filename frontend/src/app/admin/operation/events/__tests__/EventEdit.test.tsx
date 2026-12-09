@@ -135,6 +135,19 @@ describe('행사 수정', () => {
     expect(await screen.findByText('신규 행사 등록')).toBeVisible();
   });
 
+  it('서버 사유 없이 수정 저장이 실패하면 등록이 아니라 수정하지 못했다고 안내한다', async () => {
+    mocks.updateEvent.mockRejectedValueOnce({ isAxiosError: true, message: 'Request failed with status code 500', response: { status: 500 } });
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '가을 워크숍 수정' }));
+    await screen.findByDisplayValue('가을 워크숍');
+    fireEvent.click(screen.getByRole('button', { name: /변경 사항 저장/ }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('행사 정보를 수정하지 못했습니다.', 'error'));
+    expect(mocks.toast).not.toHaveBeenCalledWith('행사를 등록하지 못했습니다.', 'error');
+    expect(screen.getByDisplayValue('가을 워크숍')).toBeInTheDocument();
+  });
+
   it('상세 조회가 실패하면 빈 폼으로 열어 두지 않는다 — 빈 값을 저장하면 원본이 지워진다', async () => {
     mocks.getEvent.mockRejectedValue(new Error('불러오지 못했습니다.'));
     renderClient();

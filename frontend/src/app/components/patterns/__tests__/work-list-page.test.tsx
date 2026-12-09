@@ -107,6 +107,29 @@ describe('WorkListPage — A1 archetype 문법', () => {
     expect(screen.queryByRole('navigation', { name: '현재 위치' })).toBeNull();
   });
 
+  it('긴 제목은 잘리지 않고 줄을 바꾸며, 머리 동작이 많아도 제목 칸이 기준 폭을 지키고 동작은 오른쪽 칸 안에서 꺾인다', () => {
+    renderPage({
+      description: '지식 허브의 글을 모아 봅니다.',
+      actions: <button type="button">글쓰기</button>,
+    });
+
+    const heading = screen.getByRole('heading', { level: 1, name: '업무 요청 목록' });
+    expect(heading).toHaveClass('break-words');
+    expect(heading).not.toHaveClass('truncate');
+
+    const titleColumn = heading.parentElement as HTMLElement;
+    // 하한은 가로 배치(sm 이상)에서만 건다 — 그 아래의 좁은 내장 카드에서는 min-w-0 으로 줄어든다.
+    expect(titleColumn).toHaveClass('min-w-0', 'flex-1', 'sm:min-w-[16rem]');
+    expect(titleColumn).not.toHaveClass('min-w-[16rem]');
+    expect(screen.getByText('지식 허브의 글을 모아 봅니다.')).toHaveClass('break-keep');
+
+    const actionColumn = screen.getByRole('button', { name: '글쓰기' }).parentElement as HTMLElement;
+    expect(actionColumn).toHaveClass('flex-wrap', 'sm:justify-end');
+    // 동작 칸이 줄지 않으면 좁은 가로 배치에서 단추가 한 줄로 넘친다.
+    expect(actionColumn).not.toHaveClass('shrink-0');
+    expect(actionColumn.parentElement).not.toHaveClass('sm:flex-wrap');
+  });
+
   it('상위 허브가 h1을 소유하면 패널 제목과 조회 조건 heading을 한 단계 내린다', () => {
     renderPage({ headingLevel: 2, showBreadcrumb: false });
 

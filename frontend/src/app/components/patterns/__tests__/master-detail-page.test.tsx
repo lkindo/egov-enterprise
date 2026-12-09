@@ -89,7 +89,9 @@ describe('MasterDetailPage — A2 archetype 문법', () => {
     renderPage({ detail: undefined, selectedItemLabel: undefined });
 
     expect(screen.getByRole('status')).toHaveTextContent('항목을 선택하세요');
-    expect(screen.getByRole('status')).toHaveTextContent('왼쪽 목록');
+    expect(screen.getByRole('status')).toHaveTextContent('목록에서 확인하거나 편집할 항목을 선택하세요.');
+    // 두 칸은 lg 미만에서 위아래로 쌓인다 — 기본 안내가 위치어로 목록을 가리키지 않는다.
+    expect(screen.getByRole('status')).not.toHaveTextContent(/왼쪽|오른쪽/);
   });
 
   it('마스터 항목에서 아래·위 방향키로 인접 항목을 선택하고 포커스를 옮긴다', () => {
@@ -346,6 +348,20 @@ describe('MasterDetailPage — A2 archetype 문법', () => {
     expect(screen.getByTestId('master-detail-layout')).toHaveClass('lg:h-[min(70vh,48rem)]');
     expect(screen.getByTestId('master-detail-master')).toHaveClass('max-h-[60vh]', 'overflow-auto');
     expect(screen.getByTestId('master-detail-detail')).toHaveClass('overflow-auto');
+  });
+
+  it('lg 미만에서 두 칸이 쌓이면 바닥 높이를 나눠 늘리지 않고 위로 붙인다(두 레이아웃 모두)', () => {
+    const { unmount } = renderPage();
+    expect(screen.getByTestId('master-detail-layout')).toHaveClass('max-lg:content-start', 'min-h-[32rem]');
+    unmount();
+
+    render(
+      <MasterDetailLayout>
+        <div>부서</div>
+        <div>부서를 선택하세요.</div>
+      </MasterDetailLayout>,
+    );
+    expect(screen.getByTestId('master-detail-incremental-layout')).toHaveClass('max-lg:content-start', 'min-h-[32rem]');
   });
 
   it('기본 폭은 좁은 마스터 + 넓은 상세이고, masterSize="wide" 만 넓은 마스터 + 좁은 상세로 바꾼다', () => {

@@ -2,7 +2,8 @@
 
 import React, { createContext, useContext, useEffect, useCallback } from 'react';
 
-type ShortcutCallback = (e: KeyboardEvent) => void;
+/** `false` 를 돌려주면 처리하지 않은 키다 — 브라우저 기본 동작을 막지 않는다. */
+type ShortcutCallback = (e: KeyboardEvent) => void | false;
 
 interface ShortcutContextType {
  registerShortcut: (key: string, ctrl: boolean, callback: ShortcutCallback) => () => void;
@@ -29,9 +30,9 @@ export function GlobalShortcutProvider({ children }: { children: React.ReactNode
  const isCtrl = e.ctrlKey || e.metaKey;
  const fullKey = `${isCtrl ? 'ctrl+' : ''}${pressedKey}`;
 
- if (shortcuts.current.has(fullKey)) {
+ const callback = shortcuts.current.get(fullKey);
+ if (callback && callback(e) !== false) {
  e.preventDefault();
- shortcuts.current.get(fullKey)?.(e);
  }
  };
 
