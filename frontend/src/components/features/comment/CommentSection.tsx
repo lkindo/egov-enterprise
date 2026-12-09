@@ -37,6 +37,11 @@ interface CommentSectionProps {
    * 모두 거부하므로 입력란과 수정·삭제 단추를 감추고 사유를 보인다. 모르면(메타 조회 전) 참으로 두고 판정은 서버가 한다.
    */
   boardInUse?: boolean;
+  /**
+   * 댓글을 읽지 못한 사유. 있으면 `initialComments` 는 실제 목록이 아니므로 '댓글 0개'·빈 목록 문구 대신 사유를 보이고,
+   * 결과를 목록에 비출 수 없는 등록 폼도 내지 않는다.
+   */
+  unavailable?: 'forbidden' | 'error';
 }
 
 type CommentView = CommentVO & { isOptimistic?: boolean };
@@ -48,7 +53,7 @@ type OptimisticCommentAction =
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 
-export default function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsNewComments = true, boardInUse = true }: CommentSectionProps) {
+export default function CommentSection({ pstSn, bbsId, initialComments, totalComments, acceptsNewComments = true, boardInUse = true, unavailable }: CommentSectionProps) {
   const [, startTransition] = useTransition();
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -253,7 +258,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
           <MessageSquare className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <div className="flex items-baseline gap-2">
             <h3 className="text-base font-semibold text-foreground">댓글</h3>
-            <p className="text-xs text-muted-foreground">댓글 {commentCount}개</p>
+            {unavailable ? null : <p className="text-xs text-muted-foreground">댓글 {commentCount}개</p>}
           </div>
         </div>
       </div>
@@ -266,7 +271,15 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
 
       {/* Comment List */}
       <div className="divide-y divide-border rounded-[var(--radius)] border border-border">
-        {optimisticComments.length === 0 ? (
+        {unavailable ? (
+          <div className="px-[var(--cell-px)] py-6 text-center">
+            <p role={unavailable === 'error' ? 'alert' : 'note'} className="text-[length:var(--font-size-body)] text-muted-foreground">
+              {unavailable === 'forbidden'
+                ? '댓글을 볼 권한이 없습니다.'
+                : '댓글을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.'}
+            </p>
+          </div>
+        ) : optimisticComments.length === 0 ? (
           <div className="px-[var(--cell-px)] py-6 text-center">
             <p className="text-[length:var(--font-size-body)] text-muted-foreground">
               {canCreateComment ? '아직 등록된 댓글이 없습니다. 아래에서 첫 댓글을 남겨 주세요.' : '아직 등록된 댓글이 없습니다.'}
@@ -405,7 +418,7 @@ export default function CommentSection({ pstSn, bbsId, initialComments, totalCom
       </div>
 
       {/* Comment Form */}
-      {!boardInUse ? (
+      {unavailable ? null : !boardInUse ? (
         <p role="note" className="pt-2 text-[length:var(--font-size-body)] text-muted-foreground">
           사용 안 함 게시판이라 댓글을 쓰거나 고칠 수 없습니다.
         </p>

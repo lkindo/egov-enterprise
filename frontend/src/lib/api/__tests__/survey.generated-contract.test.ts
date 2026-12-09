@@ -176,6 +176,22 @@ describe('survey API generated boundary', () => {
       '설문 통계가 필수 계약과 일치하지 않습니다.',
     );
   });
+
+  it('문항 내용·유형이 비어 있는 옛 문항이 통계 전체를 막지 않고, 형이 다른 값은 차단한다', async () => {
+    executeGeneratedOperationMock.mockResolvedValueOnce([
+      { ...stats, qstnCn: null, qstnTypeCd: null },
+    ]);
+
+    await expect(getSurveyStats({ srvySn: 2 })).resolves.toEqual([
+      { ...stats, qstnCn: '', qstnTypeCd: '' },
+    ]);
+
+    executeGeneratedOperationMock.mockResolvedValueOnce([{ ...stats, qstnTypeCd: 1 as never }]);
+
+    await expect(getSurveyStats({ srvySn: 2 })).rejects.toThrow(
+      '설문 통계가 필수 계약과 일치하지 않습니다.',
+    );
+  });
 });
 
 describe('downloadSurveyStatsXlsx (DIP B5 F6)', () => {

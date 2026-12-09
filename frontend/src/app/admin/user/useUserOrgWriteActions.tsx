@@ -83,6 +83,8 @@ export function useUserOrgWriteActions({
       await userAdminService.unlockUser(selectedItemId as string);
       toast('계정 잠금을 해제했습니다.', 'success');
       await queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.detail(selectedItemId) });
+      // 목록에도 잠금 열과 잠금 필터가 있다.
+      refetchUsers();
     } catch (error) { toast(failureMessage(error, '계정 잠금을 해제하지 못했습니다.'), 'error'); }
     finally { finishNonFormAction(operation); }
   };
@@ -169,7 +171,8 @@ export function useUserOrgWriteActions({
     try {
       const res = await bulkUpdateUserStatusAction(selectedBulkItems.map(u => u.userId), targetStatus);
       toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) { refetchUsers(); setIsBulkStatusModalOpen(false); }
+      // 열어 둔 상세도 같은 사용자의 상태와 버전을 쥐고 있다 — 목록만 읽으면 상세가 옛 상태를 보이고 수정이 옛 버전을 보낸다.
+      if (res.success) { refetchUsers(); void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all }); setIsBulkStatusModalOpen(false); }
     } catch (error) { toast(failureMessage(error, '상태 변경 중 오류가 발생했습니다.'), 'error'); }
     finally { finishNonFormAction(operation); }
   };

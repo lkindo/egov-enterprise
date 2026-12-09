@@ -165,7 +165,10 @@ export default function HpcmClient({
   });
 
   const hpcmList = data?.list ?? [];
-  const listError = fetchError ? new Error(fetchError) : (isError ? (error as Error) : null);
+  // 서버 렌더의 실패는 화면이 다시 조회해 결과를 얻기 전까지만 쓴다 — 계속 앞세우면 다시 불러온 목록 위에 오류가 남는다.
+  const listError = isError
+    ? (error as Error)
+    : (data === undefined && !isLoading && fetchError ? new Error(fetchError) : null);
   const isWritePending = savePending || deletingSn !== null;
 
   const form = useAppForm(hpcmSchema, {

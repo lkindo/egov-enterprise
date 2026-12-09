@@ -50,14 +50,25 @@ export const getInitialBoardDetailData = cache(async (bbsId: string, pstSn: numb
     return { article: null, masterInfo: null, initialComments: [], fetchError: BOARD_DETAIL_ERROR };
   }
 
+  const masterInfo = masterResult.status === 'fulfilled' ? masterResult.value : null;
+
+  // 댓글만 읽지 못한 글은 본문을 그대로 보인다 — 댓글 조회 권한은 게시글 열람과 따로 판정되므로, 댓글 실패로 글 전체를
+  // 장애로 돌리면 읽을 수 있는 글까지 가린다. 빈 목록과 구별되도록 사유를 함께 넘긴다.
   if (commentResult.status === 'rejected') {
-    if (getHttpStatus(commentResult.reason) === 401) redirect('/login');
-    return { article: null, masterInfo: null, initialComments: [], fetchError: BOARD_DETAIL_ERROR };
+    const status = getHttpStatus(commentResult.reason);
+    if (status === 401) redirect('/login');
+    return {
+      article: articleResult.value,
+      masterInfo,
+      initialComments: [],
+      commentsUnavailable: status === 403 ? 'forbidden' as const : 'error' as const,
+      fetchError: null as string | null,
+    };
   }
 
   return {
     article: articleResult.value,
-    masterInfo: masterResult.status === 'fulfilled' ? masterResult.value : null,
+    masterInfo,
     initialComments: commentResult.value.list || [],
     // 상세는 첫 100개만 받는다(DIP C7). 전체 수를 함께 넘겨 화면이 나머지가 있음을 말하게 한다.
     commentTotal: commentResult.value.total ?? (commentResult.value.list || []).length,

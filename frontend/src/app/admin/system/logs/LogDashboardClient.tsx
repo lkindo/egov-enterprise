@@ -33,6 +33,7 @@ import { usePageParam, useTabParam } from './use-log-url-state';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
+import { canPermission } from '@/lib/auth/permissions';
 import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 
 const logCategories = [
@@ -97,6 +98,13 @@ export default function LogDashboardClient({
 }) {
   const initialSystemLogs = use(systemLogsPromise);
   const { user } = useAuth();
+  // 분류마다 반출 권한이 따로다(서버의 export operation 과 같은 권한). 화면 등록부가 읽도록 권한 코드를 리터럴로 적는다.
+  const canExportByCategory: Record<LogCategoryId, boolean> = {
+    SYS: canPermission(user, 'SYS_LOG_EXPORT'),
+    LGN: canPermission(user, 'LOGIN_LOG_EXPORT'),
+    USR: canPermission(user, 'USER_LOG_EXPORT'),
+    WEB: canPermission(user, 'WEB_LOG_EXPORT'),
+  };
   const [activeCategory, setActiveCategory] = useTabParam<LogCategoryId>(CATEGORY_IDS, 'SYS', {
     paramName: 'cat',
     resetParams: TAB_RESET_PARAMS,
@@ -319,9 +327,12 @@ export default function LogDashboardClient({
             <RefreshCcw size={16} className={cn(isFetching && 'animate-spin')} aria-hidden="true" /> 새로고침
           </Button>
           {/* [2026-09-26 DIP C6] 전체 결과 xlsx — 개별 로그 화면과 같은 서버 export 를 지금 분류·검색어·기간으로 요청한다. */}
-          <Button variant="outline" size="sm" onClick={handleFullExport} className="gap-2">
-            <FileDown size={16} aria-hidden="true" /> 전체 결과 엑셀 다운로드
-          </Button>
+          {/* 반출은 주소 이동이라, 지금 분류의 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다. */}
+          {canExportByCategory[activeCategory] && (
+            <Button variant="outline" size="sm" onClick={handleFullExport} className="gap-2">
+              <FileDown size={16} aria-hidden="true" /> 전체 결과 엑셀 다운로드
+            </Button>
+          )}
           {/* [2026-10-01 결정 19] 민감 작업 감사 원장·후속 작업 상태는 권한이 따로 있어 들어갈 수 있을 때만 보인다. */}
           {canOpenPage(user, '/admin/system/logs/audit') && (
             <Button asChild variant="outline" size="sm">

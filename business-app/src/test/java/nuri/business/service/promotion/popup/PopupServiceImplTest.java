@@ -116,6 +116,20 @@ class PopupServiceImplTest {
     }
 
     @Test
+    @DisplayName("활성 팝업은 저장소가 돌려준 순서와 무관하게 게시 시작일이 늦은 것부터, 같은 날이면 번호가 큰 것부터 싣는다")
+    void getActivePopups_ordersByStartThenNewest() {
+        LocalDate day = LocalDate.of(2026, 12, 1);
+        given(popupRepository.findActivePopups(any(LocalDate.class))).willReturn(List.of(
+                Popup.builder().popupSn(1L).ntceBgnde(day.minusDays(2)).build(),
+                Popup.builder().popupSn(3L).ntceBgnde(day.minusDays(5)).build(),
+                Popup.builder().popupSn(2L).ntceBgnde(day.minusDays(2)).build(),
+                Popup.builder().popupSn(4L).ntceBgnde(day).build()));
+
+        assertThat(popupService.getActivePopups()).extracting(PopupDto::getPopupSn)
+                .containsExactly(4L, 2L, 1L, 3L);
+    }
+
+    @Test
     @DisplayName("팝업 상세 조회 - 성공")
     void getPopup_Success() {
         // given

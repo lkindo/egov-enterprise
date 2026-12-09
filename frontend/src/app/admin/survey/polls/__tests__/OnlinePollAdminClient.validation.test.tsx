@@ -31,6 +31,7 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
 vi.mock('@/app/components/ui/toast', () => ({
   useToast: () => ({ success: mocks.success, error: mocks.error }),
 }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
   WorkListPage: ({ actions, filter, children }: {
     actions: React.ReactNode;

@@ -121,8 +121,11 @@ public class DeptJobService extends BaseAbstractService {
             builder.and(mine);
         } else if (!isDeptJobAdmin()) {
             // '부서 전체' 는 **내 소속 부서**의 업무함에 든 업무다(관리자는 전체). 내가 담당인 업무는 다른 부서 업무함에
-            //   있어도 함께 보인다('내 업무' 가 '부서 전체' 의 부분집합으로 남도록).
+            //   있어도 함께 보인다('내 업무' 가 '부서 전체' 의 부분집합으로 남도록). 상세 열람 인가와 같은 범위다.
             BooleanBuilder visible = mineCondition(deptJob);
+            // 내가 등록해 남에게 맡긴 업무도 보인다. 업무함을 정하지 않았거나 다른 부서 업무함에 두면 아래 조건에도 들지 않아,
+            //   등록자가 상세는 열 수 있는데(assertCanViewDeptJob) 어느 목록에서도 그 업무를 찾을 수 없다.
+            SecurityUtil.getCurrentLoginId().ifPresent(myLoginId -> visible.or(deptJob.frstRgtrId.eq(myLoginId)));
             List<Long> myBoxSns = currentDeptId()
                     .map(myDept -> deptJobBoxRepository.findByDeptId(myDept).stream()
                             .map(box -> box.getDeptTaskBoxSn())

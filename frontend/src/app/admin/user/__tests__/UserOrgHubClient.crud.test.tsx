@@ -1131,13 +1131,34 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     fireEvent.click(await screen.findByRole('button', { name: '비밀번호 초기화' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'password-form-submit' }));
 
+    const listReads = vi.mocked(userAdminService.getUserList).mock.calls.length;
+    const detailReads = vi.mocked(userAdminService.getUser).mock.calls.length;
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith(
       expect.stringContaining("'홍길동' 사용자의 비밀번호를 초기화했습니다"), 'success',
     ));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    // 초기화는 서버에서 잠금을 풀고 버전을 올린다 — 목록의 잠금 열과 상세가 옛 값으로 남지 않는다.
+    await waitFor(() => expect(vi.mocked(userAdminService.getUserList).mock.calls.length).toBeGreaterThan(listReads));
+    await waitFor(() => expect(vi.mocked(userAdminService.getUser).mock.calls.length).toBeGreaterThan(detailReads));
   });
 
-  it('[DIP B4 P7] 잠긴 계정에만 잠김 표시와 잠금 해제를 보이고, 해제는 한 번만 보낸 뒤 상세를 다시 읽는다', async () => {
+  it('상태 일괄 변경에 성공하면 목록과 열어 둔 상세를 함께 다시 읽는다', async () => {
+    vi.mocked(bulkUpdateUserStatusAction).mockResolvedValue({ success: true, message: '1명의 상태를 변경했습니다.' });
+    await selectFirstRow();
+    await screen.findByRole('heading', { level: 2, name: '홍길동' });
+
+    fireEvent.click(screen.getByText('bulk-상태 변경'));
+    await screen.findByText('사용자 상태 일괄 변경');
+    const listReads = vi.mocked(userAdminService.getUserList).mock.calls.length;
+    const detailReads = vi.mocked(userAdminService.getUser).mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: '상태 일괄 적용' }));
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalledWith('1명의 상태를 변경했습니다.', 'success'));
+    await waitFor(() => expect(vi.mocked(userAdminService.getUserList).mock.calls.length).toBeGreaterThan(listReads));
+    await waitFor(() => expect(vi.mocked(userAdminService.getUser).mock.calls.length).toBeGreaterThan(detailReads));
+  });
+
+  it('[DIP B4 P7] 잠긴 계정에만 잠김 표시와 잠금 해제를 보이고, 해제는 한 번만 보낸 뒤 상세와 목록을 다시 읽는다', async () => {
     vi.mocked(userAdminService.getUser).mockResolvedValue({ ...detailRecord, lckYn: 'Y' } as any);
     let resolveUnlock!: () => void;
     vi.mocked(userAdminService.unlockUser).mockReturnValueOnce(new Promise<void>((resolve) => { resolveUnlock = resolve; }));
@@ -1150,9 +1171,12 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     await waitFor(() => expect(userAdminService.unlockUser).toHaveBeenCalledTimes(1));
     expect(userAdminService.unlockUser).toHaveBeenCalledWith('user1');
     const detailReads = vi.mocked(userAdminService.getUser).mock.calls.length;
+    const listReads = vi.mocked(userAdminService.getUserList).mock.calls.length;
     await act(async () => { resolveUnlock(); });
     await waitFor(() => expect(mockToast).toHaveBeenCalledWith('계정 잠금을 해제했습니다.', 'success'));
     await waitFor(() => expect(vi.mocked(userAdminService.getUser).mock.calls.length).toBeGreaterThan(detailReads));
+    // 목록에도 잠금 열이 있다.
+    await waitFor(() => expect(vi.mocked(userAdminService.getUserList).mock.calls.length).toBeGreaterThan(listReads));
   });
 
   it('[V2_153] 강제 로그아웃 은 확인 뒤 한 번만 보내고 처리 중 잠기며(aria-busy) 성공을 알린다', async () => {

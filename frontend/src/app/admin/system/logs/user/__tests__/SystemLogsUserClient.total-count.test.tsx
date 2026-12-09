@@ -21,6 +21,9 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'admin', permissions: [], authorizationVersion: 'v1' } }),
+}));
 // 셸과 표의 계약은 각자의 시험이 본다. 여기서는 이 화면이 셸에 넘기는 총 건수만 본다.
 vi.mock('@/app/components/patterns/work-list-page', () => ({
   WorkListPage: ({ totalCount, children }: React.PropsWithChildren<{ totalCount?: number }>) => (

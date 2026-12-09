@@ -86,6 +86,25 @@ describe('BoardDetailServer', () => {
     expect(result.fetchError).toContain('볼 권한이 없습니다');
   });
 
+  it.each([
+    [403, 'forbidden'],
+    [500, 'error'],
+    [undefined, 'error'],
+  ] as const)('댓글만 읽지 못하면(%s) 게시글과 게시판 정보는 그대로 주고 댓글이 없는 것과 구별되는 사유를 넘긴다', async (status, reason) => {
+    const article = { pstSn: 7, pstTtl: '읽을 수 있는 글', pstCn: '본문' };
+    const meta = { bbsId: 'BBS-5', bbsTtl: '자유게시판' };
+    vi.mocked(knowledgeService.getArticle).mockResolvedValue(article);
+    vi.mocked(boardUserService.getBoardMeta).mockResolvedValue(meta as never);
+    vi.mocked(commentService.getComments).mockRejectedValue(
+      Object.assign(new Error('PRIVATE_COMMENT_DETAIL'), status === undefined ? {} : { response: { status } }),
+    );
+
+    const result = await getInitialBoardDetailData('BBS-5', 7 + (status ?? 0));
+
+    expect(result).toEqual({ article, masterInfo: meta, initialComments: [], commentsUnavailable: reason, fetchError: null });
+    expect(JSON.stringify(result)).not.toContain('PRIVATE');
+  });
+
   it('주요 게시글 조회 실패의 원문과 오류 객체를 사용자 응답이나 서버 콘솔에 노출하지 않습니다.', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.mocked(knowledgeService.getArticle).mockRejectedValue(

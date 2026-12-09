@@ -29,6 +29,8 @@ import { toStorageYmd } from '@/lib/format-date';
 import { pollFormSchema } from './poll-form-validation';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { isConflictError } from '@/lib/query/list-query-defaults';
+import { failureMessage } from '@/lib/safe-error-log';
 
 /** 오류 요약 라벨 — 종전 등록·수정 화면과 같은 문구를 쓴다. */
 const pollValidationLabels = {
@@ -41,7 +43,8 @@ const pollValidationLabels = {
 
 export interface SurveyFormInitialValues {
   pollNm: string;
-  pollKndCd: string;
+  /** 유형을 묻지 않는 화면(kindFixed)은 서버가 준 값을 그대로 넘긴다 — 비어 있을 수 있다. */
+  pollKndCd?: string | null;
   pollDsuseYn: string;
   beginDate?: Date;
   endDate?: Date;
@@ -64,15 +67,24 @@ export function SurveyFormDialog({
   mode,
   pollSn,
   initialValues,
+  kindFixed = false,
   onClose,
   onSaved,
+  onConflict,
 }: {
   isOpen: boolean;
   mode: 'create' | 'edit';
   pollSn?: number;
   initialValues?: SurveyFormInitialValues;
+  /**
+   * 유형을 묻지 않고 받은 값 그대로 돌려보낸다. 온라인 투표 관리 화면이 쓴다 — 그 화면의 유형 코드는 아래 선택지(001·002)에
+   * 없어, 선택지를 보이면 이름을 고치다 온라인 투표가 여론조사로 바뀌어 다른 관리 화면의 목록으로 넘어간다.
+   */
+  kindFixed?: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** 수정이 409 로 거절됐을 때 — 여는 화면이 목록을 다시 읽는다. */
+  onConflict?: () => void;
 }) {
   const { success, error: toastError } = useToast();
   const isEdit = mode === 'edit';
@@ -114,6 +126,9 @@ export function SurveyFormDialog({
     // 저장 포맷은 'yyyyMMdd' 8자다 — 컬럼 varchar(8)/DTO @Size(max = 8) 이라 10자는 100% 400 이다.
     const validated = validation.validate({
       ...formData,
+      // 유형을 묻지 않는 수정은 유형 칸을 검증하지 않는다(통과하는 자리 값을 넣는다) — 보이지 않는 칸의 오류는 사용자가 고칠 수 없다.
+      // 자리 값은 저장 본문에 실리지 않는다 — 아래에서 받은 값으로 덮는다.
+      ...(kindFixed && isEdit ? { pollKndCd: '001' } : {}),
       pollBgngYmd: beginDate ? toStorageYmd(beginDate) : '',
       pollEndYmd: endDate ? toStorageYmd(endDate) : '',
     });
@@ -127,6 +142,9 @@ export function SurveyFormDialog({
         await pollUserService.updatePoll({
           ...formData,
           ...validated,
+          // 유형을 묻지 않는 화면은 받은 값을 그대로 돌려보낸다 — 비어 있던 유형은 비운 채로, 공백이 섞인 유형은 글자 그대로.
+          // 이름을 고쳤다고 유형이 바뀌면 안 된다.
+          ...(kindFixed ? { pollKndCd: initialValues?.pollKndCd ?? undefined } : {}),
           pollSn,
           ...(initialValues?.version !== undefined ? { version: initialValues.version } : {}),
         });
@@ -152,7 +170,12 @@ export function SurveyFormDialog({
     } catch (error) {
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
-      else {
+      else if (isEdit && isConflictError(error)) {
+        // 409 는 다시 눌러도 같은 거절이다 — 이 창이 쥔 버전은 낡은 채로 둔다(받아 오면 남의 수정을 덮는다). 서버가 말한 이유를
+        // 보이고, 여는 화면이 목록을 다시 읽어 닫았다 다시 열면 최신 내용이 뜨게 한다.
+        toastError(failureMessage(error, '설문 저장에 실패했습니다. 입력 내용은 유지됩니다.'));
+        onConflict?.();
+      } else {
         toastError(isEdit
           ? '설문 저장에 실패했습니다. 입력 내용은 유지됩니다.'
           : '설문을 등록하지 못했습니다. 입력 내용은 유지됩니다. 잠시 후 다시 시도해 주세요.');
@@ -251,6 +274,7 @@ export function SurveyFormDialog({
           설문 유형은 종전 전용 등록 페이지가 갖고 있던 컨트롤이다(SurveyManageCreateClient).
           모달 이행에서 빠지면서 새 설문이 전부 001(일반 설문)로 굳었다 — 되돌린다.
         */}
+        {kindFixed ? null : (
         <div className="space-y-2">
           <Label htmlFor="poll-knd-cd">설문 유형</Label>
           <Select
@@ -276,6 +300,7 @@ export function SurveyFormDialog({
             <p {...validation.messageProps('pollKndCd')} className="text-xs font-bold text-destructive-emphasis" />
           ) : null}
         </div>
+        )}
 
         {/*
           진행 상태는 **수정에서만** 묻는다 — 새로 만드는 설문을 폐기 상태로 두는 것은 의미가 없고,

@@ -495,6 +495,15 @@ describe('ScheduleDeptClient 수정 본문 계약', () => {
     expect(() => parseGeneratedOperationRequest(updateScheduleOperation, body)).not.toThrow();
   });
 
+  // 종료일은 서버에서 비어 있을 수 있는데 이 폼에서는 필수다 — 빈 칸으로 열면 이름만 고쳐도 저장이 막힌다.
+  it('종료일이 없는 일정은 시작일을 종료일로 채워 열어 그대로 저장할 수 있다', async () => {
+    harness.getDeptScheduleList.mockResolvedValue({ list: [{ ...SERVER_SHAPED_ROW, schdlEndYmd: null }] });
+
+    const [, body] = await editAndSave();
+
+    expect(body.schdlEndYmd).toBe('20260825');
+  });
+
   it('폼이 묻지 않는 코드 3종을 기존 값 그대로 왕복시켜 전체 치환에서 지워지지 않게 한다', async () => {
     const [, body] = await editAndSave();
 

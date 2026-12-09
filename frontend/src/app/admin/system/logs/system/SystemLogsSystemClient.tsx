@@ -18,6 +18,8 @@ import { StandardDataTable, Column, type ServerSortState } from '@/app/component
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
 import { Clock, Terminal, FileText } from 'lucide-react';
 import { usePageParam } from '../use-log-url-state';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
@@ -45,6 +47,8 @@ const SystemLogsSystemClient = () => {
     });
     const [searchKeyword, setSearchKeyword] = useState('');
     const [exportOpen, setExportOpen] = useState(false);
+    // 반출은 주소 이동이라, 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다.
+    const canExport = canPermission(useAuth().user, 'SYS_LOG_EXPORT');
     const [sort, setSort] = useState<ServerSortState>({});
     const { toast } = useToast();
 
@@ -215,6 +219,7 @@ const SystemLogsSystemClient = () => {
                     />
 
                     {/* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 위 버튼과 범위가 다르다. */}
+                    {canExport ? (
                     <button
                         type="button"
                         onClick={handleFullExport}
@@ -223,6 +228,7 @@ const SystemLogsSystemClient = () => {
                         <FileDown size={16} aria-hidden="true" />
                         전체 결과 엑셀 다운로드
                     </button>
+                    ) : null}
                 </div>
             }
         >

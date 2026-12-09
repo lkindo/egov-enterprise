@@ -470,6 +470,18 @@ describe('CommentSection Component', () => {
       expect(screen.queryByTestId('comment-delete-button')).toBeNull();
     } finally { authMock.user = previous; }
   });
+
+  it.each([
+    ['forbidden', 'note', '댓글을 볼 권한이 없습니다.'],
+    ['error', 'alert', '댓글을 불러오지 못했습니다. 새로고침 후 다시 확인해 주세요.'],
+  ] as const)('댓글을 읽지 못했으면(%s) 댓글이 없다고 하지 않고 사유를 보이며 등록 폼을 내지 않는다', (unavailable, role, message) => {
+    render(<CommentSection pstSn={mockPstSn} bbsId={mockBbsId} initialComments={[]} unavailable={unavailable} />);
+
+    expect(screen.getByRole(role)).toHaveTextContent(message);
+    expect(screen.queryByText(/아직 등록된 댓글이 없습니다/)).not.toBeInTheDocument();
+    expect(screen.queryByText('댓글 0개')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: '새 댓글 작성' })).not.toBeInTheDocument();
+  });
 });
 
 type CommentViewForTest = CommentVO & { isOptimistic: boolean };

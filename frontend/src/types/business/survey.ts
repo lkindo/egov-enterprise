@@ -28,12 +28,13 @@ export const FREE_TEXT_ANSWER_SLOT = '자유 응답';
 export interface SurveyQuestion {
   srvyQstnSn: number;
   srvySn: number;
-  qstnSn: number;
+  /** 문항 순번. 옛 문항에는 비어 있을 수 있다. */
+  qstnSn?: number;
   qstnTypeCd: string;
   qstnCn: string;
   maxChcCnt: number;
   srvyTmpltSn: number;
-  frstRgtrId: string;
+  frstRgtrId?: string;
   crtDt: string;
   items: SurveyAnswer[];
   /** 이 목록을 읽을 때의 설문 낙관적 잠금 버전 — 관리 화면이 이 문항을 고칠 때 그대로 싣는다. */
@@ -61,11 +62,12 @@ export interface SurveyAnswer {
   srvyArtclSn: number;
   srvyQstnSn: number;
   srvySn: number;
-  artclSn: number;
+  /** 항목 순번. 옛 항목에는 비어 있을 수 있다. */
+  artclSn?: number;
   artclCn: string;
   etcAnsYn: string;
   srvyTmpltSn: number;
-  frstRgtrId: string;
+  frstRgtrId?: string;
   crtDt: string;
   /** 이 목록을 읽을 때의 설문 낙관적 잠금 버전 — 관리 화면이 이 항목을 고칠 때 그대로 싣는다. */
   srvyVersion: number;

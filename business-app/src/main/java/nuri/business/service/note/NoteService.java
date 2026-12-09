@@ -77,6 +77,10 @@ public class NoteService {
      * <p>행마다 조회하면 페이지당 N+1 이므로 페이지의 발신 일련번호를 모아 한 번만 조회한다.
      * 수신자는 발신자 본인의 쪽지에 속한 값이라 추가 인가 판단이 필요 없다(이 메서드는 이미
      * sndrId = userId 로 스코핑된다).
+     *
+     * <p>수신자가 자기 사본을 지워도 수신자 목록에 남는다 — 삭제는 당사자의 쪽지함에서만 숨긴다({@link #deleteNote}).
+     * 걸러 내면 받은 사람이 지우는 순간 발신자의 기록에서 그 사람이 사라지고, 모두 지우면 수신자 없는 쪽지가 된다.
+     * 상대가 지웠는지는 싣지 않는다.
      */
     public Page<NoteDto> getSentNotes(String userId, String searchWrd, Pageable pageable) {
         Page<NoteTrnsmit> page = noteTrnsmitRepository
@@ -89,7 +93,7 @@ public class NoteService {
                 .map(NoteTrnsmit::getNoteSndngSn)
                 .filter(Objects::nonNull)
                 .toList();
-        List<NoteRecptn> recptns = noteRecptnRepository.findByNoteDsptchNoteSndngSnInAndDelYn(sndngSns, "N");
+        List<NoteRecptn> recptns = noteRecptnRepository.findByNoteDsptchNoteSndngSnInOrderByNoteRcptnSnAsc(sndngSns);
         Map<String, String> names = userNames(recptns.stream().map(NoteRecptn::getRcvrId).toList());
         Map<Long, List<NoteRecipientDto>> bySndngSn = recptns.stream()
                 .filter(r -> r.getNoteDsptch() != null && r.getNoteDsptch().getNoteSndngSn() != null)
@@ -136,10 +140,10 @@ public class NoteService {
             if ("Y".equals(trnsmit.getDelYn())) {
                 throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
             }
-            // 보낸 쪽지 상세는 수신자와 수신자별 읽음을 싣는다 — 목록과 같은 기준(삭제하지 않은 사본).
+            // 보낸 쪽지 상세는 수신자와 수신자별 읽음을 싣는다 — 목록과 같은 기준(수신자가 지운 사본 포함).
             NoteDto dto = convertTrnsmitToDto(trnsmit);
             List<NoteRecptn> recptns = noteRecptnRepository
-                    .findByNoteDsptchNoteSndngSnInAndDelYn(List.of(trnsmit.getNoteSndngSn()), "N");
+                    .findByNoteDsptchNoteSndngSnInOrderByNoteRcptnSnAsc(List.of(trnsmit.getNoteSndngSn()));
             Map<String, String> names = userNames(recptns.stream().map(NoteRecptn::getRcvrId).toList());
             dto.setRecipients(recptns.stream().map(r -> toRecipient(r, names)).toList());
             return dto;

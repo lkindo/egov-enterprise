@@ -169,8 +169,18 @@ public class ApprovalTemporaryDraftService {
         }
         // [V2_151] 새로 붙이는 묶음만 원 업로더인지 확인한다(이미 붙어 있던 묶음은 그대로 둘 수 있다).
         Long atchFileSn = content.attachment();
-        if (atchFileSn != null && !atchFileSn.equals(draft.getAtchFileSn())) {
+        Long previousAttachment = draft.getAtchFileSn();
+        boolean attachmentChanged = !Objects.equals(previousAttachment, atchFileSn);
+        if (attachmentChanged && atchFileSn != null) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
+        }
+        if (attachmentChanged) {
+            // 옛 묶음과 새 묶음의 마스터를 식별자 오름차순으로 함께 잠근다 — 수거가 옛 묶음을 뒤늦게 잠그면, 서로의 묶음을 맞바꾸는
+            // 두 저장이 상대가 쥔 행을 기다리며 교착한다(메모 보고의 교체와 같은 순서).
+            attachmentAssignmentPolicy.lockMastersInOrder(previousAttachment, atchFileSn);
+        }
+        if (attachmentChanged && atchFileSn != null) {
+            attachmentAssignmentPolicy.assertLockedAssignable(atchFileSn);
         }
         draft.replaceAttachment(atchFileSn);
         draft.revise(content.taskSeCd(), content.docTtl(), content.docCn());
@@ -180,6 +190,11 @@ public class ApprovalTemporaryDraftService {
         referenceRepository.saveAll(references(draft.getIfmlAtrzTmprStrgSn(), content.references()));
         // 올라간 버전과 수정 시각을 응답에 싣는다 — 화면은 이 버전으로 다음 저장·상신을 한다.
         draftRepository.flush();
+        // 바꾸거나 뗀 묶음이 어느 업무에도 남지 않으면 수거한다(임시저장 삭제와 같다) — 남겨 두면 되찾을 화면 없이 기안자의 저장 한도만
+        // 차지한다. 갱신을 먼저 내보내야 참조 판정이 이 임시저장의 옛 묶음을 세지 않는다.
+        if (attachmentChanged && previousAttachment != null) {
+            attachmentAssignmentPolicy.releaseIfUnreferenced(previousAttachment);
+        }
         return summary(draft, content.approverCount(), content.references().size(), taskTypeNames());
     }
 

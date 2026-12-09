@@ -7,6 +7,7 @@ import nuri.business.domain.event.EventInfo;
 import nuri.business.domain.event.EventInfoRepository;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.security.util.SecurityUtil;
+import nuri.business.service.event.dto.OpenEventDto;
 import nuri.foundation.core.event.NotificationRequestedEvent;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -21,16 +22,20 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
@@ -160,6 +165,45 @@ class EventApplicationServiceTest {
         org.mockito.Mockito.reset(eventInfoRepository);
         event(null, YESTERDAY, YESTERDAY);
         assertThat(error(() -> service.cancel(5L)).getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE);
+    }
+
+    @Test
+    @DisplayName("목록의 취소 가능 표시는 본인 취소 판정과 같다 — 자리를 차지한 신청이고 시작일이 지나지 않았을 때만 참이다")
+    void openEventsTellWhetherMyApplicationCanBeCancelled() {
+        LocalDateTime now = LocalDateTime.now();
+        EventApplication approved = EventApplication.apply(2L, "me", now);
+        approved.approve(now);
+        EventApplication cancelled = EventApplication.apply(4L, "me", now);
+        cancelled.cancel(now);
+        EventApplication rejected = EventApplication.apply(5L, "me", now);
+        rejected.reject(now);
+        given(eventInfoRepository.findOpenForApplication(anyString(), anyString(), any())).willReturn(new PageImpl<>(List.of(
+                openEvent(1L, TOMORROW), openEvent(2L, TODAY), openEvent(3L, YESTERDAY),
+                openEvent(4L, TOMORROW), openEvent(5L, TOMORROW), openEvent(6L, TOMORROW))));
+        given(applicationRepository.countSeatsByEvent(any())).willReturn(List.of());
+        given(applicationRepository.findByAplcntIdAndEvntSnIn(anyString(), any())).willReturn(List.of(
+                EventApplication.apply(1L, "me", now), approved, EventApplication.apply(3L, "me", now), cancelled, rejected));
+
+        var events = service.getOpenEvents(PageRequest.of(0, 20)).getContent();
+
+        assertThat(events).extracting(OpenEventDto::evntSn, OpenEventDto::myStatus, OpenEventDto::cancellable).containsExactly(
+                tuple(1L, "APPLIED", true),
+                tuple(2L, "APPROVED", true),
+                tuple(3L, "APPLIED", false),
+                tuple(4L, "CANCELLED", false),
+                tuple(5L, "REJECTED", false),
+                tuple(6L, null, false));
+        assertThat(EventApplicationService.cancellationOpen(EventInfo.builder().build(), TODAY))
+                .as("시작일이 없으면 날짜로 막지 않는다").isTrue();
+        for (String blank : List.of("", " ")) {
+            assertThat(EventApplicationService.cancellationOpen(EventInfo.builder().evntBgngYmd(blank).build(), TODAY))
+                    .as("비어 있는 시작일은 지난 날짜가 아니다").isTrue();
+        }
+    }
+
+    private static EventInfo openEvent(Long evntSn, String begin) {
+        return EventInfo.builder().evntSn(evntSn).evntNm("행사 " + evntSn).evntBgngYmd(begin).evntEndYmd(TOMORROW)
+                .aplyDdlnYmd(TOMORROW).build();
     }
 
     @Test

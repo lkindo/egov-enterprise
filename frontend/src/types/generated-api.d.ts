@@ -10186,6 +10186,8 @@ export interface components {
              * @description 내 신청의 버전
              */
             myApplicationVersion?: number;
+            /** @description 내 신청을 지금 취소할 수 있는가(신청·승인 상태이고 시작일이 지나지 않았다) */
+            cancellable?: boolean;
         };
         PageResponseOpenEventDto: {
             /** @description 현재 페이지의 항목 */

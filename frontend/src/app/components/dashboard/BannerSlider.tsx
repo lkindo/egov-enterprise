@@ -148,7 +148,7 @@ export function BannerSlider() {
         {link?.kind === 'internal' && (
           <Link
             href={link.href}
-            className="flex items-center gap-2 w-fit px-4 py-2 bg-card text-foreground rounded-lg font-bold hover:bg-primary hover:text-white transition-all text-sm"
+            className="flex items-center gap-2 w-fit px-4 py-2 bg-card text-foreground rounded-lg font-bold hover:bg-primary hover:text-primary-foreground transition-all text-sm"
           >
             <span className="sr-only" lang={contentLang(currentBanner.bnrNm)}>{`${currentBanner.bnrNm} ${t('viewDetails')}`}</span>
             <span aria-hidden="true">{t('viewDetails')}</span> <ArrowRight size={14} aria-hidden="true" />
@@ -159,7 +159,7 @@ export function BannerSlider() {
             href={link.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-2 w-fit px-4 py-2 bg-card text-foreground rounded-lg font-bold hover:bg-primary hover:text-white transition-all text-sm"
+            className="flex items-center gap-2 w-fit px-4 py-2 bg-card text-foreground rounded-lg font-bold hover:bg-primary hover:text-primary-foreground transition-all text-sm"
           >
             <span className="sr-only" lang={contentLang(currentBanner.bnrNm)}>{`${currentBanner.bnrNm} ${t('viewDetails')} ${t('opensInNewWindow')}`}</span>
             <span aria-hidden="true">{t('viewDetails')}</span> <ExternalLink size={14} aria-hidden="true" />

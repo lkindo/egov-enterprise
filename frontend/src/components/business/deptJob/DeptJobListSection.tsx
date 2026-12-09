@@ -270,6 +270,9 @@ export function DeptJobListSection({
           >
             상세
           </Button>
+          {/* 삭제는 서버가 이 행을 지울 수 있다고 판정한 사람에게만 보인다(담당자, 공석이면 등록자, 또는 관리 권한) —
+              누구에게나 보이면 남의 업무에서 확인까지 거친 뒤에야 거절을 만난다. */}
+          {item.deletable ? (
           <Button
             variant="ghost"
             size="sm"
@@ -284,6 +287,7 @@ export function DeptJobListSection({
           >
             삭제
           </Button>
+          ) : null}
         </div>
       ),
       className: 'w-24 text-right'

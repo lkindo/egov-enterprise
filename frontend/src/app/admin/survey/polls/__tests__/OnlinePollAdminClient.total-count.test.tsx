@@ -25,6 +25,7 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
   pollUserService: { getPollList: mocks.list, createPoll: vi.fn() },
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
 // 셸과 표의 계약은 각자의 시험이 본다. 여기서는 이 화면이 셸 툴바에 넘기는 두 표기만 본다.
 vi.mock('@/app/components/patterns/work-list-page', () => ({
   WorkListPage: ({ totalCount, toolbarActions, children }: PropsWithChildren<{ totalCount?: number; toolbarActions?: ReactNode }>) => (

@@ -86,6 +86,8 @@ interface BoardDetailClientProps {
     initialComments: CommentVO[];
     /** 서버가 센 전체 댓글 수(상세는 첫 100개만 받는다). */
     commentTotal?: number;
+    /** 본문은 읽었지만 댓글을 읽지 못한 사유. 없으면 댓글 목록이 실제 값이다. */
+    commentsUnavailable?: 'forbidden' | 'error';
     /** 감사 P1-1: 서버 조회 실패 사유. null 이면 정상(또는 404 = 실제로 없는 글). */
     fetchError: string | null;
     /** 서버가 권한으로 막았다(403). 재시도를 권하지 않는다(DIP V9). */
@@ -620,6 +622,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
           pstSn={pstSn}
           initialComments={initialData.initialComments}
           totalComments={initialData.commentTotal}
+          unavailable={initialData.commentsUnavailable}
           // [2026-09-27 DIP B5 F9] 게시판 설정을 모르면(조회 전·실패) 입력을 보이고 판정은 서버가 한다.
           acceptsNewComments={masterInfo?.ansYn !== 'N'}
           boardInUse={boardInUse}

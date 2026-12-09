@@ -24,6 +24,9 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'admin', permissions: [], authorizationVersion: 'v1' } }),
+}));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
   WorkListPage: ({ totalCount, children }: React.PropsWithChildren<{ totalCount?: number }>) => (
     <main>

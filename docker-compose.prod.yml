@@ -250,9 +250,10 @@ services:
     read_only: true
     pids_limit: ${EDGE_PIDS_LIMIT:-64}
     tmpfs:
-      # nginx 는 요청 본문을 /tmp 에 다 받은 뒤 Next 로 넘긴다 — 이 크기가 edge 가 쥐는 임시 파일(받는 중인 요청 본문과 프록시 응답
-      # 임시 파일) 합계의 한도다. 요청 상한(EDGE_CLIENT_MAX_BODY_SIZE 기본 50m) 두 건 분량이고, 자리를 얻지 못한 요청은 500 으로
-      # 끝난다. 키우면 EDGE_MEM_LIMIT 와 FRONTEND_MEM_LIMIT 도 함께 올린다(docs/04-operations/deployment-topology-boundary.md 4절).
+      # edge 가 쥐는 임시 파일(다 받은 뒤 Next 로 넘기는 일반 요청 본문 — 요청당 2MiB 이하 — 과 프록시 응답 임시 파일) 합계의 한도다.
+      # 업로드 경로는 본문을 여기 두지 않는다(config/edge/default.conf.template 의 proxy_request_buffering off). 자리를 얻지 못한
+      # 요청은 500 으로 끝난다. 이 공간은 edge 의 메모리라, 키우면 EDGE_MEM_LIMIT 도 함께 올린다
+      # (docs/04-operations/deployment-topology-boundary.md 4절).
       - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
       - /etc/nginx/conf.d:rw,noexec,nosuid,nodev,size=16m,uid=101,gid=101,mode=0755
       - /var/cache/nginx:rw,noexec,nosuid,nodev,size=64m,uid=101,gid=101,mode=0755

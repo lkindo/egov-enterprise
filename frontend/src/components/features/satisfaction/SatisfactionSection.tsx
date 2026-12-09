@@ -76,10 +76,13 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
 
   const listKey = ['satisfactions', bbsId, pstSn];
 
-  const { data: list = [], isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: listKey,
     queryFn: () => satisfactionService.list(bbsId, pstSn),
   });
+  const list = data ?? [];
+  // 한 번도 읽지 못한 목록은 '없음'이 아니다 — 빈 목록 문구와 0명으로 그리면 실패가 평가 없음으로 읽힌다.
+  const listUnavailable = isError && data === undefined;
 
   const { data: avg } = useQuery({
     queryKey: ['satisfaction-average', bbsId, pstSn],
@@ -187,13 +190,15 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
   //   (2026-08-29 CI e2e 실측). 선언과 전송이 어긋날 수 있는 경계에서는 둘 다 받는다.
   const hasAverage = avg?.average != null;
   const average = avg?.average;
+  // 읽지 못한 평균은 '평가 없음'이 아니다 — 평균을 읽은 뒤에만 없다고 말한다.
+  const averageKnown = avg !== undefined;
 
   return (
     <section className="mt-10 border-t pt-8" aria-label="게시글 만족도">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-bold tracking-tight">만족도</h3>
         <div className="flex items-center gap-2">
-          {!hasAverage ? (
+          {!averageKnown ? null : !hasAverage ? (
             <span className="text-sm text-muted-foreground">아직 평가가 없습니다</span>
           ) : (
             <>
@@ -201,7 +206,7 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
               <span className="text-sm font-bold text-foreground tabular-nums">
                 {average!.toFixed(1)}
               </span>
-              <span className="text-xs text-muted-foreground">({list.length}명)</span>
+              {data !== undefined ? <span className="text-xs text-muted-foreground">({list.length}명)</span> : null}
             </>
           )}
         </div>
@@ -299,6 +304,11 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
       {isLoading ? (
         <div className="flex justify-center py-8">
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
+        </div>
+      ) : listUnavailable ? (
+        <div role="alert" className="flex flex-col items-center gap-3 py-8 text-sm text-destructive-emphasis">
+          <p>만족도 목록을 불러오지 못했습니다.</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => { void refetch(); }}>다시 시도</Button>
         </div>
       ) : list.length === 0 ? (
         <p className="text-sm text-muted-foreground text-center py-8">
