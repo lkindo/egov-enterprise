@@ -47,11 +47,11 @@ function page(list: unknown[]) {
   return { list, total: list.length, page: 0, size: 20, totalPage: 1 };
 }
 
-function renderPanel(onBack = vi.fn()) {
+function renderPanel(onBack = vi.fn(), target: { cmntySn: number; cmntyNm: string; cmntyIntrcn: string; useYn: 'Y' | 'N' } = community) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <CommunityMembersPanel community={community} onBack={onBack} />
+      <CommunityMembersPanel community={target} onBack={onBack} />
     </QueryClientProvider>,
   );
   return { client, onBack };
@@ -249,5 +249,20 @@ describe('CommunityMembersPanel', () => {
     expect(await screen.findByText('처리할 가입 신청이 없습니다.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '커뮤니티 목록' }));
     expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('사용 안 함(폐쇄) 커뮤니티는 승인 권한이 있어도 승인 단추를 그리지 않고 이유를 알리며, 반려는 남긴다', async () => {
+    renderPanel(vi.fn(), { ...community, useYn: 'N' });
+    const list = await screen.findByRole('list', { name: '회원 목록' });
+    expect(screen.getByRole('note')).toHaveTextContent('사용 안 함(폐쇄) 커뮤니티라 가입 신청을 승인할 수 없습니다.');
+    expect(within(list).queryByRole('button', { name: /가입 승인/ })).not.toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: '홍길동 가입 반려' })).toBeInTheDocument();
+    expect(mocks.approveMember).not.toHaveBeenCalled();
+  });
+
+  it('사용 중인 커뮤니티에는 폐쇄 안내를 그리지 않는다', async () => {
+    renderPanel();
+    await screen.findByRole('list', { name: '회원 목록' });
+    expect(screen.queryByRole('note')).not.toBeInTheDocument();
   });
 });

@@ -32,6 +32,12 @@ public interface BoardRepository extends JpaRepository<Board, Long>, BoardReposi
         Long findMaxSortOrdr(@Param("bbsId") String bbsId);
 
         /**
+         * 논리 삭제하지 않은 게시글 수({@code use_yn} 일치). 통계의 '전체 등록 건수' 가 쓴다 — 일자별 등록 건수
+         * ({@link #countPostsByDate})와 같은 조건이라, 같은 화면의 두 수치가 삭제한 글 수만큼 어긋나지 않는다.
+         */
+        long countByUseYn(String useYn);
+
+        /**
          * 날짜별 게시글 등록 건수.
          *
          * <p>⚠ {@code use_yn = 'Y'} 를 <b>명시</b>한다. {@code Board} 의 삭제는 논리 삭제

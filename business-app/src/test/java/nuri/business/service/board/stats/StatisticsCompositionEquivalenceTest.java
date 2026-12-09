@@ -69,8 +69,9 @@ class StatisticsCompositionEquivalenceTest extends PersistenceTestSupport {
                 .executeUpdate();
     }
 
-    private long nativeCount(String table) {
-        return ((Number) em.createNativeQuery("SELECT COUNT(*) FROM " + table).getSingleResult()).longValue();
+    /** {@code fromClause} 는 표 이름이거나 표 이름 뒤에 조건을 붙인 것이다 — 시험이 쓰는 상수만 받는다. */
+    private long nativeCount(String fromClause) {
+        return ((Number) em.createNativeQuery("SELECT COUNT(*) FROM " + fromClause).getSingleResult()).longValue();
     }
 
     /** 일자별 칸을 비교하기 쉬운 문자열로 바꾼다. */
@@ -98,18 +99,17 @@ class StatisticsCompositionEquivalenceTest extends PersistenceTestSupport {
     }
 
     /**
-     * 요약의 총 게시글 수는 논리 삭제된 글까지 센 {@code tb_bbs_item} 전체 행 수다(포트 계약 "논리 삭제를 포함한
-     * 전체 게시글 수"). 날짜별 게시물 통계와 달리 {@code use_yn} 을 보지 않는다 — 현행 그대로 고정한다.
+     * 요약의 총 게시글 수는 논리 삭제된 글을 뺀 {@code tb_bbs_item} 행 수다(포트 계약 "논리 삭제된 글을 뺀 전체
+     * 게시글 수"). 날짜별 게시물 통계와 같은 {@code use_yn} 조건이라, 같은 화면의 두 수치가 삭제한 글 수만큼 어긋나지 않는다.
      */
     @Test
-    @DisplayName("요약은 사용자 행 수·논리 삭제 포함 게시글 행 수·오늘 성공 로그인 합을 싣는다")
-    void summaryCountsAllUsersAllPostsIncludingDeletedAndTodaysLogins() {
-        long postsBefore = nativeCount("tb_bbs_item");
+    @DisplayName("요약은 사용자 행 수·논리 삭제를 뺀 게시글 수·오늘 성공 로그인 합을 싣는다")
+    void summaryCountsAllUsersPostsInUseAndTodaysLogins() {
+        long postsBefore = nativeCount("tb_bbs_item WHERE use_yn = 'Y'");
         long usersBefore = nativeCount("tb_user_info");
         insertPost("Y", LocalDateTime.of(2026, 8, 5, 10, 0));
         insertPost("Y", LocalDateTime.of(2020, 1, 1, 0, 0));
         insertPost("N", LocalDateTime.of(2026, 8, 6, 10, 0));
-        insertPost("N", LocalDateTime.of(2026, 8, 7, 10, 0));
         em.createNativeQuery("""
                         INSERT INTO tb_user_info (esntl_id, user_id, user_type_cd, user_nm, pswd, tmpr_pswd_yn)
                         VALUES ('ESNTL_EQ_STATS', 'eq-stats', 'EMP', '동등성', 'x', 'N')
@@ -123,7 +123,8 @@ class StatisticsCompositionEquivalenceTest extends PersistenceTestSupport {
         SummaryStatsDto summary = reportStatsService.getSummary();
         LocalDate after = LocalDate.now(ZoneId.of("Asia/Seoul"));
 
-        assertThat(summary.getTotalPosts()).isEqualTo(postsBefore + 4);
+        // 사용 두 건·삭제 한 건 — 건수가 달라 삭제한 글만 세거나 전부 세는 집계와 구별된다.
+        assertThat(summary.getTotalPosts()).isEqualTo(postsBefore + 2);
         assertThat(summary.getTotalUsers()).isEqualTo(usersBefore + 1);
         assertThat(summary.getTodayConnects()).isEqualTo(5);
 

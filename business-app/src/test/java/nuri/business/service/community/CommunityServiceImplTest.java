@@ -641,6 +641,7 @@ class CommunityServiceImplTest {
         org.mockito.Mockito.clearInvocations(eventPublisher);
         authenticateWithRole("ROLE_ADMIN");
         given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(membership(101L, "user1", "A")));
+        given(communityRepository.findByIdForUpdate(101L)).willReturn(Optional.of(community));
         communityService.approveMember(101L, "user1");
         verify(eventPublisher, times(1)).publishEvent(events.capture());
         var approved = (nuri.foundation.core.event.NotificationRequestedEvent) events.getValue();
@@ -663,12 +664,42 @@ class CommunityServiceImplTest {
         authenticateWithRole("ROLE_ADMIN");
         var member = membership(101L, "user1", "A");
         given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(member));
+        given(communityRepository.findByIdForUpdate(101L))
+                .willReturn(Optional.of(Community.builder().cmntySn(101L).regSeCd("REGC01").useYn("Y").build()));
 
         communityService.approveMember(101L, "user1");
 
         assertThat(member.getMbrSttsCd()).isEqualTo("P");
         assertThat(member.isRequested()).isFalse();
         verify(communityUserRepository, never()).findById(any());
+        // 사용 여부는 잠그고 읽은 행으로 판정한다 — 잠그지 않은 읽기는 닫는 처리와 겹치면 닫히기 전 값을 본다.
+        verify(communityRepository).findByIdForUpdate(101L);
+    }
+
+    @Test
+    @DisplayName("가입 승인 — 사용 안 함(폐쇄) 커뮤니티의 신청은 409 이고 신청·알림을 건드리지 않는다. 반려는 닫힌 동안에도 된다")
+    void approveMember_rejectsClosedCommunityButRejectStillWorks() {
+        authenticateWithRole("ROLE_ADMIN");
+        var member = membership(101L, "user1", "A");
+        given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(member));
+        // 승인의 잠금 읽기와 반려 알림의 일반 읽기 모두 같은 닫힌 커뮤니티를 본다.
+        Community closed = Community.builder().cmntySn(101L).cmntyNm("중지됨").regSeCd("REGC01").useYn("N").build();
+        given(communityRepository.findByIdForUpdate(101L)).willReturn(Optional.of(closed));
+        given(communityRepository.findById(101L)).willReturn(Optional.of(closed));
+
+        nuri.foundation.core.exception.BusinessException thrown = org.junit.jupiter.api.Assertions.assertThrows(
+                nuri.foundation.core.exception.BusinessException.class,
+                () -> communityService.approveMember(101L, "user1"));
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE, thrown.getErrorCode());
+        assertThat(thrown.getMessage()).contains("사용 안 함(폐쇄)").contains("반려");
+        assertThat(member.getMbrSttsCd()).isEqualTo("A");
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+
+        communityService.rejectMember(101L, "user1");
+
+        verify(communityUserRepository).delete(member);
     }
 
     @Test

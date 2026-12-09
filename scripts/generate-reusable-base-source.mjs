@@ -353,7 +353,9 @@ async function main() {
     },
     databaseLock: dbLock,
     adopterBaseline: {
-      apiDocsSha256: artifactTextSha256(output, 'api-docs.json'),
+      // 해시 필드 이름을 `api` 로 시작해 값에 가깝게 두지 않는다 — gitleaks 기본 규칙(generic-api-key)이 그 낱말 뒤의 긴 16진
+      //   값을 키로 읽어, 생성 프로젝트의 첫 커밋(pre-commit)과 작업 트리 비밀 스캔을 막는다.
+      contractDocsSha256: artifactTextSha256(output, 'api-docs.json'),
       apiContractGeneratorSha256: artifactTextSha256(output, '.agent/scripts/codegen-zod.js'),
       permissionBundlesSha256: artifactTextSha256(output, 'config/governance/permission-bundles.json'),
       harnessProfileSha256: artifactTextSha256(output, 'config/governance/reusable-harness-profile.json'),

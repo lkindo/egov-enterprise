@@ -103,6 +103,31 @@ class DashboardApiControllerTest extends ControllerTestSupport {
     }
 
     @Test
+    @DisplayName("🔒 게시글 조회 권한(BOARD_READ)이 없으면 대시보드 권한만으로 최근 글·글 수를 싣지 않고 게시판을 읽지도 않는다(H3)")
+    void getDashboardData_withholdsBoardPostsWithoutBoardRead() throws Exception {
+        nuri.foundation.security.service.CustomUserDetails dashboardOnly = nuri.foundation.security.service.CustomUserDetails.builder()
+                .userId("dashonly").esntlId("ESNTL_DASHONLY").userNm("대시보드만").password("test").enabled(true).lockAt("N")
+                .groups(java.util.List.of("ROLE_CUSTOM")).permissions(java.util.List.of("DASHBOARD_READ"))
+                .authorizationVersion(nuri.business.security.authorization.PermissionCodes.CATALOG_VERSION).build();
+        when(boardService.getBoardPosts(anyString(), any())).thenReturn(new PageImpl<>(
+                Collections.emptyList(), org.springframework.data.domain.PageRequest.of(0, 5), 37));
+
+        mockMvc.perform(get("/api/v1/dashboard")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(dashboardOnly)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.taskList").isEmpty())
+                .andExpect(jsonPath("$.data.notiList").isEmpty())
+                // 글 수도 비운다 — 권한 없는 사람에게 37 은 게시판의 규모를 알려 준다.
+                .andExpect(jsonPath("$.data.taskListTotal").value(nullValue()))
+                .andExpect(jsonPath("$.data.notiListTotal").value(nullValue()))
+                // 다시 시도해도 달라지지 않으므로 조회 실패가 아니라 '이용할 수 없음' 이다.
+                .andExpect(jsonPath("$.data.taskListUnavailable").value(true))
+                .andExpect(jsonPath("$.data.notiListUnavailable").value(true));
+
+        verify(boardService, never()).getBoardPosts(anyString(), any());
+    }
+
+    @Test
     @DisplayName("확장 provider 값은 extensions 속성이 아니라 응답 루트에 펼쳐진다")
     void dashboardExtensions_areFlattenedAtTheWireBoundary() {
         DashboardResponse response = DashboardResponse.from(Map.of("customWidget", "value"));

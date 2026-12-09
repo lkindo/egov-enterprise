@@ -397,13 +397,26 @@ public class CommunityService {
         return page.map(member -> CommunityMemberDto.from(member, names.get(member.getId().getUserId())));
     }
 
-    /** 가입 신청 승인 — 신청 상태({@code A})인 행만 회원({@code P})으로 옮긴다. 그 외 상태는 400(INVALID_STATE). */
+    /**
+     * 가입 신청 승인 — 신청 상태({@code A})인 행만 회원({@code P})으로 옮긴다. 그 외 상태는 400(INVALID_STATE).
+     *
+     * <p>사용 안 함(폐쇄) 커뮤니티는 새 회원을 받지 않는다(409) — 가입 신청을 거부하는 것과 같은 기준이다. 닫히기 전에 들어온
+     * 신청은 지우지 않는다: 커뮤니티를 다시 사용으로 바꾸면 승인할 수 있고, 정리는 반려로 한다(반려는 닫힌 동안에도 된다).
+     */
     @Transactional
     public void approveMember(Long cmntySn, String userId) {
         assertOperatorOrPermission(cmntySn, "COMMUNITY_APPROVE");
         CommunityUser member = requireMembership(cmntySn, userId);
         if (!member.isRequested()) {
             throw new BusinessException(CommonErrorCode.INVALID_STATE, "가입 신청 상태가 아니어서 승인할 수 없습니다.");
+        }
+        // 닫는 처리(커뮤니티 행 잠금)와 겹치면 먼저 커밋된 사용 여부로 판정한다 — 신청 행 → 커뮤니티 행 순서로 잠근다(교착 회피).
+        //   운영자 판정에서 이미 읽은 커뮤니티가 그 사이 바뀌었으면 잠금 읽기가 버전 불일치(409)로 끝난다.
+        Community community = communityRepository.findByIdForUpdate(Objects.requireNonNull(cmntySn))
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "커뮤니티를 찾을 수 없습니다: " + cmntySn));
+        if (!"Y".equals(community.getUseYn())) {
+            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
+                    "사용 안 함(폐쇄) 상태인 커뮤니티의 가입 신청은 승인할 수 없습니다. 사용 여부를 '사용'으로 바꾼 뒤 승인하거나 신청을 반려하세요.");
         }
         member.approve();
         notifyApplicant(cmntySn, userId, true);

@@ -194,14 +194,24 @@ class CommunityOperatorServiceTest {
     }
 
     @Test
-    @DisplayName("🔒 사용 중지된 커뮤니티의 운영자도 403 — 관리자는 사용 중지된 커뮤니티도 다룬다")
+    @DisplayName("🔒 사용 중지된 커뮤니티의 운영자도 403 — 관리자도 닫힌 동안 승인하지 못하고(409) 반려로 정리하며, 다시 열면 승인한다")
     void inactiveCommunityOperatorIsDenied() {
         community(A, "N");
-        member(A, "ESNTL_APPLICANT", "A", "N");
+        CommunityUser applicant = member(A, "ESNTL_APPLICANT", "A", "N");
+        CommunityUser other = member(A, "ESNTL_OTHER", "A", "N");
         assertThat(code(() -> service.approveMember(A, "ESNTL_APPLICANT"))).isEqualTo(CommonErrorCode.ACCESS_DENIED);
 
         authenticate("ESNTL_ADMIN", "ROLE_ADMIN");
+        assertThat(code(() -> service.approveMember(A, "ESNTL_APPLICANT"))).isEqualTo(CommonErrorCode.RESOURCE_IN_USE);
+        assertThat(applicant.isRequested()).as("닫힌 동안 신청은 그대로 남는다").isTrue();
+        verify(events, never()).publishEvent(any(Object.class));
+
+        service.rejectMember(A, "ESNTL_OTHER");
+        verify(memberships).delete(other);
+
+        community(A, "Y");
         assertThatCode(() -> service.approveMember(A, "ESNTL_APPLICANT")).doesNotThrowAnyException();
+        assertThat(applicant.isApproved()).isTrue();
     }
 
     @Test
