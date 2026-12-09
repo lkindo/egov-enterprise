@@ -59,7 +59,7 @@ const { BoardTaskTotalCard } = await import('@/app/components/dashboard/BoardHom
 const { ApprovalPendingCard } = await import('@/app/components/dashboard/ApprovalHome');
 
 const CHILD = <p>업무 홈 셸</p>;
-const ALL = ['DASHBOARD_READ', 'APPROVAL_READ', 'NOTE_READ'];
+const ALL = ['DASHBOARD_READ', 'BOARD_READ', 'APPROVAL_READ', 'NOTE_READ'];
 
 async function boundary() {
   return (await HomeDataBoundary({ children: CHILD })) as ReactElement<{ state?: { queries: { queryKey: unknown }[] } }>;
@@ -119,10 +119,17 @@ describe('업무 홈 서버 자식', () => {
   });
 
   it('보이지 않는 기여의 조회는 부르지 않는다', async () => {
-    server.permissions = ['DASHBOARD_READ'];
+    server.permissions = ['DASHBOARD_READ', 'BOARD_READ'];
     await boundary();
     // 콘텐츠 페이지 소개는 늘 보이는 기여라(로그인만 요구한다) 권한과 무관하게 부른다.
     expect([...server.calls].sort()).toEqual(['content-home', 'dashboard']);
+  });
+
+  it('게시글 조회 권한(BOARD_READ)이 없으면 게시판 조각이 보이지 않아 대시보드 조회도 부르지 않는다', async () => {
+    server.permissions = ['DASHBOARD_READ', 'APPROVAL_READ'];
+    const element = await boundary();
+    expect([...server.calls].sort()).toEqual(['approvals/pending', 'content-home']);
+    expect(element.props.state?.queries.map(query => query.queryKey)).not.toContainEqual(['home', 'board']);
   });
 
   it('토큰이 없으면 로그인으로 보낸다', async () => {

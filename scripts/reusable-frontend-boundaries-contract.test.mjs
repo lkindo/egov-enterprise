@@ -1339,8 +1339,8 @@ test('home sections: closed placements, a client Component, a server-readable pr
   // 걷은 활동 문장 키(activityNote)가 되살아나면 모르는 키다.
   assert.match(check(swap("    id: 'board-lists',", "    id: 'board-lists',\n    activityNote: '목록 안내',"), board),
     /board-lists 에 home-sections 가 모르는 키\(activityNote\)가 있다/);
-  assert.match(check(swap("failure: 'boundary' }],\n    visibleWhen: { permissions: ['DASHBOARD_READ'] },\n  },\n  {\n    id: 'board-notice-total'",
-    "failure: 'later' }],\n    visibleWhen: { permissions: ['DASHBOARD_READ'] },\n  },\n  {\n    id: 'board-notice-total'"), board),
+  assert.match(check(swap("failure: 'boundary' }],\n    visibleWhen: { permissions: ['DASHBOARD_READ', 'BOARD_READ'] },\n  },\n  {\n    id: 'board-notice-total'",
+    "failure: 'later' }],\n    visibleWhen: { permissions: ['DASHBOARD_READ', 'BOARD_READ'] },\n  },\n  {\n    id: 'board-notice-total'"), board),
   /board-task-total 의 prefetch 항목은 \{ query: import 한 이름, failure: boundary·section \} 이다/);
   // H-R6: 기여는 기능 경로·중립 모듈만 import 한다 — 게시판 ID 원천(@/config)은 컴포넌트가 쓴다.
   assert.match(check(`import { TASK_BOARD_ID } from '@/config/board-ids';\n${original}`, board), /허용되지 않은 import @\/config\/board-ids/);

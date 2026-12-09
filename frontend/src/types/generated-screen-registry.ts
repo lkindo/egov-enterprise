@@ -80,6 +80,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"APPROVAL_READ","action":"READ","source":"display"},
       {"code":"BANNER_READ","action":"READ","source":"display"},
+      {"code":"BOARD_READ","action":"READ","source":"display"},
       {"code":"DASHBOARD_READ","action":"READ","source":"display"},
       {"code":"DEPT_JOB_READ","action":"READ","source":"display"},
       {"code":"MEMO_RPT_READ","action":"READ","source":"display"},

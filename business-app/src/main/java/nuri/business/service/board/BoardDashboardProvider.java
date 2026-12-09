@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import nuri.business.core.config.BoardIdProperties;
 import nuri.business.domain.board.exception.BoardErrorCode;
+import nuri.business.security.util.SecurityUtil;
 import nuri.business.service.board.dto.BoardDto;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.dashboard.DashboardItemProvider;
@@ -30,9 +31,18 @@ public class BoardDashboardProvider implements DashboardItemProvider {
     /**
      * 업무게시판·공지의 최근 5건과 게시판 전체 글 수(목록 길이가 아닌 실제 글 수)를 싣는다. 조회가 실패하면 목록은 비우되
      * 전체 글 수는 {@code null} 로 둬, 화면이 조회 실패를 '글 없음·0건'으로 주장하지 않게 한다.
+     *
+     * <p>게시글 조회 권한(BOARD_READ)이 없는 호출자에게는 제목도 글 수도 싣지 않는다. 이 응답의 URL 권한은 대시보드 조회라, 여기서
+     * 보지 않으면 게시글 목록 API 가 거부하는 사람에게 같은 글이 업무 홈으로 나간다(H3). 그 호출자에게 두 게시판은 '이용할 수 없음' 이다
+     * — 조회 실패(다시 시도하면 될 일)로 말하지 않는다.
      */
     @Override
     public void provideDashboardData(String userId, Map<String, Object> result) {
+        if (!SecurityUtil.hasPermission("BOARD_READ")) {
+            withhold(result, "taskList", "taskListTotal", "taskListUnavailable");
+            withhold(result, "notiList", "notiListTotal", "notiListUnavailable");
+            return;
+        }
         putRecentPosts(result, "taskList", "taskListTotal", "taskListUnavailable", boardIdProperties.getTaskId());
         putRecentPosts(result, "notiList", "notiListTotal", "notiListUnavailable", boardIdProperties.getNoticeId());
     }
@@ -55,12 +65,17 @@ public class BoardDashboardProvider implements DashboardItemProvider {
                 return;
             }
             log.warn("업무 홈 {} 게시판을 지금 이용할 수 없습니다(사용 안 함이거나 없음).", listKey);
-            result.put(listKey, List.of());
-            result.put(totalKey, null);
-            result.put(unavailableKey, true);
+            withhold(result, listKey, totalKey, unavailableKey);
         } catch (Exception e) {
             fail(result, listKey, totalKey, unavailableKey, e);
         }
+    }
+
+    /** 목록과 전체 글 수를 비우고 '이용할 수 없음' 표지를 싣는다. 0 은 '글이 없다'는 사실 주장이라 글 수는 null 이다. */
+    private static void withhold(Map<String, Object> result, String listKey, String totalKey, String unavailableKey) {
+        result.put(listKey, List.of());
+        result.put(totalKey, null);
+        result.put(unavailableKey, true);
     }
 
     private static void fail(Map<String, Object> result, String listKey, String totalKey, String unavailableKey, Exception e) {
