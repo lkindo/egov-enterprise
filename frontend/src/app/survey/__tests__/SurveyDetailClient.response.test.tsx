@@ -116,6 +116,24 @@ describe('설문 응답 제출', () => {
     expect(screen.getByText('진행중')).toBeInTheDocument();
   });
 
+  // 항목 내용은 비어 있을 수 있다 — 이름 없는 칸으로 그리면 무엇을 골랐는지 모르는 응답이 집계된다.
+  it('내용이 빈 선택 항목은 서로 구별되는 이름으로 그린다', async () => {
+    mocks.getQuestions.mockResolvedValue([{
+      ...QUESTIONS[0],
+      items: [
+        { ...QUESTIONS[0]!.items[0] },
+        { ...QUESTIONS[0]!.items[0], srvyArtclSn: 102, artclSn: 2, artclCn: '' },
+        { ...QUESTIONS[0]!.items[0], srvyArtclSn: 103, artclSn: 3, artclCn: '   ' },
+      ],
+    }]);
+    renderClient();
+
+    expect(await screen.findByRole('radio', { name: '만족' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '내용이 없는 항목 2' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: '내용이 없는 항목 3' })).toBeInTheDocument();
+    expect(screen.getByText('내용이 없는 항목 2')).toBeInTheDocument();
+  });
+
   it('서버에서 읽은 제목과 문항은 클라이언트 조회가 끝나기 전 첫 렌더부터 나타난다', () => {
     mocks.getQuestions.mockReturnValue(new Promise(() => {}));
     mocks.getSurvey.mockReturnValue(new Promise(() => {}));

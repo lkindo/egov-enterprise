@@ -324,9 +324,11 @@ export default function SurveyDetailClient({
                       </div>
                     ) : (
                       <div className="space-y-2">
-                        {items.map((item) => {
+                        {items.map((item, itemIndex) => {
                           const optionId = `${groupName}-${item.srvyArtclSn}`;
                           const isChecked = chosenList.includes(item.srvyArtclSn);
+                          // 내용이 빈 항목도 고를 수 있다 — 이름 없는 칸으로 두면 무엇을 골랐는지 모르는 응답이 집계된다.
+                          const optionLabel = item.artclCn?.trim() ? item.artclCn : `내용이 없는 항목 ${itemIndex + 1}`;
 
                           return (
                             <div
@@ -338,13 +340,13 @@ export default function SurveyDetailClient({
                                 type={isMultiple ? 'checkbox' : 'radio'}
                                 name={groupName}
                                 value={item.srvyArtclSn}
-                                aria-label={item.artclCn}
+                                aria-label={optionLabel}
                                 checked={isChecked}
                                 onChange={() => handleSelectOption(question, item.srvyArtclSn)}
                                 className="size-4"
                               />
                               <label htmlFor={optionId} className="cursor-pointer">
-                                {item.artclCn}
+                                {optionLabel}
                               </label>
                             </div>
                           );

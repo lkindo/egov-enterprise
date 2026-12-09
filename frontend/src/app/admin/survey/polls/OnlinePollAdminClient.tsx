@@ -220,7 +220,7 @@ export default function OnlinePollAdminClient() {
 
   /**
    * 투표 삭제. 되돌릴 수 없다 — 서버가 투표 결과를 먼저 지운다(OnlinePollService#deletePoll). 진행을 멈추기만 하려면
-   * 수정의 '폐기'로 충분하고 그쪽은 되돌릴 수 있어, 확인 문구가 두 길을 함께 말한다.
+   * 수정의 '폐기'로 충분하고 그쪽은 되돌릴 수 있어, 수정할 수 있는 사람에게는 확인 문구가 두 길을 함께 말한다.
    */
   const handleDelete = async (poll: OnlinePollDto) => {
     const pollSn = poll.pollSn;
@@ -230,7 +230,8 @@ export default function OnlinePollAdminClient() {
       try {
         const ok = await confirm({
           title: '투표 삭제',
-          message: `'${poll.pollNm}' 투표를 삭제하시겠습니까? 이미 모인 투표 결과도 함께 삭제되며 되돌릴 수 없습니다. 진행을 멈추기만 하려면 '수정'에서 '폐기'를 사용하세요.`,
+          message: `'${poll.pollNm}' 투표를 삭제하시겠습니까? 이미 모인 투표 결과도 함께 삭제되며 되돌릴 수 없습니다.${
+            canUpdate ? " 진행을 멈추기만 하려면 '수정'에서 '폐기'를 사용하세요." : ''}`,
           confirmText: '삭제',
           variant: 'destructive',
         });
@@ -606,7 +607,8 @@ export default function OnlinePollAdminClient() {
           pollSn={editing.pollSn}
           initialValues={{
             pollNm: editing.pollNm ?? '',
-            pollKndCd: editing.pollKndCd || ONLINE_POLL_KIND_CODE,
+            // 비어 있거나 공백뿐인 유형은 이 화면의 유형으로 채운다(보이지 않는 칸의 검증 오류는 고칠 수 없다). 그 밖의 값은 그대로 둔다.
+            pollKndCd: editing.pollKndCd?.trim() ? editing.pollKndCd : ONLINE_POLL_KIND_CODE,
             pollDsuseYn: editing.pollDsuseYn ?? 'N',
             // 저장 포맷이 손상된 날짜는 '미선택'으로 뜬다 — 임의 보정하지 않고, 다시 고르지 않으면 저장이 막힌다.
             beginDate: parseStorageYmd(editing.pollBgngYmd) ?? undefined,
@@ -615,6 +617,7 @@ export default function OnlinePollAdminClient() {
           }}
           onClose={() => setEditing(null)}
           onSaved={() => { void refreshPollLists(); }}
+          onConflict={() => { void refreshPollLists(); }}
         />
       ) : null}
     </WorkListPage>

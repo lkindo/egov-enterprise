@@ -186,15 +186,48 @@ describe('온라인 투표 관리 — 수정·폐기·삭제', () => {
     expect(mocks.updatePoll.mock.calls[0]![0]).toMatchObject({ pollSn: 8, pollDsuseYn: 'N', version: 0 });
   });
 
-  it('유형이 비어 있는 옛 투표는 이 화면의 유형 코드로 저장한다 — 묻지 않은 칸이 저장을 막지 않는다', async () => {
-    mocks.list.mockResolvedValue({ list: [{ ...LUNCH, pollKndCd: null }], total: 1 });
+  // 유형은 이 화면이 묻지 않는 값이다 — 묻지 않은 칸이 저장을 막아도, 저장하며 값이 바뀌어 다른 관리 목록으로 넘어가도 안 된다.
+  it.each([
+    ['비어 있는 옛 투표는 이 화면의 유형 코드로', null, 'POLL01'],
+    ['공백뿐이어도 이 화면의 유형 코드로', '   ', 'POLL01'],
+    ['앞뒤에 공백이 있으면 글자 그대로', ' 001', ' 001'],
+  ])('묻지 않은 유형은 저장을 막지도 바뀌지도 않는다 — %s', async (_name, stored, sent) => {
+    mocks.list.mockResolvedValue({ list: [{ ...LUNCH, pollKndCd: stored }], total: 1 });
     renderClient();
 
     fireEvent.click(await screen.findByRole('button', { name: '점심 메뉴 투표 수정' }));
     fireEvent.click(await screen.findByTestId('poll-submit-button'));
 
     await waitFor(() => expect(mocks.updatePoll).toHaveBeenCalledTimes(1));
-    expect(mocks.updatePoll.mock.calls[0]![0].pollKndCd).toBe('POLL01');
+    expect(mocks.updatePoll.mock.calls[0]![0].pollKndCd).toBe(sent);
+  });
+
+  it('수정이 409 로 거절되면 서버가 말한 이유를 보이고 목록을 다시 읽는다 — 창은 입력을 쥔 채 남는다', async () => {
+    const reason = '다른 사용자가 먼저 수정했습니다. 저장하지 않았으니 최신 내용을 다시 불러온 뒤 고쳐 주세요.';
+    mocks.updatePoll.mockRejectedValueOnce({ response: { status: 409, data: { message: reason } } });
+    const { invalidate } = renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '점심 메뉴 투표 수정' }));
+    fireEvent.change(await screen.findByTestId('poll-name-input'), { target: { value: '점심 메뉴 투표(재공지)' } });
+    fireEvent.click(screen.getByTestId('poll-submit-button'));
+
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(reason));
+    await waitFor(() => expect(invalidatedKeys(invalidate)).toContain(JSON.stringify(['admin-online-polls'])));
+    expect(screen.getByTestId('poll-name-input')).toHaveValue('점심 메뉴 투표(재공지)');
+    expect(mocks.success).not.toHaveBeenCalled();
+  });
+
+  it('수정 권한이 없으면 삭제 확인이 쓸 수 없는 폐기를 권하지 않는다', async () => {
+    mocks.permissions = ['POLL_READ', 'POLL_READ_ALL', 'POLL_DELETE'];
+    mocks.confirm.mockResolvedValue(false);
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '점심 메뉴 투표 삭제' }));
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    const message = String(mocks.confirm.mock.calls[0]![0].message);
+    expect(message).toContain('투표 결과도 함께 삭제');
+    expect(message).not.toContain('폐기');
   });
 
   it('삭제 확인은 결과가 함께 사라진다는 것과 폐기라는 대안을 말하고, 취소하면 지우지 않는다', async () => {

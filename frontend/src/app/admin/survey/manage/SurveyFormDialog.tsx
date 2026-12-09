@@ -29,6 +29,8 @@ import { toStorageYmd } from '@/lib/format-date';
 import { pollFormSchema } from './poll-form-validation';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { isConflictError } from '@/lib/query/list-query-defaults';
+import { failureMessage } from '@/lib/safe-error-log';
 
 /** 오류 요약 라벨 — 종전 등록·수정 화면과 같은 문구를 쓴다. */
 const pollValidationLabels = {
@@ -67,6 +69,7 @@ export function SurveyFormDialog({
   kindFixed = false,
   onClose,
   onSaved,
+  onConflict,
 }: {
   isOpen: boolean;
   mode: 'create' | 'edit';
@@ -79,6 +82,8 @@ export function SurveyFormDialog({
   kindFixed?: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** 수정이 409 로 거절됐을 때 — 여는 화면이 목록을 다시 읽는다. */
+  onConflict?: () => void;
 }) {
   const { success, error: toastError } = useToast();
   const isEdit = mode === 'edit';
@@ -133,6 +138,8 @@ export function SurveyFormDialog({
         await pollUserService.updatePoll({
           ...formData,
           ...validated,
+          // 유형을 묻지 않는 화면은 받은 값을 글자 그대로 돌려보낸다 — 검증이 다듬은 값(앞뒤 공백 제거)을 보내면 유형이 바뀐다.
+          ...(kindFixed ? { pollKndCd: formData.pollKndCd } : {}),
           pollSn,
           ...(initialValues?.version !== undefined ? { version: initialValues.version } : {}),
         });
@@ -158,7 +165,12 @@ export function SurveyFormDialog({
     } catch (error) {
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
-      else {
+      else if (isEdit && isConflictError(error)) {
+        // 409 는 다시 눌러도 같은 거절이다 — 이 창이 쥔 버전은 낡은 채로 둔다(받아 오면 남의 수정을 덮는다). 서버가 말한 이유를
+        // 보이고, 여는 화면이 목록을 다시 읽어 닫았다 다시 열면 최신 내용이 뜨게 한다.
+        toastError(failureMessage(error, '설문 저장에 실패했습니다. 입력 내용은 유지됩니다.'));
+        onConflict?.();
+      } else {
         toastError(isEdit
           ? '설문 저장에 실패했습니다. 입력 내용은 유지됩니다.'
           : '설문을 등록하지 못했습니다. 입력 내용은 유지됩니다. 잠시 후 다시 시도해 주세요.');

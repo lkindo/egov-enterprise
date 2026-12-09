@@ -129,6 +129,26 @@ describe('게시글 모아보기 동등성', () => {
     expect(screen.queryByRole('navigation', { name: '페이지 탐색' })).toBeNull();
   });
 
+  // 한 쪽뿐이면 쪽 번호를 그리지 않으므로, 보던 쪽이 없어졌는데 그 쪽에 남으면 돌아갈 단추가 없다.
+  it('2쪽을 보는 동안 글이 지워져 한 쪽으로 줄면 1쪽으로 옮긴다', async () => {
+    const pages = (total: number, second: ReturnType<typeof post>[]) => (
+      async (_bbsId: string, params: { page: number }) => (
+        params.page === 1 ? { list: [post(7, '첫 공지')], total } : { list: second, total })
+    );
+    mocks.getPosts.mockImplementation(pages(11, [post(8, '두 번째 쪽 글')]));
+    renderScreen();
+    await screen.findByText('첫 공지');
+    fireEvent.click(screen.getByRole('link', { name: '2' }));
+    await screen.findByText('두 번째 쪽 글');
+
+    mocks.getPosts.mockImplementation(pages(10, []));
+    fireEvent.click(screen.getByRole('button', { name: '목록 새로고침' }));
+
+    expect(await screen.findByText('첫 공지')).toBeInTheDocument();
+    await waitFor(() => expect(lastQuery()?.[1]).toEqual(expect.objectContaining({ page: 1 })));
+    expect(screen.queryByText('표시할 게시글이 없습니다')).toBeNull();
+  });
+
   it('게시판을 바꾸면 그 게시판의 1페이지를 조회한다', async () => {
     renderScreen();
     await screen.findByText('첫 공지');

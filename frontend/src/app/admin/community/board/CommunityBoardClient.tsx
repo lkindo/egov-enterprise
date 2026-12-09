@@ -20,6 +20,7 @@ import { PagePagination } from '@/components/common/PagePagination';
 import { NOTICE_BOARD_ID } from '@/config/board-ids';
 import { useBoardOptions } from '@/hooks/api/use-board-options';
 import { normalizeRouteKey } from '@/lib/navigation/url-state-values';
+import { usePageClamp } from '@/lib/hooks/use-page-clamp';
 import { communityKeys } from '@/queries/community-keys';
 
 const DEFAULT_BBS_ID = NOTICE_BOARD_ID; // 공지사항 기본값
@@ -58,6 +59,14 @@ function CommunityBoardContent() {
 
   const posts = boardData?.list || [];
   const totalCount = boardData?.total || 0;
+  // 보던 쪽이 없어지면(다른 사람이 글을 지워 전체가 줄었을 때) 마지막 쪽으로 옮긴다 — 한 쪽뿐이면 쪽 번호를 그리지 않으므로
+  // 빈 쪽에 남으면 돌아갈 단추가 없다.
+  usePageClamp({
+    page,
+    totalPages: Math.ceil(totalCount / PAGE_SIZE),
+    ready: boardData !== undefined && !isFetching && !isError,
+    onPageChange: setPage,
+  });
 
   const handleRowClick = (item: BoardPost) => {
     router.push(`/admin/community/boards/detail?bbsId=${encodeURIComponent(item.bbsId || bbsId)}&pstSn=${item.pstSn}`);
@@ -248,8 +257,9 @@ function CommunityBoardContent() {
           {totalCount > PAGE_SIZE ? (
             <>
               <div className="w-px h-6 bg-border" />
-              {/* 공용 컴포넌트의 위 여백은 표 아래에 둘 때를 위한 것이다 — 이 줄에서는 총 건수와 높이를 맞춘다. */}
-              <div className="[&>div]:mt-0">
+              {/* 공용 컴포넌트의 위 여백은 표 아래에 둘 때를 위한 것이다 — 이 줄에서는 총 건수와 높이를 맞춘다. 쪽 번호는 좁은
+                  화면에서 줄을 바꾼다 — 이 줄은 좌우 여백이 커서 한 줄로 두면 넘친다. */}
+              <div className="[&>div]:mt-0 [&_ul]:flex-wrap [&_ul]:justify-center">
                 <PagePagination total={totalCount} page={page} size={PAGE_SIZE} onPageChange={setPage} />
               </div>
             </>
