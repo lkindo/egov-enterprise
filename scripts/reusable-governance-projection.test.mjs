@@ -239,7 +239,7 @@ test('adopter registration permits additive Java and unassigned permissions whil
     write(generatedApi, '// original generated API types\n');
     const hash = path => createHash('sha256').update(readFileSync(join(output, path))).digest('hex');
     write('reusable-base-lock.json', { sourceCommit: 'a'.repeat(40), adopterBaseline: {
-      apiDocsSha256: hash(apiPath), apiContractGeneratorSha256: hash('.agent/scripts/codegen-zod.js'),
+      contractDocsSha256: hash(apiPath), apiContractGeneratorSha256: hash('.agent/scripts/codegen-zod.js'),
       permissionBundlesSha256: hash(bundlesPath),
       harnessProfileSha256: hash('config/governance/reusable-harness-profile.json'),
       harnessManifestSha256: hash('api-server/src/test/resources/harness/baseline-manifest.properties') } });

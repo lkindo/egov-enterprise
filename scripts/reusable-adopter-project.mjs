@@ -32,7 +32,7 @@ export function validateAdopterHarnessManifest(baseline, manifest) {
 }
 
 export function adopterContractChanged(baseline, revision) {
-  return Boolean(revision.contract) && (revision.contract.apiDocsSha256 !== sha256(baseline.apiDocsText)
+  return Boolean(revision.contract) && (revision.contract.contractDocsSha256 !== sha256(baseline.apiDocsText)
     || !equal(revision.contract.artifacts, baseline.entries.filter(([path]) => isAdopterContractArtifact(path))));
 }
 
@@ -67,7 +67,7 @@ function validateBaseline(root, baseline) {
     && sha256(baseline.policiesText) === originals.get(POLICIES), 'Original permission snapshots do not match source evidence');
   const anchor = json(root, 'reusable-base-lock.json').adopterBaseline;
   if (baseline.apiDocsText !== null && baseline.apiDocsText !== undefined) {
-    requireThat(anchor?.apiDocsSha256 === sha256(baseline.apiDocsText)
+    requireThat(anchor?.contractDocsSha256 === sha256(baseline.apiDocsText)
       && anchor.apiContractGeneratorSha256 === sha256(text(root, API_GENERATOR_PATH)), 'Original API contract/generator snapshots do not match the source lock');
   }
   requireThat(anchor?.harnessProfileSha256 === sha256(baseline.profileText)
@@ -167,13 +167,13 @@ export function deriveAdopterRevision(root, baseline, { reason } = {}) {
   if (baseline.apiDocsText) {
     validateAdditiveApiDocs(JSON.parse(baseline.apiDocsText), json(root, API_DOCS_PATH),
       permissions.policies.operationBindings.slice(JSON.parse(baseline.policiesText).operationBindings.length));
-    contract = { apiDocsSha256: sha256(text(root, API_DOCS_PATH)),
+    contract = { contractDocsSha256: sha256(text(root, API_DOCS_PATH)),
       artifacts: entries.filter(([path]) => isAdopterContractArtifact(path)) };
   }
   return { schemaVersion: 1, authority: 'registered-adopter-technical-revision', reason: reason.trim(),
     certificationEligible: false, environmentApproved: false,
     inputs: [...entries.filter(([path]) => !derived(path)), [PERMISSION_BUNDLES_PATH, sha256(text(root, PERMISSION_BUNDLES_PATH))],
-      ...(contract ? [[API_DOCS_PATH, contract.apiDocsSha256]] : [])]
+      ...(contract ? [[API_DOCS_PATH, contract.contractDocsSha256]] : [])]
       .sort(([a], [b]) => a.localeCompare(b, 'en')), codeScope: codeScopeForEntries(entries),
     addedSources, contract, ...permissions };
 }

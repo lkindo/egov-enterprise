@@ -89,7 +89,7 @@ function exerciseAdopterRegistration(pristine, { profile, composition }) {
     writeHarnessBaseline(output, { ownership, profile, schemaTables: composition.tables.length });
     const anchoredLock = readJson(output, 'reusable-base-lock.json');
     anchoredLock.adopterBaseline = {
-      ...(existsSync(join(output, 'api-docs.json')) ? { apiDocsSha256: artifactTextSha256(output, 'api-docs.json'),
+      ...(existsSync(join(output, 'api-docs.json')) ? { contractDocsSha256: artifactTextSha256(output, 'api-docs.json'),
         apiContractGeneratorSha256: artifactTextSha256(output, '.agent/scripts/codegen-zod.js') } : {}),
       permissionBundlesSha256: artifactTextSha256(output, 'config/governance/permission-bundles.json'),
       harnessProfileSha256: artifactTextSha256(output, 'config/governance/reusable-harness-profile.json'),
