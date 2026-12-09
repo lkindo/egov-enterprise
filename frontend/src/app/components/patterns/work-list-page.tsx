@@ -184,7 +184,7 @@ export function WorkListPage({
         <div className="min-w-0 flex-1 sm:min-w-[16rem]">
           <PageHeading className="break-words text-xl font-bold tracking-tight text-foreground">{title}</PageHeading>
           {description && (
-            <p className="mt-1 break-keep text-[length:var(--font-size-body)] text-muted-foreground">{description}</p>
+            <p className="mt-1 break-keep [overflow-wrap:anywhere] text-[length:var(--font-size-body)] text-muted-foreground">{description}</p>
           )}
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}

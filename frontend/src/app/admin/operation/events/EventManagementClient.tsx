@@ -141,6 +141,7 @@ const ymdToDisplay = (value?: string) => {
 };
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
@@ -765,7 +766,9 @@ export default function EventManagementClient() {
                   }}
                   maxLength={2500}
                   placeholder="예: 버스 2대 예약, 현수막 제작"
-                  className="min-h-[96px] resize-y"
+                  // 글자 크기는 다른 칸과 같은 본문 토큰이다(공용 기본 text-base md:text-sm 을 둘 다 덮는다). 조회 전용은 읽으러 연 본문이라
+                  //   잠가도 흐리게 하지 않는다.
+                  className={cn('min-h-[96px] resize-y text-[length:var(--font-size-body)] md:text-[length:var(--font-size-body)]', isViewOnly && 'disabled:opacity-100')}
                 />
                 {validation.errors.prepMttr ? (
                   <p {...validation.messageProps('prepMttr')} className="text-xs font-bold text-destructive-emphasis" />

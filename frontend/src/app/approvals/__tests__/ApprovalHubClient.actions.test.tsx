@@ -239,6 +239,10 @@ describe('ApprovalHubClient handleAction pending contract', () => {
     expect(screen.queryByText('대기 중인 결재가 없습니다.')).not.toBeInTheDocument();
     // 공용 빈 상태 부품에는 role 이 없다 — 목록이 감싸 상태 알림으로 읽힌다.
     expect(screen.getByText('조건에 맞는 결재가 없습니다.').closest('[role="status"]')).not.toBeNull();
+    // 빈 상자의 위아래 여백은 결재함의 p-6 이다 — 공용 부품의 py-8 이 남으면 상자가 커진다.
+    const emptyBox = screen.getByTestId('empty-state-display');
+    expect(emptyBox).toHaveClass('p-6');
+    expect(emptyBox).not.toHaveClass('py-8');
   });
 
   it('🚨 대기 탭은 조건과 무관한 전체 대기 건수를 배지로 보이고 보조기술에도 알린다 (DIP B5 F4)', async () => {

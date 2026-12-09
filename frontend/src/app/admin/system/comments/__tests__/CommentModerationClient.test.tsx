@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
 /**
  * 댓글 및 평가 관리 화면(허브 분해 H6). 종전 감시 허브 '사용자 의견 관리' 탭의 시험을 옮겼다 — 기대값(검색 없음, 확인 후 삭제,
@@ -119,6 +120,40 @@ describe('댓글 및 평가 관리', () => {
     await waitFor(() => expect(mocks.comments).toHaveBeenCalled());
     await screen.findByRole('button', { name: /다시 시도/ });
     expect(mocks.exported?.disabled).toBe(true);
+  });
+
+  // 앱의 조회 기본값은 쪽을 넘기는 동안 앞 쪽 응답을 자리표시로 남긴다 — 그 행은 지금 쪽의 결과가 아니다.
+  it('다음 쪽 응답을 기다리는 동안 앞 쪽 행이 남아 있어도 반출을 잠근다', async () => {
+    const client = createAppQueryClient();
+    const ui = () => <QueryClientProvider client={client}><CommentModerationClient /></QueryClientProvider>;
+    const view = render(ui());
+    expect(await screen.findByText('삭제할 댓글')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.exported?.disabled).toBe(false));
+
+    let resolveSecond!: (value: unknown) => void;
+    mocks.comments.mockReturnValueOnce(new Promise((resolve) => { resolveSecond = resolve; }));
+    mocks.query = 'page=2';
+    view.rerender(ui());
+    await waitFor(() => expect(mocks.comments).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+    expect(mocks.exported?.data).toHaveLength(1);
+    expect(mocks.exported?.disabled).toBe(true);
+
+    act(() => resolveSecond(page([{ ...commentRow, ansSn: 45, ansCn: '둘째 쪽 댓글' }])));
+    await waitFor(() => expect(mocks.exported?.disabled).toBe(false));
+    expect(screen.getByText('둘째 쪽 댓글')).toBeInTheDocument();
+  });
+
+  it('다시 조회가 실패하면 앞서 받은 행이 남아 있어도 반출을 잠근다', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><CommentModerationClient /></QueryClientProvider>);
+    expect(await screen.findByText('삭제할 댓글')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.exported?.disabled).toBe(false));
+
+    mocks.comments.mockRejectedValueOnce(new Error('재조회 실패'));
+    await act(async () => { await client.refetchQueries(); });
+    await waitFor(() => expect(mocks.exported?.disabled).toBe(true));
+    // 캐시된 행은 그대로 넘어오지만 지금 조건의 확인된 결과가 아니다.
+    expect(mocks.exported?.data).toHaveLength(1);
   });
 
   it('목록에서 숨겨지고 화면에서 복구할 수 없음을 확인한 뒤 삭제하고 상세를 닫는다', async () => {

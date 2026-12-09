@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BookOpen } from 'lucide-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -92,5 +93,32 @@ describe('지식 허브 게시판 셸', () => {
     expect(await screen.findByText('인기 문서를 불러오지 못했습니다.', undefined, { timeout: 5000 })).toHaveAttribute('role', 'alert');
     await waitFor(() => expect(screen.getAllByText('조회 실패')).toHaveLength(3));
     expect(screen.getByRole('tablist', { name: '지식 카테고리' })).toBeInTheDocument();
+  });
+
+  it('🚨 인기 문서·통계의 5xx 실패 안내 자리의 다시 시도는 그 조회만 다시 불러 패널을 채운다', async () => {
+    const serverError = () => Object.assign(new Error('HTTP 503'), { response: { status: 503 } });
+    mocks.getHotArticles.mockRejectedValue(serverError());
+    mocks.getStats.mockRejectedValue(serverError());
+    mocks.search = '';
+    const user = userEvent.setup();
+    render(<QueryClientProvider client={createAppQueryClient()}><KnowledgeHubClient /></QueryClientProvider>);
+
+    const hotAlert = await screen.findByText('인기 문서를 불러오지 못했습니다.', undefined, { timeout: 5000 });
+    await waitFor(() => expect(screen.getAllByText('조회 실패')).toHaveLength(3));
+    const articleCalls = mocks.getArticles.mock.calls.length;
+    mocks.getHotArticles.mockResolvedValue({ list: [{ pstSn: 7, bbsId: 'BBSMSTR_HOT', pstTtl: '복구된 인기 문서', inqCnt: 5 }] });
+    mocks.getStats.mockResolvedValue({ totalArticles: 12, totalViews: 34, topContributor: '복구 작성자' });
+
+    await user.click(within(hotAlert.parentElement as HTMLElement).getByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('복구된 인기 문서')).toBeInTheDocument();
+    expect(screen.queryByText('인기 문서를 불러오지 못했습니다.')).toBeNull();
+
+    const statsPanel = screen.getByText('게시판 이용 현황').closest('details') as HTMLElement;
+    await user.click(within(statsPanel).getByRole('button', { name: '다시 시도' }));
+    await waitFor(() => expect(within(statsPanel).queryAllByText('조회 실패')).toHaveLength(0));
+    expect(within(statsPanel).getByText('복구 작성자')).toBeInTheDocument();
+    expect(within(statsPanel).queryByRole('button', { name: '다시 시도' })).toBeNull();
+    // 보조 패널의 재시도는 주 목록을 다시 부르지 않는다.
+    expect(mocks.getArticles).toHaveBeenCalledTimes(articleCalls);
   });
 });

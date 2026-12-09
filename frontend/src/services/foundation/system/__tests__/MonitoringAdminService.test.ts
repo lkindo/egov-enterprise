@@ -155,6 +155,22 @@ describe('MonitoringAdminService — 액추에이터 모니터링 계약', () =>
       );
     });
 
+    // 503 이 받는 상태는 DOWN·OUT_OF_SERVICE 둘뿐이다 — 경계 양쪽을 짝으로 둔다.
+    it('503 이 UNKNOWN 을 말하면 조회 실패로 거부한다 — 확인한 상태로 받으면 화면이 실패 배너와 재시도를 생략한다', async () => {
+      actuatorClient.get.mockResolvedValueOnce({ data: { status: 'UNKNOWN' }, status: 503 });
+
+      await expect(monitoringAdminService.getHealth()).rejects.toThrow(
+        'Actuator health 응답이 계약과 일치하지 않습니다.',
+      );
+    });
+
+    it('503 에 실린 OUT_OF_SERVICE 본문은 실패가 아니라 장애 상태 값으로 돌려준다', async () => {
+      const health = { status: 'OUT_OF_SERVICE' };
+      actuatorClient.get.mockResolvedValueOnce({ data: health, status: 503 });
+
+      await expect(monitoringAdminService.getHealth()).resolves.toEqual(health);
+    });
+
     it('응답 봉투가 아니라 res.data 를 반환한다 — .data 를 빠뜨리면 화면이 HTTP status 200 을 헬스 상태로 읽는다', async () => {
       const health = { status: 'UP', components: { db: { status: 'UP' } } };
       actuatorClient.get.mockResolvedValueOnce({ data: health, status: 200 });

@@ -172,6 +172,8 @@ describe('캘린더 템플릿', () => {
       expect(region).toHaveAttribute('tabindex', '0');
       expect(region).toHaveClass('relative', 'overflow-x-auto');
       expect(region).toContainElement(screen.getByRole('link', { name: '9월 15일: 행사' }));
+      // 넘침을 만드는 것은 격자의 최소 폭이다 — 위 너비 대역은 넘침만 흉내 내고 격자와 무관하므로, 칸이 다시 눌리지 않는다는 것은 이 클래스로 본다.
+      expect(region.firstElementChild).toHaveClass('grid', 'grid-cols-7', 'min-w-[40rem]');
       unmount();
     } finally {
       scrollWidth.mockRestore();

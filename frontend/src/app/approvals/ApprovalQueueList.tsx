@@ -102,7 +102,7 @@ export function ApprovalQueueList({
       ) : list.length === 0 ? (
         // EmptyStateDisplay 는 role 이 없다 — 감싸는 상자가 상태 알림을 맡는다.
         <div role="status">
-          <EmptyStateDisplay message={emptyText} className="rounded-md border border-dashed border-border px-6" />
+          <EmptyStateDisplay message={emptyText} className="rounded-md border border-dashed border-border p-6" />
         </div>
       ) : (
         <ul aria-label={`${listLabel} 목록`} className="space-y-2">

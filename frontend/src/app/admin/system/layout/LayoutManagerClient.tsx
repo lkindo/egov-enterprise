@@ -21,7 +21,7 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/app/components/ui/toast';
 
 import {
-  DEFAULT_THEME_CONFIG, RADIUS_MULTIPLIER, buildTokenVars, parseBaseRadius,
+  DEFAULT_THEME_CONFIG, RADIUS_MULTIPLIER, applyThemeTokens, buildTokenVars, parseBaseRadius,
   parseSavedThemeSnapshot, readSavedThemeSnapshot, resetThemeTokens, restoreThemeTokens, subscribeSavedThemeConfig,
   writeSavedThemeConfig, type ThemeConfig,
 } from '@/lib/theme/layout-theme';
@@ -74,9 +74,10 @@ export default function LayoutManagerClient() {
 
   // --- 핸들러 ---
   const handleThemeSave = () => {
-    // 저장도 새 로드 복원(ThemeProvider)과 같은 가드를 쓴다 — 다크에서는 라이트에서 고른 색으로 다크 색을 덮지 않고,
-    //   기본색 그대로면 브랜드 프로필 색을 따른다. 반경은 모드와 무관하게 바로 적용한다.
-    restoreThemeTokens(themeConfig, resolvedTheme === 'dark');
+    // 다크에서는 새 로드 복원(ThemeProvider)과 같은 가드를 쓴다 — 라이트에서 고른 색으로 다크 색을 덮지 않고 반경만 적용한다.
+    //   라이트에서는 화면에 보이는 색을 그대로 적용한다 — 기본색과 같은 프리셋을 골라도 사용자가 고른 값이다.
+    if (resolvedTheme === 'dark') restoreThemeTokens(themeConfig, true);
+    else applyThemeTokens(themeConfig);
     const persisted = writeSavedThemeConfig(themeConfig);
     setDraftThemeConfig(persisted ? null : themeConfig);
     if (!persisted) {

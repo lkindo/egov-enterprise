@@ -17,30 +17,18 @@
  * 해독하기 어려운 형태로만 알려 준다.
  *
  * ── 예외 ────────────────────────────────────────────────────────────────────
- * 아래 두 파일은 실측으로 위험이 없어 목록에 남긴다. 목록에 없는 새 위반은 red 다.
+ * 지금은 예외가 없다. 새 위반은 red 다.
  * 예외를 늘리는 것이 곧 신호를 지우는 길이므로(H2), 추가할 때는 근거를 함께 적는다.
  */
 
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { keepInProjection } from '@/test-utils/projection';
 
 const SRC = join(__dirname, '..');
 
-/**
- * 잘라내도 되는 다이얼로그 — 폼도 푸터도 없어 내용이 늘어날 축이 없다.
- *
- *  - `session-expiry-warning`: 입력 0·DialogFooter 0 인 고정 크기 경고. `overflow-hidden` 은
- *    내부 카드의 둥근 모서리를 위한 것이다.
- *  - `cop/sms/selectSmsList`: `next.config.ts` 리다이렉트로 **도달 불가**한 별칭 화면이다
- *    (도달 불가 화면은 이행 대상이 아니다). 도달 가능해지면 함께 고친다.
- */
-// 선택하지 않은 기능의 파일은 생성물에서 투영으로 빠진다 — 원장에 있고 실제로 없는 파일만 뺀다(원본에서는 그대로다).
-const ALLOWED_CLIPPING = keepInProjection([
-  'app/components/ui/session-expiry-warning.tsx',
-  'app/cop/sms/selectSmsList/SmsHubClient.tsx',
-], file => join(SRC, file));
+/** 잘라내도 되는 다이얼로그(폼도 푸터도 없어 내용이 늘어날 축이 없는 창). 지금은 없다. */
+const ALLOWED_CLIPPING: string[] = [];
 
 const HEIGHT_BOUND = /max-h-\[[^\]]+\]|max-h-screen|max-h-full/;
 const SCROLLS = /overflow-y-auto|overflow-auto|overflow-y-scroll/;

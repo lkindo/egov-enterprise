@@ -382,6 +382,10 @@ describe('EventManagementClient 쓰기 권한 표시', () => {
     const prep = await screen.findByRole('textbox', { name: '준비사항' });
     await waitFor(() => expect(prep).toHaveValue('버스 2대'));
     expect(prep).toBeDisabled();
+    // 읽으러 연 본문이라 잠가도 공용 Textarea 의 disabled 흐림(opacity-50)을 받지 않고, 글자 크기는 다른 칸과 같은 본문 토큰이다.
+    expect(prep).toHaveClass('disabled:opacity-100', 'text-[length:var(--font-size-body)]', 'md:text-[length:var(--font-size-body)]');
+    expect(prep).not.toHaveClass('text-base');
+    expect(prep).not.toHaveClass('md:text-sm');
     expect(screen.queryByRole('button', { name: '변경 사항 저장' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '닫기' })).toBeInTheDocument();
   });

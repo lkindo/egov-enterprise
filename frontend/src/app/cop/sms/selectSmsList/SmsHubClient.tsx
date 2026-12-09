@@ -222,7 +222,7 @@ export default function SmsHubClient({
                   </Button>
                 </DialogTrigger>
                 {/* 기본 닫기가 첫 자식인 어두운 머리 띠 위에 놓인다 — 띠의 글자색을 주고, 호버 면(bg-muted)에서는 ghost 기본 글자색으로 돌린다. */}
-                <DialogContent className="sm:max-w-xl bg-card border-none shadow-[0_0_100px_rgba(0,0,0,0.1)] p-0 overflow-hidden rounded-lg [&>[data-slot=dialog-close]]:text-surface-inverse-foreground [&>[data-slot=dialog-close]]:hover:text-foreground">
+                <DialogContent className="sm:max-w-xl bg-card border-none shadow-[0_0_100px_rgba(0,0,0,0.1)] p-0 overflow-x-hidden overflow-y-auto rounded-lg [&>[data-slot=dialog-close]]:text-surface-inverse-foreground [&>[data-slot=dialog-close]]:hover:text-foreground">
                     <div className="bg-surface-inverse p-10 text-surface-inverse-foreground relative overflow-hidden">
                         <div className="absolute top-0 right-0 p-10 opacity-5 rotate-12 scale-150">
                             <Send size={150} />

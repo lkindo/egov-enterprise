@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -172,7 +172,8 @@ describe('NoteHubClient attachments', () => {
     }));
   });
 
-  it('첨부만 더해도 닫기 전에 묻고, 계속 쓰기를 고르면 창을 그대로 둔다', async () => {
+  // 계속 쓰기는 창만이 아니라 고른 파일도 지켜야 한다 — 이어서 보내면 처음 고른 그 파일이 올라간다.
+  it('첨부만 더해도 닫기 전에 묻고, 계속 쓰기를 고른 뒤 보내면 고른 파일이 그대로 올라간다', async () => {
     mocks.confirm.mockResolvedValue(false);
     renderWithQuery(<NoteHubClient />);
     fireEvent.click(await screen.findByRole('button', { name: /새 쪽지 쓰기/ }));
@@ -184,7 +185,19 @@ describe('NoteHubClient attachments', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: '모달 닫기' }));
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
     expect(screen.getByRole('dialog', { name: '쪽지 쓰기' })).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '받는 사람 고르기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '수신자 적용' }));
+    fireEvent.change(within(dialog).getByLabelText(/제목/), { target: { value: '이어 쓴 쪽지' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '보내기' }));
+
+    await waitFor(() => expect(mocks.uploadFiles).toHaveBeenCalledTimes(1));
+    const [uploaded] = mocks.uploadFiles.mock.calls[0] as [File[]];
+    expect(uploaded).toHaveLength(1);
+    expect(uploaded[0]).toBe(attachment);
+    await waitFor(() => expect(mocks.sendNote).toHaveBeenCalledWith(expect.objectContaining({ atchFileSn: 105 })));
   });
 
   it('쪽지 상세 모달에서 첨부파일 목록과 내려받기를 제공한다', async () => {

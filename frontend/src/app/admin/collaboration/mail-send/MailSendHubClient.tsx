@@ -104,12 +104,13 @@ export default function MailSendHubClient() {
    * [2026-09-26 DIP B5 F7] 이 배포에 SMTP 가 없으면 접수는 되지만 모든 메일이 실패로 기록된다. 보내기 전에 알린다.
    * 판정할 수 없으면(조회 중·실패) 경고하는 쪽으로 기운다 — 문자 작성 화면과 같은 규칙이다.
    */
-  const { data: deliveryStatus, isError: isDeliveryStatusError } = useQuery({
+  const { data: deliveryStatus, isError: isDeliveryStatusError, refetch: refetchDeliveryStatus } = useQuery({
     queryKey: ['mail-delivery-status'],
     queryFn: () => mailService.getDeliveryStatus(),
     // 이 조회도 발송 권한(MAIL_SEND)을 요구한다. 보낼 수 없는 사람에게 403 과 '설정을 확인하지 못했습니다' 를 띄우지 않는다.
     enabled: canSendMail,
-    // 실패는 아래 '설정을 확인하지 못했습니다' 고지가 알린다 — 보조 조회의 첫 5xx 로 작성 화면 전체를 오류 경계로 바꾸지 않는다.
+    // 실패는 아래 '설정을 확인하지 못했습니다' 고지와 그 자리의 '다시 시도'가 맡는다 — 보조 조회의 첫 5xx 로 작성 화면 전체를
+    //   오류 경계로 바꾸지 않아, 쓰던 내용을 둔 채 설정만 다시 확인할 수 있다.
     throwOnError: false,
   });
   const deliveryConfigured = deliveryStatus?.deliveryConfigured === true;
@@ -244,6 +245,11 @@ export default function MailSendHubClient() {
               <p className="font-normal">
                 발송을 누르면 요청은 이력에 남지만 결과가 ‘실패’로 기록될 수 있습니다. 발신 이력에서 확인할 수 있습니다.
               </p>
+              {!deliveryStatus && isDeliveryStatusError ? (
+                <Button type="button" size="sm" variant="outline" onClick={() => void refetchDeliveryStatus()}>
+                  다시 시도
+                </Button>
+              ) : null}
             </div>
           </div>
         ) : null}

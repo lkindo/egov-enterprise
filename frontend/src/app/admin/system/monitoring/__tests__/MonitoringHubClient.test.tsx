@@ -119,12 +119,20 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
   ),
 }));
 
-vi.mock('../components/MonitoringPanels', () => ({
-  NavButton: ({ label, active, onClick }: any) => (
-    <button type="button" role="tab" aria-selected={active} onClick={onClick}>{label}</button>
-  ),
-  StatusIndicator: ({ label, status }: any) => <span>{label}: {status}</span>,
-}));
+// 상태 카드는 실제 부품을 그린다 — 받은 상태값이 아니라 사용자가 읽는 문구('상태 미확인' 등)를 본다. 탭 단추만 대역이다.
+vi.mock('../components/MonitoringPanels', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../components/MonitoringPanels')>();
+  return {
+    ...actual,
+    NavButton: ({ label, active, onClick }: any) => (
+      <button type="button" role="tab" aria-selected={active} onClick={onClick}>{label}</button>
+    ),
+  };
+});
+
+/** 이름표(label)로 실제 상태 카드를 찾는다 — 카드 안에서 그 구성요소의 상태 문구를 읽는다. */
+const statusCard = (label: string) => screen.getByText(label, { selector: 'p' }).parentElement!.parentElement!;
+const findStatusCard = async (label: string) => (await screen.findByText(label, { selector: 'p' })).parentElement!.parentElement!;
 
 const auditRow = {
   sysLogSn: 11,
@@ -305,7 +313,7 @@ describe('MonitoringHubClient', () => {
     renderHub('tab=observability');
 
     expect(await screen.findByRole('alert')).toHaveTextContent('서버 상태 정보를 가져오지 못했습니다');
-    expect(screen.getByText('API 서버: UNKNOWN')).toBeInTheDocument();
+    expect(within(statusCard('API 서버')).getByText('상태 미확인')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     await waitFor(() => expect(mocks.health).toHaveBeenCalledTimes(2));
   });
@@ -322,16 +330,20 @@ describe('MonitoringHubClient', () => {
   });
 
   // 갱신이 실패하면 남아 있는 이전 응답(UP)으로 지시등을 그리지 않는다 — '상태 미확인' 제목과 한 화면에서 어긋난다.
-  it('UP 을 받은 뒤 갱신이 실패하면 지시등은 이전 UP 대신 UNKNOWN 이다', async () => {
+  it('UP 을 받은 뒤 갱신이 실패하면 상태 카드는 이전 UP 대신 상태 미확인이라고 말한다', async () => {
     renderHub('tab=observability');
-    expect(await screen.findByText('API 서버: UP')).toBeInTheDocument();
+    expect(await within(await findStatusCard('API 서버')).findByText('UP')).toBeInTheDocument();
 
     mocks.health.mockRejectedValue(new Error('actuator unavailable'));
     fireEvent.click(screen.getByRole('button', { name: '현재 탭 새로고침' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('서버 상태 정보를 가져오지 못했습니다');
-    expect(screen.getByText('API 서버: UNKNOWN')).toBeInTheDocument();
-    expect(screen.getByText('데이터베이스: UNKNOWN')).toBeInTheDocument();
+    for (const label of ['API 서버', '데이터베이스']) {
+      const card = statusCard(label);
+      expect(within(card).getByText('상태 미확인')).toBeInTheDocument();
+      expect(within(card).queryByText('UP')).toBeNull();
+      expect(within(card).queryByText('UNKNOWN')).toBeNull();
+    }
     expect(screen.getByText('시스템 상태 미확인')).toBeInTheDocument();
   });
 
@@ -353,15 +365,16 @@ describe('MonitoringHubClient', () => {
     // 앱 QueryClient 는 5xx 를 한 번 다시 보낸 뒤(기본 지연 1초) 실패를 확정한다.
     expect(await screen.findByRole('alert', {}, { timeout: 4000 })).toHaveTextContent('서버 상태 정보를 가져오지 못했습니다');
     expect(screen.queryByText('오류 경계')).toBeNull();
-    expect(screen.getByText('API 서버: UNKNOWN')).toBeInTheDocument();
+    expect(within(statusCard('API 서버')).getByText('상태 미확인')).toBeInTheDocument();
   });
 
   // 기본 백엔드에는 Redis 가 없다 — 응답에 없는 구성요소를 늘 '미확인' 카드로 그리면 정상(UP) 제목과 한 화면에서 어긋난다.
   it('health 응답에 redis 가 없으면 Redis 카드를 그리지 않고 두 카드로 격자를 채운다', async () => {
     renderHub('tab=observability');
 
-    const apiCard = await screen.findByText('API 서버: UP');
-    expect(screen.getByText('데이터베이스: UP')).toBeInTheDocument();
+    const apiCard = await findStatusCard('API 서버');
+    expect(await within(apiCard).findByText('UP')).toBeInTheDocument();
+    expect(within(statusCard('데이터베이스')).getByText('UP')).toBeInTheDocument();
     expect(screen.queryByText(/Redis/)).toBeNull();
     expect(apiCard.parentElement).toHaveClass('md:grid-cols-2');
     expect(apiCard.parentElement).not.toHaveClass('md:grid-cols-3');
@@ -374,7 +387,8 @@ describe('MonitoringHubClient', () => {
     });
     renderHub('tab=observability');
 
-    const redisCard = await screen.findByText('Redis 캐시: DOWN');
+    const redisCard = await findStatusCard('Redis 캐시');
+    expect(await within(redisCard).findByText('DOWN')).toBeInTheDocument();
     expect(redisCard.parentElement).toHaveClass('md:grid-cols-3');
   });
 

@@ -101,7 +101,7 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
       "flex items-center justify-between gap-3 px-3 py-2.5 text-[13px] font-bold tracking-tight rounded-[var(--radius-hub-item)] transition-all duration-300 w-full group focus-visible:outline-none relative hover:translate-x-1 hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground",
       isActive
         ? "bg-surface-inverse text-surface-inverse-foreground shadow-xl dark:bg-accent dark:text-accent-foreground"
-        : "text-muted-foreground hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground",
+        : "text-muted-foreground",
       isRestricted && "opacity-40 cursor-not-allowed grayscale",
       hasChildren && !isNonNavigable && "pr-12",
       depth === 1 && "pl-10",

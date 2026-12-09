@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { http, HttpResponse } from 'msw';
+import { server } from '@/mocks/server';
 import SatisfactionSection from '../SatisfactionSection';
 import { satisfactionService } from '@/services/business/board/SatisfactionService';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
@@ -175,21 +177,38 @@ describe('SatisfactionSection', () => {
     expect(within(failure).getByRole('button', { name: '다시 시도' })).toBeEnabled();
   });
 
-  it('평균 첫 조회가 5xx 로 실패해도 오류 경계로 올리지 않고 목록은 그대로 보인다', async () => {
-    mocked.average.mockRejectedValue(http503());
-    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]);
-
-    const queryClient = renderWithAppClient();
-
-    expect(await screen.findByText('좋아요')).toBeInTheDocument();
-    await waitFor(
-      () => expect(queryClient.getQueryState(['satisfaction-average', 'BBS_01', 1])?.status).toBe('error'),
-      { timeout: 5000 },
+  /*
+    평균 구획에는 인라인 실패 안내가 없다 — 실패는 API 클라이언트의 전역 알림(api-error)이 알린다. 평균만 실제 서비스와
+    인터셉터를 지나게 해, 그 요청에 알림을 끄는 옵션이 붙으면 실패가 아무에게도 알려지지 않는 것을 붉게 잡는다.
+  */
+  it('평균 첫 조회가 5xx 로 실패해도 오류 경계로 올리지 않고 전역 알림으로 알리며 목록은 그대로 보인다', async () => {
+    const actual = await vi.importActual<typeof import('@/services/business/board/SatisfactionService')>(
+      '@/services/business/board/SatisfactionService',
     );
-    // 실패 상태로 다시 그린 뒤에 본다 — 승격되면 이 렌더에서 던져 구획이 사라진다.
-    await act(async () => {});
-    expect(screen.getByText('좋아요')).toBeInTheDocument();
-    expect(screen.queryByText('아직 평가가 없습니다')).not.toBeInTheDocument();
+    mocked.average.mockImplementation(actual.satisfactionService.average);
+    server.use(http.get('*/api/v1/boards/:bbsId/posts/:pstSn/satisfactions/average', () => new HttpResponse(null, { status: 503 })));
+    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]);
+    const apiErrors: Array<{ status?: number }> = [];
+    const onApiError = (event: Event) => apiErrors.push((event as CustomEvent<{ status?: number }>).detail);
+    window.addEventListener('api-error', onApiError);
+
+    try {
+      const queryClient = renderWithAppClient();
+
+      expect(await screen.findByText('좋아요')).toBeInTheDocument();
+      await waitFor(
+        () => expect(queryClient.getQueryState(['satisfaction-average', 'BBS_01', 1])?.status).toBe('error'),
+        { timeout: 5000 },
+      );
+      // 실패 상태로 다시 그린 뒤에 본다 — 승격되면 이 렌더에서 던져 구획이 사라진다.
+      await act(async () => {});
+      expect(apiErrors.length).toBeGreaterThan(0);
+      expect(apiErrors.every((detail) => detail.status === 503)).toBe(true);
+      expect(screen.getByText('좋아요')).toBeInTheDocument();
+      expect(screen.queryByText('아직 평가가 없습니다')).not.toBeInTheDocument();
+    } finally {
+      window.removeEventListener('api-error', onApiError);
+    }
   });
 
   /** 별점 없이 제출하면 서버까지 가지 않는다 — 서버는 어차피 거부하지만 왕복이 낭비다. */

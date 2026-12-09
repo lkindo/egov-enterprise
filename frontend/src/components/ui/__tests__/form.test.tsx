@@ -143,7 +143,7 @@ describe('form accessibility contract', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('저장할 수 없습니다.');
   });
 
-  it('오류 이동 단추는 접힌 문구의 첫 줄에 글머리표를 두고 낱말 중간에서 끊지 않으며, 강제 색상 모드에서도 초점이 보인다', () => {
+  it('오류 이동 단추는 접힌 문구의 첫 줄에 글머리표를 두고 어절 단위로 줄을 바꾸되 칸보다 긴 어절은 끊으며, 강제 색상 모드에서도 초점이 보인다', () => {
     render(
       <FormErrorSummary
         errors={{ userNm: '이름을 입력하세요.' }}
@@ -154,7 +154,8 @@ describe('form accessibility contract', () => {
 
     const button = screen.getByRole('button', { name: /사용자 이름.*이름을 입력하세요/ });
     // inline-block 은 마지막 줄이 기준선이라, 위로 맞추지 않으면 글머리표가 접힌 문구의 끝줄에 붙는다.
-    expect(button).toHaveClass('align-top', 'break-keep', 'focus-visible:outline-hidden', 'focus-visible:ring-2');
+    // break-keep 만 두면 공백 없는 긴 필드 이름·서버 문구가 칸을 넘친다 — 긴 어절은 아무 데서나 끊는다.
+    expect(button).toHaveClass('align-top', 'break-keep', '[overflow-wrap:anywhere]', 'focus-visible:outline-hidden', 'focus-visible:ring-2');
     expect(button.className.split(/\s+/).filter((token) => token.split(':').pop() === 'outline-none')).toEqual([]);
   });
 });

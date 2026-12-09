@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -112,6 +112,37 @@ describe('DialogContent 닫힘 뒤 초점', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+
+  it('초점이 다른 입력에 있는 채 DialogTrigger 로 열어도, 닫으면 직전 초점이 아니라 트리거로 돌아온다', async () => {
+    const user = userEvent.setup();
+    render(
+      <>
+        <input aria-label="검색어" />
+        <Dialog>
+          <DialogTrigger>트리거로 열기</DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>트리거 창</DialogTitle>
+              <DialogDescription>설명</DialogDescription>
+            </DialogHeader>
+          </DialogContent>
+        </Dialog>
+      </>,
+    );
+    const search = screen.getByRole('textbox', { name: '검색어' });
+    const trigger = screen.getByRole('button', { name: '트리거로 열기' });
+
+    // fireEvent.click 은 초점을 옮기지 않는다 — 열릴 때의 활성 요소(검색어)와 실제 트리거가 갈린다.
+    search.focus();
+    fireEvent.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: '트리거 창' });
+    await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement));
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(search).not.toHaveFocus();
   });
 });
 

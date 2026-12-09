@@ -66,16 +66,20 @@ describe('Hub 공통 컴포넌트', () => {
     expect(tokens).toEqual(expect.arrayContaining(['text-white', 'dark:text-background']));
   });
 
-  // 흰색 고정 면은 다크 모드에서 흰 카드로 튄다 — 골격 카드도 테마의 카드 면·경계 토큰을 쓴다.
-  it('지표 골격 카드는 테마 카드 면을 쓰고 흰색 고정 면을 쓰지 않는다', () => {
+  // 라이트는 반투명 흰 면·블러를 그대로 두고, 흰색 고정 면이 흰 카드로 튀는 다크에서만 테마의 카드 면·경계 토큰을 얹는다.
+  it('지표 골격 카드는 라이트 면을 보존하고 다크에서만 테마 카드 면을 쓴다', () => {
     const { container } = render(<HubMetricSkeleton />);
     const cards = container.querySelectorAll('[data-slot="card"]');
 
     expect(cards).toHaveLength(4);
     for (const card of cards) {
       const tokens = (card.getAttribute('class') ?? '').split(/\s+/);
-      expect(tokens).toEqual(expect.arrayContaining(['bg-card', 'border-border']));
-      expect(tokens.filter((token) => /^(bg|border)-white/.test(token))).toEqual([]);
+      // 라이트 보존 — 무접두 면·경계·블러는 기존 값이고, 무접두 테마 면(bg-card)은 병합에서 밀려나 남지 않는다.
+      expect(tokens).toEqual(expect.arrayContaining(['bg-white/60', 'backdrop-blur-xl', 'border-white/5']));
+      expect(tokens).not.toContain('bg-card');
+      expect(tokens).not.toContain('border-border');
+      // 다크 보정 — 흰색 고정 면 대신 카드 면·경계 토큰.
+      expect(tokens).toEqual(expect.arrayContaining(['dark:bg-card', 'dark:border-border']));
     }
   });
 });

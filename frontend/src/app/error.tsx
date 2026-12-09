@@ -48,8 +48,7 @@ export default function Error({
                     <Button
                         onClick={handleReset}
                         size="lg"
-                        // 호버 면은 Button destructive 변형과 같은 섞은 불투명 색이다 — 반투명(/90)은 아래 면이 비쳐 흰 글자 대비가 떨어진다.
-                        className="rounded-lg font-bold bg-destructive hover:bg-[color-mix(in_oklab,var(--color-destructive)_90%,var(--color-foreground))] text-white shadow-xl shadow-destructive/20 gap-2"
+                        className="rounded-lg font-bold bg-destructive hover:bg-destructive/90 text-white shadow-xl shadow-destructive/20 gap-2"
                     >
                         <RotateCcw size={20} /> {t('retryFull')}
                     </Button>

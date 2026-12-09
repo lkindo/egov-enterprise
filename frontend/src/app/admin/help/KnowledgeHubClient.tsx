@@ -208,15 +208,15 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
     }),
   });
 
-  // 인기 문서·통계는 보조 패널이다. 실패는 패널 안('인기 문서를 불러오지 못했습니다'·'조회 실패')이 알린다 —
-  //   첫 조회의 5xx 로 주 목록까지 오류 경계로 바꾸지 않는다.
-  const { data: hotData, isError: isHotError, isPending: isHotPending } = useQuery({
+  // 인기 문서·통계는 보조 패널이다. 실패는 패널 안('인기 문서를 불러오지 못했습니다'·'조회 실패')이 알리고 그 자리의 '다시 시도'가
+  //   그 조회만 다시 부른다 — 첫 조회의 5xx 로 주 목록까지 오류 경계로 바꾸지 않는다.
+  const { data: hotData, isError: isHotError, isPending: isHotPending, refetch: refetchHot } = useQuery({
     queryKey: [...knowledgeKeys.hotRoot, activeCategory],
     queryFn: () => knowledgeService.getHotArticles(currentBbsId),
     throwOnError: false,
   });
 
-  const { data: statsData, isError: isStatsError, isLoading: isStatsLoading } = useQuery({
+  const { data: statsData, isError: isStatsError, isLoading: isStatsLoading, refetch: refetchStats } = useQuery({
     queryKey: [...knowledgeKeys.statsRoot, activeCategory],
     queryFn: () => knowledgeService.getStats(currentBbsId),
     throwOnError: false,
@@ -434,7 +434,12 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <AsideSection title="인기 문서" description="조회수가 높은 문서" icon={TrendingUp}>
             {isHotError ? (
-              <p role="alert" className="py-6 text-center text-[length:var(--font-size-body)] text-destructive-emphasis">인기 문서를 불러오지 못했습니다.</p>
+              <div className="flex flex-col items-center gap-2 py-6">
+                <p role="alert" className="text-center text-[length:var(--font-size-body)] text-destructive-emphasis">인기 문서를 불러오지 못했습니다.</p>
+                <Button type="button" size="sm" variant="outline" onClick={() => void refetchHot()}>
+                  다시 시도
+                </Button>
+              </div>
             ) : isHotPending ? (
               // 첫 응답 전(오프라인 멈춤 포함)에는 문서가 없다고 단정하지 않는다.
               <p role="status" className="py-6 text-center text-[length:var(--font-size-body)] text-muted-foreground">인기 문서를 불러오는 중입니다.</p>
@@ -526,6 +531,13 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
               desc="게시글 등록이 가장 많은 사용자"
             />
           </div>
+          {isStatsError ? (
+            <div className="flex justify-end border-t border-border px-[var(--filter-pad)] py-2">
+              <Button type="button" size="sm" variant="outline" onClick={() => void refetchStats()}>
+                다시 시도
+              </Button>
+            </div>
+          ) : null}
         </details>
       </WorkListPage>
 

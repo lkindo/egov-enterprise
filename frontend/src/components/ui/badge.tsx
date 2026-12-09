@@ -9,12 +9,11 @@ const badgeVariants = cva(
  {
  variants: {
  variant: {
- // 링크 배지의 호버 면은 Button 과 같은 불투명 혼합색이다(반투명 /90 은 krds 라이트·premium 다크에서 글자 AA 미달).
- default: "bg-primary text-primary-foreground [a&]:hover:bg-[color-mix(in_oklab,var(--color-primary)_90%,var(--color-foreground))]",
+ default: "bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
  secondary:
  "bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90",
  destructive:
- "bg-destructive text-destructive-foreground [a&]:hover:bg-[color-mix(in_oklab,var(--color-destructive)_90%,var(--color-foreground))] focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
+ "bg-destructive text-destructive-foreground [a&]:hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
  outline:
  "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
  ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",

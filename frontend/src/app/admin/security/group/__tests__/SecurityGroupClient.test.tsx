@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import SecurityGroupClient from '../SecurityGroupClient';
+import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
 
 const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
@@ -20,7 +21,18 @@ const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
 
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
-vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
+// 미저장 닫기 확인의 실제 경로(공용 모달 → 화면의 닫기 가드 → 확인 창)를 보는 시험만 realUi.on 으로 실제 부품을 쓴다.
+const realUi = vi.hoisted(() => ({ on: false }));
+vi.mock('@/app/components/ui/confirm-modal', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/app/components/ui/confirm-modal')>();
+  return {
+    ...actual,
+    useConfirm: () => {
+      const realConfirm = actual.useConfirm();
+      return realUi.on ? realConfirm : mocks.confirm;
+    },
+  };
+});
 vi.mock('@/services/foundation/system/GroupAdminService', () => ({
   groupAdminService: {
     getGroupList: mocks.list,
@@ -43,16 +55,23 @@ vi.mock('@/components/ui/hub/HubMetrics', () => ({
   HubMetricCard: ({ title, value }: any) => <span>{title}: {value}</span>,
 }));
 // '창 닫기' 는 실제 모달의 Esc·배경·X 닫기 요청을 대신한다 — closeDisabled 면 요청이 막힌다(실제 모달과 같다).
-vi.mock('@/app/components/ui/standard-modal', () => ({
-  StandardModal: ({ isOpen, title, children, onClose, closeDisabled }: any) => isOpen
-    ? (
-      <section aria-label={title}>
-        <button type="button" disabled={closeDisabled} onClick={onClose}>창 닫기</button>
-        {children}
-      </section>
-    )
-    : null,
-}));
+vi.mock('@/app/components/ui/standard-modal', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/app/components/ui/standard-modal')>();
+  return {
+    StandardModal: (props: any) => {
+      if (realUi.on) return <actual.StandardModal {...props} />;
+      const { isOpen, title, children, onClose, closeDisabled } = props;
+      return isOpen
+        ? (
+          <section aria-label={title}>
+            <button type="button" disabled={closeDisabled} onClick={onClose}>창 닫기</button>
+            {children}
+          </section>
+        )
+        : null;
+    },
+  };
+});
 vi.mock('@/app/components/ui/standard-form', () => ({
   FormField: ({ label, children, error, htmlFor }: any) => (
     <div>
@@ -116,7 +135,9 @@ function renderClient() {
   });
   return render(
     <QueryClientProvider client={client}>
-      <SecurityGroupClient />
+      <ConfirmProvider>
+        <SecurityGroupClient />
+      </ConfirmProvider>
     </QueryClientProvider>,
   );
 }
@@ -134,6 +155,7 @@ function deferred<T>() {
 describe('SecurityGroupClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    realUi.on = false;
     auth.permissions = FULL_PERMISSIONS;
     mocks.confirm.mockResolvedValue(true);
     mocks.list.mockResolvedValue({ list: [group, unnamedGroup], page: 1, size: 10, total: 12, totalPage: 2 });
@@ -250,6 +272,32 @@ describe('SecurityGroupClient', () => {
     fireEvent.click(screen.getByRole('button', { name: '취소' }));
     await waitFor(() => expect(screen.queryByRole('region', { name: '분류 그룹 등록' })).toBeNull());
     expect(mocks.confirm).toHaveBeenCalledTimes(3);
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  // 대역 '창 닫기' 대신 실제 공용 모달의 Esc 닫기 요청과 실제 확인 창을 거친다 — 모달이 화면의 닫기 가드를 지나지 않으면 묻지 않고
+  //   닫힌다. 이 창 본문은 form 이 아니라 모달의 자동 입력 감지가 세지 않으므로, 확인은 화면의 가드가 한 번만 묻는다.
+  it('실제 공용 모달에서 값을 바꾸고 Esc 로 닫으면 미저장 확인이 한 번만 열리고, 버리면 창이 닫힌다', async () => {
+    realUi.on = true;
+    renderClient();
+    await screen.findByText('관리자 그룹');
+    fireEvent.click(screen.getByRole('button', { name: /분류 그룹 등록/ }));
+    const modal = screen.getByRole('dialog', { name: '분류 그룹 등록' });
+    const groupName = within(modal).getByPlaceholderText('그룹 명칭 입력');
+    fireEvent.change(groupName, { target: { value: '작성 중 그룹' } });
+
+    fireEvent.keyDown(modal, { key: 'Escape' });
+    expect(await screen.findAllByRole('heading', { name: '저장하지 않은 변경' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '계속 편집' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '저장하지 않은 변경' })).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: '분류 그룹 등록' })).toBeInTheDocument();
+    expect(groupName).toHaveValue('작성 중 그룹');
+
+    fireEvent.keyDown(modal, { key: 'Escape' });
+    expect(await screen.findAllByRole('heading', { name: '저장하지 않은 변경' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '변경 버리고 닫기' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '분류 그룹 등록' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('heading', { name: '저장하지 않은 변경' })).not.toBeInTheDocument();
     expect(mocks.create).not.toHaveBeenCalled();
   });
 

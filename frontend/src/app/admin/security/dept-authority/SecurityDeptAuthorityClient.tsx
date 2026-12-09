@@ -32,7 +32,8 @@ export default function SecurityDeptAuthorityClient() {
   const groups = useQuery({ queryKey: [...scope, 'groups'], queryFn: () => authorizationAdminService.getGroups(), enabled: canRead, retry: false });
   const roster = useQuery({ queryKey: [...scope, 'department-memberships', selectedDepartment], queryFn: () => authorizationAdminService.getDepartmentMemberships(selectedDepartment), enabled: canRead && !!selectedDepartment, retry: false });
   const error = departments.error || groups.error || roster.error;
-  const shownDepartments = (departments.data ?? []).filter((department) => `${department.name} ${department.id}`.includes(filter));
+  const keyword = filter.trim();
+  const shownDepartments = (departments.data ?? []).filter((department) => `${department.name} ${department.id}`.includes(keyword));
   const refresh = async () => { await queryClient.invalidateQueries({ queryKey: authorizationKeys.all }); };
   return (
     <WorkListPage title="부서별 그룹 배정" description="부서 구성원을 확인한 뒤 선택한 사용자에게 그룹을 추가하거나 회수합니다." breadcrumbItems={[{ label: '보안' }, { label: '부서별 권한 그룹' }]}
@@ -43,7 +44,7 @@ export default function SecurityDeptAuthorityClient() {
         <MasterDetailLayout>
           <section aria-label="부서 목록"><h2 className="mb-3 font-semibold">부서</h2>{departments.isPending && <p role="status">부서를 불러오는 중입니다…</p>}
             <ul className="space-y-2">{shownDepartments.map((department) => <li key={department.id}><Button type="button" variant={selectedDepartment === department.id ? 'secondary' : 'outline'} className="w-full justify-start" data-a2-master-item aria-current={selectedDepartment === department.id ? 'true' : undefined} aria-pressed={selectedDepartment === department.id} onClick={() => setSelectedDepartment(department.id)}>{department.name}</Button></li>)}</ul>
-            {departments.isSuccess && shownDepartments.length === 0 && <p role="status" className="text-sm">{emptyResultMessage(filter, '등록된 부서가 없습니다.')}</p>}
+            {departments.isSuccess && shownDepartments.length === 0 && <p role="status" className="text-sm">{emptyResultMessage(keyword, '등록된 부서가 없습니다.')}</p>}
           </section>
           <div data-a2-detail tabIndex={-1}>{selectedDepartment && roster.data && groups.data && !roster.isError && !groups.isError ? <DepartmentMembershipEditor key={`${user?.id}:${user?.authorizationVersion}:${selectedDepartment}`} snapshot={roster.data} groups={groups.data} refreshing={roster.isFetching || groups.isFetching} onRefresh={refresh} />
             : <p role="status" className="rounded-lg border border-border p-4 text-sm">{selectedDepartment && roster.isFetching ? '부서 전체 구성원과 그룹을 불러오는 중입니다…' : '부서를 선택하세요.'}</p>}</div>
@@ -71,6 +72,9 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
   const complete = baseline.complete === true && baseline.version.length > 0 && baseline.users.every((member) => member.complete === true && member.version.length > 0);
   const writable = canPermission(user, 'AUTHRT_ASSIGN') && currentBaseline && complete && !refreshing && !pending;
   const validSelection = selectedUsers.size > 0 && [...selectedUsers].every((id) => baseline.users.some((member) => member.userId === id)) && groups.some((group) => group.code === groupCode) && !(action === 'ADD' && groupCode === 'ROLE_ANONYMOUS');
+  // 서버는 그룹을 코드로 식별하고 이름이 겹치는 것을 허용한다 — 이름이 겹치는 그룹만 코드를 붙여 선택지와 확인문에서 가른다.
+  const sharedNames = new Set(groups.map((group) => group.name).filter((name, index, names) => names.indexOf(name) !== index));
+  const groupLabel = (group: AuthorizationGroupSummary) => (sharedNames.has(group.name) ? `${group.name} (${group.code})` : group.name);
   const save = async () => {
     if (!writable || !validSelection || pendingRef.current) return;
     const validated = validation.validate({ userIds: [...selectedUsers].sort(), groupCode, action, version: baseline.version, complete: true });
@@ -78,7 +82,8 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
     pendingRef.current = true;
     setPending(true);
     try {
-      const groupName = groups.find((group) => group.code === groupCode)?.name ?? groupCode;
+      const selectedGroup = groups.find((group) => group.code === groupCode);
+      const groupName = selectedGroup ? groupLabel(selectedGroup) : groupCode;
       const approved = await confirm({ title: '부서 사용자 그룹 변경', message: action === 'ADD' ? `선택한 ${selectedUsers.size}명에게 ${groupName} 그룹을 추가합니다. 다른 그룹은 유지됩니다.` : `선택한 ${selectedUsers.size}명에게서 ${groupName} 그룹을 회수합니다. 다른 그룹은 유지됩니다.`, confirmText: action === 'REMOVE' ? '권한 회수' : '그룹 배정', variant: action === 'REMOVE' ? 'destructive' : 'default' });
       if (!approved) return;
       const updated = await authorizationAdminService.updateDepartmentMemberships(baseline.departmentId, validated);
@@ -100,7 +105,7 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
       {!complete && <p role="alert">전체 명부를 확인하지 못해 변경할 수 없습니다.</p>}
       <FormErrorSummary errors={validation.errors} labels={labels} onNavigate={validation.focusError} />
       <div className="flex flex-wrap gap-4">
-        <label className="space-y-1 text-sm">권한 그룹<NativeSelect className="block" aria-label="권한 그룹" {...validation.fieldProps('groupCode')} value={groupCode} disabled={!writable} onChange={(event) => { setGroupCode(event.target.value); validation.clearError('groupCode'); }}><option value="">그룹 선택</option>{groups.filter((group) => action === 'REMOVE' || group.code !== 'ROLE_ANONYMOUS').map((group) => <option key={group.code} value={group.code}>{group.name}</option>)}</NativeSelect><span className="block text-destructive-emphasis" {...validation.messageProps('groupCode')} /></label>
+        <label className="space-y-1 text-sm">권한 그룹<NativeSelect className="block" aria-label="권한 그룹" {...validation.fieldProps('groupCode')} value={groupCode} disabled={!writable} onChange={(event) => { setGroupCode(event.target.value); validation.clearError('groupCode'); }}><option value="">그룹 선택</option>{groups.filter((group) => action === 'REMOVE' || group.code !== 'ROLE_ANONYMOUS').map((group) => <option key={group.code} value={group.code}>{groupLabel(group)}</option>)}</NativeSelect><span className="block text-destructive-emphasis" {...validation.messageProps('groupCode')} /></label>
         <label className="space-y-1 text-sm">변경 방식<NativeSelect className="block" aria-label="변경 방식" {...validation.fieldProps('action')} value={action} disabled={!writable} onChange={(event) => { setAction(event.target.value as 'ADD' | 'REMOVE'); if (groupCode === 'ROLE_ANONYMOUS') setGroupCode(''); }}><option value="ADD">그룹 추가</option><option value="REMOVE">그룹 회수</option></NativeSelect><span className="block text-destructive-emphasis" {...validation.messageProps('action')} /></label>
       </div>
       <p className="text-sm text-muted-foreground">{action === 'ADD' ? '선택한 사용자에게 지정한 그룹만 추가합니다.' : '선택한 사용자에게서 지정한 그룹만 회수합니다.'} 다른 그룹 배정은 유지됩니다.</p>

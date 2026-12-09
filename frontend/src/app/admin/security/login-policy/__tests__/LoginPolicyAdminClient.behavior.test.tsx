@@ -59,7 +59,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
 }));
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => open ? <>{children}</> : null,
-  DialogContent: ({ children }: { children: ReactNode }) => <section>{children}</section>,
+  DialogContent: ({ children, className }: { children: ReactNode; className?: string }) => <section data-slot="dialog-content" className={className}>{children}</section>,
   DialogHeader: ({ children }: { children: ReactNode }) => <header>{children}</header>,
   DialogTitle: ({ children }: { children: ReactNode }) => <h2>{children}</h2>,
   DialogFooter: ({ children }: { children: ReactNode }) => <footer>{children}</footer>,
@@ -212,6 +212,15 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     }
     // 어두운 머리 띠 위 보조 글자는 그 띠의 보조 글자 토큰을 쓴다.
     expect(screen.getByText('로그인 ID: tester')).toHaveClass('text-surface-inverse-muted');
+  });
+
+  it('머리 띠 위 닫기(X)는 띠 글자색을 쓰고, 호버로 밝은 바탕이 깔리면 본문 글자색으로 바뀐다', async () => {
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '테스트 사용자 로그인 정책 수정' }));
+    const dialog = screen.getByText('로그인 ID: tester').closest('[data-slot="dialog-content"]');
+    expect(dialog).toHaveClass('[&>[data-slot=dialog-close]]:text-surface-inverse-foreground');
+    expect(dialog).toHaveClass('[&>[data-slot=dialog-close]]:hover:text-foreground');
   });
 
   it('저장하는 동안 단추는 정책 저장 중임을 말하고 다시 누를 수 없다', async () => {

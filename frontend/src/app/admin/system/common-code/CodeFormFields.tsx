@@ -95,7 +95,7 @@ export function CodeClusterFields({
           <FormItem className="space-y-1.5">
             <FormLabel className="text-xs font-bold text-foreground">분류 설명</FormLabel>
             <FormControl>
-              <Textarea {...field} maxLength={4000} className="min-h-[120px] resize-none p-4 text-xs font-bold" placeholder="이 분류가 무엇을 묶는지 설명 (최대 4000자)" />
+              <Textarea {...field} maxLength={4000} className="min-h-[120px] resize-none p-4 text-xs md:text-xs font-bold" placeholder="이 분류가 무엇을 묶는지 설명 (최대 4000자)" />
             </FormControl>
             <FormMessage className="text-xs font-bold text-destructive-emphasis" />
           </FormItem>
@@ -219,7 +219,7 @@ export function CodeGroupFields({
           <FormItem className="space-y-1.5">
             <FormLabel className="text-xs font-bold text-foreground">그룹 설명</FormLabel>
             <FormControl>
-              <Textarea {...field} maxLength={4000} className="min-h-[120px] resize-none p-4 text-xs font-bold" placeholder="이 그룹의 용도와 제약 설명 (최대 4000자)" />
+              <Textarea {...field} maxLength={4000} className="min-h-[120px] resize-none p-4 text-xs md:text-xs font-bold" placeholder="이 그룹의 용도와 제약 설명 (최대 4000자)" />
             </FormControl>
             <FormMessage className="text-xs font-bold text-destructive-emphasis" />
           </FormItem>
@@ -345,7 +345,7 @@ export function CodeDetailFields({
                 <Textarea
                   {...field}
                   maxLength={4000}
-                  className="min-h-[160px] resize-none p-6 text-xs font-bold"
+                  className="min-h-[160px] resize-none p-6 text-xs md:text-xs font-bold"
                   placeholder="코드 사용처 및 시스템 제약 조건 설명... (최대 4000자)"
                 />
               </FormControl>

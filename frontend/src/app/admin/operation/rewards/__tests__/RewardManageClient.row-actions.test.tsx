@@ -257,6 +257,11 @@ describe('포상 쓰기 권한 표시', () => {
     const scope = within(await screen.findByRole('region', { name: '포상 기록 상세' }));
     expect(scope.getByRole('textbox', { name: /^포상 명칭/ })).toHaveValue('모범 사원상');
     expect(scope.getByRole('textbox', { name: /^포상 명칭/ })).toBeDisabled();
+    // 공적 내용은 읽으러 연 본문이라 잠가도 공용 Textarea 의 disabled 흐림(opacity-50)을 받지 않는다.
+    const merit = scope.getByRole('textbox', { name: /^공적 내용/ });
+    expect(merit).toHaveValue('공적 내용');
+    expect(merit).toBeDisabled();
+    expect(merit).toHaveClass('disabled:opacity-100');
     // 조회 전용 창에서는 수상자를 바꿀 수 없다.
     expect(scope.getByRole('button', { name: '수상자 변경' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: '수정 저장' })).not.toBeInTheDocument();

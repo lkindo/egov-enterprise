@@ -443,8 +443,9 @@ export default function LoginPolicyAdminClient() {
           else unsavedGuard.requestClose();
         }}
       >
-        {/* 기본 닫기(X)는 첫 자식인 어두운 머리 띠 위에 놓인다 — 띠의 글자색을 받아야 띠 위에서 보인다. */}
-        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg border-none shadow-2xl p-0 [&>[data-slot=dialog-close]]:text-surface-inverse-foreground">
+        {/* 기본 닫기(X)는 첫 자식인 어두운 머리 띠 위에 놓인다 — 띠의 글자색을 받아야 띠 위에서 보인다.
+            호버하면 닫기 단추가 밝은 바탕(bg-muted)을 깔므로 그때는 본문 글자색으로 바꾼다(띠 글자색과 그 바탕이 같은 테마가 있다). */}
+        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg border-none shadow-2xl p-0 [&>[data-slot=dialog-close]]:text-surface-inverse-foreground [&>[data-slot=dialog-close]]:hover:text-foreground">
           <div className="bg-surface-inverse p-8 text-surface-inverse-foreground flex items-center justify-between">
             <div className="space-y-1">
               <DialogHeader>

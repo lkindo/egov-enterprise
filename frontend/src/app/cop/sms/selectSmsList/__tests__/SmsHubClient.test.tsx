@@ -318,6 +318,15 @@ describe('SmsHubClient send validation', () => {
     );
   });
 
+  // 창은 화면 높이를 넘지 않고 그 안에서 세로로 스크롤된다 — 호출부가 overflow-hidden 을 주면 병합에서 세로 스크롤이 지워져
+  //   낮은 화면·오류 요약이 늘어난 폼에서 아래 발송 단추에 닿지 못한다. 가로 넘침만 숨긴다.
+  it('발송창은 가로 넘침만 숨기고 세로 스크롤을 지우지 않는다', async () => {
+    const { dialog } = await openSendDialog(userEvent.setup());
+
+    expect(dialog).toHaveClass('overflow-y-auto', 'overflow-x-hidden');
+    expect(dialog).not.toHaveClass('overflow-hidden');
+  });
+
   it('발송 내역 표는 기본 이름(데이터 목록) 대신 화면의 목록 이름을 넘긴다', () => {
     renderClient();
 

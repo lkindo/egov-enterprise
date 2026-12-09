@@ -58,9 +58,13 @@ function commandOptionId(item: { id: string }): string {
 /** 열린 모달 — Radix 대화상자는 aria-modal 없이 data-state 로 열림을 표시한다. */
 const OPEN_MODAL_SELECTOR = '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [aria-modal="true"]';
 
-/** 커맨드 센터(self) 밖에 열린 모달이 있는가. */
+/**
+ * 커맨드 센터(self) 밖에 열린 모달이 있는가. 비모달 Radix Popover(머리글 계정 메뉴)도 role="dialog"·data-state="open" 을
+ * 내므로, Radix popper 래퍼 안의 요소는 모달로 보지 않는다.
+ */
 function hasOtherOpenModal(self: HTMLElement | null): boolean {
-  return Array.from(document.querySelectorAll(OPEN_MODAL_SELECTOR)).some(element => !self?.contains(element));
+  return Array.from(document.querySelectorAll(OPEN_MODAL_SELECTOR)).some(element =>
+    !self?.contains(element) && !element.closest('[data-radix-popper-content-wrapper]'));
 }
 
 export function GlobalCommandCenter() {
@@ -433,7 +437,7 @@ export function GlobalCommandCenter() {
         </div>
 
         {/* Results Container */}
-        <div className="max-h-[min(500px,calc(100dvh-20rem))] overflow-y-auto p-6 scrollbar-hide">
+        <div className="max-h-[min(500px,max(10rem,calc(100dvh-20rem)))] overflow-y-auto p-6 scrollbar-hide">
           {searchQueryError ? <p id="command-search-query-error" role="alert" className="text-sm text-destructive-emphasis">{searchQueryError}</p> : null}
           {filteredItems.length > 0 ? (
             <div id="command-center-results" role="listbox" aria-label={t('commandCenterResultsLabel')} className="space-y-6">

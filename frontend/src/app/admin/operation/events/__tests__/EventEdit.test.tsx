@@ -182,7 +182,11 @@ describe('행사 — 담당자·준비사항', () => {
     fireEvent.click(await screen.findByRole('button', { name: '가을 워크숍 수정' }));
 
     expect(await screen.findByDisplayValue('김담당')).toBeVisible();
-    expect(screen.getByDisplayValue('버스 2대 예약')).toBeVisible();
+    const prep = screen.getByDisplayValue('버스 2대 예약');
+    expect(prep).toBeVisible();
+    // 조회 전용에만 잠금 흐림을 끈다 — 고칠 수 있는 창의 칸은 공용 Textarea 의 disabled 표시를 그대로 받는다.
+    expect(prep).toBeEnabled();
+    expect(prep).not.toHaveClass('disabled:opacity-100');
   });
 
   it('두 값을 고쳐 저장하면 그대로 나간다', async () => {

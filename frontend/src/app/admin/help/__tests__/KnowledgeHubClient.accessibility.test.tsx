@@ -11,8 +11,11 @@ const harness = vi.hoisted(() => ({
   search: 'tab=FAQ',
   statsLoading: false,
   articlesError: null as Error | null,
-  /** 인기 문서·최근 활동(기본 목록과 같은 조회)의 첫 응답 전 — 받은 값이 아직 없다. */
-  asidePending: false,
+  /**
+   * 인기 문서·최근 활동(기본 목록과 같은 조회)의 첫 응답 전 — 받은 값이 아직 없다. 'paused' 는 오프라인으로 멈춘 첫 조회라
+   * isPending 이지만 isLoading 은 false 다(isLoading 으로 판정하면 이 상태를 빈 결과로 잘못 읽는다).
+   */
+  asidePending: false as false | 'fetching' | 'paused',
 }));
 
 vi.mock('next/navigation', () => ({
@@ -56,10 +59,10 @@ vi.mock('@tanstack/react-query', () => ({
         if (harness.articlesError) {
           return { ...common, isError: true, error: harness.articlesError, data: undefined };
         }
-        if (harness.asidePending) return { ...common, isPending: true, isLoading: true, data: undefined };
+        if (harness.asidePending) return { ...common, isPending: true, isLoading: harness.asidePending === 'fetching', data: undefined };
         return { ...common, data: select ? select({ list: [article], total: 1 }) : { list: [article], total: 1 } };
       case 'hot-articles':
-        if (harness.asidePending) return { ...common, isPending: true, isLoading: true, data: undefined };
+        if (harness.asidePending) return { ...common, isPending: true, isLoading: harness.asidePending === 'fetching', data: undefined };
         return { ...common, data: { list: [article] } };
       case 'knowledge-stats':
         if (harness.statsLoading) return { ...common, isLoading: true, data: undefined };
@@ -179,8 +182,8 @@ describe('KnowledgeHubClient accessibility semantics', () => {
     }
   });
 
-  it('인기 문서·최근 활동은 첫 응답 전에 없다고 단정하지 않고 불러오는 중이라고 말한다', () => {
-    harness.asidePending = true;
+  it.each(['fetching', 'paused'] as const)('인기 문서·최근 활동은 첫 응답 전(%s)에 없다고 단정하지 않고 불러오는 중이라고 말한다', (state) => {
+    harness.asidePending = state;
     render(<KnowledgeHubClient defaultTab="FAQ" />);
 
     expect(screen.getByText('인기 문서를 불러오는 중입니다.')).toHaveAttribute('role', 'status');

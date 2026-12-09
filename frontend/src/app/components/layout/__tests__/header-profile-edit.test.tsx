@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserInfo } from '@/services/foundation/auth/authService';
@@ -23,7 +23,11 @@ const testState = vi.hoisted(() => ({
   updateMe: vi.fn(),
   changePassword: vi.fn(),
   toast: vi.fn(),
+  confirm: vi.fn(async () => true),
 }));
+
+// 미저장 확인이 언제 묻는지 센다 — 전역 대역은 렌더마다 새 함수라 호출을 관찰할 수 없다.
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => testState.confirm }));
 
 vi.mock('next-themes', () => ({
   useTheme: () => ({ setTheme: vi.fn(), resolvedTheme: 'light' }),
@@ -112,6 +116,7 @@ async function openProfileDialog(user: ReturnType<typeof userEvent.setup>) {
 describe('Header 내 정보 수정 경계', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    testState.confirm.mockResolvedValue(true);
     testState.getMe.mockResolvedValue({
       userId: 'staff-1',
       userNm: '홍길동',
@@ -176,13 +181,27 @@ describe('Header 내 정보 수정 경계', () => {
 
     const dialog = screen.getByRole('dialog', { name: '내 정보 수정' });
     expect(within(dialog).getByRole('button', { name: '닫기' })).toBeDisabled();
+    // 초점이 잠긴 저장 단추에 남으면 시험 환경에서는 Esc 가 창에 닿지 않는다 — 실제 창이 열 때 초점을 두는 제목에서 누른다.
+    act(() => within(dialog).getByRole('heading', { name: '내 정보 수정' }).focus());
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog', { name: '내 정보 수정' })).toBe(dialog);
+    // 저장 중 Esc 는 닫기 요청 자체가 막힌다 — 미저장 확인도 묻지 않는다.
+    expect(testState.confirm).not.toHaveBeenCalled();
 
     reject(new Error('서버 오류'));
     await waitFor(() => expect(within(dialog).getByRole('button', { name: '닫기' })).toBeEnabled());
+
+    // 실패 뒤 고친 입력이 남은 폼을 닫으면 한 번 묻고, 거절하면 창과 입력이 그대로다.
+    testState.confirm.mockResolvedValueOnce(false);
+    await user.click(within(dialog).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(testState.confirm).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('dialog', { name: '내 정보 수정' })).toBe(dialog);
+    expect(screen.getByLabelText(/^휴대전화/)).toHaveValue('01099998888');
+
+    // 승인하면 닫힌다.
     await user.click(within(dialog).getByRole('button', { name: '닫기' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '내 정보 수정' })).toBeNull());
+    expect(testState.confirm).toHaveBeenCalledTimes(2);
   });
 
   it('현재 값을 읽지 못하면 다이얼로그를 열지 않고 이유를 말한다', async () => {
@@ -207,6 +226,7 @@ describe('Header 내 정보 수정 경계', () => {
 describe('Header 비밀번호 변경 뒤 세션 처리', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    testState.confirm.mockResolvedValue(true);
   });
 
   async function submitPasswordChange(user: ReturnType<typeof userEvent.setup>) {
@@ -253,11 +273,20 @@ describe('Header 비밀번호 변경 뒤 세션 처리', () => {
 
     const dialog = screen.getByRole('dialog', { name: '비밀번호 변경' });
     expect(within(dialog).getByRole('button', { name: '닫기' })).toBeDisabled();
+    act(() => within(dialog).getByRole('heading', { name: '비밀번호 변경' }).focus());
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog', { name: '비밀번호 변경' })).toBe(dialog);
+    // 변경 요청 중 Esc 는 닫기 요청 자체가 막힌다 — 미저장 확인도 묻지 않는다.
+    expect(testState.confirm).not.toHaveBeenCalled();
 
     reject(new Error('현재 비밀번호가 일치하지 않습니다.'));
     await waitFor(() => expect(within(dialog).getByRole('button', { name: '닫기' })).toBeEnabled());
     expect(testState.logout).not.toHaveBeenCalled();
+
+    // 실패 뒤 입력이 남은 폼을 닫으면 한 번 묻고, 거절하면 창이 남는다.
+    testState.confirm.mockResolvedValueOnce(false);
+    await user.click(within(dialog).getByRole('button', { name: '닫기' }));
+    await waitFor(() => expect(testState.confirm).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('dialog', { name: '비밀번호 변경' })).toBe(dialog);
   });
 });

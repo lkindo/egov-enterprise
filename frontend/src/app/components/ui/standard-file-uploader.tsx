@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useRef } from 'react';
 import { Upload, X, FileIcon, CheckCircle2, AlertCircle, Loader2, Hourglass } from 'lucide-react';
 import { cn } from '@/lib/utils';
 // [2026-09-20] framer-motion 을 걷었다 — 드롭존 확대·아이콘 바운스·첨부 행 진입 모션은 첨부 결과 도달만 늦춘다(카탈로그 §3).
@@ -81,6 +81,7 @@ export function StandardFileUploader({
   const toast = useToast();
   const [fileStates, setFileStates] = useState<FileState[]>([]);
   const [isDragging, setIsDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
   // null 처럼 함수가 아닌 값도 올리는 함수가 없는 것이다 — undefined 만 거르면 자동 모드가 켜진 채 아무것도 올리지 않는다.
   const autoUpload = isAutoUpload && typeof onUpload === 'function';
 
@@ -109,8 +110,9 @@ export function StandardFileUploader({
     }
   }, [onUpload, toast]);
 
-  const handleFiles = useCallback((files: File[]) => {
-    if (disabled) return;
+  /** 목록에 넣은 파일 수를 돌려준다(고른 수보다 적으면 일부를 거부한 것이다). */
+  const handleFiles = useCallback((files: File[]): number => {
+    if (disabled) return 0;
     const validFiles = files.filter(file => {
       if (file.name.length > MAX_FILENAME_LENGTH) {
         toast.error('파일명은 확장자를 포함해 300자 이내로 지정해 주세요.');
@@ -153,15 +155,15 @@ export function StandardFileUploader({
       if (autoUpload) newFileStates.forEach(fs => { void performActualUpload(fs); });
       toast.success(`${newFileStates.length}개의 파일이 추가되었습니다.`);
     }
+    return newFileStates.length;
   }, [disabled, fileStates, maxFiles, maxSizeMB, accept, onFilesChange, autoUpload, performActualUpload, toast]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (disabled) return;
-    if (e.target.files) {
-      handleFiles(Array.from(e.target.files));
-    }
-    // 목록 상태가 정본이라, 지우거나 거부된 파일을 같은 선택으로 다시 골라도 change 가 나도록 입력 선택을 비운다.
-    e.target.value = '';
+    const selected = Array.from(e.target.files ?? []);
+    // 모두 받은 선택은 그대로 둔다 — 이름 있는 입력은 네이티브 폼 제출이 이 선택을 싣는다.
+    // 하나라도 거부했으면 비운다: 목록에 없는 파일을 제출에 싣지 않고, 같은 파일을 다시 골라도 change 가 난다.
+    if (handleFiles(selected) < selected.length) e.target.value = '';
   };
 
   const onDrop = (e: React.DragEvent) => {
@@ -178,6 +180,8 @@ export function StandardFileUploader({
     const updatedStates = fileStates.filter(fs => fs.id !== id);
     setFileStates(updatedStates);
     onFilesChange?.(updatedStates.map(fs => fs.file));
+    // 지운 파일이 입력 선택에 남아 제출되지 않게, 그리고 같은 파일을 다시 골라도 change 가 나게 선택을 비운다.
+    if (inputRef.current) inputRef.current.value = '';
   };
 
   return (
@@ -210,7 +214,7 @@ export function StandardFileUploader({
             최대 {maxFiles}개 파일 / {formatMegabytes(maxSizeMB)} 제한
           </p>
         </div>
-        <input name={name} type="file" aria-label="파일 첨부 선택" className="sr-only" multiple accept={accept} disabled={disabled} onChange={handleFileChange} />
+        <input ref={inputRef} name={name} type="file" aria-label="파일 첨부 선택" className="sr-only" multiple accept={accept} disabled={disabled} onChange={handleFileChange} />
       </label>
 
       {/* File List */}

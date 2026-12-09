@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslations } from 'use-intl';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, Loader2, Pencil, Plus, RefreshCcw, Trash2 } from 'lucide-react';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -18,6 +19,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import { z } from 'zod';
 import { useAppForm } from '@/hooks/useAppForm';
 import {
@@ -128,6 +130,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   const [isPickerOpen, setPickerOpen] = useState(false);
   const [awardee, setAwardee] = useState<Awardee | null>(null);
   const awardeeRequiredId = useId();
+  const tForm = useTranslations('form');
 
   const form = useAppForm(rewardSchema, {
     defaultValues: EMPTY_FORM,
@@ -513,7 +516,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
                           {label}
                         </Button>
                       </FormControl>
-                      <span id={awardeeRequiredId} hidden>(필수)</span>
+                      <span id={awardeeRequiredId} hidden>{tForm('required')}</span>
                       {/* 고른 사람은 단추의 설명(aria-describedby)으로도 읽힌다 — FormControl 이 설명 id 를 단추에 잇는다. */}
                       <FormDescription aria-live="polite" className="text-[length:var(--font-size-body)]">
                         {awardee
@@ -566,7 +569,9 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
                       {...field}
                       maxLength={4000}
                       placeholder="사내 인프라 아키텍처 개선 및 현대화 프로젝트 공헌"
-                      className="min-h-[96px] resize-none"
+                      // 글자 크기·줄높이는 다른 칸과 같은 본문 토큰이다(공용 기본 text-base md:text-sm 을 둘 다 덮는다). 조회 전용은 읽으러 연
+                      //   본문이라 잠가도 흐리게 하지 않는다 — 저장 중 잠금의 흐림은 그대로 둔다.
+                      className={cn('min-h-[96px] resize-none text-[length:var(--font-size-body)] leading-relaxed md:text-[length:var(--font-size-body)]', isViewOnly && 'disabled:opacity-100')}
                     />
                   </FormControl>
                   <FormMessage />

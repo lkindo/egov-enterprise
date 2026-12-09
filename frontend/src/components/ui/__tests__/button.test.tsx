@@ -60,18 +60,4 @@ describe('Button', () => {
       expect(tokens.filter((token) => /ring-destructive/.test(token) && token.includes('focus-visible:')), variant).toEqual([]);
     }
   });
-
-  it('기본·위험 단추의 호버 면은 아래 면이 비치는 반투명이 아니라 전경색을 섞은 불투명 색이다', () => {
-    const { rerender } = render(<Button>저장</Button>);
-    expect(screen.getByRole('button')).toHaveClass(
-      'hover:bg-[color-mix(in_oklab,var(--color-primary)_90%,var(--color-foreground))]',
-    );
-    expect(screen.getByRole('button')).not.toHaveClass('hover:bg-primary/90');
-
-    rerender(<Button variant="destructive">삭제</Button>);
-    expect(screen.getByRole('button')).toHaveClass(
-      'hover:bg-[color-mix(in_oklab,var(--color-destructive)_90%,var(--color-foreground))]',
-    );
-    expect(screen.getByRole('button')).not.toHaveClass('hover:bg-destructive/90');
-  });
 });

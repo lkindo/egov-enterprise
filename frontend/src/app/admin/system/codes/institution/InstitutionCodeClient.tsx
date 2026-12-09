@@ -290,14 +290,16 @@ export default function InstitutionCodeClient({
         if (item.procSe === '1') return null;
         const busy = processFlight.pendingKey === item.receptionKey;
         // 보이는 글자(진행 중 글자 포함)가 접근 이름 안에 그대로 들어 있어야 한다(WCAG 2.5.3).
+        // 잠금은 disabled 가 아니라 aria-disabled 다 — 확인 창이 닫힐 때 초점을 이 단추로 되돌리므로 그동안에도 초점을 받을 수
+        //   있어야 한다. 잠긴 동안 누른 것은 runFor 가 무시한다.
         return (
           <Button
             onClick={() => handleProcess(item)}
             aria-label={`${item.allInstNm || `코드 ${item.instCd}`} ${item.ocrnYmd} 작업 번호 ${item.jobSn} 수신 건 ${busy ? '처리 완료 표시 중…' : '처리 완료로 표시'}`}
-            disabled={processFlight.pending}
+            aria-disabled={processFlight.pending || undefined}
             aria-busy={busy}
             size="sm"
-            className="gap-1.5"
+            className="gap-1.5 aria-disabled:opacity-50"
           >
             <MonitorCheck size={14} aria-hidden="true" /> {busy ? '처리 완료 표시 중…' : '처리 완료'}
           </Button>

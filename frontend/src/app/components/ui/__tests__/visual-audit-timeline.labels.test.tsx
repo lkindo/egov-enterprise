@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { VisualAuditTimeline, type AuditLog } from '../visual-audit-timeline';
 
 /**
@@ -59,6 +59,18 @@ describe('VisualAuditTimeline 펼침', () => {
     expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(screen.getByRole('button')).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('변경 내용')).toBeInTheDocument();
+  });
+
+  it('처음 펼칠 기록은 마운트 때 한 번만 찾는다 — 검색어를 입력해 다시 그려도 기록을 다시 훑지 않는다', () => {
+    const withChanges: AuditLog = { ...failedRequest('log-2', 'UserService.updateUser'), changes: [{ field: '이름', before: '가', after: '나' }] };
+    const logs = [failedRequest('log-1', 'StatisticsService.getSummary'), withChanges];
+    const find = vi.spyOn(logs, 'find');
+    render(<VisualAuditTimeline logs={logs} />);
+
+    fireEvent.change(screen.getByRole('textbox', { name: '시스템 로그 검색' }), { target: { value: 'User' } });
+
+    expect(screen.queryByText('StatisticsService.getSummary')).toBeNull();
+    expect(find).toHaveBeenCalledTimes(1);
   });
 
   it('Space 로 펼침을 바꾸고 기본 동작(스크롤)은 막는다', () => {

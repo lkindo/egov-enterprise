@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GlobalCommandCenter } from '../global-command-center';
 import { GlobalShortcutProvider } from '../global-shortcut-provider';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { pageInProjection } from '@/test-utils/projection';
 
 // 고정 메뉴의 경로 — 원본에서는 로그인만 요구하는 관리 화면이 게이트를 통과하는지를 함께 본다. 그 화면이 투영으로 빠진
@@ -386,6 +387,56 @@ describe('GlobalCommandCenter accessibility contract', () => {
     act(() => { prevented = !fireEvent.keyDown(window, { key: 'k', ctrlKey: true }); });
     expect(prevented).toBe(true);
     expect(await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+  });
+
+  it('비모달 Popover(머리글 계정 메뉴)가 열려 있어도 Ctrl+K 로 연다', async () => {
+    render(
+      <>
+        <CommandCenterHarness />
+        <Popover defaultOpen>
+          <PopoverTrigger>계정</PopoverTrigger>
+          <PopoverContent aria-label="계정 메뉴">계정 메뉴 내용</PopoverContent>
+        </Popover>
+      </>,
+    );
+    // 실제 Popover 도 role="dialog"·data-state="open" 을 낸다 — 모달 판정이 이것을 잡으면 단축키가 막힌다.
+    expect(await screen.findByRole('dialog', { name: '계정 메뉴' })).toHaveAttribute('data-state', 'open');
+
+    act(() => { fireEvent.keyDown(window, { key: 'k', ctrlKey: true }); });
+
+    expect(await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+  });
+
+  it('실제 모달 Dialog 가 열려 있으면 Ctrl+K 로 열지 않는다', async () => {
+    // 전역 setup 의 Dialog 대역은 aria-modal 만 낸다 — 실제 Radix 모달이 내는 표지(data-state)로 판정되는지 실물로 본다.
+    const { Dialog, DialogContent, DialogDescription, DialogTitle } =
+      await vi.importActual<typeof import('@/components/ui/dialog')>('@/components/ui/dialog');
+    render(
+      <>
+        <CommandCenterHarness />
+        <Dialog defaultOpen>
+          <DialogContent>
+            <DialogTitle>편집 창</DialogTitle>
+            <DialogDescription>편집 중인 내용</DialogDescription>
+          </DialogContent>
+        </Dialog>
+      </>,
+    );
+    expect(await screen.findByRole('dialog', { name: '편집 창' })).toBeInTheDocument();
+
+    const notPrevented = fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+
+    expect(notPrevented).toBe(true);
+    expect(screen.queryByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeNull();
+  });
+
+  it('결과 상자의 높이 상한은 낮은 화면에서도 10rem 아래로 내려가지 않는다(넘치는 몫은 바깥 스크롤이 받는다)', async () => {
+    const user = userEvent.setup();
+    renderCommandCenter();
+    await openFromTrigger(user);
+
+    const results = screen.getByRole('listbox', { name: '커맨드 센터 결과' }).parentElement;
+    expect(results).toHaveClass('max-h-[min(500px,max(10rem,calc(100dvh-20rem)))]', 'overflow-y-auto');
   });
 
   it('닫힌 Radix 대화상자(data-state=closed)는 열기를 막지 않는다', async () => {

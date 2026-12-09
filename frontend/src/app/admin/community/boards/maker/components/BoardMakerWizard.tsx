@@ -694,7 +694,7 @@ export function BoardMakerWizard() {
                   "w-full font-semibold transition-colors sm:w-auto",
                   currentStep === STEPS.length
                     ? "bg-primary text-primary-foreground"
-                    : "bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground hover:bg-surface-inverse/90 dark:hover:bg-[color-mix(in_oklab,var(--color-primary)_90%,var(--color-foreground))]"
+                    : "bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground hover:bg-surface-inverse/90 dark:hover:bg-primary/90"
                 )}
               >
                 {isSubmitting ? (

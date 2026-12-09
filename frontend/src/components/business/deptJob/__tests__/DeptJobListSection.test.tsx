@@ -34,8 +34,8 @@ const mocks = vi.hoisted(() => ({
   role: 'ROLE_USER' as string,
   permissions: [] as string[],
   jobRows: [] as Array<Record<string, unknown>>,
-  /** 업무 목록 응답의 쪽 정보(total·page·size). null 이면 행 수·1쪽·10건으로 둔다. */
-  jobPageInfo: null as { total: number; page: number; size: number } | null,
+  /** 업무 목록 응답의 쪽 정보(total·page·size·totalPage). null 이면 행 수·1쪽·10건으로 둔다. */
+  jobPageInfo: null as { total: number; page: number; size: number; totalPage?: number } | null,
   dialogRenders: vi.fn(),
   /** 셸 링크 레지스트리 대역 — 업무 보고·일정 탭 기여가 있는 구성과 없는 구성을 함께 본다. */
   shellLinks: [] as unknown[],
@@ -404,14 +404,15 @@ describe('DeptJobListSection composed write contract', () => {
   /*
     번호는 쪽마다 01 부터 다시 세지 않고 전체 건수에서 거꾸로 센다(서버 기본 정렬이 최신순). 기준은 행과 같은 응답의
     total·page·size 다 — 화면의 요청 쪽은 1 이지만 응답이 2쪽이면 2쪽 번호를 그린다. 요청 값으로 세면 쪽을 옮기는 사이
-    이전 쪽 행에 새 쪽 번호가 섞여 0·음수가 나온다.
+    이전 쪽 행에 새 쪽 번호가 섞여 0·음수가 나온다. 응답의 쪽당 건수(20)를 화면이 요청한 쪽당 건수(기본 10)와 다르게 둬
+    응답 쪽에 요청 쪽당 건수를 섞어 세도 붉어지게 한다.
   */
   it('번호는 같은 응답의 전체 건수·쪽·쪽당 건수로 거꾸로 센다', () => {
     mocks.jobRows = [
-      { deptTaskSn: 92, deptTaskNm: '열한 번째 업무', deptTaskBoxNm: null, picNm: null, prrtyRnk: '2', deletable: false },
-      { deptTaskSn: 91, deptTaskNm: '열두 번째 업무', deptTaskBoxNm: null, picNm: null, prrtyRnk: '2', deletable: false },
+      { deptTaskSn: 92, deptTaskNm: '둘째 쪽 첫 업무', deptTaskBoxNm: null, picNm: null, prrtyRnk: '2', deletable: false },
+      { deptTaskSn: 91, deptTaskNm: '둘째 쪽 둘째 업무', deptTaskBoxNm: null, picNm: null, prrtyRnk: '2', deletable: false },
     ];
-    mocks.jobPageInfo = { total: 12, page: 2, size: 10 };
+    mocks.jobPageInfo = { total: 22, page: 2, size: 20, totalPage: 2 };
     render(<DeptJobListSection />);
 
     const rowNumbers = Array.from(screen.getByTestId('data-table').children).map((row) => row.firstElementChild?.textContent);

@@ -80,13 +80,13 @@ function DialogContent({
         onCloseAutoFocus={(event) => {
           onCloseAutoFocus?.(event)
           const opener = openerRef.current
-          if (event.defaultPrevented || !opener?.isConnected) return
-          // 이 이벤트는 내용이 DOM 에서 빠진 뒤(setTimeout) 나온다. 초점이 닫힌 내용과 함께 body 로 떨어진 경우만 되돌리고,
-          //   닫는 동안 다른 곳으로 옮겨진 초점은 둔다.
-          const active = document.activeElement
-          if (active && active !== document.body) return
-          event.preventDefault()
-          opener.focus({ preventScroll: true })
+          if (event.defaultPrevented || !opener) return
+          // Radix 는 이 처리기 바로 뒤에 DialogTrigger 로 초점을 돌린다(기본 복귀는 막지 않는다). 트리거가 없는 제어형
+          //   대화상자만 초점이 body 에 남으므로, 그 뒤에 연 요소로 보완한다 — 트리거나 닫는 쪽이 옮긴 초점은 두다.
+          queueMicrotask(() => {
+            const active = document.activeElement
+            if (opener.isConnected && (!active || active === document.body)) opener.focus({ preventScroll: true })
+          })
         }}
       >
         {children}
@@ -111,7 +111,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      // 기본 닫기(32px, 위·오른쪽 16px)가 긴 제목 첫 줄을 덮지 않게 오른쪽을 비운다.
+      // 기본 닫기(32px, 위·오른쪽 16px)가 긴 제목 첫 줄을 덮지 않게 오른쪽을 비운다. 닫기 단추를 끈 창은 pr-0 으로 되돌린다.
       className={cn("flex flex-col gap-2 pr-8 text-center sm:text-left", className)}
       {...props}
     />

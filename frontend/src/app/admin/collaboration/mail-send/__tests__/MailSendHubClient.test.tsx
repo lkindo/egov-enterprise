@@ -167,6 +167,30 @@ describe('MailSendHubClient 발송 가능 상태 (DIP B5 F7)', () => {
     expect(screen.getByTestId('mail-send-btn')).toBeInTheDocument();
   });
 
+  it('🚨 상태 조회가 5xx 로 실패한 뒤 그 자리의 다시 시도는 설정만 다시 확인하고 쓰던 제목은 남는다', async () => {
+    mocks.getDeliveryStatus.mockRejectedValue(Object.assign(new Error('HTTP 503'), { response: { status: 503 } }));
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={createAppQueryClient()}>
+        <MailSendHubClient />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText('메일 발송 설정을 확인하지 못했습니다.', undefined, { timeout: 5000 })).toBeInTheDocument();
+    await user.type(screen.getByRole('textbox', { name: '메일 제목' }), '쓰던 제목');
+    const callsBeforeRetry = mocks.getDeliveryStatus.mock.calls.length;
+    const sendCallsBeforeRetry = mocks.sendMail.mock.calls.length;
+    mocks.getDeliveryStatus.mockResolvedValue({ deliveryConfigured: true, senderImplementation: 'RealEmailSender' });
+
+    await user.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    await waitFor(() => expect(screen.queryByText(/메일 발송 설정/)).not.toBeInTheDocument());
+    expect(mocks.getDeliveryStatus).toHaveBeenCalledTimes(callsBeforeRetry + 1);
+    expect(screen.getByRole('textbox', { name: '메일 제목' })).toHaveValue('쓰던 제목');
+    // 폼 안의 단추지만 제출 단추가 아니다 — 재시도가 메일을 보내지 않는다.
+    expect(mocks.sendMail).toHaveBeenCalledTimes(sendCallsBeforeRetry);
+  });
+
   it('1초마다 화면 전체를 다시 그리던 현재 시각 장식을 두지 않는다', () => {
     renderCompose();
 

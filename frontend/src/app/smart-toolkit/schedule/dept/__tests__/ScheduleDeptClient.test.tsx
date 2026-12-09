@@ -151,6 +151,31 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     expect(serverAlert).not.toHaveTextContent('Request failed with status code');
   });
 
+  // 403 은 기다리거나 다시 시도해도 풀리지 않는다 — 일시 장애 문구와 재시도 대신 권한 안내를 보인다(서버 사유가 있으면 그 문장).
+  it('사유 본문 없는 403 은 권한 안내를 보이고 다시 시도 단추를 두지 않는다', async () => {
+    harness.getDeptScheduleList.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 403'), {
+      isAxiosError: true,
+      response: { status: 403 },
+    }));
+    const { unmount } = render(<ScheduleDeptClient />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('조회할 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.');
+    expect(alert).not.toHaveTextContent('잠시 뒤 다시 시도해 주세요.');
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+    unmount();
+
+    harness.getDeptScheduleList.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 403'), {
+      isAxiosError: true,
+      response: { status: 403, data: { message: '소속 부서의 일정만 볼 수 있습니다.' } },
+    }));
+    render(<ScheduleDeptClient />);
+
+    const serverAlert = await screen.findByRole('alert');
+    expect(serverAlert).toHaveTextContent('소속 부서의 일정만 볼 수 있습니다.');
+    expect(screen.queryByRole('button', { name: '다시 시도' })).not.toBeInTheDocument();
+  });
+
   it('재시도 버튼이 실제로 재조회해 성공 데이터를 렌더한다', async () => {
     harness.getDeptScheduleList
       .mockRejectedValueOnce(new Error('일시 오류'))

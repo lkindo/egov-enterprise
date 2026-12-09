@@ -44,7 +44,7 @@ interface VisualAuditTimelineProps {
 //   보안 감사가 아니다. 검색 입력의 이름도 제목을 따른다.
 export function VisualAuditTimeline({ logs, className, title = "시스템 로그" }: VisualAuditTimelineProps) {
   // 처음 펼쳐 두는 것은 펼칠 변경 내용이 있는 첫 기록이다 — 내용 없는 기록을 펼침 상태로 두지 않는다.
-  const [expandedLog, setExpandedLog] = useState<string | null>(logs?.find((log) => log.changes?.length)?.id ?? null);
+  const [expandedLog, setExpandedLog] = useState<string | null>(() => logs?.find((log) => log.changes?.length)?.id ?? null);
   const [filter, setFilter] = useState<string>('');
 
   const filteredLogs = (logs || []).filter(Boolean).filter(log =>

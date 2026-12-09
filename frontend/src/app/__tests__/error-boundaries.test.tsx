@@ -89,20 +89,6 @@ describe('application error boundaries', () => {
     expect(reset).toHaveBeenCalled();
   });
 
-  it('루트 경계의 재시도 단추 호버 면은 반투명이 아니라 Button destructive 변형과 같은 섞은 색이다', () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ErrorBoundary error={new Error('failure')} reset={vi.fn()} />
-      </QueryClientProvider>,
-    );
-
-    const retry = screen.getByRole('button', { name: /다시 시도하기/ });
-    expect(retry).toHaveClass('bg-destructive', 'hover:bg-[color-mix(in_oklab,var(--color-destructive)_90%,var(--color-foreground))]');
-    expect(retry).not.toHaveClass('hover:bg-destructive/90');
-    // 기본 변형의 primary 호버는 뒤에 준 destructive 호버에 밀려 남지 않는다.
-    expect(retry.className).not.toContain('var(--color-primary)');
-  });
-
   it('does not expose a fatal error message or client-supplied digest', () => {
     const reset = vi.fn();
     const privateMessage = 'Bearer private-token at https://internal.example/users/42';

@@ -27,6 +27,7 @@ import {
   bulkUpdateUserStatusAction,
 } from '@/app/actions/userActions';
 import { saveDeptHierarchyAction } from '@/app/actions/deptActions';
+import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
 
 const { mockToast, mockConfirm, mockUserFormError, mockDeptFormError, mockPasswordFormError } = vi.hoisted(() => ({
   mockToast: vi.fn(),
@@ -119,22 +120,40 @@ vi.mock('@/components/ui/hub/HubSectionCard', () => ({
   HubSectionCard: ({ children }: any) => <section>{children}</section>,
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mockToast }) }));
-vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mockConfirm }));
+// 미저장 닫기 확인의 실제 경로(공용 모달 → 화면의 닫기 가드 → 확인 창)를 보는 시험만 realUi.on 으로 실제 부품을 쓴다.
+//   나머지 시험은 대역(mockConfirm·modal-close·user-form-*)으로 허브 배선만 본다.
+const realUi = vi.hoisted(() => ({ on: false }));
+vi.mock('@/app/components/ui/confirm-modal', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/app/components/ui/confirm-modal')>();
+  return {
+    ...actual,
+    useConfirm: () => {
+      const realConfirm = actual.useConfirm();
+      return realUi.on ? realConfirm : mockConfirm;
+    },
+  };
+});
 vi.mock('@/app/components/ui/status-displays', () => ({
   ErrorStateDisplay: ({ error }: any) => <div role="alert">{String(error)}</div>,
 }));
 vi.mock('@/lib/hooks/use-debounced-value', () => ({ useDebouncedValue: (value: any) => value }));
 // closeDisabled 는 속성으로만 드러낸다 — modal-close 는 잠그지 않고 눌러, 허브의 닫기 처리기 잠금을 따로 본다.
-vi.mock('@/app/components/ui/standard-modal', () => ({
-  StandardModal: ({ isOpen, onClose, title, children, closeDisabled }: any) =>
-    isOpen ? (
-      <div role="dialog" data-close-disabled={closeDisabled ? 'true' : undefined}>
-        <h2>{title}</h2>
-        <button type="button" onClick={onClose}>modal-close</button>
-        {children}
-      </div>
-    ) : null,
-}));
+vi.mock('@/app/components/ui/standard-modal', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/app/components/ui/standard-modal')>();
+  return {
+    StandardModal: (props: any) => {
+      if (realUi.on) return <actual.StandardModal {...props} />;
+      const { isOpen, onClose, title, children, closeDisabled } = props;
+      return isOpen ? (
+        <div role="dialog" data-close-disabled={closeDisabled ? 'true' : undefined}>
+          <h2>{title}</h2>
+          <button type="button" onClick={onClose}>modal-close</button>
+          {children}
+        </div>
+      ) : null;
+    },
+  };
+});
 vi.mock('@/app/components/ui/standard-data-table', () => ({
   StandardDataTable: (props: any) => (
     <div data-testid="standard-data-table">
@@ -158,35 +177,42 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
     </div>
   ),
 }));
-vi.mock('@/components/admin/user/UserManageForm', () => ({
-  UserManageForm: ({ mode, initialData, onSubmit, onCancel, isPending, externalBusy, onDirtyChange }: any) => (
-    <div>
-      <div data-testid="user-form-mode">{mode}</div>
-      {/* 실제 폼은 입력이 연 때 값에서 바뀌면 이 콜백으로 알린다. */}
-      <button type="button" onClick={() => onDirtyChange?.(true)}>user-form-make-dirty</button>
-      <div data-testid="user-form-initial">{JSON.stringify(initialData ?? null)}</div>
-      <button
-        type="button"
-        aria-busy={isPending || undefined}
-        disabled={isPending || externalBusy}
-        onClick={() => {
-          void onSubmit({
-            userId: initialData?.userId ?? 'newuser1',
-            userNm: initialData?.userNm ?? '신규사용자',
-            emlAddr: initialData?.emlAddr ?? '',
-            mblTelno: initialData?.mblTelno ?? '',
-            // 실제 폼과 동일한 왕복 계약: 시드에 없으면 '' 로 나간다("" = 지움).
-            ognzId: initialData?.ognzId ?? '',
-            pswd: mode === 'create' ? 'Password1!' : '',
-          }).catch(mockUserFormError);
-        }}
-      >
-        {isPending ? 'form-submit-pending' : 'form-submit'}
-      </button>
-      <button type="button" disabled={isPending || externalBusy} onClick={onCancel}>user-form-cancel</button>
-    </div>
-  ),
-}));
+vi.mock('@/components/admin/user/UserManageForm', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/admin/user/UserManageForm')>();
+  return {
+    UserManageForm: (props: any) => {
+      if (realUi.on) return <actual.UserManageForm {...props} />;
+      const { mode, initialData, onSubmit, onCancel, isPending, externalBusy, onDirtyChange } = props;
+      return (
+        <div>
+          <div data-testid="user-form-mode">{mode}</div>
+          {/* 실제 폼은 입력이 연 때 값에서 바뀌면 이 콜백으로 알린다. */}
+          <button type="button" onClick={() => onDirtyChange?.(true)}>user-form-make-dirty</button>
+          <div data-testid="user-form-initial">{JSON.stringify(initialData ?? null)}</div>
+          <button
+            type="button"
+            aria-busy={isPending || undefined}
+            disabled={isPending || externalBusy}
+            onClick={() => {
+              void onSubmit({
+                userId: initialData?.userId ?? 'newuser1',
+                userNm: initialData?.userNm ?? '신규사용자',
+                emlAddr: initialData?.emlAddr ?? '',
+                mblTelno: initialData?.mblTelno ?? '',
+                // 실제 폼과 동일한 왕복 계약: 시드에 없으면 '' 로 나간다("" = 지움).
+                ognzId: initialData?.ognzId ?? '',
+                pswd: mode === 'create' ? 'Password1!' : '',
+              }).catch(mockUserFormError);
+            }}
+          >
+            {isPending ? 'form-submit-pending' : 'form-submit'}
+          </button>
+          <button type="button" disabled={isPending || externalBusy} onClick={onCancel}>user-form-cancel</button>
+        </div>
+      );
+    },
+  };
+});
 vi.mock('@/components/admin/user/DepartmentForm', () => ({
   DepartmentForm: ({ onSubmit, onCancel, isPending, externalBusy }: any) => (
     <div>
@@ -300,16 +326,20 @@ function renderHub(
 ) {
   return render(
     <QueryClientProvider client={queryClient}>
-      <Suspense fallback={<div>loading</div>}>
-        <UserOrgHubClient
-          defaultTab={defaultTab}
-          usersPromise={resolvedThenable(null)}
-          deptsPromise={resolvedThenable(null)}
-        />
-      </Suspense>
+      <ConfirmProvider>
+        <Suspense fallback={<div>loading</div>}>
+          <UserOrgHubClient
+            defaultTab={defaultTab}
+            usersPromise={resolvedThenable(null)}
+            deptsPromise={resolvedThenable(null)}
+          />
+        </Suspense>
+      </ConfirmProvider>
     </QueryClientProvider>,
   );
 }
+
+beforeEach(() => { realUi.on = false; });
 
 async function selectFirstRow() {
   renderHub();
@@ -550,6 +580,33 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(userAdminService.createUser).toHaveBeenCalledTimes(1);
     expect(mockConfirm).toHaveBeenCalledTimes(2);
+  });
+
+  // 공용 모달은 화면이 넘긴 닫기 함수가 이미 미저장 확인을 거치는지 그 함수 자체로 가려낸다 — 화면이 그 함수를 감싸 넘기면
+  //   모달의 확인과 화면의 확인이 차례로 두 번 뜬다. 그래서 실제 폼·공용 모달·확인 창을 거쳐 Esc 로 닫아 본다.
+  it('실제 사용자 폼과 공용 모달에서 값을 바꾸고 Esc 로 닫으면 미저장 확인이 한 번만 열리고, 버리면 창이 닫힌다', async () => {
+    realUi.on = true;
+    renderHub();
+    await screen.findByText('row-user1');
+    fireEvent.click(screen.getByRole('button', { name: /사용자 등록/ }));
+    const modal = await screen.findByRole('dialog', { name: '신규 사용자 등록' });
+    const userName = within(modal).getByPlaceholderText('예: 홍길동');
+    fireEvent.change(userName, { target: { value: '작성 중 사용자' } });
+
+    fireEvent.keyDown(modal, { key: 'Escape' });
+    expect(await screen.findAllByRole('heading', { name: '저장하지 않은 변경' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '계속 편집' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: '저장하지 않은 변경' })).not.toBeInTheDocument());
+    expect(screen.getByRole('dialog', { name: '신규 사용자 등록' })).toBeInTheDocument();
+    expect(userName).toHaveValue('작성 중 사용자');
+
+    fireEvent.keyDown(modal, { key: 'Escape' });
+    expect(await screen.findAllByRole('heading', { name: '저장하지 않은 변경' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: '변경 버리고 닫기' }));
+    // 버린 뒤에는 두 번째 확인 없이 닫힌다.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '신규 사용자 등록' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('heading', { name: '저장하지 않은 변경' })).not.toBeInTheDocument();
+    expect(userAdminService.createUser).not.toHaveBeenCalled();
   });
 
   it('사용자 창에서 버리기를 확인하면 바뀐 입력이 있어도 닫는다', async () => {

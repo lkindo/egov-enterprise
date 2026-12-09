@@ -68,14 +68,3 @@ describe('ConfirmProvider details', () => {
     expect(document.querySelector('[data-confirm-details]')).toBeNull();
   });
 });
-
-describe('ConfirmProvider 확인 단추', () => {
-  it('기본 확인 단추의 호버 면은 반투명이 아니라 Button 기본 변형과 같은 섞은 색이다', async () => {
-    render(<ConfirmProvider><Harness withDetails={false} /></ConfirmProvider>);
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '저장 묻기' })); });
-
-    const confirmButton = await screen.findByRole('button', { name: '변경 저장' });
-    expect(confirmButton).toHaveClass('bg-primary', 'hover:bg-[color-mix(in_oklab,var(--color-primary)_90%,var(--color-foreground))]');
-    expect(confirmButton).not.toHaveClass('hover:bg-primary/90');
-  });
-});

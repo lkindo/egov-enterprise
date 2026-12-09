@@ -166,6 +166,12 @@ describe('RewardManageClient useAppForm 소비', () => {
     const merit = screen.getByRole('textbox', { name: /공적 내용/ });
     expect(merit).toHaveAttribute('aria-invalid', 'true');
     expect(merit).toHaveClass('aria-invalid:border-destructive-emphasis');
+    // 글자 크기·줄높이는 다른 칸과 같은 본문 토큰이다(공용 기본 text-base md:text-sm 을 둘 다 덮는다).
+    expect(merit).toHaveClass('text-[length:var(--font-size-body)]', 'md:text-[length:var(--font-size-body)]', 'leading-relaxed');
+    expect(merit).not.toHaveClass('text-base');
+    expect(merit).not.toHaveClass('md:text-sm');
+    // 등록 창은 조회 전용이 아니라 저장 중 잠금의 흐림을 그대로 받는다.
+    expect(merit).not.toHaveClass('disabled:opacity-100');
     expect(document.querySelector('[data-form-error-summary="true"]')).toHaveTextContent(/입력 오류/);
     expect(mocks.createReward).not.toHaveBeenCalled();
   });

@@ -121,7 +121,8 @@ describe('WorkListPage — A1 archetype 문법', () => {
     // 하한은 가로 배치(sm 이상)에서만 건다 — 그 아래의 좁은 내장 카드에서는 min-w-0 으로 줄어든다.
     expect(titleColumn).toHaveClass('min-w-0', 'flex-1', 'sm:min-w-[16rem]');
     expect(titleColumn).not.toHaveClass('min-w-[16rem]');
-    expect(screen.getByText('지식 허브의 글을 모아 봅니다.')).toHaveClass('break-keep');
+    // 어절 단위로 줄을 바꾸되, 칸보다 긴 어절(설명에 넣는 공백 없는 게시판명 등)은 아무 데서나 끊어 칸을 넘치지 않는다.
+    expect(screen.getByText('지식 허브의 글을 모아 봅니다.')).toHaveClass('break-keep', '[overflow-wrap:anywhere]');
 
     const actionColumn = screen.getByRole('button', { name: '글쓰기' }).parentElement as HTMLElement;
     expect(actionColumn).toHaveClass('flex-wrap', 'sm:justify-end');

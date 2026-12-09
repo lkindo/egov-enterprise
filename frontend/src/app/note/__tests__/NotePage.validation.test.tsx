@@ -678,6 +678,23 @@ describe('NotePage validation contract', () => {
     expect(mocks.confirm).toHaveBeenCalledTimes(2);
   });
 
+  // 제목·본문을 건드리지 않고 받는 사람만 골라도 미저장 입력이다 — 수신자 판정을 빼면 묻지 않고 칩이 사라진다.
+  it('받는 사람만 고른 뒤 닫으면 한 번 묻고, 계속 쓰기를 고르면 수신자 칩이 남는다', async () => {
+    mocks.confirm.mockResolvedValueOnce(false);
+    openComposer();
+    selectRecipient();
+    const composer = screen.getByRole('region', { name: '쪽지 쓰기' });
+    expect(within(composer).getByRole('button', { name: '홍길동 수신자 제거' })).toBeInTheDocument();
+
+    fireEvent.click(within(composer).getByRole('button', { name: '쪽지 쓰기 닫기' }));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+
+    expect(screen.getByRole('region', { name: '쪽지 쓰기' })).toBeInTheDocument();
+    expect(within(composer).getByRole('button', { name: '홍길동 수신자 제거' })).toBeInTheDocument();
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+  });
+
   it('답장·전달로 미리 채운 값은 미저장으로 보지 않고, 한 글자 고치면 닫기 전에 묻는다', async () => {
     const original = {
       noteSn: 3, noteSj: '회의 일정', noteCn: '원문 본문', dsptchUserId: 'sender-3', trnsmiterNm: '김발신', crtDt: '2026-12-01',

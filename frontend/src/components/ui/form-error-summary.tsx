@@ -61,7 +61,7 @@ export function FormErrorSummaryView({
                 <button
                   type="button"
                   // 기본 inline-block 은 기준선이 마지막 줄이라 글머리표가 접힌 문구의 끝줄에 붙는다 — 위로 맞춘다.
-                  className="text-left align-top break-keep underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                  className="text-left align-top break-keep [overflow-wrap:anywhere] underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => void onNavigate(entry.name)}
                 >
                   <span className="font-semibold">{label}</span>: {message}

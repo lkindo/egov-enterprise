@@ -1004,8 +1004,14 @@ describe('메모보고 작성', () => {
 
     expect(await form.findByText('받는 사람을 선택해 주세요.')).toBeVisible();
     expect(mocks.createMemoReport).not.toHaveBeenCalled();
-    // 값은 hidden input 이 들고 있어 초점을 받지 못한다 — 오류 초점은 요약에 머물지 않고 고르기 단추로 간다.
-    await waitFor(() => expect(form.getByRole('button', { name: '받는 사람 선택' })).toHaveFocus());
+    // 오류 초점은 요약에 머물지 않고 고르기 단추로 가고, 그 단추에서 오류 이유와 필수 여부를 들을 수 있다.
+    const picker = form.getByRole('button', { name: '받는 사람 선택' });
+    await waitFor(() => expect(picker).toHaveFocus());
+    expect(picker).toHaveAttribute('aria-invalid', 'true');
+    expect(picker).toHaveAccessibleErrorMessage('받는 사람을 선택해 주세요.');
+    // button 역할은 aria-required 를 가질 수 없다(axe aria-allowed-attr) — 필수 사실은 설명으로 전한다.
+    expect(picker).not.toHaveAttribute('aria-required');
+    expect(picker).toHaveAccessibleDescription(/^\(필수\) 선택된 사람이 없습니다\./);
   });
 
   it('등록에 실패하면 입력을 지우지 않고 사유를 남긴다', async () => {
