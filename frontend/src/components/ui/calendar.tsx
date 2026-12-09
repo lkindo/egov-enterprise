@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 import { formatYmdDash } from "@/lib/date-format"
+import { koreanToday } from "@/lib/date/today-ymd"
 import { buttonVariants } from "@/components/ui/button"
 
 export interface CalendarDayModifiers {
@@ -165,7 +166,7 @@ function Calendar({
   timeZone,
 }: CalendarProps) {
   const [uncontrolledMonth, setUncontrolledMonth] = React.useState<Date>(() =>
-    startOfMonth(month ?? defaultMonth ?? selected ?? new Date()),
+    startOfMonth(month ?? defaultMonth ?? selected ?? koreanToday()),
   )
   const [focusedDayIso, setFocusedDayIso] = React.useState<string | null>(null)
   const gridRef = React.useRef<HTMLTableElement>(null)
@@ -181,7 +182,8 @@ function Calendar({
 
   const displayMonth = startOfMonth(month ?? uncontrolledMonth)
   const merged = { ...DEFAULT_CLASS_NAMES, ...classNames }
-  const today = new Date()
+  // 오늘은 브라우저 시간대가 아니라 한국 날짜다 — 다른 시간대의 브라우저에서도 서버의 날짜 판정과 같은 칸을 가리킨다.
+  const today = koreanToday()
   const weeks = buildMonthWeeks(displayMonth, fixedWeeks)
   const captionText = `${displayMonth.getFullYear()}년 ${displayMonth.getMonth() + 1}월`
 
@@ -270,7 +272,7 @@ function Calendar({
               <button
                 type="button"
                 className={merged.button_previous}
-                aria-label={labels?.labelPrevious?.() ?? "Go to the Previous Month"}
+                aria-label={labels?.labelPrevious?.() ?? "이전 달"}
                 onClick={() => moveMonth(-1)}
               >
                 <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -278,7 +280,7 @@ function Calendar({
               <button
                 type="button"
                 className={merged.button_next}
-                aria-label={labels?.labelNext?.() ?? "Go to the Next Month"}
+                aria-label={labels?.labelNext?.() ?? "다음 달"}
                 onClick={() => moveMonth(1)}
               >
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />

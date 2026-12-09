@@ -819,9 +819,13 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["LOGIN_LOG_READ","SYS_LOG_READ","USER_LOG_READ","WEB_LOG_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"LOGIN_LOG_EXPORT","action":"EXPORT","source":"display"},
       {"code":"LOGIN_LOG_READ","action":"READ","source":"entry"},
+      {"code":"SYS_LOG_EXPORT","action":"EXPORT","source":"display"},
       {"code":"SYS_LOG_READ","action":"READ","source":"entry"},
+      {"code":"USER_LOG_EXPORT","action":"EXPORT","source":"display"},
       {"code":"USER_LOG_READ","action":"READ","source":"entry"},
+      {"code":"WEB_LOG_EXPORT","action":"EXPORT","source":"display"},
       {"code":"WEB_LOG_READ","action":"READ","source":"entry"}
     ]
   },
@@ -846,6 +850,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["LOGIN_LOG_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"LOGIN_LOG_EXPORT","action":"EXPORT","source":"display"},
       {"code":"LOGIN_LOG_READ","action":"READ","source":"entry"}
     ]
   },
@@ -858,6 +863,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["PRIVACY_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"PRIVACY_EXPORT","action":"EXPORT","source":"display"},
       {"code":"PRIVACY_READ","action":"READ","source":"entry"}
     ]
   },
@@ -870,6 +876,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["SYS_LOG_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"SYS_LOG_EXPORT","action":"EXPORT","source":"display"},
       {"code":"SYS_LOG_READ","action":"READ","source":"entry"}
     ]
   },
@@ -882,6 +889,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["USER_LOG_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"USER_LOG_EXPORT","action":"EXPORT","source":"display"},
       {"code":"USER_LOG_READ","action":"READ","source":"entry"}
     ]
   },
@@ -894,6 +902,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["WEB_LOG_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"WEB_LOG_EXPORT","action":"EXPORT","source":"display"},
       {"code":"WEB_LOG_READ","action":"READ","source":"entry"}
     ]
   },

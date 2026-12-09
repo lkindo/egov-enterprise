@@ -225,6 +225,7 @@ describe('DeptJobListSection composed write contract', () => {
       deptTaskBoxNm: null,
       picNm: null,
       prrtyRnk: '2',
+      deletable: true,
     }];
     mocks.createDeptJob.mockReturnValueOnce(new Promise<void>((_, reject) => {
       rejectCreateJob = reject;
@@ -302,6 +303,7 @@ describe('DeptJobListSection composed write contract', () => {
       deptTaskBoxNm: null,
       picNm: null,
       prrtyRnk: '2',
+      deletable: true,
     }];
     mocks.deleteDeptJob.mockReturnValueOnce(new Promise<void>((_, reject) => {
       rejectDelete = reject;
@@ -352,6 +354,7 @@ describe('DeptJobListSection composed write contract', () => {
       deptTaskBoxNm: null,
       picNm: null,
       prrtyRnk: '2',
+      deletable: true,
     }];
     // handleDeleteJob 이 부르는 sink 를 붙잡아 둔다 — 해소 전까지 pending 상태를 관찰한다.
     mocks.deleteDeptJob.mockReturnValueOnce(new Promise<void>((_, reject) => {
@@ -380,6 +383,19 @@ describe('DeptJobListSection composed write contract', () => {
     ));
     expect(remove).not.toBeDisabled();
     expect(screen.getByText('삭제 대상 업무')).toBeInTheDocument();
+  });
+
+  // 같은 부서 사람은 업무를 보지만 지울 수 있는 사람은 서버가 정한다 — 지울 수 없는 행에는 삭제를 그리지 않는다.
+  it('서버가 지울 수 없다고 한 행에는 삭제 단추가 없고 상세는 그대로 있다', () => {
+    mocks.jobRows = [
+      { deptTaskSn: 81, deptTaskNm: '남의 업무', deptTaskBoxNm: null, picNm: '김담당', prrtyRnk: '2', deletable: false },
+      { deptTaskSn: 82, deptTaskNm: '내 업무', deptTaskBoxNm: null, picNm: '나', prrtyRnk: '2', deletable: true },
+    ];
+    render(<DeptJobListSection />);
+
+    expect(screen.getByRole('button', { name: '남의 업무 상세 보기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '남의 업무 삭제' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '내 업무 삭제' })).toBeInTheDocument();
   });
 });
 

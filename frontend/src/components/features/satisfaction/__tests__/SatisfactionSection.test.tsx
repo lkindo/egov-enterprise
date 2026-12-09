@@ -365,6 +365,38 @@ describe('SatisfactionSection', () => {
     expect(await screen.findByText('아직 등록된 만족도가 없습니다.')).toBeInTheDocument();
   });
 
+  it('목록을 읽지 못하면 평가가 없다고 하지 않고 실패를 알리며, 다시 시도하면 목록을 보인다', async () => {
+    const user = userEvent.setup();
+    mocked.average.mockResolvedValue({ average: 4 });
+    mocked.list.mockRejectedValueOnce(new Error('upstream 500'));
+    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]);
+
+    renderWidget();
+
+    const failure = await screen.findByRole('alert');
+    expect(within(failure).getByText('만족도 목록을 불러오지 못했습니다.')).toBeInTheDocument();
+    expect(screen.queryByText('아직 등록된 만족도가 없습니다.')).not.toBeInTheDocument();
+    // 평균은 따로 읽힌다 — 읽지 못한 목록의 길이(0)를 응답 수로 붙이지 않는다.
+    expect(await screen.findByText('4.0')).toBeInTheDocument();
+    expect(screen.queryByText('(0명)')).not.toBeInTheDocument();
+
+    await user.click(within(failure).getByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByText('좋아요')).toBeInTheDocument();
+    expect(screen.getByText('(1명)')).toBeInTheDocument();
+    expect(screen.queryByText('만족도 목록을 불러오지 못했습니다.')).not.toBeInTheDocument();
+  });
+
+  it('새 평가를 받지 않는 게시판에서도 삭제 실패는 보인다 — 알릴 자리가 입력 폼 안뿐이면 실패가 사라진다', async () => {
+    const user = userEvent.setup();
+    mocked.list.mockResolvedValue([{ dgstfnSn: 7, dgstfnScr: 5, useYn: 'Y' }]);
+    mocked.remove.mockRejectedValue(new Error('본인 확인에 실패했습니다.'));
+
+    renderWidget(false);
+
+    await user.click(await screen.findByRole('button', { name: '비공개 평가자의 만족도 삭제' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('본인 확인에 실패했습니다.');
+  });
+
   /**
    * [2026-08-29] 평가가 하나도 없을 때 별점 0개·0.0 을 그리면, 화면이 **측정하지 않은 것을
    * 측정값으로** 말하는 것이 된다. 백엔드는 이제 average 를 싣지 않는다(Map.of 제약 제거).

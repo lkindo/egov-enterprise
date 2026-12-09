@@ -341,14 +341,25 @@ describe('도움말 콘텐츠 — 조회 실패', () => {
     mocks.confirm.mockResolvedValue(true);
   });
 
-  it('서버 렌더가 실패하면 사유를 표로 드러내고 총건수를 지어내지 않는다', async () => {
-    renderClient({ fetchError: '도움말 콘텐츠를 불러오지 못했습니다.' });
+  it('서버 렌더에 이어 화면의 재조회도 실패하면 사유를 표로 드러내고 총건수를 지어내지 않는다', async () => {
+    mocks.list.mockRejectedValue(new Error('도움말 콘텐츠를 불러오지 못했습니다.'));
+    renderClient({ fetchError: '서버 렌더 조회 실패' });
 
     // useAppForm 이 document.body 에 sr-only 오류 알림(role="alert")을 하나 더 붙이므로
     // role 만으로는 유일하지 않다 — 표가 그린 오류 문단으로 범위를 좁힌다.
     const shown = await screen.findByText('도움말 콘텐츠를 불러오지 못했습니다.');
     expect(shown).toHaveAttribute('role', 'alert');
     expect(screen.getByTestId('total-count')).toHaveTextContent('없음');
+  });
+
+  // 서버 렌더가 실패하면 화면이 곧바로 다시 조회한다 — 그 결과가 왔는데도 처음의 실패를 앞세우면 목록 위에 오류가 남고 총건수가 가려진다.
+  it('서버 렌더가 실패해도 화면의 재조회가 성공하면 오류를 걷고 목록과 총건수를 보인다', async () => {
+    mocks.list.mockResolvedValue(PAGE);
+    renderClient({ fetchError: '서버 렌더 조회 실패' });
+
+    expect(await screen.findByText('게시판 삭제 가이드')).toBeInTheDocument();
+    expect(screen.queryByText('서버 렌더 조회 실패')).not.toBeInTheDocument();
+    expect(screen.getByTestId('total-count')).toHaveTextContent('42');
   });
 });
 

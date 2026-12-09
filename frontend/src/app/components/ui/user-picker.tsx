@@ -133,7 +133,7 @@ export function UserPicker({
           />
           <button
             type="submit"
-            className="absolute right-2 top-1.5 px-3 py-1.5 bg-primary text-white rounded-lg text-sm font-bold shadow-sm"
+            className="absolute right-2 top-1.5 px-3 py-1.5 bg-primary text-primary-foreground rounded-lg text-sm font-bold shadow-sm"
           >
             검색 </button>
         </form>

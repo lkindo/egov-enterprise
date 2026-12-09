@@ -49164,6 +49164,10 @@
             "type": "integer",
             "format": "int32",
             "description": "내 신청의 버전"
+          },
+          "cancellable": {
+            "type": "boolean",
+            "description": "내 신청을 지금 취소할 수 있는가(신청·승인 상태이고 시작일이 지나지 않았다)"
           }
         }
       },

@@ -41,6 +41,7 @@ export const OpenEventDtoSchema = /*#__PURE__*/ (() => z.object({
   acceptingApplications: z.boolean().optional(),
   myStatus: z.enum(["APPLIED","APPROVED","REJECTED","CANCELLED"]).optional(),
   myApplicationVersion: z.number().int().optional(),
+  cancellable: z.boolean().optional(),
 }))();
 export type OpenEventDto = z.infer<typeof OpenEventDtoSchema>;
 
@@ -106,6 +107,7 @@ export const OpenEventDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   acceptingApplications: z.boolean().optional(),
   myStatus: z.enum(["APPLIED","APPROVED","REJECTED","CANCELLED"]).optional(),
   myApplicationVersion: z.number().int().optional(),
+  cancellable: z.boolean().optional(),
 }))();
 
 export const OpenEventDtoResponseSchema = /*#__PURE__*/ (() => z.object({
@@ -121,6 +123,7 @@ export const OpenEventDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   acceptingApplications: z.boolean().optional().nullable(),
   myStatus: z.enum(["APPLIED","APPROVED","REJECTED","CANCELLED"]).optional().nullable(),
   myApplicationVersion: z.number().int().optional().nullable(),
+  cancellable: z.boolean().optional().nullable(),
 }))();
 
 export const PageResponseOpenEventDtoRequestSchema = /*#__PURE__*/ (() => z.object({

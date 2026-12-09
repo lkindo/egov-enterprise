@@ -18,6 +18,8 @@ import { LogExportReasonDialog } from '@/app/components/patterns/log-export-reas
 import { exportLoginLogsOperation } from '@/types/generated-operations';
 import { FileDown } from 'lucide-react';
 import { usePageParam } from '../use-log-url-state';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
@@ -74,6 +76,8 @@ const SystemLogsLoginClient = () => {
     const setSearchKeyword = (next: string) => { clearTargetHandoff('login-log-user'); setChosenKeyword(next); };
     const { error: toastError } = useToast();
     const [exportOpen, setExportOpen] = useState(false);
+    // 반출은 주소 이동이라, 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다.
+    const canExport = canPermission(useAuth().user, 'LOGIN_LOG_EXPORT');
     // [Wave 4 GAP-UI-001] 발생시점 열은 서버가 접속일시로 목록 전체를 정렬한다(인덱스가 받치는 열). 비우면 최신순이다.
     const [sort, setSort] = useState<ServerSortState>({});
 
@@ -224,6 +228,7 @@ const SystemLogsLoginClient = () => {
                         className="flex h-[var(--control-h-sm)] items-center gap-2 rounded-md border border-border px-3 text-xs font-bold text-muted-foreground transition-colors hover:text-primary"
                     />
                     {/* 전체 결과 xlsx — 로그 5종 공통 서버 스트리밍 export. */}
+                    {canExport ? (
                     <button
                         type="button"
                         onClick={handleFullExport}
@@ -232,6 +237,7 @@ const SystemLogsLoginClient = () => {
                         <FileDown size={16} aria-hidden="true" />
                         전체 결과 엑셀 다운로드
                     </button>
+                    ) : null}
                 </>
             }
         >

@@ -47,6 +47,12 @@ const clientHarness = vi.hoisted(() => ({
   setPage: vi.fn(),
 }));
 
+const ALL_EXPORT_PERMISSIONS = ['LOGIN_LOG_EXPORT', 'SYS_LOG_EXPORT', 'USER_LOG_EXPORT', 'WEB_LOG_EXPORT', 'PRIVACY_EXPORT'];
+const authHarness = vi.hoisted(() => ({ permissions: [] as string[] }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'admin', permissions: authHarness.permissions, authorizationVersion: 'v1' } }),
+}));
+
 const toastHarness = vi.hoisted(() => ({
   error: vi.fn(),
   success: vi.fn(),
@@ -384,6 +390,7 @@ describe('logs cluster modernization (m-1): page-size opt-in and current-page so
     clientHarness.latestTableProps = undefined;
     clientHarness.latestQueryOptions = undefined;
     clientHarness.setPage.mockReset();
+    authHarness.permissions = [...ALL_EXPORT_PERMISSIONS];
     vi.restoreAllMocks();
     // 고른 건수·기간은 이 브라우저에 남는다(DIP B5 F3) — 테스트 사이로 새지 않게 비운다.
     window.localStorage.clear();
@@ -556,5 +563,23 @@ describe('logs cluster modernization (m-1): LGN full-result xlsx export wiring',
       expect(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' })).toBeInTheDocument();
       unmount();
     }
+  });
+
+  it.each([
+    ['LGN', SystemLogsLoginClient, LOGIN_ROW, 'LOGIN_LOG_EXPORT'],
+    ['SYS', SystemLogsSystemClient, SYSTEM_ROW, 'SYS_LOG_EXPORT'],
+    ['USR', SystemLogsUserClient, USER_ROW, 'USER_LOG_EXPORT'],
+    ['WEB', SystemLogsWebClient, WEB_ROW, 'WEB_LOG_EXPORT'],
+    ['PRV', SystemLogsPrivacyClient, PRIVACY_ROW, 'PRIVACY_EXPORT'],
+  ] as const)('%s 화면은 제 반출 권한이 없으면 전량 반출 단추를 내지 않는다 — 다른 로그의 반출 권한으로는 열리지 않는다', (_name, Component, row, permission) => {
+    clientHarness.queryData = pageOf(row);
+    authHarness.permissions = ALL_EXPORT_PERMISSIONS.filter((code) => code !== permission);
+    const withoutOwn = render(<Component />);
+    expect(screen.queryByRole('button', { name: '전체 결과 엑셀 다운로드' })).not.toBeInTheDocument();
+    withoutOwn.unmount();
+
+    authHarness.permissions = [permission];
+    render(<Component />);
+    expect(screen.getByRole('button', { name: '전체 결과 엑셀 다운로드' })).toBeInTheDocument();
   });
 });

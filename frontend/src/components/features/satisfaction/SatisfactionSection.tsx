@@ -76,10 +76,13 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
 
   const listKey = ['satisfactions', bbsId, pstSn];
 
-  const { data: list = [], isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: listKey,
     queryFn: () => satisfactionService.list(bbsId, pstSn),
   });
+  const list = data ?? [];
+  // 한 번도 읽지 못한 목록은 '없음'이 아니다 — 빈 목록 문구와 0명으로 그리면 실패가 평가 없음으로 읽힌다.
+  const listUnavailable = isError && data === undefined;
 
   const { data: avg } = useQuery({
     queryKey: ['satisfaction-average', bbsId, pstSn],
@@ -201,16 +204,20 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
               <span className="text-sm font-bold text-foreground tabular-nums">
                 {average!.toFixed(1)}
               </span>
-              <span className="text-xs text-muted-foreground">({list.length}명)</span>
+              {data !== undefined ? <span className="text-xs text-muted-foreground">({list.length}명)</span> : null}
             </>
           )}
         </div>
       </div>
 
       {!acceptsNewRatings ? (
-        <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
-          이 게시판은 새 만족도 평가를 받지 않습니다.
-        </p>
+        <>
+          <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
+            이 게시판은 새 만족도 평가를 받지 않습니다.
+          </p>
+          {/* 입력 폼이 없어도 남은 평가는 지울 수 있다 — 실패를 알릴 자리가 폼 안뿐이면 삭제 실패가 보이지 않는다. */}
+          {error && <p role="alert" className="mt-2 text-sm text-destructive-emphasis">{error}</p>}
+        </>
       ) : (
       <form
         onSubmit={(e) => {
@@ -299,6 +306,11 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
       {isLoading ? (
         <div className="flex justify-center py-8">
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
+        </div>
+      ) : listUnavailable ? (
+        <div role="alert" className="flex flex-col items-center gap-3 py-8 text-sm text-destructive-emphasis">
+          <p>만족도 목록을 불러오지 못했습니다.</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => { void refetch(); }}>다시 시도</Button>
         </div>
       ) : list.length === 0 ? (
         <p className="text-sm text-muted-foreground text-center py-8">

@@ -25,7 +25,11 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(''),
 }));
 vi.mock('next/server', () => ({ connection: async () => {} }));
-vi.mock('@/lib/date/today-ymd', () => ({ getTodayYmd: () => '20260906' }));
+// 오늘 날짜 문자열만 고정한다 — 달력이 쓰는 나머지 날짜 함수는 실제 구현을 둔다.
+vi.mock('@/lib/date/today-ymd', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/date/today-ymd')>()),
+  getTodayYmd: () => '20260906',
+}));
 vi.mock('@/contexts/AuthContext', () => {
   const auth = () => ({
     user: { id: 'writer', role: 'ROLE_USER', permissions: ['SCHEDULE_READ', 'SCHEDULE_CREATE', 'MEMO_RPT_READ', 'DEPT_BOX_READ'], authorizationVersion: 'v1' },

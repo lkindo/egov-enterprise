@@ -15,7 +15,7 @@
  */
 
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Calendar } from '../calendar';
 
 describe('Calendar classNames 어휘가 실제로 적용된다', () => {
@@ -69,6 +69,31 @@ describe('Calendar classNames 어휘가 실제로 적용된다', () => {
     render(<Calendar mode="single" defaultMonth={new Date(2026, 7, 1)} formatters={{ formatDay: (date) => `${date.getDate()}일` }} />);
     // 보충 글자를 붙이면 "14일일 금요일" 이 된다 — 라이브러리의 aria-label 을 그대로 쓴다.
     expect(screen.getByText('14일').closest('button')).toHaveAttribute('aria-label');
+  });
+
+  it('달 이동 단추의 이름은 한국어이고, 호출자가 준 이름이 있으면 그것을 쓴다', () => {
+    const { unmount } = render(<Calendar mode="single" defaultMonth={new Date(2026, 7, 1)} />);
+    expect(screen.getByRole('button', { name: '이전 달' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다음 달' })).toBeInTheDocument();
+    unmount();
+
+    render(<Calendar mode="single" defaultMonth={new Date(2026, 7, 1)} labels={{ labelPrevious: () => '지난달로', labelNext: () => '다음달로' }} />);
+    expect(screen.getByRole('button', { name: '지난달로' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '다음달로' })).toBeInTheDocument();
+  });
+
+  // 한국 자정~09시에는 UTC 날짜가 하루 늦다 — 브라우저 시간대의 오늘을 쓰면 그 시간대에서 어제 칸이 오늘로 표시된다.
+  it('오늘 표시와 처음 보이는 달은 브라우저 시간대가 아니라 한국 날짜를 따른다', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-09-30T16:00:00Z'));
+    try {
+      render(<Calendar mode="single" />);
+
+      expect(screen.getByText('2026년 10월')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^1 ?일 목요일, 2026년 10월, 오늘$/ })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('호출부가 넘긴 classNames 가 래퍼 기본값을 덮어쓴다', () => {

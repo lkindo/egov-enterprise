@@ -38,7 +38,9 @@
 
 ## 4. 업로드 본문과 컨테이너 메모리
 
-요청 본문은 두 곳에 머문다. edge(nginx)는 본문을 다 받은 뒤에 Next 로 넘기며, 받는 동안 `/tmp`(tmpfs 128MB — 요청 상한 50MB 두 건 분량이고 edge 메모리 상한에 든다)에 둔다 — `/tmp` 에 든 임시 파일(받는 중인 요청 본문과 프록시 응답 임시 파일)의 합계가 128MB 에 닿으면 자리를 얻지 못한 요청이 500 으로 끝난다. Next 는 프록시([`proxy.ts`](../../frontend/src/proxy.ts))를 지나는 모든 요청의 본문을 로그인 전 요청까지 최대 52MB 메모리에 두고([`next.config.ts`](../../frontend/next.config.ts)), 서버 액션이 그것을 다시 읽는다. 인증 BFF(로그인·2단계 인증)는 16KB 를 넘는 본문을 읽지 않고 413 으로 끝낸다([`bounded-json-body.ts`](../../frontend/src/lib/api/bounded-json-body.ts)). 운영 오버레이는 frontend 포트를 열지 않으므로 Next 에 닿는 본문은 모두 edge 를 지난다. 다만 `/tmp` 128MB 는 edge 가 쥔 임시 파일의 한도이지 Next 가 쥔 본문의 한도가 아니다 — Next 는 넘겨받은 본문을 처리가 끝난 뒤 가비지 수집까지 쥐고 있어, 저장이 이어지면 그 위에 다음 본문이 쌓인다.
+요청 본문이 머무는 곳은 경로에 따라 다르다. 일반 경로는 edge(nginx)가 2MB 까지만 받고(`client_max_body_size 2m`), 다 받은 뒤에 Next 로 넘기며 받는 동안 `/tmp`(tmpfs 128MB — edge 메모리 상한에 든다)에 둔다. Next 는 프록시([`proxy.ts`](../../frontend/src/proxy.ts))를 지나는 요청의 본문을 로그인 전 요청까지 최대 2MB 메모리에 둔다([`next.config.ts`](../../frontend/next.config.ts)). 업로드 6종 경로는 edge 가 `EDGE_CLIENT_MAX_BODY_SIZE`(기본 50MB)까지 받되 `/tmp` 에 두지 않고(`proxy_request_buffering off`, [edge 템플릿](../../config/edge/default.conf.template)) Next 의 스트리밍 Route Handler([`streaming-multipart-proxy.ts`](../../frontend/src/lib/bff/streaming-multipart-proxy.ts))로 바로 넘기고, Route Handler 는 인증·CSRF·`Content-Length` 를 확인한 뒤에만 본문을 읽어 백엔드로 흘려 보낸다. 인증 BFF(로그인·2단계 인증)는 16KB 를 넘는 본문을 읽지 않고 413 으로 끝낸다([`bounded-json-body.ts`](../../frontend/src/lib/api/bounded-json-body.ts)). 운영 오버레이는 frontend 포트를 열지 않으므로 Next 에 닿는 본문은 모두 edge 를 지난다. `/tmp` 에 든 임시 파일(받는 중인 일반 요청 본문과 프록시 응답 임시 파일)의 합계가 128MB 에 닿으면 자리를 얻지 못한 요청이 500 으로 끝난다.
+
+아래 실측 표와 거기서 나온 건당 사용량·상한 지침은 이 구조로 바꾸기 전 형상(Next 가 프록시를 지나는 모든 요청 본문을 최대 52MB 까지 메모리에 두고, edge 가 업로드 본문도 `/tmp` 에 다 받은 뒤 넘기던 때)에서 잰 비교 기준선이다. 지금 형상의 동시 업로드 최고점은 아직 재지 않았다(이 절 끝의 구조 개선 항목, [`GAP-FE-002`](../../.agent/memory/known-gaps.md)).
 
 2026-12-05 실측(배포 이미지를 운영 오버레이의 격리 설정 그대로 띄움, CPU 2개, 스왑 있는 호스트, 파일당 상한이 기본 10MB 라 48MB 저장은 9.6MB 파일 5개, 단계마다 frontend 를 새로 시작, 값은 frontend 컨테이너 메모리 최고점). 첫 표는 `/tmp` 가 64MB(edge 상한은 열 순서대로 128MiB·64MiB)일 때 잰 값이고 `/tmp` 128MB 에서 다시 재지는 않았다:
 

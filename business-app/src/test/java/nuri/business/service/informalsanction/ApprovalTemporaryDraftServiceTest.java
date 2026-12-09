@@ -540,6 +540,39 @@ class ApprovalTemporaryDraftServiceTest {
     }
 
     @Test
+    @DisplayName("고치며 첨부 묶음을 바꾸거나 떼면 갱신을 내보낸 뒤 옛 묶음을 수거하고, 그대로 두면 수거하지 않는다")
+    void updateReleasesReplacedAttachment() {
+        for (Long next : Arrays.asList(902L, null)) {
+            ApprovalTemporaryDraft current = draft(7, "T1", "제목", null, 3);
+            current.replaceAttachment(901L);
+            given(draftRepository.findOwnedForUpdate(7L, OWNER)).willReturn(Optional.of(current));
+            ApprovalTemporaryDraftRequest changed = request("T1", "제목", null, null);
+            changed.setVersion(3);
+            changed.setAtchFileSn(next);
+
+            service.updateTemporaryDraft(OWNER, 7L, changed);
+
+            assertThat(current.getAtchFileSn()).isEqualTo(next);
+            InOrder order = inOrder(draftRepository, attachmentAssignmentPolicy);
+            order.verify(draftRepository).flush();
+            order.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(901L);
+            org.mockito.Mockito.clearInvocations(draftRepository, attachmentAssignmentPolicy);
+        }
+
+        ApprovalTemporaryDraft kept = draft(8, "T1", "제목", null, 0);
+        kept.replaceAttachment(901L);
+        given(draftRepository.findOwnedForUpdate(8L, OWNER)).willReturn(Optional.of(kept));
+        ApprovalTemporaryDraftRequest same = request("T1", "새 제목", null, null);
+        same.setVersion(0);
+        same.setAtchFileSn(901L);
+
+        service.updateTemporaryDraft(OWNER, 8L, same);
+
+        verify(attachmentAssignmentPolicy, never()).releaseIfUnreferenced(any());
+        verify(attachmentAssignmentPolicy, never()).assertAssignable(any());
+    }
+
+    @Test
     @DisplayName("남의 임시저장은 고치거나 지울 수 없다 — 본인이 아니면 403, 남의 번호는 404")
     void writesAreOwnerOnly() {
         ApprovalTemporaryDraftRequest body = request("T1", null, null, null);

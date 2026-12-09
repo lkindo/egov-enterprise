@@ -807,6 +807,7 @@ describe('POST /api/auth/logout', () => {
 
   it('백엔드가 실패해도 accessToken·refreshToken·session_exp 및 MFA 쿠키를 Secure·SameSite=Strict로 즉시 만료시킨다 (fail-safe)', async () => {
     mockedPost.mockRejectedValue(axiosError(500, { success: false }));
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     const response = await logout(postRequest('/api/auth/logout', undefined, { cookie: 'accessToken=t' }));
 
@@ -817,6 +818,34 @@ describe('POST /api/auth/logout', () => {
       data: { cleared: true },
     });
     expectClearedAuthCookies(response, true);
+    consoleError.mockRestore();
+  });
+
+  // 서버의 리프레시 토큰 폐기가 끝났는지 모르는 로그아웃은 기록에 남아야 한다 — 다만 자격과 upstream 본문은 싣지 않는다.
+  it('백엔드 로그아웃 실패를 요약으로만 기록한다 — 토큰·쿠키·upstream 본문은 남기지 않는다', async () => {
+    const privateMessage = 'jdbc:postgresql://internal-db/users/42?token=secret';
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedPost.mockRejectedValue(axiosError(503, { success: false, code: 'INTERNAL_AUTH_TRACE', message: privateMessage }));
+
+    await logout(postRequest('/api/auth/logout', undefined, { cookie: 'accessToken=tok-private-1; refreshToken=rt-private-2' }));
+
+    expect(consoleError).toHaveBeenCalledTimes(1);
+    const [label, summary] = consoleError.mock.calls[0]!;
+    expect(String(label)).toContain('[auth-logout]');
+    expect(summary).toMatchObject({ status: 503 });
+    const logged = JSON.stringify(consoleError.mock.calls[0]);
+    for (const secret of ['tok-private-1', 'rt-private-2', privateMessage]) expect(logged).not.toContain(secret);
+    consoleError.mockRestore();
+  });
+
+  it('백엔드 로그아웃이 성공하면 기록하지 않는다', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mockedPost.mockResolvedValue({ status: 200, data: successEnvelope('Logged out successfully'), headers: {} });
+
+    await logout(postRequest('/api/auth/logout', undefined, { cookie: 'accessToken=t' }));
+
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it.each([

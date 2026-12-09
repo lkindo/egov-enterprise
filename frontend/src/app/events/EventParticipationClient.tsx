@@ -93,7 +93,10 @@ export default function EventParticipationClient() {
                   <div><dt className="text-xs text-muted-foreground">내 신청</dt><dd>{status ? EVENT_APPLICATION_STATUS_LABELS[status] : '신청 안 함'}</dd></div>
                 </dl>
                 <div className="flex justify-end gap-2">
-                  {holdsSeat ? (
+                  {holdsSeat && event.cancellable === false ? (
+                    // 취소는 시작일 당일까지다(서버 판정) — 누를 수 있게 두면 확인까지 거친 뒤에야 거절을 만난다.
+                    <p className="text-sm text-muted-foreground">행사 시작일이 지나 신청을 취소할 수 없습니다.</p>
+                  ) : holdsSeat ? (
                     <Button type="button" variant="outline" disabled={requestFlight.pendingKey !== null} aria-busy={requestFlight.pendingKey === event.evntSn || undefined}
                       onClick={() => void run(event, 'cancel')}>
                       <span className="sr-only">{name}</span>{' '}신청 취소

@@ -150,7 +150,7 @@ export async function startRequirementsServer({ workspace, root = ROOT, port = 8
       const authority = `127.0.0.1:${server.address().port}`, origin = `http://${authority}`;
       const url = new URL(request.url, origin);
       const hostCount = request.rawHeaders.filter((value, index) => index % 2 === 0 && value.toLowerCase() === 'host').length;
-      const navigation = request.method === 'GET' && ['/', '/index.html'].includes(url.pathname) && !url.search && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
+      const navigation = request.method === 'GET' && ['/', '/index.html', '/studio.html'].includes(url.pathname) && !url.search && request.headers['sec-fetch-mode'] === 'navigate' && request.headers['sec-fetch-dest'] === 'document';
       if (hostCount !== 1 || request.headers.host !== authority || !['127.0.0.1', '::ffff:127.0.0.1'].includes(request.socket.remoteAddress) || ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto'].some(header => request.headers[header] !== undefined) || (request.headers.origin && request.headers.origin !== origin) || (!navigation && request.headers['sec-fetch-site'] && !['same-origin', 'none'].includes(request.headers['sec-fetch-site']))) fail('LOCAL_ORIGIN_REQUIRED', 403);
       if (['GET', 'HEAD'].includes(request.method) && !url.search && assets.has(url.pathname)) {
         const asset = assets.get(url.pathname); response.writeHead(200, { 'Content-Type': asset.type }); response.end(request.method === 'HEAD' ? undefined : asset.bytes); return;

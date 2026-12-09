@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Matcher;
@@ -32,6 +33,9 @@ public class PopupService {
     private static final Pattern LEGACY_FILE_URL =
             Pattern.compile("\\A/api/v1/files/download\\?fileId=([1-9][0-9]*)\\z");
     private static final Pattern SIZE_PATTERN = Pattern.compile(PopupSaveRequest.SIZE_PATTERN);
+    private static final Comparator<Popup> ACTIVE_POPUP_ORDER = Comparator
+            .comparing(Popup::getNtceBgnde, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(Popup::getPopupSn, Comparator.nullsLast(Comparator.reverseOrder()));
 
     private final PopupDomainRepository popupRepository;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
@@ -44,8 +48,13 @@ public class PopupService {
                 .map(PopupDto::from);
     }
 
+    /**
+     * 오늘 게시 중인 팝업 — 게시 시작일이 늦은 것부터, 같은 날이면 나중에 만든 것부터다. 화면은 이 순서대로 하나씩 보인다. 조회에
+     * 순서가 없으면 DB 가 돌려주는 순서가 행을 고칠 때마다 바뀌어, 같은 팝업들의 차례가 접속할 때마다 달라질 수 있다.
+     */
     public List<PopupDto> getActivePopups() {
         return popupRepository.findActivePopups(LocalDate.now(nuri.foundation.core.util.ServiceTime.clock())).stream()
+                .sorted(ACTIVE_POPUP_ORDER)
                 .map(PopupDto::from)
                 .collect(Collectors.toList());
     }

@@ -466,7 +466,7 @@ export function GlobalCommandCenter() {
                                 {item.description && (
                                   <span lang={contentLang(item.description)} className={cn(
                                     "text-sm font-bold opacity-60",
-                                    isFocused ? "text-white" : "text-muted-foreground"
+                                    isFocused ? "text-primary-foreground" : "text-muted-foreground"
                                   )}>
                                     {item.description}
                                   </span>

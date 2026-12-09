@@ -17,6 +17,8 @@ import { useToast } from '@/app/components/ui/toast';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { Terminal, FileText, Calendar } from 'lucide-react';
 import { usePageParam } from '../use-log-url-state';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { toDisplayYmd } from '@/lib/format-date';
 
 const DEFAULT_PAGE_SIZE = 10;
@@ -33,6 +35,8 @@ const SystemLogsUserClient = () => {
     });
     const [searchKeyword, setSearchKeyword] = useState('');
     const [exportOpen, setExportOpen] = useState(false);
+    // 반출은 주소 이동이라, 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다.
+    const canExport = canPermission(useAuth().user, 'USER_LOG_EXPORT');
     const { toast } = useToast();
 
     const { data, isLoading, error, refetch } = useQuery<PageResponse<UserLog>>({
@@ -176,6 +180,7 @@ const SystemLogsUserClient = () => {
             totalCount={error || data === undefined ? undefined : totalCount}
             toolbarActions={
                 /* 전체 결과 xlsx — 서버 스트리밍 export. 조건 일치 전량이라 현재 페이지 반출과 다르다. */
+                canExport ? (
                 <button
                     type="button"
                     onClick={handleFullExport}
@@ -184,6 +189,7 @@ const SystemLogsUserClient = () => {
                     <FileDown size={16} aria-hidden="true" />
                     전체 결과 엑셀 다운로드
                 </button>
+                ) : undefined
             }
             filter={
                 <KeywordFilter

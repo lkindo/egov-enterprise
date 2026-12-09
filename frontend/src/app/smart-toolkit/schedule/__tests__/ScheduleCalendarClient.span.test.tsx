@@ -84,7 +84,7 @@ describe('ScheduleCalendarClient 장기 일정 표시', () => {
     const { container } = render(<ScheduleCalendarClient initialYmd="20270201" />);
     expect(markedDaysInMonth(container, '2027-02')).toEqual(daysInMonth('2027-02', 28));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Go to the Next Month' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
 
     expect(screen.getByRole('heading', { level: 2, name: '2027년 3월 전체 일정' })).toBeInTheDocument();
     expect(markedDaysInMonth(container, '2027-03')).toEqual(daysInMonth('2027-03', 31));
@@ -143,7 +143,7 @@ describe('ScheduleCalendarClient 장기 일정 표시', () => {
     const { container } = render(<ScheduleCalendarClient initialYmd="20280201" />);
 
     expect(markedDaysInMonth(container, '2028-02')).toEqual(['2028-02-28', '2028-02-29']);
-    fireEvent.click(screen.getByRole('button', { name: 'Go to the Next Month' }));
+    fireEvent.click(screen.getByRole('button', { name: '다음 달' }));
     expect(markedDaysInMonth(container, '2028-03')).toEqual(['2028-03-01']);
     const selectedCell = container.querySelector<HTMLElement>('[role="gridcell"][data-day="2028-03-01"]');
     expect(selectedCell).not.toBeNull();

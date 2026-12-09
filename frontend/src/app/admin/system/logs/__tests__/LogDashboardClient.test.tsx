@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { Suspense, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '@/types/generated-api';
@@ -287,10 +287,29 @@ describe('integrated log dashboard contracts', () => {
   });
 
   it.each([
+    ['SYS', 'SYS_LOG_EXPORT'],
+    ['LGN', 'LOGIN_LOG_EXPORT'],
+    ['USR', 'USER_LOG_EXPORT'],
+    ['WEB', 'WEB_LOG_EXPORT'],
+  ] as const)('%s 분류의 전체 결과 반출 단추는 그 분류의 반출 권한(%s)이 있을 때만 보인다', async (category, permission) => {
+    const all = ['SYS_LOG_EXPORT', 'LOGIN_LOG_EXPORT', 'USER_LOG_EXPORT', 'WEB_LOG_EXPORT'];
+    dashboardHarness.activeCategory = category;
+    dashboardHarness.user.permissions = all.filter((code) => code !== permission);
+    await renderDashboard();
+    expect(screen.queryByRole('button', { name: /전체 결과 엑셀 다운로드/ })).toBeNull();
+    cleanup();
+
+    dashboardHarness.user.permissions = [permission];
+    await renderDashboard();
+    expect(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ })).toBeInTheDocument();
+  });
+
+  it.each([
     ['SYS', exportSystemLogsOperation],
     ['LGN', exportLoginLogsOperation],
   ] as const)('전체 결과 반출은 %s 분류의 서버 export 를 지금 조건으로 요청한다 (DIP C6)', async (category, operation) => {
     dashboardHarness.activeCategory = category;
+    dashboardHarness.user.permissions = [category === 'SYS' ? 'SYS_LOG_EXPORT' : 'LOGIN_LOG_EXPORT'];
     dashboardHarness.queryData = { ...pageOf(category === 'SYS' ? SYSTEM_ROW : LOGIN_ROW), total: 37 };
     await renderDashboard();
 

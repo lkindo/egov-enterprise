@@ -79,6 +79,16 @@ test('cross-origin writes, host rebinding, forwarded headers, content type and o
   assert.equal((await fetch(endpoint, { method: 'POST', headers: { 'x-workspace-token': auth.token }, body: '{}' })).status, 415);
   assert.equal((await fetch(endpoint, { method: 'POST', headers: base, body: JSON.stringify({ value: 'x'.repeat(4 * 1024 ** 2 + 1) }) })).status, 413);
 });
+test('a link on another site may open the two entry pages, and nothing else', async t => {
+  const workspace = mkdtempSync(join(tmpdir(), 'requirements-server-test-'));
+  const page = { type: 'text/html', bytes: '<!doctype html><title>synthetic transport fixture</title>' };
+  const app = await startRequirementsServer({ workspace, port: 0, contextProvider: async () => context, staticAssets: { '/': page, '/index.html': page, '/studio.html': page, '/studio.js': { type: 'text/javascript', bytes: '' } } });
+  t.after(async () => { await app.close(); rmSync(workspace, { recursive: true, force: true }); });
+  // The launch links are opened from wherever the CLI output is shown; a web terminal makes that a cross-site navigation.
+  const navigate = path => new Promise((resolve, reject) => { const call = request(`${app.url}${path}`, { headers: { 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' } }, response => { response.resume(); response.on('end', () => resolve(response.statusCode)); }); call.on('error', reject); call.end(); });
+  assert.deepEqual([await navigate('/'), await navigate('/index.html'), await navigate('/studio.html')], [200, 200, 200]);
+  assert.deepEqual([await navigate('/studio.js'), await navigate('/api/session')], [403, 403]);
+});
 test('revision CAS protects actual disk and arbitrary paths/actions are unavailable', async t => {
   const app = await fixture(t), auth = await session(app);
   const headers = { 'x-workspace-token': auth.token, 'Content-Type': 'application/json' };

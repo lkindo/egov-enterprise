@@ -52,7 +52,7 @@ converter 35, validate 220, verify 162개로 같았다. 세 scope의 상태는 �
 
 # CI와 같은 foundation-security-filter 스코프·하한(값은 ci.yml 그 matrix 항목의 threshold)
 $env:PIT_TARGET_CLASSES = 'nuri.foundation.security.filter.*'
-$env:PIT_TARGET_TESTS = 'nuri.foundation.*'
+$env:PIT_TARGET_TESTS = 'nuri.foundation.security.filter.*'
 $env:STRICT_MUTATION = 'true'
 $env:PIT_MUTATION_THRESHOLD = '75'
 ./gradlew :foundation:pitest --warning-mode fail --console=plain

@@ -77,6 +77,22 @@ describe('EventParticipationClient', () => {
     await waitFor(() => expect(mocks.cancel).toHaveBeenCalledWith(2));
   });
 
+  it('서버가 취소할 수 없다고 한 신청에는 취소 단추 대신 까닭을 보이고, 판정이 없거나 참이면 단추를 둔다', async () => {
+    mocks.getOpenEvents.mockResolvedValue({ list: [
+      { ...mine, cancellable: false },
+      { ...mine, evntSn: 5, evntNm: '신년회', cancellable: true },
+      { ...mine, evntSn: 6, evntNm: '판정 없는 행사' },
+    ], total: 3 });
+    renderClient();
+    const started = await screen.findByRole('listitem', { name: '송년회' });
+    expect(within(started).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(started).getByText('행사 시작일이 지나 신청을 취소할 수 없습니다.')).toBeInTheDocument();
+
+    expect(within(screen.getByRole('listitem', { name: '신년회' })).getByRole('button', { name: '신년회 신청 취소' })).toBeEnabled();
+    expect(within(screen.getByRole('listitem', { name: '판정 없는 행사' }))
+      .getByRole('button', { name: '판정 없는 행사 신청 취소' })).toBeEnabled();
+  });
+
   it('마감·정원 초과 행사는 신청 버튼이 잠기고, 반려된 신청은 다시 신청할 수 없다고 안내한다', async () => {
     renderClient();
     const fullCard = await screen.findByRole('listitem', { name: '마감 행사' });

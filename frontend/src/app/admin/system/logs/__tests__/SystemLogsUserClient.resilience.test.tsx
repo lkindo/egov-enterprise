@@ -13,6 +13,9 @@ vi.mock('@/services/foundation/system/SystemLogAdminService', () => ({
   systemLogAdminService: { getUserLogs: harness.getUserLogs },
 }));
 
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'admin', permissions: [], authorizationVersion: 'v1' } }),
+}));
 vi.mock('@/app/admin/system/logs/use-log-url-state', () => ({
   usePageParam: () => [1, harness.setPage],
 }));

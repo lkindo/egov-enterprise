@@ -169,7 +169,8 @@ public class ApprovalTemporaryDraftService {
         }
         // [V2_151] 새로 붙이는 묶음만 원 업로더인지 확인한다(이미 붙어 있던 묶음은 그대로 둘 수 있다).
         Long atchFileSn = content.attachment();
-        if (atchFileSn != null && !atchFileSn.equals(draft.getAtchFileSn())) {
+        Long previousAttachment = draft.getAtchFileSn();
+        if (atchFileSn != null && !atchFileSn.equals(previousAttachment)) {
             attachmentAssignmentPolicy.assertAssignable(atchFileSn);
         }
         draft.replaceAttachment(atchFileSn);
@@ -180,6 +181,11 @@ public class ApprovalTemporaryDraftService {
         referenceRepository.saveAll(references(draft.getIfmlAtrzTmprStrgSn(), content.references()));
         // 올라간 버전과 수정 시각을 응답에 싣는다 — 화면은 이 버전으로 다음 저장·상신을 한다.
         draftRepository.flush();
+        // 바꾸거나 뗀 묶음이 어느 업무에도 남지 않으면 수거한다(임시저장 삭제와 같다) — 남겨 두면 되찾을 화면 없이 기안자의 저장 한도만
+        // 차지한다. 갱신을 먼저 내보내야 참조 판정이 이 임시저장의 옛 묶음을 세지 않는다.
+        if (previousAttachment != null && !previousAttachment.equals(atchFileSn)) {
+            attachmentAssignmentPolicy.releaseIfUnreferenced(previousAttachment);
+        }
         return summary(draft, content.approverCount(), content.references().size(), taskTypeNames());
     }
 

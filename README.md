@@ -175,7 +175,7 @@ pnpm dev
 
 #### 1. 필수 요구사항
 - **Java**: 21 (LTS)
-- **Node.js**: 22+ (`.nvmrc` = 22, `frontend/package.json` `engines.node` = `>=22.0.0`)
+- **Node.js**: 22+ (`.nvmrc` = 22, 루트·`frontend` `package.json` 의 `engines.node` = `>=22.13.0`)
 - **Package Manager**: 루트 npm(`package-lock.json`), 프런트엔드 pnpm 9(`frontend/pnpm-lock.yaml`)
 - **Database**: Docker 또는 PostgreSQL 17
 <!-- upstream-only:start -->

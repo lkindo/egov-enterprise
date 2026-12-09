@@ -196,7 +196,8 @@ export default function ScheduleDeptClient() {
             schdlNm: schedule.schdlNm ?? '',
             schdlCn: schedule.schdlCn ?? '',
             schdlBgngYmd: schedule.schdlBgngYmd ?? '',
-            schdlEndYmd: schedule.schdlEndYmd ?? '',
+            // 종료일은 서버에서 비어 있을 수 있지만(하루 일정) 이 폼에서는 필수다 — 비어 있으면 시작일로 채워 연다.
+            schdlEndYmd: schedule.schdlEndYmd || schedule.schdlBgngYmd || '',
             schdlPlcNm: schedule.schdlPlcNm ?? '',
             // 이 화면은 부서 일정 전용이다 — GET /schedules/dept 가 schdlSeCd='1' 로 필터한다.
             schdlSeCd: schedule.schdlSeCd ?? '1',
