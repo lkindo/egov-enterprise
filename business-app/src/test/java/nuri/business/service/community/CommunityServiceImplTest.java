@@ -663,12 +663,38 @@ class CommunityServiceImplTest {
         authenticateWithRole("ROLE_ADMIN");
         var member = membership(101L, "user1", "A");
         given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(member));
+        given(communityRepository.findById(101L))
+                .willReturn(Optional.of(Community.builder().cmntySn(101L).regSeCd("REGC01").useYn("Y").build()));
 
         communityService.approveMember(101L, "user1");
 
         assertThat(member.getMbrSttsCd()).isEqualTo("P");
         assertThat(member.isRequested()).isFalse();
         verify(communityUserRepository, never()).findById(any());
+    }
+
+    @Test
+    @DisplayName("가입 승인 — 사용 안 함(폐쇄) 커뮤니티의 신청은 409 이고 신청·알림을 건드리지 않는다. 반려는 닫힌 동안에도 된다")
+    void approveMember_rejectsClosedCommunityButRejectStillWorks() {
+        authenticateWithRole("ROLE_ADMIN");
+        var member = membership(101L, "user1", "A");
+        given(communityUserRepository.findByIdForUpdate(any())).willReturn(Optional.of(member));
+        given(communityRepository.findById(101L))
+                .willReturn(Optional.of(Community.builder().cmntySn(101L).cmntyNm("중지됨").regSeCd("REGC01").useYn("N").build()));
+
+        nuri.foundation.core.exception.BusinessException thrown = org.junit.jupiter.api.Assertions.assertThrows(
+                nuri.foundation.core.exception.BusinessException.class,
+                () -> communityService.approveMember(101L, "user1"));
+
+        org.junit.jupiter.api.Assertions.assertEquals(
+                nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE, thrown.getErrorCode());
+        assertThat(thrown.getMessage()).contains("사용 안 함(폐쇄)").contains("반려");
+        assertThat(member.getMbrSttsCd()).isEqualTo("A");
+        verify(eventPublisher, never()).publishEvent(any(Object.class));
+
+        communityService.rejectMember(101L, "user1");
+
+        verify(communityUserRepository).delete(member);
     }
 
     @Test

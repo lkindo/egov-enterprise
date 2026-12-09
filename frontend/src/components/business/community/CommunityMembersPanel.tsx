@@ -58,10 +58,13 @@ interface CommunityMembersPanelProps {
  * - 회원 행에는 반려 대신 탈퇴 처리를 둔다(2026-09-25). 회원 전용 게시판 접근이 끊기므로 destructive 확인을 거친다.
  *   행은 탈퇴 상태로 남고 사용자는 다시 신청할 수 있다.
  * - 이름은 서버가 esntlId 를 해석한 값이고 찾지 못하면 null 이라 식별자를 그대로 보여 준다.
+ * - 사용 안 함(폐쇄) 커뮤니티는 새 회원을 받지 않는다(서버가 승인을 409 로 거부한다). 승인 단추를 그리지 않고 이유와 다음 행동을
+ *   알린다 — 닫히기 전에 들어온 신청은 반려로 정리하거나, 다시 사용으로 바꾼 뒤 승인한다.
  */
 export function CommunityMembersPanel({ community, onBack }: CommunityMembersPanelProps) {
   const { user } = useAuth();
-  const canApprove = canPermission(user, 'COMMUNITY_APPROVE');
+  const closed = community.useYn === 'N';
+  const canApprove = !closed && canPermission(user, 'COMMUNITY_APPROVE');
   const canReject = canPermission(user, 'COMMUNITY_REJECT');
   const canWithdraw = canPermission(user, 'COMMUNITY_UPDATE_ALL');
   const queryClient = useQueryClient();
@@ -172,6 +175,11 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
           <p className="text-xs text-muted-foreground">
             가입 신청을 승인하면 회원이 됩니다. 반려하면 신청 기록이 삭제되고 사용자는 다시 신청할 수 있습니다. 탈퇴 처리한 회원은 회원 전용 게시판을 볼 수 없고, 다시 신청해 승인을 받아야 합니다.
           </p>
+          {closed && (
+            <p role="note" className="mt-1 text-xs font-bold text-foreground">
+              사용 안 함(폐쇄) 커뮤니티라 가입 신청을 승인할 수 없습니다. 사용 여부를 &apos;사용&apos;으로 바꾼 뒤 승인하거나 신청을 반려하세요.
+            </p>
+          )}
         </div>
         <Button type="button" variant="outline" size="sm" onClick={onBack} disabled={pendingAction !== null}>
           <ArrowLeft size={14} aria-hidden="true" /> 커뮤니티 목록
