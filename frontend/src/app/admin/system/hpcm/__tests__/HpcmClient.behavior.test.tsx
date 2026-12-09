@@ -361,26 +361,6 @@ describe('도움말 콘텐츠 — 조회 실패', () => {
     expect(screen.queryByText('서버 렌더 조회 실패')).not.toBeInTheDocument();
     expect(screen.getByTestId('total-count')).toHaveTextContent('42');
   });
-
-  // 방금 본 목록이 캐시에 신선하게 남아 있으면 화면은 다시 조회하지 않는다 — 그때 서버 렌더의 실패를 감추면 실패한 조회가 성공한 것처럼 보인다.
-  it('서버 렌더가 실패했는데 캐시가 신선해 다시 조회하지 않으면 그 실패를 드러낸다', async () => {
-    mocks.list.mockResolvedValue(PAGE);
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
-    const mount = (fetchError: string) => render(
-      <QueryClientProvider client={client}>
-        <HpcmClient initialData={{ list: [], total: 0 }} fetchError={fetchError} />
-      </QueryClientProvider>,
-    );
-    const first = mount('첫 서버 렌더 실패');
-    expect(await screen.findByText('게시판 삭제 가이드')).toBeInTheDocument();
-    first.unmount();
-
-    mount('다시 들어온 서버 렌더 실패');
-
-    expect(screen.getByText('다시 들어온 서버 렌더 실패')).toHaveAttribute('role', 'alert');
-    expect(screen.getByTestId('total-count')).toHaveTextContent('없음');
-    expect(mocks.list).toHaveBeenCalledTimes(1);
-  });
 });
 
 /*

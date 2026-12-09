@@ -554,14 +554,16 @@ class ApprovalTemporaryDraftServiceTest {
 
             assertThat(current.getAtchFileSn()).isEqualTo(next);
             // 수거가 옛 묶음을 뒤늦게 잠그면 서로의 묶음을 맞바꾸는 두 저장이 교착한다 — 교체 전에 두 묶음을 함께 잠근다.
-            InOrder order = inOrder(draftRepository, attachmentAssignmentPolicy);
+            // 결재선 삭제는 그 전에 쌓인 변경을 내보낸다(자동 flush) — 잠금은 그보다도 앞서야 첨부 갱신보다 먼저다.
+            InOrder order = inOrder(draftRepository, lineRepository, attachmentAssignmentPolicy);
             order.verify(attachmentAssignmentPolicy).lockMastersInOrder(901L, next);
             if (next != null) {
                 order.verify(attachmentAssignmentPolicy).assertLockedAssignable(next);
             }
+            order.verify(lineRepository).deleteForDraft(any());
             order.verify(draftRepository).flush();
             order.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(901L);
-            org.mockito.Mockito.clearInvocations(draftRepository, attachmentAssignmentPolicy);
+            org.mockito.Mockito.clearInvocations(draftRepository, lineRepository, attachmentAssignmentPolicy);
         }
 
         ApprovalTemporaryDraft kept = draft(8, "T1", "제목", null, 0);
