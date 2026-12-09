@@ -262,6 +262,8 @@ describe('외부인사 쓰기 권한 표시', () => {
     vi.clearAllMocks();
     mocks.getEvents.mockResolvedValue({ list: [{ evntSn: 1, evntNm: '가을 워크숍' }], total: 1, page: 1, size: 200, totalPage: 1 });
     mocks.getExternalHrList.mockResolvedValue(pageOf(HR));
+    // clearAllMocks 는 구현을 지우지 않는다 — 상세 응답을 바꾼 시험의 값이 다음 시험으로 넘어가지 않게 매번 되돌린다.
+    mocks.getExternalHr.mockResolvedValue(HR);
   });
 
   it('조회 권한만 있으면 외부인사 등록·수정·삭제 버튼을 보이지 않는다', async () => {
@@ -316,15 +318,28 @@ describe('외부인사 쓰기 권한 표시', () => {
   it.each([
     ['남이 등록한 행', HR_OF_OTHERS],
     ['등록자가 비어 있는 행', { ...HR, frstRgtrId: undefined }],
-  ])('%s은 대행 권한(EXT_HR_*_ALL) 없이 수정·삭제 버튼을 보이지 않는다', async (_label, hr) => {
-    mocks.getExternalHrList.mockResolvedValue(pageOf(hr));
+  ])('%s은 대행 권한(EXT_HR_*_ALL) 없이 수정·삭제를 숨기고, 원문 상세는 조회 전용 창으로 연다', async (_label, hr) => {
+    mocks.getExternalHrList.mockResolvedValue(pageOf({ ...hr, mdTelno: '****', emlAddr: 'ho***@example.com' }));
+    mocks.getExternalHr.mockResolvedValue(hr);
     renderWithClient(<ExternalHrClient initialPage={pageOf(hr)} />);
 
     // 목록과 등록은 그대로다 — 가리는 것은 그 행의 수정·삭제뿐이다.
-    expect(await screen.findByText('홍길동')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '홍길동 상세 보기' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /인사 등록/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 삭제' })).not.toBeInTheDocument();
+
+    // 수정 권한으로 읽던 원문 상세는 그대로 읽힌다 — 단건 상세 API(열람 기록 대상)로 불러오고, 고치는 길만 없다.
+    fireEvent.click(screen.getByRole('button', { name: '홍길동 상세 보기' }));
+    await waitFor(() => expect(mocks.getExternalHr).toHaveBeenCalledWith(1, 'HR-001'));
+    const scope = within(await screen.findByRole('region', { name: '외부 인사 정보 상세' }));
+    expect(scope.getByRole('textbox', { name: /^이메일/ })).toHaveValue('hong@example.com');
+    expect(scope.getByRole('textbox', { name: /국번/ })).toHaveValue('1234');
+    expect(scope.getByRole('textbox', { name: /^성명/ })).toBeDisabled();
+    expect(scope.queryByRole('button', { name: '수정 저장' })).not.toBeInTheDocument();
+    expect(scope.getByRole('button', { name: '닫기' })).toBeInTheDocument();
+    expect(scope.queryByText(/삭제 후 다시 등록하세요/)).not.toBeInTheDocument();
+    expect(mocks.updateExternalHr).not.toHaveBeenCalled();
   });
 
   it('대행 권한은 동작마다 따로 본다 — 남이 등록한 행은 가진 대행 권한의 동작만 보인다', async () => {
@@ -341,6 +356,7 @@ describe('외부인사 쓰기 권한 표시', () => {
 
     expect(await screen.findByRole('button', { name: '홍길동 삭제' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '홍길동 수정' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '홍길동 상세 보기' })).toBeInTheDocument();
   });
 
   it('대행 권한만으로는 쓰지 못한다 — 그 동작의 기능 권한이 없으면 버튼을 보이지 않는다', async () => {
