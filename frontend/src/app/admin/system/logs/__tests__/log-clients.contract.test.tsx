@@ -52,6 +52,8 @@ const authHarness = vi.hoisted(() => ({ permissions: [] as string[] }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'admin', permissions: authHarness.permissions, authorizationVersion: 'v1' } }),
 }));
+// 기본은 반출 권한을 모두 가진 관리자다 — 권한을 줄이는 시험이 남긴 값이 다음 시험으로 새지 않게 시험마다 되돌린다.
+beforeEach(() => { authHarness.permissions = [...ALL_EXPORT_PERMISSIONS]; });
 
 const toastHarness = vi.hoisted(() => ({
   error: vi.fn(),
@@ -390,7 +392,6 @@ describe('logs cluster modernization (m-1): page-size opt-in and current-page so
     clientHarness.latestTableProps = undefined;
     clientHarness.latestQueryOptions = undefined;
     clientHarness.setPage.mockReset();
-    authHarness.permissions = [...ALL_EXPORT_PERMISSIONS];
     vi.restoreAllMocks();
     // 고른 건수·기간은 이 브라우저에 남는다(DIP B5 F3) — 테스트 사이로 새지 않게 비운다.
     window.localStorage.clear();

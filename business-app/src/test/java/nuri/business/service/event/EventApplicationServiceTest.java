@@ -195,6 +195,10 @@ class EventApplicationServiceTest {
                 tuple(6L, null, false));
         assertThat(EventApplicationService.cancellationOpen(EventInfo.builder().build(), TODAY))
                 .as("시작일이 없으면 날짜로 막지 않는다").isTrue();
+        for (String blank : List.of("", " ")) {
+            assertThat(EventApplicationService.cancellationOpen(EventInfo.builder().evntBgngYmd(blank).build(), TODAY))
+                    .as("비어 있는 시작일은 지난 날짜가 아니다").isTrue();
+        }
     }
 
     private static EventInfo openEvent(Long evntSn, String begin) {

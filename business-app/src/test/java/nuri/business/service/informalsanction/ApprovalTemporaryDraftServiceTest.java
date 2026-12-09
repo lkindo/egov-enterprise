@@ -540,7 +540,7 @@ class ApprovalTemporaryDraftServiceTest {
     }
 
     @Test
-    @DisplayName("고치며 첨부 묶음을 바꾸거나 떼면 갱신을 내보낸 뒤 옛 묶음을 수거하고, 그대로 두면 수거하지 않는다")
+    @DisplayName("고치며 첨부 묶음을 바꾸거나 떼면 두 묶음을 먼저 함께 잠그고, 갱신을 내보낸 뒤 옛 묶음을 수거한다 — 그대로 두면 잠그지도 수거하지도 않는다")
     void updateReleasesReplacedAttachment() {
         for (Long next : Arrays.asList(902L, null)) {
             ApprovalTemporaryDraft current = draft(7, "T1", "제목", null, 3);
@@ -553,7 +553,12 @@ class ApprovalTemporaryDraftServiceTest {
             service.updateTemporaryDraft(OWNER, 7L, changed);
 
             assertThat(current.getAtchFileSn()).isEqualTo(next);
+            // 수거가 옛 묶음을 뒤늦게 잠그면 서로의 묶음을 맞바꾸는 두 저장이 교착한다 — 교체 전에 두 묶음을 함께 잠근다.
             InOrder order = inOrder(draftRepository, attachmentAssignmentPolicy);
+            order.verify(attachmentAssignmentPolicy).lockMastersInOrder(901L, next);
+            if (next != null) {
+                order.verify(attachmentAssignmentPolicy).assertLockedAssignable(next);
+            }
             order.verify(draftRepository).flush();
             order.verify(attachmentAssignmentPolicy).releaseIfUnreferenced(901L);
             org.mockito.Mockito.clearInvocations(draftRepository, attachmentAssignmentPolicy);
@@ -570,6 +575,7 @@ class ApprovalTemporaryDraftServiceTest {
 
         verify(attachmentAssignmentPolicy, never()).releaseIfUnreferenced(any());
         verify(attachmentAssignmentPolicy, never()).assertAssignable(any());
+        verify(attachmentAssignmentPolicy, never()).lockMastersInOrder(any(Long[].class));
     }
 
     @Test

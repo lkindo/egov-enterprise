@@ -172,10 +172,10 @@ public class EventApplicationService {
         return last != null && !last.isBlank() && last.compareTo(today) >= 0;
     }
 
-    /** 본인 취소는 시작일 당일까지다. 시작일이 없으면 날짜로 막지 않는다. 취소 판정과 목록의 취소 가능 표시가 이 한 곳을 쓴다. */
+    /** 본인 취소는 시작일 당일까지다. 시작일이 없거나 비어 있으면 날짜로 막지 않는다. 취소 판정과 목록의 취소 가능 표시가 이 한 곳을 쓴다. */
     static boolean cancellationOpen(EventInfo event, String today) {
         String begin = event.getEvntBgngYmd();
-        return begin == null || begin.compareTo(today) >= 0;
+        return begin == null || begin.isBlank() || begin.compareTo(today) >= 0;
     }
 
     private OpenEventDto toOpenEvent(EventInfo event, long seats, EventApplication mine, String today) {

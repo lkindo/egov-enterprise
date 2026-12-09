@@ -40,8 +40,9 @@ describe('BoardListFilters SSR first DOM', () => {
 
     const start = await screen.findByRole('group', { name: '시작일' });
     const end = screen.getByRole('group', { name: '종료일' });
-    expect(within(start).getAllByRole('grid')).toHaveLength(1);
-    expect(within(end).getAllByRole('grid')).toHaveLength(1);
+    // 달력은 지연 로드된다 — 이름 붙은 그룹이 먼저 서고 달력은 그 뒤에 뜬다.
+    expect(await within(start).findAllByRole('grid')).toHaveLength(1);
+    expect(await within(end).findAllByRole('grid')).toHaveLength(1);
     expect(end.contains(document.activeElement)).toBe(false);
   });
 });

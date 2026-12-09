@@ -43,7 +43,8 @@ const pollValidationLabels = {
 
 export interface SurveyFormInitialValues {
   pollNm: string;
-  pollKndCd: string;
+  /** 유형을 묻지 않는 화면(kindFixed)은 서버가 준 값을 그대로 넘긴다 — 비어 있을 수 있다. */
+  pollKndCd?: string | null;
   pollDsuseYn: string;
   beginDate?: Date;
   endDate?: Date;
@@ -125,6 +126,9 @@ export function SurveyFormDialog({
     // 저장 포맷은 'yyyyMMdd' 8자다 — 컬럼 varchar(8)/DTO @Size(max = 8) 이라 10자는 100% 400 이다.
     const validated = validation.validate({
       ...formData,
+      // 유형을 묻지 않는 수정은 유형 칸을 검증하지 않는다(통과하는 자리 값을 넣는다) — 보이지 않는 칸의 오류는 사용자가 고칠 수 없다.
+      // 자리 값은 저장 본문에 실리지 않는다 — 아래에서 받은 값으로 덮는다.
+      ...(kindFixed && isEdit ? { pollKndCd: '001' } : {}),
       pollBgngYmd: beginDate ? toStorageYmd(beginDate) : '',
       pollEndYmd: endDate ? toStorageYmd(endDate) : '',
     });
@@ -138,8 +142,9 @@ export function SurveyFormDialog({
         await pollUserService.updatePoll({
           ...formData,
           ...validated,
-          // 유형을 묻지 않는 화면은 받은 값을 글자 그대로 돌려보낸다 — 검증이 다듬은 값(앞뒤 공백 제거)을 보내면 유형이 바뀐다.
-          ...(kindFixed ? { pollKndCd: formData.pollKndCd } : {}),
+          // 유형을 묻지 않는 화면은 받은 값을 그대로 돌려보낸다 — 비어 있던 유형은 비운 채로, 공백이 섞인 유형은 글자 그대로.
+          // 이름을 고쳤다고 유형이 바뀌면 안 된다.
+          ...(kindFixed ? { pollKndCd: initialValues?.pollKndCd ?? undefined } : {}),
           pollSn,
           ...(initialValues?.version !== undefined ? { version: initialValues.version } : {}),
         });

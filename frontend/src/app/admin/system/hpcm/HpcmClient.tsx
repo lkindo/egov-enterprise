@@ -140,7 +140,7 @@ export default function HpcmClient({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, error, refetch, isFetching, isFetchedAfterMount } = useQuery({
     queryKey: ['admin-hpcm', keyword, page, pageSize],
     // 서버는 1부터 세는 page 를 읽는다(ADR-0036).
     queryFn: () => hpcmAdminService.getHpcmList({
@@ -166,9 +166,10 @@ export default function HpcmClient({
 
   const hpcmList = data?.list ?? [];
   // 서버 렌더의 실패는 화면이 다시 조회해 결과를 얻기 전까지만 쓴다 — 계속 앞세우면 다시 불러온 목록 위에 오류가 남는다.
+  // 캐시가 신선해 다시 조회하지 않을 때도 그 실패를 보인다 — 감추면 방금 실패한 조회가 성공한 것처럼 보인다.
   const listError = isError
     ? (error as Error)
-    : (data === undefined && !isLoading && fetchError ? new Error(fetchError) : null);
+    : (fetchError && !isFetchedAfterMount && !isFetching ? new Error(fetchError) : null);
   const isWritePending = savePending || deletingSn !== null;
 
   const form = useAppForm(hpcmSchema, {

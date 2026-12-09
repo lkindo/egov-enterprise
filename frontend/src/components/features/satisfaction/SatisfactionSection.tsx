@@ -190,13 +190,15 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
   //   (2026-08-29 CI e2e 실측). 선언과 전송이 어긋날 수 있는 경계에서는 둘 다 받는다.
   const hasAverage = avg?.average != null;
   const average = avg?.average;
+  // 읽지 못한 평균은 '평가 없음'이 아니다 — 평균을 읽은 뒤에만 없다고 말한다.
+  const averageKnown = avg !== undefined;
 
   return (
     <section className="mt-10 border-t pt-8" aria-label="게시글 만족도">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-lg font-bold tracking-tight">만족도</h3>
         <div className="flex items-center gap-2">
-          {!hasAverage ? (
+          {!averageKnown ? null : !hasAverage ? (
             <span className="text-sm text-muted-foreground">아직 평가가 없습니다</span>
           ) : (
             <>
@@ -211,13 +213,9 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
       </div>
 
       {!acceptsNewRatings ? (
-        <>
-          <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
-            이 게시판은 새 만족도 평가를 받지 않습니다.
-          </p>
-          {/* 입력 폼이 없어도 남은 평가는 지울 수 있다 — 실패를 알릴 자리가 폼 안뿐이면 삭제 실패가 보이지 않는다. */}
-          {error && <p role="alert" className="mt-2 text-sm text-destructive-emphasis">{error}</p>}
-        </>
+        <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
+          이 게시판은 새 만족도 평가를 받지 않습니다.
+        </p>
       ) : (
       <form
         onSubmit={(e) => {

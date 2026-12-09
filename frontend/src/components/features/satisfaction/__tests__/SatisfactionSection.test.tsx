@@ -386,15 +386,15 @@ describe('SatisfactionSection', () => {
     expect(screen.queryByText('만족도 목록을 불러오지 못했습니다.')).not.toBeInTheDocument();
   });
 
-  it('새 평가를 받지 않는 게시판에서도 삭제 실패는 보인다 — 알릴 자리가 입력 폼 안뿐이면 실패가 사라진다', async () => {
-    const user = userEvent.setup();
-    mocked.list.mockResolvedValue([{ dgstfnSn: 7, dgstfnScr: 5, useYn: 'Y' }]);
-    mocked.remove.mockRejectedValue(new Error('본인 확인에 실패했습니다.'));
+  it('평균을 읽지 못하면 머리글이 평가가 없다고 말하지 않는다', async () => {
+    mocked.average.mockRejectedValue(new Error('network'));
+    mocked.list.mockResolvedValue([{ dgstfnSn: 1, dgstfnScr: 4, dgstfnCn: '좋아요', useYn: 'Y' }]);
 
-    renderWidget(false);
+    renderWidget();
 
-    await user.click(await screen.findByRole('button', { name: '비공개 평가자의 만족도 삭제' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('본인 확인에 실패했습니다.');
+    expect(await screen.findByText('좋아요')).toBeInTheDocument();
+    await waitFor(() => expect(mocked.average).toHaveBeenCalled());
+    expect(screen.queryByText('아직 평가가 없습니다')).not.toBeInTheDocument();
   });
 
   /**

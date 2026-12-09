@@ -607,8 +607,7 @@ export default function OnlinePollAdminClient() {
           pollSn={editing.pollSn}
           initialValues={{
             pollNm: editing.pollNm ?? '',
-            // 비어 있거나 공백뿐인 유형은 이 화면의 유형으로 채운다(보이지 않는 칸의 검증 오류는 고칠 수 없다). 그 밖의 값은 그대로 둔다.
-            pollKndCd: editing.pollKndCd?.trim() ? editing.pollKndCd : ONLINE_POLL_KIND_CODE,
+            pollKndCd: editing.pollKndCd,
             pollDsuseYn: editing.pollDsuseYn ?? 'N',
             // 저장 포맷이 손상된 날짜는 '미선택'으로 뜬다 — 임의 보정하지 않고, 다시 고르지 않으면 저장이 막힌다.
             beginDate: parseStorageYmd(editing.pollBgngYmd) ?? undefined,
