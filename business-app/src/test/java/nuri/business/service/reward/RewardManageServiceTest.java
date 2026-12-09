@@ -82,6 +82,12 @@ class RewardManageServiceTest {
                         ? principal.getAuthorities() : groups.stream().map(SimpleGrantedAuthority::new).toList()));
     }
 
+    /** 인증 주체(로그인 ID {@code operator})가 등록한 기록 — 소유 판정이 주제가 아닌 수정·삭제 시험의 고정물이다. */
+    private static RewardManage ownedByOperator(RewardManage reward) {
+        reward.setFrstRgtrId("operator");
+        return reward;
+    }
+
     private static User account(String esntlId, String status) {
         return User.builder().esntlId(esntlId).userId("login-" + esntlId).userNm("이름-" + esntlId)
                 .pswd("{bcrypt}x").userSttsCd(status).build();
@@ -96,7 +102,7 @@ class RewardManageServiceTest {
 
     static Stream<Arguments> deniedWrites() {
         return Stream.of("CREATE", "UPDATE", "DELETE").flatMap(operation ->
-                Stream.of("NONE", "ANONYMOUS", "USER", "WRONG", "ROLE")
+                Stream.of("NONE", "ANONYMOUS", "USER", "WRONG", "ROLE", "ALL_ONLY")
                         .map(identity -> Arguments.of(operation, identity)));
     }
 
@@ -110,6 +116,8 @@ class RewardManageServiceTest {
             case "USER" -> authenticate(List.of(), List.of());
             case "WRONG" -> authorize(operation.equals("CREATE") ? "REWARD_UPDATE" : "REWARD_CREATE");
             case "ROLE" -> authenticate(List.of(), List.of("ROLE_ADMIN", "ROLE_SYSTEM"));
+            // 대행 권한은 기본 기능 권한을 대신하지 않는다.
+            case "ALL_ONLY" -> authenticate(List.of("REWARD_UPDATE_ALL", "REWARD_DELETE_ALL"), List.of());
             default -> SecurityContextHolder.clearContext();
         }
         RewardManage foreign = RewardManage.builder().rwrdSn(7L).rwrdNm("foreign reward").build();
@@ -128,6 +136,45 @@ class RewardManageServiceTest {
         // 권한이 없으면 수상자 계정도 조회하지 않는다 — 권한 없는 호출로 계정 존재를 알아내지 못한다.
         org.mockito.Mockito.verifyNoInteractions(rewardManageRepository, attachmentAssignmentPolicy, userRepository);
         assertThat(foreign.getRwrdNm()).isEqualTo("foreign reward");
+    }
+
+    static Stream<Arguments> writesOnRecordsOfOthers() {
+        return Stream.of(
+                Arguments.of("UPDATE", "foreign-writer", null),
+                // 다른 동작의 대행 권한은 이 동작을 열지 않는다.
+                Arguments.of("UPDATE", "foreign-writer", "REWARD_DELETE_ALL"),
+                // 등록자가 비어 있는 기록은 누구의 것도 아니다 — 대행 권한 보유자만 다룬다.
+                Arguments.of("UPDATE", null, null),
+                Arguments.of("DELETE", "foreign-writer", null),
+                Arguments.of("DELETE", "foreign-writer", "REWARD_UPDATE_ALL"),
+                Arguments.of("DELETE", null, null));
+    }
+
+    @ParameterizedTest
+    @MethodSource("writesOnRecordsOfOthers")
+    @DisplayName("🔒 남이 등록한 포상은 수정·삭제 권한만으로 고치거나 지울 수 없다 — 등록자이거나 그 동작의 대행 권한(REWARD_*_ALL)이 있어야 한다")
+    void recordsOfOthersNeedTheMatchingAllPermission(String operation, String registrant, String unrelatedPermission) {
+        authenticate(unrelatedPermission == null
+                ? List.of("REWARD_" + operation) : List.of("REWARD_" + operation, unrelatedPermission), List.of());
+        RewardManage foreign = RewardManage.builder().rwrdSn(7L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("foreign reward")
+                .atchFileSn(100L).build();
+        foreign.setFrstRgtrId(registrant);
+        ReflectionTestUtils.setField(foreign, "version", 0);
+        given(rewardManageRepository.findById(7L)).willReturn(Optional.of(foreign));
+        Runnable write = operation.equals("UPDATE")
+                ? () -> rewardManageService.updateReward(7L, RewardManageDto.builder().rwardwnrId("U2").rwardCode("R02")
+                        .rwardNm("changed").atchFileSn(202L).version(0).build())
+                : () -> rewardManageService.deleteReward(7L);
+
+        assertThatThrownBy(write::run).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
+
+        assertThat(foreign.getRwrdNm()).isEqualTo("foreign reward");
+        assertThat(foreign.getAtchFileSn()).isEqualTo(100L);
+        verify(rewardManageRepository, never()).delete(any(RewardManage.class));
+        verify(rewardManageRepository, never()).flush();
+        // 거부된 요청으로 수상자 계정을 조회하거나 첨부를 배정·수거하지 않는다.
+        org.mockito.Mockito.verifyNoInteractions(attachmentAssignmentPolicy, userRepository);
     }
 
     @Test
@@ -344,7 +391,7 @@ class RewardManageServiceTest {
     @DisplayName("[2026-10-20] 수상자를 바꾸는 수정은 새 수상자가 사용 중이어야 하고, 아니면 400 이며 기록을 바꾸지 않는다")
     void updateReward_rejectsInactiveNewAwardee() {
         authorize("REWARD_UPDATE");
-        RewardManage entity = RewardManage.builder().rwrdSn(7L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("Current").build();
+        RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(7L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("Current").build());
         ReflectionTestUtils.setField(entity, "version", 0);
         given(rewardManageRepository.findById(7L)).willReturn(Optional.of(entity));
         given(userRepository.findById("RETIRED")).willReturn(Optional.of(account("RETIRED", "D")));
@@ -365,7 +412,7 @@ class RewardManageServiceTest {
     @DisplayName("[2026-10-20] 수상자를 그대로 두는 수정은 그 계정이 사용 중지돼도 된다 — 받은 당시의 기록을 고칠 수 있어야 한다")
     void updateReward_keepsUnchangedAwardeeEvenIfNoLongerActive() {
         authorize("REWARD_UPDATE");
-        RewardManage entity = RewardManage.builder().rwrdSn(7L).rwrdUserId("RETIRED").rwrdCd("R01").rwrdNm("Old").build();
+        RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(7L).rwrdUserId("RETIRED").rwrdCd("R01").rwrdNm("Old").build());
         ReflectionTestUtils.setField(entity, "version", 3);
         given(rewardManageRepository.findById(7L)).willReturn(Optional.of(entity));
         given(userRepository.findProfilesByEsntlIds(List.of("RETIRED")))
@@ -384,9 +431,9 @@ class RewardManageServiceTest {
 
     // 수정·삭제 경로 — 종전에는 등록만 되고 고칠 수 없었다.
     @Test
-    @DisplayName("포상 수정 — 화면이 편집하는 필드와 첨부파일을 갱신하고 식별자는 유지한다")
+    @DisplayName("포상 수정 — 화면이 편집하는 필드와 첨부파일을 갱신하고 식별자는 유지한다(남이 등록한 기록은 수정 대행 권한으로 고친다)")
     void updateReward_Success() {
-        authorize("REWARD_UPDATE");
+        authenticate(List.of("REWARD_UPDATE", "REWARD_UPDATE_ALL"), List.of());
         RewardManage entity = RewardManage.builder().rwrdSn(7L).rwrdUserId("U1").rwrdCd("R01")
                 .rwrdYmd("20260101").rwrdNm("Old").cntrbCn("old").atchFileSn(100L).build();
         entity.setFrstRgtrId("foreign-writer");
@@ -422,8 +469,8 @@ class RewardManageServiceTest {
     void createAndUpdateReward_rejectsInvalidDateOrBlankCode() {
         authorize("REWARD_CREATE");
         givenAwardee(AWARDEE, "P");
-        RewardManage existing = RewardManage.builder().rwrdSn(7L).rwrdUserId(AWARDEE).rwrdCd("R01")
-                .rwrdYmd("20260101").rwrdNm("기존").build();
+        RewardManage existing = ownedByOperator(RewardManage.builder().rwrdSn(7L).rwrdUserId(AWARDEE).rwrdCd("R01")
+                .rwrdYmd("20260101").rwrdNm("기존").build());
         ReflectionTestUtils.setField(existing, "version", 0);
         given(rewardManageRepository.findById(7L)).willReturn(Optional.of(existing));
 
@@ -457,8 +504,8 @@ class RewardManageServiceTest {
     void createAndUpdateReward_trimsRewardName() {
         authorize("REWARD_CREATE");
         givenAwardee(AWARDEE, "P");
-        RewardManage saved = RewardManage.builder().rwrdSn(11L).rwrdUserId(AWARDEE).rwrdCd("R01")
-                .rwrdYmd("20260501").rwrdNm("초기").build();
+        RewardManage saved = ownedByOperator(RewardManage.builder().rwrdSn(11L).rwrdUserId(AWARDEE).rwrdCd("R01")
+                .rwrdYmd("20260501").rwrdNm("초기").build());
         ReflectionTestUtils.setField(saved, "version", 0);
         given(rewardManageRepository.save(any(RewardManage.class))).willAnswer(invocation -> invocation.getArgument(0));
         given(rewardManageRepository.findById(11L)).willReturn(Optional.of(saved));
@@ -478,8 +525,8 @@ class RewardManageServiceTest {
     @DisplayName("포상 수정 — 첨부를 바꾸지 않으면 첨부 배정을 다시 검사하지 않고 기존 첨부를 유지한다")
     void updateReward_keepsAttachmentWithoutReassignment() {
         authorize("REWARD_UPDATE");
-        RewardManage entity = RewardManage.builder().rwrdSn(7L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("Old")
-                .atchFileSn(100L).build();
+        RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(7L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("Old")
+                .atchFileSn(100L).build());
         ReflectionTestUtils.setField(entity, "version", 0);
         given(rewardManageRepository.findById(7L)).willReturn(Optional.of(entity));
 
@@ -497,8 +544,8 @@ class RewardManageServiceTest {
     @DisplayName("포상 수정 — clearAttachment=true 면 기존 첨부를 해제해 null 로 비우고 미참조 첨부를 정리한다")
     void updateReward_clearsAttachmentWhenRequested() {
         authorize("REWARD_UPDATE");
-        RewardManage entity = RewardManage.builder().rwrdSn(7L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("Old")
-                .atchFileSn(100L).build();
+        RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(7L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("Old")
+                .atchFileSn(100L).build());
         ReflectionTestUtils.setField(entity, "version", 0);
         given(rewardManageRepository.findById(7L)).willReturn(Optional.of(entity));
 
@@ -519,7 +566,7 @@ class RewardManageServiceTest {
     @DisplayName("[2026-10-18] 포상 수정 — 읽은 버전이 다르면 409, 버전이 없으면 400 이고 기록을 바꾸지 않는다")
     void updateReward_rejectsStaleOrMissingVersion() {
         authorize("REWARD_UPDATE");
-        RewardManage entity = RewardManage.builder().rwrdSn(7L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("Current").build();
+        RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(7L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("Current").build());
         ReflectionTestUtils.setField(entity, "version", 6);
         given(rewardManageRepository.findById(7L)).willReturn(Optional.of(entity));
 
@@ -538,9 +585,9 @@ class RewardManageServiceTest {
     }
 
     @Test
-    @DisplayName("포상 삭제")
+    @DisplayName("포상 삭제 — 남이 등록한 기록은 삭제 대행 권한으로 지운다")
     void deleteReward_Success() {
-        authorize("REWARD_DELETE");
+        authenticate(List.of("REWARD_DELETE", "REWARD_DELETE_ALL"), List.of());
         RewardManage entity = RewardManage.builder().rwrdSn(7L).rwrdNm("Old").build();
         entity.setFrstRgtrId("foreign-writer");
         given(rewardManageRepository.findById(7L)).willReturn(Optional.of(entity));
@@ -554,7 +601,7 @@ class RewardManageServiceTest {
     @DisplayName("포상 삭제 — 첨부파일이 있으면 물리 삭제 및 flush 뒤 미참조 첨부를 수거한다")
     void deleteReward_flushesAndReleasesAttachmentWhenPresent() {
         authorize("REWARD_DELETE");
-        RewardManage entity = RewardManage.builder().rwrdSn(8L).rwrdNm("Attached").atchFileSn(501L).build();
+        RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(8L).rwrdNm("Attached").atchFileSn(501L).build());
         given(rewardManageRepository.findById(8L)).willReturn(Optional.of(entity));
 
         rewardManageService.deleteReward(8L);
@@ -606,7 +653,7 @@ class RewardManageServiceTest {
         assertThat(saved.getValue().getRwrdYmd()).isNull();
 
         authorize("REWARD_UPDATE");
-        RewardManage noAttachment = RewardManage.builder().rwrdSn(21L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("기존").build();
+        RewardManage noAttachment = ownedByOperator(RewardManage.builder().rwrdSn(21L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("기존").build());
         ReflectionTestUtils.setField(noAttachment, "version", 0);
         given(rewardManageRepository.findById(21L)).willReturn(Optional.of(noAttachment));
         given(userRepository.findProfilesByEsntlIds(List.of("U1"))).willReturn(List.of(new UserSearchDto("U1", "홍길동", "총무과", false)));
@@ -626,7 +673,7 @@ class RewardManageServiceTest {
     @DisplayName("포상 수정 — 존재하지 않는 수상자로 변경하면 400 AWARDEE_NOT_FOUND 이고 저장하지 않는다")
     void updateReward_rejectsMissingNewAwardeeWithoutMutating() {
         authorize("REWARD_UPDATE");
-        RewardManage entity = RewardManage.builder().rwrdSn(22L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("기존").build();
+        RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(22L).rwrdUserId("U1").rwrdCd("R01").rwrdNm("기존").build());
         ReflectionTestUtils.setField(entity, "version", 0);
         given(rewardManageRepository.findById(22L)).willReturn(Optional.of(entity));
         given(userRepository.findById("MISSING")).willReturn(Optional.empty());
@@ -646,7 +693,7 @@ class RewardManageServiceTest {
     @DisplayName("포상 삭제 — 첨부가 없으면 flush 나 attachmentAssignmentPolicy 를 호출하지 않는다")
     void deleteReward_withoutAttachmentSkipsFlushAndRelease() {
         authorize("REWARD_DELETE");
-        RewardManage entity = RewardManage.builder().rwrdSn(23L).rwrdNm("NoFile").build();
+        RewardManage entity = ownedByOperator(RewardManage.builder().rwrdSn(23L).rwrdNm("NoFile").build());
         given(rewardManageRepository.findById(23L)).willReturn(Optional.of(entity));
 
         rewardManageService.deleteReward(23L);

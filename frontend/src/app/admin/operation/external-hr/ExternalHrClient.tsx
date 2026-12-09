@@ -16,7 +16,7 @@ import { operationKeys } from '@/queries/operation-keys';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import type { PageResponse } from '@/types/foundation/system';
 import { useToast } from '@/app/components/ui/toast';
-import { Loader2, Pencil, Plus, RefreshCcw, ShieldCheck, Trash2 } from 'lucide-react';
+import { Eye, Loader2, Pencil, Plus, RefreshCcw, ShieldCheck, Trash2 } from 'lucide-react';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
@@ -135,6 +135,17 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   const canCreateExternalHr = canPermission(user, 'EXT_HR_CREATE');
   const canUpdateExternalHr = canPermission(user, 'EXT_HR_UPDATE');
   const canDeleteExternalHr = canPermission(user, 'EXT_HR_DELETE');
+  // 남이 등록한 행은 그 동작의 대행 권한(EXT_HR_*_ALL)이 있어야 고치고 지운다 — 서버 인가와 같은 판정이고, 집행은 서버가 한다.
+  const canUpdateAllExternalHr = canPermission(user, 'EXT_HR_UPDATE_ALL');
+  const canDeleteAllExternalHr = canPermission(user, 'EXT_HR_DELETE_ALL');
+  // 목록 행과 단건 상세가 같은 판정을 쓴다 — 상세 응답의 등록자는 null 일 수 있다.
+  type RegistrantHolder = { frstRgtrId?: string | null };
+  const isExternalHrRegistrant = (item: RegistrantHolder) =>
+    Boolean(user?.id) && Boolean(item.frstRgtrId) && item.frstRgtrId === user?.id;
+  const canEditExternalHrRow = (item: RegistrantHolder) =>
+    canUpdateExternalHr && (canUpdateAllExternalHr || isExternalHrRegistrant(item));
+  const canDeleteExternalHrRow = (item: RegistrantHolder) =>
+    canDeleteExternalHr && (canDeleteAllExternalHr || isExternalHrRegistrant(item));
   const canReadEvents = canPermission(user, 'EVENT_READ');
 
   /**
@@ -202,6 +213,8 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
    * 식별자(소속 행사·외부인사 ID)는 복합키라 수정 모드에서 잠근다.
    */
   const [editing, setEditing] = useState<ExternalHr | null>(null);
+  // 수정 권한은 있지만 고칠 수 없는 행(남이 등록했고 대행 권한이 없다)은 조회 전용이다 — 같은 창으로 원문을 읽기만 한다.
+  const isViewOnly = editing !== null && !canEditExternalHrRow(editing);
   const deleteFlight = useSingleFlight<string>();
 
   // 등록·수정이 요구하는 것이 다르므로 모드에 맞는 스키마를 준다.
@@ -314,6 +327,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
   };
 
   const onRegisterSubmit = async (values: ExternalHrFormValues) => {
+    if (isViewOnly) return;
     if (registerSubmitLock.current) return;
     registerSubmitLock.current = true;
     try {
@@ -434,24 +448,28 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         const isDeleting = deleteFlight.pendingKey === key;
         const isFetchingDetail = loadingEditKey === key;
         const label = item.otsdHrNm || item.otsdHrId;
+        const canEditRow = canEditExternalHrRow(item);
         return (
           <div className="flex items-center justify-end gap-1 pr-2">
+            {/* 원문 상세를 여는 길은 수정 권한이 정한다 — 고칠 수 없는 행은 같은 단추가 조회 전용 창을 연다. */}
             {canUpdateExternalHr && (
             <Button
               variant="ghost"
               size="icon"
               disabled={loadingEditKey !== null || deleteFlight.pendingKey !== null || registerLoading}
               aria-busy={isFetchingDetail}
-              aria-label={isFetchingDetail ? `${label} 상세 불러오는 중` : `${label} 수정`}
+              aria-label={isFetchingDetail ? `${label} 상세 불러오는 중` : canEditRow ? `${label} 수정` : `${label} 상세 보기`}
               onClick={() => { void openEdit(item); }}
               className="rounded-lg hover:bg-muted transition-colors"
             >
               {isFetchingDetail
                 ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                : <Pencil size={16} aria-hidden="true" />}
+                : canEditRow
+                  ? <Pencil size={16} aria-hidden="true" />
+                  : <Eye size={16} aria-hidden="true" />}
             </Button>
             )}
-            {canDeleteExternalHr && (
+            {canDeleteExternalHrRow(item) && (
             <Button
               variant="ghost"
               size="icon"
@@ -566,7 +584,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
       <StandardModal
         isOpen={isModalOpen}
         onClose={closeRegisterModal}
-        title={editing ? '외부 인사 정보 수정' : '외부 인사 정보 등록'}
+        title={isViewOnly ? '외부 인사 정보 상세' : editing ? '외부 인사 정보 수정' : '외부 인사 정보 등록'}
         maxWidth="xl"
         footer={
           <div className="flex w-full gap-4">
@@ -577,8 +595,9 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               disabled={registerLoading || form.formState.isSubmitting}
               className="flex-1 rounded-lg font-bold text-xs tracking-widest border-2"
             >
-              취소
+              {isViewOnly ? '닫기' : '취소'}
             </Button>
+            {!isViewOnly && (
             <Button
               type="submit"
               form="external-hr-register-form"
@@ -588,6 +607,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               <ShieldCheck size={18} strokeWidth={3} className="text-primary group-hover:rotate-12 transition-transform" aria-hidden="true" />
               {registerLoading ? (editing ? '저장 중…' : '등록 중…') : (editing ? '수정 저장' : '최종 등록')}
             </Button>
+            )}
           </div>
         }
       >
@@ -598,6 +618,8 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
             onSubmit={(event) => { void form.handleSubmit(onRegisterSubmit)(event); }}
             className="space-y-6 pt-4 text-left"
           >
+            {/* 조회 전용이면 입력을 통째로 잠근다 — 값은 읽히고 바꿀 수는 없다. */}
+            <fieldset disabled={isViewOnly} className="contents">
             <FormErrorSummary
               labels={{
                 evntSn: '소속 행사',
@@ -684,7 +706,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
                       className="rounded-lg bg-muted border-input disabled:opacity-60"
                     />
                   </FormControl>
-                  {editing ? (
+                  {editing && !isViewOnly ? (
                     <p className="text-xs text-muted-foreground">소속 행사와 외부인사 ID 는 식별자라 바꿀 수 없습니다. 바꾸려면 삭제 후 다시 등록하세요.</p>
                   ) : null}
                   <FormMessage />
@@ -791,6 +813,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
                 </FormItem>
               )}
             />
+            </fieldset>
           </form>
         </Form>
       </StandardModal>

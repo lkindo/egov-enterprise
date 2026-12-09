@@ -157,19 +157,21 @@ class RbacDemoSurfaceAuthorizationMatrixTest {
         if (stored.hasNonNull("version")) {
             updateBody.put("version", stored.get("version").asInt());
         }
-        if (surface.prefix().equals("EVENT")) {
+        // 행사·포상은 등록자만 고치고 지운다 — 남이 등록한 행은 그 동작의 대행 권한(*_ALL)이 더 있어야 한다.
+        boolean ownerScoped = surface.prefix().equals("EVENT") || surface.prefix().equals("REWARD");
+        if (ownerScoped) {
             mockMvc.perform(put(path)
                             .with(user(RbacAuthorizationMatrixTest.explicit("http_editor", List.of("CONTENT_OPERATORS"),
-                                    List.of("EVENT_UPDATE"))))
+                                    List.of(surface.prefix() + "_UPDATE"))))
                             .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(updateBody)))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("C010"));
             mockMvc.perform(delete(path)
                             .with(user(RbacAuthorizationMatrixTest.explicit("http_remover", List.of("CONTENT_OPERATORS"),
-                                    List.of("EVENT_DELETE")))))
+                                    List.of(surface.prefix() + "_DELETE")))))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("C010"));
         }
-        List<String> updateGrants = surface.prefix().equals("EVENT")
-                ? List.of("EVENT_UPDATE", "EVENT_UPDATE_ALL")
+        List<String> updateGrants = ownerScoped
+                ? List.of(surface.prefix() + "_UPDATE", surface.prefix() + "_UPDATE_ALL")
                 : List.of(surface.prefix() + "_UPDATE");
         mockMvc.perform(put(path)
                         .with(user(RbacAuthorizationMatrixTest.explicit("http_editor", List.of("CONTENT_OPERATORS"),
@@ -178,8 +180,8 @@ class RbacDemoSurfaceAuthorizationMatrixTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.success").value(true));
         assertStoredName(surface, path, "RBAC updated");
 
-        List<String> deleteGrants = surface.prefix().equals("EVENT")
-                ? List.of("EVENT_DELETE", "EVENT_DELETE_ALL")
+        List<String> deleteGrants = ownerScoped
+                ? List.of(surface.prefix() + "_DELETE", surface.prefix() + "_DELETE_ALL")
                 : List.of(surface.prefix() + "_DELETE");
         mockMvc.perform(delete(path)
                         .with(user(RbacAuthorizationMatrixTest.explicit("http_remover", List.of("CONTENT_OPERATORS"),

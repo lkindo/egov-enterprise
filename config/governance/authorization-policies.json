@@ -176,19 +176,19 @@
       "method": "DELETE",
       "path": "/api/v1/admin/operation/external-hr/{evntSn}/{otsdHrId}",
       "handler": "nuri.api.controller.business.operation.ExternalHrApiController#deleteExternalHr",
-      "policy": "ADMIN_OR_SYSTEM",
+      "policy": "OWNER_OR_ADMIN",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.ExternalHrApiController#deleteExternalHr')",
       "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "ExternalHrService#deleteExternalHr"
+      "guardRef": "ExternalHrService#assertDeleteOwnerOrAll"
     },
     {
       "method": "PUT",
       "path": "/api/v1/admin/operation/external-hr/{evntSn}/{otsdHrId}",
       "handler": "nuri.api.controller.business.operation.ExternalHrApiController#updateExternalHr",
-      "policy": "ADMIN_OR_SYSTEM",
+      "policy": "OWNER_OR_ADMIN",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.ExternalHrApiController#updateExternalHr')",
       "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "ExternalHrService#updateExternalHr"
+      "guardRef": "ExternalHrService#assertUpdateOwnerOrAll"
     },
     {
       "method": "POST",
@@ -219,19 +219,19 @@
       "method": "DELETE",
       "path": "/api/v1/admin/operation/rewards/{rwrdSn}",
       "handler": "nuri.api.controller.business.operation.RewardManageApiController#deleteReward",
-      "policy": "ADMIN_OR_SYSTEM",
+      "policy": "OWNER_OR_ADMIN",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.RewardManageApiController#deleteReward')",
       "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "RewardManageService#deleteReward"
+      "guardRef": "RewardManageService#assertDeleteOwnerOrAll"
     },
     {
       "method": "PUT",
       "path": "/api/v1/admin/operation/rewards/{rwrdSn}",
       "handler": "nuri.api.controller.business.operation.RewardManageApiController#updateReward",
-      "policy": "ADMIN_OR_SYSTEM",
+      "policy": "OWNER_OR_ADMIN",
       "methodSecurity": "@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.RewardManageApiController#updateReward')",
       "routeGate": "OPERATION_PERMISSION",
-      "guardRef": "RewardManageService#updateReward"
+      "guardRef": "RewardManageService#assertUpdateOwnerOrAll"
     },
     {
       "method": "POST",
@@ -2619,6 +2619,30 @@
       ]
     },
     {
+      "target": "ExternalHrService#assertDeleteOwnerOrAll",
+      "policy": "OWNER_OR_ADMIN",
+      "mechanisms": [
+        {
+          "helper": "assertOwnerOrPermission",
+          "count": 1,
+          "identityAxis": "LOGIN_ID",
+          "permission": "EXT_HR_DELETE_ALL"
+        }
+      ]
+    },
+    {
+      "target": "ExternalHrService#assertUpdateOwnerOrAll",
+      "policy": "OWNER_OR_ADMIN",
+      "mechanisms": [
+        {
+          "helper": "assertOwnerOrPermission",
+          "count": 1,
+          "identityAxis": "LOGIN_ID",
+          "permission": "EXT_HR_UPDATE_ALL"
+        }
+      ]
+    },
+    {
       "target": "ExternalHrService#createExternalHr",
       "policy": "ADMIN_OR_SYSTEM",
       "mechanisms": [
@@ -2980,6 +3004,30 @@
           "count": 1,
           "identityAxis": "PERMISSION",
           "permission": "POPUP_UPDATE"
+        }
+      ]
+    },
+    {
+      "target": "RewardManageService#assertDeleteOwnerOrAll",
+      "policy": "OWNER_OR_ADMIN",
+      "mechanisms": [
+        {
+          "helper": "assertOwnerOrPermission",
+          "count": 1,
+          "identityAxis": "LOGIN_ID",
+          "permission": "REWARD_DELETE_ALL"
+        }
+      ]
+    },
+    {
+      "target": "RewardManageService#assertUpdateOwnerOrAll",
+      "policy": "OWNER_OR_ADMIN",
+      "mechanisms": [
+        {
+          "helper": "assertOwnerOrPermission",
+          "count": 1,
+          "identityAxis": "LOGIN_ID",
+          "permission": "REWARD_UPDATE_ALL"
         }
       ]
     },

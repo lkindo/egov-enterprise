@@ -94,6 +94,15 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   const canCreateReward = canPermission(user, 'REWARD_CREATE');
   const canUpdateReward = canPermission(user, 'REWARD_UPDATE');
   const canDeleteReward = canPermission(user, 'REWARD_DELETE');
+  // 남이 등록한 기록은 그 동작의 대행 권한(REWARD_*_ALL)이 있어야 고치고 지운다 — 서버 인가와 같은 판정이고, 집행은 서버가 한다.
+  const canUpdateAllRewards = canPermission(user, 'REWARD_UPDATE_ALL');
+  const canDeleteAllRewards = canPermission(user, 'REWARD_DELETE_ALL');
+  const isRewardRegistrant = (item: Pick<Reward, 'frstRgtrId'>) =>
+    Boolean(user?.id) && Boolean(item.frstRgtrId) && item.frstRgtrId === user?.id;
+  const canEditRewardRow = (item: Pick<Reward, 'frstRgtrId'>) =>
+    canUpdateReward && (canUpdateAllRewards || isRewardRegistrant(item));
+  const canDeleteRewardRow = (item: Pick<Reward, 'frstRgtrId'>) =>
+    canDeleteReward && (canDeleteAllRewards || isRewardRegistrant(item));
   const [page, setPage] = useState(1);
   const [searchKeyword, setSearchKeyword] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -103,8 +112,8 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
   const confirm = useConfirm();
   /** 수정 대상. null 이면 등록 모달이다(종전에는 등록만 되고 고칠 수 없었다, 감사 D11-01). */
   const [editing, setEditing] = useState<Reward | null>(null);
-  // 수정 권한 없이 연 행은 조회 전용이다 — 같은 창으로 공적 내용을 읽기만 한다.
-  const isViewOnly = editing !== null && !canUpdateReward;
+  // 고칠 수 없는 행(수정 권한이 없거나, 남이 등록했고 대행 권한이 없다)은 조회 전용이다 — 같은 창으로 공적 내용을 읽기만 한다.
+  const isViewOnly = editing !== null && !canEditRewardRow(editing);
   const deleteFlight = useSingleFlight<number>();
   /*
     [2026-10-20] 수상자는 사용자 검색으로 고른다. 종전에는 내부 식별자(USR_…)를 자유 입력으로 받아, 없는 사람에게도 포상이
@@ -281,19 +290,20 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
       className: 'text-right w-28',
       accessor: (item: Reward) => {
         const isDeleting = deleteFlight.pendingKey !== null && deleteFlight.pendingKey === item.rwrdSn;
+        const canEditRow = canEditRewardRow(item);
         return (
           <div className="flex items-center justify-end gap-1 pr-2">
             <Button
               variant="ghost"
               size="icon"
               disabled={deleteFlight.pendingKey !== null || registerLoading}
-              aria-label={canUpdateReward ? `${item.rwardNm} 수정` : `${item.rwardNm} 상세 보기`}
+              aria-label={canEditRow ? `${item.rwardNm} 수정` : `${item.rwardNm} 상세 보기`}
               onClick={() => openEdit(item)}
               className="rounded-md text-muted-foreground"
             >
-              {canUpdateReward ? <Pencil size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+              {canEditRow ? <Pencil size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
             </Button>
-            {canDeleteReward && (
+            {canDeleteRewardRow(item) && (
             <Button
               variant="ghost"
               size="icon"

@@ -22,11 +22,12 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 
-// 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 기본은 쓰기 권한을 모두 가진 관리자이고, 표시 판정 테스트만 권한을 줄인다.
+// 쓰기 버튼은 그 동작의 기능 권한으로 보인다 — 기본은 자기가 등록한 기록에 쓰기 권한을 모두 가진 담당자(대행 권한 없음)이고,
+// 표시 판정 테스트만 권한이나 등록자를 바꾼다.
 const READ_ONLY_PERMISSIONS = ['REWARD_READ'];
 const FULL_PERMISSIONS = [...READ_ONLY_PERMISSIONS, 'REWARD_CREATE', 'REWARD_UPDATE', 'REWARD_DELETE'];
 const auth = vi.hoisted(() => ({ permissions: [] as string[] }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'operator', permissions: auth.permissions, authorizationVersion: 'v1' } }) }));
 beforeEach(() => { auth.permissions = FULL_PERMISSIONS; });
 
 vi.mock('next/navigation', () => ({
@@ -100,8 +101,9 @@ vi.mock('@/services/foundation/operation/RewardAdminService', () => ({
 
 const REWARD = {
   rwrdSn: 7, rwardNm: '모범 사원상', rwardwnrId: 'USER-001', rwardwnrNm: '홍길동', rwardwnrDeptNm: '총무과',
-  rwardCode: 'R01', rwardDe: '20260826', pblenCn: '공적 내용',
+  rwardCode: 'R01', rwardDe: '20260826', pblenCn: '공적 내용', frstRgtrId: 'operator',
 };
+const REWARD_OF_OTHERS = { ...REWARD, frstRgtrId: 'other-writer' };
 
 function pageOf<T>(item: T) {
   return { list: [item], total: 1, page: 1, size: 10, totalPage: 1 };
@@ -248,6 +250,50 @@ describe('포상 쓰기 권한 표시', () => {
     renderWithClient(<RewardManageClient initialPage={pageOf(REWARD)} />);
 
     expect(await screen.findByRole('button', { name: '포상 기록 등록' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '모범 사원상 수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '모범 사원상 삭제' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['남이 등록한 기록', REWARD_OF_OTHERS],
+    ['등록자가 비어 있는 기록', { ...REWARD, frstRgtrId: undefined }],
+  ])('%s은 대행 권한(REWARD_*_ALL) 없이 수정·삭제를 숨기고 조회 전용으로 연다', async (_label, reward) => {
+    mocks.getRewardList.mockResolvedValue(pageOf(reward));
+    renderWithClient(<RewardManageClient initialPage={pageOf(reward)} />);
+
+    expect(await screen.findByRole('button', { name: '모범 사원상 상세 보기' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '모범 사원상 수정' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '모범 사원상 삭제' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '모범 사원상 상세 보기' }));
+    const scope = within(await screen.findByRole('region', { name: '포상 기록 상세' }));
+    expect(scope.getByRole('textbox', { name: /^포상 명칭/ })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '수정 저장' })).not.toBeInTheDocument();
+  });
+
+  it('대행 권한은 동작마다 따로 본다 — 남이 등록한 기록은 가진 대행 권한의 동작만 보인다', async () => {
+    auth.permissions = [...FULL_PERMISSIONS, 'REWARD_UPDATE_ALL'];
+    mocks.getRewardList.mockResolvedValue(pageOf(REWARD_OF_OTHERS));
+    const { unmount } = renderWithClient(<RewardManageClient initialPage={pageOf(REWARD_OF_OTHERS)} />);
+
+    expect(await screen.findByRole('button', { name: '모범 사원상 수정' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '모범 사원상 삭제' })).not.toBeInTheDocument();
+    unmount();
+
+    auth.permissions = [...FULL_PERMISSIONS, 'REWARD_DELETE_ALL'];
+    renderWithClient(<RewardManageClient initialPage={pageOf(REWARD_OF_OTHERS)} />);
+
+    expect(await screen.findByRole('button', { name: '모범 사원상 삭제' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '모범 사원상 수정' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '모범 사원상 상세 보기' })).toBeInTheDocument();
+  });
+
+  it('대행 권한만으로는 쓰지 못한다 — 그 동작의 기능 권한이 없으면 버튼을 보이지 않는다', async () => {
+    auth.permissions = [...READ_ONLY_PERMISSIONS, 'REWARD_UPDATE_ALL', 'REWARD_DELETE_ALL'];
+    mocks.getRewardList.mockResolvedValue(pageOf(REWARD_OF_OTHERS));
+    renderWithClient(<RewardManageClient initialPage={pageOf(REWARD_OF_OTHERS)} />);
+
+    expect(await screen.findByRole('button', { name: '모범 사원상 상세 보기' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '모범 사원상 수정' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '모범 사원상 삭제' })).not.toBeInTheDocument();
   });
