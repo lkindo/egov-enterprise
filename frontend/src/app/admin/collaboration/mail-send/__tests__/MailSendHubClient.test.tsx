@@ -178,7 +178,7 @@ describe('MailSendHubClient 발송 가능 상태 (DIP B5 F7)', () => {
 
     expect(await screen.findByText('메일 발송 설정을 확인하지 못했습니다.', undefined, { timeout: 5000 })).toBeInTheDocument();
     // 보낼 수 있는 초안이어야 한다 — 비어 있으면 제출 단추여도 검증에서 멈춰 발송 여부를 가르지 못한다.
-    const fields = await enterValidMail(user);
+    await enterValidMail(user);
     const callsBeforeRetry = mocks.getDeliveryStatus.mock.calls.length;
     const sendCallsBeforeRetry = mocks.sendMail.mock.calls.length;
     mocks.getDeliveryStatus.mockResolvedValue({ deliveryConfigured: true, senderImplementation: 'RealEmailSender' });
@@ -187,8 +187,10 @@ describe('MailSendHubClient 발송 가능 상태 (DIP B5 F7)', () => {
 
     await waitFor(() => expect(screen.queryByText(/메일 발송 설정/)).not.toBeInTheDocument());
     expect(mocks.getDeliveryStatus).toHaveBeenCalledTimes(callsBeforeRetry + 1);
-    expect(fields.subject).toHaveValue('정상 메일 제목');
-    expect(fields.content).toHaveValue('정상 메일 본문');
+    // 재시도 뒤 화면에서 다시 찾는다 — 폼이 새로 마운트되거나 수신자만 사라져도 붉다.
+    expect(screen.getByRole('textbox', { name: '메일 제목' })).toHaveValue('정상 메일 제목');
+    expect(screen.getByRole('textbox', { name: '메일 본문' })).toHaveValue('정상 메일 본문');
+    expect(screen.getByRole('button', { name: 'receiver@example.com 수신자 제외' })).toBeInTheDocument();
     // 폼 안의 단추지만 제출 단추가 아니다 — 재시도가 메일을 보내지 않는다.
     expect(mocks.sendMail).toHaveBeenCalledTimes(sendCallsBeforeRetry);
   });

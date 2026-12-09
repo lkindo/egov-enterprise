@@ -46,34 +46,19 @@ describe('department multi-group assignment', () => {
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
     expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'SURVEY', action: 'ADD', version: 'd1', complete: true });
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('다른 그룹은 유지됩니다') }));
-    // 확인창은 선택지에 보이는 그룹 이름으로 말한다 — 그룹 코드를 보이지 않는다.
-    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 1명에게 설문 그룹을 추가합니다.') }));
-    expect(mocks.confirm.mock.calls[0]![0].message).not.toContain('SURVEY');
+    // 확인창은 선택지에 보이는 그룹 이름으로 말하고, 서버가 그룹을 식별하는 코드를 함께 적는다.
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 1명에게 설문 (SURVEY) 그룹을 추가합니다.') }));
   });
-  it('이름이 같은 그룹은 선택지와 확인문에서 코드로 가르고 요청은 고른 코드로 보낸다', async () => {
+  it('이름이 같은 그룹도 확인문의 코드로 가르고 요청은 고른 코드로 보낸다', async () => {
     mocks.getGroups.mockResolvedValue([{ code: 'CONTENT', name: '콘텐츠', version: 'g1' }, { code: 'SURVEY_HQ', name: '설문', version: 'g2' }, { code: 'SURVEY_BR', name: '설문', version: 'g4' }]);
     await setup();
     const groupSelect = screen.getByRole('combobox', { name: '권한 그룹' });
-    expect(within(groupSelect).getByRole('option', { name: '설문 (SURVEY_HQ)' })).toBeInTheDocument();
-    expect(within(groupSelect).getByRole('option', { name: '설문 (SURVEY_BR)' })).toBeInTheDocument();
-    expect(within(groupSelect).getByRole('option', { name: '콘텐츠' })).toBeInTheDocument();
+    expect(within(groupSelect).getAllByRole('option').map((option) => option.textContent)).toEqual(['그룹 선택', '콘텐츠', '설문', '설문']);
     await userEvent.selectOptions(groupSelect, 'SURVEY_BR');
     await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가 · login-a/ }));
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 1명에게 설문 (SURVEY_BR) 그룹을 추가합니다.') }));
     expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'SURVEY_BR', action: 'ADD', version: 'd1', complete: true });
-  });
-  it('코드를 붙인 표시명이 다른 그룹의 이름과 겹치면 모든 그룹에 코드를 붙여 선택지와 확인문을 가른다', async () => {
-    mocks.getGroups.mockResolvedValue([{ code: 'HQ', name: '설문', version: 'g1' }, { code: 'BR', name: '설문', version: 'g2' }, { code: 'LAB', name: '설문 (HQ)', version: 'g3' }, { code: 'CONTENT', name: '콘텐츠', version: 'g4' }]);
-    await setup();
-    const groupSelect = screen.getByRole('combobox', { name: '권한 그룹' });
-    const optionNames = within(groupSelect).getAllByRole('option').map((option) => option.textContent);
-    expect(optionNames).toEqual(['그룹 선택', '설문 (HQ)', '설문 (BR)', '설문 (HQ) (LAB)', '콘텐츠 (CONTENT)']);
-    await userEvent.selectOptions(groupSelect, 'LAB');
-    await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가 · login-a/ }));
-    await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
-    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 1명에게 설문 (HQ) (LAB) 그룹을 추가합니다.') }));
-    expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A'], groupCode: 'LAB', action: 'ADD', version: 'd1', complete: true });
   });
   it('회수는 REMOVE delta로 전송하고 전체 구성원 선택도 명시적으로 수행한다', async () => {
     await setup();
@@ -83,7 +68,7 @@ describe('department multi-group assignment', () => {
     expect(screen.getByText(/선택한 사용자에게서 지정한 그룹만 회수합니다\./)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '선택한 2명에게 적용' }));
     expect(updateDepartmentMemberships).toHaveBeenCalledWith('D1', { userIds: ['ESNTL_A', 'ESNTL_B'], groupCode: 'CONTENT', action: 'REMOVE', version: 'd1', complete: true });
-    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 2명에게서 콘텐츠 그룹을 회수합니다.') }));
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('선택한 2명에게서 콘텐츠 (CONTENT) 그룹을 회수합니다.') }));
   });
   it('부서가 없거나 검색어와 맞는 부서가 없으면 빈 목록 안내를 보인다', async () => {
     mocks.getDepartments.mockResolvedValue([]);

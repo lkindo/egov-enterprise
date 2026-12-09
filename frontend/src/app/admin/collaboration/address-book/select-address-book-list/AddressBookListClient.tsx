@@ -65,7 +65,10 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     initialData.fetchError ? new Error(initialData.fetchError) : null
   );
 
+  // 조회가 겹치면 가장 나중에 시작한 것만 화면을 바꾼다 — 늦게 끝난 앞선 조회가 목록·오류·잠금을 덮지 않는다.
+  const fetchSeqRef = useRef(0);
   const fetchList = async (targetPageNo: number, targetSearchWrd: string, targetPageUnit = pageUnit) => {
+    const seq = ++fetchSeqRef.current;
     setLoading(true);
     try {
       // 백엔드는 1부터 세는 page·size 를 받는다(ADR-0036). 화면 번호를 그대로 보낸다.
@@ -74,6 +77,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         size: targetPageUnit,
         searchWrd: targetSearchWrd
       });
+      if (seq !== fetchSeqRef.current) return;
 
       setList(response.list || []);
       setTotalCount(response.total || 0);
@@ -81,9 +85,10 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
       setFetchError(null);
     } catch (error) {
       logErrorSafely('Failed to fetch address books', error);
+      if (seq !== fetchSeqRef.current) return;
       setFetchError(error instanceof Error ? error : new Error('주소록 목록을 불러오지 못했습니다.'));
     } finally {
-      setLoading(false);
+      if (seq === fetchSeqRef.current) setLoading(false);
     }
   };
 

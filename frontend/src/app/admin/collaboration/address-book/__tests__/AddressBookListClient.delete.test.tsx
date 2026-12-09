@@ -191,4 +191,71 @@ describe('AddressBookListClient 내보내기 잠금', () => {
     fireEvent.click(screen.getByRole('button', { name: '주소록 목록 새로고침' }));
     await waitFor(() => expect(mocks.exportDisabled).toBe(false));
   });
+
+  // 조회가 겹치면 가장 나중에 시작한 조회만 목록·오류·잠금을 정한다.
+  const page = (adbkSn: number, adbkNm: string) => ({ list: [{ ...addressBook, adbkSn, adbkNm }], total: 1, totalPage: 1 });
+
+  it('겹친 조회에서 앞선 조회가 먼저 끝나도 나중 조회가 끝날 때까지 잠그고 앞선 행을 넣지 않는다', async () => {
+    let resolveEarlier!: (value: unknown) => void;
+    let resolveLater!: (value: unknown) => void;
+    mocks.getAddressBooks
+      .mockReturnValueOnce(new Promise((resolve) => { resolveEarlier = resolve; }))
+      .mockReturnValueOnce(new Promise((resolve) => { resolveLater = resolve; }));
+    renderClient();
+    const refresh = screen.getByRole('button', { name: '주소록 목록 새로고침' });
+
+    fireEvent.click(refresh);
+    fireEvent.click(refresh);
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(2));
+    expect(mocks.exportDisabled).toBe(true);
+
+    await act(async () => { resolveEarlier(page(8, '앞선 조회의 주소록')); });
+    expect(screen.queryByText('앞선 조회의 주소록')).toBeNull();
+    expect(mocks.exportDisabled).toBe(true);
+
+    await act(async () => { resolveLater(page(9, '나중 조회의 주소록')); });
+    expect(screen.getByText('나중 조회의 주소록')).toBeInTheDocument();
+    expect(mocks.exportDisabled).toBe(false);
+  });
+
+  it('나중 조회가 먼저 성공한 뒤 앞선 조회가 늦게 실패해도 받은 행을 그대로 내보낼 수 있다', async () => {
+    let rejectEarlier!: (reason?: unknown) => void;
+    let resolveLater!: (value: unknown) => void;
+    mocks.getAddressBooks
+      .mockReturnValueOnce(new Promise((_, reject) => { rejectEarlier = reject; }))
+      .mockReturnValueOnce(new Promise((resolve) => { resolveLater = resolve; }));
+    renderClient();
+    const refresh = screen.getByRole('button', { name: '주소록 목록 새로고침' });
+
+    fireEvent.click(refresh);
+    fireEvent.click(refresh);
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(2));
+
+    await act(async () => { resolveLater(page(9, '나중 조회의 주소록')); });
+    expect(mocks.exportDisabled).toBe(false);
+
+    await act(async () => { rejectEarlier(new Error('늦게 온 실패')); });
+    expect(screen.getByText('나중 조회의 주소록')).toBeInTheDocument();
+    expect(mocks.exportDisabled).toBe(false);
+  });
+
+  it('나중 조회가 먼저 성공한 뒤 앞선 조회가 늦게 성공해도 나중 조회의 행이 남는다', async () => {
+    let resolveEarlier!: (value: unknown) => void;
+    let resolveLater!: (value: unknown) => void;
+    mocks.getAddressBooks
+      .mockReturnValueOnce(new Promise((resolve) => { resolveEarlier = resolve; }))
+      .mockReturnValueOnce(new Promise((resolve) => { resolveLater = resolve; }));
+    renderClient();
+    const refresh = screen.getByRole('button', { name: '주소록 목록 새로고침' });
+
+    fireEvent.click(refresh);
+    fireEvent.click(refresh);
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(2));
+
+    await act(async () => { resolveLater(page(9, '나중 조회의 주소록')); });
+    await act(async () => { resolveEarlier(page(8, '앞선 조회의 주소록')); });
+    expect(screen.getByText('나중 조회의 주소록')).toBeInTheDocument();
+    expect(screen.queryByText('앞선 조회의 주소록')).toBeNull();
+    expect(mocks.exportDisabled).toBe(false);
+  });
 });
