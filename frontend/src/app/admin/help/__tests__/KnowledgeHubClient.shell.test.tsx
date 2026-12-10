@@ -59,7 +59,7 @@ beforeEach(() => {
 describe('지식 허브 게시판 셸', () => {
   it('셸 고유 탭 뒤에 자기 허브의 기여 탭을 order 순으로 붙이고, 기여 탭은 그 게시판을 조회하며 머리 동작을 둔다', async () => {
     renderHub('tab=club');
-    expect(tabNames()).toEqual([['위키', 'false'], ['자주 묻는 질문', 'false'], ['질의응답(Q&A)', 'false'], ['동호회', 'true'], ['라운지', 'false']]);
+    expect(tabNames()).toEqual([['위키', 'false'], ['자주 묻는 질문', 'false'], ['질의응답', 'false'], ['동호회', 'true'], ['라운지', 'false']]);
     expect(screen.getByText('동호회 설명')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '가짜 머리 동작' })).toBeInTheDocument();
     await waitFor(() => expect(mocks.getArticles).toHaveBeenCalledWith(expect.objectContaining({ bbsId: 'BBSMSTR_CLUB' })));
@@ -78,7 +78,7 @@ describe('지식 허브 게시판 셸', () => {
   it('기여가 없는 구성에서는 탭 셋만 있고, 기여 탭 값은 기본 탭(위키)으로 떨어진다', () => {
     mocks.tabs.splice(0, Infinity);
     renderHub('tab=COMMUNITY');
-    expect(tabNames()).toEqual([['위키', 'true'], ['자주 묻는 질문', 'false'], ['질의응답(Q&A)', 'false']]);
+    expect(tabNames()).toEqual([['위키', 'true'], ['자주 묻는 질문', 'false'], ['질의응답', 'false']]);
   });
 
   // 앱 QueryClient 는 데이터 없는 첫 조회의 5xx 를 오류 경계로 올린다. 인기 문서·통계는 패널 안에서 실패를 말하는 보조 조회라

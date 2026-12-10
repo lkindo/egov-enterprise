@@ -55,7 +55,7 @@ function renderHub(search: string, defaultTab?: 'WIKI' | 'FAQ' | 'QNA') {
 
 const tabState = () => within(screen.getByRole('tablist', { name: '지식 카테고리' })).getAllByRole('tab')
   .map(tab => [tab.querySelector('span span')?.textContent, tab.getAttribute('aria-selected')]);
-const LABELS = ['위키', '자주 묻는 질문', '질의응답(Q&A)', ...(communityInProjection ? ['커뮤니티'] : [])];
+const LABELS = ['위키', '자주 묻는 질문', '질의응답', ...(communityInProjection ? ['커뮤니티'] : [])];
 const selected = (name: string) => LABELS.map(label => [label, String(label === name)]);
 const queriedBoard = async (bbsId: string) =>
   waitFor(() => expect(mocks.getArticles).toHaveBeenCalledWith(expect.objectContaining({ bbsId, page: 1 })));
@@ -71,7 +71,7 @@ describe('지식 허브 동등성(허브 분해 전)', () => {
     const cases: Array<[string, string, string]> = [
       ['tab=wiki', '위키', WIKI_BOARD_ID],
       ['tab=FAQ', '자주 묻는 질문', HELP_FAQ_BOARD_ID],
-      ['tab=qna', '질의응답(Q&A)', QNA_BOARD_ID],
+      ['tab=qna', '질의응답', QNA_BOARD_ID],
       ...(communityInProjection ? [['tab=COMMUNITY', '커뮤니티', COMMUNITY_BOARD_ID] as [string, string, string]] : []),
     ];
     for (const [search, label, bbsId] of cases) {
@@ -86,7 +86,7 @@ describe('지식 허브 동등성(허브 분해 전)', () => {
 
   it('`?bbsId=` 진입은 그 게시판의 탭을 연다(탭 값보다 먼저 본다)', async () => {
     renderHub(`bbsId=${QNA_BOARD_ID}&tab=WIKI`);
-    expect(tabState()).toEqual(selected('질의응답(Q&A)'));
+    expect(tabState()).toEqual(selected('질의응답'));
     await queriedBoard(QNA_BOARD_ID);
   });
 
@@ -98,7 +98,7 @@ describe('지식 허브 동등성(허브 분해 전)', () => {
 
   it('모르는 탭 값은 페이지 기본 탭, 기본 탭이 없으면 위키를 연다', () => {
     const first = renderHub('tab=HARNESS', 'QNA');
-    expect(tabState()).toEqual(selected('질의응답(Q&A)'));
+    expect(tabState()).toEqual(selected('질의응답'));
     first.unmount();
     renderHub('tab=NOPE');
     expect(tabState()).toEqual(selected('위키'));

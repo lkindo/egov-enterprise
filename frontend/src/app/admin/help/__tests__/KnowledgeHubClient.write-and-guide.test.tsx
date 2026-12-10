@@ -119,10 +119,10 @@ describe('FAQ 탭의 질문 안내 (UX-10)', () => {
     renderHub();
 
     const note = await screen.findByRole('note');
-    expect(note).toHaveTextContent('질문은 질의응답(Q&A) 탭에 남겨 주세요. 나만 볼 문의는 도움말 1:1 문의를 이용하세요.');
+    expect(note).toHaveTextContent('질문은 질의응답 탭에 남겨 주세요. 나만 볼 문의는 도움말 1:1 문의를 이용하세요.');
     expect(within(note).getByRole('link', { name: '도움말 1:1 문의' })).toHaveAttribute('href', '/help');
 
-    fireEvent.click(within(note).getByRole('button', { name: '질의응답(Q&A) 탭' }));
+    fireEvent.click(within(note).getByRole('button', { name: '질의응답 탭' }));
     expect(mocks.replace).toHaveBeenCalledWith('/admin/help?tab=QNA', { scroll: false });
   });
 
@@ -131,10 +131,10 @@ describe('FAQ 탭의 질문 안내 (UX-10)', () => {
     renderHub();
 
     const note = await screen.findByRole('note');
-    expect(note).toHaveTextContent(/^질문은 질의응답\(Q&A\) 탭에 남겨 주세요\.$/);
+    expect(note).toHaveTextContent(/^질문은 질의응답 탭에 남겨 주세요\.$/);
     expect(screen.queryByRole('link', { name: '도움말 1:1 문의' })).toBeNull();
 
-    fireEvent.click(within(note).getByRole('button', { name: '질의응답(Q&A) 탭' }));
+    fireEvent.click(within(note).getByRole('button', { name: '질의응답 탭' }));
     expect(mocks.replace).toHaveBeenCalledWith('/admin/help?tab=QNA', { scroll: false });
   });
 

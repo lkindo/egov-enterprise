@@ -60,7 +60,7 @@ const SHELL_TABS: readonly [KnowledgeTab, ...KnowledgeTab[]] = [
   // 탭 → 게시판 대응은 게시판 운영 화면의 메뉴 연결 판정과 공유한다(knowledge-tab-boards.ts, ADR-0040 결정 8).
   { id: 'WIKI', label: '위키', description: '기술 사양', icon: Library, bbsId: KNOWLEDGE_SHELL_TAB_BOARDS.WIKI },
   { id: 'FAQ', label: '자주 묻는 질문', description: '빠른 답변', icon: BookOpen, bbsId: KNOWLEDGE_SHELL_TAB_BOARDS.FAQ },
-  { id: 'QNA', label: '질의응답(Q&A)', description: '질문과 답변', icon: MessageCircleQuestion, bbsId: KNOWLEDGE_SHELL_TAB_BOARDS.QNA },
+  { id: 'QNA', label: '질의응답', description: '질문과 답변', icon: MessageCircleQuestion, bbsId: KNOWLEDGE_SHELL_TAB_BOARDS.QNA },
 ];
 
 /** 열린 탭의 머리 동작. 기여 뷰의 컴포넌트를 그대로 그린다. */
@@ -382,7 +382,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
             <p role="note" className="rounded-md border border-border bg-muted/40 px-[var(--filter-pad)] py-2 text-[length:var(--font-size-body)] text-muted-foreground">
               질문은{' '}
               <button type="button" onClick={() => selectCategory('QNA')} className="font-medium text-primary underline underline-offset-2 hover:text-primary/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                질의응답(Q&amp;A) 탭
+                질의응답 탭
               </button>
               에 남겨 주세요.
               {/* reusable-base:help:start */}

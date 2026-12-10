@@ -9,7 +9,7 @@
 // 권한 묶음 — 권한 작업대의 '권한 묶음 적용'이 읽는다. 원천은 config/governance/permission-bundles.json 이고, 묶음이
 // 여는 화면(screens)과 관련 화면(relatedScreens)은 위 화면 목록에서 계산한다. screens 는 진입 권한을 이 묶음의 권한이
 // 충족하는(ANY 하나 이상, ALL 전부) 화면의 라우트다. relatedScreens 는 진입 권한이 빈 화면(누구나 들어가는 화면 — 내
-// 결재함·업무 쪽지함·일정 등) 가운데 이 묶음의 권한을 쓰기('write')로 쓰는 화면이다. 표시('display')만 하는 화면과 쓰기가
+// 결재함·쪽지함·일정 등) 가운데 이 묶음의 권한을 쓰기('write')로 쓰는 화면이다. 표시('display')만 하는 화면과 쓰기가
 // 없는 화면(통합 검색·설문 참여 목록 등)은 relatedScreens 에 없고, 그 메뉴 표시는 묶음이 아니라 따로 배정한다. 두 목록은
 // 겹치지 않는다. 묶음은 그룹이 아니다 — 적용은 그룹 권한 초안에 더할 뿐이고 저장·인가는 기존 '권한 변경 저장'이 한다.
 // 카탈로그에서 어느 묶음에도 넣지 않은 권한은 원장 excluded 에 사유와 함께 있다(생성기가 전수 분류를 검사한다). protected 는
@@ -371,7 +371,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   },
   {
     "route": "/admin/help/qna",
-    "label": "질의응답(Q&A)",
+    "label": "질의응답",
     "labelSource": "route-ledger",
     "shellAccess": "authenticated",
     "dynamic": false,
@@ -848,7 +848,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   },
   {
     "route": "/admin/system/logs/login",
-    "label": "상세 접속 로그 (Login)",
+    "label": "로그인 로그",
     "labelSource": "menu",
     "shellAccess": "admin-system",
     "dynamic": false,
@@ -874,7 +874,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   },
   {
     "route": "/admin/system/logs/system",
-    "label": "상세 시스템 로그 (System)",
+    "label": "시스템 로그",
     "labelSource": "menu",
     "shellAccess": "admin-system",
     "dynamic": false,
@@ -887,7 +887,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   },
   {
     "route": "/admin/system/logs/user",
-    "label": "상세 사용자 로그 (User)",
+    "label": "사용자 로그",
     "labelSource": "menu",
     "shellAccess": "admin-system",
     "dynamic": false,
@@ -900,7 +900,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   },
   {
     "route": "/admin/system/logs/web",
-    "label": "상세 웹 로그 (Web)",
+    "label": "웹 로그",
     "labelSource": "menu",
     "shellAccess": "admin-system",
     "dynamic": false,
@@ -1231,7 +1231,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   },
   {
     "route": "/note",
-    "label": "업무 쪽지함",
+    "label": "쪽지함",
     "labelSource": "menu",
     "shellAccess": "authenticated",
     "dynamic": false,
