@@ -358,7 +358,8 @@ describe('사이드바 1단계 아이콘은 메뉴 경로로 고른다', () => {
       <>
         <NavItem item={menu({ menuNo: 1, menuNm: '투표 참여', modernRoute: '/admin/survey/polls/participate' })} />
         <NavItem item={menu({ menuNo: 2, menuNm: '설문 관리', modernRoute: '/admin/survey/hub?tab=manage' })} />
-        <NavItem item={menu({ menuNo: 3, menuNm: '알림', modernRoute: '/admin/notifications/?page=2' })} />
+        {/* 묶음 번호표에 있는 번호(9020000)를 일반 경로에 준 메뉴다 — 경로 규칙이 번호보다 먼저다. */}
+        <NavItem item={menu({ menuNo: 9020000, menuNm: '알림', modernRoute: '/admin/notifications/?page=2' })} />
       </>,
     );
     expect(within(linkOf('투표 참여')).getByTestId('icon-vote')).toBeInTheDocument();
