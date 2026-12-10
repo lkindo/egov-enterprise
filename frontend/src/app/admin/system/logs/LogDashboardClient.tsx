@@ -97,7 +97,7 @@ export default function LogDashboardClient({
   systemLogsPromise: Promise<InitialSystemLogs>;
 }) {
   const initialSystemLogs = use(systemLogsPromise);
-  const { user } = useAuth();
+  const { user, loading: permissionPending } = useAuth();
   // 분류마다 반출 권한이 따로다(서버의 export operation 과 같은 권한). 화면 등록부가 읽도록 권한 코드를 리터럴로 적는다.
   const canExportByCategory: Record<LogCategoryId, boolean> = {
     SYS: canPermission(user, 'SYS_LOG_EXPORT'),
@@ -105,10 +105,25 @@ export default function LogDashboardClient({
     USR: canPermission(user, 'USER_LOG_EXPORT'),
     WEB: canPermission(user, 'WEB_LOG_EXPORT'),
   };
+  // 조회 권한도 분류마다 따로다(서버의 목록 operation 과 같은 권한).
+  const canReadByCategory: Record<LogCategoryId, boolean> = {
+    SYS: canPermission(user, 'SYS_LOG_READ'),
+    LGN: canPermission(user, 'LOGIN_LOG_READ'),
+    USR: canPermission(user, 'USER_LOG_READ'),
+    WEB: canPermission(user, 'WEB_LOG_READ'),
+  };
+  // 활성 분류는 주소만으로 정한다 — 권한이 바뀌어도 다른 분류로 옮겨 가지 않는다.
   const [activeCategory, setActiveCategory] = useTabParam<LogCategoryId>(CATEGORY_IDS, 'SYS', {
     paramName: 'cat',
     resetParams: TAB_RESET_PARAMS,
   });
+  // 탭 노출: 그 분류에서 할 수 있는 일(조회 또는 반출)이 있거나 지금 연 분류다. 연 분류는 늘 목록에 남는다.
+  // 노출 판정일 뿐이고 조회·반출의 인가는 서버가 요청마다 한다.
+  const visibleCategories = logCategories.filter(
+    (cat) => cat.id === activeCategory || canReadByCategory[cat.id] || canExportByCategory[cat.id],
+  );
+  // 목록 상태(조회·표·총 건수·새로고침·반출 건수)는 이 값 하나에서 나온다. 읽을 수 없으면 조회하지 않고 권한을 안내한다.
+  const readableCategory: LogCategoryId | null = canReadByCategory[activeCategory] ? activeCategory : null;
   const [page, setPage] = usePageParam('page', PAGE_PRESERVED_PARAMS);
   // [2026-09-26 DIP B5 F3] 기간 프리셋과 페이지당 건수는 이 화면에서 마지막으로 고른 값을 기억한다(이 브라우저에만).
   const { pageSize, setPageSize, period, setPeriod } = useRememberedListConditions('logs-integrated', {
@@ -124,8 +139,9 @@ export default function LogDashboardClient({
     row: IntegratedLogRow;
   } | null>(null);
 
-  const { data, isLoading, isFetching, error, refetch } = useQuery<PageResponse<IntegratedLogRow>>({
+  const { data: queriedData, isLoading, isFetching, error, refetch } = useQuery<PageResponse<IntegratedLogRow>>({
     queryKey: ['admin-logs-integrated', activeCategory, page, searchKeyword, pageSize, periodToParams(period)],
+    enabled: readableCategory !== null,
     queryFn: async () => {
       // 시스템/로그인 로그 서비스는 `searchWrd`, 나머지는 `searchKeyword` 를 읽는다.
       // 둘 다 실어 보내야 카테고리 전환 후에도 검색어가 유실되지 않는다.
@@ -149,6 +165,8 @@ export default function LogDashboardClient({
         ? initialSystemLogs.data
         : undefined,
   });
+  // 읽을 수 없는 분류에서는 관찰자가 쥔 직전 자료·서버 초기값을 표·총 건수·반출 건수에 쓰지 않는다.
+  const data = readableCategory === null ? undefined : queriedData;
 
   const handleFullExport = () => {
     if (isOverExportCap(data?.total)) {
@@ -299,7 +317,7 @@ export default function LogDashboardClient({
             id="log-categories"
             className="flex flex-wrap rounded-md border border-border p-0.5"
           >
-            {logCategories.map((cat) => (
+            {visibleCategories.map((cat) => (
               <Tab
                 key={cat.id}
                 id={`log-tab-${cat.id}`}
@@ -319,15 +337,18 @@ export default function LogDashboardClient({
             기존 '상세 검색' 버튼은 onClick 이 없는 死버튼이었다(고급 검색 화면 부재).
             삭제하고, 실제로 동작하는 재조회 버튼만 남긴다.
           */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="gap-2"
-          >
-            <RefreshCcw size={16} className={cn(isFetching && 'animate-spin')} aria-hidden="true" /> 새로고침
-          </Button>
+          {/* refetch() 는 enabled 를 보지 않고 요청한다 — 읽을 수 없는 분류에서는 새로고침 단추를 두지 않는다. */}
+          {readableCategory !== null && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="gap-2"
+            >
+              <RefreshCcw size={16} className={cn(isFetching && 'animate-spin')} aria-hidden="true" /> 새로고침
+            </Button>
+          )}
           {/* [2026-09-26 DIP C6] 전체 결과 xlsx — 개별 로그 화면과 같은 서버 export 를 지금 분류·검색어·기간으로 요청한다. */}
           {/* 반출은 주소 이동이라, 지금 분류의 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다. */}
           {canExportByCategory[activeCategory] && (
@@ -369,26 +390,35 @@ export default function LogDashboardClient({
           조회 실패를 "데이터 없음"으로 위장하지 않는다 — error/onRetry 를 전달해
           실패는 오류 상태 + 다시 시도 버튼으로 노출한다.
         */}
-        <StandardDataTable
-          accessibleLabel={`${activeLabel} 목록`}
-          columns={columns}
-          data={logs}
-          loading={isLoading}
-          error={error}
-          onRetry={() => refetch()}
-          onRowClick={(item) => setSelectedLog({ category: activeCategory, row: item })}
-          rowActionLabel={(item) => `${activeLabel} ${getLogIdentifier(item, activeCategory)} 상세 열기`}
-          rowActionText="상세 열기"
-          // 분류 이름 끝의 받침이 섞여 있어(사용자 활동·웹 로그) 조사를 이름에 붙이지 않는다.
-          emptyMessage={emptyResultMessage(searchKeyword, `조회된 ${activeLabel} 기록이 없습니다.`, hasAppliedPeriod(period))}
-          pagination={{
-            currentPage: page,
-            totalPages: Math.max(totalPages, 1),
-            onPageChange: setPage,
-            pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-          }}
-        />
+        {readableCategory !== null ? (
+          <StandardDataTable
+            accessibleLabel={`${activeLabel} 목록`}
+            columns={columns}
+            data={logs}
+            loading={isLoading}
+            error={error}
+            onRetry={() => refetch()}
+            onRowClick={(item) => setSelectedLog({ category: activeCategory, row: item })}
+            rowActionLabel={(item) => `${activeLabel} ${getLogIdentifier(item, activeCategory)} 상세 열기`}
+            rowActionText="상세 열기"
+            // 분류 이름 끝의 받침이 섞여 있어(사용자 활동·웹 로그) 조사를 이름에 붙이지 않는다.
+            emptyMessage={emptyResultMessage(searchKeyword, `조회된 ${activeLabel} 기록이 없습니다.`, hasAppliedPeriod(period))}
+            pagination={{
+              currentPage: page,
+              totalPages: Math.max(totalPages, 1),
+              onPageChange: setPage,
+              pageSize,
+            onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+            }}
+          />
+        ) : permissionPending ? (
+          // 사용자를 확인하는 동안에는 권한을 아직 모른다 — 권한이 없다고 말하지 않는다.
+          <div aria-busy="true" />
+        ) : (
+          <p role="status" className="text-[length:var(--font-size-body)] text-muted-foreground">
+            {activeLabel} 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+          </p>
+        )}
       </TabPanel>
 
       {/* 로그 상세 인스펙터 */}

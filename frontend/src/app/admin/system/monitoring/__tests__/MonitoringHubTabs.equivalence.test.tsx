@@ -5,11 +5,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 /** 실제 등록된 모니터링 탭 목록과 기존 주소의 이동 동작을 확인한다. */
 const ALL_TABS = ['시스템 로그(감사 보기)', '시스템 로그', '로그인 시도 이력', '가동 상태'];
 
+const page = (list: unknown[]) => ({ list, total: list.length, totalPage: 1 });
+
 const mocks = vi.hoisted(() => ({
   query: '',
   pathname: '/admin/system/monitoring/hub',
   replace: vi.fn(),
   permissions: [] as string[],
+  loading: false,
+  audit: vi.fn(),
+  system: vi.fn(),
+  login: vi.fn(),
+  health: vi.fn(),
+  cpu: vi.fn(),
+  memory: vi.fn(),
 }));
 
 vi.mock('next/navigation', () => ({
@@ -18,20 +27,16 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 vi.mock('@/contexts/AuthContext', () => {
-  const auth = () => ({ user: { id: 'u', permissions: mocks.permissions, authorizationVersion: 'v1' } });
+  const auth = () => ({ user: { id: 'u', permissions: mocks.permissions, authorizationVersion: 'v1' }, loading: mocks.loading });
   return { useAuth: auth, useOptionalAuth: auth };
 });
 vi.mock('next/dynamic', () => ({ default: () => function DynamicPanel() { return <div />; } }));
-const page = (list: unknown[]) => ({ list, total: list.length, totalPage: 1 });
-vi.mock('@/services/foundation/system/AuditAdminService', () => ({ auditAdminService: { getAuditLogs: async () => page([]) } }));
+vi.mock('@/services/foundation/system/AuditAdminService', () => ({ auditAdminService: { getAuditLogs: mocks.audit } }));
 vi.mock('@/services/foundation/system/SystemLogAdminService', () => ({
-  systemLogAdminService: {
-    getSystemLogs: async () => page([{ sysLogSn: 22, srvcNm: 'SYSTEM', methodNm: 'healthCheck', ocrnYmd: '20260815' }]),
-    getLoginLogs: async () => page([]),
-  },
+  systemLogAdminService: { getSystemLogs: mocks.system, getLoginLogs: mocks.login },
 }));
 vi.mock('@/services/foundation/system/MonitoringAdminService', () => ({
-  monitoringAdminService: { getHealth: async () => ({ status: 'UP', components: {} }), getCpuUsage: async () => 1, getMemoryUsage: async () => 1 },
+  monitoringAdminService: { getHealth: mocks.health, getCpuUsage: mocks.cpu, getMemoryUsage: mocks.memory },
 }));
 vi.mock('@/services/foundation/system/AttachmentIntegrityService', () => ({ attachmentIntegrityService: { scan: vi.fn() } }));
 vi.mock('@/app/components/ui/standard-modal', () => ({
@@ -56,22 +61,80 @@ const tabState = () => within(screen.getByRole('tablist', { name: '모니터링 
 });
 const selected = (name: string, tabs = ALL_TABS) => tabs.map(label => [label, String(label === name)]);
 
+/** 조회가 시작될 기회(구독 효과·마이크로태스크)를 넘긴다 — 0회 단언이 너무 일러 통과하지 않게 한다. */
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+
+const NOTICE_TAIL = '조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.';
+
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.pathname = '/admin/system/monitoring/hub';
   mocks.permissions = ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ'];
+  mocks.loading = false;
+  mocks.audit.mockResolvedValue(page([]));
+  mocks.system.mockResolvedValue(page([{ sysLogSn: 22, srvcNm: 'SYSTEM', methodNm: 'healthCheck', ocrnYmd: '20260815' }]));
+  mocks.login.mockResolvedValue(page([]));
+  mocks.health.mockResolvedValue({ status: 'UP', components: {} });
+  mocks.cpu.mockResolvedValue(1);
+  mocks.memory.mockResolvedValue(1);
 });
 
 describe('감시 허브 탭과 기존 주소', () => {
+  /*
+   * 탭은 그 탭을 조회할 수 있거나 지금 연 탭일 때 보인다. 가동 상태 탭은 늘 보인다(그 안의 첨부 정합성 점검 권한을 화면이 읽지 않는다). 네 조회 권한을 모두 가진
+   * 사용자의 탭 목록·순서는 권한 거르기와 무관하게 네 탭 그대로다 — 앞 세 줄이 그것을 지킨다.
+   */
   it.each([
-    ['로그 조회 권한만', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ']],
-    ['+ 댓글 전체 조회', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ', 'COMMENT_READ_ALL']],
-    ['+ 댓글 삭제 대행', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ', 'COMMENT_READ_ALL', 'COMMENT_DELETE_ALL']],
-    ['댓글 권한만', ['COMMENT_READ_ALL']],
-  ])('탭 목록과 순서는 권한 집합과 무관하다 — %s', (_label, permissions) => {
+    ['로그 조회 권한만', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ'], '', ALL_TABS],
+    ['+ 댓글 전체 조회', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ', 'COMMENT_READ_ALL'], '', ALL_TABS],
+    ['+ 댓글 삭제 대행', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ', 'COMMENT_READ_ALL', 'COMMENT_DELETE_ALL'], '', ALL_TABS],
+    ['시스템 로그 조회만', ['SYS_LOG_READ'], '', ['시스템 로그(감사 보기)', '시스템 로그', '가동 상태']],
+    ['로그인 이력 조회만 — 기본 탭은 그대로 둔다', ['LOGIN_LOG_READ'], '', ['시스템 로그(감사 보기)', '로그인 시도 이력', '가동 상태']],
+    ['가동 상태 조회만', ['OPS_READ'], 'tab=observability', ['가동 상태']],
+    ['웹 로그 조회만(어느 탭도 읽지 않는다)', ['WEB_LOG_READ'], '', ['시스템 로그(감사 보기)', '가동 상태']],
+    ['댓글 권한만', ['COMMENT_READ_ALL'], '', ['시스템 로그(감사 보기)', '가동 상태']],
+  ])('[M1] 탭 목록은 탭별 권한과 지금 연 탭으로 정한다 — %s', (_label, permissions, query, tabs) => {
     mocks.permissions = permissions;
+    renderHub(query);
+    const active = query === 'tab=observability' ? '가동 상태' : '시스템 로그(감사 보기)';
+    expect(tabState()).toEqual(selected(active, tabs));
+    const readsActiveTab = active === '가동 상태' ? permissions.includes('OPS_READ') : permissions.includes('SYS_LOG_READ');
+    if (readsActiveTab) expect(screen.queryByText(new RegExp(NOTICE_TAIL))).toBeNull();
+    else expect(screen.getByText(`${active} ${NOTICE_TAIL}`)).toBeInTheDocument();
+  });
+
+  // 메뉴 '시스템 상태 모니터링'(`?tab=observability`)은 쿼리를 뗀 경로로 노출을 판정해 OPS_READ 가 없어도 보인다 — 그 자리에서 안내한다.
+  it('[M2] 가동 상태 조회 권한 없이 `?tab=observability` 로 들어오면 그 탭을 연 채 조회 없이 안내한다', async () => {
+    mocks.permissions = ['SYS_LOG_READ'];
+    renderHub('tab=observability');
+    await settle();
+
+    expect(tabState()).toEqual(selected('가동 상태', ['시스템 로그(감사 보기)', '시스템 로그', '가동 상태']));
+    expect(screen.getByRole('heading', { level: 1, name: '가동 상태' })).toBeInTheDocument();
+    expect(screen.getByText(`가동 상태 ${NOTICE_TAIL}`)).toBeInTheDocument();
+    expect(screen.queryByText('서버 상태 정보를 가져오지 못했습니다')).toBeNull();
+    for (const call of [mocks.health, mocks.cpu, mocks.memory, mocks.audit, mocks.system]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it('[M2] 로그인 이력 조회 권한 없이 `?tab=login` 으로 들어오면 그 탭을 연 채 로그인 이력을 조회하지 않고 안내한다', async () => {
+    mocks.permissions = ['SYS_LOG_READ'];
+    renderHub('tab=login');
+    await settle();
+
+    expect(tabState()).toEqual(selected('로그인 시도 이력', ['시스템 로그(감사 보기)', '시스템 로그', '로그인 시도 이력', '가동 상태']));
+    expect(screen.getByText(`로그인 시도 이력 ${NOTICE_TAIL}`)).toBeInTheDocument();
+    for (const call of [mocks.login, mocks.audit, mocks.system]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it('권한을 확인하는 동안에는 권한 안내 대신 빈 자리만 두고 조회하지 않는다', async () => {
+    mocks.permissions = [];
+    mocks.loading = true;
     renderHub('');
-    expect(tabState()).toEqual(selected('시스템 로그(감사 보기)'));
+    await settle();
+
+    expect(screen.queryByText(new RegExp(NOTICE_TAIL))).toBeNull();
+    expect(screen.getByRole('tabpanel').querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(mocks.audit).not.toHaveBeenCalled();
   });
 
   it.each([

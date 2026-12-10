@@ -21,6 +21,8 @@ const GaugeChart = dynamic(
 );
 
 interface MonitoringObservabilityPanelProps {
+  /** 상태 지표(health·CPU·메모리)를 읽을 수 있는가(OPS_READ). 거짓이면 지표 대신 권한 안내를 보인다 — 허브는 그때 지표를 조회하지 않는다. */
+  canViewStatus: boolean;
   isActuatorUnavailable: boolean;
   isHealthKnown: boolean;
   healthStatus: string | null;
@@ -36,6 +38,7 @@ interface MonitoringObservabilityPanelProps {
 }
 
 export function MonitoringObservabilityPanel({
+  canViewStatus,
   isActuatorUnavailable,
   isHealthKnown,
   healthStatus,
@@ -56,6 +59,12 @@ export function MonitoringObservabilityPanel({
 
   return (
     <div className="space-y-4">
+      {!canViewStatus && (
+        <p role="status" className="text-[length:var(--font-size-body)] text-muted-foreground">
+          가동 상태 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+        </p>
+      )}
+
       {isActuatorUnavailable && (
         <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/40 bg-destructive/5 p-3">
           <AlertCircle size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-destructive-emphasis" />
@@ -174,37 +183,41 @@ export function MonitoringObservabilityPanel({
         )}
       </div>
 
-      {/* 실측(액추에이터) 기반 지표 */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <GaugeChart value={cpuUsage === null ? null : Number(cpuUsage.toFixed(1))} title="CPU 사용률" unit="%" color={chartColors.series[1]} />
-        <GaugeChart value={memUsage === null ? null : Number(memUsage.toFixed(1))} title="메모리 사용률" unit="%" color={chartColors.series[0]} />
-      </div>
+      {canViewStatus && (
+        <>
+          {/* 실측(액추에이터) 기반 지표 */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <GaugeChart value={cpuUsage === null ? null : Number(cpuUsage.toFixed(1))} title="CPU 사용률" unit="%" color={chartColors.series[1]} />
+            <GaugeChart value={memUsage === null ? null : Number(memUsage.toFixed(1))} title="메모리 사용률" unit="%" color={chartColors.series[0]} />
+          </div>
 
-      <div className="rounded-md border border-surface-inverse-border bg-surface-inverse p-4 text-surface-inverse-foreground">
-        <div className="space-y-4">
-          <div className="flex items-center gap-2">
-            <div className={cn(
-              'size-2.5 shrink-0 rounded-full',
-              !isHealthKnown ? 'bg-warning' : healthStatus === 'UP' ? 'bg-success' : 'bg-destructive',
-            )} />
-            <h2 className="text-lg font-semibold tracking-tight">
-              {!isHealthKnown
-                ? '시스템 상태 미확인'
-                : healthStatus === 'UP'
-                  ? `시스템 상태: 정상 (health 응답 UP, ${toDisplayDateTime(healthUpdatedAt)} 기준)`
-                  : `시스템 상태: 점검 필요 (health 응답: ${healthStatus})`}
-            </h2>
+          <div className="rounded-md border border-surface-inverse-border bg-surface-inverse p-4 text-surface-inverse-foreground">
+            <div className="space-y-4">
+              <div className="flex items-center gap-2">
+                <div className={cn(
+                  'size-2.5 shrink-0 rounded-full',
+                  !isHealthKnown ? 'bg-warning' : healthStatus === 'UP' ? 'bg-success' : 'bg-destructive',
+                )} />
+                <h2 className="text-lg font-semibold tracking-tight">
+                  {!isHealthKnown
+                    ? '시스템 상태 미확인'
+                    : healthStatus === 'UP'
+                      ? `시스템 상태: 정상 (health 응답 UP, ${toDisplayDateTime(healthUpdatedAt)} 기준)`
+                      : `시스템 상태: 점검 필요 (health 응답: ${healthStatus})`}
+                </h2>
+              </div>
+              {/* 기본 백엔드에는 Redis 가 없다 — health 응답에 redis 구성요소가 있을 때(도입처가 붙인 경우)만 그 카드를 그린다. */}
+              <div className={cn('grid grid-cols-1 gap-3', redisHealth ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
+                <StatusIndicator label="API 서버" status={knownHealth?.status || 'UNKNOWN'} icon={Network} />
+                <StatusIndicator label="데이터베이스" status={knownHealth?.components?.db?.status || 'UNKNOWN'} icon={Database} />
+                {redisHealth && (
+                  <StatusIndicator label="Redis 캐시" status={knownHealth?.components?.redis?.status || 'UNKNOWN'} icon={CheckCircle2} />
+                )}
+              </div>
+            </div>
           </div>
-          {/* 기본 백엔드에는 Redis 가 없다 — health 응답에 redis 구성요소가 있을 때(도입처가 붙인 경우)만 그 카드를 그린다. */}
-          <div className={cn('grid grid-cols-1 gap-3', redisHealth ? 'md:grid-cols-3' : 'md:grid-cols-2')}>
-            <StatusIndicator label="API 서버" status={knownHealth?.status || 'UNKNOWN'} icon={Network} />
-            <StatusIndicator label="데이터베이스" status={knownHealth?.components?.db?.status || 'UNKNOWN'} icon={Database} />
-            {redisHealth && (
-              <StatusIndicator label="Redis 캐시" status={knownHealth?.components?.redis?.status || 'UNKNOWN'} icon={CheckCircle2} />
-            )}
-          </div>
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }

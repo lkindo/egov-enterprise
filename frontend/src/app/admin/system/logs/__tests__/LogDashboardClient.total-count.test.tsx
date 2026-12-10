@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PageResponse, SysLog } from '@/types/foundation/system';
 import type { InitialSystemLogs } from '../LogDashboardClient';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
 /**
  * 로그 통합 조회가 셸 툴바에 넘기는 총 건수.
@@ -12,7 +13,15 @@ import type { InitialSystemLogs } from '../LogDashboardClient';
  * (fetchStatus 'paused') isLoading 이 false 라, 받은 값이 없는데도 툴바가 "총 0건" 을 보이고 aria-live 로 읽어 줬다.
  * 서버가 미리 채운 첫 쪽(initialData)은 받은 값이므로 다시 조회하는 동안에도 그대로 둔다.
  */
-const mocks = vi.hoisted(() => ({ getSystemLogs: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  getSystemLogs: vi.fn(),
+  auth: { user: { permissions: [] as string[], authorizationVersion: 'v1' }, loading: false },
+}));
+
+/** 이 파일의 화면은 시스템로그 분류다 — 총 건수를 보려면 그 조회 권한이 있어야 한다. */
+function signInWith(permissions: string[], authorizationVersion = 'v1') {
+  mocks.auth = { user: { permissions, authorizationVersion }, loading: false };
+}
 
 vi.mock('@/services/foundation/system/SystemLogAdminService', () => ({
   systemLogAdminService: {
@@ -27,7 +36,7 @@ vi.mock('@/app/admin/system/logs/use-log-url-state', () => ({
   useTabParam: () => ['SYS', vi.fn()],
 }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { permissions: [], authorizationVersion: 'v1' } }),
+  useAuth: () => mocks.auth,
 }));
 vi.mock('@/app/components/patterns/full-result-export', () => ({
   MAX_EXPORT_ROWS: 100_000,
@@ -57,25 +66,35 @@ function pageOf(total: number): PageResponse<SysLog> {
 }
 
 /** 서버 프리페치 실패가 기본이다 — 그때는 initialData 없이 클라이언트가 다시 조회한다. */
-async function renderDashboard(initial: InitialSystemLogs = { ok: false, message: '프리페치 실패' }) {
+async function renderDashboard(
+  initial: InitialSystemLogs = { ok: false, message: '프리페치 실패' },
+  client: QueryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   const systemLogsPromise = Promise.resolve(initial);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <Suspense fallback={<div>loading</div>}>
+        <LogDashboardClient systemLogsPromise={systemLogsPromise} />
+      </Suspense>
+    </QueryClientProvider>
+  );
+  let view: ReturnType<typeof render> | undefined;
   await act(async () => {
-    render(
-      <QueryClientProvider client={client}>
-        <Suspense fallback={<div>loading</div>}>
-          <LogDashboardClient systemLogsPromise={systemLogsPromise} />
-        </Suspense>
-      </QueryClientProvider>,
-    );
+    view = render(tree());
     await systemLogsPromise;
   });
+  return {
+    client,
+    /** 같은 인스턴스를 다시 그린다 — 세션 중 권한 갱신은 화면을 다시 마운트하지 않는다. */
+    rerender: () => view?.rerender(tree()),
+  };
 }
 
 describe('로그 통합 조회 — 셸 툴바의 총 건수', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+    signInWith(['SYS_LOG_READ']);
   });
 
   it('조회가 끝나기 전에는 총 건수를 내지 않는다 — 0건이라고 말하지 않는다', async () => {
@@ -131,5 +150,33 @@ describe('로그 통합 조회 — 셸 툴바의 총 건수', () => {
 
     await waitFor(() => expect(mocks.getSystemLogs).toHaveBeenCalledWith(expect.objectContaining({ page: 1, size: 20 })));
     expect(screen.getByTestId('shell-total-count')).toHaveTextContent('없음');
+  });
+
+  // 권한 버전이 바뀌면 인증 공급자가 캐시를 비우지만, 관찰자는 지운 쿼리의 자료를 쥐고 있어 전역 자리표시 규칙(직전 페이지 유지)이
+  // 그 자료를 새 쿼리에 채운다 — 그 규칙을 가진 앱 클라이언트로만 재현된다.
+  it('조회 권한이 회수돼 캐시를 비운 뒤에는 직전 자료로 총 건수를 내지 않고 다시 조회하지 않는다', async () => {
+    mocks.getSystemLogs.mockResolvedValue(pageOf(7));
+    const view = await renderDashboard(undefined, createAppQueryClient());
+    await waitFor(() => expect(screen.getByTestId('shell-total-count')).toHaveTextContent('7'));
+
+    signInWith([], 'v2');
+    await act(async () => {
+      view.client.clear();
+      view.rerender();
+    });
+
+    expect(screen.getByTestId('shell-total-count')).toHaveTextContent('없음');
+    expect(mocks.getSystemLogs).toHaveBeenCalledTimes(1);
+  });
+
+  // 세션 중 조회 권한이 회수되면 첫 렌더의 서버 초기값이 새 쿼리에 다시 들어간다 — 읽을 수 없는 분류에서는 쓰지 않는다.
+  it('조회 권한 없이 반출 권한만 있으면 서버 초기값이 있어도 총 건수·표를 내지 않고 목록을 조회하지 않는다', async () => {
+    signInWith(['SYS_LOG_EXPORT']);
+    mocks.getSystemLogs.mockResolvedValue(pageOf(7));
+    await renderDashboard({ ok: true, data: pageOf(12) });
+
+    expect(screen.getByTestId('shell-total-count')).toHaveTextContent('없음');
+    expect(screen.queryByTestId('table-error')).toBeNull();
+    expect(mocks.getSystemLogs).not.toHaveBeenCalled();
   });
 });

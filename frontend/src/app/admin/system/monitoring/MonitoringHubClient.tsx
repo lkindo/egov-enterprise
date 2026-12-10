@@ -22,6 +22,8 @@ import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { MONITORING_TABS, parseMonitoringTab, type MonitoringTab } from './monitoring-tabs';
 import { TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 import { MonitoringObservabilityPanel } from './components/MonitoringObservabilityPanel';
 import { MonitoringReportModal, MonitoringSelectedItemDetail } from './components/MonitoringReportModal';
 import {
@@ -74,22 +76,61 @@ const LIST_TABS: readonly string[] = ['SECURITY', 'SYSTEM', 'LOGIN'];
 /** 페이지당 건수 기본값. 사용자가 바꾸면 화면 상태가 이긴다(A1 필수 — 페이지당 건수 선택). */
 const DEFAULT_PAGE_SIZE = 50;
 
+/**
+ * 리포트 단추와 창. 열림 상태를 단추와 같은 컴포넌트에 둬, 리포트할 수 있는 탭이 없어져 단추가 사라지면 창도 함께 닫히고
+ * 권한이 돌아와 단추가 다시 생겨도 창이 저절로 열리지 않는다.
+ */
+function ReportSnapshotControl({ listConfig, listTabLabels }: { listConfig: ListTabConfig | null; listTabLabels: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+        <Download size={16} aria-hidden="true" /> 리포트 스냅샷
+      </Button>
+      <MonitoringReportModal
+        isOpen={open}
+        listConfig={listConfig}
+        listTabLabels={listTabLabels}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
 export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defaultTab?: MonitoringTab }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { user, loading: permissionPending } = useAuth();
 
   const fallbackTab = MONITORING_TABS.includes(defaultTab) ? defaultTab : 'SECURITY';
   const activeTab = parseMonitoringTab(searchParams.get('tab')) ?? fallbackTab;
   const page = parsePositivePage(searchParams.get('page'));
+
+  // 탭마다 그 탭의 조회가 요구하는 서버 권한 — 감사 보기·시스템 로그는 /logs/system, 로그인 시도 이력은 /logs/login,
+  // 가동 상태는 지표(/actuator/metrics). 화면의 노출과 조회 여부만 정하고, 인가는 서버가 요청마다 한다.
+  const canReadTab: Record<MonitoringTab, boolean> = {
+    SECURITY: canPermission(user, 'SYS_LOG_READ'),
+    SYSTEM: canPermission(user, 'SYS_LOG_READ'),
+    LOGIN: canPermission(user, 'LOGIN_LOG_READ'),
+    OBSERVABILITY: canPermission(user, 'OPS_READ'),
+  };
+  // 탭은 그 탭을 조회할 수 있거나 지금 연 탭이면 그린다. 활성 탭은 주소만으로 정하고 권한으로 바꾸지 않는다.
+  // 가동 상태 탭은 늘 둔다 — 그 안의 첨부 정합성 점검은 상태 조회와 따로 주어지는 권한이고 이 화면은 그 권한을 읽지 않는다(서버가 실행 때 판정한다).
+  const navItems = MONITORING_NAV_ITEMS.filter((item) =>
+    item.tab === activeTab || canReadTab[item.tab] || item.tab === 'OBSERVABILITY');
+  // 목록·지표의 조회·표·총 건수·새로고침·선택 상세는 이 값 하나에서 나온다 — 활성 탭을 읽을 수 없으면 null 이라 조회하지 않는다.
+  const readableTab: MonitoringTab | null = canReadTab[activeTab] ? activeTab : null;
+  const activeLabel = MONITORING_NAV_ITEMS.find((item) => item.tab === activeTab)?.label ?? '시스템 모니터링';
+  // 리포트는 화면이 받은 목록 쪽으로 만든다 — 조회 권한이 있는 목록 탭만 리포트 안내에 이름을 올린다.
+  const reportableTabs = MONITORING_NAV_ITEMS.filter((item) => LIST_TABS.includes(item.tab) && canReadTab[item.tab]);
 
   const [isPending, startTransition] = useTransition();
   const [searchKeyword, setSearchKeyword] = useState('');
   const [period, setPeriod] = useState<PeriodValue>(EMPTY_PERIOD);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [selectedItemId, setSelectedItemId] = useState<string | number | null>(null);
-  const [isReportModalOpen, setIsReportModalOpen] = useState(false);
 
   const updateQuery = (updates: Record<string, string | null>) => {
     const params = pickAllowedParams(searchParams, HUB_PARAM_KEYS);
@@ -131,7 +172,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
       searchKeyword,
       ...periodToParams(period),
     }),
-    enabled: activeTab === 'SECURITY',
+    enabled: readableTab === 'SECURITY',
   });
   const auditLogs = useMemo(() => auditData?.list || [], [auditData]);
 
@@ -143,7 +184,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
       searchWrd: searchKeyword,
       ...periodToParams(period),
     }),
-    enabled: activeTab === 'SYSTEM',
+    enabled: readableTab === 'SYSTEM',
   });
   const systemLogs = useMemo(() => systemLogData?.list || [], [systemLogData]);
 
@@ -155,27 +196,28 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
       searchWrd: searchKeyword,
       ...periodToParams(period),
     }),
-    enabled: activeTab === 'LOGIN',
+    enabled: readableTab === 'LOGIN',
   });
   const loginLogs = useMemo(() => loginLogData?.list || [], [loginLogData]);
 
   const { data: healthData, error: healthError, isLoading: isHealthLoading, refetch: refetchHealth, dataUpdatedAt: healthUpdatedAt } = useQuery({
     ...monitoringQueryOptions.health(),
-    enabled: activeTab === 'OBSERVABILITY',
+    enabled: readableTab === 'OBSERVABILITY',
   });
 
-  const isActuatorUnavailable = activeTab === 'OBSERVABILITY' && !isHealthLoading && (Boolean(healthError) || !healthData);
+  // 조회하지 않은 상태를 실패로 말하지 않는다 — 읽을 수 있는 가동 상태 탭에서만 판정한다.
+  const isActuatorUnavailable = readableTab === 'OBSERVABILITY' && !isHealthLoading && (Boolean(healthError) || !healthData);
   const healthStatus = typeof healthData?.status === 'string' && healthData.status ? healthData.status : null;
   const isHealthKnown = !isHealthLoading && !healthError && healthStatus !== null;
 
   const { data: cpuUsage = null } = useQuery({
     ...monitoringQueryOptions.cpu(),
-    enabled: activeTab === 'OBSERVABILITY',
+    enabled: readableTab === 'OBSERVABILITY',
   });
 
   const { data: memUsage = null } = useQuery({
     ...monitoringQueryOptions.memory(),
-    enabled: activeTab === 'OBSERVABILITY',
+    enabled: readableTab === 'OBSERVABILITY',
   });
 
   /** 첨부 정합성 점검 — 전량을 훑으므로 누를 때만 실행한다. */
@@ -197,15 +239,15 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   const selectedItem = useMemo(() => {
     if (!selectedItemId) return null;
     const idStr = String(selectedItemId);
-    if (activeTab === 'SECURITY') return auditLogs.find(l => String(l.sysLogSn) === idStr);
-    if (activeTab === 'SYSTEM') return systemLogs.find(l => String(l.sysLogSn) === idStr);
-    if (activeTab === 'LOGIN') return loginLogs.find(l => String(l.lgnSn) === idStr);
+    if (readableTab === 'SECURITY') return auditLogs.find(l => String(l.sysLogSn) === idStr);
+    if (readableTab === 'SYSTEM') return systemLogs.find(l => String(l.sysLogSn) === idStr);
+    if (readableTab === 'LOGIN') return loginLogs.find(l => String(l.lgnSn) === idStr);
     return null;
-  }, [selectedItemId, activeTab, auditLogs, systemLogs, loginLogs]);
+  }, [selectedItemId, readableTab, auditLogs, systemLogs, loginLogs]);
 
-  const listConfig: ListTabConfig | null = LIST_TABS.includes(activeTab)
+  const listConfig: ListTabConfig | null = readableTab !== null && LIST_TABS.includes(readableTab)
     ? ((): ListTabConfig => {
-        switch (activeTab) {
+        switch (readableTab) {
           case 'SYSTEM':
             return {
               kind: 'SYSTEM',
@@ -270,15 +312,14 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
       listConfig.refetch();
       return;
     }
-    if (activeTab === 'OBSERVABILITY') {
+    if (readableTab === 'OBSERVABILITY') {
       void queryClient.invalidateQueries({ queryKey: monitoringKeys.health() });
       void queryClient.invalidateQueries({ queryKey: monitoringKeys.cpu() });
       void queryClient.invalidateQueries({ queryKey: monitoringKeys.memory() });
     }
   };
 
-  const listTabLabels = MONITORING_NAV_ITEMS
-    .filter((item) => LIST_TABS.includes(item.tab))
+  const listTabLabels = reportableTabs
     .map((item) => item.label)
     .join('·');
 
@@ -304,7 +345,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               aria-label="모니터링 허브 영역 선택"
               className="flex flex-wrap rounded-md border border-border p-0.5"
             >
-              {MONITORING_NAV_ITEMS.map((item) => (
+              {navItems.map((item) => (
                 <NavButton
                   key={item.tab}
                   tab={item.tab}
@@ -315,13 +356,15 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
                 />
               ))}
             </TabList>
-            <Button variant="outline" size="sm" onClick={() => setIsReportModalOpen(true)}>
-              <Download size={16} aria-hidden="true" /> 리포트 스냅샷
-            </Button>
+            {reportableTabs.length > 0 && (
+              <ReportSnapshotControl listConfig={listConfig} listTabLabels={listTabLabels} />
+            )}
           </div>
         }
+        // 조회 조건은 목록 탭이면 읽을 수 없어도 둔다 — 셸은 조건 영역의 저장한 접힘 상태를 마운트 때 한 번 복원하므로,
+        // 목록 탭을 오가는 동안 영역이 그대로 있어야 한다.
         filter={
-          listConfig?.searchable ? (
+          LIST_TABS.includes(activeTab) ? (
             <KeywordFilter
               label={activeTab === 'LOGIN' ? '로그인 ID · 접속 IP' : '서비스명 · 요청ID'}
               placeholder={activeTab === 'LOGIN' ? '로그인 ID, 접속 IP 검색' : '서비스명, 요청ID 검색'}
@@ -338,14 +381,16 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
           ) : undefined
         }
         toolbarActions={
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label="현재 탭 새로고침"
-            onClick={handleRefreshActiveTab}
-          >
-            <RefreshCcw size={16} aria-hidden="true" />
-          </Button>
+          readableTab !== null ? (
+            <Button
+              variant="outline"
+              size="sm"
+              aria-label="현재 탭 새로고침"
+              onClick={handleRefreshActiveTab}
+            >
+              <RefreshCcw size={16} aria-hidden="true" />
+            </Button>
+          ) : undefined
         }
       >
         <TabPanel
@@ -353,8 +398,12 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
           aria-labelledby={`monitoring-tab-${activeTab}`}
           className="space-y-4"
         >
-          {activeTab === 'OBSERVABILITY' ? (
+          {/* 권한을 아직 확인하는 동안에는 '권한이 없습니다'라고 말하지 않는다. */}
+          {permissionPending ? (
+            <div aria-busy="true" />
+          ) : activeTab === 'OBSERVABILITY' ? (
             <MonitoringObservabilityPanel
+              canViewStatus={readableTab === 'OBSERVABILITY'}
               isActuatorUnavailable={isActuatorUnavailable}
               isHealthKnown={isHealthKnown}
               healthStatus={healthStatus}
@@ -369,27 +418,26 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               onRunIntegrityScan={() => { void runIntegrityScan(); }}
             />
           ) : listConfig ? (
-            listConfig.kind === 'SYSTEM'
-              ? renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
-              : listConfig.kind === 'LOGIN'
+            <>
+              {listConfig.kind === 'SYSTEM'
                 ? renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
-                : renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
-          ) : null}
+                : listConfig.kind === 'LOGIN'
+                  ? renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })
+                  : renderLogTable(listConfig, { isPending, searchKeyword, period, onSelectRow: setSelectedItemId, pagination: tablePagination })}
 
-          <MonitoringSelectedItemDetail
-            selectedItem={selectedItem}
-            selectedItemId={selectedItemId}
-            onClose={() => setSelectedItemId(null)}
-          />
+              <MonitoringSelectedItemDetail
+                selectedItem={selectedItem}
+                selectedItemId={selectedItemId}
+                onClose={() => setSelectedItemId(null)}
+              />
+            </>
+          ) : (
+            <p role="status" className="text-[length:var(--font-size-body)] text-muted-foreground">
+              {activeLabel} 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+            </p>
+          )}
         </TabPanel>
       </WorkListPage>
-
-      <MonitoringReportModal
-        isOpen={isReportModalOpen}
-        listConfig={listConfig}
-        listTabLabels={listTabLabels}
-        onClose={() => setIsReportModalOpen(false)}
-      />
     </>
   );
 }
