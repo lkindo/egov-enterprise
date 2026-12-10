@@ -123,6 +123,20 @@ function foregroundChannelFor(hsl: { h: number; s: number; l: number }): string 
   return token.contrast >= MINIMUM_TEXT_CONTRAST ? token.channel : best([WHITE_FOREGROUND, BLACK_FOREGROUND]).channel;
 }
 
+/** 호버 면의 명도 이동 폭(%p) — 브랜드 프로필 CSS 의 --primary-hover 와 같은 규칙이다. */
+const HOVER_LIGHTNESS_STEP = 6;
+
+/**
+ * 단추 호버 면 채널. 같은 색상·채도에서 전경에서 멀어지는 쪽(밝은 글자면 어둡게, 어두운 글자면 밝게)으로 명도만 옮긴다 — 명도와 휘도는
+ * 같은 방향으로 움직이므로 호버 위 글자 대비는 평상보다 낮아지지 않는다. 명도 끝(0·100 근처) 색은 잘려 호버가 거의 보이지 않을 수 있다.
+ */
+function hoverChannelFor(hsl: { h: number; s: number; l: number }, foreground: string): string {
+  const [h = 0, s = 0, l = 0] = foreground.split(' ').map((part) => Number.parseFloat(part));
+  const step = relativeLuminance({ h, s, l }) > relativeLuminance(hsl) ? -HOVER_LIGHTNESS_STEP : HOVER_LIGHTNESS_STEP;
+  const lightness = Math.min(100, Math.max(0, hsl.l + step));
+  return toHslChannel({ ...hsl, l: Math.round(lightness * 10) / 10 });
+}
+
 export function parseBaseRadius(value: string): number {
   const parsed = Number.parseFloat(value);
   if (!Number.isFinite(parsed) || parsed < 0) return DEFAULT_BASE_RADIUS;
@@ -149,6 +163,7 @@ export function buildTokenVars(config: ThemeConfig): Record<`--${string}`, strin
   const hsl = hexToHsl(config.primaryColor) ?? FALLBACK_HSL;
   const channel = toHslChannel(hsl);
   const foreground = foregroundChannelFor(hsl);
+  const hover = hoverChannelFor(hsl, foreground);
 
   return {
     '--radius-hub-section': `${+(base * RADIUS_MULTIPLIER.section).toFixed(3)}rem`,
@@ -156,9 +171,11 @@ export function buildTokenVars(config: ThemeConfig): Record<`--${string}`, strin
     '--radius-hub-item': `${+(base * RADIUS_MULTIPLIER.item).toFixed(3)}rem`,
     '--primary': channel,
     '--primary-foreground': foreground,
+    '--primary-hover': hover,
     '--ring': channel,
     '--color-primary': `hsl(${channel})`,
     '--color-primary-foreground': `hsl(${foreground})`,
+    '--color-primary-hover': `hsl(${hover})`,
     '--color-ring': `hsl(${channel})`,
   };
 }
@@ -265,7 +282,8 @@ export function applyThemeTokens(config: ThemeConfig) {
 }
 
 const COLOR_TOKEN_KEYS = new Set([
-  '--primary', '--primary-foreground', '--ring', '--color-primary', '--color-primary-foreground', '--color-ring',
+  '--primary', '--primary-foreground', '--primary-hover', '--ring',
+  '--color-primary', '--color-primary-foreground', '--color-primary-hover', '--color-ring',
 ]);
 
 /**

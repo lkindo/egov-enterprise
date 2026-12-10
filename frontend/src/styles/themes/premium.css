@@ -40,6 +40,8 @@
 
     --primary: 221.2 100% 50%;
     --primary-foreground: 210 40% 98%;
+    /* 단추 호버 면(불투명). 평상에서 명도 6%p — 라이트는 어둡게, 다크는 밝게. 그 위 -foreground 가 4.5:1 이상이다(status-token-contrast). */
+    --primary-hover: 221.2 100% 44%;
 
     --secondary: 210 40% 96.1%;
     --secondary-foreground: 222.2 47.4% 11.2%;
@@ -52,6 +54,7 @@
 
     --destructive: 0 84.2% 45%;
     --destructive-foreground: 210 40% 98%;
+    --destructive-hover: 0 84.2% 39%; /* 단추 호버 면 — --primary-hover 와 같은 규칙 */
     /* [I-1] 전경(텍스트·아이콘) 전용 위험색. --destructive 는 `bg-destructive` 용으로 설계된
        어두운 빨강이라, 그대로 텍스트에 쓰면 다크 모드에서 대비가 1.99:1(카드 위 1.78:1)까지 떨어진다.
        배경용과 전경용은 요구가 정반대이므로 토큰을 나눈다.
@@ -142,6 +145,7 @@
 
     --primary: 217.2 91.2% 59.8%;
     --primary-foreground: 222.2 47.4% 11.2%;
+    --primary-hover: 217.2 91.2% 65.8%;
 
     --secondary: 217.2 32.6% 17.5%;
     --secondary-foreground: 210 40% 98%;
@@ -154,6 +158,7 @@
 
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
+    --destructive-hover: 0 62.8% 36.6%;
     /* [I-1] 다크에서 --destructive(30.6% 명도)를 텍스트로 쓰면 배경 대비 1.99:1 · 카드 위 1.78:1 로
        WCAG AA(4.5:1)의 절반에도 못 미친다. 전경 전용 토큰은 반대로 밝게 가야 한다 → 6.04:1 / 5.41:1.
        (--destructive 자체를 밝히면 bg-destructive 19곳이 밝은 빨강 배경이 되어 파손된다.)

@@ -462,7 +462,7 @@ export default function MailSendHubClient() {
               type="submit"
               data-testid="mail-send-btn"
               disabled={isSubmitting}
-              className="flex-1 sm:flex-none px-12 rounded-lg bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground font-bold tracking-tight text-xs transition-colors shadow-2xl gap-3 group"
+              className="flex-1 sm:flex-none px-12 rounded-lg bg-surface-inverse text-surface-inverse-foreground hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground font-bold tracking-tight text-xs transition-colors shadow-2xl gap-3 group"
             >
               {isSubmitting ? (
                 <span className="animate-pulse">발송 중...</span>

@@ -45,4 +45,14 @@ describe('BoardListFilters SSR first DOM', () => {
     expect(await within(end).findAllByRole('grid')).toHaveLength(1);
     expect(end.contains(document.activeElement)).toBe(false);
   });
+
+  it('조회 단추는 평상 색을 바꾼 만큼 호버 면·호버 글자도 스스로 정한다 — 변형의 호버 면에 기대지 않는다', () => {
+    render(<BoardListFilters {...props} />);
+
+    const search = screen.getByRole('button', { name: '검색 수행' });
+    // 변형의 호버 면(--primary-hover)은 변형의 글자색과만 짝이 맞는다. 역면 글자를 쓰는 단추가 그 면을 받으면 다크에서 대비가 깨진다.
+    expect(search).toHaveClass('hover:bg-primary', 'hover:border-primary', 'hover:text-primary-foreground');
+    expect(search).toHaveClass('dark:bg-primary', 'dark:border-primary', 'dark:text-primary-foreground');
+    expect(search).not.toHaveClass('hover:bg-primary-hover');
+  });
 });

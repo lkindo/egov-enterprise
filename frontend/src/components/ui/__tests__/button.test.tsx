@@ -5,6 +5,9 @@ vi.mock('next/config', () => ({
   }),
 }));
 
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Button } from '../button';
 import { describe, it, expect, vi } from 'vitest';
@@ -34,6 +37,21 @@ describe('Button', () => {
     expect(screen.getByRole('button')).toHaveClass('border', 'hover:bg-muted', 'hover:text-foreground');
     expect(screen.getByRole('button')).not.toHaveClass('hover:bg-surface-inverse');
     expect(screen.getByRole('button')).not.toHaveClass('hover:text-surface-inverse-foreground');
+  });
+
+  it('기본·위험 단추의 호버 면은 불투명 호버 토큰이다', () => {
+    // 반투명(/90) 호버는 아래 면과 섞여 흰 글자 대비가 4.5:1 밑으로 떨어지는 조합이 있다(krds 라이트 위험 단추 4.05:1).
+    const { rerender } = render(<Button>기본</Button>);
+    expect(screen.getByRole('button')).toHaveClass('hover:bg-primary-hover');
+    rerender(<Button variant="destructive">위험</Button>);
+    expect(screen.getByRole('button')).toHaveClass('hover:bg-destructive-hover');
+
+    // 클래스 이름만으로는 면이 생기지 않는다 — @theme 에 색 매핑이 없으면 그 클래스의 CSS 가 만들어지지 않아 호버 면이 조용히 사라진다.
+    const theme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'app', 'globals.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const tone of ['primary', 'destructive']) {
+      expect(theme.split(`--color-${tone}-hover: hsl(var(--${tone}-hover));`), `@theme 의 --color-${tone}-hover 매핑`).toHaveLength(2);
+    }
   });
 
   it('renders as disabled', () => {
