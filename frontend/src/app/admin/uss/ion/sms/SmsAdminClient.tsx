@@ -545,7 +545,7 @@ export default function SmsAdminClient({
               <div className="absolute top-[-20%] right-[-20%] w-64 h-64 bg-primary/10 blur-[80px] rounded-lg pointer-events-none" />
 
               <DialogHeader className="p-12 pb-0 space-y-6 relative z-10">
-                <div className="w-20 h-11 bg-surface-inverse text-surface-inverse-foreground rounded-lg flex items-center justify-center shadow-2xl shadow-primary/30 mx-auto transition-transform hover:rotate-12 duration-500 border-4 border-white/20">
+                <div className="w-20 h-11 bg-surface-inverse text-surface-inverse-foreground rounded-lg flex items-center justify-center shadow-2xl shadow-primary/30 mx-auto border-4 border-white/20">
                   <Send size={32} aria-hidden="true" />
                 </div>
                 <div className="text-center space-y-2">

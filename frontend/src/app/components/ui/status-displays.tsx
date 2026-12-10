@@ -75,7 +75,7 @@ export function ErrorStateDisplay({
               }
             }}
           >
-            <RefreshCw size={14} className="mr-2 group-hover:rotate-180 transition-transform duration-700" aria-hidden="true" />
+            <RefreshCw size={14} className="mr-2" aria-hidden="true" />
             다시 시도
             {/* 접근 이름은 보이는 글자로 시작하고 무엇을 다시 하는지 낱말로 잇는다(WCAG 2.5.3) — "다시 시도 데이터 불러오기". */}
             {' '}<span className="sr-only">데이터 불러오기</span>
@@ -132,7 +132,7 @@ export function EmptyStateDisplay({
           className="rounded-md text-xs px-4 transition-colors group"
           onClick={onRetry}
         >
-          <RefreshCw size={14} className="mr-2 group-hover:rotate-180 transition-transform duration-700" aria-hidden="true" />
+          <RefreshCw size={14} className="mr-2" aria-hidden="true" />
           다시 불러오기
         </Button>
       ) : null}

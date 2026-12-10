@@ -25,6 +25,9 @@ function renderedTotal(container: HTMLElement): RegExpMatchArray | null {
   return (container.textContent ?? '').match(/총\s*(\d[\d,]*)\s*건/);
 }
 
+/** 실제 반출 부품의 단추. 전역 lucide 대역이 아이콘 이름을 글자로 그리므로 끝맺음으로 찾는다. */
+const exportButton = () => screen.getByRole('button', { name: /엑셀 내보내기$/ });
+
 /**
  * 통계 화면은 조회 실패와 읽을 수 없는 값을 0 으로 쓰지 않는다.
  *
@@ -48,6 +51,18 @@ describe('AdminStatsClient 요약 수치', () => {
     }
     expect(screen.getByText(/집계 일수 조회 실패/)).toBeInTheDocument();
     expect(renderedTotal(container)).toBeNull();
+    // 실패를 머리글만 있는 파일로 내보내지 않는다.
+    expect(exportButton()).toBeDisabled();
+  });
+
+  // 확인된 0건은 실패가 아니다 — 반출을 잠그지 않는다.
+  it.each([
+    ['기록이 있으면', [{ date: '2026-09-15', value: 5 }]],
+    ['확인된 0건이면', []],
+  ])('조회에 성공했으면 %s 반출 단추가 열려 있다', (_label, initialConnectData) => {
+    render(<AdminStatsClient initialSummary={null} initialConnectData={initialConnectData} />);
+
+    expect(exportButton()).toBeEnabled();
   });
 
   it('값이 있으면 그 값을, 읽을 수 없는 값은 0 이 아니라 - 로 보인다', () => {

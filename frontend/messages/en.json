@@ -260,7 +260,7 @@
     "onboardingTour2Title": "Find menus quickly",
     "onboardingTour2Desc": "Select Quick jump at the top or press Ctrl (or Command) + K to search menus, favorites, and recent visits. Use the star in the sidebar to bookmark menus.",
     "onboardingTour3Title": "Understand screen states",
-    "onboardingTour3Desc": "Screens distinguish loading, empty results, partial failures, missing permissions, and unavailable features. Use Try again on errors and share any error reference number with support.",
+    "onboardingTour3Desc": "Screens distinguish loading, empty results, partial failures, missing permissions, and unavailable features. Use Try again on errors and share any error reference number with your administrator.",
     "onboardingTour4Title": "Navigate by keyboard",
     "onboardingTour4Desc": "Move between actions with Tab and activate them with Enter or Space. Press Escape to close dialogs.",
     "onboardingTour5Title": "View this guide again",
@@ -486,12 +486,12 @@
     "qnaUnsolved": "Unresolved"
   },
   "error": {
-    "title": "A system error occurred",
+    "title": "A temporary error occurred",
     "descriptionLine1": "A temporary error or unexpected issue occurred during processing.",
     "descriptionLine2": "Refresh the page or try again in a moment.",
     "retryFull": "Try again",
     "backToHome": "Go to home",
-    "referenceLabel": "Share this error reference number when contacting support:",
+    "referenceLabel": "Share this error reference number when you ask for help:",
     "boundaryDescriptionLine1": "An unexpected problem prevented this screen from displaying.",
     "boundaryDescriptionLine2": "Try again in a moment or contact your administrator.",
     "goToMain": "Go to home"
@@ -505,13 +505,13 @@
     "title404": "Page not found",
     "desc404": "The requested page does not exist or its URL changed. Check the URL or return to the previous page.",
     "title500": "A temporary error occurred",
-    "desc500": "A problem occurred while displaying this screen. Try again shortly, or contact support if it persists.",
+    "desc500": "A problem occurred while displaying this screen. Try again shortly, or contact your administrator if it persists.",
     "goBack": "Go back",
     "goToMain": "Go to home"
   },
   "notFound": {
     "title": "Page not found",
-    "descriptionLine1": "The page you requested could not be found.",
+    "descriptionLine1": "The requested page does not exist or its URL changed.",
     "descriptionLine2": "Please check the URL and try again.",
     "goBack": "Go back",
     "goHome": "Go to home"

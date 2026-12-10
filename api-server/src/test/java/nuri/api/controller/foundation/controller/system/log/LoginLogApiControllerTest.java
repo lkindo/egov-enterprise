@@ -131,6 +131,8 @@ class LoginLogApiControllerTest {
             Sheet sheet = workbook.getSheetAt(0);
             // 헤더 1행 + 데이터 3행 → 마지막 행 인덱스 3 (전체 결과 행 수 = 조건 일치 건수)
             assertThat(sheet.getLastRowNum()).isEqualTo(rows.size());
+            // 접속 방법 열은 머리글만 화면 열 이름과 같고 값은 원문 코드다.
+            assertThat(sheet.getRow(0).getCell(3).getStringCellValue()).isEqualTo("접속 방법");
             assertThat(sheet.getRow(1).getCell(1).getStringCellValue()).isEqualTo("userA");
             assertThat(sheet.getRow(2).getCell(5).getStringCellValue()).isEqualTo("E001");
             assertThat(sheet.getRow(3).getCell(3).getStringCellValue()).isEqualTo("SSO");

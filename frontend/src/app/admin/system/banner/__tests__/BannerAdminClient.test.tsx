@@ -460,4 +460,100 @@ describe('BannerAdminClient', () => {
     if (shown) expect(screen.getByText('메인 배너')).toBeInTheDocument();
     else expect(screen.queryByText('메인 배너')).toBeNull();
   });
+
+  // 총계는 쪽과 무관하다 — SSR 총계는 어느 쪽으로 들어와도 첫 응답 전의 총계다(1쪽 목록의 길이가 아니다).
+  it.each([
+    { query: 'tab=banner&page=1', shellTotal: '총 45건' },
+    { query: 'tab=banner&page=2', shellTotal: '총 45건' },
+    { query: 'tab=popup&page=2', shellTotal: '총 12건' },
+  ])('SSR 이 성공하면 첫 응답 전부터 서버 총계를 보인다 ($query)', ({ query, shellTotal }) => {
+    mocks.getBanners.mockReturnValue(new Promise(() => undefined));
+    mocks.getPopups.mockReturnValue(new Promise(() => undefined));
+    mocks.query = query;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BannerAdminClient initialBanners={[banner]} initialPopups={[]} initialBannerTotal={45} initialPopupTotal={12} />
+      </QueryClientProvider>,
+    );
+
+    const toolbar = screen.getByTestId('work-list-toolbar');
+    expect(toolbar).toHaveTextContent(shellTotal);
+    expect(toolbar).toHaveTextContent('배너 45');
+    expect(toolbar).toHaveTextContent('팝업 12');
+  });
+
+  // 모르는 총계를 0 이나 1쪽 목록의 길이로 채우면 응답 전에 '총 0건'·'총 1건'을 보이고 aria-live 로 읽는다.
+  // 요약은 두 건수를 함께 말하므로 한쪽이라도 모르면 두지 않는다 — 활성 탭 응답만 온 순간에는 그 탭의 총계만 보인다.
+  it.each([
+    { label: 'SSR 실패', props: { initialBanners: [], initialPopups: [], initialBannerTotal: null, initialPopupTotal: null } },
+    { label: '총계 속성 없음', props: { initialBanners: [banner], initialPopups: [] } },
+  ].flatMap((unknownCase) => [
+    { ...unknownCase, query: 'tab=banner&page=1', activeFirst: 'banner' as const, shellTotal: '총 21건' },
+    { ...unknownCase, query: 'tab=popup&page=1', activeFirst: 'popup' as const, shellTotal: '총 12건' },
+  ]))('$label: 첫 응답 전에는 총계와 건수 요약을 두지 않고, 활성 탭 응답 뒤 그 총계만, 두 응답 뒤 요약까지 보인다 ($query)', async ({ props, query, activeFirst, shellTotal }) => {
+    const banners = deferred<{ list: typeof banner[]; total: number; totalPage: number }>();
+    const popups = deferred<{ list: typeof popup[]; total: number; totalPage: number }>();
+    mocks.getBanners.mockReturnValue(banners.promise);
+    mocks.getPopups.mockReturnValue(popups.promise);
+    mocks.query = query;
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BannerAdminClient {...props} />
+      </QueryClientProvider>,
+    );
+
+    const toolbar = screen.getByTestId('work-list-toolbar');
+    expect(toolbar.textContent?.trim()).toBe('');
+
+    const resolveBanners = () => banners.resolve({ list: [banner], total: 21, totalPage: 2 });
+    const resolvePopups = () => popups.resolve({ list: [popup], total: 12, totalPage: 1 });
+    const resolveActive = activeFirst === 'banner' ? resolveBanners : resolvePopups;
+    const resolveOther = activeFirst === 'banner' ? resolvePopups : resolveBanners;
+
+    await act(async () => resolveActive());
+    await waitFor(() => expect(toolbar).toHaveTextContent(shellTotal));
+    expect(toolbar).not.toHaveTextContent(/배너|팝업/);
+
+    await act(async () => resolveOther());
+    await waitFor(() => expect(toolbar).toHaveTextContent('배너 21'));
+    expect(toolbar).toHaveTextContent('팝업 12');
+    expect(toolbar).toHaveTextContent(shellTotal);
+  });
+
+  // 비활성 탭의 응답이 먼저 와도 요약은 두 건수를 함께 말한다 — 활성 탭의 건수를 아직 모르면 총계도 요약도 두지 않는다.
+  it.each([
+    { query: 'tab=banner&page=1', inactive: 'popup' as const, shellTotal: '총 21건' },
+    { query: 'tab=popup&page=1', inactive: 'banner' as const, shellTotal: '총 12건' },
+  ])('비활성 탭 응답이 먼저 오면 활성 탭 응답 전까지 총계와 건수 요약을 두지 않는다 ($query)', async ({ query, inactive, shellTotal }) => {
+    const banners = deferred<{ list: typeof banner[]; total: number; totalPage: number }>();
+    const popups = deferred<{ list: typeof popup[]; total: number; totalPage: number }>();
+    mocks.getBanners.mockReturnValue(banners.promise);
+    mocks.getPopups.mockReturnValue(popups.promise);
+    mocks.query = query;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <BannerAdminClient initialBanners={[]} initialPopups={[]} initialBannerTotal={null} initialPopupTotal={null} />
+      </QueryClientProvider>,
+    );
+
+    const toolbar = screen.getByTestId('work-list-toolbar');
+    await waitFor(() => {
+      expect(mocks.getBanners).toHaveBeenCalled();
+      expect(mocks.getPopups).toHaveBeenCalled();
+    });
+    const pending = client.isFetching();
+    const resolveBanners = () => banners.resolve({ list: [banner], total: 21, totalPage: 2 });
+    const resolvePopups = () => popups.resolve({ list: [popup], total: 12, totalPage: 1 });
+
+    await act(async () => (inactive === 'popup' ? resolvePopups() : resolveBanners()));
+    // 비활성 탭의 응답이 조회 캐시에 반영된 뒤다.
+    await waitFor(() => expect(client.isFetching()).toBe(pending - 1));
+    expect(toolbar.textContent?.trim()).toBe('');
+
+    await act(async () => (inactive === 'popup' ? resolveBanners() : resolvePopups()));
+    await waitFor(() => expect(toolbar).toHaveTextContent('배너 21'));
+    expect(toolbar).toHaveTextContent('팝업 12');
+    expect(toolbar).toHaveTextContent(shellTotal);
+  });
 });

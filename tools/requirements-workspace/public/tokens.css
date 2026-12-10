@@ -3,7 +3,7 @@
  * 값의 정본은 아래 원본이다. 이 파일은 그 값을 그대로 옮긴다.
  *   - src/styles/themes/premium.css sha256:f9e839c8e2aba0fb400871213cdedc2c54eff795e47b8b364fb5a1187a0bfdad
  *   - src/styles/themes/krds-aligned.css sha256:d7e20cd471d0eb8b27b197239cfcffdd78d2e0ee7cbc884be7ee6fd31d1c46d5
- *   - src/app/globals.css sha256:baf1602dee68e776c78369396cd10fb5b253f0b3eddfc181ca1763b2edc261bb
+ *   - src/app/globals.css sha256:4e5db922bde077a2a7199a45503d68af00d6d281bfbbe68d702e578d9a859a7c
  * 쓰는 법: <html data-brand-theme="premium"> 또는 "krds-aligned", 다크는 class="dark".
  *   배경과 글자는 시맨틱 짝(예: var(--color-primary) 위에 var(--color-primary-foreground))으로만 쓰고 hex 를 새로 고르지 않는다.
  */

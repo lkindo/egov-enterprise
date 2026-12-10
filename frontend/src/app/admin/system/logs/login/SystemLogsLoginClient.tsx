@@ -21,17 +21,19 @@ import { FileDown } from 'lucide-react';
 import { usePageParam } from '../use-log-url-state';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { loginMethodLabel } from '@/lib/login-method-label';
 
 const DEFAULT_PAGE_SIZE = 10;
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 
+// 반출 파일의 값은 원문 코드다(화면 표기로 바꾸지 않는다) — 머리글 이름만 화면 열과 같다.
 const EXPORT_HEADERS = [
     { label: '로그인 일련번호', key: 'lgnSn' },
     { label: '발생시점', key: 'creatDt' },
     { label: '사용자ID', key: 'loginId' },
     { label: '접속IP', key: 'loginIp' },
-    { label: '구분', key: 'loginMthd' },
+    { label: '접속 방법', key: 'loginMthd' },
     { label: '오류여부', key: 'errOccrrAt' },
     { label: '오류코드', key: 'errorCode' },
 ];
@@ -160,7 +162,7 @@ const SystemLogsLoginClient = () => {
             className: 'w-40'
         },
         {
-            header: '구분',
+            header: '접속 방법',
             sortKey: 'loginMthd',
             // 가운데 정렬은 표 모드(md 이상)에서만 — md 미만 카드에서는 다른 칸처럼 값이 라벨 옆 왼쪽에 붙는다.
             accessor: (item: LoginLog) => (
@@ -168,7 +170,7 @@ const SystemLogsLoginClient = () => {
                     <span className={`px-2 py-0.5 rounded-md text-xs font-bold border tracking-tighter ${
                         item.loginMthd === 'LOGIN' ? 'bg-hub-indigo/10 text-hub-indigo border-hub-indigo/20' : 'bg-muted text-muted-foreground border-border'
                     }`}>
-                        {item.loginMthd || '-'}
+                        {item.loginMthd ? loginMethodLabel(item.loginMthd) : '-'}
                     </span>
                 </div>
             ),

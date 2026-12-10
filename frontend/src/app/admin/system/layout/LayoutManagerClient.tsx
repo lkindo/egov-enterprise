@@ -245,7 +245,7 @@ export default function LayoutManagerClient() {
               }}
             >
                 <div
-                  className="w-32 h-32 flex items-center justify-center shadow-inner transition-transform duration-700 group-hover:rotate-12 bg-primary/10 text-primary"
+                  className="w-32 h-32 flex items-center justify-center shadow-inner bg-primary/10 text-primary"
                   style={{ borderRadius: 'var(--radius-hub-widget)' }}
                 >
                   <ImageIcon className="w-14 h-11" />

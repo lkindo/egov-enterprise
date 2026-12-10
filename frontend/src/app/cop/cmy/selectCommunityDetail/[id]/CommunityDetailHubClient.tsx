@@ -233,7 +233,7 @@ export default function CommunityDetailHubClient({
                 <div className="space-y-6">
                    <h3 className="text-xs font-bold text-primary tracking-tight">소개</h3>
                    <div className="p-10 bg-muted border-2 border-border rounded-[var(--radius-hub-widget)] shadow-inner relative overflow-hidden group">
-                      <div className="absolute top-0 right-0 p-8 opacity-5 scale-150 rotate-12 transition-transform duration-1000 group-hover:rotate-6 text-primary">
+                      <div className="absolute top-0 right-0 p-8 opacity-5 scale-150 rotate-12 text-primary">
                         <BookOpen size={120} />
                       </div>
                       <p className="text-2xl font-bold tracking-tighter text-foreground leading-relaxed relative z-10">
@@ -339,11 +339,11 @@ export default function CommunityDetailHubClient({
           {/* Sidebar Area */}
           <div className="col-span-12 lg:col-span-4 space-y-[var(--gap-hub-section)]">
             <div className="rounded-[var(--radius-hub-section)] bg-surface-inverse text-surface-inverse-foreground p-12 space-y-10 shadow-2xl relative overflow-hidden group border-none">
-              <div className="absolute top-0 right-0 p-16 opacity-5 scale-150 rotate-12 transition-transform duration-1000 group-hover:rotate-6">
+              <div className="absolute top-0 right-0 p-16 opacity-5 scale-150 rotate-12">
                 <Settings size={240} className="text-primary" />
               </div>
               <div className="relative z-10 space-y-8 text-center">
-                <div className="w-20 h-11 bg-white/10 rounded-[var(--radius-hub-item)] flex items-center justify-center mx-auto border border-white/5 shadow-inner group-hover:rotate-12 transition-transform">
+                <div className="w-20 h-11 bg-white/10 rounded-[var(--radius-hub-item)] flex items-center justify-center mx-auto border border-white/5 shadow-inner">
                   <ShieldCheck size={40} className="text-primary" />
                 </div>
                 <div className="space-y-4">
@@ -393,7 +393,7 @@ export default function CommunityDetailHubClient({
 function DetailBlock({ icon, label, value }: { icon: React.ReactNode, label: string, value: string }) {
   return (
     <div className="p-8 rounded-[var(--radius-hub-widget)] bg-muted border border-border group relative overflow-hidden">
-      <div className="absolute top-0 right-0 p-6 opacity-[0.03] scale-150 rotate-12 transition-transform duration-1000 group-hover:rotate-6 text-primary">
+      <div className="absolute top-0 right-0 p-6 opacity-[0.03] scale-150 rotate-12 text-primary">
         {icon}
       </div>
       <h5 className="text-xs font-bold text-muted-foreground tracking-tight flex items-center gap-3 mb-4 relative z-10">

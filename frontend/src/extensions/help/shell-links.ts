@@ -4,7 +4,7 @@ import { defineContributions } from '@/extensions/slots';
 /**
  * 도움말 → 앱 셸 링크 기여(슬롯 단계 PR-6).
  *
- * 머리글의 도움말 아이콘, 바닥글의 '고객지원', 오류 화면의 '기술 지원 문의하기' 는 모두 도움말 화면(/help)으로 간다. 도움말 기능이
+ * 머리글의 도움말 아이콘, 바닥글과 오류 화면의 '도움말' 링크는 모두 도움말 화면(/help)으로 가고, 이름은 그 화면 이름이다. 도움말 기능이
  * 빠진 구성에서는 이 파일이 기능과 함께 직접 지워지고 레지스트리가 빈 배열로 다시 만들어진다 — 셸은 그대로이고 링크만 사라진다.
  *
  * 노출 술어는 목적지 그 자체다({ page: href }). /help 는 /admin 밖이라 페이지 게이트가 없어 늘 참이다 — 실제 보장은 이 파일이 도움말
@@ -25,7 +25,7 @@ export default defineContributions('shell-links', [
     placement: 'footer',
     order: 10,
     href: '/help',
-    label: '고객지원',
+    label: '도움말',
     visibleWhen: { page: '/help' },
   },
   {
@@ -33,9 +33,8 @@ export default defineContributions('shell-links', [
     placement: 'error',
     order: 10,
     href: '/help',
-    label: '기술 지원 문의하기',
+    label: '도움말',
     icon: MessageSquare,
-    description: '문제가 지속된다면 기술 지원팀에 문의하세요',
     visibleWhen: { page: '/help' },
   },
 ]);

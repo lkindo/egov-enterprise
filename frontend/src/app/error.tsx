@@ -65,7 +65,7 @@ export default function Error({
                             className={cn(buttonVariants({ variant: "link", size: "sm" }), "text-primary font-bold gap-1")}
                         >
                             {/* 아이콘 뒤 공백과 이름을 한 텍스트 노드로 둔다 — 종전 정적 링크와 같은 DOM 이다. */}
-                            {Icon ? <><Icon size={14} />{` ${label}`}</> : label}
+                            {Icon ? <><Icon size={14} aria-hidden="true" />{` ${label}`}</> : label}
                         </Link>
                     </div>
                 ))}

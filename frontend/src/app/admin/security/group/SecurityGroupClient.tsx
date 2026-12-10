@@ -250,7 +250,7 @@ export default function SecurityGroupClient() {
       // 셀 밀도: td 가 이미 --cell-px/--cell-py 토큰을 소비하므로 accessor 내부의 추가 py 를 두지 않는다.
       accessor: (item: GroupManage) => (
         <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-lg bg-surface-inverse flex items-center justify-center text-surface-inverse-foreground shadow-xl group-hover:rotate-12 transition-all duration-500">
+          <div className="w-10 h-10 rounded-lg bg-surface-inverse flex items-center justify-center text-surface-inverse-foreground shadow-xl">
             <Fingerprint size={18} className="text-primary" />
           </div>
           <div className="flex flex-col">
@@ -288,7 +288,7 @@ export default function SecurityGroupClient() {
         <div className="flex justify-end gap-2 pr-4">
           {canUpdateGroup && (
             <Button variant="ghost" size="icon" disabled={isDeletePending || isSubmitPending} onClick={() => handleEdit(item)} aria-label={`${item.groupNm || item.groupId} 그룹 수정`} className="bg-muted hover:bg-surface-inverse hover:text-surface-inverse-foreground rounded-lg border border-border transition-all font-bold shadow-sm group">
-              <Settings size={16} aria-hidden="true" className="group-hover:rotate-45 transition-transform" />
+              <Settings size={16} aria-hidden="true" />
             </Button>
           )}
           {canDeleteGroup && (

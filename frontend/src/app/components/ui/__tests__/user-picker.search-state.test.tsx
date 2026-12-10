@@ -63,6 +63,8 @@ describe('UserPicker 검색 상태', () => {
     submitSearch('홍길');
 
     expect(screen.getByRole('status')).toHaveTextContent('검색 중..');
+    // 글자가 상태를 말한다 — 진행 문구 자체를 깜빡이지 않는다.
+    expect(screen.getByRole('status')).not.toHaveClass('animate-pulse');
     await act(async () => pending.resolve([]));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });

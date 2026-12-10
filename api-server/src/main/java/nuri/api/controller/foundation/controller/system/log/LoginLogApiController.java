@@ -100,7 +100,7 @@ public class LoginLogApiController {
         XlsxExport.assertWithinCap(rows.size());
 
         return XlsxExport.attachment("login-logs.xlsx", "login-logs",
-                new String[]{"로그인 일련번호", "접속 ID", "접속 IP", "접속방식", "오류발생여부", "오류코드", "생성일시"},
+                new String[]{"로그인 일련번호", "접속 ID", "접속 IP", "접속 방법", "오류발생여부", "오류코드", "생성일시"},
                 rows,
                 (row, dto) -> {
                     row.createCell(0).setCellValue(XlsxExport.nullSafe(dto.getLgnSn()));

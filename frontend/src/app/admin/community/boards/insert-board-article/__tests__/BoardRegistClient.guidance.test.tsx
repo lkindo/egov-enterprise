@@ -13,7 +13,7 @@ import { BoardDtoResponseSchema, BoardSaveRequestSchema } from '@/types/generate
  *  · UX-08: 본문 상한을 서버와 같은 단위(서식 포함 HTML 길이)로 보이고, 넘으면 저장을 누르기 전에 그 칸에 오류를 붙인다. 첨부 안내는 저장
  *    한 번의 전체 크기(50MB)를 말한다.
  *  · UX-09: 머리에 게시판 이름과 공개 범위를 말한다. 행사 일자는 캘린더 게시판에서만, 게시 기간은 접힌 '게시 기간 설정' 에 둔다.
- *  · UX-06: Q&A 게시판의 공개 글이면 나만 볼 문의의 자리(도움말 센터 1:1 문의)를 함께 알린다.
+ *  · UX-06: Q&A 게시판의 공개 글이면 나만 볼 문의의 자리(도움말 1:1 문의)를 함께 알린다.
  */
 type EditState = { dirty: boolean; pending?: boolean };
 
@@ -309,19 +309,19 @@ describe('UX-06 Q&A 게시판의 공개 범위 안내', () => {
   // 그 블록과 함께 빠지는 도움말 소유 파일로 도움말이 구성에 있는지 가르고(가이드 §4.2), 없으면 안내가 없음을 단언한다. 원본은 늘 있다.
   const helpInProjection = inProjection('frontend/src/app/help/HelpClient.tsx');
 
-  if (helpInProjection) it('공개 글이면 모두가 본다는 사실과 나만 볼 문의(도움말 센터 1:1 문의)의 자리를 함께 알린다', () => {
+  if (helpInProjection) it('공개 글이면 모두가 본다는 사실과 나만 볼 문의(도움말 1:1 문의)의 자리를 함께 알린다', () => {
     mocks.meta = { requiredEditPermissions: [], tmpltId: 'TMPLT_QNA', prvtPstPlcyCd: 'NONE', community: null };
     renderSubject();
     const audience = screen.getByTestId('article-audience');
-    expect(audience).toHaveTextContent('이 글은 로그인한 모든 사용자가 봅니다. 나만 볼 문의는 도움말 센터 1:1 문의를 쓰세요.');
-    expect(screen.getByRole('link', { name: '도움말 센터 1:1 문의' })).toHaveAttribute('href', '/help');
+    expect(audience).toHaveTextContent('이 글은 로그인한 모든 사용자가 봅니다. 나만 볼 문의는 도움말 1:1 문의를 쓰세요.');
+    expect(screen.getByRole('link', { name: '도움말 1:1 문의' })).toHaveAttribute('href', '/help');
   });
 
   if (!helpInProjection) it('도움말이 없는 구성: 공개 글이면 모두가 본다는 사실만 알리고 1:1 문의를 권하지 않는다', () => {
     mocks.meta = { requiredEditPermissions: [], tmpltId: 'TMPLT_QNA', prvtPstPlcyCd: 'NONE', community: null };
     renderSubject();
     expect(screen.getByTestId('article-audience')).toHaveTextContent(/^이 글은 로그인한 모든 사용자가 봅니다[.]$/);
-    expect(screen.queryByRole('link', { name: '도움말 센터 1:1 문의' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '도움말 1:1 문의' })).toBeNull();
   });
 
   it('비밀글로 저장되는 글에는 1:1 문의를 권하지 않는다', () => {
@@ -332,12 +332,12 @@ describe('UX-06 Q&A 게시판의 공개 범위 안내', () => {
       initialData: { pstSn: 9, pstTtl: '1:1 문의', pstCn: '<p>본문</p>', userId: 'writer-owner', scrtYn: 'Y', version: 1 },
     });
     expect(screen.getByTestId('article-audience')).toHaveTextContent('이 글은 작성자와 게시판 관리자만 봅니다.');
-    expect(screen.queryByRole('link', { name: '도움말 센터 1:1 문의' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '도움말 1:1 문의' })).toBeNull();
   });
 
   it('Q&A 게시판이 아니면 1:1 문의를 권하지 않는다', () => {
     mocks.meta = { requiredEditPermissions: [], tmpltId: 'TMPLT_LIST', prvtPstPlcyCd: 'NONE', community: null };
     renderSubject();
-    expect(screen.queryByRole('link', { name: '도움말 센터 1:1 문의' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '도움말 1:1 문의' })).toBeNull();
   });
 });

@@ -164,7 +164,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     if (page !== 1) setPage(1);
   };
 
-  const { data: auditData, isLoading: isAuditLoading, error: auditError, refetch: refetchAudit } = useQuery({
+  const { data: auditData, isLoading: isAuditLoading, isPlaceholderData: isAuditPlaceholder, error: auditError, refetch: refetchAudit } = useQuery({
     queryKey: [...monitoringKeys.auditLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => auditAdminService.getAuditLogs({
       page,
@@ -176,7 +176,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   });
   const auditLogs = useMemo(() => auditData?.list || [], [auditData]);
 
-  const { data: systemLogData, isLoading: isSystemLoading, error: systemLogError, refetch: refetchSystemLogs } = useQuery({
+  const { data: systemLogData, isLoading: isSystemLoading, isPlaceholderData: isSystemPlaceholder, error: systemLogError, refetch: refetchSystemLogs } = useQuery({
     queryKey: [...monitoringKeys.systemLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => systemLogAdminService.getSystemLogs({
       page,
@@ -188,7 +188,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   });
   const systemLogs = useMemo(() => systemLogData?.list || [], [systemLogData]);
 
-  const { data: loginLogData, isLoading: isLoginLoading, error: loginLogError, refetch: refetchLoginLogs } = useQuery({
+  const { data: loginLogData, isLoading: isLoginLoading, isPlaceholderData: isLoginPlaceholder, error: loginLogError, refetch: refetchLoginLogs } = useQuery({
     queryKey: [...monitoringKeys.loginLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => systemLogAdminService.getLoginLogs({
       page,
@@ -254,6 +254,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               columns: buildSystemLogColumns(selectedItemId),
               data: systemLogs,
               loading: isSystemLoading,
+              isPlaceholderData: isSystemPlaceholder,
               error: systemLogError,
               refetch: () => { void refetchSystemLogs(); },
               keyField: 'sysLogSn',
@@ -272,6 +273,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               columns: buildLoginLogColumns(selectedItemId),
               data: loginLogs,
               loading: isLoginLoading,
+              isPlaceholderData: isLoginPlaceholder,
               error: loginLogError,
               refetch: () => { void refetchLoginLogs(); },
               keyField: 'lgnSn',
@@ -291,6 +293,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               columns: buildAuditColumns(selectedItemId),
               data: auditLogs,
               loading: isAuditLoading,
+              isPlaceholderData: isAuditPlaceholder,
               error: auditError,
               refetch: () => { void refetchAudit(); },
               keyField: 'sysLogSn',

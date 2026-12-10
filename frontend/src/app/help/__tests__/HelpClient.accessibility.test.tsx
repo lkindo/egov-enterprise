@@ -57,6 +57,15 @@ describe('HelpClient accessibility semantics', () => {
     }
   });
 
+  // 화면 이름은 정본 이름 '도움말'이다 — /help 로 가는 셸 링크 이름이 여기서 나온다. 브레드크럼 현재 위치도 같은 이름이다.
+  it('화면 제목과 브레드크럼의 현재 위치는 정본 이름 도움말이다', () => {
+    render(<HelpClient />);
+
+    expect(screen.getByRole('heading', { level: 1, name: '도움말' })).toBeInTheDocument();
+    const breadcrumb = screen.getByRole('navigation', { name: '현재 위치' });
+    expect(within(breadcrumb).getByText('도움말')).toHaveAttribute('aria-current', 'page');
+  });
+
   it('도움말에서 개인정보 처리 방침과 저작권 정책을 열 수 있다', () => {
     render(<HelpClient />);
 

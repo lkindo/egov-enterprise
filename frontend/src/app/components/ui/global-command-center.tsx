@@ -481,7 +481,7 @@ export function GlobalCommandCenter() {
                             <div className="flex items-center gap-5">
                               <div className={cn(
                                 "w-12 h-12 rounded-lg flex items-center justify-center transition-all duration-500",
-                                isFocused ? "bg-white/20 rotate-12" : "bg-muted group-hover:bg-primary/10 group-hover:rotate-6 shadow-inner"
+                                isFocused ? "bg-white/20 rotate-12" : "bg-muted group-hover:bg-primary/10 shadow-inner"
                               )}>
                                 {item.icon || <ShieldCheck size={20} />}
                               </div>

@@ -79,6 +79,7 @@ export function useBannerAssetsPanel({
   onPageChange,
   changePageSize,
   initialItems: initialBanners,
+  initialTotal: initialBannerTotal,
   coordination,
 }: PromotionAssetPanelProps<Banner>): PromotionAssetPanel {
   const { toast } = useToast();
@@ -155,8 +156,8 @@ export function useBannerAssetsPanel({
    * 실패는 StandardDataTable 의 error/onRetry 로 화면에 드러낸다. SSR 초기값은 1쪽이라 다른 쪽을 조회하는 동안에는 쓰지 않는다.
    */
   const banners: Banner[] = bannerPageData?.list ?? (bannerError || bannerPage !== 1 ? [] : initialBanners);
-  /** 지표는 현재 페이지 길이가 아니라 서버가 내려준 전체 건수(total)를 쓴다. */
-  const bannerTotal = bannerPageData?.total ?? (bannerError ? 0 : initialBanners.length);
+  /** 지표는 현재 페이지 길이가 아니라 서버가 내려준 전체 건수(total)를 쓴다. 첫 응답 전에는 서버 렌더의 총계이고, 그것도 없으면 모른다. */
+  const bannerTotal = bannerPageData?.total ?? (bannerError ? undefined : initialBannerTotal ?? undefined);
 
   const handleCreate = () => {
     if (writeLocked() || isModalOpen) return;

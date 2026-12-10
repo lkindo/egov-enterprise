@@ -177,8 +177,17 @@ describe('NotePage validation contract', () => {
     expect(screen.getByTestId('note-form-error-summary')).toHaveTextContent('입력 오류');
     const pickerButton = screen.getByRole('button', { name: /받는 사람 고르기/ });
     expect(pickerButton).toHaveAttribute('aria-invalid', 'true');
-    expect(pickerButton).toHaveAccessibleDescription('수신자를 선택해 주세요.');
+    expect(pickerButton).toHaveAccessibleDescription('(필수) 수신자를 선택해 주세요.');
     await waitFor(() => expect(pickerButton).toHaveFocus());
+  });
+
+  it('받는 사람 고르기 단추는 열자마자 필수 여부를 설명으로 전한다', () => {
+    openComposer();
+
+    const pickerButton = screen.getByRole('button', { name: '받는 사람 고르기' });
+    // button 역할은 aria-required 를 가질 수 없다(axe aria-allowed-attr) — 필수 사실은 설명으로 전한다.
+    expect(pickerButton).not.toHaveAttribute('aria-required');
+    expect(pickerButton).toHaveAccessibleDescription('(필수)');
   });
 
   it('제목 256자·본문 4000자 한계를 넘으면 입력을 보존하고 첫 오류 필드로 이동한다', async () => {

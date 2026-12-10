@@ -299,9 +299,9 @@ export default function HelpClient() {
 
   return (
     <WorkListPage
-      title="도움말 센터"
+      title="도움말"
       description="자주 묻는 질문·도움말·온라인 매뉴얼을 읽거나 1:1 문의 내역을 조회합니다."
-      breadcrumbItems={[{ label: '지원서비스' }, { label: '도움말 센터' }]}
+      breadcrumbItems={[{ label: '지원서비스' }, { label: '도움말' }]}
       filterStateKey="help-center"
       actions={
         <TabList aria-label="도움말 구분" className="flex flex-wrap gap-y-0.5 rounded-md border border-border p-0.5">

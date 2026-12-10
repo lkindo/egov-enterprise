@@ -192,7 +192,7 @@ export function CommonCodeDetailModal({
             aria-busy={isFormPending || undefined}
             className="flex-[2] rounded-lg border-none bg-primary text-xs font-bold text-primary-foreground shadow-sm"
           >
-            <Plus size={18} aria-hidden="true" className="group-hover:rotate-90 transition-transform" />
+            <Plus size={18} aria-hidden="true" />
             {isFormPending ? '저장 중…' : '저장'}
           </Button>
         </div>

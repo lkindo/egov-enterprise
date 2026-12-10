@@ -76,10 +76,13 @@ vi.mock('@/components/ui/hub/HubHeader', () => ({
   ),
 }));
 
+// 반출 대역은 받은 속성을 남기고 잠금(disabled)을 단추에 옮긴다 — 머리글·행 값과 잠김 여부를 본다.
+const exported = vi.hoisted(() => ({ props: undefined as { headers: unknown[]; data: Record<string, unknown>[] } | undefined }));
 vi.mock('@/app/components/ui/data-export-excel', () => ({
-  DataExportExcel: ({ data, filename }: any) => (
-    <button type="button">{filename} {data.length}건 반출</button>
-  ),
+  DataExportExcel: (props: any) => {
+    exported.props = props;
+    return <button type="button" disabled={props.disabled}>{props.filename} {props.data.length}건 반출</button>;
+  },
 }));
 
 vi.mock('@/app/components/ui/standard-modal', () => ({
@@ -185,6 +188,7 @@ function changePermissions(hub: ReturnType<typeof renderHub>, permissions: strin
 describe('MonitoringHubClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    exported.props = undefined;
     auth.permissions = READ_ONLY_PERMISSIONS;
     auth.version = 'v1';
     mocks.query = '';
@@ -705,5 +709,70 @@ describe('MonitoringHubClient', () => {
     changePermissions(hub, READ_ONLY_PERMISSIONS, 'v3');
     expect(screen.getByRole('button', { name: '리포트 스냅샷' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: '현재 조회 결과 반출' })).toBeNull();
+  });
+
+  /*
+   * 리포트 반출은 지금 조회 조건의 행만 낸다. 쪽을 옮긴 뒤 응답 전에는 직전 쪽 행이 자리표시로 보이고, 다시 읽기에 실패하면 남은 행이
+   * 보인다 — 그 행을 '현재 페이지'로 내보내지 않게 잠근다.
+   */
+  const reportExportButton = () => within(screen.getByRole('region', { name: '현재 조회 결과 반출' })).getByRole('button', { name: /건 반출$/ });
+
+  // 앱 QueryClient(전역 자리표시 규칙)로 본다 — 새 쪽의 키에는 아직 데이터가 없어 직전 쪽 행이 자리표시로 남는다.
+  // 세 목록 탭은 각자 다른 조회다 — 탭마다 그 탭 조회의 자리표시 여부로 잠근다(다른 탭 조회의 것을 이으면 그 탭은 잠기지 않는다).
+  it.each([
+    ['tab=security', mocks.audit, 'authorize', [{ ...auditRow, sysLogSn: 12 }, { ...auditRow, sysLogSn: 13 }]],
+    ['tab=system', mocks.system, 'healthCheck', [{ ...systemRow, sysLogSn: 23 }, { ...systemRow, sysLogSn: 24 }]],
+    ['tab=login', mocks.login, 'PASSWORD', [{ ...loginRow, lgnSn: 34 }, { ...loginRow, lgnSn: 35 }]],
+  ])('리포트 반출은 직전 쪽 자리표시 행을 보이는 동안 잠기고, 새 쪽 데이터가 오면 풀린다 (%s)', async (query, service, rowText, nextPageRows) => {
+    const hub = renderHub(query, createAppQueryClient());
+    expect(await screen.findByText(rowText)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '리포트 스냅샷' }));
+    expect(reportExportButton()).toBeEnabled();
+
+    let resolveNextPage!: (value: unknown) => void;
+    service.mockReturnValue(new Promise((resolve) => { resolveNextPage = resolve; }));
+    mocks.query = `${query}&page=2`;
+    hub.rerenderHub();
+
+    await waitFor(() => expect(service).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+    expect(reportExportButton()).toHaveTextContent('1건 반출');
+    expect(reportExportButton()).toBeDisabled();
+
+    await act(async () => {
+      resolveNextPage(page(nextPageRows));
+    });
+    await waitFor(() => expect(reportExportButton()).toHaveTextContent('2건 반출'));
+    expect(reportExportButton()).toBeEnabled();
+  });
+
+  it('리포트 반출은 다시 읽기에 실패해 남은 행을 보이는 동안 잠긴다', async () => {
+    renderHub('tab=login');
+    expect(await screen.findByText('PASSWORD')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '리포트 스냅샷' }));
+    expect(reportExportButton()).toBeEnabled();
+
+    mocks.login.mockRejectedValue(new Error('network'));
+    fireEvent.click(screen.getByRole('button', { name: '현재 탭 새로고침' }));
+
+    await waitFor(() => expect(reportExportButton()).toBeDisabled());
+    expect(reportExportButton()).toHaveTextContent('1건 반출');
+  });
+
+  // 화면은 접속 방법 코드를 한국어로 읽히게 보이고(모르는 값은 원문), 반출은 머리글만 같은 이름이고 값은 원문 코드다.
+  it('로그인 탭은 접속 방법을 화면에 웹으로 보이고, 반출에는 접속 방법 머리글과 원문 코드를 싣는다', async () => {
+    mocks.login.mockResolvedValue(page([
+      { ...loginRow, lgnSn: 31, loginId: '웹 계정', loginMthd: 'WEB' },
+      { ...loginRow, lgnSn: 32, loginId: '다른 계정', loginMthd: 'SSO' },
+    ]));
+    renderHub('tab=login');
+
+    const webRow = (await screen.findByText('웹 계정')).closest('tr')!;
+    expect(within(webRow).getByText('웹')).toBeInTheDocument();
+    expect(within(webRow).queryByText('WEB')).toBeNull();
+    expect(within(screen.getByText('다른 계정').closest('tr')!).getByText('SSO')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '리포트 스냅샷' }));
+    expect(exported.props?.headers).toContainEqual({ label: '접속 방법', key: 'loginMthd' });
+    expect(exported.props?.data.map((row) => row.loginMthd)).toEqual(['WEB', 'SSO']);
   });
 });

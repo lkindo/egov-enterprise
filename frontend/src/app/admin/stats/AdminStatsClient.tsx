@@ -119,8 +119,10 @@ export default function AdminStatsClient({
             <RefreshCcw size={16} className={cn(loading && "animate-spin")} aria-hidden="true" />
             새로고침
           </Button>
+          {/* 조회에 실패하면 받은 행이 없을 뿐 0건이 아니다 — 잠근다. 새로고침 중에는 같은 조건의 직전 결과라 잠그지 않는다. */}
           <DataExportExcel
             scope="loaded"
+            disabled={Boolean(loadError)}
             data={connectData}
             headers={[
               { label: '집계 일자', key: 'date' },

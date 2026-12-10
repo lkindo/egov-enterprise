@@ -288,7 +288,7 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
                 <>
                   {' '}나만 볼 문의는{' '}
                   <Link href="/help" className="font-medium text-primary underline underline-offset-2 hover:text-primary/80">
-                    도움말 센터 1:1 문의
+                    도움말 1:1 문의
                   </Link>
                   를 쓰세요.
                 </>

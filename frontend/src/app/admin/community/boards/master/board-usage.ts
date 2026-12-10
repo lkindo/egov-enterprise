@@ -14,7 +14,7 @@ const DESIGNATION_NOTES: Readonly<Record<string, string>> = {
   NOTICE: '공지 지정 게시판입니다 — 업무 홈 공지 카드가 이 게시판을 보이고, 글을 쓰려면 공지 편집 권한(NOTICE_EDIT)이 필요합니다.',
   FAQ: 'FAQ 지정 게시판입니다 — 공개 FAQ 가 이 게시판의 비밀글이 아닌 글을 싣고(로그인 필요), 글을 쓰려면 FAQ 편집 권한(FAQ_EDIT)이 필요합니다.',
   TASK: '업무 게시판 지정입니다 — 업무 홈 업무 카드가 이 게시판을 보입니다.',
-  QNA: 'Q&A 지정 게시판입니다 — 도움말 센터의 질의응답 목록·1:1 문의와 지식 허브 질의응답(Q&A) 탭이 이 게시판을 씁니다.',
+  QNA: 'Q&A 지정 게시판입니다 — 도움말의 질의응답 목록·1:1 문의와 지식 허브 질의응답(Q&A) 탭이 이 게시판을 씁니다.',
   WIKI: '위키 지정 게시판입니다 — 지식 허브 위키 탭이 이 게시판을 보입니다.',
 };
 
@@ -59,7 +59,7 @@ export function boardUsageNotes(bbsId: string, designations: readonly string[] |
       : `지식 허브의 ${label} 탭이 이 게시판을 보입니다.`);
   }
   // 서버 값을 모를 때만 도움말 센터의 화면 상수로 판정한다(HelpUserService). 서버 값이 있으면 Q&A 지정 문장이 말한다.
-  if (!known && bbsId === QNA_BOARD_ID) notes.push('도움말 센터의 질의응답 목록과 1:1 문의가 이 게시판을 씁니다.');
+  if (!known && bbsId === QNA_BOARD_ID) notes.push('도움말의 질의응답 목록과 1:1 문의가 이 게시판을 씁니다.');
   return notes;
 }
 

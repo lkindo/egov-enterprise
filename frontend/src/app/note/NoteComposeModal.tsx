@@ -1,5 +1,6 @@
-import React, { useCallback, useImperativeHandle, useRef, useState } from 'react';
+import React, { useCallback, useId, useImperativeHandle, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
+import { useTranslations } from 'use-intl';
 import { useQueryClient } from '@tanstack/react-query';
 import { User, UserPlus, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -71,6 +72,8 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
     const uploadedSnRef = useRef<{ key: string; atchFileSn: number } | null>(null);
     const [isSending, setIsSending] = useState(false);
     const sendingRef = useRef(false);
+    const recipientRequiredId = useId();
+    const tForm = useTranslations('form');
 
     const validation = useManualFormValidation(noteComposeSchema, {
       labels: NOTE_FORM_LABELS,
@@ -241,11 +244,15 @@ export const NoteComposeModal = React.forwardRef<NoteComposeModalHandle, NoteCom
                     disabled={isSending}
                     onClick={() => setPickerOpen(true)}
                     aria-invalid={validation.errors.rcverId ? 'true' : undefined}
-                    aria-describedby={validation.errors.rcverId ? 'note-recipient-picker-button-error' : undefined}
+                    // button 역할은 aria-required 를 가질 수 없어 필수 사실을 설명으로 전한다(라벨의 별표는 aria-hidden).
+                    aria-describedby={validation.errors.rcverId
+                      ? `${recipientRequiredId} note-recipient-picker-button-error`
+                      : recipientRequiredId}
                     variant="outline"
                   >
                     <UserPlus size={14} aria-hidden="true" /> 받는 사람 고르기
                   </Button>
+                  <span id={recipientRequiredId} hidden>{tForm('required')}</span>
                   {recipients.length === 0 && (
                     <span className="text-xs text-muted-foreground">사람 또는 부서에서 여러 명을 고를 수 있습니다.</span>
                   )}
