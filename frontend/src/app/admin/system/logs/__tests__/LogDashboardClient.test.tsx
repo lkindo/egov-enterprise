@@ -467,6 +467,43 @@ describe('integrated log dashboard contracts', () => {
       expect(dashboardHarness.getLoginLogs).not.toHaveBeenCalled();
     });
 
+    /** 조회 권한은 분류마다 따로다 — 한 분류의 조회 권한은 짝 분류(SYS↔LGN, USR↔WEB)의 조회를 켜지 않는다. */
+    const SINGLE_READ_CASES = [
+      { category: 'SYS', permission: 'SYS_LOG_READ', label: '시스템로그', other: 'LGN', otherLabel: '로그인로그', tabs: ['시스템로그', '로그인로그'] },
+      { category: 'LGN', permission: 'LOGIN_LOG_READ', label: '로그인로그', other: 'SYS', otherLabel: '시스템로그', tabs: ['시스템로그', '로그인로그'] },
+      { category: 'USR', permission: 'USER_LOG_READ', label: '사용자 활동', other: 'WEB', otherLabel: '웹 로그', tabs: ['사용자 활동', '웹 로그'] },
+      { category: 'WEB', permission: 'WEB_LOG_READ', label: '웹 로그', other: 'USR', otherLabel: '사용자 활동', tabs: ['사용자 활동', '웹 로그'] },
+    ] as const;
+
+    it.each(SINGLE_READ_CASES)(
+      '$category 분류는 그 조회 권한($permission) 하나만으로 자기 주소에서 조회를 켜고 권한을 안내하지 않는다',
+      async ({ category, permission, label }) => {
+        dashboardHarness.activeCategory = category;
+        dashboardHarness.user.permissions = [permission];
+        await renderDashboard();
+
+        expect(screen.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true');
+        expect(currentQueryOptions().enabled).toBe(true);
+        expect(screen.queryByText(/조회 권한이 없습니다/)).toBeNull();
+        expect(categoryTabNames()).toEqual([label]);
+      },
+    );
+
+    it.each(SINGLE_READ_CASES)(
+      '$permission 만 가진 사용자가 $other 분류 주소로 바로 들어오면 그 분류를 연 채 조회를 끄고 그 분류의 권한을 안내한다',
+      async ({ permission, other, otherLabel, tabs }) => {
+        dashboardHarness.activeCategory = other;
+        dashboardHarness.user.permissions = [permission];
+        await renderDashboard();
+
+        expect(screen.getByRole('tab', { name: otherLabel })).toHaveAttribute('aria-selected', 'true');
+        expect(currentQueryOptions().enabled).toBe(false);
+        expect(screen.getByText(permissionNotice(otherLabel))).toHaveAttribute('role', 'status');
+        expect(screen.queryAllByTestId('dashboard-row')).toHaveLength(0);
+        expect(categoryTabNames()).toEqual(tabs);
+      },
+    );
+
     it('조회 권한이 회수돼 같은 화면이 다시 그려져도 연 분류를 유지하고 직전 행·새로고침을 거둔다', async () => {
       const view = await renderDashboard();
       expect(screen.getAllByTestId('dashboard-row')).toHaveLength(1);

@@ -12,7 +12,6 @@ import {
 } from '@/lib/auth/authorization-management-contract';
 import { grantSets, menuPreviewMenusFromCatalog, previewMenuVisibility } from '@/lib/navigation/menu-visibility-preview';
 import { failureMessage } from '@/lib/safe-error-log';
-import { isConflictError } from '@/lib/query/list-query-defaults';
 import { authorizationAdminService } from '@/services/foundation/system/AuthorizationAdminService';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -46,17 +45,6 @@ const GRANT_TABS: ReadonlySet<EditorTab> = new Set(['screens', 'operations']);
  * 같은 방식). 탭 패널은 포커스를 받을 수 있으므로 키보드 포커스 표시를 둔다(스크롤할 때 방향키로 움직일 수 있다).
  */
 const GRANT_PANEL_CLASS = 'relative flex flex-col gap-2 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset work-fill:-m-1 work-fill:min-h-0 work-fill:overflow-y-auto work-fill:p-1';
-
-/** 허브가 넘기는 읽기 상태. 'current' 만 마지막 읽기가 성공한 상태다. */
-export type EditorRead = 'current' | 'reading' | 'failed';
-const READ_FAILED_REASON = "최신 정보를 읽지 못해 저장할 수 없습니다. 위의 '새로 조회'로 다시 읽어 주세요.";
-/**
- * 409 안내. 버전 충돌과 잠금 경합·교착이 같은 응답(409 C013)이라 원인을 말하지 않는다 — 이 그룹을 다시 읽고, 바뀌었으면 기준선
- * 대조(currentBaseline)가 경고와 적용 단추를 띄우며, 같으면 초안 그대로 다시 저장할 수 있다.
- */
-const CONFLICT_REREAD = '최신 정보를 다시 읽습니다. 그룹이 바뀌었으면 안내가 나타나고, 바뀌지 않았으면 그대로 다시 저장할 수 있습니다.';
-const GRANTS_CONFLICT = `다른 작업과 겹쳐 권한 변경을 저장하지 못했습니다. ${CONFLICT_REREAD}`;
-const METADATA_CONFLICT = `다른 작업과 겹쳐 그룹 정보를 저장하지 못했습니다. ${CONFLICT_REREAD}`;
 
 /**
  * 탭 이름 옆 변경 표시. 보이는 글자를 그대로 접근 이름에 싣고(WCAG 2.5.3 — 음성 조작 사용자가 보이는 대로 부를 수 있게)
@@ -113,12 +101,9 @@ export interface MenuFocusRequest { menuCode: string | null; nonce: number; tab?
  * '권한 변경 저장'·'권한 변경 되돌리기'는 막힐 때 disabled 가 아니라 aria-disabled 다 — 확인 대화상자가 닫히며 포커스가 돌아온 뒤나
  * 저장이 끝난 뒤 단추가 막혀도 포커스가 body 로 떨어지지 않는다(2.4.3, 메뉴 관리와 같은 방식).
  */
-export function AuthorizationGroupEditor({ snapshot, catalog, read, onRefresh, onReread, onDeleted, onSaved, onCopy, onEditMember, focusRequest, onFocusHandled, onChangeCountChange }: {
-  snapshot: AuthorizationGroupSnapshot; catalog: AuthorizationCatalog; read: EditorRead;
-  onRefresh: () => Promise<unknown>;
-  /** 이 그룹만 다시 읽는다(저장 409 뒤). 다시 읽기가 끝나야 돌아온다. */
-  onReread: () => Promise<unknown>;
-  onDeleted: () => void;
+export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefresh, onDeleted, onSaved, onCopy, onEditMember, focusRequest, onFocusHandled, onChangeCountChange }: {
+  snapshot: AuthorizationGroupSnapshot; catalog: AuthorizationCatalog; refreshing: boolean;
+  onRefresh: () => Promise<unknown>; onDeleted: () => void;
   /** 저장 응답 스냅샷 — 허브가 조회 캐시에 바로 써서 다시 읽기 전에도 최신 상태로 본다. */
   onSaved?: (saved: AuthorizationGroupSnapshot) => void;
   /** '이 그룹으로 새 그룹 만들기' — 허브가 복제 대화상자를 연다. 없으면 버튼을 두지 않는다. */
@@ -176,8 +161,8 @@ export function AuthorizationGroupEditor({ snapshot, catalog, read, onRefresh, o
   // 메뉴는 배정했지만 그 화면에 들어갈 기능권한이 이 그룹에 없는 메뉴 — 저장을 막지 않는 안내다(다른 그룹이 줄 수 있다).
   const menusWithoutEntry = useMemo(() => (anonymous ? [] : menusMissingEntryPermission(catalog.navigation, selection)), [anonymous, catalog.navigation, selection]);
   const selectedOperationCodes = useMemo(() => new Set([...selection].filter((key) => key.startsWith('OPERATION:')).map((key) => key.slice('OPERATION:'.length))), [selection]);
-  const writable = currentBaseline && complete && !navigationTree.error && read === 'current' && !pending;
-  const metadataWritable = metadataCurrent && read === 'current' && !pending;
+  const writable = currentBaseline && complete && !navigationTree.error && !refreshing && !pending;
+  const metadataWritable = metadataCurrent && !refreshing && !pending;
   const canGrant = canPermission(user, 'AUTHRT_GRANT');
   const canUpdate = canPermission(user, 'AUTHRT_UPDATE');
   const canDelete = canPermission(user, 'AUTHRT_DELETE');
@@ -302,14 +287,12 @@ export function AuthorizationGroupEditor({ snapshot, catalog, read, onRefresh, o
       notifyAuthorizationChanged();
       await onRefresh();
     } catch (error) {
-      // 409 는 아래 saveGrants 와 같다 — 이 그룹을 다시 읽는 동안 잠금을 쥔다.
-      if (isConflictError(error)) { toast(METADATA_CONFLICT, 'error'); await onReread(); }
-      else toast(failureMessage(error, '그룹 정보를 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error');
+      toast(failureMessage(error, '그룹 정보를 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error');
       throw error;
     } finally { pendingRef.current = false; setPendingAction(null); }
   };
   const reload = () => {
-    if (pending || read !== 'current') return;
+    if (pending || refreshing) return;
     setBaseline(snapshot);
     setMetadataBaseline(snapshot);
     setCatalogVersion(catalog.catalogVersion);
@@ -317,8 +300,8 @@ export function AuthorizationGroupEditor({ snapshot, catalog, read, onRefresh, o
     setFormRevision((revision) => revision + 1);
   };
   /**
-   * 권한 초안만 되돌린다 — 기본 정보 폼의 입력과 기준선은 그대로다('입력 취소 · 최신 정보 적용'은 둘 다 되돌리고 허브가 마지막으로
-   * 읽어 둔 정보를 적용한다 — 서버에서 다시 읽지 않고, 마지막 읽기가 실패했으면 열리지 않는다). 되돌린 변경은 다시 만들 수 없으므로 수를 밝혀 묻는다.
+   * 권한 초안만 되돌린다 — 기본 정보 폼의 입력과 기준선은 그대로다('입력 취소 · 최신 정보 적용'은 둘 다 되돌리고 최신 정보를
+   * 읽는다). 되돌린 변경은 다시 만들 수 없으므로 수를 밝혀 묻는다.
    */
   const revertGrants = async () => {
     if (!dirty || pendingRef.current) return;
@@ -340,14 +323,8 @@ export function AuthorizationGroupEditor({ snapshot, catalog, read, onRefresh, o
       adoptGrantSave(saved);
       toast('기능권한과 메뉴 표시를 저장했습니다.', 'success');
       notifyAuthorizationChanged(); await onRefresh();
-    } catch (error) {
-      /*
-       * 409 는 원인(버전 충돌·잠금 경합)을 가를 수 없어 이 그룹을 다시 읽는다. 다시 읽기가 끝날 때까지 쓰기 잠금(pendingRef)을 쥐고,
-       * 실패하면 read 가 'failed' 로 남아 잠금이 이어진다 — 409 뒤 잠금은 성공한 다시 읽기만 푼다. await 뒤에 렌더 상태를 읽지 않는다.
-       */
-      if (isConflictError(error)) { toast(GRANTS_CONFLICT, 'error'); await onReread(); }
-      else toast(failureMessage(error, '변경을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error');
-    } finally { pendingRef.current = false; setPendingAction(null); }
+    } catch (error) { toast(failureMessage(error, '변경을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error'); }
+    finally { pendingRef.current = false; setPendingAction(null); }
   };
   /*
    * 저장이 끝나면(성공·실패) 저장하는 동안 잃은 포커스를 저장 단추로 되돌린다. 저장 중에는 단추가 disabled(쓰기 잠금 계약 — 폼 검증
@@ -375,17 +352,16 @@ export function AuthorizationGroupEditor({ snapshot, catalog, read, onRefresh, o
 
   /** 다른 곳에서 바뀌어 저장할 수 없을 때 경고 옆에 바로 두는 회복 동작('더보기'와 같은 동작). */
   const reloadButton = (
-    <Button type="button" variant="outline" size="xs" disabled={pending || read !== 'current'} onClick={() => void navigate(reload)}>입력 취소 · 최신 정보 적용</Button>
+    <Button type="button" variant="outline" size="xs" disabled={pending || refreshing} onClick={() => void navigate(reload)}>입력 취소 · 최신 정보 적용</Button>
   );
   /** 권한 저장이 막힌 이유 — 비활성 버튼 옆에 글자로 보인다(변경이 없을 때는 요약의 '변경 없음'이 말한다). */
   const saveBlockedReason = pendingAction === 'grants' ? null
     : pending ? '다른 저장이 끝난 뒤 저장할 수 있습니다.'
-      : read === 'reading' ? '최신 정보를 읽는 중입니다.'
-        : read === 'failed' ? READ_FAILED_REASON
-          : !currentBaseline ? '최신 정보를 적용해야 저장할 수 있습니다.'
-            : !complete || navigationTree.error ? '권한 정보를 확인할 수 없어 저장할 수 없습니다.'
-              : navigationGaps.length > 0 ? '상위 메뉴가 빠진 메뉴가 있어 저장할 수 없습니다.'
-                : null;
+      : refreshing ? '최신 정보를 읽는 중입니다.'
+        : !currentBaseline ? '최신 정보를 적용해야 저장할 수 있습니다.'
+          : !complete || navigationTree.error ? '권한 정보를 확인할 수 없어 저장할 수 없습니다.'
+            : navigationGaps.length > 0 ? '상위 메뉴가 빠진 메뉴가 있어 저장할 수 없습니다.'
+              : null;
   const changeLabel = (key: string) => {
     const [grant] = grantsOfKeys([key]);
     // 키 하나를 넣었으니 늘 하나가 나온다 — 없으면 키를 그대로 보인다(이름을 모를 때 코드를 보이는 아래 대체와 같은 뜻).
@@ -418,7 +394,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, read, onRefresh, o
               <div className="flex flex-col">
                 {onCopy && !anonymous && <Button type="button" variant="ghost" size="sm" className="justify-start" disabled={pending}
                   onClick={() => { setMoreOpen(false); onCopy(); }}>이 그룹으로 새 그룹 만들기</Button>}
-                <Button type="button" variant="ghost" size="sm" className="justify-start" disabled={pending || read !== 'current'}
+                <Button type="button" variant="ghost" size="sm" className="justify-start" disabled={pending || refreshing}
                   onClick={() => { setMoreOpen(false); void navigate(reload); }}>입력 취소 · 최신 정보 적용</Button>
               </div>
             </PopoverContent>

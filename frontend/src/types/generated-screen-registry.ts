@@ -951,7 +951,6 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["OPS_READ","SYS_LOG_READ","WEB_LOG_READ","LOGIN_LOG_READ"],"mode":"ANY"},
     "permissions": [
-      {"code":"FILE_AUDIT","action":"AUDIT","source":"display"},
       {"code":"LOGIN_LOG_READ","action":"READ","source":"entry"},
       {"code":"OPS_READ","action":"READ","source":"entry"},
       {"code":"SYS_LOG_READ","action":"READ","source":"entry"},

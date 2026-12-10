@@ -81,19 +81,18 @@ beforeEach(() => {
 
 describe('감시 허브 탭과 기존 주소', () => {
   /*
-   * 탭은 그 탭에서 할 수 있는 일(조회, 가동 상태는 첨부 정합성 점검도)이 있거나 지금 연 탭일 때 보인다. 네 조회 권한을 모두 가진
+   * 탭은 그 탭을 조회할 수 있거나 지금 연 탭일 때 보인다. 가동 상태 탭은 늘 보인다(그 안의 첨부 정합성 점검 권한을 화면이 읽지 않는다). 네 조회 권한을 모두 가진
    * 사용자의 탭 목록·순서는 권한 거르기와 무관하게 네 탭 그대로다 — 앞 세 줄이 그것을 지킨다.
    */
   it.each([
     ['로그 조회 권한만', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ'], '', ALL_TABS],
     ['+ 댓글 전체 조회', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ', 'COMMENT_READ_ALL'], '', ALL_TABS],
     ['+ 댓글 삭제 대행', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ', 'COMMENT_READ_ALL', 'COMMENT_DELETE_ALL'], '', ALL_TABS],
-    ['시스템 로그 조회만', ['SYS_LOG_READ'], '', ['시스템 로그(감사 보기)', '시스템 로그']],
-    ['로그인 이력 조회만 — 기본 탭은 그대로 둔다', ['LOGIN_LOG_READ'], '', ['시스템 로그(감사 보기)', '로그인 시도 이력']],
+    ['시스템 로그 조회만', ['SYS_LOG_READ'], '', ['시스템 로그(감사 보기)', '시스템 로그', '가동 상태']],
+    ['로그인 이력 조회만 — 기본 탭은 그대로 둔다', ['LOGIN_LOG_READ'], '', ['시스템 로그(감사 보기)', '로그인 시도 이력', '가동 상태']],
     ['가동 상태 조회만', ['OPS_READ'], 'tab=observability', ['가동 상태']],
-    ['시스템 로그 조회 + 첨부 점검', ['SYS_LOG_READ', 'FILE_AUDIT'], '', ['시스템 로그(감사 보기)', '시스템 로그', '가동 상태']],
-    ['웹 로그 조회만(어느 탭도 읽지 않는다)', ['WEB_LOG_READ'], '', ['시스템 로그(감사 보기)']],
-    ['댓글 권한만', ['COMMENT_READ_ALL'], '', ['시스템 로그(감사 보기)']],
+    ['웹 로그 조회만(어느 탭도 읽지 않는다)', ['WEB_LOG_READ'], '', ['시스템 로그(감사 보기)', '가동 상태']],
+    ['댓글 권한만', ['COMMENT_READ_ALL'], '', ['시스템 로그(감사 보기)', '가동 상태']],
   ])('[M1] 탭 목록은 탭별 권한과 지금 연 탭으로 정한다 — %s', (_label, permissions, query, tabs) => {
     mocks.permissions = permissions;
     renderHub(query);
@@ -115,6 +114,16 @@ describe('감시 허브 탭과 기존 주소', () => {
     expect(screen.getByText(`가동 상태 ${NOTICE_TAIL}`)).toBeInTheDocument();
     expect(screen.queryByText('서버 상태 정보를 가져오지 못했습니다')).toBeNull();
     for (const call of [mocks.health, mocks.cpu, mocks.memory, mocks.audit, mocks.system]) expect(call).not.toHaveBeenCalled();
+  });
+
+  it('[M2] 로그인 이력 조회 권한 없이 `?tab=login` 으로 들어오면 그 탭을 연 채 로그인 이력을 조회하지 않고 안내한다', async () => {
+    mocks.permissions = ['SYS_LOG_READ'];
+    renderHub('tab=login');
+    await settle();
+
+    expect(tabState()).toEqual(selected('로그인 시도 이력', ['시스템 로그(감사 보기)', '시스템 로그', '로그인 시도 이력', '가동 상태']));
+    expect(screen.getByText(`로그인 시도 이력 ${NOTICE_TAIL}`)).toBeInTheDocument();
+    for (const call of [mocks.login, mocks.audit, mocks.system]) expect(call).not.toHaveBeenCalled();
   });
 
   it('권한을 확인하는 동안에는 권한 안내 대신 빈 자리만 두고 조회하지 않는다', async () => {

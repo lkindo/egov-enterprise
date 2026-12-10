@@ -209,6 +209,36 @@ describe('CommonCodeHubClient tabs', () => {
     expect(within(panel).queryByText('표준 코드 작업')).toBeNull();
   });
 
+  // 패널은 활성 탭의 권한만 본다 — 허브 진입 권한(CODE_READ)이 회수돼도 행정 표준 권한이 남으면 그 화면을 내리지 않는다.
+  it('[C3b] 행정 표준을 보는 중 표준 코드 조회만 회수되면 표준 탭만 사라지고 행정 표준 화면은 남으며, 마지막 권한까지 회수되면 그 자리에서 안내한다', () => {
+    mocks.permissions = ['CODE_READ', 'ADMCODE_READ'];
+    mocks.activeTab = 'ADMINIST';
+    const view = renderHub();
+    expect(screen.getByRole('tab', { name: '표준 코드' })).toBeInTheDocument();
+    expect(within(screen.getByRole('tabpanel')).getByText('행정 표준 목록')).toBeVisible();
+
+    mocks.permissions = ['ADMCODE_READ'];
+    mocks.version = 'v2';
+    view.rerenderHub();
+
+    expect(tabNames()).toEqual(['행정 표준']);
+    expect(screen.getByRole('tab', { name: '행정 표준' })).toHaveAttribute('aria-selected', 'true');
+    const partialPanel = screen.getByRole('tabpanel');
+    expect(partialPanel).toHaveAttribute('aria-labelledby', 'code-hub-tab-administ');
+    expect(within(partialPanel).getByText('행정 표준 목록')).toBeVisible();
+    expect(screen.queryByText(new RegExp(NOTICE_TAIL))).toBeNull();
+
+    mocks.permissions = [];
+    mocks.version = 'v3';
+    view.rerenderHub();
+
+    expect(tabNames()).toEqual(['행정 표준']);
+    expect(screen.getByRole('tab', { name: '행정 표준' })).toHaveAttribute('aria-selected', 'true');
+    const revokedPanel = screen.getByRole('tabpanel');
+    expect(within(revokedPanel).getByText(`행정 표준 ${NOTICE_TAIL}`)).toBeInTheDocument();
+    expect(within(revokedPanel).queryByText('행정 표준 목록')).toBeNull();
+  });
+
   it('[C4] 표준 코드 조회 권한이 회수되면 서버가 처음 넘긴 표준 코드 화면도 내린다', () => {
     const view = renderHub();
     expect(within(screen.getByRole('tabpanel')).getByText('표준 코드 작업')).toBeVisible();

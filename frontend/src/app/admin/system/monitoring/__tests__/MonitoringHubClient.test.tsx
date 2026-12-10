@@ -185,8 +185,7 @@ function changePermissions(hub: ReturnType<typeof renderHub>, permissions: strin
 describe('MonitoringHubClient', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // 점검 실행 시험이 있으므로 기본 권한에 첨부 점검(FILE_AUDIT)을 더한다.
-    auth.permissions = [...READ_ONLY_PERMISSIONS, 'FILE_AUDIT'];
+    auth.permissions = READ_ONLY_PERMISSIONS;
     auth.version = 'v1';
     mocks.query = '';
     mocks.audit.mockResolvedValue(page([auditRow]));
@@ -590,14 +589,15 @@ describe('MonitoringHubClient', () => {
   });
 
   /*
-   * 탭별 권한. 탭은 그 탭에서 할 수 있는 일이 있거나 지금 연 탭일 때 보이고, 목록·지표는 읽을 수 있는 활성 탭에서만 조회한다.
+   * 탭별 권한. 탭은 그 탭을 조회할 수 있거나 지금 연 탭일 때 보이고(가동 상태 탭은 늘 보인다), 목록·지표는 읽을 수 있는 활성 탭에서만 조회한다.
    * 숨김과 안내는 화면의 노출 판정이다 — 자료는 서버가 요청마다 거부한다.
    */
   const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   const STATUS_NOTICE = '가동 상태 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.';
 
-  it('[M4] 첨부 점검만 가진 사용자는 가동 상태에서 지표 없이 권한 안내와 점검 칸을 본다', async () => {
-    auth.permissions = ['SYS_LOG_READ', 'FILE_AUDIT'];
+  // 점검은 상태 조회와 따로 주어지는 권한이고 화면은 그 권한을 읽지 않는다 — 점검 칸은 상태 조회 권한과 무관하게 남고 서버가 실행 때 판정한다.
+  it('[M4] 가동 상태 조회 권한이 없으면 지표 없이 권한 안내와 점검 칸을 본다', async () => {
+    auth.permissions = ['SYS_LOG_READ'];
     renderHub('tab=observability');
 
     fireEvent.click(await screen.findByRole('button', { name: '점검 실행' }));
@@ -611,19 +611,19 @@ describe('MonitoringHubClient', () => {
     for (const call of [mocks.health, mocks.cpu, mocks.memory]) expect(call).not.toHaveBeenCalled();
   });
 
-  it('[M5] 가동 상태 조회만 가진 사용자에게는 점검 칸 없이 지표를 보인다', async () => {
+  it('[M5] 가동 상태 조회만 가진 사용자는 지표와 점검 칸을 본다', async () => {
     auth.permissions = ['OPS_READ'];
     renderHub('tab=observability');
 
     expect(await screen.findByText((text) => text.startsWith('시스템 상태: 정상'))).toBeInTheDocument();
     expect(screen.getAllByTestId('dynamic-panel').map((chart) => chart.dataset.chart)).toEqual(['CPU 사용률', '메모리 사용률']);
-    expect(screen.queryByRole('button', { name: '점검 실행' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: '첨부 정합성 (DB ↔ 저장소)' })).toBeNull();
+    expect(screen.getByRole('button', { name: '점검 실행' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '첨부 정합성 (DB ↔ 저장소)' })).toBeInTheDocument();
     expect(screen.queryByText(STATUS_NOTICE)).toBeNull();
   });
 
   // 앱 QueryClient(전역 자리표시 규칙)로 본다 — 권한 버전이 바뀌어 캐시를 비워도 관찰자는 직전 쪽을 자리표시로 쥐고 있다.
-  it('[M6] 보던 탭의 조회 권한이 회수되면 그 탭을 둔 채 목록·검색·새로고침을 거두고 다시 조회하지 않는다', async () => {
+  it('[M6] 보던 탭의 조회 권한이 회수되면 그 탭을 둔 채 목록·새로고침을 거두고 다시 조회하지 않는다', async () => {
     const hub = renderHub('tab=system', createAppQueryClient());
     expect(await screen.findByText('healthCheck')).toBeInTheDocument();
     expect(mocks.system).toHaveBeenCalledTimes(1);
@@ -633,7 +633,8 @@ describe('MonitoringHubClient', () => {
 
     expect(screen.getByRole('tab', { name: '시스템 로그' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('healthCheck')).toBeNull();
-    expect(screen.queryByRole('textbox', { name: LOG_SEARCH_LABEL })).toBeNull();
+    // 조회 조건 영역은 목록 탭이면 읽을 수 없어도 남는다(아래 접힘 상태 사례).
+    expect(screen.getByRole('textbox', { name: LOG_SEARCH_LABEL })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '현재 탭 새로고침' })).toBeNull();
     expect(screen.getByText('시스템 로그 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toBeInTheDocument();
     expect(mocks.system).toHaveBeenCalledTimes(1);
@@ -669,6 +670,27 @@ describe('MonitoringHubClient', () => {
     expect(screen.queryByRole('button', { name: '현재 탭 새로고침' })).toBeNull();
     expect(mocks.audit).not.toHaveBeenCalled();
     expect(screen.getByText('시스템 로그(감사 보기) 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toBeInTheDocument();
+  });
+
+  // 셸은 조회 조건의 저장한 접힘 상태를 마운트 때 한 번 복원한다 — 읽을 수 없는 목록 탭에서 조건 영역을 빼면 읽을 수 있는 탭으로 옮겼을 때 복원되지 않는다.
+  it('읽을 수 없는 기본 탭으로 들어와도 조회 조건 영역이 있어 저장한 접힘 상태가 복원되고, 읽을 수 있는 탭으로 옮겨도 유지된다', async () => {
+    window.localStorage.setItem('work-list-filter-open:system-monitoring', 'false');
+    try {
+      auth.permissions = ['LOGIN_LOG_READ'];
+      const hub = renderHub('');
+      await settle();
+      const filter = screen.getByTestId('work-list-filter') as HTMLDetailsElement;
+      expect(filter.open).toBe(false);
+
+      mocks.query = 'tab=login';
+      hub.rerenderHub();
+      await settle();
+      expect(screen.getByRole('tab', { name: '로그인 시도 이력' })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByTestId('work-list-filter')).toBe(filter);
+      expect(filter.open).toBe(false);
+    } finally {
+      window.localStorage.removeItem('work-list-filter-open:system-monitoring');
+    }
   });
 
   it('리포트 창은 단추와 같은 수명이다 — 리포트할 탭이 사라지면 닫히고, 권한이 돌아와도 저절로 다시 열리지 않는다', () => {
