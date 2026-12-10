@@ -151,7 +151,7 @@ export function UserPicker({
         {/* Results Area */}
         <div className="bg-card border rounded-lg overflow-hidden min-h-[350px] flex flex-col">
           {loading ? (
-            <div role="status" className="flex-1 flex items-center justify-center text-sm text-muted-foreground animate-pulse font-medium">
+            <div role="status" className="flex-1 flex items-center justify-center text-sm text-muted-foreground font-medium">
               검색 중..
             </div>
           ) : searchFailed ? (

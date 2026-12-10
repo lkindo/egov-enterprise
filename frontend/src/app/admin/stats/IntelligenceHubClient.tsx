@@ -272,8 +272,10 @@ export default function IntelligenceHubClient({
         actions={
           <>
             {refreshButton(activePanelQuery.isFetching)}
+            {/* 첫 조회 중·실패에는 반출 행이 지금 결과가 아니다(빈 행·남은 행) — 잠근다. */}
             <DataExportExcel
               scope="loaded"
+              disabled={activePanelQuery.data === undefined || activePanelQuery.isError}
               data={activeBody.exportRows(activePanelQuery.data)}
               headers={activeBody.exportHeaders.map((header) => ({ ...header }))}
               filename={`stats_${activeTab.toLowerCase()}`}
@@ -341,6 +343,7 @@ export default function IntelligenceHubClient({
           {(!isUninstrumentedTab || (!seriesQuery.isError && points.length > 0)) && (
             <DataExportExcel
               scope="loaded"
+              disabled={seriesQuery.data === undefined || seriesQuery.isError}
               data={exportRows}
               headers={[
                 { label: '집계 일자', key: 'date' },

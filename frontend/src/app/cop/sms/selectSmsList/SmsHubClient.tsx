@@ -360,7 +360,7 @@ export default function SmsHubClient({
           {/* Left Metrics */}
           <div className="col-span-12 lg:col-span-3 space-y-8">
             <div className="hub-glass-premium rounded-[var(--radius-hub-section)] p-8 space-y-8 border-2 border-border/50 shadow-2xl relative overflow-hidden group">
-              <div className="absolute top-0 right-0 p-8 opacity-5 scale-150 rotate-12 transition-transform duration-1000 group-hover:rotate-6">
+              <div className="absolute top-0 right-0 p-8 opacity-5 scale-150 rotate-12">
                 <Zap size={120} className="text-primary" />
               </div>
               <div className="relative z-10 space-y-2">
@@ -416,7 +416,7 @@ export default function SmsHubClient({
                         onClick={() => refetch()}
                         className="h-12 rounded-[var(--radius-hub-item)] px-6 text-xs font-bold tracking-tight gap-3 hover:bg-surface-inverse hover:text-surface-inverse-foreground bg-muted border border-border transition-all group shadow-sm"
                       >
-                        <RefreshCcw size={16} className={cn("text-primary group-hover:text-white transition-colors", isLoading ? "animate-spin" : "group-hover:rotate-180")} /> 
+                        <RefreshCcw size={16} className={cn("text-primary group-hover:text-white transition-colors", isLoading && "animate-spin")} /> 
                         SYNCHRONIZE
                       </Button>
                     </TooltipTrigger>

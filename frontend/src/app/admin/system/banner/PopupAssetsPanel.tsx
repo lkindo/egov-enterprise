@@ -152,6 +152,7 @@ export function usePopupAssetsPanel({
   onPageChange,
   changePageSize,
   initialItems: initialPopups,
+  initialTotal: initialPopupTotal,
   coordination,
 }: PromotionAssetPanelProps<Popup>): PromotionAssetPanel & { scheduledOnPage: number | null } {
   const { toast } = useToast();
@@ -257,8 +258,8 @@ export function usePopupAssetsPanel({
    * 실패는 StandardDataTable 의 error/onRetry 로 화면에 드러낸다. SSR 초기값은 1쪽이라 다른 쪽을 조회하는 동안에는 쓰지 않는다.
    */
   const popups: Popup[] = popupPageData?.list ?? (popupError || popupPage !== 1 ? [] : initialPopups);
-  /** 지표는 현재 페이지 길이가 아니라 서버가 내려준 전체 건수(total)를 쓴다. */
-  const popupTotal = popupPageData?.total ?? (popupError ? 0 : initialPopups.length);
+  /** 지표는 현재 페이지 길이가 아니라 서버가 내려준 전체 건수(total)를 쓴다. 첫 응답 전에는 서버 렌더의 총계이고, 그것도 없으면 모른다. */
+  const popupTotal = popupPageData?.total ?? (popupError ? undefined : initialPopupTotal ?? undefined);
 
   const openModal = (item: Popup | null) => {
     setEditingItem(item);

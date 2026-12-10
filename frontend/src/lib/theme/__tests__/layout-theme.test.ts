@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { buildTokenVars, DEFAULT_THEME_CONFIG } from '../layout-theme';
+import { buildTokenVars, DEFAULT_THEME_CONFIG, restoreThemeTokens } from '../layout-theme';
 
 /** 전경색 토큰 — globals.css 의 foreground 토큰(slate-900 #0f172a, slate-50 #f8fafc)과 같은 채널. */
 const DARK = '222.2 47.4% 11.2%';
@@ -66,5 +66,55 @@ describe('layout-theme 전경색 선택', () => {
       if (bestToken >= 4.52) expect([DARK, LIGHT], hex).toContain(chosen);
       if (bestToken <= 4.48) expect([BLACK, WHITE], hex).toContain(chosen);
     }
+  });
+});
+
+/** 시험 쪽 독립 계산 — 호버 면은 hex 가 없으므로 HSL 채널을 CSS Color 4 식으로 sRGB 로 바꿔 잰다. */
+function luminanceOfChannel(channel: string): number {
+  const [h = 0, s = 0, l = 0] = channel.split(' ').map((part) => Number.parseFloat(part) / (part.endsWith('%') ? 100 : 1));
+  const a = s * Math.min(l, 1 - l);
+  const f = (n: number) => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+  const [r, g, b] = [f(0), f(8), f(4)].map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+}
+
+function hoverContrasts(primaryColor: string): { base: number; hover: number } {
+  const vars = buildTokenVars({ ...DEFAULT_THEME_CONFIG, primaryColor });
+  const ratio = (surface: string) => {
+    const [a, b] = [luminanceOfChannel(vars['--primary-foreground']!), luminanceOfChannel(surface)];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  };
+  expect(vars['--color-primary-hover'], primaryColor).toBe(`hsl(${vars['--primary-hover']})`);
+  return { base: ratio(vars['--primary']!), hover: ratio(vars['--primary-hover']!) };
+}
+
+describe('layout-theme 단추 호버 면', () => {
+  it('기본색의 호버 면은 기본 프로필(premium) 라이트의 --primary-hover 와 같다', () => {
+    expect(buildTokenVars(DEFAULT_THEME_CONFIG)['--primary-hover']).toBe('221.2 100% 44%');
+  });
+
+  it.each(PRESET_COLORS)('프리셋 %s 의 호버 면 위 단추 글자는 4.5:1 을 넘고 평상보다 낮아지지 않는다', (hex) => {
+    const { base, hover } = hoverContrasts(hex);
+    expect(hover).toBeGreaterThanOrEqual(4.5);
+    expect(hover).toBeGreaterThanOrEqual(base);
+  });
+
+  it('임의로 고른 색(216색)에서도 호버 면 위 단추 글자가 4.5:1 을 넘고 평상보다 낮아지지 않는다', () => {
+    for (const hex of SWEEP) {
+      const { base, hover } = hoverContrasts(hex);
+      expect(hover, hex).toBeGreaterThanOrEqual(4.5);
+      expect(hover, hex).toBeGreaterThanOrEqual(base);
+    }
+  });
+
+  it('다크 화면의 복원은 고른 색의 호버 면도 걷는다 — 남으면 다크 전경 위에 라이트에서 고른 호버 면이 그려진다', () => {
+    const style = document.documentElement.style;
+    const config = { ...DEFAULT_THEME_CONFIG, primaryColor: '#f43f5e' };
+    restoreThemeTokens(config, false);
+    expect(style.getPropertyValue('--primary-hover')).not.toBe('');
+    restoreThemeTokens(config, true);
+    expect(style.getPropertyValue('--primary-hover')).toBe('');
+    expect(style.getPropertyValue('--color-primary-hover')).toBe('');
+    document.documentElement.removeAttribute('style');
   });
 });

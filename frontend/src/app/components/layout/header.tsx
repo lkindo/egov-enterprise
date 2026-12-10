@@ -11,9 +11,6 @@ import {
   ChevronDown,
   Menu,
   X,
-  LayoutGrid,
-  Users,
-  HeartHandshake,
   ShieldCheck,
   KeyRound,
   UserCog,
@@ -53,13 +50,7 @@ import { extractErrorMessage } from '@/app/actions/actionUtils';
 import type { UserDto } from '@/types/foundation/user';
 import { LocaleSwitcher } from './LocaleSwitcher';
 import { LazyChunkAlert, LocalChunkErrorBoundary, useLazyComponent } from '@/components/ui/lazy-chunk';
-
-const DOMAIN_ICON_MAP: Record<number, React.ComponentType<{ size?: number; className?: string }>> = {
-  1000000: LayoutGrid, // 워크스페이스
-  2000000: Users, // 커뮤니티
-  9040401: HeartHandshake, // 참여
-  9000000: ShieldCheck, // 통합 관리 센터
-};
+import { navIconForArea } from './nav-icon-map';
 
 const NO_MENUS: MenuInfo[] = [];
 // 셸 링크 슬롯에서 머리글 배치만 고른다. 모듈에 두어 useMemo 의존성이 렌더마다 바뀌지 않게 한다.
@@ -259,7 +250,6 @@ export function Header({
           {/* 선택 틴트의 바탕이 머리글 아래로 스크롤되는 내용에 좌우되지 않게 영역 묶음은 불투명 면이다. */}
           <nav className="hidden xl:flex items-center gap-1 bg-muted p-1.5 rounded-[var(--radius-hub-item)] border border-border" aria-label={t('serviceDomains')}>
             {menus.map((menu, index) => {
-              const Icon = DOMAIN_ICON_MAP[menu.menuNo] || CircleDot;
               const targetRoute = resolveMenuInternalRoute(menu);
               // 경로 있는 영역의 활성은 현재 위치(aria-current)라 주소가 메뉴 트리 밖이면 펼친 영역이어도 켜지 않는다.
               //   경로 없는 영역의 활성은 사이드바에 펼친 영역(aria-pressed)이라 그대로 둔다.
@@ -274,7 +264,7 @@ export function Header({
               );
               const itemContent = (
                 <>
-                  <Icon size={14} aria-hidden="true" className={isActive ? "text-primary" : undefined} />
+                  {navIconForArea(menu, isActive ? "text-primary" : undefined)}
                   <span lang={contentLang(menu.menuNm)}>{menu.menuNm}</span>
                 </>
               );

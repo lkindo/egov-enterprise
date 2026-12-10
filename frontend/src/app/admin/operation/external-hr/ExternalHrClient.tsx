@@ -646,7 +646,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
               // surface-inverse 는 다크에서 창 바탕(card)과 같은 값이라 면이 사라진다 — 다크는 primary 면을 쓰고, 아이콘은 그 면 위 글자색으로 둔다.
               className="flex-[2] bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs shadow-2xl flex items-center justify-center gap-3 hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-colors group"
             >
-              <ShieldCheck size={18} strokeWidth={3} className="text-primary dark:text-primary-foreground group-hover:text-primary-foreground group-hover:rotate-12 transition-transform" aria-hidden="true" />
+              <ShieldCheck size={18} strokeWidth={3} className="text-primary dark:text-primary-foreground group-hover:text-primary-foreground transition-colors" aria-hidden="true" />
               {registerLoading ? (editing ? '저장 중…' : '등록 중…') : (editing ? '수정 저장' : '최종 등록')}
             </Button>
             )}

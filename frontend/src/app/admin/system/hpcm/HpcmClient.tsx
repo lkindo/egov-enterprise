@@ -343,7 +343,7 @@ export default function HpcmClient({
   return (
     <WorkListPage
       title="도움말 콘텐츠 관리(HPCM)"
-      description="시스템 가이드와 도움말 콘텐츠를 등록·관리합니다. 등록한 도움말은 로그인한 사용자 누구나 도움말 센터의 도움말 탭에서 읽습니다."
+      description="시스템 가이드와 도움말 콘텐츠를 등록·관리합니다. 등록한 도움말은 로그인한 사용자 누구나 도움말 화면의 도움말 탭에서 읽습니다."
       breadcrumbItems={[{ label: '시스템관리' }, { label: 'HPCM' }]}
       filterStateKey="system-hpcm"
       // 종전에는 현재 페이지의 행 수(항상 10)를 총건수로 내놨다. 서버가 주는 전체 건수를 쓴다.
@@ -411,7 +411,7 @@ export default function HpcmClient({
               aria-busy={savePending || undefined}
               className="flex-[2] bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs shadow-2xl flex items-center justify-center gap-3 hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-colors group"
             >
-              <ShieldCheck size={18} strokeWidth={3} aria-hidden="true" className="text-primary dark:text-primary-foreground group-hover:text-primary-foreground group-hover:rotate-12 transition-transform" />
+              <ShieldCheck size={18} strokeWidth={3} aria-hidden="true" className="text-primary dark:text-primary-foreground group-hover:text-primary-foreground transition-colors" />
               {savePending
                 ? (mode === 'edit' ? '수정 중…' : '등록 중…')
                 : (mode === 'edit' ? '수정 저장' : '최종 등록')}

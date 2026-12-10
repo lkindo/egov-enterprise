@@ -88,7 +88,7 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     nav.pathname = '/';
     const err = Object.assign(new Error('raw error text'), { digest: '123456' });
     const { container } = renderWithBoundary('en', <ErrorBoundary error={err} reset={vi.fn()} />);
-    expect(screen.getByRole('heading', { name: 'A system error occurred' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'A temporary error occurred' })).toBeInTheDocument();
     expect(screen.getByText('123456')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Go to home' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
@@ -114,7 +114,7 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     }
     try {
       const { container } = renderWithBoundary('en', <StandardErrorBoundary><Boom /></StandardErrorBoundary>);
-      expect(screen.getByRole('heading', { name: 'A system error occurred' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'A temporary error occurred' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Try again/ })).toBeInTheDocument();
       expect(unmarkedHangul(container)).toEqual([]);
     } finally {
@@ -133,7 +133,7 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     unmount();
 
     const koFirst = renderWithBoundary('en', <KoreanOnlyScreen><NotFound /></KoreanOnlyScreen>);
-    expect(koFirst.getByRole('heading', { name: '길을 잃으셨나요?' })).toBeInTheDocument();
+    expect(koFirst.getByRole('heading', { name: '페이지를 찾을 수 없습니다' })).toBeInTheDocument();
     expect(koFirst.getByRole('link', { name: '홈으로 이동' })).toBeInTheDocument();
   });
 
@@ -141,7 +141,7 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     writeBrowserLocale('en');
     const enErr = Object.assign(new Error('global crash'), { digest: '7654321' });
     const enView = render(<GlobalError error={enErr} reset={vi.fn()} />);
-    expect(screen.getByRole('heading', { name: 'Critical system error' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'A temporary error occurred' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Try again/ })).toBeInTheDocument();
     expect(screen.getByText('7654321')).toBeInTheDocument();
     expect(unmarkedHangul(enView.container)).toEqual([]);
@@ -150,7 +150,7 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     writeBrowserLocale('ko');
     const koErr = Object.assign(new Error('global crash'), { digest: '1122334' });
     render(<GlobalError error={koErr} reset={vi.fn()} />);
-    expect(screen.getByRole('heading', { name: '치명적인 시스템 에러' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '일시적인 오류가 발생했습니다' })).toBeInTheDocument();
     expect(screen.getByText('1122334')).toBeInTheDocument();
   });
 
@@ -170,5 +170,21 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     expect(new Set([ko.error.backToHome, ko.error.goToMain, ko.adminError.goToMain, ko.notFound.goHome])).toEqual(new Set(['홈으로 이동']));
     expect(new Set([en.common.retry, en.error.retryFull, GLOBAL_ERROR_COPY.en.retry])).toEqual(new Set(['Try again']));
     expect(new Set([en.error.backToHome, en.error.goToMain, en.adminError.goToMain, en.notFound.goHome])).toEqual(new Set(['Go to home']));
+  });
+
+  // 루트·관리·전역 오류 화면은 5xx 와 404 에 같은 제목을 쓴다. 루트 오류 제목(error.title)은 표준 오류 경계도 함께 쓴다.
+  it('오류·404 화면의 제목은 경계마다 한 이름이고, 404 설명은 제목을 되풀이하지 않고 관리 화면의 설명을 따른다', () => {
+    expect(new Set([ko.error.title, ko.adminError.title500, GLOBAL_ERROR_COPY.ko.title])).toEqual(new Set(['일시적인 오류가 발생했습니다']));
+    expect(new Set([ko.notFound.title, ko.adminError.title404])).toEqual(new Set(['페이지를 찾을 수 없습니다']));
+    expect(new Set([en.error.title, en.adminError.title500, GLOBAL_ERROR_COPY.en.title])).toEqual(new Set(['A temporary error occurred']));
+    expect(new Set([en.notFound.title, en.adminError.title404])).toEqual(new Set(['Page not found']));
+    expect(ko.adminError.desc404.startsWith(ko.notFound.descriptionLine1)).toBe(true);
+    expect(en.adminError.desc404.startsWith(en.notFound.descriptionLine1)).toBe(true);
+  });
+
+  // 문의를 받는 지원 조직은 없다 — 영어 문구도 한국어처럼 관리자에게 알리거나 조직을 말하지 않는다.
+  it('오류 화면과 오류 안내의 영어 문구는 없는 지원 조직(support)을 말하지 않는다', () => {
+    const copy = JSON.stringify([en.error, en.adminError, en.notFound, en.shell.onboardingTour3Desc, GLOBAL_ERROR_COPY.en]);
+    expect(copy).not.toMatch(/\bsupport\b/i);
   });
 });

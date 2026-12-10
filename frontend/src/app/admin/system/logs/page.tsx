@@ -34,7 +34,7 @@ export default async function LogDashboardPage() {
     : Promise.resolve({ ok: false as const, message: '시스템 로그 조회 권한이 없어 미리 불러오지 않았습니다.' });
 
   return (
-    <Suspense fallback={<div className="p-24 text-center font-black text-xs tracking-widest animate-pulse text-muted-foreground"><h1 className="sr-only">통합 로그를 불러오는 중</h1>로그 데이터를 불러오는 중...</div>}>
+    <Suspense fallback={<div className="p-24 text-center font-black text-xs tracking-widest text-muted-foreground"><h1 className="sr-only">통합 로그를 불러오는 중</h1>로그 데이터를 불러오는 중...</div>}>
       <LogDashboardClient systemLogsPromise={systemLogsPromise} />
     </Suspense>
   );

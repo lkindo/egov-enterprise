@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -5,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MenuInfo } from '@/types/foundation/menu';
 import { NavBookmarkSlot, NavItem, NavQueryScope } from '../NavItem';
 import { NavBookmarkToggle } from '../NavBookmarkToggle';
+import { navIconForArea, navIconForMenu } from '../nav-icon-map';
 
 const mocks = vi.hoisted(() => ({
   pathname: '/',
@@ -440,5 +442,80 @@ describe('사이드바 1단계 아이콘은 메뉴 경로로 고른다', () => {
     ] })} />);
     expect(within(groupOf('설문·투표 관리')).getByTestId('icon-clipboardlist')).toBeInTheDocument();
     expect(screen.queryByTestId('icon-vote')).not.toBeInTheDocument();
+  });
+});
+
+describe('머리글 영역 아이콘은 자기 경로 → 하위 일치 → 번호 순으로 고른다', () => {
+  // 아이콘 하나만 따로 그려 대역의 이름을 읽는다 — 여러 영역을 한 문서에 그리면 두 영역의 아이콘이 서로 바뀌어도 통과한다.
+  const iconId = (element: ReactElement) => {
+    const { container, unmount } = render(element);
+    const id = container.firstElementChild?.getAttribute('data-testid');
+    unmount();
+    return id;
+  };
+  const areaIcon = (area: MenuInfo) => iconId(navIconForArea(area));
+  const child = (menuNo: number, modernRoute?: string) => menu({ menuNo, menuNm: `하위 ${menuNo}`, upMenuSn: 900, modernRoute });
+
+  it('자기 경로가 규칙에 있으면 번호표·하위 메뉴보다 그 경로의 아이콘이 먼저고, 머리글 전용 규칙은 사이드바에 새지 않는다', () => {
+    // 번호표에 있는 번호(2000000)에 모두 같은 아이콘인 하위를 함께 줘도 경로가 이긴다.
+    expect(areaIcon(menu({ menuNo: 2000000, modernRoute: '/approvals', children: [child(11, '/survey'), child(12, '/survey/response')] }))).toBe('icon-inbox');
+    expect(areaIcon(menu({ menuNo: 777101, modernRoute: '/admin/work-hub/' }))).toBe('icon-layoutgrid');
+    // 한 화면을 쿼리로 나눠 쓰는 규칙은 사이드바처럼 쿼리 공유 번호표를 먼저 본다.
+    expect(areaIcon(menu({ menuNo: 2070000, modernRoute: '/admin/help/faq?tab=QNA' }))).toBe('icon-messagecirclequestion');
+    expect(iconId(navIconForMenu(menu({ menuNo: 1000000, modernRoute: '/admin/work-hub' })))).toBe('icon-circledot');
+
+    const { container } = render(navIconForArea(menu({ menuNo: 1000000, modernRoute: '/admin/work-hub' }), 'text-primary'));
+    expect(container.firstElementChild).toHaveAttribute('aria-hidden', 'true');
+    expect(container.firstElementChild).toHaveClass('text-primary');
+  });
+
+  it('자기 경로가 규칙에 없으면 번호표에 번호가 있어도, 하위가 모두 같은 아이콘이어도 대체 점이다', () => {
+    // 관리자가 나의 업무(1000000)의 경로를 규칙 없는 화면으로 바꾼 경우다 — 접두만 닮은 경로도 규칙에 없다.
+    expect(areaIcon(menu({ menuNo: 1000000, modernRoute: '/admin/agency-work', children: [child(11, '/survey'), child(12, '/survey/response')] }))).toBe('icon-circledot');
+    expect(areaIcon(menu({ menuNo: 1000000, modernRoute: '/admin/work-hubs' }))).toBe('icon-circledot');
+  });
+
+  it('경로 없는 영역은 하위 메뉴가 모두 같은 아이콘이면 번호표보다 그 아이콘이 먼저다', () => {
+    // 번호표의 참여(HeartHandshake)와 다른 아이콘으로 모이는 하위다.
+    expect(areaIcon(menu({ menuNo: 9040401, children: [child(11, '/survey'), child(12, '/admin/survey/hub')] }))).toBe('icon-clipboardlist');
+    // 권한으로 나의 업무의 경로가 떼이고(openableMenus) 결재함만 남은 경우다.
+    expect(areaIcon(menu({ menuNo: 1000000, children: [child(21, '/approvals')] }))).toBe('icon-inbox');
+  });
+
+  it('경로 없는 영역의 하위가 하나라도 다르거나 경로 없는 묶음이 섞이면 번호표로 고른다', () => {
+    expect(areaIcon(menu({ menuNo: 9040401, children: [child(11, '/survey'), child(12, '/admin/survey/hub'), child(13, '/events')] }))).toBe('icon-hearthandshake');
+    // 경로 없는 묶음의 아이콘은 모른다 — 나머지 하위가 모두 같아도 모이지 않는다.
+    expect(areaIcon(menu({ menuNo: 2000000, children: [child(21), child(22, '/admin/help/faq?tab=WIKI'), child(23, '/admin/help/faq?tab=FAQ')] }))).toBe('icon-users');
+  });
+
+  it('경로가 없고 하위가 모이지 않는데 번호도 모르면 대체 점이다', () => {
+    expect(areaIcon(menu({ menuNo: 777201, children: [child(11, '/survey'), child(12, '/events')] }))).toBe('icon-circledot');
+    expect(areaIcon(menu({ menuNo: 777202 }))).toBe('icon-circledot');
+  });
+
+  it('기본 시드의 네 영역은 관리자·사용자 배정 모두 나의 업무·소통·지식·참여·관리 센터의 아이콘을 지킨다', () => {
+    const routes = (start: number, list: string[]) => list.map((route, index) => child(start + index, route));
+    // 경로 없는 묶음(메시지·연락처, 관리 센터의 묶음들)이다 — 하위 경로는 판정에 쓰이지 않는다.
+    const group = (menuNo: number) => menu({ menuNo, menuNm: `묶음 ${menuNo}`, upMenuSn: 900, children: [child(menuNo + 1, '/note')] });
+    const seedIcons = (areas: MenuInfo[]) => Object.fromEntries(areas.map((area) => [area.menuNo, areaIcon(area)]));
+    const participation = menu({ menuNo: 9040401, children: routes(2010900, ['/survey', '/admin/survey/polls/participate', '/events']) });
+
+    expect(seedIcons([
+      menu({ menuNo: 1000000, modernRoute: '/admin/work-hub', children: routes(1060100, ['/smart-toolkit/dept-job', '/smart-toolkit/schedule',
+        '/smart-toolkit/work-report', '/approvals', '/admin/collaboration/scraps', '/admin/notifications', '/search']) }),
+      menu({ menuNo: 2000000, children: [group(1020000), ...routes(2040000, ['/admin/help?tab=COMMUNITY', '/admin/help/faq?tab=WIKI',
+        '/admin/uss/olh/online-manual', '/admin/help/faq?tab=FAQ', '/admin/help/faq?tab=QNA'])] }),
+      participation,
+      menu({ menuNo: 9000000, children: [group(9020000), group(9020100), group(9030000), group(2030000),
+        child(2010000, '/admin/survey/hub?tab=manage'), group(9010000), group(9040000), group(9040402)] }),
+    ])).toEqual({ 1000000: 'icon-layoutgrid', 2000000: 'icon-users', 9040401: 'icon-hearthandshake', 9000000: 'icon-shieldcheck' });
+
+    // 사용자 배정은 알림 센터·커뮤니티·온라인 매뉴얼이 없고 관리 센터가 없다.
+    expect(seedIcons([
+      menu({ menuNo: 1000000, modernRoute: '/admin/work-hub', children: routes(1060100, ['/smart-toolkit/dept-job', '/smart-toolkit/schedule',
+        '/smart-toolkit/work-report', '/approvals', '/admin/collaboration/scraps', '/search']) }),
+      menu({ menuNo: 2000000, children: [group(1020000), ...routes(2040000, ['/admin/help/faq?tab=WIKI', '/admin/help/faq?tab=FAQ', '/admin/help/faq?tab=QNA'])] }),
+      participation,
+    ])).toEqual({ 1000000: 'icon-layoutgrid', 2000000: 'icon-users', 9040401: 'icon-hearthandshake' });
   });
 });

@@ -35,13 +35,31 @@ interface StandardDataTablePaginationProps {
   compact: boolean;
   /** 정렬이 현재 페이지 안에서만 걸리는 표인지 — 그렇다면 요약이 그 범위를 말한다. */
   sortScopeIsPageOnly: boolean;
+  /**
+   * 표가 갱신 중일 때 보일 상태 문장. 요약 줄(aria-live) 안에 두어 함께 읽히고, 화면에서는 흐름 밖에서 페이저 위 여백에 놓아
+   * 요약 줄·크기 선택·쪽 번호를 밀지 않는다. 표가 {@link pagerHasBusyLabelSlot} 으로 자리를 확인한 뒤에만 넘긴다.
+   */
+  busyLabel?: string;
+}
+
+/** 페이저가 무언가를 그리는지 — 쪽이 하나뿐이고 총 건수·크기 선택도 없으면 그리지 않는다. */
+function pagerRenders(pagination: StandardDataTablePaginationOptions): boolean {
+  return pagination.totalPages > 1 || pagination.totalCount !== undefined || pagination.onPageSizeChange !== undefined;
+}
+
+/**
+ * 갱신 중 문장을 보일 자리가 페이저에 있는지. 기본 밀도 페이저의 위 여백(pt-8)만 늘 비어 있다 — 업무 밀도(compact)는 그 여백이
+ * 없어 문장을 놓으면 요약 줄·쪽 번호를 덮는다.
+ */
+export function pagerHasBusyLabelSlot(pagination: StandardDataTablePaginationOptions, compact: boolean): boolean {
+  return !compact && pagerRenders(pagination);
 }
 
 /**
  * 표 아래 페이저 — 총 건수·구간·현재/전체 페이지 요약, 페이지당 건수 선택(opt-in), 페이지 번호 창.
  * 번호 창은 PagePagination 과 같은 규칙이다(최대 5개 + 앞뒤 생략부호). 쪽이 하나뿐이고 총 건수·크기 선택도 없으면 그리지 않는다.
  */
-export function StandardDataTablePagination({ pagination, compact, sortScopeIsPageOnly }: StandardDataTablePaginationProps) {
+export function StandardDataTablePagination({ pagination, compact, sortScopeIsPageOnly, busyLabel }: StandardDataTablePaginationProps) {
   const { currentPage } = pagination;
   const totalPages = Math.max(pagination.totalPages ?? 0, 0);
 
@@ -65,12 +83,16 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
     ? { from: (currentPage - 1) * pageSize + 1, to: Math.min(currentPage * pageSize, totalCount) }
     : null;
 
-  if (!(pagination.totalPages > 1 || pagination.totalCount !== undefined || pagination.onPageSizeChange !== undefined)) return null;
+  if (!pagerRenders(pagination)) return null;
 
   return (
-    <div className={compact
-      ? "flex flex-col sm:flex-row items-center justify-between gap-2 pt-1"
-      : "flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 pb-4"}>
+    <div className={cn(
+      compact
+        ? "flex flex-col sm:flex-row items-center justify-between gap-2 pt-1"
+        : "flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 pb-4",
+      // 갱신 중 문장의 기준 상자. 문장이 없을 때는 붙이지 않아 평소 DOM 이 그대로다.
+      busyLabel && "relative",
+    )}>
       {(() => {
         const summary = (
           <>
@@ -95,6 +117,11 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
             <span className="text-foreground font-black">{pagination.currentPage}</span>
             {' / '}
             {Math.max(pagination.totalPages, 1)} 페이지
+            {busyLabel ? (
+              // 흐름 밖(absolute)이라 켜고 꺼도 요약 줄의 폭·높이·줄 수가 그대로다. 기준은 페이저 루트라 위 여백(pt-8) 안에 놓이고,
+              // 폭을 넘으면 줄을 바꾸지 않고 말줄임한다. 정적 글자다(깜빡임 없음).
+              <span className="absolute inset-x-0 top-2 truncate text-center sm:text-left">{busyLabel}</span>
+            ) : null}
           </>
         );
         const { onPageSizeChange } = pagination;

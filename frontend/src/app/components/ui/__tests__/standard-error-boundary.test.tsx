@@ -20,7 +20,7 @@ describe('StandardErrorBoundary', () => {
       </StandardErrorBoundary>,
     );
 
-    expect(screen.getByRole('heading', { name: '시스템 오류가 발생했습니다' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '일시적인 오류가 발생했습니다' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /다시 시도/u })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /홈으로 이동/u })).toBeInTheDocument();
     expect(screen.queryByText(/private-token|internal\.example/u)).not.toBeInTheDocument();
@@ -38,7 +38,7 @@ describe('StandardErrorBoundary', () => {
     const main = screen.getByRole('main');
     expect(main).toHaveAttribute('id', 'main-content');
     expect(main).toHaveAttribute('tabindex', '-1');
-    expect(screen.getByRole('heading', { level: 1, name: '시스템 오류가 발생했습니다' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: '일시적인 오류가 발생했습니다' })).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('예상치 못한 문제가 발생하여 화면을 표시할 수 없습니다.');
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(2);

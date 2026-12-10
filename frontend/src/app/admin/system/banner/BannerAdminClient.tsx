@@ -29,12 +29,20 @@ const LIST_PARAM_KEYS = ['page', 'tab'] as const;
 interface BannerAdminClientProps {
   initialBanners: Banner[];
   initialPopups: Popup[];
+  /** 서버 렌더가 받은 전체 건수. 실패했거나 주지 않으면 모름이다 — 1쪽 목록의 길이로 대신하지 않는다. */
+  initialBannerTotal?: number | null;
+  initialPopupTotal?: number | null;
 }
 
 /** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않는다. */
 const DEFAULT_PAGE_SIZE = 20;
 
-export default function BannerAdminClient({ initialBanners, initialPopups }: BannerAdminClientProps) {
+export default function BannerAdminClient({
+  initialBanners,
+  initialPopups,
+  initialBannerTotal = null,
+  initialPopupTotal = null,
+}: BannerAdminClientProps) {
   /*
    * [P1-7] 탭·페이지를 URL 에 반영한다. activeTab/page 는 URL 파생값이라
    * 공유·새로고침·뒤로가기가 그대로 복원되고 사이드바 활성 표시도 유지된다.
@@ -63,9 +71,17 @@ export default function BannerAdminClient({ initialBanners, initialPopups }: Ban
   const coordination = usePromotionWriteCoordination();
   const shared = { page, pageSize, onPageChange: setPage, changePageSize: setPageSize, coordination };
 
-  const bannerAssets = useBannerAssetsPanel({ ...shared, active: activeTab === 'banner', initialItems: initialBanners });
-  const popupAssets = usePopupAssetsPanel({ ...shared, active: activeTab === 'popup', initialItems: initialPopups });
+  const bannerAssets = useBannerAssetsPanel({
+    ...shared, active: activeTab === 'banner', initialItems: initialBanners, initialTotal: initialBannerTotal,
+  });
+  const popupAssets = usePopupAssetsPanel({
+    ...shared, active: activeTab === 'popup', initialItems: initialPopups, initialTotal: initialPopupTotal,
+  });
   const activeAssets = activeTab === 'banner' ? bannerAssets : popupAssets;
+  const bannerCount = bannerAssets.error ? '조회 실패' : bannerAssets.total;
+  const popupCount = popupAssets.error ? '조회 실패' : popupAssets.total;
+  // 모르는 건수는 0 이나 쪽 길이로 채우지 않고 요약째 두지 않는다(온라인 투표 관리와 같다).
+  const summaryUnknown = bannerCount === undefined || popupCount === undefined;
 
   return (
     <>
@@ -114,9 +130,10 @@ export default function BannerAdminClient({ initialBanners, initialPopups }: Ban
         toolbarActions={
           /* 지표 카드 4장을 한 줄 요약으로 수렴한다. '전체 자산'(단순 합)과 장식 카드는 제거했고,
              서버 집계가 없는 '예약 자산'은 현재 페이지 기준임을 문구로 밝힌다. */
+          summaryUnknown ? undefined : (
           <span className="text-[length:var(--font-size-body)] text-muted-foreground">
-            배너 <span className="font-bold text-foreground">{bannerAssets.error ? '조회 실패' : bannerAssets.total}</span> ·
-            팝업 <span className="font-bold text-foreground">{popupAssets.error ? '조회 실패' : popupAssets.total}</span>
+            배너 <span className="font-bold text-foreground">{bannerCount}</span> ·
+            팝업 <span className="font-bold text-foreground">{popupCount}</span>
             {/* 게시 예정 수는 '게시 여부' 열과 같은 판정·같은 오늘로 센다. 오늘을 모르는 서버 렌더에서는 요약을 두지 않는다. */}
             {activeTab === 'popup' && popupAssets.scheduledOnPage !== null && (
               <> · 현재 페이지 게시 예정 <span className="font-bold text-foreground">
@@ -124,6 +141,7 @@ export default function BannerAdminClient({ initialBanners, initialPopups }: Ban
               </span>건</>
             )}
           </span>
+          )
         }
       >
         {/* 배너/팝업은 키 필드가 달라 union 캐스팅 대신 타입별로 분리 렌더한다. */}

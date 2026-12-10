@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { LogIn, MonitorCheck, ShieldAlert, Terminal } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { loginMethodLabel } from '@/lib/login-method-label';
 import type { SysLog, LoginLog } from '@/types/foundation/system';
 import type { AuditLog } from '@/services/foundation/system/AuditAdminService';
 import type { MonitoringTab } from '../monitoring-tabs';
@@ -42,6 +43,8 @@ export interface BaseListTabConfig<T> {
   columns: MonitoringColumn<T>[];
   data: T[];
   loading: boolean;
+  /** 보이는 행이 직전 쪽·조건의 자리표시인가 — 그동안은 지금 조회 조건의 결과가 아니라 반출을 잠근다. */
+  isPlaceholderData: boolean;
   error: Error | null;
   refetch: () => void;
   keyField: keyof T & string;
@@ -127,7 +130,7 @@ export function buildLoginLogColumns(selectedItemId: string | number | null): Mo
               <span className="text-xs text-muted-foreground">{log.loginId}</span>
               <span className="text-xs tabular-nums text-muted-foreground">{log.creatDt}</span>
             </div>
-            <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.loginMthd}</h4>
+            <h4 className="max-w-[280px] truncate text-[length:var(--font-size-body)] font-medium text-foreground">{log.loginMthd && loginMethodLabel(log.loginMthd)}</h4>
           </div>
         </div>
       ),

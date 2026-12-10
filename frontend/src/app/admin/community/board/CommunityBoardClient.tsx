@@ -90,7 +90,7 @@ function CommunityBoardContent() {
             onClick={() => router.push(`/admin/community/boards/insert-board-article?bbsId=${encodeURIComponent(bbsId)}`)}
             className="h-[var(--control-h)] px-10 rounded-lg bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground hover:bg-primary hover:text-primary-foreground transition-colors font-bold tracking-widest text-xs shadow-2xl flex items-center gap-3 group"
           >
-            <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform" aria-hidden="true" /> 새 게시글
+            <Plus className="w-5 h-5" aria-hidden="true" /> 새 게시글
           </button>
         </div>
       </div>
@@ -207,7 +207,7 @@ function CommunityBoardContent() {
                 role="button"
                 aria-label={`${item.pstTtl} 게시글 보기`}
               >
-                <div className="absolute top-0 right-0 p-8 opacity-[0.02] group-hover:rotate-12 transition-transform duration-1000 grayscale group-hover:grayscale-0 group-hover:opacity-10 pointer-events-none">
+                <div className="absolute top-0 right-0 p-8 opacity-[0.02] transition-transform duration-1000 grayscale group-hover:grayscale-0 group-hover:opacity-10 pointer-events-none">
                   <MessageSquare size={120} className="text-primary" />
                 </div>
                 <div className="flex gap-8 items-start md:items-center relative z-10 flex-1">
@@ -236,7 +236,7 @@ function CommunityBoardContent() {
                   </div>
                 </div>
                 <div className="flex items-center gap-4 mt-6 md:mt-0 relative z-10">
-                  <div className="w-12 h-12 rounded-lg border-2 border-border flex items-center justify-center group-hover:border-primary/30 group-hover:bg-primary/5 transition-all group-hover:rotate-45">
+                  <div className="w-12 h-12 rounded-lg border-2 border-border flex items-center justify-center group-hover:border-primary/30 group-hover:bg-primary/5 transition-colors">
                     <ChevronRight size={20} className="text-muted-foreground/50 group-hover:text-primary transition-colors" aria-hidden="true" />
                   </div>
                 </div>

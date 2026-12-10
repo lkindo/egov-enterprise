@@ -76,7 +76,8 @@ export function MonitoringReportModal({
             data={listConfig.data}
             headers={listConfig.exportHeaders}
             filename={listConfig.exportName}
-            className="w-full h-11 flex items-center justify-center gap-2 rounded-lg bg-surface-inverse text-surface-inverse-foreground font-bold text-xs tracking-tight hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all"
+            disabled={listConfig.isPlaceholderData || listConfig.error !== null}
+            className="w-full h-11 flex items-center justify-center gap-2 rounded-lg bg-surface-inverse text-surface-inverse-foreground font-bold text-xs tracking-tight hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all disabled:pointer-events-none disabled:opacity-50"
           />
         ) : (
           <div className="p-6 rounded-lg border-2 border-dashed border-border bg-muted/40 text-xs font-bold text-muted-foreground text-center">

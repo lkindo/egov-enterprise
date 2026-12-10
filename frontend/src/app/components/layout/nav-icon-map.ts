@@ -10,8 +10,10 @@ import {
   CircleDot,
   ClipboardList,
   FileText,
+  HeartHandshake,
   Inbox,
   Layers,
+  LayoutGrid,
   Library,
   Mail,
   MessageCircleQuestion,
@@ -84,12 +86,32 @@ const GROUP_MENU_ICONS: Readonly<Record<number, ElementType>> = {
   2010000: ClipboardList, // 설문·투표 관리
 };
 
-function routeRule(route: string | null): RouteIconRule | undefined {
+/**
+ * 머리글 영역의 자기 경로는 사이드바 규칙에 머리글 전용 규칙을 더한 표로 고른다. 전용 규칙의 화면은 사이드바 1단계에 오지 않아 사이드바
+ * 표에 두지 않는다 — 두면 사이드바에서 그 경로의 메뉴가 대체 점 대신 이 아이콘을 받는다.
+ */
+const AREA_ROUTE_ICON_RULES: readonly RouteIconRule[] = [
+  ...ROUTE_ICON_RULES,
+  { prefix: '/admin/work-hub', icon: LayoutGrid },
+];
+
+/**
+ * 머리글 영역의 번호표 — 자기 경로가 없고 보이는 하위 메뉴가 한 아이콘으로 모이지 않는 영역만 본다. 참여는 V2_100 이 IDENTITY 로 받은
+ * 번호라 번호가 다른 환경에서는 대체 점이다.
+ */
+const AREA_MENU_ICONS: Readonly<Record<number, ElementType>> = {
+  1000000: LayoutGrid, // 나의 업무
+  2000000: Users, // 소통·지식
+  9040401: HeartHandshake, // 참여
+  9000000: ShieldCheck, // 관리 센터
+};
+
+function routeRule(route: string | null, rules: readonly RouteIconRule[] = ROUTE_ICON_RULES): RouteIconRule | undefined {
   if (!route) return undefined;
   const raw = route.split(/[?#]/, 1)[0]!;
   const path = raw.length > 1 ? raw.replace(/\/+$/, '') : raw;
   let best: RouteIconRule | undefined;
-  for (const rule of ROUTE_ICON_RULES) {
+  for (const rule of rules) {
     const matches = path === rule.prefix || path.startsWith(`${rule.prefix}/`);
     if (matches && (!best || rule.prefix.length > best.prefix.length)) best = rule;
   }
@@ -123,6 +145,29 @@ function iconForMenu(item: MenuInfo): ElementType {
 export function navIconForMenu(item: MenuInfo, className?: string) {
   return createElement(iconForMenu(item), {
     size: 18,
+    'aria-hidden': true,
+    className,
+  });
+}
+
+/**
+ * 자기 경로가 있는 영역은 그 경로로만 고른다(규칙에 없으면 번호와 무관하게 대체 점 — 사이드바와 같다). 경로가 없으면 보이는 하위 메뉴가
+ * 모두 같은 경로 아이콘일 때 그 아이콘이고, 아니면 번호표다 — 사이드바 묶음(번호 → 하위)과 순서가 반대다.
+ */
+function iconForArea(area: MenuInfo): ElementType {
+  const route = resolveMenuInternalRoute(area);
+  if (route) {
+    const rule = routeRule(route, AREA_ROUTE_ICON_RULES);
+    if (!rule) return CircleDot;
+    return rule.sharedByQuery ? (QUERY_SHARED_MENU_ICONS[area.menuNo] ?? rule.icon) : rule.icon;
+  }
+  return sharedChildIcon(area.children) ?? AREA_MENU_ICONS[area.menuNo] ?? CircleDot;
+}
+
+/** 머리글 서비스 영역의 장식 아이콘 — 이름은 옆의 글자가 말한다. 색 클래스는 부르는 쪽이 넘긴다. */
+export function navIconForArea(area: MenuInfo, className?: string) {
+  return createElement(iconForArea(area), {
+    size: 14,
     'aria-hidden': true,
     className,
   });

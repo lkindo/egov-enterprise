@@ -14,9 +14,9 @@ import {
 /** 사용 안 함으로 바꾸기 전에 알리는 사용처 문장(ADR-0040 §5.2·§5.5). 앱이 ID 로 직접 쓰는 곳을 사실대로 말한다. */
 describe('boardUsageNotes', () => {
   // [2026-10-26 ADR-0043 결정 4] Q&A·위키도 서버 지정 용도다 — 서버 값을 알면 그 값으로 말한다.
-  it('Q&A 지정 게시판은 도움말 센터와 허브 질의응답 탭을 한 문장으로 알리고, 화면 상수로 다시 말하지 않는다', () => {
+  it('Q&A 지정 게시판은 도움말과 허브 질의응답 탭을 한 문장으로 알리고, 화면 상수로 다시 말하지 않는다', () => {
     expect(boardUsageNotes(QNA_BOARD_ID, ['QNA'])).toEqual([
-      'Q&A 지정 게시판입니다 — 도움말 센터의 질의응답 목록·1:1 문의와 지식 허브 질의응답(Q&A) 탭이 이 게시판을 씁니다.',
+      'Q&A 지정 게시판입니다 — 도움말의 질의응답 목록·1:1 문의와 지식 허브 질의응답(Q&A) 탭이 이 게시판을 씁니다.',
     ]);
   });
 
@@ -29,10 +29,10 @@ describe('boardUsageNotes', () => {
     expect(boardUsageNotes(WIKI_BOARD_ID, [])).toEqual([]);
   });
 
-  it('서버 값을 모르면 화면 상수로 도움말 센터와 허브 탭을 알린다', () => {
+  it('서버 값을 모르면 화면 상수로 도움말과 허브 탭을 알린다', () => {
     const notes = boardUsageNotes(QNA_BOARD_ID, null);
     expect(notes).toContain('지식 허브의 질의응답(Q&A) 탭이 이 게시판을 보입니다.');
-    expect(notes).toContain('도움말 센터의 질의응답 목록과 1:1 문의가 이 게시판을 씁니다.');
+    expect(notes).toContain('도움말의 질의응답 목록과 1:1 문의가 이 게시판을 씁니다.');
   });
 
   // 커뮤니티 탭의 게시판은 core 업무 게시판이라 커뮤니티 없는 구성에도 남는다 — 기여 탭은 조건을 붙여 말한다.
@@ -40,7 +40,7 @@ describe('boardUsageNotes', () => {
     const notes = boardUsageNotes(TASK_BOARD_ID, ['TASK']);
     expect(notes[0]).toBe('업무 게시판 지정입니다 — 업무 홈 업무 카드가 이 게시판을 보입니다.');
     expect(notes).toContain('지식 허브의 커뮤니티 탭이 이 게시판을 보입니다(커뮤니티 기능을 넣은 구성에서).');
-    expect(notes.some((note) => note.includes('도움말 센터'))).toBe(false);
+    expect(notes.some((note) => note.includes('도움말'))).toBe(false);
   });
 
   it('앱이 직접 쓰지 않는 게시판은 사용처가 없다', () => {

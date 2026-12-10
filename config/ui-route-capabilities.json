@@ -11026,7 +11026,7 @@
       "journeys": [
         "content-publish-read"
       ],
-      "visibleLabel": "도움말 센터",
+      "visibleLabel": "도움말",
       "menuExposure": "not-menued",
       "decisionSafe": false,
       "routing": {

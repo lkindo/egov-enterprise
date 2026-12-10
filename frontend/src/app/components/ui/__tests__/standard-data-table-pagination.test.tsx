@@ -108,6 +108,29 @@ describe('StandardDataTablePagination', () => {
       .toBeInTheDocument();
   });
 
+  it('갱신 중 문장은 요약 줄(aria-live) 안에 두되 흐름 밖에 놓아 요약 줄·크기 선택을 밀지 않고, 없을 때는 DOM 이 그대로다', () => {
+    const pagination = { currentPage: 2, totalPages: 3, pageSize: 10, onPageChange: vi.fn(), onPageSizeChange: vi.fn() };
+    const summaryLine = () => screen.getByText((_, element) => element?.tagName === 'P' && element.getAttribute('aria-live') === 'polite');
+    const pagerRoot = () => screen.getByRole('navigation', { name: '페이지 탐색' }).parentElement!;
+    const view = render(<StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} />);
+    const idleSummary = summaryLine().innerHTML;
+    expect(pagerRoot()).not.toHaveClass('relative');
+
+    view.rerender(
+      <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busyLabel="부서 목록 불러오는 중…" />,
+    );
+    const status = screen.getByText('부서 목록 불러오는 중…');
+    expect(summaryLine()).toContainElement(status);
+    // 흐름 밖(absolute)·한 줄(truncate)이라 켜고 꺼도 요약 줄의 폭·높이·줄 수가 바뀌지 않는다. 기준 상자는 페이저 루트다.
+    expect(status).toHaveClass('absolute', 'truncate');
+    expect(status.className).not.toMatch(/animate-/);
+    expect(pagerRoot()).toHaveClass('relative', 'pt-8');
+
+    view.rerender(<StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} />);
+    expect(summaryLine().innerHTML).toBe(idleSummary);
+    expect(pagerRoot()).not.toHaveClass('relative');
+  });
+
   it('페이지당 건수 선택은 onPageSizeChange 를 줄 때만 그리고, 쪽이 하나뿐이고 총 건수가 없어도 그 선택만으로 페이저를 그린다', () => {
     const { unmount } = renderPager({ currentPage: 1, totalPages: 2 });
     expect(screen.queryByRole('combobox', { name: '페이지당 항목 수' })).not.toBeInTheDocument();

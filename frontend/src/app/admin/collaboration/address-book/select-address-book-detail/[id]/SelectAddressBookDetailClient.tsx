@@ -543,7 +543,7 @@ const SelectAddressBookDetailClient = () => {
                                 aria-busy={updateMutation.isPending || undefined}
                             >
                                 {updateMutation.isPending ? (
-                                    <span className="flex items-center gap-2 animate-pulse">저장 중...</span>
+                                    <span className="flex items-center gap-2">저장 중...</span>
                                 ) : (
                                     <>
                                         <Save className="w-5 h-5" /> 저장

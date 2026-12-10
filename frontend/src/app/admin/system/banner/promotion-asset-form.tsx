@@ -50,13 +50,15 @@ export interface PromotionAssetPanelProps<T> {
   onPageChange: (page: number) => void;
   changePageSize: (size: number) => void;
   initialItems: T[];
+  /** 서버 렌더가 받은 전체 건수. 그 조회가 실패했으면 null(모름) — 1쪽 목록의 길이는 전체 건수가 아니다. */
+  initialTotal: number | null;
   coordination: PromotionWriteCoordination;
 }
 
 /** 자산 패널이 셸에 돌려주는 것 — 셸이 한 업무 목록(WorkListPage)에 조립한다. */
 export interface PromotionAssetPanel {
-  /** 서버가 내려준 전체 건수(조회 실패면 0). */
-  total: number;
+  /** 서버가 내려준 전체 건수. 모르면(조회 실패, 첫 응답 전이고 서버 렌더 총계도 없음) undefined 이고 0 으로 채우지 않는다. */
+  total: number | undefined;
   error: unknown;
   createButton: React.ReactNode;
   table: React.ReactNode;

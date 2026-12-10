@@ -16,7 +16,7 @@ export interface GlobalErrorCopy {
  */
 export const GLOBAL_ERROR_COPY: Readonly<Record<AppLocale, GlobalErrorCopy>> = {
   ko: {
-    title: '치명적인 시스템 에러',
+    title: '일시적인 오류가 발생했습니다',
     description: '예상치 못한 문제가 발생하여 화면을 표시할 수 없습니다.',
     hiddenNotice: '오류 세부 정보는 안전하게 숨겨졌습니다.',
     referenceLabel: '문의할 때 오류 참조 번호를 알려 주세요:',
@@ -24,10 +24,10 @@ export const GLOBAL_ERROR_COPY: Readonly<Record<AppLocale, GlobalErrorCopy>> = {
     retry: '다시 시도',
   },
   en: {
-    title: 'Critical system error',
+    title: 'A temporary error occurred',
     description: 'An unexpected problem prevented this screen from displaying.',
     hiddenNotice: 'Error details have been safely hidden.',
-    referenceLabel: 'Share this error reference number when contacting support:',
+    referenceLabel: 'Share this error reference number when you ask for help:',
     retry: 'Try again',
   },
 };

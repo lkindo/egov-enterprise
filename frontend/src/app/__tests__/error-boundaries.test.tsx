@@ -76,14 +76,14 @@ describe('application error boundaries', () => {
 
     expect(screen.queryByText('ERR-42', { exact: false })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: '홈으로 이동' })).toHaveAttribute('href', '/');
-    // '기술 지원 문의' 는 도움말 기능의 셸 링크 기여다(슬롯 단계 PR-6) — 도움말이 빠진 생성물에는 안내와 링크가 함께 없어야 한다.
+    // '도움말' 링크는 도움말 기능의 셸 링크 기여다(슬롯 단계 PR-6) — 도움말이 빠진 생성물에는 링크가 없어야 한다.
+    //   없는 조직(기술 지원팀)에 문의하라는 안내는 어느 구성에도 없다.
     if (inProjection('frontend/src/extensions/help/shell-links.ts')) {
-      expect(screen.getByText('문제가 지속된다면 기술 지원팀에 문의하세요')).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /기술 지원 문의하기/ })).toHaveAttribute('href', '/help');
+      expect(screen.getByRole('link', { name: /도움말$/ })).toHaveAttribute('href', '/help');
     } else {
-      expect(screen.queryByText('문제가 지속된다면 기술 지원팀에 문의하세요')).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: /기술 지원 문의하기/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /도움말$/ })).not.toBeInTheDocument();
     }
+    expect(screen.queryByText(/지원팀/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(refetch).not.toHaveBeenCalled();
     expect(reset).toHaveBeenCalled();

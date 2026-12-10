@@ -345,6 +345,8 @@ describe('address-book form validation contract', () => {
     expect(submit).toBeDisabled();
     expect(submit).toHaveAttribute('aria-busy', 'true');
     expect(submit).toHaveAccessibleName('저장 중...');
+    // 글자와 aria-busy 가 상태를 말한다 — 진행 문구 자체를 깜빡이지 않는다.
+    expect(within(submit).getByText('저장 중...')).not.toHaveClass('animate-pulse');
     resolveUpdate();
     await waitFor(() => expect(mocks.push).toHaveBeenCalled());
   });

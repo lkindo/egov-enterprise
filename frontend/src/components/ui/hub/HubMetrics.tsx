@@ -44,7 +44,7 @@ export function HubMetricCard({
     )}>
       <div className="flex justify-between items-start mb-8 relative z-10">
         <div className={cn(
-          "w-12 h-12 rounded-lg flex items-center justify-center shadow-xl border border-border/10 group-hover:rotate-12 transition-transform", 
+          "w-12 h-12 rounded-lg flex items-center justify-center shadow-xl border border-border/10",
           iconBgMap[color]
         )}>
           <Icon size={22} />
@@ -72,7 +72,7 @@ export function HubMetricCard({
           {title}
         </p>
       </div>
-      <div className="absolute right-[-14%] bottom-[-14%] opacity-[0.015] group-hover:rotate-12 transition-all duration-1000 grayscale pointer-events-none">
+      <div className="absolute right-[-14%] bottom-[-14%] opacity-[0.015] grayscale pointer-events-none">
         <Icon size={180} />
       </div>
     </div>

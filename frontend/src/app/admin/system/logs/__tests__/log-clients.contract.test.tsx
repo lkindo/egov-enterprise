@@ -277,6 +277,23 @@ describe('dedicated system log clients generated-DTO contracts', () => {
     }
   });
 
+  // 접속 방법 열은 아는 코드를 한국어로 보이고(WEB → 웹) 모르는 코드는 원문 그대로다. 현재 쪽 CSV 는 머리글만 같은 이름이고 값은 원문 코드다.
+  it('LGN 접속 방법은 화면에서 한국어로 보이고, 현재 쪽 CSV 는 같은 머리글 이름에 원문 코드를 싣는다', () => {
+    clientHarness.queryData = pageOf({ ...LOGIN_ROW, loginMthd: 'WEB' });
+    clientHarness.latestExportProps = undefined;
+    render(<SystemLogsLoginClient />);
+
+    const table = within(screen.getByTestId('data-table'));
+    expect(table.getByText('웹')).toBeInTheDocument();
+    expect(table.queryByText('WEB')).toBeNull();
+
+    const exportProps = clientHarness.latestExportProps as { headers: { label: string; key: string }[]; data: { loginMthd?: string }[] } | undefined;
+    if (!exportProps) throw new Error('DataExportExcel was not rendered');
+    expect(exportProps.headers).toContainEqual({ label: '접속 방법', key: 'loginMthd' });
+    expect(exportProps.headers.map((header) => header.label)).not.toContain('구분');
+    expect(exportProps.data[0]?.loginMthd).toBe('WEB');
+  });
+
   it('LGN 실패 사유 코드는 관리자가 읽을 말로 보이고, 원문은 title 로 남는다 (DIP S6 ⑤)', () => {
     clientHarness.queryData = pageOf({ ...LOGIN_ROW, errorCode: 'POLICY_IP' });
     render(<SystemLogsLoginClient />);
@@ -353,7 +370,7 @@ const CLUSTER_CASES: ClusterCase[] = [
     row: LOGIN_ROW,
     method: 'getLoginLogs',
     // [Wave 4] 발생시점은 서버가 접속일시(ix_tb_login_log_crt_dt)로 목록 전체를 정렬한다. 나머지는 인덱스가 없어 현재 페이지 정렬이다.
-    sortKeys: { 사용자ID: 'loginId', 구분: 'loginMthd' },
+    sortKeys: { 사용자ID: 'loginId', '접속 방법': 'loginMthd' },
     serverSortKeys: { 발생시점: 'crtDt' },
   },
   {

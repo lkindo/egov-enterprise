@@ -34,6 +34,7 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
+import { loginMethodLabel } from '@/lib/login-method-label';
 import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 
 const logCategories = [
@@ -240,10 +241,10 @@ export default function LogDashboardClient({
           className: ''
         },
         {
-          header: '구분',
+          header: '접속 방법',
           accessor: (item: IntegratedLogRow) => (
             <span className="inline-flex w-fit items-center rounded border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-              {item.loginMthd || '-'}
+              {item.loginMthd ? loginMethodLabel(item.loginMthd) : '-'}
             </span>
           ),
           className: ''

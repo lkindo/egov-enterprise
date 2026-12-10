@@ -281,7 +281,8 @@ describe('Header account navigation authorization', () => {
     expect(current).toHaveAttribute('aria-current', 'true');
     expect(current).toHaveClass('bg-primary/10', 'font-bold', 'text-foreground');
     expect([...current.classList].filter((name) => name.startsWith('dark:') || /surface-inverse|shadow-/.test(name))).toEqual([]);
-    const icon = current.querySelector('[data-testid="icon-layoutgrid"]');
+    // 레거시 경로는 아이콘 규칙에 없어 번호(1000000)와 무관하게 대체 점이다.
+    const icon = current.querySelector('[data-testid="icon-circledot"]');
     expect(icon).toHaveClass('text-primary');
     expect(icon).not.toHaveClass('scale-110');
     const other = screen.getByRole('button', { name: '참여 메뉴 보기' });

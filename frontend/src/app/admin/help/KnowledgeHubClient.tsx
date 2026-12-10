@@ -375,8 +375,8 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
           {/*
             [2026-10-26 ADR-0043 UX-10] FAQ 탭에서 글을 쓸 수 없는 사람에게 막다른 길 대신 질문할 곳을 알린다. 탭 전환은 화면 안 동작이라
             단추로 둔다(허브 URL 은 tab 하나만 싣는다 — HUB_PARAM_KEYS).
-            [NAV-11] 같은 Q&A 게시판에 입구가 둘(지식 허브 질의응답·도움말 센터 1:1 문의)이고 두 화면이 서로를 안내하지 않았다 — 나만 볼
-            문의의 자리를 알린다. 도움말 센터는 도움말 기능의 화면이라, 그 기능을 고르지 않은 구성에서는 안내 문장과 링크가 함께 빠진다.
+            [NAV-11] 같은 Q&A 게시판에 입구가 둘(지식 허브 질의응답·도움말 1:1 문의)이고 두 화면이 서로를 안내하지 않았다 — 나만 볼
+            문의의 자리를 알린다. 도움말(/help)은 도움말 기능의 화면이라, 그 기능을 고르지 않은 구성에서는 안내 문장과 링크가 함께 빠진다.
           */}
           {activeCategory === 'FAQ' && !isBoardMetaPending && !canWriteHere && (
             <p role="note" className="rounded-md border border-border bg-muted/40 px-[var(--filter-pad)] py-2 text-[length:var(--font-size-body)] text-muted-foreground">
@@ -387,7 +387,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
               에 남겨 주세요.
               {/* reusable-base:help:start */}
               {' '}나만 볼 문의는{' '}
-              <Link href="/help" className="font-medium text-primary underline underline-offset-2 hover:text-primary/80">도움말 센터의 1:1 문의</Link>
+              <Link href="/help" className="font-medium text-primary underline underline-offset-2 hover:text-primary/80">도움말 1:1 문의</Link>
               를 이용하세요.
               {/* reusable-base:help:end */}
             </p>
@@ -398,7 +398,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
               {boardMeta?.prvtPstPlcyCd === 'NONE' ? '이 탭에 쓴 질문은 로그인한 모든 사용자가 볼 수 있습니다. ' : null}
               {/* reusable-base:help:start */}
               나만 볼 문의는{' '}
-              <Link href="/help" className="font-medium text-primary underline underline-offset-2 hover:text-primary/80">도움말 센터의 1:1 문의</Link>
+              <Link href="/help" className="font-medium text-primary underline underline-offset-2 hover:text-primary/80">도움말 1:1 문의</Link>
               를 이용하세요.
               {/* reusable-base:help:end */}
             </p>

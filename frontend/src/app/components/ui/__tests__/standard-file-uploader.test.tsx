@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { selectInputFiles } from '@/lib/attachments/select-input-files';
 import { StandardFileUploader } from '../standard-file-uploader';
 
 const toastMocks = vi.hoisted(() => ({
@@ -9,6 +10,8 @@ const toastMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../toast', () => ({ useToast: () => toastMocks }));
+// jsdom 에는 DataTransfer 가 없어 입력 선택을 실제로 쓸 수 없다 — 업로더가 무엇을 투영하는지만 본다(실동작은 E2E).
+vi.mock('@/lib/attachments/select-input-files', () => ({ selectInputFiles: vi.fn() }));
 
 afterEach(() => {
   vi.useRealTimers();
@@ -245,5 +248,97 @@ describe('StandardFileUploader', () => {
     expect(screen.queryByText('added.pdf')).not.toBeInTheDocument();
     expect(screen.queryByText('dropped.pdf')).not.toBeInTheDocument();
     expect(onFilesChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+/*
+  입력 선택은 화면 목록의 투영이다 — 목록을 바꾸는 모든 경로가 끝에 이 업로더의 입력으로 목록과 같은 파일(순서 포함)을 투영한다.
+  File 은 열거 속성이 없어 깊은 비교로는 서로 다른 파일도 같다고 본다 — 파일마다 같은 객체인지 본다.
+*/
+describe('StandardFileUploader 입력 선택 투영', () => {
+  function listedNames() {
+    return screen.queryAllByRole('button', { name: / 첨부 파일 삭제$/ })
+      .map((button) => button.getAttribute('aria-label')!.replace(/ 첨부 파일 삭제$/, ''));
+  }
+
+  function expectProjected(expected: File[]) {
+    const [target, projected] = vi.mocked(selectInputFiles).mock.lastCall ?? [];
+    expect(target).toBe(input());
+    expect(projected?.map((f) => f.name)).toEqual(expected.map((f) => f.name));
+    expected.forEach((f, index) => expect(projected?.[index]).toBe(f));
+    expect(listedNames()).toEqual(expected.map((f) => f.name));
+  }
+
+  it('나눠 고르면 입력 선택은 이번 선택이 아니라 지금까지 붙은 목록 전체다', () => {
+    const first = file('a.txt', 'text/plain');
+    const second = file('b.txt', 'text/plain');
+    render(<StandardFileUploader />);
+
+    fireEvent.change(input(), { target: { files: [first] } });
+    expectProjected([first]);
+    fireEvent.change(input(), { target: { files: [second] } });
+    expectProjected([first, second]);
+  });
+
+  it('드롭한 파일도 입력 선택에 실린다', () => {
+    const selected = file('picked.txt', 'text/plain');
+    const dropped = file('dropped.txt', 'text/plain');
+    render(<StandardFileUploader />);
+
+    fireEvent.change(input(), { target: { files: [selected] } });
+    fireEvent.drop(dropZone(), { dataTransfer: { files: [dropped] } });
+
+    expectProjected([selected, dropped]);
+  });
+
+  it('삭제하면 입력 선택이 남은 목록이 되고, 다 지우면 빈 선택이다', () => {
+    const first = file('a.txt', 'text/plain');
+    const second = file('b.txt', 'text/plain');
+    const onFilesChange = vi.fn();
+    render(<StandardFileUploader onFilesChange={onFilesChange} />);
+    fireEvent.change(input(), { target: { files: [first, second] } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'a.txt 첨부 파일 삭제' }));
+    expectProjected([second]);
+    fireEvent.click(screen.getByRole('button', { name: 'b.txt 첨부 파일 삭제' }));
+    expectProjected([]);
+    expect(onFilesChange).toHaveBeenCalledTimes(3);
+  });
+
+  it('전부 거부된 선택은 목록을 바꾸지 않되 입력 선택을 목록으로 다시 쓴다', () => {
+    const kept = file('kept.pdf', 'application/pdf');
+    const onFilesChange = vi.fn();
+    render(<StandardFileUploader accept=".pdf" onFilesChange={onFilesChange} />);
+
+    fireEvent.change(input(), { target: { files: [file('first.exe', 'application/octet-stream')] } });
+    expect(selectInputFiles).toHaveBeenCalledTimes(1);
+    expectProjected([]);
+
+    fireEvent.change(input(), { target: { files: [kept] } });
+    vi.mocked(selectInputFiles).mockClear();
+    fireEvent.change(input(), { target: { files: [file('second.exe', 'application/octet-stream')] } });
+
+    expect(selectInputFiles).toHaveBeenCalledTimes(1);
+    expectProjected([kept]);
+    // 목록이 그대로인 선택은 부모에 알리지 않는다.
+    expect(onFilesChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('일부만 받은 선택은 받은 파일만 입력 선택에 남는다', () => {
+    const accepted = file('ok.pdf', 'application/pdf');
+    render(<StandardFileUploader accept=".pdf" />);
+
+    fireEvent.change(input(), { target: { files: [accepted, file('bad.exe', 'application/octet-stream')] } });
+
+    expectProjected([accepted]);
+  });
+
+  it('maxFiles 를 넘긴 선택은 자른 목록만 입력 선택에 남는다', () => {
+    const files = [file('one.txt', 'text/plain'), file('two.txt', 'text/plain'), file('three.txt', 'text/plain')];
+    render(<StandardFileUploader maxFiles={2} />);
+
+    fireEvent.change(input(), { target: { files } });
+
+    expectProjected(files.slice(0, 2));
   });
 });

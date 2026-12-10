@@ -22,7 +22,7 @@ export default async function SmsAdminPage() {
 
   // 클라이언트가 useSearchParams(페이지 URL 동기화)를 쓰므로 Suspense 경계를 둔다.
   return (
-    <Suspense fallback={<div className="p-24 text-center text-xs font-bold tracking-widest text-muted-foreground animate-pulse"><h1 className="sr-only">SMS 발송 내역을 불러오는 중</h1>발송 내역을 불러오는 중입니다...</div>}>
+    <Suspense fallback={<div className="p-24 text-center text-xs font-bold tracking-widest text-muted-foreground"><h1 className="sr-only">SMS 발송 내역을 불러오는 중</h1>발송 내역을 불러오는 중입니다...</div>}>
       <SmsAdminClient initialSmsList={initialSmsList} />
     </Suspense>
   );

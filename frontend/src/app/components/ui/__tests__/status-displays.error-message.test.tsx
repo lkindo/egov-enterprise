@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { EmptyStateDisplay, ErrorStateDisplay } from '../status-displays';
 
@@ -27,6 +27,8 @@ describe('ErrorStateDisplay 다시 시도 단추', () => {
       expect(retry).not.toHaveClass('hover:bg-surface-inverse');
       expect(retry).not.toHaveClass('hover:text-surface-inverse-foreground');
       expect(retry).not.toHaveClass('dark:hover:bg-accent');
+      // 회전은 진행 중(스피너)만 말한다 — 재시도 아이콘은 호버에 돌지 않는다.
+      expect(within(retry).getByTestId('icon-refreshcw').getAttribute('class') ?? '').not.toMatch(/hover:-?rotate/);
     }
   });
 });

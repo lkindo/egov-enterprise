@@ -19,6 +19,9 @@ export default async function BannerAdminPage() {
   // [Eliminating Waterfalls] 병렬 데이터 호출
   let initialBanners: Banner[] = [];
   let initialPopups: Popup[] = [];
+  // 실패하면 null(모름)로 남긴다 — 빈 1쪽 목록이 '0건'으로 읽히지 않게 한다.
+  let initialBannerTotal: number | null = null;
+  let initialPopupTotal: number | null = null;
 
   try {
     const [bannersRes, popupsRes] = await Promise.all([
@@ -32,6 +35,8 @@ export default async function BannerAdminPage() {
      */
     initialBanners = bannersRes?.list ?? [];
     initialPopups = popupsRes?.list ?? [];
+    initialBannerTotal = bannersRes?.total ?? null;
+    initialPopupTotal = popupsRes?.total ?? null;
   } catch (error: unknown) {
     // 만약 401 에러(인증 만료)라면 로그인 페이지로 리다이렉트
     const status = (error as { response?: { status?: number } })?.response?.status;
@@ -51,6 +56,8 @@ export default async function BannerAdminPage() {
       <BannerAdminClient
         initialBanners={initialBanners}
         initialPopups={initialPopups}
+        initialBannerTotal={initialBannerTotal}
+        initialPopupTotal={initialPopupTotal}
       />
     </Suspense>
   );

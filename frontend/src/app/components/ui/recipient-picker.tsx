@@ -355,7 +355,7 @@ export function RecipientPicker({
           </p>
           <div className="bg-card border rounded-lg min-h-[260px] max-h-[320px] overflow-y-auto">
             {userSearchState === 'loading' ? (
-              <div className="p-8 text-center text-sm text-muted-foreground animate-pulse font-medium" role="status">검색 중…</div>
+              <div className="p-8 text-center text-sm text-muted-foreground font-medium" role="status">검색 중…</div>
             ) : userSearchState === 'error' ? (
               <div role="alert" className="p-8 text-center text-sm font-bold text-destructive-emphasis">
                 사용자 검색에 실패했습니다. 잠시 후 다시 시도해 주세요.
@@ -402,7 +402,7 @@ export function RecipientPicker({
         <TabPanel id="recipient-panel-department" aria-labelledby="recipient-tab-department" className="space-y-3">
           <label htmlFor="recipient-department" className="block text-xs font-bold text-muted-foreground">부서 선택</label>
           {departmentsState === 'loading' ? (
-            <div className="text-sm text-muted-foreground animate-pulse" role="status">부서를 불러오는 중…</div>
+            <div className="text-sm text-muted-foreground" role="status">부서를 불러오는 중…</div>
           ) : departmentsState === 'error' ? (
             <div role="alert" className="flex flex-wrap items-center gap-3 text-sm font-bold text-destructive-emphasis">
               부서 목록을 불러오지 못했습니다.
@@ -453,7 +453,7 @@ export function RecipientPicker({
           )}
           <div className="bg-card border rounded-lg min-h-[200px] max-h-[280px] overflow-y-auto">
             {departmentMembersState === 'loading' ? (
-              <div className="p-8 text-center text-sm text-muted-foreground animate-pulse font-medium" role="status">소속 인원을 불러오는 중…</div>
+              <div className="p-8 text-center text-sm text-muted-foreground font-medium" role="status">소속 인원을 불러오는 중…</div>
             ) : departmentMembersState === 'error' ? (
               <div role="alert" className="p-8 text-center text-sm font-bold text-destructive-emphasis">소속 인원을 불러오지 못했습니다.</div>
             ) : departmentMembersState === 'done' && departmentRecipients.length === 0 ? (
@@ -495,7 +495,7 @@ export function RecipientPicker({
         <TabPanel id="recipient-panel-addressbook" aria-labelledby="recipient-tab-addressbook" className="space-y-3">
           <label htmlFor="recipient-address-book" className="block text-xs font-bold text-muted-foreground">주소록 선택</label>
           {booksState === 'loading' ? (
-            <div className="text-sm text-muted-foreground animate-pulse" role="status">주소록을 불러오는 중…</div>
+            <div className="text-sm text-muted-foreground" role="status">주소록을 불러오는 중…</div>
           ) : booksState === 'error' ? (
             <div role="alert" className="flex flex-wrap items-center gap-3 text-sm font-bold text-destructive-emphasis">
               주소록을 불러오지 못했습니다.
@@ -519,7 +519,7 @@ export function RecipientPicker({
           )}
           <div className="bg-card border rounded-lg min-h-[220px] max-h-[300px] overflow-y-auto">
             {membersState === 'loading' ? (
-              <div className="p-8 text-center text-sm text-muted-foreground animate-pulse" role="status">명함을 불러오는 중…</div>
+              <div className="p-8 text-center text-sm text-muted-foreground" role="status">명함을 불러오는 중…</div>
             ) : membersState === 'error' ? (
               <div role="alert" className="p-8 text-center text-sm font-bold text-destructive-emphasis">주소록 명함을 불러오지 못했습니다.</div>
             ) : membersState === 'done' && members.length === 0 ? (

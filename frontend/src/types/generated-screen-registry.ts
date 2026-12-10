@@ -1199,7 +1199,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   },
   {
     "route": "/help",
-    "label": "도움말 센터",
+    "label": "도움말",
     "labelSource": "route-ledger",
     "shellAccess": "authenticated",
     "dynamic": false,

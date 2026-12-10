@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,11 +8,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * 미수집 축(uninstrumented)은 쓰는 쪽이 없는 집계다. 빈 결과를 '선택한 기간에 없다' 고 하면 기간을 바꾸면 나온다는 뜻이 되고, 요약에
  * 0 을 찍으면 측정하지 않은 값을 0 건으로 말한다. 지금 그 표시를 쓰는 제품 기여가 없어도 슬롯 계약에는 남아 있으므로, 셸이 그 표시를
  * 읽는 방식을 기능 기여와 무관하게 고정한다. 꺼진 기능 탭의 새로고침과 기능 탭 사이 이동도 탭이 둘 이상이어야 볼 수 있어 여기서 본다.
+ * 본문(body) 탭의 반출 잠금은 합성 본문 기여 하나로 본다 — 셸이 그 탭의 조회 상태로 잠근다.
  *
  * 셸 전용 시험이다 — 기능 레지스트리를 합성 기여로 대역한다. 통계 셸은 로그인 주체로 기여의 노출 술어를 판정하므로 그 권한을 가진
  * 주체를 대역한다(대역이 없으면 탭이 조용히 숨는다 — 그래서 탭의 존재를 양성으로 단언한다).
  */
-const loaders = vi.hoisted(() => ({ measured: vi.fn(), unmeasured: vi.fn() }));
+const loaders = vi.hoisted(() => ({ measured: vi.fn(), unmeasured: vi.fn(), body: vi.fn() }));
 const core = vi.hoisted(() => ({ getUserStats: vi.fn(), getConnectStats: vi.fn() }));
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), params: new URLSearchParams() }));
 // 주체 객체는 렌더마다 같아야 한다 — 셸이 주체로 보이는 탭을 메모한다.
@@ -74,6 +75,22 @@ vi.mock('@/extensions/generated-stats-panels', async () => {
         load: loaders.unmeasured,
         uninstrumented: true,
       },
+      {
+        placement: 'hub-tab',
+        kind: 'body',
+        icon: Box,
+        visibleWhen: { permissions: ['STATS_ADMIN_READ'] },
+        id: 'BODY',
+        order: 60,
+        label: '본문 축',
+        title: '본문 축 목록',
+        basis: '집계 기준: 합성 본문 축',
+        queryKey: ['test-stats-body'],
+        load: loaders.body,
+        Body: ({ query }: { query: { isError: boolean } }) => <p>{query.isError ? '합성 본문 조회 실패' : '합성 본문'}</p>,
+        exportRows: (data: unknown) => (data as Record<string, unknown>[] | undefined) ?? [],
+        exportHeaders: [{ label: '번호', key: 'id' }],
+      },
     ]],
   };
 });
@@ -111,10 +128,12 @@ function summaryValue(title: string): string {
 describe('통계 허브 기능 series 탭 — 측정 축과 미수집 축', () => {
   beforeEach(() => {
     exported.props = undefined;
+    nav.params = new URLSearchParams();
     nav.push.mockReset();
     nav.replace.mockReset();
     loaders.measured.mockReset().mockResolvedValue([]);
     loaders.unmeasured.mockReset().mockResolvedValue([]);
+    loaders.body.mockReset().mockResolvedValue([]);
     core.getUserStats.mockReset().mockResolvedValue({ inqCnt: [], crtCnt: [], mdfcnCnt: [], delCnt: [] });
     core.getConnectStats.mockReset().mockResolvedValue([]);
   });
@@ -195,5 +214,39 @@ describe('통계 허브 기능 series 탭 — 측정 축과 미수집 축', () =
     expect(nav.push).toHaveBeenCalledTimes(1);
     expect(nav.push).toHaveBeenCalledWith('/admin/stats/measured', { scroll: false });
     expect(nav.replace).not.toHaveBeenCalled();
+  });
+
+  // 반출은 지금 조회 결과의 행만 낸다 — 첫 응답 전의 빈 행·다시 읽기에 실패한 뒤 남은 행을 내보내지 않는다.
+  it('본문 탭의 반출은 첫 응답 전에 잠기고 응답 뒤 풀리며, 다시 읽기에 실패하면 남은 행이 있어도 잠긴다', async () => {
+    let release!: (rows: unknown) => void;
+    loaders.body.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    nav.params = new URLSearchParams('tab=BODY');
+    renderHub('MEASURED');
+
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('본문 축 목록');
+    await waitFor(() => expect(loaders.body).toHaveBeenCalledTimes(1));
+    expect(exported.props).toMatchObject({ disabled: true, data: [] });
+
+    await act(async () => release([{ id: 7 }]));
+    await waitFor(() => expect(exported.props).toMatchObject({ disabled: false, data: [{ id: 7 }] }));
+
+    loaders.body.mockRejectedValueOnce(new Error('조회 실패'));
+    fireEvent.click(screen.getByRole('button', { name: /통계 새로고침$/ }));
+
+    await waitFor(() => expect(exported.props?.disabled).toBe(true));
+    expect(exported.props?.data).toEqual([{ id: 7 }]);
+  });
+
+  it.each([
+    ['첫 조회가 실패하면 잠긴다', () => loaders.body.mockRejectedValue(new Error('조회 실패')), true],
+    ['확인된 0건이면 열려 있다', () => loaders.body.mockResolvedValue([]), false],
+  ] as const)('본문 탭의 반출은 %s', async (_label, arrange, disabled) => {
+    arrange();
+    nav.params = new URLSearchParams('tab=BODY');
+    renderHub('MEASURED');
+
+    await waitFor(() => expect(loaders.body).toHaveBeenCalledTimes(1));
+    if (disabled) expect(await screen.findByText('합성 본문 조회 실패')).toBeInTheDocument();
+    await waitFor(() => expect(exported.props).toMatchObject({ disabled, data: [] }));
   });
 });

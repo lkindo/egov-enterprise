@@ -186,5 +186,8 @@ describe('r6 accessibility regressions', () => {
     expect(forcedColors).toMatch(/\[aria-current="true"\][\s\S]*outline:\s*2px solid Highlight/);
     // 포인터로 가리킨 목록 항목(data-highlighted)도 강제 색상에서 표시가 남는다(Codex 검토 3회차).
     expect(forcedColors).toMatch(/\[role="option"\]\[data-highlighted\]\s*\{[^}]*outline:\s*2px dashed Highlight/);
+    // 눌림(aria-pressed)은 윤곽선이 아니라 시스템 색 면이고, 자손 글자와 윤곽선 색도 시스템 색이다.
+    expect(forcedColors).toMatch(/:root \[aria-pressed="true"\]\s*\{\s*background-color:\s*Highlight;\s*color:\s*HighlightText;\s*outline-color:\s*CanvasText;/);
+    expect(forcedColors).toMatch(/:root \[aria-pressed="true"\] \*\s*\{\s*color:\s*HighlightText;/);
   });
 });

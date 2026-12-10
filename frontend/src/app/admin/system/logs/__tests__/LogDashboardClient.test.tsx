@@ -29,6 +29,7 @@ const dashboardHarness = vi.hoisted(() => ({
   page: 1,
   queryData: undefined as unknown,
   latestQueryOptions: undefined as unknown,
+  latestTableProps: undefined as unknown,
   setCategory: vi.fn(),
   setPage: vi.fn(),
   refetch: vi.fn(),
@@ -119,6 +120,7 @@ vi.mock('@/components/ui/button', () => ({
 vi.mock('@/app/components/ui/standard-data-table', () => ({
   StandardDataTable: (rawProps: unknown) => {
     const props = rawProps as MockTableProps;
+    dashboardHarness.latestTableProps = props;
     return (
       <div data-testid="dashboard-table">
         {props.data.length === 0 ? <p data-testid="dashboard-empty">{props.emptyMessage}</p> : null}
@@ -374,6 +376,24 @@ describe('integrated log dashboard contracts', () => {
     for (const value of ['20260813101112', 'web-admin', '/api/v1/orders/42', '10.0.0.3', '37']) {
       expect(row.getByText(value)).toBeInTheDocument();
     }
+  });
+
+  // 로그인로그 분류의 접속 방법 열은 아는 코드를 한국어로 보이고(WEB → 웹) 모르는 코드는 원문 그대로다.
+  it.each([
+    ['WEB', '웹'],
+    ['LOGIN', 'LOGIN'],
+  ] as const)('LGN 분류의 접속 방법 열은 %s 를 %s 로 보인다', async (code, shown) => {
+    dashboardHarness.activeCategory = 'LGN';
+    dashboardHarness.queryData = pageOf({ ...LOGIN_ROW, loginMthd: code });
+
+    await renderDashboard();
+
+    const headers = (dashboardHarness.latestTableProps as MockTableProps).columns.map((column) => column.header);
+    expect(headers).toContain('접속 방법');
+    expect(headers).not.toContain('구분');
+    const row = within(screen.getByTestId('dashboard-row'));
+    expect(row.getByText(shown)).toBeInTheDocument();
+    if (shown !== code) expect(row.queryByText(code)).toBeNull();
   });
 
   it('uses webLogSn as the WEB detail identifier', async () => {

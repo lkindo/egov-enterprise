@@ -1,7 +1,7 @@
 /**
  * 셸 링크·머리글 위젯 슬롯의 렌더 계약(슬롯 단계 PR-6).
  *
- * 머리글의 도움말 아이콘, 바닥글의 '고객지원', 머리글의 알림 벨은 셸 파일의 마커 블록이 아니라 기능의 슬롯 기여다
+ * 머리글의 도움말 아이콘, 바닥글의 '도움말', 머리글의 알림 벨은 셸 파일의 마커 블록이 아니라 기능의 슬롯 기여다
  * (src/extensions/help/shell-links.ts · src/extensions/notification/header-widgets.ts). 셸은 레지스트리를 읽어 그린다.
  * 여기서 고정하는 것:
  *  - 기여가 있으면 셸이 그 항목을 종전과 같은 자리·모양으로 그린다(머리글 링크는 아이콘 단추로 md 이상에서만 보인다).
@@ -14,7 +14,7 @@
  * 이 파일은 레지스트리와 알림 벨 컴포넌트를 정적으로 import 하지 않는다 — 그래야 기여가 빠진 생성물에서도 연쇄로 지워지지 않고 돈다.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserInfo } from '@/services/foundation/auth/authService';
 import { inProjection } from '@/test-utils/projection';
@@ -89,20 +89,23 @@ describe('셸 링크·머리글 위젯 슬롯', () => {
     renderHeader();
     render(<Footer />);
 
+    // 머리글과 바닥글 링크가 같은 이름(도움말)이라 영역으로 나눠 찾는다.
+    const banner = within(screen.getByRole('banner'));
+    const contentinfo = within(screen.getByRole('contentinfo'));
     if (inProjection(HELP)) {
-      const headerLink = screen.getByRole('link', { name: '도움말' });
+      const headerLink = banner.getByRole('link', { name: '도움말' });
       expect(headerLink).toHaveAttribute('href', '/help');
       expect(headerLink).toHaveAttribute('title', '도움말');
       expect(headerLink).toHaveClass('hidden', 'md:flex', 'text-muted-foreground');
       expect(headerLink.firstElementChild, '머리글 링크는 아이콘 단추다').not.toBeNull();
       // 자리는 종전과 같다 — 통합 검색 뒤, 테마 전환 앞.
-      expect(precedes(screen.getByRole('link', { name: '통합 검색' }), headerLink)).toBe(true);
-      expect(precedes(headerLink, screen.getByRole('button', { name: '테마 변경' }))).toBe(true);
+      expect(precedes(banner.getByRole('link', { name: '통합 검색' }), headerLink)).toBe(true);
+      expect(precedes(headerLink, banner.getByRole('button', { name: '테마 변경' }))).toBe(true);
 
-      expect(screen.getByRole('link', { name: '고객지원' })).toHaveAttribute('href', '/help');
+      expect(contentinfo.getByRole('link', { name: '도움말' })).toHaveAttribute('href', '/help');
     } else {
-      expect(screen.queryByRole('link', { name: '도움말' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: '고객지원' })).not.toBeInTheDocument();
+      expect(banner.queryByRole('link', { name: '도움말' })).not.toBeInTheDocument();
+      expect(contentinfo.queryByRole('link', { name: '도움말' })).not.toBeInTheDocument();
     }
   });
 

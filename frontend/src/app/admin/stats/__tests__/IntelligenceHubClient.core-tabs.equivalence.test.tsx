@@ -1,5 +1,5 @@
 import type React from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AxiosRequestConfig } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -250,6 +250,8 @@ describe('통계 허브 공통 탭', () => {
       expect(summaryValue('기간 합계')).toBe('0');
       expect(summaryValue('가장 많은 날')).toBe('없음');
       expect(screen.queryByText('미수집')).not.toBeInTheDocument();
+      // 확인된 0건은 실패가 아니다 — 반출을 잠그지 않는다.
+      expect(exported.props?.disabled).toBe(false);
     });
 
     /*
@@ -312,6 +314,8 @@ describe('통계 허브 공통 탭', () => {
       const alert = await screen.findByRole('alert');
       expect(summaryValue('기간 합계')).toBe('조회 실패');
       expect(screen.queryByRole('region', { name: '일자별 추이' })).not.toBeInTheDocument();
+      // 실패를 머리글만 있는 0행 파일로 내보내지 않는다.
+      expect(exported.props?.disabled).toBe(true);
 
       api.getRaw.mockClear();
       fireEvent.click(within(alert).getByRole('button', { name: '다시 시도 데이터 불러오기' }));
@@ -319,6 +323,37 @@ describe('통계 허브 공통 탭', () => {
       await waitFor(() => expect(tableRows()).toEqual([['2026-10-01', '8']]));
       expect(requestedUrls()).toEqual([URL.connect]);
       expect(summaryValue('기간 합계')).toBe('8');
+      expect(exported.props?.disabled).toBe(false);
+    });
+  });
+
+  /*
+   * 반출은 지금 조회 조건의 행만 낸다. 응답 전(첫 조회·새 기간)에는 행이 없을 뿐 0건이 아니고, 다시 읽기에 실패하면 남은 행은 지금
+   * 결과가 아니다 — 그동안 잠근다.
+   */
+  describe('반출 잠금', () => {
+    it('계열 탭의 반출은 응답 전에 잠기고 응답 뒤 풀리며, 다시 읽기에 실패하면 남은 행이 있어도 잠긴다', async () => {
+      responses.set(URL.connect, points(['2026-10-01', 4]));
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => { release = resolve; });
+      const respond = api.getRaw.getMockImplementation()!;
+      api.getRaw.mockImplementation(async (url, config) => {
+        if (url === URL.connect) await held;
+        return respond(url, config);
+      });
+      renderRoute(ScreenStatsPage, '/admin/stats/screen');
+
+      await waitFor(() => expect(requestedUrls()).toEqual([URL.connect]));
+      expect(exported.props).toMatchObject({ disabled: true, data: [] });
+
+      await act(async () => release());
+      await waitFor(() => expect(exported.props).toMatchObject({ disabled: false, data: [{ date: '2026-10-01', value: 4 }] }));
+
+      failures.set(URL.connect, 1);
+      fireEvent.click(screen.getByRole('button', { name: /통계 새로고침$/ }));
+
+      await waitFor(() => expect(exported.props?.disabled).toBe(true));
+      expect(exported.props?.data).toEqual([{ date: '2026-10-01', value: 4 }]);
     });
   });
 
