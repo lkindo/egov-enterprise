@@ -133,9 +133,9 @@ describe('r6 accessibility regressions', () => {
     // [파일, 그 단추 class 만 갖는 토큰들] — 토큰이 모두 든 class 문자열은 파일마다 정확히 하나다.
     const buttons: Array<[file: string, marker: string[]]> = [
       ['app/note/NoteComposeModal.tsx', ['ml-1', 'hover:text-destructive-emphasis']],
-      ['components/admin/user/UserManageForm.tsx', ['flex-1', 'hover:bg-surface-inverse', 'cursor-pointer']],
-      ['components/admin/user/DepartmentForm.tsx', ['flex-1', 'hover:bg-surface-inverse', 'cursor-pointer']],
-      ['app/admin/security/group/SecurityGroupClient.tsx', ['flex-1', 'hover:bg-surface-inverse', 'cursor-pointer']],
+      ['components/admin/user/UserManageForm.tsx', ['flex-1', 'hover:bg-muted', 'cursor-pointer']],
+      ['components/admin/user/DepartmentForm.tsx', ['flex-1', 'hover:bg-muted', 'cursor-pointer']],
+      ['app/admin/security/group/SecurityGroupClient.tsx', ['flex-1', 'hover:bg-muted', 'cursor-pointer']],
     ];
     // 노트 화면은 생성물의 기능 선택에 따라 빠질 수 있다.
     // core 소유 3행(사용자·부서·보안 그룹 폼)은 늘 남아 이 단언이 공허해지지 않는다.

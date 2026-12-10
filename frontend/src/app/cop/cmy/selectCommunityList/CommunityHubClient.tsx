@@ -105,7 +105,7 @@ export default function CommunityHubClient({
       accessor: (item) => (
         <Button asChild size="icon" className="rounded-[var(--radius-hub-item)] bg-muted border border-border/60 text-foreground hover:bg-surface-inverse hover:text-surface-inverse-foreground transition-all group">
           <Link href={`/cop/cmy/selectCommunityDetail/${item.cmntySn}`} aria-label={`${item.cmntyNm || '커뮤니티'} 상세 보기`}>
-            <ChevronRight size={18} aria-hidden="true" className="group-hover:translate-x-1 transition-transform" />
+            <ChevronRight size={18} aria-hidden="true" />
           </Link>
         </Button>
       )

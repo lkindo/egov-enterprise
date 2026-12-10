@@ -534,7 +534,7 @@ export default function SmsAdminClient({
 
       {/* Send Message Composition Dialog */}
       <Dialog open={isSendOpen} onOpenChange={(open) => { if (open) handleSendOpenChange(true); else unsavedGuard.requestClose(); }}>
-        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto rounded-lg p-0 border-none shadow-[0_40px_100px_-20px_rgba(0,0,0,0.5)] bg-card/95 backdrop-blur-3xl">
+        <DialogContent onInputCapture={unsavedGuard.trackInput} onChangeCapture={unsavedGuard.trackInput} className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto rounded-lg p-0 border-none bg-card/95 backdrop-blur-3xl">
           <Form {...form}>
             <form
               noValidate
@@ -706,7 +706,7 @@ export default function SmsAdminClient({
                   type="submit"
                   disabled={isSending || form.formState.isSubmitting}
                   aria-busy={isSending || form.formState.isSubmitting}
-                  className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-xs tracking-[0.3em] shadow-2xl hover:bg-primary hover:text-primary-foreground transition-all hover:-translate-y-1 active:scale-95 flex items-center gap-3 flex-1"
+                  className="px-16 bg-surface-inverse border-none text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-xs tracking-[0.3em] shadow-2xl hover:bg-primary hover:text-primary-foreground transition-colors flex items-center gap-3 flex-1"
                 >
                   {isSending ? <RefreshCcw size={18} className="animate-spin" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
                   {isSending ? '발송 중…' : '발송'}

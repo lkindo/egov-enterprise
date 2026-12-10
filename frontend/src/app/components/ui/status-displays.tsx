@@ -36,19 +36,15 @@ export function ErrorStateDisplay({
       aria-live="assertive"
       className={cn("flex flex-col items-center justify-center gap-3 py-8 text-center", className)}
     >
-      {/* palette-frozen: bg-rose-50 bg-rose-900/10 border-rose-100 border-rose-900/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
-      <div className="w-16 h-16 bg-rose-50 dark:bg-rose-900/10 rounded-full flex items-center justify-center mb-2 relative border-4 border-rose-100 dark:border-rose-900/20 shadow-xl">
-        {/* palette-frozen: text-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
-        <AlertCircle size={36} className="text-rose-500" aria-hidden="true" />
+      <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mb-2 relative border-4 border-destructive/20">
+        <AlertCircle size={36} className="text-destructive-emphasis" aria-hidden="true" />
       </div>
       <div className="space-y-2">
-        {/* palette-frozen: text-rose-900 text-rose-400 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
-        <p className="text-xl font-bold text-rose-900 dark:text-rose-400 tracking-tighter whitespace-pre-line">데이터를 불러오지 못했습니다</p>
+        <p className="text-xl font-bold text-destructive-emphasis tracking-tighter whitespace-pre-line">데이터를 불러오지 못했습니다</p>
         {detailMessage ? (
-          // palette-frozen: bg-rose-50/50 bg-rose-900/5 border-rose-100 border-rose-900/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-          <div className="p-4 bg-rose-50/50 dark:bg-rose-900/5 rounded-lg border border-rose-100 dark:border-rose-900/20 inline-block">
-            {/* palette-frozen: text-rose-800 text-rose-300 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계) */}
-            <p className="text-xs font-medium text-rose-800 dark:text-rose-300 tracking-tight opacity-80">
+          <div className="p-4 bg-destructive/5 rounded-lg border border-destructive/20 inline-block">
+            {/* 상세 글자에 불투명도를 걸지 않는다 — 걸면 12px 글자가 다크에서 4.5:1 아래로 내려간다. */}
+            <p className="text-xs font-medium text-destructive-emphasis tracking-tight">
               {detailMessage}
             </p>
           </div>
@@ -68,8 +64,7 @@ export function ErrorStateDisplay({
             variant="outline"
             size="sm"
             data-testid="error-state-retry"
-            // 다크에서는 surface-inverse 가 card 와 같은 값이라 반전 호버가 보이지 않는다 — 다크 호버만 accent 면으로 둔다.
-            className="rounded-md text-xs px-4 hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground transition-colors group"
+            className="rounded-md text-xs px-4 transition-colors group"
             onClick={() => {
               if (onRetry) {
                 onRetry();
@@ -134,7 +129,7 @@ export function EmptyStateDisplay({
           size="sm"
           aria-label="목록 다시 불러오기"
           data-testid="empty-state-retry"
-          className="rounded-md text-xs px-4 hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground transition-colors group"
+          className="rounded-md text-xs px-4 transition-colors group"
           onClick={onRetry}
         >
           <RefreshCw size={14} className="mr-2 group-hover:rotate-180 transition-transform duration-700" aria-hidden="true" />

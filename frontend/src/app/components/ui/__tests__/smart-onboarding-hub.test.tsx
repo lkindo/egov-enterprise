@@ -80,6 +80,9 @@ describe('SmartOnboardingHub', () => {
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toHaveAccessibleDescription();
     expect(dialog).not.toHaveTextContent(/AI|Intelligence|실시간 시스템 관측|고객지원/);
+    // 기능 이름은 '사용 안내' 하나다 — 닫기도 같은 이름으로 부르고 다른 이름을 보이지 않는다.
+    expect(within(dialog).getByRole('button', { name: '사용 안내 닫기' })).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(/온보딩|플랫폼|스포트라이트/);
     expect(dialog).toContainElement(document.activeElement as HTMLElement);
     expect(dialog.className).toContain('overflow-y-auto');
   });
@@ -111,7 +114,7 @@ describe('SmartOnboardingHub', () => {
     const dialog = await openFromBanner();
     const hoverSurfaces = (element: HTMLElement) => element.className.split(/\s+/).filter((name) => name.startsWith('hover:bg-'));
 
-    for (const next of [/플랫폼 둘러보기/, /다음 기능/, /다음 기능/, /다음 기능/]) {
+    for (const next of [/둘러보기 시작/, /다음 기능/, /다음 기능/, /다음 기능/]) {
       fireEvent.click(within(dialog).getByRole('button', { name: next }));
     }
 
@@ -119,6 +122,20 @@ describe('SmartOnboardingHub', () => {
     expect(hoverSurfaces(within(dialog).getByRole('button', { name: /이전/ }))).toEqual(['hover:bg-surface-inverse-foreground/5']);
     // 기본 변형의 primary 호버 면이 남으면 호버 때 초록이 파랑으로 바뀌고 다크에서 글자 대비가 4.5:1 아래다.
     expect(hoverSurfaces(within(dialog).getByRole('button', { name: /시작하기/ }))).toEqual(['hover:bg-success/90']);
+  });
+
+  it('남색 창의 다음·시작 단추는 호버·누름 때 크기를 바꾸지 않는다', async () => {
+    render(<SmartOnboardingHub />);
+    const dialog = await openFromBanner();
+    const scaleTokens = (element: HTMLElement) => element.className.split(/\s+/).filter((name) => /(^|:)scale-/.test(name));
+
+    const start = within(dialog).getByRole('button', { name: /둘러보기 시작/ });
+    expect(scaleTokens(start)).toEqual([]);
+    fireEvent.click(start);
+    for (const next of [/다음 기능/, /다음 기능/, /다음 기능/]) {
+      fireEvent.click(within(dialog).getByRole('button', { name: next }));
+    }
+    expect(scaleTokens(within(dialog).getByRole('button', { name: /시작하기/ }))).toEqual([]);
   });
 
   it('계정 메뉴의 사용 안내 요청으로 이미 본 사용자도 다시 연다', async () => {

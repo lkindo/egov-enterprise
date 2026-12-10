@@ -129,6 +129,18 @@ describe('department multi-group assignment', () => {
     fireEvent.keyDown(next, { key: 'Tab' });
     expect(screen.getByRole('button', { name: '선택 취소 · 최신 명부 적용' })).toHaveFocus();
   });
+  it('선택한 부서는 주색 안쪽 고리·연한 주색 면·굵기로 가르고 aria-current·aria-pressed 를 유지한다', async () => {
+    await setup();
+    const chosen = screen.getByRole('button', { name: '기획부' });
+    const other = screen.getByRole('button', { name: '인사부' });
+    expect(chosen).toHaveAttribute('aria-pressed', 'true');
+    expect(chosen).toHaveAttribute('aria-current', 'true');
+    for (const cls of ['ring-1', 'ring-inset', 'ring-primary', 'bg-primary/10', 'font-bold', 'text-foreground']) expect(chosen).toHaveClass(cls);
+    expect(chosen).not.toHaveClass('border-primary');
+    expect(chosen).not.toHaveClass('bg-secondary');
+    expect(other).toHaveAttribute('aria-pressed', 'false');
+    for (const cls of ['ring-primary', 'bg-primary/10', 'font-bold']) expect(other).not.toHaveClass(cls);
+  });
   it('부서 전환 중에는 이전 부서 명부를 재사용하지 않는다', async () => {
     await setup();
     mocks.getDepartmentMemberships.mockReturnValue(new Promise(() => undefined));

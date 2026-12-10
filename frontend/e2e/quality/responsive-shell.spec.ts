@@ -254,7 +254,7 @@ test.describe('Quality & Resilience', () => {
 
                 if (vp.gnb) {
                     const browse = page
-                        .getByRole('navigation', { name: '주메뉴 네비게이션' })
+                        .getByRole('navigation', { name: '서비스 영역' })
                         .getByRole('button', { name: /메뉴 보기$/ })
                         .first();
                     await browse.click();

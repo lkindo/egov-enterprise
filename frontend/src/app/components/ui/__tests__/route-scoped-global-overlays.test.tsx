@@ -89,7 +89,7 @@ describe('RouteScopedGlobalOverlays', () => {
     );
 
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    expect(await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '빠른 이동' })).toBeInTheDocument();
     expect(routeMocks.getHeadMenus).toHaveBeenCalledOnce();
 
     routeMocks.pathname = '/login/help';
@@ -101,9 +101,9 @@ describe('RouteScopedGlobalOverlays', () => {
       </GlobalShortcutProvider>
     );
 
-    expect(screen.queryByRole('dialog', { name: '글로벌 커맨드 센터' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '빠른 이동' })).not.toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'k', metaKey: true });
-    expect(screen.queryByRole('dialog', { name: '글로벌 커맨드 센터' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: '빠른 이동' })).not.toBeInTheDocument();
     expect(routeMocks.getHeadMenus).toHaveBeenCalledOnce();
   });
 });

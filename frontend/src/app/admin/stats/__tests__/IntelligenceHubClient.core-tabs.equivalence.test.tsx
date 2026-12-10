@@ -236,7 +236,9 @@ describe('통계 허브 공통 탭', () => {
       expect(summaryValue('기간 합계')).toBe('15');
       expect(summaryValue('일 평균')).toBe('5');
       expect(summaryValue('가장 많은 날')).toBe('2026-10-01 (12건)');
-      expect(screen.getByRole('heading', { name: '일자별 성공 로그인 건수 추이' })).toBeInTheDocument();
+      // 차트 구획의 제목은 구획 제목 하나다 — 차트 래퍼가 제목을 다시 달지 않는다.
+      const chart = screen.getByRole('region', { name: '일자별 추이' });
+      expect(within(chart).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['일자별 추이']);
       expect(screen.getByTestId('report-basis')).toHaveTextContent('일자별 성공 로그인 수');
     });
 
@@ -309,7 +311,7 @@ describe('통계 허브 공통 탭', () => {
 
       const alert = await screen.findByRole('alert');
       expect(summaryValue('기간 합계')).toBe('조회 실패');
-      expect(screen.queryByRole('heading', { name: '일자별 성공 로그인 건수 추이' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: '일자별 추이' })).not.toBeInTheDocument();
 
       api.getRaw.mockClear();
       fireEvent.click(within(alert).getByRole('button', { name: '다시 시도 데이터 불러오기' }));

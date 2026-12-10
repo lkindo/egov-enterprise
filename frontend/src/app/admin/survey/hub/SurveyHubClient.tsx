@@ -136,7 +136,7 @@ export function SurveyHubClient() {
   return (
     <div className="space-y-6 pb-8">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-        <div><h1 className="text-2xl font-bold tracking-tight">{TAB_TITLE[currentTab]}</h1><p className="mt-2 text-sm text-muted-foreground">{TAB_DESCRIPTION[currentTab]}</p></div>
+        <div><h1 className="text-xl font-bold tracking-tight">{TAB_TITLE[currentTab]}</h1><p className="mt-2 text-sm text-muted-foreground">{TAB_DESCRIPTION[currentTab]}</p></div>
         {/*
      [2026-09-12 §A3-1] 종전 이 자리의 '만족도 조사 등록' 버튼을 걷는다.
      `/admin/survey/manage/create` 는 목록으로 보내는 page-redirect 가 됐고

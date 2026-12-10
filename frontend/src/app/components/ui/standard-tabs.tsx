@@ -177,7 +177,7 @@ export function StandardTabs({
   return (
     <TabList
       aria-label={label}
-      className={cn(underline ? 'flex border-b w-full' : 'flex flex-wrap gap-y-1 bg-card border rounded-lg p-1.5 w-fit max-w-full shadow-sm', className)}
+      className={cn(underline ? 'flex border-b w-full' : 'flex flex-wrap gap-y-1 bg-card border rounded-lg p-1.5 w-fit max-w-full', className)}
     >
       {items.map((item) => {
         const selected = activeTab === item.id;
@@ -191,13 +191,14 @@ export function StandardTabs({
             className={cn(
               underline
                 ? 'flex items-center gap-2 px-8 py-4 text-sm font-bold border-b-2 transition-all'
-                : 'flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm font-bold transition-all',
+                : 'flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm transition-colors',
+              // pills 의 고른 탭은 연한 틴트 + 굵은 글자다. 틴트 면은 바탕과 1.1:1 대라 단서가 못 되고, 색 밖 단서는 굵기(500↔700)다 — 아이콘의 primary 는 색이라 단서가 아니다.
               underline
                 ? (selected ? 'border-primary text-primary bg-primary/5' : 'border-transparent text-muted-foreground hover:text-foreground')
-                : (selected ? 'bg-primary text-primary-foreground shadow-md' : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'),
+                : (selected ? 'bg-primary/10 font-bold text-foreground' : 'font-medium text-muted-foreground hover:bg-muted hover:text-foreground'),
             )}
           >
-            {item.icon ? <span aria-hidden="true">{item.icon}</span> : null}
+            {item.icon ? <span aria-hidden="true" className={selected ? 'text-primary' : undefined}>{item.icon}</span> : null}
             {item.label}
             {/* [2026-11-14] 이름은 내용에서 얻는다(브라우저는 "게시글 0 건", jsdom 은 "게시글 0건"). 종전 aria-label 은 같은 문장이었지만 보이는 글자가 "게시글"+"0" 으로
                 구분자 없이 이어져 한 낱말이 돼 WCAG 2.5.3(label-content-name-mismatch)에 걸렸다. 공백은 flex 안이라 그려지지 않는다. */}

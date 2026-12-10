@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import type { LucideProps } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import { HubHeader } from '../HubHeader';
+import { HubSectionCard } from '../HubSectionCard';
 import { HubMetricCard } from '../HubMetrics';
 import { HubMetricSkeleton } from '../HubSkeleton';
 import type { LucideIcon } from 'lucide-react';
@@ -43,6 +44,22 @@ describe('Hub 공통 컴포넌트', () => {
     rerender(<HubHeader title="독립 관제 화면" icon={ForwardIcon} headingLevel={1} />);
     expect(screen.getByRole('heading', { level: 1, name: '독립 관제 화면' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+  });
+
+  // 화면 제목은 목록 표준(20px 700)이다. 구획 h2 가 허브 제목 토큰(30px 900)이면 h1 보다 커져 위계가 뒤집힌다.
+  it('허브 머리·구획 제목은 목록 표준 크기이고 동작 줄에 틀이 없다', () => {
+    const DotIcon = (() => null) as unknown as LucideIcon;
+    render(<HubHeader title="관리자" highlight="업무 현황" icon={ForwardIcon} headingLevel={1} actions={<button type="button">새로고침</button>} />);
+    const title = screen.getByRole('heading', { level: 1, name: '관리자 업무 현황' });
+    expect(title).toHaveClass('text-xl', 'font-bold', 'tracking-tight');
+    expect(title.className).not.toMatch(/text-[2-5]xl/);
+    const actions = screen.getByRole('button', { name: '새로고침' }).parentElement as HTMLElement;
+    expect(actions.className.split(/\s+/).filter((token) => /^(bg-|border|shadow|rounded|p-)/.test(token))).toEqual([]);
+
+    render(<HubSectionCard title="커뮤니티 소개" icon={DotIcon} />);
+    const section = screen.getByRole('heading', { level: 2, name: '커뮤니티 소개' });
+    expect(section).toHaveClass('text-xl', 'font-bold', 'tracking-tight');
+    expect(section.className).not.toMatch(/hub-title|letter-spacing-hub/);
   });
 
   // 상태를 넘기지 않은 지표 카드에 근거 없는 'NOMINAL' 배지를 붙이지 않는다.

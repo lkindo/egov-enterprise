@@ -195,6 +195,9 @@ describe('도움말 Q&A — 상태와 범위를 사실대로 말한다', () => {
 
     expect(await screen.findByText('해결됨')).toBeVisible();
     expect(screen.getByText('미해결')).toBeVisible();
+    // 표 칸의 상태 표지는 연한 변형이다.
+    expect(screen.getByText('해결됨')).toHaveAttribute('data-variant', 'success-soft');
+    expect(screen.getByText('미해결')).toHaveAttribute('data-variant', 'info-soft');
     expect(screen.queryByText('답변 대기')).not.toBeInTheDocument();
     expect(screen.queryByText('답변완료')).not.toBeInTheDocument();
     // 결재 어휘를 답변 상태에 쓰지 않는다.

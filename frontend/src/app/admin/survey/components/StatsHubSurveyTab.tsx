@@ -65,7 +65,7 @@ export function SurveyStatsBody({ query }: { readonly query: StatsPanelQuery }) 
         return (
           <div
             key={s.srvySn}
-            className="group p-6 md:p-8 rounded-xl bg-card border-2 border-border hover:border-primary/20 hover:shadow-2xl hover:shadow-primary/5 transition-all flex items-center gap-6 relative overflow-hidden"
+            className="group p-6 md:p-8 rounded-xl bg-card border-2 border-border hover:border-primary/20 transition-colors flex items-center gap-6 relative overflow-hidden"
           >
             <div className="w-16 h-12 shrink-0 bg-muted group-hover:bg-primary/10 rounded-xl flex items-center justify-center shadow-inner transition-colors">
               <Vote className="text-muted-foreground group-hover:text-primary transition-colors" size={24} />

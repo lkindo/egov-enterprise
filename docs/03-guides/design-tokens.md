@@ -49,7 +49,10 @@
 | 다크 입력 채움 | `bg-input-fill/30` 등. `--input` 을 반투명 채움으로 쓰지 않는다 | flip |
 | 주 브랜드 | `bg-primary` / `text-primary` / `border-primary` / `ring-primary` | flip |
 | 상태 | `bg-success`·`bg-warning`·`bg-info`·`bg-destructive` (+ `-foreground`) | flip |
-| 상태 표지(배지) | `Badge` 변형 하나 — 채움 `success`·`destructive`·`info`·`muted`, 연한 `*-soft`(틴트 `/15`·테두리 `/40`, 글자는 success·destructive 가 `-emphasis`, warning·info·primary 가 `text-foreground`), 작은 표지는 `size="sm"`. 도메인 배지(StatusBadge·HubStatusBadge·AbsenceBadge·게시 상태)는 상태→변형만 정한다 | flip |
+| 상태 표지(배지) | `Badge` 변형 하나 — 채움 `success`·`destructive`·`info`·`muted`, 연한 `*-soft`(틴트 `/15`·테두리 `/40`, 글자는 success·destructive 가 `-emphasis`, warning·info·primary 가 `text-foreground`), 작은 표지는 `size="sm"`. 표 칸의 상태 표지는 연한 변형으로 그린다(채움 `default`·`success`·`destructive`·`info` → `primary-soft`·`success-soft`·`destructive-soft`·`info-soft`, 무채색 `secondary`·`muted` 는 그대로). 도메인 배지(StatusBadge·HubStatusBadge·AbsenceBadge·게시 상태)는 상태→변형만 정한다 | flip |
+| 선택·현재 위치(메뉴·탭·목록에서 고른 항목) | `bg-primary/10` + `font-bold text-foreground`, 표식(아이콘·점·테두리)만 `text-primary`·`border-primary`. 그 틴트 위의 `text-primary` 글자는 4.5:1 에 못 미치는 조합이 있어 쓰지 않는다. 나머지 항목은 `font-medium` — 굵기와 표식이 색 밖 단서다. 펼친 상위 메뉴는 면 없이 `text-foreground` 만 | flip |
+| 호버(보조 단추·메뉴 행·탭) | `hover:bg-muted hover:text-foreground`, 전환은 `transition-colors`. 호버·누름으로 요소를 옮기거나 키우지 않는다 | flip |
+| 대화상자·서랍 배경막 | `bg-black/40 dark:bg-black/60`, blur 없음 | 모드별 고정 |
 | **다계열 차트** | `useChartColors().series` (`--chart-1`~`--chart-5`) | flip (양 모드 3:1 이상) |
 | **카테고리 액센트** | `bg-hub-blue`·`bg-hub-indigo`·`bg-hub-purple`·`bg-hub-emerald`·`bg-hub-rose`·`bg-hub-amber`·`bg-hub-orange` | 고정색(다중 색조 변이) |
 | **의도적 다크 서피스** | **`bg-surface-inverse` / `text-surface-inverse-foreground` / `text-surface-inverse-muted` / `border-surface-inverse-border`** | **항상 어두움(고정)** |

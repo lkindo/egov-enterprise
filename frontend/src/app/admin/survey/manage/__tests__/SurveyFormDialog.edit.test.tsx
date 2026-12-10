@@ -52,12 +52,6 @@ vi.mock('@/components/ui/select', () => ({
   SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   SelectItem: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
 }));
-vi.mock('@/components/ui/popover', () => ({
-  Popover: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-vi.mock('@/components/ui/calendar', () => ({ Calendar: () => <div /> }));
 
 /** 폐기(Y)돼 있고 기간·유형이 모두 채워진 설문 — 왕복이 깨지면 전부 사라지거나 뒤집힌다. */
 const RETIRED: SurveyFormInitialValues = {
@@ -69,7 +63,7 @@ const RETIRED: SurveyFormInitialValues = {
   version: 3,
 };
 
-function renderEdit(initialValues: SurveyFormInitialValues = RETIRED) {
+function renderEdit(initialValues: SurveyFormInitialValues = RETIRED, onClose: () => void = () => {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
@@ -78,7 +72,7 @@ function renderEdit(initialValues: SurveyFormInitialValues = RETIRED) {
         mode="edit"
         pollSn={7}
         initialValues={initialValues}
-        onClose={() => {}}
+        onClose={onClose}
         onSaved={() => {}}
       />
     </QueryClientProvider>,
@@ -146,6 +140,83 @@ describe('설문 수정 모달 — 전체 치환 왕복', () => {
 
     expect(screen.getByLabelText('설문 유형')).toBeInTheDocument();
     expect(screen.queryByLabelText('진행 상태')).toBeNull();
+  });
+
+  it('받은 기간이 날짜 칸에 뜨고, 고친 날짜는 yyyyMMdd 로 실려 간다', async () => {
+    renderEdit();
+
+    const start = screen.getByLabelText(/^시작일/);
+    const end = screen.getByLabelText(/^종료일/);
+    expect(start).toHaveAttribute('type', 'date');
+    expect(start).toHaveValue('2026-08-01');
+    expect(end).toHaveValue('2026-08-31');
+
+    fireEvent.change(start, { target: { value: '2026-09-01' } });
+    fireEvent.change(end, { target: { value: '2026-09-30' } });
+    fireEvent.click(screen.getByTestId('poll-submit-button'));
+
+    await waitFor(() => expect(mocks.updatePoll).toHaveBeenCalledTimes(1));
+    expect(mocks.updatePoll.mock.calls[0]![0]).toMatchObject({ pollBgngYmd: '20260901', pollEndYmd: '20260930' });
+  });
+
+  it('날짜를 비우면 보내지 않고 그 칸으로 초점을 옮긴다', async () => {
+    renderEdit();
+
+    const start = screen.getByLabelText(/^시작일/);
+    fireEvent.change(start, { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('poll-submit-button'));
+
+    expect(await screen.findByText('날짜를 선택해 주세요.')).toBeInTheDocument();
+    expect(mocks.updatePoll).not.toHaveBeenCalled();
+    expect(start).toHaveAttribute('aria-invalid', 'true');
+    await waitFor(() => expect(start).toHaveFocus());
+  });
+
+  it('열자마자 취소하면 묻지 않고 닫는다 — 받은 기간을 미저장 입력으로 잡지 않는다', () => {
+    const onClose = vi.fn();
+    renderEdit(RETIRED, onClose);
+
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('날짜만 바꿔도 닫기 전에 묻는다', async () => {
+    renderEdit(RETIRED, vi.fn());
+
+    fireEvent.change(screen.getByLabelText(/^시작일/), { target: { value: '2026-08-02' } });
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+  });
+
+  // 네이티브 날짜 칸은 일부 구간만 채우면 value 가 '' 이고 validity.badInput 만 참이다 — 값 비교로는 손대지 않은 칸과 같다.
+  it('빈 날짜 칸에 일부 구간만 입력한 채 닫으면 묻고, 구간을 다 지우면 묻지 않고 닫는다', async () => {
+    const onClose = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <SurveyFormDialog isOpen mode="create" onClose={onClose} onSaved={() => {}} />
+      </QueryClientProvider>,
+    );
+    const start = screen.getByLabelText(/^시작일/);
+    expect(start).toHaveValue('');
+
+    Object.defineProperty(start, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.keyUp(start);
+    mocks.confirm.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    expect(onClose).not.toHaveBeenCalled();
+
+    Object.defineProperty(start, 'validity', { configurable: true, value: { badInput: false } });
+    fireEvent.keyUp(start);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
   });
 });
 

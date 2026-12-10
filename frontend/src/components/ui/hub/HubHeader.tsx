@@ -34,7 +34,7 @@ export function HubHeader({
         </div>
         <div className="space-y-1">
           {/* 시각 스케일은 동일하게 유지하고, effective route에서의 역할만 명시적으로 고른다. */}
-          <Heading className="text-2xl font-bold tracking-tight flex flex-wrap items-center gap-2">
+          <Heading className="text-xl font-bold tracking-tight flex flex-wrap items-center gap-2">
              {title} {highlight && <span className="text-primary">{highlight}</span>}
           </Heading>
           {subtitle && (
@@ -45,7 +45,7 @@ export function HubHeader({
         </div>
       </div>
       {actions && (
-        <div className="flex items-center gap-3 bg-muted/30 p-2 rounded-lg border border-border/50 shadow-inner">
+        <div className="flex items-center gap-3">
           {actions}
         </div>
       )}

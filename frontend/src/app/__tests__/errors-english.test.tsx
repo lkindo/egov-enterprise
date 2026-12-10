@@ -18,6 +18,8 @@ import { KoreanOnlyScreen, LocaleBoundary } from '@/i18n/LocaleBoundary';
 import { messagesFor } from '@/i18n/messages';
 import { writeBrowserLocale, type AppLocale } from '@/i18n/locales';
 import { GLOBAL_ERROR_COPY } from '@/i18n/global-error-copy';
+import ko from '../../../messages/ko.json';
+import en from '../../../messages/en.json';
 import ErrorBoundary from '@/app/error';
 import AdminError from '@/app/admin/error';
 import NotFound from '@/app/not-found';
@@ -88,7 +90,8 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     const { container } = renderWithBoundary('en', <ErrorBoundary error={err} reset={vi.fn()} />);
     expect(screen.getByRole('heading', { name: 'A system error occurred' })).toBeInTheDocument();
     expect(screen.getByText('123456')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Return home/ })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Go to home' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(unmarkedHangul(container)).toEqual([]);
   });
 
@@ -125,13 +128,13 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     const { container, unmount } = renderWithBoundary('en', <NotFound />);
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Go back/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Go to home/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to home' })).toBeInTheDocument();
     expect(unmarkedHangul(container)).toEqual([]);
     unmount();
 
     const koFirst = renderWithBoundary('en', <KoreanOnlyScreen><NotFound /></KoreanOnlyScreen>);
     expect(koFirst.getByRole('heading', { name: '길을 잃으셨나요?' })).toBeInTheDocument();
-    expect(koFirst.getByRole('link', { name: /홈으로 이동/ })).toBeInTheDocument();
+    expect(koFirst.getByRole('link', { name: '홈으로 이동' })).toBeInTheDocument();
   });
 
   it('GlobalError 는 I18nProvider 없이도 쿠키 로케일(en/ko)과 오류 참조 번호를 그린다', () => {
@@ -160,5 +163,12 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
       expect(GLOBAL_ERROR_COPY.en[key as keyof typeof GLOBAL_ERROR_COPY.en].trim()).not.toBe('');
       expect(HANGUL.test(GLOBAL_ERROR_COPY.en[key as keyof typeof GLOBAL_ERROR_COPY.en])).toBe(false);
     }
+  });
+
+  it('오류·404 화면의 다시 시도·홈 이동 단추는 경계마다 한 이름이다(전역 오류 사전 포함)', () => {
+    expect(new Set([ko.common.retry, ko.error.retryFull, GLOBAL_ERROR_COPY.ko.retry])).toEqual(new Set(['다시 시도']));
+    expect(new Set([ko.error.backToHome, ko.error.goToMain, ko.adminError.goToMain, ko.notFound.goHome])).toEqual(new Set(['홈으로 이동']));
+    expect(new Set([en.common.retry, en.error.retryFull, GLOBAL_ERROR_COPY.en.retry])).toEqual(new Set(['Try again']));
+    expect(new Set([en.error.backToHome, en.error.goToMain, en.adminError.goToMain, en.notFound.goHome])).toEqual(new Set(['Go to home']));
   });
 });

@@ -1,7 +1,6 @@
 
 import { useState } from 'react';
 import {
-  History as HistoryIcon,
   User,
   Clock,
   ArrowRight,
@@ -40,8 +39,8 @@ interface VisualAuditTimelineProps {
   title?: string;
 }
 
-// [2026-10-20] 기본 제목은 원천을 말한다 — 유일한 소비자(관리자 홈)는 시스템 로그(tb_sys_log, 4xx 이상 실패 요청)를 넘기며, 그것은
-//   보안 감사가 아니다. 검색 입력의 이름도 제목을 따른다.
+// 제목은 검색 입력의 이름(`… 검색`)으로만 쓴다 — 보이는 제목과 건수는 목록을 둘러싼 상자(관리자 홈 '최근 실패 요청')가 말한다.
+//   기본값은 원천 이름이다: 유일한 소비자는 시스템 로그(tb_sys_log, 4xx 이상 실패 요청)를 넘기며 그것은 보안 감사가 아니다.
 export function VisualAuditTimeline({ logs, className, title = "시스템 로그" }: VisualAuditTimelineProps) {
   // 처음 펼쳐 두는 것은 펼칠 변경 내용이 있는 첫 기록이다 — 내용 없는 기록을 펼침 상태로 두지 않는다.
   const [expandedLog, setExpandedLog] = useState<string | null>(() => logs?.find((log) => log.changes?.length)?.id ?? null);
@@ -71,24 +70,10 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
   };
 
   return (
-    <div className={cn("flex flex-col gap-4 bg-card rounded-lg p-4", className)}>
+    // p-1: 둘레 스크롤 상자(overflow)가 검색 칸·기록 카드의 초점 고리(2px)를 자르지 않게 두는 여유다.
+    <div className={cn("flex flex-col gap-4 p-1", className)}>
       {/* Header */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-3 pb-3 border-b border-border">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-muted rounded-md text-muted-foreground">
-            <HistoryIcon size={16} />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-foreground">{title}</h2>
-            {/*
-   [2026-08-29] 헤더의 상태 배지 두 줄을 걷었다. 배지가 말한 보안 엔진이라는 구성요소도,
-   '실시간 데이터 무결성 모니터링' 이라는 동작도 저장소에 없다. 방패 아이콘과 초록색까지
-   붙어 보안 장치가 돌고 있다는 뜻으로 읽혔지만, 이 컴포넌트가 하는 일은 tb_sys_log
-   조회 결과를 시간순으로 그리는 것뿐이다.
- */}
-          </div>
-        </div>
-
+      <div className="flex flex-col md:flex-row items-center justify-end gap-3 pb-3 border-b border-border">
         <div className="flex items-center gap-3 w-full md:w-auto">
           <div className="relative flex-1 md:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
@@ -227,29 +212,6 @@ export function VisualAuditTimeline({ logs, className, title = "시스템 로그
           </div>
           );
         })}
-      </div>
-
-      {/* Footer System Stats */}
-      <div className="flex flex-col md:flex-row items-center justify-between pt-3 border-t border-border">
-        {/*
-   [2026-08-29] 하단의 '시스템 상태' 두 줄을 걷었다.
-   - '마스터 저장소 동기화됨': 그런 저장소도 동기화 상태를 계측하는 곳도 저장소에 없다.
-     초록 점까지 붙어 정상 상태를 알리는 표시로 읽혔다.
-   - '암호화 알고리즘 AES-256 (NIST)': **사실과 다르다.** 이 제품의 양방향 암호화는 ARIA 다
-     (ProjectCryptoConfig 가 EgovARIACryptoServiceImpl 을 빈으로 등록하고 CryptoUtil 이
-     그것으로 암복호화한다). 관리자가 규제 대응 근거로 읽을 수 있는 문구라 특히 위험하다.
-     알고리즘을 화면에 적으려면 설정에서 파생해야 하고, 고정 문자열로 둘 값이 아니다.
- */}
-        <div />
-        <p className="text-xs font-bold text-muted-foreground mt-2 md:mt-0">
-          {/*
-   'Total Audit Records' 도 총계가 아니었다 — 이 컴포넌트가 받는 logs 는 대시보드가
-   slice(0, 5) 한 최근 5건이다. '데이터 무결성 검증 완료' 역시 그런 검증을 수행하는 코드가
-   없다. 세는 대상을 그대로 말한다.
- */}
-          {/* [2026-11-07] 대상은 제목(title)이 이미 부른다 — 관리자 홈의 목록은 감사 이력이 아니라 실패 요청이다. */}
-          최근 {logs?.length || 0}건
-        </p>
       </div>
     </div>
   );

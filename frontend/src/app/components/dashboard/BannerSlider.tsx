@@ -130,7 +130,7 @@ export function BannerSlider() {
         <AttachmentImage
           atchFileSn={attachmentId}
           alt={currentBanner.bnrNm}
-          className="h-full w-full object-cover transition-all duration-500 ease-in-out transform scale-105 group-hover:scale-100"
+          className="h-full w-full object-cover"
         />
       </div>
 

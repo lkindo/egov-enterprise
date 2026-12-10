@@ -407,7 +407,7 @@ export function GlobalCommandCenter() {
         {/* Search Header */}
         {/* 입력칸이 늘 초점을 가진다(열 때 자동 초점, Tab 도 이 칸에 머문다) — 초점 고리는 테두리 없는 입력 대신 이 줄에 그린다. */}
         <div className="flex items-center px-4 py-4 gap-3 sm:px-10 sm:py-8 sm:gap-6 border-b border-primary/10 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
-          <div className="p-3 bg-primary/10 rounded-lg text-primary animate-pulse">
+          <div className="p-3 bg-primary/10 rounded-lg text-primary">
             <Search size={28} />
           </div>
           {/* [2026-09-26 DIP V9] 입력은 결과 목록을 조종하는 combobox 다. 방향키로 옮긴 항목을
@@ -470,9 +470,9 @@ export function GlobalCommandCenter() {
                             aria-describedby={descriptionId}
                             lang={contentLang(item.name)}
                             className={cn(
-                              "w-full flex items-center justify-between p-5 rounded-lg transition-all duration-300 group text-left",
+                              "w-full flex items-center justify-between p-5 rounded-lg transition-colors group text-left",
                               isFocused
-                                ? "bg-primary text-primary-foreground shadow-2xl shadow-primary/30 scale-[1.01] z-10"
+                                ? "bg-primary text-primary-foreground shadow-2xl shadow-primary/30 z-10"
                                 : "hover:bg-primary/5 text-foreground"
                             )}
                             onClick={() => void handleSelect(item)}
@@ -481,7 +481,7 @@ export function GlobalCommandCenter() {
                             <div className="flex items-center gap-5">
                               <div className={cn(
                                 "w-12 h-12 rounded-lg flex items-center justify-center transition-all duration-500",
-                                isFocused ? "bg-white/20 rotate-12 scale-110" : "bg-muted group-hover:bg-primary/10 group-hover:rotate-6 shadow-inner"
+                                isFocused ? "bg-white/20 rotate-12" : "bg-muted group-hover:bg-primary/10 group-hover:rotate-6 shadow-inner"
                               )}>
                                 {item.icon || <ShieldCheck size={20} />}
                               </div>
@@ -498,8 +498,8 @@ export function GlobalCommandCenter() {
                               </div>
                             </div>
                             <div className={cn(
-                              "transition-all duration-500",
-                              isFocused ? "translate-x-0 opacity-100" : "translate-x-4 opacity-0"
+                              "transition-opacity",
+                              isFocused ? "opacity-100" : "opacity-0"
                             )}>
                               <ArrowRight size={20} />
                             </div>
@@ -513,7 +513,7 @@ export function GlobalCommandCenter() {
             </div>
           ) : (
             <div className="py-24 text-center space-y-6">
-              <div className="w-24 h-24 bg-muted/30 rounded-lg flex items-center justify-center mx-auto animate-bounce">
+              <div className="w-24 h-24 bg-muted/30 rounded-lg flex items-center justify-center mx-auto">
                 <Zap size={32} className="text-muted-foreground/20" aria-hidden="true" />
               </div>
               <div>

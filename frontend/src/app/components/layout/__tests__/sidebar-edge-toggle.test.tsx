@@ -10,8 +10,8 @@
  *    메뉴 탐색보다 앞(첫 Tab 정지)이다.
  *  - 이름은 고정이고 접힘 상태는 aria-expanded 하나로만 말하며(APG disclosure), aria-controls 로 숨고 보이는 내용 컨테이너를
  *    가리킨다. 툴팁(title)도 이름과 같다 — 다르면 접근 설명으로 노출돼 상태를 두 번 말한다.
- *  - 마우스를 올려도 아이콘이 배경과 같은 색이 되지 않고(outline 변형의 반전 hover 배경을 쓰지 않는다), OS 다크 설정이
- *    배경을 반투명으로 바꾸지 않는다(변형의 dark:bg-input/30 이 없다).
+ *  - 마우스를 올리면 중립 면과 글자색이 짝으로 바뀌고(hover:bg-muted hover:text-foreground), 다크에서 배경이 반투명으로
+ *    바뀌지 않는다(outline 변형의 dark:bg-input-fill/30 을 쓰지 않는다).
  *  - 아이콘만 있는 단추다 — 보이는 글자가 없고, 아이콘 둘은 <html data-sidebar-collapsed> 를 보는 CSS 가 하나만 보인다.
  *  - 넓은 화면에서만 보인다(hidden lg:inline-flex) — 서랍에는 '사이드바 닫기'가 있다.
  *  - 누르면(키보드 포함) <html> 표지와 이 브라우저의 기억이 함께 바뀌고, 단추가 DOM 에 남아 포커스가 그대로 있다(2.4.3).
@@ -110,9 +110,8 @@ describe('사이드바 경계선 접기·펼치기 단추', () => {
       'rounded-full', 'border', 'border-muted-foreground/50', 'bg-card', 'shadow-md',
     );
     expect(toggle.className).not.toMatch(/(?:^|\s)(?:opacity-0|group-hover:|hover:opacity)/);
-    // 합쳐진 최종 클래스 — hover 배경과 글자색은 짝이어야 한다. 반전 배경(surface-inverse)에 글자색만 foreground 로 덮이면
-    //   밝은 테마에서 아이콘이 배경과 같은 색이 된다(KRDS 1:1). dark:bg-input/30 은 OS 다크 설정만으로 배경을 반투명으로
-    //   바꿔 경계선이 단추 가운데로 비친다(Tailwind 기본 dark 변형은 prefers-color-scheme 이다).
+    // 합쳐진 최종 클래스 — 호버는 중립 짝이고 반전 면(surface-inverse)을 쓰지 않는다. 다크 면 덮어쓰기(dark:bg-·dark:border-)가
+    //   있으면 반투명 면으로 경계선이 단추 가운데로 비친다.
     const classes = toggle.className.split(/\s+/);
     expect(classes).not.toContain('hover:bg-surface-inverse');
     expect(classes.filter((c) => c.startsWith('dark:bg-') || c.startsWith('dark:border-'))).toEqual([]);

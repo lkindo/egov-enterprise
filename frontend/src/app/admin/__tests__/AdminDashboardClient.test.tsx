@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -38,6 +38,8 @@ const LOG_AUDIT_VIEWER = ['DASHBOARD_ADMIN_READ', 'DWORK_READ', 'SYS_LOG_READ', 
 
 const OBSERVED_AT = '2026-10-19T23:30:00Z';
 const SYS_LOG = { sysLogSn: 9, srvcNm: 'BoardApiController', methodNm: 'getBoard', dmndUserId: 'user01', ocrnYmd: '20261020', rqesterIp: '10.0.0.1' };
+/** 최근 실패 요청 상자의 부제 — 뒤에 받은 건수나 조회 한도가 붙는다. */
+const RECENT_FAILED_SUBTITLE = '시스템 로그에 기록된 최근 실패 요청(4xx 이상) ';
 
 function signIn(permissions: string[]) {
   api.user = { id: 'admin', name: '관리자', permissions, authorizationVersion: 'v1' };
@@ -110,6 +112,9 @@ describe('관리자 홈 — 권한에 맞는 조회와 원천에 맞는 이름',
 
     expect(screen.getByRole('heading', { level: 2, name: '최근 실패 요청' })).toBeInTheDocument();
     expect(await screen.findByText('BoardApiController.getBoard')).toBeInTheDocument();
+    // 제목은 둘레 상자 하나가 말한다 — 목록은 자기 제목을 다시 달지 않고 검색 칸 이름에만 쓴다.
+    expect(screen.queryByRole('heading', { name: '실패 요청 기록' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: '실패 요청 기록 검색' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/admin/system/logs/system');
     expect(screen.getByRole('link', { name: '실패 요청 로그' })).toHaveAttribute('href', '/admin/system/logs/system');
     // 이름은 원천과 같다 — 보안 감사가 아니고, 리다이렉트 스텁으로 가지 않는다.
@@ -187,6 +192,29 @@ describe('관리자 홈 — 권한에 맞는 조회와 원천에 맞는 이름',
     expect(alert).toHaveTextContent('실패 요청 기록 조회에 실패했습니다.');
     expect(alert).not.toHaveTextContent('Network Error');
     expect(alert.textContent).not.toMatch(/\(\s*\)/);
+    // 받은 건수가 없으니 부제는 조회 한도만 말한다.
+    expect(screen.getByText(`${RECENT_FAILED_SUBTITLE}최대 5건`)).toBeInTheDocument();
+  });
+
+  // 목록은 최대 5건이다 — 부제가 늘 '5건' 이면 1~4건일 때 실제 건수를 어디서도 알 수 없다.
+  it('최근 실패 요청 부제는 받은 건수를 말하고, 조회 중이거나 받은 기록이 없으면 조회 한도만 말한다', async () => {
+    signIn(ADMIN);
+    let resolveLogs!: (value: unknown) => void;
+    api.getAuditLogs.mockImplementation(() => new Promise((resolve) => { resolveLogs = resolve; }));
+    const { unmount } = renderHome();
+
+    expect(await screen.findByText(`${RECENT_FAILED_SUBTITLE}최대 5건`)).toBeInTheDocument();
+    await waitFor(() => expect(api.getAuditLogs).toHaveBeenCalled());
+    await act(async () => { resolveLogs({ list: [SYS_LOG], total: 61 }); });
+
+    expect(await screen.findByText(`${RECENT_FAILED_SUBTITLE}1건`)).toBeInTheDocument();
+    expect(screen.queryByText(`${RECENT_FAILED_SUBTITLE}최대 5건`)).toBeNull();
+    unmount();
+
+    api.getAuditLogs.mockResolvedValue({ list: [], total: 0 });
+    renderHome();
+    expect(await screen.findByText('표시할 실패 요청 기록이 없습니다.')).toBeInTheDocument();
+    expect(screen.getByText(`${RECENT_FAILED_SUBTITLE}최대 5건`)).toBeInTheDocument();
   });
 
   it('서버가 사유를 주면 실패 요청 기록 경고에 그 사유를 덧붙인다', { timeout: 15000 }, async () => {

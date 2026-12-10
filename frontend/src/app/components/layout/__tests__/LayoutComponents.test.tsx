@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { Sidebar } from '../sidebar';
+import { Header } from '../header';
 import { HeaderSearchParamSync } from '../HeaderSearchParamSync';
 import { LayoutProvider, useLayout } from '@/contexts/LayoutContext';
 import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
@@ -187,6 +188,11 @@ describe('Sidebar responsive primary navigation', () => {
     await user.click(community);
     expect(community).toHaveAttribute('aria-pressed', 'true');
     expect(workspace).toHaveAttribute('aria-pressed', 'false');
+    // 선택한 영역은 연한 틴트 면 + 굵은 글자이고, 나머지는 보통 굵기다 — 굵기가 색 밖의 선택 단서다.
+    expect(community).toHaveClass('bg-primary/10', 'font-bold', 'text-foreground', 'hover:bg-primary/10');
+    expect(workspace).toHaveClass('font-medium', 'text-muted-foreground');
+    expect(workspace).not.toHaveClass('bg-primary/10');
+    expect([...community.classList].filter((name) => /^dark:(?:hover:)?(?:bg|text)-/.test(name) || name.includes('surface-inverse') || name.includes('shadow-'))).toEqual([]);
     await waitFor(() => expect(within(navigation).getByRole('link', { name: /커뮤니티 홈/ })).toBeInTheDocument());
   });
 
@@ -198,6 +204,14 @@ describe('Sidebar responsive primary navigation', () => {
     expect(aside).not.toHaveAttribute('inert');
     expect(aside).not.toHaveAttribute('aria-hidden');
     expect(screen.getAllByRole('navigation', { name: '주 메뉴 탐색' })).toHaveLength(1);
+  });
+
+  it('서랍 배경막은 흐림 없는 어두운 막이다', () => {
+    renderSidebar(<SidebarHarness />);
+    // 닫힌 동안 배경막은 hidden 이라 접근성 트리에서 빠지고 계산된 이름도 비므로 aria-label 로 찾는다.
+    const backdrop = screen.getByLabelText('주 메뉴 닫기', { selector: 'button' });
+    expect(backdrop).toHaveClass('bg-black/40', 'dark:bg-black/60');
+    expect(backdrop).not.toHaveClass('backdrop-blur-sm');
   });
 
   it('열림 상태에서 닫기 버튼으로 포커스를 옮기고 ESC 후 trigger로 복귀한다', async () => {
@@ -220,6 +234,22 @@ describe('Sidebar responsive primary navigation', () => {
     expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full');
   });
 
+  it('닫기 단추·배경막으로 닫으면 연 단추로 초점을 돌려보낸다', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSidebar(<SidebarHarness />);
+    const opener = screen.getByRole('button', { name: '메뉴 열기' });
+
+    await user.click(opener);
+    await user.click(screen.getByRole('button', { name: '사이드바 닫기' }));
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full');
+
+    await user.click(opener);
+    await user.click(screen.getByRole('button', { name: '주 메뉴 닫기' }));
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full');
+  });
+
   it('렌더 중 viewport JS를 조회하지 않는다', () => {
     vi.mocked(window.matchMedia).mockClear();
     renderSidebar(<Sidebar initialMenus={sidebarMenus} />);
@@ -233,5 +263,45 @@ describe('Sidebar responsive primary navigation', () => {
 
     expect(home).toHaveAttribute('href', '/');
     expect(home).not.toHaveAttribute('aria-label');
+  });
+});
+
+describe('머리글 현재 위치와 실제 주소 동기화', () => {
+  // 경로 있는 영역(업무 공간)과 경로 없는 영역(커뮤니티). 머리글은 실제 HeaderSearchParamSync 로 주소를 판정한다.
+  const shellMenus = [
+    { menuNo: 1000000, menuNm: '업무 공간', modernRoute: WORK_HUB_ROUTE,
+      children: [{ menuNo: 1000001, menuNm: '업무 홈', modernRoute: WORK_HUB_ROUTE }] },
+    sidebarMenus[1]!,
+  ] as MenuInfo[];
+
+  it('트리 안 주소면 경로 있는 영역에 현재 위치를 켜고, 같은 셸에서 트리 밖으로 가면 표지만 끄고 펼친 영역은 그대로 둔다', async () => {
+    navigation.pathname = WORK_HUB_ROUTE;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    queryClient.setQueryData(['menus', 'bookmarks', 'layout-user', 'v1'], { bookmarks: [], unavailableCount: 0 });
+    const shell = () => (
+      <QueryClientProvider client={queryClient}>
+        <ConfirmProvider><LayoutProvider>
+          <Header initialMenus={shellMenus} />
+          <Sidebar initialMenus={shellMenus} />
+        </LayoutProvider></ConfirmProvider>
+      </QueryClientProvider>
+    );
+    const view = render(shell());
+    const banner = screen.getByRole('banner');
+    const domainLink = within(banner).getByRole('link', { name: '업무 공간' });
+    const menuTree = screen.getByRole('navigation', { name: '주 메뉴 탐색' });
+
+    await waitFor(() => expect(banner).toHaveAttribute('data-menu-location', 'in'));
+    expect(domainLink).toHaveAttribute('aria-current', 'true');
+    expect(within(menuTree).getByRole('button', { name: '업무 공간' })).toHaveAttribute('aria-pressed', 'true');
+
+    navigation.pathname = '/unmapped-route';
+    view.rerender(shell());
+
+    await waitFor(() => expect(banner).toHaveAttribute('data-menu-location', 'out'));
+    expect(domainLink).not.toHaveAttribute('aria-current');
+    // 펼친 영역은 현재 위치가 아니어도 그대로다 — 사이드바의 영역 선택과 하위 메뉴가 남는다.
+    expect(within(menuTree).getByRole('button', { name: '업무 공간' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(menuTree).getByRole('link', { name: '업무 홈' })).toBeInTheDocument();
   });
 });

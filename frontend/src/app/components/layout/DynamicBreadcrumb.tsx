@@ -124,7 +124,7 @@ export function DynamicBreadcrumb({ customItems = [], currentLabel }: { customIt
     // 어디인가"도 "여기가 현재 페이지인가"도 알 수 없었다.
     <nav
       aria-label={t('breadcrumbLabel')}
-      className="flex items-center gap-2 text-sm text-muted-foreground bg-muted/30 p-3 px-5 rounded-lg w-fit max-w-full mb-4 border border-primary/5 shadow-sm"
+      className="flex items-center gap-2 text-sm text-muted-foreground w-fit max-w-full mb-4"
     >
       {/* 좁은 폭에서는 항목 단위로 줄을 바꾸고, 메뉴 이름은 낱말 중간에서 꺾지 않는다. 다만 한 줄보다 긴 낱말(공백 없는
           긴 안내 페이지 제목 등)은 그 안에서 접어 항목이 가로로 넘치지 않게 한다(overflow-wrap:anywhere 는 최소 폭도 줄인다). */}
@@ -141,7 +141,7 @@ export function DynamicBreadcrumb({ customItems = [], currentLabel }: { customIt
             <li key={`${item.name}-${index}`} className="flex items-center gap-2 break-keep [overflow-wrap:anywhere]">
               <ChevronRight className="w-4 h-4 opacity-30" aria-hidden="true" />
               {item.href && !isCurrent ? (
-                <Link href={item.href} lang={contentLang(item.name)} className="hover:text-primary transition-colors font-bold">
+                <Link href={item.href} lang={contentLang(item.name)} className="hover:text-foreground transition-colors font-bold">
                   {item.name}
                 </Link>
               ) : (

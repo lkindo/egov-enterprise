@@ -95,4 +95,12 @@ describe('VisualAuditTimeline 펼침', () => {
     expect(name.parentElement).toHaveClass('min-w-0');
     expect(name.parentElement?.parentElement).toHaveClass('min-w-0');
   });
+
+  it('제목과 건수는 둘레 상자가 말한다 — 타임라인은 제목 머리글·건수 바닥글 없이 검색 칸 이름에만 제목을 쓴다', () => {
+    render(<VisualAuditTimeline title="실패 요청 기록" logs={[failedRequest('log-1', 'StatisticsService.getSummary'), failedRequest('log-2', 'BoardService.getBoardPosts')]} />);
+
+    expect(screen.queryByRole('heading')).toBeNull();
+    expect(screen.queryByText(/최근 \d+건/)).toBeNull();
+    expect(screen.getByRole('textbox', { name: '실패 요청 기록 검색' })).toBeInTheDocument();
+  });
 });

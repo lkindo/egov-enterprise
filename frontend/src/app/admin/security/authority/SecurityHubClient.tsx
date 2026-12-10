@@ -240,7 +240,9 @@ export default function SecurityHubClient() {
       {tab === 'users' && canRead && <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4"><h2 className="font-semibold">사용자 찾기</h2><KeywordFilter label="사용자 이름·로그인 ID" value={userSearch} onSearch={(next) => { setUserSearch(next); setUserPage(1); }} />
           {users.isPending && <p role="status">사용자를 불러오는 중입니다…</p>}
-          <ul aria-label="사용자 검색 결과" className="space-y-2">{(users.data?.list ?? []).map((entry) => <li key={entry.id}><Button type="button" variant={entry.id === selectedUser?.id ? 'secondary' : 'outline'} className="h-auto w-full justify-start p-3" aria-pressed={entry.id === selectedUser?.id} onClick={() => { if (entry.id !== selectedUser?.id) void navigate(() => setSelectedUser({ id: entry.id, name: entry.userNm })); }}>{entry.userNm} · {entry.userId}</Button></li>)}</ul>
+          {/* 선택 항목은 주색 안쪽 고리·연한 주색 면·굵기로 가른다 — 미선택(outline)의 호버 면과 겹치지 않게. 고리는 상자 크기를 늘리지 않는다. outline 변형은 다크에서
+              테두리·면을 덮어써 그 단서를 지우므로 secondary 위에 얹는다. */}
+          <ul aria-label="사용자 검색 결과" className="space-y-2">{(users.data?.list ?? []).map((entry) => <li key={entry.id}><Button type="button" variant={entry.id === selectedUser?.id ? 'secondary' : 'outline'} className={cn('h-auto w-full justify-start p-3', entry.id === selectedUser?.id && 'bg-primary/10 font-bold text-foreground ring-1 ring-inset ring-primary')} aria-pressed={entry.id === selectedUser?.id} onClick={() => { if (entry.id !== selectedUser?.id) void navigate(() => setSelectedUser({ id: entry.id, name: entry.userNm })); }}>{entry.userNm} · {entry.userId}</Button></li>)}</ul>
           {users.isSuccess && users.data.list.length === 0 && <p role="status">{emptyResultMessage(userSearch, '조회된 사용자가 없습니다.')}</p>}
           <PagePagination total={users.data?.total ?? 0} page={userPage} size={PAGE_SIZE} onPageChange={setUserPage} />
         </section>

@@ -71,7 +71,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
     </table>
   ),
 }));
-/* Radix Select·Popover 는 jsdom 에서 포인터 이벤트를 요구한다 — 렌더 형태만 남긴다. */
+/* Radix Select 는 jsdom 에서 포인터 이벤트를 요구한다 — 렌더 형태만 남긴다. */
 vi.mock('@/components/ui/select', () => ({
   Select: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   SelectTrigger: ({ children, ...props }: React.ComponentProps<'button'>) => (
@@ -81,12 +81,6 @@ vi.mock('@/components/ui/select', () => ({
   SelectContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   SelectItem: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
 }));
-vi.mock('@/components/ui/popover', () => ({
-  Popover: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
-vi.mock('@/components/ui/calendar', () => ({ Calendar: () => <div /> }));
 
 const LUNCH = {
   pollSn: 7,

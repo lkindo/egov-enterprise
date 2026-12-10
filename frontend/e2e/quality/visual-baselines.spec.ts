@@ -69,11 +69,14 @@ test.describe('Quality & Resilience', () => {
             await page.goto('/admin');
             await warmBodyFontCache(page);
             await page.goto('/admin');
-            // [2026-10-23] 머리글의 현재 영역(나의 업무)은 하이드레이션 뒤 effect 가 정한다(HeaderSearchParamSync) — 서버 그림에는
-            //   강조가 없어, 러너가 바빠 하이드레이션이 늦으면 강조 없는 화면이 안정돼 캡처된다(PR #966 run 39933517191 첫 시도,
-            //   차이는 그 강조뿐). 기준선이 담은 상태를 먼저 기다린다(GAP-FE-003 의 하이드레이션 전 상태 경계).
-            await expect(page.getByRole('navigation', { name: '주메뉴 네비게이션' }).getByRole('link', { name: '나의 업무', exact: true }))
-                .toHaveAttribute('aria-current', 'true', { timeout: 20000 });
+            // /admin 은 메뉴 트리 밖이라 머리글에 현재 영역 표지가 없고 사이드바는 첫 영역(나의 업무)을 펼친 채다 — 서버 그림과
+            //   하이드레이션 뒤 그림이 같다(HeaderSearchParamSync 는 펼칠 영역만 고른다).
+            const primaryNav = page.getByRole('navigation', { name: '서비스 영역' });
+            await expect(primaryNav.getByRole('link', { name: '나의 업무', exact: true })).toBeVisible({ timeout: 20000 });
+            // 주소 동기화가 끝난 뒤의 그림을 찍는다 — 이 속성은 서버 그림에 없고 동기화가 트리 밖으로 판정한 뒤에만 생긴다.
+            await expect(page.getByRole('banner')).toHaveAttribute('data-menu-location', 'out', { timeout: 20000 });
+            await expect(primaryNav.locator('[aria-current]')).toHaveCount(0);
+            await expect(page.getByRole('navigation', { name: '주 메뉴 탐색' }).getByRole('link', { name: '업무 관리', exact: true })).toBeVisible();
             console.log('>>> Capturing Dashboard Visual Snapshot');
             await expect(page).toHaveScreenshot('dashboard-baseline.png', {
                 animations: 'disabled',

@@ -24,10 +24,16 @@ describe('Button', () => {
 
   it('renders with different variants', () => {
     const { rerender } = render(<Button variant="destructive">Destructive</Button>);
-    expect(screen.getByRole('button')).toHaveClass('bg-destructive');
+    expect(screen.getByRole('button')).toHaveClass('bg-destructive', 'text-destructive-foreground');
+    // 위험 면은 다크에서도 불투명이다 — 반투명 면은 카드와 1.31:1 로 붙어 보인다.
+    expect(screen.getByRole('button')).not.toHaveClass('dark:bg-destructive/60');
+    expect(screen.getByRole('button')).not.toHaveClass('text-white');
 
     rerender(<Button variant="outline">아웃라인</Button>);
-    expect(screen.getByRole('button')).toHaveClass('border');
+    // 보조 단추의 호버는 중립 면이다 — 남색 반전이면 옆의 주 동작 단추와 같은 면이 된다.
+    expect(screen.getByRole('button')).toHaveClass('border', 'hover:bg-muted', 'hover:text-foreground');
+    expect(screen.getByRole('button')).not.toHaveClass('hover:bg-surface-inverse');
+    expect(screen.getByRole('button')).not.toHaveClass('hover:text-surface-inverse-foreground');
   });
 
   it('renders as disabled', () => {

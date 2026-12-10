@@ -15,9 +15,8 @@ import { SIDEBAR_CONTENT_ID } from '@/lib/layout/sidebar-collapse-script';
  *    보조 글자색 50% 의 테두리로 경계선 위에서도 구분된다 — 기본 테두리 토큰은 다크 테마에서 카드와 대비가 약 1.3:1 이라
  *    원이 사라진다. 크기는 --control-h-sm(2rem = 32px, 밀도와 무관 — WCAG 2.5.8 최소 24px. 콘텐츠 가이드의 아이콘 단추
  *    44px 권장보다 작은 것은 사용자와 합의한 예외다 — 카탈로그 §4).
- *  - ghost 변형에 테두리·배경을 직접 준다. outline 변형은 hover 배경(surface-inverse)과 글자색을 짝으로 두는데 글자색만
- *    덮으면 밝은 테마의 hover 에서 아이콘이 배경과 같은 색이 되고(KRDS 1:1), 변형의 dark:bg-input/30 은 Tailwind 기본
- *    dark 변형(OS prefers-color-scheme)이라 앱 테마와 무관하게 배경을 반투명으로 만들어 경계선이 단추 가운데로 비친다.
+ *  - ghost 변형에 테두리·배경을 직접 준다. outline 변형은 다크 면이 반투명(dark:bg-input-fill/30)이라 경계선이 단추
+ *    가운데로 비친다. 호버는 ghost 의 중립 짝(hover:bg-muted hover:text-foreground)이다.
  *  - 접어도 펴도 같은 높이다. 사이드바 상자(fixed, 위쪽 = 머리글 높이)는 접어도 폭만 줄고 위치는 그대로라, 그 안의 top-4 는
  *    늘 머리글 아래 1rem 이다. 단추는 좌우로만 움직이므로 접은 직후 같은 자리를 다시 눌러 편다.
  *  - 경계선에 걸친다. 상자 오른쪽 끝(right-0)에서 단추 폭의 절반(translate-x-1/2 — 토큰 값과 무관)만큼 밖으로 나가 중심이

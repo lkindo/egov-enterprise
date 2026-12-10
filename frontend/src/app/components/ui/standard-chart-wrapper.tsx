@@ -1,7 +1,6 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { cn } from '@/lib/utils';
 import type { StandardChartKindProps } from './standard-chart-area';
 
 const chartLoading = () => <div className="w-full h-full bg-muted/20 rounded-lg animate-pulse" />;
@@ -12,7 +11,6 @@ const StandardChartArea = dynamic<StandardChartKindProps>(
 );
 
 interface StandardChartWrapperProps {
-    title: string;
     type: 'area';
     data: unknown[];
     dataKeys: string[];
@@ -22,14 +20,11 @@ interface StandardChartWrapperProps {
 }
 
 export function StandardChartWrapper({
-    title, type: _type, data, dataKeys, loading, className, height = 300
+    type: _type, data, dataKeys, loading, className, height = 300
 }: StandardChartWrapperProps) {
     return (
-        <div className={cn("p-6 border rounded-lg bg-card shadow-sm transition-all hover:shadow-md", className)}>
-            <div className="flex items-center justify-between mb-6">
-                <h3 className="text-xs font-bold text-card-foreground tracking-tight">{title}</h3>
-            </div>
-
+        // 틀과 제목은 둘레의 ReportPage 차트 구획이 가진다 — 여기서 다시 그리면 상자와 제목이 겹친다.
+        <div className={className}>
             <div style={{ width: '100%', height }}>
                 {loading ? (
                     <div className="w-full h-full flex items-center justify-center bg-muted/20 rounded-lg animate-pulse">

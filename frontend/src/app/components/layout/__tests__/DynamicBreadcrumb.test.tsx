@@ -18,6 +18,7 @@ vi.mock('@/services/business/user/MenuService', () => ({ menuService: { getHeadM
 import { QueryClient, QueryClientProvider, QueryObserver, useQuery } from '@tanstack/react-query';
 import { rememberBrowserQueryClient } from '@/lib/query/browser-query-client';
 import { DynamicBreadcrumb } from '../DynamicBreadcrumb';
+import { PageHeader } from '../page-header';
 
 const menus = [{
   menuNo: 1, menuNm: '관리 센터', useYn: 'Y', modernRoute: '/admin',
@@ -72,6 +73,32 @@ describe('DynamicBreadcrumb', () => {
 
     const item = screen.getByText(longTitle).closest('li');
     expect(item).toHaveClass('break-keep', '[overflow-wrap:anywhere]');
+  });
+
+  it('경로는 면·테두리·그림자·안쪽 여백 없는 글줄이고 순서 목록과 현재 위치 표시는 그대로다', async () => {
+    nav.pathname = '/approvals';
+    render(<DynamicBreadcrumb customItems={[{ name: '업무' }, { name: '결재함' }]} />);
+    await waitFor(() => expect(nav.getHeadMenus).toHaveBeenCalled());
+    const trail = screen.getByRole('navigation', { name: '현재 위치' });
+    expect(trail.className.split(/\s+/).filter((token) => /^(bg-|border|shadow|rounded|p[xy]?-)/.test(token))).toEqual([]);
+    expect(trail.querySelector(':scope > ol > li')).not.toBeNull();
+    expect(screen.getByText('결재함')).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('경로 중간 링크의 호버는 중립 글자색이다', async () => {
+    render(<DynamicBreadcrumb />);
+    const parent = await screen.findByRole('link', { name: '관리 센터' });
+    expect(parent).toHaveClass('hover:text-foreground');
+    expect(parent).not.toHaveClass('hover:text-primary');
+  });
+
+  it('PageHeader 제목은 목록 표준 크기이고 장식 막대가 없다', async () => {
+    render(<PageHeader title="코드 관리" />);
+    await waitFor(() => expect(nav.getHeadMenus).toHaveBeenCalled());
+    const title = screen.getByRole('heading', { level: 1, name: '코드 관리' });
+    expect(title).toHaveClass('text-xl', 'font-bold', 'tracking-tight');
+    expect(title.className).not.toMatch(/text-[2-5]xl|hub-title|tracking-tighter/);
+    expect(title.parentElement?.children).toHaveLength(1);
   });
   it('[2026-11-25] 늦게 도착한 이전 주소의 메뉴 응답은 경로를 덮지 않는다', async () => {
     let releaseFirst: (value: typeof menus) => void = () => {};

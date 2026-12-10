@@ -113,7 +113,7 @@ test.describe('계층 편집', () => {
             // Real seeded IA: pure folders select an area, and the canonical authority page
             // has one current leaf across the same sidebar tree after the legacy redirect.
             await page.setViewportSize({ width: 1440, height: 1000 });
-            const areas = page.getByRole('navigation', { name: '주메뉴 네비게이션', exact: true });
+            const areas = page.getByRole('navigation', { name: '서비스 영역', exact: true });
             await expect(areas.getByRole('link', { name: '나의 업무', exact: true })).toBeVisible();
             for (const name of ['소통·지식', '참여', '관리 센터']) {
                 await expect(areas.getByRole('button', { name: `${name} 메뉴 보기`, exact: true })).toBeVisible();

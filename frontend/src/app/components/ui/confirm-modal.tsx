@@ -4,6 +4,7 @@ import { useTranslations } from 'use-intl';
 import { AlertCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 
 interface ConfirmOptions {
  title: string;
@@ -91,8 +92,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             <DialogHeader className="flex flex-row items-start gap-4 pr-0 text-left">
               <div className={cn(
                 "p-2 rounded-lg shrink-0",
-                // palette-frozen: bg-red-100 text-red-600 bg-red-950/30 text-red-400 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-                options.variant === 'destructive' ? "bg-red-100 text-red-600 dark:bg-red-950/30 dark:text-red-400" : "bg-hub-blue/10 text-hub-blue"
+                options.variant === 'destructive' ? "bg-destructive/10 text-destructive-emphasis" : "bg-hub-blue/10 text-hub-blue"
               )}>
                 <AlertCircle size={24} />
               </div>
@@ -117,24 +117,18 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             )}
 
             <DialogFooter className="mt-8 flex justify-end gap-3 sm:flex-row flex-col-reverse">
-              <button
-                ref={cancelRef}
-                onClick={handleCancel}
-                className="px-4 py-2 text-sm font-semibold border border-border bg-background text-foreground rounded-md hover:bg-accent transition-colors"
-              >
+              {/* 업무 문구가 긴 확정·취소는 좁은 폭·큰 글자에서 줄을 바꿔야 창 밖으로 넘치지 않는다 — 공용 Button 의 한 줄·고정 높이를 이 창에서만 푼다. */}
+              <Button ref={cancelRef} type="button" variant="outline" className="h-auto min-h-[var(--control-h)] whitespace-normal" onClick={handleCancel}>
                 {options.cancelText || tCommon('cancel')}
-              </button>
-              <button
+              </Button>
+              <Button
+                type="button"
+                variant={options.variant === 'destructive' ? 'destructive' : 'default'}
+                className="h-auto min-h-[var(--control-h)] whitespace-normal"
                 onClick={handleConfirm}
-                className={cn(
-                  "px-4 py-2 text-sm font-semibold rounded-md shadow-sm transition-colors",
-                  // 글자색은 바탕의 짝 토큰을 쓴다 — 어두운 테마의 primary 는 밝아서 흰 글자로는 대비가 모자란다.
-                  // palette-frozen: bg-red-600 bg-red-700 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-                  options.variant === 'destructive' ? "bg-red-600 hover:bg-red-700 text-white" : "bg-primary hover:bg-primary/90 text-primary-foreground"
-                )}
               >
                 {options.confirmText || tCommon('confirm')}
-              </button>
+              </Button>
             </DialogFooter>
           </DialogContent>
         )}

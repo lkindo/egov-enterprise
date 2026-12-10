@@ -189,4 +189,21 @@ describe('DialogContent 기본 모양', () => {
     expect(dialog).not.toHaveClass('overflow-y-auto');
     expect(dialog.querySelector('[data-slot="dialog-header"]')).not.toHaveClass('pr-8');
   });
+
+  // 밝은 막은 창 면과 1:1 로 붙어 창이 떠 보이지 않는다. 다크는 40% 면 muted 패널 위 창 면이 1.00 이 되어 60% 로 둔다.
+  it('배경막은 흐림 없는 어두운 막이다', () => {
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>막 확인</DialogTitle>
+          <DialogDescription>설명</DialogDescription>
+        </DialogContent>
+      </Dialog>,
+    );
+    const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+
+    expect(overlay).toHaveClass('bg-black/40', 'dark:bg-black/60');
+    expect(overlay).not.toHaveClass('backdrop-blur-sm');
+    expect(overlay).not.toHaveClass('bg-background/80');
+  });
 });

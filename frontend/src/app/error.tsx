@@ -32,7 +32,7 @@ export default function Error({
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-destructive/5 rounded-lg blur-[120px] -z-10" />
 
             <div className="max-w-lg w-full bg-background/60 backdrop-blur-2xl border-2 border-destructive/10 rounded-lg p-12 shadow-2xl shadow-destructive/5 text-center space-y-8 animate-in slide-in-from-bottom-8 duration-700">
-                <div className="w-24 h-24 bg-destructive/10 rounded-lg flex items-center justify-center mx-auto animate-bounce duration-[3000ms]">
+                <div className="w-24 h-24 bg-destructive/10 rounded-lg flex items-center justify-center mx-auto">
                     <AlertCircle className="text-destructive-emphasis" size={44} />
                 </div>
 
@@ -45,18 +45,14 @@ export default function Error({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
-                    <Button
-                        onClick={handleReset}
-                        size="lg"
-                        className="rounded-lg font-bold bg-destructive hover:bg-destructive/90 text-white shadow-xl shadow-destructive/20 gap-2"
-                    >
-                        <RotateCcw size={20} /> {t('retryFull')}
+                    <Button type="button" onClick={handleReset}>
+                        <RotateCcw size={20} aria-hidden="true" /> {t('retryFull')}
                     </Button>
                     <Link
                         href="/"
-                        className={cn(buttonVariants({ variant: "outline", size: "lg" }), "rounded-lg font-bold border-2 border-primary/10 gap-2")}
+                        className={buttonVariants({ variant: "outline" })}
                     >
-                        <Home size={20} /> {t('backToHome')}
+                        <Home size={20} aria-hidden="true" /> {t('backToHome')}
                     </Link>
                 </div>
 

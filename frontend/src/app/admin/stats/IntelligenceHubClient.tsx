@@ -375,7 +375,6 @@ export default function IntelligenceHubClient({
       chartTitle="일자별 추이"
       chart={!seriesQuery.isError && (seriesQuery.isLoading || points.length > 0) ? (
         <StandardChartWrapper
-          title={`일자별 ${meta.name} 건수 추이`}
           type="area"
           data={chartData}
           dataKeys={[meta.name]}

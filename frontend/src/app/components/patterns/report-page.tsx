@@ -88,7 +88,7 @@ export function ReportPage({
       {showBreadcrumb && (
         // DynamicBreadcrumb 는 useSearchParams 를 쓰므로 Suspense 경계가 필수다.
         <div className="[&>nav]:mb-0">
-          <Suspense fallback={<div className="h-[46px]" aria-hidden="true" />}>
+          <Suspense fallback={<div className="h-5" aria-hidden="true" />}>
             <DynamicBreadcrumb
               customItems={breadcrumbItems?.map(({ label, href }) => ({ name: label, href }))}
               currentLabel={title}

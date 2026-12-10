@@ -138,7 +138,6 @@
   "shell": {
     "closeMainMenu": "주 메뉴 닫기",
     "openMainMenu": "주 메뉴 열기",
-    "primaryNavLabel": "주메뉴 네비게이션",
     "viewMenuSuffix": "메뉴 보기",
     "unavailableSuffix": "이동 불가",
     "quickNavShortcut": "빠른 이동 (Ctrl+K)",
@@ -232,11 +231,11 @@
     "sessionExtendExpiredError": "세션이 만료되었거나 종료되어 연장할 수 없습니다. 작업을 저장한 뒤 다시 로그인해 주세요.",
     "sessionRelogin": "다시 로그인",
     "sessionExtend": "세션 연장",
-    "commandCenterDialogLabel": "글로벌 커맨드 센터",
-    "commandCenterSearchLabel": "글로벌 커맨드 센터 검색어 입력",
+    "commandCenterDialogLabel": "빠른 이동",
+    "commandCenterSearchLabel": "빠른 이동 검색어",
     "commandCenterPlaceholder": "검색...",
     "commandCenterEscClose": "ESC로 닫기",
-    "commandCenterResultsLabel": "커맨드 센터 결과",
+    "commandCenterResultsLabel": "빠른 이동 결과",
     "commandCenterEmptyTitle": "결과를 찾을 수 없습니다.",
     "commandCenterEmptyHint": "도움이 필요하시면 시스템 관리자에게 문의하세요.",
     "commandCenterKeyMove": "↑↓",
@@ -270,12 +269,11 @@
     "onboardingBannerDesc": "메뉴를 찾는 방법과 화면 상태 안내를 짧게 확인할 수 있습니다.",
     "onboardingLater": "다음에 보기",
     "onboardingOpenGuide": "사용 안내 보기",
-    "onboardingSpotlight": "기능 스포트라이트",
-    "onboardingClose": "온보딩 닫기",
+    "onboardingClose": "사용 안내 닫기",
     "onboardingHighlight1": "권한에 맞는 메뉴와 바로가기",
     "onboardingHighlight2": "작업 상태와 제한 사항 안내",
     "onboardingPrev": "이전",
-    "onboardingStartTour": "플랫폼 둘러보기",
+    "onboardingStartTour": "둘러보기 시작",
     "onboardingNextFeature": "다음 기능",
     "onboardingFinish": "시작하기",
     "notifCenterTitle": "알림 센터",
@@ -491,12 +489,12 @@
     "title": "시스템 오류가 발생했습니다",
     "descriptionLine1": "일시적인 오류이거나 처리 중 예상치 못한 문제가 발생했습니다.",
     "descriptionLine2": "페이지를 새로고침하거나 잠시 후 다시 시도해 주세요.",
-    "retryFull": "다시 시도하기",
-    "backToHome": "홈으로 돌아가기",
+    "retryFull": "다시 시도",
+    "backToHome": "홈으로 이동",
     "referenceLabel": "문의할 때 오류 참조 번호를 알려 주세요:",
     "boundaryDescriptionLine1": "예상치 못한 문제가 발생하여 화면을 표시할 수 없습니다.",
     "boundaryDescriptionLine2": "잠시 후 다시 시도하거나 관리자에게 문의해 주세요.",
-    "goToMain": "메인으로"
+    "goToMain": "홈으로 이동"
   },
   "adminError": {
     "title401": "세션이 만료되었습니다",
@@ -509,7 +507,7 @@
     "title500": "일시적인 오류가 발생했습니다",
     "desc500": "화면을 표시하는 중 문제가 발생했습니다. 잠시 후 다시 시도하고, 계속되면 관리자에게 문의해 주세요.",
     "goBack": "이전으로",
-    "goToMain": "메인으로"
+    "goToMain": "홈으로 이동"
   },
   "notFound": {
     "title": "길을 잃으셨나요?",

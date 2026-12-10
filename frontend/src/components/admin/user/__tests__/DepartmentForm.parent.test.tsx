@@ -47,7 +47,13 @@ describe('DepartmentForm 단추·설명 칸 표시', () => {
     expect(screen.getByRole('button', { name: /부서 등록/ })).toHaveClass(
       'dark:bg-primary', 'dark:text-primary-foreground', 'hover:bg-primary', 'hover:text-primary-foreground',
     );
-    expect(screen.getByRole('button', { name: '취소' })).toHaveClass('dark:hover:bg-accent', 'dark:hover:text-accent-foreground');
+    // 취소는 중립 호버다 — 반전 면(surface-inverse)이면 호버 때 옆 주 단추의 평상 면과 같아진다.
+    const cancel = screen.getByRole('button', { name: '취소' });
+    expect(cancel).toHaveClass('hover:bg-muted', 'hover:text-foreground');
+    expect(cancel).not.toHaveClass('hover:bg-surface-inverse');
+    // 다크도 같은 중립 호버다 — 다크의 accent 는 muted 와 다른 색이라, 남으면 다크 호버만 다른 면이 된다.
+    expect(cancel).not.toHaveClass('dark:hover:bg-accent');
+    expect(cancel).not.toHaveClass('dark:hover:text-accent-foreground');
 
     const description = screen.getByRole('textbox', { name: /부서 설명/ });
     expect(description).toHaveClass('focus-visible:ring-2', 'focus-visible:ring-ring', 'focus-visible:outline-hidden');

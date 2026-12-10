@@ -143,7 +143,6 @@ export default function AdminStatsClient({
       chartTitle="일자별 성공 로그인 추이"
       chart={
         <StandardChartWrapper
-          title="일자별 성공 로그인 건수 추이"
           type="area"
           data={chartData}
           dataKeys={[CONNECT_SERIES]}

@@ -104,13 +104,12 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
         // 저장값은 'yyyyMMdd' 8자다. new Date('20260722') 는 Invalid Date 라
         // 종전 판정은 전건 '종료'로 무너져 있었다. 판정은 poll-status 유틸로 단일화한다.
         const status = getPollStatus(poll, todayYmd);
+        // 자기 색 연한 틴트 위 글자는 대비가 계약된 토큰만 쓴다(emphasis 는 자기 틴트 위 4.5:1, 나머지는 foreground).
         const tone =
           status === 'active'
-            // palette-frozen: bg-emerald-500/10 text-emerald-600 border-emerald-500/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-            ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
+            ? 'border border-success/40 bg-success/15 text-success-emphasis'
             : status === 'scheduled'
-              // palette-frozen: bg-amber-500/10 text-amber-600 border-amber-500/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-              ? 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
+              ? 'border border-warning/40 bg-warning/15 text-foreground'
               : 'bg-muted text-muted-foreground border border-border';
         return (
           <div className={`inline-flex items-center px-3 py-1 rounded-lg text-[10px] font-black tracking-widest uppercase transition-all ${tone}`}>

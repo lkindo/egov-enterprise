@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserInfo } from '@/services/foundation/auth/authService';
@@ -15,6 +15,8 @@ const testState = vi.hoisted(() => ({
   routerReplace: vi.fn(),
   setActiveMenuNo: vi.fn(),
   unreadCount: 0,
+  activeMenuNo: 1000000,
+  setLocationInMenu: undefined as ((inMenu: boolean) => void) | undefined,
 }));
 
 vi.mock('next-themes', () => ({
@@ -33,7 +35,7 @@ vi.mock('@/contexts/LayoutContext', () => ({
   useLayout: () => ({
     isSidebarOpen: false,
     toggleSidebar: vi.fn(),
-    activeMenuNo: 1000000,
+    activeMenuNo: testState.activeMenuNo,
     setActiveMenuNo: testState.setActiveMenuNo,
   }),
 }));
@@ -54,7 +56,11 @@ vi.mock('../../ui/app-notification-drawer', () => ({
 }));
 
 vi.mock('../HeaderSearchParamSync', () => ({
-  HeaderSearchParamSync: () => null,
+  // 머리글이 넘긴 '주소가 메뉴 트리 안인가' 알림을 잡아 두고 시험이 직접 부른다.
+  HeaderSearchParamSync: ({ setLocationInMenu }: { setLocationInMenu?: (inMenu: boolean) => void }) => {
+    testState.setLocationInMenu = setLocationInMenu;
+    return null;
+  },
 }));
 
 const headMenus: MenuInfo[] = [
@@ -97,6 +103,8 @@ describe('Header account navigation authorization', () => {
     testState.logout.mockClear();
     testState.routerPush.mockClear();
     testState.routerReplace.mockClear();
+    testState.activeMenuNo = 1000000;
+    testState.setLocationInMenu = undefined;
   });
 
   /*
@@ -255,6 +263,65 @@ describe('Header account navigation authorization', () => {
     expect(testState.setActiveMenuNo).toHaveBeenCalledWith(42);
     expect(testState.routerPush).not.toHaveBeenCalled();
     expect(screen.queryByRole('link', { name: '참여' })).not.toBeInTheDocument();
+  });
+
+  // 일반 사용자에게 링크로 그려지는 경로 — 게이트 밖 레거시 경로라 생성물의 화면 구성과 무관하다.
+  const locationMenus = () => [
+    menuWithRoute({ menuNo: 1000000, menuNm: '업무 공간', modernRoute: 'legacy/selectMenu.do?menuNo=7' }),
+    menuWithRoute({ menuNo: 42, menuNm: '참여', modernRoute: '', children: [
+      menuWithRoute({ menuNo: 43, menuNm: '설문 참여', modernRoute: '/survey' }),
+    ] }),
+  ];
+
+  it('현재 영역 알약은 연한 틴트·굵은 글자·primary 아이콘이고, 나머지 영역은 중립 호버만 갖는다', async () => {
+    renderHeader({ id: 'ordinary-user', name: '일반 사용자', role: 'USER', userSe: 'USR' }, locationMenus());
+    const current = await screen.findByRole('link', { name: '업무 공간' });
+    // 주소가 메뉴 트리 안이라는 알림을 받은 뒤의 모양이다.
+    act(() => testState.setLocationInMenu!(true));
+    expect(current).toHaveAttribute('aria-current', 'true');
+    expect(current).toHaveClass('bg-primary/10', 'font-bold', 'text-foreground');
+    expect([...current.classList].filter((name) => name.startsWith('dark:') || /surface-inverse|shadow-/.test(name))).toEqual([]);
+    const icon = current.querySelector('[data-testid="icon-layoutgrid"]');
+    expect(icon).toHaveClass('text-primary');
+    expect(icon).not.toHaveClass('scale-110');
+    const other = screen.getByRole('button', { name: '참여 메뉴 보기' });
+    expect(other).toHaveAttribute('aria-pressed', 'false');
+    expect(other).toHaveClass('font-medium', 'text-muted-foreground', 'hover:bg-muted', 'hover:text-foreground');
+    expect(other).not.toHaveClass('bg-primary/10');
+    // 영역 묶음은 불투명 면이다 — 반투명이면 선택 틴트의 바탕이 머리글 아래로 스크롤되는 내용에 따라 바뀌어 아이콘 대비가 3:1 아래로 내려간다.
+    const domainGroup = screen.getByRole('navigation', { name: '서비스 영역' });
+    expect(domainGroup).toHaveClass('bg-muted');
+    expect(domainGroup).not.toHaveClass('bg-muted/50');
+  });
+
+  it('주소가 메뉴 트리 밖이면 경로 있는 영역의 현재 위치 표지와 활성 모양을 끈다', async () => {
+    renderHeader({ id: 'ordinary-user', name: '일반 사용자', role: 'USER', userSe: 'USR' }, locationMenus());
+    const workspace = await screen.findByRole('link', { name: '업무 공간' });
+    const participation = screen.getByRole('button', { name: '참여 메뉴 보기' });
+
+    // 알림 전(판정 전): 준비 신호가 없고, 펼친 영역이어도 현재 위치가 아니다 — 표지도 모양도 다른 비활성 영역과 같다.
+    const banner = screen.getByRole('banner');
+    expect(banner).not.toHaveAttribute('data-menu-location');
+    expect(workspace).not.toHaveAttribute('aria-current');
+    expect(workspace.className).toBe(participation.className);
+
+    act(() => testState.setLocationInMenu!(true));
+    expect(banner).toHaveAttribute('data-menu-location', 'in');
+    expect(workspace).toHaveAttribute('aria-current', 'true');
+    expect(workspace.className).not.toBe(participation.className);
+
+    act(() => testState.setLocationInMenu!(false));
+    expect(banner).toHaveAttribute('data-menu-location', 'out');
+    expect(workspace).not.toHaveAttribute('aria-current');
+    expect(workspace.className).toBe(participation.className);
+  });
+
+  it('경로 없는 영역의 눌림(펼침)은 트리 밖 주소에서도 남는다', async () => {
+    testState.activeMenuNo = 42;
+    renderHeader({ id: 'ordinary-user', name: '일반 사용자', role: 'USER', userSe: 'USR' }, locationMenus());
+
+    expect(await screen.findByRole('button', { name: '참여 메뉴 보기' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: '업무 공간' })).not.toHaveAttribute('aria-current');
   });
 
   it('relative legacy .do route는 내부 경로로 정규화한다', async () => {

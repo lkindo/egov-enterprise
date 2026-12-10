@@ -39,7 +39,7 @@ export function HubMetricCard({
 
   return (
     <div className={cn(
-      "hub-table-container p-8 group hover:scale-[1.02] transition-all relative overflow-hidden bg-card border-border/50 dark:border-border/40 shadow-md",
+      "hub-table-container p-8 group relative overflow-hidden bg-card border-border/50 dark:border-border/40 shadow-md",
       className
     )}>
       <div className="flex justify-between items-start mb-8 relative z-10">
@@ -72,7 +72,7 @@ export function HubMetricCard({
           {title}
         </p>
       </div>
-      <div className="absolute right-[-14%] bottom-[-14%] opacity-[0.015] group-hover:scale-125 group-hover:rotate-12 transition-all duration-1000 grayscale pointer-events-none">
+      <div className="absolute right-[-14%] bottom-[-14%] opacity-[0.015] group-hover:rotate-12 transition-all duration-1000 grayscale pointer-events-none">
         <Icon size={180} />
       </div>
     </div>

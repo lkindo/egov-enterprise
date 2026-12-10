@@ -146,7 +146,7 @@ export function Sidebar({
       <button
         type="button"
         hidden={!isSidebarOpen}
-        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm opacity-100 transition-[opacity,display] transition-discrete duration-300 starting:opacity-0 [&[hidden]]:opacity-0 lg:hidden"
+        className="fixed inset-0 z-40 bg-black/40 dark:bg-black/60 opacity-100 transition-[opacity,display] transition-discrete duration-300 starting:opacity-0 [&[hidden]]:opacity-0 lg:hidden"
         onClick={() => setSidebarOpen(false)}
         aria-label={t('closeMainMenu')}
         tabIndex={-1}
@@ -183,7 +183,7 @@ export function Sidebar({
               className="flex items-center gap-3.5 rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
               onClick={() => setSidebarOpen(false)}
             >
-              <div className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-hub-item)] bg-surface-inverse shadow-lg">
+              <div className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-hub-item)] bg-surface-inverse">
                 <span lang={contentLang(SITE_IDENTITY.logoMark)} className="text-lg font-bold text-surface-inverse-foreground">{SITE_IDENTITY.logoMark}</span>
               </div>{' '}
               <div className="flex flex-col">
@@ -229,12 +229,11 @@ export function Sidebar({
                     aria-pressed={isActive}
                     onClick={() => setActiveMenuNo(domain.menuNo)}
                     className={cn(
-                      'w-full justify-start rounded-[var(--radius-hub-item)] px-3 text-xs font-bold',
-                      // 다크에서는 surface-inverse 가 서랍 바탕(card)과 같은 값이라 활성 면이 보이지 않는다 — 다크만 accent 면으로 둔다.
-                      //   hover:bg-surface-inverse 가 dark:bg-accent 보다 구체적이라 다크 호버 짝도 함께 둔다.
+                      'w-full justify-start rounded-[var(--radius-hub-item)] px-3 text-xs',
+                      // 선택한 영역은 연한 primary 틴트 면 + 굵은 글자다(두 모드가 같은 토큰). 호버로 면이 바뀌지 않게 호버 면도 같은 값으로 둔다.
                       isActive
-                        ? 'bg-surface-inverse text-surface-inverse-foreground hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:bg-accent dark:text-accent-foreground dark:hover:bg-accent dark:hover:text-accent-foreground'
-                        : 'text-muted-foreground',
+                        ? 'bg-primary/10 font-bold text-foreground hover:bg-primary/10'
+                        : 'font-medium text-muted-foreground',
                     )}
                   >
                     <span lang={contentLang(domain.menuNm)}>{domain.menuNm}</span>

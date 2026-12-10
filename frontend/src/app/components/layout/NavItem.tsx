@@ -94,36 +94,33 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
 
   const isNonNavigable = href === null;
 
-  // 다크에서는 surface-inverse 가 사이드바 바탕(card)과 같은 값이라 활성·호버 면이 보이지 않는다 — 다크만 accent 면으로 둔다
-  // (라이트는 그대로). hover:bg-surface-inverse 가 dark:bg-accent 보다 구체적이라 다크 호버 짝(dark:hover:)을 함께 둔다.
+  // 현재 위치만 연한 primary 틴트 면 + 굵은 글자로 두고, 펼친 조상은 면 없이 글자만 진하게 한다 — 부모·자식이 함께 채워지면 위계가 흐려진다.
+  //   틴트 면은 바탕과 1.1:1 남짓이라 굵기와 primary 표식(아이콘·점)이 현재 위치를 말한다. 두 모드가 같은 토큰이라 다크 짝을 두지 않는다.
   const innerContent = (
     <div className={cn(
-      "flex items-center justify-between gap-3 px-3 py-2.5 text-[13px] font-bold tracking-tight rounded-[var(--radius-hub-item)] transition-all duration-300 w-full group focus-visible:outline-none relative hover:translate-x-1 hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground",
-      isActive
-        ? "bg-surface-inverse text-surface-inverse-foreground shadow-xl dark:bg-accent dark:text-accent-foreground"
-        : "text-muted-foreground",
+      "flex items-center justify-between gap-3 px-3 py-2.5 text-[13px] tracking-tight rounded-[var(--radius-hub-item)] transition-colors w-full group focus-visible:outline-none relative",
+      isCurrentPage
+        ? "bg-primary/10 font-bold text-foreground"
+        : isActive
+          ? "font-medium text-foreground hover:bg-muted"
+          : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground",
       isRestricted && "opacity-40 cursor-not-allowed grayscale",
       hasChildren && !isNonNavigable && "pr-12",
       depth === 1 && "pl-10",
       depth === 2 && "pl-14",
-      depth >= 3 && "pl-16",
-      depth > 0 && "font-bold"
+      depth >= 3 && "pl-16"
     )}>
       <div className="flex min-w-0 items-center gap-3">
         {depth === 0 && navIconForMenu(
-          item.menuNm,
-          cn(
-            "transition-transform duration-200 group-hover:scale-110",
-            // 활성 아이콘의 primary 는 다크 accent 면 위에서 3:1 에 못 미친다(krds) — 다크는 면의 전경색을 쓴다.
-            //   비활성 아이콘은 호버로 반전된 면 위에서 글자와 같은 전경색으로 바뀐다.
-            isActive ? "text-primary dark:text-accent-foreground" : "text-muted-foreground group-hover:text-surface-inverse-foreground"
-          ),
+          item,
+          // 현재 위치의 아이콘은 primary 표식이다(틴트 면 위 비텍스트 3:1 이상). 조상은 글자와 같은 색, 나머지는 호버 때 글자를 따른다.
+          isCurrentPage ? "text-primary" : isActive ? "text-foreground" : "text-muted-foreground group-hover:text-foreground",
         )}
         {depth > 0 && (
           <div className={cn(
-            "absolute left-4 w-1.5 h-1.5 rounded-full border border-current opacity-80 transition-transform duration-200",
-            isActive ? "bg-primary border-primary scale-110 opacity-100 dark:bg-accent-foreground dark:border-accent-foreground" : "group-hover:scale-110"
-          )} 
+            "absolute left-4 w-1.5 h-1.5 rounded-full border border-current opacity-80",
+            isCurrentPage && "bg-primary border-primary opacity-100"
+          )}
           style={{ left: `${(depth * 12) + 12}px` }}
           />
         )}
@@ -138,7 +135,7 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
       {hasChildren && isNonNavigable && (
         <span aria-hidden="true" className="p-1">
           <div className={chevronRotation(isOpen)}>
-            <ChevronDown size={14} className="opacity-60" />
+            <ChevronDown size={14} />
           </div>
         </span>
       )}
@@ -178,10 +175,11 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
                   type="button"
                   aria-expanded={isOpen}
                   className={cn(
-                    'absolute right-2 top-1/2 flex min-h-7 min-w-7 -translate-y-1/2 items-center justify-center rounded-md transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
+                    'absolute right-2 top-1/2 flex min-h-7 min-w-7 -translate-y-1/2 items-center justify-center rounded-md transition-colors hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
+                    // 행 면이 틴트(현재)이거나 없어(조상·나머지) 셰브론은 행 글자와 같은 색을 쓴다.
                     isActive
-                      ? 'text-surface-inverse-foreground hover:bg-white/10'
-                      : 'text-muted-foreground hover:bg-muted/80 hover:text-foreground peer-hover:text-surface-inverse-foreground',
+                      ? 'text-foreground'
+                      : 'text-muted-foreground hover:text-foreground peer-hover:text-foreground',
                   )}
                   onClick={() => setIsOpen(!isOpen)}
                 >
@@ -190,7 +188,7 @@ export function NavItem({ item, depth = 0 }: NavItemProps) {
                     {isOpen ? t('navCollapseSuffix') : t('navExpandSuffix')}
                   </span>
                   <div className={chevronRotation(isOpen)}>
-                    <ChevronDown size={14} className="opacity-60" aria-hidden="true" />
+                    <ChevronDown size={14} aria-hidden="true" />
                   </div>
                 </button>
               )}

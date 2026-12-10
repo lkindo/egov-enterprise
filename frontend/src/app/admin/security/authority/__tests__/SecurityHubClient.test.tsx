@@ -636,6 +636,21 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(saveUserGroups).toHaveBeenCalledWith('ESNTL_A', expect.objectContaining({ groups: ['CONTENT', 'SURVEY'] }));
   });
 
+  it('사용자 검색 결과의 선택 항목은 주색 안쪽 고리·연한 주색 면·굵기로 가르고, 미선택 항목에는 그 단서가 없다', async () => {
+    await openMembership();
+    const chosen = screen.getByRole('button', { name: '사용자 가 · login-a' });
+    const other = screen.getByRole('button', { name: '사용자 나 · login-b' });
+    expect(chosen).toHaveAttribute('aria-pressed', 'true');
+    for (const cls of ['ring-1', 'ring-inset', 'ring-primary', 'bg-primary/10', 'font-bold', 'text-foreground']) expect(chosen).toHaveClass(cls);
+    // 고리는 상자 크기를 늘리지 않는다 — 테두리를 더하면 높이가 정해지지 않은 이 행이 2px 커진다.
+    expect(chosen).not.toHaveClass('border');
+    expect(chosen).not.toHaveClass('border-primary');
+    expect(chosen).not.toHaveClass('bg-secondary');
+    expect(chosen).not.toHaveClass('font-medium');
+    expect(other).toHaveAttribute('aria-pressed', 'false');
+    for (const cls of ['ring-primary', 'bg-primary/10', 'font-bold']) expect(other).not.toHaveClass(cls);
+  });
+
   it('사용자 전환 중에는 이전 사용자의 배정을 표시하거나 저장하지 않는다', async () => {
     await openMembership();
     mocks.getMemberships.mockReturnValue(new Promise(() => undefined));

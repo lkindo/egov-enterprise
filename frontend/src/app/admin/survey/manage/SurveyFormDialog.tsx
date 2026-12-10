@@ -1,14 +1,10 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import { formatYmdDash } from '@/lib/date-format';
-import { CalendarIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-
-const Calendar = dynamic(() => import('@/components/ui/calendar').then((m) => m.Calendar), { ssr: false });
 import {
   Select,
   SelectContent,
@@ -16,7 +12,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractFieldErrors } from '@/app/actions/actionUtils';
@@ -25,7 +20,7 @@ import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { createPoll, pollUserService } from '@/services/business/user/poll/PollUserService';
 import type { OnlinePollManageVO } from '@/types/business/poll';
-import { toStorageYmd } from '@/lib/format-date';
+import { fromDateInputValue } from '@/lib/format-date';
 import { pollFormSchema } from './poll-form-validation';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
@@ -101,8 +96,18 @@ export function SurveyFormDialog({
     pollKndCd: initialValues?.pollKndCd ?? '001',
     pollDsuseYn: initialValues?.pollDsuseYn ?? 'N',
   });
-  const [beginDate, setBeginDate] = useState<Date | undefined>(initialValues?.beginDate);
-  const [endDate, setEndDate] = useState<Date | undefined>(initialValues?.endDate);
+  // 날짜 칸 값('yyyy-MM-dd')을 그대로 들고 저장할 때만 'yyyyMMdd' 로 바꾼다 — 입력 중에 바꿔 되돌린 값이 칸 값과 다르면 React 가 칸을 덮어쓴다.
+  const initialBeginDate = initialValues?.beginDate ? formatYmdDash(initialValues.beginDate) : '';
+  const initialEndDate = initialValues?.endDate ? formatYmdDash(initialValues.endDate) : '';
+  const [beginDate, setBeginDate] = useState(initialBeginDate);
+  const [endDate, setEndDate] = useState(initialEndDate);
+  // 일부 구간만 채운 날짜 칸은 value 가 '' 라 위 문자열 비교로는 손대지 않은 칸과 같다 — 칸이 알리는 badInput 으로 입력 중임을 안다.
+  // 구간을 다 지우면 badInput 이 거짓으로 돌아와 확인 없이 닫힌다.
+  const [partialDates, setPartialDates] = useState({ begin: false, end: false });
+  const trackPartialDate = (key: 'begin' | 'end', input: HTMLInputElement) => {
+    const badInput = input.validity.badInput;
+    setPartialDates((prev) => (prev[key] === badInput ? prev : { ...prev, [key]: badInput }));
+  };
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
   const validation = useManualFormValidation(pollFormSchema, { labels: pollValidationLabels });
@@ -110,8 +115,10 @@ export function SurveyFormDialog({
   const dirty = formData.pollNm !== (initialValues?.pollNm ?? '')
     || formData.pollKndCd !== (initialValues?.pollKndCd ?? '001')
     || formData.pollDsuseYn !== (initialValues?.pollDsuseYn ?? 'N')
-    || beginDate?.getTime() !== initialValues?.beginDate?.getTime()
-    || endDate?.getTime() !== initialValues?.endDate?.getTime();
+    || beginDate !== initialBeginDate
+    || endDate !== initialEndDate
+    || partialDates.begin
+    || partialDates.end;
 
   const closeAndReset = () => {
     validation.setFormErrors({}, false);
@@ -129,8 +136,8 @@ export function SurveyFormDialog({
       // 유형을 묻지 않는 수정은 유형 칸을 검증하지 않는다(통과하는 자리 값을 넣는다) — 보이지 않는 칸의 오류는 사용자가 고칠 수 없다.
       // 자리 값은 저장 본문에 실리지 않는다 — 아래에서 받은 값으로 덮는다.
       ...(kindFixed && isEdit ? { pollKndCd: '001' } : {}),
-      pollBgngYmd: beginDate ? toStorageYmd(beginDate) : '',
-      pollEndYmd: endDate ? toStorageYmd(endDate) : '',
+      pollBgngYmd: fromDateInputValue(beginDate),
+      pollEndYmd: fromDateInputValue(endDate),
     });
     if (!validated) return;
 
@@ -188,40 +195,31 @@ export function SurveyFormDialog({
 
   const datePicker = (
     label: string,
-    value: Date | undefined,
-    onSelect: (next: Date | undefined) => void,
+    value: string,
+    onChange: (next: string) => void,
     field: 'pollBgngYmd' | 'pollEndYmd',
     testId: string,
+    partialKey: 'begin' | 'end',
   ) => (
     <div className="space-y-2">
       <Label htmlFor={field}>
         {label} <span className="text-destructive-emphasis">*</span>
       </Label>
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button
-            id={field}
-            type="button"
-            variant="outline"
-            data-testid={testId}
-            {...validation.fieldProps(field)}
-            className="w-full justify-start gap-2 font-normal"
-          >
-            <CalendarIcon className="h-4 w-4" aria-hidden="true" />
-            {value ? formatYmdDash(value) : '날짜 선택'}
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-auto p-0" align="start">
-          <Calendar
-            mode="single"
-            selected={value}
-            onSelect={(next) => {
-              validation.clearError(field);
-              onSelect(next);
-            }}
-          />
-        </PopoverContent>
-      </Popover>
+      <Input
+        id={field}
+        type="date"
+        data-testid={testId}
+        {...validation.fieldProps(field)}
+        value={value}
+        onChange={(e) => {
+          validation.clearError(field);
+          onChange(e.target.value);
+          trackPartialDate(partialKey, e.currentTarget);
+        }}
+        onKeyUp={(e) => trackPartialDate(partialKey, e.currentTarget)}
+        onBlur={(e) => trackPartialDate(partialKey, e.currentTarget)}
+        required
+      />
       {validation.errors[field] ? (
         <p {...validation.messageProps(field)} className="text-xs font-bold text-destructive-emphasis" />
       ) : null}
@@ -266,8 +264,8 @@ export function SurveyFormDialog({
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2">
-          {datePicker('시작일', beginDate, setBeginDate, 'pollBgngYmd', 'poll-begin-date')}
-          {datePicker('종료일', endDate, setEndDate, 'pollEndYmd', 'poll-end-date')}
+          {datePicker('시작일', beginDate, setBeginDate, 'pollBgngYmd', 'poll-begin-date', 'begin')}
+          {datePicker('종료일', endDate, setEndDate, 'pollEndYmd', 'poll-end-date', 'end')}
         </div>
 
         {/*

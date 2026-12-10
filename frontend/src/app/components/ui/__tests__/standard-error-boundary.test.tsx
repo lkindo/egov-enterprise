@@ -22,7 +22,7 @@ describe('StandardErrorBoundary', () => {
 
     expect(screen.getByRole('heading', { name: '시스템 오류가 발생했습니다' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /다시 시도/u })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /메인으로/u })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /홈으로 이동/u })).toBeInTheDocument();
     expect(screen.queryByText(/private-token|internal\.example/u)).not.toBeInTheDocument();
   });
 
@@ -42,6 +42,10 @@ describe('StandardErrorBoundary', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('예상치 못한 문제가 발생하여 화면을 표시할 수 없습니다.');
     const buttons = screen.getAllByRole('button');
     expect(buttons).toHaveLength(2);
-    for (const button of buttons) expect(button).toHaveAttribute('type', 'button');
+    for (const button of buttons) {
+      expect(button).toHaveAttribute('type', 'button');
+      // 오류 화면 단추도 공용 Button 이다 — 높이·모양이 다른 화면의 단추와 같다.
+      expect(button).toHaveAttribute('data-slot', 'button');
+    }
   });
 });

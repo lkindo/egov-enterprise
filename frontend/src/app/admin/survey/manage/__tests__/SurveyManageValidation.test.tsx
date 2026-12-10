@@ -58,16 +58,6 @@ vi.mock('@/app/components/ui/toast', () => ({
 }));
 // 저장 버튼은 모드의 기능 권한으로 보인다 — 이 계약은 등록·수정 권한을 가진 관리자의 검증 흐름을 본다.
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['POLL_CREATE', 'POLL_UPDATE'], authorizationVersion: 'v1' } }) }));
-vi.mock('@/components/ui/calendar', () => ({
-  Calendar: ({ onSelect }: { onSelect: (date: Date) => void }) => (
-    <button type="button" onClick={() => onSelect(new Date(2026, 7, 26))}>2026년 8월 26일 선택</button>
-  ),
-}));
-vi.mock('@/components/ui/popover', () => ({
-  Popover: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  PopoverContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}));
 vi.mock('@/components/ui/select', () => ({
   Select: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   SelectTrigger: ({ children, ...props }: React.ComponentProps<'button'>) => <button type="button" {...props}>{children}</button>,
@@ -126,9 +116,8 @@ describe('survey manage validation', () => {
     mocks.create.mockReturnValueOnce(pending.promise);
     renderWithQueryClient(<SurveyManageCreateClient />);
     fireEvent.change(screen.getByLabelText('설문명 (필수)'), { target: { value: '신규 설문' } });
-    const dates = screen.getAllByRole('button', { name: '2026년 8월 26일 선택' });
-    fireEvent.click(dates[0]!);
-    fireEvent.click(dates[1]!);
+    fireEvent.change(screen.getByLabelText(/^시작일/), { target: { value: '2026-08-26' } });
+    fireEvent.change(screen.getByLabelText(/^종료일/), { target: { value: '2026-08-26' } });
     const submit = screen.getByRole('button', { name: /설문 등록/ });
 
     act(() => {
@@ -165,9 +154,8 @@ describe('survey manage validation', () => {
     renderWithQueryClient(<SurveyManageCreateClient />);
     const title = screen.getByLabelText('설문명 (필수)');
     fireEvent.change(title, { target: { value: '입력한 신규 설문' } });
-    const dates = screen.getAllByRole('button', { name: '2026년 8월 26일 선택' });
-    fireEvent.click(dates[0]!);
-    fireEvent.click(dates[1]!);
+    fireEvent.change(screen.getByLabelText(/^시작일/), { target: { value: '2026-08-26' } });
+    fireEvent.change(screen.getByLabelText(/^종료일/), { target: { value: '2026-08-26' } });
 
     fireEvent.click(screen.getByRole('button', { name: /설문 등록/ }));
 

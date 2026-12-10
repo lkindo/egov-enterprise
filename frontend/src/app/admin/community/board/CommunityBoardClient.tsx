@@ -78,7 +78,7 @@ function CommunityBoardContent() {
       {/* 1. Hub Header Matrix */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-10 px-2">
         <div className="space-y-3">
-          <h1 className="text-4xl md:text-5xl font-bold text-foreground tracking-tighter leading-none transition-colors">
+          <h1 className="text-xl font-bold tracking-tight text-foreground">
             게시글 <span className="text-primary">모아보기</span>
           </h1>
           <p className="text-sm font-bold text-muted-foreground max-w-lg leading-relaxed">
@@ -88,7 +88,7 @@ function CommunityBoardContent() {
         <div className="flex items-center gap-4">
           <button
             onClick={() => router.push(`/admin/community/boards/insert-board-article?bbsId=${encodeURIComponent(bbsId)}`)}
-            className="h-[var(--control-h)] px-10 rounded-lg bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground font-bold tracking-widest text-xs hover:scale-105 active:scale-95 transition-all shadow-2xl flex items-center gap-3 group"
+            className="h-[var(--control-h)] px-10 rounded-lg bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground hover:bg-primary hover:text-primary-foreground transition-colors font-bold tracking-widest text-xs shadow-2xl flex items-center gap-3 group"
           >
             <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform" aria-hidden="true" /> 새 게시글
           </button>
@@ -203,7 +203,7 @@ function CommunityBoardContent() {
                   }
                 }}
                 tabIndex={0}
-                className="group flex flex-col md:flex-row md:items-center justify-between p-8 bg-card border-2 border-border rounded-lg hover:border-primary/20 hover:shadow-2xl transition-all cursor-pointer relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                className="group flex flex-col md:flex-row md:items-center justify-between p-8 bg-card border-2 border-border rounded-lg hover:border-primary/20 transition-colors cursor-pointer relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
                 role="button"
                 aria-label={`${item.pstTtl} 게시글 보기`}
               >

@@ -3,6 +3,7 @@
 import { useTranslations } from 'use-intl';
 import { AlertTriangle, RefreshCcw, Home, ArrowLeft, Bug, Shield } from 'lucide-react';
 import Link from 'next/link';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ErrorReference } from '@/app/components/ui/error-reference';
 import { loginReturnPath } from '@/lib/auth/login-return-path';
 import { hardNavigateToInternalRoute } from '@/lib/navigation/internal-route';
@@ -99,10 +100,8 @@ export default function AdminError({
       <ErrorLayout
         referenceLabel={tError('referenceLabel')}
         icon={<Shield className="w-12 h-12" />}
-        // palette-frozen: text-red-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-        iconColor="text-red-500"
-        // palette-frozen: bg-red-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-        iconBg="bg-red-500/10"
+        iconColor="text-destructive-emphasis"
+        iconBg="bg-destructive/10"
         title={t('title403')}
         description={t('desc403')}
         actions={
@@ -140,10 +139,8 @@ export default function AdminError({
       referenceLabel={tError('referenceLabel')}
       digest={error.digest}
       icon={<AlertTriangle className="w-12 h-12" />}
-      // palette-frozen: text-rose-500 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-      iconColor="text-rose-500"
-      // palette-frozen: bg-rose-500/10 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-      iconBg="bg-rose-500/10"
+      iconColor="text-destructive-emphasis"
+      iconBg="bg-destructive/10"
       title={t('title500')}
       description={t('desc500')}
       actions={
@@ -204,11 +201,7 @@ function ActionButton({
   onClick?: () => void;
   href?: string;
 }) {
-  const className = `flex items-center gap-2 whitespace-nowrap px-6 py-3 rounded-lg font-bold text-sm transition-all active:scale-95 ${
-    primary
-      ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-xl'
-      : 'border-2 border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-  }`;
+  const variant = primary ? 'default' : 'outline';
   const content = (
     <>
       <span aria-hidden="true">{icon}</span>
@@ -218,18 +211,15 @@ function ActionButton({
 
   if (href) {
     return (
-      <Link href={href} className={className}>
+      <Link href={href} className={buttonVariants({ variant })}>
         {content}
       </Link>
     );
   }
 
   return (
-    <button
-      onClick={onClick}
-      className={className}
-    >
+    <Button type="button" variant={variant} onClick={onClick}>
       {content}
-    </button>
+    </Button>
   );
 }
