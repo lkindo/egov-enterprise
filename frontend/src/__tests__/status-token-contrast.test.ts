@@ -65,7 +65,7 @@ function contrastRgb(a: [number, number, number], b: [number, number, number]): 
 }
 
 /** 프로필 CSS의 라이트/다크 블록에서 토큰 → 값 맵을 만든다. 다크는 라이트 위에 오버레이된다. */
-function readTokens(file: string): { light: Map<string, string>; dark: Map<string, string> } {
+function readTokens(file: string): { light: Map<string, string>; dark: Map<string, string>; darkOwn: Map<string, string> } {
   const css = readFileSync(join(THEMES_DIR, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const blocks = [...css.matchAll(/\{([^{}]*)\}/g)].map((m) => m[1]);
   expect(blocks.length, `${file} 에서 선언 블록을 찾지 못했습니다 — 계약이 vacuous 합니다`).toBeGreaterThanOrEqual(2);
@@ -74,9 +74,10 @@ function readTokens(file: string): { light: Map<string, string>; dark: Map<strin
     new Map([...body.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)].map((m) => [m[1]!, m[2]!.trim()]));
 
   const light = toMap(blocks[0]!);
+  const darkOwn = toMap(blocks[1]!);
   const dark = new Map(light);
-  for (const [k, v] of toMap(blocks[1]!)) dark.set(k, v);
-  return { light, dark };
+  for (const [k, v] of darkOwn) dark.set(k, v);
+  return { light, dark, darkOwn };
 }
 
 const PROFILE_FILES = readdirSync(THEMES_DIR).filter(
@@ -88,7 +89,7 @@ const AA_TEXT = 4.5;
 const NON_TEXT = 3;
 
 describe.each(PROFILE_FILES)('상태색 WCAG 대비 계약 — %s', (profileFile) => {
-  const { light, dark } = readTokens(profileFile);
+  const { light, dark, darkOwn } = readTokens(profileFile);
   const get = (map: Map<string, string>, key: string): string => {
     const value = map.get(key);
     expect(value, `${key} 가 ${profileFile} 에 정의돼 있지 않습니다`).toBeTruthy();
@@ -107,6 +108,22 @@ describe.each(PROFILE_FILES)('상태색 WCAG 대비 계약 — %s', (profileFile
           `[${mode}] --${status}-foreground(${foreground}) on --${status}(${surface}) = ${ratio.toFixed(2)}:1 — ` +
             '배지 위 텍스트가 AA(4.5:1)를 깨뜨립니다.',
         ).toBeGreaterThanOrEqual(AA_TEXT);
+      }
+    },
+  );
+
+  it.each(['primary', 'destructive'] as const)(
+    '단추 호버 면: --%s-foreground 가 자기 호버 면 위에서 라이트·다크 모두 4.5:1 이상이고, 다크 블록이 호버 면을 따로 선언한다',
+    (tone) => {
+      // 다크 블록에서 빠지면 라이트 호버 면이 물려 내려온다 — 위험 단추는 그래도 대비를 넘겨 쌍 검사만으로는 잡히지 않는다.
+      expect(darkOwn.has(`--${tone}-hover`), `${profileFile} 다크 블록에 --${tone}-hover 가 없습니다`).toBe(true);
+      for (const [mode, tokens] of [['light', light], ['dark', dark]] as const) {
+        const hover = get(tokens, `--${tone}-hover`);
+        // 불투명한 세 채널이어야 아래 계산이 실제 대비다 — 값 끝에 알파가 붙으면 아래 면과 섞인다.
+        expect(hover, `[${mode}] --${tone}-hover(${hover}) 는 알파 없는 HSL 세 채널이어야 합니다`).toMatch(/^[\d.]+ [\d.]+% [\d.]+%$/);
+        const ratio = contrast(get(tokens, `--${tone}-foreground`), hover);
+        expect(ratio, `[${mode}] --${tone}-foreground on --${tone}-hover(${hover}) = ${ratio.toFixed(2)}:1 — 호버한 단추 글자가 AA 를 깨뜨립니다.`)
+          .toBeGreaterThanOrEqual(AA_TEXT);
       }
     },
   );

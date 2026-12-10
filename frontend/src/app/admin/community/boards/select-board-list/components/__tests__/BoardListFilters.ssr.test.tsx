@@ -45,4 +45,19 @@ describe('BoardListFilters SSR first DOM', () => {
     expect(await within(end).findAllByRole('grid')).toHaveLength(1);
     expect(end.contains(document.activeElement)).toBe(false);
   });
+
+  it('조회 단추는 평상 색을 바꾼 만큼 호버 면·호버 글자도 스스로 정한다 — 변형의 호버 면에 기대지 않는다', () => {
+    render(<BoardListFilters {...props} />);
+
+    const search = screen.getByRole('button', { name: '검색 수행' });
+    // 라이트 평상은 역면 쌍이다 — 글자색을 빼면 변형의 글자(고른 브랜드 색의 전경)가 역면 위에 놓인다.
+    expect(search).toHaveClass('bg-surface-inverse', 'text-surface-inverse-foreground');
+    // 변형의 호버 면(--primary-hover)은 변형의 글자색과만 짝이 맞는다. 역면 글자를 쓰는 단추가 그 면을 받으면 다크에서 대비가 깨진다.
+    expect(search).toHaveClass('hover:bg-primary', 'hover:text-primary-foreground');
+    expect(search).toHaveClass('dark:bg-primary', 'dark:border-primary', 'dark:text-primary-foreground');
+    expect(search).not.toHaveClass('hover:bg-primary-hover');
+    // 라이트 호버의 테두리는 역면 테두리 그대로다 — 고른 브랜드 색으로 바꾸면 밝은 색에서 단추의 경계가 필터 바탕에 묻힌다.
+    expect(search).toHaveClass('border-surface-inverse-border');
+    expect(search).not.toHaveClass('hover:border-primary');
+  });
 });
