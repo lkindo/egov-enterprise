@@ -67,7 +67,7 @@ const ROUTE_ICON_RULES: readonly RouteIconRule[] = [
 const QUERY_SHARED_MENU_ICONS: Readonly<Record<number, ElementType>> = {
   9030110: Users, // 커뮤니티
   2040000: Library, // 엔터프라이즈 위키
-  2060000: BookOpen, // 자주 묻는 질문(FAQ)
+  2060000: BookOpen, // 자주 묻는 질문
   2070000: MessageCircleQuestion, // 질의응답(Q&A)
 };
 

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "sourceMigrationHash": "5e7647bb17e73219c8b9571571c7fcd59f4308f30664ba0e967faa8a839e48fb",
+  "sourceMigrationHash": "03fce720763c81ccc9f3c203d174d45f1fae20eace2ff1f345cc6e0f13825e22",
   "menus": [
     {
       "menu_sn": 1000000,
@@ -16,7 +16,7 @@
       "menu_sn": 1000001,
       "up_menu_sn": 1000000,
       "menu_ordr": 7,
-      "menu_nm": "🔍 통합 검색",
+      "menu_nm": "통합 검색",
       "menu_expln": "",
       "modern_route": "/search",
       "use_yn": "Y",
@@ -306,7 +306,7 @@
       "menu_sn": 2060000,
       "up_menu_sn": 2000000,
       "menu_ordr": 5,
-      "menu_nm": "자주 묻는 질문(FAQ)",
+      "menu_nm": "자주 묻는 질문",
       "menu_expln": "",
       "modern_route": "/admin/help/faq?tab=FAQ",
       "use_yn": "Y",

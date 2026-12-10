@@ -567,7 +567,8 @@ test.describe('권한 변경과 충돌 제어', () => {
                     await expect(editor.getByRole('tab', { name: /^화면별 권한/ })).toHaveAttribute('aria-selected', 'true');
                     await editor.getByRole('tab', { name: /^기능별 권한/ }).click();
                     await expect(admcode).toBeChecked();
-                    await page.getByRole('link', { name: '통합 검색', exact: true }).click();
+                    // 머리글의 검색 링크다 — 같은 이름의 메뉴 링크(나의 업무·즐겨찾기)와 가른다.
+                    await page.getByRole('banner').getByRole('link', { name: '통합 검색', exact: true }).click();
                     await expect(discard).toBeVisible();
                     await discard.getByRole('button', { name: '계속 편집', exact: true }).click();
                     await expect(admcode).toBeChecked();
