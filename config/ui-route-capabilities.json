@@ -3253,7 +3253,7 @@
       "journeys": [
         "content-publish-read"
       ],
-      "visibleLabel": "질의응답(Q&A)",
+      "visibleLabel": "질의응답",
       "menuExposure": "not-menued",
       "decisionSafe": false,
       "routing": {
@@ -3279,7 +3279,7 @@
           ],
           "unsupportedVisibleActions": [],
           "actorScope": "AUTHENTICATED",
-          "visibleLabel": "질의응답(Q&A)",
+          "visibleLabel": "질의응답",
           "primaryTask": true,
           "decisionSafe": false,
           "evidenceLevel": "E3",

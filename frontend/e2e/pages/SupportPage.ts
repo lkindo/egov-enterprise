@@ -18,7 +18,7 @@ export class SupportPage {
     async gotoQna() {
         console.log('>>> [Support] Navigating to Q&A Hub');
         await this.page.goto('/admin/help/qna');
-        await expect(this.page.getByRole('heading', { level: 1, name: '질의응답(Q&A)', exact: true })).toBeVisible({ timeout: 15000 });
+        await expect(this.page.getByRole('heading', { level: 1, name: '질의응답', exact: true })).toBeVisible({ timeout: 15000 });
     }
 
     async createManual(title: string, content: string) {

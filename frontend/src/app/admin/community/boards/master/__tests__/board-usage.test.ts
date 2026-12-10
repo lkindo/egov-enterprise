@@ -16,7 +16,7 @@ describe('boardUsageNotes', () => {
   // [2026-10-26 ADR-0043 결정 4] Q&A·위키도 서버 지정 용도다 — 서버 값을 알면 그 값으로 말한다.
   it('Q&A 지정 게시판은 도움말과 허브 질의응답 탭을 한 문장으로 알리고, 화면 상수로 다시 말하지 않는다', () => {
     expect(boardUsageNotes(QNA_BOARD_ID, ['QNA'])).toEqual([
-      'Q&A 지정 게시판입니다 — 도움말의 질의응답 목록·1:1 문의와 지식 허브 질의응답(Q&A) 탭이 이 게시판을 씁니다.',
+      'Q&A 지정 게시판입니다 — 도움말의 질의응답 목록·1:1 문의와 지식 허브 질의응답 탭이 이 게시판을 씁니다.',
     ]);
   });
 
@@ -31,7 +31,7 @@ describe('boardUsageNotes', () => {
 
   it('서버 값을 모르면 화면 상수로 도움말과 허브 탭을 알린다', () => {
     const notes = boardUsageNotes(QNA_BOARD_ID, null);
-    expect(notes).toContain('지식 허브의 질의응답(Q&A) 탭이 이 게시판을 보입니다.');
+    expect(notes).toContain('지식 허브의 질의응답 탭이 이 게시판을 보입니다.');
     expect(notes).toContain('도움말의 질의응답 목록과 1:1 문의가 이 게시판을 씁니다.');
   });
 

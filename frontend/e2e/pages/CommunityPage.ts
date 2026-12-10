@@ -23,7 +23,7 @@ export class CommunityPage {
         const categoryMap: Record<string, string> = {
             'WIKI': '위키',
             'FAQ': '자주 묻는 질문',
-            'QNA': '질의응답(Q&A)',
+            'QNA': '질의응답',
             'COMMUNITY': '커뮤니티'
         };
         console.log(`>>> [Community] Selecting category: ${category}`);
