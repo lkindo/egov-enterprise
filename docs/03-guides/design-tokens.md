@@ -18,7 +18,7 @@
 2. **키 패리티**: 라이트 블록은 기준 프로필과 **같은 시맨틱 키 집합을 완전 정의**해야 한다(누락 시 이전 프로필 값이 캐스케이드로 남는 조용한 파손 — theme-token-contract가 차단).
 3. **import 연결**: `globals.css`에 `@import "../styles/themes/<name>.css";` 추가.
 4. **allowlist 등록**: [brand-theme.ts](../../frontend/src/lib/theme/brand-theme.ts)의 `BRAND_THEMES`에 `'<name>'` 추가 — allowlist 밖 env 값은 premium으로 강등된다.
-5. **대비 검증**: 상태색 pair와 채움 단추의 호버 면(`--primary-hover`·`--destructive-hover` 위 `-foreground`)은 status-token-contrast 계약이 양 모드 4.5:1을 수학 검증한다 — 값 선정 시 이 하한을 만족해야 계약이 green이다. 호버 토큰은 라이트·다크 두 블록에 모두 선언한다(다크에 빠지면 라이트 값을 물려받는다).
+5. **대비 검증**: 상태색 pair는 status-token-contrast 계약이 양 모드 4.5:1을 수학 검증한다 — 값 선정 시 이 하한을 만족해야 계약이 green이다.
 6. **활성화**: 배포 env `BRAND_THEME=<name>`. 미설정 시 premium(기본 셀렉터 `:root,`가 premium에 붙어 있어 속성 유무와 무관하게 동일).
 
 검증: `pnpm -C frontend exec vitest run src/__tests__/theme-token-contract.test.ts src/__tests__/status-token-contrast.test.ts`.
@@ -27,12 +27,12 @@
 
 | 바꾸려는 것 | 프로필 CSS에서 수정할 토큰(라이트 블록, 필요 시 다크 블록) |
 |---|---|
-| 주 브랜드색 | `--primary`, `--primary-hover`, `--ring` |
+| 주 브랜드색 | `--primary`, `--ring` |
 | 다크 서피스(프리미엄 다크 카드/히어로) 색조 | `--surface-inverse` (+ `-foreground`/`-muted`/`-border`) |
 | 중립 바탕/보조 | `--background`·`--card`·`--muted`·`--border`·`--muted-foreground` |
 | 강조 카테고리(대시보드 위젯) | `--hub-blue`·`--hub-orange`·`--hub-purple`·… (다크 전경 재정의 포함) |
 | 다계열 차트 마크 | `--chart-1`~`--chart-5` (라이트/다크 모두 표면 대비 3:1 이상, `useChartColors().series`) |
-| 상태색 | `--success`·`--warning`·`--info`·`--destructive` (+ `-foreground`; `--destructive-hover` 는 위험 단추의 호버 면; `-emphasis` 는 success·destructive 만 — 페이지·카드와 자기 색 5~20% 틴트 위 모두 4.5:1) |
+| 상태색 | `--success`·`--warning`·`--info`·`--destructive` (+ `-foreground`; `-emphasis` 는 success·destructive 만 — 페이지·카드와 자기 색 5~20% 틴트 위 모두 4.5:1) |
 
 ---
 
@@ -52,7 +52,6 @@
 | 상태 표지(배지) | `Badge` 변형 하나 — 채움 `success`·`destructive`·`info`·`muted`, 연한 `*-soft`(틴트 `/15`·테두리 `/40`, 글자는 success·destructive 가 `-emphasis`, warning·info·primary 가 `text-foreground`), 작은 표지는 `size="sm"`. 표 칸의 상태 표지는 연한 변형으로 그린다(채움 `default`·`success`·`destructive`·`info` → `primary-soft`·`success-soft`·`destructive-soft`·`info-soft`, 무채색 `secondary`·`muted` 는 그대로). 도메인 배지(StatusBadge·HubStatusBadge·AbsenceBadge·게시 상태)는 상태→변형만 정한다 | flip |
 | 선택·현재 위치(메뉴·탭·목록에서 고른 항목) | `bg-primary/10` + `font-bold text-foreground`, 표식(아이콘·점·테두리)만 `text-primary`·`border-primary`. 그 틴트 위의 `text-primary` 글자는 4.5:1 에 못 미치는 조합이 있어 쓰지 않는다. 나머지 항목은 `font-medium` — 굵기와 표식이 색 밖 단서다. 펼친 상위 메뉴는 면 없이 `text-foreground` 만 | flip |
 | 호버(보조 단추·메뉴 행·탭) | `hover:bg-muted hover:text-foreground`, 전환은 `transition-colors`. 호버·누름으로 요소를 옮기거나 키우거나 돌리지 않는다 | flip |
-| 호버(기본·위험 채움 단추) | `hover:bg-primary-hover` · `hover:bg-destructive-hover` — 불투명한 호버 면이다(라이트는 평상보다 어둡게, 다크는 밝게). 채움 단추에 반투명 호버(`/90`)를 쓰지 않는다 — 아래 면과 섞여 그 위 글자의 대비를 보장하지 못한다. 레이아웃 관리 화면에서 고른 브랜드 색의 호버는 그 색에서 유도한다 | flip |
 | 대화상자·서랍 배경막 | `bg-black/40 dark:bg-black/60`, blur 없음 | 모드별 고정 |
 | **다계열 차트** | `useChartColors().series` (`--chart-1`~`--chart-5`) | flip (양 모드 3:1 이상) |
 | **카테고리 액센트** | `bg-hub-blue`·`bg-hub-indigo`·`bg-hub-purple`·`bg-hub-emerald`·`bg-hub-rose`·`bg-hub-amber`·`bg-hub-orange` | 고정색(다중 색조 변이) |

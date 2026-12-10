@@ -519,4 +519,41 @@ describe('BannerAdminClient', () => {
     expect(toolbar).toHaveTextContent('팝업 12');
     expect(toolbar).toHaveTextContent(shellTotal);
   });
+
+  // 비활성 탭의 응답이 먼저 와도 요약은 두 건수를 함께 말한다 — 활성 탭의 건수를 아직 모르면 총계도 요약도 두지 않는다.
+  it.each([
+    { query: 'tab=banner&page=1', inactive: 'popup' as const, shellTotal: '총 21건' },
+    { query: 'tab=popup&page=1', inactive: 'banner' as const, shellTotal: '총 12건' },
+  ])('비활성 탭 응답이 먼저 오면 활성 탭 응답 전까지 총계와 건수 요약을 두지 않는다 ($query)', async ({ query, inactive, shellTotal }) => {
+    const banners = deferred<{ list: typeof banner[]; total: number; totalPage: number }>();
+    const popups = deferred<{ list: typeof popup[]; total: number; totalPage: number }>();
+    mocks.getBanners.mockReturnValue(banners.promise);
+    mocks.getPopups.mockReturnValue(popups.promise);
+    mocks.query = query;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <BannerAdminClient initialBanners={[]} initialPopups={[]} initialBannerTotal={null} initialPopupTotal={null} />
+      </QueryClientProvider>,
+    );
+
+    const toolbar = screen.getByTestId('work-list-toolbar');
+    await waitFor(() => {
+      expect(mocks.getBanners).toHaveBeenCalled();
+      expect(mocks.getPopups).toHaveBeenCalled();
+    });
+    const pending = client.isFetching();
+    const resolveBanners = () => banners.resolve({ list: [banner], total: 21, totalPage: 2 });
+    const resolvePopups = () => popups.resolve({ list: [popup], total: 12, totalPage: 1 });
+
+    await act(async () => (inactive === 'popup' ? resolvePopups() : resolveBanners()));
+    // 비활성 탭의 응답이 조회 캐시에 반영된 뒤다.
+    await waitFor(() => expect(client.isFetching()).toBe(pending - 1));
+    expect(toolbar.textContent?.trim()).toBe('');
+
+    await act(async () => (inactive === 'popup' ? resolveBanners() : resolvePopups()));
+    await waitFor(() => expect(toolbar).toHaveTextContent('배너 21'));
+    expect(toolbar).toHaveTextContent('팝업 12');
+    expect(toolbar).toHaveTextContent(shellTotal);
+  });
 });

@@ -36,14 +36,6 @@ describe('Button', () => {
     expect(screen.getByRole('button')).not.toHaveClass('hover:text-surface-inverse-foreground');
   });
 
-  it('기본·위험 단추의 호버 면은 불투명 호버 토큰이다', () => {
-    // 반투명(/90) 호버는 아래 면과 섞여 흰 글자 대비가 4.5:1 밑으로 떨어지는 조합이 있다(krds 라이트 위험 단추 4.05:1).
-    const { rerender } = render(<Button>기본</Button>);
-    expect(screen.getByRole('button')).toHaveClass('hover:bg-primary-hover');
-    rerender(<Button variant="destructive">위험</Button>);
-    expect(screen.getByRole('button')).toHaveClass('hover:bg-destructive-hover');
-  });
-
   it('renders as disabled', () => {
     render(<Button disabled>비활성화</Button>);
     expect(screen.getByRole('button')).toBeDisabled();

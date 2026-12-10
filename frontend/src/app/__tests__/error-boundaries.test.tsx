@@ -81,7 +81,8 @@ describe('application error boundaries', () => {
     if (inProjection('frontend/src/extensions/help/shell-links.ts')) {
       expect(screen.getByRole('link', { name: '도움말' })).toHaveAttribute('href', '/help');
     } else {
-      expect(screen.queryByRole('link', { name: '도움말' })).not.toBeInTheDocument();
+      // 이름이 무엇이든 빠진 화면으로 가는 링크가 없어야 한다.
+      expect(document.querySelector('a[href="/help"]')).toBeNull();
     }
     expect(screen.queryByText(/지원팀/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
