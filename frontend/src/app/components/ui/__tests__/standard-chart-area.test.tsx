@@ -103,15 +103,21 @@ describe('StandardChartArea — 칸 폭', () => {
     notifyWidth = [];
     global.ResizeObserver = class {
       private readonly callback: ResizeObserverCallback;
+      private readonly targets = new Set<Element>();
       constructor(callback: ResizeObserverCallback) { this.callback = callback; }
       observe(target: Element) {
-        notifyWidth.push((width) => this.callback(
-          [{ target, contentRect: { width, height: 350 } } as unknown as ResizeObserverEntry],
-          this as unknown as ResizeObserver,
-        ));
+        this.targets.add(target);
+        // 관찰을 끊은 대상에는 알리지 않는다 — 실제 관찰기와 같아야 "한 번 재고 끊는" 실수가 붉어진다.
+        notifyWidth.push((width) => {
+          if (!this.targets.has(target)) return;
+          this.callback(
+            [{ target, contentRect: { width, height: 350 } } as unknown as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+        });
       }
-      unobserve() {}
-      disconnect() {}
+      unobserve(target: Element) { this.targets.delete(target); }
+      disconnect() { this.targets.clear(); }
     } as unknown as typeof ResizeObserver;
   });
   afterEach(() => {

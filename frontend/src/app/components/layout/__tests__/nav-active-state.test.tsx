@@ -397,8 +397,9 @@ describe('사이드바 1단계 아이콘은 메뉴 경로로 고른다', () => {
   });
 
   it('묶음 번호에 규칙 있는 경로를 준 메뉴는 번호가 아니라 경로의 아이콘이다', () => {
-    render(<NavItem item={menu({ menuNo: 9020000, menuNm: '알림 모음', modernRoute: '/admin/notifications' })} />);
-    expect(within(linkOf('알림 모음')).getByTestId('icon-bell')).toBeInTheDocument();
+    // 쿼리로 나눠 쓰는 화면이라 번호표를 보는 경로다 — 묶음 번호표(9020000 은 사용자·조직)가 여기에 섞이면 옛 아이콘이 되살아난다.
+    render(<NavItem item={menu({ menuNo: 9020000, menuNm: '도움말 모음', modernRoute: '/admin/help/faq?tab=FAQ' })} />);
+    expect(within(linkOf('도움말 모음')).getByTestId('icon-bookopen')).toBeInTheDocument();
     expect(screen.queryByTestId('icon-users')).not.toBeInTheDocument();
   });
 

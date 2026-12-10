@@ -643,6 +643,7 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(chosen).toHaveAttribute('aria-pressed', 'true');
     for (const cls of ['ring-1', 'ring-inset', 'ring-primary', 'bg-primary/10', 'font-bold', 'text-foreground']) expect(chosen).toHaveClass(cls);
     // 고리는 상자 크기를 늘리지 않는다 — 테두리를 더하면 높이가 정해지지 않은 이 행이 2px 커진다.
+    expect(chosen).not.toHaveClass('border');
     expect(chosen).not.toHaveClass('border-primary');
     expect(chosen).not.toHaveClass('bg-secondary');
     expect(chosen).not.toHaveClass('font-medium');
