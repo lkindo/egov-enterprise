@@ -2,7 +2,7 @@ import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import SecurityHubClient from '../SecurityHubClient';
@@ -53,6 +53,9 @@ const treeCatalog = { ...catalog, navigation: [
 ] };
 const membership = { userId: 'ESNTL_A', groups: ['CONTENT'], version: 'member-v1', complete: true };
 const page = (list: unknown[], total = list.length) => ({ list, total, page: 1, size: 20, totalPage: Math.ceil(total / 20) });
+/** axios 응답 오류 흉내 — 상태와 서버 사유·오류 코드를 담는다. */
+const httpError = (status: number, message?: string, code?: string) => Object.assign(new Error(`Request failed with status code ${status}`),
+  { isAxiosError: true, response: { status, data: { ...(message ? { message } : {}), ...(code ? { code } : {}) } } });
 
 /*
  * 서버 흉내 — 그룹 스냅샷을 들고 있다가 쓰기 응답과 다시 읽기가 같은 상태를 돌려준다(2단계 S2: 쓰기 응답이 저장 뒤 스냅샷).
@@ -1595,5 +1598,314 @@ describe('SecurityHub: 한 화면 작업대', () => {
     await openTab('기본 정보');
     const danger = screen.getByRole('region', { name: '되돌릴 수 없는 작업' });
     expect(within(danger).getByRole('button', { name: '그룹 삭제' })).toBeEnabled();
+  });
+});
+
+/*
+ * 그룹 다시 읽기와 저장 충돌. 401·403·404 는 캐시에 남는 '볼 수 없음' 답이라 작업대를 내리고, 뒤이은 실패가 되살리지 못한다.
+ * 연결 오류·5xx·형식 오류 뒤에는 작업대와 초안이 남되 다시 읽을 때까지 쓰기와 '최신 정보 적용'을 잠근다. 저장 409 는 원인을 말하지
+ * 않고 이 그룹을 다시 읽으며, 다시 읽은 버전은 기준선이 되지 않는다(사용자의 '최신 정보 적용'만 바꾼다).
+ */
+describe('SecurityHub: 그룹 다시 읽기와 저장 충돌', () => {
+  beforeEach(resetMocks);
+
+  const CONFLICT_REREAD = '최신 정보를 다시 읽습니다. 그룹이 바뀌었으면 안내가 나타나고, 바뀌지 않았으면 그대로 다시 저장할 수 있습니다.';
+  const GRANTS_CONFLICT = `다른 작업과 겹쳐 권한 변경을 저장하지 못했습니다. ${CONFLICT_REREAD}`;
+  const METADATA_CONFLICT = `다른 작업과 겹쳐 그룹 정보를 저장하지 못했습니다. ${CONFLICT_REREAD}`;
+  const READ_FAILED_REASON = "최신 정보를 읽지 못해 저장할 수 없습니다. 위의 '새로 조회'로 다시 읽어 주세요.";
+  // 잠금 경합·교착의 409 — 버전 충돌과 같은 상태·코드(C013)다.
+  const LOCK_CONFLICT = () => httpError(409, '다른 사람이 먼저 수정했습니다. 새로 고친 뒤 다시 시도해 주세요.', 'C013');
+  const GROUP_KEY = ['authorization', 'operator', 'auth-v1', 'group', 'CONTENT'];
+  const CATALOG_KEY = ['authorization', 'operator', 'auth-v1', 'catalog'];
+  const ALL_PERMISSIONS = ['AUTHRT_READ', 'AUTHRT_CREATE', 'AUTHRT_UPDATE', 'AUTHRT_DELETE', 'AUTHRT_GRANT', 'AUTHRT_ASSIGN', 'AUTHRT_AUDIT'];
+  const savedWithBoardCreate = { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'BOARD_CREATE' }, { type: 'NAVIGATION', code: 'MENU_1' }], version: 'v1', complete: true };
+  const region = () => screen.queryByRole('region', { name: '콘텐츠 담당 권한 설정' });
+  const saveButton = () => screen.getByRole('button', { name: '권한 변경 저장' });
+  const boardCreate = () => screen.getByRole('checkbox', { name: BOARD_CREATE });
+  const readCount = () => mocks.getGroup.mock.calls.length;
+  const refreshHub = () => userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
+  /** 다음 그룹 조회를 붙잡아 두고, 풀면 서버의 지금 상태를 돌려준다. */
+  function holdNextRead() {
+    let release: () => void = () => undefined;
+    mocks.getGroup.mockImplementationOnce((code: string) => new Promise((resolve) => { release = () => resolve(server.get(code)); }));
+    return () => release();
+  }
+  async function untilSettled(client: QueryClient, key: readonly unknown[] = GROUP_KEY) {
+    await waitFor(() => expect(client.getQueryState(key)?.fetchStatus).toBe('idle'));
+  }
+
+  it('볼 수 없다는 답(404) 뒤의 5xx 는 작업대를 되살리지 않고, 다시 읽은 200 은 초안 없는 새 작업대를 연다', async () => {
+    // 앱 전역 QueryClient — 데이터 없는 첫 조회의 5xx 를 오류 경계로 올리는 규칙까지 켜고 본다.
+    const client = createAppQueryClient();
+    render(hubTree(client));
+    await screen.findByRole('region', { name: '콘텐츠 담당 권한 설정' });
+    await openTab('기능별 권한');
+    await untilEditable(BOARD_CREATE);
+    await userEvent.click(boardCreate());
+
+    mocks.getGroup.mockRejectedValueOnce(httpError(404, '권한 그룹을 찾을 수 없습니다.', 'C007'));
+    await refreshHub();
+    await waitFor(() => expect(region()).not.toBeInTheDocument());
+    expect(screen.getByText("이 그룹을 불러오지 못했습니다. 위의 '새로 조회'로 다시 시도하세요.")).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('alert')).toHaveTextContent('권한 그룹을 찾을 수 없습니다.');
+
+    const reads = readCount();
+    mocks.getGroup.mockRejectedValueOnce(httpError(503));
+    await refreshHub();
+    await waitFor(() => expect(readCount()).toBe(reads + 1));
+    await waitFor(() => expect(client.getQueryState(GROUP_KEY)?.status).toBe('error'));
+    expect(region()).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '권한 변경 저장', hidden: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: BOARD_CREATE, hidden: true })).not.toBeInTheDocument();
+
+    await refreshHub();
+    await screen.findByRole('region', { name: '콘텐츠 담당 권한 설정' });
+    await openTab('기능별 권한');
+    expect(boardCreate()).not.toBeChecked();
+    expect(saveGroupGrants).not.toHaveBeenCalled();
+  });
+
+  it('같은 버전의 저장 409 는 원인을 말하지 않고 이 그룹을 다시 읽으며, 다시 읽는 동안 저장을 잠그고 같은 버전이면 초안 그대로 다시 저장한다', async () => {
+    const view = await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    saveGroupGrants.mockRejectedValueOnce(LOCK_CONFLICT());
+    const releaseRead = holdNextRead();
+    const reads = readCount();
+    const save = saveButton();
+    await userEvent.click(save);
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(GRANTS_CONFLICT, 'error'));
+    // 원인을 버전 충돌로 단정해 초안 폐기를 안내하지 않는다.
+    expect(mocks.toast.mock.calls.map(([message]) => String(message)).join('\n')).not.toMatch(/최신 정보 적용|사라집니다/);
+    await waitFor(() => expect(readCount()).toBe(reads + 1));
+    // 다시 읽는 동안 눌러도 다시 보내지 않는다.
+    fireEvent.click(save);
+    expect(saveGroupGrants).toHaveBeenCalledTimes(1);
+
+    await act(async () => { releaseRead(); });
+    await untilSettled(view.client);
+    expect(boardCreate()).toBeChecked();
+    expect(screen.queryByText(/다른 곳에서 변경되어/)).not.toBeInTheDocument();
+    await waitFor(() => expect(save).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(save);
+    await waitFor(() => expect(saveGroupGrants).toHaveBeenCalledTimes(2));
+    expect(saveGroupGrants).toHaveBeenLastCalledWith('CONTENT', savedWithBoardCreate);
+  });
+
+  it('저장 409 뒤 다시 읽은 그룹이 이름만 바뀌었어도 새 버전을 받지 않고, 최신 정보를 적용해야 저장한다', async () => {
+    await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    // 다른 관리자가 이름만 바꿨다 — 권한 집합은 그대로다.
+    commit('CONTENT', { name: '다른 이름' });
+    saveGroupGrants.mockRejectedValueOnce(httpError(409, '다른 변경이 있습니다. 전체 배정을 다시 조회한 뒤 저장해 주세요.', 'C013'));
+    await userEvent.click(saveButton());
+    expect(await screen.findByText(/다른 곳에서 변경되어/)).toHaveAttribute('role', 'status');
+    expect(await screen.findByText('최신 정보를 적용해야 저장할 수 있습니다.')).toBeVisible();
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(boardCreate()).toBeChecked();
+    await userEvent.click(saveButton());
+    expect(saveGroupGrants).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole('button', { name: '입력 취소 · 최신 정보 적용' }));
+    await waitFor(() => expect(boardCreate()).not.toBeChecked());
+    await untilEditable(QESTNR_READ);
+    await userEvent.click(screen.getByRole('checkbox', { name: QESTNR_READ }));
+    await userEvent.click(saveButton());
+    expect(saveGroupGrants).toHaveBeenLastCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'OPERATION', code: 'QESTNR_READ' }, { type: 'NAVIGATION', code: 'MENU_1' }], version: 'content-r1', complete: true });
+  });
+
+  it('저장 409 뒤 다시 읽기가 5xx 로 실패하면 작업대와 초안은 남고 저장과 최신 정보 적용을 잠근다 — 새로 조회가 성공해야 풀린다', async () => {
+    await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    saveGroupGrants.mockRejectedValueOnce(LOCK_CONFLICT());
+    mocks.getGroup.mockRejectedValueOnce(httpError(503));
+    await userEvent.click(saveButton());
+    expect(await screen.findByText('권한 정보를 불러오지 못했습니다. 다시 조회해 주세요.')).toHaveAttribute('role', 'alert');
+    expect(region()).toBeInTheDocument();
+    expect(boardCreate()).toBeChecked();
+    expect(await screen.findByText(READ_FAILED_REASON)).toBeVisible();
+    await userEvent.click(saveButton());
+    expect(saveGroupGrants).toHaveBeenCalledTimes(1);
+
+    // 받아 둔 스냅샷이 최신인지 모르므로 '최신 정보 적용'도 열지 않는다.
+    await openMore();
+    const apply = within(await screen.findByRole('dialog', { name: '콘텐츠 담당 더보기' })).getByRole('button', { name: '입력 취소 · 최신 정보 적용' });
+    expect(apply).toBeDisabled();
+    fireEvent.click(apply);
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.confirm).not.toHaveBeenCalled();
+    expect(boardCreate()).toBeChecked();
+    await userEvent.keyboard('{Escape}');
+
+    await refreshHub();
+    await waitFor(() => expect(saveButton()).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(saveButton());
+    expect(saveGroupGrants).toHaveBeenLastCalledWith('CONTENT', savedWithBoardCreate);
+  });
+
+  it('권한 관리 조회 권한이 회수되면 작업대와 초안이 사라지고 더 읽지 않으며, 권한이 돌아오면 다시 읽은 새 작업대를 연다', async () => {
+    const view = await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    const reads = readCount();
+    act(() => { mocks.permissions = []; mocks.version = 'auth-v2'; view.client.clear(); view.rerender(hubTree(view.client)); });
+    expect(region()).not.toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('권한 관리 조회 권한이 없습니다.');
+    await act(async () => { await Promise.resolve(); });
+    expect(readCount()).toBe(reads);
+
+    const releaseRead = holdNextRead();
+    act(() => { mocks.permissions = ALL_PERMISSIONS; mocks.version = 'auth-v3'; view.client.clear(); view.rerender(hubTree(view.client)); });
+    await waitFor(() => expect(readCount()).toBe(reads + 1));
+    // 새 읽기가 끝나기 전에는 권한을 잃기 전에 받은 같은 그룹의 스냅샷이 자리표시로 그려진다 — 새 작업대라 앞 초안이 없고, 읽는 중이라 잠긴다.
+    expect(region()).toBeInTheDocument();
+    expect(screen.getByText('최신 정보를 읽는 중입니다.')).toBeVisible();
+    await openTab('기능별 권한');
+    expect(boardCreate()).not.toBeChecked();
+    expect(boardCreate()).toBeDisabled();
+    await act(async () => { releaseRead(); });
+    await untilEditable(BOARD_CREATE);
+    expect(boardCreate()).not.toBeChecked();
+  });
+
+  it('다시 읽기가 403 이면 작업대를 바로 내리고, 같은 권한 버전에서 뒤이은 5xx 도 되살리지 않는다', async () => {
+    const view = await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    mocks.getGroup.mockRejectedValueOnce(httpError(403, '이 그룹을 볼 권한이 없습니다.'));
+    await refreshHub();
+    await waitFor(() => expect(region()).not.toBeInTheDocument());
+    expect(screen.getByRole('alert')).toHaveTextContent('이 그룹을 볼 권한이 없습니다.');
+
+    const reads = readCount();
+    mocks.getGroup.mockRejectedValueOnce(httpError(503));
+    await refreshHub();
+    await waitFor(() => expect(readCount()).toBe(reads + 1));
+    await untilSettled(view.client);
+    expect(view.client.getQueryState(GROUP_KEY)?.status).toBe('error');
+    expect(region()).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '권한 변경 저장', hidden: true })).not.toBeInTheDocument();
+  });
+
+  it('권한 설정 권한만 회수되면 작업대는 남되 조회만 할 수 있고 단축키로도 저장하지 않는다', async () => {
+    const view = await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    act(() => { mocks.permissions = ALL_PERMISSIONS.filter((code) => code !== 'AUTHRT_GRANT'); mocks.version = 'auth-v2'; view.client.clear(); view.rerender(hubTree(view.client)); });
+    expect(region()).toBeInTheDocument();
+    await untilSettled(view.client, ['authorization', 'operator', 'auth-v2', 'group', 'CONTENT']);
+    expect(screen.getByText('권한 설정 권한이 없어 조회만 할 수 있습니다.')).toBeVisible();
+    expect(boardCreate()).toBeDisabled();
+    screen.getByRole('textbox', { name: '기능 검색' }).focus();
+    await userEvent.keyboard('{Control>}s{/Control}');
+    expect(saveGroupGrants).not.toHaveBeenCalled();
+  });
+
+  it('다시 읽기가 5xx 로 실패해도 작업대와 초안을 남기고 저장을 잠갔다가, 새로 조회가 성공하면 같은 버전으로 저장한다', async () => {
+    const view = await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    mocks.getGroup.mockRejectedValueOnce(httpError(503));
+    await refreshHub();
+    await untilSettled(view.client);
+    expect(view.client.getQueryState(GROUP_KEY)?.status).toBe('error');
+    expect(region()).toBeInTheDocument();
+    expect(boardCreate()).toBeChecked();
+    expect(await screen.findByText(READ_FAILED_REASON)).toBeVisible();
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+
+    await refreshHub();
+    await waitFor(() => expect(saveButton()).not.toHaveAttribute('aria-disabled'));
+    await userEvent.click(saveButton());
+    expect(saveGroupGrants).toHaveBeenCalledWith('CONTENT', savedWithBoardCreate);
+  });
+
+  it('5xx 뒤 새로 조회한 그룹이 이름만 바뀌었어도 새 버전을 받지 않고 저장을 막는다', async () => {
+    await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    mocks.getGroup.mockRejectedValueOnce(httpError(503));
+    await refreshHub();
+    expect(await screen.findByText(READ_FAILED_REASON)).toBeVisible();
+    commit('CONTENT', { name: '다른 이름' });
+    await refreshHub();
+    expect(await screen.findByText(/다른 곳에서 변경되어/)).toBeInTheDocument();
+    expect(await screen.findByText('최신 정보를 적용해야 저장할 수 있습니다.')).toBeVisible();
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+    expect(boardCreate()).toBeChecked();
+    await userEvent.click(saveButton());
+    expect(saveGroupGrants).not.toHaveBeenCalled();
+  });
+
+  it('다시 읽기가 오프라인으로 멈춰 있으면 읽는 중으로 보고 저장을 잠근다', async () => {
+    const view = await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    try {
+      act(() => onlineManager.setOnline(false));
+      await refreshHub();
+      expect(view.client.getQueryState(GROUP_KEY)?.fetchStatus).toBe('paused');
+      expect(await screen.findByText('최신 정보를 읽는 중입니다.')).toBeVisible();
+      await userEvent.click(saveButton());
+      expect(saveGroupGrants).not.toHaveBeenCalled();
+      act(() => onlineManager.setOnline(true));
+      await waitFor(() => expect(saveButton()).not.toHaveAttribute('aria-disabled'));
+      expect(boardCreate()).toBeChecked();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('그룹 정보 저장 409 도 원인을 말하지 않고 이 그룹을 다시 읽으며, 같은 버전이면 입력 그대로 다시 저장한다', async () => {
+    await openGroup('기본 정보');
+    fireEvent.change(screen.getByRole('textbox', { name: '그룹명' }), { target: { value: '콘텐츠 운영' } });
+    updateGroup.mockRejectedValueOnce(LOCK_CONFLICT());
+    const reads = readCount();
+    await userEvent.click(screen.getByRole('button', { name: '그룹 정보 저장' }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(METADATA_CONFLICT, 'error'));
+    await waitFor(() => expect(readCount()).toBe(reads + 1));
+    expect(screen.getByRole('textbox', { name: '그룹명' })).toHaveValue('콘텐츠 운영');
+    await waitFor(() => expect(screen.getByRole('button', { name: '그룹 정보 저장' })).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: '그룹 정보 저장' }));
+    await waitFor(() => expect(updateGroup).toHaveBeenCalledTimes(2));
+    expect(updateGroup).toHaveBeenLastCalledWith('CONTENT', { name: '콘텐츠 운영', description: '콘텐츠 운영', version: 'v1' });
+  });
+
+  it('409 가 아닌 저장 실패는 서버 사유만 알리고 다시 읽지 않는다', async () => {
+    await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    saveGroupGrants.mockRejectedValueOnce(httpError(400, '권한 목록이 올바르지 않습니다.', 'C001'));
+    const reads = readCount();
+    await userEvent.click(saveButton());
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('권한 목록이 올바르지 않습니다.', 'error'));
+    await waitFor(() => expect(saveButton()).toHaveAttribute('aria-busy', 'false'));
+    expect(readCount()).toBe(reads);
+    expect(boardCreate()).toBeChecked();
+  });
+
+  it('다시 읽기가 상태 없는 형식 오류로 실패하면 볼 수 없음으로 보지 않고 작업대를 남긴 채 저장을 잠근다', async () => {
+    const view = await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    mocks.getGroup.mockRejectedValueOnce(new Error('조회한 그룹이 요청한 그룹과 일치하지 않습니다.'));
+    await refreshHub();
+    await untilSettled(view.client);
+    expect(region()).toBeInTheDocument();
+    expect(boardCreate()).toBeChecked();
+    expect(view.client.getQueryState(GROUP_KEY)?.status).toBe('error');
+    expect(await screen.findByText(READ_FAILED_REASON)).toBeVisible();
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(saveButton());
+    expect(saveGroupGrants).not.toHaveBeenCalled();
+  });
+
+  it('카탈로그만 403 이면 작업대를 읽기 전용으로 남기고, 그룹도 403 이면 내린다', async () => {
+    const view = await openGroup('기능별 권한');
+    await userEvent.click(boardCreate());
+    mocks.getCatalog.mockRejectedValueOnce(httpError(403, '권한이 없습니다.'));
+    await refreshHub();
+    await waitFor(() => expect(view.client.getQueryState(CATALOG_KEY)?.status).toBe('error'));
+    await untilSettled(view.client);
+    expect(region()).toBeInTheDocument();
+    expect(boardCreate()).toBeChecked();
+    expect(await screen.findByText(READ_FAILED_REASON)).toBeVisible();
+    expect(saveButton()).toHaveAttribute('aria-disabled', 'true');
+
+    mocks.getGroup.mockRejectedValueOnce(httpError(403, '권한이 없습니다.'));
+    await refreshHub();
+    await waitFor(() => expect(region()).not.toBeInTheDocument());
+    expect(saveGroupGrants).not.toHaveBeenCalled();
   });
 });

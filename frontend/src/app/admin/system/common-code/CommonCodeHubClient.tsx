@@ -15,6 +15,8 @@ import AdministCodeClient from '../codes/administ/AdministCodeClient';
 import InstitutionCodeClient from '../codes/institution/InstitutionCodeClient';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 
 /**
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 탭 하나만 실어 보낸다.
@@ -35,6 +37,12 @@ const HUB_PARAM_KEYS = ['tab'] as const;
 type CodeHubTab = 'STANDARD' | 'ADMINIST' | 'INSTITUTION';
 
 const TABS: CodeHubTab[] = ['STANDARD', 'ADMINIST', 'INSTITUTION'];
+
+const TAB_LABEL: Record<CodeHubTab, string> = {
+  STANDARD: '표준 코드',
+  ADMINIST: '행정 표준',
+  INSTITUTION: '기관 코드',
+};
 
 function resolveTab(raw: string | null): CodeHubTab {
   const upper = (raw || '').toUpperCase() as CodeHubTab;
@@ -64,6 +72,16 @@ export default function CommonCodeHubClient({
   const searchParams = useSearchParams();
   const activeTab = resolveTab(searchParams.get('tab'));
   const restoreTabFocusRef = useRef(false);
+  const { user, loading: permissionPending } = useAuth();
+  // 탭마다 그 탭에서 할 수 있는 일의 서버 권한 — 표준 코드는 목록 조회, 행정 표준은 목록 조회 또는 신규 등록, 기관 코드는 목록 조회.
+  // 화면의 노출만 정하고, 인가는 서버가 요청마다 한다.
+  const canUseTab: Record<CodeHubTab, boolean> = {
+    STANDARD: canPermission(user, 'CODE_READ'),
+    ADMINIST: canPermission(user, 'ADMCODE_READ') || canPermission(user, 'ADMCODE_CREATE'),
+    INSTITUTION: canPermission(user, 'INST_CODE_READ'),
+  };
+  // 할 수 있는 일이 있는 탭과 지금 연 탭을 그린다. 활성 탭은 주소만으로 정하고 권한으로 바꾸지 않는다.
+  const visibleTabs = TABS.filter((tab) => tab === activeTab || canUseTab[tab]);
 
   const setActiveTab = useCallback((tab: CodeHubTab) => {
     if (tab === activeTab) return;
@@ -85,30 +103,36 @@ export default function CommonCodeHubClient({
       aria-label="코드 유형 전환"
       className="flex flex-wrap gap-2 rounded-md border border-border bg-muted p-2"
     >
-      <HubTabButton
-        id="code-hub-tab-standard"
-        panelId="code-hub-panel"
-        icon={FileCode}
-        label="표준 코드"
-        active={activeTab === 'STANDARD'}
-        onClick={() => setActiveTab('STANDARD')}
-      />
-      <HubTabButton
-        id="code-hub-tab-administ"
-        panelId="code-hub-panel"
-        icon={MapPin}
-        label="행정 표준"
-        active={activeTab === 'ADMINIST'}
-        onClick={() => setActiveTab('ADMINIST')}
-      />
-      <HubTabButton
-        id="code-hub-tab-institution"
-        panelId="code-hub-panel"
-        icon={Building2}
-        label="기관 코드"
-        active={activeTab === 'INSTITUTION'}
-        onClick={() => setActiveTab('INSTITUTION')}
-      />
+      {visibleTabs.includes('STANDARD') && (
+        <HubTabButton
+          id="code-hub-tab-standard"
+          panelId="code-hub-panel"
+          icon={FileCode}
+          label={TAB_LABEL.STANDARD}
+          active={activeTab === 'STANDARD'}
+          onClick={() => setActiveTab('STANDARD')}
+        />
+      )}
+      {visibleTabs.includes('ADMINIST') && (
+        <HubTabButton
+          id="code-hub-tab-administ"
+          panelId="code-hub-panel"
+          icon={MapPin}
+          label={TAB_LABEL.ADMINIST}
+          active={activeTab === 'ADMINIST'}
+          onClick={() => setActiveTab('ADMINIST')}
+        />
+      )}
+      {visibleTabs.includes('INSTITUTION') && (
+        <HubTabButton
+          id="code-hub-tab-institution"
+          panelId="code-hub-panel"
+          icon={Building2}
+          label={TAB_LABEL.INSTITUTION}
+          active={activeTab === 'INSTITUTION'}
+          onClick={() => setActiveTab('INSTITUTION')}
+        />
+      )}
     </TabList>
   );
 
@@ -138,8 +162,18 @@ export default function CommonCodeHubClient({
         id="code-hub-panel"
         aria-labelledby={activeTabId}
       >
-        {/* 행정·기관 탭은 허브가 서버에서 미리 조회하지 않는다 — 빈 목록을 넘기면 두 화면이 '확인된 0건'으로 선채움한다. */}
-        {activeTab === 'STANDARD' ? (
+        {/* 활성 탭에서 할 수 있는 일이 없으면 하위 화면을 올리지 않는다 — 조회하지 않고, 서버가 처음 넘긴 표준 코드도 보이지 않는다.
+            권한을 아직 확인하는 동안에는 '권한이 없습니다'라고 말하지 않는다.
+            행정·기관 탭은 허브가 서버에서 미리 조회하지 않는다 — 빈 목록을 넘기면 두 화면이 '확인된 0건'으로 선채움한다. */}
+        {!canUseTab[activeTab] ? (
+          permissionPending ? (
+            <div aria-busy="true" />
+          ) : (
+            <p role="status" className="text-[length:var(--font-size-body)] text-muted-foreground">
+              {TAB_LABEL[activeTab]} 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+            </p>
+          )
+        ) : activeTab === 'STANDARD' ? (
           <CommonCodeClient
             clCodes={clCodes}
             groups={groups}

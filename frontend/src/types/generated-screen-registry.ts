@@ -748,12 +748,14 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"ADMCODE_CREATE","action":"CREATE","source":"write"},
       {"code":"ADMCODE_DELETE","action":"DELETE","source":"write"},
+      {"code":"ADMCODE_READ","action":"READ","source":"display"},
       {"code":"ADMCODE_UPDATE","action":"UPDATE","source":"write"},
       {"code":"CODE_CREATE","action":"CREATE","source":"write"},
       {"code":"CODE_DELETE","action":"DELETE","source":"write"},
       {"code":"CODE_READ","action":"READ","source":"entry"},
       {"code":"CODE_UPDATE","action":"UPDATE","source":"write"},
-      {"code":"INST_CODE_IMPORT","action":"IMPORT","source":"write"}
+      {"code":"INST_CODE_IMPORT","action":"IMPORT","source":"write"},
+      {"code":"INST_CODE_READ","action":"READ","source":"display"}
     ]
   },
   {
@@ -949,6 +951,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "demo": false,
     "entry": {"permissions":["OPS_READ","SYS_LOG_READ","WEB_LOG_READ","LOGIN_LOG_READ"],"mode":"ANY"},
     "permissions": [
+      {"code":"FILE_AUDIT","action":"AUDIT","source":"display"},
       {"code":"LOGIN_LOG_READ","action":"READ","source":"entry"},
       {"code":"OPS_READ","action":"READ","source":"entry"},
       {"code":"SYS_LOG_READ","action":"READ","source":"entry"},

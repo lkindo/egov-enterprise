@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedChanges } from '@/contexts/UnsavedChangesContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { notifyAuthorizationChanged } from '@/lib/auth/authorization-state';
+import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { cn } from '@/lib/utils';
 import { authorizationAdminService } from '@/services/foundation/system/AuthorizationAdminService';
 import { authorizationKeys } from '@/queries/authorization-keys';
@@ -20,7 +21,7 @@ import { Input } from '@/components/ui/input';
 import { PagePagination } from '@/components/common/PagePagination';
 import { AuthorizationHistory } from './components/AuthorizationHistory';
 import { AuthorizationGroupForm } from './components/AuthorizationGroupForm';
-import { AuthorizationGroupEditor, type MenuFocusRequest } from './components/AuthorizationGroupEditor';
+import { AuthorizationGroupEditor, type EditorRead, type MenuFocusRequest } from './components/AuthorizationGroupEditor';
 import { AuthorizationMembershipEditor } from './components/AuthorizationMembershipEditor';
 import { GroupCopyDialog } from './components/GroupCopyDialog';
 import { EMPTY_COMPARISON_SELECTION, GroupComparison, type ComparisonEditTarget, type ComparisonSelection } from './components/GroupComparison';
@@ -30,6 +31,24 @@ import { clearTargetHandoff, useTargetHandoff } from '@/lib/navigation/target-ha
 /** 허브 영역. 화면 안 상태라 URL·브라우저 저장소에 두지 않는다(PD-UX-002). */
 type Tab = 'groups' | 'users' | 'history' | 'compare';
 const PAGE_SIZE = 20;
+
+/**
+ * 그룹 조회의 '볼 수 없음' 답. 401(세션 끝남)·403(권한 없음)·404(없는 그룹)는 서버가 이 사용자에게 이 그룹을 보이지 않는다고 답한
+ * 것이라 캐시에 답으로 남긴다 — TanStack 은 조회가 실패해도 마지막 data 를 남기므로, 4xx 를 오류로 두면 뒤이은 연결 오류·5xx 에서
+ * 직전 스냅샷이 다시 그려진다. 연결 오류·시간 초과·5xx·429(요청 한도)·응답 형식 오류는 답이 없는 것이라 던진다(마지막 답을 지킨다).
+ * 그룹 키는 이 허브만 쓴다. 카탈로그·그룹 목록 키는 다른 화면과 함께 써서 모양을 바꾸지 않는다.
+ */
+interface GroupUnavailable { unavailable: true; message: string }
+type GroupAnswer = AuthorizationGroupSnapshot | GroupUnavailable;
+const UNAVAILABLE_STATUS = new Set([401, 403, 404]);
+const isGroupSnapshot = (answer: GroupAnswer | undefined): answer is AuthorizationGroupSnapshot => answer !== undefined && !('unavailable' in answer);
+async function readGroupAnswer(code: string): Promise<GroupAnswer> {
+  try { return await authorizationAdminService.getGroup(code); }
+  catch (error) {
+    if (!UNAVAILABLE_STATUS.has(getHttpStatus(error))) throw error;
+    return { unavailable: true, message: extractErrorMessage(error, '이 그룹을 볼 수 없습니다.') };
+  }
+}
 
 /**
  * 권한 그룹 관리 허브(A1 셸 + 그룹 목록 | 권한 작업대).
@@ -116,10 +135,19 @@ export default function SecurityHubClient() {
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === user?.id ? previous : undefined),
   });
   const group = useQuery({
-    queryKey: [...scope, 'group', selectedGroup], queryFn: () => authorizationAdminService.getGroup(selectedGroup),
+    queryKey: [...scope, 'group', selectedGroup], queryFn: () => readGroupAnswer(selectedGroup),
     enabled: canRead && tab === 'groups' && !!selectedGroup && !creating, retry: false,
-    placeholderData: (previous, previousQuery) => (previous?.code === selectedGroup && previousQuery?.queryKey[1] === user?.id ? previous : undefined),
+    placeholderData: (previous, previousQuery) => (isGroupSnapshot(previous) && previous.code === selectedGroup && previousQuery?.queryKey[1] === user?.id ? previous : undefined),
   });
+  // 작업대는 마지막 답이 스냅샷일 때만 그린다 — 오류 상태는 보지 않는다(마지막 답이 '볼 수 없음'이면 뒤이은 실패가 되살릴 스냅샷이 없다).
+  const shownGroup = isGroupSnapshot(group.data) ? group.data : undefined;
+  const unavailable = group.data !== undefined && !isGroupSnapshot(group.data) ? group.data : undefined;
+  /*
+   * 작업대의 읽기 상태. 쓰기와 '최신 정보 적용'은 마지막 읽기가 성공했을 때만 연다. fetchStatus 로 본다 — 오프라인으로 멈춘 조회
+   * ('paused')는 isFetching 이 거짓이지만 끝난 것이 아니다. 실패 뒤에는 받아 둔 스냅샷이 최신인지 모르므로 '새로 조회'가 성공할 때까지 잠근다.
+   */
+  const editorRead: EditorRead = group.fetchStatus !== 'idle' || catalog.fetchStatus !== 'idle' ? 'reading'
+    : group.isError || catalog.isError ? 'failed' : 'current';
   const users = useQuery({ queryKey: [...scope, 'users', userSearch, userPage], queryFn: () => authorizationAdminService.getUsers(userSearch, userPage, PAGE_SIZE), enabled: canRead && tab === 'users', retry: false });
   const membership = useQuery({ queryKey: [...scope, 'membership', selectedUser?.id], queryFn: () => authorizationAdminService.getMemberships(selectedUser!.id), enabled: canRead && tab === 'users' && !!selectedUser, retry: false });
 
@@ -135,6 +163,8 @@ export default function SecurityHubClient() {
   }
 
   const refresh = async () => { await queryClient.invalidateQueries({ queryKey: authorizationKeys.all }); };
+  /** 이 그룹만 다시 읽는다(저장 409 뒤) — 영향받은 조회만 무효화한다. */
+  const rereadGroup = async () => { await queryClient.invalidateQueries({ queryKey: [...scope, 'group', selectedGroup], exact: true }); };
   /** 쓰기 응답 스냅샷을 조회 캐시에 바로 쓴다 — 다시 읽기 전에도 편집기가 최신 기준선으로 본다. */
   const adoptSnapshot = (saved: AuthorizationGroupSnapshot) => { queryClient.setQueryData([...scope, 'group', saved.code], saved); };
   useEffect(() => {
@@ -153,6 +183,9 @@ export default function SecurityHubClient() {
   const fixMenu = (groupCode: string, menuCode: string) => focusGroupEditor(groupCode, { menuCode, tab: 'screens' });
   const shownGroups = (groups.data ?? []).filter((entry) => `${entry.name} ${entry.code}`.toLowerCase().includes(groupFilter.toLowerCase()));
   const currentError = tab === 'history' || tab === 'compare' ? null : tab === 'users' ? (groups.error || users.error || membership.error) : (groups.error || catalog.error || group.error);
+  // 그룹의 '볼 수 없음'은 오류가 아니라 답이라 currentError 에 없다 — 서버 사유를 같은 알림 자리에 보인다.
+  const alertMessage = currentError ? extractErrorMessage(currentError, '권한 정보를 불러오지 못했습니다. 다시 조회해 주세요.')
+    : tab === 'groups' && unavailable ? unavailable.message : null;
 
   /** 영역 단추 — 밑줄형 작은 단추(32px). 눌린 영역은 aria-pressed 로 알린다. */
   const areaButton = (value: Tab, label: string) => (
@@ -173,7 +206,7 @@ export default function SecurityHubClient() {
       navigation={areas || undefined} fill={(tab === 'groups' && canRead) || (tab === 'history' && canAudit)} hideEmptyToolbar
       >
       {!canRead && !canAudit && <p role="alert">권한 관리 조회 권한이 없습니다.</p>}
-      {currentError && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3">{extractErrorMessage(currentError, '권한 정보를 불러오지 못했습니다. 다시 조회해 주세요.')}</p>}
+      {alertMessage && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3">{alertMessage}</p>}
       {/* 기본 열(grid-cols-1 = minmax(0,1fr))이 없으면 lg 미만에서 암묵 auto 열이 권한 표 최소 폭까지 늘어 페이지가 가로로 넘친다 —
           열을 화면 폭에 묶어 표 넘침을 표 상자(PermissionScrollRegion) 안 가로 스크롤로 가둔다. */}
       {tab === 'groups' && canRead && <div className="grid grid-cols-1 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)] work-fill:min-h-0 work-fill:flex-1 work-fill:grid-rows-[minmax(0,1fr)]">
@@ -221,19 +254,19 @@ export default function SecurityHubClient() {
               catch (error) { toast(extractErrorMessage(error, '그룹을 등록하지 못했습니다.'), 'error'); throw error; }
               finally { createLock.current = false; setPendingCreate(false); }
             }} /></section>
-            : selectedGroup && group.data && catalog.data && !group.isError && !catalog.isError ? <>{/* 키에 보는 사람의 권한 버전을 넣지 않는다 —
+            : selectedGroup && shownGroup && catalog.data ? <>{/* 키에 보는 사람의 권한 버전을 넣지 않는다 —
                 내 그룹을 저장하거나 나를 구성원으로 바꿔 버전이 바뀌어도 편집기를 다시 만들지 않아 저장하지 않은 다른 쪽 초안을 지킨다(A2). 버튼은 렌더마다
-                현재 권한으로 다시 판정한다. */}<AuthorizationGroupEditor key={`${user?.id}:${selectedGroup}`} snapshot={group.data} catalog={catalog.data} refreshing={group.isFetching || catalog.isFetching} onRefresh={refresh} onDeleted={() => setSelectedGroup((current) => current === selectedGroup ? '' : current)}
+                현재 권한으로 다시 판정한다. */}<AuthorizationGroupEditor key={`${user?.id}:${selectedGroup}`} snapshot={shownGroup} catalog={catalog.data} read={editorRead} onRefresh={refresh} onReread={rereadGroup} onDeleted={() => setSelectedGroup((current) => current === selectedGroup ? '' : current)}
                 onSaved={adoptSnapshot} onCopy={canCopy ? () => setCopySource(selectedGroup) : undefined}
                 onEditMember={(member) => void navigate(() => { setChosenTab('users'); setSelectedUser(member); })}
                 focusRequest={menuFocus && menuFocus.group === selectedGroup ? menuFocus : null}
                 onFocusHandled={(nonce) => setMenuFocus((current) => (current?.nonce === nonce ? null : current))}
                 onChangeCountChange={reportDraftChanges} />
-              {canCopy && copySource === selectedGroup && <GroupCopyDialog key={copySource} source={group.data} onClose={() => setCopySource(null)}
+              {canCopy && copySource === selectedGroup && <GroupCopyDialog key={copySource} source={shownGroup} onClose={() => setCopySource(null)}
                 onCopied={(created) => { setCopySource(null); adoptSnapshot(created); notifyAuthorizationChanged(); void refresh(); setCopiedGroup(created.code); }} />}</>
               : <p role="status" className="rounded-lg border border-border p-4">{selectedGroup && (group.isFetching || catalog.isFetching) ? '전체 권한을 불러오는 중입니다…'
                 // 고른 그룹을 다시 눌러도 무시되므로(선택 유지) 다시 읽는 길은 위의 '새로 조회'뿐이다 — 고르라는 안내 대신 그 길을 말한다.
-                : selectedGroup && (group.isError || catalog.isError) ? "이 그룹을 불러오지 못했습니다. 위의 '새로 조회'로 다시 시도하세요."
+                : selectedGroup && (unavailable || group.isError || catalog.isError) ? "이 그룹을 불러오지 못했습니다. 위의 '새로 조회'로 다시 시도하세요."
                   : '설정할 권한 그룹을 선택하세요.'}</p>}
         </div>
       </div>}
