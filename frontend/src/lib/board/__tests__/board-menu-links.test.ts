@@ -27,7 +27,7 @@ const menu = (menuNo: number, menuNm: string, upMenuSn: number | null, modernRou
 const MENUS: BoardMenuInput[] = [
   menu(2000000, '소통·지식', null, null),
   menu(2040000, '엔터프라이즈 위키', 2000000, '/admin/help/faq?tab=WIKI'),
-  menu(2060000, '자주 묻는 질문(FAQ)', 2000000, '/admin/help/faq?tab=FAQ'),
+  menu(2060000, '자주 묻는 질문', 2000000, '/admin/help/faq?tab=FAQ'),
   menu(9030110, '커뮤니티', 2000000, '/admin/help?tab=COMMUNITY'),
   menu(3000000, '게시판', null, null),
   menu(3000100, '새 게시판', 3000000, boardMenuRoute(NEW_BOARD), 'N'),
