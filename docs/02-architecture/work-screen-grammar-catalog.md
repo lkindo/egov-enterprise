@@ -57,7 +57,7 @@
 | G12 | 좁은 화면에서는 헤더-데이터를 수직 배치로 바꾸거나 열 헤더를 고정한 채 가로 스크롤을 준다. **표현 분기는 CSS만 담당한다.** | KRDS 표 반응형 원문 + ADR-0006(이중 렌더·뷰포트 데이터 분기 금지) |
 | G13 | 정렬·필터·행 이동을 **키보드만으로 완주**할 수 있어야 한다. | MS 접근성(열 정렬·필터의 키보드 단축키를 시험) + 헌법 WCAG 2.2 하한 |
 | G14 | 액션 라벨은 결과를 예측할 수 있는 **동사+대상** 구조로 쓰고 약어·전문용어를 피한다. [콘텐츠 가이드 §3](../03-guides/frontend-content-style.md#3-action-label-계약)과 `actionRules.verb-object`도 같은 규칙이다. | MS(명확·간결한 라벨, 전문용어 회피) + [frontend-design-system.md](frontend-design-system.md) §4 |
-| G15 | 조회 중에도 **직전 결과를 유지**하고, `결과 없음`과 `데이터 없음`을 다른 문구로 구분한다. 문구·필수 정보는 [화면 용어 원장](../../config/frontend-visible-terms.json)의 `first-use-empty`·`filtered-zero`, 공용 구현은 `emptyResultMessage`이며 [G15 census](../../frontend/src/__tests__/empty-state-distinction-census.test.ts)는 공용 조회 조건 화면만 센다. 공용 표는 쪽 번호·쪽 크기가 바뀐 뒤 직전 쪽 행을 보이는 동안 표에 `aria-busy` 를 걸고 `{대상} 불러오는 중…` 을 페이저에 정적 글자로 보인다(행·페이저를 밀지 않는다) — 받은 행 배열의 참조로 스스로 판단하므로 화면은 목록 `data` 를 렌더마다 새로 만들지 않는다. | ADR-0003(위험 기반 복구·상태 계약) + KRDS 검색 결과 패턴(결과 수 노출) |
+| G15 | 조회 중에도 **직전 결과를 유지**하고, `결과 없음`과 `데이터 없음`을 다른 문구로 구분한다. 문구·필수 정보는 [화면 용어 원장](../../config/frontend-visible-terms.json)의 `first-use-empty`·`filtered-zero`, 공용 구현은 `emptyResultMessage`이며 [G15 census](../../frontend/src/__tests__/empty-state-distinction-census.test.ts)는 공용 조회 조건 화면만 센다. | ADR-0003(위험 기반 복구·상태 계약) + KRDS 검색 결과 패턴(결과 수 노출) |
 
 **금지 목록(전 archetype 공통)**
 

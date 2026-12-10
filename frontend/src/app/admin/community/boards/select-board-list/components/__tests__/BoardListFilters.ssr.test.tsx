@@ -33,6 +33,16 @@ describe('BoardListFilters SSR first DOM', () => {
     expect(screen.getByRole('combobox', { name: '정렬 방식 선택' })).toBeInTheDocument();
   });
 
+  // 조회 단추는 평상 면·글자를 역면 쌍으로 재정의한다. 호버 면은 단추 변형의 호버 토큰이므로 글자도 그 토큰과 짝인
+  //   primary 전경이어야 한다 — 역면 글자가 남으면 다크의 밝은 호버 면 위에서 대비가 3:1 밑으로 떨어진다.
+  it('조회 단추는 호버에서 면과 글자를 primary 호버 쌍으로 함께 바꾼다', () => {
+    render(<BoardListFilters {...props} />);
+
+    const submit = screen.getByRole('button', { name: '검색 수행' });
+    expect(submit).toHaveClass('bg-surface-inverse', 'text-surface-inverse-foreground');
+    expect(submit).toHaveClass('hover:bg-primary-hover', 'hover:text-primary-foreground');
+  });
+
   // [2026-10-26 ADR-0043 UX-15] 이름 없이 나란히 놓인 두 달력은 어느 쪽이 시작일인지 알 수 없었다.
   it('기간 설정의 두 달력에 시작일·종료일 이름이 있고 처음 초점은 시작일 달력에만 둔다', async () => {
     render(<BoardListFilters {...props} />);

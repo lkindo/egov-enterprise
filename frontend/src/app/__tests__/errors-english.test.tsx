@@ -172,14 +172,17 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     expect(new Set([en.error.backToHome, en.error.goToMain, en.adminError.goToMain, en.notFound.goHome])).toEqual(new Set(['Go to home']));
   });
 
+  // 첫 문장 전체 — 마침표와 공백이 없으면 빈 문자열이라 어느 설명과도 같지 않다.
+  const firstSentence = (text: string) => text.slice(0, text.indexOf('. ') + 1);
+
   // 루트·관리·전역 오류 화면은 5xx 와 404 에 같은 제목을 쓴다. 루트 오류 제목(error.title)은 표준 오류 경계도 함께 쓴다.
   it('오류·404 화면의 제목은 경계마다 한 이름이고, 404 설명은 제목을 되풀이하지 않고 관리 화면의 설명을 따른다', () => {
     expect(new Set([ko.error.title, ko.adminError.title500, GLOBAL_ERROR_COPY.ko.title])).toEqual(new Set(['일시적인 오류가 발생했습니다']));
     expect(new Set([ko.notFound.title, ko.adminError.title404])).toEqual(new Set(['페이지를 찾을 수 없습니다']));
     expect(new Set([en.error.title, en.adminError.title500, GLOBAL_ERROR_COPY.en.title])).toEqual(new Set(['A temporary error occurred']));
     expect(new Set([en.notFound.title, en.adminError.title404])).toEqual(new Set(['Page not found']));
-    expect(ko.adminError.desc404.startsWith(ko.notFound.descriptionLine1)).toBe(true);
-    expect(en.adminError.desc404.startsWith(en.notFound.descriptionLine1)).toBe(true);
+    expect(ko.notFound.descriptionLine1).toBe(firstSentence(ko.adminError.desc404));
+    expect(en.notFound.descriptionLine1).toBe(firstSentence(en.adminError.desc404));
   });
 
   // 문의를 받는 지원 조직은 없다 — 영어 문구도 한국어처럼 관리자에게 알리거나 조직을 말하지 않는다.

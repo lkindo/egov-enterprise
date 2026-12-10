@@ -179,7 +179,7 @@ export const BoardListFilters = ({
              <Button type="button" variant="outline" size="lg" onClick={onReset} className="!h-[var(--filter-control-h)] px-6 gap-2 border-border font-bold rounded-lg" aria-label="필터 초기화">
                초기화
              </Button>
-             <Button type="submit" size="lg" className="flex-1 md:flex-none !h-[var(--filter-control-h)] px-10 gap-2 bg-surface-inverse border border-surface-inverse-border shadow-xl transition-colors font-bold text-surface-inverse-foreground rounded-lg flex items-center leading-none" aria-label="검색 수행">
+             <Button type="submit" size="lg" className="flex-1 md:flex-none !h-[var(--filter-control-h)] px-10 gap-2 bg-surface-inverse border border-surface-inverse-border shadow-xl transition-colors font-bold text-surface-inverse-foreground hover:text-primary-foreground rounded-lg flex items-center leading-none" aria-label="검색 수행">
                <Search className="w-4 h-4 shrink-0" /> 조회
              </Button>
           </div>

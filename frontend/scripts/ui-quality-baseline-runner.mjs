@@ -107,7 +107,7 @@ const READY_HEADINGS = Object.freeze({
   'draft-restoration': '새 게시글 작성',
   'admin-compose-faq': '새 게시글 작성',
   'admin-faq-readback': '자주 묻는 질문',
-  'user-faq-search': '도움말 센터',
+  'user-faq-search': '도움말',
   'wizard-ready': '게시판 만들기',
   'wizard-validation': '게시판 만들기',
   [ONBOARDING_STEP_ID]: '관리자 업무 현황',

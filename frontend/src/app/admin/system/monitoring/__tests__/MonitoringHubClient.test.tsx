@@ -718,23 +718,28 @@ describe('MonitoringHubClient', () => {
   const reportExportButton = () => within(screen.getByRole('region', { name: '현재 조회 결과 반출' })).getByRole('button', { name: /건 반출$/ });
 
   // 앱 QueryClient(전역 자리표시 규칙)로 본다 — 새 쪽의 키에는 아직 데이터가 없어 직전 쪽 행이 자리표시로 남는다.
-  it('리포트 반출은 직전 쪽 자리표시 행을 보이는 동안 잠기고, 새 쪽 데이터가 오면 풀린다', async () => {
-    const hub = renderHub('tab=login', createAppQueryClient());
-    expect(await screen.findByText('PASSWORD')).toBeInTheDocument();
+  // 세 목록 탭은 각자 다른 조회다 — 탭마다 그 탭 조회의 자리표시 여부로 잠근다(다른 탭 조회의 것을 이으면 그 탭은 잠기지 않는다).
+  it.each([
+    ['tab=security', mocks.audit, 'authorize', [{ ...auditRow, sysLogSn: 12 }, { ...auditRow, sysLogSn: 13 }]],
+    ['tab=system', mocks.system, 'healthCheck', [{ ...systemRow, sysLogSn: 23 }, { ...systemRow, sysLogSn: 24 }]],
+    ['tab=login', mocks.login, 'PASSWORD', [{ ...loginRow, lgnSn: 34 }, { ...loginRow, lgnSn: 35 }]],
+  ])('리포트 반출은 직전 쪽 자리표시 행을 보이는 동안 잠기고, 새 쪽 데이터가 오면 풀린다 (%s)', async (query, service, rowText, nextPageRows) => {
+    const hub = renderHub(query, createAppQueryClient());
+    expect(await screen.findByText(rowText)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '리포트 스냅샷' }));
     expect(reportExportButton()).toBeEnabled();
 
     let resolveNextPage!: (value: unknown) => void;
-    mocks.login.mockReturnValue(new Promise((resolve) => { resolveNextPage = resolve; }));
-    mocks.query = 'tab=login&page=2';
+    service.mockReturnValue(new Promise((resolve) => { resolveNextPage = resolve; }));
+    mocks.query = `${query}&page=2`;
     hub.rerenderHub();
 
-    await waitFor(() => expect(mocks.login).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
+    await waitFor(() => expect(service).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 })));
     expect(reportExportButton()).toHaveTextContent('1건 반출');
     expect(reportExportButton()).toBeDisabled();
 
     await act(async () => {
-      resolveNextPage(page([{ ...loginRow, lgnSn: 34 }, { ...loginRow, lgnSn: 35 }]));
+      resolveNextPage(page(nextPageRows));
     });
     await waitFor(() => expect(reportExportButton()).toHaveTextContent('2건 반출'));
     expect(reportExportButton()).toBeEnabled();

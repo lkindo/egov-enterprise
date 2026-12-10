@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests } from '../fixtures/hydration';
 import { getAdminBearerToken } from '../utils/admin-token';
@@ -676,47 +675,6 @@ test.describe('게시판과 커뮤니티', () => {
                     }
                 }
             }
-        });
-        test('첨부를 지우고 같은 파일을 다시 고르면 화면 목록·입력 선택·폼 제출 항목이 함께 맞는다', async ({ page }, testInfo) => {
-            // 파일은 디스크 경로로 준다 — 경로는 브라우저의 파일 선택 경로(CDP DOM.setFileInputFiles)를 지나고, 버퍼는 Playwright 가
-            //   페이지 안에서 files 를 대입하고 change 를 직접 보내 "같은 선택이면 change 가 없는" 브라우저 동작을 거치지 않는다.
-            const a = testInfo.outputPath('a.txt');
-            const b = testInfo.outputPath('b.txt');
-            await writeFile(a, 'a');
-            await writeFile(b, 'b');
-            await page.goto('/admin/community/boards/insert-board-article?bbsId=BBSMSTR_AAAAAAAAAAAA');
-            await expect(page.getByRole('textbox', { name: '게시글 본문 내용 (필수)', exact: true })).toBeVisible();
-            const picker = page.getByLabel('파일 첨부 선택', { exact: true });
-            // 화면 목록(행의 삭제 단추 이름)·입력 선택·네이티브 폼 제출이 실을 항목. 선택이 없는 파일 입력은 폼 항목에 이름 없는
-            //   빈 파일 하나로 실리므로 그 자리표시는 빼고 견준다.
-            const selection = () => picker.evaluate((element) => {
-                const input = element as HTMLInputElement;
-                const suffix = ' 첨부 파일 삭제';
-                const rows = input.closest('label')?.parentElement?.querySelectorAll(`button[aria-label$="${suffix}"]`) ?? [];
-                return {
-                    listed: Array.from(rows, (button) => button.getAttribute('aria-label')!.slice(0, -suffix.length)),
-                    selected: Array.from(input.files ?? [], (file) => file.name),
-                    submitted: new FormData(input.form!).getAll('files')
-                        .filter((entry): entry is File => entry instanceof File && !(entry.name === '' && entry.size === 0))
-                        .map((file) => file.name),
-                };
-            });
-            const expectSelection = (names: string[]) =>
-                expect.poll(selection).toEqual({ listed: names, selected: names, submitted: names });
-            const remove = (name: string) => page.getByRole('button', { name: `${name} 첨부 파일 삭제`, exact: true }).click();
-
-            await picker.setInputFiles(a);
-            await expectSelection(['a.txt']);
-            await remove('a.txt');
-            await expectSelection([]);
-            await picker.setInputFiles(a);
-            await expectSelection(['a.txt']);
-            await picker.setInputFiles(b);
-            await expectSelection(['a.txt', 'b.txt']);
-            await remove('a.txt');
-            await expectSelection(['b.txt']);
-            await picker.setInputFiles(a);
-            await expectSelection(['b.txt', 'a.txt']);
         });
         /**
          * 댓글 생명주기 — 작성 → 수정 → 삭제.

@@ -480,6 +480,8 @@ describe('머리글 영역 아이콘은 자기 경로 → 하위 일치 → 번�
     expect(areaIcon(menu({ menuNo: 9040401, children: [child(11, '/survey'), child(12, '/admin/survey/hub')] }))).toBe('icon-clipboardlist');
     // 권한으로 나의 업무의 경로가 떼이고(openableMenus) 결재함만 남은 경우다.
     expect(areaIcon(menu({ menuNo: 1000000, children: [child(21, '/approvals')] }))).toBe('icon-inbox');
+    // 한 화면을 쿼리로 나눠 쓰는 하위(위키·질의응답)는 그 화면의 경로 규칙 아이콘으로 모인다 — 사이드바가 번호로 가르는 아이콘이 아니다.
+    expect(areaIcon(menu({ menuNo: 2000000, children: [child(22, '/admin/help/faq?tab=WIKI'), child(23, '/admin/help/faq?tab=QNA')] }))).toBe('icon-bookopen');
   });
 
   it('경로 없는 영역의 하위가 하나라도 다르거나 경로 없는 묶음이 섞이면 번호표로 고른다', () => {

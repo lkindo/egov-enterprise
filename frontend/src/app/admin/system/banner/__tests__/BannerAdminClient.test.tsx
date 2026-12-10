@@ -483,13 +483,14 @@ describe('BannerAdminClient', () => {
   });
 
   // 모르는 총계를 0 이나 1쪽 목록의 길이로 채우면 응답 전에 '총 0건'·'총 1건'을 보이고 aria-live 로 읽는다.
+  // 요약은 두 건수를 함께 말하므로 한쪽이라도 모르면 두지 않는다 — 활성 탭 응답만 온 순간에는 그 탭의 총계만 보인다.
   it.each([
     { label: 'SSR 실패', props: { initialBanners: [], initialPopups: [], initialBannerTotal: null, initialPopupTotal: null } },
     { label: '총계 속성 없음', props: { initialBanners: [banner], initialPopups: [] } },
   ].flatMap((unknownCase) => [
-    { ...unknownCase, query: 'tab=banner&page=1', shellTotal: '총 21건' },
-    { ...unknownCase, query: 'tab=popup&page=1', shellTotal: '총 12건' },
-  ]))('$label: 첫 응답 전에는 총계와 건수 요약을 두지 않고, 응답 뒤 실제 총계를 보인다 ($query)', async ({ props, query, shellTotal }) => {
+    { ...unknownCase, query: 'tab=banner&page=1', activeFirst: 'banner' as const, shellTotal: '총 21건' },
+    { ...unknownCase, query: 'tab=popup&page=1', activeFirst: 'popup' as const, shellTotal: '총 12건' },
+  ]))('$label: 첫 응답 전에는 총계와 건수 요약을 두지 않고, 활성 탭 응답 뒤 그 총계만, 두 응답 뒤 요약까지 보인다 ($query)', async ({ props, query, activeFirst, shellTotal }) => {
     const banners = deferred<{ list: typeof banner[]; total: number; totalPage: number }>();
     const popups = deferred<{ list: typeof popup[]; total: number; totalPage: number }>();
     mocks.getBanners.mockReturnValue(banners.promise);
@@ -504,12 +505,18 @@ describe('BannerAdminClient', () => {
     const toolbar = screen.getByTestId('work-list-toolbar');
     expect(toolbar.textContent?.trim()).toBe('');
 
-    await act(async () => {
-      banners.resolve({ list: [banner], total: 21, totalPage: 2 });
-      popups.resolve({ list: [popup], total: 12, totalPage: 1 });
-    });
+    const resolveBanners = () => banners.resolve({ list: [banner], total: 21, totalPage: 2 });
+    const resolvePopups = () => popups.resolve({ list: [popup], total: 12, totalPage: 1 });
+    const resolveActive = activeFirst === 'banner' ? resolveBanners : resolvePopups;
+    const resolveOther = activeFirst === 'banner' ? resolvePopups : resolveBanners;
+
+    await act(async () => resolveActive());
     await waitFor(() => expect(toolbar).toHaveTextContent(shellTotal));
-    expect(toolbar).toHaveTextContent('배너 21');
+    expect(toolbar).not.toHaveTextContent(/배너|팝업/);
+
+    await act(async () => resolveOther());
+    await waitFor(() => expect(toolbar).toHaveTextContent('배너 21'));
     expect(toolbar).toHaveTextContent('팝업 12');
+    expect(toolbar).toHaveTextContent(shellTotal);
   });
 });

@@ -79,9 +79,9 @@ describe('application error boundaries', () => {
     // '도움말' 링크는 도움말 기능의 셸 링크 기여다(슬롯 단계 PR-6) — 도움말이 빠진 생성물에는 링크가 없어야 한다.
     //   없는 조직(기술 지원팀)에 문의하라는 안내는 어느 구성에도 없다.
     if (inProjection('frontend/src/extensions/help/shell-links.ts')) {
-      expect(screen.getByRole('link', { name: /도움말$/ })).toHaveAttribute('href', '/help');
+      expect(screen.getByRole('link', { name: '도움말' })).toHaveAttribute('href', '/help');
     } else {
-      expect(screen.queryByRole('link', { name: /도움말$/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: '도움말' })).not.toBeInTheDocument();
     }
     expect(screen.queryByText(/지원팀/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));

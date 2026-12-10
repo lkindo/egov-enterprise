@@ -207,7 +207,7 @@ function CommunityBoardContent() {
                 role="button"
                 aria-label={`${item.pstTtl} 게시글 보기`}
               >
-                <div className="absolute top-0 right-0 p-8 opacity-[0.02] transition-transform duration-1000 grayscale group-hover:grayscale-0 group-hover:opacity-10 pointer-events-none">
+                <div className="absolute top-0 right-0 p-8 opacity-[0.02] grayscale group-hover:grayscale-0 group-hover:opacity-10 pointer-events-none">
                   <MessageSquare size={120} className="text-primary" />
                 </div>
                 <div className="flex gap-8 items-start md:items-center relative z-10 flex-1">

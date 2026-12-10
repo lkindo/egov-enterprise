@@ -138,7 +138,7 @@
    의 푸터 자리(`data-app-footer`)를 숨기고 푸터 몫을 0 으로 돌린다. 본문 최소 높이와 셸 높이가 같은 토큰을 쓰므로 둘이 함께
    5rem 늘어 페이지 스크롤 0 이 유지되고, 그만큼 작업 영역이 커진다. 조건 밖·인쇄(screen 조건)·fill 을 쓰지 않는 화면(시각 회귀
    기준선 화면 포함)은 그대로다. 렌더를 가르지 않는다 — 서버 HTML 그대로 :has() 가 고른다(ADR-0006, 하이드레이션 무관).
-   :has() 를 모르는 브라우저는 지금처럼 푸터를 보이고 5rem 을 남긴다. 숨긴 푸터의 링크(데모 '고객지원' → /help)는 같은 조건에서
+   :has() 를 모르는 브라우저는 지금처럼 푸터를 보이고 5rem 을 남긴다. 숨긴 푸터의 링크(데모 '도움말' → /help)는 같은 조건에서
    보이는 머리글 '도움말'로도 닿는다(shell-accessibility-contract). 특이도 (0,2,0)이 :root 선언을 이긴다. */
 :root:has([data-work-fill]) {
   @variant work-fill {
@@ -467,20 +467,6 @@
     [role="option"][data-highlighted] {
       outline: 2px dashed Highlight;
       outline-offset: -2px;
-    }
-
-    /* 눌림(aria-pressed)은 시스템 색 면으로 말한다 — 강제 색상은 작성자 배경색을 지워 눌린 단추와 안 눌린 단추가 같아진다. 자손 글자·아이콘도
-       같은 글자색을 따른다. :root 로 특이도를 (0,2,0)으로 올려 같은 층 앞쪽의 hover:bg-*·aria-pressed:* 유틸리티를 순서로 이긴다(!important 없음).
-       윤곽선 색도 시스템 색으로 못 박는다 — 강제 색상은 작성자 윤곽선 색을 글자색으로 되돌리는데, 눌린 단추의 글자색(HighlightText)은
-       면 바깥의 Canvas 위에서 보이지 않을 수 있다. 윤곽선의 굵기·모양은 정하지 않으므로 초점이 없을 때는 아무것도 그려지지 않는다. */
-    :root [aria-pressed="true"] {
-      background-color: Highlight;
-      color: HighlightText;
-      outline-color: CanvasText;
-    }
-
-    :root [aria-pressed="true"] * {
-      color: HighlightText;
     }
   }
 }

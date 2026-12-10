@@ -6,7 +6,7 @@ import { Search, X, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ErrorStateDisplay, EmptyStateDisplay } from './status-displays';
-import { StandardDataTablePagination, pagerHasBusyLabelSlot, type StandardDataTablePaginationOptions } from './standard-data-table-pagination';
+import { StandardDataTablePagination, type StandardDataTablePaginationOptions } from './standard-data-table-pagination';
 import { useStandardTableSelection } from './standard-data-table-selection';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { useOverflowRegion } from '@/components/ui/table';
@@ -354,15 +354,6 @@ export function StandardDataTable<T extends object>({
 
   const currentPage = pagination?.currentPage;
 
-  // 받은 행이 어느 쪽의 것인지 기억한다 — 행 배열(참조)이 바뀐 렌더의 쪽 서명(쪽 번호·쪽 크기)이 그 행의 쪽이다. 쪽을 옮기는 동안
-  //   목록 조회는 직전 쪽 응답을 같은 참조로 자리표시하므로(keepPreviousPageData), 서명이 다르면 직전 쪽 행을 보이는 중이다.
-  //   서버 정렬은 서명에 넣지 않는다. 렌더 중 조정이라 서명과 행이 함께 바뀐 렌더(캐시에 있는 쪽)에 한 박자도 켜지지 않는다.
-  const pageSignature = pagination ? `${pagination.currentPage}:${pagination.pageSize ?? ''}` : undefined;
-  const [rowsPage, setRowsPage] = useState({ data, signature: pageSignature });
-  if (rowsPage.data !== data) {
-    setRowsPage({ data, signature: pageSignature });
-  }
-
   // keyField 미전달 경고 (개발 모드 전용, 1회만)
   const keyFieldWarnedRef = React.useRef(false);
   useEffect(() => {
@@ -485,14 +476,6 @@ export function StandardDataTable<T extends object>({
     '불러오는 중' 상태 문장이 알린다.
   */
   const showSkeleton = Boolean(loading) && tableRows.length === 0;
-  const rowsShown = tableRows.length > 0 && !error;
-  const showingPreviousPageRows = pagination !== undefined && rowsPage.signature !== pageSignature && rowsShown;
-  const refreshing = Boolean(loading) || showingPreviousPageRows;
-  // 갱신 중 문장은 하나만 둔다 — 행이 보이고 페이저에 자리가 있으면 페이저에 보이게, 아니면(스켈레톤 등) 표 안에 sr-only 로.
-  //   accessibleLabel 은 받침 유무가 섞인 동적 이름이라 조사를 붙이지 않는다.
-  const busyLabel = `${accessibleLabel} 불러오는 중…`;
-  const busyInPager = refreshing && rowsShown && pagination !== undefined
-    && pagerHasBusyLabelSlot(pagination, rowDensity === 'work');
 
   return (
     <div className={cn(
@@ -599,8 +582,9 @@ export function StandardDataTable<T extends object>({
         {...desktopScrollRegionProps}
       >
         <div className="w-full">
-          {/* 로딩 스켈레톤은 aria-hidden 이라 보조기술에는 빈 표로 읽혔다 — 진행 상태를 말한다. */}
-          {refreshing && !busyInPager ? <p role="status" className="sr-only">{busyLabel}</p> : null}
+          {/* 로딩 스켈레톤은 aria-hidden 이라 보조기술에는 빈 표로 읽혔다 — 진행 상태를 말한다.
+              accessibleLabel 은 받침 유무가 섞인 동적 이름이라 조사를 붙이지 않는다. */}
+          {loading ? <p role="status" className="sr-only">{`${accessibleLabel} 불러오는 중…`}</p> : null}
           {/* [2026-10-01] 좁은 화면(md 미만)에서는 머리글 행을 숨기고 그 안의 컨트롤을 탭 순서에서 뺀다(globals.css) —
               보이지 않는 포커스 정지점이었다. 대신 카드 위에 보이는 전체 선택·정렬을 한 번 둔다. 데이터가 아니라 컨트롤이라
               단일 DOM 원칙(ADR-0006)과 부딪히지 않는다. */}
@@ -663,7 +647,7 @@ export function StandardDataTable<T extends object>({
           ) : null}
           <table
             role="table"
-            aria-busy={refreshing || undefined}
+            aria-busy={loading || undefined}
             className={cn(
               "w-full text-sm text-left border-collapse standard-data-table-responsive",
               stickyHeader && "table-sticky-header"
@@ -809,7 +793,6 @@ export function StandardDataTable<T extends object>({
           pagination={pagination}
           compact={rowDensity === 'work'}
           sortScopeIsPageOnly={sortScopeIsPageOnly}
-          busyLabel={busyInPager ? busyLabel : undefined}
         />
       ) : null}
     </div>

@@ -224,6 +224,9 @@ describe('통계 허브 공통 탭', () => {
         expect(config?.params?.fromDate).toBeUndefined();
         expect(config?.params?.toDate).toBeUndefined();
       });
+      // 정상 응답이 빈 배열인 기간(아직 오지 않은 날만 고른 기간 등)은 확인된 0행이다 — 실패가 아니므로 반출을 잠그지 않는다.
+      expect(exported.props?.data).toEqual([]);
+      expect(exported.props?.disabled).toBe(false);
     });
   });
 
