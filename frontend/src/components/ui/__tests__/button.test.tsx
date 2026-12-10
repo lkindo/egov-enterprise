@@ -46,9 +46,14 @@ describe('Button', () => {
     rerender(<Button variant="destructive">위험</Button>);
     expect(screen.getByRole('button')).toHaveClass('hover:bg-destructive-hover');
 
-    // 클래스 이름만으로는 면이 생기지 않는다 — @theme 에 색 매핑이 없으면 그 클래스의 CSS 가 만들어지지 않아 호버 면이 조용히 사라진다.
-    const theme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'app', 'globals.css'), 'utf8')
+    // 클래스 이름만으로는 면이 생기지 않는다 — @theme 블록에 색 매핑이 없으면 그 클래스의 CSS 가 만들어지지 않아 호버 면이 조용히 사라진다.
+    //   블록 밖(:root 등)에 같은 선언이 있어도 유틸리티는 생기지 않으므로 블록 안의 선언만 센다.
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'app', 'globals.css'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '');
+    const themeStart = css.indexOf('@theme {');
+    expect(themeStart, 'globals.css 의 @theme 블록').toBeGreaterThanOrEqual(0);
+    // 블록을 닫는 중괄호는 줄 처음에 온다(안쪽 선언과 중첩 블록은 들여 쓴다).
+    const theme = css.slice(themeStart, css.indexOf('\n}', themeStart));
     for (const tone of ['primary', 'destructive']) {
       expect(theme.split(`--color-${tone}-hover: hsl(var(--${tone}-hover));`), `@theme 의 --color-${tone}-hover 매핑`).toHaveLength(2);
     }

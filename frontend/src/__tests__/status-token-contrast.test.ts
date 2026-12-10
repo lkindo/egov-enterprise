@@ -119,6 +119,8 @@ describe.each(PROFILE_FILES)('상태색 WCAG 대비 계약 — %s', (profileFile
       expect(darkOwn.has(`--${tone}-hover`), `${profileFile} 다크 블록에 --${tone}-hover 가 없습니다`).toBe(true);
       for (const [mode, tokens] of [['light', light], ['dark', dark]] as const) {
         const hover = get(tokens, `--${tone}-hover`);
+        // 불투명한 세 채널이어야 아래 계산이 실제 대비다 — 값 끝에 알파가 붙으면 아래 면과 섞인다.
+        expect(hover, `[${mode}] --${tone}-hover(${hover}) 는 알파 없는 HSL 세 채널이어야 합니다`).toMatch(/^[\d.]+ [\d.]+% [\d.]+%$/);
         const ratio = contrast(get(tokens, `--${tone}-foreground`), hover);
         expect(ratio, `[${mode}] --${tone}-foreground on --${tone}-hover(${hover}) = ${ratio.toFixed(2)}:1 — 호버한 단추 글자가 AA 를 깨뜨립니다.`)
           .toBeGreaterThanOrEqual(AA_TEXT);

@@ -112,6 +112,8 @@ describe('MailSendHubClient 발송 권한 표시', () => {
     renderCompose();
 
     const send = screen.getByTestId('mail-send-btn');
+    // 라이트 평상은 역면 쌍이다 — 글자색을 빼면 변형의 글자(고른 브랜드 색의 전경)가 역면 위에 놓인다.
+    expect(send).toHaveClass('bg-surface-inverse', 'text-surface-inverse-foreground');
     // 변형의 호버 면(--primary-hover)은 변형의 글자색과만 짝이 맞는다. 역면 글자를 쓰는 단추가 그 면을 받으면 고른 브랜드 색에 따라 대비가 깨진다.
     expect(send).toHaveClass('hover:bg-primary', 'hover:text-primary-foreground', 'dark:bg-primary', 'dark:text-primary-foreground');
     expect(send).not.toHaveClass('hover:bg-primary-hover');
