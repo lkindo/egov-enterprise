@@ -53,11 +53,6 @@ const treeCatalog = { ...catalog, navigation: [
 ] };
 const membership = { userId: 'ESNTL_A', groups: ['CONTENT'], version: 'member-v1', complete: true };
 const page = (list: unknown[], total = list.length) => ({ list, total, page: 1, size: 20, totalPage: Math.ceil(total / 20) });
-/** 서버 응답 오류(axios 모양) — 상태 코드와 서버 사유를 싣는다. */
-const httpError = (status: number, message?: string) => Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status, data: message ? { message } : {} } });
-/** 동시 변경(409) 안내의 회복 순서 — 편집기가 두 저장에 함께 쓰는 문장이다. */
-const CONFLICT_RECOVERY = "위의 '새로 조회'로 최신 정보를 읽은 뒤 '입력 취소 · 최신 정보 적용'을 눌러 주세요. 적용하면 저장하지 않은 변경은 모두 사라집니다.";
-const SERVER_CONFLICT = '다른 변경이 있습니다. 전체 배정을 다시 조회한 뒤 저장해 주세요.';
 
 /*
  * 서버 흉내 — 그룹 스냅샷을 들고 있다가 쓰기 응답과 다시 읽기가 같은 상태를 돌려준다(2단계 S2: 쓰기 응답이 저장 뒤 스냅샷).
@@ -469,45 +464,6 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.getByRole('checkbox', { name: BOARD_CREATE })).toBeChecked();
   });
 
-  /*
-   * '입력 취소 · 최신 정보 적용'은 서버에서 다시 읽지 않고 허브가 받아 둔 정보를 적용한다 — 409 뒤 바로 적용하면 같은 옛 버전으로
-   * 돌아가 다시 409 가 난다. 안내가 말하는 순서('새로 조회' → 적용)를 그 단추 이름 그대로 따라 해 최신 버전으로 저장되는지 본다.
-   */
-  it('권한 저장이 동시 변경(409)으로 거부되면 회복 순서를 말하고, 그 순서대로 하면 최신 버전으로 저장한다', async () => {
-    await openGroup('기능별 권한');
-    await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
-    commit('CONTENT', { grants: [] });
-    saveGroupGrants.mockRejectedValueOnce(httpError(409, SERVER_CONFLICT));
-    await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(`다른 곳에서 이 그룹이 바뀌어 권한 변경을 저장하지 못했습니다. ${CONFLICT_RECOVERY}`, 'error'));
-    expect(screen.getByRole('checkbox', { name: BOARD_CREATE })).toBeChecked();
-    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
-    expect(await screen.findByText(/다른 곳에서 변경되어 화면별 권한·기능별 권한을 저장할 수 없습니다/)).toHaveAttribute('role', 'status');
-    await userEvent.click(screen.getByRole('button', { name: '입력 취소 · 최신 정보 적용' }));
-    await untilEditable(BOARD_CREATE);
-    expect(screen.getByRole('checkbox', { name: BOARD_CREATE })).not.toBeChecked();
-    await userEvent.click(screen.getByRole('checkbox', { name: QESTNR_READ }));
-    await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    expect(saveGroupGrants).toHaveBeenLastCalledWith('CONTENT', { grants: [{ type: 'OPERATION', code: 'QESTNR_READ' }], version: 'content-r1', complete: true });
-  });
-
-  it('그룹 정보 저장이 409 로 거부되면 회복 순서를 말하고 입력을 남긴다', async () => {
-    await openGroup('기본 정보');
-    fireEvent.change(screen.getByRole('textbox', { name: '그룹명' }), { target: { value: '콘텐츠 운영' } });
-    updateGroup.mockRejectedValueOnce(httpError(409, SERVER_CONFLICT));
-    await userEvent.click(screen.getByRole('button', { name: '그룹 정보 저장' }));
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(`다른 곳에서 이 그룹이 바뀌어 그룹 정보를 저장하지 못했습니다. ${CONFLICT_RECOVERY}`, 'error'));
-    expect(screen.getByRole('textbox', { name: '그룹명' })).toHaveValue('콘텐츠 운영');
-  });
-
-  it('409 가 아닌 저장 실패는 서버 사유를 그대로 보인다', async () => {
-    await openGroup('기능별 권한');
-    await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
-    saveGroupGrants.mockRejectedValueOnce(httpError(400, '요청 형식이 올바르지 않습니다.'));
-    await userEvent.click(screen.getByRole('button', { name: '권한 변경 저장' }));
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('요청 형식이 올바르지 않습니다.', 'error'));
-  });
-
   it('수정 액션이 선택한 그룹과 그 revision만 전달한다', async () => {
     await openGroup();
     await userEvent.click(screen.getByRole('button', { name: /설문 담당.*SURVEY/ }));
@@ -680,16 +636,18 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(saveUserGroups).toHaveBeenCalledWith('ESNTL_A', expect.objectContaining({ groups: ['CONTENT', 'SURVEY'] }));
   });
 
-  it('사용자 검색 결과의 선택 항목은 주색 테두리·연한 주색 면·굵기로 가르고, 미선택 항목에는 그 단서가 없다', async () => {
+  it('사용자 검색 결과의 선택 항목은 주색 안쪽 고리·연한 주색 면·굵기로 가르고, 미선택 항목에는 그 단서가 없다', async () => {
     await openMembership();
     const chosen = screen.getByRole('button', { name: '사용자 가 · login-a' });
     const other = screen.getByRole('button', { name: '사용자 나 · login-b' });
     expect(chosen).toHaveAttribute('aria-pressed', 'true');
-    for (const cls of ['border', 'border-primary', 'bg-primary/10', 'font-bold', 'text-foreground']) expect(chosen).toHaveClass(cls);
+    for (const cls of ['ring-1', 'ring-inset', 'ring-primary', 'bg-primary/10', 'font-bold', 'text-foreground']) expect(chosen).toHaveClass(cls);
+    // 고리는 상자 크기를 늘리지 않는다 — 테두리를 더하면 높이가 정해지지 않은 이 행이 2px 커진다.
+    expect(chosen).not.toHaveClass('border-primary');
     expect(chosen).not.toHaveClass('bg-secondary');
     expect(chosen).not.toHaveClass('font-medium');
     expect(other).toHaveAttribute('aria-pressed', 'false');
-    for (const cls of ['border-primary', 'bg-primary/10', 'font-bold']) expect(other).not.toHaveClass(cls);
+    for (const cls of ['ring-primary', 'bg-primary/10', 'font-bold']) expect(other).not.toHaveClass(cls);
   });
 
   it('사용자 전환 중에는 이전 사용자의 배정을 표시하거나 저장하지 않는다', async () => {
@@ -1429,32 +1387,6 @@ describe('SecurityHub: 한 화면 작업대', () => {
     expect(screen.getByRole('button', { name: /콘텐츠 담당.*CONTENT/ })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
     expect(await screen.findByRole('region', { name: '콘텐츠 담당 권한 설정' })).toBeInTheDocument();
-  });
-
-  it('같은 그룹을 다시 읽다 5xx 로 실패해도 작업대와 초안이 남고, 다시 읽기가 성공하면 다른 변경을 덮어쓰지 않는다', async () => {
-    await openGroup('기능별 권한');
-    await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
-    mocks.getGroup.mockRejectedValueOnce(httpError(503));
-    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
-    expect(await screen.findByText('권한 정보를 불러오지 못했습니다. 다시 조회해 주세요.')).toHaveAttribute('role', 'alert');
-    expect(screen.getByRole('region', { name: '콘텐츠 담당 권한 설정' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: BOARD_CREATE })).toBeChecked();
-    // 그 사이 다른 관리자가 바꿨다 — 다시 읽기가 성공하면 새 버전을 조용히 받지 않고 최신 정보 적용을 요구한다.
-    commit('CONTENT', { grants: [] });
-    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
-    expect(await screen.findByText(/다른 곳에서 변경되어/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '권한 변경 저장' })).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('checkbox', { name: BOARD_CREATE })).toBeChecked();
-    expect(saveGroupGrants).not.toHaveBeenCalled();
-  });
-
-  it('다시 읽기가 403 이면 작업대를 내린다(권한 회수 경계)', async () => {
-    await openGroup('기능별 권한');
-    await userEvent.click(screen.getByRole('checkbox', { name: BOARD_CREATE }));
-    mocks.getGroup.mockRejectedValueOnce(httpError(403));
-    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
-    expect(await screen.findByText("이 그룹을 불러오지 못했습니다. 위의 '새로 조회'로 다시 시도하세요.")).toHaveAttribute('role', 'status');
-    expect(screen.queryByRole('region', { name: '콘텐츠 담당 권한 설정' })).not.toBeInTheDocument();
   });
 
   it('고른 사용자의 그룹 배정을 읽지 못하면 고르라는 안내 대신 새로 조회로 다시 시도하라고 말하고, 선택은 그대로 둔다', async () => {

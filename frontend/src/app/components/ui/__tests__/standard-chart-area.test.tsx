@@ -146,6 +146,33 @@ describe('StandardChartArea — 칸 폭', () => {
     expect(screen.getAllByRole('img')).toHaveLength(31);
   });
 
+  // 창을 좁혔다가 다시 넓히면 같은 차트가 좁은 좌표계에 머무르지 않고 기준 좌표계와 눈금으로 돌아와야 한다.
+  it('같은 차트에 좁은 폭 뒤 넓은 폭을 알리면 좌표 폭과 눈금이 기준으로 돌아온다', () => {
+    const { container } = render(<StandardChartArea data={month} dataKeys={['방문수']} />);
+    const chart = screen.getByRole('group', { name: '일자별 추이 영역 차트' });
+
+    act(() => { notifyWidth.forEach((notify) => notify(300)); });
+    expect(chart).toHaveAttribute('viewBox', '0 0 300 280');
+    expect(xTickLabels(container)).toEqual(['10-01', '10-09', '10-17', '10-25', '10-31']);
+
+    act(() => { notifyWidth.forEach((notify) => notify(900)); });
+    expect(chart).toHaveAttribute('viewBox', '0 0 640 280');
+    expect(xTickLabels(container)).toEqual(['10-01', '10-05', '10-09', '10-13', '10-17', '10-21', '10-25', '10-29', '10-31']);
+  });
+
+  // 30일치는 기준 폭에서 29일 눈금과 30일 눈금의 간격이 약 19.7 이라 글자가 겹친다 — 마지막 앞 눈금만 빼고 처음과 끝은 남긴다.
+  it('30일치는 기준 폭에서 첫날과 30일을 남기고 마지막에 붙은 29일 눈금을 뺀다', () => {
+    const thirtyDays = Array.from({ length: 30 }, (_, idx) => ({ name: `11-${String(idx + 1).padStart(2, '0')}`, 방문수: idx }));
+    const { container } = render(<StandardChartArea data={thirtyDays} dataKeys={['방문수']} />);
+
+    expect(screen.getByRole('group', { name: '일자별 추이 영역 차트' })).toHaveAttribute('viewBox', '0 0 640 280');
+    const labels = xTickLabels(container);
+    expect(labels[0]).toBe('11-01');
+    expect(labels[labels.length - 1]).toBe('11-30');
+    expect(labels).not.toContain('11-29');
+    expect(labels).toEqual(['11-01', '11-05', '11-09', '11-13', '11-17', '11-21', '11-25', '11-30']);
+  });
+
   // 실제 컨테이너는 자기 크기를 잰 뒤에야 차트를 그린다 — 차트의 관찰은 그때 생기는 칸에 붙어야 한다(첫 커밋에는 칸이 없다).
   it('컨테이너가 크기를 잰 뒤 늦게 그려져도 칸 폭을 잰다', () => {
     realContainer.on = true;

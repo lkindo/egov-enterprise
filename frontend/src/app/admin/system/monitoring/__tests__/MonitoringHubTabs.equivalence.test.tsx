@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   pathname: '/admin/system/monitoring/hub',
   replace: vi.fn(),
   permissions: [] as string[],
-  authLoading: false,
 }));
 
 vi.mock('next/navigation', () => ({
@@ -19,7 +18,7 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 vi.mock('@/contexts/AuthContext', () => {
-  const auth = () => ({ user: { id: 'u', permissions: mocks.permissions, authorizationVersion: 'v1' }, loading: mocks.authLoading });
+  const auth = () => ({ user: { id: 'u', permissions: mocks.permissions, authorizationVersion: 'v1' } });
   return { useAuth: auth, useOptionalAuth: auth };
 });
 vi.mock('next/dynamic', () => ({ default: () => function DynamicPanel() { return <div />; } }));
@@ -61,43 +60,18 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.pathname = '/admin/system/monitoring/hub';
   mocks.permissions = ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ'];
-  mocks.authLoading = false;
 });
 
 describe('감시 허브 탭과 기존 주소', () => {
   it.each([
-    ['로그·가동 상태 권한 전부', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ'], ALL_TABS],
-    ['+ 댓글 권한은 탭을 더하지 않는다', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ', 'COMMENT_READ_ALL', 'COMMENT_DELETE_ALL'], ALL_TABS],
-    ['시스템 로그만', ['SYS_LOG_READ'], ['시스템 로그(감사 보기)', '시스템 로그']],
-    ['로그인 이력만', ['LOGIN_LOG_READ'], ['로그인 시도 이력']],
-    ['가동 상태만', ['OPS_READ'], ['가동 상태']],
-  ])('탭은 그 탭이 부르는 조회 권한이 있을 때만 보이고 순서는 그대로다 — %s', (_label, permissions, tabs) => {
+    ['로그 조회 권한만', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ']],
+    ['+ 댓글 전체 조회', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ', 'COMMENT_READ_ALL']],
+    ['+ 댓글 삭제 대행', ['OPS_READ', 'SYS_LOG_READ', 'WEB_LOG_READ', 'LOGIN_LOG_READ', 'COMMENT_READ_ALL', 'COMMENT_DELETE_ALL']],
+    ['댓글 권한만', ['COMMENT_READ_ALL']],
+  ])('탭 목록과 순서는 권한 집합과 무관하다 — %s', (_label, permissions) => {
     mocks.permissions = permissions;
     renderHub('');
-    expect(tabState()).toEqual(selected(tabs[0]!, tabs));
-  });
-
-  it('권한이 없어 숨긴 탭을 주소로 열면 기본 탭(숨겼으면 보이는 첫 탭)을 연다', () => {
-    mocks.permissions = ['LOGIN_LOG_READ', 'OPS_READ'];
-    renderHub('tab=system');
-    expect(tabState()).toEqual(selected('로그인 시도 이력', ['로그인 시도 이력', '가동 상태']));
-  });
-
-  it.each([['웹 로그 권한만', ['WEB_LOG_READ']], ['댓글 권한만', ['COMMENT_READ_ALL']]])('보이는 탭이 없으면 탭 목록 대신 권한 안내를 보인다 — %s', (_label, permissions) => {
-    mocks.permissions = permissions;
-    renderHub('tab=system');
-    expect(screen.queryByRole('tablist', { name: '모니터링 허브 영역 선택' })).toBeNull();
-    expect(screen.getByText('로그·가동 상태 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
-    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
-  });
-
-  it('권한을 아직 모르면(사용자 확인 중) 권한 없음이라고 말하지 않는다', () => {
-    mocks.permissions = [];
-    mocks.authLoading = true;
-    renderHub('');
-    expect(screen.queryByRole('tablist', { name: '모니터링 허브 영역 선택' })).toBeNull();
-    expect(screen.queryByText(/조회 권한이 없습니다/)).toBeNull();
-    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(tabState()).toEqual(selected('시스템 로그(감사 보기)'));
   });
 
   it.each([

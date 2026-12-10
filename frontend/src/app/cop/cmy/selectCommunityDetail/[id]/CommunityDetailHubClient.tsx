@@ -354,7 +354,7 @@ export default function CommunityDetailHubClient({
                     승인 절차가 생겼다(관리자 '커뮤니티 관리 → 회원 관리'). 화면은
                     실제 절차만 말한다 — 임직원 전용 같은 집행되지 않는 정책은 여전히 표방하지 않는다.
                   */}
-                  <h4 className="text-2xl font-bold tracking-tight leading-tight">가입 신청</h4>
+                  <h4 className="text-lg font-bold tracking-tight leading-tight">가입 신청</h4>
                   <p className="text-xs text-white/60 font-bold tracking-tight leading-relaxed">
                     {membershipStatus === 'MEMBER'
                       ? (isOperator ? '이 커뮤니티의 운영자입니다. 아래 커뮤니티 운영에서 가입 신청과 회원을 관리합니다.' : '이 커뮤니티의 회원입니다.')

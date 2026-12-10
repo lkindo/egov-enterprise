@@ -49,13 +49,9 @@ export function Sidebar({
   const sidebarRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const returnFocusRef = useRef<HTMLElement | null>(null);
-  const backdropRef = useRef<HTMLButtonElement>(null);
 
   // 모바일에서는 비모달 disclosure로 동작한다. viewport를 JS로 추정해 같은 DOM의 role/inert를
   // 바꾸지 않으며, 닫힘/데스크톱 상시 노출은 아래 visibility 반응형 CSS가 결정한다.
-  // 초점이 서랍 밖으로 가면(Tab·Shift+Tab·다른 컨트롤) 닫고 초점은 간 자리에 둔다 — 가려진 본문에 초점이 숨지 않는다.
-  //   서랍에서 연 확인 창과 배경막으로 가는 초점은 나간 것으로 보지 않는다. 서랍 안 빈 곳을 누르면 초점이 body 로 가 focusin 이
-  //   없으므로 닫히지 않는다. 그 밖의 닫기(Escape·닫기 단추·배경막·메뉴 이동)는 연 단추로 초점을 돌려보낸다.
   useEffect(() => {
     if (!isSidebarOpen) return;
 
@@ -63,7 +59,6 @@ export function Sidebar({
       ? document.activeElement
       : null;
     closeButtonRef.current?.focus();
-    let focusLeft = false;
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented
@@ -72,21 +67,11 @@ export function Sidebar({
       setSidebarOpen(false);
     };
 
-    const onFocusIn = (event: FocusEvent) => {
-      const target = event.target;
-      if (!(target instanceof Element) || sidebarRef.current?.contains(target) || target === backdropRef.current
-        || target.closest('[role="dialog"], [role="alertdialog"]')) return;
-      focusLeft = true;
-      setSidebarOpen(false);
-    };
-
     document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('focusin', onFocusIn);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('focusin', onFocusIn);
       const returnTarget = returnFocusRef.current;
-      if (!focusLeft && returnTarget?.isConnected) returnTarget.focus();
+      if (returnTarget?.isConnected) returnTarget.focus();
       returnFocusRef.current = null;
     };
   }, [isSidebarOpen, setSidebarOpen]);
@@ -159,7 +144,6 @@ export function Sidebar({
           접근성 트리·클릭에서 빠지고, 나타날 때는 @starting-style(starting:), 사라질 때는 display 의 discrete 전환으로 0.3초 흐려진다.
           동작 줄이기를 고르면 globals.css 의 reduced-motion 규칙이 전환을 즉시 끝낸다. */}
       <button
-        ref={backdropRef}
         type="button"
         hidden={!isSidebarOpen}
         className="fixed inset-0 z-40 bg-black/40 dark:bg-black/60 opacity-100 transition-[opacity,display] transition-discrete duration-300 starting:opacity-0 [&[hidden]]:opacity-0 lg:hidden"

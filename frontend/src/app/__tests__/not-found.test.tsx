@@ -10,7 +10,7 @@ describe('404 화면', () => {
     vi.spyOn(window.history, 'length', 'get').mockReturnValue(1);
     render(<NotFound />);
     expect(screen.queryByRole('button', { name: /이전으로/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /홈으로 이동/ })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: '홈으로 이동' })).toHaveAttribute('href', '/');
     expect(screen.queryByText(/Electronic Government/)).not.toBeInTheDocument();
   });
 
@@ -24,7 +24,7 @@ describe('404 화면', () => {
     vi.spyOn(window.history, 'length', 'get').mockReturnValue(3);
     render(<NotFound />);
     const back = screen.getByRole('button', { name: /이전으로/ });
-    const home = screen.getByRole('link', { name: /홈으로 이동/ });
+    const home = screen.getByRole('link', { name: '홈으로 이동' });
 
     expect(back).toHaveAttribute('data-slot', 'button');
     for (const action of [back, home]) expect(action).toHaveClass('h-[var(--control-h)]');

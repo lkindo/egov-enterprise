@@ -27,7 +27,7 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "24f7bda89f6a293f138bab2285874e67e0251a43bc0e786d39cefb57dc1b2bb9"
+    "inventoryHash": "376d4a3b174d50a1398b3f1655fb01fe993b23e3c8fd17346eea93b232bbd491"
   },
   "summary": {
     "records": 495,
@@ -5529,20 +5529,19 @@
       }
     },
     {
-      "id": "URL-99F9F6F09ECCDB",
+      "id": "URL-DB08B68D5BAB7E",
       "surface": "navigation",
       "kind": "form-producer",
-      "operation": "implicit-or-computed-method",
+      "operation": "intercepted-submit",
       "source": "frontend/src/app/admin/community/boards/select-board-list/components/BoardListFilters.tsx",
       "producerFile": "frontend/src/app/admin/community/boards/select-board-list/components/BoardListFilters.tsx",
       "consumerFile": null,
       "routePattern": "/admin/community/boards/select-board-list",
       "targetCandidate": null,
       "stateItems": [],
-      "currentBehavior": "Form has no statically explicit GET/POST contract; submit interception and URL effects require review.",
+      "currentBehavior": "Form submission is intercepted before native navigation (named-handler-prevent-default); no URL state is emitted.",
       "riskSignals": [],
       "ambiguityReasons": [
-        "form-method-or-interception-unresolved",
         "producer-consumer-join-unresolved"
       ],
       "resolutionStatus": "ambiguous",

@@ -192,7 +192,7 @@ export function StandardTabs({
               underline
                 ? 'flex items-center gap-2 px-8 py-4 text-sm font-bold border-b-2 transition-all'
                 : 'flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm transition-colors',
-              // pills 의 고른 탭은 연한 틴트 + 굵은 글자다. 틴트 면은 바탕과 1.1:1 대라 단서가 못 되고, 굵기(700↔500)와 아이콘 primary 가 색 밖 단서다.
+              // pills 의 고른 탭은 연한 틴트 + 굵은 글자다. 틴트 면은 바탕과 1.1:1 대라 단서가 못 되고, 색 밖 단서는 굵기(500↔700)다 — 아이콘의 primary 는 색이라 단서가 아니다.
               underline
                 ? (selected ? 'border-primary text-primary bg-primary/5' : 'border-transparent text-muted-foreground hover:text-foreground')
                 : (selected ? 'bg-primary/10 font-bold text-foreground' : 'font-medium text-muted-foreground hover:bg-muted hover:text-foreground'),

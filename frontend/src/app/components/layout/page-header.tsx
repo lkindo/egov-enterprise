@@ -40,7 +40,7 @@ export function PageHeader({ title, breadcrumbs, actions, className }: PageHeade
         Breadcrumb — 하드코딩 마크업 제거 후 DynamicBreadcrumb 로 일원화.
         - 자체 mb-4 는 부모의 gap-6 과 겹쳐 이중 여백이 되므로 여기서 상쇄한다.
         - DynamicBreadcrumb 가 useSearchParams 를 쓰므로 정적 프리렌더 페이지의 빌드 실패를 막기 위해
-          Suspense 경계를 반드시 유지한다(fallback 은 CLS 방지용 동일 높이 자리표시자).
+          Suspense 경계를 반드시 유지한다(fallback 은 CLS 를 줄이는 한 줄 이동 경로 높이의 자리표시자).
       */}
       <div className="[&>nav]:mb-0">
         <Suspense fallback={<div className="h-5" aria-hidden="true" />}>

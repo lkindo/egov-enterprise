@@ -101,6 +101,13 @@ export function SurveyFormDialog({
   const initialEndDate = initialValues?.endDate ? formatYmdDash(initialValues.endDate) : '';
   const [beginDate, setBeginDate] = useState(initialBeginDate);
   const [endDate, setEndDate] = useState(initialEndDate);
+  // 일부 구간만 채운 날짜 칸은 value 가 '' 라 위 문자열 비교로는 손대지 않은 칸과 같다 — 칸이 알리는 badInput 으로 입력 중임을 안다.
+  // 구간을 다 지우면 badInput 이 거짓으로 돌아와 확인 없이 닫힌다.
+  const [partialDates, setPartialDates] = useState({ begin: false, end: false });
+  const trackPartialDate = (key: 'begin' | 'end', input: HTMLInputElement) => {
+    const badInput = input.validity.badInput;
+    setPartialDates((prev) => (prev[key] === badInput ? prev : { ...prev, [key]: badInput }));
+  };
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
   const validation = useManualFormValidation(pollFormSchema, { labels: pollValidationLabels });
@@ -109,7 +116,9 @@ export function SurveyFormDialog({
     || formData.pollKndCd !== (initialValues?.pollKndCd ?? '001')
     || formData.pollDsuseYn !== (initialValues?.pollDsuseYn ?? 'N')
     || beginDate !== initialBeginDate
-    || endDate !== initialEndDate;
+    || endDate !== initialEndDate
+    || partialDates.begin
+    || partialDates.end;
 
   const closeAndReset = () => {
     validation.setFormErrors({}, false);
@@ -190,6 +199,7 @@ export function SurveyFormDialog({
     onChange: (next: string) => void,
     field: 'pollBgngYmd' | 'pollEndYmd',
     testId: string,
+    partialKey: 'begin' | 'end',
   ) => (
     <div className="space-y-2">
       <Label htmlFor={field}>
@@ -204,7 +214,10 @@ export function SurveyFormDialog({
         onChange={(e) => {
           validation.clearError(field);
           onChange(e.target.value);
+          trackPartialDate(partialKey, e.currentTarget);
         }}
+        onKeyUp={(e) => trackPartialDate(partialKey, e.currentTarget)}
+        onBlur={(e) => trackPartialDate(partialKey, e.currentTarget)}
         required
       />
       {validation.errors[field] ? (
@@ -251,8 +264,8 @@ export function SurveyFormDialog({
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2">
-          {datePicker('시작일', beginDate, setBeginDate, 'pollBgngYmd', 'poll-begin-date')}
-          {datePicker('종료일', endDate, setEndDate, 'pollEndYmd', 'poll-end-date')}
+          {datePicker('시작일', beginDate, setBeginDate, 'pollBgngYmd', 'poll-begin-date', 'begin')}
+          {datePicker('종료일', endDate, setEndDate, 'pollEndYmd', 'poll-end-date', 'end')}
         </div>
 
         {/*

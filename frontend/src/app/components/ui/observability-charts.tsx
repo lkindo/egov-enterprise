@@ -85,7 +85,7 @@ export function GaugeChart({ value, title, unit = '%', color, className }: Gauge
     : `${title}: ${Math.round(measured)}${unit}`;
 
   return (
-    <div className={cn('flex flex-col items-center justify-center relative p-6 bg-card border rounded-lg shadow-sm overflow-hidden group', className)}>
+    <div className={cn('flex flex-col items-center justify-center relative p-6 bg-card border rounded-lg shadow-sm overflow-hidden', className)}>
       <div className="w-full h-[180px] relative flex items-center justify-center">
         <svg
           viewBox="0 0 200 115"

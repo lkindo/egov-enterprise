@@ -87,8 +87,8 @@ export function Header({
   const headerShellLinks = useMemo(() => visibleEntries(user, shellLinks, isHeaderShellLink), [user]);
   const visibleHeaderWidgets = useMemo(() => visibleEntries(user, headerWidgets), [user]);
   const { isSidebarOpen, toggleSidebar, activeMenuNo, setActiveMenuNo } = useLayout();
-  // 지금 주소가 메뉴 트리 안인지(HeaderSearchParamSync 가 정한다). 밖이면 경로 있는 영역에 현재 위치 표지를 두지 않는다.
-  const [locationInMenu, setLocationInMenu] = useState(false);
+  // 지금 주소가 메뉴 트리 안인지(HeaderSearchParamSync 가 정한다). null 은 아직 판정 전이고, 안일 때만 경로 있는 영역에 현재 위치 표지를 둔다.
+  const [locationInMenu, setLocationInMenu] = useState<boolean | null>(null);
   // [2026-10-05] 넓은 화면의 사이드바 접힘(이 브라우저에 기억). 서랍형(lg 미만)의 열림 상태와는 별개다. 접고 펴는 단추는
   //   사이드바 경계선의 원형 아이콘 하나다(sidebar-edge-toggle.tsx) — 머리글은 '메뉴 보기'가 펼 때만 읽는다.
   const { collapsed: isSidebarCollapsed } = useSidebarCollapsed();
@@ -223,6 +223,8 @@ export function Header({
   return (
     <header
       data-sidebar-modal-background="header"
+      // 서버 그림에는 없고 주소 동기화가 판정한 뒤에만 생긴다 — 하이드레이션 뒤 그림을 기다리는 준비 신호다.
+      data-menu-location={locationInMenu === null ? undefined : locationInMenu ? 'in' : 'out'}
       className="sticky top-0 z-[100] w-full border-b border-border bg-card/80 backdrop-blur-xl supports-[backdrop-filter]:bg-card/60"
     >
       <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-primary/20 to-transparent" />
@@ -254,13 +256,14 @@ export function Header({
         </Link>
 
         <div className="flex-1 flex justify-center">
-          <nav className="hidden xl:flex items-center gap-1 bg-muted/50 p-1.5 rounded-[var(--radius-hub-item)] border border-border" aria-label={t('serviceDomains')}>
+          {/* 선택 틴트의 바탕이 머리글 아래로 스크롤되는 내용에 좌우되지 않게 영역 묶음은 불투명 면이다. */}
+          <nav className="hidden xl:flex items-center gap-1 bg-muted p-1.5 rounded-[var(--radius-hub-item)] border border-border" aria-label={t('serviceDomains')}>
             {menus.map((menu, index) => {
               const Icon = DOMAIN_ICON_MAP[menu.menuNo] || CircleDot;
               const targetRoute = resolveMenuInternalRoute(menu);
               // 경로 있는 영역의 활성은 현재 위치(aria-current)라 주소가 메뉴 트리 밖이면 펼친 영역이어도 켜지 않는다.
               //   경로 없는 영역의 활성은 사이드바에 펼친 영역(aria-pressed)이라 그대로 둔다.
-              const isActive = activeMenuNo === menu.menuNo && (!targetRoute || locationInMenu);
+              const isActive = activeMenuNo === menu.menuNo && (!targetRoute || locationInMenu === true);
               const canBrowseChildren = !targetRoute && !!menu.children?.length;
               const itemClassName = cn(
                 "inline-flex items-center justify-center whitespace-nowrap px-3 h-9 text-xs tracking-tight transition-colors rounded-[var(--radius-hub-item)] gap-2.5",

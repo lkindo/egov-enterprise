@@ -66,6 +66,20 @@ describe('ConfirmProvider 단추·위험 표지', () => {
     expect(chip).toHaveClass('bg-destructive/10', 'text-destructive-emphasis');
     expect(chip?.className).not.toMatch(/\b(?:bg|text)-(?:red|rose)-\d/);
   });
+
+  // 긴 업무 문구(예: '지금 결재선으로 바꾸기')가 좁은 폭·큰 글자에서 창 밖으로 넘치지 않게 두 단추 모두 줄을 바꾸고 높이가 늘어난다.
+  it('취소·확정 단추는 줄을 바꿀 수 있고 높이가 문구에 맞춰 늘어난다', async () => {
+    render(<ConfirmProvider><DestructiveHarness /></ConfirmProvider>);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '삭제 묻기' })); });
+
+    const confirmButton = await screen.findByRole('button', { name: '삭제' });
+    const cancel = screen.getByRole('button', { name: '취소' });
+    for (const button of [cancel, confirmButton]) {
+      expect(button).toHaveClass('whitespace-normal', 'h-auto', 'min-h-[var(--control-h)]');
+      expect(button).not.toHaveClass('whitespace-nowrap');
+      expect(button).not.toHaveClass('h-[var(--control-h)]');
+    }
+  });
 });
 
 describe('ConfirmProvider details', () => {

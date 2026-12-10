@@ -12,6 +12,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { hydrateRoot } from 'react-dom/client';
 import { renderToString } from 'react-dom/server';
 import { Sidebar } from '../sidebar';
+import { Header } from '../header';
 import { HeaderSearchParamSync } from '../HeaderSearchParamSync';
 import { LayoutProvider, useLayout } from '@/contexts/LayoutContext';
 import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
@@ -58,7 +59,7 @@ const sidebarMenus = [
   },
 ] as MenuInfo[];
 
-function SidebarHarness({ after }: { after?: React.ReactNode }) {
+function SidebarHarness() {
   const { toggleSidebar } = useLayout();
   return (
     <>
@@ -77,7 +78,6 @@ function SidebarHarness({ after }: { after?: React.ReactNode }) {
         본문
       </main>
       <Sidebar initialMenus={sidebarMenus} />
-      {after}
     </>
   );
 }
@@ -192,7 +192,7 @@ describe('Sidebar responsive primary navigation', () => {
     expect(community).toHaveClass('bg-primary/10', 'font-bold', 'text-foreground', 'hover:bg-primary/10');
     expect(workspace).toHaveClass('font-medium', 'text-muted-foreground');
     expect(workspace).not.toHaveClass('bg-primary/10');
-    expect([...community.classList].filter((name) => /^dark:(?:hover:)?(?:bg|text)-|surface-inverse|shadow-/.test(name))).toEqual([]);
+    expect([...community.classList].filter((name) => /^dark:(?:hover:)?(?:bg|text)-/.test(name) || name.includes('surface-inverse') || name.includes('shadow-'))).toEqual([]);
     await waitFor(() => expect(within(navigation).getByRole('link', { name: /커뮤니티 홈/ })).toBeInTheDocument());
   });
 
@@ -234,38 +234,6 @@ describe('Sidebar responsive primary navigation', () => {
     expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full');
   });
 
-  it('서랍 밖으로 초점이 가면 닫고 초점은 간 자리에 둔다 — 연 단추로 되돌리지 않는다', async () => {
-    const user = userEvent.setup();
-    const { container } = renderSidebar(<SidebarHarness after={<a href="#after">서랍 뒤 링크</a>} />);
-    const opener = screen.getByRole('button', { name: '메뉴 열기' });
-    await user.click(opener);
-    expect(screen.getByRole('button', { name: '사이드바 닫기' })).toHaveFocus();
-
-    const outside = screen.getByRole('link', { name: '서랍 뒤 링크' });
-    act(() => outside.focus());
-
-    await waitFor(() => expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full'));
-    expect(outside).toHaveFocus();
-  });
-
-  it('서랍 안 빈 곳을 누르거나 서랍에서 연 확인 창으로 초점이 가면 닫지 않는다', async () => {
-    const user = userEvent.setup();
-    const { container } = renderSidebar(<SidebarHarness after={
-      <div role="dialog" aria-label="서랍에서 연 확인 창"><button type="button">확인 창 취소</button></div>
-    } />);
-    await user.click(screen.getByRole('button', { name: '메뉴 열기' }));
-    const aside = container.querySelector('aside')!;
-
-    // 초점을 받지 않는 글자를 누르면 초점은 body 로 간다(relatedTarget null).
-    await user.click(within(aside).getByText('전체 메뉴'));
-    expect(aside).toHaveClass('visible', 'translate-x-0');
-
-    const dialogButton = screen.getByRole('button', { name: '확인 창 취소' });
-    act(() => dialogButton.focus());
-    expect(aside).toHaveClass('visible', 'translate-x-0');
-    expect(dialogButton).toHaveFocus();
-  });
-
   it('닫기 단추·배경막으로 닫으면 연 단추로 초점을 돌려보낸다', async () => {
     const user = userEvent.setup();
     const { container } = renderSidebar(<SidebarHarness />);
@@ -277,7 +245,6 @@ describe('Sidebar responsive primary navigation', () => {
     expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full');
 
     await user.click(opener);
-    // 배경막은 tabIndex=-1 단추라 누르면 초점을 받는다 — 그 초점을 '밖으로 나감'으로 보면 복귀 없이 닫힌다.
     await user.click(screen.getByRole('button', { name: '주 메뉴 닫기' }));
     await waitFor(() => expect(opener).toHaveFocus());
     expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full');
@@ -296,5 +263,45 @@ describe('Sidebar responsive primary navigation', () => {
 
     expect(home).toHaveAttribute('href', '/');
     expect(home).not.toHaveAttribute('aria-label');
+  });
+});
+
+describe('머리글 현재 위치와 실제 주소 동기화', () => {
+  // 경로 있는 영역(업무 공간)과 경로 없는 영역(커뮤니티). 머리글은 실제 HeaderSearchParamSync 로 주소를 판정한다.
+  const shellMenus = [
+    { menuNo: 1000000, menuNm: '업무 공간', modernRoute: WORK_HUB_ROUTE,
+      children: [{ menuNo: 1000001, menuNm: '업무 홈', modernRoute: WORK_HUB_ROUTE }] },
+    sidebarMenus[1]!,
+  ] as MenuInfo[];
+
+  it('트리 안 주소면 경로 있는 영역에 현재 위치를 켜고, 같은 셸에서 트리 밖으로 가면 표지만 끄고 펼친 영역은 그대로 둔다', async () => {
+    navigation.pathname = WORK_HUB_ROUTE;
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    queryClient.setQueryData(['menus', 'bookmarks', 'layout-user', 'v1'], { bookmarks: [], unavailableCount: 0 });
+    const shell = () => (
+      <QueryClientProvider client={queryClient}>
+        <ConfirmProvider><LayoutProvider>
+          <Header initialMenus={shellMenus} />
+          <Sidebar initialMenus={shellMenus} />
+        </LayoutProvider></ConfirmProvider>
+      </QueryClientProvider>
+    );
+    const view = render(shell());
+    const banner = screen.getByRole('banner');
+    const domainLink = within(banner).getByRole('link', { name: '업무 공간' });
+    const menuTree = screen.getByRole('navigation', { name: '주 메뉴 탐색' });
+
+    await waitFor(() => expect(banner).toHaveAttribute('data-menu-location', 'in'));
+    expect(domainLink).toHaveAttribute('aria-current', 'true');
+    expect(within(menuTree).getByRole('button', { name: '업무 공간' })).toHaveAttribute('aria-pressed', 'true');
+
+    navigation.pathname = '/unmapped-route';
+    view.rerender(shell());
+
+    await waitFor(() => expect(banner).toHaveAttribute('data-menu-location', 'out'));
+    expect(domainLink).not.toHaveAttribute('aria-current');
+    // 펼친 영역은 현재 위치가 아니어도 그대로다 — 사이드바의 영역 선택과 하위 메뉴가 남는다.
+    expect(within(menuTree).getByRole('button', { name: '업무 공간' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(menuTree).getByRole('link', { name: '업무 홈' })).toBeInTheDocument();
   });
 });

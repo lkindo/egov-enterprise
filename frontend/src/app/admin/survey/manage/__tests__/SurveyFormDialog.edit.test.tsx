@@ -190,6 +190,34 @@ describe('설문 수정 모달 — 전체 치환 왕복', () => {
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
   });
+
+  // 네이티브 날짜 칸은 일부 구간만 채우면 value 가 '' 이고 validity.badInput 만 참이다 — 값 비교로는 손대지 않은 칸과 같다.
+  it('빈 날짜 칸에 일부 구간만 입력한 채 닫으면 묻고, 구간을 다 지우면 묻지 않고 닫는다', async () => {
+    const onClose = vi.fn();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <SurveyFormDialog isOpen mode="create" onClose={onClose} onSaved={() => {}} />
+      </QueryClientProvider>,
+    );
+    const start = screen.getByLabelText(/^시작일/);
+    expect(start).toHaveValue('');
+
+    Object.defineProperty(start, 'validity', { configurable: true, value: { badInput: true } });
+    fireEvent.keyUp(start);
+    mocks.confirm.mockResolvedValueOnce(false);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    expect(onClose).not.toHaveBeenCalled();
+
+    Object.defineProperty(start, 'validity', { configurable: true, value: { badInput: false } });
+    fireEvent.keyUp(start);
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(mocks.confirm).toHaveBeenCalledTimes(1);
+  });
 });
 
 /*

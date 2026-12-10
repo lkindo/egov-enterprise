@@ -28,7 +28,7 @@ interface RouteIconRule {
   /** 쿼리·끝 빗금을 뺀 화면 경로. 세그먼트 경계에서만 맞는다 — `/approvals` 는 `/approvals-archive` 를 잡지 않는다. */
   readonly prefix: string;
   readonly icon: ElementType;
-  /** 여러 기본 메뉴가 이 화면을 쿼리로만 나눠 쓴다 — 번호 표를 먼저 보고, 없으면 이 아이콘이다. */
+  /** 여러 기본 메뉴가 이 화면을 쿼리로만 나눠 쓴다 — 쿼리 공유 번호표를 먼저 보고, 없으면 이 아이콘이다. */
   readonly sharedByQuery?: true;
 }
 
@@ -59,10 +59,21 @@ const ROUTE_ICON_RULES: readonly RouteIconRule[] = [
 ];
 
 /**
- * 경로로 가를 수 없는 기본 메뉴만 번호로 고른다 — 경로가 없는 묶음, 한 화면을 쿼리로만 나누는 메뉴, 권한에 따라 자기 경로가 떼일 수 있는
- * 상위 메뉴(openableMenus). 번호는 기본 시드(V2_2)가 값으로 넣은 menu_sn 만 쓴다. 번호가 다른 환경에서는 경로·하위 경로 규칙으로 떨어진다.
+ * 경로로 가를 수 없는 기본 메뉴는 번호로 고른다(번호는 기본 시드 V2_2 가 값으로 넣은 menu_sn 만). 이 표는 한 화면(`/admin/help`)을 쿼리로만
+ * 나눠 쓰는 메뉴라 메뉴 경로의 규칙이 sharedByQuery 일 때만 본다 — 번호를 다른 화면에 다시 쓴 메뉴에는 붙지 않는다. 모르는 번호는 그 화면의 아이콘이다.
  */
-const MENU_NO_ICONS: Readonly<Record<number, ElementType>> = {
+const QUERY_SHARED_MENU_ICONS: Readonly<Record<number, ElementType>> = {
+  9030110: Users, // 커뮤니티
+  2040000: Library, // 엔터프라이즈 위키
+  2060000: BookOpen, // 자주 묻는 질문(FAQ)
+  2070000: MessageCircleQuestion, // 질의응답(Q&A)
+};
+
+/**
+ * 경로 없는 묶음의 번호표 — 자기 경로가 없거나 권한에 따라 경로가 떼인(openableMenus) 상위 메뉴일 때만 본다. 번호가 다른 환경에서는 하위 경로
+ * 규칙으로 떨어진다.
+ */
+const GROUP_MENU_ICONS: Readonly<Record<number, ElementType>> = {
   1020000: Mail, // 메시지·연락처
   9020000: Users, // 사용자·조직
   9020100: ShieldCheck, // 권한·보안
@@ -71,10 +82,6 @@ const MENU_NO_ICONS: Readonly<Record<number, ElementType>> = {
   9010000: Settings, // 시스템 설정
   9040000: Activity, // 로그·모니터링
   2010000: ClipboardList, // 설문·투표 관리
-  9030110: Users, // 커뮤니티
-  2040000: Library, // 엔터프라이즈 위키
-  2060000: BookOpen, // 자주 묻는 질문(FAQ)
-  2070000: MessageCircleQuestion, // 질의응답(Q&A)
 };
 
 function routeRule(route: string | null): RouteIconRule | undefined {
@@ -103,9 +110,13 @@ function sharedChildIcon(children: readonly MenuInfo[] | undefined): ElementType
 
 function iconForMenu(item: MenuInfo): ElementType {
   const route = resolveMenuInternalRoute(item);
-  const rule = routeRule(route);
-  if (rule && !rule.sharedByQuery) return rule.icon;
-  return MENU_NO_ICONS[item.menuNo] ?? rule?.icon ?? (route ? undefined : sharedChildIcon(item.children)) ?? CircleDot;
+  if (route) {
+    const rule = routeRule(route);
+    // 규칙에 없는 화면은 번호와 무관하게 대체 점이다 — 번호를 다른 화면에 다시 쓴 메뉴에 옛 아이콘이 붙지 않는다.
+    if (!rule) return CircleDot;
+    return rule.sharedByQuery ? (QUERY_SHARED_MENU_ICONS[item.menuNo] ?? rule.icon) : rule.icon;
+  }
+  return GROUP_MENU_ICONS[item.menuNo] ?? sharedChildIcon(item.children) ?? CircleDot;
 }
 
 /** 사이드바 1단계 메뉴의 장식 아이콘 — 이름은 옆의 글자가 말한다. 색·전환 클래스는 부르는 쪽이 넘긴다. */

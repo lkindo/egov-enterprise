@@ -10,7 +10,6 @@ import { notifyAuthorizationChanged } from '@/lib/auth/authorization-state';
 import { cn } from '@/lib/utils';
 import { authorizationAdminService } from '@/services/foundation/system/AuthorizationAdminService';
 import { authorizationKeys } from '@/queries/authorization-keys';
-import { getHttpStatus } from '@/lib/query/list-query-defaults';
 import { useToast } from '@/app/components/ui/toast';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
@@ -31,17 +30,6 @@ import { clearTargetHandoff, useTargetHandoff } from '@/lib/navigation/target-ha
 /** 허브 영역. 화면 안 상태라 URL·브라우저 저장소에 두지 않는다(PD-UX-002). */
 type Tab = 'groups' | 'users' | 'history' | 'compare';
 const PAGE_SIZE = 20;
-
-/**
- * 이미 그린 그룹·카탈로그를 다시 읽다 연결 오류·5xx 로 실패해도 작업대를 내리지 않는다 — 내리면 저장하지 않은 권한 초안과 기본 정보
- * 입력이 확인 없이 사라진다(실패는 위 오류 알림이 말한다). 작업대는 직전 응답을 기준선으로 그대로 들고 저장 때 그 버전을 서버가 다시
- * 확인한다. 다시 읽은 버전을 조건부로 받아들이지 않는다(조용한 덮어쓰기). 권한 없음·없는 그룹(4xx)과 첫 조회 실패는 지금처럼 내린다.
- */
-function keepsEditor(query: { isError: boolean; isRefetchError: boolean; error: unknown }): boolean {
-  if (!query.isError) return true;
-  const status = getHttpStatus(query.error);
-  return query.isRefetchError && (status === 0 || status >= 500);
-}
 
 /**
  * 권한 그룹 관리 허브(A1 셸 + 그룹 목록 | 권한 작업대).
@@ -233,7 +221,7 @@ export default function SecurityHubClient() {
               catch (error) { toast(extractErrorMessage(error, '그룹을 등록하지 못했습니다.'), 'error'); throw error; }
               finally { createLock.current = false; setPendingCreate(false); }
             }} /></section>
-            : selectedGroup && group.data && catalog.data && keepsEditor(group) && keepsEditor(catalog) ? <>{/* 키에 보는 사람의 권한 버전을 넣지 않는다 —
+            : selectedGroup && group.data && catalog.data && !group.isError && !catalog.isError ? <>{/* 키에 보는 사람의 권한 버전을 넣지 않는다 —
                 내 그룹을 저장하거나 나를 구성원으로 바꿔 버전이 바뀌어도 편집기를 다시 만들지 않아 저장하지 않은 다른 쪽 초안을 지킨다(A2). 버튼은 렌더마다
                 현재 권한으로 다시 판정한다. */}<AuthorizationGroupEditor key={`${user?.id}:${selectedGroup}`} snapshot={group.data} catalog={catalog.data} refreshing={group.isFetching || catalog.isFetching} onRefresh={refresh} onDeleted={() => setSelectedGroup((current) => current === selectedGroup ? '' : current)}
                 onSaved={adoptSnapshot} onCopy={canCopy ? () => setCopySource(selectedGroup) : undefined}
@@ -252,9 +240,9 @@ export default function SecurityHubClient() {
       {tab === 'users' && canRead && <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4"><h2 className="font-semibold">사용자 찾기</h2><KeywordFilter label="사용자 이름·로그인 ID" value={userSearch} onSearch={(next) => { setUserSearch(next); setUserPage(1); }} />
           {users.isPending && <p role="status">사용자를 불러오는 중입니다…</p>}
-          {/* 선택 항목은 주색 테두리·연한 주색 면·굵기로 가른다 — 미선택(outline)의 호버 면과 겹치지 않게. outline 변형은 다크에서
+          {/* 선택 항목은 주색 안쪽 고리·연한 주색 면·굵기로 가른다 — 미선택(outline)의 호버 면과 겹치지 않게. 고리는 상자 크기를 늘리지 않는다. outline 변형은 다크에서
               테두리·면을 덮어써 그 단서를 지우므로 secondary 위에 얹는다. */}
-          <ul aria-label="사용자 검색 결과" className="space-y-2">{(users.data?.list ?? []).map((entry) => <li key={entry.id}><Button type="button" variant={entry.id === selectedUser?.id ? 'secondary' : 'outline'} className={cn('h-auto w-full justify-start p-3', entry.id === selectedUser?.id && 'border border-primary bg-primary/10 font-bold text-foreground')} aria-pressed={entry.id === selectedUser?.id} onClick={() => { if (entry.id !== selectedUser?.id) void navigate(() => setSelectedUser({ id: entry.id, name: entry.userNm })); }}>{entry.userNm} · {entry.userId}</Button></li>)}</ul>
+          <ul aria-label="사용자 검색 결과" className="space-y-2">{(users.data?.list ?? []).map((entry) => <li key={entry.id}><Button type="button" variant={entry.id === selectedUser?.id ? 'secondary' : 'outline'} className={cn('h-auto w-full justify-start p-3', entry.id === selectedUser?.id && 'bg-primary/10 font-bold text-foreground ring-1 ring-inset ring-primary')} aria-pressed={entry.id === selectedUser?.id} onClick={() => { if (entry.id !== selectedUser?.id) void navigate(() => setSelectedUser({ id: entry.id, name: entry.userNm })); }}>{entry.userNm} · {entry.userId}</Button></li>)}</ul>
           {users.isSuccess && users.data.list.length === 0 && <p role="status">{emptyResultMessage(userSearch, '조회된 사용자가 없습니다.')}</p>}
           <PagePagination total={users.data?.total ?? 0} page={userPage} size={PAGE_SIZE} onPageChange={setUserPage} />
         </section>

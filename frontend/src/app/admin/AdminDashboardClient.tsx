@@ -344,7 +344,10 @@ export default function AdminDashboardClient() {
               </div>
               <div>
                 <h2 className="text-sm font-bold text-foreground">최근 실패 요청</h2>
-                <p className="mt-0.5 text-xs font-medium text-muted-foreground">시스템 로그에 기록된 최근 실패 요청(4xx 이상) 5건</p>
+                {/* 실제로 받은 건수는 조회에 성공해 행이 있을 때만 말한다 — 조회 중·실패·빈 목록은 본문이 따로 말하므로 조회 한도만 적는다. */}
+                <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+                  시스템 로그에 기록된 최근 실패 요청(4xx 이상) {!isAuditError && auditData !== undefined && recentLogs.length > 0 ? `${recentLogs.length}건` : '최대 5건'}
+                </p>
               </div>
             </div>
             {canOpenSystemLog && (

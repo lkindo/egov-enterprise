@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -186,8 +186,8 @@ describe('메뉴 활성 표시가 화면 내 상호작용에 살아남는다', (
     const ancestorRow = screen.getByRole('button', { name: /로그관리/ }).firstElementChild!;
     expect(ancestorRow).toHaveClass('font-medium', 'text-foreground', 'hover:bg-muted');
     expect(ancestorRow).not.toHaveClass('bg-primary/10');
-    expect(screen.getByTestId('icon-activity')).toHaveClass('text-foreground');
-    expect(screen.getByTestId('icon-activity')).not.toHaveClass('text-primary');
+    expect(within(ancestorRow as HTMLElement).getByTestId('icon-activity')).toHaveClass('text-foreground');
+    expect(within(ancestorRow as HTMLElement).getByTestId('icon-activity')).not.toHaveClass('text-primary');
 
     // 현재 위치(로그인 로그): 틴트 면 + 굵은 글자 + primary 점. 호버로 면이 바뀌지 않는다.
     const currentRow = activeLink('로그인 로그').firstElementChild!;
@@ -205,7 +205,7 @@ describe('메뉴 활성 표시가 화면 내 상호작용에 살아남는다', (
     const inactiveRow = activeLink('대시보드').firstElementChild!;
     expect(inactiveRow).toHaveClass('hover:bg-muted', 'hover:text-foreground', 'transition-colors');
     expect(inactiveRow).not.toHaveClass('bg-primary/10');
-    expect(screen.getByTestId('icon-circledot')).toHaveClass('text-muted-foreground', 'group-hover:text-foreground');
+    expect(within(inactiveRow as HTMLElement).getByTestId('icon-circledot')).toHaveClass('text-muted-foreground', 'group-hover:text-foreground');
 
     // 라이트·다크가 한 어휘다 — 다크 전용 짝·반전 면·그림자·이동·확대가 남지 않는다.
     for (const row of [ancestorRow, currentRow, idleChildRow, inactiveRow]) {
@@ -344,10 +344,13 @@ describe('사이드바 1단계 아이콘은 메뉴 경로로 고른다', () => {
     mocks.searchParams = new URLSearchParams();
   });
 
+  // 아이콘은 그 메뉴의 링크·단추 안에서 찾는다 — 문서 전체에서 찾으면 두 메뉴의 아이콘이 서로 바뀌어도 통과한다.
+  const linkOf = (name: string) => screen.getByRole('link', { name });
+  const groupOf = (name: string) => screen.getByRole('button', { name: `${name} 하위 메뉴 토글` });
+
   it('기본 시드와 번호가 달라도 경로로 같은 아이콘을 받고, 아이콘은 이름에 끼지 않는 장식이다', () => {
     render(<NavItem item={menu({ menuNo: 777001, menuNm: '일정', modernRoute: '/smart-toolkit/schedule' })} />);
-    expect(screen.getByTestId('icon-calendardays')).toHaveAttribute('aria-hidden', 'true');
-    expect(screen.getByRole('link', { name: '일정' })).toBeInTheDocument();
+    expect(within(linkOf('일정')).getByTestId('icon-calendardays')).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('가장 긴 경로 접두가 이기고, 쿼리와 끝 빗금은 보지 않는다', () => {
@@ -358,9 +361,20 @@ describe('사이드바 1단계 아이콘은 메뉴 경로로 고른다', () => {
         <NavItem item={menu({ menuNo: 3, menuNm: '알림', modernRoute: '/admin/notifications/?page=2' })} />
       </>,
     );
-    expect(screen.getByTestId('icon-vote')).toBeInTheDocument();
-    expect(screen.getByTestId('icon-clipboardlist')).toBeInTheDocument();
-    expect(screen.getByTestId('icon-bell')).toBeInTheDocument();
+    expect(within(linkOf('투표 참여')).getByTestId('icon-vote')).toBeInTheDocument();
+    expect(within(linkOf('설문 관리')).getByTestId('icon-clipboardlist')).toBeInTheDocument();
+    expect(within(linkOf('알림')).getByTestId('icon-bell')).toBeInTheDocument();
+  });
+
+  it('접두 바로 뒤에 쿼리·해시가 와도 그 규칙의 아이콘이다', () => {
+    render(
+      <>
+        <NavItem item={menu({ menuNo: 1, menuNm: '주간 통계', modernRoute: '/admin/stats?range=week' })} />
+        <NavItem item={menu({ menuNo: 2, menuNm: '결재 목록', modernRoute: '/approvals#a' })} />
+      </>,
+    );
+    expect(within(linkOf('주간 통계')).getByTestId('icon-barchart3')).toBeInTheDocument();
+    expect(within(linkOf('결재 목록')).getByTestId('icon-inbox')).toBeInTheDocument();
   });
 
   it('모르는 경로와 접두만 닮은 경로는 대체 점으로 남는다', () => {
@@ -370,8 +384,22 @@ describe('사이드바 1단계 아이콘은 메뉴 경로로 고른다', () => {
         <NavItem item={menu({ menuNo: 2, menuNm: '결재 보관', modernRoute: '/approvals-archive' })} />
       </>,
     );
-    expect(screen.getAllByTestId('icon-circledot')).toHaveLength(2);
+    expect(within(linkOf('기관 업무')).getByTestId('icon-circledot')).toBeInTheDocument();
+    expect(within(linkOf('결재 보관')).getByTestId('icon-circledot')).toBeInTheDocument();
     expect(screen.queryByTestId('icon-inbox')).not.toBeInTheDocument();
+  });
+
+  it('기본 번호를 규칙에 없는 화면으로 바꾼 메뉴는 옛 번호의 아이콘을 받지 않고 대체 점이다', () => {
+    // 관리자가 위키 메뉴(2040000)를 쪽지함으로 바꾼 경우다 — 메뉴 관리 화면은 같은 번호의 이름·경로를 모두 바꿀 수 있다.
+    render(<NavItem item={menu({ menuNo: 2040000, menuNm: '쪽지함', modernRoute: '/note' })} />);
+    expect(within(linkOf('쪽지함')).getByTestId('icon-circledot')).toBeInTheDocument();
+    expect(screen.queryByTestId('icon-library')).not.toBeInTheDocument();
+  });
+
+  it('묶음 번호에 규칙 있는 경로를 준 메뉴는 번호가 아니라 경로의 아이콘이다', () => {
+    render(<NavItem item={menu({ menuNo: 9020000, menuNm: '알림 모음', modernRoute: '/admin/notifications' })} />);
+    expect(within(linkOf('알림 모음')).getByTestId('icon-bell')).toBeInTheDocument();
+    expect(screen.queryByTestId('icon-users')).not.toBeInTheDocument();
   });
 
   it('한 화면을 쿼리로만 나누는 메뉴는 번호로 가르고, 모르는 번호는 그 화면의 아이콘을 받는다', () => {
@@ -382,9 +410,12 @@ describe('사이드바 1단계 아이콘은 메뉴 경로로 고른다', () => {
         <NavItem item={menu({ menuNo: 777002, menuNm: '기관 자료실', modernRoute: '/admin/help/faq?tab=ARCHIVE' })} />
       </>,
     );
-    expect(screen.getByTestId('icon-library')).toBeInTheDocument();
-    expect(screen.getByTestId('icon-messagecirclequestion')).toBeInTheDocument();
-    expect(screen.getByTestId('icon-bookopen')).toBeInTheDocument();
+    // 두 메뉴가 서로의 아이콘을 갖지 않는다.
+    expect(within(linkOf('위키')).getByTestId('icon-library')).toBeInTheDocument();
+    expect(within(linkOf('위키')).queryByTestId('icon-messagecirclequestion')).not.toBeInTheDocument();
+    expect(within(linkOf('질의응답')).getByTestId('icon-messagecirclequestion')).toBeInTheDocument();
+    expect(within(linkOf('질의응답')).queryByTestId('icon-library')).not.toBeInTheDocument();
+    expect(within(linkOf('기관 자료실')).getByTestId('icon-bookopen')).toBeInTheDocument();
   });
 
   it('경로 없는 묶음은 번호로 고르고, 모르는 묶음은 하위 경로가 모두 같은 아이콘일 때만 그 아이콘을 쓴다', () => {
@@ -396,16 +427,16 @@ describe('사이드바 1단계 아이콘은 메뉴 경로로 고른다', () => {
         <NavItem item={menu({ menuNo: 777004, menuNm: '기관 묶음', children: [child(31, '/admin/stats/board'), child(32, '/admin/system/menus')] })} />
       </>,
     );
-    expect(screen.getByTestId('icon-users')).toBeInTheDocument();
-    expect(screen.getByTestId('icon-barchart3')).toBeInTheDocument();
-    expect(screen.getByTestId('icon-circledot')).toBeInTheDocument();
+    expect(within(groupOf('사용자·조직')).getByTestId('icon-users')).toBeInTheDocument();
+    expect(within(groupOf('기관 통계')).getByTestId('icon-barchart3')).toBeInTheDocument();
+    expect(within(groupOf('기관 묶음')).getByTestId('icon-circledot')).toBeInTheDocument();
   });
 
   it('권한으로 자기 경로가 떼인 상위 메뉴도 같은 아이콘을 지킨다 — 하위 경로보다 번호가 먼저다', () => {
     render(<NavItem item={menu({ menuNo: 2010000, menuNm: '설문·투표 관리', children: [
       menu({ menuNo: 2010700, menuNm: '투표 관리', upMenuSn: 2010000, modernRoute: '/admin/survey/polls' }),
     ] })} />);
-    expect(screen.getByTestId('icon-clipboardlist')).toBeInTheDocument();
+    expect(within(groupOf('설문·투표 관리')).getByTestId('icon-clipboardlist')).toBeInTheDocument();
     expect(screen.queryByTestId('icon-vote')).not.toBeInTheDocument();
   });
 });

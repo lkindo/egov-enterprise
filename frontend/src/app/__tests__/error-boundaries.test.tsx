@@ -75,7 +75,7 @@ describe('application error boundaries', () => {
     );
 
     expect(screen.queryByText('ERR-42', { exact: false })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /홈으로 이동$/ })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: '홈으로 이동' })).toHaveAttribute('href', '/');
     // '기술 지원 문의' 는 도움말 기능의 셸 링크 기여다(슬롯 단계 PR-6) — 도움말이 빠진 생성물에는 안내와 링크가 함께 없어야 한다.
     if (inProjection('frontend/src/extensions/help/shell-links.ts')) {
       expect(screen.getByText('문제가 지속된다면 기술 지원팀에 문의하세요')).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe('application error boundaries', () => {
       expect(screen.queryByText('문제가 지속된다면 기술 지원팀에 문의하세요')).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /기술 지원 문의하기/ })).not.toBeInTheDocument();
     }
-    fireEvent.click(screen.getByRole('button', { name: /다시 시도$/ }));
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
     expect(refetch).not.toHaveBeenCalled();
     expect(reset).toHaveBeenCalled();
   });
@@ -225,8 +225,8 @@ describe('application error boundaries', () => {
         <ErrorBoundary error={new Error('failure')} reset={vi.fn()} />
       </QueryClientProvider>,
     );
-    const retry = screen.getByRole('button', { name: /다시 시도/ });
-    const home = screen.getByRole('link', { name: /홈으로/ });
+    const retry = screen.getByRole('button', { name: '다시 시도' });
+    const home = screen.getByRole('link', { name: '홈으로 이동' });
 
     expect(retry).toHaveAttribute('data-slot', 'button');
     expect(retry).not.toHaveClass('bg-destructive');
@@ -257,7 +257,7 @@ describe('application error boundaries', () => {
   // 첫 조회의 5xx 는 전역 throwOnError 로 경계에 오른다. react-query 의 오류 초기화 표지를 켜지 않고 다시 마운트하면 조회는
   //   다시 묻지 않고(retryOnMount=false) 캐시의 같은 오류를 곧바로 다시 던진다 — "다시 시도"가 캐시가 지워질 때까지 헛돈다.
   it.each([
-    ['app/error.tsx', ErrorBoundary, /다시 시도$/],
+    ['app/error.tsx', ErrorBoundary, '다시 시도'],
     ['app/admin/error.tsx', AdminError, /^다시 시도$/],
   ] as const)('%s 의 다시 시도는 경계로 오른 조회를 서버에 다시 묻는다', async (_file, RouteError, retryName) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);

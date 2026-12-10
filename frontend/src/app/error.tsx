@@ -46,13 +46,13 @@ export default function Error({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4">
                     <Button type="button" onClick={handleReset}>
-                        <RotateCcw size={20} /> {t('retryFull')}
+                        <RotateCcw size={20} aria-hidden="true" /> {t('retryFull')}
                     </Button>
                     <Link
                         href="/"
                         className={buttonVariants({ variant: "outline" })}
                     >
-                        <Home size={20} /> {t('backToHome')}
+                        <Home size={20} aria-hidden="true" /> {t('backToHome')}
                     </Link>
                 </div>
 

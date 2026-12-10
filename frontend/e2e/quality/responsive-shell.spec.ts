@@ -306,23 +306,6 @@ test.describe('Quality & Resilience', () => {
             // 서랍을 닫고 다시 넓히면 기억한 대로 접힌 채다.
             await page.keyboard.press('Escape');
             await expect(sidebar).toBeHidden();
-            // 비모달 서랍: Escape 는 연 단추로 돌아간다. 서랍 밖으로 Tab 하면 닫히되 초점은 간 자리에 남고, 배경막으로 닫으면 연 단추로 돌아간다.
-            //   768px 서랍 안 초점 순서는 홈 링크 → 닫기 단추라, 두 번째 Shift+Tab 은 서랍 앞 DOM 인 머리글의 마지막 컨트롤로 간다.
-            const opener = page.getByRole('button', { name: '주 메뉴 열기' });
-            await expect(opener).toBeFocused();
-            await opener.click();
-            await expect(sidebar.getByRole('button', { name: '사이드바 닫기' })).toBeFocused();
-            await page.keyboard.press('Shift+Tab');
-            await page.keyboard.press('Shift+Tab');
-            await expect(sidebar).toBeHidden();
-            await expect(page.getByRole('banner').locator(':focus')).toHaveCount(1);
-            await expect(opener).not.toBeFocused();
-            await opener.click();
-            await expect(sidebar).toBeVisible();
-            // (700, 600)은 서랍 폭(256px) 밖·머리글 아래의 배경막이다 — 배경막이 받는 초점은 '밖으로 나감'이 아니다.
-            await page.mouse.click(700, 600);
-            await expect(sidebar).toBeHidden();
-            await expect(opener).toBeFocused();
             await page.setViewportSize({ width: 1280, height: 800 });
             await expect(toggle).toBeVisible();
             await expect(content, '다시 넓힌 화면에 접은 메뉴가 나타났다').toBeHidden();

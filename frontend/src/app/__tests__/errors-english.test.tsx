@@ -90,7 +90,8 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     const { container } = renderWithBoundary('en', <ErrorBoundary error={err} reset={vi.fn()} />);
     expect(screen.getByRole('heading', { name: 'A system error occurred' })).toBeInTheDocument();
     expect(screen.getByText('123456')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Go to home$/ })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Go to home' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(unmarkedHangul(container)).toEqual([]);
   });
 
@@ -127,13 +128,13 @@ describe('오류 및 404 화면 영어 완결성 (ADR-0063)', () => {
     const { container, unmount } = renderWithBoundary('en', <NotFound />);
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Go back/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Go to home/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Go to home' })).toBeInTheDocument();
     expect(unmarkedHangul(container)).toEqual([]);
     unmount();
 
     const koFirst = renderWithBoundary('en', <KoreanOnlyScreen><NotFound /></KoreanOnlyScreen>);
     expect(koFirst.getByRole('heading', { name: '길을 잃으셨나요?' })).toBeInTheDocument();
-    expect(koFirst.getByRole('link', { name: /홈으로 이동/ })).toBeInTheDocument();
+    expect(koFirst.getByRole('link', { name: '홈으로 이동' })).toBeInTheDocument();
   });
 
   it('GlobalError 는 I18nProvider 없이도 쿠키 로케일(en/ko)과 오류 참조 번호를 그린다', () => {

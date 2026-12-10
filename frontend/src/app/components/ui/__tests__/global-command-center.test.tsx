@@ -290,13 +290,22 @@ describe('GlobalCommandCenter accessibility contract', () => {
     renderCommandCenter();
     await openFromTrigger(user);
     fireEvent.change(screen.getByRole('combobox', { name: '빠른 이동 검색어' }), { target: { value: '로그' } });
-    const [selected] = await screen.findAllByRole('option');
-    expect(selected).toHaveAttribute('aria-selected', 'true');
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(2);
+    expect(options[0]).toHaveAttribute('aria-selected', 'true');
 
-    // 마우스를 올린 항목이 골라진다 — 고른 항목이나 그 안의 아이콘·화살표가 커지거나 밀려 들어오면 목록이 출렁인다.
+    // 마우스를 올린 항목이 골라진다 — 고른 항목·고르지 않은 항목과 그 안의 아이콘·화살표가 커지거나 밀려 들어오면 목록이 출렁인다.
     const motionTokens = (element: Element) =>
       (element.getAttribute('class') ?? '').split(/\s+/).filter((name) => /(^|:)-?(scale|translate-[xy])-/.test(name));
-    expect([selected!, ...Array.from(selected!.querySelectorAll('*'))].flatMap(motionTokens)).toEqual([]);
+    const motionInOptions = () =>
+      options.flatMap((option) => [option, ...Array.from(option.querySelectorAll('*'))].flatMap(motionTokens));
+    expect(motionInOptions()).toEqual([]);
+
+    // 선택을 옮겨 두 행의 선택·미선택 분기가 뒤바뀐 뒤에도 같다.
+    await user.keyboard('{ArrowDown}');
+    expect(options[1]).toHaveAttribute('aria-selected', 'true');
+    expect(options[0]).toHaveAttribute('aria-selected', 'false');
+    expect(motionInOptions()).toEqual([]);
   });
 
   /*

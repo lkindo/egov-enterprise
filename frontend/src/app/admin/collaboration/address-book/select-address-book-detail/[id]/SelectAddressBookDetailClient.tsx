@@ -345,7 +345,7 @@ const SelectAddressBookDetailClient = () => {
                     <CardHeader className="border-b bg-muted/50 pb-10 pt-10 px-12">
                         <div className="flex items-start justify-between gap-4">
                             <div>
-                                <CardTitle className="text-3xl font-bold tracking-tighter flex items-center gap-4">
+                                <CardTitle className="text-xl font-bold tracking-tight flex items-center gap-4">
                                     <div className="p-3 bg-primary/10 rounded-lg text-primary">
                                         <Users className="w-8 h-8" />
                                     </div>

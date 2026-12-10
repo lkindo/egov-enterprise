@@ -73,6 +73,8 @@ test.describe('Quality & Resilience', () => {
             //   하이드레이션 뒤 그림이 같다(HeaderSearchParamSync 는 펼칠 영역만 고른다).
             const primaryNav = page.getByRole('navigation', { name: '서비스 영역' });
             await expect(primaryNav.getByRole('link', { name: '나의 업무', exact: true })).toBeVisible({ timeout: 20000 });
+            // 주소 동기화가 끝난 뒤의 그림을 찍는다 — 이 속성은 서버 그림에 없고 동기화가 트리 밖으로 판정한 뒤에만 생긴다.
+            await expect(page.getByRole('banner')).toHaveAttribute('data-menu-location', 'out', { timeout: 20000 });
             await expect(primaryNav.locator('[aria-current]')).toHaveCount(0);
             await expect(page.getByRole('navigation', { name: '주 메뉴 탐색' }).getByRole('link', { name: '업무 관리', exact: true })).toBeVisible();
             console.log('>>> Capturing Dashboard Visual Snapshot');

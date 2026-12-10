@@ -288,6 +288,10 @@ describe('Header account navigation authorization', () => {
     expect(other).toHaveAttribute('aria-pressed', 'false');
     expect(other).toHaveClass('font-medium', 'text-muted-foreground', 'hover:bg-muted', 'hover:text-foreground');
     expect(other).not.toHaveClass('bg-primary/10');
+    // 영역 묶음은 불투명 면이다 — 반투명이면 선택 틴트의 바탕이 머리글 아래로 스크롤되는 내용에 따라 바뀌어 아이콘 대비가 3:1 아래로 내려간다.
+    const domainGroup = screen.getByRole('navigation', { name: '서비스 영역' });
+    expect(domainGroup).toHaveClass('bg-muted');
+    expect(domainGroup).not.toHaveClass('bg-muted/50');
   });
 
   it('주소가 메뉴 트리 밖이면 경로 있는 영역의 현재 위치 표지와 활성 모양을 끈다', async () => {
@@ -295,13 +299,21 @@ describe('Header account navigation authorization', () => {
     const workspace = await screen.findByRole('link', { name: '업무 공간' });
     const participation = screen.getByRole('button', { name: '참여 메뉴 보기' });
 
-    // 트리 밖(알림 전 기본값): 펼친 영역이어도 현재 위치가 아니다 — 표지도 모양도 다른 비활성 영역과 같다.
+    // 알림 전(판정 전): 준비 신호가 없고, 펼친 영역이어도 현재 위치가 아니다 — 표지도 모양도 다른 비활성 영역과 같다.
+    const banner = screen.getByRole('banner');
+    expect(banner).not.toHaveAttribute('data-menu-location');
     expect(workspace).not.toHaveAttribute('aria-current');
     expect(workspace.className).toBe(participation.className);
 
     act(() => testState.setLocationInMenu!(true));
+    expect(banner).toHaveAttribute('data-menu-location', 'in');
     expect(workspace).toHaveAttribute('aria-current', 'true');
     expect(workspace.className).not.toBe(participation.className);
+
+    act(() => testState.setLocationInMenu!(false));
+    expect(banner).toHaveAttribute('data-menu-location', 'out');
+    expect(workspace).not.toHaveAttribute('aria-current');
+    expect(workspace.className).toBe(participation.className);
   });
 
   it('경로 없는 영역의 눌림(펼침)은 트리 밖 주소에서도 남는다', async () => {

@@ -117,12 +117,14 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
             )}
 
             <DialogFooter className="mt-8 flex justify-end gap-3 sm:flex-row flex-col-reverse">
-              <Button ref={cancelRef} type="button" variant="outline" onClick={handleCancel}>
+              {/* 업무 문구가 긴 확정·취소는 좁은 폭·큰 글자에서 줄을 바꿔야 창 밖으로 넘치지 않는다 — 공용 Button 의 한 줄·고정 높이를 이 창에서만 푼다. */}
+              <Button ref={cancelRef} type="button" variant="outline" className="h-auto min-h-[var(--control-h)] whitespace-normal" onClick={handleCancel}>
                 {options.cancelText || tCommon('cancel')}
               </Button>
               <Button
                 type="button"
                 variant={options.variant === 'destructive' ? 'destructive' : 'default'}
+                className="h-auto min-h-[var(--control-h)] whitespace-normal"
                 onClick={handleConfirm}
               >
                 {options.confirmText || tCommon('confirm')}

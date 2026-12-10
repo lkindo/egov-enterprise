@@ -23,9 +23,6 @@ interface MockQueryOptions {
   queryFn: () => Promise<unknown>;
 }
 
-/** 네 분류의 조회 권한 — 탭은 그 분류의 조회 권한이 있을 때만 그려진다. */
-const READ_ALL = ['SYS_LOG_READ', 'LOGIN_LOG_READ', 'USER_LOG_READ', 'WEB_LOG_READ'];
-
 const dashboardHarness = vi.hoisted(() => ({
   activeCategory: 'SYS' as Category,
   page: 1,
@@ -40,10 +37,9 @@ const dashboardHarness = vi.hoisted(() => ({
   getWebLogs: vi.fn(),
   requestFullExport: vi.fn(),
   user: { id: 'admin', name: '관리자', groups: [], permissions: [] as string[], authorizationVersion: 'v1' },
-  authLoading: false,
 }));
 
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: dashboardHarness.user, loading: dashboardHarness.authLoading }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: dashboardHarness.user }) }));
 
 vi.mock('@/app/components/patterns/full-result-export', () => ({
   MAX_EXPORT_ROWS: 100_000,
@@ -235,8 +231,7 @@ describe('integrated log dashboard contracts', () => {
     dashboardHarness.page = 1;
     dashboardHarness.queryData = pageOf(SYSTEM_ROW);
     dashboardHarness.latestQueryOptions = undefined;
-    dashboardHarness.user.permissions = [...READ_ALL];
-    dashboardHarness.authLoading = false;
+    dashboardHarness.user.permissions = [];
     vi.clearAllMocks();
   });
 
@@ -247,7 +242,7 @@ describe('integrated log dashboard contracts', () => {
   });
 
   it('ADT_LOG_READ·DWORK_READ 가 있으면 두 화면으로 가는 링크를 보인다 (결정 19)', async () => {
-    dashboardHarness.user.permissions = [...READ_ALL, 'ADT_LOG_READ', 'DWORK_READ'];
+    dashboardHarness.user.permissions = ['ADT_LOG_READ', 'DWORK_READ'];
     await renderDashboard();
     expect(screen.getByRole('link', { name: '민감 작업 감사 원장' })).toHaveAttribute('href', '/admin/system/logs/audit');
     expect(screen.getByRole('link', { name: '후속 작업 상태' })).toHaveAttribute('href', '/admin/system/durable-jobs');
@@ -301,12 +296,12 @@ describe('integrated log dashboard contracts', () => {
   ] as const)('%s 분류의 전체 결과 반출 단추는 그 분류의 반출 권한(%s)이 있을 때만 보인다', async (category, permission) => {
     const all = ['SYS_LOG_EXPORT', 'LOGIN_LOG_EXPORT', 'USER_LOG_EXPORT', 'WEB_LOG_EXPORT'];
     dashboardHarness.activeCategory = category;
-    dashboardHarness.user.permissions = [...READ_ALL, ...all.filter((code) => code !== permission)];
+    dashboardHarness.user.permissions = all.filter((code) => code !== permission);
     await renderDashboard();
     expect(screen.queryByRole('button', { name: /전체 결과 엑셀 다운로드/ })).toBeNull();
     cleanup();
 
-    dashboardHarness.user.permissions = [...READ_ALL, permission];
+    dashboardHarness.user.permissions = [permission];
     await renderDashboard();
     expect(screen.getByRole('button', { name: /전체 결과 엑셀 다운로드/ })).toBeInTheDocument();
   });
@@ -316,7 +311,7 @@ describe('integrated log dashboard contracts', () => {
     ['LGN', exportLoginLogsOperation],
   ] as const)('전체 결과 반출은 %s 분류의 서버 export 를 지금 조건으로 요청한다 (DIP C6)', async (category, operation) => {
     dashboardHarness.activeCategory = category;
-    dashboardHarness.user.permissions = [...READ_ALL, category === 'SYS' ? 'SYS_LOG_EXPORT' : 'LOGIN_LOG_EXPORT'];
+    dashboardHarness.user.permissions = [category === 'SYS' ? 'SYS_LOG_EXPORT' : 'LOGIN_LOG_EXPORT'];
     dashboardHarness.queryData = { ...pageOf(category === 'SYS' ? SYSTEM_ROW : LOGIN_ROW), total: 37 };
     await renderDashboard();
 
@@ -386,38 +381,5 @@ describe('integrated log dashboard contracts', () => {
     await renderDashboard();
 
     expect(screen.getByTestId('dashboard-empty')).toHaveTextContent(message);
-  });
-
-  it('분류 탭은 그 분류의 조회 권한이 있을 때만 보이고, 숨긴 기본 분류 대신 보이는 분류를 조회한다', async () => {
-    dashboardHarness.user.permissions = ['LOGIN_LOG_READ'];
-    dashboardHarness.activeCategory = 'SYS';
-    dashboardHarness.queryData = pageOf(LOGIN_ROW);
-    dashboardHarness.getLoginLogs.mockResolvedValue(pageOf(LOGIN_ROW));
-    await renderDashboard();
-    expect(within(screen.getByRole('tablist', { name: '로그 카테고리' })).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['로그인로그']);
-    expect(screen.getByRole('tab', { name: '로그인로그' })).toHaveAttribute('aria-selected', 'true');
-    await currentQueryOptions().queryFn();
-    expect(dashboardHarness.getLoginLogs).toHaveBeenCalled();
-    expect(dashboardHarness.getSystemLogs).not.toHaveBeenCalled();
-  });
-
-  it('조회 권한이 하나도 없으면 탭 대신 권한 안내를 보이고 조회·새로고침을 두지 않는다', async () => {
-    dashboardHarness.user.permissions = [];
-    await renderDashboard();
-    expect(screen.queryByRole('tablist', { name: '로그 카테고리' })).toBeNull();
-    expect(screen.getByText('로그 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.')).toHaveAttribute('role', 'status');
-    expect((dashboardHarness.latestQueryOptions as { enabled?: boolean }).enabled).toBe(false);
-    expect(screen.queryByRole('button', { name: /새로고침/ })).toBeNull();
-    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
-  });
-
-  it('권한을 아직 모르면(사용자 확인 중) 권한 없음이라고 말하지 않고 조회하지 않는다', async () => {
-    dashboardHarness.user.permissions = [];
-    dashboardHarness.authLoading = true;
-    await renderDashboard();
-    expect(screen.queryByRole('tablist', { name: '로그 카테고리' })).toBeNull();
-    expect(screen.queryByText(/로그 조회 권한이 없습니다/)).toBeNull();
-    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
-    expect((dashboardHarness.latestQueryOptions as { enabled?: boolean }).enabled).toBe(false);
   });
 });
