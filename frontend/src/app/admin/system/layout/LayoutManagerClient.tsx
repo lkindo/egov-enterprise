@@ -106,8 +106,8 @@ export default function LayoutManagerClient() {
           <div className="flex items-center gap-3 mb-2">
             <Badge className="bg-primary/10 text-primary border-none font-bold px-4 py-1 rounded-lg tracking-tighter">디자인 토큰 엔진</Badge>
           </div>
-          <h1 className="text-4xl font-bold tracking-tighter flex items-center gap-4 text-foreground">
-            <Settings2 aria-hidden="true" className="w-10 h-10 text-primary" />
+          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2 text-foreground">
+            <Settings2 aria-hidden="true" className="size-5 text-primary" />
             시스템 테마 및 디자인 토큰 제어
           </h1>
           <p className="mt-3 text-muted-foreground font-bold text-lg">
@@ -126,7 +126,7 @@ export default function LayoutManagerClient() {
           </Button>
           <Button
             onClick={handleThemeSave}
-            className="px-10 rounded-lg font-bold gap-3 shadow-2xl shadow-primary/30 bg-primary hover:scale-105 transition-transform"
+            className="px-10 rounded-lg font-bold gap-3 shadow-2xl shadow-primary/30 bg-primary transition-colors"
           >
             <CheckCircle2 size={22} aria-hidden="true" />
             이 브라우저에 적용
@@ -143,7 +143,7 @@ export default function LayoutManagerClient() {
               <Palette size={20} aria-hidden="true" className="text-primary" />
               모서리 둥글기
             </h3>
-            <Card className="rounded-lg border-none shadow-[0_32px_80px_rgba(0,0,0,0.06)] bg-card/60 backdrop-blur-3xl p-2 overflow-hidden">
+            <Card className="rounded-lg border-none bg-card/60 backdrop-blur-3xl p-2 overflow-hidden">
               <CardContent className="space-y-8 pt-8">
                 <div className="space-y-6">
                   <div className="flex justify-between items-end px-2">
@@ -180,7 +180,7 @@ export default function LayoutManagerClient() {
               <Brush size={20} aria-hidden="true" className="text-primary" />
               브랜드 색상
             </h3>
-            <Card className="rounded-lg border-none shadow-[0_32px_80px_rgba(0,0,0,0.06)] bg-card/60 backdrop-blur-3xl p-2">
+            <Card className="rounded-lg border-none bg-card/60 backdrop-blur-3xl p-2">
               <CardContent className="space-y-6 pt-8">
                 <div className="grid grid-cols-4 gap-4">
                   {PRESET_COLORS.map((color) => (
@@ -238,7 +238,7 @@ export default function LayoutManagerClient() {
 
             <div
               key={`${themeConfig.borderRadius}-${themeConfig.primaryColor}`}
-              className="bg-card shadow-[0_60px_120px_rgba(0,0,0,0.12)] p-14 w-full max-w-[580px] flex flex-col items-center text-center gap-12 transition-all"
+              className="bg-card shadow-sm p-14 w-full max-w-[580px] flex flex-col items-center text-center gap-12 transition-all"
               style={{
                 borderRadius: 'var(--radius-hub-section)',
                 borderColor: 'hsl(var(--primary))',

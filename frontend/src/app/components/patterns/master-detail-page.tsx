@@ -424,7 +424,7 @@ export function MasterDetailPage({
     >
       {showBreadcrumb && (
         <div className="[&>nav]:mb-0">
-          <Suspense fallback={<div className="h-[46px]" aria-hidden="true" />}>
+          <Suspense fallback={<div className="h-5" aria-hidden="true" />}>
             <DynamicBreadcrumb
               customItems={breadcrumbItems?.map(({ label, href }) => ({ name: label, href }))}
               currentLabel={title}

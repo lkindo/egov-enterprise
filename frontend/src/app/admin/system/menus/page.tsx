@@ -30,7 +30,7 @@ export default async function MenuAdminPage() {
 
     /*
      * 불러오는 동안의 자리 — 본 화면(MasterDetailPage fill)과 같은 높이 규칙을 쓴다(2차 리뷰: 종전 고정 32rem 상자 둘은 낮은 창에서
-     * 페이지를 스크롤시키다가 본 화면으로 바뀌며 높이가 튀었다). 브레드크럼 자리(46px)·제목 줄·작업 영역 순서이고, 작업 영역은
+     * 페이지를 스크롤시키다가 본 화면으로 바뀌며 높이가 튀었다). 브레드크럼 자리(20px)·제목 줄·작업 영역 순서이고, 작업 영역은
      * fill 조건에서 남은 높이를 채우며(공용 작업 영역 클래스 — 본 화면과 같은 바닥값 22rem) 조건 밖에서는 기본 셸처럼
      * min-h-[32rem]·lg:h-[min(70vh,48rem)] 이다. 본 화면과 같은 fill 표지(data-work-fill)를 달아 fill 조건에서 푸터를 함께 숨긴다
      * — 표지가 없으면 불러오는 동안만 푸터가 보이고 푸터 몫이 남아, 본 화면으로 바뀔 때 작업 영역이 5rem 튄다(globals.css).
@@ -39,7 +39,7 @@ export default async function MenuAdminPage() {
         <Suspense fallback={
             <div data-work-fill="" className={cn('animate-pulse space-y-4', WORK_FILL_ROOT_CLASS, 'work-fill:space-y-3')}>
                 <h1 className="sr-only">시스템 메뉴 관리를 불러오는 중</h1>
-                <div className="h-[46px] rounded-md bg-muted/60" />
+                <div className="h-5 rounded-md bg-muted/60" />
                 <div className="h-7 w-1/3 rounded-md bg-muted" />
                 <div
                     className={cn(

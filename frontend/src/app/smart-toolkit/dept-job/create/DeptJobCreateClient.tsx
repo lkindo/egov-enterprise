@@ -56,7 +56,7 @@ export default function DeptJobCreateClient() {
 
       <Card className="border-border shadow-sm">
         <CardHeader className="border-b border-border pb-6">
-          <h1 className="text-xl font-black tracking-tight flex items-center gap-2">
+          <h1 className="text-xl font-bold tracking-tight flex items-center gap-2">
             <Briefcase size={20} />
             부서 업무 등록
           </h1>

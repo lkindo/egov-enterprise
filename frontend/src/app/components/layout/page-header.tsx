@@ -43,23 +43,17 @@ export function PageHeader({ title, breadcrumbs, actions, className }: PageHeade
           Suspense 경계를 반드시 유지한다(fallback 은 CLS 방지용 동일 높이 자리표시자).
       */}
       <div className="[&>nav]:mb-0">
-        <Suspense fallback={<div className="h-[46px]" aria-hidden="true" />}>
+        <Suspense fallback={<div className="h-5" aria-hidden="true" />}>
           <DynamicBreadcrumb customItems={customItems} />
         </Suspense>
       </div>
 
       {/* 정적 제목 shell은 Server Component에서도 렌더 가능하고, breadcrumb만 client leaf다. */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-        <div className="space-y-4 min-w-0">
-           <h1 className="text-2xl md:text-3xl font-[number:var(--font-weight-hub-title)] tracking-tighter text-foreground break-words leading-snug">
+        <div className="min-w-0">
+           <h1 className="break-words text-xl font-bold tracking-tight text-foreground">
             {title}
           </h1>
-          {/* Hub-style premium accent bar */}
-          <div className="flex gap-1.5">
-             <div className="h-1.5 w-12 bg-primary rounded-lg shadow-[0_0_15px_rgba(var(--primary),0.3)] transition-all" />
-             <div className="h-1.5 w-1.5 bg-primary/30 rounded-full" />
-             <div className="h-1.5 w-1.5 bg-primary/10 rounded-full" />
-          </div>
         </div>
 
         {actions && (

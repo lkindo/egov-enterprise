@@ -154,9 +154,7 @@ describe('LoginPage Component', () => {
       const alert = screen.getByTestId('login-error');
       expect(alert).toHaveAttribute('role', 'alert');
       expect(alert).toHaveTextContent(LOGIN_ERROR_COPY);
-      // The card is translucent over a darkened backdrop. A 10% destructive tint
-      // lowers this small text below 4.5:1; the bounded 5% tint keeps the semantic
-      // error surface while preserving the AA contrast pair.
+      // 카드는 불투명한 공용 Card 면이다. 오류 면은 옅은 위험 틴트(/5)로 두어 작은 굵은 글자의 대비 여유를 지킨다(두 프로필·두 모드 5.59:1 이상).
       expect(alert).toHaveClass('text-destructive-emphasis', 'bg-destructive/5');
       expect(alert).not.toHaveClass('bg-destructive/10');
       // 오류문은 본문 글꼴 그대로 읽힌다 — 고정폭 글꼴에는 한글이 없고, 대문자 변환은 영어 문장 전체를 대문자로 만든다.
@@ -296,6 +294,37 @@ describe('LoginPage Component', () => {
       expectNoHiddenAncestor(target, container);
       expect(target).toBeVisible();
     }
+  });
+
+  it('로그인 카드·입력·라벨은 공용 Card·Input·Label 의 기본 면·경계·곡률·그림자를 덮어쓰지 않는다', () => {
+    const { container } = render(<LoginPage />);
+
+    // 같은 축의 클래스를 덧붙이면 cn(twMerge)이 공용 기본 클래스를 지운다 — 기본 클래스가 남아 있는지로 본다.
+    const card = container.querySelector('[data-login-card]');
+    expect(card).toHaveClass('bg-card', 'border', 'rounded-[var(--radius)]', 'shadow-sm');
+
+    for (const input of [screen.getByRole('textbox', { name: '아이디' }), screen.getByLabelText('비밀번호')]) {
+      expect(input).toHaveClass('bg-transparent', 'rounded-md', 'shadow-xs', 'transition-[color,box-shadow]');
+    }
+
+    for (const label of [container.querySelector('label[for="id"]'), container.querySelector('label[for="password"]')]) {
+      expect(label).toHaveClass('font-medium');
+      expect(label).not.toHaveClass('tracking-tight');
+      expect(label).not.toHaveClass('text-muted-foreground');
+      expect(label).not.toHaveClass('ml-1');
+    }
+  });
+
+  it('로그인 단추는 호버·누름 때 크기·위치·그림자를 바꾸지 않고 색만 바꾼다', () => {
+    render(<LoginPage />);
+    const submitButton = screen.getByRole('button', { name: /로그인/ });
+    const motionTokens = (element: Element) =>
+      element.className.split(/\s+/).filter((token) => /(?:^|:)-?(?:scale|translate-[xy])-|^shadow-(?:lg|xl|2xl)$/.test(token));
+
+    expect(motionTokens(submitButton)).toEqual([]);
+    expect(submitButton).toHaveClass('transition-colors');
+    expect(submitButton).not.toHaveClass('transition-all');
+    expect(motionTokens(within(submitButton).getByTestId('icon-login'))).toEqual([]);
   });
 
   it('LoginClient 는 framer-motion 런타임 진입 애니메이션에 의존하지 않는다', async () => {

@@ -369,7 +369,7 @@ export function UserManageForm({
             onClick={() => {
               if (!areActionsDisabled) onCancel();
             }}
-            className="flex-1 h-[var(--control-h)] rounded-lg font-bold text-xs border border-border text-muted-foreground bg-card hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer flex items-center justify-center"
+            className="flex-1 h-[var(--control-h)] rounded-lg font-bold text-xs border border-border text-muted-foreground bg-card hover:bg-muted hover:text-foreground transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer flex items-center justify-center"
           >
             취소
           </button>
@@ -379,7 +379,7 @@ export function UserManageForm({
             aria-busy={isWritePending || undefined}
             className="flex-[2] rounded-lg font-bold text-xs tracking-widest shadow-xl bg-surface-inverse text-surface-inverse-foreground hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all group"
           >
-            <Zap size={18} className="group-hover:animate-pulse mr-2" />
+            <Zap size={18} className="mr-2" />
             {isWritePending ? (mode === 'create' ? '사용자 등록 중…' : '사용자 수정 중…') : mode === 'create' ? '신규 등록' : '정보 수정'}
           </Button>
         </div>

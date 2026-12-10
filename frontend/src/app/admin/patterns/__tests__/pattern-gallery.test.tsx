@@ -41,6 +41,16 @@ describe('업무 화면 패턴 갤러리', () => {
     expect(header).toHaveAttribute('aria-sort', 'none');
   });
 
+  it('표 칸의 상태 표지는 연한 변형으로 그린다', () => {
+    render(<PatternGalleryClient />);
+
+    const table = screen.getByRole('table', { name: '업무 요청 표본 목록' });
+    expect(within(table).getAllByText('승인')[0]).toHaveAttribute('data-variant', 'success-soft');
+    expect(within(table).getAllByText('반려')[0]).toHaveAttribute('data-variant', 'destructive-soft');
+    expect(within(table).getAllByText('대기')[0]).toHaveAttribute('data-variant', 'info-soft');
+    expect(within(table).getAllByText('완료')[0]).toHaveAttribute('data-variant', 'muted');
+  });
+
   it('조회 조건으로 결과와 총 건수가 함께 좁혀진다', async () => {
     const user = userEvent.setup();
     render(<PatternGalleryClient />);

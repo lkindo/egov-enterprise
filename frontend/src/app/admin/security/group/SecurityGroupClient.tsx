@@ -462,12 +462,12 @@ export default function SecurityGroupClient() {
               type="button"
               onClick={handleRequestCloseDialog}
               disabled={isSubmitPending || isDeletePending}
-              className="flex-1 h-[var(--control-h)] rounded-lg font-bold text-xs border border-border text-muted-foreground bg-card hover:bg-surface-inverse hover:text-surface-inverse-foreground dark:hover:bg-accent dark:hover:text-accent-foreground transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer flex items-center justify-center"
+              className="flex-1 h-[var(--control-h)] rounded-lg font-bold text-xs border border-border text-muted-foreground bg-card hover:bg-muted hover:text-foreground transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring cursor-pointer flex items-center justify-center"
             >
               취소
             </button>
-            <Button onClick={handleSubmit} aria-busy={isSubmitPending || undefined} disabled={isSubmitPending || isDeletePending} className="flex-[2] rounded-lg bg-surface-inverse border-none text-surface-inverse-foreground font-bold text-xs shadow-2xl hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all hover:-translate-y-2 group">
-              {isSubmitPending ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} className="group-hover:animate-pulse" />}
+            <Button onClick={handleSubmit} aria-busy={isSubmitPending || undefined} disabled={isSubmitPending || isDeletePending} className="flex-[2] rounded-lg bg-surface-inverse border-none text-surface-inverse-foreground font-bold text-xs shadow-2xl hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-colors group">
+              {isSubmitPending ? <Loader2 size={18} className="animate-spin" /> : <Zap size={18} />}
               <span className="ml-2">{editingGroup ? '그룹 수정' : '그룹 등록'}</span>
             </Button>
           </div>

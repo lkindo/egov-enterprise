@@ -28,7 +28,7 @@ export function HubSectionCard({
           <Icon size={48} className="text-primary" />
         </div>
         <div className="space-y-3 flex-1 text-center md:text-left">
-          <h2 className="text-[length:var(--font-size-hub-title)] font-[number:var(--font-weight-hub-title)] tracking-[var(--letter-spacing-hub)]">
+          <h2 className="text-xl font-bold tracking-tight">
             {title}
           </h2>
           {statusBadges && (

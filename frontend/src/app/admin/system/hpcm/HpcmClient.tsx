@@ -271,7 +271,7 @@ export default function HpcmClient({
       header: '콘텐츠 설명',
       accessor: (item) => (
         <div className="flex items-center gap-5 py-4">
-          <div className="w-12 h-12 rounded-lg bg-surface-inverse flex items-center justify-center text-white/40 shadow-xl group-hover:scale-110 transition-transform">
+          <div className="w-12 h-12 rounded-lg bg-surface-inverse flex items-center justify-center text-white/40 shadow-xl">
             <BookOpen size={18} aria-hidden="true" />
           </div>
           <div className="flex flex-col gap-1 text-left">
@@ -409,7 +409,7 @@ export default function HpcmClient({
               form="hpcm-create-form"
               disabled={savePending}
               aria-busy={savePending || undefined}
-              className="flex-[2] bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs shadow-2xl flex items-center justify-center gap-3 hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-all active:scale-95 group"
+              className="flex-[2] bg-surface-inverse border-none text-surface-inverse-foreground rounded-lg font-bold text-xs shadow-2xl flex items-center justify-center gap-3 hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground transition-colors group"
             >
               <ShieldCheck size={18} strokeWidth={3} aria-hidden="true" className="text-primary dark:text-primary-foreground group-hover:text-primary-foreground group-hover:rotate-12 transition-transform" />
               {savePending

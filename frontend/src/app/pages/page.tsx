@@ -17,12 +17,12 @@ export default function PublishedPagesPage() {
   return (
     <div className="mx-auto w-full max-w-[var(--page-max-w)] space-y-4">
       <div className="[&>nav]:mb-0">
-        <Suspense fallback={<div className="h-[46px]" aria-hidden="true" />}>
+        <Suspense fallback={<div className="h-5" aria-hidden="true" />}>
           <DynamicBreadcrumb customItems={[{ name: '안내 페이지' }]} currentLabel="안내 페이지" />
         </Suspense>
       </div>
       <header>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">안내 페이지</h1>
+        <h1 className="text-xl font-bold tracking-tight text-foreground">안내 페이지</h1>
         <p className="mt-1 text-[length:var(--font-size-body)] text-muted-foreground">
           게시된 업무 안내를 찾아 읽을 수 있습니다.
         </p>

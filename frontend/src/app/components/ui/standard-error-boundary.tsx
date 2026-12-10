@@ -4,6 +4,7 @@ import { Component, ReactNode } from 'react';
 import { useTranslations } from 'use-intl';
 import { AlertTriangle, RefreshCcw, Home } from 'lucide-react';
 import { hardNavigateToInternalRoute } from '@/lib/navigation/internal-route';
+import { Button } from '@/components/ui/button';
 
 interface Props {
   children: ReactNode;
@@ -28,23 +29,15 @@ function StandardErrorFallback({ stack }: { stack?: string }) {
         {t('boundaryDescriptionLine1')} <br />
         {t('boundaryDescriptionLine2')}
       </p>
-      <div className="flex gap-3">
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="flex items-center gap-2 px-6 py-2.5 bg-primary text-primary-foreground rounded-md font-semibold hover:bg-primary/90 transition-colors"
-        >
+      <div className="flex flex-wrap justify-center gap-3">
+        <Button type="button" onClick={() => window.location.reload()}>
           <RefreshCcw size={18} />
           {tCommon('retry')}
-        </button>
-        <button
-          type="button"
-          onClick={() => hardNavigateToInternalRoute('/')}
-          className="flex items-center gap-2 px-6 py-2.5 border rounded-md font-semibold hover:bg-accent transition-colors"
-        >
+        </Button>
+        <Button type="button" variant="outline" onClick={() => hardNavigateToInternalRoute('/')}>
           <Home size={18} />
           {t('goToMain')}
-        </button>
+        </Button>
       </div>
       {process.env.NODE_ENV === 'development' && (
         <pre className="mt-8 p-4 bg-muted text-destructive-emphasis text-sm text-left overflow-auto max-w-full rounded-lg">

@@ -748,12 +748,14 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"ADMCODE_CREATE","action":"CREATE","source":"write"},
       {"code":"ADMCODE_DELETE","action":"DELETE","source":"write"},
+      {"code":"ADMCODE_READ","action":"READ","source":"display"},
       {"code":"ADMCODE_UPDATE","action":"UPDATE","source":"write"},
       {"code":"CODE_CREATE","action":"CREATE","source":"write"},
       {"code":"CODE_DELETE","action":"DELETE","source":"write"},
       {"code":"CODE_READ","action":"READ","source":"entry"},
       {"code":"CODE_UPDATE","action":"UPDATE","source":"write"},
-      {"code":"INST_CODE_IMPORT","action":"IMPORT","source":"write"}
+      {"code":"INST_CODE_IMPORT","action":"IMPORT","source":"write"},
+      {"code":"INST_CODE_READ","action":"READ","source":"display"}
     ]
   },
   {

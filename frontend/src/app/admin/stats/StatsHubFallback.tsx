@@ -15,7 +15,7 @@ export function StatsHubFallback() {
     <>
       <h1 className="sr-only">관리자 통계를 불러오는 중</h1>
       <div className="space-y-4 animate-pulse" aria-hidden="true">
-        <div className="h-[46px] w-64 rounded-md bg-muted" />
+        <div className="h-5 w-64 rounded-md bg-muted" />
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-2">
             <div className="h-7 w-56 rounded-md bg-muted" />

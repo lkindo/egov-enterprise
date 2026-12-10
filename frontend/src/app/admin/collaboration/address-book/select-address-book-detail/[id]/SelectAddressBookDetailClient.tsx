@@ -538,7 +538,7 @@ const SelectAddressBookDetailClient = () => {
                             />
                             {canUpdateAddressBook && <Button
                                 type="submit"
-                                className="px-16 gap-3 font-bold bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground shadow-2xl hover:bg-primary hover:text-primary-foreground transition-all active:scale-95 rounded-lg"
+                                className="px-16 gap-3 font-bold bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground shadow-2xl hover:bg-primary hover:text-primary-foreground transition-colors rounded-lg"
                                 disabled={updateMutation.isPending || isDeletePending || removePendingMemberSn !== null || isMemberRefreshing || !!conflict}
                                 aria-busy={updateMutation.isPending || undefined}
                             >

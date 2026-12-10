@@ -140,7 +140,7 @@
             "⚠ 저장소 밖(리버스 프록시·WAF·CDN 액세스 로그, 브라우저 히스토리·북마크)은 이 승인이 판정하지 않은 축이다. census limitations 가 그 한계를 명시한다.",
             "page·tab·view 는 값이 사용자를 식별하지 않는 화면 표현 상태다. tab 소비자는 닫힌 열거형에 대조하고 불일치를 기본 탭으로 내리므로, \"존재하지만 못 보는 탭\" 과 \"존재하지 않는 탭\" 이 화면상 구분되지 않는다 — 열거 오라클이 성립하지 않는다.",
             "orderBy 는 URL 에 컬럼명을 싣지 않는다. 화면이 제공하는 값은 추상 토큰 3종(date·views·comments)이고 서버가 화이트리스트 switch 로 Q-클래스 경로에 매핑한다. 스키마 정보가 주소창에 노출되지 않는다.",
-            "startDate·endDate 는 화면에서 타이핑할 수 없다(Popover 안 Calendar). 2026-09-05 에 URL 읽기 경로의 검증 부재를 고쳐 왕복 검증(fromQueryDate)을 넣었다 — 종전에는 ?startDate=bogus 가 SSR 을 죽였다."
+            "startDate·endDate 는 화면에서 브라우저 날짜 칸으로만 입력한다 — 칸이 내는 값은 YYYY-MM-DD 날짜뿐이고 자유 글자가 들어가지 않으며, 화면은 온전한 날짜만 상태로 올린다(2026-12-10 정정 — 소유자 지시로 Popover 안 Calendar 를 날짜 칸으로 바꿨다). 2026-09-05 에 URL 읽기 경로의 검증 부재를 고쳐 왕복 검증(fromQueryDate)을 넣었다 — 종전에는 ?startDate=bogus 가 SSR 을 죽였다."
           ]
         },
         "domain": {

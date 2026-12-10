@@ -41,7 +41,7 @@ export function NoteCollaborationTab() {
       accessor: (item) => (
         <div className="flex flex-col gap-1 py-1">
           <div className="flex items-center gap-2">
-            {item.openYn === 'N' && <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />}
+            {item.openYn === 'N' && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
             <span className="text-sm font-bold text-foreground group-hover:text-primary transition-colors tracking-tight">{item.noteSj}</span>
           </div>
           <span className="text-xs font-bold text-muted-foreground uppercase tracking-widest">SN: {item.noteSn}</span>

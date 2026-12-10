@@ -16,7 +16,7 @@ export default function AdminLoading() {
     <div className="space-y-12 pb-24 animate-in fade-in duration-500" aria-busy="true" aria-live="polite">
       <h1 className="sr-only">관리자 화면을 불러오는 중입니다.</h1>
 
-      {/* 1. PageHeader 자리 — 브레드크럼 + 타이틀 + 액센트 바 */}
+      {/* 1. 페이지 머리 자리 — 경로 + 제목 */}
       <div className="flex flex-col gap-6 mb-12">
         <div className="flex items-center gap-2 ml-0.5">
           <Skeleton className="h-3 w-12 rounded" />
@@ -24,13 +24,8 @@ export default function AdminLoading() {
           <Skeleton className="h-3 w-20 rounded" />
         </div>
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-          <div className="space-y-4 min-w-0">
-            <Skeleton className="h-11 md:h-14 w-64 md:w-96 rounded-lg" />
-            <div className="flex gap-1.5">
-              <div className="h-1.5 w-12 bg-primary/30 rounded-lg animate-pulse" />
-              <div className="h-1.5 w-1.5 bg-primary/20 rounded-full" />
-              <div className="h-1.5 w-1.5 bg-primary/10 rounded-full" />
-            </div>
+          <div className="min-w-0">
+            <Skeleton className="h-7 w-64 md:w-96 rounded-lg" />
           </div>
           <div className="flex items-center gap-3">
             <Skeleton className="h-11 w-32 rounded-lg" />

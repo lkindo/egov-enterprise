@@ -224,7 +224,7 @@ function LoginContent() {
                 <Card
                     data-login-card
                     aria-busy={isSubmitting}
-                    className="relative overflow-hidden border-0 shadow-2xl bg-card/95 backdrop-blur-xl rounded-[var(--radius-hub-section)]"
+                    className="relative overflow-hidden"
                 >
 
                     {/* Advanced Loading Overlay (Functionality Ported) */}
@@ -328,7 +328,7 @@ function LoginContent() {
                                 onNavigate={validation.focusError}
                             />
                             <div className="space-y-2">
-                                <Label htmlFor="id" className="text-xs font-bold text-muted-foreground tracking-tight ml-1">
+                                <Label htmlFor="id" className="text-xs">
                                     {t('userIdLabel')}
                                 </Label>
                                 <div className="relative group">
@@ -349,7 +349,7 @@ function LoginContent() {
                                             validation.clearError('userId');
                                         }}
                                         // 입력값은 l·1·I 를 가르려고 고정폭으로 두되, 한국어 자리표시자는 고정폭 글꼴에 한글이 없어 본문 글꼴로 그린다.
-                                        className="pl-12 rounded-[var(--radius-hub-item)] border-input bg-muted/50 focus:bg-card transition-all shadow-inner font-mono placeholder:font-sans text-sm"
+                                        className="pl-12 font-mono placeholder:font-sans text-sm"
                                         autoComplete="username"
                                     />
                                 </div>
@@ -359,7 +359,7 @@ function LoginContent() {
                             </div>
 
                             <div className="space-y-2">
-                                <Label htmlFor="password" className="text-xs font-bold text-muted-foreground tracking-tight ml-1">
+                                <Label htmlFor="password" className="text-xs">
                                     {t('passwordLabel')}
                                 </Label>
                                 <div className="relative group">
@@ -376,7 +376,7 @@ function LoginContent() {
                                             setError('');
                                             validation.clearError('password');
                                         }}
-                                        className="pl-12 pr-12 rounded-[var(--radius-hub-item)] border-input bg-muted/50 focus:bg-card transition-all shadow-inner font-mono placeholder:font-sans"
+                                        className="pl-12 pr-12 font-mono placeholder:font-sans"
                                         autoComplete="current-password"
                                     />
                                     <Button
@@ -423,11 +423,11 @@ function LoginContent() {
                             <div className="w-full">
                                 <Button
                                     // 다크에서는 surface-inverse 가 카드(card)와 같은 값이라 단추 면이 사라진다 — 다크만 primary 면으로 둔다.
-                                    className="w-full rounded-[var(--radius-hub-item)] bg-surface-inverse hover:bg-primary text-surface-inverse-foreground hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground font-bold text-xs tracking-tight shadow-2xl transition-all active:scale-[0.98] flex items-center justify-center gap-3 group"
+                                    className="w-full rounded-[var(--radius-hub-item)] bg-surface-inverse hover:bg-primary text-surface-inverse-foreground hover:text-primary-foreground dark:bg-primary dark:text-primary-foreground font-bold text-xs tracking-tight transition-colors flex items-center justify-center gap-3"
                                     type="submit"
                                     disabled={isSubmitting}
                                 >
-                                    <LogIn className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+                                    <LogIn className="h-4 w-4" />
                                     {t('submit')}
                                 </Button>
                             </div>

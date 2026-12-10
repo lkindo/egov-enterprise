@@ -1,16 +1,42 @@
 'use client';
 
-import React from 'react';
-import dynamic from 'next/dynamic';
+import React, { useState } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Calendar as CalendarIcon, Search, ArrowUpDown, X } from "lucide-react";
-import { formatYmdDash } from "@/lib/date-format";
-import { cn } from "@/lib/utils";
+import { Search, ArrowUpDown, X } from "lucide-react";
+import { fromDateInputValue, parseStorageYmd, toDateInputValue, toStorageYmd } from "@/lib/format-date";
 
-const Calendar = dynamic(() => import("@/components/ui/calendar").then((m) => m.Calendar), { ssr: false });
+const PERIOD_INPUT_CLASS = "!h-[var(--filter-control-h)] rounded-lg border border-input bg-card text-sm font-bold shadow-sm";
+
+/** 날짜 칸의 값('yyyy-MM-dd')을 Date 로 읽는다. 빈 값과 연도를 다 치기 전의 값('0002-…')은 날짜가 아니다. */
+function parseDateField(text: string): Date | undefined {
+  if (!/^[1-9]/.test(text)) return undefined;
+  return parseStorageYmd(fromDateInputValue(text)) ?? undefined;
+}
+
+function dateFieldValue(date: Date | undefined): string {
+  return date ? toDateInputValue(toStorageYmd(date)) : '';
+}
+
+/**
+ * 날짜 칸 하나의 글자 상태. 칸이 준 문자열을 그대로 든다 — 치는 중인 값을 Date 로 바꿨다 되돌려 쓰면 칸이 지워진다.
+ * 온전한 날짜나 빈 값이 될 때만 부모의 Date 가 바뀌고, 부모 값이 밖에서 바뀌면(주소 이동) 칸을 그 값으로 맞춘다.
+ */
+function useDateField(date: Date | undefined, setDate: (date?: Date) => void) {
+  const committed = dateFieldValue(date);
+  const [text, setText] = useState(committed);
+  const [seenCommitted, setSeenCommitted] = useState(committed);
+  if (committed !== seenCommitted) {
+    setSeenCommitted(committed);
+    if (dateFieldValue(parseDateField(text)) !== committed) setText(committed);
+  }
+  return {
+    text,
+    change: (next: string) => { setText(next); setDate(parseDateField(next)); },
+    clear: () => setText(''),
+  };
+}
 
 interface BoardListFiltersProps {
   searchWrd: string;
@@ -47,6 +73,8 @@ export const BoardListFilters = ({
   onReset,
   showPeriod = true,
 }: BoardListFiltersProps) => {
+  const start = useDateField(startDate, setStartDate);
+  const end = useDateField(endDate, setEndDate);
   return (
     <div className="flex flex-row items-center gap-3 mb-4 bg-muted/50 p-6 rounded-lg border border-border shadow-inner">
       <form onSubmit={onSearch} className="flex flex-col gap-3 w-full">
@@ -94,72 +122,30 @@ export const BoardListFilters = ({
         </div>
 
         <div className="flex flex-col md:flex-row items-center gap-3 w-full">
-          <div className="flex items-center gap-2 flex-1 w-full overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-2 flex-1 w-full">
             {showPeriod && (
-            <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      "!h-[var(--filter-control-h)] px-5 justify-start text-left font-bold rounded-lg border border-border bg-card shadow-sm w-full md:w-[220px] flex items-center leading-none",
-                      !startDate && "text-muted-foreground"
-                    )}
-                    aria-label="기간 선택"
-                  >
-                    <CalendarIcon className="mr-3 h-4 w-4 text-primary opacity-50 shrink-0" />
-                    <span className="text-sm truncate">
-                      {startDate ? (
-                        endDate ? (
-                          `${formatYmdDash(startDate)} - ${formatYmdDash(endDate)}`
-                        ) : (
-                          formatYmdDash(startDate)
-                        )
-                      ) : (
-                        "기간 선택"
-                      )}
-                    </span>
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0 rounded-lg overflow-hidden border-none shadow-2xl" align="start">
-                  <div className="p-3 bg-card border-b flex items-center justify-between">
-                    <span className="font-bold text-foreground text-sm">기간 설정</span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => { setStartDate(undefined); setEndDate(undefined); }}
-                      className="!h-[var(--control-h-sm)] px-2 text-xs font-bold text-muted-foreground hover:text-destructive-emphasis"
-                      aria-label="기간 초기화"
-                    >
-                      <X size={12} className="mr-1" /> 초기화
-                    </Button>
-                  </div>
-                  {/*
-                    [2026-10-26 ADR-0043 UX-15] 두 달력에 무엇을 고르는지 제목을 단다 — 종전에는 같은 모양의 달력 둘이 이름 없이 나란히
-                    있어 어느 쪽이 시작일인지 알 수 없었다. 처음 초점은 시작일 달력 하나에만 둔다(둘 다 autoFocus 면 뒤의 것이 가져간다).
-                  */}
-                  <div className="flex flex-col md:flex-row divide-y md:divide-y-0 md:divide-x">
-                    <div role="group" aria-labelledby="board-period-start-label">
-                      <p id="board-period-start-label" className="px-3 pt-3 text-xs font-semibold text-foreground">시작일</p>
-                      <Calendar
-                        mode="single"
-                        selected={startDate}
-                        onSelect={setStartDate}
-                        autoFocus
-                        className="p-3"
-                      />
-                    </div>
-                    <div role="group" aria-labelledby="board-period-end-label">
-                      <p id="board-period-end-label" className="px-3 pt-3 text-xs font-semibold text-foreground">종료일</p>
-                      <Calendar
-                        mode="single"
-                        selected={endDate}
-                        onSelect={setEndDate}
-                        className="p-3"
-                      />
-                    </div>
-                  </div>
-                </PopoverContent>
-            </Popover>
+            // 시작일·종료일은 따로 비워 둘 수 있다 — 한쪽만 고르면 그 날짜 이후(또는 이전) 전부를 조회한다.
+            <div role="group" aria-label="기간" className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:items-center">
+              <label htmlFor="board-period-start" className="sr-only">시작일</label>
+              <Input
+                id="board-period-start"
+                type="date"
+                value={start.text}
+                onChange={(e) => start.change(e.target.value)}
+                className={`${PERIOD_INPUT_CLASS} w-full md:w-40`}
+              />
+              <span className="flex items-center gap-2">
+                <span aria-hidden="true" className="text-muted-foreground">~</span>
+                <label htmlFor="board-period-end" className="sr-only">종료일</label>
+                <Input
+                  id="board-period-end"
+                  type="date"
+                  value={end.text}
+                  onChange={(e) => end.change(e.target.value)}
+                  className={`${PERIOD_INPUT_CLASS} min-w-0 flex-1 md:w-40 md:flex-none`}
+                />
+              </span>
+            </div>
             )}
 
             <Select value={orderBy} onValueChange={setOrderBy}>
@@ -176,10 +162,11 @@ export const BoardListFilters = ({
           </div>
 
           <div className="flex gap-2 w-full md:w-auto">
-             <Button type="button" variant="outline" size="lg" onClick={onReset} className="!h-[var(--filter-control-h)] px-6 gap-2 border-border font-bold rounded-lg" aria-label="필터 초기화">
+             {/* 다 치지 않은 날짜는 부모 상태에 없으므로 칸의 글자도 여기서 비운다. */}
+             <Button type="button" variant="outline" size="lg" onClick={() => { start.clear(); end.clear(); onReset(); }} className="!h-[var(--filter-control-h)] px-6 gap-2 border-border font-bold rounded-lg" aria-label="필터 초기화">
                초기화
              </Button>
-             <Button type="submit" size="lg" className="flex-1 md:flex-none !h-[var(--filter-control-h)] px-10 gap-2 bg-surface-inverse border border-surface-inverse-border shadow-xl hover:scale-105 transition-all active:scale-95 font-bold text-surface-inverse-foreground rounded-lg flex items-center leading-none" aria-label="검색 수행">
+             <Button type="submit" size="lg" className="flex-1 md:flex-none !h-[var(--filter-control-h)] px-10 gap-2 bg-surface-inverse border border-surface-inverse-border shadow-xl transition-colors font-bold text-surface-inverse-foreground rounded-lg flex items-center leading-none" aria-label="검색 수행">
                <Search className="w-4 h-4 shrink-0" /> 조회
              </Button>
           </div>

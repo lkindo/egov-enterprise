@@ -168,7 +168,7 @@ describe('메뉴 활성 표시가 화면 내 상호작용에 살아남는다', (
     expect(activeLink('업무 허브')).not.toHaveAttribute('aria-current');
   });
 
-  it('다크에서도 활성·호버 면이 사이드바 바탕과 갈린다 — surface-inverse 는 다크 card 와 같은 값이라 accent 면과 그 전경색을 짝으로 둔다', () => {
+  it('현재 위치만 연한 틴트 면·굵은 글자·primary 표식이고, 펼친 조상은 면 없이 글자만 진하다 — 라이트·다크가 한 어휘다', () => {
     mocks.pathname = '/admin/system/logs/login';
     mocks.searchParams = new URLSearchParams();
 
@@ -182,24 +182,39 @@ describe('메뉴 활성 표시가 화면 내 상호작용에 살아남는다', (
       </>,
     );
 
-    // 활성 상위 행: 면·글자·아이콘 모두 다크 짝이 있다. 호버 면은 hover:bg-surface-inverse 가 더 구체적이라 dark:hover: 짝이 있어야 한다.
-    const activeParentRow = screen.getByRole('button', { name: /로그관리/ }).firstElementChild!;
-    expect(activeParentRow).toHaveClass('bg-surface-inverse', 'dark:bg-accent', 'dark:text-accent-foreground', 'dark:hover:bg-accent', 'dark:hover:text-accent-foreground');
-    expect(screen.getByTestId('icon-filetext')).toHaveClass('text-primary', 'dark:text-accent-foreground');
+    // 펼친 조상(로그관리): 면을 채우지 않고 글자·아이콘만 foreground 다.
+    const ancestorRow = screen.getByRole('button', { name: /로그관리/ }).firstElementChild!;
+    expect(ancestorRow).toHaveClass('font-medium', 'text-foreground', 'hover:bg-muted');
+    expect(ancestorRow).not.toHaveClass('bg-primary/10');
+    expect(screen.getByTestId('icon-activity')).toHaveClass('text-foreground');
+    expect(screen.getByTestId('icon-activity')).not.toHaveClass('text-primary');
 
-    // 활성 하위 행의 점 표지도 다크 accent 면 위에서 전경색으로 그린다.
-    const activeChildRow = activeLink('로그인 로그').firstElementChild!;
-    expect(activeChildRow).toHaveClass('dark:bg-accent');
-    expect(activeChildRow.querySelector('.rounded-full')).toHaveClass('bg-primary', 'dark:bg-accent-foreground', 'dark:border-accent-foreground');
+    // 현재 위치(로그인 로그): 틴트 면 + 굵은 글자 + primary 점. 호버로 면이 바뀌지 않는다.
+    const currentRow = activeLink('로그인 로그').firstElementChild!;
+    expect(currentRow).toHaveClass('bg-primary/10', 'font-bold', 'text-foreground');
+    expect(currentRow).not.toHaveClass('hover:bg-muted');
+    expect(currentRow.querySelector('.rounded-full')).toHaveClass('bg-primary', 'border-primary');
 
-    // 비활성 행은 호버 때만 면이 바뀌고, 아이콘은 반전된 면 위 글자와 같은 전경색으로 바뀐다.
+    // 같은 깊이의 나머지 하위 행은 굵지 않다 — 굵기가 색 밖의 현재 위치 단서다.
+    const idleChildRow = activeLink('접속 로그').firstElementChild!;
+    expect(idleChildRow).toHaveClass('font-medium', 'text-muted-foreground');
+    expect(idleChildRow).not.toHaveClass('font-bold');
+    expect(idleChildRow.querySelector('.rounded-full')).not.toHaveClass('bg-primary');
+
+    // 나머지 행은 중립 호버만 갖는다.
     const inactiveRow = activeLink('대시보드').firstElementChild!;
-    expect(inactiveRow).not.toHaveClass('dark:bg-accent');
-    expect(inactiveRow).toHaveClass('hover:bg-surface-inverse', 'dark:hover:bg-accent', 'dark:hover:text-accent-foreground');
-    expect(screen.getByTestId('icon-layoutdashboard')).toHaveClass('text-muted-foreground', 'group-hover:text-surface-inverse-foreground');
+    expect(inactiveRow).toHaveClass('hover:bg-muted', 'hover:text-foreground', 'transition-colors');
+    expect(inactiveRow).not.toHaveClass('bg-primary/10');
+    expect(screen.getByTestId('icon-circledot')).toHaveClass('text-muted-foreground', 'group-hover:text-foreground');
+
+    // 라이트·다크가 한 어휘다 — 다크 전용 짝·반전 면·그림자·이동·확대가 남지 않는다.
+    for (const row of [ancestorRow, currentRow, idleChildRow, inactiveRow]) {
+      expect([...row.classList].filter((name) => name.startsWith('dark:'))).toEqual([]);
+      expect([...row.classList].filter((name) => /surface-inverse|shadow-|translate-|scale-|duration-/.test(name))).toEqual([]);
+    }
   });
 
-  it('다크 accent 면 위의 즐겨찾기 별과 그 초점 고리도 면의 전경색을 쓴다 — 별은 링크의 형제라 행의 전경색을 물려받지 않는다', async () => {
+  it('현재 위치 행의 켜진 별과 그 초점 고리는 primary 다 — 틴트·호버 면 위에서 두 모드 모두 3:1 이상이라 다크 짝을 두지 않는다', async () => {
     mocks.pathname = '/admin/system/logs/login';
     mocks.searchParams = new URLSearchParams();
     mocks.getMyBookmarkStatus.mockResolvedValue({ bookmarks: [{ menuNo: 11, menuNm: '로그인 로그' }], unavailableCount: 0 });
@@ -216,12 +231,12 @@ describe('메뉴 활성 표시가 화면 내 상호작용에 살아남는다', (
 
     const star = screen.getByRole('button', { name: '로그인 로그 즐겨찾기' });
     await waitFor(() => expect(star).toHaveAttribute('aria-pressed', 'true'));
-    // 즐겨찾기한 활성 말단 행: 행 면은 다크에서 accent 다.
+    // 현재 위치 행: 면은 두 모드 모두 primary 틴트다.
     expect(activeLink('로그인 로그')).toHaveAttribute('aria-current', 'page');
-    expect(activeLink('로그인 로그').firstElementChild).toHaveClass('dark:bg-accent', 'dark:hover:bg-accent');
-    // 그 면 위의 켜진 별과 키보드 초점 고리는 라이트에서 primary, 다크에서 accent 의 전경색이다.
-    expect(star).toHaveClass('text-primary', 'dark:text-accent-foreground');
-    expect(star).toHaveClass('focus-visible:ring-primary', 'dark:focus-visible:ring-accent-foreground');
+    expect(activeLink('로그인 로그').firstElementChild).toHaveClass('bg-primary/10', 'font-bold');
+    // 그 면 위의 켜진 별과 키보드 초점 고리는 primary 다.
+    expect(star).toHaveClass('text-primary', 'focus-visible:ring-primary');
+    expect([...star.classList].filter((name) => name.startsWith('dark:'))).toEqual([]);
   });
 });
 
@@ -280,6 +295,11 @@ describe('경로와 하위 메뉴를 함께 가진 상위 메뉴의 접기·펼�
     expect(activeLink('설문 통계 및 결과 분석')).toHaveAttribute('aria-current', 'page');
     expect(activeLink('설문·투표 관리')).not.toHaveAttribute('aria-current');
     expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+    // 경로를 가진 상위(조상)는 면을 채우지 않고 글자만 진하다. 틴트 면은 현재 페이지 하나뿐이다.
+    expect(activeLink('설문·투표 관리').firstElementChild).toHaveClass('text-foreground', 'font-medium');
+    expect(activeLink('설문·투표 관리').firstElementChild).not.toHaveClass('bg-primary/10');
+    expect(activeLink('설문 통계 및 결과 분석').firstElementChild).toHaveClass('bg-primary/10', 'font-bold');
+    expect(document.querySelectorAll('.bg-primary\\/10')).toHaveLength(1);
   });
 
   it('현재 활성 경로에서도 토글 버튼으로 하위 메뉴를 접고 다시 펼칠 수 있다', async () => {
@@ -297,7 +317,9 @@ describe('경로와 하위 메뉴를 함께 가진 상위 메뉴의 접기·펼�
     const toggle = screen.getByRole('button', { name: /설문·투표 관리/ });
     expect(parentLink).toHaveAttribute('aria-current', 'page');
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    expect(toggle).toHaveClass('text-surface-inverse-foreground');
+    expect(toggle).toHaveClass('text-foreground');
+    expect(toggle).not.toHaveClass('text-surface-inverse-foreground');
+    expect(parentLink.firstElementChild).toHaveClass('bg-primary/10', 'font-bold');
 
     const childLink = activeLink('설문 통계 및 결과 분석');
     const positioningContainer = toggle.parentElement;
@@ -312,5 +334,78 @@ describe('경로와 하위 메뉴를 함께 가진 상위 메뉴의 접기·펼�
     await user.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(activeLink('설문 통계 및 결과 분석')).toBeInTheDocument();
+  });
+});
+
+describe('사이드바 1단계 아이콘은 메뉴 경로로 고른다', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.pathname = '/';
+    mocks.searchParams = new URLSearchParams();
+  });
+
+  it('기본 시드와 번호가 달라도 경로로 같은 아이콘을 받고, 아이콘은 이름에 끼지 않는 장식이다', () => {
+    render(<NavItem item={menu({ menuNo: 777001, menuNm: '일정', modernRoute: '/smart-toolkit/schedule' })} />);
+    expect(screen.getByTestId('icon-calendardays')).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByRole('link', { name: '일정' })).toBeInTheDocument();
+  });
+
+  it('가장 긴 경로 접두가 이기고, 쿼리와 끝 빗금은 보지 않는다', () => {
+    render(
+      <>
+        <NavItem item={menu({ menuNo: 1, menuNm: '투표 참여', modernRoute: '/admin/survey/polls/participate' })} />
+        <NavItem item={menu({ menuNo: 2, menuNm: '설문 관리', modernRoute: '/admin/survey/hub?tab=manage' })} />
+        <NavItem item={menu({ menuNo: 3, menuNm: '알림', modernRoute: '/admin/notifications/?page=2' })} />
+      </>,
+    );
+    expect(screen.getByTestId('icon-vote')).toBeInTheDocument();
+    expect(screen.getByTestId('icon-clipboardlist')).toBeInTheDocument();
+    expect(screen.getByTestId('icon-bell')).toBeInTheDocument();
+  });
+
+  it('모르는 경로와 접두만 닮은 경로는 대체 점으로 남는다', () => {
+    render(
+      <>
+        <NavItem item={menu({ menuNo: 1, menuNm: '기관 업무', modernRoute: '/admin/agency-work' })} />
+        <NavItem item={menu({ menuNo: 2, menuNm: '결재 보관', modernRoute: '/approvals-archive' })} />
+      </>,
+    );
+    expect(screen.getAllByTestId('icon-circledot')).toHaveLength(2);
+    expect(screen.queryByTestId('icon-inbox')).not.toBeInTheDocument();
+  });
+
+  it('한 화면을 쿼리로만 나누는 메뉴는 번호로 가르고, 모르는 번호는 그 화면의 아이콘을 받는다', () => {
+    render(
+      <>
+        <NavItem item={menu({ menuNo: 2040000, menuNm: '위키', modernRoute: '/admin/help/faq?tab=WIKI' })} />
+        <NavItem item={menu({ menuNo: 2070000, menuNm: '질의응답', modernRoute: '/admin/help/faq?tab=QNA' })} />
+        <NavItem item={menu({ menuNo: 777002, menuNm: '기관 자료실', modernRoute: '/admin/help/faq?tab=ARCHIVE' })} />
+      </>,
+    );
+    expect(screen.getByTestId('icon-library')).toBeInTheDocument();
+    expect(screen.getByTestId('icon-messagecirclequestion')).toBeInTheDocument();
+    expect(screen.getByTestId('icon-bookopen')).toBeInTheDocument();
+  });
+
+  it('경로 없는 묶음은 번호로 고르고, 모르는 묶음은 하위 경로가 모두 같은 아이콘일 때만 그 아이콘을 쓴다', () => {
+    const child = (menuNo: number, modernRoute: string) => menu({ menuNo, menuNm: `하위 ${menuNo}`, upMenuSn: 900, modernRoute });
+    render(
+      <>
+        <NavItem item={menu({ menuNo: 9020000, menuNm: '사용자·조직', children: [child(11, '/admin/user/manage'), child(12, '/admin/security/group')] })} />
+        <NavItem item={menu({ menuNo: 777003, menuNm: '기관 통계', children: [child(21, '/admin/stats/board'), child(22, '/admin/stats/user')] })} />
+        <NavItem item={menu({ menuNo: 777004, menuNm: '기관 묶음', children: [child(31, '/admin/stats/board'), child(32, '/admin/system/menus')] })} />
+      </>,
+    );
+    expect(screen.getByTestId('icon-users')).toBeInTheDocument();
+    expect(screen.getByTestId('icon-barchart3')).toBeInTheDocument();
+    expect(screen.getByTestId('icon-circledot')).toBeInTheDocument();
+  });
+
+  it('권한으로 자기 경로가 떼인 상위 메뉴도 같은 아이콘을 지킨다 — 하위 경로보다 번호가 먼저다', () => {
+    render(<NavItem item={menu({ menuNo: 2010000, menuNm: '설문·투표 관리', children: [
+      menu({ menuNo: 2010700, menuNm: '투표 관리', upMenuSn: 2010000, modernRoute: '/admin/survey/polls' }),
+    ] })} />);
+    expect(screen.getByTestId('icon-clipboardlist')).toBeInTheDocument();
+    expect(screen.queryByTestId('icon-vote')).not.toBeInTheDocument();
   });
 });

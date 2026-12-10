@@ -266,7 +266,7 @@ describe('공통 쉘·업무 홈 영어 완결성 (ADR-0063 2단계)', () => {
 
     expect(document.documentElement.lang).toBe('en');
     expect(screen.getByText('Skip to main content')).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Service areas' })).toBeInTheDocument();
     const nameMatches = screen.getAllByText('홍길동');
     expect(nameMatches.length).toBeGreaterThanOrEqual(2);
     for (const el of nameMatches) expect(el).toHaveAttribute('lang', 'ko');

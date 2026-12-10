@@ -97,7 +97,7 @@ export default function LogDashboardClient({
   systemLogsPromise: Promise<InitialSystemLogs>;
 }) {
   const initialSystemLogs = use(systemLogsPromise);
-  const { user } = useAuth();
+  const { user, loading: permissionPending } = useAuth();
   // 분류마다 반출 권한이 따로다(서버의 export operation 과 같은 권한). 화면 등록부가 읽도록 권한 코드를 리터럴로 적는다.
   const canExportByCategory: Record<LogCategoryId, boolean> = {
     SYS: canPermission(user, 'SYS_LOG_EXPORT'),
@@ -105,10 +105,26 @@ export default function LogDashboardClient({
     USR: canPermission(user, 'USER_LOG_EXPORT'),
     WEB: canPermission(user, 'WEB_LOG_EXPORT'),
   };
-  const [activeCategory, setActiveCategory] = useTabParam<LogCategoryId>(CATEGORY_IDS, 'SYS', {
+  // 분류마다 조회 권한도 따로다(서버의 목록 operation 과 같은 권한). 조회 권한이 없는 분류의 탭은 그리지 않는다 — 노출 판정일 뿐이고
+  // 인가는 서버가 분류마다 한다. 권한을 아직 모르면(사용자 확인 중) 어느 탭도 그리지 않고 조회하지 않는다.
+  const canReadByCategory: Record<LogCategoryId, boolean> = {
+    SYS: canPermission(user, 'SYS_LOG_READ'),
+    LGN: canPermission(user, 'LOGIN_LOG_READ'),
+    USR: canPermission(user, 'USER_LOG_READ'),
+    WEB: canPermission(user, 'WEB_LOG_READ'),
+  };
+  const readableCategories = logCategories.filter((cat) => canReadByCategory[cat.id]);
+  const hasReadableCategory = readableCategories.length > 0;
+  const [requestedCategory, setActiveCategory] = useTabParam<LogCategoryId>(CATEGORY_IDS, 'SYS', {
     paramName: 'cat',
     resetParams: TAB_RESET_PARAMS,
   });
+  // 숨긴 분류를 주소로 요청하면 보이는 첫 분류(SYS 가 보이면 SYS)를 연다. 보이는 분류가 없으면 요청한 값을 두되 조회하지 않는다.
+  // 첫 분류는 모듈 상수(CATEGORY_IDS, 탭 순서)를 색인으로 읽는다 — 렌더 중 호출 결과를 그대로 쓰면 React Compiler 가 바뀔 수 있는
+  // 값으로 보고 아래 useMemo 를 건너뛴다.
+  const activeCategory: LogCategoryId = canReadByCategory[requestedCategory]
+    ? requestedCategory
+    : CATEGORY_IDS[CATEGORY_IDS.findIndex((id) => canReadByCategory[id])] ?? requestedCategory;
   const [page, setPage] = usePageParam('page', PAGE_PRESERVED_PARAMS);
   // [2026-09-26 DIP B5 F3] 기간 프리셋과 페이지당 건수는 이 화면에서 마지막으로 고른 값을 기억한다(이 브라우저에만).
   const { pageSize, setPageSize, period, setPeriod } = useRememberedListConditions('logs-integrated', {
@@ -126,6 +142,7 @@ export default function LogDashboardClient({
 
   const { data, isLoading, isFetching, error, refetch } = useQuery<PageResponse<IntegratedLogRow>>({
     queryKey: ['admin-logs-integrated', activeCategory, page, searchKeyword, pageSize, periodToParams(period)],
+    enabled: hasReadableCategory,
     queryFn: async () => {
       // 시스템/로그인 로그 서비스는 `searchWrd`, 나머지는 `searchKeyword` 를 읽는다.
       // 둘 다 실어 보내야 카테고리 전환 후에도 검색어가 유실되지 않는다.
@@ -294,43 +311,49 @@ export default function LogDashboardClient({
       totalCount={error || data === undefined ? undefined : totalCount}
       actions={
         <>
-          <TabList
-            aria-label="로그 카테고리"
-            id="log-categories"
-            className="flex flex-wrap rounded-md border border-border p-0.5"
-          >
-            {logCategories.map((cat) => (
-              <Tab
-                key={cat.id}
-                id={`log-tab-${cat.id}`}
-                selected={activeCategory === cat.id}
-                aria-controls="log-tabpanel"
-                onClick={() => setActiveCategory(cat.id)}
-                className={cn(
-                  'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-3 text-xs font-bold transition-colors',
-                  activeCategory === cat.id ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                {cat.label}
-              </Tab>
-            ))}
-          </TabList>
+          {/* 보이는 분류가 없으면 탭 목록을 그리지 않는다 — 자식 없는 tablist 를 만들지 않는다. */}
+          {hasReadableCategory && (
+            <TabList
+              aria-label="로그 카테고리"
+              id="log-categories"
+              className="flex flex-wrap rounded-md border border-border p-0.5"
+            >
+              {readableCategories.map((cat) => (
+                <Tab
+                  key={cat.id}
+                  id={`log-tab-${cat.id}`}
+                  selected={activeCategory === cat.id}
+                  aria-controls="log-tabpanel"
+                  onClick={() => setActiveCategory(cat.id)}
+                  className={cn(
+                    'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-3 text-xs font-bold transition-colors',
+                    activeCategory === cat.id ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {cat.label}
+                </Tab>
+              ))}
+            </TabList>
+          )}
           {/*
             기존 '상세 검색' 버튼은 onClick 이 없는 死버튼이었다(고급 검색 화면 부재).
             삭제하고, 실제로 동작하는 재조회 버튼만 남긴다.
           */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => refetch()}
-            disabled={isFetching}
-            className="gap-2"
-          >
-            <RefreshCcw size={16} className={cn(isFetching && 'animate-spin')} aria-hidden="true" /> 새로고침
-          </Button>
+          {/* refetch() 는 enabled:false 를 무시하고 요청한다 — 보이는 분류가 없으면 금지된 조회를 보내지 않게 단추를 두지 않는다. */}
+          {hasReadableCategory && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="gap-2"
+            >
+              <RefreshCcw size={16} className={cn(isFetching && 'animate-spin')} aria-hidden="true" /> 새로고침
+            </Button>
+          )}
           {/* [2026-09-26 DIP C6] 전체 결과 xlsx — 개별 로그 화면과 같은 서버 export 를 지금 분류·검색어·기간으로 요청한다. */}
           {/* 반출은 주소 이동이라, 지금 분류의 반출 권한이 없으면 사유까지 적은 뒤 서버의 거부 응답 화면으로 떠난다 — 그 단추를 내지 않는다. */}
-          {canExportByCategory[activeCategory] && (
+          {hasReadableCategory && canExportByCategory[activeCategory] && (
             <Button variant="outline" size="sm" onClick={handleFullExport} className="gap-2">
               <FileDown size={16} aria-hidden="true" /> 전체 결과 엑셀 다운로드
             </Button>
@@ -364,32 +387,40 @@ export default function LogDashboardClient({
         </KeywordFilter>
       }
     >
-      <TabPanel id="log-tabpanel" aria-labelledby={`log-tab-${activeCategory}`}>
-        {/*
-          조회 실패를 "데이터 없음"으로 위장하지 않는다 — error/onRetry 를 전달해
-          실패는 오류 상태 + 다시 시도 버튼으로 노출한다.
-        */}
-        <StandardDataTable
-          accessibleLabel={`${activeLabel} 목록`}
-          columns={columns}
-          data={logs}
-          loading={isLoading}
-          error={error}
-          onRetry={() => refetch()}
-          onRowClick={(item) => setSelectedLog({ category: activeCategory, row: item })}
-          rowActionLabel={(item) => `${activeLabel} ${getLogIdentifier(item, activeCategory)} 상세 열기`}
-          rowActionText="상세 열기"
-          // 분류 이름 끝의 받침이 섞여 있어(사용자 활동·웹 로그) 조사를 이름에 붙이지 않는다.
-          emptyMessage={emptyResultMessage(searchKeyword, `조회된 ${activeLabel} 기록이 없습니다.`, hasAppliedPeriod(period))}
-          pagination={{
-            currentPage: page,
-            totalPages: Math.max(totalPages, 1),
-            onPageChange: setPage,
-            pageSize,
-          onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
-          }}
-        />
-      </TabPanel>
+      {hasReadableCategory ? (
+        <TabPanel id="log-tabpanel" aria-labelledby={`log-tab-${activeCategory}`}>
+          {/*
+            조회 실패를 "데이터 없음"으로 위장하지 않는다 — error/onRetry 를 전달해
+            실패는 오류 상태 + 다시 시도 버튼으로 노출한다.
+          */}
+          <StandardDataTable
+            accessibleLabel={`${activeLabel} 목록`}
+            columns={columns}
+            data={logs}
+            loading={isLoading}
+            error={error}
+            onRetry={() => refetch()}
+            onRowClick={(item) => setSelectedLog({ category: activeCategory, row: item })}
+            rowActionLabel={(item) => `${activeLabel} ${getLogIdentifier(item, activeCategory)} 상세 열기`}
+            rowActionText="상세 열기"
+            // 분류 이름 끝의 받침이 섞여 있어(사용자 활동·웹 로그) 조사를 이름에 붙이지 않는다.
+            emptyMessage={emptyResultMessage(searchKeyword, `조회된 ${activeLabel} 기록이 없습니다.`, hasAppliedPeriod(period))}
+            pagination={{
+              currentPage: page,
+              totalPages: Math.max(totalPages, 1),
+              onPageChange: setPage,
+              pageSize,
+            onPageSizeChange: (size) => { setPageSize(size); setPage(1); },
+            }}
+          />
+        </TabPanel>
+      ) : permissionPending ? (
+        <div aria-busy="true" />
+      ) : (
+        <p role="status" className="text-[length:var(--font-size-body)] text-muted-foreground">
+          로그 조회 권한이 없습니다. 필요하면 시스템 관리자에게 문의해 주세요.
+        </p>
+      )}
 
       {/* 로그 상세 인스펙터 */}
       <StandardModal

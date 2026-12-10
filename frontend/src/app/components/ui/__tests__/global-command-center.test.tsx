@@ -7,6 +7,8 @@ import { GlobalCommandCenter } from '../global-command-center';
 import { GlobalShortcutProvider } from '../global-shortcut-provider';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { pageInProjection } from '@/test-utils/projection';
+import ko from '../../../../../messages/ko.json';
+import en from '../../../../../messages/en.json';
 
 // 고정 메뉴의 경로 — 원본에서는 로그인만 요구하는 관리 화면이 게이트를 통과하는지를 함께 본다. 그 화면이 투영으로 빠진
 //   생성물에는 그런 관리 화면이 없으므로 관리 밖 core 경로로 본다(page 파일이 원장에 있고 실제로 없을 때다).
@@ -69,7 +71,7 @@ async function openFromTrigger(user: ReturnType<typeof userEvent.setup>) {
   const trigger = screen.getByRole('button', { name: '커맨드 센터 호출 위치' });
   trigger.focus();
   await user.keyboard('{Control>}k{/Control}');
-  await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' });
+  await screen.findByRole('dialog', { name: '빠른 이동' });
   return trigger;
 }
 
@@ -87,7 +89,10 @@ describe('GlobalCommandCenter accessibility contract', () => {
     renderCommandCenter();
     const { requestCommandCenter } = await import('@/lib/navigation/command-center-bridge');
     act(() => requestCommandCenter());
-    expect(await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '빠른 이동' })).toBeInTheDocument();
+    // 머리글 입구와 열린 대화상자가 같은 이름이어야 다른 기능을 연 것으로 들리지 않는다.
+    expect(ko.shell.commandCenterDialogLabel).toBe(ko.shell.quickNav);
+    expect(en.shell.commandCenterDialogLabel).toBe(en.shell.quickNav);
   });
 
   it('열린 명령센터도 메뉴 무효화 시 과거 항목을 감추고 회수된 응답을 반영한다', async () => {
@@ -177,7 +182,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
       .getByRole('option', { name: '업무 > 팀 업무 > 결재함 > 결재 이력' }));
     expect(mocks.push).toHaveBeenLastCalledWith('/approvals?tab=archive#list');
     await openFromTrigger(user);
-    fireEvent.change(screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' }), { target: { value: '결재 이력' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '빠른 이동 검색어' }), { target: { value: '결재 이력' } });
     await user.click(await screen.findByRole('option', { name: '업무 > 팀 업무 > 결재함 > 결재 이력' }));
     expect(mocks.push).toHaveBeenLastCalledWith('/approvals?tab=archive#list');
     expect(mocks.getHeadMenus).toHaveBeenCalledTimes(3);
@@ -237,7 +242,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     renderCommandCenter();
     await openFromTrigger(user);
     const query = '홍 길동 + & #';
-    const input = screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' });
+    const input = screen.getByRole('combobox', { name: '빠른 이동 검색어' });
     fireEvent.change(input, { target: { value: query } });
     expect(input).toHaveAttribute('maxlength', '200');
     await user.click(await screen.findByRole('option', { name: `"${query}" 통합 검색 — 게시글 제목·임직원·메뉴` }));
@@ -249,7 +254,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     renderCommandCenter();
     await openFromTrigger(user);
 
-    fireEvent.change(screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' }), { target: { value: '로그' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '빠른 이동 검색어' }), { target: { value: '로그' } });
 
     const options = await screen.findAllByRole('option');
     expect(options.map((option) => option.getAttribute('aria-label'))).toEqual([
@@ -262,7 +267,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     const user = userEvent.setup();
     renderCommandCenter();
     await openFromTrigger(user);
-    const input = screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' });
+    const input = screen.getByRole('combobox', { name: '빠른 이동 검색어' });
     // 모든 생성물에 있는 두 항목(로그아웃·통합 검색 제안) 사이를 오간다 — 협업 허브 바로가기는 쪽지 기능의 shell-links 기여라
     // 구성마다 있거나 없다(렌더 경로는 global-command-center.shell-links.test.tsx 가 가짜 레지스트리로 본다).
     fireEvent.change(input, { target: { value: '로그' } });
@@ -280,6 +285,20 @@ describe('GlobalCommandCenter accessibility contract', () => {
     expect(options[0]).toHaveAttribute('aria-selected', 'false');
   });
 
+  it('고른 항목은 크기·위치를 바꾸지 않고 면과 aria-selected 로만 말한다', async () => {
+    const user = userEvent.setup();
+    renderCommandCenter();
+    await openFromTrigger(user);
+    fireEvent.change(screen.getByRole('combobox', { name: '빠른 이동 검색어' }), { target: { value: '로그' } });
+    const [selected] = await screen.findAllByRole('option');
+    expect(selected).toHaveAttribute('aria-selected', 'true');
+
+    // 마우스를 올린 항목이 골라진다 — 고른 항목이나 그 안의 아이콘·화살표가 커지거나 밀려 들어오면 목록이 출렁인다.
+    const motionTokens = (element: Element) =>
+      (element.getAttribute('class') ?? '').split(/\s+/).filter((name) => /(^|:)-?(scale|translate-[xy])-/.test(name));
+    expect([selected!, ...Array.from(selected!.querySelectorAll('*'))].flatMap(motionTokens)).toEqual([]);
+  });
+
   /*
    * [2026-10-10] 방향키가 고르는 순서는 화면에 보이는 순서다. 결과는 분류(메뉴·시스템…)별로 묶어 그리는데, 종전에는
    *   고르는 순서가 [빠른 이동…, 메뉴…] 그대로라 메뉴가 있으면 '협업 통합 허브' 에서 한 번 내릴 때 바로 아래 메뉴가 아니라
@@ -290,7 +309,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     const user = userEvent.setup();
     renderCommandCenter();
     await openFromTrigger(user);
-    const input = screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' });
+    const input = screen.getByRole('combobox', { name: '빠른 이동 검색어' });
     await screen.findByRole('option', { name: '통합 검색 바로가기' });
     const options = screen.getAllByRole('option');
     expect(options.at(-1)).toHaveAccessibleName('로그아웃');
@@ -316,7 +335,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     const user = userEvent.setup();
     renderCommandCenter();
     await openFromTrigger(user);
-    fireEvent.change(screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' }), { target: { value: '로그' } });
+    fireEvent.change(screen.getByRole('combobox', { name: '빠른 이동 검색어' }), { target: { value: '로그' } });
     const options = await screen.findAllByRole('option');
     const scrollIntoView = vi.fn();
     options[1]!.scrollIntoView = scrollIntoView;
@@ -330,13 +349,13 @@ describe('GlobalCommandCenter accessibility contract', () => {
     const user = userEvent.setup();
     renderCommandCenter();
     await openFromTrigger(user);
-    const input = screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' });
+    const input = screen.getByRole('combobox', { name: '빠른 이동 검색어' });
     fireEvent.change(input, { target: { value: '로그' } });
     expect(await screen.findByRole('option', { name: '로그아웃' })).toHaveAttribute('aria-selected', 'true');
 
     fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
     expect(mocks.logout).not.toHaveBeenCalled();
-    expect(screen.getByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '빠른 이동' })).toBeInTheDocument();
 
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
@@ -349,7 +368,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     const user = userEvent.setup();
     render(<CommandCenterHarness queryClient={queryClient} />);
     await openFromTrigger(user);
-    const input = screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' });
+    const input = screen.getByRole('combobox', { name: '빠른 이동 검색어' });
     fireEvent.change(input, { target: { value: tooLong } });
     await waitFor(() => expect(mocks.getHeadMenus).toHaveBeenCalledOnce());
     expect(screen.queryAllByRole('option')).toHaveLength(0);
@@ -377,7 +396,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     try {
       const notPrevented = fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
       expect(notPrevented).toBe(true);
-      expect(screen.queryByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeNull();
+      expect(screen.queryByRole('dialog', { name: '빠른 이동' })).toBeNull();
     } finally {
       modal.remove();
     }
@@ -386,7 +405,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     let prevented = false;
     act(() => { prevented = !fireEvent.keyDown(window, { key: 'k', ctrlKey: true }); });
     expect(prevented).toBe(true);
-    expect(await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '빠른 이동' })).toBeInTheDocument();
   });
 
   it('비모달 Popover(머리글 계정 메뉴)가 열려 있어도 Ctrl+K 로 연다', async () => {
@@ -404,7 +423,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
 
     act(() => { fireEvent.keyDown(window, { key: 'k', ctrlKey: true }); });
 
-    expect(await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: '빠른 이동' })).toBeInTheDocument();
   });
 
   it('실제 모달 Dialog 가 열려 있으면 Ctrl+K 로 열지 않는다', async () => {
@@ -427,7 +446,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     const notPrevented = fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
 
     expect(notPrevented).toBe(true);
-    expect(screen.queryByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: '빠른 이동' })).toBeNull();
   });
 
   it('결과 상자의 높이 상한은 낮은 화면에서도 10rem 아래로 내려가지 않는다(넘치는 몫은 바깥 스크롤이 받는다)', async () => {
@@ -435,7 +454,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     renderCommandCenter();
     await openFromTrigger(user);
 
-    const results = screen.getByRole('listbox', { name: '커맨드 센터 결과' }).parentElement;
+    const results = screen.getByRole('listbox', { name: '빠른 이동 결과' }).parentElement;
     expect(results).toHaveClass('max-h-[min(500px,max(10rem,calc(100dvh-20rem)))]', 'overflow-y-auto');
   });
 
@@ -447,7 +466,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     document.body.appendChild(closed);
     try {
       act(() => { fireEvent.keyDown(window, { key: 'k', ctrlKey: true }); });
-      expect(await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' })).toBeInTheDocument();
+      expect(await screen.findByRole('dialog', { name: '빠른 이동' })).toBeInTheDocument();
     } finally {
       closed.remove();
     }
@@ -457,7 +476,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     const user = userEvent.setup();
     renderCommandCenter();
     await openFromTrigger(user);
-    fireEvent.change(screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' }), { target: { value: '한'.repeat(201) } });
+    fireEvent.change(screen.getByRole('combobox', { name: '빠른 이동 검색어' }), { target: { value: '한'.repeat(201) } });
     expect(screen.getByRole('alert')).toHaveTextContent('200자 이내');
     expect(screen.queryByRole('option', { name: /통합 검색/ })).not.toBeInTheDocument();
     expect(mocks.push).not.toHaveBeenCalled();
@@ -468,7 +487,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     renderCommandCenter();
     const trigger = await openFromTrigger(user);
 
-    const input = screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' });
+    const input = screen.getByRole('combobox', { name: '빠른 이동 검색어' });
     expect(input).toHaveFocus();
 
     const backdrop = screen.getByTestId('global-command-backdrop');
@@ -479,7 +498,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     fireEvent.click(backdrop);
 
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: '글로벌 커맨드 센터' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: '빠른 이동' })).not.toBeInTheDocument();
     });
     expect(trigger).toHaveFocus();
   });
@@ -489,7 +508,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     renderCommandCenter();
     const trigger = await openFromTrigger(user);
 
-    const input = screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' });
+    const input = screen.getByRole('combobox', { name: '빠른 이동 검색어' });
     // [DIP V9] combobox 패턴 — 결과 항목은 Tab 순서가 아니라 방향키와 aria-activedescendant 로 고른다.
     //   그래서 대화상자 안의 Tab 순환은 입력칸 하나에 머문다(밖으로 새지 않는 것이 이 테스트의 요지다).
     expect(screen.getByRole('option', { name: /로그아웃/ })).toHaveAttribute('tabindex', '-1');
@@ -504,7 +523,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     await user.keyboard('{Escape}');
 
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: '글로벌 커맨드 센터' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: '빠른 이동' })).not.toBeInTheDocument();
     });
     expect(trigger).toHaveFocus();
   });
@@ -519,7 +538,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     preconfiguredBackground.setAttribute('inert', 'preserve-this-value');
 
     await openFromTrigger(user);
-    const input = screen.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력' });
+    const input = screen.getByRole('combobox', { name: '빠른 이동 검색어' });
 
     expect(trigger).toHaveAttribute('aria-hidden', 'true');
     expect(trigger).toHaveAttribute('inert', '');
@@ -533,7 +552,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
 
     await user.keyboard('{Escape}');
     await waitFor(() => {
-      expect(screen.queryByRole('dialog', { name: '글로벌 커맨드 센터' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog', { name: '빠른 이동' })).not.toBeInTheDocument();
     });
 
     expect(trigger).not.toHaveAttribute('aria-hidden');

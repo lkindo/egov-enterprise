@@ -54,7 +54,7 @@ function ContentPageBreadcrumb({ title }: { title: string }) {
   return (
     // 위치 표시는 화면 주소와 메뉴를 읽는 클라이언트 잎이다. 정적 렌더가 깨지지 않게 같은 높이의 자리로 감싼다(PageHeader 와 같다).
     <div className="[&>nav]:mb-3">
-      <Suspense fallback={<div className="mb-3 h-[46px]" aria-hidden="true" />}>
+      <Suspense fallback={<div className="mb-3 h-5" aria-hidden="true" />}>
         <DynamicBreadcrumb customItems={[{ name: '안내 페이지', href: LIST_ROUTE }, { name: title }]} currentLabel={title} />
       </Suspense>
     </div>

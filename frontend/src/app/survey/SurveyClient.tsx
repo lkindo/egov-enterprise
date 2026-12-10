@@ -54,7 +54,7 @@ export default function SurveyClient() {
         return (
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge
-              variant={status === 'active' ? 'success' : status === 'closed' ? 'secondary' : 'outline'}
+              variant={status === 'active' ? 'success-soft' : status === 'closed' ? 'secondary' : 'outline'}
               className="text-xs font-bold"
             >
               {SURVEY_STATUS_LABEL[status]}

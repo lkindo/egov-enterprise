@@ -34,6 +34,16 @@ describe('AppNotificationDrawer 필터', () => {
     await userEvent.click(screen.getByRole('button', { name: '읽지 않음' }));
     expect(screen.getByText('최근 알림 가운데 읽지 않은 알림이 없습니다')).toBeInTheDocument();
   });
+
+  // 서랍 뒤 막은 공용 대화상자 막과 같은 어두운 막이다 — 밝은 막·흐림을 쓰지 않는다.
+  it('배경막은 흐림 없는 어두운 막이다', () => {
+    render(<AppNotificationDrawer isOpen notifications={notifications} {...handlers} />);
+    // 서랍 본문은 right-0 top-0 bottom-0 이라 inset-0 은 막 하나다.
+    const overlay = document.querySelector('.fixed.inset-0[data-state="open"]');
+    expect(overlay).toHaveClass('bg-black/40', 'dark:bg-black/60');
+    expect(overlay).not.toHaveClass('backdrop-blur-sm');
+    expect(overlay).not.toHaveClass('bg-background/80');
+  });
 });
 
 /**

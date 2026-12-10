@@ -15,6 +15,8 @@ import AdministCodeClient from '../codes/administ/AdministCodeClient';
 import InstitutionCodeClient from '../codes/institution/InstitutionCodeClient';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { useAuth } from '@/contexts/AuthContext';
+import { canPermission } from '@/lib/auth/permissions';
 
 /**
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 탭 하나만 실어 보낸다.
@@ -62,7 +64,17 @@ export default function CommonCodeHubClient({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const activeTab = resolveTab(searchParams.get('tab'));
+  const { user } = useAuth();
+  // 행정·기관 탭은 그 목록 조회의 서버 권한(ADMCODE_READ·INST_CODE_READ)이 있을 때만 그린다. 표준 코드 탭의 조회 권한(CODE_READ)은
+  // 이 화면의 진입 권한이라 늘 그린다. 노출 판정일 뿐이고 인가는 서버가 조회마다 한다.
+  const readableTabs: Record<CodeHubTab, boolean> = {
+    STANDARD: true,
+    ADMINIST: canPermission(user, 'ADMCODE_READ'),
+    INSTITUTION: canPermission(user, 'INST_CODE_READ'),
+  };
+  const requestedTab = resolveTab(searchParams.get('tab'));
+  // 숨긴 탭을 주소로 요청하면 모르는 값처럼 표준 코드 탭을 연다(게시판 운영 화면과 같은 규칙).
+  const activeTab: CodeHubTab = readableTabs[requestedTab] ? requestedTab : 'STANDARD';
   const restoreTabFocusRef = useRef(false);
 
   const setActiveTab = useCallback((tab: CodeHubTab) => {
@@ -93,22 +105,26 @@ export default function CommonCodeHubClient({
         active={activeTab === 'STANDARD'}
         onClick={() => setActiveTab('STANDARD')}
       />
-      <HubTabButton
-        id="code-hub-tab-administ"
-        panelId="code-hub-panel"
-        icon={MapPin}
-        label="행정 표준"
-        active={activeTab === 'ADMINIST'}
-        onClick={() => setActiveTab('ADMINIST')}
-      />
-      <HubTabButton
-        id="code-hub-tab-institution"
-        panelId="code-hub-panel"
-        icon={Building2}
-        label="기관 코드"
-        active={activeTab === 'INSTITUTION'}
-        onClick={() => setActiveTab('INSTITUTION')}
-      />
+      {readableTabs.ADMINIST && (
+        <HubTabButton
+          id="code-hub-tab-administ"
+          panelId="code-hub-panel"
+          icon={MapPin}
+          label="행정 표준"
+          active={activeTab === 'ADMINIST'}
+          onClick={() => setActiveTab('ADMINIST')}
+        />
+      )}
+      {readableTabs.INSTITUTION && (
+        <HubTabButton
+          id="code-hub-tab-institution"
+          panelId="code-hub-panel"
+          icon={Building2}
+          label="기관 코드"
+          active={activeTab === 'INSTITUTION'}
+          onClick={() => setActiveTab('INSTITUTION')}
+        />
+      )}
     </TabList>
   );
 

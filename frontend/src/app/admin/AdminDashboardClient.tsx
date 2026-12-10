@@ -336,10 +336,10 @@ export default function AdminDashboardClient() {
       )}
 
       {canReadSystemLog && (
-        <div className="rounded-lg bg-card border border-border shadow-sm p-6 md:p-8 flex flex-col gap-6">
+        <div className="rounded-lg bg-card border border-border p-6 md:p-8 flex flex-col gap-6">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="p-2 bg-surface-inverse rounded-lg text-surface-inverse-foreground shadow-xl">
+              <div className="p-2 bg-surface-inverse rounded-lg text-surface-inverse-foreground">
                 <Clock size={18} />
               </div>
               <div>
@@ -448,7 +448,7 @@ function DashboardStatCard({
             (axe 4.14 label-content-name-mismatch, WCAG 2.5.3) — 화면 낭독기도 숫자를 듣지 못했다. */}
         <Link href={link}>
           <div
-            className="p-4 md:p-5 h-full rounded-md bg-card border border-border hover:border-primary/30 hover:shadow-md transition-all cursor-pointer group"
+            className="p-4 md:p-5 h-full rounded-md bg-card border border-border hover:border-primary/30 transition-colors cursor-pointer group"
           >
             {body}
             <span className="sr-only">, 상세 화면으로 이동</span>

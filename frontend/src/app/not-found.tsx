@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'use-intl';
 import { Home, ArrowLeft, Search } from 'lucide-react';
 import { TranslatedScreen, usePreferredLocale } from '@/i18n/LocaleBoundary';
-import { buttonVariants } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const noSubscribe = () => () => {};
@@ -24,10 +24,10 @@ function NotFoundContent() {
 
             <div className="max-w-md w-full bg-background/60 backdrop-blur-xl border-2 border-primary/5 rounded-lg p-10 shadow-2xl shadow-primary/5 text-center space-y-8 animate-in fade-in zoom-in-95 duration-700">
                 <div className="relative inline-block">
-                    <div className="w-24 h-24 bg-primary/10 rounded-lg flex items-center justify-center mx-auto rotate-6 transition-transform hover:rotate-0 duration-500">
+                    <div className="w-24 h-24 bg-primary/10 rounded-lg flex items-center justify-center mx-auto">
                         <Search className="text-primary" size={40} />
                     </div>
-                    <div className="absolute -bottom-2 -right-2 bg-destructive text-white text-sm font-bold px-3 py-1 rounded-lg shadow-lg">
+                    <div className="absolute -bottom-2 -right-2 bg-destructive text-destructive-foreground text-sm font-bold px-3 py-1 rounded-lg shadow-lg">
                         404
                     </div>
                 </div>
@@ -41,16 +41,16 @@ function NotFoundContent() {
                 </div>
 
                 <div className={cn('grid gap-4 pt-4', canGoBack ? 'grid-cols-2' : 'grid-cols-1')}>
-                    {canGoBack && <button
+                    {canGoBack && <Button
                         type="button"
+                        variant="outline"
                         onClick={() => window.history.back()}
-                        className={cn(buttonVariants({ variant: "outline", size: "lg" }), "rounded-lg h-[var(--control-h)] font-bold border-2 gap-2")}
                     >
                         <ArrowLeft size={18} aria-hidden="true" /> {t('goBack')}
-                    </button>}
+                    </Button>}
                     <Link
                         href="/"
-                        className={cn(buttonVariants({ size: "lg" }), "rounded-lg h-11 font-bold shadow-xl shadow-primary/20 gap-2")}
+                        className={buttonVariants()}
                     >
                         <Home size={18} aria-hidden="true" /> {t('goHome')}
                     </Link>

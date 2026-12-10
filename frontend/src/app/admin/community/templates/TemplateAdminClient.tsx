@@ -490,7 +490,7 @@ export default function TemplateAdminClient({
               disabled={loading || isAdding}
               aria-busy={isAdding || undefined}
               aria-label={isAdding ? (editingId ? '템플릿 수정 중' : '템플릿 등록 중') : (editingId ? '템플릿 저장' : '템플릿 등록')}
-              className="px-14 bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-sm tracking-[0.2em] shadow-xl hover:bg-primary hover:text-primary-foreground transition-all hover:-translate-y-1 active:scale-95 flex items-center gap-3 flex-1"
+              className="px-14 bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground rounded-lg font-bold text-sm tracking-[0.2em] shadow-xl hover:bg-primary hover:text-primary-foreground transition-colors flex items-center gap-3 flex-1"
             >
               {isAdding ? <RefreshCcw size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
               {isAdding ? (editingId ? '수정 중...' : '등록 중...') : (editingId ? '템플릿 저장' : '템플릿 등록')}

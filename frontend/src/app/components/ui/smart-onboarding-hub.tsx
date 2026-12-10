@@ -101,7 +101,7 @@ export function SmartOnboardingHub() {
     {
       title: t('onboardingTour1Title'),
       description: t('onboardingTour1Desc'),
-      icon: <Sparkles className="text-primary animate-pulse" size={40} />
+      icon: <Sparkles className="text-primary" size={40} />
     },
     {
       title: t('onboardingTour2Title'),
@@ -159,12 +159,12 @@ export function SmartOnboardingHub() {
           previousFocusRef.current?.focus();
           previousFocusRef.current = null;
         }}
-        className="max-w-4xl sm:max-w-4xl w-full bg-surface-inverse text-surface-inverse-foreground border border-surface-inverse-border rounded-lg shadow-[0_50px_100px_-20px_rgba(0,0,0,0.5)] max-h-[90dvh] overflow-y-auto p-0 flex flex-col md:flex-row md:min-h-[500px] gap-0"
+        className="max-w-4xl sm:max-w-4xl w-full bg-surface-inverse text-surface-inverse-foreground border border-surface-inverse-border rounded-lg max-h-[90dvh] overflow-y-auto p-0 flex flex-col md:flex-row md:min-h-[500px] gap-0"
       >
         {/* Progress Strip */}
         <div className="absolute top-0 left-0 w-full h-1 flex px-10 pt-4 gap-2 z-20">
           {steps.map((_, idx) => (
-            <div key={idx} className={cn("h-1 rounded-lg flex-1 transition-all duration-700", idx <= currentStep ? "bg-primary shadow-[0_0_10px_rgba(59,130,246,0.5)]" : "bg-surface-inverse-border")} />
+            <div key={idx} className={cn("h-1 rounded-lg flex-1 transition-all duration-700", idx <= currentStep ? "bg-primary" : "bg-surface-inverse-border")} />
           ))}
         </div>
 
@@ -178,10 +178,6 @@ export function SmartOnboardingHub() {
                 {steps[currentStep]?.icon}
               </div>
             </div>
-          </div>
-          <div className="absolute bottom-10 left-10 flex items-center gap-3">
-            <div className="w-2 h-2 rounded-full bg-primary animate-ping" />
-            <span className="text-xs font-bold text-surface-inverse-muted">{t('onboardingSpotlight')}</span>
           </div>
         </div>
 
@@ -232,12 +228,12 @@ export function SmartOnboardingHub() {
 
             <div className="flex gap-3">
               {currentStep < steps.length - 1 ? (
-                <Button onClick={nextStep} className="rounded-lg font-bold px-10 bg-primary text-primary-foreground shadow-[0_15px_30px_-5px_rgba(59,130,246,0.3)] hover:scale-[1.05] active:scale-95 transition-all gap-3">
+                <Button onClick={nextStep} className="rounded-lg font-bold px-10 bg-primary text-primary-foreground transition-colors gap-3">
                   {currentStep === 0 ? t('onboardingStartTour') : t('onboardingNextFeature')} <ArrowRight size={18} />
                 </Button>
               ) : (
                 // 기본 변형의 호버 면(primary 계열)을 덮는다 — 남겨 두면 호버 때 초록이 파랑으로 바뀌고 다크에서 글자 대비가 4.5:1 아래다.
-                <Button onClick={handleComplete} className="rounded-lg font-bold px-12 bg-success text-success-foreground hover:bg-success/90 shadow-[0_15px_30px_-5px_rgba(16,185,129,0.3)] hover:scale-[1.05] active:scale-95 transition-all gap-3">
+                <Button onClick={handleComplete} className="rounded-lg font-bold px-12 bg-success text-success-foreground hover:bg-success/90 transition-colors gap-3">
                   {t('onboardingFinish')} <CheckCircle2 size={18} />
                 </Button>
               )}

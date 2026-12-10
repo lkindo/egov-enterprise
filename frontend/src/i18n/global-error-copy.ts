@@ -20,8 +20,8 @@ export const GLOBAL_ERROR_COPY: Readonly<Record<AppLocale, GlobalErrorCopy>> = {
     description: '예상치 못한 문제가 발생하여 화면을 표시할 수 없습니다.',
     hiddenNotice: '오류 세부 정보는 안전하게 숨겨졌습니다.',
     referenceLabel: '문의할 때 오류 참조 번호를 알려 주세요:',
-    // 단추는 reset() 으로 화면을 다시 그려 볼 뿐 시스템을 되돌리지 않는다 — 일반 오류 화면의 재시도 이름(error.retryFull)과 같다.
-    retry: '다시 시도하기',
+    // 단추는 reset() 으로 화면을 다시 그려 볼 뿐 시스템을 되돌리지 않는다 — 다른 오류 화면의 재시도 이름(common.retry·error.retryFull)과 같다.
+    retry: '다시 시도',
   },
   en: {
     title: 'Critical system error',

@@ -180,7 +180,7 @@ describe('TabList · Tab · TabPanel', () => {
 });
 
 describe('StandardTabs', () => {
-  it('탭 역할·id·aria-controls 를 갖고, 고른 탭은 토큰 색(text-primary-foreground)을 쓴다', () => {
+  it('탭 역할·id·aria-controls 를 갖고, 고른 탭은 연한 틴트에 굵은 글자이며 나머지는 보통 굵기다', () => {
     const onChange = vi.fn();
     render(
       <StandardTabs
@@ -193,16 +193,42 @@ describe('StandardTabs', () => {
       />,
     );
     const all = screen.getByRole('tab', { name: '전체 3건' });
-    expect(screen.getByRole('tablist', { name: '결과 구분' })).toBeInTheDocument();
+    // 탭 목록 틀은 떠 있는 층이 아닌 평면 상자라 그림자를 두지 않는다.
+    expect(screen.getByRole('tablist', { name: '결과 구분' })).not.toHaveClass('shadow-sm');
     expect(all).toHaveAttribute('id', standardTabId('search', 'all'));
     expect(all).toHaveAttribute('aria-selected', 'true');
     expect(all).toHaveAttribute('aria-controls', 'search-panel');
     expect(all).not.toHaveAttribute('aria-pressed');
-    expect(all.className).toContain('text-primary-foreground');
+    expect(all).toHaveClass('bg-primary/10', 'font-bold', 'text-foreground');
+    expect(all).not.toHaveClass('bg-primary');
+    expect(all).not.toHaveClass('text-primary-foreground');
+    expect(all).not.toHaveClass('shadow-md');
+    const users = screen.getByRole('tab', { name: '임직원' });
+    expect(users).toHaveClass('font-medium', 'text-muted-foreground', 'hover:bg-muted', 'hover:text-foreground');
+    expect(users).not.toHaveClass('font-bold');
     expect(all.className).not.toMatch(/\btext-white\b/);
 
     fireEvent.keyDown(all, { key: 'ArrowRight' });
     expect(onChange).toHaveBeenCalledWith('users');
+  });
+
+  // 틴트 면은 바탕과 거의 같아 단서가 못 된다 — 고른 탭의 아이콘만 primary 로 칠해 굵기와 함께 색 밖 단서를 둔다.
+  it('고른 탭의 아이콘만 primary 표식이다', () => {
+    render(
+      <StandardTabs
+        items={[
+          { id: 'all', label: '전체', icon: <svg data-testid="icon-all" /> },
+          { id: 'users', label: '임직원', icon: <svg data-testid="icon-users" /> },
+        ]}
+        activeTab="all"
+        onChange={vi.fn()}
+        label="결과 구분"
+        idPrefix="search"
+        panelId="search-panel"
+      />,
+    );
+    expect(screen.getByTestId('icon-all').parentElement).toHaveClass('text-primary');
+    expect(screen.getByTestId('icon-users').parentElement).not.toHaveClass('text-primary');
   });
 
   it('알약 목록은 좁은 폭에서 줄을 바꾸고(호출자 클래스와 합쳐도 유지), 밑줄 목록은 한 줄을 유지한다', () => {

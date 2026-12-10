@@ -64,6 +64,9 @@ selector가 어긋나면 fail-closed한다. `decisionRef`는 `search-input`에�
 5. `startDate`·`endDate` 는 화면에서 타이핑할 수 없다(Popover 안 Calendar 두 개). **[조사]**
    그리고 2026-09-05 에 **URL 읽기 경로의 검증 부재를 고쳤다** — 종전에는 `?startDate=bogus` 가
    SSR 을 죽였다. 이제 `fromQueryDate` 가 왕복 검증으로 거른다. **[직접 확인 — 이 PR]**
+   ⚠ **2026-12-10 정정:** 소유자 지시로 기간 조건을 달력 팝오버에서 브라우저 날짜 칸 두 개로 바꿨다. 이제 타이핑할 수 있지만 칸이 내는 값은
+   `YYYY-MM-DD` 날짜뿐이고 자유 글자가 들어가지 않는다. 화면은 온전한 날짜만 상태로 올리고(연도를 다 치기 전의 값은 올리지 않는다),
+   한쪽만 고른 기간을 그대로 받으며, URL 읽기 경로의 왕복 검증은 그대로다.
 
 ⚠ 서명 전 확인할 것: 이 부류 안 6 record 는 census 가 `deny-until-reviewed` 로 매겨 두었는데,
 그것은 **발견된 위험이 아니라 이름 화이트리스트 부작용**이다(`CANDIDATE_VIEW_STATE_NAMES` 에

@@ -275,7 +275,11 @@ describe('사이드바 메뉴 조회 상태', () => {
     await screen.findByText('사용할 수 없는 즐겨찾기 1개가 보관되어 있습니다.');
     await userEvent.click(screen.getByRole('button', { name: '메뉴 열기' }));
     await userEvent.click(cleanupButton());
-    await confirmDialog();
+    const dialog = await confirmDialog();
+    // 서랍에서 연 확인 창으로 초점이 가도 서랍은 열린 채이고 확인 창의 초점을 빼앗지 않는다.
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: '취소' })).toHaveFocus());
+    // 확인 창이 열린 동안 바깥은 aria-hidden 이라 숨은 요소까지 찾는다.
+    expect(screen.getByRole('button', { name: '메뉴 열기', hidden: true })).toHaveAttribute('aria-expanded', 'true');
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: '메뉴 열기' })).toHaveAttribute('aria-expanded', 'true');

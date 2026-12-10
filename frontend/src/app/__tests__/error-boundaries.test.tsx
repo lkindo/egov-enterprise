@@ -75,7 +75,7 @@ describe('application error boundaries', () => {
     );
 
     expect(screen.queryByText('ERR-42', { exact: false })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /홈으로 돌아가기/ })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: /홈으로 이동$/ })).toHaveAttribute('href', '/');
     // '기술 지원 문의' 는 도움말 기능의 셸 링크 기여다(슬롯 단계 PR-6) — 도움말이 빠진 생성물에는 안내와 링크가 함께 없어야 한다.
     if (inProjection('frontend/src/extensions/help/shell-links.ts')) {
       expect(screen.getByText('문제가 지속된다면 기술 지원팀에 문의하세요')).toBeInTheDocument();
@@ -84,7 +84,7 @@ describe('application error boundaries', () => {
       expect(screen.queryByText('문제가 지속된다면 기술 지원팀에 문의하세요')).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /기술 지원 문의하기/ })).not.toBeInTheDocument();
     }
-    fireEvent.click(screen.getByRole('button', { name: /다시 시도하기/ }));
+    fireEvent.click(screen.getByRole('button', { name: /다시 시도$/ }));
     expect(refetch).not.toHaveBeenCalled();
     expect(reset).toHaveBeenCalled();
   });
@@ -180,7 +180,7 @@ describe('application error boundaries', () => {
   it('global-error 는 루트 레이아웃 대신 그려지므로 스스로 main 랜드마크를 두고, 재시도 이름은 실제 동작(다시 그리기)을 말한다', () => {
     const view = renderGlobalError(Object.assign(new Error('failure'), { digest: '3441716416' }));
     const main = view.getByRole('main');
-    const retryButton = view.getByRole('button', { name: /다시 시도하기/ });
+    const retryButton = view.getByRole('button', { name: /다시 시도$/ });
 
     expect(main).toContainElement(view.getByRole('heading', { level: 1 }));
     expect(main).toContainElement(retryButton);
@@ -213,15 +213,51 @@ describe('application error boundaries', () => {
       **`/admin` 게이트 밖**이라 권한 판정 자체를 거치지 않는다 — 403 복구 목적지로 더 안전하다.
       값만 보지 않고 성질(게이트 밖)도 함께 고정한다.
     */
-    const landing = screen.getByRole('link', { name: '메인으로' });
+    const landing = screen.getByRole('link', { name: '홈으로 이동' });
     expect(landing).toHaveAttribute('href', '/');
     expect(landing.getAttribute('href')?.startsWith('/admin')).toBe(false);
+  });
+
+  // 오류 화면의 동작은 공용 Button 의 기본 크기(밀도 토큰 높이)로 그린다. 재시도는 파괴 동작이 아니라 위험 색을 쓰지 않는다.
+  it('루트 오류 화면의 재시도·홈 이동은 공용 Button 기본 크기이고 재시도는 위험 색이 아니다', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ErrorBoundary error={new Error('failure')} reset={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const retry = screen.getByRole('button', { name: /다시 시도/ });
+    const home = screen.getByRole('link', { name: /홈으로/ });
+
+    expect(retry).toHaveAttribute('data-slot', 'button');
+    expect(retry).not.toHaveClass('bg-destructive');
+    expect(retry).not.toHaveClass('text-white');
+    for (const action of [retry, home]) {
+      expect(action).toHaveClass('h-[var(--control-h)]');
+      expect(action).not.toHaveClass('h-10');
+    }
+    // 오류 아이콘은 반복해 튀지 않는다 — 상태는 제목과 설명이 말한다.
+    expect(screen.getByTestId('icon-alertcircle').closest('div')).not.toHaveClass('animate-bounce');
+  });
+
+  it.each([
+    ['403', Object.assign(new Error('Forbidden'), { status: 403 }), 'icon-shield', /^이전으로$/],
+    ['500', Object.assign(new Error('Server fault'), { status: 500 }), 'icon-alerttriangle', /^다시 시도$/],
+  ] as const)('관리 오류 %s 의 아이콘은 위험 토큰 면이고 동작 단추는 공용 Button 이다', (_label, error, iconId, actionName) => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AdminError error={error} reset={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    const iconBox = screen.getByTestId(iconId).closest('div');
+    expect(iconBox).toHaveClass('bg-destructive/10', 'text-destructive-emphasis');
+    expect(iconBox?.className).not.toMatch(/\b(?:bg|text)-(?:red|rose)-\d/);
+    expect(screen.getByRole('button', { name: actionName })).toHaveAttribute('data-slot', 'button');
   });
 
   // 첫 조회의 5xx 는 전역 throwOnError 로 경계에 오른다. react-query 의 오류 초기화 표지를 켜지 않고 다시 마운트하면 조회는
   //   다시 묻지 않고(retryOnMount=false) 캐시의 같은 오류를 곧바로 다시 던진다 — "다시 시도"가 캐시가 지워질 때까지 헛돈다.
   it.each([
-    ['app/error.tsx', ErrorBoundary, /다시 시도하기/],
+    ['app/error.tsx', ErrorBoundary, /다시 시도$/],
     ['app/admin/error.tsx', AdminError, /^다시 시도$/],
   ] as const)('%s 의 다시 시도는 경계로 오른 조회를 서버에 다시 묻는다', async (_file, RouteError, retryName) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);

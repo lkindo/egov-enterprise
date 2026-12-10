@@ -15,7 +15,7 @@ import { HelpCircle, MessageCircle, ChevronDown, PlusCircle, BookOpen, FileText 
 import { HelpGuideList, GUIDE_TAB_COPY, type GuideTab } from './HelpGuideList';
 import { cn } from '@/lib/utils';
 import { StandardDataTable } from '@/app/components/ui/standard-data-table';
-import { StatusBadge } from '@/components/ui/status-badge';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PagePagination } from '@/components/common/PagePagination';
@@ -262,12 +262,15 @@ export default function HelpClient() {
     },
     {
       header: '상태',
-      accessor: (item: QNA) => (
-        <StatusBadge
-          status={isQnaSolved(item.qnaSttsCd) ? 'Y' : 'R'}
-          labels={{ Y: QNA_STATUS_LABELS.SOLVED, R: QNA_STATUS_LABELS.OPEN }}
-        />
-      )
+      // 표 칸이라 연한 변형으로 그린다(badge.tsx) — StatusBadge 는 채움이다.
+      accessor: (item: QNA) => {
+        const solved = isQnaSolved(item.qnaSttsCd);
+        return (
+          <Badge variant={solved ? 'success-soft' : 'info-soft'} className="px-2.5 font-semibold">
+            {solved ? QNA_STATUS_LABELS.SOLVED : QNA_STATUS_LABELS.OPEN}
+          </Badge>
+        );
+      },
     }
   ];
 
@@ -381,7 +384,7 @@ export default function HelpClient() {
               <EmptyStateDisplay message={emptyResultMessage(searchKeyword, "등록된 자주 묻는 질문이 없습니다.")} className="bg-card border-2 border-dashed border-border" />
             ) : (
               faqs.map((faq) => (
-                <div key={faq.faqId} className="bg-card border-2 border-border/40 rounded-lg overflow-hidden transition-all hover:shadow-2xl hover:shadow-primary/5 hover:border-primary/20 scale-100 hover:scale-[1.005]">
+                <div key={faq.faqId} className="bg-card border-2 border-border/40 rounded-lg overflow-hidden transition-colors hover:border-primary/20">
                   <button
                     id={`faq-question-${faq.faqId}`}
                     aria-controls={`faq-answer-${faq.faqId}`}

@@ -7,8 +7,6 @@ export class SurveyPage {
     readonly titleInput: Locator;
     readonly submitButton: Locator;
     readonly searchInput: Locator;
-    readonly startDateTrigger: Locator;
-    readonly endDateTrigger: Locator;
 
     constructor(page: Page) {
         this.page = page;
@@ -16,9 +14,6 @@ export class SurveyPage {
         this.titleInput = page.locator('#pollNm, input[placeholder*="주제"]');
         this.submitButton = page.getByRole('button', { name: /설문 등록 완료|등록|저장/ });
         this.searchInput = page.locator('input[placeholder*="검색"]');
-        // Selectors for date triggers by index, resilient to text changes
-        this.startDateTrigger = page.locator('button:has(svg.lucide-calendar)').nth(0);
-        this.endDateTrigger = page.locator('button:has(svg.lucide-calendar)').nth(1);
     }
 
     async gotoManage() {

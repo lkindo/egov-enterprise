@@ -86,9 +86,6 @@ export function GaugeChart({ value, title, unit = '%', color, className }: Gauge
 
   return (
     <div className={cn('flex flex-col items-center justify-center relative p-6 bg-card border rounded-lg shadow-sm overflow-hidden group', className)}>
-      <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-100 transition-opacity">
-        <div className="w-2 h-2 rounded-full bg-primary animate-ping" />
-      </div>
       <div className="w-full h-[180px] relative flex items-center justify-center">
         <svg
           viewBox="0 0 200 115"
@@ -121,7 +118,7 @@ export function GaugeChart({ value, title, unit = '%', color, className }: Gauge
         </div>
       </div>
       {measured !== null && measured > 90 && (
-        <div className="mt-2 px-3 py-1 bg-destructive/10 text-destructive-emphasis text-xs font-bold rounded-lg animate-pulse">
+        <div className="mt-2 px-3 py-1 bg-destructive/10 text-destructive-emphasis text-xs font-bold rounded-lg">
           임계치 초과
         </div>
       )}

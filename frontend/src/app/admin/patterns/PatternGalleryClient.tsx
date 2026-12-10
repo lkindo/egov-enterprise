@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
-import { StatusBadge } from '@/components/ui/status-badge';
+import { Badge, type BadgeVariant } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
@@ -63,13 +63,21 @@ const STATUS_OPTIONS = [
   { value: 'C', label: '완료' },
 ];
 
+/** 표 칸의 상태 표지는 연한 변형으로 그린다(badge.tsx). 이름은 위 조회 조건과 같다. */
+const STATUS_BADGE: Record<SampleRequest['status'], { label: string; variant: BadgeVariant }> = {
+  Y: { label: '승인', variant: 'success-soft' },
+  N: { label: '반려', variant: 'destructive-soft' },
+  R: { label: '대기', variant: 'info-soft' },
+  C: { label: '완료', variant: 'muted' },
+};
+
 const columns: Column<SampleRequest>[] = [
   // G4 — 첫 열은 상세로 갈 수 있는 식별 정보다. 표본에는 상세 화면이 없으므로 링크 대신
   // 식별자만 두고, 실제 화면에서는 이 자리에 상세 링크가 들어간다는 사실을 문서로 남긴다.
   { header: '요청번호', accessor: 'reqNo', sortKey: 'reqNo', className: 'font-mono whitespace-nowrap' },
   { header: '제목', accessor: 'title', sortKey: 'title' },
   { header: '담당부서', accessor: 'dept', sortKey: 'dept' },
-  { header: '상태', accessor: (item) => <StatusBadge status={item.status} /> },
+  { header: '상태', accessor: (item) => <Badge variant={STATUS_BADGE[item.status].variant} className="px-2.5 font-semibold">{STATUS_BADGE[item.status].label}</Badge> },
   { header: '요청일', accessor: 'requestedAt', sortKey: 'requestedAt', className: 'whitespace-nowrap' },
   // G6 — 양적 데이터는 우측 정렬한다.
   {
@@ -118,7 +126,7 @@ export default function PatternGalleryClient() {
   return (
     <div className="space-y-10">
       <header className="space-y-2">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">업무 화면 패턴 갤러리</h1>
+        <h1 className="text-xl font-bold tracking-tight text-foreground">업무 화면 패턴 갤러리</h1>
         <p className="text-[length:var(--font-size-body)] text-muted-foreground">
           A1 조회형 목록, A2 마스터-디테일과 A3 인라인 편집, A7 현황 + 원본 표를 실제 디자인 토큰과 셸로 보입니다.
         </p>

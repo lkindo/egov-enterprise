@@ -212,7 +212,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
       <DialogPrimitive.Portal>
         {/* 배경 오버레이 */}
         <DialogPrimitive.Overlay 
-          className="fixed inset-0 z-[1000] bg-background/80 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
+          className="fixed inset-0 z-[1000] bg-black/40 dark:bg-black/60 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0"
         />
 
         {/* 알림 드로어 */}
@@ -230,7 +230,7 @@ export function AppNotificationDrawer({ isOpen, onClose, notifications, onMarkRe
             event.preventDefault();
             opener.focus({ preventScroll: true });
           }}
-          className="fixed right-0 top-0 bottom-0 z-[1000] h-full w-full max-w-md border-l border-border bg-card text-card-foreground shadow-[-40px_0_80px_rgba(0,0,0,0.1)] overflow-hidden flex flex-col focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right duration-300"
+          className="fixed right-0 top-0 bottom-0 z-[1000] h-full w-full max-w-md border-l border-border bg-card text-card-foreground shadow-lg overflow-hidden flex flex-col focus:outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right duration-300"
         >
           {/* 접근성 준수를 위한 타이틀/설명 (화면 비표시) */}
           <DialogPrimitive.Title className="sr-only">{t('notifCenterTitle')}</DialogPrimitive.Title>

@@ -24,10 +24,10 @@ export function NavBookmarkToggle({ menuNo, menuNm }: { menuNo: number; menuNm: 
       onClick={() => void toggle()}
       className={cn(
         'absolute right-2 top-1/2 flex min-h-7 min-w-7 -translate-y-1/2 items-center justify-center rounded-md transition-opacity',
-        // 다크의 활성·호버 행은 accent 면이라 primary 별·고리가 3:1 에 못 미친다(krds) — 다크는 그 면의 전경색을 쓴다.
-        'focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary dark:focus-visible:ring-accent-foreground',
+        // 켜진 별과 초점 고리는 primary 다 — 행 면(card·현재 위치 틴트·호버 muted) 위에서 두 프로필·두 모드 모두 3:1 이상이다.
+        'focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary',
         // [2026-10-01] 마우스가 없는 기기(hover:none)에서는 늘 보인다 — 종전에는 보이지 않는 채로 터치에 토글됐다.
-        isBookmarked ? 'opacity-100 text-primary dark:text-accent-foreground' : 'opacity-0 text-muted-foreground group-hover/nav:opacity-100 [@media(hover:none)]:opacity-100',
+        isBookmarked ? 'opacity-100 text-primary' : 'opacity-0 text-muted-foreground group-hover/nav:opacity-100 [@media(hover:none)]:opacity-100',
       )}
     >
       <span className="sr-only">

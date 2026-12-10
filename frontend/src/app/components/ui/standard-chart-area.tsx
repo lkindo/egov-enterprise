@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SafeResponsiveContainer } from '@/app/components/ui/observability-charts';
 import { useChartColors } from '@/lib/hooks/useChartColors';
 
@@ -15,14 +15,19 @@ interface ChartPoint {
   value: number;
 }
 
+/** 기준 좌표 폭. 이보다 넓은 칸은 이 좌표계를 비례로 늘린다. */
 const VIEW_WIDTH = 640;
 const VIEW_HEIGHT = 280;
 const PLOT_LEFT = 52;
-const PLOT_RIGHT = 624;
+/** 그림 영역의 오른쪽 여백 — 기준 폭에서 그림 영역은 52~624 다. */
+const PLOT_RIGHT_GAP = 16;
 const PLOT_TOP = 16;
 const PLOT_BOTTOM = 244;
-const PLOT_WIDTH = PLOT_RIGHT - PLOT_LEFT;
 const PLOT_HEIGHT = PLOT_BOTTOM - PLOT_TOP;
+/** X축 눈금 사이 최소 간격(좌표 단위). 기준 폭(그림 영역 572)에서는 '10개 넘으면 8개 안팎' 규칙이 늘 더 성겨 눈금 수가 그대로다. */
+const MIN_TICK_GAP = 48;
+/** 마지막 눈금과 바로 앞 눈금의 최소 간격 — 'MM-DD'(10 단위 굵게) 두 글자가 겹치지 않는 폭. */
+const MIN_LAST_TICK_GAP = 32;
 
 function asRecord(row: unknown): Record<string, unknown> {
   return row && typeof row === 'object' ? (row as Record<string, unknown>) : {};
@@ -110,6 +115,22 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
   const areaGradientId = `area-${gradientId}`;
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const hitRefs = useRef<Array<SVGRectElement | null>>([]);
+  // 칸은 컨테이너가 자기 크기를 잰 뒤에야 그려진다 — 첫 커밋에는 없으므로 ref 가 아니라 칸이 붙는 순간을 상태로 받아 그때 관찰을 건다.
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  // 좌표 폭: 기준 폭보다 좁은 칸은 잰 폭(px)을 좌표 폭으로 써 축 글자가 10px 아래로 줄지 않게 한다.
+  // 첫 출력은 재기 전 기준 폭이라 어디서나 같고, 상태는 관찰 콜백에서만 바꾼다(react-hooks/set-state-in-effect).
+  const [viewWidth, setViewWidth] = useState(VIEW_WIDTH);
+  useLayoutEffect(() => {
+    if (!frame || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 0;
+      if (width > 0) setViewWidth(Math.min(VIEW_WIDTH, Math.round(width)));
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [frame]);
+  const plotRight = viewWidth - PLOT_RIGHT_GAP;
+  const plotWidth = plotRight - PLOT_LEFT;
 
   const records = useMemo(() => (Array.isArray(data) ? data.map(asRecord) : []), [data]);
   const keys = useMemo(() => dataKeys || [], [dataKeys]);
@@ -138,9 +159,9 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
   const xPositions = useMemo(() => {
     const count = records.length;
     if (count === 0) return [];
-    if (count === 1) return [PLOT_LEFT + PLOT_WIDTH / 2];
-    return records.map((_, idx) => PLOT_LEFT + (idx / (count - 1)) * PLOT_WIDTH);
-  }, [records]);
+    if (count === 1) return [PLOT_LEFT + plotWidth / 2];
+    return records.map((_, idx) => PLOT_LEFT + (idx / (count - 1)) * plotWidth);
+  }, [records, plotWidth]);
 
   const seriesList = useMemo(() => keys.map((key, seriesIdx) => {
     const color = seriesIdx === 0 ? c.accent : (c.series[seriesIdx % c.series.length] ?? c.accent);
@@ -162,8 +183,14 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
     [records],
   );
 
-  // X축 눈금이 너무 촘촘해 겹치지 않도록 최대 8개 안팎으로 간격을 둔다.
-  const tickStep = xLabels.length > 10 ? Math.ceil(xLabels.length / 8) : 1;
+  // X축 눈금: 10개를 넘으면 8개 안팎으로 간추리고, 좁은 칸에서는 눈금 사이가 MIN_TICK_GAP 아래로 내려가지 않게 더 건너뛴다.
+  // 첫·마지막 눈금은 남기고, 마지막 눈금에 MIN_LAST_TICK_GAP 보다 붙은 바로 앞 눈금만 뺀다(글자 겹침).
+  const lastIdx = xLabels.length - 1;
+  const tickStep = Math.max(
+    xLabels.length > 10 ? Math.ceil(xLabels.length / 8) : 1,
+    lastIdx > 0 ? Math.ceil(lastIdx / Math.max(1, Math.floor(plotWidth / MIN_TICK_GAP))) : 1,
+  );
+  const tickGap = lastIdx > 0 ? plotWidth / lastIdx : 0;
 
   const activeRecord = activeIdx !== null && activeIdx >= 0 && activeIdx < records.length
     ? (records[activeIdx] ?? null)
@@ -171,12 +198,12 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
   const activeLabel = activeIdx !== null ? (xLabels[activeIdx] ?? '') : '';
   const activePos = activeIdx !== null ? xPositions[activeIdx] : undefined;
   const activeLeftPct = activePos !== undefined
-    ? ((activePos - PLOT_LEFT) / PLOT_WIDTH) * 100
+    ? ((activePos - PLOT_LEFT) / plotWidth) * 100
     : 50;
 
   return (
     <SafeResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-      <div className="relative w-full h-full select-none">
+      <div ref={setFrame} className="relative w-full h-full select-none">
         <ol className="sr-only" aria-label="차트 X축 순서">
           {xLabels.map((label, idx) => (
             <li key={`${label}-${idx}`}>{label}</li>
@@ -184,7 +211,7 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
         </ol>
 
         <svg
-          viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
+          viewBox={`0 0 ${viewWidth} ${VIEW_HEIGHT}`}
           className="w-full h-full overflow-visible"
           role="group"
           aria-label="일자별 추이 영역 차트"
@@ -206,7 +233,7 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
               <line
                 x1={PLOT_LEFT}
                 y1={tick.y}
-                x2={PLOT_RIGHT}
+                x2={plotRight}
                 y2={tick.y}
                 stroke={c.grid}
                 strokeDasharray="3 3"
@@ -228,13 +255,14 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
           <line
             x1={PLOT_LEFT}
             y1={PLOT_BOTTOM}
-            x2={PLOT_RIGHT}
+            x2={plotRight}
             y2={PLOT_BOTTOM}
             stroke={c.axis}
           />
 
           {xLabels.map((label, idx) => {
-            const shouldShow = idx % tickStep === 0 || idx === xLabels.length - 1;
+            const shouldShow = idx === lastIdx
+              || (idx % tickStep === 0 && (lastIdx - idx) * tickGap >= MIN_LAST_TICK_GAP);
             if (!shouldShow) return null;
             const x = xPositions[idx] ?? PLOT_LEFT;
             return (
@@ -301,9 +329,9 @@ export function StandardChartArea({ data, dataKeys }: StandardChartKindProps) {
             const count = records.length;
             const centerX = xPositions[idx] ?? PLOT_LEFT;
             const prevX = idx > 0 ? (xPositions[idx - 1] ?? PLOT_LEFT) : PLOT_LEFT;
-            const nextX = idx < count - 1 ? (xPositions[idx + 1] ?? PLOT_RIGHT) : PLOT_RIGHT;
+            const nextX = idx < count - 1 ? (xPositions[idx + 1] ?? plotRight) : plotRight;
             const hitLeft = idx === 0 ? PLOT_LEFT : (prevX + centerX) / 2;
-            const hitRight = idx === count - 1 ? PLOT_RIGHT : (centerX + nextX) / 2;
+            const hitRight = idx === count - 1 ? plotRight : (centerX + nextX) / 2;
             const bandWidth = Math.max(8, hitRight - hitLeft);
             const rovingIdx = activeIdx !== null && activeIdx < count ? activeIdx : 0;
 

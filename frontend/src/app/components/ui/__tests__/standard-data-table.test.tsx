@@ -88,6 +88,23 @@ describe('StandardDataTable', () => {
     }
   });
 
+  // 칸 굵기는 칸이 정한다(조상 굵기가 새지 않게 font-normal 을 적는다). 강조가 필요한 열은 열 className 으로 준다.
+  it('본문 셀은 기본 굵기(font-normal)이고, 열 className 의 굵기가 그것을 이긴다', () => {
+    renderTable({
+      columns: [
+        { header: '이름', accessor: 'name' },
+        { header: '상태', accessor: 'state', className: 'font-semibold' },
+      ],
+    });
+
+    const firstBodyRow = within(screen.getByRole('table')).getAllByRole('row')[1];
+    const [nameCell, stateCell] = within(firstBodyRow!).getAllByRole('cell');
+    expect(nameCell).toHaveClass('font-normal');
+    expect(nameCell).not.toHaveClass('font-medium');
+    expect(stateCell).toHaveClass('font-semibold');
+    expect(stateCell).not.toHaveClass('font-normal');
+  });
+
   it('머리글 내용 상자는 인라인이라 열 className 의 text-align(text-right·text-center)을 따른다', () => {
     renderTable({
       columns: [

@@ -58,7 +58,7 @@ const sidebarMenus = [
   },
 ] as MenuInfo[];
 
-function SidebarHarness() {
+function SidebarHarness({ after }: { after?: React.ReactNode }) {
   const { toggleSidebar } = useLayout();
   return (
     <>
@@ -77,6 +77,7 @@ function SidebarHarness() {
         본문
       </main>
       <Sidebar initialMenus={sidebarMenus} />
+      {after}
     </>
   );
 }
@@ -187,6 +188,11 @@ describe('Sidebar responsive primary navigation', () => {
     await user.click(community);
     expect(community).toHaveAttribute('aria-pressed', 'true');
     expect(workspace).toHaveAttribute('aria-pressed', 'false');
+    // 선택한 영역은 연한 틴트 면 + 굵은 글자이고, 나머지는 보통 굵기다 — 굵기가 색 밖의 선택 단서다.
+    expect(community).toHaveClass('bg-primary/10', 'font-bold', 'text-foreground', 'hover:bg-primary/10');
+    expect(workspace).toHaveClass('font-medium', 'text-muted-foreground');
+    expect(workspace).not.toHaveClass('bg-primary/10');
+    expect([...community.classList].filter((name) => /^dark:(?:hover:)?(?:bg|text)-|surface-inverse|shadow-/.test(name))).toEqual([]);
     await waitFor(() => expect(within(navigation).getByRole('link', { name: /커뮤니티 홈/ })).toBeInTheDocument());
   });
 
@@ -198,6 +204,14 @@ describe('Sidebar responsive primary navigation', () => {
     expect(aside).not.toHaveAttribute('inert');
     expect(aside).not.toHaveAttribute('aria-hidden');
     expect(screen.getAllByRole('navigation', { name: '주 메뉴 탐색' })).toHaveLength(1);
+  });
+
+  it('서랍 배경막은 흐림 없는 어두운 막이다', () => {
+    renderSidebar(<SidebarHarness />);
+    // 닫힌 동안 배경막은 hidden 이라 접근성 트리에서 빠지고 계산된 이름도 비므로 aria-label 로 찾는다.
+    const backdrop = screen.getByLabelText('주 메뉴 닫기', { selector: 'button' });
+    expect(backdrop).toHaveClass('bg-black/40', 'dark:bg-black/60');
+    expect(backdrop).not.toHaveClass('backdrop-blur-sm');
   });
 
   it('열림 상태에서 닫기 버튼으로 포커스를 옮기고 ESC 후 trigger로 복귀한다', async () => {
@@ -216,6 +230,55 @@ describe('Sidebar responsive primary navigation', () => {
     expect(main).toHaveAttribute('aria-hidden', 'false');
 
     await user.keyboard('{Escape}');
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full');
+  });
+
+  it('서랍 밖으로 초점이 가면 닫고 초점은 간 자리에 둔다 — 연 단추로 되돌리지 않는다', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSidebar(<SidebarHarness after={<a href="#after">서랍 뒤 링크</a>} />);
+    const opener = screen.getByRole('button', { name: '메뉴 열기' });
+    await user.click(opener);
+    expect(screen.getByRole('button', { name: '사이드바 닫기' })).toHaveFocus();
+
+    const outside = screen.getByRole('link', { name: '서랍 뒤 링크' });
+    act(() => outside.focus());
+
+    await waitFor(() => expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full'));
+    expect(outside).toHaveFocus();
+  });
+
+  it('서랍 안 빈 곳을 누르거나 서랍에서 연 확인 창으로 초점이 가면 닫지 않는다', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSidebar(<SidebarHarness after={
+      <div role="dialog" aria-label="서랍에서 연 확인 창"><button type="button">확인 창 취소</button></div>
+    } />);
+    await user.click(screen.getByRole('button', { name: '메뉴 열기' }));
+    const aside = container.querySelector('aside')!;
+
+    // 초점을 받지 않는 글자를 누르면 초점은 body 로 간다(relatedTarget null).
+    await user.click(within(aside).getByText('전체 메뉴'));
+    expect(aside).toHaveClass('visible', 'translate-x-0');
+
+    const dialogButton = screen.getByRole('button', { name: '확인 창 취소' });
+    act(() => dialogButton.focus());
+    expect(aside).toHaveClass('visible', 'translate-x-0');
+    expect(dialogButton).toHaveFocus();
+  });
+
+  it('닫기 단추·배경막으로 닫으면 연 단추로 초점을 돌려보낸다', async () => {
+    const user = userEvent.setup();
+    const { container } = renderSidebar(<SidebarHarness />);
+    const opener = screen.getByRole('button', { name: '메뉴 열기' });
+
+    await user.click(opener);
+    await user.click(screen.getByRole('button', { name: '사이드바 닫기' }));
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full');
+
+    await user.click(opener);
+    // 배경막은 tabIndex=-1 단추라 누르면 초점을 받는다 — 그 초점을 '밖으로 나감'으로 보면 복귀 없이 닫힌다.
+    await user.click(screen.getByRole('button', { name: '주 메뉴 닫기' }));
     await waitFor(() => expect(opener).toHaveFocus());
     expect(container.querySelector('aside')).toHaveClass('invisible', '-translate-x-full');
   });

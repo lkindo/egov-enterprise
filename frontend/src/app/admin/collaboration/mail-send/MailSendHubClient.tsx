@@ -205,15 +205,15 @@ export default function MailSendHubClient() {
           aria-label="이전 화면으로 이동"
           onClick={() => router.back()}
           size="icon"
-          className="rounded-lg border-2 group hover:bg-surface-inverse transition-all duration-500 shadow-xl active:scale-95 bg-card"
+          className="rounded-lg border-2 group transition-colors shadow-xl bg-card"
         >
-          <ArrowLeft className="group-hover:text-surface-inverse-foreground group-hover:-translate-x-1 transition-all" />
+          <ArrowLeft />
         </Button>
         <div className="space-y-2">
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold tracking-tight text-primary leading-none px-3 py-1 bg-primary/5 rounded-lg border border-primary/10">통합 메일 시스템</span>
           </div>
-          <h1 className="text-4xl font-bold text-foreground tracking-tighter leading-none transition-colors">
+          <h1 className="text-xl font-bold tracking-tight text-foreground">
             메일 <span className="text-primary">작성</span>
           </h1>
         </div>
@@ -462,13 +462,13 @@ export default function MailSendHubClient() {
               type="submit"
               data-testid="mail-send-btn"
               disabled={isSubmitting}
-              className="flex-1 sm:flex-none px-12 rounded-lg bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground font-bold tracking-tight text-xs hover:scale-105 active:scale-95 transition-all shadow-2xl gap-3 group"
+              className="flex-1 sm:flex-none px-12 rounded-lg bg-surface-inverse text-surface-inverse-foreground dark:bg-primary dark:text-primary-foreground font-bold tracking-tight text-xs transition-colors shadow-2xl gap-3 group"
             >
               {isSubmitting ? (
                 <span className="animate-pulse">발송 중...</span>
               ) : (
                 <>
-                  <Send size={18} className="group-hover:translate-x-2 group-hover:-translate-y-2 transition-transform" /> 메일 발송
+                  <Send size={18} /> 메일 발송
                 </>
               )}
             </Button>

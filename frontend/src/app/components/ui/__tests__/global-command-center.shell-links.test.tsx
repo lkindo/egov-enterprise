@@ -67,7 +67,7 @@ async function openCommandCenter(user: ReturnType<typeof userEvent.setup>) {
   render(<Harness />);
   screen.getByRole('button', { name: '커맨드 센터 호출 위치' }).focus();
   await user.keyboard('{Control>}k{/Control}');
-  await screen.findByRole('dialog', { name: '글로벌 커맨드 센터' });
+  await screen.findByRole('dialog', { name: '빠른 이동' });
   return screen.findAllByRole('option');
 }
 

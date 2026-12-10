@@ -27,7 +27,19 @@ vi.mock('@/app/components/patterns/work-list-page', () => ({
     </main>
   ),
 }));
-vi.mock('@/app/components/ui/standard-data-table', () => ({ StandardDataTable: () => <div /> }));
+// 표는 상태 열의 칸만 그린다 — 다른 열은 각자의 시험이 본다.
+vi.mock('@/app/components/ui/standard-data-table', () => ({
+  StandardDataTable: ({ data = [], columns = [] }: { data?: unknown[]; columns?: Array<{ header: string; accessor: unknown }> }) => (
+    <div>
+      {data.map((row, index) => (
+        <div key={index} data-testid="status-cell">
+          {columns.filter((column) => column.header === '상태')
+            .map((column) => (typeof column.accessor === 'function' ? (column.accessor as (row: unknown) => React.ReactNode)(row) : null))}
+        </div>
+      ))}
+    </div>
+  ),
+}));
 
 function renderList() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -73,5 +85,31 @@ describe('여론조사 목록 — 셸 툴바의 총 건수', () => {
     renderList();
 
     await waitFor(() => expect(screen.getByTestId('shell-total-count')).toHaveTextContent('0'));
+  });
+});
+
+// 표 칸의 상태 표지는 연한 배지다 — 손으로 칠한 10px 칩은 자기 틴트 위에서 4.5:1 에 못 미쳤다.
+describe('여론조사 목록 — 상태 열', () => {
+  it('진행중·예정·종료를 연한 배지 변형으로 그린다', async () => {
+    auth.permissions = ['POLL_READ', 'SURVEY_READ_ALL'];
+    vi.mocked(getPollList).mockResolvedValueOnce({
+      list: [
+        { pollId: 'P1', pollNm: '진행', pollBgngYmd: '20000101', pollEndYmd: '29991231', pollDsuseYn: 'N' },
+        { pollId: 'P2', pollNm: '예정', pollBgngYmd: '29990101', pollEndYmd: '29991231', pollDsuseYn: 'N' },
+        { pollId: 'P3', pollNm: '끝남', pollBgngYmd: '20000101', pollEndYmd: '20000102', pollDsuseYn: 'N' },
+      ],
+      total: 3,
+    } as never);
+    renderList();
+
+    const cells = await screen.findAllByTestId('status-cell');
+    expect(cells).toHaveLength(3);
+    const badge = (cell: HTMLElement) => cell.querySelector('[data-slot="badge"]');
+    expect(badge(cells[0]!)).toHaveTextContent('진행중');
+    expect(badge(cells[0]!)).toHaveAttribute('data-variant', 'success-soft');
+    expect(badge(cells[1]!)).toHaveTextContent('예정');
+    expect(badge(cells[1]!)).toHaveAttribute('data-variant', 'warning-soft');
+    expect(badge(cells[2]!)).toHaveTextContent('종료');
+    expect(badge(cells[2]!)).toHaveAttribute('data-variant', 'muted');
   });
 });

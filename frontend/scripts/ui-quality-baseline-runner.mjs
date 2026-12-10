@@ -2003,7 +2003,7 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
         document.activeElement instanceof HTMLElement && element.contains(document.activeElement)
       ));
       const closeAvailable = await visibleWithin(
-        dialog.getByRole('button', { name: '온보딩 닫기', exact: true }),
+        dialog.getByRole('button', { name: '사용 안내 닫기', exact: true }),
         5_000,
       );
       preparation.coverage = 'first-use-onboarding-open-prepared';

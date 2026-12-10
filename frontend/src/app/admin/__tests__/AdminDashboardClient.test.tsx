@@ -110,6 +110,9 @@ describe('관리자 홈 — 권한에 맞는 조회와 원천에 맞는 이름',
 
     expect(screen.getByRole('heading', { level: 2, name: '최근 실패 요청' })).toBeInTheDocument();
     expect(await screen.findByText('BoardApiController.getBoard')).toBeInTheDocument();
+    // 제목은 둘레 상자 하나가 말한다 — 목록은 자기 제목을 다시 달지 않고 검색 칸 이름에만 쓴다.
+    expect(screen.queryByRole('heading', { name: '실패 요청 기록' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: '실패 요청 기록 검색' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '전체 보기' })).toHaveAttribute('href', '/admin/system/logs/system');
     expect(screen.getByRole('link', { name: '실패 요청 로그' })).toHaveAttribute('href', '/admin/system/logs/system');
     // 이름은 원천과 같다 — 보안 감사가 아니고, 리다이렉트 스텁으로 가지 않는다.

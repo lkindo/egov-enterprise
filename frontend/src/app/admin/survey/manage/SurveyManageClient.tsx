@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { surveyKeys } from '@/queries/survey-keys';
 import { Button } from "@/components/ui/button";
+import { Badge, type BadgeVariant } from "@/components/ui/badge";
 import { Plus, RefreshCcw } from "lucide-react";
 import { SurveyFormDialog } from './SurveyFormDialog';
 import { getPollList } from '@/services/business/user/poll/PollUserService';
@@ -15,13 +16,21 @@ import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { toDisplayYmd } from '@/lib/format-date';
 import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
-import { getPollStatus, POLL_STATUS_LABEL } from '@/lib/poll-status';
+import { getPollStatus, POLL_STATUS_LABEL, type PollStatus } from '@/lib/poll-status';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 
 /** 페이지당 건수 기본값(A1 필수 — 사용자가 바꿀 수 있다). URL 에는 싣지 않는다. */
 const DEFAULT_PAGE_SIZE = 10;
+/** 표 칸의 상태 표지는 연한 배지로 그린다 — 진행·예정만 색으로 가르고 나머지는 물러선 표지다. */
+const POLL_STATUS_BADGE: Record<PollStatus, BadgeVariant> = {
+  active: 'success-soft',
+  scheduled: 'warning-soft',
+  closed: 'muted',
+  suspended: 'muted',
+  unknown: 'muted',
+};
 
 export default function SurveyManageClient({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
@@ -104,19 +113,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
         // 저장값은 'yyyyMMdd' 8자다. new Date('20260722') 는 Invalid Date 라
         // 종전 판정은 전건 '종료'로 무너져 있었다. 판정은 poll-status 유틸로 단일화한다.
         const status = getPollStatus(poll, todayYmd);
-        const tone =
-          status === 'active'
-            // palette-frozen: bg-emerald-500/10 text-emerald-600 border-emerald-500/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-            ? 'bg-emerald-500/10 text-emerald-600 border border-emerald-500/20'
-            : status === 'scheduled'
-              // palette-frozen: bg-amber-500/10 text-amber-600 border-amber-500/20 -- 동결 부채: 시맨틱 토큰 이행 전(종전 색 동결표 승계)
-              ? 'bg-amber-500/10 text-amber-600 border border-amber-500/20'
-              : 'bg-muted text-muted-foreground border border-border';
-        return (
-          <div className={`inline-flex items-center px-3 py-1 rounded-lg text-[10px] font-black tracking-widest uppercase transition-all ${tone}`}>
-            {POLL_STATUS_LABEL[status]}
-          </div>
-        );
+        return <Badge variant={POLL_STATUS_BADGE[status]} size="sm">{POLL_STATUS_LABEL[status]}</Badge>;
       },
       className: 'w-32 text-center'
     },

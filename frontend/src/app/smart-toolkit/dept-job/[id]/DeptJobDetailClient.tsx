@@ -257,7 +257,7 @@ export default function DeptJobDetailClient({ deptTaskSn }: { deptTaskSn: number
             <Card className="border-border shadow-sm">
                 <CardHeader className="flex flex-row items-start justify-between gap-4 border-b border-border pb-6">
                     <div className="space-y-2 min-w-0">
-                        <h1 className="text-xl font-black tracking-tight break-words">
+                        <h1 className="text-xl font-bold tracking-tight break-words">
                             {job.deptTaskNm}
                         </h1>
                         <div className="flex flex-wrap items-center gap-2">

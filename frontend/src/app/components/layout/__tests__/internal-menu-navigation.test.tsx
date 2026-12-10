@@ -213,6 +213,36 @@ describe('menu metadata navigation boundary', () => {
     expect(setActiveMenuNo).toHaveBeenCalledWith(1);
   });
 
+  it('트리 밖 주소는 펼칠 영역만 고르고 현재 위치가 아니라고 알린다 — 홈(/)은 트리 안으로 본다', () => {
+    const menus = [menu({ menuNo: 1, modernRoute: '/one' }), menu({ menuNo: 2, modernRoute: '/two' })];
+    const setActiveMenuNo = vi.fn();
+    const setLocationInMenu = vi.fn();
+    const sync = (activeMenuNo: number) => (
+      <HeaderSearchParamSync menus={menus} activeMenuNo={activeMenuNo} setActiveMenuNo={setActiveMenuNo} setLocationInMenu={setLocationInMenu} />
+    );
+
+    mocks.pathname = '/admin';
+    const view = render(sync(0));
+    expect(setActiveMenuNo).toHaveBeenLastCalledWith(1);
+    expect(setLocationInMenu).toHaveBeenLastCalledWith(false);
+
+    mocks.pathname = '/two';
+    view.rerender(sync(1));
+    expect(setActiveMenuNo).toHaveBeenLastCalledWith(2);
+    expect(setLocationInMenu).toHaveBeenLastCalledWith(true);
+
+    // 트리 밖으로 가도 앞 선택(2)을 펼친 채 둔다 — 현재 위치만 끈다.
+    setActiveMenuNo.mockClear();
+    mocks.pathname = '/admin/stats';
+    view.rerender(sync(2));
+    expect(setActiveMenuNo).not.toHaveBeenCalled();
+    expect(setLocationInMenu).toHaveBeenLastCalledWith(false);
+
+    mocks.pathname = '/';
+    view.rerender(sync(2));
+    expect(setLocationInMenu).toHaveBeenLastCalledWith(true);
+  });
+
   it('breadcrumb도 부모 prefix에서 멈추지 않고 현재 탭과 전체 조상을 표시한다', async () => {
     mocks.pathname = '/admin/help/faq';
     mocks.searchParams = new URLSearchParams('tab=FAQ');

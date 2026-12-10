@@ -392,7 +392,7 @@ export default function CommunityDetailHubClient({
 
 function DetailBlock({ icon, label, value }: { icon: React.ReactNode, label: string, value: string }) {
   return (
-    <div className="p-8 rounded-[var(--radius-hub-widget)] bg-muted border border-border transition-all hover:bg-card hover:shadow-2xl hover:scale-[1.03] group relative overflow-hidden">
+    <div className="p-8 rounded-[var(--radius-hub-widget)] bg-muted border border-border group relative overflow-hidden">
       <div className="absolute top-0 right-0 p-6 opacity-[0.03] scale-150 rotate-12 transition-transform duration-1000 group-hover:rotate-6 text-primary">
         {icon}
       </div>

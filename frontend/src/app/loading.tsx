@@ -12,12 +12,12 @@ export default function GlobalLoading() {
     >
       <div className="relative">
         {/* Animated Rings */}
-        <div className="w-24 h-24 border-4 border-primary/20 rounded-full animate-pulse" />
+        <div className="w-24 h-24 border-4 border-primary/20 rounded-full" />
         <div className="absolute top-0 left-0 w-24 h-24 border-4 border-primary border-t-transparent rounded-full animate-spin duration-700" />
 
         {/* Center Logo/Icon */}
         <div className="absolute inset-0 flex items-center justify-center">
-          <div className="w-10 h-10 bg-primary rounded-lg flex items-center justify-center shadow-lg shadow-primary/40 rotate-12 animate-bounce">
+          <div className="w-10 h-10 bg-primary rounded-lg flex items-center justify-center shadow-lg shadow-primary/40 rotate-12">
             <span lang={contentLang(SITE_IDENTITY.logoMark)} className="text-primary-foreground font-bold text-sm">{SITE_IDENTITY.logoMark}</span>
           </div>
         </div>

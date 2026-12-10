@@ -261,7 +261,7 @@ test.describe('세션과 전역 탐색', () => {
             await expect(page).toHaveURL(/.*master/);
             // main CI 34477985094: URL 도착 직후 쿠키를 지우면 첫 메뉴 조회가 hydration 뒤 401이 된다.
             await expect(page.getByRole('button', { name: /사용자 계정 메뉴$/ })).toBeVisible();
-            await expect(page.getByRole('navigation', { name: '주메뉴 네비게이션', exact: true }).getByRole('link').first()).toBeVisible();
+            await expect(page.getByRole('navigation', { name: '서비스 영역', exact: true }).getByRole('link').first()).toBeVisible();
             await expect(page.getByRole('heading', { name: '게시판 관리', exact: true })).toBeVisible();
             // SSR initialData가 메뉴 조회를 생략해도 실제 인증 상태를 확인할 수 있도록 같은 출처로 조회한다.
             const menuStatus = await page.evaluate(async () => (await fetch('/api/v1/menus/head', {
@@ -679,7 +679,7 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
             await page.goto('/');
             await expect(page.getByRole('button', { name: /사용자 계정 메뉴$/ })).toBeVisible();
             await page.waitForLoadState('networkidle');
-            const dialog = page.getByRole('dialog', { name: '글로벌 커맨드 센터', exact: true });
+            const dialog = page.getByRole('dialog', { name: '빠른 이동', exact: true });
             type Node = { menuNm: string; modernRoute?: string; url?: string; children?: Node[] };
             const settledMenus = async (action: () => Promise<unknown>): Promise<Node[]> => {
                 const [head, bookmarks] = await Promise.all([
@@ -726,7 +726,7 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
             const adminMenuName = find(initialMenus);
             if (!adminMenuName) throw new Error('The isolated admin menu fixture has no registered menu-administration route.');
             const adminOption = dialog.getByRole('option', { name: adminMenuName, exact: true });
-            const searchAdminMenu = () => dialog.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력', exact: true }).fill(adminMenuName);
+            const searchAdminMenu = () => dialog.getByRole('combobox', { name: '빠른 이동 검색어', exact: true }).fill(adminMenuName);
             // An empty query intentionally shows only the first ten suggestions.
             // Search the same target before both presence and absence assertions.
             await searchAdminMenu();
@@ -765,7 +765,7 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
             const assertRevokedMenuState = async () => {
                 // A hidden loading list cannot satisfy the negative assertion: first require
                 // an allowed server menu to render, then search the revoked target explicitly.
-                await dialog.getByRole('combobox', { name: '글로벌 커맨드 센터 검색어 입력', exact: true }).fill(allowedMenuName);
+                await dialog.getByRole('combobox', { name: '빠른 이동 검색어', exact: true }).fill(allowedMenuName);
                 await expect(dialog.getByRole('option', { name: allowedMenuName, exact: true }).first()).toBeVisible();
                 await searchAdminMenu();
                 await expect(adminOption).toHaveCount(0);
@@ -884,7 +884,7 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
             expect((await reissue).status(), '회수 전에 받은 refresh token 의 재발급은 거부된다').toBe(401);
             await expect(page).toHaveURL(loginUrl, { timeout: 15000 });
             await expect(page.getByRole('heading', { name: '엔터프라이즈', exact: true })).toBeVisible();
-            for (const name of ['주메뉴 네비게이션', '주 메뉴 탐색']) {
+            for (const name of ['서비스 영역', '주 메뉴 탐색']) {
                 await expect(page.getByRole('navigation', { name, exact: true }), '로그인 화면에 회수 전 메뉴가 남지 않는다').toHaveCount(0);
             }
             await expect(page.locator('a[href="/admin/system/menus"]')).toHaveCount(0);

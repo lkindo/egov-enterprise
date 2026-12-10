@@ -63,7 +63,7 @@ export function Stars({
             role="radio"
             aria-checked={n === score}
             tabIndex={n === tabStop ? 0 : -1}
-            className="p-0.5 hover:scale-110 transition-transform"
+            className="p-0.5"
           >
             {star}
           </button>

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { ErrorStateDisplay } from '../status-displays';
+import { EmptyStateDisplay, ErrorStateDisplay } from '../status-displays';
 
 // 음성 입력 사용자는 보이는 글자로 단추를 부른다 — 접근 이름이 보이는 글자로 시작해야 한다(WCAG 2.5.3).
 describe('ErrorStateDisplay 다시 시도 단추', () => {
@@ -15,6 +15,19 @@ describe('ErrorStateDisplay 다시 시도 단추', () => {
 
     fireEvent.click(retry);
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  // 재시도 단추는 outline 변형의 중립 호버를 그대로 따른다 — 자리에서 반전 면(surface-inverse)·다크 accent 로 덮지 않는다.
+  it('오류·빈 상태의 다시 불러오기 단추는 변형의 중립 호버를 쓴다', () => {
+    render(<ErrorStateDisplay error={new Error('실패')} onRetry={vi.fn()} />);
+    render(<EmptyStateDisplay onRetry={vi.fn()} />);
+
+    for (const retry of [screen.getByTestId('error-state-retry'), screen.getByTestId('empty-state-retry')]) {
+      expect(retry).toHaveClass('hover:bg-muted', 'hover:text-foreground');
+      expect(retry).not.toHaveClass('hover:bg-surface-inverse');
+      expect(retry).not.toHaveClass('hover:text-surface-inverse-foreground');
+      expect(retry).not.toHaveClass('dark:hover:bg-accent');
+    }
   });
 });
 
@@ -51,6 +64,22 @@ describe('ErrorStateDisplay 상세 문구', () => {
 
     rerender(<ErrorStateDisplay error="목록을 불러오지 못했습니다." />);
     expect(screen.getByText('목록을 불러오지 못했습니다.')).toBeInTheDocument();
+  });
+
+  // 위험 색은 destructive 토큰이 모드를 따라 정한다. 상세 글자에 불투명도를 걸면 다크에서 4.5:1 아래로 내려간다.
+  it('아이콘·제목·상세 글자는 destructive 토큰을 쓰고 동결 rose 와 상세 불투명도가 없다', () => {
+    const { container } = render(<ErrorStateDisplay error={new Error('서버 문구')} />);
+
+    expect(container.innerHTML).not.toMatch(/(?:bg|text|border)-rose-\d/);
+    const icon = screen.getByTestId('icon-alertcircle');
+    expect(icon).toHaveClass('text-destructive-emphasis');
+    expect(icon.parentElement).toHaveClass('bg-destructive/10', 'border-destructive/20');
+    expect(icon.parentElement).not.toHaveClass('shadow-xl');
+    expect(screen.getByText('데이터를 불러오지 못했습니다')).toHaveClass('text-destructive-emphasis');
+    const detail = screen.getByText('서버 문구');
+    expect(detail).toHaveClass('text-destructive-emphasis');
+    expect(detail).not.toHaveClass('opacity-80');
+    expect(detail.parentElement).toHaveClass('bg-destructive/5', 'border-destructive/20');
   });
 });
 

@@ -321,13 +321,11 @@ export const SearchResultsContent = ({
             <div className="flex flex-col gap-4 md:flex-row">
                 {/* 도움말 */}
                 <aside className="w-full shrink-0 space-y-3 md:w-56">
-                    {/* ⚠ [2026-09-08] 단축키가 여는 대상 이름이 틀려 있었다 — Ctrl+K 는 '커뮤니티 센터'가
-                        아니라 **글로벌 커맨드 센터**를 연다(GlobalCommandCenter, dialog name '글로벌 커맨드 센터').
-                        단축키 자체는 실재하므로 안내는 남기고 이름만 사실대로 고친다. */}
+                    {/* Ctrl+K 는 빠른 이동(GlobalCommandCenter)을 연다 — 안내의 이름은 머리글 입구·대화상자 이름(shell.quickNav·commandCenterDialogLabel)과 같게 둔다. */}
                     <div className="space-y-1 rounded-md border border-border bg-muted/30 p-4">
                         <h2 className="text-[length:var(--font-size-body)] font-bold text-foreground">도움말</h2>
                         <p className="text-[length:var(--font-size-body)] leading-relaxed text-muted-foreground">
-                            <kbd className="mx-0.5 rounded border border-border bg-card px-1.5 py-0.5 text-xs">Ctrl + K</kbd>를 누르면 어디서든 글로벌 커맨드 센터를 열 수 있습니다.
+                            <kbd className="mx-0.5 rounded border border-border bg-card px-1.5 py-0.5 text-xs">Ctrl + K</kbd>를 누르면 어디서든 빠른 이동을 열 수 있습니다.
                         </p>
                     </div>
                 </aside>

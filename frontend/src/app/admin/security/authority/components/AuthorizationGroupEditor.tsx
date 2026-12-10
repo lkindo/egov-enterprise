@@ -12,6 +12,7 @@ import {
 } from '@/lib/auth/authorization-management-contract';
 import { grantSets, menuPreviewMenusFromCatalog, previewMenuVisibility } from '@/lib/navigation/menu-visibility-preview';
 import { failureMessage } from '@/lib/safe-error-log';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { authorizationAdminService } from '@/services/foundation/system/AuthorizationAdminService';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -34,6 +35,11 @@ import { withBundle } from './permission-bundle-model';
 const RESERVED = new Set(['ROLE_ADMIN', 'ROLE_SYSTEM', 'ROLE_USER', 'ROLE_ANONYMOUS']);
 /** aria-disabled 단추의 막힌 모양(disabled 와 같은 흐림 — 포커스는 받는다). */
 const BLOCKED_BUTTON_CLASS = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
+/**
+ * 동시 변경(409) 뒤의 회복 순서. '입력 취소 · 최신 정보 적용'은 서버에서 다시 읽지 않고 허브가 받아 둔 정보를 적용하므로
+ * 허브의 '새로 조회'로 먼저 다시 읽어야 한다 — 읽기 전에 적용하면 같은 옛 버전으로 돌아가 다시 409 가 난다.
+ */
+const CONFLICT_RECOVERY = "위의 '새로 조회'로 최신 정보를 읽은 뒤 '입력 취소 · 최신 정보 적용'을 눌러 주세요. 적용하면 저장하지 않은 변경은 모두 사라집니다.";
 
 /** 편집기 탭. 화면 안 상태라 URL·브라우저 저장소에 두지 않는다. */
 type EditorTab = 'screens' | 'operations' | 'members' | 'metadata' | 'history';
@@ -287,7 +293,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
       notifyAuthorizationChanged();
       await onRefresh();
     } catch (error) {
-      toast(failureMessage(error, '그룹 정보를 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error');
+      toast(isConflictError(error) ? `다른 곳에서 이 그룹이 바뀌어 그룹 정보를 저장하지 못했습니다. ${CONFLICT_RECOVERY}` : failureMessage(error, '그룹 정보를 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error');
       throw error;
     } finally { pendingRef.current = false; setPendingAction(null); }
   };
@@ -300,8 +306,8 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
     setFormRevision((revision) => revision + 1);
   };
   /**
-   * 권한 초안만 되돌린다 — 기본 정보 폼의 입력과 기준선은 그대로다('입력 취소 · 최신 정보 적용'은 둘 다 되돌리고 최신 정보를
-   * 읽는다). 되돌린 변경은 다시 만들 수 없으므로 수를 밝혀 묻는다.
+   * 권한 초안만 되돌린다 — 기본 정보 폼의 입력과 기준선은 그대로다('입력 취소 · 최신 정보 적용'은 둘 다 되돌리고 허브가 받아 둔 최신 정보를
+   * 적용한다 — 서버에서 다시 읽지 않는다). 되돌린 변경은 다시 만들 수 없으므로 수를 밝혀 묻는다.
    */
   const revertGrants = async () => {
     if (!dirty || pendingRef.current) return;
@@ -323,7 +329,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
       adoptGrantSave(saved);
       toast('기능권한과 메뉴 표시를 저장했습니다.', 'success');
       notifyAuthorizationChanged(); await onRefresh();
-    } catch (error) { toast(failureMessage(error, '변경을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error'); }
+    } catch (error) { toast(isConflictError(error) ? `다른 곳에서 이 그룹이 바뀌어 권한 변경을 저장하지 못했습니다. ${CONFLICT_RECOVERY}` : failureMessage(error, '변경을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error'); }
     finally { pendingRef.current = false; setPendingAction(null); }
   };
   /*

@@ -149,10 +149,10 @@ export default function SurveyManageDetailClient() {
                 />
             </div>
 
-            <Card className="border-none shadow-[0_32px_64px_-12px_rgba(0,0,0,0.08)] overflow-hidden rounded-lg bg-card ring-1 ring-border">
+            <Card className="border-none overflow-hidden rounded-lg bg-card ring-1 ring-border">
                 <CardHeader className="bg-surface-inverse pb-12 pt-12 px-10 text-surface-inverse-foreground relative overflow-hidden">
                     <div className="relative z-10 space-y-2">
-                        <h1 className="text-3xl font-bold tracking-tighter">설문 상세</h1>
+                        <h1 className="text-xl font-bold tracking-tight">설문 상세</h1>
                         <p className="font-medium opacity-70">기본 정보와 응답 선택지별 득표를 확인합니다. 수정은 이 화면의 &lsquo;수정&rsquo;에서 합니다.</p>
                     </div>
                 </CardHeader>

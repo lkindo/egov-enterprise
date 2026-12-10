@@ -27,7 +27,7 @@ vi.mock('@/app/admin/system/logs/use-log-url-state', () => ({
   useTabParam: () => ['SYS', vi.fn()],
 }));
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { permissions: [], authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { permissions: ['SYS_LOG_READ'], authorizationVersion: 'v1' } }),
 }));
 vi.mock('@/app/components/patterns/full-result-export', () => ({
   MAX_EXPORT_ROWS: 100_000,

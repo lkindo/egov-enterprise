@@ -279,7 +279,7 @@ function DataRowComponent<T extends object>({
           // 라벨을 내지 않는다 — 빈 라벨은 globals.css 의 :not([data-label]) 에 걸리지 않아 카드에 빈 라벨 칸이 남는다.
           data-label={typeof column.header === 'string' && !column.hideHeader ? column.header : undefined}
           className={cn(
-            `${cellPadClass} text-[length:var(--font-size-body)] leading-5 font-medium text-foreground/80 tracking-tight transition-colors group-hover:text-foreground`,
+            `${cellPadClass} text-[length:var(--font-size-body)] leading-5 font-normal text-foreground/80 tracking-tight transition-colors group-hover:text-foreground`,
             column.className
           )}
         >
