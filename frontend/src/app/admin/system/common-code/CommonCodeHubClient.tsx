@@ -17,6 +17,7 @@ import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { canOpenPage } from '@/lib/auth/page-access';
 
 /**
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 탭 하나만 실어 보낸다.
@@ -73,12 +74,13 @@ export default function CommonCodeHubClient({
   const activeTab = resolveTab(searchParams.get('tab'));
   const restoreTabFocusRef = useRef(false);
   const { user, loading: permissionPending } = useAuth();
-  // 탭마다 그 탭에서 할 수 있는 일의 서버 권한 — 표준 코드는 목록 조회, 행정 표준은 목록 조회 또는 신규 등록, 기관 코드는 목록 조회.
-  // 화면의 노출만 정하고, 인가는 서버가 요청마다 한다.
+  // 탭마다 그 탭에서 할 수 있는 일이 있는가 — 표준 코드는 이 화면의 조회 권한, 행정 표준·기관 코드는 그 탭이 올리는 개별 화면의 진입 판정
+  // (라우트 게이트와 같은 함수)이다. 행정 표준은 등록 권한만 있어도 연다. 화면의 노출만 정하고, 인가는 서버가 요청마다 한다.
+  // 하위 화면의 조회 권한 코드를 여기에 직접 적지 않는다 — 적으면 이 화면의 표시 권한으로 등록돼 권한 작업대가 고르는 행이 달라진다.
   const canUseTab: Record<CodeHubTab, boolean> = {
     STANDARD: canPermission(user, 'CODE_READ'),
-    ADMINIST: canPermission(user, 'ADMCODE_READ') || canPermission(user, 'ADMCODE_CREATE'),
-    INSTITUTION: canPermission(user, 'INST_CODE_READ'),
+    ADMINIST: canOpenPage(user, '/admin/system/codes/administ') || canPermission(user, 'ADMCODE_CREATE'),
+    INSTITUTION: canOpenPage(user, '/admin/system/codes/institution'),
   };
   // 할 수 있는 일이 있는 탭과 지금 연 탭을 그린다. 활성 탭은 주소만으로 정하고 권한으로 바꾸지 않는다.
   const visibleTabs = TABS.filter((tab) => tab === activeTab || canUseTab[tab]);

@@ -120,7 +120,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   // 가동 상태 탭은 늘 둔다 — 그 안의 첨부 정합성 점검은 상태 조회와 따로 주어지는 권한이고 이 화면은 그 권한을 읽지 않는다(서버가 실행 때 판정한다).
   const navItems = MONITORING_NAV_ITEMS.filter((item) =>
     item.tab === activeTab || canReadTab[item.tab] || item.tab === 'OBSERVABILITY');
-  // 목록·지표의 조회·표·총 건수·필터·새로고침·선택 상세는 이 값 하나에서 나온다 — 활성 탭을 읽을 수 없으면 null 이라 조회하지 않는다.
+  // 목록·지표의 조회·표·총 건수·새로고침·선택 상세는 이 값 하나에서 나온다 — 활성 탭을 읽을 수 없으면 null 이라 조회하지 않는다.
   const readableTab: MonitoringTab | null = canReadTab[activeTab] ? activeTab : null;
   const activeLabel = MONITORING_NAV_ITEMS.find((item) => item.tab === activeTab)?.label ?? '시스템 모니터링';
   // 리포트는 화면이 받은 목록 쪽으로 만든다 — 조회 권한이 있는 목록 탭만 리포트 안내에 이름을 올린다.
