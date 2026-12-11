@@ -36,13 +36,20 @@ const RESERVED = new Set(['ROLE_ADMIN', 'ROLE_SYSTEM', 'ROLE_USER', 'ROLE_ANONYM
 /** aria-disabled 단추의 막힌 모양(disabled 와 같은 흐림 — 포커스는 받는다). */
 const BLOCKED_BUTTON_CLASS = 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50';
 /**
- * 저장 409 의 화면 문장. 버전 충돌과 잠금 경합·교착이 같은 응답(409 C013)이라 원인을 단정하지 않고, 어디를 눌러 다시 읽는지와
- * 다시 읽으면 무엇이 보이는지를 말한다 — 그룹이 바뀌었으면 기준선 대조(currentBaseline)가 경고와 적용 단추를 띄우고, 같으면 초안
- * 그대로 다시 저장할 수 있다. 서버가 준 사유는 공용 토스트가 설명 줄에 함께 싣는다.
+ * 저장 409 의 화면 문장. 버전 충돌과 잠금 경합·교착이 같은 응답(409 C013)이라 어느 쪽인지 말하지 않고, 어디를 눌러 다시 읽는지만
+ * 말한다(브라우저 새로 고침은 저장하지 않은 입력을 버린다). 다시 읽은 뒤 무엇이 보일지는 약속하지 않는다 — 그룹이 그대로여도 그사이
+ * 메뉴가 옮겨지거나 지워지면 초안을 그대로 저장할 수 없다. 서버가 준 사유는 공용 토스트가 설명 줄에 함께 싣는다.
  */
-const CONFLICT_NEXT_STEP = "위의 '새로 조회'로 최신 정보를 읽어 주세요. 그룹이 바뀌었으면 안내가 나타나고, 바뀌지 않았으면 그대로 다시 저장할 수 있습니다.";
+const CONFLICT_NEXT_STEP = "위의 '새로 조회'로 최신 정보를 확인해 주세요.";
 const GRANTS_CONFLICT = `다른 작업과 겹쳐 권한 변경을 저장하지 못했습니다. ${CONFLICT_NEXT_STEP}`;
 const METADATA_CONFLICT = `다른 작업과 겹쳐 그룹 정보를 저장하지 못했습니다. ${CONFLICT_NEXT_STEP}`;
+/**
+ * 저장 요청(PUT) 자신이 409 로 거부됐는가. 저장이 401 을 받은 뒤 세션 재발급(POST)이 409 로 실패하면 그 재발급 오류가 호출부로
+ * 넘어오는데, 그것은 저장 충돌이 아니다.
+ */
+function isSaveConflict(error: unknown): boolean {
+  return isConflictError(error) && (error as { config?: { method?: string } }).config?.method?.toLowerCase() === 'put';
+}
 
 /** 편집기 탭. 화면 안 상태라 URL·브라우저 저장소에 두지 않는다. */
 type EditorTab = 'screens' | 'operations' | 'members' | 'metadata' | 'history';
@@ -296,7 +303,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
       notifyAuthorizationChanged();
       await onRefresh();
     } catch (error) {
-      toast(isConflictError(error) ? METADATA_CONFLICT : failureMessage(error, '그룹 정보를 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error');
+      toast(isSaveConflict(error) ? METADATA_CONFLICT : failureMessage(error, '그룹 정보를 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error');
       throw error;
     } finally { pendingRef.current = false; setPendingAction(null); }
   };
@@ -332,7 +339,7 @@ export function AuthorizationGroupEditor({ snapshot, catalog, refreshing, onRefr
       adoptGrantSave(saved);
       toast('기능권한과 메뉴 표시를 저장했습니다.', 'success');
       notifyAuthorizationChanged(); await onRefresh();
-    } catch (error) { toast(isConflictError(error) ? GRANTS_CONFLICT : failureMessage(error, '변경을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error'); }
+    } catch (error) { toast(isSaveConflict(error) ? GRANTS_CONFLICT : failureMessage(error, '변경을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error'); }
     finally { pendingRef.current = false; setPendingAction(null); }
   };
   /*

@@ -9,9 +9,9 @@ import SecurityHubClient from '../SecurityHubClient';
 /*
  * 권한 작업대 — 저장이 409 로 거부됐을 때의 안내.
  *
- * 409 는 버전 충돌·잠금 경합·교착이 같은 응답이라 화면에서 원인을 가를 수 없다. 화면의 문장은 서버 사유를 되풀이하지 않고, 어디를
- * 눌러 다시 읽는지와 다시 읽으면 무엇이 보이는지를 말한다(서버 사유는 공용 토스트가 설명 줄에 따로 싣는다 — 여기서는 화면이 넘긴
- * 문장만 본다). 다시 읽는 것은 사용자가 '새로 조회'로 한다(자동으로 읽지 않는다).
+ * 409 는 버전 충돌·잠금 경합·교착이 같은 응답이라 화면에서 원인을 가를 수 없다. 화면의 문장은 서버 사유를 되풀이하지 않고 어디를
+ * 눌러 다시 읽는지만 말한다(서버 사유는 공용 토스트가 설명 줄에 따로 싣는다 — 여기서는 화면이 넘긴 문장만 본다). 다시 읽는 것은
+ * 사용자가 '새로 조회'로 한다(자동으로 읽지 않는다). 다시 읽은 뒤의 결과는 문장이 약속하지 않는다.
  */
 const mocks = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -39,7 +39,7 @@ const catalog = {
 };
 const SAVED_GRANTS: Grant[] = [{ type: 'OPERATION', code: 'BOARD_READ' }, { type: 'NAVIGATION', code: 'MENU_1' }];
 const BOARD_CREATE = /\(BOARD_CREATE\)$/;
-const NEXT_STEP = "위의 '새로 조회'로 최신 정보를 읽어 주세요. 그룹이 바뀌었으면 안내가 나타나고, 바뀌지 않았으면 그대로 다시 저장할 수 있습니다.";
+const NEXT_STEP = "위의 '새로 조회'로 최신 정보를 확인해 주세요.";
 const GRANTS_CONFLICT = `다른 작업과 겹쳐 권한 변경을 저장하지 못했습니다. ${NEXT_STEP}`;
 const METADATA_CONFLICT = `다른 작업과 겹쳐 그룹 정보를 저장하지 못했습니다. ${NEXT_STEP}`;
 const SERVER_REASON = '다른 사용자가 먼저 변경했습니다.';
@@ -51,9 +51,12 @@ function commit(code: string, change: Partial<Snapshot>): Snapshot {
   server.set(code, next);
   return next;
 }
-/** HTTP 실패 응답. 서버 사유를 실어도 409 의 화면 문장은 그것을 되풀이하지 않는다. */
-function failure(status: number, message?: string) {
-  return Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, response: { status, data: message ? { message } : undefined } });
+/**
+ * HTTP 실패 응답. 서버 사유를 실어도 409 의 화면 문장은 그것을 되풀이하지 않는다. method 는 실패한 요청의 것이다 — 두 저장은 PUT 이고,
+ * 저장이 401 을 받은 뒤 실패한 세션 재발급은 POST 다.
+ */
+function failure(status: number, message?: string, method = 'put') {
+  return Object.assign(new Error(`Request failed with status code ${status}`), { isAxiosError: true, config: { method }, response: { status, data: message ? { message } : undefined } });
 }
 async function openTab(name: string) {
   const tab = screen.getByRole('tab', { name: new RegExp(`^${name}`) });
@@ -146,6 +149,26 @@ describe('권한 작업대 — 저장이 409 로 거부됐을 때', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '그룹 정보 저장' })).toBeEnabled());
     expect(mocks.getGroup.mock.calls.length).toBe(reads);
     expect(screen.getByRole('textbox', { name: '그룹명' })).toHaveValue('콘텐츠 운영');
+  });
+
+  it.each([
+    ['권한 저장', '변경을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'],
+    ['기본 정보 저장', '그룹 정보를 저장하지 못했습니다. 최신 정보를 확인해 주세요.'],
+  ])('%s: 저장이 401 을 받은 뒤 세션 재발급이 409 로 실패해 넘어온 오류는 저장 충돌로 알리지 않는다', async (kind, fallback) => {
+    const reissueFailure = () => Promise.reject(failure(409, undefined, 'post'));
+    if (kind === '권한 저장') {
+      await draftGrant();
+      mocks.saveGroupGrants.mockImplementationOnce(reissueFailure);
+      await saveGrants();
+    } else {
+      await openWorkbench();
+      await openTab('기본 정보');
+      fireEvent.change(screen.getByRole('textbox', { name: '그룹명' }), { target: { value: '콘텐츠 운영' } });
+      mocks.updateGroup.mockImplementationOnce(reissueFailure);
+      await userEvent.click(screen.getByRole('button', { name: '그룹 정보 저장' }));
+    }
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(fallback, 'error'));
+    expect(mocks.toast).toHaveBeenCalledTimes(1);
   });
 
   it('409 가 아닌 실패의 안내는 그대로다 — 권한 저장', async () => {
