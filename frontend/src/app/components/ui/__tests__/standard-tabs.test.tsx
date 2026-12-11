@@ -241,11 +241,11 @@ describe('StandardTabs', () => {
         label="결과 구분"
         idPrefix="search"
         panelId="search-panel"
-        className="overflow-x-auto"
+        className="mb-3"
       />,
     );
     expect(screen.getByRole('tablist', { name: '결과 구분' }))
-      .toHaveClass('border', 'border-border', 'flex-wrap', 'max-w-full', 'overflow-x-auto');
+      .toHaveClass('border', 'border-border', 'flex-wrap', 'max-w-full', 'mb-3');
   });
 });
 

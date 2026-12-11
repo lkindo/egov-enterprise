@@ -162,7 +162,6 @@ export function SurveyHubClient() {
             label="설문조사 관리 탭"
             idPrefix={SURVEY_HUB_ID_PREFIX}
             panelId={SURVEY_HUB_PANEL_ID}
-            className="overflow-x-auto"
           />
           {/* 온라인 투표(항목 하나 고르기)는 문항형 설문조사와 다른 제품이라 허브 탭이 아니라
      별도 화면으로 안내한다(감사 D12-02 — 종전에는 허브 어디에도 투표로 가는 길이 없었다). */}

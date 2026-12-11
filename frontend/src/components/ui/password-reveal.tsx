@@ -9,6 +9,7 @@ interface PasswordRevealProps {
   showLabel: string;
   /** 드러난 동안의 단추 이름. */
   hideLabel: string;
+  /** 제출 중처럼 칸을 잠근 동안. 단추를 누를 수 없고, 드러나 있던 칸은 다시 가린다. */
   disabled?: boolean;
   /** 입력 칸. 받은 type 을 그대로 넘기고, 단추 자리만큼 오른쪽 안여백(pr-12)을 둔다. */
   children: (type: 'text' | 'password') => ReactNode;
@@ -22,6 +23,8 @@ interface PasswordRevealProps {
  */
 export function PasswordReveal({ showLabel, hideLabel, disabled, children }: PasswordRevealProps) {
   const [visible, setVisible] = useState(false);
+  // 잠그면 가린다 — 잠긴 단추로는 사용자가 스스로 가릴 수 없고, 잠금이 풀린 뒤(제출 실패)에도 가려진 채여야 한다.
+  if (disabled && visible) setVisible(false);
   return (
     <>
       {children(visible ? 'text' : 'password')}

@@ -168,7 +168,7 @@ describe('ChangePasswordForm', () => {
       '영문 포함 미충족',
       '숫자 포함 미충족',
       '특수문자 포함 미충족',
-      '공백 없이 영문·숫자·특수문자만 미충족',
+      '공백·한글 없이 영문·숫자·특수문자만 미충족',
     ]);
 
     fill({ next: 'abc 1' });
@@ -177,7 +177,7 @@ describe('ChangePasswordForm', () => {
       '영문 포함 충족',
       '숫자 포함 충족',
       '특수문자 포함 미충족',
-      '공백 없이 영문·숫자·특수문자만 미충족',
+      '공백·한글 없이 영문·숫자·특수문자만 미충족',
     ]);
 
     fill({ next: 'NewPassw0rd!' });
@@ -199,7 +199,7 @@ describe('ChangePasswordForm', () => {
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
 
     fill({ next: 'abc' });
-    expect(screen.getByRole('status')).toHaveTextContent('비밀번호 규칙 5개 중 2개 충족');
+    expect(screen.getByRole('status')).toHaveTextContent('비밀번호 규칙 5개 중 2개를 충족했습니다.');
 
     fill({ next: '' });
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
@@ -253,5 +253,28 @@ describe('ChangePasswordForm', () => {
     expect(screen.getByRole('button', { name: '새 비밀번호 표시' })).toBeDisabled();
     resolve();
     await waitFor(() => expect(screen.getByRole('button', { name: '새 비밀번호 표시' })).toBeEnabled());
+  });
+
+  // 제출 중에는 숨기기 단추가 잠긴다 — 드러낸 채 제출한 칸이 응답을 기다리는 동안과 서버가 거부한 뒤에 평문으로 남으면 안 된다.
+  it('드러낸 채 제출하면 세 칸을 다시 가리고, 실패한 뒤에도 값은 남고 가려진 채다', async () => {
+    let reject: (reason: unknown) => void = () => undefined;
+    const onSubmit = vi.fn().mockReturnValue(new Promise<void>((_, fail) => { reject = fail; }));
+    renderForm(onSubmit);
+    fill({ old: 'Wrong1234!', next: 'NewPassw0rd!', confirm: 'NewPassw0rd!' });
+    fireEvent.click(screen.getByRole('button', { name: '현재 비밀번호 표시' }));
+    fireEvent.click(screen.getByRole('button', { name: '새 비밀번호 표시' }));
+    expect(screen.getByLabelText('현재 비밀번호')).toHaveAttribute('type', 'text');
+
+    submit();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const fields = ['현재 비밀번호', '새 비밀번호', '새 비밀번호 확인'];
+    for (const label of fields) expect(screen.getByLabelText(label)).toHaveAttribute('type', 'password');
+
+    reject({ response: { data: { errors: [{ field: 'oldPassword', message: '현재 비밀번호가 일치하지 않습니다.' }] } } });
+    expect(await screen.findByText('현재 비밀번호가 일치하지 않습니다.')).toBeInTheDocument();
+    for (const label of fields) expect(screen.getByLabelText(label)).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText('현재 비밀번호')).toHaveValue('Wrong1234!');
+    expect(screen.getByLabelText('새 비밀번호')).toHaveValue('NewPassw0rd!');
+    expect(screen.getByRole('button', { name: '현재 비밀번호 표시' })).toBeEnabled();
   });
 });

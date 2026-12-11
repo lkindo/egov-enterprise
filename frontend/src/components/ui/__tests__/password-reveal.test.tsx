@@ -2,16 +2,20 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { PasswordReveal } from '../password-reveal';
 
-function renderReveal(props: { disabled?: boolean; onSubmit?: () => void } = {}) {
-  render(
+function reveal(props: { disabled?: boolean; onSubmit?: () => void } = {}) {
+  return (
     <form onSubmit={(event) => { event.preventDefault(); props.onSubmit?.(); }}>
       <div className="relative">
         <PasswordReveal showLabel="비밀번호 표시" hideLabel="비밀번호 숨기기" disabled={props.disabled}>
           {(type) => <input aria-label="비밀번호" type={type} defaultValue="Secret1!" />}
         </PasswordReveal>
       </div>
-    </form>,
+    </form>
   );
+}
+
+function renderReveal(props: { disabled?: boolean; onSubmit?: () => void } = {}) {
+  return render(reveal(props));
 }
 
 describe('PasswordReveal', () => {
@@ -43,5 +47,22 @@ describe('PasswordReveal', () => {
     const button = screen.getByRole('button', { name: '비밀번호 표시' });
     expect(button).toBeDisabled();
     expect(screen.getByTestId('icon-eye')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  // 제출 중에는 단추가 잠겨 사용자가 스스로 가릴 수 없다 — 드러난 채 두면 응답을 기다리는 동안과 실패 뒤에 평문이 남는다.
+  it('드러난 칸은 잠그는 순간 다시 가리고, 잠금이 풀려도 값은 그대로 가려진 채다', () => {
+    const { rerender } = renderReveal();
+    const field = screen.getByLabelText('비밀번호');
+    fireEvent.click(screen.getByRole('button', { name: '비밀번호 표시' }));
+    expect(field).toHaveAttribute('type', 'text');
+
+    rerender(reveal({ disabled: true }));
+    expect(field).toHaveAttribute('type', 'password');
+    expect(screen.getByRole('button', { name: '비밀번호 표시' })).toBeDisabled();
+
+    rerender(reveal());
+    expect(field).toHaveAttribute('type', 'password');
+    expect(field).toHaveValue('Secret1!');
+    expect(screen.getByRole('button', { name: '비밀번호 표시' })).toBeEnabled();
   });
 });

@@ -52,6 +52,8 @@ describe('SurveyHubClient StandardTabs 전환 및 키보드 내비게이션', ()
     expect(panel).toHaveAttribute('aria-labelledby', manageTab.id);
     expect(manageTab).toHaveAttribute('aria-controls', panel.id);
     expect(tablist).toContainElement(manageTab);
+    // 탭 묶음의 안여백은 포커스 윤곽선보다 얇다 — 묶음에 overflow 를 걸면 키보드 포커스 윤곽선이 잘린다.
+    expect(tablist.className).not.toMatch(/overflow/);
 
     manageTab.focus();
     fireEvent.keyDown(manageTab, { key: 'ArrowRight' });

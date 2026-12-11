@@ -73,6 +73,8 @@ describe('LoginPage Component', () => {
 
   it('비밀번호 보기 단추는 값과 필드 이름을 지키며 칸을 드러내고 다시 가리고, 로그인을 시도하지 않는다', () => {
     render(<LoginPage />);
+    // 아이디까지 채워 둔다 — 비어 있으면 단추가 폼을 제출해도 필수 검증이 먼저 막아 로그인 시도가 드러나지 않는다.
+    fireEvent.change(screen.getByRole('textbox', { name: '아이디' }), { target: { value: 'admin' } });
     const field = screen.getByLabelText('비밀번호');
     fireEvent.change(field, { target: { value: 'Secret1!' } });
     expect(field).toHaveAttribute('type', 'password');
