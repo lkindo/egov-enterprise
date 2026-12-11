@@ -71,6 +71,22 @@ describe('LoginPage Component', () => {
     expect(screen.getByLabelText('비밀번호')).toHaveAttribute('aria-required', 'true');
   });
 
+  it('비밀번호 보기 단추는 값과 필드 이름을 지키며 칸을 드러내고 다시 가리고, 로그인을 시도하지 않는다', () => {
+    render(<LoginPage />);
+    const field = screen.getByLabelText('비밀번호');
+    fireEvent.change(field, { target: { value: 'Secret1!' } });
+    expect(field).toHaveAttribute('type', 'password');
+
+    fireEvent.click(screen.getByRole('button', { name: '비밀번호 표시' }));
+    expect(field).toHaveAttribute('type', 'text');
+    expect(field).toHaveValue('Secret1!');
+    expect(field).toHaveAttribute('name', 'password');
+
+    fireEvent.click(screen.getByRole('button', { name: '비밀번호 숨기기' }));
+    expect(field).toHaveAttribute('type', 'password');
+    expect(mockLogin).not.toHaveBeenCalled();
+  });
+
   it('필수 자격증명이 비어 있으면 인증 요청 없이 첫 오류로 이동하고 필드별 안내를 제공한다', async () => {
     render(<LoginPage />);
     const idInput = screen.getByRole('textbox', { name: '아이디' });
