@@ -137,6 +137,33 @@ describe('StandardDataTablePagination', () => {
     expect(pagerRoot()).not.toHaveClass('relative');
   });
 
+  it('갱신 중 문장의 두 조각은 한 낭독 단위다 — 갱신 중에 표 이름만 바뀌어도 이름과 상태어가 한 문장으로 읽히고, 이름이 비어도 상태어는 남는다', () => {
+    const pagination = { currentPage: 2, totalPages: 3, pageSize: 10, onPageChange: vi.fn(), onPageSizeChange: vi.fn() };
+    const sentence = (text: string) => screen.getByText((_, element) => element?.textContent === text);
+    const summaryLine = () => screen.getByText((_, element) => element?.tagName === 'P' && element.getAttribute('aria-live') === 'polite');
+    const view = render(
+      <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busySubject="시스템 로그 목록" />,
+    );
+    const first = sentence('시스템 로그 목록 불러오는 중…');
+    expect(first).toHaveAttribute('aria-atomic', 'true');
+    expect(summaryLine()).toContainElement(first);
+
+    // 이름만 바뀐다 — 바뀐 글자 노드의 가장 가까운 aria-atomic 조상이 문장 전체여야 보조기술이 상태어까지 함께 읽는다.
+    view.rerender(
+      <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busySubject="웹 로그 목록" />,
+    );
+    const renamed = within(summaryLine()).getByText('웹 로그 목록');
+    expect(renamed.closest('[aria-atomic="true"]')).toHaveTextContent('웹 로그 목록 불러오는 중…', { normalizeWhitespace: false });
+    // 요약 줄 자체는 원자 단위가 아니다 — 쪽 번호가 바뀔 때 갱신 문장까지 다시 읽지 않는다.
+    expect(summaryLine()).not.toHaveAttribute('aria-atomic');
+
+    view.rerender(
+      <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busySubject="" />,
+    );
+    expect(within(summaryLine()).getByText('불러오는 중…').parentElement).toHaveAttribute('aria-atomic', 'true');
+    expect(screen.getByRole('navigation', { name: '페이지 탐색' }).parentElement).toHaveClass('relative');
+  });
+
   it('페이지당 건수 선택은 onPageSizeChange 를 줄 때만 그리고, 쪽이 하나뿐이고 총 건수가 없어도 그 선택만으로 페이저를 그린다', () => {
     const { unmount } = renderPager({ currentPage: 1, totalPages: 2 });
     expect(screen.queryByRole('combobox', { name: '페이지당 항목 수' })).not.toBeInTheDocument();

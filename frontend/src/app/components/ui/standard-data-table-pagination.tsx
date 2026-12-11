@@ -95,7 +95,7 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
         ? "flex flex-col sm:flex-row items-center justify-between gap-2 pt-1"
         : "flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 pb-4",
       // 갱신 중 문장의 기준 상자. 문장이 없을 때는 붙이지 않아 평소 DOM 이 그대로다.
-      busySubject && "relative",
+      busySubject !== undefined && "relative",
     )}>
       {(() => {
         const summary = (
@@ -121,11 +121,12 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
             <span className="text-foreground font-black">{pagination.currentPage}</span>
             {' / '}
             {Math.max(pagination.totalPages, 1)} 페이지
-            {busySubject ? (
+            {busySubject !== undefined ? (
               // 흐름 밖(absolute)이라 켜고 꺼도 요약 줄의 폭·높이·줄 수가 그대로다. 기준은 페이저 루트라 위 여백(pt-8) 안에 놓인다.
               // 폭이 모자라면 표 이름만 말줄임하고 상태어는 늘 다 보인다 — 긴 이름·좁은 폭에서도 갱신 중임이 잘리지 않는다.
+              // 두 조각은 한 낭독 단위다(aria-atomic) — 갱신 중에 표 이름만 바뀌어도 이름과 상태어를 한 문장으로 읽는다.
               // 정적 글자다(깜빡임 없음).
-              <span className="absolute inset-x-0 top-2 flex justify-center sm:justify-start">
+              <span aria-atomic="true" className="absolute inset-x-0 top-2 flex justify-center sm:justify-start">
                 <span className="min-w-0 truncate">{busySubject}</span>
                 <span className="shrink-0 whitespace-pre">{` ${TABLE_BUSY_STATUS}`}</span>
               </span>
