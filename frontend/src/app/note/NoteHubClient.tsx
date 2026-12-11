@@ -392,6 +392,7 @@ export default function NoteHubClient() {
           columns={columns}
           data={notes}
           loading={loading}
+          refreshing={listQuery.isPlaceholderData && listQuery.isFetching}
           error={listError}
           onRetry={() => { void loadNotes(); }}
           onRowClick={handleDetail}

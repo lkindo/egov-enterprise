@@ -108,6 +108,66 @@ describe('StandardDataTablePagination', () => {
       .toBeInTheDocument();
   });
 
+  it('갱신 중 문장은 요약 줄(aria-live) 안에 두되 흐름 밖에 놓아 요약 줄·크기 선택을 밀지 않고, 없을 때는 DOM 이 그대로다', () => {
+    const pagination = { currentPage: 2, totalPages: 3, pageSize: 10, onPageChange: vi.fn(), onPageSizeChange: vi.fn() };
+    const summaryLine = () => screen.getByText((_, element) => element?.tagName === 'P' && element.getAttribute('aria-live') === 'polite');
+    const pagerRoot = () => screen.getByRole('navigation', { name: '페이지 탐색' }).parentElement!;
+    const view = render(<StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} />);
+    const idleSummary = summaryLine().innerHTML;
+    expect(pagerRoot()).not.toHaveClass('relative');
+
+    view.rerender(
+      <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busySubject="부서 목록" />,
+    );
+    const status = screen.getByText((_, element) => element?.textContent === '부서 목록 불러오는 중…');
+    expect(summaryLine()).toContainElement(status);
+    // 흐름 밖(absolute)이라 켜고 꺼도 요약 줄의 폭·높이·줄 수가 바뀌지 않는다. 기준 상자는 페이저 루트다.
+    expect(status).toHaveClass('absolute');
+    expect(status.className).not.toMatch(/animate-/);
+    expect(pagerRoot()).toHaveClass('relative', 'pt-8');
+    // 폭이 모자라면 표 이름만 줄어들며 말줄임하고(min-w-0 truncate), 상태어는 줄어들지 않아(shrink-0) 늘 다 보인다.
+    expect(status).toHaveClass('flex');
+    expect(within(status).getByText('부서 목록')).toHaveClass('min-w-0', 'truncate');
+    const word = within(status).getByText('불러오는 중…');
+    expect(word).toHaveClass('shrink-0');
+    expect(word).not.toHaveClass('truncate');
+
+    view.rerender(<StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} />);
+    expect(summaryLine().innerHTML).toBe(idleSummary);
+    expect(pagerRoot()).not.toHaveClass('relative');
+  });
+
+  it('갱신 중 문장의 두 조각은 한 낭독 단위다 — 갱신 중에 표 이름만 바뀌어도 이름과 상태어가 한 문장으로 읽히고, 이름이 비어도 상태어는 남는다', () => {
+    const pagination = { currentPage: 2, totalPages: 3, pageSize: 10, onPageChange: vi.fn(), onPageSizeChange: vi.fn() };
+    const sentence = (text: string) => screen.getByText((_, element) => element?.textContent === text);
+    const summaryLine = () => screen.getByText((_, element) => element?.tagName === 'P' && element.getAttribute('aria-live') === 'polite');
+    const view = render(
+      <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busySubject="시스템 로그 목록" />,
+    );
+    const first = sentence('시스템 로그 목록 불러오는 중…');
+    expect(first).toHaveAttribute('aria-atomic', 'true');
+    expect(summaryLine()).toContainElement(first);
+
+    // 이름만 바뀐다 — 낭독 단위는 바뀐 글자에서 가장 가까운 aria-atomic 선언이 정한다(값이 false 여도 거기서 멈춘다).
+    //   그 선언이 문장 전체를 감싼 상자이고 값이 true 여야 보조기술이 상태어까지 함께 읽는다.
+    view.rerender(
+      <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busySubject="웹 로그 목록" />,
+    );
+    const unit = within(summaryLine()).getByText('웹 로그 목록').closest('[aria-atomic]');
+    expect(unit).toHaveAttribute('aria-atomic', 'true');
+    expect(unit?.textContent).toBe('웹 로그 목록 불러오는 중…');
+    // 요약 줄 자체는 원자 단위가 아니다 — 쪽 번호가 바뀔 때 갱신 문장까지 다시 읽지 않는다.
+    expect(summaryLine()).not.toHaveAttribute('aria-atomic');
+
+    view.rerender(
+      <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busySubject="" />,
+    );
+    const wordUnit = within(summaryLine()).getByText('불러오는 중…').closest('[aria-atomic]');
+    expect(wordUnit).toHaveAttribute('aria-atomic', 'true');
+    expect(wordUnit?.textContent).toBe(' 불러오는 중…');
+    expect(screen.getByRole('navigation', { name: '페이지 탐색' }).parentElement).toHaveClass('relative');
+  });
+
   it('페이지당 건수 선택은 onPageSizeChange 를 줄 때만 그리고, 쪽이 하나뿐이고 총 건수가 없어도 그 선택만으로 페이저를 그린다', () => {
     const { unmount } = renderPager({ currentPage: 1, totalPages: 2 });
     expect(screen.queryByRole('combobox', { name: '페이지당 항목 수' })).not.toBeInTheDocument();

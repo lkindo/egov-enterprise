@@ -91,6 +91,8 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
     isError: isReportError,
     error: reportError,
     refetch: refetchReports,
+    isPlaceholderData,
+    isFetching,
   } = useQuery({
     queryKey: [...workReportKeys.all, searchKeyword, reportPage, pageUnit],
     queryFn: () => reportService.getReports({ page: reportPage, size: pageUnit, searchWrd: searchKeyword }),
@@ -303,6 +305,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
           data={reports}
           accessibleLabel="업무 보고 목록"
           loading={isReportLoading}
+          refreshing={isPlaceholderData && isFetching}
           onRowClick={(item) => setDetailReport(item)}
           rowActionLabel={(item) => `${item.rptTtl || '제목 없음'} 업무 보고 상세 보기`}
           rowActionText="상세 보기"

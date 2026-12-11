@@ -140,7 +140,7 @@ export default function HpcmClient({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, error, refetch, isFetching, isPlaceholderData } = useQuery({
     queryKey: ['admin-hpcm', keyword, page, pageSize],
     // 서버는 1부터 세는 page 를 읽는다(ADR-0036).
     queryFn: () => hpcmAdminService.getHpcmList({
@@ -383,6 +383,7 @@ export default function HpcmClient({
         columns={columns}
         data={hpcmList}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         error={listError}
         onRetry={() => { void refetch(); }}
         keyField="hlpSn"

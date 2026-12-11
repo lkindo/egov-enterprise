@@ -53,7 +53,7 @@ const SystemLogsSystemClient = () => {
     const [sort, setSort] = useState<ServerSortState>({});
     const { toast } = useToast();
 
-    const { data, isLoading, isError, isPlaceholderData, error, refetch } = useQuery<PageResponse<SysLog>>({
+    const { data, isLoading, isError, isPlaceholderData, error, refetch, isFetching } = useQuery<PageResponse<SysLog>>({
         queryKey: ['admin-logs-system', page, pageSize, searchKeyword, sort, periodToParams(period)],
         queryFn: () => systemLogAdminService.getSystemLogs({
             page,
@@ -243,6 +243,7 @@ const SystemLogsSystemClient = () => {
                 columns={columns}
                 data={logs}
                 loading={isLoading}
+                refreshing={isPlaceholderData && isFetching}
                 error={error}
                 onRetry={() => refetch()}
                 emptyMessage={emptyResultMessage(searchKeyword, '조회된 시스템 로그가 없습니다.', hasAppliedPeriod(period))}

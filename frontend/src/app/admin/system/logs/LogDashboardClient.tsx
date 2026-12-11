@@ -140,7 +140,7 @@ export default function LogDashboardClient({
     row: IntegratedLogRow;
   } | null>(null);
 
-  const { data: queriedData, isLoading, isFetching, error, refetch } = useQuery<PageResponse<IntegratedLogRow>>({
+  const { data: queriedData, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery<PageResponse<IntegratedLogRow>>({
     queryKey: ['admin-logs-integrated', activeCategory, page, searchKeyword, pageSize, periodToParams(period)],
     enabled: readableCategory !== null,
     queryFn: async () => {
@@ -397,6 +397,7 @@ export default function LogDashboardClient({
             columns={columns}
             data={logs}
             loading={isLoading}
+            refreshing={isPlaceholderData && isFetching}
             error={error}
             onRetry={() => refetch()}
             onRowClick={(item) => setSelectedLog({ category: activeCategory, row: item })}

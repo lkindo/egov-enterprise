@@ -112,7 +112,7 @@ export default function ManualAdminClient({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data, isLoading, isError, error, refetch, isFetching, isPlaceholderData } = useQuery({
     queryKey: ['admin-manuals', searchKeyword, page, pageSize],
     // 서버는 1부터 세는 page 를 읽는다(ADR-0036).
     queryFn: () => manualAdminService.getManualList({
@@ -351,6 +351,7 @@ export default function ManualAdminClient({
         columns={columns}
         data={manuals}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         error={isError ? (error as Error) : null}
         onRetry={() => refetch()}
         keyField="onlnMnlSn"

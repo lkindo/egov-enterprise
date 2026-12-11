@@ -84,7 +84,7 @@ const SystemLogsLoginClient = () => {
     // [Wave 4 GAP-UI-001] 발생시점 열은 서버가 접속일시로 목록 전체를 정렬한다(인덱스가 받치는 열). 비우면 최신순이다.
     const [sort, setSort] = useState<ServerSortState>({});
 
-    const { data, isLoading, isError, isPlaceholderData, error, refetch } = useQuery<PageResponse<LoginLog>>({
+    const { data, isLoading, isError, isPlaceholderData, error, refetch, isFetching } = useQuery<PageResponse<LoginLog>>({
         queryKey: ['admin-logs-login', page, pageSize, searchKeyword, sort, periodToParams(period)],
         queryFn: () => systemLogAdminService.getLoginLogs({
             page,
@@ -255,6 +255,7 @@ const SystemLogsLoginClient = () => {
                 columns={columns}
                 data={logs}
                 loading={isLoading}
+                refreshing={isPlaceholderData && isFetching}
                 error={error}
                 onRetry={() => refetch()}
                 emptyMessage={emptyResultMessage(searchKeyword, '조회된 로그인 로그가 없습니다.', hasAppliedPeriod(period))}

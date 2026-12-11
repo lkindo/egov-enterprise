@@ -40,7 +40,7 @@ const SystemLogsUserClient = () => {
     const canExport = canPermission(useAuth().user, 'USER_LOG_EXPORT');
     const { toast } = useToast();
 
-    const { data, isLoading, error, refetch } = useQuery<PageResponse<UserLog>>({
+    const { data, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery<PageResponse<UserLog>>({
         queryKey: ['admin-logs-user', page, pageSize, searchKeyword, periodToParams(period)],
         // 화면 번호(1부터)를 그대로 보낸다(ADR-0036). 종전의 옛 이름 전달은 무시돼 항상 1페이지가 조회됐다.
         queryFn: () => systemLogAdminService.getUserLogs({
@@ -218,6 +218,7 @@ const SystemLogsUserClient = () => {
                 columns={columns}
                 data={logs}
                 loading={isLoading}
+                refreshing={isPlaceholderData && isFetching}
                 error={error}
                 onRetry={() => refetch()}
                 emptyMessage={emptyResultMessage(searchKeyword, '조회된 사용자 로그가 없습니다.', hasAppliedPeriod(period))}

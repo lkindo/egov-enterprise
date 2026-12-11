@@ -1,4 +1,8 @@
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests } from '../fixtures/hydration';
 import { getAdminBearerToken } from '../utils/admin-token';
@@ -675,6 +679,72 @@ test.describe('게시판과 커뮤니티', () => {
                     }
                 }
             }
+        });
+        test.describe('첨부 고르기', () => {
+            // 브라우저에 넘길 파일을 둘 폴더. 경로에 ASCII 만 쓴다 — 시험 산출물 폴더에는 시험 제목(한글)이 들어가는데, 격리 실행기는
+            //   로캘 변수를 넘기지 않아 Linux 의 Chromium 이 그런 경로의 파일을 말없이 버린다(선택이 비고 change 도 나지 않는다).
+            let dir: string;
+            test.beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), 'e2e-uploader-')); });
+            test.afterEach(async () => { await rm(dir, { recursive: true }); });
+
+            /**
+             * 게시글 작성 화면의 업로더를 연다. 파일은 디스크 경로로 준다 — 경로는 브라우저의 파일 선택 경로를 지나 "같은 선택이면 change 가
+             * 없는" 동작까지 거치고, 버퍼는 Playwright 가 페이지 안에서 files 를 대입하고 change 를 직접 보낸다.
+             */
+            async function openUploader(page: Page) {
+                const a = path.join(dir, 'a.txt');
+                const b = path.join(dir, 'b.txt');
+                await writeFile(a, 'a');
+                await writeFile(b, 'b');
+                await page.goto('/admin/community/boards/insert-board-article?bbsId=BBSMSTR_AAAAAAAAAAAA');
+                await expect(page.getByRole('textbox', { name: '게시글 본문 내용 (필수)', exact: true })).toBeVisible();
+                const picker = page.getByLabel('파일 첨부 선택', { exact: true });
+                // 작성 권한을 확인하는 동안 폼은 잠겨 있다. 잠긴 입력에 넣은 파일은 붙지 않으므로 풀린 뒤에 고른다.
+                await expect(picker).toBeEnabled();
+                // 화면 목록(행의 삭제 단추 이름)과 고르는 입력에 남은 선택. 입력은 고른 파일을 목록으로 옮긴 뒤 늘 비어 있어야 한다.
+                const attachments = () => picker.evaluate((element) => {
+                    const input = element as HTMLInputElement;
+                    const suffix = ' 첨부 파일 삭제';
+                    const rows = input.closest('label')?.parentElement?.querySelectorAll(`button[aria-label$="${suffix}"]`) ?? [];
+                    return {
+                        listed: Array.from(rows, (button) => button.getAttribute('aria-label')!.slice(0, -suffix.length)),
+                        picked: Array.from(input.files ?? [], (picked) => picked.name),
+                    };
+                });
+                return {
+                    a, b, picker,
+                    expectAttached: (names: string[]) => expect.poll(attachments).toEqual({ listed: names, picked: [] }),
+                    remove: (name: string) => page.getByRole('button', { name: `${name} 첨부 파일 삭제`, exact: true }).click(),
+                };
+            }
+
+            test('지운 파일을 바로 다시 고를 수 있고, 나눠 고른 파일이 차례로 붙는다', async ({ page }) => {
+                const { a, b, picker, expectAttached, remove } = await openUploader(page);
+
+                await picker.setInputFiles(a);
+                await expectAttached(['a.txt']);
+                await remove('a.txt');
+                await expectAttached([]);
+                await picker.setInputFiles(a);
+                await expectAttached(['a.txt']);
+                await picker.setInputFiles(b);
+                await expectAttached(['a.txt', 'b.txt']);
+                await remove('a.txt');
+                await expectAttached(['b.txt']);
+                await picker.setInputFiles(a);
+                await expectAttached(['b.txt', 'a.txt']);
+            });
+
+            test('이미 붙은 파일을 이어서 다시 고르면 한 번만 붙고 알린다', async ({ page }) => {
+                const { a, b, picker, expectAttached } = await openUploader(page);
+
+                await picker.setInputFiles(a);
+                await picker.setInputFiles(b);
+                await expectAttached(['a.txt', 'b.txt']);
+                await picker.setInputFiles(b);
+                await expect(page.locator('[data-sonner-toast]', { hasText: 'b.txt 파일은 이미 첨부되어 있습니다.' })).toBeVisible();
+                await expectAttached(['a.txt', 'b.txt']);
+            });
         });
         /**
          * 댓글 생명주기 — 작성 → 수정 → 삭제.

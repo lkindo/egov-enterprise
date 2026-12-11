@@ -227,7 +227,6 @@ export function MemoReportComposeModal({
                 <span className="text-sm font-bold text-foreground">첨부파일</span>
                 <StandardFileUploader
                   key={composeUploaderKey}
-                  name="files"
                   disabled={isComposing}
                   onFilesChange={handleComposeFilesChange}
                 />

@@ -169,7 +169,7 @@ export default function LoginPolicyAdminClient() {
    * 목록 조회. 서버는 @ModelAttribute BaseSearchDto(page 1부터 / size / searchKeyword)로 받는다(ADR-0036).
    * 표의 번호를 그대로 보낸다.
    */
-  const { data: pageData, isLoading, error, refetch } = useQuery({
+  const { data: pageData, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...LOGIN_POLICIES_QUERY_KEY, page, searchKeyword, pageSize],
     queryFn: () => loginPolicyAdminService.getLoginPolicyList({
       page,
@@ -418,6 +418,7 @@ export default function LoginPolicyAdminClient() {
         columns={columns}
         data={data}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         error={error as Error | null}
         onRetry={() => refetch()}
         keyField="userId"

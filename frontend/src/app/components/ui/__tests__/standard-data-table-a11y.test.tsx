@@ -4,6 +4,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { StandardDataTable, type Column } from '../standard-data-table';
+import type { StandardDataTablePaginationOptions } from '../standard-data-table-pagination';
 
 /**
  * [2026-10-01] 공용 표의 접근성 결함 세 가지.
@@ -138,7 +139,7 @@ describe('StandardDataTable 접근성', () => {
     expect(next).toHaveFocus();
   });
 
-  it('다시 불러오는 동안 보이던 행을 스켈레톤으로 바꾸지 않고 표에 aria-busy 만 건다(G15)', () => {
+  it('다시 불러오는 동안 보이던 행을 스켈레톤으로 바꾸지 않고 표에 aria-busy 와 상태 문장을 건다(G15)', () => {
     const { rerender } = render(<StandardDataTable columns={columns} data={rows} keyField="id" loading />);
     expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByText('인사팀')).toBeInTheDocument();
@@ -147,5 +148,102 @@ describe('StandardDataTable 접근성', () => {
     rerender(<StandardDataTable columns={columns} data={[]} keyField="id" loading />);
     const body = screen.getAllByRole('rowgroup')[1];
     expect(within(body!).queryAllByRole('row')).toHaveLength(0);
+  });
+});
+
+/*
+ * 쪽·쪽 크기·조회 조건을 바꾸면 목록 조회는 새 응답이 올 때까지 직전 응답을 자리표시로 준다(keepPreviousPageData). 화면이 그 상태를
+ * refreshing 으로 넘기면 표는 행을 그대로 두고 갱신 중임만 알린다(G15).
+ */
+describe('StandardDataTable 직전 응답의 행을 보이며 새 응답을 받는 동안(G15)', () => {
+  const busyText = '부서 목록 불러오는 중…';
+  const pager = (currentPage: number): StandardDataTablePaginationOptions => ({
+    currentPage, totalPages: 3, pageSize: 10, onPageChange: vi.fn(), onPageSizeChange: vi.fn(),
+  });
+  type Extra = { loading?: boolean; refreshing?: boolean; error?: unknown; rowDensity?: 'default' | 'work' };
+  const table = (data: Row[], pagination?: StandardDataTablePaginationOptions, extra: Extra = {}) => (
+    <StandardDataTable columns={columns} data={data} keyField="id" accessibleLabel="부서 목록" pagination={pagination} {...extra} />
+  );
+  const pagerSummary = () => screen.getByText((_, element) => element?.tagName === 'P' && element.getAttribute('aria-live') === 'polite');
+  const expectIdle = () => {
+    expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy');
+    expect(screen.queryByText((_, element) => element?.textContent === busyText)).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  };
+  /** 보이는 상태 문장이 페이저 요약 줄 안에 하나만 있다 — 표 안의 sr-only 문장과 겹치지 않는다. */
+  const expectBusyInPager = () => {
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    const status = screen.getByText((_, element) => element?.textContent === busyText);
+    expect(pagerSummary()).toContainElement(status);
+    expect(status).not.toHaveClass('sr-only');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  };
+  /** 페이저에 자리가 없을 때 — 문장은 표 안의 sr-only 하나다. */
+  const expectBusyInTable = () => {
+    expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent(busyText);
+    expect(screen.getByRole('status')).toHaveClass('sr-only');
+    expect(screen.getAllByText((_, element) => element?.textContent === busyText)).toHaveLength(1);
+  };
+
+  it('refreshing 을 받으면 aria-busy 와 보이는 상태 문장이 나오고 보이던 행은 그대로다 — 꺼지면 둘 다 사라진다', () => {
+    const { rerender } = render(table(rows, pager(1)));
+    expectIdle();
+
+    rerender(table(rows, pager(2), { refreshing: true }));
+    expectBusyInPager();
+    expect(screen.getByText('인사팀')).toBeInTheDocument();
+
+    rerender(table([{ id: 3, name: '총무팀', date: '2026-09-29' }], pager(2), { refreshing: false }));
+    expectIdle();
+  });
+
+  it('refreshing 을 받지 않으면 쪽 번호만 바뀌어도 켜지지 않는다 — 표는 스스로 추측하지 않는다', () => {
+    const { rerender } = render(table(rows, pager(1)));
+    rerender(table(rows, pager(2)));
+    expectIdle();
+  });
+
+  it('보일 행이 없으면 스켈레톤으로 바꾸지 않고 빈 결과 문구를 둔 채 sr-only 문장으로 알린다', () => {
+    render(
+      <StandardDataTable columns={columns} data={[]} keyField="id" accessibleLabel="부서 목록" pagination={pager(1)}
+        emptyMessage="조건에 맞는 부서가 없습니다." refreshing />,
+    );
+    expectBusyInTable();
+    expect(screen.getByText('조건에 맞는 부서가 없습니다.')).toBeInTheDocument();
+    expect(pagerSummary()).not.toHaveTextContent(busyText);
+  });
+
+  it('오류를 보이는 동안에는 문장을 페이저에 보이지 않는다', () => {
+    render(table(rows, pager(2), { refreshing: true, error: new Error('목록을 불러오지 못했습니다.') }));
+    expectBusyInTable();
+    expect(pagerSummary()).not.toHaveTextContent(busyText);
+  });
+
+  it('loading 을 받은 동안에도 행이 보이면 같은 자리(페이저 요약 줄)에 보이는 문장 하나로 알린다', () => {
+    render(table(rows, pager(1), { loading: true }));
+    expectBusyInPager();
+  });
+
+  it('페이저에 자리가 없으면 상태 문장을 표 안 sr-only 하나로 둔다 — 스켈레톤·업무 밀도·그려지지 않는 페이저·페이저 없는 표', () => {
+    // 스켈레톤(보일 행 없음)
+    const skeleton = render(table([], pager(2), { loading: true }));
+    expectBusyInTable();
+    expect(pagerSummary()).not.toHaveTextContent(busyText);
+    skeleton.unmount();
+
+    // 업무 밀도 페이저는 위 여백이 없다
+    const work = render(table(rows, pager(2), { refreshing: true, rowDensity: 'work' }));
+    expectBusyInTable();
+    work.unmount();
+
+    // 쪽이 하나뿐이고 총 건수·크기 선택이 없어 페이저가 그려지지 않는다
+    const hidden = render(table(rows, { currentPage: 1, totalPages: 1, onPageChange: vi.fn() }, { refreshing: true }));
+    expect(screen.queryByRole('navigation', { name: '페이지 탐색' })).not.toBeInTheDocument();
+    expectBusyInTable();
+    hidden.unmount();
+
+    render(table(rows, undefined, { refreshing: true }));
+    expectBusyInTable();
   });
 });

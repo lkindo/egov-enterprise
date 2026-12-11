@@ -407,6 +407,7 @@ export default function InstitutionCodeClient({
             columns={listColumns}
             data={listData}
             loading={listQuery.isLoading}
+            refreshing={listQuery.isPlaceholderData && listQuery.isFetching}
             error={listQuery.error}
             onRetry={() => listQuery.refetch()}
             keyField="instCd"
@@ -425,6 +426,7 @@ export default function InstitutionCodeClient({
             columns={receptionColumns}
             data={receptionData}
             loading={receptionQuery.isLoading}
+            refreshing={receptionQuery.isPlaceholderData && receptionQuery.isFetching}
             error={receptionQuery.error}
             onRetry={() => receptionQuery.refetch()}
             keyField="receptionKey"

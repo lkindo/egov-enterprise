@@ -20,12 +20,15 @@ interface FileState {
 type UploadFile = (file: File, onProgress: (progress: number) => void) => Promise<unknown>;
 
 interface UploaderBaseProps {
+  /**
+   * 첨부 목록이 바뀔 때마다 목록 전체를 받는다. 폼 제출에 쓸 첨부 목록은 이 콜백으로 받는다 — 고르는 입력에는 이름이 없어 네이티브
+   * 폼 제출 항목에 실리지 않는다(입력 하나가 고르기와 제출을 겸하면, 고른 뒤 비워야 하는 일과 목록을 싣는 일이 서로 어긋난다).
+   */
   onFilesChange?: (files: File[]) => void;
   disabled?: boolean;
   maxFiles?: number;
   maxSizeMB?: number;
   accept?: string;
-  name?: string;
   className?: string;
 }
 
@@ -60,6 +63,11 @@ function isFileTypeAccepted(file: File, accept: string): boolean {
   });
 }
 
+/** 같은 파일인지 가르는 값. 브라우저는 고른 파일의 경로를 주지 않아 이름·크기·수정 시각으로 본다. */
+function fileIdentity(file: File): string {
+  return [file.name, file.size, file.lastModified].join('\n');
+}
+
 function clampProgress(progress: number): number {
   if (!Number.isFinite(progress)) return 0;
   return Math.min(100, Math.max(0, progress));
@@ -75,7 +83,6 @@ export function StandardFileUploader({
   //   고른 파일이 저장할 때 415 로 거부되는 것을 사용자가 뒤늦게 알았다.
   maxSizeMB = SERVER_MAX_FILE_SIZE_MB,
   accept = SERVER_UPLOAD_ACCEPT,
-  name = "files",
   className
 }: StandardFileUploaderProps) {
   const toast = useToast();
@@ -130,13 +137,29 @@ export function StandardFileUploader({
       return true;
     });
 
+    // 이미 붙은 파일은 다시 붙이지 않고 알린다. 고르는 입력을 매번 비워 같은 파일도 다시 고를 수 있으므로 중복은 여기서 거른다.
+    //   한 번에 들어온 묶음 안에서 겹친 파일은 첫 것만 판정하고 나머지는 말없이 버린다 — 이미 첨부된 파일이라는 안내가 한 번만 뜨고,
+    //   첫 것이 붙을지는 아래 개수 판정이 정한다.
+    const attached = new Set(fileStates.map(fs => fileIdentity(fs.file)));
+    const pickedTogether = new Set<string>();
+    const freshFiles = validFiles.filter(file => {
+      const identity = fileIdentity(file);
+      if (pickedTogether.has(identity)) return false;
+      pickedTogether.add(identity);
+      if (attached.has(identity)) {
+        toast.error(`${file.name} 파일은 이미 첨부되어 있습니다.`);
+        return false;
+      }
+      return true;
+    });
+
     // 개수 초과: 남은 슬롯을 넘기면 조용히 버리지 않고 사용자에게 알린 뒤 슬롯만큼만 추가한다.
     const remainingSlots = maxFiles - fileStates.length;
-    if (validFiles.length > remainingSlots) {
+    if (freshFiles.length > remainingSlots) {
       toast.error(`최대 ${maxFiles}개까지 첨부할 수 있습니다.`);
     }
 
-    const newFileStates: FileState[] = validFiles.map(file => {
+    const newFileStates: FileState[] = freshFiles.map(file => {
       return {
         file,
         progress: 0,
@@ -157,9 +180,10 @@ export function StandardFileUploader({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (disabled) return;
-    if (e.target.files) {
-      handleFiles(Array.from(e.target.files));
-    }
+    const picked = Array.from(e.target.files ?? []);
+    // 고른 파일을 꺼낸 뒤 입력을 비운다. 비워 두어야 방금 지운 파일이나 이미 붙은 파일을 다시 골라도 change 가 난다.
+    e.target.value = '';
+    handleFiles(picked);
   };
 
   const onDrop = (e: React.DragEvent) => {
@@ -208,7 +232,7 @@ export function StandardFileUploader({
             최대 {maxFiles}개 파일 / {formatMegabytes(maxSizeMB)} 제한
           </p>
         </div>
-        <input name={name} type="file" aria-label="파일 첨부 선택" className="sr-only" multiple accept={accept} disabled={disabled} onChange={handleFileChange} />
+        <input type="file" aria-label="파일 첨부 선택" className="sr-only" multiple accept={accept} disabled={disabled} onChange={handleFileChange} />
       </label>
 
       {/* File List */}

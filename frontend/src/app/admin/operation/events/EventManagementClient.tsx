@@ -234,7 +234,7 @@ export default function EventManagementClient() {
   const validation = useManualFormValidation(eventCreateSchema, { labels: eventValidationLabels });
 
   // --- Data Fetching ---
-  const { data: eventsData, isLoading, isError, error, refetch } = useQuery({
+  const { data: eventsData, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...operationKeys.eventsRoot, searchWrd, page, pageSize],
     queryFn: () => eventService.getEvents({ searchWrd, page, size: pageSize }),
   });
@@ -518,6 +518,7 @@ export default function EventManagementClient() {
         columns={eventColumns}
         data={displayItems}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         error={isError ? (error as Error) : null}
         onRetry={() => refetch()}
         emptyMessage={emptyResultMessage(searchWrd, '등록된 행사가 없습니다.')}

@@ -100,7 +100,7 @@ function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, ini
   const appliedUserFilters = activeTab === 'USERS' ? userFilters : EMPTY_USER_FILTERS;
   const appliedUserSort = activeTab === 'USERS' ? userSort : {};
   const hasUserFilter = Boolean(appliedUserFilters.userSttsCd || appliedUserFilters.ognzId || appliedUserFilters.lckYn);
-  const { data: usersData, isLoading: isUsersLoading, isError: isUsersError, error: usersError, refetch: refetchUsers } = useQuery({
+  const { data: usersData, isLoading: isUsersLoading, isError: isUsersError, error: usersError, refetch: refetchUsers, isPlaceholderData: isUsersPlaceholderData, isFetching: isUsersFetching } = useQuery({
     queryKey: [...userOrgKeys.users.all, searchKeyword, userPage, userPageSize, appliedUserFilters, appliedUserSort] as const,
     queryFn: () => userAdminService.getUserList({
       page: userPage, size: userPageSize, searchKeyword,
@@ -115,7 +115,7 @@ function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, ini
   });
   const users = useMemo(() => (Array.isArray(usersData?.list) ? usersData.list.filter(Boolean) : []) as UserManage[], [usersData]);
 
-  return { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersError, usersError, refetchUsers, users };
+  return { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersPlaceholderData, isUsersFetching, isUsersError, usersError, refetchUsers, users };
 }
 
 /** URL 상태 census 는 파일 단위로 세므로 페이지·탭 이동 코드를 이 파일에 둔다. */
@@ -189,7 +189,7 @@ export default function UserOrgHubClient({
   const [isUserFormDirty, setIsUserFormDirty] = useState(false);
   const requestCloseUserModal = useDirtyCloseGuard(isUserFormDirty, dialogs.handleCloseUserModal);
 
-  const { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersError, usersError, refetchUsers, users } = useUserOrgUsers({
+  const { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersPlaceholderData, isUsersFetching, isUsersError, usersError, refetchUsers, users } = useUserOrgUsers({
     activeTab, searchKeyword, userPage, userPageSize, initialUsers,
   });
   const userFilterId = useId();
@@ -381,6 +381,7 @@ export default function UserOrgHubClient({
               <StandardDataTable<UserManage>
                 accessibleLabel="사용자 목록"
                 columns={userColumns as Column<UserManage>[]} data={users} loading={isUsersLoading}
+                refreshing={isUsersPlaceholderData && isUsersFetching}
                 error={isUsersError ? (usersError as Error) : null} onRetry={() => refetchUsers()}
                 onRowClick={(item) => { if (item.userId) setSelectedItemId(item.userId); }}
                 rowActionLabel={(item) => `${item.userNm || item.userId || '사용자'} 상세 열기`} rowActionText="상세 열기" keyField="userId"

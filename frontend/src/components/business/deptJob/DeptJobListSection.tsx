@@ -141,6 +141,8 @@ export function DeptJobListSection({
     isError: isJobError,
     error: jobError,
     refetch: refetchJobs,
+    isPlaceholderData,
+    isFetching,
   } = useQuery({
     // jobScope 를 queryKey 에 포함해야 토글 시 재조회된다. 빠뜨리면 캐시된 이전 스코프 결과가
     // 그대로 남아 "토글이 먹지 않는" 것처럼 보인다.
@@ -303,6 +305,7 @@ export function DeptJobListSection({
       data={jobs}
       accessibleLabel="부서 업무 목록"
       loading={isJobLoading}
+      refreshing={isPlaceholderData && isFetching}
       // 목록이 '내 업무'로 좁혀진 상태의 빈 화면은 데이터 유실처럼 보이기 쉽다.
       // 왜 비었는지와 다음 행동('부서 전체' 선택)을 문구로 알려 준다.
       emptyMessage={

@@ -343,7 +343,7 @@ export default function MemoReportManagementClient() {
   };
 
   // --- Data Fetching ---
-  const { data: reportsData, isLoading, isError, error, refetch } = useQuery({
+  const { data: reportsData, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['memo-reports', activeTab, searchKeyword, page, pageSize],
     queryFn: () => {
       const params = { searchKeyword, page, size: pageSize };
@@ -424,6 +424,7 @@ export default function MemoReportManagementClient() {
           columns={columns}
           data={displayItems}
           loading={isLoading}
+          refreshing={isPlaceholderData && isFetching}
           error={isError ? (error as Error) : null}
           onRetry={() => refetch()}
           emptyMessage={emptyResultMessage(searchKeyword, '등록된 메모 보고가 없습니다.')}
@@ -590,7 +591,6 @@ export default function MemoReportManagementClient() {
                           </span>
                           <StandardFileUploader
                             key={editUploaderKey}
-                            name="editFiles"
                             disabled={isEditPending}
                             onFilesChange={handleEditFilesChange}
                           />

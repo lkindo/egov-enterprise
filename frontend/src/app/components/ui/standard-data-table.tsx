@@ -6,7 +6,7 @@ import { Search, X, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ErrorStateDisplay, EmptyStateDisplay } from './status-displays';
-import { StandardDataTablePagination, type StandardDataTablePaginationOptions } from './standard-data-table-pagination';
+import { StandardDataTablePagination, TABLE_BUSY_STATUS, pagerHasBusyLabelSlot, type StandardDataTablePaginationOptions } from './standard-data-table-pagination';
 import { useStandardTableSelection } from './standard-data-table-selection';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { useOverflowRegion } from '@/components/ui/table';
@@ -90,6 +90,12 @@ interface StandardDataTableBaseProps<T> {
   /** 스크린리더가 같은 화면의 여러 표를 구분할 수 있는 이름. */
   accessibleLabel?: string;
   loading?: boolean;
+  /**
+   * 보이는 행이 직전 조회의 응답이고 새 응답을 받는 중인지(opt-in) — 쪽·쪽 크기·조회 조건을 바꾼 직후다. 목록 조회의
+   * `isPlaceholderData && isFetching` 을 넘긴다. 비활성이거나 오프라인으로 멈춘 조회는 받는 중이 아니라서 isPlaceholderData 만
+   * 넘기면 문장이 끝나지 않는다. loading 과 달리 보이던 행·빈 결과 문구를 스켈레톤으로 바꾸지 않고 갱신 중임만 알린다.
+   */
+  refreshing?: boolean;
   emptyMessage?: string;
   enableSelection?: boolean;
   /**
@@ -314,6 +320,7 @@ export function StandardDataTable<T extends object>({
   data,
   accessibleLabel = "데이터 목록",
   loading,
+  refreshing,
   onRowClick,
   rowActionLabel,
   rowActionText,
@@ -476,6 +483,12 @@ export function StandardDataTable<T extends object>({
     '불러오는 중' 상태 문장이 알린다.
   */
   const showSkeleton = Boolean(loading) && tableRows.length === 0;
+  const busy = Boolean(loading) || Boolean(refreshing);
+  // 갱신 중 문장은 하나만 둔다 — 행이 보이고 페이저에 자리가 있으면 페이저에 보이게, 아니면(스켈레톤·빈 결과·오류 등) 표 안에 sr-only 로.
+  //   accessibleLabel 은 받침 유무가 섞인 동적 이름이라 조사를 붙이지 않는다.
+  const busyLabel = `${accessibleLabel} ${TABLE_BUSY_STATUS}`;
+  const busyInPager = busy && tableRows.length > 0 && !error && pagination !== undefined
+    && pagerHasBusyLabelSlot(pagination, rowDensity === 'work');
 
   return (
     <div className={cn(
@@ -582,9 +595,8 @@ export function StandardDataTable<T extends object>({
         {...desktopScrollRegionProps}
       >
         <div className="w-full">
-          {/* 로딩 스켈레톤은 aria-hidden 이라 보조기술에는 빈 표로 읽혔다 — 진행 상태를 말한다.
-              accessibleLabel 은 받침 유무가 섞인 동적 이름이라 조사를 붙이지 않는다. */}
-          {loading ? <p role="status" className="sr-only">{`${accessibleLabel} 불러오는 중…`}</p> : null}
+          {/* 로딩 스켈레톤은 aria-hidden 이라 보조기술에는 빈 표로 읽혔다 — 진행 상태를 말한다. */}
+          {busy && !busyInPager ? <p role="status" className="sr-only">{busyLabel}</p> : null}
           {/* [2026-10-01] 좁은 화면(md 미만)에서는 머리글 행을 숨기고 그 안의 컨트롤을 탭 순서에서 뺀다(globals.css) —
               보이지 않는 포커스 정지점이었다. 대신 카드 위에 보이는 전체 선택·정렬을 한 번 둔다. 데이터가 아니라 컨트롤이라
               단일 DOM 원칙(ADR-0006)과 부딪히지 않는다. */}
@@ -647,7 +659,7 @@ export function StandardDataTable<T extends object>({
           ) : null}
           <table
             role="table"
-            aria-busy={loading || undefined}
+            aria-busy={busy || undefined}
             className={cn(
               "w-full text-sm text-left border-collapse standard-data-table-responsive",
               stickyHeader && "table-sticky-header"
@@ -793,6 +805,7 @@ export function StandardDataTable<T extends object>({
           pagination={pagination}
           compact={rowDensity === 'work'}
           sortScopeIsPageOnly={sortScopeIsPageOnly}
+          busySubject={busyInPager ? accessibleLabel : undefined}
         />
       ) : null}
     </div>

@@ -38,7 +38,7 @@ const SystemLogsPrivacyClient = () => {
     const [sort, setSort] = useState<ServerSortState>({});
     const { toast } = useToast();
 
-    const { data, isLoading, error, refetch } = useQuery<PageResponse<PrivacyLog>>({
+    const { data, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery<PageResponse<PrivacyLog>>({
         queryKey: ['admin-logs-privacy', page, pageSize, searchKeyword, sort, periodToParams(period)],
         // 화면 번호(1부터)를 그대로 보낸다(ADR-0036). 종전의 옛 이름 전달은 무시돼 항상 1페이지가 조회됐다.
         queryFn: () => systemLogAdminService.getPrivacyLogs({
@@ -191,6 +191,7 @@ const SystemLogsPrivacyClient = () => {
                 columns={columns}
                 data={logs}
                 loading={isLoading}
+                refreshing={isPlaceholderData && isFetching}
                 error={error}
                 onRetry={() => refetch()}
                 emptyMessage={emptyResultMessage(searchKeyword, '조회된 개인정보 접근 로그가 없습니다.', hasAppliedPeriod(period))}

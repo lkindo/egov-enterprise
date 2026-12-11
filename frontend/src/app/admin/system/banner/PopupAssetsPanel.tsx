@@ -243,7 +243,7 @@ export function usePopupAssetsPanel({
   const popupPage = active ? page : 1;
 
   /* 배너/팝업 컨트롤러는 모두 page(1부터)·size 만 읽는다(ADR-0036). */
-  const { data: popupPageData, isLoading: isPopupsLoading, error: popupError, refetch: refetchPopups } = useQuery({
+  const { data: popupPageData, isLoading: isPopupsLoading, error: popupError, refetch: refetchPopups, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['admin-popups', popupPage, pageSize],
     queryFn: () => popupAdminService.getPopupList({ page: popupPage, size: pageSize }),
     /*
@@ -475,6 +475,7 @@ export function usePopupAssetsPanel({
       columns={popupColumns}
       data={popups}
       loading={isPopupsLoading}
+      refreshing={isPlaceholderData && isFetching}
       error={popupError}
       onRetry={() => refetchPopups()}
       keyField="popupSn"

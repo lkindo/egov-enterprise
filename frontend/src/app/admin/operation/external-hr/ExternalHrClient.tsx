@@ -312,7 +312,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
    * 화면의 페이지 번호(1부터)를 그대로 전송한다(ADR-0036).
    * 조회 실패는 삼키지 않고 StandardDataTable 의 error/onRetry 로 화면에 드러낸다.
    */
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...operationKeys.externalHrRoot, selectedEvntSn ?? null, searchKeyword, page, pageSize],
     queryFn: () => externalHrAdminService.getExternalHrList({
       ...(selectedEvntSn !== undefined ? { evntSn: selectedEvntSn } : {}),
@@ -601,6 +601,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         columns={columns}
         data={rows}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         error={isError ? (error as Error) : null}
         onRetry={() => refetch()}
         emptyMessage={emptyResultMessage(
