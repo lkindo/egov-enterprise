@@ -43,6 +43,8 @@ const NEXT_STEP = "위의 '새로 조회'로 최신 정보를 확인해 주세�
 const GRANTS_CONFLICT = `다른 작업과 겹쳐 권한 변경을 저장하지 못했습니다. ${NEXT_STEP}`;
 const METADATA_CONFLICT = `다른 작업과 겹쳐 그룹 정보를 저장하지 못했습니다. ${NEXT_STEP}`;
 const SERVER_REASON = '다른 사용자가 먼저 변경했습니다.';
+/** 세션 재발급 경로가 409 에 싣는 사유(app/api/auth/reissue/route.ts). */
+const REISSUE_REASON = '세션 연장 서비스에 일시적으로 연결할 수 없습니다.';
 
 let server = new Map<string, Snapshot>();
 let revision = 0;
@@ -151,11 +153,8 @@ describe('권한 작업대 — 저장이 409 로 거부됐을 때', () => {
     expect(screen.getByRole('textbox', { name: '그룹명' })).toHaveValue('콘텐츠 운영');
   });
 
-  it.each([
-    ['권한 저장', '변경을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'],
-    ['기본 정보 저장', '그룹 정보를 저장하지 못했습니다. 최신 정보를 확인해 주세요.'],
-  ])('%s: 저장이 401 을 받은 뒤 세션 재발급이 409 로 실패해 넘어온 오류는 저장 충돌로 알리지 않는다', async (kind, fallback) => {
-    const reissueFailure = () => Promise.reject(failure(409, undefined, 'post'));
+  it.each([['권한 저장'], ['기본 정보 저장']])('%s: 저장이 401 을 받은 뒤 세션 재발급이 409 로 실패해 넘어온 오류는 저장 충돌이 아니라 재발급 실패 사유로 알린다', async (kind) => {
+    const reissueFailure = () => Promise.reject(failure(409, REISSUE_REASON, 'post'));
     if (kind === '권한 저장') {
       await draftGrant();
       mocks.saveGroupGrants.mockImplementationOnce(reissueFailure);
@@ -167,7 +166,7 @@ describe('권한 작업대 — 저장이 409 로 거부됐을 때', () => {
       mocks.updateGroup.mockImplementationOnce(reissueFailure);
       await userEvent.click(screen.getByRole('button', { name: '그룹 정보 저장' }));
     }
-    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(fallback, 'error'));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(REISSUE_REASON, 'error'));
     expect(mocks.toast).toHaveBeenCalledTimes(1);
   });
 
