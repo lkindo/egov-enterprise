@@ -126,7 +126,7 @@ export default function CommentModerationClient() {
 
   // ⚠ 백엔드 CommentApiController 는 키워드 검색을 지원하지 않는다(CommentAdminService 주석 참조) — 검색어 입력을 두지 않는다.
   //   게시판·글 조건(bbsId·pstSn)은 서버가 받는다. 빈 조건은 보내지 않는다.
-  const { data: commentData, isLoading, isError, isPlaceholderData, error, refetch } = useQuery(commentQueryOptions.adminList({
+  const { data: commentData, isLoading, isError, isPlaceholderData, isFetching, error, refetch } = useQuery(commentQueryOptions.adminList({
     page,
     size: pageSize,
     ...(boardId ? { bbsId: boardId } : {}),
@@ -313,6 +313,7 @@ export default function CommentModerationClient() {
           columns={columns}
           data={comments}
           loading={isLoading || isPending}
+          refreshing={isPlaceholderData && isFetching}
           error={error}
           onRetry={() => { void refetch(); }}
           onRowClick={(item) => setSelectedItemId(item.ansSn)}

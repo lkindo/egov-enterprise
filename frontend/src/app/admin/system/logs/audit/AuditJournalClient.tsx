@@ -110,7 +110,7 @@ export default function AuditJournalClient() {
   });
   const appliedPeriod = period.from && period.to ? { fromDate: period.from, toDate: period.to } : {};
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['admin-audit-journal', page, pageSize, actorId, operation, appliedPeriod.fromDate ?? '', appliedPeriod.toDate ?? ''],
     queryFn: () => operationsRecordAdminService.getAuditJournal({
       actorId, ...(operation ? { operation } : {}), ...appliedPeriod, page, size: pageSize,
@@ -236,6 +236,7 @@ export default function AuditJournalClient() {
         columns={columns}
         data={data?.list ?? []}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         error={error}
         onRetry={() => refetch()}
         emptyMessage={emptyMessage}

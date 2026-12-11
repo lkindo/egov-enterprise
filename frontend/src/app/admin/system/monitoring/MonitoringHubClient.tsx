@@ -53,6 +53,7 @@ function renderLogTable<T extends object>(
       columns={config.columns}
       data={config.data}
       loading={config.loading || opts.isPending}
+      refreshing={config.refreshing}
       error={config.error}
       onRetry={config.refetch}
       onRowClick={(item) => opts.onSelectRow(config.rowId(item))}
@@ -164,7 +165,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     if (page !== 1) setPage(1);
   };
 
-  const { data: auditData, isLoading: isAuditLoading, isPlaceholderData: isAuditPlaceholder, error: auditError, refetch: refetchAudit } = useQuery({
+  const { data: auditData, isLoading: isAuditLoading, isPlaceholderData: isAuditPlaceholder, isFetching: isAuditFetching, error: auditError, refetch: refetchAudit } = useQuery({
     queryKey: [...monitoringKeys.auditLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => auditAdminService.getAuditLogs({
       page,
@@ -176,7 +177,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   });
   const auditLogs = useMemo(() => auditData?.list || [], [auditData]);
 
-  const { data: systemLogData, isLoading: isSystemLoading, isPlaceholderData: isSystemPlaceholder, error: systemLogError, refetch: refetchSystemLogs } = useQuery({
+  const { data: systemLogData, isLoading: isSystemLoading, isPlaceholderData: isSystemPlaceholder, isFetching: isSystemFetching, error: systemLogError, refetch: refetchSystemLogs } = useQuery({
     queryKey: [...monitoringKeys.systemLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => systemLogAdminService.getSystemLogs({
       page,
@@ -188,7 +189,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   });
   const systemLogs = useMemo(() => systemLogData?.list || [], [systemLogData]);
 
-  const { data: loginLogData, isLoading: isLoginLoading, isPlaceholderData: isLoginPlaceholder, error: loginLogError, refetch: refetchLoginLogs } = useQuery({
+  const { data: loginLogData, isLoading: isLoginLoading, isPlaceholderData: isLoginPlaceholder, isFetching: isLoginFetching, error: loginLogError, refetch: refetchLoginLogs } = useQuery({
     queryKey: [...monitoringKeys.loginLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => systemLogAdminService.getLoginLogs({
       page,
@@ -255,6 +256,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               data: systemLogs,
               loading: isSystemLoading,
               isPlaceholderData: isSystemPlaceholder,
+              refreshing: isSystemPlaceholder && isSystemFetching,
               error: systemLogError,
               refetch: () => { void refetchSystemLogs(); },
               keyField: 'sysLogSn',
@@ -274,6 +276,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               data: loginLogs,
               loading: isLoginLoading,
               isPlaceholderData: isLoginPlaceholder,
+              refreshing: isLoginPlaceholder && isLoginFetching,
               error: loginLogError,
               refetch: () => { void refetchLoginLogs(); },
               keyField: 'lgnSn',
@@ -294,6 +297,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
               data: auditLogs,
               loading: isAuditLoading,
               isPlaceholderData: isAuditPlaceholder,
+              refreshing: isAuditPlaceholder && isAuditFetching,
               error: auditError,
               refetch: () => { void refetchAudit(); },
               keyField: 'sysLogSn',

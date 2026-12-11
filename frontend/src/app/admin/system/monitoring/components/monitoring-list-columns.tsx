@@ -45,6 +45,7 @@ export interface BaseListTabConfig<T> {
   loading: boolean;
   /** 보이는 행이 직전 쪽·조건의 자리표시인가 — 그동안은 지금 조회 조건의 결과가 아니라 반출을 잠근다. */
   isPlaceholderData: boolean;
+  refreshing: boolean;
   error: Error | null;
   refetch: () => void;
   keyField: keyof T & string;

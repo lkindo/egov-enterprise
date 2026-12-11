@@ -38,7 +38,7 @@ const SystemLogsWebClient = () => {
     const [sort, setSort] = useState<ServerSortState>({});
     const { toast } = useToast();
 
-    const { data, isLoading, error, refetch } = useQuery<PageResponse<WebLog>>({
+    const { data, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery<PageResponse<WebLog>>({
         queryKey: ['admin-logs-web', page, pageSize, searchKeyword, sort, periodToParams(period)],
         // 화면 번호(1부터)를 그대로 보낸다(ADR-0036). 종전의 옛 이름 전달은 무시돼 항상 1페이지가 조회됐다.
         queryFn: () => systemLogAdminService.getWebLogs({
@@ -187,6 +187,7 @@ const SystemLogsWebClient = () => {
                 columns={columns}
                 data={logs}
                 loading={isLoading}
+                refreshing={isPlaceholderData && isFetching}
                 error={error}
                 onRetry={() => refetch()}
                 emptyMessage={emptyResultMessage(searchKeyword, '조회된 웹 로그가 없습니다.', hasAppliedPeriod(period))}

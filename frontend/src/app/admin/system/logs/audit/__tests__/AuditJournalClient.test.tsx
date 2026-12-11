@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import AuditJournalClient, { normalizeExportReason } from '../AuditJournalClient';
 
 /** 민감 작업 감사 원장(2026-10-01 결정 19, 2026-10-20 작업 종류·내보내기). */
@@ -159,6 +161,34 @@ describe('AuditJournalClient', () => {
     expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('상한'), 'error');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mocks.exportAuditJournal).not.toHaveBeenCalled();
+  });
+
+  // 새 쪽의 응답이 올 때까지 직전 쪽 응답이 자리표시로 남는다 — 그 규칙은 앱 조회 기본값에서 나오므로 앱 클라이언트로 그린다.
+  it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
+    const user = userEvent.setup();
+    const busyText = '민감 작업 감사 원장 불러오는 중…';
+    let resolveNextPage!: (value: { list: typeof ROW[]; total: number }) => void;
+    const nextPage = new Promise<{ list: typeof ROW[]; total: number }>((resolve) => { resolveNextPage = resolve; });
+    mocks.getAuditJournal.mockImplementation(({ page }: { page: number }) => (
+      page === 1 ? Promise.resolve({ list: [{ ...ROW, description: '첫 쪽 작업' }], total: 45 }) : nextPage
+    ));
+    const client = createAppQueryClient();
+    client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+    render(<QueryClientProvider client={client}><AuditJournalClient /></QueryClientProvider>);
+    const table = () => screen.getByRole('table', { name: '민감 작업 감사 원장' });
+    expect(await screen.findByText('첫 쪽 작업')).toBeInTheDocument();
+    expect(table()).not.toHaveAttribute('aria-busy');
+
+    await user.click(screen.getByRole('button', { name: '다음 페이지' }));
+
+    await waitFor(() => expect(table()).toHaveAttribute('aria-busy', 'true'));
+    expect(screen.getByText('첫 쪽 작업')).toBeInTheDocument();
+    expect(screen.getByText(busyText)).not.toHaveClass('sr-only');
+
+    resolveNextPage({ list: [{ ...ROW, id: '8', description: '둘째 쪽 작업' }], total: 45 });
+    expect(await screen.findByText('둘째 쪽 작업')).toBeInTheDocument();
+    expect(table()).not.toHaveAttribute('aria-busy');
+    expect(screen.queryByText(busyText)).not.toBeInTheDocument();
   });
 
   it('사유 정규화는 서버와 같다 — 제어 문자는 공백으로, 앞뒤 공백은 지운다', () => {

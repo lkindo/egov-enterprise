@@ -141,7 +141,7 @@ export function useBannerAssetsPanel({
    * 종전의 pageUnit:999 는 바인딩 대상이 아니라 그대로 무시됐고, 실제로는 서버 기본값(size=10)만
    * 내려와 11번째 자산부터는 수정·게시중단이 UI 상 불가능했다. 정상 페이징 + 페이저 연결로 정정한다.
    */
-  const { data: bannerPageData, isLoading: isBannersLoading, error: bannerError, refetch: refetchBanners } = useQuery({
+  const { data: bannerPageData, isLoading: isBannersLoading, error: bannerError, refetch: refetchBanners, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['admin-banners', bannerPage, pageSize],
     queryFn: () => bannerAdminService.getBannerList({ page: bannerPage, size: pageSize }),
     /*
@@ -374,6 +374,7 @@ export function useBannerAssetsPanel({
       columns={bannerColumns}
       data={banners}
       loading={isBannersLoading}
+      refreshing={isPlaceholderData && isFetching}
       error={bannerError}
       onRetry={() => refetchBanners()}
       keyField="bnrSn"

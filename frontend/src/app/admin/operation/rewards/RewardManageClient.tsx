@@ -193,7 +193,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
     다시 시도할 경로도 화면에 없었다 — 사용자는 기록이 정말 없다고 결론 내린다.
     StandardDataTable 은 error·onRetry 를 이미 지원한다(standard-data-table.tsx:102-103).
   */
-  const { data, isLoading, isError, error: listError, refetch } = useQuery({
+  const { data, isLoading, isError, error: listError, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...operationKeys.rewardsRoot, searchKeyword, page, size],
     // 서버 계약: name(포상명 부분일치) + page(1부터)·size(ADR-0036)
     queryFn: () => rewardAdminService.getRewardList({
@@ -401,6 +401,7 @@ export default function RewardManageClient({ initialPage }: { initialPage: PageR
         columns={columns}
         data={rewards}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         error={isError ? listError : null}
         onRetry={() => { void refetch(); }}
         emptyMessage={emptyResultMessage(searchKeyword, '등록된 포상 기록이 없습니다.')}

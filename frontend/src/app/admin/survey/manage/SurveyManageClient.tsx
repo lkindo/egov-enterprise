@@ -51,7 +51,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
   //   조회가 300ms 늦었다(카탈로그 G2).
   const [keyword, setKeyword] = useState('');
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...surveyKeys.adminPollsRoot, page, keyword, pageSize] as const,
     // [결정 21] 여론조사(유형 001·002)만 — 온라인 투표는 투표 관리 화면이 소유한다.
     queryFn: () => getPollList({ page, size: pageSize, searchKeyword: keyword, kind: 'SATISFACTION' }),
@@ -190,6 +190,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
         columns={columns}
         data={polls}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         // 조회 실패를 '데이터가 없습니다'로 위장하지 않는다(P1-1).
         error={isError ? error : null}
         onRetry={() => void refetch()}

@@ -541,6 +541,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
         columns={columns}
         data={rows}
         loading={posts.isLoading}
+        refreshing={posts.isPlaceholderData && posts.isFetching}
         error={posts.isError ? posts.error : null}
         onRetry={() => posts.refetch()}
         keyField="pstSn"

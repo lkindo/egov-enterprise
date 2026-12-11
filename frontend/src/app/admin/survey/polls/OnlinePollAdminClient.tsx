@@ -119,7 +119,7 @@ export default function OnlinePollAdminClient() {
   // 기간 기준일. 저장 포맷과 동일한 'yyyyMMdd' 문자열로 비교해야 상태 판정이 맞는다.
   const todayYmd = useTodayStorageYmd();
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...surveyKeys.adminOnlinePollsRoot, page, keyword, pageSize],
     // [결정 21] 온라인 투표만 — 여론조사는 여론조사 관리 화면이 소유한다.
     queryFn: () => pollUserService.getPollList({ searchKeyword: keyword, page, size: pageSize, kind: 'POLL' }),
@@ -407,6 +407,7 @@ export default function OnlinePollAdminClient() {
         columns={columns}
         data={polls}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         // 조회 실패를 '등록된 온라인 설문이 없습니다'로 위장하지 않는다(P1-1).
         error={isError ? error : null}
         onRetry={() => void refetch()}

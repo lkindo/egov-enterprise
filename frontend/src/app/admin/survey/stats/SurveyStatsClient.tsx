@@ -31,7 +31,7 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
 
   // 응답 수는 관리자 목록 API 만 내려준다(pollArticles.pollIemCo).
   // 종전 화면은 사용자 API 를 호출하고 '응답 수' 칸에 리터럴 0 을 찍고 있었다 — 거짓 지표(P1-5).
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: surveyKeys.adminSurveyStats(page, debouncedKeyword),
     // [결정 21] 여론조사 통계는 여론조사(유형 001·002)만 센다.
     queryFn: () => pollUserService.getPollList({ searchKeyword: debouncedKeyword, page, size: PAGE_SIZE, kind: 'SATISFACTION' }),
@@ -145,6 +145,7 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
         columns={columns}
         data={polls}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         // 조회 실패를 '통계 데이터가 존재하지 않습니다'로 위장하지 않는다(P1-1).
         error={isError ? error : null}
         onRetry={() => void refetch()}

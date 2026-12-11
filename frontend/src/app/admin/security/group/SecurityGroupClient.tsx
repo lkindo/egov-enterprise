@@ -92,7 +92,7 @@ export default function SecurityGroupClient() {
   const validation = useManualFormValidation(securityGroupFormSchema, { labels: validationLabels });
 
   // 조회 실패를 '데이터 없음'으로 위장하지 않는다 — error/onRetry 를 테이블까지 내려보낸다.
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...GROUPS_QUERY_KEY, page, searchKeyword, pageSize],
     queryFn: () => groupAdminService.getGroupList(params),
   });
@@ -365,6 +365,7 @@ export default function SecurityGroupClient() {
         columns={columns}
         data={groups}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         error={error as Error | null}
         onRetry={() => refetch()}
         emptyMessage={emptyResultMessage(searchKeyword, '등록된 사용자 분류 그룹이 없습니다.')}

@@ -67,7 +67,7 @@ export default function DurableJobsClient() {
   const retryLockRef = useRef(false);
   const [pendingRetryId, setPendingRetryId] = useState<string | null>(null);
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['admin-durable-jobs', statusFilter ?? 'ALL', page, pageSize],
     queryFn: () => operationsRecordAdminService.getDurableJobs(page, pageSize, statusFilter),
   });
@@ -168,6 +168,7 @@ export default function DurableJobsClient() {
         columns={columns}
         data={data?.list ?? []}
         loading={isLoading}
+        refreshing={isPlaceholderData && isFetching}
         error={error}
         onRetry={() => refetch()}
         emptyMessage={statusFilter ? `${STATUS_LABELS[statusFilter]} 상태인 후속 작업이 없습니다.` : '기록된 후속 작업이 없습니다.'}

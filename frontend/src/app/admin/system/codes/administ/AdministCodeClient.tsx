@@ -129,6 +129,8 @@ export default function AdministCodeClient({
  isLoading,
  error,
  refetch,
+ isPlaceholderData,
+ isFetching,
  } = useQuery({
  queryKey: ['administ-codes', appliedSearch, pageNumber, pageSize],
  // 서버(AdministCodeApiController)는 BaseSearchDto 의 searchKeyword·page(1부터)·size 만 읽는다(ADR-0036).
@@ -353,6 +355,7 @@ export default function AdministCodeClient({
  columns={columns}
  data={data}
  loading={isLoading}
+ refreshing={isPlaceholderData && isFetching}
  error={error}
  onRetry={() => refetch()}
  keyField="admdstCd"

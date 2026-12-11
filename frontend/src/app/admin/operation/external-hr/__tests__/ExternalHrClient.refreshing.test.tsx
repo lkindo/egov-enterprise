@@ -1,0 +1,104 @@
+// Radix Select 상호작용에 필요한 PointerEvent 를 JSDOM 에 둔다(standard-data-table-sorting.test.tsx 와 같은 방식).
+if (typeof window !== 'undefined' && !window.PointerEvent) {
+  class PointerEvent extends MouseEvent {
+    constructor(type: string, props: PointerEventInit = {}) {
+      super(type, props);
+    }
+  }
+  window.PointerEvent = PointerEvent as unknown as typeof window.PointerEvent;
+}
+
+import React from 'react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
+import type { ExternalHrListItem } from '@/services/foundation/operation/ExternalHrAdminService';
+import type { PageResponse } from '@/types/foundation/system';
+
+/**
+ * 외부 인사 목록 — 조회 조건을 바꾸는 동안의 갱신 표시.
+ *
+ * 새 조건의 응답이 올 때까지 목록 조회는 직전 응답을 자리표시로 준다(앱 전역 keepPreviousPageData). 화면이 그 상태를 표에 넘겨야
+ * 직전 행 위에서 '불러오는 중'을 알린다. 자리표시는 앱 조회 기본값에서 나오므로 실제 기본값(createAppQueryClient)으로 그린다.
+ * 첫 쪽은 서버가 미리 채운 값(initialPage)이고, 쪽 번호는 주소에 실려 가짜 라우터로는 바뀌지 않는다 — 화면 상태인 페이지당 건수로
+ * 조회 키를 바꾼다.
+ */
+const mocks = vi.hoisted(() => ({ getExternalHrList: vi.fn() }));
+
+// 행사 조회 권한이 없으면 행사 선택지 조회는 부르지 않는다 — 이 시험은 표의 목록 조회만 본다.
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['EXT_HR_READ'], authorizationVersion: 'v1' } }) }));
+vi.mock('next/navigation', () => ({
+  usePathname: () => '/admin/operation/external-hr',
+  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(''),
+}));
+vi.mock('next/dynamic', () => ({ default: () => () => null }));
+vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
+vi.mock('@/services/foundation/operation/eventService', () => ({ eventService: { getEvents: vi.fn() } }));
+vi.mock('@/services/foundation/operation/ExternalHrAdminService', () => ({
+  externalHrAdminService: { getExternalHrList: mocks.getExternalHrList },
+}));
+vi.mock('@/app/components/patterns/work-list-page', () => ({
+  WorkListPage: ({ children }: React.PropsWithChildren) => <main>{children}</main>,
+}));
+
+const { default: ExternalHrClient } = await import('../ExternalHrClient');
+
+const BUSY_TEXT = '외부 인사 목록 불러오는 중…';
+const pageOf = (otsdHrNm: string, size: number): PageResponse<ExternalHrListItem> => ({
+  list: [{ evntSn: 1, otsdHrId: `HR-${size}`, otsdHrNm }],
+  total: 25,
+  page: 1,
+  size,
+  totalPage: Math.ceil(25 / size),
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+function renderList(initialPage: PageResponse<ExternalHrListItem>) {
+  const client = createAppQueryClient();
+  // 실패한 조회를 1초 뒤 다시 보내는 기본 재시도는 이 시험이 보는 순서와 무관하다.
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  return render(
+    <QueryClientProvider client={client}>
+      <ExternalHrClient initialPage={initialPage} />
+    </QueryClientProvider>,
+  );
+}
+
+const listTable = () => screen.getByRole('table', { name: '외부 인사 목록' });
+
+describe('외부 인사 목록 — 조회 조건을 바꾸는 동안의 갱신 표시', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('페이지당 건수를 바꾼 뒤 응답을 기다리는 동안 서버가 미리 채운 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
+    const resized = deferred<PageResponse<ExternalHrListItem>>();
+    mocks.getExternalHrList.mockImplementation(({ size }: { size: number }) => (
+      size === 10 ? Promise.resolve(pageOf('10건 쪽 인사', 10)) : resized.promise
+    ));
+    renderList(pageOf('10건 쪽 인사', 10));
+    expect(await screen.findByText('10건 쪽 인사')).toBeInTheDocument();
+    expect(listTable()).not.toHaveAttribute('aria-busy');
+
+    fireEvent.click(screen.getByLabelText('페이지당 항목 수'));
+    fireEvent.click(await screen.findByRole('option', { name: '20개씩' }));
+
+    await waitFor(() => expect(listTable()).toHaveAttribute('aria-busy', 'true'));
+    expect(screen.getByText('10건 쪽 인사')).toBeInTheDocument();
+    expect(screen.getByText(BUSY_TEXT)).not.toHaveClass('sr-only');
+
+    resized.resolve(pageOf('20건 쪽 인사', 20));
+    expect(await screen.findByText('20건 쪽 인사')).toBeInTheDocument();
+    expect(listTable()).not.toHaveAttribute('aria-busy');
+    expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+  });
+});

@@ -70,7 +70,7 @@ export default function SmsHubClient({
     labels: smsValidationLabels,
   });
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['sms-list', searchKeyword, page],
     queryFn: () =>
       smsAdminService.getSmsList({
@@ -433,6 +433,7 @@ export default function SmsHubClient({
                       data={smsList}
                       accessibleLabel="문자 발송 내역"
                       loading={isLoading}
+                      refreshing={isPlaceholderData && isFetching}
                       error={error as Error | null}
                       onRetry={() => refetch()}
                       keyField="smsTrsmSn"

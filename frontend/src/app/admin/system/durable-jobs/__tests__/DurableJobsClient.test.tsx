@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import DurableJobsClient from '../DurableJobsClient';
 
 /**
@@ -164,5 +166,33 @@ describe('DurableJobsClient', () => {
     renderClient();
 
     await waitFor(() => expect(mocks.getDurableJobs).toHaveBeenCalledWith(1, 20, undefined));
+  });
+
+  // 새 쪽의 응답이 올 때까지 직전 쪽 응답이 자리표시로 남는다 — 그 규칙은 앱 조회 기본값에서 나오므로 앱 클라이언트로 그린다.
+  it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
+    const user = userEvent.setup();
+    const busyText = '후속 작업 목록 불러오는 중…';
+    let resolveNextPage!: (value: typeof JOBS) => void;
+    const nextPage = new Promise<typeof JOBS>((resolve) => { resolveNextPage = resolve; });
+    mocks.getDurableJobs.mockImplementation((page: number) => (
+      page === 1 ? Promise.resolve({ ...JOBS, total: 45, totalPages: 3 }) : nextPage
+    ));
+    const client = createAppQueryClient();
+    client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+    render(<QueryClientProvider client={client}><DurableJobsClient /></QueryClientProvider>);
+    const table = () => screen.getByRole('table', { name: '후속 작업 목록' });
+    expect(await screen.findByText('알림 전달')).toBeInTheDocument();
+    expect(table()).not.toHaveAttribute('aria-busy');
+
+    await user.click(screen.getByRole('button', { name: '다음 페이지' }));
+
+    await waitFor(() => expect(table()).toHaveAttribute('aria-busy', 'true'));
+    expect(screen.getByText('알림 전달')).toBeInTheDocument();
+    expect(screen.getByText(busyText)).not.toHaveClass('sr-only');
+
+    resolveNextPage({ list: [{ ...JOBS.list[0]!, id: '41', type: 'MAIL_DELIVERY' }], total: 45, totalPages: 3 });
+    expect(await screen.findByText('메일 발송')).toBeInTheDocument();
+    expect(table()).not.toHaveAttribute('aria-busy');
+    expect(screen.queryByText(busyText)).not.toBeInTheDocument();
   });
 });
