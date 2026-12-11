@@ -36,11 +36,15 @@ interface StandardDataTablePaginationProps {
   /** 정렬이 현재 페이지 안에서만 걸리는 표인지 — 그렇다면 요약이 그 범위를 말한다. */
   sortScopeIsPageOnly: boolean;
   /**
-   * 표가 갱신 중일 때 보일 상태 문장. 요약 줄(aria-live) 안에 두어 함께 읽히고, 화면에서는 흐름 밖에서 페이저 위 여백에 놓아
-   * 요약 줄·크기 선택·쪽 번호를 밀지 않는다. 표가 {@link pagerHasBusyLabelSlot} 으로 자리를 확인한 뒤에만 넘긴다.
+   * 표가 갱신 중일 때 상태 문장(`{이름} 불러오는 중…`)에 넣을 표 이름. 문장은 요약 줄(aria-live) 안에 두어 함께 읽히고, 화면에서는
+   * 흐름 밖에서 페이저 위 여백에 놓아 요약 줄·크기 선택·쪽 번호를 밀지 않는다. 표가 {@link pagerHasBusyLabelSlot} 으로 자리를 확인한
+   * 뒤에만 넘긴다.
    */
-  busyLabel?: string;
+  busySubject?: string;
 }
+
+/** 갱신 중 상태어. 표 안의 sr-only 문장과 페이저의 보이는 문장이 같은 말을 쓴다. */
+export const TABLE_BUSY_STATUS = '불러오는 중…';
 
 /** 페이저가 무언가를 그리는지 — 쪽이 하나뿐이고 총 건수·크기 선택도 없으면 그리지 않는다. */
 function pagerRenders(pagination: StandardDataTablePaginationOptions): boolean {
@@ -59,7 +63,7 @@ export function pagerHasBusyLabelSlot(pagination: StandardDataTablePaginationOpt
  * 표 아래 페이저 — 총 건수·구간·현재/전체 페이지 요약, 페이지당 건수 선택(opt-in), 페이지 번호 창.
  * 번호 창은 PagePagination 과 같은 규칙이다(최대 5개 + 앞뒤 생략부호). 쪽이 하나뿐이고 총 건수·크기 선택도 없으면 그리지 않는다.
  */
-export function StandardDataTablePagination({ pagination, compact, sortScopeIsPageOnly, busyLabel }: StandardDataTablePaginationProps) {
+export function StandardDataTablePagination({ pagination, compact, sortScopeIsPageOnly, busySubject }: StandardDataTablePaginationProps) {
   const { currentPage } = pagination;
   const totalPages = Math.max(pagination.totalPages ?? 0, 0);
 
@@ -91,7 +95,7 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
         ? "flex flex-col sm:flex-row items-center justify-between gap-2 pt-1"
         : "flex flex-col sm:flex-row items-center justify-between gap-4 pt-8 pb-4",
       // 갱신 중 문장의 기준 상자. 문장이 없을 때는 붙이지 않아 평소 DOM 이 그대로다.
-      busyLabel && "relative",
+      busySubject && "relative",
     )}>
       {(() => {
         const summary = (
@@ -117,10 +121,14 @@ export function StandardDataTablePagination({ pagination, compact, sortScopeIsPa
             <span className="text-foreground font-black">{pagination.currentPage}</span>
             {' / '}
             {Math.max(pagination.totalPages, 1)} 페이지
-            {busyLabel ? (
-              // 흐름 밖(absolute)이라 켜고 꺼도 요약 줄의 폭·높이·줄 수가 그대로다. 기준은 페이저 루트라 위 여백(pt-8) 안에 놓이고,
-              // 폭을 넘으면 줄을 바꾸지 않고 말줄임한다. 정적 글자다(깜빡임 없음).
-              <span className="absolute inset-x-0 top-2 truncate text-center sm:text-left">{busyLabel}</span>
+            {busySubject ? (
+              // 흐름 밖(absolute)이라 켜고 꺼도 요약 줄의 폭·높이·줄 수가 그대로다. 기준은 페이저 루트라 위 여백(pt-8) 안에 놓인다.
+              // 폭이 모자라면 표 이름만 말줄임하고 상태어는 늘 다 보인다 — 긴 이름·좁은 폭에서도 갱신 중임이 잘리지 않는다.
+              // 정적 글자다(깜빡임 없음).
+              <span className="absolute inset-x-0 top-2 flex justify-center sm:justify-start">
+                <span className="min-w-0 truncate">{busySubject}</span>
+                <span className="shrink-0 whitespace-pre">{` ${TABLE_BUSY_STATUS}`}</span>
+              </span>
             ) : null}
           </>
         );

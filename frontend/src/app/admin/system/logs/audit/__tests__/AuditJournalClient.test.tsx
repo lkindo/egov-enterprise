@@ -183,12 +183,12 @@ describe('AuditJournalClient', () => {
 
     await waitFor(() => expect(table()).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByText('첫 쪽 작업')).toBeInTheDocument();
-    expect(screen.getByText(busyText)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === busyText)).not.toHaveClass('sr-only');
 
     resolveNextPage({ list: [{ ...ROW, id: '8', description: '둘째 쪽 작업' }], total: 45 });
     expect(await screen.findByText('둘째 쪽 작업')).toBeInTheDocument();
     expect(table()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(busyText)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === busyText)).not.toBeInTheDocument();
   });
 
   it('사유 정규화는 서버와 같다 — 제어 문자는 공백으로, 앞뒤 공백은 지운다', () => {

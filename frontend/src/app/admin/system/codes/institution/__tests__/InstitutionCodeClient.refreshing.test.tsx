@@ -91,12 +91,12 @@ describe('기관코드 — 쪽을 옮기는 동안의 갱신 표시', () => {
 
     await waitFor(() => expect(listTable()).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByText('첫 쪽 기관')).toBeInTheDocument();
-    expect(screen.getByText(busyText)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === busyText)).not.toHaveClass('sr-only');
 
     nextPage.resolve(listPageOf(2, '둘째 쪽 기관'));
     expect(await screen.findByText('둘째 쪽 기관')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(busyText)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === busyText)).not.toBeInTheDocument();
   });
 
   it('수신 이력: 다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {
@@ -117,11 +117,11 @@ describe('기관코드 — 쪽을 옮기는 동안의 갱신 표시', () => {
 
     await waitFor(() => expect(receptionTable()).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByText('첫 쪽 수신 기관')).toBeInTheDocument();
-    expect(screen.getByText(busyText)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === busyText)).not.toHaveClass('sr-only');
 
     nextPage.resolve(receptionPageOf(2, '둘째 쪽 수신 기관'));
     expect(await screen.findByText('둘째 쪽 수신 기관')).toBeInTheDocument();
     expect(receptionTable()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(busyText)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === busyText)).not.toBeInTheDocument();
   });
 });

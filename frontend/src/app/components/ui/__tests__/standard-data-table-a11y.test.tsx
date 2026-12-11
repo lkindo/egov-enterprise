@@ -167,13 +167,13 @@ describe('StandardDataTable 직전 응답의 행을 보이며 새 응답을 받�
   const pagerSummary = () => screen.getByText((_, element) => element?.tagName === 'P' && element.getAttribute('aria-live') === 'polite');
   const expectIdle = () => {
     expect(screen.getByRole('table')).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(busyText)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === busyText)).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   };
   /** 보이는 상태 문장이 페이저 요약 줄 안에 하나만 있다 — 표 안의 sr-only 문장과 겹치지 않는다. */
   const expectBusyInPager = () => {
     expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
-    const status = screen.getByText(busyText);
+    const status = screen.getByText((_, element) => element?.textContent === busyText);
     expect(pagerSummary()).toContainElement(status);
     expect(status).not.toHaveClass('sr-only');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
@@ -183,7 +183,7 @@ describe('StandardDataTable 직전 응답의 행을 보이며 새 응답을 받�
     expect(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
     expect(screen.getByRole('status')).toHaveTextContent(busyText);
     expect(screen.getByRole('status')).toHaveClass('sr-only');
-    expect(screen.getAllByText(busyText)).toHaveLength(1);
+    expect(screen.getAllByText((_, element) => element?.textContent === busyText)).toHaveLength(1);
   };
 
   it('refreshing 을 받으면 aria-busy 와 보이는 상태 문장이 나오고 보이던 행은 그대로다 — 꺼지면 둘 다 사라진다', () => {

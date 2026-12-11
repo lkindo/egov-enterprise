@@ -88,11 +88,11 @@ describe('온라인 투표 목록 — 쪽 크기를 바꾸는 동안의 갱신 �
 
     await waitFor(() => expect(listTable()).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByText('10건씩 받은 투표')).toBeInTheDocument();
-    expect(screen.getByText(BUSY_TEXT)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === BUSY_TEXT)).not.toHaveClass('sr-only');
 
     nextSize.resolve(pageOf(20, '20건씩 받은 투표'));
     expect(await screen.findByText('20건씩 받은 투표')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
   });
 });

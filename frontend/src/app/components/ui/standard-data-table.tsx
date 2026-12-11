@@ -6,7 +6,7 @@ import { Search, X, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { ErrorStateDisplay, EmptyStateDisplay } from './status-displays';
-import { StandardDataTablePagination, pagerHasBusyLabelSlot, type StandardDataTablePaginationOptions } from './standard-data-table-pagination';
+import { StandardDataTablePagination, TABLE_BUSY_STATUS, pagerHasBusyLabelSlot, type StandardDataTablePaginationOptions } from './standard-data-table-pagination';
 import { useStandardTableSelection } from './standard-data-table-selection';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { useOverflowRegion } from '@/components/ui/table';
@@ -486,7 +486,7 @@ export function StandardDataTable<T extends object>({
   const busy = Boolean(loading) || Boolean(refreshing);
   // 갱신 중 문장은 하나만 둔다 — 행이 보이고 페이저에 자리가 있으면 페이저에 보이게, 아니면(스켈레톤·빈 결과·오류 등) 표 안에 sr-only 로.
   //   accessibleLabel 은 받침 유무가 섞인 동적 이름이라 조사를 붙이지 않는다.
-  const busyLabel = `${accessibleLabel} 불러오는 중…`;
+  const busyLabel = `${accessibleLabel} ${TABLE_BUSY_STATUS}`;
   const busyInPager = busy && tableRows.length > 0 && !error && pagination !== undefined
     && pagerHasBusyLabelSlot(pagination, rowDensity === 'work');
 
@@ -805,7 +805,7 @@ export function StandardDataTable<T extends object>({
           pagination={pagination}
           compact={rowDensity === 'work'}
           sortScopeIsPageOnly={sortScopeIsPageOnly}
-          busyLabel={busyInPager ? busyLabel : undefined}
+          busySubject={busyInPager ? accessibleLabel : undefined}
         />
       ) : null}
     </div>

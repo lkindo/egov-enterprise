@@ -85,11 +85,11 @@ describe('업무 보고 목록 — 쪽을 옮기는 동안의 갱신 표시', ()
 
     await waitFor(() => expect(listTable()).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByText('첫 쪽 보고')).toBeInTheDocument();
-    expect(screen.getByText(BUSY_TEXT)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === BUSY_TEXT)).not.toHaveClass('sr-only');
 
     nextPage.resolve(pageOf(2, '둘째 쪽 보고'));
     expect(await screen.findByText('둘째 쪽 보고')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
   });
 });

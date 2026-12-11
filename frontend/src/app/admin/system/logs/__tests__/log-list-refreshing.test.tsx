@@ -139,11 +139,11 @@ describe.each(SCREENS)('$name — 조회 조건을 바꾸는 동안의 갱신 �
 
     await waitFor(() => expect(listTable()).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByText(FIRST_ROW)).toBeInTheDocument();
-    expect(screen.getByText(busyText)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === busyText)).not.toHaveClass('sr-only');
 
     nextPage.resolve(page(2, NEXT_ROW));
     expect(await screen.findByText(NEXT_ROW)).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(busyText)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === busyText)).not.toBeInTheDocument();
   });
 });

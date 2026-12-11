@@ -85,11 +85,11 @@ describe('댓글 목록 — 조회 조건을 바꾸는 동안의 갱신 표시',
 
     await waitFor(() => expect(listTable()).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByText('50건 쪽 댓글')).toBeInTheDocument();
-    expect(screen.getByText(BUSY_TEXT)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === BUSY_TEXT)).not.toHaveClass('sr-only');
 
     resized.resolve(pageOf('20건 쪽 댓글', 20));
     expect(await screen.findByText('20건 쪽 댓글')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
   });
 });

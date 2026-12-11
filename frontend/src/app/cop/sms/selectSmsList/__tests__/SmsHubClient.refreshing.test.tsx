@@ -74,11 +74,11 @@ describe('문자 발송 내역 — 쪽을 옮기는 동안의 갱신 표시', ()
 
     await waitFor(() => expect(listTable()).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByText('02-111-0001')).toBeInTheDocument();
-    expect(screen.getByText(BUSY_TEXT)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === BUSY_TEXT)).not.toHaveClass('sr-only');
 
     nextPage.resolve(pageOf(2, '02-222-0002'));
     expect(await screen.findByText('02-222-0002')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
   });
 });

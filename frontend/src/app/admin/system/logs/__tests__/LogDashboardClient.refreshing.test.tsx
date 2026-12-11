@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PageResponse, SysLog } from '@/types/foundation/system';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
@@ -31,8 +31,9 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/standard-modal', () => ({ StandardModal: () => null }));
+// 새로고침 단추는 셸의 actions 자리에 있다.
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ children }: React.PropsWithChildren) => <main>{children}</main>,
+  WorkListPage: ({ actions, children }: React.PropsWithChildren<{ actions?: React.ReactNode }>) => <main>{actions}{children}</main>,
 }));
 
 const { default: LogDashboardClient } = await import('../LogDashboardClient');
@@ -94,11 +95,52 @@ describe('로그 통합 조회 — 조회 조건을 바꾸는 동안의 갱신 �
     await waitFor(() => expect(listTable()).toHaveAttribute('aria-busy', 'true'));
     expect(mocks.getSystemLogs).toHaveBeenLastCalledWith(expect.objectContaining({ size: 20 }));
     expect(screen.getByText('첫 조회 서비스')).toBeInTheDocument();
-    expect(screen.getByText(BUSY_TEXT)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === BUSY_TEXT)).not.toHaveClass('sr-only');
 
     nextSize.resolve(pageOf(2, '새 조회 서비스', 20));
     expect(await screen.findByText('새 조회 서비스')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
+  });
+
+  // 자리표시만으로는 받는 중이 아니다 — 오프라인이면 새 조건의 조회가 멈춰 있고(fetchStatus 'paused') 직전 행만 남는다.
+  it('오프라인에서 페이지당 건수를 바꿔 조회가 멈춰 있는 동안에는 불러오는 중이라고 말하지 않는다', async () => {
+    mocks.getSystemLogs.mockImplementation(({ size }: { size: number }) => Promise.resolve(pageOf(size, `${size}건 조회 서비스`, size)));
+    await renderDashboard();
+    expect(await screen.findByText('10건 조회 서비스')).toBeInTheDocument();
+
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.click(screen.getByLabelText('페이지당 항목 수'));
+      fireEvent.click(await screen.findByRole('option', { name: '20개씩' }));
+
+      await waitFor(() => expect(screen.getByLabelText('페이지당 항목 수')).toHaveTextContent('20개씩'));
+      expect(mocks.getSystemLogs).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('10건 조회 서비스')).toBeInTheDocument();
+      expect(listTable()).not.toHaveAttribute('aria-busy');
+      expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  // 받는 중만으로는 직전 조건의 행이 아니다 — 같은 조건을 다시 읽는 동안 보이는 행은 그 조건의 응답이다.
+  it('같은 조건을 새로고침하는 동안에는 직전 응답의 행이 아니므로 표에 갱신 중을 걸지 않는다', async () => {
+    const reread = deferred<PageResponse<SysLog>>();
+    mocks.getSystemLogs
+      .mockResolvedValueOnce(pageOf(1, '첫 조회 서비스', 10))
+      .mockReturnValueOnce(reread.promise);
+    await renderDashboard();
+    expect(await screen.findByText('첫 조회 서비스')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /새로고침/u }));
+
+    await waitFor(() => expect(mocks.getSystemLogs).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('첫 조회 서비스')).toBeInTheDocument();
+    expect(listTable()).not.toHaveAttribute('aria-busy');
+    expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
+
+    reread.resolve(pageOf(2, '다시 읽은 서비스', 10));
+    expect(await screen.findByText('다시 읽은 서비스')).toBeInTheDocument();
   });
 });

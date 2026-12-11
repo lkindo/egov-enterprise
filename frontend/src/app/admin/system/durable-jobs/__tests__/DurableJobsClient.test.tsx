@@ -188,11 +188,11 @@ describe('DurableJobsClient', () => {
 
     await waitFor(() => expect(table()).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByText('알림 전달')).toBeInTheDocument();
-    expect(screen.getByText(busyText)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === busyText)).not.toHaveClass('sr-only');
 
     resolveNextPage({ list: [{ ...JOBS.list[0]!, id: '41', type: 'MAIL_DELIVERY' }], total: 45, totalPages: 3 });
     expect(await screen.findByText('메일 발송')).toBeInTheDocument();
     expect(table()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(busyText)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === busyText)).not.toBeInTheDocument();
   });
 });

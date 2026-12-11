@@ -117,14 +117,20 @@ describe('StandardDataTablePagination', () => {
     expect(pagerRoot()).not.toHaveClass('relative');
 
     view.rerender(
-      <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busyLabel="부서 목록 불러오는 중…" />,
+      <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busySubject="부서 목록" />,
     );
-    const status = screen.getByText('부서 목록 불러오는 중…');
+    const status = screen.getByText((_, element) => element?.textContent === '부서 목록 불러오는 중…');
     expect(summaryLine()).toContainElement(status);
-    // 흐름 밖(absolute)·한 줄(truncate)이라 켜고 꺼도 요약 줄의 폭·높이·줄 수가 바뀌지 않는다. 기준 상자는 페이저 루트다.
-    expect(status).toHaveClass('absolute', 'truncate');
+    // 흐름 밖(absolute)이라 켜고 꺼도 요약 줄의 폭·높이·줄 수가 바뀌지 않는다. 기준 상자는 페이저 루트다.
+    expect(status).toHaveClass('absolute');
     expect(status.className).not.toMatch(/animate-/);
     expect(pagerRoot()).toHaveClass('relative', 'pt-8');
+    // 폭이 모자라면 표 이름만 줄어들며 말줄임하고(min-w-0 truncate), 상태어는 줄어들지 않아(shrink-0) 늘 다 보인다.
+    expect(status).toHaveClass('flex');
+    expect(within(status).getByText('부서 목록')).toHaveClass('min-w-0', 'truncate');
+    const word = within(status).getByText('불러오는 중…');
+    expect(word).toHaveClass('shrink-0');
+    expect(word).not.toHaveClass('truncate');
 
     view.rerender(<StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} />);
     expect(summaryLine().innerHTML).toBe(idleSummary);

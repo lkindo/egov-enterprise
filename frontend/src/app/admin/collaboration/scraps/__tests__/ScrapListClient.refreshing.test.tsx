@@ -75,12 +75,12 @@ describe('스크랩 목록 — 쪽을 옮기는 동안의 갱신 표시', () => 
 
     await waitFor(() => expect(listTable()).toHaveAttribute('aria-busy', 'true'));
     expect(screen.getByText('첫 쪽 스크랩')).toBeInTheDocument();
-    expect(screen.getByText(BUSY_TEXT)).not.toHaveClass('sr-only');
+    expect(screen.getByText((_, element) => element?.textContent === BUSY_TEXT)).not.toHaveClass('sr-only');
 
     nextPage.resolve(pageOf(2, '둘째 쪽 스크랩'));
     expect(await screen.findByText('둘째 쪽 스크랩')).toBeInTheDocument();
     expect(listTable()).not.toHaveAttribute('aria-busy');
-    expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
   });
 
   // 실패한 쪽을 다시 시도하면 직전 쪽 행이 자리표시로 돌아온다. 그 응답 전에 받아 둔 쪽으로 돌아가면 그 행은 정상 응답이다.
@@ -105,7 +105,7 @@ describe('스크랩 목록 — 쪽을 옮기는 동안의 갱신 표시', () => 
 
     await waitFor(() => expect(listTable()).not.toHaveAttribute('aria-busy'));
     expect(screen.getByText('첫 쪽 스크랩')).toBeInTheDocument();
-    expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+    expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
   });
 
   // 오프라인이면 조회가 멈춘다(fetchStatus 'paused'). 직전 쪽 행은 남지만 받는 중이 아니므로 불러오는 중이라고 말하지 않는다.
@@ -124,7 +124,7 @@ describe('스크랩 목록 — 쪽을 옮기는 동안의 갱신 표시', () => 
       expect(mocks.getMyScraps).toHaveBeenCalledTimes(1);
       expect(screen.getByText('1쪽 스크랩')).toBeInTheDocument();
       expect(listTable()).not.toHaveAttribute('aria-busy');
-      expect(screen.queryByText(BUSY_TEXT)).not.toBeInTheDocument();
+      expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
     } finally {
       onlineManager.setOnline(true);
     }
