@@ -7,8 +7,8 @@ import { StandardFileUploader } from '../standard-file-uploader';
  * 고르는 입력은 고르는 일만 한다.
  *
  * 입력이 고른 파일을 쥔 채 남으면 방금 지운 파일을 다시 고를 수 없다(같은 선택에는 브라우저가 change 를 내지 않는다). 그래서 고른
- * 파일을 목록으로 옮긴 뒤 입력을 늘 비우고, 파일은 onFilesChange 로만 내보낸다 — 입력에 이름이 없어 네이티브 폼 제출에는 실리지
- * 않는다. 입력이 비어 있으면 이미 붙은 파일을 다시 골라도 change 가 나므로, 중복은 목록에 붙일 때 거른다.
+ * 파일을 목록으로 옮긴 뒤 입력을 늘 비우고, 폼 제출에 쓸 목록은 onFilesChange 로 내보낸다 — 입력에 이름이 없어 네이티브 폼 제출에는
+ * 실리지 않는다. 입력이 비어 있으면 이미 붙은 파일을 다시 골라도 change 가 나므로, 중복은 목록에 붙일 때 거른다.
  *
  * 같은 선택에 change 가 나지 않는 브라우저 동작은 E2E(board-articles.spec.ts, 디스크 경로 파일)가 본다.
  */
@@ -158,5 +158,19 @@ describe('StandardFileUploader — 이미 붙은 파일', () => {
     fireEvent.drop(zone(), { dataTransfer: { files: [a, b, file('b.txt')] } });
     expect(listed()).toEqual(['a.txt']);
     expect(toast.error).toHaveBeenCalledExactlyOnceWith('최대 1개까지 첨부할 수 있습니다.');
+  });
+
+  it('이미 붙은 파일의 사본 둘을 한 번에 놓아도 안내는 한 번만 뜨고 목록과 부모는 그대로다', () => {
+    const onFilesChange = vi.fn();
+    const a = file('a.txt');
+    render(<StandardFileUploader accept=".txt" onFilesChange={onFilesChange} />);
+    pick(a);
+    expect(onFilesChange).toHaveBeenCalledTimes(1);
+
+    fireEvent.drop(picker().closest('label')!, { dataTransfer: { files: [file('a.txt'), file('a.txt')] } });
+
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith(ALREADY('a.txt'));
+    expect(listed()).toEqual(['a.txt']);
+    expect(onFilesChange).toHaveBeenCalledTimes(1);
   });
 });
