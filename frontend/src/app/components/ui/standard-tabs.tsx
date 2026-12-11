@@ -136,6 +136,25 @@ export const TabPanel = forwardRef<HTMLDivElement, TabPanelProps>(function TabPa
   return <div ref={ref} {...props} role="tabpanel" />;
 });
 
+/*
+ * 분절형 — 탭과 보기 전환(aria-pressed 묶음)의 한 모양이다. 테두리 묶음 안에 작은 높이의 항목을 나란히 두고, 좁으면 줄을 바꾼다.
+ * 고른 항목은 연한 틴트 + 굵은 글자다. 틴트 면은 바탕과 1.1:1 대라 단서가 못 되고, 색 밖 단서는 굵기(500↔700)다 — 아이콘의
+ * primary 는 색이라 단서가 아니다. 글자에는 primary 를 쓰지 않는다(연한 면 위에서 4.5:1 에 못 미치는 테마가 있다).
+ * 항목 배열로 그릴 수 있으면 StandardTabs 를, 항목 안에 따로 둘 것(배지·설명 연결·꺼짐)이 있으면 Tab·button 에 이 두 값을 쓴다.
+ * 묶음에 overflow 를 걸지 않는다 — 안여백(2px)이 포커스 윤곽선(바깥 4px)보다 얇아 윤곽선이 잘린다. 넘치면 줄을 바꾼다.
+ */
+export const SEGMENT_LIST_CLASS = 'flex w-fit max-w-full flex-wrap gap-y-0.5 rounded-md border border-border p-0.5';
+
+export function segmentItemClass(selected: boolean): string {
+  return cn(
+    'flex h-[var(--control-h-sm)] shrink-0 items-center gap-2 whitespace-nowrap rounded px-3 text-xs transition-colors',
+    'disabled:pointer-events-none disabled:opacity-50',
+    selected
+      ? 'bg-primary/10 font-bold text-foreground [&_svg]:text-primary'
+      : 'font-medium text-muted-foreground hover:bg-muted hover:text-foreground',
+  );
+}
+
 interface TabItem {
   id: string;
   label: string;
@@ -158,11 +177,10 @@ interface StandardTabsProps {
   idPrefix: string;
   /** 탭이 고르는 패널의 id(TabPanel 로 그린다). */
   panelId: string;
-  variant?: 'underline' | 'pills';
   className?: string;
 }
 
-/** 항목 배열로 그리는 탭 목록. 패널은 호출자가 `<TabPanel id={panelId} aria-labelledby={standardTabId(...)}>` 로 둔다. */
+/** 항목 배열로 그리는 분절형 탭 목록. 패널은 호출자가 `<TabPanel id={panelId} aria-labelledby={standardTabId(...)}>` 로 둔다. */
 export function StandardTabs({
   items,
   activeTab,
@@ -170,15 +188,10 @@ export function StandardTabs({
   label,
   idPrefix,
   panelId,
-  variant = 'pills',
   className,
 }: StandardTabsProps) {
-  const underline = variant === 'underline';
   return (
-    <TabList
-      aria-label={label}
-      className={cn(underline ? 'flex border-b w-full' : 'flex flex-wrap gap-y-1 bg-card border rounded-lg p-1.5 w-fit max-w-full', className)}
-    >
+    <TabList aria-label={label} className={cn(SEGMENT_LIST_CLASS, className)}>
       {items.map((item) => {
         const selected = activeTab === item.id;
         return (
@@ -188,17 +201,9 @@ export function StandardTabs({
             selected={selected}
             aria-controls={panelId}
             onClick={() => onChange(item.id)}
-            className={cn(
-              underline
-                ? 'flex items-center gap-2 px-8 py-4 text-sm font-bold border-b-2 transition-all'
-                : 'flex items-center gap-2 px-6 py-2.5 rounded-lg text-sm transition-colors',
-              // pills 의 고른 탭은 연한 틴트 + 굵은 글자다. 틴트 면은 바탕과 1.1:1 대라 단서가 못 되고, 색 밖 단서는 굵기(500↔700)다 — 아이콘의 primary 는 색이라 단서가 아니다.
-              underline
-                ? (selected ? 'border-primary text-primary bg-primary/5' : 'border-transparent text-muted-foreground hover:text-foreground')
-                : (selected ? 'bg-primary/10 font-bold text-foreground' : 'font-medium text-muted-foreground hover:bg-muted hover:text-foreground'),
-            )}
+            className={segmentItemClass(selected)}
           >
-            {item.icon ? <span aria-hidden="true" className={selected ? 'text-primary' : undefined}>{item.icon}</span> : null}
+            {item.icon ? <span aria-hidden="true">{item.icon}</span> : null}
             {item.label}
             {/* [2026-11-14] 이름은 내용에서 얻는다(브라우저는 "게시글 0 건", jsdom 은 "게시글 0건"). 종전 aria-label 은 같은 문장이었지만 보이는 글자가 "게시글"+"0" 으로
                 구분자 없이 이어져 한 낱말이 돼 WCAG 2.5.3(label-content-name-mismatch)에 걸렸다. 공백은 flex 안이라 그려지지 않는다. */}

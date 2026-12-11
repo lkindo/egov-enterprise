@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Tab } from '@/app/components/ui/standard-tabs';
+import { segmentItemClass, Tab } from '@/app/components/ui/standard-tabs';
 import { cn } from '@/lib/utils';
 
 /** 두 쪽지함 탭이 고르는 목록 패널(하나)과 탭 id. */
@@ -22,10 +22,7 @@ export function TabButton({ id, active, onClick, icon, label, count }: NoteTabBu
       selected={active}
       aria-controls={NOTE_TABPANEL_ID}
       onClick={onClick}
-      className={cn(
-        'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-4 text-xs font-bold transition-colors',
-        active ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
-      )}
+      className={segmentItemClass(active)}
     >
       {icon}
       {label}

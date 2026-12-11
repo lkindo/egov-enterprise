@@ -3,14 +3,18 @@
 import { useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'use-intl';
 import { z } from 'zod';
+import { Check, Circle } from 'lucide-react';
 import { catalogKey } from '@/i18n/catalog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
+import { PasswordReveal } from '@/components/ui/password-reveal';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { PASSWORD_MAX_LENGTH, passwordRuleSchema } from '@/lib/validations/password-policy';
+import { passwordRuleChecks, type PasswordRuleId } from '@/lib/validations/password-rules';
+import { cn } from '@/lib/utils';
 import { PasswordChangeRequestSchema } from '@/types/generated-zod/user';
 
 export const changePasswordSchema = PasswordChangeRequestSchema.extend({
@@ -29,6 +33,16 @@ export const changePasswordSchema = PasswordChangeRequestSchema.extend({
     path: ['newPassword'],
     message: catalogKey('account.passwordSameAsOld'),
   });
+
+const PASSWORD_RULES_ID = 'account-password-rules';
+
+const PASSWORD_RULE_LABEL_KEYS = {
+  length: 'passwordRuleLength',
+  letter: 'passwordRuleLetter',
+  digit: 'passwordRuleDigit',
+  special: 'passwordRuleSpecial',
+  charset: 'passwordRuleCharset',
+} as const satisfies Record<PasswordRuleId, string>;
 
 interface ChangePasswordFormProps {
   /** 서버 호출은 부모가 소유한다. 실패는 그대로 throw 해야 이 폼이 필드 오류·안내를 처리한다. */
@@ -107,6 +121,7 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
   const oldPasswordProps = validation.fieldProps('oldPassword');
   const newPasswordProps = validation.fieldProps('newPassword');
   const confirmPasswordProps = validation.fieldProps('confirmPassword');
+  const ruleChecks = passwordRuleChecks(newPassword);
 
   return (
     <form onSubmit={handleSubmit} noValidate className="space-y-5" aria-label={t('passwordChangeFormLabel')}>
@@ -124,20 +139,27 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
         <label htmlFor="account-password-old" className="text-sm font-semibold text-foreground">
           {t('oldPasswordLabel')}
         </label>
-        <Input
-          {...oldPasswordProps}
-          id="account-password-old"
-          ref={oldPasswordRef}
-          type="password"
-          autoComplete="current-password"
-          value={oldPassword}
-          onChange={(event) => {
-            validation.clearError('oldPassword');
-            setOldPassword(event.target.value);
-          }}
-          disabled={isBusy}
-          required
-        />
+        <div className="relative">
+          <PasswordReveal showLabel={t('showOldPassword')} hideLabel={t('hideOldPassword')} disabled={isBusy}>
+            {(type) => (
+              <Input
+                {...oldPasswordProps}
+                id="account-password-old"
+                ref={oldPasswordRef}
+                type={type}
+                autoComplete="current-password"
+                value={oldPassword}
+                onChange={(event) => {
+                  validation.clearError('oldPassword');
+                  setOldPassword(event.target.value);
+                }}
+                disabled={isBusy}
+                required
+                className="pr-12"
+              />
+            )}
+          </PasswordReveal>
+        </div>
         {validation.errors.oldPassword ? (
           <p {...validation.messageProps('oldPassword')} className="text-xs font-bold text-destructive-emphasis" />
         ) : null}
@@ -147,22 +169,51 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
         <label htmlFor="account-password-new" className="text-sm font-semibold text-foreground">
           {t('newPasswordLabel')}
         </label>
-        <Input
-          {...newPasswordProps}
-          id="account-password-new"
-          ref={newPasswordRef}
-          type="password"
-          autoComplete="new-password"
-          maxLength={PASSWORD_MAX_LENGTH}
-          value={newPassword}
-          onChange={(event) => {
-            validation.clearError('newPassword');
-            setNewPassword(event.target.value);
-          }}
-          disabled={isBusy}
-          required
-        />
-        <p className="text-xs text-muted-foreground">{t('passwordRuleHelp')}</p>
+        <div className="relative">
+          <PasswordReveal showLabel={t('showNewPassword')} hideLabel={t('hideNewPassword')} disabled={isBusy}>
+            {(type) => (
+              <Input
+                {...newPasswordProps}
+                // 펼침 뒤에 둔다 — 규칙 목록 연결과 검증 오류 연결을 합친 값이 펼침의 값을 대신한다.
+                aria-describedby={[PASSWORD_RULES_ID, newPasswordProps['aria-describedby']].filter(Boolean).join(' ')}
+                id="account-password-new"
+                ref={newPasswordRef}
+                type={type}
+                autoComplete="new-password"
+                maxLength={PASSWORD_MAX_LENGTH}
+                value={newPassword}
+                onChange={(event) => {
+                  validation.clearError('newPassword');
+                  setNewPassword(event.target.value);
+                }}
+                disabled={isBusy}
+                required
+                className="pr-12"
+              />
+            )}
+          </PasswordReveal>
+        </div>
+        {/*
+          충족 여부는 모양(체크 ↔ 빈 원)과 읽히는 글자로 말한다 — 글자색은 보조다. 굵기는 바꾸지 않는다(입력마다 줄바꿈이 흔들린다).
+          목록에 이름(aria-label)을 붙이지 않는다 — 브라우저는 설명으로 가리킨 요소에 이름이 있으면 내용 대신 그 이름을 읽어, 규칙이 칸의 설명에서 사라진다.
+        */}
+        <ul id={PASSWORD_RULES_ID} className="flex flex-wrap gap-x-3 gap-y-1 text-xs">
+          {ruleChecks.map(({ id, met }) => (
+            <li key={id} className={cn('flex items-center gap-1', met ? 'text-foreground' : 'text-muted-foreground')}>
+              {met ? <Check size={14} aria-hidden="true" /> : <Circle size={14} aria-hidden="true" />}
+              <span>
+                {t(PASSWORD_RULE_LABEL_KEYS[id])}{' '}
+                <span className="sr-only">{met ? t('passwordRuleMet') : t('passwordRuleUnmet')}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {/* 입력하는 동안 충족 개수가 바뀔 때만 알린다. 빈 칸에서는 알릴 것이 없어 비워 둔다. */}
+        <p role="status" className="sr-only">
+          {newPassword
+            ? t('passwordRulesProgress', { met: ruleChecks.filter((rule) => rule.met).length, total: ruleChecks.length })
+            : null}
+        </p>
         {validation.errors.newPassword ? (
           <p {...validation.messageProps('newPassword')} className="text-xs font-bold text-destructive-emphasis" />
         ) : null}
@@ -172,21 +223,28 @@ export function ChangePasswordForm({ onSubmit, onCancel, isPending = false, canc
         <label htmlFor="account-password-confirm" className="text-sm font-semibold text-foreground">
           {t('confirmPasswordLabel')}
         </label>
-        <Input
-          {...confirmPasswordProps}
-          id="account-password-confirm"
-          ref={confirmPasswordRef}
-          type="password"
-          autoComplete="new-password"
-          maxLength={PASSWORD_MAX_LENGTH}
-          value={confirmPassword}
-          onChange={(event) => {
-            validation.clearError('confirmPassword');
-            setConfirmPassword(event.target.value);
-          }}
-          disabled={isBusy}
-          required
-        />
+        <div className="relative">
+          <PasswordReveal showLabel={t('showConfirmPassword')} hideLabel={t('hideConfirmPassword')} disabled={isBusy}>
+            {(type) => (
+              <Input
+                {...confirmPasswordProps}
+                id="account-password-confirm"
+                ref={confirmPasswordRef}
+                type={type}
+                autoComplete="new-password"
+                maxLength={PASSWORD_MAX_LENGTH}
+                value={confirmPassword}
+                onChange={(event) => {
+                  validation.clearError('confirmPassword');
+                  setConfirmPassword(event.target.value);
+                }}
+                disabled={isBusy}
+                required
+                className="pr-12"
+              />
+            )}
+          </PasswordReveal>
+        </div>
         {validation.errors.confirmPassword ? (
           <p {...validation.messageProps('confirmPassword')} className="text-xs font-bold text-destructive-emphasis" />
         ) : null}

@@ -5,7 +5,7 @@ import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { Banner, Popup } from '@/types/foundation/banner';
 import { Image as ImageIcon, Monitor } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/standard-tabs';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useBannerAssetsPanel } from './BannerAssetsPanel';
 import { usePopupAssetsPanel } from './PopupAssetsPanel';
@@ -100,15 +100,12 @@ export default function BannerAdminClient({
             e2e POM(PromotionPage.ts)이 getByRole('button', {name:/배너 설정/}) 로 잡고 있어
             역할을 바꾸면 타 소유 파일까지 동반 수정해야 한다.
           */}
-            <div className="flex rounded-md border border-border p-0.5">
+            <div className={SEGMENT_LIST_CLASS}>
               <button
                 type="button"
                 aria-pressed={activeTab === 'banner'}
                 onClick={() => setTab('banner')}
-                className={cn(
-                  'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-4 text-xs font-bold transition-colors',
-                  activeTab === 'banner' ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
-                )}
+                className={segmentItemClass(activeTab === 'banner')}
               >
                 <ImageIcon size={14} aria-hidden="true" /> 배너 설정
               </button>
@@ -116,10 +113,7 @@ export default function BannerAdminClient({
                 type="button"
                 aria-pressed={activeTab === 'popup'}
                 onClick={() => setTab('popup')}
-                className={cn(
-                  'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-4 text-xs font-bold transition-colors',
-                  activeTab === 'popup' ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
-                )}
+                className={segmentItemClass(activeTab === 'popup')}
               >
                 <Monitor size={14} aria-hidden="true" /> 팝업 설정
               </button>

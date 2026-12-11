@@ -8,13 +8,12 @@ import { AlertTriangle,
   FileCode,
   MapPin,
   LucideIcon } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import { CmmnClCode, CmmnCode, CmmnDetailCode } from '@/types/foundation/system';
 import CommonCodeClient from './CommonCodeClient';
 import AdministCodeClient from '../codes/administ/AdministCodeClient';
 import InstitutionCodeClient from '../codes/institution/InstitutionCodeClient';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
-import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { canOpenPage } from '@/lib/auth/page-access';
@@ -101,10 +100,7 @@ export default function CommonCodeHubClient({
 
   // 방향키·Home·End 는 탭 원천(TabList)이 다룬다 — 옮긴 탭의 클릭이 setActiveTab 을 부르고, 주소가 바뀐 뒤 위 effect 가 포커스를 되돌린다.
   const tabNavigation = (
-    <TabList
-      aria-label="코드 유형 전환"
-      className="flex flex-wrap gap-2 rounded-md border border-border bg-muted p-2"
-    >
+    <TabList aria-label="코드 유형 전환" className={SEGMENT_LIST_CLASS}>
       {visibleTabs.includes('STANDARD') && (
         <HubTabButton
           id="code-hub-tab-standard"
@@ -207,20 +203,10 @@ function HubTabButton({ id, panelId, icon: Icon, label, active, onClick }: { id:
         e.preventDefault();
         onClick();
       }}
-      className={cn(
-        "relative flex items-center gap-3 rounded-md px-5 py-3 text-xs font-semibold transition-colors",
-        active
-          ? "bg-card text-foreground ring-1 ring-border"
-          : "text-muted-foreground hover:text-foreground hover:bg-card/70"
-      )}
+      className={segmentItemClass(active)}
     >
-      <div className={cn(active ? "text-primary" : "text-muted-foreground")}>
-        <Icon size={18} aria-hidden="true" />
-      </div>
-      <span className="relative z-10">{label}</span>
-      {active && (
-        <span aria-hidden="true" className="absolute inset-x-4 bottom-0 h-0.5 rounded-full bg-primary" />
-      )}
+      <Icon size={16} aria-hidden="true" />
+      {label}
     </Tab>
   );
 }

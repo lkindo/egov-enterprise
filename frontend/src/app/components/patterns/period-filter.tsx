@@ -3,7 +3,7 @@
 import { useId } from 'react';
 import { Input } from '@/components/ui/input';
 import { koreanToday } from '@/lib/date/today-ymd';
-import { cn } from '@/lib/utils';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/standard-tabs';
 
 /**
  * A6 조회 기간 — 프리셋 + 직접 입력.
@@ -109,17 +109,14 @@ export function PeriodFilter({ value, onChange, label, presets }: PeriodFilterPr
     <div className="space-y-1">
       <span className="block text-[length:var(--font-size-body)] font-medium">{label}</span>
       <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label={`${label} 프리셋`} className="flex flex-wrap rounded-md border border-border p-0.5">
+        <div role="group" aria-label={`${label} 프리셋`} className={SEGMENT_LIST_CLASS}>
           {PRESETS.filter((preset) => !presets || presets.includes(preset.key)).map((preset) => (
             <button
               key={preset.key}
               type="button"
               aria-pressed={activePreset === preset.key}
               onClick={() => onChange(presetToPeriod(preset.key, koreanToday()))}
-              className={cn(
-                'flex h-[var(--control-h-sm)] items-center rounded px-3 text-xs font-bold transition-colors',
-                activePreset === preset.key ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
-              )}
+              className={segmentItemClass(activePreset === preset.key)}
             >
               {preset.label}
             </button>

@@ -635,15 +635,16 @@ function CategoryTab({ id, title, desc, icon: Icon, active, onClick }: {
       onClick={onClick}
       className={cn(
         "flex min-w-0 items-center gap-2 rounded-md border px-3 py-2 text-left transition-colors",
+        // 설명을 함께 싣는 탭이라 분절형으로 줄이지 않는다 — 고른 표현(틴트·굵기)과 호버 면만 분절형과 같은 어휘를 쓴다.
         active
-          ? "border-primary bg-primary/5"
-          : "border-border bg-card hover:border-primary"
+          ? "border-primary bg-primary/10"
+          : "border-border bg-card hover:bg-muted"
       )}
     >
       <Icon size={16} aria-hidden="true" className={cn("shrink-0", active ? "text-primary" : "text-muted-foreground")} />
       <span className="min-w-0">
         {/* 탭 이름이지 절 제목이 아니다. 탭 안의 h3 는 h1 뒤 단계를 건너뛰어 heading-order 위반이었다(axe). */}
-        <span className="block truncate text-[length:var(--font-size-body)] font-semibold text-foreground">{title}</span>
+        <span className={cn("block truncate text-[length:var(--font-size-body)] text-foreground", active ? "font-bold" : "font-medium")}>{title}</span>
         <span className="block truncate text-xs text-muted-foreground">{desc}</span>
       </span>
     </Tab>

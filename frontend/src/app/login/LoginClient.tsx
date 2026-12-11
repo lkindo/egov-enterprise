@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
-import { User, Lock, Eye, EyeOff, LogIn, Loader2, ShieldCheck, Zap } from "lucide-react";
+import { User, Lock, LogIn, Loader2, ShieldCheck, Zap } from "lucide-react";
 
 import { loginErrorKind, type LoginErrorKind } from '@/lib/auth/login-error';
 import { useTranslations } from 'use-intl';
@@ -16,6 +16,7 @@ import { restorableQuery } from '@/lib/auth/login-return-path';
 import { SITE_IDENTITY } from '@/config/site-identity';
 import { contentLang } from '@/i18n/content-lang';
 import { FormErrorSummary } from '@/components/ui/form-error-summary';
+import { PasswordReveal } from '@/components/ui/password-reveal';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { MfaChallengePanel } from '@/components/account/MfaChallengePanel';
 import { loginFormSchema } from './login-form-validation';
@@ -79,7 +80,6 @@ export function resolveInternalRedirect(rawRedirect: string | null): string {
 function LoginContent() {
     const [id, setId] = useState('');
     const [password, setPassword] = useState('');
-    const [showPassword, setShowPassword] = useState(false);
     // [2026-11-26 ADR-0063] 로그인 화면은 번역을 마친 화면이다 — 고정 문구는 모두 카탈로그(login)에서 그린다.
     const t = useTranslations('login');
     const tRoot = useTranslations();
@@ -364,31 +364,25 @@ function LoginContent() {
                                 </Label>
                                 <div className="relative group">
                                     <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
-                                    <Input
-                                        id="password"
-                                        aria-required="true"
-                                        {...validation.fieldProps('password')}
-                                        type={showPassword ? 'text' : 'password'}
-                                        placeholder={t('passwordPlaceholder')}
-                                        value={password}
-                                        onChange={(e) => {
-                                            setPassword(e.target.value);
-                                            setError('');
-                                            validation.clearError('password');
-                                        }}
-                                        className="pl-12 pr-12 font-mono placeholder:font-sans"
-                                        autoComplete="current-password"
-                                    />
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label={showPassword ? t('hidePassword') : t('showPassword')}
-                                        onClick={() => setShowPassword(!showPassword)}
-                                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground rounded-lg"
-                                    >
-                                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                                    </Button>
+                                    <PasswordReveal showLabel={t('showPassword')} hideLabel={t('hidePassword')}>
+                                        {(type) => (
+                                            <Input
+                                                id="password"
+                                                aria-required="true"
+                                                {...validation.fieldProps('password')}
+                                                type={type}
+                                                placeholder={t('passwordPlaceholder')}
+                                                value={password}
+                                                onChange={(e) => {
+                                                    setPassword(e.target.value);
+                                                    setError('');
+                                                    validation.clearError('password');
+                                                }}
+                                                className="pl-12 pr-12 font-mono placeholder:font-sans"
+                                                autoComplete="current-password"
+                                            />
+                                        )}
+                                    </PasswordReveal>
                                 </div>
                                 {validation.errors.password ? (
                                     <p {...validation.messageProps('password')} className="text-xs font-bold text-destructive-emphasis" />

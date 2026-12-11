@@ -33,7 +33,7 @@ import {
   FormMessage,
   FormErrorSummary,
 } from '@/components/ui/form';
-import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 
 const StandardModal = dynamic(
   () => import('@/app/components/ui/standard-modal').then((mod) => mod.StandardModal),
@@ -304,7 +304,7 @@ export default function HelpClient() {
       breadcrumbItems={[{ label: '지원서비스' }, { label: '도움말' }]}
       filterStateKey="help-center"
       actions={
-        <TabList aria-label="도움말 구분" className="flex flex-wrap gap-y-0.5 rounded-md border border-border p-0.5">
+        <TabList aria-label="도움말 구분" className={SEGMENT_LIST_CLASS}>
           <TabButton
             id={helpTabId('faq')}
             active={tab === 'faq'}
@@ -586,10 +586,7 @@ function TabButton({ id, active, onClick, icon, label }: TabButtonProps) {
       selected={active}
       aria-controls={HELP_TABPANEL_ID}
       onClick={onClick}
-      className={cn(
-        "flex h-[var(--control-h-sm)] shrink-0 items-center gap-2 whitespace-nowrap rounded px-4 text-xs font-bold transition-colors",
-        active ? "bg-muted text-primary dark:text-foreground" : "text-muted-foreground hover:text-foreground"
-      )}
+      className={segmentItemClass(active)}
     >
       {icon}
       {label}

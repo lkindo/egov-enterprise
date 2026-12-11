@@ -17,6 +17,7 @@ import { StandardDataTable } from '@/app/components/ui/standard-data-table';
 import { DataExportExcel } from '@/app/components/ui/data-export-excel';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { EMPTY_PERIOD, PeriodFilter, periodProblem, type PeriodValue } from '@/app/components/patterns/period-filter';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/standard-tabs';
 import { StatsHubFallback } from './StatsHubFallback';
 import { StatsHubNavigationProvider } from './StatsHubParts';
 
@@ -452,17 +453,14 @@ function UserSeriesPicker({ value, onChange }: { value: UserSeriesKey; onChange:
   return (
     <div className="space-y-1">
       <span className="block text-[length:var(--font-size-body)] font-medium">요청 구분</span>
-      <div role="group" aria-label="요청 구분" className="flex rounded-md border border-border p-0.5">
+      <div role="group" aria-label="요청 구분" className={SEGMENT_LIST_CLASS}>
         {USER_SERIES.map((series) => (
           <button
             key={series.key}
             type="button"
             aria-pressed={value === series.key}
             onClick={() => onChange(series.key)}
-            className={cn(
-              'flex h-[var(--control-h-sm)] items-center rounded px-3 text-xs font-bold transition-colors',
-              value === series.key ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
-            )}
+            className={segmentItemClass(value === series.key)}
           >
             {series.label}
           </button>

@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChangePasswordForm } from '../ChangePasswordForm';
-import { PASSWORD_MAX_LENGTH, PASSWORD_RULE_HELP } from '@/lib/validations/password-policy';
+import { PASSWORD_MAX_LENGTH } from '@/lib/validations/password-policy';
 
 /**
  * 🔑 본인 비밀번호 변경 폼 계약.
@@ -153,6 +153,128 @@ describe('ChangePasswordForm', () => {
     renderForm();
     expect(screen.getByLabelText('새 비밀번호')).toHaveAttribute('maxLength', String(PASSWORD_MAX_LENGTH));
     expect(screen.getByLabelText('새 비밀번호 확인')).toHaveAttribute('maxLength', String(PASSWORD_MAX_LENGTH));
-    expect(PASSWORD_RULE_HELP).toContain(`~${PASSWORD_MAX_LENGTH}자`);
+    expect(within(rulesList()).getByText(`8~${PASSWORD_MAX_LENGTH}자`)).toBeInTheDocument();
+  });
+
+  // 규칙 목록에는 이름이 없다 — 새 비밀번호 칸이 설명으로 가리키는 첫 요소로 찾는다.
+  const rulesList = () => document.getElementById(screen.getByLabelText('새 비밀번호').getAttribute('aria-describedby')!.split(' ')[0]!)!;
+  const ruleStates = () => within(rulesList()).getAllByRole('listitem')
+    .map((item) => item.querySelector(':scope > span:not([aria-hidden])')?.textContent);
+
+  it('새 비밀번호를 치는 동안 규칙마다 충족 여부를 글자로 말한다', () => {
+    renderForm();
+    expect(ruleStates()).toEqual([
+      '8~64자 미충족',
+      '영문 포함 미충족',
+      '숫자 포함 미충족',
+      '특수문자 포함 미충족',
+      '공백·한글 없이 영문·숫자·특수문자만 미충족',
+    ]);
+
+    fill({ next: 'abc 1' });
+    expect(ruleStates()).toEqual([
+      '8~64자 미충족',
+      '영문 포함 충족',
+      '숫자 포함 충족',
+      '특수문자 포함 미충족',
+      '공백·한글 없이 영문·숫자·특수문자만 미충족',
+    ]);
+
+    fill({ next: 'NewPassw0rd!' });
+    expect(ruleStates().every((state) => state?.endsWith(' 충족'))).toBe(true);
+  });
+
+  // 색만으로 말하지 않는다 — 충족은 체크, 미충족은 빈 원이고 둘 다 장식이라 읽히지 않는다.
+  it('충족 여부를 아이콘 모양으로도 가른다', () => {
+    renderForm();
+    fill({ next: 'abcdefgh' });
+    const items = within(rulesList()).getAllByRole('listitem');
+    expect(within(items[0]!).getByTestId('icon-check')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(items[2]!).getByTestId('icon-circle')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(items[2]!).queryByTestId('icon-check')).not.toBeInTheDocument();
+  });
+
+  it('충족 개수는 값이 있을 때만 상태로 알리고, 빈 칸에서는 비워 둔다', () => {
+    renderForm();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+    fill({ next: 'abc' });
+    expect(screen.getByRole('status')).toHaveTextContent('비밀번호 규칙 5개 중 2개를 충족했습니다.');
+
+    fill({ next: '' });
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('새 비밀번호 칸은 규칙 목록을 설명으로 잇고, 검증 오류가 나면 둘을 함께 잇는다', async () => {
+    renderForm();
+    const field = screen.getByLabelText('새 비밀번호');
+    const rules = rulesList();
+    const rulesId = rules.id;
+    expect(rules.tagName).toBe('UL');
+    expect(field).toHaveAttribute('aria-describedby', rulesId);
+    expect(field).toHaveAccessibleDescription(/8~64자 미충족.*영문 포함 미충족/);
+    // 브라우저는 설명으로 가리킨 요소에 이름이 있으면 내용 대신 그 이름을 읽는다(jsdom 의 설명 계산은 이를 따르지 않아 속성으로 지킨다).
+    expect(rules).not.toHaveAttribute('aria-label');
+    expect(rules).not.toHaveAttribute('aria-labelledby');
+
+    fill({ old: 'Current1!', next: 'short', confirm: 'short' });
+    submit();
+    const message = await screen.findByText('비밀번호는 8~64자여야 합니다.');
+    expect(field.getAttribute('aria-describedby')?.split(' ')).toEqual([rulesId, message.id]);
+  });
+
+  it.each([
+    ['현재 비밀번호', '현재 비밀번호 표시', '현재 비밀번호 숨기기'],
+    ['새 비밀번호', '새 비밀번호 표시', '새 비밀번호 숨기기'],
+    ['새 비밀번호 확인', '새 비밀번호 확인 표시', '새 비밀번호 확인 숨기기'],
+  ])('%s 칸은 제 단추로만 드러나고 다시 가려진다', (label, show, hide) => {
+    renderForm();
+    fill({ old: 'Current1!', next: 'NewPassw0rd!', confirm: 'NewPassw0rd!' });
+    const others = ['현재 비밀번호', '새 비밀번호', '새 비밀번호 확인'].filter((name) => name !== label);
+
+    fireEvent.click(screen.getByRole('button', { name: show }));
+    expect(screen.getByLabelText(label)).toHaveAttribute('type', 'text');
+    for (const other of others) expect(screen.getByLabelText(other)).toHaveAttribute('type', 'password');
+    // 드러내도 값과 폼 제출은 그대로다 — 단추는 제출 단추가 아니다.
+    expect(screen.getByLabelText(label)).toHaveValue(label === '현재 비밀번호' ? 'Current1!' : 'NewPassw0rd!');
+    expect(screen.getByRole('button', { name: hide })).toHaveAttribute('type', 'button');
+
+    fireEvent.click(screen.getByRole('button', { name: hide }));
+    expect(screen.getByLabelText(label)).toHaveAttribute('type', 'password');
+  });
+
+  it('제출 중에는 보기 단추도 잠근다', async () => {
+    let resolve: () => void = () => undefined;
+    const onSubmit = vi.fn().mockReturnValue(new Promise<void>((next) => { resolve = next; }));
+    renderForm(onSubmit);
+    fill({ old: 'Current1!', next: 'NewPassw0rd!', confirm: 'NewPassw0rd!' });
+    submit();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: '새 비밀번호 표시' })).toBeDisabled();
+    resolve();
+    await waitFor(() => expect(screen.getByRole('button', { name: '새 비밀번호 표시' })).toBeEnabled());
+  });
+
+  // 제출 중에는 숨기기 단추가 잠긴다 — 드러낸 채 제출한 칸이 응답을 기다리는 동안과 서버가 거부한 뒤에 평문으로 남으면 안 된다.
+  it('드러낸 채 제출하면 세 칸을 다시 가리고, 실패한 뒤에도 값은 남고 가려진 채다', async () => {
+    let reject: (reason: unknown) => void = () => undefined;
+    const onSubmit = vi.fn().mockReturnValue(new Promise<void>((_, fail) => { reject = fail; }));
+    renderForm(onSubmit);
+    fill({ old: 'Wrong1234!', next: 'NewPassw0rd!', confirm: 'NewPassw0rd!' });
+    fireEvent.click(screen.getByRole('button', { name: '현재 비밀번호 표시' }));
+    fireEvent.click(screen.getByRole('button', { name: '새 비밀번호 표시' }));
+    expect(screen.getByLabelText('현재 비밀번호')).toHaveAttribute('type', 'text');
+
+    submit();
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    const fields = ['현재 비밀번호', '새 비밀번호', '새 비밀번호 확인'];
+    for (const label of fields) expect(screen.getByLabelText(label)).toHaveAttribute('type', 'password');
+
+    reject({ response: { data: { errors: [{ field: 'oldPassword', message: '현재 비밀번호가 일치하지 않습니다.' }] } } });
+    expect(await screen.findByText('현재 비밀번호가 일치하지 않습니다.')).toBeInTheDocument();
+    for (const label of fields) expect(screen.getByLabelText(label)).toHaveAttribute('type', 'password');
+    expect(screen.getByLabelText('현재 비밀번호')).toHaveValue('Wrong1234!');
+    expect(screen.getByLabelText('새 비밀번호')).toHaveValue('NewPassw0rd!');
+    expect(screen.getByRole('button', { name: '현재 비밀번호 표시' })).toBeEnabled();
   });
 });

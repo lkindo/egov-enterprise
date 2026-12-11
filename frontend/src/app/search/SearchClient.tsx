@@ -339,7 +339,6 @@ export const SearchResultsContent = ({
                         label="검색 결과 구분"
                         idPrefix="search"
                         panelId={SEARCH_RESULTS_PANEL_ID}
-                        className="rounded-md bg-muted/30 p-1"
                     />
 
                     {/* 탭이 거르는 것은 아래 안내·오류·결과 전체다 — 셋을 한 탭 패널로 묶는다(간격은 바깥과 같은 space-y-4). */}

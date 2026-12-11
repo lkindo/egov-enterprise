@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Button } from '@/components/ui/button';
-import { StandardTabs, Tab, TabList, TabPanel, standardTabId, type TabActivation } from '../standard-tabs';
+import { StandardTabs, Tab, TabList, TabPanel, segmentItemClass, standardTabId, type TabActivation } from '../standard-tabs';
 
 /**
  * 탭 원천(2026-10-18)의 키보드·시맨틱 계약. WAI-ARIA APG 탭 패턴: roving tabindex, 방향키·Home·End(끝에서 돈다),
@@ -212,8 +212,8 @@ describe('StandardTabs', () => {
     expect(onChange).toHaveBeenCalledWith('users');
   });
 
-  // 틴트 면은 바탕과 거의 같아 단서가 못 된다 — 고른 탭의 아이콘만 primary 로 칠해 굵기와 함께 색 밖 단서를 둔다.
-  it('고른 탭의 아이콘만 primary 표식이다', () => {
+  // 아이콘 색은 탭의 글자색과 따로 간다 — 고른 탭만 그 안의 svg 를 primary 로 칠하고, 장식이라 읽히지 않는다.
+  it('고른 탭만 아이콘을 primary 로 칠하고 아이콘은 보조 기술에 숨긴다', () => {
     render(
       <StandardTabs
         items={[
@@ -227,23 +227,45 @@ describe('StandardTabs', () => {
         panelId="search-panel"
       />,
     );
-    expect(screen.getByTestId('icon-all').parentElement).toHaveClass('text-primary');
-    expect(screen.getByTestId('icon-users').parentElement).not.toHaveClass('text-primary');
+    expect(screen.getByRole('tab', { name: '전체' })).toHaveClass('[&_svg]:text-primary');
+    expect(screen.getByRole('tab', { name: '임직원' })).not.toHaveClass('[&_svg]:text-primary');
+    expect(screen.getByTestId('icon-all').parentElement).toHaveAttribute('aria-hidden', 'true');
   });
 
-  it('알약 목록은 좁은 폭에서 줄을 바꾸고(호출자 클래스와 합쳐도 유지), 밑줄 목록은 한 줄을 유지한다', () => {
-    const props = {
-      items: [{ id: 'all', label: '전체결과' }, { id: 'menus', label: '메뉴바로가기' }],
-      activeTab: 'all',
-      onChange: vi.fn(),
-      label: '결과 구분',
-      idPrefix: 'search',
-      panelId: 'search-panel',
-    };
-    const { rerender } = render(<StandardTabs {...props} className="rounded-md bg-muted/30 p-1" />);
-    expect(screen.getByRole('tablist', { name: '결과 구분' })).toHaveClass('flex-wrap', 'gap-y-1', 'max-w-full');
+  it('탭 목록은 테두리 묶음이고 좁은 폭에서 줄을 바꾼다(호출자 클래스와 합쳐도 유지)', () => {
+    render(
+      <StandardTabs
+        items={[{ id: 'all', label: '전체결과' }, { id: 'menus', label: '메뉴바로가기' }]}
+        activeTab="all"
+        onChange={vi.fn()}
+        label="결과 구분"
+        idPrefix="search"
+        panelId="search-panel"
+        className="mb-3"
+      />,
+    );
+    expect(screen.getByRole('tablist', { name: '결과 구분' }))
+      .toHaveClass('border', 'border-border', 'flex-wrap', 'max-w-full', 'mb-3');
+  });
+});
 
-    rerender(<StandardTabs {...props} variant="underline" />);
-    expect(screen.getByRole('tablist', { name: '결과 구분' })).not.toHaveClass('flex-wrap');
+describe('segmentItemClass', () => {
+  // 탭이 아닌 보기 전환(aria-pressed 묶음)도 같은 값을 쓴다 — 한 화면에 고른 모양이 둘이 되지 않게 한다.
+  it('고른 항목은 틴트 면에 굵은 본문색 글자이고, 나머지는 보통 굵기의 흐린 글자에 호버만 있다', () => {
+    const selected = segmentItemClass(true).split(' ');
+    expect(selected).toEqual(expect.arrayContaining(['bg-primary/10', 'font-bold', 'text-foreground']));
+    expect(selected).not.toContain('text-primary');
+    expect(selected).not.toContain('font-medium');
+
+    const idle = segmentItemClass(false).split(' ');
+    expect(idle).toEqual(expect.arrayContaining(['font-medium', 'text-muted-foreground', 'hover:bg-muted', 'hover:text-foreground']));
+    expect(idle).not.toContain('bg-primary/10');
+    expect(idle).not.toContain('font-bold');
+  });
+
+  it('고르든 안 고르든 크기는 같다(작은 컨트롤 높이·작은 글자)', () => {
+    for (const value of [true, false]) {
+      expect(segmentItemClass(value).split(' ')).toEqual(expect.arrayContaining(['h-[var(--control-h-sm)]', 'px-3', 'text-xs']));
+    }
   });
 });
