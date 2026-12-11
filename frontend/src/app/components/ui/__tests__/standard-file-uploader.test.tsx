@@ -66,7 +66,8 @@ describe('StandardFileUploader', () => {
       />,
     );
 
-    expect(input()).toHaveAttribute('name', 'attachments');
+    // 이름은 제출용 숨긴 입력이 갖는다(standard-file-uploader.reselect.test.tsx) — 고르는 입력은 폼 제출에 실리지 않는다.
+    expect(input()).not.toHaveAttribute('name');
     expect(input()).toHaveAttribute('accept', '.pdf,image/*');
     expect(input()).toHaveAttribute('multiple');
     expect(input()).not.toHaveClass('hidden');
