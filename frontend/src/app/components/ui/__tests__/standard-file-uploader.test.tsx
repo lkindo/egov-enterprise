@@ -58,7 +58,6 @@ describe('StandardFileUploader', () => {
     const user = userEvent.setup();
     render(
       <StandardFileUploader
-        name="attachments"
         accept=".pdf,image/*"
         maxFiles={2}
         maxSizeMB={3}
@@ -66,7 +65,7 @@ describe('StandardFileUploader', () => {
       />,
     );
 
-    // 이름은 제출용 숨긴 입력이 갖는다(standard-file-uploader.reselect.test.tsx) — 고르는 입력은 폼 제출에 실리지 않는다.
+    // 고르는 입력에는 이름이 없다 — 파일은 onFilesChange 로만 나간다(standard-file-uploader.reselect.test.tsx).
     expect(input()).not.toHaveAttribute('name');
     expect(input()).toHaveAttribute('accept', '.pdf,image/*');
     expect(input()).toHaveAttribute('multiple');

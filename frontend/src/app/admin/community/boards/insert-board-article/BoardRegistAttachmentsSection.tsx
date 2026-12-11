@@ -87,7 +87,6 @@ export function BoardRegistAttachmentsSection({
       ) : (
         <div className="space-y-2">
           <StandardFileUploader
-            name="files"
             onFilesChange={onNewFilesChange}
             maxFiles={Math.max(0, uploadLimits.remaining - selectedMediaCount)}
             maxSizeMB={uploadLimits.maxSizeMB}

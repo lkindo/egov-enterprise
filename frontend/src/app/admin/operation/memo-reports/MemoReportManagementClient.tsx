@@ -591,7 +591,6 @@ export default function MemoReportManagementClient() {
                           </span>
                           <StandardFileUploader
                             key={editUploaderKey}
-                            name="editFiles"
                             disabled={isEditPending}
                             onFilesChange={handleEditFilesChange}
                           />
