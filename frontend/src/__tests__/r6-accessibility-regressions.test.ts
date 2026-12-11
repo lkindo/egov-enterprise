@@ -99,7 +99,9 @@ describe('r6 accessibility regressions', () => {
     expect(help).toContain('text-primary text-3xl');
     expect(help).not.toContain('text-primary opacity-30 text-3xl');
     expect(help).not.toContain('text-muted-foreground/60 hover:text-foreground');
-    expect(help).toContain('text-muted-foreground hover:text-foreground');
+    // 탭 글자색은 분절형 공용 값에서 온다 — 화면은 그 값을 쓰고, 공용 값은 흐리게 하지 않은 토큰이다.
+    expect(help).toContain('className={segmentItemClass(active)}');
+    expect(source('app/components/ui/standard-tabs.tsx')).toContain('text-muted-foreground hover:bg-muted hover:text-foreground');
   });
 
   /**

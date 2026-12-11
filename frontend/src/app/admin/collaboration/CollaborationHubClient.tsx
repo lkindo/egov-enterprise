@@ -4,8 +4,7 @@ import { useCallback, useMemo } from 'react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { Tab, TabList } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList } from '@/app/components/ui/standard-tabs';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { visibleEntries, type HubTabViews, type ShellLink } from '@/extensions/slots';
@@ -68,7 +67,7 @@ export default function CollaborationHubClient({ defaultTab = 'MESSAGES' }: { de
   }, [pathname, router, searchParams]);
 
   const tabList = tabs.length > 0 ? (
-    <TabList aria-label="협업 데이터 구분" className="flex rounded-md border border-border p-0.5">
+    <TabList aria-label="협업 데이터 구분" className={SEGMENT_LIST_CLASS}>
       {tabs.map((tab) => (
         <Tab
           key={tab.id}
@@ -76,10 +75,7 @@ export default function CollaborationHubClient({ defaultTab = 'MESSAGES' }: { de
           selected={activeId === tab.id}
           aria-controls="collab-tabpanel"
           onClick={() => handleTabChange(tab.id)}
-          className={cn(
-            'flex h-[var(--control-h-sm)] items-center rounded px-4 text-xs font-bold transition-colors',
-            activeId === tab.id ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
-          )}
+          className={segmentItemClass(activeId === tab.id)}
         >
           {tab.label}
         </Tab>

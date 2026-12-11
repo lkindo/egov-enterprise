@@ -21,7 +21,7 @@ import { LOGIN_LOG_EXPORT_HEADERS } from './log-export-headers';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { parsePositivePage } from '@/lib/navigation/url-state-values';
 import { MONITORING_TABS, parseMonitoringTab, type MonitoringTab } from './monitoring-tabs';
-import { TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { MonitoringObservabilityPanel } from './components/MonitoringObservabilityPanel';
@@ -350,7 +350,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
           <div className="flex flex-wrap items-center gap-2">
             <TabList
               aria-label="모니터링 허브 영역 선택"
-              className="flex flex-wrap rounded-md border border-border p-0.5"
+              className={SEGMENT_LIST_CLASS}
             >
               {navItems.map((item) => (
                 <NavButton

@@ -3,7 +3,7 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 import type { LucideIcon } from 'lucide-react';
-import { Tab } from '@/app/components/ui/standard-tabs';
+import { segmentItemClass, Tab } from '@/app/components/ui/standard-tabs';
 
 export function NavButton({ tab, icon, label, active, onClick }: { tab: string, icon: React.ReactNode, label: string, active: boolean, onClick: () => void }) {
   return (
@@ -17,10 +17,7 @@ export function NavButton({ tab, icon, label, active, onClick }: { tab: string, 
        */
       aria-controls="monitoring-panel"
       onClick={onClick}
-      className={cn(
-        'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-3 text-[length:var(--font-size-body)] font-medium transition-colors',
-        active ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
-      )}
+      className={segmentItemClass(active)}
     >
       <span aria-hidden="true" className="shrink-0">{icon}</span>
       <span className="text-left leading-tight">{label}</span>

@@ -2,8 +2,7 @@
 
 import React, { useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { cn } from '@/lib/utils';
-import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 import { shellLinks } from '@/extensions/generated-shell-links';
 import type { ShellLink } from '@/extensions/slots';
 import { useSlotEntries } from '@/extensions/use-slot-entries';
@@ -48,7 +47,7 @@ export function useWorkHubTabStrip(activeHref: string): WorkHubTabStrip {
     const activeId = (tabs.find(tab => tab.href === activeHref) ?? CORE_TAB).id;
     const strip = (
       // 탭을 고르면 다른 페이지로 간다 — 방향키는 포커스만 옮기고 Enter·Space 로 고른다(manual).
-      <TabList activation="manual" aria-label="업무 영역 선택" className="flex rounded-md border border-border p-0.5">
+      <TabList activation="manual" aria-label="업무 영역 선택" className={SEGMENT_LIST_CLASS}>
         {tabs.map(tab => (
           <Tab
             key={tab.id}
@@ -56,10 +55,7 @@ export function useWorkHubTabStrip(activeHref: string): WorkHubTabStrip {
             selected={tab.id === activeId}
             aria-controls={TABPANEL_ID}
             onClick={() => router.push(tab.href, { scroll: false })}
-            className={cn(
-              'flex h-[var(--control-h-sm)] items-center rounded px-4 text-xs font-bold transition-colors',
-              tab.id === activeId ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
-            )}
+            className={segmentItemClass(tab.id === activeId)}
           >
             {tab.label}
           </Tab>

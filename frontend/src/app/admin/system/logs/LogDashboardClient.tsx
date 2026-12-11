@@ -35,7 +35,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
 import { loginMethodLabel } from '@/lib/login-method-label';
-import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 
 const logCategories = [
   { id: 'SYS', label: '시스템로그', icon: <Terminal size={20} />, description: '서비스 및 메소드 수행 이력' },
@@ -316,7 +316,7 @@ export default function LogDashboardClient({
           <TabList
             aria-label="로그 카테고리"
             id="log-categories"
-            className="flex flex-wrap rounded-md border border-border p-0.5"
+            className={SEGMENT_LIST_CLASS}
           >
             {visibleCategories.map((cat) => (
               <Tab
@@ -325,10 +325,7 @@ export default function LogDashboardClient({
                 selected={activeCategory === cat.id}
                 aria-controls="log-tabpanel"
                 onClick={() => setActiveCategory(cat.id)}
-                className={cn(
-                  'flex h-[var(--control-h-sm)] items-center gap-2 rounded px-3 text-xs font-bold transition-colors',
-                  activeCategory === cat.id ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
-                )}
+                className={segmentItemClass(activeCategory === cat.id)}
               >
                 {cat.label}
               </Tab>

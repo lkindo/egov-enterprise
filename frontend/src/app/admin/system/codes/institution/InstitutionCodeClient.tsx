@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
-import { Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 
 type InstitutionTab = 'list' | 'reception';
@@ -324,16 +324,13 @@ export default function InstitutionCodeClient({
       totalCount={activeQuery.error || activeQuery.data === undefined ? undefined : total}
       actions={
         /* 탭은 조회 조건이 아니라 조회 대상 전환이라 헤더에 둔다. */
-        <TabList aria-label="기관코드 화면 전환" className="flex rounded-md border border-border p-0.5">
+        <TabList aria-label="기관코드 화면 전환" className={SEGMENT_LIST_CLASS}>
           <Tab
             id="institution-tab-list"
             selected={activeTab === 'list'}
             aria-controls={panelId}
             onClick={() => handleTabChange('list')}
-            className={cn(
-              "flex h-[var(--control-h-sm)] items-center gap-2 rounded px-4 text-xs font-bold transition-colors",
-              activeTab === 'list' ? "bg-muted text-primary dark:text-foreground" : "text-muted-foreground hover:text-foreground"
-            )}>
+            className={segmentItemClass(activeTab === 'list')}>
             <Server size={14} aria-hidden="true" /> 기관 목록
           </Tab>
           <Tab
@@ -341,10 +338,7 @@ export default function InstitutionCodeClient({
             selected={activeTab === 'reception'}
             aria-controls={panelId}
             onClick={() => handleTabChange('reception')}
-            className={cn(
-              "flex h-[var(--control-h-sm)] items-center gap-2 rounded px-4 text-xs font-bold transition-colors",
-              activeTab === 'reception' ? "bg-muted text-primary dark:text-foreground" : "text-muted-foreground hover:text-foreground"
-            )}>
+            className={segmentItemClass(activeTab === 'reception')}>
             <History size={14} aria-hidden="true" /> 수신 이력
           </Tab>
         </TabList>

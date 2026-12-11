@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { FolderCog, Plus } from 'lucide-react';
-import { cn } from '@/lib/utils';
+import { SEGMENT_LIST_CLASS, segmentItemClass } from '@/app/components/ui/standard-tabs';
 import { Button } from '@/components/ui/button';
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
@@ -365,17 +365,14 @@ export function DeptJobListSection({
           >
             <div className="space-y-1">
               <span id="job-scope-label" className="block text-[length:var(--font-size-body)] font-medium">조회 범위</span>
-              <div role="group" aria-labelledby="job-scope-label" className="flex rounded-md border border-border p-0.5">
+              <div role="group" aria-labelledby="job-scope-label" className={SEGMENT_LIST_CLASS}>
                 {(['mine', 'dept'] as const).map((scope) => (
                   <button
                     key={scope}
                     type="button"
                     aria-pressed={jobScope === scope}
                     onClick={() => { setJobScope(scope); setJobPage(1); }}
-                    className={cn(
-                      'flex h-[var(--control-h-sm)] items-center rounded px-4 text-xs font-bold transition-colors',
-                      jobScope === scope ? 'bg-muted text-primary dark:text-foreground' : 'text-muted-foreground hover:text-foreground',
-                    )}
+                    className={segmentItemClass(jobScope === scope)}
                   >
                     {scope === 'mine' ? '내 업무' : '부서 전체'}
                   </button>

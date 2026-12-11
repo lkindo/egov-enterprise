@@ -21,7 +21,7 @@ import {
   noteListKey,
   noteListTabKey,
 } from './note-query-keys';
-import { TabList, TabPanel } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, TabList, TabPanel } from '@/app/components/ui/standard-tabs';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import {
@@ -356,7 +356,7 @@ export default function NoteHubClient() {
       }
       actions={
         <>
-          <TabList aria-label="쪽지함 구분" className="flex rounded-md border border-border p-0.5">
+          <TabList aria-label="쪽지함 구분" className={SEGMENT_LIST_CLASS}>
             <TabButton
               id={noteTabId('received')}
               active={tab === 'received'}

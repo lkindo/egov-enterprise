@@ -3,7 +3,7 @@
 import { useId, type MutableRefObject } from 'react';
 import { Keyboard, RefreshCcw, Undo2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Tab, TabList } from '@/app/components/ui/standard-tabs';
+import { SEGMENT_LIST_CLASS, segmentItemClass, Tab, TabList } from '@/app/components/ui/standard-tabs';
 import { cn } from '@/lib/utils';
 import type { InformalSanctionDto } from '@/services/business/user/approval/ApprovalUserService';
 import type { ApprovalTab } from '@/queries/approval-query-options';
@@ -85,18 +85,17 @@ export function ApprovalHubNavigation({
   const pendingCountId = useId();
   return (
     <div className="space-y-2">
-    <TabList aria-label="결재 대기열 전환" className="flex flex-wrap items-center gap-2">
+    <TabList aria-label="결재 대기열 전환" className={SEGMENT_LIST_CLASS}>
       {(Object.keys(tabLabels) as ApprovalTab[]).map((tab) => (
-        <Tab key={tab} asChild selected={activeTab === tab}>
-        <Button
-          type="button"
+        <Tab
+          key={tab}
           id={approvalTabId(tab)}
+          selected={activeTab === tab}
           aria-controls={APPROVAL_QUEUE_PANEL_ID}
-          size="sm"
-          variant={activeTab === tab ? 'default' : 'outline'}
           aria-describedby={tab === 'PENDING' && pendingTotal ? pendingCountId : undefined}
           disabled={isActionPending}
           onClick={() => onTabChange(tab)}
+          className={segmentItemClass(activeTab === tab)}
         >
           {tabLabels[tab]}
           {tab === 'PENDING' && pendingTotal ? (
@@ -104,7 +103,6 @@ export function ApprovalHubNavigation({
               {pendingTotal.toLocaleString()}
             </span>
           ) : null}
-        </Button>
         </Tab>
       ))}
       {/*
