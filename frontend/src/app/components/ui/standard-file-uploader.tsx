@@ -138,7 +138,7 @@ export function StandardFileUploader({
     });
 
     // 이미 붙은 파일은 다시 붙이지 않고 알린다. 고르는 입력을 매번 비워 같은 파일도 다시 고를 수 있으므로 중복은 여기서 거른다.
-    //   한 번에 들어온 묶음 안에서 겹친 파일은 첫 것만 판정하고 나머지는 말없이 버린다 — 같은 파일에 안내가 한 번만 뜨고,
+    //   한 번에 들어온 묶음 안에서 겹친 파일은 첫 것만 판정하고 나머지는 말없이 버린다 — 이미 첨부된 파일이라는 안내가 한 번만 뜨고,
     //   첫 것이 붙을지는 아래 개수 판정이 정한다.
     const attached = new Set(fileStates.map(fs => fileIdentity(fs.file)));
     const pickedTogether = new Set<string>();

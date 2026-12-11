@@ -148,19 +148,23 @@ describe('StandardDataTablePagination', () => {
     expect(first).toHaveAttribute('aria-atomic', 'true');
     expect(summaryLine()).toContainElement(first);
 
-    // 이름만 바뀐다 — 바뀐 글자 노드의 가장 가까운 aria-atomic 조상이 문장 전체여야 보조기술이 상태어까지 함께 읽는다.
+    // 이름만 바뀐다 — 낭독 단위는 바뀐 글자에서 가장 가까운 aria-atomic 선언이 정한다(값이 false 여도 거기서 멈춘다).
+    //   그 선언이 문장 전체를 감싼 상자이고 값이 true 여야 보조기술이 상태어까지 함께 읽는다.
     view.rerender(
       <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busySubject="웹 로그 목록" />,
     );
-    const renamed = within(summaryLine()).getByText('웹 로그 목록');
-    expect(renamed.closest('[aria-atomic="true"]')).toHaveTextContent('웹 로그 목록 불러오는 중…', { normalizeWhitespace: false });
+    const unit = within(summaryLine()).getByText('웹 로그 목록').closest('[aria-atomic]');
+    expect(unit).toHaveAttribute('aria-atomic', 'true');
+    expect(unit?.textContent).toBe('웹 로그 목록 불러오는 중…');
     // 요약 줄 자체는 원자 단위가 아니다 — 쪽 번호가 바뀔 때 갱신 문장까지 다시 읽지 않는다.
     expect(summaryLine()).not.toHaveAttribute('aria-atomic');
 
     view.rerender(
       <StandardDataTablePagination pagination={pagination} compact={false} sortScopeIsPageOnly={false} busySubject="" />,
     );
-    expect(within(summaryLine()).getByText('불러오는 중…').parentElement).toHaveAttribute('aria-atomic', 'true');
+    const wordUnit = within(summaryLine()).getByText('불러오는 중…').closest('[aria-atomic]');
+    expect(wordUnit).toHaveAttribute('aria-atomic', 'true');
+    expect(wordUnit?.textContent).toBe(' 불러오는 중…');
     expect(screen.getByRole('navigation', { name: '페이지 탐색' }).parentElement).toHaveClass('relative');
   });
 
