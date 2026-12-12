@@ -72,7 +72,7 @@ export default function SurveyResponseClient() {
   //   ② 응답 항목 필드도 실재하지 않는 이름(`respondNm`·`respondAnswerCn`·`qestnrQesitmId`)을
   //      읽고 있었는데 tsc 가 아무것도 잡지 못했다.
   const surveyFilterSn = surveyFilter?.srvySn ?? null;
-  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+  const { data, isPending, isError, refetch, isFetching } = useQuery({
     queryKey: [...surveyKeys.myResponsesRoot, pageNo, searchKeyword, surveyFilterSn],
     // [ADR-0036] 서버 page 가 화면과 같은 1부터다 — 화면 번호를 그대로 보낸다.
     //   [2026-08-29] 서버가 0부터 세던 때 이 화면만 1-base 번호를 그대로 실어 **첫 화면이 곧 2페이지 요청**이었다
@@ -201,8 +201,9 @@ export default function SurveyResponseClient() {
             </div>
           </div>
           <CardDescription>
-            {/* 조회 실패·조회 중의 총 건수는 0 이 아니라 아직 모르는 값이다. */}
-            {isError ? '응답 수를 확인하지 못했습니다.' : isLoading ? '응답 수를 확인하는 중…' : `총 ${totalCount}건의 응답이 조회되었습니다.`}
+            {/* 조회 실패·아직 받지 못한 조회의 총 건수는 0 이 아니라 모르는 값이다. 받았는지는 isPending 으로 본다 — 연결이 끊겨
+                멈춘 조회는 '읽는 중'(isLoading)이 아니어서, 그것으로 가르면 받지 못한 목록을 0건이라고 말한다. */}
+            {isError ? '응답 수를 확인하지 못했습니다.' : isPending ? '응답 수를 확인하는 중…' : `총 ${totalCount}건의 응답이 조회되었습니다.`}
           </CardDescription>
           {surveyFilter ? (
             <div className="flex flex-wrap items-center gap-2 pt-1 text-sm">
@@ -229,7 +230,7 @@ export default function SurveyResponseClient() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {isLoading ? (
+                {isPending ? (
                   <TableRow>
                     <TableCell colSpan={5} className="h-48 text-center">
                       <div className="flex flex-col items-center justify-center space-y-2">

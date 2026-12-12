@@ -1,5 +1,5 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
@@ -48,7 +48,10 @@ function renderWithAppClient() {
 }
 
 describe('SurveyResponseClient destructive boundary', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    onlineManager.setOnline(true);
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -168,6 +171,36 @@ describe('SurveyResponseClient destructive boundary', () => {
     await waitFor(() => expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 2, size: 10, keyword: '', srvySn: 202 }));
     expect(screen.getByRole('button', { name: '김영희 전체 제출 취소' })).toBeVisible();
     await act(async () => nextPage.resolve({ list: [], total: 11, totalPage: 2 }));
+  });
+
+  /*
+   * 연결이 끊긴 동안 처음 보는 조건의 조회는 떠나지 못하고 멈춘다 — 읽는 중이 아니다. 받지 못한 목록을 0건·응답 없음이라고
+   * 말하면 관리자는 그 설문에 응답이 없다고 읽는다.
+   */
+  it('연결이 끊긴 채 처음 보는 설문으로 좁히면 0건·응답 없음이라고 말하지 않고, 연결되면 그 설문의 응답을 보인다', async () => {
+    const user = userEvent.setup();
+    const satisfaction = { srvyRspnsSn: 7, srvySn: 201, srvyTtl: '만족도 조사', rspnsNm: '홍길동', rspdntAnsCn: '만족합니다.', crtDt: '2026-08-26' };
+    const welfare = { srvyRspnsSn: 8, srvySn: 202, srvyTtl: '복지 수요 조사', rspnsNm: '김영희', rspdntAnsCn: '보통입니다.', crtDt: '2026-08-27' };
+    mocks.getResponses
+      .mockResolvedValueOnce({ list: [satisfaction, welfare], total: 2, totalPage: 1 })
+      .mockResolvedValue({ list: [welfare], total: 1, totalPage: 1 });
+    renderWithAppClient();
+    const narrow = await screen.findByRole('button', { name: /^복지 수요 조사,\s*설문 번호\s*202의 응답만 보기$/ });
+
+    act(() => onlineManager.setOnline(false));
+    await user.click(narrow);
+
+    expect(await screen.findByText('(설문 번호 202)의 응답만 보고 있습니다.', { exact: false })).toBeVisible();
+    expect(mocks.getResponses).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('응답 수를 확인하는 중…')).toBeVisible();
+    expect(screen.getByText('데이터를 불러오는 중입니다...')).toBeVisible();
+    expect(screen.queryByText(/총 0건/)).toBeNull();
+    expect(screen.queryByText('이 설문에 등록된 응답이 없습니다.')).toBeNull();
+
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByRole('button', { name: '김영희 전체 제출 취소' })).toBeVisible();
+    expect(screen.getByText('총 1건의 응답이 조회되었습니다.')).toBeVisible();
+    expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '', srvySn: 202 });
   });
 
   /*
