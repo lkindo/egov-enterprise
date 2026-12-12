@@ -195,8 +195,8 @@ export default function PatternGalleryClient() {
               </Select>
             </div>
             <div className="flex items-end gap-2">
-              <Button type="submit" size="sm">조회</Button>
-              <Button type="button" size="sm" variant="outline" onClick={resetSearch}>초기화</Button>
+              <Button type="submit">조회</Button>
+              <Button type="button" variant="outline" onClick={resetSearch}>초기화</Button>
             </div>
           </form>
         }

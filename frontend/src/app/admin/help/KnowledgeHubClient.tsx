@@ -352,11 +352,13 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
         }
         filter={
           <KeywordFilter label="지식 검색어" placeholder="제목 검색..." value={searchQuery} onSearch={setSearchQuery}>
-            <div className="flex flex-wrap items-center gap-2" aria-label="문서 정렬">
-              <span className="text-[length:var(--font-size-body)] text-muted-foreground">정렬</span>
-              <FilterButton active={sortBy === 'latest'} onClick={() => setSortBy('latest')} label="최신순" />
-              <FilterButton active={sortBy === 'views'} onClick={() => setSortBy('views')} label="조회순" />
-              {activeCategory === 'QNA' && <FilterButton active={unsolvedOnly} onClick={() => setUnsolvedOnly((value) => !value)} label="미해결만" />}
+            <div className="space-y-1">
+              <span className="block text-[length:var(--font-size-body)] font-medium">정렬</span>
+              <div role="group" aria-label="문서 정렬" className="flex flex-wrap items-center gap-2">
+                <FilterButton active={sortBy === 'latest'} onClick={() => setSortBy('latest')} label="최신순" />
+                <FilterButton active={sortBy === 'views'} onClick={() => setSortBy('views')} label="조회순" />
+                {activeCategory === 'QNA' && <FilterButton active={unsolvedOnly} onClick={() => setUnsolvedOnly((value) => !value)} label="미해결만" />}
+              </div>
             </div>
           </KeywordFilter>
         }
@@ -552,7 +554,7 @@ function FilterButton({ active, onClick, label }: { active: boolean; onClick: ()
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        "h-[var(--filter-control-h)] rounded-md border px-3 text-[length:var(--font-size-body)] transition-colors",
+        "h-[var(--control-h)] rounded-md border px-3 text-[length:var(--font-size-body)] font-medium transition-colors",
         active
           ? "border-primary bg-primary text-primary-foreground"
           : "border-border text-muted-foreground hover:bg-muted hover:text-foreground"
