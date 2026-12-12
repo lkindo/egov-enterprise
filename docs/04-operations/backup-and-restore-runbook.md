@@ -331,7 +331,7 @@ trap - EXIT
   - 가동본 이미지는 서버에 이미 있으므로 다시 받지 않는다. 서버에 없을 때만 받기를 시도한다.
   - compose 가 요구하는 값은 `BACKUP_DEPLOY_ENV_FILE` 에 수신기의 환경 파일(`/etc/egov-service/deploy.env`)을 주어 읽는다. 수신기와 같이 셸로 해석하지 않는 `KEY=값` 으로 읽고, 읽은 값은 compose 에만 넘기며 백업 묶음에 남기지 않는다.
   - 배포 계정으로 체크아웃(`/opt/egov-service/src`)에서 실행한다 — 다른 계정은 그 체크아웃의 git 조회가 거부된다. `BACKUP_ROOT`·`BACKUP_LOCK_FILE` 은 그 계정이 쓸 수 있는 곳에 두고, 템플릿의 경로(`/opt/egov-enterprise`·`/etc/egov-enterprise/backup.env`)와 실행 계정을 맞춰 고친다.
-- **단일 실행·원자성·비비밀 키 메타**: 스크립트는 `umask 077` 과 `flock` 으로 중복 실행을 막고, `algorithm_key_id`·`rrno_active_key_id`·`mfa_active_key_id`·`jwt_signing_active_kid` 만 `manifest.txt` 에 기록한다(키 원문·DB 비밀번호는 읽지도 저장하지도 않는다). `--dry-run` 으로 앱 중지나 삭제 보류 없이 사전 조건만 점검할 수 있다.
+- **단일 실행·원자성·비비밀 키 메타**: 스크립트는 `umask 077` 과 `flock` 으로 중복 실행을 막고, `algorithm_key_id`·`rrno_active_key_id`·`mfa_active_key_id`·`jwt_signing_active_kid` 만 `manifest.txt` 에 기록한다(키 원문·DB 비밀번호는 쓰지 않고 백업 세트에도 남기지 않는다). `--dry-run` 으로 앱 중지나 삭제 보류 없이 사전 조건만 점검할 수 있다.
 - **오프호스트 전송·백업 암호화 연계(`BACKUP_POST_HOOK`)**: 실행 가능한 비공개 파일 경로를 `BACKUP_POST_HOOK` 에 지정하면, `sha256sum -c` 검증과 삭제 보류 해제(정지형은 앱 재기동)가 끝난 뒤 완성된 `backup-*` 디렉터리를 인자로 넘겨 백업 파일 암호화·오프호스트 원격 복제를 수행한다(전송 지연이 보류·중지 시간을 늘리지 않는다).
 - **보존 정리**: 백업이 성공한 경우에만 기본 일일 14세대(`BACKUP_DAILY_KEEP=14`)·일요일 주간 8세대(`BACKUP_WEEKLY_KEEP=8`)를 남기고 이전 로컬 디렉터리를 정리한다(`BACKUP_SKIP_PRUNE=true` 로 비활성화 가능).
 - **자동 등록 비활성**: 템플릿 파일은 저장소에 예시로만 제공되며 호스트의 `/etc/cron.d` 나 `systemd` 에 자동 등록하지 않는다. 실제 환경 파일(`/etc/egov-enterprise/backup.env`, 권한 `0600`)과 오프호스트·암호화 훅 구성은 인수 기관이 승인·배포한다.
