@@ -119,6 +119,10 @@ export function parseManifest(text) {
   for (const key of ['compose_base_sha256', 'compose_prod_sha256']) {
     if (!HASH.test(values.get(key))) throw fail(`manifest.txt 의 ${key} 가 SHA-256 이 아니다`);
   }
+  // 서버 전용 overlay 를 겹친 스택에서 받은 백업에만 있는 줄이다(런북 §2.1).
+  if (values.has('compose_overlay_sha256') && !HASH.test(values.get('compose_overlay_sha256'))) {
+    throw fail('manifest.txt 의 compose_overlay_sha256 이 SHA-256 이 아니다');
+  }
   return Object.fromEntries(values);
 }
 
