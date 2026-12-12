@@ -26,6 +26,7 @@ function requireSurveyResponse(
     || typeof item.srvyTmpltSn !== 'number'
     || typeof item.srvyQstnSn !== 'number'
     || typeof item.srvyArtclSn !== 'number'
+    || (item.srvyTtl != null && typeof item.srvyTtl !== 'string')
     || (item.rspdntAnsCn !== null && typeof item.rspdntAnsCn !== 'string')
     || (item.rspnsNm !== null && typeof item.rspnsNm !== 'string')
     || (item.etcAnsCn !== null && typeof item.etcAnsCn !== 'string')
@@ -37,6 +38,7 @@ function requireSurveyResponse(
   return {
     srvyRspnsSn: item.srvyRspnsSn,
     srvySn: item.srvySn,
+    srvyTtl: item.srvyTtl ?? '',
     srvyTmpltSn: item.srvyTmpltSn,
     srvyQstnSn: item.srvyQstnSn,
     srvyArtclSn: item.srvyArtclSn,
@@ -97,9 +99,9 @@ function requireSurveyStats(
   };
 }
 
-/** 설문 응답 목록 (관리자). 응답자명 부분일치 검색. */
+/** 설문 응답 목록 (관리자). 설문 번호(선택)와 응답자명 부분일치(선택)로 좁힌다. */
 export const getQustnrRespondInfoList = async (
-  params: { keyword?: string; page?: number; size?: number } = {}
+  params: { srvySn?: number; keyword?: string; page?: number; size?: number } = {}
 ): Promise<PageResponse<QustnrRespondInfo>> => {
   const response = await executeGeneratedOperation(getResponsesOperation, { query: params });
   return requireSurveyResponsePage(response);

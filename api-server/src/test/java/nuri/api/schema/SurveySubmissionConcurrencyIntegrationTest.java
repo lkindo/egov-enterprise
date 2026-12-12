@@ -417,8 +417,11 @@ class SurveySubmissionConcurrencyIntegrationTest {
         assertThat(page.getContent()).extracting(SurveyResultDto::rspdntAnsCn)
                 .containsExactly(labels.get(0), labels.get(0), labels.get(1), labels.get(1),
                         labels.get(2), labels.get(2), labels.get(3), labels.get(3));
-        List<String> articleQueries = measuredArticleQueries(3);
+        assertThat(page.getContent()).extracting(SurveyResultDto::srvyTtl).containsOnly("동시 제출 검증");
+        // 가득 찬 첫 페이지라 총건수 질의가 붙는다: 응답 + 총건수 + 선택 항목 + 설문 제목.
+        List<String> articleQueries = measuredArticleQueries(4);
         assertThat(articleQueries).as("여러 문항의 선택 내용은 한 번에 조회").hasSize(1);
+        assertThat(measuredSurveyQueries()).as("설문 제목은 페이지당 한 번에 조회").hasSize(1);
         // 동일 선택을 한 응답 8행은 보존하되 현재 PG/Hibernate IN 조회의 바인드는 고유 ID 4개다.
         // 4와 8은 모두 2의 거듭제곱이므로 IN 절 padding 유무로 중복 제거 판정이 달라지지 않는다.
         assertThat(articleQueries.getFirst().chars().filter(character -> character == '?').count())
@@ -491,14 +494,59 @@ class SurveySubmissionConcurrencyIntegrationTest {
         long total = results.count();
         PageRequest page = PageRequest.of(0, 1);
 
-        assertThat(results.searchByRspnsNm("", page).getTotalElements()).as("빈 검색어").isEqualTo(total);
-        assertThat(results.searchByRspnsNm(null, page).getTotalElements()).as("없는 검색어").isEqualTo(total);
-        assertThat(results.searchByRspnsNm(respondent.substring(1), page).getContent())
+        assertThat(results.searchResponses(null, "", page).getTotalElements()).as("빈 검색어").isEqualTo(total);
+        assertThat(results.searchResponses(null, null, page).getTotalElements()).as("없는 검색어").isEqualTo(total);
+        assertThat(results.searchResponses(null, respondent.substring(1), page).getContent())
                 .extracting(SurveyResult::getRspnsNm).containsExactly(respondent);
-        assertThat(results.searchByRspnsNm("없는응답자" + respondent, page).getContent()).isEmpty();
+        assertThat(results.searchResponses(null, "없는응답자" + respondent, page).getContent()).isEmpty();
+    }
+
+    /** 설문으로 좁히면 행과 총건수가 함께 줄고, 좁히지 않은 목록은 행마다 제 설문의 제목을 싣는다. */
+    @Test
+    void surveyFilterNarrowsRowsAndTotalTogetherAndRowsCarryTheirSurveyTitle() {
+        String respondent = "survey-filter-" + survey;
+        foreignSurvey = VendorTestSql.insertKey(jdbc, """
+                INSERT INTO tb_srvy_info (srvy_ttl, srvy_tmplt_sn, srvy_bgng_ymd, srvy_end_ymd, rls_yn)
+                VALUES ('다른 설문', ?, '20000101', '29991231', 'Y')
+                """, "srvy_sn", template);
+        long foreignQuestion = VendorTestSql.insertKey(jdbc, """
+                INSERT INTO tb_srvy_qstn (srvy_sn, srvy_tmplt_sn, qstn_sn, qstn_cn, max_chc_cnt)
+                VALUES (?, ?, 1, '다른 설문의 문항', 1)
+                """, "srvy_qstn_sn", foreignSurvey, template);
+        long foreignArticle = VendorTestSql.insertKey(jdbc, """
+                INSERT INTO tb_srvy_artcl (srvy_sn, srvy_tmplt_sn, srvy_qstn_sn, artcl_sn, artcl_cn, etc_ans_yn)
+                VALUES (?, ?, ?, 1, '다른 설문의 선택', 'N')
+                """, "srvy_artcl_sn", foreignSurvey, template, foreignQuestion);
+        long own = response(firstQuestion, firstArticle, respondent, "own-user", "직접 쓴 답", null);
+        long other = VendorTestSql.insertKey(jdbc, """
+                INSERT INTO tb_srvy_rslt (srvy_sn, srvy_tmplt_sn, srvy_qstn_sn, srvy_artcl_sn,
+                                          rspdnt_ans_cn, rspns_nm, etc_ans_cn, frst_rgtr_id)
+                VALUES (?, ?, ?, ?, '직접 쓴 답', ?, NULL, 'other-user')
+                """, "srvy_rspns_sn", foreignSurvey, template, foreignQuestion, foreignArticle, respondent);
+
+        Page<SurveyResultDto> all = measuredResponseList(null, respondent, 8);
+
+        assertThat(all.getContent()).extracting(SurveyResultDto::srvyRspnsSn).containsExactly(own, other);
+        assertThat(all.getContent()).extracting(SurveyResultDto::srvyTtl).containsExactly("동시 제출 검증", "다른 설문");
+        assertThat(measuredSurveyQueries()).as("두 설문의 제목도 한 번에 조회").hasSize(1);
+
+        // 한 건짜리 페이지는 가득 차므로 총건수 질의가 실제로 돈다 — 총건수가 설문 조건을 빠뜨리면 2 가 나온다.
+        Page<SurveyResultDto> unfiltered = measuredResponseList(null, respondent, 1);
+        assertThat(unfiltered.getTotalElements()).isEqualTo(2);
+        Page<SurveyResultDto> filtered = measuredResponseList(foreignSurvey, respondent, 1);
+        assertThat(filtered.getTotalElements()).isEqualTo(1);
+        assertThat(filtered.getContent()).extracting(SurveyResultDto::srvyRspnsSn).containsExactly(other);
+        assertThat(filtered.getContent()).extracting(SurveyResultDto::srvyTtl).containsExactly("다른 설문");
+
+        assertThat(measuredResponseList(survey, "없는응답자" + respondent, 8).getContent()).isEmpty();
+        assertThat(measuredSurveyQueries()).as("빈 페이지는 설문 제목을 조회하지 않는다").isEmpty();
     }
 
     private Page<SurveyResultDto> measuredResponseList(String respondent, int pageSize) {
+        return measuredResponseList(null, respondent, pageSize);
+    }
+
+    private Page<SurveyResultDto> measuredResponseList(Long surveyFilter, String respondent, int pageSize) {
         var previous = SecurityContextHolder.getContext().getAuthentication();
         var principal = CustomUserDetails.builder().userId("survey-reader").esntlId("SURVEY_TEST_INTERNAL")
                 .enabled(true).permissions(List.of("SURVEY_RSP_READ")).build();
@@ -506,7 +554,7 @@ class SurveySubmissionConcurrencyIntegrationTest {
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
         QueryCountInspector.start();
         try {
-            return service.getResponseList(respondent, PageRequest.of(0, pageSize, Sort.by("srvyRspnsSn")));
+            return service.getResponseList(surveyFilter, respondent, PageRequest.of(0, pageSize, Sort.by("srvyRspnsSn")));
         } finally {
             measuredSql = QueryCountInspector.getQueries();
             QueryCountInspector.clear();
@@ -516,9 +564,13 @@ class SurveySubmissionConcurrencyIntegrationTest {
 
     private List<String> measuredArticleQueries(int maximumQueries) {
         // JDBC seed/cleanup은 측정 밖이다. 0이면 계측 미연결이므로 성공으로 받아들이지 않는다.
-        assertThat(measuredSql.size()).as("실제 응답 조회 + 선택적 count + 선택 항목 일괄 조회")
+        assertThat(measuredSql.size()).as("실제 응답 조회 + 선택적 count + 선택 항목 일괄 조회 + 설문 제목 일괄 조회")
                 .isBetween(1, maximumQueries);
         return measuredSql.stream().filter(sql -> sql.toLowerCase(Locale.ROOT).contains("tb_srvy_artcl")).toList();
+    }
+
+    private List<String> measuredSurveyQueries() {
+        return measuredSql.stream().filter(sql -> sql.toLowerCase(Locale.ROOT).contains("tb_srvy_info")).toList();
     }
 
     private long response(long question, long article, String respondent, String author, String answer, String otherAnswer) {

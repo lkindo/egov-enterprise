@@ -118,7 +118,21 @@ test('documents become requirements, deliverables and stories through the studio
     await page.getByLabel('답변', { exact: true }).fill('시설 담당자만 조회한다.');
     await page.getByRole('button', { name: '저장', exact: true }).click();
     await page.getByText('답변을 기록했습니다.').waitFor();
+    // Another window rewrites one of the three drafts before this screen is drawn again. The bulk confirmation names
+    // what this screen showed, so nothing is confirmed, and the screen shows the records as they are now.
+    const session = await (await fetch(`${app.url}/api/session`, { headers: { 'x-requirements-launch': app.launchSecret } })).json();
+    const headers = { 'x-workspace-token': session.token, 'content-type': 'application/json' };
+    const confirmedCount = async () => (await (await fetch(`${app.url}/api/studio`, { headers })).json()).items.filter(item => item.status === 'confirmed').length;
+    const other = await (await fetch(`${app.url}/api/studio`, { headers })).json(), draft = other.items.find(item => item.name === '예약 현황 통계');
+    assert.equal((await fetch(`${app.url}/api/action`, { method: 'POST', headers, body: JSON.stringify({ revision: other.revision, action: 'studio.item.save', payload: { id: draft.id, name: draft.name, fields: { ...draft.fields, definition: '다른 창에서 고친 정의' }, rev: draft.rev } }) })).status, 200);
     await page.getByRole('button', { name: /^검토 가능한 초안 3건 모두 확정$/ }).click();
+    await page.getByText('화면에 보인 뒤에 항목이 바뀌었습니다. 아무것도 바꾸지 않았습니다. 지금 내용을 확인한 뒤 다시 해 주세요.').waitFor();
+    // The screen is drawn again at once, not at the next poll (15 seconds away while nothing is running).
+    await page.getByText('다른 창에서 고친 정의').first().waitFor({ timeout: 5000 });
+    assert.equal(await confirmedCount(), 1, 'a bulk confirmation that meets a changed record confirms none');
+    assert.deepEqual(errors.splice(0), ['Failed to load resource: the server responded with a status of 409 (Conflict)']);
+    await page.getByRole('button', { name: /^검토 가능한 초안 3건 모두 확정$/ }).click();
+    await page.getByText('검토 가능한 초안을 확정했습니다.').waitFor();
     await page.getByRole('button', { name: '기준선 만들기', exact: true }).click();
     await page.getByRole('button', { name: '만들기', exact: true }).click();
     await page.getByText(/기준선 BL-1 ‘1차 요구사항 확정’ · 요구사항 4건/).waitFor();

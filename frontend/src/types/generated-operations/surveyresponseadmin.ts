@@ -18,7 +18,7 @@ export const getResponsesOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: null,
-  querySchema: z.object({ "keyword": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
+  querySchema: z.object({ "srvySn": z.number().int().optional(), "keyword": z.string().optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional() }).strict(),
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseSurveyResultDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseSurveyResultDtoResponseSchema,

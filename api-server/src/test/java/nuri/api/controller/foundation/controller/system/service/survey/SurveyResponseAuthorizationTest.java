@@ -3,11 +3,18 @@ package nuri.api.controller.foundation.controller.system.service.survey;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import nuri.business.service.survey.SurveyResultService;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /** Exact operation grants separate participation, response reading and destructive deletion.
  * Initial group fixtures preserve the reviewed bootstrap grants; group names do not authorize calls.
@@ -51,6 +58,18 @@ class SurveyResponseAuthorizationTest {
         nuri.security.support.MethodPermissionContract.assertOperation(cancel, "SURVEY_RSP_DELETE", false);
         assertThat(new nuri.business.security.authorization.PermissionPolicy().allowed(reader,
                 cancel.getDeclaringClass().getName() + "#" + cancel.getName())).isFalse();
+    }
+
+    @Test
+    @DisplayName("응답 목록은 받은 설문 번호와 응답자명을 그대로 서비스에 넘긴다")
+    void responseListPassesTheSurveyFilterAndKeywordToTheService() {
+        SurveyResultService service = mock(SurveyResultService.class);
+        var pageable = PageRequest.of(0, 10);
+        when(service.getResponseList(202L, "홍", pageable)).thenReturn(Page.empty(pageable));
+
+        new SurveyResponseAdminApiController(service).getResponses(202L, "홍", pageable);
+
+        verify(service).getResponseList(202L, "홍", pageable);
     }
 
     /** 엔드포인트가 늘면 이 단언이 먼저 깨져 인가 검토를 강제한다. */

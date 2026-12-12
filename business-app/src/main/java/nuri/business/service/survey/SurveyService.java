@@ -533,6 +533,13 @@ public class SurveyService {
         SurveyArticle item = locked.child();
         assertSurveyVersion(locked.survey(), srvyVersion);
         assertNoResponses(rsltRepository.countBySrvyArtclSn(item.getSrvyArtclSn()), "선택 항목");
+        // 아무도 고르지 않은 선택지도 응답이 모인 문항에서는 지우지 않는다 — 응답자가 본 선택지 구성이 달라져 분포의 뜻이 바뀐다
+        //   (선택지 문구를 못 바꾸는 것과 같은 기준이다).
+        long answered = rsltRepository.countBySrvyQstnSn(item.getSrvyQstnSn());
+        if (answered > 0) {
+            throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
+                    "응답 " + answered + "건이 있는 문항의 선택 항목은 삭제할 수 없습니다. 선택지를 바꾸려면 설문을 복제해 새 차수로 만드세요.");
+        }
         boolean freeText = qesitmRepository.findById(item.getSrvyQstnSn()).map(SurveyQuestion::isFreeText).orElse(false);
         if (freeText && iemRepository.findBySrvyQstnSnOrderByArtclSnAscSrvyArtclSnAsc(item.getSrvyQstnSn()).size() <= 1) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,

@@ -1,7 +1,8 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import SurveyResponseClient from '../SurveyResponseClient';
 
 const mocks = vi.hoisted(() => ({
@@ -41,16 +42,29 @@ function renderSubject() {
   return render(<QueryClientProvider client={client}><SurveyResponseClient /></QueryClientProvider>);
 }
 
+/** 이전 쪽 유지·진행 중 조회 재사용은 앱 조회 기본값에서 나온다 — 그 동작을 보는 시험은 실제 기본값으로 그린다. */
+function renderWithAppClient() {
+  return render(<QueryClientProvider client={createAppQueryClient()}><SurveyResponseClient /></QueryClientProvider>);
+}
+
 describe('SurveyResponseClient destructive boundary', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    onlineManager.setOnline(true);
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // 앞 시험이 중간에 실패해 남긴 '한 번만' 응답이 다음 시험의 첫 조회로 새지 않게 한다.
+    mocks.getResponses.mockReset();
+    mocks.deleteResponse.mockReset();
     mocks.permissions = ['SURVEY_RSP_READ', 'SURVEY_RSP_DELETE'];
     mocks.confirm.mockResolvedValue(true);
     mocks.getResponses.mockResolvedValue({
       list: [{
         srvyRspnsSn: 7,
+        srvySn: 201,
+        srvyTtl: '만족도 조사',
         rspnsNm: '홍길동',
         rspdntAnsCn: '만족합니다.',
         crtDt: '2026-08-26',
@@ -58,6 +72,170 @@ describe('SurveyResponseClient destructive boundary', () => {
       total: 1,
       totalPage: 1,
     });
+  });
+
+  /*
+   * 여러 설문의 응답이 한 목록에 섞인다. 행과 확인창이 설문을 말하지 않으면 관리자는 같은 이름의 응답자가 다른 설문에 낸
+   * 제출을 지울 수 있다 — 취소는 그 설문·그 응답자의 답 전체를 되돌릴 수 없게 지운다.
+   */
+  it('행마다 어느 설문의 응답인지 보이고, 전체 제출 취소 확인창이 설문 제목과 번호를 말한다', async () => {
+    mocks.confirm.mockResolvedValueOnce(false);
+    mocks.getResponses.mockResolvedValue({
+      list: [
+        { srvyRspnsSn: 7, srvySn: 201, srvyTtl: '만족도 조사', rspnsNm: '홍길동', rspdntAnsCn: '만족합니다.', crtDt: '2026-08-26' },
+        { srvyRspnsSn: 8, srvySn: 202, srvyTtl: '복지 수요 조사', rspnsNm: '홍길동', rspdntAnsCn: '보통입니다.', crtDt: '2026-08-27' },
+        { srvyRspnsSn: 9, srvySn: 203, srvyTtl: '', rspnsNm: '김영희', rspdntAnsCn: '좋습니다.', crtDt: '2026-08-28' },
+      ],
+      total: 3,
+      totalPage: 1,
+    });
+    renderSubject();
+
+    const welfareRow = (await screen.findByText('복지 수요 조사')).closest('tr')!;
+    expect(within(welfareRow).getByText('설문 번호 202')).toBeVisible();
+    // 지워진 설문의 응답은 제목이 없다 — 빈 칸이 아니라 번호로 가린다.
+    const untitledRow = screen.getByText('제목 없는 설문').closest('tr')!;
+    expect(within(untitledRow).getByText('설문 번호 203')).toBeVisible();
+
+    await act(async () => within(welfareRow).getByRole('button', { name: '홍길동 전체 제출 취소' }).click());
+
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining("홍길동님이 '복지 수요 조사'(설문 번호 202)에 낸 모든 문항·선택 답변을 함께 취소"),
+    }));
+    expect(mocks.deleteResponse).not.toHaveBeenCalled();
+  });
+
+  it('행의 설문을 누르면 그 설문의 응답만 첫 쪽부터 다시 찾고, 전체 설문 보기로 되돌린다', async () => {
+    const user = userEvent.setup();
+    mocks.getResponses.mockResolvedValue({
+      list: [
+        { srvyRspnsSn: 7, srvySn: 201, srvyTtl: '만족도 조사', rspnsNm: '홍길동', rspdntAnsCn: '만족합니다.', crtDt: '2026-08-26' },
+        { srvyRspnsSn: 8, srvySn: 202, srvyTtl: '복지 수요 조사', rspnsNm: '김영희', rspdntAnsCn: '보통입니다.', crtDt: '2026-08-27' },
+      ],
+      total: 12,
+      totalPage: 2,
+    });
+    renderSubject();
+    await screen.findByText('복지 수요 조사');
+    await user.click(screen.getByRole('button', { name: /^다음/ }));
+    await waitFor(() => expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 2, size: 10, keyword: '' }));
+    await screen.findByText('복지 수요 조사');
+
+    // 제목이 같은 설문도 가려지게 단추 이름이 번호를 함께 읽는다.
+    await user.click(screen.getByRole('button', { name: /^복지 수요 조사,\s*설문 번호\s*202의 응답만 보기$/ }));
+
+    await waitFor(() => expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '', srvySn: 202 }));
+    expect(await screen.findByText('(설문 번호 202)의 응답만 보고 있습니다.', { exact: false })).toBeVisible();
+    // 누른 단추는 사라진다 — 초점은 푸는 단추로 간다.
+    const clear = screen.getByRole('button', { name: '전체 설문 보기' });
+    await waitFor(() => expect(clear).toHaveFocus());
+    await screen.findAllByText('설문 번호 202');
+    expect(screen.queryByRole('button', { name: /의 응답만 보기$/ })).toBeNull();
+
+    await user.click(clear);
+
+    await waitFor(() => expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '' }));
+    expect(screen.queryByRole('button', { name: '전체 설문 보기' })).toBeNull();
+    await waitFor(() => expect(screen.getByText('응답 목록')).toHaveFocus());
+  });
+
+  /*
+   * 앱 조회 기본값은 새 조건을 읽는 동안 직전 쪽을 남긴다. 설문 조건이 바뀔 때도 남기면 '이 설문의 응답만' 안내 아래
+   * 다른 설문의 행과 취소 단추가 보인다. 같은 설문 안에서 쪽을 넘길 때는 공통 규칙대로 직전 쪽을 유지한다.
+   */
+  it('설문으로 좁힌 응답이 오기 전에는 다른 설문의 행과 취소 단추를 남기지 않고, 같은 설문 안에서 쪽을 넘길 때는 직전 쪽을 유지한다', async () => {
+    const user = userEvent.setup();
+    const satisfaction = { srvyRspnsSn: 7, srvySn: 201, srvyTtl: '만족도 조사', rspnsNm: '홍길동', rspdntAnsCn: '만족합니다.', crtDt: '2026-08-26' };
+    const welfare = { srvyRspnsSn: 8, srvySn: 202, srvyTtl: '복지 수요 조사', rspnsNm: '김영희', rspdntAnsCn: '보통입니다.', crtDt: '2026-08-27' };
+    const filtered = deferred<unknown>();
+    const nextPage = deferred<unknown>();
+    mocks.getResponses
+      .mockResolvedValueOnce({ list: [satisfaction, welfare], total: 12, totalPage: 2 })
+      .mockReturnValueOnce(filtered.promise)
+      .mockReturnValueOnce(nextPage.promise);
+    renderWithAppClient();
+    await user.click(await screen.findByRole('button', { name: /^복지 수요 조사,\s*설문 번호\s*202의 응답만 보기$/ }));
+
+    expect(await screen.findByText('(설문 번호 202)의 응답만 보고 있습니다.', { exact: false })).toBeVisible();
+    expect(screen.queryByText('만족도 조사')).toBeNull();
+    expect(screen.queryByRole('button', { name: /전체 제출 취소$/ })).toBeNull();
+    expect(screen.getByText('응답 수를 확인하는 중…')).toBeVisible();
+
+    await act(async () => filtered.resolve({ list: [{ ...welfare, srvyTtl: '복지 수요 조사(개정)' }], total: 11, totalPage: 2 }));
+    expect(await screen.findByRole('button', { name: '김영희 전체 제출 취소' })).toBeVisible();
+    // 좁힌 사이 설문 제목이 바뀌었으면 안내도 행의 제목을 따른다.
+    expect(screen.getAllByText('복지 수요 조사(개정)')).toHaveLength(2);
+    expect(screen.queryByText('복지 수요 조사')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /^다음/ }));
+    await waitFor(() => expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 2, size: 10, keyword: '', srvySn: 202 }));
+    expect(screen.getByRole('button', { name: '김영희 전체 제출 취소' })).toBeVisible();
+    await act(async () => nextPage.resolve({ list: [], total: 11, totalPage: 2 }));
+  });
+
+  /*
+   * 연결이 끊긴 동안 처음 보는 조건의 조회는 떠나지 못하고 멈춘다 — 읽는 중이 아니다. 받지 못한 목록을 0건·응답 없음이라고
+   * 말하면 관리자는 그 설문에 응답이 없다고 읽는다.
+   */
+  it('연결이 끊긴 채 처음 보는 설문으로 좁히면 0건·응답 없음이라고 말하지 않고, 연결되면 그 설문의 응답을 보인다', async () => {
+    const user = userEvent.setup();
+    const satisfaction = { srvyRspnsSn: 7, srvySn: 201, srvyTtl: '만족도 조사', rspnsNm: '홍길동', rspdntAnsCn: '만족합니다.', crtDt: '2026-08-26' };
+    const welfare = { srvyRspnsSn: 8, srvySn: 202, srvyTtl: '복지 수요 조사', rspnsNm: '김영희', rspdntAnsCn: '보통입니다.', crtDt: '2026-08-27' };
+    mocks.getResponses
+      .mockResolvedValueOnce({ list: [satisfaction, welfare], total: 2, totalPage: 1 })
+      .mockResolvedValue({ list: [welfare], total: 1, totalPage: 1 });
+    renderWithAppClient();
+    const narrow = await screen.findByRole('button', { name: /^복지 수요 조사,\s*설문 번호\s*202의 응답만 보기$/ });
+
+    act(() => onlineManager.setOnline(false));
+    await user.click(narrow);
+
+    expect(await screen.findByText('(설문 번호 202)의 응답만 보고 있습니다.', { exact: false })).toBeVisible();
+    expect(mocks.getResponses).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('응답 수를 확인하는 중…')).toBeVisible();
+    expect(screen.getByText('데이터를 불러오는 중입니다...')).toBeVisible();
+    expect(screen.queryByText(/총 0건/)).toBeNull();
+    expect(screen.queryByText('이 설문에 등록된 응답이 없습니다.')).toBeNull();
+
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByText('총 1건의 응답이 조회되었습니다.')).toBeVisible();
+    expect(screen.getByRole('button', { name: '김영희 전체 제출 취소' })).toBeVisible();
+    // 김영희 행은 처음 목록에도 있다 — 건수만 바뀌고 다른 설문의 행이 남는 경우를 가른다.
+    expect(screen.queryByRole('button', { name: '홍길동 전체 제출 취소' })).toBeNull();
+    expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '', srvySn: 202 });
+  });
+
+  /*
+   * 취소보다 먼저 떠난 목록 조회는 지우기 전의 행을 싣고 늦게 온다. 다시 읽기는 아직 데이터가 없는 진행 중 조회를 그대로
+   * 재사용하므로, 그 조회를 버리지 않으면 지운 행이 방금 읽은 것처럼 되살아난다.
+   */
+  it('전체 제출 취소가 끝나기 전에 떠난 목록 조회가 늦게 와도 지운 행을 되살리지 않는다', async () => {
+    const user = userEvent.setup();
+    const row = { srvyRspnsSn: 7, srvySn: 201, srvyTtl: '만족도 조사', rspnsNm: '홍길동', rspdntAnsCn: '만족합니다.', crtDt: '2026-08-26' };
+    const removal = deferred<void>();
+    const beforeRemoval = deferred<unknown>();
+    mocks.deleteResponse.mockReturnValueOnce(removal.promise);
+    mocks.getResponses
+      .mockResolvedValueOnce({ list: [row], total: 1, totalPage: 1 })
+      .mockReturnValueOnce(beforeRemoval.promise)
+      .mockResolvedValue({ list: [], total: 0, totalPage: 1 });
+    renderWithAppClient();
+    const remove = await screen.findByRole('button', { name: '홍길동 전체 제출 취소' });
+    act(() => remove.click());
+    await waitFor(() => expect(mocks.deleteResponse).toHaveBeenCalledTimes(1));
+
+    // 취소 응답을 기다리는 동안 그 설문으로 좁힌다 — 이 조회는 지우기 전의 행을 읽는다.
+    await user.click(screen.getByRole('button', { name: /^만족도 조사,\s*설문 번호\s*201의 응답만 보기$/ }));
+    await waitFor(() => expect(mocks.getResponses).toHaveBeenCalledTimes(2));
+
+    await act(async () => removal.resolve());
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledWith('전체 제출을 취소했습니다.'));
+    await act(async () => beforeRemoval.resolve({ list: [row], total: 1, totalPage: 1 }));
+
+    expect(await screen.findByText('이 설문에 등록된 응답이 없습니다.')).toBeVisible();
+    expect(screen.queryByText('홍길동')).toBeNull();
+    expect(mocks.getResponses).toHaveBeenCalledTimes(3);
+    expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '', srvySn: 201 });
   });
 
   it('검색어를 칠 때마다 조회하지 않고 조회를 누를 때 한 번 첫 쪽부터 찾는다', async () => {
@@ -116,7 +294,7 @@ describe('SurveyResponseClient destructive boundary', () => {
     await act(async () => cancel.click());
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: '전체 제출 취소',
-      message: expect.stringContaining('모든 문항·선택 답변을 함께 취소'),
+      message: expect.stringContaining("홍길동님이 '만족도 조사'(설문 번호 201)에 낸 모든 문항·선택 답변을 함께 취소"),
       confirmText: '전체 제출 취소',
       // 취소 동작 옆의 닫기 단추를 '취소'라 부르지 않는다 — 어느 쪽이 취소인지 헷갈린다.
       cancelText: '그대로 두기',

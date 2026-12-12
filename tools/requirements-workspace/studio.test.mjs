@@ -41,6 +41,9 @@ async function fixture(t, options = {}) {
 const word = index => String.fromCharCode(0xAC00 + (index * 37) % 11000, 0xAC00 + (index * 101 + 13) % 11000, 0xAC00 + (index * 211 + 7) % 11000);
 const named = (view, name, kind = 'requirement') => view.items.find(item => item.kind === kind && item.name === name);
 const phases = seen => seen.map(entry => entry.phase);
+// What the screen sends with a status change and with a bulk confirmation: the revision it shows, and the drafts it shows as ready.
+const shownRev = (view, id) => view.items.find(item => item.id === id).rev;
+const readyShown = (view, kind) => view.items.filter(item => item.kind === kind && item.status === 'draft' && item.ready).map(item => ({ id: item.id, rev: item.rev }));
 
 test('a first document becomes drafts without any comparison call, and every request stays under the limit', async t => {
   const { act, run, seen } = await fixture(t);
@@ -69,7 +72,7 @@ test('a later document adds to drafts, proposes changes to confirmed records and
   await act('source.save', rfp);
   let view = await run();
   const booking = named(view, '시설 예약 신청'), payment = named(view, '이용료 결제');
-  view = await act('studio.item.status', { id: booking.id, status: 'confirmed' });
+  view = await act('studio.item.status', { id: booking.id, status: 'confirmed', rev: booking.rev });
   assert.equal(named(view, '시설 예약 신청').number, 'SFR-001');
   await act('source.save', minutes);
   seen.length = 0;
@@ -91,11 +94,11 @@ test('a later document adds to drafts, proposes changes to confirmed records and
 
   view = await act('studio.proposal', { id: view.proposals[0].id, accept: true });
   assert.deepEqual(named(view, '시설 예약 신청').fields.details, ['시민은 시설을 검색하고 예약을 신청한다.', '예약은 이용일 30일 전부터 신청한다.']);
-  await assert.rejects(async () => act('studio.item.status', { id: payment.id, status: 'confirmed' }), { code: 'STUDIO_NOT_READY' });
+  await assert.rejects(async () => act('studio.item.status', { id: payment.id, status: 'confirmed', rev: shownRev(view, payment.id) }), { code: 'STUDIO_NOT_READY' });
   view = await act('studio.issue', { id: view.issues.find(issue => issue.kind === 'conflict').id, choice: 'adopt' });
   assert.deepEqual(named(view, '이용료 결제').fields.details, ['결제 기한은 승인 후 48시간으로 한다.']);
   assert.equal(named(view, '이용료 결제').sources.length, 2);
-  view = await act('studio.item.status', { id: payment.id, status: 'confirmed' });
+  view = await act('studio.item.status', { id: payment.id, status: 'confirmed', rev: shownRev(view, payment.id) });
   assert.equal(named(view, '이용료 결제').number, 'SFR-002');
   await assert.rejects(async () => act('studio.issue', { id: view.issues.find(issue => issue.kind === 'question').id }), { code: 'STUDIO_ANSWER_REQUIRED' });
 
@@ -170,7 +173,7 @@ test('a value two documents word differently is a note that does not block confi
   view = await run();
   assert.deepEqual([view.jobs.at(-1).status, view.jobs.at(-1).summary.demoted, entity().ready], ['done', 1, true]);
   assert.deepEqual(notes(), [['variant', 'identifier', '예약번호', '예약ID', 1]]);
-  assert.equal((await act('studio.item.status', { id: entity().id, status: 'confirmed' })).items.find(item => item.id === entity().id).status, 'confirmed');
+  assert.equal((await act('studio.item.status', { id: entity().id, status: 'confirmed', rev: entity().rev })).items.find(item => item.id === entity().id).status, 'confirmed');
 });
 
 test('runs need consent, never start on their own after a restart, and unusable replies are counted instead of stored', async t => {
@@ -330,7 +333,7 @@ test('questions that ask the same thing are grouped by comparison and answered o
   // The marks of the analysis before stay: this run read no document.
   assert.ok(view.items.every(item => item.flags.fresh === 1));
   // Grouping does not open the way to confirmation.
-  await assert.rejects(async () => act('studio.item.status', { id: named(view, '이용료 결제').id, status: 'confirmed' }), { code: 'STUDIO_NOT_READY' });
+  await assert.rejects(async () => act('studio.item.status', { id: named(view, '이용료 결제').id, status: 'confirmed', rev: named(view, '이용료 결제').rev }), { code: 'STUDIO_NOT_READY' });
   await assert.rejects(async () => act('studio.run', CONSENT), { code: 'STUDIO_NOTHING_TO_DO' });
   // A group is closed only by a request that names its questions: the person decides about what was on screen.
   await assert.rejects(async () => act('studio.issue', { id: entityMeans, note: '카드로 한다.' }), { code: 'STUDIO_GROUP_CHANGED' });
@@ -400,7 +403,7 @@ test('planning sends only the epics that resemble the requirements, however many
   const { act, run, seen, store } = await fixture(t);
   await act('source.save', sourceOf('SRC-A', '합성 문서 A', [clause('C-1', '[SFR:시설 예약 신청] 시민은 시설을 예약한다.')]));
   let view = await run();
-  await act('studio.items.confirm', { kind: 'requirement' });
+  await act('studio.items.confirm', { kind: 'requirement', items: readyShown(view, 'requirement') });
   const before = store.read();
   store.transact(before.revision, draft => { draft.metadata.studio.plan = { epics: Array.from({ length: 150 }, (unused, index) => ({ id: `EP-${String(index + 1).padStart(3, '0')}`, name: `${'가나다라마바사아자차'.repeat(11)} ${index}` })), stories: [], updatedAt: 'synthetic' }; draft.metadata.studio.seq.EP = 150; });
   seen.length = 0;
@@ -411,7 +414,7 @@ test('planning sends only the epics that resemble the requirements, however many
 });
 
 test('enrichment fills only empty fields of a draft and asks when the documents do not say', async t => {
-  const { act, run } = await fixture(t);
+  const { act, run, engine } = await fixture(t);
   await act('source.save', sourceOf('SRC-A', '합성 설계 메모', [clause('C-1', '<entity-def:회원> 회원 정보를 관리한다.'), clause('C-2', '<entity-def:시설> 시설 정보를 관리한다. 보강 근거: 시설ID로 식별한다.')]));
   let view = await run();
   const member = named(view, '회원', 'entity-def'), facility = named(view, '시설', 'entity-def');
@@ -423,14 +426,52 @@ test('enrichment fills only empty fields of a draft and asks when the documents 
   assert.deepEqual(view.issues.map(issue => [issue.kind, issue.itemId, issue.open]), [['question', member.id, 1]]);
   // It asks about this record's own field, so it is not left waiting to be compared with the questions of other records.
   assert.deepEqual([view.issues[0].topic, view.pending.questions], [view.issues[0].id, 0]);
-  view = await act('studio.item.status', { id: facility.id, status: 'confirmed' });
+  // Enrichment rewrote the record, so the button drawn before it no longer names what is there.
+  await assert.rejects(async () => act('studio.item.status', { id: facility.id, status: 'confirmed', rev: facility.rev }), { code: 'STUDIO_ITEM_CONFLICT' });
+  view = await act('studio.item.status', { id: facility.id, status: 'confirmed', rev: shownRev(view, facility.id) });
   await assert.rejects(async () => act('studio.enrich', { itemId: facility.id, ...CONSENT }), { code: 'STUDIO_ITEM_CONFIRMED' });
-  view = await act('studio.items.confirm', { kind: 'entity-def' });
+  // An item with an open question is not shown as ready, and a bulk confirmation that names it anyway confirms nothing.
+  assert.deepEqual(readyShown(view, 'entity-def'), []);
+  await assert.rejects(async () => act('studio.items.confirm', { kind: 'entity-def', items: [{ id: member.id, rev: shownRev(view, member.id) }] }), { code: 'STUDIO_ITEM_CONFLICT' });
+  view = engine.studio.view();
   assert.equal(named(view, '회원', 'entity-def').status, 'draft', 'an item with an open question is not confirmed in bulk');
   // The question is the model's. A person can close it without answering, and nothing in the record changes.
   const before = JSON.stringify(named(view, '회원', 'entity-def').fields);
   view = await act('studio.issue', { id: view.issues[0].id, choice: 'dismiss' });
   assert.deepEqual([view.issues[0].open, view.issues[0].resolution, JSON.stringify(named(view, '회원', 'entity-def').fields)], [0, '답하지 않고 닫음', before]);
+});
+
+test('a status change and a bulk confirmation name what the screen showed, so a record changed since is not confirmed unseen', async t => {
+  const { act, run, engine } = await fixture(t);
+  await act('source.save', rfp);
+  const shown = await run(), booking = named(shown, '시설 예약 신청'), speed = named(shown, '응답 시간'), ready = readyShown(shown, 'requirement');
+  assert.deepEqual(ready.map(entry => entry.id), shown.items.filter(item => item.kind === 'requirement').map(item => item.id), 'the screen shows all three drafts as ready');
+  // A running analysis adds to a draft while the screen still shows it as it was.
+  await act('source.save', minutes);
+  let view = await run();
+  assert.deepEqual([named(view, '시설 예약 신청').rev > booking.rev, named(view, '응답 시간').rev], [true, speed.rev]);
+  await assert.rejects(async () => act('studio.item.status', { id: booking.id, status: 'confirmed', rev: booking.rev }), { code: 'STUDIO_ITEM_CONFLICT' });
+  // One changed record stops the whole bulk confirmation: the unchanged one is not confirmed either.
+  await assert.rejects(async () => act('studio.items.confirm', { kind: 'requirement', items: ready }), { code: 'STUDIO_ITEM_CONFLICT' });
+  view = engine.studio.view();
+  assert.ok(view.items.filter(item => item.kind === 'requirement').every(item => item.status === 'draft' && !item.number));
+  // Another window rewrites a record after this one was drawn: no status change goes through on the old text.
+  await act('studio.item.save', { id: speed.id, name: speed.name, fields: { ...speed.fields, definition: '다른 창에서 고친 정의' }, rev: speed.rev });
+  for (const status of ['confirmed', 'retired']) await assert.rejects(async () => act('studio.item.status', { id: speed.id, status, rev: speed.rev }), { code: 'STUDIO_ITEM_CONFLICT' });
+  assert.equal(named(engine.studio.view(), '응답 시간').status, 'draft');
+  // A request that does not say what the screen showed is refused before anything is read.
+  for (const payload of [{ id: speed.id, status: 'confirmed' }, { id: speed.id, status: 'confirmed', rev: '2' }]) await assert.rejects(async () => act('studio.item.status', payload), { code: 'INVALID_REQUEST' });
+  const entry = { id: speed.id, rev: shownRev(engine.studio.view(), speed.id) };
+  for (const items of [undefined, [], [entry, entry], [{ id: speed.id }], [{ ...entry, status: 'draft' }]]) await assert.rejects(async () => act('studio.items.confirm', { kind: 'requirement', items }), { code: 'INVALID_REQUEST' });
+  // A record of another kind, or one that is no longer a draft, is not what a bulk confirmation of this kind showed.
+  await assert.rejects(async () => act('studio.items.confirm', { kind: 'entity-def', items: [entry] }), { code: 'STUDIO_ITEM_CONFLICT' });
+  // Once the screen shows the records as they are now, the same requests go through — and only for what the request names.
+  view = await act('studio.items.confirm', { kind: 'requirement', items: [entry] });
+  assert.deepEqual(view.items.filter(item => item.kind === 'requirement' && item.status === 'confirmed').map(item => [item.name, item.number]), [['응답 시간', 'PER-001']]);
+  assert.ok(readyShown(view, 'requirement').length > 0, 'a ready draft the request did not name stays a draft');
+  await assert.rejects(async () => act('studio.items.confirm', { kind: 'requirement', items: [{ id: speed.id, rev: shownRev(view, speed.id) }] }), { code: 'STUDIO_ITEM_CONFLICT' });
+  view = await act('studio.item.status', { id: booking.id, status: 'confirmed', rev: shownRev(view, booking.id) });
+  assert.equal(named(view, '시설 예약 신청').number, 'SFR-001');
 });
 
 test('the server serves the studio view and documents only to the workspace session', async t => {
@@ -450,8 +491,8 @@ test('the server serves the studio view and documents only to the workspace sess
   const created = await (await post('studio.item.save', { kind: 'requirement', name: '직접 쓴 요구사항', fields: { category: 'SER', definition: '접속 기록을 보관해야 한다.', details: ['1년 이상 보관한다.'] } })).json();
   assert.deepEqual(created.items.map(item => [item.id, item.origin, item.ready]), [['REQ-0001', 'user', true]]);
   // Studio actions are checked per record, so a stale workspace revision does not block them.
-  assert.equal((await post('studio.item.status', { id: 'REQ-0001', status: 'confirmed' })).status, 200);
-  const failed = await post('studio.item.status', { id: 'REQ-0404', status: 'confirmed' });
+  assert.equal((await post('studio.item.status', { id: 'REQ-0001', status: 'confirmed', rev: created.items[0].rev })).status, 200);
+  const failed = await post('studio.item.status', { id: 'REQ-0404', status: 'confirmed', rev: 1 });
   assert.deepEqual([failed.status, (await failed.json()).code], [400, 'STUDIO_ITEM_NOT_FOUND']);
   const document = await (await fetch(`${app.url}/api/studio/documents/requirements-sheet`, { headers })).json();
   assert.equal(document.filename, '요구사항목록.csv');
@@ -465,7 +506,7 @@ test('a selected story needs current human decisions, a baseline and repository 
   await act('source.save', rfp);
   await run();
   let view = engine.studio.view();
-  await act('studio.item.status', { id: named(view, '시설 예약 신청').id, status: 'confirmed' });
+  await act('studio.item.status', { id: named(view, '시설 예약 신청').id, status: 'confirmed', rev: named(view, '시설 예약 신청').rev });
   view = await run('studio.plan');
   const storyId = view.plan.stories[0].id;
   const inspect = () => act('studio.handoff.inspect', { storyId });
@@ -513,7 +554,7 @@ test('a synthetic handoff pilot releases only current dependencies and stops bet
     for (const issue of engine.studio.view().issues.filter(issue => issue.itemId === item.id && issue.open && issue.kind !== 'variant')) {
       await act('studio.issue', { id: issue.id, choice: 'dismiss' });
     }
-    await act('studio.item.status', { id: item.id, status: 'confirmed' });
+    await act('studio.item.status', { id: item.id, status: 'confirmed', rev: shownRev(engine.studio.view(), item.id) });
   }
   await act('studio.baseline', { name: '합성 시설예약 확정' });
   const stories = (await run('studio.plan')).plan.stories;
@@ -572,7 +613,7 @@ test('a changed repository target is confirmed as output without replacing the o
   const { engine, act, run } = await fixture(t, { contextProvider: async () => current });
   await act('source.save', rfp);
   await run();
-  await act('studio.item.status', { id: named(engine.studio.view(), '시설 예약 신청').id, status: 'confirmed' });
+  await act('studio.item.status', { id: named(engine.studio.view(), '시설 예약 신청').id, status: 'confirmed', rev: named(engine.studio.view(), '시설 예약 신청').rev });
   await act('studio.baseline', { name: '인계 기준' });
   const storyId = (await run('studio.plan')).plan.stories[0].id;
   const inspect = () => act('studio.handoff.inspect', { storyId });

@@ -10,7 +10,7 @@ import { aiEffortForPhase, createCliRunner, findAiExecutable, resolveAiConfig } 
 import { collectSensitivityWarnings } from './privacy-warnings.mjs';
 import { ARTIFACT_IDS, ARTIFACT_TYPES, DERIVED_DOCUMENTS, REQUIREMENT_CATEGORIES, REQUIREMENT_FIELDS, REQUIREMENT_KIND, fieldConflicts, fieldLabels, isFilled, isKind, mergeFieldsAdditive } from './studio-catalog.mjs';
 import { createIndex, similarity } from './studio-index.mjs';
-import { DEVELOPMENT_CATEGORIES, QUALITY_CATEGORIES, addCandidate, applyStories, applyTag, baselineContent, clauseKey, clauseMap, createRelations, crossChecks, decideProposal, demoteProgramConflicts, failTag, groupQuestion, initialStudio, itemById, itemReady, itemScore, label, markExtracted, meaningHash, missingFields, neighborIndex, orphanStories, pendingWork, planTargets, raiseQuestions, recordBaseline, removeOrphanStories, resolveIssue, saveItem, searchParts, setItemStatus, settleCandidate, splitQuestion, standsAlone, startJob, ungroupedQuestions, variantCurrent } from './studio-model.mjs';
+import { DEVELOPMENT_CATEGORIES, QUALITY_CATEGORIES, STUDIO_LIMITS, addCandidate, applyStories, applyTag, baselineContent, clauseKey, clauseMap, confirmShown, createRelations, crossChecks, decideProposal, demoteProgramConflicts, failTag, groupQuestion, initialStudio, itemById, itemReady, itemScore, label, markExtracted, meaningHash, missingFields, neighborIndex, orphanStories, pendingWork, planTargets, raiseQuestions, recordBaseline, removeOrphanStories, resolveIssue, saveItem, searchParts, setItemStatus, settleCandidate, splitQuestion, standsAlone, startJob, ungroupedQuestions, variantCurrent } from './studio-model.mjs';
 import { describeEvidence, documentList, renderDocument } from './studio-render.mjs';
 import { studioHandoffSummary } from './studio-handoff.mjs';
 import { CLAUSE_BATCH, GROUP_BATCH, GROUP_NEAR, MERGE_BATCH, PLAN_BATCH, REQUEST_LIMIT, STUDIO_PROMPT_VERSION, batchClauses, classifyRequest, enrichRequest, extractRequest, fitted, groupRequest, mergeRequest, planRequest, readClassify, readEnrich, readExtract, readGroup, readMerge, readPlan, studioPrompts } from './studio-tasks.mjs';
@@ -397,13 +397,19 @@ export function createStudio({ store, commit, runner = createCliRunner(), now = 
         update(studio => { saveItem(studio, payload); }); break;
       }
       case 'studio.item.status': {
-        exact(payload, ['id', 'status']);
-        update(studio => { setItemStatus(studio, payload.id, payload.status); }); break;
+        exact(payload, ['id', 'status', 'rev']);
+        if (!Number.isInteger(payload.rev)) fail('INVALID_REQUEST');
+        update(studio => { setItemStatus(studio, payload.id, payload.status, payload.rev); }); break;
       }
       case 'studio.items.confirm': {
-        exact(payload, ['kind']);
+        exact(payload, ['kind', 'items']);
         if (!isKind(payload.kind)) fail('STUDIO_KIND_INVALID');
-        update(studio => { for (const item of studio.items) if (item.kind === payload.kind && item.status === 'draft' && itemReady(studio, item)) setItemStatus(studio, item.id, 'confirmed'); });
+        // The request names the drafts the screen showed as ready, each with its revision.
+        const shown = payload.items;
+        if (!Array.isArray(shown) || !shown.length || shown.length > STUDIO_LIMITS.items) fail('INVALID_REQUEST');
+        for (const entry of shown) { exact(entry, ['id', 'rev']); if (typeof entry.id !== 'string' || !Number.isInteger(entry.rev)) fail('INVALID_REQUEST'); }
+        if (new Set(shown.map(entry => entry.id)).size !== shown.length) fail('INVALID_REQUEST');
+        update(studio => { confirmShown(studio, payload.kind, shown); });
         break;
       }
       case 'studio.proposal': {
