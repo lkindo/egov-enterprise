@@ -32,6 +32,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { GroupManageDtoSchema } from '@/types/generated-zod';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { FormErrorSummary } from '@/components/ui/form';
@@ -122,6 +123,8 @@ export default function SecurityGroupClient() {
       toast('분류 그룹을 수정했습니다.', 'success');
     },
     onError: (error) => {
+      // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
+      if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: GROUPS_QUERY_KEY });
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
       // [2026-11-25 V2_155] 동시 수정(409)처럼 칸에 붙지 않는 거절은 서버가 준 안내를 그대로 보인다.

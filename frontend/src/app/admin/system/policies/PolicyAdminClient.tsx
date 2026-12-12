@@ -38,6 +38,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useUnsavedCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { canPermission } from '@/lib/auth/permissions';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 
 export const policySchema = PolicyUpdateRequestSchema.extend({
   plcyTypeCd: z.string().trim().min(1, '정책 유형 코드를 입력해 주세요.')
@@ -189,6 +190,8 @@ export default function PolicyAdminClient() {
       setIsEditModalOpen(false);
       fetchPolicies();
     } catch (error: unknown) {
+      // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
+      if (isConflictError(error)) void fetchPolicies();
       if (!form.applyServerErrors(error)) {
         // 동시 수정(409)처럼 칸에 붙지 않는 거절은 서버가 준 안내를 그대로 보인다.
         toast(extractErrorMessage(error, '정책 저장에 실패했습니다. 입력값은 유지됩니다.'), 'error');

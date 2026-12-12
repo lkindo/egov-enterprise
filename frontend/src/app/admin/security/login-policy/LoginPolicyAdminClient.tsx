@@ -9,6 +9,7 @@ import { emptyResultMessage } from '@/app/components/patterns/empty-result-messa
 import { StandardDataTable, Column } from '@/app/components/ui/standard-data-table';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { loginPolicyAdminService, LoginPolicy } from '@/services/foundation/system/LoginPolicyAdminService';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
@@ -259,6 +260,8 @@ export default function LoginPolicyAdminClient() {
       setIsEditModalOpen(false);
       queryClient.invalidateQueries({ queryKey: LOGIN_POLICIES_QUERY_KEY });
     } catch (error: unknown) {
+      // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
+      if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: LOGIN_POLICIES_QUERY_KEY });
       if (!form.applyServerErrors(error)) {
         // 동시 수정(409)처럼 칸에 붙지 않는 거절은 서버가 준 안내를 그대로 보인다.
         toast(extractErrorMessage(error, isNew ? '정책 등록 중 오류가 발생했습니다.' : '정책 저장 중 오류가 발생했습니다.'), 'error');

@@ -213,6 +213,23 @@ describe('도움말 콘텐츠 — 수정과 삭제', () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
+  it('다른 관리자가 먼저 고쳐 거절되면(409) 목록을 다시 읽고 입력은 창에 둔다', async () => {
+    mocks.list.mockResolvedValue(PAGE);
+    mocks.update.mockRejectedValueOnce({ response: { status: 409, data: { success: false, message: '다른 사용자가 먼저 수정했습니다.' } } });
+    renderClient({ initialData: { list: [ROW], total: 42 } });
+
+    fireEvent.click(await screen.findByRole('button', { name: '게시판 삭제 가이드 수정' }));
+    const form = modal('도움말 콘텐츠 수정');
+    fireEvent.change(form.getByRole('textbox', { name: /^도움말 명칭/ }), { target: { value: '고친 명칭' } });
+    const listReads = mocks.list.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: /수정 저장/ }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    // 목록을 다시 읽는다 — 창을 닫고 다시 열면 지금 버전으로 고칠 수 있다.
+    await waitFor(() => expect(mocks.list.mock.calls.length).toBe(listReads + 1));
+    expect(modal('도움말 콘텐츠 수정').getByRole('textbox', { name: /^도움말 명칭/ })).toHaveValue('고친 명칭');
+  });
+
   it('삭제 확인은 대상 이름과 되돌릴 수 없다는 사실을 말한다', async () => {
     renderClient({ initialData: { list: [ROW], total: 42 } });
 

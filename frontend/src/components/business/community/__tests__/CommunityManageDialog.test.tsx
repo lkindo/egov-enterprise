@@ -213,6 +213,49 @@ describe('CommunityManageDialog', () => {
     expect(mocks.createCommunity).not.toHaveBeenCalled();
   });
 
+  it('다른 운영자가 먼저 고쳐 거절되면(409 C013) 편집을 끝내고 목록을 다시 읽어, 다시 고르면 지금 버전을 보낸다', async () => {
+    const user = userEvent.setup();
+    mocks.updateCommunity.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 409'), {
+      response: { status: 409, data: { code: 'C013', message: '다른 사용자가 먼저 수정했습니다.' } },
+    }));
+    mocks.getCommunityList
+      .mockResolvedValueOnce({ list: communities, total: 2, page: 0, size: 10, totalPage: 1 })
+      .mockResolvedValue({ list: [{ ...communities[0]!, cmntyNm: '독서 모임(개편)', version: 1 }, communities[1]!], total: 2, page: 0, size: 10, totalPage: 1 });
+    renderDialog();
+    const list = await screen.findByRole('list', { name: '커뮤니티 목록' });
+    await user.click(within(list).getByRole('button', { name: '독서 모임 수정' }));
+    await user.click(screen.getByRole('button', { name: '수정 저장' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    // 옛 버전을 쥔 폼을 남기지 않는다 — 남기면 다시 저장해도 같은 거절이 반복된다.
+    expect(screen.queryByRole('form', { name: '커뮤니티 수정' })).not.toBeInTheDocument();
+    expect(screen.getByRole('form', { name: '커뮤니티 등록' })).toBeInTheDocument();
+
+    await user.click(await within(list).findByRole('button', { name: '독서 모임(개편) 수정' }));
+    await user.click(screen.getByRole('button', { name: '수정 저장' }));
+    await waitFor(() => expect(mocks.updateCommunity).toHaveBeenCalledTimes(2));
+    expect(mocks.updateCommunity).toHaveBeenLastCalledWith(11, expect.objectContaining({ cmntyNm: '독서 모임(개편)', version: 1 }));
+  });
+
+  it('동시 수정이 아닌 409 는 편집을 끝내지 않고 입력을 남긴다', async () => {
+    const user = userEvent.setup();
+    mocks.updateCommunity.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 409'), {
+      response: { status: 409, data: { code: 'C014', message: '사용 중이라 바꿀 수 없습니다.' } },
+    }));
+    renderDialog();
+    const list = await screen.findByRole('list', { name: '커뮤니티 목록' });
+    await user.click(within(list).getByRole('button', { name: '독서 모임 수정' }));
+    const name = screen.getByDisplayValue('독서 모임');
+    await user.clear(name);
+    await user.type(name, '독서 모임 2기');
+    await user.click(screen.getByRole('button', { name: '수정 저장' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    expect(screen.getByRole('form', { name: '커뮤니티 수정' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('독서 모임 2기')).toBeInTheDocument();
+    expect(mocks.getCommunityList).toHaveBeenCalledTimes(1);
+  });
+
   it('폐쇄는 확인 뒤 한 번만 부르고 pending 동안 disabled·aria-busy 이며, 실패는 토스트로 드러내고 행을 남긴다', async () => {
     let rejectClose: (reason?: unknown) => void = () => undefined;
     mocks.deleteCommunity.mockImplementation(() => new Promise<void>((_resolve, reject) => { rejectClose = reject; }));

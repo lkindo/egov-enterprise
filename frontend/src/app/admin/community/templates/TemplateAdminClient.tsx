@@ -38,6 +38,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { FormErrorSummary } from '@/components/ui/form';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { TemplateDtoSchema } from '@/types/generated-zod';
@@ -161,6 +162,8 @@ export default function TemplateAdminClient({
       setEditingId(null);
       await handleRefresh();
     } catch (err: unknown) {
+      // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
+      if (isConflictError(err)) void handleRefresh();
       const fieldErrors = extractFieldErrors(err);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
       else toast(extractErrorMessage(err, editingId ? '템플릿 수정에 실패했습니다.' : '템플릿 등록에 실패했습니다.'), 'error');

@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { summarizeError } from '@/lib/safe-error-log';
 import { PagePagination } from '@/components/common/PagePagination';
 import { communityAdminService, type Community } from '@/services/foundation/system/CommunityAdminService';
 import { CommunityMembersPanel } from './CommunityMembersPanel';
@@ -180,7 +181,15 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
       form.reset(EMPTY_FORM);
       invalidate();
     } catch (error) {
-      if (!form.applyServerErrors(error)) {
+      const { status, code } = summarizeError(error);
+      if (editing && status === 409 && code === 'C013') {
+        // 다른 운영자가 먼저 고쳤다. 이 폼은 고르던 때의 버전을 쥐고 있어 다시 저장해도 같은 거절이 반복되고,
+        //   버전만 새것으로 바꾸면 그 변경을 덮어쓴다. 편집을 끝내고 목록을 다시 읽어, 지금 내용에서 다시 고르게 한다.
+        toast(extractErrorMessage(error, '다른 사용자가 먼저 수정했습니다. 저장하지 않았습니다.'), 'error');
+        setEditing(null);
+        form.reset(EMPTY_FORM);
+        invalidate();
+      } else if (!form.applyServerErrors(error)) {
         toast(extractErrorMessage(error, editing ? '커뮤니티 수정에 실패했습니다.' : '커뮤니티 등록에 실패했습니다.'), 'error');
       }
     } finally {

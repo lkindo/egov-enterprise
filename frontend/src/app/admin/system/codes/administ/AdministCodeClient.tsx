@@ -8,6 +8,7 @@ import { PageResponse } from '@/types/foundation/system';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { Plus, MapPin, RefreshCcw, Pencil, Trash2 } from 'lucide-react';
 import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
@@ -179,6 +180,8 @@ export default function AdministCodeClient({
      if (!editing) setPageNumber(1);
      refetch();
    } catch (error) {
+     // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
+     if (isConflictError(error)) void refetch();
      if (!form.applyServerErrors(error)) {
        toast(extractErrorMessage(error, editing ? '코드 수정 중 오류가 발생했습니다.' : '코드 등록 중 오류가 발생했습니다.'), 'error');
      }
