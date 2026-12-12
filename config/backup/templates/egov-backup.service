@@ -1,3 +1,5 @@
+# 지속 배포 서버(docs/04-operations/continuous-deploy.md)는 WorkingDirectory·ExecStart 를 /opt/egov-service/src 로, User 를 배포 계정으로 고치고,
+# 환경 파일에는 이미지 reference 를 고정하지 않고 BACKUP_DEPLOY_STATE·BACKUP_DEPLOY_ENV_FILE 을 둔다(backup-and-restore-runbook.md §2.1).
 [Unit]
 Description=eGov Enterprise consistent DB and attachment backup
 After=docker.service

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -115,6 +117,9 @@ test('백업 세트의 manifest·checksum 형식이 런북 §2 의 출력과 같
   assert.throws(() => parseManifest(manifest.replace('@sha256:', ':latest@x')), /digest 고정/u);
   assert.throws(() => parseManifest(`${manifest}\nstamp=20261019T170000Z`), /두 번/u);
   assert.throws(() => parseManifest(manifest.replace(/^release_revision=.*$/mu, '')), /release_revision 가 없다/u);
+  // 서버 전용 overlay 를 겹친 스택의 백업에만 있는 줄 — 없어도 받고, 있으면 SHA-256 이어야 한다.
+  assert.equal(parseManifest(`${manifest}\ncompose_overlay_sha256=${'f'.repeat(64)}`).compose_overlay_sha256, 'f'.repeat(64));
+  assert.throws(() => parseManifest(`${manifest}\ncompose_overlay_sha256=not-a-hash`), /compose_overlay_sha256 이 SHA-256 이 아니다/u);
   const checksums = BACKUP_SET_FILES.map((file, index) => `${String(index).repeat(64)}  ${file}`).join('\n');
   assert.equal(parseChecksums(checksums).size, BACKUP_SET_FILES.length);
   assert.throws(() => parseChecksums(checksums.split('\n').filter(line => !line.endsWith('table-counts.tsv')).join('\n')),
@@ -151,4 +156,245 @@ test('정합 백업 스크립트와 스케줄 템플릿은 비밀 기본값 없�
     if (rel.endsWith('.service')) assert.match(content, /UMask=0077[\s\S]*NoNewPrivileges=yes/u);
     if (rel.endsWith('.timer')) assert.match(content, /OnCalendar=.*Asia\/Seoul/u);
   }
+});
+
+
+/*
+ * 정합 백업 스크립트 실행 시험. 가짜 docker 로 backup-consistent.sh 를 끝까지 돌린다 — 이미지 reference 의 출처·배포 잠금·
+ * overlay 는 --dry-run 이 닿지 않는 경로다(이미지 대조 전에 끝난다). 스크립트는 Linux 서버에서만 돌므로 건너뛰기는
+ * 플랫폼으로만 정하고, Linux 에서 도구가 빠지면 fixture 가 붉힌다.
+ */
+const BACKUP_SCRIPT = path.join(ROOT, 'scripts/backup-consistent.sh');
+const backupSkip = process.platform !== 'linux' ? 'needs Linux bash with git, jq, flock' : false;
+const digestRef = (name, fill) => `registry.example/egov/${name}@sha256:${fill.repeat(64)}`;
+
+// images.tsv(reference·이미지 ID·revision 라벨)와 running.tsv(컨테이너·이미지 ID)가 서버의 상태다. 덤프·첨부 묶음·앱 중지와
+// 재기동 때는 그 순간 배포 잠금을 쥘 수 있는지 남겨, 백업이 잠금을 쥔 구간을 시각에 기대지 않고 본다.
+const FAKE_BACKUP_DOCKER = `#!/bin/bash
+echo "$*" >> "$FAKE_ROOT/docker.log"
+probe_lock() {
+  if flock -n "$FAKE_ROOT/service/deploy.lock" true; then echo "$1 free"; else echo "$1 held"; fi >> "$FAKE_ROOT/lock.log"
+}
+field() { awk -F '\\t' -v key="$1" -v col="$2" '$1 == key { print $col; found = 1 } END { exit !found }' "$FAKE_ROOT/$3"; }
+case "$*" in
+  "compose "*" config --quiet") ;;
+  "compose "*" config")
+    printf '%s' "\${SAMPLE_KEYS_JSON:-}" > "$FAKE_ROOT/env-seen"
+    printf 'name: fake\\nvolumes:\\n  attachment_storage:\\n    name: fake_attachment_storage\\n' ;;
+  "compose "*" ps -aq api") echo api-container ;;
+  "compose "*" ps -aq frontend") echo frontend-container ;;
+  "compose "*" stop frontend api") probe_lock stop ;;
+  "compose "*" start api frontend") probe_lock start ;;
+  "compose "*" exec -T db sh -c exec psql"*)
+    while IFS= read -r line; do
+      case "$line" in
+        *pg_export_snapshot*) echo 00000003-0000001B-1 ;;
+        *"FROM tb_sys_job"*) echo 0 ;;
+        *"FROM flyway_schema_history"*) echo 2.169 ;;
+        *"SELECT table_name ||"*) printf 'tb_user_info\\t3\\n' ;;
+      esac
+    done ;;
+  "compose "*" db sh -c exec pg_dump"*) probe_lock dump; printf DUMP ;;
+  "pull "*) echo "$2" >> "$FAKE_ROOT/pulls.log" ;;
+  "inspect "*" --format {{.Image}}") field "$2" 2 running.tsv ;;
+  "inspect "*" --format {{range .Mounts}}"*) echo fake_attachment_storage ;;
+  "image inspect "*" --format {{.Id}}") field "$3" 2 images.tsv ;;
+  "image inspect "*" --format {{index .Config.Labels"*) field "$3" 3 images.tsv ;;
+  "image inspect "*) field "$3" 2 images.tsv > /dev/null ;;
+  "run "*"tar czf"*) probe_lock tar; printf TAR ;;
+  "run "*) ;;
+esac
+`;
+
+function backupFixture(t) {
+  const missing = ['bash', 'git', 'jq', 'flock', 'sha256sum'].filter(tool => spawnSync('bash', ['-c', `command -v ${tool}`]).status !== 0);
+  assert.deepEqual(missing, [], `백업 실행 시험에 필요한 도구가 없다: ${missing.join(', ')}`);
+  const root = mkdtempSync(path.join(tmpdir(), 'egov-backup-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(path.join(root, 'bin'));
+  writeFileSync(path.join(root, 'bin/docker'), FAKE_BACKUP_DOCKER, { mode: 0o755 });
+  // 수신기의 배치와 같다: <서비스 루트>/src 가 체크아웃이고 배포 기록과 잠금이 그 옆에 있다.
+  const source = path.join(root, 'service/src');
+  mkdirSync(source, { recursive: true });
+  const lock = path.join(root, 'service/deploy.lock');
+  writeFileSync(lock, '');
+  const git = (...args) => {
+    const result = spawnSync('git', args, { cwd: source, encoding: 'utf8' });
+    assert.equal(result.status, 0, `git ${args.join(' ')}: ${result.stderr}`);
+    return result.stdout.trim();
+  };
+  git('init', '-q', '-b', 'main');
+  const release = (message, fill) => {
+    writeFileSync(path.join(source, 'docker-compose.yml'), `# ${message}\n`);
+    writeFileSync(path.join(source, 'docker-compose.prod.yml'), `# ${message} prod\n`);
+    git('add', '-A');
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-q', '-m', message);
+    return { revision: git('rev-parse', 'HEAD'), apiImage: digestRef('api', fill), frontendImage: digestRef('frontend', fill) };
+  };
+  const older = release('older', 'a');
+  const newer = release('newer', 'b');
+  const baseEnv = { PATH: `${path.join(root, 'bin')}:${process.env.PATH}`, FAKE_ROOT: root, DB_URL: 'jdbc:postgresql://db:5432/egovdb',
+    ALGORITHM_KEY_ID: 'kms-key-v3', RRNO_ACTIVE_KEY_ID: 'rrno-v1', MFA_ACTIVE_KEY_ID: 'mfa-v1', JWT_SIGNING_ACTIVE_KID: 'jwt-v1',
+    BACKUP_LOCK_FILE: path.join(root, 'backup.lock'), BACKUP_DEPLOY_LOCK_WAIT_SECONDS: '1' };
+  const backups = path.join(root, 'backups');
+  const sets = () => (existsSync(backups) ? readdirSync(backups) : []);
+  const lines = name => (existsSync(path.join(root, name)) ? readFileSync(path.join(root, name), 'utf8').trim().split('\n') : []);
+  return {
+    root, lock, older, newer,
+    /** 지속 배포 서버의 백업 환경: 수신기의 배포 기록을 가리킨다. */
+    deployState: { BACKUP_DEPLOY_STATE: path.join(root, 'service/deploy-state.json') },
+    images: (...releases) => writeFileSync(path.join(root, 'images.tsv'), releases.flatMap(({ revision, apiImage, frontendImage }) =>
+      [`${apiImage}\tid:${apiImage}\t${revision}\n`, `${frontendImage}\tid:${frontendImage}\t${revision}\n`]).join('')),
+    running: ({ apiImage, frontendImage }) => writeFileSync(path.join(root, 'running.tsv'),
+      `api-container\tid:${apiImage}\nfrontend-container\tid:${frontendImage}\n`),
+    checkout: ({ revision }) => git('checkout', '-q', '--detach', revision),
+    state: value => writeFileSync(path.join(root, 'service/deploy-state.json'), JSON.stringify(value)),
+    backup: (env = {}, args = []) => spawnSync('bash', [BACKUP_SCRIPT, '--backup-root', backups, ...args],
+      { cwd: source, encoding: 'utf8', env: { ...baseEnv, ...env } }),
+    /** 백업 루트에 남은 것 — 실패한 백업은 백업 세트도 임시 디렉터리도 남기지 않아야 한다. */
+    sets,
+    manifest: () => {
+      const [only, ...rest] = sets();
+      assert.ok(only?.startsWith('backup-') && rest.length === 0, `백업 세트가 하나가 아니다: ${sets().join(', ')}`);
+      assert.equal(parseChecksums(readFileSync(path.join(backups, only, CHECKSUM_FILE), 'utf8')).size, BACKUP_SET_FILES.length);
+      return parseManifest(readFileSync(path.join(backups, only, 'manifest.txt'), 'utf8'));
+    },
+    lines,
+    lockFree: () => spawnSync('flock', ['-n', lock, 'true']).status === 0,
+    reset: () => { for (const name of ['backups', 'docker.log', 'lock.log', 'pulls.log', 'env-seen']) rmSync(path.join(root, name), { recursive: true, force: true }); },
+  };
+}
+
+test('수동 배포 서버의 백업은 환경의 고정 reference 로 받고, 수신기가 이미지를 바꾼 뒤의 옛 reference 로는 받지 않는다', { skip: backupSkip }, (t) => {
+  const f = backupFixture(t);
+  const fixed = { API_IMAGE_REF: f.older.apiImage, FRONTEND_IMAGE_REF: f.older.frontendImage };
+  f.images(f.older); f.running(f.older); f.checkout(f.older);
+  const manual = f.backup(fixed);
+  assert.equal(manual.status, 0, manual.stderr);
+  assert.match(manual.stdout, /BACKUP OK/u);
+  const manifest = f.manifest();
+  assert.deepEqual([manifest.api_image_ref, manifest.frontend_image_ref, manifest.release_revision],
+    [f.older.apiImage, f.older.frontendImage, f.older.revision]);
+  assert.equal(manifest.compose_overlay_sha256, undefined, 'overlay 없이 받은 백업에는 overlay 해시 줄이 없다');
+  assert.deepEqual(f.lines('pulls.log'), [f.older.apiImage, f.older.frontendImage], '수동 서버는 reference 가 레지스트리에서 받아지는지 매번 본다');
+  assert.deepEqual(f.lines('lock.log'), ['dump free', 'tar free'], '수동 서버의 백업은 배포 잠금을 쥐지 않는다');
+
+  // 지속 배포가 newer 를 올린 뒤에도 백업 환경 파일에는 older 가 남는다. 배포 기록을 가리키지 않은 백업은 여기서 멈춘다.
+  f.reset(); f.images(f.newer); f.running(f.newer); f.checkout(f.newer);
+  const stale = f.backup(fixed);
+  assert.notEqual(stale.status, 0);
+  assert.match(stale.stderr, /실행 중인 api 컨테이너의 이미지가 환경 변수의 reference 와 다릅니다[\s\S]*BACKUP_DEPLOY_STATE 로 배포 기록을 가리키십시오/u);
+  assert.deepEqual(f.sets(), [], '실패한 백업은 백업 세트도 임시 디렉터리도 남기지 않는다');
+});
+
+test('지속 배포 서버의 백업은 환경에 옛 reference 가 남아도 배포 기록의 가동본으로 받고, DB 를 받는 동안 배포 잠금을 쥔다', { skip: backupSkip }, (t) => {
+  const f = backupFixture(t);
+  const stale = { API_IMAGE_REF: f.older.apiImage, FRONTEND_IMAGE_REF: f.older.frontendImage };
+  f.images(f.older, f.newer); f.running(f.newer); f.checkout(f.newer);
+  f.state({ current: f.newer, previous: f.older, highWater: f.newer.revision });
+  const deployed = f.backup({ ...f.deployState, ...stale });
+  assert.equal(deployed.status, 0, deployed.stderr);
+  let manifest = f.manifest();
+  assert.deepEqual([manifest.api_image_ref, manifest.frontend_image_ref, manifest.release_revision],
+    [f.newer.apiImage, f.newer.frontendImage, f.newer.revision]);
+  assert.deepEqual(f.lines('pulls.log'), [], '수신기가 받아 둔 이미지를 쓰고 레지스트리에 다시 가지 않는다(백업 계정에 레지스트리 자격이 없다)');
+  assert.deepEqual(f.lines('lock.log'), ['dump held', 'tar free'], '온라인 백업은 DB 를 다 받으면 배포를 더 막지 않는다');
+  assert.ok(f.lockFree());
+
+  // --restore previous 뒤: 가동본은 older 로 돌아가고 가장 새 배포 커밋(highWater)은 newer 로 남는다.
+  f.reset(); f.running(f.older); f.checkout(f.older);
+  f.state({ current: f.older, previous: f.newer, highWater: f.newer.revision });
+  const restored = f.backup(f.deployState);
+  assert.equal(restored.status, 0, restored.stderr);
+  manifest = f.manifest();
+  assert.deepEqual([manifest.api_image_ref, manifest.release_revision], [f.older.apiImage, f.older.revision]);
+
+  // 정지형은 앱을 멈춘 동안 배포가 앱을 띄우지 못하게 다시 띄울 때까지 잠금을 쥔다.
+  f.reset();
+  const stopped = f.backup(f.deployState, ['--stop-app']);
+  assert.equal(stopped.status, 0, stopped.stderr);
+  assert.equal(f.manifest().backup_mode, 'stop');
+  assert.deepEqual(f.lines('lock.log'), ['stop held', 'dump held', 'tar held', 'start held']);
+  assert.ok(f.lockFree(), '끝난 뒤에는 배포가 잠금을 쥘 수 있다');
+});
+
+test('지속 배포 서버의 백업은 가동본과 실행 중인 형상이 어긋나거나 배포가 진행 중이면 받지 않는다', { skip: backupSkip }, async (t) => {
+  const f = backupFixture(t);
+  const refused = (result, pattern) => {
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, pattern);
+    assert.deepEqual(f.sets(), [], '실패한 백업은 백업 세트도 임시 디렉터리도 남기지 않는다');
+    assert.ok(f.lockFree(), '실패한 백업이 배포 잠금을 쥔 채 남지 않는다');
+    f.reset();
+  };
+  // 배포가 반쯤 끝남: 기록은 older 인데 컨테이너는 newer 다.
+  f.images(f.older, f.newer); f.running(f.newer); f.checkout(f.older);
+  f.state({ current: f.older, previous: null, highWater: f.older.revision });
+  const half = f.backup(f.deployState);
+  assert.doesNotMatch(half.stderr, /BACKUP_DEPLOY_STATE 로 배포 기록을 가리키십시오/u);
+  refused(half, /실행 중인 api 컨테이너의 이미지가 배포 기록\(.*\)의 reference 와 다릅니다/u);
+
+  // 마이그레이션이 든 배포가 실패해 자동으로 되돌리지 않음: 기록·컨테이너는 older, 체크아웃만 newer 다.
+  f.running(f.older); f.checkout(f.newer);
+  refused(f.backup(f.deployState), /체크아웃\([0-9a-f]{40}\)이 가동 중인 릴리스\([0-9a-f]{40}\)와 다릅니다/u);
+
+  // 가동본의 이미지가 로컬에 없으면 받으려 하고(여기서는 받아지지 않는다), 그 이미지로 대조하지 못하면 멈춘다.
+  f.images(f.older); f.running(f.newer); f.checkout(f.newer);
+  f.state({ current: f.newer, previous: f.older, highWater: f.newer.revision });
+  const absent = f.backup(f.deployState);
+  assert.deepEqual(f.lines('pulls.log'), [f.newer.apiImage, f.newer.frontendImage]);
+  refused(absent, /실행 중인 api 컨테이너의 이미지가 배포 기록/u);
+
+  // 기록에 가동본이 없거나 digest 로 고정되지 않았다.
+  f.state({ highWater: f.older.revision });
+  refused(f.backup(f.deployState), /가동본\(current\)을 읽지 못했습니다/u);
+  f.state({ current: { ...f.older, apiImage: 'registry.example/egov/api:latest' }, highWater: f.older.revision });
+  refused(f.backup(f.deployState), /가동본\(current\)을 읽지 못했습니다/u);
+  rmSync(f.deployState.BACKUP_DEPLOY_STATE);
+  refused(f.backup(f.deployState), /배포 기록\(.*\)이나 그 옆의 deploy\.lock 을 읽을 수 없습니다/u);
+
+  // 배포가 잠금을 쥐고 있으면 기다리다(시험은 1초) 그만둔다. 잠금을 얻기 전에는 컨테이너도 이미지도 보지 않는다.
+  f.images(f.older); f.running(f.older); f.checkout(f.older);
+  f.state({ current: f.older, previous: null, highWater: f.older.revision });
+  const holder = spawn('flock', [f.lock, 'sleep', '6']);
+  t.after(() => holder.kill());
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const blocked = f.backup(f.deployState);
+  assert.notEqual(blocked.status, 0);
+  assert.match(blocked.stderr, /진행 중인 배포가 1초 안에 끝나지 않았습니다/u);
+  assert.deepEqual(f.lines('docker.log'), []);
+  assert.deepEqual(f.sets(), []);
+});
+
+test('백업은 서버 overlay 를 compose 에 겹쳐 그 해시를 manifest 에 남기고, 수신기의 환경 파일을 글자 그대로 읽는다', { skip: backupSkip }, (t) => {
+  const f = backupFixture(t);
+  f.images(f.newer); f.running(f.newer); f.checkout(f.newer);
+  f.state({ current: f.newer, previous: null, highWater: f.newer.revision });
+  const overlay = path.join(f.root, 'server-overlay.yml');
+  writeFileSync(overlay, 'services:\n  db:\n    container_name: egov-service-postgres\n');
+  // 셸이나 systemd 로 읽으면 따옴표가 벗겨지고 $·# 가 해석되는 값이다(키가 아닌 시험 문자열).
+  const literal = '{"k1":"a$b \'c\' #d"}';
+  const envFile = path.join(f.root, 'deploy.env');
+  writeFileSync(envFile, `# 수신기의 환경 파일\nDB_URL=jdbc:postgresql://db:5432/egovdb\n\nDEPLOY_COMPOSE_OVERLAY=${overlay}\nSAMPLE_KEYS_JSON=${literal}\n`);
+  const ok = f.backup({ ...f.deployState, DB_URL: '', BACKUP_DEPLOY_ENV_FILE: envFile });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(f.manifest().compose_overlay_sha256, createHash('sha256').update(readFileSync(overlay)).digest('hex'));
+  const composeCalls = f.lines('docker.log').filter(line => line.startsWith('compose '));
+  assert.ok(composeCalls.length > 0);
+  for (const call of composeCalls) {
+    assert.ok(call.startsWith(`compose -f docker-compose.yml -f docker-compose.prod.yml -f ${overlay} `), `overlay 없이 부른 compose: ${call}`);
+  }
+  assert.equal(readFileSync(path.join(f.root, 'env-seen'), 'utf8'), literal, '환경 파일의 값이 compose 에 글자 그대로 넘어가야 한다');
+
+  f.reset();
+  const absent = f.backup({ ...f.deployState, DEPLOY_COMPOSE_OVERLAY: path.join(f.root, 'absent.yml') });
+  assert.notEqual(absent.status, 0);
+  assert.match(absent.stderr, /DEPLOY_COMPOSE_OVERLAY 파일이 없습니다/u);
+  assert.deepEqual(f.lines('docker.log'), [], 'overlay 가 없으면 형상을 해석하기 전에 멈춘다');
+
+  writeFileSync(envFile, 'DB_URL=jdbc:postgresql://db:5432/egovdb\nexport NOT_A_PAIR secret-looking-value\n');
+  const malformed = f.backup({ ...f.deployState, DB_URL: '', BACKUP_DEPLOY_ENV_FILE: envFile });
+  assert.notEqual(malformed.status, 0);
+  assert.match(malformed.stderr, /2번째 줄이 KEY=값 형식이 아닙니다/u);
+  assert.doesNotMatch(malformed.stderr, /secret-looking-value/u, '형식 오류는 값이 아니라 줄 번호만 알린다');
 });
