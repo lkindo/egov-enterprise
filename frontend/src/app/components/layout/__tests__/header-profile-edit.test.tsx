@@ -153,6 +153,8 @@ describe('Header 내 정보 수정 경계', () => {
     await waitFor(() => expect(testState.toast).toHaveBeenCalledWith(expect.any(String), 'success'));
     expect(testState.updateMe).toHaveBeenCalledWith(expect.objectContaining({ userNm: '홍길순', version: 6 }));
     expect(testState.checkAuth).toHaveBeenCalledTimes(1);
+    // 일상 확인이다(인수 없음). 권한 변경 뒤의 강제 확인은 응답을 못 받으면 사용자를 비워 로그아웃처럼 보인다.
+    expect(testState.checkAuth).toHaveBeenCalledWith();
   });
 
   it('저장 중에는 잠기고 실패해도 입력이 남으며 저장은 한 번만 나간다', async () => {

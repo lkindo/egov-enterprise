@@ -96,7 +96,7 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
 
   const form = useAppForm(communitySchema, { defaultValues: EMPTY_FORM });
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, refetch, fetchStatus } = useQuery({
     queryKey: communityKeys.adminList(page),
     queryFn: () => communityAdminService.getCommunityList({ page, size: PAGE_SIZE }),
     enabled: isOpen,
@@ -113,6 +113,9 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
 
   const communities = data?.list ?? [];
   const total = data?.total ?? 0;
+  // 목록을 다시 읽는 동안(끊겨서 기다리는 동안 포함) 보이는 행은 옛 버전이다. 그 행을 고르면 옛 버전으로 저장해 거절당하므로,
+  //   다 읽을 때까지 수정 대상으로 고르지 못하게 한다.
+  const listRefreshing = fetchStatus !== 'idle';
   const templateFieldShown = templateOptions?.available !== false;
   const activeTemplates = templateOptions?.templates ?? [];
   const hasManyTemplates = activeTemplates.length > TEMPLATE_PAGE_SIZE;
@@ -319,7 +322,7 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
                     <Button type="button" variant="ghost" size="icon" aria-label={`${community.cmntyNm} 회원 관리${pendingMembers > 0 ? ` (가입 신청 ${pendingMembers}건)` : ''}`} onClick={() => setMembersOf(community)} disabled={saving}>
                       <Users size={16} aria-hidden="true" />
                     </Button>
-                    {canUpdate && community.editable === true && <Button type="button" variant="ghost" size="icon" aria-label={`${community.cmntyNm} 수정`} onClick={() => startEdit(community)} disabled={saving}>
+                    {canUpdate && community.editable === true && <Button type="button" variant="ghost" size="icon" aria-label={`${community.cmntyNm} 수정`} onClick={() => startEdit(community)} disabled={saving || listRefreshing}>
                       <Pencil size={16} aria-hidden="true" />
                     </Button>}
                     {canDelete && community.deletable === true && <Button

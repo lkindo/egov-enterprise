@@ -199,7 +199,9 @@ describe('ManualAdminClient form validation', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.', 'error'));
     // 목록을 다시 읽는다 — 창을 닫고 다시 열면 지금 버전으로 고칠 수 있다.
     expect(mocks.refetch).toHaveBeenCalledTimes(1);
-    expect(fields.name).toHaveValue('고친 매뉴얼');
+    // 창이 열린 채 입력이 남는다. 저장 전에 잡아 둔 입력은 창이 닫혀도 값을 쥐고 있으므로 화면에서 다시 찾아 본다.
+    const shown = await getManualFields(within(screen.getByRole('dialog')));
+    expect(shown.name).toHaveValue('고친 매뉴얼');
   });
 
   it('일반 서버 오류는 실제 메시지를 안내하고 입력값을 보존한다', async () => {

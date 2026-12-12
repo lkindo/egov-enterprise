@@ -477,7 +477,7 @@ describe('메모보고 열람', () => {
     expect(mocks.getReceivedReports).toHaveBeenCalledTimes(2);
   });
 
-  it('열람 시각이 남지 않는 열람(받은 사람이 아님)은 목록을 다시 읽지 않는다', async () => {
+  it('상세 응답에 열람 시각이 없으면 목록을 다시 읽지 않는다', async () => {
     renderClient();
 
     fireEvent.click(await screen.findByRole('button', { name: '3분기 운영 보고 보고 열기' }));

@@ -1,30 +1,33 @@
 import { Suspense } from 'react';
 import type { ReactNode } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AddressBookListClient from '../select-address-book-list/AddressBookListClient';
 
-const mocks = vi.hoisted(() => ({ getAddressBooks: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getAddressBooks: vi.fn(), deleteAddressBook: vi.fn(), confirm: vi.fn() }));
 
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['ADBK_READ'], authorizationVersion: 'v1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { permissions: ['ADBK_READ', 'ADBK_DELETE'], authorizationVersion: 'v1' } }),
+}));
 
 vi.mock('next/link', () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 vi.mock('@/services/business/user/addressbook/AddressbookUserService', () => ({
-  addressbookUserService: { getAddressBooks: mocks.getAddressBooks, deleteAddressBook: vi.fn() },
+  addressbookUserService: { getAddressBooks: mocks.getAddressBooks, deleteAddressBook: mocks.deleteAddressBook },
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
-vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
+vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/lib/safe-error-log', () => ({ logErrorSafely: vi.fn() }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
   WorkListPage: ({ filter, children }: { filter?: ReactNode; children?: ReactNode }) => <main>{filter}{children}</main>,
 }));
 vi.mock('@/app/components/ui/data-export-excel', () => ({ DataExportExcel: () => null }));
-// 표가 받은 목록·조회 중·오류를 그대로 드러내고, 쪽 이동만 흉내 낸다.
+// 표가 받은 목록·조회 중·오류를 그대로 드러내고, 쪽 이동과 마지막 열(관리 — 삭제 단추)만 흉내 낸다.
 vi.mock('@/app/components/ui/standard-data-table', () => ({
-  StandardDataTable: ({ data, loading, error, pagination }: {
+  StandardDataTable: ({ columns, data, loading, error, pagination }: {
+    columns: { accessor: (item: { adbkSn: number; adbkNm: string }) => ReactNode }[];
     data: { adbkSn: number; adbkNm: string }[];
     loading: boolean;
     error: Error | null;
@@ -32,7 +35,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
   }) => (
     <div>
       <p data-testid="table-state">{loading ? '조회 중' : '조회 끝'}{error ? ' 오류' : ''}</p>
-      <ul>{data.map((item) => <li key={item.adbkSn}>{item.adbkNm}</li>)}</ul>
+      <ul>{data.map((item) => <li key={item.adbkSn}>{item.adbkNm}{columns[columns.length - 1]?.accessor(item)}</li>)}</ul>
       <button type="button" onClick={() => pagination.onPageChange(2)}>2 페이지로</button>
       <button type="button" onClick={() => pagination.onPageChange(3)}>3 페이지로</button>
     </div>
@@ -79,6 +82,40 @@ async function renderWithTwoPendingRequests() {
 describe('AddressBookListClient 늦게 온 조회 응답', () => {
   beforeEach(() => {
     mocks.getAddressBooks.mockReset();
+    mocks.deleteAddressBook.mockReset();
+    mocks.confirm.mockReset();
+  });
+
+  it('삭제를 기다리는 동안 쪽을 옮기면, 삭제 뒤에는 옮긴 쪽을 다시 읽는다 — 삭제를 누른 쪽으로 표를 되돌리지 않는다', async () => {
+    let finishDelete!: () => void;
+    mocks.confirm.mockResolvedValue(true);
+    mocks.deleteAddressBook.mockReturnValue(new Promise<void>((resolve) => { finishDelete = resolve; }));
+    const movedPage = deferredPage();
+    const afterDelete = deferredPage();
+    mocks.getAddressBooks.mockReturnValueOnce(movedPage.promise).mockReturnValueOnce(afterDelete.promise);
+    const initialData = page(1, '1쪽 주소록');
+    const dataPromise = Object.assign(Promise.resolve(initialData), { status: 'fulfilled' as const, value: initialData });
+    render(
+      <Suspense fallback={null}>
+        <AddressBookListClient dataPromise={dataPromise} initialParams={{ pageNo: 1, searchWrd: '' }} />
+      </Suspense>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '1쪽 주소록 주소록 삭제' }));
+    await waitFor(() => expect(mocks.deleteAddressBook).toHaveBeenCalledWith(1));
+    fireEvent.click(screen.getByRole('button', { name: '2 페이지로' }));
+    expect(mocks.getAddressBooks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2 }));
+
+    await act(async () => { finishDelete(); });
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(2));
+    expect(mocks.getAddressBooks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, searchWrd: '' }));
+
+    // 삭제 뒤의 조회가 마지막 요청이다. 쪽을 옮기며 보낸 앞 요청이 더 늦게 와도 표는 마지막 요청의 것이다.
+    await act(async () => { afterDelete.resolve(page(2, '2쪽 주소록(삭제 뒤)')); });
+    await act(async () => { movedPage.resolve(page(2, '2쪽 주소록(삭제 전)')); });
+    expect(screen.getByText('2쪽 주소록(삭제 뒤)')).toBeInTheDocument();
+    expect(screen.queryByText('1쪽 주소록')).toBeNull();
+    expect(screen.getByTestId('table-state')).toHaveTextContent(/^조회 끝$/);
   });
 
   it('뒤 요청보다 늦게 온 앞 요청의 목록으로 표를 덮어쓰지 않는다', async () => {

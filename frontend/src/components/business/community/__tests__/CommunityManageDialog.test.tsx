@@ -237,6 +237,39 @@ describe('CommunityManageDialog', () => {
     expect(mocks.updateCommunity).toHaveBeenLastCalledWith(11, expect.objectContaining({ cmntyNm: '독서 모임(개편)', version: 1 }));
   });
 
+  it('거절(409 C013) 뒤 목록을 다시 읽는 동안에는 행을 수정 대상으로 고를 수 없다 — 옛 버전으로 다시 저장해 또 거절당하지 않는다', async () => {
+    const user = userEvent.setup();
+    mocks.updateCommunity.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 409'), {
+      response: { status: 409, data: { code: 'C013', message: '다른 사용자가 먼저 수정했습니다.' } },
+    }));
+    let finishReread!: (value: unknown) => void;
+    mocks.getCommunityList
+      .mockResolvedValueOnce({ list: communities, total: 2, page: 0, size: 10, totalPage: 1 })
+      .mockReturnValueOnce(new Promise((resolve) => { finishReread = resolve; }));
+    renderDialog();
+    const list = await screen.findByRole('list', { name: '커뮤니티 목록' });
+    await user.click(within(list).getByRole('button', { name: '독서 모임 수정' }));
+    await user.click(screen.getByRole('button', { name: '수정 저장' }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+
+    // 다시 읽는 중 — 보이는 행은 거절당한 그 버전(0)이다.
+    await waitFor(() => expect(mocks.getCommunityList).toHaveBeenCalledTimes(2));
+    const staleEdit = within(list).getByRole('button', { name: '독서 모임 수정' });
+    expect(staleEdit).toBeDisabled();
+    await user.click(staleEdit);
+    expect(screen.queryByRole('form', { name: '커뮤니티 수정' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      finishReread({ list: [{ ...communities[0]!, cmntyNm: '독서 모임(개편)', version: 1 }, communities[1]!], total: 2, page: 0, size: 10, totalPage: 1 });
+    });
+    const freshEdit = await within(list).findByRole('button', { name: '독서 모임(개편) 수정' });
+    await waitFor(() => expect(freshEdit).toBeEnabled());
+    await user.click(freshEdit);
+    await user.click(screen.getByRole('button', { name: '수정 저장' }));
+    await waitFor(() => expect(mocks.updateCommunity).toHaveBeenCalledTimes(2));
+    expect(mocks.updateCommunity).toHaveBeenLastCalledWith(11, expect.objectContaining({ version: 1 }));
+  });
+
   it('동시 수정이 아닌 409 는 편집을 끝내지 않고 입력을 남긴다', async () => {
     const user = userEvent.setup();
     mocks.updateCommunity.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 409'), {
