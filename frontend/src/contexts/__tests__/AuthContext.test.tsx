@@ -12,7 +12,13 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AUTHORIZATION_CHANGED_EVENT, isSignedOut, markSignedIn } from '@/lib/auth/authorization-state';
-import { registerBeforeSignOut, registerOnSessionLost, takeSignOutNotices } from '@/lib/auth/before-sign-out';
+import {
+  clearSignOutNotices,
+  registerBeforeSignOut,
+  registerOnSessionLost,
+  rememberSignOutNotice,
+  signOutNoticesSnapshot,
+} from '@/lib/auth/before-sign-out';
 
 const sessionBroadcast = vi.hoisted(() => ({
   handler: null as null | ((message: { type: 'signed-out' } | { type: 'signed-in' }) => void),
@@ -252,19 +258,31 @@ describe('AuthContext', () => {
   });
 
   // 서버가 세션을 끝냈는지 모르는 로그아웃은 로그인 화면이 알린다 — 응답이 성공과 같아 보이던 때에는 사용자가 알 길이 없었다.
+  const signedInUser = { id: 'test', name: 'Test User', groups: [], permissions: [], authorizationVersion: 'v1' };
+
   it.each([
     { caseName: '서버 로그아웃을 확인하지 못했다는 응답', outcome: () => (authService.logout as any).mockResolvedValue('unconfirmed') },
     { caseName: '로그아웃 요청 자체의 실패', outcome: () => (authService.logout as any).mockRejectedValue(new Error('network')) },
-  ])('$caseName 이면 다시 로그인할 때 볼 안내를 남긴다', async ({ outcome }) => {
-    takeSignOutNotices();
+  ])('$caseName 이면 다시 로그인할 때 볼 안내를 남기고, 같은 로그아웃이 먼저 남긴 안내를 밀어내지 않는다', async ({ outcome }) => {
+    vi.mocked(authService.getCurrentUser).mockResolvedValue(signedInUser);
     outcome();
+    // 결재함의 대기 승인처럼, 로그아웃 직전 정리가 서버 응답보다 먼저 안내를 남긴다.
+    const release = registerBeforeSignOut('auth-context-notice', () => {
+      rememberSignOutNotice('signOut.unsentApprovals', { count: 2 });
+    });
     const { result } = renderHook(() => useAuth(), { wrapper });
     try {
+      await waitFor(() => expect(result.current.user?.id).toBe('test'));
       await act(async () => { await result.current.logout(); });
 
       expect(result.current.user).toBeNull();
-      expect(takeSignOutNotices()).toEqual([{ key: 'signOut.serverLogoutUnconfirmed' }]);
+      expect(signOutNoticesSnapshot()).toEqual([
+        { key: 'signOut.unsentApprovals', values: { count: 2 } },
+        { key: 'signOut.serverLogoutUnconfirmed' },
+      ]);
     } finally {
+      release();
+      clearSignOutNotices();
       markSignedIn();
     }
   });
@@ -274,15 +292,110 @@ describe('AuthContext', () => {
     { caseName: '대체된 세션의 로컬 정리', options: { localOnly: true }, outcome: () => (authService.logout as any).mockResolvedValue('not-requested') },
     { caseName: '대체된 세션의 로컬 정리가 실패한 경우', options: { localOnly: true }, outcome: () => (authService.logout as any).mockRejectedValue(new Error('network')) },
   ])('$caseName 에는 안내를 남기지 않는다', async ({ options, outcome }) => {
-    takeSignOutNotices();
+    vi.mocked(authService.getCurrentUser).mockResolvedValue(signedInUser);
     outcome();
     const { result } = renderHook(() => useAuth(), { wrapper });
     try {
+      await waitFor(() => expect(result.current.user?.id).toBe('test'));
       await act(async () => { await result.current.logout(options); });
 
-      expect(takeSignOutNotices()).toEqual([]);
+      expect(result.current.user).toBeNull();
+      expect(signOutNoticesSnapshot()).toEqual([]);
     } finally {
+      clearSignOutNotices();
       markSignedIn();
+    }
+  });
+
+  it('일반 세션 없이 그만두는 정리(추가 인증 취소)는 서버 확인 안내를 남기지 않고, 앞서 남은 안내도 지우지 않는다', async () => {
+    vi.mocked(authService.getCurrentUser).mockRejectedValue(new Error('signed out'));
+    (authService.logout as any).mockRejectedValue(new Error('network'));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    try {
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      rememberSignOutNotice('signOut.unsentApprovals', { count: 1 });
+      act(() => result.current.enterMfaChallenge());
+
+      await act(async () => { await result.current.logout(); });
+
+      expect(authService.logout).toHaveBeenCalledTimes(1);
+      expect(signOutNoticesSnapshot()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 1 } }]);
+    } finally {
+      clearSignOutNotices();
+      markSignedIn();
+    }
+  });
+
+  it('로그아웃 응답을 기다리는 사이 이 탭에 다른 사람이 로그인했으면 늦은 실패의 안내를 남기지 않는다', async () => {
+    vi.mocked(authService.getCurrentUser).mockResolvedValue({ ...signedInUser, id: 'user-a' });
+    let failLogout: (reason: Error) => void = () => {};
+    (authService.logout as any).mockReturnValue(new Promise((_resolve, reject) => { failLogout = reject; }));
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    try {
+      await waitFor(() => expect(result.current.user?.id).toBe('user-a'));
+      let signingOut!: Promise<void>;
+      act(() => { signingOut = result.current.logout(); });
+      await waitFor(() => expect(authService.logout).toHaveBeenCalledTimes(1));
+
+      (authService.login as any).mockResolvedValue({ accessToken: 'mock-token' });
+      vi.mocked(authService.getCurrentUser).mockResolvedValue({ ...signedInUser, id: 'user-b' });
+      await act(async () => { await result.current.login({ id: 'user-b', password: 'password' }); });
+      expect(result.current.user?.id).toBe('user-b');
+
+      await act(async () => { failLogout(new Error('network')); await signingOut; });
+
+      expect(signOutNoticesSnapshot()).toEqual([]);
+    } finally {
+      clearSignOutNotices();
+      markSignedIn();
+    }
+  });
+
+  it('이 탭에 누군가 로그인하면 지난 로그아웃이 남긴 안내를 지운다', async () => {
+    rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
+    vi.mocked(authService.getCurrentUser).mockResolvedValue(signedInUser);
+    try {
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.user?.id).toBe('test'));
+
+      expect(signOutNoticesSnapshot()).toEqual([]);
+    } finally {
+      clearSignOutNotices();
+    }
+  });
+
+  it('서버 렌더가 넘긴 사용자로 시작한 화면은 첫 확인이 답을 받지 못해도 지난 안내를 지운다', async () => {
+    rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
+    vi.mocked(authService.getCurrentUser).mockRejectedValue({ response: { status: 503 } });
+    const signedInWrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}><AuthProvider initialUser={signedInUser as never}>{children}</AuthProvider></QueryClientProvider>
+    );
+    try {
+      const { result, unmount } = renderHook(() => useAuth(), { wrapper: signedInWrapper });
+      await waitFor(() => expect(authService.getCurrentUser).toHaveBeenCalled());
+
+      expect(result.current.user?.id).toBe('test');
+      expect(signOutNoticesSnapshot()).toEqual([]);
+      // 일시 장애 뒤의 재확인 타이머를 남기지 않는다.
+      unmount();
+    } finally {
+      clearSignOutNotices();
+    }
+  });
+
+  it('로그아웃 알림은 로그인 화면이 읽은 안내를 지우지 않는다 — 로그아웃한 탭은 자기가 보낸 알림도 받는다', async () => {
+    vi.mocked(authService.getCurrentUser).mockResolvedValue(null as never);
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    try {
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
+      expect(signOutNoticesSnapshot()).toEqual([{ key: 'signOut.serverLogoutUnconfirmed' }]);
+
+      act(() => sessionBroadcast.handler?.({ type: 'signed-out' }));
+
+      expect(signOutNoticesSnapshot()).toEqual([{ key: 'signOut.serverLogoutUnconfirmed' }]);
+    } finally {
+      clearSignOutNotices();
     }
   });
 

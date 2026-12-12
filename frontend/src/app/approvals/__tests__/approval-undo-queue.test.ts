@@ -9,7 +9,7 @@ import {
   scheduleApprovalCommit,
   subscribeApprovalCommits,
 } from '../approval-undo-queue';
-import { runBeforeSignOut, runOnSessionLost, takeSignOutNotices } from '@/lib/auth/before-sign-out';
+import { clearSignOutNotices, runBeforeSignOut, runOnSessionLost, signOutNoticesSnapshot } from '@/lib/auth/before-sign-out';
 import { advanceAuthorizationRequestEpoch, markSignedIn, markSignedOut } from '@/lib/auth/authorization-state';
 
 /** 승인 되돌리기 대기열 — 언제 보내는지만 정하고, 누른 승인이 조용히 사라지지 않게 한다. */
@@ -94,7 +94,8 @@ describe('approval-undo-queue', () => {
     expect(pendingApprovalCommits()).toEqual([]);
     await vi.advanceTimersByTimeAsync(APPROVAL_UNDO_MS);
     expect(run).not.toHaveBeenCalled();
-    expect(takeSignOutNotices()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 2 } }]);
+    expect(signOutNoticesSnapshot()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 2 } }]);
+    clearSignOutNotices();
   });
 
   it('같은 문서를 다시 잡지 않는다 — 연타가 두 번 보내지 않는다', async () => {

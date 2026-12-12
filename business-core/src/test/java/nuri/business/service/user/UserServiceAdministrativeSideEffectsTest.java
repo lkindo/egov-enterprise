@@ -204,11 +204,16 @@ class UserServiceAdministrativeSideEffectsTest {
     }
 
     @Test
-    @DisplayName("일괄 상태 변경은 상태가 실제로 바뀐 사람의 세션만 끊고, 감사에는 요청 대상 전원을 남긴다")
+    @DisplayName("일괄 상태 변경은 잠근 뒤 다시 읽은 값으로 상태가 실제로 바뀐 사람의 세션만 끊고, 감사에는 요청 대상 전원을 남긴다")
     void bulkStatusChangeRevokesOnlyTheSessionsOfChangedUsers() {
-        User alreadyActive = lockedUser("active", "USR_1");
-        User pending = User.builder().userId("pending").esntlId("USR_2").userNm("대상").pswd("old-hash").userSttsCd("A").build();
+        // 잠금을 기다리는 사이 다른 관리자가 두 사람의 상태를 서로 바꿔 놓았다 — 처음 읽은 값으로 가르면 끊는 대상이 뒤집힌다.
+        User alreadyActive = User.builder().userId("active").esntlId("USR_1").userNm("대상").pswd("old-hash").userSttsCd("A").build();
+        User pending = User.builder().userId("pending").esntlId("USR_2").userNm("대상").pswd("old-hash").userSttsCd("P").build();
         given(userRepository.findByUserIdIn(List.of("active", "pending"))).willReturn(List.of(alreadyActive, pending));
+        org.mockito.BDDMockito.willAnswer(invocation -> { alreadyActive.updateStatus("P"); return null; })
+                .given(userRepository).refreshForUpdate(alreadyActive);
+        org.mockito.BDDMockito.willAnswer(invocation -> { pending.updateStatus("A"); return null; })
+                .given(userRepository).refreshForUpdate(pending);
 
         userService.updateUsersStatus(List.of("active", "pending"), "P");
 

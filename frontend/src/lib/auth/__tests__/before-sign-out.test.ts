@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  clearSignOutNotices,
   registerBeforeSignOut,
   registerOnSessionLost,
   rememberSignOutNotice,
   runBeforeSignOut,
   runOnSessionLost,
-  takeSignOutNotices,
+  signOutNoticesSnapshot,
+  subscribeSignOutNotices,
 } from '../before-sign-out';
 
 /** 로그아웃 직전·세션 상실 때 끝낼 일 — 로그아웃은 표지를 세우기 전에 등록된 일을 상한 시간까지 기다린다(2026-11-25). */
@@ -13,7 +15,7 @@ describe('before-sign-out', () => {
   const unregister: Array<() => void> = [];
   afterEach(() => {
     unregister.splice(0).forEach((release) => release());
-    takeSignOutNotices();
+    clearSignOutNotices();
     vi.useRealTimers();
   });
 
@@ -62,7 +64,7 @@ describe('before-sign-out', () => {
     expect(task).not.toHaveBeenCalled();
   });
 
-  it('세션 상실 정리는 하나의 실패가 나머지를 막지 않고, 남긴 안내는 한 번만 읽힌다', () => {
+  it('세션 상실 정리는 하나의 실패가 나머지를 막지 않고, 같은 키로 다시 남긴 안내는 새 값 하나만 남는다', () => {
     const later = vi.fn();
     unregister.push(registerOnSessionLost('broken', () => { throw new Error('broken'); }));
     unregister.push(registerOnSessionLost('later', () => {
@@ -74,11 +76,67 @@ describe('before-sign-out', () => {
     runOnSessionLost();
 
     expect(later).toHaveBeenCalledTimes(1);
-    expect(takeSignOutNotices()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 2 } }]);
-    expect(takeSignOutNotices()).toEqual([]);
+    expect(signOutNoticesSnapshot()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 2 } }]);
   });
 
-  it('종전 형식(v1)이 남긴 한국어 안내는 건수와 함께 키로 옮겨 꺼내고, 같은 키는 새 형식의 것이 남는다', () => {
+  it('안내는 읽어도 남는다 — 같은 내용이면 같은 목록 객체이고, 페이지를 새로 읽은 화면도 같은 안내를 본다', async () => {
+    rememberSignOutNotice('signOut.unsentApprovals', { count: 2 });
+
+    const shown = signOutNoticesSnapshot();
+    expect(shown).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 2 } }]);
+    expect(signOutNoticesSnapshot()).toBe(shown);
+
+    // 새로 읽은 페이지는 모듈 상태가 비어 있다 — 세션 저장소에 남은 것만 이어받는다.
+    vi.resetModules();
+    const reloaded = await import('../before-sign-out');
+    expect(reloaded.signOutNoticesSnapshot()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 2 } }]);
+  });
+
+  it('늦게 남은 안내는 이미 읽힌 안내를 밀어내지 않는다 — 로그아웃 응답은 로그인 화면이 뜬 뒤에 오기도 한다', () => {
+    rememberSignOutNotice('signOut.unsentApprovals', { count: 2 });
+    rememberSignOutNotice('signOut.unconfirmedApprovals', { count: 1 });
+    expect(signOutNoticesSnapshot()).toHaveLength(2);
+
+    rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
+
+    expect(signOutNoticesSnapshot()).toEqual([
+      { key: 'signOut.unsentApprovals', values: { count: 2 } },
+      { key: 'signOut.unconfirmedApprovals', values: { count: 1 } },
+      { key: 'signOut.serverLogoutUnconfirmed' },
+    ]);
+  });
+
+  it('세션 상실 정리와 로그아웃 직전 정리는 읽힌 안내를 지우지 않는다 — 로그아웃한 탭은 자기가 보낸 알림도 받는다', async () => {
+    rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
+    expect(signOutNoticesSnapshot()).toEqual([{ key: 'signOut.serverLogoutUnconfirmed' }]);
+
+    runOnSessionLost();
+    await runBeforeSignOut();
+
+    expect(signOutNoticesSnapshot()).toEqual([{ key: 'signOut.serverLogoutUnconfirmed' }]);
+  });
+
+  it('안내를 남기거나 지우면 떠 있는 로그인 화면에 알린다 — 지울 것이 없으면 알리지 않는다', () => {
+    const listener = vi.fn();
+    const stop = subscribeSignOutNotices(listener);
+    try {
+      clearSignOutNotices();
+      expect(listener).not.toHaveBeenCalled();
+
+      rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
+      expect(listener).toHaveBeenCalledTimes(1);
+
+      clearSignOutNotices();
+      expect(listener).toHaveBeenCalledTimes(2);
+      expect(signOutNoticesSnapshot()).toEqual([]);
+    } finally {
+      stop();
+    }
+    rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it('종전 형식(v1)이 남긴 한국어 안내는 건수와 함께 키로 옮겨 적고, 같은 키는 새 형식의 것이 남는다', () => {
     window.sessionStorage.setItem('egov.sign-out-notices.v1', JSON.stringify([
       '세션이 끝나 보내지 못한 승인이 3건 있습니다. 결재함에서 다시 처리해 주세요.',
       '결과를 확인하지 못한 승인이 1건 있습니다. 결재함에서 처리 결과를 확인해 주세요.',
@@ -86,34 +144,42 @@ describe('before-sign-out', () => {
     ]));
     rememberSignOutNotice('signOut.unconfirmedApprovals', { count: 4 });
 
-    expect(takeSignOutNotices()).toEqual([
+    const migrated = [
       { key: 'signOut.unsentApprovals', values: { count: 3 } },
       { key: 'signOut.unconfirmedApprovals', values: { count: 4 } },
-    ]);
+    ];
+    expect(signOutNoticesSnapshot()).toEqual(migrated);
     expect(window.sessionStorage.getItem('egov.sign-out-notices.v1')).toBeNull();
-    expect(takeSignOutNotices()).toEqual([]);
+    // 옮긴 안내는 새 형식 키에 남아 다음에 읽어도 같다.
+    expect(JSON.parse(window.sessionStorage.getItem('egov.sign-out-notices.v2') ?? '[]')).toEqual(migrated);
   });
 
-  it('종전 형식에 같은 종류가 건수만 달리 여럿 쌓였으면 나중 것 하나만 옮긴다', () => {
-    window.sessionStorage.setItem('egov.sign-out-notices.v1', JSON.stringify([
+  it('종전 형식에 같은 종류가 건수만 달리 여럿 쌓였으면 나중 것 하나만 옮기고, 지울 때는 종전 형식도 함께 지운다', () => {
+    const legacy = JSON.stringify([
       '세션이 끝나 보내지 못한 승인이 1건 있습니다. 결재함에서 다시 처리해 주세요.',
       '세션이 끝나 보내지 못한 승인이 2건 있습니다. 결재함에서 다시 처리해 주세요.',
-    ]));
-    expect(takeSignOutNotices()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 2 } }]);
+    ]);
+    window.sessionStorage.setItem('egov.sign-out-notices.v1', legacy);
+    expect(signOutNoticesSnapshot()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 2 } }]);
+
+    window.sessionStorage.setItem('egov.sign-out-notices.v1', legacy);
+    clearSignOutNotices();
+    expect(window.sessionStorage.getItem('egov.sign-out-notices.v1')).toBeNull();
+    expect(signOutNoticesSnapshot()).toEqual([]);
   });
 
-  it('값을 받지 않는 안내는 값 없이 남고, 값이 붙은 저장 값은 꺼내지 않는다', () => {
+  it('값을 받지 않는 안내는 값 없이 남고, 값이 붙은 저장 값은 안내로 읽지 않는다', () => {
     rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
     rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
-    expect(takeSignOutNotices()).toEqual([{ key: 'signOut.serverLogoutUnconfirmed' }]);
+    expect(signOutNoticesSnapshot()).toEqual([{ key: 'signOut.serverLogoutUnconfirmed' }]);
 
     window.sessionStorage.setItem('egov.sign-out-notices.v2', JSON.stringify([
       { key: 'signOut.serverLogoutUnconfirmed', values: { count: 1 } },
     ]));
-    expect(takeSignOutNotices()).toEqual([]);
+    expect(signOutNoticesSnapshot()).toEqual([]);
   });
 
-  it('저장소에 남은 모르는 키는 안내로 꺼내지 않는다(다른 기능·조작된 값)', () => {
+  it('저장소에 남은 모르는 키는 안내로 읽지 않는다(다른 기능·조작된 값)', () => {
     window.sessionStorage.setItem('egov.sign-out-notices.v2', JSON.stringify([
       { key: 'login.submit', values: { count: 1 } },
       // 건수가 없거나 숫자가 아닌 값은 로그인 화면의 번역에서 깨지므로 버린다.
@@ -123,6 +189,6 @@ describe('before-sign-out', () => {
       { key: 'signOut.unconfirmedApprovals', values: { count: 1.5 } },
       { key: 'signOut.unsentApprovals', values: { count: 1 } },
     ]));
-    expect(takeSignOutNotices()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 1 } }]);
+    expect(signOutNoticesSnapshot()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 1 } }]);
   });
 });
