@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -57,7 +58,11 @@ class ExternalHrServiceTest {
     @InjectMocks
     private ExternalHrService externalHrService;
 
-    private static final Pageable PAGEABLE = PageRequest.of(0, 10);
+    /** 컨트롤러가 넘기는 첫 쪽(등록일 내림). */
+    private static final Pageable PAGEABLE = PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "crtDt"));
+    /** 서비스가 저장소에 넘기는 첫 쪽 — 받은 정렬 뒤에 복합키 두 열이 붙는다. 빠지면 등록일이 같은 행의 순서가 정해지지 않는다. */
+    private static final Pageable ORDERED = PageRequest.of(0, 10, Sort.by(
+            Sort.Order.desc("crtDt"), Sort.Order.desc("evntSn"), Sort.Order.desc("otsdHrId")));
 
     @org.junit.jupiter.api.BeforeEach
     void stubParentEventExists() {
@@ -91,7 +96,7 @@ class ExternalHrServiceTest {
                 .endTelno("5678")
                 .emlAddr("hong@example.com")
                 .build();
-        given(externalHrRepository.findAll(PAGEABLE)).willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
+        given(externalHrRepository.findAll(ORDERED)).willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
 
         // When
         var result = externalHrService.getExternalHrList(null, null, PAGEABLE);
@@ -112,7 +117,7 @@ class ExternalHrServiceTest {
     void getExternalHrList_SearchByName() {
         // Given
         ExternalHr entity = ExternalHr.builder().evntSn(1L).otsdHrId("HR1").otsdHrNm("Tester").build();
-        given(externalHrRepository.findByOtsdHrNmContaining("Test", PAGEABLE))
+        given(externalHrRepository.findByOtsdHrNmContaining("Test", ORDERED))
                 .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
 
         // When
@@ -126,15 +131,15 @@ class ExternalHrServiceTest {
     @DisplayName("행사 번호 및 행사+성명 복합 필터로 외부 인력 검색 - 페이징")
     void getExternalHrList_SearchByEventAndName() {
         ExternalHr entity = ExternalHr.builder().evntSn(5L).otsdHrId("HR5").otsdHrNm("Tester").build();
-        given(externalHrRepository.findByEvntSn(5L, PAGEABLE))
+        given(externalHrRepository.findByEvntSn(5L, ORDERED))
                 .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
-        given(externalHrRepository.findByEvntSnAndOtsdHrNmContaining(5L, "Test", PAGEABLE))
+        given(externalHrRepository.findByEvntSnAndOtsdHrNmContaining(5L, "Test", ORDERED))
                 .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
 
         assertThat(externalHrService.getExternalHrList(5L, null, PAGEABLE).getContent()).hasSize(1);
         assertThat(externalHrService.getExternalHrList(5L, "Test", PAGEABLE).getContent()).hasSize(1);
-        verify(externalHrRepository).findByEvntSn(5L, PAGEABLE);
-        verify(externalHrRepository).findByEvntSnAndOtsdHrNmContaining(5L, "Test", PAGEABLE);
+        verify(externalHrRepository).findByEvntSn(5L, ORDERED);
+        verify(externalHrRepository).findByEvntSnAndOtsdHrNmContaining(5L, "Test", ORDERED);
     }
 
     @Test

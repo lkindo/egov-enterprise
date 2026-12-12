@@ -214,6 +214,8 @@ class SmsServiceTest {
         Sms sms = sms(101L, "01011112222", "Hello");
         ReflectionTestUtils.setField(sms, "frstRgtrId", "sender01");
         when(smsRepository.findById(101L)).thenReturn(Optional.of(sms));
+        when(smsRecptnRepository.countByResult(List.of(101L))).thenReturn(List.of(
+                resultCount(101L, "S", 2), resultCount(101L, "F", 1), resultCount(101L, "P", 3)));
 
         // When
         SmsResponseDto result = smsService.getSms(101L);
@@ -222,6 +224,11 @@ class SmsServiceTest {
         assertThat(result.getSmsTrsmSn()).isEqualTo(101L);
         assertThat(result.getSndngTelno()).isEqualTo("01011112222");
         assertThat(result.getSndngCn()).isEqualTo("Hello");
+        // 목록과 같은 수신자 결과 수를 싣는다 — 단건만 0 이면 같은 발송이 목록과 다르게 읽힌다.
+        assertThat(result.getRecptnCnt()).isEqualTo(6);
+        assertThat(result.getSuccessCnt()).isEqualTo(2);
+        assertThat(result.getFailureCnt()).isEqualTo(1);
+        assertThat(result.getPendingCnt()).isEqualTo(3);
     }
 
     @Test

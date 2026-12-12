@@ -10,7 +10,9 @@ import nuri.business.service.promotion.popup.dto.PopupDto;
 import nuri.business.service.promotion.popup.dto.PopupSaveRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
@@ -37,14 +39,22 @@ public class PopupService {
             .comparing(Popup::getNtceBgnde, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(Popup::getPopupSn, Comparator.nullsLast(Comparator.reverseOrder()));
 
+    /**
+     * 관리 목록의 순서 — 게시 시작일이 늦은 팝업이 먼저이고, 같은 날이면 일련번호로 가른다. 정렬 없는 쪽 나누기는
+     * 쪽 사이 순서가 정해지지 않아 같은 팝업이 두 쪽에 나오거나 빠질 수 있다.
+     */
+    private static final Sort LIST_ORDER = Sort.by(Sort.Order.desc("ntceBgnde"), Sort.Order.desc("popupSn"));
+
     private final PopupDomainRepository popupRepository;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
     public Page<PopupDto> getPopupList(String keyword, Pageable pageable) {
+        Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                pageable.getSort().and(LIST_ORDER));
         if (keyword == null || keyword.isEmpty()) {
-            return popupRepository.findAll(Objects.requireNonNull(pageable)).map(PopupDto::from);
+            return popupRepository.findAll(ordered).map(PopupDto::from);
         }
-        return popupRepository.findByPopupTtlNmContaining(keyword, Objects.requireNonNull(pageable))
+        return popupRepository.findByPopupTtlNmContaining(keyword, ordered)
                 .map(PopupDto::from);
     }
 

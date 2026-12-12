@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import nuri.business.domain.common.BaseSearchDto;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.jspecify.annotations.NonNull;
 
 @Service
@@ -22,6 +23,14 @@ public class InstitutionCodeService extends BaseAbstractService {
 
     /** 수신 이력의 '처리 완료' 구분값. 화면(InstitutionCodeClient)도 이 값으로 완료/대기를 판정한다. */
     private static final String PROC_SE_DONE = "1";
+
+    /**
+     * 두 목록의 고정 순서. 정렬 없는 쪽 나누기는 쪽 사이 순서가 정해지지 않아 같은 행이 두 쪽에 나오거나 빠질 수 있다.
+     * 수신 이력은 최근 발생일이 먼저이고, 복합키 세 열을 모두 실어 같은 날·같은 기관의 여러 작업도 순서가 정해진다.
+     */
+    private static final Sort CODE_ORDER = Sort.by(Sort.Direction.ASC, "instCd");
+    private static final Sort RECEPTION_ORDER = Sort.by(
+            Sort.Order.desc("id.ocrnYmd"), Sort.Order.asc("id.instCd"), Sort.Order.desc("id.jobSn"));
 
     private final InstitutionCodeRepository institutionCodeRepository;
     private final InstitutionCodeRecptnLogRepository institutionCodeRecptnLogRepository;
@@ -36,7 +45,7 @@ public class InstitutionCodeService extends BaseAbstractService {
     /** 기관코드 목록을 검색 조건과 함께 한 페이지 조회한다 — 목록과 총건수를 한 {@link Page} 에서 얻어 둘이 어긋나지 않는다. */
     @Transactional(readOnly = true)
     public Page<InstitutionCodeDto> selectInstitutionCodeList(@NonNull BaseSearchDto searchVO) {
-        Pageable pageable = required(searchVO.toPageable(), "pageable 는 null 일 수 없습니다");
+        Pageable pageable = required(searchVO.toPageable(CODE_ORDER), "pageable 는 null 일 수 없습니다");
         return institutionCodeRepository.searchInstitutionCodes(
                 searchVO.getSearchCondition(), searchVO.getSearchKeyword(), pageable)
                 .map(this::toDto);
@@ -76,7 +85,7 @@ public class InstitutionCodeService extends BaseAbstractService {
     /** 수신 이력을 검색 조건과 함께 한 페이지 조회한다. */
     @Transactional(readOnly = true)
     public Page<InstitutionCodeRecptnDto> selectInstitutionCodeRecptnList(@NonNull BaseSearchDto searchVO) {
-        Pageable pageable = required(searchVO.toPageable(), "pageable 는 null 일 수 없습니다");
+        Pageable pageable = required(searchVO.toPageable(RECEPTION_ORDER), "pageable 는 null 일 수 없습니다");
         String keyword = searchVO.getSearchKeyword() == null ? "" : searchVO.getSearchKeyword();
         // 목록 탭과 같은 검색창을 쓰므로 검색 범위도 같아야 한다(기관명 또는 코드).
         return institutionCodeRecptnLogRepository
