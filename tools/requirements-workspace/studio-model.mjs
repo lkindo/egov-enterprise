@@ -383,10 +383,15 @@ export function itemScore(studio, item) {
   return Math.round(ratio(required) * 70 + ratio(optional) * 10 + (grounded ? 10 : 0) + (openIssues(studio, item.id).length ? 0 : 10));
 }
 
-export function setItemStatus(studio, id, status) {
+/**
+ * Changes the status of a record. `rev` is the revision the person was looking at: a record that an
+ * analysis or another window changed since then is not the one they decided on, so nothing is changed.
+ */
+export function setItemStatus(studio, id, status, rev) {
   const item = itemById(studio, id);
   if (!item) fail('STUDIO_ITEM_NOT_FOUND');
   if (!['draft', 'confirmed', 'retired'].includes(status)) fail('STUDIO_STATUS_INVALID');
+  if (rev !== undefined && item.rev !== rev) fail('STUDIO_ITEM_CONFLICT');
   if (status === 'confirmed') {
     if (!itemReady(studio, item)) fail('STUDIO_NOT_READY');
     if (item.kind === REQUIREMENT_KIND && !item.number) {
@@ -399,6 +404,20 @@ export function setItemStatus(studio, id, status) {
   }
   if (item.status !== status) { item.status = status; touch(item); }
   return item;
+}
+/**
+ * Confirms the drafts a person saw as ready, all or none. A record that changed, left the drafts or stopped being
+ * ready since the screen was drawn is a conflict, and a draft that became ready later is not named: only what the
+ * person saw is confirmed.
+ */
+export function confirmShown(studio, kind, shown) {
+  const items = shown.map(({ id, rev }) => {
+    const item = itemById(studio, id);
+    if (!item || item.kind !== kind || item.rev !== rev || item.status !== 'draft' || !itemReady(studio, item)) fail('STUDIO_ITEM_CONFLICT');
+    return item;
+  });
+  for (const item of items) setItemStatus(studio, item.id, 'confirmed');
+  return items;
 }
 /** Human edit or manual creation. A numbered requirement keeps its class. */
 export function saveItem(studio, { id, kind, name, fields, links, rev }) {
