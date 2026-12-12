@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
 import { authUpstreamRequestConfig } from '@/lib/auth/auth-request-policy';
-import { authLogoutResponseSchema } from '@/lib/auth/auth-bff-contract';
+import { authLogoutResponseSchema, type AuthServerLogout } from '@/lib/auth/auth-bff-contract';
 import { clearMfaCookies, clearSessionCookies, forwardAuthSetCookies } from '@/lib/auth/auth-session-response';
 import { forwardedClientIpHeaders } from '@/lib/api/forwarded-client-ip';
 import { forwardedCsrfTokenHeader } from '@/lib/api/forwarded-csrf-token';
@@ -19,10 +19,10 @@ function expireLocalSessionCookies(request: NextRequest, response: NextResponse)
   clearSessionCookies(request, response);
 }
 
-function logoutResponse() {
+function logoutResponse(serverLogout: AuthServerLogout) {
   return NextResponse.json(authLogoutResponseSchema.parse({
     success: true,
-    data: { cleared: true },
+    data: { cleared: true, serverLogout },
   }), { headers: { 'Cache-Control': 'no-store' } });
 }
 
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   // 다른 곳의 새 로그인으로 대체된 세션에서는 백엔드 로그아웃을 호출하면 새 로그인의 리프레시 토큰과
   // 세션차수까지 폐기되므로, 현재 브라우저의 HttpOnly 세션·MFA 쿠키만 만료한다.
   if (request.headers.get('x-logout-scope') === 'local') {
-    const nextResponse = logoutResponse();
+    const nextResponse = logoutResponse('not-requested');
     expireLocalSessionCookies(request, nextResponse);
     return nextResponse;
   }
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
     });
     parseGeneratedOperationResponse(logoutOperation, response.data);
 
-    const nextResponse = logoutResponse();
+    const nextResponse = logoutResponse('confirmed');
 
     // 백엔드가 돌려준 Set-Cookie 헤더(예: refreshToken 삭제 쿠키 등)가 있으면 BFF 경로에 맞게 정규화해 포워딩
     const setCookieHeader = response.headers['set-cookie'];
@@ -74,9 +74,9 @@ export async function POST(request: NextRequest) {
     return nextResponse;
   } catch (error) {
     // 백엔드 통신 실패 시에도 브라우저 로컬 쿠키는 지워주는 것이 Fail-Safe 함. 다만 서버의 리프레시 토큰 폐기는 끝났는지
-    // 모르므로 운영자가 볼 수 있게 남긴다 — 요약(문구·상태·코드)만 남기고 요청·응답 본문과 자격은 싣지 않는다.
+    // 모르므로 응답으로 구분하고 운영자가 볼 수 있게 남긴다 — 요약(문구·상태·코드)만 남기고 요청·응답 본문과 자격은 싣지 않는다.
     logErrorSafely('[auth-logout] 백엔드 로그아웃이 실패해 브라우저 쿠키만 만료했습니다.', error);
-    const nextResponse = logoutResponse();
+    const nextResponse = logoutResponse('unconfirmed');
     
     expireLocalSessionCookies(request, nextResponse);
     

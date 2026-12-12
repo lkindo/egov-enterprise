@@ -22,6 +22,7 @@ class SensitiveOperationCoverageTest {
 
     @ParameterizedTest(name = "{1}")
     @CsvSource(delimiter = '|', value = {
+            "nuri.api.controller.UserApiController|updateUser|사용자 정보 수정",
             "nuri.api.controller.UserApiController|deleteUser|사용자 삭제",
             "nuri.api.controller.UserApiController|deleteUsers|사용자 일괄 삭제",
             "nuri.api.controller.UserApiController|unlockUser|계정 잠금 해제",

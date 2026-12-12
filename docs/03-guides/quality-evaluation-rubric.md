@@ -87,7 +87,7 @@
 | 게시글 작성자 이름이 개명을 따라가지 않는다 | 작성 시점에 저장한 이름을 목록·상세가 같이 보인다 — [BoardRepositoryImpl](../../business-app/src/main/java/nuri/business/domain/board/BoardRepositoryImpl.java) |
 | 부서업무 상세를 처음 열 때 서버 오류(5xx)면 화면 안 안내 대신 오류 경계 화면이 뜬다 | 최초 로드의 5xx 만 오류 경계로 올리는 앱 공통 규칙 — [list-query-defaults](../../frontend/src/lib/query/list-query-defaults.ts) |
 | 일반 게시글 상세가 읽을 때 본문을 다시 정화하지 않는다 | 저장 때 서버가 허용 목록으로 정화하고 화면이 DOMPurify 로 한 번 더 거른다(공개 FAQ 상세는 읽을 때도 정화한다) |
-| 로그아웃 요청이 서버에서 실패해도 브라우저 쿠키를 지운다 | 의도된 동작. 서버 쪽 폐기 실패를 성공으로 응답하는 점은 이 면제에 들지 않는다 |
+| 로그아웃 요청이 서버에서 실패해도 브라우저 쿠키를 지운다 | 의도된 동작. 응답이 서버 쪽 처리를 확인했는지(`serverLogout`)를 구분하고, 확인하지 못한 경우는 화면 서버 로그에 남는다 — [logout route](../../frontend/src/app/api/auth/logout/route.ts). 그 구분이 사라져 실패가 성공과 같은 응답이 되면 이 면제에 들지 않는다 |
 | 운영 프로필에서도 루프백 출처를 받는다 | 허용 목록과 별도의 예외로, 요청 출처와 서버 이름이 모두 루프백일 때만 통과한다 — [OriginValidationFilter](../../foundation/src/main/java/nuri/foundation/security/filter/OriginValidationFilter.java) |
 | 일괄 부서 이동이 보호 계정을 막지 않는다 | 일반 사용자 관리자가 보호 관리자의 부서를 바꿀 수 있는 권한 의미를 유지한다 — [decisions.md](../../.agent/memory/decisions.md#do-not-break-체크리스트-자동-게이트-미커버-확정-규칙) 3항 |
 | 시간대 없는 날짜·시각 컬럼을 쓰고 한국 벽시계로 해석한다, 적용된 마이그레이션을 고치지 않는다 | 같은 체크리스트 7항(KST)·4항(적용된 Flyway 불변) |

@@ -44,8 +44,16 @@ export const authLoginResponseSchema = z.discriminatedUnion('success', [
   authLoginFailureResponseSchema,
 ]);
 
+/**
+ * 로그아웃 응답. 이 브라우저의 쿠키는 어느 경우든 만료한다({@code cleared}). 서버 쪽 처리(리프레시 토큰 삭제·세션 차수 증가)는
+ * 따로 알린다 — 백엔드가 실패했는데 성공과 같은 응답을 주면 호출한 쪽이 둘을 가를 길이 없다.
+ * - confirmed: 백엔드가 로그아웃 요청을 끝냈다고 응답했다.
+ * - unconfirmed: 백엔드 호출이 실패했거나 기한을 넘겼다. 처리됐는지 모른다(기한 초과는 처리된 뒤일 수도 있다).
+ * - not-requested: 다른 로그인에 대체된 세션이라 백엔드에 요청하지 않았다(요청하면 새 로그인이 끊긴다).
+ */
 export const authLogoutDataSchema = z.strictObject({
   cleared: z.literal(true),
+  serverLogout: z.enum(['confirmed', 'unconfirmed', 'not-requested']),
 });
 
 export const authLogoutResponseSchema = z.strictObject({
@@ -54,3 +62,4 @@ export const authLogoutResponseSchema = z.strictObject({
 });
 
 export type AuthLoginData = z.infer<typeof authLoginDataSchema>;
+export type AuthServerLogout = z.infer<typeof authLogoutDataSchema>['serverLogout'];
