@@ -21998,7 +21998,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 수정할 행정구역 코드가 없음(CD02), 또는 새로 지정한 상위 행정구역 코드가 없음(C007) (code: CD02/C007) */
+            /** @description 수정할 행정구역 코드가 없음(CD02), 또는 요청에 지정한 상위 행정구역 코드가 없음(C007) (code: CD02/C007) */
             404: {
                 headers: {
                     [name: string]: unknown;

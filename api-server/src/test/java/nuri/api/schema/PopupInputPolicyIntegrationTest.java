@@ -200,8 +200,9 @@ class PopupInputPolicyIntegrationTest {
     @Test
     void managementListPutsPopupsWithoutAStartDateAfterDatedOnes() {
         LocalDate today = koreanToday();
-        insertPopup("/undated", "N", null, null);
+        // 날짜 있는 팝업을 먼저 넣어 일련번호가 작게 한다 — 날짜 정렬이 빠지고 일련번호 내림차순만 남아도 붉다.
         insertPopup("/dated", "N", today, today.plusDays(2));
+        insertPopup("/undated", "N", null, null);
 
         assertThat(service.getPopupList(fixture, PageRequest.of(0, 10)).getContent())
                 .extracting(PopupDto::getFileUrl).containsExactly("/dated", "/undated");
