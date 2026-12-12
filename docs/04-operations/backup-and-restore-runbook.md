@@ -162,6 +162,11 @@ compose의 번들 PostgreSQL과 `attachment_storage`를 하나의 정합 세트�
 set -euo pipefail
 umask 077
 COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.prod.yml)
+# 서버 전용 overlay(DEPLOY_COMPOSE_OVERLAY)를 겹쳐 올린 스택은 같은 overlay 를 겹쳐야 같은 볼륨·환경을 본다.
+if [ -n "${DEPLOY_COMPOSE_OVERLAY:-}" ]; then
+  test -f "$DEPLOY_COMPOSE_OVERLAY"
+  COMPOSE+=(-f "$DEPLOY_COMPOSE_OVERLAY")
+fi
 case "${DB_URL:-}" in
   (jdbc:postgresql://db:5432/egovdb|jdbc:postgresql://db:5432/egovdb\?*) ;;
   (*) echo "ERROR: 이 절차는 compose 번들 DB 전용입니다." >&2; exit 1 ;;
@@ -289,6 +294,9 @@ TABLE_COUNTS_SQL
   printf 'release_revision=%s\n' "$API_RELEASE_REVISION"
   printf 'compose_base_sha256=%s\n' "$COMPOSE_BASE_SHA256"
   printf 'compose_prod_sha256=%s\n' "$COMPOSE_PROD_SHA256"
+  if [ -n "${DEPLOY_COMPOSE_OVERLAY:-}" ]; then
+    printf 'compose_overlay_sha256=%s\n' "$(sha256sum "$DEPLOY_COMPOSE_OVERLAY" | awk '{print $1}')"
+  fi
 } > "$BACKUP_TMP/manifest.txt"
 (
   cd "$BACKUP_TMP"
@@ -315,7 +323,15 @@ trap - EXIT
 위 §2 절차를 운영 스케줄로 실행할 때는 수기 복사 대신 [scripts/backup-consistent.sh](../../scripts/backup-consistent.sh)와 [cron 템플릿](../../config/backup/templates/egov-backup.cron)·[systemd 백업 서비스](../../config/backup/templates/egov-backup.service)·[systemd 백업 타이머](../../config/backup/templates/egov-backup.timer)를 시작 템플릿으로 사용한다. 템플릿은 인자 없이 부르므로 온라인 방식으로 받는다.
 
 - **방식 선택**: 기본은 온라인(`BACKUP_MODE=online`)이다. `--stop-app` 또는 `BACKUP_MODE=stop` 이면 정지형으로 받는다. 첨부 저장 루트가 볼륨의 `uploads` 가 아니면 `BACKUP_STORAGE_PREFIX` 를 `file.upload.path` 에 맞춘다(없는 경로면 시작 전에 멈춘다). `manifest.txt` 의 `backup_mode` 가 받은 방식을 남긴다.
-- **단일 실행·원자성·비비밀 키 메타**: 스크립트는 `umask 077` 과 `flock` 으로 중복 실행을 막고, `algorithm_key_id`·`rrno_active_key_id`·`mfa_active_key_id`·`jwt_signing_active_kid` 만 `manifest.txt` 에 기록한다(키 원문·DB 비밀번호는 읽지도 저장하지도 않는다). `--dry-run` 으로 앱 중지나 삭제 보류 없이 사전 조건만 점검할 수 있다.
+- **서버 전용 overlay**: `deploy.sh`·배포 수신기처럼 `DEPLOY_COMPOSE_OVERLAY` 로 서버 overlay 를 겹쳐 올린 스택은 백업에도 같은 값을 준다. 스크립트가 같은 overlay 를 겹쳐 읽고 그 파일의 SHA-256 을 `manifest.txt` 의 `compose_overlay_sha256` 으로 남긴다(지정하지 않으면 그 줄은 없다). 빼면 overlay 가 바꾼 형상을 보지 못한 채 백업한다.
+- **지속 배포 서버**([지속 배포](continuous-deploy.md)): 수신기가 병합마다 이미지를 바꾸므로 환경 파일에 고정해 둔 `API_IMAGE_REF`·`FRONTEND_IMAGE_REF` 는 다음 배포 뒤 낡아 백업이 실패한다. `BACKUP_DEPLOY_STATE` 에 수신기의 배포 기록(`/opt/egov-service/deploy-state.json`)을 주면 다음과 같이 동작한다.
+  - 가동본의 두 이미지와 커밋을 배포 기록의 `current` 에서 읽는다. 환경의 두 reference 는 쓰지 않으므로 백업 환경에 남은 고정 reference 는 지운다(이 방식을 모르는 옛 릴리스로 되돌린 동안에는 그 릴리스의 스크립트가 값이 없어 멈춘다).
+  - 배포 기록 옆의 `deploy.lock` 을 수신기와 같은 잠금으로 잡는다(기다리는 상한 `BACKUP_DEPLOY_LOCK_WAIT_SECONDS`, 기본 1800초). 기록을 읽은 때부터 DB 덤프·스키마 버전·행 수를 다 받을 때까지 쥐므로 그동안 들어온 배포는 기다린다. 온라인 방식의 첨부 묶음·검증은 잠금 밖이고, 정지형은 앱을 다시 올린 뒤에 놓는다. 전송 훅은 두 방식 모두 잠금 밖이다.
+  - api·frontend 컨테이너가 떠 있지 않거나(앱을 멈춘 점검·DB 되돌리기), 컨테이너의 이미지·이미지의 revision 라벨·체크아웃 커밋이 배포 기록과 다르면(끝나지 않은 배포·손으로 바꾼 컨테이너) 백업하지 않고 멈춘다. §3 으로 다른 릴리스를 복원한 뒤에도 배포 기록이 그 릴리스를 가리킬 때까지 멈춘다. 이 가동 확인은 앱을 멈추기 전에 시작한 백업을 막지 못하므로, DB 를 되돌리거나 §3 으로 복원하는 셸은 백업의 잠금을 먼저 잡는다(§3 머리, [지속 배포 4.1](continuous-deploy.md#41-스키마를-바꾼-배포의-db-되돌리기)의 1단계).
+  - 가동본 이미지는 서버에 이미 있으므로 다시 받지 않는다. 서버에 없을 때만 받기를 시도한다.
+  - compose 가 요구하는 값은 `BACKUP_DEPLOY_ENV_FILE` 에 수신기의 환경 파일(`/etc/egov-service/deploy.env`)을 주어 읽는다. 수신기와 같이 셸로 해석하지 않는 `KEY=값` 으로 읽는다(`BACKUP_` 로 시작하는 이름은 받지 않으므로 서버 overlay 가 참조하는 변수에 그 접두어를 쓰지 않는다). 읽은 값은 형상을 해석하는 데 쓰일 뿐 백업 묶음에 남기지 않고, 전송 훅은 이 파일이 더하거나 바꾼 값 없이 백업 환경 그대로 부른다.
+  - 배포 계정으로 체크아웃(`/opt/egov-service/src`)에서 실행한다 — 다른 계정은 그 체크아웃의 git 조회가 거부된다. `BACKUP_ROOT`·`BACKUP_LOCK_FILE` 은 그 계정이 쓸 수 있는 곳에 두고, 템플릿의 경로(`/opt/egov-enterprise`·`/etc/egov-enterprise/backup.env`)와 실행 계정을 맞춰 고친다.
+- **단일 실행·원자성·비비밀 키 메타**: 스크립트는 `umask 077` 과 `flock` 으로 중복 실행을 막고, `algorithm_key_id`·`rrno_active_key_id`·`mfa_active_key_id`·`jwt_signing_active_kid` 만 `manifest.txt` 에 기록한다(키 원문·DB 비밀번호는 쓰지 않고 백업 세트에도 남기지 않는다). `--dry-run` 으로 앱 중지나 삭제 보류 없이 사전 조건만 점검할 수 있다.
 - **오프호스트 전송·백업 암호화 연계(`BACKUP_POST_HOOK`)**: 실행 가능한 비공개 파일 경로를 `BACKUP_POST_HOOK` 에 지정하면, `sha256sum -c` 검증과 삭제 보류 해제(정지형은 앱 재기동)가 끝난 뒤 완성된 `backup-*` 디렉터리를 인자로 넘겨 백업 파일 암호화·오프호스트 원격 복제를 수행한다(전송 지연이 보류·중지 시간을 늘리지 않는다).
 - **보존 정리**: 백업이 성공한 경우에만 기본 일일 14세대(`BACKUP_DAILY_KEEP=14`)·일요일 주간 8세대(`BACKUP_WEEKLY_KEEP=8`)를 남기고 이전 로컬 디렉터리를 정리한다(`BACKUP_SKIP_PRUNE=true` 로 비활성화 가능).
 - **자동 등록 비활성**: 템플릿 파일은 저장소에 예시로만 제공되며 호스트의 `/etc/cron.d` 나 `systemd` 에 자동 등록하지 않는다. 실제 환경 파일(`/etc/egov-enterprise/backup.env`, 권한 `0600`)과 오프호스트·암호화 훅 구성은 인수 기관이 승인·배포한다.
@@ -364,6 +380,13 @@ trap - EXIT
 
 순서가 중요하다. **애플리케이션을 먼저 내리고 복원한다** — 기동 중인 앱이 있으면 Flyway 가
 복원 중인 스키마에 개입하거나, 복원 직후의 불완전한 상태를 사용자가 본다.
+
+정기 백업을 돌리는 서버에서는 아래 본문을 돌리기 전에 그 셸에서 백업의 잠금 파일을 잡는다 — `exec 7>"<잠금 파일>"; flock 7`.
+잠금 파일은 스케줄이 실제로 쓰는 경로여야 한다(백업 환경 파일의 `BACKUP_LOCK_FILE`, 없으면 `/var/lock/egov-backup.lock`). 경로가
+다르면 두 잠금이 서로를 막지 못한다 — systemd 서비스는 `/tmp`·`/var/tmp` 를 따로 보므로(`PrivateTmp`) 그 아래에 둔 잠금 파일도
+그렇다. 받고 있던 백업이 끝나기를 기다리고, 그 뒤 시작하는 백업은 "이미 실행 중"으로 끝난다. 앱이 다시 뜬 것을 확인한 뒤 셸을
+닫는다. 본문이 실패해 셸이 끝나면(`set -e`) 잠금도 풀리므로, 이어 가기 전에 다시 잡는다. 잠금 없이 복원하면 겹친 백업이 복원
+중인 DB·첨부를 묶거나, 정지형 백업이 내려 둔 앱을 다시 띄운다.
 
 ```bash
 # 0) 복원할 백업 태그를 명시한다. 기존 컨테이너가 전혀 없는 깨끗한 호스트도 지원한다.
@@ -415,6 +438,19 @@ test -z "$(git status --porcelain --untracked-files=no -- \
   docker-compose.yml docker-compose.prod.yml)"
 test "$(sha256sum docker-compose.yml | awk '{print $1}')" = "$COMPOSE_BASE_SHA256"
 test "$(sha256sum docker-compose.prod.yml | awk '{print $1}')" = "$COMPOSE_PROD_SHA256"
+# 서버 전용 overlay 는 이 백업이 그 overlay 로 받은 것일 때만 겹친다 — manifest 의 해시와 같은 파일이어야 한다.
+# manifest 에 이 줄이 없으면 overlay 없이 받았거나, 이 줄을 남기기 전의 스크립트로 받은 백업이다. 환경에 overlay 가 있으면
+# 어느 쪽인지 여기서는 알 수 없어 멈춘다 — 틀린 쪽으로 진행하면 백업 때와 다른 DB·볼륨을 바꾼다. 백업 당시 스택이 overlay
+# 없이 떠 있었으면 DEPLOY_COMPOSE_OVERLAY 를 비우고, 같은 overlay 로 떠 있었으면 그 파일이 그때와 같은지 확인한 뒤 아래 검사
+# 대신 COMPOSE+=(-f "$DEPLOY_COMPOSE_OVERLAY") 를 직접 실행한다.
+if grep -q '^compose_overlay_sha256=' "$BACKUP_DIR/manifest.txt"; then
+  : "${DEPLOY_COMPOSE_OVERLAY:?이 백업은 서버 전용 overlay 를 겹친 스택에서 받았습니다. 같은 overlay 파일 경로를 설정하십시오}"
+  test "$(sha256sum "$DEPLOY_COMPOSE_OVERLAY" | awk '{print $1}')" = "$(manifest_value compose_overlay_sha256)"
+  COMPOSE+=(-f "$DEPLOY_COMPOSE_OVERLAY")
+elif [ -n "${DEPLOY_COMPOSE_OVERLAY:-}" ]; then
+  echo "ERROR: 이 백업에는 서버 전용 overlay 기록이 없습니다. 백업 당시의 설정과 대상 볼륨을 확인한 뒤 진행하십시오(위 주석)." >&2
+  exit 1
+fi
 test "$(docker image inspect "$API_IMAGE_REF" \
   --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$RELEASE_REVISION"
 test "$(docker image inspect "$FRONTEND_IMAGE_REF" \
@@ -481,11 +517,14 @@ docker run --rm --network none --user 0:0 --entrypoint sh \
 # 5) manifest와 같은 ALGORITHM_KEY 및 digest 고정 release 이미지만 사용해 기동한다.
 #    --no-build는 깨끗한 호스트의 임의 checkout에서 다른 이미지를 만드는 경로를 차단한다.
 "${COMPOSE[@]}" up -d --no-build api frontend
+
+# 6) 브라우저 진입점인 edge 를 올린다. 깨끗한 호스트에는 아직 없다. 이미 떠 있고 구성이 같으면 compose 가 그대로 둔다.
+"${COMPOSE[@]}" up -d --no-build --wait edge
 ```
 
 ### 복원 직후 반드시 확인할 것
 
-1. **기동 성공** — `"${COMPOSE[@]}" ps`에서 api가 healthy. 실패하면 대개 Flyway 버전 불일치다
+1. **기동 성공** — `"${COMPOSE[@]}" ps`에서 api와 edge가 healthy(브라우저는 edge 로만 들어온다). api 가 실패하면 대개 Flyway 버전 불일치다
    (앱이 백업보다 낮은 스키마를 기대하면 기동을 거부한다). 2번에서 기록한 스키마 버전과
    같은 릴리스의 이미지를 쓴다.
 2. **PII 복호화** — 관리자로 사용자 상세를 연다. 키가 어긋나면 여기서 드러난다.

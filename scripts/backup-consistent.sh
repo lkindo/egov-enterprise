@@ -9,11 +9,40 @@
 # - 기본은 온라인 백업이다. 앱을 멈추지 않고 첨부 실물 삭제만 보류한 채, PostgreSQL 이 내보낸 한 스냅숏으로 덤프·행 수·
 #   스키마 버전을 받고 첨부를 담는다. 정합 근거는 backup-and-restore-runbook.md §2.2 다. --stop-app 은 앱을 멈춘 한
 #   시점으로 받는다(정지형).
-# - 키 원문(ALGORITHM_KEY/RRNO_KEYS_JSON/MFA_KEYS_JSON/JWT_SIGNING_KEYS_JSON)이나 DB 비밀번호는
-#   절대 읽거나 백업 세트에 기록하지 않으며, 비밀이 아닌 key-id/version 만 manifest.txt 에 결속한다.
+# - 키 원문(ALGORITHM_KEY/RRNO_KEYS_JSON/MFA_KEYS_JSON/JWT_SIGNING_KEYS_JSON)이나 DB 비밀번호는 쓰지 않고 백업 세트에도
+#   기록하지 않으며, 비밀이 아닌 key-id/version 만 manifest.txt 에 결속한다. BACKUP_DEPLOY_ENV_FILE 로 읽은 값은 compose 가
+#   형상을 해석하는 데 쓰이고 전송 훅에는 넘기지 않는다.
+# - 지속 배포 서버(continuous-deploy.md)에서는 BACKUP_DEPLOY_STATE 로 수신기의 배포 기록을 가리킨다. 그러면 이미지
+#   reference 를 환경 값이 아니라 그 기록의 가동본(current)에서 읽고, 같은 디렉터리의 deploy.lock 으로 배포와 겹치지 않게 한다.
 # - BACKUP_POST_HOOK 이 지정되면 앱 재기동과 SHA-256 봉인이 끝난 뒤에 오프호스트 전송·백업 암호화를 호출한다.
 set -euo pipefail
 umask 077
+
+# 지속 배포 서버의 운영 값은 수신기의 환경 파일에만 있다. 수신기와 같은 방식으로 KEY=값 줄을 글자 그대로 읽는다 —
+# 셸이나 systemd 로 읽으면 JSON 키링의 따옴표와 특수문자가 해석돼 compose 가 다른 형상을 본다. 백업 자체의 설정(BACKUP_*)은
+# 이 파일에서 받지 않는다. 파일이 바꾼 이름마다 그 전 값을 기억해 두었다가 전송 훅을 부를 때 되돌린다 — 훅은 DB 비밀번호와
+# 키링을 받을 이유가 없다.
+declare -A DEPLOY_ENV_PREVIOUS=()
+if [ -n "${BACKUP_DEPLOY_ENV_FILE:-}" ]; then
+  [ -f "$BACKUP_DEPLOY_ENV_FILE" ] || { echo "ERROR: BACKUP_DEPLOY_ENV_FILE 파일이 없습니다: $BACKUP_DEPLOY_ENV_FILE" >&2; exit 1; }
+  line_no=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    line_no=$((line_no + 1))
+    line=${line%$'\r'}
+    case "$line" in '' | '#'*) continue ;; esac
+    key=${line%%=*}
+    [[ "$line" == *=* && "$key" =~ ^[A-Z_][A-Z0-9_]*$ ]] || {
+      echo "ERROR: $BACKUP_DEPLOY_ENV_FILE ${line_no}번째 줄이 KEY=값 형식이 아닙니다." >&2
+      exit 1
+    }
+    case "$key" in BACKUP_*) continue ;; esac
+    if [ -z "${DEPLOY_ENV_PREVIOUS[$key]+x}" ]; then
+      # 값이 있는지로만 가른다. export 속성으로 가르면 값 없이 export 된 이름(bash 가 만드는 OLDPWD)을 set -u 가 읽다 멈춘다.
+      if [ -n "${!key+x}" ]; then DEPLOY_ENV_PREVIOUS[$key]="set:${!key}"; else DEPLOY_ENV_PREVIOUS[$key]=unset; fi
+    fi
+    export "$key=${line#*=}"
+  done < "$BACKUP_DEPLOY_ENV_FILE"
+fi
 
 BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/egov-enterprise}"
 BACKUP_LOCK_FILE="${BACKUP_LOCK_FILE:-/var/lock/egov-backup.lock}"
@@ -27,6 +56,10 @@ BACKUP_STORAGE_PREFIX="${BACKUP_STORAGE_PREFIX:-uploads}"
 BACKUP_HOLD_MAX_SECONDS="${BACKUP_HOLD_MAX_SECONDS:-21600}"
 # 보류 전에 시작한 삭제가 끝나기를 기다리는 초. 영속 작업 임대(120초)보다 길어야 한다.
 BACKUP_DRAIN_TIMEOUT_SECONDS="${BACKUP_DRAIN_TIMEOUT_SECONDS:-180}"
+# 수신기의 배포 기록(deploy-state.json). 비어 있으면 수동 배포 서버로 보고 환경의 고정 이미지 reference 를 쓴다.
+BACKUP_DEPLOY_STATE="${BACKUP_DEPLOY_STATE:-}"
+# 진행 중인 배포가 끝나기를 기다리는 초. 수신기가 앞선 배포를 기다리는 시간과 같게 둔다.
+BACKUP_DEPLOY_LOCK_WAIT_SECONDS="${BACKUP_DEPLOY_LOCK_WAIT_SECONDS:-1800}"
 DELETION_HOLD_FILE=.backup-deletion-hold
 DRY_RUN=0
 
@@ -58,26 +91,59 @@ case "${DB_URL:-}" in
 esac
 
 COMPOSE=(docker compose -f docker-compose.yml -f docker-compose.prod.yml)
+# 서버 overlay(deploy.sh·수신기가 겹치는 DEPLOY_COMPOSE_OVERLAY)로 올린 스택은 같은 overlay 를 겹쳐야 같은 형상을 본다.
+if [ -n "${DEPLOY_COMPOSE_OVERLAY:-}" ]; then
+  [ -f "$DEPLOY_COMPOSE_OVERLAY" ] || { echo "ERROR: DEPLOY_COMPOSE_OVERLAY 파일이 없습니다: $DEPLOY_COMPOSE_OVERLAY" >&2; exit 1; }
+  COMPOSE+=(-f "$DEPLOY_COMPOSE_OVERLAY")
+fi
 
-: "${API_IMAGE_REF:?pull 가능한 digest 고정 API 이미지 reference 를 설정하십시오}"
-: "${FRONTEND_IMAGE_REF:?pull 가능한 digest 고정 frontend 이미지 reference 를 설정하십시오}"
+IMAGE_REF_PATTERN='^[^[:space:]@]+@sha256:[0-9a-f]{64}$'
+if [ -n "$BACKUP_DEPLOY_STATE" ]; then
+  command -v jq >/dev/null 2>&1 || { echo "ERROR: 배포 기록을 읽으려면 jq 가 필요합니다." >&2; exit 1; }
+  DEPLOY_LOCK_FILE="$(dirname "$BACKUP_DEPLOY_STATE")/deploy.lock"
+  IMAGE_REF_SOURCE="배포 기록($BACKUP_DEPLOY_STATE)"
+  [ -f "$BACKUP_DEPLOY_STATE" ] && [ -r "$DEPLOY_LOCK_FILE" ] || {
+    echo "ERROR: 배포 기록($BACKUP_DEPLOY_STATE)이나 그 옆의 deploy.lock 을 읽을 수 없습니다. 수신기가 배포를 한 번 이상 끝낸 서버에서, 두 파일을 읽을 수 있는 계정으로 실행하십시오." >&2
+    exit 1
+  }
+else
+  IMAGE_REF_SOURCE="환경 변수"
+  : "${API_IMAGE_REF:?pull 가능한 digest 고정 API 이미지 reference 를 설정하십시오}"
+  : "${FRONTEND_IMAGE_REF:?pull 가능한 digest 고정 frontend 이미지 reference 를 설정하십시오}"
+  for ref in "$API_IMAGE_REF" "$FRONTEND_IMAGE_REF"; do
+    printf '%s\n' "$ref" | grep -Eq "$IMAGE_REF_PATTERN" || {
+      echo "ERROR: image reference 는 tag 가 아닌 registry digest 로 고정해야 합니다: $ref" >&2
+      exit 1
+    }
+  done
+fi
 : "${ALGORITHM_KEY_ID:?현재 ALGORITHM_KEY 의 비밀이 아닌 key-id/version 을 설정하십시오}"
 : "${RRNO_ACTIVE_KEY_ID:?현재 RRNO_KEYS_JSON 의 활성 key-id 를 설정하십시오}"
 : "${MFA_ACTIVE_KEY_ID:?현재 MFA_KEYS_JSON 의 활성 key-id 를 설정하십시오}"
 : "${JWT_SIGNING_ACTIVE_KID:?현재 JWT_SIGNING_KEYS_JSON 의 활성 kid 를 설정하십시오}"
 
-for ref in "$API_IMAGE_REF" "$FRONTEND_IMAGE_REF"; do
-  printf '%s\n' "$ref" | grep -Eq '^[^[:space:]@]+@sha256:[0-9a-f]{64}$' || {
-    echo "ERROR: image reference 는 tag 가 아닌 registry digest 로 고정해야 합니다: $ref" >&2
-    exit 1
+# 배포 기록의 가동본을 읽는다. 수신기는 배포가 성공한 뒤에만 기록을 바꾸므로, 배포 잠금을 쥔 동안의 current 가 지금 떠 있어야
+# 할 릴리스다. 환경에 남은 옛 reference 는 쓰지 않는다.
+read_deployed_release() {
+  local values
+  values=$(jq -er '.current | objects
+      | select((.revision | type == "string" and test("\\A[0-9a-f]{40}\\z"))
+           and (.apiImage | type == "string" and test("\\A[^\\s@]+@sha256:[0-9a-f]{64}\\z"))
+           and (.frontendImage | type == "string" and test("\\A[^\\s@]+@sha256:[0-9a-f]{64}\\z")))
+      | [.revision, .apiImage, .frontendImage] | @tsv' "$BACKUP_DEPLOY_STATE" 2>/dev/null) || {
+    echo "ERROR: 배포 기록($BACKUP_DEPLOY_STATE)에서 가동본(current)을 읽지 못했습니다." >&2
+    return 1
   }
-done
+  IFS=$'\t' read -r DEPLOYED_REVISION API_IMAGE_REF FRONTEND_IMAGE_REF <<< "$values"
+  export API_IMAGE_REF FRONTEND_IMAGE_REF
+}
 
 case "$BACKUP_DAILY_KEEP" in ''|*[!0-9]*) echo "ERROR: BACKUP_DAILY_KEEP 는 0 이상 정수여야 합니다." >&2; exit 1 ;; esac
 case "$BACKUP_WEEKLY_KEEP" in ''|*[!0-9]*) echo "ERROR: BACKUP_WEEKLY_KEEP 는 0 이상 정수여야 합니다." >&2; exit 1 ;; esac
 case "$BACKUP_MODE" in online|stop) ;; *) echo "ERROR: BACKUP_MODE 는 online 또는 stop 이어야 합니다." >&2; exit 1 ;; esac
 case "$BACKUP_HOLD_MAX_SECONDS" in ''|*[!0-9]*|0) echo "ERROR: BACKUP_HOLD_MAX_SECONDS 는 양의 정수여야 합니다." >&2; exit 1 ;; esac
 case "$BACKUP_DRAIN_TIMEOUT_SECONDS" in ''|*[!0-9]*|0) echo "ERROR: BACKUP_DRAIN_TIMEOUT_SECONDS 는 양의 정수여야 합니다." >&2; exit 1 ;; esac
+case "$BACKUP_DEPLOY_LOCK_WAIT_SECONDS" in ''|*[!0-9]*) echo "ERROR: BACKUP_DEPLOY_LOCK_WAIT_SECONDS 는 0 이상 정수여야 합니다." >&2; exit 1 ;; esac
 printf '%s\n' "$BACKUP_STORAGE_PREFIX" | grep -Eq '^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$' || {
   echo "ERROR: BACKUP_STORAGE_PREFIX 는 볼륨 안의 상대 경로여야 합니다(. 으로 시작하는 구간 금지)." >&2
   exit 1
@@ -110,6 +176,9 @@ resolve_attachment_volume() {
 }
 
 if [ "$DRY_RUN" -eq 1 ]; then
+  if [ -n "$BACKUP_DEPLOY_STATE" ]; then
+    read_deployed_release
+  fi
   "${COMPOSE[@]}" config --quiet
   echo "DRY-RUN OK: mode=$BACKUP_MODE backup_root=$BACKUP_ROOT daily_keep=$BACKUP_DAILY_KEEP weekly_keep=$BACKUP_WEEKLY_KEEP"
   exit 0
@@ -120,6 +189,26 @@ exec 9>"$BACKUP_LOCK_FILE"
 if ! flock -n 9; then
   echo "ERROR: 다른 백업 프로세스가 이미 실행 중입니다 ($BACKUP_LOCK_FILE)." >&2
   exit 1
+fi
+
+# 지속 배포 서버: 가동본을 읽을 때부터 DB 를 다 받을 때까지(정지형은 앱을 다시 띄울 때까지) 배포 잠금을 쥔다. 그 사이에 배포가
+# 이미지·체크아웃·스키마를 바꾸면 manifest 가 묶는 릴리스와 덤프가 어긋나고, 덤프가 쥔 표 잠금에 마이그레이션이 걸려 배포가
+# 헬스 판정에서 실패한다. 잠금 파일은 수신기의 것이라 만들지 않고 읽기로만 연다(만들면 소유자가 달라져 수신기가 못 연다).
+DEPLOY_LOCK_HELD=0
+release_deploy_lock() {
+  if [ "$DEPLOY_LOCK_HELD" -eq 1 ]; then
+    { exec 8<&-; } 2>/dev/null || true
+    DEPLOY_LOCK_HELD=0
+  fi
+}
+if [ -n "$BACKUP_DEPLOY_STATE" ]; then
+  exec 8<"$DEPLOY_LOCK_FILE"
+  flock -w "$BACKUP_DEPLOY_LOCK_WAIT_SECONDS" 8 || {
+    echo "ERROR: 진행 중인 배포가 ${BACKUP_DEPLOY_LOCK_WAIT_SECONDS}초 안에 끝나지 않았습니다 ($DEPLOY_LOCK_FILE)." >&2
+    exit 1
+  }
+  DEPLOY_LOCK_HELD=1
+  read_deployed_release
 fi
 
 STAMP=$(date -u +%Y%m%dT%H%M%SZ)
@@ -180,6 +269,11 @@ ATTACHMENT_VOLUME=$(resolve_attachment_volume)
 : "${ATTACHMENT_VOLUME:?compose 형상에서 attachment_storage 볼륨명을 찾을 수 없습니다}"
 
 for ref in "$API_IMAGE_REF" "$FRONTEND_IMAGE_REF"; do
+  # 지속 배포 서버에서는 수신기가 이 digest 로 받아 둔 이미지를 그대로 쓴다. 수신기의 레지스트리 자격은 배포 한 번에만 쓰이고
+  # 남지 않아, 비공개 패키지를 매번 다시 받게 하면 백업 계정에도 자격을 둬야 한다.
+  if [ -n "$BACKUP_DEPLOY_STATE" ] && docker image inspect "$ref" >/dev/null 2>&1; then
+    continue
+  fi
   docker pull "$ref"
 done
 
@@ -187,10 +281,27 @@ API_CONTAINER=$("${COMPOSE[@]}" ps -aq api)
 : "${API_CONTAINER:?api 컨테이너를 찾을 수 없습니다}"
 FRONTEND_CONTAINER=$("${COMPOSE[@]}" ps -aq frontend)
 : "${FRONTEND_CONTAINER:?frontend 컨테이너를 찾을 수 없습니다}"
-test "$(docker inspect "$API_CONTAINER" --format '{{.Image}}')" = \
-  "$(docker image inspect "$API_IMAGE_REF" --format '{{.Id}}')"
-test "$(docker inspect "$FRONTEND_CONTAINER" --format '{{.Image}}')" = \
-  "$(docker image inspect "$FRONTEND_IMAGE_REF" --format '{{.Id}}')"
+# 지속 배포 서버에서는 두 컨테이너가 떠 있어야 한다. 운영자가 앱을 멈추고 DB 를 되돌리는 동안(continuous-deploy.md §4.1)에는
+# 기록·체크아웃·컨테이너 이미지가 그대로라 아래 대조로는 가를 수 없는데, 그때의 DB 는 기록의 릴리스 것이 아니다.
+if [ -n "$BACKUP_DEPLOY_STATE" ]; then
+  for container in "$API_CONTAINER" "$FRONTEND_CONTAINER"; do
+    [ "$(docker inspect "$container" --format '{{.State.Running}}')" = true ] || {
+      echo "ERROR: 가동본의 api·frontend 컨테이너가 떠 있지 않습니다. 앱을 멈춘 점검이나 DB 되돌리기 중에는 정기 백업을 받지 않습니다." >&2
+      exit 1
+    }
+  done
+fi
+# 실행 중인 컨테이너가 그 reference 의 이미지인지 본다. 다르면 배포가 반쯤 끝났거나 reference 가 낡은 것이다.
+require_running_image() {
+  [ "$(docker inspect "$2" --format '{{.Image}}')" = "$(docker image inspect "$3" --format '{{.Id}}')" ] || {
+    echo "ERROR: 실행 중인 $1 컨테이너의 이미지가 ${IMAGE_REF_SOURCE}의 reference 와 다릅니다: $3" >&2
+    [ -n "$BACKUP_DEPLOY_STATE" ] || \
+      echo "       수신기가 이미지를 바꾸는 지속 배포 서버라면 BACKUP_DEPLOY_STATE 로 배포 기록을 가리키십시오(backup-and-restore-runbook.md §2.1)." >&2
+    return 1
+  }
+}
+require_running_image api "$API_CONTAINER" "$API_IMAGE_REF"
+require_running_image frontend "$FRONTEND_CONTAINER" "$FRONTEND_IMAGE_REF"
 CURRENT_ATTACHMENT_VOLUME=$(docker inspect "$API_CONTAINER" \
   --format '{{range .Mounts}}{{if eq .Destination "/app/storage"}}{{.Name}}{{end}}{{end}}')
 : "${CURRENT_ATTACHMENT_VOLUME:?api의 /app/storage named volume 을 찾을 수 없습니다}"
@@ -202,13 +313,25 @@ FRONTEND_RELEASE_REVISION=$(docker image inspect "$FRONTEND_IMAGE_REF" \
   --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
 printf '%s\n' "$API_RELEASE_REVISION" | grep -Eq '^([0-9a-f]{40}|[0-9a-f]{64})$'
 test "$API_RELEASE_REVISION" = "$FRONTEND_RELEASE_REVISION"
+if [ -n "$BACKUP_DEPLOY_STATE" ] && [ "$API_RELEASE_REVISION" != "$DEPLOYED_REVISION" ]; then
+  echo "ERROR: 배포 기록의 커밋($DEPLOYED_REVISION)과 이미지의 revision 라벨($API_RELEASE_REVISION)이 다릅니다." >&2
+  exit 1
+fi
 
 CHECKOUT_REVISION=$(git rev-parse HEAD)
-test "$CHECKOUT_REVISION" = "$API_RELEASE_REVISION"
+[ "$CHECKOUT_REVISION" = "$API_RELEASE_REVISION" ] || {
+  echo "ERROR: 체크아웃($CHECKOUT_REVISION)이 가동 중인 릴리스($API_RELEASE_REVISION)와 다릅니다. 실패한 배포가 정리되지 않았으면 먼저 되돌립니다." >&2
+  exit 1
+}
 test -z "$(git status --porcelain --untracked-files=no -- \
   docker-compose.yml docker-compose.prod.yml)"
 COMPOSE_BASE_SHA256=$(sha256sum docker-compose.yml | awk '{print $1}')
 COMPOSE_PROD_SHA256=$(sha256sum docker-compose.prod.yml | awk '{print $1}')
+# overlay 는 저장소 밖 서버 파일이라 커밋으로 묶을 수 없다. 해시를 남겨 복원이 같은 파일인지 대조하게 한다.
+COMPOSE_OVERLAY_SHA256=
+if [ -n "${DEPLOY_COMPOSE_OVERLAY:-}" ]; then
+  COMPOSE_OVERLAY_SHA256=$(sha256sum "$DEPLOY_COMPOSE_OVERLAY" | awk '{print $1}')
+fi
 
 if [ "$BACKUP_MODE" = stop ]; then
   APP_STOPPED=1
@@ -290,6 +413,12 @@ printf 'COMMIT;\n' >&"$SNAPSHOT_IN"
 SNAPSHOT_IN=
 wait "$SNAPSHOT_PID"
 
+# 온라인 백업은 DB 를 다 받았으면 배포를 더 막지 않는다. 남은 첨부 묶음은 삭제 보류가 지킨다. 정지형은 앱을 멈춘 동안 배포가
+# 앱을 띄우면 멈춘 한 시점이 깨지므로 다시 띄울 때까지 쥔다.
+if [ "$BACKUP_MODE" = online ]; then
+  release_deploy_lock
+fi
+
 # 4) 첨부 실물. 온라인에서는 커밋 전 업로드의 보상 삭제·삭제 영수증 정리처럼 스냅숏이 가리키지 않는 파일이 담는
 #    도중에 사라질 수 있다 — busybox tar 는 그런 파일을 건너뛰고 종료 코드 1 로 끝낸다. 사라진 파일만 있을 때 받는다.
 TAR_STATUS=0
@@ -330,6 +459,9 @@ fi
   printf 'release_revision=%s\n' "$API_RELEASE_REVISION"
   printf 'compose_base_sha256=%s\n' "$COMPOSE_BASE_SHA256"
   printf 'compose_prod_sha256=%s\n' "$COMPOSE_PROD_SHA256"
+  if [ -n "$COMPOSE_OVERLAY_SHA256" ]; then
+    printf 'compose_overlay_sha256=%s\n' "$COMPOSE_OVERLAY_SHA256"
+  fi
 } > "$BACKUP_TMP/manifest.txt"
 
 (
@@ -344,10 +476,23 @@ if [ "$APP_STOPPED" -eq 1 ]; then
   "${COMPOSE[@]}" start api frontend
   APP_STOPPED=0
 fi
+release_deploy_lock
 trap - EXIT
 
 if [ -n "${BACKUP_POST_HOOK:-}" ]; then
-  "$BACKUP_POST_HOOK" "$BACKUP_DIR"
+  # 훅은 백업 환경 그대로 부른다. 수신기의 환경 파일이 더하거나 바꾼 이름은 그 전으로 되돌린다.
+  (
+    hook=$BACKUP_POST_HOOK
+    if [ "${#DEPLOY_ENV_PREVIOUS[@]}" -gt 0 ]; then
+      for key in "${!DEPLOY_ENV_PREVIOUS[@]}"; do
+        case "${DEPLOY_ENV_PREVIOUS[$key]}" in
+          unset) unset "$key" ;;
+          *) export "$key=${DEPLOY_ENV_PREVIOUS[$key]#set:}" ;;
+        esac
+      done
+    fi
+    exec "$hook" "$BACKUP_DIR"
+  )
 fi
 
 if [ "$BACKUP_SKIP_PRUNE" != "true" ]; then
