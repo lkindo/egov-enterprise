@@ -814,7 +814,7 @@ describe('POST /api/auth/logout', () => {
 
     // ⑤ 여기서 쿠키가 남으면 사용자는 로그아웃했다고 믿는데 세션이 살아 있다.
     expect(response.status).toBe(200);
-    // 쿠키는 지웠지만 서버 쪽 처리는 모른다 — 성공과 같은 응답을 주면 화면이 "로그아웃됐다"고만 말한다.
+    // 쿠키는 지웠지만 서버 쪽 처리는 모른다 — 성공과 같은 응답을 주면 호출한 쪽이 둘을 가를 길이 없다.
     await expect(response.clone().json()).resolves.toEqual({
       success: true,
       data: { cleared: true, serverLogout: 'unconfirmed' },

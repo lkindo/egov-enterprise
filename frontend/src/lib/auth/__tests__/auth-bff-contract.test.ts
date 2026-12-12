@@ -58,7 +58,7 @@ describe('local auth BFF Zod contract', () => {
       expect(authLogoutResponseSchema.safeParse({ success: true, data: acknowledgement }).success).toBe(true);
       expect(authLogoutDataSchema.safeParse({ ...acknowledgement, token: 'private' }).success).toBe(false);
     }
-    // 서버 처리 결과를 빼거나 모르는 값으로 보낸 응답은 받지 않는다 — 빠지면 화면이 실패를 성공으로 읽는다.
+    // 서버 처리 결과를 빼거나 모르는 값으로 보낸 응답은 받지 않는다 — 빠지면 확인하지 못한 로그아웃이 확인된 것과 같아 보인다.
     expect(authLogoutDataSchema.safeParse({ cleared: true }).success).toBe(false);
     expect(authLogoutDataSchema.safeParse({ cleared: true, serverLogout: 'failed' }).success).toBe(false);
   });
