@@ -201,6 +201,7 @@ public class UserApiController {
             description = "기존 시스템 사용자의 정보를 수정합니다. (관리자 권한) "
                     + "사용자 식별자는 경로가 소유하며 비밀번호 변경은 PATCH /admin/system/users/{userId}/password를 사용합니다.")
     @PutMapping("/admin/system/users/{userId}")
+    @nuri.foundation.core.annotation.SensitiveOperation("사용자 정보 수정")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#updateUser')")
     public ResponseEntity<ApiResponse<Void>> updateUser(
             @PathVariable String userId,

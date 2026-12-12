@@ -26,7 +26,8 @@ it('ends a continuously trickling logout response and expires local cookies', as
     const response = await POST(new NextRequest('https://example.test/api/auth/logout', { method: 'POST' }));
     expect(performance.now() - started).toBeLessThan(19_000);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ success: true, data: { cleared: true } });
+    // 기한을 넘긴 요청은 서버에서 처리됐을 수도 있다 — '실패'가 아니라 '확인하지 못함'이다.
+    expect(await response.json()).toEqual({ success: true, data: { cleared: true, serverLogout: 'unconfirmed' } });
     for (const name of ['accessToken', 'refreshToken', 'session_exp', 'mfa_challenge', 'mfa_reauth']) {
       expect(response.headers.getSetCookie()).toContainEqual(expect.stringMatching(new RegExp(`^${name}=;.*Expires=Thu, 01 Jan 1970`, 'i')));
     }

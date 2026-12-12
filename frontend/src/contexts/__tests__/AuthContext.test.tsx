@@ -275,7 +275,7 @@ describe('AuthContext', () => {
   it('[결정 17] 로그인·로그아웃을 다른 탭에 알린다', async () => {
     vi.mocked(authService.getCurrentUser).mockResolvedValue({ id: 'test', name: 'Test', groups: [], permissions: [], authorizationVersion: 'v1' });
     vi.mocked(authService.login).mockResolvedValue({ role: 'USER' } as never);
-    vi.mocked(authService.logout).mockResolvedValue(undefined);
+    vi.mocked(authService.logout).mockResolvedValue('confirmed');
     const { result } = renderHook(() => useAuth(), { wrapper });
     await act(async () => { await result.current.login({ id: 'test', password: 'password' }); });
     expect(sessionBroadcast.announce).toHaveBeenCalledWith({ type: 'signed-in' });
@@ -431,7 +431,7 @@ describe('AuthContext', () => {
   it('does not restore a logged-out account from a delayed identity response', async () => {
     let finish!: (value: Awaited<ReturnType<typeof authService.getCurrentUser>>) => void;
     vi.mocked(authService.getCurrentUser).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    vi.mocked(authService.logout).mockResolvedValue();
+    vi.mocked(authService.logout).mockResolvedValue('confirmed');
     const { result } = renderHook(() => useAuth(), { wrapper });
     await act(async () => result.current.logout());
     await act(async () => finish({ id: 'previous', name: 'Previous', groups: ['ADMIN'], permissions: ['EXAMPLE_UPDATE'], authorizationVersion: 'old' }));

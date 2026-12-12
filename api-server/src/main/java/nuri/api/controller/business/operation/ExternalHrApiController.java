@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import nuri.foundation.core.annotation.PrivacyAccess;
+import nuri.foundation.core.annotation.SensitiveOperation;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.event.ExternalHrService;
@@ -58,6 +59,7 @@ public class ExternalHrApiController {
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(ref = "#/components/schemas/ApiResponseVoid")))
     })
+    @SensitiveOperation("외부인사 등록")
     @PostMapping
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.ExternalHrApiController#createExternalHr')")
@@ -70,6 +72,7 @@ public class ExternalHrApiController {
      * 식별자는 복합키(evnt_sn, otsd_hr_id)라 경로에 둘 다 싣는다.
      */
     @Operation(summary = "외부인사 수정", description = "외부인사 정보를 수정한다. 식별자(evntSn·otsdHrId)는 바꾸지 않는다.")
+    @SensitiveOperation("외부인사 수정")
     @PutMapping("/{evntSn}/{otsdHrId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.ExternalHrApiController#updateExternalHr')")
     public ResponseEntity<ApiResponse<ExternalHrDto>> updateExternalHr(
@@ -80,6 +83,7 @@ public class ExternalHrApiController {
     }
 
     @Operation(summary = "외부인사 삭제", description = "외부인사 정보를 삭제한다.")
+    @SensitiveOperation("외부인사 삭제")
     @DeleteMapping("/{evntSn}/{otsdHrId}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.operation.ExternalHrApiController#deleteExternalHr')")
     public ResponseEntity<ApiResponse<Void>> deleteExternalHr(

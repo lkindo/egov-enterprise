@@ -103,12 +103,12 @@ describe('authService', () => {
       .rejects.toThrow('로그인 응답이 올바르지 않습니다.');
   });
 
-  it('logout should call the local auth BFF and parse its strict response', async () => {
+  it('logout should call the local auth BFF and return whether the server-side logout was confirmed', async () => {
     mockedPost.mockResolvedValue({
-      data: { success: true, data: { cleared: true } },
+      data: { success: true, data: { cleared: true, serverLogout: 'unconfirmed' } },
     });
 
-    await authService.logout();
+    await expect(authService.logout()).resolves.toBe('unconfirmed');
 
     expect(mockedPost).toHaveBeenCalledWith('/api/auth/logout', undefined, {
       baseURL: '',
@@ -119,10 +119,10 @@ describe('authService', () => {
 
   it('logout with localOnly sends X-Logout-Scope: local to the local auth BFF', async () => {
     mockedPost.mockResolvedValue({
-      data: { success: true, data: { cleared: true } },
+      data: { success: true, data: { cleared: true, serverLogout: 'not-requested' } },
     });
 
-    await authService.logout({ localOnly: true });
+    await expect(authService.logout({ localOnly: true })).resolves.toBe('not-requested');
 
     expect(mockedPost).toHaveBeenCalledWith('/api/auth/logout', undefined, {
       baseURL: '',
@@ -136,7 +136,7 @@ describe('authService', () => {
     mockedPost.mockResolvedValue({
       data: {
         success: true,
-        data: { cleared: true, token: 'must-not-enter-js-state' },
+        data: { cleared: true, serverLogout: 'confirmed', token: 'must-not-enter-js-state' },
       },
     });
 
