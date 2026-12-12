@@ -146,4 +146,28 @@ describe('OnlinePollAdminClient validation', () => {
     resolveCreate();
     await waitFor(() => expect(mocks.success).toHaveBeenCalled());
   });
+
+  // 새 투표는 참여 목록에도 나온다 — 관리 목록만 다시 읽으면 참여 화면이 남은 캐시로 새 투표 없이 그려진다.
+  it('등록에 성공하면 관리 목록과 참여 목록을 함께 다시 읽는다', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    render(
+      <QueryClientProvider client={queryClient}>
+        <OnlinePollAdminClient />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /신규 설문 등록/ }));
+    const dialog = screen.getByRole('region', { name: '신규 설문 등록' });
+    fireEvent.change(within(dialog).getByLabelText('설문명'), { target: { value: '새 투표' } });
+    fireEvent.change(within(dialog).getByLabelText('선택 항목 1 내용'), { target: { value: '찬성' } });
+    fireEvent.change(within(dialog).getByLabelText('선택 항목 2 내용'), { target: { value: '반대' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /설문 등록/ }));
+
+    await waitFor(() => expect(mocks.success).toHaveBeenCalledWith('새 설문을 등록했습니다.'));
+    await waitFor(() => {
+      const keys = invalidate.mock.calls.map((call) => JSON.stringify(call[0]?.queryKey));
+      expect(keys).toContain(JSON.stringify(['admin-online-polls']));
+      expect(keys).toContain(JSON.stringify(['polls', 'participate']));
+    });
+  });
 });

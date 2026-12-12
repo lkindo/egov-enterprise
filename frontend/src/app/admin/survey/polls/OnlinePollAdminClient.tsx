@@ -177,6 +177,12 @@ export default function OnlinePollAdminClient() {
     }));
   };
 
+  /** 등록·이름·기간·폐기 여부·삭제가 바뀌면 관리 목록과 참여 목록이 함께 낡는다. */
+  const refreshPollLists = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: surveyKeys.adminOnlinePollsRoot }),
+    queryClient.invalidateQueries({ queryKey: surveyKeys.pollParticipateRoot }),
+  ]);
+
   const handleAdd = async () => {
     if (savingRef.current || !canCreate) return;
     const validated = validation.validate({
@@ -195,7 +201,7 @@ export default function OnlinePollAdminClient() {
       setIsAddOpen(false);
       setNewPoll(emptyPoll());
       validation.setFormErrors({}, false);
-      await refetch();
+      await refreshPollLists();
     } catch (e) {
       const fieldErrors = extractFieldErrors(e);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
@@ -211,12 +217,6 @@ export default function OnlinePollAdminClient() {
   const deleteFlight = useSingleFlight<number>();
   // 토스트는 사라진다 — 되돌릴 수 없는 동작이 왜 실패했는지는 화면에도 남긴다.
   const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  /** 이름·기간·폐기 여부가 바뀌면 관리 목록과 참여 목록이 함께 낡는다. */
-  const refreshPollLists = () => Promise.all([
-    queryClient.invalidateQueries({ queryKey: surveyKeys.adminOnlinePollsRoot }),
-    queryClient.invalidateQueries({ queryKey: surveyKeys.pollParticipateRoot }),
-  ]);
 
   /**
    * 투표 삭제. 되돌릴 수 없다 — 서버가 투표 결과를 먼저 지운다(OnlinePollService#deletePoll). 진행을 멈추기만 하려면
