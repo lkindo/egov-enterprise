@@ -356,16 +356,16 @@ export default function IntelligenceHubClient({
         </>
       }
       filter={
-        <div className="flex flex-wrap items-end gap-4">
-          {activeTab === 'USER_STATS' && <UserSeriesPicker value={userSeries} onChange={setUserSeries} />}
-          <div className="space-y-1">
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-end gap-4">
+            {activeTab === 'USER_STATS' && <UserSeriesPicker value={userSeries} onChange={setUserSeries} />}
             <PeriodFilter label="집계 기간" value={period} onChange={setPeriod} presets={['1d', '1w', '1m']} />
-            {periodTooLong && (
-              <p role="status" className="text-xs text-destructive-emphasis">
-                조회 기간은 최대 {MAX_PERIOD_DAYS}일입니다. 기간을 줄이기 전까지 최근 1개월을 집계합니다.
-              </p>
-            )}
           </div>
+          {periodTooLong && (
+            <p role="status" className="text-xs text-destructive-emphasis">
+              조회 기간은 최대 {MAX_PERIOD_DAYS}일입니다. 기간을 줄이기 전까지 최근 1개월을 집계합니다.
+            </p>
+          )}
         </div>
       }
       summary={

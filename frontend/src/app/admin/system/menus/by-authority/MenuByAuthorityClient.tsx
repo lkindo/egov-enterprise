@@ -278,7 +278,7 @@ export default function MenuByAuthorityClient({ authorsPromise }: MenuByAuthorit
               권한 그룹
             </label>
             <Select value={selectedAuthority} onValueChange={setSelectedAuthority}>
-              <SelectTrigger id="authority-select" className="h-[var(--filter-control-h)] text-[length:var(--font-size-body)]">
+              <SelectTrigger id="authority-select" className="text-[length:var(--font-size-body)]">
                 <SelectValue placeholder="권한 그룹을 선택하세요" />
               </SelectTrigger>
               <SelectContent>
