@@ -10,15 +10,16 @@ import { Button } from '@/components/ui/button';
 import { Loader2, ArrowLeft, User, Calendar, MessageSquare } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { failureMessage } from '@/lib/safe-error-log';
+import { toSeoulDisplayDateTime } from '@/lib/format-date';
 
 export default function SurveyResponseDetailClient({ srvyRspnsSn }: { srvyRspnsSn: number }) {
     // [2026-10-01] 응답 목록에서 왔으면 뒤로 가 조건을 살리고, 딥링크면 응답 목록으로 간다.
     const returnToList = useReturnToList({ fallback: '/survey/response', origins: ['/survey/response', '/admin/survey/hub'] });
 
-    const { data: response, isLoading, isError, error } = useQuery({
+    // 재시도는 앱 기본 규칙을 따른다 — 없는 응답·권한 없음(4xx)을 한 번 더 보내 오류 안내를 늦추지 않는다.
+    const { data: response, isLoading, isError, error, refetch } = useQuery({
         queryKey: surveyKeys.responseDetail(srvyRspnsSn),
         queryFn: () => getQustnrRespondInfoDetail(srvyRspnsSn),
-        retry: 1
     });
 
     if (isLoading) {
@@ -37,7 +38,10 @@ export default function SurveyResponseDetailClient({ srvyRspnsSn }: { srvyRspnsS
                 <h1 className="bg-destructive/10 text-destructive-emphasis p-4 rounded-lg inline-block">
                     {failureMessage(error, '데이터를 불러오지 못했습니다.')}
                 </h1>
-                <Button onClick={returnToList}>목록으로</Button>
+                <div className="flex justify-center gap-2">
+                    <Button variant="outline" onClick={() => void refetch()}>다시 시도</Button>
+                    <Button onClick={returnToList}>목록으로</Button>
+                </div>
             </div>
         );
     }
@@ -67,7 +71,7 @@ export default function SurveyResponseDetailClient({ srvyRspnsSn }: { srvyRspnsS
                         <div className="space-y-4 pt-4 border-t border-white/10">
                             <div className="flex items-center gap-3">
                                 <Calendar className="w-4 h-4 text-primary" />
-                                <span className="text-sm font-medium">{response?.crtDt}</span>
+                                <span className="text-sm font-medium">{toSeoulDisplayDateTime(response?.crtDt)}</span>
                             </div>
                             {/*
                               [2026-08-29] '검증된 응답' 배지 제거.
