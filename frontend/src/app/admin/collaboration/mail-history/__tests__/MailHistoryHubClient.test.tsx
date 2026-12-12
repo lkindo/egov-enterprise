@@ -437,6 +437,23 @@ describe('MailHistoryHubClient A2 master-detail 계약', () => {
     fireEvent.click(screen.getByRole('button', { name: '발신 이력 새로고침' }));
     await waitFor(() => expect(mocks.getSentMails).toHaveBeenCalledTimes(2));
   });
+
+  it('돋보기 아이콘은 필터 셀렉트가 아닌 검색 입력칸 전용 relative 래퍼 안에 배치한다', async () => {
+    renderClient();
+    await screen.findByRole('button', { name: '월간 운영 보고 발신 이력 상세 열기' });
+
+    const searchInput = screen.getByRole('textbox', { name: '메일 검색' });
+    const searchFieldSelect = screen.getByRole('combobox', { name: '검색 대상' });
+    const resultFilterSelect = screen.getByRole('combobox', { name: '발송 결과' });
+
+    const searchWrapper = searchInput.parentElement;
+    expect(searchWrapper).not.toBeNull();
+    expect(searchWrapper).toHaveClass('relative');
+    expect(searchWrapper?.querySelector('[data-testid="icon-search"][aria-hidden="true"]')).not.toBeNull();
+    expect(searchWrapper).not.toContainElement(searchFieldSelect);
+    expect(searchWrapper).not.toContainElement(resultFilterSelect);
+    expect(searchWrapper?.children).toHaveLength(2);
+  });
 });
 
 /*
