@@ -39,7 +39,8 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
   ),
 }));
 
-type Page = { list: { adbkSn: number; adbkNm: string }[]; total: number; totalPage: number };
+type Row = { adbkSn: number; adbkNm: string; rlsScopeCd: string; wrterId: string; crtDt: string };
+type Page = { list: Row[]; total: number; totalPage: number };
 
 function deferredPage() {
   let resolve!: (value: Page) => void;
@@ -48,7 +49,11 @@ function deferredPage() {
   return { promise, resolve, reject };
 }
 
-const page = (adbkSn: number, adbkNm: string): Page => ({ list: [{ adbkSn, adbkNm }], total: 30, totalPage: 3 });
+const page = (adbkSn: number, adbkNm: string): Page => ({
+  list: [{ adbkSn, adbkNm, rlsScopeCd: 'PRIVATE', wrterId: 'user', crtDt: '2026-12-01T09:00:00' }],
+  total: 30,
+  totalPage: 3,
+});
 
 async function renderWithTwoPendingRequests() {
   const second = deferredPage();
