@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   participatePoll: vi.fn(),
   // 공용 확인 대화상자(useConfirm). 기본은 '투표 제출' 을 누른 것으로 답한다 — 아래 확인 시험이 취소를 따로 본다.
   confirm: vi.fn(async (_options: { title?: string; message?: string; confirmText?: string }) => true),
+  // 실제 useToast 처럼 렌더 사이에 같은 객체를 돌려준다 — 새 객체면 목록 조회 effect 가 렌더마다 다시 돈다.
+  toastApi: { toast: vi.fn(), success: vi.fn(), error: vi.fn() },
 }));
 
 vi.mock('@/services/business/user/poll/PollUserService', () => ({
@@ -35,11 +37,7 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
 }));
 vi.mock('@/lib/hooks/use-today-ymd', () => ({ useTodayStorageYmd: () => '20260926' }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
-// 실제 useToast 처럼 렌더 사이에 같은 객체를 돌려준다 — 새 객체면 목록 조회 effect 가 렌더마다 다시 돈다.
-vi.mock('@/app/components/ui/toast', () => {
-  const stable = { toast: vi.fn(), success: vi.fn(), error: vi.fn() };
-  return { useToast: () => stable };
-});
+vi.mock('@/app/components/ui/toast', () => ({ useToast: () => mocks.toastApi }));
 vi.mock('@/app/components/layout/page-header', () => ({
   PageHeader: ({ title, breadcrumbs }: { title: string; breadcrumbs?: { label: string }[] }) => (
     <header>
@@ -281,6 +279,92 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
       expect(mocks.participatePoll).toHaveBeenCalledTimes(1);
       view.unmount();
     }
+  });
+});
+
+/**
+ * 참여는 반영됐는데 집계를 다시 읽는 GET 이 늦거나 실패하면, 참여 전에 읽은 항목(득표 null)이 '집계 비공개'로 보였고
+ * 실패는 투표 오류처럼 알렸다. 참여 완료·집계 조회 중·조회 실패·실제 비공개를 따로 말하고, 다시 불러오기는 GET 만 부른다.
+ */
+describe('참여 뒤 집계 다시 읽기', () => {
+  const hidden = [{ pollSn: 1, pollArtclSn: 11, pollArtclNm: '찬성', pollIemCo: null }];
+  const revealed = [{ ...hidden[0], pollIemCo: 4 }];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.confirm.mockImplementation(async () => true);
+    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }], total: 1 });
+  });
+
+  async function voteForAgreement() {
+    render(<OnlinePollParticipateClient />);
+    fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: '찬성' }));
+    fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
+  }
+
+  it('다시 읽는 동안에는 비공개가 아니라 불러오는 중이라고 말한다', async () => {
+    const refresh = deferred<typeof revealed>();
+    mocks.getPollItemList.mockResolvedValueOnce(hidden).mockReturnValueOnce(refresh.promise);
+    mocks.participatePoll.mockResolvedValue(undefined);
+    await voteForAgreement();
+
+    expect(await screen.findByRole('status')).toHaveTextContent('집계를 불러오는 중입니다…');
+    expect(screen.getByText('참여 완료')).toBeInTheDocument();
+    expect(screen.getByText('집계 불러오는 중')).toBeInTheDocument();
+    expect(screen.queryByText('집계 비공개')).toBeNull();
+
+    await act(async () => { refresh.resolve(revealed); });
+    expect(screen.getByText('4표')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('다시 읽지 못하면 투표 오류가 아니라 집계 조회 실패로 알리고, 다시 불러오기는 투표를 다시 보내지 않는다', async () => {
+    mocks.getPollItemList.mockResolvedValueOnce(hidden)
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce(revealed);
+    mocks.participatePoll.mockResolvedValue(undefined);
+    await voteForAgreement();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('참여는 반영되어 있습니다. 집계를 불러오지 못했습니다.');
+    expect(screen.getByText('참여 완료')).toBeInTheDocument();
+    expect(screen.getByText('집계 확인 못 함')).toBeInTheDocument();
+    expect(screen.queryByText('집계 비공개')).toBeNull();
+    expect(mocks.toastApi.success).toHaveBeenCalledWith('투표가 성공적으로 반영되었습니다.');
+    expect(mocks.toastApi.error).not.toHaveBeenCalled();
+    // 집계 조회 실패를 전역 오류 알림으로 겹쳐 띄우지 않는다.
+    expect(mocks.getPollItemList).toHaveBeenNthCalledWith(2, 1, expect.objectContaining({ suppressErrorToast: true }));
+
+    fireEvent.click(within(alert).getByRole('button', { name: '집계 다시 불러오기' }));
+    expect(await screen.findByText('4표')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(mocks.participatePoll).toHaveBeenCalledTimes(1);
+    expect(mocks.getPollItemList).toHaveBeenCalledTimes(3);
+  });
+
+  it('다른 창에서 이미 참여했으면 결과로 바꾸고 참여 전에 읽은 항목 대신 집계를 다시 읽는다', async () => {
+    mocks.getPollItemList.mockResolvedValueOnce(hidden).mockResolvedValueOnce(revealed);
+    mocks.participatePoll.mockRejectedValue({ response: { status: 400, data: { message: '이미 참여한 투표입니다.' } } });
+    await voteForAgreement();
+
+    expect(await screen.findByText('4표')).toBeInTheDocument();
+    expect(screen.getByText('참여 완료')).toBeInTheDocument();
+    expect(screen.queryByText('집계 비공개')).toBeNull();
+    expect(screen.queryByRole('button', { name: /투표 제출하기/ })).toBeNull();
+    expect(mocks.toastApi.error).toHaveBeenCalledWith('이미 참여한 투표입니다.');
+    expect(mocks.getPollItemList).toHaveBeenCalledTimes(2);
+  });
+
+  it('다시 읽은 집계가 실제로 비공개면 그대로 비공개라고 말한다', async () => {
+    mocks.getPollItemList.mockResolvedValue(hidden);
+    mocks.participatePoll.mockResolvedValue(undefined);
+    await voteForAgreement();
+
+    await waitFor(() => expect(mocks.getPollItemList).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('집계 비공개')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 
