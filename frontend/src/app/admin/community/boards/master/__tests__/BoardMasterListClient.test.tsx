@@ -374,6 +374,22 @@ describe('BoardMasterListClient', () => {
       expect(screen.queryByText(/메뉴 연결 조건은 이 페이지/)).toBeNull();
       expect(screen.getByRole('combobox', { name: '메뉴 연결' })).toHaveValue('');
     });
+
+    it('메뉴 연결 안내 문구는 조회 조건 한 줄 정렬을 깨지 않도록 폼 바깥 아래에 두고 aria-describedby 로 연결한다', () => {
+      mocks.access = READY_ACCESS;
+      render(<BoardMasterListClient />);
+
+      const useField = screen.getByRole('combobox', { name: '게시판 사용' }).parentElement;
+      const menuSelect = screen.getByRole('combobox', { name: '메뉴 연결' });
+      const menuField = menuSelect.parentElement;
+      const help = document.getElementById('board-master-menu-filter-help');
+
+      expect(help).not.toBeNull();
+      expect(menuSelect).toHaveAccessibleDescription('메뉴 연결 조건은 현재 페이지의 게시판만 거릅니다.');
+      expect(menuField).not.toContainElement(help);
+      expect(menuField?.children).toHaveLength(useField?.children.length ?? 0);
+      expect(screen.getByRole('search')).not.toContainElement(help);
+    });
   });
 
   it('게시판이 한 페이지를 넘으면 페이저로 다음 페이지를 조회하고, 검색은 첫 페이지로 돌아간다', async () => {

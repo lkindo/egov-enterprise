@@ -381,44 +381,46 @@ export function BoardMasterListClient() {
       filter={
         /*
           서버의 검색 축은 게시판명(bbsTtl) 하나다 — bbsId 축은 없다.
-          [2026-10-23 ADR-0040 §5.2] 게시판 사용 조건(전체·사용·사용 안 함)도 `조회`·Enter 로 함께 적용한다.
-          [2026-10-26 ADR-0043, G4] 메뉴 연결 조건도 `조회` 로 적용하지만 서버 조건이 아니다 — 현재 페이지의 행만 거른다.
+          게시판 사용 조건(전체·사용·사용 안 함)은 `조회`·Enter 로 서버에 함께 적용하고,
+          메뉴 연결 조건은 현재 페이지의 행만 거른다. 안내 문구는 조회 바의 하단 기준선(items-end) 정렬을 유지하도록 폼 아래에 둔다.
         */
-        <KeywordFilter
-          label="게시판명"
-          placeholder="게시판명 검색"
-          value={searchWrd}
-          onSearch={(keyword) => { setPage(1); setSearchWrd(keyword); setUseFilter(useDraft); setMenuFilter(menuDraft); }}
-          onReset={() => { setPage(1); setSearchWrd(''); setUseDraft(''); setUseFilter(''); setMenuDraft(''); setMenuFilter(''); }}
-        >
-          <div className="space-y-1">
-            <label htmlFor="board-master-use-filter" className="block text-[length:var(--font-size-body)] font-medium">게시판 사용</label>
-            <NativeSelect
-              id="board-master-use-filter"
-              value={useDraft}
-              onChange={(event) => setUseDraft(event.target.value as UseFilter)}
-              className="bg-card"
-            >
-              {USE_FILTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </NativeSelect>
-          </div>
-          <div className="space-y-1">
-            <label htmlFor="board-master-menu-filter" className="block text-[length:var(--font-size-body)] font-medium">메뉴 연결</label>
-            <NativeSelect
-              id="board-master-menu-filter"
-              value={menuFilterUnavailable ? '' : menuDraft}
-              onChange={(event) => setMenuDraft(event.target.value as MenuFilter)}
-              disabled={menuFilterUnavailable}
-              aria-describedby="board-master-menu-filter-help"
-              className="bg-card disabled:opacity-60"
-            >
-              {MENU_FILTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </NativeSelect>
-            <p id="board-master-menu-filter-help" className="text-xs text-muted-foreground">
-              {menuFilterUnavailable ? '메뉴 원장을 볼 권한이 없어 거를 수 없습니다.' : '현재 페이지의 게시판만 거릅니다.'}
-            </p>
-          </div>
-        </KeywordFilter>
+        <div className="space-y-2">
+          <KeywordFilter
+            label="게시판명"
+            placeholder="게시판명 검색"
+            value={searchWrd}
+            onSearch={(keyword) => { setPage(1); setSearchWrd(keyword); setUseFilter(useDraft); setMenuFilter(menuDraft); }}
+            onReset={() => { setPage(1); setSearchWrd(''); setUseDraft(''); setUseFilter(''); setMenuDraft(''); setMenuFilter(''); }}
+          >
+            <div className="space-y-1">
+              <label htmlFor="board-master-use-filter" className="block text-[length:var(--font-size-body)] font-medium">게시판 사용</label>
+              <NativeSelect
+                id="board-master-use-filter"
+                value={useDraft}
+                onChange={(event) => setUseDraft(event.target.value as UseFilter)}
+                className="bg-card"
+              >
+                {USE_FILTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </NativeSelect>
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="board-master-menu-filter" className="block text-[length:var(--font-size-body)] font-medium">메뉴 연결</label>
+              <NativeSelect
+                id="board-master-menu-filter"
+                value={menuFilterUnavailable ? '' : menuDraft}
+                onChange={(event) => setMenuDraft(event.target.value as MenuFilter)}
+                disabled={menuFilterUnavailable}
+                aria-describedby="board-master-menu-filter-help"
+                className="bg-card disabled:opacity-60"
+              >
+                {MENU_FILTER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </NativeSelect>
+            </div>
+          </KeywordFilter>
+          <p id="board-master-menu-filter-help" className="text-xs text-muted-foreground">
+            {menuFilterUnavailable ? '메뉴 원장을 볼 권한이 없어 거를 수 없습니다.' : '메뉴 연결 조건은 현재 페이지의 게시판만 거릅니다.'}
+          </p>
+        </div>
       }
       toolbarActions={
         /* 값은 모두 서버 응답에서 파생된다. 페이지로 나눠 받으므로 사용·사용 안 함 수는 이 페이지의 행만 센다. */

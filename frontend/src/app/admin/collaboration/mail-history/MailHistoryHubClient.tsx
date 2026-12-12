@@ -264,41 +264,44 @@ export default function MailHistoryHubClient() {
       masterTitle="발신 이력"
       masterDescription={masterDescription}
       masterTools={(
-        <div className="relative w-full min-w-52">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            ref={searchInputRef}
-            aria-label="메일 검색"
-            value={searchKeyword}
-            onChange={(event) => handleSearchChange(event.target.value)}
-            className="pl-9"
-            placeholder={searchField === '3' ? '발신자 이름 검색' : '메일 제목 검색'}
-          />
-          {/* [2026-09-26 DIP V4] 발신자 칸에 이름이 저장되므로 발신자로도 찾는다. 이전 이력은 식별자가 남아 있어
-              이름으로 찾아지지 않는다. */}
-          <NativeSelect
-            aria-label="검색 대상"
-            value={searchField}
-            onChange={(event) => handleSearchFieldChange(event.target.value === '3' ? '3' : '1')}
-            className="mt-2 h-[var(--control-h-sm)] px-2 text-xs"
-          >
-            <option value="1">제목</option>
-            <option value="3">발신자</option>
-          </NativeSelect>
-          <NativeSelect
-            aria-label="발송 결과"
-            value={resultFilter}
-            onChange={(event) => handleResultFilterChange(event.target.value)}
-            className="ml-2 mt-2 h-[var(--control-h-sm)] px-2 text-xs"
-          >
-            <option value="">결과 전체</option>
-            <option value="F">실패만</option>
-            <option value="P">대기만</option>
-            <option value="S">성공만</option>
-          </NativeSelect>
+        <div className="w-full min-w-52 space-y-2">
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              ref={searchInputRef}
+              aria-label="메일 검색"
+              value={searchKeyword}
+              onChange={(event) => handleSearchChange(event.target.value)}
+              className="pl-9"
+              placeholder={searchField === '3' ? '발신자 이름 검색' : '메일 제목 검색'}
+            />
+          </div>
+          {/* 발신자 칸에 이름이 저장되므로 발신자로도 찾는다. 이전 이력은 식별자가 남아 있어 이름으로 찾아지지 않는다. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <NativeSelect
+              aria-label="검색 대상"
+              value={searchField}
+              onChange={(event) => handleSearchFieldChange(event.target.value === '3' ? '3' : '1')}
+              className="h-[var(--control-h-sm)] px-2 text-xs"
+            >
+              <option value="1">제목</option>
+              <option value="3">발신자</option>
+            </NativeSelect>
+            <NativeSelect
+              aria-label="발송 결과"
+              value={resultFilter}
+              onChange={(event) => handleResultFilterChange(event.target.value)}
+              className="h-[var(--control-h-sm)] px-2 text-xs"
+            >
+              <option value="">결과 전체</option>
+              <option value="F">실패만</option>
+              <option value="P">대기만</option>
+              <option value="S">성공만</option>
+            </NativeSelect>
+          </div>
         </div>
       )}
       master={(
