@@ -493,6 +493,17 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     setTemporaryDraft(undefined); setTemporaryConflict(false); setServerError(''); setEdited(true);
     setTemporaryNotice('임시저장과의 연결을 끊었습니다. 다시 임시저장하면 새 임시저장이 되고, 상신하면 새 문서로 올라갑니다.');
   };
+  /**
+   * 지운 임시저장의 첨부 묶음이 서버에서 함께 수거됐는지 본다. 다른 임시저장이 같은 묶음을 쓰면 남는다.
+   * 사라졌다고 확인될 때(404·빈 목록)만 'discarded' — 권한·연결 실패는 알 수 없으므로 붙인 채로 두고 'unknown' 으로 알린다.
+   */
+  const attachmentState = async (atchFileSn: number): Promise<'discarded' | 'kept' | 'unknown'> => {
+    try {
+      return (await fileService.getFileList(atchFileSn, { suppressErrorToast: true })).length === 0 ? 'discarded' : 'kept';
+    } catch (error: unknown) {
+      return responseError(error).status === 404 ? 'discarded' : 'unknown';
+    }
+  };
   /** 임시저장 삭제. 확인을 받고 한 번만 지운다. 이어 쓰던 것을 지우면 입력은 남기고 연결만 끊는다. */
   const handleDeleteTemporary = async (summary: ApprovalTemporaryDraftSummary) => {
     const temporaryDraftSn = summary.temporaryDraftSn;
@@ -500,9 +511,11 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     pendingRef.current = true;
     try {
       const attached = temporaryDraft?.temporaryDraftSn === temporaryDraftSn;
+      // 서버는 지운 임시저장의 첨부 묶음을 다른 업무가 쓰지 않으면 함께 수거한다 — 이어 쓰던 창의 첨부가 그 묶음일 수 있다.
+      const attachedFiles = attached ? attachment : undefined;
       const ok = await askConfirm({
         title: '임시저장 삭제',
-        message: `‘${temporaryName(summary)}’ 임시저장을 지웁니다. 지운 임시저장은 되살릴 수 없습니다.${attached ? ' 지금 작성 중인 내용은 그대로 남고 임시저장과의 연결만 끊깁니다.' : ''}`,
+        message: `‘${temporaryName(summary)}’ 임시저장을 지웁니다. 지운 임시저장은 되살릴 수 없습니다.${attached ? ' 지금 작성 중인 내용은 그대로 남고 임시저장과의 연결만 끊깁니다.' : ''}${typeof attachedFiles === 'number' ? ' 이 임시저장에 붙여 둔 첨부 파일은 다른 곳에서 쓰지 않으면 함께 지워집니다.' : ''}`,
         confirmText: '임시저장 삭제',
         variant: 'destructive',
       });
@@ -510,7 +523,11 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       setDeletingDraftSn(temporaryDraftSn);
       await deleteTemporaryMutation.mutateAsync(temporaryDraftSn);
       if (attached) { setTemporaryDraft(undefined); setTemporaryConflict(false); setEdited(true); }
-      setTemporaryNotice(`‘${temporaryName(summary)}’ 임시저장을 지웠습니다.`);
+      const files = typeof attachedFiles === 'number' ? await attachmentState(attachedFiles) : 'kept';
+      if (files === 'discarded') setAttachment(undefined);
+      setTemporaryNotice(`‘${temporaryName(summary)}’ 임시저장을 지웠습니다.${files === 'discarded'
+        ? ' 붙여 둔 첨부 파일도 함께 지워졌습니다. 필요하면 파일을 다시 골라 주세요.'
+        : files === 'unknown' ? ' 붙여 둔 첨부 파일이 남았는지 확인하지 못했습니다. 저장하거나 상신할 때 첨부를 찾지 못하면 파일을 다시 골라 주세요.' : ''}`);
     } catch (error: unknown) {
       setServerError(responseError(error).status === 404
         ? '임시저장을 찾을 수 없습니다. 다른 곳에서 상신했거나 이미 지웠을 수 있습니다. 목록을 다시 불러왔습니다.'
@@ -740,7 +757,7 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
               {emptyStageCount > 0 && lineStarted && <p className="text-muted-foreground">결재자가 없는 단계는 임시저장하지 않습니다.</p>}
               {temporaryFull && <p className="text-muted-foreground">임시저장은 {TEMPORARY_DRAFT_LIMIT}건까지 둘 수 있습니다. 내용 작성 단계의 ‘임시저장한 기안’ 목록에서 쓰지 않는 임시저장을 지워야 새로 저장할 수 있습니다.</p>}
             </div>}
-            <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="ghost" onClick={close}>취소</Button>{step > 0 && <Button type="button" variant="outline" onClick={goBack}>이전</Button>}{canSaveTemporary && <Button type="button" variant="outline" disabled={savingTemporary || submitting || temporaryConflict || temporaryFull} aria-busy={savingTemporary || undefined} onClick={() => { void handleSaveTemporary(); }}><Save aria-hidden="true" />{savingTemporary ? '기안 임시저장 중…' : '기안 임시저장'}</Button>}<Button type="submit" disabled={!hasTaskTypes || submitting || needsReview || (step === 2 && (Boolean(blockedMessage) || Boolean(refereeBlockedMessage) || temporaryConflict))} aria-busy={submitting || undefined}>{submitting ? '상신 중…' : step === 2 ? resubmission ? '새 차수로 재상신' : '결재 상신' : '다음'}</Button></div>
+            <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="ghost" onClick={close}>취소</Button>{step > 0 && <Button type="button" variant="outline" onClick={goBack}>이전</Button>}{canSaveTemporary && <Button type="button" variant="outline" disabled={savingTemporary || submitting || deletingDraftSn !== null || temporaryConflict || temporaryFull} aria-busy={savingTemporary || undefined} onClick={() => { void handleSaveTemporary(); }}><Save aria-hidden="true" />{savingTemporary ? '기안 임시저장 중…' : '기안 임시저장'}</Button>}<Button type="submit" disabled={!hasTaskTypes || submitting || deletingDraftSn !== null || needsReview || (step === 2 && (Boolean(blockedMessage) || Boolean(refereeBlockedMessage) || temporaryConflict))} aria-busy={submitting || undefined}>{submitting ? '상신 중…' : step === 2 ? resubmission ? '새 차수로 재상신' : '결재 상신' : '다음'}</Button></div>
           </div>
         </fieldset>
       </form>

@@ -411,7 +411,7 @@ public class UserService extends BaseAbstractService {
                                 throw new BusinessException(UserErrorCode.INVALID_PASSWORD);
                         }
                         // 같은 값으로 바꾸면 임시 비밀번호 표시만 지워져 강제 변경을 건너뛴다. 잠금 판정 뒤에 본다 — 앞에 두면 잠긴 동안에도
-                        //   '현재=새 비밀번호' 대입의 400 이 정답을, 401 이 오답을 알린다.
+                        //   '현재=새 비밀번호' 대입의 C001 이 정답을, U003 이 오답을 알린다.
                         if (oldPassword.equals(newPassword)) {
                                 throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "새 비밀번호는 현재 비밀번호와 달라야 합니다.");
                         }
