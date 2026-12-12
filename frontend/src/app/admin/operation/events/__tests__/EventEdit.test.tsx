@@ -13,7 +13,7 @@
  * 그래서 저장 payload 가 원본을 보존하는지를 이 계약의 중심에 둔다.
  */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import EventManagementClient from '../EventManagementClient';
@@ -156,6 +156,105 @@ describe('행사 수정', () => {
 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('불러오지 못했습니다.', 'error'));
     expect(mocks.updateEvent).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * 상세 조회는 창을 연 뒤에 끝난다. 그 사이 창을 닫고 다른 일을 시작했으면 늦게 온 응답은 지금 창과 무관하다 —
+ * 그 응답이 등록 창을 수정 창으로 바꾸면 저장이 다른 행사를 덮어쓴다.
+ */
+describe('행사 — 늦게 온 상세 응답', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getEvent.mockReset();
+    mocks.getEvents.mockResolvedValue({ list: [ROW], total: 1, totalPage: 1 });
+    mocks.createEvent.mockResolvedValue(undefined);
+    mocks.updateEvent.mockResolvedValue(undefined);
+    mocks.confirm.mockResolvedValue(true);
+  });
+
+  function deferredDetail() {
+    let resolve!: (detail: typeof DETAIL) => void;
+    let reject!: (reason: unknown) => void;
+    mocks.getEvent.mockReturnValueOnce(new Promise<typeof DETAIL>((res, rej) => { resolve = res; reject = rej; }));
+    return { resolve, reject };
+  }
+
+  it('등록을 연 뒤에 온 상세 응답은 등록 창을 그 행사의 수정 창으로 바꾸지 않는다', async () => {
+    const first = deferredDetail();
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '가을 워크숍 수정' }));
+    await screen.findByText('행사 정보를 불러오는 중입니다…');
+    fireEvent.click(screen.getAllByRole('button', { name: /행사 등록$/ })[0]!);
+    await screen.findByText('행사 기본 정보를 입력해 주세요.');
+
+    await act(async () => { first.resolve(DETAIL); });
+
+    expect(screen.getByText('행사 기본 정보를 입력해 주세요.')).toBeVisible();
+    expect(screen.queryByDisplayValue('가을 워크숍')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /변경 사항 저장/ })).not.toBeInTheDocument();
+  });
+
+  it('창을 닫은 뒤에 온 조회 실패는 알리지 않는다', async () => {
+    const first = deferredDetail();
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '가을 워크숍 수정' }));
+    await screen.findByText('행사 정보를 불러오는 중입니다…');
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+
+    await act(async () => { first.reject(new Error('불러오지 못했습니다.')); });
+
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it('앞서 닫은 조회의 응답은 다시 연 창의 조회 중 상태를 풀지 않는다', async () => {
+    const first = deferredDetail();
+    const second = deferredDetail();
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '가을 워크숍 수정' }));
+    await screen.findByText('행사 정보를 불러오는 중입니다…');
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    fireEvent.click(await screen.findByRole('button', { name: '가을 워크숍 수정' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await dialog.findByText('행사 정보를 불러오는 중입니다…');
+
+    await act(async () => { first.resolve({ ...DETAIL, evntNm: '앞서 닫은 조회' }); });
+
+    expect(dialog.getByText('행사 정보를 불러오는 중입니다…')).toBeVisible();
+    expect(dialog.queryByDisplayValue('앞서 닫은 조회')).not.toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: '행사 등록' })).toBeDisabled();
+
+    await act(async () => { second.resolve(DETAIL); });
+
+    expect(await dialog.findByDisplayValue('가을 워크숍')).toBeVisible();
+    expect(dialog.getByRole('button', { name: /변경 사항 저장/ })).toBeEnabled();
+  });
+
+  it('상세가 오기 전에는 창에 남아 있던 입력으로 등록하지 못한다', async () => {
+    const first = deferredDetail();
+    renderClient();
+
+    // 등록 창에 값을 넣고 취소하면 그 값이 창에 남고, 이어서 연 수정 창은 상세가 올 때까지 그 값을 보인다.
+    fireEvent.click(await screen.findByRole('button', { name: /행사 등록$/ }));
+    let dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByPlaceholderText('행사 명칭을 입력해 주세요'), { target: { value: '쓰다 만 행사' } });
+    fireEvent.change(dialog.getByPlaceholderText('상세 내용을 입력해 주세요'), { target: { value: '쓰다 만 내용' } });
+    fireEvent.change(dialog.getByLabelText('행사 시작일', { exact: true }), { target: { value: '2026-10-01' } });
+    fireEvent.change(dialog.getByLabelText('행사 종료일', { exact: true }), { target: { value: '2026-10-02' } });
+    fireEvent.click(dialog.getByRole('button', { name: '취소' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: '가을 워크숍 수정' }));
+    dialog = within(await screen.findByRole('dialog'));
+    await dialog.findByText('행사 정보를 불러오는 중입니다…');
+    const title = dialog.getByDisplayValue('쓰다 만 행사');
+    expect(dialog.getByRole('button', { name: '행사 등록' })).toBeDisabled();
+    fireEvent.submit(title.closest('form')!);
+    await act(async () => {});
+    expect(mocks.createEvent).not.toHaveBeenCalled();
+
+    await act(async () => { first.resolve(DETAIL); });
+    expect(await dialog.findByDisplayValue('가을 워크숍')).toBeVisible();
   });
 });
 

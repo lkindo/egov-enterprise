@@ -228,6 +228,8 @@ export default function EventManagementClient() {
   const isViewOnly = editingViewOnly && (editingEvent !== null || isLoadingEvent);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitPendingRef = useRef(false);
+  // 상세 조회의 요청 번호. 창을 닫거나 등록을 열면 올려, 그 뒤에 도착한 응답이 지금 창의 대상·값·열림 상태를 바꾸지 못하게 한다.
+  const editRequestSeqRef = useRef(0);
   const deleteFlight = useSingleFlight<number>();
   // [V2_152] 신청자 창 — 고른 행사의 참가 신청을 보고 승인·반려한다.
   const [applicantsEvent, setApplicantsEvent] = useState<EventInfo | null>(null);
@@ -264,7 +266,8 @@ export default function EventManagementClient() {
   const handleSubmit = async (e: React.FormEvent) => {
     if (isViewOnly) { e.preventDefault(); return; }
     e.preventDefault();
-    if (submitPendingRef.current) return;
+    // 상세가 오기 전에는 저장 대상(등록인지, 어느 행사의 수정인지)이 정해지지 않았다.
+    if (isLoadingEvent || submitPendingRef.current) return;
     const validated = validation.validate(form);
     if (!validated) return;
 
@@ -320,6 +323,8 @@ export default function EventManagementClient() {
   };
 
   const handleOpenCreate = () => {
+    editRequestSeqRef.current += 1;
+    setIsLoadingEvent(false);
     validation.setFormErrors({}, false);
     setEditingEvent(null);
     setEditingViewOnly(false);
@@ -330,6 +335,7 @@ export default function EventManagementClient() {
   /** 행 열기 = 수정. 상세 전용 화면을 새로 만들지 않고 등록 모달을 그대로 재사용한다. */
   const handleOpenEdit = async (event: EventInfo) => {
     if (submitPendingRef.current) return;
+    const requestSeq = ++editRequestSeqRef.current;
     validation.setFormErrors({}, false);
     setEditingViewOnly(!canEditEventRow(event));
     setIsLoadingEvent(true);
@@ -337,6 +343,7 @@ export default function EventManagementClient() {
     try {
       // 목록 응답에 없는 필드(prepMttr 등)까지 받아야 저장 시 지우지 않는다.
       const detail = await eventService.getEvent(event.evntSn);
+      if (editRequestSeqRef.current !== requestSeq) return;
       setEditingViewOnly(!canEditEventRow(detail));
       setEditingEvent(detail);
       setForm({
@@ -351,11 +358,12 @@ export default function EventManagementClient() {
         aplyDdlnYmd: ymdToInput(detail.aplyDdlnYmd),
       });
     } catch (loadError: unknown) {
+      if (editRequestSeqRef.current !== requestSeq) return;
       setIsCreateModalOpen(false);
       setEditingViewOnly(false);
       toast(extractErrorMessage(loadError, '행사 정보를 불러오지 못했습니다.'), 'error');
     } finally {
-      setIsLoadingEvent(false);
+      if (editRequestSeqRef.current === requestSeq) setIsLoadingEvent(false);
     }
   };
 
@@ -363,6 +371,8 @@ export default function EventManagementClient() {
     if (!open && submitPendingRef.current) return;
     setIsCreateModalOpen(open);
     if (!open) {
+      editRequestSeqRef.current += 1;
+      setIsLoadingEvent(false);
       setEditingEvent(null);
       setEditingViewOnly(false);
     }
@@ -787,7 +797,7 @@ export default function EventManagementClient() {
                 {isViewOnly ? '닫기' : '취소'}
               </Button>
               {!isViewOnly && (
-              <Button type="submit" disabled={isSubmitting || createMutation.isPending} aria-busy={(isSubmitting || createMutation.isPending) || undefined} className="px-6">
+              <Button type="submit" disabled={isSubmitting || createMutation.isPending || isLoadingEvent} aria-busy={(isSubmitting || createMutation.isPending) || undefined} className="px-6">
                 {isSubmitting || createMutation.isPending || updateMutation.isPending
                   ? (editingEvent ? '저장 중...' : '등록 중...')
                   : (editingEvent ? '변경 사항 저장' : '행사 등록')}
