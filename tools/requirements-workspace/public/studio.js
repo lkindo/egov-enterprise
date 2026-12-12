@@ -42,9 +42,11 @@ async function act(action, payload, message) {
   busy = true;
   try { view = await post('/api/action', { revision: view.revision, action, payload }); render(); if (message) toast(message); return true; }
   catch (error) {
-    toast(error.message);
-    // The group a question belongs to changed since the screen was drawn: show it as it is now.
-    if (error.code === 'STUDIO_GROUP_CHANGED') try { view = await request('/api/studio'); render(); } catch { /* The next poll shows it. */ }
+    // A record changed since the screen was drawn. The server words this conflict for a save, so say what happened here.
+    const stale = error.code === 'STUDIO_ITEM_CONFLICT';
+    toast(stale ? '화면에 보인 뒤에 항목이 바뀌었습니다. 아무것도 바꾸지 않았습니다. 지금 내용을 확인한 뒤 다시 해 주세요.' : error.message);
+    // Likewise when the group a question belongs to changed: show it as it is now.
+    if (stale || error.code === 'STUDIO_GROUP_CHANGED') try { view = await request('/api/studio'); render(); } catch { /* The next poll shows it. */ }
     return false;
   }
   finally { busy = false; schedule(); }
@@ -228,12 +230,15 @@ function proposalNotes(item) {
     <div class="row-actions"><button type="button" class="button small" data-a="proposal-accept" data-v="${esc(proposal.id)}">반영</button><button type="button" class="button small secondary" data-a="proposal-reject" data-v="${esc(proposal.id)}">반영하지 않음</button></div></div>`; }).join('');
 }
 function itemActions(item) {
-  const active = Boolean(view.active);
-  return `<div class="row-actions">${item.status === 'draft' ? `<button type="button" class="button small" data-a="confirm" data-v="${esc(item.id)}" ${item.ready ? '' : 'disabled'}>확정</button>` : item.status === 'confirmed' ? `<button type="button" class="button small secondary" data-a="unconfirm" data-v="${esc(item.id)}">확정 취소</button>` : ''}
+  // A status button carries the revision it was drawn with, so the request names what the person was looking at.
+  const active = Boolean(view.active), shown = `data-v="${esc(item.id)}" data-rev="${item.rev}"`;
+  return `<div class="row-actions">${item.status === 'draft' ? `<button type="button" class="button small" data-a="confirm" ${shown} ${item.ready ? '' : 'disabled'}>확정</button>` : item.status === 'confirmed' ? `<button type="button" class="button small secondary" data-a="unconfirm" ${shown}>확정 취소</button>` : ''}
     ${item.status === 'draft' && item.missing.length ? `<button type="button" class="button small secondary" data-a="enrich" data-v="${esc(item.id)}" ${active ? 'disabled' : ''}>빈칸을 AI로 보강</button>` : ''}
     <button type="button" class="button small secondary" data-a="edit" data-v="${esc(item.id)}">수정</button>
-    ${item.status === 'retired' ? `<button type="button" class="button small secondary" data-a="restore" data-v="${esc(item.id)}">되살리기</button>` : `<button type="button" class="button small ghost" data-a="retire" data-v="${esc(item.id)}">제외</button>`}</div>`;
+    ${item.status === 'retired' ? `<button type="button" class="button small secondary" data-a="restore" ${shown}>되살리기</button>` : `<button type="button" class="button small ghost" data-a="retire" ${shown}>제외</button>`}</div>`;
 }
+/** The drafts shown as ready, as the bulk confirmation names them: only these are confirmed, and only unchanged. */
+const readyShown = list => esc(JSON.stringify(list.filter(item => item.status === 'draft' && item.ready).map(item => ({ id: item.id, rev: item.rev }))));
 function itemDetail(item, heading) {
   const related = item.related.map(itemOf).filter(Boolean), blocker = item.status === 'draft' && !item.ready
     ? openIssues(item.id).length ? '쟁점·질문을 먼저 정리해야 확정할 수 있습니다.' : item.missing.length ? `필수 칸(${item.missing.map(key => fieldsOf(item.kind).find(spec => spec.key === key)?.label).join(', ')})을 채워야 확정할 수 있습니다.` : '출처가 있어야 확정할 수 있습니다.' : '';
@@ -254,7 +259,7 @@ function viewRequirements() {
   if (!itemOf(selected.requirement)) selected.requirement = all.find(item => item.status !== 'retired')?.id ?? null;
   const current = itemOf(selected.requirement);
   return `<section class="panel"><div class="panel-head"><div><h2>요구사항</h2><small>${baseline ? `기준선 ${esc(baseline.id)} ‘${esc(baseline.name)}’ · 요구사항 ${baseline.counts.requirement ?? 0}건${outside ? ` · 그 뒤 바뀌거나 새로 확정된 것 ${outside}건` : ''}` : '아직 기준선이 없습니다. 확정한 요구사항을 묶어 기준선을 만듭니다.'}</small></div>
-      <div class="row-actions"><button type="button" class="button small secondary" data-a="confirm-all" data-v="requirement" ${ready ? '' : 'disabled'}>검토 가능한 초안 ${ready}건 모두 확정</button><button type="button" class="button small secondary" data-a="baseline" ${count('confirmed') ? '' : 'disabled'}>기준선 만들기</button>
+      <div class="row-actions"><button type="button" class="button small secondary" data-a="confirm-all" data-v="requirement" data-items="${readyShown(all)}" ${ready ? '' : 'disabled'}>검토 가능한 초안 ${ready}건 모두 확정</button><button type="button" class="button small secondary" data-a="baseline" ${count('confirmed') ? '' : 'disabled'}>기준선 만들기</button>
         <button type="button" class="button small secondary" data-a="new-item" data-v="requirement">요구사항 직접 추가</button><button type="button" class="button small secondary" data-a="document" data-v="requirements">요구사항정의서</button><button type="button" class="button small secondary" data-a="document" data-v="requirements-sheet">목록(CSV)</button><button type="button" class="button small secondary" data-a="document" data-v="rtm">요구사항추적표</button></div></div></section>
   ${questionPanel()}<div class="st-split"><section class="panel panel-body st-stack">
       <div class="st-chips" role="group" aria-label="상태">${chips.map(([id, name]) => `<button type="button" class="st-chip" data-a="filter-status" data-v="${id}" aria-pressed="${filter.status === id}">${esc(name)}</button>`).join('')}</div>
@@ -275,7 +280,7 @@ function typeDetail(type) {
   const current = itemOf(selected.item)?.kind === type.id ? itemOf(selected.item) : null;
   return `<section class="panel panel-body st-stack"><div class="st-spread"><div><h2>${esc(type.name)}</h2><small>${esc(type.phase)} 단계 · ${esc(type.noun)} ${list.length}건 · 확정 ${list.filter(item => item.status === 'confirmed').length}건</small></div>
       <div class="row-actions"><span class="st-row">${meter(typeScore(type.id))}</span><button type="button" class="button small secondary" data-a="document" data-v="${type.id}">문서 보기</button>${derived.map(document => `<button type="button" class="button small secondary" data-a="document" data-v="${document.id}">${esc(document.name)}</button>`).join('')}
-        <button type="button" class="button small secondary" data-a="confirm-all" data-v="${type.id}" ${ready ? '' : 'disabled'}>검토 가능한 ${ready}건 확정</button><button type="button" class="button small secondary" data-a="new-item" data-v="${type.id}">${esc(type.noun)} 직접 추가</button></div></div>
+        <button type="button" class="button small secondary" data-a="confirm-all" data-v="${type.id}" data-items="${readyShown(list)}" ${ready ? '' : 'disabled'}>검토 가능한 ${ready}건 확정</button><button type="button" class="button small secondary" data-a="new-item" data-v="${type.id}">${esc(type.noun)} 직접 추가</button></div></div>
     ${pending ? `<div class="st-note st-accent"><span>이 산출물과 관련된 조각 <strong>${pending}개</strong>에서 아직 항목을 만들지 않았습니다.</span><div class="row-actions"><button type="button" class="button small" data-a="run" ${view.active ? 'disabled' : ''}>AI 분석 진행</button></div></div>` : ''}
     ${warnings.length ? `<div class="st-note st-warn"><strong>산출물 사이 점검 ${warnings.length}건</strong><ul class="st-list">${warnings.map(warning => `<li>${esc(warning)}</li>`).join('')}</ul><span class="st-small">이 점검은 프로그램이 규칙으로 합니다. AI 호출이 없습니다.</span></div>` : list.length ? '<div class="st-note st-ok"><span>산출물 사이 점검에서 걸린 것이 없습니다.</span></div>' : ''}
     ${list.length ? `<div class="st-items">${list.map(item => `<button type="button" class="st-item" data-a="select-item" data-v="${esc(item.id)}" aria-current="${selected.item === item.id}"><span class="st-name${item.fields.parent ? ' st-child' : ''}">${esc(item.name)}</span>
@@ -650,7 +655,7 @@ window.addEventListener('beforeunload', event => { if (uploading) { event.preven
 setInterval(() => { for (const element of document.querySelectorAll('[data-since]')) element.textContent = elapsedSince(element.dataset.since); }, 1000);
 
 /* ---------- events ---------- */
-async function handle(action, value) {
+async function handle(action, value, shown = {}) {
   const item = itemOf(value);
   switch (action) {
     case 'tab': tab = value; render(); break;
@@ -666,11 +671,11 @@ async function handle(action, value) {
     case 'select-item': selected.item = value; render(); break;
     case 'select-story': selected.story = value; render(); break;
     case 'filter-status': filter.status = value; render(); break;
-    case 'confirm': if (await act('studio.item.status', { id: value, status: 'confirmed' })) toast(itemOf(value)?.number ? `${itemOf(value).number} 번호로 확정했습니다.` : '확정했습니다.'); break;
-    case 'unconfirm': await act('studio.item.status', { id: value, status: 'draft' }, '초안으로 되돌렸습니다. 받은 번호는 그대로 둡니다.'); break;
-    case 'retire': await act('studio.item.status', { id: value, status: 'retired' }, '제외했습니다. 내용과 근거는 보존하며 되살릴 수 있습니다.'); break;
-    case 'restore': await act('studio.item.status', { id: value, status: 'draft' }, '초안으로 되살렸습니다.'); break;
-    case 'confirm-all': await act('studio.items.confirm', { kind: value }, '검토 가능한 초안을 확정했습니다.'); break;
+    case 'confirm': if (await act('studio.item.status', { id: value, status: 'confirmed', rev: Number(shown.rev) })) toast(itemOf(value)?.number ? `${itemOf(value).number} 번호로 확정했습니다.` : '확정했습니다.'); break;
+    case 'unconfirm': await act('studio.item.status', { id: value, status: 'draft', rev: Number(shown.rev) }, '초안으로 되돌렸습니다. 받은 번호는 그대로 둡니다.'); break;
+    case 'retire': await act('studio.item.status', { id: value, status: 'retired', rev: Number(shown.rev) }, '제외했습니다. 내용과 근거는 보존하며 되살릴 수 있습니다.'); break;
+    case 'restore': await act('studio.item.status', { id: value, status: 'draft', rev: Number(shown.rev) }, '초안으로 되살렸습니다.'); break;
+    case 'confirm-all': await act('studio.items.confirm', { kind: value, items: JSON.parse(shown.items) }, '검토 가능한 초안을 확정했습니다.'); break;
     case 'edit': editDialog(item, item.kind); break;
     case 'new-item': editDialog(null, value); break;
     case 'proposal-accept': await act('studio.proposal', { id: value, accept: true }, '변경 제안을 반영했습니다.'); break;
@@ -716,7 +721,7 @@ async function handle(action, value) {
 document.addEventListener('click', event => {
   const element = event.target.closest('[data-a]');
   if (!element || element.disabled || element.matches('input[type="checkbox"]')) return;
-  void handle(element.dataset.a, element.dataset.v);
+  void handle(element.dataset.a, element.dataset.v, element.dataset);
 });
 // `toggle` does not bubble, so it is caught on the way down.
 document.addEventListener('toggle', event => { const id = event.target.dataset?.notes; if (id) unfolded[event.target.open ? 'add' : 'delete'](id); }, true);

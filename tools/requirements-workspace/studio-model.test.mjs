@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARTIFACT_TYPES, FIELD_LIMITS, fieldConflicts, fieldsOf, mergeFieldsAdditive, normalizeFields, overflowingFields } from './studio-catalog.mjs';
 import { createIndex, similarity, tokens } from './studio-index.mjs';
-import { STUDIO_LIMITS, addCandidate, applyStories, applyTag, clauseMap, createItem, crossChecks, decideProposal, demoteProgramConflicts, failTag, groupQuestion, initialStudio, itemReady, openIssues, openVariants, raiseQuestions, orphanStories, pendingWork, planTargets, questionGroup, relatedItems, removeOrphanStories, resolveIssue, saveItem, setItemStatus, settleCandidate, splitQuestion, standsAlone, validateStudio, variantCurrent } from './studio-model.mjs';
+import { STUDIO_LIMITS, addCandidate, applyStories, applyTag, clauseMap, confirmShown, createItem, crossChecks, decideProposal, demoteProgramConflicts, failTag, groupQuestion, initialStudio, itemReady, openIssues, openVariants, raiseQuestions, orphanStories, pendingWork, planTargets, questionGroup, relatedItems, removeOrphanStories, resolveIssue, saveItem, setItemStatus, settleCandidate, splitQuestion, standsAlone, validateStudio, variantCurrent } from './studio-model.mjs';
 import { describeEvidence, documentList, renderDocument } from './studio-render.mjs';
 import { CLAUSE_BATCH, REQUEST_LIMIT, batchClauses, classifyRequest, enrichRequest, extractRequest, fitted, groupRequest, mergeRequest, planRequest, readClassify, readEnrich, readExtract, readGroup, readMerge } from './studio-tasks.mjs';
 import { clause, sourceOf } from './test-fixtures/studio.mjs';
@@ -105,6 +105,26 @@ test('candidates never change a confirmed record, and a requirement number is is
   assert.throws(() => saveItem(studio, { id: again.item.id, name: again.item.name, fields: { ...again.item.fields, category: 'PER' }, rev: again.item.rev }), { code: 'STUDIO_CATEGORY_LOCKED' });
   assert.throws(() => settleCandidate(studio, 'CND-99999', { action: 'new' }, NOW), { code: 'STUDIO_CANDIDATE_NOT_FOUND' });
   assert.equal(validateStudio(studio), true);
+});
+
+test('a status change checks the revision it is given, and a bulk confirmation confirms what was shown or nothing', () => {
+  const studio = initialStudio();
+  const booking = requirement(studio, '시설 예약', ['시설을 검색한다.']), payment = requirement(studio, '이용료 결제', ['승인 후 24시간 안에 결제한다.']), speed = requirement(studio, '응답 시간', ['3초 안에 응답한다.'], cite('C-1'), 'PER');
+  const shown = [booking, payment].map(item => ({ id: item.id, rev: item.rev }));
+  saveItem(studio, { id: payment.id, name: payment.name, fields: { ...payment.fields, details: ['승인 후 48시간 안에 결제한다.'] }, rev: payment.rev });
+  assert.throws(() => setItemStatus(studio, payment.id, 'retired', shown[1].rev), { code: 'STUDIO_ITEM_CONFLICT' });
+  const before = JSON.stringify(studio);
+  // The first record is unchanged and ready, the second changed: neither is confirmed and no number is spent.
+  assert.throws(() => confirmShown(studio, 'requirement', shown), { code: 'STUDIO_ITEM_CONFLICT' });
+  for (const entry of [{ id: 'REQ-9999', rev: 1 }, { id: booking.id, rev: booking.rev + 1 }]) assert.throws(() => confirmShown(studio, 'requirement', [entry]), { code: 'STUDIO_ITEM_CONFLICT' });
+  assert.throws(() => confirmShown(studio, 'entity-def', [shown[0]]), { code: 'STUDIO_ITEM_CONFLICT' });
+  assert.equal(JSON.stringify(studio), before);
+  assert.deepEqual(confirmShown(studio, 'requirement', [shown[0], { id: payment.id, rev: payment.rev }]).map(item => item.number), ['SFR-001', 'SFR-002']);
+  // The ready draft that was not named is left as it is, and a confirmed record is not a draft to confirm again.
+  assert.deepEqual([speed.status, speed.number], ['draft', undefined]);
+  assert.throws(() => confirmShown(studio, 'requirement', [{ id: booking.id, rev: booking.rev }]), { code: 'STUDIO_ITEM_CONFLICT' });
+  // Without a revision the change is the caller's own, as when the engine confirms what it has just checked.
+  assert.equal(setItemStatus(studio, speed.id, 'confirmed').number, 'PER-001');
 });
 
 test('a conflict keeps both statements until a person decides, and blocks confirmation meanwhile', () => {
