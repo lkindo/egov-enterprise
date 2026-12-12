@@ -29,6 +29,7 @@ export type PageResponseSurveyResultDto = z.infer<typeof PageResponseSurveyResul
 export const SurveyResultDtoSchema = /*#__PURE__*/ (() => z.object({
   srvyRspnsSn: z.number().int().optional(),
   srvySn: z.number().int().optional(),
+  srvyTtl: z.string().optional().nullable(),
   srvyTmpltSn: z.number().int().optional(),
   srvyQstnSn: z.number().int().optional(),
   srvyArtclSn: z.number().int().optional(),
@@ -90,6 +91,7 @@ export const PageResponseSurveyResultDtoResponseSchema = /*#__PURE__*/ (() => z.
 export const SurveyResultDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   srvyRspnsSn: z.number().int().optional(),
   srvySn: z.number().int().optional(),
+  srvyTtl: z.string().optional().nullable(),
   srvyTmpltSn: z.number().int().optional(),
   srvyQstnSn: z.number().int().optional(),
   srvyArtclSn: z.number().int().optional(),
@@ -103,6 +105,7 @@ export const SurveyResultDtoRequestSchema = /*#__PURE__*/ (() => z.object({
 export const SurveyResultDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   srvyRspnsSn: z.number().int().optional().nullable(),
   srvySn: z.number().int().optional().nullable(),
+  srvyTtl: z.string().optional().nullable(),
   srvyTmpltSn: z.number().int().optional().nullable(),
   srvyQstnSn: z.number().int().optional().nullable(),
   srvyArtclSn: z.number().int().optional().nullable(),

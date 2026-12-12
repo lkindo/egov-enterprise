@@ -987,26 +987,24 @@ describe('생성 마법사가 만드는 상태를 사실대로 말한다', () =>
   /**
    * 설문 응답 상세가 계약에 없는 필드를 읽고 '정보 없음' 으로 위장하지 않는다.
    *
-   * 읽던 `srvyTtl` 은 응답 DTO 에 아예 없는 필드라 **모든 응답이** '설문 정보 없음' 이었다.
-   * 그 문구는 "이 응답에 한해 비어 있다" 로 읽혀 관리자가 데이터 파손을 의심하게 만든다.
+   * 화면이 읽는 `srvyTtl` 은 응답 DTO 가 싣고 수동 매핑이 넘겨야 한다 — 어느 한쪽이 빠지면 **모든 응답이** 제목 없이 보인다.
+   * 제목이 없는 응답(지워진 설문)은 '설문 정보 없음' 대신 실재하는 번호로 보인다.
    */
   if (repoPresent(
     'frontend/src/app/survey/response/[id]/SurveyResponseDetailClient.tsx',
     'business-app/src/main/java/nuri/business/service/survey/dto/SurveyResultDto.java',
-  )) it('설문 응답 상세가 응답 DTO 에 없는 설문 제목을 읽지 않는다', () => {
+  )) it('설문 응답 상세가 읽는 설문 제목은 응답 DTO 와 매핑에 있고, 없을 때 정보 없음으로 위장하지 않는다', () => {
     const detail = codeOfSrc('app/survey/response/[id]/SurveyResponseDetailClient.tsx');
     expect(detail, '응답 상세를 찾지 못했다 — 계약이 vacuous 하다').toContain('srvySn');
-    expect(detail).not.toContain('srvyTtl');
+    expect(detail).toContain('srvyTtl');
     expect(detail).not.toContain('설문 정보 없음');
 
     const dto = codeOfRepo(
       'business-app/src/main/java/nuri/business/service/survey/dto/SurveyResultDto.java',
     );
     expect(dto, '응답 DTO 를 찾지 못했다 — 계약이 vacuous 하다').toContain('SurveyResultDto');
-    expect(
-      dto,
-      '응답 DTO 에 설문 제목이 생겼다 — 화면에서 제목을 되살리고 이 계약을 갱신하라.',
-    ).not.toContain('srvyTtl');
+    expect(dto, '화면이 읽는 설문 제목이 응답 DTO 에 없다.').toContain('String srvyTtl');
+    expect(codeOfSrc('lib/api/survey.ts'), '수동 매핑이 설문 제목을 버린다.').toContain('srvyTtl: item.srvyTtl');
   });
 
   if (repoPresent(

@@ -37,20 +37,44 @@ public class SurveyResultService {
     private final SurveyInfoRepository infoRepository;
     private final UserRepository userRepository;
 
-    /** 응답 목록(관리). 응답자명 부분일치. */
-    public Page<SurveyResultDto> getResponseList(String keyword, Pageable pageable) {
+    /**
+     * 응답 목록(관리). 설문(선택)과 응답자명 부분일치(선택)로 좁힌다. 설문으로 좁히는 데 설문 열람 권한을 더 묻지 않는다 —
+     * 응답 열람 권한은 이미 모든 설문의 응답을 본다.
+     */
+    public Page<SurveyResultDto> getResponseList(Long srvySn, String keyword, Pageable pageable) {
         SecurityUtil.assertPermission("SURVEY_RSP_READ");
-        Page<SurveyResult> page = resultRepository.searchByRspnsNm(keyword == null ? "" : keyword,
+        Page<SurveyResult> page = resultRepository.searchResponses(srvySn, keyword == null ? "" : keyword,
                 SurveyPageSort.newestFirst(pageable, "srvyRspnsSn"));
         Map<Long, SurveyArticle> articles = selectedArticles(page.getContent());
-        return page.map(result -> toResponseDto(result, articles));
+        Map<Long, String> titles = surveyTitles(page.getContent());
+        return page.map(result -> toResponseDto(result, articles, titles));
     }
 
     public SurveyResultDto getResponse(Long srvyRspnsSn) {
         SecurityUtil.assertPermission("SURVEY_RSP_READ");
         SurveyResult result = resultRepository.findById(Objects.requireNonNull(srvyRspnsSn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
-        return toResponseDto(result, selectedArticles(List.of(result)));
+        List<SurveyResult> one = List.of(result);
+        return toResponseDto(result, selectedArticles(one), surveyTitles(one));
+    }
+
+    /** 한 페이지에 나온 설문의 제목을 한 번에 읽는다. 응답 행은 설문 번호만 갖는다. */
+    private Map<Long, String> surveyTitles(List<SurveyResult> results) {
+        List<Long> surveyIds = results.stream()
+                .map(SurveyResult::getSrvySn)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (surveyIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> titles = new LinkedHashMap<>();
+        for (SurveyInfo survey : infoRepository.findAllById(surveyIds)) {
+            if (survey.getSrvyTtl() != null) {
+                titles.put(survey.getSrvySn(), survey.getSrvyTtl());
+            }
+        }
+        return titles;
     }
 
     /** 자유서술·기타 답이 없는 선택 응답만 페이지 단위로 해석한다. */
@@ -72,7 +96,7 @@ public class SurveyResultService {
         return !StringUtils.hasText(result.getRspdntAnsCn()) && !StringUtils.hasText(result.getEtcAnsCn());
     }
 
-    private SurveyResultDto toResponseDto(SurveyResult result, Map<Long, SurveyArticle> articles) {
+    private SurveyResultDto toResponseDto(SurveyResult result, Map<Long, SurveyArticle> articles, Map<Long, String> titles) {
         String answer = result.getRspdntAnsCn();
         SurveyArticle article = result.getSrvyArtclSn() == null ? null : articles.get(result.getSrvyArtclSn());
         // 저장된 식별자가 잘못 연결됐어도 다른 설문·문항의 내용을 응답 열람 권한으로 노출하지 않는다.
@@ -81,7 +105,7 @@ public class SurveyResultService {
                 && result.getSrvyQstnSn() != null && result.getSrvyQstnSn().equals(article.getSrvyQstnSn())) {
             answer = article.getArtclCn();
         }
-        return SurveyResultDto.from(result, answer);
+        return SurveyResultDto.from(result, answer, result.getSrvySn() == null ? null : titles.get(result.getSrvySn()));
     }
 
     @Transactional
