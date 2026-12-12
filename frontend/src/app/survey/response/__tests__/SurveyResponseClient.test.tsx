@@ -198,8 +198,10 @@ describe('SurveyResponseClient destructive boundary', () => {
     expect(screen.queryByText('이 설문에 등록된 응답이 없습니다.')).toBeNull();
 
     act(() => onlineManager.setOnline(true));
-    expect(await screen.findByRole('button', { name: '김영희 전체 제출 취소' })).toBeVisible();
-    expect(screen.getByText('총 1건의 응답이 조회되었습니다.')).toBeVisible();
+    expect(await screen.findByText('총 1건의 응답이 조회되었습니다.')).toBeVisible();
+    expect(screen.getByRole('button', { name: '김영희 전체 제출 취소' })).toBeVisible();
+    // 김영희 행은 처음 목록에도 있다 — 건수만 바뀌고 다른 설문의 행이 남는 경우를 가른다.
+    expect(screen.queryByRole('button', { name: '홍길동 전체 제출 취소' })).toBeNull();
     expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '', srvySn: 202 });
   });
 
