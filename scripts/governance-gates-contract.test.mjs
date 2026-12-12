@@ -1184,7 +1184,8 @@ test('CODEOWNERS uses recursive globs and the last matching rule as GitHub does'
 test('PIT remains bound to the strict source matrix and stable aggregate context', () => {
   const registry = clone(loadGovernanceRegistry(registryPath));
   const pit = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE');
-  pit.selector.sourceJobIds = ['ghost-mutation-source', 'mutation-scope-migration'];
+  // 잡 이름은 글자 그대로 찾는다 — 정규식 글자가 섞여도 검증이 예외로 끊기지 않고 오류를 낸다.
+  pit.selector.sourceJobIds = ['ghost-[source', 'mutation-scope-migration'];
 
   assert.match(validate(registry).join('\n'), /ghost required-check aggregate selector.*mutation-test/i);
 });
@@ -1213,10 +1214,12 @@ test('the CI matrix is the single PIT scope catalog, and its size is pinned only
   assert.equal(pitScopeCount(removed), 30);
   assert.doesNotMatch(product.scopes.find(({ scope }) => scope === 'business-app-board').classes, /service\.(?:image|calendar|log)\.\*/);
 
-  // 원장에 사본이 다시 생기면 아무도 대조하지 않는 낡은 목록이 된다.
-  const copied = clone(registry);
-  copied.gateSets.find(({ id }) => id === pit.id).selector.matrixScopes = product.scopes;
-  assert.match(validate(copied).join('\n'), /PIT scopes are read from the ci\.yml matrix — the registry must not keep a copy/);
+  // 원장에 사본이 다시 생기면 아무도 대조하지 않는 낡은 목록이 된다 — 어느 묶음에 두든 같다.
+  for (const id of [pit.id, 'GATESET-GOVERNANCE-HARNESS']) {
+    const copied = clone(registry);
+    copied.gateSets.find(set => set.id === id).selector.matrixScopes = product.scopes;
+    assert.match(validate(copied).join('\n'), new RegExp(`${id}: PIT scopes are read from the ci\\.yml matrix — the registry must not keep a copy`));
+  }
 });
 
 test('PIT critical security targets remain in the CI scopes', () => {
@@ -1289,6 +1292,26 @@ test('PIT critical security targets cannot disappear by narrowing the CI matrix'
   assert.notEqual(narrowed, ci);
   const errors = validateWithFiles(registry, { '.github/workflows/ci.yml': narrowed });
   for (const target of protectedTargets) assert.ok(errors.includes(`missing critical target '${target}'`), target);
+
+  // 이름이 글롭에 맞는 것으로는 모자라다 — MFA 범위를 다른 모듈의 넓은 글롭으로 옮기면 두 클래스는 그 모듈에 없어 변이되지 않는다.
+  const [mfaBlock] = ci.match(pitScopeBlock('foundation-mfa'));
+  const moved = ci.replace(mfaBlock, mfaBlock.replace(/^( {12}gradle: ").+"$/m, '$1:migration-tool:pitest"')
+    .replace(/^( {12}(?:classes|tests): ").+"$/gm, '$1nuri.*.m*.*"'));
+  assert.notEqual(moved, ci);
+  const movedErrors = validateWithFiles(registry, { '.github/workflows/ci.yml': moved });
+  assert.doesNotMatch(movedErrors, /matches no Java class/);
+  for (const target of mfaTargets) assert.ok(movedErrors.includes(`PIT foundation-mfa is missing critical target '${target}'`), target);
+});
+
+test('a PIT scope stays in the job of its module', () => {
+  const registry = loadGovernanceRegistry(registryPath);
+  const ci = readCi();
+  const [block] = ci.match(pitScopeBlock('business-app-knowledge-collab'));
+  // 두 잡은 PR 에서 도는 조건이 달라, 제품 범위를 이관 잡으로 옮기면 제품만 바뀐 PR 에서 그 범위가 건너뛰어진다.
+  const moved = ci.replace(block, '').replace(pitScopeBlock('migration-validate'), found => `${block}${found}`);
+  assert.equal(pitScopeCount(moved), pitScopeCount(ci));
+  assert.match(validateWithFiles(registry, { '.github/workflows/ci.yml': moved }),
+    /PIT scope business-app-knowledge-collab runs :business-app:pitest and belongs in the 'mutation-scope' job, not 'mutation-scope-migration'/);
 });
 
 test('a PIT source job without a matrix is rejected, and so is every job losing its scopes', () => {
@@ -1328,6 +1351,10 @@ test('every PIT target class and test glob must match a real class in its module
 
   assert.match(validateWithFiles(registry, { '.github/workflows/ci.yml': renamed }),
     /classes glob 'nuri\.business\.service\.doesnotexist\.\*' matches no Java class/i);
+
+  const renamedTests = ci.replace(block, block.replace(/^( {12}tests: ").+"$/m, '$1nuri.business.service.doesnotexist.*"'));
+  assert.match(validateWithFiles(registry, { '.github/workflows/ci.yml': renamedTests }),
+    /tests glob 'nuri\.business\.service\.doesnotexist\.\*' matches no Java class/i);
 });
 
 test('lowering a quality threshold below its ratchet baseline is rejected', () => {

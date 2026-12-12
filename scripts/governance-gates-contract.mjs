@@ -273,7 +273,7 @@ function yamlScalar(value) {
 // 이관 스코프가 전용 잡으로 갈라지면서 잡 이름을 받는다. 기본값은 종전 잡이다.
 export function parseMutationScopeMatrix(source, jobName = 'mutation-scope') {
   const lines = source.split(/\r?\n/);
-  const jobStart = lines.findIndex((line) => new RegExp(`^  ${jobName}:\\s*$`).test(line));
+  const jobStart = lines.findIndex((line) => line.trimEnd() === `  ${jobName}:`);
   if (jobStart < 0) return { scopes: [], errors: [`CI ${jobName} job is missing`] };
   const relativeJobEnd = lines.slice(jobStart + 1)
     .findIndex((line) => /^  [A-Za-z0-9_-]+:\s*$/.test(line));
@@ -326,8 +326,11 @@ function classGlobMatches(glob, className) {
   return new RegExp(`^${pattern}$`).test(className);
 }
 
-/** Reviewed security boundaries remain in the existing scope even if CI and registry drift together. */
-export function validateCriticalMutationTargets(scopes) {
+/**
+ * 검토를 거친 보안 경계는 제 범위의 변이 대상에 남아야 한다. mainClassesOf 를 받으면 이름이 글롭에 맞는 것으로 끝내지 않고 그 범위가
+ * 돌리는 모듈에 실제로 있는 클래스인지도 본다 — 다른 모듈의 넓은 글롭으로 옮기거나 클래스가 옮겨 가면 이름은 맞아도 변이되지 않는다.
+ */
+export function validateCriticalMutationTargets(scopes, mainClassesOf = null) {
   const required = {
     'business-core-auth': [
       'nuri.business.service.menu.MenuService',
@@ -351,7 +354,8 @@ export function validateCriticalMutationTargets(scopes) {
   return Object.entries(required).flatMap(([scope, targets]) => {
     const entry = scopes.find(candidate => candidate?.scope === scope);
     const globs = typeof entry?.classes === 'string' ? entry.classes.split(',').map(value => value.trim()) : [];
-    return targets.filter(target => !globs.some(glob => classGlobMatches(glob, target)))
+    const actual = entry && mainClassesOf ? mainClassesOf(entry) : null;
+    return targets.filter(target => !globs.some(glob => classGlobMatches(glob, target)) || (actual && !actual.includes(target)))
       .map(target => `PIT ${scope} is missing critical target '${target}'`);
   });
 }
@@ -385,9 +389,6 @@ const isMutationMatrixCatalog = (set) => set?.selector?.type === 'required-check
   && set.selector.context === 'mutation-test';
 
 function validateMutationScopeCatalog(selector, repoRoot, errors, setLabel, snapshot) {
-  if (selector.matrixScopes !== undefined) {
-    errors.push(`${setLabel}: PIT scopes are read from the ci.yml matrix — the registry must not keep a copy`);
-  }
   const { scopes, errors: readErrors } = readMutationMatrixScopes(selector, repoRoot, snapshot);
   errors.push(...readErrors.map((error) => `${setLabel}: ${error}`));
   // 범위 수를 못 박는 곳은 계약 시험 한 곳이다. 여기서는 읽힌 범위가 하나도 없는 상태만 막는다.
@@ -395,13 +396,22 @@ function validateMutationScopeCatalog(selector, repoRoot, errors, setLabel, snap
     errors.push(`${setLabel}: PIT matrix catalog must be a non-empty scope list`);
     return;
   }
-  errors.push(...validateCriticalMutationTargets(scopes).map(error => `${setLabel}: ${error}`));
+  const mainClassesOf = (entry) => {
+    const module = /^:([a-z0-9-]+):pitest$/.exec(entry.gradle)?.[1];
+    return module ? snapshot.javaClassNames(path.join(repoRoot, module, 'src', 'main', 'java')) : [];
+  };
+  errors.push(...validateCriticalMutationTargets(scopes, mainClassesOf).map(error => `${setLabel}: ${error}`));
 
   for (const entry of scopes) {
     const gradleMatch = /^:([a-z0-9-]+):pitest$/.exec(entry.gradle);
     if (!gradleMatch) {
       errors.push(`${setLabel}: PIT scope ${entry.scope} has invalid Gradle task '${entry.gradle}'`);
       continue;
+    }
+    // 두 잡은 PR 에서 도는 조건이 다르다(제품 변경·이관 변경). 범위가 제 모듈의 잡 밖에 있으면 그 모듈만 바뀐 PR 에서 건너뛴다.
+    const ownerJob = gradleMatch[1] === 'migration-tool' ? 'mutation-scope-migration' : 'mutation-scope';
+    if (entry.job !== ownerJob) {
+      errors.push(`${setLabel}: PIT scope ${entry.scope} runs ${entry.gradle} and belongs in the '${ownerJob}' job, not '${entry.job}'`);
     }
     const moduleRoot = path.join(repoRoot, gradleMatch[1]);
     for (const [field, sourceSet] of [['classes', 'main'], ['tests', 'test']]) {
@@ -2188,6 +2198,9 @@ export function validateGovernanceRegistry({ registry, repoRoot, analysis, snaps
     if (registryIds.has(setLabel)) errors.push(`duplicate registry id: ${setLabel}`);
     registryIds.add(setLabel);
     const selector = set?.selector;
+    if (selector?.matrixScopes !== undefined) {
+      errors.push(`${setLabel}: PIT scopes are read from the ci.yml matrix — the registry must not keep a copy`);
+    }
     if (!Array.isArray(set.tier)
       || set.tier.length === 0
       || new Set(set.tier).size !== set.tier.length
