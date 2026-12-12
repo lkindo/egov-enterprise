@@ -11,7 +11,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.util.List;
 import java.util.Optional;
@@ -65,6 +67,8 @@ class GroupManageServiceTest {
         // Then
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getGroupNm()).isEqualTo("Group1");
+        // 정렬 없는 쪽 나누기는 쪽 사이 순서가 정해지지 않는다 — 그룹 ID 순(고유키)으로 읽는다.
+        verify(groupManageRepository).findAll(PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "groupId")));
     }
 
     @Test
@@ -162,6 +166,8 @@ class GroupManageServiceTest {
 
         // Then
         assertThat(result).hasSize(1);
+        verify(groupManageRepository).searchByKeyword(
+                "test", PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "groupId")));
     }
 
     @Test

@@ -16,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.context.SecurityContextHolder;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
@@ -56,6 +57,10 @@ class AdministCodeServiceTest {
     @InjectMocks
     private AdministCodeService administCodeService;
 
+    /** 서비스가 저장소에 넘기는 첫 쪽 — 받은 쪽 나누기에 코드순(고유키)을 붙인 것이다. 정렬이 빠지면 아래 목록 시험이 붉다. */
+    private static final PageRequest ORDERED_FIRST_PAGE =
+            PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "admdstCd"));
+
     @Test
     @DisplayName("행정코드 목록 조회 성공")
     void getAdministCodeList_Success() {
@@ -66,7 +71,7 @@ class AdministCodeServiceTest {
                 .admdstZoneNm("서울특별시")
                 .build();
         Page<AdministCode> page = new PageImpl<>(Collections.singletonList(entity));
-        given(administCodeRepository.findAll(pageable)).willReturn(page);
+        given(administCodeRepository.findAll(ORDERED_FIRST_PAGE)).willReturn(page);
 
         // when
         Page<AdministCodeDto> result = administCodeService.getAdministCodeList(null, pageable);
@@ -82,7 +87,7 @@ class AdministCodeServiceTest {
     void blankUseYnIsSentAsEmptyString() {
         PageRequest pageable = PageRequest.of(0, 10);
         AdministCode legacy = AdministCode.builder().admdstCd("1100000000").admdstZoneNm("서울특별시").build();
-        given(administCodeRepository.findAll(pageable)).willReturn(new PageImpl<>(Collections.singletonList(legacy)));
+        given(administCodeRepository.findAll(ORDERED_FIRST_PAGE)).willReturn(new PageImpl<>(Collections.singletonList(legacy)));
 
         AdministCodeDto row = administCodeService.getAdministCodeList(null, pageable).getContent().get(0);
 
@@ -100,14 +105,14 @@ class AdministCodeServiceTest {
                 .admdstZoneNm("서울특별시")
                 .build();
         Page<AdministCode> page = new PageImpl<>(Collections.singletonList(entity));
-        given(administCodeRepository.findByAdmdstZoneNmContaining(eq("서울"), any())).willReturn(page);
+        given(administCodeRepository.findByAdmdstZoneNmContaining("서울", ORDERED_FIRST_PAGE)).willReturn(page);
  
         // when
         Page<AdministCodeDto> result = administCodeService.getAdministCodeList("서울", pageable);
  
         // then
         assertThat(result.getContent()).hasSize(1);
-        verify(administCodeRepository).findByAdmdstZoneNmContaining(eq("서울"), any());
+        verify(administCodeRepository).findByAdmdstZoneNmContaining("서울", ORDERED_FIRST_PAGE);
     }
 
     @Test
@@ -196,12 +201,12 @@ class AdministCodeServiceTest {
         AdministCodeDto dto = AdministCodeDto.builder().build();
 
         // when & then
-        // [W1-F3] 미존재는 400 이 아니라 404 다.
+        // 미존재는 400 이 아니라 404 이고, 상세 조회·삭제와 같은 코드(CODE_NOT_FOUND)다.
         nuri.foundation.core.exception.BusinessException ex = org.junit.jupiter.api.Assertions.assertThrows(
                 nuri.foundation.core.exception.BusinessException.class,
                 () -> updateVersioned("NOT_FOUND", dto, "admin"));
         org.junit.jupiter.api.Assertions.assertEquals(
-                nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND, ex.getErrorCode());
+                nuri.business.domain.code.exception.CodeErrorCode.CODE_NOT_FOUND, ex.getErrorCode());
     }
 
     @Test

@@ -22,6 +22,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -67,13 +68,17 @@ class PopupServiceImplTest {
     // 1. 팝업 목록 및 상세 조회 테스트
     // ==========================================
 
+    /** 서비스가 저장소에 넘기는 첫 쪽 — 게시 시작일이 늦은 순, 같으면 일련번호(고유키). 정렬이 빠지면 아래 목록 시험이 붉다. */
+    private static final Pageable ORDERED_FIRST_PAGE =
+            PageRequest.of(0, 10, Sort.by(Sort.Order.desc("ntceBgnde").nullsLast(), Sort.Order.desc("popupSn")));
+
     @Test
     @DisplayName("팝업 목록 조회 - 키워드 없음")
     void getPopupList_NoKeyword() {
         // given
         Pageable pageable = PageRequest.of(0, 10);
         Popup popup = Popup.builder().popupSn(1L).popupTtlNm("팝업1").build();
-        given(popupRepository.findAll(pageable)).willReturn(new PageImpl<>(List.of(popup)));
+        given(popupRepository.findAll(ORDERED_FIRST_PAGE)).willReturn(new PageImpl<>(List.of(popup)));
 
         // when
         Page<PopupDto> result = popupService.getPopupList(null, pageable);
@@ -81,7 +86,7 @@ class PopupServiceImplTest {
         // then
         assertThat(result.getContent()).hasSize(1);
         assertThat(result.getContent().get(0).getPopupTtlNm()).isEqualTo("팝업1");
-        verify(popupRepository, times(1)).findAll(pageable);
+        verify(popupRepository, times(1)).findAll(ORDERED_FIRST_PAGE);
     }
 
     @Test
@@ -98,7 +103,7 @@ class PopupServiceImplTest {
 
         // then
         assertThat(result.getContent()).hasSize(1);
-        verify(popupRepository, times(1)).findByPopupTtlNmContaining("검색", pageable);
+        verify(popupRepository, times(1)).findByPopupTtlNmContaining("검색", ORDERED_FIRST_PAGE);
     }
 
     @Test
@@ -798,12 +803,12 @@ class PopupServiceImplTest {
     void getPopupList_emptyKeywordUsesFindAll() {
         Pageable pageable = PageRequest.of(0, 10);
         Popup popup = Popup.builder().popupSn(1L).popupTtlNm("팝업").build();
-        given(popupRepository.findAll(pageable)).willReturn(new PageImpl<>(List.of(popup)));
+        given(popupRepository.findAll(ORDERED_FIRST_PAGE)).willReturn(new PageImpl<>(List.of(popup)));
 
         Page<PopupDto> result = popupService.getPopupList("", pageable);
 
         assertThat(result.getContent()).hasSize(1);
-        verify(popupRepository).findAll(pageable);
+        verify(popupRepository).findAll(ORDERED_FIRST_PAGE);
         verify(popupRepository, never()).findByPopupTtlNmContaining(anyString(), any());
     }
 

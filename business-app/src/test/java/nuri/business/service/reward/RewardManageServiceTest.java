@@ -30,6 +30,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -61,7 +62,11 @@ class RewardManageServiceTest {
     @InjectMocks
     private RewardManageService rewardManageService;
 
-    private static final Pageable PAGEABLE = PageRequest.of(0, 10);
+    /** 컨트롤러가 넘기는 첫 쪽(등록일 내림). */
+    private static final Pageable PAGEABLE = PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "crtDt"));
+    /** 서비스가 저장소에 넘기는 첫 쪽 — 받은 정렬 뒤에 일련번호(고유키)가 붙는다. 빠지면 등록일이 같은 행의 순서가 정해지지 않는다. */
+    private static final Pageable ORDERED = PageRequest.of(0, 10, Sort.by(
+            Sort.Order.desc("crtDt"), Sort.Order.desc("rwrdSn")));
     private static final String AWARDEE = "USR_000000000001";
 
     @BeforeEach
@@ -182,7 +187,7 @@ class RewardManageServiceTest {
     void getRewardList_Success() {
         // Given
         RewardManage entity = RewardManage.builder().rwrdSn(1L).rwrdNm("Excellence").build();
-        given(rewardManageRepository.findAll(PAGEABLE)).willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
+        given(rewardManageRepository.findAll(ORDERED)).willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
 
         // When
         var result = rewardManageService.getRewardList(null, PAGEABLE);
@@ -200,7 +205,7 @@ class RewardManageServiceTest {
     void getRewardList_SearchByName() {
         // Given
         RewardManage entity = RewardManage.builder().rwrdSn(1L).rwrdNm("Gold Prize").build();
-        given(rewardManageRepository.findByRwrdNmContaining("Gold", PAGEABLE))
+        given(rewardManageRepository.findByRwrdNmContaining("Gold", ORDERED))
                 .willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
 
         // When
@@ -209,7 +214,7 @@ class RewardManageServiceTest {
         // Then
         assertThat(result.getContent()).hasSize(1);
         // 공백뿐인 검색어는 검색어가 없는 것과 같다.
-        given(rewardManageRepository.findAll(PAGEABLE)).willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
+        given(rewardManageRepository.findAll(ORDERED)).willReturn(new PageImpl<>(List.of(entity), PAGEABLE, 1));
         assertThat(rewardManageService.getRewardList("   ", PAGEABLE).getContent()).hasSize(1);
         verify(rewardManageRepository, never()).findByRwrdNmContaining(org.mockito.ArgumentMatchers.eq("   "), any());
     }
@@ -220,7 +225,7 @@ class RewardManageServiceTest {
         RewardManage first = RewardManage.builder().rwrdSn(1L).rwrdUserId("U1").rwrdNm("A").build();
         RewardManage second = RewardManage.builder().rwrdSn(2L).rwrdUserId("U1").rwrdNm("B").build();
         RewardManage ghost = RewardManage.builder().rwrdSn(3L).rwrdUserId("GONE").rwrdNm("C").build();
-        given(rewardManageRepository.findAll(PAGEABLE))
+        given(rewardManageRepository.findAll(ORDERED))
                 .willReturn(new PageImpl<>(List.of(first, second, ghost), PAGEABLE, 3));
         given(userRepository.findProfilesByEsntlIds(List.of("U1", "GONE")))
                 .willReturn(List.of(new UserSearchDto("U1", "홍길동", "총무과", false)));
@@ -239,7 +244,7 @@ class RewardManageServiceTest {
     @DisplayName("[2026-10-20] 프로필 조회가 같은 사람을 두 줄로 돌려줘도(부재 기록 조인) 첫 줄의 이름·부서를 쓴다")
     void getRewardList_keepsFirstProfileWhenLookupRepeatsAPerson() {
         RewardManage reward = RewardManage.builder().rwrdSn(1L).rwrdUserId("U1").rwrdNm("A").build();
-        given(rewardManageRepository.findAll(PAGEABLE)).willReturn(new PageImpl<>(List.of(reward), PAGEABLE, 1));
+        given(rewardManageRepository.findAll(ORDERED)).willReturn(new PageImpl<>(List.of(reward), PAGEABLE, 1));
         given(userRepository.findProfilesByEsntlIds(List.of("U1"))).willReturn(List.of(
                 new UserSearchDto("U1", "홍길동", "총무과", false), new UserSearchDto("U1", "홍길동", "총무과", true)));
 
@@ -630,7 +635,7 @@ class RewardManageServiceTest {
     @DisplayName("목록 조회는 공백만 있는 수상자 ID 에 대해 사용자 프로필 조회를 건너뛴다")
     void getRewardList_skipsBlankAwardeeIdsForProfileLookup() {
         RewardManage blankAwardee = RewardManage.builder().rwrdSn(1L).rwrdUserId("   ").rwrdNm("포상").build();
-        given(rewardManageRepository.findAll(PAGEABLE)).willReturn(new PageImpl<>(List.of(blankAwardee), PAGEABLE, 1));
+        given(rewardManageRepository.findAll(ORDERED)).willReturn(new PageImpl<>(List.of(blankAwardee), PAGEABLE, 1));
 
         var rows = rewardManageService.getRewardList(null, PAGEABLE).getContent();
 

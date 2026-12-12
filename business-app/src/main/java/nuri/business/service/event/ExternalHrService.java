@@ -13,7 +13,9 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.validation.Ymd;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +26,9 @@ import java.util.Objects;
 @Transactional(readOnly = true)
 public class ExternalHrService {
 
+    /** 받은 정렬(기본은 등록일) 뒤에 붙이는 고유키. 등록일이 같은 행이 쪽 경계에서 두 쪽에 나오거나 빠지지 않게 한다. */
+    private static final Sort UNIQUE_TIE_BREAKER = Sort.by(Sort.Order.desc("evntSn"), Sort.Order.desc("otsdHrId"));
+
     private final ExternalHrRepository externalHrRepository;
     private final EventInfoRepository eventInfoRepository;
     private final SensitiveAuditPort sensitiveAuditPort;
@@ -33,7 +38,8 @@ public class ExternalHrService {
      * 목록 응답은 컨트롤러에서 {@code PageResponse.of(...)} 로 표준화된다.
      */
     public Page<ExternalHrListItemDto> getExternalHrList(Long evntSn, String name, Pageable pageable) {
-        Pageable page = Objects.requireNonNull(pageable);
+        Pageable page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                pageable.getSort().and(UNIQUE_TIE_BREAKER));
         boolean hasName = name != null && !name.trim().isEmpty();
         if (evntSn != null && hasName) {
             return externalHrRepository.findByEvntSnAndOtsdHrNmContaining(evntSn, name, page)

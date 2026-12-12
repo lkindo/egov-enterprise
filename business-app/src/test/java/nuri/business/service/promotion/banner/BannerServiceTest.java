@@ -22,6 +22,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -67,6 +68,10 @@ class BannerServiceTest {
         SecurityContextHolder.clearContext();
     }
 
+    /** 서비스가 저장소에 넘기는 첫 쪽 — 정렬 순서, 같으면 일련번호(고유키). 정렬이 빠지면 아래 목록 시험이 붉다. */
+    private static final Pageable ORDERED_FIRST_PAGE =
+            PageRequest.of(0, 10, Sort.by(Sort.Order.asc("sortOrdr"), Sort.Order.asc("bnrSn")));
+
     @Test
     @DisplayName("배너 목록 조회 - 키워드 없음")
     void getBannerList_NoKeyword() {
@@ -75,7 +80,7 @@ class BannerServiceTest {
         Banner banner = Banner.builder().bnrSn(1L).bnrNm("Test Banner").build();
         Page<Banner> page = new PageImpl<>(List.of(banner));
 
-        given(bannerRepository.findAll(pageable)).willReturn(page);
+        given(bannerRepository.findAll(ORDERED_FIRST_PAGE)).willReturn(page);
 
         // when
         Page<BannerDto> result = bannerService.getBannerList(null, pageable);
@@ -95,7 +100,7 @@ class BannerServiceTest {
         Banner banner = Banner.builder().bnrSn(1L).bnrNm("Test Banner").build();
         Page<Banner> page = new PageImpl<>(List.of(banner));
 
-        given(bannerRepository.findByBnrNmContaining(keyword, pageable)).willReturn(page);
+        given(bannerRepository.findByBnrNmContaining(keyword, ORDERED_FIRST_PAGE)).willReturn(page);
 
         // when
         Page<BannerDto> result = bannerService.getBannerList(keyword, pageable);
@@ -492,12 +497,12 @@ class BannerServiceTest {
     void getBannerList_emptyKeywordUsesFindAll() {
         Pageable pageable = PageRequest.of(0, 10);
         Banner banner = Banner.builder().bnrSn(1L).bnrNm("Banner").build();
-        given(bannerRepository.findAll(pageable)).willReturn(new PageImpl<>(List.of(banner)));
+        given(bannerRepository.findAll(ORDERED_FIRST_PAGE)).willReturn(new PageImpl<>(List.of(banner)));
 
         Page<BannerDto> result = bannerService.getBannerList("", pageable);
 
         assertThat(result.getContent()).hasSize(1);
-        verify(bannerRepository).findAll(pageable);
+        verify(bannerRepository).findAll(ORDERED_FIRST_PAGE);
         verify(bannerRepository, org.mockito.Mockito.never()).findByBnrNmContaining(any(), any());
     }
 
