@@ -191,6 +191,9 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
         toast(extractErrorMessage(error, '다른 사용자가 먼저 수정했습니다. 저장하지 않았습니다.'), 'error');
         setEditing(null);
         form.reset(EMPTY_FORM);
+        // 이 거절보다 먼저 떠난 목록 조회(다른 쪽의 조회 포함)는 그 변경 전의 버전을 싣고 올 수 있다. 늦게 온 그 응답이
+        //   새 목록으로 남으면 옛 버전의 행을 다시 고르게 되므로, 진행 중인 조회를 버리고 지금부터 떠나는 조회만 남긴다.
+        await queryClient.cancelQueries({ queryKey: communityKeys.adminRoot });
         invalidate();
       } else if (!form.applyServerErrors(error)) {
         toast(extractErrorMessage(error, editing ? '커뮤니티 수정에 실패했습니다.' : '커뮤니티 등록에 실패했습니다.'), 'error');

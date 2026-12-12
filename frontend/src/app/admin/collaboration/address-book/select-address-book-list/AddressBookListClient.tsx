@@ -67,9 +67,10 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
 
   // 조회의 요청 번호. 뒤 요청보다 늦게 온 앞 요청의 응답이 목록을 덮어쓰면 쪽 번호·검색어와 표의 내용이 어긋난다.
   const fetchSeqRef = useRef(0);
-  // 마지막으로 조회한 조건. 삭제처럼 응답을 기다린 뒤 다시 읽는 곳은 기다리는 동안 쪽·검색어가 바뀔 수 있으므로,
-  //   시작할 때의 값이 아니라 이 값으로 읽는다 — 옛 조건으로 읽으면 그 요청이 마지막 요청이 되어 지금 쪽의 응답을 버린다.
-  const lastFetchRef = useRef({
+  // 지금 화면의 조회 조건. 조건을 바꾸는 세 처리기(검색·쪽 이동·쪽당 건수)만 상태와 함께 쓴다. 응답을 기다린 뒤 같은
+  //   조건으로 다시 읽는 곳(삭제 뒤, 등록 창의 완료 콜백)은 기다리는 동안 조건이 바뀔 수 있으므로 시작할 때 쥔 값이 아니라
+  //   이 값으로 읽는다 — 옛 조건으로 읽으면 그 요청이 마지막 요청이 되어 지금 쪽의 응답을 버린다.
+  const shownRef = useRef({
     pageNo: initialParams.pageNo,
     searchWrd: initialParams.searchWrd,
     pageUnit: DEFAULT_PAGE_UNIT,
@@ -77,7 +78,6 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
 
   const fetchList = async (targetPageNo: number, targetSearchWrd: string, targetPageUnit = pageUnit) => {
     const requestSeq = ++fetchSeqRef.current;
-    lastFetchRef.current = { pageNo: targetPageNo, searchWrd: targetSearchWrd, pageUnit: targetPageUnit };
     setLoading(true);
     try {
       // 백엔드는 1부터 세는 page·size 를 받는다(ADR-0036). 화면 번호를 그대로 보낸다.
@@ -101,16 +101,24 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
     }
   };
 
+  /** 지금 화면의 조건 그대로 다시 읽는다. */
+  const refetchShown = () => {
+    const shown = shownRef.current;
+    return fetchList(shown.pageNo, shown.searchWrd, shown.pageUnit);
+  };
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     setPageNo(1); // [P1-8] 3페이지에서 검색 시 빈 화면이 되는 결함 방지
     setAppliedSearchWrd(searchWrd);
+    shownRef.current = { ...shownRef.current, pageNo: 1, searchWrd };
     void fetchList(1, searchWrd);
   };
 
   /** 페이지 이동은 반드시 재조회를 동반해야 한다(과거에는 상태만 바뀌고 목록이 그대로였다). */
   const handlePageChange = (target: number) => {
     setPageNo(target);
+    shownRef.current = { ...shownRef.current, pageNo: target };
     void fetchList(target, appliedSearchWrd);
   };
 
@@ -118,6 +126,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
   const handlePageSizeChange = (size: number) => {
     setPageUnit(size);
     setPageNo(1);
+    shownRef.current = { ...shownRef.current, pageNo: 1, pageUnit: size };
     void fetchList(1, appliedSearchWrd, size);
   };
 
@@ -136,8 +145,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
 
         await addressbookUserService.deleteAddressBook(item.adbkSn);
         toast('주소록이 삭제되었습니다.', 'success');
-        const shown = lastFetchRef.current;
-        await fetchList(shown.pageNo, shown.searchWrd, shown.pageUnit);
+        await refetchShown();
       } catch {
         toast('삭제에 실패했습니다.', 'error');
       }
@@ -288,8 +296,9 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
         <AddressBookCreateDialog
           isOpen={createOpen}
           onClose={() => setCreateOpen(false)}
-          // 등록 성공 후 현재 페이지·검색어 그대로 다시 읽는다 — 이 보존이 모달 이행의 실질이다.
-          onCreated={() => { void fetchList(pageNo, appliedSearchWrd); }}
+          // 등록 성공 후 현재 페이지·검색어 그대로 다시 읽는다 — 이 보존이 모달 이행의 실질이다. 저장을 기다리는 동안 표가
+          //   쪽을 옮겼을 수 있어, 창이 저장을 시작할 때 받은 값이 아니라 지금 화면의 조건으로 읽는다.
+          onCreated={() => { void refetchShown(); }}
         />
       ) : null}
     </WorkListPage>

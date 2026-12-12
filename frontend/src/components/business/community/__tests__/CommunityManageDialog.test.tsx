@@ -62,6 +62,15 @@ vi.mock('@/services/foundation/system/CommunityAdminService', () => ({
   },
 }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
+// 쪽 이동은 부품의 생김새와 무관하게 누른다.
+vi.mock('@/components/common/PagePagination', () => ({
+  PagePagination: ({ onPageChange }: { onPageChange: (page: number) => void }) => (
+    <nav aria-label="쪽 이동">
+      <button type="button" onClick={() => onPageChange(1)}>1쪽으로</button>
+      <button type="button" onClick={() => onPageChange(2)}>2쪽으로</button>
+    </nav>
+  ),
+}));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
 
 const communities = [
@@ -263,6 +272,62 @@ describe('CommunityManageDialog', () => {
       finishReread({ list: [{ ...communities[0]!, cmntyNm: '독서 모임(개편)', version: 1 }, communities[1]!], total: 2, page: 0, size: 10, totalPage: 1 });
     });
     const freshEdit = await within(list).findByRole('button', { name: '독서 모임(개편) 수정' });
+    await waitFor(() => expect(freshEdit).toBeEnabled());
+    await user.click(freshEdit);
+    await user.click(screen.getByRole('button', { name: '수정 저장' }));
+    await waitFor(() => expect(mocks.updateCommunity).toHaveBeenCalledTimes(2));
+    expect(mocks.updateCommunity).toHaveBeenLastCalledWith(11, expect.objectContaining({ version: 1 }));
+  });
+
+  // 수정 단추의 잠금은 '읽는 중'만 본다. 거절보다 먼저 떠난 다른 쪽의 조회가 거절 뒤에 도착하면 읽기는 끝났는데 내용은 옛것이다.
+  it('거절(409 C013)보다 먼저 떠난 다른 쪽의 조회가 늦게 와도 그 옛 행을 고를 수 없다 — 거절 뒤에 떠난 조회가 끝나야 고른다', async () => {
+    const user = userEvent.setup();
+    const other = { cmntySn: 21, cmntyNm: '등산 모임', cmntyIntrcn: '', useYn: 'Y', editable: true, deletable: true, version: 0 };
+    const writing = { cmntySn: 13, cmntyNm: '글쓰기 모임', cmntyIntrcn: '', useYn: 'Y', editable: true, deletable: true, version: 0 };
+    const firstPage = (reading: typeof communities[number]) => ({ list: [reading, writing], total: 12, page: 0, size: 10, totalPage: 2 });
+    const secondPage = { list: [other], total: 12, page: 1, size: 10, totalPage: 2 };
+    const revised = { ...communities[0]!, cmntyNm: '독서 모임(개편)', version: 1 };
+    let finishLateFirstPage!: (value: unknown) => void;
+    let finishFreshFirstPage!: (value: unknown) => void;
+    let firstPageReads = 0;
+    mocks.getCommunityList.mockImplementation(({ page }: { page: number }) => {
+      if (page !== 1) return Promise.resolve(secondPage);
+      firstPageReads += 1;
+      if (firstPageReads === 1) return Promise.resolve(firstPage(communities[0]!));
+      // 두 번째 1쪽 조회는 폐쇄 뒤의 재조회다 — 거절보다 먼저 떠나 거절 뒤에 도착한다(버전 0).
+      if (firstPageReads === 2) return new Promise((resolve) => { finishLateFirstPage = resolve; });
+      return new Promise((resolve) => { finishFreshFirstPage = resolve; });
+    });
+    mocks.updateCommunity.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 409'), {
+      response: { status: 409, data: { code: 'C013', message: '다른 사용자가 먼저 수정했습니다.' } },
+    }));
+    renderDialog();
+    const list = await screen.findByRole('list', { name: '커뮤니티 목록' });
+
+    // 1쪽에서 '독서 모임'(버전 0)을 고른 채 다른 행을 폐쇄해 1쪽을 다시 읽기 시작하고, 응답 전에 2쪽으로 옮긴다.
+    await user.click(within(list).getByRole('button', { name: '독서 모임 수정' }));
+    await user.click(within(list).getByRole('button', { name: '글쓰기 모임 폐쇄' }));
+    await waitFor(() => expect(firstPageReads).toBe(2));
+    await user.click(screen.getByRole('button', { name: '2쪽으로' }));
+    await screen.findByText('등산 모임');
+
+    // 다른 운영자가 먼저 고쳤다 — 저장은 거절된다.
+    await user.click(screen.getByRole('button', { name: '수정 저장' }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+
+    // 1쪽으로 돌아온 뒤에야, 거절보다 먼저 떠난 1쪽 응답(버전 0)이 도착한다.
+    await user.click(screen.getByRole('button', { name: '1쪽으로' }));
+    await act(async () => {
+      finishLateFirstPage(firstPage(communities[0]!));
+    });
+    // 거절 뒤에 떠난 1쪽 조회가 따로 있고, 그것이 끝나기 전에는 보이는 행(버전 0)을 고를 수 없다.
+    await waitFor(() => expect(firstPageReads).toBe(3));
+    expect(screen.getByRole('button', { name: '독서 모임 수정' })).toBeDisabled();
+
+    await act(async () => {
+      finishFreshFirstPage(firstPage(revised));
+    });
+    const freshEdit = await screen.findByRole('button', { name: '독서 모임(개편) 수정' });
     await waitFor(() => expect(freshEdit).toBeEnabled());
     await user.click(freshEdit);
     await user.click(screen.getByRole('button', { name: '수정 저장' }));

@@ -5,10 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AddressBookListClient from '../select-address-book-list/AddressBookListClient';
 
-const mocks = vi.hoisted(() => ({ getAddressBooks: vi.fn(), deleteAddressBook: vi.fn(), confirm: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  getAddressBooks: vi.fn(),
+  deleteAddressBook: vi.fn(),
+  confirm: vi.fn(),
+  createAddressBook: vi.fn(),
+}));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: { permissions: ['ADBK_READ', 'ADBK_DELETE'], authorizationVersion: 'v1' } }),
+  useAuth: () => ({ user: { permissions: ['ADBK_READ', 'ADBK_CREATE', 'ADBK_DELETE'], authorizationVersion: 'v1' } }),
 }));
 
 vi.mock('next/link', () => ({
@@ -21,7 +26,15 @@ vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() 
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/lib/safe-error-log', () => ({ logErrorSafely: vi.fn() }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ filter, children }: { filter?: ReactNode; children?: ReactNode }) => <main>{filter}{children}</main>,
+  WorkListPage: ({ actions, filter, children }: { actions?: ReactNode; filter?: ReactNode; children?: ReactNode }) => (
+    <main>{actions}{filter}{children}</main>
+  ),
+}));
+// 실제 등록 창처럼 저장 응답을 기다린 뒤, 저장을 누른 때 받은 완료 콜백을 부른다 — 그 사이 목록이 다시 그려져도 콜백은 옛것이다.
+vi.mock('../AddressBookCreateDialog', () => ({
+  AddressBookCreateDialog: ({ onCreated }: { onCreated: () => void }) => (
+    <button type="button" onClick={() => { void mocks.createAddressBook().then(onCreated); }}>등록 저장</button>
+  ),
 }));
 vi.mock('@/app/components/ui/data-export-excel', () => ({ DataExportExcel: () => null }));
 // 표가 받은 목록·조회 중·오류를 그대로 드러내고, 쪽 이동과 마지막 열(관리 — 삭제 단추)만 흉내 낸다.
@@ -36,6 +49,7 @@ vi.mock('@/app/components/ui/standard-data-table', () => ({
     <div>
       <p data-testid="table-state">{loading ? '조회 중' : '조회 끝'}{error ? ' 오류' : ''}</p>
       <ul>{data.map((item) => <li key={item.adbkSn}>{item.adbkNm}{columns[columns.length - 1]?.accessor(item)}</li>)}</ul>
+      <button type="button" onClick={() => pagination.onPageChange(1)}>1 페이지로</button>
       <button type="button" onClick={() => pagination.onPageChange(2)}>2 페이지로</button>
       <button type="button" onClick={() => pagination.onPageChange(3)}>3 페이지로</button>
     </div>
@@ -84,6 +98,39 @@ describe('AddressBookListClient 늦게 온 조회 응답', () => {
     mocks.getAddressBooks.mockReset();
     mocks.deleteAddressBook.mockReset();
     mocks.confirm.mockReset();
+    mocks.createAddressBook.mockReset();
+  });
+
+  // 마지막 쪽이 비면 표가 스스로 앞 쪽으로 옮긴다(쪽 이동 처리기를 부른다). 등록 창이 저장을 기다리는 동안 그 일이 일어나면
+  //   창의 완료 콜백은 옮기기 전의 쪽을 쥐고 있다.
+  it('등록을 기다리는 동안 표가 쪽을 옮기면, 등록 뒤와 그다음 삭제 뒤에도 지금 쪽을 다시 읽는다 — 창이 쥔 옛 쪽으로 되돌리지 않는다', async () => {
+    let finishCreate!: () => void;
+    mocks.createAddressBook.mockReturnValue(new Promise<void>((resolve) => { finishCreate = resolve; }));
+    mocks.confirm.mockResolvedValue(true);
+    mocks.deleteAddressBook.mockResolvedValue(undefined);
+    mocks.getAddressBooks.mockResolvedValue(page(1, '1쪽 주소록'));
+    const initialData = page(2, '2쪽 주소록');
+    const dataPromise = Object.assign(Promise.resolve(initialData), { status: 'fulfilled' as const, value: initialData });
+    render(
+      <Suspense fallback={null}>
+        <AddressBookListClient dataPromise={dataPromise} initialParams={{ pageNo: 2, searchWrd: '' }} />
+      </Suspense>,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '주소록 등록' }));
+    fireEvent.click(screen.getByRole('button', { name: '등록 저장' }));
+    fireEvent.click(screen.getByRole('button', { name: '1 페이지로' }));
+    expect(await screen.findByText('1쪽 주소록')).toBeInTheDocument();
+    expect(mocks.getAddressBooks).toHaveBeenCalledTimes(1);
+
+    await act(async () => { finishCreate(); });
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(2));
+    expect(mocks.getAddressBooks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, searchWrd: '' }));
+
+    fireEvent.click(screen.getByRole('button', { name: '1쪽 주소록 주소록 삭제' }));
+    await waitFor(() => expect(mocks.getAddressBooks).toHaveBeenCalledTimes(3));
+    expect(mocks.getAddressBooks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, searchWrd: '' }));
+    expect(mocks.getAddressBooks).not.toHaveBeenCalledWith(expect.objectContaining({ page: 2 }));
   });
 
   it('삭제를 기다리는 동안 쪽을 옮기면, 삭제 뒤에는 옮긴 쪽을 다시 읽는다 — 삭제를 누른 쪽으로 표를 되돌리지 않는다', async () => {
