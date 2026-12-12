@@ -19,6 +19,7 @@ import { Header } from '../header';
 const testState = vi.hoisted(() => ({
   user: null as UserInfo | null,
   logout: vi.fn(async () => undefined),
+  checkAuth: vi.fn(async () => undefined),
   getMe: vi.fn(),
   updateMe: vi.fn(),
   changePassword: vi.fn(),
@@ -38,7 +39,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
-  useAuth: () => ({ user: testState.user, logout: testState.logout }),
+  useAuth: () => ({ user: testState.user, logout: testState.logout, checkAuth: testState.checkAuth }),
 }));
 
 vi.mock('@/contexts/LayoutContext', () => ({
@@ -137,6 +138,23 @@ describe('Header 내 정보 수정 경계', () => {
     expect(screen.getByLabelText(/^사번/)).toHaveValue('E-1001');
   });
 
+  // 머리글과 홈 인사말의 이름은 로그인 사용자 정보에서 온다 — 저장만 하고 다시 확인하지 않으면 바꾼 이름이 다음 확인까지 옛 이름으로 남는다.
+  it('저장에 성공하면 로그인 사용자 정보를 다시 확인한다', async () => {
+    const user = userEvent.setup();
+    renderHeader();
+    const saveButton = await openProfileDialog(user);
+
+    const name = screen.getByLabelText(/^이름/);
+    await user.clear(name);
+    await user.type(name, '홍길순');
+    expect(testState.checkAuth).not.toHaveBeenCalled();
+    await user.click(saveButton);
+
+    await waitFor(() => expect(testState.toast).toHaveBeenCalledWith(expect.any(String), 'success'));
+    expect(testState.updateMe).toHaveBeenCalledWith(expect.objectContaining({ userNm: '홍길순', version: 6 }));
+    expect(testState.checkAuth).toHaveBeenCalledTimes(1);
+  });
+
   it('저장 중에는 잠기고 실패해도 입력이 남으며 저장은 한 번만 나간다', async () => {
     const user = userEvent.setup();
     let reject: (error: unknown) => void = () => undefined;
@@ -163,6 +181,7 @@ describe('Header 내 정보 수정 경계', () => {
 
     reject(new Error('서버 오류'));
     await waitFor(() => expect(testState.toast).toHaveBeenCalledWith(expect.stringContaining('서버 오류'), 'error'));
+    expect(testState.checkAuth).not.toHaveBeenCalled();
     expect(screen.getByLabelText(/^휴대전화/)).toHaveValue('01099998888');
   });
 

@@ -67,7 +67,7 @@ export function Header({
   const router = useRouter();
   const t = useTranslations('shell');
   const { setTheme, resolvedTheme } = useTheme();
-  const { user, logout } = useAuth();
+  const { user, logout, checkAuth } = useAuth();
   const navigate = useUnsavedChanges({ dirty: false });
   const loggingOut = useRef(false);
   const menuAuthorization = useMenuAuthorizationScope();
@@ -491,6 +491,8 @@ export function Header({
                           setProfilePending(true);
                           try {
                             await userService.updateMe(patch);
+                            // 이름은 머리글과 홈 인사말이 쓰는 로그인 사용자 정보에 있다 — 다시 확인해 저장한 이름을 바로 보인다.
+                            void checkAuth();
                             toast(t('profileSaved'), 'success');
                             setProfileInitial(null);
                           } finally {
