@@ -11,7 +11,7 @@
 #   시점으로 받는다(정지형).
 # - 키 원문(ALGORITHM_KEY/RRNO_KEYS_JSON/MFA_KEYS_JSON/JWT_SIGNING_KEYS_JSON)이나 DB 비밀번호는 쓰지 않고 백업 세트에도
 #   기록하지 않으며, 비밀이 아닌 key-id/version 만 manifest.txt 에 결속한다. BACKUP_DEPLOY_ENV_FILE 로 읽은 값은 compose 가
-#   형상을 해석하는 데만 넘어간다.
+#   형상을 해석하는 데 쓰이고 전송 훅에는 넘기지 않는다.
 # - 지속 배포 서버(continuous-deploy.md)에서는 BACKUP_DEPLOY_STATE 로 수신기의 배포 기록을 가리킨다. 그러면 이미지
 #   reference 를 환경 값이 아니라 그 기록의 가동본(current)에서 읽고, 같은 디렉터리의 deploy.lock 으로 배포와 겹치지 않게 한다.
 # - BACKUP_POST_HOOK 이 지정되면 앱 재기동과 SHA-256 봉인이 끝난 뒤에 오프호스트 전송·백업 암호화를 호출한다.
@@ -19,7 +19,10 @@ set -euo pipefail
 umask 077
 
 # 지속 배포 서버의 운영 값은 수신기의 환경 파일에만 있다. 수신기와 같은 방식으로 KEY=값 줄을 글자 그대로 읽는다 —
-# 셸이나 systemd 로 읽으면 JSON 키링의 따옴표와 특수문자가 해석돼 compose 가 다른 형상을 본다.
+# 셸이나 systemd 로 읽으면 JSON 키링의 따옴표와 특수문자가 해석돼 compose 가 다른 형상을 본다. 백업 자체의 설정(BACKUP_*)은
+# 이 파일에서 받지 않는다. 파일이 바꾼 이름마다 그 전 값을 기억해 두었다가 전송 훅을 부를 때 되돌린다 — 훅은 DB 비밀번호와
+# 키링을 받을 이유가 없다.
+declare -A DEPLOY_ENV_PREVIOUS=()
 if [ -n "${BACKUP_DEPLOY_ENV_FILE:-}" ]; then
   [ -f "$BACKUP_DEPLOY_ENV_FILE" ] || { echo "ERROR: BACKUP_DEPLOY_ENV_FILE 파일이 없습니다: $BACKUP_DEPLOY_ENV_FILE" >&2; exit 1; }
   line_no=0
@@ -32,6 +35,10 @@ if [ -n "${BACKUP_DEPLOY_ENV_FILE:-}" ]; then
       echo "ERROR: $BACKUP_DEPLOY_ENV_FILE ${line_no}번째 줄이 KEY=값 형식이 아닙니다." >&2
       exit 1
     }
+    case "$key" in BACKUP_*) continue ;; esac
+    if [ -z "${DEPLOY_ENV_PREVIOUS[$key]+x}" ]; then
+      if [ -n "${!key+x}" ]; then DEPLOY_ENV_PREVIOUS[$key]="set:${!key}"; else DEPLOY_ENV_PREVIOUS[$key]=unset; fi
+    fi
     export "$key=${line#*=}"
   done < "$BACKUP_DEPLOY_ENV_FILE"
 fi
@@ -273,6 +280,16 @@ API_CONTAINER=$("${COMPOSE[@]}" ps -aq api)
 : "${API_CONTAINER:?api 컨테이너를 찾을 수 없습니다}"
 FRONTEND_CONTAINER=$("${COMPOSE[@]}" ps -aq frontend)
 : "${FRONTEND_CONTAINER:?frontend 컨테이너를 찾을 수 없습니다}"
+# 지속 배포 서버에서는 두 컨테이너가 떠 있어야 한다. 운영자가 앱을 멈추고 DB 를 되돌리는 동안(continuous-deploy.md §4.1)에는
+# 기록·체크아웃·컨테이너 이미지가 그대로라 아래 대조로는 가를 수 없는데, 그때의 DB 는 기록의 릴리스 것이 아니다.
+if [ -n "$BACKUP_DEPLOY_STATE" ]; then
+  for container in "$API_CONTAINER" "$FRONTEND_CONTAINER"; do
+    [ "$(docker inspect "$container" --format '{{.State.Running}}')" = true ] || {
+      echo "ERROR: 가동본의 api·frontend 컨테이너가 떠 있지 않습니다. 앱을 멈춘 점검이나 DB 되돌리기 중에는 정기 백업을 받지 않습니다." >&2
+      exit 1
+    }
+  done
+fi
 # 실행 중인 컨테이너가 그 reference 의 이미지인지 본다. 다르면 배포가 반쯤 끝났거나 reference 가 낡은 것이다.
 require_running_image() {
   [ "$(docker inspect "$2" --format '{{.Image}}')" = "$(docker image inspect "$3" --format '{{.Id}}')" ] || {
@@ -462,7 +479,19 @@ release_deploy_lock
 trap - EXIT
 
 if [ -n "${BACKUP_POST_HOOK:-}" ]; then
-  "$BACKUP_POST_HOOK" "$BACKUP_DIR"
+  # 훅은 백업 환경 그대로 부른다. 수신기의 환경 파일이 더하거나 바꾼 이름은 그 전으로 되돌린다.
+  (
+    hook=$BACKUP_POST_HOOK
+    if [ "${#DEPLOY_ENV_PREVIOUS[@]}" -gt 0 ]; then
+      for key in "${!DEPLOY_ENV_PREVIOUS[@]}"; do
+        case "${DEPLOY_ENV_PREVIOUS[$key]}" in
+          unset) unset "$key" ;;
+          *) export "$key=${DEPLOY_ENV_PREVIOUS[$key]#set:}" ;;
+        esac
+      done
+    fi
+    exec "$hook" "$BACKUP_DIR"
+  )
 fi
 
 if [ "$BACKUP_SKIP_PRUNE" != "true" ]; then

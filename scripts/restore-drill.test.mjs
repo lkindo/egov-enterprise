@@ -155,6 +155,10 @@ test('정합 백업 스크립트와 스케줄 템플릿은 비밀 기본값 없�
     assert.doesNotMatch(content, /(?:PASSWORD|SECRET|KEYS_JSON)=/u, `${rel} 에 비밀 리터럴이 있으면 안 된다`);
     if (rel.endsWith('.service')) assert.match(content, /UMask=0077[\s\S]*NoNewPrivileges=yes/u);
     if (rel.endsWith('.timer')) assert.match(content, /OnCalendar=.*Asia\/Seoul/u);
+    // 저장소의 파일 모드나 Windows 에서 만든 생성물의 실행 권한에 기대지 않게 bash 로 부른다.
+    if (rel.startsWith('egov-backup.') && !rel.endsWith('.timer')) {
+      assert.match(content, /\/bin\/bash \/\S+\/scripts\/backup-consistent\.sh/u, `${rel} 이 스크립트를 직접 실행한다`);
+    }
   }
 });
 
@@ -168,8 +172,9 @@ const BACKUP_SCRIPT = path.join(ROOT, 'scripts/backup-consistent.sh');
 const backupSkip = process.platform !== 'linux' ? 'needs Linux bash with git, jq, flock' : false;
 const digestRef = (name, fill) => `registry.example/egov/${name}@sha256:${fill.repeat(64)}`;
 
-// images.tsv(reference·이미지 ID·revision 라벨)와 running.tsv(컨테이너·이미지 ID)가 서버의 상태다. 덤프·첨부 묶음·앱 중지와
-// 재기동 때는 그 순간 배포 잠금을 쥘 수 있는지 남겨, 백업이 잠금을 쥔 구간을 시각에 기대지 않고 본다.
+// images.tsv(reference·이미지 ID·revision 라벨)와 running.tsv(컨테이너·이미지 ID·가동 여부)가 서버의 상태다. images.tsv 에 없는
+// reference 는 받아지지 않는다(자격 없는 비공개 레지스트리). 덤프·첨부 묶음·앱 중지와 재기동 때는 그 순간 배포 잠금을 쥘 수
+// 있는지 남겨, 백업이 잠금을 쥔 구간을 시각에 기대지 않고 본다. 스크립트가 쓰지 않는 호출은 실패시킨다.
 const FAKE_BACKUP_DOCKER = `#!/bin/bash
 echo "$*" >> "$FAKE_ROOT/docker.log"
 probe_lock() {
@@ -180,6 +185,7 @@ case "$*" in
   "compose "*" config --quiet") ;;
   "compose "*" config")
     printf '%s' "\${SAMPLE_KEYS_JSON:-}" > "$FAKE_ROOT/env-seen"
+    printf '%s' "\${SHARED_NAME:-}" > "$FAKE_ROOT/env-seen-shared"
     printf 'name: fake\\nvolumes:\\n  attachment_storage:\\n    name: fake_attachment_storage\\n' ;;
   "compose "*" ps -aq api") echo api-container ;;
   "compose "*" ps -aq frontend") echo frontend-container ;;
@@ -195,7 +201,10 @@ case "$*" in
       esac
     done ;;
   "compose "*" db sh -c exec pg_dump"*) probe_lock dump; printf DUMP ;;
-  "pull "*) echo "$2" >> "$FAKE_ROOT/pulls.log" ;;
+  "pull "*)
+    echo "$2" >> "$FAKE_ROOT/pulls.log"
+    field "$2" 2 images.tsv > /dev/null || { echo "Error response from daemon: pull access denied" >&2; exit 1; } ;;
+  "inspect "*" --format {{.State.Running}}") field "$2" 3 running.tsv ;;
   "inspect "*" --format {{.Image}}") field "$2" 2 running.tsv ;;
   "inspect "*" --format {{range .Mounts}}"*) echo fake_attachment_storage ;;
   "image inspect "*" --format {{.Id}}") field "$3" 2 images.tsv ;;
@@ -203,6 +212,7 @@ case "$*" in
   "image inspect "*) field "$3" 2 images.tsv > /dev/null ;;
   "run "*"tar czf"*) probe_lock tar; printf TAR ;;
   "run "*) ;;
+  *) echo "fake docker: unexpected call: $*" >&2; exit 64 ;;
 esac
 `;
 
@@ -245,8 +255,8 @@ function backupFixture(t) {
     deployState: { BACKUP_DEPLOY_STATE: path.join(root, 'service/deploy-state.json') },
     images: (...releases) => writeFileSync(path.join(root, 'images.tsv'), releases.flatMap(({ revision, apiImage, frontendImage }) =>
       [`${apiImage}\tid:${apiImage}\t${revision}\n`, `${frontendImage}\tid:${frontendImage}\t${revision}\n`]).join('')),
-    running: ({ apiImage, frontendImage }) => writeFileSync(path.join(root, 'running.tsv'),
-      `api-container\tid:${apiImage}\nfrontend-container\tid:${frontendImage}\n`),
+    running: ({ apiImage, frontendImage }, up = {}) => writeFileSync(path.join(root, 'running.tsv'),
+      `api-container\tid:${apiImage}\t${up.api ?? true}\nfrontend-container\tid:${frontendImage}\t${up.frontend ?? true}\n`),
     checkout: ({ revision }) => git('checkout', '-q', '--detach', revision),
     state: value => writeFileSync(path.join(root, 'service/deploy-state.json'), JSON.stringify(value)),
     backup: (env = {}, args = []) => spawnSync('bash', [BACKUP_SCRIPT, '--backup-root', backups, ...args],
@@ -261,7 +271,7 @@ function backupFixture(t) {
     },
     lines,
     lockFree: () => spawnSync('flock', ['-n', lock, 'true']).status === 0,
-    reset: () => { for (const name of ['backups', 'docker.log', 'lock.log', 'pulls.log', 'env-seen']) rmSync(path.join(root, name), { recursive: true, force: true }); },
+    reset: () => { for (const name of ['backups', 'docker.log', 'lock.log', 'pulls.log', 'env-seen', 'env-seen-shared', 'hook-env']) rmSync(path.join(root, name), { recursive: true, force: true }); },
   };
 }
 
@@ -280,7 +290,7 @@ test('수동 배포 서버의 백업은 환경의 고정 reference 로 받고, �
   assert.deepEqual(f.lines('lock.log'), ['dump free', 'tar free'], '수동 서버의 백업은 배포 잠금을 쥐지 않는다');
 
   // 지속 배포가 newer 를 올린 뒤에도 백업 환경 파일에는 older 가 남는다. 배포 기록을 가리키지 않은 백업은 여기서 멈춘다.
-  f.reset(); f.images(f.newer); f.running(f.newer); f.checkout(f.newer);
+  f.reset(); f.images(f.older, f.newer); f.running(f.newer); f.checkout(f.newer);
   const stale = f.backup(fixed);
   assert.notEqual(stale.status, 0);
   assert.match(stale.stderr, /실행 중인 api 컨테이너의 이미지가 환경 변수의 reference 와 다릅니다[\s\S]*BACKUP_DEPLOY_STATE 로 배포 기록을 가리키십시오/u);
@@ -343,12 +353,21 @@ test('지속 배포 서버의 백업은 가동본과 실행 중인 형상이 어
   f.state({ current: { ...f.older, revision: f.newer.revision }, previous: null, highWater: f.newer.revision });
   refused(f.backup(f.deployState), /배포 기록의 커밋\([0-9a-f]{40}\)과 이미지의 revision 라벨\([0-9a-f]{40}\)이 다릅니다/u);
 
-  // 가동본의 이미지가 로컬에 없으면 받으려 하고(여기서는 받아지지 않는다), 그 이미지로 대조하지 못하면 멈춘다.
+  // 운영자가 앱을 멈추고 DB 를 되돌리는 중: 기록·체크아웃·컨테이너 이미지는 그대로인데 컨테이너가 떠 있지 않다. 그때의 DB 는
+  // 기록의 릴리스 것이 아니므로 받지 않고, 정지형이어도 멈춘 앱을 다시 띄우지 않는다.
+  f.running(f.older, { frontend: false });
+  f.state({ current: f.older, previous: null, highWater: f.older.revision });
+  refused(f.backup(f.deployState), /api·frontend 컨테이너가 떠 있지 않습니다/u);
+  const stoppedApp = f.backup(f.deployState, ['--stop-app']);
+  assert.deepEqual(f.lines('lock.log'), [], '멈춘 앱을 백업이 멈추거나 다시 띄우지 않는다');
+  refused(stoppedApp, /api·frontend 컨테이너가 떠 있지 않습니다/u);
+
+  // 가동본의 이미지가 서버에 없으면 받으려 한다. 백업 계정에 레지스트리 자격이 없어 받지 못하면 거기서 멈춘다.
   f.images(f.older); f.running(f.newer); f.checkout(f.newer);
   f.state({ current: f.newer, previous: f.older, highWater: f.newer.revision });
   const absent = f.backup(f.deployState);
-  assert.deepEqual(f.lines('pulls.log'), [f.newer.apiImage, f.newer.frontendImage]);
-  refused(absent, /실행 중인 api 컨테이너의 이미지가 배포 기록/u);
+  assert.deepEqual(f.lines('pulls.log'), [f.newer.apiImage]);
+  refused(absent, /pull access denied/u);
 
   // 기록에 가동본이 없거나 digest 로 고정되지 않았다.
   f.state({ highWater: f.older.revision });
@@ -380,10 +399,22 @@ test('백업은 서버 overlay 를 compose 에 겹쳐 그 해시를 manifest 에
   // 셸이나 systemd 로 읽으면 따옴표가 벗겨지고 $·# 가 해석되는 값이다(키가 아닌 시험 문자열).
   const literal = '{"k1":"a$b \'c\' #d"}';
   const envFile = path.join(f.root, 'deploy.env');
-  writeFileSync(envFile, `# 수신기의 환경 파일\nDB_URL=jdbc:postgresql://db:5432/egovdb\n\nDEPLOY_COMPOSE_OVERLAY=${overlay}\nSAMPLE_KEYS_JSON=${literal}\n`);
-  const ok = f.backup({ ...f.deployState, DB_URL: '', BACKUP_DEPLOY_ENV_FILE: envFile });
+  writeFileSync(envFile, `# 수신기의 환경 파일\nDB_URL=jdbc:postgresql://db:5432/egovdb\n\nDEPLOY_COMPOSE_OVERLAY=${overlay}\nSAMPLE_KEYS_JSON=${literal}\n`
+    + 'SHARED_NAME=from-deploy-env\nBACKUP_MODE=stop\n');
+  const hook = path.join(f.root, 'post-hook.sh');
+  writeFileSync(hook, '#!/bin/bash\nenv > "$FAKE_ROOT/hook-env"\n', { mode: 0o700 });
+  const ok = f.backup({ ...f.deployState, DB_URL: '', BACKUP_DEPLOY_ENV_FILE: envFile, BACKUP_POST_HOOK: hook,
+    SHARED_NAME: 'from-backup-env', TRANSFER_TARGET: 'offsite' });
   assert.equal(ok.status, 0, ok.stderr);
-  assert.equal(f.manifest().compose_overlay_sha256, createHash('sha256').update(readFileSync(overlay)).digest('hex'));
+  const sealed = f.manifest();
+  assert.equal(sealed.compose_overlay_sha256, createHash('sha256').update(readFileSync(overlay)).digest('hex'));
+  assert.equal(sealed.backup_mode, 'online', '백업 설정(BACKUP_*)은 수신기의 환경 파일에서 받지 않는다');
+  assert.equal(readFileSync(path.join(f.root, 'env-seen-shared'), 'utf8'), 'from-deploy-env', '형상은 수신기의 환경 파일 값으로 해석한다');
+  // 전송 훅은 백업 환경 그대로 받는다 — 수신기의 환경 파일이 더한 값(DB 비밀번호·키링 자리)은 없고, 바꾼 값은 그 전으로 돌아와 있다.
+  const hookEnv = f.lines('hook-env');
+  assert.ok(hookEnv.includes('TRANSFER_TARGET=offsite') && hookEnv.includes('SHARED_NAME=from-backup-env') && hookEnv.includes('DB_URL='),
+    `전송 훅의 환경: ${hookEnv.filter(line => /^(TRANSFER_TARGET|SHARED_NAME|DB_URL)=/u.test(line)).join(', ')}`);
+  assert.deepEqual(hookEnv.filter(line => /^(SAMPLE_KEYS_JSON|DEPLOY_COMPOSE_OVERLAY)=/u.test(line)), []);
   const composeCalls = f.lines('docker.log').filter(line => line.startsWith('compose '));
   assert.ok(composeCalls.length > 0);
   for (const call of composeCalls) {
