@@ -20,8 +20,8 @@ umask 077
 
 # 지속 배포 서버의 운영 값은 수신기의 환경 파일에만 있다. 수신기와 같은 방식으로 KEY=값 줄을 글자 그대로 읽는다 —
 # 셸이나 systemd 로 읽으면 JSON 키링의 따옴표와 특수문자가 해석돼 compose 가 다른 형상을 본다. 백업 자체의 설정(BACKUP_*)은
-# 이 파일에서 받지 않는다. 파일이 바꾼 이름마다 그 전 값을 기억해 두었다가 전송 훅을 부를 때 되돌린다 — 훅은 DB 비밀번호와
-# 키링을 받을 이유가 없다.
+# 이 파일에서 받지 않는다. 파일이 바꾼 이름마다 백업 환경에 있던 값을 기억해 두었다가 전송 훅을 부를 때 되돌리고, 백업 환경에
+# 없던 이름(셸만 쓰던 변수 포함)은 훅에서 지운다 — 훅은 DB 비밀번호와 키링을 받을 이유가 없다.
 declare -A DEPLOY_ENV_PREVIOUS=()
 if [ -n "${BACKUP_DEPLOY_ENV_FILE:-}" ]; then
   [ -f "$BACKUP_DEPLOY_ENV_FILE" ] || { echo "ERROR: BACKUP_DEPLOY_ENV_FILE 파일이 없습니다: $BACKUP_DEPLOY_ENV_FILE" >&2; exit 1; }
@@ -37,7 +37,11 @@ if [ -n "${BACKUP_DEPLOY_ENV_FILE:-}" ]; then
     }
     case "$key" in BACKUP_*) continue ;; esac
     if [ -z "${DEPLOY_ENV_PREVIOUS[$key]+x}" ]; then
-      if [ -n "${!key+x}" ]; then DEPLOY_ENV_PREVIOUS[$key]="set:${!key}"; else DEPLOY_ENV_PREVIOUS[$key]=unset; fi
+      if [[ "$(declare -p "$key" 2>/dev/null)" =~ ^declare\ -[A-Za-z]*x ]]; then
+        DEPLOY_ENV_PREVIOUS[$key]="set:${!key}"
+      else
+        DEPLOY_ENV_PREVIOUS[$key]=unset
+      fi
     fi
     export "$key=${line#*=}"
   done < "$BACKUP_DEPLOY_ENV_FILE"

@@ -358,6 +358,8 @@ test('지속 배포 서버의 백업은 가동본과 실행 중인 형상이 어
   f.running(f.older, { frontend: false });
   f.state({ current: f.older, previous: null, highWater: f.older.revision });
   refused(f.backup(f.deployState), /api·frontend 컨테이너가 떠 있지 않습니다/u);
+  f.running(f.older, { api: false });
+  refused(f.backup(f.deployState), /api·frontend 컨테이너가 떠 있지 않습니다/u);
   const stoppedApp = f.backup(f.deployState, ['--stop-app']);
   assert.deepEqual(f.lines('lock.log'), [], '멈춘 앱을 백업이 멈추거나 다시 띄우지 않는다');
   refused(stoppedApp, /api·frontend 컨테이너가 떠 있지 않습니다/u);
@@ -400,7 +402,7 @@ test('백업은 서버 overlay 를 compose 에 겹쳐 그 해시를 manifest 에
   const literal = '{"k1":"a$b \'c\' #d"}';
   const envFile = path.join(f.root, 'deploy.env');
   writeFileSync(envFile, `# 수신기의 환경 파일\nDB_URL=jdbc:postgresql://db:5432/egovdb\n\nDEPLOY_COMPOSE_OVERLAY=${overlay}\nSAMPLE_KEYS_JSON=${literal}\n`
-    + 'SHARED_NAME=from-deploy-env\nBACKUP_MODE=stop\n');
+    + 'SHARED_NAME=from-deploy-env\nBACKUP_MODE=stop\nOSTYPE=from-deploy-env\n');
   const hook = path.join(f.root, 'post-hook.sh');
   writeFileSync(hook, '#!/bin/bash\nenv > "$FAKE_ROOT/hook-env"\n', { mode: 0o700 });
   const ok = f.backup({ ...f.deployState, DB_URL: '', BACKUP_DEPLOY_ENV_FILE: envFile, BACKUP_POST_HOOK: hook,
@@ -414,7 +416,8 @@ test('백업은 서버 overlay 를 compose 에 겹쳐 그 해시를 manifest 에
   const hookEnv = f.lines('hook-env');
   assert.ok(hookEnv.includes('TRANSFER_TARGET=offsite') && hookEnv.includes('SHARED_NAME=from-backup-env') && hookEnv.includes('DB_URL='),
     `전송 훅의 환경: ${hookEnv.filter(line => /^(TRANSFER_TARGET|SHARED_NAME|DB_URL)=/u.test(line)).join(', ')}`);
-  assert.deepEqual(hookEnv.filter(line => /^(SAMPLE_KEYS_JSON|DEPLOY_COMPOSE_OVERLAY)=/u.test(line)), []);
+  //   OSTYPE 은 bash 가 셸 변수로만 갖는 이름이다. 파일이 덮어도 백업 환경에 없던 이름이라 훅에 넘어가지 않는다.
+  assert.deepEqual(hookEnv.filter(line => /^(SAMPLE_KEYS_JSON|DEPLOY_COMPOSE_OVERLAY|OSTYPE)=/u.test(line)), []);
   const composeCalls = f.lines('docker.log').filter(line => line.startsWith('compose '));
   assert.ok(composeCalls.length > 0);
   for (const call of composeCalls) {

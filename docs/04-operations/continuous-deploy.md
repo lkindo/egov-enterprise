@@ -179,7 +179,10 @@ svc() { docker ps -aq --filter "label=com.docker.compose.project=egov-service" -
 ```
 
 1. **자동 배포를 멈추고 진행 중인 배포를 기다린다.** `touch /opt/egov-service/deploy.hold` 뒤
-   `flock /opt/egov-service/deploy.lock true`. 이후 들어오는 배포 잡은 실패로 남는다.
+   `flock /opt/egov-service/deploy.lock true`. 이후 들어오는 배포 잡은 실패로 남는다. 정기 백업을 돌리는 서버는 이어서 이 셸이
+   백업의 잠금 파일을 잡아 7단계가 끝날 때까지 쥔다 — `exec 7>"<백업 환경의 BACKUP_LOCK_FILE>"; flock 7`. 받고 있던 백업이
+   끝나기를 기다리고, 그 뒤 시작하는 백업은 "이미 실행 중"으로 끝난다. 잠금 없이 진행하면 앱을 멈추기 전에 시작한 백업이
+   되돌린 DB 를 지금 릴리스의 백업으로 묶거나(정지형은 멈춘 앱을 다시 띄운다) 한다. 셸을 닫으면 잠금이 풀린다.
 2. **되돌아갈 가동본과 덤프를 정한다.** 잠금이 풀린 뒤의 `deploy-state.json` 을 본다. 되돌아갈 가동본 R 은 성공한 배포를
    취소하면 `previous`, 실패한 배포를 정리하면 `current` 다(7단계의 `--restore previous`·`deployed`). 덤프는 이름이
    `-from-<R 의 12자>-` 인 시도 덤프 가운데 **가장 이른 것**이다 — R 이 가동 중일 때 뜬 첫 덤프라 그 뒤 시도의
@@ -215,8 +218,8 @@ svc() { docker ps -aq --filter "label=com.docker.compose.project=egov-service" -
 - 배포 직전 덤프는 DB 만 담고 성공한 배포 뒤 최근 7개만 남긴다. 첨부 실물과 키를 포함한 정기 백업은 런북대로 따로 한다.
   이 서버의 정기 백업은 `BACKUP_DEPLOY_STATE` 로 배포 기록을 가리켜 가동본 이미지에 맞추고 배포 잠금을 함께 쓴다
   ([백업·복원 런북 §2.1](backup-and-restore-runbook.md#21-자동화-스크립트오프호스트-연계스케줄-템플릿)). 백업이 DB 를 받는 동안 들어온 배포는
-  잠금을 기다리고, 수신기의 대기 상한(30분)을 넘기면 그 배포는 실패로 끝나므로 다시 돌린다. 앱을 멈추고 DB 를 되돌리는 동안(4.1)에는
-  정기 백업이 받지 않고 멈춘다.
+  잠금을 기다리고, 수신기의 대기 상한(30분)을 넘기면 그 배포는 실패로 끝나므로 다시 돌린다. DB 를 되돌릴 때(4.1)는 1단계에서
+  백업의 잠금을 잡아 정기 백업과 겹치지 않게 한다. 잠금 없이 앱만 멈춘 동안에 시작한 정기 백업도 받지 않고 멈춘다.
 - `highWater` 는 커밋만 기억하고 그 커밋으로 처음 배포한 이미지 digest 는 기억하지 않는다. 같은 커밋을 다시 빌드한 이미지도
   받는다(GHCR 패키지에 쓰려면 이 저장소의 쓰기 권한이 필요하다).
 - 서버는 이미지의 빌드 provenance attestation 을 검증하지 않는다(`release.yml` 은 서명해 레지스트리에 게시한다). 배포를 받을 때
