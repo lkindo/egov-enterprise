@@ -140,6 +140,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap.ps1
 | `JWT_VERIFY_KEYS_JSON` | Next 프록시가 토큰을 검증하는 공개키 | 개인키는 Next 에 두지 않는다 |
 | `ALGORITHM_KEY` | PII(주민번호 등) 암복호화 마스터키 | **운영 필수**, 로테이션 시 재암호화 선행 |
 | `OLD_ALGORITHM_KEY` | PII 키 회전 중 구키 복호화 폴백 | 평상시 미설정, 회전 창에서만 임시 주입 후 폐기 |
+| `RRNO_ACTIVE_KEY_ID` / `RRNO_KEYS_JSON` | 주민등록번호를 암호화하는 키링(AES-256-GCM) | 운영 오버레이 필수 — 둘 중 하나만 있거나 활성 키가 키링에 없으면 기동하지 않는다. 형식·교체는 [키 교체 런북 7절](../04-operations/crypto-key-rotation.md) |
 | `ADMIN_INITIAL_PASSWORD` | 최초 기동에서 관리자 비밀번호를 정한다 | 운영 오버레이와 `deploy.sh` 는 배포할 때마다 이 값이 없으면 기동 전에 중단한다 |
 | `MAIL_HOST` | SMTP 서버 | 없으면 메일이 로그로만 남으므로 운영 오버레이가 기동을 거부한다 |
 | `CORS_ORIGIN_1` | 운영 CORS 허용 기본 오리진 | 운영 오버레이(`:?`), `deploy.sh`, `application-prod.yml`·`ProdRequiredPropertiesGuard` 가 누락·공백·`*` 를 차단한다(`CORS_ORIGIN_2` 는 선택) |

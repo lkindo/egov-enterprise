@@ -117,7 +117,7 @@ node tools/migration-workspace/build-styles.mjs --check
 
 [CLI 계약](../../tools/migration-workspace/cli-contract.test.mjs)은 JAR를 실행하지 않는 소스 대조 계약이다. 실행기를 가짜 자식 프로세스로 돌려 받은 인자를 Java CLI와 대조한다 — 명령별 옵션(`WorkflowCliOptions`), `--command`·`--mode` 값, adapter ID, object kind, `-D` 속성. 진단 코드는 `WorkflowFailureDiagnostic` 열거값과 정확히 같아야 하고(`CLI_FAILED`는 공통 기본값) 화면이 코드마다 안내를 가져야 하며, 산출물 형식 판·종류·필드 이름은 Java 상수와 같아야 한다.
 
-[실제 실행 시험](../../migration-tool/src/test/java/nuri/migration/MigrationWorkspacePackagedCliIntegrationTest.java)은 Node 엔진의 기본 자식 실행으로 패키징한 JAR와 격리 PostgreSQL 17을 연결한다. 구조 조사→매핑→합성 검토→계획 검증→DRY_RUN, 산출물 변조·변경 JAR 거부, 원천 값·대상 무쓰기와 자식 프로세스 종료를 확인한다. 일반 `:migration-tool:test`와 생성 단일 모듈의 `migrationTest`에 포함되며, 엔진 3파일과 JAR 바이트를 Gradle 시험 입력으로 추적한다. 브라우저·HTTP·AI·COMMIT을 통합한 시험은 아니다.
+[실제 실행 시험](../../migration-tool/src/test/java/nuri/migration/MigrationWorkspacePackagedCliIntegrationTest.java)은 Node 엔진의 기본 자식 실행으로 패키징한 JAR와 격리 PostgreSQL 17을 연결한다. 구조 조사→매핑→합성 검토→계획 검증→DRY_RUN, 산출물 변조·변경 JAR 거부, 원천 값·대상 무쓰기와 자식 프로세스 종료를 확인한다. 일반 `:migration-tool:test`에 포함되며(생성 프로젝트에는 이관 도구가 실리지 않는다 — [ADR-0062](../02-architecture/decisions/ADR-0062-exclude-migration-tool-from-generated-projects.md)), 엔진 3파일과 JAR 바이트를 Gradle 시험 입력으로 추적한다. 브라우저·HTTP·AI·COMMIT을 통합한 시험은 아니다.
 
 원본 저장소의 측정 출처 검사는 `refs/remotes/origin/main`과 측정 기준 커밋까지의 이력을 요구한다. 단일 브랜치·얕은 clone에서는 이 참조와 이력을 먼저 가져와야 한다. 내보낸 독립 제품은 승인 lock으로 출처를 확인하므로 기관 저장소에 이 원격 참조를 요구하지 않는다.
 
