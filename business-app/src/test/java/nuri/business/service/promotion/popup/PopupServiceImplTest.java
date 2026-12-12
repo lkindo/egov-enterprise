@@ -70,7 +70,7 @@ class PopupServiceImplTest {
 
     /** 서비스가 저장소에 넘기는 첫 쪽 — 게시 시작일이 늦은 순, 같으면 일련번호(고유키). 정렬이 빠지면 아래 목록 시험이 붉다. */
     private static final Pageable ORDERED_FIRST_PAGE =
-            PageRequest.of(0, 10, Sort.by(Sort.Order.desc("ntceBgnde"), Sort.Order.desc("popupSn")));
+            PageRequest.of(0, 10, Sort.by(Sort.Order.desc("ntceBgnde").nullsLast(), Sort.Order.desc("popupSn")));
 
     @Test
     @DisplayName("팝업 목록 조회 - 키워드 없음")

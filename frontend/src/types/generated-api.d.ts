@@ -2967,7 +2967,10 @@ export interface paths {
         /** 상세코드 목록 조회 */
         get: operations["getDetailCodeList"];
         put?: never;
-        /** 상세코드 등록 */
+        /**
+         * 상세코드 등록
+         * @description 상세코드가 속할 코드그룹(cdId)이 먼저 등록돼 있어야 합니다.
+         */
         post: operations["createDetailCode"];
         delete?: never;
         options?: never;
@@ -21959,7 +21962,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 수정 성공 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -21995,7 +21998,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            /** @description 수정할 행정구역 코드가 없음(CD02), 또는 새로 지정한 상위 행정구역 코드가 없음(C007) (code: CD02/C007) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31191,7 +31194,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 등록 성공 — 새 상세코드의 코드 ID 와 상세코드 */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -31220,6 +31223,15 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 상세코드가 속할 코드그룹(cdId)이 없음 (code: C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

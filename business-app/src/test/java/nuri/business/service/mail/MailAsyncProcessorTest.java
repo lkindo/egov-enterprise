@@ -61,6 +61,22 @@ class MailAsyncProcessorTest {
     }
 
     @Test
+    @DisplayName("차지 시각은 JVM 기본 시간대와 무관하게 한국 표준시 벽시계다")
+    void claimTimeUsesTheKoreanServiceClock() throws Exception {
+        java.time.ZoneId seoul = java.time.ZoneId.of("Asia/Seoul");
+        // 차지 시각은 마이크로초로 자르므로 앞쪽 경계에 여유를 둔다.
+        java.time.LocalDateTime before = java.time.LocalDateTime.now(seoul).minusSeconds(1);
+
+        mailAsyncProcessor.dispatchCommitted(1L, QUEUED, "Sub", "Cn", "from", "to", null);
+
+        org.mockito.ArgumentCaptor<java.time.LocalDateTime> claimedAt =
+                org.mockito.ArgumentCaptor.forClass(java.time.LocalDateTime.class);
+        verify(sentMailRepository).claimQueued(eq(1L), eq(QUEUED), claimedAt.capture());
+        // 접수 시각·재발송 판정(MailService)과 같은 시계여야 한다. JVM 이 UTC 면 기본 시계는 9시간 뒤처진다.
+        assertThat(claimedAt.getValue()).isBetween(before, java.time.LocalDateTime.now(seoul).plusSeconds(1));
+    }
+
+    @Test
     @DisplayName("비동기 메일 발송 - 연결 실패는 재시도 대상 예외로 올린다")
     void processSending_ConnectionFailureIsRetryable() throws Exception {
         doThrow(new org.springframework.mail.MailSendException("Mail server connection failed",

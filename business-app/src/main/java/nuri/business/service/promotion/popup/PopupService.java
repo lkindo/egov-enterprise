@@ -41,9 +41,11 @@ public class PopupService {
 
     /**
      * 관리 목록의 순서 — 게시 시작일이 늦은 팝업이 먼저이고, 같은 날이면 일련번호로 가른다. 정렬 없는 쪽 나누기는
-     * 쪽 사이 순서가 정해지지 않아 같은 팝업이 두 쪽에 나오거나 빠질 수 있다.
+     * 쪽 사이 순서가 정해지지 않아 같은 팝업이 두 쪽에 나오거나 빠질 수 있다. 시작일이 없는 팝업은 뒤에 둔다 —
+     * 위치를 적지 않으면 PostgreSQL 의 내림차순은 빈 값을 맨 앞에 놓는다.
      */
-    private static final Sort LIST_ORDER = Sort.by(Sort.Order.desc("ntceBgnde"), Sort.Order.desc("popupSn"));
+    private static final Sort LIST_ORDER =
+            Sort.by(Sort.Order.desc("ntceBgnde").nullsLast(), Sort.Order.desc("popupSn"));
 
     private final PopupDomainRepository popupRepository;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;

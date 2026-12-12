@@ -198,6 +198,19 @@ class PopupInputPolicyIntegrationTest {
     }
 
     @Test
+    void managementListPutsPopupsWithoutAStartDateAfterDatedOnes() {
+        LocalDate today = koreanToday();
+        insertPopup("/undated", "N", null, null);
+        insertPopup("/dated", "N", today, today.plusDays(2));
+
+        assertThat(service.getPopupList(fixture, PageRequest.of(0, 10)).getContent())
+                .extracting(PopupDto::getFileUrl).containsExactly("/dated", "/undated");
+        assertThat(service.getPopupList(null, PageRequest.of(0, 1000)).getContent())
+                .filteredOn(row -> fixture.equals(row.getPopupTtlNm()))
+                .extracting(PopupDto::getFileUrl).containsExactly("/dated", "/undated");
+    }
+
+    @Test
     void attachmentOfAnUnreflectedBannerIsNotShared() {
         Long file = VendorTestSql.insertKey(jdbc, "INSERT INTO tb_file_master (use_yn) VALUES ('Y')", "atch_file_sn");
         jdbc.update("INSERT INTO tb_bnr_info(bnr_nm,rflt_yn,atch_file_sn,frst_rgtr_id) VALUES (?,'N',?,?)", fixture, file, actorLogin);
