@@ -507,11 +507,14 @@ docker run --rm --network none --user 0:0 --entrypoint sh \
 # 5) manifest와 같은 ALGORITHM_KEY 및 digest 고정 release 이미지만 사용해 기동한다.
 #    --no-build는 깨끗한 호스트의 임의 checkout에서 다른 이미지를 만드는 경로를 차단한다.
 "${COMPOSE[@]}" up -d --no-build api frontend
+
+# 6) 브라우저 진입점인 edge 를 올린다. 깨끗한 호스트에는 아직 없다. 이미 떠 있고 구성이 같으면 compose 가 그대로 둔다.
+"${COMPOSE[@]}" up -d --no-build --wait edge
 ```
 
 ### 복원 직후 반드시 확인할 것
 
-1. **기동 성공** — `"${COMPOSE[@]}" ps`에서 api가 healthy. 실패하면 대개 Flyway 버전 불일치다
+1. **기동 성공** — `"${COMPOSE[@]}" ps`에서 api와 edge가 healthy(브라우저는 edge 로만 들어온다). api 가 실패하면 대개 Flyway 버전 불일치다
    (앱이 백업보다 낮은 스키마를 기대하면 기동을 거부한다). 2번에서 기록한 스키마 버전과
    같은 릴리스의 이미지를 쓴다.
 2. **PII 복호화** — 관리자로 사용자 상세를 연다. 키가 어긋나면 여기서 드러난다.
