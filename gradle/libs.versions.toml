@@ -8,7 +8,7 @@ egovframe = "5.0.0"
 #   여기 남겨 두면 "카탈로그가 Boot 버전의 SSOT" 로 읽혀, 이 값만 고치고 실제로는 아무것도
 #   바뀌지 않는 상황이 생긴다(선언 범위 ≠ 실제 범위). 실제 출처가 아닌 선언은 지운다.
 #   ⚠ 위 두 곳은 반드시 함께 바꿔야 한다.
-spring-doc = "3.2.0" # Boot 4(Spring 7) 대응 라인은 springdoc 3.x 다
+spring-doc = "3.2.1" # Boot 4(Spring 7) 대응 라인은 springdoc 3.x 다
 # [2026-08-07 제거] spring-ai = "1.0.0-M5"
 #   정식 이전 마일스톤(M5)이 foundation 의 `api` 스코프로 전 모듈·배포 아티팩트에 실려 있었으나
 #   **프로덕션 사용처가 0건**이었다. 존재 이유가 전부 "억제"였다 —
@@ -19,8 +19,8 @@ spring-doc = "3.2.0" # Boot 4(Spring 7) 대응 라인은 springdoc 3.x 다
 #   전이로 spring-webflux 를 끌어와 Dependabot 알림 12건의 유입원이기도 했다(WebFlux 는
 #   이 저장소가 쓰지 않는다 — Mono/Flux/WebClient 전수 grep 0건).
 #   ⚠ AI 기능을 도입하기로 하면 정식 릴리스(1.0.0 GA 이상)로 되살릴 것. M5 를 그대로 되돌리지 말 것.
-spring-boot-admin = "4.1.5"
-postgresql = "42.7.14"
+spring-boot-admin = "4.1.6"
+postgresql = "42.7.15"
 commons-io = "2.22.0"
 guava = "33.8.0-jre"
 poi = "5.4.0"
@@ -37,7 +37,7 @@ mapstruct = "1.6.3"
 #   같은 advisory 가 포크에서는 5.6.1 / 6.10.1 로 패치돼 있다.
 #   최초 이관은 jakarta classifier 가 있는 5.6.1을 선택했다. 7.6은 com.querydsl.* 패키지를
 #   유지하고 JPA 본체에 Jakarta API를 사용하므로 JPA classifier를 제거하며 APT jakarta는 유지한다.
-querydsl = "7.7"
+querydsl = "7.8"
 lombok-mapstruct-binding = "0.2.0"
 jsoup = "1.24.1"
 
