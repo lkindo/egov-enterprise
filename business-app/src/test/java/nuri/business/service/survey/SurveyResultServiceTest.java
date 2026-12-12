@@ -121,15 +121,17 @@ class SurveyResultServiceTest {
         var second = response(2L, 201L, 302L, 402L, "", null);
         var duplicate = response(3L, 201L, 301L, 401L, null, null);
         var pageable = PageRequest.of(0, 10);
-        given(resultRepository.searchByRspnsNm("", NEWEST))
+        given(resultRepository.searchResponses(null, "", NEWEST))
                 .willReturn(new PageImpl<>(List.of(first, second, duplicate,
                         response(4L, 201L, 301L, 401L, "직접 쓴 답변", null),
                         response(5L, 201L, 302L, 402L, null, "기타 원문")), pageable, 23));
         given(articleRepository.findAllById(List.of(401L, 402L)))
                 .willReturn(List.of(article(401L, 301L, "예"), article(402L, 302L, "문화")));
 
+        given(infoRepository.findAllById(List.of(201L))).willReturn(List.of(openSurvey()));
+
         authenticateWithPermissions("SURVEY_RSP_READ");
-        Page<SurveyResultDto> result = service.getResponseList(null, pageable);
+        Page<SurveyResultDto> result = service.getResponseList(null, null, pageable);
 
         assertThat(result.getContent()).extracting(SurveyResultDto::rspdntAnsCn)
                 .containsExactly("예", "문화", "예", "직접 쓴 답변", null);
@@ -138,33 +140,73 @@ class SurveyResultServiceTest {
         assertThat(result.getTotalElements()).isEqualTo(23);
         assertThat(first.getRspdntAnsCn()).isNull();
         assertThat(second.getRspdntAnsCn()).isEmpty();
+        assertThat(result.getContent()).extracting(SurveyResultDto::srvyTtl).containsOnly("만족도 조사");
         verify(articleRepository).findAllById(List.of(401L, 402L));
         verifyNoMoreInteractions(articleRepository);
-        verifyNoInteractions(questionRepository, infoRepository);
+        verify(infoRepository).findAllById(List.of(201L));
+        verifyNoMoreInteractions(infoRepository);
+        verifyNoInteractions(questionRepository);
+    }
+
+    @Test
+    @DisplayName("설문으로 좁힌 조건을 저장소에 그대로 넘긴다")
+    void responseListPassesTheSurveyFilterToTheRepository() {
+        var pageable = PageRequest.of(0, 10);
+        given(resultRepository.searchResponses(201L, "응답자", NEWEST)).willReturn(new PageImpl<>(List.of(
+                response(1L, 201L, 301L, 401L, "답", null)), pageable, 1));
+        given(infoRepository.findAllById(List.of(201L))).willReturn(List.of(openSurvey()));
+
+        authenticateWithPermissions("SURVEY_RSP_READ");
+        Page<SurveyResultDto> result = service.getResponseList(201L, "응답자", pageable);
+
+        assertThat(result.getContent()).extracting(SurveyResultDto::srvyTtl).containsExactly("만족도 조사");
+        verify(resultRepository).searchResponses(201L, "응답자", NEWEST);
+        verifyNoMoreInteractions(resultRepository);
+    }
+
+    @Test
+    @DisplayName("여러 설문의 응답이 섞인 목록은 행마다 제 설문 제목을 싣고, 지워진 설문의 응답은 제목 없이 나온다")
+    void responseListCarriesEachSurveyTitle() {
+        var pageable = PageRequest.of(0, 10);
+        given(resultRepository.searchResponses(null, "", NEWEST)).willReturn(new PageImpl<>(List.of(
+                response(1L, 201L, 301L, 401L, "답", null),
+                response(2L, 202L, 311L, 411L, "답", null),
+                response(3L, 203L, 321L, 421L, "답", null),
+                response(4L, 201L, 301L, 401L, "답", null))));
+        given(infoRepository.findAllById(List.of(201L, 202L, 203L))).willReturn(List.of(openSurvey(),
+                SurveyInfo.builder().srvySn(202L).srvyTtl("복지 수요 조사").srvyTmpltSn(101L).build()));
+
+        authenticateWithPermissions("SURVEY_RSP_READ");
+        List<SurveyResultDto> result = service.getResponseList(null, "", pageable).getContent();
+
+        assertThat(result).extracting(SurveyResultDto::srvyTtl)
+                .containsExactly("만족도 조사", "복지 수요 조사", null, "만족도 조사");
+        verify(infoRepository).findAllById(List.of(201L, 202L, 203L));
+        verifyNoMoreInteractions(infoRepository);
     }
 
     @Test
     @DisplayName("자유서술과 기타 답변이 있으면 원문을 보존하고 항목을 추가 조회하지 않는다")
     void responseListPreservesFreeTextAndOtherAnswersWithoutLookup() {
         var pageable = PageRequest.of(0, 10);
-        given(resultRepository.searchByRspnsNm("응답자", NEWEST)).willReturn(new PageImpl<>(List.of(
+        given(resultRepository.searchResponses(null, "응답자", NEWEST)).willReturn(new PageImpl<>(List.of(
                 response(1L, 201L, 301L, 401L, "  자유서술 원문  ", null),
                 response(2L, 201L, 301L, 401L, null, "기타 원문"),
                 response(3L, 201L, 301L, 401L, "기존 답변 우선", "기타 원문"))));
 
         authenticateWithPermissions("SURVEY_RSP_READ");
-        List<SurveyResultDto> result = service.getResponseList("응답자", pageable).getContent();
+        List<SurveyResultDto> result = service.getResponseList(null, "응답자", pageable).getContent();
 
         assertThat(result).extracting(SurveyResultDto::rspdntAnsCn).containsExactly("  자유서술 원문  ", null, "기존 답변 우선");
         assertThat(result).extracting(SurveyResultDto::etcAnsCn).containsExactly(null, "기타 원문", "기타 원문");
-        verifyNoInteractions(articleRepository, questionRepository, infoRepository);
+        verifyNoInteractions(articleRepository, questionRepository);
     }
 
     @Test
     @DisplayName("타설문·타문항 항목 내용과 삭제된 선택지는 응답에 보강하지 않는다")
     void responseListDoesNotExposeForeignOrDeletedArticleContent() {
         var pageable = PageRequest.of(0, 10);
-        given(resultRepository.searchByRspnsNm("", NEWEST)).willReturn(new PageImpl<>(List.of(
+        given(resultRepository.searchResponses(null, "", NEWEST)).willReturn(new PageImpl<>(List.of(
                 response(1L, 201L, 301L, 401L, null, null),
                 response(2L, 201L, 301L, 402L, null, null),
                 response(3L, 201L, 301L, 403L, "", null))));
@@ -173,34 +215,36 @@ class SurveyResultServiceTest {
                 article(402L, 999L, "다른 문항의 내용")));
 
         authenticateWithPermissions("SURVEY_RSP_READ");
-        List<SurveyResultDto> result = service.getResponseList(null, pageable).getContent();
+        List<SurveyResultDto> result = service.getResponseList(null, null, pageable).getContent();
 
         assertThat(result).extracting(SurveyResultDto::rspdntAnsCn).containsExactly(null, null, "");
-        verifyNoInteractions(questionRepository, infoRepository);
+        verifyNoInteractions(questionRepository);
     }
 
     @Test
-    @DisplayName("응답 단건도 목록과 같은 선택 항목 내용을 반환한다")
+    @DisplayName("응답 단건도 목록과 같은 선택 항목 내용과 설문 제목을 반환한다")
     void responseDetailUsesTheSameChoiceContent() {
         given(resultRepository.findById(1L)).willReturn(java.util.Optional.of(response(1L, 201L, 301L, 401L, null, null)));
         given(articleRepository.findAllById(List.of(401L))).willReturn(List.of(article(401L, 301L, "선택 내용")));
+        given(infoRepository.findAllById(List.of(201L))).willReturn(List.of(openSurvey()));
 
         authenticateWithPermissions("SURVEY_RSP_READ");
         SurveyResultDto detail = service.getResponse(1L);
         assertThat(detail.rspdntAnsCn()).isEqualTo("선택 내용");
+        assertThat(detail.srvyTtl()).isEqualTo("만족도 조사");
 
         verify(articleRepository).findAllById(List.of(401L));
         verifyNoMoreInteractions(articleRepository);
     }
 
     @Test
-    @DisplayName("빈 응답 페이지는 선택 항목을 조회하지 않는다")
+    @DisplayName("빈 응답 페이지는 선택 항목도 설문 제목도 조회하지 않는다")
     void emptyResponsePageDoesNotQueryArticles() {
         var pageable = PageRequest.of(0, 10);
-        given(resultRepository.searchByRspnsNm("", NEWEST)).willReturn(Page.empty(pageable));
+        given(resultRepository.searchResponses(null, "", NEWEST)).willReturn(Page.empty(pageable));
 
         authenticateWithPermissions("SURVEY_RSP_READ");
-        assertThat(service.getResponseList(null, pageable)).isEmpty();
+        assertThat(service.getResponseList(null, null, pageable)).isEmpty();
 
         verifyNoInteractions(articleRepository, questionRepository, infoRepository);
     }
@@ -225,7 +269,7 @@ class SurveyResultServiceTest {
     @DisplayName("🔒 응답 목록·단건 조회는 SURVEY_RSP_READ 권한이 없으면 저장소에 닿지 않고 ACCESS_DENIED 를 던진다")
     void responseReadRejectsCallerWithoutSurveyRspReadPermission() {
         SecurityContextHolder.clearContext();
-        assertThatThrownBy(() -> service.getResponseList(null, PageRequest.of(0, 10)))
+        assertThatThrownBy(() -> service.getResponseList(201L, null, PageRequest.of(0, 10)))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
         assertThatThrownBy(() -> service.getResponse(1L))
@@ -233,7 +277,7 @@ class SurveyResultServiceTest {
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
 
         authenticateWithPermissions("SURVEY_READ_ALL");
-        assertThatThrownBy(() -> service.getResponseList("", PageRequest.of(0, 10)))
+        assertThatThrownBy(() -> service.getResponseList(201L, "", PageRequest.of(0, 10)))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
         assertThatThrownBy(() -> service.getResponse(1L))

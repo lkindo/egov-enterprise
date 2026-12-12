@@ -24,6 +24,9 @@ public record SurveyResultDto(
         Long srvyRspnsSn,
         /** 설문 일련번호 */
         Long srvySn,
+        /** 설문 제목 — 여러 설문의 응답이 한 목록에 섞이므로 어느 설문의 응답인지 알려 준다. 설문이 지워졌으면 없다. */
+        @Schema(nullable = true, types = {"string", "null"})
+        String srvyTtl,
         /** 설문 템플릿 일련번호 */
         Long srvyTmpltSn,
         /** 문항 일련번호 */
@@ -49,14 +52,15 @@ public record SurveyResultDto(
 
     /** 엔티티 → DTO. 조회 전용이라 역방향은 두지 않는다. */
     public static SurveyResultDto from(SurveyResult entity) {
-        return from(entity, entity.getRspdntAnsCn());
+        return from(entity, entity.getRspdntAnsCn(), null);
     }
 
-    /** 저장된 답변은 바꾸지 않고, 조회 계층이 확인한 선택 항목 내용을 표시할 수 있다. */
-    public static SurveyResultDto from(SurveyResult entity, String answerContent) {
+    /** 저장된 답변은 바꾸지 않고, 조회 계층이 확인한 선택 항목 내용과 설문 제목을 표시할 수 있다. */
+    public static SurveyResultDto from(SurveyResult entity, String answerContent, String surveyTitle) {
         return SurveyResultDto.builder()
                 .srvyRspnsSn(entity.getSrvyRspnsSn())
                 .srvySn(entity.getSrvySn())
+                .srvyTtl(surveyTitle)
                 .srvyTmpltSn(entity.getSrvyTmpltSn())
                 .srvyQstnSn(entity.getSrvyQstnSn())
                 .srvyArtclSn(entity.getSrvyArtclSn())

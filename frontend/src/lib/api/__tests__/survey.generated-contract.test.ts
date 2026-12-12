@@ -36,6 +36,7 @@ import {
 const response = {
   srvyRspnsSn: 11,
   srvySn: 2,
+  srvyTtl: '만족도 조사',
   srvyTmpltSn: 3,
   srvyQstnSn: 4,
   srvyArtclSn: 5,
@@ -67,6 +68,7 @@ describe('survey API generated boundary', () => {
   it('generated SurveyResultDto response schema가 실제 wire의 명시적 null을 수용한다', () => {
     expect(SurveyResultDtoResponseSchema.safeParse({
       ...response,
+      srvyTtl: null,
       rspdntAnsCn: null,
       rspnsNm: null,
       etcAnsCn: null,
@@ -82,7 +84,7 @@ describe('survey API generated boundary', () => {
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce([stats]);
 
-    await expect(getQustnrRespondInfoList({ keyword: '홍', page: 1, size: 10 })).resolves.toEqual({
+    await expect(getQustnrRespondInfoList({ srvySn: 2, keyword: '홍', page: 1, size: 10 })).resolves.toEqual({
       list: [response],
       total: 1,
       page: 1,
@@ -94,7 +96,7 @@ describe('survey API generated boundary', () => {
     await expect(getSurveyStats({ srvySn: 2 })).resolves.toEqual([stats]);
 
     expect(executeGeneratedOperationMock).toHaveBeenNthCalledWith(1, getResponsesOperation, {
-      query: { keyword: '홍', page: 1, size: 10 },
+      query: { srvySn: 2, keyword: '홍', page: 1, size: 10 },
     });
     expect(executeGeneratedOperationMock).toHaveBeenNthCalledWith(2, getResponseOperation, {
       path: { srvyRspnsSn: 11 },
@@ -124,6 +126,7 @@ describe('survey API generated boundary', () => {
   it('DB에서 null일 수 있는 설문 답변·응답자·감사 필드는 빈 문자열로 정규화한다', async () => {
     executeGeneratedOperationMock.mockResolvedValue({
       ...response,
+      srvyTtl: null,
       rspdntAnsCn: null,
       rspnsNm: null,
       etcAnsCn: null,
@@ -133,6 +136,7 @@ describe('survey API generated boundary', () => {
 
     await expect(getQustnrRespondInfoDetail(11)).resolves.toEqual({
       ...response,
+      srvyTtl: '',
       rspdntAnsCn: '',
       rspnsNm: '',
       etcAnsCn: '',

@@ -5067,7 +5067,7 @@ export interface paths {
         };
         /**
          * 설문 응답 목록
-         * @description 응답자명 부분일치로 검색한다.
+         * @description 설문 번호(선택)와 응답자명 부분일치(선택)로 좁힌다. 행과 총건수는 같은 조건이다.
          */
         get: operations["getResponses"];
         put?: never;
@@ -11781,6 +11781,7 @@ export interface components {
             srvyRspnsSn?: number;
             /** Format: int64 */
             srvySn?: number;
+            srvyTtl?: string | null;
             /** Format: int64 */
             srvyTmpltSn?: number;
             /** Format: int64 */
@@ -39202,6 +39203,7 @@ export interface operations {
     getResponses: {
         parameters: {
             query?: {
+                srvySn?: number;
                 keyword?: string;
                 /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
                 page?: number;

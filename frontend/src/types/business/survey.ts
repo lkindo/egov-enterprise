@@ -110,6 +110,7 @@ export interface QustnrRespondInfo {
   etcAnsCn: string;
   frstRgtrId: string;
   crtDt: string;
-  srvyTtl?: string; // Optionally included in detail responses
+  /** 응답이 속한 설문의 제목. 설문이 지워졌으면 빈 문자열이다. */
+  srvyTtl: string;
 }
 

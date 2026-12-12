@@ -33,9 +33,16 @@ public interface SurveyResultRepository extends JpaRepository<SurveyResult, Long
     @Query("DELETE FROM SurveyResult r WHERE r.srvyArtclSn = :srvyArtclSn")
     void deleteBySrvyArtclSn(@Param("srvyArtclSn") Long srvyArtclSn);
 
-    /** 응답자명 부분일치(선택). 관리 목록은 설문 경계를 넘어 조회한다 — 응답 내용에는 신상이 없다. */
-    @Query("SELECT r FROM SurveyResult r WHERE :keyword IS NULL OR :keyword = '' OR r.rspnsNm LIKE %:keyword%")
-    Page<SurveyResult> searchByRspnsNm(@Param("keyword") String keyword, Pageable pageable);
+    /**
+     * 설문(선택)·응답자명 부분일치(선택). 설문을 주지 않으면 관리 목록은 설문 경계를 넘어 조회한다 — 응답 내용에는 신상이 없다.
+     * 행과 총건수가 같은 조건을 쓰도록 건수 질의는 이 질의에서 파생시킨다.
+     */
+    @Query("""
+            SELECT r FROM SurveyResult r
+            WHERE (:srvySn IS NULL OR r.srvySn = :srvySn)
+              AND (:keyword IS NULL OR :keyword = '' OR r.rspnsNm LIKE %:keyword%)
+            """)
+    Page<SurveyResult> searchResponses(@Param("srvySn") Long srvySn, @Param("keyword") String keyword, Pageable pageable);
 
     /**
      * 항목별 응답 수 집계.

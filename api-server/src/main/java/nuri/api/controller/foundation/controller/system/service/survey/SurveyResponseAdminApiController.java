@@ -39,14 +39,15 @@ public class SurveyResponseAdminApiController {
 
     private final SurveyResultService surveyResultService;
 
-    @Operation(summary = "설문 응답 목록", description = "응답자명 부분일치로 검색한다.")
+    @Operation(summary = "설문 응답 목록", description = "설문 번호(선택)와 응답자명 부분일치(선택)로 좁힌다. 행과 총건수는 같은 조건이다.")
     @GetMapping
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveyResponseAdminApiController#getResponses')")
     @PrivacyAccess("설문 응답 목록(응답자 이름·제출자 ID·응답 내용)")
     public ResponseEntity<ApiResponse<PageResponse<SurveyResultDto>>> getResponses(
+            @RequestParam(required = false) Long srvySn,
             @RequestParam(required = false) String keyword,
             @PageableDefault(size = 10) Pageable pageable) {
-        Page<SurveyResultDto> page = surveyResultService.getResponseList(keyword, pageable);
+        Page<SurveyResultDto> page = surveyResultService.getResponseList(srvySn, keyword, pageable);
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(page)));
     }
 

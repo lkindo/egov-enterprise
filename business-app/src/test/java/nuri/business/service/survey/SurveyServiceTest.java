@@ -919,6 +919,24 @@ class SurveyServiceTest {
         verify(iemRepository, never()).deleteById(anyLong());
     }
 
+    @Test
+    @DisplayName("아무도 고르지 않은 선택 항목도 응답이 모인 문항에서는 삭제하지 않는다 — 응답자가 본 선택지 구성을 지킨다")
+    void deleteItem_UnchosenItemOfAnsweredQuestion_IsBlocked() {
+        givenItemSurvey(401L);
+        given(iemRepository.findById(401L)).willReturn(Optional.of(SurveyArticle.builder()
+                .srvyArtclSn(401L).srvySn(201L).srvyQstnSn(301L).build()));
+        given(rsltRepository.countBySrvyArtclSn(401L)).willReturn(0L);
+        given(rsltRepository.countBySrvyQstnSn(301L)).willReturn(4L);
+
+        assertThatThrownBy(() -> surveyService.deleteItem(401L, 0))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE)
+                .hasMessageContaining("응답 4건이 있는 문항의 선택 항목은 삭제할 수 없습니다");
+        verify(rsltRepository, never()).deleteBySrvyArtclSn(anyLong());
+        verify(iemRepository, never()).deleteById(anyLong());
+        verify(entityManager, never()).lock(any(), any());
+    }
+
     // ==========================================
     // 4. 설문 항목 테스트
     // ==========================================

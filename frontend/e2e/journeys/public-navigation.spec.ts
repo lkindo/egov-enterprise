@@ -290,7 +290,10 @@ test.describe('설문 응답 생명주기', () => {
                     }
                     const row = main.getByRole('row').filter({ has: adminPage.locator(detailSelector) });
                     await expect(row).toBeVisible();
-                    await expect(row.getByRole('cell').nth(1)).toHaveText(choiceLabel);
+                    // 여러 설문의 응답이 섞이는 목록이라 첫 칸이 설문 제목과 번호를 말한다.
+                    await expect(row.getByRole('cell').nth(0)).toContainText(surveyTitle);
+                    await expect(row.getByRole('cell').nth(0)).toContainText(`설문 번호 ${surveyId}`);
+                    await expect(row.getByRole('cell').nth(2)).toHaveText(choiceLabel);
                     await expect(detail).toHaveAccessibleName(`${respondentName || '설문'} 응답 상세보기`);
                     await expect(detail.getByRole('button')).toHaveCount(0);
                     if (srvyArtclSn === selectedAnswers[0]!.srvyArtclSn) {
@@ -421,6 +424,7 @@ test.describe('설문 응답 생명주기', () => {
                 await row.getByRole('button', { name: /전체 제출 취소$/ }).click();
                 const confirmation = adminPage.getByRole('dialog', { name: '전체 제출 취소', exact: true });
                 await expect(confirmation).toContainText('모든 문항·선택 답변');
+                await expect(confirmation).toContainText(`'${surveyTitle}'(설문 번호 ${surveyId})`);
                 const cancelled = adminPage.waitForResponse(response => new URL(response.url()).pathname === `${RESPONSES}/${anchor}/submission`
                     && response.request().method() === 'DELETE');
                 await confirmation.getByRole('button', { name: '전체 제출 취소', exact: true }).click();

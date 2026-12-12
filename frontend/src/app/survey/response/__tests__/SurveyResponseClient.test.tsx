@@ -51,6 +51,8 @@ describe('SurveyResponseClient destructive boundary', () => {
     mocks.getResponses.mockResolvedValue({
       list: [{
         srvyRspnsSn: 7,
+        srvySn: 201,
+        srvyTtl: '만족도 조사',
         rspnsNm: '홍길동',
         rspdntAnsCn: '만족합니다.',
         crtDt: '2026-08-26',
@@ -58,6 +60,70 @@ describe('SurveyResponseClient destructive boundary', () => {
       total: 1,
       totalPage: 1,
     });
+  });
+
+  /*
+   * 여러 설문의 응답이 한 목록에 섞인다. 행과 확인창이 설문을 말하지 않으면 관리자는 같은 이름의 응답자가 다른 설문에 낸
+   * 제출을 지울 수 있다 — 취소는 그 설문·그 응답자의 답 전체를 되돌릴 수 없게 지운다.
+   */
+  it('행마다 어느 설문의 응답인지 보이고, 전체 제출 취소 확인창이 설문 제목과 번호를 말한다', async () => {
+    mocks.confirm.mockResolvedValueOnce(false);
+    mocks.getResponses.mockResolvedValue({
+      list: [
+        { srvyRspnsSn: 7, srvySn: 201, srvyTtl: '만족도 조사', rspnsNm: '홍길동', rspdntAnsCn: '만족합니다.', crtDt: '2026-08-26' },
+        { srvyRspnsSn: 8, srvySn: 202, srvyTtl: '복지 수요 조사', rspnsNm: '홍길동', rspdntAnsCn: '보통입니다.', crtDt: '2026-08-27' },
+        { srvyRspnsSn: 9, srvySn: 203, srvyTtl: '', rspnsNm: '김영희', rspdntAnsCn: '좋습니다.', crtDt: '2026-08-28' },
+      ],
+      total: 3,
+      totalPage: 1,
+    });
+    renderSubject();
+
+    const welfareRow = (await screen.findByText('복지 수요 조사')).closest('tr')!;
+    expect(within(welfareRow).getByText('설문 번호 202')).toBeVisible();
+    // 지워진 설문의 응답은 제목이 없다 — 빈 칸이 아니라 번호로 가린다.
+    const untitledRow = screen.getByText('제목 없는 설문').closest('tr')!;
+    expect(within(untitledRow).getByText('설문 번호 203')).toBeVisible();
+
+    await act(async () => within(welfareRow).getByRole('button', { name: '홍길동 전체 제출 취소' }).click());
+
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
+      message: expect.stringContaining("홍길동님이 '복지 수요 조사'(설문 번호 202)에 낸 모든 문항·선택 답변을 함께 취소"),
+    }));
+    expect(mocks.deleteResponse).not.toHaveBeenCalled();
+  });
+
+  it('행의 설문을 누르면 그 설문의 응답만 첫 쪽부터 다시 찾고, 전체 설문 보기로 되돌린다', async () => {
+    const user = userEvent.setup();
+    mocks.getResponses.mockResolvedValue({
+      list: [
+        { srvyRspnsSn: 7, srvySn: 201, srvyTtl: '만족도 조사', rspnsNm: '홍길동', rspdntAnsCn: '만족합니다.', crtDt: '2026-08-26' },
+        { srvyRspnsSn: 8, srvySn: 202, srvyTtl: '복지 수요 조사', rspnsNm: '김영희', rspdntAnsCn: '보통입니다.', crtDt: '2026-08-27' },
+      ],
+      total: 12,
+      totalPage: 2,
+    });
+    renderSubject();
+    await screen.findByText('복지 수요 조사');
+    await user.click(screen.getByRole('button', { name: /^다음/ }));
+    await waitFor(() => expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 2, size: 10, keyword: '' }));
+    await screen.findByText('복지 수요 조사');
+
+    await user.click(screen.getByRole('button', { name: /^복지 수요 조사\s*설문의 응답만 보기$/ }));
+
+    await waitFor(() => expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '', srvySn: 202 }));
+    expect(await screen.findByText('(설문 번호 202)의 응답만 보고 있습니다.', { exact: false })).toBeVisible();
+    // 누른 단추는 사라진다 — 초점은 푸는 단추로 간다.
+    const clear = screen.getByRole('button', { name: '전체 설문 보기' });
+    await waitFor(() => expect(clear).toHaveFocus());
+    await screen.findAllByText('설문 번호 202');
+    expect(screen.queryByRole('button', { name: /설문의 응답만 보기$/ })).toBeNull();
+
+    await user.click(clear);
+
+    await waitFor(() => expect(mocks.getResponses).toHaveBeenLastCalledWith({ page: 1, size: 10, keyword: '' }));
+    expect(screen.queryByRole('button', { name: '전체 설문 보기' })).toBeNull();
+    await waitFor(() => expect(screen.getByText('응답 목록')).toHaveFocus());
   });
 
   it('검색어를 칠 때마다 조회하지 않고 조회를 누를 때 한 번 첫 쪽부터 찾는다', async () => {
@@ -116,7 +182,7 @@ describe('SurveyResponseClient destructive boundary', () => {
     await act(async () => cancel.click());
     expect(mocks.confirm).toHaveBeenCalledWith(expect.objectContaining({
       title: '전체 제출 취소',
-      message: expect.stringContaining('모든 문항·선택 답변을 함께 취소'),
+      message: expect.stringContaining("홍길동님이 '만족도 조사'(설문 번호 201)에 낸 모든 문항·선택 답변을 함께 취소"),
       confirmText: '전체 제출 취소',
       // 취소 동작 옆의 닫기 단추를 '취소'라 부르지 않는다 — 어느 쪽이 취소인지 헷갈린다.
       cancelText: '그대로 두기',
