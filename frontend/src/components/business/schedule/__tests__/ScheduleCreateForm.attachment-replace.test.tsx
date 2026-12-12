@@ -81,14 +81,14 @@ describe('ScheduleCreateForm 첨부 교체 안내', () => {
     const existing = await screen.findByText('기존계획.pdf');
     expect(screen.getByText('새 첨부파일로 교체')).toBeInTheDocument();
     expect(screen.queryByText(/저장하면 기존 첨부는 남지 않습니다/)).not.toBeInTheDocument();
-    expect(existing.closest('li')).not.toHaveClass('line-through');
+    expect(existing).not.toHaveClass('line-through');
 
     await user.upload(screen.getByLabelText('파일 첨부 선택'), new File(['x'], '새계획.pdf', { type: 'application/pdf' }));
 
     const notice = await screen.findByText(/새로 고른 파일로 바뀝니다\. 저장하면 기존 첨부는 남지 않습니다\./);
     expect(notice).toHaveAttribute('role', 'status');
     expect(notice).toHaveTextContent('함께 두려면 기존 파일을 내려받아 다시 골라 주세요.');
-    expect(existing.closest('li')).toHaveClass('line-through');
+    expect(existing).toHaveClass('line-through');
     // 내려받기는 남긴다 — 기존 파일을 함께 두려면 내려받아 다시 골라야 한다.
     expect(screen.getByRole('button', { name: /내려받기/ })).toBeInTheDocument();
 

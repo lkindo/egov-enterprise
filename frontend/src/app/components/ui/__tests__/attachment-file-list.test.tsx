@@ -143,7 +143,9 @@ describe('AttachmentFileList', () => {
     renderWithQuery(<AttachmentFileList atchFileSn={55} clearable replacing onToggleClear={vi.fn()} />);
 
     const file = await screen.findByText('업무계획.pdf');
-    expect(file.closest('li')).toHaveClass('line-through');
+    expect(file).toHaveClass('line-through');
+    // 내려받기 단추가 같은 행에 있어 행 전체를 흐리게 하면 글자 대비가 기준(4.5:1) 아래로 떨어진다.
+    expect(file.closest('li')).not.toHaveClass('opacity-50');
     const notice = screen.getByRole('status');
     expect(notice).toHaveTextContent('새로 고른 파일로 바뀝니다. 저장하면 기존 첨부는 남지 않습니다.');
     expect(notice).toHaveTextContent('함께 두려면 기존 파일을 내려받아 다시 골라 주세요.');

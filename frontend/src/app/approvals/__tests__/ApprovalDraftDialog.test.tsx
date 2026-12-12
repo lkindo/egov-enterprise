@@ -12,7 +12,8 @@ const auth = vi.hoisted(() => ({ user: { esntlId: 'DRAFTER', authorizationVersio
 // 피커가 찾는 사람들. 홍기안은 기안자 본인이다.
 const PEOPLE = [['BOSS', '김결재'], ['PEER', '이합의'], ['FINAL', '박최종'], ['DRAFTER', '홍기안']].map(([esntlId, userNm]) => ({ esntlId, userNm, deptNm: '기획팀', absent: false }));
 const searchPeople = async (keyword: string) => PEOPLE.filter(person => person.userNm!.includes(keyword));
-vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast }) }));
+// 업로더는 useToast() 가 돌려준 객체의 success·error 를 직접 부른다.
+vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: mocks.toast, success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: auth.user }) }));
 vi.mock('@/services/business/user/approval/ApprovalUserService', () => ({ approvalUserService: mocks }));
@@ -698,7 +699,7 @@ describe('ApprovalDraftDialog 기안 임시저장 (D3)', () => {
     // 서버는 지운 임시저장의 묶음을 다른 업무가 쓰지 않으면 수거한다(목록 404). 붙인 채로 두면 상신이 사라진 묶음을 가리킨다.
     let bundleAlive = true;
     fileMocks.getFileList.mockImplementation(async () => {
-      if (!bundleAlive) throw serverError(404, 'C006', '대상을 찾을 수 없습니다.');
+      if (!bundleAlive) throw serverError(404, 'C007', '대상을 찾을 수 없습니다.');
       return [{ atchFileSn: 55, fileSn: 1, orignlFileNm: '예산안.xlsx', fileExtsn: 'xlsx', fileMg: 2048 }];
     });
     mocks.listTemporaryDrafts.mockResolvedValue([SUMMARY]);
@@ -738,6 +739,63 @@ describe('ApprovalDraftDialog 기안 임시저장 (D3)', () => {
     expect(await screen.findByText('‘출장 준비’ 임시저장을 지웠습니다.')).toBeInTheDocument();
     expect(fileMocks.getFileList).toHaveBeenCalledWith(55, expect.objectContaining({ suppressErrorToast: true }));
     expect(screen.getByRole('region', { name: '붙인 첨부 파일' })).toHaveTextContent('예산안.xlsx');
+  });
+
+  describe('지운 임시저장의 첨부를 다시 확인할 때', () => {
+    const BUDGET = { atchFileSn: 55, fileSn: 1, orignlFileNm: '예산안.xlsx', fileExtsn: 'xlsx', fileMg: 2048 };
+    /** 화면의 첨부 목록 조회(signal 있음)는 늘 묶음을 돌려주고, 삭제 뒤 확인 조회(signal 없음)만 손으로 끝낸다. */
+    const holdRecheck = () => {
+      const recheck: { resolve?: (files: unknown[]) => void; reject?: (error: unknown) => void } = {};
+      fileMocks.getFileList.mockImplementation((_sn: number, options?: { signal?: AbortSignal }) => options?.signal
+        ? Promise.resolve([BUDGET])
+        : new Promise((resolve, reject) => { recheck.resolve = resolve; recheck.reject = reject; }));
+      return recheck;
+    };
+    const openAndDelete = async () => {
+      mocks.listTemporaryDrafts.mockResolvedValue([SUMMARY]);
+      mocks.getTemporaryDraft.mockResolvedValue({ ...DETAIL, atchFileSn: 55, stages: [{ kind: 'APPROVAL', approvers: [{ esntlId: 'BOSS', userNm: '김결재', eligible: true }] }] });
+      mocks.confirm.mockResolvedValue(true);
+      renderDialog();
+      fireEvent.click(await screen.findByRole('button', { name: '‘출장 준비’ 이어 쓰기' }));
+      expect(await screen.findByRole('button', { name: '예산안.xlsx 내려받기' })).toBeInTheDocument();
+    };
+
+    it('확인하는 동안에는 저장·다음을 막고, 확인하지 못하면(403·연결 실패) 첨부를 붙인 채 확인하지 못했다고 알린다', async () => {
+      const recheck = holdRecheck();
+      await openAndDelete();
+      fireEvent.click(screen.getByRole('button', { name: '‘출장 준비’ 임시저장 삭제' }));
+      await waitFor(() => expect(recheck.reject).toBeDefined());
+      // 확인이 끝나기 전에 상신하면 수거된 묶음을 가리킬 수 있다.
+      expect(screen.getByRole('button', { name: '다음' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /기안 임시저장/ })).toBeDisabled();
+
+      await act(async () => { recheck.reject?.(serverError(403, 'C006', '접근 권한이 없습니다.')); });
+      expect(await screen.findByText(/붙여 둔 첨부 파일이 남았는지 확인하지 못했습니다\./)).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: '붙인 첨부 파일' })).toHaveTextContent('예산안.xlsx');
+      expect(screen.getByRole('button', { name: '다음' })).toBeEnabled();
+    });
+
+    it('빈 목록이면 수거된 것으로 보고 떼되, 새로 고른 파일은 그대로 올려 상신한다', async () => {
+      const recheck = holdRecheck();
+      auth.user.permissions = ['APPROVAL_CREATE', 'FILE_UPLOAD'];
+      fileMocks.uploadFiles.mockResolvedValue(900);
+      await openAndDelete();
+      fireEvent.change(screen.getByLabelText('파일 첨부 선택'), { target: { files: [new File(['x'], '새자료.pdf', { type: 'application/pdf' })] } });
+      expect(await screen.findByText('새자료.pdf')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: '‘출장 준비’ 임시저장 삭제' }));
+      await waitFor(() => expect(recheck.resolve).toBeDefined());
+      await act(async () => { recheck.resolve?.([]); });
+      expect(await screen.findByText(/붙여 둔 첨부 파일도 함께 지워졌습니다\./)).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: '붙인 첨부 파일' })).not.toBeInTheDocument();
+      expect(screen.getByText('새자료.pdf')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: '다음' })); fireEvent.click(screen.getByRole('button', { name: '다음' }));
+      fireEvent.click(await screen.findByRole('button', { name: '결재 상신' }));
+      await waitFor(() => expect(mocks.createDraft).toHaveBeenCalledTimes(1));
+      expect(fileMocks.uploadFiles).toHaveBeenCalledWith([expect.objectContaining({ name: '새자료.pdf' })]);
+      expect(mocks.createDraft.mock.calls[0]?.[0]).toMatchObject({ atchFileSn: 900 });
+    });
   });
 
   it('삭제가 실패하면(다른 곳에서 이미 상신·삭제) 사유를 말하고 목록을 다시 읽어 사라진 행을 남기지 않는다', async () => {

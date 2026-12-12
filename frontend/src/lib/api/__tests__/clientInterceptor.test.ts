@@ -565,6 +565,25 @@ describe('API 클라이언트 인터셉터', () => {
 
       expect(instance.post).not.toHaveBeenCalled();
     });
+
+    it('현재 비밀번호 오답(400/U003)은 재발급도, 원요청 재시도도, 로그인 이동도 하지 않는다', async () => {
+      // 오답이 401 이면 재발급 뒤 같은 오답을 다시 보내 실패 횟수가 두 번 쌓인다.
+      const location = { pathname: '/mypage/password', href: '/mypage/password' };
+      Object.defineProperty(globalThis, 'window', {
+        value: { location, dispatchEvent: vi.fn() },
+        configurable: true, writable: true,
+      });
+      const { instance, captured } = await loadClient();
+
+      await expect(captured.responseErr!(Object.assign(new Error('Invalid Password'), {
+        response: { status: 400, data: { success: false, code: 'U003', message: 'Invalid Password' } },
+        config: { url: 'users/me/password', method: 'put' },
+      }))).rejects.toBeDefined();
+
+      expect(instance.post).not.toHaveBeenCalled();
+      expect(instance).not.toHaveBeenCalled();
+      expect(location.href).toBe('/mypage/password');
+    });
   });
   it('일시적인 인증 저장소 503은 토큰 재발급이나 로그인 이동을 유발하지 않는다', async () => {
     const location = { pathname: '/admin', href: '/admin' };

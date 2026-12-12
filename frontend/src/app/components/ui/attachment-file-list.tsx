@@ -169,10 +169,11 @@ export function AttachmentFileList({
                 key={`${file.atchFileSn}-${file.fileSn}`}
                 className={cn(
                   'flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs',
-                  (cleared || replacing) && 'opacity-50 line-through',
+                  cleared && 'opacity-50 line-through',
                 )}
               >
-                <div className="min-w-0 flex-1 truncate font-medium text-foreground">
+                {/* 교체 대기 중에는 내려받기 단추가 기존 파일을 지킬 유일한 길이라, 행을 흐리게 하지 않고 이름에만 취소선을 긋는다. */}
+                <div className={cn('min-w-0 flex-1 truncate font-medium text-foreground', replacing && !cleared && 'line-through')}>
                   {file.orignlFileNm || `첨부파일 ${file.fileSn}`}
                   {sizeLabel && (
                     <span className="ml-2 font-normal text-muted-foreground">
