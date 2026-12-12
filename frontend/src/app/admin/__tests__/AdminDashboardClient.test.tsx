@@ -179,7 +179,29 @@ describe('관리자 홈 — 권한에 맞는 조회와 원천에 맞는 이름',
     const alert = await screen.findByRole('alert', undefined, { timeout: 8000 });
     expect(alert).toHaveTextContent('운영 신호 조회에 실패했습니다.');
     expect(alert).not.toHaveTextContent('사용자 수');
+    expect(api.getOperationalSignals).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(screen.getByText('3개 그룹')).toBeInTheDocument());
+  });
+
+  // 권한이 바뀐 직후의 403 처럼 다시 보내도 같은 답인 실패를 5초 뒤에 한 번 더 보내면, 실패 안내만 그만큼 늦는다.
+  it('권한 없음 같은 4xx 는 네 조회 모두 다시 보내지 않고 알린다', { timeout: 15000 }, async () => {
+    signIn(ADMIN);
+    const forbidden = () => Object.assign(new Error('Request failed with status code 403'), { response: { status: 403 } });
+    api.getAuditLogs.mockRejectedValue(forbidden());
+    api.getUserList.mockRejectedValue(forbidden());
+    api.getAuthorList.mockRejectedValue(forbidden());
+    api.getOperationalSignals.mockRejectedValue(forbidden());
+    renderHome();
+
+    const alert = await screen.findByRole('alert', undefined, { timeout: 8000 });
+    await waitFor(
+      () => expect(alert).toHaveTextContent('사용자 수 · 권한 그룹 수 · 실패 요청 기록 · 운영 신호 조회에 실패했습니다.'),
+      { timeout: 8000 },
+    );
+    expect(api.getAuditLogs).toHaveBeenCalledTimes(1);
+    expect(api.getUserList).toHaveBeenCalledTimes(1);
+    expect(api.getAuthorList).toHaveBeenCalledTimes(1);
+    expect(api.getOperationalSignals).toHaveBeenCalledTimes(1);
   });
 
   // [2026-11-07 화면 용어 원장 검토] 경고 끝에 axios 의 message 를 그대로 붙여 '(Network Error)' 같은 전송 원문이 보였다.

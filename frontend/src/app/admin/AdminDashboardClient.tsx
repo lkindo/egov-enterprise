@@ -38,6 +38,7 @@ import { userFacingErrorMessage } from '@/lib/safe-error-log';
 import { useAuth } from '@/contexts/AuthContext';
 import { canOpenPage } from '@/lib/auth/page-access';
 import { canPermission } from '@/lib/auth/permissions';
+import { shouldRetryQuery } from '@/lib/query/list-query-defaults';
 import { ADMIN_DASHBOARD_QUERY_KEYS, SYSTEM_LOG_ROUTE } from './admin-dashboard-queries';
 
 // 발생일자는 'yyyyMMdd'(varchar 8)이고 시각 정보는 없다. 표시는 공용 관문(toDisplayYmd)이 yyyy-MM-dd 로 바꾼다.
@@ -109,7 +110,8 @@ export default function AdminDashboardClient() {
     queryFn: () => auditAdminService.getAuditLogs({ page: 1, size: 5 }, QUIET),
     enabled: canReadSystemLog,
     refetchInterval: 60000,
-    retry: 1,
+    // 네 조회 모두 연결 실패·5xx 만 한 번 다시 보낸다. 권한 없음 같은 4xx 는 다시 보내도 같은 답이라, 실패 안내만 5초 늦는다.
+    retry: shouldRetryQuery,
     retryDelay: 5000,
     // 네 조회의 실패는 아래 화면 안 경고·카드의 '조회 실패'가 알린다 — 첫 조회의 5xx 도 홈 전체를 오류 경계로 바꾸지 않는다.
     throwOnError: false,
@@ -125,7 +127,7 @@ export default function AdminDashboardClient() {
     queryKey: ADMIN_DASHBOARD_QUERY_KEYS.users,
     queryFn: () => userAdminService.getUserList({ page: 1, size: 1 }, QUIET),
     enabled: canReadUsers,
-    retry: 1,
+    retry: shouldRetryQuery,
     retryDelay: 5000,
     throwOnError: false,
   });
@@ -139,7 +141,7 @@ export default function AdminDashboardClient() {
     queryKey: ADMIN_DASHBOARD_QUERY_KEYS.authors,
     queryFn: () => authorAdminService.getAuthorList({ page: 1, size: 1 }, QUIET),
     enabled: canReadAuthorities,
-    retry: 1,
+    retry: shouldRetryQuery,
     retryDelay: 5000,
     throwOnError: false,
   });
@@ -154,7 +156,7 @@ export default function AdminDashboardClient() {
     queryFn: () => adminDashboardService.getOperationalSignals(QUIET),
     enabled: canReadSignals,
     refetchInterval: 60000,
-    retry: 1,
+    retry: shouldRetryQuery,
     retryDelay: 5000,
     throwOnError: false,
   });
