@@ -10,6 +10,7 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.Arrays;
@@ -25,11 +26,16 @@ public class GroupManageService {
     /** 그룹 관리 화면의 최대 페이지 크기와 같은 일괄 삭제 상한. 중복 ID도 요청 건수에 포함한다. */
     public static final int MAX_BULK_DELETE_GROUPS = 100;
 
+    /**
+     * 목록의 고정 순서. 정렬 없는 쪽 나누기는 쪽 사이 순서가 정해지지 않아 같은 그룹이 두 쪽에 나오거나 빠질 수 있다.
+     */
+    private static final Sort LIST_ORDER = Sort.by(Sort.Direction.ASC, "groupId");
+
     private final GroupManageRepository groupManageRepository;
     private final UserRepository userRepository;
 
     public List<GroupManageDto> selectGroupList(BaseSearchDto searchVO) {
-        Pageable pageable = searchVO.toPageable();
+        Pageable pageable = searchVO.toPageable(LIST_ORDER);
 
         Page<GroupManage> page;
         String keyword = searchVO.getSearchKeyword();

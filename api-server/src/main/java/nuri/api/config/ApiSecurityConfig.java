@@ -2,6 +2,7 @@ package nuri.api.config;
 
 import nuri.api.interceptor.OperationalAuditInterceptor;
 import nuri.business.security.iam.EgovAuthenticationProvider;
+import nuri.foundation.core.exception.GlobalExceptionHandler;
 import nuri.foundation.security.filter.CredentialCookieCsrfPolicy;
 import nuri.foundation.security.filter.CredentialRequestTargetFilter;
 import nuri.foundation.security.jwt.JwtAuthenticationFilter;
@@ -126,7 +127,10 @@ public class ApiSecurityConfig {
                         EgovAuthenticationProvider egovAuthenticationProvider,
                         OperationalAuditInterceptor operationalAuditInterceptor,
                         nuri.business.security.authorization.PermissionPolicy permissionPolicy,
-                        org.springframework.beans.factory.ObjectProvider<nuri.business.security.filter.RateLimitFilter> rateLimitFilterProvider)
+                        org.springframework.beans.factory.ObjectProvider<nuri.business.security.filter.RateLimitFilter> rateLimitFilterProvider,
+                        GlobalExceptionHandler globalExceptionHandler,
+                        org.springframework.web.servlet.LocaleResolver localeResolver,
+                        tools.jackson.databind.ObjectMapper objectMapper)
                         throws Exception {
                 HttpStatusEntryPoint unauthorizedEntryPoint = new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
                 http
@@ -190,10 +194,13 @@ public class ApiSecurityConfig {
                                                         log.warn(">>> Access denied to {}", nuri.foundation.security.util.SafeLog.text(request.getRequestURI()));
                                                         response.setContentType("application/json;charset=UTF-8");
                                                         response.setStatus(HttpStatus.FORBIDDEN.value());
-                                                        // CSRF 토큰 누락·불일치도 403 이다. 권한 부족과 다른 원인이므로 문구를 나눈다.
-                                                        response.getWriter().write(accessDeniedException instanceof org.springframework.security.web.csrf.CsrfException
-                                                                        ? "{\"success\":false,\"status\":403,\"code\":\"C010\",\"message\":\"Access Denied - Request verification token missing or invalid\"}"
-                                                                        : "{\"success\":false,\"status\":403,\"code\":\"C010\",\"message\":\"Access Denied - Insufficient privileges\"}");
+                                                        // CSRF 토큰 누락·불일치도 403 이다. 권한 부족과 다른 원인이므로 문구를 나눈다. 화면은 이 문구를
+                                                        //   그대로 보이므로 본문은 전역 예외 처리기가 만든다(같은 문구 원장·같은 응답 형식). 로케일은 컨트롤러와
+                                                        //   같은 해석기로 정한다 — 필터 단계의 LocaleContextHolder 는 지원 로케일(ko·en)로 수렴하지 않는다.
+                                                        response.getWriter().write(objectMapper.writeValueAsString(
+                                                                        globalExceptionHandler.securityChainDenied(
+                                                                                        accessDeniedException instanceof org.springframework.security.web.csrf.CsrfException,
+                                                                                        localeResolver.resolveLocale(request))));
                                                 }))
                                 .sessionManagement(session -> session
                                                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS))

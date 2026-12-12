@@ -21,6 +21,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -185,6 +186,19 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 보안 체인(필터 단계)이 거절할 때의 403 본문이다. 컨트롤러에 닿기 전이라 위 처리기를 거치지 않지만 화면은 이
+     * 문구를 그대로 보이므로 같은 문구 원장·같은 응답 형식으로 만든다. CSRF 토큰 누락·불일치는 권한 부족과 원인이
+     * 달라 문구를 나눈다. 로케일은 호출부가 정해 넘긴다 — 필터 단계에는 컨트롤러의 로케일 문맥이 아직 없다.
+     */
+    public ApiResponse<Void> securityChainDenied(boolean csrfRejected, Locale locale) {
+        String message = csrfRejected
+                ? resolve("handler.csrf_denied", null,
+                        "요청 확인 토큰이 없거나 맞지 않습니다. 화면을 새로 고친 뒤 다시 시도해 주세요.", locale)
+                : resolve(CommonErrorCode.ACCESS_DENIED.getCode(), null, CommonErrorCode.ACCESS_DENIED.getMessage(), locale);
+        return ApiResponse.error(CommonErrorCode.ACCESS_DENIED, message);
+    }
+
+    /**
      * 인증 실패 응답은 사유와 무관하게 한 문구다. 인증 제공자가 비밀번호 확인 전에 계정 상태를 보므로, 예외 메시지를 돌려주면
      * 비밀번호 없이도 없는·잠긴·비활성 계정을 구분할 수 있다. 사유는 서버 로그에만 남긴다 — BFF 처럼 API 직접 호출도 사유를 감춘다.
      */
@@ -214,7 +228,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(OptimisticLockingFailureException.class)
     protected ResponseEntity<ApiResponse<Void>> handleOptimisticLockingFailureException(
             OptimisticLockingFailureException e) {
-        log.error(">>> Concurrency Conflict", e);
+        // 두 저장이 겹친 정상 흐름이다 — 장애가 아니므로 비관 잠금 충돌처럼 스택 없이 경고로 남긴다.
+        log.warn(">>> Concurrency Conflict: {}", e.getClass().getSimpleName());
         // envelope status 와 전송 status 가 같은 409 가 되도록 CONCURRENT_MODIFICATION 으로 만든다.
         return new ResponseEntity<>(
                 ApiResponse.error(CommonErrorCode.CONCURRENT_MODIFICATION,
@@ -597,10 +612,14 @@ public class GlobalExceptionHandler {
 
     /** 키가 미등록이거나 MessageSource 가 없으면 defaultMessage 로 폴백한다. */
     private String resolve(String code, Object[] args, String defaultMessage) {
+        return resolve(code, args, defaultMessage, LocaleContextHolder.getLocale());
+    }
+
+    private String resolve(String code, Object[] args, String defaultMessage, Locale locale) {
         if (messageSource == null) {
             return defaultMessage;
         }
-        return messageSource.getMessage(code, args, defaultMessage, LocaleContextHolder.getLocale());
+        return messageSource.getMessage(code, args, defaultMessage, locale);
     }
 
     /** 호출부가 지정한 문구(ErrorCode 기본 메시지와 다름)는 그대로 쓰고, 기본 메시지이거나 null 이면 로케일 메시지로 해석한다. */

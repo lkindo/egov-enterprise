@@ -41,8 +41,8 @@ public class MailAsyncProcessor {
             java.time.LocalDateTime queuedAt, String sj, String emailCn, String dsptchPerson, String recptnPerson,
             String senderEsntlId) {
         if (Thread.currentThread().isInterrupted()) throw new IllegalStateException("Mail delivery interrupted");
-        // MailService.acceptanceTime / isResendState 와 같은 JVM 시계를 써서 UTC/KST 환경 차이에 의한 차지·재발송 판정 불일치를 막는다.
-        java.time.LocalDateTime claimedAt = java.time.LocalDateTime.now()
+        // MailService 의 접수 시각·재발송 판정과 같은 서비스 시계(한국 표준시)를 쓴다 — JVM 기본 시간대에 기대지 않는다.
+        java.time.LocalDateTime claimedAt = nuri.foundation.core.util.ServiceTime.now()
                 .truncatedTo(java.time.temporal.ChronoUnit.MICROS);
         if (!self.claimQueued(emlDsptchSn, queuedAt, claimedAt)) {
             return java.util.concurrent.CompletableFuture.completedFuture(null);

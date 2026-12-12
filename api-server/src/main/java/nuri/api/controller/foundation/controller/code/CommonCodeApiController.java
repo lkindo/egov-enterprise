@@ -179,7 +179,15 @@ public class CommonCodeApiController {
         return ResponseEntity.ok(ApiResponse.success(commonCodeService.selectCmmnDetailCodeDetail(vo)));
     }
 
-    @Operation(summary = "상세코드 등록")
+    @Operation(summary = "상세코드 등록", description = "상세코드가 속할 코드그룹(cdId)이 먼저 등록돼 있어야 합니다.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201",
+                    description = "등록 성공 — 새 상세코드의 코드 ID 와 상세코드", useReturnTypeSchema = true),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+                    description = "상세코드가 속할 코드그룹(cdId)이 없음 (code: C007)",
+                    content = @io.swagger.v3.oas.annotations.media.Content(mediaType = "application/json",
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(ref = "#/components/schemas/ApiResponseVoid")))
+    })
     @PostMapping("/detail")
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.code.CommonCodeApiController#createDetailCode')")
