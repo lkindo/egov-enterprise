@@ -10,7 +10,9 @@ import nuri.business.service.promotion.banner.dto.BannerDto;
 import nuri.business.service.promotion.banner.dto.BannerMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
@@ -22,15 +24,23 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class BannerService {
 
+    /**
+     * 관리 목록의 순서 — 화면에 반영되는 순서(정렬 순서)와 같고, 순서가 같은 배너는 일련번호로 가른다. 정렬 없는
+     * 쪽 나누기는 쪽 사이 순서가 정해지지 않아 같은 배너가 두 쪽에 나오거나 빠질 수 있다.
+     */
+    private static final Sort LIST_ORDER = Sort.by(Sort.Order.asc("sortOrdr"), Sort.Order.asc("bnrSn"));
+
     private final BannerRepository bannerRepository;
     private final BannerMapper bannerMapper;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
 
     public Page<BannerDto> getBannerList(String keyword, Pageable pageable) {
+        Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                pageable.getSort().and(LIST_ORDER));
         if (keyword == null || keyword.isEmpty()) {
-            return bannerRepository.findAll(Objects.requireNonNull(pageable)).map(bannerMapper::toDto);
+            return bannerRepository.findAll(ordered).map(bannerMapper::toDto);
         }
-        return bannerRepository.findByBnrNmContaining(keyword, Objects.requireNonNull(pageable))
+        return bannerRepository.findByBnrNmContaining(keyword, ordered)
                 .map(bannerMapper::toDto);
     }
 

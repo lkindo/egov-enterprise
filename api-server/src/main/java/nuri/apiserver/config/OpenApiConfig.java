@@ -259,7 +259,7 @@ public class OpenApiConfig {
     public GroupedOpenApi commonCodeApi() {
         return GroupedOpenApi.builder()
                 .group("common-code")
-                .pathsToMatch("/api/v1/common-codes/**")
+                .pathsToMatch("/api/v1/admin/system/codes/**", "/api/v1/codes/**")
                 .build();
     }
 

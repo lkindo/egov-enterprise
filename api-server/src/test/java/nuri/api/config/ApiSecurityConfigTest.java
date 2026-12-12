@@ -22,7 +22,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
 import static org.hamcrest.Matchers.containsString;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -43,8 +42,11 @@ import nuri.business.support.ControllerTestSupport;
 //   @WebMvcTest 는 컴포넌트 스캔이 제한적이라 foundation 의 @Component 가 자동으로 오지 않아
 //   컨텍스트 로딩이 통째로 실패했다(W1-07 에서 XFF 신뢰 판정을 통합하며 생긴 회귀).
 //   @MockitoBean 으로 대체하지 말 것 — 신뢰 경계 판정이 사라져 필터의 보안 계약이 무의미해진다.
+// EgovMessageConfig 를 함께 싣는 이유: 보안 체인의 403 문구는 운영과 같은 문구 원장·로케일 해석기로 정해진다.
+//   빼면 빈 문구 원장의 기본 문구만 나와 원장·로케일 연결을 보지 못한다.
 @ContextConfiguration(classes = { ApiSecurityConfig.class, nuri.foundation.security.net.ClientIpResolver.class,
-        nuri.business.security.authorization.PermissionPolicy.class })
+        nuri.business.security.authorization.PermissionPolicy.class,
+        nuri.foundation.core.config.EgovMessageConfig.class })
 @DisplayName("ApiSecurityConfig 설정 테스트")
 public class ApiSecurityConfigTest extends ControllerTestSupport {
 
@@ -151,9 +153,16 @@ public class ApiSecurityConfigTest extends ControllerTestSupport {
     @DisplayName("일반 사용자 권한 - 관리자 API 접근 - 403 반환")
     void forbiddenAccessTest() throws Exception {
         mockMvc.perform(get("/api/v1/admin/system/users"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("C010"))
+                .andExpect(jsonPath("$.message").value("접근 권한이 없습니다."));
 
         verify(operationalAuditInterceptor).publishSecurityFailure(any(), eq(403));
+
+        // 문구는 컨트롤러와 같은 해석기가 고른 로케일의 문구 원장에서 온다.
+        mockMvc.perform(get("/api/v1/admin/system/users").header("Accept-Language", "en"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Access Denied"));
     }
 
     @Test
@@ -246,15 +255,24 @@ public class ApiSecurityConfigTest extends ControllerTestSupport {
     @DisplayName("CSRF - 쿠키 자격을 실은 쓰기 요청은 이중 제출 토큰이 없거나 다르면 403, 같으면 통과한다")
     void credentialCookieWritesRequireDoubleSubmitToken() throws Exception {
         Cookie session = new Cookie("accessToken", "browser-session");
+        // 응답은 공통 형식(success·status·code·message)이고, 문구는 권한 부족과 갈린다.
         mockMvc.perform(post("/api/v1/admin/system/users").cookie(session))
                 .andExpect(status().isForbidden())
-                .andExpect(content().string(containsString("Request verification token missing or invalid")));
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("C010"))
+                .andExpect(jsonPath("$.message").value(containsString("요청 확인 토큰이 없거나 맞지 않습니다")));
         verify(operationalAuditInterceptor).publishSecurityFailure(any(), eq(403));
 
         mockMvc.perform(post("/api/v1/admin/system/users")
                         .cookie(session, new Cookie("XSRF-TOKEN", "token-a")).header("X-XSRF-TOKEN", "token-b"))
                 .andExpect(status().isForbidden())
-                .andExpect(content().string(containsString("Request verification token missing or invalid")));
+                .andExpect(jsonPath("$.message").value(containsString("요청 확인 토큰이 없거나 맞지 않습니다")));
+
+        mockMvc.perform(post("/api/v1/admin/system/users").cookie(session).header("Accept-Language", "en"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("C010"))
+                .andExpect(jsonPath("$.message").value(containsString("request verification token is missing or invalid")));
 
         // 토큰이 맞으면 CSRF 를 지나 인증 판정(이 쿠키는 Bearer 가 아니므로 미인증)으로 간다.
         mockMvc.perform(post("/api/v1/admin/system/users")

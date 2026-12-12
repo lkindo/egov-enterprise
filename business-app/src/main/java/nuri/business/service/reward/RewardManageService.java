@@ -11,7 +11,9 @@ import nuri.business.service.reward.dto.RewardManageDto;
 import nuri.business.service.user.dto.UserSearchDto;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -35,6 +37,9 @@ public class RewardManageService {
     static final String AWARDEE_NOT_FOUND = "수상자 계정을 찾을 수 없습니다. 사용자 검색으로 수상자를 다시 선택해 주세요.";
     static final String AWARDEE_INACTIVE = "수상자가 사용 중인 계정이 아닙니다. 사용 중인 사용자를 수상자로 선택해 주세요.";
 
+    /** 받은 정렬(기본은 등록일) 뒤에 붙이는 고유키. 등록일이 같은 행이 쪽 경계에서 두 쪽에 나오거나 빠지지 않게 한다. */
+    private static final Sort UNIQUE_TIE_BREAKER = Sort.by(Sort.Direction.DESC, "rwrdSn");
+
     private final RewardManageRepository rewardManageRepository;
     private final AttachmentAssignmentPolicy attachmentAssignmentPolicy;
     private final UserRepository userRepository;
@@ -47,7 +52,8 @@ public class RewardManageService {
      * 이름 없이 식별자만 남는다.</p>
      */
     public Page<RewardManageDto> getRewardList(String name, Pageable pageable) {
-        Pageable page = Objects.requireNonNull(pageable);
+        Pageable page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                pageable.getSort().and(UNIQUE_TIE_BREAKER));
         Page<RewardManage> rewards = name == null || name.trim().isEmpty()
                 ? rewardManageRepository.findAll(page)
                 : rewardManageRepository.findByRwrdNmContaining(name, page);

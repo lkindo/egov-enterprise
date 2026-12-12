@@ -17,6 +17,7 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Sort;
 
 import java.util.List;
 
@@ -148,6 +149,10 @@ class InstitutionCodeServiceTest {
         assertThat(name.getValue()).isEqualTo("서울");
         assertThat(code.getValue()).isEqualTo("서울");
         assertThat(pageable.getValue().getPageSize()).isEqualTo(10);
+        // 최근 발생일이 먼저이고 복합키 세 열을 모두 싣는다 — 정렬이 빠지거나 한 열이라도 빠지면 쪽 사이 순서가 정해지지
+        //   않아 같은 행이 두 쪽에 나오거나 빠진다.
+        assertThat(pageable.getValue().getSort()).isEqualTo(Sort.by(
+                Sort.Order.desc("id.ocrnYmd"), Sort.Order.asc("id.instCd"), Sort.Order.desc("id.jobSn")));
     }
 
     @Test
@@ -258,6 +263,8 @@ class InstitutionCodeServiceTest {
         Pageable pageable = capturePageable(vo);
         assertEquals(3, pageable.getPageNumber(), "1-based 4페이지는 0-based 3");
         assertEquals(20, pageable.getPageSize());
+        assertEquals(Sort.by(Sort.Direction.ASC, "instCd"), pageable.getSort(),
+                "정렬 없는 쪽 나누기는 쪽 사이 순서가 정해지지 않는다 — 코드순(고유키)으로 고정한다");
     }
 
     @Test

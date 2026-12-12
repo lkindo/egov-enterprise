@@ -285,6 +285,7 @@ class CommonCodeServiceTest {
     @DisplayName("[DIP B5 F11] 상세 코드 등록은 그룹·상세 코드와 등록 값을 남긴다")
     void detailInsertRecordsAdd() {
         given(commonCodeRepository.existsById(any())).willReturn(false);
+        given(commonCodeGroupRepository.existsById("GRP1")).willReturn(true);
 
         commonCodeService.insertCmmnDetailCode(CmmnDetailCodeDto.builder()
                 .cdId("GRP1").dtlCd("D01").dtlCdNm("상세").useYn("Y").build());
@@ -462,9 +463,76 @@ class CommonCodeServiceTest {
         CmmnDetailCodeDto dto = CmmnDetailCodeDto.builder().cdId("GRP1").dtlCd("CD1").dtlCdNm("Code 1").build();
         CommonCodeId id = new CommonCodeId("GRP1", "CD1");
         given(commonCodeRepository.existsById(id)).willReturn(false);
+        given(commonCodeGroupRepository.existsById("GRP1")).willReturn(true);
 
         commonCodeService.insertCmmnDetailCode(dto);
         verify(commonCodeRepository).insert(any(CommonCode.class));
+    }
+
+    @Test
+    @DisplayName("공통상세코드 등록 - 없는 그룹에는 등록하지 않고 404(그룹 등록이 분류를 확인하는 것과 같은 판정)")
+    void insertCmmnDetailCodeRejectsGhostGroup() {
+        given(commonCodeRepository.existsById(new CommonCodeId("GHOST", "CD1"))).willReturn(false);
+        given(commonCodeGroupRepository.existsById("GHOST")).willReturn(false);
+
+        BusinessException missing = assertThrows(BusinessException.class, () -> commonCodeService.insertCmmnDetailCode(
+                CmmnDetailCodeDto.builder().cdId("GHOST").dtlCd("CD1").dtlCdNm("상세").useYn("Y").build()));
+
+        assertEquals(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND, missing.getErrorCode());
+        verify(commonCodeRepository, never()).insert(any(CommonCode.class));
+        verify(changeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("등록은 빈 문자열·공백만인 식별자와 이름을 받지 않는다(400) — 아무것도 저장하지 않는다")
+    void insertRejectsBlankIdentifiersAndNames() {
+        given(commonCodeCategoryRepository.existsById("CL1")).willReturn(false, true);
+        given(commonCodeGroupRepository.existsById("GRP1")).willReturn(false, true);
+
+        // 식별자
+        assertThrows(IllegalArgumentException.class, () -> commonCodeService.insertCmmnClCode(
+                CmmnClCodeDto.builder().clsfCd(" ").clsfCdNm("분류").build()));
+        assertThrows(IllegalArgumentException.class, () -> commonCodeService.insertCmmnCode(
+                CmmnCodeDto.builder().cdId("").cdIdNm("그룹").clsfCd("CL1").build()));
+        assertThrows(IllegalArgumentException.class, () -> commonCodeService.insertCmmnDetailCode(
+                CmmnDetailCodeDto.builder().cdId(" ").dtlCd("CD1").dtlCdNm("상세").build()));
+        assertThrows(IllegalArgumentException.class, () -> commonCodeService.insertCmmnDetailCode(
+                CmmnDetailCodeDto.builder().cdId("GRP1").dtlCd("").dtlCdNm("상세").build()));
+        // 이름 — 중복·상위 존재 판정을 지난 뒤에 걸린다.
+        assertThrows(IllegalArgumentException.class, () -> commonCodeService.insertCmmnClCode(
+                CmmnClCodeDto.builder().clsfCd("CL1").clsfCdNm("").build()));
+        assertThrows(IllegalArgumentException.class, () -> commonCodeService.insertCmmnCode(
+                CmmnCodeDto.builder().cdId("GRP1").cdIdNm("  ").clsfCd("CL1").build()));
+        assertThrows(IllegalArgumentException.class, () -> commonCodeService.insertCmmnDetailCode(
+                CmmnDetailCodeDto.builder().cdId("GRP1").dtlCd("CD1").dtlCdNm(" ").build()));
+
+        verify(commonCodeCategoryRepository, never()).insert(any());
+        verify(commonCodeGroupRepository, never()).insert(any());
+        verify(commonCodeRepository, never()).insert(any());
+        verify(changeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("수정은 빈 문자열·공백만인 이름을 받지 않는다(400) — 저장된 이름을 지우지 않는다")
+    void updateRejectsBlankNames() {
+        CommonCodeCategory category = mock(CommonCodeCategory.class);
+        CommonCodeGroup group = mock(CommonCodeGroup.class);
+        CommonCode detailCode = mock(CommonCode.class);
+        given(commonCodeCategoryRepository.findById("CL1")).willReturn(Optional.of(category));
+        given(commonCodeGroupRepository.findById("GRP1")).willReturn(Optional.of(group));
+        given(commonCodeRepository.findById(new CommonCodeId("GRP1", "CD1"))).willReturn(Optional.of(detailCode));
+
+        assertThrows(IllegalArgumentException.class, () -> commonCodeService.updateCmmnClCode(
+                CmmnClCodeDto.builder().clsfCd("CL1").clsfCdNm(" ").version(0).build()));
+        assertThrows(IllegalArgumentException.class, () -> commonCodeService.updateCmmnCode(
+                CmmnCodeDto.builder().cdId("GRP1").cdIdNm("").version(0).build()));
+        assertThrows(IllegalArgumentException.class, () -> commonCodeService.updateCmmnDetailCode(
+                CmmnDetailCodeDto.builder().cdId("GRP1").dtlCd("CD1").dtlCdNm("  ").version(0).build()));
+
+        verify(category, never()).update(any(), any(), any(), any());
+        verify(group, never()).update(any(), any(), any(), any());
+        verify(detailCode, never()).update(any(), any(), any(), any());
+        verify(changeRepository, never()).save(any());
     }
 
     @Test
