@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { memoReportService, MemoReportInfo } from '@/services/business/memoreport/memoReportService';
@@ -353,6 +353,14 @@ export default function MemoReportManagementClient() {
     // 비관리자가 '전체'로 진입해 403 을 맞는 상황 자체를 만들지 않는다.
     enabled: activeTab !== 'ALL' || isAdmin,
   });
+
+  // 받은 사람이 보고를 처음 열면 서버가 열람 시각을 남긴다. 목록의 그 행은 열기 전 값이라, 다시 읽지 않으면 방금 읽은 보고가
+  // '미열람'으로 남는다. 연 행이 미열람이었고 상세에 열람 시각이 왔을 때 한 번 다시 읽는다.
+  const openedRowUnread = detailTarget != null && !detailTarget.rptrInqDt;
+  const detailReadAt = detail?.rptrInqDt;
+  useEffect(() => {
+    if (openedRowUnread && detailReadAt) void refetch();
+  }, [openedRowUnread, detailReadAt, refetch]);
 
   const displayItems: MemoReportInfo[] = reportsData?.list ?? [];
   const totalItems = reportsData?.total ?? 0;

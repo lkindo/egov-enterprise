@@ -460,6 +460,33 @@ describe('메모보고 열람', () => {
    * 했다(그 고지 자체는 옳았다 — 빈칸으로 두면 '아직 안 왔다'와 '남길 방법이 없다'를 구분할
    * 수 없다). 이제 PATCH /{sn}/instr-cn 을 배선했으므로 그 고지가 거짓이 된다.
    */
+  // 받은 사람의 첫 열람은 상세 조회가 남긴다. 목록 행은 열기 전 값이라 다시 읽지 않으면 방금 읽은 보고가 '미열람'으로 남는다.
+  it('미열람 보고를 열어 열람 시각이 남으면 목록을 다시 읽어 그 행을 열람됨으로 보인다', async () => {
+    mocks.getReceivedReports.mockResolvedValueOnce({ list: [ROW], total: 1 });
+    mocks.getReceivedReports.mockResolvedValue({ list: [{ ...ROW, rptrInqDt: '2026-08-28T10:00:00' }], total: 1 });
+    mocks.getMemoReport.mockResolvedValue({ ...DETAIL, rptrInqDt: '2026-08-28T10:00:00' });
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '3분기 운영 보고 보고 열기' }));
+
+    expect(await screen.findByText('서버 증설이 필요합니다.')).toBeVisible();
+    await waitFor(() => expect(mocks.getReceivedReports).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('열람됨')).toBeInTheDocument();
+    // 다시 읽은 뒤에도 연 행의 판정은 그대로라 되풀이해 읽지 않는다.
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.getReceivedReports).toHaveBeenCalledTimes(2);
+  });
+
+  it('열람 시각이 남지 않는 열람(받은 사람이 아님)은 목록을 다시 읽지 않는다', async () => {
+    renderClient();
+
+    fireEvent.click(await screen.findByRole('button', { name: '3분기 운영 보고 보고 열기' }));
+
+    expect(await screen.findByText('서버 증설이 필요합니다.')).toBeVisible();
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.getReceivedReports).toHaveBeenCalledTimes(1);
+  });
+
   it('지시사항이 없으면 남길 수 있는 입력을 제공한다', async () => {
     mocks.getMemoReport.mockResolvedValue({ ...DETAIL, drctnMttr: undefined });
     renderClient();

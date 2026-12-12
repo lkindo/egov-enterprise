@@ -24,6 +24,8 @@ export function DeptJobHomeCard() {
     queryKey: [...homeKeys.all, 'dept-jobs-mine', user?.id] as const,
     queryFn: () => deptJobUserService.getDeptJobList({ page: 1, size: MAX_ITEMS, scope: 'mine' }),
     retry: false,
+    // 홈에 들어올 때마다 다시 센다 — 담당 업무는 부서 업무 화면의 등록·수정·삭제와 다른 사람의 담당 지정으로 바뀌고, 그쪽은 이 키를 무효화하지 않는다.
+    staleTime: 0,
   });
   const value = useSummaryValue(jobs, jobs.data?.total);
   return (

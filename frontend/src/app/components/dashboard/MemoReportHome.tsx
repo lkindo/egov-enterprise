@@ -27,6 +27,8 @@ export function MemoReportReceivedCard() {
     queryKey: [...homeKeys.all, 'memo-reports-received', user?.id] as const,
     queryFn: () => memoReportService.getReceivedReports({ page: 1, size: PAGE_LIMIT }),
     retry: false,
+    // 홈에 들어올 때마다 다시 센다 — 미열람 수는 보고를 여는 화면과 다른 사람이 보내는 보고로 바뀌고, 그쪽은 이 키를 무효화하지 않는다.
+    staleTime: 0,
   });
   const list = received.data?.list ?? [];
   const unread = list.filter(report => !report.rptrInqDt);
