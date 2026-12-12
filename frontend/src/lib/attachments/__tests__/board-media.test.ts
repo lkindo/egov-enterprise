@@ -90,12 +90,13 @@ describe('게시판 본문 미디어 참조', () => {
     expect(cleaned).not.toMatch(/<style|display:none|position:\s*fixed|z-index|<form|<input|<button/i);
   });
 
-  it('소독기가 입력을 파싱하지 못해 null 을 주면 원문 대신 빈 결과를 낸다', async () => {
+  it('소독기가 입력을 파싱하지 못해 null 을 주면 표시는 빈 결과로, 첨부 참조 판정은 멈춘다', async () => {
     vi.resetModules();
     vi.doMock('isomorphic-dompurify', () => ({ default: { sanitize: () => null } }));
     try {
       const fresh = await import('../board-media');
-      expect(fresh.getBoardMediaReferences(marker)).toEqual([]);
+      // 빈 목록이면 첨부 삭제가 '본문에서 쓰지 않는 파일'로 보고 지우고, 초안 저장이 파일 목록을 비운다.
+      expect(() => fresh.getBoardMediaReferences(marker)).toThrow('게시판 본문을 해석하지 못해 첨부 참조를 확인할 수 없습니다.');
       expect(fresh.sanitizeBoardRichText(`<p>본문</p>${marker}`)).toBe('');
     } finally {
       vi.doUnmock('isomorphic-dompurify');

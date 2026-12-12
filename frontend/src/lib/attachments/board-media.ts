@@ -71,7 +71,8 @@ export function readBoardMediaReference(element: Element): BoardMediaReference |
 
 export function getBoardMediaReferences(html: string): BoardMediaReference[] {
   const fragment = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
-  if (!fragment) return [];
+  // 읽지 못한 본문을 '참조 없음'으로 보면 본문이 쓰는 첨부를 지우게 두거나 초안의 파일 목록을 비운다 — 판정을 멈춘다.
+  if (!fragment) throw new Error('게시판 본문을 해석하지 못해 첨부 참조를 확인할 수 없습니다.');
   return Array.from(fragment.querySelectorAll('figure[data-board-file]'))
     .map(readBoardMediaReference).filter(reference => reference !== null);
 }
