@@ -36,6 +36,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { keepPreviousPageData } from '@/lib/query/list-query-defaults';
 import type { QustnrRespondInfo } from '@/types/business/survey';
 
 /** 지워진 설문의 응답은 제목이 없다 — 그때도 어느 설문인지는 번호로 가린다. */
@@ -70,8 +71,9 @@ export default function SurveyResponseClient() {
   //      (Spring Page 형태)를 읽어 **항상 0건**으로 렌더됐고,
   //   ② 응답 항목 필드도 실재하지 않는 이름(`respondNm`·`respondAnswerCn`·`qestnrQesitmId`)을
   //      읽고 있었는데 tsc 가 아무것도 잡지 못했다.
+  const surveyFilterSn = surveyFilter?.srvySn ?? null;
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
-    queryKey: [...surveyKeys.myResponsesRoot, pageNo, searchKeyword, surveyFilter?.srvySn ?? null],
+    queryKey: [...surveyKeys.myResponsesRoot, pageNo, searchKeyword, surveyFilterSn],
     // [ADR-0036] 서버 page 가 화면과 같은 1부터다 — 화면 번호를 그대로 보낸다.
     //   [2026-08-29] 서버가 0부터 세던 때 이 화면만 1-base 번호를 그대로 실어 **첫 화면이 곧 2페이지 요청**이었다
     //   (표는 비고 머리말만 '총 N건' 이라 말했다). 그때는 `- 1` 로 맞췄고, 이제는 변환할 것이 없다.
@@ -81,16 +83,25 @@ export default function SurveyResponseClient() {
       keyword: searchKeyword,
       ...(surveyFilter ? { srvySn: surveyFilter.srvySn } : {}),
     }),
+    // 설문 조건이 바뀌면 새 조건의 응답이 올 때까지 이전 행을 남기지 않는다 — '이 설문의 응답만' 안내 아래 다른 설문의 행과
+    //   취소 단추가 보이면 안 된다. 같은 설문 조건 안에서 쪽·검색어를 바꿀 때는 공통 규칙대로 이전 쪽을 유지한다.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[previousQuery.queryKey.length - 1] === surveyFilterSn ? keepPreviousPageData(previous) : undefined,
     retry: false,
   });
 
   const responses = data?.list ?? [];
   const totalCount = data?.total ?? 0;
   const totalPage = data?.totalPage ?? 1;
+  // 좁힌 뒤 설문 제목이 바뀌면 행의 제목을 따른다 — 안내와 행이 서로 다른 제목을 말하지 않는다.
+  const filteredRow = surveyFilter ? responses.find((item) => item.srvySn === surveyFilter.srvySn) : undefined;
+  const filterTitle = filteredRow ? surveyTitle(filteredRow) : surveyFilter?.title;
 
   const deleteMutation = useMutation({
     mutationFn: (srvyRspnsSn: number) => cancelSurveySubmission(srvyRspnsSn),
-    onSuccess: () => {
+    onSuccess: async () => {
+      // 취소보다 먼저 떠난 목록 조회가 늦게 도착하면 지운 행을 되살린다 — 진행 중인 조회를 버린 뒤 다시 읽는다.
+      await queryClient.cancelQueries({ queryKey: surveyKeys.myResponsesRoot });
       queryClient.invalidateQueries({ queryKey: surveyKeys.myResponsesRoot });
       queryClient.invalidateQueries({ queryKey: surveyKeys.statsRoot });
       queryClient.invalidateQueries({ queryKey: surveyKeys.responseDetailRoot });
@@ -195,8 +206,8 @@ export default function SurveyResponseClient() {
           </CardDescription>
           {surveyFilter ? (
             <div className="flex flex-wrap items-center gap-2 pt-1 text-sm">
-              <p className="min-w-0 break-words">
-                <span className="font-medium text-foreground">{surveyFilter.title}</span>
+              <p className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="font-medium text-foreground">{filterTitle}</span>
                 <span className="text-muted-foreground"> (설문 번호 {surveyFilter.srvySn})의 응답만 보고 있습니다.</span>
               </p>
               <Button ref={clearFilterRef} type="button" variant="outline" size="sm" onClick={clearSurveyFilter}>
@@ -248,10 +259,10 @@ export default function SurveyResponseClient() {
                 ) : (
                   responses.map((item) => (
                     <TableRow key={item.srvyRspnsSn} className="transition-colors hover:bg-muted/30">
-                      <TableCell>
+                      <TableCell className="whitespace-normal [overflow-wrap:anywhere]">
                         {/* 이미 한 설문으로 좁혔으면 모든 행이 그 설문이라 좁히는 단추를 두지 않는다. */}
                         {surveyFilter ? (
-                          <span className="line-clamp-2 break-words font-medium">{surveyTitle(item)}</span>
+                          <span className="line-clamp-2 font-medium">{surveyTitle(item)}</span>
                         ) : (
                           <Button
                             type="button"
@@ -259,9 +270,10 @@ export default function SurveyResponseClient() {
                             className="h-auto max-w-full justify-start whitespace-normal p-0 text-left"
                             onClick={() => filterBySurvey(item)}
                           >
-                            <span className="line-clamp-2 break-words">
+                            <span className="line-clamp-2">
                               {surveyTitle(item)}
-                              <span className="sr-only"> 설문의 응답만 보기</span>
+                              {/* 제목이 같은 설문도 단추 이름으로 가려지게 번호를 함께 읽는다. */}
+                              <span className="sr-only">, 설문 번호 {item.srvySn}의 응답만 보기</span>
                             </span>
                           </Button>
                         )}

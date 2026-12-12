@@ -75,6 +75,8 @@ describe('survey API generated boundary', () => {
       frstRgtrId: null,
       crtDt: null,
     }).success).toBe(true);
+    // 스키마가 모르는 필드는 파싱에서 떨어진다 — 설문 제목이 파싱 결과에 남는지 본다.
+    expect(SurveyResultDtoResponseSchema.parse(response)).toMatchObject({ srvyTtl: '만족도 조사' });
   });
 
   it('목록·상세·전체 제출 취소·통계 4건을 exact generated operation으로 실행한다', async () => {

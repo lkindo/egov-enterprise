@@ -82,9 +82,9 @@ export default function SurveyResponseDetailClient({ srvyRspnsSn }: { srvyRspnsS
 
                 <Card className="md:col-span-2 border-none shadow-xl">
                     <CardHeader className="border-b bg-muted/20">
-                        <CardTitle className="text-lg font-bold flex items-center gap-2">
+                        <CardTitle className="text-lg font-bold flex items-center gap-2 [overflow-wrap:anywhere]">
                             {/* 지워진 설문의 응답은 제목이 없다 — 그때는 '정보 없음' 대신 실재하는 번호만 보인다. */}
-                            <MessageSquare className="w-5 h-5 text-primary" />
+                            <MessageSquare className="w-5 h-5 shrink-0 text-primary" />
                             {response?.srvyTtl
                                 ? `${response.srvyTtl} (설문 번호 ${response.srvySn})`
                                 : `설문 번호: ${response?.srvySn ?? '-'}`}

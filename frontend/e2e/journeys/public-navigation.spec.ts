@@ -356,6 +356,7 @@ test.describe('설문 응답 생명주기', () => {
                     await detail.focus();
                     await adminPage.keyboard.press('Enter');
                     await expect(adminPage).toHaveURL(new RegExp(`/survey/response/${responseId}$`));
+                    await expect(main.getByText(`${surveyTitle} (설문 번호 ${surveyId})`, { exact: true })).toBeVisible();
                     await expect(main.getByText(choiceLabel, { exact: true })).toBeVisible();
                     await expect(main.getByText('응답 내용이 등록되지 않았습니다.', { exact: true })).toHaveCount(0);
                 }
