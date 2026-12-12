@@ -335,6 +335,40 @@ describe('CommunityManageDialog', () => {
     expect(mocks.updateCommunity).toHaveBeenLastCalledWith(11, expect.objectContaining({ version: 1 }));
   });
 
+  it('거절(409 C013) 뒤에도 그 전에 떠난 회원 목록 조회의 응답은 버리지 않는다', async () => {
+    const user = userEvent.setup();
+    const members = { list: [{ userId: 'hong', userNm: '홍길동', status: 'REQUESTED', mbrSttsCd: 'P' }], total: 1, page: 0, size: 20, totalPage: 1 };
+    let finishFirstMembers: (value: typeof members) => void = () => undefined;
+    // 첫 회원 조회만 응답한다. 그 뒤의 조회는 끝나지 않으므로, 패널을 다시 열어 보이는 회원은 첫 응답이 남긴 것이다.
+    mocks.getMembers
+      .mockImplementationOnce(() => new Promise<typeof members>((resolve) => { finishFirstMembers = resolve; }))
+      .mockImplementation(() => new Promise<typeof members>(() => undefined));
+    mocks.updateCommunity.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 409'), {
+      response: { status: 409, data: { code: 'C013', message: '다른 사용자가 먼저 수정했습니다.' } },
+    }));
+    renderDialog();
+    const list = await screen.findByRole('list', { name: '커뮤니티 목록' });
+
+    // 회원 조회가 떠난 채로 목록으로 돌아온다.
+    await user.click(within(list).getByRole('button', { name: '독서 모임 회원 관리' }));
+    await waitFor(() => expect(mocks.getMembers).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole('button', { name: '커뮤니티 목록으로' }));
+
+    // 다른 커뮤니티의 수정이 거절된다.
+    const restored = await screen.findByRole('list', { name: '커뮤니티 목록' });
+    await user.click(within(restored).getByRole('button', { name: '폐쇄된 모임 수정' }));
+    await user.click(screen.getByRole('button', { name: '수정 저장' }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
+    await waitFor(() => expect(mocks.getCommunityList).toHaveBeenCalledTimes(2));
+
+    // 거절 뒤에 도착한 회원 응답이 남아, 패널을 다시 열면 바로 보인다.
+    await act(async () => {
+      finishFirstMembers(members);
+    });
+    await user.click(within(await screen.findByRole('list', { name: '커뮤니티 목록' })).getByRole('button', { name: '독서 모임 회원 관리' }));
+    expect(await within(await screen.findByRole('list', { name: '회원 목록' })).findByText('홍길동')).toBeInTheDocument();
+  });
+
   it('동시 수정이 아닌 409 는 편집을 끝내지 않고 입력을 남긴다', async () => {
     const user = userEvent.setup();
     mocks.updateCommunity.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 409'), {
