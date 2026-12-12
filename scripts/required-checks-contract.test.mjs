@@ -184,12 +184,6 @@ function assertE2eSystemPackageCache(content) {
     'a cancelled install is not an infrastructure failure');
 }
 
-// 제품 PIT 범위 수는 원장(gates.json matrixScopes 의 mutation-scope 소유 항목)에서 센다. 범위 수를 못 박는 곳은
-// governance-gates-contract.test.mjs 한 곳이고, 원장과 ci.yml 의 양방향 대조는 governance-gates-contract.mjs 가 한다.
-const PRODUCT_PIT_SCOPE_COUNT = JSON.parse(fs.readFileSync(path.join(repoRoot, 'config', 'governance', 'gates.json'), 'utf8'))
-  .gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE')
-  .selector.matrixScopes.filter(({ job }) => job === 'mutation-scope').length;
-
 // [2026-10-29 ADR-0044] PIT·정적 분석의 동시 수와 PIT 선언 순서는 검증 강도가 아닌 벽시계 튜닝값이다. 값의 정본은 ci.yml(주석의
 // 실측 근거)과 실측 profile 이고, 바꾸면 PR 설명에 실측 run id 를 남긴다. 계약은 정확한 값 대신 다음만 본다: max-parallel 이
 // 한 번 선언된 양의 정수인가(빠지거나 0·주석 처리면 무제한 입장이나 실행 불가가 된다), 선언 순서가 profile 의 긴 순서인가.
@@ -208,9 +202,6 @@ function assertProductMutationConcurrency(content) {
   const product = jobs.get('mutation-scope') ?? '';
   const migration = jobs.get('mutation-scope-migration') ?? '';
   assertPositiveRunnerSlots(content, 'mutation-scope');
-  assert.ok(PRODUCT_PIT_SCOPE_COUNT > 0, 'the registry declares product PIT batches');
-  assert.equal([...product.matchAll(/^ {10}- scope: \S+$/gm)].length, PRODUCT_PIT_SCOPE_COUNT,
-    'every product PIT batch declared in the registry must remain');
   for (const job of [product, migration]) assert.match(job, /^ {4}needs: \[change-scope\]$/m);
 }
 
@@ -756,9 +747,6 @@ test('E2E and PIT sources start after classification without waiting for indepen
     assert.throws(() => assertProductMutationConcurrency(changed),
       /mutation-scope (?:must declare max-parallel exactly once|max-parallel must be a positive integer)/, JSON.stringify(replacement));
   }
-  const removedBatch = mutateWorkflowJob(ciContent, 'mutation-scope',
-    block => block.replace(/^ {10}- scope: business-app-board\n(?: {12}.+\n)+/m, ''));
-  assert.throws(() => assertProductMutationConcurrency(removedBatch), /every product PIT batch declared in the registry/);
   const serializedMigration = mutateWorkflowJob(ciContent, 'mutation-scope-migration',
     block => block.replace('    needs: [change-scope]', '    needs: [change-scope, mutation-scope]'));
   assert.throws(() => assertProductMutationConcurrency(serializedMigration));
@@ -878,7 +866,7 @@ test('backend required context binds independent migration verification fail clo
 });
 
 // ADR-0044: 순서의 정본은 실측 profile 이다 — 계약은 고정 목록 대신 profile 의 긴 순서와 맞는지만 본다. 범위의 집합도 profile 과
-// 같아야 해서, 이름을 바꾸거나 빼거나 모르는 범위를 더한 변이도 붉다(범위 내용과 소유 잡은 gate registry 의 양방향 대조가 본다).
+// 같아야 해서, 이름을 바꾸거나 빼거나 모르는 범위를 더한 변이도 붉다(범위 수 고정과 범위 내용은 gate registry 계약이 이 행렬에서 읽어 본다).
 test('PIT matrices enter their runner pools in the measured profile order without changing their population', () => {
   for (const jobId of ['mutation-scope', 'mutation-scope-migration']) assertMutationOrderMatchesProfile(ciContent, jobId);
   const normalized = ciContent.replace(/\r\n/g, '\n');

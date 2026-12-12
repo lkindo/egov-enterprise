@@ -1184,46 +1184,51 @@ test('CODEOWNERS uses recursive globs and the last matching rule as GitHub does'
 test('PIT remains bound to the strict source matrix and stable aggregate context', () => {
   const registry = clone(loadGovernanceRegistry(registryPath));
   const pit = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE');
-  pit.selector.sourceJobIds = ['ghost-mutation-source', 'mutation-scope-migration'];
+  // 잡 이름은 글자 그대로 찾는다 — 정규식 글자가 섞여도 검증이 예외로 끊기지 않고 오류를 낸다.
+  pit.selector.sourceJobIds = ['ghost-[source', 'mutation-scope-migration'];
 
   assert.match(validate(registry).join('\n'), /ghost required-check aggregate selector.*mutation-test/i);
 });
 
-test('PIT registry and CI keep the same exact matrix catalog, and its size is pinned only here', () => {
+// 범위 목록의 정본은 ci.yml 행렬 하나다 — 원장은 읽을 소스 잡만 정하고 범위의 사본을 두지 않는다.
+const PIT_SOURCE_JOBS = ['mutation-scope', 'mutation-scope-migration'];
+const readCi = () => readFileSync(path.join(repoRoot, '.github', 'workflows', 'ci.yml'), 'utf8').replace(/\r\n/g, '\n');
+const pitScopeCount = ci => PIT_SOURCE_JOBS.reduce((count, job) => count + parseMutationScopeMatrix(ci, job).scopes.length, 0);
+const pitScopeBlock = scope => new RegExp(`^ {10}- scope: ${scope}\\n(?: {12}.+\\n)+`, 'm');
+
+test('the CI matrix is the single PIT scope catalog, and its size is pinned only here', () => {
   const registry = loadGovernanceRegistry(registryPath);
   const pit = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE');
-  // 스코프는 두 잡에 나뉘어 산다 — union 이 원장과 정확히 같아야 한다.
-  const ci = readFileSync(path.join(repoRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
+  const ci = readCi();
   const product = parseMutationScopeMatrix(ci, 'mutation-scope');
   const migration = parseMutationScopeMatrix(ci, 'mutation-scope-migration');
 
   assert.deepEqual(product.errors, []);
   assert.deepEqual(migration.errors, []);
-  // PIT 범위 수의 유일한 확인 지점이다. 범위를 더하거나 걷는 변경은 이 수와 원장·ci.yml 을 함께 고친다.
-  assert.equal(pit.selector.matrixScopes.length, 31, 'PIT matrix scope count changed — update this pin with the registry and ci.yml');
-  assert.deepEqual(pit.selector.sourceJobIds, ['mutation-scope', 'mutation-scope-migration']);
-  const byScope = (a, b) => a.scope.localeCompare(b.scope);
-  const declared = pit.selector.matrixScopes.map(({ job, ...rest }) => rest).sort(byScope);
-  // threshold 는 범위 하한이라 정본이 mutation ratchet 의 scopeFloors 다(ADR-0044) — 그 대조는 범위 하한 시험이 본다.
-  assert.deepEqual([...product.scopes, ...migration.scopes].map(({ threshold, ...rest }) => rest).sort(byScope), declared);
-  // 소유 잡 태그가 실제 잡과 어긋나면 안 된다.
-  const owners = new Map(pit.selector.matrixScopes.map(({ scope, job }) => [scope, job]));
-  for (const entry of product.scopes) assert.equal(owners.get(entry.scope), 'mutation-scope');
-  for (const entry of migration.scopes) assert.equal(owners.get(entry.scope), 'mutation-scope-migration');
-  assert.doesNotMatch(pit.selector.matrixScopes[0].classes, /service\.(?:image|calendar|log)\.\*/);
+  assert.deepEqual(pit.selector.sourceJobIds, PIT_SOURCE_JOBS);
+  // PIT 범위 수의 유일한 확인 지점이다. 범위를 더하거나 걷는 변경은 이 수와 ci.yml 을 함께 고친다.
+  assert.equal(pitScopeCount(ci), 31, 'PIT matrix scope count changed — update this pin with ci.yml');
+  // 핵심 대상도 하한도 없는 범위를 조용히 걷으면 원장 계약은 말이 없다 — 이 수와 실측 profile 의 범위 집합 대조(필수 체크 계약)가 붉다.
+  const removed = ci.replace(pitScopeBlock('business-app-knowledge-collab'), '');
+  assert.notEqual(removed, ci);
+  assert.equal(pitScopeCount(removed), 30);
+  assert.doesNotMatch(product.scopes.find(({ scope }) => scope === 'business-app-board').classes, /service\.(?:image|calendar|log)\.\*/);
+
+  // 원장에 사본이 다시 생기면 아무도 대조하지 않는 낡은 목록이 된다 — 어느 묶음에 두든 같다.
+  for (const id of [pit.id, 'GATESET-GOVERNANCE-HARNESS']) {
+    const copied = clone(registry);
+    copied.gateSets.find(set => set.id === id).selector.matrixScopes = product.scopes;
+    assert.match(validate(copied).join('\n'), new RegExp(`${id}: PIT scopes are read from the ci\\.yml matrix — the registry must not keep a copy`));
+  }
 });
 
-test('PIT critical security targets remain in both the existing registry and CI scopes', () => {
-  const registry = loadGovernanceRegistry(registryPath);
-  const declared = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE').selector.matrixScopes;
-  const ci = readFileSync(path.join(repoRoot, '.github/workflows/ci.yml'), 'utf8');
-  const actual = parseMutationScopeMatrix(ci, 'mutation-scope');
+test('PIT critical security targets remain in the CI scopes', () => {
+  const actual = parseMutationScopeMatrix(readCi(), 'mutation-scope');
   assert.deepEqual(actual.errors, []);
-  assert.deepEqual(validateCriticalMutationTargets(declared), []);
   assert.deepEqual(validateCriticalMutationTargets(actual.scopes), []);
 });
 
-test('PIT critical security targets cannot disappear by narrowing both matching catalogs', () => {
+test('PIT critical security targets cannot disappear by narrowing the CI matrix', () => {
   const retained = ['nuri.business.service.auth.*', 'nuri.business.service.login.*', 'nuri.business.security.util.*'];
   const added = ['nuri.business.service.menu.MenuService', 'nuri.business.service.menu.MenuStructurePlan',
     'nuri.business.security.iam.EgovAuthenticationProvider', 'nuri.business.security.filter.RateLimitFilter'];
@@ -1277,61 +1282,79 @@ test('PIT critical security targets cannot disappear by narrowing both matching 
   assert.equal(validateCriticalMutationTargets([]).length, added.length + 1 + userOrg.length + mfaTargets.length + authz.length);
 
   // Exercise the real registry validator too, so a detached helper cannot satisfy this contract.
-  const registry = clone(loadGovernanceRegistry(registryPath));
-  const declared = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE').selector.matrixScopes;
+  const registry = loadGovernanceRegistry(registryPath);
+  const ci = readCi();
   const protectedTargets = [...added, survey, ...userOrg, ...mfaTargets, ...authz];
-  // 실제 범위는 패키지 글롭(survey.*·user.*)으로 대상을 덮으므로, 대상을 덮는 글롭까지 걷어야 두 원장을 함께 좁힌 상태가 된다.
+  // 실제 범위는 패키지 글롭(survey.*·user.*)으로 대상을 덮으므로, 대상을 덮는 글롭까지 걷어야 좁힌 상태가 된다.
   const covers = (glob, target) => new RegExp('^' + glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*') + '$').test(target);
-  for (const entry of declared) {
-    entry.classes = entry.classes.split(',').filter(glob => !protectedTargets.some(target => covers(glob, target))).join(',');
-  }
-  const errors = validate(registry).join('\n');
-  for (const target of protectedTargets) assert.ok(errors.includes(`missing critical target '${target}'`));
+  const narrowed = ci.replace(/^( {12}classes: ")([^"\n]+)"$/gm, (line, key, globs) =>
+    `${key}${globs.split(',').filter(glob => !protectedTargets.some(target => covers(glob, target))).join(',')}"`);
+  assert.notEqual(narrowed, ci);
+  const errors = validateWithFiles(registry, { '.github/workflows/ci.yml': narrowed });
+  for (const target of protectedTargets) assert.ok(errors.includes(`missing critical target '${target}'`), target);
+
+  // 이름이 글롭에 맞는 것으로는 모자라다 — MFA 범위를 다른 모듈의 넓은 글롭으로 옮기면 두 클래스는 그 모듈에 없어 변이되지 않는다.
+  const [mfaBlock] = ci.match(pitScopeBlock('foundation-mfa'));
+  const moved = ci.replace(mfaBlock, mfaBlock.replace(/^( {12}gradle: ").+"$/m, '$1:migration-tool:pitest"')
+    .replace(/^( {12}(?:classes|tests): ").+"$/gm, '$1nuri.*.m*.*"'));
+  assert.notEqual(moved, ci);
+  const movedErrors = validateWithFiles(registry, { '.github/workflows/ci.yml': moved });
+  assert.doesNotMatch(movedErrors, /matches no Java class/);
+  for (const target of mfaTargets) assert.ok(movedErrors.includes(`PIT foundation-mfa is missing critical target '${target}'`), target);
 });
 
-test('a PIT scope declared under the wrong job is rejected', () => {
-  // 태그만 바꾸면 그 스코프가 다른 잡에서 도는 것처럼 보인다 — 조건이 달라 실행 시점이 바뀐다.
-  const registry = clone(loadGovernanceRegistry(registryPath));
-  const pit = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE');
-  const entry = pit.selector.matrixScopes.find(({ scope }) => scope === 'migration-validate');
-  entry.job = 'mutation-scope';
-
-  assert.match(validate(registry).join('\n'), /is declared under .mutation-scope. but runs in/i);
+test('a PIT scope stays in the job of its module', () => {
+  const registry = loadGovernanceRegistry(registryPath);
+  const ci = readCi();
+  const [block] = ci.match(pitScopeBlock('business-app-knowledge-collab'));
+  // 두 잡은 PR 에서 도는 조건이 달라, 제품 범위를 이관 잡으로 옮기면 제품만 바뀐 PR 에서 그 범위가 건너뛰어진다.
+  const moved = ci.replace(block, '').replace(pitScopeBlock('migration-validate'), found => `${block}${found}`);
+  assert.equal(pitScopeCount(moved), pitScopeCount(ci));
+  assert.match(validateWithFiles(registry, { '.github/workflows/ci.yml': moved }),
+    /PIT scope business-app-knowledge-collab runs :business-app:pitest and belongs in the 'mutation-scope' job, not 'mutation-scope-migration'/);
 });
 
-test('deleting a PIT scope is rejected by the CI comparison, and an empty catalog is rejected outright', () => {
-  const registry = clone(loadGovernanceRegistry(registryPath));
-  const pit = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE');
-  const [removed] = pit.selector.matrixScopes.splice(3, 1);
+test('a PIT source job without a matrix is rejected, and so is every job losing its scopes', () => {
+  const registry = loadGovernanceRegistry(registryPath);
+  const ci = readCi();
+  const withoutMatrix = ci.replace(/^( {2}mutation-scope-migration:\n(?:.*\n)*?) {8}include:\n/m, '$1');
+  assert.notEqual(withoutMatrix, ci);
+  assert.match(validateWithFiles(registry, { '.github/workflows/ci.yml': withoutMatrix }),
+    /GATESET-PIT-MUTATION-AGGREGATE: CI mutation-scope-migration matrix include catalog is missing/);
 
-  assert.match(validate(registry).join('\n'), new RegExp(`unregistered CI mutation matrix scope '${removed.scope}'`, 'i'));
-  pit.selector.matrixScopes = [];
-  assert.match(validate(registry).join('\n'), /PIT matrix catalog must be a non-empty scope list/i);
+  const empty = ci.replace(/^ {10}- scope: \S+\n(?: {12}.+\n)+/gm, '');
+  assert.equal(pitScopeCount(empty), 0);
+  assert.match(validateWithFiles(registry, { '.github/workflows/ci.yml': empty }), /PIT matrix catalog must be a non-empty scope list/);
 });
 
 test('duplicating a PIT scope is rejected instead of silently overwriting it', () => {
-  const registry = clone(loadGovernanceRegistry(registryPath));
-  const pit = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE');
-  pit.selector.matrixScopes.push(clone(pit.selector.matrixScopes[0]));
-
-  assert.match(validate(registry).join('\n'), /duplicate PIT matrix scope 'business-app-board'/i);
-});
-
-test('narrowing any PIT scope field is rejected against the CI matrix', () => {
-  const registry = clone(loadGovernanceRegistry(registryPath));
-  const pit = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE');
-  const entry = pit.selector.matrixScopes.find(({ scope }) => scope === 'business-core-file');
-  entry.classes = entry.classes.split(',').slice(0, -1).join(',');
-
-  assert.match(validate(registry).join('\n'), /PIT matrix scope 'business-core-file' field 'classes' differs/i);
+  const registry = loadGovernanceRegistry(registryPath);
+  const ci = readCi();
+  const [block] = ci.match(pitScopeBlock('business-app-board'));
+  // 같은 잡 안에서 되풀이하든 다른 잡에 한 번 더 두든 같은 이름의 범위는 하나여야 한다.
+  for (const [label, duplicated] of [
+    ['same job', ci.replace(block, `${block}\n${block}`)],
+    ['other job', ci.replace(pitScopeBlock('migration-validate'), found => `${block}\n${found}`)],
+  ]) {
+    assert.notEqual(duplicated, ci, label);
+    assert.match(validateWithFiles(registry, { '.github/workflows/ci.yml': duplicated }),
+      /duplicate CI mutation matrix scope 'business-app-board'/, label);
+  }
 });
 
 test('every PIT target class and test glob must match a real class in its module source set', () => {
-  const registry = clone(loadGovernanceRegistry(registryPath));
-  const pit = registry.gateSets.find(({ id }) => id === 'GATESET-PIT-MUTATION-AGGREGATE');
-  pit.selector.matrixScopes[0].classes = 'nuri.business.service.doesnotexist.*';
+  const registry = loadGovernanceRegistry(registryPath);
+  const ci = readCi();
+  const [block] = ci.match(pitScopeBlock('business-app-board'));
+  const renamed = ci.replace(block, block.replace(/^( {12}classes: ").+"$/m, '$1nuri.business.service.doesnotexist.*"'));
+  assert.notEqual(renamed, ci);
 
-  assert.match(validate(registry).join('\n'), /classes glob 'nuri\.business\.service\.doesnotexist\.\*' matches no Java class/i);
+  assert.match(validateWithFiles(registry, { '.github/workflows/ci.yml': renamed }),
+    /classes glob 'nuri\.business\.service\.doesnotexist\.\*' matches no Java class/i);
+
+  const renamedTests = ci.replace(block, block.replace(/^( {12}tests: ").+"$/m, '$1nuri.business.service.doesnotexist.*"'));
+  assert.match(validateWithFiles(registry, { '.github/workflows/ci.yml': renamedTests }),
+    /tests glob 'nuri\.business\.service\.doesnotexist\.\*' matches no Java class/i);
 });
 
 test('lowering a quality threshold below its ratchet baseline is rejected', () => {

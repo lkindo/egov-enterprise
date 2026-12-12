@@ -371,7 +371,7 @@ pnpm -C frontend exec playwright install --with-deps chromium
 
 ## 중앙 하네스 레지스트리와 실행 분리
 
-[governance gate registry](../../config/governance/gates.json)는 논리 규칙을 한 거대 테스트로 합치는 파일이 아니라, 안정적인 rule ID와 발견 selector·실행 task·CI context·red proof를 연결하는 운영 인덱스다. 현재 registry는 governance JUnit 38개·ArchUnit 10개·schema-validation 49개, runner catalog 7개, execution profile 7개, quality population 3개와 quality ratchet 15개를 관리한다(2026-09-10 실측 — 정확한 현재 수는 이 문서가 아니라 registry 계약 실행 출력이 정본이다). [Node 계약](../../scripts/governance-gates-contract.mjs)이 실제 source census와 소비자 설정을 exact-match하고, JaCoCo·Vitest·PIT의 측정 population까지 동결하므로 registry/source 한쪽에만 있는 ghost gate나 include 축소·exclude 확대에 의한 분모 축소 통과는 실패한다.
+[governance gate registry](../../config/governance/gates.json)는 논리 규칙을 한 거대 테스트로 합치는 파일이 아니라, 안정적인 rule ID와 발견 selector·실행 task·CI context·red proof를 연결하는 운영 인덱스다. 현재 registry는 governance JUnit 38개·ArchUnit 10개·schema-validation 49개, runner catalog 7개, execution profile 7개, quality population 3개와 quality ratchet 15개를 관리한다(2026-09-10 실측 — 정확한 현재 수는 이 문서가 아니라 registry 계약 실행 출력이 정본이다). [Node 계약](../../scripts/governance-gates-contract.mjs)이 실제 source census와 소비자 설정을 exact-match하고, JaCoCo·Vitest의 측정 population과 PIT의 제외 목록까지 동결하므로 registry/source 한쪽에만 있는 ghost gate나 JaCoCo·Vitest의 include 축소, exclude 확대에 의한 분모 축소 통과는 실패한다. PIT 범위의 대상·시험 글롭은 ci.yml 행렬이 정본이다 — 계약이 막는 것은 범위 수, 핵심 대상, 제외 목록, 실재하지 않는 글롭, 모듈과 잡의 어긋남까지이고, 그 밖의 글롭 축소(핵심 대상을 겨누는 시험을 빼는 것 포함)는 ci.yml 변경 검토와 범위별 하한으로 본다.
 
 | 계층 | 발견 계약 | 실행 경로 |
 |---|---|---|
