@@ -75,7 +75,11 @@ const NOTICE_KEY = 'egov.sign-out-notices.v2';
  */
 export type SignOutNoticeKey = `signOut.${keyof AppMessages['signOut'] & string}`;
 
-/** 지금 안내는 모두 건수(`{count}`)를 받는다 — 인자를 빠뜨린 안내가 저장돼 로그인 화면에서 번역 오류로 깨지지 않게 타입이 요구한다. */
+/** 값을 받지 않는 안내. 여기에 없는 안내는 모두 건수(`{count}`)를 받는다. */
+const PLAIN_NOTICE_KEYS = ['signOut.serverLogoutUnconfirmed'] as const satisfies readonly SignOutNoticeKey[];
+type PlainSignOutNoticeKey = typeof PLAIN_NOTICE_KEYS[number];
+
+/** 건수를 받는 안내의 값 — 인자를 빠뜨린 안내가 저장돼 로그인 화면에서 번역 오류로 깨지지 않게 타입이 요구한다. */
 export type SignOutNoticeValues = {
   count: number;
 };
@@ -89,23 +93,27 @@ function isNotice(value: unknown): value is SignOutNotice {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as { key?: unknown; values?: unknown };
   if (typeof candidate.key !== 'string' || !candidate.key.startsWith('signOut.')) return false;
-  // 안내 문구는 건수를 받는다 — 건수가 없거나 0 이상의 정수가 아닌 저장 값은 로그인 화면을 번역 오류로 깨뜨리지 않게 버린다.
+  if ((PLAIN_NOTICE_KEYS as readonly string[]).includes(candidate.key)) return candidate.values === undefined;
+  // 그 밖의 안내 문구는 건수를 받는다 — 건수가 없거나 0 이상의 정수가 아닌 저장 값은 로그인 화면을 번역 오류로 깨뜨리지 않게 버린다.
   if (!candidate.values || typeof candidate.values !== 'object') return false;
   const count = (candidate.values as { count?: unknown }).count;
   return typeof count === 'number' && Number.isInteger(count) && count >= 0;
 }
 
 /** 다시 로그인할 때 보일 안내를 남긴다(이 탭의 세션 저장소). 같은 키는 새 값으로 바꾼다. */
-export function rememberSignOutNotice(key: SignOutNoticeKey, values: SignOutNoticeValues): void {
+export function rememberSignOutNotice(key: PlainSignOutNoticeKey): void;
+export function rememberSignOutNotice(key: Exclude<SignOutNoticeKey, PlainSignOutNoticeKey>, values: SignOutNoticeValues): void;
+export function rememberSignOutNotice(key: SignOutNoticeKey, values?: SignOutNoticeValues): void {
   forgetShownSignOutNotices();
   try {
     const current = JSON.parse(window.sessionStorage.getItem(NOTICE_KEY) ?? '[]') as unknown;
     const list = (Array.isArray(current) ? current.filter(isNotice) : []).filter((notice) => notice.key !== key);
-    list.push({ key, values });
+    list.push(values === undefined ? { key } : { key, values });
     window.sessionStorage.setItem(NOTICE_KEY, JSON.stringify(list.slice(-5)));
   } catch {
     // 저장소를 쓸 수 없으면 안내만 잃는다.
   }
+  for (const listener of noticeListeners) listener();
 }
 
 /**
@@ -127,9 +135,17 @@ export function serverSignOutNoticesSnapshot(): readonly SignOutNotice[] {
   return NO_NOTICES;
 }
 
-/** 안내는 바깥에서 바뀌지 않는다(로그인 화면에 있는 동안 새로 남지 않는다) — 구독할 것이 없다. */
-export function subscribeSignOutNotices(): () => void {
-  return () => {};
+/**
+ * 로그인 화면이 떠 있는 동안 새로 남는 안내를 알린다 — 로그아웃은 요청을 보내기 전에 사용자를 비우므로, 화면이 먼저 로그인 화면으로
+ * 옮겨 간 뒤에 응답이 와서 안내가 남는다. 알리지 않으면 그 안내는 다음에 다시 그릴 때(글자를 칠 때)에야 나타난다.
+ */
+const noticeListeners = new Set<() => void>();
+
+export function subscribeSignOutNotices(listener: () => void): () => void {
+  noticeListeners.add(listener);
+  return () => {
+    noticeListeners.delete(listener);
+  };
 }
 
 /** 보인 안내를 잊는다 — 로그아웃이 시작되거나 새 안내가 남을 때(다음 로그인 화면은 새로 꺼낸다). 로그인 화면에 머무는 동안은 그대로 둔다. */

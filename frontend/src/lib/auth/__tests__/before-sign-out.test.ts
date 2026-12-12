@@ -102,6 +102,17 @@ describe('before-sign-out', () => {
     expect(takeSignOutNotices()).toEqual([{ key: 'signOut.unsentApprovals', values: { count: 2 } }]);
   });
 
+  it('값을 받지 않는 안내는 값 없이 남고, 값이 붙은 저장 값은 꺼내지 않는다', () => {
+    rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
+    rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
+    expect(takeSignOutNotices()).toEqual([{ key: 'signOut.serverLogoutUnconfirmed' }]);
+
+    window.sessionStorage.setItem('egov.sign-out-notices.v2', JSON.stringify([
+      { key: 'signOut.serverLogoutUnconfirmed', values: { count: 1 } },
+    ]));
+    expect(takeSignOutNotices()).toEqual([]);
+  });
+
   it('저장소에 남은 모르는 키는 안내로 꺼내지 않는다(다른 기능·조작된 값)', () => {
     window.sessionStorage.setItem('egov.sign-out-notices.v2', JSON.stringify([
       { key: 'login.submit', values: { count: 1 } },

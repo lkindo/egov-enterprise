@@ -458,6 +458,28 @@ describe('세션 만료 안내', () => {
     forgetShownSignOutNotices();
   });
 
+  it('서버 로그아웃을 확인하지 못한 채 나왔으면 로그인 화면이 알리고 다시 로그아웃하는 길을 안내한다', async () => {
+    rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
+
+    await act(async () => { render(<LoginPage />); });
+
+    expect(screen.getByTestId('login-sign-out-notices')).toHaveTextContent('서버에서 로그아웃이 처리됐는지 확인하지 못했습니다');
+    expect(screen.getByRole('textbox', { name: '아이디' })).toHaveAccessibleDescription(/다시 로그인한 뒤 로그아웃해 주세요/);
+    expect(takeSignOutNotices()).toEqual([]);
+    forgetShownSignOutNotices();
+  });
+
+  it('로그인 화면이 먼저 뜬 뒤에 남은 안내도 바로 보인다 — 로그아웃 응답은 화면 전환보다 늦게 온다', async () => {
+    forgetShownSignOutNotices();
+    await act(async () => { render(<LoginPage />); });
+    expect(screen.queryByTestId('login-sign-out-notices')).toBeNull();
+
+    act(() => { rememberSignOutNotice('signOut.serverLogoutUnconfirmed'); });
+
+    expect(screen.getByTestId('login-sign-out-notices')).toHaveTextContent('서버에서 로그아웃이 처리됐는지 확인하지 못했습니다');
+    forgetShownSignOutNotices();
+  });
+
   it('[ADR-0063] 카탈로그에 없는 안내 키만 남았으면 빈 상태 영역도 그리지 않는다', async () => {
     forgetShownSignOutNotices();
     window.sessionStorage.setItem('egov.sign-out-notices.v2', JSON.stringify([{ key: 'signOut.future', values: { count: 1 } }]));

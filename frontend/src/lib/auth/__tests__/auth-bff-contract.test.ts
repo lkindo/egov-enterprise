@@ -51,10 +51,15 @@ describe('local auth BFF Zod contract', () => {
     expect(authLoginDataSchema.safeParse({ role: 'USER', ...authorization, groups: undefined }).success).toBe(false);
   });
 
-  it('uses one strict logout acknowledgement for success and fail-safe clearing', () => {
-    const acknowledgement = { cleared: true };
-    expect(authLogoutDataSchema.parse(acknowledgement)).toEqual(acknowledgement);
-    expect(authLogoutResponseSchema.safeParse({ success: true, data: acknowledgement }).success).toBe(true);
-    expect(authLogoutDataSchema.safeParse({ ...acknowledgement, token: 'private' }).success).toBe(false);
+  it('uses one strict logout acknowledgement that tells whether the server-side logout was confirmed', () => {
+    for (const serverLogout of ['confirmed', 'unconfirmed', 'not-requested']) {
+      const acknowledgement = { cleared: true, serverLogout };
+      expect(authLogoutDataSchema.parse(acknowledgement)).toEqual(acknowledgement);
+      expect(authLogoutResponseSchema.safeParse({ success: true, data: acknowledgement }).success).toBe(true);
+      expect(authLogoutDataSchema.safeParse({ ...acknowledgement, token: 'private' }).success).toBe(false);
+    }
+    // 서버 처리 결과를 빼거나 모르는 값으로 보낸 응답은 받지 않는다 — 빠지면 화면이 실패를 성공으로 읽는다.
+    expect(authLogoutDataSchema.safeParse({ cleared: true }).success).toBe(false);
+    expect(authLogoutDataSchema.safeParse({ cleared: true, serverLogout: 'failed' }).success).toBe(false);
   });
 });

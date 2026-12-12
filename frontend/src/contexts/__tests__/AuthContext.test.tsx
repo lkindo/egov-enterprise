@@ -12,7 +12,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AUTHORIZATION_CHANGED_EVENT, isSignedOut, markSignedIn } from '@/lib/auth/authorization-state';
-import { registerBeforeSignOut, registerOnSessionLost } from '@/lib/auth/before-sign-out';
+import { registerBeforeSignOut, registerOnSessionLost, takeSignOutNotices } from '@/lib/auth/before-sign-out';
 
 const sessionBroadcast = vi.hoisted(() => ({
   handler: null as null | ((message: { type: 'signed-out' } | { type: 'signed-in' }) => void),
@@ -251,6 +251,41 @@ describe('AuthContext', () => {
     expect(isSignedOut()).toBe(true);
   });
 
+  // 서버가 세션을 끝냈는지 모르는 로그아웃은 로그인 화면이 알린다 — 응답이 성공과 같아 보이던 때에는 사용자가 알 길이 없었다.
+  it.each([
+    { caseName: '서버 로그아웃을 확인하지 못했다는 응답', outcome: () => (authService.logout as any).mockResolvedValue('unconfirmed') },
+    { caseName: '로그아웃 요청 자체의 실패', outcome: () => (authService.logout as any).mockRejectedValue(new Error('network')) },
+  ])('$caseName 이면 다시 로그인할 때 볼 안내를 남긴다', async ({ outcome }) => {
+    takeSignOutNotices();
+    outcome();
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    try {
+      await act(async () => { await result.current.logout(); });
+
+      expect(result.current.user).toBeNull();
+      expect(takeSignOutNotices()).toEqual([{ key: 'signOut.serverLogoutUnconfirmed' }]);
+    } finally {
+      markSignedIn();
+    }
+  });
+
+  it.each([
+    { caseName: '서버 로그아웃이 확인된 응답', options: undefined, outcome: () => (authService.logout as any).mockResolvedValue('confirmed') },
+    { caseName: '대체된 세션의 로컬 정리', options: { localOnly: true }, outcome: () => (authService.logout as any).mockResolvedValue('not-requested') },
+    { caseName: '대체된 세션의 로컬 정리가 실패한 경우', options: { localOnly: true }, outcome: () => (authService.logout as any).mockRejectedValue(new Error('network')) },
+  ])('$caseName 에는 안내를 남기지 않는다', async ({ options, outcome }) => {
+    takeSignOutNotices();
+    outcome();
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    try {
+      await act(async () => { await result.current.logout(options); });
+
+      expect(takeSignOutNotices()).toEqual([]);
+    } finally {
+      markSignedIn();
+    }
+  });
+
   it('🚨 로그아웃은 캐시를 비우기 전에 요청을 막고, 다시 로그인하면 푼다 (DIP B4)', async () => {
     markSignedIn();
     const mockUser = { id: 'test', name: 'Test User', role: 'USER' };
@@ -275,7 +310,7 @@ describe('AuthContext', () => {
   it('[결정 17] 로그인·로그아웃을 다른 탭에 알린다', async () => {
     vi.mocked(authService.getCurrentUser).mockResolvedValue({ id: 'test', name: 'Test', groups: [], permissions: [], authorizationVersion: 'v1' });
     vi.mocked(authService.login).mockResolvedValue({ role: 'USER' } as never);
-    vi.mocked(authService.logout).mockResolvedValue(undefined);
+    vi.mocked(authService.logout).mockResolvedValue('confirmed');
     const { result } = renderHook(() => useAuth(), { wrapper });
     await act(async () => { await result.current.login({ id: 'test', password: 'password' }); });
     expect(sessionBroadcast.announce).toHaveBeenCalledWith({ type: 'signed-in' });
@@ -431,7 +466,7 @@ describe('AuthContext', () => {
   it('does not restore a logged-out account from a delayed identity response', async () => {
     let finish!: (value: Awaited<ReturnType<typeof authService.getCurrentUser>>) => void;
     vi.mocked(authService.getCurrentUser).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
-    vi.mocked(authService.logout).mockResolvedValue();
+    vi.mocked(authService.logout).mockResolvedValue('confirmed');
     const { result } = renderHook(() => useAuth(), { wrapper });
     await act(async () => result.current.logout());
     await act(async () => finish({ id: 'previous', name: 'Previous', groups: ['ADMIN'], permissions: ['EXAMPLE_UPDATE'], authorizationVersion: 'old' }));

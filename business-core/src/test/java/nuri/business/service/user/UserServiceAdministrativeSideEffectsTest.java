@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -198,6 +199,76 @@ class UserServiceAdministrativeSideEffectsTest {
         InOrder save = inOrder(userRepository, authorizationAdministration);
         save.verify(userRepository).saveAllAndFlush(List.of(first, second));
         save.verify(authorizationAdministration).protectLastManager(new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1", "M2", "M3"), java.util.Set.of("M1", "M2", "M3")));
+        verify(userRepository).advanceSessionCycle(List.of("USR_1", "USR_2"));
+        verify(refreshTokenRepository).deleteAllByEsntlIdIn(List.of("USR_1", "USR_2"));
+    }
+
+    @Test
+    @DisplayName("일괄 상태 변경은 상태가 실제로 바뀐 사람의 세션만 끊고, 감사에는 요청 대상 전원을 남긴다")
+    void bulkStatusChangeRevokesOnlyTheSessionsOfChangedUsers() {
+        User alreadyActive = lockedUser("active", "USR_1");
+        User pending = User.builder().userId("pending").esntlId("USR_2").userNm("대상").pswd("old-hash").userSttsCd("A").build();
+        given(userRepository.findByUserIdIn(List.of("active", "pending"))).willReturn(List.of(alreadyActive, pending));
+
+        userService.updateUsersStatus(List.of("active", "pending"), "P");
+
+        verify(authorizationAdministration).authorizeProtectedAccountChange("USR_1");
+        verify(authorizationAdministration).authorizeProtectedAccountChange("USR_2");
+        assertThat(List.of(alreadyActive.getUserSttsCd(), pending.getUserSttsCd())).containsExactly("P", "P");
+        verify(userRepository).advanceSessionCycle(List.of("USR_2"));
+        verify(refreshTokenRepository).deleteAllByEsntlIdIn(List.of("USR_2"));
+        verify(sensitiveAudit).recordMutation("ADMIN_STATUS_CHANGE", "USR_1,USR_2");
+    }
+
+    @Test
+    @DisplayName("전원이 이미 그 상태면 세션은 하나도 끊지 않지만 마지막 관리자 검사와 감사는 그대로 한다")
+    void bulkStatusChangeToTheSameStatusKeepsEverySession() {
+        User first = lockedUser("first", "USR_1");
+        User second = lockedUser("second", "USR_2");
+        var managers = new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("M1"), java.util.Set.of("M1"));
+        given(authorizationAdministration.managerCounts()).willReturn(managers);
+        given(userRepository.findByUserIdIn(List.of("first", "second"))).willReturn(List.of(first, second));
+
+        userService.updateUsersStatus(List.of("first", "second"), "P");
+
+        verify(userRepository, never()).advanceSessionCycle(any());
+        verifyNoInteractions(refreshTokenRepository);
+        verify(authorizationAdministration).protectLastManager(managers);
+        verify(sensitiveAudit).recordMutation("ADMIN_STATUS_CHANGE", "USR_1,USR_2");
+    }
+
+    @Test
+    @DisplayName("일괄 상태 변경은 이미 그 상태인 보호 계정이 섞여도 가드에서 멈추고 아무것도 바꾸지 않는다")
+    void bulkStatusChangeStopsAtAProtectedAccountEvenWhenItsStatusWouldNotChange() {
+        User protectedActive = lockedUser("protected", "USR_1");
+        User pending = User.builder().userId("pending").esntlId("USR_2").userNm("대상").pswd("old-hash").userSttsCd("A").build();
+        given(userRepository.findByUserIdIn(List.of("protected", "pending"))).willReturn(List.of(protectedActive, pending));
+        org.mockito.BDDMockito.willThrow(new BusinessException(nuri.foundation.core.exception.CommonErrorCode.ACCESS_DENIED))
+                .given(authorizationAdministration).authorizeProtectedAccountChange("USR_1");
+
+        assertThatThrownBy(() -> userService.updateUsersStatus(List.of("protected", "pending"), "P"))
+                .isInstanceOf(BusinessException.class);
+
+        assertThat(pending.getUserSttsCd()).as("가드가 막으면 다른 대상도 바뀌지 않는다").isEqualTo("A");
+        verify(userRepository, never()).saveAllAndFlush(any());
+        verify(userRepository, never()).advanceSessionCycle(any());
+        verifyNoInteractions(refreshTokenRepository, sensitiveAudit);
+    }
+
+    @Test
+    @DisplayName("마지막 관리자 검사가 막으면 일괄 상태 변경은 예외로 끝나 감사에 성공을 남기지 않는다")
+    void bulkStatusChangeFailsWhenItWouldRemoveTheLastManager() {
+        User manager = lockedUser("manager", "USR_1");
+        var managers = new nuri.business.service.login.ProtectedAccountChangeGuard.ManagerCounts(java.util.Set.of("USR_1"), java.util.Set.of("USR_1"));
+        given(authorizationAdministration.managerCounts()).willReturn(managers);
+        given(userRepository.findByUserIdIn(List.of("manager"))).willReturn(List.of(manager));
+        org.mockito.BDDMockito.willThrow(new BusinessException(nuri.foundation.core.exception.CommonErrorCode.ACCESS_DENIED))
+                .given(authorizationAdministration).protectLastManager(managers);
+
+        assertThatThrownBy(() -> userService.updateUsersStatus(List.of("manager"), "D"))
+                .isInstanceOf(BusinessException.class);
+
+        verifyNoInteractions(sensitiveAudit);
     }
 
     @Test

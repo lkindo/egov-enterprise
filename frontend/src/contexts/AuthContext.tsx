@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { useQueryClient } from '@tanstack/react-query';
 import { authService, type LogoutOptions, UserInfo } from '@/services/foundation/auth/authService';
 import { advanceAuthorizationRequestEpoch, AUTHORIZATION_CHANGED_EVENT, markSignedIn, markSignedOut } from '@/lib/auth/authorization-state';
-import { runBeforeSignOut, runOnSessionLost } from '@/lib/auth/before-sign-out';
+import { rememberSignOutNotice, runBeforeSignOut, runOnSessionLost } from '@/lib/auth/before-sign-out';
 import type { AuthLoginData } from '@/lib/auth/auth-bff-contract';
 import { loginErrorMessage } from '@/lib/auth/login-error';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
@@ -242,11 +242,14 @@ export function AuthProvider({
       // Next.js Route Handler 로그아웃 호출 (쿠키 만료 처리 포함)
       if (options?.localOnly) {
         await authService.logout(options);
-      } else {
-        await authService.logout();
+      } else if (await authService.logout() === 'unconfirmed') {
+        // 서버가 세션을 끝냈는지 모른다 — 로그인 화면이 알리고 다시 로그아웃하는 길을 안내한다.
+        rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
       }
     } catch {
-      // 로그아웃 요청이 실패해도 로컬 인증 상태는 반드시 제거한다.
+      // 로그아웃 요청이 실패해도 로컬 인증 상태는 반드시 제거한다. 요청이 화면 서버에 닿았는지도 모르므로 같은 안내를 남긴다.
+      //   대체된 세션의 정리는 서버에 요청하지 않으므로 안내할 것이 없다.
+      if (!options?.localOnly) rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
     } finally {
       // 게시글 본문은 사용자 귀속 데이터다. 원격 로그아웃 성공 여부와 무관하게 현재 브라우저의
       // scoped/legacy 초안을 함께 지워 다음 로그인 사용자가 복원하지 못하게 한다.

@@ -10,6 +10,7 @@ import {
  authLogoutDataSchema,
  authLogoutResponseSchema,
  type AuthLoginData,
+ type AuthServerLogout,
 } from '@/lib/auth/auth-bff-contract';
 import {
  getCurrentUserOperation,
@@ -118,14 +119,14 @@ export const authService = {
    return authLoginDataSchema.parse(parsed.data);
  },
 
- /** 로그아웃 (Next.js Route Handler를 통해 로컬/원격 세션 쿠키 해제) */
- logout: async (options?: LogoutOptions): Promise<void> => {
+ /** 로그아웃 (Next.js Route Handler를 통해 로컬/원격 세션 쿠키 해제). 서버 쪽 로그아웃이 확인됐는지를 돌려준다. */
+ logout: async (options?: LogoutOptions): Promise<AuthServerLogout> => {
    const config = options?.localOnly
      ? { ...ROUTE_HANDLER, headers: { 'X-Logout-Scope': 'local' } }
      : ROUTE_HANDLER;
    const response = await axios.post<unknown>('/api/auth/logout', undefined, config);
    const parsed = authLogoutResponseSchema.parse(response.data);
-   authLogoutDataSchema.parse(parsed.data);
+   return authLogoutDataSchema.parse(parsed.data).serverLogout;
  },
 
  /**
