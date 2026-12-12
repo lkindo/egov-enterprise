@@ -169,7 +169,7 @@ test('정합 백업 스크립트와 스케줄 템플릿은 비밀 기본값 없�
  * 플랫폼으로만 정하고, Linux 에서 도구가 빠지면 fixture 가 붉힌다.
  */
 const BACKUP_SCRIPT = path.join(ROOT, 'scripts/backup-consistent.sh');
-const backupSkip = process.platform !== 'linux' ? 'needs Linux bash with git, jq, flock' : false;
+const skip = process.platform !== 'linux' ? 'needs Linux bash with git, jq, flock' : false;
 const digestRef = (name, fill) => `registry.example/egov/${name}@sha256:${fill.repeat(64)}`;
 
 // images.tsv(reference·이미지 ID·revision 라벨)와 running.tsv(컨테이너·이미지 ID·가동 여부)가 서버의 상태다. images.tsv 에 없는
@@ -275,7 +275,7 @@ function backupFixture(t) {
   };
 }
 
-test('수동 배포 서버의 백업은 환경의 고정 reference 로 받고, 수신기가 이미지를 바꾼 뒤의 옛 reference 로는 받지 않는다', { skip: backupSkip }, (t) => {
+test('수동 배포 서버의 백업은 환경의 고정 reference 로 받고, 수신기가 이미지를 바꾼 뒤의 옛 reference 로는 받지 않는다', { skip }, (t) => {
   const f = backupFixture(t);
   const fixed = { API_IMAGE_REF: f.older.apiImage, FRONTEND_IMAGE_REF: f.older.frontendImage };
   f.images(f.older); f.running(f.older); f.checkout(f.older);
@@ -297,7 +297,7 @@ test('수동 배포 서버의 백업은 환경의 고정 reference 로 받고, �
   assert.deepEqual(f.sets(), [], '실패한 백업은 백업 세트도 임시 디렉터리도 남기지 않는다');
 });
 
-test('지속 배포 서버의 백업은 환경에 옛 reference 가 남아도 배포 기록의 가동본으로 받고, DB 를 받는 동안 배포 잠금을 쥔다', { skip: backupSkip }, (t) => {
+test('지속 배포 서버의 백업은 환경에 옛 reference 가 남아도 배포 기록의 가동본으로 받고, DB 를 받는 동안 배포 잠금을 쥔다', { skip }, (t) => {
   const f = backupFixture(t);
   const stale = { API_IMAGE_REF: f.older.apiImage, FRONTEND_IMAGE_REF: f.older.frontendImage };
   f.images(f.older, f.newer); f.running(f.newer); f.checkout(f.newer);
@@ -328,7 +328,7 @@ test('지속 배포 서버의 백업은 환경에 옛 reference 가 남아도 �
   assert.ok(f.lockFree(), '끝난 뒤에는 배포가 잠금을 쥘 수 있다');
 });
 
-test('지속 배포 서버의 백업은 가동본과 실행 중인 형상이 어긋나거나 배포가 진행 중이면 받지 않는다', { skip: backupSkip }, async (t) => {
+test('지속 배포 서버의 백업은 가동본과 실행 중인 형상이 어긋나거나 배포가 진행 중이면 받지 않는다', { skip }, async (t) => {
   const f = backupFixture(t);
   const refused = (result, pattern) => {
     assert.notEqual(result.status, 0);
@@ -390,7 +390,7 @@ test('지속 배포 서버의 백업은 가동본과 실행 중인 형상이 어
   assert.deepEqual(f.sets(), []);
 });
 
-test('백업은 서버 overlay 를 compose 에 겹쳐 그 해시를 manifest 에 남기고, 수신기의 환경 파일을 글자 그대로 읽는다', { skip: backupSkip }, (t) => {
+test('백업은 서버 overlay 를 compose 에 겹쳐 그 해시를 manifest 에 남기고, 수신기의 환경 파일을 글자 그대로 읽는다', { skip }, (t) => {
   const f = backupFixture(t);
   f.images(f.newer); f.running(f.newer); f.checkout(f.newer);
   f.state({ current: f.newer, previous: null, highWater: f.newer.revision });
