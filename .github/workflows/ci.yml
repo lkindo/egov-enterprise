@@ -1722,7 +1722,8 @@ jobs:
           SOURCE_RESULT: ${{ needs.e2e-tests.result }}
         run: node scripts/aggregate-required-check.mjs
 
-  # PIT 대상·테스트 패턴은 gates.json과 exact-match한다. 하한은 범위마다 matrix 의 threshold 로 넘기고, 그 정본은
+  # PIT 범위 목록(대상·테스트 패턴)의 정본은 아래 두 잡의 행렬이다 — 거버넌스 계약이 여기서 읽어 핵심 대상·글롭·범위 수를 본다.
+  # 하한은 범위마다 matrix 의 threshold 로 넘기고, 그 정본은
   # gates.json QUALITY-BACKEND-MUTATION-SCORE(scopeFloors, 없으면 헌법 하한 75)이며 build.gradle 이 75 아래로는 내리지 않는다.
   # mutation-scope는 병렬 실행하고 안정 required context mutation-test가 결과를 fail-closed 집계한다.
   # 실패 시 scope·임계값을 축소하지 말고 살아남은 뮤턴트에 단언을 추가한다.
