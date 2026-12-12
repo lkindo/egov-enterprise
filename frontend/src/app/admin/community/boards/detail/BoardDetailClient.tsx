@@ -211,6 +211,10 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
     setActiveAction('solve');
     try {
       await boardUserService.markQuestionSolved(bbsId, pstSn);
+      // 해결 상태 배지를 그리는 목록(이용 목록·운영 게시물 탭·지식 허브)도 낡는다 — 목록으로 돌아가면 남은 캐시로 '미해결'이 보인다.
+      void queryClient.invalidateQueries({ queryKey: boardPostKeys.lists(bbsId) });
+      void queryClient.invalidateQueries({ queryKey: boardMasterKeys.operationPostsAll(bbsId) });
+      void queryClient.invalidateQueries({ queryKey: knowledgeKeys.articlesRoot });
       await queryClient.invalidateQueries({ queryKey: boardPostKeys.detail(bbsId, pstSn) });
       toast('질문을 해결됨으로 표시했습니다.', 'success');
     } catch (solveError) {

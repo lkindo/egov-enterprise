@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { visibleEntries } from '@/extensions/slots';
 import memoReportSections from '@/extensions/memoreport/home-sections';
 import { HOME_SECTION_PERMISSIONS, expectedVisibleWhen } from '@/__tests__/cross-stack/home-section-permissions';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
 /**
  * [2026-10-20] 업무 홈의 '읽지 않은 받은 보고' 카드(메모 보고 기여). 메모 보고 디렉터리에 두어 메모 보고와 함께 빠진다.
@@ -73,6 +74,26 @@ describe('읽지 않은 받은 보고 카드의 내용', () => {
     const items = within(screen.getByRole('list', { name: '읽지 않은 받은 보고 최근 항목' })).getAllByRole('listitem');
     expect(items.map(item => item.textContent)).toEqual(['주간 보고', '월간 보고']);
     expect(screen.queryByText(/에서 셌습니다/)).toBeNull();
+  });
+
+  // 앱 기본값은 받은 값을 1분 동안 다시 읽지 않는다. 홈 → 받은 보고(열람) → 홈으로 돌아오면 남은 캐시로 옛 미열람 수가 보인다.
+  it('홈에 다시 들어오면 앱 기본 유효 시간 안이어도 다시 센다', async () => {
+    const client = createAppQueryClient();
+    const mount = () => render(
+      <QueryClientProvider client={client}>
+        <ul><MemoReportReceivedCard /></ul>
+      </QueryClientProvider>,
+    );
+    api.getReceivedReports.mockResolvedValue({ list: [report(9, '주간 보고', null), report(7, '월간 보고', null)], total: 2 });
+    const first = mount();
+    await waitFor(() => expect(screen.getByRole('link', { name: /^읽지 않은 받은 보고/ })).toHaveTextContent('2건'));
+    first.unmount();
+
+    api.getReceivedReports.mockResolvedValue({ list: [report(9, '주간 보고', '2026-10-20T09:00:00'), report(7, '월간 보고', null)], total: 2 });
+    mount();
+
+    await waitFor(() => expect(screen.getByRole('link', { name: /^읽지 않은 받은 보고/ })).toHaveTextContent('1건'));
+    expect(api.getReceivedReports).toHaveBeenCalledTimes(2);
   });
 
   it('받은 보고가 한 번에 읽는 상한보다 많으면 센 범위를 밝힌다', async () => {

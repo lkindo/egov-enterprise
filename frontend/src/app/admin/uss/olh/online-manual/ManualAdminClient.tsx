@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { manualSchema } from './manual-form-validation';
 import { useAppForm } from '@/hooks/useAppForm';
@@ -194,6 +195,8 @@ export default function ManualAdminClient({
       setIsFormOpen(false);
       refetch();
     } catch (err) {
+      // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
+      if (isConflictError(err)) void refetch();
       if (!form.applyServerErrors(err)) {
         toast(extractErrorMessage(err, '저장에 실패했습니다.'), 'error');
       }

@@ -40,6 +40,7 @@ vi.mock('@tanstack/react-query', () => ({
 }));
 
 import { BoardDetailClient } from '../BoardDetailClient';
+import { boardMasterKeys } from '@/queries/board-master-query-options';
 
 function detail(tmpltId: string, qnaSttsCd: string, userId = 'owner-id', requiredEditPermissions: string[] = []) {
   return {
@@ -110,6 +111,18 @@ describe('BoardDetailClient Q&A 해결 표시', () => {
     expect(mocks.toast).toHaveBeenCalledWith('질문을 해결됨으로 표시했습니다.', 'success');
   });
 
+  // 해결 상태 배지는 목록에도 있다 — 글만 다시 읽으면 목록으로 돌아갔을 때 남은 캐시로 '미해결'이 보인다.
+  it('해결됨으로 표시하면 해결 상태를 보이는 목록(이용 목록·운영 게시물 탭·지식 허브)도 다시 읽게 한다', async () => {
+    await renderDetail(detail('TMPLT_QNA', 'QA01'));
+
+    fireEvent.click(screen.getByRole('button', { name: '해결됨으로 표시' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('질문을 해결됨으로 표시했습니다.', 'success'));
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['boardList', 'QNA'] });
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: boardMasterKeys.operationPostsAll('QNA') });
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['knowledge-articles'] });
+  });
+
   it.each([
     ['이미 해결된 질문', detail('TMPLT_QNA', 'SOLVED')],
     ['Q&A 가 아닌 게시판', detail('TMPLT_LIST', 'OPEN')],
@@ -130,6 +143,7 @@ describe('BoardDetailClient Q&A 해결 표시', () => {
 
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.any(String), 'error'));
     expect(mocks.markQuestionSolved).toHaveBeenCalledTimes(1);
+    expect(mocks.invalidateQueries).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByRole('button', { name: '해결됨으로 표시' })).not.toBeDisabled());
   });
 });

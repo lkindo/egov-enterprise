@@ -125,18 +125,21 @@ describe('LoginPolicyAdminClient validation behavior', () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
-  it('[2026-11-25 V2_155] 정책 수정은 연 정책의 버전을 함께 보내고, 동시 수정 거절(409)은 서버 안내를 그대로 보인다', async () => {
+  it('[2026-11-25 V2_155] 정책 수정은 연 정책의 버전을 함께 보내고, 동시 수정 거절(409)은 서버 안내를 그대로 보이고 목록을 다시 읽는다', async () => {
     mocks.list.mockResolvedValue({ list: [{ ...policy, version: 6 }], total: 1, totalPage: 1 });
     const conflict = '다른 사용자가 먼저 수정했습니다. 저장하지 않았으니 최신 내용을 다시 불러온 뒤 고쳐 주세요.';
     mocks.save.mockRejectedValueOnce({ response: { status: 409, data: { success: false, message: conflict } } });
     renderClient();
 
     fireEvent.click(await screen.findByRole('button', { name: '테스트 사용자 로그인 정책 수정' }));
+    const listReads = mocks.list.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: '정책 저장' }));
 
     await waitFor(() => expect(mocks.save).toHaveBeenCalledWith('tester', expect.objectContaining({ version: 6 })));
     expect(mocks.create).not.toHaveBeenCalled();
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(conflict, 'error'));
+    // 목록을 다시 읽는다 — 창을 닫고 다시 열면 지금 버전으로 고칠 수 있다.
+    await waitFor(() => expect(mocks.list.mock.calls.length).toBe(listReads + 1));
   });
 
   /*

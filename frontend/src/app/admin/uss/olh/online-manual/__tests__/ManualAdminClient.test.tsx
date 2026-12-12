@@ -177,6 +177,33 @@ describe('ManualAdminClient form validation', () => {
     await waitFor(() => expect(fields.name).toHaveFocus());
   });
 
+  it('다른 관리자가 먼저 고쳐 거절되면(409) 목록을 다시 읽고 입력은 창에 둔다', async () => {
+    mocks.manuals = [{
+      onlnMnlSn: 7,
+      onlnMnlNm: '기존 매뉴얼',
+      onlnMnlDfn: '/manual/existing',
+      onlnMnlExpln: '기존 설명',
+      onlnMnlSeCd: 'GNR',
+      version: 2,
+    }];
+    mocks.updateManual.mockRejectedValueOnce({ response: { status: 409, data: { success: false, message: '다른 사용자가 먼저 수정했습니다.' } } });
+    const user = userEvent.setup();
+    renderClient();
+    await user.click(await screen.findByRole('button', { name: '기존 매뉴얼 수정' }));
+    const fields = await getManualFields(within(await screen.findByRole('dialog')));
+    await user.clear(fields.name);
+    await user.type(fields.name, '고친 매뉴얼');
+
+    fireEvent.submit(fields.form);
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.', 'error'));
+    // 목록을 다시 읽는다 — 창을 닫고 다시 열면 지금 버전으로 고칠 수 있다.
+    expect(mocks.refetch).toHaveBeenCalledTimes(1);
+    // 창이 열린 채 입력이 남는다. 저장 전에 잡아 둔 입력은 창이 닫혀도 값을 쥐고 있으므로 화면에서 다시 찾아 본다.
+    const shown = await getManualFields(within(screen.getByRole('dialog')));
+    expect(shown.name).toHaveValue('고친 매뉴얼');
+  });
+
   it('일반 서버 오류는 실제 메시지를 안내하고 입력값을 보존한다', async () => {
     mocks.createManual.mockRejectedValueOnce(new Error('매뉴얼 서버에 연결할 수 없습니다.'));
     const user = userEvent.setup();
@@ -189,6 +216,8 @@ describe('ManualAdminClient form validation', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('매뉴얼 서버에 연결할 수 없습니다.', 'error'));
     expect(fields.name).toHaveValue('보존할 매뉴얼');
     expect(fields.description).toHaveValue('보존할 설명');
+    // 동시 수정 거절(409)이 아니면 목록을 다시 읽지 않는다.
+    expect(mocks.refetch).not.toHaveBeenCalled();
   });
 
   it('저장 pending 중 동기 재제출해도 write sink를 한 번만 호출한다', async () => {

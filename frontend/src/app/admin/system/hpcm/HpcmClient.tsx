@@ -31,6 +31,7 @@ const StandardModal = dynamic(() => import('@/app/components/ui/standard-modal')
 import { HpcmDtoSchema } from '@/types/generated-zod';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { failureMessage } from '@/lib/safe-error-log';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 
@@ -223,6 +224,8 @@ export default function HpcmClient({
       form.reset();
       await refetch();
     } catch (error: unknown) {
+      // 다른 관리자가 먼저 고쳤다(409). 목록을 다시 읽어, 창을 닫고 다시 열면 지금 버전으로 고칠 수 있게 한다. 입력은 창에 둔다.
+      if (isConflictError(error)) void refetch();
       if (!form.applyServerErrors(error)) {
         toast(
           mode === 'edit'

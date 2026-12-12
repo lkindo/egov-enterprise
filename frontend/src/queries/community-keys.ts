@@ -31,8 +31,10 @@ export const communityKeys = {
   boardPostsRoot: ['community-board'] as const,
   /** 관리 화면 뿌리 — 커뮤니티를 만들거나 고친 뒤 전체를 무효화한다. */
   adminRoot: ['admin-communities'] as const,
+  /** 관리 화면의 커뮤니티 목록 전체(모든 쪽) — 회원 목록은 들지 않는다. 진행 중인 목록 조회만 버릴 때 쓰는 접두다. */
+  adminListAll: () => [...communityKeys.adminRoot, 'manage'] as const,
   /** 관리 화면의 커뮤니티 목록 한 쪽. */
-  adminList: (page: number) => [...communityKeys.adminRoot, 'manage', page] as const,
+  adminList: (page: number) => [...communityKeys.adminListAll(), page] as const,
   /** 관리 화면에서 커뮤니티 한 곳의 회원 목록 전체 — 회원을 처리한 뒤 무효화하는 접두. */
   adminMembersOf: (cmntySn: number) => [...communityKeys.adminRoot, 'members', cmntySn] as const,
   /** 관리 화면 회원 목록의 상태 조건·쪽 하나. */

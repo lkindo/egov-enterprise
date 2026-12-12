@@ -266,6 +266,22 @@ describe('TemplateAdminClient 수정·삭제', () => {
     await waitFor(() => expect(mocks.getTemplateList).toHaveBeenCalledTimes(1));
   });
 
+  it('다른 관리자가 먼저 고쳐 거절되면(409) 목록을 다시 읽고 입력은 창에 둔다', async () => {
+    const user = userEvent.setup();
+    mocks.updateTemplate.mockRejectedValueOnce({ response: { status: 409, data: { success: false, message: '다른 사용자가 먼저 수정했습니다.' } } });
+    renderClient([ROW]);
+
+    await user.click(await screen.findByRole('button', { name: '공지 템플릿 수정' }));
+    const scope = within(await screen.findByRole('dialog'));
+    fireEvent.change(scope.getByRole('textbox', { name: '템플릿 명칭' }), { target: { value: '새 이름' } });
+    await user.click(scope.getByRole('button', { name: '템플릿 저장' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사용자가 먼저 수정했습니다.', 'error'));
+    // 목록을 다시 읽는다 — 창을 닫고 다시 열면 지금 버전으로 고칠 수 있다.
+    await waitFor(() => expect(mocks.getTemplateList).toHaveBeenCalledTimes(1));
+    expect(scope.getByRole('textbox', { name: '템플릿 명칭' })).toHaveValue('새 이름');
+  });
+
   it('삭제는 확인 후 delete 를 한 번만 부르고, pending 동안 disabled·aria-busy 이며, 실패는 토스트로 드러낸다', async () => {
     let rejectDelete!: (reason?: unknown) => void;
     mocks.deleteTemplate.mockReturnValue(new Promise<void>((_, reject) => { rejectDelete = reject; }));

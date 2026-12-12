@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { summarizeError } from '@/lib/safe-error-log';
 import { PagePagination } from '@/components/common/PagePagination';
 import { communityAdminService, type Community } from '@/services/foundation/system/CommunityAdminService';
 import { CommunityMembersPanel } from './CommunityMembersPanel';
@@ -95,7 +96,7 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
 
   const form = useAppForm(communitySchema, { defaultValues: EMPTY_FORM });
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, refetch, fetchStatus } = useQuery({
     queryKey: communityKeys.adminList(page),
     queryFn: () => communityAdminService.getCommunityList({ page, size: PAGE_SIZE }),
     enabled: isOpen,
@@ -112,6 +113,9 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
 
   const communities = data?.list ?? [];
   const total = data?.total ?? 0;
+  // 목록을 다시 읽는 동안(끊겨서 기다리는 동안 포함) 보이는 행은 옛 버전이다. 그 행을 고르면 옛 버전으로 저장해 거절당하므로,
+  //   다 읽을 때까지 수정 대상으로 고르지 못하게 한다.
+  const listRefreshing = fetchStatus !== 'idle';
   const templateFieldShown = templateOptions?.available !== false;
   const activeTemplates = templateOptions?.templates ?? [];
   const hasManyTemplates = activeTemplates.length > TEMPLATE_PAGE_SIZE;
@@ -180,7 +184,19 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
       form.reset(EMPTY_FORM);
       invalidate();
     } catch (error) {
-      if (!form.applyServerErrors(error)) {
+      const { status, code } = summarizeError(error);
+      if (editing && status === 409 && code === 'C013') {
+        // 다른 운영자가 먼저 고쳤다. 이 폼은 고르던 때의 버전을 쥐고 있어 다시 저장해도 같은 거절이 반복되고,
+        //   버전만 새것으로 바꾸면 그 변경을 덮어쓴다. 편집을 끝내고 목록을 다시 읽어, 지금 내용에서 다시 고르게 한다.
+        toast(extractErrorMessage(error, '다른 사용자가 먼저 수정했습니다. 저장하지 않았습니다.'), 'error');
+        setEditing(null);
+        form.reset(EMPTY_FORM);
+        // 이 거절보다 먼저 떠난 목록 조회(다른 쪽의 조회 포함)는 그 변경 전의 버전을 싣고 올 수 있다. 늦게 온 그 응답이
+        //   새 목록으로 남으면 옛 버전의 행을 다시 고르게 되므로, 진행 중인 목록 조회를 버리고 지금부터 떠나는 조회만 남긴다.
+        //   회원 목록 조회는 커뮤니티의 버전을 싣지 않으므로 버리지 않는다 — 버리면 제대로 온 회원 응답을 잃는다.
+        await queryClient.cancelQueries({ queryKey: communityKeys.adminListAll() });
+        invalidate();
+      } else if (!form.applyServerErrors(error)) {
         toast(extractErrorMessage(error, editing ? '커뮤니티 수정에 실패했습니다.' : '커뮤니티 등록에 실패했습니다.'), 'error');
       }
     } finally {
@@ -310,7 +326,7 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
                     <Button type="button" variant="ghost" size="icon" aria-label={`${community.cmntyNm} 회원 관리${pendingMembers > 0 ? ` (가입 신청 ${pendingMembers}건)` : ''}`} onClick={() => setMembersOf(community)} disabled={saving}>
                       <Users size={16} aria-hidden="true" />
                     </Button>
-                    {canUpdate && community.editable === true && <Button type="button" variant="ghost" size="icon" aria-label={`${community.cmntyNm} 수정`} onClick={() => startEdit(community)} disabled={saving}>
+                    {canUpdate && community.editable === true && <Button type="button" variant="ghost" size="icon" aria-label={`${community.cmntyNm} 수정`} onClick={() => startEdit(community)} disabled={saving || listRefreshing}>
                       <Pencil size={16} aria-hidden="true" />
                     </Button>}
                     {canDelete && community.deletable === true && <Button

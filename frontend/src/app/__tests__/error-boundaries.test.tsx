@@ -255,6 +255,37 @@ describe('application error boundaries', () => {
     expect(screen.getByRole('button', { name: actionName })).toHaveAttribute('data-slot', 'button');
   });
 
+  // 상태 코드가 없는 오류의 문구에는 청크 이름·React 오류 번호 같은 숫자가 들고, 5xx 응답의 서버 안내문에도 숫자가 든다.
+  it.each([
+    ['청크 이름의 403', new Error('Loading chunk 1403 failed.')],
+    ['React 오류 번호 401', new Error('Minified React error #401; visit https://react.dev/errors/401')],
+    ['문구의 Not Found', new Error('Entity Not Found in cache')],
+    ['문구의 Forbidden', new Error('Forbidden')],
+    ['500 응답 안내문의 404', Object.assign(new Error('요청 1404 를 처리하지 못했습니다.'), { response: { status: 500 } })],
+  ] as const)('관리 오류 화면은 문구(%s)로 유형을 추정하지 않고 다시 시도를 둔다', (_label, error) => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AdminError error={error} reset={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('heading', { name: '일시적인 오류가 발생했습니다' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^다시 시도$/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    [401, '세션이 만료되었습니다'],
+    [403, '접근 권한이 없습니다'],
+    [404, '페이지를 찾을 수 없습니다'],
+  ] as const)('관리 오류 화면은 응답에 실린 상태 코드 %s 로 유형을 정한다', (status, heading) => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AdminError error={Object.assign(new Error('요청을 처리하지 못했습니다.'), { response: { status } })} reset={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^다시 시도$/ })).toBeNull();
+  });
+
   // 첫 조회의 5xx 는 전역 throwOnError 로 경계에 오른다. react-query 의 오류 초기화 표지를 켜지 않고 다시 마운트하면 조회는
   //   다시 묻지 않고(retryOnMount=false) 캐시의 같은 오류를 곧바로 다시 던진다 — "다시 시도"가 캐시가 지워질 때까지 헛돈다.
   it.each([

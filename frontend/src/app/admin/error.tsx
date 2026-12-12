@@ -39,11 +39,12 @@ export default function AdminError({
   const tCommon = useTranslations('common');
   const handleReset = useQueryBoundaryReset(reset);
 
-  // 에러 메시지 및 구조화된 프로퍼티에서 HTTP 상태 코드 추출
+  // 유형은 오류에 실린 HTTP 상태 코드로만 정한다. 문구에 든 숫자·낱말(청크 이름, React 오류 번호, 서버 안내문)로 추정하면
+  // 다시 시도할 수 있는 오류가 '권한 없음'·'찾을 수 없음' 화면으로 바뀌어 다시 시도 단추가 사라진다.
   const statusCode = statusFrom(error);
-  const is401 = statusCode === 401 || error.message?.includes('401');
-  const is403 = statusCode === 403 || error.message?.includes('403') || error.message?.includes('Forbidden');
-  const is404 = statusCode === 404 || error.message?.includes('404') || error.message?.includes('Not Found');
+  const is401 = statusCode === 401;
+  const is403 = statusCode === 403;
+  const is404 = statusCode === 404;
 
   // 에러 유형별 UI 분기
   if (is401) {
