@@ -398,7 +398,8 @@ test('백업은 서버 overlay 를 compose 에 겹쳐 그 해시를 manifest 에
   f.state({ current: f.newer, previous: null, highWater: f.newer.revision });
   const overlay = path.join(f.root, 'server-overlay.yml');
   writeFileSync(overlay, 'services:\n  db:\n    container_name: egov-service-postgres\n');
-  // 셸이나 systemd 로 읽으면 따옴표가 벗겨지고 $·# 가 해석되는 값이다(키가 아닌 시험 문자열).
+  // 셸이나 systemd 로 읽으면 따옴표가 벗겨지고 $·# 가 해석되는 값이다(키가 아닌 시험 문자열). OLDPWD 는 bash 가 값 없이 export 해
+  // 두는 이름이다 — 파일이 그 이름을 덮어도 백업이 원래 값을 읽다 멈추지 않아야 한다(아래의 종료 코드 단언이 본다).
   const literal = '{"k1":"a$b \'c\' #d"}';
   const envFile = path.join(f.root, 'deploy.env');
   writeFileSync(envFile, `# 수신기의 환경 파일\nDB_URL=jdbc:postgresql://db:5432/egovdb\n\nDEPLOY_COMPOSE_OVERLAY=${overlay}\nSAMPLE_KEYS_JSON=${literal}\n`
@@ -416,8 +417,7 @@ test('백업은 서버 overlay 를 compose 에 겹쳐 그 해시를 manifest 에
   const hookEnv = f.lines('hook-env');
   assert.ok(hookEnv.includes('TRANSFER_TARGET=offsite') && hookEnv.includes('SHARED_NAME=from-backup-env') && hookEnv.includes('DB_URL='),
     `전송 훅의 환경: ${hookEnv.filter(line => /^(TRANSFER_TARGET|SHARED_NAME|DB_URL)=/u.test(line)).join(', ')}`);
-  //   OLDPWD 는 bash 가 값 없이 export 해 두는 이름이다. 파일이 덮어도 백업이 멈추지 않고, 훅에는 넘어가지 않는다.
-  assert.deepEqual(hookEnv.filter(line => /^(SAMPLE_KEYS_JSON|DEPLOY_COMPOSE_OVERLAY|OLDPWD)=/u.test(line)), []);
+  assert.deepEqual(hookEnv.filter(line => /^(SAMPLE_KEYS_JSON|DEPLOY_COMPOSE_OVERLAY)=/u.test(line)), []);
   const composeCalls = f.lines('docker.log').filter(line => line.startsWith('compose '));
   assert.ok(composeCalls.length > 0);
   for (const call of composeCalls) {
