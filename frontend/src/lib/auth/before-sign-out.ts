@@ -32,6 +32,7 @@ export const BEFORE_SIGN_OUT_TIMEOUT_MS = 20_000;
 
 /** 등록된 일을 모두 시작하고, 모두 끝나거나 상한 시간이 지날 때까지 기다린다. 실패는 삼킨다(등록한 쪽이 알린다). */
 export async function runBeforeSignOut(timeoutMs: number = BEFORE_SIGN_OUT_TIMEOUT_MS): Promise<{ timedOut: boolean }> {
+  forgetShownSignOutNotices();
   if (beforeSignOut.size === 0) return { timedOut: false };
   const running = [...beforeSignOut.values()].map((task) => Promise.resolve().then(task).catch(() => undefined));
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,6 +57,7 @@ export function registerOnSessionLost(key: string, task: () => void): () => void
 
 /** 등록된 세션 상실 정리를 부른다. 하나의 실패가 나머지를 막지 않는다. 페이지를 떠나기 직전에 부른다. */
 export function runOnSessionLost(): void {
+  forgetShownSignOutNotices();
   for (const task of onSessionLost.values()) {
     try {
       task();
@@ -73,11 +75,7 @@ const NOTICE_KEY = 'egov.sign-out-notices.v2';
  */
 export type SignOutNoticeKey = `signOut.${keyof AppMessages['signOut'] & string}`;
 
-/** 값을 받지 않는 안내. 여기에 없는 안내는 모두 건수(`{count}`)를 받는다. */
-const PLAIN_NOTICE_KEYS = ['signOut.serverLogoutUnconfirmed'] as const satisfies readonly SignOutNoticeKey[];
-type PlainSignOutNoticeKey = typeof PLAIN_NOTICE_KEYS[number];
-
-/** 건수를 받는 안내의 값 — 인자를 빠뜨린 안내가 저장돼 로그인 화면에서 번역 오류로 깨지지 않게 타입이 요구한다. */
+/** 지금 안내는 모두 건수(`{count}`)를 받는다 — 인자를 빠뜨린 안내가 저장돼 로그인 화면에서 번역 오류로 깨지지 않게 타입이 요구한다. */
 export type SignOutNoticeValues = {
   count: number;
 };
@@ -91,30 +89,52 @@ function isNotice(value: unknown): value is SignOutNotice {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as { key?: unknown; values?: unknown };
   if (typeof candidate.key !== 'string' || !candidate.key.startsWith('signOut.')) return false;
-  if ((PLAIN_NOTICE_KEYS as readonly string[]).includes(candidate.key)) return candidate.values === undefined;
-  // 그 밖의 안내 문구는 건수를 받는다 — 건수가 없거나 0 이상의 정수가 아닌 저장 값은 로그인 화면을 번역 오류로 깨뜨리지 않게 버린다.
+  // 안내 문구는 건수를 받는다 — 건수가 없거나 0 이상의 정수가 아닌 저장 값은 로그인 화면을 번역 오류로 깨뜨리지 않게 버린다.
   if (!candidate.values || typeof candidate.values !== 'object') return false;
   const count = (candidate.values as { count?: unknown }).count;
   return typeof count === 'number' && Number.isInteger(count) && count >= 0;
 }
 
-/**
- * 안내는 읽어도 지우지 않는다 — 로그인 화면은 로그아웃 응답보다 먼저 뜨기도 하고(사용자가 비면 화면이 먼저 옮겨 간다) 그 뒤 페이지를
- * 새로 읽기도 하므로, 읽으면서 꺼내면 늦게 남은 안내가 앞서 보인 안내를 밀어내거나 새로 읽은 화면에서 사라진다. 이 탭에 누군가
- * 로그인하면({@link clearSignOutNotices}) 지난 로그아웃의 안내는 끝난다.
- */
-const noticeListeners = new Set<() => void>();
-
-function notifyNoticeListeners(): void {
-  for (const listener of noticeListeners) listener();
+/** 다시 로그인할 때 보일 안내를 남긴다(이 탭의 세션 저장소). 같은 키는 새 값으로 바꾼다. */
+export function rememberSignOutNotice(key: SignOutNoticeKey, values: SignOutNoticeValues): void {
+  forgetShownSignOutNotices();
+  try {
+    const current = JSON.parse(window.sessionStorage.getItem(NOTICE_KEY) ?? '[]') as unknown;
+    const list = (Array.isArray(current) ? current.filter(isNotice) : []).filter((notice) => notice.key !== key);
+    list.push({ key, values });
+    window.sessionStorage.setItem(NOTICE_KEY, JSON.stringify(list.slice(-5)));
+  } catch {
+    // 저장소를 쓸 수 없으면 안내만 잃는다.
+  }
 }
 
-/** 로그인 화면이 떠 있는 동안 안내가 남거나 지워지면 알린다(useSyncExternalStore). */
-export function subscribeSignOutNotices(listener: () => void): () => void {
-  noticeListeners.add(listener);
-  return () => {
-    noticeListeners.delete(listener);
-  };
+/**
+ * 로그인 화면이 보일 안내의 스냅숏(useSyncExternalStore) — 처음 읽을 때 남긴 안내를 꺼내 고정한다. 같은 화면의 다시 그리기와 Strict Mode 의
+ * 이중 렌더가 같은 목록을 보고, 로그아웃이 시작되거나 새 안내가 남으면 비운다(다음 로그인 화면이 새로 꺼낸다). 서버 렌더는 빈 목록이다.
+ */
+const NO_NOTICES: readonly SignOutNotice[] = Object.freeze([]);
+let shownNotices: readonly SignOutNotice[] | null = null;
+
+export function signOutNoticesSnapshot(): readonly SignOutNotice[] {
+  if (shownNotices === null) {
+    const taken = takeSignOutNotices();
+    shownNotices = taken.length === 0 ? NO_NOTICES : Object.freeze(taken);
+  }
+  return shownNotices;
+}
+
+export function serverSignOutNoticesSnapshot(): readonly SignOutNotice[] {
+  return NO_NOTICES;
+}
+
+/** 안내는 바깥에서 바뀌지 않는다(로그인 화면에 있는 동안 새로 남지 않는다) — 구독할 것이 없다. */
+export function subscribeSignOutNotices(): () => void {
+  return () => {};
+}
+
+/** 보인 안내를 잊는다 — 로그아웃이 시작되거나 새 안내가 남을 때(다음 로그인 화면은 새로 꺼낸다). 로그인 화면에 머무는 동안은 그대로 둔다. */
+export function forgetShownSignOutNotices(): void {
+  shownNotices = null;
 }
 
 /**
@@ -127,8 +147,8 @@ const LEGACY_NOTICE_PATTERNS: readonly [RegExp, SignOutNoticeKey][] = [
   [/^결과를 확인하지 못한 승인이 (\d+)건 있습니다\./, 'signOut.unconfirmedApprovals'],
 ];
 
-function legacyNotices(raw: string): SignOutNotice[] {
-  const parsed = JSON.parse(raw) as unknown;
+function legacyNotices(raw: string | null): SignOutNotice[] {
+  const parsed = JSON.parse(raw ?? '[]') as unknown;
   if (!Array.isArray(parsed)) return [];
   // 종전 형식은 같은 종류의 문장이 건수만 달리 여럿 쌓일 수 있었다 — 새 형식처럼 같은 키는 나중 것(최신)만 남긴다.
   const byKey = new Map<SignOutNoticeKey, SignOutNotice>();
@@ -144,82 +164,23 @@ function legacyNotices(raw: string): SignOutNotice[] {
   return [...byKey.values()];
 }
 
-/** 남긴 안내를 읽는다. 종전 형식이 남긴 안내는 새 형식으로 옮겨 적고 종전 키를 지운다 — 같은 키는 새 형식의 것이 남는다. */
-function storedNotices(): SignOutNotice[] {
+/** 남긴 안내를 읽고 지운다(종전 형식이 남긴 안내도 옮겨 함께 꺼낸다). 같은 키는 새 형식의 것이 남는다. */
+export function takeSignOutNotices(): SignOutNotice[] {
   let legacy: SignOutNotice[] = [];
   try {
     const raw = window.sessionStorage.getItem(LEGACY_NOTICE_KEY);
-    if (raw !== null) {
-      window.sessionStorage.removeItem(LEGACY_NOTICE_KEY);
-      legacy = legacyNotices(raw);
-    }
+    window.sessionStorage.removeItem(LEGACY_NOTICE_KEY);
+    legacy = legacyNotices(raw);
   } catch {
     // 종전 형식을 읽지 못하면 그 안내만 잃는다.
   }
-  let current: SignOutNotice[] = [];
   try {
-    const parsed = JSON.parse(window.sessionStorage.getItem(NOTICE_KEY) ?? '[]') as unknown;
-    if (Array.isArray(parsed)) current = parsed.filter(isNotice);
+    const raw = window.sessionStorage.getItem(NOTICE_KEY);
+    window.sessionStorage.removeItem(NOTICE_KEY);
+    const parsed = JSON.parse(raw ?? '[]') as unknown;
+    const current = Array.isArray(parsed) ? parsed.filter(isNotice) : [];
+    return [...legacy.filter((notice) => !current.some((item) => item.key === notice.key)), ...current];
   } catch {
-    // 읽지 못한 저장 값은 안내가 없는 것으로 본다.
+    return legacy;
   }
-  if (legacy.length === 0) return current;
-  const merged = [...legacy.filter((notice) => !current.some((item) => item.key === notice.key)), ...current];
-  try {
-    window.sessionStorage.setItem(NOTICE_KEY, JSON.stringify(merged));
-  } catch {
-    // 옮겨 적지 못하면 이번에 읽은 화면에만 보인다.
-  }
-  return merged;
-}
-
-/** 다시 로그인할 때 보일 안내를 남긴다(이 탭의 세션 저장소). 같은 키는 새 값으로 바꾸고 다른 안내는 그대로 둔다. */
-export function rememberSignOutNotice(key: PlainSignOutNoticeKey): void;
-export function rememberSignOutNotice(key: Exclude<SignOutNoticeKey, PlainSignOutNoticeKey>, values: SignOutNoticeValues): void;
-export function rememberSignOutNotice(key: SignOutNoticeKey, values?: SignOutNoticeValues): void {
-  try {
-    const list = storedNotices().filter((notice) => notice.key !== key);
-    list.push(values === undefined ? { key } : { key, values });
-    window.sessionStorage.setItem(NOTICE_KEY, JSON.stringify(list.slice(-5)));
-  } catch {
-    // 저장소를 쓸 수 없으면 안내만 잃는다.
-  }
-  notifyNoticeListeners();
-}
-
-/** 남긴 안내를 지운다 — 이 탭에 사용자가 로그인했을 때 부른다. 지운 것이 있을 때만 로그인 화면에 알린다. */
-export function clearSignOutNotices(): void {
-  let removed = false;
-  try {
-    for (const storageKey of [NOTICE_KEY, LEGACY_NOTICE_KEY]) {
-      if (window.sessionStorage.getItem(storageKey) === null) continue;
-      window.sessionStorage.removeItem(storageKey);
-      removed = true;
-    }
-  } catch {
-    // 저장소를 쓸 수 없으면 남긴 안내도 없다.
-  }
-  if (removed) notifyNoticeListeners();
-}
-
-/**
- * 로그인 화면이 보일 안내의 스냅숏(useSyncExternalStore) — 저장소의 내용이 같으면 같은 목록 객체를 돌려줘, 같은 화면의 다시 그리기와
- * Strict Mode 의 이중 렌더가 새 목록으로 보지 않는다. 서버 렌더는 빈 목록이다.
- */
-const NO_NOTICES: readonly SignOutNotice[] = Object.freeze([]);
-let snapshot: readonly SignOutNotice[] = NO_NOTICES;
-let snapshotContent = '[]';
-
-export function signOutNoticesSnapshot(): readonly SignOutNotice[] {
-  const notices = storedNotices();
-  const content = JSON.stringify(notices);
-  if (content !== snapshotContent) {
-    snapshotContent = content;
-    snapshot = notices.length === 0 ? NO_NOTICES : Object.freeze(notices);
-  }
-  return snapshot;
-}
-
-export function serverSignOutNoticesSnapshot(): readonly SignOutNotice[] {
-  return NO_NOTICES;
 }

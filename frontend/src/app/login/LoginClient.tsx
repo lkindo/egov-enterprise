@@ -110,9 +110,8 @@ function LoginContent() {
     const expiredParam = searchParams.get('expired');
     const sessionReplaced = expiredParam === 'replaced';
     const sessionExpired = expiredParam === 'true' || sessionReplaced;
-    // 지난 로그아웃이 이 탭에 남긴 안내(보내지 못했거나 결과를 모르는 결재 승인, 확인하지 못한 서버 로그아웃). 읽어도 지우지 않아
-    //   이 화면이 뜬 뒤에 남는 안내와 페이지를 새로 읽은 화면이 같은 목록을 본다 — 이 탭에 누군가 로그인하면 지워진다.
-    //   서버 렌더와 하이드레이션은 빈 목록이다.
+    // [2026-11-25 품질 평가] 세션이 끝나며 보내지 못했거나 결과를 모르는 일(결재 대기 승인)의 안내 — 이 탭이 남긴 것을 한 번 읽는다.
+    //   서버 렌더와 하이드레이션은 빈 목록이고, 그 뒤 브라우저가 한 번 꺼낸 목록을 같은 화면 동안 그대로 보인다.
     const storedSignOutNotices = React.useSyncExternalStore(subscribeSignOutNotices, signOutNoticesSnapshot, serverSignOutNoticesSnapshot);
     // 카탈로그에 없는 키(다른 판이 남긴 안내·조작된 저장소 값)는 보이지 않는다 — 빈 상태 영역도 만들지 않는다.
     const signOutNotices = React.useMemo(() => storedSignOutNotices.filter((notice) => tRoot.has(notice.key)), [storedSignOutNotices, tRoot]);

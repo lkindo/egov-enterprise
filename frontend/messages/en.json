@@ -128,8 +128,7 @@
   },
   "signOut": {
     "unsentApprovals": "{count, plural, one {# approval was} other {# approvals were}} not sent because your session ended. Process {count, plural, one {it} other {them}} again in the approval inbox.",
-    "unconfirmedApprovals": "The result of {count, plural, one {# approval} other {# approvals}} could not be confirmed. Check the result in the approval inbox.",
-    "serverLogoutUnconfirmed": "We could not confirm that the server signed you out. To be sure, sign in again and then sign out."
+    "unconfirmedApprovals": "The result of {count, plural, one {# approval} other {# approvals}} could not be confirmed. Check the result in the approval inbox."
   },
   "transport": {
     "timeout": "The server took too long to respond. Try again in a moment.",

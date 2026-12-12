@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback, use
 import { useQueryClient } from '@tanstack/react-query';
 import { authService, type LogoutOptions, UserInfo } from '@/services/foundation/auth/authService';
 import { advanceAuthorizationRequestEpoch, AUTHORIZATION_CHANGED_EVENT, markSignedIn, markSignedOut } from '@/lib/auth/authorization-state';
-import { clearSignOutNotices, rememberSignOutNotice, runBeforeSignOut, runOnSessionLost } from '@/lib/auth/before-sign-out';
+import { runBeforeSignOut, runOnSessionLost } from '@/lib/auth/before-sign-out';
 import type { AuthLoginData } from '@/lib/auth/auth-bff-contract';
 import { loginErrorMessage } from '@/lib/auth/login-error';
 import { getHttpStatus } from '@/lib/query/list-query-defaults';
@@ -118,11 +118,7 @@ export function AuthProvider({
       // 목록 조건(검색어 포함)도 사용자 귀속이다 — 다음 사용자가 이어받지 않게 함께 지운다.
       purgeSessionListState();
     }
-    if (nextUser) {
-      markSignedIn();
-      // 이 탭에 누군가 로그인했다 — 지난 로그아웃이 남긴 안내가 이 사람의 다음 로그인 화면까지 따라가지 않는다.
-      clearSignOutNotices();
-    }
+    if (nextUser) markSignedIn();
     // [2026-10-21] 첫 화면 직후 재조회가 같은 사용자를 새 객체로 넣으면 context 가 바뀐다. 그때 스트리밍 공개를 기다리는
     //   셸 경계가 있으면 React 가 그 경계를 브라우저에서 다시 그리고 서버 사본이 잠시 숨은 채 남는다 — 내용이 같으면 두지 않는다.
     if (previous === nextUser || (previous && nextUser && JSON.stringify(previous) === JSON.stringify(nextUser))) return;
@@ -228,8 +224,6 @@ export function AuthProvider({
   }, [clearTransientRetry, commitUser, enterMfaChallenge]);
 
   const signOut = useCallback(async (options?: LogoutOptions) => {
-    // 서버에 끝낼 일반 세션이 있던 로그아웃인가 — 추가 인증·등록을 그만두는 정리는 일반 세션이 이미 없어 서버에 확인할 것이 없다.
-    const hadUser = currentUser.current !== null;
     // [2026-11-25 품질 평가] 로그아웃 표지를 세우기 전에 등록된 일을 끝낸다 — 결재함의 되돌리기 대기 중 승인처럼 화면이 사라지며
     //   보내던 요청이 아래 markSignedOut 에 막혀 조용히 사라지지 않게 한다. 상한을 넘기면 남은 일은 결과를 모른다고 안내를 남긴다.
     const { timedOut } = await runBeforeSignOut();
@@ -244,14 +238,15 @@ export function AuthProvider({
     clearTransientRetry();
     commitUser(null);
     setLoading(false);
-    let serverLogoutUnconfirmed = false;
     try {
       // Next.js Route Handler 로그아웃 호출 (쿠키 만료 처리 포함)
-      serverLogoutUnconfirmed = (await authService.logout(options)) === 'unconfirmed';
+      if (options?.localOnly) {
+        await authService.logout(options);
+      } else {
+        await authService.logout();
+      }
     } catch {
-      // 로그아웃 요청이 실패해도 로컬 인증 상태는 반드시 제거한다. 요청이 화면 서버에 닿았는지도 모르므로 확인하지 못한 것으로 본다.
-      //   대체된 세션의 정리는 서버에 요청하지 않으므로 확인할 것이 없다.
-      serverLogoutUnconfirmed = !options?.localOnly;
+      // 로그아웃 요청이 실패해도 로컬 인증 상태는 반드시 제거한다.
     } finally {
       // 게시글 본문은 사용자 귀속 데이터다. 원격 로그아웃 성공 여부와 무관하게 현재 브라우저의
       // scoped/legacy 초안을 함께 지워 다음 로그인 사용자가 복원하지 못하게 한다.
@@ -259,9 +254,6 @@ export function AuthProvider({
       purgeSessionListState();
       announceSession({ type: 'signed-out' });
     }
-    // 서버가 세션을 끝냈는지 모른다 — 로그인 화면이 알리고 다시 로그아웃하는 길을 안내한다. 응답을 기다리는 사이 이 탭에 다른
-    //   로그인이 들어왔으면 그 사람의 로그아웃이 아니므로 남기지 않는다.
-    if (serverLogoutUnconfirmed && hadUser && !currentUser.current) rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
   }, [clearTransientRetry, commitUser]);
 
   /** 겹친 로그아웃(만료 감시·수동 클릭)은 같은 정리를 기다린다 — 둘째가 첫째가 보내는 중인 승인을 추월해 세션을 먼저 닫지 않는다. */
@@ -281,8 +273,6 @@ export function AuthProvider({
   useEffect(() => {
     // 구 키는 owner를 판별할 수 없어 어느 계정에도 안전하게 귀속할 수 없다. 복원하지 않고 제거한다.
     purgePersistedBoardDraftStorage();
-    // 서버 렌더가 넘긴 사용자로 시작한 화면도 로그인한 탭이다 — 첫 확인이 답을 받지 못해도 지난 안내를 남기지 않는다.
-    if (currentUser.current) clearSignOutNotices();
     void checkAuth();
     const refreshAuthorization = () => {
       if (document.visibilityState !== 'hidden') void checkAuth();

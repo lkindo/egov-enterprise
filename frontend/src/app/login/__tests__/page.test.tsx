@@ -6,7 +6,7 @@ import { resolveInternalRedirect } from '../LoginClient';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { clearSignOutNotices, rememberSignOutNotice } from '@/lib/auth/before-sign-out';
+import { forgetShownSignOutNotices, rememberSignOutNotice, takeSignOutNotices } from '@/lib/auth/before-sign-out';
 import { LOGIN_RATE_LIMITED_MESSAGE, LOGIN_UNAVAILABLE_MESSAGE } from '@/lib/auth/login-error';
 
 // 화면에 보이는 문구(번역 카탈로그). 서버 경로가 던지는 오류 메시지는 종류를 가르는 비교값이라 따로 둔다.
@@ -401,11 +401,6 @@ describe('세션 만료 안내', () => {
     vi.clearAllMocks();
     mockSearchParams.clear();
     mockSearchParams.set('redirect', '/admin/work-hub');
-    // 안내는 읽어도 남는다 — 앞 시험이 남긴 안내가 다음 시험의 로그인 화면에 보이지 않게 한다.
-    clearSignOutNotices();
-  });
-  afterEach(() => {
-    clearSignOutNotices();
   });
 
   it('expired=true 로 들어오면 만료 사실을 말한다', async () => {
@@ -446,60 +441,34 @@ describe('세션 만료 안내', () => {
   });
 
   it('만료 파라미터가 없고 안내도 없으면 아이디 칸에 빈 설명 연결을 남기지 않는다', async () => {
+    forgetShownSignOutNotices();
     await act(async () => { render(<LoginPage />); });
 
     expect(screen.getByRole('textbox', { name: '아이디' })).not.toHaveAttribute('aria-describedby');
   });
 
-  it('[2026-11-25] 세션이 끝나며 보내지 못한 일의 안내를 보이고, 보인 뒤에도 이 탭의 저장소에 남긴다', async () => {
+  it('[2026-11-25] 세션이 끝나며 보내지 못한 일의 안내를 한 번 보이고 지운다', async () => {
     rememberSignOutNotice('signOut.unsentApprovals', { count: 1 });
 
     await act(async () => { render(<LoginPage />); });
 
     expect(screen.getByTestId('login-sign-out-notices')).toHaveTextContent('보내지 못한 승인이 1건');
     expect(screen.getByRole('textbox', { name: '아이디' })).toHaveAccessibleDescription(/보내지 못한 승인이 1건/);
-    // 로그아웃 뒤 페이지를 새로 읽는 동선(만료 감시·비밀번호 변경 등)은 로그인 화면을 두 번 그린다 — 먼저 그린 화면이 안내를 가져가면
-    //   새로 읽은 화면에는 남은 것이 없다.
-    expect(window.sessionStorage.getItem('egov.sign-out-notices.v2')).toContain('signOut.unsentApprovals');
-  });
-
-  it('서버 로그아웃을 확인하지 못한 채 나왔으면 로그인 화면이 알리고 다시 로그아웃하는 길을 안내한다', async () => {
-    rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
-
-    await act(async () => { render(<LoginPage />); });
-
-    expect(screen.getByTestId('login-sign-out-notices')).toHaveTextContent('서버에서 로그아웃이 처리됐는지 확인하지 못했습니다');
-    expect(screen.getByRole('textbox', { name: '아이디' })).toHaveAccessibleDescription(/다시 로그인한 뒤 로그아웃해 주세요/);
-  });
-
-  it('로그인 화면이 먼저 뜬 뒤에 남은 안내도 바로 보이고, 이미 보이던 안내를 밀어내지 않는다 — 로그아웃 응답은 화면 전환보다 늦게 온다', async () => {
-    rememberSignOutNotice('signOut.unsentApprovals', { count: 2 });
-    await act(async () => { render(<LoginPage />); });
-    expect(screen.getByTestId('login-sign-out-notices')).toHaveTextContent('보내지 못한 승인이 2건');
-
-    act(() => { rememberSignOutNotice('signOut.serverLogoutUnconfirmed'); });
-
-    const notices = screen.getByTestId('login-sign-out-notices');
-    expect(notices).toHaveTextContent('보내지 못한 승인이 2건');
-    expect(notices).toHaveTextContent('서버에서 로그아웃이 처리됐는지 확인하지 못했습니다');
-  });
-
-  it('누군가 로그인해 안내가 지워지면 떠 있는 로그인 화면에서도 사라진다', async () => {
-    rememberSignOutNotice('signOut.serverLogoutUnconfirmed');
-    await act(async () => { render(<LoginPage />); });
-    expect(screen.getByTestId('login-sign-out-notices')).toBeInTheDocument();
-
-    act(() => { clearSignOutNotices(); });
-
-    expect(screen.queryByTestId('login-sign-out-notices')).toBeNull();
+    expect(takeSignOutNotices()).toEqual([]);
+    forgetShownSignOutNotices();
   });
 
   it('[ADR-0063] 카탈로그에 없는 안내 키만 남았으면 빈 상태 영역도 그리지 않는다', async () => {
+    forgetShownSignOutNotices();
     window.sessionStorage.setItem('egov.sign-out-notices.v2', JSON.stringify([{ key: 'signOut.future', values: { count: 1 } }]));
+    try {
+      await act(async () => { render(<LoginPage />); });
 
-    await act(async () => { render(<LoginPage />); });
-
-    expect(screen.queryByTestId('login-sign-out-notices')).toBeNull();
+      expect(screen.queryByTestId('login-sign-out-notices')).toBeNull();
+    } finally {
+      // 꺼내 고정한 안내가 다음 시험의 로그인 화면으로 넘어가지 않게 한다.
+      forgetShownSignOutNotices();
+    }
   });
 
   it('만료 파라미터가 없으면 안내하지 않는다 — 평상시 로그인은 사고가 아니다', async () => {
