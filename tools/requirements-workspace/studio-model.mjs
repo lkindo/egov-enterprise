@@ -448,12 +448,36 @@ function linkList(studio, item, links) {
   return result;
 }
 
+const rowsHold = (spec, list, rows) => { const held = new Set(list.map(row => JSON.stringify(row))); return normalizeField(spec, rows).every(row => held.has(JSON.stringify(row))); };
+/**
+ * The record's fields with every entry of `fields` added, or null when the merge would leave one out: the field is
+ * full, a text it would fill has been written since, or a row of the same name now says something else.
+ */
+function mergedWhole(kind, current, fields) {
+  const merged = mergeFieldsAdditive(kind, current, fields), proposed = normalizeFields(kind, fields);
+  if (merged.overflow.length) return null;
+  const kept = fieldsOf(kind).every(spec => {
+    const value = proposed[spec.key], result = merged.fields[spec.key];
+    if (!isFilled(value)) return true;
+    if (spec.type === 'text') return result === value;
+    if (spec.type === 'list') { const held = new Set(result.map(entry => entry.toLowerCase())); return value.every(entry => held.has(entry.toLowerCase())); }
+    return rowsHold(spec, result, value);
+  });
+  return kept ? merged.fields : null;
+}
+/**
+ * Applies or closes a change proposal. It is checked before anything changes: a proposal that can no longer be
+ * applied whole stays where it is, so the person can tidy the record and apply it, or close it unapplied.
+ */
 export function decideProposal(studio, id, accept) {
   const index = studio.proposals.findIndex(proposal => proposal.id === id);
   if (index < 0) fail('STUDIO_PROPOSAL_NOT_FOUND');
-  const [proposal] = studio.proposals.splice(index, 1), item = itemById(studio, proposal.itemId);
-  if (!accept || !item) return item;
-  item.fields = mergeFieldsAdditive(item.kind, item.fields, proposal.fields).fields;
+  const proposal = studio.proposals[index], item = itemById(studio, proposal.itemId);
+  const fields = accept && item ? mergedWhole(item.kind, item.fields, proposal.fields) : null;
+  if (accept && item && !fields) fail('STUDIO_FIELD_NO_ROOM');
+  studio.proposals.splice(index, 1);
+  if (!fields) return item;
+  item.fields = fields;
   addEvidence(item, proposal.evidence); touch(item);
   return item;
 }
@@ -503,8 +527,17 @@ export function resolveIssue(studio, id, { choice, note, group }) {
       if (spec && issue.incoming && spec.type === 'text' && (issue.kind === 'variant' || item.fields[spec.key] === issue.existing)) item.fields[spec.key] = normalizeField(spec, issue.incoming);
       else if (spec && issue.incoming && spec.type === 'list' && item.fields[spec.key].includes(issue.existing)) item.fields[spec.key] = normalizeField(spec, item.fields[spec.key].map(entry => entry === issue.existing ? issue.incoming : entry));
       // A table row is replaced by the row of the same key from the new document; rows it does not name stay.
-      else if (rows.length) item.fields[spec.key] = normalizeField(spec, [...item.fields[spec.key].map(row => rows.find(entry => rowKey(spec, entry) === rowKey(spec, row)) ?? row), ...rows.filter(entry => !item.fields[spec.key].some(row => rowKey(spec, row) === rowKey(spec, entry)))]);
-      else item.fields = mergeFieldsAdditive(item.kind, item.fields, issue.fields ?? {}).fields;
+      // A table that cannot hold every new row closes nothing, like an addition below that does not fit.
+      else if (rows.length) {
+        const next = normalizeField(spec, [...item.fields[spec.key].map(row => rows.find(entry => rowKey(spec, entry) === rowKey(spec, row)) ?? row), ...rows.filter(entry => !item.fields[spec.key].some(row => rowKey(spec, row) === rowKey(spec, entry)))]);
+        if (!rowsHold(spec, next, rows)) fail('STUDIO_FIELD_NO_ROOM');
+        item.fields[spec.key] = next;
+      } else {
+        // A text the record already holds is not replaced here: a conflict carries the candidate's whole content.
+        const merged = mergeFieldsAdditive(item.kind, item.fields, issue.fields ?? {});
+        if (merged.overflow.length) fail('STUDIO_FIELD_NO_ROOM');
+        item.fields = merged.fields;
+      }
       addEvidence(item, issue.evidence); touch(item);
     }
     issue.resolution = clean([choice === 'adopt' ? '새 문서의 내용을 반영' : '기존 내용 유지', answer].filter(Boolean).join(' — '), FIELD_LIMITS.text);

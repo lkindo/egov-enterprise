@@ -206,6 +206,63 @@ test('values that differ are kept as notes that do not block confirmation; addit
   assert.equal(validateStudio(studio), true);
 });
 
+test('a proposal or a new-document choice that can no longer be applied whole changes nothing and stays open', () => {
+  const studio = initialStudio();
+  const refuses = (decide, why) => {
+    const before = JSON.stringify(studio);
+    assert.throws(decide, { code: 'STUDIO_FIELD_NO_ROOM' }, why);
+    assert.equal(JSON.stringify(studio), before, `${why}: records, proposals, issues, sources and revisions stay as they were`);
+  };
+  // Two proposals for the last free line of a list: the first takes it, the second waits for a person.
+  const booking = requirement(studio, '시설 예약', Array.from({ length: FIELD_LIMITS.listItems - 1 }, (unused, index) => `조건 ${index}`));
+  setItemStatus(studio, booking.id, 'confirmed');
+  for (const line of ['첫째 새 조건', '둘째 새 조건']) assert.equal(settleCandidate(studio, candidate(studio, '시설 예약', [line]).id, { action: 'same', target: booking.id }, NOW).outcome, 'proposed');
+  const [first, second] = studio.proposals.map(proposal => proposal.id);
+  decideProposal(studio, first, true);
+  assert.equal(booking.fields.details.length, FIELD_LIMITS.listItems);
+  refuses(() => decideProposal(studio, second, true), 'the list is full');
+  assert.deepEqual(studio.proposals.map(proposal => proposal.id), [second]);
+  saveItem(studio, { id: booking.id, name: booking.name, fields: { ...booking.fields, details: booking.fields.details.slice(1) }, rev: booking.rev });
+  decideProposal(studio, second, true);
+  assert.deepEqual([booking.fields.details.at(-1), studio.proposals.length], ['둘째 새 조건', 0]);
+
+  // A text the proposal would fill was written by a person since.
+  const blank = createItem(studio, { kind: 'requirement', name: '정의 없는 요구', fields: { category: 'SFR', details: ['처음 내용'] }, evidence: cite('C-2') });
+  settleCandidate(studio, candidate(studio, '정의 없는 요구', ['처음 내용']).id, { action: 'same', target: blank.id, review: true }, NOW);
+  assert.equal(studio.proposals.at(-1).fields.definition, '정의 없는 요구을 제공해야 한다.');
+  saveItem(studio, { id: blank.id, name: blank.name, fields: { ...blank.fields, definition: '사람이 쓴 정의' }, rev: blank.rev });
+  refuses(() => decideProposal(studio, studio.proposals.at(-1).id, true), 'the text was filled since');
+  decideProposal(studio, studio.proposals.at(-1).id, false);
+  assert.deepEqual([blank.fields.definition, studio.proposals.length], ['사람이 쓴 정의', 0]);
+
+  // What the proposal adds is already there word for word: nothing is lost, so it applies.
+  settleCandidate(studio, candidate(studio, '정의 없는 요구', ['처음 내용', '같은 문장']).id, { action: 'same', target: blank.id, review: true }, NOW);
+  saveItem(studio, { id: blank.id, name: blank.name, fields: { ...blank.fields, details: [...blank.fields.details, '같은 문장'] }, rev: blank.rev });
+  decideProposal(studio, studio.proposals.at(-1).id, true);
+  assert.deepEqual([blank.fields.details, studio.proposals.length], [['처음 내용', '같은 문장'], 0]);
+
+  // A row of the same name that now says something else.
+  const entity = createItem(studio, { kind: 'entity-def', name: '예약', fields: { description: '예약 건', identifier: '예약번호', attributes: [{ name: '예약번호', type: '문자' }] }, evidence: cite('C-2') });
+  settleCandidate(studio, addCandidate(studio, { kind: 'entity-def', name: '예약', fields: { attributes: [{ name: '이용 목적', type: '문자' }] }, evidence: cite('C-3'), questions: [] }).id, { action: 'same', target: entity.id, review: true }, NOW);
+  saveItem(studio, { id: entity.id, name: entity.name, fields: { ...entity.fields, attributes: [...entity.fields.attributes, { name: '이용 목적', type: '숫자' }] }, rev: entity.rev });
+  refuses(() => decideProposal(studio, studio.proposals.at(-1).id, true), 'the row of that name differs');
+
+  // Taking a table row from a new document into a full table.
+  const table = createItem(studio, { kind: 'entity-def', name: '시설', fields: { description: '시설 정보', identifier: '시설번호', attributes: Array.from({ length: FIELD_LIMITS.rows }, (unused, index) => ({ name: `속성 ${index}` })) }, evidence: cite('C-2') });
+  studio.issues.push({ id: 'ISS-9001', kind: 'variant', itemId: table.id, text: '‘속성’ 값이 문서마다 다릅니다.', field: 'attributes', existing: '속성 0', incoming: '새 속성', fields: normalizeFields('entity-def', { attributes: [{ name: '새 속성', type: '문자' }] }), evidence: cite('C-3'), open: 1, createdAt: NOW });
+  refuses(() => resolveIssue(studio, 'ISS-9001', { choice: 'adopt' }), 'the table is full');
+
+  // Adding what did not fit, while the list is still full.
+  const full = requirement(studio, '가득 찬 요구', Array.from({ length: FIELD_LIMITS.listItems }, (unused, index) => `조건 ${index}`));
+  settleCandidate(studio, candidate(studio, '가득 찬 요구', ['넘치는 새 조건']).id, { action: 'same', target: full.id }, NOW);
+  const overflow = studio.issues.at(-1);
+  refuses(() => resolveIssue(studio, overflow.id, { choice: 'adopt' }), 'the list is still full');
+  saveItem(studio, { id: full.id, name: full.name, fields: { ...full.fields, details: full.fields.details.slice(1) }, rev: full.rev });
+  resolveIssue(studio, overflow.id, { choice: 'adopt' });
+  assert.deepEqual([full.fields.details.at(-1), overflow.open], ['넘치는 새 조건', 0]);
+  assert.equal(validateStudio(studio), true);
+});
+
 test('conflicts an earlier version raised by itself become notes, a model conflict stays even in the same words, and a full store stops questions but not notes', () => {
   const studio = initialStudio();
   const entity = createItem(studio, { kind: 'entity-def', name: '예약', fields: { description: '예약 건', identifier: '예약번호', attributes: [{ name: '예약번호', type: '문자' }] }, evidence: cite('C-2') });

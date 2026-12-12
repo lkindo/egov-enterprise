@@ -601,7 +601,7 @@ function uatForm(key) {
 }
 function findingForm(key) {
   const item = clone((metadata().auditFindings ?? []).find(value => value.id === key) ?? { title: '', severity: 'blocking', disposition: 'open', evidence: '' });
-  openForm(key ? '감리 지적 편집' : '감리 지적 등록', field('지적 제목', 'title', item.title, { required: true }) + select('중요도', 'severity', [['blocking', '완료 차단'], ['observation', '관찰 사항']], item.severity) + select('조치 상태', 'disposition', [['open', '미해결'], ['resolved', '조치 확인']], item.disposition) + field('근거·조치 내용', 'evidence', item.evidence, { textarea: true, required: item.disposition === 'resolved', hint: '미해결 지적은 근거를 나중에 보완할 수 있습니다. 조치 확인에는 실제 재검증 근거가 필요합니다.' }), data => act('audit.save', { ...item, ...Object.fromEntries(data) }), '조치 확인으로 바꿀 때는 실제 변경과 재검증 근거를 함께 기록하세요.');
+  openForm(key ? '감리 지적 편집' : '감리 지적 등록', field('지적 제목', 'title', item.title, { required: true }) + select('중요도', 'severity', [['blocking', '완료 차단'], ['observation', '관찰 사항']], item.severity) + select('조치 상태', 'disposition', [['open', '미해결'], ['resolved', '조치 확인']], item.disposition) + field('근거·조치 내용', 'evidence', item.evidence, { textarea: true, required: item.disposition === 'resolved', hint: '미해결 지적은 근거를 나중에 보완할 수 있습니다. 조치 확인에는 실제 재검증 근거가 필요합니다.' }), data => act('audit.save', { ...(item.id ? { id: item.id } : {}), ...Object.fromEntries(data) }), '조치 확인으로 바꿀 때는 실제 변경과 재검증 근거를 함께 기록하세요.');
   const disposition = dialogForm.elements.namedItem('disposition');
   disposition.addEventListener('change', () => { dialogForm.elements.namedItem('evidence').required = disposition.value === 'resolved'; });
 }

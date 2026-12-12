@@ -176,6 +176,33 @@ test('AI start is visible, discloses remote processing and requires an explicit 
   assert.equal(mutations.at(-1).payload.scope, 'planning');
 });
 
+test('editing a saved audit finding sends only the fields the server accepts', async t => {
+  const dom = new JSDOM(markup, { url: 'http://127.0.0.1:8792/', runScripts: 'outside-only', pretendToBeVisual: true }); t.after(() => dom.window.close());
+  const { window } = dom, { document } = window;
+  window.structuredClone = structuredClone;
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function () { this.open = false; };
+  const pack = createEmptyBacklogPack(context); pack.project = { code: 'SYNTHETIC', name: '합성 업무' };
+  const finding = { id: 'F-1', title: '근거 확인', severity: 'blocking', disposition: 'open', evidence: '', updatedAt: '2026-12-13T00:00:00.000Z' };
+  const state = { revision: 'synthetic', backlog: pack, metadata: { baselines: [], exports: [], reviewedRequirements: {}, uatRecords: [], auditFindings: [finding] }, context, imports: { active: false, jobs: [] }, analysisReadiness: { valid: false, errors: [] }, readiness: { valid: false, errors: [] }, matches: { results: [] }, ai: { available: true, model: 'claude-opus-5-5', effort: 'xhigh', active: false, current: null, proposal: null, inputDigests: {} } };
+  const mutations = [];
+  window.fetch = async (url, options = {}) => {
+    if (url === '/api/action') mutations.push(JSON.parse(options.body));
+    return { ok: true, json: async () => url === '/api/session' ? { token: 'synthetic-token' } : state };
+  };
+  await window.eval(`(async () => { ${script}\n })()`);
+  document.querySelector('[data-page="audit"]').click();
+  document.querySelector('[data-action="finding"][data-key="F-1"]').click();
+  document.querySelector('#editor [name="disposition"]').value = 'resolved';
+  document.querySelector('#editor [name="evidence"]').value = '검토 문서 R-1 3절';
+  document.querySelector('#editor').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(mutations.length, 1);
+  assert.equal(mutations[0].action, 'audit.save');
+  // audit.save rejects any key outside these five, so a stored updatedAt would fail every edit.
+  assert.deepEqual(mutations[0].payload, { id: 'F-1', title: '근거 확인', severity: 'blocking', disposition: 'resolved', evidence: '검토 문서 R-1 3절' });
+});
+
 test('a large issue ledger is paged without losing access to the last question or clearing a blocking decision', async t => {
   const dom = new JSDOM(markup, { url: 'http://127.0.0.1:8792/', runScripts: 'outside-only', pretendToBeVisual: true }); t.after(() => dom.window.close());
   const { window } = dom; window.structuredClone = structuredClone;
