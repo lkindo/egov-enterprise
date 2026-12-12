@@ -15,9 +15,19 @@ export interface AttachmentFileListProps {
   clearable?: boolean;
   cleared?: boolean;
   onToggleClear?: () => void;
+  /**
+   * 새로 고른 파일이 이 묶음을 대신한다. 일반 첨부 API 에는 기존 묶음에 더하는 경로가 없어 저장하면 새 묶음으로 바뀌고,
+   * 기존 묶음은 다른 곳에서 쓰지 않으면 지워진다 — 저장 전에 알리고, 함께 두려면 내려받아 다시 고르게 한다.
+   * 이 동안에는 제거/유지 단추를 숨긴다: 새 파일이 남아 있으면 무엇을 눌러도 저장 결과는 교체 하나뿐이다.
+   */
+  replacing?: boolean;
   title?: string;
   className?: string;
 }
+
+export const ATTACHMENT_REPLACING_NOTICE = '새로 고른 파일로 바뀝니다. 저장하면 기존 첨부는 남지 않습니다.';
+const ATTACHMENT_KEEP_HINT = '함께 두려면 기존 파일을 내려받아 다시 골라 주세요.';
+const ATTACHMENT_UNDO_HINT = '바꾸지 않으려면 새로 고른 파일을 빼 주세요.';
 
 export const attachmentFileListQueryKey = (atchFileSn: number) =>
   ['attachment-file-list', atchFileSn] as const;
@@ -34,6 +44,7 @@ export function AttachmentFileList({
   clearable = false,
   cleared = false,
   onToggleClear,
+  replacing = false,
   title = '첨부파일',
   className,
 }: AttachmentFileListProps) {
@@ -89,7 +100,7 @@ export function AttachmentFileList({
             </Badge>
           )}
         </div>
-        {clearable && onToggleClear && (
+        {clearable && onToggleClear && !replacing && (
           <Button
             type="button"
             variant="outline"
@@ -158,7 +169,7 @@ export function AttachmentFileList({
                 key={`${file.atchFileSn}-${file.fileSn}`}
                 className={cn(
                   'flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs',
-                  cleared && 'opacity-50 line-through',
+                  (cleared || replacing) && 'opacity-50 line-through',
                 )}
               >
                 <div className="min-w-0 flex-1 truncate font-medium text-foreground">
@@ -190,6 +201,14 @@ export function AttachmentFileList({
       {canReadList && cleared && files.length > 0 && (
         <p className="text-xs text-muted-foreground">
           저장 시 기존 첨부가 연결 해제됩니다. 새 파일을 추가하면 새 첨부로 바뀝니다.
+        </p>
+      )}
+
+      {replacing && !cleared && (
+        <p role="status" className="rounded-md bg-warning/15 px-2 py-1 text-xs font-medium text-foreground">
+          {ATTACHMENT_REPLACING_NOTICE}
+          {canReadList && canDownload && files.length > 0 ? ` ${ATTACHMENT_KEEP_HINT}` : ''}
+          {` ${ATTACHMENT_UNDO_HINT}`}
         </p>
       )}
     </div>

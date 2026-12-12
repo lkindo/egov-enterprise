@@ -493,6 +493,17 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     setTemporaryDraft(undefined); setTemporaryConflict(false); setServerError(''); setEdited(true);
     setTemporaryNotice('임시저장과의 연결을 끊었습니다. 다시 임시저장하면 새 임시저장이 되고, 상신하면 새 문서로 올라갑니다.');
   };
+  /**
+   * 지운 임시저장의 첨부 묶음이 서버에서 함께 수거됐는지 본다. 다른 임시저장이 같은 묶음을 쓰면 남는다.
+   * 사라졌다고 확인될 때(404·빈 목록)만 true — 권한·연결 실패는 알 수 없으므로 붙인 채로 둔다.
+   */
+  const attachmentDiscarded = async (atchFileSn: number) => {
+    try {
+      return (await fileService.getFileList(atchFileSn, { suppressErrorToast: true })).length === 0;
+    } catch (error: unknown) {
+      return responseError(error).status === 404;
+    }
+  };
   /** 임시저장 삭제. 확인을 받고 한 번만 지운다. 이어 쓰던 것을 지우면 입력은 남기고 연결만 끊는다. */
   const handleDeleteTemporary = async (summary: ApprovalTemporaryDraftSummary) => {
     const temporaryDraftSn = summary.temporaryDraftSn;
@@ -500,9 +511,11 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
     pendingRef.current = true;
     try {
       const attached = temporaryDraft?.temporaryDraftSn === temporaryDraftSn;
+      // 서버는 지운 임시저장의 첨부 묶음을 다른 업무가 쓰지 않으면 함께 수거한다 — 이어 쓰던 창의 첨부가 그 묶음일 수 있다.
+      const attachedFiles = attached ? attachment : undefined;
       const ok = await askConfirm({
         title: '임시저장 삭제',
-        message: `‘${temporaryName(summary)}’ 임시저장을 지웁니다. 지운 임시저장은 되살릴 수 없습니다.${attached ? ' 지금 작성 중인 내용은 그대로 남고 임시저장과의 연결만 끊깁니다.' : ''}`,
+        message: `‘${temporaryName(summary)}’ 임시저장을 지웁니다. 지운 임시저장은 되살릴 수 없습니다.${attached ? ' 지금 작성 중인 내용은 그대로 남고 임시저장과의 연결만 끊깁니다.' : ''}${typeof attachedFiles === 'number' ? ' 이 임시저장에 붙여 둔 첨부 파일은 다른 곳에서 쓰지 않으면 함께 지워집니다.' : ''}`,
         confirmText: '임시저장 삭제',
         variant: 'destructive',
       });
@@ -510,7 +523,9 @@ export function ApprovalDraftDialog({ isOpen, onClose, onCreated, resubmission, 
       setDeletingDraftSn(temporaryDraftSn);
       await deleteTemporaryMutation.mutateAsync(temporaryDraftSn);
       if (attached) { setTemporaryDraft(undefined); setTemporaryConflict(false); setEdited(true); }
-      setTemporaryNotice(`‘${temporaryName(summary)}’ 임시저장을 지웠습니다.`);
+      const discarded = typeof attachedFiles === 'number' && await attachmentDiscarded(attachedFiles);
+      if (discarded) setAttachment(undefined);
+      setTemporaryNotice(`‘${temporaryName(summary)}’ 임시저장을 지웠습니다.${discarded ? ' 붙여 둔 첨부 파일도 함께 지워졌습니다. 필요하면 파일을 다시 골라 주세요.' : ''}`);
     } catch (error: unknown) {
       setServerError(responseError(error).status === 404
         ? '임시저장을 찾을 수 없습니다. 다른 곳에서 상신했거나 이미 지웠을 수 있습니다. 목록을 다시 불러왔습니다.'

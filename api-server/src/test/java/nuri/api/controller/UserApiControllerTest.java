@@ -141,6 +141,21 @@ public class UserApiControllerTest extends BaseControllerTest {
     }
 
     @Test
+    @DisplayName("현재 비밀번호 오답은 401 이 아니라 400 U003 이다 — 401 이면 화면 공통 재발급 재시도가 같은 오답을 한 번 더 보내 실패가 두 번 세어진다")
+    void changePassword_currentPasswordMismatch_isBadRequestNotUnauthorized() throws Exception {
+        PasswordChangeRequest request = new PasswordChangeRequest("wrongPassword1!", "newPassword123!");
+        doThrow(new nuri.business.domain.user.exception.CurrentPasswordMismatchException())
+                .when(userService).changePassword("testuser", "wrongPassword1!", "newPassword123!");
+
+        mockMvc.perform(put("/api/v1/users/me/password")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("U003"));
+    }
+
+    @Test
     @DisplayName("회원가입 성공")
     void signup() throws Exception {
         UserSignupRequest request = UserSignupRequest.builder()
