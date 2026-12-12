@@ -15,6 +15,8 @@ export function htmlToSemanticPlainText(html: string): string {
     FORBID_TAGS: ['script', 'style', 'template', 'noscript'],
     FORBID_CONTENTS: ['script', 'style', 'template', 'noscript'],
   });
+  // DOMPurify 는 입력을 파싱하지 못하면 null 을 준다 — 원문을 통과시키지 않고 빈 결과로 끝낸다.
+  if (!fragment) return '';
   const fragments: string[] = [];
   const collectText = (node: Node) => {
     if (node.nodeType === 3) {

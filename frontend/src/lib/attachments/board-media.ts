@@ -71,6 +71,7 @@ export function readBoardMediaReference(element: Element): BoardMediaReference |
 
 export function getBoardMediaReferences(html: string): BoardMediaReference[] {
   const fragment = DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true });
+  if (!fragment) return [];
   return Array.from(fragment.querySelectorAll('figure[data-board-file]'))
     .map(readBoardMediaReference).filter(reference => reference !== null);
 }
@@ -82,6 +83,8 @@ export function sanitizeBoardRichText(html: string): string {
     FORBID_TAGS: FORBIDDEN_RICH_TEXT_TAGS,
     FORBID_ATTR: ['srcdoc'],
   });
+  // DOMPurify 는 입력을 파싱하지 못하면 null 을 준다 — 원문을 통과시키지 않고 빈 결과로 끝낸다.
+  if (!fragment) return '';
   const ownerDocument = fragment.ownerDocument;
   for (const element of fragment.querySelectorAll('[style]')) {
     const cleanStyle = sanitizeAllowedInlineStyle(element.getAttribute('style') ?? '');

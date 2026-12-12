@@ -101,7 +101,7 @@ describe('RichTextEditor 실제 미디어 입력', () => {
     const editor = await getEditor();
     const file = picture();
     if (path === 'drop') {
-      vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: 1, inside: -1 });
+      vi.spyOn(editor.view, 'posAtCoords').mockReturnValue({ pos: 1, inside: -1, affinity: 0 });
       fireEvent.drop(editor.view.dom, { dataTransfer: transfer([file]), clientX: 1, clientY: 1 });
     } else if (path === 'paste') {
       paste(editor, [file]);

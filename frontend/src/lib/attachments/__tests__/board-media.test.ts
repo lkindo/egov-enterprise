@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   BOARD_MEDIA_ACCEPT,
   createBoardMediaFile,
@@ -88,5 +88,18 @@ describe('게시판 본문 미디어 참조', () => {
     expect(cleaned).toContain('<p style="text-align:center">본문</p>');
     expect(cleaned).toContain('<a href="https://evil.test">Click</a>');
     expect(cleaned).not.toMatch(/<style|display:none|position:\s*fixed|z-index|<form|<input|<button/i);
+  });
+
+  it('소독기가 입력을 파싱하지 못해 null 을 주면 원문 대신 빈 결과를 낸다', async () => {
+    vi.resetModules();
+    vi.doMock('isomorphic-dompurify', () => ({ default: { sanitize: () => null } }));
+    try {
+      const fresh = await import('../board-media');
+      expect(fresh.getBoardMediaReferences(marker)).toEqual([]);
+      expect(fresh.sanitizeBoardRichText(`<p>본문</p>${marker}`)).toBe('');
+    } finally {
+      vi.doUnmock('isomorphic-dompurify');
+      vi.resetModules();
+    }
   });
 });

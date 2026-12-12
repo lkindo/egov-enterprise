@@ -42,6 +42,8 @@ export function sanitizePolicyHtml(html: string): string {
     FORBID_ATTR: ['srcdoc'],
     RETURN_DOM_FRAGMENT: true,
   });
+  // DOMPurify 는 입력을 파싱하지 못하면 null 을 준다 — 원문을 통과시키지 않고 빈 결과로 끝낸다.
+  if (!fragment) return '';
 
   const container = fragment.ownerDocument.createElement('div');
   container.appendChild(fragment);
