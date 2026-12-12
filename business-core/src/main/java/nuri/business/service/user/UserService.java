@@ -737,10 +737,17 @@ public class UserService extends BaseAbstractService {
                 List<User> users = findAllByLoginIdOrThrow(userIds);
                 users.forEach(user -> authorizationAdministration.authorizeProtectedAccountChange(user.getEsntlId()));
                 refreshAllForUpdate(users);
+                // 잠근 뒤 읽은 값으로 상태가 실제로 바뀌는 사람을 가른다 — 이미 그 상태인 사람을 함께 골라도 그 사람의 세션은 그대로다.
+                List<String> changedEsntlIds = users.stream()
+                                .filter(user -> !status.equals(user.getUserSttsCd()))
+                                .map(User::getEsntlId)
+                                .toList();
                 users.forEach(user -> user.updateStatus(status));
                 userRepository.saveAllAndFlush(users);
                 // 상태가 바뀌면(정지·탈퇴·승인 등) 그 전에 발급된 세션을 끊는다(V2_153) — 다시 활성으로 돌려도 옛 토큰은 되살아나지 않는다.
-                revokeSessions(users.stream().map(User::getEsntlId).toList());
+                if (!changedEsntlIds.isEmpty()) {
+                        revokeSessions(changedEsntlIds);
+                }
                 authorizationAdministration.protectLastManager(managerCount);
                 sensitiveAudit.recordMutation("ADMIN_STATUS_CHANGE", auditTargets(users.stream().map(User::getEsntlId).toList()));
         }

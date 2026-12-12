@@ -275,6 +275,28 @@ class ExternalHrApiControllerTest extends ControllerTestSupport {
         nuri.security.support.MethodPermissionContract.assertOperation(handler, "EXT_HR_CREATE", false);
     }
 
+    /**
+     * 외부인사 쓰기는 타인의 개인정보를 만들고 고치고 지운다. 서비스가 남기는 커밋 기록만으로는 거부된 시도·실패한 요청·요청 IP 가
+     * 원장에 없으므로, 핸들러 표지로 시도부터 남긴다. 공용 표지 시험은 외부인사가 빠진 구성에도 남으므로 이 기능의 시험이 본다.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "{1}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "createExternalHr, 외부인사 등록",
+            "updateExternalHr, 외부인사 수정",
+            "deleteExternalHr, 외부인사 삭제",
+    })
+    @DisplayName("등록·수정·삭제는 민감 작업 감사 원장에 시도부터 남는다")
+    void writesAreRecordedInTheSensitiveAuditLedger(String handlerName, String description) {
+        List<Method> handlers = java.util.Arrays.stream(ExternalHrApiController.class.getDeclaredMethods())
+                .filter(method -> method.getName().equals(handlerName))
+                .toList();
+
+        assertThat(handlers).as("ExternalHrApiController#" + handlerName).hasSize(1);
+        var marker = handlers.getFirst().getAnnotation(nuri.foundation.core.annotation.SensitiveOperation.class);
+        assertThat(marker).as("ExternalHrApiController#" + handlerName + " 의 민감 작업 표지").isNotNull();
+        assertThat(marker.value()).isEqualTo(description);
+    }
+
     // 수정·삭제 경로(복합키는 경로에 둘 다 싣는다).
     @Test
     @WithMockCustomUser(username = "admin", esntlId = "admin", role = "ADMIN")

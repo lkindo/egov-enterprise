@@ -49,6 +49,8 @@ async function clickLogoutAndAwaitServer(page: Page, logoutButton: Locator) {
         logoutButton.click(),
     ]);
     expect(logoutResponse.status(), '화면 서버의 로그아웃 요청이 끝나야 한다').toBe(200);
+    // HTTP 200 은 세 결과(confirmed·unconfirmed·not-requested)에 공통이다 — 평소의 로그아웃은 백엔드가 확인한 것까지 본다.
+    expect((await logoutResponse.json())?.data?.serverLogout, '백엔드 로그아웃이 확인돼야 한다').toBe('confirmed');
 }
 
 /**

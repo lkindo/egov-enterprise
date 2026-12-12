@@ -766,7 +766,7 @@ describe('POST /api/auth/logout', () => {
     const response = await logout(postRequest('/api/auth/logout', undefined, { cookie: 'accessToken=t' }));
 
     expect(response.status).toBe(200);
-    await expect(response.clone().json()).resolves.toEqual({ success: true, data: { cleared: true } });
+    await expect(response.clone().json()).resolves.toEqual({ success: true, data: { cleared: true, serverLogout: 'confirmed' } });
     expectClearedAuthCookies(response, true);
   });
 
@@ -791,7 +791,8 @@ describe('POST /api/auth/logout', () => {
 
     expect(mockedPost).not.toHaveBeenCalled();
     expect(response.status).toBe(200);
-    await expect(response.clone().json()).resolves.toEqual({ success: true, data: { cleared: true } });
+    // 서버에 요청하지 않았다는 것을 '확인됨'과 구분한다 — 대체된 세션의 정리는 새 로그인을 건드리지 않는다.
+    await expect(response.clone().json()).resolves.toEqual({ success: true, data: { cleared: true, serverLogout: 'not-requested' } });
     expectClearedAuthCookies(response, true);
   });
 
@@ -813,9 +814,10 @@ describe('POST /api/auth/logout', () => {
 
     // ⑤ 여기서 쿠키가 남으면 사용자는 로그아웃했다고 믿는데 세션이 살아 있다.
     expect(response.status).toBe(200);
+    // 쿠키는 지웠지만 서버 쪽 처리는 모른다 — 성공과 같은 응답을 주면 호출한 쪽이 둘을 가를 길이 없다.
     await expect(response.clone().json()).resolves.toEqual({
       success: true,
-      data: { cleared: true },
+      data: { cleared: true, serverLogout: 'unconfirmed' },
     });
     expectClearedAuthCookies(response, true);
     consoleError.mockRestore();
@@ -881,7 +883,8 @@ describe('POST /api/auth/logout', () => {
     const response = await logout(postRequest('/api/auth/logout', undefined, { cookie: 'accessToken=t' }));
     const body = await response.json();
 
-    expect(body).toEqual({ success: true, data: { cleared: true } });
+    // 생성 계약과 다른 본문은 서버 처리의 확인으로 치지 않는다.
+    expect(body).toEqual({ success: true, data: { cleared: true, serverLogout: 'unconfirmed' } });
     expect(JSON.stringify(body)).not.toContain(privateValue);
   });
 });
