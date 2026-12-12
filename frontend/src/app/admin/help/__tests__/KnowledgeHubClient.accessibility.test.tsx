@@ -208,4 +208,18 @@ describe('KnowledgeHubClient accessibility semantics', () => {
     render(<KnowledgeHubClient defaultTab="FAQ" />);
     expect(within(screen.getByRole('alert')).getByText('권한이 없습니다.')).toBeInTheDocument();
   });
+
+  it('정렬 버튼은 대형 필터 높이(--filter-control-h) 대신 기본 컨트롤 높이(--control-h)를 쓰고 라벨 아래 그룹으로 배치된다', () => {
+    render(<KnowledgeHubClient defaultTab="FAQ" />);
+
+    const sortGroup = screen.getByRole('group', { name: '문서 정렬' });
+    const latestButton = within(sortGroup).getByRole('button', { name: '최신순' });
+    const viewsButton = within(sortGroup).getByRole('button', { name: '조회순' });
+
+    expect(latestButton).toHaveClass('h-[var(--control-h)]');
+    expect(viewsButton).toHaveClass('h-[var(--control-h)]');
+    expect(latestButton).not.toHaveClass('h-[var(--filter-control-h)]');
+    expect(viewsButton).not.toHaveClass('h-[var(--filter-control-h)]');
+    expect(sortGroup.previousElementSibling).toHaveTextContent('정렬');
+  });
 });

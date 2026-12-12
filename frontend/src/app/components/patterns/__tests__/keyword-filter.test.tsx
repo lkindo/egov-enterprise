@@ -40,3 +40,15 @@ describe('KeywordFilter 좁은 폭', () => {
     expect(field).not.toHaveClass('min-w-0');
   });
 });
+
+describe('KeywordFilter 컨트롤 높이 균형', () => {
+  it('조회·초기화 단추는 입력칸(--control-h)과 같은 기본 크기를 사용한다', () => {
+    render(<KeywordFilter label="제목" value="" onSearch={() => undefined} />);
+
+    for (const name of ['조회', '초기화']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveClass('h-[var(--control-h)]');
+      expect(button).not.toHaveAttribute('data-size', 'sm');
+    }
+  });
+});

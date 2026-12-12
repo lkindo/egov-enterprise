@@ -233,7 +233,7 @@ export default function AddressBookListClient({ dataPromise, initialParams }: Ad
               placeholder="주소록 명칭으로 검색"
             />
           </div>
-          <Button type="submit" size="sm">검색</Button>
+          <Button type="submit">검색</Button>
         </form>
       }
       toolbarActions={
