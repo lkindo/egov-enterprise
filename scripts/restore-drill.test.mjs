@@ -338,6 +338,11 @@ test('지속 배포 서버의 백업은 가동본과 실행 중인 형상이 어
   f.running(f.older); f.checkout(f.newer);
   refused(f.backup(f.deployState), /체크아웃\([0-9a-f]{40}\)이 가동 중인 릴리스\([0-9a-f]{40}\)와 다릅니다/u);
 
+  // 기록의 커밋과 그 이미지의 revision 라벨이 다르면 기록을 믿지 않는다.
+  f.checkout(f.older);
+  f.state({ current: { ...f.older, revision: f.newer.revision }, previous: null, highWater: f.newer.revision });
+  refused(f.backup(f.deployState), /배포 기록의 커밋\([0-9a-f]{40}\)과 이미지의 revision 라벨\([0-9a-f]{40}\)이 다릅니다/u);
+
   // 가동본의 이미지가 로컬에 없으면 받으려 하고(여기서는 받아지지 않는다), 그 이미지로 대조하지 못하면 멈춘다.
   f.images(f.older); f.running(f.newer); f.checkout(f.newer);
   f.state({ current: f.newer, previous: f.older, highWater: f.newer.revision });
