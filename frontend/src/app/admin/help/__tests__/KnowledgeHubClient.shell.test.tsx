@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BookOpen } from 'lucide-react';
@@ -9,7 +9,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
  * 여기서는 레지스트리를 가짜 기여로 바꿔 셸이 하는 일만 본다. 실제 커뮤니티 탭은 커뮤니티 디렉터리의 시험이 실제 레지스트리로 본다.
  */
 
-const mocks = vi.hoisted(() => ({ search: '', getArticles: vi.fn(), getHotArticles: vi.fn(), getStats: vi.fn(), tabs: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({ search: '', getArticles: vi.fn(), getHotArticles: vi.fn(), getStats: vi.fn(), getBoardMeta: vi.fn(), tabs: [] as unknown[] }));
+const boardMeta = (bbsId: string, inUse = true) => ({ bbsId, bbsTtl: '시험 게시판', inUse, requiredEditPermissions: [], prvtPstPlcyCd: 'NONE' });
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -21,11 +22,7 @@ vi.mock('@/contexts/AuthContext', () => {
   return { useAuth: auth, useOptionalAuth: auth };
 });
 // [2026-10-26 ADR-0043] 허브는 열린 탭 게시판의 사용자용 메타를 읽는다(글쓰기 판정·실제 게시판 이름) — 실제 요청을 보내지 않게 대역을 둔다.
-vi.mock('@/services/business/user/board/BoardUserService', () => ({
-  boardUserService: {
-    getBoardMeta: async (bbsId: string) => ({ bbsId, bbsTtl: '시험 게시판', inUse: true, requiredEditPermissions: [], prvtPstPlcyCd: 'NONE' }),
-  },
-}));
+vi.mock('@/services/business/user/board/BoardUserService', () => ({ boardUserService: { getBoardMeta: mocks.getBoardMeta } }));
 vi.mock('@/services/business/knowledge/knowledgeService', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/services/business/knowledge/knowledgeService')>()),
   knowledgeService: { getArticles: mocks.getArticles, getHotArticles: mocks.getHotArticles, getStats: mocks.getStats },
@@ -52,6 +49,7 @@ beforeEach(() => {
   mocks.getArticles.mockResolvedValue({ list: [], total: 0 });
   mocks.getHotArticles.mockResolvedValue({ list: [] });
   mocks.getStats.mockResolvedValue({});
+  mocks.getBoardMeta.mockImplementation(async (bbsId: string) => boardMeta(bbsId));
   // 대역 모듈이 같은 배열을 들고 있어 제자리에서 바꾼다. 레지스트리는 지식 허브 전용이라(GAP-SLOT-001) 다른 허브의 탭이 섞일 수 없다.
   mocks.tabs.splice(0, Infinity, tab('LOUNGE', 50, '라운지', 'BBSMSTR_LOUNGE'), tab('CLUB', 40, '동호회', 'BBSMSTR_CLUB'));
 });
@@ -79,6 +77,35 @@ describe('지식 허브 게시판 셸', () => {
     mocks.tabs.splice(0, Infinity);
     renderHub('tab=COMMUNITY');
     expect(tabNames()).toEqual([['위키', 'true'], ['자주 묻는 질문', 'false'], ['질의응답', 'false']]);
+  });
+
+  // 사용 안 함 게시판의 통계는 서버가 운영자에게도 404 로 닫는다 — 조회하면 늘 실패하는 '다시 시도'만 남는다.
+  it('사용 안 함 게시판은 이용 현황을 조회하지 않고, 실패·다시 시도 대신 이유를 말한다', async () => {
+    mocks.getBoardMeta.mockImplementation(async (bbsId: string) => boardMeta(bbsId, false));
+    renderHub('');
+    const statsPanel = screen.getByText('게시판 이용 현황').closest('details') as HTMLElement;
+
+    expect(await within(statsPanel).findByText('사용 안 함 게시판은 이용 현황을 제공하지 않습니다.')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.getHotArticles).toHaveBeenCalled());
+    expect(mocks.getStats).not.toHaveBeenCalled();
+    expect(within(statsPanel).queryByText('조회 실패')).toBeNull();
+    expect(within(statsPanel).queryByRole('button', { name: '다시 시도' })).toBeNull();
+  });
+
+  it('게시판 메타를 받는 동안에는 이용 현황을 조회하지 않고 불러오는 중이라고 말한 뒤, 사용 중이면 조회한다', async () => {
+    let settle!: (meta: ReturnType<typeof boardMeta>) => void;
+    mocks.getBoardMeta.mockImplementation(() => new Promise((resolve) => { settle = resolve; }));
+    mocks.getStats.mockResolvedValue({ totalArticles: 12, totalViews: 34, topContributor: '기여자' });
+    renderHub('');
+    const statsPanel = screen.getByText('게시판 이용 현황').closest('details') as HTMLElement;
+
+    await waitFor(() => expect(mocks.getHotArticles).toHaveBeenCalled());
+    expect(within(statsPanel).getAllByText('불러오는 중…')).toHaveLength(3);
+    expect(mocks.getStats).not.toHaveBeenCalled();
+
+    await act(async () => { settle(boardMeta('BBSMSTR_WIKI')); });
+    expect(await within(statsPanel).findByText('기여자')).toBeInTheDocument();
+    expect(mocks.getStats).toHaveBeenCalledTimes(1);
   });
 
   // 앱 QueryClient 는 데이터 없는 첫 조회의 5xx 를 오류 경계로 올린다. 인기 문서·통계는 패널 안에서 실패를 말하는 보조 조회라

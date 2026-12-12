@@ -151,6 +151,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   const {
     data: boardMeta,
     isPending: isBoardMetaPending,
+    isLoading: isBoardMetaLoading,
   } = useQuery({
     // 키는 이용 목록·상세·작성 화면의 메타(boardMasterQueryOptions.meta)와 같다 — 설정 저장 뒤 invalidateBoardCaches 가 함께 다시 읽는다.
     queryKey: boardMasterKeys.meta(currentBbsId),
@@ -216,11 +217,16 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
     throwOnError: false,
   });
 
-  const { data: statsData, isError: isStatsError, isLoading: isStatsLoading, refetch: refetchStats } = useQuery({
+  // 사용 안 함 게시판의 이용 현황은 서버가 운영자에게도 주지 않는다(404). 메타로 그 사실을 알면 조회를 시작하지 않고 패널이 이유를 말한다 —
+  //   '조회 실패'와 늘 실패하는 '다시 시도'를 보이지 않는다. 메타를 받는 동안에는 기다리고, 메타를 받지 못했으면 종전대로 조회한다.
+  const statsUnavailable = boardMeta?.inUse === false;
+  const { data: statsData, isError: isStatsError, isLoading: isStatsQueryLoading, refetch: refetchStats } = useQuery({
     queryKey: [...knowledgeKeys.statsRoot, activeCategory],
     queryFn: () => knowledgeService.getStats(currentBbsId),
+    enabled: !isBoardMetaLoading && !statsUnavailable,
     throwOnError: false,
   });
+  const isStatsLoading = isStatsQueryLoading || isBoardMetaLoading;
 
   // [2026-09-26 DIP B5 F10] 최근 활동은 기본 목록(최신순 1쪽)과 같은 조회다 — 같은 키를 써서 한 번만 요청한다.
   //   종전에는 기본 화면에서 같은 게시판을 두 번 불렀다. 검색·정렬·쪽을 바꿔도 피드는 기본 목록에 머문다.
@@ -503,6 +509,12 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
 
         <details className="rounded-md border border-border bg-card">
           <summary className="cursor-pointer px-[var(--filter-pad)] py-2 text-[length:var(--font-size-body)] font-semibold">게시판 이용 현황</summary>
+          {statsUnavailable ? (
+            <p className="border-t border-border p-[var(--filter-pad)] text-[length:var(--font-size-body)] text-muted-foreground">
+              사용 안 함 게시판은 이용 현황을 제공하지 않습니다.
+            </p>
+          ) : (
+          <>
           {/* 백엔드 /boards/{bbsId}/stats 실측값만 표기한다.
    종전의 '+12% Critical' 류 증감 배지는 산출 근거가 없어 제거했다. */}
           <div className="grid grid-cols-1 gap-2 border-t border-border p-[var(--filter-pad)] sm:grid-cols-3">
@@ -540,6 +552,8 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
               </Button>
             </div>
           ) : null}
+          </>
+          )}
         </details>
       </WorkListPage>
 
