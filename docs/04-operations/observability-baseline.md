@@ -35,6 +35,9 @@ SPRING_PROFILES_ACTIVE: prod,json-logs
 - 형식은 ECS(Elastic Common Schema)이며 MDC 의 `traceId`·`spanId` 가 함께 실린다. `logging.structured.format.console`
   에 `logstash`·`gelf` 를 주면 그 형식을 쓴다.
 - `prod` 를 빼지 않는다. `ConfigSafetyLinterTest` 가 운영 오버레이에 `prod` 가 있는지 검사한다.
+- 서버에 있는 `docker-compose.prod.yml` 을 제자리에서 고치지 않는다. [지속 배포](continuous-deploy.md)를 쓰는 서버는 수신기가 배포마다 체크아웃을
+  그 릴리스 커밋으로 되돌려 고친 줄이 사라지고, 그 전까지는 [정기 백업](backup-and-restore-runbook.md)이 두 compose 파일이 커밋과 다르다는 이유로 멈춘다.
+  저장소에서 커밋으로 바꿔 릴리스하거나, 서버 overlay(`DEPLOY_COMPOSE_OVERLAY`)의 `api.environment` 에 같은 줄을 둔다.
 - 프로파일 이름을 잘못 적으면 **텍스트 로그로 남는다**. 로그가 사라지는 실패는 나지 않는다. 켠 뒤 `docker logs` 첫 줄이 `{` 로 시작하는지 확인한다.
 - 환경변수 값으로 형식을 고르게 하지 않은 이유는 [logback-spring.xml](../../api-server/src/main/resources/logback-spring.xml) 머리주석에 있다.
   logback 은 값으로 appender 를 고를 수 없어, 오타가 나면 로그를 통째로 잃는 설계가 된다.
