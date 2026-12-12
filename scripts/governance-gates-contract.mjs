@@ -356,28 +356,48 @@ export function validateCriticalMutationTargets(scopes) {
   });
 }
 
+/**
+ * CI 가 실제로 돌리는 PIT 범위를 읽는다. 범위 목록의 정본은 ci.yml 행렬 하나이고 원장은 사본을 두지 않는다 — 원장이 정하는 것은
+ * 읽을 소스 잡(selector.sourceJobIds, required-check 매니페스트와 정확히 같아야 한다)뿐이다. 한 잡만 읽으면 다른 잡의 범위가 통째로
+ * 사라져도 보이지 않으므로 선언한 잡 전부를 읽어 합친다.
+ */
+function readMutationMatrixScopes(selector, repoRoot, snapshot) {
+  const workflowPath = path.join(repoRoot, '.github', 'workflows', 'ci.yml');
+  if (!snapshot.isFile(workflowPath)) return { scopes: [], errors: ['CI workflow is missing'] };
+  const workflow = snapshot.read(workflowPath);
+  const scopes = [];
+  const errors = [];
+  for (const job of Array.isArray(selector?.sourceJobIds) ? selector.sourceJobIds : []) {
+    const parsed = parseMutationScopeMatrix(workflow, job);
+    errors.push(...parsed.errors);
+    for (const entry of parsed.scopes) {
+      if (scopes.some(({ scope }) => scope === entry.scope)) {
+        errors.push(`duplicate CI mutation matrix scope '${entry.scope}'`);
+      } else {
+        scopes.push({ ...entry, job });
+      }
+    }
+  }
+  return { scopes, errors };
+}
+
+const isMutationMatrixCatalog = (set) => set?.selector?.type === 'required-check-aggregate'
+  && set.selector.context === 'mutation-test';
+
 function validateMutationScopeCatalog(selector, repoRoot, errors, setLabel, snapshot) {
-  const expected = selector.matrixScopes;
-  // 범위 목록은 원장이 정하고 아래에서 ci.yml 과 양방향으로 대조한다. 범위 수를 못 박는 곳은 계약 시험 한 곳이다.
-  if (!Array.isArray(expected) || expected.length === 0) {
+  if (selector.matrixScopes !== undefined) {
+    errors.push(`${setLabel}: PIT scopes are read from the ci.yml matrix — the registry must not keep a copy`);
+  }
+  const { scopes, errors: readErrors } = readMutationMatrixScopes(selector, repoRoot, snapshot);
+  errors.push(...readErrors.map((error) => `${setLabel}: ${error}`));
+  // 범위 수를 못 박는 곳은 계약 시험 한 곳이다. 여기서는 읽힌 범위가 하나도 없는 상태만 막는다.
+  if (scopes.length === 0) {
     errors.push(`${setLabel}: PIT matrix catalog must be a non-empty scope list`);
     return;
   }
-  errors.push(...validateCriticalMutationTargets(expected).map(error => `${setLabel}: ${error}`));
+  errors.push(...validateCriticalMutationTargets(scopes).map(error => `${setLabel}: ${error}`));
 
-  const expectedByScope = new Map();
-  for (const entry of expected) {
-    const fields = ['scope', 'gradle', 'classes', 'tests'];
-    if (fields.some((field) => typeof entry?.[field] !== 'string' || entry[field].trim() === '')) {
-      errors.push(`${setLabel}: PIT matrix entries require scope, gradle, classes, and tests`);
-      continue;
-    }
-    if (expectedByScope.has(entry.scope)) {
-      errors.push(`${setLabel}: duplicate PIT matrix scope '${entry.scope}'`);
-      continue;
-    }
-    expectedByScope.set(entry.scope, entry);
-
+  for (const entry of scopes) {
     const gradleMatch = /^:([a-z0-9-]+):pitest$/.exec(entry.gradle);
     if (!gradleMatch) {
       errors.push(`${setLabel}: PIT scope ${entry.scope} has invalid Gradle task '${entry.gradle}'`);
@@ -398,58 +418,6 @@ function validateMutationScopeCatalog(selector, repoRoot, errors, setLabel, snap
       }
     }
   }
-
-  // 스코프가 두 잡에 나뉘어 산다. 원장이 선언한 소유 잡 전부를 읽어 union 으로 대조하고,
-  //   각 항목이 **선언한 잡에 실제로 있는지**까지 본다 — 한 잡만 읽으면 다른 잡의 스코프가 통째로
-  //   사라져도 양방향 exact-match 가 둘 다 초록이 된다.
-  const workflowPath = path.join(repoRoot, '.github', 'workflows', 'ci.yml');
-  const declaredJobs = [...new Set(expected
-    .map((entry) => (typeof entry?.job === 'string' ? entry.job : ''))
-    .filter((job) => job !== ''))];
-  if (declaredJobs.length === 0) {
-    errors.push(`${setLabel}: PIT matrix entries must declare an owning job`);
-  }
-  const workflowSource = snapshot.isFile(workflowPath) ? snapshot.read(workflowPath) : null;
-  const actualByScope = new Map();
-  if (workflowSource === null) {
-    errors.push(`${setLabel}: CI workflow is missing`);
-  } else {
-    for (const jobName of declaredJobs) {
-      const parsed = parseMutationScopeMatrix(workflowSource, jobName);
-      errors.push(...parsed.errors.map((error) => `${setLabel}: ${error}`));
-      for (const entry of parsed.scopes) {
-        if (actualByScope.has(entry.scope)) {
-          errors.push(`${setLabel}: duplicate CI mutation matrix scope '${entry.scope}'`);
-        } else {
-          actualByScope.set(entry.scope, { ...entry, job: jobName });
-        }
-      }
-    }
-  }
-  for (const entry of expected) {
-    if (typeof entry?.scope !== 'string') continue;
-    const actual = actualByScope.get(entry.scope);
-    if (actual && actual.job !== entry.job) {
-      errors.push(`${setLabel}: PIT scope ${entry.scope} is declared under '${entry.job}' but runs in '${actual.job}'`);
-    }
-  }
-  for (const [scope, expectedEntry] of expectedByScope) {
-    const actualEntry = actualByScope.get(scope);
-    if (!actualEntry) {
-      errors.push(`${setLabel}: PIT matrix scope '${scope}' is missing from ci.yml`);
-      continue;
-    }
-    for (const field of ['gradle', 'classes', 'tests']) {
-      if (actualEntry[field] !== expectedEntry[field]) {
-        errors.push(`${setLabel}: PIT matrix scope '${scope}' field '${field}' differs between registry and ci.yml`);
-      }
-    }
-  }
-  for (const scope of actualByScope.keys()) {
-    if (!expectedByScope.has(scope)) {
-      errors.push(`${setLabel}: unregistered CI mutation matrix scope '${scope}'`);
-    }
-  }
 }
 
 /**
@@ -465,12 +433,13 @@ function validateMutationScopeFloors({ registry, ratchet, repoRoot, snapshot, er
     errors.push(`${id}: scopeFloors must be an object keyed by PIT scope`);
     return;
   }
-  const catalogs = (registry?.gateSets ?? []).filter((set) => Array.isArray(set?.selector?.matrixScopes));
+  const catalogs = (registry?.gateSets ?? []).filter(isMutationMatrixCatalog);
   if (catalogs.length !== 1) {
     errors.push(`${id}: scope floors need exactly one PIT matrix catalog`);
     return;
   }
-  const registered = new Map(catalogs[0].selector.matrixScopes.map((entry) => [entry?.scope, entry?.job]));
+  const registered = new Map(readMutationMatrixScopes(catalogs[0].selector, repoRoot, snapshot).scopes
+    .map((entry) => [entry.scope, entry.job]));
   const minimum = ratchet.current;
   for (const [scope, floor] of Object.entries(floors)) {
     if (!registered.has(scope)) errors.push(`${id}: scope floor '${scope}' is not a registered PIT matrix scope`);
@@ -1938,12 +1907,12 @@ function validateMinimumPopulation({ currentInclude, baselineInclude, currentExc
 }
 
 function validatePitMatrixExclusions({ matrixSet, excludedClasses, repoRoot, label, errors, snapshot }) {
-  if (!matrixSet || !Array.isArray(matrixSet.selector?.matrixScopes)) {
+  if (!isMutationMatrixCatalog(matrixSet)) {
     errors.push(`${label}: matrixGateSetId does not resolve to a PIT matrix catalog`);
     return;
   }
   const reported = new Set();
-  for (const scope of matrixSet.selector.matrixScopes) {
+  for (const scope of readMutationMatrixScopes(matrixSet.selector, repoRoot, snapshot).scopes) {
     const gradleMatch = /^:([a-z0-9-]+):pitest$/.exec(scope.gradle ?? '');
     if (!gradleMatch) continue;
     const classes = snapshot.javaClassNames(path.join(repoRoot, gradleMatch[1], 'src', 'main', 'java'));
