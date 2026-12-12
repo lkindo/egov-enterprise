@@ -11,7 +11,9 @@ import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,15 +25,23 @@ public class AdministCodeService {
     /** 조상 사슬 순회 상한 — 깨진 데이터에서도 멈춘다. */
     private static final int MAX_HIERARCHY_DEPTH = 50;
 
+    /**
+     * 목록의 순서. 정렬 없는 쪽 나누기는 쪽 사이 순서가 정해지지 않아 같은 코드가 두 쪽에 나오거나 빠질 수 있다 —
+     * 받은 정렬 뒤에 코드(고유키)를 붙여 순서를 고정한다.
+     */
+    private static final Sort LIST_ORDER = Sort.by(Sort.Direction.ASC, "admdstCd");
+
 
     private final AdministCodeRepository administCodeRepository;
 
     public Page<AdministCodeDto> getAdministCodeList(String searchWrd, Pageable pageable) {
+        Pageable ordered = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                pageable.getSort().and(LIST_ORDER));
         Page<AdministCode> entities;
         if (searchWrd != null && !searchWrd.isEmpty()) {
-            entities = administCodeRepository.findByAdmdstZoneNmContaining(searchWrd, pageable);
+            entities = administCodeRepository.findByAdmdstZoneNmContaining(searchWrd, ordered);
         } else {
-            entities = administCodeRepository.findAll(pageable);
+            entities = administCodeRepository.findAll(ordered);
         }
         return entities.map(this::convertToDto);
     }
@@ -76,7 +86,8 @@ public class AdministCodeService {
         administCodeRepository.lockHierarchy();
 
         AdministCode entity = administCodeRepository.findById(code)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다: " + code));
+                .orElseThrow(() -> new BusinessException(
+                        CodeErrorCode.CODE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다: " + code));
         // 화면이 읽은 버전과 대조한다 — 다르면 다른 관리자가 먼저 고친 것이다(409, V2_155).
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         assertHierarchy(code, dto.getUpAdmdstCd(), entity.getUpAdmdstCd());

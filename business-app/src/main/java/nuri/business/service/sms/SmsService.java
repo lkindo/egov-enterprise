@@ -115,9 +115,12 @@ public class SmsService {
 
     public SmsResponseDto getSms(Long smsTrsmSn) {
         log.debug("Fetching SMS details for transmission serial number: {}", smsTrsmSn);
-        return smsRepository.findById(Objects.requireNonNull(smsTrsmSn))
+        SmsResponseDto dto = smsRepository.findById(Objects.requireNonNull(smsTrsmSn))
                 .map(this::toResponseDto)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
+        // 목록과 같은 수신자 결과 수를 싣는다 — 단건만 비면 같은 발송이 목록과 다르게 읽힌다.
+        attachResultCounts(List.of(dto));
+        return dto;
     }
 
     private SmsResponseDto toResponseDto(Sms sms) {

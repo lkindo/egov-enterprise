@@ -166,13 +166,14 @@ public class CommonCodeService extends BaseAbstractService {
         public void insertCmmnClCode(@NonNull CmmnClCodeDto dto) {
                 SecurityUtil.assertPermission("CODE_CREATE");
 
-                if (commonCodeCategoryRepository
-                                .existsById(required(dto.getClsfCd(), "dto.getClsfCd() 는 null 일 수 없습니다"))) {
+                // 식별자와 이름은 빈 문자열·공백만으로도 받지 않는다(400) — DTO 는 길이만 재고 이름 열에는 NOT NULL 이 없다.
+                String clsfCd = notBlank(dto.getClsfCd(), "dto.getClsfCd() 는 비어 있을 수 없습니다");
+                if (commonCodeCategoryRepository.existsById(clsfCd)) {
                         throw new BusinessException(CodeErrorCode.DUPLICATE_CODE);
                 }
                 CommonCodeCategory entity = CommonCodeCategory.builder()
-                                .clsfCd(required(dto.getClsfCd(), "dto.getClsfCd() 는 null 일 수 없습니다"))
-                                .clsfCdNm(required(dto.getClsfCdNm(), "dto.getClsfCdNm() 는 null 일 수 없습니다"))
+                                .clsfCd(clsfCd)
+                                .clsfCdNm(notBlank(dto.getClsfCdNm(), "dto.getClsfCdNm() 는 비어 있을 수 없습니다"))
                                 .clsfCdExpln(dto.getClsfCdExpln())
                                 .useYn(dto.getUseYn())
                                 .build();
@@ -192,7 +193,7 @@ public class CommonCodeService extends BaseAbstractService {
                 // 화면이 읽은 버전과 다르면 다른 사람이 먼저 고친 것이다 — 덮지 않고 409 로 알린다.
                 EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
                 String bfrNm = entity.getClsfCdNm(), bfrExpln = entity.getClsfCdExpln(), bfrUse = entity.getUseYn();
-                entity.update(required(dto.getClsfCdNm(), "dto.getClsfCdNm() 는 null 일 수 없습니다"),
+                entity.update(notBlank(dto.getClsfCdNm(), "dto.getClsfCdNm() 는 비어 있을 수 없습니다"),
                                 dto.getClsfCdExpln(),
                                 dto.getUseYn(),
                                 dto.getLastMdfrId());
@@ -265,8 +266,8 @@ public class CommonCodeService extends BaseAbstractService {
         public void insertCmmnCode(@NonNull CmmnCodeDto dto) {
                 SecurityUtil.assertPermission("CODE_CREATE");
 
-                if (commonCodeGroupRepository
-                                .existsById(required(dto.getCdId(), "dto.getCdId() 는 null 일 수 없습니다"))) {
+                String cdId = notBlank(dto.getCdId(), "dto.getCdId() 는 비어 있을 수 없습니다");
+                if (commonCodeGroupRepository.existsById(cdId)) {
                         throw new BusinessException(CodeErrorCode.DUPLICATE_CODE);
                 }
                 // 소속 분류가 실제로 있어야 한다 — 일괄 계층 저장(updateCmmnCodeHierarchy)과 같은 검사다. tb_com_cd.clsf_cd
@@ -277,10 +278,10 @@ public class CommonCodeService extends BaseAbstractService {
                                         "상위 분류코드가 존재하지 않습니다: " + clsfCd);
                 }
                 CommonCodeGroup entity = CommonCodeGroup.builder()
-                                .cdId(required(dto.getCdId(), "dto.getCdId() 는 null 일 수 없습니다"))
-                                .cdIdNm(required(dto.getCdIdNm(), "dto.getCdIdNm() 는 null 일 수 없습니다"))
+                                .cdId(cdId)
+                                .cdIdNm(notBlank(dto.getCdIdNm(), "dto.getCdIdNm() 는 비어 있을 수 없습니다"))
                                 .cdIdExpln(dto.getCdIdExpln())
-                                .clsfCd(required(dto.getClsfCd(), "dto.getClsfCd() 는 null 일 수 없습니다"))
+                                .clsfCd(clsfCd)
                                 .useYn(dto.getUseYn())
                                 .build();
                 commonCodeGroupRepository.insert(required(entity, "entity 는 null 일 수 없습니다"));
@@ -298,7 +299,7 @@ public class CommonCodeService extends BaseAbstractService {
                                 .orElseThrow(() -> groupNotFound(dto.getCdId()));
                 EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
                 String bfrNm = entity.getCdIdNm(), bfrExpln = entity.getCdIdExpln(), bfrUse = entity.getUseYn();
-                entity.update(required(dto.getCdIdNm(), "dto.getCdIdNm() 는 null 일 수 없습니다"),
+                entity.update(notBlank(dto.getCdIdNm(), "dto.getCdIdNm() 는 비어 있을 수 없습니다"),
                                 dto.getCdIdExpln(),
                                 dto.getUseYn(),
                                 dto.getLastMdfrId());
@@ -476,17 +477,21 @@ public class CommonCodeService extends BaseAbstractService {
         public void insertCmmnDetailCode(@NonNull CmmnDetailCodeDto dto) {
                 SecurityUtil.assertPermission("CODE_CREATE");
 
-                if (commonCodeRepository
-                                .existsById(required(
-                                                new nuri.business.domain.code.CommonCodeId(
-                                                                dto.getCdId(), dto.getDtlCd()),
-                                                "CommonCodeId 는 null 일 수 없습니다"))) {
+                String cdId = notBlank(dto.getCdId(), "dto.getCdId() 는 비어 있을 수 없습니다");
+                String dtlCd = notBlank(dto.getDtlCd(), "dto.getDtlCd() 는 비어 있을 수 없습니다");
+                if (commonCodeRepository.existsById(new nuri.business.domain.code.CommonCodeId(cdId, dtlCd))) {
                         throw new BusinessException(CodeErrorCode.DUPLICATE_CODE);
                 }
+                // 소속 그룹이 실제로 있어야 한다 — 그룹 등록이 분류를 확인하는 것과 같은 검사다. 없는 그룹이면 외래키 위반으로
+                //   넘기지 않고 404 로 알린다.
+                if (!commonCodeGroupRepository.existsById(cdId)) {
+                        throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND,
+                                        "상위 코드그룹이 존재하지 않습니다: " + cdId);
+                }
                 CommonCode entity = CommonCode.builder()
-                                .cdId(required(dto.getCdId(), "dto.getCdId() 는 null 일 수 없습니다"))
-                                .dtlCd(required(dto.getDtlCd(), "dto.getDtlCd() 는 null 일 수 없습니다"))
-                                .dtlCdNm(required(dto.getDtlCdNm(), "dto.getDtlCdNm() 는 null 일 수 없습니다"))
+                                .cdId(cdId)
+                                .dtlCd(dtlCd)
+                                .dtlCdNm(notBlank(dto.getDtlCdNm(), "dto.getDtlCdNm() 는 비어 있을 수 없습니다"))
                                 .dtlCdExpln(dto.getDtlCdExpln())
                                 .useYn(dto.getUseYn())
                                 .build();
@@ -508,7 +513,7 @@ public class CommonCodeService extends BaseAbstractService {
                                 .orElseThrow(() -> detailNotFound(dto.getCdId(), dto.getDtlCd()));
                 EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
                 String bfrNm = entity.getDtlCdNm(), bfrExpln = entity.getDtlCdExpln(), bfrUse = entity.getUseYn();
-                entity.update(required(dto.getDtlCdNm(), "dto.getDtlCdNm() 는 null 일 수 없습니다"),
+                entity.update(notBlank(dto.getDtlCdNm(), "dto.getDtlCdNm() 는 비어 있을 수 없습니다"),
                                 dto.getDtlCdExpln(),
                                 dto.getUseYn(),
                                 dto.getLastMdfrId());

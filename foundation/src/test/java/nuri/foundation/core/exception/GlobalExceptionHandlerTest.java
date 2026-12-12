@@ -299,6 +299,28 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("낙관 잠금 충돌은 스택 없이 경고로 남긴다 — 두 저장이 겹친 정상 흐름이라 오류 경보를 울리지 않는다")
+    void optimisticLockConflictIsLoggedAsWarningWithoutStackTrace() {
+        ch.qos.logback.classic.Logger logger =
+                (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
+        ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender =
+                new ch.qos.logback.core.read.ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        try {
+            handler.handleOptimisticLockingFailureException(new OptimisticLockingFailureException("Lock Failed"));
+        } finally {
+            logger.detachAppender(appender);
+        }
+
+        assertEquals(1, appender.list.size());
+        ch.qos.logback.classic.spi.ILoggingEvent event = appender.list.get(0);
+        assertEquals(ch.qos.logback.classic.Level.WARN, event.getLevel());
+        assertNull(event.getThrowableProxy(), "스택을 싣지 않는다");
+        assertTrue(event.getFormattedMessage().contains("OptimisticLockingFailureException"));
+    }
+
+    @Test
     @DisplayName("IllegalArgumentException 은 예외 문구를 응답에 싣지 않는다")
     void testHandleIllegalArgumentException() {
         IllegalArgumentException ex = new IllegalArgumentException("No enum constant nuri.business.domain.Example.X");

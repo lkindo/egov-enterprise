@@ -2967,7 +2967,10 @@ export interface paths {
         /** 상세코드 목록 조회 */
         get: operations["getDetailCodeList"];
         put?: never;
-        /** 상세코드 등록 */
+        /**
+         * 상세코드 등록
+         * @description 상세코드가 속할 코드그룹(cdId)이 먼저 등록돼 있어야 합니다.
+         */
         post: operations["createDetailCode"];
         delete?: never;
         options?: never;
@@ -4446,7 +4449,7 @@ export interface paths {
         };
         /**
          * 신청 가능한 행사 목록
-         * @description 마감일(없으면 행사 시작일)이 오늘이거나 그 뒤인 행사입니다. 정원·자리 수·신청을 받는지·내 신청 상태를 함께 싣습니다.
+         * @description 신청 마감일이 오늘이거나 그 뒤인 행사와, 내가 신청한 적이 있고 아직 끝나지 않은 행사입니다. 마감일을 정하지 않은 행사는 내 신청이 있을 때만 나옵니다. 정원·자리 수·신청을 받는지·내 신청 상태를 함께 싣습니다.
          */
         get: operations["getOpenEvents"];
         put?: never;
@@ -21960,7 +21963,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
+            /** @description 수정 성공 */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -21996,7 +21999,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponseVoid"];
                 };
             };
-            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
+            /** @description 수정할 행정구역 코드가 없음(CD02), 또는 요청에 지정한 상위 행정구역 코드가 없음(C007) (code: CD02/C007) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -31192,7 +31195,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Created */
+            /** @description 등록 성공 — 새 상세코드의 코드 ID 와 상세코드 */
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -31221,6 +31224,15 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponseVoid"];
+                };
+            };
+            /** @description 상세코드가 속할 코드그룹(cdId)이 없음 (code: C007) */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

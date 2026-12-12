@@ -35,8 +35,8 @@ export const CODE_DETAIL_FIELD_LABELS = {
 /**
  * 코드 분류(cluster) 폼.
  *
- * 서버 DTO(CmmnClCodeDto)는 clsfCd·clsfCdNm 을 @Size 로만 제한하지만, 둘 다 비면
- * insertCmmnClCode 의 required(...) 가 500 계열로 죽는다. 화면에서 먼저 막는다.
+ * 서버 DTO(CmmnClCodeDto)는 clsfCd·clsfCdNm 을 @Size 로만 제한하고, 비어 있으면(빈 문자열·공백 포함)
+ * 서비스가 어느 칸인지 알리지 않는 400 으로 거절한다. 화면에서 먼저 막아 빈 칸을 짚어 준다.
  */
 export const codeClusterFormSchema = CmmnClCodeDtoSchema.extend({
  clsfCd: CmmnClCodeDtoSchema.shape.clsfCd
