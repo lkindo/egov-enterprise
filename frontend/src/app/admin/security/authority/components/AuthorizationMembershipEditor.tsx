@@ -15,12 +15,17 @@ import { Button } from '@/components/ui/button';
 import { AuthorizationEffectivePermissions } from './AuthorizationEffectivePermissions';
 import { UserMenuPreviewDialog } from './UserMenuPreviewDialog';
 
-export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, readFailed, onRefresh, userName, onFixMenu }: {
+export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, readFailed, onRefresh, onReloadSnapshot, userName, onFixMenu }: {
   snapshot: AuthorizationMembership; groups: AuthorizationGroupSummary[];
   refreshing: boolean;
   /** 마지막 다시 읽기가 실패했다 — 든 배정이 최신인지 알 수 없어 저장을 잠근다. 편집기는 남아 고른 그룹을 지킨다. */
   readFailed: boolean;
   onRefresh: () => Promise<unknown>;
+  /**
+   * 이 사용자의 배정만 다시 읽는다(409 뒤). 권한 조회 전체를 무효화하지 않는다 — 응답이 그룹 탭이나 다른 화면으로 옮긴 뒤에 오면
+   * 그때 열린 그룹 상세·카탈로그가 다시 읽히고, 그 조회가 실패하면 저장하지 않은 그룹 초안이 내려간다.
+   */
+  onReloadSnapshot: () => Promise<unknown>;
   /** 메뉴 미리보기 제목에 쓰는 사용자 이름. */
   userName?: string;
   /** 메뉴 미리보기의 '고치기' — 고칠 그룹의 화면별 권한 줄로 간다(허브 안 상태 전환). */
@@ -53,7 +58,7 @@ export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, re
       toast(extractErrorMessage(error, '사용자 그룹을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error');
       // 409 는 다른 관리자가 먼저 바꾼 것이다 — 배정을 다시 읽으면 기준 버전이 바뀌어 저장이 막히고 '최신 정보 적용' 안내가 보인다.
       //   다시 읽기가 끝날 때까지 잠금을 쥔다. 먼저 풀면 그 사이 누른 저장이 옛 버전을 또 보낸다.
-      if (isConflictError(error)) await onRefresh().catch(() => undefined);
+      if (isConflictError(error)) await onReloadSnapshot().catch(() => undefined);
     }
     finally { pendingRef.current = false; setPending(false); }
   };

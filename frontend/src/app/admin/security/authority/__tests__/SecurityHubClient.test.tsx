@@ -2,9 +2,10 @@ import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
+import { authorizationKeys } from '@/queries/authorization-keys';
 import SecurityHubClient from '../SecurityHubClient';
 import { pageInProjection } from '@/test-utils/projection';
 
@@ -625,6 +626,41 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.getByRole('checkbox', { name: /설문 담당/ })).toBeChecked();
     expect(screen.getByRole('button', { name: '사용자 그룹 저장' })).toBeDisabled();
     expect(saveUserGroups).toHaveBeenCalledTimes(1);
+  });
+
+  it('그룹 목록만 다시 읽기에 실패해도 편집기와 고른 그룹을 남기고 저장을 잠근다', async () => {
+    await openMembership();
+    await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
+    mocks.getGroups.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } }));
+    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
+
+    expect(await screen.findByText("배정을 다시 불러오지 못해 저장을 잠갔습니다. 위의 '새로 조회'로 다시 시도하세요.")).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /설문 담당/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: '사용자 그룹 저장' })).toBeDisabled();
+    expect(saveUserGroups).not.toHaveBeenCalled();
+  });
+
+  it('화면을 떠난 뒤 늦게 온 409 는 그 사용자의 배정만 다시 읽고, 다른 화면이 보는 권한 조회는 다시 읽지 않는다', async () => {
+    let rejectSave: (error: unknown) => void = () => undefined;
+    saveUserGroups.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectSave = reject; }));
+    const { client, unmount } = await openMembership();
+    // 같은 QueryClient 를 쓰는 다른 화면(부서별 그룹 배정)의 명부 — 다시 읽히다 실패하면 그 화면의 적용이 잠기고, 그룹 화면이면 초안이 내려간다.
+    //   허브가 직접 쓰지 않는 키여야 한다 — 허브의 그룹 상세 키를 쓰면 다시 읽기가 허브의 조회 함수로 가 이 시험이 아무것도 세지 못한다.
+    const otherScreenRead = vi.fn().mockResolvedValue({ departmentId: 'D1', version: 'd1', complete: true, users: [] });
+    const otherScreen = new QueryObserver(client, { queryKey: [...authorizationKeys.scope('operator', mocks.version), 'department-memberships', 'D1'], queryFn: otherScreenRead });
+    const stop = otherScreen.subscribe(() => undefined);
+    await waitFor(() => expect(otherScreenRead).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
+    await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
+    await waitFor(() => expect(saveUserGroups).toHaveBeenCalledTimes(1));
+
+    unmount();
+    await act(async () => { rejectSave(Object.assign(new Error('다른 관리자가 먼저 배정을 바꿨습니다.'), { response: { status: 409 } })); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 관리자가 먼저 배정을 바꿨습니다.', 'error'));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(otherScreenRead).toHaveBeenCalledTimes(1);
+    expect(client.getQueryState([...authorizationKeys.scope('operator', mocks.version), 'membership', 'ESNTL_A'])?.isInvalidated).toBe(true);
+    stop();
   });
 
   it('할당된 사용자가 있으면 그룹 삭제 실패를 알리고 선택을 유지한다', async () => {

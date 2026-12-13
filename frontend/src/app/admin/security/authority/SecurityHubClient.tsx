@@ -249,6 +249,7 @@ export default function SecurityHubClient() {
         <div className="space-y-3">{selectedUser && <h2 className="font-semibold">{selectedUser.name}</h2>}
           {/* 읽어 둔 배정이 있으면 다시 읽기가 실패해도 편집기를 남긴다(저장은 잠근다) — 내리면 고르던 그룹이 사라진다. */}
           {selectedUser && membership.data && groups.data ? <AuthorizationMembershipEditor key={`${user?.id}:${user?.authorizationVersion}:${selectedUser.id}`} snapshot={membership.data} groups={groups.data} refreshing={membership.isFetching || groups.isFetching} readFailed={membership.isError || groups.isError} onRefresh={refresh}
+            onReloadSnapshot={() => queryClient.invalidateQueries({ queryKey: [...scope, 'membership', selectedUser.id], exact: true })}
             userName={selectedUser.name} onFixMenu={fixMenu} />
             : <p role="status">{selectedUser && membership.isFetching ? '사용자의 전체 그룹을 불러오는 중입니다…'
               : selectedUser && (membership.isError || groups.isError) ? "이 사용자의 그룹 배정을 불러오지 못했습니다. 위의 '새로 조회'로 다시 시도하세요."

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { authorizationKeys } from '@/queries/authorization-keys';
 import SecurityDeptAuthorityClient from '../SecurityDeptAuthorityClient';
 
 const mocks = vi.hoisted(() => ({ permissions: [] as string[], getDepartments: vi.fn(), getGroups: vi.fn(), getDepartmentMemberships: vi.fn(), updateDepartmentMemberships: vi.fn(), confirm: vi.fn(), toast: vi.fn() }));
@@ -18,10 +19,10 @@ const snapshot = { departmentId: 'D1', version: 'd1', complete: true, users: [
 ] };
 async function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><SecurityDeptAuthorityClient /></QueryClientProvider>);
+  const { unmount } = render(<QueryClientProvider client={client}><SecurityDeptAuthorityClient /></QueryClientProvider>);
   await userEvent.click(await screen.findByRole('button', { name: '기획부' }));
   await screen.findByRole('region', { name: '부서 구성원 그룹 배정' });
-  return { client };
+  return { client, unmount };
 }
 describe('department multi-group assignment', () => {
   beforeEach(() => {
@@ -209,5 +210,39 @@ describe('department multi-group assignment', () => {
     expect(screen.getByRole('checkbox', { name: /사용자 가/ })).toBeChecked();
     expect(screen.getByRole('button', { name: '선택한 1명에게 적용' })).toBeDisabled();
     expect(updateDepartmentMemberships).toHaveBeenCalledTimes(1);
+  });
+  it('그룹 목록만 다시 읽기에 실패해도 편집기와 고른 구성원을 남기고 적용을 잠근다', async () => {
+    await setup();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
+    await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    mocks.getGroups.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } }));
+    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
+
+    expect(await screen.findByText("명부를 다시 불러오지 못해 적용을 잠갔습니다. 위의 '새로 조회'로 다시 시도하세요.")).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /사용자 가/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: '선택한 1명에게 적용' })).toBeDisabled();
+    expect(updateDepartmentMemberships).not.toHaveBeenCalled();
+  });
+  it('화면을 떠난 뒤 늦게 온 409 는 그 부서 명부만 다시 읽고, 다른 화면이 보는 권한 조회는 다시 읽지 않는다', async () => {
+    let rejectWrite: (error: unknown) => void = () => undefined;
+    updateDepartmentMemberships.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectWrite = reject; }));
+    const { client, unmount } = await setup();
+    // 같은 QueryClient 를 쓰는 다른 화면(권한 그룹 허브)의 그룹 상세 — 다시 읽히다 실패하면 그 화면의 저장하지 않은 그룹 초안이 내려간다.
+    const otherScreenRead = vi.fn().mockResolvedValue({ code: 'CONTENT', version: 'g1' });
+    const otherScreen = new QueryObserver(client, { queryKey: [...authorizationKeys.scope('operator', 'a1'), 'group', 'CONTENT'], queryFn: otherScreenRead });
+    const stop = otherScreen.subscribe(() => undefined);
+    await waitFor(() => expect(otherScreenRead).toHaveBeenCalledTimes(1));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
+    await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
+    await waitFor(() => expect(updateDepartmentMemberships).toHaveBeenCalledTimes(1));
+
+    unmount();
+    await act(async () => { rejectWrite(Object.assign(new Error('구성원이나 배정이 바뀌었습니다.'), { response: { status: 409 } })); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('구성원이나 배정이 바뀌었습니다.', 'error'));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(otherScreenRead).toHaveBeenCalledTimes(1);
+    expect(client.getQueryState([...authorizationKeys.scope('operator', 'a1'), 'department-memberships', 'D1'])?.isInvalidated).toBe(true);
+    stop();
   });
 });
