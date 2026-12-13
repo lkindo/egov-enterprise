@@ -61,8 +61,8 @@ public class Menu extends BaseEntity {
     private String useYn = "Y";
 
     /**
-     * 낙관적 잠금 버전(V2_155). 메뉴 한 건을 고치는 경로는 화면이 읽은 값과 대조한다(다르면 409). 구조 저장은 구조 전체의
-     * 버전과 행 잠금으로 이미 거르므로 행마다 대조하지 않고, 바뀐 행의 버전만 오른다.
+     * 낙관적 잠금 버전(V2_155). 메뉴를 바꾸는 경로는 구조 저장뿐이고, 그 경로는 구조 전체의 버전과 행 잠금으로 이미
+     * 거르므로 행마다 대조하지 않는다 — 바뀐 행의 버전만 오르고, 값은 관리 조회 응답에 싣는다.
      */
     @jakarta.persistence.Version
     private Integer version;
@@ -141,7 +141,7 @@ public class Menu extends BaseEntity {
      * 이동), 서비스가 사용 여부 null 을 'Y' 로 바꿔 넘겨 비활성 메뉴가 다시 켜진다. 여기서는 위치·순서를 건드리지 않는다.
      * <p>빈 연결 라우트(null·'')는 라우트 없음이다. 라우트가 있던 메뉴를 비우면 빈 문자열로 저장한다 — null 은 "아직 채우지
      * 않은 경로" 라서, V2_126 이전 앱(기동 때 레거시 파일명으로 경로를 다시 채웠다)이 함께 떠 있는 동안 비움이 되돌아갈 수
-     * 있다(단건 수정 경로도 빈 문자열을 저장한다). 이미 비어 있으면(null·'') 그대로 두어 저장만으로 값이 바뀌지 않게 한다.
+     * 있다. 이미 비어 있으면(null·'') 그대로 두어 저장만으로 값이 바뀌지 않게 한다.
      */
     public void replaceProperties(String menuNm, String modernRoute, String menuExpln, String useYn) {
         this.menuNm = menuNm;

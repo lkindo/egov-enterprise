@@ -240,7 +240,7 @@ public class MenuService {
         // 잠금 문장은 시작 시점의 스냅샷으로 결과를 만든다 — 잠금을 기다리는 사이 다른 트랜잭션이 커밋한 새 메뉴는
         // 그 결과에 없다. 그 행을 빼고 버전·삭제 뒤 남는 하위를 판정하면 409 가 나지 않고, 상위를 지울 때
         // Menu.children(cascade=ALL) 이 그 새 메뉴까지 조용히 지운다. 그래서 잠금을 쥔 뒤 새 문장으로 다시 읽는다.
-        // 다른 메뉴 생성 경로(단건 등록·구조 저장)도 먼저 전체 행을 잠그므로 이 읽기에서 빠지는 행이 없다.
+        // 메뉴를 만드는 경로는 구조 저장뿐이고 그 경로도 먼저 전체 행을 잠그므로 이 읽기에서 빠지는 행이 없다.
         menuRepository.findStructureRowsForUpdate();
         List<MenuRepository.StructureRow> rows = menuRepository.findStructureRows();
         if (!MenuStructurePlan.versionOf(rows).equals(request.version())) {
