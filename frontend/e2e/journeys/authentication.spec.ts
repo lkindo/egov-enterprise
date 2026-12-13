@@ -574,7 +574,9 @@ async function unmarkedHangul(page: Page): Promise<string[]> {
     return page.evaluate(() => {
         const hangul = /\p{Script=Hangul}/u;
         const language = (element: Element | null) => element?.closest('[lang]')?.getAttribute('lang') ?? '';
-        const skipped = (element: Element | null) => !!element?.closest('script,style,noscript,template');
+        // `<title>` 은 화면 글자가 아니다 — 문서 제목은 호출하는 쪽의 `toHaveTitle` 이 본다. 언어를 바꾼 직후에는 스트리밍
+        // 메타데이터가 본문에 넣은 옛 `<title>` 이 잠깐 남아, 이 요소를 세면 제목 갱신 시점에 따라 결과가 갈린다.
+        const skipped = (element: Element | null) => !!element?.closest('script,style,noscript,template,title');
         const found: string[] = [];
         const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
