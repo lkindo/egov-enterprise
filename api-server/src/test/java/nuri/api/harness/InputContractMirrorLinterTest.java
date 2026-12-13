@@ -32,11 +32,9 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -45,6 +43,9 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 
+import static nuri.api.harness.HarnessRegistry.readRepoFile;
+import static nuri.api.harness.HarnessRegistry.requireFields;
+import static nuri.api.harness.HarnessRegistry.resolveApiDocs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -108,7 +109,6 @@ class InputContractMirrorLinterTest {
 
     private static final Logger log = LoggerFactory.getLogger(InputContractMirrorLinterTest.class);
 
-    private static final String API_DOCS_FILE = "api-docs.json";
     private static final String CENSUS_REGISTRY = "config/governance/input-contract-mirror-census.json";
     // 타입 import 대신 이름으로 묶어 optional 기능이 빠진 재사용 제품에서도 이 게이트를 유지한다.
     // NUMERIC에는 @Column.length의 기본값 255가 저장 한도가 아니다. 승인된 precision과 요청 정수 범위를 함께 본다.
@@ -1191,24 +1191,6 @@ class InputContractMirrorLinterTest {
         return false;
     }
 
-    private static Path resolveApiDocs() {
-        Path candidate = HarnessSourceIndex.repoRoot().resolve(API_DOCS_FILE);
-        if (Files.isRegularFile(candidate)) {
-            return candidate;
-        }
-        fail("게이트 무결성 파손: 저장소 루트의 " + API_DOCS_FILE + "을 찾을 수 없습니다 (repoRoot="
-                + HarnessSourceIndex.repoRoot() + ")");
-        return candidate;
-    }
-
-    private static String readRepoFile(Path root, String relative) {
-        try {
-            return HarnessSourceIndex.read(root.resolve(relative));
-        } catch (IOException ex) {
-            throw new AssertionError(relative + " 를 읽지 못했습니다 — 원장 없이는 판정하지 않습니다.", ex);
-        }
-    }
-
     private static JsonNode readJson(String json, String source) {
         try {
             return JsonMapper.builder()
@@ -1324,7 +1306,7 @@ class InputContractMirrorLinterTest {
             JsonNode node = root.get("expected");
             Set<String> keys = Set.of("lengthFields", "enumFields", "nestedValidationFields", "requiredFields",
                     "readOnlyFields", "calendarDateFields");
-            Registry.requireFields(node, CENSUS_REGISTRY + " expected", keys, keys);
+            requireFields(node, CENSUS_REGISTRY + " expected", keys, keys);
             return new Floors(positive(node, "lengthFields"), positive(node, "enumFields"),
                     positive(node, "nestedValidationFields"), positive(node, "requiredFields"),
                     positive(node, "readOnlyFields"), positive(node, "calendarDateFields"));
@@ -1539,23 +1521,6 @@ class InputContractMirrorLinterTest {
                 throw new AssertionError(field + " 는 비어 있지 않고 중복이 없어야 합니다: " + node);
             }
             return List.copyOf(values);
-        }
-
-        private static void requireFields(JsonNode node, String section, Set<String> allowed, Set<String> required) {
-            if (node == null || !node.isObject()) {
-                throw new AssertionError(section + " 항목은 객체여야 합니다: " + node);
-            }
-            for (Iterator<String> names = node.propertyNames().iterator(); names.hasNext(); ) {
-                String name = names.next();
-                if (!allowed.contains(name)) {
-                    throw new AssertionError(section + " 에 모르는 필드 '" + name + "' 가 있습니다: " + node);
-                }
-            }
-            for (String name : required) {
-                if (!node.hasNonNull(name)) {
-                    throw new AssertionError(section + " 항목에 '" + name + "' 가 없습니다: " + node);
-                }
-            }
         }
     }
 }

@@ -14,7 +14,6 @@ import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 
-import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
@@ -27,7 +26,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -39,6 +37,8 @@ import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
+import static nuri.api.harness.HarnessRegistry.readRepoFile;
+import static nuri.api.harness.HarnessRegistry.requireFields;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -465,23 +465,6 @@ class PrivacyAccessCensusLinterTest {
             }
             return value;
         }
-
-        private static void requireFields(JsonNode node, String section, Set<String> allowed, Set<String> required) {
-            if (node == null || !node.isObject()) {
-                throw new AssertionError(section + " 항목은 객체여야 합니다: " + node);
-            }
-            for (Iterator<String> names = node.propertyNames().iterator(); names.hasNext(); ) {
-                String name = names.next();
-                if (!allowed.contains(name)) {
-                    throw new AssertionError(section + " 에 모르는 필드 '" + name + "' 가 있습니다: " + node);
-                }
-            }
-            for (String name : required) {
-                if (!node.hasNonNull(name)) {
-                    throw new AssertionError(section + " 항목에 '" + name + "' 가 없습니다: " + node);
-                }
-            }
-        }
     }
 
     private static JsonNode readJson(String json, String source) {
@@ -492,14 +475,6 @@ class PrivacyAccessCensusLinterTest {
                     .readTree(json);
         } catch (JacksonException ex) {
             throw new AssertionError(source + " 를 JSON 으로 읽지 못했습니다: " + ex.getMessage(), ex);
-        }
-    }
-
-    private static String readRepoFile(Path root, String relative) {
-        try {
-            return HarnessSourceIndex.read(root.resolve(relative));
-        } catch (IOException ex) {
-            throw new AssertionError(relative + " 를 읽지 못했습니다 — 원장 없이는 판정하지 않습니다.", ex);
         }
     }
 

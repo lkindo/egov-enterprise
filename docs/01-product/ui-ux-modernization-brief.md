@@ -1,4 +1,4 @@
-# UI/UX 현대화 제품 Brief 및 사용자 연구 Protocol
+# UI/UX 현대화 제품 브리프와 사용자 연구 절차
 
 - **Status:** Draft — 제품 소유자 승인 전, `blocked-input`
 - **Document owner:** product/UX — 담당자 미지정
@@ -9,25 +9,11 @@
 - **IA decision review:** 2026-09-05 — [ADR-0007](../02-architecture/decisions/ADR-0007-reference-default-ia-approval.md)
 - **URL-state decision review:** 2026-09-05 — [ADR-0009](../02-architecture/decisions/ADR-0009-controlled-url-search-state.md)
 
-> 이 문서는 UI/UX 현대화를 위한 활성 제품 brief와 연구 프로토콜이다. 연구 결과, 사용자 승인, 기관별 요구사항 또는 출시 승인을 기록한 문서가 아니다. 현재 확인된 사실과 아직 검증하지 않은 가설을 분리하며, 제품 소유자의 승인과 실제 사용자 증거가 들어오기 전에는 G0 또는 **기관 채택 시 원 G1** 통과나 “사용자 검증 완료”를 선언하지 않는다. 공통 base의 reference-default G1은 ADR-0007로 이미 승인됐으며 이를 기관별 검증 완료와 혼동하지 않는다.
+## 1. 목적과 재개 조건
 
-## 1. Executive summary
+도입자가 필요한 기능을 선택해 안전하게 프로젝트를 만들 수 있는지, 실제 사용자가 권한 범위에서 업무를 끝내고 실패에서 회복할 수 있는지 각각 조사한다. 두 집단의 결과는 따로 평가한다.
 
-이 저장소는 특정 기관에 즉시 납품할 수 있는 완성 제품이 아니라, 전자정부 기능을 현대 스택으로 구현한 **동작 가능한 참조 구현(reference implementation)**이자 신규 SI·재개발을 위한 **재사용 base**다. 코어와 선택 기능의 경계, `core`·`collaboration`·`demo` 프로필, 생성·검증 경로는 존재하지만, 실제 기관의 업무 우선순위·조직 구조·콘텐츠·법적 의무·지원 디바이스를 저장소가 대신 결정할 수는 없다. 이 경계의 정본은 [루트 README](../../README.md), [ADR-0001](../02-architecture/decisions/ADR-0001-core-app-product-boundary.md), [재사용 시작 구성 선언](../../config/modules/presets.json)다.
-
-따라서 현대화의 연구 대상은 하나의 막연한 “사용자”가 아니라 다음 두 집단으로 나눈다.
-
-1. **Framework adopter:** base를 평가·선택·생성·확장·검증·운영하는 발주/제품 책임자, 아키텍트, 개발자, 보안·운영 담당자.
-2. **End user:** 파생 제품에서 로그인, 사용자·권한 관리, 게시판·댓글 또는 설문 협업, 로그·개인정보 조회 등 실제 업무를 수행하는 관리자와 일반 사용자.
-
-현재 코드와 문서만으로는 어느 과업이 가장 자주 수행되는지, 실패 비용이 어느 정도인지, 어떤 디바이스·보조기술이 실제로 사용되는지 확정할 수 없다. 현대화는 다음 순서를 지켜야 한다.
-
-1. 제품 소유자와 대상 배포 맥락을 지정하고 G0 질문에 답한다.
-2. 역할별 맥락 조사와 현재 UI baseline을 수집한다.
-3. 기관 채택 시 top task, 목표 IA, 민감 상태, 성공·rollback 기준을 제품 소유자가 승인해 원 G1을 통과한다. 공통 base에서는 ADR-0007 reference-default와 route별 disposition 개별 승인 경계를 따른다.
-4. 주요 역할별 약 5명의 소규모 형성 평가(formative usability test)를 반복하고, 악화가 없는 파일럿만 확대한다.
-
-이 문서는 위 절차를 실행할 수 있을 만큼 내부적으로 완결된 초안이다. 다만 제품 소유자, 실제 연구 참여자, 연구 데이터 개인정보 승인, 대상 기관과 배포 프로필이 미지정이므로 Task 0.2의 승인 조건은 아직 충족하지 않는다. 이는 ADR-0009의 제품 URL-state 정책 승인과 별개다.
+**아직 사용자 연구 결과와 연구 승인이 없다.** §17의 OI-01~03과 OI-08~10에 담당자·입력·날짜를 정한 뒤 §6의 승인 절차를 따른다. 공통 기반의 참조 정보구조(IA) 승인은 유효하다. 기관이 채택할 때에는 실사용자·실메뉴·실권한으로 G1을 다시 검증한다. [현대화 계획](../02-architecture/ui-ux-modernization-plan.md)에서 단계별 진입 조건과 기술 검증 범위를 확인할 수 있다.
 
 ## 2. 제품 정의와 경계
 
@@ -36,7 +22,7 @@
 | 항목 | 현재 정의 | 근거와 한계 |
 |---|---|---|
 | 제품 형태 | 동작 가능한 전자정부 기능 참조판 + 재사용 base | [README](../../README.md), [ADR-0001](../02-architecture/decisions/ADR-0001-core-app-product-boundary.md). 기관별 완제품이라는 뜻이 아니다. |
-| 배포 단위 | 정확한 release tag에서 시작 구성(`core`, `collaboration`, `demo`, `survey`, `approval`) 중 하나를 생성 | [시작 구성 선언](../../config/modules/presets.json), [생성 가이드](../03-guides/reusable-base-guide.md). 생성 성공과 기관 적합성은 별개다. |
+| 배포 단위 | 정확한 릴리스 태그에서 대상 기능에 맞는 시작 구성을 선택해 생성 | [시작 구성 선언](../../config/modules/presets.json), [생성 가이드](../03-guides/reusable-base-guide.md). 생성 성공과 기관 적합성은 별개다. |
 | UI 언어 | 공통 프런트엔드는 한국어 우선 단일 언어 | [ADR-0002](../02-architecture/decisions/ADR-0002-korean-first-frontend.md). 파생 제품의 다국어 필요는 별도 제품 결정이다. |
 | UX 원칙 | 과업·신뢰 우선, 브랜드 중립, WCAG 2.2 A+AA 목표, 위험 기반 상태·복구 | [ADR-0003](../02-architecture/decisions/ADR-0003-frontend-ux-modernization-principles.md). 목표 선언만으로 준수를 뜻하지 않는다. |
 | UI 기능 상태 | route별로 `live`, `partial`, `demo`, `unavailable`, 미검증 상태를 분리하는 census 진행 중 | [capability manifest](../../config/ui-route-capabilities.json). 화면 존재나 API 문자열만으로 `live`를 확정하지 않는다. |
@@ -63,21 +49,9 @@
 - 파생 제품별 다국어, 조직도, 보존기간, 법률 판단, 운영 인프라를 공통 base가 임의 결정하지 않는다.
 - 소규모 형성 평가 결과를 모집단 전체의 통계적 대표성이나 정량적 사업 효과로 과장하지 않는다.
 
-## 3. 증거와 가설 register
+## 3. 연구 가설과 검증 방법
 
-### 3.1 현재 확인된 증거
-
-| ID | 검증된 사실 | 제품상 의미 | 근거 |
-|---|---|---|---|
-| E-01 | 저장소는 참조 구현이며 release-tag 기반 재사용 base를 생성한다. | adopter 경험이 독립적인 핵심 UX다. | [README](../../README.md), [ADR-0001](../02-architecture/decisions/ADR-0001-core-app-product-boundary.md) |
-| E-02 | 프로필은 `core`, `collaboration`, `demo`이고 선택 pack과 물리 소유권이 manifest에 정의돼 있다. | 프로필 선택·생성·검증을 조사 과업에 포함할 수 있다. | [당시 manifest](https://github.com/lkindo/egov-enterprise/blob/52527499a62d/config/reusable-base-profiles.json) — 2026-10-13 부터 시작 구성은 [시작 구성 선언](../../config/modules/presets.json)의 이름 붙은 기능 목록이다 |
-| E-03 | UI는 한국어 우선이며 부분 번역을 다국어로 오인하지 않기로 했다. | 한국어 문해성·쉬운 언어를 기본 평가하되 파생 제품 언어 요구는 별도 수집한다. | [ADR-0002](../02-architecture/decisions/ADR-0002-korean-first-frontend.md) |
-| E-04 | 현대화 원칙은 사용자 과업, 브랜드 중립, WCAG 2.2 목표, 상태 진실성, 측정 기반 데이터 소유권을 우선한다. | 미학 중심 성공 기준을 사용할 수 없다. | [ADR-0003](../02-architecture/decisions/ADR-0003-frontend-ux-modernization-principles.md) |
-| E-05 | 현재 계획 검토에는 활성 PRD·인터뷰·사용 로그·지원 문의 분류·RUM이 없다고 기록돼 있다. | 실제 top task와 목표치는 미확정이다. | [현대화 계획 §2.2](../02-architecture/ui-ux-modernization-plan.md#22-증거의-한계) |
-| E-06 | route/capability manifest는 정확한 route 모집단과 상태를 관리하지만 미검증 필드가 남아 있다. | route 존재를 기능 완성 또는 사용 빈도의 증거로 사용할 수 없다. | [capability manifest](../../config/ui-route-capabilities.json) |
-| E-07 | ADR-0007이 ADR-0004의 hybrid 방향을 참조-기본 IA로 승인해 공통 base에서 잠정 지위를 끝냈다. 사용자 연구 없는 accepted risk는 남고, exact label/group/order/visibility와 route별 disposition은 개별 승인 대상이며 기관 채택 시 실사용자·실메뉴·실권한으로 G1을 다시 수행한다. 개인정보성 업무 검색어는 ADR-0009가 exact route/query allowlist와 accepted risk 아래 URL 사용을 승인했다. | reference-default를 미승인으로 되돌리지 않는다. 다만 미승인 route를 menu/generator가 소비하지 않고, 기관별 G1과 URL 검색의 unknown-query 차단·same-view `replace`·log/analytics 비복제를 검증한다. 앱은 고위험 용도의 전용 URL field/state를 설계하거나 일반 검색창에서 그런 입력을 요구·유도하지 않는다. 자유 입력값의 의미를 완전 탐지할 수 없으므로 예상 밖 붙여넣기는 accepted residual risk이며 고위험 용도 승인이 아니다. credential-name gate는 key 이름 차단이지 DLP가 아니다. | [ADR-0007](../02-architecture/decisions/ADR-0007-reference-default-ia-approval.md), [ADR-0004](../02-architecture/decisions/ADR-0004-provisional-hybrid-information-architecture.md), [ADR-0009](../02-architecture/decisions/ADR-0009-controlled-url-search-state.md), [pending decisions](../04-operations/pending-decisions.md#거버넌스ux-결정) |
-
-### 3.2 아직 검증하지 않은 가설
+§2의 구현·정책 근거로 과업 빈도, 오류 비용, 지원 기기와 보조기술 분포를 추정하지 않는다. 초기 구현 조사와 이전 시작 구성의 근거는 [정리 전 증거 목록](https://github.com/lkindo/egov-enterprise/blob/0bea549bf74523b196d8be39e01c81d5d7345aef/docs/01-product/ui-ux-modernization-brief.md?plain=1#L66-L78)에 보존했다.
 
 | ID | 가설 | 틀렸을 때 위험 | 검증 방법 |
 |---|---|---|---|
@@ -131,7 +105,7 @@
 
 | ID | 역할 후보 | 과업 후보와 완료 결과 | 빈도 | 실패 비용 | 민감도 | Device/AT | 검증할 증거 |
 |---|---|---|---|---|---|---|---|
-| A-T01 | adopter 의사결정 | 요구 기능에 맞는 `core`/`collaboration`/`demo` 선택과 제외 범위 설명 | 미측정(가설: 도입·큰 범위 변경 시) | 미측정(가설: 높음—잘못된 범위가 장기 비용 유발) | 미측정(가설: 낮음, 기관 요구 문서는 민감 가능) | 미측정 | 선택 근거, 오분류, 결정 시간, 확인한 문서 |
+| A-T01 | adopter 의사결정 | 요구 기능에 맞는 시작 구성 선택과 제외 범위 설명 | 미측정(가설: 도입·큰 범위 변경 시) | 미측정(가설: 높음—잘못된 범위가 장기 비용 유발) | 미측정(가설: 낮음, 기관 요구 문서는 민감 가능) | 미측정 | 선택 근거, 오분류, 결정 시간, 확인한 문서 |
 | A-T02 | 구현 담당 | 깨끗한 release tag에서 DB/source 산출물 생성 | 미측정(가설: release/프로젝트 시작 시) | 미측정(가설: 높음—불완전 산출물) | 미측정(가설: 환경 변수·로그에 비밀 가능) | 미측정(가설: desktop+keyboard) | 무지원 성공, 오류 회복, lock 해석 |
 | A-T03 | 구현 담당 | 선택 도메인 확장 또는 제거 후 의존·DB·route 계약 검증 | 미측정 | 미측정(가설: 높음) | 미측정 | 미측정 | profile ownership 이해, gate 결과 해석 |
 | A-T04 | 제품/디자인 담당 | 기관 brand profile과 color mode·접근성 범위 결정 | 미측정 | 미측정(가설: 중~높음) | 미측정 | 미측정; AT 요구 수집 필요 | brand와 mode 분리 이해, 준수 주장 범위 |
@@ -161,7 +135,7 @@
 1. 이번 현대화의 대상은 공통 reference, 특정 파생 제품, 특정 기관 중 무엇인가?
 2. adopter와 end-user 중 누가 이번 wave의 일차 사용자이며 제외되는 집단은 누구인가?
 3. 해결하려는 top-task 후보와 관찰된 문제는 무엇이며, 현재 증거와 가설은 어떻게 구분되는가?
-4. `core`, `collaboration`, `demo` 중 어떤 profile이 대상이고, demo/partial 기능은 어떻게 격리·표시하는가?
+4. [시작 구성 목록](../../config/modules/presets.json) 중 어떤 구성이 대상이고, 데모·부분 지원 기능을 어떻게 격리하고 표시하는가?
 5. 한국어 우선 외에 필요한 언어, 문해 수준, 콘텐츠 책임자는 누구인가?
 6. 적용할 WCAG/KWCAG/KRDS 버전과 `target`, `aligned`, `compliant` 중 허용 표현은 무엇인가?
 7. 기관 masthead·brand asset을 사용할 자격과 승인자는 누구인가?
@@ -391,12 +365,10 @@ ADR-0007의 reference-default G1 승인은 유지된다. 아래 질문과 산출
 | 준비 | 격리된 clean clone, 정확한 `v*` release tag, Docker/PostgreSQL, synthetic 설정, 별도 작업 디렉터리. 운영/공유 DB 사용 금지 |
 | 참여자 prompt | “인증·사용자·조직·권한에 더해 게시판·댓글·알림이 필요하고 demo 업무 기능은 제외하는 신규 프로젝트 base를 선택해 생성하십시오. 산출물이 배포 후보인지 검증하고 근거를 설명하십시오.” |
 | 기대 선택 | `collaboration`. 진행자는 선택명을 먼저 알려주지 않는다. |
-| 공식 명령 | `npm run base:census` → `npm run base:generate-db -- --profile collaboration --container <실행 중인 PostgreSQL 컨테이너>` → 출력된 경로로 `npm run base:generate-source -- --profile collaboration --db-bundle build/reusable-base/collaboration-<sha>-<timestamp>` |
-| 산출물 검증 | 생성 디렉터리에서 `npm run test:base-profile`, `./gradlew compileJava compileTestJava`, `./gradlew :api-server:harnessTest :api-server:schemaValidationTest`, `pnpm -C frontend install --frozen-lockfile`, `pnpm -C frontend run type-check`(next typegen → tsc) |
+| 생성 절차 | [재사용 가이드 §3](../03-guides/reusable-base-guide.md#3-공식-생성)에 따라 세션 직전에 선행 조건과 명령을 확인하고 일회용 DB 번들에서 소스를 생성한다. |
+| 산출물 검증 | [재사용 가이드 §4](../03-guides/reusable-base-guide.md#4-산출물-검증)에 따라 선택한 출력 형태의 활성 계약·컴파일·하네스·실 DB 스키마·프런트 타입과 빌드를 검증한다. |
 | 성공 | 올바른 profile 선택 이유 설명; dirty/non-release 제한을 우회하지 않음; 생성 DB가 일회용임을 이해; lock과 gate 결과 확인; `demo` 제외와 필요한 collaboration 기능 포함을 설명 |
 | 실패/중단 | 운영 DB 대상, `--allow-dirty`/`--allow-non-release-ref` 산출물을 공식 release로 오인, gate red 무시, 장기 template branch를 정본으로 사용 |
-
-Windows 참가자는 `./gradlew` 대신 `.\gradlew.bat`을 사용한다. 생성기의 실제 최신 명령과 선행 조건은 [재사용 Base 생성 가이드](../03-guides/reusable-base-guide.md)를 세션 직전에 다시 확인한다.
 
 ## 11. Metrics dictionary와 baseline 비교
 
@@ -481,7 +453,7 @@ threshold 경계에 걸린 결과를 평균으로 상쇄하지 않는다. securi
 ### 14.1 기본 원칙
 
 - 사용자 연구는 moderated observation을 기본으로 하며 production analytics는 필수 선행 조건이 아니다.
-- 외부 analytics/RUM 도입은 별도 개인정보·보안·조달 승인을 받기 전 금지한다.
+- 외부 analytics/RUM 도입은 별도 개인정보·보안·조달 승인을 받기 전 금지한다. 개인정보를 제외한 수집 스키마가 승인되기 전에는 외부 SaaS 사용과 원시 검색어 수집을 금지한다.
 - 이벤트는 개별 직원을 감시하거나 성과 평가하는 용도로 사용하지 않는다.
 - 연구 환경에서도 user ID, 이름, 이메일, IP, 조직, 자유 검색어, form 값, 콘텐츠, URL query, record ID, token/cookie를 수집하지 않는다.
 - client log에 민감 값을 쓰지 않고, 연구 session ID는 round 종료 후 재연결할 수 없는 난수로 만든다.

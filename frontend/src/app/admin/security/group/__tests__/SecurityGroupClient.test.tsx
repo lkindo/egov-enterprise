@@ -50,10 +50,6 @@ vi.mock('@/components/ui/hub/HubHeader', () => ({
 vi.mock('@/components/ui/hub/HubSectionCard', () => ({
   HubSectionCard: ({ title, children }: any) => <section><h2>{title}</h2>{children}</section>,
 }));
-vi.mock('@/components/ui/hub/HubMetrics', () => ({
-  HubMetricGrid: ({ children }: any) => <div>{children}</div>,
-  HubMetricCard: ({ title, value }: any) => <span>{title}: {value}</span>,
-}));
 // '창 닫기' 는 실제 모달의 Esc·배경·X 닫기 요청을 대신한다 — closeDisabled 면 요청이 막힌다(실제 모달과 같다).
 vi.mock('@/app/components/ui/standard-modal', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/app/components/ui/standard-modal')>();

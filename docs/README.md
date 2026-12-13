@@ -52,7 +52,7 @@ DB 전환 승인: [ADR-0046](02-architecture/decisions/ADR-0046-empty-numeric-tr
 | [frontend-design-system.md](02-architecture/frontend-design-system.md) | Design System |
 | [approval-workflow-ux.md](02-architecture/approval-workflow-ux.md) | 다단계·병렬 전원 결재의 UX 근거, 차수·회수·재상신·열람 규칙 |
 | [krds-profile-mapping.md](02-architecture/krds-profile-mapping.md) | KRDS 공식 자산과 standard/aligned/premium 프로필의 채택·조정·보류 매핑(승인 전 Draft) |
-| [ui-ux-modernization-plan.md](02-architecture/ui-ux-modernization-plan.md) | Claude 원안의 적대적 재검토와 사용자 과업 중심 UI/UX 전면 현대화 실행 계획 |
+| [ui-ux-modernization-plan.md](02-architecture/ui-ux-modernization-plan.md) | UI/UX 현대화 단계·검증 기준·ERP 업무 화면 과제 |
 | [work-screen-grammar-catalog.md](02-architecture/work-screen-grammar-catalog.md) | 포털형→업무형 전환의 화면 문법 SSOT — 공통 규칙 G1~G15·archetype 8종·밀도 계약(globals.css 결속) |
 | [url-state-approval-overlay-design.md](02-architecture/url-state-approval-overlay-design.md) | 비규범 `class-governed` URL-state 부류 컨테이너의 설계·운영 계약 — 4개 부류의 독립 승인 기록을 관리하며 `search-input`만 ADR-0009에 결속 |
 | [authorization-simplification-design.md](02-architecture/authorization-simplification-design.md) | 인가 핵심 3개·감사 1개, 복수 그룹·명시 기능·API·전환 전 소스 및 OCI 조사 범위 |
@@ -86,7 +86,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | [getting-started.md](03-guides/getting-started.md) | **온보딩 런북** — 새 프로젝트 시작 |
 | [orchestration-protocol.md](03-guides/orchestration-protocol.md) | **SOP** — 작업 등급·위임·감사·증거 기반 검증 |
 | [quality-evaluation-rubric.md](03-guides/quality-evaluation-rubric.md) | 소스 실측 품질 평가의 고정 채점표(분야·가중치·종합식·도메인 표)와 감점 전에 대조할 판정 목록(결함 아님·알려진 한계·하지 않기로 한 것·실측 사실), 보고 형식 |
-| [harness-improvement-pilot.md](03-guides/harness-improvement-pilot.md) | 스킬 정합·통합 하네스 중복 판단·관측용 실행 기록과 시각 회귀 행동 평가 1건의 범위, 첫 평가와 판정 시험의 결과(2026-11-22)와 한계 |
+| [harness-improvement-pilot.md](03-guides/harness-improvement-pilot.md) | 통합 검증 비용 비교와 시각 회귀 사례의 행동 평가 방법·한계 |
 | [design-to-deliverables-guide.md](03-guides/design-to-deliverables-guide.md) | 설계 검토 예산·패턴 갤러리·토큰 키트·등록 점검기·감리·검수 입력 자료 초안 내보내기의 쓰임과 증거 경계, 공공 SW 규범 대응, 앞단 요구사항 작업공간(`P0~P5`)·에이전트 지시 플레이북 |
 | [requirements-workspace-guide.md](03-guides/requirements-workspace-guide.md) | 요구사항 스튜디오(문서 → 요구사항 → 산출물 → 스토리)와 이전 화면의 AI 판독·검수·복구 경계(ADR-0050~0053·0055·0056·0058) |
 | [governance-review-lifecycle.md](03-guides/governance-review-lifecycle.md) | 실제 시계 검토 보고, 기관 도입 preflight, 프로필 원장·메모리 투영과 무결성, 독립 이관 검증 |
@@ -169,9 +169,7 @@ ADR 목록·상태·작성 규약은 [decisions/README.md](02-architecture/decis
 | 문서 | 내용 |
 |---|---|
 | [legacy-standardization-migration-design.md](archived/legacy-standardization-migration-design.md) | 레거시 표준화 이관의 채택 전 진단(2026-10-13)과 표준용어 식별 방법론 — [ADR-0029](02-architecture/decisions/ADR-0029-legacy-standardization-migration.md)·0031로 채택, 현행 동작은 이관 도구 설계 |
-| [constitution-compaction-2026-11-22.md](archived/constitution-compaction-2026-11-22.md) | 2026-11-22 헌법 조문 축약에서 줄이거나 고친 항의 직전 원문 — 현행 규범이 아님 |
 | [operational-decisions-history.md](archived/operational-decisions-history.md) | 운영 결정(DEC) 가운데 아직 규범 문서로 옮기지 않은 절의 원문 — 새 절은 번호가 필요한 사용자 승인만 한 행으로 더하고, 절을 지울 때는 살아 있는 규칙을 규범 문서로 먼저 옮긴다([AGENTS.md](../AGENTS.md#documentation-and-memory)). 결정의 현재 효력은 후속 ADR과 `supersedes`를 함께 확인한다 |
-| [operational-decisions-index-historical.md](archived/operational-decisions-index-historical.md) | 종료된 결정의 과거 분류표가 있던 자리 — 기준 커밋 링크만 남았다 |
 
 ---
 

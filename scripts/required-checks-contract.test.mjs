@@ -1539,30 +1539,6 @@ test('throttled matrices keep a positive runner slot count without dropping vali
   assert.throws(() => assertRunnerAdmissionControl(delayedVendor), /reusable-vendor must enter right after classification/);
 });
 
-// [2026-08-16 신설] 훅 전용이던 검증을 CI 로 미러링하면서, 그 스텝이 조용히 사라지지
-//   못하도록 고정한다. `.githooks/*` 는 `--no-verify` / `SKIP_HOOKS=1` 로 우회되므로 훅에만
-//   있는 검증은 required check 가 아니다 — 우회한 푸시에서 무검증으로 통과했다.
-//   아래 테스트는 "게이트는 실행 경로가 있어야 게이트다"(AGENTS.md Evidence guardrails H5)를 계약으로 굳힌다.
-
-test('one operational-contract catalog runs in required CI and before the docs fast-pass', () => {
-  const secretScanJob = ciContent.match(
-    /^  secret-scan:\r?\n[\s\S]*?(?=^  [a-z][a-z0-9-]*:\r?$)/m,
-  )?.[0];
-  assert.ok(secretScanJob, 'secret-scan job must exist');
-  assert.match(secretScanJob, /npm run test:operational-contracts/);
-
-  // 실행기 명령(package.json 의 test:operational-contracts)의 catalog 범위는 gate registry 가 소유한다 — registry 계약이 package.json 과
-  // 원장의 packageScript.command 를 대조하고(ghost runner selector) governance-gates 계약이 그 원장 값을 고정한다. 같은 리터럴을 여기
-  // 다시 적지 않는다(2026-10-28 중복 정리).
-  const prePush = fs.readFileSync(path.join(repoRoot, '.githooks', 'pre-push'), 'utf8');
-  const operationalGate = prePush.indexOf('npm run test:operational-contracts');
-  const fastPassExit = prePush.indexOf('문서/비코드 변경만 감지됨');
-  assert.ok(operationalGate >= 0 && operationalGate < fastPassExit,
-    'operational contracts must run before docs-only fast-pass');
-  assert.ok(!prePush.includes('governance-atlas-contract.test.ts'), 'pre-push must not run retired Atlas contract');
-  assert.ok(prePush.includes('--stdin --fields docsOnly,backend,migration,frontend'));
-});
-
 test('required operational-contract steps and scope guard are exact and fail-closed', () => {
   const normalizedCi = ciContent.replace(/\r\n/g, '\n');
   const fullIf = "needs.change-scope.outputs.composer-contracts == 'true' && needs.change-scope.outputs.requirements-contracts == 'true'";

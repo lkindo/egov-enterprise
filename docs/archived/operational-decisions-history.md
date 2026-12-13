@@ -6,6 +6,8 @@
 
 활성 진입점은 [결정 인덱스](../../.agent/memory/decisions.md)와 [현재 Gap 인덱스](../../.agent/memory/known-gaps.md)다. 제품·아키텍처 규범의 정본은 [Accepted ADR](../02-architecture/decisions/README.md)이며, 과거 승인 기록은 새 승인이나 기관 적용 증거를 부여하지 않는다. 규칙·경계의 새 결정은 여기에 더하지 않는다 — 규칙은 그것이 속한 규범 문서나 ADR 에, 경위는 커밋·PR 설명에 쓴다([AGENTS.md](../../AGENTS.md#documentation-and-memory)). 원장·계약이 결정 번호를 요구하는 사용자 승인만 승인일·사용자 원문 요지·범위를 한 행으로 더한다. 이 문서는 줄여 가는 중이다: 절을 지울 때는 그 절에만 있는 살아 있는 규칙·승인 범위·재검토 조건을 먼저 규범 문서로 옮기고, 그 번호를 인용하는 곳을 함께 고친다.
 
+참고 자료는 [헌법 축약 전 인용본](https://github.com/lkindo/egov-enterprise/blob/0bea549bf74523b196d8be39e01c81d5d7345aef/docs/archived/constitution-compaction-2026-11-22.md)과 [종료된 결정의 분류표](https://github.com/lkindo/egov-enterprise/blob/48aad327eb4d6cc29533a1da6ca7f33520eb5685/docs/archived/operational-decisions-index-historical.md)에서 확인한다.
+
 ## DEC-OPS-005
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
@@ -157,12 +159,6 @@
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
 |---|---|---|---|---|---|---|
 | DEC-OPS-324 | accepted | **load 는 적재 뒤 대사를 지나야 PASS 다(ADR-0029 L4 D2).** ① 실행기가 같은 원천 읽기 세션에서 (소스, where)마다 집계 문장 하나(savepoint 안, 실패하면 COUNT 전용)를 재고, 격리 행 기여·codemap 결과·표본은 메모리 홀더에만 모은다. verify 는 기존 재조회 패스에서 행 수·NULL 계정·정확 수치 합·최소최대·코드 분포·조회 NULL 하한·형식 도메인·표본 재계산을 PASS·FAIL·NOT_COVERED(사유)로 판정한 뒤 run 상태를 기록한다. ② 물리 FK 는 bound fingerprint 4(제약·자식 RI 트리거 상태)와 끝 재조회의 트리거(`O`·`A`)·행 버전, 쓰기 세션 origin, 재개 행 없음으로 이번 실행의 쓰기를 증명하고(NOT VALID 면 `NOT_VALIDATED` 메모), 못 하면 선언 참조와 함께 대상 DB 안 `NOT EXISTS` 로 센다. 유일 인덱스는 시작·끝 valid·ready 다. ③ 위임 P3: isolate 가 있고 키를 그대로 쓰는 표는 `verify.references` 나 `referencedBy: none`+사유가 있어야 plan 이 통과한다. ④ 실행 JSON 형식 5 는 검사 이름·결과·건수·사유 코드만 싣는다. ⑤ 미룬 것: 논리 UNIQUE·문자 길이 parity·새 세션 재조회 표본 — ADR D2 의 UNIQUE·샘플 diff 를 일부만 채운다. Oracle 대사 리허설(O2)은 PR-D 다. | 종전 verify 는 실행기가 의도한 값만 증명해 읽기 손실·변환 의미·물리 FK 없는 참조·형식 도메인을 보지 못했다. fingerprint·핵심 클래스가 바뀌어 기존 plan 은 다시 승인한다. | [설계](../02-architecture/legacy-migration-tool-design.md#대사adr-0029-l4-d2), [MigrationVerifier](../../migration-tool/src/main/java/nuri/migration/verify/MigrationVerifier.java), [런북](../04-operations/migration-recovery-runbook.md#대사-증거) | 2026-10-15 | - |
-
-## DEC-OPS-325
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-325 | accepted | **공통코드를 쓰기 전과 적재 뒤에 대조한다(ADR-0029 L4 D7).** ① 제품 Java 의 공통코드 바인딩 6행을 이관 도구 카탈로그로 두고 운영 계약이 생산 Java 의 그룹 리터럴과 양방향으로 대조한다. 쓰기 검증(VALIDATE)은 결재 본표 `task_se_cd` 하나, 나머지는 표시(DISPLAY)다. ② plan·load 는 VALIDATE 컬럼이 codemap(미매핑 그대로 쓰기 아님)이나 상수로 채워지고 출력이 사용 중 상세코드인지 쓰기 전에 본다. ③ COMMIT 은 바인딩·읽을 수 있는 메타 허용값의 코드 컬럼을 대상 컬럼 전체로, 표마다 문장 하나로 센다. codemap 결과 종류와 맞지 않은 키 위치도 남긴다. ④ 사용자 결정 L4-P2(2026-10-15): U3 로 확정한 코드 컬럼은 대조 원천(VALIDATE 바인딩·읽을 수 있는 메타 허용값)이 있으면 포함 판정으로 FAIL, 없으면 load 는 PASS 로 두고 `UNRECONCILED` 로 남겨 컷오버 전에 업무 소유자가 확인·서명한다. 원장 형식은 그대로다. ⑤ 이관 역할에 `tb_com_cd`·`tb_com_dtl_cd` SELECT 가 필요하다. | codemap 은 대상 공통코드와 대조하지 않아(설계 D7) 앱이 상신에서 거부할 업무 구분이 이관으로 들어갈 수 있었다. VALIDATE 컬럼은 상세코드로 허용값을 확인할 수 있어 U3 의 전제가 성립하지 않는다. | [설계](../02-architecture/legacy-migration-tool-design.md#공통코드-대사adr-0029-l4-d7), [바인딩](../../migration-tool/src/main/java/nuri/migration/validate/ProductCodeBindings.java), [CodeSetReconciler](../../migration-tool/src/main/java/nuri/migration/verify/CodeSetReconciler.java) | 2026-10-15 | DEC-OPS-317 ③ 의 '허용값 대사는 L4 가 맡는다' 가운데 대조 원천이 없는 컬럼(사람 확인·서명으로 바뀐다)과, ②·③ 가운데 VALIDATE 바인딩 컬럼의 codemap 없는 확정 |
 
 ## DEC-OPS-338
 
@@ -541,12 +537,6 @@ GAP-CONTRACT-001의 2026-09-06 보강은 길이·필수 제약에 더해 Memo/Wo
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
 |---|---|---|---|---|---|---|
 | DEC-OPS-438 | accepted | 운영 계약 3분할(`core`·`composer`·`requirements`) 및 `secret-scan` 의 `requirements` 의존·Chromium 설치 조건부화를 확정한다(2026-11-26 사용자 승인). ① `scripts/run-operational-contracts.mjs` 를 `core`·`composer`·`requirements`(`tools/requirements-workspace/*.test.mjs`) 3분할로 확장하고(`core ∪ composer ∪ requirements = all`), `package.json` 에 `test:operational-contracts:requirements` 를 더하되 `OPERATIONAL_CONTRACTS_RUNNER` 문자열은 유지한다. ② `scripts/ci-change-scope.mjs` 에 `requirementsContracts`(`requirements_contracts`) 축을 추가해 `tools/requirements-workspace/**`·`scripts/export-deliverables*`·`frontend/scripts/prototype-token-kit.mjs`·테마/전역 CSS·화면 레지스트리·`frontend/package.json`·`frontend/pnpm-lock.yaml`·저장소 스냅숏 입력(`config/modules/**`·`api-docs.json`·`db_columns.json` 등)·실행기/분류기·`POLICY_CRITICAL`·미지/빈 범위·비PR 이벤트에서 fail-closed 로 켠다. ③ `secret-scan` 은 `composer-contracts` 와 `requirements-contracts` 둘 다 `true|false` 가드 검증 뒤, 무관 PR 의 `requirements` workspace `npm ci`·Playwright `.deb`/브라우저 복원·Chromium 설치를 `requirements-contracts == 'true'` 조건부로 건너뛰고(비-requirements 계약의 Playwright·`tools/requirements-workspace` 런타임 의존 0건 실측 확인), 4분기(`all` / `core` / `composer` / `requirements`)로 실행한다. | Core 28개 `tools/requirements-workspace/*.test.mjs` 스위트가 전체 `:core` 시간의 절반 이상(51.8%)과 `secret-scan` Chromium·독립 의존성 설치 비용을 차지해, 요구분석·산출물·토큰 입력을 건드리지 않는 일반 PR 의 대기 시간과 네트워크 노출을 안전 경계 유지 속에 줄이기 위함이다. | [분할 실행기](../../scripts/run-operational-contracts.mjs), [분할 계약](../../scripts/run-operational-contracts.test.mjs), [범위 분류기](../../scripts/ci-change-scope.mjs), [도구 경로 계약](../../scripts/ci-change-scope-tool-paths.test.mjs), [필수 체크 계약](../../scripts/required-checks-contract.mjs), [CI 워크플로](../../.github/workflows/ci.yml) | 2026-11-26 | DEC-OPS-434 ① 중 `tools/requirements-workspace/*.test.mjs` 가 `:core` 에 포함되던 부분 |
-
-## DEC-OPS-439
-
-| ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |
-|---|---|---|---|---|---|---|
-| DEC-OPS-439 | accepted | `GAP-MAIL-001` ② 사용자별 메일 발송 한도를 시간당 기본 30건(환경변수 `MAIL_RATE_LIMIT_DISPATCHES_PER_HOUR` · 설정 키 `nuri.mail.rate-limit.dispatches-per-hour`, 1 이상 필수)으로 확정한다(2026-11-27 사용자 승인). `MailUserRateLimiter` 가 인증된 발송자의 수신자 건수(`sendMail`) 및 재발송(`resendMail`)을 단일 API 노드 프로세스 메모리의 롤링 1시간 슬라이딩 창으로 제한해 초과 시 HTTP 429(`C015`, `CommonErrorCode.TOO_MANY_REQUESTS`)를 반환하며, 차지 실패(409)·작업 등록 실패·트랜잭션 롤백은 한도를 소모하거나 복구하지 않고 `MailRequestedEvent` 기반 시스템 업무 알림(`sendToResolvedAddress`·`sendToResolvedAddressOnce`)은 제한하지 않는다. 다중 API 노드 환경의 공유 집계는 후속 경계(`GAP-MAIL-001`)로 남긴다. | `ROLE_USER` 기본 권한(`MAIL_SEND`)만으로 요청당 최대 100명에게 반복 외부 발송이 가능하던 남용 창구를 막되, 업무 결재·알림 메일 유실과 재발송 경합 시 한도 누수를 방지하고 도입 기관이 환경변수로 한도를 조정할 수 있게 하기 위함이다. | [메일 한도 제한기](../../business-app/src/main/java/nuri/business/service/mail/MailUserRateLimiter.java), [메일 서비스](../../business-app/src/main/java/nuri/business/service/mail/MailService.java), [공통 에러코드](../../foundation/src/main/java/nuri/foundation/core/exception/CommonErrorCode.java), [운영 설정](../../api-server/src/main/resources/application.yml) | 2026-11-27 | - |
 
 ## DEC-OPS-440
 

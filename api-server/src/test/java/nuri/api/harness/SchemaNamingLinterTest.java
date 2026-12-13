@@ -7,9 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -36,7 +34,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 class SchemaNamingLinterTest {
 
     private static final Logger log = LoggerFactory.getLogger(SchemaNamingLinterTest.class);
-    private static final String MIGRATION_PATH = "src/main/resources/db/migration";
 
     /** 레거시 일괄 반입 파일 — 델타 명명 감사 범위 밖 */
     private static final Set<String> EXCLUDED_FILES = Set.of(
@@ -83,7 +80,7 @@ class SchemaNamingLinterTest {
     @Test
     @DisplayName("🏛️ Flyway 델타 SQL 스키마 명명·타입 표준 오딧 (DB 헌법 제1·3·5·6·8조)")
     void auditSchemaNamingStandards() throws IOException {
-        Path migrationDir = resolveMigrationDir();
+        Path migrationDir = HarnessRegistry.resolveMigrationDir();
 
         List<String> violations = new ArrayList<>();
 
@@ -218,25 +215,6 @@ class SchemaNamingLinterTest {
     private void checkAuditColumns(String fileName, String tableName, String body, List<String> violations) {
         SchemaConformanceRules.auditColumnProblems(tableName, body::contains)
                 .forEach(problem -> violations.add(String.format("File [%s]: %s", fileName, problem)));
-    }
-
-    /**
-     * [P4 게이트 무결성] Gradle 테스트 JVM 의 workingDir 이 루트 프로젝트로 잡히는 환경에서
-     * 상대경로가 해석되지 않아 린터가 "조용히 skip" 되던 false-green 결함의 방지책.
-     * 모듈 기준·루트 기준 두 경로를 순차 해석하고, 둘 다 없으면 게이트 파손으로 간주해 즉시 실패한다.
-     */
-    static Path resolveMigrationDir() {
-        Path fromModule = Paths.get(MIGRATION_PATH);
-        if (Files.exists(fromModule)) {
-            return fromModule;
-        }
-        Path fromRoot = Paths.get("api-server", MIGRATION_PATH);
-        if (Files.exists(fromRoot)) {
-            return fromRoot;
-        }
-        fail("게이트 무결성 파손: 마이그레이션 디렉토리를 찾을 수 없습니다 (workingDir="
-                + Paths.get("").toAbsolutePath() + "). 조용한 skip 은 false-green 을 만들므로 실패 처리합니다.");
-        return fromModule; // unreachable
     }
 
     private static String stripLineComment(String line) {

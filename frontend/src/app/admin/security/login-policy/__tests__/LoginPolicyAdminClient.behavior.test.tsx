@@ -35,10 +35,6 @@ vi.mock('../MfaSitePolicyCard', () => ({ MfaSitePolicyCard: () => <section aria-
 vi.mock('@/components/ui/hub/HubHeader', () => ({
   HubHeader: ({ title }: { title: string }) => <h1>{title}</h1>,
 }));
-vi.mock('@/components/ui/hub/HubMetrics', () => ({
-  HubMetricGrid: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  HubMetricCard: ({ title, value }: { title: string; value: ReactNode }) => <span>{title}: {value}</span>,
-}));
 vi.mock('@/components/ui/hub/HubSectionCard', () => ({
   HubSectionCard: ({ title, children }: { title: string; children: ReactNode }) => (
     <section><h2>{title}</h2>{children}</section>

@@ -53,7 +53,7 @@ import static org.junit.jupiter.api.Assertions.fail;
  * (V2_0__baseline.sql 은 pg_dump 스냅샷이라 {@code pswd} <i>컬럼 정의/주석</i>만 있고 값은 없다).
  *
  * <p>Spring 컨텍스트를 띄우지 않는 순수 정적 텍스트 스캔. 마이그레이션 경로 해석은
- * {@link SchemaNamingLinterTest#resolveMigrationDir()} 로 일원화한다(P4 게이트 무결성 관행).
+ * {@link HarnessRegistry#resolveMigrationDir()} 로 일원화한다(P4 게이트 무결성 관행).
  */
 @Tag("governance-harness")
 class SeedLocationLinterTest {
@@ -99,7 +99,7 @@ class SeedLocationLinterTest {
     @Test
     @DisplayName("🧾 운영 마이그레이션 경로의 가짜 감사·로그 행 차단 — db/migration 0건 + seed-dev 양성 대조군")
     void auditMigrationsDoNotFabricateLogRows() throws IOException {
-        Path migrationDir = SchemaNamingLinterTest.resolveMigrationDir();
+        Path migrationDir = HarnessRegistry.resolveMigrationDir();
         Path seedDevDir = migrationDir.getParent().resolve(SEED_DEV_DIR);
 
         List<Path> migrationSql = collectSql(migrationDir);
@@ -155,7 +155,7 @@ class SeedLocationLinterTest {
     @Test
     @DisplayName("🔐 알려진 자격증명 재유입 차단 — db/migration 해시 0 + seed-dev 이설 유지 + 운영 locations 청결 (W0-02)")
     void auditSeedCredentialLocation() throws IOException {
-        Path migrationDir = SchemaNamingLinterTest.resolveMigrationDir();
+        Path migrationDir = HarnessRegistry.resolveMigrationDir();
         Path resourcesDir = migrationDir.getParent().getParent(); // .../src/main/resources
         Path seedDevDir = resourcesDir.resolve("db").resolve(SEED_DEV_DIR);
 

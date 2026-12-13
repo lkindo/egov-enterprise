@@ -4,7 +4,6 @@ import type { LucideProps } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import { HubHeader } from '../HubHeader';
 import { HubSectionCard } from '../HubSectionCard';
-import { HubMetricCard } from '../HubMetrics';
 import { HubMetricSkeleton } from '../HubSkeleton';
 import type { LucideIcon } from 'lucide-react';
 
@@ -60,27 +59,6 @@ describe('Hub 공통 컴포넌트', () => {
     const section = screen.getByRole('heading', { level: 2, name: '커뮤니티 소개' });
     expect(section).toHaveClass('text-xl', 'font-bold', 'tracking-tight');
     expect(section.className).not.toMatch(/hub-title|letter-spacing-hub/);
-  });
-
-  // 상태를 넘기지 않은 지표 카드에 근거 없는 'NOMINAL' 배지를 붙이지 않는다.
-  it('지표 카드는 넘겨받은 상태만 배지로 그린다', () => {
-    const DotIcon = (() => null) as unknown as LucideIcon;
-    const { rerender } = render(<HubMetricCard title="처리 건수" value={3} icon={DotIcon} />);
-    expect(screen.queryByText('NOMINAL')).toBeNull();
-
-    rerender(<HubMetricCard title="처리 건수" value={3} icon={DotIcon} status="정적 예시" />);
-    expect(screen.getByText('정적 예시')).toBeInTheDocument();
-  });
-
-  // 다크의 --hub-indigo 는 글자용 밝은 값이라 흰 아이콘을 얹으면 보이지 않는다 — 다크에서는 배경색을 얹는다.
-  it('indigo 아이콘 칩은 다크에서 흰 아이콘 대신 배경색을 얹는다', () => {
-    const DotIcon = (() => null) as unknown as LucideIcon;
-    const { container } = render(<HubMetricCard title="처리 건수" value={3} icon={DotIcon} color="indigo" />);
-    const chip = container.querySelector('.bg-hub-indigo');
-
-    expect(chip).not.toBeNull();
-    const tokens = (chip?.getAttribute('class') ?? '').split(/\s+/);
-    expect(tokens).toEqual(expect.arrayContaining(['text-white', 'dark:text-background']));
   });
 
   // 라이트는 반투명 흰 면·블러를 그대로 두고, 흰색 고정 면이 흰 카드로 튀는 다크에서만 테마의 카드 면·경계 토큰을 얹는다.
