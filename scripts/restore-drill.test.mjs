@@ -163,7 +163,7 @@ test('정합 백업 스크립트와 스케줄 템플릿은 비밀 기본값 없�
 });
 
 // 필수값 검사까지만 돌리므로 도커 없이 끝난다. Windows 에서는 WSL 대신 Git Bash 로 부른다.
-test('MFA 활성 키 ID 가 비면 키링 없는 배포의 방법을 말하고 멈추며, 명시값 none 은 받는다', (t) => {
+test('MFA 활성 키 ID 가 비면 키링 없는 배포의 방법을 말하고 멈추며, 명시값 none 은 받는다', () => {
   const gitBash = 'C:\\Program Files\\Git\\bin\\bash.exe';
   const bash = process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash';
   const env = { ...process.env, DB_URL: 'jdbc:postgresql://db:5432/egovdb',
@@ -177,7 +177,7 @@ test('MFA 활성 키 ID 가 비면 키링 없는 배포의 방법을 말하고 �
     { encoding: 'utf8', env: { ...env, ...extra } });
 
   const missing = run({});
-  if (missing.error) return t.skip(`bash 를 실행할 수 없다: ${missing.error.message}`);
+  assert.equal(missing.error, undefined, `bash 를 실행할 수 없다: ${missing.error?.message}`);
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /MFA_ACTIVE_KEY_ID: .*backup\.env 에 MFA_ACTIVE_KEY_ID=none[^\n]*deploy\.env 에는 넣지 않습니다/u);
   // 빈 값도 미설정과 같다 — 키링 없는 배포는 빈 값이 아니라 none 으로 밝힌다.
