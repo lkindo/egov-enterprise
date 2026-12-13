@@ -101,10 +101,11 @@
 - 한 기계에서 전체 Vitest, Gradle 전체 테스트/`harnessTest`/`schemaValidationTest`, `npm run verify`(운영 계약 분할 포함), 재사용 base 생성/검증, 격리 E2E, `pre-push`는 동시에 하나만 실행한다.
 - Windows에서는 `scripts/heavy-run-queue.mjs`가 대기열을 직렬화한다(관측 가능한 남은 실행 대기, 미확인 시 `confirm-idle` 대기, **대기열은 증거를 만들거나 면제하지 않음**, 관측 밖 실행은 `GAP-AGENT-001` 수용 위험, 에이전트 임의 `EGOV_HEAVY_RUN_QUEUE=off` 금지).
 - 대기열이 앞 실행의 상태를 알 수 없어 멈추면(`unknown-wait`), 에이전트는 아래를 모두 직접 확인한 때만 사람 대신 `node scripts/heavy-run-queue.mjs confirm-idle --run <runId>` 를 실행한다. 하나라도 확인하지 못하면 사용자에게 묻는다.
-  - 대기열 상태 파일(Git common dir 의 `egov-heavy-run/active.json`)에 기록된 앞 실행의 `pid` 가 종료됐다.
+  - 대기열 상태 파일(Git common dir 의 `egov-heavy-run/active.json`)에 기록된 앞 실행(감독)의 `pid` 가 종료됐다. `--run` 에는 그 앞 실행이 아니라 `node scripts/heavy-run-queue.mjs status` 가 보여 주는, 지금 `unknown-wait` 로 기다리는 보유자의 `runId` 를 준다.
   - Gradle 데몬·`GradleWrapperMain`·vitest·playwright 프로세스와 시험용 컨테이너가 없다.
   - 확인 근거(pid·프로세스 목록)를 완료 보고에 남긴다.
   - 이 확인은 대기열이 보지 못하는 실행까지 찾아내지 않는다. 조건 밖의 실행과 겹칠 위험은 `GAP-AGENT-001` 수용 위험이다. `confirm-idle` 은 보이는 무거운 실행·컨테이너가 있으면 스스로 거부한다.
+  - 정책이 허용해도 도구별 실행 권한은 따로 적용된다. 실행 전 가드는 이 명령에 확인(`ask`)을 걸고, Codex 에서는 그것이 거부로 바뀐다. 가드나 도구가 실행을 막으면 우회하지 않고 사용자에게 직접 실행을 요청한다.
 - 병렬 에이전트·검토 중에는 메인도 무거운 검증을 돌리지 않으며, **다른 무거운 실행과 겹쳤던 실행은 green이든 red든 증거로 쓰지 않고 단독 재실행한다**.
 
 ### 6.4 main 최신화 뒤 생성물 재생성

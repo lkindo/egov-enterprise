@@ -99,7 +99,7 @@ export function exitCodeFor({ status, signal }) {
 
 /**
  * Start decision from one assessment. visible: heavy kinds seen; running: containers still running; unknown: reasons the
- * state cannot be known. Anything visible means wait; anything unknown (not confirmed by a person) means no automatic start.
+ * state cannot be known. Anything visible means wait; anything unknown (not explicitly confirmed with confirm-idle) means no automatic start.
  */
 export function startDecision({ visible, running, unknown }, confirmed = new Set()) {
   if (visible.length || running.length) return 'busy';
