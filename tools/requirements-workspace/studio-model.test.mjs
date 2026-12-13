@@ -247,6 +247,15 @@ test('a proposal or a new-document choice that can no longer be applied whole ch
   saveItem(studio, { id: entity.id, name: entity.name, fields: { ...entity.fields, attributes: [...entity.fields.attributes, { name: '이용 목적', type: '숫자' }] }, rev: entity.rev });
   refuses(() => decideProposal(studio, studio.proposals.at(-1).id, true), 'the row of that name differs');
 
+  // A row of the same name that says more, in a cell the proposal leaves empty: nothing the proposal offers is lost, so it applies.
+  const hall = createItem(studio, { kind: 'entity-def', name: '대관', fields: { description: '대관 건', identifier: '대관번호', attributes: [{ name: '대관번호', type: '문자' }] }, evidence: cite('C-2') });
+  settleCandidate(studio, addCandidate(studio, { kind: 'entity-def', name: '대관', fields: { attributes: [{ name: '이용 목적', type: '문자' }, { name: '이용 인원', type: '숫자' }] }, evidence: cite('C-3'), questions: [] }).id, { action: 'same', target: hall.id, review: true }, NOW);
+  const offered = studio.proposals.at(-1).id;
+  saveItem(studio, { id: hall.id, name: hall.name, fields: { ...hall.fields, attributes: [...hall.fields.attributes, { name: '이용 목적', type: '문자', description: '신청 사유' }] }, rev: hall.rev });
+  decideProposal(studio, offered, true);
+  assert.deepEqual(hall.fields.attributes.map(row => [row.name, row.description, row.type]), [['대관번호', '', '문자'], ['이용 목적', '신청 사유', '문자'], ['이용 인원', '', '숫자']]);
+  assert.deepEqual([hall.evidence.map(entry => entry.c), studio.proposals.some(proposal => proposal.id === offered)], [['C-2', 'C-3'], false]);
+
   // Taking a table row from a new document into a full table.
   const table = createItem(studio, { kind: 'entity-def', name: '시설', fields: { description: '시설 정보', identifier: '시설번호', attributes: Array.from({ length: FIELD_LIMITS.rows }, (unused, index) => ({ name: `속성 ${index}` })) }, evidence: cite('C-2') });
   studio.issues.push({ id: 'ISS-9001', kind: 'variant', itemId: table.id, text: '‘속성’ 값이 문서마다 다릅니다.', field: 'attributes', existing: '속성 0', incoming: '새 속성', fields: normalizeFields('entity-def', { attributes: [{ name: '새 속성', type: '문자' }] }), evidence: cite('C-3'), open: 1, createdAt: NOW });

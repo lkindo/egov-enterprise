@@ -449,9 +449,13 @@ function linkList(studio, item, links) {
 }
 
 const rowsHold = (spec, list, rows) => { const held = new Set(list.map(row => JSON.stringify(row))); return normalizeField(spec, rows).every(row => held.has(JSON.stringify(row))); };
+// A row of the same name keeps a proposed row when it says the same in every cell the proposal fills; a cell the
+// proposal leaves empty may hold more, which loses nothing the proposal offers.
+const rowKept = (spec, list, row) => list.some(entry => rowKey(spec, entry) === rowKey(spec, row) && spec.columns.slice(1).every(([key]) => !row[key] || entry[key] === row[key]));
 /**
  * The record's fields with every entry of `fields` added, or null when the merge would leave one out: the field is
- * full, a text it would fill has been written since, or a row of the same name now says something else.
+ * full, a text it would fill has been written since, or a row of the same name now says something else in a cell
+ * the proposal fills.
  */
 function mergedWhole(kind, current, fields) {
   const merged = mergeFieldsAdditive(kind, current, fields), proposed = normalizeFields(kind, fields);
@@ -461,7 +465,7 @@ function mergedWhole(kind, current, fields) {
     if (!isFilled(value)) return true;
     if (spec.type === 'text') return result === value;
     if (spec.type === 'list') { const held = new Set(result.map(entry => entry.toLowerCase())); return value.every(entry => held.has(entry.toLowerCase())); }
-    return rowsHold(spec, result, value);
+    return value.every(row => rowKept(spec, result, row));
   });
   return kept ? merged.fields : null;
 }
@@ -495,8 +499,9 @@ function withAnswer(item, answer) {
 }
 /**
  * Closes an issue with a person's decision. `adopt` puts the new statement in
- * place of the one it contradicts when that statement is still there, and adds
- * it otherwise. A question is closed with the person's answer, or dismissed;
+ * place of the one it contradicts when that statement is still there; otherwise
+ * it adds what the record has room for and replaces nothing, so a text the
+ * person rewrote since stays as written. A question is closed with the person's answer, or dismissed;
  * the questions grouped with it ask the same thing and close with it, and the
  * answer is added once to every record they are attached to. Several questions
  * close only when `group` names exactly them: a person decides about the
@@ -533,10 +538,10 @@ export function resolveIssue(studio, id, { choice, note, group }) {
         if (!rowsHold(spec, next, rows)) fail('STUDIO_FIELD_NO_ROOM');
         item.fields[spec.key] = next;
       } else {
-        // A text the record already holds is not replaced here: a conflict carries the candidate's whole content.
-        // Only a merge that leaves entries out is refused. A text or a same-named row the person changed after the
-        // issue was raised is kept as the person wrote it, and the issue still closes: telling that apart needs what
-        // the issue meant to add, which it does not record.
+        // Nothing the record holds is replaced here: a conflict carries the candidate's whole content. The only refusal
+        // is a field too full for what the issue adds (`merged.overflow`). A text or a same-named row the person changed
+        // after the issue was raised is kept as the person wrote it, and the issue still closes: telling that apart
+        // needs what the issue meant to add, which it does not record.
         const merged = mergeFieldsAdditive(item.kind, item.fields, issue.fields ?? {});
         if (merged.overflow.length) fail('STUDIO_FIELD_NO_ROOM');
         item.fields = merged.fields;
