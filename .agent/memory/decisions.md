@@ -52,7 +52,7 @@ refresh_triggers:
 17. `GAP-UIQ-001`: UI 품질 기준선·폼 검증 경계([전용 폼 census](../../config/governance/a3-1-form-container-census.json))의 `measured` 허위 선언·hash 소급 대입·수동 접근성 자동 충족 및 부채 래칫 악화를 금지한다.
 18. `GAP-UIF-001` / `DEC-OPS-403`: URL 상태 승인 파일(`config/ui-url-state-approval.json`)은 사람이 고르는 기록 ID 원장이므로 생성기로 덮어쓰지 않고, 폰트·CI 크로미움 렌더링 결과를 다른 OS·브라우저 증거로 승격하지 않는다.
 19. `DEC-OPS-431` / `ADR-0043` / `DEC-OPS-416` / `GAP-PACK-001`: 게시판 답글 등록 퇴역 유지(`ans_psblty_yn` DB 값 보존·지정 게시판 영구 삭제 거부·유형/템플릿 불일치 시드 데이터 임의 수정 금지), 리다이렉트 페이지 제거 시 동거 테스트 연쇄 금지(목적지 소실 은폐 방지), 정책 upsert(없는 유형의 첫 저장은 버전을 보지 않는다 — [도메인 회복탄력성](../../docs/02-architecture/domain-resilience.md))·설문/투표 마스터 버전(`DEC-OPS-416`)·기능 소유(`config/modules`, pack 축 없음) 경계를 보존한다.
-20. `DEC-OPS-382 ②` / `DEC-OPS-397` / `DEC-OPS-415 ④` / `ADR-0018`: 산출물 내보내기(`export-deliverables`)는 `.agent/memory/`·`docs/archived/`·ADR 색인·`.env`·`upstream-review/` 입력을 거부하며, `--compare` 기준 해시 분리·검수 CSV 의 `uatBaseDecisionHash` 열(가져오기 필수 머리글)·덮어쓰기 차단(`--allow-decision-overwrite` 명시 시만 허용)을 보존하고, 미확정/시안 산출물을 기관 승인으로 승격하지 않는다.
+20. `DEC-OPS-382 ②` / `DEC-OPS-397` / `DEC-OPS-415 ④` / `ADR-0018`: 산출물 내보내기(`export-deliverables`)는 `.agent/memory/`·`docs/archived/`·ADR 색인·`.env`·`upstream-review/` 입력을 거부하며, `--compare` 기준 해시 분리·검수 CSV 의 `uatBaseDecisionHash` 열(기본 가져오기 필수 머리글)·덮어쓰기 차단(`--allow-decision-overwrite` 명시 시만 머리글 검사·해시 대조 생략)을 보존하고, 미확정/시안 산출물을 기관 승인으로 승격하지 않는다.
 
 ### C. 인프라·운영·CI·이관·에이전트 경계 (5건)
 

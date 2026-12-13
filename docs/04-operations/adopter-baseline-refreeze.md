@@ -123,7 +123,7 @@ adopter 절차:
 
 1. §3 색 guard 2종·컨트롤 높이 동결 → §4 URL census → §5 gates.json → §6 프로필 패리티 → §7 shard 프로필 → 메시지 번들 계약(§2 표 8번) 순으로 로컬 재동결.
 2. 각 항목은 "red 실측 → 재생성/갱신 → green 재실행" 을 개별 커밋으로 남긴다.
-3. 생성물 통합 검증은 `npm run verify` 또는 `verify:fast`·`verify:full`(생성 당시 결속을 검사하는 `full`)로 실행한다. `verify:push`는 생성 CI·pre-push와 같은 현재 프로젝트 검사라 결속 해제 기록이 있으면 `independent`, 추가 등록이 있으면 `adopter`, 없으면 `full`이고, `verify:adopter`는 `adopter`다. 추가 등록이나 결속 해제 뒤에는 `verify`·`verify:full`이 실패하는 것이 정상이다([추가분 가이드](../03-guides/generated-project-additions.md)). `verify:docs`는 `contracts`, `verify:be`는 `backend`, `verify:fe`는 `frontend`다. 공통 활성 계약은 `independent` 밖의 각 범위에서 먼저 실행한다. `base:*`·`verify:e2e`·`verify:ops` 별칭은 생성물에서 제거되므로, 마지막 원격 검증은 §8에서 기관이 연결한 절차를 따른다.
+3. 생성물 통합 검증은 `npm run verify` 또는 `verify:fast`·`verify:full`(생성 당시 결속을 검사하는 `full`)로 실행한다. `verify:push`는 생성 CI·pre-push와 같은 현재 프로젝트 검사라 결속 해제 기록이 있으면 `independent`, 추가 등록이 있으면 `adopter`, 없으면 `full`이고, `verify:adopter`는 `adopter`다. 추가 등록한 소스나 결속 해제 뒤 바꾼 소스가 있으면 `verify`·`verify:full`이 실패하는 것이 정상이다(해제 자체는 실패 사유가 아니고, 해제 뒤 결과는 통과해도 인증 증거가 아니다 — [추가분 가이드](../03-guides/generated-project-additions.md)). `verify:docs`는 `contracts`, `verify:be`는 `backend`, `verify:fe`는 `frontend`다. 공통 활성 계약은 `independent`와 PostgreSQL 외 DB 생성물 전용 `vendor-schema`를 뺀 각 범위에서 먼저 실행한다. `base:*`·`verify:e2e`·`verify:ops` 별칭은 생성물에서 제거되므로, 마지막 원격 검증은 §8에서 기관이 연결한 절차를 따른다.
 4. **완료 기준**: 전 게이트 green + 재동결 diff 가 항목별 사유와 함께 PR 리뷰로 승인됨. 게이트 비활성화·예외 목록 확대로 green 을 만든 항목이 0건이어야 한다.
 
 ## 10. 이 문서가 다루지 않는 것
