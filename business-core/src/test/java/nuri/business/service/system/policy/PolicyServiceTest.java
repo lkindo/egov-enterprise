@@ -384,6 +384,69 @@ class PolicyServiceTest {
         }
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {
+            "<p></p>", "<p>&nbsp; </p><br>", "<script>alert(1)</script>", "<form><input name=\"x\"></form>"})
+    @DisplayName("정제 뒤 보이는 글자가 없는 본문은 등록·수정 모두 400 이고 아무것도 저장하지 않는다")
+    void rejectsContentWithoutVisibleTextAfterSanitizing(String content) {
+        SystemPolicy existing = SystemPolicy.builder().plcyTypeCd("PRIVACY").plcyTtl("개인정보").plcyCn("<p>원래 본문</p>").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
+        given(systemPolicyRepository.findById("PRIVACY")).willReturn(Optional.of(existing));
+
+        try (var security = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
+            for (org.assertj.core.api.ThrowableAssert.ThrowingCallable write : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                    () -> policyService.createPolicy("NEW_POLICY", "제목", content),
+                    () -> policyService.updatePolicy("PRIVACY", "개인정보", content, 0))) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(write)
+                        .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
+                        .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE)
+                        .hasMessage("정책 내용이 비어 있거나 허용되지 않는 태그만 들어 있습니다.");
+            }
+        }
+        verify(systemPolicyRepository, org.mockito.Mockito.never()).insert(org.mockito.ArgumentMatchers.any());
+        verify(systemPolicyRepository, org.mockito.Mockito.never()).saveAndFlush(org.mockito.ArgumentMatchers.any());
+        assertThat(existing.getPlcyCn()).isEqualTo("<p>원래 본문</p>");
+    }
+
+    @Test
+    @DisplayName("정제가 속성을 더해 칼럼 폭(4,000자)을 넘으면 등록·수정 모두 DB 오류 대신 400 과 이유로 거부한다")
+    void rejectsSanitizedContentLongerThanTheColumn() {
+        // 요청 상한(4,000자) 안의 원문이지만 정제가 링크마다 rel="noopener noreferrer" 를 더해 넘친다.
+        String link = "<a href=\"https://e.kr\">가</a>";
+        String raw = link.repeat(4000 / link.length());
+        assertThat(raw.length()).isLessThanOrEqualTo(4000);
+        SystemPolicy existing = SystemPolicy.builder().plcyTypeCd("PRIVACY").plcyTtl("개인정보").plcyCn("<p>원래 본문</p>").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(existing, "version", 0);
+        given(systemPolicyRepository.findById("PRIVACY")).willReturn(Optional.of(existing));
+
+        try (var security = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
+            for (org.assertj.core.api.ThrowableAssert.ThrowingCallable write : List.<org.assertj.core.api.ThrowableAssert.ThrowingCallable>of(
+                    () -> policyService.createPolicy("NEW_POLICY", "제목", raw),
+                    () -> policyService.updatePolicy("PRIVACY", "개인정보", raw, 0))) {
+                org.assertj.core.api.Assertions.assertThatThrownBy(write)
+                        .isInstanceOf(nuri.foundation.core.exception.BusinessException.class)
+                        .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE)
+                        .hasMessage("정책 내용이 허용 길이(4000자)를 넘었습니다.");
+            }
+        }
+        verify(systemPolicyRepository, org.mockito.Mockito.never()).insert(org.mockito.ArgumentMatchers.any());
+        verify(systemPolicyRepository, org.mockito.Mockito.never()).saveAndFlush(org.mockito.ArgumentMatchers.any());
+        assertThat(existing.getPlcyCn()).isEqualTo("<p>원래 본문</p>");
+    }
+
+    @Test
+    @DisplayName("정제한 본문이 정확히 칼럼 폭(4,000자)이면 저장한다")
+    void acceptsSanitizedContentExactlyAtTheColumnWidth() {
+        String content = "<p>" + "가".repeat(PolicyService.POLICY_CONTENT_MAX_LENGTH - "<p></p>".length()) + "</p>";
+        assertThat(nuri.foundation.core.util.RichTextHtmlSanitizer.sanitize(content)).hasSize(PolicyService.POLICY_CONTENT_MAX_LENGTH);
+
+        try (var security = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
+            policyService.createPolicy("NEW_POLICY", "제목", content);
+        }
+        verify(systemPolicyRepository).insert(org.mockito.ArgumentMatchers.argThat(
+                policy -> policy.getPlcyCn().length() == PolicyService.POLICY_CONTENT_MAX_LENGTH));
+    }
+
     @Test
     @DisplayName("관리용 정책 조회는 유형의 대소문자·공백을 정규화한다 — 설명의 소문자 예시로 불러도 같은 정책을 찾는다")
     void adminLookupNormalizesType() {

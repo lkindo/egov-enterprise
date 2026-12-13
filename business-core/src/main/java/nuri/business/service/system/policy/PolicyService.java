@@ -169,7 +169,7 @@ public class PolicyService {
                 .plcyTypeCd(type)
                 .build());
 
-        String sanitized = RichTextHtmlSanitizer.sanitize(content);
+        String sanitized = sanitizeContent(content);
         // 제목·본문이 그대로인 저장은 새 판이 아니다. 바뀐 필드가 없어 버전 조건 UPDATE 도 나가지 않으므로, 판을 더하면 그사이
         //   다른 관리자가 고친 지금 정책보다 옛 내용이 '가장 최근 판'이 되고 지금 정책이 이전 방침으로 보인다.
         boolean revised = existing.isEmpty()
@@ -200,11 +200,33 @@ public class PolicyService {
                     nuri.foundation.core.exception.CommonErrorCode.DUPLICATE_RESOURCE,
                     "이미 등록된 정책 유형입니다. 기존 정책을 수정해 주세요.");
         }
-        String sanitized = RichTextHtmlSanitizer.sanitize(content);
+        String sanitized = sanitizeContent(content);
         systemPolicyRepository.insert(SystemPolicy.builder()
                 .plcyTypeCd(type).plcyTtl(title).plcyCn(sanitized).build());
         appendRevision(type, title, sanitized);
         sensitiveAudit.recordMutation("POLICY_CREATE", type);
+    }
+
+    /** {@code tb_plcy_manage.plcy_cn}·{@code tb_plcy_rvsn.plcy_cn} 의 물리 폭(varchar). */
+    static final int POLICY_CONTENT_MAX_LENGTH = 4000;
+
+    /**
+     * 정제한 본문을 저장 전에 검사한다. 요청 규칙은 정제 전 문자열만 본다 — 태그만 있는 본문은 정제 뒤 빈 정책이 되고, 정제가
+     * 더하는 속성({@code rel})으로 칼럼 폭을 넘으면 DB 오류가 된다. 둘 다 저장 전에 400 과 이유로 돌려준다(게시판 본문과 같은 검사).
+     */
+    private static String sanitizeContent(String content) {
+        String sanitized = RichTextHtmlSanitizer.sanitize(content);
+        if (!RichTextHtmlSanitizer.hasVisibleText(sanitized)) {
+            throw new nuri.foundation.core.exception.BusinessException(
+                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+                    "정책 내용이 비어 있거나 허용되지 않는 태그만 들어 있습니다.");
+        }
+        if (sanitized.length() > POLICY_CONTENT_MAX_LENGTH) {
+            throw new nuri.foundation.core.exception.BusinessException(
+                    nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,
+                    "정책 내용이 허용 길이(" + POLICY_CONTENT_MAX_LENGTH + "자)를 넘었습니다.");
+        }
+        return sanitized;
     }
 
     /** {@code tb_plcy_manage.plcy_type_cd} 의 물리 폭. PK 라 넘치면 INSERT 가 통째로 실패한다. */

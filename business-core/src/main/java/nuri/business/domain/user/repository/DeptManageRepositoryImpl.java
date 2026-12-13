@@ -42,7 +42,8 @@ public class DeptManageRepositoryImpl implements DeptManageRepositoryCustom {
         JPAQuery<DeptManage> query = queryFactory
                 .selectFrom(deptManage)
                 .where(keywordContains(keyword))
-                .orderBy(deptManage.sortOrdr.asc().nullsLast(), deptManage.ognzNm.asc());
+                // 순서와 이름이 같은 부서가 쪽 경계에서 두 쪽에 나오거나 빠지지 않게 고유키를 마지막에 둔다.
+                .orderBy(deptManage.sortOrdr.asc().nullsLast(), deptManage.ognzNm.asc(), deptManage.ognzId.asc());
 
         if (pageable.isPaged()) {
             query.offset(pageable.getOffset()).limit(pageable.getPageSize());
