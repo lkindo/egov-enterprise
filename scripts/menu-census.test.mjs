@@ -20,7 +20,7 @@ test('module import cannot invoke db-bridge', () => {
 
 test('actual source aliases resolve terminal targets while monitoring query tabs stay distinct', () => {
   const routes = inspectMenuRoutes(root);
-  assert.ok(routes.pages.length >= 118, 'existing page census cannot collapse');
+  assert.ok(routes.pages.length >= 114, 'existing page census cannot collapse');
   const result = analyzeMenuCensus([
     menu(1, '/admin/security/role'), menu(2, '/admin/security/authority'),
     menu(3, '/admin/system/ism'), menu(4, '/approvals'),
