@@ -281,6 +281,9 @@ function raiseConflict(studio, target, { text, field, existing, incoming, fields
   return true;
 }
 const variantText = (kind, field) => `‘${fieldLabels(kind, [field])}’ 값이 문서마다 다릅니다.`;
+// The program raises this for additions that did not fit; like a note, it is told from a model conflict by its words.
+const OVERFLOW_NOTE = '에 더할 내용이 한도를 넘어 다 담지 못했습니다. 항목을 나누거나 정리한 뒤 아래 내용을 반영해 주세요.';
+const isOverflowIssue = issue => issue.kind === 'conflict' && !issue.field && typeof issue.text === 'string' && issue.text.endsWith(OVERFLOW_NOTE);
 /**
  * Notes that another document words a short value or a table row differently.
  * The program cannot tell wording from contradiction, so this never blocks
@@ -359,7 +362,7 @@ export function settleCandidate(studio, candidateId, decision, now) {
   for (const conflict of fieldConflicts(target.kind, target.fields, candidate.fields)) {
     if (raiseVariant(studio, target, { field: conflict.field, existing: conflict.existing, incoming: conflict.incoming, fields: conflict.rows ? { [conflict.field]: conflict.rows } : undefined, evidence: candidate.evidence }, now)) variants += 1;
   }
-  if (merged.overflow.length && raiseConflict(studio, target, { text: `‘${fieldLabels(target.kind, merged.overflow)}’에 더할 내용이 한도를 넘어 다 담지 못했습니다. 항목을 나누거나 정리한 뒤 아래 내용을 반영해 주세요.`, fields: candidate.fields, evidence: candidate.evidence }, now)) conflicts += 1;
+  if (merged.overflow.length && raiseConflict(studio, target, { text: `‘${fieldLabels(target.kind, merged.overflow)}’${OVERFLOW_NOTE}`, fields: candidate.fields, evidence: candidate.evidence }, now)) conflicts += 1;
   const cited = new Set(target.evidence.map(entry => clauseKey(entry.s, entry.c))), fresh = candidate.evidence.filter(entry => !cited.has(clauseKey(entry.s, entry.c)));
   if (!merged.changed.length && (!fresh.length || target.status !== 'confirmed')) { addEvidence(target, fresh); return { outcome: 'duplicate', item: target, conflicts, variants }; }
   if (target.status === 'confirmed' || decision.review === true) {
@@ -465,6 +468,24 @@ function mergedWhole(kind, current, fields) {
   });
   return kept ? merged.fields : null;
 }
+/** Whether `fields` hold the statement a conflict names: a text that was written over since does not. */
+function holdsIncoming(spec, fields, incoming) {
+  if (spec.type === 'text') { const value = normalizeField(spec, incoming); return !value || fields[spec.key] === value; }
+  const held = new Set(fields[spec.key].map(entry => entry.toLowerCase()));
+  return normalizeField(spec, [incoming]).every(entry => held.has(entry.toLowerCase()));
+}
+/**
+ * Whether `fields` hold every row an overflow note carries. The merge skips a row whose name the record now gives
+ * another row, so that row must be there word for word, unless the program noted it as worded differently: then it
+ * was decided in that note.
+ */
+function rowsKept(studio, item, issue, fields) {
+  return fieldsOf(item.kind).filter(spec => spec.type === 'rows').every(spec => {
+    const noted = new Set(studio.issues.filter(entry => entry.kind === 'variant' && entry.itemId === item.id && entry.field === spec.key).flatMap(entry => (entry.fields?.[spec.key] ?? []).map(row => rowKey(spec, row))));
+    const held = new Set(fields[spec.key].map(row => JSON.stringify(row)));
+    return normalizeField(spec, issue.fields?.[spec.key]).every(row => held.has(JSON.stringify(row)) || noted.has(rowKey(spec, row)));
+  });
+}
 /**
  * Applies or closes a change proposal. It is checked before anything changes: a proposal that can no longer be
  * applied whole stays where it is, so the person can tidy the record and apply it, or close it unapplied.
@@ -534,8 +555,11 @@ export function resolveIssue(studio, id, { choice, note, group }) {
         item.fields[spec.key] = next;
       } else {
         // A text the record already holds is not replaced here: a conflict carries the candidate's whole content.
-        const merged = mergeFieldsAdditive(item.kind, item.fields, issue.fields ?? {});
-        if (merged.overflow.length) fail('STUDIO_FIELD_NO_ROOM');
+        // What must end up in the record is the statement the conflict names, and every row an overflow note was raised to add.
+        const named = spec && issue.incoming && ['text', 'list'].includes(spec.type), own = issue.fields ?? {};
+        const fields = named ? { ...own, [spec.key]: spec.type === 'list' ? [...(own[spec.key] ?? []), issue.incoming] : issue.incoming } : own;
+        const merged = mergeFieldsAdditive(item.kind, item.fields, fields);
+        if (merged.overflow.length || (named && !holdsIncoming(spec, merged.fields, issue.incoming)) || (isOverflowIssue(issue) && !rowsKept(studio, item, issue, merged.fields))) fail('STUDIO_FIELD_NO_ROOM');
         item.fields = merged.fields;
       }
       addEvidence(item, issue.evidence); touch(item);

@@ -115,12 +115,13 @@ export function createRequirementsEngine({ store, contextProvider, root, aiRunne
     if (!result.valid) fail('BACKLOG_INVALID', result.errors);
   };
   const baselineCurrent = snapshot => snapshot.metadata.baselines.at(-1)?.analysisHash === sourceMeaning(snapshot.backlog) && analysisReadiness(snapshot).valid;
-  // The audit report also prints the findings and the baseline it was judged against, which live outside the backlog.
-  // Only what the report shows counts, so re-saving a finding unchanged (a new updatedAt) does not make it stale.
-  const auditInputHash = snapshot => digest({
-    findings: snapshot.metadata.auditFindings.map(({ id, title, severity, disposition, evidence }) => ({ id, title, severity, disposition, evidence })),
+  // The audit report also prints the findings, the baseline it was judged against and whether the content matched it
+  // (`stable`, which also needs the repository context unchanged) — all outside the backlog. Only what the report shows
+  // counts: re-saving a finding unchanged (a new updatedAt) or with evidence omitted instead of empty does not make it stale.
+  const auditInputHash = (snapshot, stable) => digest({
+    findings: snapshot.metadata.auditFindings.map(({ id, title, severity, disposition, evidence }) => ({ id, title, severity, disposition, evidence: evidence || '' })),
     baselineId: snapshot.metadata.baselines.at(-1)?.id ?? null,
-    baselineCurrent: baselineCurrent(snapshot),
+    stable,
   });
   function commitMutation(revision, mutate) {
     const previous = store.read();
@@ -181,7 +182,8 @@ export function createRequirementsEngine({ store, contextProvider, root, aiRunne
     if (contextChanged) { ready.valid = false; ready.errors.push('저장소 원장이 변경되었습니다. 문맥 차이를 검토하고 갱신하세요.'); }
     if (store.readOnly) { ready.valid = false; ready.errors.push('마지막으로 확인한 자료를 읽기 전용으로 표시합니다. 원본과 잠금 상태를 확인한 뒤 실행기를 다시 여세요.'); }
     // The item store has its own view; its records are not repeated in this state.
-    const backlogHash = digest(snapshot.backlog), auditHash = auditInputHash(snapshot);
+    // A changed context already makes every export stale; otherwise the context matches and `stable` is baselineCurrent.
+    const backlogHash = digest(snapshot.backlog), auditHash = auditInputHash(snapshot, baselineCurrent(snapshot));
     const metadata = { ...snapshot.metadata, studio: undefined, studioHandoff: undefined, exports: snapshot.metadata.exports.map(entry => ({ ...entry, stale: entry.inputBacklogHash !== backlogHash || contextChanged || (entry.kind === 'audit' && entry.inputAuditHash !== auditHash) })) };
     const prompts = promptManifest({ sourceTypes: [...snapshot.backlog.sources.map(source => source.sourceType), ...(snapshot.metadata.imports ?? []).filter(job => job.status === 'ready').flatMap(job => job.detectedTypes ?? [])], formats: (snapshot.metadata.imports ?? []).filter(job => job.status === 'ready').map(job => job.format), hasExisting: snapshot.backlog.businessRequirements.length > 0, hasDecisions: Boolean(snapshot.metadata.ai?.decisions.length) });
     const noticeImports = (metadata.imports ?? []).filter(job => job.originalRef || job.status === 'extracting');
@@ -409,7 +411,7 @@ export function createRequirementsEngine({ store, contextProvider, root, aiRunne
           ].join('\n');
           files = [{ filename: 'AUDIT-REVIEW.md', content }];
         }
-        for (const file of files) meta.exports.push({ id: randomUUID(), kind: payload.kind, ...file, sha256: digest(file.content), createdAt: timestamp, inputRevision: previous.revision, analysisHash: sourceMeaning(pack) });
+        for (const file of files) meta.exports.push({ id: randomUUID(), kind: payload.kind, ...file, sha256: digest(file.content), createdAt: timestamp, inputRevision: previous.revision, analysisHash: sourceMeaning(pack), ...(payload.kind === 'audit' ? { inputAuditHash: auditInputHash(next, stable) } : {}) });
         break;
       }
       default: fail('ACTION_UNSUPPORTED');
@@ -431,7 +433,6 @@ export function createRequirementsEngine({ store, contextProvider, root, aiRunne
         entry.sha256 = digest(entry.content);
       }
       entry.inputBacklogHash = digest(next.backlog);
-      if (entry.kind === 'audit') entry.inputAuditHash = auditInputHash(next);
     }
     validate(next.backlog); validateRequirementsMetadata(meta);
     const archive = (kind, content) => store.writeArchive(kind, content);

@@ -97,7 +97,18 @@ test('an audit export goes stale when the findings or the judged baseline it sho
   assert.equal(await staleOf('audit'), false);
   setContext({ ...context, snapshotDigest: 'context-two' });
   assert.equal(await staleOf('audit'), true);
+  await act('export.create', { kind: 'audit' });
+  assert.match(engine.artifact(store.read().metadata.exports.findLast(entry => entry.kind === 'audit').id).content, /현재 내용 일치: false/);
   setContext(context);
+  assert.equal(await staleOf('audit'), true, 'the report printed the content as not matching, which is no longer so');
+  await act('export.create', { kind: 'audit' });
+  assert.equal(await staleOf('audit'), false);
+
+  const observation = { id: 'F-2', title: '관찰 기록', severity: 'observation', disposition: 'open' };
+  await act('audit.save', { ...observation, evidence: '' });
+  await act('export.create', { kind: 'audit' });
+  await act('audit.save', observation);
+  assert.equal(await staleOf('audit'), false, 'omitted and empty evidence both print as unregistered');
 
   store.transact(store.read().revision, draft => { delete draft.metadata.exports.findLast(entry => entry.kind === 'audit').inputAuditHash; });
   assert.equal(await staleOf('audit'), true, 'an audit export recorded before its inputs were hashed cannot be shown as current');
