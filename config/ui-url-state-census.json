@@ -27,13 +27,13 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "24f7bda89f6a293f138bab2285874e67e0251a43bc0e786d39cefb57dc1b2bb9"
+    "inventoryHash": "eada3066faaab42b676a1c5f7f44ad9bc0d25a174c373da104486fc967f11a9f"
   },
   "summary": {
-    "records": 495,
-    "syntaxOccurrences": 590,
-    "ambiguousRecords": 445,
-    "unverifiedRecords": 495,
+    "records": 496,
+    "syntaxOccurrences": 591,
+    "ambiguousRecords": 446,
+    "unverifiedRecords": 496,
     "exactPopulations": {
       "filesystemRoutes": 118,
       "dynamicRoutePatterns": 13,
@@ -44,7 +44,7 @@
       "config-redirect": 12,
       "dynamic-segment": 13,
       "form-producer": 71,
-      "navigation-producer": 239,
+      "navigation-producer": 240,
       "page-redirect": 18,
       "query-builder": 26,
       "query-consumer": 59,
@@ -53,7 +53,7 @@
       "url-observer": 3
     },
     "bySurface": {
-      "navigation": 488,
+      "navigation": 489,
       "request-telemetry": 7
     }
   },
@@ -16420,6 +16420,44 @@
       "evidence": {
         "source": "frontend/src/app/cop/cmy/selectCommunityDetail/[id]/page.tsx",
         "detector": "filesystem-route-parser",
+        "occurrenceCount": 1
+      }
+    },
+    {
+      "id": "URL-85EE462E65A8A1",
+      "surface": "navigation",
+      "kind": "navigation-producer",
+      "operation": "jsx-href",
+      "source": "frontend/src/app/cop/cmy/selectCommunityDetail/[id]/page.tsx",
+      "producerFile": "frontend/src/app/cop/cmy/selectCommunityDetail/[id]/page.tsx",
+      "consumerFile": null,
+      "routePattern": "/cop/cmy/selectCommunityDetail/[id]",
+      "targetCandidate": "/cop/cmy/selectCommunityList",
+      "stateItems": [],
+      "currentBehavior": "Navigation emits the observed literal or template target.",
+      "riskSignals": [],
+      "ambiguityReasons": [
+        "producer-consumer-join-unresolved"
+      ],
+      "resolutionStatus": "ambiguous",
+      "canonical": {
+        "routeCandidate": "/cop/cmy/selectCommunityList",
+        "status": "unverified"
+      },
+      "authorizationBoundary": {
+        "shellAccessEvidence": "authenticated",
+        "capabilityRoles": "unverified",
+        "objectAuthorization": "unverified"
+      },
+      "review": {
+        "status": "unverified",
+        "decisionSafe": false,
+        "owner": "security/privacy + FE/domain owner",
+        "reviewBy": "2026-12-31"
+      },
+      "evidence": {
+        "source": "frontend/src/app/cop/cmy/selectCommunityDetail/[id]/page.tsx",
+        "detector": "href-navigation",
         "occurrenceCount": 1
       }
     },
