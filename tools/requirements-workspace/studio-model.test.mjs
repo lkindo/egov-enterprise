@@ -256,6 +256,26 @@ test('a proposal or a new-document choice that can no longer be applied whole ch
   assert.deepEqual(hall.fields.attributes.map(row => [row.name, row.description, row.type]), [['대관번호', '', '문자'], ['이용 목적', '신청 사유', '문자'], ['이용 인원', '', '숫자']]);
   assert.deepEqual([hall.evidence.map(entry => entry.c), studio.proposals.some(proposal => proposal.id === offered)], [['C-2', 'C-3'], false]);
 
+  // Two proposed rows of one name with room left for one: the row that fits says more and covers the other, so nothing
+  // is lost and it applies. In the other order the row that fits says less and the description would be lost.
+  const roomForOne = (name, attributes) => {
+    const record = createItem(studio, { kind: 'entity-def', name, fields: { description: `${name} 건`, identifier: '번호', attributes: Array.from({ length: FIELD_LIMITS.rows - 2 }, (unused, index) => ({ name: `속성 ${index}` })) }, evidence: cite('C-2') });
+    settleCandidate(studio, addCandidate(studio, { kind: 'entity-def', name, fields: { attributes }, evidence: cite('C-3'), questions: [] }).id, { action: 'same', target: record.id, review: true }, NOW);
+    saveItem(studio, { id: record.id, name, fields: { ...record.fields, attributes: [...record.fields.attributes, { name: '사람이 더한 속성' }] }, rev: record.rev });
+    return [record, studio.proposals.at(-1).id];
+  };
+  const [covered, coveredProposal] = roomForOne('강당', [{ name: '이용 목적', type: '문자', description: '신청 사유' }, { name: '이용 목적', type: '문자' }]);
+  decideProposal(studio, coveredProposal, true);
+  assert.deepEqual([covered.fields.attributes.length, covered.fields.attributes.at(-1)], [FIELD_LIMITS.rows, { name: '이용 목적', description: '신청 사유', type: '문자', required: '' }]);
+  const [, lostProposal] = roomForOne('회의실', [{ name: '이용 목적', type: '문자' }, { name: '이용 목적', type: '문자', description: '신청 사유' }]);
+  refuses(() => decideProposal(studio, lostProposal, true), 'the row that fits leaves the description out');
+
+  // Two rows of the name each hold part of what the proposed row says, and neither holds all of it.
+  const gym = createItem(studio, { kind: 'entity-def', name: '체육관', fields: { description: '체육관 건', identifier: '번호', attributes: [{ name: '번호', type: '문자' }] }, evidence: cite('C-2') });
+  settleCandidate(studio, addCandidate(studio, { kind: 'entity-def', name: '체육관', fields: { attributes: [{ name: '이용 목적', type: '문자', description: '신청 사유' }] }, evidence: cite('C-3'), questions: [] }).id, { action: 'same', target: gym.id, review: true }, NOW);
+  saveItem(studio, { id: gym.id, name: gym.name, fields: { ...gym.fields, attributes: [...gym.fields.attributes, { name: '이용 목적', type: '문자' }, { name: '이용 목적', description: '신청 사유' }] }, rev: gym.rev });
+  refuses(() => decideProposal(studio, studio.proposals.at(-1).id, true), 'no row of that name holds the whole proposed row');
+
   // Taking a table row from a new document into a full table.
   const table = createItem(studio, { kind: 'entity-def', name: '시설', fields: { description: '시설 정보', identifier: '시설번호', attributes: Array.from({ length: FIELD_LIMITS.rows }, (unused, index) => ({ name: `속성 ${index}` })) }, evidence: cite('C-2') });
   studio.issues.push({ id: 'ISS-9001', kind: 'variant', itemId: table.id, text: '‘속성’ 값이 문서마다 다릅니다.', field: 'attributes', existing: '속성 0', incoming: '새 속성', fields: normalizeFields('entity-def', { attributes: [{ name: '새 속성', type: '문자' }] }), evidence: cite('C-3'), open: 1, createdAt: NOW });

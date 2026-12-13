@@ -453,13 +453,13 @@ const rowsHold = (spec, list, rows) => { const held = new Set(list.map(row => JS
 // proposal leaves empty may hold more, which loses nothing the proposal offers.
 const rowKept = (spec, list, row) => list.some(entry => rowKey(spec, entry) === rowKey(spec, row) && spec.columns.slice(1).every(([key]) => !row[key] || entry[key] === row[key]));
 /**
- * The record's fields with every entry of `fields` added, or null when the merge would leave one out: the field is
- * full, a text it would fill has been written since, or a row of the same name now says something else in a cell
- * the proposal fills.
+ * The record's fields with every entry of `fields` added, or null when one of them would not be there afterwards: the
+ * field is full, a text it would fill has been written since, or no row of the same name says what the proposed row
+ * says in every cell it fills. The test is what the result holds, not whether the merge ran out of room: a proposed
+ * row that another row of the same name already covers needs no room of its own.
  */
 function mergedWhole(kind, current, fields) {
   const merged = mergeFieldsAdditive(kind, current, fields), proposed = normalizeFields(kind, fields);
-  if (merged.overflow.length) return null;
   const kept = fieldsOf(kind).every(spec => {
     const value = proposed[spec.key], result = merged.fields[spec.key];
     if (!isFilled(value)) return true;
@@ -498,10 +498,12 @@ function withAnswer(item, answer) {
   return note.endsWith(answer) ? { note } : null;
 }
 /**
- * Closes an issue with a person's decision. `adopt` puts the new statement in
- * place of the one it contradicts when that statement is still there; otherwise
- * it adds what the record has room for and replaces nothing, so a text the
- * person rewrote since stays as written. A question is closed with the person's answer, or dismissed;
+ * Closes an issue with a person's decision. `adopt` takes the new document's
+ * statement: a note on a text field replaces it whatever it holds by now, the
+ * statement an issue quoted is replaced while it is still there, and a table
+ * row replaces the row of the same name. Otherwise it only adds and
+ * replaces nothing, so a text the person rewrote since stays as written; an
+ * addition that does not fit whole closes nothing. A question is closed with the person's answer, or dismissed;
  * the questions grouped with it ask the same thing and close with it, and the
  * answer is added once to every record they are attached to. Several questions
  * close only when `group` names exactly them: a person decides about the
