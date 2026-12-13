@@ -49,22 +49,6 @@ class AuthorApiControllerTest extends BaseControllerTest {
     }
 
     @Test
-    @DisplayName("권한 그룹 상세 조회 성공")
-    void testGetAuthor() throws Exception {
-        // Given
-        AuthorManageDto dto = AuthorManageDto.builder()
-                .authrtCd("ROLE_ADMIN")
-                .authrtNm("관리자")
-                .build();
-        when(authorManageService.selectAuthor("ROLE_ADMIN")).thenReturn(dto);
-
-        // When & Then
-        mockMvc.perform(get("/api/v1/admin/system/authorities/ROLE_ADMIN"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.authrtCd").value("ROLE_ADMIN"));
-    }
-
-    @Test
     @DisplayName("권한별 메뉴 목록 조회")
     void testGetAuthorMenus() throws Exception {
         mockMvc.perform(get("/api/v1/admin/system/authorities/ROLE_USER/menus"))

@@ -45,13 +45,6 @@ public class AuthorApiController {
         )));
     }
 
-    @Operation(summary = "권한 그룹 상세 조회", description = "특정 권한 그룹의 상세 정보를 조회합니다.")
-    @GetMapping("/{authrtCd}")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AuthorApiController#getAuthor')")
-    public ResponseEntity<ApiResponse<AuthorManageDto>> getAuthor(@PathVariable String authrtCd) {
-        return ResponseEntity.ok(ApiResponse.success(authorManageService.selectAuthor(authrtCd)));
-    }
-
     @Operation(summary = "권한별 메뉴 목록 조회", description = "특정 권한 그룹의 접근 가능한 메뉴 목록을 조회합니다.")
     @GetMapping("/{authrtCd}/menus")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.AuthorApiController#getAuthorMenus')")

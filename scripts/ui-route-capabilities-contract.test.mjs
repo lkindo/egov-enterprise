@@ -224,13 +224,10 @@ test('proxy shell access is measured separately from unresolved capability roles
   assert.equal(analysis.result.summary.effectiveAliases, evidence.filter(({ alias }) => alias).length);
   assert.equal(analysis.manifest.externalAliases.length, analysis.result.summary.externalAliases);
   assert.ok(analysis.result.summary.externalAliases > 0, 'config redirects to external aliases are measured');
-  // [2026-11-08] SMS 옛 경로는 원 경로도 SMS_READ 로 등록돼 proxy 의 게이트 안이다(실서비스에서는 next.config 리다이렉트가 먼저 돈다).
-  //   원 셸과 실효 셸을 따로 재는 것은 등록되지 않은 /admin 밖 원 경로가 관리 화면으로 넘어가는 합성 사례로 본다.
-  const legacySms = analysis.manifest.routes.find(({ route }) => route === '/cop/sms/selectSmsList');
-  assert.deepEqual(
-    { sourceShellAccess: legacySms.sourceShellAccess, shellAccess: legacySms.shellAccess },
-    { sourceShellAccess: 'admin-system', shellAccess: 'admin-system' },
-  );
+  const sms = analysis.manifest.routes.find(({ route }) => route === '/admin/uss/ion/sms');
+  assert.equal(sms.sourceShellAccess, 'admin-system');
+  assert.equal(sms.shellAccess, 'admin-system');
+  assert.equal(sms.routing.kind, 'page');
   const redirectRules = { pagePermissions: { '/admin/zz-target': ['SMS_READ'] } };
   assert.equal(expectedShellAccess('/zz-legacy/source', redirectRules), 'authenticated');
   assert.equal(expectedEffectiveShellAccess('/zz-legacy/source', { kind: 'config-redirect', target: '/admin/zz-target?tab=a' }, redirectRules), 'admin-system');
@@ -748,14 +745,14 @@ test('a projected route population may omit SMS only when the page, permission e
     /page permission registry must cover exactly the filesystem route population/,
   );
   delete projectedRepository.proxy.pagePermissions['/admin/uss/ion/sms'];
+  projectedRepository.configRedirects.redirects.set('/synthetic-sms', {
+    kind: 'config-redirect', target: '/admin/uss/ion/sms', permanent: false,
+  });
   assert.match(
     validateRouteCapabilities(projectedManifest, projectedRepository).errors.join('\n'),
-    /redirect destination is not a filesystem route: \/cop\/sms\/selectSmsList -> \/admin\/uss\/ion\/sms/,
+    /redirect destination is not a filesystem route: \/synthetic-sms -> \/admin\/uss\/ion\/sms/,
   );
-  projectedManifest.routes = projectedManifest.routes.filter(({ route }) => route !== '/cop/sms/selectSmsList');
-  projectedRepository.pages = projectedRepository.pages.filter(({ route }) => route !== '/cop/sms/selectSmsList');
-  delete projectedRepository.proxy.pagePermissions['/cop/sms/selectSmsList'];
-  projectedRepository.configRedirects.redirects.delete('/cop/sms/selectSmsList');
+  projectedRepository.configRedirects.redirects.delete('/synthetic-sms');
   assert.deepEqual(validateRouteCapabilities(projectedManifest, projectedRepository).errors, []);
 
   assert.match(

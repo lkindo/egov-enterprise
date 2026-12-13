@@ -279,6 +279,7 @@ describe('SmsAdminClient send validation', () => {
     fireEvent.submit(fields.form);
 
     await waitFor(() => expect(mocks.sendSms).toHaveBeenCalledWith(expect.objectContaining({ sndngTelno: '1588-0000' })));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('접수했습니다'), 'info'));
     expect(mocks.sendSms).not.toHaveBeenCalledWith(expect.objectContaining({ sndngTelno: '02-1234-5678' }));
   });
 
@@ -451,25 +452,8 @@ describe('SMS 발송 결과 고지', () => {
 
   it('성공 경로가 전달 완료를 단정하지 않는다', () => {
     expect(source).not.toContain('발송했습니다');
+    expect(source).not.toContain('성공적으로 전송되었습니다');
     expect(source).toContain('접수했습니다');
-  });
-
-  /**
-   * 같은 sendSms 위에 올라탄 소비자가 하나 더 있다. 이 계약이 이 파일만 검사하면 그쪽은
-   * 게이트 밖이라, 한 화면만 고치고 다른 화면은 계속 '성공적으로 전송되었습니다' 를 띄운다.
-   * 지금은 next.config 리다이렉트로 도달 불가지만 리다이렉트는 걷힐 수 있다.
-   */
-  it('같은 API 를 쓰는 다른 화면도 전달을 단정하지 않는다', () => {
-    const hub = readFileSync(
-      path.resolve(__dirname, '..', '..', '..', '..', '..', 'cop', 'sms', 'selectSmsList', 'SmsHubClient.tsx'),
-      'utf8',
-    )
-      .replace(/\/\*[\s\S]*?\*\//g, ' ')
-      .replace(/\/\/.*$/gm, ' ');
-
-    expect(hub, 'sendSms 소비자가 맞는지 확인').toContain('sendSms');
-    expect(hub).not.toContain('성공적으로 전송되었습니다');
-    expect(hub).toContain('접수했습니다');
   });
 
   it('수신자별 실제 결과를 볼 경로가 화면에 있다', () => {

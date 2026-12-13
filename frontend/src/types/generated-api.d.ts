@@ -2422,34 +2422,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/system/user-authorities": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 사용자별 권한 목록 조회
-         * @description 시스템 사용자 목록과 각 사용자의 권한 할당 상태를 조회합니다.
-         */
-        get: operations["getUserAuthorities"];
-        put?: never;
-        /**
-         * 사용자 권한 할당 저장
-         * @description 여러 사용자에 대해 권한을 일괄 할당하거나 업데이트합니다.
-         */
-        post: operations["saveUserAuthorities"];
-        /**
-         * 사용자 권한 할당 삭제
-         * @description 한 번에 최대 100명의 사용자 권한 할당 정보를 삭제합니다.
-         */
-        delete: operations["deleteUserAuthorities"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/system/templates": {
         parameters: {
             query?: never;
@@ -2746,26 +2718,6 @@ export interface paths {
         put?: never;
         /** 재시도 한도에 도달한 작업 재처리 */
         post: operations["durableJobRetry"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/system/dept-authorities/batch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * 부서 사용자 권한 일괄 저장
-         * @description 해당 부서 사용자들에 대해 권한을 일괄 할당하거나 업데이트합니다.
-         */
-        post: operations["saveDeptUserAuthorities"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3499,26 +3451,6 @@ export interface paths {
          * @description 여러 명의 사용자 상태를 한꺼번에 변경합니다. (관리자 권한)
          */
         patch: operations["updateUsersStatus"];
-        trace?: never;
-    };
-    "/api/v1/admin/system/users/role": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * 사용자 권한 일괄 변경
-         * @description 여러 명의 사용자 권한을 한꺼번에 변경합니다. (관리자 권한)
-         */
-        patch: operations["updateUsersRole"];
         trace?: never;
     };
     "/api/v1/admin/system/users/dept": {
@@ -5608,26 +5540,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/system/dept-authorities/{deptId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 부서별 권한 목록 조회
-         * @description 특정 부서 내 사용자들의 권한 할당 상태를 조회합니다.
-         */
-        get: operations["getDeptAuthorities"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/system/departments/tree": {
         parameters: {
             query?: never;
@@ -5855,26 +5767,6 @@ export interface paths {
          * @description 시스템에 정의된 권한 그룹(Author) 목록을 조회합니다.
          */
         get: operations["getAuthors"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/system/authorities/{authrtCd}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 권한 그룹 상세 조회
-         * @description 특정 권한 그룹의 상세 정보를 조회합니다.
-         */
-        get: operations["getAuthor"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8664,29 +8556,6 @@ export interface components {
              */
             version?: number;
         };
-        /** @description 사용자 권한 정보 DTO */
-        UserAuthorityDto: {
-            /**
-             * @description 보안 고유 ID (사용자 고유 ID)
-             * @example USRCNFRM_00000000001
-             */
-            scrtyDcsnTrgtId: string;
-            /**
-             * @description 부여할 권한 코드
-             * @example ROLE_USER
-             */
-            authrtId: string;
-            /**
-             * @description 회원 유형 코드
-             * @example USR01
-             */
-            mbrTypeCd?: string;
-            /**
-             * @description 사용자 명
-             * @example 홍길동
-             */
-            userNm?: string;
-        };
         /** @description 설문 복제 요청 — 사본의 제목과 기간 */
         SurveyCopyRequest: {
             /** @description 사본 제목 */
@@ -8695,26 +8564,6 @@ export interface components {
             srvyBgngYmd: string;
             /** @description 사본 설문 종료 일자(yyyyMMdd) */
             srvyEndYmd: string;
-        };
-        /** @description 부서별 권한 일괄 할당 요청 */
-        DeptAuthorBatchRequest: {
-            /**
-             * @description 부서 아이디 (부서 코드)
-             * @example ORGNZT_0000000000001
-             */
-            deptId?: string;
-            /**
-             * @description 부서에 부여할 권한 코드
-             * @example ROLE_USER
-             */
-            authrtId: string;
-            /**
-             * @description 부서 내 모든 사용자에게 적용 여부
-             * @example true
-             */
-            allMembers?: boolean;
-            /** @description allMembers가 false인 경우 적용할 사용자 ID 목록 */
-            userIds?: string[];
         };
         /** @description 콘텐츠 페이지 만들기 요청 — 초안으로 시작한다 */
         CmsPageCreateRequest: {
@@ -9100,12 +8949,6 @@ export interface components {
              * @enum {string}
              */
             status: "P" | "A" | "D";
-        };
-        BulkRoleRequest: {
-            /** @description 대상 사용자 ID 목록 */
-            userIds: string[];
-            /** @enum {string} */
-            role: "USER" | "ADMIN";
         };
         BulkDeptMoveRequest: {
             /** @description 대상 사용자 ID 목록 */
@@ -11563,51 +11406,6 @@ export interface components {
             members?: components["schemas"]["UserSearchDto"][];
             truncated?: boolean;
         };
-        ApiResponsePageResponseAuthorGroupProjection: {
-            success?: boolean;
-            /** Format: int32 */
-            status?: number;
-            code?: string;
-            message?: string;
-            data?: components["schemas"]["PageResponseAuthorGroupProjection"];
-            /** Format: date-time */
-            timestamp?: string;
-            errors?: components["schemas"]["FieldErrorItem"][];
-        };
-        AuthorGroupProjection: {
-            userId?: string;
-            userNm?: string;
-            groupId?: string | null;
-            mbrTypeCd?: string;
-            mberTyNm?: string | null;
-            authrtId?: string | null;
-            regYn?: string;
-            scrtyDcsnTrgtId?: string;
-        };
-        PageResponseAuthorGroupProjection: {
-            /** @description 현재 페이지의 항목 */
-            list: components["schemas"]["AuthorGroupProjection"][];
-            /**
-             * Format: int64
-             * @description 전체 건수
-             */
-            total: number;
-            /**
-             * Format: int32
-             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
-             */
-            page: number;
-            /**
-             * Format: int32
-             * @description 페이지당 건수
-             */
-            size: number;
-            /**
-             * Format: int32
-             * @description 전체 페이지 수
-             */
-            totalPage: number;
-        };
         ApiResponseListUserAbsenceDto: {
             success?: boolean;
             /** Format: int32 */
@@ -12577,50 +12375,6 @@ export interface components {
             completedAt?: string;
             retryable?: boolean;
         };
-        ApiResponsePageResponseDeptAuthorProjection: {
-            success?: boolean;
-            /** Format: int32 */
-            status?: number;
-            code?: string;
-            message?: string;
-            data?: components["schemas"]["PageResponseDeptAuthorProjection"];
-            /** Format: date-time */
-            timestamp?: string;
-            errors?: components["schemas"]["FieldErrorItem"][];
-        };
-        DeptAuthorProjection: {
-            deptCode?: string;
-            deptNm?: string;
-            userId?: string;
-            userNm?: string;
-            authrtId?: string | null;
-            scrtyDcsnTrgtId?: string;
-            regYn?: string;
-        };
-        PageResponseDeptAuthorProjection: {
-            /** @description 현재 페이지의 항목 */
-            list: components["schemas"]["DeptAuthorProjection"][];
-            /**
-             * Format: int64
-             * @description 전체 건수
-             */
-            total: number;
-            /**
-             * Format: int32
-             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
-             */
-            page: number;
-            /**
-             * Format: int32
-             * @description 페이지당 건수
-             */
-            size: number;
-            /**
-             * Format: int32
-             * @description 전체 페이지 수
-             */
-            totalPage: number;
-        };
         ApiResponsePageResponseDeptManageDto: {
             success?: boolean;
             /** Format: int32 */
@@ -13470,17 +13224,6 @@ export interface components {
              * @description 전체 페이지 수
              */
             totalPage: number;
-        };
-        ApiResponseAuthorManageDto: {
-            success?: boolean;
-            /** Format: int32 */
-            status?: number;
-            code?: string;
-            message?: string;
-            data?: components["schemas"]["AuthorManageDto"];
-            /** Format: date-time */
-            timestamp?: string;
-            errors?: components["schemas"]["FieldErrorItem"][];
         };
         ApiResponsePageResponseSmsResponseDto: {
             success?: boolean;
@@ -28460,193 +28203,6 @@ export interface operations {
             };
         };
     };
-    getUserAuthorities: {
-        parameters: {
-            query?: {
-                authorCode?: string;
-                searchCondition?: string;
-                searchKeyword?: string;
-                searchUseYn?: string;
-                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
-                page?: number;
-                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
-                size?: number;
-                searchKeywordFrom?: string;
-                searchKeywordTo?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponsePageResponseAuthorGroupProjection"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    saveUserAuthorities: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UserAuthorityDto"][];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    deleteUserAuthorities: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": string[];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
     selectTmplatInfoList: {
         parameters: {
             query?: never;
@@ -30306,66 +29862,6 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    saveDeptUserAuthorities: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DeptAuthorBatchRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -33659,66 +33155,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["BulkStatusRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    updateUsersRole: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BulkRoleRequest"];
             };
         };
         responses: {
@@ -41084,83 +40520,6 @@ export interface operations {
             };
         };
     };
-    getDeptAuthorities: {
-        parameters: {
-            query?: {
-                searchCondition?: string;
-                searchKeyword?: string;
-                searchUseYn?: string;
-                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
-                page?: number;
-                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
-                size?: number;
-                searchKeywordFrom?: string;
-                searchKeywordTo?: string;
-            };
-            header?: never;
-            path: {
-                deptId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponsePageResponseDeptAuthorProjection"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
     getDeptTree: {
         parameters: {
             query?: {
@@ -41996,73 +41355,6 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    getAuthor: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                authrtCd: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseAuthorManageDto"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
-            404: {
                 headers: {
                     [name: string]: unknown;
                 };

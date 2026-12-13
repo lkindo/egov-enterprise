@@ -94,6 +94,8 @@
 
 이 절의 원본 수치는 2026-08-21 측정이다. 2026-09-25 에 [route manifest](../../config/ui-route-capabilities.json)에서 다시 세어 3.1·3.2 표에 열을 더하고, 3.3·3.4는 현재 구조로 고쳤다. 이후 수치의 정본은 manifest 이며 이 문서는 해석을 남긴다.
 
+2026-12-14 사용자 승인으로 `/cop/sms/selectSmsList`와 `/smart-toolkit/dept-job/` 아래 `insertDeptJob`, `selectDeptJobList`, `selectDeptJobDetail/[id]` 별칭을 제거했다. 기존 즐겨찾기는 각각 `/admin/uss/ion/sms`, `/smart-toolkit/dept-job/create`, `/smart-toolkit/dept-job`, `/smart-toolkit/dept-job/[id]`로 변경한다. 복구가 필요하면 퇴역 변경을 되돌려 별칭과 해당 권한·라우트 원장을 함께 복원한다.
+
 ### 3.1 exact population
 
 | 항목 | 2026-08-21 | 2026-09-25 | 해석 |
@@ -614,7 +616,7 @@ evidence: []
 2. alias 요청은 한 번의 결정적 redirect로 terminal target에 도달해야 하며 cycle·chain·dangling target이 없어야 한다.
 3. redirect는 source의 임의 query를 그대로 전달하지 않는다. target 화면의 allowlist에 있는 이름·값만 명시적으로 mapping한다.
 4. 동적 segment는 decode→validate→canonical encode를 거친다. path traversal, slash injection, double encoding, control character를 거부한다.
-5. source와 target의 effective authorization이 다르면 target 권한을 기준으로 진입을 판단한다. `/cop/sms/selectSmsList` 같은 escalation source를 일반 사용자 메뉴에 두지 않는다.
+5. source와 target의 effective authorization이 다르면 target 권한을 기준으로 진입을 판단한다. 대상 화면에 관리자 권한이 필요한 별칭은 일반 사용자 메뉴에 두지 않는다.
 6. `permanent=true`는 외부 계약과 target 안정성이 확인된 경우만 사용한다. temporary alias에는 owner·sunset·rollback을 둔다.
 7. canonical metadata와 공유 UI는 target을 내보내며 alias를 복사하지 않는다.
 8. alias hit telemetry가 필요하면 raw query·record ID·user ID·IP 없이 route pattern과 coarse outcome만 수집하고 별도 승인을 받는다.

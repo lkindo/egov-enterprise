@@ -2673,9 +2673,6 @@
     "/approvals/draft": [],
     "/cop/cmy/selectCommunityDetail/[id]": [],
     "/cop/cmy/selectCommunityList": [],
-    "/cop/sms/selectSmsList": [
-      "SMS_READ"
-    ],
     "/events": [
       "EVENT_APPLY"
     ],
@@ -2689,9 +2686,6 @@
     "/smart-toolkit/dept-job": [],
     "/smart-toolkit/dept-job/[id]": [],
     "/smart-toolkit/dept-job/create": [],
-    "/smart-toolkit/dept-job/insertDeptJob": [],
-    "/smart-toolkit/dept-job/selectDeptJobDetail/[id]": [],
-    "/smart-toolkit/dept-job/selectDeptJobList": [],
     "/smart-toolkit/schedule": [],
     "/smart-toolkit/schedule/dept": [],
     "/smart-toolkit/work-report": [],

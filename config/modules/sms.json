@@ -22,13 +22,11 @@
     "sharedTables": [],
     "frontend": [
       "src/services/foundation/operation/SmsAdminService.ts",
-      "src/app/admin/uss/ion/sms",
-      "src/app/cop/sms"
+      "src/app/admin/uss/ion/sms"
     ],
     "frontendAny": [],
     "routes": [
-      "/admin/uss/ion/sms",
-      "/cop/sms"
+      "/admin/uss/ion/sms"
     ],
     "exactRoutes": [],
     "menuTabs": [],

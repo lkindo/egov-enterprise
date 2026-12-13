@@ -111,9 +111,9 @@ owner-or-admin + 활성 게시판 술어, 주소록·스크랩은 PII IDOR 가�
 | 커뮤니티 사용자 상세 | **결함** | 7ec5e25fd 가 목록에 적용한 논리("관리자는 전체를 봐야 하므로 사용자용 분리")가 상세에 글자 그대로 적용되는데 상세만 빠짐 | **PR #548 에서 수정** |
 | 부서업무 상세 | **제품 결정** | 컨트롤러가 `'dept' 만 전체 열람으로 해석`, `미지정 시 전체가 나오면 [위험]하므로 기본값 mine` 이라 **스스로 문서화**. `deptId` 를 호출자가 고르게 한 설계라 타 부서 열람이 의도. 미지정 시 전체 노출이 의도인지는 어떤 DEC 도 말하지 않음 | **손대지 않음 — owner 결정으로 남김** |
 
-**`[id]` 세그먼트 검증** — 10 라우트 중 6곳이 `Number.isSafeInteger` 로 검증하고 2곳
+**`[id]` 세그먼트 검증** — 승인 당시 10 라우트 중 6곳이 `Number.isSafeInteger` 로 검증하고 2곳
 (`admin/community/[id]`·`boards/[id]`)은 세그먼트를 읽지 않는다. 검증 없이 읽는 2곳은
-`scraps/selectScrapDetail/[id]` 와 `dept-job/selectDeptJobDetail/[id]`(내부 경로 redirect 통로)이며
+`scraps/selectScrapDetail/[id]` 와 `dept-job/selectDeptJobDetail/[id]`(이후 제거된 내부 경로 redirect 통로)이며
 둘 다 뒤에 소유자 가드 또는 정본 경로의 가드가 있다. **[직접 확인]**
 
 ⚠ **서명하지 않은 초안 문장** — 초안 §2.2 는 `srvySn` 을 "이 부류에서 유일한 사용자 타이핑,

@@ -239,7 +239,7 @@ export const PERMISSION_CODES = [
   "BOARD_PIN"
 ] as const;
 export type PermissionCode = (typeof PERMISSION_CODES)[number];
-export const PERMISSION_CATALOG_VERSION = "c7acc0847240041fe648792eb71ce700cde1e686be429f8a3433bbdbaef295b7";
+export const PERMISSION_CATALOG_VERSION = "02dd8a94d347d9bf4149cf1a6b20d1172a9b0dcc161a30d22a271565d77e6a9c";
 export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]>> = {
   "/": [],
   "/admin": [
@@ -493,9 +493,6 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/approvals/draft": [],
   "/cop/cmy/selectCommunityDetail/[id]": [],
   "/cop/cmy/selectCommunityList": [],
-  "/cop/sms/selectSmsList": [
-    "SMS_READ"
-  ],
   "/events": [
     "EVENT_APPLY"
   ],
@@ -509,9 +506,6 @@ export const PAGE_PERMISSIONS: Readonly<Record<string, readonly PermissionCode[]
   "/smart-toolkit/dept-job": [],
   "/smart-toolkit/dept-job/[id]": [],
   "/smart-toolkit/dept-job/create": [],
-  "/smart-toolkit/dept-job/insertDeptJob": [],
-  "/smart-toolkit/dept-job/selectDeptJobDetail/[id]": [],
-  "/smart-toolkit/dept-job/selectDeptJobList": [],
   "/smart-toolkit/schedule": [],
   "/smart-toolkit/schedule/dept": [],
   "/smart-toolkit/work-report": [],

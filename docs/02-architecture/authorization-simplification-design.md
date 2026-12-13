@@ -216,15 +216,15 @@ flowchart LR
 
 ## 6. API와 관리 화면 설계
 
-관리 API의 공통 접두사는 `/api/v1/admin/authorization`이다. 실제 DTO와 route는 [AuthorizationApiController](../../api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorizationApiController.java) 및 [OpenAPI](../../api-docs.json)에서 생성한다. 버전 없는 기존 쓰기는 오류로 종료하여 새 배정을 덮어쓰지 못하게 한다.
+관리 API의 공통 접두사는 `/api/v1/admin/authorization`이다. 실제 DTO와 route는 [AuthorizationApiController](../../api-server/src/main/java/nuri/api/controller/foundation/controller/system/AuthorizationApiController.java) 및 [OpenAPI](../../api-docs.json)에서 생성한다. 사용자·부서 배정은 버전을 확인한다. 2026-12-14 사용자가 외부 연동이 없음을 확인하고 기존 7개 연산의 제거를 승인했다. 기존 `/api/v1/admin/system` 아래 그룹 상세 조회, 사용자 권한 조회·저장·삭제, 부서 권한 조회·일괄 저장, 사용자 역할 일괄 변경은 제공하지 않는다.
 
 | 업무 | 목표 계약 | 현행 영향 |
 |---|---|---|
-| 그룹 관리 | `/groups` 및 `/groups/{code}` CRUD | `AuthorApiController`, `AuthorManageService` |
+| 그룹 관리 | `/groups` 및 `/groups/{code}` CRUD | `AuthorApiController`는 그룹 목록과 그룹별 메뉴 조회만 유지 |
 | 기능 목록 | 읽기 전용 `/catalog` | `RoleApiController`/`RoleManageService` CRUD 퇴역 |
 | 그룹 권한 | `/groups/{code}` GET, `/groups/{code}/grants` PUT + 이전 상태 버전 | `AuthorRoleApiController`, 메뉴별 배정 API 통합 |
-| 사용자 배정 | `/users/{userId}/groups`, GET/PUT, `groups[]`; userId는 esntlId | `UserAuthorityApiController`, 사용자 role 일괄 변경 |
-| 부서 일괄 배정 | `/departments` 최소 명부와 `/departments/{departmentId}/memberships` GET/PUT, 선택 사용자 ADD/REMOVE, 버전 확인 | `DeptAuthorityApiController` |
+| 사용자 배정 | `/users/{userId}/groups`, GET/PUT, `groups[]`; userId는 esntlId | 기존 사용자별 배정과 단일 역할 일괄 변경을 대체 |
+| 부서 일괄 배정 | `/departments` 최소 명부와 `/departments/{departmentId}/memberships` GET/PUT, 선택 사용자 ADD/REMOVE, 버전 확인 | 부서 전체 덮어쓰기를 대체 |
 | 현재 사용자 | `groups[]`, `permissions[]`, `authorizationVersion`, 필요 시 설명용 `legacyRole` | login/refresh/me 및 양단 DTO·Zod·OpenAPI |
 | 메뉴 | 기존 메뉴 응답 형식 보존, 새 평가 결과로 필터 | `MenuUserApiController`, `MenuService` |
 | 변경 이력 | `/history`: 그룹·대상 사용자·변경자·기간 조건의 읽기 전용 조회 | 신규 관리 탭; 감사 권한을 배정 권한과 분리 |

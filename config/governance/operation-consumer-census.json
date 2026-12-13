@@ -14,10 +14,10 @@
     "Axis 3 is a display check only. Server authorization is unchanged, and a permission literal proves the screen looked at it, not which button it gates."
   ],
   "expected": {
-    "operationCount": 451,
+    "operationCount": 444,
     "unwiredMax": 6,
     "screenOrphanMax": 24,
-    "ungatedWriteMax": 30
+    "ungatedWriteMax": 29
   },
   "entries": [
     {
@@ -83,36 +83,11 @@
       ]
     },
     {
-      "operationId": "deleteUserAuthorities",
-      "category": "superseded-surface",
-      "note": "Authorized authorization simplification routes this workflow to the canonical versioned authorization API. Users may belong to multiple groups; department changes apply ADD/REMOVE deltas and group deletion is an explicit single-group operation. Legacy unversioned/bulk replacement is no longer exposed by the frontend. See docs/02-architecture/authorization-simplification-design.md.",
-      "supersededBy": [
-        "authzReplaceMemberships"
-      ]
-    },
-    {
-      "operationId": "getAuthor",
-      "category": "superseded-surface",
-      "note": "Authorized authorization simplification routes this workflow to the canonical versioned authorization API. Users may belong to multiple groups; department changes apply ADD/REMOVE deltas and group deletion is an explicit single-group operation. Legacy unversioned/bulk replacement is no longer exposed by the frontend. See docs/02-architecture/authorization-simplification-design.md.",
-      "supersededBy": [
-        "authzGroup"
-      ]
-    },
-    {
       "operationId": "getConnectStats",
       "category": "superseded-surface",
       "note": "User-facing connection trend (/statistics/connect). It was split out for a home-dashboard chart that no longer exists; the stats hub reads the same ReportStatsService.getConnectStatsByDate through the admin operation getConnectStats_1. Not an alias (different tag and authorization gate). Retiring the user endpoint is a backend decision — see GAP-WIRING-001 (DEC-OPS-352 reclassified this from unwired).",
       "supersededBy": [
         "getConnectStats_1"
-      ]
-    },
-    {
-      "operationId": "getDeptAuthorities",
-      "category": "superseded-surface",
-      "note": "Authorized authorization simplification routes this workflow to the canonical versioned authorization API. Users may belong to multiple groups; department changes apply ADD/REMOVE deltas and group deletion is an explicit single-group operation. Legacy unversioned/bulk replacement is no longer exposed by the frontend. See docs/02-architecture/authorization-simplification-design.md.",
-      "supersededBy": [
-        "authzDepartments",
-        "authzDepartmentMemberships"
       ]
     },
     {
@@ -166,15 +141,6 @@
       "category": "unwired",
       "note": "Personal schedule list (schedules where the caller is the assignee). The schedule screens show department schedules through getDeptScheduleList and getMonthlySchedule; there is no personal-list screen.",
       "evidence": []
-    },
-    {
-      "operationId": "getUserAuthorities",
-      "category": "superseded-surface",
-      "note": "Authorized authorization simplification routes this workflow to the canonical versioned authorization API. Users may belong to multiple groups; department changes apply ADD/REMOVE deltas and group deletion is an explicit single-group operation. Legacy unversioned/bulk replacement is no longer exposed by the frontend. See docs/02-architecture/authorization-simplification-design.md.",
-      "supersededBy": [
-        "authzUsers",
-        "authzMemberships"
-      ]
     },
     {
       "operationId": "login",
@@ -289,22 +255,6 @@
       ]
     },
     {
-      "operationId": "saveDeptUserAuthorities",
-      "category": "superseded-surface",
-      "note": "Authorized authorization simplification routes this workflow to the canonical versioned authorization API. Users may belong to multiple groups; department changes apply ADD/REMOVE deltas and group deletion is an explicit single-group operation. Legacy unversioned/bulk replacement is no longer exposed by the frontend. See docs/02-architecture/authorization-simplification-design.md.",
-      "supersededBy": [
-        "authzUpdateDepartmentMemberships"
-      ]
-    },
-    {
-      "operationId": "saveUserAuthorities",
-      "category": "superseded-surface",
-      "note": "Authorized authorization simplification routes this workflow to the canonical versioned authorization API. Users may belong to multiple groups; department changes apply ADD/REMOVE deltas and group deletion is an explicit single-group operation. Legacy unversioned/bulk replacement is no longer exposed by the frontend. See docs/02-architecture/authorization-simplification-design.md.",
-      "supersededBy": [
-        "authzReplaceMemberships"
-      ]
-    },
-    {
       "operationId": "signup",
       "category": "superseded-surface",
       "note": "User signup. PD-AUTH-003/DEC-OPS-069 kept admin provisioning only, and DEC-OPS-135 bound this endpoint to USER_CREATE, so it is no longer public: it is a second provisioning path beside the admin user screen, which creates users through insertUser. The service still pins Role.USER and SignupContractLinter freezes that. Reopening public self-signup would need captcha, email verification and an approval queue (DEC-OPS-352 reclassified this from unwired).",
@@ -317,15 +267,6 @@
       "category": "unwired",
       "note": "Forced-500 diagnostic, bean-excluded under @Profile(\"!prod\"). Invoked by hand when verifying GlobalExceptionHandler; no automated consumer.",
       "evidence": []
-    },
-    {
-      "operationId": "updateUsersRole",
-      "category": "superseded-surface",
-      "note": "Authorized authorization simplification routes this workflow to the canonical versioned authorization API. Users may belong to multiple groups; department changes apply ADD/REMOVE deltas and group deletion is an explicit single-group operation. Legacy unversioned/bulk replacement is no longer exposed by the frontend. See docs/02-architecture/authorization-simplification-design.md.",
-      "supersededBy": [
-        "authzReplaceMemberships",
-        "authzUpdateDepartmentMemberships"
-      ]
     }
   ]
 }

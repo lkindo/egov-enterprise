@@ -83,7 +83,6 @@ const ADOPTER_SCREENS = [
 ];
 const DIRECT_ONLY_SCREENS = [
   'src/app/components/ui/smart-notification-hub.tsx',
-  'src/app/cop/sms/selectSmsList/SmsHubClient.tsx',
 ];
 const inProjectionScreens = (screens: string[]) => keepInProjection(screens, (screen) => join(FRONTEND_DIR, screen));
 
