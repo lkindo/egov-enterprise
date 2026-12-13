@@ -74,7 +74,8 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'writer', esntlId: 'writer-owner', authorizationVersion: 'test-v1', permissions: ['BOARD_CREATE', 'BOARD_UPDATE'] } }),
 }));
 
-vi.mock('@/queries/board-master-query-options', () => ({ boardMasterQueryOptions: {
+// 키(boardMasterKeys)는 원본을 쓴다 — 저장 뒤 목록 무효화가 운영 게시물 탭 키를 만든다. 빠지면 저장 뒤 이동 전에 멈춘다.
+vi.mock('@/queries/board-master-query-options', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/queries/board-master-query-options')>()), boardMasterQueryOptions: {
   meta: () => ({ queryKey: ['board-meta-test'], initialData: { requiredEditPermissions: [] },
     queryFn: async () => ({ requiredEditPermissions: [] }) }),
 } }));
@@ -159,6 +160,7 @@ describe('BoardRegistClient attachment contract', () => {
     const files = submittedMultipartFormData().getAll('files');
     expect(files).toHaveLength(1);
     expect((files[0] as File).name).toBe('evidence.txt');
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/boards'));
   });
 
   // [2026-11-07 화면 용어 원장 검토] 고정 aria-label('게시글 등록')이 보이는 '게시글 저장 중…' 을 덮었고 aria-busy 도 없어,
@@ -187,6 +189,7 @@ describe('BoardRegistClient attachment contract', () => {
 
     await waitFor(() => expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1));
     expect(submittedFormData().getAll('files')).toHaveLength(0);
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/boards'));
   });
 
   it('신규 작성에서는 기존 첨부 목록을 조회하지 않는다', () => {

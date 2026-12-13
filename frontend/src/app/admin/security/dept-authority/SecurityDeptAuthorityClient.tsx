@@ -17,6 +17,7 @@ import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -36,6 +37,7 @@ export default function SecurityDeptAuthorityClient() {
   const keyword = filter.trim();
   const shownDepartments = (departments.data ?? []).filter((department) => `${department.name} ${department.id}`.includes(keyword));
   const refresh = async () => { await queryClient.invalidateQueries({ queryKey: authorizationKeys.all }); };
+  const reloadRoster = (departmentId: string) => queryClient.invalidateQueries({ queryKey: [...scope, 'department-memberships', departmentId], exact: true });
   return (
     <WorkListPage title="부서별 그룹 배정" description="부서 구성원을 확인한 뒤 선택한 사용자에게 그룹을 추가하거나 회수합니다." breadcrumbItems={[{ label: '보안' }, { label: '부서별 권한 그룹' }]}
       actions={<Button type="button" variant="outline" onClick={() => void refresh()}>새로 조회</Button>}
@@ -49,7 +51,8 @@ export default function SecurityDeptAuthorityClient() {
             <ul className="space-y-2">{shownDepartments.map((department) => <li key={department.id}><Button type="button" variant={selectedDepartment === department.id ? 'secondary' : 'outline'} className={cn('w-full justify-start', selectedDepartment === department.id && 'bg-primary/10 font-bold text-foreground ring-1 ring-inset ring-primary')} data-a2-master-item aria-current={selectedDepartment === department.id ? 'true' : undefined} aria-pressed={selectedDepartment === department.id} onClick={() => setSelectedDepartment(department.id)}>{department.name}</Button></li>)}</ul>
             {departments.isSuccess && shownDepartments.length === 0 && <p role="status" className="text-sm">{emptyResultMessage(keyword, '등록된 부서가 없습니다.')}</p>}
           </section>
-          <div data-a2-detail tabIndex={-1}>{selectedDepartment && roster.data && groups.data && !roster.isError && !groups.isError ? <DepartmentMembershipEditor key={`${user?.id}:${user?.authorizationVersion}:${selectedDepartment}`} snapshot={roster.data} groups={groups.data} refreshing={roster.isFetching || groups.isFetching} onRefresh={refresh} />
+          {/* 읽어 둔 명부가 있으면 다시 읽기가 실패해도 편집기를 남긴다(적용은 잠근다) — 내리면 고르던 구성원이 사라진다. */}
+          <div data-a2-detail tabIndex={-1}>{selectedDepartment && roster.data && groups.data ? <DepartmentMembershipEditor key={`${user?.id}:${user?.authorizationVersion}:${selectedDepartment}`} snapshot={roster.data} groups={groups.data} refreshing={roster.isFetching || groups.isFetching} readFailed={roster.isError || groups.isError} onRefresh={refresh} onReloadSnapshot={() => reloadRoster(selectedDepartment)} />
             : <p role="status" className="rounded-lg border border-border p-4 text-sm">{selectedDepartment && roster.isFetching ? '부서 전체 구성원과 그룹을 불러오는 중입니다…' : '부서를 선택하세요.'}</p>}</div>
         </MasterDetailLayout>
       </>}
@@ -57,8 +60,16 @@ export default function SecurityDeptAuthorityClient() {
   );
 }
 
-export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRefresh }: {
-  snapshot: AuthorizationDepartmentSnapshot; groups: AuthorizationGroupSummary[]; refreshing: boolean; onRefresh: () => Promise<unknown>;
+export function DepartmentMembershipEditor({ snapshot, groups, refreshing, readFailed, onRefresh, onReloadSnapshot }: {
+  snapshot: AuthorizationDepartmentSnapshot; groups: AuthorizationGroupSummary[]; refreshing: boolean;
+  /** 마지막 다시 읽기가 실패했다 — 든 명부가 최신인지 알 수 없어 적용을 잠근다. 편집기는 남아 고른 구성원을 지킨다. */
+  readFailed: boolean;
+  onRefresh: () => Promise<unknown>;
+  /**
+   * 이 부서 명부만 다시 읽는다(409 뒤). 권한 조회 전체를 무효화하지 않는다 — 응답이 화면을 떠난 뒤에 오면 그때 열린 다른 화면의
+   * 그룹 상세·카탈로그가 다시 읽히고, 그 조회가 실패하면 그 화면의 저장하지 않은 그룹 초안이 내려간다.
+   */
+  onReloadSnapshot: () => Promise<unknown>;
 }) {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -73,7 +84,7 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
   const pendingRef = useRef(false);
   const currentBaseline = baseline.version === snapshot.version;
   const complete = baseline.complete === true && baseline.version.length > 0 && baseline.users.every((member) => member.complete === true && member.version.length > 0);
-  const writable = canPermission(user, 'AUTHRT_ASSIGN') && currentBaseline && complete && !refreshing && !pending;
+  const writable = canPermission(user, 'AUTHRT_ASSIGN') && currentBaseline && complete && !refreshing && !readFailed && !pending;
   const validSelection = selectedUsers.size > 0 && [...selectedUsers].every((id) => baseline.users.some((member) => member.userId === id)) && groups.some((group) => group.code === groupCode) && !(action === 'ADD' && groupCode === 'ROLE_ANONYMOUS');
   const save = async () => {
     if (!writable || !validSelection || pendingRef.current) return;
@@ -96,6 +107,9 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
       toast(extractErrorMessage(error, '부서 그룹 배정을 변경하지 못했습니다. 최신 명부를 확인해 주세요.'), 'error');
+      // 409 는 그사이 구성원이나 배정이 바뀐 것이다 — 명부를 다시 읽으면 기준 버전이 바뀌어 적용이 막히고 '최신 명부 적용' 안내가 보인다.
+      //   다시 읽기가 끝날 때까지 잠금을 쥔다. 먼저 풀면 그 사이 누른 적용이 옛 버전을 또 보낸다.
+      if (isConflictError(error)) await onReloadSnapshot().catch(() => undefined);
     }
     finally { pendingRef.current = false; setPending(false); }
   };
@@ -103,6 +117,7 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
     <section aria-label="부서 구성원 그룹 배정" className="space-y-4 rounded-lg border border-border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">전체 구성원 {baseline.users.length}명</h2><Button type="button" variant="outline" disabled={pending || refreshing} onClick={() => { setBaseline(snapshot); setSelectedUsers(new Set()); }}>선택 취소 · 최신 명부 적용</Button></div>
       {!currentBaseline && <p role="status">구성원이나 배정 정보가 변경되었습니다. 최신 명부를 적용한 뒤 다시 선택하세요.</p>}
+      {readFailed && <p role="status">명부를 다시 불러오지 못해 적용을 잠갔습니다. 위의 &apos;새로 조회&apos;로 다시 시도하세요.</p>}
       {!complete && <p role="alert">전체 명부를 확인하지 못해 변경할 수 없습니다.</p>}
       <FormErrorSummary errors={validation.errors} labels={labels} onNavigate={validation.focusError} />
       <div className="flex flex-wrap gap-4">

@@ -316,6 +316,19 @@ describe('SatisfactionSection', () => {
     expect(mocked.remove).toHaveBeenCalledWith('BBS_01', 1, 7);
   });
 
+  it('새 평가를 받지 않는 게시판에서도 삭제 실패를 알린다 — 오류 문구가 등록 폼 안에만 있으면 폼이 없을 때 보이지 않는다', async () => {
+    const user = userEvent.setup();
+    mocked.list.mockResolvedValue([{ dgstfnSn: 7, dgstfnScr: 5, useYn: 'Y' }]);
+    mocked.remove.mockRejectedValue(new Error('본인 확인에 실패했습니다.'));
+
+    renderWidget(false);
+
+    expect(screen.queryByRole('button', { name: '만족도 등록' })).toBeNull();
+    await user.click(await screen.findByRole('button', { name: '비공개 평가자의 만족도 삭제' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('본인 확인에 실패했습니다.');
+  });
+
   it('삭제는 같은 tick 중복 실행을 막고 pending 상태를 안내한다', async () => {
     let rejectDelete!: (reason?: unknown) => void;
     mocked.list.mockResolvedValue([{ dgstfnSn: 7, dgstfnScr: 5, useYn: 'Y' }]);

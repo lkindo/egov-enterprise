@@ -264,6 +264,24 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     expect(await screen.findByText(/^22명 — 구성원1, .*구성원20 외 2명$/)).toBeInTheDocument();
   });
 
+  it('새로고침은 부서 상세의 소속 인원도 다시 읽는다 — 사용자·부서만 다시 읽으면 옛 인원이 남는다', async () => {
+    let members = [{ userId: 'm1', userNm: '구성원1' }];
+    vi.mocked(userAdminService.getUserList).mockImplementation(async (params: any) => (
+      params?.ognzId === 'ORG_B'
+        ? { list: members, total: members.length, page: 1, size: 20, totalPage: 1 }
+        : listPage
+    ) as any);
+    const user = userEvent.setup();
+    renderHub('DEPTS');
+    await user.click((await screen.findByText('기획팀')).closest('button') as HTMLElement);
+    expect(await screen.findByText('1명 — 구성원1')).toBeInTheDocument();
+
+    members = [{ userId: 'm1', userNm: '구성원1' }, { userId: 'm2', userNm: '구성원2' }];
+    await user.click(screen.getByRole('button', { name: '새로고침' }));
+
+    expect(await screen.findByText('2명 — 구성원1, 구성원2')).toBeInTheDocument();
+  });
+
   it('0건 검색 뒤 다음 검색어의 응답을 기다리는 동안 새 검색어에 대해 없다고 말하지 않는다', async () => {
     // 부서 트리는 검색어가 바뀌는 동안 이전 결과를 유지한다. 이전 결과가 0건이면 그 빈 목록이
     // 새 검색어의 결과처럼 보이므로, 응답 전에는 조회 중임을 알린다(G15).

@@ -17,7 +17,8 @@ const mocks = vi.hoisted(() => ({
   meta: { requiredEditPermissions: ['NOTICE_EDIT', 'FAQ_EDIT'] } as Record<string, unknown>,
 }));
 
-vi.mock('@/queries/board-master-query-options', () => ({ boardMasterQueryOptions: {
+// 키(boardMasterKeys)는 원본을 쓴다 — 저장 뒤 목록 무효화가 운영 게시물 탭 키를 만든다.
+vi.mock('@/queries/board-master-query-options', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/queries/board-master-query-options')>()), boardMasterQueryOptions: {
   meta: () => ({ queryKey: ['board-meta-test'], initialData: mocks.meta, queryFn: async () => mocks.meta }),
 } }));
 

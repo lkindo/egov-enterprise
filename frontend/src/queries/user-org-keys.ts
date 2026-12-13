@@ -21,4 +21,9 @@ export const userOrgKeys = {
     all: ['admin-depts'] as const,
     tree: (keyword: string) => [...userOrgKeys.depts.all, 'tree', keyword] as const,
   },
+  // 부서 상세의 소속 인원 미리보기. 사용자 저장·삭제·일괄 삭제·일괄 부서 이동과 새로고침이 `all` 을 무효화한다.
+  deptMembers: {
+    all: ['admin-dept-members'] as const,
+    dept: (ognzId: string | number | null) => [...userOrgKeys.deptMembers.all, ognzId] as const,
+  },
 };

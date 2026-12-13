@@ -9,14 +9,23 @@ import type { AuthorizationGroupSummary, AuthorizationMembership } from '@/lib/a
 import { authorizationAdminService } from '@/services/foundation/system/AuthorizationAdminService';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { AuthorizationEffectivePermissions } from './AuthorizationEffectivePermissions';
 import { UserMenuPreviewDialog } from './UserMenuPreviewDialog';
 
-export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, onRefresh, userName, onFixMenu }: {
+export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, readFailed, onRefresh, onReloadSnapshot, userName, onFixMenu }: {
   snapshot: AuthorizationMembership; groups: AuthorizationGroupSummary[];
-  refreshing: boolean; onRefresh: () => Promise<unknown>;
+  refreshing: boolean;
+  /** 마지막 다시 읽기가 실패했다 — 든 배정이 최신인지 알 수 없어 저장을 잠근다. 편집기는 남아 고른 그룹을 지킨다. */
+  readFailed: boolean;
+  onRefresh: () => Promise<unknown>;
+  /**
+   * 이 사용자의 배정만 다시 읽는다(409 뒤). 권한 조회 전체를 무효화하지 않는다 — 응답이 그룹 탭이나 다른 화면으로 옮긴 뒤에 오면
+   * 그때 열린 그룹 상세·카탈로그가 다시 읽히고, 그 조회가 실패하면 저장하지 않은 그룹 초안이 내려간다.
+   */
+  onReloadSnapshot: () => Promise<unknown>;
   /** 메뉴 미리보기 제목에 쓰는 사용자 이름. */
   userName?: string;
   /** 메뉴 미리보기의 '고치기' — 고칠 그룹의 화면별 권한 줄로 간다(허브 안 상태 전환). */
@@ -32,7 +41,7 @@ export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, on
   const pendingRef = useRef(false);
   const currentBaseline = baseline.version === snapshot.version;
   const complete = baseline.complete === true && baseline.version.length > 0 && baseline.groups.every((code) => groups.some((group) => group.code === code));
-  const writable = canPermission(user, 'AUTHRT_ASSIGN') && currentBaseline && complete && !pending && !refreshing && !saved;
+  const writable = canPermission(user, 'AUTHRT_ASSIGN') && currentBaseline && complete && !pending && !refreshing && !readFailed && !saved;
   const dirty = selection.size !== baseline.groups.length || baseline.groups.some((group) => !selection.has(group));
   const navigate = useUnsavedChanges(() => ({ dirty: dirty && !saved, pending: pendingRef.current }));
   const save = async () => {
@@ -45,7 +54,12 @@ export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, on
       toast('사용자의 권한 그룹을 저장했습니다.', 'success');
       notifyAuthorizationChanged();
       await onRefresh();
-    } catch (error) { toast(extractErrorMessage(error, '사용자 그룹을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error'); }
+    } catch (error) {
+      toast(extractErrorMessage(error, '사용자 그룹을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error');
+      // 409 는 다른 관리자가 먼저 바꾼 것이다 — 배정을 다시 읽으면 기준 버전이 바뀌어 저장이 막히고 '최신 정보 적용' 안내가 보인다.
+      //   다시 읽기가 끝날 때까지 잠금을 쥔다. 먼저 풀면 그 사이 누른 저장이 옛 버전을 또 보낸다.
+      if (isConflictError(error)) await onReloadSnapshot().catch(() => undefined);
+    }
     finally { pendingRef.current = false; setPending(false); }
   };
   const reload = () => {
@@ -57,6 +71,7 @@ export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, on
       <div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">사용자 권한 그룹</h3><div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => setPreviewOpen(true)}>메뉴 미리보기</Button><Button type="button" variant="outline" disabled={pending || refreshing} onClick={() => void navigate(reload)}>선택 취소 · 최신 정보 적용</Button></div></div>
       <p className="text-sm text-muted-foreground">여러 그룹을 함께 배정할 수 있으며 기능권한을 합산합니다. 사용자 분류 그룹과는 별도입니다.</p>
       {(!currentBaseline || saved) && <p role="status">배정 정보가 변경되었습니다. 최신 정보를 적용한 뒤 다시 편집하세요.</p>}
+      {readFailed && <p role="status">배정을 다시 불러오지 못해 저장을 잠갔습니다. 위의 &apos;새로 조회&apos;로 다시 시도하세요.</p>}
       {!complete && <p role="alert">전체 그룹 정보를 확인하지 못해 저장할 수 없습니다. 다시 조회해 주세요.</p>}
       <ul aria-label="배정 가능한 권한 그룹" className="space-y-3">
         {groups.filter((group) => group.code !== 'ROLE_ANONYMOUS' || baseline.groups.includes(group.code)).map((group) => <li key={group.code}><label className="flex items-center gap-3"><Checkbox checked={selection.has(group.code)} disabled={!writable || (group.code === 'ROLE_ANONYMOUS' && !selection.has(group.code))}
@@ -64,7 +79,7 @@ export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, on
       </ul>
       {baseline.groups.includes('ROLE_ANONYMOUS') && <p className="text-sm text-muted-foreground">공개 메뉴 그룹은 로그인 사용자에게 새로 배정할 수 없습니다. 기존 배정은 해제할 수 있습니다.</p>}
       {dirty && <p role="status" className="text-sm text-muted-foreground">저장 시 그룹 추가 {[...selection].filter((code) => !baseline.groups.includes(code)).length}개 · 회수 {baseline.groups.filter((code) => !selection.has(code)).length}개. 다른 그룹도 같은 기능을 제공하면 해당 기능권한은 유지됩니다.</p>}
-      <AuthorizationEffectivePermissions snapshot={baseline} current={currentBaseline && complete && !saved && !refreshing} />
+      <AuthorizationEffectivePermissions snapshot={baseline} current={currentBaseline && complete && !saved && !refreshing && !readFailed} />
       {canPermission(user, 'AUTHRT_ASSIGN') && <Button type="button" disabled={!writable || !dirty} aria-busy={pending} onClick={() => void save()}>{pending ? '저장 중…' : '사용자 그룹 저장'}</Button>}
       {previewOpen && <UserMenuPreviewDialog userName={userName ?? snapshot.userId} groupCodes={[...selection].sort()} groups={groups}
         onClose={() => setPreviewOpen(false)} onFixMenu={onFixMenu ? (groupCode, menuCode) => { setPreviewOpen(false); onFixMenu(groupCode, menuCode); } : undefined} />}

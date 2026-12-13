@@ -28,6 +28,8 @@ export function SurveyToAnswerCard() {
     queryKey: [...homeKeys.all, 'surveys-to-answer', user?.id] as const,
     queryFn: () => surveyParticipationService.getSurveys({ page: 1, size: PAGE_LIMIT }),
     retry: false,
+    // 홈 카드의 보조 조회다 — 첫 5xx 도 오류 경계로 올리지 않고 카드 안에서 '조회 실패'로 말한다.
+    throwOnError: false,
   });
   const today = todayStorageYmd();
   const list = surveys.data?.list ?? [];

@@ -27,7 +27,8 @@ const mocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('@/queries/board-master-query-options', () => ({ boardMasterQueryOptions: {
+// 키(boardMasterKeys)는 원본을 쓴다 — 저장 뒤 목록 무효화가 운영 게시물 탭 키를 만든다. 빠지면 저장 뒤 이동 전에 멈춘다.
+vi.mock('@/queries/board-master-query-options', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/queries/board-master-query-options')>()), boardMasterQueryOptions: {
   meta: () => ({ queryKey: ['board-meta-secret-test'], initialData: mocks.meta, queryFn: async () => mocks.meta }),
 } }));
 
@@ -107,6 +108,7 @@ const editing = (scrtYn: 'Y' | 'N') => ({
 async function submittedSecretYn(buttonName: '게시글 등록' | '게시글 수정'): Promise<FormDataEntryValue | null> {
   fireEvent.submit(screen.getByRole('button', { name: buttonName }).closest('form')!);
   await waitFor(() => expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/boards'));
   return (mocks.saveBoardArticle.mock.calls[0]![1] as FormData).get('scrtYn');
 }
 

@@ -2,6 +2,7 @@
 
 import { use, useEffect, useId, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Loader2, Save, Search } from 'lucide-react';
 import { MasterDetailPage } from '@/app/components/patterns/master-detail-page';
 import { WORK_FILL_REGION_CLASS } from '@/app/components/patterns/work-fill';
@@ -24,6 +25,7 @@ import {
   type HandoffReturn,
 } from '@/lib/navigation/target-handoff';
 import { menuAdminService, type MenuStructure } from '@/services/foundation/system/MenuAdminService';
+import { menuKeys } from '@/queries/menu-keys';
 import {
   isNewMenu,
   menuLabel,
@@ -91,6 +93,7 @@ export default function MenuAdminClient({
 }) {
   const { data: loadedStructure, error: loadError } = use(structurePromise);
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
   const confirm = useConfirm();
   const { user, loading: authLoading } = useAuth();
@@ -296,6 +299,11 @@ export default function MenuAdminClient({
       announce('');
       reloadGroups();
       router.refresh();
+      // 머리글·사이드바·명령 센터·즐겨찾기와 권한별 메뉴 화면은 클라이언트 캐시로 메뉴를 그린다 — router.refresh() 는 그 캐시를
+      //   다시 읽지 않으므로, 무효화하지 않으면 저장한 이름·순서·삭제가 다음 조회 전까지 보이지 않는다.
+      void queryClient.invalidateQueries({ queryKey: menuKeys.all });
+      void queryClient.invalidateQueries({ queryKey: menuKeys.menuTreeRoot });
+      void queryClient.invalidateQueries({ queryKey: menuKeys.adminMenusAll });
     } catch (error) {
       if (isConflictError(error)) {
         setStaleMessage(failureMessage(error, '메뉴 구조가 다른 곳에서 바뀌었습니다. 다시 불러온 뒤 저장해 주세요.'));

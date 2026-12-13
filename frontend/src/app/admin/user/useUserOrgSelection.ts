@@ -8,6 +8,7 @@ import type { Department } from '@/services/foundation/system/DeptAdminService';
 import { DEPT_MEMBER_PREVIEW, formatDeptMembersLabel, userDetailQueryOptions } from './UserOrgHubParts';
 import type { useDeptTree } from './useDeptTree';
 import type { UserOrgTab } from './user-org-prefetch';
+import { userOrgKeys } from '@/queries/user-org-keys';
 
 /**
  * 사용자·조직 허브에서 고른 항목(2026-10-18 허브 분해 때 UserOrgHubClient 에서 옮겼다 — 동작 변경 없음): 고른 사용자·부서,
@@ -30,7 +31,7 @@ export function useUserOrgSelection({ activeTab, selectedItemId, users, departme
   );
   // [2026-09-26 DIP B5 F4] 부서 상세의 소속 인원 — 직속 소속만, 이름은 앞 DEPT_MEMBER_PREVIEW 명까지 보인다.
   const deptMembersQuery = useQuery({
-    queryKey: ['admin-dept-members', activeTab === 'DEPTS' ? selectedItemId : null],
+    queryKey: userOrgKeys.deptMembers.dept(activeTab === 'DEPTS' ? selectedItemId : null),
     queryFn: () => userAdminService.getUserList({ page: 1, size: DEPT_MEMBER_PREVIEW, ognzId: String(selectedItemId) }),
     enabled: activeTab === 'DEPTS' && Boolean(selectedItemId),
   });

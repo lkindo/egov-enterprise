@@ -28,6 +28,7 @@ import {
 } from '@/app/actions/userActions';
 import { saveDeptHierarchyAction } from '@/app/actions/deptActions';
 import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
+import { userOrgKeys } from '@/queries/user-org-keys';
 
 const { mockToast, mockConfirm, mockUserFormError, mockDeptFormError, mockPasswordFormError } = vi.hoisted(() => ({
   mockToast: vi.fn(),
@@ -1229,6 +1230,62 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     expect(screen.getByRole('radio', { name: /개발부/ })).toBeChecked();
     expect(screen.getByRole('button', { name: '부서 이동 실행' })).toBeEnabled();
     expect(screen.getByRole('dialog')).not.toHaveAttribute('data-close-disabled');
+  });
+
+  // 부서 상세의 소속 인원은 별도 조회다 — 사용자를 만들고·지우고·옮긴 뒤 그것만 다시 읽지 않으면 옛 인원이 남는다.
+  describe('사용자 쓰기에 성공하면 부서 상세의 소속 인원도 다시 읽게 한다', () => {
+    const watchInvalidations = () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+      const membersInvalidated = () => invalidate.mock.calls.some(([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(userOrgKeys.deptMembers.all));
+      return { queryClient, membersInvalidated };
+    };
+
+    it('사용자 등록', async () => {
+      vi.mocked(userAdminService.createUser).mockResolvedValue(undefined as any);
+      const { queryClient, membersInvalidated } = watchInvalidations();
+      renderHub('USERS', queryClient);
+      await screen.findByText('row-user1');
+      fireEvent.click(screen.getByRole('button', { name: /사용자 등록/ }));
+      await screen.findByText('신규 사용자 등록');
+      fireEvent.click(screen.getByText('form-submit'));
+      await waitFor(() => expect(mockToast).toHaveBeenCalledWith('사용자가 성공적으로 등록되었습니다.', 'success'));
+      await waitFor(() => expect(membersInvalidated()).toBe(true));
+    });
+
+    it('사용자 한 명 삭제', async () => {
+      mockConfirm.mockResolvedValue(true);
+      vi.mocked(userAdminService.deleteUser).mockResolvedValue(undefined as any);
+      const { queryClient, membersInvalidated } = watchInvalidations();
+      renderHub('USERS', queryClient);
+      fireEvent.click(await screen.findByText('row-user1'));
+      fireEvent.click(await screen.findByRole('button', { name: '사용자 삭제' }));
+      await waitFor(() => expect(userAdminService.deleteUser).toHaveBeenCalledWith('user1'));
+      await waitFor(() => expect(membersInvalidated()).toBe(true));
+    });
+
+    it('일괄 삭제', async () => {
+      mockConfirm.mockResolvedValue(true);
+      vi.mocked(bulkDeleteUsersAction).mockResolvedValueOnce({ success: true, message: '삭제했습니다.' });
+      const { queryClient, membersInvalidated } = watchInvalidations();
+      renderHub('USERS', queryClient);
+      await screen.findByText('row-user1');
+      fireEvent.click(screen.getByText('bulk-일괄 삭제'));
+      await waitFor(() => expect(mockToast).toHaveBeenCalledWith('삭제했습니다.', 'success'));
+      await waitFor(() => expect(membersInvalidated()).toBe(true));
+    });
+
+    it('부서 일괄 이동', async () => {
+      vi.mocked(bulkMoveUserDeptAction).mockResolvedValueOnce({ success: true, message: '옮겼습니다.' });
+      const { queryClient, membersInvalidated } = watchInvalidations();
+      renderHub('USERS', queryClient);
+      await screen.findByText('row-user1');
+      fireEvent.click(screen.getByText('bulk-부서 이동'));
+      fireEvent.click(await screen.findByRole('radio', { name: /개발부/ }));
+      fireEvent.click(screen.getByRole('button', { name: '부서 이동 실행' }));
+      await waitFor(() => expect(mockToast).toHaveBeenCalledWith('옮겼습니다.', 'success'));
+      await waitFor(() => expect(membersInvalidated()).toBe(true));
+    });
   });
 
   /**

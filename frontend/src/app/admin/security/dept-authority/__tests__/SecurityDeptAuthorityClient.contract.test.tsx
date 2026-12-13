@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { authorizationKeys } from '@/queries/authorization-keys';
 import SecurityDeptAuthorityClient from '../SecurityDeptAuthorityClient';
 
 const mocks = vi.hoisted(() => ({ permissions: [] as string[], getDepartments: vi.fn(), getGroups: vi.fn(), getDepartmentMemberships: vi.fn(), updateDepartmentMemberships: vi.fn(), confirm: vi.fn(), toast: vi.fn() }));
@@ -18,10 +19,10 @@ const snapshot = { departmentId: 'D1', version: 'd1', complete: true, users: [
 ] };
 async function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<QueryClientProvider client={client}><SecurityDeptAuthorityClient /></QueryClientProvider>);
+  const { unmount } = render(<QueryClientProvider client={client}><SecurityDeptAuthorityClient /></QueryClientProvider>);
   await userEvent.click(await screen.findByRole('button', { name: '기획부' }));
   await screen.findByRole('region', { name: '부서 구성원 그룹 배정' });
-  return { client };
+  return { client, unmount };
 }
 describe('department multi-group assignment', () => {
   beforeEach(() => {
@@ -173,5 +174,82 @@ describe('department multi-group assignment', () => {
     act(() => rejectWrite(new Error('명부가 변경되었습니다.')));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('명부가 변경되었습니다.', 'error'));
     expect(screen.getByRole('checkbox', { name: /사용자 가/ })).toBeChecked();
+  });
+  it('적용이 409 로 거부되면 명부를 다시 읽어 옛 버전으로 다시 적용하지 못하게 하고 최신 명부 적용을 안내한다', async () => {
+    updateDepartmentMemberships.mockRejectedValueOnce(Object.assign(new Error('구성원이나 배정이 바뀌었습니다.'), { response: { status: 409 } }));
+    await setup();
+    const readsBefore = mocks.getDepartmentMemberships.mock.calls.length;
+    mocks.getDepartmentMemberships.mockResolvedValue({ ...snapshot, version: 'd3' });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
+    await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
+
+    await waitFor(() => expect(screen.getByText('구성원이나 배정 정보가 변경되었습니다. 최신 명부를 적용한 뒤 다시 선택하세요.')).toBeInTheDocument());
+    expect(mocks.getDepartmentMemberships.mock.calls.length).toBeGreaterThan(readsBefore);
+    expect(screen.getByRole('button', { name: '선택한 1명에게 적용' })).toBeDisabled();
+    expect(updateDepartmentMemberships).toHaveBeenCalledTimes(1);
+  });
+  it('409 뒤 다시 읽기마저 실패해도 편집기와 고른 구성원을 남기고 적용을 잠그며, 다시 읽기가 되살아나면 최신 명부 적용을 안내한다', async () => {
+    updateDepartmentMemberships.mockRejectedValueOnce(Object.assign(new Error('구성원이나 배정이 바뀌었습니다.'), { response: { status: 409 } }));
+    await setup();
+    mocks.getDepartmentMemberships.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
+    await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
+
+    const readFailed = "명부를 다시 불러오지 못해 적용을 잠갔습니다. 위의 '새로 조회'로 다시 시도하세요.";
+    expect(await screen.findByText(readFailed)).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('region', { name: '부서 구성원 그룹 배정' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /사용자 가/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: '선택한 1명에게 적용' })).toBeDisabled();
+
+    mocks.getDepartmentMemberships.mockResolvedValue({ ...snapshot, version: 'd3' });
+    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
+    await waitFor(() => expect(screen.queryByText(readFailed)).not.toBeInTheDocument());
+    expect(screen.getByText('구성원이나 배정 정보가 변경되었습니다. 최신 명부를 적용한 뒤 다시 선택하세요.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /사용자 가/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: '선택한 1명에게 적용' })).toBeDisabled();
+    expect(updateDepartmentMemberships).toHaveBeenCalledTimes(1);
+  });
+  it('그룹 목록만 다시 읽기에 실패해도 편집기와 고른 구성원을 남기고 적용을 잠근다', async () => {
+    await setup();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
+    await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    mocks.getGroups.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } }));
+    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
+
+    expect(await screen.findByText("명부를 다시 불러오지 못해 적용을 잠갔습니다. 위의 '새로 조회'로 다시 시도하세요.")).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /사용자 가/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: '선택한 1명에게 적용' })).toBeDisabled();
+    expect(updateDepartmentMemberships).not.toHaveBeenCalled();
+  });
+  it('화면을 떠난 뒤 늦게 온 409 는 그 부서 명부만 다시 읽고, 다른 화면이 보는 권한 조회는 다시 읽지 않는다', async () => {
+    let rejectWrite: (error: unknown) => void = () => undefined;
+    updateDepartmentMemberships.mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectWrite = reject; }));
+    const { client, unmount } = await setup();
+    // 같은 QueryClient 를 쓰는 다른 화면(권한 그룹 허브)의 그룹 상세 — 다시 읽히다 실패하면 그 화면의 저장하지 않은 그룹 초안이 내려간다.
+    const otherScreenRead = vi.fn().mockResolvedValue({ code: 'CONTENT', version: 'g1' });
+    const otherScreen = new QueryObserver(client, { queryKey: [...authorizationKeys.scope('operator', 'a1'), 'group', 'CONTENT'], queryFn: otherScreenRead });
+    const stop = otherScreen.subscribe(() => undefined);
+    // 같은 종류의 다른 부서 명부 — 무효화 키에서 부서를 빠뜨리면 이 조회가 다시 읽힌다.
+    const otherDepartmentRead = vi.fn().mockResolvedValue({ ...snapshot, departmentId: 'D2' });
+    const otherDepartment = new QueryObserver(client, { queryKey: [...authorizationKeys.scope('operator', 'a1'), 'department-memberships', 'D2'], queryFn: otherDepartmentRead });
+    const stopOtherDepartment = otherDepartment.subscribe(() => undefined);
+    await waitFor(() => expect(otherScreenRead).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(otherDepartmentRead).toHaveBeenCalledTimes(1));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
+    await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
+    await waitFor(() => expect(updateDepartmentMemberships).toHaveBeenCalledTimes(1));
+
+    unmount();
+    await act(async () => { rejectWrite(Object.assign(new Error('구성원이나 배정이 바뀌었습니다.'), { response: { status: 409 } })); });
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('구성원이나 배정이 바뀌었습니다.', 'error'));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(otherScreenRead).toHaveBeenCalledTimes(1);
+    expect(otherDepartmentRead).toHaveBeenCalledTimes(1);
+    expect(client.getQueryState([...authorizationKeys.scope('operator', 'a1'), 'department-memberships', 'D1'])?.isInvalidated).toBe(true);
+    stop();
+    stopOtherDepartment();
   });
 });

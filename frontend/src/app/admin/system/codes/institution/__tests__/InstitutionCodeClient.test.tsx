@@ -155,6 +155,28 @@ describe('기관코드 빈 상태 — 왜 비었는지 말한다(GAP-CODE-001)',
   });
 });
 
+// 원장의 폐지 여부는 '0' 사용 중, '1' 폐지다(V2_33 의 검사 제약). 값이 비어 있으면 폐지로 단정하지 않는다.
+describe('기관코드 상태 — 원장 값대로 말한다', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.permissions = FULL_PERMISSIONS;
+    mocks.getReceptions.mockResolvedValue({ list: [], total: 0, totalPage: 1 });
+  });
+
+  it('사용 중·폐지는 원장 값으로, 값이 없으면 확인 필요라고 보인다', async () => {
+    const row = (instCd: string, allInstNm: string, ablYn: string | null) => ({ instCd, allInstNm, lwtrkInstNm: allInstNm, telno: '', ablYn });
+    mocks.getList.mockResolvedValue({ list: [row('C001', '대전광역시', '0'), row('C002', '옛 기관', '1'), row('C003', '값 없는 기관', null)], total: 3, totalPage: 1 });
+    renderClient();
+
+    const rows = await screen.findAllByTestId('table-row');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent('사용 중');
+    expect(rows[1]).toHaveTextContent('폐지');
+    expect(rows[2]).toHaveTextContent('확인 필요');
+    expect(rows[2]).not.toHaveTextContent('폐지');
+  });
+});
+
 // 넘겨받은 행이 지금 조건의 결과가 아니면 실패가 0행 파일로, 이전 쪽 행이 지금 쪽으로 나간다 — 그때는 잠근다.
 describe('기관코드 현재 쪽 반출 — 지금 조건의 결과일 때만 연다', () => {
   beforeEach(() => {

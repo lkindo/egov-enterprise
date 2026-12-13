@@ -2,7 +2,7 @@
 
 import React, { use, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft, Edit3, Trash2,
   Download,
@@ -37,9 +37,8 @@ import { useReturnToList } from '@/lib/navigation/use-return-to-list';
 import { matchesRoute, previousRoute } from '@/lib/navigation/previous-route';
 import { qnaCategoryLabel, qnaStatusLabel } from '@/lib/board/qna-status';
 import { boardMasterKeys } from '@/queries/board-master-query-options';
-import { commentKeys } from '@/queries/comment-query-options';
 import { boardPostKeys } from '@/queries/board-post-keys';
-import { communityKeys } from '@/queries/community-keys';
+import { invalidateBoardPostLists } from '@/queries/board-post-list-invalidation';
 import { knowledgeKeys } from '@/queries/knowledge-keys';
 import { PinnedBadge, PostingStatusBadge } from '../components/PostingStatusBadge';
 import { normalizeRouteKey } from '@/lib/navigation/url-state-values';
@@ -61,23 +60,6 @@ const BOARD_LIST_ORIGINS = [
   // [2026-10-26 ADR-0043 1차 UX-04] 도움말 센터의 1:1 문의 내역도 이 상세를 연다 — 탭·쪽·검색어는 세션 목록 상태로 되살린다.
   '/help',
 ] as const;
-
-/**
- * 글을 지운 뒤 돌아갈 수 있는 목록(BOARD_LIST_ORIGINS)의 캐시 — 이용 목록·운영 게시물 탭·지식 허브(목록·인기 문서·통계)·게시글
- * 모아보기·댓글 관리. 뒤로 가기는 남은 캐시로 그리므로 함께 무효화하지 않으면 지운 글이 다시 보인다. 통합 검색과 도움말 센터는 캐시가
- * 아니라 화면이 다시 조회한다. 지운 글의 상세는 다시 읽지 않는다(404).
- */
-function invalidateDeletedPostLists(queryClient: QueryClient, bbsId: string | null) {
-  const keys: QueryKey[] = [
-    boardPostKeys.lists(bbsId),
-    knowledgeKeys.articlesRoot,
-    knowledgeKeys.hotRoot,
-    knowledgeKeys.statsRoot,
-    commentKeys.adminLists(),
-  ];
-  if (bbsId) keys.push(boardMasterKeys.operationPostsAll(bbsId), [...communityKeys.boardPostsRoot, bbsId]);
-  for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
-}
 
 interface BoardDetailClientProps {
   dataPromise: Promise<{
@@ -168,8 +150,11 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
   // [2026-10-23 ADR-0040 결정 1] 사용 안 함 게시판의 글은 조회 대행 권한자만 연다. 서버가 추천·댓글·새 평가를 모두 거부하므로
   //   그 입력을 감추고 사유를 보인다. 메타를 모르면(조회 전·실패) 열린 것으로 두고 판정은 서버가 한다.
   const boardInUse = masterInfo?.inUse !== false;
-  const canUpdateArticle = canEditBoard && canManageBoardArticle(user, article?.userId, 'UPDATE');
-  const canDeleteArticle = canEditBoard && canManageBoardArticle(user, article?.userId, 'DELETE');
+  // 지운 글은 조회 대행 권한자(BOARD_READ_ALL)에게만 온다. 서버는 수정·삭제·해결 표시·추천을 '없는 글'로 거부하고 댓글·만족도도
+  //   읽지 않으며 되살리는 경로가 없다 — 쓰기 단추와 그 구획을 감추고 읽기 전용임을 말한다.
+  const deleted = article?.useYn === 'N';
+  const canUpdateArticle = !deleted && canEditBoard && canManageBoardArticle(user, article?.userId, 'UPDATE');
+  const canDeleteArticle = !deleted && canEditBoard && canManageBoardArticle(user, article?.userId, 'DELETE');
 
   // 감사 P1-5/P1-6: 첨부 영역은 과거 "Technical_Spec_Unit_XXXX.pdf · 3.4 MB" 라는 존재하지 않는 파일을
   // 하드코딩해 보여주고, 다운로드 아이콘에는 핸들러조차 없었다. 이미 있는 fileService 로 실제 목록을 배선한다.
@@ -240,7 +225,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
     ? likeOverride
     : { liked: article?.recommended === true, count: article?.likeCnt ?? 0 };
   const recommended = like.liked;
-  const showLikeToggle = boardInUse && canLike && (acceptsLikes || recommended);
+  const showLikeToggle = !deleted && boardInUse && canLike && (acceptsLikes || recommended);
   const handleLike = async () => {
     if (actionPendingRef.current || !bbsId || !hasValidPstSn || !article) return;
     const cancelling = recommended;
@@ -313,8 +298,8 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
       const res = await deleteBoardArticle(null, formData);
       if (res.success) {
         toast('게시글이 삭제되었습니다.', 'success');
-        // 돌아갈 목록이 지운 글을 다시 그리지 않게 한다 — 뒤로 가는 출처 목록 모두다.
-        invalidateDeletedPostLists(queryClient, bbsId);
+        // 돌아갈 목록이 지운 글을 다시 그리지 않게 한다 — 뒤로 가는 출처 목록 모두다. 지운 글의 상세는 다시 읽지 않는다(404).
+        invalidateBoardPostLists(queryClient, bbsId);
         leaveAfterDelete();
       } else {
         /*
@@ -414,6 +399,11 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
               사용 안 함 게시판입니다. 이용자에게 닫혀 있고, 운영자는 글을 정리할 수 있습니다.
             </p>
           )}
+          {deleted && (
+            <p role="note" className="text-[length:var(--font-size-body)] text-muted-foreground">
+              삭제된 게시글입니다. 운영자에게만 보이며, 고치거나 추천·댓글·만족도 평가를 남길 수 없습니다.
+            </p>
+          )}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -482,7 +472,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
               {acceptsLikes ? '추천한 글입니다. 다시 누르면 추천을 거둡니다.' : '이 게시판은 새 추천을 받지 않습니다. 내 추천은 거둘 수 있습니다.'}
             </span>
           )}
-          {contributedActions.map((action) => {
+          {!deleted && contributedActions.map((action) => {
             const busy = activeAction === `post:${action.id}`;
             const done = completedActions.has(action.id);
             const ActionIcon = action.icon;
@@ -627,7 +617,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
       )}
 
       {/* --- Comments Section --- */}
-      <div>
+      {!deleted && <div>
         <CommentSection
           bbsId={bbsId!}
           pstSn={pstSn}
@@ -641,7 +631,7 @@ export function BoardDetailClient({ dataPromise }: BoardDetailClientProps) {
 
         {/* D-8 만족도 — 백엔드는 #302 에서 배선됐고 이 위젯이 그 짝을 맞춘다. 사용 안 함 게시판은 새 평가를 받지 않는다. */}
         <SatisfactionSection bbsId={bbsId!} pstSn={pstSn} acceptsNewRatings={boardInUse && masterInfo?.stsfdgYn !== 'N'} />
-      </div>
+      </div>}
     </div>
   );
 }
