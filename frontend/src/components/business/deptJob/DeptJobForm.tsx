@@ -258,6 +258,8 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
     const pendingFiles = attachmentSelection.forSn === existingAtchFileSn ? attachmentSelection.files : [];
     const [clearedForSn, setClearedForSn] = React.useState<number | null>(null);
     const clearedExisting = typeof existingAtchFileSn === 'number' && clearedForSn === existingAtchFileSn;
+    // 새로 고른 파일은 기존 묶음에 더해지지 않고 그 묶음을 대신한다(일반 첨부 API 는 늘 새 묶음을 만든다).
+    const replacesExistingAttachment = typeof existingAtchFileSn === 'number' && existingAtchFileSn > 0 && !clearedExisting;
     const [uploadedSnCache, setUploadedSnCache] = React.useState<{
         forSn: number | undefined;
         key: string;
@@ -672,13 +674,16 @@ export function DeptJobForm({ mode = 'create', initialData, onSubmit, onCancel, 
                                 prev === existingAtchFileSn ? null : existingAtchFileSn,
                             )
                         }
+                        replacing={pendingFiles.length > 0}
                         title="현재 첨부파일"
                     />
                 )}
 
                 {canUploadAttachments && (
                     <div className="space-y-1.5">
-                        <span className="text-xs font-bold text-muted-foreground">첨부파일</span>
+                        <span className="text-xs font-bold text-muted-foreground">
+                            {replacesExistingAttachment ? '새 첨부파일로 교체' : '첨부파일'}
+                        </span>
                         <StandardFileUploader
                             key={existingAtchFileSn ?? 'none'}
                             onFilesChange={handleFilesChange}

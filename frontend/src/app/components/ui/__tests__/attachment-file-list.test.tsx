@@ -138,4 +138,39 @@ describe('AttachmentFileList', () => {
     );
     expect(await screen.findByRole('button', { name: /기존 첨부 유지/ })).toBeInTheDocument();
   });
+
+  it('새 파일이 기존 묶음을 대신하면 기존 파일에 취소선을 긋고 저장 전에 남지 않는다고 알리되 내려받기는 남긴다', async () => {
+    renderWithQuery(<AttachmentFileList atchFileSn={55} clearable replacing onToggleClear={vi.fn()} />);
+
+    const file = await screen.findByText('업무계획.pdf');
+    expect(file).toHaveClass('line-through');
+    // 내려받기 단추가 같은 행에 있어 행 전체를 흐리게 하면 글자 대비가 기준(4.5:1) 아래로 떨어진다.
+    expect(file.closest('li')).not.toHaveClass('opacity-50');
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent('새로 고른 파일로 바뀝니다. 저장하면 기존 첨부는 남지 않습니다.');
+    expect(notice).toHaveTextContent('함께 두려면 기존 파일을 내려받아 다시 골라 주세요.');
+    expect(notice).toHaveTextContent('바꾸지 않으려면 새로 고른 파일을 빼 주세요.');
+    expect(screen.getByRole('button', { name: /내려받기/ })).toBeInTheDocument();
+    // 새 파일이 남아 있으면 무엇을 골라도 저장 결과는 교체다 — '유지'를 누를 수 있게 두면 유지된 줄 안다.
+    expect(screen.queryByRole('button', { name: /기존 첨부 제거|기존 첨부 유지/ })).not.toBeInTheDocument();
+  });
+
+  it('내려받기 권한이 없으면 교체 안내에 내려받아 다시 고르라는 말을 붙이지 않는다', async () => {
+    mocks.permissions = ['FILE_READ'];
+    renderWithQuery(<AttachmentFileList atchFileSn={55} clearable replacing onToggleClear={vi.fn()} />);
+
+    await screen.findByText('업무계획.pdf');
+    const notice = screen.getByRole('status');
+    expect(notice).toHaveTextContent('저장하면 기존 첨부는 남지 않습니다.');
+    expect(notice).not.toHaveTextContent('내려받아');
+  });
+
+  it('기존 첨부를 제거하기로 했으면 교체 안내를 겹쳐 보이지 않는다', async () => {
+    renderWithQuery(<AttachmentFileList atchFileSn={55} clearable cleared replacing onToggleClear={vi.fn()} />);
+
+    await screen.findByText('업무계획.pdf');
+    expect(screen.queryByText(/저장하면 기존 첨부는 남지 않습니다/)).not.toBeInTheDocument();
+    expect(screen.getByText(/저장 시 기존 첨부가 연결 해제됩니다/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /기존 첨부 유지/ })).not.toBeInTheDocument();
+  });
 });
