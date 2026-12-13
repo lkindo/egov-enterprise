@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 451,
-    "generatedDescriptorCount": 451
+    "openApiOperationCount": 444,
+    "generatedDescriptorCount": 444
   },
   "target": {
     "generatedPercent": 100,

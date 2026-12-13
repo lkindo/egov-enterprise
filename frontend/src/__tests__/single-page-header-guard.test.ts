@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { keepInProjection } from '@/test-utils/projection';
 
 const FRONTEND_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const APP_DIR = join(FRONTEND_DIR, 'src', 'app');
@@ -21,16 +20,8 @@ const APP_DIR = join(FRONTEND_DIR, 'src', 'app');
  *
  * 한 화면의 페이지 헤더는 하나이며, 그 하나가 제목·브레드크럼·주요 액션을 소유한다.
  *
- * ⚠ `HubHeader` 자체를 금지하는 게 아니다. `PageHeader` 없이 단독으로 쓰는 화면은 그대로 둔다
- *   — 아래 허용 목록은 **둘을 동시에** 쓰는 화면만 담는다.
+ * ⚠ `HubHeader` 자체를 금지하는 게 아니다. `PageHeader` 없이 단독으로 쓰는 화면은 그대로 둔다.
  */
-const ALLOWED_DUPLICATES: Record<string, string> = {
-  // next.config 리다이렉트로 도달 불가한 화면이라 사용자에게 보이는 변화가 없다.
-  // [2026-10-18] 같은 사유로 두던 admin/system/audit/AuditTimelineClient.tsx 를 걷었다 — 그 화면 코드를 지우고
-  //   라우트를 page-redirect 스텁으로 남겼다. 예외가 풀린 것이 아니라 대상이 사라졌다.
-  'src/app/cop/sms/selectSmsList/SmsHubClient.tsx':
-    '도달 불가(리다이렉트) alias — 이행 대상이 아니다',
-};
 
 function screenFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -53,21 +44,12 @@ function duplicates(): string[] {
 
 describe('페이지 헤더 단일 소유', () => {
   it('한 화면이 페이지 헤더를 두 겹으로 두지 않는다', () => {
-    const unexpected = duplicates().filter((path) => !(path in ALLOWED_DUPLICATES));
+    const unexpected = duplicates();
 
     expect(
       unexpected,
       `헤더가 두 겹입니다:\n${unexpected.join('\n')}\n`
         + 'HubHeader 를 걷고 주요 액션을 PageHeader 의 actions 로 옮기세요.',
     ).toEqual([]);
-  });
-
-  it('허용 목록에 사유가 사라진 항목이 남아 있지 않다', () => {
-    const current = new Set(duplicates());
-    // 선택하지 않은 기능의 파일은 생성물에서 투영으로 빠진다 — 원장에 있고 실제로 없는 파일만 뺀다(원본에서는 그대로다).
-    //   그 파일의 예외는 사유가 사라진 것이 아니라 대상이 사라진 것이다.
-    const stale = keepInProjection(Object.keys(ALLOWED_DUPLICATES), (path) => join(FRONTEND_DIR, path)).filter((path) => !current.has(path));
-
-    expect(stale, `사유가 없어진 예외: ${stale.join(', ')}`).toEqual([]);
   });
 });

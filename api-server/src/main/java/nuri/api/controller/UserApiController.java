@@ -287,14 +287,4 @@ public class UserApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "사용자 권한 일괄 변경", description = "여러 명의 사용자 권한을 한꺼번에 변경합니다. (관리자 권한)")
-    @nuri.foundation.core.annotation.SensitiveOperation("사용자 권한 일괄 변경")
-    @PatchMapping("/admin/system/users/role")
-    @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#updateUsersRole')")
-    public ResponseEntity<ApiResponse<Void>> updateUsersRole(
-            @RequestBody @Valid BulkRoleRequest request) {
-        userService.updateUsersRole(request.getUserIds(), request.getRole());
-        return ResponseEntity.ok(ApiResponse.success(null));
-    }
-
 }

@@ -1469,11 +1469,7 @@ const GENERATED_ALIASES: readonly ScreenAlias[] = [
   {"route":"/admin/system/common-code/codes","target":"/admin/system/common-code","kind":"page-redirect"},
   {"route":"/admin/system/ism","target":"/approvals","kind":"page-redirect"},
   {"route":"/admin/system/monitoring","target":"/admin/system/monitoring/hub","kind":"page-redirect"},
-  {"route":"/admin/user/login-policy","target":"/admin/user/indvdl-info-policy","kind":"config-redirect"},
-  {"route":"/cop/sms/selectSmsList","target":"/admin/uss/ion/sms","kind":"config-redirect"},
-  {"route":"/smart-toolkit/dept-job/insertDeptJob","target":"/smart-toolkit/dept-job/create","kind":"page-redirect"},
-  {"route":"/smart-toolkit/dept-job/selectDeptJobDetail/[id]","target":"/smart-toolkit/dept-job/${id}","kind":"page-redirect"},
-  {"route":"/smart-toolkit/dept-job/selectDeptJobList","target":"/smart-toolkit/dept-job","kind":"page-redirect"}
+  {"route":"/admin/user/login-policy","target":"/admin/user/indvdl-info-policy","kind":"config-redirect"}
 ];
 
 const GENERATED_BUNDLES: readonly PermissionBundle[] = [

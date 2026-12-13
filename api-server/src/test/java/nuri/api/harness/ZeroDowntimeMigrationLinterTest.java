@@ -1002,7 +1002,7 @@ class ZeroDowntimeMigrationLinterTest {
     @DisplayName("Flyway 무중단 DDL과 waiver registry를 fail-closed로 감사")
     void auditZeroDowntimeMigrationScripts() throws IOException {
         Path repoRoot = HarnessSourceIndex.repoRoot();
-        Path migrationDir = SchemaNamingLinterTest.resolveMigrationDir().toAbsolutePath().normalize();
+        Path migrationDir = HarnessRegistry.resolveMigrationDir().toAbsolutePath().normalize();
         List<Path> migrationFiles = HarnessSourceIndex.filesUnder(
                         migrationDir, path -> path.getFileName().toString().endsWith(".sql"))
                 .stream()

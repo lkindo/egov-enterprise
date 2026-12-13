@@ -337,13 +337,6 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/admin/system/authorities/{authrtCd}",
-    "handler": "nuri.api.controller.foundation.controller.system.AuthorApiController#getAuthor",
-    "access": "PERMISSION",
-    "permission": "AUTHRT_READ"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/admin/system/authorities/{authrtCd}/menus",
     "handler": "nuri.api.controller.foundation.controller.system.AuthorApiController#getAuthorMenus",
     "access": "PERMISSION",
@@ -719,20 +712,6 @@
     "handler": "nuri.api.controller.system.DeptApiController#updateDept",
     "access": "PERMISSION",
     "permission": "DEPT_UPDATE"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/admin/system/dept-authorities/batch",
-    "handler": "nuri.api.controller.system.DeptAuthorityApiController#saveDeptUserAuthorities",
-    "access": "PERMISSION",
-    "permission": "AUTHRT_ASSIGN"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/admin/system/dept-authorities/{deptId}",
-    "handler": "nuri.api.controller.system.DeptAuthorityApiController#getDeptAuthorities",
-    "access": "PERMISSION",
-    "permission": "AUTHRT_READ"
   },
   {
     "method": "POST",
@@ -1267,27 +1246,6 @@
   },
   {
     "method": "DELETE",
-    "path": "/api/v1/admin/system/user-authorities",
-    "handler": "nuri.api.controller.foundation.controller.system.UserAuthorityApiController#deleteUserAuthorities",
-    "access": "PERMISSION",
-    "permission": "AUTHRT_ASSIGN"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/admin/system/user-authorities",
-    "handler": "nuri.api.controller.foundation.controller.system.UserAuthorityApiController#getUserAuthorities",
-    "access": "PERMISSION",
-    "permission": "AUTHRT_READ"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/admin/system/user-authorities",
-    "handler": "nuri.api.controller.foundation.controller.system.UserAuthorityApiController#saveUserAuthorities",
-    "access": "PERMISSION",
-    "permission": "AUTHRT_ASSIGN"
-  },
-  {
-    "method": "DELETE",
     "path": "/api/v1/admin/system/users",
     "handler": "nuri.api.controller.UserApiController#deleteUsers",
     "access": "PERMISSION",
@@ -1320,13 +1278,6 @@
     "handler": "nuri.api.controller.UserApiController#moveUsersToDept",
     "access": "PERMISSION",
     "permission": "USER_DEPT"
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/v1/admin/system/users/role",
-    "handler": "nuri.api.controller.UserApiController#updateUsersRole",
-    "access": "PERMISSION",
-    "permission": "AUTHRT_ASSIGN"
   },
   {
     "method": "PATCH",

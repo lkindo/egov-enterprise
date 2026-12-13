@@ -26,18 +26,6 @@ const ALLOWED: Record<string, string> = {
     '로딩 스켈레톤 자체의 페이드 — 지연시킬 데이터가 아직 없다',
   'src/app/components/ui/global-command-center.tsx':
     '커맨드 팔레트 오버레이 등장 — 열림/닫힘 상태 전환 신호',
-  // 아래 항목은 next.config 리다이렉트로 도달 불가한 화면이라 사용자에게 보이는 변화가 없다.
-  // 손대지 않는다는 판단을 기록으로 남긴다.
-  //
-  // ⚠ [2026-09-20] 여기 있던 LoginPolicyAdminClient 를 걷었다. 사유가 '도달 불가(리다이렉트)' 였는데
-  //   2026-08-27 에 그 config redirect 를 제거해 정본 경로로 복원한 뒤였다 —
-  //   e2e(26-security-admin-coverage)가 "리다이렉트되지 않는다" 를 단언하고 있으니 사유가 사실과
-  //   반대였다. 도달 가능한 업무 화면이므로 예외가 아니라 이행 대상이고, 실제로 이행하며
-  //   진입 애니메이션을 걷었다. 아래 항목의 리다이렉트는 next.config 에 그대로 살아 있다(실측).
-  // [2026-10-18] 같은 사유로 두던 admin/system/audit/AuditTimelineClient.tsx 를 걷었다 — 예외가 풀린 것이 아니라
-  //   도달 불가 화면 코드 자체를 지우고 라우트를 page-redirect 스텁으로 남겼다(대상이 사라졌다).
-  'src/app/cop/sms/selectSmsList/SmsHubClient.tsx':
-    '도달 불가(리다이렉트) alias — 이행 대상이 아니다',
   // ── [2026-09-22] 정규식 확장으로 처음 보이게 된 3건 ────────────────────────
   //   신규 위반이 아니라 종전 정규식이 구조적으로 못 보던 것들이다. 셋 다 위 docblock 이
   //   이미 열어 둔 범주(오버레이 등장·상태 전환·지연시킬 데이터 없음)에 정확히 해당한다.

@@ -15,9 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -161,7 +159,7 @@ class ApiDocsPathCoverageLinterTest {
     }
 
     private Set<String> readApiDocsPaths() throws IOException {
-        Path apiDocs = resolveApiDocs();
+        Path apiDocs = HarnessRegistry.resolveApiDocs();
         JsonNode root = JsonMapper.builder().configureForJackson2().build().readTree(HarnessSourceIndex.read(apiDocs));
         JsonNode paths = root.get("paths");
         if (paths == null || !paths.isObject()) {
@@ -173,20 +171,6 @@ class ApiDocsPathCoverageLinterTest {
             result.add(normalize(it.next()));
         }
         return result;
-    }
-
-    private static Path resolveApiDocs() {
-        // repo root/api-docs.json (codegen 규약). cwd 가 저장소 루트 또는 api-server 일 수 있음.
-        for (Path base : new Path[]{Paths.get(""), Paths.get("").toAbsolutePath().getParent()}) {
-            if (base == null) continue;
-            Path candidate = base.resolve("api-docs.json");
-            if (Files.exists(candidate)) {
-                return candidate;
-            }
-        }
-        fail("게이트 무결성 파손: api-docs.json 을 찾을 수 없습니다 (cwd=" + Paths.get("").toAbsolutePath()
-                + "). 조용한 skip 은 false-green → 실패 처리.");
-        return Paths.get("api-docs.json"); // unreachable
     }
 
     // ---- 컨트롤러 @*Mapping 경로 수집 --------------------------------------------------

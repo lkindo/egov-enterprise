@@ -130,12 +130,6 @@ export const BulkStatusRequestSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type BulkStatusRequest = z.infer<typeof BulkStatusRequestSchema>;
 
-export const BulkRoleRequestSchema = /*#__PURE__*/ (() => z.object({
-  userIds: z.array(z.string()).min(1).max(100),
-  role: z.enum(["USER","ADMIN"]),
-}))();
-export type BulkRoleRequest = z.infer<typeof BulkRoleRequestSchema>;
-
 export const BulkDeptMoveRequestSchema = /*#__PURE__*/ (() => z.object({
   userIds: z.array(z.string()).min(1).max(100),
   ognzId: z.string(),
@@ -448,16 +442,6 @@ export const BulkStatusRequestRequestSchema = /*#__PURE__*/ (() => z.object({
 export const BulkStatusRequestResponseSchema = /*#__PURE__*/ (() => z.object({
   userIds: z.array(z.string().optional().nullable()).min(1).max(100),
   status: z.enum(["P","A","D"]),
-}))();
-
-export const BulkRoleRequestRequestSchema = /*#__PURE__*/ (() => z.object({
-  userIds: z.array(z.string()).min(1).max(100),
-  role: z.enum(["USER","ADMIN"]),
-}))();
-
-export const BulkRoleRequestResponseSchema = /*#__PURE__*/ (() => z.object({
-  userIds: z.array(z.string().optional().nullable()).min(1).max(100),
-  role: z.enum(["USER","ADMIN"]),
 }))();
 
 export const BulkDeptMoveRequestRequestSchema = /*#__PURE__*/ (() => z.object({

@@ -7,9 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -44,7 +42,6 @@ import static org.junit.jupiter.api.Assertions.fail;
 class UniqueConstraintMirrorLinterTest {
 
     private static final Logger log = LoggerFactory.getLogger(UniqueConstraintMirrorLinterTest.class);
-    private static final String MIGRATION_PATH = "src/main/resources/db/migration";
     private static final String ENTITY_SCAN_BASE = "nuri.business";
 
     // ADD CONSTRAINT <name> UNIQUE (<cols>)  — ALTER TABLE ... ADD CONSTRAINT ... UNIQUE (...)
@@ -131,7 +128,7 @@ class UniqueConstraintMirrorLinterTest {
     // ---- 마이그레이션 파싱 ------------------------------------------------------------
 
     private Map<String, List<Set<String>>> collectDbUniqueColumnSets() throws IOException {
-        Path migrationDir = resolveMigrationDir();
+        Path migrationDir = HarnessRegistry.resolveMigrationDir();
         Map<String, List<Set<String>>> result = new HashMap<>();
         List<Path> files = HarnessSourceIndex.filesUnder(migrationDir, p -> p.toString().endsWith(".sql"))
                 .stream().sorted().collect(Collectors.toList());
@@ -202,20 +199,6 @@ class UniqueConstraintMirrorLinterTest {
     }
 
     // ---- 유틸 (SchemaNamingLinterTest 관행 재사용) -----------------------------------
-
-    static Path resolveMigrationDir() {
-        Path fromModule = Paths.get(MIGRATION_PATH);
-        if (Files.exists(fromModule)) {
-            return fromModule;
-        }
-        Path fromRoot = Paths.get("api-server", MIGRATION_PATH);
-        if (Files.exists(fromRoot)) {
-            return fromRoot;
-        }
-        fail("게이트 무결성 파손: 마이그레이션 디렉토리를 찾을 수 없습니다 (workingDir="
-                + Paths.get("").toAbsolutePath() + "). 조용한 skip 은 false-green 을 만들므로 실패 처리합니다.");
-        return fromModule; // unreachable
-    }
 
     private static String stripComments(String raw) {
         // 블록 주석 제거 후, 라인 주석(-- ...) 제거

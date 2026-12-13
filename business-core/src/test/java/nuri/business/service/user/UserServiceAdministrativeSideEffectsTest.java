@@ -1,6 +1,5 @@
 package nuri.business.service.user;
 
-import nuri.business.domain.user.entity.Role;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.foundation.core.event.UserCredentialsChangedEvent;
@@ -288,14 +287,5 @@ class UserServiceAdministrativeSideEffectsTest {
         verify(authorizationAdministration).lockAndAuthorize("USER_DEPT");
         assertThat(first.getOgnzId()).isEqualTo("ORG_1");
         verify(userRepository).saveAll(List.of(first));
-    }
-
-    @Test
-    @DisplayName("단일 역할 일괄 변경은 종료됐다 — 권한이 있어도 400 으로 거부하고 아무것도 저장하지 않는다")
-    void retiredSingleRoleChangeIsRejected() {
-        assertThatThrownBy(() -> userService.updateUsersRole(List.of("first"), Role.USER))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("단일 role 변경은 종료되었습니다");
-        verifyNoInteractions(userRepository);
     }
 }

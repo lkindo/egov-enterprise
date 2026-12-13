@@ -147,10 +147,6 @@ vi.mock('@/components/ui/hub/HubHeader', () => ({
 vi.mock('@/components/ui/hub/HubSectionCard', () => ({
   HubSectionCard: ({ title, children }: any) => <section><h2>{title}</h2>{children}</section>,
 }));
-vi.mock('@/components/ui/hub/HubMetrics', () => ({
-  HubMetricGrid: ({ children }: any) => <div>{children}</div>,
-  HubMetricCard: ({ title, value }: any) => <span>{title}: {value}</span>,
-}));
 vi.mock('@/components/ui/hub/HubStatusBadge', () => ({
   HubStatusBadge: ({ status }: any) => <span>{status}</span>,
 }));

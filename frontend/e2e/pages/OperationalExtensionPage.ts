@@ -84,8 +84,7 @@ export class OperationalExtensionPage {
     // SMS Service
     async gotoSms() {
         console.log('>>> Navigating to SMS Service');
-        // /cop/sms/selectSmsList -> (next.config redirect) -> /admin/uss/ion/sms (SmsAdminClient)
-        await this.page.goto('/cop/sms/selectSmsList');
+        await this.page.goto('/admin/uss/ion/sms');
         // [2026-08-24 A1 이행] 마케팅 제목('메시지 오케스트레이션')을 업무 제목으로 바꿨다(G14).
         await expect(this.page.getByRole('heading', { name: '문자 메시지 발송 관리', exact: true })).toBeVisible();
     }

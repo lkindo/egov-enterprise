@@ -767,18 +767,6 @@ class UserServiceTest {
     }
 
     @Test
-    @DisplayName("퇴역 단일 역할 변경 API는 배정 데이터에 쓰지 않는다")
-    void legacyRoleMutationIsRejectedWithoutWrites() {
-        org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-            nuri.business.support.AuthorizationTestPrincipal.authentication("fixture","FIXTURE_ESNTL","ROLE_ADMIN"));
-        for (var role:nuri.business.domain.user.entity.Role.values()) {
-            var error=assertThrows(BusinessException.class,() -> userService.updateUsersRole(List.of("user1"),role));
-            assertEquals(nuri.foundation.core.exception.CommonErrorCode.INVALID_INPUT_VALUE,error.getErrorCode());
-        }
-        verifyNoInteractions(userRepository, authorizationAdministration, eventPublisher, sensitiveAudit);
-    }
-
-    @Test
     @DisplayName("관리자 비밀번호 변경 - 성공")
     void updatePasswordByAdminSuccessTest() {
         try (var mockedSecurity = mockStatic(nuri.business.security.util.SecurityUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
@@ -943,17 +931,6 @@ class UserServiceTest {
                     nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_USER"));
             
             assertThrows(BusinessException.class, () -> userService.moveUsersToDept(List.of("user1"), "DEPT1"));
-        }
-    }
-
-    @Test
-    @DisplayName("사용자 역할 다중 변경 - 관리자 권한 없음")
-    void updateUsersRoleNoAuthTest() {
-        try (var mockedSecurity = mockStatic(nuri.business.security.util.SecurityUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
-            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
-                    nuri.business.support.AuthorizationTestPrincipal.authentication("fixture", "FIXTURE_ESNTL", "ROLE_USER"));
-            
-            assertThrows(BusinessException.class, () -> userService.updateUsersRole(List.of("user1"), nuri.business.domain.user.entity.Role.ADMIN));
         }
     }
 

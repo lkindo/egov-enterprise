@@ -22,7 +22,6 @@ vi.mock('@/services/foundation/system/UserAdminService', () => ({
     updateUsersStatus: vi.fn(),
     moveUsersToDept: vi.fn(),
     deleteUsers: vi.fn(),
-    updateUsersRole: vi.fn(),
   },
 }));
 vi.mock('@/services/foundation/system/DeptAdminService', () => ({

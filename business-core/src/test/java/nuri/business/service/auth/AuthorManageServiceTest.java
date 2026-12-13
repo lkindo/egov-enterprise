@@ -18,11 +18,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import nuri.foundation.core.exception.BusinessException;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.*;
 
@@ -63,30 +61,6 @@ class AuthorManageServiceTest {
         assertEquals(1, result.getContent().size());
         assertEquals("ROLE_ADMIN", result.getContent().get(0).getAuthrtCd());
         verify(authorityRepository, never()).findAll(any(Pageable.class));
-    }
-
-    @Test
-    @DisplayName("권한 상세 조회 테스트")
-    void selectAuthorTest() {
-        Authority authority = Authority.builder().authrtCd("ROLE_ADMIN").authrtNm("관리자").build();
-        given(authorityRepository.findById("ROLE_ADMIN")).willReturn(Optional.of(authority));
-
-        AuthorManageDto result = authorManageService.selectAuthor("ROLE_ADMIN");
-
-        assertNotNull(result);
-        assertEquals("ROLE_ADMIN", result.getAuthrtCd());
-    }
-
-    @Test
-    @DisplayName("권한 상세 미존재는 404 도메인 오류")
-    void selectAuthorNotFound() {
-        given(authorityRepository.findById("MISSING")).willReturn(Optional.empty());
-
-        BusinessException error = assertThrows(BusinessException.class,
-                () -> authorManageService.selectAuthor("MISSING"));
-
-        assertEquals(nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND,
-                error.getErrorCode());
     }
 
     @Test
@@ -158,7 +132,8 @@ class AuthorManageServiceTest {
         // 레거시 행(null·비정형 생성일)을 흉내 낸다 — 생성자는 null 을 오늘 날짜로 채우므로 필드를 직접 덮어쓴다.
         Authority entity = Authority.create("ROLE_X", "이름", "설명", null);
         org.springframework.test.util.ReflectionTestUtils.setField(entity, "authrtCrtYmd", createdDate);
-        given(authorityRepository.findById("ROLE_X")).willReturn(Optional.of(entity));
-        return authorManageService.selectAuthor("ROLE_X");
+        given(authorityRepository.searchAuthorities(any(), any(), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(entity)));
+        return authorManageService.selectAuthorList(new BaseSearchDto()).getContent().getFirst();
     }
 }

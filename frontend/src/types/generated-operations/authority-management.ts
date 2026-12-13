@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseListMenuCreateDtoResponseSchema, MenuCreateDtoResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseAuthorManageDtoResponseSchema, ApiResponsePageResponseAuthorManageDtoResponseSchema, AuthorManageDtoResponseSchema, PageResponseAuthorManageDtoResponseSchema } from '../generated-zod/authority-management';
+import { ApiResponsePageResponseAuthorManageDtoResponseSchema, PageResponseAuthorManageDtoResponseSchema } from '../generated-zod/authority-management';
 
 export const getAuthorsOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -22,25 +22,6 @@ export const getAuthorsOperation = /*#__PURE__*/ (() => {
   requestSchema: null,
   responseSchema: z.lazy(() => PageResponseAuthorManageDtoResponseSchema),
   envelopeSchema: ApiResponsePageResponseAuthorManageDtoResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
-export const getAuthorOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "getAuthor",
-  method: "get",
-  path: "/api/v1/admin/system/authorities/{authrtCd}",
-  requestKind: "none",
-  responseKind: "json",
-  requestRequired: false,
-  multipartParts: null,
-  pathSchema: z.object({ "authrtCd": z.string() }).strict(),
-  querySchema: null,
-  requestSchema: null,
-  responseSchema: z.lazy(() => AuthorManageDtoResponseSchema),
-  envelopeSchema: ApiResponseAuthorManageDtoResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

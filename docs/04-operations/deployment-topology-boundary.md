@@ -17,6 +17,8 @@
 
 ## 2. 발송 한도 SPI (`UserRateLimitStore`) 확장 지점
 
+[사용자별 메일 발송 한도](https://github.com/lkindo/egov-enterprise/blob/0bea549bf74523b196d8be39e01c81d5d7345aef/docs/archived/operational-decisions-history.md#dec-ops-439)는 2026-11-27 승인한 대로 인증된 발송자별 최근 한 시간에 기본 30건이다. `MAIL_RATE_LIMIT_DISPATCHES_PER_HOUR`(`nuri.mail.rate-limit.dispatches-per-hour`)는 1 이상으로 설정한다. [제한기](../../business-app/src/main/java/nuri/business/service/mail/MailUserRateLimiter.java)는 수신자 한 명과 재발송 한 건을 각각 한 건으로 세며 초과 시 HTTP 429(`C015`)를 반환한다. 재발송 선점 실패(409), 작업 등록 실패와 트랜잭션 롤백은 한도를 소모하지 않는다. 시스템 업무 알림(`MailRequestedEvent`)은 제외한다.
+
 - 인터페이스: [`UserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/UserRateLimitStore.java) (`canConsume`, `tryReserve`, `Reservation`)
 - 기본 빈: [`InMemoryUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/InMemoryUserRateLimitStore.java) (`@Component`, `USER_RATE_LIMIT_STORE=memory`)
 - 다중 노드 공유 빈: [`JdbcUserRateLimitStore`](../../foundation/src/main/java/nuri/foundation/core/ratelimit/JdbcUserRateLimitStore.java) (`@Primary`, `@ConditionalOnProperty(name = "nuri.rate-limit.store", havingValue = "database")`) — `V2_161` `tb_sys_rate_lmt` 원장과 `VendorSqlDialect` 트랜잭션 자문 잠금으로 다중 API 노드 간 한도 예약을 직렬화·공유한다. (`USER_RATE_LIMIT_STORE=database` 전환 전 대상 DB에 `V2_161` 적용 필수)

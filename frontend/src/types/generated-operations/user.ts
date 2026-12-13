@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseBooleanResponseSchema, ApiResponseStringResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { AdminPasswordChangeRequestRequestSchema, ApiResponseDepartmentRecipientsDtoResponseSchema, ApiResponseListUserSearchDtoResponseSchema, ApiResponsePageResponseUserListItemDtoResponseSchema, ApiResponseUserDtoResponseSchema, ApiResponseUserResponseResponseSchema, BulkDeptMoveRequestRequestSchema, BulkRoleRequestRequestSchema, BulkStatusRequestRequestSchema, DepartmentRecipientsDtoResponseSchema, PageResponseUserListItemDtoResponseSchema, PasswordChangeRequestRequestSchema, UserDtoRequestSchema, UserDtoResponseSchema, UserProfileUpdateRequestRequestSchema, UserResponseResponseSchema, UserSearchDtoResponseSchema, UserSelfProfileUpdateRequestRequestSchema, UserSignupRequestRequestSchema } from '../generated-zod/user';
+import { AdminPasswordChangeRequestRequestSchema, ApiResponseDepartmentRecipientsDtoResponseSchema, ApiResponseListUserSearchDtoResponseSchema, ApiResponsePageResponseUserListItemDtoResponseSchema, ApiResponseUserDtoResponseSchema, ApiResponseUserResponseResponseSchema, BulkDeptMoveRequestRequestSchema, BulkStatusRequestRequestSchema, DepartmentRecipientsDtoResponseSchema, PageResponseUserListItemDtoResponseSchema, PasswordChangeRequestRequestSchema, UserDtoRequestSchema, UserDtoResponseSchema, UserProfileUpdateRequestRequestSchema, UserResponseResponseSchema, UserSearchDtoResponseSchema, UserSelfProfileUpdateRequestRequestSchema, UserSignupRequestRequestSchema } from '../generated-zod/user';
 
 export const getMeOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -267,25 +267,6 @@ export const updateUsersStatusOperation = /*#__PURE__*/ (() => {
   pathSchema: null,
   querySchema: null,
   requestSchema: BulkStatusRequestRequestSchema.strict(),
-  responseSchema: null,
-  envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
-export const updateUsersRoleOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "updateUsersRole",
-  method: "patch",
-  path: "/api/v1/admin/system/users/role",
-  requestKind: "json",
-  responseKind: "void",
-  requestRequired: true,
-  multipartParts: null,
-  pathSchema: null,
-  querySchema: null,
-  requestSchema: BulkRoleRequestRequestSchema.strict(),
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,
   requestForbiddenPaths: [],

@@ -17,9 +17,7 @@ import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -168,7 +166,7 @@ class ApiDocsSchemaFieldLinterTest {
     // ---- api-docs.json components.schemas 로드 -----------------------------------------
 
     private Map<String, Set<String>> loadSchemaProperties() throws IOException {
-        Path apiDocs = resolveApiDocs();
+        Path apiDocs = HarnessRegistry.resolveApiDocs();
         JsonNode root = JsonMapper.builder().configureForJackson2().build().readTree(HarnessSourceIndex.read(apiDocs));
         JsonNode schemas = root.path("components").path("schemas");
         if (!schemas.isObject()) {
@@ -189,20 +187,6 @@ class ApiDocsSchemaFieldLinterTest {
             }
         }
         return result;
-    }
-
-    private static Path resolveApiDocs() {
-        // repo root/api-docs.json (codegen 규약). cwd 가 저장소 루트 또는 api-server 일 수 있음.
-        for (Path base : new Path[]{Paths.get(""), Paths.get("").toAbsolutePath().getParent()}) {
-            if (base == null) continue;
-            Path candidate = base.resolve("api-docs.json");
-            if (Files.exists(candidate)) {
-                return candidate;
-            }
-        }
-        fail("게이트 무결성 파손: api-docs.json 을 찾을 수 없습니다 (cwd=" + Paths.get("").toAbsolutePath()
-                + "). 조용한 skip 은 false-green → 실패 처리.");
-        return Paths.get("api-docs.json"); // unreachable
     }
 
     // ---- 클래스패스 스캔 ---------------------------------------------------------------

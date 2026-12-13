@@ -814,6 +814,7 @@ test('pre-push checks contract drift once, through the regen check that runs the
 });
 
 test('pre-push runs static checks, invariant and source-contract Vitest, cross-stack and harness before the operational contracts', { concurrency: true }, async () => {
+  assert.ok(!hookSource.includes('governance-atlas-contract.test.ts'), 'pre-push must not run retired Atlas contract');
   const input = `${pushLine('refs/heads/main', LOCAL_OID, 'refs/heads/main', REMOTE_OID)}\n`;
   const files = ['api-server/src/main/java/nuri/api/Example.java', 'frontend/src/example.ts'];
   const shortStages = [
@@ -972,9 +973,15 @@ test('pre-push blocks the push when the operational contracts fail on the docume
   // 실패 처리에서 exit 1 을 걷으면 문서 경로는 fast-pass 로, 소스 경로는 다음 단계로 넘어간다 — 위 단언이 그것을 잡는다(red 재현).
   const swallowed = hookSource.replace('실행 경로가 불일치합니다"; exit 1; }', '실행 경로가 불일치합니다"; }');
   assert.notEqual(swallowed, hookSource);
-  const [normalBlocks, swallowedBlocks] = await Promise.all([blocks(hookSource), blocks(swallowed)]);
+  // 안내문과 함수 정의가 남아 있어도 두 실행 경로에서 호출이 빠지면 계약을 만족하지 못한다.
+  const missing = hookSource.replace(/^[ \t]*run_operational_contracts\r?$/gmu, ':');
+  assert.notEqual(missing, hookSource);
+  const [normalBlocks, swallowedBlocks, missingBlocks] = await Promise.all([
+    blocks(hookSource), blocks(swallowed), blocks(missing),
+  ]);
   assert.deepEqual(normalBlocks, cases.map(({ commands }) => ({ status: 'blocked', commands })));
   assert.ok(swallowedBlocks.every(({ status }) => status === 0));
+  assert.ok(missingBlocks.every(({ status, commands }) => status === 0 && !commands.includes(CONTRACTS)));
 });
 
 /*

@@ -34,17 +34,6 @@ export const PageResponseAuthorManageDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type PageResponseAuthorManageDto = z.infer<typeof PageResponseAuthorManageDtoSchema>;
 
-export const ApiResponseAuthorManageDtoSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional(),
-  status: z.number().int().optional(),
-  code: z.string().optional(),
-  message: z.string().optional(),
-  data: z.lazy(() => AuthorManageDtoSchema).optional(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
-  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
-}))();
-export type ApiResponseAuthorManageDto = z.infer<typeof ApiResponseAuthorManageDtoSchema>;
-
 export const ApiResponsePageResponseAuthorManageDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -93,24 +82,4 @@ export const PageResponseAuthorManageDtoResponseSchema = /*#__PURE__*/ (() => z.
   page: z.number().int(),
   size: z.number().int(),
   totalPage: z.number().int(),
-}))();
-
-export const ApiResponseAuthorManageDtoRequestSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional(),
-  status: z.number().int().optional(),
-  code: z.string().optional(),
-  message: z.string().optional(),
-  data: z.lazy(() => AuthorManageDtoRequestSchema.strict()).optional(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
-  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
-}))();
-
-export const ApiResponseAuthorManageDtoResponseSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional().nullable(),
-  status: z.number().int().optional().nullable(),
-  code: z.string().optional().nullable(),
-  message: z.string().optional().nullable(),
-  data: z.lazy(() => AuthorManageDtoResponseSchema).optional().nullable(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
-  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
 }))();

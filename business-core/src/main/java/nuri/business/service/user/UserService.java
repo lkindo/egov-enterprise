@@ -780,14 +780,6 @@ public class UserService extends BaseAbstractService {
                 }
         }
 
-        /** 단일 role 일괄 변경은 받지 않는다 — 사용자별 전체 그룹과 버전으로 배정하는 API 를 쓴다. */
-        @Transactional
-        public void updateUsersRole(@NonNull List<String> userIds, @NonNull Role role) {
-                nuri.business.security.util.SecurityUtil.assertPermission("AUTHRT_ASSIGN");
-                throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                        "단일 role 변경은 종료되었습니다. 사용자별 전체 그룹과 버전으로 배정해 주세요.");
-    }
-
         /**
          * 화면의 일괄 선택 키인 loginId({@code user_id})로 사용자를 전부 확정한다(PK 는 esntlId 라 findAllById 로는 0건이다).
          * 하나라도 없으면 부분 성공 없이 실패시켜, 관리자가 결과를 믿을 수 있게 한다.

@@ -55,7 +55,7 @@ class OpenApiDocumentationTest {
       assertThat(requestSchema.path("maxItems").asInt()).as(bulkDeletePath).isEqualTo(100);
     }
     var schemas = root.path("components").path("schemas");
-    for (String dtoName : java.util.List.of("BulkStatusRequest", "BulkDeptMoveRequest", "BulkRoleRequest")) {
+    for (String dtoName : java.util.List.of("BulkStatusRequest", "BulkDeptMoveRequest")) {
       var userIdsProp = schemas.path(dtoName).path("properties").path("userIds");
       assertThat(userIdsProp.path("type").asString()).as(dtoName).isEqualTo("array");
       assertThat(userIdsProp.path("maxItems").asInt()).as(dtoName).isEqualTo(100);
@@ -177,22 +177,6 @@ class OpenApiDocumentationTest {
     assertThat(doubled)
         .as("OpenAPI 는 서버 URL 뒤에 경로를 붙여 호출한다 — 경로에 이미 있는 기본 경로를 서버 URL 에 두면 두 번 붙는다")
         .isEmpty();
-  }
-
-  @Test
-  @DisplayName("사용자 권한 LEFT JOIN projection은 실제 null 생산 필드를 nullable로 문서화한다")
-  void generatedResponseNullabilityContract_isDocumented() throws Exception {
-    String content = mockMvc.perform(get("/v3/api-docs")
-        .contentType(MediaType.APPLICATION_JSON))
-        .andExpect(status().isOk())
-        .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-
-    tools.jackson.databind.JsonNode schemas =
-        tools.jackson.databind.json.JsonMapper.builder().configureForJackson2().build().readTree(content)
-            .path("components").path("schemas");
-    assertNullableProperties(schemas.path("AuthorGroupProjection"),
-        "groupId", "mberTyNm", "authrtId");
-    assertNullableProperties(schemas.path("DeptAuthorProjection"), "authrtId");
   }
 
   @Test

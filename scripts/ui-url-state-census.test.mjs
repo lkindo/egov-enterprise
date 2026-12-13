@@ -53,10 +53,9 @@ test('current URL-state census exactly covers critical route and URL producer po
   assert.ok(FILESYSTEM_ROUTE_COUNT >= 100, `route discovery collapsed: ${FILESYSTEM_ROUTE_COUNT} < 100`);
   assert.deepEqual(actual.summary.exactPopulations, {
     filesystemRoutes: FILESYSTEM_ROUTE_COUNT,
-    dynamicRoutePatterns: 13,
-    configRedirects: 12, // ADR-0049 removes the retired workflow alias and its query passthrough surface.
-    // The common-code child page now redirects on the server instead of a client router.replace (same target, no query).
-    pageRedirects: 18,
+    dynamicRoutePatterns: 12,
+    configRedirects: 11,
+    pageRedirects: 15,
   });
   assert.equal(actual.summary.records, actual.records.length);
   // 훑은 파일 수는 싣지 않는다 — 소비자가 없는데 URL 상태가 없는 파일 하나에도 census 재생성을 요구했다.
