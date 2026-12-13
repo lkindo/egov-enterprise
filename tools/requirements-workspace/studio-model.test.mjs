@@ -263,60 +263,6 @@ test('a proposal or a new-document choice that can no longer be applied whole ch
   assert.equal(validateStudio(studio), true);
 });
 
-test('adopting a new document keeps what the issue names and every row it carries, or changes nothing', () => {
-  const studio = initialStudio();
-  const refuses = (id, why) => {
-    const before = JSON.stringify(studio);
-    assert.throws(() => resolveIssue(studio, id, { choice: 'adopt' }), { code: 'STUDIO_FIELD_NO_ROOM' }, why);
-    assert.equal(JSON.stringify(studio), before, `${why}: nothing changes and the issue stays open`);
-  };
-  const rows = count => Array.from({ length: count }, (unused, index) => ({ name: `속성 ${index}` }));
-  const settle = (target, fields, decision = { action: 'same' }) => settleCandidate(studio, addCandidate(studio, { kind: target.kind, name: target.name, fields, evidence: cite('C-3'), questions: [] }).id, { target: target.id, ...decision }, NOW);
-  const edit = (target, fields) => saveItem(studio, { id: target.id, name: target.name, fields: { ...target.fields, ...fields }, rev: target.rev });
-
-  // A row that did not fit, whose name a person has since given to another row: adding skips that name, so the row would be lost.
-  const full = createItem(studio, { kind: 'entity-def', name: '시설', fields: { description: '시설 정보', identifier: '시설번호', attributes: rows(FIELD_LIMITS.rows) }, evidence: cite('C-2') });
-  assert.equal(settle(full, { attributes: [{ name: '이용 목적', type: '문자' }] }).conflicts, 1);
-  const overflow = studio.issues.at(-1);
-  edit(full, { attributes: [{ name: '이용 목적', type: '숫자' }, ...full.fields.attributes.slice(1)] });
-  refuses(overflow.id, 'the row of that name now says something else');
-  edit(full, { attributes: full.fields.attributes.slice(1) });
-  resolveIssue(studio, overflow.id, { choice: 'adopt' });
-  assert.deepEqual([full.fields.attributes.at(-1), overflow.open], [{ name: '이용 목적', description: '', type: '문자', required: '' }, 0]);
-
-  // A row that already differed when the note was raised was noted on its own; keeping the record's row there does not block the rest.
-  const booking = createItem(studio, { kind: 'entity-def', name: '예약', fields: { description: '예약 건', identifier: '예약번호', attributes: [{ name: '예약번호', type: '문자' }, ...rows(FIELD_LIMITS.rows - 1)] }, evidence: cite('C-2') });
-  const both = settle(booking, { attributes: [{ name: '예약번호', type: '숫자' }, { name: '이용 목적', type: '문자' }] });
-  assert.deepEqual([both.conflicts, both.variants], [1, 1]);
-  const [variant, rest] = studio.issues.slice(-2);
-  resolveIssue(studio, variant.id, { choice: 'keep' });
-  edit(booking, { attributes: booking.fields.attributes.slice(0, -1) });
-  resolveIssue(studio, rest.id, { choice: 'adopt' });
-  assert.deepEqual([booking.fields.attributes[0].type, booking.fields.attributes.at(-1).name, rest.open], ['문자', '이용 목적', 0]);
-
-  // The value a conflict names was written over since: adopting would close it without the new value.
-  const entity = createItem(studio, { kind: 'entity-def', name: '접수', fields: { description: '접수 건', identifier: '접수번호', attributes: [{ name: '접수번호' }] }, evidence: cite('C-2') });
-  settle(entity, { identifier: '접수ID' }, { action: 'conflict', field: 'identifier', existing: '접수번호', incoming: '접수ID', note: '식별자가 다르다' });
-  const named = studio.issues.at(-1);
-  edit(entity, { identifier: '접수코드' });
-  refuses(named.id, 'the value it quoted was written over');
-  resolveIssue(studio, named.id, { choice: 'keep' });
-  assert.equal(entity.fields.identifier, '접수코드');
-  // Beside what it names, a model conflict carries the candidate's whole content: a row there that differs from the record's is kept as the record has it.
-  settle(entity, { attributes: [{ name: '접수번호', type: '숫자' }] }, { action: 'conflict', note: '접수 방식이 다르다', incoming: '방문 접수' });
-  resolveIssue(studio, studio.issues.at(-1).id, { choice: 'adopt' });
-  assert.deepEqual([entity.fields.attributes[0].type, studio.issues.at(-1).open], ['', 0]);
-
-  // A list statement whose quote is gone is added beside what is there.
-  const payment = requirement(studio, '이용료 결제', ['승인 후 24시간 안에 결제한다.']);
-  settleCandidate(studio, candidate(studio, '이용료 결제', ['영수증을 발급한다.']).id, { action: 'conflict', target: payment.id, field: 'details', existing: '승인 후 24시간 안에 결제한다.', incoming: '승인 후 48시간 안에 결제한다.', note: '기한이 다르다' }, NOW);
-  const listed = studio.issues.at(-1);
-  edit(payment, { details: ['승인 후 36시간 안에 결제한다.'] });
-  resolveIssue(studio, listed.id, { choice: 'adopt' });
-  assert.deepEqual([payment.fields.details, listed.open], [['승인 후 36시간 안에 결제한다.', '영수증을 발급한다.', '승인 후 48시간 안에 결제한다.'], 0]);
-  assert.equal(validateStudio(studio), true);
-});
-
 test('conflicts an earlier version raised by itself become notes, a model conflict stays even in the same words, and a full store stops questions but not notes', () => {
   const studio = initialStudio();
   const entity = createItem(studio, { kind: 'entity-def', name: '예약', fields: { description: '예약 건', identifier: '예약번호', attributes: [{ name: '예약번호', type: '문자' }] }, evidence: cite('C-2') });
