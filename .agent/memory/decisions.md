@@ -60,7 +60,7 @@ refresh_triggers:
 22. `GAP-COMPOSE-001·002` / `ADR-0018` / `ADR-0057` / `ADR-0062`: 기능 저하 생성물은 채널/포틀릿 저하를 숨기지 않고, 생성 프로젝트는 원본 인증/승인 기록을 승계하지 않은 새 `pending`으로 시작하며(`ADR-0018`·`0057`), 오프라인 `migration-tool`을 생성 앱에서 제외한다(`ADR-0062`).
 23. `GAP-MIG-001·002`: PostgreSQL 원천은 `EXPERIMENTAL·MANUAL_ONLY`로 승인·원천 동결 조건을 충족할 때 실행하며, 나머지 전용 원천 6종은 `UNVERIFIED`여서 공개 COMMIT 차단. 운영 cutover는 기관 실측과 승인 필요; 암호화 보호 컬럼은 평문 체크포인트 키로 사용 금지; 전체 롤백은 온라인 저장소 백업 복원 런북 기준.
 24. `GAP-SEC-004` / `GAP-FE-001` / `ADR-0019` / `ADR-0038` / `AGENTS.md`: SAST/비밀 스캔·CSRF 이중 제출·CSP(`script-src` nonce, `style-src` 수용 위험 외 약화 금지)·COOP·프록시 IP 신뢰 경계(`TRUSTED_EDGE_PROXY` `/32`, 부가 컨테이너 `egov-net`/Next 직접 도달 차단) 유지; 공개 저장소 안전성(비밀·토큰·개인정보·내부 절대경로·원시 세션 로그 금지).
-25. `GAP-AGENT-001` / `GAP-WIN-001`: 무거운 검증은 `heavy-run-queue` 단일 실행(겹친 결과 증거 사용 금지, 에이전트 임의 `confirm-idle` 금지); `DEC-OPS-434`로 작업 브랜치 `pre-push`에서 운영 계약을 생략하므로 `heavy-run-queue`·`agent-guard`·`pre-push`·`project-composer`·`reusable-*` 등 Windows 분기 변경 시 Windows에서 대상/전체 운영 계약을 수동 실행.
+25. `GAP-AGENT-001` / `GAP-WIN-001`: 무거운 검증은 `heavy-run-queue` 단일 실행(겹친 결과 증거 사용 금지; 에이전트의 `confirm-idle` 은 SOP §6.3 의 조건 — 앞 실행 `pid` 종료·Gradle 데몬·`GradleWrapperMain`·vitest·playwright·시험 컨테이너 없음·근거 보고 — 을 모두 직접 확인한 때만, 아니면 사용자에게 묻는다); `DEC-OPS-434`로 작업 브랜치 `pre-push`에서 운영 계약을 생략하므로 `heavy-run-queue`·`agent-guard`·`pre-push`·`project-composer`·`reusable-*` 등 Windows 분기 변경 시 Windows에서 대상/전체 운영 계약을 수동 실행.
 
 ## 저장소 공통 활성 운영 결정
 
