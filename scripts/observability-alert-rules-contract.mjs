@@ -213,6 +213,14 @@ export const METRIC_BINDINGS = Object.freeze({
         'async_uncaught_exceptions_total{application=\\"egov-enterprise\\",class=\\"AsyncProbe\\",method=\\"run\\"} 1.0']],
     labelValues: {},
   },
+  // 비동기 카운터 경보가 재기동 직후의 첫 사건을 가리는 데 쓴다. Boot 시스템 메트릭(UptimeMetrics)이 낸다.
+  process_start_time_seconds: {
+    labels: ['application'],
+    evidence: [APPLICATION_TAG_EVIDENCE,
+      [PATHS.goldenSignalMetricsTest, 'SystemMetricsAutoConfiguration.class'],
+      [PATHS.goldenSignalMetricsTest, 'process_start_time_seconds{application=\\"egov-enterprise\\"}']],
+    labelValues: {},
+  },
   nuri_durable_work_failed_total: {
     labels: ['application', 'type'],
     evidence: [

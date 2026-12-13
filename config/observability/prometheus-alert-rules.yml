@@ -173,12 +173,15 @@ groups:
 
   - name: egov-api-async
     rules:
-      # 아래 카운터는 AsyncConfig 가 첫 사건 때 만든다. 그 전에는 시계열이 없어 첫 값(1)은 앞 표본이 없으므로 increase() 에
-      #   잡히지 않는다 — 한 번 버리고 그친 사건이 영원히 조용해진다. 그래서 10분 안에 새로 나타난 시계열을
-      #   unless … offset 10m 쪽에서 따로 잡는다. Prometheus 를 다시 띄우거나 수집이 1분 넘게 끊긴 뒤 10분이 지나면, 그 전부터
-      #   있던 카운터도 새로 나타난 것으로 보여 한 번 울릴 수 있다(그 프로세스가 실제로 버리거나 실패한 적이 있을 때만이다).
+      # 아래 카운터는 AsyncConfig 가 프로세스마다 첫 사건 때 만든다. 그 전에는 시계열이 없어 첫 값(1)은 앞 표본이 없으므로
+      #   increase() 에 잡히지 않는다 — 한 번 버리고 그친 사건이 영원히 조용해진다. 그래서 10분 안에 새로 나타난 시계열을
+      #   unless … offset 10m 쪽에서 따로 잡는다. 앱이 다시 뜬 직후의 첫 사건은 새 카운터가 재기동 전과 같은 값(1→1)이면 두 쪽
+      #   모두 못 보므로, 뜬 지 10분이 안 된 프로세스(같은 instance 의 process_start_time_seconds)의 양수 카운터도 잡는다 —
+      #   카운터가 프로세스마다 새로 생기므로 그 값은 그 프로세스에서 난 사건이다. 수집이 1분 넘게 끊기거나, 이 메트릭만 잠시
+      #   빠지거나, 수집 대상 라벨(instance·job)이 바뀌거나, 이력 없는 Prometheus 가 이미 양수인 카운터를 처음 수집하면 그 전
+      #   사건으로 10분 뒤 한 번 울릴 수 있다(그 프로세스가 실제로 버리거나 실패한 적이 있을 때만이다).
       - alert: EgovAuditLogTasksRejected
-        expr: sum by (application) (increase(audit_log_executor_rejected_total{}[10m])) > 0 or sum by (application) (audit_log_executor_rejected_total{} unless audit_log_executor_rejected_total{} offset 10m) > 0
+        expr: sum by (application) (increase(audit_log_executor_rejected_total{}[10m])) > 0 or sum by (application) (audit_log_executor_rejected_total{} unless audit_log_executor_rejected_total{} offset 10m) > 0 or sum by (application) (audit_log_executor_rejected_total{} and on (application, instance) (time() - process_start_time_seconds{} < 600)) > 0
         for: 1m
         labels:
           severity: warning
@@ -188,7 +191,7 @@ groups:
 
       # 앱 내 알림 전용 실행기다. 이 실행기에 작업을 넘기는 코드가 있을 때만 값이 생긴다.
       - alert: EgovNotificationTasksRejected
-        expr: sum by (application) (increase(notification_dispatch_executor_rejected_total{}[10m])) > 0 or sum by (application) (notification_dispatch_executor_rejected_total{} unless notification_dispatch_executor_rejected_total{} offset 10m) > 0
+        expr: sum by (application) (increase(notification_dispatch_executor_rejected_total{}[10m])) > 0 or sum by (application) (notification_dispatch_executor_rejected_total{} unless notification_dispatch_executor_rejected_total{} offset 10m) > 0 or sum by (application) (notification_dispatch_executor_rejected_total{} and on (application, instance) (time() - process_start_time_seconds{} < 600)) > 0
         for: 1m
         labels:
           severity: warning
@@ -198,7 +201,7 @@ groups:
 
       # 반환값이 없는 @Async 작업의 예외는 호출자에게 돌아가지 않는다. class·method 는 실패한 작업의 선언 위치다.
       - alert: EgovAsyncUncaughtExceptions
-        expr: sum by (application, class, method) (increase(async_uncaught_exceptions_total{}[10m])) > 0 or sum by (application, class, method) (async_uncaught_exceptions_total{} unless async_uncaught_exceptions_total{} offset 10m) > 0
+        expr: sum by (application, class, method) (increase(async_uncaught_exceptions_total{}[10m])) > 0 or sum by (application, class, method) (async_uncaught_exceptions_total{} unless async_uncaught_exceptions_total{} offset 10m) > 0 or sum by (application, class, method) (async_uncaught_exceptions_total{} and on (application, instance) (time() - process_start_time_seconds{} < 600)) > 0
         for: 1m
         labels:
           severity: warning

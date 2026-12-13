@@ -683,6 +683,8 @@ digest 로 일회용 컨테이너를 내부 전용 네트워크·전용 볼륨�
 `--output-dir <폴더>` 아래 같은 이름, `--output <파일>`)에 남고 건수·해시·시간·확인 결과만 담는다 — 덤프 값·키·도구의
 원문 출력은 담지 않는다(`--verbose` 는 콘솔에만 쓴다). 결과 파일은 덮어쓰지 않으므로 정기 실행 템플릿은
 `--output-dir "${DRILL_RESULT_DIR}"` 로 실행마다 새 폴더를 만든다 — 고정 파일(`--output`)을 주면 두 번째 실행부터 실패한다.
+예전 템플릿을 설치한 호스트는 템플릿을 바꾸기 전에 `/etc/egov-enterprise/restore-drill.env` 의 `DRILL_RESULT_PATH`(결과
+파일)를 `DRILL_RESULT_DIR`(결과를 쌓을 폴더)로 바꾼다 — 그대로 두면 빈 값으로 인자 검사에서 멈춘다.
 하나라도 실패하면 종료 코드 1 이다. 앱 이미지를 띄우지 않으므로 PII 복호화·로그인·화면의 첨부
 점검은 §5.2 몫이다. 첨부 저장소 접두가 기본(`uploads` — 볼륨 `/app/storage` 아래 `file.upload.path`)과 다르면
 `--storage-prefix` 로 준다.

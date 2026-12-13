@@ -180,6 +180,10 @@ test('MFA 활성 키 ID 가 비면 키링 없는 배포의 방법을 말하고 �
   if (missing.error) return t.skip(`bash 를 실행할 수 없다: ${missing.error.message}`);
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /MFA_ACTIVE_KEY_ID: .*backup\.env 에 MFA_ACTIVE_KEY_ID=none[^\n]*deploy\.env 에는 넣지 않습니다/u);
+  // 빈 값도 미설정과 같다 — 키링 없는 배포는 빈 값이 아니라 none 으로 밝힌다.
+  const empty = run({ MFA_ACTIVE_KEY_ID: '' });
+  assert.notEqual(empty.status, 0);
+  assert.match(empty.stderr, /MFA_ACTIVE_KEY_ID: /u);
 
   // none 은 MFA 검사를 지나 다음 필수값(JWT 활성 kid)에서 멈춘다.
   const keyringless = run({ MFA_ACTIVE_KEY_ID: 'none' });

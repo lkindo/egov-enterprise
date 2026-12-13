@@ -67,6 +67,7 @@ test('every way an alert can go silently dark is red', () => {
     ['all critical severities downgraded to warning', mutate(PATHS.rules, 'severity: critical', 'severity: warning'), /최소 1건 이상의 critical 경보가 필요합니다/],
     ['audit rejection metric renamed', mutate(PATHS.asyncConfig, 'AUDIT_REJECTED_METRIC = "audit.log.executor.rejected"', 'AUDIT_REJECTED_METRIC = "audit.log.executor.dropped"'), /AUDIT_REJECTED_METRIC/],
     ['async uncaught tag proof removed', mutate(PATHS.goldenSignalMetricsTest, 'class=\\"AsyncProbe\\"', 'type=\\"AsyncProbe\\"'), /async_uncaught_exceptions_total/],
+    ['process start time proof removed', mutate(PATHS.goldenSignalMetricsTest, 'process_start_time_seconds{', 'process_uptime_seconds{'), /process_start_time_seconds/],
   ];
   for (const [name, files, expected] of cases) {
     const errors = evaluateAlertRules(files);

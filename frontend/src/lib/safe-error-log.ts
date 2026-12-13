@@ -36,14 +36,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 //   바꿀 수 있고, 검사 없이 로그에 옮기면 줄바꿈으로 로그 줄을 위조할 수 있다.
 const TRACE_ID = /^[0-9a-f]{32}$/;
 
-/** 응답 헤더 중 `x-trace-id` 하나만 읽는다. axios 의 AxiosHeaders 와 직렬화된 평범한 객체를 모두 받는다. */
+/**
+ * 응답 헤더 중 `x-trace-id` 하나만 읽는다. axios 의 AxiosHeaders 와 직렬화된 평범한 객체를 모두 받으며, 헤더 이름은
+ * 대소문자를 가리지 않는다 — API 는 `X-Trace-Id` 로 보낸다.
+ */
 function traceIdOf(response: Record<string, unknown> | null): string | undefined {
   const headers = response && isRecord(response.headers) ? response.headers : null;
   if (!headers) return undefined;
   const get = headers.get;
   const value = typeof get === 'function'
     ? (get as (this: unknown, name: string) => unknown).call(headers, 'x-trace-id')
-    : headers['x-trace-id'];
+    : Object.entries(headers).find(([name]) => name.toLowerCase() === 'x-trace-id')?.[1];
   return typeof value === 'string' && TRACE_ID.test(value) ? value : undefined;
 }
 

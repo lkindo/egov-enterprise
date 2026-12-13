@@ -62,7 +62,7 @@ npm run verify:alerts
 `prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba`를 사용한다.
 규칙 디렉터리를 읽기 전용으로 연결하고 네트워크 없이 `promtool check rules`, `promtool test rules`,
 `amtool check-config`를 차례로 실행한다. [합성 시계열](../../config/observability/prometheus-alert-rules.test.yml)은
-24개 테스트 그룹으로 임계값·지속 시간 전후의 침묵과 발화, 상태 해제, 복제본 집계, 첫 사건 때 생기는 카운터를 검사한다.
+25개 테스트 그룹으로 임계값·지속 시간 전후의 침묵과 발화, 상태 해제, 복제본 집계, 첫 사건 때 생기는 카운터와 재기동 직후 같은 값으로 다시 생기는 카운터를 검사한다.
 
 2026-12-05 로컬 검증은 `SUCCESS: 15 rules found`와 22개 테스트 그룹 통과였다. Alertmanager 기본 템플릿
 ([alertmanager.yml](../../config/observability/alertmanager.yml))은 `critical` 이 울리는 동안 같은 application 의 증상 경고(`EgovDbConnectionPoolPendingHigh`·`EgovApiLatencyHigh`)만 억제하고, `EgovDbConnectionPoolTimeout`→`EgovApiServerErrorRateHigh` 억제를 포함하며 경보를 메일로 보낸다. 원인이 따로인 `warning`(요청 제한·로그인 실패·첨부 무결성·내구 작업·비동기 실행기)은 장애 중에도 억제하지 않는다 — 모든 `warning` 을 억제하면 5xx 장애 동안 로그인 실패 급증 같은 보안 신호가 조용해진다.
@@ -99,7 +99,7 @@ SMTP 인증(`smtp_auth_username`·`smtp_auth_password_file`)·TLS 없는 내부 
 API 가용성 경보 운영 메모:
 - 프로세스가 죽으면 그 인스턴스의 앱 메트릭이 수집되지 않아 다른 경보의 식은 빈 결과가 되거나(인스턴스가 하나일 때) 남은 인스턴스의 값만으로 계산되고, 어느 쪽도 죽은 인스턴스를 알리지 않는다. 그때 남는 신호는 Prometheus 가 스크레이프마다 남기는 `up` 뿐이라 `EgovApiTargetDown`·`EgovApiTargetAbsent` 가 그것을 본다. 두 경보의 `job="egov-api"` 는 [prometheus.yml](../../config/observability/prometheus.yml) 의 `job_name` 과 같아야 한다 — 기관 Prometheus 가 다른 job 이름으로 스크레이프하면 규칙의 값을 그 이름으로 바꾼다(바꾸지 않으면 `EgovApiTargetAbsent` 가 계속 발화해 불일치를 알린다).
 - DB 풀이 고갈되면 HTTP 요청이 `503` 으로 실패해 `EgovDbConnectionPoolTimeout` 과 `EgovApiServerErrorRateHigh` 가 함께 발화할 수 있으므로, Alertmanager 도입 시 억제(inhibition) 규칙을 함께 둔다. 새 `warning` 을 더할 때 장애의 증상이면 기본 템플릿의 `critical` 억제 대상(`alertname =~`)에 넣고, 원인이 따로면 넣지 않는다.
-- 비동기 실행기 경보 3건의 카운터는 첫 사건 때 생겨 첫 값이 `increase()` 에 잡히지 않으므로, 10분 안에 새로 나타난 시계열(`unless … offset 10m`)도 함께 본다. Prometheus 를 다시 띄우거나 수집이 1분 넘게 끊긴 뒤 10분이 지나면 그 전부터 있던 카운터가 새로 나타난 것으로 보여 한 번 울릴 수 있다 — 그 프로세스가 실제로 버리거나 실패한 적이 있을 때만이다.
+- 비동기 실행기 경보 3건의 카운터는 프로세스마다 첫 사건 때 생겨 첫 값이 `increase()` 에 잡히지 않으므로, 10분 안에 새로 나타난 시계열(`unless … offset 10m`)도 함께 본다. 앱이 다시 뜬 직후의 첫 사건은 새 카운터가 재기동 전과 같은 값이면 두 쪽 모두 못 보므로, 뜬 지 10분이 안 된 프로세스(같은 `instance` 의 `process_start_time_seconds`)의 양수 카운터도 본다. 수집이 1분 넘게 끊기거나, 이 메트릭만 잠시 빠지거나, 수집 대상 라벨(`instance`·`job`)이 바뀌거나, 이력 없는 Prometheus 가 이미 양수인 카운터를 처음 수집하면 그 전 사건으로 10분 뒤 한 번 울릴 수 있다 — 그 프로세스가 실제로 버리거나 실패한 적이 있을 때만이다.
 - `EgovDbConnectionPoolPendingHigh` 는 복제본 간 중복 합산을 피하기 위해 `max by (application, pool)` 로 집계하므로, 발화 시 인스턴스별 `hikaricp_connections_pending` 을 조회해 포화 복제본을 특정한다.
 - `EgovApiLatencyHigh` 는 `application.yml` 에 선언한 유한 SLO 버킷(`50ms`~`10s`, 기본 지수 버킷·클라이언트 percentile 비활성) 위에서 `histogram_quantile(0.95, ...)` 로 측정하므로 카디널리티를 고정한 채 꼬리 지연을 잡는다. 대용량 Excel 내보내기 등 정상 장기 요청 비중에 따라 기관 환경에서 임계값·제외 URI 를 조정한다.
 
