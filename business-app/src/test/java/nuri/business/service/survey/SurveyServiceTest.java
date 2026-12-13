@@ -809,7 +809,10 @@ class SurveyServiceTest {
         assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L).srvySn(201L).qstnSn(1L).qstnTypeCd("1").qstnCn("바꾼 문항").maxChcCnt(1).build()))
                 .isInstanceOf(BusinessException.class)
-                .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE);
+                .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_IN_USE)
+                // 응답이 있는 설문은 문항을 더할 수도 없다 — '새 문항으로 추가'를 권하면 그 길도 막힌다.
+                .hasMessageContaining("설문을 복제해 새 차수로 만드세요")
+                .hasMessageNotContaining("새 문항으로 추가");
         assertThatThrownBy(() -> surveyService.updateQuestion(SurveyQuestionDto.builder().srvyVersion(0)
                 .srvyQstnSn(301L).srvySn(201L).qstnSn(1L).qstnTypeCd("1").qstnCn("원래 문항").maxChcCnt(3).build()))
                 .isInstanceOf(BusinessException.class);

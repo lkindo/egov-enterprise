@@ -422,10 +422,11 @@ public class SurveyService {
         return maxChcCnt == null || maxChcCnt <= 0 ? 1 : maxChcCnt;
     }
 
+    /** 응답이 있으면 문항을 더하는 길도 막혀 있다(assertNoResponses) — 안내는 그 경로와 같은 복제를 가리킨다. */
     private static void assertNotAnswered(long responseCount, String target) {
         if (responseCount > 0) {
             throw new BusinessException(CommonErrorCode.RESOURCE_IN_USE,
-                    "응답 " + responseCount + "건이 있는 " + target + "의 문구와 선택 방식은 바꿀 수 없습니다. 새 문항으로 추가해 주세요.");
+                    "응답 " + responseCount + "건이 있는 " + target + "의 문구와 선택 방식은 바꿀 수 없습니다. 설문을 복제해 새 차수로 만드세요.");
         }
     }
 
