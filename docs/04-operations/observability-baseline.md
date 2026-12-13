@@ -16,8 +16,8 @@
 | 내구 작업 상태 | `nuri_durable_work_jobs{status=...}`·`nuri_durable_work_oldest_due_age_seconds{status=...}`·`nuri_durable_work_enabled`·`nuri_durable_work_observation_healthy`·`nuri_durable_work_observation_age_seconds` — 커밋된 작업을 읽기 전용으로 집계 | [DurableWorkMetrics](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkMetrics.java), [DurableJobRepository](../../business-core/src/main/java/nuri/business/domain/system/job/DurableJobRepository.java), [후속 작업 재처리](durable-work-recovery.md) |
 | 내구 작업 실패 카운터 | `nuri_durable_work_failed_total{type=...}` — 실행기가 재시도 예산 소진에 따른 FAILED 전이를 기록한 보조 신호. 재기동 전 누적 실패와 시도 예산이 이미 소진된 임대 회수는 상태 gauge로 확인 | [DurableWorkDispatcher](../../business-core/src/main/java/nuri/business/service/system/job/DurableWorkDispatcher.java) |
 | OTLP 메트릭 push | 기본 꺼짐. `OTLP_METRICS_EXPORT_ENABLED=true` 와 `OTLP_METRICS_URL` 로 켠다(Boot 4 자체 기본값은 켜짐이라 설정으로 끈다) | [application.yml](../../api-server/src/main/resources/application.yml), [OtlpMetricsExportOptInTest](../../api-server/src/test/java/nuri/api/config/OtlpMetricsExportOptInTest.java) |
-| 경보 규칙 예시 | 429 지속·로그인 실패·첨부 점검 4건·내구 작업 3건 + 수집 대상 다운·부재 2건 + API 5xx·지연·Hikari 풀 타임아웃/대기 4건(`critical` 4건·`warning` 11건), 총 15건 | [prometheus-alert-rules.yml](../../config/observability/prometheus-alert-rules.yml) |
-| Alertmanager 기본 템플릿 | 메일 수신처(`email-default`) + `critical`/`warning` 및 풀 고갈→5xx 억제 규칙, 웹훅 주석 예시(`127.0.0.1:9093`, `obs-net` 전용). 기동할 때 `ALERT_SMTP_SMARTHOST`·`ALERT_EMAIL_FROM`·`ALERT_EMAIL_TO` 로 자리 표시(`*.invalid`)를 바꾼 사본을 읽으며, 셋 중 하나라도 비면 compose 단계에서 멈춘다 | [alertmanager.yml](../../config/observability/alertmanager.yml), [docker-compose.observability.yml](../../docker-compose.observability.yml) |
+| 경보 규칙 예시 | 429 지속·로그인 실패·첨부 점검 4건·내구 작업 3건 + 수집 대상 다운·부재 2건 + API 5xx·지연·Hikari 풀 타임아웃/대기 4건 + 비동기 실행기(감사·알림 거부, 처리하지 못한 예외) 3건(`critical` 4건·`warning` 14건), 총 18건 | [prometheus-alert-rules.yml](../../config/observability/prometheus-alert-rules.yml) |
+| Alertmanager 기본 템플릿 | 메일 수신처(`email-default`) + `critical`→증상 `warning`(풀 대기·지연) 및 풀 고갈→5xx 억제 규칙, 웹훅 주석 예시(`127.0.0.1:9093`, `obs-net` 전용). 기동할 때 `ALERT_SMTP_SMARTHOST`·`ALERT_EMAIL_FROM`·`ALERT_EMAIL_TO` 로 자리 표시(`*.invalid`)를 바꾼 사본을 읽으며, 셋 중 하나라도 비면 compose 단계에서 멈춘다 | [alertmanager.yml](../../config/observability/alertmanager.yml), [docker-compose.observability.yml](../../docker-compose.observability.yml) |
 | Grafana 기본 대시보드 | Golden Signals 대시보드 JSON 1종(API up·5xx 비율/RPS·p95 지연·HikariCP 활성/대기/타임아웃·429/로그인 401·`tb_sys_job` 상태/적체/실패) 자동 프로비저닝 | [egov-golden-signals.json](../../config/observability/grafana/dashboards/egov-golden-signals.json), [dashboards.yml](../../config/observability/grafana/provisioning/dashboards/dashboards.yml) |
 
 ⚠ 요청 제한 필터는 HTTP 관측 필터보다 먼저 응답을 끝낸다. 그래서 **429 는 `http_server_requests` 에 나타나지 않는다.**
@@ -62,10 +62,10 @@ npm run verify:alerts
 `prom/alertmanager@sha256:27c475db5fb156cab31d5c18a4251ac7ed567746a2483ff264516437a39b15ba`를 사용한다.
 규칙 디렉터리를 읽기 전용으로 연결하고 네트워크 없이 `promtool check rules`, `promtool test rules`,
 `amtool check-config`를 차례로 실행한다. [합성 시계열](../../config/observability/prometheus-alert-rules.test.yml)은
-22개 테스트 그룹으로 임계값·지속 시간 전후의 침묵과 발화, 상태 해제, 복제본 집계를 검사한다.
+25개 테스트 그룹으로 임계값·지속 시간 전후의 침묵과 발화, 상태 해제, 복제본 집계, 첫 사건 때 생기는 카운터와 재기동 직후 같은 값으로 다시 생기는 카운터를 검사한다.
 
 2026-12-05 로컬 검증은 `SUCCESS: 15 rules found`와 22개 테스트 그룹 통과였다. Alertmanager 기본 템플릿
-([alertmanager.yml](../../config/observability/alertmanager.yml))은 `critical`→`warning` 억제와 `EgovDbConnectionPoolTimeout`→`EgovApiServerErrorRateHigh` 억제를 포함하고 경보를 메일로 보낸다.
+([alertmanager.yml](../../config/observability/alertmanager.yml))은 `critical` 이 울리는 동안 같은 application 의 증상 경고(`EgovDbConnectionPoolPendingHigh`·`EgovApiLatencyHigh`)만 억제하고, `EgovDbConnectionPoolTimeout`→`EgovApiServerErrorRateHigh` 억제를 포함하며 경보를 메일로 보낸다. 원인이 따로인 `warning`(요청 제한·로그인 실패·첨부 무결성·내구 작업·비동기 실행기)은 장애 중에도 억제하지 않는다 — 모든 `warning` 을 억제하면 5xx 장애 동안 로그인 실패 급증 같은 보안 신호가 조용해진다.
 관측 오버레이를 켤 때 메일 값 셋을 함께 준다 — 기동 명령은 아래 [선택형 관측 스택 오버레이](#선택형-관측-스택-오버레이)에 있다.
 Alertmanager 는 주소 형식을 첫 발송 때에야 보므로 기동 스크립트가 미리 본다: 값에는 영문·숫자와 `@ . _ + : , -` 만 쓰고,
 보내는 주소는 하나, 받는 주소는 쉼표로 이은 메일 주소, SMTP 서버는 `host:port` 다. 587·25 는 STARTTLS 로, 465 는 처음부터 TLS 로 붙는다.
@@ -92,10 +92,14 @@ SMTP 인증(`smtp_auth_username`·`smtp_auth_password_file`)·TLS 없는 내부 
 | `EgovDbConnectionPoolTimeout` | HikariCP 풀(`egov-hikaricp`) 획득 시간 초과가 5분 평균 분당 1건 이상 3분 지속 (`critical`) | 장기 트랜잭션·잠금 경합·`DB_POOL_MAX_SIZE` 와 외부 I/O의 DB 연결 점유 |
 | `EgovDbConnectionPoolPendingHigh` | 단일 복제본 최대 HikariCP 대기 스레드가 5개 이상 5분 지속 (`warning`) | 슬로우 쿼리·배경 실행자와 요청 풀 경합. `503` 타임아웃 전 조기 경보 |
 | `EgovApiLatencyHigh` | 전체 HTTP 요청 p95 응답 시간이 1.5초 초과(분당 10건 이상) 5분 지속 (`warning`) | 느린 엔드포인트·장시간 내보내기(`XlsxExport`/스트리밍 응답)·DB 대기·외부 발송/SMTP 지연 |
+| `EgovAuditLogTasksRejected` | 감사 실행기가 큐 포화로 감사 기록을 버림(10분 안 1건 이상, 1분 지속) (`warning`) | api 로그의 `[AUDIT]` 줄 시각의 요청 급증·DB 지연. 버린 기록은 되살리지 못한다 |
+| `EgovNotificationTasksRejected` | 알림 실행기가 큐 포화로 작업을 수락하지 못함(10분 안 1건 이상, 1분 지속) (`warning`) | api 로그의 `[NOTIFICATION]` 줄 시각의 알림 발행량. 이 실행기에 작업을 넘기는 코드가 있을 때만 값이 생긴다 |
+| `EgovAsyncUncaughtExceptions` | 반환값 없는 `@Async` 작업이 처리하지 못한 예외로 끝남(10분 안 1건 이상, 1분 지속, `class`·`method` 별) (`warning`) | api 로그의 `[ASYNC-UNCAUGHT]` 줄의 예외와 대상 작업 |
 
 API 가용성 경보 운영 메모:
 - 프로세스가 죽으면 그 인스턴스의 앱 메트릭이 수집되지 않아 다른 경보의 식은 빈 결과가 되거나(인스턴스가 하나일 때) 남은 인스턴스의 값만으로 계산되고, 어느 쪽도 죽은 인스턴스를 알리지 않는다. 그때 남는 신호는 Prometheus 가 스크레이프마다 남기는 `up` 뿐이라 `EgovApiTargetDown`·`EgovApiTargetAbsent` 가 그것을 본다. 두 경보의 `job="egov-api"` 는 [prometheus.yml](../../config/observability/prometheus.yml) 의 `job_name` 과 같아야 한다 — 기관 Prometheus 가 다른 job 이름으로 스크레이프하면 규칙의 값을 그 이름으로 바꾼다(바꾸지 않으면 `EgovApiTargetAbsent` 가 계속 발화해 불일치를 알린다).
-- DB 풀이 고갈되면 HTTP 요청이 `503` 으로 실패해 `EgovDbConnectionPoolTimeout` 과 `EgovApiServerErrorRateHigh` 가 함께 발화할 수 있으므로, Alertmanager 도입 시 억제(inhibition) 규칙을 함께 둔다.
+- DB 풀이 고갈되면 HTTP 요청이 `503` 으로 실패해 `EgovDbConnectionPoolTimeout` 과 `EgovApiServerErrorRateHigh` 가 함께 발화할 수 있으므로, Alertmanager 도입 시 억제(inhibition) 규칙을 함께 둔다. 새 `warning` 을 더할 때 장애의 증상이면 기본 템플릿의 `critical` 억제 대상(`alertname =~`)에 넣고, 원인이 따로면 넣지 않는다.
+- 비동기 실행기 경보 3건의 카운터는 프로세스마다 첫 사건 때 생겨 첫 값이 `increase()` 에 잡히지 않으므로, 10분 안에 새로 나타난 시계열(`unless … offset 10m`)도 함께 본다. 앱이 다시 뜬 직후의 첫 사건은 새 카운터가 재기동 전과 같은 값이면 두 쪽 모두 못 보므로, 뜬 지 10분이 안 된 프로세스(같은 `instance` 의 `process_start_time_seconds`)의 양수 카운터도 본다. 수집이 1분 넘게 끊기거나, 이 메트릭만 잠시 빠지거나, 수집 대상 라벨(`instance`·`job`)이 바뀌거나, 이력 없는 Prometheus 가 이미 양수인 카운터를 처음 수집하면 그 전 사건으로 10분 뒤 한 번 울릴 수 있다 — 그 프로세스가 실제로 버리거나 실패한 적이 있을 때만이다.
 - `EgovDbConnectionPoolPendingHigh` 는 복제본 간 중복 합산을 피하기 위해 `max by (application, pool)` 로 집계하므로, 발화 시 인스턴스별 `hikaricp_connections_pending` 을 조회해 포화 복제본을 특정한다.
 - `EgovApiLatencyHigh` 는 `application.yml` 에 선언한 유한 SLO 버킷(`50ms`~`10s`, 기본 지수 버킷·클라이언트 percentile 비활성) 위에서 `histogram_quantile(0.95, ...)` 로 측정하므로 카디널리티를 고정한 채 꼬리 지연을 잡는다. 대용량 Excel 내보내기 등 정상 장기 요청 비중에 따라 기관 환경에서 임계값·제외 URI 를 조정한다.
 

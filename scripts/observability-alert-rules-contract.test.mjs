@@ -65,6 +65,9 @@ test('every way an alert can go silently dark is red', () => {
     ['scrape job label typo in rule', mutate(PATHS.rules, 'up{job="egov-api"} == 0', 'up{job="egov"} == 0'), /job="egov" 는 테스트가 확인한 값이 아닙니다/],
     ['process-down alert removed', mutate(PATHS.rules, '- alert: EgovApiTargetDown', '- alert: EgovApiDown'), /EgovApiTargetDown 가 없/],
     ['all critical severities downgraded to warning', mutate(PATHS.rules, 'severity: critical', 'severity: warning'), /최소 1건 이상의 critical 경보가 필요합니다/],
+    ['audit rejection metric renamed', mutate(PATHS.asyncConfig, 'AUDIT_REJECTED_METRIC = "audit.log.executor.rejected"', 'AUDIT_REJECTED_METRIC = "audit.log.executor.dropped"'), /AUDIT_REJECTED_METRIC/],
+    ['async uncaught tag proof removed', mutate(PATHS.goldenSignalMetricsTest, 'class=\\"AsyncProbe\\"', 'type=\\"AsyncProbe\\"'), /async_uncaught_exceptions_total/],
+    ['process start time proof removed', mutate(PATHS.goldenSignalMetricsTest, 'process_start_time_seconds{', 'process_uptime_seconds{'), /process_start_time_seconds/],
   ];
   for (const [name, files, expected] of cases) {
     const errors = evaluateAlertRules(files);
@@ -83,6 +86,8 @@ test('each state-based alert has quiet and firing promtool timings bound to the 
   assert.match(gauges, /query-failure/);
   assert.match(gauges, /stopped-observation/);
   assert.match(gauges, /instance=\\"a\\"/);
+  // 카운터가 첫 사건 때 생기는 경우 — increase() 만 남기면 이 고정물이 promtool 에서 붉다.
+  assert.match(gauges, /async-first\\"\}"\r?\n\s+values: "_x5 1x30"/);
 });
 
 test('evidence inside comments does not satisfy a binding', () => {

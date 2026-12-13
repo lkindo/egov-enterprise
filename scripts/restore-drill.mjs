@@ -3,7 +3,7 @@
  * 복원 훈련 도구 — 백업·복원 런북 §2 형식의 백업 세트를 일회용 PostgreSQL 에 복원하고 §5.1 의 확인 항목을 실행한다.
  *
  * 사용법:
- *   node scripts/restore-drill.mjs --backup-dir <backup-YYYYMMDDThhmmssZ> [--migrations <폴더>] [--output <result.json>]
+ *   node scripts/restore-drill.mjs --backup-dir <backup-YYYYMMDDThhmmssZ> [--migrations <폴더>] [--output <result.json> | --output-dir <폴더>]
  *                                  [--storage-prefix uploads] [--verbose]
  *   node scripts/restore-drill.mjs --synthetic-backup <새 디렉터리> [--migrations <폴더>] [--verbose]
  *     현재 스키마로 합성 백업 세트를 만든다(manifest 에 fixture=synthetic). 도구 자체 점검용이며 운영 증거가 아니다.
@@ -667,9 +667,18 @@ INSERT INTO tb_privacy_log (dmnd_id, inq_dt, srvc_nm, frst_rgtr_id, crt_dt)
   return output;
 }
 
+/**
+ * 결과 파일 경로. `--output` 은 그 파일 하나이고, `--output-dir` 은 그 폴더 아래 실행마다 새 `restore-drill-<실행 id>/result.json`
+ * 이다. 정기 실행(systemd 템플릿)은 폴더를 준다 — 결과는 덮어쓰지 않으므로(`wx`) 고정 파일을 주면 두 번째 실행부터 실패한다.
+ */
+export function resultPath(options, runId) {
+  if (options.output) return path.resolve(options.output);
+  return path.resolve(options['output-dir'] ?? path.join(ROOT, '.agent', 'temp'), `restore-drill-${runId}`, 'result.json');
+}
+
 function parseArguments(argv) {
   const options = {};
-  const values = new Set(['--backup-dir', '--migrations', '--output', '--storage-prefix', '--synthetic-backup']);
+  const values = new Set(['--backup-dir', '--migrations', '--output', '--output-dir', '--storage-prefix', '--synthetic-backup']);
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index];
     if (argument === '--verbose') options.verbose = true;
@@ -677,6 +686,7 @@ function parseArguments(argv) {
     else throw fail(`알 수 없는 인자: ${argument}`);
   }
   if (Boolean(options['backup-dir']) === Boolean(options['synthetic-backup'])) throw fail('--backup-dir 와 --synthetic-backup 중 하나만 준다');
+  if (options.output && options['output-dir']) throw fail('--output 과 --output-dir 중 하나만 준다');
   if (options['storage-prefix'] && !/^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/u.test(options['storage-prefix'])) throw fail('--storage-prefix 형식이 잘못됐다');
   return options;
 }
@@ -697,7 +707,7 @@ async function main(argv) {
   }
   const summary = await runDrill({ backupDir: options['backup-dir'], migrations, storagePrefix: options['storage-prefix'] ?? 'uploads',
     verbose: options.verbose });
-  const output = path.resolve(options.output ?? path.join(ROOT, '.agent', 'temp', `restore-drill-${summary.runId}`, 'result.json'));
+  const output = resultPath(options, summary.runId);
   mkdirSync(path.dirname(output), { recursive: true });
   writeFileSync(output, `${JSON.stringify(summary, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
   for (const check of summary.checks) process.stdout.write(`${check.status.padEnd(7)} ${check.id}${check.reason ? ` — ${check.reason}` : ''}\n`);

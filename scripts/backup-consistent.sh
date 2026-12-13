@@ -119,7 +119,9 @@ else
 fi
 : "${ALGORITHM_KEY_ID:?현재 ALGORITHM_KEY 의 비밀이 아닌 key-id/version 을 설정하십시오}"
 : "${RRNO_ACTIVE_KEY_ID:?현재 RRNO_KEYS_JSON 의 활성 key-id 를 설정하십시오}"
-: "${MFA_ACTIVE_KEY_ID:?현재 MFA_KEYS_JSON 의 활성 key-id 를 설정하십시오}"
+# MFA 키링(MFA_KEYS_JSON)이 없는 배포는 백업 환경에 명시값 none 을 둔다. 빈 값을 받으면 키 ID 를 빠뜨린 설정과 구분되지
+# 않는다. deploy.env 에는 두지 않는다 — 앱이 같은 이름을 활성 키 ID 로 읽고, BACKUP_DEPLOY_ENV_FILE 로 읽은 값이 이 값을 덮는다.
+: "${MFA_ACTIVE_KEY_ID:?현재 MFA_KEYS_JSON 의 활성 key-id 를 설정하십시오. 키링 없는 배포는 backup.env 에 MFA_ACTIVE_KEY_ID=none 을 두고, deploy.env 에는 넣지 않습니다}"
 : "${JWT_SIGNING_ACTIVE_KID:?현재 JWT_SIGNING_KEYS_JSON 의 활성 kid 를 설정하십시오}"
 
 # 배포 기록의 가동본을 읽는다. 수신기는 배포가 성공한 뒤에만 기록을 바꾸므로, 배포 잠금을 쥔 동안의 current 가 지금 떠 있어야
