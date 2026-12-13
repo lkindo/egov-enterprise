@@ -58,17 +58,19 @@ public class AdministCodeService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public String createAdministCode(AdministCodeDto dto, String userId) {
         SecurityUtil.assertPermission("ADMCODE_CREATE");
-        assertCode(dto.getAdmdstCd());
-        assertZoneName(dto.getAdmdstZoneNm());
         administCodeRepository.lockHierarchy();
 
         // 등록은 신규 전용이다(클라이언트가 보낸 문자열 PK). V2_155 의 @Version 으로 새 엔티티는 판별되지만, 중복을 PK
         //   위반(500)이 아니라 이 안내로 알리려고 계층 잠금 안에서 존재를 먼저 확인한 뒤 insert(persist) 한다.
-        if (administCodeRepository.existsById(dto.getAdmdstCd())) {
+        //   null 은 조회 자체가 실패(500)하므로 건너뛰고 아래 입력 검사에서 400 으로 거부한다.
+        if (dto.getAdmdstCd() != null && administCodeRepository.existsById(dto.getAdmdstCd())) {
             throw new BusinessException(CodeErrorCode.DUPLICATE_CODE,
                     "이미 등록된 행정구역 코드입니다: " + dto.getAdmdstCd());
         }
         assertHierarchy(dto.getAdmdstCd(), dto.getUpAdmdstCd(), null);
+        // 입력 검사는 중복(409)·상위(400/404) 판정 뒤에 둔다 — 그 판정으로 거부되던 요청은 같은 응답을 받는다.
+        assertCode(dto.getAdmdstCd());
+        assertZoneName(dto.getAdmdstZoneNm());
 
         AdministCode entity = AdministCode.builder()
                 .admdstCd(dto.getAdmdstCd())
@@ -92,8 +94,9 @@ public class AdministCodeService {
                         CodeErrorCode.CODE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다: " + code));
         // 화면이 읽은 버전과 대조한다 — 다르면 다른 관리자가 먼저 고친 것이다(409, V2_155).
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
-        assertZoneName(dto.getAdmdstZoneNm());
         assertHierarchy(code, dto.getUpAdmdstCd(), entity.getUpAdmdstCd());
+        // 구역명 검사는 대상(404)·버전(409)·상위(400/404) 판정 뒤에 둔다 — 그 판정으로 거부되던 요청은 같은 응답을 받는다.
+        assertZoneName(dto.getAdmdstZoneNm());
         entity.update(dto.getAdmdstSeCd(), dto.getAdmdstZoneNm(), blankToNull(dto.getUpAdmdstCd()), dto.getUseYn(), userId);
     }
 
@@ -162,7 +165,7 @@ public class AdministCodeService {
     }
 
     /**
-     * 등록하는 코드는 비어 있지 않고 앞뒤 공백이 없어야 한다. 코드는 문자열 PK 라, 빈 값은 조회 단계에서 500 이 되고 앞뒤 공백을
+     * 등록하는 코드는 비어 있지 않고 앞뒤 공백이 없어야 한다. 코드는 문자열 PK 라, 빈 코드는 고를 수 없는 행이 되고 앞뒤 공백을
      * 붙인 코드는 같은 코드처럼 보이는 다른 행이 된다. 요청 규칙(@NotBlank)으로 두지 않는 것은 수정 요청이 같은 DTO 를 쓰되
      * 코드를 경로에서 받기 때문이다.
      */

@@ -71,6 +71,8 @@ class RichTextHtmlSanitizerTest {
         assertThat(RichTextHtmlSanitizer.hasVisibleText("<ul><li>항목</li></ul>")).isTrue();
         assertThat(RichTextHtmlSanitizer.hasVisibleText("<p></p><br>")).isFalse();
         assertThat(RichTextHtmlSanitizer.hasVisibleText("<p>&nbsp; </p>")).isFalse();
+        // <pre> 안의 공백은 jsoup 이 정규화하지 않는다.
+        assertThat(RichTextHtmlSanitizer.hasVisibleText("<pre>&nbsp;</pre>")).isFalse();
         assertThat(RichTextHtmlSanitizer.hasVisibleText("")).isFalse();
         assertThat(RichTextHtmlSanitizer.hasVisibleText(null)).isFalse();
     }

@@ -364,7 +364,7 @@ class AdministCodeServiceTest {
             "1100000000|NULL|행정구역명을 입력해 주세요.",
             "1100000000|'  '|행정구역명을 입력해 주세요.",
     })
-    @DisplayName("등록은 빈 코드·앞뒤 공백 코드·빈 구역명을 400 으로 거부하고 아무것도 조회·저장하지 않는다")
+    @DisplayName("등록은 빈 코드·앞뒤 공백 코드·빈 구역명을 400 으로 거부하고 저장하지 않는다")
     void createRejectsBlankOrPaddedCodeAndBlankName(String code, String zoneName, String message) {
         AdministCodeDto dto = dto(code, "");
         dto.setAdmdstZoneNm(zoneName);
@@ -374,7 +374,43 @@ class AdministCodeServiceTest {
 
         assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(error.getMessage()).isEqualTo(message);
-        verifyNoInteractions(administCodeRepository);
+        verify(administCodeRepository, never()).insert(any());
+    }
+
+    @Test
+    @DisplayName("등록의 입력 검사는 중복·상위 판정 뒤에 있다 — 그 판정으로 거부되던 요청은 409·404 를 그대로 받는다")
+    void createKeepsDuplicateAndMissingParentVerdictsAheadOfInputChecks() {
+        given(administCodeRepository.existsById(" 1100000000")).willReturn(true);
+        AdministCodeDto duplicate = dto(" 1100000000", "");
+        duplicate.setAdmdstZoneNm(" ");
+        BusinessException conflict = assertThrows(BusinessException.class,
+                () -> administCodeService.createAdministCode(duplicate, "admin"));
+        assertThat(conflict.getErrorCode()).isEqualTo(CodeErrorCode.DUPLICATE_CODE);
+
+        given(administCodeRepository.existsById("1111000000")).willReturn(false);
+        given(administCodeRepository.existsById("9999999999")).willReturn(false);
+        AdministCodeDto orphan = dto("1111000000", "9999999999");
+        orphan.setAdmdstZoneNm(" ");
+        BusinessException missing = assertThrows(BusinessException.class,
+                () -> administCodeService.createAdministCode(orphan, "admin"));
+        assertThat(missing.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
+        verify(administCodeRepository, never()).insert(any());
+    }
+
+    @Test
+    @DisplayName("수정의 구역명 검사는 상위 판정 뒤에 있다 — 상위가 없으면 빈 구역명이어도 404 를 받는다")
+    void updateKeepsMissingParentVerdictAheadOfZoneNameCheck() {
+        AdministCode entity = AdministCode.builder().admdstCd("1111000000").admdstZoneNm("종로구").build();
+        given(administCodeRepository.findById("1111000000")).willReturn(Optional.of(versioned(entity)));
+        given(administCodeRepository.existsById("9999999999")).willReturn(false);
+        AdministCodeDto dto = dto("1111000000", "9999999999");
+        dto.setAdmdstZoneNm(" ");
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> updateVersioned("1111000000", dto, "admin"));
+
+        assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
+        assertThat(entity.getAdmdstZoneNm()).isEqualTo("종로구");
     }
 
     @Test

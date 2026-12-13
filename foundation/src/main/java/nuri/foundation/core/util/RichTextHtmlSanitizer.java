@@ -70,14 +70,15 @@ public final class RichTextHtmlSanitizer {
     }
 
     /**
-     * 정제한 HTML 에 화면에 보이는 글자가 있는가. 태그·공백·줄바꿈 없는 공백({@code &nbsp;})만 남은 본문은 빈 문서로 보인다
-     * — jsoup {@code text()} 가 줄바꿈 없는 공백을 일반 공백으로 정규화한다. 이 정화기는 이미지를 받지 않으므로 글자가 없으면 보일 것이 없다.
+     * 정제한 HTML 에 화면에 보이는 글자가 있는가. 태그·공백·줄바꿈 없는 공백({@code &nbsp;})만 남은 본문은 빈 문서로 보인다.
+     * jsoup {@code text()} 는 {@code <pre>} 안의 공백을 정규화하지 않고, Java {@code isBlank()} 는 줄바꿈 없는 공백을 공백으로
+     * 보지 않으므로 직접 바꾼다. 이 정화기는 이미지를 받지 않으므로 글자가 없으면 보일 것이 없다.
      */
     public static boolean hasVisibleText(String html) {
         if (html == null || html.isEmpty()) {
             return false;
         }
-        return !Jsoup.parseBodyFragment(html).text().isBlank();
+        return !Jsoup.parseBodyFragment(html).text().replace('\u00A0', ' ').isBlank();
     }
 
     /** {@code a[target]} 은 {@code _blank} 만 보존하고 나머지는 제거한다. */
