@@ -78,6 +78,7 @@ public class UserApiController {
     @Operation(summary = "일반 사용자 계정 생성(관리자)", description = "일반 사용자(USER) 계정을 생성합니다. "
             + "공개 가입은 제공하지 않으며 사용자 등록 권한(USER_CREATE)이 필요합니다.")
     @PostMapping("/users/signup")
+    @nuri.foundation.core.annotation.SensitiveOperation("일반 사용자 계정 생성")
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#signup')")
     public ResponseEntity<ApiResponse<UserResponse>> signup(@RequestBody @Valid UserSignupRequest request) {
@@ -187,6 +188,7 @@ public class UserApiController {
     //     통째로 꺼진다.** Default 를 반드시 함께 명시할 것.
     @Operation(summary = "사용자 등록", description = "새로운 시스템 사용자를 등록합니다. (관리자 권한)")
     @PostMapping("/admin/system/users")
+    @nuri.foundation.core.annotation.SensitiveOperation("사용자 등록")
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.UserApiController#insertUser')")
     public ResponseEntity<ApiResponse<String>> insertUser(

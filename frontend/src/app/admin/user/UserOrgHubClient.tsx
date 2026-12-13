@@ -218,7 +218,8 @@ export default function UserOrgHubClient({
       await userAdminService.updatePassword(selectedItemId as string, { newPassword });
       const targetName = (selectedItem as UserManage)?.userNm ?? String(selectedItemId);
       toast(`'${targetName}' 사용자의 비밀번호를 초기화했습니다. 새 비밀번호를 사용자에게 직접 전달해 주세요.`, 'success');
-      // 초기화는 서버에서 로그인 잠금도 풀고 사용자 행의 버전을 올린다 — 목록의 잠금 열과 열어 둔 상세(수정이 그 버전을 보낸다)를 다시 읽는다.
+      // 초기화는 서버에서 로그인 잠금도 푼다 — 목록의 잠금 열과 열어 둔 상세의 잠금 상태를 다시 읽는다. 편집 버전(User.editVersion)은
+      //   보안 상태 쓰기라 오르지 않으므로 열어 둔 수정 창은 그대로 저장된다.
       refetchUsers(); void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.detail(selectedItemId) });
       setIsPasswordModalOpen(false);
     } finally { finishNonFormAction(operation); }

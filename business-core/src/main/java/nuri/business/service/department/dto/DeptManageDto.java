@@ -47,7 +47,7 @@ public class DeptManageDto {
     private LocalDateTime crtDt;
 
     @Schema(description = "낙관적 잠금 버전(V2_155). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. "
-            + "등록과 조직도 일괄 편집(상위·순서)에서는 보지 않는다.")
+            + "등록에서는 보지 않는다. 조직도 일괄 편집(상위·순서)은 항목마다 같은 값을 보내 대조한다.")
     @Min(0)
     private Integer version;
 }

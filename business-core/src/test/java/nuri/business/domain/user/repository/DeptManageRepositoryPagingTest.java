@@ -79,4 +79,18 @@ class DeptManageRepositoryPagingTest extends PersistenceTestSupport {
         assertThat(result.getContent()).extracting(DeptManage::getOgnzNm)
                 .containsExactly("Z Dept", "A Dept", "M Dept");
     }
+
+    @Test
+    void departmentsWithTheSameOrderAndNameFollowTheirIdAcrossPages() {
+        repository.deleteAll();
+        for (String id : java.util.List.of("D_C", "D_A", "D_D", "D_B")) {
+            repository.save(DeptManage.builder().ognzId(id).ognzNm("Same Dept").sortOrdr(1).build());
+        }
+
+        var first = repository.searchDeptManages(null, PageRequest.of(0, 2));
+        var second = repository.searchDeptManages(null, PageRequest.of(1, 2));
+
+        assertThat(first.getContent()).extracting(DeptManage::getOgnzId).containsExactly("D_A", "D_B");
+        assertThat(second.getContent()).extracting(DeptManage::getOgnzId).containsExactly("D_C", "D_D");
+    }
 }

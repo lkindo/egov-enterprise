@@ -24,15 +24,35 @@ export interface SafeErrorSummary {
   status?: number;
   /** 서버가 준 오류 코드. 진단에 필요한 최소치만 옮긴다. */
   code?: string;
+  /** API 가 응답 헤더 `X-Trace-Id` 로 준 추적 ID. 이 값으로 API 로그의 같은 요청을 찾는다. */
+  traceId?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
+// API(MdcLoggingFilter)는 OTel traceId(소문자 16진 32자리)만 보낸다. 형식이 다르면 담지 않는다 — 응답 헤더는 중간 프록시가
+//   바꿀 수 있고, 검사 없이 로그에 옮기면 줄바꿈으로 로그 줄을 위조할 수 있다.
+const TRACE_ID = /^[0-9a-f]{32}$/;
+
 /**
- * 진단에 필요한 최소 정보만 뽑는다 — 메시지·상태·오류 코드.
- * `config`(params·headers·url 포함)와 `request`·`response.data` 원문은 **의도적으로 제외**한다.
+ * 응답 헤더 중 `x-trace-id` 하나만 읽는다. axios 의 AxiosHeaders 와 직렬화된 평범한 객체를 모두 받으며, 헤더 이름은
+ * 대소문자를 가리지 않는다 — API 는 `X-Trace-Id` 로 보낸다.
+ */
+function traceIdOf(response: Record<string, unknown> | null): string | undefined {
+  const headers = response && isRecord(response.headers) ? response.headers : null;
+  if (!headers) return undefined;
+  const get = headers.get;
+  const value = typeof get === 'function'
+    ? (get as (this: unknown, name: string) => unknown).call(headers, 'x-trace-id')
+    : Object.entries(headers).find(([name]) => name.toLowerCase() === 'x-trace-id')?.[1];
+  return typeof value === 'string' && TRACE_ID.test(value) ? value : undefined;
+}
+
+/**
+ * 진단에 필요한 최소 정보만 뽑는다 — 메시지·상태·오류 코드·추적 ID.
+ * `config`(params·headers·url 포함)와 `request`·`response.data` 원문, 추적 ID 밖의 응답 헤더는 **의도적으로 제외**한다.
  */
 export function summarizeError(error: unknown): SafeErrorSummary {
   /*
@@ -55,6 +75,9 @@ export function summarizeError(error: unknown): SafeErrorSummary {
   const data = response && isRecord(response.data) ? response.data : null;
   const code = data?.code ?? (error as { code?: unknown }).code;
   if (typeof code === 'string') summary.code = code;
+
+  const traceId = traceIdOf(response);
+  if (traceId) summary.traceId = traceId;
 
   return summary;
 }

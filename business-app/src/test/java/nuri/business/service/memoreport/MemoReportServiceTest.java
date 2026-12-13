@@ -1143,6 +1143,27 @@ class MemoReportServiceTest {
     }
 
     @Test
+    @DisplayName("지금 달린 지시와 같은 지시는 시각을 바꾸지도 알리지도 않는다 — 읽은 내용 대조는 그대로 거친다")
+    void updateDrctMatter_sameInstructionChangesNothingAfterChecks() {
+        MemoReport entity = MemoReport.builder().memoRptSn(1L).rptTtl("주간 보고")
+                .userId("esntl-writer").rptrId("esntl-recipient").build();
+        java.time.LocalDateTime instructedAt = java.time.LocalDateTime.of(2026, 10, 1, 9, 0);
+        entity.updateDrctMatter("보완해 주세요", instructedAt);
+        stubReport(1L, entity);
+        __secUtilMock.when(nuri.business.security.util.SecurityUtil::getCurrentEsntlId)
+                .thenReturn(Optional.of("esntl-recipient"));
+        String token = memoReportService.getMemoReport(1L).getInstructionReadToken();
+
+        memoReportService.updateDrctMatter(1L, "보완해 주세요", token);
+
+        assertThat(entity.getDrctnMttrRegDt()).isEqualTo(instructedAt);
+        org.mockito.Mockito.verifyNoInteractions(eventPublisher);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> memoReportService.updateDrctMatter(1L, "보완해 주세요", "a".repeat(64)))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+    }
+
+    @Test
     @DisplayName("[2026-10-01] 지시가 달린 보고는 작성자가 지우지 못한다(409) — 전체 삭제 권한자는 지우되 두 당사자에게 알린다")
     void deleteMemoReport_instructedIsProtected() {
         MemoReport entity = MemoReport.builder().memoRptSn(1L).rptTtl("주간 보고")

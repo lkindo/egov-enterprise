@@ -66,7 +66,7 @@ test('exit codes: the status, 128 + signal number, 1 otherwise', () => {
   assert.equal(exitCodeFor({ status: null, signal: null, error: new Error('x') }), 1);
 });
 
-test('start decision: anything visible waits, anything unknown never starts unless a person confirmed that reason', () => {
+test('start decision: anything visible waits, anything unknown never starts unless that reason was explicitly confirmed', () => {
   const none = { visible: [], running: [], unknown: [] };
   assert.equal(startDecision(none), 'start');
   assert.equal(startDecision({ ...none, visible: ['vitest'] }), 'busy');
@@ -490,7 +490,7 @@ test('Windows: a direct child killed from outside while the supervisor lives is 
   }
 });
 
-test('Windows: a working Gradle daemon is waited for, unmeasured daemons and a stopped engine with live-restore need a person', async () => {
+test('Windows: a working Gradle daemon is waited for, unmeasured daemons and a stopped engine with live-restore need an explicit confirmation', async () => {
   if (!WINDOWS) return assertDirectOffWindows();
   const fx = fixture();
   try {
@@ -511,7 +511,7 @@ test('Windows: a working Gradle daemon is waited for, unmeasured daemons and a s
     // 엔진 파이프가 없고 live-restore 가 꺼졌으면 컨테이너가 돌 수 없다 — 그대로 시작한다.
     fs.writeFileSync(fx.dockerFile, JSON.stringify({ engineDown: true }));
     assert.equal((await startRun(fx, [fx.work, fx.log, 'i', '10', '0']).exited).status, 0);
-    // live-restore 가 켜졌으면 엔진이 내려가도 컨테이너가 돌 수 있다 — 사람이 확인해야 시작한다.
+    // live-restore 가 켜졌으면 엔진이 내려가도 컨테이너가 돌 수 있다 — confirm-idle 로 명시적으로 확인해야 시작한다.
     fs.writeFileSync(fx.dockerFile, JSON.stringify({ engineDown: true, liveRestore: 'on' }));
     const restored = startRun(fx, [fx.work, fx.log, 'j', '10', '0']);
     const unknownDocker = await until(() => { const match = phaseOf(fx); return match?.[1] === 'unknown-wait' && match; }, 'unknown-wait on live-restore');

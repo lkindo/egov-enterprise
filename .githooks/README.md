@@ -16,7 +16,7 @@ git config core.hooksPath .githooks
 
 현재 계약 게이트는 `api-docs.json`과 생성 타입/Zod 파일이 Git에 추적되는지 확인한다. 그 뒤 index 와 작업 트리 둘 다 본다 — index 의 스펙으로 임시 디렉터리에 다시 만든 결과를 index 생성물과 비교하고, 작업 트리가 index 와 다르면 작업 트리 쌍도 비교한다. 검증은 작업 파일과 index를 수정하지 않으며 줄바꿈 차이만 정규화한다. 하네스는 소스 변경의 pre-push 경로에도 연결하지만 훅은 우회 가능하므로 최종 병합 권위는 required CI다.
 
-pre-push는 맨 앞(stdin 을 읽기 전)에서 [무거운 검증 대기열](../scripts/heavy-run-queue.mjs)을 거친다(DEC-OPS-413). Windows 에서 같은 저장소의 다른 무거운 실행이 끝날 때까지 기다린 뒤, 감독이 이 훅을 같은 argv·stdin 으로 다시 실행하고 종료 코드를 그대로 돌려준다. 앞 실행이 끝났는지 알 수 없으면 사람이 `node scripts/heavy-run-queue.mjs confirm-idle --run <runId>` 로 확인할 때까지 시작하지 않으며, 상태는 `node scripts/heavy-run-queue.mjs status` 로 본다. 비Windows·시험 안·`EGOV_HEAVY_RUN_QUEUE=off` 는 대기열 없이 그대로 돈다(에이전트는 사용자 지시 없이 끄지 않는다).
+pre-push는 맨 앞(stdin 을 읽기 전)에서 [무거운 검증 대기열](../scripts/heavy-run-queue.mjs)을 거친다(DEC-OPS-413). Windows 에서 같은 저장소의 다른 무거운 실행이 끝날 때까지 기다린 뒤, 감독이 이 훅을 같은 argv·stdin 으로 다시 실행하고 종료 코드를 그대로 돌려준다. 앞 실행이 끝났는지 알 수 없으면 사람이(또는 [SOP §6.3](../docs/03-guides/orchestration-protocol.md#63-무거운-검증은-하나씩)의 조건을 모두 직접 확인한 에이전트가) `node scripts/heavy-run-queue.mjs confirm-idle --run <runId>` 로 확인할 때까지 시작하지 않으며, 상태는 `node scripts/heavy-run-queue.mjs status` 로 본다. 비Windows·시험 안·`EGOV_HEAVY_RUN_QUEUE=off` 는 대기열 없이 그대로 돈다(에이전트는 사용자 지시 없이 끄지 않는다).
 
 pre-push는 검사할 범위를 push 범위(stdin의 `remote_sha..local_sha`)로 고르지만, 컴파일·타입·codegen·lint·운영 계약·Vitest·하네스는 모두 push하는 커밋이 아니라 현재 체크아웃(index·작업 트리)에서 돈다. 다른 브랜치를 push하거나 커밋하지 않은 변경이 있으면 로컬 결과는 push하는 커밋의 증거가 아니며, 그 커밋의 권위는 required CI다.
 
@@ -35,7 +35,7 @@ pre-push와 `npm run verify`는 실패가 잦고 짧은 정적 검사를 운영 
 | pre-push 소스 변경 | 자동 | 생성물 신선도(계약 codegen 드리프트 포함) → CodeQL 근사(바뀐 JS·TS) → 영향에 따른 온라인 Java compile, 독립 이관 compile, FE 라우트 타입 재생성·tsc, E2E tsc·lint·폼 census → 불변식 Vitest → 원문 계약 Vitest(backend-only면 cross-stack Vitest, 셋 다 시간 초과만 단독 1회 재실행) → `harnessTest` → 운영 계약(맨 끝, 작업 브랜치 push 는 Required CI 로 일원화). 미분류 파일은 전체 실행 | 영향 범위 검사(main·태그 push 는 운영 계약 비용 포함) |
 | **Gradle 전수 lane** | `./gradlew localGate` | 하네스 + **실PG 스키마 검증** + 전 모듈 테스트 + **JaCoCo LINE 85%/BRANCH 70%** + 프론트 Vitest/전체소스 coverage 래칫. pre-push의 모든 정적 검사를 포함하는 superset은 아님 | 높음 |
 | **통합 전수 진입점** | `npm run verify` | CodeQL 근사 → 생성물 신선도(계약 codegen 포함) → FE 타입·lint·폼 census → 운영 계약 → backend 전수 lane → FE build·bundle·coverage. E2E와 원격 ruleset은 각각 `verify:e2e`/`verify:ops` | 높음 |
-| CI | `.github/workflows/ci.yml` | 변경 scope에 따른 빌드·실PG 스키마·번들·E2E·뮤테이션과 **secret-scan**(일반 PR 은 핵심 `:core`, 생성기·`frontend/src`·`business-app/src`·스킬·`docs/README.md`·정책·main 은 전체)·**secure-coding(CodeQL)**. 안정 required context 6개로 결과 집계 | 가장 높음 |
+| CI | `.github/workflows/ci.yml` | 변경 scope에 따른 빌드·실PG 스키마·번들·E2E·뮤테이션과 **secret-scan**(일반 PR 은 핵심 `:core`, 생성기 입력(`frontend/src`·`business-app/src`·스킬·`docs/README.md` 등)이 바뀌면 `:composer`, 요구사항 도구 입력이 바뀌면 `:requirements` 를 더하고, 정책·미지·main 은 셋 다)·**secure-coding(CodeQL)**. 안정 required context 6개로 결과 집계 | 가장 높음 |
 
 `npm run verify`의 하위 명령은 기본 `TZ=Asia/Seoul`로 돌고, 명시한 `TZ`가 이긴다. CI 러너는 UTC이므로 날짜 경계에 닿는 변경은 `npx cross-env TZ=UTC npm run verify:<범위>`로 CI 조건을 한 번 더 재현한다(bash·PowerShell·cmd에서 같은 형태로 동작하고 셸 세션에 `TZ`를 남기지 않는다). pre-push는 시간대를 강제하지 않는다(그 기계의 시간대를 따른다). 백엔드 시험 JVM과 변이 시험(PIT) JVM은 `build.gradle`이 한국 표준시로 고정한다(다른 시간대 확인은 `-Dtest.timezone=UTC`).
 

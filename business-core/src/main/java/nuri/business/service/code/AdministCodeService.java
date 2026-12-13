@@ -62,11 +62,15 @@ public class AdministCodeService {
 
         // 등록은 신규 전용이다(클라이언트가 보낸 문자열 PK). V2_155 의 @Version 으로 새 엔티티는 판별되지만, 중복을 PK
         //   위반(500)이 아니라 이 안내로 알리려고 계층 잠금 안에서 존재를 먼저 확인한 뒤 insert(persist) 한다.
-        if (administCodeRepository.existsById(dto.getAdmdstCd())) {
+        //   null 은 조회 자체가 실패(500)하므로 건너뛴다 — 상위 판정을 지나면 아래 입력 검사가 400 으로 거부한다.
+        if (dto.getAdmdstCd() != null && administCodeRepository.existsById(dto.getAdmdstCd())) {
             throw new BusinessException(CodeErrorCode.DUPLICATE_CODE,
                     "이미 등록된 행정구역 코드입니다: " + dto.getAdmdstCd());
         }
         assertHierarchy(dto.getAdmdstCd(), dto.getUpAdmdstCd(), null);
+        // 입력 검사는 중복(409)·상위(400/404) 판정 뒤에 둔다 — 그 판정으로 거부되던 요청은 같은 응답을 받는다.
+        assertCode(dto.getAdmdstCd());
+        assertZoneName(dto.getAdmdstZoneNm());
 
         AdministCode entity = AdministCode.builder()
                 .admdstCd(dto.getAdmdstCd())
@@ -91,6 +95,8 @@ public class AdministCodeService {
         // 화면이 읽은 버전과 대조한다 — 다르면 다른 관리자가 먼저 고친 것이다(409, V2_155).
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
         assertHierarchy(code, dto.getUpAdmdstCd(), entity.getUpAdmdstCd());
+        // 구역명 검사는 대상(404)·버전(409)·상위(400/404) 판정 뒤에 둔다 — 그 판정으로 거부되던 요청은 같은 응답을 받는다.
+        assertZoneName(dto.getAdmdstZoneNm());
         entity.update(dto.getAdmdstSeCd(), dto.getAdmdstZoneNm(), blankToNull(dto.getUpAdmdstCd()), dto.getUseYn(), userId);
     }
 
@@ -156,6 +162,27 @@ public class AdministCodeService {
 
     private static String nullToBlank(String value) {
         return value == null ? "" : value;
+    }
+
+    /**
+     * 등록하는 코드는 비어 있지 않고 앞뒤 공백이 없어야 한다. 코드는 문자열 PK 라, 빈 코드는 고를 수 없는 행이 되고 앞뒤 공백을
+     * 붙인 코드는 같은 코드처럼 보이는 다른 행이 된다. 요청 규칙(@NotBlank)으로 두지 않는 것은 수정 요청이 같은 DTO 를 쓰되
+     * 코드를 경로에서 받기 때문이다.
+     */
+    private static void assertCode(String code) {
+        if (code == null || code.isBlank()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "행정구역 코드를 입력해 주세요.");
+        }
+        if (!code.equals(code.strip())) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "행정구역 코드 앞뒤에 공백을 넣을 수 없습니다.");
+        }
+    }
+
+    /** 이름 없는 행정구역은 목록·선택 화면에서 고를 수 없는 빈 행이 된다. */
+    private static void assertZoneName(String zoneName) {
+        if (zoneName == null || zoneName.isBlank()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "행정구역명을 입력해 주세요.");
+        }
     }
 
     /**

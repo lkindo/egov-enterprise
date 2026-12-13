@@ -1363,8 +1363,8 @@ export const RULES = Object.freeze([
   },
   {
     id: 'heavy-run-queue-bypass', decision: 'ask',
-    why: '`EGOV_HEAVY_RUN_QUEUE=off` 는 무거운 검증 대기열을 건너뛰고, `confirm-idle` 은 앞 실행이 끝났는지 알 수 없는 상태를 사람이 확인했다는 뜻이다 — 둘 다 다른 세션의 실행과 겹칠 수 있다(DEC-OPS-413).',
-    fix: '`node scripts/heavy-run-queue.mjs status` 로 무엇이 막는지 보고 사용자에게 알린 뒤 지시를 받는다. 남은 프로세스·컨테이너는 끝내거나 지운다.',
+    why: '`EGOV_HEAVY_RUN_QUEUE=off` 는 무거운 검증 대기열을 건너뛰고, `confirm-idle` 은 앞 실행이 끝났는지 알 수 없는 상태를 확인했다는 뜻이다 — 둘 다 다른 세션의 실행과 겹칠 수 있다(DEC-OPS-413).',
+    fix: '`node scripts/heavy-run-queue.mjs status` 로 무엇이 막는지 본다. `confirm-idle` 은 SOP §6.3 의 조건(앞 실행 pid 종료, Gradle 데몬·GradleWrapperMain·vitest·playwright·시험 컨테이너 없음)을 모두 직접 확인했을 때만 실행하고 근거를 완료 보고에 남긴다. 하나라도 확인하지 못했거나 대기열을 끄려면 사용자에게 알린 뒤 지시를 받는다.',
     // 실제 대입·호출 자리의 단어 값을 본다 — 따옴표 친 경로(`node "scripts/heavy-run-queue.mjs" confirm-idle`)도 잡고, 커밋 메시지 속 문구는
     // 대입이나 호출이 아니므로 통과한다(Codex 43 지적 5).
     match: ({ code, raw }) => bypassesHeavyRunQueue(code, raw),

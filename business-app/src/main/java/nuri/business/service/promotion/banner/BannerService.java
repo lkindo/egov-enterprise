@@ -118,7 +118,7 @@ public class BannerService {
     }
 
     public List<BannerDto> getReflectedBanners() {
-        return bannerRepository.findByRfltYnOrderBySortOrdrAsc("Y").stream()
+        return bannerRepository.findByRfltYnOrderBySortOrdrAscBnrSnAsc("Y").stream()
                 .map(bannerMapper::toDto)
                 .collect(Collectors.toList());
     }
