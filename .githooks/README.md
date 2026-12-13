@@ -35,7 +35,7 @@ pre-push와 `npm run verify`는 실패가 잦고 짧은 정적 검사를 운영 
 | pre-push 소스 변경 | 자동 | 생성물 신선도(계약 codegen 드리프트 포함) → CodeQL 근사(바뀐 JS·TS) → 영향에 따른 온라인 Java compile, 독립 이관 compile, FE 라우트 타입 재생성·tsc, E2E tsc·lint·폼 census → 불변식 Vitest → 원문 계약 Vitest(backend-only면 cross-stack Vitest, 셋 다 시간 초과만 단독 1회 재실행) → `harnessTest` → 운영 계약(맨 끝, 작업 브랜치 push 는 Required CI 로 일원화). 미분류 파일은 전체 실행 | 영향 범위 검사(main·태그 push 는 운영 계약 비용 포함) |
 | **Gradle 전수 lane** | `./gradlew localGate` | 하네스 + **실PG 스키마 검증** + 전 모듈 테스트 + **JaCoCo LINE 85%/BRANCH 70%** + 프론트 Vitest/전체소스 coverage 래칫. pre-push의 모든 정적 검사를 포함하는 superset은 아님 | 높음 |
 | **통합 전수 진입점** | `npm run verify` | CodeQL 근사 → 생성물 신선도(계약 codegen 포함) → FE 타입·lint·폼 census → 운영 계약 → backend 전수 lane → FE build·bundle·coverage. E2E와 원격 ruleset은 각각 `verify:e2e`/`verify:ops` | 높음 |
-| CI | `.github/workflows/ci.yml` | 변경 scope에 따른 빌드·실PG 스키마·번들·E2E·뮤테이션과 **secret-scan**(일반 PR 은 핵심 `:core`, 생성기·`frontend/src`·`business-app/src`·스킬·`docs/README.md`·정책·main 은 전체)·**secure-coding(CodeQL)**. 안정 required context 6개로 결과 집계 | 가장 높음 |
+| CI | `.github/workflows/ci.yml` | 변경 scope에 따른 빌드·실PG 스키마·번들·E2E·뮤테이션과 **secret-scan**(일반 PR 은 핵심 `:core`, 생성기 입력(`frontend/src`·`business-app/src`·스킬·`docs/README.md` 등)이 바뀌면 `:composer`, 요구사항 도구 입력이 바뀌면 `:requirements` 를 더하고, 정책·미지·main 은 셋 다)·**secure-coding(CodeQL)**. 안정 required context 6개로 결과 집계 | 가장 높음 |
 
 `npm run verify`의 하위 명령은 기본 `TZ=Asia/Seoul`로 돌고, 명시한 `TZ`가 이긴다. CI 러너는 UTC이므로 날짜 경계에 닿는 변경은 `npx cross-env TZ=UTC npm run verify:<범위>`로 CI 조건을 한 번 더 재현한다(bash·PowerShell·cmd에서 같은 형태로 동작하고 셸 세션에 `TZ`를 남기지 않는다). pre-push는 시간대를 강제하지 않는다(그 기계의 시간대를 따른다). 백엔드 시험 JVM과 변이 시험(PIT) JVM은 `build.gradle`이 한국 표준시로 고정한다(다른 시간대 확인은 `-Dtest.timezone=UTC`).
 

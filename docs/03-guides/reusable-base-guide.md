@@ -565,17 +565,19 @@ Java 컴파일·하네스·실 PostgreSQL 스키마 검증, 프런트 `tsc`·lin
 이 보고서는 실행한 기술 검증 범위만 기록한다.
 
 이미 생성한 디렉터리에서 의존성을 설치한 뒤에는 `npm run verify`로 같은 산출물 검사를 실행한다.
-`npm run test:operational-contracts`는 공통 활성 계약을, pre-push는 전체 산출물 검사를 실행한다.
+`npm run test:operational-contracts`는 공통 활성 계약을, pre-push는 `verify:push`와 같은 현재 프로젝트 검사를 실행한다.
 생산 저장소의 원본 회귀 테스트는 생산 저장소에서 계속 실행한다.
 
-온라인 생성물의 명령은 다음과 같다. 모든 scope는 거버넌스 무결성·활성 UI 계약·실행 경로 계약을 먼저 검사한다.
+온라인 생성물의 명령은 다음과 같다. `independent` 밖의 모든 scope는 거버넌스 무결성·활성 UI 계약·실행 경로 계약을 먼저 검사한다.
 
 | 생성물 명령 | runner scope | 추가 검사 |
 |---|---|---|
 | `npm run verify:docs`, `npm run test:operational-contracts` | `contracts` | 공통 계약만 |
 | `npm run verify:be` | `backend` | Java 컴파일·하네스·실 DB 스키마 |
 | `npm run verify:fe` | `frontend` | 프런트 타입·lint·build |
-| `npm run verify`, `verify:artifact`, `verify:full`, `verify:push`, `verify:fast` | `full` | backend와 frontend 모두 |
+| `npm run verify`, `verify:artifact`, `verify:full`, `verify:fast` | `full` | backend와 frontend 모두. 생성 당시 결속을 검사하므로 추가 등록·결속 해제 뒤에는 실패한다 |
+| `npm run verify:adopter` | `adopter` | `full`과 같은 단계를 유효한 추가 등록의 기준선으로 |
+| `npm run verify:push`(생성 CI·pre-push와 같은 명령) | 결속 해제 기록이 있으면 `independent`, 추가 등록이 있으면 `adopter`, 없으면 `full` | `independent`는 원본 결속 검사 없이 backend·frontend 일반 검증만([추가분 가이드](generated-project-additions.md#원본-결속-해제)) |
 
 PostgreSQL 외 DB 로 만든 생성물에는 `npm run verify:vendor-schema`(`vendor-schema`)가 더 있다. 거버넌스 단계를 지나지 않고 하네스와 벤더 일회용 DB 의 기준선 대조·카탈로그 시험·시나리오 시험만 돌린다. 생성 뒤 마이그레이션을 검사하는 명령이며 인증을 주장하지 않는다. 절차와 미지원 범위는 그 생성물의 README 에 있다.
 

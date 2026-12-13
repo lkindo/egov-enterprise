@@ -100,6 +100,9 @@
 | 정책 유형은 조회만 대소문자를 가리지 않는다 | 키가 대문자 규약이라 조회에서 맞춰 읽는다 — [PolicyService](../../business-core/src/main/java/nuri/business/service/system/policy/PolicyService.java) 주석 |
 | 이전 권한별 메뉴 할당 저장(`createMenuCreation`)은 인가를 통과한 호출도 400 이다 | 지원을 끝낸 경로이고 대신 쓸 경로를 API 설명이 알린다 — [MenuApiController](../../api-server/src/main/java/nuri/api/controller/foundation/controller/system/MenuApiController.java) |
 | PR 은 재사용 생성물의 일반 시험(Gradle 시험 작업·vitest)을 돌리지 않는다 | 야간 검증이 돌리고 기능 브랜치는 직접 골라 돌린다 — [reusable-nightly.yml](../../.github/workflows/reusable-nightly.yml) 머리 주석 |
+| 관리 경로의 첨부 내려받기 권한(`FILE_DOWNLOAD_ALL`)과 실제로 열 수 있는 첨부의 범위(`FILE_READ_ALL`)가 다르다 | 앞의 것은 관리 화면 경로에 들어가는 권한이고, 어느 첨부를 내려받는지는 참조원 판정이 정한다(개인 귀속 첨부는 `FILE_READ_ALL` 로도 열지 않는다) — [operation-bindings.json](../../business-core/src/main/resources/authorization/operation-bindings.json), [FileAccessPolicy](../../business-core/src/main/java/nuri/business/service/file/FileAccessPolicy.java) |
+| 문서만 바꾼 PR 에서 문서를 읽는 프런트 시험이 돌지 않는다 | 문서 전용 변경의 빠른 경로이고 main 은 전수로 돈다 — [ci-change-scope.mjs](../../scripts/ci-change-scope.mjs) `docsOnly` |
+| 변이 시험(PIT)이 CI 범위 목록에 등록한 서비스만 본다 | 핵심 서비스만 대상으로 하는 규범 — [백엔드 헌법](../../.agent/knowledge/backend-api-constitution/artifacts/constitution.md) 제16조 2항 |
 
 ### 5.2 알려진 한계 — 점수에는 반영하되 새 발견으로 세지 않는다
 
