@@ -40,6 +40,7 @@ export const PATHS = Object.freeze({
   durableMetrics: 'business-core/src/main/java/nuri/business/service/system/job/DurableWorkMetrics.java',
   durableWorkTest: 'api-server/src/test/java/nuri/api/schema/DurableWorkIntegrationTest.java',
   goldenSignalMetricsTest: 'api-server/src/test/java/nuri/api/config/GoldenSignalMetricsTest.java',
+  asyncConfig: 'foundation/src/main/java/nuri/foundation/core/config/AsyncConfig.java',
   promtoolFixtures: 'config/observability/prometheus-alert-rules.test.yml',
   promtoolRunner: 'scripts/run-prometheus-alert-tests.mjs',
   packageJson: 'package.json',
@@ -51,7 +52,8 @@ export const REQUIRED_ALERTS = Object.freeze(['EgovRateLimitRejectionsSustained'
   'EgovAttachmentIntegrityNoHealthyRun', 'EgovAttachmentIntegrityDisabled', 'EgovAttachmentIntegrityUnhealthy',
   'EgovAttachmentIntegrityObservationFailed', 'EgovDurableWorkFailed', 'EgovDurableWorkDueBacklog',
   'EgovDurableWorkObservationFailed', 'EgovApiServerErrorRateHigh', 'EgovDbConnectionPoolTimeout',
-  'EgovDbConnectionPoolPendingHigh', 'EgovApiLatencyHigh', 'EgovApiTargetDown', 'EgovApiTargetAbsent']);
+  'EgovDbConnectionPoolPendingHigh', 'EgovApiLatencyHigh', 'EgovApiTargetDown', 'EgovApiTargetAbsent',
+  'EgovAuditLogTasksRejected', 'EgovNotificationTasksRejected', 'EgovAsyncUncaughtExceptions']);
 
 const APPLICATION_TAG_EVIDENCE = [PATHS.applicationYml, 'application: ${spring.application.name'];
 // job 이름은 값 전체가 같아야 한다 — 앞부분만 같은 이름(egov-api-prod)이면 규칙의 job="egov-api" 가 대상을 잃는다.
@@ -60,6 +62,13 @@ const hikariBinding = (metric) => ({
   labels: ['application', 'pool'],
   evidence: [APPLICATION_TAG_EVIDENCE, [PATHS.applicationYml, 'pool-name: egov-hikaricp'], [PATHS.goldenSignalMetricsTest, metric]],
   labelValues: { pool: { 'egov-hikaricp': [PATHS.goldenSignalMetricsTest, 'pool=\\"egov-hikaricp\\"'] } },
+});
+const executorRejectionBinding = (constant, name, metric) => ({
+  labels: ['application'],
+  evidence: [APPLICATION_TAG_EVIDENCE, [PATHS.asyncConfig, `${constant} = "${name}"`],
+    [PATHS.asyncConfig, `registry.counter(${constant}).increment()`],
+    [PATHS.goldenSignalMetricsTest, `${metric}{application=\\"egov-enterprise\\"} 1.0`]],
+  labelValues: {},
 });
 
 /**
@@ -190,6 +199,20 @@ export const METRIC_BINDINGS = Object.freeze({
   hikaricp_connections_pending: hikariBinding('hikaricp_connections_pending'),
   hikaricp_connections_active: hikariBinding('hikaricp_connections_active'),
   hikaricp_connections_max: hikariBinding('hikaricp_connections_max'),
+  audit_log_executor_rejected_total: executorRejectionBinding('AUDIT_REJECTED_METRIC',
+    'audit.log.executor.rejected', 'audit_log_executor_rejected_total'),
+  notification_dispatch_executor_rejected_total: executorRejectionBinding('NOTIFICATION_REJECTED_METRIC',
+    'notification.dispatch.executor.rejected', 'notification_dispatch_executor_rejected_total'),
+  async_uncaught_exceptions_total: {
+    labels: ['application', 'class', 'method'],
+    evidence: [APPLICATION_TAG_EVIDENCE,
+      [PATHS.asyncConfig, 'ASYNC_UNCAUGHT_METRIC = "async.uncaught.exceptions"'],
+      [PATHS.asyncConfig, '"class", method.getDeclaringClass().getSimpleName()'],
+      [PATHS.asyncConfig, '"method", method.getName()).increment()'],
+      [PATHS.goldenSignalMetricsTest,
+        'async_uncaught_exceptions_total{application=\\"egov-enterprise\\",class=\\"AsyncProbe\\",method=\\"run\\"} 1.0']],
+    labelValues: {},
+  },
   nuri_durable_work_failed_total: {
     labels: ['application', 'type'],
     evidence: [

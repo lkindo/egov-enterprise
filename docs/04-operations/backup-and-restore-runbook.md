@@ -332,6 +332,7 @@ trap - EXIT
   - compose 가 요구하는 값은 `BACKUP_DEPLOY_ENV_FILE` 에 수신기의 환경 파일(`/etc/egov-service/deploy.env`)을 주어 읽는다. 수신기와 같이 셸로 해석하지 않는 `KEY=값` 으로 읽는다(`BACKUP_` 로 시작하는 이름은 받지 않으므로 서버 overlay 가 참조하는 변수에 그 접두어를 쓰지 않는다). 읽은 값은 형상을 해석하는 데 쓰일 뿐 백업 묶음에 남기지 않고, 전송 훅은 이 파일이 더하거나 바꾼 값 없이 백업 환경 그대로 부른다.
   - 배포 계정으로 체크아웃(`/opt/egov-service/src`)에서 실행한다 — 다른 계정은 그 체크아웃의 git 조회가 거부된다. `BACKUP_ROOT`·`BACKUP_LOCK_FILE` 은 그 계정이 쓸 수 있는 곳에 두고, 템플릿의 경로(`/opt/egov-enterprise`·`/etc/egov-enterprise/backup.env`)와 실행 계정을 맞춰 고친다.
 - **단일 실행·원자성·비비밀 키 메타**: 스크립트는 `umask 077` 과 `flock` 으로 중복 실행을 막고, `algorithm_key_id`·`rrno_active_key_id`·`mfa_active_key_id`·`jwt_signing_active_kid` 만 `manifest.txt` 에 기록한다(키 원문·DB 비밀번호는 쓰지 않고 백업 세트에도 남기지 않는다). `--dry-run` 으로 앱 중지나 삭제 보류 없이 사전 조건만 점검할 수 있다.
+- **키링 없는 배포의 MFA 키 ID**: MFA 키링(`MFA_KEYS_JSON`)을 쓰지 않는 배포는 `backup.env` 에 `MFA_ACTIVE_KEY_ID=none` 을 둔다. `deploy.env` 에는 넣지 않는다 — 앱이 같은 이름을 활성 키 ID 로 읽고, `BACKUP_DEPLOY_ENV_FILE` 로 읽은 값이 백업 환경의 값을 덮는다. 스크립트는 빈 값을 받지 않는다(키 ID 를 빠뜨린 설정과 구분되지 않는다). `manifest.txt` 의 `mfa_active_key_id=none` 은 실제 키 ID 가 `none` 인 배포와 글자로 구분되지 않으므로, 실제 키 ID 로 `none` 을 쓰지 않는다.
 - **오프호스트 전송·백업 암호화 연계(`BACKUP_POST_HOOK`)**: 실행 가능한 비공개 파일 경로를 `BACKUP_POST_HOOK` 에 지정하면, `sha256sum -c` 검증과 삭제 보류 해제(정지형은 앱 재기동)가 끝난 뒤 완성된 `backup-*` 디렉터리를 인자로 넘겨 백업 파일 암호화·오프호스트 원격 복제를 수행한다(전송 지연이 보류·중지 시간을 늘리지 않는다).
 - **보존 정리**: 백업이 성공한 경우에만 기본 일일 14세대(`BACKUP_DAILY_KEEP=14`)·일요일 주간 8세대(`BACKUP_WEEKLY_KEEP=8`)를 남기고 이전 로컬 디렉터리를 정리한다(`BACKUP_SKIP_PRUNE=true` 로 비활성화 가능).
 - **자동 등록 비활성**: 템플릿 파일은 저장소에 예시로만 제공되며 호스트의 `/etc/cron.d` 나 `systemd` 에 자동 등록하지 않는다. 실제 환경 파일(`/etc/egov-enterprise/backup.env`, 권한 `0600`)과 오프호스트·암호화 훅 구성은 인수 기관이 승인·배포한다.
@@ -679,8 +680,10 @@ node scripts/restore-drill.mjs --backup-dir /secure/restore-drill/backup-YYYYMMD
 [훈련 도구](../../scripts/restore-drill.mjs)는 운영 DB·볼륨·`.env` 를 읽지 않는다. compose 의 `db` 와 같은 PostgreSQL
 digest 로 일회용 컨테이너를 내부 전용 네트워크·전용 볼륨에 만들고, 호스트 포트를 열지 않으며, 끝나면 실행 라벨로
 찾아 지운다. 비밀번호는 실행마다 새로 만든다. 결과는 `.agent/temp/restore-drill-<실행 id>/result.json`(또는
-`--output`)에 남고 건수·해시·시간·확인 결과만 담는다 — 덤프 값·키·도구의 원문 출력은 담지 않는다(`--verbose` 는
-콘솔에만 쓴다). 하나라도 실패하면 종료 코드 1 이다. 앱 이미지를 띄우지 않으므로 PII 복호화·로그인·화면의 첨부
+`--output-dir <폴더>` 아래 같은 이름, `--output <파일>`)에 남고 건수·해시·시간·확인 결과만 담는다 — 덤프 값·키·도구의
+원문 출력은 담지 않는다(`--verbose` 는 콘솔에만 쓴다). 결과 파일은 덮어쓰지 않으므로 정기 실행 템플릿은
+`--output-dir "${DRILL_RESULT_DIR}"` 로 실행마다 새 폴더를 만든다 — 고정 파일(`--output`)을 주면 두 번째 실행부터 실패한다.
+하나라도 실패하면 종료 코드 1 이다. 앱 이미지를 띄우지 않으므로 PII 복호화·로그인·화면의 첨부
 점검은 §5.2 몫이다. 첨부 저장소 접두가 기본(`uploads` — 볼륨 `/app/storage` 아래 `file.upload.path`)과 다르면
 `--storage-prefix` 로 준다.
 

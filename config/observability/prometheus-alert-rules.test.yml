@@ -838,3 +838,97 @@ tests:
         eval_time: "20m"
         alertname: "EgovApiTargetDown"
         exp_alerts: []
+  -
+    interval: "1m"
+    input_series:
+      -
+        series: "audit_log_executor_rejected_total{application=\"async-first\"}"
+        values: "_x5 1x30"
+      -
+        series: "notification_dispatch_executor_rejected_total{application=\"async-first\"}"
+        values: "_x5 1x30"
+      -
+        series: "async_uncaught_exceptions_total{application=\"async-first\",class=\"WebAuditLogListener\",method=\"onAuditEvent\"}"
+        values: "_x5 1x30"
+    alert_rule_test:
+      -
+        eval_time: "5m"
+        alertname: "EgovAuditLogTasksRejected"
+        exp_alerts: []
+      -
+        eval_time: "6m"
+        alertname: "EgovAuditLogTasksRejected"
+        exp_alerts:
+          -
+            exp_labels:
+              application: "async-first"
+              severity: "warning"
+            exp_annotations:
+              summary: "감사 로그 실행기가 큐 포화로 감사 기록을 버렸습니다"
+              description: "버린 감사 기록은 되살리지 못합니다. api 로그의 [AUDIT] 줄 시각에 요청 급증·DB 지연(EgovDbConnectionPoolPendingHigh)이 있었는지 확인합니다."
+      -
+        eval_time: "15m"
+        alertname: "EgovAuditLogTasksRejected"
+        exp_alerts: []
+      -
+        eval_time: "5m"
+        alertname: "EgovNotificationTasksRejected"
+        exp_alerts: []
+      -
+        eval_time: "6m"
+        alertname: "EgovNotificationTasksRejected"
+        exp_alerts:
+          -
+            exp_labels:
+              application: "async-first"
+              severity: "warning"
+            exp_annotations:
+              summary: "알림 실행기가 큐 포화로 알림 작업을 수락하지 못했습니다"
+              description: "수락하지 못한 작업은 다시 실행하지 않습니다. api 로그의 [NOTIFICATION] 줄 시각에 알림 발행이 몰렸는지 확인합니다."
+      -
+        eval_time: "15m"
+        alertname: "EgovNotificationTasksRejected"
+        exp_alerts: []
+      -
+        eval_time: "5m"
+        alertname: "EgovAsyncUncaughtExceptions"
+        exp_alerts: []
+      -
+        eval_time: "6m"
+        alertname: "EgovAsyncUncaughtExceptions"
+        exp_alerts:
+          -
+            exp_labels:
+              application: "async-first"
+              class: "WebAuditLogListener"
+              method: "onAuditEvent"
+              severity: "warning"
+            exp_annotations:
+              summary: "비동기 작업이 처리하지 못한 예외로 끝났습니다 (WebAuditLogListener.onAuditEvent)"
+              description: "호출자는 이 실패를 알지 못합니다. api 로그의 [ASYNC-UNCAUGHT] 줄에서 예외와 대상 작업을 확인합니다."
+      -
+        eval_time: "15m"
+        alertname: "EgovAsyncUncaughtExceptions"
+        exp_alerts: []
+  -
+    interval: "1m"
+    input_series:
+      -
+        series: "audit_log_executor_rejected_total{application=\"async-again\"}"
+        values: "1x20 2x20"
+    alert_rule_test:
+      -
+        eval_time: "20m"
+        alertname: "EgovAuditLogTasksRejected"
+        exp_alerts: []
+      -
+        eval_time: "22m"
+        alertname: "EgovAuditLogTasksRejected"
+        exp_alerts:
+          -
+            exp_labels:
+              application: "async-again"
+              severity: "warning"
+            exp_annotations:
+              summary: "감사 로그 실행기가 큐 포화로 감사 기록을 버렸습니다"
+              description: "버린 감사 기록은 되살리지 못합니다. api 로그의 [AUDIT] 줄 시각에 요청 급증·DB 지연(EgovDbConnectionPoolPendingHigh)이 있었는지 확인합니다."

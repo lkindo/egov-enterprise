@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.zaxxer.hikari.HikariDataSource;
 import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import io.micrometer.core.instrument.observation.DefaultMeterObservationHandler;
 import io.micrometer.observation.ObservationRegistry;
@@ -17,9 +18,13 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.concurrent.ThreadPoolExecutor;
+import nuri.foundation.core.config.AsyncConfig;
 import nuri.foundation.core.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration;
@@ -29,6 +34,7 @@ import org.springframework.boot.micrometer.metrics.autoconfigure.export.promethe
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,7 +47,8 @@ import org.springframework.web.filter.ServerHttpObservationFilter;
  * <p>{@code config/observability/prometheus-alert-rules.yml} 의 가용성 경보가 참조하는
  * 메트릭 이름과 라벨 값({@code outcome="SERVER_ERROR"}, {@code pool="egov-hikaricp"})이
  * 실제 {@link ServerHttpObservationFilter}·{@link DataSourcePoolMetricsAutoConfiguration}·
- * {@link PrometheusMeterRegistry#scrape()} 경로로 노출됨을 고정한다.
+ * {@link PrometheusMeterRegistry#scrape()} 경로로 노출됨을 고정한다. 비동기 실행기 경보가 참조하는
+ * {@link AsyncConfig} 의 거부·미처리 예외 카운터도 같은 방식으로 고정한다.
  */
 @DisplayName("골든 시그널 Prometheus 메트릭 scrape 결속 테스트")
 class GoldenSignalMetricsTest {
@@ -173,6 +180,42 @@ class GoldenSignalMetricsTest {
                     .count();
             assertThat(okBucketLines).isEqualTo(10L);
         });
+    }
+
+    @Test
+    @DisplayName("비동기 실행기의 감사·알림 거부와 처리하지 못한 예외를 경보 규칙이 쓰는 이름·라벨로 노출한다")
+    void asyncExecutorFailuresAreScrapedWithAlertRuleNames() throws Exception {
+        PrometheusMeterRegistry prometheus = new PrometheusMeterRegistry(PrometheusConfig.DEFAULT);
+        prometheus.config().commonTags("application", "egov-enterprise");
+        DefaultListableBeanFactory beans = new DefaultListableBeanFactory();
+        beans.registerSingleton("prometheusMeterRegistry", prometheus);
+        ObjectProvider<MeterRegistry> registries = beans.getBeanProvider(MeterRegistry.class);
+        AsyncConfig config = new AsyncConfig(registries);
+
+        rejectOneTask((ThreadPoolTaskExecutor) config.auditExecutor(registries));
+        rejectOneTask((ThreadPoolTaskExecutor) config.notificationExecutor(registries));
+        config.getAsyncUncaughtExceptionHandler().handleUncaughtException(
+                new IllegalStateException("synthetic async failure"), AsyncProbe.class.getDeclaredMethod("run"));
+
+        assertThat(prometheus.scrape())
+                .contains("audit_log_executor_rejected_total{application=\"egov-enterprise\"} 1.0")
+                .contains("notification_dispatch_executor_rejected_total{application=\"egov-enterprise\"} 1.0")
+                .contains("async_uncaught_exceptions_total{application=\"egov-enterprise\",class=\"AsyncProbe\",method=\"run\"} 1.0");
+    }
+
+    /** 큐를 채우지 않고 실행기에 설정된 거부 처리기를 그대로 부른다 — 포화 때 실제로 불리는 처리기다. */
+    private static void rejectOneTask(ThreadPoolTaskExecutor executor) {
+        try {
+            ThreadPoolExecutor pool = executor.getThreadPoolExecutor();
+            pool.getRejectedExecutionHandler().rejectedExecution(() -> { }, pool);
+        } finally {
+            executor.shutdown();
+        }
+    }
+
+    static class AsyncProbe {
+        void run() {
+        }
     }
 
     private static String mainYamlProperty(String key) throws Exception {
