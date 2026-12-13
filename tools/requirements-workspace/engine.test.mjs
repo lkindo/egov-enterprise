@@ -63,6 +63,57 @@ test('audit exports are immutable identified drafts with digest and recoverable 
   assert.throws(() => engine.artifact('../backlog.json'), /ARTIFACT_NOT_FOUND/);
 });
 
+test('an audit export goes stale when the findings or the judged baseline it shows change, not on an unchanged re-save', async t => {
+  const { act, store, engine, setContext } = setup(t);
+  const staleOf = async kind => (await engine.state()).metadata.exports.findLast(entry => entry.kind === kind).stale;
+  await act('source.save', source);
+  await act('requirement.save', { requirement: { ...requirement, solutionDisposition: 'gap-dev', scopeDisposition: 'included', openQuestions: [] }, reviewed: true, clauseIds: ['SRC-1/C-1'] });
+  await act('baseline.create', { label: '분석 검토 1' });
+  const finding = { id: 'F-1', title: '근거 확인', severity: 'blocking', disposition: 'open', evidence: '' };
+  await act('audit.save', finding);
+  await act('export.create', { kind: 'audit' });
+  await act('export.create', { kind: 'sheets' });
+  assert.equal(await staleOf('audit'), false);
+
+  await act('audit.save', finding);
+  assert.equal(await staleOf('audit'), false, 'an unchanged re-save only moves updatedAt, which the report does not show');
+
+  await act('audit.save', { ...finding, disposition: 'resolved', evidence: '검토 문서 R-1 3절' });
+  assert.equal(await staleOf('audit'), true, 'the report printed the finding as open');
+  assert.equal(await staleOf('sheets'), false, 'findings are not an input of the other exports');
+
+  await act('export.create', { kind: 'audit' });
+  assert.equal(await staleOf('audit'), false);
+  await act('baseline.create', { label: '분석 검토 2' });
+  assert.equal(await staleOf('audit'), true, 'the report named the previous baseline');
+  assert.equal(await staleOf('sheets'), false);
+
+  await act('export.create', { kind: 'audit' });
+  await act('requirement.save', { requirement: store.read().backlog.businessRequirements[0], reviewed: false });
+  assert.equal(await staleOf('audit'), true, 'the report printed the baseline as matching the current content');
+
+  await act('requirement.save', { requirement: store.read().backlog.businessRequirements[0], reviewed: true });
+  await act('export.create', { kind: 'audit' });
+  assert.equal(await staleOf('audit'), false);
+  setContext({ ...context, snapshotDigest: 'context-two' });
+  assert.equal(await staleOf('audit'), true);
+  await act('export.create', { kind: 'audit' });
+  assert.match(engine.artifact(store.read().metadata.exports.findLast(entry => entry.kind === 'audit').id).content, /현재 내용 일치: false/);
+  setContext(context);
+  assert.equal(await staleOf('audit'), true, 'the report printed the content as not matching, which is no longer so');
+  await act('export.create', { kind: 'audit' });
+  assert.equal(await staleOf('audit'), false);
+
+  const observation = { id: 'F-2', title: '관찰 기록', severity: 'observation', disposition: 'open' };
+  await act('audit.save', { ...observation, evidence: '' });
+  await act('export.create', { kind: 'audit' });
+  await act('audit.save', observation);
+  assert.equal(await staleOf('audit'), false, 'omitted and empty evidence both print as unregistered');
+
+  store.transact(store.read().revision, draft => { delete draft.metadata.exports.findLast(entry => entry.kind === 'audit').inputAuditHash; });
+  assert.equal(await staleOf('audit'), true, 'an audit export recorded before its inputs were hashed cannot be shown as current');
+});
+
 test('private artifact content permits patterns while malformed historical records remain invalid', t => {
   const metadata = setup(t).store.read().metadata;
   const content = 'person@example.invalid';
