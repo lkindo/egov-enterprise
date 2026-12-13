@@ -287,7 +287,6 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
         {validation.errors.dgstfnCn ? (
           <p {...validation.messageProps('dgstfnCn')} className="text-xs font-bold text-destructive-emphasis" />
         ) : null}
-        {error && <p role="alert" className="text-sm text-destructive-emphasis">{error}</p>}
         <div className="flex justify-end">
           {/*
             라벨을 '만족도 등록' 으로 한정한다. 이 위젯은 게시글 상세(BoardDetailClient)에서
@@ -306,6 +305,8 @@ export default function SatisfactionSection({ bbsId, pstSn, acceptsNewRatings = 
         </div>
       </form>
       )}
+      {/* 등록 실패와 삭제 실패를 함께 알린다 — 새 평가를 받지 않아 폼이 없을 때도 삭제 실패가 보이게 폼 밖에 둔다. */}
+      {error && <p role="alert" className="mb-4 text-sm text-destructive-emphasis">{error}</p>}
 
       {listPending ? (
         <div role="status" className="flex justify-center py-8">

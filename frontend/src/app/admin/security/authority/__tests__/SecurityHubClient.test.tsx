@@ -591,6 +591,20 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(screen.getByRole('checkbox', { name: /설문 담당/ })).toBeChecked();
   });
 
+  it('사용자 그룹 저장이 409 로 거부되면 배정을 다시 읽어 옛 버전으로 다시 저장하지 못하게 하고 최신 정보 적용을 안내한다', async () => {
+    saveUserGroups.mockRejectedValueOnce(Object.assign(new Error('다른 관리자가 먼저 배정을 바꿨습니다.'), { response: { status: 409 } }));
+    await openMembership();
+    const readsBefore = mocks.getMemberships.mock.calls.length;
+    mocks.getMemberships.mockResolvedValue({ ...membership, version: 'member-v2' });
+    await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
+    await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
+
+    await waitFor(() => expect(screen.getByText('배정 정보가 변경되었습니다. 최신 정보를 적용한 뒤 다시 편집하세요.')).toBeInTheDocument());
+    expect(mocks.getMemberships.mock.calls.length).toBeGreaterThan(readsBefore);
+    expect(screen.getByRole('button', { name: '사용자 그룹 저장' })).toBeDisabled();
+    expect(saveUserGroups).toHaveBeenCalledTimes(1);
+  });
+
   it('할당된 사용자가 있으면 그룹 삭제 실패를 알리고 선택을 유지한다', async () => {
     deleteGroup.mockRejectedValue(new Error('사용 중인 자원입니다.'));
     // [2026-10-05] '그룹 삭제'는 저장 막대가 아니라 기본 정보 탭 아래 위험 영역에 있다.

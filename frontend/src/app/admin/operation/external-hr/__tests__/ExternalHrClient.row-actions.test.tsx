@@ -169,6 +169,37 @@ describe('ExternalHrClient 행 액션', () => {
     expect(mocks.toast).toHaveBeenCalledWith('외부인사 정보를 수정했습니다.', 'success');
   });
 
+  it('수정 저장이 409 로 거부되면 서버 사유를 그대로 알리고 목록을 다시 읽는다 — 고정 문구로는 옛 버전 저장을 되풀이한다', async () => {
+    const stale = '다른 사용자가 먼저 수정했습니다. 저장하지 않았으니 최신 내용을 다시 불러온 뒤 고쳐 주세요.';
+    mocks.updateExternalHr.mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { message: stale } } });
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
+    fireEvent.click(await screen.findByRole('button', { name: '홍길동 수정' }));
+    const scope = within(await screen.findByRole('region', { name: '외부 인사 정보 수정' }));
+    const listReadsBefore = mocks.getExternalHrList.mock.calls.length;
+
+    fireEvent.change(scope.getByRole('textbox', { name: /^성명/ }), { target: { value: '홍길순' } });
+    fireEvent.click(scope.getByRole('button', { name: '수정 저장' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(stale, 'error'));
+    expect(mocks.toast).not.toHaveBeenCalledWith('수정 중 오류가 발생했습니다.', 'error');
+    await waitFor(() => expect(mocks.getExternalHrList.mock.calls.length).toBeGreaterThan(listReadsBefore));
+  });
+
+  it('수정 저장이 그 밖의 이유(5xx)로 실패하면 서버 원문 대신 고정 문구로 알리고 목록을 다시 읽지 않는다', async () => {
+    mocks.updateExternalHr.mockRejectedValueOnce({ isAxiosError: true, response: { status: 500, data: { message: 'internal' } } });
+    renderWithClient(<ExternalHrClient initialPage={pageOf(HR)} />);
+    fireEvent.click(await screen.findByRole('button', { name: '홍길동 수정' }));
+    const scope = within(await screen.findByRole('region', { name: '외부 인사 정보 수정' }));
+    await waitFor(() => expect(mocks.getExternalHrList).toHaveBeenCalled());
+    const listReadsBefore = mocks.getExternalHrList.mock.calls.length;
+
+    fireEvent.click(scope.getByRole('button', { name: '수정 저장' }));
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('수정 중 오류가 발생했습니다.', 'error'));
+    expect(mocks.toast).not.toHaveBeenCalledWith('internal', 'error');
+    expect(mocks.getExternalHrList.mock.calls.length).toBe(listReadsBefore);
+  });
+
   it('빈 칸이 많은 행도 이름만 고쳐 저장된다 — 등록 필수 규칙을 수정에 강제하지 않는다', async () => {
     mocks.getExternalHrList.mockResolvedValue(pageOf(SPARSE_HR));
     mocks.getExternalHr.mockResolvedValue(SPARSE_HR);

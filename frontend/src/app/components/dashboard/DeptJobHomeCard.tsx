@@ -26,6 +26,8 @@ export function DeptJobHomeCard() {
     retry: false,
     // 홈에 들어올 때마다 다시 센다 — 담당 업무는 부서 업무 화면의 등록·수정·삭제와 다른 사람의 담당 지정으로 바뀌고, 그쪽은 이 키를 무효화하지 않는다.
     staleTime: 0,
+    // 홈 카드의 보조 조회다 — 첫 5xx 도 오류 경계로 올리지 않고 카드 안에서 '조회 실패'로 말한다.
+    throwOnError: false,
   });
   const value = useSummaryValue(jobs, jobs.data?.total);
   return (

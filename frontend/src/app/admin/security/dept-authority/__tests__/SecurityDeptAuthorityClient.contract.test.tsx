@@ -174,4 +174,18 @@ describe('department multi-group assignment', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('명부가 변경되었습니다.', 'error'));
     expect(screen.getByRole('checkbox', { name: /사용자 가/ })).toBeChecked();
   });
+  it('적용이 409 로 거부되면 명부를 다시 읽어 옛 버전으로 다시 적용하지 못하게 하고 최신 명부 적용을 안내한다', async () => {
+    updateDepartmentMemberships.mockRejectedValueOnce(Object.assign(new Error('구성원이나 배정이 바뀌었습니다.'), { response: { status: 409 } }));
+    await setup();
+    const readsBefore = mocks.getDepartmentMemberships.mock.calls.length;
+    mocks.getDepartmentMemberships.mockResolvedValue({ ...snapshot, version: 'd3' });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
+    await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
+
+    await waitFor(() => expect(screen.getByText('구성원이나 배정 정보가 변경되었습니다. 최신 명부를 적용한 뒤 다시 선택하세요.')).toBeInTheDocument());
+    expect(mocks.getDepartmentMemberships.mock.calls.length).toBeGreaterThan(readsBefore);
+    expect(screen.getByRole('button', { name: '선택한 1명에게 적용' })).toBeDisabled();
+    expect(updateDepartmentMemberships).toHaveBeenCalledTimes(1);
+  });
 });

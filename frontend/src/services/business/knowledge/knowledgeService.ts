@@ -64,6 +64,8 @@ export interface KnowledgeDto {
   pinned?: boolean | null;
   /** 상단 고정 종료일(yyyyMMdd). 지금 고정 중일 때만 온다. */
   upendFixEndYmd?: string | null;
+  /** 게시글 사용 여부(BoardDto.useYn). 'N' 은 지운 글이며 조회 대행 권한자에게만 온다. */
+  useYn?: string;
 }
 
 

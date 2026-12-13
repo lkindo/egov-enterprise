@@ -21,6 +21,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useDirtyCloseGuard } from '@/hooks/useDirtyCloseGuard';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -377,7 +378,15 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
       if (form.applyServerErrors(error)) {
         serverErrorAfterUnlockRef.current = error;
       } else {
-        toast(editing ? '수정 중 오류가 발생했습니다.' : '등록 중 오류가 발생했습니다.', 'error');
+        // 409 는 서버 사유를 그대로 보인다 — '다른 사용자가 먼저 수정했습니다 … 다시 불러온 뒤 고쳐 주세요' 가 고정 문구에 묻히면
+        //   같은 옛 버전으로 저장을 되풀이하게 된다. 목록도 다시 읽어, 창을 닫고 다시 열 때 최신 버전으로 열리게 한다.
+        //   그 밖의 실패(5xx 등)는 서버 원문을 사용자 문장으로 쓰지 않는다.
+        if (isConflictError(error)) {
+          toast(extractErrorMessage(error, '다른 사용자가 먼저 바꿨습니다. 창을 닫고 다시 열어 최신 내용으로 고쳐 주세요.'), 'error');
+          void queryClient.invalidateQueries({ queryKey: operationKeys.externalHrRoot });
+        } else {
+          toast(editing ? '수정 중 오류가 발생했습니다.' : '등록 중 오류가 발생했습니다.', 'error');
+        }
       }
     } finally {
       registerSubmitLock.current = false;

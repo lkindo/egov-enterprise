@@ -9,6 +9,7 @@ import type { AuthorizationGroupSummary, AuthorizationMembership } from '@/lib/a
 import { authorizationAdminService } from '@/services/foundation/system/AuthorizationAdminService';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { AuthorizationEffectivePermissions } from './AuthorizationEffectivePermissions';
@@ -45,7 +46,12 @@ export function AuthorizationMembershipEditor({ snapshot, groups, refreshing, on
       toast('사용자의 권한 그룹을 저장했습니다.', 'success');
       notifyAuthorizationChanged();
       await onRefresh();
-    } catch (error) { toast(extractErrorMessage(error, '사용자 그룹을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error'); }
+    } catch (error) {
+      toast(extractErrorMessage(error, '사용자 그룹을 저장하지 못했습니다. 최신 정보를 확인해 주세요.'), 'error');
+      // 409 는 다른 관리자가 먼저 바꾼 것이다 — 배정을 다시 읽으면 기준 버전이 바뀌어 저장이 막히고 '최신 정보 적용' 안내가 보인다.
+      //   다시 읽기가 끝날 때까지 잠금을 쥔다. 먼저 풀면 그 사이 누른 저장이 옛 버전을 또 보낸다.
+      if (isConflictError(error)) await onRefresh().catch(() => undefined);
+    }
     finally { pendingRef.current = false; setPending(false); }
   };
   const reload = () => {

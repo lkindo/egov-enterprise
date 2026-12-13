@@ -208,7 +208,8 @@ export default function InstitutionCodeClient({
             : "border-border bg-muted text-muted-foreground"
         )}>
           <span className={cn("size-1.5 rounded-full", item.ablYn === '0' ? "bg-success" : "bg-muted-foreground")} aria-hidden="true" />
-          {item.ablYn === '0' ? '사용 중' : '폐지'}
+          {/* 원장 값은 '0' 사용 중, '1' 폐지다. 그 밖의 값(빈 값 포함)을 폐지로 단정하지 않는다. */}
+          {item.ablYn === '0' ? '사용 중' : item.ablYn === '1' ? '폐지' : '확인 필요'}
         </span>
       ),
       className: 'w-24'

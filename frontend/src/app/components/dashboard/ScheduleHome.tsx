@@ -34,6 +34,8 @@ export function ScheduleTodayCard() {
     queryKey: scheduleHomeKey(user?.id, yearMonth),
     queryFn: () => getDeptScheduleMonthList({ yearMonth }),
     retry: false,
+    // 홈 카드의 보조 조회다 — 첫 5xx 도 오류 경계로 올리지 않고 카드 안에서 '조회 실패'로 말한다.
+    throwOnError: false,
   });
   const todays = (schedules.data ?? []).filter(schedule => coversDay(schedule, today));
   const value = useSummaryValue(schedules, schedules.data ? todays.length : null);

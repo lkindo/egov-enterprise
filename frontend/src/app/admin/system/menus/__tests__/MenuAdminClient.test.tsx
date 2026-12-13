@@ -6,6 +6,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { handOffMenuFocus, handOffScreen } from '@/lib/navigation/target-handoff';
 import { UnsavedChangesProvider } from '@/contexts/UnsavedChangesContext';
 import { pageInProjection } from '@/test-utils/projection';
+import { menuKeys } from '@/queries/menu-keys';
 
 // 기능 예시(모두 충족 판정·별칭·쪽지함 등)에 기대는 시험은 그 화면이 투영으로 빠진 생성물에서 등록하지 않는다 — page 파일이 원장에 있고 실제로 없을 때다(원본에서는 그대로다).
 
@@ -886,6 +887,22 @@ describe('저장 — 한 번에, 버전 확인, 중복 실행 차단', () => {
     expect(rowButton('결재함')).toHaveAttribute('aria-current', 'true');
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(mocks.matrix).toHaveBeenCalledTimes(2));
+  });
+
+  it('저장에 성공하면 머리글·사이드바·권한별 메뉴 화면이 읽는 메뉴 캐시를 무효화한다 — 화면 새로 고침은 그 캐시를 다시 읽지 않는다', async () => {
+    mocks.save.mockResolvedValueOnce(structure(MENUS, 'v2'));
+    const { client } = await renderClient();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    await waitFor(() => expect(mocks.matrix).toHaveBeenCalledTimes(1));
+    fireEvent.click(rowButton('결재함'));
+    fireEvent.keyDown(rowButton('결재함'), { key: 'ArrowDown', altKey: true });
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('메뉴 구조를 저장했습니다.', 'success'));
+    const invalidated = invalidate.mock.calls.map(([filters]) => JSON.stringify(filters?.queryKey));
+    expect(invalidated).toEqual(expect.arrayContaining(
+      [menuKeys.all, menuKeys.menuTreeRoot, menuKeys.adminMenusAll].map((key) => JSON.stringify(key)),
+    ));
   });
 
   it('저장 확인 대화상자는 요약 문장과 함께 저장할 변경 목록을 보인다', async () => {

@@ -114,7 +114,8 @@ export default function DurableJobsClient() {
       className: 'w-24',
     },
     { header: '시도 횟수', accessor: (row) => (row.attempts ?? '-'), className: 'w-20' },
-    { header: '다음 시도', accessor: (row) => <span className="font-mono text-xs tabular-nums">{formatDateTime(row.availableAt)}</span>, className: 'w-44' },
+    // 다음 시도는 처리를 기다리는 작업(대기·재시도 대기)에만 있다. 끝난 작업에도 마지막 예약 시각이 남지만 다시 돌지 않는다.
+    { header: '다음 시도', accessor: (row) => <span className="font-mono text-xs tabular-nums">{row.status === 'PENDING' || row.status === 'RETRY' ? formatDateTime(row.availableAt) : '-'}</span>, className: 'w-44' },
     { header: '완료', accessor: (row) => <span className="font-mono text-xs tabular-nums">{formatDateTime(row.completedAt)}</span>, className: 'w-44' },
     ...(canRetry ? [{
       header: '처리',

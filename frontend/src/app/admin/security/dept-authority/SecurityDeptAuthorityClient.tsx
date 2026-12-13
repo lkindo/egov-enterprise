@@ -17,6 +17,7 @@ import { WorkListPage } from '@/app/components/patterns/work-list-page';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -96,6 +97,9 @@ export function DepartmentMembershipEditor({ snapshot, groups, refreshing, onRef
       const fieldErrors = extractFieldErrors(error);
       if (fieldErrors) validation.setFormErrors(fieldErrors);
       toast(extractErrorMessage(error, '부서 그룹 배정을 변경하지 못했습니다. 최신 명부를 확인해 주세요.'), 'error');
+      // 409 는 그사이 구성원이나 배정이 바뀐 것이다 — 명부를 다시 읽으면 기준 버전이 바뀌어 적용이 막히고 '최신 명부 적용' 안내가 보인다.
+      //   다시 읽기가 끝날 때까지 잠금을 쥔다. 먼저 풀면 그 사이 누른 적용이 옛 버전을 또 보낸다.
+      if (isConflictError(error)) await onRefresh().catch(() => undefined);
     }
     finally { pendingRef.current = false; setPending(false); }
   };

@@ -72,12 +72,27 @@ describe('DurableJobsClient', () => {
   });
 
   it('원장의 시각은 이미 한국 시각이라 그대로 보인다(시간을 더하지 않는다)', async () => {
+    mocks.getDurableJobs.mockResolvedValue({
+      list: [
+        { id: '41', type: 'MAIL_DELIVERY', status: 'RETRY', attempts: 2, availableAt: '2026-10-01T01:00:00', completedAt: null, retryable: false },
+        JOBS.list[1],
+      ],
+      total: 2,
+      totalPages: 1,
+    });
     renderClient();
-    expect(await screen.findByText('알림 전달')).toBeInTheDocument();
-    expect(screen.getAllByText('2026-10-01 01:00:00')).toHaveLength(2);
+    expect(await screen.findByText('메일 발송')).toBeInTheDocument();
+    expect(screen.getByText('2026-10-01 01:00:00')).toBeInTheDocument();
     expect(screen.getByText('2026-10-01 01:00:05')).toBeInTheDocument();
     expect(screen.queryByText('2026-10-01 10:00:00')).toBeNull();
     expect(screen.queryByText('2026-10-01 10:00:05')).toBeNull();
+  });
+
+  it('다음 시도는 처리를 기다리는 작업에만 보인다 — 실패·완료한 작업에 남은 마지막 예약 시각은 다시 돈다는 뜻이 아니다', async () => {
+    renderClient();
+    expect(await screen.findByText('알림 전달')).toBeInTheDocument();
+    expect(screen.queryByText('2026-10-01 01:00:00')).toBeNull();
+    expect(screen.getByText('2026-10-01 01:00:05')).toBeInTheDocument();
   });
 
   it('주소를 지운 메일 실패처럼 서버가 재처리 불가로 판정한 작업에는 단추 대신 새로 보내라고 말한다', async () => {

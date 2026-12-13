@@ -22,6 +22,7 @@ import { canPermission } from '@/lib/auth/permissions';
 import { canEditConfiguredBoard } from '@/lib/auth/board-edit-permissions';
 import { boardMasterQueryOptions } from '@/queries/board-master-query-options';
 import { boardPostKeys } from '@/queries/board-post-keys';
+import { invalidateBoardPostLists } from '@/queries/board-post-list-invalidation';
 import { boardUploadLimits } from '@/lib/attachments/server-upload-limits';
 import { fileService } from '@/services/foundation/file/FileService';
 import { knowledgeService } from '@/services/business/knowledge/knowledgeService';
@@ -78,7 +79,9 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
   });
 
   const { data: boardMeta, isError: isBoardMetaError, refetch: refetchBoardMeta } = useQuery(boardMasterQueryOptions.meta(bbsId ?? ''));
-  const canWrite = canEditConfiguredBoard(user, boardMeta) && (activeRecordId
+  // 지운 글은 조회 대행 권한자가 주소로 열 수는 있지만 서버가 저장을 '없는 글'로 거부한다 — 입력을 잠그고 그 이유를 말한다.
+  const deletedPost = Boolean(activeRecordId) && initialData?.useYn === 'N';
+  const canWrite = !deletedPost && canEditConfiguredBoard(user, boardMeta) && (activeRecordId
     ? canPermission(user, 'BOARD_UPDATE') && (canPermission(user, 'BOARD_UPDATE_ALL')
       || Boolean(user?.esntlId && initialData?.userId === user.esntlId))
     : canPermission(user, 'BOARD_CREATE'));
@@ -224,7 +227,8 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
         ? await saveBoardArticleWithFiles(formData)
         : await saveBoardArticle(null, formData);
       if (result.success) {
-        queryClient.invalidateQueries({ queryKey: boardPostKeys.lists(bbsId) });
+        // 이 글을 그리는 목록 모두 — 이용 목록만 무효화하면 운영 게시물 탭·지식 허브·커뮤니티 모아보기에 옛 제목이나 빠진 글이 남는다.
+        invalidateBoardPostLists(queryClient, bbsId);
         const refreshes: Promise<unknown>[] = [];
         if (activePstSn) {
           const detailKey = boardPostKeys.detail(bbsId, activePstSn);
@@ -304,7 +308,8 @@ export function BoardRegistClient({ initialData, bbsId, pstSn }: BoardRegistClie
           <p>게시글 작성 권한을 확인하지 못했습니다. 입력 내용은 유지됩니다.</p>
           <Button type="button" variant="outline" onClick={() => { void refetchBoardMeta(); }}>권한 다시 확인</Button>
         </div> : !canWrite && <p role="status" className="text-sm text-muted-foreground">
-          {boardMeta ? '이 게시판에 글을 쓰거나 수정할 권한이 없습니다. 필요한 권한은 관리자에게 문의해 주세요.' : '게시글 작성 권한을 확인하고 있습니다.'}
+          {deletedPost ? '삭제된 게시글은 고칠 수 없습니다.'
+            : boardMeta ? '이 게시판에 글을 쓰거나 수정할 권한이 없습니다. 필요한 권한은 관리자에게 문의해 주세요.' : '게시글 작성 권한을 확인하고 있습니다.'}
         </p>}
         <form noValidate onSubmit={(event) => { void form.handleSubmit(onSubmit)(event); }} className="space-y-4">
           {/* fieldset 은 disabled 잠금을 안쪽 칸에 물려주려고 둔다. 자식 사이 간격은 여기서 준다(contents 면 form 의 space-y 가 닿지 않는다).

@@ -114,7 +114,11 @@ export function useUserOrgWriteActions({
         title: '사용자 삭제', variant: 'destructive', confirmText: '삭제',
         message: `'${targetName}(${selectedItemId})' 사용자의 계정과 접근 권한을 영구히 삭제합니다. ${USER_DELETE_CONSEQUENCE}`,
       });
-      if (ok) { await userAdminService.deleteUser(selectedItemId as string); toast(`'${targetName}' 사용자를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchUsers(); }
+      if (ok) {
+        await userAdminService.deleteUser(selectedItemId as string); toast(`'${targetName}' 사용자를 삭제했습니다.`, 'success'); setSelectedItemId(null); refetchUsers();
+        // 부서 상세의 소속 인원도 지운 사용자를 세고 있다.
+        void queryClient.invalidateQueries({ queryKey: userOrgKeys.deptMembers.all });
+      }
     } catch (error) { toast(failureMessage(error, '사용자 삭제 중 오류가 발생했습니다.'), 'error'); }
     finally { finishNonFormAction(operation); }
   };
@@ -159,7 +163,7 @@ export function useUserOrgWriteActions({
       if (ok) {
         const res = await bulkDeleteUsersAction(userItems.map(u => u.userId));
         toast(res.message, res.success ? 'success' : 'error');
-        if (res.success) refetchUsers();
+        if (res.success) { refetchUsers(); void queryClient.invalidateQueries({ queryKey: userOrgKeys.deptMembers.all }); }
       }
     } catch (error) { toast(failureMessage(error, '일괄 삭제 중 오류가 발생했습니다.'), 'error'); }
     finally { finishNonFormAction(operation); }
@@ -184,7 +188,11 @@ export function useUserOrgWriteActions({
     try {
       const res = await bulkMoveUserDeptAction(selectedBulkItems.map(u => u.userId), targetDeptId);
       toast(res.message, res.success ? 'success' : 'error');
-      if (res.success) { refetchUsers(); void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all }); setIsBulkMoveModalOpen(false); }
+      // 옮긴 사람은 떠난 부서와 들어간 부서의 소속 인원을 함께 바꾼다.
+      if (res.success) {
+        refetchUsers(); void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all });
+        void queryClient.invalidateQueries({ queryKey: userOrgKeys.deptMembers.all }); setIsBulkMoveModalOpen(false);
+      }
     } catch (error) { toast(failureMessage(error, '부서 이동 중 오류가 발생했습니다.'), 'error'); }
     finally { finishNonFormAction(operation); }
   };

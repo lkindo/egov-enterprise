@@ -63,10 +63,11 @@ export function UserOrgToolbarActions({ rowRange, refreshing }: {
       variant="outline"
       size="sm"
       // 무인자 invalidateQueries() 는 메뉴·알림 등 이 화면과 무관한 캐시까지
-      // 전부 재요청시킨다 — 이 화면이 쓰는 두 키로 좁힌다(감사 P2).
+      // 전부 재요청시킨다 — 이 화면이 쓰는 키(사용자·부서·부서 소속 인원)로 좁힌다(감사 P2).
       onClick={() => {
         queryClient.invalidateQueries({ queryKey: userOrgKeys.users.all });
         queryClient.invalidateQueries({ queryKey: userOrgKeys.depts.all });
+        queryClient.invalidateQueries({ queryKey: userOrgKeys.deptMembers.all });
       }}
       className="gap-1.5"
     >

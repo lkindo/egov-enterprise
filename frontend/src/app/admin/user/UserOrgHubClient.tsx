@@ -238,6 +238,8 @@ export default function UserOrgHubClient({
         toast('사용자 정보가 수정되었습니다.', 'success');
       }
       refetchUsers(); queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all }); setIsUserModalOpen(false);
+      // 등록·소속 변경은 부서 상세의 소속 인원도 바꾼다.
+      void queryClient.invalidateQueries({ queryKey: userOrgKeys.deptMembers.all });
     } catch (error) {
       if (extractFieldErrors(error)) throw error;
       if (isConflictError(error)) void queryClient.invalidateQueries({ queryKey: userOrgKeys.userDetail.all });

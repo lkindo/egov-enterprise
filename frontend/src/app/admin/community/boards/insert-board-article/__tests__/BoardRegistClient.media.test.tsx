@@ -30,7 +30,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ back: mocks.back, replace: mocks.replace }),
 }));
-vi.mock('@/queries/board-master-query-options', () => ({ boardMasterQueryOptions: {
+// 키(boardMasterKeys)는 원본을 쓴다 — 저장 뒤 목록 무효화가 운영 게시물 탭 키를 만든다.
+vi.mock('@/queries/board-master-query-options', async (importOriginal) => ({ ...(await importOriginal<typeof import('@/queries/board-master-query-options')>()), boardMasterQueryOptions: {
   meta: () => ({ queryKey: ['board-media-meta'], initialData: mocks.meta, staleTime: Infinity,
     queryFn: async () => mocks.meta }),
 } }));
