@@ -10,7 +10,7 @@ import {
   BACKUP_SET_FILES, CHECKSUM_FILE, CORE_TABLES, DEFAULT_MIGRATIONS, DRILL_CHECKS, LEDGER_FUNCTION, RESTORE_FLAGS, RUNBOOK,
   SCHEMA_VERSION_SQL, TABLE_COUNT_SQL, compareAttachments, compareTableCounts, flywayOrder, judgeAuditLedger,
   parseChecksums, parseFileListing, parseLedgerTriggers, parseManifest, parseTableCounts, postgresImage, readMigrations,
-  runbookDrillChecks,
+  resultPath, runbookDrillChecks,
 } from './restore-drill.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -160,6 +160,60 @@ test('정합 백업 스크립트와 스케줄 템플릿은 비밀 기본값 없�
       assert.match(content, /\/bin\/bash \/\S+\/scripts\/backup-consistent\.sh/u, `${rel} 이 스크립트를 직접 실행한다`);
     }
   }
+});
+
+// 필수값 검사까지만 돌리므로 도커 없이 끝난다. Windows 에서는 WSL 대신 Git Bash 로 부른다.
+test('MFA 활성 키 ID 가 비면 키링 없는 배포의 방법을 말하고 멈추며, 명시값 none 은 받는다', () => {
+  const gitBash = 'C:\\Program Files\\Git\\bin\\bash.exe';
+  const bash = process.platform === 'win32' && existsSync(gitBash) ? gitBash : 'bash';
+  const env = { ...process.env, DB_URL: 'jdbc:postgresql://db:5432/egovdb',
+    API_IMAGE_REF: `registry.example/egov/api@sha256:${'a'.repeat(64)}`,
+    FRONTEND_IMAGE_REF: `registry.example/egov/frontend@sha256:${'a'.repeat(64)}`,
+    ALGORITHM_KEY_ID: 'kms-key-v3', RRNO_ACTIVE_KEY_ID: 'rrno-v1' };
+  for (const name of ['MFA_ACTIVE_KEY_ID', 'JWT_SIGNING_ACTIVE_KID', 'BACKUP_DEPLOY_ENV_FILE', 'BACKUP_DEPLOY_STATE', 'DEPLOY_COMPOSE_OVERLAY']) {
+    delete env[name];
+  }
+  const run = extra => spawnSync(bash, [path.join(ROOT, 'scripts/backup-consistent.sh'), '--dry-run'],
+    { encoding: 'utf8', env: { ...env, ...extra } });
+
+  const missing = run({});
+  assert.equal(missing.error, undefined, `bash 를 실행할 수 없다: ${missing.error?.message}`);
+  assert.notEqual(missing.status, 0);
+  assert.match(missing.stderr, /MFA_ACTIVE_KEY_ID: .*backup\.env 에 MFA_ACTIVE_KEY_ID=none[^\n]*deploy\.env 에는 넣지 않습니다/u);
+  // 빈 값도 미설정과 같다 — 키링 없는 배포는 빈 값이 아니라 none 으로 밝힌다.
+  const empty = run({ MFA_ACTIVE_KEY_ID: '' });
+  assert.notEqual(empty.status, 0);
+  assert.match(empty.stderr, /MFA_ACTIVE_KEY_ID: /u);
+
+  // none 은 MFA 검사를 지나 다음 필수값(JWT 활성 kid)에서 멈춘다.
+  const keyringless = run({ MFA_ACTIVE_KEY_ID: 'none' });
+  assert.notEqual(keyringless.status, 0);
+  assert.doesNotMatch(keyringless.stderr, /MFA_ACTIVE_KEY_ID/u);
+  assert.match(keyringless.stderr, /JWT_SIGNING_ACTIVE_KID: /u);
+});
+
+test('복원 훈련 결과는 --output-dir 아래 실행마다 새 경로이고, --output 과 함께 주면 시작하지 않는다', () => {
+  const dir = path.resolve('drill-results');
+  assert.equal(resultPath({ 'output-dir': dir }, 'run-a'), path.join(dir, 'restore-drill-run-a', 'result.json'));
+  assert.notEqual(resultPath({ 'output-dir': dir }, 'run-a'), resultPath({ 'output-dir': dir }, 'run-b'));
+  assert.equal(resultPath({}, 'run-a'), path.join(ROOT, '.agent', 'temp', 'restore-drill-run-a', 'result.json'));
+  assert.equal(resultPath({ output: 'fixed/result.json' }, 'run-a'), path.resolve('fixed/result.json'));
+
+  // 검사가 빠지면 훈련이 시작돼 상대 경로에 결과를 쓰므로, 저장소가 아닌 빈 임시 폴더에서 부른다.
+  const scratch = mkdtempSync(path.join(tmpdir(), 'restore-drill-args-'));
+  try {
+    const both = spawnSync(process.execPath, [path.join(ROOT, 'scripts/restore-drill.mjs'),
+      '--backup-dir', 'backup', '--output', 'result.json', '--output-dir', 'results'], { encoding: 'utf8', cwd: scratch });
+    assert.equal(both.status, 2, both.stderr);
+    assert.match(both.stderr, /--output 과 --output-dir 중 하나만/u);
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+
+  // 결과 파일은 덮어쓰지 않으므로(wx) 정기 실행 템플릿이 고정 파일을 주면 두 번째 실행부터 실패한다.
+  const service = readFileSync(path.join(ROOT, 'config/backup/templates/egov-restore-drill.service'), 'utf8');
+  assert.match(service, /--output-dir "\$\{DRILL_RESULT_DIR\}"/u);
+  assert.doesNotMatch(service, /--output "/u);
 });
 
 

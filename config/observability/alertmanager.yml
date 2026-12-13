@@ -34,11 +34,14 @@ route:
       repeat_interval: 1h
 
 inhibit_rules:
-  # 동일 application 에서 critical 경보가 이미 울리면 warning 경보를 억제한다.
+  # 동일 application 에서 critical 경보가 이미 울리면 그 장애의 증상인 warning(풀 대기·응답 지연)만 억제한다.
+  #   다른 warning(요청 제한·로그인 실패·첨부 무결성·내구 작업·비동기 실행기)은 원인이 따로라 장애 중에도 알린다 —
+  #   모든 warning 을 억제하면 5xx 장애 동안 로그인 실패 급증 같은 보안 신호가 조용해진다.
   - source_matchers:
       - severity = "critical"
     target_matchers:
       - severity = "warning"
+      - alertname =~ "EgovDbConnectionPoolPendingHigh|EgovApiLatencyHigh"
     equal:
       - application
 

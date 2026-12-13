@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { AxiosHeaders } from 'axios';
 
 import { logErrorSafely, summarizeError } from '../safe-error-log';
 import { keepInProjection } from '@/test-utils/projection';
@@ -41,6 +42,26 @@ describe('summarizeError — 요청 파라미터를 담지 않는다', () => {
     for (const secret of ['홍길동', 'searchWrd', 'searchCnd', 'Bearer', 'secret-token', 'BBSMSTR']) {
       expect(serialized).not.toContain(secret);
     }
+  });
+
+  it('응답 헤더에서는 형식이 맞는 x-trace-id 하나만 옮긴다', () => {
+    const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
+    const withHeaders = (headers: unknown) => ({ ...axiosLike, response: { ...axiosLike.response, headers } });
+
+    // 직렬화된 평범한 객체와 axios 의 AxiosHeaders 둘 다, 헤더 이름의 대소문자와 무관하게 읽는다.
+    expect(summarizeError(withHeaders({ 'x-trace-id': traceId, 'set-cookie': ['session=secret'] })).traceId).toBe(traceId);
+    expect(summarizeError(withHeaders({ 'X-Trace-Id': traceId })).traceId).toBe(traceId);
+    expect(summarizeError(withHeaders(new AxiosHeaders({ 'X-Trace-Id': traceId }))).traceId).toBe(traceId);
+
+    const serialized = JSON.stringify(summarizeError(withHeaders({ 'x-trace-id': traceId, 'set-cookie': ['session=secret'] })));
+    expect(serialized).not.toContain('session=secret');
+    expect(serialized).not.toContain('set-cookie');
+
+    // 형식이 다르면(줄바꿈으로 로그 줄을 꾸미는 값 포함) 담지 않는다.
+    for (const forged of [`${traceId}\nERROR forged`, traceId.toUpperCase(), 'trace-1', '']) {
+      expect(summarizeError(withHeaders({ 'x-trace-id': forged }))).not.toHaveProperty('traceId');
+    }
+    expect(summarizeError(axiosLike)).not.toHaveProperty('traceId');
   });
 
   it('평범한 Error 도 안전하게 다룬다', () => {
