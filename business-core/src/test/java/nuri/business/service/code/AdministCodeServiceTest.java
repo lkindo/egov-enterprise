@@ -375,6 +375,8 @@ class AdministCodeServiceTest {
         assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
         assertThat(error.getMessage()).isEqualTo(message);
         verify(administCodeRepository, never()).insert(any());
+        // 실제 저장소의 existsById(null) 은 500 이다 — mock 은 false 를 돌려 그 경로를 가리므로 부르지 않았는지 본다.
+        verify(administCodeRepository, never()).existsById(org.mockito.ArgumentMatchers.isNull());
     }
 
     @Test
@@ -394,6 +396,13 @@ class AdministCodeServiceTest {
         BusinessException missing = assertThrows(BusinessException.class,
                 () -> administCodeService.createAdministCode(orphan, "admin"));
         assertThat(missing.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
+
+        // 코드 검사도 상위 판정 뒤다 — 빈 코드라도 상위가 없으면 404 다.
+        given(administCodeRepository.existsById("  ")).willReturn(false);
+        AdministCodeDto blankCode = dto("  ", "9999999999");
+        BusinessException blankMissing = assertThrows(BusinessException.class,
+                () -> administCodeService.createAdministCode(blankCode, "admin"));
+        assertThat(blankMissing.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_NOT_FOUND);
         verify(administCodeRepository, never()).insert(any());
     }
 

@@ -62,7 +62,7 @@ public class AdministCodeService {
 
         // 등록은 신규 전용이다(클라이언트가 보낸 문자열 PK). V2_155 의 @Version 으로 새 엔티티는 판별되지만, 중복을 PK
         //   위반(500)이 아니라 이 안내로 알리려고 계층 잠금 안에서 존재를 먼저 확인한 뒤 insert(persist) 한다.
-        //   null 은 조회 자체가 실패(500)하므로 건너뛰고 아래 입력 검사에서 400 으로 거부한다.
+        //   null 은 조회 자체가 실패(500)하므로 건너뛴다 — 상위 판정을 지나면 아래 입력 검사가 400 으로 거부한다.
         if (dto.getAdmdstCd() != null && administCodeRepository.existsById(dto.getAdmdstCd())) {
             throw new BusinessException(CodeErrorCode.DUPLICATE_CODE,
                     "이미 등록된 행정구역 코드입니다: " + dto.getAdmdstCd());
