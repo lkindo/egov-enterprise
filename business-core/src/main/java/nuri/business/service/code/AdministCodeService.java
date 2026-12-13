@@ -58,6 +58,8 @@ public class AdministCodeService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public String createAdministCode(AdministCodeDto dto, String userId) {
         SecurityUtil.assertPermission("ADMCODE_CREATE");
+        assertCode(dto.getAdmdstCd());
+        assertZoneName(dto.getAdmdstZoneNm());
         administCodeRepository.lockHierarchy();
 
         // 등록은 신규 전용이다(클라이언트가 보낸 문자열 PK). V2_155 의 @Version 으로 새 엔티티는 판별되지만, 중복을 PK
@@ -90,6 +92,7 @@ public class AdministCodeService {
                         CodeErrorCode.CODE_NOT_FOUND, "행정구역 코드를 찾을 수 없습니다: " + code));
         // 화면이 읽은 버전과 대조한다 — 다르면 다른 관리자가 먼저 고친 것이다(409, V2_155).
         nuri.foundation.core.util.EntityVersions.assertCurrent(dto.getVersion(), entity.getVersion());
+        assertZoneName(dto.getAdmdstZoneNm());
         assertHierarchy(code, dto.getUpAdmdstCd(), entity.getUpAdmdstCd());
         entity.update(dto.getAdmdstSeCd(), dto.getAdmdstZoneNm(), blankToNull(dto.getUpAdmdstCd()), dto.getUseYn(), userId);
     }
@@ -156,6 +159,27 @@ public class AdministCodeService {
 
     private static String nullToBlank(String value) {
         return value == null ? "" : value;
+    }
+
+    /**
+     * 등록하는 코드는 비어 있지 않고 앞뒤 공백이 없어야 한다. 코드는 문자열 PK 라, 빈 값은 조회 단계에서 500 이 되고 앞뒤 공백을
+     * 붙인 코드는 같은 코드처럼 보이는 다른 행이 된다. 요청 규칙(@NotBlank)으로 두지 않는 것은 수정 요청이 같은 DTO 를 쓰되
+     * 코드를 경로에서 받기 때문이다.
+     */
+    private static void assertCode(String code) {
+        if (code == null || code.isBlank()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "행정구역 코드를 입력해 주세요.");
+        }
+        if (!code.equals(code.strip())) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "행정구역 코드 앞뒤에 공백을 넣을 수 없습니다.");
+        }
+    }
+
+    /** 이름 없는 행정구역은 목록·선택 화면에서 고를 수 없는 빈 행이 된다. */
+    private static void assertZoneName(String zoneName) {
+        if (zoneName == null || zoneName.isBlank()) {
+            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "행정구역명을 입력해 주세요.");
+        }
     }
 
     /**

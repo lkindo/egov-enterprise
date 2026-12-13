@@ -370,7 +370,7 @@ class BannerServiceTest {
         Banner banner1 = Banner.builder().bnrSn(1L).bnrNm("Reflected 1").rfltYn("Y").sortOrdr(1L).build();
         Banner banner2 = Banner.builder().bnrSn(2L).bnrNm("Reflected 2").rfltYn("Y").sortOrdr(2L).build();
 
-        given(bannerRepository.findByRfltYnOrderBySortOrdrAsc("Y")).willReturn(List.of(banner1, banner2));
+        given(bannerRepository.findByRfltYnOrderBySortOrdrAscBnrSnAsc("Y")).willReturn(List.of(banner1, banner2));
 
         // when
         List<BannerDto> result = bannerService.getReflectedBanners();

@@ -63,4 +63,15 @@ class RichTextHtmlSanitizerTest {
                 .doesNotContain("javascript:")
                 .doesNotContain("<img");
     }
+
+    @Test
+    @DisplayName("보이는 글자는 태그·공백·nbsp 를 뺀 평문으로 판정한다")
+    void judgesVisibleTextFromPlainText() {
+        assertThat(RichTextHtmlSanitizer.hasVisibleText("<p>안내</p>")).isTrue();
+        assertThat(RichTextHtmlSanitizer.hasVisibleText("<ul><li>항목</li></ul>")).isTrue();
+        assertThat(RichTextHtmlSanitizer.hasVisibleText("<p></p><br>")).isFalse();
+        assertThat(RichTextHtmlSanitizer.hasVisibleText("<p>&nbsp; </p>")).isFalse();
+        assertThat(RichTextHtmlSanitizer.hasVisibleText("")).isFalse();
+        assertThat(RichTextHtmlSanitizer.hasVisibleText(null)).isFalse();
+    }
 }

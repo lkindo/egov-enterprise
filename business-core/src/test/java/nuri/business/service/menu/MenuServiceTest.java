@@ -556,7 +556,8 @@ class MenuServiceTest {
         org.springframework.data.domain.Pageable expectedPageable = org.springframework.data.domain.PageRequest.of(
                 1, 25, org.springframework.data.domain.Sort.by(
                         org.springframework.data.domain.Sort.Order.asc("upMenuSn"),
-                        org.springframework.data.domain.Sort.Order.asc("menuOrdr")));
+                        org.springframework.data.domain.Sort.Order.asc("menuOrdr"),
+                        org.springframework.data.domain.Sort.Order.asc("menuSn")));
         verify(menuRepository).findAll(expectedPageable);
         verify(menuRepository).count();
         assertThat(blankList).extracting(MenuDto::getMenuNo).containsExactly(10L);
@@ -576,7 +577,8 @@ class MenuServiceTest {
         verify(menuRepository).findByMenuNmContainingIgnoreCase("공지", keywordSearch.toPageable(
                 org.springframework.data.domain.Sort.by(
                         org.springframework.data.domain.Sort.Order.asc("upMenuSn"),
-                        org.springframework.data.domain.Sort.Order.asc("menuOrdr"))));
+                        org.springframework.data.domain.Sort.Order.asc("menuOrdr"),
+                        org.springframework.data.domain.Sort.Order.asc("menuSn"))));
         verify(menuRepository).countByMenuNmContainingIgnoreCase("공지");
         assertThat(filteredList).extracting(MenuDto::getMenuNo).containsExactly(10L);
         assertThat(filteredTotal).isEqualTo(1);

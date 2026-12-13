@@ -356,6 +356,43 @@ class AdministCodeServiceTest {
         assertThat(entity.getUpAdmdstCd()).isNull();
     }
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', nullValues = "NULL", value = {
+            "NULL|시험 구역|행정구역 코드를 입력해 주세요.",
+            "'   '|시험 구역|행정구역 코드를 입력해 주세요.",
+            "' 1100000000'|시험 구역|행정구역 코드 앞뒤에 공백을 넣을 수 없습니다.",
+            "1100000000|NULL|행정구역명을 입력해 주세요.",
+            "1100000000|'  '|행정구역명을 입력해 주세요.",
+    })
+    @DisplayName("등록은 빈 코드·앞뒤 공백 코드·빈 구역명을 400 으로 거부하고 아무것도 조회·저장하지 않는다")
+    void createRejectsBlankOrPaddedCodeAndBlankName(String code, String zoneName, String message) {
+        AdministCodeDto dto = dto(code, "");
+        dto.setAdmdstZoneNm(zoneName);
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> administCodeService.createAdministCode(dto, "admin"));
+
+        assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(error.getMessage()).isEqualTo(message);
+        verifyNoInteractions(administCodeRepository);
+    }
+
+    @Test
+    @DisplayName("수정은 빈 구역명을 400 으로 거부하고 기존 이름을 바꾸지 않는다")
+    void updateRejectsBlankName() {
+        AdministCode entity = AdministCode.builder().admdstCd("1100000000").admdstZoneNm("서울특별시").build();
+        given(administCodeRepository.findById("1100000000")).willReturn(Optional.of(versioned(entity)));
+        AdministCodeDto dto = dto("1100000000", "");
+        dto.setAdmdstZoneNm(" ");
+
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> updateVersioned("1100000000", dto, "admin"));
+
+        assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.INVALID_INPUT_VALUE);
+        assertThat(error.getMessage()).isEqualTo("행정구역명을 입력해 주세요.");
+        assertThat(entity.getAdmdstZoneNm()).isEqualTo("서울특별시");
+    }
+
     private static AdministCodeDto dto(String code, String parent) {
         AdministCodeDto dto = new AdministCodeDto();
         dto.setAdmdstCd(code);

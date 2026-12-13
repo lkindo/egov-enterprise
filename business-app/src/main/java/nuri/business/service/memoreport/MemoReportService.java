@@ -450,8 +450,13 @@ public class MemoReportService {
         if (!instructionReadToken.equals(instructionReadToken(entity, snapshot))) {
             throw new BusinessException(CommonErrorCode.CONCURRENT_MODIFICATION);
         }
+        // 지금 달린 지시와 같은 지시는 바꾸지도 알리지도 않는다 — 다시 저장한 것만으로 등록 시각이 바뀌고 작성자가 '변경' 알림을 받는다.
+        //   인가·입력·읽은 내용 대조를 모두 통과한 뒤에만 건너뛴다(건너뛰기가 그 검사들을 우회하는 길이 되지 않게).
+        if (hasInstruction(entity) && Objects.equals(entity.getDrctnMttr(), instrCn)) {
+            return;
+        }
         // 이미 지시가 있던 보고에 다른 지시를 남기면 '변경' 으로 알린다 — 작성자가 새 지시인지 바뀐 지시인지 구분할 수 있게.
-        boolean replacing = hasInstruction(entity) && !Objects.equals(entity.getDrctnMttr(), instrCn);
+        boolean replacing = hasInstruction(entity);
         entity.updateDrctMatter(instrCn, java.time.LocalDateTime.now());
         // 보고한 사람에게 지시가 달렸다고 알린다. 자기 보고는 알리지 않는다.
         String author = entity.getUserId();
