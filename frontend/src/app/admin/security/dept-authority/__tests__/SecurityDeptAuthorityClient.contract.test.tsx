@@ -231,7 +231,12 @@ describe('department multi-group assignment', () => {
     const otherScreenRead = vi.fn().mockResolvedValue({ code: 'CONTENT', version: 'g1' });
     const otherScreen = new QueryObserver(client, { queryKey: [...authorizationKeys.scope('operator', 'a1'), 'group', 'CONTENT'], queryFn: otherScreenRead });
     const stop = otherScreen.subscribe(() => undefined);
+    // 같은 종류의 다른 부서 명부 — 무효화 키에서 부서를 빠뜨리면 이 조회가 다시 읽힌다.
+    const otherDepartmentRead = vi.fn().mockResolvedValue({ ...snapshot, departmentId: 'D2' });
+    const otherDepartment = new QueryObserver(client, { queryKey: [...authorizationKeys.scope('operator', 'a1'), 'department-memberships', 'D2'], queryFn: otherDepartmentRead });
+    const stopOtherDepartment = otherDepartment.subscribe(() => undefined);
     await waitFor(() => expect(otherScreenRead).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(otherDepartmentRead).toHaveBeenCalledTimes(1));
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
     await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
     await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
@@ -242,7 +247,9 @@ describe('department multi-group assignment', () => {
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('구성원이나 배정이 바뀌었습니다.', 'error'));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(otherScreenRead).toHaveBeenCalledTimes(1);
+    expect(otherDepartmentRead).toHaveBeenCalledTimes(1);
     expect(client.getQueryState([...authorizationKeys.scope('operator', 'a1'), 'department-memberships', 'D1'])?.isInvalidated).toBe(true);
     stop();
+    stopOtherDepartment();
   });
 });

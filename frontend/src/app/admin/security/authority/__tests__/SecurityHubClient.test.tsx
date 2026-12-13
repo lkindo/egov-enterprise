@@ -649,7 +649,12 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     const otherScreenRead = vi.fn().mockResolvedValue({ departmentId: 'D1', version: 'd1', complete: true, users: [] });
     const otherScreen = new QueryObserver(client, { queryKey: [...authorizationKeys.scope('operator', mocks.version), 'department-memberships', 'D1'], queryFn: otherScreenRead });
     const stop = otherScreen.subscribe(() => undefined);
+    // 같은 종류의 다른 사용자 배정 — 무효화 키에서 사용자를 빠뜨리면 이 조회가 다시 읽힌다.
+    const otherUserRead = vi.fn().mockResolvedValue({ userId: 'ESNTL_B', groups: ['SURVEY'], version: 'member-b', complete: true });
+    const otherUser = new QueryObserver(client, { queryKey: [...authorizationKeys.scope('operator', mocks.version), 'membership', 'ESNTL_B'], queryFn: otherUserRead });
+    const stopOtherUser = otherUser.subscribe(() => undefined);
     await waitFor(() => expect(otherScreenRead).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(otherUserRead).toHaveBeenCalledTimes(1));
     await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
     await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
     await waitFor(() => expect(saveUserGroups).toHaveBeenCalledTimes(1));
@@ -659,8 +664,10 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 관리자가 먼저 배정을 바꿨습니다.', 'error'));
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     expect(otherScreenRead).toHaveBeenCalledTimes(1);
+    expect(otherUserRead).toHaveBeenCalledTimes(1);
     expect(client.getQueryState([...authorizationKeys.scope('operator', mocks.version), 'membership', 'ESNTL_A'])?.isInvalidated).toBe(true);
     stop();
+    stopOtherUser();
   });
 
   it('할당된 사용자가 있으면 그룹 삭제 실패를 알리고 선택을 유지한다', async () => {
