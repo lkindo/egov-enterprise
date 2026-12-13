@@ -1,7 +1,7 @@
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render as rtlRender, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
 const render = (ui: React.ReactElement) => rtlRender(ui, {
@@ -295,6 +295,11 @@ describe('참여 뒤 집계 다시 읽기', () => {
     mocks.confirm.mockImplementation(async () => true);
     mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }], total: 1 });
   });
+  // 중간에 실패한 시험이 남긴 한 번용 응답은 clearAllMocks 로 지워지지 않아 뒤 시험을 연쇄로 깨뜨린다.
+  afterEach(() => {
+    mocks.getPollItemList.mockReset();
+    mocks.participatePoll.mockReset();
+  });
 
   async function voteForAgreement() {
     render(<OnlinePollParticipateClient />);
@@ -365,6 +370,101 @@ describe('참여 뒤 집계 다시 읽기', () => {
     expect(await screen.findByText('집계 비공개')).toBeInTheDocument();
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('참여 전에 다시 연 같은 투표의 늦은 응답이 집계 조회 중·실패를 지우지 않는다', async () => {
+    for (const refreshFails of [true, false]) {
+      vi.clearAllMocks();
+      mocks.confirm.mockImplementation(async () => true);
+      mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false }], total: 1 });
+      const submission = deferred<void>();
+      const reselected = deferred<typeof hidden>();
+      const refresh = deferred<typeof revealed>();
+      mocks.getPollItemList.mockResolvedValueOnce(hidden)
+        .mockReturnValueOnce(reselected.promise)
+        .mockImplementationOnce(() => (refreshFails ? Promise.reject(new Error('network down')) : refresh.promise));
+      // 다시 불러오기 응답은 실패한 회차에만 쓴다 — 남은 한 번용 응답은 clearAllMocks 로 지워지지 않아 다음 시험으로 넘어간다.
+      if (refreshFails) mocks.getPollItemList.mockResolvedValueOnce(revealed);
+      mocks.participatePoll.mockReturnValueOnce(submission.promise);
+      const view = render(<OnlinePollParticipateClient />);
+      fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
+      fireEvent.click(await screen.findByRole('radio', { name: '찬성' }));
+      fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
+      await waitFor(() => expect(mocks.participatePoll).toHaveBeenCalledTimes(1));
+
+      // 제출이 끝나기 전에 같은 투표를 다시 연다 — 이 조회는 참여 전 집계(득표 null)를 읽는다.
+      fireEvent.click(screen.getByRole('button', { name: '목록으로' }));
+      fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
+      await waitFor(() => expect(mocks.getPollItemList).toHaveBeenCalledTimes(2));
+      await act(async () => { submission.resolve(undefined); });
+      await waitFor(() => expect(mocks.getPollItemList).toHaveBeenCalledTimes(3));
+      await act(async () => { reselected.resolve(hidden); });
+
+      expect(screen.getByText('참여 완료')).toBeInTheDocument();
+      expect(screen.queryByText('집계 비공개')).toBeNull();
+      if (refreshFails) {
+        const alert = screen.getByRole('alert');
+        expect(alert).toHaveTextContent('참여는 반영되어 있습니다. 집계를 불러오지 못했습니다.');
+        expect(screen.getByText('집계 확인 못 함')).toBeInTheDocument();
+        fireEvent.click(within(alert).getByRole('button', { name: '집계 다시 불러오기' }));
+      } else {
+        expect(screen.getByRole('status')).toHaveTextContent('집계를 불러오는 중입니다…');
+        expect(screen.getByText('집계 불러오는 중')).toBeInTheDocument();
+        await act(async () => { refresh.resolve(revealed); });
+      }
+      expect(await screen.findByText('4표')).toBeInTheDocument();
+      expect(mocks.participatePoll).toHaveBeenCalledTimes(1);
+      view.unmount();
+    }
+  });
+
+  it('제출이 거부되기 전에 같은 투표를 다시 열었어도 이미 참여했으면 집계를 다시 읽는다', async () => {
+    const rejection = deferred<void>();
+    mocks.getPollItemList.mockResolvedValueOnce(hidden).mockResolvedValueOnce(hidden).mockResolvedValueOnce(revealed);
+    mocks.participatePoll.mockReturnValueOnce(rejection.promise.then(() => {
+      throw { response: { status: 400, data: { message: '이미 참여한 투표입니다.' } } };
+    }));
+    await voteForAgreement();
+    await waitFor(() => expect(mocks.participatePoll).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: '목록으로' }));
+    fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
+    await waitFor(() => expect(mocks.getPollItemList).toHaveBeenCalledTimes(2));
+    await act(async () => { rejection.resolve(undefined); });
+
+    expect(await screen.findByText('4표')).toBeInTheDocument();
+    expect(screen.getByText('참여 완료')).toBeInTheDocument();
+    expect(screen.queryByText('집계 비공개')).toBeNull();
+    expect(screen.queryByRole('button', { name: /투표 제출하기/ })).toBeNull();
+    expect(mocks.getPollItemList).toHaveBeenNthCalledWith(3, 1, expect.objectContaining({ suppressErrorToast: true }));
+  });
+
+  it('한 투표의 집계를 다시 읽는 동안 연 다른 투표는 바로 제출 확인을 연다', async () => {
+    const refresh = deferred<typeof revealed>();
+    mocks.getPollList.mockResolvedValue({ list: [
+      { ...activePoll, pollSn: 1, pollNm: '점심 메뉴', hasVoted: false },
+      { ...activePoll, pollSn: 2, pollNm: '회의 시간', hasVoted: false },
+    ], total: 2 });
+    mocks.getPollItemList.mockResolvedValueOnce(hidden)
+      .mockReturnValueOnce(refresh.promise)
+      .mockResolvedValueOnce([{ pollSn: 2, pollArtclSn: 21, pollArtclNm: '오전', pollIemCo: null }])
+      .mockResolvedValueOnce([{ pollSn: 2, pollArtclSn: 21, pollArtclNm: '오전', pollIemCo: 7 }]);
+    mocks.participatePoll.mockResolvedValue(undefined);
+    await voteForAgreement();
+    await waitFor(() => expect(mocks.getPollItemList).toHaveBeenCalledTimes(2));
+
+    fireEvent.click(screen.getByRole('button', { name: '목록으로' }));
+    fireEvent.click(await screen.findByRole('button', { name: /회의 시간/ }));
+    fireEvent.click(await screen.findByRole('radio', { name: '오전' }));
+    fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
+
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mocks.participatePoll).toHaveBeenCalledWith({ pollSn: 2, pollArtclSn: 21 }));
+    expect(await screen.findByText('7표')).toBeInTheDocument();
+    // 늦게 끝난 첫 투표의 집계는 지금 연 투표 화면에 쓰지 않는다.
+    await act(async () => { refresh.resolve(revealed); });
+    expect(screen.getByRole('heading', { level: 2, name: '회의 시간' })).toBeVisible();
+    expect(screen.queryByText('4표')).toBeNull();
   });
 });
 

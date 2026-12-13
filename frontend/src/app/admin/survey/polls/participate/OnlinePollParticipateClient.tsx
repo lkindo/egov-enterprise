@@ -47,6 +47,11 @@ export default function OnlinePollParticipateClient() {
   const lifecycleRef = useRef(0);
   const completedPollsRef = useRef(new Set<number>());
   const completedPollItemsRef = useRef(new Map<number, { requestId: number; items: OnlinePollItemVO[] }>());
+  /**
+   * 끝나지 않았거나 실패한 집계 다시 읽기(투표별). requestId 는 다시 읽기를 시작할 때의 선택 요청 번호다 — 그보다 먼저 시작한
+   * 선택 응답은 참여 전 집계라서, 늦게 와도 '불러오는 중'·'확인 못 함' 을 '준비됨'으로 덮지 않는다.
+   */
+  const countsRefreshRef = useRef(new Map<number, { requestId: number; state: 'loading' | 'failed' }>());
   const lastErrorAtRef = useRef(0);
   // 저장 포맷과 같은 'yyyyMMdd' 8자 기준일.
   const todayStr = useTodayStorageYmd();
@@ -104,9 +109,11 @@ export default function OnlinePollParticipateClient() {
       // 선택 요청 중 제출이 완료됐으면, 요청 시작 때 캡처한 미참여 상태로 되돌리지 않는다.
       const resolvedPoll = { ...poll, hasVoted: poll.hasVoted || (poll.pollSn !== undefined && completedPollsRef.current.has(poll.pollSn)) };
       const completedItems = poll.pollSn !== undefined ? completedPollItemsRef.current.get(poll.pollSn) : undefined;
+      const refresh = poll.pollSn !== undefined ? countsRefreshRef.current.get(poll.pollSn) : undefined;
       // 제출 후 조회보다 먼저 시작한 선택 응답은 당시의 비공개 집계로 되돌리지 않는다.
-      setPollItems(completedItems && completedItems.requestId >= requestId ? completedItems.items : items || []);
-      setCountsState('ready');
+      const useCompleted = Boolean(completedItems && completedItems.requestId >= requestId);
+      setPollItems(useCompleted && completedItems ? completedItems.items : items || []);
+      setCountsState(!useCompleted && refresh && refresh.requestId >= requestId ? refresh.state : 'ready');
       setSelectedPoll(resolvedPoll);
       setSelectedItemSn(null);
 
@@ -174,16 +181,19 @@ export default function OnlinePollParticipateClient() {
     const pollSn = poll.pollSn;
     if (pollSn === undefined) return;
     const refreshRequestId = selectionRequestRef.current;
+    countsRefreshRef.current.set(pollSn, { requestId: refreshRequestId, state: 'loading' });
     if (selectedPollSnRef.current === pollSn) setCountsState('loading');
     try {
       const updatedItems = await pollUserService.getPollItemList(pollSn, { suppressErrorToast: true });
       if (lifecycle !== lifecycleRef.current) return;
       completedPollItemsRef.current.set(pollSn, { requestId: refreshRequestId, items: updatedItems });
+      countsRefreshRef.current.delete(pollSn);
       if (selectedPollSnRef.current !== pollSn || refreshRequestId !== selectionRequestRef.current) return;
       setPollItems(updatedItems);
       setCountsState('ready');
     } catch {
       if (lifecycle !== lifecycleRef.current) return;
+      countsRefreshRef.current.set(pollSn, { requestId: refreshRequestId, state: 'failed' });
       if (selectedPollSnRef.current !== pollSn || refreshRequestId !== selectionRequestRef.current) return;
       setCountsState('failed');
     }
@@ -207,12 +217,13 @@ export default function OnlinePollParticipateClient() {
         : '투표 처리 중 오류가 발생했습니다.';
       const alreadyVoted = msg.includes('이미 참여');
       if (alreadyVoted) markVoted(selectedPoll.pollSn);
-      if (selectionRequestId !== selectionRequestRef.current) return;
-      toast.error(msg);
-      if (!alreadyVoted) return;
-      // 다른 창에서 이미 참여했다 — 화면의 항목은 참여 전에 읽은 것이라 집계를 다시 읽는다.
-      setViewMode('result');
-      await reloadCounts(selectedPoll, lifecycle);
+      if (selectionRequestId === selectionRequestRef.current) {
+        toast.error(msg);
+        if (alreadyVoted) setViewMode('result');
+      }
+      // 다른 창에서 이미 참여했다 — 화면의 항목은 참여 전에 읽은 것이라 집계를 다시 읽는다. 그 사이 같은 투표를 다시 열었어도
+      // 읽는다(다른 투표를 열었으면 reloadCounts 가 화면에 쓰지 않는다).
+      if (alreadyVoted) void reloadCounts(selectedPoll, lifecycle);
       return;
     }
     if (lifecycle !== lifecycleRef.current) return;
@@ -221,7 +232,8 @@ export default function OnlinePollParticipateClient() {
     // 제출한 투표의 참여 사실은 목록에 남기고, 집계는 현재 선택한 같은 투표에만 반영한다.
     markVoted(selectedPoll.pollSn);
     if (selectionRequestId === selectionRequestRef.current) setViewMode('result');
-    await reloadCounts(selectedPoll, lifecycle);
+    // 집계 다시 읽기는 기다리지 않는다 — 제출 잠금(voteLockRef)은 참여 처리가 끝나면 풀려야 다른 투표의 제출 단추가 듣는다.
+    void reloadCounts(selectedPoll, lifecycle);
   };
 
   // 항목 갱신의 응답 순서와 무관하게 참여가 확인된 상세 화면은 결과로만 표시한다.
