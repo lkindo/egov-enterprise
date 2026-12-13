@@ -7319,7 +7319,7 @@ export interface components {
             crtDt?: string;
             /**
              * Format: int32
-             * @description 낙관적 잠금 버전(V2_155). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록과 조직도 일괄 편집(상위·순서)에서는 보지 않는다.
+             * @description 낙관적 잠금 버전(V2_155). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 보지 않는다. 조직도 일괄 편집(상위·순서)은 항목마다 같은 값을 보내 대조한다.
              */
             version?: number;
         };
@@ -9747,7 +9747,7 @@ export interface components {
             useYn?: string;
             /**
              * Format: int32
-             * @description 낙관적 잠금 버전(V2_155). 관리 목록에서 읽은 값을 메뉴 한 건 수정 요청에 그대로 돌려보내며 그때 필수다 — 다르면 409. 등록·순서 일괄 저장·사용자 메뉴 응답에서는 쓰지 않는다.
+             * @description 낙관적 잠금 버전(V2_155). 관리 조회 응답에만 싣는다 — 메뉴 변경은 구조 저장이 구조 전체의 요약 버전으로 대조하므로 요청에서는 이 값을 받지 않는다.
              */
             version?: number;
             /** @description 하위 메뉴 목록 */
