@@ -36,12 +36,22 @@ export default function OnlinePollParticipateClient() {
   const [selectedItemSn, setSelectedItemSn] = useState<number | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [isVoting, setIsVoting] = useState(false);
+  /**
+   * 참여 뒤 집계를 다시 읽는 상태. 참여는 이미 반영됐으므로 이 조회의 실패는 투표 실패가 아니고, 그동안 남은
+   * 참여 전 항목(득표 null)을 '집계 비공개'로 읽히게 두지 않는다. 'ready' 일 때의 null 만 실제 비공개다.
+   */
+  const [countsState, setCountsState] = useState<'ready' | 'loading' | 'failed'>('ready');
   const [viewMode, setViewMode] = useState<'list' | 'vote' | 'result'>('list');
   const selectionRequestRef = useRef(0);
   const selectedPollSnRef = useRef<number | undefined>(undefined);
   const lifecycleRef = useRef(0);
   const completedPollsRef = useRef(new Set<number>());
   const completedPollItemsRef = useRef(new Map<number, { requestId: number; items: OnlinePollItemVO[] }>());
+  /**
+   * 끝나지 않았거나 실패한 집계 다시 읽기(투표별). requestId 는 다시 읽기를 시작할 때의 선택 요청 번호다 — 그보다 먼저 시작한
+   * 선택 응답은 참여 전 집계라서, 늦게 와도 '불러오는 중'·'확인 못 함' 을 '준비됨'으로 덮지 않는다.
+   */
+  const countsRefreshRef = useRef(new Map<number, { requestId: number; state: 'loading' | 'failed' }>());
   const lastErrorAtRef = useRef(0);
   // 저장 포맷과 같은 'yyyyMMdd' 8자 기준일.
   const todayStr = useTodayStorageYmd();
@@ -99,8 +109,11 @@ export default function OnlinePollParticipateClient() {
       // 선택 요청 중 제출이 완료됐으면, 요청 시작 때 캡처한 미참여 상태로 되돌리지 않는다.
       const resolvedPoll = { ...poll, hasVoted: poll.hasVoted || (poll.pollSn !== undefined && completedPollsRef.current.has(poll.pollSn)) };
       const completedItems = poll.pollSn !== undefined ? completedPollItemsRef.current.get(poll.pollSn) : undefined;
+      const refresh = poll.pollSn !== undefined ? countsRefreshRef.current.get(poll.pollSn) : undefined;
       // 제출 후 조회보다 먼저 시작한 선택 응답은 당시의 비공개 집계로 되돌리지 않는다.
-      setPollItems(completedItems && completedItems.requestId >= requestId ? completedItems.items : items || []);
+      const useCompleted = Boolean(completedItems && completedItems.requestId >= requestId);
+      setPollItems(useCompleted && completedItems ? completedItems.items : items || []);
+      setCountsState(!useCompleted && refresh && refresh.requestId >= requestId ? refresh.state : 'ready');
       setSelectedPoll(resolvedPoll);
       setSelectedItemSn(null);
 
@@ -160,6 +173,32 @@ export default function OnlinePollParticipateClient() {
     }
   };
 
+  /**
+   * 참여가 반영된 투표의 집계를 다시 읽는다. GET 만 부르므로 '다시 불러오기'가 투표를 또 보내지 않는다.
+   * 늦게 끝난 응답은 그 사이 다른 투표를 열었거나 목록으로 돌아갔으면 화면에 쓰지 않는다.
+   */
+  const reloadCounts = async (poll: OnlinePollManageDetailVO, lifecycle: number) => {
+    const pollSn = poll.pollSn;
+    if (pollSn === undefined) return;
+    const refreshRequestId = selectionRequestRef.current;
+    countsRefreshRef.current.set(pollSn, { requestId: refreshRequestId, state: 'loading' });
+    if (selectedPollSnRef.current === pollSn) setCountsState('loading');
+    try {
+      const updatedItems = await pollUserService.getPollItemList(pollSn, { suppressErrorToast: true });
+      if (lifecycle !== lifecycleRef.current) return;
+      completedPollItemsRef.current.set(pollSn, { requestId: refreshRequestId, items: updatedItems });
+      countsRefreshRef.current.delete(pollSn);
+      if (selectedPollSnRef.current !== pollSn || refreshRequestId !== selectionRequestRef.current) return;
+      setPollItems(updatedItems);
+      setCountsState('ready');
+    } catch {
+      if (lifecycle !== lifecycleRef.current) return;
+      countsRefreshRef.current.set(pollSn, { requestId: refreshRequestId, state: 'failed' });
+      if (selectedPollSnRef.current !== pollSn || refreshRequestId !== selectionRequestRef.current) return;
+      setCountsState('failed');
+    }
+  };
+
   const submitVote = async (selectedPoll: OnlinePollManageDetailVO, selectedItemSn: number) => {
     const selectionRequestId = selectionRequestRef.current;
     const lifecycle = lifecycleRef.current;
@@ -170,44 +209,45 @@ export default function OnlinePollParticipateClient() {
         pollSn: selectedPoll.pollSn!,
         pollArtclSn: selectedItemSn
       });
-      if (lifecycle !== lifecycleRef.current) return;
-      toast.success('투표가 성공적으로 반영되었습니다.');
-      // 제출한 투표의 참여 사실은 목록에 남기고, 집계는 현재 선택한 같은 투표에만 반영한다.
-      markVoted(selectedPoll.pollSn);
-      // Refresh items to show new counts
-      const refreshRequestId = selectionRequestRef.current;
-      const updatedItems = await pollUserService.getPollItemList(selectedPoll.pollSn!);
-      if (lifecycle !== lifecycleRef.current) return;
-      if (selectedPoll.pollSn !== undefined) completedPollItemsRef.current.set(selectedPoll.pollSn, { requestId: refreshRequestId, items: updatedItems });
-      if (selectedPollSnRef.current !== selectedPoll.pollSn || refreshRequestId !== selectionRequestRef.current) return;
-      setPollItems(updatedItems);
-      if (selectionRequestId === selectionRequestRef.current) setViewMode('result');
     } catch (error: unknown) {
       if (lifecycle !== lifecycleRef.current) return;
+      setIsVoting(false);
       const msg = (error && typeof error === 'object' && 'response' in error)
         ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || '투표 처리 중 오류가 발생했습니다.'
         : '투표 처리 중 오류가 발생했습니다.';
-      if (msg.includes('이미 참여')) {
-        markVoted(selectedPoll.pollSn);
+      const alreadyVoted = msg.includes('이미 참여');
+      if (alreadyVoted) markVoted(selectedPoll.pollSn);
+      if (selectionRequestId === selectionRequestRef.current) {
+        toast.error(msg);
+        if (alreadyVoted) setViewMode('result');
       }
-      if (selectionRequestId !== selectionRequestRef.current) return;
-      toast.error(msg);
-      if (msg.includes('이미 참여')) setViewMode('result');
-    } finally {
-      if (lifecycle === lifecycleRef.current) setIsVoting(false);
+      // 다른 창에서 이미 참여했다 — 화면의 항목은 참여 전에 읽은 것이라 집계를 다시 읽는다. 그 사이 같은 투표를 다시 열었어도
+      // 읽는다(다른 투표를 열었으면 reloadCounts 가 화면에 쓰지 않는다).
+      if (alreadyVoted) void reloadCounts(selectedPoll, lifecycle);
+      return;
     }
+    if (lifecycle !== lifecycleRef.current) return;
+    setIsVoting(false);
+    toast.success('투표가 성공적으로 반영되었습니다.');
+    // 제출한 투표의 참여 사실은 목록에 남기고, 집계는 현재 선택한 같은 투표에만 반영한다.
+    markVoted(selectedPoll.pollSn);
+    if (selectionRequestId === selectionRequestRef.current) setViewMode('result');
+    // 집계 다시 읽기는 기다리지 않는다 — 제출 잠금(voteLockRef)은 참여 처리가 끝나면 풀려야 다른 투표의 제출 단추가 듣는다.
+    void reloadCounts(selectedPoll, lifecycle);
   };
 
   // 항목 갱신의 응답 순서와 무관하게 참여가 확인된 상세 화면은 결과로만 표시한다.
   const detailMode = selectedPoll?.hasVoted || viewMode === 'result' ? 'result' : 'vote';
-  // 서버가 득표를 비공개로 보낸 항목이 있으면 전체 집계를 숨긴다.
-  const countsHidden = pollItems.some((item) => item.pollIemCo == null);
+  // 서버가 득표를 비공개로 보낸 항목이 있으면 전체 집계를 숨긴다. 참여 뒤 다시 읽는 중이거나 읽지 못했으면 그렇다고 말한다.
+  const countsHidden = countsState !== 'ready' || pollItems.some((item) => item.pollIemCo == null);
+  const hiddenLabel = countsState === 'loading' ? '집계 불러오는 중' : countsState === 'failed' ? '집계 확인 못 함' : '집계 비공개';
   const totalVotes = pollItems.reduce((sum, item) => sum + (item.pollIemCo ?? 0), 0);
   const choices = pollItems.map((item, idx) => (
     <PollItem
       key={item.pollArtclSn || `poll-item-${idx}`}
       item={item}
       countsHidden={countsHidden}
+      hiddenLabel={hiddenLabel}
       totalVotes={totalVotes}
       isSelected={selectedItemSn === item.pollArtclSn}
       onSelect={() => setSelectedItemSn(item.pollArtclSn!)}
@@ -311,6 +351,22 @@ export default function OnlinePollParticipateClient() {
                     <h3 id={choicesId} className="ml-1 text-[length:var(--font-size-body)] font-semibold text-muted-foreground">
                       집계 결과
                     </h3>
+                    {countsState === 'loading' && (
+                      <p role="status" className="ml-1 text-[length:var(--font-size-body)] text-muted-foreground">집계를 불러오는 중입니다…</p>
+                    )}
+                    {countsState === 'failed' && (
+                      <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-warning/15 p-3 text-[length:var(--font-size-body)] text-foreground">
+                        <p>참여는 반영되어 있습니다. 집계를 불러오지 못했습니다.</p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => { if (selectedPoll) void reloadCounts(selectedPoll, lifecycleRef.current); }}
+                        >
+                          집계 다시 불러오기
+                        </Button>
+                      </div>
+                    )}
                     <ul aria-labelledby={choicesId} className="space-y-2">
                       {choices}
                     </ul>
@@ -416,6 +472,8 @@ interface PollItemProps {
   item: OnlinePollItemVO;
   totalVotes: number;
   countsHidden: boolean;
+  /** 득표를 보이지 않는 까닭. 실제 비공개와 다시 읽는 중·읽지 못함을 같은 말로 부르지 않는다. */
+  hiddenLabel: string;
   isSelected: boolean;
   onSelect: () => void;
   groupName: string;
@@ -424,7 +482,7 @@ interface PollItemProps {
   testId?: string;
 }
 
-function PollItem({ item, totalVotes, countsHidden, isSelected, onSelect, groupName, mode, index, testId }: PollItemProps) {
+function PollItem({ item, totalVotes, countsHidden, hiddenLabel, isSelected, onSelect, groupName, mode, index, testId }: PollItemProps) {
   const optionTextId = `${groupName}-${index}`;
   const optionText = (
     <span className="flex items-center gap-3">
@@ -467,7 +525,7 @@ function PollItem({ item, totalVotes, countsHidden, isSelected, onSelect, groupN
         {optionText}
         <div className="shrink-0 text-right">
           {countsHidden ? (
-            <span className="text-[length:var(--font-size-body)] text-muted-foreground">집계 비공개</span>
+            <span className="text-[length:var(--font-size-body)] text-muted-foreground">{hiddenLabel}</span>
           ) : (
             <>
               <span className="block text-[length:var(--font-size-body)] font-semibold tabular-nums leading-none text-foreground">{percentage}%</span>
