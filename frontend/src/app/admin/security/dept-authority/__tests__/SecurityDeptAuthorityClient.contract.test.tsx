@@ -188,4 +188,26 @@ describe('department multi-group assignment', () => {
     expect(screen.getByRole('button', { name: '선택한 1명에게 적용' })).toBeDisabled();
     expect(updateDepartmentMemberships).toHaveBeenCalledTimes(1);
   });
+  it('409 뒤 다시 읽기마저 실패해도 편집기와 고른 구성원을 남기고 적용을 잠그며, 다시 읽기가 되살아나면 최신 명부 적용을 안내한다', async () => {
+    updateDepartmentMemberships.mockRejectedValueOnce(Object.assign(new Error('구성원이나 배정이 바뀌었습니다.'), { response: { status: 409 } }));
+    await setup();
+    mocks.getDepartmentMemberships.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } }));
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '권한 그룹' }), 'SURVEY');
+    await userEvent.click(screen.getByRole('checkbox', { name: /사용자 가/ }));
+    await userEvent.click(screen.getByRole('button', { name: '선택한 1명에게 적용' }));
+
+    const readFailed = "명부를 다시 불러오지 못해 적용을 잠갔습니다. 위의 '새로 조회'로 다시 시도하세요.";
+    expect(await screen.findByText(readFailed)).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('region', { name: '부서 구성원 그룹 배정' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /사용자 가/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: '선택한 1명에게 적용' })).toBeDisabled();
+
+    mocks.getDepartmentMemberships.mockResolvedValue({ ...snapshot, version: 'd3' });
+    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
+    await waitFor(() => expect(screen.queryByText(readFailed)).not.toBeInTheDocument());
+    expect(screen.getByText('구성원이나 배정 정보가 변경되었습니다. 최신 명부를 적용한 뒤 다시 선택하세요.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /사용자 가/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: '선택한 1명에게 적용' })).toBeDisabled();
+    expect(updateDepartmentMemberships).toHaveBeenCalledTimes(1);
+  });
 });

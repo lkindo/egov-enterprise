@@ -213,20 +213,23 @@ describe('저장 뒤 목록 캐시와 지운 글', () => {
   });
 
   // 지운 글은 조회 대행 권한자가 주소로 수정 화면을 열 수 있지만 서버가 저장을 '없는 글'로 거부한다.
-  it('지운 글의 수정 화면은 입력을 잠그고 고칠 수 없다고 말하며 저장을 보내지 않는다', () => {
-    renderSubject({ pstSn: 9, initialData: { pstSn: 9, pstTtl: '지운 글', pstCn: '<p>본문</p>', userId: 'writer-owner', useYn: 'N' } as never });
+  // 제출은 비동기 검증을 거친 뒤 저장한다 — 두 시험이 같은 방식으로 제출을 끝까지 흘려, 지우지 않은 글이 그 사이 저장되는 것으로 흘림이 충분함을 보인다.
+  it('지운 글의 수정 화면은 입력을 잠그고 고칠 수 없다고 말하며 저장을 보내지 않는다', async () => {
+    renderSubject({ pstSn: 9, initialData: { pstSn: 9, pstTtl: '글', pstCn: '<p>본문</p>', userId: 'writer-owner', useYn: 'N' } as never });
 
     expect(screen.getByText('삭제된 게시글은 고칠 수 없습니다.')).toBeInTheDocument();
     expect(title()).toBeDisabled();
-    fireEvent.submit(title().closest('form')!);
+    await act(async () => { fireEvent.submit(title().closest('form')!); });
     expect(mocks.saveBoardArticle).not.toHaveBeenCalled();
   });
 
-  it('지우지 않은 글의 수정 화면은 같은 사용자에게 열려 있다', () => {
+  it('지우지 않은 글의 수정 화면은 같은 사용자에게 열려 있고, 같은 제출로 저장한다', async () => {
     renderSubject({ pstSn: 9, initialData: { pstSn: 9, pstTtl: '글', pstCn: '<p>본문</p>', userId: 'writer-owner', useYn: 'Y' } as never });
 
     expect(screen.queryByText('삭제된 게시글은 고칠 수 없습니다.')).toBeNull();
     expect(title()).toBeEnabled();
+    await act(async () => { fireEvent.submit(title().closest('form')!); });
+    expect(mocks.saveBoardArticle).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -605,6 +605,28 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     expect(saveUserGroups).toHaveBeenCalledTimes(1);
   });
 
+  it('409 뒤 다시 읽기마저 실패해도 편집기와 고른 그룹을 남기고 저장을 잠그며, 다시 읽기가 되살아나면 최신 정보 적용을 안내한다', async () => {
+    saveUserGroups.mockRejectedValueOnce(Object.assign(new Error('다른 관리자가 먼저 배정을 바꿨습니다.'), { response: { status: 409 } }));
+    await openMembership();
+    mocks.getMemberships.mockRejectedValueOnce(Object.assign(new Error('Request failed with status code 503'), { isAxiosError: true, response: { status: 503 } }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /설문 담당/ }));
+    await userEvent.click(screen.getByRole('button', { name: '사용자 그룹 저장' }));
+
+    const readFailed = "배정을 다시 불러오지 못해 저장을 잠갔습니다. 위의 '새로 조회'로 다시 시도하세요.";
+    expect(await screen.findByText(readFailed)).toHaveAttribute('role', 'status');
+    expect(screen.getByRole('region', { name: '사용자 권한 그룹 배정' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /설문 담당/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: '사용자 그룹 저장' })).toBeDisabled();
+
+    mocks.getMemberships.mockResolvedValue({ ...membership, version: 'member-v2' });
+    await userEvent.click(screen.getByRole('button', { name: '새로 조회' }));
+    await waitFor(() => expect(screen.queryByText(readFailed)).not.toBeInTheDocument());
+    expect(screen.getByText('배정 정보가 변경되었습니다. 최신 정보를 적용한 뒤 다시 편집하세요.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /설문 담당/ })).toBeChecked();
+    expect(screen.getByRole('button', { name: '사용자 그룹 저장' })).toBeDisabled();
+    expect(saveUserGroups).toHaveBeenCalledTimes(1);
+  });
+
   it('할당된 사용자가 있으면 그룹 삭제 실패를 알리고 선택을 유지한다', async () => {
     deleteGroup.mockRejectedValue(new Error('사용 중인 자원입니다.'));
     // [2026-10-05] '그룹 삭제'는 저장 막대가 아니라 기본 정보 탭 아래 위험 영역에 있다.
