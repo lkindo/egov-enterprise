@@ -4,8 +4,8 @@ buildscript {
             // Build plugins have their own classpath; application BOM overrides do not protect it.
             // Dependency-Check 12.2.2 / Boot buildpack support resolve vulnerable HttpComponents.
             // Keep compatible patch floors until upstream plugins supply these versions.
-            classpath('org.apache.httpcomponents.client5:httpclient5:5.6.5')
-            classpath('org.apache.httpcomponents.client5:httpclient5-cache:5.6.5')
+            classpath('org.apache.httpcomponents.client5:httpclient5:5.6.6')
+            classpath('org.apache.httpcomponents.client5:httpclient5-cache:5.6.6')
             classpath('org.apache.httpcomponents.core5:httpcore5:5.5')
             classpath('org.apache.httpcomponents.core5:httpcore5-h2:5.5')
             // Dependency-Check 13.0.0 → open-vulnerability-clients 9.0.6 경유 jackson-databind 2.22.1
@@ -28,7 +28,7 @@ buildscript {
 
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '4.1.2' apply false
+    id 'org.springframework.boot' version '4.2.0' apply false
     id 'io.spring.dependency-management' version '1.1.7'
     id 'io.freefair.lombok' version '9.8.3' apply false
     id 'jacoco'
@@ -277,7 +277,7 @@ subprojects { subproject ->
 
     dependencyManagement {
         imports {
-            mavenBom "org.springframework.boot:spring-boot-dependencies:4.1.2"
+            mavenBom "org.springframework.boot:spring-boot-dependencies:4.2.0"
             // [2026-09-24 ADR-0024] junit-bom 5.12.2 import 제거. Boot 4 BOM 이 JUnit 6.0.3 을 관리하고
             //   Spring 7 의 SpringExtension 은 JUnit 6 API 를 요구한다 — 5.x 로 고정하면 컨텍스트 테스트가 기동하지 않는다.
         }
