@@ -832,7 +832,11 @@ export function collectKeyUses(files: readonly SourceFileEntry[]): KeyCensus {
       if (ts.isCallExpression(node)) calls.push(node);
       if ((ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && ts.isObjectLiteralExpression(node.parent)
         && node.name.getText(source) === 'queryKey') keyProperties.push(node);
-      if (ts.isIdentifier(node)) identifiers.set(node.text, [...(identifiers.get(node.text) ?? []), node]);
+      if (ts.isIdentifier(node)) {
+        const group = identifiers.get(node.text);
+        if (group) group.push(node);
+        else identifiers.set(node.text, [node]);
+      }
       ts.forEachChild(node, visit);
     };
     visit(source);
@@ -842,11 +846,13 @@ export function collectKeyUses(files: readonly SourceFileEntry[]): KeyCensus {
     if (!callTargets.has(call)) callTargets.set(call, resolver.functionOf(call.expression, EMPTY)?.fn);
     return callTargets.get(call);
   };
-  /** 선언 식별자와 같은 심볼을 가리키는 참조(import·export 지정자는 빼고). */
+  // 순회가 끝난 calls를 고정해 두고 같은 함수의 호출 지점을 여러 번 찾는다.
+  let callsByOwner: Map<FunctionNode | undefined, ts.CallExpression[]> | undefined;
   /** 식별자가 가리키는 심볼 — 단축 속성(`{ save }`)은 속성이 아니라 그 값의 심볼이다. */
   const symbolAt = (identifier: ts.Identifier): ts.Symbol | undefined => (ts.isShorthandPropertyAssignment(identifier.parent)
     && identifier.parent.name === identifier
     ? resolver.checker.getShorthandAssignmentValueSymbol(identifier.parent) : resolver.symbolOf(identifier));
+  /** 선언 식별자와 같은 심볼을 가리키는 참조(import·export 지정자는 빼고). */
   const references = (name: ts.Identifier): ts.Identifier[] => {
     const symbol = resolver.symbolOf(name);
     return (identifiers.get(name.text) ?? []).filter((identifier) => identifier !== name && !ts.isImportSpecifier(identifier.parent)
@@ -1121,8 +1127,8 @@ export function collectKeyUses(files: readonly SourceFileEntry[]): KeyCensus {
     let enclosed = false;
     for (let current: ts.Node | undefined = anchor.parent; current && !enclosed; current = current.parent) enclosed = current === owner;
     if (!enclosed) return;
-    const sites = calls.filter((call) => callTarget(call) === owner);
-    if (sites.length === 0) return;
+    const sites = (callsByOwner ??= Map.groupBy(calls, callTarget)).get(owner);
+    if (!sites) return;
     const passed = passedAsValue(owner);
     const remove = (): void => {
       for (const use of created) uses.splice(uses.indexOf(use), 1);

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
@@ -139,7 +140,7 @@ function contributionFindings(file: LinkSourceFile, lookup: PermissionLookup): L
   return findings;
 }
 
-function findUngatedAdminLinks(files: LinkSourceFile[], lookup: PermissionLookup): LinkFinding[] {
+function findUngatedAdminLinks(files: readonly LinkSourceFile[], lookup: PermissionLookup): LinkFinding[] {
   const findings: LinkFinding[] = [];
   for (const file of files) {
     if (file.strict) {
@@ -152,17 +153,17 @@ function findUngatedAdminLinks(files: LinkSourceFile[], lookup: PermissionLookup
     for (const match of file.source.matchAll(LINK_PATTERN)) {
       const raw = match[2] ?? match[4];
       const target = normalizeTarget(raw!);
-      const line = file.source.slice(0, match.index).split('\n').length;
+      const line = () => file.source.slice(0, match.index).split('\n').length;
       const required = lookup(target);
       if (!required) {
-        findings.push({ path: file.path, line, target, reason: 'unregistered' });
+        findings.push({ path: file.path, line: line(), target, reason: 'unregistered' });
         continue;
       }
       if (required.length === 0) continue;
       if (sourceRequired && sourceRequired.length > 0 && sourceRequired.every((code) => required.includes(code))) continue;
       if (gated.has(target)) continue;
       if (filtersByHref && /^\s*href\s*:/.test(match[0])) continue;
-      findings.push({ path: file.path, line, target, reason: 'ungated' });
+      findings.push({ path: file.path, line: line(), target, reason: 'ungated' });
     }
   }
   return findings;
@@ -197,8 +198,9 @@ function lookupRoute(path: string): readonly string[] | null {
   return registeredPagePermissions(path);
 }
 
-function repositoryFiles(): LinkSourceFile[] {
-  return SCAN_ROOTS.flatMap(screenFiles).map((path) => ({
+let linkFiles: readonly LinkSourceFile[] | undefined;
+function repositoryFiles(): readonly LinkSourceFile[] {
+  return linkFiles ??= SCAN_ROOTS.flatMap(screenFiles).map((path) => ({
     path: relative(FRONTEND_DIR, path).split(sep).join('/'),
     source: readFileSync(path, 'utf8'),
     route: owningRoute(path),
@@ -427,22 +429,23 @@ function appRoutes(): string[][] {
 }
 
 describe('화면 경로 목적지 census (GAP-COMPOSE-001)', () => {
-  const files = () => SCREEN_LINK_ROOTS.filter((root) => existsSync(root)).flatMap(screenFiles);
+  let snapshot: { target: string; location: string }[] | undefined;
+  const targets = () => snapshot ??= SCREEN_LINK_ROOTS.filter((root) => existsSync(root)).flatMap(screenFiles).flatMap((path) => {
+    const source = readFileSync(path, 'utf8');
+    return literalScreenTargets(source, path).map(({ offset, target }) => ({
+      target, location: `${relative(FRONTEND_DIR, path).split(sep).join('/')}:${source.slice(0, offset).split('\n').length}`,
+    }));
+  });
 
   it('코드에 적은 화면 경로는 이 트리의 화면으로 풀린다 — 생성물에서는 지워진 기능의 화면을 가리키는 링크가 붉다', () => {
     const exists = screenRouteMatcher(appRoutes());
-    const dead = files().flatMap((path) => {
-      const source = readFileSync(path, 'utf8');
-      return literalScreenTargets(source, path).filter(({ target }) => !exists(target))
-        .map(({ offset, target }) => `${relative(FRONTEND_DIR, path).split(sep).join('/')}:${source.slice(0, offset).split('\n').length} ${target}`);
-    });
+    const dead = targets().filter(({ target }) => !exists(target)).map(({ location, target }) => `${location} ${target}`);
     expect(dead, '없는 화면을 가리키는 링크입니다. 목적지를 고치거나, 생성물이면 그 링크를 목적지 기능의 마커 블록·슬롯 기여로 옮기세요.').toEqual([]);
   });
 
   it('census 가 실제로 목적지를 센다(빈 스캔의 거짓 green 방지)', () => {
-    const counted = files().reduce((total, path) => total + literalScreenTargets(readFileSync(path, 'utf8'), path).length, 0);
     // 2026-11-10 실측: 원본 176, 시작 구성·단독 기능 투영의 가장 작은 값 약 55. 스캔이 깨지거나 일부 뿌리가 빠지는 것을 잡는다.
-    expect(counted).toBeGreaterThan(projectionRemovedFiles().size > 0 ? 20 : 100);
+    expect(targets().length).toBeGreaterThan(projectionRemovedFiles().size > 0 ? 20 : 100);
   });
 
   describe('판정 규칙', () => {
