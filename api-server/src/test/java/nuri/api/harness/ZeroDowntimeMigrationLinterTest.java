@@ -27,6 +27,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -677,12 +678,6 @@ class ZeroDowntimeMigrationLinterTest {
                 }
             }
             for (String baseline : baselines) {
-                Set<String> committedChanges = new HashSet<>(List.of(historyGit(root, "diff", "--no-ext-diff",
-                        "--no-textconv", "--no-renames", "--name-only", "-z", baseline, testedCommit,
-                        "--", HISTORY_MIGRATION_DIR).split("\\x00")));
-                Set<String> stagedChanges = new HashSet<>(List.of(historyGit(root, "diff", "--cached", "--no-ext-diff",
-                        "--no-textconv", "--no-renames", "--name-only", "-z", baseline,
-                        "--", HISTORY_MIGRATION_DIR).split("\\x00")));
                 String paths = historyGit(root, "ls-tree", "-r", "--name-only", "-z", baseline,
                         "--", HISTORY_MIGRATION_DIR);
                 List<String> protectedPaths = new ArrayList<>();
@@ -691,13 +686,10 @@ class ZeroDowntimeMigrationLinterTest {
                     if (!Path.of(relative).getFileName().toString().matches("V[^/]+__[^/]+\\.sql")) continue;
                     protectedPaths.add(relative);
                     blobNames.add(baseline + ":" + relative);
-                    for (String revision : List.of(testedCommit, "")) {
-                        if ((revision.isEmpty() ? stagedChanges : committedChanges).contains(relative)) {
-                            blobNames.add(revision + ":" + relative);
-                        }
-                    }
+                    blobNames.add(testedCommit + ":" + relative);
+                    blobNames.add(":" + relative);
                 }
-                // 기준·커밋·index 블롭을 cat-file 프로세스 하나로 읽는다(파일마다 git show 를 띄우지 않는다).
+                // 기준·커밋·index 블롭을 cat-file 한 번으로 읽는다.
                 Map<String, byte[]> blobs = historyBlobs(root, blobNames);
                 for (String relative : protectedPaths) {
                     byte[] baselineBlob = blobs.get(baseline + ":" + relative);
@@ -706,16 +698,15 @@ class ZeroDowntimeMigrationLinterTest {
                     // Local checks protect what will be committed/pushed as well as the visible worktree.
                     // Restoring only the worktree must not conceal a modified index or committed blob.
                     for (String revision : List.of(testedCommit, "")) {
-                        if ((revision.isEmpty() ? stagedChanges : committedChanges).contains(relative)) {
-                            try {
-                                byte[] blob = blobs.get(revision + ":" + relative);
-                                if (blob == null) throw new IOException(HISTORY_BLOB_FAILURE);
-                                if (!original.equals(normalizeNewlines(strictUtf8(blob)))) {
-                                    violations.add(relative + ": 커밋 또는 index에서 보호 versioned SQL을 변경했습니다.");
-                                }
-                            } catch (IOException missingBlob) {
-                                violations.add(relative + ": 커밋 또는 index의 보호 versioned SQL을 읽을 수 없습니다.");
+                        try {
+                            byte[] blob = blobs.get(revision + ":" + relative);
+                            if (blob == null) throw new IOException(HISTORY_BLOB_FAILURE);
+                            if (!Arrays.equals(baselineBlob, blob)
+                                    && !original.equals(normalizeNewlines(strictUtf8(blob)))) {
+                                violations.add(relative + ": 커밋 또는 index에서 보호 versioned SQL을 변경했습니다.");
                             }
+                        } catch (IOException missingBlob) {
+                            violations.add(relative + ": 커밋 또는 index의 보호 versioned SQL을 읽을 수 없습니다.");
                         }
                     }
                     Path current = root.resolve(relative).normalize();
@@ -821,7 +812,7 @@ class ZeroDowntimeMigrationLinterTest {
                     throw new IOException("Git cat-file 출력이 object 크기와 맞지 않습니다.");
                 }
                 if ("blob".equals(matcher.group(2))) {
-                    blobs.put(name, java.util.Arrays.copyOfRange(output, cursor, cursor + (int) size));
+                    blobs.put(name, Arrays.copyOfRange(output, cursor, cursor + (int) size));
                 }
                 cursor += (int) size + 1;
             }

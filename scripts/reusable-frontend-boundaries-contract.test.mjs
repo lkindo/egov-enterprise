@@ -180,24 +180,34 @@ const hiddenFromProjection = (key, removed) => key === nextBuildDir || key.start
  */
 const TYPE_CHECK_PRESETS = ['core', 'collaboration'];
 
+// 한 시험 실행의 디스크 조회만 공유한다. 투영으로 지우거나 바꾼 경로는 구성마다 이 조회보다 먼저 판정한다.
+function snapshot(lookup) {
+  const values = new Map();
+  return path => {
+    if (!values.has(path)) values.set(path, lookup(path));
+    return values.get(path);
+  };
+}
+
 let projectionInputs;
 function readProjectionInputs() {
   if (projectionInputs) return projectionInputs;
   const { config, error } = ts.readConfigFile(configFileName, ts.sys.readFile);
   assert.equal(error, undefined, 'frontend/tsconfig.json 을 읽을 수 있어야 한다');
-  const originals = new Map();
-  const catalog = loadProjectComposerCatalog(repoRoot);
+  let edges;
   projectionInputs = {
     tsconfig: config,
-    catalog,
+    catalog: loadProjectComposerCatalog(repoRoot),
+    diskFile: snapshot(ts.sys.fileExists),
+    diskDirectory: snapshot(ts.sys.directoryExists),
     // 정밀 점검과 같은 모집단이다(compositionDeepPlan).
     files: trackedAndUntrackedFiles().map(normalize).filter(file => file.startsWith('frontend/') && isCopyableSourceFile(file, repoRoot))
       .map(file => join(repoRoot, file)),
     // tsconfig 범위(원본 트리). 투영은 파일을 더하지 않으므로 투영 트리의 범위는 이것과 생존 파일의 교집합이다.
     scope: new Set(ts.parseJsonConfigFileContent(config, ts.sys, frontendRoot, { incremental: false }, configFileName).fileNames.map(keyOf)),
-    original: path => {
-      if (!originals.has(path)) originals.set(path, readFileSync(path, 'utf8'));
-      return originals.get(path);
+    original: snapshot(path => readFileSync(path, 'utf8')),
+    get originalEdges() {
+      return edges ??= planFrontendRemoval({ frontendRoot, files: this.files, directPaths: [], readSource: this.original }).edges;
     },
     trees: new Map(),
     // 구성 사이에는 SourceFile 을 나눠 쓴다. 모듈 해석은 프로그램마다 따로 한다 — 해석 결과는 SourceFile 이 아니라 프로그램에 담긴다.
@@ -262,9 +272,9 @@ const describeDiagnostic = diagnostic => {
 };
 
 /** 투영 트리를 메모리 안 호스트로 보여 주고 생성물과 같은 tsconfig 로 프로그램을 만든다. 디스크는 바꾸지 않는다. */
-function typeCheckProjection(tree, { tsconfig, sharedSourceFiles }) {
+function typeCheckProjection(tree, { tsconfig, sharedSourceFiles, diskFile, diskDirectory }) {
   const hidden = path => hiddenFromProjection(keyOf(path), tree.removed);
-  const fileExists = path => !hidden(path) && (tree.contents.has(keyOf(path)) || ts.sys.fileExists(path));
+  const fileExists = path => !hidden(path) && (tree.contents.has(keyOf(path)) || diskFile(path));
   const readFile = path => (hidden(path) ? undefined : tree.contents.get(keyOf(path)) ?? ts.sys.readFile(path));
   const parsed = ts.parseJsonConfigFileContent(tsconfig, {
     useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
@@ -276,7 +286,7 @@ function typeCheckProjection(tree, { tsconfig, sharedSourceFiles }) {
     ...ts.createCompilerHost(parsed.options),
     fileExists,
     readFile,
-    directoryExists: path => !hidden(path) && ts.sys.directoryExists(path),
+    directoryExists: path => !hidden(path) && diskDirectory(path),
     getDirectories: path => ts.sys.getDirectories(path).filter(name => !hidden(join(path, name))),
     /*
      * 같은 경로·같은 원문·같은 파싱 옵션의 SourceFile 은 어느 프로그램에서든 같은 구문 트리이고, 바인더는 이미 바인딩한 파일을
@@ -289,20 +299,13 @@ function typeCheckProjection(tree, { tsconfig, sharedSourceFiles }) {
       const key = keyOf(fileName);
       const options = typeof setting === 'object' ? setting : { languageVersion: setting };
       const parsing = `${options.languageVersion}|${options.impliedNodeFormat}|${options.jsDocParsingMode}`;
-      if (key.includes('/node_modules/')) {
-        const cacheKey = `${key}|${parsing}`;
-        if (!sharedSourceFiles.has(cacheKey)) {
-          const text = readFile(fileName);
-          if (text === undefined) return undefined;
-          sharedSourceFiles.set(cacheKey, { sourceFile: ts.createSourceFile(fileName, text, setting) });
-        }
-        return sharedSourceFiles.get(cacheKey).sourceFile;
-      }
+      const dependency = key.includes('/node_modules/');
+      const cacheKey = `${dependency ? key : fileName}|${parsing}`;
+      const cached = sharedSourceFiles.get(cacheKey);
+      if (dependency && cached) return cached.sourceFile;
       const text = readFile(fileName);
       if (text === undefined) return undefined;
       if (tree.contents.has(key)) return ts.createSourceFile(fileName, text, setting);
-      const cacheKey = `${fileName}|${parsing}`;
-      const cached = sharedSourceFiles.get(cacheKey);
       if (cached?.text === text) return cached.sourceFile;
       const sourceFile = ts.createSourceFile(fileName, text, setting);
       sharedSourceFiles.set(cacheKey, { text, sourceFile });
@@ -1103,7 +1106,7 @@ function contributionClosureViolations({ catalog, edges, files }) {
 
 test('contribution closure: what a contribution imports belongs to the features its own feature requires', () => {
   const inputs = readProjectionInputs();
-  const { edges } = planFrontendRemoval({ frontendRoot, files: inputs.files, directPaths: [], readSource: inputs.original });
+  const edges = inputs.originalEdges;
   assert.deepEqual(contributionClosureViolations({ catalog: inputs.catalog, edges, files: inputs.files }), []);
   // 대조: 쪽지 탭 뷰가 스크랩 서비스를 가져오면 쪽지 폐포 밖이라 붉다(쪽지만 고른 구성에서 기여·레지스트리·두 허브 셸이 함께 지워진다).
   const view = join(frontendRoot, 'src/app/note/NoteCollaborationTab.tsx');
@@ -1151,7 +1154,7 @@ function slotConsumerImportViolations({ catalog, edges, files }) {
 
 test('slot consumers do not import what a contributing feature owns', () => {
   const inputs = readProjectionInputs();
-  const { edges } = planFrontendRemoval({ frontendRoot, files: inputs.files, directPaths: [], readSource: inputs.original });
+  const edges = inputs.originalEdges;
   assert.deepEqual(slotConsumerImportViolations({ catalog: inputs.catalog, edges, files: inputs.files }), []);
   // 대조: 알림 드로어(알림 소유)가 결재의 바로 승인 모듈을 가져오면 notification-actions 에 기여하는 결재의 파일이라 붉다.
   const drawer = join(frontendRoot, 'src/app/components/ui/app-notification-drawer.tsx');
@@ -1166,9 +1169,8 @@ test('slot consumers do not import what a contributing feature owns', () => {
 
 test('only the listed consumers import a slot registry, each from outside the slot root, and each slot has a contribution', () => {
   const inputs = readProjectionInputs();
-  const plan = planFrontendRemoval({ frontendRoot, files: inputs.files, directPaths: [], readSource: inputs.original });
   const importers = new Map();
-  for (const [path, edges] of plan.edges) for (const { to } of edges) {
+  for (const [path, edges] of inputs.originalEdges) for (const { to } of edges) {
     const kind = slotPathKind(frontendRel(to));
     if (kind?.kind !== 'registry') continue;
     if (!importers.has(kind.slot)) importers.set(kind.slot, new Set());
