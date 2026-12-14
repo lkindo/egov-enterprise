@@ -1814,7 +1814,8 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
           preparation.armInjectedFailure?.();
           const dialog = await openBulkStatusDialog(page, '승인 대기');
           await dialog.getByRole('button', { name: '상태 일괄 적용', exact: true }).click();
-          await firstVisibleLocator(page.getByText('상태 변경 중 오류 발생', { exact: true }), {
+          // 주입은 브라우저와 Next 사이의 Server Action 응답이라 클라이언트 catch 가 과업 기본 문구를 띄운다(전송 원문은 버린다).
+          await firstVisibleLocator(page.getByText('상태 변경 중 오류가 발생했습니다.', { exact: true }), {
             reasonCode: 'synthetic-user-error-feedback-not-observed',
           });
           await waitForSyntheticUserStatus(api, fixture.userId, 'P');

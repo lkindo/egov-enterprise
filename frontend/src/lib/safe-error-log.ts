@@ -127,9 +127,14 @@ export function failureMessage(error: unknown, fallback: string): string {
 //   사용자 문장으로 쓰지 않는다(server-error mustNotImply).
 const TRANSPORT_MESSAGE = /^(?:Request failed with status code \d{3}|Network Error|timeout of \d+ms exceeded|canceled|Unknown Network\/System Error)$/;
 
+// Server Action 호출이 실패하면 axios 가 아닌 Error 로 거절된다 — 브라우저 fetch 의 연결 실패(Chromium·Safari·Firefox),
+//   Next 가 RSC 가 아닌 응답에 내는 문구, 응답이 비거나 끊긴 RSC 를 React 가 읽다 낸 문구(운영 빌드는 번호만 남은 축약 문구),
+//   서버 쪽 예외를 Next 운영 빌드가 가린 문구다. 어느 것도 사용자가 할 일을 말하지 않아 과업별 기본 문구를 쓴다.
+const RUNTIME_TRANSPORT_MESSAGE = /^(?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.|An unexpected response was received from the server\.|Connection closed\.|Minified React error #\d+;|An error occurred in the Server Components render\b)/;
+
 function userSentence(text: string): string | undefined {
   const trimmed = text.trim();
-  return trimmed && !TRANSPORT_MESSAGE.test(trimmed) ? trimmed : undefined;
+  return trimmed && !TRANSPORT_MESSAGE.test(trimmed) && !RUNTIME_TRANSPORT_MESSAGE.test(trimmed) ? trimmed : undefined;
 }
 
 /**
