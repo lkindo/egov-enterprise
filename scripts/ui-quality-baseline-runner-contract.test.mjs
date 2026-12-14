@@ -1177,6 +1177,7 @@ test('synthetic fixture API authenticates secure numeric-loopback cookies per re
   assert.equal(calls[0].init.body, JSON.stringify(data));
   assert.equal(calls[0].init.headers['Content-Type'], 'application/json');
   assert.deepEqual(calls.map(({ init }) => [init.method, init.redirect]), [['POST', 'manual'], ['DELETE', 'manual']]);
+  assert.ok(calls.every(({ init }) => init.signal instanceof AbortSignal), 'a stalled fixture request must time out');
   assert.ok(calls.every(({ init }) => Object.keys(init.headers).every((name) => name.toLowerCase() !== 'cookie')),
     'fixture writes must not carry credential cookies that make the API demand a CSRF token');
   assert.notEqual(calls[0].init.headers.Authorization, calls[1].init.headers.Authorization);
@@ -1429,6 +1430,10 @@ test('synthetic board readback and cleanup use the actual title search and pagin
     const caller = runnerSource.match(new RegExp(String.raw`async function ${helper}\(api, fixture\) \{([\s\S]*?)\n\}`))?.[1];
     assert.ok(caller?.includes('exactSyntheticBoards(api, fixture)'), `${helper} must use the same exact-title lookup`);
   }
+  // 마법사는 메뉴를 만들지 않는다(ADR-0043 결정 1) — 확인은 사용 안 함 게시판 1건과 합성 메뉴 0건이다.
+  const deploy = runnerSource.match(/async function waitForSyntheticBoardDeploy\(api, fixture\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.match(deploy ?? '', /board\.useYn !== 'N'[\s\S]*menus\.length !== 0/, 'the wizard readback must require no synthetic menu');
+  assert.doesNotMatch(deploy ?? '', /menus\.length === 1/, 'a required wizard menu contradicts ADR-0043 decision 1');
   // 메뉴 단건 쓰기 API 는 없다 — 합성 메뉴 정리도 구조 저장의 삭제 목록으로 한다.
   assert.doesNotMatch(runnerSource, /'DELETE', `\/api\/v1\/admin\/system\/menus\//);
   const cleanup = runnerSource.match(/async function cleanupSyntheticBoardDeploy\(api, fixture\) \{([\s\S]*?)\n\}/)?.[1];

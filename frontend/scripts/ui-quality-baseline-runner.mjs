@@ -1198,6 +1198,8 @@ async function installStatePreparation(page, stateCase) {
   return preparation;
 }
 
+const SYNTHETIC_FIXTURE_REQUEST_TIMEOUT_MS = 30_000;
+
 function syntheticMutationFailure(reasonCode) {
   const error = new Error('synthetic mutation fixture failed');
   error.code = reasonCode;
@@ -1238,6 +1240,8 @@ export function createSyntheticFixtureApi(context, baseOrigin, { fetchImpl = glo
         },
         ...(hasBody ? { body: JSON.stringify(options.data) } : {}),
         redirect: 'manual',
+        // Playwright 요청의 기본 제한(30초)을 본문을 다 읽을 때까지 그대로 둔다.
+        signal: AbortSignal.timeout(SYNTHETIC_FIXTURE_REQUEST_TIMEOUT_MS),
       });
       const body = await response.text();
       return { status: () => response.status, json: async () => JSON.parse(body) };
@@ -1391,7 +1395,9 @@ async function selectSyntheticUser(page, fixture) {
   await search.fill(fixture.userName);
   await search.press('Enter');
   await firstVisibleLocator(page.getByText(fixture.userName, { exact: true }));
-  const checkbox = await firstVisibleLocator(page.getByRole('checkbox', { name: '항목 선택', exact: true }));
+  // 행 체크박스 이름은 행마다 다르다(첫 문자열 열 값이나 'N번째 항목 선택'). 합성 사용자 이름이 든 행 안에서 고른다.
+  const row = page.getByRole('row').filter({ has: page.getByText(fixture.userName, { exact: true }) });
+  const checkbox = await firstVisibleLocator(row.getByRole('checkbox'));
   await checkbox.click();
 }
 
@@ -1602,28 +1608,23 @@ async function exactSyntheticBoards(api, fixture) {
 
 async function waitForSyntheticBoardDeploy(api, fixture) {
   let board;
-  let menu;
   const observed = await pollForExpectedValue({
     readValue: async () => {
       const boards = await exactSyntheticBoards(api, fixture);
-      const menus = await exactSyntheticMenus(api, fixture);
       board = boards.length === 1 ? boards[0] : undefined;
-      menu = menus.length === 1 ? menus[0] : undefined;
-      return Boolean(board && menu);
+      return Boolean(board);
     },
     expectedValue: true,
     maxAttempts: 100,
     intervalMs: 100,
   });
-  const expectedRoute = board?.bbsId
-    ? `/admin/community/boards/select-board-list?bbsId=${board.bbsId}`
-    : null;
-  // [2026-10-23 ADR-0040 §5.3] 마법사는 게시판을 사용 안 함, 메뉴를 비활성으로 만든다 — 공개는 운영 화면에서 따로 한다.
+  // 마법사는 게시판을 사용 안 함으로 만들고 메뉴는 만들지 않는다(ADR-0043 결정 1) — 메뉴는 결과 화면의 '메뉴에 붙이기'가
+  //   메뉴 관리에 넘긴다. 합성 메뉴가 생겼다면 옛 일괄 등록이 되살아난 것이다.
+  const menus = observed ? await exactSyntheticMenus(api, fixture) : [];
   if (!observed
     || !board?.bbsId
     || board.useYn !== 'N'
-    || menu?.useYn !== 'N'
-    || menu?.modernRoute !== expectedRoute) {
+    || menus.length !== 0) {
     throw syntheticMutationFailure('synthetic-board-deploy-readback-failed');
   }
 }
@@ -1673,8 +1674,8 @@ async function syntheticBoardResidueCount(api, fixture) {
 }
 
 async function completeBoardWizard(page, fixture) {
-  // [2026-10-26 ADR-0043 결정 1] 단계는 용도·기본정보 → 화면·기능 → 최종 확인이다. 마법사는 메뉴를 만들지 않는다 — 아래 정리의
-  //   합성 메뉴 조회(exactSyntheticMenus)는 옛 실행이 남긴 메뉴를 치우는 용도로만 남는다.
+  // [2026-10-26 ADR-0043 결정 1] 단계는 용도·기본정보 → 화면·기능 → 최종 확인이다. 마법사는 메뉴를 만들지 않는다 — 합성 메뉴
+  //   조회(exactSyntheticMenus)는 확인에서 0건임을 보고, 정리에서 옛 실행이 남긴 메뉴를 치운다.
   await page.locator('#bbsTtl').fill(fixture.boardTitle);
   await page.locator('#bbsExpln').fill(fixture.boardDescription);
   await page.getByRole('button', { name: /다음 단계로/ }).click();

@@ -311,10 +311,10 @@ performance 실패 artifact에는 raw exception, message, URL, response payload�
 #### Board maker wizard
 
 1. 첫 단계에서 필수 이름을 비워 다음을 눌러 오류와 focus를 확인한다.
-2. synthetic 정의로 basic→template→ACL 안내→menu deploy 단계를 keyboard로 이동한다.
+2. synthetic 정의로 용도·기본정보→화면·기능→최종 확인 단계를 keyboard로 이동한다.
 3. 이전 단계로 돌아가 값·현재 step 발화가 보존되는지 확인한다.
-4. deploy를 한 번만 실행하고 server/menu readback을 확인한다.
-5. reload 또는 injected failure 뒤 중복 board/menu가 생기지 않는지 확인한다.
+4. '게시판 만들기'를 한 번만 실행하고, server readback으로 사용 안 함 게시판 1건과 synthetic 메뉴 0건을 확인한다. 마법사는 메뉴를 만들지 않는다 — 메뉴 연결은 결과 화면의 '메뉴에 붙이기'가 메뉴 관리로 넘긴다([ADR-0043](../02-architecture/decisions/ADR-0043-board-publish-flow-and-designated-boards.md) 결정 1).
+5. reload 또는 injected failure 뒤 중복 board가 생기지 않는지 확인한다.
 
 ## 6. Automated accessibility protocol
 
