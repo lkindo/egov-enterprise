@@ -885,6 +885,19 @@ function installSafeDiagnostics(page, stateCase) {
   return counts;
 }
 
+// 앱이 보낸 API·화면 이동(RSC) 요청 가운데 아직 끝나지 않은 것을 센다. 안정 대기가 이 요청을 기다려, 문서를 떠나는 이동이
+//   요청을 끊거나(요청 실패로 잡힌다) 확정되지 않은 화면 이동 중에 표본을 뜨지 않게 한다. 끝나지 않는 연결(이벤트 스트림·웹소켓)은
+//   fetch·xhr 이 아니거나 /api/ 밖이라 세지 않는다.
+export function installInFlightAppRequestTracker(page) {
+  const inFlight = new Set();
+  const tracked = (request) => ['fetch', 'xhr'].includes(request.resourceType())
+    && (new URL(request.url()).pathname.includes('/api/') || request.url().includes('_rsc='));
+  page.on('request', (request) => { if (tracked(request)) inFlight.add(request); });
+  page.on('requestfinished', (request) => { inFlight.delete(request); });
+  page.on('requestfailed', (request) => { inFlight.delete(request); });
+  return { inFlightCount: () => inFlight.size };
+}
+
 async function disableAnimations(page) {
   await page.addStyleTag({
     content: `
@@ -960,16 +973,24 @@ async function readVisualReadinessSample(page) {
 }
 
 const APPLICATION_SETTLE_TIMEOUT_MS = 15_000;
+const APPLICATION_QUIET_MS = 300;
 
-// 표·목록은 데이터를 받는 동안 aria-busy 를 켜고, 화면이 뜬 직후의 클라이언트 이동은 문서 제목을 잠깐(실측 약 300ms) 비운다.
-//   시각 준비 표본(최대 24 프레임)은 움직임 전달을 흡수하려는 창이라 이런 앱 수준의 일시 상태까지 기다리지 않는다. 그래서 보이는
-//   aria-busy 가 풀리고 제목이 있기를 먼저 기다리고, 끝내 그렇지 않으면 표본이 그대로 준비 안 됨으로 판정한다.
-async function waitForApplicationToSettle(page) {
+// 표·목록은 데이터를 받는 동안 aria-busy 를 켜고, 검색이 같은 주소로 다시 이동하면(router.replace) 그 이동이 확정되는 동안 문서
+//   제목이 잠깐(실측 약 300ms) 빈다. 빈 결과 화면은 그 이동보다 먼저 보일 수 있다. 시각 준비 표본(최대 24 프레임)은 움직임 전달을
+//   흡수하려는 창이라 이런 앱 수준의 일시 상태까지 기다리지 않는다. 그래서 앱 요청이 끝나고, 보이는 aria-busy 가 풀리고, 제목이 있는
+//   상태가 300ms 이어지기를 먼저 기다린다. 끝내 그렇지 않으면 그대로 진행해 표본이 준비 안 됨으로 판정한다.
+export async function waitForApplicationToSettle(page, requests) {
   const deadline = Date.now() + APPLICATION_SETTLE_TIMEOUT_MS;
+  let quietSince = null;
   while (Date.now() < deadline) {
     const sample = await readVisualReadinessSample(page);
-    if (sample.busyElementCount === 0 && sample.documentTitlePresent) return;
-    await page.waitForTimeout(100);
+    if (requests.inFlightCount() === 0 && sample.busyElementCount === 0 && sample.documentTitlePresent) {
+      quietSince ??= Date.now();
+      if (Date.now() - quietSince >= APPLICATION_QUIET_MS) return;
+    } else {
+      quietSince = null;
+    }
+    await page.waitForTimeout(50);
   }
 }
 
@@ -1686,8 +1707,26 @@ async function waitForSyntheticBoardDeploy(api, fixture, boardIds) {
   }
 }
 
-// 게시판을 먼저 지운다 — 메뉴 조회가 실패해도 이미 식별한 합성 게시판은 남기지 않는다. 메뉴는 기억한 게시판 주소로 찾는다.
+// 게시판과 메뉴는 따로 끝까지 정리한다 — 한쪽의 조회·삭제가 실패해도 다른 쪽은 남기지 않고, 실패는 정리 실패로 그대로 올린다.
+//   메뉴는 기억한 게시판 주소와 합성 이름으로 찾는다.
 async function cleanupSyntheticBoardDeploy(api, fixture, boardIds) {
+  const failures = [];
+  try {
+    await deleteSyntheticBoards(api, fixture, boardIds);
+  } catch (error) {
+    failures.push(error);
+  }
+  let menuCount = 0;
+  try {
+    menuCount = await deleteSyntheticBoardMenus(api, fixture, boardIds);
+  } catch (error) {
+    failures.push(error);
+  }
+  if (failures.length > 0) throw failures[0];
+  return menuCount;
+}
+
+async function deleteSyntheticBoards(api, fixture, boardIds) {
   const boards = await exactSyntheticBoards(api, fixture);
   for (const board of boards) {
     if (typeof board?.bbsId !== 'string' || board.bbsId.length === 0) {
@@ -1708,6 +1747,9 @@ async function cleanupSyntheticBoardDeploy(api, fixture, boardIds) {
       { reasonCode: 'synthetic-board-cleanup-failed' },
     );
   }
+}
+
+async function deleteSyntheticBoardMenus(api, fixture, boardIds) {
   const menus = await exactSyntheticMenus(api, fixture, boardIds);
   if (menus.some(menu => !Number.isFinite(Number(menu?.menuNo)))) throw syntheticMutationFailure('synthetic-board-cleanup-failed');
   if (menus.length > 0) {
@@ -1771,7 +1813,7 @@ export function isPersistedBoardDraftKey(key) {
     || key.startsWith('egov-draft-board_') || key === 'autosave_bbs_write');
 }
 
-async function exerciseState(page, stateCase, preparation, { browser, baseOrigin, mutationRunNonce }) {
+async function exerciseState(page, stateCase, preparation, { browser, baseOrigin, mutationRunNonce, requests }) {
   switch (stateCase.stepId) {
     case 'invalid-credentials': {
       const idInput = page.locator('input[name="userId"]');
@@ -1937,7 +1979,19 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
     }
     case 'draft-restoration': {
       const boardId = process.env.UI_BASELINE_SYNTHETIC_BOARD_ID || 'BBSMSTR_AAAAAAAAAAAA';
-      await page.goto(`/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(boardId)}`);
+      // 목록에는 같은 문서 안에서 간다. 문서를 떠나는 이동은 머리글 요청(로그인 확인·알림, 그리고 실시간 연결이 뒤늦게 성립하면
+      //   다시 나가는 알림 조회)을 끊어 그 취소가 요청 실패로 잡히고, 메모리 초안도 한 문서 안에서만 산다. 작성 화면에는 목록으로
+      //   가는 링크가 없어 Next 앱 라우터가 노출하는 디버그 핸들(window.next.router)을 쓴다 — 없으면 추정하지 않고 실패로 닫는다.
+      await waitForApplicationToSettle(page, requests);
+      const routedInDocument = await page.evaluate((listPath) => {
+        const router = window.next?.router;
+        if (typeof router?.push !== 'function') return false;
+        router.push(listPath);
+        return true;
+      }, `/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(boardId)}`);
+      if (!routedInDocument) throw new Error('same-document navigation handle is unavailable');
+      await page.waitForURL((url) => url.pathname === '/admin/community/boards/select-board-list', { timeout: 15_000 });
+      await waitForApplicationToSettle(page, requests);
       await page.getByRole('link', { name: '글쓰기', exact: true }).click();
       const title = page.getByRole('textbox', { name: '게시글 제목' });
       const body = page.locator('.ProseMirror');
@@ -1958,7 +2012,7 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
         .click();
       // 사람처럼 목록이 다 뜬 뒤 다시 연다 — 목록이 막 보낸 데이터 요청을 이동으로 끊으면 그 취소가 요청 실패로 잡힌다.
       await page.waitForURL((url) => url.pathname === '/admin/community/boards/select-board-list', { timeout: 15_000 });
-      await waitForApplicationToSettle(page);
+      await waitForApplicationToSettle(page, requests);
       await page.getByRole('link', { name: '글쓰기', exact: true }).click();
       const dialog = page.getByRole('dialog').filter({ hasText: '임시저장 데이터 복구' });
       await dialog.getByRole('button', { name: '복구', exact: true }).click();
@@ -2139,6 +2193,7 @@ async function auditStateCase(
     stage = 'first-use-preference-preparation';
     await prepareFirstUseOnboardingPage(page, stateCase, baseOrigin);
     const diagnostics = installSafeDiagnostics(page, stateCase);
+    const requests = installInFlightAppRequestTracker(page);
     const preparation = await installStatePreparation(page, stateCase);
     stage = 'navigation';
     const query = resolveQueryTemplate(stateCase);
@@ -2151,7 +2206,7 @@ async function auditStateCase(
     stage = 'pre-state-stabilization';
     await disableAnimations(page);
     stage = 'state-preparation';
-    await exerciseState(page, stateCase, preparation, { browser, baseOrigin, mutationRunNonce });
+    await exerciseState(page, stateCase, preparation, { browser, baseOrigin, mutationRunNonce, requests });
     if (stateCase.stepId === 'successful-login' && preparation.coverage.startsWith('blocked-')) {
       await page.getByRole('heading', { level: 1, name: '엔터프라이즈', exact: true })
         .waitFor({ state: 'visible', timeout: 30_000 });
@@ -2159,7 +2214,7 @@ async function auditStateCase(
     stage = 'stabilization';
     await disableAnimations(page);
     stage = 'visual-readiness';
-    await waitForApplicationToSettle(page);
+    await waitForApplicationToSettle(page, requests);
     const visualReadiness = await observeStableVisualReadiness({
       readSample: () => readVisualReadinessSample(page),
       advanceFrame: () => settleVisualReadinessFrame(page),
