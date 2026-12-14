@@ -180,8 +180,8 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
     그 게시판의 제목·조회수·작성자를 보여 주고 상세까지 열어 줬다. 요청할 권한도 없다.
 
     벽을 화면 전체로 넓히는 쪽은 택하지 않았다 — 보호는 그대로 0인데 제품이 명시적으로 부여한
-    접근을 화면에서만 빼앗기 때문이다. 이 파일은 /admin/help·faq·qna 와 /admin/community 네
-    라우트를 렌더하고, 그중 /admin/community 는 일반 사용자의 정상 착지 화면이다.
+    접근을 화면에서만 빼앗기 때문이다. 이 파일은 /admin/help·faq·qna 세 라우트를 렌더하고, 그중
+    커뮤니티 탭(/admin/help?tab=COMMUNITY — 옛 /admin/community 가 보내는 곳)은 일반 사용자의 정상 착지 화면이다.
 
     실제 board ACL 이 서버에 생기면 그때 정직한 차단을 만든다(authorization-claim-honesty 계약이
     서버 상태가 바뀌는 순간 재판정을 요구하며 red 가 된다).
@@ -219,11 +219,13 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
 
   // 사용 안 함 게시판의 이용 현황은 서버가 운영자에게도 주지 않는다(404). 메타로 그 사실을 알면 조회를 시작하지 않고 패널이 이유를 말한다 —
   //   '조회 실패'와 늘 실패하는 '다시 시도'를 보이지 않는다. 메타를 받는 동안에는 기다리고, 메타를 받지 못했으면 종전대로 조회한다.
+  // 이용 현황은 기본으로 닫힌 패널이고 서버는 조회마다 게시판 전체를 집계한다 — 패널을 연 뒤에만 부른다(탭을 바꿀 때마다 다시 부르지 않게).
+  const [statsOpen, setStatsOpen] = useState(false);
   const statsUnavailable = boardMeta?.inUse === false;
   const { data: statsData, isError: isStatsError, isLoading: isStatsQueryLoading, refetch: refetchStats } = useQuery({
     queryKey: [...knowledgeKeys.statsRoot, activeCategory],
     queryFn: () => knowledgeService.getStats(currentBbsId),
-    enabled: !isBoardMetaLoading && !statsUnavailable,
+    enabled: statsOpen && !isBoardMetaLoading && !statsUnavailable,
     throwOnError: false,
   });
   const isStatsLoading = isStatsQueryLoading || isBoardMetaLoading;
@@ -507,7 +509,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
           </AsideSection>
         </div>
 
-        <details className="rounded-md border border-border bg-card">
+        <details className="rounded-md border border-border bg-card" onToggle={(event) => setStatsOpen(event.currentTarget.open)}>
           <summary className="cursor-pointer px-[var(--filter-pad)] py-2 text-[length:var(--font-size-body)] font-semibold">게시판 이용 현황</summary>
           {statsUnavailable ? (
             <p className="border-t border-border p-[var(--filter-pad)] text-[length:var(--font-size-body)] text-muted-foreground">

@@ -9,7 +9,6 @@ import { parseModuleReferences } from './frontend-module-graph.mjs';
 const REQUIRED_CONTEXT_EXCLUSIONS = [
   '.env*',
   '.pnpm-store',
-  '.nyc_output',
   '*.tsbuildinfo',
   'coverage',
   'e2e',

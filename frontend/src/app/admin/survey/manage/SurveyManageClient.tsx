@@ -43,8 +43,6 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
   const [createOpen, setCreateOpen] = useState(false);
   const todayYmd = useTodayStorageYmd();
 
-  // 검색어는 입력 컨트롤에 그대로 바인딩하고, 서버 요청에는 디바운스 값만 쓴다(P1-8).
-  // 종전에는 params 객체에 검색어가 직접 들어 있어 **타이핑 한 글자마다 서버 요청**이 나갔다.
   const [page, setPage] = useState(1); // 1부터 (표·서버 page 와 같은 번호, ADR-0036)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   // [2026-09-26 DIP C9] 검색어는 KeywordFilter 의 `조회`/Enter 로 이미 확정된다. 그 뒤에 디바운스를 한 번 더 두어

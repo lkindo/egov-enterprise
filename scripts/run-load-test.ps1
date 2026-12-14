@@ -1,5 +1,5 @@
 ﻿# k6 부하 테스트 실행 스크립트
-# 사용법: .\run-load-test.ps1 -LoadLevel 100
+# 사용법: 현재 셸에 TEST_PASSWORD 를 넣은 뒤 .\run-load-test.ps1 -LoadLevel 100
 
 param(
     [Parameter(Mandatory=$false)]
@@ -13,12 +13,20 @@ param(
     [string]$TestUsername = "webmaster",
     
     [Parameter(Mandatory=$false)]
-    [string]$TestPassword = "1"
+    [string]$TestPassword = $env:TEST_PASSWORD
 )
+
+# 비밀번호에는 기본값을 두지 않는다 — 대상 계정의 값을 인자나 현재 셸의 TEST_PASSWORD 로 받는다.
+if ([string]::IsNullOrEmpty($TestPassword)) {
+    Write-Host "Error: no test password. Set TEST_PASSWORD in this shell or pass -TestPassword." -ForegroundColor Red
+    exit 1
+}
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $projectRoot = Split-Path -Parent $scriptDir
-$k6Path = "C:\k6\k6.exe"
+# k6 는 PATH 에서 찾는다. install-k6.ps1 은 C:\k6 를 사용자 PATH 에 더하므로 새 셸을 열기 전에는 그 자리를 본다.
+$k6Command = Get-Command k6 -ErrorAction SilentlyContinue
+$k6Path = if ($k6Command) { $k6Command.Source } elseif (Test-Path "C:\k6\k6.exe") { "C:\k6\k6.exe" } else { $null }
 $scenario = "users-$LoadLevel"
 $timestamp = Get-Date -Format "yyyy-MM-dd-HH-mm-ss"
 
@@ -28,9 +36,9 @@ Write-Host "========================================" -ForegroundColor Cyan
 Write-Host ""
 
 # k6 경로 확인
-if (!(Test-Path $k6Path)) {
-    Write-Host "Error: k6 not found at $k6Path" -ForegroundColor Red
-    Write-Host "Please install k6 first." -ForegroundColor Yellow
+if (-not $k6Path) {
+    Write-Host "Error: k6 not found on PATH or at C:\k6\k6.exe" -ForegroundColor Red
+    Write-Host "Install it with scripts/install-k6.ps1 first." -ForegroundColor Yellow
     exit 1
 }
 
@@ -47,8 +55,7 @@ try {
 } catch {
     Write-Host "✗ Backend server is not responding at $BaseUrl" -ForegroundColor Red
     Write-Host ""
-    Write-Host "Please start the backend server first:" -ForegroundColor Yellow
-    Write-Host "  ./gradlew.bat :api-server:bootRun --args='--spring.profiles.active=test'" -ForegroundColor White
+    Write-Host "Prepare a disposable target first (docs/04-operations/load-test-guide.md, section 1)." -ForegroundColor Yellow
     exit 1
 }
 

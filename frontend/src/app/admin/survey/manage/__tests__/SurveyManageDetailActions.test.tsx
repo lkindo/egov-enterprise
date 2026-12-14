@@ -236,7 +236,7 @@ describe('여론조사 상세 — 폐기와 삭제', () => {
     fireEvent.click(await screen.findByRole('button', { name: '설문 삭제' }));
 
     await waitFor(() => expect(mocks.deletePoll).toHaveBeenCalledWith(7));
-    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/admin/survey/manage'));
+    await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/admin/survey/hub?tab=manage'));
   });
 
   /*

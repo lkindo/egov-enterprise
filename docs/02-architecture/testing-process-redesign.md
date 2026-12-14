@@ -102,8 +102,8 @@ API·브라우저 project 모두 setup에 의존하며 서로의 spec을 선택�
 ### 4.2 fixture는 요청한 자원만 준비한다
 
 - [api-test.ts](../../frontend/e2e/fixtures/api-test.ts)는 격리 대상 확인과 request를 제공하며 page/browser를 자동 생성하지 않는다. Bearer 역할 요청이 필요한 경우 `adminRequest`·`userRequest`를 사용할 수 있다. 기존 쿠키/BFF 계약의 전송 방식은 별도로 보존한다.
-- [browser-test.ts](../../frontend/e2e/fixtures/browser-test.ts)는 실제 사용하는 page만 준비한다. `actorPage`는 역할별 context/page, console·network guard, coverage 수집과 종료를 관리한다. 관리자·일반 사용자 page와 다중 결재자·VRT 익명 page도 이 경로를 사용한다.
-- [page-observation.ts](../../frontend/e2e/fixtures/page-observation.ts)가 각 page의 오류 검사와 coverage를 묶는다. [base-test.ts](../../frontend/e2e/fixtures/base-test.ts)는 호환 re-export이며 예전의 불필요한 기본 page 자동 준비를 유지하지 않는다.
+- [browser-test.ts](../../frontend/e2e/fixtures/browser-test.ts)는 실제 사용하는 page만 준비한다. `actorPage`는 역할별 context/page, console·network guard와 종료를 관리한다. 관리자·일반 사용자 page와 다중 결재자·VRT 익명 page도 이 경로를 사용한다.
+- [page-observation.ts](../../frontend/e2e/fixtures/page-observation.ts)가 각 page의 오류 검사를 설치하고 종료 때 검증한다. [base-test.ts](../../frontend/e2e/fixtures/base-test.ts)는 호환 re-export이며 예전의 불필요한 기본 page 자동 준비를 유지하지 않는다.
 - [refresh 계약](../../frontend/e2e/contracts/authentication.spec.ts)은 사용자당 하나인 refresh 기록이 다른 테스트의 로그인·로그아웃과 충돌하지 않도록 [일회용 관리자](../../frontend/e2e/fixtures/visual-admin.ts)를 쓴다. 잠금·IDOR 공격자·권한 회수도 각 테스트의 주체와 준비 조건을 보존한다.
 - [VRT](../../frontend/e2e/quality/visual-baselines.spec.ts)는 전용 사용자와 알림 격리를 유지한다. 스냅샷 4개를 [새 디렉터리](../../frontend/e2e/quality/visual-baselines.spec.ts-snapshots/)로 옮겼다. 세 파일은 원본 바이트를 유지하고 로그인 로그 한 파일은 병행 작업에서 전달된 Linux 기준선 갱신본을 보존한다(§8 출처).
 - 운영 화면의 불필요한 포털 방문, 통계 검사의 선행 monitoring 방문, 관리자 axe의 이동 후 재로드를 제거했다. [업무 보고 데이터 준비](../../frontend/e2e/helpers/work-report-data.ts)는 API·브라우저 검사에서 공유하고 고유 태그를 사용한다.

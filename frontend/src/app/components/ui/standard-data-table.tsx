@@ -770,8 +770,8 @@ export function StandardDataTable<T extends object>({
                   </td>
                 </tr>
               ) : (
-                // TanStack row model 이 표시 순서(정렬 반영)와 row id(keyField→getRowId)를 소유한다.
-                // index 는 표시 위치다 — 정렬이 없으면 종전 data 인덱스와 동일하다.
+                // tableRows 가 표시 순서(정렬 반영)와 row id(keyField→getRowId)를 정한다.
+                // index 는 표시 위치다 — 정렬이 없으면 data 인덱스와 같다.
                 tableRows.map((row, displayIdx) => {
                   const item = row.original;
                   if (!item) return null;

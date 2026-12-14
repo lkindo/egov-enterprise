@@ -1,14 +1,16 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Editor, type JSONContent } from '@tiptap/react';
-import { CmsRichTextEditor } from '../CmsRichTextEditor';
-import { cmsRichTextExtensions } from '../cms-rich-text-extensions';
+import { CmsRichTextEditor, cmsRichTextCoreExtensions } from '../CmsRichTextEditor';
+import { createCmsTableExtensions } from '../../ui/tiptap-table-extensions';
 import { normalizeCmsDocument, type CmsRichDoc } from '@/lib/cms/document';
 
 /**
  * 편집기 도구만 써서 만든 문서는 서버 검증기를 통과한다(ADR-0039 결정 5). 기본 TipTap 스키마는 인용·표 칸·목록 항목 안에 아무 블록이나
  * 받아 '제목 2 → 인용', 표 안 '제목 2' 같은 정상 조작이 서버가 거부할 문서를 만들었다. 판정은 서버와 같은 화면 판정기로 본다.
  */
+/** 편집기가 표 모듈을 불러온 뒤 쓰는 확장 목록과 같다(표 포함). */
+const cmsRichTextExtensions = () => [...cmsRichTextCoreExtensions(), ...createCmsTableExtensions()];
 const editors: Editor[] = [];
 afterEach(() => { while (editors.length) editors.pop()?.destroy(); });
 

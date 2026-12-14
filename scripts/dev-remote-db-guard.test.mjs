@@ -105,7 +105,7 @@ test('Windows 처럼 이름의 대소문자가 다른 서명 비밀도 걷는다
 test('서명 비밀 목록의 사본(verify.mjs·생성물 검증·프런트 래퍼)은 dev.mjs 정본과 같고 대소문자 무관하게 거른다', () => {
   // verify.mjs 는 독립 이관 제품에, 래퍼는 프런트 폴더째 생성물에 복사돼 dev.mjs 를 import 할 수 없다 — 사본이 어긋나면 이 시험이 붉다.
   assert.deepEqual([...WITHHELD_SIGNING_ENV].sort(), [...FRONTEND_WITHHELD_SIGNING_ENV].sort());
-  for (const file of ['./verify.mjs', './verify-reusable-artifact.mjs', '../frontend/scripts/build-instrumented.js']) {
+  for (const file of ['./verify.mjs', './verify-reusable-artifact.mjs']) {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8');
     const copy = /const FRONTEND_WITHHELD_SIGNING_ENV = \[([^\]]*)\];/u.exec(source)?.[1];
     assert.ok(copy, `${file} 에 FRONTEND_WITHHELD_SIGNING_ENV 사본이 있어야 한다.`);

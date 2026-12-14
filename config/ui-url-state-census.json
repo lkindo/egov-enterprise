@@ -27,7 +27,7 @@
       "external analytics configuration"
     ],
     "generator": "scripts/ui-url-state-census.mjs --check",
-    "inventoryHash": "d03ce3da83397a4f7fe668caba3b30f9f20ab508e1c66fe2e52b0f3f46613bf3"
+    "inventoryHash": "e9b7f22f9c6157fb99d839e8e4ca877fc3dcd2b2b515f537524df24eca89b098"
   },
   "summary": {
     "records": 486,
@@ -9107,7 +9107,7 @@
       }
     },
     {
-      "id": "URL-96F3FF90D3ACB5",
+      "id": "URL-A155AEFD8CF7BD",
       "surface": "navigation",
       "kind": "navigation-producer",
       "operation": "router.push",
@@ -9115,8 +9115,17 @@
       "producerFile": "frontend/src/app/admin/survey/manage/[id]/SurveyManageDetailClient.tsx",
       "consumerFile": null,
       "routePattern": "/admin/survey/manage/[id]",
-      "targetCandidate": "/admin/survey/manage",
-      "stateItems": [],
+      "targetCandidate": "/admin/survey/hub?tab=manage",
+      "stateItems": [
+        {
+          "name": "tab",
+          "dataClass": "unverified",
+          "recommendation": "candidate-allow",
+          "approvalStatus": "unverified",
+          "exception": "none-proposed",
+          "riskSignals": []
+        }
+      ],
       "currentBehavior": "Navigation emits the observed literal or template target.",
       "riskSignals": [],
       "ambiguityReasons": [
@@ -9124,7 +9133,7 @@
       ],
       "resolutionStatus": "ambiguous",
       "canonical": {
-        "routeCandidate": "/admin/survey/manage",
+        "routeCandidate": "/admin/survey/hub",
         "status": "unverified"
       },
       "authorizationBoundary": {

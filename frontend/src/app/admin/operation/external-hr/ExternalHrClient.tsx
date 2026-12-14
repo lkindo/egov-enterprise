@@ -437,7 +437,7 @@ export default function ExternalHrClient({ initialPage }: { initialPage: PageRes
         /*
           폴백을 '미지정' 으로 두면 안 된다. 물리 FK(V2_80)가 행사의 실재를 보장하므로,
           이름이 안 잡히는 것은 "행사가 없다" 가 아니라 **"이 화면이 아직 이름을 모른다"** 다
-          (선택지 조회가 200건 한 페이지라 그 밖의 행사는 사전에 없다).
+          (선택지 조회가 아직 오지 않았거나 실패했거나, 행사 조회 권한이 없어 부르지 않았다).
           번호를 그대로 보여 주면 사용자가 행사 관리 화면에서 대조할 수 있다.
         */
         if (item.evntSn === undefined || item.evntSn === null) {
