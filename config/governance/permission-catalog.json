@@ -2023,7 +2023,7 @@
       "code": "STATS_READ",
       "domain": "STATS",
       "action": "READ",
-      "name": "통계 · 조회",
+      "name": "통계 · 종료된 사용자 조회 권한(기존 배정 호환)",
       "defaultGroups": [
         "ROLE_ADMIN",
         "ROLE_SYSTEM",

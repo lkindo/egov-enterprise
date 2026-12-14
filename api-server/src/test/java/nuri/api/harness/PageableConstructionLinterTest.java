@@ -129,7 +129,7 @@ class PageableConstructionLinterTest {
                     + "(?:nuri\\.business\\.domain\\.common\\.)?BaseSearchDto\\b");
 
     // 수의 증감 이력은 git 과 결정 기록에 있다. 바인딩을 걷거나 더하면 이 수를 함께 고친다.
-    private static final int EXPECTED_BASE_SEARCH_MODEL_ATTRIBUTES = 23;
+    private static final int EXPECTED_BASE_SEARCH_MODEL_ATTRIBUTES = 22;
 
     @Test
     @DisplayName("red proof: import/FQN/static-import PageRequest 우회와 직접 getter 를 모두 탐지한다")

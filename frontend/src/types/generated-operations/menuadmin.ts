@@ -5,8 +5,8 @@
 
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
-import { ApiResponseListMenuCreateDtoResponseSchema, ApiResponseVoidResponseSchema, MenuCreateDtoResponseSchema, MenuDtoResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseListMenuDtoResponseSchema, ApiResponseMenuDtoResponseSchema, ApiResponseMenuStructureResponseSchema, ApiResponsePageResponseMenuCreateDtoResponseSchema, ApiResponsePageResponseMenuDtoResponseSchema, MenuStructureResponseSchema, MenuStructureSaveRequestSchema, PageResponseMenuCreateDtoResponseSchema, PageResponseMenuDtoResponseSchema } from '../generated-zod/menuadmin';
+import { MenuDtoResponseSchema } from '../generated-zod/_shared';
+import { ApiResponseListMenuDtoResponseSchema, ApiResponseMenuDtoResponseSchema, ApiResponseMenuStructureResponseSchema, ApiResponsePageResponseMenuDtoResponseSchema, MenuStructureResponseSchema, MenuStructureSaveRequestSchema, PageResponseMenuDtoResponseSchema } from '../generated-zod/menuadmin';
 
 export const getMenuStructureOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -46,44 +46,6 @@ export const saveMenuStructureOperation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const getMenuCreationListOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "getMenuCreationList",
-  method: "get",
-  path: "/api/v1/admin/system/menus/creation/{authorCode}",
-  requestKind: "none",
-  responseKind: "json",
-  requestRequired: false,
-  multipartParts: null,
-  pathSchema: z.object({ "authorCode": z.string() }).strict(),
-  querySchema: null,
-  requestSchema: null,
-  responseSchema: z.array(z.lazy(() => MenuCreateDtoResponseSchema)),
-  envelopeSchema: ApiResponseListMenuCreateDtoResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
-export const createMenuCreationOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "createMenuCreation",
-  method: "post",
-  path: "/api/v1/admin/system/menus/creation/{authorCode}",
-  requestKind: "json",
-  responseKind: "void",
-  requestRequired: true,
-  multipartParts: null,
-  pathSchema: z.object({ "authorCode": z.string() }).strict(),
-  querySchema: null,
-  requestSchema: z.array(z.number().int()),
-  responseSchema: null,
-  envelopeSchema: ApiResponseVoidResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
 export const getMenuListOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
   id: "getMenuList",
@@ -117,25 +79,6 @@ export const getMenuOperation = /*#__PURE__*/ (() => {
   requestSchema: null,
   responseSchema: z.lazy(() => MenuDtoResponseSchema),
   envelopeSchema: ApiResponseMenuDtoResponseSchema,
-  requestForbiddenPaths: [],
-  responseForbiddenPaths: [],
-  });
-})();
-
-export const getMenuCreationManageListOperation = /*#__PURE__*/ (() => {
-  return defineGeneratedOperation({
-  id: "getMenuCreationManageList",
-  method: "get",
-  path: "/api/v1/admin/system/menus/creation-manage",
-  requestKind: "none",
-  responseKind: "json",
-  requestRequired: false,
-  multipartParts: null,
-  pathSchema: null,
-  querySchema: z.object({ "searchCondition": z.string().min(0).max(255).optional(), "searchKeyword": z.string().min(0).max(255).optional(), "searchUseYn": z.string().min(0).max(1).optional(), "page": z.number().int().min(1).optional(), "size": z.number().int().min(1).max(100).optional(), "searchKeywordFrom": z.string().optional(), "searchKeywordTo": z.string().optional() }).strict(),
-  requestSchema: null,
-  responseSchema: z.lazy(() => PageResponseMenuCreateDtoResponseSchema),
-  envelopeSchema: ApiResponsePageResponseMenuCreateDtoResponseSchema,
   requestForbiddenPaths: [],
   responseForbiddenPaths: [],
   });

@@ -5,8 +5,7 @@
 
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
-import { ApiResponseListStatsPointResponseSchema, StatsPointResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseSummaryStatsDtoResponseSchema, ApiResponseUserActivityStatsResponseSchema, SummaryStatsDtoResponseSchema, UserActivityStatsResponseSchema } from '../generated-zod/statistics';
+import { ApiResponseListStatsPointResponseSchema, ApiResponseSummaryStatsDtoResponseSchema, ApiResponseUserActivityStatsResponseSchema, StatsPointResponseSchema, SummaryStatsDtoResponseSchema, UserActivityStatsResponseSchema } from '../generated-zod/statistics';
 
 export const getUserStatsOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -46,9 +45,9 @@ export const getSummaryOperation = /*#__PURE__*/ (() => {
   });
 })();
 
-export const getConnectStats_1Operation = /*#__PURE__*/ (() => {
+export const getConnectStatsOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
-  id: "getConnectStats_1",
+  id: "getConnectStats",
   method: "get",
   path: "/api/v1/admin/system/statistics/connect",
   requestKind: "none",

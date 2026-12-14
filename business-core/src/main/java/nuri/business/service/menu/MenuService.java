@@ -21,7 +21,6 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.jspecify.annotations.NonNull;
@@ -155,28 +154,6 @@ public class MenuService {
                 .collect(Collectors.toList());
     }
 
-    public List<MenuCreateDto> selectMenuCreatManagList(@NonNull BaseSearchDto searchVO) {
-        Pageable pageable = searchVO.toPageable(Sort.by("id.authrtCd").ascending());
-        String searchKeyword = searchVO.getSearchKeyword() != null ? searchVO.getSearchKeyword() : "";
-
-        return navigationGrantRepository
-                .selectMenuCreatManagList(searchKeyword, Objects.requireNonNull(pageable)).stream()
-                .map(proj -> MenuCreateDto.builder()
-                        .authrtCd(proj.getAuthrtCd())
-                        .authrtNm(proj.getAuthrtNm())
-                        .authrtExpln(proj.getAuthrtExpln())
-                        .authrtCrtYmd(proj.getAuthrtCrtYmd() != null ? proj.getAuthrtCrtYmd().toString() : "")
-                        .chkYeoBu(proj.getChkYeoBu().intValue())
-                        .build())
-                .collect(Collectors.toList());
-    }
-
-    public int selectMenuCreatManagTotCnt(@NonNull BaseSearchDto searchVO) {
-        String searchKeyword = searchVO.getSearchKeyword() != null ? searchVO.getSearchKeyword() : "";
-        return (int) navigationGrantRepository.selectMenuCreatManagList(searchKeyword, PageRequest.of(0, 1))
-                .getTotalElements();
-    }
-
     public List<MenuCreateDto> selectMenuCreatList(@NonNull MenuCreateDto vo) {
         log.debug(">>> [MenuService] selectMenuCreatList requested");
         List<MenuAuthorityProjection> projections = navigationGrantRepository.selectMenuCreatList(vo.getAuthrtCd());
@@ -195,23 +172,6 @@ public class MenuService {
                         .build();
                 })
                 .collect(Collectors.toList());
-    }
-
-    @Transactional
-    public void insertMenuCreatList(String authorCode, String checkedMenuNos) {
-        throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                "권한 전체 목록과 버전을 다시 조회한 뒤 통합 권한 화면에서 저장해 주세요.");
-    }
-
-    @Transactional
-    public void insertMenuCreatList(String authorCode, String checkedMenuNos, String expectedVersion) {
-        SecurityUtil.assertPermission("AUTHRT_GRANT");
-        if (expectedVersion == null || expectedVersion.isBlank()) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE,
-                    "권한 전체 목록의 버전이 필요합니다.");
-        }
-        authorizationAdministrationService.replaceNavigationGrants(
-                Objects.requireNonNull(authorCode), parseMenuIds(checkedMenuNos), expectedVersion);
     }
 
     /**
@@ -323,23 +283,6 @@ public class MenuService {
         Menu menu = menus.get(id);
         if (menu == null) throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "메뉴를 찾을 수 없습니다: " + id);
         return menu;
-    }
-
-    private static List<Long> parseMenuIds(String csv) {
-        if (csv == null || csv.isBlank()) {
-            return List.of();
-        }
-        try {
-            List<Long> ids = java.util.Arrays.stream(csv.split(","))
-                    .map(String::trim).filter(value -> !value.isEmpty())
-                    .map(Long::valueOf).distinct().sorted().toList();
-            if (ids.stream().anyMatch(id -> id < 1)) {
-                throw new NumberFormatException("Menu identifiers must be positive");
-            }
-            return ids;
-        } catch (NumberFormatException invalidId) {
-            throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "올바른 메뉴 번호를 입력해 주세요.");
-        }
     }
 
     public List<MenuDto> getSubMenus(Long menuNo) {

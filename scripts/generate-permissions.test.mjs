@@ -73,7 +73,7 @@ test('administrative statistics and workflow pages preserve their distinct acces
   const adminStats = policy.operationBindings.filter(row => row.path.startsWith('/api/v1/admin/system/statistics/'));
   assert.deepEqual(adminStats.map(row => row.path.split('/').at(-1)).sort(), ['bbs', 'connect', 'summary', 'user']);
   assert.ok(adminStats.every(row => row.method === 'GET' && row.permission === 'STATS_ADMIN_READ'));
-  assert.equal(policy.operationBindings.find(row => row.path === '/api/v1/statistics/connect')?.permission, 'STATS_READ');
+  assert.equal(policy.operationBindings.some(row => row.path.startsWith('/api/v1/statistics/')), false);
   for (const [route, codes] of Object.entries(catalog.pagePermissions)) {
     if (route === '/admin/stats' || route.startsWith('/admin/stats/')) assert.deepEqual(codes, ['STATS_ADMIN_READ']);
   }
