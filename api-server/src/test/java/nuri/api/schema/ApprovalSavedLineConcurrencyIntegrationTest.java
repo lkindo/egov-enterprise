@@ -185,9 +185,11 @@ class ApprovalSavedLineConcurrencyIntegrationTest {
      * 선행이 커밋하지 않으므로 잠금이 제대로 걸렸다면 후행은 여기서 끝날 수 없다.
      */
     private Map<Integer, Wait> awaitContendersSettled(List<Future<Attempt>> contenders) throws InterruptedException {
-        Map<Integer, Wait> waits = new LinkedHashMap<>();
+        // 잠금 대기가 막 시작되면 pg_stat_activity의 문장은 직전 쿼리일 수 있다. 두 관측에서 문장과 차단자가 일치할 때 확정한다.
+        Map<Integer, Wait> previous = null;
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
         while (true) {
+            Map<Integer, Wait> waits = new LinkedHashMap<>();
             for (var wait : VendorTestSql.lockWaits(jdbc, application + "-%")) {
                 int index = Integer.parseInt(wait.session().substring(application.length() + 1));
                 waits.putIfAbsent(index, new Wait((int) wait.id(), wait.statement(),
@@ -197,7 +199,8 @@ class ApprovalSavedLineConcurrencyIntegrationTest {
             for (int index = 1; index <= contenders.size(); index++) {
                 if (!waits.containsKey(index) && !contenders.get(index - 1).isDone()) settled = false;
             }
-            if (settled) return waits;
+            if (settled && waits.equals(previous)) return waits;
+            previous = settled ? waits : null;
             assertThat(System.nanoTime() < deadline)
                     .as("후행 저장이 끝나거나 DB 잠금 대기에 이르러야 한다. 관측한 대기: %s", waits).isTrue();
             Thread.sleep(20);
