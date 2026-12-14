@@ -27,6 +27,8 @@ import { evaluateRequiredAggregate } from './aggregate-required-check.mjs';
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, '.github', 'required-checks.json'), 'utf8'));
 const ciContent = fs.readFileSync(path.join(repoRoot, '.github', 'workflows', 'ci.yml'), 'utf8');
+const prepareGradle = '.github/actions/prepare-gradle';
+const gradleAction = fs.readFileSync(path.join(repoRoot, prepareGradle, 'action.yml'), 'utf8');
 const expectedContexts = manifest.requiredChecks.map(({ context }) => context);
 
 function workflowJob(content, jobId) {
@@ -1443,27 +1445,19 @@ test('Gradle verification commands fail on deprecation warnings', () => {
   }
 });
 
-test('backend heavy source provisions the Gradle distribution with a bounded retry', () => {
-  const backendJob = ciContent.match(
-    /^  backend-scope:\r?\n[\s\S]*?(?=^  [a-z][a-z0-9-]*:\r?$)/m,
-  )?.[0];
-
-  assert.ok(backendJob, 'backend-scope job must exist');
-  assert.match(backendJob, /name: Provision Gradle distribution with bounded retry/);
-  assert.match(backendJob, /for attempt in 1 2 3/);
-  assert.match(backendJob, /if \.\/gradlew --version; then/);
-  assert.match(backendJob, /if \[ "\$attempt" -eq 3 \]; then/);
-});
-
-test('mutation jobs provision the Gradle distribution with a bounded retry before PIT', () => {
-  assert.match(ciContent, /name: Provision Gradle distribution with bounded retry/);
-  assert.match(ciContent, /for attempt in 1 2 3/);
-  assert.match(ciContent, /\.\/gradlew --version/);
-  assert.match(ciContent, /if \[ "\$attempt" -eq 3 \]; then/);
-
-  const provision = ciContent.indexOf('name: Provision Gradle distribution with bounded retry');
-  const pit = ciContent.indexOf('name: Mutation Test (${{ matrix.scope }})');
-  assert.ok(provision >= 0 && provision < pit, 'Gradle distribution retry must run before the PIT hard gate');
+test('backend and both PIT jobs provision the Gradle distribution with a bounded retry before the build', () => {
+  assert.match(gradleAction, /if: github\.job == 'backend-scope' \|\| startsWith\(github\.job, 'mutation-scope'\)/);
+  assert.match(gradleAction, /for attempt in 1 2 3/);
+  assert.match(gradleAction, /if \.\/gradlew --version; then/);
+  assert.match(gradleAction, /if \[ "\$attempt" -eq 3 \]; then/);
+  for (const jobId of ['backend-scope', 'mutation-scope', 'mutation-scope-migration']) {
+    const job = workflowJob(ciContent, jobId);
+    const step = workflowStep(job, 'Provision Gradle distribution with bounded retry');
+    assert.ok(step.includes(`uses: ./${prepareGradle}`), jobId);
+    assert.doesNotMatch(step, /^\s*(?:if|continue-on-error):/m);
+    const build = job.indexOf(jobId === 'backend-scope' ? './gradlew :foundation:test' : 'name: Mutation Test (${{ matrix.scope }})');
+    assert.ok(job.indexOf(step) < build, jobId);
+  }
 });
 
 test('sharded PIT jobs keep the common bounded timeout', () => {
@@ -1578,6 +1572,7 @@ test('every third-party workflow action is pinned to a full commit SHA', () => {
       content: fs.readFileSync(path.join(workflowsDir, name), 'utf8'),
     }));
 
+  workflowFiles.push({ path: prepareGradle + '/action.yml', content: gradleAction });
   assert.deepEqual(validatePinnedWorkflowUses(workflowFiles), []);
 
   for (const unpinned of [

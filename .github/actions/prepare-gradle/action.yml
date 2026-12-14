@@ -1,0 +1,60 @@
+name: Prepare Gradle
+description: Restore dependency modules on a cold basic cache and provision the wrapper for backend and PIT.
+runs:
+  using: composite
+  steps:
+    # basic은 정확한 키만 복원한다. 비어 있는 Ubuntu x64 홈에서만 같은 경로·압축 버전의 이전 키를 찾는다.
+    - name: Prepare Gradle wrapper and check cache directories
+      id: cold-gradle
+      shell: bash
+      run: |
+        chmod +x gradlew
+        home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+        if [[ "$RUNNER_OS-$RUNNER_ARCH" == Linux-X64 && ! -e "$home/caches" && ! -e "$home/wrapper" ]]; then
+          echo "home=$home" >> "$GITHUB_OUTPUT"
+        elif [[ "$GITHUB_JOB" == backend-scope && -d "$home/caches/modules-2" ]]; then
+          du -sm "$home/caches/modules-2"
+        fi
+    - name: Restore previous Gradle cache on miss
+      if: steps.cold-gradle.outputs.home != ''
+      id: previous-gradle
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: |
+          ${{ steps.cold-gradle.outputs.home }}/caches
+          ${{ steps.cold-gradle.outputs.home }}/wrapper
+        key: setup-java-Linux-x64-gradle-seed
+        restore-keys: setup-java-Linux-x64-gradle-
+    - name: Keep only resolved Gradle modules
+      if: steps.cold-gradle.outputs.home != ''
+      shell: bash
+      run: |
+        home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+        previous=$(mktemp -d "$RUNNER_TEMP/gradle.XXXXXXXX")
+        for dir in caches wrapper; do
+          if [[ -e "$home/$dir" ]]; then mv "$home/$dir" "$previous/"; fi
+        done
+        if [[ "${{ steps.previous-gradle.outputs.cache-matched-key != '' }}" == true && -d "$previous/caches/modules-2" ]]; then
+          size=$(du -sm "$previous/caches/modules-2" | cut -f1)
+          echo "::notice::Previous Gradle modules $size MiB (limit 512 MiB)"
+          if (( size <= 512 )); then
+            mkdir -p "$home/caches"
+            tar -C "$previous/caches" --exclude='*.lock' --exclude='gc.properties' -cf - modules-2 | tar -C "$home/caches" -xf -
+          fi
+        fi
+
+    # 배포본 확보만 재시도한다. 빌드와 PIT는 한 번만 실행한다.
+    - name: Provision Gradle distribution with bounded retry
+      if: github.job == 'backend-scope' || startsWith(github.job, 'mutation-scope')
+      shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          if ./gradlew --version; then exit 0; fi
+          if [ "$attempt" -eq 3 ]; then
+            echo "::error::Gradle 배포본을 3회 시도 후에도 확보하지 못했습니다."
+            exit 1
+          fi
+          delay=$((attempt * ${{ github.job == 'backend-scope' && 15 || 10 }}))
+          echo "::warning::Gradle 배포본 확보 실패(${attempt}/3), ${delay}초 후 재시도합니다."
+          sleep "$delay"
+        done

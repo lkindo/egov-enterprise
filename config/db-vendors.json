@@ -80,6 +80,7 @@
       "scripts/reusable-page-survival.mjs": "화면 생존 기대값이다. 프런트 코드는 입력이 아니다."
     },
     "ciOnly": [
+      ".github/actions/prepare-gradle/action.yml",
       "gradle/",
       "gradle.properties",
       "scripts/verify-project-composer.mjs",
@@ -103,7 +104,7 @@
       "scripts/ci-change-scope.mjs",
       "scripts/composition-profiles.mjs"
     ],
-    "ciOnlyDescription": "증거를 낡게 하지 않지만 CI 벤더 잡을 켜는 경로. 차례로 의존성 판(드라이버·Hibernate·Flyway), 잡의 진입점과 단계표, 벤더 분기를 담은 생성기 코드(공통 경로는 PostgreSQL 잡이 봐도 이 분기는 Oracle 에서만 돈다), 소스 투영이 고칠 자리를 찾는 파일(못 찾으면 벤더 생성만 멈춘다), 선택 자체를 정하는 파일이다. .github/workflows/ci.yml 은 판정 코드가 벤더 잡 정의가 바뀐 변경만 고른다.",
+    "ciOnlyDescription": "증거를 낡게 하지 않지만 CI 벤더 잡을 켜는 경로. 차례로 Gradle 준비 액션, 의존성 판(드라이버·Hibernate·Flyway), 잡의 진입점과 단계표, 벤더 분기를 담은 생성기 코드(공통 경로는 PostgreSQL 잡이 봐도 이 분기는 Oracle 에서만 돈다), 소스 투영이 고칠 자리를 찾는 파일(못 찾으면 벤더 생성만 멈춘다), 선택 자체를 정하는 파일이다. .github/workflows/ci.yml 은 판정 코드가 벤더 잡 정의가 바뀐 변경만 고른다.",
     "paths": [
       "api-server/src/main/resources/db/migration/",
       "api-server/src/main/resources/db/cutover/authorization-contract.sql",
