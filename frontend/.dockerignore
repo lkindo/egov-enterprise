@@ -22,7 +22,6 @@ out
 **/target/generated-sources
 *.tsbuildinfo
 coverage
-.nyc_output
 e2e
 playwright/.auth
 playwright-report

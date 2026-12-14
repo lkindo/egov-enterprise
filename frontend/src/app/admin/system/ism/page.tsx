@@ -9,8 +9,8 @@ import { redirect } from 'next/navigation';
  * 두 어휘('최종 승인' vs '결재 승인')로 갈려 있던 것을 정본 하나로 모은다.
  *
  * 라우트를 지우지 않고 보내는 이유는 `/admin/community/boards/write` 와 같다 — 메뉴(tb_menu_info)와 문자열
- * URL 참조는 정적 분석으로 잡히지 않아 물리 삭제에 오삭제 전례가 있다(V2_30). 메뉴 행은 그대로 두고 별칭이
- * 리다이렉트로 흡수한다.
+ * URL 참조는 정적 분석으로 잡히지 않아 물리 삭제에 오삭제 전례가 있다(V2_30). 메뉴 행은 메뉴 재편(V2_100)에서
+ * 정본 결재 메뉴로 합쳤고, 옛 주소로 들어오는 북마크·문자열 URL 은 이 리다이렉트가 받는다.
  */
 export default function InformalSanctionRedirectPage() {
   redirect('/approvals');

@@ -17,7 +17,7 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
   pollUserService: { getPollList: mocks.getPollList },
 }));
 vi.mock('@/app/components/patterns/report-page', () => ({
-  ReportPage: ({ children }: React.PropsWithChildren) => <main>{children}</main>,
+  ReportPage: ({ filter, children }: React.PropsWithChildren<{ filter?: React.ReactNode }>) => <main>{filter}{children}</main>,
 }));
 
 const { default: SurveyStatsClient } = await import('../SurveyStatsClient');
@@ -46,10 +46,11 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function renderStats() {
+function renderStats({ staleTime }: { staleTime?: number } = {}) {
   const client = createAppQueryClient();
   // 실패한 조회를 1초 뒤 다시 보내는 기본 재시도는 이 시험이 보는 순서와 무관하다.
-  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  const queries = client.getDefaultOptions().queries;
+  client.setDefaultOptions({ queries: { ...queries, retry: false, ...(staleTime === undefined ? {} : { staleTime }) } });
   return render(
     <QueryClientProvider client={client}>
       <SurveyStatsClient />
@@ -84,5 +85,24 @@ describe('여론조사 통계 — 쪽을 옮기는 동안의 갱신 표시', () 
     expect(await screen.findByText('둘째 쪽 여론조사')).toBeInTheDocument();
     expect(statsTable()).not.toHaveAttribute('aria-busy');
     expect(screen.queryByText((_, element) => element?.textContent === BUSY_TEXT)).not.toBeInTheDocument();
+  });
+
+  // 검색어는 `조회`/Enter 로 확정된다. 확정 뒤에 디바운스를 한 번 더 두면 2쪽에서 검색할 때 옛 검색어로 1쪽을 먼저 부른다 —
+  // 1쪽 결과가 낡았으면(앱 기본 60초 뒤) 그 조회가 실제 요청이 된다. staleTime 0 으로 그 상태를 만든다.
+  it('2쪽에서 검색하면 새 검색어의 1쪽만 한 번 부른다', async () => {
+    const user = userEvent.setup();
+    mocks.getPollList.mockImplementation(({ page }: { page: number }) => Promise.resolve(pageOf(page, `${page}쪽 여론조사`)));
+    renderStats({ staleTime: 0 });
+    expect(await screen.findByText('1쪽 여론조사')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '다음 페이지' }));
+    expect(await screen.findByText('2쪽 여론조사')).toBeInTheDocument();
+    const before = mocks.getPollList.mock.calls.length;
+
+    await user.type(screen.getByLabelText('여론조사명'), '만족도');
+    await user.click(screen.getByRole('button', { name: '조회' }));
+
+    await waitFor(() => expect(mocks.getPollList).toHaveBeenCalledWith(expect.objectContaining({ page: 1, searchKeyword: '만족도' })));
+    expect(mocks.getPollList.mock.calls.slice(before).map(([params]) => [params.page, params.searchKeyword]))
+      .toEqual([[1, '만족도']]);
   });
 });

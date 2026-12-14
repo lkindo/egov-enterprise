@@ -30,20 +30,6 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: '2mb',
     optimizePackageImports: ['radix-ui', 'lucide-react', '@tanstack/react-query', '@dnd-kit/core', '@dnd-kit/sortable', '@tiptap/react', '@tiptap/core', '@tiptap/extensions', '@tiptap/extension-list', 'zod'],
   },
-  // Instrument transformed JavaScript after SWC, keeping next/font and RSC transforms intact.
-  ...(process.env.NEXT_PUBLIC_COVERAGE === 'true' ? {
-    webpack(config) {
-      config.module.rules.push({
-        test: /\.[cm]?[jt]sx?$/,
-        include: fileURLToPath(new URL('.', import.meta.url)),
-        exclude: /[\\/]node_modules[\\/]/,
-        enforce: 'post',
-        use: [{ loader: fileURLToPath(new URL('./scripts/coverage-instrumentation-loader.js', import.meta.url)),
-          options: { cwd: fileURLToPath(new URL('.', import.meta.url)) } }],
-      });
-      return config;
-    },
-  } satisfies Pick<NextConfig, 'webpack'> : {}),
   turbopack: {
     root: fileURLToPath(new URL(dockerStandalone ? '.' : '..', import.meta.url)),
   },

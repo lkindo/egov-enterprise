@@ -1,7 +1,6 @@
 import { APIRequestContext,APIResponse,type Locator } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { expect,test } from '../fixtures/browser-test';
-import { collectPageCoverage } from '../fixtures/page-observation';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { anonymousCsrfRequestState, CSRF_COOKIE, CSRF_HEADER } from '../fixtures/csrf';
 import { deleteDepartment } from '../helpers/department-delete';
@@ -246,7 +245,6 @@ test.describe('권한 변경과 충돌 제어', () => {
         } finally {
             const cleanupFailures: unknown[] = [];
             if (actor) {
-                try { await collectPageCoverage(actor.page); } catch (error) { cleanupFailures.push(error); }
                 try { await actor.context.close(); } catch (error) { cleanupFailures.push(error); }
             }
             if (menuNo !== undefined) {
@@ -730,10 +728,7 @@ test.describe('권한 변경과 충돌 제어', () => {
                             hasText: '업무 홈 대시보드에 접근할 권한이 없습니다.',
                         })).toBeVisible();
                     } finally {
-                        // Observe the live page before its synthetic user is revoked/deleted.
-                        // The fixture still verifies every recorded browser error at teardown.
-                        try { await collectPageCoverage(actor.page); }
-                        finally { await actor.context.close(); }
+                        await actor.context.close();
                     }
                     await replaceGrants(request, administrator, groupA, grantsA);
                     await reloginAfterRevocation('A 의 투표 권한 회수');
