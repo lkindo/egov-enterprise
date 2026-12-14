@@ -2822,6 +2822,7 @@ test('execution manifest hash binds execution inputs but not the recorded measur
   for (const scenario of recorded.scenarios) {
     scenario.currentBaseline = { ...scenario.currentBaseline, status: 'measured', reason: 'r13 combined summary' };
   }
+  recorded.executionBlockers = recorded.executionBlockers.slice(1);
   assert.equal(hash(recorded), hash(manifest),
     'recording the measured result must not invalidate the run that produced it');
 
@@ -2833,6 +2834,9 @@ test('execution manifest hash binds execution inputs but not the recorded measur
   const changedScenario = structuredClone(manifest);
   changedScenario.scenarios[0].primaryTask = `${changedScenario.scenarios[0].primaryTask} (changed)`;
   assert.notEqual(inputHash(changedScenario), inputHash(manifest), 'any other scenario field stays bound');
+  const changedPrivacy = structuredClone(manifest);
+  changedPrivacy.privacy = { ...changedPrivacy.privacy, changed: true };
+  assert.notEqual(inputHash(changedPrivacy), inputHash(manifest), 'other top-level fields stay bound');
 });
 
 test('authoritative runner consumes the captured execution contract and finalization helper', () => {
