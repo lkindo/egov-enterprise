@@ -446,7 +446,8 @@ test('clean committed archives exclude ignored host config and generated sources
   assert.ok(frontendEntries.includes('patches/fixture@1.0.0.patch'), 'Dockerfile 이 설치 전에 복사하는 패치가 이미지 문맥에 있어야 한다');
   assert.ok(frontendEntries.includes('messages/ko.json'), '운영 번들이 import 하는 번역 파일이 이미지 문맥에 있어야 한다');
   assert.ok(!frontendEntries.includes('e2e/not-production.spec.ts'));
-  assert.deepEqual(frontendEntries.filter(entry => /(?:^|\/)__tests__\/|\.test\.tsx?$/u.test(entry)), [],
+  const isTestEntry = entry => entry.split('/').includes('__tests__') || /\.test\.tsx?$/u.test(entry);
+  assert.deepEqual(frontendEntries.filter(isTestEntry), [],
     '시험은 운영 이미지 밖이다 — tar 문맥에는 .dockerignore 가 적용되지 않아 아카이브에서 직접 빼야 next build 타입 검사가 깨지지 않는다');
   for (const ignoredPath of ignoredPaths) {
     assert.ok(!rootEntries.includes(ignoredPath), `${ignoredPath} entered root context`);
