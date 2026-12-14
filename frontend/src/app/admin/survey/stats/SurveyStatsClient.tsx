@@ -11,7 +11,6 @@ import { StandardDataTable, Column } from '@/app/components/ui/standard-data-tab
 import { toDisplayYmd } from '@/lib/format-date';
 import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
 import { getPollStatus, POLL_STATUS_LABEL } from '@/lib/poll-status';
-import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import { surveyKeys } from '@/queries/survey-keys';
 
 const PAGE_SIZE = 10;
@@ -23,8 +22,8 @@ function totalResponses(poll: OnlinePollDto): number {
 
 export default function SurveyStatsClient({ embedded = false }: { embedded?: boolean }) {
   const [page, setPage] = useState(1); // 1부터 (표·서버 page 와 같은 번호, ADR-0036)
+  // 검색어는 KeywordFilter 의 `조회`/Enter 로 확정된다 — 디바운스를 더하면 조회가 늦고, 2쪽 이상에서는 옛 검색어로 1쪽을 한 번 더 부른다.
   const [keyword, setKeyword] = useState('');
-  const debouncedKeyword = useDebouncedValue(keyword, 300);
 
   // 상태 판정 기준일은 저장 포맷과 같은 'yyyyMMdd' 8자.
   const todayYmd = useTodayStorageYmd();
@@ -32,9 +31,9 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
   // 응답 수는 관리자 목록 API 만 내려준다(pollArticles.pollIemCo).
   // 종전 화면은 사용자 API 를 호출하고 '응답 수' 칸에 리터럴 0 을 찍고 있었다 — 거짓 지표(P1-5).
   const { data, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
-    queryKey: surveyKeys.adminSurveyStats(page, debouncedKeyword),
+    queryKey: surveyKeys.adminSurveyStats(page, keyword),
     // [결정 21] 여론조사 통계는 여론조사(유형 001·002)만 센다.
-    queryFn: () => pollUserService.getPollList({ searchKeyword: debouncedKeyword, page, size: PAGE_SIZE, kind: 'SATISFACTION' }),
+    queryFn: () => pollUserService.getPollList({ searchKeyword: keyword, page, size: PAGE_SIZE, kind: 'SATISFACTION' }),
   });
 
   const polls: OnlinePollDto[] = data?.list || [];

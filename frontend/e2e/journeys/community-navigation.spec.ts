@@ -1,7 +1,6 @@
 import { expect,test } from '../fixtures/browser-test';
 import { CommunityPage } from '../pages/CommunityPage';
 import { randomUUID } from 'node:crypto';
-import { collectPageCoverage } from '../fixtures/page-observation';
 import { trackApiRequests, waitForHydration } from '../fixtures/hydration';
 test.describe('Board & Community (Business Flow)', () => {
     // [2026-08-10 제거] `test.describe.configure({ mode: 'parallel' })`.
@@ -173,8 +172,7 @@ test.describe('Board & Community (Business Flow)', () => {
             throw error;
         } finally {
             try {
-                // 실제 페이지 관측을 먼저 마친 뒤 자격증명을 없애 polling의 정리 오류를 방지한다.
-                try { await collectPageCoverage(actor.page); } finally { await actor.context.close(); }
+                await actor.context.close();
                 if (boardId !== undefined) {
                     const owned = (await (await adminRequest.get(`${masters}/${boardId}`)).json()).data;
                     expect(owned).toMatchObject({ bbsTtl: boardName, cmntySn: communityId });

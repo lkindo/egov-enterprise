@@ -427,17 +427,16 @@ export async function main(arguments_ = process.argv.slice(2)) {
   if (!vendor && representative.engineId) throw fail('PostgreSQL 실행은 엔진을 고르지 않는다.');
   const bundle = representative.enabled ? readRepresentativeBundle(root) : null;
   const ciCompose = arguments_[0] === '--ci-compose';
-  const coverage = arguments_[0] === '--coverage';
   const enterpriseTaskDiagnostic = arguments_[0] === '--enterprise-task-diagnostic';
   const fullInventory = ciCompose && arguments_[1] === '--full-inventory';
-  const options = ciCompose || coverage || enterpriseTaskDiagnostic ? arguments_.slice(fullInventory ? 2 : 1) : bundle || runtime ? [] : arguments_;
-  if (options.length && options[0] !== '--') throw fail('use --representative [--vendor-engine=<engine>] or [--ci-compose [--full-inventory] | --coverage | --enterprise-task-diagnostic] -- <Playwright test arguments>.');
+  const options = ciCompose || enterpriseTaskDiagnostic ? arguments_.slice(fullInventory ? 2 : 1) : bundle || runtime ? [] : arguments_;
+  if (options.length && options[0] !== '--') throw fail('use --representative [--vendor-engine=<engine>] or [--ci-compose [--full-inventory] | --enterprise-task-diagnostic] -- <Playwright test arguments>.');
   const runtimeSpecs = runtime?.tests.map(([file]) => `e2e/${file}`);
   const testArguments = runtime ? ['--config=playwright.reusable-runtime.config.ts', '--project=full-suite', ...runtimeSpecs]
     : bundle ? representativeSelection(bundle.specs) : options.slice(1);
   const enterpriseTaskLab = isEnterpriseTaskLabSelection(testArguments);
   if (enterpriseTaskDiagnostic && !enterpriseTaskLab) throw fail('enterprise task diagnostic requires the complete serial task selection.');
-  if (enterpriseTaskLab && (ciCompose || coverage)) throw fail('enterprise task lab requires its own fresh production frontend build.');
+  if (enterpriseTaskLab && ciCompose) throw fail('enterprise task lab requires its own fresh production frontend build.');
   assertNoDotEnv(root); assertNoDotEnv(frontend);
   const vendorRuntime = vendor ? await loadVendorRuntime(vendor, representative.engineId) : null;
   const captureSource = enterpriseTaskLab ? (await import('./run-isolated-release-smoke.mjs')).captureReleaseSmokeSource : undefined;
@@ -624,7 +623,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
     const next = require.resolve('next/dist/bin/next');
     if (!ciCompose) {
       console.log('Building the frontend against the owned API.');
-      await run('frontend-build', process.execPath, coverage ? [path.join(frontend, 'scripts/build-instrumented.js')] : [next, 'build'], frontend, environment);
+      await run('frontend-build', process.execPath, [next, 'build'], frontend, environment);
     }
     assertBuildTarget(JSON.parse(readFileSync(path.join(frontend, '.next/routes-manifest.json'), 'utf8')), apiUrl);
     if (enterpriseTaskLab) {

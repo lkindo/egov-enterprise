@@ -2,7 +2,6 @@ package nuri.business.service.user;
 
 import nuri.business.domain.user.repository.UserListFilter;
 import nuri.business.support.IntegrationTest;
-import nuri.business.domain.auth.UserAuthorityRepository;
 import nuri.business.domain.user.entity.User;
 import nuri.business.domain.user.repository.UserRepository;
 import nuri.business.service.user.dto.UserDto;
@@ -25,13 +24,12 @@ class UserServiceIntegrationTest {
 
     @Autowired private UserService userService;
     @Autowired private UserRepository userRepository;
-    @Autowired private UserAuthorityRepository userAuthorityRepository;
     @Autowired private jakarta.persistence.EntityManager entityManager;
     @Autowired private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     void setUp() {
-        userAuthorityRepository.deleteAll();
+        entityManager.createQuery("DELETE FROM UserAuthority").executeUpdate();
         userRepository.deleteAll();
         entityManager.flush();
         entityManager.clear();

@@ -41,6 +41,11 @@ function renderHub(search: string) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={client}><KnowledgeHubClient /></QueryClientProvider>);
 }
+/** 이용 현황 패널을 사용자처럼 연다 — 요약을 눌러 details 의 toggle 이 일어나야 조회가 시작된다. */
+async function openStats(user: ReturnType<typeof userEvent.setup>, panel: HTMLElement) {
+  await user.click(within(panel).getByText('게시판 이용 현황'));
+  await waitFor(() => expect((panel as HTMLDetailsElement).open).toBe(true));
+}
 const tabNames = () => within(screen.getByRole('tablist', { name: '지식 카테고리' })).getAllByRole('tab')
   .map((element) => [element.querySelector('span span')?.textContent, element.getAttribute('aria-selected')]);
 
@@ -92,12 +97,46 @@ describe('지식 허브 게시판 셸', () => {
     expect(within(statsPanel).queryByRole('button', { name: '다시 시도' })).toBeNull();
   });
 
+  // 이용 현황은 닫힌 패널이고 서버가 조회마다 게시판 전체를 집계한다 — 열지 않은 사용자에게는 부르지 않는다.
+  it('이용 현황은 패널을 열기 전에는 조회하지 않고, 열면 그 게시판의 값을 부른다', async () => {
+    mocks.getStats.mockResolvedValue({ totalArticles: 12, totalViews: 34, topContributor: '기여자' });
+    const user = userEvent.setup();
+    renderHub('');
+    const statsPanel = screen.getByText('게시판 이용 현황').closest('details') as HTMLElement;
+
+    await waitFor(() => expect(mocks.getBoardMeta).toHaveBeenCalled());
+    await waitFor(() => expect(mocks.getHotArticles).toHaveBeenCalled());
+    await act(async () => { await Promise.resolve(); });
+    expect(mocks.getStats).not.toHaveBeenCalled();
+
+    await openStats(user, statsPanel);
+    expect(await within(statsPanel).findByText('기여자')).toBeInTheDocument();
+    expect(within(statsPanel).getByText('12')).toBeInTheDocument();
+    expect(mocks.getStats).toHaveBeenCalledTimes(1);
+    // 열린 탭(기본 위키)의 게시판을 집계한다 — 주 목록이 부른 게시판과 같다.
+    expect(mocks.getStats).toHaveBeenCalledWith(mocks.getArticles.mock.calls[0]![0].bbsId);
+  });
+
+  it('이용 현황에 값이 없으면 0 을 지어내지 않고 - 로 둔다', async () => {
+    const user = userEvent.setup();
+    renderHub('');
+    const statsPanel = screen.getByText('게시판 이용 현황').closest('details') as HTMLElement;
+
+    await openStats(user, statsPanel);
+    await waitFor(() => expect(mocks.getStats).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(within(statsPanel).queryAllByText('불러오는 중…')).toHaveLength(0));
+    expect(within(statsPanel).getAllByText('-')).toHaveLength(3);
+    expect(within(statsPanel).queryByText('0')).toBeNull();
+  });
+
   it('게시판 메타를 받는 동안에는 이용 현황을 조회하지 않고 불러오는 중이라고 말한 뒤, 사용 중이면 조회한다', async () => {
     let settle!: (meta: ReturnType<typeof boardMeta>) => void;
     mocks.getBoardMeta.mockImplementation(() => new Promise((resolve) => { settle = resolve; }));
     mocks.getStats.mockResolvedValue({ totalArticles: 12, totalViews: 34, topContributor: '기여자' });
+    const user = userEvent.setup();
     renderHub('');
     const statsPanel = screen.getByText('게시판 이용 현황').closest('details') as HTMLElement;
+    await openStats(user, statsPanel);
 
     await waitFor(() => expect(mocks.getHotArticles).toHaveBeenCalled());
     expect(within(statsPanel).getAllByText('불러오는 중…')).toHaveLength(3);
@@ -115,7 +154,9 @@ describe('지식 허브 게시판 셸', () => {
     mocks.getHotArticles.mockRejectedValue(serverError());
     mocks.getStats.mockRejectedValue(serverError());
     mocks.search = '';
+    const user = userEvent.setup();
     render(<QueryClientProvider client={createAppQueryClient()}><KnowledgeHubClient /></QueryClientProvider>);
+    await openStats(user, screen.getByText('게시판 이용 현황').closest('details') as HTMLElement);
 
     expect(await screen.findByText('인기 문서를 불러오지 못했습니다.', undefined, { timeout: 5000 })).toHaveAttribute('role', 'alert');
     await waitFor(() => expect(screen.getAllByText('조회 실패')).toHaveLength(3));
@@ -129,6 +170,7 @@ describe('지식 허브 게시판 셸', () => {
     mocks.search = '';
     const user = userEvent.setup();
     render(<QueryClientProvider client={createAppQueryClient()}><KnowledgeHubClient /></QueryClientProvider>);
+    await openStats(user, screen.getByText('게시판 이용 현황').closest('details') as HTMLElement);
 
     const hotAlert = await screen.findByText('인기 문서를 불러오지 못했습니다.', undefined, { timeout: 5000 });
     await waitFor(() => expect(screen.getAllByText('조회 실패')).toHaveLength(3));

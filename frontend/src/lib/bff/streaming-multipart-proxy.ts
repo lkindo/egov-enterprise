@@ -10,16 +10,6 @@ export const GENERAL_PROXY_MAX_BODY_MIB = 2;
 export const STREAMING_UPLOAD_MAX_BODY_MIB = 52;
 export const STREAMING_UPLOAD_MAX_BODY_BYTES = STREAMING_UPLOAD_MAX_BODY_MIB * 1024 * 1024;
 
-/** `proxy.ts` matcher 에서 제외하고 스트리밍 Route Handler 가 직접 받는 백엔드 업로드 경로. */
-export const UPLOAD_ROUTE_PATH_PATTERNS = [
-  '/api/v1/files',
-  '/api/v1/admin/system/files',
-  '/api/v1/admin/content/files',
-  '/api/v1/admin/operation/files',
-  '/api/v1/boards/{bbsId}/posts/with-files',
-  '/api/v1/boards/{bbsId}/posts/{pstSn}/with-files',
-] as const;
-
 const CSRF_TOKEN_COOKIE = 'XSRF-TOKEN';
 const NON_CREDENTIAL_COOKIES = new Set([CSRF_TOKEN_COOKIE, 'session_exp']);
 

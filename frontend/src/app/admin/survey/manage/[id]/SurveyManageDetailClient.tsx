@@ -112,7 +112,7 @@ export default function SurveyManageDetailClient() {
                 await pollUserService.deletePoll(pollSn);
                 success('설문을 삭제했습니다.');
                 await queryClient.invalidateQueries({ queryKey: surveyKeys.adminPollsRoot });
-                router.push('/admin/survey/manage');
+                router.push('/admin/survey/hub?tab=manage');
             } catch (e) {
                 const message = failureMessage(e, '설문 삭제에 실패했습니다.');
                 setDeleteError(message);
@@ -169,7 +169,7 @@ export default function SurveyManageDetailClient() {
                                 <Button variant="outline" onClick={() => void refetch()} className="rounded-lg font-bold gap-2">
                                     <RefreshCcw className="w-4 h-4" /> 다시 시도
                                 </Button>
-                                <Button variant="ghost" onClick={() => router.push('/admin/survey/manage')} className="rounded-lg font-bold">
+                                <Button variant="ghost" onClick={() => router.push('/admin/survey/hub?tab=manage')} className="rounded-lg font-bold">
                                     목록으로
                                 </Button>
                             </div>
