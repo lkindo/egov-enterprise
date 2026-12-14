@@ -264,6 +264,7 @@ function isMigrationToolMutation(file) {
 const PIT_BUILD_INPUTS = [
   /^lombok\.config$/, // 모든 모듈의 컴파일
   /^gradlew(?:\.bat)?$/, // PIT 잡이 실행하는 래퍼
+  /^\.github\/actions\/prepare-gradle\/action\.yml$/, // 두 PIT 잡의 의존성 복원과 래퍼 준비
   /^buildSrc\//, // Gradle 이 저절로 빌드해 모든 빌드 스크립트의 클래스패스에 넣는다(지금은 없다)
   /(?:^|\/)[^/]+\.gradle\.kts$/, // Kotlin DSL 빌드·설정 스크립트(지금은 없다 — 그루비 스크립트는 SHARED_GRADLE_INPUTS·모듈 경로가 고른다)
   /^\.gitattributes$/, // 체크아웃 줄 끝 — 소스·리소스 내용을 바꾼다

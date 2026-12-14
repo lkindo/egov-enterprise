@@ -99,10 +99,10 @@ export class OperationalExtensionPage {
         if ((await sender.inputValue()) === '') await sender.fill('02-0000-0000');
         await this.page.getByPlaceholder('010-0000-0000').fill(phone);
         await this.page.getByPlaceholder('메시지 내용을 입력하세요...').fill(content);
-        // [2026-08-24 A1 이행] 영문 버튼 'Execute Send' → '발송'(G14).
+        // 연속 발송에서는 직전 접수 알림이 사라져야 이번 요청의 알림을 구별할 수 있다. 접수는 전달 성공을 뜻하지 않는다.
+        const receipt = this.page.getByText('발송 요청을 접수했습니다', { exact: false });
+        await expect(receipt).toHaveCount(0);
         await this.page.getByRole('button', { name: '발송', exact: true }).click();
-        // [2026-08-28] 종전 문구 '문자 메시지를 발송했습니다.' 는 사실이 아니었다 —
-        //   응답은 접수일 뿐이고 전송 구현체는 두 프로필 모두 항상 실패를 반환한다.
-        await expect(this.page.getByText('발송 요청을 접수했습니다', { exact: false })).toBeVisible();
+        await expect(receipt).toBeVisible();
     }
 }

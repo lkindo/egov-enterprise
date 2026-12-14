@@ -521,39 +521,20 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up JDK 21
+      - &temurin-21
+        name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           java-version: "21"
           distribution: "temurin"
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
         with:
           cache-provider: basic
           # Sole writer when online verification is selected; all matrix jobs only restore.
-          cache-disabled: false
           cache-read-only: false
-          cache-overwrite-existing: false
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      # Gradle 배포본 확보만 제한 재시도한다. 실제 빌드·테스트는 한 번만 실행해 실패 신호를 보존한다.
       - name: Provision Gradle distribution with bounded retry
-        run: |
-          for attempt in 1 2 3; do
-            if ./gradlew --version; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Gradle 배포본을 3회 시도 후에도 확보하지 못했습니다."
-              exit 1
-            fi
-            delay=$((attempt * 15))
-            echo "::warning::Gradle 배포본 확보 실패(${attempt}/3), ${delay}초 후 재시도합니다."
-            sleep "$delay"
-          done
+        uses: ./.github/actions/prepare-gradle
 
       # [2026-09-01 main 한정] 이 스텝은 빌드 캐시를 우회해 foundation 테스트를 한 번은 실제로
       #   돌리는 anti-vacuity 게이트다(`org.gradle.caching=true` + setup-gradle 캐시 복원이라
@@ -593,9 +574,7 @@ jobs:
           git ls-files --error-unmatch -- "$GITHUB_WORKSPACE/api-docs.json"
           git diff --exit-code -- "$GITHUB_WORKSPACE/api-docs.json"
 
-      # [2026-10-24] 읽기 전용 PIT 잡이 Maven Central 에 가지 않게, 그 잡이 받는 외부 의존성을 이 writer 의 Gradle 캐시에 싣는다
-      #   (build.gradle resolvePitDependencies — run 39597152074·39879169321 의 429·403). setup-gradle 의 post 는 잡이 붉어도 저장하므로
-      #   시험 결과와 상관없이 돈다. 해석만 하고 재시도하지 않는다 — 실패는 그대로 붉다.
+      # basic은 같은 키를 다시 저장하지 않는다. 시험이 실패해도 writer가 PIT 의존성을 해석한다. 재시도 없이 실패를 보고한다.
       - name: Resolve PIT dependencies into the Gradle cache
         id: pit-deps
         if: ${{ !cancelled() }}
@@ -695,20 +674,13 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
-        with:
-          java-version: "21"
-          distribution: "temurin"
-
+      - *temurin-21
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
         with:
           cache-provider: basic
           cache-read-only: true
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - uses: ./.github/actions/prepare-gradle
 
       # Pull timing is visible separately from container initialization and tests.
       - name: Pre-pull PostgreSQL image for Testcontainers
@@ -769,19 +741,13 @@ jobs:
         with:
           node-version: '22'
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
-        with:
-          java-version: '21'
-          distribution: temurin
-
+      - *temurin-21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
         with:
           cache-provider: basic
           # Only shard zero writes when the online backend writer is absent.
           cache-read-only: ${{ needs.change-scope.outputs.backend != 'false' || strategy.job-index != 0 }}
-
-      - name: Allow the checked-in Gradle wrapper to run
-        run: chmod +x gradlew
+      - uses: ./.github/actions/prepare-gradle
 
       - name: Verify migration contracts before the measured shard
         run: node --test scripts/migration-verification-contract.test.mjs
@@ -789,10 +755,7 @@ jobs:
       - name: Run measured migration test shard (${{ matrix.shard }})
         run: node scripts/migration-test-shard.mjs --shard "${{ matrix.shard }}"
 
-      # [2026-10-24] backend writer 가 없는 이관 전용 실행에서는 이 샤드가 새 캐시 키의 유일한 writer 다. 여기서 PIT 의존성을 받지 않으면
-      #   그 키가 PIT 산출물 없이 저장되고, 같은 키는 다시 저장되지 않아 다음 *.gradle 변경까지 PIT 잡이 원격에서 받는다.
-      #   backend-scope 의 같은 스텝과 같은 규칙(시험이 붉어도 돈다, 재시도하지 않는다)이다. 루트 태스크라 온라인 모듈의 의존성까지
-      #   받으며(그 키에서 돌 온라인 PIT 잡의 몫), 원격 일시 장애로 붉으면 이관 집계를 거쳐 backend-build 가 붉다 — 실패한 잡만 다시 돌린다.
+      # 이관 전용 writer도 온라인 PIT까지 같은 규칙으로 준비한다. 해석 실패는 이관 집계와 backend-build에 반영되며 실패한 잡만 다시 돌린다.
       - name: Resolve PIT dependencies into the Gradle cache
         id: pit-deps
         if: ${{ !cancelled() && needs.change-scope.outputs.backend == 'false' && strategy.job-index == 0 }}
@@ -830,18 +793,12 @@ jobs:
         with:
           node-version: '22'
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
-        with:
-          java-version: '21'
-          distribution: temurin
-
+      - *temurin-21
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
         with:
           cache-provider: basic
           cache-read-only: true
-
-      - name: Allow the checked-in Gradle wrapper to run
-        run: chmod +x gradlew
+      - uses: ./.github/actions/prepare-gradle
 
       - name: Require every migration test shard to succeed
         env:
@@ -1086,10 +1043,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '22'
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
-        with:
-          java-version: '21'
-          distribution: temurin
+      - *temurin-21
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
           version: '9.15.0'
@@ -1097,6 +1051,7 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - uses: ./.github/actions/prepare-gradle
       # 생성기는 생성물의 API 계약(생성 타입·경계·소비 census)을 원본 frontend 의 TypeScript·openapi-typescript 로
       # 다시 만든다(Phase 2 10c-2, U5-A). 설치하지 않으면 생성이 TOOL_UNAVAILABLE 로 멈춘다(조용히 건너뛰지 않는다).
       - name: Install source frontend tools for contract projection
@@ -1140,10 +1095,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
         with:
           node-version: '22'
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
-        with:
-          java-version: '21'
-          distribution: temurin
+      - *temurin-21
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
           version: '9.15.0'
@@ -1151,6 +1103,7 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - uses: ./.github/actions/prepare-gradle
       # 생성기는 생성물의 API 계약(생성 타입·경계·소비 census)을 원본 frontend 의 TypeScript·openapi-typescript 로
       # 다시 만든다(Phase 2 10c-2, U5-A). 설치하지 않으면 생성이 TOOL_UNAVAILABLE 로 멈춘다(조용히 건너뛰지 않는다).
       - name: Install source frontend tools for contract projection
@@ -1209,6 +1162,7 @@ jobs:
         with:
           cache-provider: basic
           cache-read-only: true
+      - uses: ./.github/actions/prepare-gradle
       # 생성기는 생성물의 API 계약을 원본 frontend 의 도구로 다시 만든다. 설치하지 않으면 생성이 TOOL_UNAVAILABLE 로 멈춘다.
       - name: Install source frontend tools for contract projection
         run: pnpm install --frozen-lockfile
@@ -1923,36 +1877,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           java-version: "21"
           distribution: "temurin"
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
         with:
           cache-provider: basic
           cache-read-only: true
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      # Wrapper 배포본 확보만 제한 재시도하고 실제 PIT는 한 번만 실행해 임계값 실패를 보존한다.
       - name: Provision Gradle distribution with bounded retry
-        run: |
-          for attempt in 1 2 3; do
-            if ./gradlew --version; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Gradle 배포본을 3회 시도 후에도 확보하지 못했습니다."
-              exit 1
-            fi
-            backoff=$((attempt * 10))
-            echo "::warning::Gradle 배포본 확보 실패(${attempt}/3) — ${backoff}초 후 재시도합니다."
-            sleep "$backoff"
-          done
+        uses: ./.github/actions/prepare-gradle
 
       - name: Mutation Test (${{ matrix.scope }})
         run: ./gradlew ${{ matrix.gradle }} --warning-mode fail --console=plain
@@ -2095,36 +2030,17 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880  # v6.3.0
         with:
           java-version: "21"
           distribution: "temurin"
-
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c  # v6.4.1
         with:
           cache-provider: basic
           cache-read-only: true
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      # Wrapper 배포본 확보만 제한 재시도하고 실제 PIT는 한 번만 실행해 임계값 실패를 보존한다.
       - name: Provision Gradle distribution with bounded retry
-        run: |
-          for attempt in 1 2 3; do
-            if ./gradlew --version; then
-              exit 0
-            fi
-            if [ "$attempt" -eq 3 ]; then
-              echo "::error::Gradle 배포본을 3회 시도 후에도 확보하지 못했습니다."
-              exit 1
-            fi
-            backoff=$((attempt * 10))
-            echo "::warning::Gradle 배포본 확보 실패(${attempt}/3) — ${backoff}초 후 재시도합니다."
-            sleep "$backoff"
-          done
+        uses: ./.github/actions/prepare-gradle
 
       - name: Mutation Test (${{ matrix.scope }})
         run: ./gradlew ${{ matrix.gradle }} --warning-mode fail --console=plain

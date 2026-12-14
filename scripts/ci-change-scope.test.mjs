@@ -462,6 +462,7 @@ test('an unknown path selects PIT only when PIT can read it', () => {
   };
   // PIT 잡의 Gradle 구성·컴파일·체크아웃 입력은 두 PIT 를 고른다.
   for (const file of ['lombok.config', 'gradlew', 'gradlew.bat', '.gitattributes', 'config/governance/vendor-test-ledger.json',
+    '.github/actions/prepare-gradle/action.yml',
     // Gradle 이 저절로 빌드하는 buildSrc 와 Kotlin DSL 스크립트(지금은 없다 — 2026-11-19 독립 검토).
     'buildSrc/build.gradle.kts', 'buildSrc/src/main/groovy/PitConvention.groovy', 'settings.gradle.kts', 'business-app/build.gradle.kts']) {
     assert.deepEqual(pitOf([file]), [true, true], file);
@@ -937,7 +938,7 @@ const VENDOR_PLAN = vendorCiPlan(repoRoot, { ledger: openedLedger() });
 const classifyVendor = (files, options = {}) => classifyChangedFiles(files, { vendorPlan: VENDOR_PLAN, ...options });
 const vendorFields = ({ reusableVendor, reusableVendorMatrix }) => ({ reusableVendor, reusableVendorMatrix });
 // 원장 값을 순회하면 원장에서 지운 항목은 검사 대상에서도 사라진다. 그래서 켜야 하는 경로를 원장과 따로 적는다.
-const VENDOR_JOB_SELECTORS = ['gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties',
+const VENDOR_JOB_SELECTORS = ['.github/actions/prepare-gradle/action.yml', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'gradle.properties',
   'scripts/verify-project-composer.mjs', 'scripts/verify-reusable-artifact.mjs',
   'scripts/generate-reusable-base-source.mjs', 'scripts/reusable-governance-integrity.mjs', 'scripts/reusable-governance-projection.mjs', 'scripts/reusable-source-gates.mjs', 'scripts/reusable-single-module.mjs',
   'scripts/project-composer-generate.mjs', 'scripts/project-composer-preflight.mjs', 'scripts/project-composer-deep.mjs', 'scripts/project-composer-job-failure.mjs',
@@ -948,6 +949,9 @@ test('while certification is suspended the real ledger opens no vendor job, even
   // 인증 중단 기간. 돌 벤더가 없으면 전수 조건(비교 범위 없음·입력 삭제)에서도 잡을 켜지 않는다 — 빈 matrix 로 켜면 잡이 시작도 못 하고 required 집계가 붉다.
   assert.deepEqual(vendorLedger().vendors.filter(vendor => vendor.ci === true).map(vendor => vendor.id), []);
   const none = { reusableVendor: false, reusableVendorMatrix: { include: [] } };
+  const prepare = classifyChangedFiles(['.github/actions/prepare-gradle/action.yml'], PR);
+  assert.ok(prepare.backend && prepare.migration && prepare.reusable && prepare.reusableCustom);
+  assert.deepEqual(vendorFields(prepare), none);
   assert.deepEqual(vendorFields(classifyChangedFiles([ORACLE_PORT], PR)), none);
   assert.deepEqual(vendorFields(classifyChangedFiles([], { forceFull: true, event: 'push' })), none);
   assert.deepEqual(vendorFields(classifyChangedFiles(['api-server/src/main/resources/db/migration/V2_1__gone.sql'], { ...PR, readSource: () => null })), none);

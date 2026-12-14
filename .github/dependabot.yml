@@ -18,10 +18,9 @@
 version: 2
 updates:
   # ── GitHub Actions ──
-  #   전 워크플로 uses: 참조가 가변 major 태그다(SHA 핀 0건). 태그가 이동하면 릴리스 권한을 쥔 채
-  #   임의 코드가 실행된다. release.yml 의 SHA 핀과 세트로 동작해야 핀이 방치로 굳지 않는다.
+  # 워크플로와 로컬 액션의 actions/cache 핀이 어긋나거나 낡지 않도록 두 위치 모두 갱신 대상으로 둔다.
   - package-ecosystem: "github-actions"
-    directory: "/"
+    directories: ["/", "/.github/actions/prepare-gradle"]
     # 액션 SHA 는 계약 스크립트 여럿과 재사용 제품 CI 템플릿에 exact 로 고정돼 있어 갱신마다 핀 재결속이 따른다 — 월 1회로 모은다.
     schedule:
       interval: "monthly"
