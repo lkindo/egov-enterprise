@@ -1607,10 +1607,13 @@ export async function completeSyntheticFaqNavigation({ page, baseOrigin, stateCa
   }
 }
 
+// 응답 계약(MenuDto)의 필수 이름이 없는 원소는 메뉴로 읽지 않는다 — 빈 객체·배열을 '메뉴 아님'으로 걸러 0건이 되면 안 된다.
 function flattenMenus(items, output = []) {
   if (!Array.isArray(items)) throw syntheticMutationFailure('synthetic-board-menu-readback-failed');
   for (const item of items) {
-    if (!item || typeof item !== 'object') throw syntheticMutationFailure('synthetic-board-menu-readback-failed');
+    if (!item || typeof item !== 'object' || Array.isArray(item) || typeof item.menuNm !== 'string') {
+      throw syntheticMutationFailure('synthetic-board-menu-readback-failed');
+    }
     output.push(item);
     if (item.children != null) flattenMenus(item.children, output);
   }
@@ -1649,8 +1652,12 @@ async function exactSyntheticBoards(api, fixture) {
     '/api/v1/admin/system/board-masters',
     { searchKeyword: fixture.boardTitle, page: 1, size: 100 },
   ), { reasonCode: 'synthetic-board-readback-failed' });
-  const list = Array.isArray(data?.list) ? data.list : [];
-  return list.filter((board) => board?.bbsTtl === fixture.boardTitle);
+  // 목록 계약(PageResponse.list)이 아닌 응답을 빈 목록으로 읽으면 지우지 않은 게시판이 잔여 0건이 된다.
+  const list = data?.list;
+  if (!Array.isArray(list) || list.some((board) => !board || typeof board !== 'object' || typeof board.bbsTtl !== 'string')) {
+    throw syntheticMutationFailure('synthetic-board-readback-failed');
+  }
+  return list.filter((board) => board.bbsTtl === fixture.boardTitle);
 }
 
 async function waitForSyntheticBoardDeploy(api, fixture, boardIds) {
@@ -1714,6 +1721,7 @@ async function cleanupSyntheticBoardDeploy(api, fixture, boardIds) {
       { reasonCode: 'synthetic-board-cleanup-failed' },
     );
   }
+  return menus.length;
 }
 
 async function syntheticBoardResidueCount(api, fixture, boardIds) {
@@ -1722,6 +1730,21 @@ async function syntheticBoardResidueCount(api, fixture, boardIds) {
     exactSyntheticMenus(api, fixture, boardIds),
   ]);
   return boards.length + menus.length;
+}
+
+export async function runSyntheticBoardDeployLifecycle(api, fixture, completeWizard) {
+  const boardIds = new Set();
+  let menusFoundAtCleanup = 0;
+  await runSyntheticMutationLifecycle({
+    execute: async () => {
+      await completeWizard();
+      await waitForSyntheticBoardDeploy(api, fixture, boardIds);
+    },
+    cleanup: async () => { menusFoundAtCleanup = await cleanupSyntheticBoardDeploy(api, fixture, boardIds); },
+    readActiveResidueCount: () => syntheticBoardResidueCount(api, fixture, boardIds),
+  });
+  // 확인 뒤에 생긴 메뉴도 마법사가 만든 메뉴다 — 정리로 지웠어도 배포 확인을 성공으로 기록하지 않는다.
+  if (menusFoundAtCleanup !== 0) throw syntheticMutationFailure('synthetic-board-deploy-readback-failed');
 }
 
 async function completeBoardWizard(page, fixture) {
@@ -2047,15 +2070,7 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
     case 'wizard-ready': {
       const fixture = createSyntheticMutationFixture(stateCase, mutationRunNonce);
       const api = createSyntheticFixtureApi(page.context(), baseOrigin);
-      const boardIds = new Set();
-      await runSyntheticMutationLifecycle({
-        execute: async () => {
-          await completeBoardWizard(page, fixture);
-          await waitForSyntheticBoardDeploy(api, fixture, boardIds);
-        },
-        cleanup: () => cleanupSyntheticBoardDeploy(api, fixture, boardIds),
-        readActiveResidueCount: () => syntheticBoardResidueCount(api, fixture, boardIds),
-      });
+      await runSyntheticBoardDeployLifecycle(api, fixture, () => completeBoardWizard(page, fixture));
       preparation.coverage = 'synthetic-board-deploy-readback-cleanup-complete';
       preparation.assertions.push({ id: 'synthetic-board-single-deploy-authoritative-readback', passed: true });
       preparation.taskEvidence.push(completedSyntheticMutationEvidence(

@@ -78,6 +78,7 @@ import {
   createSyntheticFixtureApi,
   isPersistedBoardDraftKey,
   readCommittedFile,
+  runSyntheticBoardDeployLifecycle,
   selectSyntheticBoardMenus,
   readBaselineBuildAttestationFile,
   validateExecutionPreflight as validateRunnerExecutionPreflight,
@@ -1250,8 +1251,10 @@ test('all six synthetic mutation paths acquire the context-bound fixture API', (
     assert.ok(body, `the ${step} execution path must remain discoverable`);
     assert.ok(body.includes(`const api = createSyntheticFixtureApi(${context}, baseOrigin);`), step);
     assert.doesNotMatch(body, /const api = (?:page\.context\(\)|adminContext)\.request;/);
-    assert.match(body, /runSyntheticMutationLifecycle\(/);
+    assert.match(body, /runSyntheticMutationLifecycle\(|runSyntheticBoardDeployLifecycle\(/);
   }
+  const boardLifecycle = runnerSource.match(/export async function runSyntheticBoardDeployLifecycle\([^)]*\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.match(boardLifecycle ?? '', /runSyntheticMutationLifecycle\(/, 'the board deploy path must keep the shared rollback lifecycle');
 });
 
 function faqNavigationProbe() {
@@ -1920,9 +1923,64 @@ test('synthetic board menus are found by the created board address, not only by 
   assert.deepEqual(selectSyntheticBoardMenus(menus, fixture, boardIds).map((menu) => menu.menuNo), [2, 3, 4]);
   assert.deepEqual(selectSyntheticBoardMenus([], fixture, boardIds), []);
   // 메뉴 목록이 아닌 응답을 0건으로 읽으면 메뉴가 생긴 결함이 통과한다.
-  for (const malformed of [undefined, null, {}, { list: [] }, [null], [{ menuNo: 1, children: {} }]]) {
+  for (const malformed of [undefined, null, {}, { list: [] }, [null], [{}], [[{ menuNm: 'UIQ MUT BOARD s1' }]], [{ menuNo: 1, menuNm: 'x', children: {} }]]) {
     assert.throws(() => selectSyntheticBoardMenus(malformed, fixture, boardIds), { code: 'synthetic-board-menu-readback-failed' });
   }
+});
+
+function fakeBoardDeployApi({ menusOnCleanup = [], boardsOnCleanup } = {}) {
+  const fixture = { menuName: 'UIQ MUT MENU s2', boardTitle: 'UIQ MUT BOARD s2' };
+  const state = { boards: [{ bbsId: 'BBSMSTR_000000000777', bbsTtl: fixture.boardTitle, useYn: 'N' }], menus: [], menuReads: 0, boardReads: 0 };
+  const ok = (data) => ({ status: () => 200, json: async () => ({ success: true, data }) });
+  const api = {
+    async fetch(requestPath, { method, data } = {}) {
+      if (method === 'GET' && requestPath.startsWith('/api/v1/admin/system/board-masters?')) {
+        state.boardReads += 1;
+        return ok(state.boardReads > 1 && boardsOnCleanup !== undefined ? boardsOnCleanup : { list: state.boards });
+      }
+      if (method === 'GET' && requestPath === '/api/v1/admin/system/menus/all') {
+        state.menuReads += 1;
+        // 확인 때는 메뉴가 없고, 정리 때 처음 보인다.
+        if (state.menuReads === 2) state.menus = menusOnCleanup;
+        return ok(state.menus);
+      }
+      if (method === 'GET' && requestPath === '/api/v1/admin/system/menus/structure') return ok({ version: 'v1' });
+      if (method === 'PUT' && requestPath === '/api/v1/admin/system/menus/structure') {
+        state.menus = state.menus.filter((menu) => !data.deletions.includes(menu.menuNo));
+        return ok(null);
+      }
+      if (method === 'DELETE' && requestPath.endsWith('/physical')) {
+        state.boards = [];
+        return ok(null);
+      }
+      throw new Error(`unexpected ${method} ${requestPath}`);
+    },
+  };
+  return { api, fixture, state };
+}
+
+test('a menu that opens the synthetic board and first appears at cleanup is removed and still fails the deploy readback', async () => {
+  const lateMenu = {
+    menuNo: 9, menuNm: '늦게 생긴 메뉴', modernRoute: '/admin/community/boards/select-board-list?bbsId=BBSMSTR_000000000777', children: [],
+  };
+  const late = fakeBoardDeployApi({ menusOnCleanup: [lateMenu] });
+  await assert.rejects(
+    runSyntheticBoardDeployLifecycle(late.api, late.fixture, async () => {}),
+    { code: 'synthetic-board-deploy-readback-failed' },
+  );
+  assert.deepEqual([late.state.menus.length, late.state.boards.length], [0, 0], 'cleanup must still reach zero residue');
+
+  const clean = fakeBoardDeployApi();
+  await runSyntheticBoardDeployLifecycle(clean.api, clean.fixture, async () => {});
+  assert.deepEqual([clean.state.menus.length, clean.state.boards.length], [0, 0]);
+
+  // 목록 계약이 아닌 게시판 응답을 빈 목록으로 읽으면 지우지 않은 게시판이 잔여 0건이 된다.
+  const malformed = fakeBoardDeployApi({ boardsOnCleanup: {} });
+  await assert.rejects(
+    runSyntheticBoardDeployLifecycle(malformed.api, malformed.fixture, async () => {}),
+    { code: 'synthetic-mutation-cleanup-failed' },
+  );
+  assert.equal(malformed.state.boards.length, 1);
 });
 
 test('draft restoration polling is bounded and tolerates transient reads without fabricating success', async () => {
