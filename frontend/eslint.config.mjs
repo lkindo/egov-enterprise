@@ -18,7 +18,7 @@ import nextTypescript from "eslint-config-next/typescript";
 //   두 곳에 있었고 줄이거나 옮길 때마다 표를 손으로 고쳤다. 이제 화면을 그리는 생산 소스(.tsx/.jsx, 시험 제외)의 모든 문자열·정규식을 본다.
 //   남은 동결분은 그 줄 바로 위의 동결 표지 `palette-frozen: <원색 클래스…> -- <사유>`(// 또는 {/* */} 주석)로 남는다. 표지는 그 줄에서
 //   허용한 클래스와 개수만 푼다 — 같은 줄에 새 원색을 더하면 붉고, 고쳐서 사라진 클래스가 표지에 남아도 붉다(표지가 스스로 정확해진다).
-//   이 규칙을 eslint-disable 주석으로 끄지 않는다(eslint-palette-color.test.ts 가 생산 소스에서 막는다) — 불투명 흰 배경 검사까지 함께 꺼진다.
+//   이 규칙을 eslint-disable 주석으로 끄지 않는다(eslint-local-rules.test.ts 가 생산 소스에서 막는다) — 불투명 흰 배경 검사까지 함께 꺼진다.
 const PALETTE_UTILITIES = "text|bg|border|ring|divide|from|to|via|placeholder|fill|stroke|shadow|ring-offset|caret|outline|decoration|accent";
 // 상태(성공·경고·오류) 계열과 중립·브랜드 액센트 계열 — 두 가드의 합집합이 전 팔레트였다.
 const STATUS_COLORS = "red|green|emerald|rose|amber|orange|yellow|lime|pink";

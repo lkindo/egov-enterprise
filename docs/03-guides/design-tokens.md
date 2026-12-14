@@ -131,7 +131,7 @@
 ```bash
 pnpm -C frontend run lint
 # 규칙 자체의 동작(잡는 형태·동결 표지)
-pnpm -C frontend exec vitest run src/__tests__/eslint-palette-color.test.ts
+pnpm -C frontend exec vitest run src/__tests__/eslint-local-rules.test.ts
 ```
 
 새 동결 표지는 기본적으로 받지 않는다 — 리터럴을 시맨틱 토큰으로 치환해 해결한다. 데이터 시각화처럼 토큰으로 표현할 수 없으면 그 이유를 표지의 사유와 리뷰에 남기고 라이트·다크 시각 증거를 함께 둔다.

@@ -250,6 +250,8 @@ gh workflow run reusable-nightly.yml --ref <브랜치> -f compositions="board+su
 
 액션 핀의 정본은 workflow 자체다. [필수 체크 계약](../../scripts/required-checks-contract.mjs)은 모든 외부 액션이 40자 commit SHA이고 한 액션 저장소가 모든 workflow에서 한 commit인지 본다. 커밋을 올릴 때 검토가 필요한 저장소(`gradle/actions`)만 같은 파일의 `REVIEWED_ACTION_PINS` 한 줄이 검토 핀을 가지며, CodeQL·dependency review의 검토 핀은 [필수 단계 명세](../../.github/required-checks.json)의 `criticalSteps`가 가진다. 그 밖의 계약·재사용 생성물 CI 템플릿은 핀을 다시 적지 않고 workflow나 이 원장을 읽는다. 그래서 Dependabot의 액션 범프는 원장 밖 액션이면 workflow 밖 수정이 없고, 원장 안 액션이면 원장 한 줄을 검토해 고친다.
 
+`schemaValidationTest`는 매번 격리된 PostgreSQL에서 실행한다. 커버리지 집계 대상에서 빠진 이 작업은 JaCoCo 계측과 일반 시험용 JaCoCo 보고서 호출을 생략하며 JUnit XML은 그대로 보관한다.
+
 ### 실행 명령어
 
 ```bash
@@ -458,6 +460,7 @@ dependencyCheck {
 - **구성**: `setup-gradle`은 검토 핀 원장(`REVIEWED_ACTION_PINS`, [필수 체크 계약](../../scripts/required-checks-contract.mjs))의 v6.4.0 commit과 `cache-provider: basic`을 명시한다. 캐시 제공 방식 변경은 테스트 생략 승인이 아니며 Gradle task 입력과 필수 실패 판정은 유지한다.
 - **저장 책임**: upstream CI는 backend 하나만 저장하고, backend가 명시적으로 false인 이관 전용 실행에서만 migration이 저장한다. 재사용·PIT·별도 이관 점검·의존성 감사·릴리스·재사용 생성물 야간 시험은 읽기 전용이다. 생성된 독립 제품은 자체 단일 writer를 유지한다. 캐시 miss에 따른 다운로드는 정상 동작이며 실패 경고를 숨기지 않는다. 읽기 전용 PIT 잡이 받는 외부 의존성(PIT 런처·컴파일·시험·testFixtures 컴파일 classpath)은 그 실행의 writer(backend-scope, 이관 전용 실행이면 migration-test-scope 0번 샤드)가 `resolvePitDependencies` 로 받아 둔다(2026-10-24, Maven Central 429·403 대응 — 해석만 하고 재시도하지 않는다). 새 키는 첫 writer 가 저장한 뒤 다시 저장되지 않으므로 두 writer 가 모두 받는다. 이관 전용 실행의 0번 샤드는 온라인 모듈의 의존성까지 받으므로, 원격 일시 장애(429·403)면 그 샤드를 거쳐 required `backend-build` 가 붉을 수 있다 — 실패한 잡만 다시 돌린다.
 - **키·입력**: `setup-gradle` action의 캐시 구성과 Gradle task 입력 계약을 따른다. wrapper·build 파일 두 개만으로 전체 캐시 키를 설명하지 않는다. basic 제공자는 `*.gradle` 등의 해시가 키이고 같은 키는 다시 저장하지 않으므로, 캐시 내용을 바꾸는 변경은 build 파일을 바꿔야 효과가 난다.
+- **OpenAPI 경로**는 API 문서를 내보내는 시험(다중 모듈의 `:api-server:test`, 단일 모듈의 `:test`)에만 `-Dopenapi.export.path`로 전달한다. main의 캐시 우회 검사 뒤 다른 입력이 같으면 같은 잡의 온라인 빌드에서 `:foundation:test`는 `UP-TO-DATE`가 된다.
 - **효과 확인**: 캐시 hit 여부와 실행 시간은 대상 workflow run에서 확인한다. 과거 측정치를 현재 성능 보장으로 사용하지 않는다.
 
 ### E2E API Docker layer 캐시

@@ -11,7 +11,7 @@ import { codeWithoutComments, productionSourceFiles } from '../../../scripts/cod
  *
  * 팔레트 원색(중립·브랜드 액센트·상태색)의 파일별 동결표는 걷었다. 판정은 eslint.config.mjs 의
  * local-theme/enforce-design-tokens 하나이고, 남은 동결분은 그 줄 바로 위의 동결 표지(palette-frozen)로 남는다
- * (eslint-palette-color.test.ts 가 실제 설정으로 확인한다).
+ * (eslint-local-rules.test.ts 가 실제 설정으로 확인한다).
  */
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..');
 
