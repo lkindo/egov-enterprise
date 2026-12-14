@@ -76,10 +76,14 @@ import {
   completeSyntheticFaqNavigation,
   createEmptyUserLogPage,
   createSyntheticFixtureApi,
+  installInFlightAppRequestTracker,
   isPersistedBoardDraftKey,
   readCommittedFile,
+  runSyntheticBoardDeployLifecycle,
+  selectSyntheticBoardMenus,
   readBaselineBuildAttestationFile,
   validateExecutionPreflight as validateRunnerExecutionPreflight,
+  waitForApplicationToSettle,
 } from '../frontend/scripts/ui-quality-baseline-runner.mjs';
 
 // [2026-11-07] 이 파일이 만든 임시 폴더는 모든 시험이 끝난 뒤 지운다 — 지우지 않아 %TEMP% 에 수만 개가 쌓였다(pre-push 지연 실측). 저장소를 닫는 시험별 정리(t.after)가 먼저 끝난 뒤라 Windows 에서도 지울 수 있다. 다른 프로세스가 아직 쥐고 있어 지우지 못하면 시험을 실패시키지 않고 남긴다(정리는 최선 노력이다).
@@ -1154,12 +1158,14 @@ test('synthetic fixture API authenticates secure numeric-loopback cookies per re
       cookieReads += 1;
       return cookies;
     },
-    request: { async fetch(url, options) {
-      calls.push({ url, options });
-      return { status: () => options.headers?.Authorization === `Bearer ${cookies[0].value}` ? 200 : 401 };
-    } },
+    // Playwright 는 127.x 로 가는 문맥 요청에 Secure 자격 쿠키를 싣고, API 는 그 쓰기를 CSRF 토큰 없이 거부한다.
+    request: { fetch: async () => { throw new Error('browser-context requests carry the context credential cookies'); } },
   };
-  const api = createSyntheticFixtureApi(context, origin);
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    return { status: init.headers.Authorization === `Bearer ${cookies[0].value}` ? 200 : 401, text: async () => '{}' };
+  };
+  const api = createSyntheticFixtureApi(context, origin, { fetchImpl });
   const initialState = structuredClone(cookies);
   const data = { synthetic: true };
   const first = await api.fetch('/api/v1/admin/system/users?size=1', { method: 'POST', data, failOnStatusCode: false });
@@ -1167,15 +1173,18 @@ test('synthetic fixture API authenticates secure numeric-loopback cookies per re
   assert.deepEqual(cookies, initialState, 'secure flags and persisted state must remain unchanged');
   cookies = [{ ...cookies[0], value: 'context-two' }];
   const second = await api.fetch('/api/v1/admin/system/users/synthetic', {
-    method: 'DELETE', maxRedirects: 20, headers: { Authorization: 'caller-override' },
+    method: 'DELETE', maxRedirects: 20, headers: { Authorization: 'caller-override', Cookie: 'refreshToken=caller' },
   });
   assert.equal(second.status(), 200, 'a renewed context credential must be read on the next request');
   assert.equal(cookieReads, 2);
   assert.equal(calls[0].url, `${origin}/api/v1/admin/system/users?size=1`);
-  assert.equal(calls[0].options.data, data);
-  assert.equal(calls[0].options.failOnStatusCode, false);
-  assert.deepEqual(calls.map(({ options }) => [options.method, options.maxRedirects]), [['POST', 0], ['DELETE', 0]]);
-  assert.notEqual(calls[0].options.headers.Authorization, calls[1].options.headers.Authorization);
+  assert.equal(calls[0].init.body, JSON.stringify(data));
+  assert.equal(calls[0].init.headers['Content-Type'], 'application/json');
+  assert.deepEqual(calls.map(({ init }) => [init.method, init.redirect]), [['POST', 'manual'], ['DELETE', 'manual']]);
+  assert.ok(calls.every(({ init }) => init.signal instanceof AbortSignal), 'a stalled fixture request must time out');
+  assert.ok(calls.every(({ init }) => Object.keys(init.headers).every((name) => name.toLowerCase() !== 'cookie')),
+    'fixture writes must not carry credential cookies that make the API demand a CSRF token');
+  assert.notEqual(calls[0].init.headers.Authorization, calls[1].init.headers.Authorization);
 });
 
 test('synthetic fixture API rejects missing ambiguous stale or wrongly scoped authentication before sending', async () => {
@@ -1188,11 +1197,9 @@ test('synthetic fixture API rejects missing ambiguous stale or wrongly scoped au
     [{ ...valid, expires: Date.now() / 1000 - 1 }], [{ ...valid, expires: undefined }],
   ];
   let requests = 0;
+  const fetchImpl = async () => { requests += 1; return { status: 200, text: async () => '{}' }; };
   for (const cookies of rejectedCookies) {
-    const api = createSyntheticFixtureApi({
-      cookies: async () => cookies,
-      request: { fetch: async () => { requests += 1; } },
-    }, 'http://127.0.0.1:53181');
+    const api = createSyntheticFixtureApi({ cookies: async () => cookies }, 'http://127.0.0.1:53181', { fetchImpl });
     await assert.rejects(api.fetch('/api/v1/auth/me'), (error) => (
       error.code === 'synthetic-mutation-api-auth-unavailable'
       && error.message === 'synthetic mutation fixture failed'
@@ -1201,9 +1208,9 @@ test('synthetic fixture API rejects missing ambiguous stale or wrongly scoped au
   assert.equal(requests, 0);
   const exactContext = {
     cookies: async () => [valid, { ...valid, domain: 'localhost' }, { ...valid, path: '/unrelated' }],
-    request: { fetch: async () => { requests += 1; return { status: () => 200 }; } },
   };
-  assert.equal((await createSyntheticFixtureApi(exactContext, 'http://127.0.0.1:53181').fetch('/api/v1/auth/me')).status(), 200);
+  assert.equal((await createSyntheticFixtureApi(exactContext, 'http://127.0.0.1:53181', { fetchImpl })
+    .fetch('/api/v1/auth/me')).status(), 200);
   assert.equal(requests, 1, 'only the exact host and root-path cookie may be selected');
 });
 
@@ -1212,13 +1219,13 @@ test('synthetic fixture API never sends credentials outside the bound root API o
   let requests = 0;
   const context = {
     cookies: async () => { reads += 1; return [{ name: 'accessToken', value: 'synthetic', domain: '127.0.0.1', path: '/', expires: -1 }]; },
-    request: { fetch: async (_url, options) => {
-      requests += 1;
-      assert.equal(options.maxRedirects, 0);
-      return { status: () => 302 };
-    } },
   };
-  const api = createSyntheticFixtureApi(context, 'http://127.0.0.1:53181');
+  const fetchImpl = async (_url, init) => {
+    requests += 1;
+    assert.equal(init.redirect, 'manual');
+    return { status: 302, text: async () => '' };
+  };
+  const api = createSyntheticFixtureApi(context, 'http://127.0.0.1:53181', { fetchImpl });
   for (const path of [undefined, 'http://127.0.0.1:53181/api/v1/auth/me',
     'http://unrelated.invalid/api/v1/auth/me', '//unrelated.invalid/api/v1/auth/me',
     '/api/v10/auth/me', '/api/v1', '/admin', '/api/v1/../../auth',
@@ -1246,8 +1253,10 @@ test('all six synthetic mutation paths acquire the context-bound fixture API', (
     assert.ok(body, `the ${step} execution path must remain discoverable`);
     assert.ok(body.includes(`const api = createSyntheticFixtureApi(${context}, baseOrigin);`), step);
     assert.doesNotMatch(body, /const api = (?:page\.context\(\)|adminContext)\.request;/);
-    assert.match(body, /runSyntheticMutationLifecycle\(/);
+    assert.match(body, /runSyntheticMutationLifecycle\(|runSyntheticBoardDeployLifecycle\(/);
   }
+  const boardLifecycle = runnerSource.match(/export async function runSyntheticBoardDeployLifecycle\([^)]*\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.match(boardLifecycle ?? '', /runSyntheticMutationLifecycle\(/, 'the board deploy path must keep the shared rollback lifecycle');
 });
 
 function faqNavigationProbe() {
@@ -1423,14 +1432,22 @@ test('synthetic board readback and cleanup use the actual title search and pagin
   assert.deepEqual(entries, {
     searchKeyword: 'fixture.boardTitle', page: '1', size: '100',
   }, 'readback must search the unique title with the page-size field the endpoint actually binds');
-  for (const helper of ['waitForSyntheticBoardDeploy', 'cleanupSyntheticBoardDeploy', 'syntheticBoardResidueCount']) {
-    const caller = runnerSource.match(new RegExp(String.raw`async function ${helper}\(api, fixture\) \{([\s\S]*?)\n\}`))?.[1];
+  for (const helper of ['waitForSyntheticBoardDeploy', 'deleteSyntheticBoards', 'syntheticBoardResidueCount']) {
+    const caller = runnerSource.match(new RegExp(String.raw`async function ${helper}\(api, fixture, boardIds\) \{([\s\S]*?)\n\}`))?.[1];
     assert.ok(caller?.includes('exactSyntheticBoards(api, fixture)'), `${helper} must use the same exact-title lookup`);
   }
+  // 마법사는 메뉴를 만들지 않는다(ADR-0043 결정 1) — 확인은 사용 안 함 게시판 1건과 합성 메뉴 0건이다.
+  const deploy = runnerSource.match(/async function waitForSyntheticBoardDeploy\(api, fixture, boardIds\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.match(deploy ?? '', /boardIds\.add\(board\.bbsId\)[\s\S]*exactSyntheticMenus\(api, fixture, boardIds\)[\s\S]*board\.useYn !== 'N' \|\| menus\.length !== 0/,
+    'the wizard readback must require no menu that opens the created board');
+  assert.doesNotMatch(deploy ?? '', /menus\.length === 1/, 'a required wizard menu contradicts ADR-0043 decision 1');
   // 메뉴 단건 쓰기 API 는 없다 — 합성 메뉴 정리도 구조 저장의 삭제 목록으로 한다.
   assert.doesNotMatch(runnerSource, /'DELETE', `\/api\/v1\/admin\/system\/menus\//);
-  const cleanup = runnerSource.match(/async function cleanupSyntheticBoardDeploy\(api, fixture\) \{([\s\S]*?)\n\}/)?.[1];
-  assert.match(cleanup ?? '', /'PUT', '\/api\/v1\/admin\/system\/menus\/structure'[\s\S]*deletions: menus\.map/);
+  const menuCleanup = runnerSource.match(/async function deleteSyntheticBoardMenus\(api, fixture, boardIds\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.match(menuCleanup ?? '', /'PUT', '\/api\/v1\/admin\/system\/menus\/structure'[\s\S]*deletions: menus\.map/);
+  // 정리는 게시판과 메뉴를 둘 다 부른다 — 한쪽이 빠지면 그쪽 합성 자료가 남는다.
+  const cleanup = runnerSource.match(/async function cleanupSyntheticBoardDeploy\(api, fixture, boardIds\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.match(cleanup ?? '', /deleteSyntheticBoards\(api, fixture, boardIds\)[\s\S]*deleteSyntheticBoardMenus\(api, fixture, boardIds\)/);
 });
 
 test('synthetic mutation evidence is closed, redacted and complete only after rollback with zero active residue', async () => {
@@ -1893,6 +1910,142 @@ test('draft privacy probe detects scoped and legacy persisted keys while preserv
     assert.equal(isPersistedBoardDraftKey(key), false);
   }
   assert.match(runnerSource, /persistedKeys\.some\(isPersistedBoardDraftKey\)/);
+  assert.match(runnerSource, /const persisted = persistedBeforeLeave \|\| await readPersistedDraft\(\);/,
+    'a draft persisted before leaving must stay a finding even if reopening clears it');
+});
+
+test('synthetic board menus are found by the created board address, not only by a name the wizard never sends', () => {
+  const fixture = { menuName: 'UIQ MUT MENU s1', boardTitle: 'UIQ MUT BOARD s1' };
+  const boardIds = new Set(['BBSMSTR_000000000123']);
+  const menus = [
+    { menuNo: 1, menuNm: '공지', modernRoute: '/admin/community/boards/select-board-list?bbsId=BBSMSTR_000000000001', children: [
+      { menuNo: 2, menuNm: '다른 이름', modernRoute: '/admin/community/boards/select-board-list?bbsId=BBSMSTR_000000000123', children: [] },
+    ] },
+    { menuNo: 3, menuNm: 'UIQ MUT BOARD s1', modernRoute: null, children: [] },
+    { menuNo: 4, menuNm: '옛 주소', chkURL: '/cop/bbs/selectBoardList.do?bbsId=BBSMSTR_000000000123', children: [] },
+    { menuNo: 5, menuNm: '깨진 주소', modernRoute: '?bbsId=%E0%A4%A', children: [] },
+  ];
+  assert.deepEqual(selectSyntheticBoardMenus(menus, fixture, boardIds).map((menu) => menu.menuNo), [2, 3, 4]);
+  assert.deepEqual(selectSyntheticBoardMenus([], fixture, boardIds), []);
+  // 메뉴 목록이 아닌 응답을 0건으로 읽으면 메뉴가 생긴 결함이 통과한다.
+  for (const malformed of [undefined, null, {}, { list: [] }, [null], [{}], [[{ menuNm: 'UIQ MUT BOARD s1' }]], [{ menuNo: 1, menuNm: 'x', children: {} }]]) {
+    assert.throws(() => selectSyntheticBoardMenus(malformed, fixture, boardIds), { code: 'synthetic-board-menu-readback-failed' });
+  }
+});
+
+function fakeBoardDeployApi({ menusOnCleanup = [], boardsOnCleanup, brokenBoardDelete = false } = {}) {
+  const fixture = { menuName: 'UIQ MUT MENU s2', boardTitle: 'UIQ MUT BOARD s2' };
+  const state = { boards: [{ bbsId: 'BBSMSTR_000000000777', bbsTtl: fixture.boardTitle, useYn: 'N' }], menus: [], menuReads: 0, boardReads: 0 };
+  const ok = (data) => ({ status: () => 200, json: async () => ({ success: true, data }) });
+  const api = {
+    async fetch(requestPath, { method, data } = {}) {
+      if (method === 'GET' && requestPath.startsWith('/api/v1/admin/system/board-masters?')) {
+        state.boardReads += 1;
+        return ok(state.boardReads > 1 && boardsOnCleanup !== undefined ? boardsOnCleanup : { list: state.boards });
+      }
+      if (method === 'GET' && requestPath === '/api/v1/admin/system/menus/all') {
+        state.menuReads += 1;
+        // 확인 때는 메뉴가 없고, 정리 때 처음 보인다.
+        if (state.menuReads === 2) state.menus = menusOnCleanup;
+        return ok(state.menus);
+      }
+      if (method === 'GET' && requestPath === '/api/v1/admin/system/menus/structure') return ok({ version: 'v1' });
+      if (method === 'PUT' && requestPath === '/api/v1/admin/system/menus/structure') {
+        state.menus = state.menus.filter((menu) => !data.deletions.includes(menu.menuNo));
+        return ok(null);
+      }
+      if (method === 'DELETE' && requestPath.endsWith('/physical')) {
+        state.boards = [];
+        if (!brokenBoardDelete) return ok(null);
+        // 삭제는 끝났지만 응답 본문이 깨진 경우다. 늦게 생긴 메뉴는 정리가 시작될 때 이미 DB 에 있다 — 조회하지 않아도 남는다.
+        state.menus = menusOnCleanup;
+        return { status: () => 200, json: async () => { throw new SyntaxError('broken body'); } };
+      }
+      throw new Error(`unexpected ${method} ${requestPath}`);
+    },
+  };
+  return { api, fixture, state };
+}
+
+test('a menu that opens the synthetic board and first appears at cleanup is removed and still fails the deploy readback', async () => {
+  const lateMenu = {
+    menuNo: 9, menuNm: '늦게 생긴 메뉴', modernRoute: '/admin/community/boards/select-board-list?bbsId=BBSMSTR_000000000777', children: [],
+  };
+  const late = fakeBoardDeployApi({ menusOnCleanup: [lateMenu] });
+  await assert.rejects(
+    runSyntheticBoardDeployLifecycle(late.api, late.fixture, async () => {}),
+    { code: 'synthetic-board-deploy-readback-failed' },
+  );
+  assert.deepEqual([late.state.menus.length, late.state.boards.length], [0, 0], 'cleanup must still reach zero residue');
+
+  const clean = fakeBoardDeployApi();
+  await runSyntheticBoardDeployLifecycle(clean.api, clean.fixture, async () => {});
+  assert.deepEqual([clean.state.menus.length, clean.state.boards.length], [0, 0]);
+
+  // 정리 중 메뉴 응답이 깨져도 이미 식별한 합성 게시판은 지운다 — 실행은 정리 실패로 닫힌다.
+  const brokenMenus = fakeBoardDeployApi({ menusOnCleanup: [{}] });
+  await assert.rejects(
+    runSyntheticBoardDeployLifecycle(brokenMenus.api, brokenMenus.fixture, async () => {}),
+    { code: 'synthetic-mutation-cleanup-failed' },
+  );
+  assert.equal(brokenMenus.state.boards.length, 0);
+
+  // 게시판 삭제 응답이 깨져도 메뉴 정리는 따로 끝까지 한다 — 실행은 정리 실패로 닫힌다.
+  const brokenBoardDelete = fakeBoardDeployApi({ menusOnCleanup: [lateMenu], brokenBoardDelete: true });
+  await assert.rejects(
+    runSyntheticBoardDeployLifecycle(brokenBoardDelete.api, brokenBoardDelete.fixture, async () => {}),
+    { code: 'synthetic-mutation-cleanup-failed' },
+  );
+  assert.deepEqual([brokenBoardDelete.state.menus.length, brokenBoardDelete.state.boards.length], [0, 0]);
+
+  // 목록 계약이 아닌 게시판 응답을 빈 목록으로 읽으면 지우지 않은 게시판이 잔여 0건이 된다.
+  const malformed = fakeBoardDeployApi({ boardsOnCleanup: {} });
+  await assert.rejects(
+    runSyntheticBoardDeployLifecycle(malformed.api, malformed.fixture, async () => {}),
+    { code: 'synthetic-mutation-cleanup-failed' },
+  );
+  assert.equal(malformed.state.boards.length, 1);
+});
+
+test('application settle waits for in-flight app requests and a sustained idle title before sampling or leaving', async () => {
+  const listeners = {};
+  const page = { on: (event, listener) => { (listeners[event] ??= []).push(listener); } };
+  const emit = (event, request) => { for (const listener of listeners[event] ?? []) listener(request); };
+  const request = (resourceType, url) => ({ resourceType: () => resourceType, url: () => url });
+  const requests = installInFlightAppRequestTracker(page);
+  const api = request('xhr', 'http://127.0.0.1/api/v1/auth/me');
+  const rsc = request('fetch', 'http://127.0.0.1/admin/system/logs/user?_rsc=1a2b');
+  emit('request', api);
+  emit('request', rsc);
+  // 끝나지 않는 연결과 정적 자원은 세지 않는다 — 세면 대기가 늘 시간 초과로 끝난다.
+  emit('request', request('xhr', 'http://127.0.0.1/ws/874/abc/xhr_streaming?t=1'));
+  emit('request', request('eventsource', 'http://127.0.0.1/api/v1/notifications/stream'));
+  emit('request', request('script', 'http://127.0.0.1/_next/static/chunks/a.js'));
+  assert.equal(requests.inFlightCount(), 2);
+  emit('requestfailed', api);
+  emit('requestfinished', rsc);
+  assert.equal(requests.inFlightCount(), 0);
+
+  // 빈 결과가 먼저 보이고 같은 주소 이동이 확정되는 동안 제목이 빈다 — 요청이 남았거나 제목이 300ms 이어지지 않으면 끝나지 않는다.
+  const timeline = [];
+  let inFlight = 1;
+  let reads = 0;
+  const started = Date.now();
+  const fakePage = {
+    evaluate: async () => {
+      reads += 1;
+      if (reads === 3) inFlight = 0;
+      const title = !(reads >= 4 && reads <= 6);
+      timeline.push({ at: Date.now() - started, quiet: inFlight === 0 && title });
+      return { motionStyleHash: 'h', motionElementCount: 0, activeAnimationCount: 0, busyElementCount: 0, documentTitlePresent: title };
+    },
+    waitForTimeout: (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }),
+  };
+  await waitForApplicationToSettle(fakePage, { inFlightCount: () => inFlight });
+  const finishedAt = Date.now() - started;
+  const lastNotQuiet = timeline.filter(({ quiet }) => !quiet).at(-1).at;
+  assert.ok(reads > 7, 'the title blank after the requests finished must restart the quiet window');
+  assert.ok(finishedAt - lastNotQuiet >= 300, `settled ${finishedAt - lastNotQuiet}ms after the last unsettled sample`);
 });
 
 test('draft restoration polling is bounded and tolerates transient reads without fabricating success', async () => {

@@ -1,6 +1,6 @@
 import { AxiosError } from 'axios';
 import { describe, expect, it } from 'vitest';
-import { userFacingErrorMessage } from '../safe-error-log';
+import { failureMessage, userFacingErrorMessage } from '../safe-error-log';
 
 /**
  * 사용자에게 보여 줄 오류 문장의 단일 규칙.
@@ -39,5 +39,29 @@ describe('userFacingErrorMessage', () => {
       expect(userFacingErrorMessage(new Error(text))).toBeUndefined();
     }
     expect(userFacingErrorMessage('권한이 없습니다.')).toBe('권한이 없습니다.');
+  });
+
+  it('Server Action 전송 실패의 fetch·Next·React 원문은 사용자 문장으로 쓰지 않아 과업별 기본 문구가 쓰인다', () => {
+    for (const text of [
+      'Failed to fetch',
+      'Load failed',
+      'NetworkError when attempting to fetch resource.',
+      'An unexpected response was received from the server.',
+      'Connection closed.',
+      'Minified React error #412; visit https://react.dev/errors/412 for the full message or use the non-minified dev environment for full errors and additional helpful warnings.',
+      'An error occurred in the Server Components render. The specific message is omitted in production builds to avoid leaking sensitive details.',
+    ]) {
+      expect(userFacingErrorMessage(new Error(text))).toBeUndefined();
+      expect(failureMessage(new TypeError(text), '상태 변경 중 오류가 발생했습니다.')).toBe('상태 변경 중 오류가 발생했습니다.');
+    }
+    expect(userFacingErrorMessage(new Error('연결이 끊긴 사용자는 다시 로그인해 주세요.'))).toBe('연결이 끊긴 사용자는 다시 로그인해 주세요.');
+    // 전송 문구로 시작할 뿐인 사용자 문장(파일 이름 등)은 버리지 않는다.
+    for (const text of [
+      'Load failed.pdf 크기가 10MB를 초과합니다.',
+      'Failed to fetch.csv 형식이 올바르지 않습니다.',
+      'Connection closed.txt 파일은 지원하지 않습니다.',
+    ]) {
+      expect(userFacingErrorMessage(new Error(text))).toBe(text);
+    }
   });
 });
