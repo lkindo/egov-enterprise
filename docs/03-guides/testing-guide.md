@@ -102,7 +102,7 @@ MSW 성공 응답 고정물은 [contract-response.ts](../../frontend/src/test-ut
 
 - 판정 방식: 운영 코드가 응답을 읽는 판정(`parseGeneratedOperationResponse`)으로 고정물을 먼저 읽어 본다. 생성 응답 계약과 어긋나면 처리기가 불릴 때 operation 과 어긋난 필드 경로를 밝혀 던지므로, 서버 계약이 바뀐 뒤에도 고정물이 조용히 남지 않는다.
 - 도우미를 쓰지 않는 경우: 실패 응답(`success: false`·오류 상태)은 도우미 밖에서 만든다.
-- 공용 처리기([handlers.ts](../../frontend/src/mocks/handlers.ts)): core operation 만 import 한다. 생성 프로젝트에서 빠질 수 있는 기능의 operation 을 공용 처리기가 import 하면, 그 기능을 뺀 생성물의 타입 검사가 깨진다. 그런 기능의 고정물은 그 기능 소유 시험이 계약으로 대조한다(예: 게시판).
+- 공용 처리기([handlers.ts](../../frontend/src/mocks/handlers.ts)): 공용 설정은 모든 시험에서 요청을 가로챈다. core operation과 응답 검증기는 요청이 들어올 때만 읽고, 시험 종료 시 처리 중인 고정물의 검증과 로딩 오류까지 확인한다. 생성 프로젝트에서 빠질 수 있는 기능의 operation 을 공용 처리기가 import 하면, 그 기능을 뺀 생성물의 타입 검사가 깨진다. 그런 기능의 고정물은 그 기능 소유 시험이 계약으로 대조한다(예: 게시판).
 - 래칫: [contract-response.test.ts](../../frontend/src/test-utils/contract-response.test.ts)가 MSW 의 손으로 쓴 성공 JSON 을 파일별 허용 목록으로 고정한다. 새 성공 고정물은 도우미로 쓰고, 목록은 줄이기만 한다.
 
 ---

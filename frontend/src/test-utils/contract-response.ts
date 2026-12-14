@@ -1,6 +1,9 @@
 import { HttpResponse } from 'msw';
+import { recordContractViolation, takeContractViolations } from './contract-violations';
 import { parseGeneratedOperationResponse } from '@/lib/api/generated-operation';
 import type { GeneratedOperationDescriptor } from '@/types/generated-operations';
+
+export { takeContractViolations };
 
 /**
  * MSW 성공 응답 고정물을 생성 응답 계약(OpenAPI → generated-operations)으로 검사해 돌려준다(2026-11-27, 품질 평가 A안 4번).
@@ -10,7 +13,7 @@ import type { GeneratedOperationDescriptor } from '@/types/generated-operations'
  * 오타·옛 키)도 어긋남으로 본다. 성공 envelope(`success`·`code`·`message`)는 도우미가 채운다.
  *
  * <p>어긋나면 두 번 알린다 — 처리기 안에서 던지고(MSW 는 이것을 HTTP 500 으로 바꾼다), 위반을 기록해 시험이 끝날 때 실패로 올린다
- * (vitest.setup.ts 의 {@link assertNoContractViolations}). 앱 코드가 500 을 빈 목록처럼 삼켜도 시험은 붉어진다. 위반을 일부러 일으키는
+ * (vitest.setup.ts 의 assertMswClean). 앱 코드가 500 을 빈 목록처럼 삼켜도 시험은 붉어진다. 위반을 일부러 일으키는
  * 시험은 {@link takeContractViolations} 로 비운다.
  *
  * <p>실패 응답(`success: false`·4xx/5xx)은 성공 계약 밖이라 이 도우미를 쓰지 않는다. 생성 프로젝트에서 빠질 수 있는 기능의 operation 은
@@ -25,14 +28,6 @@ export function contractJson(operation: GeneratedOperationDescriptor, data?: unk
   return HttpResponse.json(body, init);
 }
 
-const violations: string[] = [];
-
-/** 기록된 계약 위반을 비우며 돌려준다. */
-export function takeContractViolations(): string[] {
-  return violations.splice(0);
-}
-
-/** 기록된 계약 위반이 있으면 던진다 — 시험이 끝날 때 부른다(vitest.setup.ts). */
 export function assertNoContractViolations(): void {
   const seen = takeContractViolations();
   if (seen.length > 0) throw new Error(`MSW 고정물 계약 위반: ${seen.join(' | ')}`);
@@ -44,7 +39,7 @@ export function assertContractFixture(operation: GeneratedOperationDescriptor, b
   if (problem === null) return;
   const source = (globalThis as { expect?: { getState?: () => { currentTestName?: string } } }).expect?.getState?.().currentTestName;
   const message = `MSW 고정물이 생성 응답 계약 ${operation.id} 와 어긋난다 — ${problem}`;
-  violations.push(source ? `${message} (시험: ${source})` : message);
+  recordContractViolation(source ? `${message} (시험: ${source})` : message);
   throw new Error(message);
 }
 

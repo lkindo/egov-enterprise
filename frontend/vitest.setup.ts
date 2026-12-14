@@ -1,44 +1,37 @@
 import '@testing-library/jest-dom';
 import { vi, beforeAll, afterAll, afterEach } from 'vitest';
 import type React from 'react';
+import { settleFixtures } from './src/mocks/handlers';
 import { server } from './src/mocks/server';
 import { assertNoUnhandledRequests, watchUnhandledRequests } from './src/mocks/unhandled-requests';
-import { takeContractViolations } from './src/test-utils/contract-response';
+import { takeContractViolations } from './src/test-utils/contract-violations';
 
-/*
- * [2026-10-26] 핸들러 없는 요청은 시험 실패다. 종전 'warn' 은 그 요청을 실제 네트워크(jsdom 기준 http://localhost:3000)로
- * 통과시켜, 그 포트에 서버가 떠 있으면 시험 결과가 주변 서버의 응답에 따라 바뀌었다. 'error' 는 요청을 막지만 로그만 남기고 앱 코드가
- * 그 실패를 삼키므로 시험은 붉어지지 않는다 — 그래서 미처리 요청을 모아 시험이 끝날 때 실패로 올린다. 실제 요청이 필요한 시험은
- * server.use(http.X(url, () => passthrough())) 로 밝힌다.
- */
+// 앱이 오류를 삼켜도 미등록 요청은 실패한다. 실제 요청은 server.use로 passthrough()를 명시한다.
 watchUnhandledRequests(server);
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
-// 미처리 기록은 요청 뒤 핸들러 탐색을 마친 다음(마이크로태스크 여러 틱 뒤)에 생긴다. 한 번 양보한 뒤 검사해 그 시험의 요청을 그 시험에
-//   귀속시키고, 마지막 시험의 요청도 서버를 닫기 전에 본다(닫은 뒤에는 이벤트가 오지 않는다).
-const settle = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
-// [2026-11-27] contractJson 이 거부한 고정물은 처리기 안에서 던져 MSW 가 HTTP 500 으로 바꾼다 — 앱 코드가 그 실패를 빈 목록처럼 삼켜도
-//   시험이 붉어지도록, 기록된 계약 위반을 미처리 요청과 같은 자리에서 실패로 올린다(src/test-utils/contract-response.ts). 위반 기록은
-//   미처리 요청 검사가 던지기 전에 먼저 비운다 — 남겨 두면 다음 시험이 앞 시험의 위반으로 붉어진다.
-function assertMswClean(): void {
+// 요청 처리기가 선택된 뒤에 스키마를 기다려야 늦게 끝나는 고정물도 같은 시험에서 검사한다.
+async function assertMswClean(): Promise<void> {
+  await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+  const failures = await settleFixtures();
   const violations = takeContractViolations();
-  const contract = violations.length > 0 ? `MSW 고정물 계약 위반: ${violations.join(' | ')}` : null;
+  if (violations.length) failures.unshift(`MSW 고정물 계약 위반: ${violations.join(' | ')}`);
   try {
     assertNoUnhandledRequests();
   } catch (error) {
-    if (contract && error instanceof Error) error.message = `${error.message} | ${contract}`;
-    throw error;
+    failures.unshift(error instanceof Error ? error.message : String(error));
   }
-  if (contract) throw new Error(contract);
+  if (failures.length) throw new Error(failures.join(' | '));
 }
 afterEach(async () => {
   server.resetHandlers();
-  await settle();
-  assertMswClean();
+  await assertMswClean();
 });
 afterAll(async () => {
-  await settle();
-  assertMswClean();
-  server.close();
+  try {
+    await assertMswClean();
+  } finally {
+    server.close();
+  }
 });
 
 // ============================================
@@ -321,14 +314,9 @@ vi.mock('lucide-react', () => {
     });
 });
 
-// setupFiles 는 node 환경 테스트(@vitest-environment node)에서도 실행된다.
-// 가드 없이 window 를 만지면 그런 테스트가 "ReferenceError: window is not defined" 로 수집 단계에서 통째로 죽는다.
+// node 환경 시험도 같은 설정을 읽으므로 DOM 대역은 브라우저 환경에서만 설치한다.
 if (typeof window !== 'undefined') {
   window.scrollTo = vi.fn();
-}
-
-// Mock DOM elements for Radix UI
-if (typeof window !== 'undefined') {
   window.Element.prototype.scrollIntoView = vi.fn();
   window.Element.prototype.hasPointerCapture = vi.fn();
   window.Element.prototype.releasePointerCapture = vi.fn();
