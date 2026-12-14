@@ -15,7 +15,7 @@
     {
       "path": "business-core/src/main/java/nuri/business/domain/menu/NavigationGrantRepository.java",
       "treatment": "port",
-      "reason": "메뉴 번호 문자열 변환·부분 일치·페이징. 빈 검색어는 SQL 에서 비교하지 않는다",
+      "reason": "메뉴 번호를 권한 부여 코드와 비교하려고 문자열로 변환한다",
       "test": "business-core/src/test/java/nuri/business/domain/menu/NavigationGrantRepositoryTest.java"
     },
     {

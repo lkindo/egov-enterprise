@@ -2,11 +2,7 @@ package nuri.business.domain.menu;
 
 import lombok.RequiredArgsConstructor;
 import nuri.business.domain.auth.MenuAuthorityProjection;
-import nuri.business.domain.auth.MenuCreatManageProjection;
 import nuri.foundation.core.persistence.VendorSqlDialect;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -55,31 +51,6 @@ public class NavigationGrantRepository {
                 .upperMenuSn(result.getObject("up_menu_sn", Long.class))
                 .regYn(result.getString("reg_yn"))
                 .build());
-    }
-
-    public Page<MenuCreatManageProjection> selectMenuCreatManagList(String keyword, Pageable pageable) {
-        // 빈 검색어를 SQL 에서 비교하지 않는다 — Oracle 은 '' 가 NULL 이라 그 비교가 늘 UNKNOWN 이다.
-        String nameFilter = keyword.isEmpty() ? "" : "WHERE " + vendorSql.containsText(":keyword", "group_row.authrt_nm");
-        long limit = pageable.isPaged() ? pageable.getPageSize() : Integer.MAX_VALUE;
-        long offset = pageable.isPaged() ? pageable.getOffset() : 0L;
-        List<MenuCreatManageProjection> rows = jdbc.query(vendorSql.paginate("""
-                SELECT group_row.authrt_cd,group_row.authrt_nm,group_row.authrt_expln,group_row.authrt_crt_ymd,
-                       (SELECT count(*) FROM tb_authrt_grnt_map grant_row
-                         WHERE grant_row.authrt_cd=group_row.authrt_cd
-                           AND grant_row.authrt_type_cd='NAVIGATION') AS navigation_count
-                  FROM tb_authrt_info group_row
-                 %s
-                 ORDER BY group_row.authrt_cd
-                """.formatted(nameFilter).stripTrailing(), limit, offset), Map.of("keyword", keyword), (result, row) -> MenuCreatManageProjection.builder()
-                .authrtCd(result.getString("authrt_cd"))
-                .authrtNm(result.getString("authrt_nm"))
-                .authrtExpln(result.getString("authrt_expln"))
-                .authrtCrtYmd(result.getString("authrt_crt_ymd"))
-                .chkYeoBu(result.getLong("navigation_count"))
-                .build());
-        Long count = jdbc.queryForObject("SELECT count(*) FROM tb_authrt_info group_row " + nameFilter,
-                Map.of("keyword", keyword), Long.class);
-        return new PageImpl<>(rows, pageable, count == null ? 0L : count);
     }
 
     private String menuGrantCode() {

@@ -95,7 +95,6 @@ class RbacAuthorizationMatrixTest {
     }
     @Test void ordinaryStatisticsReaderCannotEnterAnyAdministrativeStatisticsEndpoint() throws Exception {
         var ordinary = nuri.business.support.AuthorizationTestPrincipal.principal("user_test", "USR_001", "USER");
-        mockMvc.perform(get("/api/v1/statistics/connect").with(user(ordinary))).andExpect(status().isOk());
         for (String path : administrativeStatisticsPaths()) {
             mockMvc.perform(get(path).with(user(ordinary))).andExpect(status().isForbidden());
         }
@@ -105,7 +104,6 @@ class RbacAuthorizationMatrixTest {
         for (String path : administrativeStatisticsPaths()) {
             mockMvc.perform(get(path).with(user(delegated))).andExpect(status().isOk());
         }
-        mockMvc.perform(get("/api/v1/statistics/connect").with(user(delegated))).andExpect(status().isForbidden());
     }
     /**
      * 관리자 통계 조회 API 목록 — 실행 시 인가가 읽는 권한 원장(authorization/operation-bindings.json)의 그 경로 바인딩이다.

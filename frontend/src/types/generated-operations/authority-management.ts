@@ -5,8 +5,7 @@
 
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
-import { ApiResponseListMenuCreateDtoResponseSchema, MenuCreateDtoResponseSchema } from '../generated-zod/_shared';
-import { ApiResponsePageResponseAuthorManageDtoResponseSchema, PageResponseAuthorManageDtoResponseSchema } from '../generated-zod/authority-management';
+import { ApiResponseListMenuCreateDtoResponseSchema, ApiResponsePageResponseAuthorManageDtoResponseSchema, MenuCreateDtoResponseSchema, PageResponseAuthorManageDtoResponseSchema } from '../generated-zod/authority-management';
 
 export const getAuthorsOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({

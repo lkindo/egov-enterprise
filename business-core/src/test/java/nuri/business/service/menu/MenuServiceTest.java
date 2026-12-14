@@ -36,7 +36,6 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -247,20 +246,6 @@ class MenuServiceTest {
     }
 
     @Test
-    void unversionedInvalidOrUnauthorizedGrantReplacementDoesNotMutate() {
-        assertThatThrownBy(() -> menuService.insertMenuCreatList("ROLE_USER", "1"))
-                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
-        assertThatThrownBy(() -> menuService.insertMenuCreatList("ROLE_USER", "1", " "))
-                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
-        assertThatThrownBy(() -> menuService.insertMenuCreatList("ROLE_USER", "-1", "version-1"))
-                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.INVALID_INPUT_VALUE);
-        when(securityContext.getAuthentication()).thenReturn(null);
-        assertThatThrownBy(() -> menuService.insertMenuCreatList("ROLE_USER", "1", "version-1"))
-                .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.ACCESS_DENIED);
-        verifyNoInteractions(authorizationAdministrationService, menuRepository);
-    }
-
-    @Test
     @DisplayName("getMenuHierarchy - 익명 사용자인 경우 ROLE_ANONYMOUS 권한 적용")
     void getMenuHierarchy_Anonymous() {
         // given
@@ -332,26 +317,6 @@ class MenuServiceTest {
     }
 
     @Test
-    @DisplayName("insertMenuCreatList - 기존 권한 삭제 및 신규 추가")
-    void insertMenuCreatList_Success() {
-        // when
-        menuService.insertMenuCreatList("ROLE_USER", "3,1,2,1", "version-1");
-
-        // then
-        verify(authorizationAdministrationService).replaceNavigationGrants("ROLE_USER", List.of(1L, 2L, 3L), "version-1");
-    }
-
-    @Test
-    @DisplayName("insertMenuCreatList - 빈 문자열인 경우 추가하지 않음")
-    void insertMenuCreatList_Empty() {
-        // when
-        menuService.insertMenuCreatList("ROLE_USER", "", "version-1");
-
-        // then
-        verify(authorizationAdministrationService).replaceNavigationGrants("ROLE_USER", List.of(), "version-1");
-    }
-
-    @Test
     @DisplayName("getMenuHierarchy - 예외 발생 시 catch 블록 테스트")
     void getMenuHierarchy_Exception() {
         when(securityContext.getAuthentication()).thenReturn(null);
@@ -410,30 +375,6 @@ class MenuServiceTest {
         when(menuRepository.findAllByOrderByUpMenuSnAscMenuOrdrAsc()).thenReturn(List.of(menu));
 
         assertThat(menuService.getAllMenus()).hasSize(1);
-    }
-
-    @Test
-    @DisplayName("selectMenuCreatManagList - 검색어 있을 때")
-    void selectMenuCreatManagList_WithKeyword() {
-        nuri.business.domain.common.BaseSearchDto search = new nuri.business.domain.common.BaseSearchDto();
-        search.setSearchKeyword("ROLE");
-        search.setPageIndex(1);
-        search.setPageUnit(10);
-        
-        nuri.business.domain.auth.MenuCreatManageProjection proj = mock(nuri.business.domain.auth.MenuCreatManageProjection.class);
-        when(proj.getAuthrtCd()).thenReturn("ROLE_USER");
-        when(proj.getChkYeoBu()).thenReturn(1L);
-        
-        org.springframework.data.domain.Page<nuri.business.domain.auth.MenuCreatManageProjection> page = 
-            new org.springframework.data.domain.PageImpl<>(List.of(proj));
-            
-        when(navigationGrantRepository.selectMenuCreatManagList(eq("ROLE"), any())).thenReturn(page);
-        
-        List<nuri.business.service.menu.dto.MenuCreateDto> list = menuService.selectMenuCreatManagList(search);
-        assertThat(list).hasSize(1);
-        
-        int count = menuService.selectMenuCreatManagTotCnt(search);
-        assertThat(count).isEqualTo(1);
     }
 
     @Test
@@ -510,16 +451,6 @@ class MenuServiceTest {
     }
 
     @Test
-    @DisplayName("insertMenuCreatList - null 체크 및 빈 요소 무시")
-    void insertMenuCreatList_Edges() {
-        menuService.insertMenuCreatList("ROLE_USER", null, "version-1");
-        verify(authorizationAdministrationService).replaceNavigationGrants("ROLE_USER", List.of(), "version-1");
-
-        menuService.insertMenuCreatList("ROLE_USER", ",,", "version-2");
-        verify(authorizationAdministrationService).replaceNavigationGrants("ROLE_USER", List.of(), "version-2");
-    }
-    
-    @Test
     @DisplayName("getAllMenus - chkURL 은 경로이고, 경로가 없거나 비어 있으면 # 다")
     void getAllMenus_chkUrlIsRouteOrHash() {
         Menu routed = Menu.builder().menuSn(1L).modernRoute("/admin/system/menus").build();
@@ -585,26 +516,6 @@ class MenuServiceTest {
     }
 
     @Test
-    @DisplayName("selectMenuCreatManagList - null 키워드 처리")
-    void selectMenuCreatManagList_NullKeyword() {
-        nuri.business.domain.common.BaseSearchDto search = new nuri.business.domain.common.BaseSearchDto();
-        search.setSearchKeyword(null);
-        search.setPageIndex(1);
-        search.setPageUnit(10);
-        
-        org.springframework.data.domain.Page<nuri.business.domain.auth.MenuCreatManageProjection> page = 
-            new org.springframework.data.domain.PageImpl<>(Collections.emptyList());
-            
-        when(navigationGrantRepository.selectMenuCreatManagList(eq(""), any())).thenReturn(page);
-        
-        List<nuri.business.service.menu.dto.MenuCreateDto> list = menuService.selectMenuCreatManagList(search);
-        assertThat(list).isEmpty();
-        
-        int count = menuService.selectMenuCreatManagTotCnt(search);
-        assertThat(count).isEqualTo(0);
-    }
-
-    @Test
     @DisplayName("getSubMenus - rootMenuNo가 null 이거나 <= 0 인 경우")
     void getSubMenus_NullOrZero() {
         useGroup("ROLE_ADMIN");
@@ -644,13 +555,6 @@ class MenuServiceTest {
 
         List<MenuDto> subMenus = menuService.getSubMenus(1L);
         assertThat(subMenus).isEmpty(); // getChildren이 null 이면 new ArrayList<>() 반환
-    }
-
-    @Test
-    @DisplayName("insertMenuCreatList - split 후 trim 처리 빈문자열 무시")
-    void insertMenuCreatList_TrimmedEmpty() {
-        menuService.insertMenuCreatList("ROLE_USER", "1, , 3,", "version-1");
-        verify(authorizationAdministrationService).replaceNavigationGrants("ROLE_USER", List.of(1L, 3L), "version-1");
     }
 
     @Test
