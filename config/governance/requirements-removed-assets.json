@@ -2,6 +2,12 @@
   "schemaVersion": 1,
   "authority": "Phase 3 생성 프로젝트 경량화 — 로컬 요구사항 스튜디오(tools/requirements-workspace)와 그 안내 문서, 관련 별칭·시험의 제거 원장이다. 감리 산출물 도구(export-deliverables*.mjs)는 유지한다.",
   "assets": [
+    "docs/02-architecture/decisions/ADR-0051-ai-first-requirements-workflow.md",
+    "docs/02-architecture/decisions/ADR-0052-ai-document-to-development-plan.md",
+    "docs/02-architecture/decisions/ADR-0053-private-analysis-sensitivity-advisories.md",
+    "docs/02-architecture/decisions/ADR-0055-requirements-item-store.md",
+    "docs/02-architecture/decisions/ADR-0056-requirements-wording-notes.md",
+    "docs/02-architecture/decisions/ADR-0058-requirements-question-groups.md",
     "docs/03-guides/requirements-workspace-guide.md",
     "tools/requirements-workspace"
   ],

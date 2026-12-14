@@ -9,7 +9,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { projectReusableGovernance } from './reusable-governance-projection.mjs';
 import { canonicalJsonSha256, artifactTextSha256, validateReusableGovernance } from './reusable-governance-integrity.mjs';
-import { CURRENT_ARTIFACT_COMMAND, VERIFICATION_HISTORY, artifactAliases, projectReusableMakefile, reusableArtifactEntrypoints, verificationTextHash } from './reusable-artifact-entrypoints-contract.mjs';
+import { CURRENT_ARTIFACT_COMMAND, VERIFICATION_HISTORY, artifactAliases, projectReusableDependabot, projectReusableMakefile, reusableArtifactEntrypoints,
+  verificationTextHash } from './reusable-artifact-entrypoints-contract.mjs';
 import { normalizeBackendLayout } from './reusable-layout.mjs';
 import { runReportingChild } from './project-composer-child-failure.mjs';
 import { applySingleModuleLayout } from './reusable-single-module.mjs';
@@ -124,6 +125,9 @@ export function installReusableVerification(output, layout = 'multi-module', { u
   }
   writeFileSync(join(output, '.github/workflows/ci.yml'), generated.workflow);
   writeFileSync(join(output, '.github/required-checks.json'), `${JSON.stringify(generated.manifest, null, 2)}\n`);
+  const dependabot = join(output, '.github/dependabot.yml');
+  const dependabotText = readTextIfPresent(dependabot);
+  if (dependabotText !== undefined) writeFileSync(dependabot, projectReusableDependabot(dependabotText));
   writeFileSync(join(output, VERIFICATION_HISTORY, 'index.json'), `${JSON.stringify({
     schemaVersion: 1, authority: 'upstream-verification-history', activeProfile: profile,
     inheritedExecutionApproval: false, files: records.sort((left, right) => left.source.localeCompare(right.source)),

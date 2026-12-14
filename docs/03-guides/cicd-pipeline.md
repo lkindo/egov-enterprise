@@ -350,7 +350,7 @@ strategy:
 4. planner가 배정한 spec을 `api-contract`와 `full-suite` 프로젝트에서 실행한다. 실행 전 두 프로젝트 전체 목록 JSON을 수집하고 `playwright-result-contract.mjs --inventory ... --report ... --ci-shard ...`가 이벤트 기반 선택을 다시 계산해 해당 테스트 좌표와 결과를 대조한다. 실제 테스트 ID·project 누락, 예상 밖 skip, flaky를 성공으로 처리하지 않는다.
 5. PR의 검토된 화면 수정은 [spec 소유 매핑](../02-architecture/testing-process-redesign.md#54-pr의-검증된-화면-변경만-spec-단위로-선별한다)에 따라 실행한다. main과 공통·미지·신규·삭제 입력은 전수 fallback이다. `/tmp/e2e-impact-plan.json`은 선택 사유와 목록의 진단 자료이며 결과 검증의 권위로 읽지 않는다. 실패 시 trace·screenshot·브라우저 로그·API/JVM 로그를 대조하고 생성 자원은 해당 실행의 소유권 범위에서 회수한다.
 
-정확한 shell 명령과 artifact 경로는 [ci.yml](../../.github/workflows/ci.yml)의 E2E job이 정본이다. 로컬 검증은 `npm run verify:e2e`로 같은 격리 경계를 통과한다. 목록 확인과 타입 검사는 서비스 없이 실행할 수 있다.
+정확한 shell 명령과 artifact 경로는 [ci.yml](../../.github/workflows/ci.yml)의 E2E job이 정본이다. 로컬 검증은 `npm run verify:e2e`(생성 프로젝트는 `npm run test:e2e:isolated`)로 같은 격리 경계를 통과한다. 목록 확인과 타입 검사는 서비스 없이 실행할 수 있다.
 
 ### 리포트 병합
 
@@ -503,6 +503,7 @@ npm run verify
 
 # API·브라우저 E2E가 필요한 변경은 새 격리 스택에서 별도 실행
 npm run verify:e2e
+# 생성 프로젝트에는 이 별칭이 없다 — 타입 검사(pnpm -C frontend run type-check) 뒤 npm run test:e2e:isolated 로 같은 격리 실행기를 부른다
 ```
 
 주간 Dependency-Check나 release workflow를 위 명령이 대신하지 않는다. 필요한 검증은 변경 범위와 대상 workflow를 기준으로 추가한다.

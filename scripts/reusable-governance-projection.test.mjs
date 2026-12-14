@@ -313,3 +313,21 @@ test('adopter registration permits additive Java and unassigned permissions whil
     assert.throws(() => deriveAdopterRevision(output, baseline, { reason: 'No general source waiver' }), /Java|unsupported|scope/i);
   } finally { cleanupOwnedFixture(output); }
 });
+
+// 화면 문구 카탈로그(frontend/messages)는 frontend/src 가 import 하는 운영 소스다. 번역만 바꾼 변경도 대조 범위가 바뀌어야
+// 원본 승인을 그대로 물려받지 못한다(같은 종류의 누락이던 frontend/patches 와 같은 경계).
+test('a translation-only change alters the projected code scope', () => {
+  const output = mkdtempSync(join(tmpdir(), 'code-scope-messages-'));
+  try {
+    const write = (path, text) => { mkdirSync(dirname(join(output, path)), { recursive: true }); writeFileSync(join(output, path), text); };
+    write('frontend/src/proxy.ts', 'export const proxy = 1;\n');
+    write('frontend/next.config.ts', 'export default {};\n');
+    for (let index = 0; index < 10; index += 1) write(`frontend/src/module-${index}.ts`, `export const value${index} = ${index};\n`);
+    write('frontend/messages/ko.json', '{"common":{"save":"저장"}}\n');
+    const before = projectedCodeScope(output);
+    write('frontend/messages/ko.json', '{"common":{"save":"보관"}}\n');
+    assert.notDeepEqual(projectedCodeScope(output), before, '번역만 바꿔도 대조 범위 해시가 달라야 한다');
+  } finally {
+    rmSync(output, { recursive: true, force: true });
+  }
+});

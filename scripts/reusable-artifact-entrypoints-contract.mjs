@@ -70,6 +70,32 @@ export function projectReusableMakefile(source, layout = 'multi-module') {
 }
 
 /*
+  생성 제품의 Dependabot 설정. 제품 CI 는 생성 때 남긴 검증 이력 ci.yml 의 핀으로 만든 템플릿과 정확히 같아야 해서 Actions 갱신 PR 은
+  늘 붉다 — 그 블록을 뺀다. 생성물에 없는 요구사항 작업공간의 npm 블록도 뺀다. 원본 배치가 바뀌어 각 블록을 하나로 찾지 못하면 멈춘다.
+*/
+const DEPENDABOT_DROPPED = Object.freeze([
+  ['GitHub Actions', section => /^ {2}- package-ecosystem: "github-actions"$/m.test(section)],
+  ['requirements workspace npm', section => /^ {4}directory: "\/tools\/requirements-workspace"$/m.test(section)],
+]);
+const DEPENDABOT_ACTIONS_NOTE = '  # GitHub Actions 는 갱신하지 않는다 — 제품 CI 는 생성 때 남긴 검증 이력(config/governance/upstream-verification)의 핀과 같아야 한다.';
+
+export function projectReusableDependabot(source) {
+  const lines = source.replace(/\r\n/g, '\n').split('\n');
+  const starts = lines.flatMap((line, index) => line.startsWith('  # ──') ? [index] : []);
+  const sections = starts.map((start, index) => lines.slice(start, starts[index + 1] ?? lines.length).join('\n'));
+  const entries = lines.filter(line => line.startsWith('  - package-ecosystem:')).length;
+  if (sections.length === 0 || sections.length !== entries
+    || sections.some(section => (section.match(/^ {2}- package-ecosystem:/gm) ?? []).length !== 1)) {
+    throw new Error('Dependabot convention changed: every update entry needs its own "  # ──" heading');
+  }
+  for (const [name, matches] of DEPENDABOT_DROPPED) {
+    if (sections.filter(matches).length !== 1) throw new Error(`Dependabot convention changed: ${name}`);
+  }
+  const kept = sections.filter(section => !DEPENDABOT_DROPPED.some(([, matches]) => matches(section)));
+  return [...lines.slice(0, starts[0]), DEPENDABOT_ACTIONS_NOTE, '', ...kept].join('\n');
+}
+
+/*
   생성 제품 CI 가 쓰는 액션. 핀은 원본 ci.yml 이 정본이라 여기에 다시 적지 않는다 — 적으면 Dependabot 이 워크플로만 올린 액션
   범프마다 이 파일(과 이 파일을 내용 해시로 묶은 하네스 기준선)을 손으로 고쳐야 했다. 액션마다 원본 ci.yml 에 40자 커밋이
   정확히 하나 있어야 만들고, 없거나 둘 이상이거나 태그면 만들지 않는다. 생성물 안에서는 생성 때 남긴 검증 이력의 ci.yml 을 읽는다.
