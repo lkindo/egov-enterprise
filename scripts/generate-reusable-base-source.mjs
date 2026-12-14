@@ -126,7 +126,8 @@ export function installReusableVerification(output, layout = 'multi-module', { u
   writeFileSync(join(output, '.github/workflows/ci.yml'), generated.workflow);
   writeFileSync(join(output, '.github/required-checks.json'), `${JSON.stringify(generated.manifest, null, 2)}\n`);
   const dependabot = join(output, '.github/dependabot.yml');
-  if (existsSync(dependabot)) writeFileSync(dependabot, projectReusableDependabot(readFileSync(dependabot, 'utf8')));
+  const dependabotText = readTextIfPresent(dependabot);
+  if (dependabotText !== undefined) writeFileSync(dependabot, projectReusableDependabot(dependabotText));
   writeFileSync(join(output, VERIFICATION_HISTORY, 'index.json'), `${JSON.stringify({
     schemaVersion: 1, authority: 'upstream-verification-history', activeProfile: profile,
     inheritedExecutionApproval: false, files: records.sort((left, right) => left.source.localeCompare(right.source)),
