@@ -141,6 +141,7 @@ export function inspectReusableGovernance(root = ROOT, { requireLock = true, ado
   const errors = [];
   let metadata;
   let reviewScopes;
+  let urlStateCensus;
   function check(condition, message) { if (!condition) errors.push(message); }
   try {
     const adopter = adopterMode ? readAdopterProject(root) : null;
@@ -238,7 +239,8 @@ export function inspectReusableGovernance(root = ROOT, { requireLock = true, ado
         pageRoutes: new Set(actualPages.map(page => page.route)), adopter }));
     }
     const census = readJson(root, 'config/ui-url-state-census.json');
-    check(exact(census, buildUrlStateCensus({ repoRoot: root })), 'URL census drifted from current source');
+    urlStateCensus = buildUrlStateCensus({ repoRoot: root });
+    check(exact(census, urlStateCensus), 'URL census drifted from current source');
     check(exact(metadata.urlRecordIds, census.records.map(row => row.id).sort()), 'Projection URL record population mismatch');
     const priorCensus = upstream.get('config/ui-url-state-census.json');
     const priorApproval = upstream.get('config/ui-url-state-approval.json');
@@ -291,7 +293,7 @@ export function inspectReusableGovernance(root = ROOT, { requireLock = true, ado
         'Migration adoption review must not remain without migration-tool');
     }
   } catch (error) { errors.push(error.message); }
-  return { errors, metadata, reviewScopes };
+  return { errors, metadata, reviewScopes, urlStateCensus };
 }
 
 export const validateReusableGovernance = (root, options) => inspectReusableGovernance(root, options).errors;

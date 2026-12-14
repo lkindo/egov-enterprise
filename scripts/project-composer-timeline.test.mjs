@@ -184,13 +184,13 @@ test('the remaining time uses the median of the same layout’s passed runs, nee
   assert.deepEqual(estimateRemaining(history, { layout: 'single-module', snapshot, now: time.now() }), { runs: 2, remainingMs: null },
     'two runs of the same layout are not enough; other layouts and failures do not count');
   history.push(run('single-module', 'passed', full(9)));
-  // 남은 것: 진행 중인 거버넌스(중앙값 2초 − 1.5초 경과) + 대기 중인 검증 6단계(각 2초). 지나간 단계는 세지 않는다.
+  // 남은 것: 진행 중인 거버넌스(중앙값 2초 − 1.5초 경과) + 대기 중인 검증 5단계(각 2초). 지나간 단계는 세지 않는다.
   // 1·2·9초의 중앙값은 2초다(평균이면 4초).
   // 대기 중인 단계의 합과 진행 중인 단계의 보통 시간을 나눠 준다(받는 쪽이 진행 중인 단계에서만 시간을 뺀다).
   assert.deepEqual(estimateRemaining(history, { layout: 'single-module', snapshot, now: time.now() }),
-    { runs: 3, remainingMs: 500 + 6 * 2_000, pendingMs: 6 * 2_000, running: { id: 'governance', typicalMs: 2_000 } });
+    { runs: 3, remainingMs: 500 + 5 * 2_000, pendingMs: 5 * 2_000, running: { id: 'governance', typicalMs: 2_000 } });
   time.advance(60_000);
-  assert.equal(estimateRemaining(history, { layout: 'single-module', snapshot, now: time.now() }).remainingMs, 6 * 2_000, 'an overrun step adds nothing');
+  assert.equal(estimateRemaining(history, { layout: 'single-module', snapshot, now: time.now() }).remainingMs, 5 * 2_000, 'an overrun step adds nothing');
   // 남은 단계가 없으면(끝난 작업) 추정 자체를 하지 않는다 — 끝나는 순간 '0초 남음'·'기록 부족' 을 말하지 않는다.
   const ended = createJobTimeline({ now: time.now });
   for (const stage of JOB_STAGES) ended.stage(stage);
@@ -200,7 +200,7 @@ test('the remaining time uses the median of the same layout’s passed runs, nee
   const waiting = createJobTimeline({ now: time.now });
   for (const stage of JOB_STAGES) waiting.stage(stage);
   assert.deepEqual(estimateRemaining(history, { layout: 'single-module', snapshot: waiting.snapshot(), now: time.now() }),
-    { runs: 3, remainingMs: 7 * 2_000, pendingMs: 7 * 2_000, running: null });
+    { runs: 3, remainingMs: 6 * 2_000, pendingMs: 6 * 2_000, running: null });
   // 기록이 3건이어도 남은 단계의 측정값이 3개 미만이면 추정하지 않는다(단계 시간을 잃은 기록이 섞인 경우).
   const { build, ...withoutBuild } = full(9);
   assert.equal(build, 9_000);

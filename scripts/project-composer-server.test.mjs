@@ -375,11 +375,11 @@ test('job details are re-filtered per code and never carry engine sentences or l
 test('a verification failure names its step and keeps a cleaned log tail; other codes never carry a tail', async t => {
   const tail = ['\u001b[31merror\u001b[39m TS2322 at C:\\Users\\John Smith\\egov\\a.ts', 'see https://nextjs.org/docs/messages/x and file:///D:/egov/b.ts',
     'carriage\rreturn\ttab', 'password=hunter2hunter2', '', 'at /home/runner/work/egov/x.ts and https://example.com/home/y', 'L'.repeat(400)];
-  const job = await jobFailureFixture(t, coded('VERIFY_FAILED', { step: 'typecheck' }), verifyFailure({ logTail: tail }));
+  const job = await jobFailureFixture(t, coded('VERIFY_FAILED', { step: 'build' }), verifyFailure({ logTail: tail }));
   assert.equal(job.error.code, 'VERIFY_FAILED');
-  assert.equal(job.failure.step, 'typecheck');
-  assert.equal(job.failure.stepLabel, '타입 검사');
-  assert.match(job.error.message, /「타입 검사」/);
+  assert.equal(job.failure.step, 'build');
+  assert.equal(job.failure.stepLabel, '프런트 빌드');
+  assert.match(job.error.message, /「프런트 빌드」/);
   assert.equal(job.failure.logTail[0], 'error TS2322 at <로컬 경로> Smith\\egov\\a.ts', 'the server is only a safety net; the engine hides the home folder first');
   assert.equal(job.failure.logTail[1], 'see https://nextjs.org/docs/messages/x and file:///<로컬 경로>', 'a URL is kept');
   assert.equal(job.failure.logTail[2], 'carriagereturn tab');

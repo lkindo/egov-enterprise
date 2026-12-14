@@ -177,7 +177,7 @@ test('a final output that appears during generation is OUTPUT_CONFLICT and nothi
 });
 
 /** 검증기가 남기는 보고서와 로그를 흉내 낸다. override 로 신원·단계를 바꿔 판정 조건을 하나씩 깬다. */
-function failingVerify({ step = 'typecheck', exitCode = 1, override = {}, lines = [] } = {}) {
+function failingVerify({ step = 'build', exitCode = 1, override = {}, lines = [] } = {}) {
   return (options, composition) => {
     const steps = verificationSteps('full', composition.backendLayout);
     const at = steps.findIndex(entry => entry.id === step);
@@ -200,7 +200,7 @@ test('a verification step failure is VERIFY_FAILED with the step and a masked lo
   const mock = scenario({ verify: failingVerify({ lines: [`src/a.ts(3,1): error TS2322 in ${join(outputRoot, 'x', 'a.ts')}`, '\u001b[31mred\u001b[39m done'] }) });
   const error = await generate(mock);
   assert.equal(error.failure.code, 'VERIFY_FAILED');
-  assert.equal(error.failure.step, 'typecheck');
+  assert.equal(error.failure.step, 'build');
   assert.equal(error.failure.commandId, 'scripts/verify-reusable-artifact.mjs');
   assert.match(error.failure.log, /^build\/project-composer\/jobs\/[^/]+\/logs\/verify\.log$/);
   assert.equal(error.failure.logTail[0].startsWith('[reusable-verify]'), true, 'the tail starts at the failed step');

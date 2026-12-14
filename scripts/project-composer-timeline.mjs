@@ -17,10 +17,10 @@ export const TIMELINE_STATUSES = Object.freeze(['pending', 'running', 'passed', 
 /*
  * 진행률 가중치(%, 합 100). 이 컴퓨터에서 끝까지 마친 생성 7회의 단계 중앙값(구성 확인 수 초·DB 33초·소스 40초·설치 36초·
  * 검증 569초)과 검증 보고서 10건의 단계 중앙값(백엔드 약 6분·빌드 약 1분 40초·린트 약 1분)에서 정했다(2026-10-09).
- * 검증 단계의 몫(83)은 일곱 단계에 나눠 둔다.
+ * 검증 단계의 몫(82)은 여섯 단계에 나눠 둔다 — 타입 검사는 빌드가 하므로 위 중앙값에서 따로 돌던 타입 검사 몫을 빼고 같은 비율로 100 에 맞췄다.
  */
-export const PROGRESS_WEIGHTS = Object.freeze({ resolve: 1, database: 5, source: 6, install: 5,
-  governance: 2, 'ui-governance': 3, entrypoints: 1, backend: 49, typecheck: 6, lint: 9, build: 13 });
+export const PROGRESS_WEIGHTS = Object.freeze({ resolve: 1, database: 5, source: 7, install: 5,
+  governance: 2, 'ui-governance': 3, entrypoints: 1, backend: 52, lint: 10, build: 14 });
 export const HISTORY_FILE = 'build/project-composer/history.json';
 export const HISTORY_LIMIT = 50;
 export const HISTORY_MIN_RUNS = 3;

@@ -12,7 +12,7 @@ import { normalizeBackendLayout } from './reusable-layout.mjs';
 // 검증 단계 id 의 정본. 생성기 엔진·서버가 이 목록을 가져가 실패한 단계를 이름으로 말한다.
 // 이 파일은 구성 이름 판정(composition-profiles.mjs, Node 내장만)·reusable-layout.mjs·승인 원장 판정(adoption-review.mjs) 밖의 생성기
 // 모듈을 가져오지 않는다 — 이관 제품이 이 넷을 함께 복사한다(generate-migration-product.mjs).
-export const VERIFICATION_STEP_IDS = Object.freeze(['governance', 'ui-governance', 'entrypoints', 'backend', 'typecheck', 'lint', 'build']);
+export const VERIFICATION_STEP_IDS = Object.freeze(['governance', 'ui-governance', 'entrypoints', 'backend', 'lint', 'build']);
 
 /** 구성의 벤더. PostgreSQL 은 기본 단계표를 쓴다. */
 export const verificationVendor = database => (database?.vendor && database.vendor !== 'postgresql' ? database.vendor : undefined);
@@ -62,10 +62,8 @@ export function verificationSteps(scope = 'full', layout = 'multi-module', { ven
     ] : []),
   );
   if (['frontend', 'full', ADOPTER_SCOPE, INDEPENDENT_SCOPE].includes(scope)) steps.push(
-    // next typegen 이 라우트 타입과 next-env.d.ts 를 운영판으로 만든 뒤 tsc 를 돈다 — next-env.d.ts 는 추적하지 않는 Next 생성 파일이라 생성물에
-    // 들어가지 않는다(2026-11-09, frontend/.gitignore). 원본 pre-push·verify·CI 와 같은 스크립트다.
-    { id: 'typecheck', command: 'pnpm', args: ['-C', 'frontend', 'run', 'type-check'] },
     { id: 'lint', command: 'pnpm', args: ['-C', 'frontend', 'run', 'lint'] },
+    // 타입 검사는 따로 돌지 않는다 — next build 가 라우트 타입을 만들고 tsconfig 범위(시험 파일 포함)를 tsc 로 검사해 타입 오류에서 실패한다.
     { id: 'build', command: 'pnpm', args: ['-C', 'frontend', 'run', 'build'] },
   );
   return steps;
