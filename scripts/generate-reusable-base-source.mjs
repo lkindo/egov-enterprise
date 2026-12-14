@@ -42,7 +42,8 @@ import { buildProjectionLedger, writeProjectionLedger } from './reusable-project
 import { assertFrontendToolchain, regenerateContractTypes, writeProjectedApiDocs } from './reusable-contract-projection.mjs';
 import { assertContractReferencesSurvive } from './reusable-contract-references.mjs';
 import { ensureQueued } from './heavy-run-queue.mjs';
-import { rehearsesAuthorizationContract } from './run-isolated-e2e.mjs';
+// 생성기는 프런트 설치 없이 로드된다 — 판정은 Node 내장 모듈만 쓰는 격리 계약 모듈에서 가져온다.
+import { rehearsesAuthorizationContract } from './e2e-isolation.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const OUTPUT_ROOT = join(ROOT, 'build', 'reusable-base', 'source');
