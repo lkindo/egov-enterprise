@@ -197,7 +197,7 @@ test('smoke source capture rejects an ancestor junction outside the physical rep
   }
 });
 
-function releaseSmokeFixture() {
+function releaseSmokeFixture({ rehearsal = true } = {}) {
   const source = { revision: 'a'.repeat(40), dirty: true, sourceTreeSha256: 'b'.repeat(64) };
   const images = Object.fromEntries(['api', 'frontend', 'db', 'edge'].map((role, index) => [role, {
     Id: `sha256:${String(index + 1).repeat(64)}`, Config: { Labels: { 'org.opencontainers.image.revision': source.revision,
@@ -209,7 +209,7 @@ function releaseSmokeFixture() {
   images.frontend.Config.User = 'nextjs'; images.frontend.Config.Cmd = ['node', 'server.js'];
   images.frontend.Config.Env = ['NODE_ENV=production', 'HOSTNAME=0.0.0.0', 'NEXT_TELEMETRY_DISABLED=1'];
   const context = createSmokeContext({ runId: 'c'.repeat(24), phase: 'fresh', images,
-    directory: path.resolve('synthetic-release-smoke'), subnet: '10.203.1.0/24' });
+    directory: path.resolve('synthetic-release-smoke'), subnet: '10.203.1.0/24', rehearsal });
   const smokeKp = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const credentials = {
     database: 'fixture-database',
@@ -305,6 +305,28 @@ test('production smoke has a separate owned plan and requires actual dirty sourc
     value => { value.images.frontend.Config.Cmd = ['sh', '-c', 'next start']; },
     value => { value.images.api.Config.User = 'root'; },
   ]) { const changed = releaseSmokeFixture(); mutate(changed); assert.throws(() => validateSmokeImages(changed.images, changed.source)); }
+});
+
+test('release smoke bootstrap opts into the cutover rehearsal only when the caller decided the chain rehearses it', () => {
+  const chain = releaseSmokeFixture();
+  assert.equal(chain.plan.services.bootstrap.environment.NURI_AUTHORIZATION_ISOLATED_CUTOVER, 'true');
+  assert.equal(chain.plan.services.bootstrap.environment.NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK, 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE');
+  // V1_0 기준선 번들에는 target 2.99 가 없다 — bootstrap 은 같은 e2e 일회용 기동이되 리허설 값이 없어야 한다.
+  const bundle = releaseSmokeFixture({ rehearsal: false });
+  assert.equal(bundle.plan.services.bootstrap.environment.SPRING_PROFILES_ACTIVE, 'e2e');
+  assert.deepEqual(Object.keys(bundle.plan.services.bootstrap.environment).filter(key => key.startsWith('NURI_AUTHORIZATION_')), []);
+  validateReleaseSmokePlan(bundle.plan, bundle.context, bundle.credentials);
+  assert.equal(createSmokeContext({ ...bundle.context, phase: 'restored' }).rehearsal, false);
+  const optedIn = structuredClone(bundle.plan);
+  optedIn.services.bootstrap.environment.NURI_AUTHORIZATION_ISOLATED_CUTOVER = 'true';
+  assert.throws(() => validateReleaseSmokePlan(optedIn, bundle.context, bundle.credentials), /cutover opt-in boundary changed/u);
+  const optedOut = structuredClone(chain.plan);
+  delete optedOut.services.bootstrap.environment.NURI_AUTHORIZATION_ISOLATED_CUTOVER;
+  assert.throws(() => validateReleaseSmokePlan(optedOut, chain.context, chain.credentials), /cutover opt-in boundary changed/u);
+  // 정하지 않은 실행은 어느 쪽으로도 기본값을 두지 않고 멈춘다.
+  for (const rehearsal of [undefined, 'true', 1]) {
+    assert.throws(() => createSmokeContext({ ...chain.context, rehearsal }), /invalid owned context/u);
+  }
 });
 
 test('production smoke readiness records terminated, unhealthy and timed out services before cleanup', async () => {

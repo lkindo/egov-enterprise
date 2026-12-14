@@ -551,7 +551,7 @@ docker run --rm --network none --user 0:0 --entrypoint sh \
 
 별도의 [`run-isolated-release-smoke.mjs`](../../scripts/run-isolated-release-smoke.mjs)는 로컬의 정확한 API/frontend 이미지 ID와 현재 소스 해시를 검사하고, `prod` API·frontend·edge를 통해 합성 첨부를 올린 뒤 소유한 tmpfs PostgreSQL과 전용 첨부 볼륨을 백업한다. 두 번째 새 DB·볼륨에 `pg_restore`·첨부 tar를 복원하고 동일 이미지의 로그인·세션·첨부 다운로드를 재검사한다. 성공 시에만 두 이미지 ID, source hash와 dirty 여부, 백업 해시, 범위·시간을 임시 `result.json`에 기록한다. 실행 명령과 이미지 준비 계약은 [CI 가이드](../03-guides/cicd-pipeline.md#릴리스-프런트엔드-런타임-인계)에 있다.
 
-기본 실행은 동일 버전 이미지와 합성 데이터의 설치·복구 경로다. 과거 릴리스 비교는 같은 실행기의 아래 모드로 수행한다. 폐기용 `e2e` bootstrap의 cutover 증거를 운영 승인·백업 원장으로 사용하지 않으며, 실제 운영 백업·보존·RTO/RPO는 아래 결정 경계를 따른다.
+기본 실행은 동일 버전 이미지와 합성 데이터의 설치·복구 경로다. 폐기용 bootstrap은 V2 체인에서 [권한 전환 절차](authorization-cutover-runbook.md)의 Contract를 리허설한 뒤 끝까지 올리고, 그 단계를 이미 마친 `V1_0` 기준선 번들로 시작하는 생성물에서는 리허설 없이 끝까지 올린다(격리 E2E 실행기와 같은 판정이며, 어느 쪽인지 정하지 못하면 컨테이너를 띄우기 전에 멈춘다). 과거 릴리스 비교는 같은 실행기의 아래 모드로 수행한다. 폐기용 `e2e` bootstrap의 cutover 증거를 운영 승인·백업 원장으로 사용하지 않으며, 실제 운영 백업·보존·RTO/RPO는 아래 결정 경계를 따른다.
 
 ### 이전 릴리스 → 현재 코드 → 이전 릴리스
 
@@ -707,7 +707,7 @@ digest 로 일회용 컨테이너를 내부 전용 네트워크·전용 볼륨�
 파일 목록과 복원 선택지를 도구와 대조한다. 한쪽만 바꾸면 운영 계약이 붉어진다.
 
 도구 자체는 합성 백업 세트로 점검한다. `node scripts/restore-drill.mjs --synthetic-backup <새 디렉터리>` 가 현재
-마이그레이션(인가 Contract 포함)으로 만든 DB 에 합성 첨부 2건·감사 원장 행 2건·고아 후보 1건을 넣어 §2 와 같은 다섯 파일과
+마이그레이션(V2 체인은 target 2.99 뒤 인가 Contract 를 거치고, `V1_0` 기준선 번들은 바로 끝까지 올린다)으로 만든 DB 에 합성 첨부 2건·감사 원장 행 2건·고아 후보 1건을 넣어 §2 와 같은 다섯 파일과
 `sha256.txt` 를 만든다. manifest 의 `fixture=synthetic` 이 결과의 `backup.synthetic: true` 로 남아 운영 백업으로
 오인되지 않는다.
 

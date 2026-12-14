@@ -7,7 +7,9 @@ import net from 'node:net';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { assertLoopbackUrl, assertOwnedDatabase, assertOwnedComposeRuntime, assertOwnedVendorDatabase, assertRemovableVendorDatabase } from './e2e-isolation.mjs';
+import { assertLoopbackUrl, assertOwnedDatabase, assertOwnedComposeRuntime, assertOwnedVendorDatabase, assertRemovableVendorDatabase, rehearsesAuthorizationContract } from './e2e-isolation.mjs';
+// 수동 격리 도구(준비·릴리스 스모크·UIQ·복원 훈련)가 같은 판정을 여기서 가져간다.
+export { rehearsesAuthorizationContract, rehearsesAuthorizationMigrations } from './e2e-isolation.mjs';
 import { validatePlaywrightResult } from './playwright-result-contract.mjs';
 import { reusableRuntimePlan, reusableRuntimeProject, runtimeReceiptPath, runtimeTestCases, verifyExcludedMail, verifyRuntimeTestOutcomes } from './reusable-runtime-scenarios.mjs';
 
@@ -183,28 +185,6 @@ export function assertIsolatedRunnerSupportsProject(projectRoot, { representativ
     if (missing.length) throw fail(`대표 묶음에 필요한 기능이 이 구성에 없다: ${missing.join(', ')}`);
   }
   return vendor;
-}
-
-const MIGRATION_DIRECTORIES = Object.freeze(['api-server/src/main/resources/db/migration', 'src/main/resources/db/migration']);
-
-/**
- * 권한 전환 리허설(IsolatedAuthorizationRehearsalConfig)은 V2 체인의 Contract 를 target 2.99 로 일회용 DB 에서 재연한다. 재사용 생성물은 V2 체인 대신
- * 전환을 마친 기준선 번들(V1_0)로 시작해 그 버전이 없다 — 리허설을 켜면 'No migration with a target version 2.99' 로 기동이 멈췄다(GAP-COMPOSE-003).
- * 그런 프로젝트는 리허설 없이 띄운다. 권한 스키마 경계 검사(AuthorizationSchemaBarrierConfig)는 일반 기동에서 그대로 돈다. 둘 중 하나로 정해지지
- * 않으면 멈춘다 — V2 체인에서 V2_99 가 사라졌을 때 리허설이 조용히 꺼지지 않게 한다.
- */
-export function rehearsesAuthorizationContract(projectRoot) {
-  const directories = MIGRATION_DIRECTORIES.map(relative => path.join(projectRoot, relative)).filter(candidate => existsSync(candidate));
-  if (!directories.length) throw fail('Flyway 마이그레이션 폴더를 찾지 못했다.');
-  // 두 배치가 함께 있으면 어느 쪽이 앱의 체인인지 정할 수 없다 — 한쪽만 보고 다른 쪽의 V2 체인을 놓치지 않는다.
-  if (directories.length > 1) throw fail('Flyway 마이그레이션 폴더가 둘이다(멀티모듈·단일모듈 배치가 함께 있다).');
-  const [directory] = directories;
-  const names = readdirSync(directory);
-  const contract = names.some(name => /^V2_99__.+\.sql$/.test(name));
-  const bundle = names.some(name => /^V1_0__.+\.sql$/.test(name));
-  if (contract && !bundle) return true;
-  if (bundle && !contract) return false;
-  throw fail(`권한 전환 리허설을 켤지 정하지 못했다(V2_99 ${contract ? '있음' : '없음'}, V1_0 기준선 ${bundle ? '있음' : '없음'}).`);
 }
 
 export function resolveVendorEngine(vendor, requested, engines) {

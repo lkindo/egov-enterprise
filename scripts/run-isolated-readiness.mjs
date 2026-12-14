@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import net from 'node:net';
 import { hasPageResponse } from '../test/load-tests/response-contracts.mjs';
+import { rehearsesAuthorizationContract } from './run-isolated-e2e.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (process.argv.slice(2).some(arg => arg !== '--recovery-only')) throw new Error('Unknown isolated drill option');
@@ -15,6 +16,8 @@ const classpath = readFileSync(path.join(output, 'runtime-classpath.txt'), 'utf8
 const username = process.env.TEST_USERNAME;
 const password = process.env.TEST_PASSWORD;
 if (!username || !password) throw new Error('Supply disposable seed credentials through TEST_USERNAME/TEST_PASSWORD');
+// V1_0 기준선 번들로 시작하는 생성물에는 리허설의 target 2.99 가 없다 — 격리 E2E 실행기와 같은 판정으로 고르고, DB 를 띄우기 전에 정한다.
+const rehearsal = rehearsesAuthorizationContract(root);
 const name = `egov-readiness-${randomBytes(6).toString('hex')}`;
 const label = 'readiness-followups';
 const databaseName = 'authz_e2e_readiness';
@@ -95,8 +98,7 @@ try {
     DB_USERNAME: 'drill', DB_PASSWORD: dbPassword, SPRING_PROFILES_ACTIVE: 'e2e', SERVER_ADDRESS: '127.0.0.1', SERVER_PORT: '8080',
     ALGORITHM_KEY: randomBytes(24).toString('hex'),
     NURI_LOG_RETENTION_ENABLED: 'false', NURI_ATTACHMENT_INTEGRITY_ENABLED: 'false',
-    NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true',
-    NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE',
+    ...(rehearsal ? { NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true', NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE' } : {}),
     GLOBALS_FILE_STOREPATH: path.join(output, 'runtime-uploads'),
     SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: '1000',
   };

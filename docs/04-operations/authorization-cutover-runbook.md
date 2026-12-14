@@ -52,7 +52,7 @@
 
 `schemaValidationTest`의 PostgreSQL fixture는 `tc` 프로필에서 명시적으로 import한 `AuthorizationSchemaRehearsalTestConfiguration`을 통해 V2_99까지 적용하고, 같은 Contract SQL을 실행한 다음 latest까지 진행한다. 일반 테스트·운영 컴포넌트 스캔에는 이 fixture가 포함되지 않는다.
 
-CI E2E·부하·시각 기준선·ZAP과 동일한 로컬 Docker 리허설은 `docker compose -f docker-compose.yml -f docker-compose.authz-e2e.yml up -d --build`로 실행한다. 오버레이는 별도 볼륨과 `authz_e2e` DB를 사용한다. `IsolatedAuthorizationRehearsalConfig`는 정확한 `e2e` 단독 프로필, 로컬 또는 Compose DB 호스트, `authz_e2e` 이름 규칙, 명시적인 disposable 확인 값, 실제 연결 대상을 모두 검증한 후에만 Contract를 리허설한다. `prod` 동시 프로필이나 일반 DB 이름은 실패한다. 일반 Compose와 운영 배포에는 이 opt-in이 없다. 리허설 해시는 폐기 가능한 fixture 표식이며 운영 백업 증거로 제출할 수 없다.
+CI E2E·부하·시각 기준선·ZAP과 동일한 로컬 Docker 리허설은 `docker compose -f docker-compose.yml -f docker-compose.authz-e2e.yml up -d --build`로 실행한다. 오버레이는 별도 볼륨과 `authz_e2e` DB를 사용한다. `IsolatedAuthorizationRehearsalConfig`는 정확한 `e2e` 단독 프로필, 로컬 또는 Compose DB 호스트, `authz_e2e` 이름 규칙, 명시적인 disposable 확인 값, 실제 연결 대상을 모두 검증한 후에만 Contract를 리허설한다. `prod` 동시 프로필이나 일반 DB 이름은 실패한다. 일반 Compose와 운영 배포에는 이 opt-in이 없다. 리허설 해시는 폐기 가능한 fixture 표식이며 운영 백업 증거로 제출할 수 없다. `V1_0` 기준선 번들로 시작하는 재사용 생성물에는 target 2.99 가 없어, 생성기가 이 오버레이의 opt-in 두 줄을 걷는다 — 같은 명령이 리허설 없이 `authz_e2e` 격리 DB 에 번들을 올린다.
 
 Flyway는 모든 versioned SQL 뒤에 repeatable을 실행한다. 빈 DB의 초기 관리자와 dev 전용 계정이 V2_98 뒤에 생성될 때는 bootstrap이 구·신 membership과 원본 감사 행을 같은 트랜잭션으로 만든다. Contract는 이 두 알려진 bootstrap 원본과 V2_98 원본을 함께 비교한다. 기존 계정의 구·신 배정 차이를 자동 보정하거나 운영자 회수를 되돌리지 않는다.
 

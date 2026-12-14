@@ -1,5 +1,6 @@
 import { createPrivateKey } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 
 const failure = () => new Error('E2E isolation verification failed; start a fresh run with scripts/run-isolated-e2e.mjs.');
 const RUN_ID = /^[a-f0-9]{24}$/;
@@ -264,4 +265,31 @@ export async function assertIsolatedTarget(environment = process.env) {
         || attestation.ready !== true) throw failure();
   } catch { throw failure(); }
   return manifest;
+}
+
+const rehearsalFailure = message => new Error(`Isolated E2E: ${message}`);
+const MIGRATION_DIRECTORIES = Object.freeze(['api-server/src/main/resources/db/migration', 'src/main/resources/db/migration']);
+
+/**
+ * 권한 전환 리허설(IsolatedAuthorizationRehearsalConfig)은 V2 체인의 Contract 를 target 2.99 로 일회용 DB 에서 재연한다. 재사용 생성물은 V2 체인 대신
+ * 전환을 마친 기준선 번들(V1_0)로 시작해 그 버전이 없다 — 리허설을 켜면 'No migration with a target version 2.99' 로 기동이 멈췄다(GAP-COMPOSE-003).
+ * 그런 프로젝트는 리허설 없이 띄운다. 권한 스키마 경계 검사(AuthorizationSchemaBarrierConfig)는 일반 기동에서 그대로 돈다. 둘 중 하나로 정해지지
+ * 않으면 멈춘다 — V2 체인에서 V2_99 가 사라졌을 때 리허설이 조용히 꺼지지 않게 한다.
+ */
+export function rehearsesAuthorizationContract(projectRoot) {
+  const directories = MIGRATION_DIRECTORIES.map(relative => path.join(projectRoot, relative)).filter(candidate => existsSync(candidate));
+  if (!directories.length) throw rehearsalFailure('Flyway 마이그레이션 폴더를 찾지 못했다.');
+  // 두 배치가 함께 있으면 어느 쪽이 앱의 체인인지 정할 수 없다 — 한쪽만 보고 다른 쪽의 V2 체인을 놓치지 않는다.
+  if (directories.length > 1) throw rehearsalFailure('Flyway 마이그레이션 폴더가 둘이다(멀티모듈·단일모듈 배치가 함께 있다).');
+  return rehearsesAuthorizationMigrations(directories[0]);
+}
+
+/** 위 판정의 파일 이름 규칙. 마이그레이션 폴더를 직접 받는 도구(복원 훈련의 --migrations)는 실제로 적용할 폴더로 정한다. */
+export function rehearsesAuthorizationMigrations(directory) {
+  const names = readdirSync(directory);
+  const contract = names.some(name => /^V2_99__.+\.sql$/.test(name));
+  const bundle = names.some(name => /^V1_0__.+\.sql$/.test(name));
+  if (contract && !bundle) return true;
+  if (bundle && !contract) return false;
+  throw rehearsalFailure(`권한 전환 리허설을 켤지 정하지 못했다(V2_99 ${contract ? '있음' : '없음'}, V1_0 기준선 ${bundle ? '있음' : '없음'}).`);
 }
