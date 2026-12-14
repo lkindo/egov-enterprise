@@ -164,13 +164,12 @@ subprojects { subproject ->
     // 기본 시간대를 고정하며 시간대 게이트(ServiceTimeZoneLinterTest)가 두 곳을 함께 본다. 다른 시간대 확인: -Dtest.timezone=UTC
     def testJvmZone = System.getProperty('test.timezone') ?: 'Asia/Seoul'
 
-    tasks.withType(Test).configureEach {
+    tasks.withType(Test).configureEach { testTask ->
         systemProperty 'file.encoding', 'UTF-8'
         useJUnitPlatform()
-        // 데몬의 user.dir(항상 저장소 루트)를 Test JVM에 복사하면 JaCoCo의 상대 destfile이 모든
-        // 모듈에서 root/build/jacoco/test.exec로 수렴한다. 나머지 -D 속성은 전달하되 작업 디렉터리는
-        // Gradle Test 태스크의 프로젝트별 기본값을 유지한다.
-        systemProperties System.properties.findAll { key, ignored -> key != 'user.dir' }
+        // 데몬의 user.dir을 복사하면 JaCoCo 상대 경로가 루트로 모여 모듈별 실행 데이터를 덮어쓴다.
+        // OpenAPI 출력 경로는 API 시험만 읽으므로 다른 시험의 캐시 키에 섞지 않는다.
+        systemProperties System.properties.findAll { key, ignored -> key != 'user.dir' && key != 'openapi.export.path' }
         // [운영 패리티] 앱은 어디서 돌든 JVM 기본 시간대를 한국 표준시로 고정한다. 시험도 러너의 시간대가 아니라
         // 같은 값으로 고정해 로컬·CI·운영이 같은 조건이 된다. UTC 로 돌리던 때는 DB 의 CURRENT_DATE 가 한국 날짜보다 하루 뒤처지는
         // 한국 0시~9시마다 날짜 경계 시험이 붉었고, 낮에 도는 CI 는 그것을 보지 못했다. 다른 시간대 확인: -Dtest.timezone=UTC
@@ -180,7 +179,7 @@ subprojects { subproject ->
         
         // 태스크별 기본 .exec 경로를 유지해야 모듈별 시험과 하네스가 서로 덮어쓰지 않는다.
         // 스키마 검증은 모든 커버리지 집계에서 빠지므로 계측과 일반 test 보고서 생성이 필요 없다.
-        def collectCoverage = name != 'schemaValidationTest'
+        def collectCoverage = testTask.name != 'schemaValidationTest'
         jacoco { enabled = collectCoverage }
         if (collectCoverage) finalizedBy 'jacocoTestReport'
     }

@@ -80,6 +80,8 @@ jar {
 }
 
 test {
+    def exportPath = System.getProperty('openapi.export.path')
+    if (exportPath) systemProperty 'openapi.export.path', exportPath
     // governance harness 와 Docker schema gate 는 이름 있는 전용 태스크에서만 실행한다.
     // 기본 test 와 겹치면 check/coverage/CI DAG 에서 같은 하네스가 두 번 실행된다.
     useJUnitPlatform { excludeTags 'governance-harness', 'schema-validation', 'vendor-conformance' }
