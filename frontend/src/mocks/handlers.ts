@@ -1,18 +1,15 @@
 import { http, HttpResponse } from 'msw';
-import type { GeneratedOperationDescriptor } from '@/types/generated-operations';
 
-// MSW는 모든 시험에서 요청을 가로챈다. 생성 스키마는 해당 응답을 만들 때만 읽고, 읽기 실패도 시험에 전달한다.
+// 생성기가 계약 이름을 확인하도록 응답 모듈에서 스키마를 정적으로 참조한다. 모듈 로딩 실패도 시험 종료 시 검사한다.
 const pending: Promise<unknown>[] = [];
-const menu = () => import('@/types/generated-operations/menu');
+const menu = () => import('./menu-fixtures');
+const session = () => import('./session-fixtures');
 
-function fixture(load: () => Promise<GeneratedOperationDescriptor>, data: unknown) {
-  return () => {
-    const response = Promise.all([load(), import('@/test-utils/contract-response')])
-      .then(([operation, { contractJson }]) => contractJson(operation, data));
-    pending.push(response);
-    return response;
-  };
-}
+const fixture = <T extends Response>(respond: () => Promise<T>) => () => {
+  const response = respond();
+  pending.push(response);
+  return response;
+};
 
 export async function settleFixtures() {
   const failures: string[] = [];
@@ -25,20 +22,10 @@ export async function settleFixtures() {
 }
 
 export const handlers = [
-  // 공용 레이아웃의 배경 메뉴 조회에는 빈 목록을 돌려준다.
-  http.get('*/api/v1/menus/head', fixture(async () => (await menu()).getHeadMenuOperation, { list: [] })),
-  http.get('*/api/v1/menus/bookmarks', fixture(async () => (await menu()).getMyBookmarksOperation, [])),
-  http.get('*/api/v1/menus/bookmarks/status', fixture(async () => (await menu()).getMyBookmarkStatusOperation, { bookmarks: [], unavailableCount: 0 })),
-
-  // 사용자 정보 조회 Mock API (실제 서비스는 users/me 호출)
-  http.get('*/api/v1/users/me', fixture(async () => (await import('@/types/generated-operations/user')).getMeOperation, {
-    userId: 'admin',
-    userNm: '관리자',
-    esntlId: 'USRCNFRM_00000000001',
-    role: 'ROLE_ADMIN',
-    groups: ['ROLE_ADMIN'], permissions: [], authorizationVersion: 'fixture-authorization-v1',
-    emlAddr: 'admin@egov.go.kr'
-  })),
+  http.get('*/api/v1/menus/head', fixture(async () => (await menu()).headMenu())),
+  http.get('*/api/v1/menus/bookmarks', fixture(async () => (await menu()).bookmarks())),
+  http.get('*/api/v1/menus/bookmarks/status', fixture(async () => (await menu()).bookmarkStatus())),
+  http.get('*/api/v1/users/me', fixture(async () => (await session()).currentUser())),
 
   // 게시판이 빠지는 생성물도 있다. 두 고정물의 계약은 msw-board-list-fixture.test.ts에서 확인한다.
   // 게시판 선택지(ADR-0040 결정 11) — 아래 와일드카드보다 먼저 둔다. bare 배열이고 PageResponse 가 아니다.
@@ -83,11 +70,5 @@ export const handlers = [
       }
     });
   }),
-
-  // 로그인 Mock API
-  http.post('*/api/v1/auth/login', fixture(async () => (await import('@/types/generated-operations/auth-api-controller')).loginOperation, {
-    accessToken: 'fixture-access-token',
-    role: 'ROLE_ADMIN',
-    groups: ['ROLE_ADMIN'], permissions: [], authorizationVersion: 'fixture-authorization-v1',
-  }))
+  http.post('*/api/v1/auth/login', fixture(async () => (await session()).login())),
 ];
