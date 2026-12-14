@@ -216,9 +216,8 @@ export function evaluateRegistration(inputs) {
   }
 
   const boundHandlers = new Set((inputs.authorizationPolicies.operationBindings ?? []).map((binding) => binding.handler));
-  // 생성물에는 카탈로그가 읽는 원본 증거가 없어 적재가 늘 실패한다 — 빠진 지점이 아니라 안내로 둔다.
   if (inputs.catalogError) {
-    points.push(point(KINDS.HUMAN, 'composer-catalog', 'config/modules/', inputs.projectedHarness ? 'info' : 'missing',
+    points.push(point(KINDS.HUMAN, 'composer-catalog', 'config/modules/', 'missing',
       `생성기 카탈로그를 적재하지 못했다 — ${inputs.catalogError.slice(0, 300)}. 컨트롤러 귀속은 디렉터리 규칙으로만 봤다.`));
   }
   if (Object.keys(inputs.controllers).length === 0 && !feature.backend?.frontendOnly) {

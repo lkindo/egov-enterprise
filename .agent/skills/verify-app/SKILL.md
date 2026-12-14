@@ -36,7 +36,7 @@ node scripts/heavy-run-queue.mjs run --kind isolated-e2e -- node scripts/run-iso
 node scripts/heavy-run-queue.mjs run --kind isolated-e2e -- node scripts/run-isolated-e2e.mjs -- --project=api-contract e2e/contracts/<계약>.spec.ts
 # 전체(푸시 직전 한 번, 넓은 변경일 때만) — 스스로 줄을 선다
 npm run verify:e2e
-# 생성 프로젝트에는 이 별칭이 없다 — 타입 검사(pnpm -C frontend run type-check) 뒤 npm run test:e2e:isolated 로 같은 격리 실행기를 부른다
+# 생성 프로젝트에는 이 별칭이 없다 — E2E 타입 검사(pnpm -C frontend run type-check:e2e) 뒤 node scripts/heavy-run-queue.mjs run --kind isolated-e2e -- node scripts/run-isolated-e2e.mjs 로 같은 격리 실행기를 대기열에서 부른다(PostgreSQL 외 벤더 생성물은 끝에 --representative)
 ```
 
 ## 3. Drive — 바꾼 동선을 고른다
