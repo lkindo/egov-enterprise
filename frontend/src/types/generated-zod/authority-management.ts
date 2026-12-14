@@ -34,6 +34,29 @@ export const PageResponseAuthorManageDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type PageResponseAuthorManageDto = z.infer<typeof PageResponseAuthorManageDtoSchema>;
 
+export const ApiResponseListMenuCreateDtoSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => MenuCreateDtoSchema)).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseListMenuCreateDto = z.infer<typeof ApiResponseListMenuCreateDtoSchema>;
+
+export const MenuCreateDtoSchema = /*#__PURE__*/ (() => z.object({
+  menuSn: z.number().int().optional(),
+  mapngCrtId: z.string().min(0).max(20).optional(),
+  authrtCd: z.string().min(0).max(12).optional(),
+  authrtNm: z.string().min(0).max(300),
+  authrtExpln: z.string().min(0).max(4000).optional(),
+  authrtCrtYmd: z.string().optional(),
+  crtrId: z.string().min(0).max(20).optional(),
+  chkYeoBu: z.number().int().optional(),
+}))();
+export type MenuCreateDto = z.infer<typeof MenuCreateDtoSchema>;
+
 export const ApiResponsePageResponseAuthorManageDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -82,4 +105,46 @@ export const PageResponseAuthorManageDtoResponseSchema = /*#__PURE__*/ (() => z.
   page: z.number().int(),
   size: z.number().int(),
   totalPage: z.number().int(),
+}))();
+
+export const ApiResponseListMenuCreateDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => MenuCreateDtoRequestSchema.strict())).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseListMenuCreateDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.array(z.lazy(() => MenuCreateDtoResponseSchema)).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const MenuCreateDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  menuSn: z.number().int().optional(),
+  mapngCrtId: z.string().min(0).max(20).optional(),
+  authrtCd: z.string().min(0).max(12).optional(),
+  authrtNm: z.string().min(0).max(300),
+  authrtExpln: z.string().min(0).max(4000).optional(),
+  authrtCrtYmd: z.string().optional(),
+  crtrId: z.string().min(0).max(20).optional(),
+  chkYeoBu: z.number().int().optional(),
+}))();
+
+export const MenuCreateDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  menuSn: z.number().int().optional().nullable(),
+  mapngCrtId: z.string().min(0).max(20).optional().nullable(),
+  authrtCd: z.string().min(0).max(12).optional().nullable(),
+  authrtNm: z.string().min(0).max(300),
+  authrtExpln: z.string().min(0).max(4000).optional().nullable(),
+  authrtCrtYmd: z.string().optional().nullable(),
+  crtrId: z.string().min(0).max(20).optional().nullable(),
+  chkYeoBu: z.number().int().optional().nullable(),
 }))();

@@ -94,9 +94,9 @@ class MenuAdminService extends ApiService {
    * 메뉴 등록·수정·순서·삭제는 구조 저장(saveMenuStructure) 한 경로뿐이다 — 구조·속성·추가·삭제·그룹 표시를 한 초안으로 보내
    * 구조 버전 대조·3단계 제한·숨김 검사·민감 작업 원장을 거친다. 단건 쓰기 API 는 서버에도 없다.
    *
-   * 페이지 검색 목록(getMenuList)과 권한별 메뉴 생성 관리(getMenuCreationManageList·saveMenuCreation)도 두지 않는다 — 화면은
-   * 전체 트리(getAllMenus·getMenuStructure)로 그리고, 권한별 메뉴는 권한 화면(getAuthors·getAuthorMenus)이 읽으며, 권한별 메뉴
-   * 할당 저장은 서버가 늘 거부한다(통합 권한 화면 저장). 게시판 만들기 마법사는 메뉴를 만들지 않고 '메뉴에 붙이기'로 넘긴다.
+   * 페이지 검색 목록(getMenuList)도 두지 않는다 — 화면은 전체 트리(getAllMenus·getMenuStructure)로 그리고, 권한별 메뉴는
+   * 권한 화면(getAuthors·getAuthorMenus)이 읽고 통합 권한 화면이 저장한다. 게시판 만들기 마법사는 메뉴를 만들지 않고
+   * '메뉴에 붙이기'로 넘긴다.
    */
 }
 

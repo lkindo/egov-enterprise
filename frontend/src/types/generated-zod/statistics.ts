@@ -4,7 +4,7 @@
 // ==========================================================================
 
 import { z } from 'zod';
-import { FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorItemSchema, StatsPointRequestSchema, StatsPointResponseSchema, StatsPointSchema } from './_shared';
+import { FieldErrorItemRequestSchema, FieldErrorItemResponseSchema, FieldErrorItemSchema } from './_shared';
 
 export const ApiResponseUserActivityStatsSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
@@ -16,6 +16,12 @@ export const ApiResponseUserActivityStatsSchema = /*#__PURE__*/ (() => z.object(
   errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
 }))();
 export type ApiResponseUserActivityStats = z.infer<typeof ApiResponseUserActivityStatsSchema>;
+
+export const StatsPointSchema = /*#__PURE__*/ (() => z.object({
+  date: z.string(),
+  value: z.number().int(),
+}))();
+export type StatsPoint = z.infer<typeof StatsPointSchema>;
 
 export const UserActivityStatsSchema = /*#__PURE__*/ (() => z.object({
   inqCnt: z.array(z.lazy(() => StatsPointSchema)),
@@ -43,6 +49,17 @@ export const SummaryStatsDtoSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type SummaryStatsDto = z.infer<typeof SummaryStatsDtoSchema>;
 
+export const ApiResponseListStatsPointSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => StatsPointSchema)).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
+}))();
+export type ApiResponseListStatsPoint = z.infer<typeof ApiResponseListStatsPointSchema>;
+
 export const ApiResponseUserActivityStatsRequestSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
   status: z.number().int().optional(),
@@ -61,6 +78,16 @@ export const ApiResponseUserActivityStatsResponseSchema = /*#__PURE__*/ (() => z
   data: z.lazy(() => UserActivityStatsResponseSchema).optional().nullable(),
   timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
+}))();
+
+export const StatsPointRequestSchema = /*#__PURE__*/ (() => z.object({
+  date: z.string(),
+  value: z.number().int(),
+}))();
+
+export const StatsPointResponseSchema = /*#__PURE__*/ (() => z.object({
+  date: z.string(),
+  value: z.number().int(),
 }))();
 
 export const UserActivityStatsRequestSchema = /*#__PURE__*/ (() => z.object({
@@ -107,4 +134,24 @@ export const SummaryStatsDtoResponseSchema = /*#__PURE__*/ (() => z.object({
   totalUsers: z.number().int().optional().nullable(),
   totalPosts: z.number().int().optional().nullable(),
   todayConnects: z.number().int().optional().nullable(),
+}))();
+
+export const ApiResponseListStatsPointRequestSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional(),
+  status: z.number().int().optional(),
+  code: z.string().optional(),
+  message: z.string().optional(),
+  data: z.array(z.lazy(() => StatsPointRequestSchema.strict())).optional(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
+  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
+}))();
+
+export const ApiResponseListStatsPointResponseSchema = /*#__PURE__*/ (() => z.object({
+  success: z.boolean().optional().nullable(),
+  status: z.number().int().optional().nullable(),
+  code: z.string().optional().nullable(),
+  message: z.string().optional().nullable(),
+  data: z.array(z.lazy(() => StatsPointResponseSchema)).optional().nullable(),
+  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
 }))();
