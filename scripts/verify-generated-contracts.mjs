@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseCatFileBatch } from './git-cat-file-batch.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const API_DOCS_PATH = 'api-docs.json';
@@ -142,12 +143,21 @@ export function runContractGenerator({ kind, toolRoot = repoRoot, specPath, outp
 }
 
 /** git 을 저장소 루트에서 실행한다. GIT_INDEX_FILE 등 호출자의 환경을 그대로 넘긴다. */
-function git(root, args, encoding = 'utf8') {
-  const result = spawnSync('git', args, { cwd: root, encoding, windowsHide: true, maxBuffer: MAX_BUFFER });
+function git(root, args, { encoding = 'utf8', input } = {}) {
+  const result = spawnSync('git', args, { cwd: root, encoding, input, windowsHide: true, maxBuffer: MAX_BUFFER });
   if (result.error || result.status !== 0) {
     throw new Error(`git failed (${result.status ?? 'spawn'}): ${result.error?.message ?? `${result.stderr}${result.stdout}`}`);
   }
   return result.stdout;
+}
+
+/** index 의 파일들을 cat-file 한 번으로 읽는다(요청 순서대로). 호출자의 GIT_INDEX_FILE 을 그대로 따른다. */
+function indexBlobs(root, paths) {
+  const fail = () => new Error(`git failed (cat-file --batch): the index has no blob for one of ${paths.join(', ')}`);
+  const input = Buffer.from(paths.map(path => `:${path}\n`).join(''));
+  const entries = parseCatFileBatch(git(root, ['cat-file', '--batch'], { encoding: 'buffer', input }), paths.length, fail);
+  if (entries.some(entry => entry.type !== 'blob')) throw fail();
+  return new Map(paths.map((path, index) => [path, entries[index].content]));
 }
 
 /** index 쌍(과 다를 때 작업 트리 쌍)을 임시 재생성과 비교한다. 작업 트리와 index 를 쓰지 않는다. */
@@ -167,7 +177,8 @@ export function verifyGeneratedContracts(kind, root = repoRoot) {
     .map(name => `${directory}/${name}`));
   const text = buffer => normalizeLineEndings(buffer.toString('utf8'));
   const read = (paths, load) => new Map(paths.map(file => [file, text(load(file))]));
-  const staged = read([API_DOCS_PATH, ...files, ...indexModules], file => git(root, ['cat-file', 'blob', `:${file}`], 'buffer'));
+  const stagedBlobs = indexBlobs(root, [API_DOCS_PATH, ...files, ...indexModules]);
+  const staged = read([...stagedBlobs.keys()], file => stagedBlobs.get(file));
   const working = read([API_DOCS_PATH, ...files, ...workingModules], file => readFileSync(join(root, file)));
   const temporary = mkdtempSync(join(tmpdir(), VERIFY_PREFIX));
   try {

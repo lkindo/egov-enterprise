@@ -34,3 +34,5 @@ test-results
 **/*.test.tsx
 # Playwright 설정은 위에서 뺀 e2e/ 를 import 한다.
 playwright*.config.ts
+# 글꼴 제작 원본(원본 가변 글꼴·조각 생성 스크립트)이다. 빌드는 src/app/fonts 의 조각을 쓴다.
+scripts/fonts

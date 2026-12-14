@@ -66,8 +66,9 @@ test('active contracts validate exact applicable populations with no environment
   } else {
     assert.equal(documents.quality.scenarios.length, 8, 'upstream scenarios may not be reduced');
     assert.equal(documents.terms.pilotCensus.length, 8, 'upstream pilots may not be reduced');
+    // 생성물에서는 위 보고가 같은 활성 계약 검사를 이미 돌렸다.
+    assert.deepEqual(validateActiveUiContracts(ROOT, scopes, documents), []);
   }
-  assert.deepEqual(validateActiveUiContracts(ROOT, scopes, documents), []);
 });
 
 test('missing projection evidence cannot produce a successful artifact report', () => {

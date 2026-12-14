@@ -28,12 +28,12 @@ export function readReusableUiContracts(root) {
 }
 
 /** The CLI supplies scopes independently derived by integrity, never by the active manifests themselves. */
-export function validateActiveUiContracts(root, reviewScopes, documents = readReusableUiContracts(root)) {
+export function validateActiveUiContracts(root, reviewScopes, documents = readReusableUiContracts(root),
+  { census: actual = buildUrlStateCensus({ repoRoot: root }) } = {}) {
   const errors = [];
   const append = (family, found) => errors.push(...found.map(error => `${family}: ${error}`));
   const repository = inspectRouteRepository(root);
   append('routes', validateRouteCapabilities(documents.routes, repository).errors);
-  const actual = buildUrlStateCensus({ repoRoot: root });
   append('url-census', validateUrlStateCensus(documents.census, { repoRoot: root, approvalOverlay: documents.approval }));
   append('url-census', compareUrlStateCensus(documents.census, actual));
   if (actual.summary.exactPopulations.filesystemRoutes !== discoverPageRoutes(root).length) {
@@ -71,7 +71,7 @@ export function verifyReusableGovernance(root = ROOT, { adopter = false, verifyC
     report.errors.push(...inspection.errors.map(error => `projection-integrity: ${error}`));
     report.applicability = inspection.reviewScopes;
     if (report.errors.length) return report;
-    report.errors.push(...validateActiveUiContracts(resolve(root), inspection.reviewScopes));
+    report.errors.push(...validateActiveUiContracts(resolve(root), inspection.reviewScopes, undefined, { census: inspection.urlStateCensus }));
     if (adopter && verifyContracts && report.errors.length === 0) {
       const project = readAdopterProject(resolve(root));
       if (adopterContractChanged(project.baseline, project.revision)) {
