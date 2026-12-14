@@ -34,6 +34,7 @@ function inputs(overrides = {}) {
     entityTableCount: 1,
     catalogError: null,
     projectedHarness: false,
+    dispositionContract: true,
     ...overrides,
   };
 }
@@ -98,6 +99,11 @@ test('IA 처분 행은 판정하지 않고 처분 계약을 가리킨다(승인 
   assert.deepEqual(disposition.map((entry) => [entry.id, entry.status]), [['disposition', 'review']]);
   assert.equal(disposition[0].path, 'scripts/ui-navigation-disposition-contract.test.mjs');
   assert.match(disposition[0].detail, /owner PR 리뷰/u);
+});
+
+test('처분 계약이 없는 프로젝트(재사용 생성물)에서는 없는 시험을 가리키지 않는다', () => {
+  const report = evaluateRegistration(inputs({ dispositionContract: false }));
+  assert.deepEqual(report.points.filter((entry) => entry.id.startsWith('disposition')), []);
 });
 
 test('정확 라우트로 선언한 접두는 그 화면 하나만 덮는다', () => {

@@ -38,7 +38,8 @@ README 가 제출용이 아니라고 적는다. 기관 백로그가 없는 기�
 생성기와 같은 순서로 단계 적용한다(V2_99 까지 → 반복 시드 → 인가 Contract → 나머지 → 반복 시드). 단순 `flyway migrate` 는 인가 Contract
 단계를 건너뛰므로 쓰지 않는다. 적용 결과의 테이블 집합이 기능 선언 소유와, 표준 사전 행 수가 `config/modules/core.json` 의 원본 실측과
 다르면 멈춘다. 결과는 참조 스키마이며 운영 DB 실측이 아니다(H1). 공유 OCI 의 실제 불일치는 [GAP-STD-001](../../.agent/memory/known-gaps.md)이
-날짜와 함께 따로 적는다.
+날짜와 함께 따로 적는다. DB 모드는 원본 저장소에서만 돈다 — 생성 프로젝트는 이 단계 적용 사슬 대신 전환을 마친 V1_0 기준선 번들로
+시작하므로 `--db` 를 바로 거부한다.
 
 **기관 요구사항 추적(`--rtm <CSV>` 및 `--backlog <backlog.json>`).** 기관이 넘긴 요구사항 추적 CSV 또는 `export-deliverables-workspace.mjs` 가 내보낸 `rtm.csv`(`--rtm`)와 상세 백로그 JSON(`--backlog`)을 커밋하지 않는 실행 인자로 받는다. 저장소가 추적하는 파일은
 거부한다. 필수 열은 `요구사항 ID`·`대상 ID` 이고 선택 열은 `요구사항 이름` 과 앞단 작업공간 확장 열(`요구사항 유형`·`해법 구분`·`범위 결정`·`작업 ID`·`인수조건 ID`·`연결 의도`·`기관 인수 판정`)이며, 대상 ID(`targetKind`)는 `capability`(`라우트#역량`)·`screen`(`라우트 경로`)·`interface`(`METHOD 경로`)·`table`(`tb_...`)·`gate`(`게이트 ID`)·`migration-mapping`(`migration:tb_...`) 6종을 지원한다. `--backlog` 를 함께 넘기면 10열 요약 조인표(`requirement-trace.*`) 외에 에픽·스토리·결정 카드·Green/Red AC 원문을 절삭 없이 싣는 **요구사항·에픽·스토리·인수조건 상세 정의서(`backlog-detail.*`)** 와 **프로젝트 인수조건(UAT) 점검표(`project-uat-checklist.*`)** 를 함께 생성한다. 결과는

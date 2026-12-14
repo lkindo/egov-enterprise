@@ -29,7 +29,7 @@ export const SKILL_DISTRIBUTION = Object.freeze({
   'visual-auditor': 'project',
   'zero-downtime-migration-planner': 'project',
   'verify-app': 'project',
-  'ci-triage': 'project',
+  'ci-triage': 'repository-only',
   'requirements-intake': 'repository-only',
   'explain-diff': 'repository-only',
   brainstorming: 'external',

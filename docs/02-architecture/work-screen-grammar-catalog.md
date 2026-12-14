@@ -4,7 +4,7 @@
 >
 > **실행 계획:** [UI/UX 현대화 실행 계획](ui-ux-modernization-plan.md) — ERP 업무 화면 과제는 [§20 ERP 업무 화면 트랙](ui-ux-modernization-plan.md#20-erp-업무-화면-트랙) · **디자인 시스템:** [frontend-design-system.md](frontend-design-system.md)
 >
-> **이 문서의 지위:** 파생 스펙이다. 토큰 값의 정본은 [globals.css](../../frontend/src/app/globals.css)와 프로필 CSS, 라우트 처분의 정본은 [disposition overlay](../../config/ui-navigation-disposition-proposal.json), 색·접근성 하한의 정본은 헌법이다. 충돌하면 원본을 먼저 고치고 이 문서를 함께 갱신한다.
+> **이 문서의 지위:** 파생 스펙이다. 토큰 값의 정본은 [globals.css](../../frontend/src/app/globals.css)와 프로필 CSS, 라우트 처분의 정본은 원본 저장소의 [disposition overlay](../../config/ui-navigation-disposition-proposal.json)(생성 프로젝트에는 싣지 않는다), 색·접근성 하한의 정본은 헌법이다. 충돌하면 원본을 먼저 고치고 이 문서를 함께 갱신한다.
 
 ## 1. 목적
 

@@ -64,11 +64,11 @@ test('forbidden inputs are refused before they are read', () => {
   assert.equal(FORBIDDEN_INPUTS.length, 5);
 });
 
-test('a generated product is refused until a projected-ledger mode exists', async () => {
+test('a generated product without its projection metadata and lock is refused', async () => {
   const root = mkdtempSync(join(tmpdir(), 'deliverables-generated-'));
   try {
     mkdirSync(join(root, 'config/governance/upstream-review'), { recursive: true });
-    await assert.rejects(loadInputs(root), /source repository only/u);
+    await assert.rejects(loadInputs(root), /projected-ledger mode needs both/u);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -378,4 +378,16 @@ test('backlogDetailSheet, projectUatChecklistSheet, computeAcHash collision immu
   assert.equal(uat.rows[0].hashStatus, '일치');
   assert.equal(uat.rows[1].hashStatus, '불일치(조건 변경됨)');
   assert.equal(reproduceCommand({ backlog: true }), 'node scripts/export-deliverables.mjs --backlog <같은 backlog.json>');
+});
+
+// 생성물은 전환을 마친 V1_0 번들로 시작해 DB 모드가 단계 적용하는 원본 V2 사슬(V2_99 인가 단계)이 없다.
+// 일회용 컨테이너를 띄우기 전에 이유를 말하고 멈춘다.
+test('DB mode refuses a generated product before starting a container', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'deliverables-generated-'));
+  try {
+    writeFileSync(join(root, 'reusable-base-lock.json'), '{}\n');
+    await assert.rejects(deliverablesEngine.exportDeliverables({ root, db: true }), /--db runs on the source repository only/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

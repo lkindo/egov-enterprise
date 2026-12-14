@@ -8,7 +8,7 @@ import { applySingleModuleLayout } from './reusable-single-module.mjs';
 import { installSingleModuleRuntime } from './reusable-layout-runtime.mjs';
 import {
   ARTIFACT_COMMAND, CURRENT_ARTIFACT_COMMAND, PRODUCT_CI_ACTIONS, VERIFICATION_HISTORY,
-  parseWorkflowJobs, reusableArtifactEntrypoints, upstreamActionPins, validateReusableArtifactEntrypoints,
+  parseWorkflowJobs, projectReusableDependabot, reusableArtifactEntrypoints, upstreamActionPins, validateReusableArtifactEntrypoints,
 } from './reusable-artifact-entrypoints-contract.mjs';
 import { EXCLUDED_ARTIFACT_SKILLS, MIGRATION_ASSET_LEDGER, pruneMigrationTools, pruneProducerTools, pruneRequirementsStudio,
   readMigrationAssetLedger, readProducerAssetLedger, readRequirementsAssetLedger,
@@ -282,6 +282,19 @@ test('missing upstream inputs fail before the product is represented as a valid 
   const original = read(root, `${VERIFICATION_HISTORY}/index.json`);
   assert.throws(() => producer.installReusableVerification(root), /already projected/);
   assert.equal(read(root, `${VERIFICATION_HISTORY}/index.json`), original);
+});
+
+test('the generated Dependabot config drops the Actions updates the pinned product CI rejects and the removed requirements workspace', () => {
+  const ecosystems = text => [...text.matchAll(/^ {2}- package-ecosystem: "([^"]+)"$/gm)].map(match => match[1]);
+  const source = read(ROOT, '.github/dependabot.yml');
+  const projected = isArtifact ? source : projectReusableDependabot(source);
+  assert.deepEqual(ecosystems(projected), ['docker', 'gradle', 'npm', 'npm']);
+  assert.doesNotMatch(projected, /github-actions|requirements-workspace|prepare-gradle/);
+  assert.deepEqual([...projected.matchAll(/^ {4}directory: "([^"]+)"$/gm)].map(match => match[1]), ['/', '/frontend', '/']);
+  if (isArtifact) return;
+  // 원본 배치가 바뀌어 뺄 블록을 하나로 찾지 못하면 남겨 두지 않고 생성을 멈춘다.
+  assert.throws(() => projectReusableDependabot(source.replace('"github-actions"', '"github-action"')), /Dependabot convention changed/);
+  assert.throws(() => projectReusableDependabot(source.replace('"/tools/requirements-workspace"', '"/tools/requirements"')), /Dependabot convention changed/);
 });
 
 test('producer tools, requirements studio, offline migration tool, their contracts, aliases and repository-only skills are absent from generated products', t => {

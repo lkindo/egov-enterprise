@@ -28,6 +28,7 @@ const DOC_ROOTS = ['docs', '.githooks', '.agent/memory', '.agent/knowledge'];
 const SKIPPED_DIRECTORIES = new Set(['node_modules', '.git', 'build']);
 export const DOCS_INDEX = 'docs/README.md';
 export const ROOT_README = 'README.md';
+export const ADR_INDEX = 'docs/02-architecture/decisions/README.md';
 
 /** 생성물 안의 소유 문서(원본 링크 검사기와 같은 범위). 생성물은 아직 Git 저장소가 아니라 디렉터리를 직접 훑는다. */
 export function ownedDocFiles(root) {
@@ -474,9 +475,10 @@ export function projectGeneratedDocs(output) {
     const before = fs.readFileSync(absolute, 'utf8');
     const judge = raw => judgeDocLink(output, file, raw, anchorsOf);
     let text = before;
-    // 문서 인덱스와 루트 README 의 문서 표는 없어진 문서를 소개하는 행째 지운다(루트 README 는 첫 칸이 그 문서인 행만).
-    if (file === DOCS_INDEX || file === ROOT_README) {
-      const index = dropDanglingIndexRows(text, judge, { leadingOnly: file === ROOT_README });
+    // 문서 인덱스·루트 README·ADR 색인의 표는 없어진 문서를 소개하는 행째 지운다(루트 README 와 ADR 색인은 첫 칸이 그 문서인 행만 —
+    // 남는 ADR 의 대체 표기처럼 다른 칸의 언급은 아래에서 글자로 바뀐다).
+    if (file === DOCS_INDEX || file === ROOT_README || file === ADR_INDEX) {
+      const index = dropDanglingIndexRows(text, judge, { leadingOnly: file !== DOCS_INDEX });
       text = index.text;
       summary.droppedIndexRows += index.dropped;
     }

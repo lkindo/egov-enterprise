@@ -2,9 +2,22 @@
   "schemaVersion": 1,
   "authority": "Phase 3 생성 프로젝트 경량화 — 프로젝트 생성기와 생산자 전용 CI·검증·평가 자산, 그 도구만 다루는 문서, 원본 저장소의 운영 결정 이력 문서의 제거 원장이다. 생성기가 이 목록대로 걷고 생성물 계약이 부재를 대조한다.",
   "assets": [
+    ".agent/knowledge/db-standard-constitution/artifacts/sources/mois-standard-terms-20251101.csv",
+    ".agent/scripts/generate-terms-domain-migration.js",
+    ".git-blame-ignore-revs",
+    ".github/actions/prepare-gradle",
+    ".github/CODEOWNERS",
+    "config/pit-duration-profile.json",
+    "config/ui-navigation-disposition-proposal.json",
+    "config/ui-navigation-disposition.schema.json",
+    "docs/02-architecture/a-group-decision-recommendations.md",
+    "docs/02-architecture/db-standardization-assessment.md",
     "docs/02-architecture/project-composer-design.md",
+    "docs/03-guides/harness-improvement-pilot.md",
     "docs/03-guides/project-composer-guide.md",
     "docs/03-guides/quality-evaluation-rubric.md",
+    "docs/04-operations/maintainer-handover.md",
+    "docs/04-operations/numeric-column-transition-proposal.md",
     "docs/04-operations/vendor-rerecord-batch.md",
     "docs/archived/operational-decisions-history.md",
     "scripts/adoption-execute-fixtures.mjs",
@@ -30,7 +43,9 @@
     "scripts/impact-tests.mjs",
     "scripts/integration-precheck.mjs",
     "scripts/menu-census.mjs",
+    "scripts/node-test-junit-reporter.mjs",
     "scripts/observability-alert-rules-contract.mjs",
+    "scripts/operational-contracts-runner.mjs",
     "scripts/pack-tagged-registry.mjs",
     "scripts/pr-checks-wait.mjs",
     "scripts/project-composer-child-failure.mjs",
@@ -71,11 +86,13 @@
     "scripts/reusable-source-java.mjs",
     "scripts/reusable-source-messages.mjs",
     "scripts/run-operational-contracts.mjs",
+    "scripts/runtime-licenses.gradle",
     "scripts/secure-coding-weaknesses.mjs",
     "scripts/ui-navigation-disposition-contract.mjs",
     "scripts/verify-branch-protection.mjs",
     "scripts/verify-project-composer.mjs",
     "scripts/verify-reusable-base.mjs",
+    "scripts/vitest-timeout-rerun.mjs",
     "tools/agent-evaluation",
     "tools/project-composer"
   ],
@@ -140,6 +157,11 @@
     {
       "file": "scripts/api-docker-context-contract.test.mjs",
       "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
+      "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
+    },
+    {
+      "file": "scripts/authorization-rehearsal.test.mjs",
+      "reason": "원본 저장소의 권한 전환 리허설 배선(원본 CI 잡 4개와 원본 준비 실행기)을 보는 시험이다. 생성물에는 그 워크플로가 없어 직접 돌리면 붉다.",
       "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
     },
     {
@@ -245,6 +267,11 @@
     {
       "file": "scripts/domain-scaffold-authorization.test.mjs",
       "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
+      "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
+    },
+    {
+      "file": "scripts/e2e-isolation.test.mjs",
+      "reason": "격리 E2E 실행기의 원본 CI 배선(원본 e2e 잡, CI MFA 생성 단계, Compose 사전 점검 배선)을 함께 보는 시험이다. 생성물의 verify·ci.yml 은 돌리지 않고, 생성물에서 직접 돌리면 그 배선 사례가 붉다.",
       "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
     },
     {
@@ -595,6 +622,11 @@
     {
       "file": "scripts/regenerate.test.mjs",
       "reason": "프로젝트 생성기 및 원본 저장소 전용 운영·CI 계약 시험으로 생성 프로젝트에서 제외된다.",
+      "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
+    },
+    {
+      "file": "scripts/release-images.test.mjs",
+      "reason": "원본 Git 이력과 원본 V2 마이그레이션에 고정된 과거 릴리스 사례를 함께 보는 시험이다. 생성물의 verify·ci.yml 은 돌리지 않고, 생성물에서 직접 돌리면 그 사례가 붉다.",
       "coveredBy": "원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다"
     },
     {

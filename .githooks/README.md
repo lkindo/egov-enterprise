@@ -9,6 +9,9 @@ git config core.hooksPath .githooks
 > `core.hooksPath`는 클론별 로컬 설정이라 커밋되지 않는다. 새 클론에서 한 번 실행한다.
 
 ## 동작
+
+> 아래 표는 원본 저장소의 훅이다. 생성 프로젝트의 `pre-push` 는 생성기가 `node scripts/adopter-project.mjs verify` 한 줄로 바꿔 쓴다.
+
 | 훅 | 시점 | 동작 | 강도 |
 |----|------|------|------|
 | `pre-commit` | 커밋 | 설치된 gitleaks로 staged 시크릿 검사 + DTO/Controller/api-docs.json/생성타입의 `codegen:verify(:zod)` 드리프트 점검 | 시크릿 탐지는 차단, gitleaks 미설치·codegen 드리프트는 경고 |

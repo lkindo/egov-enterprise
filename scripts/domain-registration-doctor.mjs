@@ -134,9 +134,12 @@ export function loadRegistrationInputs(featureId, root = ROOT) {
     catalogError,
     // 재사용 생성물은 기대 개수를 하네스 프로필로 투영하므로 소스 상수와 견주지 않는다.
     projectedHarness: existsSync(join(root, 'config/governance/reusable-harness-profile.json')),
+    // 재사용 생성물에는 IA 처분 원장과 그 계약이 없다 — 없는 시험을 가리키지 않는다.
+    dispositionContract: existsSync(join(root, DISPOSITION_CONTRACT_TEST)),
   };
 }
 
+const DISPOSITION_CONTRACT_TEST = 'scripts/ui-navigation-disposition-contract.test.mjs';
 const point = (kind, id, path, status, detail) => ({ kind, id, path, status, detail });
 
 /** 등록 지점을 판정한다. status 는 ok·missing·review(사람이 볼 것)·info 다. */
@@ -207,8 +210,8 @@ export function evaluateRegistration(inputs) {
   }
   // IA 처분 행은 판정하지 않고 처분 원장도 읽지 않는다 — 승인 전 처분 원장을 등록되지 않은 실행 코드가 읽는 일을 처분 계약이 막고,
   // 화면마다 행이 있는지는 그 계약이 이미 센다(같은 불변식을 두 번 보지 않는다).
-  if ((feature.owns?.routes ?? []).length > 0) {
-    points.push(point(KINDS.HUMAN, 'disposition', 'scripts/ui-navigation-disposition-contract.test.mjs', 'review',
+  if (inputs.dispositionContract && (feature.owns?.routes ?? []).length > 0) {
+    points.push(point(KINDS.HUMAN, 'disposition', DISPOSITION_CONTRACT_TEST, 'review',
       '새 화면은 IA 처분 원장에 행이 있어야 한다 — 빠지면 이 계약 시험이 붉다. 행은 owner PR 리뷰로 승인한다(ADR-0007).'));
   }
 

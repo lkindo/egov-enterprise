@@ -35,11 +35,8 @@
         "paths": [
           "docker-compose.authz-e2e.yml",
           "scripts/ReleaseSmokeProbe.java",
-          "scripts/authorization-rehearsal.test.mjs",
           "scripts/e2e-compose-preflight.mjs",
-          "scripts/e2e-isolation.test.mjs",
           "scripts/historical-release-fixture.mjs",
-          "scripts/release-images.test.mjs",
           "scripts/run-isolated-readiness.mjs",
           "scripts/run-isolated-release-smoke.mjs"
         ]

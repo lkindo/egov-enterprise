@@ -11,7 +11,7 @@
  *     regen 사슬·required CI·frontend/public 에 넣지 않는다.
  *   · 실행은 수동 또는 workflow_dispatch(.github/workflows/deliverables.yml — 실행 요약에 다이제스트만 남기고 묶음은 올리지 않는다).
  *   · 금지 입력: 공용 메모리, 보관 기록, ADR 색인, 공유 OCI(.env·DB 접속), 생성물의 메뉴 스냅숏. 생성물(재사용 투영본)에서는
- *     돌지 않는다 — 생성물 모드는 투영 원장의 범위를 따로 정한 뒤에 둔다.
+ *     검증된 투영 원장 모드(projected-ledger)로 돌고, DB 모드(--db)는 원본 저장소에서만 돈다.
  *   · 작업 트리가 깨끗해야 한다. --allow-dirty 는 미리 보기다 — 폴더 이름에 -dirty 를 붙이고 manifest·README 에 표시한다.
  *
  * 형식: 표마다 Markdown 과 CSV(UTF-8 BOM·CRLF, 수식 주입 방지). manifest.json 은 입력 sha256·lockfile·도구 버전과
@@ -1050,7 +1050,7 @@ export function verifyProjectedProductMetadata(projection, lock) {
     && lock?.governance?.path === PROJECTION_METADATA_PATH
     && lock?.governance?.projectionSha256 === expectedProjHash;
   if (!validProjection || !validLock) {
-    throw new Error('export-deliverables runs on the source repository only; generated products need a verified projected-ledger mode first');
+    throw new Error('export-deliverables: the projection metadata does not match reusable-base-lock.json — the verified projected-ledger mode runs only on an unaltered generated product');
   }
 }
 
@@ -1061,7 +1061,7 @@ export async function loadInputs(root = ROOT, { rtm, compare, backlog } = {}) {
     || existsSync(join(root, REUSABLE_LOCK_PATH));
   if (isGeneratedProduct) {
     if (!existsSync(join(root, PROJECTION_METADATA_PATH)) || !existsSync(join(root, REUSABLE_LOCK_PATH))) {
-      throw new Error('export-deliverables runs on the source repository only; generated products need a projected-ledger mode first');
+      throw new Error('export-deliverables: this generated product lacks its projection metadata or reusable-base-lock.json — the projected-ledger mode needs both');
     }
     ledgerMode = 'projected';
   }
@@ -1222,6 +1222,11 @@ export function assertCompareOutsideOutput(targetDir, comparePath) {
 }
 
 export async function exportDeliverables({ root = ROOT, allowDirty = false, out, db = false, rtm, compare, backlog } = {}) {
+  // DB 모드는 원본 Flyway 사슬을 인가 단계(V2_99 → Contract)대로 다시 적용한다. 생성물은 그 사슬 대신 V1_0 번들로 시작하므로
+  // 컨테이너를 띄운 뒤 V2_99 판독에서 멈추지 않게 먼저 거부한다.
+  if (db && (existsSync(join(root, GENERATED_PRODUCT_MARKER)) || existsSync(join(root, REUSABLE_LOCK_PATH)))) {
+    throw new Error('export-deliverables --db runs on the source repository only: a generated product starts from the V1_0 baseline bundle, not the staged V2 migration chain this mode replays');
+  }
   const commit = git(root, ['rev-parse', 'HEAD']);
   const cleanTree = git(root, ['status', '--porcelain']) === '';
   if (!cleanTree && !allowDirty) throw new Error('working tree is not clean — commit first, or pass --allow-dirty for a preview');

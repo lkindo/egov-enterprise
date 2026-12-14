@@ -1991,7 +1991,7 @@ test('the removal ledger names real files and leaves nothing behind that depends
   // H5 Red 증명 (PG 프로필): PG 생성물에 남는 시험이 import 하는 모듈을 producer 원장에 잘못 넣거나 migration 별칭을 원장에서 빼면 즉시 잡힌다.
   const withPgBrokenModules = {
     ...producerLedger,
-    assets: [...producerLedger.assets, 'scripts/compare-enterprise-task-lab.mjs'],
+    assets: [...producerLedger.assets, 'scripts/restore-drill.mjs'],
   };
   const pgRedLeaks = findRemovalLeakErrors({
     root: ROOT,
@@ -2001,8 +2001,8 @@ test('the removal ledger names real files and leaves nothing behind that depends
     artifactTestFiles: pgTests,
   });
   assert.ok(
-    pgRedLeaks.brokenImports.includes('scripts/e2e-isolation.test.mjs (static) -> scripts/compare-enterprise-task-lab.mjs'),
-    `PG 잔존 e2e-isolation 시험 누수를 잡아야 한다: ${pgRedLeaks.brokenImports.join(', ')}`,
+    pgRedLeaks.brokenImports.includes('scripts/restore-drill.test.mjs (static) -> scripts/restore-drill.mjs'),
+    `PG 잔존 복원 시험 누수를 잡아야 한다: ${pgRedLeaks.brokenImports.join(', ')}`,
   );
   const withoutMigrationExportAlias = {
     ...migrationLedger,
@@ -2838,18 +2838,19 @@ test('the runner wires the closed Docker environment, one API environment and th
   const readme = vendorReadme('oracle', loadVendorLedger(ROOT));
   assert.match(readme, /node scripts\/run-isolated-e2e\.mjs --representative/);
   assert.doesNotMatch(readme, /시작할 때 멈춘다/);
-  const removedAssets = JSON.parse(readFileSync(join(ROOT, 'config/governance/vendor-removed-assets.json'), 'utf8'));
-  const row = Object.values(removedAssets).flat().find(entry => entry?.file === 'scripts/e2e-isolation.test.mjs');
-  assert.match(row.coveredBy, /assertOwnedVendorDatabase/, '제거 사유가 지금 실행기와 맞아야 한다');
-  assert.match(row.reason, /공통 판정.*원본 저장소에서만/, '함께 빠지는 공통 판정의 전수 사례를 적는다');
-  assert.match(row.coveredBy, /validateIsolationManifest, assertIsolatedTarget/, '대신 도는 공통 판정 시험을 적는다');
+  // 격리 E2E 시험은 원본 CI 배선을 함께 봐서 모든 생성물에서 빠진다 — 벤더 원장이 아니라 생산자 원장의 행이다.
+  const vendorRemoved = JSON.parse(readFileSync(join(ROOT, 'config/governance/vendor-removed-assets.json'), 'utf8'));
+  assert.equal(Object.values(vendorRemoved).flat().find(entry => entry?.file === 'scripts/e2e-isolation.test.mjs'), undefined);
+  const producerRemoved = JSON.parse(readFileSync(join(ROOT, 'config/governance/producer-removed-assets.json'), 'utf8'));
+  const row = producerRemoved.gates.find(entry => entry.file === 'scripts/e2e-isolation.test.mjs');
+  assert.match(row.reason, /원본 CI 배선/, '생성물에서 붉은 까닭(원본 배선 사례)을 적는다');
 });
 
-// 대체 시험이 도는 자리를 사실대로 적는다. 이 시험 파일은 생성물에도 복사되므로 생성물 안에서는 그쪽 별칭과 실제 워크플로를 본다.
-test('the isolation replacement cases run in the source operational contracts, and a generated project does not run them', () => {
-  const removedAssets = JSON.parse(readFileSync(join(ROOT, 'config/governance/vendor-removed-assets.json'), 'utf8'));
-  const row = Object.values(removedAssets).flat().find(entry => entry?.file === 'scripts/e2e-isolation.test.mjs');
-  assert.match(row.coveredBy, /원본 저장소의 운영 계약\(test:operational-contracts\)에서 도는 scripts\/project-composer-vendor\.test\.mjs/);
+// 원장 문장을 사실대로 적는다. 원본에서는 운영 계약이 돌리고, 생성물의 검증·워크플로는 이 시험 파일을 돌리지 않는다.
+test('the isolation test runs in the source operational contracts, and a generated project does not run it', () => {
+  const removedAssets = JSON.parse(readFileSync(join(ROOT, 'config/governance/producer-removed-assets.json'), 'utf8'));
+  const row = removedAssets.gates.find(entry => entry.file === 'scripts/e2e-isolation.test.mjs');
+  assert.match(row.coveredBy, /원본 저장소의 npm run test:operational-contracts 에서 계속 실행한다/);
   const isArtifact = existsSync(join(ROOT, 'reusable-base-lock.json'));
   const readText = path => readFileSync(join(ROOT, path), 'utf8').replace(/\r\n/g, '\n');
   const contracts = JSON.parse(readText('package.json')).scripts['test:operational-contracts'];
