@@ -959,6 +959,18 @@ async function readVisualReadinessSample(page) {
   });
 }
 
+const VISIBLE_BUSY_SETTLE_TIMEOUT_MS = 15_000;
+
+// 표·목록은 데이터를 받는 동안 aria-busy 를 켠다. 시각 준비 표본(최대 24 프레임)은 움직임 전달을 흡수하려는 창이라
+//   응답 지연까지 기다리지 않는다. 그래서 보이는 aria-busy 가 풀리기를 먼저 기다리고, 끝내 풀리지 않으면 표본이 그대로 준비 안 됨으로 판정한다.
+async function waitForVisibleBusyToSettle(page) {
+  const deadline = Date.now() + VISIBLE_BUSY_SETTLE_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if ((await readVisualReadinessSample(page)).busyElementCount === 0) return;
+    await page.waitForTimeout(100);
+  }
+}
+
 async function settleVisualReadinessFrame(page) {
   await page.evaluate(async () => {
     for (const animation of document.getAnimations()) {
@@ -1082,6 +1094,14 @@ async function waitForOnboardingDialog(page) {
   const dialog = page.getByRole('dialog', { name: '업무 포털 둘러보기', exact: true });
   await dialog.waitFor({ state: 'visible', timeout: 10_000 });
   return dialog;
+}
+
+// 제품은 처음 온 사용자에게 포커스를 가져가지 않는 안내 배너만 띄우고, 안내 대화상자는 배너의 '사용 안내 보기' 로 연다.
+async function openFirstUseOnboardingDialog(page) {
+  await page.getByRole('region', { name: '사용 안내', exact: true })
+    .getByRole('button', { name: '사용 안내 보기', exact: true })
+    .click({ timeout: 10_000 });
+  return waitForOnboardingDialog(page);
 }
 
 async function visibleWithin(locator, timeout) {
@@ -1861,13 +1881,17 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
     case 'draft-restoration': {
       const boardId = process.env.UI_BASELINE_SYNTHETIC_BOARD_ID || 'BBSMSTR_AAAAAAAAAAAA';
       await page.goto(`/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(boardId)}`);
-      await page.getByRole('button', { name: '글쓰기', exact: true }).click();
+      await page.getByRole('link', { name: '글쓰기', exact: true }).click();
       const title = page.getByRole('textbox', { name: '게시글 제목' });
       await title.fill('UI_BASELINE_DRAFT_TITLE');
       await page.locator('.ProseMirror').fill('UI_BASELINE_DRAFT_CONTENT');
       await page.getByRole('status').filter({ hasText: '현재 탭에 초안을 임시 보관했습니다.' }).waitFor();
       await page.getByRole('button', { name: '취소', exact: true }).click();
-      await page.getByRole('button', { name: '글쓰기', exact: true }).click();
+      // 저장하지 않은 변경이 있으면 앱 안 확인창이 이동을 막는다. 버리고 이동해도 초안은 같은 탭 메모리에 남는다.
+      await page.getByRole('dialog', { name: '저장하지 않은 변경', exact: true })
+        .getByRole('button', { name: '변경 버리고 이동', exact: true })
+        .click();
+      await page.getByRole('link', { name: '글쓰기', exact: true }).click();
       const dialog = page.getByRole('dialog').filter({ hasText: '임시저장 데이터 복구' });
       await dialog.getByRole('button', { name: '복구', exact: true }).click();
       const restored = await pollForExpectedValue({
@@ -2001,7 +2025,7 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
       break;
     }
     case ONBOARDING_STEP_ID: {
-      const dialog = await waitForOnboardingDialog(page);
+      const dialog = await openFirstUseOnboardingDialog(page);
       const descriptionBound = await dialog.evaluate((element) => {
         const describedBy = element.getAttribute('aria-describedby');
         if (!describedBy) return false;
@@ -2074,6 +2098,7 @@ async function auditStateCase(
     stage = 'stabilization';
     await disableAnimations(page);
     stage = 'visual-readiness';
+    await waitForVisibleBusyToSettle(page);
     const visualReadiness = await observeStableVisualReadiness({
       readSample: () => readVisualReadinessSample(page),
       advanceFrame: () => settleVisualReadinessFrame(page),
@@ -2305,7 +2330,7 @@ async function navigateForPerformance(page, stateCase) {
   });
   if (!response || response.status() >= 400) throw new Error('performance navigation failed');
   await waitForReadyHeading(page, stateCase);
-  if (stateCase.stepId === ONBOARDING_STEP_ID) await waitForOnboardingDialog(page);
+  if (stateCase.stepId === ONBOARDING_STEP_ID) await openFirstUseOnboardingDialog(page);
   await disableAnimations(page);
   return performance.now() - started;
 }

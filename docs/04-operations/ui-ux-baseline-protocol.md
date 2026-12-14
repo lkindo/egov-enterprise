@@ -40,7 +40,7 @@ reference baseline의 목적은 긴급 수리 이후의 현재 기반과 이후 
 | `board-article-composer` | form/composer/autosave | `/admin/community/boards/insert-board-article?bbsId={syntheticBoardId}`; `ADMIN` | validation, rich text, 메모리 초안/같은 문서 내 복구, authoritative save | `unmeasured` | `build/reports/ui-quality-baseline/board-article-composer/baseline-result.json` |
 | `faq-admin-user-lifecycle` | admin→user complete process | composer→`/admin/help/faq` (`ADMIN`)→`/help` (`USER`) | 작성, 관리자 readback, 사용자 검색·답변 열람 | `unmeasured` | `build/reports/ui-quality-baseline/faq-admin-user-lifecycle/baseline-result.json` |
 | `board-maker-wizard` | complex interaction/wizard | `/admin/community/boards/maker`; `ADMIN` | 4단계 진행, validation focus, 이전/다음, deploy readback | `unmeasured` | `build/reports/ui-quality-baseline/board-maker-wizard/baseline-result.json` |
-| `first-use-onboarding` | first-use guidance | `/admin`; `ADMIN` | 최초 1회 안내 modal, 설명 연결, focus 진입, 닫기 action | `unmeasured` | `build/reports/ui-quality-baseline/first-use-onboarding/baseline-result.json` |
+| `first-use-onboarding` | first-use guidance | `/admin`; `ADMIN` | 최초 방문 배너에서 연 안내 modal, 설명 연결, focus 진입, 닫기 action | `unmeasured` | `build/reports/ui-quality-baseline/first-use-onboarding/baseline-result.json` |
 
 각 scenario의 `role`은 이번 baseline에서 사용할 actor이지 해당 route의 전체 허용 역할을 선언한 것이 아니다. 현재 [route capability manifest](../../config/ui-route-capabilities.json)에서 위 route의 역할·상태·action은 모두 `unverified`이므로 owner와 2026-10-31 review bound를 유지한다.
 
@@ -152,7 +152,7 @@ node --test scripts/ui-quality-baseline-runner-contract.test.mjs
 
 이 분모는 문서나 별도 schema test에만 의존하지 않는다. runner core가 frozen scenario별 journey step, brand theme, color mode, viewport, performance target과 최종 `8/48/96/48` population을 실행 직전에 다시 검증한다. step 또는 dimension을 manifest와 scenario 양쪽에서 함께 줄이거나 늘려도 실행은 시작되지 않는다.
 
-첫 사용 안내는 일반 route 측정에서 우연히 나타나는 timer 잡음으로 취급해 제외하지 않는다. runner는 `onboarding-first-use` 이외의 모든 case에서 navigation 전에 비민감 UI preference `egov_smart_tour_v1=true`를 주입한다. 전용 first-use case는 private auth storage state를 파싱하거나 복사하지 않고, synthetic same-origin preference preparation document를 먼저 확립한 뒤 그 origin의 `egov_smart_tour_v1` 한 key만 제거하고 실제 route로 이동한다. storage state 복원과 init script의 실행 순서에 의존한 remove는 결정적 준비로 인정하지 않는다. 전용 case는 이름·설명이 있는 modal, 내부 focus와 닫기 action이 준비된 뒤 axe·responsive·performance를 관측한다. 이 분리는 제품의 최초 1회 자동 노출 계약을 보존하면서 다른 scenario의 상태 귀속을 결정적으로 만든다.
+첫 사용 안내는 일반 route 측정에서 우연히 나타나는 timer 잡음으로 취급해 제외하지 않는다. runner는 `onboarding-first-use` 이외의 모든 case에서 navigation 전에 비민감 UI preference `egov_smart_tour_v1=true`를 주입한다. 전용 first-use case는 private auth storage state를 파싱하거나 복사하지 않고, synthetic same-origin preference preparation document를 먼저 확립한 뒤 그 origin의 `egov_smart_tour_v1` 한 key만 제거하고 실제 route로 이동한다. storage state 복원과 init script의 실행 순서에 의존한 remove는 결정적 준비로 인정하지 않는다. 제품은 처음 온 사용자에게 focus를 가져가지 않는 비모달 안내 배너만 보이고 안내 modal은 배너의 `사용 안내 보기`로 연다. 전용 case는 그 버튼으로 연 modal의 이름·설명, 내부 focus와 닫기 action이 준비된 뒤 axe·responsive·performance를 관측한다. 이 분리는 제품의 최초 방문 배너 노출 계약을 보존하면서 다른 scenario의 상태 귀속을 결정적으로 만든다.
 
 일반 실행은 아래 환경이 모두 준비되지 않으면 browser launch 전에 `baseline-preflight-incomplete`로 red가 된다. 값은 synthetic fixture용 비밀 저장소나 현재 process environment로 주입하며 문서·명령 이력·artifact에 실제 값을 적지 않는다.
 
@@ -294,7 +294,7 @@ performance 실패 artifact에는 raw exception, message, URL, response payload�
 1. synthetic board ID로 composer를 연다.
 2. 비어 있는 필수 field 제출로 label·instruction·오류 연결과 focus를 확인한다.
 3. synthetic 제목·본문을 입력하고 autosave 완료 상태를 확인한다.
-4. reload 뒤 복구 prompt와 제목·본문·focus 맥락을 확인한다.
+4. 목록으로 나갔다가 같은 문서 안에서 composer를 다시 열어 복구 prompt와 제목 복원을 확인한다. 나갈 때 저장하지 않은 변경 확인창에서 변경을 버리고 이동해도 같은 탭의 메모리 초안은 남으며 storage에는 쓰지 않는다.
 5. 저장 후 server ID와 목록/detail readback을 확인한다.
 6. 첨부 action이 보이면 capability truth와 server readback을 확인한다. 근거가 없으면 upload를 성공 단계에 넣지 않고 `unavailable/unverified` finding으로 남긴다.
 
@@ -324,7 +324,7 @@ performance 실패 artifact에는 raw exception, message, URL, response payload�
 
 1. Chromium, `ko-KR`, `Asia/Seoul`, 고정 viewport와 color mode를 사용한다.
 2. runner는 scenario state 상호작용 전에 `animation: none`·`transition: none`·caret 안정화 style을 먼저 주입한다. `duration: 0s`만 적용하면 shake 같은 keyframe의 중간 transform을 고정할 수 있으므로 사용하지 않는다. 상호작용 또는 hard navigation 뒤에는 같은 style을 다시 주입하고, 남은 유한 animation은 final state로 완료하며 무한 animation은 취소한 뒤 두 animation frame을 기다린다. 로그인 실패는 Next route announcer의 공용 `alert`가 아니라 제품의 `data-testid="login-error"`가 보일 때 준비됐다고 판정한다. DOM-visible 오류와 React effect의 focus 복원을 같은 commit으로 가정하지 않으며, 오류 focus assertion은 boolean 일치만 최대 12 animation frame 동안 bounded poll한다. active element의 raw text·ID·DOM path는 artifact에 남기지 않고, 이 범위 안에 focus가 복원되지 않으면 assertion finding을 그대로 유지한다. 별도 reduced-motion 수동 검사의 의미는 유지한다.
-3. broad timeout 대신 scenario별 heading, synthetic fixture, pending indicator 종료를 기다린다. post-state animation 정리 뒤의 visual readiness는 inline motion style의 내용 비노출 SHA-256 aggregate, active animation 수, visible `aria-busy` 수, 비어 있지 않은 document title 여부만 메모리 안에서 비교하며 최소 12 frame의 delivery window와 최대 24 frame 경계 안에서 3회 연속 안정돼야 한다. hash·sample은 artifact에 저장하지 않으며 text·selector·locator·DOM path를 읽거나 반환하지 않는다. 경계 안에 title/idle/stability가 관측되지 않으면 axe rule·threshold를 완화하거나 0건으로 기록하지 않고 `visual-readiness-failed` invalid로 닫는다. responsive geometry가 3회 연속 안정된 뒤, 화면에 보이고 실제 overflow 중인 `StandardDataTable` scroll region의 `role=region`·비어 있지 않은 accessible name·`tabIndex=0` commit을 최대 12 frame 안에서 2회 연속 확인하고 나서 axe를 실행한다. 이 readiness가 끝내 관측되지 않으면 rule을 끄거나 기다림을 무한정 늘리지 않고 해당 case를 invalid로 닫는다.
+3. broad timeout 대신 scenario별 heading, synthetic fixture, pending indicator 종료를 기다린다. visible `aria-busy`는 visual readiness 표본 전에 최대 15초 풀리기를 기다리고, 풀리지 않아도 표본 판정을 완화하지 않는다. post-state animation 정리 뒤의 visual readiness는 inline motion style의 내용 비노출 SHA-256 aggregate, active animation 수, visible `aria-busy` 수, 비어 있지 않은 document title 여부만 메모리 안에서 비교하며 최소 12 frame의 delivery window와 최대 24 frame 경계 안에서 3회 연속 안정돼야 한다. hash·sample은 artifact에 저장하지 않으며 text·selector·locator·DOM path를 읽거나 반환하지 않는다. 경계 안에 title/idle/stability가 관측되지 않으면 axe rule·threshold를 완화하거나 0건으로 기록하지 않고 `visual-readiness-failed` invalid로 닫는다. responsive geometry가 3회 연속 안정된 뒤, 화면에 보이고 실제 overflow 중인 `StandardDataTable` scroll region의 `role=region`·비어 있지 않은 accessible name·`tabIndex=0` commit을 최대 12 frame 안에서 2회 연속 확인하고 나서 axe를 실행한다. 이 readiness가 끝내 관측되지 않으면 rule을 끄거나 기다림을 무한정 늘리지 않고 해당 case를 invalid로 닫는다.
 4. clock·random content·차트처럼 결정적이지 않은 영역은 테스트 data를 고정한다. 화면 전체를 넓게 exclude하지 않는다.
 5. `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22a`, `wcag22aa` tag를 사용한다.
 6. `color-contrast`는 required rule이며 disabled rule은 0개다. 기존 test의 disable 설정을 baseline으로 재사용하지 않는다.
