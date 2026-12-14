@@ -80,22 +80,40 @@ Write-Host "  Base URL: $BaseUrl" -ForegroundColor Cyan
 Write-Host "  Load Level: $LoadLevel users" -ForegroundColor Cyan
 Write-Host ""
 
-$env:BASE_URL = $BaseUrl
-$env:TEST_USERNAME = $TestUsername
-$env:TEST_PASSWORD = $TestPassword
-
 $k6Script = Join-Path $projectRoot "test\load-tests\scenarios\load-levels.js"
 $jsonOutput = Join-Path $resultsDir "results-$LoadLevel-$timestamp.json"
 
-& $k6Path run `
-    -e "K6_SCENARIO=$scenario" `
-    --out json=$jsonOutput `
-    --tag load_level=$LoadLevel `
-    --tag git_sha=local `
-    --tag git_ref=local `
-    $k6Script
+# k6 는 이 셸의 환경 변수로 대상·계정을 받는다. 끝나면 실행 전 값으로 되돌린다 — 남겨 두면 같은 셸의 다음 실행이
+# -TestPassword 없이도 직전 대상의 비밀번호를 기본값으로 받아 다른 대상에 보낸다. 저장·복원은 $env:·Env: 드라이브로 한다 —
+# .NET 메서드 호출은 제한 언어 모드(ConstrainedLanguage)에서 막혀 저장이 비고 복원도 빠진다.
+$savedEnvironment = @{
+    BASE_URL = $env:BASE_URL
+    TEST_USERNAME = $env:TEST_USERNAME
+    TEST_PASSWORD = $env:TEST_PASSWORD
+}
+try {
+    $env:BASE_URL = $BaseUrl
+    $env:TEST_USERNAME = $TestUsername
+    $env:TEST_PASSWORD = $TestPassword
 
-$exitCode = $LASTEXITCODE
+    & $k6Path run `
+        -e "K6_SCENARIO=$scenario" `
+        --out json=$jsonOutput `
+        --tag load_level=$LoadLevel `
+        --tag git_sha=local `
+        --tag git_ref=local `
+        $k6Script
+
+    $exitCode = $LASTEXITCODE
+} finally {
+    foreach ($name in @($savedEnvironment.Keys)) {
+        if ([string]::IsNullOrEmpty($savedEnvironment[$name])) {
+            Remove-Item -Path "Env:$name" -ErrorAction SilentlyContinue
+        } else {
+            Set-Item -Path "Env:$name" -Value $savedEnvironment[$name]
+        }
+    }
+}
 
 # 결과 확인
 Write-Host ""
