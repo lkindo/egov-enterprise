@@ -78,6 +78,14 @@ const FRONTEND_ARCHIVE_PATHS = Object.freeze([
   'scripts',
 ]);
 
+// 프런트 문맥은 tar 로 넘겨 BuildKit 이 그 안의 .dockerignore 를 적용하지 않는다. 운영 이미지 밖인 시험을 frontend/.dockerignore
+// 와 같은 규칙으로 아카이브에서 직접 뺀다 — 시험이 import 하는 저장소 루트 scripts/ 가 이 문맥에 없어 next build 타입 검사가 깨진다.
+const FRONTEND_ARCHIVE_EXCLUSIONS = Object.freeze([
+  ':(exclude,glob)**/__tests__/**',
+  ':(exclude,glob)**/*.test.ts',
+  ':(exclude,glob)**/*.test.tsx',
+]);
+
 const CONFIG_CONTEXT_EXCLUSIONS = Object.freeze([
   '**/application-local.yml',
   '**/application-local.yaml',
@@ -601,7 +609,7 @@ export function prepareCleanBuildContexts({
   ]);
   sanitizedGit(repositoryRoot, [
     'archive', '--format=tar', `--output=${frontendArchivePath}`, `${buildSha}:frontend`,
-    '--', ...FRONTEND_ARCHIVE_PATHS,
+    '--', ...FRONTEND_ARCHIVE_PATHS, ...FRONTEND_ARCHIVE_EXCLUSIONS,
   ]);
   try {
     if (statSync(rootArchivePath).size <= 0 || statSync(frontendArchivePath).size <= 0) {
