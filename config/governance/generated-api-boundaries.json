@@ -11,8 +11,8 @@
     ],
     "testAndDeclarationFilesExcluded": true,
     "openApiSource": "api-docs.json",
-    "openApiOperationCount": 444,
-    "generatedDescriptorCount": 444
+    "openApiOperationCount": 439,
+    "generatedDescriptorCount": 439
   },
   "target": {
     "generatedPercent": 100,
@@ -47,7 +47,7 @@
       "actuator": 3
     }
   },
-  "inventoryHash": "7a4bc696dbaeff22d338182e27bb188b76e21f6fe43877a5541bac811071ec8c",
+  "inventoryHash": "bfedcbcad3dce43c468cbce7d66306f62a7a237414494045b54297b6b55c9491",
   "records": [
     {
       "file": "frontend/src/app/actions/boardActions.ts",
@@ -5915,11 +5915,11 @@
       "callee": "this.executeGenerated",
       "method": "get",
       "target": "/api/v1/admin/system/statistics/connect",
-      "operationId": "getConnectStats_1",
-      "descriptorName": "getConnectStats_1Operation",
+      "operationId": "getConnectStats",
+      "descriptorName": "getConnectStatsOperation",
       "mappingStatus": "generated-operation",
       "specialCase": null,
-      "id": "8f3367a80faa676f6412"
+      "id": "01871564dc85b0f70752"
     },
     {
       "file": "frontend/src/services/foundation/system/StatsAdminService.ts",

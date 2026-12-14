@@ -102,17 +102,6 @@ class OpenApiDocumentationTest {
   }
 
   @Test
-  @DisplayName("종료된 권한별 메뉴 할당은 OpenAPI에서 대체 API를 안내한다")
-  void legacyMenuAssignment_documentsItsReplacement() throws Exception {
-    var spec = objectMapper.readTree(mockMvc.perform(get("/v3/api-docs"))
-        .andExpect(status().isOk())
-        .andReturn().getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
-    var operation = spec.path("paths").path("/api/v1/admin/system/menus/creation/{authorCode}").path("post");
-    assertThat(operation.path("deprecated").asBoolean()).isTrue();
-    assertThat(operation.path("description").asString()).contains("400", "/api/v1/admin/authorization/groups/{code}/grants");
-  }
-
-  @Test
   @DisplayName("[DEC-OPS-433] 스펙의 sort 는 정렬 허용 목록(@SortableBy) 핸들러에만 있고 허용 속성을 설명에 싣는다")
   void sortParameterAppearsOnlyForAllowlistedHandlers() throws Exception {
     // 기본 문서와 그룹 문서(all) 모두 본다 — 그룹 문서는 전역 사용자화만 받는다(Codex 검토).

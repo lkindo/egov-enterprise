@@ -155,23 +155,6 @@ export const ApiResponseBooleanSchema = /*#__PURE__*/ (() => z.object({
 }))();
 export type ApiResponseBoolean = z.infer<typeof ApiResponseBooleanSchema>;
 
-export const ApiResponseListStatsPointSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional(),
-  status: z.number().int().optional(),
-  code: z.string().optional(),
-  message: z.string().optional(),
-  data: z.array(z.lazy(() => StatsPointSchema)).optional(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
-  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
-}))();
-export type ApiResponseListStatsPoint = z.infer<typeof ApiResponseListStatsPointSchema>;
-
-export const StatsPointSchema = /*#__PURE__*/ (() => z.object({
-  date: z.string(),
-  value: z.number().int(),
-}))();
-export type StatsPoint = z.infer<typeof StatsPointSchema>;
-
 export const MenuDtoSchema = /*#__PURE__*/ (() => z.object({
   id: z.number().int().optional(),
   menuNo: z.number().int().optional(),
@@ -304,29 +287,6 @@ export const BoardMasterCommunitySchema = /*#__PURE__*/ (() => z.object({
   inUse: z.boolean().nullable(),
 }))();
 export type BoardMasterCommunity = z.infer<typeof BoardMasterCommunitySchema>;
-
-export const ApiResponseListMenuCreateDtoSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional(),
-  status: z.number().int().optional(),
-  code: z.string().optional(),
-  message: z.string().optional(),
-  data: z.array(z.lazy(() => MenuCreateDtoSchema)).optional(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
-  errors: z.array(z.lazy(() => FieldErrorItemSchema)).optional(),
-}))();
-export type ApiResponseListMenuCreateDto = z.infer<typeof ApiResponseListMenuCreateDtoSchema>;
-
-export const MenuCreateDtoSchema = /*#__PURE__*/ (() => z.object({
-  menuSn: z.number().int().optional(),
-  mapngCrtId: z.string().min(0).max(20).optional(),
-  authrtCd: z.string().min(0).max(12).optional(),
-  authrtNm: z.string().min(0).max(300),
-  authrtExpln: z.string().min(0).max(4000).optional(),
-  authrtCrtYmd: z.string().optional(),
-  crtrId: z.string().min(0).max(20).optional(),
-  chkYeoBu: z.number().int().optional(),
-}))();
-export type MenuCreateDto = z.infer<typeof MenuCreateDtoSchema>;
 
 export const ApiResponseVoidRequestSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
@@ -594,36 +554,6 @@ export const ApiResponseBooleanResponseSchema = /*#__PURE__*/ (() => z.object({
   errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
 }))();
 
-export const ApiResponseListStatsPointRequestSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional(),
-  status: z.number().int().optional(),
-  code: z.string().optional(),
-  message: z.string().optional(),
-  data: z.array(z.lazy(() => StatsPointRequestSchema.strict())).optional(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
-  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
-}))();
-
-export const ApiResponseListStatsPointResponseSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional().nullable(),
-  status: z.number().int().optional().nullable(),
-  code: z.string().optional().nullable(),
-  message: z.string().optional().nullable(),
-  data: z.array(z.lazy(() => StatsPointResponseSchema)).optional().nullable(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
-  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
-}))();
-
-export const StatsPointRequestSchema = /*#__PURE__*/ (() => z.object({
-  date: z.string(),
-  value: z.number().int(),
-}))();
-
-export const StatsPointResponseSchema = /*#__PURE__*/ (() => z.object({
-  date: z.string(),
-  value: z.number().int(),
-}))();
-
 export const MenuDtoRequestSchema = /*#__PURE__*/ (() => z.object({
   id: z.number().int().optional(),
   menuNo: z.number().int().optional(),
@@ -861,46 +791,4 @@ export const BoardMasterCommunityResponseSchema = /*#__PURE__*/ (() => z.object(
   cmntySn: z.number().int(),
   cmntyNm: z.string().nullable(),
   inUse: z.boolean().nullable(),
-}))();
-
-export const ApiResponseListMenuCreateDtoRequestSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional(),
-  status: z.number().int().optional(),
-  code: z.string().optional(),
-  message: z.string().optional(),
-  data: z.array(z.lazy(() => MenuCreateDtoRequestSchema.strict())).optional(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional(),
-  errors: z.array(z.lazy(() => FieldErrorItemRequestSchema.strict())).optional(),
-}))();
-
-export const ApiResponseListMenuCreateDtoResponseSchema = /*#__PURE__*/ (() => z.object({
-  success: z.boolean().optional().nullable(),
-  status: z.number().int().optional().nullable(),
-  code: z.string().optional().nullable(),
-  message: z.string().optional().nullable(),
-  data: z.array(z.lazy(() => MenuCreateDtoResponseSchema)).optional().nullable(),
-  timestamp: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
-  errors: z.array(z.lazy(() => FieldErrorItemResponseSchema)).optional().nullable(),
-}))();
-
-export const MenuCreateDtoRequestSchema = /*#__PURE__*/ (() => z.object({
-  menuSn: z.number().int().optional(),
-  mapngCrtId: z.string().min(0).max(20).optional(),
-  authrtCd: z.string().min(0).max(12).optional(),
-  authrtNm: z.string().min(0).max(300),
-  authrtExpln: z.string().min(0).max(4000).optional(),
-  authrtCrtYmd: z.string().optional(),
-  crtrId: z.string().min(0).max(20).optional(),
-  chkYeoBu: z.number().int().optional(),
-}))();
-
-export const MenuCreateDtoResponseSchema = /*#__PURE__*/ (() => z.object({
-  menuSn: z.number().int().optional().nullable(),
-  mapngCrtId: z.string().min(0).max(20).optional().nullable(),
-  authrtCd: z.string().min(0).max(12).optional().nullable(),
-  authrtNm: z.string().min(0).max(300),
-  authrtExpln: z.string().min(0).max(4000).optional().nullable(),
-  authrtCrtYmd: z.string().optional().nullable(),
-  crtrId: z.string().min(0).max(20).optional().nullable(),
-  chkYeoBu: z.number().int().optional().nullable(),
 }))();

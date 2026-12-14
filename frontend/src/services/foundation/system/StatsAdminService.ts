@@ -2,7 +2,7 @@ import { AxiosRequestConfig } from 'axios';
 import { ApiService } from '@/services/core/ApiService';
 import {
   getBbsStatsOperation,
-  getConnectStats_1Operation,
+  getConnectStatsOperation,
   getSummaryOperation,
   getUserStatsOperation,
 } from '@/types/generated-operations';
@@ -38,7 +38,7 @@ class StatsAdminService extends ApiService {
 
   /** 날짜별 성공 로그인 건수. 실패·결과 미상 시도와 화면 조회 요청은 포함하지 않는다. */
   async getConnectStats(params?: DateRange, config?: AxiosRequestConfig): Promise<StatsPoint[]> {
-    return this.executeGenerated(getConnectStats_1Operation, { query: toDateRange(params), config });
+    return this.executeGenerated(getConnectStatsOperation, { query: toDateRange(params), config });
   }
 
   /** 날짜별 등록 게시글 수(삭제한 글 제외). */

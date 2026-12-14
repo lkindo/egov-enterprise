@@ -5,7 +5,6 @@ import java.util.UUID;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
@@ -55,16 +54,11 @@ class NavigationGrantRepositoryTest {
     }
 
     @Test
-    void readsCompleteNavigationSelectionAndCountsOnlyNavigation() {
+    void readsCompleteNavigationSelection() {
         var selection = repository.selectMenuCreatList("GROUP_A");
         assertThat(selection).extracting(row -> row.getMenuSn()).containsExactly(1L, 2L, 3L);
         assertThat(selection).extracting(row -> row.getRegYn()).containsExactly("Y", "N", "N");
-        var page = repository.selectMenuCreatManagList("운영_", PageRequest.of(0, 1));
-        assertThat(page.getTotalElements()).isEqualTo(2);
-        assertThat(page.getContent()).hasSize(1);
-        assertThat(page.getContent().get(0).getChkYeoBu()).isEqualTo(1L);
-        assertThat(repository.selectMenuCreatManagList("%", PageRequest.of(0, 10))).isEmpty();
-        assertThat(repository.selectMenuCreatManagList("관리자", PageRequest.of(0, 10))
-                .getContent().get(0).getChkYeoBu()).isZero();
+        // 메뉴 표시가 아닌 권한(OPERATION '3')은 선택으로 읽지 않는다.
+        assertThat(repository.selectMenuCreatList("ROLE_ADMIN")).extracting(row -> row.getRegYn()).containsOnly("N");
     }
 }

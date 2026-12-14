@@ -195,7 +195,7 @@ flowchart LR
 
 - `AuthContext`, `useUser`의 `['user','me']` 캐시, 메뉴 캐시, 프론트 proxy를 모두 갱신한다. `useUser`는 5분 stale time이고 키에 사용자 ID와 `authorizationVersion`을 싣는다. 헤더·사이드바·명령 센터의 메뉴 키도 같은 권한 범위(`menuAuthorization.scope`)를 싣는다.
 - 로그인 상태 확인 후 `/admin` 진입 여부를 실제 필요한 화면 기능으로 판정한다. 기존 USER 예외 경로·RSC·서버 액션·BFF 경로를 포함한다. proxy가 DB를 직접 읽거나 모든 permission을 쿠키에 넣는 설계는 피하고 서버의 현재 권한 응답을 사용한다.
-- 정적 관리 주소는 동적 상세 주소보다 우선한다. 예를 들어 `/admin/community/boards/master`를 `[id]` 상세 화면으로 해석해 열지 않는다. 일반 조회 API와 관리 기능의 경계도 유지한다. `STATS_READ`·`BANNER_READ`·`POPUP_READ`는 기존 사용자 조회에 남기고 관리자 통계·배너·팝업 API는 각각 `STATS_ADMIN_READ`·`BANNER_ADMIN_READ`·`POPUP_ADMIN_READ`로 판정한다. 관리 화면도 해당 관리 권한을 요구한다. 실제 개인 결재는 `APPROVAL_READ`를 사용하며, 호환용 `WORKFLOW_READ`는 결재 권한이나 퇴역 URL 진입 권한으로 쓰지 않는다(ADR-0049).
+- 정적 관리 주소는 동적 상세 주소보다 우선한다. 예를 들어 `/admin/community/boards/master`를 `[id]` 상세 화면으로 해석해 열지 않는다. 일반 조회 API와 관리 기능의 경계도 유지한다. `BANNER_READ`·`POPUP_READ`는 기존 사용자 조회에 남기고 관리자 통계·배너·팝업 API는 각각 `STATS_ADMIN_READ`·`BANNER_ADMIN_READ`·`POPUP_ADMIN_READ`로 판정한다. `STATS_READ`는 사용자용 접속 추이 API를 걷어 지금 묶인 API가 없으며, 그룹에 준 부여 기록을 건드리지 않으려고 권한 코드로 남기고 권한 화면에는 기존 배정 호환 권한으로 표시한다. 관리 화면도 해당 관리 권한을 요구한다. 실제 개인 결재는 `APPROVAL_READ`를 사용하며, 호환용 `WORKFLOW_READ`는 결재 권한이나 퇴역 URL 진입 권한으로 쓰지 않는다(ADR-0049).
 - 간이 결재(ISM) API 와 그 `INFORMAL_*` 권한은 [ADR-0034](decisions/ADR-0034-retire-ended-authorization-surfaces.md)로 걷었다(2026-10-18). 결재는 `/api/v1/approvals` 가 `APPROVAL_*` 권한으로 같은 서비스를 부르고, 서비스의 엄격한 결재자 본인 검사도 그대로다.
 - `/admin`은 사용자·권한·보안감사를 읽는 관리 대시보드이므로 `DASHBOARD_ADMIN_READ`를 요구한다. 온라인 투표의 관리 화면은 결과 선열람 권한인 `POLL_READ_ALL`을 요구하며, 등록·수정·삭제 권한은 기존 관리자 전용 범위를 보존해 초기 USER 그룹에 부여하지 않는다. 일반 사용자의 조회·투표 권한과 종료 전 집계 비공개 조건은 유지한다.
 - 프론트는 권한 변경 응답·403·새 focus 시 현재 사용자/메뉴 데이터를 재조회하고 권한 상실 버튼을 숨긴다. 화면 캐시가 잠시 오래되더라도 API에서 차단해야 한다.

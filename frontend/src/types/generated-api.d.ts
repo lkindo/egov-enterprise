@@ -2654,31 +2654,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/admin/system/menus/creation/{authorCode}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 권한별 메뉴 목록 조회
-         * @description 특정 권한에 할당된 메뉴 목록 및 상태를 조회합니다.
-         */
-        get: operations["getMenuCreationList"];
-        put?: never;
-        /**
-         * 이전 권한별 메뉴 할당 저장 (지원 종료)
-         * @deprecated
-         * @description 이 경로는 400으로 응답합니다. 그룹의 최신 버전을 조회한 뒤 PUT /api/v1/admin/authorization/groups/{code}/grants를 사용하세요. 메뉴 구조와 함께 변경하려면 PUT /api/v1/admin/system/menus/structure를 사용하세요.
-         */
-        post: operations["createMenuCreation"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/admin/system/groups": {
         parameters: {
             query?: never;
@@ -3653,26 +3628,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/statistics/connect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 접속 통계 조회(사용자)
-         * @description 사용자 홈 대시보드용 접속(로그인) 추이 통계. 기간 안의 날마다 한 칸이고 기록이 없는 날은 0 이다. 기간(fromDate·toDate, yyyy-MM-dd 또는 yyyyMMdd)을 비우면 오늘(Asia/Seoul)까지 최근 1개월이다. 시작·종료일을 포함해 366일까지 묻고, 넘거나 시작일이 종료일보다 늦거나 형식이 틀리면 400 이다. 응답은 날짜 오름차순이다.
-         */
-        get: operations["getConnectStats"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/schedules/range": {
         parameters: {
             query?: never;
@@ -3725,26 +3680,6 @@ export interface paths {
          * @description 로그인 사용자와 같은 부서의 일정 목록을 페이징하여 조회합니다. schdlNm 으로 부분일치 검색할 수 있습니다.
          */
         get: operations["getDeptScheduleList"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/public/debug/error": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 강제 500 에러 발생
-         * @description GlobalExceptionHandler 작동 여부를 테스트하기 위해 500 에러를 강제로 발생시킵니다.
-         */
-        get: operations["triggerError"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5083,7 +5018,7 @@ export interface paths {
          * 접속 통계 조회
          * @description 일자별 성공 로그인 수(실패·결과 미상 시도 제외). 기간 안의 날마다 한 칸이고 기록이 없는 날은 0 이다. 기간(fromDate·toDate, yyyy-MM-dd 또는 yyyyMMdd)을 비우면 오늘(Asia/Seoul)까지 최근 1개월이다. 시작·종료일을 포함해 366일까지 묻고, 넘거나 시작일이 종료일보다 늦거나 형식이 틀리면 400 이다. 응답은 날짜 오름차순이다.
          */
-        get: operations["getConnectStats_1"];
+        get: operations["getConnectStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5164,26 +5099,6 @@ export interface paths {
          * @description 특정 메뉴의 상세 정보를 조회합니다.
          */
         get: operations["getMenu"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/admin/system/menus/creation-manage": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 메뉴 생성 관리 목록 조회
-         * @description 권한별 메뉴 생성 관리 목록을 조회합니다.
-         */
-        get: operations["getMenuCreationManageList"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9117,31 +9032,6 @@ export interface components {
             /** Format: int64 */
             respondentCount?: number;
         };
-        ApiResponseListStatsPoint: {
-            success?: boolean;
-            /** Format: int32 */
-            status?: number;
-            code?: string;
-            message?: string;
-            data?: components["schemas"]["StatsPoint"][];
-            /** Format: date-time */
-            timestamp?: string;
-            errors?: components["schemas"]["FieldErrorItem"][];
-        };
-        /** @description 일자별 집계 한 칸 */
-        StatsPoint: {
-            /**
-             * @description 집계 일자(yyyy-MM-dd). 한 응답 안에서 오름차순이다
-             * @example 2026-10-01
-             */
-            date: string;
-            /**
-             * Format: int64
-             * @description 그날의 건수. 측정하는 계열에서 기록이 없는 날은 0 이다
-             * @example 3
-             */
-            value: number;
-        };
         ApiResponsePageResponseScrapDto: {
             success?: boolean;
             /** Format: int32 */
@@ -11618,6 +11508,20 @@ export interface components {
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
         };
+        /** @description 일자별 집계 한 칸 */
+        StatsPoint: {
+            /**
+             * @description 집계 일자(yyyy-MM-dd). 한 응답 안에서 오름차순이다
+             * @example 2026-10-01
+             */
+            date: string;
+            /**
+             * Format: int64
+             * @description 그날의 건수. 측정하는 계열에서 기록이 없는 날은 0 이다
+             * @example 3
+             */
+            value: number;
+        };
         /** @description 일자별 사용자 활동(요청 구분별 계열) */
         UserActivityStats: {
             /** @description 조회 요청 수(GET·HEAD) */
@@ -11657,6 +11561,17 @@ export interface components {
              * @description 오늘 접속(로그인) 수
              */
             todayConnects?: number;
+        };
+        ApiResponseListStatsPoint: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["StatsPoint"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
         };
         ApiResponsePageResponsePopupDto: {
             success?: boolean;
@@ -11830,77 +11745,6 @@ export interface components {
             /** Format: date-time */
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
-        };
-        ApiResponseListMenuCreateDto: {
-            success?: boolean;
-            /** Format: int32 */
-            status?: number;
-            code?: string;
-            message?: string;
-            data?: components["schemas"]["MenuCreateDto"][];
-            /** Format: date-time */
-            timestamp?: string;
-            errors?: components["schemas"]["FieldErrorItem"][];
-        };
-        /** @description 메뉴 생성 DTO */
-        MenuCreateDto: {
-            /**
-             * Format: int64
-             * @description 메뉴 번호
-             */
-            menuSn?: number;
-            /** @description 맵 생성 ID */
-            mapngCrtId?: string;
-            /** @description 권한 코드 */
-            authrtCd?: string;
-            /** @description 권한명 */
-            authrtNm: string;
-            /** @description 권한 설명 */
-            authrtExpln?: string;
-            /** @description 권한 생성일 */
-            authrtCrtYmd?: string;
-            /** @description 생성자 ID */
-            crtrId?: string;
-            /**
-             * Format: int32
-             * @description 메뉴 생성 여부 (1 이상: 생성됨, 0: 미생성)
-             */
-            chkYeoBu?: number;
-        };
-        ApiResponsePageResponseMenuCreateDto: {
-            success?: boolean;
-            /** Format: int32 */
-            status?: number;
-            code?: string;
-            message?: string;
-            data?: components["schemas"]["PageResponseMenuCreateDto"];
-            /** Format: date-time */
-            timestamp?: string;
-            errors?: components["schemas"]["FieldErrorItem"][];
-        };
-        PageResponseMenuCreateDto: {
-            /** @description 현재 페이지의 항목 */
-            list: components["schemas"]["MenuCreateDto"][];
-            /**
-             * Format: int64
-             * @description 전체 건수
-             */
-            total: number;
-            /**
-             * Format: int32
-             * @description 현재 페이지 번호(1부터, 요청의 page 와 같다)
-             */
-            page: number;
-            /**
-             * Format: int32
-             * @description 페이지당 건수
-             */
-            size: number;
-            /**
-             * Format: int32
-             * @description 전체 페이지 수
-             */
-            totalPage: number;
         };
         ApiResponseListMenuDto: {
             success?: boolean;
@@ -13224,6 +13068,42 @@ export interface components {
              * @description 전체 페이지 수
              */
             totalPage: number;
+        };
+        ApiResponseListMenuCreateDto: {
+            success?: boolean;
+            /** Format: int32 */
+            status?: number;
+            code?: string;
+            message?: string;
+            data?: components["schemas"]["MenuCreateDto"][];
+            /** Format: date-time */
+            timestamp?: string;
+            errors?: components["schemas"]["FieldErrorItem"][];
+        };
+        /** @description 메뉴 생성 DTO */
+        MenuCreateDto: {
+            /**
+             * Format: int64
+             * @description 메뉴 번호
+             */
+            menuSn?: number;
+            /** @description 맵 생성 ID */
+            mapngCrtId?: string;
+            /** @description 권한 코드 */
+            authrtCd?: string;
+            /** @description 권한명 */
+            authrtNm: string;
+            /** @description 권한 설명 */
+            authrtExpln?: string;
+            /** @description 권한 생성일 */
+            authrtCrtYmd?: string;
+            /** @description 생성자 ID */
+            crtrId?: string;
+            /**
+             * Format: int32
+             * @description 메뉴 생성 여부 (1 이상: 생성됨, 0: 미생성)
+             */
+            chkYeoBu?: number;
         };
         ApiResponsePageResponseSmsResponseDto: {
             success?: boolean;
@@ -29489,144 +29369,6 @@ export interface operations {
             };
         };
     };
-    getMenuCreationList: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                authorCode: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseListMenuCreateDto"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    createMenuCreation: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                authorCode: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": number[];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 대상을 찾을 수 없음 (code: C003/C007) */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
     getGroups: {
         parameters: {
             query?: {
@@ -33943,67 +33685,6 @@ export interface operations {
             };
         };
     };
-    getConnectStats: {
-        parameters: {
-            query?: {
-                /** @description 조회 시작일(yyyy-MM-dd 또는 yyyyMMdd) */
-                fromDate?: string;
-                /** @description 조회 종료일(yyyy-MM-dd 또는 yyyyMMdd). 그날을 포함한다 */
-                toDate?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseListStatsPoint"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
     getScheduleByDateRange: {
         parameters: {
             query: {
@@ -34165,44 +33846,6 @@ export interface operations {
             };
             /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    triggerError: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -38962,7 +38605,7 @@ export interface operations {
             };
         };
     };
-    getConnectStats_1: {
+    getConnectStats: {
         parameters: {
             query?: {
                 /** @description 조회 시작일(yyyy-MM-dd 또는 yyyyMMdd) */
@@ -39255,72 +38898,6 @@ export interface operations {
             };
             /** @description 대상을 찾을 수 없음 (code: C003/C007) */
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 서버 내부 오류 (code: C004/S001) */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-        };
-    };
-    getMenuCreationManageList: {
-        parameters: {
-            query?: {
-                searchCondition?: string;
-                searchKeyword?: string;
-                searchUseYn?: string;
-                /** @description 1부터 시작하는 페이지 번호(1..N). 옛 이름 pageIndex 는 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
-                page?: number;
-                /** @description 페이지당 건수(1~100). 옛 이름 pageUnit 은 한 릴리스 동안 별칭으로 받는다(폐기 예정). */
-                size?: number;
-                searchKeywordFrom?: string;
-                searchKeywordTo?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponsePageResponseMenuCreateDto"];
-                };
-            };
-            /** @description 요청 값이 유효하지 않음 — 검증 실패 시 errors[] 에 필드별 사유가 실린다 (code: C001/C005/C009) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 인증되지 않음 — 토큰이 없거나 만료·위조 (code: A001/A002/A003) */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiResponseVoid"];
-                };
-            };
-            /** @description 권한 부족 — 인증은 되었으나 해당 자원에 대한 권한이 없음 (code: C010) */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

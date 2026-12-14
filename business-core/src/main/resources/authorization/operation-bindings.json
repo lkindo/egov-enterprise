@@ -924,27 +924,6 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/admin/system/menus/creation-manage",
-    "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#getMenuCreationManageList",
-    "access": "PERMISSION",
-    "permission": "AUTHRT_READ"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/admin/system/menus/creation/{authorCode}",
-    "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#getMenuCreationList",
-    "access": "PERMISSION",
-    "permission": "AUTHRT_READ"
-  },
-  {
-    "method": "POST",
-    "path": "/api/v1/admin/system/menus/creation/{authorCode}",
-    "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#createMenuCreation",
-    "access": "PERMISSION",
-    "permission": "AUTHRT_GRANT"
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/admin/system/menus/structure",
     "handler": "nuri.api.controller.foundation.controller.system.MenuApiController#getMenuStructure",
     "access": "PERMISSION",
@@ -2156,13 +2135,6 @@
   },
   {
     "method": "GET",
-    "path": "/api/v1/public/debug/error",
-    "handler": "nuri.api.controller.foundation.controller.system.DebugController#triggerError",
-    "access": "PUBLIC",
-    "permission": null
-  },
-  {
-    "method": "GET",
     "path": "/api/v1/schedules",
     "handler": "nuri.api.controller.business.smarttoolkit.ScheduleApiController#getScheduleList",
     "access": "PERMISSION",
@@ -2251,13 +2223,6 @@
     "handler": "nuri.api.controller.business.smarttoolkit.ScrapApiController#updateScrap",
     "access": "PERMISSION",
     "permission": "SCRAP_UPDATE"
-  },
-  {
-    "method": "GET",
-    "path": "/api/v1/statistics/connect",
-    "handler": "nuri.api.controller.foundation.controller.system.stats.StatisticsUserApiController#getConnectStats",
-    "access": "PERMISSION",
-    "permission": "STATS_READ"
   },
   {
     "method": "GET",

@@ -14,8 +14,8 @@
     "Axis 3 is a display check only. Server authorization is unchanged, and a permission literal proves the screen looked at it, not which button it gates."
   ],
   "expected": {
-    "operationCount": 444,
-    "unwiredMax": 6,
+    "operationCount": 439,
+    "unwiredMax": 5,
     "screenOrphanMax": 24,
     "ungatedWriteMax": 29
   },
@@ -25,15 +25,6 @@
       "category": "unwired",
       "note": "Application-level liveness surface. PD-OPS-003 decided (2026-09-08) to keep the production compose healthcheck pointed at /actuator/health, which also covers registered indicators (DB, disk) — this endpoint only confirms the application answers. Retiring it was considered and deferred because external load balancers or monitoring may already target the path; that needs deployment-environment confirmation, not a repository decision.",
       "evidence": []
-    },
-    {
-      "operationId": "createMenuCreation",
-      "category": "superseded-surface",
-      "note": "The legacy authority→menu \"creation\" surface predates the explicit NAVIGATION grants of ADR-0016. It always returns 400 and now documents both versioned replacements as a deprecated OpenAPI operation. The menus-by-authority screen reads groups and their menus through getAuthors and getAuthorMenus. DEC-OPS-352 removed its frontend write consumer. Removal of the compatibility endpoint requires deployment consumer confirmation — see GAP-WIRING-001.",
-      "supersededBy": [
-        "authzReplaceGrants",
-        "saveMenuStructure"
-      ]
     },
     {
       "operationId": "createNotification",
@@ -83,14 +74,6 @@
       ]
     },
     {
-      "operationId": "getConnectStats",
-      "category": "superseded-surface",
-      "note": "User-facing connection trend (/statistics/connect). It was split out for a home-dashboard chart that no longer exists; the stats hub reads the same ReportStatsService.getConnectStatsByDate through the admin operation getConnectStats_1. Not an alias (different tag and authorization gate). Retiring the user endpoint is a backend decision — see GAP-WIRING-001 (DEC-OPS-352 reclassified this from unwired).",
-      "supersededBy": [
-        "getConnectStats_1"
-      ]
-    },
-    {
       "operationId": "getDepts",
       "category": "superseded-surface",
       "note": "The user/organization hub now consumes getDeptTree for the complete department hierarchy, replacing the paged getDepts client that imposed a 1,000-row cap. DeptApiController delegates both operations to DeptManageService.getDeptManageList; getDeptTree uses Pageable.unpaged() with the same keyword filter. The unused frontend getDeptList wrapper is retired, while the paged HTTP API remains compatible for external callers.",
@@ -103,23 +86,6 @@
       "category": "unwired",
       "note": "Institution code detail. The institution code screen renders from getInstitutionCodeList and never fetches a single row. The ledger itself is written only by direct DB loading: the unrouted write paths were removed on 2026-10-07 and PD-CODE-001 keeps the receive log read-only because chg_se_cd has no authoritative value domain — see GAP-CODE-001.",
       "evidence": []
-    },
-    {
-      "operationId": "getMenuCreationList",
-      "category": "superseded-surface",
-      "note": "The legacy authority→menu \"creation\" surface predates the explicit NAVIGATION grants of ADR-0016. The menus-by-authority screen reads groups and their menus through getAuthors and getAuthorMenus, and grants are saved through the versioned authorization API or the menu structure draft. This per-authority menu list repeats what getAuthorMenus returns for the same group (DEC-OPS-352 reclassified it from unwired).",
-      "supersededBy": [
-        "getAuthorMenus"
-      ]
-    },
-    {
-      "operationId": "getMenuCreationManageList",
-      "category": "superseded-surface",
-      "note": "The legacy authority→menu \"creation\" surface predates the explicit NAVIGATION grants of ADR-0016. The menus-by-authority screen reads groups and their menus through getAuthors and getAuthorMenus, and grants are saved through the versioned authorization API or the menu structure draft. This paged list of groups with a NAVIGATION grant count has no screen; DEC-OPS-352 removed the dead MenuAdminService.getMenuCreationManageList.",
-      "supersededBy": [
-        "getAuthors",
-        "getAuthorMenus"
-      ]
     },
     {
       "operationId": "getMenuList",
@@ -261,12 +227,6 @@
       "supersededBy": [
         "insertUser"
       ]
-    },
-    {
-      "operationId": "triggerError",
-      "category": "unwired",
-      "note": "Forced-500 diagnostic, bean-excluded under @Profile(\"!prod\"). Invoked by hand when verifying GlobalExceptionHandler; no automated consumer.",
-      "evidence": []
     }
   ]
 }
