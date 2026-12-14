@@ -250,6 +250,8 @@ gh workflow run reusable-nightly.yml --ref <브랜치> -f compositions="board+su
 
 액션 핀의 정본은 workflow 자체다. [필수 체크 계약](../../scripts/required-checks-contract.mjs)은 모든 외부 액션이 40자 commit SHA이고 한 액션 저장소가 모든 workflow에서 한 commit인지 본다. 커밋을 올릴 때 검토가 필요한 저장소(`gradle/actions`)만 같은 파일의 `REVIEWED_ACTION_PINS` 한 줄이 검토 핀을 가지며, CodeQL·dependency review의 검토 핀은 [필수 단계 명세](../../.github/required-checks.json)의 `criticalSteps`가 가진다. 그 밖의 계약·재사용 생성물 CI 템플릿은 핀을 다시 적지 않고 workflow나 이 원장을 읽는다. 그래서 Dependabot의 액션 범프는 원장 밖 액션이면 workflow 밖 수정이 없고, 원장 안 액션이면 원장 한 줄을 검토해 고친다.
 
+`schemaValidationTest`는 매번 격리된 PostgreSQL에서 실행한다. 커버리지 집계 대상에서 빠진 이 작업은 JaCoCo 계측과 일반 시험용 JaCoCo 보고서 호출을 생략하며 JUnit XML은 그대로 보관한다.
+
 ### 실행 명령어
 
 ```bash

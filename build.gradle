@@ -178,14 +178,11 @@ subprojects { subproject ->
         maxHeapSize = "6144m"
         ignoreFailures = false
         
-        // JaCoCo 플러그인의 기본 목적지(build/jacoco/<task>.exec)를 그대로 쓴다. 루트 스크립트에서
-        // destinationFile을 강제하면 Groovy 클로저 위임 때문에 모든 하위 프로젝트가 루트 파일을
-        // 공유할 수 있고, harnessTest가 전 모듈 결과를 덮어써 커버리지가 실행 순서에 따라 흔들린다.
-        jacoco {
-            enabled = true
-        }
-        
-        finalizedBy 'jacocoTestReport'
+        // 태스크별 기본 .exec 경로를 유지해야 모듈별 시험과 하네스가 서로 덮어쓰지 않는다.
+        // 스키마 검증은 모든 커버리지 집계에서 빠지므로 계측과 일반 test 보고서 생성이 필요 없다.
+        def collectCoverage = name != 'schemaValidationTest'
+        jacoco { enabled = collectCoverage }
+        if (collectCoverage) finalizedBy 'jacocoTestReport'
     }
 
     // 실행 시(bootRun 포함) UTF-8 인코딩 강제 설정
