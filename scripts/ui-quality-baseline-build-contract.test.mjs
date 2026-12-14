@@ -166,6 +166,9 @@ frontend/next-env.d.ts
   writeFixtureFile(root, 'frontend/src/page.ts', 'export const page = true;\n');
   writeFixtureFile(root, 'frontend/scripts/validate-api-build-urls.mjs', 'export const preflight = true;\n');
   writeFixtureFile(root, 'frontend/e2e/not-production.spec.ts', 'throw new Error();\n');
+  writeFixtureFile(root, 'frontend/src/__tests__/root-script-contract.test.ts', "import '../../../scripts/x.mjs';\n");
+  writeFixtureFile(root, 'frontend/src/__tests__/helper.ts', 'export const helper = true;\n');
+  writeFixtureFile(root, 'frontend/src/widget.test.tsx', 'export {};\n');
   writeFixtureFile(root, 'scripts/ui-quality-baseline-build.mjs', 'export {};\n');
   for (const required of REQUIRED_PRODUCTION_BUILD_INPUT_FILES) {
     if (!existsSync(path.join(root, required))) writeFixtureFile(root, required, `fixture ${required}\n`);
@@ -443,6 +446,9 @@ test('clean committed archives exclude ignored host config and generated sources
   assert.ok(frontendEntries.includes('patches/fixture@1.0.0.patch'), 'Dockerfile 이 설치 전에 복사하는 패치가 이미지 문맥에 있어야 한다');
   assert.ok(frontendEntries.includes('messages/ko.json'), '운영 번들이 import 하는 번역 파일이 이미지 문맥에 있어야 한다');
   assert.ok(!frontendEntries.includes('e2e/not-production.spec.ts'));
+  const isTestEntry = entry => entry.split('/').includes('__tests__') || /\.test\.tsx?$/u.test(entry);
+  assert.deepEqual(frontendEntries.filter(isTestEntry), [],
+    '시험은 운영 이미지 밖이다 — tar 문맥에는 .dockerignore 가 적용되지 않아 아카이브에서 직접 빼야 next build 타입 검사가 깨지지 않는다');
   for (const ignoredPath of ignoredPaths) {
     assert.ok(!rootEntries.includes(ignoredPath), `${ignoredPath} entered root context`);
     const frontendRelative = ignoredPath.startsWith('frontend/')
