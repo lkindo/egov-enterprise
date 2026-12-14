@@ -30,6 +30,7 @@ import {
   verifyBaselineAuthenticationTarget,
 } from './ui-quality-baseline-launch.mjs';
 import { authenticateBaseline } from '../frontend/scripts/ui-quality-baseline-auth.mjs';
+import { TEST_CREDENTIALS } from '../frontend/e2e/synthetic-test-credentials.mjs';
 
 const BUILD_SHA = 'a'.repeat(40);
 const BUILD_INPUT_TREE_HASH = 'b'.repeat(64);
@@ -688,7 +689,8 @@ test('authentication child writes both private states at the frontend path indep
   assert.deepEqual(posts.map(post => post.url), Array(2).fill(`http://127.0.0.1:${API_PORT}/api/v1/auth/login`));
   assert.ok(posts.every(post => post.options.maxRedirects === 0));
   assert.deepEqual(posts.map(post => post.verificationCount), [4, 6]);
-  assert.equal(posts[0].options.data.userId, executionEnvironment().UI_BASELINE_ADMIN_ID);
+  assert.deepEqual(posts.map(post => post.options.data.userId),
+    [executionEnvironment().UI_BASELINE_ADMIN_ID, TEST_CREDENTIALS.user.id]);
   assert.equal(disposed, 2);
   for (const actor of ['admin', 'user']) {
     const state = JSON.parse(readFileSync(path.join(fixture.repositoryRoot, 'frontend/playwright/.auth', `${actor}.json`), 'utf8'));

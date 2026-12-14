@@ -1204,7 +1204,7 @@ function syntheticMutationFailure(reasonCode) {
   return error;
 }
 
-export function createSyntheticFixtureApi(context, baseOrigin) {
+export function createSyntheticFixtureApi(context, baseOrigin, { fetchImpl = globalThis.fetch } = {}) {
   const origin = validateLoopbackOrigin(baseOrigin);
   const hostname = new URL(origin).hostname;
   return {
@@ -1217,8 +1217,7 @@ export function createSyntheticFixtureApi(context, baseOrigin) {
         || /%2f|%5c/i.test(target.pathname)) {
         throw syntheticMutationFailure('synthetic-mutation-api-path-invalid');
       }
-      // Read current browser cookies without APIRequestContext's HTTP numeric-loopback Secure filter.
-      // Scope the explicit credential to this request; browser cookie policy and persisted state stay intact.
+      // Read the current browser credential, then send it only as this request's Bearer header.
       const candidates = (await context.cookies()).filter((cookie) => (
         cookie.name === 'accessToken' && cookie.domain === hostname && cookie.path === '/'
       ));
@@ -1227,11 +1226,21 @@ export function createSyntheticFixtureApi(context, baseOrigin) {
         || !Number.isFinite(cookie.expires) || (cookie.expires !== -1 && cookie.expires <= Date.now() / 1000)) {
         throw syntheticMutationFailure('synthetic-mutation-api-auth-unavailable');
       }
-      return context.request.fetch(target.href, {
-        ...options,
-        headers: { Authorization: `Bearer ${cookie.value}` },
-        maxRedirects: 0,
+      // 쿠키 저장소가 없는 fetch 로 보낸다. 브라우저 문맥의 요청(context.request)은 그 문맥의 쿠키를 싣고(Playwright 는
+      // 127.x 를 안전한 출처로 보고 Secure 쿠키도 HTTP 로 싣는다), API 는 쿠키 자격을 실은 쓰기에 CSRF 토큰을 요구한다
+      // (CredentialCookieCsrfPolicy). 리다이렉트는 따라가지 않아 자격이 다른 곳으로 가지 않는다.
+      const hasBody = options.data !== undefined;
+      const response = await fetchImpl(target.href, {
+        method: options.method ?? 'GET',
+        headers: {
+          Authorization: `Bearer ${cookie.value}`,
+          ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+        },
+        ...(hasBody ? { body: JSON.stringify(options.data) } : {}),
+        redirect: 'manual',
       });
+      const body = await response.text();
+      return { status: () => response.status, json: async () => JSON.parse(body) };
     },
   };
 }

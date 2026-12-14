@@ -1154,12 +1154,14 @@ test('synthetic fixture API authenticates secure numeric-loopback cookies per re
       cookieReads += 1;
       return cookies;
     },
-    request: { async fetch(url, options) {
-      calls.push({ url, options });
-      return { status: () => options.headers?.Authorization === `Bearer ${cookies[0].value}` ? 200 : 401 };
-    } },
+    // Playwright 는 127.x 로 가는 문맥 요청에 Secure 자격 쿠키를 싣고, API 는 그 쓰기를 CSRF 토큰 없이 거부한다.
+    request: { fetch: async () => { throw new Error('browser-context requests carry the context credential cookies'); } },
   };
-  const api = createSyntheticFixtureApi(context, origin);
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, init });
+    return { status: init.headers.Authorization === `Bearer ${cookies[0].value}` ? 200 : 401, text: async () => '{}' };
+  };
+  const api = createSyntheticFixtureApi(context, origin, { fetchImpl });
   const initialState = structuredClone(cookies);
   const data = { synthetic: true };
   const first = await api.fetch('/api/v1/admin/system/users?size=1', { method: 'POST', data, failOnStatusCode: false });
@@ -1167,15 +1169,17 @@ test('synthetic fixture API authenticates secure numeric-loopback cookies per re
   assert.deepEqual(cookies, initialState, 'secure flags and persisted state must remain unchanged');
   cookies = [{ ...cookies[0], value: 'context-two' }];
   const second = await api.fetch('/api/v1/admin/system/users/synthetic', {
-    method: 'DELETE', maxRedirects: 20, headers: { Authorization: 'caller-override' },
+    method: 'DELETE', maxRedirects: 20, headers: { Authorization: 'caller-override', Cookie: 'refreshToken=caller' },
   });
   assert.equal(second.status(), 200, 'a renewed context credential must be read on the next request');
   assert.equal(cookieReads, 2);
   assert.equal(calls[0].url, `${origin}/api/v1/admin/system/users?size=1`);
-  assert.equal(calls[0].options.data, data);
-  assert.equal(calls[0].options.failOnStatusCode, false);
-  assert.deepEqual(calls.map(({ options }) => [options.method, options.maxRedirects]), [['POST', 0], ['DELETE', 0]]);
-  assert.notEqual(calls[0].options.headers.Authorization, calls[1].options.headers.Authorization);
+  assert.equal(calls[0].init.body, JSON.stringify(data));
+  assert.equal(calls[0].init.headers['Content-Type'], 'application/json');
+  assert.deepEqual(calls.map(({ init }) => [init.method, init.redirect]), [['POST', 'manual'], ['DELETE', 'manual']]);
+  assert.ok(calls.every(({ init }) => Object.keys(init.headers).every((name) => name.toLowerCase() !== 'cookie')),
+    'fixture writes must not carry credential cookies that make the API demand a CSRF token');
+  assert.notEqual(calls[0].init.headers.Authorization, calls[1].init.headers.Authorization);
 });
 
 test('synthetic fixture API rejects missing ambiguous stale or wrongly scoped authentication before sending', async () => {
@@ -1188,11 +1192,9 @@ test('synthetic fixture API rejects missing ambiguous stale or wrongly scoped au
     [{ ...valid, expires: Date.now() / 1000 - 1 }], [{ ...valid, expires: undefined }],
   ];
   let requests = 0;
+  const fetchImpl = async () => { requests += 1; return { status: 200, text: async () => '{}' }; };
   for (const cookies of rejectedCookies) {
-    const api = createSyntheticFixtureApi({
-      cookies: async () => cookies,
-      request: { fetch: async () => { requests += 1; } },
-    }, 'http://127.0.0.1:53181');
+    const api = createSyntheticFixtureApi({ cookies: async () => cookies }, 'http://127.0.0.1:53181', { fetchImpl });
     await assert.rejects(api.fetch('/api/v1/auth/me'), (error) => (
       error.code === 'synthetic-mutation-api-auth-unavailable'
       && error.message === 'synthetic mutation fixture failed'
@@ -1201,9 +1203,9 @@ test('synthetic fixture API rejects missing ambiguous stale or wrongly scoped au
   assert.equal(requests, 0);
   const exactContext = {
     cookies: async () => [valid, { ...valid, domain: 'localhost' }, { ...valid, path: '/unrelated' }],
-    request: { fetch: async () => { requests += 1; return { status: () => 200 }; } },
   };
-  assert.equal((await createSyntheticFixtureApi(exactContext, 'http://127.0.0.1:53181').fetch('/api/v1/auth/me')).status(), 200);
+  assert.equal((await createSyntheticFixtureApi(exactContext, 'http://127.0.0.1:53181', { fetchImpl })
+    .fetch('/api/v1/auth/me')).status(), 200);
   assert.equal(requests, 1, 'only the exact host and root-path cookie may be selected');
 });
 
@@ -1212,13 +1214,13 @@ test('synthetic fixture API never sends credentials outside the bound root API o
   let requests = 0;
   const context = {
     cookies: async () => { reads += 1; return [{ name: 'accessToken', value: 'synthetic', domain: '127.0.0.1', path: '/', expires: -1 }]; },
-    request: { fetch: async (_url, options) => {
-      requests += 1;
-      assert.equal(options.maxRedirects, 0);
-      return { status: () => 302 };
-    } },
   };
-  const api = createSyntheticFixtureApi(context, 'http://127.0.0.1:53181');
+  const fetchImpl = async (_url, init) => {
+    requests += 1;
+    assert.equal(init.redirect, 'manual');
+    return { status: 302, text: async () => '' };
+  };
+  const api = createSyntheticFixtureApi(context, 'http://127.0.0.1:53181', { fetchImpl });
   for (const path of [undefined, 'http://127.0.0.1:53181/api/v1/auth/me',
     'http://unrelated.invalid/api/v1/auth/me', '//unrelated.invalid/api/v1/auth/me',
     '/api/v10/auth/me', '/api/v1', '/admin', '/api/v1/../../auth',
