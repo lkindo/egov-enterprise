@@ -2783,7 +2783,7 @@ test('execution contract derives the exact protocol pointer and detects contract
   const captured = captureBaselineExecutionContract(() => manifestBytes);
 
   assert.equal(captured.protocolPointer, 'docs/04-operations/ui-ux-baseline-protocol.md');
-  assert.equal(captured.executionScenarioManifestHash, sha256(stableJson(manifest)));
+  assert.equal(captured.executionScenarioManifestHash, baselineCore.executionScenarioManifestHash(manifest));
   assert.match(captured.executionPlanHash, /^[a-f0-9]{64}$/);
   assert.match(captured.manifestFileHash, /^[a-f0-9]{64}$/);
   assert.doesNotThrow(() => assertStableBaselineExecutionContract(captured, captured));
@@ -2812,6 +2812,27 @@ test('execution contract derives the exact protocol pointer and detects contract
     () => captureBaselineExecutionContract(() => '# decoded text is not raw bytes'),
     /baseline execution contract capture failed/i,
   );
+});
+
+test('execution manifest hash binds execution inputs but not the recorded measurement result', () => {
+  const hash = (value) => captureBaselineExecutionContract(
+    () => Buffer.from(JSON.stringify(value), 'utf8'),
+  ).executionScenarioManifestHash;
+  const recorded = structuredClone(manifest);
+  for (const scenario of recorded.scenarios) {
+    scenario.currentBaseline = { ...scenario.currentBaseline, status: 'measured', reason: 'r13 combined summary' };
+  }
+  assert.equal(hash(recorded), hash(manifest),
+    'recording the measured result must not invalidate the run that produced it');
+
+  // 실행 입력 변경은 동결 계획 검사가 먼저 막을 수 있으므로 해시 함수를 직접 본다.
+  const inputHash = baselineCore.executionScenarioManifestHash;
+  const changedStep = structuredClone(manifest);
+  changedStep.scenarios[0].journeySteps[0].id = `${changedStep.scenarios[0].journeySteps[0].id}-changed`;
+  assert.notEqual(inputHash(changedStep), inputHash(manifest), 'a journey step is an execution input');
+  const changedScenario = structuredClone(manifest);
+  changedScenario.scenarios[0].primaryTask = `${changedScenario.scenarios[0].primaryTask} (changed)`;
+  assert.notEqual(inputHash(changedScenario), inputHash(manifest), 'any other scenario field stays bound');
 });
 
 test('authoritative runner consumes the captured execution contract and finalization helper', () => {

@@ -674,6 +674,19 @@ export function validateBaselineDockerStack({
   });
 }
 
+// 실행 매니페스트 해시는 실행 입력만 묶는다. 시나리오의 currentBaseline 은 측정 결과를 적는 칸이라, 묶으면 측정을
+// 마친 뒤 그 결과(measured)를 적는 순간 방금 만든 증거가 현재 매니페스트와 어긋나 승격할 수 없다.
+export function executionScenarioManifestHash(manifest) {
+  return sha256(stableJson({
+    ...manifest,
+    scenarios: Array.isArray(manifest?.scenarios)
+      ? manifest.scenarios.map((scenario) => Object.fromEntries(
+        Object.entries(scenario).filter(([key]) => key !== 'currentBaseline'),
+      ))
+      : manifest?.scenarios,
+  }));
+}
+
 export function captureBaselineExecutionContract(readManifestFile) {
   let rawBytes;
   let manifest;
@@ -694,7 +707,7 @@ export function captureBaselineExecutionContract(readManifestFile) {
     plan,
     protocolPointer: manifest.protocol,
     manifestFileHash: sha256(rawBytes),
-    executionScenarioManifestHash: sha256(stableJson(manifest)),
+    executionScenarioManifestHash: executionScenarioManifestHash(manifest),
     executionPlanHash: sha256(stableJson(plan)),
   };
 }

@@ -11,6 +11,7 @@ import {
   buildExecutionPlan,
   classifyPerformanceObservation,
   createProductionBuildInputTreeHash,
+  executionScenarioManifestHash,
   PRODUCTION_BUILD_INPUT_PATHS,
   stableJson,
 } from '../frontend/scripts/ui-quality-baseline-core.mjs';
@@ -112,7 +113,7 @@ const COMBINED_V2_MANIFEST = JSON.parse(fs.readFileSync(
   'utf8',
 ));
 const COMBINED_V2_PLAN = buildExecutionPlan(COMBINED_V2_MANIFEST);
-const COMBINED_V2_MANIFEST_HASH = sha256Hex(Buffer.from(stableJson(COMBINED_V2_MANIFEST), 'utf8'));
+const COMBINED_V2_MANIFEST_HASH = executionScenarioManifestHash(COMBINED_V2_MANIFEST);
 const COMBINED_V2_PLAN_HASH = sha256Hex(Buffer.from(stableJson(COMBINED_V2_PLAN), 'utf8'));
 const COMBINED_V2_PROTOCOL_HASH = sha256Hex(fs.readFileSync(
   new URL(`../${COMBINED_V2_PROTOCOL_PATH}`, import.meta.url),
@@ -2190,8 +2191,7 @@ export function assertCombinedRepositoryProvenance(root, summary) {
   const manifestPath = 'config/ui-quality-scenarios.json';
   const manifestBytes = committedBytesAt(root, buildSha, manifestPath, 'combined scenario manifest');
   const manifest = JSON.parse(manifestBytes.toString('utf8'));
-  if (sha256Hex(Buffer.from(stableJson(manifest), 'utf8'))
-      !== summary.provenance.executionScenarioManifestHash
+  if (executionScenarioManifestHash(manifest) !== summary.provenance.executionScenarioManifestHash
     || sha256Hex(Buffer.from(stableJson(buildExecutionPlan(manifest)), 'utf8'))
       !== summary.provenance.executionPlanHash
     || sha256Hex(canonicalJsonBytes(manifest.privacy)) !== summary.provenance.privacyRuleHash) {

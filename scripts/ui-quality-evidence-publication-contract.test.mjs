@@ -14,6 +14,7 @@ import {
   buildExecutionPlan,
   captureCommittedWorktreeFileHash,
   createProductionBuildInputTreeHash,
+  executionScenarioManifestHash,
   PRODUCTION_BUILD_INPUT_PATHS,
   REQUIRED_PRODUCTION_BUILD_INPUT_FILES,
   selectProductionBuildInputPaths,
@@ -1354,7 +1355,7 @@ test('combined v2 becomes measured only after clean committed protocol, build-in
     const provenanceOverrides = {
       buildSha,
       protocolHash: sha256Hex(readFileSync(join(root, ...protocolPath.split('/')))),
-      executionScenarioManifestHash: sha256Hex(Buffer.from(stableJson(manifest), 'utf8')),
+      executionScenarioManifestHash: executionScenarioManifestHash(manifest),
       executionPlanHash: sha256Hex(Buffer.from(stableJson(buildExecutionPlan(manifest)), 'utf8')),
       routeTruthHash: sha256Hex(Buffer.from(stableJson(routeTruth), 'utf8')),
       privacyRuleHash: sha256Hex(canonicalJsonBytes(manifest.privacy)),
