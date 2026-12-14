@@ -959,14 +959,16 @@ async function readVisualReadinessSample(page) {
   });
 }
 
-const VISIBLE_BUSY_SETTLE_TIMEOUT_MS = 15_000;
+const APPLICATION_SETTLE_TIMEOUT_MS = 15_000;
 
-// 표·목록은 데이터를 받는 동안 aria-busy 를 켠다. 시각 준비 표본(최대 24 프레임)은 움직임 전달을 흡수하려는 창이라
-//   응답 지연까지 기다리지 않는다. 그래서 보이는 aria-busy 가 풀리기를 먼저 기다리고, 끝내 풀리지 않으면 표본이 그대로 준비 안 됨으로 판정한다.
-async function waitForVisibleBusyToSettle(page) {
-  const deadline = Date.now() + VISIBLE_BUSY_SETTLE_TIMEOUT_MS;
+// 표·목록은 데이터를 받는 동안 aria-busy 를 켜고, 화면이 뜬 직후의 클라이언트 이동은 문서 제목을 잠깐(실측 약 300ms) 비운다.
+//   시각 준비 표본(최대 24 프레임)은 움직임 전달을 흡수하려는 창이라 이런 앱 수준의 일시 상태까지 기다리지 않는다. 그래서 보이는
+//   aria-busy 가 풀리고 제목이 있기를 먼저 기다리고, 끝내 그렇지 않으면 표본이 그대로 준비 안 됨으로 판정한다.
+async function waitForApplicationToSettle(page) {
+  const deadline = Date.now() + APPLICATION_SETTLE_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    if ((await readVisualReadinessSample(page)).busyElementCount === 0) return;
+    const sample = await readVisualReadinessSample(page);
+    if (sample.busyElementCount === 0 && sample.documentTitlePresent) return;
     await page.waitForTimeout(100);
   }
 }
@@ -1684,6 +1686,7 @@ async function waitForSyntheticBoardDeploy(api, fixture, boardIds) {
   }
 }
 
+// 게시판을 먼저 지운다 — 메뉴 조회가 실패해도 이미 식별한 합성 게시판은 남기지 않는다. 메뉴는 기억한 게시판 주소로 찾는다.
 async function cleanupSyntheticBoardDeploy(api, fixture, boardIds) {
   const boards = await exactSyntheticBoards(api, fixture);
   for (const board of boards) {
@@ -1691,6 +1694,19 @@ async function cleanupSyntheticBoardDeploy(api, fixture, boardIds) {
       throw syntheticMutationFailure('synthetic-board-cleanup-failed');
     }
     boardIds.add(board.bbsId);
+  }
+  for (const board of boards) {
+    if (board.useYn !== 'N') {
+      await safeApiData(api, 'DELETE', `/api/v1/admin/system/board-masters/${encodeURIComponent(board.bbsId)}`, {
+        reasonCode: 'synthetic-board-cleanup-failed',
+      });
+    }
+    await safeApiData(
+      api,
+      'DELETE',
+      `/api/v1/admin/system/board-masters/${encodeURIComponent(board.bbsId)}/physical`,
+      { reasonCode: 'synthetic-board-cleanup-failed' },
+    );
   }
   const menus = await exactSyntheticMenus(api, fixture, boardIds);
   if (menus.some(menu => !Number.isFinite(Number(menu?.menuNo)))) throw syntheticMutationFailure('synthetic-board-cleanup-failed');
@@ -1707,19 +1723,6 @@ async function cleanupSyntheticBoardDeploy(api, fixture, boardIds) {
       },
       reasonCode: 'synthetic-board-cleanup-failed',
     });
-  }
-  for (const board of boards) {
-    if (board.useYn !== 'N') {
-      await safeApiData(api, 'DELETE', `/api/v1/admin/system/board-masters/${encodeURIComponent(board.bbsId)}`, {
-        reasonCode: 'synthetic-board-cleanup-failed',
-      });
-    }
-    await safeApiData(
-      api,
-      'DELETE',
-      `/api/v1/admin/system/board-masters/${encodeURIComponent(board.bbsId)}/physical`,
-      { reasonCode: 'synthetic-board-cleanup-failed' },
-    );
   }
   return menus.length;
 }
@@ -1953,6 +1956,9 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
       await page.getByRole('dialog', { name: '저장하지 않은 변경', exact: true })
         .getByRole('button', { name: '변경 버리고 이동', exact: true })
         .click();
+      // 사람처럼 목록이 다 뜬 뒤 다시 연다 — 목록이 막 보낸 데이터 요청을 이동으로 끊으면 그 취소가 요청 실패로 잡힌다.
+      await page.waitForURL((url) => url.pathname === '/admin/community/boards/select-board-list', { timeout: 15_000 });
+      await waitForApplicationToSettle(page);
       await page.getByRole('link', { name: '글쓰기', exact: true }).click();
       const dialog = page.getByRole('dialog').filter({ hasText: '임시저장 데이터 복구' });
       await dialog.getByRole('button', { name: '복구', exact: true }).click();
@@ -2153,7 +2159,7 @@ async function auditStateCase(
     stage = 'stabilization';
     await disableAnimations(page);
     stage = 'visual-readiness';
-    await waitForVisibleBusyToSettle(page);
+    await waitForApplicationToSettle(page);
     const visualReadiness = await observeStableVisualReadiness({
       readSample: () => readVisualReadinessSample(page),
       advanceFrame: () => settleVisualReadinessFrame(page),

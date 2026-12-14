@@ -1974,6 +1974,14 @@ test('a menu that opens the synthetic board and first appears at cleanup is remo
   await runSyntheticBoardDeployLifecycle(clean.api, clean.fixture, async () => {});
   assert.deepEqual([clean.state.menus.length, clean.state.boards.length], [0, 0]);
 
+  // 정리 중 메뉴 응답이 깨져도 이미 식별한 합성 게시판은 지운다 — 실행은 정리 실패로 닫힌다.
+  const brokenMenus = fakeBoardDeployApi({ menusOnCleanup: [{}] });
+  await assert.rejects(
+    runSyntheticBoardDeployLifecycle(brokenMenus.api, brokenMenus.fixture, async () => {}),
+    { code: 'synthetic-mutation-cleanup-failed' },
+  );
+  assert.equal(brokenMenus.state.boards.length, 0);
+
   // 목록 계약이 아닌 게시판 응답을 빈 목록으로 읽으면 지우지 않은 게시판이 잔여 0건이 된다.
   const malformed = fakeBoardDeployApi({ boardsOnCleanup: {} });
   await assert.rejects(
