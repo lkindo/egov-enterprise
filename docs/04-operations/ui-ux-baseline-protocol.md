@@ -627,6 +627,8 @@ Severity 기본안:
 
 ## 13. 현재 상태와 bounded blockers
 
+아래 표는 r12 기준 상태다. 이 문서는 실행 때 protocol hash 로 증거에 묶여 실행 뒤에 고칠 수 없으므로, r13 이후의 측정·수동 평가 결과는 여기 쓰지 않는다. 결과는 tracked index(`config/ui-quality-baseline-index.json`)가 가리키는 combined summary에, 진행·승격 상태는 [사용자 마감 런북 UA-05](ui-ux-modernization-user-action-runbook.md#8-ua-05--수동-접근성-평가-48건)에 둔다.
+
 | ID | 상태 | 현재 사실 | 재개 조건 | Owner | reviewBy |
 |---|---|---|---|---|---|
 | `baseline-runtime-evidence` | `unmeasured` | current authoritative r12는 exact 8 scenario·96/96 state·48/48 performance를 실행해 state/performance invalid 0, assertion 156/156, axe·horizontal overflow·failed assertion 0을 기록했다. synthetic mutation evidence 36건도 case-bound 실행·authoritative readback·rollback·cleanup·active residue 0으로 닫혔고 automated-only summary의 내구성도 닫혔지만, execution-captured protocol hash와 manual 48건이 없어 8개 scenario 모두 `partial-automated-evidence`다. | protocol hash를 실행 중 기록한 새 run과 §6·§7 수동 48건을 같은 current indexed combined summary에 결합 | quality engineering | 2026-10-31 |

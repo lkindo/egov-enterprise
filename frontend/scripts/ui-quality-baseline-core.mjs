@@ -678,6 +678,19 @@ export function validateBaselineDockerStack({
   });
 }
 
+// 실행 매니페스트 해시는 실행 입력만 묶는다. 시나리오의 currentBaseline 과 최상위 executionBlockers 는 측정 결과·차단
+// 상태를 적는 장부라(실행기·계획은 읽지 않는다), 묶으면 측정을 마친 뒤 그 결과를 적는 순간 방금 만든 증거가 현재
+// 매니페스트와 어긋나 승격할 수 없다.
+export function executionScenarioManifestHash(manifest) {
+  const without = (value, key) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
+  return sha256(stableJson({
+    ...without(manifest, 'executionBlockers'),
+    scenarios: Array.isArray(manifest?.scenarios)
+      ? manifest.scenarios.map((scenario) => without(scenario, 'currentBaseline'))
+      : manifest?.scenarios,
+  }));
+}
+
 export function captureBaselineExecutionContract(readManifestFile) {
   let rawBytes;
   let manifest;
@@ -698,7 +711,7 @@ export function captureBaselineExecutionContract(readManifestFile) {
     plan,
     protocolPointer: manifest.protocol,
     manifestFileHash: sha256(rawBytes),
-    executionScenarioManifestHash: sha256(stableJson(manifest)),
+    executionScenarioManifestHash: executionScenarioManifestHash(manifest),
     executionPlanHash: sha256(stableJson(plan)),
   };
 }
