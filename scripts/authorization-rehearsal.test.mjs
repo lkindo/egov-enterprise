@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const overlay = 'docker-compose.authz-e2e.yml';
 const readiness = 'scripts/run-isolated-readiness.mjs';
+const releaseSmoke = 'scripts/run-isolated-release-smoke.mjs';
+const restoreDrill = 'scripts/restore-drill.mjs';
 const deploy = 'scripts/deploy.sh';
 const config = 'api-server/src/main/java/nuri/api/config/IsolatedAuthorizationRehearsalConfig.java';
 const testSupport = 'api-server/src/test/java/nuri/api/schema/AuthorizationCutoverTestSupport.java';
@@ -18,7 +20,7 @@ const jobs = new Map([
 ]);
 const defaults = ['docker-compose.yml', 'docker-compose.prod.yml',
   'api-server/src/main/resources/application.yml', 'api-server/src/main/resources/application-prod.yml'];
-const files = [...jobs.keys(), ...defaults, overlay, readiness, deploy, config, testSupport];
+const files = [...jobs.keys(), ...defaults, overlay, readiness, releaseSmoke, restoreDrill, deploy, config, testSupport];
 const read = () => new Map(files.map(file => [file, fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n')]));
 
 // Inspect the executable configuration paths, without starting Docker or accepting production state as fixture evidence.
@@ -54,6 +56,11 @@ function assertWiring(sources) {
   assert.match(runner, /DB_URL: `jdbc:postgresql:\/\/127\.0\.0\.1:\$\{port\}\/\$\{databaseName\}/);
   assert.match(runner, /function sql\(statement\) \{\s*assertOwned\(\);/);
   assert.match(runner, /if \(actual !== label\) throw new Error\('Disposable database ownership mismatch'\)/);
+  // 수동 도구도 같은 판정으로 정한다 — 상수로 고정하면 V1_0 생성물에서 target 2.99 로 멈추거나 V2 체인이 Contract 를 건너뛴다.
+  assert.match(sources.get(releaseSmoke), /^  const rehearsal = rehearsesAuthorizationContract\(ROOT\);$/m);
+  assert.match(sources.get(releaseSmoke), /createSmokeContext\(\{ runId, phase, images: runtimeImages, directory: folder, subnet: chooseSubnet\(\), rehearsal \}\)/);
+  assert.match(sources.get(restoreDrill), /^  const rehearsal = rehearsesAuthorizationMigrations\(migrations\);$/m);
+  assert.match(sources.get(restoreDrill), /^    migrateSyntheticSchema\(runtime, migrations, rehearsal\);$/m);
   const java = sources.get(config);
   assert.match(java, /@ConditionalOnProperty\(name = "nuri\.authorization\.isolated-cutover", havingValue = "true"\)/);
   assert.match(java, /!profiles\.equals\(Set\.of\("e2e"\)\)/);
@@ -76,7 +83,7 @@ function assertWiring(sources) {
   assert.doesNotMatch(sources.get(testSupport), /PermissionCodes\.CATALOG_VERSION/);
 }
 
-test('authorization cutover rehearsal is explicit in four CI jobs and isolated local readiness only', () => {
+test('authorization cutover rehearsal is explicit in four CI jobs and decided per migration chain by the isolated manual tools', () => {
   assertWiring(read());
 });
 
@@ -90,6 +97,8 @@ test('missing execution wiring, unsafe defaults and removed isolation checks are
     [deploy, s => s.replace('-f docker-compose.prod.yml', '-f docker-compose.authz-e2e.yml')],
     [readiness, s => s.replace('SPRING_|DB_|NURI_|', 'SPRING_|DB_|')],
     [readiness, s => s.replace('  assertOwned();', '  // ownership removed')],
+    [releaseSmoke, s => s.replace('const rehearsal = rehearsesAuthorizationContract(ROOT);', 'const rehearsal = true;')],
+    [restoreDrill, s => s.replace('rehearsesAuthorizationMigrations(migrations)', 'rehearsesAuthorizationMigrations(path.join(ROOT, DEFAULT_MIGRATIONS))')],
     [config, s => s.replace('!profiles.equals(Set.of("e2e"))', 'false')],
     [config, s => s.replace('!expected.equals(actual)', 'false')],
     [config, s => s.replace('.target("2.99")', '.target("latest")')],

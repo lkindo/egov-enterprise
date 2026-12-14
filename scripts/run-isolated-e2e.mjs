@@ -198,7 +198,11 @@ export function rehearsesAuthorizationContract(projectRoot) {
   if (!directories.length) throw fail('Flyway 마이그레이션 폴더를 찾지 못했다.');
   // 두 배치가 함께 있으면 어느 쪽이 앱의 체인인지 정할 수 없다 — 한쪽만 보고 다른 쪽의 V2 체인을 놓치지 않는다.
   if (directories.length > 1) throw fail('Flyway 마이그레이션 폴더가 둘이다(멀티모듈·단일모듈 배치가 함께 있다).');
-  const [directory] = directories;
+  return rehearsesAuthorizationMigrations(directories[0]);
+}
+
+/** 위 판정의 파일 이름 규칙. 마이그레이션 폴더를 직접 받는 도구(복원 훈련의 --migrations)는 실제로 적용할 폴더로 정한다. */
+export function rehearsesAuthorizationMigrations(directory) {
   const names = readdirSync(directory);
   const contract = names.some(name => /^V2_99__.+\.sql$/.test(name));
   const bundle = names.some(name => /^V1_0__.+\.sql$/.test(name));

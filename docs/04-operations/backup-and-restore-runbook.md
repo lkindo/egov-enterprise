@@ -551,7 +551,7 @@ docker run --rm --network none --user 0:0 --entrypoint sh \
 
 별도의 [`run-isolated-release-smoke.mjs`](../../scripts/run-isolated-release-smoke.mjs)는 로컬의 정확한 API/frontend 이미지 ID와 현재 소스 해시를 검사하고, `prod` API·frontend·edge를 통해 합성 첨부를 올린 뒤 소유한 tmpfs PostgreSQL과 전용 첨부 볼륨을 백업한다. 두 번째 새 DB·볼륨에 `pg_restore`·첨부 tar를 복원하고 동일 이미지의 로그인·세션·첨부 다운로드를 재검사한다. 성공 시에만 두 이미지 ID, source hash와 dirty 여부, 백업 해시, 범위·시간을 임시 `result.json`에 기록한다. 실행 명령과 이미지 준비 계약은 [CI 가이드](../03-guides/cicd-pipeline.md#릴리스-프런트엔드-런타임-인계)에 있다.
 
-기본 실행은 동일 버전 이미지와 합성 데이터의 설치·복구 경로다. 과거 릴리스 비교는 같은 실행기의 아래 모드로 수행한다. 폐기용 `e2e` bootstrap의 cutover 증거를 운영 승인·백업 원장으로 사용하지 않으며, 실제 운영 백업·보존·RTO/RPO는 아래 결정 경계를 따른다.
+기본 실행은 동일 버전 이미지와 합성 데이터의 설치·복구 경로다. 폐기용 bootstrap은 V2 체인에서 [권한 전환 절차](authorization-cutover-runbook.md)의 Contract를 리허설한 뒤 끝까지 올리고, 그 단계를 이미 마친 `V1_0` 기준선 번들로 시작하는 생성물에서는 리허설 없이 끝까지 올린다(격리 E2E 실행기와 같은 판정이며, 어느 쪽인지 정하지 못하면 컨테이너를 띄우기 전에 멈춘다). 과거 릴리스 비교는 같은 실행기의 아래 모드로 수행한다. 폐기용 `e2e` bootstrap의 cutover 증거를 운영 승인·백업 원장으로 사용하지 않으며, 실제 운영 백업·보존·RTO/RPO는 아래 결정 경계를 따른다.
 
 ### 이전 릴리스 → 현재 코드 → 이전 릴리스
 
@@ -576,9 +576,7 @@ node scripts/run-isolated-release-smoke.mjs --api-image sha256:<current-api-id> 
 owner/타인/익명/관리자 권한과 다운로드 해시·첨부 연결·동일 키 복호화·잘못된 키 거부를 확인한다.
 writer를 중지한 **업그레이드 전 DB dump와 첨부 tar 한 세트**를 복구 지점으로 삼는다. 백업 뒤의 합성 변경 1건은 복원 결과에서 제외돼야 한다.
 
-현재 이미지의 폐기용 bootstrap이 마이그레이션을 끝까지 적용한 뒤 production 앱을 기동한다. 원본 저장소의 V2 체인에서는 그 사이에
-[권한 전환 절차](authorization-cutover-runbook.md)의 Contract를 리허설하고, 그 단계를 이미 마친 `V1_0` 기준선 번들로 시작하는 생성물에서는
-리허설을 켜지 않는다(격리 E2E 실행기와 같은 판정이며, 어느 쪽인지 정하지 못하면 컨테이너를 띄우기 전에 멈춘다).
+현재 이미지의 폐기용 bootstrap이 [권한 전환 절차](authorization-cutover-runbook.md)의 Contract를 적용한 뒤 production 앱을 기동한다.
 업무 값·첨부·핵심 PK/unique/FK·권한을 비교하고, `rrno`→`user_enrrno`의 암호문 바이트와 실제 packaged converter를 확인한다.
 구 버전 복원은 같은 업그레이드 전 백업과 원본 구 이미지로 별도의 새 DB·볼륨에서 수행한다. 앱 기동 전에 모든 테이블 행수와 제약 정의를 비교하고
 주요 API·첨부·암호화를 다시 확인한다. 현재 스키마 위에 구 JAR만 띄우는 downgrade는 이 절차에 포함되지 않는다.

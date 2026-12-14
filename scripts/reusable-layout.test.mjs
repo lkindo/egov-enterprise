@@ -151,7 +151,8 @@ test('the generated rehearsal overlay drops the cutover opt-in only for a V1_0 b
   // 함수만 시험하면 생성기가 부르지 않아도 초록이다. main 은 DB 번들을 깐 뒤, 거버넌스가 해시를 재기 전에 투영한다.
   const generator = readFileSync(join(resolve(import.meta.dirname, '..'), 'scripts/generate-reusable-base-source.mjs'), 'utf8');
   const main = generator.indexOf('async function main');
-  const order = ['installDatabaseBundle(output, dbBundle);', 'projectRehearsalOverlay(output);', 'projectReusableGovernance({']
-    .map(call => generator.indexOf(call, main));
+  // 줄 머리에 묶는다 — 주석으로 막은 호출(`// projectRehearsalOverlay(output);`)은 찾지 못해 붉다.
+  const order = [/^  installDatabaseBundle\(output, dbBundle\);\r?$/m, /^  projectRehearsalOverlay\(output\);\r?$/m, /^  const governance = projectReusableGovernance\(\{/m]
+    .map(call => { const found = call.exec(generator.slice(main)); return found ? main + found.index : -1; });
   assert.ok(main > 0 && order.every((index, at) => index > main && (at === 0 || order[at - 1] < index)), String(order));
 });
