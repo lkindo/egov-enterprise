@@ -1,6 +1,7 @@
 /** Fixed historical inputs for the existing isolated release smoke, never a deployment adapter. */
 import { createHash } from 'node:crypto';
 import { selectProductionBuildInputPaths } from '../frontend/scripts/ui-quality-baseline-core.mjs';
+import { parseCatFileBatch } from './git-cat-file-batch.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const fail = () => new Error('Isolated release smoke: historical release identity mismatch.');
@@ -29,17 +30,11 @@ export function captureHistoricalRelease(root, run) {
   const objects = new Map(rows.map(row => [row.path, row.object]));
   const bytes = run('git', ['cat-file', '--batch'], { cwd: root, binary: true,
     input: selected.map(file => objects.get(file)).join('\n') + '\n', maxBuffer: 256 * 1024 * 1024 });
-  let offset = 0;
-  const hashes = selected.map(file => {
-    const end = bytes.indexOf(10, offset);
-    const header = /^([a-f0-9]{40}) blob (\d+)$/u.exec(bytes.subarray(offset, end).toString('ascii'));
-    if (end < offset || !header || header[1] !== objects.get(file)) throw fail();
-    const size = Number(header[2]); offset = end + 1;
-    if (!Number.isSafeInteger(size) || size < 0 || offset + size >= bytes.length || bytes[offset + size] !== 10) throw fail();
-    const sha256 = digest(bytes.subarray(offset, offset + size)); offset += size + 1;
-    return { path: file, sha256 };
+  const entries = parseCatFileBatch(bytes, selected.length, fail);
+  const hashes = selected.map((file, index) => {
+    if (entries[index].type !== 'blob' || entries[index].object !== objects.get(file)) throw fail();
+    return { path: file, sha256: digest(entries[index].content) };
   });
-  if (offset !== bytes.length) throw fail();
   const migrations = hashes.filter(row => row.path.startsWith(SQL_PREFIX) && row.path.endsWith('.sql'));
   const sourceTreeSha256 = digest(hashes.map(row => `${row.path}:${row.sha256}`).join('\n'));
   if (sourceTreeSha256 !== HISTORICAL_RELEASE.sourceTreeSha256

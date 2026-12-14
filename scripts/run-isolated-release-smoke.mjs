@@ -7,7 +7,8 @@ import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFil
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { closedEnvironment, assertBuildTarget } from './run-isolated-e2e.mjs';
-import { createProductionBuildInputTreeHash } from '../frontend/scripts/ui-quality-baseline-core.mjs';
+import { createProductionBuildInputTreeHash, selectProductionBuildInputPaths } from '../frontend/scripts/ui-quality-baseline-core.mjs';
+import { parseCatFileBatch } from './git-cat-file-batch.mjs';
 import { captureHistoricalRelease, HISTORICAL_RELEASE, HISTORICAL_API_ENTRYPOINT, HISTORICAL_ARCHIVE_GIT_OPTIONS,
   validateHistoricalImages, validateHistoricalMigrations, compareHistoricalConstraints, compareHistoricalColumns, runHistoricalSmokeStages } from './historical-release-fixture.mjs';
 
@@ -49,19 +50,29 @@ export function captureReleaseSmokeSource(root = ROOT, run = smokeCommand) {
   const revision = run('git', ['rev-parse', 'HEAD'], { cwd: root });
   const dirty = run('git', ['status', '--porcelain', '--untracked-files=normal'], { cwd: root }).length > 0;
   if (!/^[a-f0-9]{40}$/u.test(revision)) throw failure('invalid source revision');
+  // Clean attested archives use Git blobs; checkout CRLF conversion must not redefine their identity.
+  // A dirty local build still identifies the actual worktree bytes, including untracked inputs.
+  const committed = dirty ? undefined : committedBlobs(root, revision, selectProductionBuildInputPaths(paths), run);
   const read = file => {
     const target = path.resolve(root, file);
     const relative = path.relative(root, target);
     if (outsideRoot(relative) || !lstatSync(target).isFile() || lstatSync(target).isSymbolicLink()) throw failure('unsafe source input');
     const physicalTarget = realpathSync(target);
     if (outsideRoot(path.relative(physicalRoot, physicalTarget))) throw failure('unsafe source input');
-    // Clean attested archives use Git blobs; checkout CRLF conversion must not redefine their identity.
-    // A dirty local build still identifies the actual worktree bytes, including untracked inputs.
-    return dirty ? readFileSync(physicalTarget)
-      : run('git', ['cat-file', 'blob', `${revision}:${file}`], { cwd: root, binary: true });
+    return dirty ? readFileSync(physicalTarget) : committed.get(file);
   };
   const sourceTreeSha256 = createProductionBuildInputTreeHash({ trackedPaths: paths, readCommittedFile: read });
   return { revision, dirty, sourceTreeSha256 };
+}
+
+// One `git cat-file --batch` reads every committed input: a process per file took minutes on Windows for ~3,000 files.
+function committedBlobs(root, revision, files, run) {
+  if (files.some(file => /[\r\n]/u.test(file))) throw failure('unsafe source input');
+  const output = run('git', ['cat-file', '--batch'], { cwd: root, binary: true, maxBuffer: 512 * 1024 * 1024,
+    input: files.map(file => `${revision}:${file}\n`).join('') });
+  const entries = parseCatFileBatch(output, files.length, () => failure('source capture failed'));
+  if (entries.some(entry => entry.type !== 'blob')) throw failure('unsafe source input');
+  return new Map(files.map((file, index) => [file, entries[index].content]));
 }
 
 function environment(entries) {

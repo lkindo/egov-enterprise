@@ -2229,7 +2229,7 @@ test('the job panel shows each stage and verification step with its time, and th
       timeline: timelineOf({ ...done, verify: { status: 'running', startedAt: started }, backend: { status: 'running', startedAt: started } }) });
     await gate();
     onProgress({ stage: 'verify', progress: 23, timeline: timelineOf({ ...done, verify: { status: 'failed', durationMs: 70_000 },
-      backend: { status: 'failed', durationMs: 55_000 }, typecheck: { status: 'skipped' }, lint: { status: 'skipped' }, build: { status: 'skipped' } }) });
+      backend: { status: 'failed', durationMs: 55_000 }, lint: { status: 'skipped' }, build: { status: 'skipped' } }) });
     throw verifyFailure('backend', ['> Task :compileJava FAILED']);
   } });
   await page.goto(launchUrl);
@@ -2243,13 +2243,13 @@ test('the job panel shows each stage and verification step with its time, and th
   await expect(list.locator(':scope > li[data-id="resolve"]')).toHaveText('구성 확인 · 완료 · 0.4초');
   await expect(list.locator(':scope > li[data-id="database"]')).toHaveText('PostgreSQL 스키마와 초기 데이터 생성 · 완료 · 27초');
   const steps = page.getByRole('list', { name: '검증 단계' });
-  await expect(steps.locator('li')).toHaveCount(7);
+  await expect(steps.locator('li')).toHaveCount(6);
   const backend = steps.locator('li[data-id="backend"]');
   await expect(backend).toHaveText(/^백엔드 컴파일·테스트 · 진행 중 · \d+(\.\d)?초$/);
   await expect(backend).toHaveAttribute('aria-current', 'step');
   await expect(list.locator(':scope > li[data-id="verify"]')).toHaveAttribute('aria-current', 'step');
-  await expect(steps.locator('li[data-id="typecheck"]')).toHaveText('타입 검사 · 대기');
-  await expect(page.locator('#job-message')).toHaveText('생성 프로젝트 검증 중 · 백엔드 컴파일·테스트 (4/7)');
+  await expect(steps.locator('li[data-id="lint"]')).toHaveText('린트 · 대기');
+  await expect(page.locator('#job-message')).toHaveText('생성 프로젝트 검증 중 · 백엔드 컴파일·테스트 (4/6)');
   await expect(page.locator('#job-elapsed')).toHaveText(/^경과 \d+(\.\d)?초 · 남은 시간은 같은 출력 구조·같은 데이터베이스로 끝까지 마친 기록이 3회 이상이면 알려 드립니다\(지금 1회\)$/);
   assert.equal(await page.locator('#job-elapsed').getAttribute('aria-live'), null, 'the ticking time is not announced');
   // 같은 작업의 다음 조회는 항목을 새로 만들지 않는다(화면 낭독기가 읽던 자리를 지킨다).

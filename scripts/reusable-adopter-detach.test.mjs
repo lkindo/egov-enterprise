@@ -29,16 +29,16 @@ function generatedProject(t) {
 }
 const review = root => JSON.parse(readFileSync(join(root, REVIEW), 'utf8'));
 
-test('일반 검증은 원본 결속 검사 없이 컴파일·하네스·스키마·프런트 타입·lint·빌드만 돈다', () => {
+test('일반 검증은 원본 결속 검사 없이 컴파일·하네스·스키마·프런트 lint·빌드(타입 검사 포함)만 돈다', () => {
   for (const layout of ['multi-module', 'single-module']) {
     const steps = verificationSteps(INDEPENDENT_SCOPE, layout);
-    assert.deepEqual(steps.map(step => step.id), ['backend', 'typecheck', 'lint', 'build'], layout);
+    assert.deepEqual(steps.map(step => step.id), ['backend', 'lint', 'build'], layout);
     assert.ok(steps[0].args.some(arg => arg.endsWith('harnessTest')) && steps[0].args.some(arg => arg.endsWith('schemaValidationTest')), layout);
     assert.ok(!steps.some(step => step.args.some(arg => /verify-reusable-governance|reusable-ui-governance|reusable-artifact-entrypoints/u.test(arg))), layout);
   }
   // 벤더 구성은 원본과 같은 벤더 통합·차등 경로를 쓴다.
   assert.deepEqual(verificationSteps(INDEPENDENT_SCOPE, 'multi-module', { vendor: 'oracle' }).map(step => step.id),
-    ['backend', 'backend', 'backend', 'typecheck', 'lint', 'build']);
+    ['backend', 'backend', 'backend', 'lint', 'build']);
 });
 
 test('해제는 승인 원장에 한 번만 기록하고 잠금과 나머지 승인 칸은 그대로 둔다', (t) => {

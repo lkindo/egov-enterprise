@@ -126,7 +126,7 @@ test('artifact full verification executes every actual stage and stops on any fa
   const commands = verificationCommands();
   assert.deepEqual(verificationCommands('backend'), commands.slice(0, 4));
   assert.deepEqual(verificationCommands('frontend'), [...commands.slice(0, 3), ...commands.slice(4)]);
-  assert.equal(commands.length, 7);
+  assert.equal(commands.length, 6);
   assert.deepEqual(commands.slice(0, 3), verificationCommands('contracts'));
   assert.ok(commands[3][1].includes(':api-server:harnessTest'));
   assert.ok(commands[3][1].includes(':api-server:schemaValidationTest'));
@@ -155,15 +155,15 @@ test('the verification report records each step and names the failed command wit
   const report = () => JSON.parse(readFileSync(join(root, 'build/reports/reusable-base/full.json'), 'utf8'));
   let called = 0;
   assert.throws(() => verifyReusableArtifact({ root, run: () => {
-    if (called++ === 4) throw Object.assign(new Error('tsc failed'), { exitCode: 3 });
-  } }), /tsc failed/);
+    if (called++ === 4) throw Object.assign(new Error('lint failed'), { exitCode: 3 });
+  } }), /lint failed/);
   const failed = report();
   assert.equal(failed.result, 'failed');
-  assert.deepEqual(failed.failure, { step: 'typecheck', command: commands[4].flat().join(' '), exitCode: 3, durationMs: failed.failure.durationMs });
+  assert.deepEqual(failed.failure, { step: 'lint', command: commands[4].flat().join(' '), exitCode: 3, durationMs: failed.failure.durationMs });
   assert.ok(Number.isInteger(failed.failure.durationMs) && failed.failure.durationMs >= 0);
   assert.deepEqual(failed.steps.map(step => [step.command, step.result]),
     [...commands.slice(0, 4).map(command => [command.flat().join(' '), 'passed']), [commands[4].flat().join(' '), 'failed']]);
-  assert.deepEqual(failed.steps.map(step => step.step), ['governance', 'ui-governance', 'entrypoints', 'backend', 'typecheck']);
+  assert.deepEqual(failed.steps.map(step => step.step), ['governance', 'ui-governance', 'entrypoints', 'backend', 'lint']);
   verifyReusableArtifact({ root, run: () => {} });
   const passed = report();
   assert.equal(passed.result, 'passed');
@@ -500,14 +500,13 @@ test('verification steps carry stable ids and still produce the exact command gr
     ['node', ['--test', 'scripts/reusable-artifact-entrypoints-contract.test.mjs']]];
   const backend = prefix => ['gradle', ['compileJava', 'compileTestJava', `${prefix}harnessTest`, `${prefix}schemaValidationTest`,
     '--no-daemon', '--warning-mode', 'fail', '--console=plain', '-Dfile.encoding=UTF-8']];
-  const frontend = [['pnpm', ['-C', 'frontend', 'run', 'type-check']], ['pnpm', ['-C', 'frontend', 'run', 'lint']],
-    ['pnpm', ['-C', 'frontend', 'run', 'build']]];
+  const frontend = [['pnpm', ['-C', 'frontend', 'run', 'lint']], ['pnpm', ['-C', 'frontend', 'run', 'build']]];
   for (const [layout, prefix] of [['multi-module', ':api-server:'], ['single-module', '']]) {
     assert.deepEqual(verificationCommands('full', layout), [...common, backend(prefix), ...frontend], layout);
     assert.deepEqual(verificationSteps('full', layout).map(step => step.id), [...VERIFICATION_STEP_IDS], layout);
   }
   assert.deepEqual(verificationSteps('contracts').map(step => step.id), ['governance', 'ui-governance', 'entrypoints']);
   assert.deepEqual(verificationSteps('backend').map(step => step.id), ['governance', 'ui-governance', 'entrypoints', 'backend']);
-  assert.deepEqual(verificationSteps('frontend').map(step => step.id), ['governance', 'ui-governance', 'entrypoints', 'typecheck', 'lint', 'build']);
+  assert.deepEqual(verificationSteps('frontend').map(step => step.id), ['governance', 'ui-governance', 'entrypoints', 'lint', 'build']);
   assert.ok(Object.isFrozen(VERIFICATION_STEP_IDS));
 });

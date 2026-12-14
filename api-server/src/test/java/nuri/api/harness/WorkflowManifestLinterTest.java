@@ -548,8 +548,7 @@ class WorkflowManifestLinterTest {
                   "--console=plain", "-Dfile.encoding=UTF-8"]]
                 """);
         JsonNode frontend = mapper.readTree("""
-                [["pnpm", ["-C", "frontend", "run", "type-check"]],
-                 ["pnpm", ["-C", "frontend", "run", "lint"]],
+                [["pnpm", ["-C", "frontend", "run", "lint"]],
                  ["pnpm", ["-C", "frontend", "run", "build"]]]
                 """);
         List<String> violations = new ArrayList<>();

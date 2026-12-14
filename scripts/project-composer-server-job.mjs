@@ -58,7 +58,7 @@ const TOOL_STAGES = Object.freeze({ git: 'resolve', docker: 'database', frontend
 const RECHECK_TOOLS = Object.freeze(['docker', 'frontend']);
 // 검증 단계 이름. 키는 검증기의 단계 id 와 같다(시험이 대조한다).
 export const VERIFY_STEP_LABELS = Object.freeze({ governance: '거버넌스 검증', 'ui-governance': '화면 거버넌스 계약', entrypoints: '진입점 계약',
-  backend: '백엔드 컴파일·테스트', typecheck: '타입 검사', lint: '린트', build: '프런트 빌드' });
+  backend: '백엔드 컴파일·테스트', lint: '린트', build: '프런트 빌드' });
 // 같은 원본·구성이면 대개 결과가 같은 단계는 다시 생성을 권하지 않는다. 백엔드·빌드는 메모리·네트워크 같은 환경 영향이 있다.
 const RETRYABLE_STEPS = Object.freeze(['backend', 'build']);
 /**

@@ -19,7 +19,7 @@ const running = () => timeline({ resolve: { status: 'passed', durationMs: 400 },
 test('progress keeps a well-formed timeline, names the verification step and its position, and never goes back', () => {
   const job = startJob({ id: 'j', requestId: 'r', recipe: {}, now: 10_000 });
   applyJobProgress(job, { stage: 'verify', progress: 33, timeline: running(), estimate: { runs: 3, remainingMs: 120_000, pendingMs: 100_000, running: { id: 'backend', typicalMs: 30_000 } } }, 80_000);
-  assert.equal(job.message, '생성 프로젝트 검증 중 · 백엔드 컴파일·테스트 (4/7)');
+  assert.equal(job.message, '생성 프로젝트 검증 중 · 백엔드 컴파일·테스트 (4/6)');
   assert.ok(job.estimate, 'a well-formed estimate is kept');
   assert.equal(job.progress, 33);
   applyJobProgress(job, { stage: 'verify', progress: 20, timeline: running() }, 81_000);
@@ -95,7 +95,7 @@ test('the closing failure event keeps the step sentence and drops the estimate w
   const closed = timeline({ ...Object.fromEntries(JOB_STAGES.map(id => [id, { status: 'skipped' }])), verify: { status: 'failed', durationMs: 9 },
     ...Object.fromEntries(VERIFICATION_STEP_IDS.map(id => [id, { status: 'skipped' }])), backend: { status: 'failed', durationMs: 5 } });
   applyJobProgress(job, { stage: 'verify', progress: 33, timeline: closed, estimate: { runs: 3, remainingMs: 0, pendingMs: 0, running: null } }, 2);
-  assert.equal(job.message, '생성 프로젝트 검증 중 · 백엔드 컴파일·테스트 (4/7)', 'the sentence does not fall back to the generic stage text');
+  assert.equal(job.message, '생성 프로젝트 검증 중 · 백엔드 컴파일·테스트 (4/6)', 'the sentence does not fall back to the generic stage text');
   assert.equal(jobView(job, 3).estimate, undefined, 'no remaining time once nothing is left');
   assert.equal(jobView(job, 3).timeline.steps.find(step => step.id === 'backend').status, 'failed');
 });
