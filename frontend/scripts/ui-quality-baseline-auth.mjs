@@ -25,14 +25,19 @@ export async function authenticateBaseline({
   if (typeof id !== 'string' || !id || typeof secret !== 'string' || !secret) {
     throw new Error('baseline authentication credentials are missing');
   }
-  const context = await createRequestContext();
   const authDirectory = path.join(root, 'frontend', 'playwright', '.auth');
-  try {
-    await authenticate(context, id, secret, path.join(authDirectory, 'admin.json'), verifyTarget);
-    await authenticate(context, TEST_CREDENTIALS.user.id, TEST_CREDENTIALS.user.password,
-      path.join(authDirectory, 'user.json'), verifyTarget);
-  } finally {
-    await context.dispose();
+  // 계정마다 새 요청 문맥을 쓴다. 한 문맥을 이어 쓰면 앞 로그인 응답의 refreshToken 쿠키가 다음 로그인에 실리고,
+  // API 는 쿠키 자격을 실은 쓰기를 CSRF 토큰 없이 거부한다(CredentialCookieCsrfPolicy).
+  for (const [accountId, accountSecret, fileName] of [
+    [id, secret, 'admin.json'],
+    [TEST_CREDENTIALS.user.id, TEST_CREDENTIALS.user.password, 'user.json'],
+  ]) {
+    const context = await createRequestContext();
+    try {
+      await authenticate(context, accountId, accountSecret, path.join(authDirectory, fileName), verifyTarget);
+    } finally {
+      await context.dispose();
+    }
   }
 }
 

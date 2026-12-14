@@ -663,24 +663,33 @@ test('authentication child writes both private states at the frontend path indep
   const fixture = createFixture();
   const executor = fakeExecutor();
   const posts = [];
-  let disposed = false;
+  let contexts = 0;
+  let disposed = 0;
   await authenticateBaseline({ environment: authenticationEnvironment(fixture), root: fixture.repositoryRoot }, {
     executeCommand: executor.execute,
-    createRequestContext: async () => ({
-      post: async (url, options) => {
-        posts.push({ url, options, verificationCount: executor.calls.filter(call => call.command === 'docker' && call.args[0] === 'inspect').length });
-        return { ok: () => true, json: async () => ({ data: { accessToken: 'synthetic-access' } }),
-          headers: () => ({ 'set-cookie': 'refreshToken=synthetic-refresh; HttpOnly; SameSite=Strict' }) };
-      },
-      dispose: async () => { disposed = true; },
-    }),
+    createRequestContext: async () => {
+      contexts += 1;
+      // 실제 문맥처럼 앞 응답의 refreshToken 쿠키를 다음 요청에 싣고, API 는 그 쓰기를 CSRF 토큰 없이 403 으로 거부한다.
+      let carriesCredentialCookie = false;
+      return {
+        post: async (url, options) => {
+          posts.push({ url, options, verificationCount: executor.calls.filter(call => call.command === 'docker' && call.args[0] === 'inspect').length });
+          if (carriesCredentialCookie) return { ok: () => false, status: () => 403 };
+          carriesCredentialCookie = true;
+          return { ok: () => true, json: async () => ({ data: { accessToken: 'synthetic-access' } }),
+            headers: () => ({ 'set-cookie': 'refreshToken=synthetic-refresh; HttpOnly; SameSite=Strict' }) };
+        },
+        dispose: async () => { disposed += 1; },
+      };
+    },
   });
   assert.equal(posts.length, 2);
+  assert.equal(contexts, 2, 'each account must log in from a fresh request context without the previous credential cookie');
   assert.deepEqual(posts.map(post => post.url), Array(2).fill(`http://127.0.0.1:${API_PORT}/api/v1/auth/login`));
   assert.ok(posts.every(post => post.options.maxRedirects === 0));
   assert.deepEqual(posts.map(post => post.verificationCount), [4, 6]);
   assert.equal(posts[0].options.data.userId, executionEnvironment().UI_BASELINE_ADMIN_ID);
-  assert.equal(disposed, true);
+  assert.equal(disposed, 2);
   for (const actor of ['admin', 'user']) {
     const state = JSON.parse(readFileSync(path.join(fixture.repositoryRoot, 'frontend/playwright/.auth', `${actor}.json`), 'utf8'));
     assert.equal(state.origins[0].origin, `http://127.0.0.1:${WEB_PORT}`);
