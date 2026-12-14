@@ -457,9 +457,10 @@ dependencyCheck {
 ### Gradle 캐싱
 
 - **위치**: GitHub Actions 캐시 + 로컬 `.gradle`
-- **구성**: `setup-gradle`은 검토 핀 원장(`REVIEWED_ACTION_PINS`, [필수 체크 계약](../../scripts/required-checks-contract.mjs))의 v6.4.0 commit과 `cache-provider: basic`을 명시한다. 캐시 제공 방식 변경은 테스트 생략 승인이 아니며 Gradle task 입력과 필수 실패 판정은 유지한다.
+- **구성**: `setup-gradle`은 검토 핀 원장(`REVIEWED_ACTION_PINS`, [필수 체크 계약](../../scripts/required-checks-contract.mjs))의 v6.4.1 commit과 `cache-provider: basic`을 명시한다. 캐시 제공 방식 변경은 테스트 생략 승인이 아니며 Gradle task 입력과 필수 실패 판정은 유지한다.
 - **저장 책임**: upstream CI는 backend 하나만 저장하고, backend가 명시적으로 false인 이관 전용 실행에서만 migration이 저장한다. 재사용·PIT·별도 이관 점검·의존성 감사·릴리스·재사용 생성물 야간 시험은 읽기 전용이다. 생성된 독립 제품은 자체 단일 writer를 유지한다. 캐시 miss에 따른 다운로드는 정상 동작이며 실패 경고를 숨기지 않는다. 읽기 전용 PIT 잡이 받는 외부 의존성(PIT 런처·컴파일·시험·testFixtures 컴파일 classpath)은 그 실행의 writer(backend-scope, 이관 전용 실행이면 migration-test-scope 0번 샤드)가 `resolvePitDependencies` 로 받아 둔다(2026-10-24, Maven Central 429·403 대응 — 해석만 하고 재시도하지 않는다). 새 키는 첫 writer 가 저장한 뒤 다시 저장되지 않으므로 두 writer 가 모두 받는다. 이관 전용 실행의 0번 샤드는 온라인 모듈의 의존성까지 받으므로, 원격 일시 장애(429·403)면 그 샤드를 거쳐 required `backend-build` 가 붉을 수 있다 — 실패한 잡만 다시 돌린다.
-- **키·입력**: `setup-gradle` action의 캐시 구성과 Gradle task 입력 계약을 따른다. wrapper·build 파일 두 개만으로 전체 캐시 키를 설명하지 않는다. basic 제공자는 `*.gradle` 등의 해시가 키이고 같은 키는 다시 저장하지 않으므로, 캐시 내용을 바꾸는 변경은 build 파일을 바꿔야 효과가 난다.
+- **키·입력** — `setup-gradle`의 basic 캐시는 Gradle 빌드 파일 등 입력 해시가 같은 키를 복원한다. 같은 키는 다시 저장하지 않으므로 저장 내용을 바꾸려면 빌드 입력 변경으로 새 키가 필요하다. [CI](../../.github/workflows/ci.yml)의 Linux x64 잡에서 `setup-gradle` 뒤에도 `caches`와 `wrapper`가 모두 없으면 같은 플랫폼의 이전 키로 한 번 더 조회한다. 두 경로의 순서와 절대 경로가 basic의 캐시 버전과 맞아야 하므로 핀을 올릴 때 함께 대조한다.
+- 이전 키에서 복원한 내용은 임시 디렉터리로 옮긴다. 복원에 성공한 경우에만 [Gradle 의존성](https://docs.gradle.org/current/userguide/dependency_caching.html#sec:cache-copy) 중 `modules-2`를 다시 사용하며 잠금 파일, `gc.properties`, 배포본과 빌드 결과는 넘기지 않는다. 사용하지 않는 의존성의 누적을 막기 위해 이전 키의 `modules-2`가 512 MiB를 넘거나 두 키가 모두 없으면 정상 다운로드한다. 새 키 저장은 기존 writer가 맡는다.
 - **OpenAPI 경로**는 API 문서를 내보내는 시험(다중 모듈의 `:api-server:test`, 단일 모듈의 `:test`)에만 `-Dopenapi.export.path`로 전달한다. main의 캐시 우회 검사 뒤 다른 입력이 같으면 같은 잡의 온라인 빌드에서 `:foundation:test`는 `UP-TO-DATE`가 된다.
 - **효과 확인**: 캐시 hit 여부와 실행 시간은 대상 workflow run에서 확인한다. 과거 측정치를 현재 성능 보장으로 사용하지 않는다.
 
