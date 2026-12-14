@@ -158,6 +158,7 @@ frontend/next-env.d.ts
   writeFixtureFile(root, 'frontend/package.json', '{"scripts":{"build":"true"}}\n');
   writeFixtureFile(root, 'frontend/pnpm-lock.yaml', 'lockfileVersion: 9\n');
   writeFixtureFile(root, 'frontend/patches/fixture@1.0.0.patch', 'diff --git a/index.js b/index.js\n');
+  writeFixtureFile(root, 'frontend/messages/ko.json', '{"common":{}}\n');
   writeFixtureFile(root, 'frontend/next.config.ts', 'export default {};\n');
   writeFixtureFile(root, 'frontend/postcss.config.mjs', 'export default {};\n');
   writeFixtureFile(root, 'frontend/tsconfig.json', '{}\n');
@@ -404,6 +405,19 @@ test('a pnpm dependency patch is a production build input: git lookups, selectio
   assert.notEqual(hashWith('diff --git a/lib/utils/event.js\n+pagehide\n'), hashWith('diff --git a/lib/utils/event.js\n+unload\n'));
 });
 
+test('i18n message catalogs are a production build input: git lookups, selection and the tree hash all see them', () => {
+  // src/i18n/messages.ts 가 import 하는 번역 파일은 운영 번들에 들어간다. 빌드 입력 목록이 이 경로를 빼면 번역만 고친 작업 트리가
+  // 깨끗하다고 판정되고 같은 빌드 입력 해시를 받으며, 기준선 빌드 문맥에는 파일이 없어 next build 가 모듈을 찾지 못한다.
+  const catalog = 'frontend/messages/ko.json';
+  assert.ok(PRODUCTION_BUILD_INPUT_PATHS.includes('frontend/messages'));
+  assert.ok(selectProductionBuildInputPaths([...REQUIRED_PRODUCTION_BUILD_INPUT_FILES, catalog]).includes(catalog));
+  const hashWith = catalogBytes => createProductionBuildInputTreeHash({
+    trackedPaths: [...REQUIRED_PRODUCTION_BUILD_INPUT_FILES, catalog],
+    readCommittedFile: file => Buffer.from(file === catalog ? catalogBytes : `fixture ${file}\n`),
+  });
+  assert.notEqual(hashWith('{"common":{"save":"저장"}}\n'), hashWith('{"common":{"save":"저장하기"}}\n'));
+});
+
 test('clean committed archives exclude ignored host config and generated sources without reading them', () => {
   const { root, buildSha, ignoredPaths } = createGitFixture();
   const outputDirectory = temporaryDirectory('egov-r13-context-output-');
@@ -427,6 +441,7 @@ test('clean committed archives exclude ignored host config and generated sources
   assert.ok(frontendEntries.includes('src/page.ts'));
   assert.ok(frontendEntries.includes('scripts/validate-api-build-urls.mjs'));
   assert.ok(frontendEntries.includes('patches/fixture@1.0.0.patch'), 'Dockerfile 이 설치 전에 복사하는 패치가 이미지 문맥에 있어야 한다');
+  assert.ok(frontendEntries.includes('messages/ko.json'), '운영 번들이 import 하는 번역 파일이 이미지 문맥에 있어야 한다');
   assert.ok(!frontendEntries.includes('e2e/not-production.spec.ts'));
   for (const ignoredPath of ignoredPaths) {
     assert.ok(!rootEntries.includes(ignoredPath), `${ignoredPath} entered root context`);
