@@ -192,6 +192,37 @@ test('the docs index drops only the rows that introduce a removed document', () 
   }
 });
 
+// ADR 색인은 생성물에서 빠진 ADR 을 소개하는 행째 지운다. 남는 ADR 의 행이 빠진 ADR 을 언급하면 그 링크만 글자로 바꾼다.
+test('the ADR index drops the rows of ADRs removed from the generated product', () => {
+  const index = [
+    '# ADR',
+    '',
+    '| ADR | 결정 | 상태 |',
+    '|---|---|---|',
+    '| [ADR-0001](ADR-0001-kept.md) | 남는다 | Accepted — 일부 [ADR-0002](ADR-0002-gone.md)로 대체 |',
+    '| [ADR-0002](ADR-0002-gone.md) | 원본 전용 도구 | Accepted |',
+    '',
+  ].join('\n');
+  const root = artifact({
+    'docs/02-architecture/decisions/README.md': index,
+    'docs/02-architecture/decisions/ADR-0001-kept.md': '# ADR-0001\n',
+  });
+  try {
+    const summary = projectGeneratedDocs(root);
+    assert.equal(read(root, 'docs/02-architecture/decisions/README.md'), [
+      '# ADR',
+      '',
+      '| ADR | 결정 | 상태 |',
+      '|---|---|---|',
+      '| [ADR-0001](ADR-0001-kept.md) | 남는다 | Accepted — 일부 ADR-0002로 대체 |',
+      '',
+    ].join('\n'));
+    assert.equal(summary.droppedIndexRows, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('generation stops when a kept document still has a broken link it cannot rewrite', () => {
   // 생성기가 다시 쓰는 공용 메모리는 고치지 않는다 — 끊긴 링크가 있으면 투영을 고쳐야 하므로 멈추고 고칠 곳을 알린다.
   const memory = artifact({

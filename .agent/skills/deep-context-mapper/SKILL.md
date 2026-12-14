@@ -40,7 +40,7 @@ Map out the module boundary relationships to understand data flows.
 * **business-core module**: Reusable administration/domain core.
 * **business-app module**: Project-specific entities, repositories, providers, and services.
 * **api-server module**: REST controllers, security configuration, and OpenAPI exposure.
-* **migration-tool module**: Optional offline legacy-data migration CLI.
+* **migration-tool module**: Optional offline legacy-data migration CLI. 원본 저장소에만 있다 — 생성 프로젝트에서는 빠진다(ADR-0062).
 * **frontend module**: Next.js Server Components, proxy/API clients, and Playwright E2E suites.
 
 ### Phase 2: DB Standard Word Governance (SSOT)

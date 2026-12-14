@@ -34,6 +34,7 @@ function inputs(overrides = {}) {
     entityTableCount: 1,
     catalogError: null,
     projectedHarness: false,
+    dispositionContract: true,
     ...overrides,
   };
 }
@@ -62,6 +63,10 @@ test('카탈로그를 적재하지 못하면 그 실패를 빠진 지점으로, 
   const report = evaluateRegistration(inputs({ catalogError: 'unknown area', controllers: {} }));
   assert.deepEqual(missing(report), ['composer-catalog']);
   assert.equal(report.points.find((entry) => entry.id === 'controllers').status, 'review');
+  // 생성물에는 카탈로그가 읽는 원본 증거(V2 마이그레이션 등)가 없어 적재가 늘 실패한다 — 빠진 지점으로 세면 점검기가 늘 실패로 끝난다.
+  const generated = evaluateRegistration(inputs({ catalogError: 'ENOENT: V2_69__board_post_bigint_identity.sql', projectedHarness: true }));
+  assert.deepEqual(missing(generated), []);
+  assert.equal(generated.points.find((entry) => entry.id === 'composer-catalog').status, 'info');
   assert.ok(!evaluateRegistration(inputs({ controllers: {}, feature: { id: 'probe', backend: { frontendOnly: true }, owns: { tables: [], routes: [], permissionDomains: [] } } }))
     .points.some((entry) => entry.id === 'controllers'));
 });
@@ -98,6 +103,11 @@ test('IA 처분 행은 판정하지 않고 처분 계약을 가리킨다(승인 
   assert.deepEqual(disposition.map((entry) => [entry.id, entry.status]), [['disposition', 'review']]);
   assert.equal(disposition[0].path, 'scripts/ui-navigation-disposition-contract.test.mjs');
   assert.match(disposition[0].detail, /owner PR 리뷰/u);
+});
+
+test('처분 계약이 없는 프로젝트(재사용 생성물)에서는 없는 시험을 가리키지 않는다', () => {
+  const report = evaluateRegistration(inputs({ dispositionContract: false }));
+  assert.deepEqual(report.points.filter((entry) => entry.id.startsWith('disposition')), []);
 });
 
 test('정확 라우트로 선언한 접두는 그 화면 하나만 덮는다', () => {
