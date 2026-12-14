@@ -48,8 +48,8 @@ function assertWiring(sources) {
   const runner = sources.get(readiness);
   assert.match(runner, /const databaseName = 'authz_e2e_readiness'/);
   assert.match(runner, /SPRING_PROFILES_ACTIVE: 'e2e'/);
-  assert.match(runner, /NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true'/);
-  assert.match(runner, /NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE'/);
+  assert.match(runner, /^const rehearsal = rehearsesAuthorizationContract\(root\);$/m);
+  assert.match(runner, /\.\.\.\(rehearsal \? \{ NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true', NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE' \} : \{\}\)/);
   assert.match(runner, /\.filter\(\(\[key\]\) => !\/\^\(SPRING_\|DB_\|NURI_\|/);
   assert.match(runner, /DB_URL: `jdbc:postgresql:\/\/127\.0\.0\.1:\$\{port\}\/\$\{databaseName\}/);
   assert.match(runner, /function sql\(statement\) \{\s*assertOwned\(\);/);

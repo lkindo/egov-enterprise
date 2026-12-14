@@ -28,6 +28,7 @@ import {
   createBaselineDockerInspectInvocation,
   validateBaselineDockerStack,
 } from '../frontend/scripts/ui-quality-baseline-core.mjs';
+import { rehearsesAuthorizationContract } from './run-isolated-e2e.mjs';
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const defaultRepositoryRoot = path.resolve(scriptDirectory, '..');
@@ -314,7 +315,7 @@ export function createBaselineComposeSpecification({
   });
 }
 
-function createClosedComposeEnvironment({ sourceEnvironment, webOrigin }) {
+function createClosedComposeEnvironment({ sourceEnvironment, webOrigin, rehearsal }) {
   const { databaseName, databaseUser } = normalizedDatabaseIdentity(sourceEnvironment);
   const databasePassword = requireExecutionSecret(sourceEnvironment, 'UI_BASELINE_DB_PASSWORD');
   // ADR-0060 2차: 서명 비밀(JWT_SECRET)은 걷었다 — 회차별 ES256 키쌍만 쓴다.
@@ -337,10 +338,13 @@ function createClosedComposeEnvironment({ sourceEnvironment, webOrigin }) {
     SPRING_DATASOURCE_PASSWORD: databasePassword,
     SPRING_JPA_HIBERNATE_DDL_AUTO: 'validate',
     SPRING_FLYWAY_LOCATIONS: 'classpath:db/migration,classpath:db/seed-dev',
-    // Fresh disposable DBs must run the reviewed Contract before later migrations and content-editor fixtures.
+    // A fresh V2-chain DB must run the reviewed Contract before later migrations and content-editor fixtures. A V1_0
+    // baseline bundle already contains the Contract and has no 2.99 target, so the opt-in stays unset there.
     SPRING_PROFILES_ACTIVE: 'e2e',
-    NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true',
-    NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE',
+    ...(rehearsal ? {
+      NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true',
+      NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE',
+    } : {}),
     CORS_ALLOWED_ORIGINS: webOrigin,
     JWT_SIGNING_ACTIVE_KID: jwtKid,
     JWT_SIGNING_KEYS_JSON: jwtSigningKeysJson,
@@ -923,7 +927,11 @@ export function launchAttestedBaseline(input = {}, {
   const identity = createRunIdentity(randomBytes);
   const webOrigin = `http://127.0.0.1:${input.webPort}`;
   const apiOrigin = `http://127.0.0.1:${input.apiPort}`;
-  const composeEnvironment = createClosedComposeEnvironment({ sourceEnvironment, webOrigin });
+  const composeEnvironment = createClosedComposeEnvironment({
+    sourceEnvironment,
+    webOrigin,
+    rehearsal: rehearsesAuthorizationContract(repositoryRoot),
+  });
   const runtime = prepareRuntimeDirectory(
     repositoryRoot,
     path.resolve(runtimeRootFrom(input)),

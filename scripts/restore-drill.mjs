@@ -21,7 +21,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { closeSync, constants as fsConstants, createReadStream, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closedEnvironment } from './run-isolated-e2e.mjs';
+import { closedEnvironment, rehearsesAuthorizationContract } from './run-isolated-e2e.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const RUNBOOK = 'docs/04-operations/backup-and-restore-runbook.md';
@@ -597,17 +597,14 @@ function stampOf(date) {
   return date.toISOString().replace(/[-:]/gu, '').replace(/\.\d{3}Z$/u, 'Z');
 }
 
-/** 현재 스키마의 합성 백업 세트 — 런북 §2 와 같은 파일·형식. 인가 Contract 는 격리 리허설과 같은 순서로 적용한다. */
-export async function buildSyntheticBackup({ target, migrations = path.join(ROOT, DEFAULT_MIGRATIONS), verbose = false }) {
-  const output = path.resolve(target);
-  if (existsSync(output)) throw fail('--synthetic-backup 대상이 이미 있다 — 덮어쓰지 않는다');
-  const parent = path.dirname(output);
-  if (!lstatSync(parent, { throwIfNoEntry: false })?.isDirectory()) throw fail('--synthetic-backup 의 상위 디렉터리가 없다');
-  const postgres = postgresImage(readFileSync(path.join(ROOT, COMPOSE_BASE), 'utf8'));
-  const runtime = createRuntime({ postgres, verbose });
-  const staging = mkdtempSync(path.join(parent, `.${path.basename(output)}.tmp-`));
-  try {
-    await runtime.start();
+/**
+ * 합성 백업의 스키마. V2 체인은 인가 Contract 를 격리 리허설과 같은 순서(target 2.99 → Contract → 나머지)로 적용한다.
+ * V1_0 기준선 번들로 시작하는 생성물은 Contract 까지 마친 스키마라 그 버전이 없고 바로 끝까지 올린다 — rehearsal 은
+ * 격리 E2E 실행기와 같은 판정(rehearsesAuthorizationContract)으로 호출자가 정한다.
+ */
+export function migrateSyntheticSchema(runtime, migrations, rehearsal) {
+  if (typeof rehearsal !== 'boolean') throw fail('권한 전환 리허설 여부가 정해지지 않았다');
+  if (rehearsal) {
     runtime.flyway(migrations, ['-target=2.99', 'migrate']);
     const legacy = runtime.psql(`SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'
       AND table_name IN ('tb_user_authrt_map','tb_authrt_role_map','tb_menu_crt_dtl','tb_role_prgrm_map','tb_role_hierarchy','tb_role_info');`).trim();
@@ -621,7 +618,24 @@ export async function buildSyntheticBackup({ target, migrations = path.join(ROOT
         set_config('app.authorization_catalog_version', '${versions[0]}', false);
 ${readFileSync(path.join(ROOT, AUTHORIZATION_CONTRACT), 'utf8')}`);
     }
-    runtime.flyway(migrations, ['migrate']);
+  }
+  runtime.flyway(migrations, ['migrate']);
+}
+
+/** 현재 스키마의 합성 백업 세트 — 런북 §2 와 같은 파일·형식. 스키마는 migrateSyntheticSchema 가 만든다. */
+export async function buildSyntheticBackup({ target, migrations = path.join(ROOT, DEFAULT_MIGRATIONS), verbose = false }) {
+  const output = path.resolve(target);
+  if (existsSync(output)) throw fail('--synthetic-backup 대상이 이미 있다 — 덮어쓰지 않는다');
+  const parent = path.dirname(output);
+  if (!lstatSync(parent, { throwIfNoEntry: false })?.isDirectory()) throw fail('--synthetic-backup 의 상위 디렉터리가 없다');
+  // 컨테이너를 띄우기 전에 정한다 — 정하지 못하면 자원을 만들지 않고 멈춘다.
+  const rehearsal = rehearsesAuthorizationContract(ROOT);
+  const postgres = postgresImage(readFileSync(path.join(ROOT, COMPOSE_BASE), 'utf8'));
+  const runtime = createRuntime({ postgres, verbose });
+  const staging = mkdtempSync(path.join(parent, `.${path.basename(output)}.tmp-`));
+  try {
+    await runtime.start();
+    migrateSyntheticSchema(runtime, migrations, rehearsal);
     const masters = runtime.psql(`INSERT INTO tb_file_master (use_yn) VALUES ('Y'), ('Y') RETURNING atch_file_sn;`)
       .split(/\r?\n/u).filter(Boolean);
     if (masters.length !== 2 || masters.some(value => !/^\d+$/u.test(value))) throw fail('합성 첨부 마스터를 만들지 못했다');

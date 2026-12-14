@@ -42,6 +42,7 @@ import { buildProjectionLedger, writeProjectionLedger } from './reusable-project
 import { assertFrontendToolchain, regenerateContractTypes, writeProjectedApiDocs } from './reusable-contract-projection.mjs';
 import { assertContractReferencesSurvive } from './reusable-contract-references.mjs';
 import { ensureQueued } from './heavy-run-queue.mjs';
+import { rehearsesAuthorizationContract } from './run-isolated-e2e.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const OUTPUT_ROOT = join(ROOT, 'build', 'reusable-base', 'source');
@@ -83,6 +84,25 @@ function safeOutputPath(requested, profile, shortSha, layout) {
   const physical = relative(realpathSync(ROOT), realpathSync(ancestor));
   if (physical === '..' || physical.startsWith(`..${sep}`) || isAbsolute(physical)) fail('산출물 물리 경로가 workspace 밖이다.');
   return output;
+}
+
+const REHEARSAL_OVERLAY = 'docker-compose.authz-e2e.yml';
+const REHEARSAL_OPT_IN = /^( +)NURI_AUTHORIZATION_ISOLATED_CUTOVER: "true"(\r?\n)\1NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: CONFIRMED_DISPOSABLE_AUTHZ_DATABASE\r?\n/gm;
+
+/**
+ * 생성물은 V1_0 기준선 번들로 시작해 권한 전환 리허설의 target 2.99 가 없다 — 리허설 오버레이를 그대로 실으면 API 가
+ * 'No migration with a target version 2.99' 로 멈춘다. 격리 실행기들과 같은 판정(rehearsesAuthorizationContract)이 리허설하지
+ * 않는다고 하면 opt-in 두 줄을 그 사실을 밝히는 주석 한 줄로 바꾼다. 벤더 생성물은 오버레이를 이미 걷었다.
+ */
+export function projectRehearsalOverlay(output) {
+  const file = join(output, REHEARSAL_OVERLAY);
+  const source = readTextIfPresent(file);
+  if (source === undefined || rehearsesAuthorizationContract(output)) return false;
+  const matches = [...source.matchAll(REHEARSAL_OPT_IN)];
+  if (matches.length !== 1) fail(`${REHEARSAL_OVERLAY}: 권한 전환 리허설 opt-in 두 줄을 정확히 한 번 찾지 못했다(${matches.length}회).`);
+  writeFileSync(file, source.replace(REHEARSAL_OPT_IN, (_, indent, eol) =>
+    `${indent}# V1_0 기준선 번들은 인가 Contract 까지 마친 스키마라 권한 전환 리허설(target 2.99)을 켜지 않는다.${eol}`));
+  return true;
 }
 
 export function installReusableVerification(output, layout = 'multi-module', { upstreamPackageJson } = {}) {
@@ -293,6 +313,7 @@ async function main() {
   //   밝히며 멈춘다. 정밀 점검이 같은 판정으로 미리 막는다(사라질 이름은 예측과 다시 만든 파일의 차이가 같아야 한다).
   const contractReferences = assertContractReferencesSurvive({ sourceRoot: ROOT, output, projection: apiDocs, files: copiedFiles });
   installDatabaseBundle(output, dbBundle);
+  projectRehearsalOverlay(output);
   const zdmWaivers = pruneZeroDowntimeWaivers(output);
   const projectedModules = writeProjectedModules(output, modules, composition, activeCompositionEntry(modules, composition, profile, java));
   installReusableVerification(output, args.layout, { upstreamPackageJson });

@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url';
 import {
   BACKUP_SET_FILES, CHECKSUM_FILE, CORE_TABLES, DEFAULT_MIGRATIONS, DRILL_CHECKS, LEDGER_FUNCTION, RESTORE_FLAGS, RUNBOOK,
   SCHEMA_VERSION_SQL, TABLE_COUNT_SQL, compareAttachments, compareTableCounts, flywayOrder, judgeAuditLedger,
-  parseChecksums, parseFileListing, parseLedgerTriggers, parseManifest, parseTableCounts, postgresImage, readMigrations,
-  resultPath, runbookDrillChecks,
+  migrateSyntheticSchema, parseChecksums, parseFileListing, parseLedgerTriggers, parseManifest, parseTableCounts, postgresImage,
+  readMigrations, resultPath, runbookDrillChecks,
 } from './restore-drill.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,6 +33,22 @@ test('런북 §5.1 의 확인 항목 표가 훈련 도구가 실제로 실행하
   const withoutRow = runbook.replace(/^\| `audit-ledger` \|.*\n/mu, '');
   assert.deepEqual(checkListDrift(runbookDrillChecks(withoutRow), DRILL_CHECKS).onlyTool, ['audit-ledger']);
   assert.deepEqual(runbookDrillChecks('# 표 없음\n'), []);
+});
+
+test('합성 백업 스키마는 V2 체인에서만 target 2.99 와 인가 Contract 를 거치고, V1_0 기준선 번들은 바로 끝까지 올린다', () => {
+  const runtime = (legacy, version) => {
+    const calls = [];
+    return { calls, flyway: (_migrations, args) => calls.push(['flyway', ...args]),
+      psql: sql => { calls.push(['psql', sql.includes('authorization-contract') || sql.includes('app.authorization_catalog_version') ? 'contract' : 'query']);
+        return sql.includes('information_schema.tables') ? legacy : version; } };
+  };
+  const bundle = runtime('0', '');
+  migrateSyntheticSchema(bundle, 'migrations', false);
+  assert.deepEqual(bundle.calls, [['flyway', 'migrate']], 'V1_0 번들에는 target 2.99 가 없다');
+  const chain = runtime('6', 'a'.repeat(64));
+  migrateSyntheticSchema(chain, 'migrations', true);
+  assert.deepEqual(chain.calls, [['flyway', '-target=2.99', 'migrate'], ['psql', 'query'], ['psql', 'query'], ['psql', 'contract'], ['flyway', 'migrate']]);
+  for (const rehearsal of [undefined, 'false']) assert.throws(() => migrateSyntheticSchema(runtime('0', ''), 'migrations', rehearsal), /정해지지 않았다/u);
 });
 
 test('런북 §2·§3 의 행 수·스키마 버전 질의가 훈련 도구의 질의와 같다', () => {

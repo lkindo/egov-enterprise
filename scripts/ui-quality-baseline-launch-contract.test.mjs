@@ -64,7 +64,8 @@ function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-function createFixture() {
+// 실행기는 격리 E2E 실행기와 같은 판정으로 권한 전환 리허설을 고른다 — 기본 고정물은 원본의 V2 체인이다.
+function createFixture({ migration = 'V2_99__seed_explicit_operation_grants.sql' } = {}) {
   const root = mkdtempSync(path.join(tmpdir(), 'uiq-launch-contract-'));
   temporaryRoots.push(root);
   const repositoryRoot = path.join(root, 'repository');
@@ -72,6 +73,9 @@ function createFixture() {
   const runtimeRoot = path.join(root, BASELINE_LAUNCH_RUNTIME_DIRECTORY);
   mkdirSync(repositoryRoot);
   mkdirSync(externalRoot);
+  const migrations = path.join(repositoryRoot, 'api-server/src/main/resources/db/migration');
+  mkdirSync(migrations, { recursive: true });
+  writeFileSync(path.join(migrations, migration), '-- fixture\n');
   const attestationPath = path.join(externalRoot, 'build-attestation.json');
   const attestation = createBaselineBuildAttestation({
     buildSha: BUILD_SHA,
@@ -433,6 +437,27 @@ test('baseline startup opts into exactly the disposable authorization rehearsal 
     assert.equal(compose.env.SPRING_DATASOURCE_JDBC_URL, compose.env.SPRING_DATASOURCE_URL);
     assert.equal(compose.env.SPRING_JPA_HIBERNATE_DDL_AUTO, 'validate');
     assert.equal(compose.env.SPRING_FLYWAY_LOCATIONS, 'classpath:db/migration,classpath:db/seed-dev');
+  }
+});
+
+test('baseline startup of a V1_0 baseline bundle leaves the rehearsal opt-in unset, even when the ambient environment sets it', () => {
+  const fixture = createFixture({ migration: 'V1_0__baseline.sql' });
+  const executor = fakeExecutor();
+  const environment = { ...executionEnvironment(),
+    NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true', NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE' };
+  launchAttestedBaseline({ ...launchInput(fixture), environment }, launchDependencies(executor));
+  const compose = findCall(executor.calls, ({ command, args }) => command === 'docker' && args.includes('config'));
+  assert.equal(compose.env.SPRING_PROFILES_ACTIVE, 'e2e');
+  assert.equal(compose.env.SPRING_FLYWAY_LOCATIONS, 'classpath:db/migration,classpath:db/seed-dev');
+  assert.deepEqual(Object.keys(compose.env).filter(key => key.startsWith('NURI_AUTHORIZATION_')), []);
+});
+
+test('baseline launch stops before Docker when the migration chain does not decide the rehearsal', () => {
+  for (const migration of ['V2_98__expand.sql', 'R__seed_framework.sql']) {
+    const fixture = createFixture({ migration });
+    const executor = fakeExecutor();
+    assert.throws(() => launchAttestedBaseline(launchInput(fixture), launchDependencies(executor)), /권한 전환 리허설을 켤지 정하지 못했다/u);
+    assert.equal(executor.calls.some(({ command }) => command === 'docker'), false);
   }
 });
 

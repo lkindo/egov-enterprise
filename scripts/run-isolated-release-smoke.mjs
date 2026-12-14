@@ -6,7 +6,7 @@ import { request as httpRequest } from 'node:http';
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { closedEnvironment, assertBuildTarget } from './run-isolated-e2e.mjs';
+import { closedEnvironment, assertBuildTarget, rehearsesAuthorizationContract } from './run-isolated-e2e.mjs';
 import { createProductionBuildInputTreeHash, selectProductionBuildInputPaths } from '../frontend/scripts/ui-quality-baseline-core.mjs';
 import { parseCatFileBatch } from './git-cat-file-batch.mjs';
 import { captureHistoricalRelease, HISTORICAL_RELEASE, HISTORICAL_API_ENTRYPOINT, HISTORICAL_ARCHIVE_GIT_OPTIONS,
@@ -114,12 +114,16 @@ export function validateSmokeImages(images, source) {
   for (const role of ['db', 'edge']) if (!ID.test(images[role]?.Id ?? '')) throw failure('missing local support image');
 }
 
-export function createSmokeContext({ runId = randomBytes(12).toString('hex'), phase, images, directory, subnet }) {
+/**
+ * rehearsal 은 bootstrap 이 권한 전환 리허설(target 2.99)을 켤지다. 호출자가 rehearsesAuthorizationContract 로 정해 넘긴다 —
+ * V1_0 기준선 번들로 시작하는 생성물에는 그 버전이 없어 켜면 bootstrap 이 멈춘다. 기본값을 두지 않아 정하지 않은 실행은 멈춘다.
+ */
+export function createSmokeContext({ runId = randomBytes(12).toString('hex'), phase, images, directory, subnet, rehearsal }) {
   if (!RUN.test(runId) || !['fresh', 'restored', 'historical', 'upgraded', 'rollback'].includes(phase) || !/^10\.203\.[1-9]\d{0,2}\.0\/24$/u.test(subnet)
-    || Number(subnet.split('.')[2]) > 254 || !path.isAbsolute(directory)) throw failure('invalid owned context');
+    || Number(subnet.split('.')[2]) > 254 || !path.isAbsolute(directory) || typeof rehearsal !== 'boolean') throw failure('invalid owned context');
   if (['historical', 'rollback'].includes(phase)) validateHistoricalImages(images);
   const project = `egov-release-smoke-${runId}-${phase}`;
-  return { runId, phase, images, directory, subnet, project, createdAt: Date.now(),
+  return { runId, phase, images, directory, subnet, rehearsal, project, createdAt: Date.now(),
     database: `authz_e2e_${runId}${phase}`, network: `${project}-network`, volume: `${project}-attachments`,
     frontendIp: subnet.replace('0/24', '10'), ids: {} };
 }
@@ -181,8 +185,10 @@ export function createReleaseSmokePlan(rendered, context, credentials) {
   bootstrap.container_name = `${context.project}-bootstrap`;
   bootstrap.ports = [];
   bootstrap.environment.SPRING_PROFILES_ACTIVE = 'e2e';
-  bootstrap.environment.NURI_AUTHORIZATION_ISOLATED_CUTOVER = 'true';
-  bootstrap.environment.NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK = BOOTSTRAP_ACK;
+  if (context.rehearsal) {
+    bootstrap.environment.NURI_AUTHORIZATION_ISOLATED_CUTOVER = 'true';
+    bootstrap.environment.NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK = BOOTSTRAP_ACK;
+  }
   bootstrap.healthcheck = { test: ['CMD-SHELL', 'wget --spider -q http://127.0.0.1:8080/actuator/health || exit 1'],
     interval: '2s', timeout: '5s', retries: 120 };
   plan.services.bootstrap = bootstrap;
@@ -224,7 +230,7 @@ export function validateReleaseSmokePlan(plan, context, credentials) {
         || (env.JAVA_OPTS && env.JAVA_OPTS.split(/\s+/u).some(option => !SAFE_JAVA_OPTION.test(option)))
         || JSON.stringify(JSON.parse(env.SPRING_APPLICATION_JSON)) !== '{"management":{"health":{"mail":{"enabled":false}}}}'
         || JSON.stringify(service.volumes) !== JSON.stringify([{ type: 'volume', source: 'attachment_storage', target: '/app/storage' }])) throw failure('API datasource or production boundary changed');
-      if (name === 'bootstrap' ? env.NURI_AUTHORIZATION_ISOLATED_CUTOVER !== 'true' || env.NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK !== BOOTSTRAP_ACK
+      if (name === 'bootstrap' && context.rehearsal ? env.NURI_AUTHORIZATION_ISOLATED_CUTOVER !== 'true' || env.NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK !== BOOTSTRAP_ACK
         : Object.keys(env).some(key => key.startsWith('NURI_AUTHORIZATION_'))) throw failure('cutover opt-in boundary changed');
       if (name === 'api' && (env.MANAGEMENT_PORT !== '9090' || env.MANAGEMENT_ADDRESS !== '127.0.0.1')) throw failure('management boundary changed');
     } else if (name === 'db') {
@@ -680,6 +686,7 @@ export async function main(args = process.argv.slice(2)) {
     console.log(JSON.stringify({ evidence: path.relative(ROOT, path.join(output, 'build.json')), apiImage: built.api.imageId, frontendImage: built.frontend.imageId }));
     return;
   }
+  const rehearsal = rehearsesAuthorizationContract(ROOT);
   const images = { api: JSON.parse(docker(['image', 'inspect', args[1]]))[0], frontend: JSON.parse(docker(['image', 'inspect', args[3]]))[0] };
   const historicalSource = historical ? captureHistoricalRelease(ROOT, smokeCommand) : null;
   const oldImages = historical ? { api: JSON.parse(docker(['image', 'inspect', args[5]]))[0], frontend: JSON.parse(docker(['image', 'inspect', args[7]]))[0] } : null;
@@ -739,7 +746,7 @@ export async function main(args = process.argv.slice(2)) {
   const contexts = [];
   const setup = (phase, runtimeImages = images) => {
     const folder = path.join(directory, phase); copySources(folder);
-    const context = createSmokeContext({ runId, phase, images: runtimeImages, directory: folder, subnet: chooseSubnet() });
+    const context = createSmokeContext({ runId, phase, images: runtimeImages, directory: folder, subnet: chooseSubnet(), rehearsal });
     const rendered = JSON.parse(docker(['compose', '--project-directory', folder, '--env-file', path.join(folder, 'owned.env'),
       '-f', path.join(folder, 'base.yml'), '-f', path.join(folder, 'prod.yml'), 'config', '--format', 'json']));
     const plan = createReleaseSmokePlan(rendered, context, credentials);
@@ -1141,7 +1148,8 @@ export async function main(args = process.argv.slice(2)) {
       fresh = setup('fresh'); restored = setup('restored');
     },
     bootstrap: async () => {
-      console.log('Release smoke: disposable migration and explicit authorization cutover.');
+      console.log(rehearsal ? 'Release smoke: disposable migration and explicit authorization cutover.'
+        : 'Release smoke: disposable migration of the baseline bundle (no authorization cutover rehearsal).');
       await fresh.start(['db']); await fresh.start(['bootstrap']);
       validateSmokeBarrier(JSON.parse(fresh.sql(BARRIER_SQL)));
       fresh.stop('bootstrap');
@@ -1178,7 +1186,7 @@ export async function main(args = process.argv.slice(2)) {
       const evidence = { schemaVersion: 1, kind: 'local-isolated-release-smoke', publicationApproved: false,
         source, images: Object.fromEntries(Object.entries(images).map(([key, image]) => [key, { id: image.Id, repoDigests: image.RepoDigests ?? [] }])),
         runnerSha256: hash(readFileSync(fileURLToPath(import.meta.url))), composeSha256: hash(baseSource + prodSource), edgeTemplateSha256: hash(edgeSource),
-        checks: httpChecks, pathProbes, freshInstall: 'explicit-disposable-cutover-then-prod', recovery: 'same-image-database-and-attachments',
+        checks: httpChecks, pathProbes, freshInstall: rehearsal ? 'explicit-disposable-cutover-then-prod' : 'baseline-bundle-then-prod', recovery: 'same-image-database-and-attachments',
         historicalUpgrade: 'not-tested', tlsBrowserFlow: 'not-tested', smtpDelivery: 'not-tested',
         tablesVerified: Object.keys(tableCounts).length, tableCountsSha256: hash(JSON.stringify(tableCounts)),
         databaseBackupSha256: hash(backup), attachmentBackupSha256: hash(attachmentArchive), elapsedMs: Date.now() - startedAt };

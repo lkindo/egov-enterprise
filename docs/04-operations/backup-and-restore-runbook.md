@@ -576,7 +576,9 @@ node scripts/run-isolated-release-smoke.mjs --api-image sha256:<current-api-id> 
 owner/타인/익명/관리자 권한과 다운로드 해시·첨부 연결·동일 키 복호화·잘못된 키 거부를 확인한다.
 writer를 중지한 **업그레이드 전 DB dump와 첨부 tar 한 세트**를 복구 지점으로 삼는다. 백업 뒤의 합성 변경 1건은 복원 결과에서 제외돼야 한다.
 
-현재 이미지의 폐기용 bootstrap이 [권한 전환 절차](authorization-cutover-runbook.md)의 Contract를 적용한 뒤 production 앱을 기동한다.
+현재 이미지의 폐기용 bootstrap이 마이그레이션을 끝까지 적용한 뒤 production 앱을 기동한다. 원본 저장소의 V2 체인에서는 그 사이에
+[권한 전환 절차](authorization-cutover-runbook.md)의 Contract를 리허설하고, 그 단계를 이미 마친 `V1_0` 기준선 번들로 시작하는 생성물에서는
+리허설을 켜지 않는다(격리 E2E 실행기와 같은 판정이며, 어느 쪽인지 정하지 못하면 컨테이너를 띄우기 전에 멈춘다).
 업무 값·첨부·핵심 PK/unique/FK·권한을 비교하고, `rrno`→`user_enrrno`의 암호문 바이트와 실제 packaged converter를 확인한다.
 구 버전 복원은 같은 업그레이드 전 백업과 원본 구 이미지로 별도의 새 DB·볼륨에서 수행한다. 앱 기동 전에 모든 테이블 행수와 제약 정의를 비교하고
 주요 API·첨부·암호화를 다시 확인한다. 현재 스키마 위에 구 JAR만 띄우는 downgrade는 이 절차에 포함되지 않는다.
@@ -707,7 +709,7 @@ digest 로 일회용 컨테이너를 내부 전용 네트워크·전용 볼륨�
 파일 목록과 복원 선택지를 도구와 대조한다. 한쪽만 바꾸면 운영 계약이 붉어진다.
 
 도구 자체는 합성 백업 세트로 점검한다. `node scripts/restore-drill.mjs --synthetic-backup <새 디렉터리>` 가 현재
-마이그레이션(인가 Contract 포함)으로 만든 DB 에 합성 첨부 2건·감사 원장 행 2건·고아 후보 1건을 넣어 §2 와 같은 다섯 파일과
+마이그레이션(V2 체인은 target 2.99 뒤 인가 Contract 를 거치고, `V1_0` 기준선 번들은 바로 끝까지 올린다)으로 만든 DB 에 합성 첨부 2건·감사 원장 행 2건·고아 후보 1건을 넣어 §2 와 같은 다섯 파일과
 `sha256.txt` 를 만든다. manifest 의 `fixture=synthetic` 이 결과의 `backup.synthetic: true` 로 남아 운영 백업으로
 오인되지 않는다.
 

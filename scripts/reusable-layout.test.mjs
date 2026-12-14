@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { BACKEND_LAYOUTS, hasMigrationTool, normalizeBackendLayout } from './reusable-layout.mjs';
 import { presetIds } from './composition-profiles.mjs';
-import { parseSourceArgs } from './generate-reusable-base-source.mjs';
+import { parseSourceArgs, projectRehearsalOverlay } from './generate-reusable-base-source.mjs';
 import { initializeGeneratedRepository } from './reusable-source-tree.mjs';
 
 test('backend layout defaults preserve existing generation and are independent of profile', () => {
@@ -104,4 +104,54 @@ test('generated Git boundary accepts an output path whose Windows drive letter c
   if (process.platform === 'win32') assert.notEqual(flipped, output, 'negative control: the drive letter case is flipped');
   initializeGeneratedRepository(flipped);
   assert.ok(existsSync(join(output, '.git')));
+});
+
+test('the generated rehearsal overlay drops the cutover opt-in only for a V1_0 baseline bundle, in either migration layout', t => {
+  const overlayFile = 'docker-compose.authz-e2e.yml';
+  const overlay = readFileSync(join(resolve(import.meta.dirname, '..'), overlayFile), 'utf8').replace(/\r\n/g, '\n');
+  const optIn = /^ +NURI_AUTHORIZATION_ISOLATED_CUTOVER: "true"\n +NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: CONFIRMED_DISPOSABLE_AUTHZ_DATABASE\n/m;
+  assert.match(overlay, optIn, 'the source overlay keeps the opt-in for the V2 chain');
+  const project = (migrations, source = overlay, directory = 'api-server/src/main/resources/db/migration') => {
+    const output = mkdtempSync(join(tmpdir(), 'egov-rehearsal-overlay-'));
+    t.after(() => rmSync(output, { recursive: true, force: true }));
+    mkdirSync(join(output, directory), { recursive: true });
+    for (const migration of migrations) writeFileSync(join(output, directory, migration), '');
+    if (source !== null) writeFileSync(join(output, overlayFile), source);
+    return output;
+  };
+  const projected = output => readFileSync(join(output, overlayFile), 'utf8');
+  const bundle = ['V1_0__baseline.sql', 'V1_1__seed_meta_standard.sql', 'R__zz_seed_base_admin.sql'];
+
+  for (const directory of ['api-server/src/main/resources/db/migration', 'src/main/resources/db/migration']) {
+    const output = project(bundle, overlay, directory);
+    assert.equal(projectRehearsalOverlay(output), true, directory);
+    const text = projected(output);
+    assert.doesNotMatch(text, /NURI_AUTHORIZATION_/, directory);
+    assert.equal(text.replace(/^ +# V1_0 기준선 번들은 [^\n]*target 2\.99[^\n]*\n/m, ''), overlay.replace(optIn, ''), `${directory}: only the two opt-in lines change`);
+  }
+  const crlf = project(bundle, overlay.replace(/\n/g, '\r\n'));
+  assert.equal(projectRehearsalOverlay(crlf), true);
+  assert.doesNotMatch(projected(crlf), /NURI_AUTHORIZATION_|[^\r]\n/, 'CRLF checkout keeps CRLF');
+
+  const chain = project(['V2_0__baseline.sql', 'V2_98__expand.sql', 'V2_99__seed_explicit_operation_grants.sql']);
+  assert.equal(projectRehearsalOverlay(chain), false);
+  assert.equal(projected(chain), overlay, 'the V2 chain keeps rehearsing 2.99');
+  const vendor = project(bundle, null);
+  assert.equal(projectRehearsalOverlay(vendor), false);
+  assert.equal(existsSync(join(vendor, overlayFile)), false, 'vendor outputs no longer carry the overlay');
+
+  const undecided = project(['V2_98__expand.sql']);
+  assert.throws(() => projectRehearsalOverlay(undecided), /권한 전환 리허설을 켤지 정하지 못했다/);
+  assert.equal(projected(undecided), overlay, 'an undecided chain leaves the overlay untouched');
+  const missing = overlay.replace('NURI_AUTHORIZATION_ISOLATED_CUTOVER: "true"', 'NURI_AUTHORIZATION_ISOLATED_CUTOVER: "false"');
+  assert.throws(() => projectRehearsalOverlay(project(bundle, missing)), /opt-in 두 줄을 정확히 한 번 찾지 못했다\(0회\)/);
+  const doubled = overlay.replace(optIn, match => `${match}${match}`);
+  assert.throws(() => projectRehearsalOverlay(project(bundle, doubled)), /정확히 한 번 찾지 못했다\(2회\)/);
+
+  // 함수만 시험하면 생성기가 부르지 않아도 초록이다. main 은 DB 번들을 깐 뒤, 거버넌스가 해시를 재기 전에 투영한다.
+  const generator = readFileSync(join(resolve(import.meta.dirname, '..'), 'scripts/generate-reusable-base-source.mjs'), 'utf8');
+  const main = generator.indexOf('async function main');
+  const order = ['installDatabaseBundle(output, dbBundle);', 'projectRehearsalOverlay(output);', 'projectReusableGovernance({']
+    .map(call => generator.indexOf(call, main));
+  assert.ok(main > 0 && order.every((index, at) => index > main && (at === 0 || order[at - 1] < index)), String(order));
 });
