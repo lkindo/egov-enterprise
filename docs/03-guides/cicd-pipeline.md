@@ -503,7 +503,7 @@ npm run verify
 
 # API·브라우저 E2E가 필요한 변경은 새 격리 스택에서 별도 실행
 npm run verify:e2e
-# 생성 프로젝트에는 이 별칭이 없다 — 타입 검사(pnpm -C frontend run type-check) 뒤 npm run test:e2e:isolated 로 같은 격리 실행기를 부른다
+# 생성 프로젝트에는 이 별칭이 없다 — E2E 타입 검사(pnpm -C frontend run type-check:e2e) 뒤 node scripts/heavy-run-queue.mjs run --kind isolated-e2e -- node scripts/run-isolated-e2e.mjs 로 같은 격리 실행기를 대기열에서 부른다(PostgreSQL 외 벤더 생성물은 끝에 --representative)
 ```
 
 주간 Dependency-Check나 release workflow를 위 명령이 대신하지 않는다. 필요한 검증은 변경 범위와 대상 workflow를 기준으로 추가한다.
