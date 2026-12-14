@@ -78,6 +78,7 @@ import {
   createSyntheticFixtureApi,
   isPersistedBoardDraftKey,
   readCommittedFile,
+  selectSyntheticBoardMenus,
   readBaselineBuildAttestationFile,
   validateExecutionPreflight as validateRunnerExecutionPreflight,
 } from '../frontend/scripts/ui-quality-baseline-runner.mjs';
@@ -1427,16 +1428,17 @@ test('synthetic board readback and cleanup use the actual title search and pagin
     searchKeyword: 'fixture.boardTitle', page: '1', size: '100',
   }, 'readback must search the unique title with the page-size field the endpoint actually binds');
   for (const helper of ['waitForSyntheticBoardDeploy', 'cleanupSyntheticBoardDeploy', 'syntheticBoardResidueCount']) {
-    const caller = runnerSource.match(new RegExp(String.raw`async function ${helper}\(api, fixture\) \{([\s\S]*?)\n\}`))?.[1];
+    const caller = runnerSource.match(new RegExp(String.raw`async function ${helper}\(api, fixture, boardIds\) \{([\s\S]*?)\n\}`))?.[1];
     assert.ok(caller?.includes('exactSyntheticBoards(api, fixture)'), `${helper} must use the same exact-title lookup`);
   }
   // 마법사는 메뉴를 만들지 않는다(ADR-0043 결정 1) — 확인은 사용 안 함 게시판 1건과 합성 메뉴 0건이다.
-  const deploy = runnerSource.match(/async function waitForSyntheticBoardDeploy\(api, fixture\) \{([\s\S]*?)\n\}/)?.[1];
-  assert.match(deploy ?? '', /board\.useYn !== 'N'[\s\S]*menus\.length !== 0/, 'the wizard readback must require no synthetic menu');
+  const deploy = runnerSource.match(/async function waitForSyntheticBoardDeploy\(api, fixture, boardIds\) \{([\s\S]*?)\n\}/)?.[1];
+  assert.match(deploy ?? '', /boardIds\.add\(board\.bbsId\)[\s\S]*exactSyntheticMenus\(api, fixture, boardIds\)[\s\S]*board\.useYn !== 'N' \|\| menus\.length !== 0/,
+    'the wizard readback must require no menu that opens the created board');
   assert.doesNotMatch(deploy ?? '', /menus\.length === 1/, 'a required wizard menu contradicts ADR-0043 decision 1');
   // 메뉴 단건 쓰기 API 는 없다 — 합성 메뉴 정리도 구조 저장의 삭제 목록으로 한다.
   assert.doesNotMatch(runnerSource, /'DELETE', `\/api\/v1\/admin\/system\/menus\//);
-  const cleanup = runnerSource.match(/async function cleanupSyntheticBoardDeploy\(api, fixture\) \{([\s\S]*?)\n\}/)?.[1];
+  const cleanup = runnerSource.match(/async function cleanupSyntheticBoardDeploy\(api, fixture, boardIds\) \{([\s\S]*?)\n\}/)?.[1];
   assert.match(cleanup ?? '', /'PUT', '\/api\/v1\/admin\/system\/menus\/structure'[\s\S]*deletions: menus\.map/);
 });
 
@@ -1900,6 +1902,27 @@ test('draft privacy probe detects scoped and legacy persisted keys while preserv
     assert.equal(isPersistedBoardDraftKey(key), false);
   }
   assert.match(runnerSource, /persistedKeys\.some\(isPersistedBoardDraftKey\)/);
+  assert.match(runnerSource, /const persisted = persistedBeforeLeave \|\| await readPersistedDraft\(\);/,
+    'a draft persisted before leaving must stay a finding even if reopening clears it');
+});
+
+test('synthetic board menus are found by the created board address, not only by a name the wizard never sends', () => {
+  const fixture = { menuName: 'UIQ MUT MENU s1', boardTitle: 'UIQ MUT BOARD s1' };
+  const boardIds = new Set(['BBSMSTR_000000000123']);
+  const menus = [
+    { menuNo: 1, menuNm: '공지', modernRoute: '/admin/community/boards/select-board-list?bbsId=BBSMSTR_000000000001', children: [
+      { menuNo: 2, menuNm: '다른 이름', modernRoute: '/admin/community/boards/select-board-list?bbsId=BBSMSTR_000000000123', children: [] },
+    ] },
+    { menuNo: 3, menuNm: 'UIQ MUT BOARD s1', modernRoute: null, children: [] },
+    { menuNo: 4, menuNm: '옛 주소', chkURL: '/cop/bbs/selectBoardList.do?bbsId=BBSMSTR_000000000123', children: [] },
+    { menuNo: 5, menuNm: '깨진 주소', modernRoute: '?bbsId=%E0%A4%A', children: [] },
+  ];
+  assert.deepEqual(selectSyntheticBoardMenus(menus, fixture, boardIds).map((menu) => menu.menuNo), [2, 3, 4]);
+  assert.deepEqual(selectSyntheticBoardMenus([], fixture, boardIds), []);
+  // 메뉴 목록이 아닌 응답을 0건으로 읽으면 메뉴가 생긴 결함이 통과한다.
+  for (const malformed of [undefined, null, {}, { list: [] }, [null], [{ menuNo: 1, children: {} }]]) {
+    assert.throws(() => selectSyntheticBoardMenus(malformed, fixture, boardIds), { code: 'synthetic-board-menu-readback-failed' });
+  }
 });
 
 test('draft restoration polling is bounded and tolerates transient reads without fabricating success', async () => {

@@ -55,5 +55,13 @@ describe('userFacingErrorMessage', () => {
       expect(failureMessage(new TypeError(text), '상태 변경 중 오류가 발생했습니다.')).toBe('상태 변경 중 오류가 발생했습니다.');
     }
     expect(userFacingErrorMessage(new Error('연결이 끊긴 사용자는 다시 로그인해 주세요.'))).toBe('연결이 끊긴 사용자는 다시 로그인해 주세요.');
+    // 전송 문구로 시작할 뿐인 사용자 문장(파일 이름 등)은 버리지 않는다.
+    for (const text of [
+      'Load failed.pdf 크기가 10MB를 초과합니다.',
+      'Failed to fetch.csv 형식이 올바르지 않습니다.',
+      'Connection closed.txt 파일은 지원하지 않습니다.',
+    ]) {
+      expect(userFacingErrorMessage(new Error(text))).toBe(text);
+    }
   });
 });

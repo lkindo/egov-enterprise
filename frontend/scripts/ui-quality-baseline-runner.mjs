@@ -1097,10 +1097,15 @@ async function waitForOnboardingDialog(page) {
 }
 
 // 제품은 처음 온 사용자에게 포커스를 가져가지 않는 안내 배너만 띄우고, 안내 대화상자는 배너의 '사용 안내 보기' 로 연다.
+async function waitForFirstUseOnboardingBanner(page) {
+  const banner = page.getByRole('region', { name: '사용 안내', exact: true });
+  await banner.getByRole('button', { name: '사용 안내 보기', exact: true }).waitFor({ state: 'visible', timeout: 10_000 });
+  return banner;
+}
+
 async function openFirstUseOnboardingDialog(page) {
-  await page.getByRole('region', { name: '사용 안내', exact: true })
-    .getByRole('button', { name: '사용 안내 보기', exact: true })
-    .click({ timeout: 10_000 });
+  const banner = await waitForFirstUseOnboardingBanner(page);
+  await banner.getByRole('button', { name: '사용 안내 보기', exact: true }).click({ timeout: 10_000 });
   return waitForOnboardingDialog(page);
 }
 
@@ -1602,19 +1607,41 @@ export async function completeSyntheticFaqNavigation({ page, baseOrigin, stateCa
   }
 }
 
-async function flattenMenus(items, output = []) {
-  for (const item of Array.isArray(items) ? items : []) {
+function flattenMenus(items, output = []) {
+  if (!Array.isArray(items)) throw syntheticMutationFailure('synthetic-board-menu-readback-failed');
+  for (const item of items) {
+    if (!item || typeof item !== 'object') throw syntheticMutationFailure('synthetic-board-menu-readback-failed');
     output.push(item);
-    if (Array.isArray(item?.children)) await flattenMenus(item.children, output);
+    if (item.children != null) flattenMenus(item.children, output);
   }
   return output;
 }
 
-async function exactSyntheticMenus(api, fixture) {
+function menuRouteOpensBoard(route, boardIds) {
+  if (typeof route !== 'string' || !route.includes('?')) return false;
+  try {
+    return new URL(route, 'http://menu.invalid').searchParams.getAll('bbsId').some((id) => boardIds.has(id));
+  } catch {
+    return false;
+  }
+}
+
+// 합성 게시판에 걸린 메뉴는 이름이 아니라 게시판 주소로 가린다 — '메뉴에 붙이기'는 게시판 제목과 `?bbsId=` 주소를 넘기므로
+//   이름은 무엇이든 될 수 있다. 응답 구조가 메뉴 목록이 아니면 0건으로 읽지 않고 확인 실패로 닫는다.
+export function selectSyntheticBoardMenus(allMenus, fixture, boardIds) {
+  return flattenMenus(allMenus).filter((menu) => (
+    menu.menuNm === fixture.menuName
+    || menu.menuNm === fixture.boardTitle
+    || menuRouteOpensBoard(menu.modernRoute, boardIds)
+    || menuRouteOpensBoard(menu.chkURL, boardIds)
+  ));
+}
+
+async function exactSyntheticMenus(api, fixture, boardIds) {
   const all = await safeApiData(api, 'GET', '/api/v1/admin/system/menus/all', {
     reasonCode: 'synthetic-board-menu-readback-failed',
   });
-  return (await flattenMenus(all)).filter((menu) => menu?.menuNm === fixture.menuName);
+  return selectSyntheticBoardMenus(all, fixture, boardIds);
 }
 
 async function exactSyntheticBoards(api, fixture) {
@@ -1626,7 +1653,7 @@ async function exactSyntheticBoards(api, fixture) {
   return list.filter((board) => board?.bbsTtl === fixture.boardTitle);
 }
 
-async function waitForSyntheticBoardDeploy(api, fixture) {
+async function waitForSyntheticBoardDeploy(api, fixture, boardIds) {
   let board;
   const observed = await pollForExpectedValue({
     readValue: async () => {
@@ -1638,19 +1665,27 @@ async function waitForSyntheticBoardDeploy(api, fixture) {
     maxAttempts: 100,
     intervalMs: 100,
   });
+  if (!observed || typeof board?.bbsId !== 'string' || board.bbsId.length === 0) {
+    throw syntheticMutationFailure('synthetic-board-deploy-readback-failed');
+  }
+  boardIds.add(board.bbsId);
   // 마법사는 게시판을 사용 안 함으로 만들고 메뉴는 만들지 않는다(ADR-0043 결정 1) — 메뉴는 결과 화면의 '메뉴에 붙이기'가
-  //   메뉴 관리에 넘긴다. 합성 메뉴가 생겼다면 옛 일괄 등록이 되살아난 것이다.
-  const menus = observed ? await exactSyntheticMenus(api, fixture) : [];
-  if (!observed
-    || !board?.bbsId
-    || board.useYn !== 'N'
-    || menus.length !== 0) {
+  //   메뉴 관리에 넘긴다. 이 게시판을 여는 메뉴가 생겼다면 옛 일괄 등록이 되살아난 것이다.
+  const menus = await exactSyntheticMenus(api, fixture, boardIds);
+  if (board.useYn !== 'N' || menus.length !== 0) {
     throw syntheticMutationFailure('synthetic-board-deploy-readback-failed');
   }
 }
 
-async function cleanupSyntheticBoardDeploy(api, fixture) {
-  const menus = await exactSyntheticMenus(api, fixture);
+async function cleanupSyntheticBoardDeploy(api, fixture, boardIds) {
+  const boards = await exactSyntheticBoards(api, fixture);
+  for (const board of boards) {
+    if (typeof board?.bbsId !== 'string' || board.bbsId.length === 0) {
+      throw syntheticMutationFailure('synthetic-board-cleanup-failed');
+    }
+    boardIds.add(board.bbsId);
+  }
+  const menus = await exactSyntheticMenus(api, fixture, boardIds);
   if (menus.some(menu => !Number.isFinite(Number(menu?.menuNo)))) throw syntheticMutationFailure('synthetic-board-cleanup-failed');
   if (menus.length > 0) {
     // 메뉴 삭제는 구조 저장 한 경로뿐이다 — 지금 구조 버전을 읽어 합성 메뉴만 삭제 목록에 싣는다.
@@ -1666,11 +1701,7 @@ async function cleanupSyntheticBoardDeploy(api, fixture) {
       reasonCode: 'synthetic-board-cleanup-failed',
     });
   }
-  const boards = await exactSyntheticBoards(api, fixture);
   for (const board of boards) {
-    if (typeof board?.bbsId !== 'string' || board.bbsId.length === 0) {
-      throw syntheticMutationFailure('synthetic-board-cleanup-failed');
-    }
     if (board.useYn !== 'N') {
       await safeApiData(api, 'DELETE', `/api/v1/admin/system/board-masters/${encodeURIComponent(board.bbsId)}`, {
         reasonCode: 'synthetic-board-cleanup-failed',
@@ -1685,17 +1716,17 @@ async function cleanupSyntheticBoardDeploy(api, fixture) {
   }
 }
 
-async function syntheticBoardResidueCount(api, fixture) {
+async function syntheticBoardResidueCount(api, fixture, boardIds) {
   const [boards, menus] = await Promise.all([
     exactSyntheticBoards(api, fixture),
-    exactSyntheticMenus(api, fixture),
+    exactSyntheticMenus(api, fixture, boardIds),
   ]);
   return boards.length + menus.length;
 }
 
 async function completeBoardWizard(page, fixture) {
   // [2026-10-26 ADR-0043 결정 1] 단계는 용도·기본정보 → 화면·기능 → 최종 확인이다. 마법사는 메뉴를 만들지 않는다 — 합성 메뉴
-  //   조회(exactSyntheticMenus)는 확인에서 0건임을 보고, 정리에서 옛 실행이 남긴 메뉴를 치운다.
+  //   조회(exactSyntheticMenus)는 확인에서 0건임을 보고, 정리에서 남은 메뉴를 치운다.
   await page.locator('#bbsTtl').fill(fixture.boardTitle);
   await page.locator('#bbsExpln').fill(fixture.boardDescription);
   await page.getByRole('button', { name: /다음 단계로/ }).click();
@@ -1883,9 +1914,17 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
       await page.goto(`/admin/community/boards/select-board-list?bbsId=${encodeURIComponent(boardId)}`);
       await page.getByRole('link', { name: '글쓰기', exact: true }).click();
       const title = page.getByRole('textbox', { name: '게시글 제목' });
+      const body = page.locator('.ProseMirror');
+      const readPersistedDraft = async () => {
+        const persistedKeys = await page.evaluate(() => [localStorage, sessionStorage].flatMap(storage =>
+          Array.from({ length: storage.length }, (_, index) => storage.key(index))));
+        return persistedKeys.some(isPersistedBoardDraftKey);
+      };
       await title.fill('UI_BASELINE_DRAFT_TITLE');
-      await page.locator('.ProseMirror').fill('UI_BASELINE_DRAFT_CONTENT');
+      await body.fill('UI_BASELINE_DRAFT_CONTENT');
       await page.getByRole('status').filter({ hasText: '현재 탭에 초안을 임시 보관했습니다.' }).waitFor();
+      // 다시 열 때 지워지는 영속 초안도 놓치지 않도록 나가기 전에도 storage 를 본다.
+      const persistedBeforeLeave = await readPersistedDraft();
       await page.getByRole('button', { name: '취소', exact: true }).click();
       // 저장하지 않은 변경이 있으면 앱 안 확인창이 이동을 막는다. 버리고 이동해도 초안은 같은 탭 메모리에 남는다.
       await page.getByRole('dialog', { name: '저장하지 않은 변경', exact: true })
@@ -1895,12 +1934,12 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
       const dialog = page.getByRole('dialog').filter({ hasText: '임시저장 데이터 복구' });
       await dialog.getByRole('button', { name: '복구', exact: true }).click();
       const restored = await pollForExpectedValue({
-        readValue: () => title.inputValue(), expectedValue: 'UI_BASELINE_DRAFT_TITLE',
+        readValue: async () => (await title.inputValue()) === 'UI_BASELINE_DRAFT_TITLE'
+          && (await body.innerText()).trim() === 'UI_BASELINE_DRAFT_CONTENT',
+        expectedValue: true,
         maxAttempts: 100, intervalMs: 100,
       });
-      const persistedKeys = await page.evaluate(() => [localStorage, sessionStorage].flatMap(storage =>
-        Array.from({ length: storage.length }, (_, index) => storage.key(index))));
-      const persisted = persistedKeys.some(isPersistedBoardDraftKey);
+      const persisted = persistedBeforeLeave || await readPersistedDraft();
       preparation.coverage = 'synthetic-memory-draft-restoration-prepared';
       preparation.assertions.push({ id: 'draft-restored-in-same-document', passed: restored });
       preparation.assertions.push({ id: 'draft-not-persisted', passed: !persisted });
@@ -2008,13 +2047,14 @@ async function exerciseState(page, stateCase, preparation, { browser, baseOrigin
     case 'wizard-ready': {
       const fixture = createSyntheticMutationFixture(stateCase, mutationRunNonce);
       const api = createSyntheticFixtureApi(page.context(), baseOrigin);
+      const boardIds = new Set();
       await runSyntheticMutationLifecycle({
         execute: async () => {
           await completeBoardWizard(page, fixture);
-          await waitForSyntheticBoardDeploy(api, fixture);
+          await waitForSyntheticBoardDeploy(api, fixture, boardIds);
         },
-        cleanup: () => cleanupSyntheticBoardDeploy(api, fixture),
-        readActiveResidueCount: () => syntheticBoardResidueCount(api, fixture),
+        cleanup: () => cleanupSyntheticBoardDeploy(api, fixture, boardIds),
+        readActiveResidueCount: () => syntheticBoardResidueCount(api, fixture, boardIds),
       });
       preparation.coverage = 'synthetic-board-deploy-readback-cleanup-complete';
       preparation.assertions.push({ id: 'synthetic-board-single-deploy-authoritative-readback', passed: true });
@@ -2330,7 +2370,9 @@ async function navigateForPerformance(page, stateCase) {
   });
   if (!response || response.status() >= 400) throw new Error('performance navigation failed');
   await waitForReadyHeading(page, stateCase);
-  if (stateCase.stepId === ONBOARDING_STEP_ID) await openFirstUseOnboardingDialog(page);
+  // 성능은 다른 사례처럼 경로 이동에서 첫 화면 준비까지만 잰다. 첫 방문 화면의 준비는 안내 배너이고, 대화상자를 여는 클릭은
+  //   사용자 동작이라 이 구간과 navigation script 집계에 섞지 않는다.
+  if (stateCase.stepId === ONBOARDING_STEP_ID) await waitForFirstUseOnboardingBanner(page);
   await disableAnimations(page);
   return performance.now() - started;
 }

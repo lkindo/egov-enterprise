@@ -130,7 +130,9 @@ const TRANSPORT_MESSAGE = /^(?:Request failed with status code \d{3}|Network Err
 // Server Action 호출이 실패하면 axios 가 아닌 Error 로 거절된다 — 브라우저 fetch 의 연결 실패(Chromium·Safari·Firefox),
 //   Next 가 RSC 가 아닌 응답에 내는 문구, 응답이 비거나 끊긴 RSC 를 React 가 읽다 낸 문구(운영 빌드는 번호만 남은 축약 문구),
 //   서버 쪽 예외를 Next 운영 빌드가 가린 문구다. 어느 것도 사용자가 할 일을 말하지 않아 과업별 기본 문구를 쓴다.
-const RUNTIME_TRANSPORT_MESSAGE = /^(?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.|An unexpected response was received from the server\.|Connection closed\.|Minified React error #\d+;|An error occurred in the Server Components render\b)/;
+//   고정 문구는 전체가 같을 때만, 뒤에 안내가 붙는 React·Next 문구는 그 정해진 머리까지 같을 때만 버린다 — 파일 이름처럼
+//   이 낱말로 시작하는 사용자 문장('Load failed.pdf 크기가 …')은 그대로 둔다.
+const RUNTIME_TRANSPORT_MESSAGE = /^(?:(?:Failed to fetch|Load failed|NetworkError when attempting to fetch resource\.|An unexpected response was received from the server\.|Connection closed\.)$|Minified React error #\d+; visit https:\/\/react\.dev\/errors\/\d+|An error occurred in the Server Components render\. )/;
 
 function userSentence(text: string): string | undefined {
   const trimmed = text.trim();

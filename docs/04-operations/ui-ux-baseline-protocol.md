@@ -39,7 +39,7 @@ reference baseline의 목적은 긴급 수리 이후의 현재 기반과 이후 
 | `user-management-hub` | master-detail hub | `/admin/user/manage`; `ADMIN` | search, row/detail selection, synthetic role/status edit, mutation error와 readback | `unmeasured` | `build/reports/ui-quality-baseline/user-management-hub/baseline-result.json` |
 | `board-article-composer` | form/composer/autosave | `/admin/community/boards/insert-board-article?bbsId={syntheticBoardId}`; `ADMIN` | validation, rich text, 메모리 초안/같은 문서 내 복구, authoritative save | `unmeasured` | `build/reports/ui-quality-baseline/board-article-composer/baseline-result.json` |
 | `faq-admin-user-lifecycle` | admin→user complete process | composer→`/admin/help/faq` (`ADMIN`)→`/help` (`USER`) | 작성, 관리자 readback, 사용자 검색·답변 열람 | `unmeasured` | `build/reports/ui-quality-baseline/faq-admin-user-lifecycle/baseline-result.json` |
-| `board-maker-wizard` | complex interaction/wizard | `/admin/community/boards/maker`; `ADMIN` | 4단계 진행, validation focus, 이전/다음, deploy readback | `unmeasured` | `build/reports/ui-quality-baseline/board-maker-wizard/baseline-result.json` |
+| `board-maker-wizard` | complex interaction/wizard | `/admin/community/boards/maker`; `ADMIN` | 3단계 진행, validation focus, 이전/다음, deploy readback | `unmeasured` | `build/reports/ui-quality-baseline/board-maker-wizard/baseline-result.json` |
 | `first-use-onboarding` | first-use guidance | `/admin`; `ADMIN` | 최초 방문 배너에서 연 안내 modal, 설명 연결, focus 진입, 닫기 action | `unmeasured` | `build/reports/ui-quality-baseline/first-use-onboarding/baseline-result.json` |
 
 각 scenario의 `role`은 이번 baseline에서 사용할 actor이지 해당 route의 전체 허용 역할을 선언한 것이 아니다. 현재 [route capability manifest](../../config/ui-route-capabilities.json)에서 위 route의 역할·상태·action은 모두 `unverified`이므로 owner와 2026-10-31 review bound를 유지한다.
@@ -64,7 +64,7 @@ FAQ를 선택한 이유는 기존 E2E source가 관리자 작성→관리자 목
 
 ### 2.4 Complex interaction 후보
 
-`/admin/community/boards/maker`는 4단계 wizard와 validation·배포 readback source가 있어 complex interaction 후보로 선택했다. drag-and-drop을 자동화하지 않는 조직도 test보다 현재 실행 정의가 구체적이다. route source는 [maker/page.tsx](../../frontend/src/app/admin/community/boards/maker/page.tsx), 기존 E2E 정의는 [board-masters.spec.ts](../../frontend/e2e/journeys/board-masters.spec.ts)다. E2E source 존재는 현재 pass 증거가 아니다.
+`/admin/community/boards/maker`는 3단계 wizard(용도·기본정보 → 화면·기능 → 최종 확인, ADR-0043)와 validation·배포 readback source가 있어 complex interaction 후보로 선택했다. manifest의 state 값 `four-step-wizard`는 case ID를 바꾸지 않으려고 남긴 옛 이름이며 단계 수를 뜻하지 않는다. drag-and-drop을 자동화하지 않는 조직도 test보다 현재 실행 정의가 구체적이다. route source는 [maker/page.tsx](../../frontend/src/app/admin/community/boards/maker/page.tsx), 기존 E2E 정의는 [board-masters.spec.ts](../../frontend/e2e/journeys/board-masters.spec.ts)다. E2E source 존재는 현재 pass 증거가 아니다.
 
 ## 3. Case identity와 render matrix
 
@@ -152,7 +152,7 @@ node --test scripts/ui-quality-baseline-runner-contract.test.mjs
 
 이 분모는 문서나 별도 schema test에만 의존하지 않는다. runner core가 frozen scenario별 journey step, brand theme, color mode, viewport, performance target과 최종 `8/48/96/48` population을 실행 직전에 다시 검증한다. step 또는 dimension을 manifest와 scenario 양쪽에서 함께 줄이거나 늘려도 실행은 시작되지 않는다.
 
-첫 사용 안내는 일반 route 측정에서 우연히 나타나는 timer 잡음으로 취급해 제외하지 않는다. runner는 `onboarding-first-use` 이외의 모든 case에서 navigation 전에 비민감 UI preference `egov_smart_tour_v1=true`를 주입한다. 전용 first-use case는 private auth storage state를 파싱하거나 복사하지 않고, synthetic same-origin preference preparation document를 먼저 확립한 뒤 그 origin의 `egov_smart_tour_v1` 한 key만 제거하고 실제 route로 이동한다. storage state 복원과 init script의 실행 순서에 의존한 remove는 결정적 준비로 인정하지 않는다. 제품은 처음 온 사용자에게 focus를 가져가지 않는 비모달 안내 배너만 보이고 안내 modal은 배너의 `사용 안내 보기`로 연다. 전용 case는 그 버튼으로 연 modal의 이름·설명, 내부 focus와 닫기 action이 준비된 뒤 axe·responsive·performance를 관측한다. 이 분리는 제품의 최초 방문 배너 노출 계약을 보존하면서 다른 scenario의 상태 귀속을 결정적으로 만든다.
+첫 사용 안내는 일반 route 측정에서 우연히 나타나는 timer 잡음으로 취급해 제외하지 않는다. runner는 `onboarding-first-use` 이외의 모든 case에서 navigation 전에 비민감 UI preference `egov_smart_tour_v1=true`를 주입한다. 전용 first-use case는 private auth storage state를 파싱하거나 복사하지 않고, synthetic same-origin preference preparation document를 먼저 확립한 뒤 그 origin의 `egov_smart_tour_v1` 한 key만 제거하고 실제 route로 이동한다. storage state 복원과 init script의 실행 순서에 의존한 remove는 결정적 준비로 인정하지 않는다. 제품은 처음 온 사용자에게 focus를 가져가지 않는 비모달 안내 배너만 보이고 안내 modal은 배너의 `사용 안내 보기`로 연다. 전용 state case는 그 버튼으로 연 modal의 이름·설명, 내부 focus와 닫기 action이 준비된 뒤 axe·responsive를 관측한다. performance case는 다른 case처럼 route 이동에서 첫 화면 준비, 곧 첫 방문 배너가 보일 때까지만 재며 modal을 여는 클릭은 사용자 action이라 navigation 구간과 script 집계에 넣지 않는다. 그래서 자동으로 뜬 modal까지 잰 r12의 이 case performance와는 직접 비교하지 않는다. 이 분리는 제품의 최초 방문 배너 노출 계약을 보존하면서 다른 scenario의 상태 귀속을 결정적으로 만든다.
 
 일반 실행은 아래 환경이 모두 준비되지 않으면 browser launch 전에 `baseline-preflight-incomplete`로 red가 된다. 값은 synthetic fixture용 비밀 저장소나 현재 process environment로 주입하며 문서·명령 이력·artifact에 실제 값을 적지 않는다.
 
@@ -294,7 +294,7 @@ performance 실패 artifact에는 raw exception, message, URL, response payload�
 1. synthetic board ID로 composer를 연다.
 2. 비어 있는 필수 field 제출로 label·instruction·오류 연결과 focus를 확인한다.
 3. synthetic 제목·본문을 입력하고 autosave 완료 상태를 확인한다.
-4. 목록으로 나갔다가 같은 문서 안에서 composer를 다시 열어 복구 prompt와 제목 복원을 확인한다. 나갈 때 저장하지 않은 변경 확인창에서 변경을 버리고 이동해도 같은 탭의 메모리 초안은 남으며 storage에는 쓰지 않는다.
+4. 목록으로 나갔다가 같은 문서 안에서 composer를 다시 열어 복구 prompt와 제목·본문·focus 맥락을 확인한다. 나갈 때 저장하지 않은 변경 확인창에서 변경을 버리고 이동해도 같은 탭의 메모리 초안은 남으며, 나가기 전과 복구 뒤 모두 storage에는 쓰지 않는다. runner는 제목·본문 복원과 storage 미기록을 자동으로 보고, focus 맥락은 자동 단언이 없어 keyboard 수동 점검에서 확인한다.
 5. 저장 후 server ID와 목록/detail readback을 확인한다.
 6. 첨부 action이 보이면 capability truth와 server readback을 확인한다. 근거가 없으면 upload를 성공 단계에 넣지 않고 `unavailable/unverified` finding으로 남긴다.
 
