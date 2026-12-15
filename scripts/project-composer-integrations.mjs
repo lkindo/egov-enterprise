@@ -384,7 +384,7 @@ function anchorEvidence(root, { path, anchor }) {
 // 선언 인자는 기능 파일에서 온다(카탈로그가 loadComposerModules 의 declarations 를 넘긴다, 11단계 C7). 빠진 인자는 빈 선언이라
 // 계산된 연결이 '분류되지 않은 연결' 로 실패한다 — 조용히 넘어가지 않는다.
 export function resolveIntegrations({ root, declared = [], registrationOnly = [], triples, canDegrade, domains, optionalForeignKeys,
-  contributions = [], registrationOnlyContributions = [], shippedContributions = [], ports = null, registrationOnlyPorts = [], slotReaders = null }) {
+  contributions = [], registrationOnlyContributions = [], orphanedContributions = [], ports = null, registrationOnlyPorts = [], slotReaders = null }) {
   const fail = message => { throw new Error(`project-composer catalog: ${message}`); };
   const known = new Set(domains);
   const keys = new Set();
@@ -435,7 +435,7 @@ export function resolveIntegrations({ root, declared = [], registrationOnly = []
     if (!canDegrade(triple.from, triple.to)) continue;
     if (!declaredHere && !registered) fail(`undeclared integration: ${triple.from} -> ${triple.to} via event:${triple.event}`);
   }
-  classifyContributions({ declared, contributions, registrationOnlyContributions, shippedContributions, slotReaders, canDegrade, fail });
+  classifyContributions({ declared, contributions, registrationOnlyContributions, orphanedContributions, slotReaders, canDegrade, fail });
   // 포트 분류는 계산된 연결(derivePortConnections)을 받을 때만 한다. 합성 입력의 시험은 연결을 넘기지 않으면 이 단계를 건너뛴다.
   if (ports) classifyPorts({ declared, ports, registrationOnlyPorts, canDegrade, fail });
   return rows.sort((a, b) => byCodeUnits(`${a.from}\u0000${a.to}\u0000${a.via}`, `${b.from}\u0000${b.to}\u0000${b.via}`));
@@ -487,10 +487,11 @@ function classifyPorts({ declared, ports: { interfaces, connections }, registrat
  * 기여 분류 완전성(위 설명의 기여 항목 참조). `contributions` 는 카탈로그가 슬롯 디렉터리에서 찾은 기여 파일이다.
  * `slotReaders` 는 기여 경로 → 그것을 값으로 읽는 다른 기능 목록([{ feature, files }])이다. null 이면(합성 입력·슬롯 레지스트리가 없는 트리)
  * reader 대조를 건너뛰고 분류만 본다. 있으면 기여마다 항목이 있어야 한다.
- * `shippedContributions` 는 생성물이 생성 때 실은 기여 경로다(원본은 비어 있다). 그 기여를 덮던 연동이 구성에서 뺀 기능의 파일에 있었으면
- * 생성물에는 그 선언이 없으므로, 읽는 기능이 남지 않았을 때만 분류 없이 둔다. 도입처가 더한 기여와 읽는 기능이 남은 기여는 원본과 같이 분류를 요구한다.
+ * `orphanedContributions` 는 생성물에서 덮던 연동이 모두 구성에서 빠진 기여 경로다(생성기가 원본 선언으로 계산해 lock 에 적는다, 원본은 비어 있다).
+ * 그 연동 선언은 생성물에 실리지 않으므로 이 기여는 읽는 기능이 남지 않았을 때만 분류 없이 둔다. 원본에서 registrationOnly 였던 기여·도입처가
+ * 더한 기여·읽는 기능이 남은 기여는 원본과 같이 분류를 요구한다.
  */
-function classifyContributions({ declared, contributions, registrationOnlyContributions, shippedContributions, slotReaders, canDegrade, fail }) {
+function classifyContributions({ declared, contributions, registrationOnlyContributions, orphanedContributions, slotReaders, canDegrade, fail }) {
   const owners = new Map();
   for (const row of contributions) {
     if (owners.has(row.path)) fail(`duplicate slot contribution: ${row.path}`);
@@ -538,7 +539,7 @@ function classifyContributions({ declared, contributions, registrationOnlyContri
       cover(anchor.path, edge, 'anchors');
     }
   }
-  const shipped = new Set(shippedContributions);
+  const orphaned = new Set(orphanedContributions);
   const registered = new Set();
   for (const row of registrationOnlyContributions) {
     if (registered.has(row.path)) fail(`duplicate registration-only contribution: ${row.path}`);
@@ -561,6 +562,6 @@ function classifyContributions({ declared, contributions, registrationOnlyContri
   }
   for (const path of owners.keys()) {
     if (coverage.has(path) && registered.has(path)) fail(`slot contribution classified twice: ${path}`);
-    if (!coverage.has(path) && !registered.has(path) && !(shipped.has(path) && !readersOf(path)?.length)) fail(`unclassified slot contribution: ${path}`);
+    if (!coverage.has(path) && !registered.has(path) && !(orphaned.has(path) && !readersOf(path)?.length)) fail(`unclassified slot contribution: ${path}`);
   }
 }

@@ -78,6 +78,28 @@ export function javaDomainReferences(source) {
 }
 
 /**
+ * 생성물에 남는 기능의 슬롯 기여 가운데, 원본에서 연동(anchors·contributions)으로 분류됐고 그 연동의 기능이 모두 구성에서 빠지는 기여 경로(정렬).
+ * 생성물에는 그 연동 선언이 실리지 않으므로 생성기가 lock 의 frontend.orphanedContributions 에 적고, 생성물 카탈로그는 이 기여만 분류 없이
+ * 둘 수 있다. registrationOnly 로 분류된 기여는 그 선언이 기여 기능 자신의 파일에 실리고, 카탈로그가 두 번 분류를 거부하므로 연동이 덮지 않는다.
+ * `declarations` 는 원본 선언(loadComposerModules), `shipped(path)` 는 그 기여 파일이 생성물에 남는지다.
+ */
+export function orphanedSlotContributions(declarations, resolvedDomains, shipped) {
+  const present = new Set(resolvedDomains);
+  const coveredBy = new Map();
+  for (const edge of declarations.integrates) {
+    for (const path of [...(edge.contributions ?? []), ...(edge.anchors ?? []).map(anchor => anchor.path)]) {
+      if (!path.startsWith(`frontend/${SLOT_ROOT}/`)) continue;
+      const kind = slotPathKind(path.slice('frontend/'.length));
+      if (kind?.kind !== 'contribution' || !present.has(kind.owner)) continue;
+      if (!coveredBy.has(path)) coveredBy.set(path, new Set());
+      coveredBy.get(path).add(edge.from);
+    }
+  }
+  return [...coveredBy].filter(([path, from]) => [...from].every(domain => domain !== 'core' && !present.has(domain)) && shipped(path))
+    .map(([path]) => path).sort();
+}
+
+/**
  * 생성물의 판 마이그레이션(V…__*.sql)을 Flyway 판 순서로(경로·주석을 지운 내용). 원본 마이그레이션을 가리키는 근거를 생성물에서 대조할 때 쓴다.
  */
 function projectedMigrations(root) {
@@ -370,11 +392,10 @@ export function buildProjectComposerCatalog(root, declarations) {
   const javaFiles = javaSourceFiles(root);
   const declared = migrations ? declarations.integrates.map(edge => (edge.anchors
     ? { ...edge, anchors: edge.anchors.map(anchor => projectedMigrationAnchor(root, migrations, anchor)) } : edge)) : declarations.integrates;
-  // 생성 때 실은 기여(projectionScope 의 contributions). 그 기여를 덮던 연동이 뺀 기능의 파일에 있었으면 이 트리에 없다. 원본이면 비어 있다.
-  const shipped = new Set((declarations.projection?.contributions ?? []).map(row => `${row.slot}\u0000${row.owner}`));
   const integrates = resolveIntegrations({ root, declared, registrationOnly: declarations.registrationOnlyEvents,
     registrationOnlyContributions: declarations.registrationOnlyContributions,
-    shippedContributions: contributions.filter(row => shipped.has(`${row.slot}\u0000${row.owner}`)).map(row => row.path),
+    // 생성물이면 덮던 연동이 모두 구성에서 빠진 기여(orphanedSlotContributions, lock 에서 읽는다). 원본이면 비어 있다.
+    orphanedContributions: declarations.projection?.orphanedContributions ?? [],
     slotReaders: deriveSlotContributionReaders({ root, rules, contributions }),
     triples: deriveEventTriples(root, ownerOf, deriveEventSources(root, ownerOf, javaFiles)),
     ports: derivePortConnections(root, ownerOf, javaFiles), registrationOnlyPorts: declarations.registrationOnlyPorts,

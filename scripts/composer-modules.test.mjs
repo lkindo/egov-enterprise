@@ -298,7 +298,7 @@ test('a generated tree loads its projected declarations and still refuses declar
   };
   for (const preset of presets) {
     const { declarations } = loadComposerModules(project(preset));
-    assert.deepEqual(declarations.projection, { profile: preset.id, excluded: excludedFrom(preset), contributions: [] }, preset.id);
+    assert.deepEqual(declarations.projection, { profile: preset.id, excluded: excludedFrom(preset), orphanedContributions: [] }, preset.id);
     const present = new Set(preset.domains);
     for (const row of [...declarations.integrates, ...declarations.registrationOnlyEvents, ...declarations.registrationOnlyPorts]) {
       assert.ok(present.has(row.to), `${preset.id}: ${row.from} -> ${row.to}`);
@@ -321,10 +321,10 @@ test('a generated tree loads its projected declarations and still refuses declar
     writeFileSync(path, JSON.stringify(value));
   };
   assert.deepEqual(loadComposerModules(root).declarations.integrates.filter(row => row.from === 'informalsanction'), []);
-  // 생성 때 실은 슬롯 기여는 lock 의 frontend.slots 에서 읽는다(형태가 다른 행은 버려 분류를 덜 면제하는 쪽으로 간다).
-  const slots = [{ slot: 'notification-actions', owners: ['informalsanction'] }, { slot: 'home-sections', owners: ['informalsanction', 7] }, { owners: ['x'] }, null];
-  assert.deepEqual(loadComposerModules(project(approval, { java: { excludedDomains: excludedFrom(approval) }, frontend: { slots } })).declarations.projection.contributions,
-    [{ slot: 'home-sections', owner: 'informalsanction' }, { slot: 'notification-actions', owner: 'informalsanction' }]);
+  // 덮던 연동이 모두 빠진 슬롯 기여는 생성기가 lock 의 frontend.orphanedContributions 에 적은 것을 읽는다(경로가 아닌 값은 버려 분류를 덜 면제하는 쪽으로 간다).
+  const orphanedContributions = ['frontend/src/extensions/b/x.ts', 'frontend/src/extensions/a/x.ts', 7, 'frontend/src/extensions/a/x.ts'];
+  assert.deepEqual(loadComposerModules(project(approval, { java: { excludedDomains: excludedFrom(approval) }, frontend: { orphanedContributions } })).declarations.projection
+    .orphanedContributions, ['frontend/src/extensions/a/x.ts', 'frontend/src/extensions/b/x.ts']);
   project(approval);
   // lock 에 없는 이름은 뺀 기능이 아니라 모르는 기능이다.
   edit('informalsanction.json', value => { value.owns.gates.find(gate => gate.alsoRequires.includes('notification')).alsoRequires = ['notifcation']; });
@@ -372,6 +372,13 @@ test('a generated catalog finds original migration evidence in its own baseline'
       ...[...value.requiredForeignKeys, ...value.optionalForeignKeys].map(fk => fk.evidence)].filter(path => path.endsWith('.sql'));
     // 근거는 모두 이 트리에 있는 기준선을 가리킨다(외래 키 근거도 원본 경로로 남기지 않는다).
     assert.ok(sqlEvidence(catalog).length > declarations.optionalForeignKeys.length && sqlEvidence(catalog).every(path => path === baselinePath));
+    // 원본에서 registrationOnly 로 분류된 기여는 생성물에서도 그 선언을 요구한다(덮던 연동이 빠진 기여 목록에 들지 않는다).
+    editModule(root, 'notification.json', value => {
+      value.registrationOnly.contributions = value.registrationOnly.contributions.filter(row => !row.path.endsWith('/header-widgets.ts'));
+    });
+    assert.throws(() => buildProjectComposerCatalog(root, loadComposerModules(root).declarations),
+      /unclassified slot contribution: frontend\/src\/extensions\/notification\/header-widgets\.ts/);
+    restoreModule(root, 'notification.json');
     const [first] = declarations.optionalForeignKeys;
     const constraint = `ADD CONSTRAINT ${first.name}`;
     // 주석 속 문장과 더 긴 이름의 제약은 근거가 아니다. 같은 제약을 뒤 판에서 다시 만들어도(판 번호는 숫자로 비교한다) 처음 만든 기준선이 근거다.
@@ -393,6 +400,7 @@ test('a generated catalog finds original migration evidence in its own baseline'
       /declared integration drifted: no generated migration has ADD CONSTRAINT fk_absent_anchor \(declared in api-server\/src\/main\/resources\/db\/migration\/V2_/);
   } finally {
     restoreModule(root, anchorOwner);
+    restoreModule(root, 'notification.json');
     for (const name of ['V1_0__baseline.sql', 'V9_1__notes.sql', 'V9_2__archive.sql', 'V10_0__recreate.sql']) rmSync(join(migrationDirectory, name), { force: true });
     rmSync(join(root, GENERATED_LOCK), { force: true });
     for (const [path, text] of sources) writeFileSync(join(root, path), text);

@@ -97,8 +97,9 @@ export function derivedRemovedGates(extras, domains) {
  * 기능을 가리키는 행이 남는다. 그 이름을 생성기 lock 이 적은 '뺀 기능'(java.excludedDomains — 원본 기능 전체에서 구성을 뺀 목록)과 대조해
  * 뺀 기능만 가리키는 행을 정규형에서 덜어 낸다. lock 에 없는 이름은 원본과 같이 모르는 기능으로 거부한다. 원본이면 null 이다.
  * 표지 판정(detectGeneratedComposition)이 생성기 구조까지 요구하므로 원본 presets.json 에 표지만 넣어서는 이 범위가 되지 않는다.
- * `contributions` 는 생성 때 실은 슬롯 기여(lock 의 frontend.slots, 슬롯·소유 기능)다. 그 기여를 덮던 연동이 뺀 기능의 파일에 있었으면
- * 생성물에는 그 선언이 없으므로 카탈로그가 읽는 기능이 남지 않은 그 기여만 분류 없이 둔다. lock 에 없거나 형태가 다르면 빈 목록이라 원본과 같이 분류를 요구한다.
+ * `orphanedContributions` 는 덮던 연동이 모두 구성에서 빠진 슬롯 기여 경로다(생성기가 원본 선언으로 계산해 lock 의 frontend.orphanedContributions 에
+ * 적는다, orphanedSlotContributions). 생성물에는 그 연동 선언이 없으므로 카탈로그가 읽는 기능이 남지 않은 그 기여만 분류 없이 둔다. lock 에 없으면
+ * 빈 목록이라 원본과 같이 분류를 요구한다.
  */
 function projectionScope(root) {
   const marker = detectGeneratedComposition(root);
@@ -111,11 +112,9 @@ function projectionScope(root) {
   if (!Array.isArray(excluded) || excluded.some(domain => typeof domain !== 'string')) fail(`${GENERATED_LOCK} 에 구성에서 뺀 기능 목록(java.excludedDomains)이 없다`);
   const overlap = excluded.filter(domain => marker.domains.includes(domain));
   if (overlap.length) fail(`${GENERATED_LOCK} 이 구성의 기능을 뺀 기능으로도 적었다: ${overlap.join(', ')}`);
-  const slots = Array.isArray(lock.frontend?.slots) ? lock.frontend.slots : [];
-  const contributions = slots.filter(row => typeof row?.slot === 'string' && Array.isArray(row.owners))
-    .flatMap(row => row.owners.filter(owner => typeof owner === 'string').map(owner => ({ slot: row.slot, owner })))
-    .sort((left, right) => byCodeUnits(`${left.slot}\u0000${left.owner}`, `${right.slot}\u0000${right.owner}`));
-  return { profile: marker.profile, excluded: new Set(excluded), contributions };
+  const orphaned = lock.frontend?.orphanedContributions;
+  const orphanedContributions = Array.isArray(orphaned) ? [...new Set(orphaned.filter(path => typeof path === 'string'))].sort(byCodeUnits) : [];
+  return { profile: marker.profile, excluded: new Set(excluded), orphanedContributions };
 }
 
 /**
@@ -207,9 +206,9 @@ export function loadComposerModules(root) {
   const declarations = {
     source: { label: 'module', ownerNoun: 'module', domainsLabel: 'module ids',
       provenance: { modules: MODULES_DIRECTORY, modulesHash: compositionDigest(hashedModuleDeclarations(files)) } },
-    // 생성물이면 활성 구성·뺀 기능·생성 때 실은 슬롯 기여. 카탈로그 빌더가 원본에만 있는 근거(원본 마이그레이션 경로)를 생성물의 것으로 바꿔 읽고,
+    // 생성물이면 활성 구성·뺀 기능·덮던 연동이 모두 빠진 슬롯 기여. 카탈로그 빌더가 원본에만 있는 근거(원본 마이그레이션 경로)를 생성물의 것으로 바꿔 읽고,
     //   뺀 기능의 선언이 덮던 기여를 가려낸다.
-    projection: scope && { profile: scope.profile, excluded: sorted(scope.excluded), contributions: scope.contributions },
+    projection: scope && { profile: scope.profile, excluded: sorted(scope.excluded), orphanedContributions: scope.orphanedContributions },
     features: Object.fromEntries(modules.map(module => [module.id, { label: module.label, permissions: [...module.owns.permissionDomains],
       paths: [...module.owns.frontend], routes: [...module.owns.routes], exactRoutes: [...module.owns.exactRoutes], menuTabs: [...module.owns.menuTabs],
       requirements: [...module.requirements] }])),

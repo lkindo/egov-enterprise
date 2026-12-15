@@ -15,7 +15,7 @@ import { normalizeBackendLayout } from './reusable-layout.mjs';
 import { runReportingChild } from './project-composer-child-failure.mjs';
 import { applySingleModuleLayout } from './reusable-single-module.mjs';
 import { installSingleModuleRuntime } from './reusable-layout-runtime.mjs';
-import { loadProjectComposerCatalog } from './project-composer-catalog.mjs';
+import { loadProjectComposerCatalog, orphanedSlotContributions } from './project-composer-catalog.mjs';
 import { MODULES_DIRECTORY, MODULES_SCHEMA, PRESETS_FILE, composerOwnership, detectGeneratedComposition, loadComposerModules,
   projectComposerModuleFiles } from './composer-modules.mjs';
 import { resolveGeneratorComposition } from './project-composer-recipe.mjs';
@@ -370,7 +370,8 @@ async function main() {
     localDevelopmentBuild: !releaseTag || Boolean(dirty),
     generatedAt: new Date().toISOString(),
     java,
-    frontend,
+    // 덮던 연동이 모두 구성에서 빠진 슬롯 기여. 그 연동 선언은 생성물에 실리지 않으므로 생성물 카탈로그가 이 목록으로 분류 누락과 가른다.
+    frontend: { ...frontend, orphanedContributions: orphanedSlotContributions(modules.declarations, composition.resolvedDomains, path => existsSync(join(output, path))) },
     removedGates,
     removedHistoricalMigrationTests: removedHistoricalMigrationTests.count,
     projectionLedger,
