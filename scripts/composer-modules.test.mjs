@@ -116,6 +116,17 @@ test('preset gate expectations equal the gates derived from feature gate ownersh
   }
 });
 
+test('the original refuses a gate that the preset expectation would count twice', () => {
+  // RBAC 행렬 시험은 rbacMatrix 규칙으로 따로 계산된다. 일반 게이트 소유에도 적으면 계산한 목록에 두 번 들어가는데, 원본은 기대치와 배열 전체를 대조해 거부한다.
+  const root = modulesFixture();
+  editModule(root, 'survey.json', value => { value.owns.gates.push({ file: modules.extras.rbac.file, alsoRequires: [] }); });
+  try {
+    assert.throws(() => loadComposerModules(root), new RegExp(`expected gates differ from gate ownership \\(missing: -; stale: -; derived twice: ${modules.extras.rbac.file.replaceAll('.', '\\.')}\\)`));
+  } finally {
+    restoreModule(root, 'survey.json');
+  }
+});
+
 test('a preset kept out of pull requests must state that main verifies both layouts', () => {
   // ci.pr 이 null 이면 PR 에서 빼고 main·T2 에서만 돈다. 그때 main 을 적지 않거나 한 레이아웃으로 줄이면 스키마가 거부한다 —
   // 'PR 에서 뺀다' 가 'CI 에서 뺀다' 로 바뀌지 않게 한다. 분류기도 같은 규칙을 따로 검사한다(ci-change-scope.test.mjs).
@@ -287,7 +298,7 @@ test('a generated tree loads its projected declarations and still refuses declar
   };
   for (const preset of presets) {
     const { declarations } = loadComposerModules(project(preset));
-    assert.deepEqual(declarations.projection, { profile: preset.id, excluded: excludedFrom(preset) }, preset.id);
+    assert.deepEqual(declarations.projection, { profile: preset.id, excluded: excludedFrom(preset), contributions: [] }, preset.id);
     const present = new Set(preset.domains);
     for (const row of [...declarations.integrates, ...declarations.registrationOnlyEvents, ...declarations.registrationOnlyPorts]) {
       assert.ok(present.has(row.to), `${preset.id}: ${row.from} -> ${row.to}`);
@@ -310,6 +321,11 @@ test('a generated tree loads its projected declarations and still refuses declar
     writeFileSync(path, JSON.stringify(value));
   };
   assert.deepEqual(loadComposerModules(root).declarations.integrates.filter(row => row.from === 'informalsanction'), []);
+  // 생성 때 실은 슬롯 기여는 lock 의 frontend.slots 에서 읽는다(형태가 다른 행은 버려 분류를 덜 면제하는 쪽으로 간다).
+  const slots = [{ slot: 'notification-actions', owners: ['informalsanction'] }, { slot: 'home-sections', owners: ['informalsanction', 7] }, { owners: ['x'] }, null];
+  assert.deepEqual(loadComposerModules(project(approval, { java: { excludedDomains: excludedFrom(approval) }, frontend: { slots } })).declarations.projection.contributions,
+    [{ slot: 'home-sections', owner: 'informalsanction' }, { slot: 'notification-actions', owner: 'informalsanction' }]);
+  project(approval);
   // lock 에 없는 이름은 뺀 기능이 아니라 모르는 기능이다.
   edit('informalsanction.json', value => { value.owns.gates.find(gate => gate.alsoRequires.includes('notification')).alsoRequires = ['notifcation']; });
   assert.throws(() => loadComposerModules(root), /informalsanction\.json gates names an unknown or own feature: notifcation/);
@@ -343,6 +359,7 @@ test('a generated catalog finds original migration evidence in its own baseline'
   const sources = new Map(evidence.map(path => [path, readFileSync(join(root, path), 'utf8')]));
   const baseline = join(migrationDirectory, 'V1_0__baseline.sql');
   const demo = modules.files['presets.json'].presets.find(preset => preset.id === 'demo');
+  const anchorOwner = Object.entries(modules.files).find(([, value]) => value.integrates?.some(edge => edge.anchors?.some(row => row.path.endsWith('.sql'))))[0];
   try {
     editModule(root, 'presets.json', value => { value.active = 'demo'; value.presets = [demo]; });
     writeFileSync(join(root, GENERATED_LOCK), JSON.stringify({ java: { excludedDomains: [] } }));
@@ -350,14 +367,33 @@ test('a generated catalog finds original migration evidence in its own baseline'
     writeFileSync(baseline, [...sources.values()].join('\n'));
     const catalog = buildProjectComposerCatalog(root, loadComposerModules(root).declarations);
     assert.deepEqual(catalog.capabilities, loadedCatalog.capabilities);
-    const anchored = catalog.integrates.flatMap(row => row.evidence).filter(row => row.path.endsWith('.sql'));
-    assert.ok(anchored.length > 0 && anchored.every(row => row.path === 'api-server/src/main/resources/db/migration/V1_0__baseline.sql'));
-    // 기준선에 제약이 없으면 원본에서와 같이 거부한다.
+    const baselinePath = 'api-server/src/main/resources/db/migration/V1_0__baseline.sql';
+    const sqlEvidence = value => [...value.integrates.flatMap(row => row.evidence).map(row => row.path),
+      ...[...value.requiredForeignKeys, ...value.optionalForeignKeys].map(fk => fk.evidence)].filter(path => path.endsWith('.sql'));
+    // 근거는 모두 이 트리에 있는 기준선을 가리킨다(외래 키 근거도 원본 경로로 남기지 않는다).
+    assert.ok(sqlEvidence(catalog).length > declarations.optionalForeignKeys.length && sqlEvidence(catalog).every(path => path === baselinePath));
     const [first] = declarations.optionalForeignKeys;
-    writeFileSync(baseline, [...sources.values()].join('\n').replaceAll(`ADD CONSTRAINT ${first.name}`, 'ADD CONSTRAINT renamed_constraint'));
+    const constraint = `ADD CONSTRAINT ${first.name}`;
+    // 주석 속 문장과 더 긴 이름의 제약은 근거가 아니다. 같은 제약을 뒤 판에서 다시 만들어도(판 번호는 숫자로 비교한다) 처음 만든 기준선이 근거다.
+    const notes = join(migrationDirectory, 'V9_1__notes.sql');
+    const archived = join(migrationDirectory, 'V9_2__archive.sql');
+    const recreated = join(migrationDirectory, 'V10_0__recreate.sql');
+    writeFileSync(notes, `-- ${constraint} 는 기준선에 있다\n/* ${constraint} */\n`);
+    writeFileSync(archived, `ALTER TABLE tb_x ${constraint}_archive FOREIGN KEY (a) REFERENCES tb_y (a);\n`);
+    writeFileSync(recreated, `ALTER TABLE tb_x DROP CONSTRAINT ${first.name};\nALTER TABLE tb_x ${constraint} FOREIGN KEY (a) REFERENCES tb_y (a);\n`);
+    assert.deepEqual(sqlEvidence(buildProjectComposerCatalog(root, loadComposerModules(root).declarations)), sqlEvidence(catalog));
+    rmSync(recreated);
+    // 기준선에 제약이 없으면 원본에서와 같이 거부한다 — 주석과 더 긴 이름만 남은 경우도 같다.
+    writeFileSync(baseline, [...sources.values()].join('\n').replaceAll(constraint, 'ADD CONSTRAINT renamed_constraint'));
     assert.throws(() => buildProjectComposerCatalog(root, loadComposerModules(root).declarations), new RegExp(`declared foreign key drifted: ${first.name}`));
+    // 원본 마이그레이션을 가리키는 연동 근거 앵커의 문장이 생성물 마이그레이션에 없으면 그 문장을 들어 거부한다.
+    writeFileSync(baseline, [...sources.values()].join('\n'));
+    editModule(root, anchorOwner, value => { value.integrates.flatMap(edge => edge.anchors ?? []).find(row => row.path.endsWith('.sql')).anchor = 'ADD CONSTRAINT fk_absent_anchor'; });
+    assert.throws(() => buildProjectComposerCatalog(root, loadComposerModules(root).declarations),
+      /declared integration drifted: no generated migration has ADD CONSTRAINT fk_absent_anchor \(declared in api-server\/src\/main\/resources\/db\/migration\/V2_/);
   } finally {
-    rmSync(baseline, { force: true });
+    restoreModule(root, anchorOwner);
+    for (const name of ['V1_0__baseline.sql', 'V9_1__notes.sql', 'V9_2__archive.sql', 'V10_0__recreate.sql']) rmSync(join(migrationDirectory, name), { force: true });
     rmSync(join(root, GENERATED_LOCK), { force: true });
     for (const [path, text] of sources) writeFileSync(join(root, path), text);
     restoreModule(root, 'presets.json');

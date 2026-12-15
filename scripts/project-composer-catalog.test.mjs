@@ -770,6 +770,29 @@ test('a contribution that another feature screen reads as a value is an integrat
   assert.throws(() => resolveIntegrations({ ...base, declared: [edge], registrationOnlyContributions: [], slotReaders: new Map() }), /slot contribution has no reader computation/);
 });
 
+/*
+ * 생성물(GAP-COMPOSE-004). 생성 때 실은 기여(shippedContributions)를 덮던 연동이 구성에서 뺀 기능의 파일에 있었으면 그 선언은 생성물에 없다 —
+ * collaboration 의 알림 채널 기여는 결재·메모 보고의 연동이 덮는데 둘 다 빠진다. 읽는 기능이 남지 않은 그 기여만 분류 없이 두고, 읽는 기능이
+ * 남았거나 생성 뒤 더한 기여는 원본과 같이 분류를 요구한다.
+ */
+test('a generated tree leaves a shipped contribution unclassified only while no feature in it reads the contribution', () => {
+  const path = 'frontend/src/extensions/notification/delivery-channels.ts';
+  const consumer = 'frontend/src/lib/delivery-channels.ts';
+  const base = { root: ROOT, registrationOnly: [], domains: ['notification', 'board'], optionalForeignKeys: [], canDegrade: () => true, triples: [],
+    contributions: [{ path, owner: 'notification', slot: 'delivery-channels' }], declared: [], registrationOnlyContributions: [] };
+  const unclassified = /unclassified slot contribution: frontend\/src\/extensions\/notification\/delivery-channels\.ts/;
+  for (const slotReaders of [new Map([[path, []]]), new Map([[path, null]])]) {
+    assert.equal(resolveIntegrations({ ...base, slotReaders, shippedContributions: [path] }).length, 0);
+    // 원본(실은 기여가 없다)과 생성 뒤 더한 기여는 분류를 요구한다.
+    assert.throws(() => resolveIntegrations({ ...base, slotReaders }), unclassified);
+    assert.throws(() => resolveIntegrations({ ...base, slotReaders, shippedContributions: ['frontend/src/extensions/notification/header-widgets.ts'] }), unclassified);
+  }
+  // 남은 기능이 읽으면 그 기능의 연동이 덮어야 한다. 늘 함께 드는 reader 라 연동이 필요 없어도 분류(registrationOnly)는 요구한다.
+  const readers = new Map([[path, [{ feature: 'board', consumers: [consumer], files: ['src/app/board/x.tsx'] }]]]);
+  assert.throws(() => resolveIntegrations({ ...base, slotReaders: readers, shippedContributions: [path] }), /read by a feature whose integration does not cover it/);
+  assert.throws(() => resolveIntegrations({ ...base, slotReaders: readers, shippedContributions: [path], canDegrade: () => false }), unclassified);
+});
+
 test('the real repository covers the value-read contributions with integrations and the catalog refuses the old classification', t => {
   // 실제 선언: 알림 채널 기여는 결재·메모 보고의 알림 연동이 덮고, 주소록 기여는 메일·문자 연동이 anchor 로 덮는다.
   const delivery = 'frontend/src/extensions/notification/delivery-channels.ts';

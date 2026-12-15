@@ -71,7 +71,7 @@ README 가 제출용이 아니라고 적는다. 기관 백로그가 없는 기�
 
 **읽지 않는 입력과 투영 원장 모드(`projected-ledger`).** 금지 입력은 공용 메모리(`.agent/memory`), 보관 기록(`docs/archived`), ADR 색인, 공유 OCI(`.env`·DB 접속), 생성물의 검토 전
 원장·메뉴 스냅숏(`config/governance/upstream-review`)이다. 원장·생산 Java·E2E·시험 소스와 `--rtm`·`--backlog` 은 한 판정 함수를 지나며 거기서
-거부한다(구분자·대소문자를 가리지 않는다). 생성기 카탈로그·기능 선언은 그 모듈의 읽기를 쓰며 `config/modules` 와 생산 소스만 읽는다(생성물에서는 구성에서 뺀 기능 목록을 `reusable-base-lock.json` 에서 읽고, 원본 마이그레이션을 가리키는 근거는 생성물 마이그레이션에서 찾는다).
+거부한다(구분자·대소문자를 가리지 않는다). 생성기 카탈로그·기능 선언은 그 모듈의 읽기를 쓰며 `config/modules` 와 생산 소스만 읽는다(생성물에서는 구성에서 뺀 기능 목록과 생성 때 실은 슬롯 기여를 `reusable-base-lock.json` 에서 읽고, 원본 마이그레이션을 가리키는 근거는 생성물 마이그레이션에서 찾는다).
 생성물(재사용 투영본)에서는 `config/governance/reusable-governance-projection.json` 과 `reusable-base-lock.json` 이 모두 갖춰진 완전한 투영 원장(`projected-ledger`)일 때만 실행되며(불완전한 생성물은 거부), 메뉴 목록은 선택된 라우트(`retainedRoutes`)와 상위 메뉴 폴더로만 필터링한다.
 
 **재현.** `manifest.json` 은 커밋 SHA, 작업 트리 상태, 입력 파일별 sha256(줄 끝을 LF 로 맞춰 계산), lockfile 해시, Node·TypeScript 버전,

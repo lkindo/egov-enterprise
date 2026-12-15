@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { supportFileDirectoryDomain } from './project-composer-source.mjs';
 import { apiSourceOwner, degradationPredicate, deriveEventSources,
-  deriveEventTriples, derivePortConnections, javaSourceFiles, requiresClosure, resolveIntegrations, sourceOwner } from './project-composer-integrations.mjs';
+  deriveEventTriples, derivePortConnections, javaSourceFiles, requiresClosure, resolveIntegrations, sourceOwner, stripComments } from './project-composer-integrations.mjs';
 import { loadComposerModules } from './composer-modules.mjs';
 import { menuRouteKey } from './project-composer-db.mjs';
 import { attachUserReasons } from './project-composer-reasons.mjs';
@@ -77,19 +77,40 @@ export function javaDomainReferences(source) {
   return [...javaCode(source).matchAll(/(?<![\w$])nuri\.business\.(?:domain|service)\.([a-z][a-z0-9_]*)\./g)].map(match => match[1]);
 }
 
-/** 생성물 마이그레이션(경로·내용). 원본 마이그레이션을 가리키는 근거를 생성물에서 대조할 때 쓴다. */
+/**
+ * 생성물의 판 마이그레이션(V…__*.sql)을 Flyway 판 순서로(경로·주석을 지운 내용). 원본 마이그레이션을 가리키는 근거를 생성물에서 대조할 때 쓴다.
+ */
 function projectedMigrations(root) {
-  return walk(join(root, MIGRATION_ROOT)).filter(path => path.endsWith('.sql')).map(path => ({ path: slash(relative(root, path)), text: readFileSync(path, 'utf8') }));
+  const version = path => (path.split('/').pop().match(/^V(\d+(?:[._]\d+)*)__/u)?.[1].split(/[._]/u).map(Number)) ?? null;
+  const byVersion = (left, right) => {
+    for (let index = 0; index < Math.max(left.version.length, right.version.length); index += 1) {
+      const delta = (left.version[index] ?? 0) - (right.version[index] ?? 0);
+      if (delta) return delta;
+    }
+    return left.path < right.path ? -1 : left.path > right.path ? 1 : 0;
+  };
+  return walk(join(root, MIGRATION_ROOT)).filter(path => path.endsWith('.sql')).map(path => slash(relative(root, path)))
+    .map(path => ({ path, version: version(path) })).filter(row => row.version)
+    .map(row => ({ ...row, code: stripComments(readFileSync(join(root, row.path), 'utf8').replace(/\r\n/gu, '\n'), { kind: 'sql' }) }))
+    .sort(byVersion);
 }
 
 /**
- * 생성물에 없는 원본 마이그레이션을 가리키는 연동 근거 앵커를, 그 문장을 담은 생성물 마이그레이션 하나로 옮긴다. 담은 파일이 하나가 아니면
- * 그대로 두어 근거 대조(anchorEvidence)가 원래 경로로 실패하게 한다.
+ * 그 문장을 주석 밖에서 담은 생성물 마이그레이션 경로(판 순서). 문장이 식별자 글자로 끝나면 더 긴 식별자의 앞부분은 세지 않는다
+ * (`fk_a` 가 `fk_a_archive` 에 걸리지 않는다). 첫 경로가 그 문장을 처음 만든 마이그레이션 — 원본 근거 경로가 맡던 자리다.
  */
+function migrationsDeclaring(migrations, statement) {
+  const boundary = /[\w$]$/u.test(statement) ? '(?![\\w$])' : '';
+  const pattern = new RegExp(`${statement.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}${boundary}`, 'u');
+  return migrations.filter(row => pattern.test(row.code)).map(row => row.path);
+}
+
+/** 생성물에 없는 원본 마이그레이션을 가리키는 연동 근거 앵커를, 그 문장을 처음 만든 생성물 마이그레이션으로 옮긴다. */
 function projectedMigrationAnchor(root, migrations, anchor) {
   if (!anchor.path.startsWith(`${MIGRATION_ROOT}/`) || existsSync(join(root, anchor.path))) return anchor;
-  const holders = migrations.filter(row => row.text.includes(anchor.anchor));
-  return holders.length === 1 ? { ...anchor, path: holders[0].path } : anchor;
+  const [first] = migrationsDeclaring(migrations, anchor.anchor);
+  if (!first) fail(`declared integration drifted: no generated migration has ${anchor.anchor} (declared in ${anchor.path})`);
+  return { ...anchor, path: first };
 }
 
 function covers(prefix, candidate) { return candidate === prefix || candidate.startsWith(`${prefix}/`); }
@@ -329,15 +350,17 @@ export function buildProjectComposerCatalog(root, declarations) {
     tabContributors.set(route, capability.id);
   }
   // 외래 키 근거(evidence)와 연동 근거 앵커 일부는 원본 마이그레이션 경로다. 생성물은 원본 마이그레이션을 기준선 번들로 바꿔 실었으므로
-  //   그 문장을 생성물 마이그레이션에서 찾는다.
+  //   그 문장을 처음 만든 생성물 마이그레이션을 근거로 삼는다. 원본은 선언한 근거 파일을 그대로 읽는다.
   const migrations = declarations.projection ? projectedMigrations(root) : null;
-  for (const contract of [...declarations.requiredForeignKeys, ...declarations.optionalForeignKeys]) {
+  const foreignKeys = { required: [], optional: [] };
+  for (const [kind, contracts] of [['required', declarations.requiredForeignKeys], ['optional', declarations.optionalForeignKeys]]) for (const contract of contracts) {
     const constraint = `ADD CONSTRAINT ${contract.name}`;
-    if (!(migrations ? migrations.some(row => row.text.includes(constraint)) : readFileSync(join(root, contract.evidence), 'utf8').includes(constraint))) {
-      fail(`declared foreign key drifted: ${contract.name}`);
-    }
+    const evidence = migrations ? migrationsDeclaring(migrations, constraint)[0]
+      : readFileSync(join(root, contract.evidence), 'utf8').includes(constraint) ? contract.evidence : undefined;
+    if (!evidence) fail(`declared foreign key drifted: ${contract.name}`);
     const owns = (domain, table) => capabilities.find(capability => capability.id === domain)?.database.tables.includes(table);
     if (!owns(contract.sourceDomain, contract.childTable) || !owns(contract.targetDomain, contract.parentTable)) fail(`declared foreign key ownership drifted: ${contract.name}`);
+    foreignKeys[kind].push(evidence === contract.evidence ? contract : { ...contract, evidence });
   }
   const presets = declarations.presets.map(preset => ({ id: preset.id, domains: sorted(preset.domains) }));
   // 선택 연동: 발행·수신을 실제 소스에서 계산해 선언과 양방향으로 대조한다(설계서 9.1·B4).
@@ -347,18 +370,21 @@ export function buildProjectComposerCatalog(root, declarations) {
   const javaFiles = javaSourceFiles(root);
   const declared = migrations ? declarations.integrates.map(edge => (edge.anchors
     ? { ...edge, anchors: edge.anchors.map(anchor => projectedMigrationAnchor(root, migrations, anchor)) } : edge)) : declarations.integrates;
+  // 생성 때 실은 기여(projectionScope 의 contributions). 그 기여를 덮던 연동이 뺀 기능의 파일에 있었으면 이 트리에 없다. 원본이면 비어 있다.
+  const shipped = new Set((declarations.projection?.contributions ?? []).map(row => `${row.slot}\u0000${row.owner}`));
   const integrates = resolveIntegrations({ root, declared, registrationOnly: declarations.registrationOnlyEvents,
     registrationOnlyContributions: declarations.registrationOnlyContributions,
+    shippedContributions: contributions.filter(row => shipped.has(`${row.slot}\u0000${row.owner}`)).map(row => row.path),
     slotReaders: deriveSlotContributionReaders({ root, rules, contributions }),
     triples: deriveEventTriples(root, ownerOf, deriveEventSources(root, ownerOf, javaFiles)),
     ports: derivePortConnections(root, ownerOf, javaFiles), registrationOnlyPorts: declarations.registrationOnlyPorts,
-    canDegrade: degradationPredicate(capabilities, presets), domains, optionalForeignKeys: declarations.optionalForeignKeys, contributions });
+    canDegrade: degradationPredicate(capabilities, presets), domains, optionalForeignKeys: foreignKeys.optional, contributions });
   const catalog = {
     schemaVersion: 1, mandatory: ['foundation', 'core'], databaseVendors: ['postgresql'], backendLayouts: ['multi-module', 'single-module'],
     provenance: { ...source.provenance, permissions: PERMISSIONS, permissionsHash: compositionDigest(permissions), sourceInventoryHash: compositionDigest(sourceFingerprints) },
     presets, capabilities, frontendRules: rules, sharedUi: declarations.sharedUi, integrates,
     core: { tables: sorted(coreGroup.tables), explicitSequences: sorted(coreGroup.sequences), permissionCodes: mandatoryPermissions, menuRoutes: mandatoryRoutes },
-    sharedTableContracts: sharedTables, optionalForeignKeys: declarations.optionalForeignKeys, requiredForeignKeys: declarations.requiredForeignKeys,
+    sharedTableContracts: sharedTables, optionalForeignKeys: foreignKeys.optional, requiredForeignKeys: foreignKeys.required,
   };
   return { ...catalog, catalogHash: compositionDigest(catalog) };
 }
