@@ -114,12 +114,14 @@ try {
     ...(rehearsal ? { NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true', NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE' }
       : { NURI_E2E_CLEANUP_EXISTING_DATA: 'false' }),
     GLOBALS_FILE_STOREPATH: path.join(output, 'runtime-uploads'),
-    SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: '1000',
+    // 풀은 application.yml 이 여는 DB_POOL_* 자리로 조정한다. SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT 처럼 Spring 키를 환경 변수로 덮으면
+    // 그 이름이 hikari.connection.* 으로 풀려 바인딩 중에 풀이 먼저 열리고, 기동이 'pool is sealed' 로 멈춘다.
+    DB_POOL_CONNECTION_TIMEOUT_MS: '1000',
   };
   async function startApi(poolSize) {
     const log = openSync(path.join(output, `readiness-api-pool-${poolSize}.log`), 'w');
     api = spawn(java, [`@${args}`], { cwd: root, windowsHide: true,
-      env: { ...environment, SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: String(poolSize), SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: String(poolSize) },
+      env: { ...environment, DB_POOL_MAX_SIZE: String(poolSize), DB_POOL_MIN_IDLE: String(poolSize) },
       stdio: ['ignore', log, log] });
     closeSync(log);
     await waitUntil(async () => {
