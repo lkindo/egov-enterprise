@@ -57,6 +57,12 @@
         "blocks": 2,
         "step": "잔존(도움말 화면 안내)",
         "reason": "게시판 작성 화면이 Q&A 게시판의 공개 글에 나만 볼 문의의 자리로 도움말 센터 1:1 문의(/help)를 링크한다(ADR-0043 1차 UX-06). 도움말을 고르지 않은 구성에서는 안내 링크와 그 next/link import 가 함께 빠진다."
+      },
+      {
+        "file": "e2e/scripts/cleanup-db.ts",
+        "blocks": 1,
+        "step": "E2E 전역 정리",
+        "reason": "격리 E2E 의 Playwright 전역 정리가 시험이 만든 온라인 매뉴얼을 지운다. 도움말이 빠진 구성에는 그 API 가 없어 정리가 실패한다."
       }
     ],
     "commonCodeGroups": []

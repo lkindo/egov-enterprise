@@ -1,5 +1,6 @@
 gradle.projectsEvaluated {
-    def apiProject = gradle.rootProject.project(':api-server')
+    // 단일 모듈 생성물은 루트 하나가 Gradle 프로젝트다(논리 소스 폴더는 루트 build.gradle 이 묶는다).
+    def apiProject = gradle.rootProject.findProject(':api-server') ?: gradle.rootProject
     apiProject.tasks.register('readinessRuntimeClasspath') {
         // 적는 경로에는 하위 모듈 jar 가 들어 있다 — 그 jar 를 먼저 만들어야 깨끗한 트리에서도, 낡은 jar 가 남은 트리에서도 지금 소스로 돈다.
         dependsOn(apiProject.sourceSets.main.runtimeClasspath)

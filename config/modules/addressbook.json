@@ -40,7 +40,14 @@
       }
     ],
     "rbacMatrix": null,
-    "markerBlocks": [],
+    "markerBlocks": [
+      {
+        "file": "e2e/scripts/cleanup-db.ts",
+        "blocks": 1,
+        "step": "E2E 전역 정리",
+        "reason": "격리 E2E 의 Playwright 전역 정리가 시험이 만든 주소록 항목을 지운다. 주소록이 빠진 구성에는 그 API 가 없어 정리가 실패한다."
+      }
+    ],
     "commonCodeGroups": []
   },
   "dependsOn": [],
