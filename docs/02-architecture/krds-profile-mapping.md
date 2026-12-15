@@ -8,7 +8,7 @@
 - **Pinned component kit:** KRDS HTML Component Kit 1.1.0
 - **Machine-readable SSOT:** [`config/krds-profile-mapping.json`](../../config/krds-profile-mapping.json)
 
-이 문서는 eGov Enterprise의 `krds-standard`, `krds-aligned`, `premium` 브랜드 프로필이 KRDS 원칙·스타일·컴포넌트·패턴·아이덴티티를 어떤 범위에서 채택하거나 변형하고 있는지 추적한다. 이 문서와 현재 토큰이 존재한다는 사실은 `KRDS compliant`, `KWCAG 준수`, `웹 접근성 준수 완료`의 증거가 아니다. 현재 허용되는 표현은 **목표(target)**이며, 승인된 exact scope와 실행 증거가 있는 경우에만 **검증된 범위(verified scope)**를 말할 수 있다.
+이 문서는 Nuri SDLC의 `krds-standard`, `krds-aligned`, `premium` 브랜드 프로필이 KRDS 원칙·스타일·컴포넌트·패턴·아이덴티티를 어떤 범위에서 채택하거나 변형하고 있는지 추적한다. 이 문서와 현재 토큰이 존재한다는 사실은 `KRDS compliant`, `KWCAG 준수`, `웹 접근성 준수 완료`의 증거가 아니다. 현재 허용되는 표현은 **목표(target)**이며, 승인된 exact scope와 실행 증거가 있는 경우에만 **검증된 범위(verified scope)**를 말할 수 있다.
 
 ## 1. 결론
 

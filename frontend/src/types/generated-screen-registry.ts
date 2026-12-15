@@ -1221,7 +1221,7 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
   },
   {
     "route": "/login",
-    "label": "엔터프라이즈",
+    "label": "Nuri SDLC",
     "labelSource": "route-ledger",
     "shellAccess": "public",
     "dynamic": false,

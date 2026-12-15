@@ -38,7 +38,7 @@ test.describe('공통 셸과 인증', () => {
             // Axe 감사에만 reduced-motion을 적용한다. 일반 UI 회귀는 실제 motion 경로를 계속 검증한다.
             await page.emulateMedia({ reducedMotion: 'reduce' });
             await openAnonymousLogin(page, '/login?e2e=true');
-            await expect(page.getByRole('heading', { level: 1, name: '엔터프라이즈' })).toBeVisible({ timeout: 30000 });
+            await expect(page.getByRole('heading', { level: 1, name: SITE_IDENTITY.siteShortName })).toBeVisible({ timeout: 30000 });
             await expect(page.getByRole('main')).toHaveCount(1);
             await expect(page.getByRole('dialog')).toHaveCount(0);
             await expect(page.locator('header, #primary-sidebar')).toHaveCount(0);
@@ -70,7 +70,7 @@ test.describe('공통 셸과 인증', () => {
                     expiresAt: '2026-12-31',
                 }]);
             await openAnonymousLogin(page, '/login?e2e=true');
-            await expect(page.getByRole('heading', { level: 1, name: '엔터프라이즈' })).toBeVisible({ timeout: 30000 });
+            await expect(page.getByRole('heading', { level: 1, name: SITE_IDENTITY.siteShortName })).toBeVisible({ timeout: 30000 });
             const fontFamily = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
             expect(fontFamily.toLowerCase()).toContain('nuri sans');
 

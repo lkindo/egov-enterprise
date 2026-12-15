@@ -52,7 +52,7 @@ export function buildPrototypeTokenKit({ profiles, globals }) {
   const sources = [...profiles, globals].map(({ path, css }) => `   - ${path} sha256:${sha256(css)}`).join('\n');
   const header = [
     '/*',
-    ' * eGov Enterprise 시안 토큰 키트 — 생성물, 직접 고치지 않는다(pnpm -C frontend run prototype:kit).',
+    ' * Nuri SDLC 시안 토큰 키트 — 생성물, 직접 고치지 않는다(pnpm -C frontend run prototype:kit).',
     ' * 값의 정본은 아래 원본이다. 이 파일은 그 값을 그대로 옮긴다.',
     sources.replace(/^ {3}/gm, ' *   '),
     ' * 쓰는 법: <html data-brand-theme="premium"> 또는 "krds-aligned", 다크는 class="dark".',

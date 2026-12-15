@@ -1,13 +1,14 @@
-# eGov Enterprise Modernization (전자정부 프레임워크 모더니제이션)
+# Nuri SDLC (누리 SDLC)
 
-> **전자정부 표준프레임워크 5.0 기반 엔터프라이즈 모더니제이션 프로젝트**  
-> 레거시 JSP/Spring 기반의 공통 컴포넌트를 **Next.js 16 (App Router)**와 **Spring Boot 4.1 + JPA** 기반의 현대적인 Full-stack 아키텍처로 전환한 프로젝트입니다.
+> **Agent-Native Enterprise SDLC Framework**
+>
+> 전자정부 표준프레임워크 5.0(eGovFrame 5.0) 공통 컴포넌트를 **Next.js 16 (App Router)**와 **Spring Boot 4.1 + JPA** 기반의 현대적인 Full-stack 아키텍처로 전환하고, AI 에이전트 거버넌스·자동 검증 하네스·재사용 베이스 체계를 결합한 엔터프라이즈 SDLC 프레임워크입니다.
 
 ---
 
 ## 📑 프로젝트 개요 (Overview)
 
-본 프로젝트는 전자정부 표준프레임워크의 방대한 공통 컴포넌트를 최신 기술 스택으로 재구축하여, 엔터프라이즈 환경에서의 확장성, 유연성, 그리고 사용자 경험(UX)을 극대화하는 것을 목표로 합니다.
+Nuri SDLC는 전자정부 표준프레임워크의 공통 컴포넌트를 최신 기술 스택으로 재구축하여, 엔터프라이즈 환경에서의 확장성·유연성·사용자 경험(UX)과 검증된 개발 생명주기(SDLC)를 극대화하는 것을 목표로 합니다.
 
 - **Frontend**: 차세대 React 프레임워크인 Next.js 16을 활용한 고성능 UI/UX 구현.
 - **Backend**: Spring Boot 4.1 및 JPA를 통한 비즈니스 로직의 현대화 및 도메인 중심 설계.

@@ -1,8 +1,8 @@
-# EGOV Enterprise E2E 운영 런북
+# Nuri SDLC E2E 운영 런북
 
 > **상위 원칙**: 본 문서는 [테스트 종합 가이드 (testing-guide.md)](./testing-guide.md)의 전략 및 계약 소유권 구조를 따르는 **E2E 운영 특화 런북**입니다. 테스트 철학·등급 정의·커버리지 목표는 상위 가이드를 참조하십시오.
 
-본 가이드는 전자정부 프레임워크 현대화 프로젝트의 E2E 테스트 안정성 확보 및 효율적인 데이터 관리를 위한 표준 운영 절차를 제공합니다.
+본 가이드는 Nuri SDLC (Agent-Native Enterprise SDLC Framework)의 E2E 테스트 안정성 확보 및 효율적인 데이터 관리를 위한 표준 운영 절차를 제공합니다.
 
 ---
 

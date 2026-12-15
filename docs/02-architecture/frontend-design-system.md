@@ -1,4 +1,4 @@
-# Design System: eGov Enterprise
+# Design System: Nuri SDLC
 
 > **상위 규범:** [프런트엔드 디자인 및 UX 헌법](../../.agent/knowledge/frontend-ux-constitution/artifacts/constitution.md) · [ADR-0003](decisions/ADR-0003-frontend-ux-modernization-principles.md)
 >

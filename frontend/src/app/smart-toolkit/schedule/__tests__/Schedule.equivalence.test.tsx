@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pageInProjection } from '@/test-utils/projection';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 /**
  * 일정 화면 동등성 그물(업무 허브 분해 W0). 업무 허브를 core 셸과 링크 기여로 나누기 전의 화면을 고정한다 — 이후 변경은 이 기대값을
@@ -81,7 +82,7 @@ beforeEach(() => {
 
 describe('일정 화면 동등성', () => {
   it('문서 제목과 h1·설명·현재 위치·기준 월을 고정한다', async () => {
-    expect(metadata.title).toBe('일정 관리 | 전자정부 표준프레임워크');
+    expect(metadata.title).toBe(`일정 관리 | ${SITE_IDENTITY.frameworkName}`);
     await renderScreen();
     expect(screen.getByRole('heading', { level: 1, name: '일정' })).toBeInTheDocument();
     expect(screen.getByText('월간 일정을 조회합니다. 날짜를 선택하면 그 날짜의 일정만 표시합니다.')).toBeInTheDocument();
