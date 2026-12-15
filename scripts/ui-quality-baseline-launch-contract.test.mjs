@@ -271,7 +271,6 @@ test('compose specification binds immutable images, run-scoped names/network and
     'MANAGEMENT_HEALTH_MAIL_ENABLED',
     'NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK',
     'NURI_AUTHORIZATION_ISOLATED_CUTOVER',
-    'NURI_E2E_CLEANUP_EXISTING_DATA',
     'SPRING_DATASOURCE_JDBC_URL',
     'SPRING_DATASOURCE_PASSWORD',
     'SPRING_DATASOURCE_URL',
@@ -280,6 +279,13 @@ test('compose specification binds immutable images, run-scoped names/network and
     'SPRING_JPA_HIBERNATE_DDL_AUTO',
     'SPRING_PROFILES_ACTIVE',
   ]);
+  // e2e 정리를 끄는 생성물 명세는 그 이름 하나만 더한다.
+  const optOut = createBaselineComposeSpecification({ projectName: PROJECT, networkName: NETWORK, apiContainerName: API_CONTAINER,
+    frontendContainerName: FRONTEND_CONTAINER, databaseContainerName: `${PROJECT}-db`, apiImageId: API_IMAGE_ID,
+    frontendImageId: FRONTEND_IMAGE_ID, webPort: WEB_PORT, apiPort: API_PORT, cleanupOptOut: true });
+  const names = [...specification.services.api.environment];
+  names.splice(names.indexOf('NURI_AUTHORIZATION_ISOLATED_CUTOVER') + 1, 0, 'NURI_E2E_CLEANUP_EXISTING_DATA');
+  assert.deepEqual(optOut, { ...specification, services: { ...specification.services, api: { ...specification.services.api, environment: names } } });
   assert.deepEqual(specification.services.frontend.environment, [
     'ALLOW_DEV_JWT_VERIFY_KEYS',
     'BACKEND_API_URL',
@@ -581,8 +587,8 @@ test('Compose command failure is redacted and cleanup is attempted', () => {
   assert.ok(executor.calls.some(({ command, args }) => command === 'docker' && args.includes('down')));
 });
 
-test('runner failure is redacted, cleanup failure leaves a bounded recovery file, and recovery removes it', () => {
-  const fixture = createFixture();
+for (const migration of ['V2_99__seed_explicit_operation_grants.sql', 'V1_0__baseline.sql']) test(`runner failure is redacted, cleanup failure leaves a bounded recovery file, and recovery removes it (${migration})`, () => {
+  const fixture = createFixture({ migration });
   let failRunner = true;
   let failDown = true;
   const executor = fakeExecutor();
@@ -611,9 +617,17 @@ test('runner failure is redacted, cleanup failure leaves a bounded recovery file
   assert.equal(existsSync(composePath), true);
   const serialized = readFileSync(composePath, 'utf8');
   assert.equal(serialized.includes('private-'), false);
+  assert.equal(serialized.includes('NURI_E2E_CLEANUP_EXISTING_DATA'), migration.startsWith('V1_0'), 'only the generated bundle names the cleanup opt-out');
 
   failRunner = false;
   failDown = false;
+  // 정본 두 형태 밖의 이름을 더한 descriptor 는 Docker 에 닿기 전에 거부한다.
+  const recoveryInput = { repositoryRoot: fixture.repositoryRoot, runtimeRoot: fixture.runtimeRoot, projectName: PROJECT, environment: executionEnvironment() };
+  writeFileSync(composePath, serialized.replace('"SPRING_DATASOURCE_JDBC_URL"', '"NURI_UNEXPECTED","SPRING_DATASOURCE_JDBC_URL"'));
+  const callsBeforeTamper = executor.calls.length;
+  assert.throws(() => recoverAttestedBaseline(recoveryInput, { executeCommand: wrapped.execute }), /Compose descriptor is invalid/);
+  assert.equal(executor.calls.length, callsBeforeTamper);
+  writeFileSync(composePath, serialized);
   const recovery = recoverAttestedBaseline({
     repositoryRoot: fixture.repositoryRoot,
     runtimeRoot: fixture.runtimeRoot,

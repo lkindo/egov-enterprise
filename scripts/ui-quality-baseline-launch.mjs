@@ -203,6 +203,7 @@ export function createBaselineComposeSpecification({
   frontendImageId,
   webPort,
   apiPort,
+  cleanupOptOut = false,
 } = {}) {
   assertLaunchIdentity({
     projectName,
@@ -255,7 +256,8 @@ export function createBaselineComposeSpecification({
           'MANAGEMENT_HEALTH_MAIL_ENABLED',
           'NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK',
           'NURI_AUTHORIZATION_ISOLATED_CUTOVER',
-          'NURI_E2E_CLEANUP_EXISTING_DATA',
+          // e2e 정리를 끄는 생성물에서만 싣는다. 원본(리허설) 명세에는 이 이름이 없다.
+          ...(cleanupOptOut === true ? ['NURI_E2E_CLEANUP_EXISTING_DATA'] : []),
           'SPRING_DATASOURCE_JDBC_URL',
           'SPRING_DATASOURCE_PASSWORD',
           'SPRING_DATASOURCE_URL',
@@ -930,10 +932,11 @@ export function launchAttestedBaseline(input = {}, {
   const identity = createRunIdentity(randomBytes);
   const webOrigin = `http://127.0.0.1:${input.webPort}`;
   const apiOrigin = `http://127.0.0.1:${input.apiPort}`;
+  const rehearsal = rehearsesAuthorizationContract(repositoryRoot);
   const composeEnvironment = createClosedComposeEnvironment({
     sourceEnvironment,
     webOrigin,
-    rehearsal: rehearsesAuthorizationContract(repositoryRoot),
+    rehearsal,
   });
   const runtime = prepareRuntimeDirectory(
     repositoryRoot,
@@ -946,6 +949,7 @@ export function launchAttestedBaseline(input = {}, {
     frontendImageId: attestation.images.frontend.id,
     webPort: input.webPort,
     apiPort: input.apiPort,
+    cleanupOptOut: !rehearsal,
   });
   const composeBytes = writeComposeFile(runtime.composePath, specification);
   const commonArgs = commonComposeArgs({
@@ -1119,7 +1123,8 @@ function readRecoverySpecification({ runtimeRoot, projectName }) {
   }
   const webPort = parsePortBinding(specification.services.frontend.ports[0], 3000);
   const apiPort = parsePortBinding(specification.services.api.ports[0], 8080);
-  const expected = createBaselineComposeSpecification({
+  // 기동기가 쓰는 정본은 e2e 정리를 끈 생성물 명세와 원본 명세 둘뿐이다. 어느 쪽 실행이 남긴 descriptor 든 같은 정리로 내린다.
+  const matchesCanonical = [false, true].some(cleanupOptOut => JSON.stringify(specification) === JSON.stringify(createBaselineComposeSpecification({
     projectName,
     networkName: `${projectName}-net`,
     databaseContainerName: `${projectName}-db`,
@@ -1129,8 +1134,9 @@ function readRecoverySpecification({ runtimeRoot, projectName }) {
     frontendImageId: specification.services.frontend.image,
     webPort,
     apiPort,
-  });
-  if (JSON.stringify(specification) !== JSON.stringify(expected)) {
+    cleanupOptOut,
+  })));
+  if (!matchesCanonical) {
     throw new Error('baseline recovery Compose descriptor is invalid');
   }
   return Object.freeze({ runDirectory, composePath, composeBytes: bytes });

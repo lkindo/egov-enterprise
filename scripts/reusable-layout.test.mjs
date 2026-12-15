@@ -122,38 +122,46 @@ test('the generated rehearsal overlay drops the cutover opt-in only for a V1_0 b
   const projected = output => readFileSync(join(output, overlayFile), 'utf8');
   const bundle = ['V1_0__baseline.sql', 'V1_1__seed_meta_standard.sql', 'R__zz_seed_base_admin.sql'];
 
+  const note = /^( +)# V1_0 기준선 번들은 [^\n]*target 2\.99[^\n]*\n/m;
+  const optOut = /^( +)# V1_0 기준선 번들은 [^\n]*target 2\.99[^\n]*\n\1NURI_E2E_CLEANUP_EXISTING_DATA: "false"\n/m;
+  // 정리가 고치는 표의 기능(게시판·설문·홍보)이 하나라도 빠지면 정리를 끄고, 모두 있으면 원본처럼 둔다.
+  const full = ['board', 'comment', 'promotion', 'survey'];
   for (const directory of ['api-server/src/main/resources/db/migration', 'src/main/resources/db/migration']) {
-    const output = project(bundle, overlay, directory);
-    assert.equal(projectRehearsalOverlay(output), true, directory);
-    const text = projected(output);
-    assert.doesNotMatch(text, /NURI_AUTHORIZATION_/, directory);
-    assert.equal(text.replace(/^( +)# V1_0 기준선 번들은 [^\n]*target 2\.99[^\n]*\n\1NURI_E2E_CLEANUP_EXISTING_DATA: "false"\n/m, ''), overlay.replace(optIn, ''),
-      `${directory}: only the two opt-in lines become the note and the e2e cleanup opt-out`);
+    for (const [domains, cleanupOff] of [[[], true], [['board', 'comment'], true], [['board', 'survey'], true], [full, false]]) {
+      const output = project(bundle, overlay, directory);
+      assert.equal(projectRehearsalOverlay(output, domains), true, directory);
+      const text = projected(output);
+      assert.doesNotMatch(text, /NURI_AUTHORIZATION_/, directory);
+      assert.equal(text.replace(cleanupOff ? optOut : note, ''), overlay.replace(optIn, ''),
+        `${directory} [${domains}]: only the two opt-in lines become the note${cleanupOff ? ' and the e2e cleanup opt-out' : ''}`);
+      assert.equal(/NURI_E2E_CLEANUP_EXISTING_DATA/.test(text), cleanupOff, `${directory} [${domains}]`);
+    }
   }
   const crlf = project(bundle, overlay.replace(/\n/g, '\r\n'));
-  assert.equal(projectRehearsalOverlay(crlf), true);
+  assert.equal(projectRehearsalOverlay(crlf, []), true);
   assert.doesNotMatch(projected(crlf), /NURI_AUTHORIZATION_|[^\r]\n/, 'CRLF checkout keeps CRLF');
+  assert.throws(() => projectRehearsalOverlay(project(bundle), undefined), /구성의 기능 목록 없이는/);
 
   const chain = project(['V2_0__baseline.sql', 'V2_98__expand.sql', 'V2_99__seed_explicit_operation_grants.sql']);
-  assert.equal(projectRehearsalOverlay(chain), false);
+  assert.equal(projectRehearsalOverlay(chain, []), false);
   assert.equal(projected(chain), overlay, 'the V2 chain keeps rehearsing 2.99');
   const vendor = project(bundle, null);
-  assert.equal(projectRehearsalOverlay(vendor), false);
+  assert.equal(projectRehearsalOverlay(vendor, []), false);
   assert.equal(existsSync(join(vendor, overlayFile)), false, 'vendor outputs no longer carry the overlay');
 
   const undecided = project(['V2_98__expand.sql']);
-  assert.throws(() => projectRehearsalOverlay(undecided), /권한 전환 리허설을 켤지 정하지 못했다/);
+  assert.throws(() => projectRehearsalOverlay(undecided, []), /권한 전환 리허설을 켤지 정하지 못했다/);
   assert.equal(projected(undecided), overlay, 'an undecided chain leaves the overlay untouched');
   const missing = overlay.replace('NURI_AUTHORIZATION_ISOLATED_CUTOVER: "true"', 'NURI_AUTHORIZATION_ISOLATED_CUTOVER: "false"');
-  assert.throws(() => projectRehearsalOverlay(project(bundle, missing)), /opt-in 두 줄을 정확히 한 번 찾지 못했다\(0회\)/);
+  assert.throws(() => projectRehearsalOverlay(project(bundle, missing), []), /opt-in 두 줄을 정확히 한 번 찾지 못했다\(0회\)/);
   const doubled = overlay.replace(optIn, match => `${match}${match}`);
-  assert.throws(() => projectRehearsalOverlay(project(bundle, doubled)), /정확히 한 번 찾지 못했다\(2회\)/);
+  assert.throws(() => projectRehearsalOverlay(project(bundle, doubled), []), /정확히 한 번 찾지 못했다\(2회\)/);
 
   // 함수만 시험하면 생성기가 부르지 않아도 초록이다. main 은 DB 번들을 깐 뒤, 거버넌스가 해시를 재기 전에 투영한다.
   const generator = readFileSync(join(resolve(import.meta.dirname, '..'), 'scripts/generate-reusable-base-source.mjs'), 'utf8');
   const main = generator.indexOf('async function main');
-  // 줄 머리에 묶는다 — 주석으로 막은 호출(`// projectRehearsalOverlay(output);`)은 찾지 못해 붉다.
-  const order = [/^  installDatabaseBundle\(output, dbBundle\);\r?$/m, /^  projectRehearsalOverlay\(output\);\r?$/m, /^  const governance = projectReusableGovernance\(\{/m]
+  // 줄 머리에 묶는다 — 주석으로 막은 호출(`// projectRehearsalOverlay(output, …);`)은 찾지 못해 붉다.
+  const order = [/^  installDatabaseBundle\(output, dbBundle\);\r?$/m, /^  projectRehearsalOverlay\(output, composition\.resolvedDomains\);\r?$/m, /^  const governance = projectReusableGovernance\(\{/m]
     .map(call => { const found = call.exec(generator.slice(main)); return found ? main + found.index : -1; });
   assert.ok(main > 0 && order.every((index, at) => index > main && (at === 0 || order[at - 1] < index)), String(order));
 });
