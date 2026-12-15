@@ -36,7 +36,7 @@ refresh_triggers:
 
 ## 제품 목적과 현재 경계
 
-eGov Enterprise는 Java 21·eGovFrame 5 기반 재사용 엔터프라이즈 애플리케이션 뼈대다. 온라인 앱은 멀티모듈 백엔드 + Next.js 프런트엔드이며, `migration-tool`은 레거시 DB→PostgreSQL 오프라인 ETL 전용 독립 `bootJar`다([README.md](../../README.md)).
+Nuri SDLC(저장소 `egov-enterprise`)는 Java 21·eGovFrame 5 기반 재사용 엔터프라이즈 애플리케이션 뼈대이자 Agent-Native Enterprise SDLC 프레임워크다. 온라인 앱은 멀티모듈 백엔드 + Next.js 프런트엔드이며, `migration-tool`은 레거시 DB→PostgreSQL 오프라인 ETL 전용 독립 `bootJar`다([README.md](../../README.md)).
 
 ## 모듈·런타임 지도
 

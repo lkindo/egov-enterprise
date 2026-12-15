@@ -3,6 +3,7 @@ import { createVisualAdmin } from '../fixtures/visual-admin';
 import { getAdminBearerToken } from '../utils/admin-token';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
 import { warmBodyFontCache } from '../fixtures/body-font';
+import { SITE_IDENTITY } from '../../src/config/site-identity';
 test.describe('Quality & Resilience', () => {
     test.describe('Global Quality (A11y & Visual)', () => {
         test.use({
@@ -164,11 +165,11 @@ test.describe('Quality & Resilience', () => {
             // ?e2e=true: 온보딩 투어 자동 비활성(quality/login-accessibility 로그인 a11y 테스트와 동일 진입 계약).
             //   이 컨텍스트는 캐시가 따로라 여기서도 본문 글꼴을 예열한 뒤 다시 연다.
             await anonPage.goto('/login?e2e=true');
-            await expect(anonPage.getByRole('heading', { level: 1, name: '엔터프라이즈', exact: true })).toBeVisible({ timeout: 30000 });
+            await expect(anonPage.getByRole('heading', { level: 1, name: SITE_IDENTITY.siteShortName, exact: true })).toBeVisible({ timeout: 30000 });
             await warmBodyFontCache(anonPage);
             await anonPage.goto('/login?e2e=true');
             await expect(anonPage).toHaveURL(/\/login\?e2e=true$/);
-            await expect(anonPage.getByRole('heading', { level: 1, name: '엔터프라이즈', exact: true })).toBeVisible({ timeout: 30000 });
+            await expect(anonPage.getByRole('heading', { level: 1, name: SITE_IDENTITY.siteShortName, exact: true })).toBeVisible({ timeout: 30000 });
             await expect(anonPage.getByRole('textbox', { name: '아이디' })).toBeVisible();
             // 인증 화면이 effect redirect로 바뀐 뒤 잘못된 기준선을 쓰는 경쟁을 막는다.
             await expect(anonPage).toHaveURL(/\/login\?e2e=true$/);

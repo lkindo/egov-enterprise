@@ -5,6 +5,7 @@ import { getAdminBearerToken } from '../utils/admin-token';
 import { request as playwrightRequest, type APIRequestContext, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
+import { SITE_IDENTITY } from '../../src/config/site-identity';
 
 type SessionCookie = Parameters<BrowserContext['addCookies']>[0][number];
 
@@ -291,7 +292,7 @@ test.describe('세션과 전역 탐색', () => {
                     throw error;
             });
             await expect(page).toHaveURL(/\/login(?:\?|$)/, { timeout: 15000 });
-            await expect(page.getByRole('heading', { name: '엔터프라이즈', exact: true })).toBeVisible();
+            await expect(page.getByRole('heading', { name: SITE_IDENTITY.siteShortName, exact: true })).toBeVisible();
             console.log('>>> Correctly redirected to login after session loss');
         });
     });
@@ -889,7 +890,7 @@ test.describe('명령 센터의 현재 계정·권한 경계', () => {
             }
             expect((await reissue).status(), '회수 전에 받은 refresh token 의 재발급은 거부된다').toBe(401);
             await expect(page).toHaveURL(loginUrl, { timeout: 15000 });
-            await expect(page.getByRole('heading', { name: '엔터프라이즈', exact: true })).toBeVisible();
+            await expect(page.getByRole('heading', { name: SITE_IDENTITY.siteShortName, exact: true })).toBeVisible();
             for (const name of ['서비스 영역', '주 메뉴 탐색']) {
                 await expect(page.getByRole('navigation', { name, exact: true }), '로그인 화면에 회수 전 메뉴가 남지 않는다').toHaveCount(0);
             }

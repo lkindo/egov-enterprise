@@ -343,7 +343,7 @@ export function generatedReadmeIntro({ source, features, layout, vendor = null }
   return [
     '## 이 프로젝트',
     '',
-    `eGov Enterprise 원본 \`${source}\` 에서 생성한 프로젝트다. 아래는 원본 README 에서 이 프로젝트에 해당하는 설명만 남긴 것이다 — `
+    `Nuri SDLC 원본 \`${source}\` 에서 생성한 프로젝트다. 아래는 원본 README 에서 이 프로젝트에 해당하는 설명만 남긴 것이다 — `
       + '원본 저장소의 생성기·오프라인 이관 도구·요구사항 도구와 그 명령은 이 프로젝트에 없다.',
     '',
     `- 기능: ${features.length ? features.join(', ') : '(공통 기반만)'} — 아래의 선택 도메인 예시 가운데 여기 없는 기능은 이 프로젝트에 없다`,

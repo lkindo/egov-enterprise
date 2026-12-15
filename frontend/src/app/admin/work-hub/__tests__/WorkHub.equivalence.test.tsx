@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pageInProjection } from '@/test-utils/projection';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 /**
  * 나의 업무(/admin/work-hub)와 업무 관리(/smart-toolkit/dept-job) 동등성 그물(업무 허브 분해 W0). 업무 허브를 core 셸과 링크 기여로
@@ -50,9 +51,9 @@ import DeptJobPage, { metadata as deptJobMetadata } from '@/app/smart-toolkit/de
 
 const ROUTES: ReadonlyArray<{ route: string; title: string; screen: () => Promise<ReactElement> }> = [
   // [W1] 문서 제목은 메뉴 이름 '나의 업무' 를 따른다 — 이 화면은 업무 관리 목록만 그리는데 종전 제목은 보고·일정을 말했다.
-  { route: '/admin/work-hub', title: '나의 업무 | 전자정부 표준프레임워크', screen: () => WorkHubPage() },
+  { route: '/admin/work-hub', title: `나의 업무 | ${SITE_IDENTITY.frameworkName}`, screen: () => WorkHubPage() },
   // 분해 전에는 레이아웃이 탭 줄을 넘겼다. 레이아웃을 걷은 뒤에는 page 가 사용자가 보는 화면 전체다.
-  { route: '/smart-toolkit/dept-job', title: '부서 업무 목록 | 전자정부 표준프레임워크', screen: () => DeptJobPage() },
+  { route: '/smart-toolkit/dept-job', title: `부서 업무 목록 | ${SITE_IDENTITY.frameworkName}`, screen: () => DeptJobPage() },
 ];
 
 async function renderScreen(route: (typeof ROUTES)[number]) {
