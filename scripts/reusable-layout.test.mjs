@@ -127,7 +127,8 @@ test('the generated rehearsal overlay drops the cutover opt-in only for a V1_0 b
   // 정리가 고치는 표의 기능(게시판·설문·홍보)이 하나라도 빠지면 정리를 끄고, 모두 있으면 원본처럼 둔다.
   const full = ['board', 'comment', 'promotion', 'survey'];
   for (const directory of ['api-server/src/main/resources/db/migration', 'src/main/resources/db/migration']) {
-    for (const [domains, cleanupOff] of [[[], true], [['board', 'comment'], true], [['board', 'survey'], true], [full, false]]) {
+    for (const [domains, cleanupOff] of [[[], true], [['board', 'comment'], true], [['board', 'survey'], true], [['promotion', 'survey'], true],
+      [['board', 'comment', 'promotion'], true], [full, false]]) {
       const output = project(bundle, overlay, directory);
       assert.equal(projectRehearsalOverlay(output, domains), true, directory);
       const text = projected(output);
