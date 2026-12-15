@@ -89,6 +89,17 @@ export function deriveProjectedReviewManifests({ outputRoot, upstream, contract,
     return [scenario];
   });
   assert(result.uiQuality.scenarios.length > 0, 'Online quality scenario population cannot be empty');
+  // 원본이 모두 measured 라 차단 목록이 비어 있어도, 되돌린 생성 프로필은 미측정 사유를 차단 항목으로 밝혀야 한다.
+  const resetBaseline = result.uiQuality.scenarios.find(row => reviewScopes.uiQuality.resetBaselineIds.includes(row.id));
+  if (resetBaseline && result.uiQuality.executionBlockers.length === 0) {
+    result.uiQuality.executionBlockers.push({
+      id: 'adopter-runtime-evidence',
+      status: 'unmeasured',
+      reason: resetBaseline.currentBaseline.reason,
+      owner: 'quality engineering',
+      reviewBy: resetBaseline.currentBaseline.reviewBy,
+    });
+  }
   result.visibleTerms.pilotCensus = upstream.visibleTerms.pilotCensus.flatMap(original => {
     const owner = contract.pilots.find(row => row.id === original.id);
     if (!included(owner)) { reviewScopes.visibleTerms.excludedPilots.push(excluded(owner)); return []; }

@@ -94,22 +94,40 @@ function assertPublishedHistoricalIndex(index, policy) {
   assert.equal(index.decisionId, policy.decisionId);
   assert.equal(index.storeMode, policy.storeMode);
   assert.match(index.currentDigest, /^[0-9a-f]{64}$/u);
-  assert.equal(index.entries.length, 1, 'UA-04 must publish one historical r12 entry');
-  assert.equal(index.entries[0].artifactDigest, index.currentDigest);
-  assert.equal(index.entries[0].evidenceScope, 'automated-only');
-  assert.equal(index.entries[0].manualEvidenceCount, 0);
-  assert.equal(index.entries[0].redactionStatus, 'approved');
-  assert.equal(index.entries[0].status, 'published');
-  assert.equal(index.entries[0].supersedes, null);
-  const summary = assertCanonicalJsonBytes(readFileSync(new URL(
-    `../config/ui-quality-baseline/summaries/sha256-${index.currentDigest}.json`,
+  assert.equal(index.entries.length, 2, 'UA-04 r12 이력 entry 뒤에 UA-05 r13 결합 entry 하나만 덧붙인다');
+  const [historical, current] = index.entries;
+  const readSummary = (digest) => assertCanonicalJsonBytes(readFileSync(new URL(
+    `../config/ui-quality-baseline/summaries/sha256-${digest}.json`,
     import.meta.url,
   )));
+  assert.equal(historical.baselineRunId, 'r12');
+  assert.equal(historical.evidenceScope, 'automated-only');
+  assert.equal(historical.manualEvidenceCount, 0);
+  assert.equal(historical.redactionStatus, 'approved');
+  assert.equal(historical.status, 'published');
+  assert.equal(historical.supersedes, null);
+  const historicalSummary = readSummary(historical.artifactDigest);
+  assert.deepEqual(historicalSummary.redaction.approvedByRoles, ['repository-governance']);
+  assert.equal(historicalSummary.manual.completedEvidenceCount, 0);
+  assert.equal(historicalSummary.promotion.eligible, false);
+
+  assert.equal(current.artifactDigest, index.currentDigest);
+  assert.equal(current.baselineRunId, 'r13');
+  assert.equal(current.evidenceScope, 'combined');
+  assert.equal(current.manualEvidenceCount, 48);
+  assert.equal(current.protocolHashStatus, 'recorded');
+  assert.equal(current.redactionStatus, 'approved');
+  assert.equal(current.status, 'published');
+  assert.equal(current.supersedes, historical.artifactDigest);
+  const summary = readSummary(index.currentDigest);
   assert.equal(summary.redaction.status, 'approved');
-  assert.deepEqual(summary.redaction.approvedByRoles, ['repository-governance']);
-  assert.equal(summary.manual.completedEvidenceCount, 0);
-  assert.equal(summary.promotion.eligible, false);
-  assertBaselineIndex(index, new Map([[index.currentDigest, summary]]));
+  assert.equal(summary.manual.completedEvidenceCount, 48);
+  assert.equal(summary.promotion.status, 'measured');
+  assert.equal(summary.promotion.eligible, true);
+  assertBaselineIndex(index, new Map([
+    [historical.artifactDigest, historicalSummary],
+    [index.currentDigest, summary],
+  ]));
 }
 
 function runGit(root, args) {
@@ -138,7 +156,7 @@ function fixtureIndex(entries) {
   };
 }
 
-test('accepted policy and approved r12 historical publication remain non-measured', () => {
+test('accepted policy keeps r12 as history and records the measured r13 combined publication', () => {
   const policy = JSON.parse(readFileSync(
     new URL('../config/ui-quality-evidence-policy.json', import.meta.url), 'utf8',
   ));
@@ -172,22 +190,13 @@ test('accepted policy and approved r12 historical publication remain non-measure
   assert.match(adr, /versioned-compact-summary/u);
   assert.match(runbook, /\| 3 \| UA-03 [^\n]*\| `DONE` \|/u);
   assert.match(runbook, /\| 4 \| UA-04 [^\n]*\| `DONE` \|/u);
-  // UA-05 는 사용자 결정으로 보류됐다. 값 교체이지 신호 완화가 아니므로
-  //   같은 변경에서 아래 assert 3건을 **추가**해 게이트 수를 늘린다:
-  //   ① 보류 어휘가 §2 에 실제로 정의돼 있을 것(정의 없는 상태값 남용 차단)
-  //   ② 보류가 뒤 단계 잠금을 풀지 않았을 것(UA-06~10 이 LOCKED 유지)
-  //   ③ §12 에 "현재 실행 중" 이라는 거짓 진술이 남지 않을 것
-  assert.match(runbook, /\| 5 \| UA-05 [^\n]*\| `DEFERRED` \(DEC-OPS-012\) \|/u);
-  assert.match(
-    runbook,
-    /- `DEFERRED` — 선행 조건은 충족됐으나 \*\*명시적 결정으로 실행을 미뤘다\.\*\*/u,
-    'DEFERRED 상태를 쓰려면 §2 진행 규칙이 그 의미와 "뒤 단계 잠금을 풀지 않는다"를 먼저 정의해야 한다',
-  );
+  // UA-05 는 r13 결합 요약 발행으로 끝났다. 뒤 단계는 각자의 해제 조건이 따로 있어 잠금을 유지한다.
+  assert.match(runbook, /\| 5 \| UA-05 [^\n]*\| `DONE` \|/u);
   for (const locked of ['6 \\| UA-06', '7 \\| UA-07', '8 \\| UA-08', '9 \\| UA-09', '10 \\| UA-10']) {
     assert.match(
       runbook,
       new RegExp(`\\| ${locked} [^\\n]*\\| \`LOCKED\` \\|`, 'u'),
-      'UA-05 보류가 뒤 단계의 잠금을 해제해서는 안 된다 — 보류는 증거를 만들지 않는다',
+      'UA-05 완료가 뒤 단계의 잠금을 대신 해제하지 않는다',
     );
   }
   assert.doesNotMatch(
@@ -217,14 +226,10 @@ test('accepted policy and approved r12 historical publication remain non-measure
   assert.match(runbook, /production input dirty fingerprint가 `null`인 clean committed snapshot/u);
   assert.match(plan, /r13 evidence readiness/u);
   assert.doesNotMatch(plan, /merge commit `f39ba9930df973710318088ccb00a2800643d9a3`의 required CI/u);
-  assert.equal(
-    manifest.executionBlockers.some(({ reason }) => reason.includes('UA-04 required CI')),
-    false,
-    'merged UA-04 required CI must not remain as a current blocker',
-  );
   assert.match(protocol, /baseline-artifact-durability` \| `unmeasured`/u);
-  const blocker = manifest.executionBlockers.find(({ id }) => id === 'baseline-artifact-durability');
-  assert.equal(blocker?.status, 'unmeasured');
+  // 실행 계약 문서는 r13 실행 전 상태로 동결된다. 현재 상태는 매니페스트가 말한다.
+  assert.deepEqual(manifest.executionBlockers, [], 'r13 결합 요약이 measured 로 검증된 뒤에는 실행 차단 항목이 남지 않는다');
+  assert.ok(manifest.scenarios.every(({ currentBaseline }) => currentBaseline.status === 'measured'));
 });
 
 test('policy field removal, widening, and false immutability are reproducible red', () => {

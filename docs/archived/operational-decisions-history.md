@@ -520,6 +520,10 @@ GAP-CONTRACT-001의 2026-09-06 보강은 길이·필수 제약에 더해 Memo/Wo
 
 `GAP-JWT-001`(ADR-0060 전환 기간에 Next 가 HMAC 서명 비밀을 가져 Next 침해가 임의 사용자 토큰 위조로 이어지던 창)은 2026-11-25 종료했다. 1차 병합(2026-11-17) 뒤 재발급 토큰 수명 7일이 지나 2차를 저장소에 반영했다 — 백엔드(`JwtTokenProvider`)와 Next 프록시(`proxy.ts`)가 `HS256/384/512` 토큰을 받지 않고, `JWT_SECRET`·`JWT_ACCEPT_LEGACY_HMAC` 설정과 그 전달(compose 두 파일·`application*.yml`·`scripts/deploy.sh`·CI·격리 실행기·릴리스 스모크의 현재 이미지 단계)을 걷었다. 다시 넣으면 `ConfigSafetyLinterTest`(운영 오버레이 api·frontend·deploy.sh)와 `WorkflowManifestLinterTest`(운영 모드 빌드의 임시 키)가 붉다. 같은 변경에서 저장소에 커밋된 개발용 ES256 키쌍은 `server.address` 가 루프백일 때만 쓰게 좁혔다(개발 compose 만 명시 허용, 호스트에는 루프백으로만 연다). 이 저장소에서 파생한 배포는 자기 1차 시점에서 7일이 지났는지 확인하고 올린다([키 교체 런북 §8.3](../04-operations/crypto-key-rotation.md)). 남은 경계는 없다.
 
+### GAP-UIQ-001
+
+`GAP-UIQ-001`(UI 품질 기준선의 실행 시점 protocol hash 와 수동 접근성 48건 부재)은 2026-12-15 종료했다. r13 권위 실행(빌드 `2f2c3a953`, 상태 96·성능 48 무효 0)과 지정 평가자의 수동 48건(전부 통과)을 protocol hash 를 담은 결합 요약 `72034bc3…`로 발행했고, 저장소 판독(`verifyDurableEvidenceFromRepository`)이 통과해 [시나리오 원장](../../config/ui-quality-scenarios.json)의 8개 시나리오가 `measured`가 됐다([런북 §8](../04-operations/ui-ux-modernization-user-action-runbook.md#8-ua-05--수동-접근성-평가-48건)). 판정은 측정 빌드의 화면에 대한 것이며, `measured` 허위 선언·hash 소급 대입 금지 경계는 [Do-Not-Break 17](../../.agent/memory/decisions.md#do-not-break-체크리스트-자동-게이트-미커버-확정-규칙)에 남는다.
+
 ## DEC-OPS-436
 
 | ID | 상태 | 결정 | 이유 | 정본 | 시행일 | supersedes |

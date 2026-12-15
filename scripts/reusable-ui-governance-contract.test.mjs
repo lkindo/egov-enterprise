@@ -14,7 +14,7 @@ import { validateUiQuality, queryConsumerContractErrors } from './ui-quality-sce
 import { validateUrlStateApproval } from './ui-url-state-approval-contract.mjs';
 import { inspectRouteRepository, validateRouteCapabilities } from './ui-route-capabilities-contract.mjs';
 import { validateUrlStateCensus } from './ui-url-state-census.mjs';
-import { validateActiveUiContracts, verifyReusableGovernance } from './verify-reusable-governance.mjs';
+import { durableEvidenceReader, validateActiveUiContracts, verifyReusableGovernance } from './verify-reusable-governance.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
@@ -43,8 +43,12 @@ const expectedPilotRoutes = artifact
   ? documents.upstreamTerms.pilotCensus.filter(row => scopes.visibleTerms.pilotIds.includes(row.id)).map(row => row.route)
   : ['/', '/admin', '/admin/community/boards/insert-board-article', '/admin/survey/hub',
     '/admin/system/logs/user', '/admin/user/manage', '/login', '/smart-toolkit/schedule'];
-const qualityErrors = manifest => validateUiQuality(manifest, documents.routes, ROOT, undefined,
+// 원본의 measured 기준선은 저장소 판독으로만 인정된다. 같은 저장소를 여러 번 읽지 않도록 결과를 한 번만 구한다.
+let durableEvidence;
+const durableReader = ({ repoRoot }) => (durableEvidence ??= durableEvidenceReader({ repoRoot }));
+const qualityErrors = manifest => validateUiQuality(manifest, documents.routes, ROOT, durableReader,
   { sourceRoot: ROOT, scenarioIds: scopes.uiQuality.scenarioIds });
+const unmeasuredFirst = fixture => { fixture.scenarios[0].currentBaseline.status = 'unmeasured'; };
 const termsErrors = manifest => validateVisibleTerms(manifest, { root: ROOT, expectedPilotRoutes });
 
 function proveRed(original, validate, cases) {
@@ -92,7 +96,10 @@ test('source validator imports without a product manifest or eager runtime evide
     assert.equal(result.status, 0, result.stderr);
     const measured = structuredClone(documents.quality);
     measured.scenarios[0].currentBaseline.status = 'measured';
-    assert.match(qualityErrors(measured).join('\n'), /durable-readback-not-executed/);
+    // 판독기를 주지 않은 검증은 measured 를 받아들이지 않는다(기본값이 실행하지 않음을 알린다).
+    const withoutReader = validateUiQuality(measured, documents.routes, ROOT, undefined,
+      { sourceRoot: ROOT, scenarioIds: scopes.uiQuality.scenarioIds });
+    assert.match(withoutReader.join('\n'), /durable-readback-not-executed/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -178,12 +185,15 @@ test('all active quality scenarios retain accessibility, mutation, privacy and h
     ['weakened task metrics', fixture => fixture.scenarios[0].taskMetricIds.pop(), /missing a required task metric/],
     ['weakened performance metrics', fixture => fixture.scenarios[0].performanceMetricIds.pop(), /missing route JS/],
     ['weakened manual checks', fixture => fixture.manualChecks.pop(), /manualChecks must exactly cover/],
-    ['false measurement', fixture => { fixture.scenarios[0].currentBaseline.status = 'measured'; }, /verified current combined durable summary/],
+    ['false measurement', fixture => {
+      for (const scenario of fixture.scenarios) scenario.currentBaseline.status = 'unmeasured';
+      fixture.scenarios[0].currentBaseline.status = 'measured';
+    }, /verified current combined durable summary|exact eight-scenario durable projection/],
     ['privacy leak', fixture => { fixture.scenarios[0].currentBaseline.userId = 'synthetic'; }, /privacy-forbidden/],
-    ['unowned evidence', fixture => { fixture.scenarios[0].currentBaseline.owner = ' '; }, /owner must be bounded/],
-    ['impossible date', fixture => { fixture.scenarios[0].currentBaseline.reviewBy = '2026-02-30'; }, /not a real calendar date/],
-    ['unbounded date', fixture => { fixture.scenarios[0].currentBaseline.reviewBy = '2036-01-01'; }, /unbounded beyond 90/],
-    ['review ordering', fixture => { fixture.scenarios[0].currentBaseline.reviewBy = '2020-01-01'; }, /predates its evidence/],
+    ['unowned evidence', fixture => { unmeasuredFirst(fixture); fixture.scenarios[0].currentBaseline.owner = ' '; }, /owner must be bounded/],
+    ['impossible date', fixture => { unmeasuredFirst(fixture); fixture.scenarios[0].currentBaseline.reviewBy = '2026-02-30'; }, /not a real calendar date/],
+    ['unbounded date', fixture => { unmeasuredFirst(fixture); fixture.scenarios[0].currentBaseline.reviewBy = '2036-01-01'; }, /unbounded beyond 90/],
+    ['review ordering', fixture => { unmeasuredFirst(fixture); fixture.scenarios[0].currentBaseline.reviewBy = '2020-01-01'; }, /predates its evidence/],
     ['weakened review policy', fixture => { fixture.unknownPolicy.maxReviewDays = 900; }, /exactly 90/],
   ]);
   const mutation = documents.quality.scenarios.flatMap(row => row.journeySteps).find(step => step.requiredTaskEvidenceId);
