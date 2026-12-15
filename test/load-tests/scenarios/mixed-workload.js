@@ -62,7 +62,8 @@ export default function (data) {
         const found = http.get(url, params);
         check(found, { 'created schedule persisted': r => r.status === 200 && envelope(r)?.data?.schdlNm === body.schdlNm });
         body.schdlNm += '-updated';
-        const updated = http.put(url, JSON.stringify(body), params);
+        // 일정 수정은 조회한 낙관적 잠금 버전을 그대로 돌려보내야 받는다 — 없으면 거부, 다르면 409.
+        const updated = http.put(url, JSON.stringify({ ...body, version: envelope(found)?.data?.version }), params);
         check(updated, { 'schedule updated': r => r.status === 200 && envelope(r)?.success === true });
         const reloaded = http.get(url, params);
         check(reloaded, { 'updated schedule persisted': r => r.status === 200 && envelope(r)?.data?.schdlNm === body.schdlNm });

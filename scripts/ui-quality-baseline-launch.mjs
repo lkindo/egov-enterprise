@@ -203,6 +203,7 @@ export function createBaselineComposeSpecification({
   frontendImageId,
   webPort,
   apiPort,
+  cleanupOptOut = false,
 } = {}) {
   assertLaunchIdentity({
     projectName,
@@ -255,6 +256,8 @@ export function createBaselineComposeSpecification({
           'MANAGEMENT_HEALTH_MAIL_ENABLED',
           'NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK',
           'NURI_AUTHORIZATION_ISOLATED_CUTOVER',
+          // e2e 정리를 끄는 생성물에서만 싣는다. 원본(리허설) 명세에는 이 이름이 없다.
+          ...(cleanupOptOut === true ? ['NURI_E2E_CLEANUP_EXISTING_DATA'] : []),
           'SPRING_DATASOURCE_JDBC_URL',
           'SPRING_DATASOURCE_PASSWORD',
           'SPRING_DATASOURCE_URL',
@@ -341,10 +344,12 @@ function createClosedComposeEnvironment({ sourceEnvironment, webOrigin, rehearsa
     // A fresh V2-chain DB must run the reviewed Contract before later migrations and content-editor fixtures. A V1_0
     // baseline bundle already contains the Contract and has no 2.99 target, so the opt-in stays unset there.
     SPRING_PROFILES_ACTIVE: 'e2e',
+    // A generated product may omit the board, survey or promotion tables that the e2e-profile cleanup rewrites; its
+    // fresh database has nothing to clean, so it opts out (same decision as the isolated E2E runner).
     ...(rehearsal ? {
       NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true',
       NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE',
-    } : {}),
+    } : { NURI_E2E_CLEANUP_EXISTING_DATA: 'false' }),
     CORS_ALLOWED_ORIGINS: webOrigin,
     JWT_SIGNING_ACTIVE_KID: jwtKid,
     JWT_SIGNING_KEYS_JSON: jwtSigningKeysJson,
@@ -927,10 +932,11 @@ export function launchAttestedBaseline(input = {}, {
   const identity = createRunIdentity(randomBytes);
   const webOrigin = `http://127.0.0.1:${input.webPort}`;
   const apiOrigin = `http://127.0.0.1:${input.apiPort}`;
+  const rehearsal = rehearsesAuthorizationContract(repositoryRoot);
   const composeEnvironment = createClosedComposeEnvironment({
     sourceEnvironment,
     webOrigin,
-    rehearsal: rehearsesAuthorizationContract(repositoryRoot),
+    rehearsal,
   });
   const runtime = prepareRuntimeDirectory(
     repositoryRoot,
@@ -943,6 +949,7 @@ export function launchAttestedBaseline(input = {}, {
     frontendImageId: attestation.images.frontend.id,
     webPort: input.webPort,
     apiPort: input.apiPort,
+    cleanupOptOut: !rehearsal,
   });
   const composeBytes = writeComposeFile(runtime.composePath, specification);
   const commonArgs = commonComposeArgs({
@@ -1116,7 +1123,8 @@ function readRecoverySpecification({ runtimeRoot, projectName }) {
   }
   const webPort = parsePortBinding(specification.services.frontend.ports[0], 3000);
   const apiPort = parsePortBinding(specification.services.api.ports[0], 8080);
-  const expected = createBaselineComposeSpecification({
+  // 기동기가 쓰는 정본은 e2e 정리를 끈 생성물 명세와 원본 명세 둘뿐이다. 어느 쪽 실행이 남긴 descriptor 든 같은 정리로 내린다.
+  const matchesCanonical = [false, true].some(cleanupOptOut => JSON.stringify(specification) === JSON.stringify(createBaselineComposeSpecification({
     projectName,
     networkName: `${projectName}-net`,
     databaseContainerName: `${projectName}-db`,
@@ -1126,8 +1134,9 @@ function readRecoverySpecification({ runtimeRoot, projectName }) {
     frontendImageId: specification.services.frontend.image,
     webPort,
     apiPort,
-  });
-  if (JSON.stringify(specification) !== JSON.stringify(expected)) {
+    cleanupOptOut,
+  })));
+  if (!matchesCanonical) {
     throw new Error('baseline recovery Compose descriptor is invalid');
   }
   return Object.freeze({ runDirectory, composePath, composeBytes: bytes });
