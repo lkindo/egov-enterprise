@@ -14,8 +14,7 @@ import { validateUiQuality, queryConsumerContractErrors } from './ui-quality-sce
 import { validateUrlStateApproval } from './ui-url-state-approval-contract.mjs';
 import { inspectRouteRepository, validateRouteCapabilities } from './ui-route-capabilities-contract.mjs';
 import { validateUrlStateCensus } from './ui-url-state-census.mjs';
-import { validateActiveUiContracts, verifyReusableGovernance } from './verify-reusable-governance.mjs';
-import { verifyDurableEvidenceFromRepository } from './ui-quality-evidence-durability.mjs';
+import { durableEvidenceReader, validateActiveUiContracts, verifyReusableGovernance } from './verify-reusable-governance.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
@@ -46,7 +45,7 @@ const expectedPilotRoutes = artifact
     '/admin/system/logs/user', '/admin/user/manage', '/login', '/smart-toolkit/schedule'];
 // 원본의 measured 기준선은 저장소 판독으로만 인정된다. 같은 저장소를 여러 번 읽지 않도록 결과를 한 번만 구한다.
 let durableEvidence;
-const durableReader = ({ repoRoot }) => (durableEvidence ??= verifyDurableEvidenceFromRepository({ repoRoot }));
+const durableReader = ({ repoRoot }) => (durableEvidence ??= durableEvidenceReader({ repoRoot }));
 const qualityErrors = manifest => validateUiQuality(manifest, documents.routes, ROOT, durableReader,
   { sourceRoot: ROOT, scenarioIds: scopes.uiQuality.scenarioIds });
 const unmeasuredFirst = fixture => { fixture.scenarios[0].currentBaseline.status = 'unmeasured'; };
