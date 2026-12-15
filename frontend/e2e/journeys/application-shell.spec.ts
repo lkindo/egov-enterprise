@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { type APIRequestContext, type Locator } from '@playwright/test';
 import { expect,test } from '../fixtures/browser-test';
 import { trackApiRequests } from '../fixtures/hydration';
+import { SITE_IDENTITY } from '../../src/config/site-identity';
 
 /** 업무게시판(config/board-ids 의 TASK_BOARD_ID) — 업무 홈 '업무게시판 최근 글' 의 원천이다. */
 const TASK_BOARD_ID = 'BBSMSTR_CCCCCCCCCCCC';
@@ -112,7 +113,7 @@ test.describe('공통 셸과 인증', () => {
                 await expect(header).toBeVisible();
                 console.log('>>> Step 2: Verifying Main User Elements');
                 // User Portal 특정 대시보드 또는 위젯 텍스트 확인 (일반적으로 나타나는 요소)
-                await expect(page.locator('text=전자정부').first()).toBeVisible();
+                await expect(page.getByText(SITE_IDENTITY.brandName).first()).toBeVisible();
             });
             // [2026-10-20] 업무 홈의 처리 대기 카드 — 일반 사용자 기본 그룹은 네 조회 권한(MEMO_RPT_READ·SCHEDULE_READ·SURVEY_READ·
             //   DEPT_JOB_READ)을 모두 가진다. 카드는 셀 수 있는 값(n건)을 말하고 각 업무 화면으로 잇는다. 늘 비어 있던 활동 구역과
