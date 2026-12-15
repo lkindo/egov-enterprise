@@ -543,7 +543,11 @@ export function validateUiQuality(
       : REQUIRED_FORBIDDEN_ARTIFACT_KEYS).map(normalizeKey),
   );
 
-  if (!Array.isArray(manifest.executionBlockers) || manifest.executionBlockers.length === 0) {
+  // 비운 목록은 모든 시나리오가 measured 일 때만 받는다. measured 는 위에서 검증된 결합 요약을 따로 요구한다.
+  const everyScenarioMeasured = Array.isArray(manifest.scenarios) && manifest.scenarios.length > 0
+    && manifest.scenarios.every(({ currentBaseline }) => currentBaseline?.status === 'measured');
+  if (!Array.isArray(manifest.executionBlockers)
+    || (manifest.executionBlockers.length === 0 && !everyScenarioMeasured)) {
     errors.push('executionBlockers must make unmeasured/blocked-external evidence explicit');
   } else {
     const blockerIds = new Set();

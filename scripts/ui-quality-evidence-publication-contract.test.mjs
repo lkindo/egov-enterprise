@@ -1012,14 +1012,20 @@ test('empty prepared index is valid but cannot become durable evidence', () => {
   assert.throws(() => assertBaselineIndex({ ...index, entries: [{}] }, new Map()), /current digest|entry/u);
 });
 
-test('repository publication is durable only after committed readback and never measures r12', () => {
+test('repository publication is durable only after committed readback and measures only the combined r13 summary', () => {
   const repoRoot = fileURLToPath(new URL('..', import.meta.url));
   const indexBytes = readFileSync(new URL('../config/ui-quality-baseline-index.json', import.meta.url));
   const index = assertCanonicalJsonBytes(indexBytes);
   const summaryRelativePath = `config/ui-quality-baseline/summaries/sha256-${index.currentDigest}.json`;
   const summaryBytes = readFileSync(new URL(`../${summaryRelativePath}`, import.meta.url));
   const summary = assertCanonicalJsonBytes(summaryBytes);
-  assertBaselineIndex(index, new Map([[index.currentDigest, summary]]));
+  assertBaselineIndex(index, new Map(index.entries.map(({ artifactDigest }) => [
+    artifactDigest,
+    assertCanonicalJsonBytes(readFileSync(new URL(
+      `../config/ui-quality-baseline/summaries/sha256-${artifactDigest}.json`,
+      import.meta.url,
+    ))),
+  ])));
 
   let committedBytesMatch = false;
   try {
@@ -1033,12 +1039,20 @@ test('repository publication is durable only after committed readback and never 
   } catch {
     committedBytesMatch = false;
   }
-  assert.deepEqual(verifyDurableEvidenceFromRepository({ repoRoot }), {
-    verified: false,
-    reasonCode: committedBytesMatch
-      ? 'durable-r12-automated-summary-not-measured-eligible'
-      : 'durable-repository-readback-invalid',
-  });
+  const result = verifyDurableEvidenceFromRepository({ repoRoot });
+  if (!committedBytesMatch) {
+    assert.deepEqual(result, { verified: false, reasonCode: 'durable-repository-readback-invalid' });
+    return;
+  }
+  assert.equal(result.verified, true);
+  assert.equal(result.reasonCode, 'durable-combined-summary-measured-eligible');
+  assert.equal(result.baselineRunId, 'r13');
+  assert.equal(result.currentDigest, index.currentDigest);
+  assert.equal(summary.evidenceScope, 'combined');
+  // r12 는 이력으로만 남고 현재 요약이 될 수 없다.
+  assert.equal(index.entries[0].baselineRunId, 'r12');
+  assert.equal(index.entries[0].evidenceScope, 'automated-only');
+  assert.equal(index.entries.at(-1).supersedes, index.entries[0].artifactDigest);
 });
 
 test('an explicit repository root ignores inherited Git hook repository state', () => {

@@ -2061,16 +2061,42 @@ export function evaluateDurableEvidence({
   return { verified: false, reasonCode: 'durable-r12-automated-summary-not-measured-eligible' };
 }
 
-function gitOutput(repoRoot, args, encoding = 'utf8') {
+function gitOutput(repoRoot, args, encoding = 'utf8', input = undefined) {
   const environment = { ...process.env };
   for (const key of GIT_LOCAL_ENVIRONMENT_KEYS) delete environment[key];
   return execFileSync('git', args, {
     cwd: repoRoot,
     encoding,
     env: environment,
-    stdio: ['ignore', 'pipe', 'ignore'],
+    input,
+    // 빌드 입력에는 기본 한도 1 MiB 를 넘는 파일(V2_1 시드·글꼴·생성 API 타입)이 있어 넉넉히 연다.
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'],
     windowsHide: true,
   });
+}
+
+/**
+ * ls-tree 로 얻은 추적 경로들의 커밋 바이트를 git 한 번으로 읽는다. 빌드 입력은 3천 개 가까이라
+ * 파일마다 git 을 띄우면 Windows 에서 10분을 넘긴다. 빠지거나 blob 이 아닌 항목은 거부한다.
+ */
+function committedBlobsAt(root, revision, relativePaths) {
+  assertResolvableCommit(root, revision, 'combined build input revision');
+  const output = gitOutput(root, ['cat-file', '--batch'], null, relativePaths.map((relativePath) => `${revision}:${relativePath}\n`).join(''));
+  const blobs = new Map();
+  let offset = 0;
+  for (const relativePath of relativePaths) {
+    const headerEnd = output.indexOf(0x0a, offset);
+    const header = /^[0-9a-f]{40,64} blob (\d+)$/u.exec(output.subarray(offset, headerEnd).toString('utf8'));
+    if (headerEnd < 0 || !header) throw new Error('combined build input is not a committed blob');
+    const start = headerEnd + 1;
+    const end = start + Number(header[1]);
+    if (output[end] !== 0x0a) throw new Error('combined build input batch output is truncated');
+    blobs.set(relativePath, output.subarray(start, end));
+    offset = end + 1;
+  }
+  if (offset !== output.length) throw new Error('combined build input batch output has trailing bytes');
+  return blobs;
 }
 
 function assertResolvableCommit(root, revision, label) {
@@ -2165,14 +2191,10 @@ export function assertCombinedRepositoryProvenance(root, summary) {
   const trackedBuildInputs = gitOutput(root, [
     'ls-tree', '-r', '--name-only', '-z', buildSha, '--', ...PRODUCTION_BUILD_INPUT_PATHS,
   ], null).toString('utf8').split('\0').filter(Boolean);
+  const committedBuildInputs = committedBlobsAt(root, buildSha, trackedBuildInputs);
   const committedBuildInputTreeHash = createProductionBuildInputTreeHash({
     trackedPaths: trackedBuildInputs,
-    readCommittedFile: (relativePath) => committedBytesAt(
-      root,
-      buildSha,
-      relativePath,
-      'combined build input',
-    ),
+    readCommittedFile: (relativePath) => committedBuildInputs.get(relativePath),
   });
   if (committedBuildInputTreeHash !== summary.provenance.buildInputTreeHash) {
     throw new Error('combined committed production build inputs do not match provenance');

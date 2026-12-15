@@ -5,6 +5,7 @@ import { inspectReusableGovernance } from './reusable-governance-integrity.mjs';
 import { validateVisibleTerms } from './frontend-visible-terms-contract.mjs';
 import { validateKrdsMapping } from './krds-profile-mapping-contract.mjs';
 import { queryConsumerContractErrors, validateUiQuality } from './ui-quality-scenarios-contract.mjs';
+import { verifyDurableEvidenceFromRepository } from './ui-quality-evidence-durability.mjs';
 import { discoverPageRoutes, inspectRouteRepository, validateRouteCapabilities } from './ui-route-capabilities-contract.mjs';
 import { buildUrlStateCensus, compareUrlStateCensus, validateUrlStateCensus } from './ui-url-state-census.mjs';
 import { validateUrlStateApproval } from './ui-url-state-approval-contract.mjs';
@@ -49,7 +50,8 @@ export function validateActiveUiContracts(root, reviewScopes, documents = readRe
   }
   append('visible-terms', validateVisibleTerms(documents.terms, { root, expectedPilotRoutes: pilots.map(row => row.route) }));
   append('krds', validateKrdsMapping(documents.krds, { root }));
-  append('ui-quality', validateUiQuality(documents.quality, documents.routes, root, undefined,
+  // measured 기준선은 저장소에서 다시 읽은 결합 요약으로만 인정한다. 생성 프로필은 투영이 unmeasured 로 되돌려 판독기를 부르지 않는다.
+  append('ui-quality', validateUiQuality(documents.quality, documents.routes, root, verifyDurableEvidenceFromRepository,
     { sourceRoot: root, scenarioIds: reviewScopes.uiQuality.scenarioIds }));
   append('ui-quality-query', queryConsumerContractErrors(documents.quality, documents.census));
   return errors;

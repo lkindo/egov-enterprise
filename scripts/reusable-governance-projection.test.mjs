@@ -164,6 +164,11 @@ test('custom review population follows domains and fails when selected evidence 
     assert.ok(!projected.reviewScopes.visibleTerms.pilotIds.includes('content-schedule'), 'a survey-only composition does not select schedule');
     assert.ok(!projected.reviewScopes.uiQuality.scenarioIds.includes('board-article-composer'));
     assert.ok(projected.reviewScopes.uiQuality.excludedScenarios.every(row => row.reason === 'required-domain-not-in-composition'));
+    // 원본 measured 는 승계되지 않는다. 되돌린 기준선은 차단 항목으로 미측정 사유를 밝힌다.
+    assert.ok(projected.reviewScopes.uiQuality.resetBaselineIds.length > 0);
+    assert.ok(projected.manifests.uiQuality.scenarios.every(row => row.currentBaseline.status === 'unmeasured'));
+    assert.deepEqual(projected.manifests.uiQuality.executionBlockers.map(row => [row.id, row.status]),
+      [['adopter-runtime-evidence', 'unmeasured']]);
     assert.throws(() => deriveProjectedReviewManifests({ ...options, composition: undefined }), /requires the resolved composition/);
     // 구성의 프로필과 요청한 프로필이 다르면 판정하지 않는다.
     assert.throws(() => deriveProjectedReviewManifests({ ...options, profile: 'demo' }), /requires the resolved composition: demo/);

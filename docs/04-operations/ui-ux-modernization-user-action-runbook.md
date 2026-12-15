@@ -12,7 +12,7 @@
 - full JSON 282개와 mutation diagnostic JSON 8개의 privacy 검사 통과
 - frontend 1,453 tests, backend 표적 90 tests, production build·bundle·컴파일 통과
 
-그러나 [scenario manifest](../../config/ui-quality-scenarios.json)는 계속 `unmeasured`이고 8개 시나리오는 `partial-automated-evidence`다. durable 정책 승인과 r12 automated-only summary의 사람 검토·tracked commit·clean-checkout readback·원격 병합·required CI는 마쳤지만 수동 접근성 증거 48건이 남았고, r12에는 execution-captured protocol hash도 없다. [ADR-0007](../02-architecture/decisions/ADR-0007-reference-default-ia-approval.md)의 reference-default IA 승인은 유효하지만 G0, 기관 채택 시 G1 재검증, route별 disposition 개별 승인과 release 환경 입력은 열려 있다. 자동 결과의 상세 provenance는 [baseline protocol §13](ui-ux-baseline-protocol.md#13-현재-상태와-bounded-blockers)에 둔다.
+r12에는 execution-captured protocol hash와 수동 접근성 증거가 없어 r12만으로는 `measured`가 될 수 없었다. 2026-12-15 r13 권위 실행(빌드 `2f2c3a953`)의 자동 증거와 수동 접근성 48건(전부 통과)을 실행 시점 protocol hash를 담은 결합 요약 `72034bc334f8c314593143a9317d384884be0ecd99ea34cd9a9690ac26ef6f69`로 발행했고, clean readback 검증을 거쳐 [scenario manifest](../../config/ui-quality-scenarios.json)의 8개 시나리오가 `measured`가 됐다(UA-05 완료). r12 요약은 이 요약의 `supersedes` 이력으로 남는다. [ADR-0007](../02-architecture/decisions/ADR-0007-reference-default-ia-approval.md)의 reference-default IA 승인은 유효하지만 G0, 기관 채택 시 G1 재검증, route별 disposition 개별 승인과 release 환경 입력은 열려 있다. r12 자동 결과의 상세 provenance는 [baseline protocol §13](ui-ux-baseline-protocol.md#13-현재-상태와-bounded-blockers)에 둔다.
 
 이 런북은 새 완료 증거가 아니다. 각 단계의 실제 결과가 기대값과 일치하고 정본에 반영될 때만 다음 단계로 간다.
 
@@ -38,7 +38,7 @@
 | 2 | UA-02 | 과거 개인키·Docker cache/image 노출 가능성 판정 및 자격 수명주기 조치 | `DONE — RETAIN_ACTIVE_TEST_KEY` | 2026-08-21 사용자 accepted-risk 판정 |
 | 3 | UA-03 | `PD-UIQ-001` durable evidence 정책 10개 입력 승인 | `DONE` | 2026-08-21 ADR-0005와 closed policy 계약 반영 |
 | 4 | UA-04 | r12 자동 artifact의 compact summary 후보를 검증하고 tracked index로 결속 | `DONE` | 2026-08-22 원격 병합·required CI·post-merge CI 완료 |
-| 5 | UA-05 | execution-captured protocol hash를 가진 새 authoritative run과 수동 접근성 48건을 combined summary로 발행 | `DEFERRED` (DEC-OPS-012) | 수동 접근성 평가자·승인된 Windows 기록 환경 확보 시 재개. 구현물(launch 실행기·combined v2 계약)은 그대로 보존돼 있어 재개에 추가 구현이 필요 없다 |
+| 5 | UA-05 | execution-captured protocol hash를 가진 새 authoritative run과 수동 접근성 48건을 combined summary로 발행 | `DONE` | 2026-12-15 r13 결합 요약 발행과 clean readback 검증 완료(§8) |
 | 6 | UA-06 | G0 제품·사용자 연구·브랜드/KRDS 입력 승인 | `LOCKED` | 지정 product/UX owner 확보 |
 | 7 | UA-07 | 기관 채택 G1 재검증과 미승인 route disposition의 개별 승인 | `LOCKED` | 단계 완료는 UA-06과 기관 live evidence 필요. ADR-0007에 따른 route별 owner PR review는 이 잠금과 별개로 먼저 누적 가능 |
 | 8 | UA-08 | release build/runtime 변수와 배포 owner handoff 검증 | `LOCKED` | 배포 환경의 실제 URL 확정 |
@@ -49,13 +49,18 @@ UA-01~UA-04의 완료 기록과 당시 실행 패킷은 [완료 이력](#완료-
 
 ## 8. UA-05 — 수동 접근성 평가 48건
 
-> **보류 중 (`DEFERRED`, 2026-08-22).** 이 단계의 자동화 구현(protocol-hash capture 실행기,
-> combined summary v2 계약)은 완료돼 보존돼 있고, 남은 것은 지정 평가자와 승인된 Windows 접근성 기록
-> 환경이라는 **외부 입력**뿐이다. 그 입력이 확보되면 추가 구현 없이 아래 절차를 그대로 재개한다.
+> **완료 (`DONE`, 2026-12-15).** r13 권위 실행(executionId `ac7693f6-08c4-41d3-acb2-9384f3df8964`,
+> 빌드 `2f2c3a953120d591b45f57bb98b2cb8891da17a2`)은 상태 96·성능 48을 무효 0으로 마쳤다. 지정 평가자
+> (`quality-engineering`, `expert-manual`)가 Windows 10.0.26300·Chrome 158·NVDA 2026.3.2 에서 48건을 모두
+> 수행해 전부 통과로 판정했다. 실행 시점 protocol hash `c61edab94dc047dffbdb9f7d8562631cad45a0277e850fb4d3d5572bd5521843`
+> 를 담은 결합 요약 `72034bc334f8c314593143a9317d384884be0ecd99ea34cd9a9690ac26ef6f69`가 r12 요약을
+> `supersedes`로 대체하고, clean readback 검증을 거쳐 8개 시나리오가 `measured`가 됐다. UA-06~UA-10 은
+> 각자의 해제 조건이 따로 있어 계속 `LOCKED`다.
 >
-> 보류 기간에 재개된 UI 개선 작업은 **이 런북 체인 밖**이며 UA-06(G0) 이후 단계의 진척으로 계산되지
-> 않는다. UA-06~UA-10 은 계속 `LOCKED` 이고, r12 는 실행 시점 protocol hash 가 없어 ADR-0005 상
-> 영구히 `measured` 자격이 없다 — 보류가 이 판정을 바꾸지 않는다.
+> 이전 보류 기록의 "재개에 추가 구현이 필요 없다"는 사실이 아니었다. 저장소의 실행기는 권위 실행만
+> 하고, 사람이 점검하는 동안 같은 이미지를 띄워 두는 유지 모드, 오류 단계를 만드는 범위 한정 오류 주입,
+> 판정 기록기와 결합 요약 발행 CLI(저장소 CLI 는 r12 발행만 받는다)는 r13 에서 저장소 밖 임시 도구로
+> 만들어 썼다. 다음 회차는 이 네 가지를 저장소에 둘지 먼저 정한다.
 
 8개 시나리오 각각에 다음 6개 검사를 수행한다.
 
@@ -66,7 +71,7 @@ UA-01~UA-04의 완료 기록과 당시 실행 패킷은 [완료 이력](#완료-
 - Windows forced colors
 - reduced motion
 
-총 48건 중 현재 40건은 전문가 검토 필요, NVDA/Chrome 8건은 외부 평가자·실제 Windows 환경이 필요하다. 절차는 [baseline protocol §7](ui-ux-baseline-protocol.md#7-manual-accessibility-procedures)을 따른다. 자동 assisted observation은 수동 결과를 대체하지 않는다.
+r12 시점에는 40건이 전문가 검토 필요, NVDA/Chrome 8건이 외부 평가자·실제 Windows 환경 부재로 막혀 있었다. 절차는 [baseline protocol §7](ui-ux-baseline-protocol.md#7-manual-accessibility-procedures)을 따른다. 자동 assisted observation은 수동 결과를 대체하지 않는다.
 
 모든 평가는 synthetic account/data로 수행하고, ADR-0005의 closed compact summary 범위 밖인 screenshot·trace·자유 입력은 저장소에 넣지 않는다. 각 결과는 최소한 `scenarioId`, `checkId`, 환경, `pass|fail|blocked`, issue code, redaction 상태, 검토 역할과 evidence digest를 가져야 한다.
 
@@ -159,7 +164,7 @@ secrets-or-personal-data-pasted: false
 notes: <bounded, redacted>
 ```
 
-UA-05는 2026-08-22 사용자 결정으로 **보류**됐다. UA-04의 후보 생성·기계 검증·사람 redaction review·digest-derived summary/index·tracked commit·clean-checkout readback·원격 병합·required CI는 완료됐다. r12 자체는 계속 `unmeasured`이며, 새 authoritative run과 사람 수동 증거 48건을 실제로 수집하기 전에는 UA-05를 완료하거나 `measured`로 승격하지 않는다. **보류는 이 사실을 바꾸지 않는다** — 미뤘다는 것이지 충족했다는 뜻이 아니다.
+UA-05는 2026-08-22 보류됐다가 2026-12-15 r13 실행과 사람 수동 증거 48건으로 완료됐다(§8). r12 요약은 실행 시점 protocol hash가 없어 끝까지 `measured` 자격이 없었고, r13 결합 요약의 `supersedes` 이력으로만 남는다.
 
 ## 완료 이력
 
