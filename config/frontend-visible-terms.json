@@ -2,7 +2,7 @@
   "schemaVersion": "1.1.0",
   "status": "draft-blocked-input",
   "language": "ko-KR",
-  "lastReviewedAt": "2026-12-05",
+  "lastReviewedAt": "2026-12-15",
   "normsReviewedAt": "2026-12-05",
   "owner": "content-design",
   "ownerAssignment": "저장소 소유자(DEC-OPS-013 제품 owner)",
@@ -261,11 +261,11 @@
         },
         {
           "kind": "site-identity-short-name",
-          "evidence": "로그인 카드 제목은 사이트 식별 설정의 짧은 제품명(엔터프라이즈)이다. 도입 기관이 site-identity 한 곳에서 바꾸는 식별 설정으로 유지하기로 결정했다(DEC-OPS-099).",
-          "sourceEvidence": ["siteShortName: '엔터프라이즈'", "{SITE_IDENTITY.siteShortName}"],
+          "evidence": "로그인 카드 제목은 사이트 식별 설정의 짧은 제품명(Nuri SDLC)이다. 도입 기관이 site-identity 한 곳에서 바꾸는 식별 설정으로 유지하며 프로젝트 리브랜딩에 맞춰 원본 기본값을 Nuri SDLC로 전환하기로 결정했다(DEC-OPS-442).",
+          "sourceEvidence": ["siteShortName: 'Nuri SDLC'", "{SITE_IDENTITY.siteShortName}"],
           "status": "accepted-by-owner",
-          "decisionRef": "DEC-OPS-099",
-          "decidedAt": "2026-09-15",
+          "decisionRef": "DEC-OPS-442",
+          "decidedAt": "2026-12-15",
           "owner": "product-owner",
           "reviewBy": "2027-03-05"
         }

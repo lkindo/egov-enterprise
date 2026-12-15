@@ -11216,7 +11216,7 @@
       "journeys": [
         "sign-in-return"
       ],
-      "visibleLabel": "엔터프라이즈",
+      "visibleLabel": "Nuri SDLC",
       "menuExposure": "not-menued",
       "decisionSafe": false,
       "routing": {

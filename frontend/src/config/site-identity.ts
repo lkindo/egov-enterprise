@@ -35,14 +35,14 @@ export interface SiteIdentity {
 }
 
 export const SITE_IDENTITY = {
-  siteName: '전자정부 표준프레임워크 - 엔터프라이즈 포털',
+  siteName: 'Nuri SDLC - 엔터프라이즈 포털',
   siteDescription: '전사 업무 포털에서 공통 업무와 협업 기능을 제공합니다.',
-  siteShortName: '엔터프라이즈',
-  sitePortalName: '전자정부 포털',
-  brandName: '전자정부 5.0',
-  portalShortName: '포털 5.0',
-  siteAccessibleName: '전자정부 Enterprise',
-  frameworkName: '전자정부 표준프레임워크',
-  logoMark: 'EG',
-  copyright: '© 2026 전자정부 프레임워크 현대화 프로젝트.',
+  siteShortName: 'Nuri SDLC',
+  sitePortalName: '엔터프라이즈 포털',
+  brandName: 'Nuri SDLC',
+  portalShortName: '엔터프라이즈 포털',
+  siteAccessibleName: 'Nuri SDLC',
+  frameworkName: 'Nuri SDLC',
+  logoMark: 'NS',
+  copyright: '© 2026 Nuri SDLC — Agent-Native Enterprise SDLC Framework.',
 } as const satisfies SiteIdentity;

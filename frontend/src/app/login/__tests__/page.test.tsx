@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { forgetShownSignOutNotices, rememberSignOutNotice, takeSignOutNotices } from '@/lib/auth/before-sign-out';
 import { LOGIN_RATE_LIMITED_MESSAGE, LOGIN_UNAVAILABLE_MESSAGE } from '@/lib/auth/login-error';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 // 화면에 보이는 문구(번역 카탈로그). 서버 경로가 던지는 오류 메시지는 종류를 가르는 비교값이라 따로 둔다.
 const LOGIN_ERROR_COPY = '로그인에 실패했습니다. 아이디 또는 비밀번호를 확인해 주세요.';
@@ -62,7 +63,7 @@ describe('LoginPage Component', () => {
 
   it('renders login page correctly', () => {
     render(<LoginPage />);
-    expect(screen.getByText(/엔터프라이즈/i)).toBeInTheDocument();
+    expect(screen.getByText(SITE_IDENTITY.siteShortName)).toBeInTheDocument();
     expect(screen.getByText(/아이디/i)).toBeInTheDocument();
     expect(screen.getAllByText(/비밀번호/i).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: /로그인/i })).toBeInTheDocument();
@@ -244,7 +245,7 @@ describe('LoginPage Component', () => {
   it('renders authentication as a page without hiding other page landmarks', () => {
     render(<><main data-testid="login-main"><LoginPage /></main><footer data-testid="login-footer">도움말</footer></>);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: '엔터프라이즈' })).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1, name: SITE_IDENTITY.siteShortName })).toBeVisible();
     for (const id of ['login-main', 'login-footer']) {
       expect(screen.getByTestId(id)).not.toHaveAttribute('inert');
       expect(screen.getByTestId(id)).not.toHaveAttribute('aria-hidden');

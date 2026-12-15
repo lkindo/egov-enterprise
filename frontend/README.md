@@ -1,6 +1,6 @@
-# eGov Enterprise Modernization - Frontend
+# Nuri SDLC - Frontend
 
-전자정부 표준프레임워크 5.0 기반 엔터프라이즈 모더니제이션 프로젝트의 **Next.js 16 (App Router)** 프런트엔드 애플리케이션입니다.
+Agent-Native Enterprise SDLC Framework(**Nuri SDLC**)의 **Next.js 16 (App Router)** 프런트엔드 애플리케이션입니다(전자정부 표준프레임워크 5.0 기반).
 
 ## 🛠 주요 기술 스택
 

@@ -1,12 +1,12 @@
 # Backend Architecture Blueprint
 
-이 문서는 **eGov Enterprise v5** 백엔드의 현재 모듈 경계와 구현 관례를 설명하는 아키텍처 지도다. 규범은 [백엔드 API 및 아키텍처 헌법](../../.agent/knowledge/backend-api-constitution/artifacts/constitution.md), 실제 상태는 현재 코드와 빌드 설정이 우선하며 이 문서 자체는 별도의 SSOT가 아니다.
+이 문서는 **Nuri SDLC** 백엔드의 현재 모듈 경계와 구현 관례를 설명하는 아키텍처 지도다. 규범은 [백엔드 API 및 아키텍처 헌법](../../.agent/knowledge/backend-api-constitution/artifacts/constitution.md), 실제 상태는 현재 코드와 빌드 설정이 우선하며 이 문서 자체는 별도의 SSOT가 아니다.
 
 ---
 
 ## 1. 멀티 모듈 아키텍처 & 단방향 의존성 흐름
 
-eGov Enterprise 백엔드는 현재 wrapper 기준 **Gradle 9.7.1**의 계층형 멀티 모듈 구조(`foundation` ← `business-core` ← `business-app` ← `api-server`)로 격리되어 있으며, 상위 모듈이 하위 모듈을 참조하는 **엄격한 단방향 의존성(Strict Directed Acyclic Graph)**을 준수한다. 레거시 이관 CLI인 `migration-tool`은 이 계층에 의존하지 않는 독립 모듈로 분리되어 있다.
+Nuri SDLC 백엔드는 현재 wrapper 기준 **Gradle 9.7.1**의 계층형 멀티 모듈 구조(`foundation` ← `business-core` ← `business-app` ← `api-server`)로 격리되어 있으며, 상위 모듈이 하위 모듈을 참조하는 **엄격한 단방향 의존성(Strict Directed Acyclic Graph)**을 준수한다. 레거시 이관 CLI인 `migration-tool`은 이 계층에 의존하지 않는 독립 모듈로 분리되어 있다.
 
 ```mermaid
 graph TD
@@ -121,7 +121,7 @@ public class BoardService {
 
 ## 4. 테스트 가능한 아키텍처 (Testable Architecture) & 예외 처리
 
-백엔드 헌법 제16조에 따라, eGov Enterprise 백엔드 코드는 테스트 가능한 경계로 작성하고 커버리지·뮤테이션 테스트를 결함 탐지 신호로 사용한다. 이 지표는 테스트 강도를 보조하지만 시스템 무결성 전체를 증명하지는 않는다.
+백엔드 헌법 제16조에 따라, Nuri SDLC 백엔드 코드는 테스트 가능한 경계로 작성하고 커버리지·뮤테이션 테스트를 결함 탐지 신호로 사용한다. 이 지표는 테스트 강도를 보조하지만 시스템 무결성 전체를 증명하지는 않는다.
 
 ### 4.1 Mutation Score 강제 및 커버리지
 - 단위 테스트 및 통합 테스트 작성 시, 코드의 논리적 허점을 파고드는 **Mutation Testing (의도적 버그 주입)**을 통과해야 한다.

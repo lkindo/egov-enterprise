@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pageInProjection } from '@/test-utils/projection';
+import { SITE_IDENTITY } from '@/config/site-identity';
 
 /**
  * 업무 보고 화면 동등성 그물(업무 허브 분해 W0). 업무 허브를 core 셸과 링크 기여로 나누기 전의 화면을 고정한다 — 이후 변경은 이
@@ -81,7 +82,7 @@ beforeEach(() => {
 
 describe('업무 보고 화면 동등성', () => {
   it('문서 제목과 h1·현재 위치·도구 막대 문구를 고정한다', async () => {
-    expect(metadata.title).toBe('업무 보고 | 전자정부 표준프레임워크');
+    expect(metadata.title).toBe(`업무 보고 | ${SITE_IDENTITY.frameworkName}`);
     await renderScreen();
     expect(screen.getByRole('heading', { level: 1, name: '업무 보고' })).toBeInTheDocument();
     expect(crumbs()).toEqual(['홈', '나의 업무', '업무 보고']);
