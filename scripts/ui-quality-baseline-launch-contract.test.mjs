@@ -271,6 +271,7 @@ test('compose specification binds immutable images, run-scoped names/network and
     'MANAGEMENT_HEALTH_MAIL_ENABLED',
     'NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK',
     'NURI_AUTHORIZATION_ISOLATED_CUTOVER',
+    'NURI_E2E_CLEANUP_EXISTING_DATA',
     'SPRING_DATASOURCE_JDBC_URL',
     'SPRING_DATASOURCE_PASSWORD',
     'SPRING_DATASOURCE_URL',
@@ -433,6 +434,7 @@ test('baseline startup opts into exactly the disposable authorization rehearsal 
     assert.equal(compose.env.SPRING_PROFILES_ACTIVE, 'e2e');
     assert.equal(compose.env.NURI_AUTHORIZATION_ISOLATED_CUTOVER, 'true');
     assert.equal(compose.env.NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK, 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE');
+    assert.equal(compose.env.NURI_E2E_CLEANUP_EXISTING_DATA, undefined, '원본은 e2e 프로필의 기존 데이터 정리를 그대로 돈다');
     assert.equal(compose.env.SPRING_DATASOURCE_URL, `jdbc:postgresql://db:5432/${databaseName ?? 'authz_e2e'}`);
     assert.equal(compose.env.SPRING_DATASOURCE_JDBC_URL, compose.env.SPRING_DATASOURCE_URL);
     assert.equal(compose.env.SPRING_JPA_HIBERNATE_DDL_AUTO, 'validate');
@@ -440,7 +442,7 @@ test('baseline startup opts into exactly the disposable authorization rehearsal 
   }
 });
 
-test('baseline startup of a V1_0 baseline bundle leaves the rehearsal opt-in unset, even when the ambient environment sets it', () => {
+test('baseline startup of a V1_0 baseline bundle leaves the rehearsal opt-in unset, even when the ambient environment sets it, and skips the e2e cleanup', () => {
   const fixture = createFixture({ migration: 'V1_0__baseline.sql' });
   const executor = fakeExecutor();
   const environment = { ...executionEnvironment(),
@@ -450,6 +452,7 @@ test('baseline startup of a V1_0 baseline bundle leaves the rehearsal opt-in uns
   assert.equal(compose.env.SPRING_PROFILES_ACTIVE, 'e2e');
   assert.equal(compose.env.SPRING_FLYWAY_LOCATIONS, 'classpath:db/migration,classpath:db/seed-dev');
   assert.deepEqual(Object.keys(compose.env).filter(key => key.startsWith('NURI_AUTHORIZATION_')), []);
+  assert.equal(compose.env.NURI_E2E_CLEANUP_EXISTING_DATA, 'false', '게시판·설문·홍보가 빠진 구성에서 정리가 기동을 멈추지 않는다');
 });
 
 test('baseline launch stops before Docker when the migration chain does not decide the rehearsal', () => {
@@ -725,6 +728,24 @@ test('authentication child writes both private states at the frontend path indep
     assert.equal(state.cookies[1].value, 'synthetic-refresh');
   }
   assert.equal(existsSync(path.join(fixture.repositoryRoot, 'playwright')), false);
+});
+
+test('authentication grants the catalog content-editor permissions before any login on a V1_0 baseline bundle, never on the V2 chain', async () => {
+  const { UI_BASELINE_ADMIN_ID: adminId, UI_BASELINE_ADMIN_SECRET: adminSecret } = executionEnvironment();
+  for (const [migration, provisioned] of [['V1_0__baseline.sql', true], ['V2_99__seed_explicit_operation_grants.sql', false]]) {
+    const fixture = createFixture({ migration });
+    const events = [];
+    await authenticateBaseline({ environment: authenticationEnvironment(fixture), root: fixture.repositoryRoot }, {
+      executeCommand: fakeExecutor().execute,
+      createRequestContext: async () => ({
+        post: async () => { events.push('login'); return { ok: () => true, json: async () => ({ data: { accessToken: 'synthetic-access' } }),
+          headers: () => ({ 'set-cookie': 'refreshToken=synthetic-refresh; HttpOnly; SameSite=Strict' }) }; },
+        dispose: async () => {},
+      }),
+      provisionContentEditors: async ({ apiUrl, admin, verifyOwner }) => { verifyOwner(); events.push(['provision', apiUrl, admin.id, admin.password]); },
+    });
+    assert.deepEqual(events, [...(provisioned ? [['provision', `http://127.0.0.1:${API_PORT}/api/v1`, adminId, adminSecret]] : []), 'login', 'login'], migration);
+  }
 });
 
 test('authentication rejects flag-only authorization, remote origins, stale attestation and foreign runtimes before creating a client', async () => {

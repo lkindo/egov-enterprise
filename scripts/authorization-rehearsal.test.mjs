@@ -51,7 +51,11 @@ function assertWiring(sources) {
   assert.match(runner, /const databaseName = 'authz_e2e_readiness'/);
   assert.match(runner, /SPRING_PROFILES_ACTIVE: 'e2e'/);
   assert.match(runner, /^const rehearsal = rehearsesAuthorizationContract\(root\);$/m);
-  assert.match(runner, /\.\.\.\(rehearsal \? \{ NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true', NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE' \} : \{\}\)/);
+  assert.match(runner, /\.\.\.\(rehearsal \? \{ NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true', NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE' \}\n\s+: \{ NURI_E2E_CLEANUP_EXISTING_DATA: 'false' \}\)/);
+  // 생성물 구성(GAP-COMPOSE-005): 회복 단독 실행은 일정 표를 읽지 않고, API 는 다른 서비스와 겹치는 고정 포트를 쓰지 않는다.
+  assert.match(runner, /const leftovers = recoveryOnly \? null : Number\(sql\(/);
+  assert.match(runner, /if \(!recoveryOnly && missingFeatures\.length\) \{/);
+  assert.doesNotMatch(runner, /8080/);
   assert.match(runner, /\.filter\(\(\[key\]\) => !\/\^\(SPRING_\|DB_\|NURI_\|/);
   assert.match(runner, /DB_URL: `jdbc:postgresql:\/\/127\.0\.0\.1:\$\{port\}\/\$\{databaseName\}/);
   assert.match(runner, /function sql\(statement\) \{\s*assertOwned\(\);/);

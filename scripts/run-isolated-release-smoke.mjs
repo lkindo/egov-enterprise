@@ -188,6 +188,10 @@ export function createReleaseSmokePlan(rendered, context, credentials) {
   if (context.rehearsal) {
     bootstrap.environment.NURI_AUTHORIZATION_ISOLATED_CUTOVER = 'true';
     bootstrap.environment.NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK = BOOTSTRAP_ACK;
+  } else {
+    // 생성물은 게시판·설문·홍보가 빠진 구성일 수 있다 — e2e 프로필의 기존 데이터 정리가 그 표를 고치다 기동을 멈추지 않게
+    // 끈다. 스모크의 일회용 DB 에는 그 정리가 지울 E2E 데이터가 없다(격리 E2E 실행기와 같은 판정).
+    bootstrap.environment.NURI_E2E_CLEANUP_EXISTING_DATA = 'false';
   }
   bootstrap.healthcheck = { test: ['CMD-SHELL', 'wget --spider -q http://127.0.0.1:8080/actuator/health || exit 1'],
     interval: '2s', timeout: '5s', retries: 120 };

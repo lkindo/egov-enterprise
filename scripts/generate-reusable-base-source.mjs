@@ -93,7 +93,8 @@ const REHEARSAL_OPT_IN = /^( +)NURI_AUTHORIZATION_ISOLATED_CUTOVER: "true"(\r?\n
 /**
  * 생성물은 V1_0 기준선 번들로 시작해 권한 전환 리허설의 target 2.99 가 없다 — 리허설 오버레이를 그대로 실으면 API 가
  * 'No migration with a target version 2.99' 로 멈춘다. 격리 실행기들과 같은 판정(rehearsesAuthorizationContract)이 리허설하지
- * 않는다고 하면 opt-in 두 줄을 그 사실을 밝히는 주석 한 줄로 바꾼다. 벤더 생성물은 오버레이를 이미 걷었다.
+ * 않는다고 하면 opt-in 두 줄을 그 사실을 밝히는 주석과, 게시판·설문·홍보가 빠진 구성에서 e2e 프로필의 기존 데이터 정리가 기동을
+ * 멈추지 않게 그 정리를 끄는 값으로 바꾼다(격리 실행기들과 같다). 벤더 생성물은 오버레이를 이미 걷었다.
  */
 export function projectRehearsalOverlay(output) {
   const file = join(output, REHEARSAL_OVERLAY);
@@ -102,7 +103,8 @@ export function projectRehearsalOverlay(output) {
   const matches = [...source.matchAll(REHEARSAL_OPT_IN)];
   if (matches.length !== 1) fail(`${REHEARSAL_OVERLAY}: 권한 전환 리허설 opt-in 두 줄을 정확히 한 번 찾지 못했다(${matches.length}회).`);
   writeFileSync(file, source.replace(REHEARSAL_OPT_IN, (_, indent, eol) =>
-    `${indent}# V1_0 기준선 번들은 인가 Contract 까지 마친 스키마라 권한 전환 리허설(target 2.99)을 켜지 않는다.${eol}`));
+    `${indent}# V1_0 기준선 번들은 인가 Contract 까지 마친 스키마라 권한 전환 리허설(target 2.99)을 켜지 않는다.${eol}`
+    + `${indent}NURI_E2E_CLEANUP_EXISTING_DATA: "false"${eol}`));
   return true;
 }
 

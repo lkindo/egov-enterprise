@@ -315,6 +315,9 @@ test('release smoke bootstrap opts into the cutover rehearsal only when the call
   const bundle = releaseSmokeFixture({ rehearsal: false });
   assert.equal(bundle.plan.services.bootstrap.environment.SPRING_PROFILES_ACTIVE, 'e2e');
   assert.deepEqual(Object.keys(bundle.plan.services.bootstrap.environment).filter(key => key.startsWith('NURI_AUTHORIZATION_')), []);
+  // 게시판·설문·홍보가 빠진 구성에서도 e2e 프로필의 기존 데이터 정리가 bootstrap 을 멈추지 않는다. 원본(V2 체인)은 그 정리를 그대로 돈다.
+  assert.equal(bundle.plan.services.bootstrap.environment.NURI_E2E_CLEANUP_EXISTING_DATA, 'false');
+  assert.equal(chain.plan.services.bootstrap.environment.NURI_E2E_CLEANUP_EXISTING_DATA, undefined);
   validateReleaseSmokePlan(bundle.plan, bundle.context, bundle.credentials);
   assert.equal(createSmokeContext({ ...bundle.context, phase: 'restored' }).rehearsal, false);
   const optedIn = structuredClone(bundle.plan);

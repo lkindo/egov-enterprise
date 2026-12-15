@@ -255,6 +255,7 @@ export function createBaselineComposeSpecification({
           'MANAGEMENT_HEALTH_MAIL_ENABLED',
           'NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK',
           'NURI_AUTHORIZATION_ISOLATED_CUTOVER',
+          'NURI_E2E_CLEANUP_EXISTING_DATA',
           'SPRING_DATASOURCE_JDBC_URL',
           'SPRING_DATASOURCE_PASSWORD',
           'SPRING_DATASOURCE_URL',
@@ -341,10 +342,12 @@ function createClosedComposeEnvironment({ sourceEnvironment, webOrigin, rehearsa
     // A fresh V2-chain DB must run the reviewed Contract before later migrations and content-editor fixtures. A V1_0
     // baseline bundle already contains the Contract and has no 2.99 target, so the opt-in stays unset there.
     SPRING_PROFILES_ACTIVE: 'e2e',
+    // A generated product may omit the board, survey or promotion tables that the e2e-profile cleanup rewrites; its
+    // fresh database has nothing to clean, so it opts out (same decision as the isolated E2E runner).
     ...(rehearsal ? {
       NURI_AUTHORIZATION_ISOLATED_CUTOVER: 'true',
       NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK: 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE',
-    } : {}),
+    } : { NURI_E2E_CLEANUP_EXISTING_DATA: 'false' }),
     CORS_ALLOWED_ORIGINS: webOrigin,
     JWT_SIGNING_ACTIVE_KID: jwtKid,
     JWT_SIGNING_KEYS_JSON: jwtSigningKeysJson,

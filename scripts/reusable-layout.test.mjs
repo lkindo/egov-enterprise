@@ -127,7 +127,8 @@ test('the generated rehearsal overlay drops the cutover opt-in only for a V1_0 b
     assert.equal(projectRehearsalOverlay(output), true, directory);
     const text = projected(output);
     assert.doesNotMatch(text, /NURI_AUTHORIZATION_/, directory);
-    assert.equal(text.replace(/^ +# V1_0 기준선 번들은 [^\n]*target 2\.99[^\n]*\n/m, ''), overlay.replace(optIn, ''), `${directory}: only the two opt-in lines change`);
+    assert.equal(text.replace(/^( +)# V1_0 기준선 번들은 [^\n]*target 2\.99[^\n]*\n\1NURI_E2E_CLEANUP_EXISTING_DATA: "false"\n/m, ''), overlay.replace(optIn, ''),
+      `${directory}: only the two opt-in lines become the note and the e2e cleanup opt-out`);
   }
   const crlf = project(bundle, overlay.replace(/\n/g, '\r\n'));
   assert.equal(projectRehearsalOverlay(crlf), true);
