@@ -8,6 +8,7 @@
  * 3. 출처 해시(modulesHash)는 화면 문구·미배정 권한 안내를 빼고 계산한다 — 문구만 고치면 카탈로그 해시가 그대로다.
  * 4. 시작 구성은 필수 의존 폐포에 닫힌 이름 붙은 기능 목록이고, 게이트 기대치는 기능 파일의 게이트 소유에서 계산한 목록과 같다.
  * 5. 생성물 표지(presets.json 의 active)는 생성기 투영 구조와 함께만 인정한다.
+ * 6. 생성물에서는 lock 이 적은 뺀 기능만 가리키는 행을 덜고 적재하며, 원본 마이그레이션 근거는 생성물 마이그레이션에서 찾는다.
  */
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import test, { after } from 'node:test';
 import { buildProjectComposerCatalog, loadProjectComposerCatalog } from './project-composer-catalog.mjs';
 import { GENERATED_LOCK, MODULES_DIRECTORY, RETIRED_OWNERSHIP_DECLARATION, derivedRemovedGates, detectGeneratedComposition,
-  loadComposerModules, readComposerModuleFiles } from './composer-modules.mjs';
+  loadComposerModules, projectComposerModuleFiles, readComposerModuleFiles } from './composer-modules.mjs';
 import { validateComposerModuleSchema } from './composer-modules-schema.mjs';
 import { VENDOR_LEDGER_PATH } from './project-composer-vendors.mjs';
 
@@ -260,4 +261,106 @@ test('the generated-product marker needs the generator structure and cannot be s
   assert.throws(() => detectGeneratedComposition(tree('unmarked', { 'presets.json': presets }, { lock: true })),
     /reusable-base-lock\.json 이 있는 생성물인데 config\/modules\/presets\.json 에 활성 구성 표지\(active\)가 없다/);
   assert.throws(() => detectGeneratedComposition(tree('absent', {}, { lock: true })), /ENOENT/);
+});
+
+/*
+ * 생성물 범위. 생성물의 config/modules 는 구성의 기능 파일만 원본 그대로 싣고(projectComposerModuleFiles) 생성기 lock 이 뺀 기능을 적는다.
+ * 뺀 기능만 가리키는 행(연동·등록 전용 연결·게이트 함께 요구·선택 외래 키·공유 테이블 소비자·화면 공동 소유)은 정규형에서 덜고, 모르는
+ * 이름·소유 중복·계산한 게이트가 기대치에 없는 시작 구성은 원본과 같이 거부한다. 판정에 lock 이 필요하므로 lock 없이 표지만 있으면 멈춘다.
+ */
+test('a generated tree loads its projected declarations and still refuses declaration errors', (t) => {
+  const base = mkdtempSync(join(resolve(tmpdir()), 'egov-composer-projection-'));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const features = Object.keys(modules.declarations.features);
+  const presets = modules.files['presets.json'].presets;
+  const excludedFrom = preset => features.filter(feature => !preset.domains.includes(feature)).sort();
+  const project = (preset, lock = { java: { excludedDomains: excludedFrom(preset) } }) => {
+    const root = join(base, preset.id);
+    rmSync(root, { recursive: true, force: true });
+    mkdirSync(join(root, MODULES_DIRECTORY), { recursive: true });
+    cpSync(join(ROOT, MODULES_DIRECTORY, '_schema.json'), join(root, MODULES_DIRECTORY, '_schema.json'));
+    for (const [name, value] of Object.entries(projectComposerModuleFiles(modules.files, { resolvedDomains: preset.domains }, preset))) {
+      writeFileSync(join(root, MODULES_DIRECTORY, name), JSON.stringify(value));
+    }
+    if (lock) writeFileSync(join(root, GENERATED_LOCK), JSON.stringify(lock));
+    return root;
+  };
+  for (const preset of presets) {
+    const { declarations } = loadComposerModules(project(preset));
+    assert.deepEqual(declarations.projection, { profile: preset.id, excluded: excludedFrom(preset) }, preset.id);
+    const present = new Set(preset.domains);
+    for (const row of [...declarations.integrates, ...declarations.registrationOnlyEvents, ...declarations.registrationOnlyPorts]) {
+      assert.ok(present.has(row.to), `${preset.id}: ${row.from} -> ${row.to}`);
+    }
+    for (const fk of [...declarations.requiredForeignKeys, ...declarations.optionalForeignKeys]) assert.ok(present.has(fk.targetDomain), `${preset.id}: ${fk.name}`);
+    for (const row of [...declarations.sharedTables.map(shared => shared.consumers), ...declarations.jointFrontend.map(rule => rule.domains)]) {
+      assert.ok(row.every(domain => present.has(domain)), `${preset.id}: ${row.join(', ')}`);
+    }
+  }
+  // 원본은 생성물 범위가 아니다.
+  assert.equal(modules.declarations.projection, null);
+
+  // 결재 시작 구성: 결재 기능 파일의 게이트 하나가 뺀 알림 기능을 함께 요구하고, 연동 셋이 뺀 기능을 가리킨다.
+  const approval = presets.find(preset => preset.id === 'approval');
+  const root = project(approval);
+  const edit = (name, change) => {
+    const path = join(root, MODULES_DIRECTORY, name);
+    const value = JSON.parse(readFileSync(path, 'utf8'));
+    change(value);
+    writeFileSync(path, JSON.stringify(value));
+  };
+  assert.deepEqual(loadComposerModules(root).declarations.integrates.filter(row => row.from === 'informalsanction'), []);
+  // lock 에 없는 이름은 뺀 기능이 아니라 모르는 기능이다.
+  edit('informalsanction.json', value => { value.owns.gates.find(gate => gate.alsoRequires.includes('notification')).alsoRequires = ['notifcation']; });
+  assert.throws(() => loadComposerModules(root), /informalsanction\.json gates names an unknown or own feature: notifcation/);
+  project(approval);
+  // 소유 중복은 생성물에서도 선언 오류다.
+  edit('informalsanction.json', value => { value.owns.tables.push(modules.files['core.json'].owns.tables[0]); });
+  assert.throws(() => loadComposerModules(root), /duplicate table owner/);
+  project(approval);
+  // 이 트리의 기능 파일로 계산한 게이트가 기대치에 없으면 거부한다(뺀 기능의 게이트가 기대치에 더 있는 것은 받는다).
+  edit('presets.json', value => {
+    value.presets[0].expected.gates = value.presets[0].expected.gates.filter(row => !row.file.endsWith('/ApprovalReferenceNotificationIntegrationTest.java'));
+  });
+  assert.throws(() => loadComposerModules(root), /preset approval expected gates differ from gate ownership \(missing: [^;]*ApprovalReferenceNotificationIntegrationTest\.java; stale: -\)/);
+  // 뺀 기능을 알 수 없으면 판정하지 않고 멈춘다.
+  assert.throws(() => loadComposerModules(project(approval, null)), /생성물 표지\(active\)가 있는데 reusable-base-lock\.json 을 읽지 못해/);
+  assert.throws(() => loadComposerModules(project(approval, { java: {} })), /java\.excludedDomains\)이 없다/);
+  assert.throws(() => loadComposerModules(project(approval, { java: { excludedDomains: [...excludedFrom(approval), 'informalsanction'] } })),
+    /구성의 기능을 뺀 기능으로도 적었다: informalsanction/);
+});
+
+/*
+ * 생성물 카탈로그. 외래 키 근거와 연동 근거 앵커 일부는 원본 마이그레이션 경로인데, 생성물은 마이그레이션을 기준선 번들로 바꿔 싣는다.
+ * demo 는 모든 기능을 담으므로 원본 소스 위에 demo 투영(표지·lock)과 기준선만 씌워 생성물의 모양을 만든다.
+ */
+test('a generated catalog finds original migration evidence in its own baseline', () => {
+  const root = modulesFixture();
+  const { declarations } = modules;
+  const migrationDirectory = join(root, 'api-server/src/main/resources/db/migration');
+  const evidence = [...new Set([...[...declarations.requiredForeignKeys, ...declarations.optionalForeignKeys].map(fk => fk.evidence),
+    ...declarations.integrates.flatMap(edge => edge.anchors ?? []).map(anchor => anchor.path).filter(path => path.endsWith('.sql'))])];
+  const sources = new Map(evidence.map(path => [path, readFileSync(join(root, path), 'utf8')]));
+  const baseline = join(migrationDirectory, 'V1_0__baseline.sql');
+  const demo = modules.files['presets.json'].presets.find(preset => preset.id === 'demo');
+  try {
+    editModule(root, 'presets.json', value => { value.active = 'demo'; value.presets = [demo]; });
+    writeFileSync(join(root, GENERATED_LOCK), JSON.stringify({ java: { excludedDomains: [] } }));
+    for (const path of evidence) rmSync(join(root, path));
+    writeFileSync(baseline, [...sources.values()].join('\n'));
+    const catalog = buildProjectComposerCatalog(root, loadComposerModules(root).declarations);
+    assert.deepEqual(catalog.capabilities, loadedCatalog.capabilities);
+    const anchored = catalog.integrates.flatMap(row => row.evidence).filter(row => row.path.endsWith('.sql'));
+    assert.ok(anchored.length > 0 && anchored.every(row => row.path === 'api-server/src/main/resources/db/migration/V1_0__baseline.sql'));
+    // 기준선에 제약이 없으면 원본에서와 같이 거부한다.
+    const [first] = declarations.optionalForeignKeys;
+    writeFileSync(baseline, [...sources.values()].join('\n').replaceAll(`ADD CONSTRAINT ${first.name}`, 'ADD CONSTRAINT renamed_constraint'));
+    assert.throws(() => buildProjectComposerCatalog(root, loadComposerModules(root).declarations), new RegExp(`declared foreign key drifted: ${first.name}`));
+  } finally {
+    rmSync(baseline, { force: true });
+    rmSync(join(root, GENERATED_LOCK), { force: true });
+    for (const [path, text] of sources) writeFileSync(join(root, path), text);
+    restoreModule(root, 'presets.json');
+  }
+  assert.equal(buildProjectComposerCatalog(root, loadComposerModules(root).declarations).catalogHash, loadedCatalog.catalogHash);
 });

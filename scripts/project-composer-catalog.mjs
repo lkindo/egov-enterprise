@@ -16,6 +16,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PERMISSIONS = 'config/governance/permission-catalog.json';
 const APP_ROOT = 'business-app/src/main/java/nuri/business';
 const API_ROOT = 'api-server/src/main/java/nuri/api';
+const MIGRATION_ROOT = 'api-server/src/main/resources/db/migration';
 const sorted = values => [...new Set(values)].sort();
 const slash = value => value.split(sep).join('/');
 
@@ -74,6 +75,21 @@ export function appSourceDomain(path) {
 /** Java 소스가 정규화된 이름으로 참조하는 기능 디렉터리(정적·와일드카드 import 포함, 주석·문자열 제외). 중복이 있을 수 있다. */
 export function javaDomainReferences(source) {
   return [...javaCode(source).matchAll(/(?<![\w$])nuri\.business\.(?:domain|service)\.([a-z][a-z0-9_]*)\./g)].map(match => match[1]);
+}
+
+/** 생성물 마이그레이션(경로·내용). 원본 마이그레이션을 가리키는 근거를 생성물에서 대조할 때 쓴다. */
+function projectedMigrations(root) {
+  return walk(join(root, MIGRATION_ROOT)).filter(path => path.endsWith('.sql')).map(path => ({ path: slash(relative(root, path)), text: readFileSync(path, 'utf8') }));
+}
+
+/**
+ * 생성물에 없는 원본 마이그레이션을 가리키는 연동 근거 앵커를, 그 문장을 담은 생성물 마이그레이션 하나로 옮긴다. 담은 파일이 하나가 아니면
+ * 그대로 두어 근거 대조(anchorEvidence)가 원래 경로로 실패하게 한다.
+ */
+function projectedMigrationAnchor(root, migrations, anchor) {
+  if (!anchor.path.startsWith(`${MIGRATION_ROOT}/`) || existsSync(join(root, anchor.path))) return anchor;
+  const holders = migrations.filter(row => row.text.includes(anchor.anchor));
+  return holders.length === 1 ? { ...anchor, path: holders[0].path } : anchor;
 }
 
 function covers(prefix, candidate) { return candidate === prefix || candidate.startsWith(`${prefix}/`); }
@@ -312,8 +328,14 @@ export function buildProjectComposerCatalog(root, declarations) {
     if (tabContributors.has(route)) fail(`menu tab has two contributors: ${route}`);
     tabContributors.set(route, capability.id);
   }
+  // 외래 키 근거(evidence)와 연동 근거 앵커 일부는 원본 마이그레이션 경로다. 생성물은 원본 마이그레이션을 기준선 번들로 바꿔 실었으므로
+  //   그 문장을 생성물 마이그레이션에서 찾는다.
+  const migrations = declarations.projection ? projectedMigrations(root) : null;
   for (const contract of [...declarations.requiredForeignKeys, ...declarations.optionalForeignKeys]) {
-    if (!readFileSync(join(root, contract.evidence), 'utf8').includes(`ADD CONSTRAINT ${contract.name}`)) fail(`declared foreign key drifted: ${contract.name}`);
+    const constraint = `ADD CONSTRAINT ${contract.name}`;
+    if (!(migrations ? migrations.some(row => row.text.includes(constraint)) : readFileSync(join(root, contract.evidence), 'utf8').includes(constraint))) {
+      fail(`declared foreign key drifted: ${contract.name}`);
+    }
     const owns = (domain, table) => capabilities.find(capability => capability.id === domain)?.database.tables.includes(table);
     if (!owns(contract.sourceDomain, contract.childTable) || !owns(contract.targetDomain, contract.parentTable)) fail(`declared foreign key ownership drifted: ${contract.name}`);
   }
@@ -323,7 +345,9 @@ export function buildProjectComposerCatalog(root, declarations) {
   const supportOwners = new Map([...supportFiles].flatMap(([domain, files]) => files.map(file => [file, domain])));
   const ownerOf = sourceOwner(supportOwners, domains, closure);
   const javaFiles = javaSourceFiles(root);
-  const integrates = resolveIntegrations({ root, declared: declarations.integrates, registrationOnly: declarations.registrationOnlyEvents,
+  const declared = migrations ? declarations.integrates.map(edge => (edge.anchors
+    ? { ...edge, anchors: edge.anchors.map(anchor => projectedMigrationAnchor(root, migrations, anchor)) } : edge)) : declarations.integrates;
+  const integrates = resolveIntegrations({ root, declared, registrationOnly: declarations.registrationOnlyEvents,
     registrationOnlyContributions: declarations.registrationOnlyContributions,
     slotReaders: deriveSlotContributionReaders({ root, rules, contributions }),
     triples: deriveEventTriples(root, ownerOf, deriveEventSources(root, ownerOf, javaFiles)),
