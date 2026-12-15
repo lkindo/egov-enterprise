@@ -201,20 +201,36 @@ test('executable axe specs keep color contrast enabled and a disabled-rule fixtu
   assert.deepEqual(offenders, [], `color-contrast is disabled in executable E2E sources: ${offenders.join(', ')}`);
 });
 
+// 기한·소유자 검사는 measured 가 아닌 기준선과 실행 차단 목록에만 걸린다. 현재 매니페스트가 measured 라도
+// 이 부정 사례들이 계속 발화하도록 고정물을 미측정 상태로 되돌린 뒤 변형한다.
+function validateUnmeasuredFixture(mutator) {
+  return validateTemporaryFixture((fixture, fixtureRoot) => {
+    for (const scenario of fixture.scenarios) scenario.currentBaseline.status = 'unmeasured';
+    fixture.executionBlockers = [{
+      id: 'baseline-runtime-evidence',
+      status: 'unmeasured',
+      reason: '부정 사례 고정물: 미측정 기준선을 명시하는 차단 항목이다.',
+      owner: 'quality engineering',
+      reviewBy: '2027-02-06',
+    }];
+    mutator(fixture, fixtureRoot);
+  });
+}
+
 test('temporary fixtures prove malformed or unbounded unknown evidence turns red', () => {
-  const unknown = validateTemporaryFixture((fixture) => {
+  const unknown = validateUnmeasuredFixture((fixture) => {
     fixture.scenarios[0].currentBaseline.status = 'unknown';
   }).join('\n');
   assert.match(unknown, /baseline status is unknown or unbounded/);
 
-  const predatesReview = validateTemporaryFixture((fixture) => {
+  const predatesReview = validateUnmeasuredFixture((fixture) => {
     fixture.scenarios[0].currentBaseline.reviewBy = '2026-08-20';
   }).join('\n');
   assert.match(predatesReview, /reviewBy predates its evidence review/);
 
   // 기한 상한은 미검토(unverified) truth 에만 걸린다. 첫 단계의 라우트가 검토돼 partial 이 되어도
   // 이 검사가 발화하도록 상태를 fixture 안에서 명시한다.
-  const unbounded = validateTemporaryFixture((fixture) => {
+  const unbounded = validateUnmeasuredFixture((fixture) => {
     fixture.scenarios[0].journeySteps[0].truth.status = 'unverified';
     fixture.scenarios[0].journeySteps[0].truth.reviewBy = '2027-08-21';
   }).join('\n');
@@ -225,25 +241,31 @@ test('temporary fixtures prove malformed or unbounded unknown evidence turns red
     (fixture) => { fixture.executionBlockers[0].reviewBy = '2026-11-31'; },
     (fixture) => { fixture.dimensions.brandThemes[0].reviewBy = '2026-11-31'; },
   ]) {
-    assert.match(validateTemporaryFixture(mutate).join('\n'), /reviewBy is not a real calendar date/);
+    assert.match(validateUnmeasuredFixture(mutate).join('\n'), /reviewBy is not a real calendar date/);
   }
-  const missingOwner = validateTemporaryFixture((fixture) => {
+  const missingOwner = validateUnmeasuredFixture((fixture) => {
     fixture.scenarios[0].journeySteps[0].truth.status = 'unverified';
     delete fixture.scenarios[0].journeySteps[0].truth.owner;
   }).join('\n');
   assert.match(missingOwner, /owner must be bounded and non-empty/);
 
-  const widenedPolicy = validateTemporaryFixture((fixture) => {
+  const widenedPolicy = validateUnmeasuredFixture((fixture) => {
     fixture.unknownPolicy.maxReviewDays = 900;
   }).join('\n');
   assert.match(widenedPolicy, /maxReviewDays must remain exactly 90/);
 
   // 재검토일 상수와 다른 asOf 는 붉다 — 날짜는 상수에서 계산해, 정기 재검토가 상수를 옮겨도 이 부정 사례가 살아 있다.
   const dayAfterReview = new Date(Date.parse(`${REVIEWED_ON}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-  const silentlyRenewed = validateTemporaryFixture((fixture) => {
+  const silentlyRenewed = validateUnmeasuredFixture((fixture) => {
     fixture.asOf = dayAfterReview;
   }).join('\n');
   assert.match(silentlyRenewed, new RegExp(`asOf must be the reviewed date ${REVIEWED_ON}`));
+
+  // 차단 목록을 비우는 것은 모든 시나리오가 measured 일 때만 받는다.
+  const emptiedBlockers = validateUnmeasuredFixture((fixture) => {
+    fixture.executionBlockers = [];
+  }).join('\n');
+  assert.match(emptiedBlockers, /executionBlockers must make unmeasured\/blocked-external evidence explicit/);
 });
 
 test('temporary fixtures prove missing evidence paths and privacy-forbidden keys turn red', () => {

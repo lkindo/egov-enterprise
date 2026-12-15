@@ -23,6 +23,14 @@ const PATHS = {
   upstreamTerms: 'config/governance/upstream-review/frontend-visible-terms.json',
 };
 
+// 판독기 모듈은 불러오는 순간 원본 8개 시나리오의 실행 계획을 만든다. 투영이 시나리오를 줄이고 기준선을 모두 되돌린 생성물에서는
+// 불러오지 않으며, 그때 measured 는 판독 미실행으로 거부된다.
+const measuredHere = JSON.parse(readFileSync(resolve(ROOT, PATHS.quality), 'utf8')).scenarios
+  ?.some(({ currentBaseline }) => currentBaseline?.status === 'measured');
+export const durableEvidenceReader = measuredHere
+  ? (await import('./ui-quality-evidence-durability.mjs')).verifyDurableEvidenceFromRepository
+  : () => ({ verified: false, reasonCode: 'durable-readback-not-executed' });
+
 export function readReusableUiContracts(root) {
   return Object.fromEntries(Object.entries(PATHS).map(([key, path]) => [key, JSON.parse(readFileSync(resolve(root, path), 'utf8'))]));
 }
@@ -49,7 +57,8 @@ export function validateActiveUiContracts(root, reviewScopes, documents = readRe
   }
   append('visible-terms', validateVisibleTerms(documents.terms, { root, expectedPilotRoutes: pilots.map(row => row.route) }));
   append('krds', validateKrdsMapping(documents.krds, { root }));
-  append('ui-quality', validateUiQuality(documents.quality, documents.routes, root, undefined,
+  // measured 기준선은 저장소에서 다시 읽은 결합 요약으로만 인정한다.
+  append('ui-quality', validateUiQuality(documents.quality, documents.routes, root, durableEvidenceReader,
     { sourceRoot: root, scenarioIds: reviewScopes.uiQuality.scenarioIds }));
   append('ui-quality-query', queryConsumerContractErrors(documents.quality, documents.census));
   return errors;
