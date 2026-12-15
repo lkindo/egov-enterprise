@@ -614,7 +614,7 @@ for (const migration of ['V2_99__seed_explicit_operation_grants.sql', 'V1_0__bas
     },
   );
   const composePath = path.join(fixture.runtimeRoot, PROJECT, 'compose.json');
-  assert.equal(existsSync(composePath), true);
+  // 남은 복구 파일을 바로 읽는다 — 없으면 ENOENT 로 실패한다(확인한 뒤 같은 경로를 다시 열지 않는다).
   const serialized = readFileSync(composePath, 'utf8');
   assert.equal(serialized.includes('private-'), false);
   assert.equal(serialized.includes('NURI_E2E_CLEANUP_EXISTING_DATA'), migration.startsWith('V1_0'), 'only the generated bundle names the cleanup opt-out');
