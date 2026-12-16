@@ -20,9 +20,11 @@ export default function SurveyClient() {
   // 목록은 클라이언트에서 불러오므로 기준일이 SSR 마크업에 실리지 않는다.
   const [today] = useState(() => todayStorageYmd());
   // 행 동작의 보이는 글자와 접근 이름이 같은 판정을 쓰게 한 곳에서 정한다.
-  const rowAction = (item: Survey) => (
-    getSurveyStatus(item, today) === 'active' && item.responded !== true ? '응답 열기' : '결과 보기'
-  );
+  const rowAction = (item: Survey) => {
+    const status = getSurveyStatus(item, today);
+    if (status === 'draft') return '상세 보기';
+    return status === 'active' && item.responded !== true ? '응답 열기' : '결과 보기';
+  };
 
   const columns = [
 
@@ -44,10 +46,6 @@ export default function SurveyClient() {
       )
     },
     {
-      /*
-       * [2026-09-05] 기간만 보여 주고 상태를 말하지 않아 종료된 설문도 '참여할 수 있는 설문' 처럼
-       * 보였다. 판정은 서버(SurveyResultService.assertWithinPeriod)와 같은 규칙이다.
-       */
       header: '상태',
       accessor: (item: Survey) => {
         const status = getSurveyStatus(item, today);
@@ -59,13 +57,8 @@ export default function SurveyClient() {
             >
               {SURVEY_STATUS_LABEL[status]}
             </Badge>
-            {/* [2026-10-01] 이미 응답한 설문을 목록에서 구분한다 — 종전에는 상세를 열어야 알 수 있었다. */}
             {item.responded === true && (
               <Badge variant="outline" className="text-xs font-bold">응답 완료</Badge>
-            )}
-            {/* [결정 21] 작성 중인 설문은 편집 권한자에게만 보이며, 응답자에게는 아직 보이지 않는다. */}
-            {item.rlsYn === 'N' && (
-              <Badge variant="outline" className="text-xs font-bold">작성 중</Badge>
             )}
           </div>
         );

@@ -17,7 +17,8 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
   pollUserService: { getPollList: mocks.getPollList },
 }));
 vi.mock('@/app/components/patterns/report-page', () => ({
-  ReportPage: ({ filter, children }: React.PropsWithChildren<{ filter?: React.ReactNode }>) => <main>{filter}{children}</main>,
+  ReportPage: ({ filter, summary, children }: React.PropsWithChildren<{ filter?: React.ReactNode; summary?: React.ReactNode }>) =>
+    <main>{filter}<section aria-label="집계 요약">{summary}</section>{children}</main>,
 }));
 
 const { default: SurveyStatsClient } = await import('../SurveyStatsClient');
@@ -63,6 +64,33 @@ const statsTable = () => screen.getByRole('table', { name: '여론조사별 응�
 describe('여론조사 통계 — 쪽을 옮기는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each([null, undefined])('숨긴 득표수(%s)가 있으면 행과 페이지 합계를 0이나 부분 합계로 표시하지 않는다', async (count) => {
+    const page = pageOf(1, '공개 조사');
+    const hidden = pageOf(2, '비공개 조사').list[0]!;
+    mocks.getPollList.mockResolvedValue({
+      ...page,
+      list: [...page.list, {
+        ...hidden,
+        pollArticles: [...hidden.pollArticles, { pollArtclSn: 2, pollArtclNm: '반대', pollIemCo: count }],
+      }],
+    });
+    renderStats();
+    await screen.findByText('비공개 조사');
+    expect(statsTable()).toHaveTextContent('집계 비공개');
+    expect(screen.getByRole('region', { name: '집계 요약' })).toHaveTextContent('집계 비공개');
+    expect(screen.getByRole('cell', { name: '3' })).toBeInTheDocument();
+  });
+
+  it('실제 0표는 0건으로 합산한다', async () => {
+    const page = pageOf(1, '응답 없는 조사');
+    page.list[0]!.pollArticles[0]!.pollIemCo = 0;
+    mocks.getPollList.mockResolvedValue(page);
+    renderStats();
+    await screen.findByText('응답 없는 조사');
+    expect(screen.getByRole('cell', { name: '0' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: '집계 요약' })).toHaveTextContent('응답 합계0건');
   });
 
   it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {

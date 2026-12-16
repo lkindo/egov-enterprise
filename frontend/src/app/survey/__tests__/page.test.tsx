@@ -33,6 +33,17 @@ const survey = (srvySn: number) => ({
 describe('설문 목록 탐색과 복구', () => {
   beforeEach(() => vi.resetAllMocks());
 
+  it('작성 중인 설문은 기간 안이어도 응답 대신 상세로 안내한다', async () => {
+    mocks.getSurveys.mockResolvedValue({
+      list: [{ ...survey(1), rlsYn: 'N' }], total: 1, totalPage: 1, page: 1, size: 10,
+    });
+    renderPage();
+    expect(await screen.findByText('작성 중')).toBeInTheDocument();
+    expect(screen.queryByText('진행중')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '1번째 설문 설문 상세 보기' }));
+    expect(mocks.push).toHaveBeenCalledWith('/survey/1');
+  });
+
   it('첫 10건 뒤의 설문으로 이동하고 상세를 열 수 있다', async () => {
     mocks.getSurveys.mockImplementation(async ({ page, size }) => ({
       list: page === 1 ? Array.from({ length: 10 }, (_, index) => survey(index + 1)) : [survey(11)],

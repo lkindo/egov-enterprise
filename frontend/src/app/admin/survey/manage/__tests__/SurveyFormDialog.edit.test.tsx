@@ -81,7 +81,7 @@ function renderEdit(initialValues: SurveyFormInitialValues = RETIRED, onClose: (
 
 beforeEach(() => {
   vi.clearAllMocks();
-  auth.permissions = ['POLL_CREATE', 'POLL_UPDATE'];
+  auth.permissions = ['POLL_READ', 'POLL_READ_ALL', 'POLL_CREATE', 'POLL_UPDATE'];
   mocks.updatePoll.mockResolvedValue(undefined);
   mocks.createPoll.mockResolvedValue(undefined);
   mocks.confirm.mockResolvedValue(true);
@@ -225,8 +225,16 @@ describe('설문 수정 모달 — 전체 치환 왕복', () => {
  * 저장 버튼은 모달이 모드의 권한으로 보인다 — 등록 권한이 수정 저장을, 수정 권한이 등록 저장을 열지 않는다.
  */
 describe('설문 모달 — 저장 버튼은 모드의 권한으로 보인다', () => {
+  it.each(['POLL_READ', 'POLL_READ_ALL'])('%s가 없으면 수정 모달에서 Enter로 저장할 수 없다', (missing) => {
+    auth.permissions = auth.permissions.filter(code => code !== missing);
+    renderEdit();
+    fireEvent.submit(screen.getByTestId('poll-name-input').closest('form')!);
+    expect(mocks.updatePoll).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('poll-submit-button')).not.toBeInTheDocument();
+  });
+
   it('수정 권한이 없으면 수정 모드에 저장 버튼 대신 사유를 보이고, Enter 제출도 보내지 않는다', async () => {
-    auth.permissions = ['POLL_CREATE'];
+    auth.permissions = ['POLL_READ', 'POLL_READ_ALL', 'POLL_CREATE'];
     renderEdit();
 
     expect(screen.queryByTestId('poll-submit-button')).not.toBeInTheDocument();
@@ -238,7 +246,7 @@ describe('설문 모달 — 저장 버튼은 모드의 권한으로 보인다', 
   });
 
   it('등록 권한이 없으면 등록 모드에 저장 버튼 대신 사유를 보인다', () => {
-    auth.permissions = ['POLL_UPDATE'];
+    auth.permissions = ['POLL_READ', 'POLL_READ_ALL', 'POLL_UPDATE'];
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>

@@ -34,7 +34,7 @@ export interface OnlinePollItemVO {
   pollSn: number;
   pollArtclSn?: number;
   pollArtclNm: string;
-  pollIemCo?: number; // 투표 수
+  pollIemCo?: number | null; // 집계 비공개 시 null 또는 생략
   frstRgtrId?: string;
   crtDt?: string;
 }
@@ -70,7 +70,7 @@ export interface OnlinePollDto {
 export interface OnlinePollItemDto {
   pollArtclSn?: number;
   pollArtclNm: string;
-  pollIemCo?: number;
+  pollIemCo?: number | null;
 }
 
 export interface PollSearchParams {

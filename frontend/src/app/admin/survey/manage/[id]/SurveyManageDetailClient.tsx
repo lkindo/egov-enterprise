@@ -17,7 +17,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { SurveyFormDialog } from '../SurveyFormDialog';
 import { failureMessage } from '@/lib/safe-error-log';
 import { useAuth } from '@/contexts/AuthContext';
-import { canPermission } from '@/lib/auth/permissions';
+import { canManagePoll } from '../../poll-permissions';
 import { getPollStatus, POLL_STATUS_LABEL, type PollPeriod } from '@/lib/poll-status';
 import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
 
@@ -56,11 +56,9 @@ export default function SurveyManageDetailClient() {
     const { success, error: toastError } = useToast();
     // 파괴적 액션은 native confirm 대신 useConfirm — 본문에 대상 설문명과 결과 소실을 노출한다.
     const confirm = useConfirm();
-    // [2026-10-01] 수정·삭제 버튼은 그 동작의 기능 권한으로 보인다. 이 상세는 설문 조회 권한만으로 들어올 수 있어,
-    //   종전에는 두 버튼이 모두 보였고 누른 뒤에야 403 을 만났다. 표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
     const { user } = useAuth();
-    const canUpdatePoll = canPermission(user, 'POLL_UPDATE');
-    const canDeletePoll = canPermission(user, 'POLL_DELETE');
+    const canUpdatePoll = canManagePoll(user, 'POLL_UPDATE');
+    const canDeletePoll = canManagePoll(user, 'POLL_DELETE');
     // 목록과 같은 판정·같은 오늘(한국 시간)로 진행 상태를 보인다 — 기간이 지났거나 아직 오지 않은 설문을 '진행 중'으로 말하지 않는다.
     const todayYmd = useTodayStorageYmd();
 

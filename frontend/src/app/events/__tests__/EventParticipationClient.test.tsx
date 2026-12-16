@@ -35,8 +35,8 @@ const mine = { ...open, evntSn: 2, evntNm: '송년회', pscpNope: null, seatsTak
 const full = { ...open, evntSn: 3, evntNm: '마감 행사', seatsTaken: 2, acceptingApplications: false };
 const rejected = { ...open, evntSn: 4, evntNm: '반려 행사', myStatus: 'REJECTED' };
 
-function renderClient() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderClient(staleTime = 0) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   render(<QueryClientProvider client={client}><EventParticipationClient /></QueryClientProvider>);
 }
 
@@ -47,6 +47,19 @@ describe('EventParticipationClient', () => {
     mocks.apply.mockResolvedValue({});
     mocks.cancel.mockResolvedValue(undefined);
     mocks.confirm.mockResolvedValue(true);
+  });
+
+  it('2쪽을 열 때 행사가 21건에서 20건으로 줄면 1쪽을 다시 읽고 페이지 이동을 닫는다', async () => {
+    mocks.getOpenEvents
+      .mockResolvedValueOnce({ list: [open], total: 21 })
+      .mockResolvedValueOnce({ list: [], total: 20 })
+      .mockResolvedValue({ list: [mine], total: 20 });
+    renderClient(60_000);
+    fireEvent.click(await screen.findByRole('button', { name: '2' }));
+    expect(await screen.findByRole('listitem', { name: '송년회' })).toBeInTheDocument();
+    expect(mocks.getOpenEvents).toHaveBeenLastCalledWith({ page: 1, size: 20 });
+    expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+    expect(screen.queryByText('지금 신청을 받는 행사가 없습니다.')).not.toBeInTheDocument();
   });
 
   it('자리·마감·내 신청 상태를 서버 값대로 보이고 신청은 확인 없이 보낸다', async () => {
