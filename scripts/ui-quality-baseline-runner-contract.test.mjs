@@ -1072,7 +1072,12 @@ test('synthetic user and admin FAQ searches submit the actual KeywordFilter befo
   }
 });
 
-test('readiness headings follow the current user and FAQ page title producers', () => {
+test('readiness headings follow the current login, user and FAQ page title producers', () => {
+  const loginSource = readFileSync(join(repoRoot, 'frontend/src/app/login/LoginClient.tsx'), 'utf8');
+  const siteIdentitySource = readFileSync(join(repoRoot, 'frontend/src/config/site-identity.ts'), 'utf8');
+  // 로그인 제목은 사이트 짧은 이름이라 브랜드를 바꾸면 실행기의 준비 제목도 함께 바뀌어야 한다.
+  assert.match(loginSource, /<h1 id="login-title"[^>]*>\s*\{SITE_IDENTITY\.siteShortName\}\s*<\/h1>/);
+  const loginHeading = siteIdentitySource.match(/siteShortName: '([^']+)'/)?.[1];
   const userSource = readFileSync(join(repoRoot, 'frontend/src/app/admin/user/UserOrgHubClient.tsx'), 'utf8');
   const userConfigSource = readFileSync(join(repoRoot, 'frontend/src/app/admin/user/user-org-hub-config.ts'), 'utf8');
   const adminFaqSource = readFileSync(join(repoRoot, 'frontend/src/app/admin/help/KnowledgeHubClient.tsx'), 'utf8');
@@ -1084,11 +1089,14 @@ test('readiness headings follow the current user and FAQ page title producers', 
   const userHeading = userConfigSource.match(/USERS: \{\s*title: '([^']+)'/)?.[1];
   const faqHeading = adminFaqSource.match(/const SHELL_TABS[^=]*= \[[\s\S]*?\{ id: 'FAQ', label: '([^']+)'/)?.[1];
   const helpHeading = helpSource.match(/<WorkListPage\s+title="([^"]+)"/)?.[1];
-  assert.ok(userHeading && faqHeading && helpHeading, 'the actual page titles must remain discoverable');
+  assert.ok(loginHeading && userHeading && faqHeading && helpHeading, 'the actual page titles must remain discoverable');
+  assert.equal(runnerSource.match(/name: READY_HEADINGS\['invalid-credentials'\]/g)?.length, 2,
+    'login waits outside the readiness map must reuse its login title');
   const declared = runnerSource.match(/const READY_HEADINGS = Object\.freeze\(\{([\s\S]*?)\n\}\)/)?.[1];
   assert.ok(declared, 'the runner readiness map must remain discoverable');
   const actual = Object.fromEntries([...declared.matchAll(/'([^']+)': '([^']+)'/g)].map((match) => [match[1], match[2]]));
   for (const [step, title] of Object.entries({
+    'invalid-credentials': loginHeading,
     'user-hub-ready': userHeading,
     'mutation-error': userHeading,
     'admin-faq-readback': faqHeading,
