@@ -258,9 +258,9 @@ test.describe('도움말 관리', () => {
                 // 서버가 그린 화면이다 — 단추·입력을 React 가 맡은 뒤에 조작한다.
                 await waitForHydration(page.getByRole('button', { name: '콘텐츠 등록', exact: true }));
                 const table = page.getByRole('table', { name: '도움말 콘텐츠 목록' });
-                const rowOf = (name: string) => table.getByRole('row').filter({ hasText: name });
-                // 데이터 행만 센다 — 행마다 'SN: <번호>' 가 있고 머리글에는 없다.
+                // 데이터 행만 센다 — 행마다 'SN: <번호>' 가 있고 머리글과 G15 빈 결과 행('"<검색어>"에 대한 검색 결과가 없습니다.')에는 없다.
                 const dataRows = table.getByRole('row').filter({ hasText: 'SN:' });
+                const rowOf = (name: string) => dataRows.filter({ hasText: name });
                 const finder = page.getByRole('search').filter({ has: page.getByRole('textbox', { name: '도움말 명칭', exact: true }) });
                 const searchFor = async (keyword: string) => {
                     await finder.getByRole('textbox', { name: '도움말 명칭', exact: true }).fill(keyword);
@@ -335,7 +335,9 @@ test.describe('도움말 관리', () => {
                         confirmDialog.getByRole('button', { name: '삭제', exact: true }).click(),
                     ]);
                     expect(deleted.status()).toBe(200);
+                    await expect(confirmDialog).toBeHidden();
                     await expect(rowOf(nameA)).toHaveCount(0);
+                    await expect(dataRows).toHaveCount(0);
                     const remaining = await adminRequest.get(hpcmApi, { params: { keyword: nameA, page: 1, size: 100 } });
                     expect(remaining.status()).toBe(200);
                     expect(((await remaining.json()).data.list as { hlpDfn: string }[]).map(item => item.hlpDfn)).not.toContain(nameA);
