@@ -160,7 +160,7 @@ jobs:
 
       - name: Initialize CodeQL security analysis
         id: codeql
-        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3  # v4
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.language == 'java' && 'manual' || 'none' }}
@@ -173,7 +173,7 @@ jobs:
 
       - name: Analyze secure coding
         id: analyze
-        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3  # v4
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4
         with:
           output: build/sast/raw
           upload: never
@@ -191,7 +191,7 @@ jobs:
 
       - name: Upload sanitized security results
         if: always() && steps.analyze.outcome == 'success'
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3  # v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4
         with:
           sarif_file: build/sast/publish/${{ matrix.language }}.sarif
           category: secure-coding/${{ matrix.language }}
