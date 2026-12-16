@@ -461,6 +461,23 @@ test('clean committed archives exclude ignored host config and generated sources
   assert.match(contexts.commitTreeId, /^[a-f0-9]{40}$/u);
 });
 
+test('business-app sources are optional only in a generated project commit and enter when committed', () => {
+  const { root } = createGitFixture();
+  const rootEntriesAt = (label) => tarEntryNames(prepareCleanBuildContexts({ repositoryRoot: root,
+    buildSha: git(root, ['rev-parse', 'HEAD']).trim(), outputDirectory: temporaryDirectory(label) }).rootArchivePath);
+  git(root, ['rm', '-r', '--quiet', 'business-app/src/main']);
+  git(root, ['commit', '--quiet', '-m', 'upstream without business sources']);
+  assert.throws(() => rootEntriesAt('egov-upstream-no-app-'), /Git operation failed/);
+  writeFixtureFile(root, 'reusable-base-lock.json', '{}\n');
+  git(root, ['add', '.']);
+  git(root, ['commit', '--quiet', '-m', 'composition without business features']);
+  assert.ok(!rootEntriesAt('egov-no-app-').some((entry) => entry.startsWith('business-app/src/')));
+  writeFixtureFile(root, 'business-app/src/main/java/example/Added.java', 'class Added {}\n');
+  git(root, ['add', '.']);
+  git(root, ['commit', '--quiet', '-m', 'adopter adds a business service']);
+  assert.ok(rootEntriesAt('egov-added-app-').includes('business-app/src/main/java/example/Added.java'));
+});
+
 test('committed baseline archives and clean autocrlf smoke use one production input identity', () => {
   const { root } = createGitFixture();
   git(root, ['config', 'core.autocrlf', 'true']);

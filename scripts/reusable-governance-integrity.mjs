@@ -51,6 +51,20 @@ const jsonText = value => `${JSON.stringify(value, null, 2)}\n`;
 export const canonicalJsonSha256 = value => sha256(jsonText(value));
 export const artifactTextSha256 = (root, file) => sha256(normalizedText(root, file));
 
+/**
+ * UI 기준선이 재는 시나리오. 원본은 null(여덟 시나리오 전부), 생성물은 잠금 파일의 투영 해시에 묶인 투영 기록의 목록이다.
+ * 기동 전 계약과 보조 접근성 도구가 쓴다 — 코드 폴더를 순회하지 않아 무시된 로컬 파일을 읽지 않고 결속 해제 뒤에도 돈다.
+ */
+export function lockedUiQualityScenarioIds(root = ROOT) {
+  if (!existsSync(join(root, 'reusable-base-lock.json'))) return null;
+  const projection = readJson(root, PROJECTION_PATH);
+  const lock = readJson(root, 'reusable-base-lock.json');
+  if (lock.governance?.path !== PROJECTION_PATH || lock.governance?.projectionSha256 !== canonicalJsonSha256(projection)) {
+    throw new Error('generated review scope does not match its source lock');
+  }
+  return [...projection.projectedReviewScopes.uiQuality.scenarioIds];
+}
+
 /** 벤더 생성물의 Flyway 위치와 번역 기준선 경로. 구성의 벤더에서만 나온다. */
 export const vendorBaselinePaths = vendorId => ({
   location: `classpath:db/vendor/${vendorId}`,

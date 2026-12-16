@@ -17,6 +17,18 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+const includedIn = domains => row => row.requiredDomains.every(domain => domains.has(domain));
+
+/** 구성에 남는 UI 품질 시나리오 id(원본 순서). deriveProjectedReviewManifests 가 매니페스트에 남기는 행과 같은 판정이다. */
+export function retainedUiQualityScenarioIds({ contract, upstreamScenarios, resolvedDomains }) {
+  const included = includedIn(new Set(resolvedDomains));
+  return upstreamScenarios.filter(scenario => {
+    const owner = contract.scenarios.find(row => row.id === scenario.id);
+    assert(owner, `scenarios/${scenario.id} has no review scope owner`);
+    return included(owner);
+  }).map(scenario => scenario.id);
+}
+
 /**
  * Canonical feature ownership is independent of observed source survival. 소유는 기능 단위다(11단계 C5 — pack 을 걷었다). `catalog` 는
  * 원본 카탈로그(생성물에서는 구성 스냅숏의 카탈로그)다. 기능이 없는 행(requiredDomains: [])은 공통 기반 소유라 모든 구성에 남는다.
@@ -62,7 +74,7 @@ export function deriveProjectedReviewManifests({ outputRoot, upstream, contract,
   assert(composition?.profile === profile && Array.isArray(composition.resolvedDomains), `Review scope requires the resolved composition: ${profile}`);
   const domains = new Set(composition.resolvedDomains);
   const routeIndex = new Map(routes.routes.map(row => [row.route, row]));
-  const included = row => row.requiredDomains.every(domain => domains.has(domain));
+  const included = includedIn(domains);
   const excluded = row => ({ id: row.id, reason: 'required-domain-not-in-composition', requiredDomains: [...row.requiredDomains],
     excludedDomains: row.requiredDomains.filter(domain => !domains.has(domain)) });
   const requireSource = (file, label) => assert(existsSync(join(outputRoot, file)), `${label}: included source is missing: ${file}`);
