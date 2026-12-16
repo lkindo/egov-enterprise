@@ -236,7 +236,7 @@ export default function EventManagementClient() {
   const validation = useManualFormValidation(eventCreateSchema, { labels: eventValidationLabels });
 
   // --- Data Fetching ---
-  const { data: eventsData, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
+  const { data: eventsData, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...operationKeys.eventsRoot, searchWrd, page, pageSize],
     queryFn: () => eventService.getEvents({ searchWrd, page, size: pageSize }),
   });
@@ -244,6 +244,12 @@ export default function EventManagementClient() {
   const displayItems: EventInfo[] = eventsData?.list ?? [];
   const totalItems = eventsData?.total ?? 0;
   const totalPages = Math.ceil(totalItems / pageSize);
+
+  const refreshEvents = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: operationKeys.eventsRoot }),
+    queryClient.invalidateQueries({ queryKey: operationKeys.openEvents }),
+    queryClient.invalidateQueries({ queryKey: operationKeys.externalHrEventOptions }),
+  ]);
 
   // --- Mutations ---
   const updateMutation = useMutation({
@@ -259,7 +265,7 @@ export default function EventManagementClient() {
     mutationFn: (evntSn: number) => eventService.deleteEvent(evntSn),
     onSuccess: () => {
       toast('행사가 성공적으로 삭제되었습니다.', 'success');
-      queryClient.invalidateQueries({ queryKey: operationKeys.eventsRoot });
+      void refreshEvents();
     },
   });
 
@@ -295,7 +301,7 @@ export default function EventManagementClient() {
           },
         });
         toast('행사 정보를 수정했습니다.', 'success');
-        await queryClient.invalidateQueries({ queryKey: operationKeys.eventsRoot });
+        await refreshEvents();
         setIsCreateModalOpen(false);
         setEditingEvent(null);
         setEditingViewOnly(false);
@@ -308,7 +314,7 @@ export default function EventManagementClient() {
         bizYr: validated.evntBgngYmd.slice(0, 4),
       });
       toast('행사가 성공적으로 생성되었습니다.', 'success');
-      await queryClient.invalidateQueries({ queryKey: operationKeys.eventsRoot });
+      await refreshEvents();
       setIsCreateModalOpen(false);
       setForm(EMPTY_EVENT_FORM);
       validation.setFormErrors({}, false);
@@ -527,7 +533,7 @@ export default function EventManagementClient() {
         accessibleLabel="행사 목록"
         columns={eventColumns}
         data={displayItems}
-        loading={isLoading}
+        loading={isListPending}
         refreshing={isPlaceholderData && isFetching}
         error={isError ? (error as Error) : null}
         onRetry={() => refetch()}

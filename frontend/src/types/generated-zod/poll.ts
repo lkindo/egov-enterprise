@@ -26,11 +26,27 @@ export const OnlinePollManageRequestSchema = /*#__PURE__*/ (() => z.object({
   pollAtmcDsuseYn: z.string().min(0).max(1).regex(new RegExp("[YN]")).optional(),
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
-  pollArticles: z.array(z.lazy(() => OnlinePollArticleDtoSchema)).optional(),
+  pollArticles: z.array(z.lazy(() => OnlinePollArticleDtoSchema)).min(2).max(2147483647).optional(),
   hasVoted: z.boolean().optional(),
   version: z.number().int().min(0).optional(),
 }))();
 export type OnlinePollManageRequest = z.infer<typeof OnlinePollManageRequestSchema>;
+
+export const OnlinePollCreateRequestSchema = /*#__PURE__*/ (() => z.object({
+  pollSn: z.number().int().optional(),
+  pollNm: z.string().min(0).max(100),
+  pollBgngYmd: z.string().min(0).max(8).regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
+  pollEndYmd: z.string().min(0).max(8).regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
+  pollKndCd: z.string().min(0).max(12).optional(),
+  pollDsuseYn: z.string().min(0).max(1).regex(new RegExp("[YN]")).optional(),
+  pollAtmcDsuseYn: z.string().min(0).max(1).regex(new RegExp("[YN]")).optional(),
+  frstRgtrId: z.string().optional(),
+  crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
+  pollArticles: z.array(z.lazy(() => OnlinePollArticleDtoSchema)).min(2).max(2147483647),
+  hasVoted: z.boolean().optional(),
+  version: z.number().int().min(0).optional(),
+}))();
+export type OnlinePollCreateRequest = z.infer<typeof OnlinePollCreateRequestSchema>;
 
 export const ApiResponsePageResponseOnlinePollManageDtoSchema = /*#__PURE__*/ (() => z.object({
   success: z.boolean().optional(),
@@ -118,7 +134,7 @@ export const OnlinePollManageRequestRequestSchema = /*#__PURE__*/ (() => z.objec
   pollAtmcDsuseYn: z.string().min(0).max(1).regex(new RegExp("[YN]")).optional(),
   frstRgtrId: z.string().optional(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
-  pollArticles: z.array(z.lazy(() => OnlinePollArticleDtoRequestSchema.strict())).optional(),
+  pollArticles: z.array(z.lazy(() => OnlinePollArticleDtoRequestSchema.strict())).min(2).max(2147483647).optional(),
   hasVoted: z.boolean().optional(),
   version: z.number().int().min(0).optional(),
 }))();
@@ -133,7 +149,37 @@ export const OnlinePollManageRequestResponseSchema = /*#__PURE__*/ (() => z.obje
   pollAtmcDsuseYn: z.string().min(0).max(1).regex(new RegExp("[YN]")).optional().nullable(),
   frstRgtrId: z.string().optional().nullable(),
   crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
-  pollArticles: z.array(z.lazy(() => OnlinePollArticleDtoResponseSchema)).optional().nullable(),
+  pollArticles: z.array(z.lazy(() => OnlinePollArticleDtoResponseSchema)).min(2).max(2147483647).optional().nullable(),
+  hasVoted: z.boolean().optional().nullable(),
+  version: z.number().int().min(0).optional().nullable(),
+}))();
+
+export const OnlinePollCreateRequestRequestSchema = /*#__PURE__*/ (() => z.object({
+  pollSn: z.number().int().optional(),
+  pollNm: z.string().min(0).max(100),
+  pollBgngYmd: z.string().min(0).max(8).regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
+  pollEndYmd: z.string().min(0).max(8).regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional(),
+  pollKndCd: z.string().min(0).max(12).optional(),
+  pollDsuseYn: z.string().min(0).max(1).regex(new RegExp("[YN]")).optional(),
+  pollAtmcDsuseYn: z.string().min(0).max(1).regex(new RegExp("[YN]")).optional(),
+  frstRgtrId: z.string().optional(),
+  crtDt: z.iso.datetime({ offset: true, local: true }).optional(),
+  pollArticles: z.array(z.lazy(() => OnlinePollArticleDtoRequestSchema.strict())).min(2).max(2147483647),
+  hasVoted: z.boolean().optional(),
+  version: z.number().int().min(0).optional(),
+}))();
+
+export const OnlinePollCreateRequestResponseSchema = /*#__PURE__*/ (() => z.object({
+  pollSn: z.number().int().optional().nullable(),
+  pollNm: z.string().min(0).max(100),
+  pollBgngYmd: z.string().min(0).max(8).regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
+  pollEndYmd: z.string().min(0).max(8).regex(new RegExp("^(?:|(?!0000)(?:[0-9]{4}(?:(?:0[13578]|1[02])(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)(?:0[1-9]|[12][0-9]|30)|02(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)0229))(?![\\s\\S])")).optional().nullable(),
+  pollKndCd: z.string().min(0).max(12).optional().nullable(),
+  pollDsuseYn: z.string().min(0).max(1).regex(new RegExp("[YN]")).optional().nullable(),
+  pollAtmcDsuseYn: z.string().min(0).max(1).regex(new RegExp("[YN]")).optional().nullable(),
+  frstRgtrId: z.string().optional().nullable(),
+  crtDt: z.iso.datetime({ offset: true, local: true }).optional().nullable(),
+  pollArticles: z.array(z.lazy(() => OnlinePollArticleDtoResponseSchema)).min(2).max(2147483647),
   hasVoted: z.boolean().optional().nullable(),
   version: z.number().int().min(0).optional().nullable(),
 }))();

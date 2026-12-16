@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ARTIFACT_TYPES, FIELD_LIMITS, fieldConflicts, fieldsOf, mergeFieldsAdditive, normalizeFields, overflowingFields } from './studio-catalog.mjs';
 import { createIndex, similarity, tokens } from './studio-index.mjs';
-import { STUDIO_LIMITS, addCandidate, applyStories, applyTag, clauseMap, confirmShown, createItem, crossChecks, decideProposal, demoteProgramConflicts, failTag, groupQuestion, initialStudio, itemReady, openIssues, openVariants, raiseQuestions, orphanStories, pendingWork, planTargets, questionGroup, relatedItems, removeOrphanStories, resolveIssue, saveItem, setItemStatus, settleCandidate, splitQuestion, standsAlone, validateStudio, variantCurrent } from './studio-model.mjs';
+import { STUDIO_LIMITS, baselineItem, addCandidate, applyStories, applyTag, clauseMap, confirmShown, createItem, crossChecks, decideProposal, demoteProgramConflicts, failTag, groupQuestion, initialStudio, itemReady, openIssues, openVariants, raiseQuestions, orphanStories, pendingWork, planTargets, questionGroup, relatedItems, removeOrphanStories, resolveIssue, saveItem, setItemStatus, settleCandidate, splitQuestion, standsAlone, validateStudio, variantCurrent } from './studio-model.mjs';
 import { describeEvidence, documentList, renderDocument } from './studio-render.mjs';
 import { CLAUSE_BATCH, REQUEST_LIMIT, batchClauses, classifyRequest, enrichRequest, extractRequest, fitted, groupRequest, mergeRequest, planRequest, readClassify, readEnrich, readExtract, readGroup, readMerge } from './studio-tasks.mjs';
 import { clause, sourceOf } from './test-fixtures/studio.mjs';
@@ -591,4 +591,48 @@ test('documents are rendered from the records and are safe to open in a sheet or
   assert.match(drawn, /\| 결정·메모 \| 반려 통지는 문자로 한다 \|/);
   for (const id of ['crud-matrix', 'stories', 'package-ST-0001', 'nope', undefined]) assert.throws(() => renderDocument(studio, id, context), { code: 'STUDIO_DOCUMENT_NOT_FOUND' });
   assert.ok(fieldsOf('requirement').length > 0);
+});
+
+test('answers must fit whole before any grouped question closes', () => {
+  const studio = initialStudio();
+  for (const name of ['예약', '결제']) raiseQuestions(studio, requirement(studio, name, ['조건']), [name + ' 기한은?'], cite('C-1'), NOW);
+  const [first, second] = studio.issues, group = [first.id, second.id];
+  groupQuestion(studio, first.id); groupQuestion(studio, second.id, first.id);
+  const before = structuredClone(studio), answer = '가'.repeat(FIELD_LIMITS.listItem);
+  assert.throws(() => resolveIssue(studio, first.id, { note: answer + '나', group }), { code: 'STUDIO_ANSWER_TOO_LONG' });
+  assert.deepEqual(studio, before);
+  resolveIssue(studio, first.id, { note: ' ' + answer + ' ', group });
+  for (const issue of studio.issues) assert.deepEqual([issue.open, issue.resolution], [0, answer]);
+  validateStudio(studio);
+});
+
+test('replacing one detail with several cannot drop the last detail', () => {
+  const studio = initialStudio(), details = Array.from({ length: FIELD_LIMITS.listItems }, (_, i) => '조건 ' + i);
+  const target = requirement(studio, '예약', details), incoming = '가'.repeat(FIELD_LIMITS.listItem + 1);
+  const next = candidate(studio, target.name, [incoming]);
+  settleCandidate(studio, next.id, { action: 'conflict', target: target.id, field: 'details', existing: details[0], incoming, note: '다른 조건' }, NOW);
+  const before = structuredClone(studio);
+  assert.throws(() => resolveIssue(studio, studio.issues[0].id, { choice: 'adopt' }), { code: 'STUDIO_FIELD_NO_ROOM' });
+  assert.deepEqual(studio, before);
+  validateStudio(studio);
+});
+
+test('a decision in a full requirement’s note reaches planning, exports and the story package', () => {
+  const studio = initialStudio(), answer = '사용 기한은 일주일이다.';
+  const item = requirement(studio, '예약', Array.from({ length: FIELD_LIMITS.listItems }, (_, i) => '조건 ' + i));
+  setItemStatus(studio, item.id, 'confirmed');
+  const stories = [{ requirement: item.id, epicName: '시설', title: '예약 기한', green: ['기한 전'], red: ['기한 후'] }];
+  applyStories(studio, [item.id], stories, NOW);
+  assert.equal(planTargets(studio).length, 0);
+  raiseQuestions(studio, item, ['기한은?'], cite('C-1'), NOW);
+  resolveIssue(studio, studio.issues[0].id, { note: answer });
+  assert.equal(item.note, answer);
+  assert.equal(baselineItem(item).note, answer);
+  assert.equal(planTargets(studio).length, 1);
+  assert.ok(JSON.stringify(planRequest([{ requirement: item, related: [] }], [])).includes(answer));
+  applyStories(studio, [item.id], stories, NOW);
+  for (const id of ['requirements', 'requirements-sheet', 'package-' + studio.plan.stories[0].id]) {
+    assert.ok(renderDocument(studio, id, { project: { name: '시설' }, clauses, now: NOW }).content.includes(answer), id);
+  }
+  validateStudio(studio);
 });

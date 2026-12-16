@@ -96,7 +96,7 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
 
   const form = useAppForm(communitySchema, { defaultValues: EMPTY_FORM });
 
-  const { data, isLoading, isError, refetch, fetchStatus } = useQuery({
+  const { data, isPending: listPending, isError, refetch, fetchStatus } = useQuery({
     queryKey: communityKeys.adminList(page),
     queryFn: () => communityAdminService.getCommunityList({ page, size: PAGE_SIZE }),
     enabled: isOpen,
@@ -285,7 +285,7 @@ export function CommunityManageDialog({ isOpen, onClose }: CommunityManageDialog
               <span>커뮤니티 목록을 불러오지 못했습니다.</span>
               <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>다시 시도</Button>
             </div>
-          ) : isLoading ? (
+          ) : listPending ? (
             <p className="text-xs text-muted-foreground">불러오는 중…</p>
           ) : communities.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">

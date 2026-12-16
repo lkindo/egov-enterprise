@@ -401,7 +401,7 @@ export default function InstitutionCodeClient({
             accessibleLabel="공공기관 코드 목록"
             columns={listColumns}
             data={listData}
-            loading={listQuery.isLoading}
+            loading={listQuery.isPending}
             refreshing={listQuery.isPlaceholderData && listQuery.isFetching}
             error={listQuery.error}
             onRetry={() => listQuery.refetch()}
@@ -420,7 +420,7 @@ export default function InstitutionCodeClient({
             accessibleLabel="기관코드 수신 이력"
             columns={receptionColumns}
             data={receptionData}
-            loading={receptionQuery.isLoading}
+            loading={receptionQuery.isPending}
             refreshing={receptionQuery.isPlaceholderData && receptionQuery.isFetching}
             error={receptionQuery.error}
             onRetry={() => receptionQuery.refetch()}

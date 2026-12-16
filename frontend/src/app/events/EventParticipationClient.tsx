@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
+import { operationKeys } from '@/queries/operation-keys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarDays, RefreshCcw, Users } from 'lucide-react';
 import { PageHeader } from '@/app/components/layout/page-header';
@@ -18,7 +19,7 @@ import {
   type OpenEvent,
 } from '@/services/foundation/operation/eventParticipationService';
 
-const openEventsKey = ['events', 'open'] as const;
+const openEventsKey = operationKeys.openEvents;
 const PAGE_SIZE = 20;
 
 const formatYmd = (ymd?: string | null) => (ymd && ymd.length === 8 ? `${ymd.slice(0, 4)}.${ymd.slice(4, 6)}.${ymd.slice(6, 8)}` : '-');
@@ -40,7 +41,10 @@ export default function EventParticipationClient() {
     queryFn: () => eventParticipationService.getOpenEvents({ page, size: PAGE_SIZE }),
   });
   const recovering = useQueryPageClamp({ query: events, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
-  const refresh = () => queryClient.invalidateQueries({ queryKey: openEventsKey });
+  const refresh = (_data: unknown, _error: unknown, evntSn: number) => Promise.all([
+    queryClient.invalidateQueries({ queryKey: openEventsKey }),
+    queryClient.invalidateQueries({ queryKey: operationKeys.eventApplications(evntSn) }),
+  ]);
   const apply = useMutation({ mutationFn: (evntSn: number) => eventParticipationService.apply(evntSn), onSettled: refresh });
   const cancel = useMutation({ mutationFn: (evntSn: number) => eventParticipationService.cancel(evntSn), onSettled: refresh });
 

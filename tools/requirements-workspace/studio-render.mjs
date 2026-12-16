@@ -1,7 +1,7 @@
 // Documents of the item store (ADR-0055). A document is assembled from the
 // stored items every time it is asked for; the model never writes a whole
 // document, so a document's length never becomes a model request.
-import { ARTIFACT_TYPES, DERIVED_DOCUMENTS, REQUIREMENT_CATEGORIES, REQUIREMENT_KIND, artifactType, fieldText, fieldsOf, isFilled, kindName } from './studio-catalog.mjs';
+import { ARTIFACT_TYPES, DERIVED_DOCUMENTS, REQUIREMENT_CATEGORIES, REQUIREMENT_KIND, requirementDetails, artifactType, fieldText, fieldsOf, isFilled, kindName } from './studio-catalog.mjs';
 import { DEVELOPMENT_CATEGORIES, QUALITY_CATEGORIES, clauseKey, createRelations, itemById, itemScore, label, meaningHash, missingFields, openIssues } from './studio-model.mjs';
 
 const fail = code => { throw Object.assign(new Error(code), { code }); };
@@ -41,7 +41,7 @@ function requirementsDocument(studio, context) {
       const related = context.related(item).filter(other => other.kind === REQUIREMENT_KIND).map(requirementNumber);
       lines.push(`### ${item.number} ${item.name}`, '', table(['항목', '내용'], [
         ['요구사항 고유번호', item.number], ['요구사항 명칭', item.name], ['요구사항 분류', `${category.name} (${category.code})`],
-        ['요구사항 상세설명 · 정의', item.fields.definition], ['요구사항 상세설명 · 세부 내용', item.fields.details.map(detail => `- ${detail}`).join('\n')],
+        ['요구사항 상세설명 · 정의', item.fields.definition], ['요구사항 상세설명 · 세부 내용', requirementDetails(item).map(detail => `- ${detail}`).join('\n')],
         ['산출 정보', item.fields.outputs.join(', ')], ['제약·전제', item.fields.constraints.join('\n')], ['검증 방법·기준', item.fields.verification], ['중요도', item.fields.priority],
         ['관련 요구사항', related.join(', ')], ['요구사항 출처', sourceLines(item, context.clauses).join('\n')],
       ]), '');
@@ -51,7 +51,7 @@ function requirementsDocument(studio, context) {
 }
 function requirementsSheet(studio, context) {
   return csv(['고유번호', '분류', '명칭', '정의', '세부 내용', '산출 정보', '검증 방법·기준', '관련 요구사항', '출처', '상태', '기준선'], live(studio, REQUIREMENT_KIND).sort(byNumber).map(item => [
-    item.number ?? '', item.fields.category, item.name, item.fields.definition, item.fields.details.join('\n'), item.fields.outputs.join('\n'), item.fields.verification,
+    item.number ?? '', item.fields.category, item.name, item.fields.definition, requirementDetails(item).join('\n'), item.fields.outputs.join('\n'), item.fields.verification,
     context.related(item).filter(other => other.kind === REQUIREMENT_KIND).map(requirementNumber).join(', '), sourceLines(item, context.clauses).join('\n'), statusName(item), item.baseline ?? '']));
 }
 /** Requirement to source, deliverables and stories. An empty cell is a link that does not exist yet. */
@@ -137,12 +137,12 @@ function storyLines(studio, context, story) {
   if (requirement && story.hash !== meaningHash(requirement)) lines.push('- 주의: 이 스토리를 쓴 뒤 요구사항이 바뀌었습니다. 스토리를 다시 만드세요.');
   lines.push('', '## 사용자 스토리', '', `- 사용자: ${story.role}`, `- 하려는 일: ${story.want}`, '', '## 인수조건', '', ...story.green.map((line, index) => `- [통과 ${index + 1}] ${line}`), ...story.red.map((line, index) => `- [차단 ${index + 1}] ${line}`), '');
   if (!requirement) return lines;
-  lines.push('## 요구사항', '', table(['항목', '내용'], [['정의', requirement.fields.definition], ['세부 내용', requirement.fields.details.map(detail => `- ${detail}`).join('\n')], ['제약·전제', requirement.fields.constraints.join('\n')], ['검증 방법·기준', requirement.fields.verification], ['출처', sourceLines(requirement, context.clauses).join('\n')]]), '', '## 관련 산출물', '');
+  lines.push('## 요구사항', '', table(['항목', '내용'], [['정의', requirement.fields.definition], ['세부 내용', requirementDetails(requirement).map(detail => `- ${detail}`).join('\n')], ['제약·전제', requirement.fields.constraints.join('\n')], ['검증 방법·기준', requirement.fields.verification], ['출처', sourceLines(requirement, context.clauses).join('\n')]]), '', '## 관련 산출물', '');
   const related = context.related(requirement).filter(item => item.kind !== REQUIREMENT_KIND && (!context.relatedIds || context.relatedIds.has(item.id)));
   if (!related.length) lines.push('(연결된 산출물 항목 없음)', '');
   for (const item of related) lines.push(`### ${kindName(item.kind)} · ${item.name}`, '', ...fieldsOf(item.kind).filter(spec => isFilled(item.fields[spec.key])).map(spec => `- ${spec.label}: ${fieldText(spec, item.fields[spec.key])}`), ...(item.note ? [`- 결정·메모: ${item.note}`] : []), '');
   const quality = live(studio, REQUIREMENT_KIND).filter(item => item.status === 'confirmed' && QUALITY_CATEGORIES.includes(item.fields.category)).sort(byNumber);
-  lines.push('## 함께 지킬 품질 기준', '', ...(quality.length ? quality.map(item => `- ${item.number} ${item.name}: ${[item.fields.definition, ...item.fields.details].join(' ')}`) : ['(확정된 성능·보안·품질·제약 요구사항 없음)']), '');
+  lines.push('## 함께 지킬 품질 기준', '', ...(quality.length ? quality.map(item => `- ${item.number} ${item.name}: ${[item.fields.definition, ...requirementDetails(item)].join(' ')}`) : ['(확정된 성능·보안·품질·제약 요구사항 없음)']), '');
   return lines;
 }
 function storiesDocument(studio, context) {

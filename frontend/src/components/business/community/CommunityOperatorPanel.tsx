@@ -21,7 +21,7 @@ import {
   type OperatorMember,
   type OperatorMemberStatusCode,
 } from '@/services/business/community/communityOperatorService';
-import { communityKeys } from '@/queries/community-keys';
+import { communityKeys, communityMemberKeys } from '@/queries/community-keys';
 
 const PAGE_SIZE = 20;
 
@@ -74,15 +74,19 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
   const [page, setPage] = useState(1);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const requestPendingRef = useRef(false);
-  const [profile, setProfile] = useState<ProfileForm>({
+  const [draft, setProfile] = useState<(ProfileForm & { version: typeof community.version; saved?: boolean }) | null>(null);
+  // 저장에 성공한 값만 다음 상세 응답으로 교체한다. 미저장 초안은 읽었던 버전과 함께 남긴다.
+  const profile = draft && (!draft.saved || draft.version === community.version) ? draft : {
+    version: community.version,
     cmntyNm: community.cmntyNm ?? '',
     cmntyIntroCn: community.cmntyIntroCn ?? '',
-  });
+  };
+  const staleProfile = profile.version !== community.version;
   const [isSavingProfile, setSavingProfile] = useState(false);
   const savingProfileRef = useRef(false);
   const validation = useManualFormValidation(profileSchema, { labels: profileLabels });
 
-  const membersKey = ['community-operator', cmntySn, 'members'] as const;
+  const membersKey = communityKeys.operatorMembers(cmntySn);
   const keyForPage = (next: number) => [...membersKey, filter, next];
   const membersQuery = useQuery({
     queryKey: keyForPage(page),
@@ -92,15 +96,13 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
       size: PAGE_SIZE,
     }),
   });
-  const { data, isLoading, isError, refetch } = membersQuery;
+  const { data, isPending: membersPending, isError, refetch } = membersQuery;
   const recovering = useQueryPageClamp({ query: membersQuery, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
   const members = data?.list ?? [];
   const total = data?.total ?? 0;
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: membersKey });
-    // 내가 운영자를 해제하면 상세 화면의 '내 멤버십'(운영자 표시)도 바뀐다.
-    void queryClient.invalidateQueries({ queryKey: communityKeys.membership(cmntySn) });
+    for (const queryKey of communityMemberKeys(cmntySn)) void queryClient.invalidateQueries({ queryKey });
   };
 
   const changeFilter = (next: Filter) => {
@@ -136,10 +138,10 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
 
   const handleSaveProfile = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (savingProfileRef.current) return;
+    if (savingProfileRef.current || staleProfile) return;
     const validated = validation.validate(profile);
     if (!validated) return;
-    if (typeof community.version !== 'number') {
+    if (typeof profile.version !== 'number') {
       toast('커뮤니티 정보를 다시 불러온 뒤 저장해 주세요.', 'error');
       return;
     }
@@ -149,9 +151,12 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
       await communityOperatorService.updateProfile(cmntySn, {
         cmntyNm: validated.cmntyNm,
         cmntyIntroCn: validated.cmntyIntroCn || undefined,
-        version: community.version,
+        version: profile.version,
       });
+      setProfile({ ...validated, version: profile.version, saved: true });
       toast('커뮤니티 소개를 저장했습니다.', 'success');
+      void queryClient.invalidateQueries({ queryKey: communityKeys.listRoot });
+      void queryClient.invalidateQueries({ queryKey: communityKeys.adminListAll() });
       await queryClient.invalidateQueries({ queryKey: communityKeys.detail(cmntySn) });
     } catch (error) {
       // 입력은 그대로 둔다 — 필드 오류는 그 칸에, 그 밖의 거부(다른 사람이 먼저 고침 409 등)는 서버 문구로 알린다.
@@ -198,7 +203,7 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
             <span>회원 목록을 불러오지 못했습니다.</span>
             <Button type="button" size="sm" variant="outline" onClick={() => { void refetch(); }}>다시 시도</Button>
           </div>
-        ) : isLoading || recovering ? (
+        ) : membersPending || recovering ? (
           <p role="status" className="text-xs text-muted-foreground">회원 목록을 불러오는 중입니다.</p>
         ) : members.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">{EMPTY_MESSAGE[filter]}</p>
@@ -280,8 +285,9 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
               id="cmntyNm"
               {...validation.fieldProps('cmntyNm')}
               maxLength={300}
+              disabled={isSavingProfile}
               value={profile.cmntyNm}
-              onChange={event => { validation.clearError('cmntyNm'); setProfile({ ...profile, cmntyNm: event.target.value }); }}
+              onChange={event => { validation.clearError('cmntyNm'); setProfile({ ...profile, saved: false, cmntyNm: event.target.value }); }}
             />
             {validation.errors.cmntyNm ? <p {...validation.messageProps('cmntyNm')} className="text-xs font-bold text-destructive-emphasis" /> : null}
           </div>
@@ -292,13 +298,23 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
               {...validation.fieldProps('cmntyIntroCn')}
               maxLength={4000}
               rows={4}
+              disabled={isSavingProfile}
               value={profile.cmntyIntroCn ?? ''}
-              onChange={event => { validation.clearError('cmntyIntroCn'); setProfile({ ...profile, cmntyIntroCn: event.target.value }); }}
+              onChange={event => { validation.clearError('cmntyIntroCn'); setProfile({ ...profile, saved: false, cmntyIntroCn: event.target.value }); }}
             />
             {validation.errors.cmntyIntroCn ? <p {...validation.messageProps('cmntyIntroCn')} className="text-xs font-bold text-destructive-emphasis" /> : null}
           </div>
+          {staleProfile && (
+            <div role="status" className="space-y-2">
+              <p>다른 사람이 소개를 변경했습니다. 필요한 입력을 복사한 뒤 최신 내용을 확인해 주세요.</p>
+              <Button type="button" variant="outline" size="sm" disabled={isSavingProfile} onClick={() => {
+                validation.setFormErrors({}, false);
+                setProfile(null);
+              }}>입력 취소하고 최신 내용 보기</Button>
+            </div>
+          )}
           <div className="flex justify-end">
-            <Button type="submit" size="sm" disabled={isSavingProfile} aria-busy={isSavingProfile || undefined}>
+            <Button type="submit" size="sm" disabled={isSavingProfile || staleProfile} aria-busy={isSavingProfile || undefined}>
               {isSavingProfile ? '저장 중…' : '소개 저장'}
             </Button>
           </div>

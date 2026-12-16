@@ -5,7 +5,7 @@ import { useSingleFlight } from '@/hooks/use-single-flight';
 import { useParams, useRouter } from 'next/navigation';
 import { BackToListButton } from '@/app/components/navigation/BackToListButton';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { surveyKeys } from '@/queries/survey-keys';
+import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { parseStorageYmd, toDisplayYmd } from "@/lib/format-date";
@@ -70,6 +70,7 @@ export default function SurveyManageDetailClient() {
     const {
         data: poll,
         isLoading,
+        isFetching,
         isError,
         refetch,
     } = useQuery({
@@ -78,7 +79,9 @@ export default function SurveyManageDetailClient() {
         enabled: hasValidPollSn,
     });
 
-    const [isEditing, setIsEditing] = useState(false);
+    // 창의 초기값과 버전은 함께 고정한다. 충돌 뒤 다시 읽은 값은 다음에 열 때 쓴다.
+    const [editing, setEditing] = useState<typeof poll>();
+    const isEditing = editing !== undefined && editing.pollSn === pollSn;
     const deleteFlight = useSingleFlight();
     /*
      * 삭제 실패 사유를 화면에도 남긴다. 토스트는 사라지므로 "왜 안 지워졌는지"를 사용자가
@@ -109,7 +112,13 @@ export default function SurveyManageDetailClient() {
             try {
                 await pollUserService.deletePoll(pollSn);
                 success('설문을 삭제했습니다.');
-                await queryClient.invalidateQueries({ queryKey: surveyKeys.adminPollsRoot });
+                // 목록으로 이동하기 전에 활성 상세 조회를 제거하면 다시 마운트되며 삭제된 설문을 조회한다.
+                const detail = { queryKey: surveyKeys.pollDetail(pollSn), exact: true };
+                await queryClient.cancelQueries(detail);
+                await Promise.all([
+                    queryClient.invalidateQueries({ ...detail, refetchType: 'none' }),
+                    ...pollListKeys('SATISFACTION').map(queryKey => queryClient.invalidateQueries({ queryKey })),
+                ]);
                 router.push('/admin/survey/hub?tab=manage');
             } catch (e) {
                 const message = failureMessage(e, '설문 삭제에 실패했습니다.');
@@ -125,9 +134,9 @@ export default function SurveyManageDetailClient() {
       말하지 않는다(오류가 아니므로 아무 신호도 없다).
     */
     const handleSaved = async () => {
-        setIsEditing(false);
+        setEditing(undefined);
         await Promise.all([
-            queryClient.invalidateQueries({ queryKey: surveyKeys.adminPollsRoot }),
+            ...pollListKeys('SATISFACTION').map(queryKey => queryClient.invalidateQueries({ queryKey })),
             queryClient.invalidateQueries({ queryKey: surveyKeys.pollDetail(pollSn) }),
         ]);
     };
@@ -253,8 +262,8 @@ export default function SurveyManageDetailClient() {
                                 {canUpdatePoll && (
                                 <Button
                                     type="button"
-                                    onClick={() => setIsEditing(true)}
-                                    disabled={deleteFlight.pending}
+                                    onClick={() => setEditing(poll)}
+                                    disabled={deleteFlight.pending || isFetching || !poll}
                                     data-testid="poll-edit-button"
                                     className="flex-1 rounded-lg font-bold gap-3"
                                 >
@@ -285,22 +294,23 @@ export default function SurveyManageDetailClient() {
                 </CardContent>
             </Card>
 
-            {isEditing && poll ? (
+            {isEditing ? (
                 <SurveyFormDialog
                     isOpen
                     mode="edit"
                     pollSn={pollSn}
                     initialValues={{
-                        pollNm: poll.pollNm ?? '',
-                        pollKndCd: poll.pollKndCd ?? '001',
-                        pollDsuseYn: poll.pollDsuseYn ?? 'N',
+                        pollNm: editing.pollNm ?? '',
+                        pollKndCd: editing.pollKndCd ?? '001',
+                        pollDsuseYn: editing.pollDsuseYn ?? 'N',
                         // 저장 포맷이 손상된 값('2026-05-' 등)이면 null 이 되어 '미선택'으로 뜬다.
                         // 임의 보정하지 않는다 — 사용자가 다시 고르지 않으면 저장이 막힌다.
-                        beginDate: parseStorageYmd(poll.pollBgngYmd) ?? undefined,
-                        endDate: parseStorageYmd(poll.pollEndYmd) ?? undefined,
-                        version: poll.version,
+                        beginDate: parseStorageYmd(editing.pollBgngYmd) ?? undefined,
+                        endDate: parseStorageYmd(editing.pollEndYmd) ?? undefined,
+                        version: editing.version,
                     }}
-                    onClose={() => setIsEditing(false)}
+                    onClose={() => setEditing(undefined)}
+                    onConflict={() => { void refetch(); }}
                     onSaved={() => { void handleSaved(); }}
                 />
             ) : null}

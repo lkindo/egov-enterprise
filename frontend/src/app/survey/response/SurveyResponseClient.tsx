@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { surveyResponseStaleKeys } from '@/queries/survey-query-options';
 import { surveyKeys } from '@/queries/survey-keys';
 import { getQustnrRespondInfoList, cancelSurveySubmission } from '@/lib/api/survey';
 import { useEffect, useRef, useState } from 'react';
@@ -101,10 +102,9 @@ export default function SurveyResponseClient() {
     mutationFn: (srvyRspnsSn: number) => cancelSurveySubmission(srvyRspnsSn),
     onSuccess: async () => {
       // 취소보다 먼저 떠난 목록 조회가 늦게 도착하면 지운 행을 되살린다 — 진행 중인 조회를 버린 뒤 다시 읽는다.
-      await queryClient.cancelQueries({ queryKey: surveyKeys.myResponsesRoot });
-      queryClient.invalidateQueries({ queryKey: surveyKeys.myResponsesRoot });
-      queryClient.invalidateQueries({ queryKey: surveyKeys.statsRoot });
-      queryClient.invalidateQueries({ queryKey: surveyKeys.responseDetailRoot });
+      const keys = [...surveyResponseStaleKeys(null), surveyKeys.responseDetailRoot];
+      await Promise.all(keys.map(queryKey => queryClient.cancelQueries({ queryKey })));
+      for (const queryKey of keys) void queryClient.invalidateQueries({ queryKey });
       setPageNo(1);
       toast.success('전체 제출을 취소했습니다.');
     },

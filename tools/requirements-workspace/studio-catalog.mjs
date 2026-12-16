@@ -4,6 +4,8 @@
 // adding a deliverable type means adding one entry.
 
 export const REQUIREMENT_KIND = 'requirement';
+// A decision is stored in the note when every detail row is taken. Keep it outside the editable row limit.
+export const requirementDetails = item => item.note ? [...item.fields.details, `결정·메모: ${item.note}`] : item.fields.details;
 
 /** Requirement classes used by public-sector RFP requirement statements. */
 export const REQUIREMENT_CATEGORIES = [
