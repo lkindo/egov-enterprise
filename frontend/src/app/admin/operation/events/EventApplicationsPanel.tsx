@@ -38,6 +38,8 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
   // 같은 프레임의 두 번 누름도 한 번만 보낸다 — 상태 갱신은 다음 렌더에야 보이므로 ref 로 먼저 잠근다.
   const applications = useQuery({
     queryKey: [...key, page],
+    // 같은 행사에서만 쪽 이동 버튼과 초점을 유지한다. 다른 행사의 신청자와 처리 버튼은 이어받지 않는다.
+    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[2] === evntSn ? previous : undefined,
     queryFn: () => eventParticipationService.getApplications(evntSn, { page, size: APPLICATIONS_PAGE_SIZE }),
     retry: false,
   });
@@ -68,7 +70,7 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
   const list = applications.data?.list ?? [];
   return (
     <section aria-label={`${eventName} 신청자`} className="space-y-2 rounded-md border border-border p-4">
-      <h3 className="text-[length:var(--font-size-body)] font-semibold text-foreground">신청자 ({applications.data?.total ?? 0}명)</h3>
+      <h3 className="text-[length:var(--font-size-body)] font-semibold text-foreground">신청자{applications.isSuccess && applications.data.total != null ? ` (${applications.data.total}명)` : ''}</h3>
       {applications.isPending ? (
         <p role="status" className="text-sm text-muted-foreground">신청자를 불러오는 중입니다.</p>
       ) : applications.isError ? (

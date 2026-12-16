@@ -18,8 +18,8 @@ vi.mock('@/services/foundation/system/AuthorizationAdminService', () => ({ autho
 const page = (list: unknown[], total = list.length) => ({ list, total, page: 1, size: 20, totalPage: Math.ceil(total / 20) });
 const conflict = (message: string) => Object.assign(new Error('Request failed with status code 409'), { isAxiosError: true, response: { status: 409, data: { message } } });
 
-function renderDialog() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderDialog(staleTime = 0) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   const onClose = vi.fn();
   render(<QueryClientProvider client={client}><GroupMemberAddDialog code="CONTENT" name="콘텐츠 담당" onClose={onClose} /></QueryClientProvider>);
@@ -146,6 +146,18 @@ describe('GroupMemberAddDialog — 구성원 추가', () => {
     await userEvent.click(dialog.getByRole('button', { name: '추가 취소' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(2));
     expect(mocks.confirm).toHaveBeenCalledTimes(2);
+  });
+
+  it('사용자가 21명에서 20명으로 줄면 첫 쪽을 다시 조회한다', async () => {
+    const entry = { id: 'ESNTL_C', userId: 'login-c', userNm: '첫 사용자', departmentId: null };
+    mocks.getUsers
+      .mockResolvedValueOnce(page([entry], 21))
+      .mockResolvedValueOnce({ ...page([], 20), page: 2 })
+      .mockResolvedValue(page([{ ...entry, userNm: '남은 사용자' }], 20));
+    const { dialog } = renderDialog(60_000);
+    await userEvent.click(await dialog.findByRole('button', { name: '2' }));
+    expect(await dialog.findByText(/남은 사용자/)).toBeInTheDocument();
+    expect(mocks.getUsers.mock.calls.map(([, number]) => number)).toEqual([1, 2, 1]);
   });
 
   it('검색은 조회로 적용하고 결과가 없으면 검색 조건 때문이라고 말한다', async () => {

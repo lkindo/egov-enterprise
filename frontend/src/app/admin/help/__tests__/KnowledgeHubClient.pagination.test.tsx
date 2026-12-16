@@ -23,6 +23,20 @@ describe('knowledge list server pagination', () => {
       list: [{ pstSn: (page - 1) * 20 + 1, bbsId: 'BBSMSTR_AAAAAAAAAAAA', pstTtl: `${orderBy}-페이지-${page}`, inqCnt: 1 }], total: 41,
     }));
   });
+  it('문서가 21건에서 20건으로 줄면 목록의 첫 쪽을 갱신한다', async () => {
+    const item = { pstSn: 1, bbsId: 'BBSMSTR_AAAAAAAAAAAA', pstTtl: '이전 문서', inqCnt: 1 };
+    mocks.getArticles
+      .mockResolvedValueOnce({ list: [item], total: 21 })
+      .mockResolvedValueOnce({ list: [], total: 20 })
+      .mockResolvedValue({ list: [{ ...item, pstTtl: '남은 문서' }], total: 20 });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    render(<QueryClientProvider client={client}><KnowledgeHubClient defaultTab="FAQ" /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: '2' }));
+    expect(await screen.findByRole('button', { name: '남은 문서 상세 보기' })).toBeInTheDocument();
+    expect(mocks.getArticles).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, size: 20, orderBy: 'date' }));
+    expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+  });
+
   it('can reach later records and resets to page one for server-wide sorting and search', async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><KnowledgeHubClient defaultTab="FAQ" /></QueryClientProvider>);

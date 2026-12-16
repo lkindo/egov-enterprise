@@ -10,6 +10,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { PagePagination } from '@/components/common/PagePagination';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import {
   communityAdminService,
   type Community,
@@ -76,8 +77,9 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const actionLockRef = useRef(false);
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: communityKeys.adminMembers(community.cmntySn, filter, page),
+  const keyForPage = (next: number) => communityKeys.adminMembers(community.cmntySn, filter, next);
+  const membersQuery = useQuery({
+    queryKey: keyForPage(page),
     queryFn: () => communityAdminService.getMembers(community.cmntySn, {
       status: filter === 'ALL' ? undefined : filter,
       page,
@@ -85,6 +87,8 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
     }),
   });
 
+  const { data, isLoading, isError, refetch } = membersQuery;
+  const recovering = useQueryPageClamp({ query: membersQuery, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
   const members = data?.list ?? [];
   const total = data?.total ?? 0;
 
@@ -207,7 +211,7 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
           <span>회원 목록을 불러오지 못했습니다.</span>
           <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>다시 시도</Button>
         </div>
-      ) : isLoading ? (
+      ) : isLoading || recovering ? (
         <p className="text-xs text-muted-foreground">불러오는 중…</p>
       ) : members.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">

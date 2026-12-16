@@ -51,6 +51,18 @@ describe('HelpClient 조회 상태', () => {
     window.sessionStorage.clear();
   });
 
+  it('FAQ가 11건에서 10건으로 줄면 첫 쪽의 질문을 다시 표시한다', async () => {
+    harness.getFaqs
+      .mockResolvedValueOnce({ list: [{ faqId: '1', qstnTtl: '이전 질문' }], total: 11, size: 10 })
+      .mockResolvedValueOnce({ list: [], total: 10, size: 10 })
+      .mockResolvedValue({ list: [{ faqId: '2', qstnTtl: '남은 질문' }], total: 10, size: 10 });
+    rtlRender(<QueryClientProvider client={createAppQueryClient()}><HelpClient /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole('button', { name: '2' }));
+    expect(await screen.findByRole('button', { name: /남은 질문/ }, { timeout: 3000 })).toBeInTheDocument();
+    expect(harness.getFaqs.mock.calls.map(([params]) => params.page)).toEqual([1, 2, 1]);
+    expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+  });
+
   it.each([['faq', 10], ['qna', 4]] as const)('페이지 탐색: %s 11번째 항목에 도달하고 검색·탭 전환은 첫 페이지로 돌아간다', async (tab, pageSize) => {
     const faqs = Array.from({ length: 11 }, (_, index) => ({ faqId: String(index + 1), qstnTtl: `도움말 항목 ${index + 1}` }));
     const qnas = faqs.map((faq) => ({ qaId: faq.faqId, qstnTtl: faq.qstnTtl, wrterNm: '테스트 작성자', writngDe: '2026-09-27' }));

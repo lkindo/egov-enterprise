@@ -18,6 +18,7 @@ import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PagePagination } from '@/components/common/PagePagination';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { AuthorizationHistory } from './components/AuthorizationHistory';
 import { AuthorizationGroupForm } from './components/AuthorizationGroupForm';
 import { AuthorizationGroupEditor, type MenuFocusRequest } from './components/AuthorizationGroupEditor';
@@ -120,7 +121,11 @@ export default function SecurityHubClient() {
     enabled: canRead && tab === 'groups' && !!selectedGroup && !creating, retry: false,
     placeholderData: (previous, previousQuery) => (previous?.code === selectedGroup && previousQuery?.queryKey[1] === user?.id ? previous : undefined),
   });
-  const users = useQuery({ queryKey: [...scope, 'users', userSearch, userPage], queryFn: () => authorizationAdminService.getUsers(userSearch, userPage, PAGE_SIZE), enabled: canRead && tab === 'users', retry: false });
+  const usersKey = (next: number) => [...scope, 'users', userSearch, next] as const;
+  const users = useQuery({ queryKey: usersKey(userPage), queryFn: () => authorizationAdminService.getUsers(userSearch, userPage, PAGE_SIZE), enabled: canRead && tab === 'users', retry: false });
+  const recoveringUsers = useQueryPageClamp({
+    query: users, page: userPage, size: PAGE_SIZE, keyForPage: usersKey, onPageChange: setUserPage, enabled: canRead && tab === 'users',
+  });
   const membership = useQuery({ queryKey: [...scope, 'membership', selectedUser?.id], queryFn: () => authorizationAdminService.getMemberships(selectedUser!.id), enabled: canRead && tab === 'users' && !!selectedUser, retry: false });
 
   /*
@@ -239,11 +244,11 @@ export default function SecurityHubClient() {
       </div>}
       {tab === 'users' && canRead && <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4"><h2 className="font-semibold">사용자 찾기</h2><KeywordFilter label="사용자 이름·로그인 ID" value={userSearch} onSearch={(next) => { setUserSearch(next); setUserPage(1); }} />
-          {users.isPending && <p role="status">사용자를 불러오는 중입니다…</p>}
+          {(users.isPending || recoveringUsers) && <p role="status">사용자를 불러오는 중입니다…</p>}
           {/* 선택 항목은 주색 안쪽 고리·연한 주색 면·굵기로 가른다 — 미선택(outline)의 호버 면과 겹치지 않게. 고리는 상자 크기를 늘리지 않는다. outline 변형은 다크에서
               테두리·면을 덮어써 그 단서를 지우므로 secondary 위에 얹는다. */}
           <ul aria-label="사용자 검색 결과" className="space-y-2">{(users.data?.list ?? []).map((entry) => <li key={entry.id}><Button type="button" variant={entry.id === selectedUser?.id ? 'secondary' : 'outline'} className={cn('h-auto w-full justify-start p-3', entry.id === selectedUser?.id && 'bg-primary/10 font-bold text-foreground ring-1 ring-inset ring-primary')} aria-pressed={entry.id === selectedUser?.id} onClick={() => { if (entry.id !== selectedUser?.id) void navigate(() => setSelectedUser({ id: entry.id, name: entry.userNm })); }}>{entry.userNm} · {entry.userId}</Button></li>)}</ul>
-          {users.isSuccess && users.data.list.length === 0 && <p role="status">{emptyResultMessage(userSearch, '조회된 사용자가 없습니다.')}</p>}
+          {users.isSuccess && !recoveringUsers && users.data.list.length === 0 && <p role="status">{emptyResultMessage(userSearch, '조회된 사용자가 없습니다.')}</p>}
           <PagePagination total={users.data?.total ?? 0} page={userPage} size={PAGE_SIZE} onPageChange={setUserPage} />
         </section>
         <div className="space-y-3">{selectedUser && <h2 className="font-semibold">{selectedUser.name}</h2>}

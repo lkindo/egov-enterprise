@@ -203,6 +203,25 @@ describe('MailHistoryHubClient A2 master-detail 계약', () => {
     mocks.deleteMail.mockResolvedValue(undefined);
   });
 
+  it('마지막 쪽의 메일 한 건을 삭제하면 남은 20건이 있는 첫 쪽을 다시 연다', async () => {
+    const last = { ...sentMails[0], emlDsptchSn: 21, sj: '마지막 메일' };
+    mocks.getSentMails
+      .mockResolvedValueOnce({ list: sentMails, total: 21, totalPage: 2 })
+      .mockResolvedValueOnce({ list: [last], total: 21, totalPage: 2 })
+      .mockResolvedValueOnce({ list: [], total: 20, totalPage: 1 })
+      .mockResolvedValue({ list: [{ ...last, emlDsptchSn: 20, sj: '남은 메일' }], total: 20, totalPage: 1 });
+    renderClient();
+    fireEvent.click(await screen.findByRole('button', { name: '2' }));
+    fireEvent.click(await screen.findByRole('button', { name: '마지막 메일 발신 이력 상세 열기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '선택한 메일 마지막 메일 발송 이력 삭제' }));
+
+    expect(await screen.findByRole('button', { name: '남은 메일 발신 이력 상세 열기' })).toBeInTheDocument();
+    expect(mocks.deleteMail).toHaveBeenCalledTimes(1);
+    expect(mocks.getSentMails).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, size: 20 }));
+    expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+    expectEmptyDetailGuide();
+  });
+
   it('단일 A2 셸에서 메일을 선택하고 방향키와 Tab으로 상세 액션에 진입한다', async () => {
     renderClient();
 

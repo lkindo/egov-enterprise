@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 import { EventApplicationsPanel } from '../EventApplicationsPanel';
 
 /**
@@ -89,11 +90,40 @@ describe('EventApplicationsPanel', () => {
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
   });
 
-  it('목록 조회가 거부되면 서버 문구와 다시 시도를 보인다', async () => {
-    mocks.getApplications.mockRejectedValueOnce(new Error('접근 권한이 없습니다.'));
+  it('같은 행사에서 다음 쪽을 기다리는 동안 페이지 이동 버튼의 초점을 유지한다', async () => {
+    const first = { list: [applied], total: 21 };
+    mocks.getApplications.mockResolvedValueOnce(first).mockImplementationOnce(() => new Promise(() => undefined));
     renderPanel();
+    const next = await screen.findByRole('button', { name: '2' });
+    await userEvent.click(next);
+    expect(mocks.getApplications).toHaveBeenLastCalledWith(7, { page: 2, size: 20 });
+    expect(next).toHaveFocus();
+  });
+
+  it('행사를 바꿔 조회하는 동안 이전 행사의 신청자 수와 행을 노출하지 않는다', async () => {
+    const client = createAppQueryClient();
+    const panel = (id: number) => (
+      <QueryClientProvider client={client}>
+        <EventApplicationsPanel evntSn={id} eventName={`행사 ${id}`} />
+      </QueryClientProvider>
+    );
+    const view = render(panel(7));
+    await screen.findByRole('heading', { name: '신청자 (3명)' });
+    mocks.getApplications.mockImplementationOnce(() => new Promise(() => undefined));
+    view.rerender(panel(8));
+    expect(screen.getByRole('heading', { name: '신청자' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '홍신청 승인' })).not.toBeInTheDocument();
+  });
+
+  it('신청자 수는 조회가 성공해야 표시하고, 거부 뒤 다시 조회한 실제 0명은 구분한다', async () => {
+    mocks.getApplications.mockRejectedValueOnce(new Error('접근 권한이 없습니다.'))
+      .mockResolvedValue({ list: [], total: 0 });
+    renderPanel();
+    expect(screen.getByRole('heading', { name: '신청자' })).toBeInTheDocument();
     expect(await screen.findByText('접근 권한이 없습니다.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument();
+    expect(screen.queryByText(/신청자 \(0명\)/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+    expect(await screen.findByRole('heading', { name: '신청자 (0명)' })).toBeInTheDocument();
   });
 
   it('홍신청 승인 은 처리 중 잠기고(aria-busy) 두 번 눌러도 한 번만 보내며 실패를 알린다', async () => {

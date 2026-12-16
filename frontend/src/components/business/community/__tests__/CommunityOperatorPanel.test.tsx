@@ -63,6 +63,21 @@ describe('CommunityOperatorPanel', () => {
     mocks.confirm.mockResolvedValue(true);
   });
 
+  it('마지막 쪽의 가입 신청을 승인하면 남은 신청이 있는 쪽을 다시 읽는다', async () => {
+    const applicant = { ...requested, userNm: '마지막신청' };
+    mocks.getMembers
+      .mockResolvedValueOnce({ list: [requested], total: 21 })
+      .mockResolvedValueOnce({ list: [applicant], total: 21 })
+      .mockResolvedValueOnce({ list: [], total: 20 })
+      .mockResolvedValue({ list: [{ ...requested, userNm: '남은신청' }], total: 20 });
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: '2' }));
+    fireEvent.click(await screen.findByRole('button', { name: '마지막신청 가입 승인' }));
+    expect(await screen.findByRole('button', { name: '남은신청 가입 승인' })).toBeInTheDocument();
+    expect(mocks.getMembers.mock.calls.map(([, params]) => params.page)).toEqual([1, 2, 2, 1]);
+    expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument();
+  });
+
   it('가입 신청만 승인·반려를 갖고, 승인은 확인 없이 그 커뮤니티로 한 번 보낸다', async () => {
     const user = userEvent.setup();
     renderPanel();

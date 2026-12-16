@@ -17,8 +17,8 @@ vi.mock('@/services/business/user/poll/PollUserService', () => ({
   pollUserService: { getPollList: mocks.getPollList },
 }));
 vi.mock('@/app/components/patterns/report-page', () => ({
-  ReportPage: ({ filter, summary, children }: React.PropsWithChildren<{ filter?: React.ReactNode; summary?: React.ReactNode }>) =>
-    <main>{filter}<section aria-label="집계 요약">{summary}</section>{children}</main>,
+  ReportPage: ({ filter, basis, summary, children }: React.PropsWithChildren<{ filter?: React.ReactNode; basis: React.ReactNode; summary?: React.ReactNode }>) =>
+    <main>{filter}<p>{basis}</p><section aria-label="집계 요약">{summary}</section>{children}</main>,
 }));
 
 const { default: SurveyStatsClient } = await import('../SurveyStatsClient');
@@ -81,6 +81,21 @@ describe('여론조사 통계 — 쪽을 옮기는 동안의 갱신 표시', () 
     expect(statsTable()).toHaveTextContent('집계 비공개');
     expect(screen.getByRole('region', { name: '집계 요약' })).toHaveTextContent('집계 비공개');
     expect(screen.getByRole('cell', { name: '3' })).toBeInTheDocument();
+  });
+
+  it('로딩과 조회 실패 때 통계와 집계 기준에 거짓 0건을 표시하지 않는다', async () => {
+    mocks.getPollList.mockRejectedValueOnce(Object.assign(new Error('조회 거부'), { response: { status: 403 } }));
+    renderStats();
+    expect(screen.queryAllByText(/0건/)).toHaveLength(0);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.queryAllByText(/0건/)).toHaveLength(0);
+  });
+
+  it('성공한 빈 목록은 전체와 합계가 모두 0건이다', async () => {
+    mocks.getPollList.mockResolvedValue({ list: [], total: 0, page: 1, size: 10, totalPage: 0 });
+    renderStats();
+    await screen.findByText(/등록된 여론조사 0건/);
+    expect(screen.getByRole('region', { name: '집계 요약' })).toHaveTextContent('전체 여론조사0건현재 페이지 응답 합계0건');
   });
 
   it('실제 0표는 0건으로 합산한다', async () => {
