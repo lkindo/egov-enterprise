@@ -1116,8 +1116,9 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     await waitFor(() => expect(mockConfirm).toHaveBeenCalled());
 
     const { message } = mockConfirm.mock.calls[0]![0] as { message: string };
+    // 앞 문장까지 붙여 본다 — 빠진 기능의 낱말이 앞에 남아도 뒷부분만으로 통과하지 않게 한다.
     expect(message).toContain(
-      `${reassigned.length > 0 ? `작성한 ${reassigned.join('·')}은 시스템 관리자 계정으로 옮겨지고, ` : ''}${removed.join('·')}은 함께 삭제됩니다.`,
+      `영구히 삭제합니다. ${reassigned.length > 0 ? `작성한 ${reassigned.join('·')}은 시스템 관리자 계정으로 옮겨지고, ` : ''}${removed.join('·')}은 함께 삭제됩니다.`,
     );
     expect(message).toContain('로그인만 막으려면 삭제하지 말고 계정 상태를 비활성으로 바꾸세요');
   });

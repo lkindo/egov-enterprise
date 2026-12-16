@@ -18,7 +18,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import UserOrgHubClient from '../UserOrgHubClient';
-import { AbsenceActionCell, approvalDelegationAvailable } from '../UserOrgAbsenceColumns';
+import { AbsenceActionCell, absenceStaticColumns, approvalDelegationAvailable } from '../UserOrgAbsenceColumns';
 import { inProjection } from '@/test-utils/projection';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import { userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
@@ -344,8 +344,23 @@ describe('대리결재 지정 단추', () => {
   const toggle = vi.fn(async () => undefined);
 
   // 표지는 결재 기능의 마커 블록과 함께 남거나 빠진다. 그 블록과 함께 빠지는 결재 소유 파일로 구성을 가른다(가이드 §4.2) — 원본은 늘 있다.
+  const approvalInProjection = inProjection('frontend/src/app/components/dashboard/ApprovalHome.tsx');
+
   it('지정 단추 표지는 결재가 있는 구성에서만 켜진다', () => {
-    expect(approvalDelegationAvailable).toBe(inProjection('frontend/src/app/components/dashboard/ApprovalHome.tsx'));
+    expect(approvalDelegationAvailable).toBe(approvalInProjection);
+  });
+
+  // 결재가 없는 구성에는 대리결재가 없다 — 지정 기록이 남아 있어도 부재 표시는 대리결재자를 말하지 않는다.
+  it('부재 표시는 결재가 있는 구성에서만 대리결재자와 기간을 보인다', () => {
+    const absence = absenceStaticColumns({
+      absenceOf: () => 'Y',
+      delegationOf: () => ({ sbtAprvrId: 'E-DLGT', absnBgngYmd: '20261201', absnEndYmd: '20261231' }),
+      nameOf: () => '이대리',
+    }).find((column) => column.header === '부재 여부');
+    if (typeof absence?.accessor !== 'function') throw new Error('부재 여부 열이 없다');
+    render(<>{absence.accessor(ABSENT_USER as never)}</>);
+    expect(screen.getByText('부재')).toBeInTheDocument();
+    expect(screen.queryByText('대리결재 이대리 · 12.01~12.31') !== null).toBe(approvalInProjection);
   });
 
   it('지정 처리기가 있으면 지정 단추를 둔다', () => {

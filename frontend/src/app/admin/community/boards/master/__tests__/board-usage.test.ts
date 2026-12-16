@@ -114,6 +114,15 @@ describe('도움말 센터가 없는 구성', () => {
     expect(helpCenterAvailable).toBe(helpInProjection);
   });
 
+  // 화면은 판정값을 넘기지 않는다 — 기본값 경로가 이 구성의 도움말 여부와 같은 문장을 내는지 본다.
+  it('판정값을 넘기지 않으면 이 구성의 도움말 여부로 말한다', () => {
+    for (const designations of [['FAQ', 'QNA'], null] as const) {
+      expect(boardUsageNotes(QNA_BOARD_ID, designations)).toEqual(boardUsageNotes(QNA_BOARD_ID, designations, helpInProjection));
+    }
+    expect(privatePostPolicyWarnings(QNA_BOARD_ID, ['FAQ', 'QNA'], 'REQUIRED'))
+      .toEqual(privatePostPolicyWarnings(QNA_BOARD_ID, ['FAQ', 'QNA'], 'REQUIRED', helpInProjection));
+  });
+
   it('지정 용도 문장은 공개 FAQ·1:1 문의를 말하지 않고, 서버 값을 모를 때도 도움말을 사용처로 들지 않는다', () => {
     const notes = [...boardUsageNotes('BBSMSTR_FAQFAQFAQFAQ', ['FAQ', 'QNA'], false), ...boardUsageNotes(QNA_BOARD_ID, null, false)];
     expect(notes).toContain('FAQ 지정 게시판입니다 — 글을 쓰려면 FAQ 편집 권한(FAQ_EDIT)이 필요합니다.');
