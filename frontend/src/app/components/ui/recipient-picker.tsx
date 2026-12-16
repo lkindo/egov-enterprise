@@ -351,7 +351,7 @@ export function RecipientPicker({
           <p className="text-xs text-muted-foreground">
             {channelWithParticle
               ? `사용자의 ${channelWithParticle.topic} 화면에 표시되지 않으며, 발송 시 서버가 등록된 연락처로 보냅니다. 등록된 연락처가 없으면 발송이 거부됩니다.`
-              : '앱 내 알림은 선택한 사용자의 계정으로 전달됩니다. 연락처 정보는 필요하지 않습니다.'}
+              : '선택한 사용자의 계정으로 전달됩니다. 연락처 정보는 필요하지 않습니다.'}
           </p>
           <div className="bg-card border rounded-lg min-h-[260px] max-h-[320px] overflow-y-auto">
             {userSearchState === 'loading' ? (

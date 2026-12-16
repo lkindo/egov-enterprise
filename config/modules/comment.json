@@ -43,7 +43,14 @@
       }
     ],
     "rbacMatrix": null,
-    "markerBlocks": [],
+    "markerBlocks": [
+      {
+        "file": "src/app/admin/user/user-org-hub-model.ts",
+        "blocks": 1,
+        "step": "잔존(사용자 삭제 결과 문장)",
+        "reason": "사용자 삭제 확인이 그 사람이 쓴 댓글을 시스템 관리자 계정으로 옮긴다고 밝힌다(CommentUserDeletionCleanupListener). 댓글이 없는 구성에서는 그 항목만 빠진다."
+      }
+    ],
     "commonCodeGroups": []
   },
   "dependsOn": [

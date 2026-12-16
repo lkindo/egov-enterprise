@@ -2,6 +2,17 @@ import { KNOWLEDGE_CONTRIBUTED_TAB_BOARDS, knowledgeTabsForBoard } from '@/app/a
 import { QNA_BOARD_ID } from '@/config/board-ids';
 import type { BoardCommunityInput, BoardMenuSummary } from '@/lib/board/board-menu-links';
 
+/*
+ * 도움말 센터(/help)가 이 구성에 있는가. 공개 FAQ 와 1:1 문의는 도움말 센터의 화면이라, 도움말이 빠진 구성에서는 그 이름으로 사용처를
+ * 말하지 않는다. 도움말이 있는 구성에서만 마커 블록이 남는다(재사용 투영).
+ */
+const HELP_CENTER: readonly string[] = [
+  /* reusable-base:help:start */
+  'help',
+  /* reusable-base:help:end */
+];
+export const helpCenterAvailable = HELP_CENTER.length > 0;
+
 /**
  * 앱이 ID 로 직접 쓰는 게시판의 사용처(ADR-0040 §5.2·§5.5). 지정 용도는 서버가 설정(nuri.boards.*)으로 계산해 싣고, 지식 허브 탭
  * 대응은 허브와 같은 대응표에서 계산한다. 사용 안 함으로 바꾸기 전 확인과 설정 탭의 고정 제약이 같은 문장을 쓴다.
@@ -16,6 +27,13 @@ const DESIGNATION_NOTES: Readonly<Record<string, string>> = {
   TASK: '업무 게시판 지정입니다 — 업무 홈 업무 카드가 이 게시판을 보입니다.',
   QNA: 'Q&A 지정 게시판입니다 — 도움말의 질의응답 목록·1:1 문의와 지식 허브 질의응답 탭이 이 게시판을 씁니다.',
   WIKI: '위키 지정 게시판입니다 — 지식 허브 위키 탭이 이 게시판을 보입니다.',
+};
+
+/** 도움말 센터가 없는 구성의 지정 용도 문장 — 공개 FAQ·1:1 문의를 말하지 않는다. */
+const DESIGNATION_NOTES_WITHOUT_HELP_CENTER: Readonly<Record<string, string>> = {
+  ...DESIGNATION_NOTES,
+  FAQ: 'FAQ 지정 게시판입니다 — 글을 쓰려면 FAQ 편집 권한(FAQ_EDIT)이 필요합니다.',
+  QNA: 'Q&A 지정 게시판입니다 — 지식 허브 질의응답 탭이 이 게시판을 씁니다.',
 };
 
 /** 서버 지정 용도가 말하는 허브 탭 — 서버 값을 알면 이 탭은 화면 상수로 다시 말하지 않는다. */
@@ -47,9 +65,14 @@ export function isHelpQnaBoard(bbsId: string, designations: readonly string[] | 
  * 기여 탭(커뮤니티)은 그 기능을 넣은 구성에만 있다 — 이 모듈은 기능 파일을 import 하지 않으므로(관리 화면 번들에 탭 뷰를 싣지
  * 않는다) 구성을 모른 채 사실대로 조건을 붙여 말한다. 커뮤니티 탭의 게시판은 core 업무 게시판이라 커뮤니티 없는 구성에도 있다.
  */
-export function boardUsageNotes(bbsId: string, designations: readonly string[] | null | undefined): string[] {
+export function boardUsageNotes(
+  bbsId: string,
+  designations: readonly string[] | null | undefined,
+  helpCenter: boolean = helpCenterAvailable,
+): string[] {
   const known = designations != null;
-  const notes = (designations ?? []).map((designation) => DESIGNATION_NOTES[designation]).filter((note): note is string => !!note);
+  const designationNotes = helpCenter ? DESIGNATION_NOTES : DESIGNATION_NOTES_WITHOUT_HELP_CENTER;
+  const notes = (designations ?? []).map((designation) => designationNotes[designation]).filter((note): note is string => !!note);
   for (const tab of knowledgeTabsForBoard(bbsId)) {
     // [ADR-0043 결정 4] Q&A·위키 탭은 서버 지정 용도가 말한다(위 문장) — 서버 값을 알면 화면 상수로 다시 말하지 않는다.
     if (known && DESIGNATED_HUB_TABS.has(tab)) continue;
@@ -59,7 +82,7 @@ export function boardUsageNotes(bbsId: string, designations: readonly string[] |
       : `지식 허브의 ${label} 탭이 이 게시판을 보입니다.`);
   }
   // 서버 값을 모를 때만 도움말 센터의 화면 상수로 판정한다(HelpUserService). 서버 값이 있으면 Q&A 지정 문장이 말한다.
-  if (!known && bbsId === QNA_BOARD_ID) notes.push('도움말의 질의응답 목록과 1:1 문의가 이 게시판을 씁니다.');
+  if (helpCenter && !known && bbsId === QNA_BOARD_ID) notes.push('도움말의 질의응답 목록과 1:1 문의가 이 게시판을 씁니다.');
   return notes;
 }
 
@@ -69,20 +92,25 @@ export function boardUsageNotes(bbsId: string, designations: readonly string[] |
  *  · FAQ 지정 게시판을 필수로 두면: 공개 FAQ 는 비밀글이 아닌 글만 싣는다 — 앞으로 저장하는 글(새 글과 고친 글)은 실리지 않는다.
  *  · Q&A 게시판(isHelpQnaBoard)을 없음 밖으로 두면: 도움말 1:1 문의(비밀)와 지식 허브 질의응답(공개)이 이 게시판을 함께 쓰는
  *    지금 동작이 의도라 없음으로 둔다(결정 7). 선택이면 작성 화면에 선택이 생기고, 필수면 공개 질문도 비밀글이 된다.
+ * 도움말 센터가 없는 구성에서는 공개 FAQ 경고를 내지 않고, Q&A 경고는 지식 허브 질의응답만 말한다.
  */
 export function privatePostPolicyWarnings(
   bbsId: string,
   designations: readonly string[] | null | undefined,
   policy: string | null | undefined,
+  helpCenter: boolean = helpCenterAvailable,
 ): string[] {
   const warnings: string[] = [];
-  if (policy === 'REQUIRED' && (designations ?? []).includes('FAQ')) {
+  if (helpCenter && policy === 'REQUIRED' && (designations ?? []).includes('FAQ')) {
     warnings.push('FAQ 지정 게시판입니다 — 공개 FAQ 는 비밀글이 아닌 글만 싣습니다. 필수로 두면 앞으로 저장하는 글(새 글과 고친 글)은 공개 FAQ 에 실리지 않습니다.');
   }
   if (isHelpQnaBoard(bbsId, designations) && (policy === 'OPTIONAL' || policy === 'REQUIRED')) {
+    const users = helpCenter
+      ? '도움말 1:1 문의(비밀)와 지식 허브 질의응답(공개)이 이 게시판을 함께 씁니다.'
+      : '지식 허브 질의응답(공개)이 이 게시판을 씁니다.';
     warnings.push(policy === 'REQUIRED'
-      ? '도움말 1:1 문의(비밀)와 지식 허브 질의응답(공개)이 이 게시판을 함께 씁니다. 필수로 두면 공개 질문도 앞으로 저장할 때 비밀글이 되어 다른 사용자에게 보이지 않습니다.'
-      : '도움말 1:1 문의(비밀)와 지식 허브 질의응답(공개)이 이 게시판을 함께 씁니다. 선택으로 두면 게시글 작성 화면에 비밀글 선택이 생깁니다. 이 게시판은 없음으로 두는 것이 의도한 동작입니다.');
+      ? `${users} 필수로 두면 공개 질문도 앞으로 저장할 때 비밀글이 되어 다른 사용자에게 보이지 않습니다.`
+      : `${users} 선택으로 두면 게시글 작성 화면에 비밀글 선택이 생깁니다. 이 게시판은 없음으로 두는 것이 의도한 동작입니다.`);
   }
   return warnings;
 }
@@ -92,7 +120,7 @@ export const DESIGNATION_LABELS: Readonly<Record<string, string>> = {
   NOTICE: '공지 지정',
   FAQ: 'FAQ 지정',
   TASK: '업무 홈',
-  QNA: 'Q&A·1:1 문의',
+  QNA: helpCenterAvailable ? 'Q&A·1:1 문의' : 'Q&A',
   WIKI: '지식 허브 위키',
 };
 

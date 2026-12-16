@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import UserOrgHubClient from '../UserOrgHubClient';
+import { AbsenceActionCell, approvalDelegationAvailable } from '../UserOrgAbsenceColumns';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import { userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
 
@@ -335,5 +336,21 @@ describe('UserOrgHubClient 부재 관리 배선', () => {
     expect(within(table).queryByText('부재')).toBeNull();
     expect(within(table).queryByText('정상')).toBeNull();
     expect(userAbsenceAdminService.getAbsences).not.toHaveBeenCalled();
+  });
+});
+
+describe('대리결재 지정 단추', () => {
+  const toggle = vi.fn(async () => undefined);
+
+  it('원본은 결재가 있는 구성이라 지정 단추를 둔다', () => {
+    expect(approvalDelegationAvailable).toBe(true);
+    render(<AbsenceActionCell user={ABSENT_USER as never} absenceState="Y" absencePendingId={null} onEditDelegation={vi.fn()} handleToggleAbsence={toggle} />);
+    expect(screen.getByRole('button', { name: '김부재 대리결재 지정' })).toBeInTheDocument();
+  });
+
+  it('결재가 빠진 구성(지정 처리기 없음)에서는 지정 단추 없이 부재·복귀 처리만 둔다', () => {
+    render(<AbsenceActionCell user={ABSENT_USER as never} absenceState="Y" absencePendingId={null} handleToggleAbsence={toggle} />);
+    expect(screen.queryByRole('button', { name: /대리결재 지정/ })).toBeNull();
+    expect(screen.getByRole('button', { name: '김부재 복귀 처리' })).toBeInTheDocument();
   });
 });

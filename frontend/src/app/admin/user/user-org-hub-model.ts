@@ -17,8 +17,35 @@ export type UserOrgWriteOperation =
   | 'bulk-move'
   | 'dept-hierarchy';
 
-/** 사용자 삭제 확인에서 밝히는 결과 — UserService.cleanupDependentsAndDelete 가 실제로 하는 일과 같아야 한다. */
-export const USER_DELETE_CONSEQUENCE = '작성한 게시글·댓글·주소록은 시스템 관리자 계정으로 옮겨지고, 알림·커뮤니티 가입 정보·로그인 정책은 함께 삭제됩니다. 되돌릴 수 없습니다. 로그인만 막으려면 삭제하지 말고 계정 상태를 비활성으로 바꾸세요.';
+/*
+ * 사용자 삭제 확인에서 밝히는 결과 — UserService.cleanupDependentsAndDelete 와 기능별 사용자 삭제 리스너(UserDeletionEvent)가 실제로
+ * 하는 일과 같아야 한다. 리스너가 있는 기능이 빠진 구성에서는 그 항목이 마커 블록과 함께 빠진다. 두 목록의 끝 낱말은 받침으로
+ * 끝나 조사 '은' 을 붙인다.
+ */
+const USER_DELETE_REASSIGNED: readonly string[] = [
+  /* reusable-base:board:start */
+  '게시글',
+  /* reusable-base:board:end */
+  /* reusable-base:comment:start */
+  '댓글',
+  /* reusable-base:comment:end */
+];
+const USER_DELETE_REMOVED: readonly string[] = [
+  /* reusable-base:addressbook:start */
+  '주소록',
+  /* reusable-base:addressbook:end */
+  /* reusable-base:notification:start */
+  '알림',
+  /* reusable-base:notification:end */
+  /* reusable-base:community:start */
+  '커뮤니티 가입 정보',
+  /* reusable-base:community:end */
+  '로그인 정책',
+];
+export const USER_DELETE_CONSEQUENCE = (USER_DELETE_REASSIGNED.length > 0
+  ? `작성한 ${USER_DELETE_REASSIGNED.join('·')}은 시스템 관리자 계정으로 옮겨지고, `
+  : '')
+  + `${USER_DELETE_REMOVED.join('·')}은 함께 삭제됩니다. 되돌릴 수 없습니다. 로그인만 막으려면 삭제하지 말고 계정 상태를 비활성으로 바꾸세요.`;
 
 export const USER_PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 

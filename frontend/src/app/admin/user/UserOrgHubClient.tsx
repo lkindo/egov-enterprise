@@ -30,7 +30,7 @@ import { deptAdminService, type Department } from '@/services/foundation/system/
 import { ABSENT } from '@/services/foundation/system/UserAbsenceAdminService';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import type { UserManage } from '@/types/foundation/user';
-import { AbsenceActionCell, absenceStaticColumns, UserOrgAbsenceBanner } from './UserOrgAbsenceColumns';
+import { AbsenceActionCell, absenceStaticColumns, approvalDelegationAvailable, UserOrgAbsenceBanner } from './UserOrgAbsenceColumns';
 import { UserOrgBulkMoveDialog, UserOrgBulkStatusDialog } from './UserOrgBulkDialogs';
 import { UserOrgDeptMaster } from './UserOrgDeptMaster';
 import { DeptDetailActions, UserDetailActions } from './UserOrgDetailActions';
@@ -295,7 +295,7 @@ export default function UserOrgHubClient({
           ...absenceStaticColumns({ absenceOf, delegationOf, nameOf: (esntlId: string) => users.find(candidate => candidate.esntlId === esntlId)?.userNm ?? esntlId }),
           ...(canUpdateAbsence ? [{
             header: '조치', className: 'text-right w-56',
-            accessor: (user: UserManage) => <AbsenceActionCell user={user} absenceState={absenceOf(user)} absencePendingId={absencePendingId} onEditDelegation={setDelegationTarget} handleToggleAbsence={handleToggleAbsence} />,
+            accessor: (user: UserManage) => <AbsenceActionCell user={user} absenceState={absenceOf(user)} absencePendingId={absencePendingId} onEditDelegation={approvalDelegationAvailable ? setDelegationTarget : undefined} handleToggleAbsence={handleToggleAbsence} />,
           }] : []),
         ] satisfies Column<UserManage>[]
       : buildStandardUserColumns(departments)),

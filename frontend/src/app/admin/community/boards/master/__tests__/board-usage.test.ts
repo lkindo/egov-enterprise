@@ -6,6 +6,7 @@ import {
   boardAudienceNote,
   boardCommunityOf,
   boardUsageNotes,
+  helpCenterAvailable,
   isHelpQnaBoard,
   menuSummaryLabel,
   privatePostPolicyWarnings,
@@ -97,6 +98,27 @@ describe('privatePostPolicyWarnings', () => {
   it('지정·Q&A 게시판이 아니거나 정책을 모르면 말하지 않는다', () => {
     expect(privatePostPolicyWarnings('BBSMSTR_ZZZZZZZZZZZZ', ['NOTICE'], 'REQUIRED')).toEqual([]);
     expect(privatePostPolicyWarnings(QNA_BOARD_ID, null, undefined)).toEqual([]);
+  });
+});
+
+/** 도움말 센터(공개 FAQ·1:1 문의)가 빠진 구성 — 원본은 도움말이 있는 구성이라 판정값을 넘겨 그 구성의 문장을 본다. */
+describe('도움말 센터가 없는 구성', () => {
+  it('원본은 도움말이 있는 구성이다', () => {
+    expect(helpCenterAvailable).toBe(true);
+  });
+
+  it('지정 용도 문장은 공개 FAQ·1:1 문의를 말하지 않고, 서버 값을 모를 때도 도움말을 사용처로 들지 않는다', () => {
+    const notes = [...boardUsageNotes('BBSMSTR_FAQFAQFAQFAQ', ['FAQ', 'QNA'], false), ...boardUsageNotes(QNA_BOARD_ID, null, false)];
+    expect(notes).toContain('FAQ 지정 게시판입니다 — 글을 쓰려면 FAQ 편집 권한(FAQ_EDIT)이 필요합니다.');
+    expect(notes).toContain('Q&A 지정 게시판입니다 — 지식 허브 질의응답 탭이 이 게시판을 씁니다.');
+    for (const note of notes) expect(note).not.toMatch(/도움말|공개 FAQ|1:1 문의/);
+  });
+
+  it('비밀글 정책 경고는 공개 FAQ 경고를 내지 않고 Q&A 는 지식 허브 질의응답만 말한다', () => {
+    expect(privatePostPolicyWarnings('BBSMSTR_FAQFAQFAQFAQ', ['FAQ'], 'REQUIRED', false)).toEqual([]);
+    expect(privatePostPolicyWarnings(QNA_BOARD_ID, ['QNA'], 'REQUIRED', false)).toEqual([
+      '지식 허브 질의응답(공개)이 이 게시판을 씁니다. 필수로 두면 공개 질문도 앞으로 저장할 때 비밀글이 되어 다른 사용자에게 보이지 않습니다.',
+    ]);
   });
 });
 

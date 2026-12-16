@@ -4,6 +4,7 @@ import type { BoardMenuLinks, MenuExposure } from '@/lib/board/board-menu-links'
 import type { BoardMasterDetail } from '@/services/foundation/system/BoardAdminService';
 import { BoardMasterUpdateRequestSchema } from '@/types/generated-zod';
 import { generatedRange, pinCountSchema } from '../board-pin-count';
+import { helpCenterAvailable } from '../board-usage';
 import { BOARD_SETTING_TEXT, type PrivatePostPolicy, type SettingValueText } from './board-setting-values';
 
 export type FieldKey = 'bbsTtl' | 'bbsExpln' | 'useYn' | 'ansYn' | 'stsfdgYn' | 'fileAtchPsbltyYn' | 'atchPsbltyFileQty' | 'atchPsbltyFileSz'
@@ -131,9 +132,9 @@ export const FIELDS: readonly {
 
 export const DESIGNATION_PURPOSES: Readonly<Record<string, string>> = {
   NOTICE: '공지사항(업무 홈 공지 카드)',
-  FAQ: '자주 묻는 질문(공개 FAQ·도움말)',
+  FAQ: helpCenterAvailable ? '자주 묻는 질문(공개 FAQ·도움말)' : '자주 묻는 질문(지식 허브)',
   TASK: '업무게시판(업무 홈 카드)',
-  QNA: '질의응답(도움말 1:1 문의·지식 허브)',
+  QNA: helpCenterAvailable ? '질의응답(도움말 1:1 문의·지식 허브)' : '질의응답(지식 허브)',
   WIKI: '위키(지식 허브 위키 탭)',
 };
 

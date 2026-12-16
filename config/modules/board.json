@@ -99,6 +99,12 @@
         "blocks": 7,
         "step": "검색 이행(별도 PR, ADR-0009 승인 바인딩)",
         "reason": "통합 검색이 게시글 검색 결과를 직접 조립한다. 이 파일은 /search 검색어 승인 바인딩의 원천이다."
+      },
+      {
+        "file": "src/app/admin/user/user-org-hub-model.ts",
+        "blocks": 1,
+        "step": "잔존(사용자 삭제 결과 문장)",
+        "reason": "사용자 삭제 확인이 그 사람이 쓴 게시글을 시스템 관리자 계정으로 옮긴다고 밝힌다(BoardUserDeletionCleanupListener). 게시판이 없는 구성에서는 그 항목만 빠진다."
       }
     ],
     "commonCodeGroups": [

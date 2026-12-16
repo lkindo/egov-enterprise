@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { Calendar, Info, User } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { SANCTION_STATUS, type InformalSanctionDto } from '@/services/business/user/approval/ApprovalUserService';
 import { ApprovalStepper } from './ApprovalStepper';
 import { ApprovalCollaborationPanel } from './ApprovalCollaborationPanel';
@@ -105,7 +106,7 @@ export function ApprovalDocumentView({
       {/* [V2_151] 대리결재 — 서버가 지금 대신 결정할 수 있다고 판정했을 때만 보인다. */}
       {detail?.onBehalfOfId && (
         <p role="note" className="rounded-md border border-primary/30 bg-primary/10 p-3 text-sm text-foreground">
-          부재 중인 {detail.onBehalfOfNm || detail.onBehalfOfId} 님 대신 결재합니다. 결정은 원결재자와 따로 기록되고 원결재자에게 알림이 갑니다.
+          부재 중인 {detail.onBehalfOfNm || detail.onBehalfOfId} 님 대신 결재합니다. 결정은 원결재자와 따로 기록{hasDeliveryChannel('notification') ? '되고 원결재자에게 알림이 갑니다.' : '됩니다.'}
         </p>
       )}
       {detail && (

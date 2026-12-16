@@ -30,7 +30,7 @@ import {
 import { BoardMasterUpdateRequestSchema } from '@/types/generated-zod';
 import { BYTES_PER_MB } from './board-setting-values';
 import { boardOperationsHref } from '../board-operations-tabs';
-import { boardUsageNotes, isHelpQnaBoard, privatePostPolicyWarnings } from '../board-usage';
+import { boardUsageNotes, helpCenterAvailable, isHelpQnaBoard, privatePostPolicyWarnings } from '../board-usage';
 import { useBoardAccessSources } from '../useBoardAccessSources';
 import { BoardChangeHistoryDialog } from './BoardChangeHistoryDialog';
 import { BoardSettingsPurgeDialog, BoardSettingsReviewDialog } from './BoardSettingsDialogs';
@@ -82,7 +82,8 @@ export function BoardSettingsTab({ detail, onReload }: {
   const guardedNavigate = useUnsavedChanges({ dirty: changes.length > 0, pending: saving });
   const usage = boardUsageNotes(detail.bbsId, detail.designations);
   const policyWarnings = privatePostPolicyWarnings(detail.bbsId, detail.designations, String(value('prvtPstPlcyCd')));
-  const qnaDesignated = isHelpQnaBoard(detail.bbsId, detail.designations);
+  // 비밀 문의(도움말 1:1 문의)는 도움말 센터의 화면이라, 도움말이 없는 구성에서는 Q&A 게시판에 함께 있다고 말하지 않는다.
+  const qnaDesignated = helpCenterAvailable && isHelpQnaBoard(detail.bbsId, detail.designations);
   const designatedPurposes = detail.designations.map((designation) => DESIGNATION_PURPOSES[designation] ?? designation);
   const designatedPurgeReason = designatedPurposes.length > 0
     ? `[${detail.bbsTtl}] 게시판은 앱이 ${designatedPurposes.join(', ')} 용도로 지정해 쓰고 있어 영구 삭제할 수 없습니다. 쓰지 않으려면 사용 안 함으로 두세요.`

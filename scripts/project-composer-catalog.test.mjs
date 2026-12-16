@@ -771,21 +771,21 @@ test('a contribution that another feature screen reads as a value is an integrat
 });
 
 /*
- * 생성물(GAP-COMPOSE-004). 기여를 덮던 연동이 모두 구성에서 빠지면 그 연동 선언은 생성물에 없다 — collaboration 의 알림 채널 기여는 결재·메모
- * 보고의 연동이 덮는데 둘 다 빠진다. 생성기가 원본 선언으로 그런 기여(orphanedSlotContributions)를 lock 에 적고, 생성물 카탈로그는 읽는 기능이
+ * 생성물(GAP-COMPOSE-004). 기여를 덮던 연동이 모두 구성에서 빠지면 그 연동 선언은 생성물에 없다 — 주소록 출처 기여는 메일·문자의 연동이
+ * 덮는데 주소록만 고르면 둘 다 빠진다(알림 채널 기여는 늘 있는 core 가 읽어 어느 구성에서도 남는다). 생성기가 원본 선언으로 그런 기여(orphanedSlotContributions)를 lock 에 적고, 생성물 카탈로그는 읽는 기능이
  * 남지 않은 그 기여만 분류 없이 둔다. 원본에서 registrationOnly 였던 기여·생성 뒤 더한 기여·읽는 기능이 남은 기여는 원본과 같이 분류를 요구한다.
  */
 test('the generator lists only the contributions whose covering integrations all leave the composition', () => {
   const { declarations } = modules;
   const presetDomains = id => catalog.presets.find(preset => preset.id === id).domains;
   const always = () => true;
-  assert.deepEqual(orphanedSlotContributions(declarations, presetDomains('collaboration'), always), ['frontend/src/extensions/notification/delivery-channels.ts']);
   assert.deepEqual(orphanedSlotContributions(declarations, ['addressbook'], always), ['frontend/src/extensions/addressbook/recipient-picker-sources.ts']);
   assert.deepEqual(orphanedSlotContributions(declarations, ['memoreport'], always), ['frontend/src/extensions/memoreport/shell-links.ts']);
   // 덮는 연동이 하나라도 남거나, 기여 파일이 실리지 않거나, 원본에서 registrationOnly 로 분류된 기여는 넣지 않는다.
   assert.deepEqual(orphanedSlotContributions(declarations, presetDomains('demo'), always), []);
-  assert.deepEqual(orphanedSlotContributions(declarations, ['notification', 'informalsanction'], always), []);
-  assert.deepEqual(orphanedSlotContributions(declarations, presetDomains('collaboration'), () => false), []);
+  assert.deepEqual(orphanedSlotContributions(declarations, presetDomains('collaboration'), always), []);
+  assert.deepEqual(orphanedSlotContributions(declarations, ['addressbook', 'mail'], always), []);
+  assert.deepEqual(orphanedSlotContributions(declarations, ['addressbook'], () => false), []);
   const registered = declarations.registrationOnlyContributions.map(row => row.path);
   assert.ok(registered.includes('frontend/src/extensions/notification/header-widgets.ts'));
   assert.deepEqual(orphanedSlotContributions(declarations, [], always).filter(path => registered.includes(path)), []);
@@ -810,10 +810,10 @@ test('a generated tree leaves an orphaned contribution unclassified only while n
 });
 
 test('the real repository covers the value-read contributions with integrations and the catalog refuses the old classification', t => {
-  // 실제 선언: 알림 채널 기여는 결재·메모 보고의 알림 연동이 덮고, 주소록 기여는 메일·문자 연동이 anchor 로 덮는다.
+  // 실제 선언: 알림 채널 기여는 core(대리결재 지정 창·후속 작업 화면)·결재·메모 보고의 알림 연동이 덮고, 주소록 기여는 메일·문자 연동이 anchor 로 덮는다.
   const delivery = 'frontend/src/extensions/notification/delivery-channels.ts';
   const covering = declaredIntegrations.filter(edge => (edge.contributions ?? []).includes(delivery));
-  assert.deepEqual(covering.map(edge => `${edge.from}>${edge.to}`).sort(), ['informalsanction>notification', 'memoreport>notification']);
+  assert.deepEqual(covering.map(edge => `${edge.from}>${edge.to}`).sort(), ['core>notification', 'informalsanction>notification', 'memoreport>notification']);
   assert.ok(!modules.declarations.registrationOnlyContributions.some(row => row.path === delivery));
   // 소스를 모두 가진 트리에서 선언을 되돌리면 카탈로그가 만들어지지 않는다.
   const root = fixture(t);
@@ -824,11 +824,16 @@ test('the real repository covers the value-read contributions with integrations 
     value.registrationOnly.contributions.push({ path: delivery, reason: '알림 기능이 없으면 이 채널 표시만 빠집니다.' });
   });
   assert.throws(() => loadProjectComposerCatalog(root),
-    /slot contribution is read by another feature but classified registration-only: frontend\/src\/extensions\/notification\/delivery-channels\.ts \(read by informalsanction through frontend\/src\/lib\/delivery-channels\.ts: /);
+    /slot contribution is read by another feature but classified registration-only: frontend\/src\/extensions\/notification\/delivery-channels\.ts \(read by core through frontend\/src\/lib\/delivery-channels\.ts: /);
   editModule(root, 'notification', value => { value.registrationOnly.contributions = value.registrationOnly.contributions.filter(row => row.path !== delivery); });
   editModule(root, 'memoreport', value => { for (const edge of value.integrates) delete edge.contributions; });
   assert.throws(() => loadProjectComposerCatalog(root),
     /slot contribution is read by a feature whose integration does not cover it: .* \(memoreport -> notification, read through frontend\/src\/lib\/delivery-channels\.ts: src\/app\/admin\/operation\/memo-reports\/MemoReportManagementClient\.tsx\)/);
+  // core 의 대리결재 지정 창·후속 작업 화면도 알림 채널을 읽는다 — core 의 알림 연동이 덮지 않으면 카탈로그가 만들어지지 않는다.
+  editModule(root, 'memoreport', value => { value.integrates = moduleFile('memoreport').integrates; });
+  editModule(root, 'core', value => { for (const edge of value.integrates) delete edge.contributions; });
+  assert.throws(() => loadProjectComposerCatalog(root),
+    /slot contribution is read by a feature whose integration does not cover it: .* \(core -> notification, read through frontend\/src\/lib\/delivery-channels\.ts: .*src\/app\/admin\/user\/absences\/page\.tsx/);
 });
 
 test('the work report screen reads the memo report link as a value: report must declare the integration that covers it', t => {
