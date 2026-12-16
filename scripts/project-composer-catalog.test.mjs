@@ -378,7 +378,7 @@ test('a new cross-feature event publisher without a declaration is refused, and 
   // 주석 속 생성은 발행이 아니다 — 남은 것이 주석뿐이면 선언이 낡았다.
   const sms = 'business-app/src/main/java/nuri/business/service/sms/SmsAsyncProcessor.java';
   const source = readFileSync(join(stale, sms), 'utf8');
-  writeFileSync(join(stale, sms), source.replace(/eventPublisher\.publishEvent\(new nuri\.foundation\.core\.event\.NotificationRequestedEvent\(/,
+  writeFileSync(join(stale, sms), source.replaceAll(/eventPublisher\.publishEvent\(new nuri\.foundation\.core\.event\.NotificationRequestedEvent\(/g,
     'notifyNothing(/* new nuri.foundation.core.event.NotificationRequestedEvent( */'));
   assert.throws(() => loadProjectComposerCatalog(stale), /declared event integration has no publisher and listener: sms -> notification/);
 });
