@@ -83,6 +83,12 @@
         "blocks": 1,
         "step": "잔존(게시판 일괄 사용 상태 변경 뒤 커뮤니티 귀속 게시판 목록 무효화 단언)",
         "reason": "invalidateBoardCaches 의 커뮤니티 무효화는 커뮤니티 블록이라 커뮤니티 없는 생성물에서는 호출되지 않는다. 그 호출을 단언하는 한 줄도 함께 걷고, 게시판 뿌리 키 무효화 단언은 모든 구성에 남긴다."
+      },
+      {
+        "file": "src/app/admin/user/user-org-hub-model.ts",
+        "blocks": 1,
+        "step": "잔존(사용자 삭제 결과 문장)",
+        "reason": "사용자 삭제 확인이 그 사람의 커뮤니티 가입 정보를 함께 삭제한다고 밝힌다(CommunityUserDeletionCleanupListener). 커뮤니티가 없는 구성에서는 그 항목만 빠진다."
       }
     ],
     "commonCodeGroups": []

@@ -8,6 +8,17 @@ import type { UserManage } from '@/types/foundation/user';
 import { AbsenceDelegationDialog } from './AbsenceDelegationDialog';
 import { AbsenceStateBadge, AbsenceStatusNotice } from './UserOrgHubParts';
 
+/*
+ * 대리결재 지정은 결재(informalsanction)만 읽는다 — 결재가 빠진 구성에서는 대신 결정할 결재가 없으므로 지정 단추를 두지 않는다.
+ * 결재가 있는 구성에서만 마커 블록이 남는다(재사용 투영).
+ */
+const APPROVAL_DELEGATION_READERS: readonly string[] = [
+  /* reusable-base:informalsanction:start */
+  'informalsanction',
+  /* reusable-base:informalsanction:end */
+];
+export const approvalDelegationAvailable = APPROVAL_DELEGATION_READERS.length > 0;
+
 export function absenceStaticColumns({ absenceOf, delegationOf, nameOf }: {
   absenceOf: (user: UserManage) => string | null;
   delegationOf: (user: UserManage) => { sbtAprvrId: string; absnBgngYmd: string | null; absnEndYmd: string | null } | null;
@@ -24,7 +35,8 @@ export function absenceStaticColumns({ absenceOf, delegationOf, nameOf }: {
       className: 'w-28',
       accessor: (user: UserManage) => {
         const state = absenceOf(user);
-        const delegation = delegationOf(user);
+        // 결재가 빠진 구성에는 대리결재가 없다 — 남은 지정 기록이 있어도 배지에 보이지 않는다.
+        const delegation = approvalDelegationAvailable ? delegationOf(user) : null;
         return (
           <AbsenceStateBadge
             isUnknown={state === null}
@@ -48,7 +60,8 @@ export function AbsenceActionCell({
   user: UserManage;
   absenceState: string | null;
   absencePendingId: string | null;
-  onEditDelegation: (user: UserManage) => void;
+  /** 없으면 대리결재 지정 단추를 그리지 않는다(approvalDelegationAvailable). */
+  onEditDelegation?: (user: UserManage) => void;
   handleToggleAbsence: (user: UserManage) => Promise<void>;
 }) {
   if (absenceState === null) return null;
@@ -59,15 +72,17 @@ export function AbsenceActionCell({
 
   return (
     <div className="flex flex-wrap justify-end gap-1">
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={absencePendingId !== null}
-        aria-label={`${user.userNm ?? user.userId} 대리결재 지정`}
-        onClick={(event) => { event.stopPropagation(); onEditDelegation(user); }}
-      >
-        대리결재 지정
-      </Button>
+      {onEditDelegation && (
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={absencePendingId !== null}
+          aria-label={`${user.userNm ?? user.userId} 대리결재 지정`}
+          onClick={(event) => { event.stopPropagation(); onEditDelegation(user); }}
+        >
+          대리결재 지정
+        </Button>
+      )}
       <Button
         variant="outline"
         size="sm"

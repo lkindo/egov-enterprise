@@ -62,7 +62,14 @@
       }
     ],
     "rbacMatrix": null,
-    "markerBlocks": [],
+    "markerBlocks": [
+      {
+        "file": "src/app/admin/user/UserOrgAbsenceColumns.tsx",
+        "blocks": 1,
+        "step": "잔존(대리결재 지정 단추)",
+        "reason": "부재 탭의 대리결재 지정은 결재만 읽는다(대리결재자가 부재자 차례의 결재를 대신 승인·반려한다). 결재가 없는 구성에서는 지정 단추가 빠지고 부재·복귀 처리만 남는다."
+      }
+    ],
     "commonCodeGroups": [
       "COM075"
     ]

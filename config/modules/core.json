@@ -106,7 +106,10 @@
     {
       "to": "notification",
       "via": "event:NotificationRequestedEvent",
-      "reason": "알림 기능이 없으면 부서 업무의 담당자를 지정하거나 바꿔도 새 담당자에게 업무 배정 알림이 가지 않습니다."
+      "reason": "알림 기능이 없으면 부서 업무의 담당자를 지정하거나 바꿔도 새 담당자에게 업무 배정 알림이 가지 않습니다. 대리결재 지정 창도 원결재자에게 알린다고 안내하지 않습니다.",
+      "contributions": [
+        "frontend/src/extensions/notification/delivery-channels.ts"
+      ]
     }
   ],
   "registrationOnly": {

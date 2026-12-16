@@ -45,7 +45,14 @@
       }
     ],
     "rbacMatrix": null,
-    "markerBlocks": [],
+    "markerBlocks": [
+      {
+        "file": "src/app/admin/user/user-org-hub-model.ts",
+        "blocks": 1,
+        "step": "잔존(사용자 삭제 결과 문장)",
+        "reason": "사용자 삭제 확인이 그 사람이 받은 알림을 함께 삭제한다고 밝힌다(NotificationUserDeletionCleanupListener). 알림이 없는 구성에서는 그 항목만 빠진다."
+      }
+    ],
     "commonCodeGroups": []
   },
   "dependsOn": [],

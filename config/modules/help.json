@@ -59,6 +59,12 @@
         "reason": "게시판 작성 화면이 Q&A 게시판의 공개 글에 나만 볼 문의의 자리로 도움말 센터 1:1 문의(/help)를 링크한다(ADR-0043 1차 UX-06). 도움말을 고르지 않은 구성에서는 안내 링크와 그 next/link import 가 함께 빠진다."
       },
       {
+        "file": "src/app/admin/community/boards/master/board-usage.ts",
+        "blocks": 1,
+        "step": "잔존(게시판 사용처 문장의 도움말 센터)",
+        "reason": "게시판 관리 화면이 FAQ·Q&A 지정 게시판의 사용처로 도움말 센터의 공개 FAQ·1:1 문의(/help)를 말한다. 도움말이 없는 구성에서는 그 이름이 빠지고 지식 허브 탭만 사용처로 남는다(지정 용도 문장·비밀글 정책 경고·지정 목적·고정 제약이 같은 판정을 쓴다. 게시글 권한 표는 공개 FAQ API 가 남으므로 그 행을 그대로 둔다)."
+      },
+      {
         "file": "e2e/scripts/cleanup-db.ts",
         "blocks": 1,
         "step": "E2E 전역 정리",

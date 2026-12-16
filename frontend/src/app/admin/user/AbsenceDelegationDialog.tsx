@@ -13,6 +13,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { getTodayYmd } from '@/lib/date/today-ymd';
+import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
 import { userOrgKeys } from '@/queries/user-org-keys';
 import type { UserSearchResult } from '@/services/business/user/UserSearchService';
@@ -100,7 +101,7 @@ export function AbsenceDelegationDialog({ target, delegateName, onClose }: {
     <StandardModal isOpen onClose={onClose} title={`${name} 대리결재 지정`} closeDisabled={save.isPending}>
       <form onSubmit={submit} noValidate className="space-y-4" aria-label="대리결재 지정">
         <p className="text-sm text-muted-foreground">
-          부재 기간에 {name}님 차례인 결재를 대리결재자가 대신 승인·반려합니다. 원결재자와 대신 결정한 사람이 따로 기록되고, 원결재자에게 알림이 갑니다.
+          부재 기간에 {name}님 차례인 결재를 대리결재자가 대신 승인·반려합니다. 원결재자와 대신 결정한 사람이 따로 기록{hasDeliveryChannel('notification') ? '되고, 원결재자에게 알림이 갑니다.' : '됩니다.'}
         </p>
         <FormErrorSummary errors={validation.errors} labels={delegationLabels} onNavigate={validation.focusError} />
         {error && <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive-emphasis">{error}</p>}

@@ -18,6 +18,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import UserOrgHubClient from '../UserOrgHubClient';
+import { AbsenceActionCell, absenceStaticColumns, approvalDelegationAvailable } from '../UserOrgAbsenceColumns';
+import { inProjection } from '@/test-utils/projection';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import { userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
 
@@ -335,5 +337,41 @@ describe('UserOrgHubClient 부재 관리 배선', () => {
     expect(within(table).queryByText('부재')).toBeNull();
     expect(within(table).queryByText('정상')).toBeNull();
     expect(userAbsenceAdminService.getAbsences).not.toHaveBeenCalled();
+  });
+});
+
+describe('대리결재 지정 단추', () => {
+  const toggle = vi.fn(async () => undefined);
+
+  // 표지는 결재 기능의 마커 블록과 함께 남거나 빠진다. 그 블록과 함께 빠지는 결재 소유 파일로 구성을 가른다(가이드 §4.2) — 원본은 늘 있다.
+  const approvalInProjection = inProjection('frontend/src/app/components/dashboard/ApprovalHome.tsx');
+
+  it('지정 단추 표지는 결재가 있는 구성에서만 켜진다', () => {
+    expect(approvalDelegationAvailable).toBe(approvalInProjection);
+  });
+
+  // 결재가 없는 구성에는 대리결재가 없다 — 지정 기록이 남아 있어도 부재 표시는 대리결재자를 말하지 않는다.
+  it('부재 표시는 결재가 있는 구성에서만 대리결재자와 기간을 보인다', () => {
+    const absence = absenceStaticColumns({
+      absenceOf: () => 'Y',
+      delegationOf: () => ({ sbtAprvrId: 'E-DLGT', absnBgngYmd: '20261201', absnEndYmd: '20261231' }),
+      nameOf: () => '이대리',
+    }).find((column) => column.header === '부재 여부');
+    if (typeof absence?.accessor !== 'function') throw new Error('부재 여부 열이 없다');
+    render(<>{absence.accessor(ABSENT_USER as never)}</>);
+    expect(screen.getByText('부재')).toBeInTheDocument();
+    // 결재가 없으면 대리결재 낱말 자체가 없어야 한다 — 이름 대신 번호로 남는 표시도 잡는다.
+    expect(screen.queryByText(approvalInProjection ? '대리결재 이대리 · 12.01~12.31' : /대리결재/) !== null).toBe(approvalInProjection);
+  });
+
+  it('지정 처리기가 있으면 지정 단추를 둔다', () => {
+    render(<AbsenceActionCell user={ABSENT_USER as never} absenceState="Y" absencePendingId={null} onEditDelegation={vi.fn()} handleToggleAbsence={toggle} />);
+    expect(screen.getByRole('button', { name: '김부재 대리결재 지정' })).toBeInTheDocument();
+  });
+
+  it('결재가 빠진 구성(지정 처리기 없음)에서는 지정 단추 없이 부재·복귀 처리만 둔다', () => {
+    render(<AbsenceActionCell user={ABSENT_USER as never} absenceState="Y" absencePendingId={null} handleToggleAbsence={toggle} />);
+    expect(screen.queryByRole('button', { name: /대리결재 지정/ })).toBeNull();
+    expect(screen.getByRole('button', { name: '김부재 복귀 처리' })).toBeInTheDocument();
   });
 });

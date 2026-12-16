@@ -167,7 +167,7 @@ const DO_NOT_BREAK_ITEMS = [
   [19, ['DEC-OPS-431', 'GAP-PACK-001', '리다이렉트']],
   [20, ['DEC-OPS-382', 'ADR-0018', 'uatBaseDecisionHash']],
   [21, ['DEC-OPS-422', 'ADR-0060', 'JWT_SECRET']],
-  [22, ['GAP-COMPOSE-001', 'ADR-0057', 'ADR-0062']],
+  [22, ['GAP-COMPOSE-002', 'ADR-0057', 'ADR-0062']],
   [23, ['GAP-MIG-001', 'UNVERIFIED']],
   [24, ['GAP-SEC-004', 'ADR-0019', 'TRUSTED_EDGE_PROXY']],
   [25, ['GAP-WIN-001', 'heavy-run-queue']],

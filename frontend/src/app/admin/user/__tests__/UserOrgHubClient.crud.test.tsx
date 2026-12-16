@@ -28,6 +28,7 @@ import {
 } from '@/app/actions/userActions';
 import { saveDeptHierarchyAction } from '@/app/actions/deptActions';
 import { ConfirmProvider } from '@/app/components/ui/confirm-modal';
+import { keepInProjection } from '@/test-utils/projection';
 import { userOrgKeys } from '@/queries/user-org-keys';
 
 const { mockToast, mockConfirm, mockUserFormError, mockDeptFormError, mockPasswordFormError } = vi.hoisted(() => ({
@@ -1095,8 +1096,19 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
   });
 
   it('사용자 삭제 확인은 실제로 일어나는 일과 되돌릴 수 있는 대안을 말한다', async () => {
-    // [2026-10-01] 종전 문구는 '계정과 접근 권한을 영구히 삭제' 뿐이었다. 서버는 콘텐츠를 시스템 관리자로 옮기고
-    //   알림·커뮤니티 가입 정보·로그인 정책을 지운다. 로그인만 막는 비활성화가 같은 화면에 있다.
+    // 서버는 게시글·댓글을 시스템 관리자로 옮기고 주소록·알림·커뮤니티 가입 정보·로그인 정책을 지운다. 로그인만 막는 비활성화가 같은
+    //   화면에 있다. 기능별 낱말은 그 기능의 마커 블록에 있어, 블록과 함께 빠지는 기능 소유 파일로 기대 문장을 가른다(가이드 §4.2) —
+    //   원본은 모든 기능이 있어 종전 문장 그대로다.
+    const words = (pairs: readonly (readonly [string, string])[]) => keepInProjection(pairs, ([, file]) => file).map(([word]) => word);
+    const reassigned = words([
+      ['게시글', 'frontend/src/app/actions/boardActions.ts'],
+      ['댓글', 'frontend/src/app/actions/commentActions.ts'],
+    ]);
+    const removed = [...words([
+      ['주소록', 'frontend/src/extensions/addressbook/shell-links.ts'],
+      ['알림', 'frontend/src/extensions/notification/delivery-channels.ts'],
+      ['커뮤니티 가입 정보', 'frontend/src/app/admin/community/page.tsx'],
+    ]), '로그인 정책'];
     mockConfirm.mockResolvedValue(false);
     await selectFirstRow();
 
@@ -1104,8 +1116,10 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     await waitFor(() => expect(mockConfirm).toHaveBeenCalled());
 
     const { message } = mockConfirm.mock.calls[0]![0] as { message: string };
-    expect(message).toContain('게시글·댓글·주소록은 시스템 관리자 계정으로 옮겨지고');
-    expect(message).toContain('알림·커뮤니티 가입 정보·로그인 정책은 함께 삭제됩니다');
+    // 앞 문장까지 붙여 본다 — 빠진 기능의 낱말이 앞에 남아도 뒷부분만으로 통과하지 않게 한다.
+    expect(message).toContain(
+      `영구히 삭제합니다. ${reassigned.length > 0 ? `작성한 ${reassigned.join('·')}은 시스템 관리자 계정으로 옮겨지고, ` : ''}${removed.join('·')}은 함께 삭제됩니다.`,
+    );
     expect(message).toContain('로그인만 막으려면 삭제하지 말고 계정 상태를 비활성으로 바꾸세요');
   });
 

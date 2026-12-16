@@ -12,6 +12,7 @@ import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { useToast } from '@/app/components/ui/toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+import { hasDeliveryChannel } from '@/lib/delivery-channels';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { toSeoulDisplayDateTime } from '@/lib/format-date';
 import { operationsRecordAdminService, type DurableJobStatus } from '@/services/foundation/system/OperationsRecordAdminService';
@@ -41,6 +42,21 @@ const formatDateTime = (value?: string | null) => toSeoulDisplayDateTime(value);
 function parseStatusFilter(raw: string | null): string | undefined {
   return raw && Object.hasOwn(STATUS_LABELS, raw) ? raw : undefined;
 }
+
+/*
+ * 화면 설명의 작업 예시와 재처리 한계. 알림·메일이 빠진 구성에는 그 작업이 없으므로 말하지 않는다 — 메일 문장은 메일이 있는 구성에서만
+ * 마커 블록이 남는다(재사용 투영).
+ */
+const MAIL_RETRY_LIMIT: readonly string[] = [
+  /* reusable-base:mail:start */
+  '수신 주소를 지운 메일 발송은 다시 처리할 수 없어 메일 이력에서 새로 보내야 합니다.',
+  /* reusable-base:mail:end */
+];
+const DURABLE_JOBS_DESCRIPTION = [
+  `${hasDeliveryChannel('notification') ? '알림 전달·첨부 파일 삭제처럼' : '첨부 파일 삭제처럼'} 업무 처리 뒤에 이어지는 작업의 상태를 최신순으로 표시합니다.`,
+  '여러 번 시도해도 실패한 작업은 다시 처리할 수 있습니다.',
+  ...MAIL_RETRY_LIMIT,
+].join(' ');
 
 /**
  * 후속 작업 상태(2026-10-01 결정 19).
@@ -141,7 +157,7 @@ export default function DurableJobsClient() {
   return (
     <WorkListPage
       title="후속 작업 상태"
-      description="알림 전달·첨부 파일 삭제처럼 업무 처리 뒤에 이어지는 작업의 상태를 최신순으로 표시합니다. 여러 번 시도해도 실패한 작업은 다시 처리할 수 있습니다. 수신 주소를 지운 메일 발송은 다시 처리할 수 없어 메일 이력에서 새로 보내야 합니다."
+      description={DURABLE_JOBS_DESCRIPTION}
       breadcrumbItems={[{ label: '관리 센터' }, { label: '후속 작업 상태' }]}
       // 받은 값이 없거나 조회가 실패하면 총 건수는 0 이 아니라 '알 수 없음'이다.
       totalCount={error || data === undefined ? undefined : total}

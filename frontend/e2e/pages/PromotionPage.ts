@@ -75,7 +75,7 @@ export class PromotionPage {
         await this.page.getByRole('button', { name: /배너 등록|신규 배너 등록/i }).first().click();
 
         await this.page.getByPlaceholder(/배너 이름/i).fill(title);
-        await this.page.getByPlaceholder(/\/pages\//i).fill('https://egovframe.go.kr');
+        await this.page.getByRole('textbox', { name: '랜딩 페이지' }).fill('https://egovframe.go.kr');
         await this.page.locator('input[name="sortOrdr"]').fill('1'); // Use name selector
 
         await this.uploadImage('http-banner-e2e.png');

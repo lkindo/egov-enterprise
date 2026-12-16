@@ -46,7 +46,14 @@
       }
     ],
     "rbacMatrix": null,
-    "markerBlocks": [],
+    "markerBlocks": [
+      {
+        "file": "src/app/admin/system/durable-jobs/DurableJobsClient.tsx",
+        "blocks": 1,
+        "step": "잔존(후속 작업 화면의 메일 재처리 한계)",
+        "reason": "후속 작업 상태 화면이 수신 주소를 지운 메일 발송은 다시 처리할 수 없어 메일 이력에서 새로 보내야 한다고 밝힌다(ADR-0033). 메일이 없는 구성에서는 그 문장만 빠진다."
+      }
+    ],
     "commonCodeGroups": []
   },
   "dependsOn": [],
