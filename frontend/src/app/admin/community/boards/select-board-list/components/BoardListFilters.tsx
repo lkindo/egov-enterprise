@@ -176,11 +176,12 @@ export const BoardListFilters = ({
           </div>
 
           <div className="flex gap-2 w-full md:w-auto">
-             <Button type="button" variant="outline" size="lg" onClick={onReset} className="!h-[var(--filter-control-h)] px-6 gap-2 border-border font-bold rounded-lg" aria-label="필터 초기화">
+             {/* 색·호버는 다른 화면의 조회 막대(KeywordFilter)와 같은 버튼 변형이 정한다 — 높이만 이 막대의 입력 칸에 맞춘다. */}
+             <Button type="button" variant="outline" size="lg" onClick={onReset} className="!h-[var(--filter-control-h)] px-6" aria-label="필터 초기화">
                초기화
              </Button>
-             <Button type="submit" size="lg" className="flex-1 md:flex-none !h-[var(--filter-control-h)] px-10 gap-2 bg-surface-inverse border border-surface-inverse-border shadow-xl transition-colors font-bold text-surface-inverse-foreground hover:bg-primary hover:text-primary-foreground dark:bg-primary dark:border-primary dark:text-primary-foreground rounded-lg flex items-center leading-none" aria-label="검색 수행">
-               <Search className="w-4 h-4 shrink-0" /> 조회
+             <Button type="submit" size="lg" className="flex-1 md:flex-none !h-[var(--filter-control-h)] px-6">
+               <Search className="w-4 h-4 shrink-0" aria-hidden="true" /> 조회
              </Button>
           </div>
         </div>

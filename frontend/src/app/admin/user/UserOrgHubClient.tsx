@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
+import { use, useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, Network, UserMinus } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -338,6 +338,17 @@ export default function UserOrgHubClient({
     return () => cancelAnimationFrame(frame);
   }, [detailOpenSeq, isDeptTab, selectedItem]);
 
+  // 열린 사용자 상세는 Escape 로도 닫는다. 초점이 상세 안에 있거나, 넓은 화면에서 초점이 남는 그 상세를 연 행 단추에 있을 때만이다.
+  //   포털로 뜬 메뉴·대화상자의 Escape 는 React 트리로는 여기까지 올라오지만 DOM 으로는 상세 밖이라 닫지 않는다.
+  const handleDetailEscape = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || !selectedItem || isSaving) return;
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (!detailPaneRef.current?.contains(target) && target !== openedTriggerRef.current) return;
+    event.preventDefault();
+    handleCloseUserDetail();
+  };
+
   const handleCloseUserDetail = () => {
     if (isSaving) return;
     const trigger = openedTriggerRef.current;
@@ -454,7 +465,7 @@ export default function UserOrgHubClient({
       {isPolicies ? (
         <OrgPolicyPanel onNavigate={(href) => router.push(href)} />
       ) : (
-        <div className={cn(!isDeptTab && '@container')}>
+        <div className={cn(!isDeptTab && '@container')} onKeyDown={isDeptTab ? undefined : handleDetailEscape}>
           <MasterDetailLayout
             active={activeTab === 'DEPTS'} onSaveShortcut={handleSaveDeptHierarchy} saveShortcutDisabled={!hasDeptChanges || isSaving || isDeptModalOpen}
             className={cn(!isDeptTab && 'grid min-w-0 items-start gap-4', !isDeptTab && selectedItem && '@min-[60rem]:grid-cols-[minmax(0,1fr)_20rem]', isPending && 'opacity-60 pointer-events-none')}
