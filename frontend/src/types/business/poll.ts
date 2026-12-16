@@ -40,6 +40,7 @@ export interface OnlinePollItemVO {
 }
 
 export interface OnlinePollPartcptnVO {
+  version: number;
   pollSn: number;
   pollArtclSn: number; // 선택한 항목 일련번호
   frstRgtrId?: string; // 사용자ID

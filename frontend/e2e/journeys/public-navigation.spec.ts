@@ -250,6 +250,7 @@ test.describe('설문 응답 생명주기', () => {
                 expect(response.status()).toBe(200);
                 // 자유답을 미리 넣어 표시를 통과시키지 않는다. 실제 선택 ID만 서버에 제출한다.
                 expect(response.request().postDataJSON()).toEqual({
+                    srvyVersion: (await readData<Survey>(adminRequest, `${SURVEYS}/${surveyId}`)).version,
                     answers: selectedAnswers.map(({ srvyQstnSn, srvyArtclSn }) => ({ srvyQstnSn, srvyArtclSn })),
                 });
                 await expect(main.getByRole('button', { name: '제출 완료', exact: true })).toBeDisabled();

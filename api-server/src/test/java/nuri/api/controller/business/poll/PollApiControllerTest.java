@@ -124,15 +124,21 @@ class PollApiControllerTest extends ControllerTestSupport {
     @DisplayName("설문 참여(투표) 성공")
     void vote_Success() throws Exception {
         // Given
-        willDoNothing().given(pollService).vote(eq(1L), eq(11L), eq("testUser"));
+        willDoNothing().given(pollService).vote(eq(1L), eq(11L), eq("testUser"), eq(0));
  
         // When & Then
-        mockMvc.perform(post("/api/v1/polls/1/vote/11")
+        mockMvc.perform(post("/api/v1/polls/1/vote/11").param("version", "0")
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
     }
  
+    @Test
+    @WithMockCustomUser(username = "testUser", esntlId = "testUser")
+    void rejectVoteWithoutReadVersion() throws Exception {
+        mockMvc.perform(post("/api/v1/polls/1/vote/11")).andExpect(status().isBadRequest());
+    }
+
     @Test
     @DisplayName("설문 항목 목록 조회 성공")
     void getPollItems_Success() throws Exception {

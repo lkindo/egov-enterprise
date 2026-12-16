@@ -530,7 +530,7 @@ export async function main(arguments_ = process.argv.slice(2)) {
         const networkName = Object.keys(database.NetworkSettings.Networks ?? {})[0];
         const volume = JSON.parse(docker(['volume', 'inspect', `${environment.COMPOSE_PROJECT_NAME}-database`]))[0];
         const network = JSON.parse(docker(['network', 'inspect', networkName]))[0];
-        return assertOwnedComposeRuntime(database, apiContainer, volume, network, environment);
+        return assertOwnedComposeRuntime(database, apiContainer, volume, network, environment, Date.now(), root);
       };
       const runtime = verifyRuntime();
       manifest.databaseId = runtime.databaseId;

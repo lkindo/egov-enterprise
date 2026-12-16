@@ -956,18 +956,16 @@ function composePlanFixture() {
 }
 
 test('rendered CI Compose preflight validates the closed overlay before any service starts', () => {
-  const fixture = composePlanFixture();
-  assert.equal(validateComposePlan(fixture.plan, fixture.env, fixture.apiImage), true);
-  fixture.env.API_IMAGE_REF = 'egov-enterprise-api:e2e';
-  fixture.plan.services.api.image = fixture.env.API_IMAGE_REF;
-  assert.equal(validateComposePlan(fixture.plan, fixture.env, fixture.apiImage), true);
+  const { plan, env, apiImage } = composePlanFixture();
+  assert.equal(validateComposePlan(plan, env, apiImage), true);
+  plan.services.api.image = env.API_IMAGE_REF = 'egov-enterprise-api:e2e';
+  assert.equal(validateComposePlan(plan, env, apiImage), true);
   const source = readFileSync(new URL('./e2e-compose-preflight.mjs', import.meta.url), 'utf8');
-  const importedModule = readFileSync(new URL('./e2e-isolation.mjs', import.meta.url), 'utf8');
-  assert.doesNotMatch(importedModule, /import\.meta|node:url|node:child_process/);
+  assert.doesNotMatch(readFileSync(new URL('./e2e-isolation.mjs', import.meta.url), 'utf8'), /import\.meta|node:url|node:child_process/);
   assert.match(source, /COMPOSE_DISABLE_ENV_FILE: 'true'/);
   assert.match(source, /'compose', 'config', '--no-env-resolution', '--format', 'json', 'db', 'api'/);
   assert.match(source, /'image', 'inspect', '--', plan\.services\.api\.image/);
-  assert.match(source, /validateComposePlan\(plan, environment, apiImage\)/);
+  assert.match(source, /validateComposePlan\(plan, environment, apiImage, root\)/);
   assert.match(source, /stdio: \['ignore', 'pipe', 'pipe'\]/);
   assert.doesNotMatch(source, /console\.(?:log|error)\((?:plan|environment|error)/);
 });
@@ -1073,7 +1071,21 @@ test('the authorization rehearsal runs only on the V2 chain, stays off for a bas
   const multi = 'api-server/src/main/resources/db/migration';
   assert.equal(rehearsesAuthorizationContract(project({ [multi]: ['V2_0__baseline.sql', 'V2_98__expand.sql', 'V2_99__seed.sql', 'R__seed_demo.sql'] })), true);
   assert.equal(rehearsesAuthorizationContract(project({ [multi]: ['V1_0__baseline.sql', 'V1_1__seed_meta_standard.sql', 'R__seed_framework.sql'] })), false);
-  assert.equal(rehearsesAuthorizationContract(project({ 'src/main/resources/db/migration': ['V1_0__baseline.sql'] })), false, '단일모듈 배치');
+  const bundle = project({ 'src/main/resources/db/migration': ['V1_0__baseline.sql'] });
+  assert.equal(rehearsesAuthorizationContract(bundle), false, '단일모듈 배치');
+  const { plan, env, apiImage } = composePlanFixture();
+  const validate = () => validateComposePlan(plan, env, apiImage, bundle);
+  assert.throws(validate, /isolation verification failed/);
+  delete plan.services.api.environment.NURI_AUTHORIZATION_ISOLATED_CUTOVER;
+  assert.throws(validate, /isolation verification failed/);
+  delete plan.services.api.environment.NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK;
+  assert.equal(validate(), true);
+  assert.throws(() => validateComposePlan(plan, env, apiImage), /isolation verification failed/);
+  const runtime = composeFixture();
+  const inspect = () => assertOwnedComposeRuntime(runtime.db, runtime.api, runtime.volume, runtime.network, runtime.env, now, bundle);
+  assert.throws(inspect, /isolation verification failed/);
+  runtime.api.Config.Env = runtime.api.Config.Env.filter(entry => !entry.startsWith('NURI_AUTHORIZATION_'));
+  assert.doesNotThrow(inspect);
   // V2 체인에서 V2_99 가 사라지면 리허설을 조용히 끄지 않고 멈춘다. 둘 다 있어도 정할 수 없다.
   assert.throws(() => rehearsesAuthorizationContract(project({ [multi]: ['V2_0__baseline.sql', 'V2_98__expand.sql'] })), /정하지 못했다\(V2_99 없음, V1_0 기준선 없음\)/);
   assert.throws(() => rehearsesAuthorizationContract(project({ [multi]: ['V1_0__baseline.sql', 'V2_99__seed.sql'] })), /정하지 못했다\(V2_99 있음, V1_0 기준선 있음\)/);

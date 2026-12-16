@@ -149,12 +149,13 @@ export class SurveyPage {
     async voteByPollSn(pollSn: number): Promise<void> {
         // 동일출처 /api/v1 fetch 는 미들웨어가 HttpOnly 쿠키에서 Bearer 를 주입한다(수동 토큰 불요).
         // Get poll items
-        const items = await this.page.evaluate(async ({ pid }: { pid: number }) => {
-            const res = await fetch(`/api/v1/polls/${pid}/items`);
+        const poll = await this.page.evaluate(async ({ pid }: { pid: number }) => {
+            const res = await fetch(`/api/v1/polls/${pid}`);
             const json = await res.json();
             return json.data || [];
         }, { pid: pollSn });
 
+        const items = poll.pollArticles;
         if (!items || items.length === 0) {
             throw new Error(`voteByPollSn: no items found for poll ${pollSn}`);
         }
@@ -163,15 +164,15 @@ export class SurveyPage {
         console.log(`>>> Voting on poll ${pollSn}, item ${firstItemSn} (${items[0].pollArtclNm})`);
 
         // Cast vote via API
-        const voteResult = await this.page.evaluate(async ({ pid, iid }: { pid: number, iid: number }) => {
+        const voteResult = await this.page.evaluate(async ({ pid, iid, version }: { pid: number, iid: number, version: number }) => {
             // 앱의 axios 와 같이 이중 제출 CSRF 토큰을 쿠키에서 읽어 헤더로 싣는다(ADR-0038).
             const xsrf = document.cookie.split('; ').find((cookie) => cookie.startsWith('XSRF-TOKEN='))?.slice('XSRF-TOKEN='.length);
-            const res = await fetch(`/api/v1/polls/${pid}/vote/${iid}`, {
+            const res = await fetch(`/api/v1/polls/${pid}/vote/${iid}?version=${version}`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', ...(xsrf ? { 'X-XSRF-TOKEN': decodeURIComponent(xsrf) } : {}) }
             });
             return { ok: res.ok, status: res.status, body: await res.text() };
-        }, { pid: pollSn, iid: firstItemSn });
+        }, { pid: pollSn, iid: firstItemSn, version: poll.version });
 
         if (!voteResult.ok) {
             console.log(`>>> Vote API response: ${voteResult.status} - ${voteResult.body}`);

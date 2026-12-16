@@ -1929,11 +1929,8 @@
     {
       "dto": "nuri.business.service.survey.dto.SurveyResponseSubmitDto",
       "fields": [
-        {
-          "field": "answers",
-          "constraint": "NotEmpty",
-          "groups": []
-        }
+        { "field": "srvyVersion", "constraint": "NotNull", "groups": [] },
+        { "field": "answers", "constraint": "NotEmpty", "groups": [] }
       ]
     },
     {

@@ -8,6 +8,7 @@ public record SmsReceiptState(Stage stage, String attempt, String requestId, Str
         long createdAt, long nextPollAt, int polls, SmsGatewayResult.Reason reason) {
     public enum Stage { CLAIMED, ACCEPTED, UNKNOWN, DELIVERED, REJECTED }
     public static final String PREFIX = "egov-sms:v1|";
+    static final String UNSENT = PREFIX + "UNSENT";
     public static final String ACCEPTED_PATTERN = PREFIX + "ACCEPTED|%";
     public static final String CLAIMED_PATTERN = PREFIX + "CLAIMED|%";
     static final long CLAIM_TIMEOUT_MS = 120_000;
@@ -58,6 +59,19 @@ public record SmsReceiptState(Stage stage, String attempt, String requestId, Str
 
     public boolean implausibleTiming(long now) {
         return createdAt > now + 60_000L || nextPollAt > now + 360_000L;
+    }
+
+    SmsReceiptState interrupted(long now) {
+        if (expired(now)) return expired();
+        return new SmsReceiptState(Stage.UNKNOWN, attempt, null, null,
+                createdAt, nextPollAt, polls, SmsGatewayResult.Reason.INTERRUPTED);
+    }
+
+    /** An in-flight POST can still confirm its own interrupted claim before the original deadline. */
+    static boolean matchesResult(String expected, String current, long now) {
+        if (java.util.Objects.equals(expected, current)) return true;
+        return parse(expected).filter(state -> state.stage == Stage.CLAIMED && !state.expired(now))
+                .map(state -> state.interrupted(now).encode().equals(current)).orElse(false);
     }
 
     public SmsReceiptState expired() {
@@ -112,6 +126,7 @@ public record SmsReceiptState(Stage stage, String attempt, String requestId, Str
 
     /** Only human status reaches the API. Private correlation identities stay in the database. */
     public static String display(String resultCode, String value) {
+        if ("F".equals(resultCode) && UNSENT.equals(value)) return "발송 미시도 상태입니다. 관리자가 재처리할 수 있으니 직접 다시 보내기 전에 관리자에게 확인해 주세요.";
         var receipt = parse(value);
         if (receipt.isPresent()) {
             return switch (receipt.get().stage) {

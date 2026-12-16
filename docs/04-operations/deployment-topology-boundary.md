@@ -26,9 +26,9 @@
 
 ## 3. 한 설문의 동시 제출 상한
 
-설문 제출은 설문 행을 먼저 잠가 한 설문의 제출을 하나씩 처리한다([`findByIdForSubmission`](../../business-app/src/main/java/nuri/business/domain/survey/SurveyInfoRepository.java)). 중복 응답과 편집 중 제출을 막는 경계라 DB 에 있고, API 노드를 늘려도 한 설문의 처리량은 늘지 않는다. 잠금을 기다리는 요청은 DB 연결을 쥔 채 기다리므로, 한 설문에 제출이 몰리면 연결 풀이 차서 다른 API 도 연결을 기다린다.
+설문 제출은 설문 행을 먼저 잠가 한 설문의 제출을 하나씩 처리한다([`findByIdForSubmission`](../../business-app/src/main/java/nuri/business/domain/survey/SurveyInfoRepository.java)). 중복 응답과 편집 중 제출을 막는 경계라 DB 에 있고, API 노드를 늘려도 한 설문의 처리량은 늘지 않는다. 2026-12-16 사용자 승인으로 [제출 API](../../api-server/src/main/java/nuri/api/controller/foundation/controller/system/service/survey/SurveySubmissionApiController.java)는 노드마다 같은 설문 한 건만 서비스 트랜잭션에 진입시킨다. 나머지 요청은 DB 연결을 얻기 전에 최대 3초 기다린다. 시간 안에 진입하지 못하면 저장 없이 503을 반환한다. 다른 설문은 별도로 처리한다. 이 제한은 전체 응답 시간의 상한이 아니다.
 
-2026-12-03 격리 스택 실측(API 노드 1대, 연결 풀 20·대기 3초 기본값, 3문항 설문, 같은 순간 동시 제출, 두 번 반복):
+노드별 제한 적용 전 2026-12-03 격리 스택 실측(API 노드 1대, 연결 풀 20·대기 3초 기본값, 3문항 설문, 같은 순간 동시 제출, 두 번 반복):
 
 | 같은 설문 동시 제출 | 결과 | 성공 요청 p95 |
 |---|---|---|
@@ -37,7 +37,7 @@
 | 500건 | 18~33% 가 503(연결 풀 대기 3초 초과). 실패한 제출은 저장되지 않는다 | 4.2~4.6초 |
 | 200건을 설문 20개에 나눔 | 모두 성공 | 0.67~0.79초 |
 
-한 설문의 처리량은 초당 약 70~100건이었다. 한 설문에 초당 100건이 넘는 동시 제출이 예상되거나 운영에서 연결 풀 대기 초과가 보이면, 잠금 전에 제출 동시성을 제한하거나 응답자 단위 유일 제약으로 바꾸는 설계를 따로 승인받는다([`GAP-SURVEY-001`](../../.agent/memory/known-gaps.md)).
+한 설문의 처리량은 초당 약 70~100건이었다. 제한 적용 후에는 처리량·503 비율과 함께 다른 API의 연결 대기도 다시 측정한다([`GAP-SURVEY-001`](../../.agent/memory/known-gaps.md)).
 
 ## 4. 업로드 본문과 컨테이너 메모리
 

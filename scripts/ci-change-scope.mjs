@@ -510,7 +510,8 @@ function isMigration(file) {
 }
 
 function isFrontend(file) {
-  return matchesAny(file, FRONTEND) && !isDocumentationOnly(file);
+  return file === 'docs/02-architecture/work-screen-grammar-catalog.md'
+    || (matchesAny(file, FRONTEND) && !isDocumentationOnly(file));
 }
 
 function isKnown(file) {

@@ -53,7 +53,7 @@ describe('PollUserService generated contract', () => {
     await expect(pollUserService.updatePoll(poll)).resolves.toBeUndefined();
     await expect(pollUserService.deletePoll(4)).resolves.toBeUndefined();
     await expect(pollUserService.getPollItemList(4)).resolves.toEqual([item]);
-    await expect(pollUserService.participatePoll({ pollSn: 4, pollArtclSn: 8 }))
+    await expect(pollUserService.participatePoll({ version: 7, pollSn: 4, pollArtclSn: 8 }))
       .resolves.toBeUndefined();
 
     expect(client.getRaw).toHaveBeenNthCalledWith(1, 'polls', {
@@ -78,6 +78,7 @@ describe('PollUserService generated contract', () => {
     });
     expect(client.requestRaw).toHaveBeenNthCalledWith(4, {
       url: 'polls/4/vote/8',
+      params: { version: 7 },
       method: 'post',
     });
   });

@@ -203,7 +203,20 @@ fi
 
 # 전환 한 번은 앱(deploy.sh)과 edge 다시 만들기까지다. 어느 쪽이 실패해도 아래 되돌리기 분기로 간다 — edge 만 실패한 채 끝내면
 # 새 앱이 뜬 상태에서 진입점이 죽고 기록은 직전 가동본을 가리킨다.
-# 순서는 앱 먼저, edge 나중이다 — 이미지 받기·사전 검증·앱 전환이 실패하면 가동 중인 edge 를 건드리지 않는다.
+# 되돌릴 때 비정상·재시작·종료가 확인된 edge만 먼저 복구한다. deploy.sh가 전체 기동을 기다리므로 여기서 앱을 기다리지 않는다.
+if [ "$MODE" = restore ]; then
+    edge_id=$("${COMPOSE[@]}" ps -a -q edge) || fail "edge 컨테이너를 조회하지 못했습니다."
+    if [ -n "$edge_id" ]; then
+        edge_state=$(docker inspect "$edge_id" --format '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}}') || fail "edge 상태를 조회하지 못했습니다."
+        case "$edge_state" in
+            "running unhealthy"|"restarting "*|"exited "*)
+                "${COMPOSE[@]}" up -d --no-deps --force-recreate edge || fail "되돌릴 템플릿으로 edge 를 복구하지 못했습니다."
+                EDGE_CHANGED=0 ;;
+            "running healthy"|"running starting") ;; # 앱 사전 검증과 전환이 끝난 뒤에만 교체한다.
+            *) fail "edge 상태를 판정하지 못했습니다." ;;
+        esac
+    fi
+fi
 EDGE_RECREATED=0
 roll_out() {
     scripts/deploy.sh "$WORK/release-manifest.json" || return 1
