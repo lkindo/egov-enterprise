@@ -1551,4 +1551,131 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
     expect(await screen.findByText('등록된 부서가 없습니다. 부서 등록 단추로 첫 부서를 만듭니다.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '부서 등록' })).toBeInTheDocument();
   });
+
+  describe('상세 패널 구역 분리 · 닫기 · 스택 포커스 계약', () => {
+    it('권한에 따라 보안·권한이력·위험 구역을 생략하고, 잠금 안내에는 alert 역할을 두지 않는다', async () => {
+      vi.mocked(userAdminService.getUser).mockResolvedValue({ ...detailRecord, lckYn: 'Y' } as any);
+      auth.permissions = ['USER_READ'];
+      const view = renderHub();
+      fireEvent.click(await screen.findByText('row-user1'));
+
+      expect(await screen.findAllByText('로그인 잠김')).toHaveLength(1);
+      expect(screen.queryByText('계정의 로그인이 잠겨 있습니다.')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '잠금 해제' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { level: 3, name: '보안 · 세션' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { level: 3, name: '권한 · 이력' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { level: 3, name: '되돌릴 수 없는 작업' })).not.toBeInTheDocument();
+      view.unmount();
+
+      auth.permissions = ['USER_READ', 'USER_PASSWORD'];
+      const view2 = renderHub();
+      fireEvent.click(await screen.findByText('row-user1'));
+      expect(await screen.findByRole('heading', { level: 3, name: '보안 · 세션' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '비밀번호 초기화' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '강제 로그아웃' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { level: 3, name: '되돌릴 수 없는 작업' })).not.toBeInTheDocument();
+      view2.unmount();
+
+      auth.permissions = FULL_PERMISSIONS;
+      renderHub();
+      fireEvent.click(await screen.findByText('row-user1'));
+      expect(await screen.findByText('계정의 로그인이 잠겨 있습니다.')).toBeInTheDocument();
+      expect(screen.getAllByText('로그인 잠김')).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: '잠금 해제' })).toHaveLength(1);
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 3, name: '되돌릴 수 없는 작업' })).toBeInTheDocument();
+    });
+
+    it('권한·이력 이동 버튼은 정확한 접근 이름을 유지하고 설명은 aria-describedby 로 연결한다', async () => {
+      auth.permissions = [...FULL_PERMISSIONS, 'AUTHRT_AUDIT', 'LOGIN_LOG_READ'];
+      await selectFirstRow();
+
+      const assignBtn = await screen.findByRole('button', { name: '이 사용자 권한 배정' });
+      const historyBtn = screen.getByRole('button', { name: '권한 변경 이력' });
+      const loginLogBtn = screen.getByRole('button', { name: '로그인 이력' });
+      expect(assignBtn).toHaveAccessibleDescription('소속 권한 그룹을 확인하고 배정합니다.');
+      expect(historyBtn).toHaveAccessibleDescription('권한 변경 내역을 확인합니다.');
+      expect(loginLogBtn).toHaveAccessibleDescription('접속 시각과 실패 기록을 확인합니다.');
+    });
+
+    it('상세 닫기 버튼은 닫기 버튼에서 원래 행 버튼으로 포커스를 되돌리고, 쓰기 중에는 비활성화된다', async () => {
+      renderHub();
+      const rowBtn = await screen.findByText('row-user1');
+      rowBtn.focus();
+      fireEvent.click(rowBtn);
+
+      const closeBtn = await screen.findByRole('button', { name: '상세 닫기' });
+      expect(screen.getByRole('heading', { level: 2, name: '홍길동' })).toBeInTheDocument();
+
+      // 닫기 버튼으로 초점이 이동한 상태에서 닫아야 복귀 동작을 실제로 검증할 수 있다.
+      closeBtn.focus();
+      expect(closeBtn).toHaveFocus();
+      fireEvent.click(closeBtn);
+      await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: '홍길동' })).not.toBeInTheDocument());
+      await waitFor(() => expect(rowBtn).toHaveFocus());
+
+      const pending = deferred<void>();
+      mockConfirm.mockResolvedValue(true);
+      vi.mocked(userAdminService.deleteUser).mockReturnValueOnce(pending.promise as any);
+      fireEvent.click(rowBtn);
+      const deleteBtn = await screen.findByRole('button', { name: '사용자 삭제' });
+      fireEvent.click(deleteBtn);
+      await waitFor(() => expect(userAdminService.deleteUser).toHaveBeenCalledTimes(1));
+      expect(screen.getByRole('button', { name: '상세 닫기' })).toBeDisabled();
+
+      await act(async () => pending.reject(new Error('삭제 취소')));
+      await waitFor(() => expect(screen.getByRole('button', { name: '상세 닫기' })).toBeEnabled());
+    });
+
+    it('스택 배치에서는 상세 열기 시 상세 제목(h2)으로 포커스를 옮긴다', async () => {
+      renderHub();
+      const rowBtn = await screen.findByText('row-user1');
+      const tableRect = { top: 0, bottom: 300, height: 300, left: 0, right: 600, width: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      const detailRect = { top: 320, bottom: 720, height: 400, left: 0, right: 600, width: 600, x: 0, y: 320, toJSON: () => ({}) } as DOMRect;
+      const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.querySelector(':scope > [data-testid="standard-data-table"]')) return tableRect;
+        if (this.querySelector(':scope > section h2')) return detailRect;
+        return tableRect;
+      });
+
+      try {
+        fireEvent.click(rowBtn);
+        const heading = await screen.findByRole('heading', { level: 2, name: '홍길동' });
+        await waitFor(() => expect(heading).toHaveFocus());
+      } finally {
+        rectSpy.mockRestore();
+      }
+    });
+
+    it('스택 진입 직전 목록이 다시 조회돼 effect 가 재실행돼도 상세 제목(h2) 포커스 이동을 잃지 않는다', async () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      renderHub('USERS', queryClient);
+      const rowBtn = await screen.findByText('row-user1');
+      const tableRect = { top: 0, bottom: 300, height: 300, left: 0, right: 600, width: 600, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      const detailRect = { top: 320, bottom: 720, height: 400, left: 0, right: 600, width: 600, x: 0, y: 320, toJSON: () => ({}) } as DOMRect;
+      const rectSpy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        if (this.querySelector(':scope > [data-testid="standard-data-table"]')) return tableRect;
+        if (this.querySelector(':scope > section h2')) return detailRect;
+        return tableRect;
+      });
+
+      try {
+        fireEvent.click(rowBtn);
+        // 첫 rAF 가 돌기 전에 목록 재조회가 겹쳐 effect cleanup 이 일어나도, 다음 effect 에서 포커스가 이동해야 한다.
+        vi.mocked(userAdminService.getUserList).mockResolvedValueOnce({ ...listPage, list: [{ ...listRow }] } as any);
+        await act(async () => { await queryClient.invalidateQueries({ queryKey: userOrgKeys.users.all }); });
+        const heading = await screen.findByRole('heading', { level: 2, name: '홍길동' });
+        await waitFor(() => expect(heading).toHaveFocus());
+      } finally {
+        rectSpy.mockRestore();
+      }
+    });
+
+    it('부서 탭에는 상세 닫기 버튼을 두지 않는다', async () => {
+      renderHub('DEPTS');
+      fireEvent.click((await screen.findByText('기획부')).closest('button')!);
+      expect(await screen.findByRole('heading', { level: 2, name: '기획부' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '상세 닫기' })).not.toBeInTheDocument();
+    });
+  });
 });
