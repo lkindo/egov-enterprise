@@ -65,7 +65,7 @@ class OnlinePollItemIntegrityIntegrationTest {
 
     @Test
     void reorderedItemsPreserveVotesAndVotedTextCannotBeReplaced() {
-        service.vote(poll, first, "poll-voter");
+        service.vote(poll, first, "poll-voter", 0);
         service.updatePoll(update("첫째"));
         assertThat(jdbc.queryForObject("SELECT poll_artcl_sn FROM tb_onln_poll_rslt WHERE poll_sn=?", Long.class, poll)).isEqualTo(first);
         assertThat(jdbc.queryForObject("SELECT poll_artcl_nm FROM tb_onln_poll_artcl WHERE poll_artcl_sn=?", String.class, first)).isEqualTo("첫째");
@@ -105,7 +105,8 @@ class OnlinePollItemIntegrityIntegrationTest {
                     try {
                         return transaction(application, () -> act(!voteFirst));
                     } catch (BusinessException rejected) {
-                        assertThat(rejected.getErrorCode()).isEqualTo(CommonErrorCode.RESOURCE_IN_USE);
+                        assertThat(rejected.getErrorCode()).isEqualTo(voteFirst
+                                ? CommonErrorCode.RESOURCE_IN_USE : CommonErrorCode.CONCURRENT_MODIFICATION);
                         return "protected";
                     }
                 });
@@ -121,11 +122,12 @@ class OnlinePollItemIntegrityIntegrationTest {
                 release.countDown();
             }
             assertThat(leading.get(15, TimeUnit.SECONDS)).isEqualTo(voteFirst ? "voted" : "updated");
-            assertThat(following.get(15, TimeUnit.SECONDS)).isEqualTo(voteFirst ? "protected" : "voted");
+            assertThat(following.get(15, TimeUnit.SECONDS)).isEqualTo("protected");
         }
         assertThat(jdbc.queryForObject("SELECT poll_artcl_nm FROM tb_onln_poll_artcl WHERE poll_artcl_sn=?", String.class, first))
                 .isEqualTo(voteFirst ? "첫째" : "바뀐 첫째");
-        assertThat(jdbc.queryForObject("SELECT poll_artcl_sn FROM tb_onln_poll_rslt WHERE poll_sn=?", Long.class, poll)).isEqualTo(first);
+        assertThat(jdbc.queryForList("SELECT poll_artcl_sn FROM tb_onln_poll_rslt WHERE poll_sn=?", Long.class, poll))
+                .isEqualTo(voteFirst ? List.of(first) : List.of());
     }
 
     @Test
@@ -137,7 +139,7 @@ class OnlinePollItemIntegrityIntegrationTest {
             // 유일 제약에서 첫 트랜잭션을 기다려, 부모 잠금과 무관하게 막힌다. 투표자마다 따로 인증한다.
             var holding = executor.submit(() -> transaction("poll-voter-a-" + poll, () -> {
                 authenticate("poll-voter-a");
-                service.vote(poll, first, "poll-voter-a");
+                service.vote(poll, first, "poll-voter-a", 0);
                 voted.countDown();
                 try {
                     assertThat(release.await(20, TimeUnit.SECONDS)).isTrue();
@@ -154,7 +156,7 @@ class OnlinePollItemIntegrityIntegrationTest {
                 // The first vote's transaction is still open; an exclusive parent lock would block here.
                 var other = executor.submit(() -> transaction("poll-voter-b-" + poll, () -> {
                     authenticate("poll-voter-b");
-                    service.vote(poll, second, "poll-voter-b");
+                    service.vote(poll, second, "poll-voter-b", 0);
                     return "b";
                 }));
                 assertThat(other.get(10, TimeUnit.SECONDS)).isEqualTo("b");
@@ -168,7 +170,7 @@ class OnlinePollItemIntegrityIntegrationTest {
 
     private String act(boolean vote) {
         if (vote) {
-            service.vote(poll, first, "poll-voter");
+            service.vote(poll, first, "poll-voter", 0);
             return "voted";
         }
         service.updatePoll(update("바뀐 첫째"));

@@ -49,6 +49,16 @@ public class SmsDeliveryWorkHandler implements DurableWorkHandler {
                         intent.senderEsntlId())));
     }
 
+    @Override public void onTerminal(DurableWork work, boolean succeeded) {
+        if (succeeded) return;
+        Intent intent = JSON.readValue(work.payload(), Intent.class);
+        processor.finishExhausted(intent.transmissionId(), intent.senderEsntlId());
+    }
+
+    @Override public void onRetry(DurableWork work) {
+        processor.reopenUnsent(transmissionId(work));
+    }
+
     private static void await(java.util.concurrent.CompletableFuture<Void> delivery) {
         try {
             delivery.get();

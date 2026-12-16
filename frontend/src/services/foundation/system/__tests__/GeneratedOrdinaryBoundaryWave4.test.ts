@@ -210,6 +210,7 @@ describe('foundation ordinary generated boundary wave4', () => {
     client.requestRaw.mockResolvedValueOnce(success(55));
     const body = {
       rspnsNm: 'respondent',
+      srvyVersion: 0,
       answers: [{ srvyQstnSn: 1, srvyArtclSn: 2, rspdntAnsCn: 'answer' }],
     };
 

@@ -159,7 +159,7 @@ npm run regen -- --check \
   || { echo "❌ 낡은 생성물·해시 결속 — 'npm run regen' 으로 다시 만들고 diff 를 확인한 뒤 함께 커밋하세요(SAST 예외는 위 안내대로 재검토 뒤 결속)"; exit 1; }
 
 if [ -n "$CHANGED_FILES" ]; then
-  if [ "$SCOPE_DOCS_ONLY" = "true" ]; then
+  if [ "$SCOPE_DOCS_ONLY" = "true" ] && [ "$SCOPE_FRONTEND" = "false" ]; then
     run_operational_contracts
     echo "[pre-push] 📝 문서/비코드 변경만 감지됨 — 컴파일 및 하네스 검증 생략 (Fast-pass)"
     echo "  → 변경 파일:"

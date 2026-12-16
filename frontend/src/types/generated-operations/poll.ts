@@ -113,7 +113,7 @@ export const voteOperation = /*#__PURE__*/ (() => {
   requestRequired: false,
   multipartParts: null,
   pathSchema: z.object({ "pollSn": z.number().int(), "pollArtclSn": z.number().int() }).strict(),
-  querySchema: null,
+  querySchema: z.object({ "version": z.number().int() }).strict(),
   requestSchema: null,
   responseSchema: null,
   envelopeSchema: ApiResponseVoidResponseSchema,

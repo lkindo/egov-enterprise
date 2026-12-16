@@ -41,11 +41,40 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @DisplayName("SurveySubmissionApiController 테스트")
 class SurveySubmissionApiControllerTest extends ControllerTestSupport {
 
+    @Test
+    void waitsOutsideServiceOnlyForSameSurveyAndReleasesAfterFailure() throws Exception {
+        var api = new SurveySubmissionApiController(surveyResultService);
+        var started = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        var dto = new SurveyResponseSubmitDto(0, null, List.of());
+        given(surveyResultService.submitResponse(1L, dto)).willAnswer(call -> {
+            started.countDown();
+            if (!release.await(15, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("blocked");
+            throw new BusinessException(CommonErrorCode.INVALID_STATE);
+        }).willReturn(1);
+        given(surveyResultService.submitResponse(2L, dto)).willReturn(1);
+        try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = workers.submit(() -> api.submit(1L, dto));
+            try {
+                assertThat(started.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                assertThat(api.submit(2L, dto).getStatusCode().is2xxSuccessful()).isTrue();
+                org.assertj.core.api.Assertions.assertThatThrownBy(() -> api.submit(1L, dto))
+                        .isInstanceOfSatisfying(BusinessException.class,
+                                error -> assertThat(error.getErrorCode()).isEqualTo(CommonErrorCode.SERVER_OVERLOAD));
+                verify(surveyResultService).submitResponse(1L, dto);
+            } finally {
+                release.countDown();
+            }
+            org.assertj.core.api.Assertions.assertThatThrownBy(first::get).hasCauseInstanceOf(BusinessException.class);
+            assertThat(api.submit(1L, dto).getStatusCode().is2xxSuccessful()).isTrue();
+        }
+    }
+
     @MockitoBean
     private SurveyResultService surveyResultService;
 
     private static final String VALID_SUBMISSION = """
-            {"answers":[{"srvyQstnSn":1,"srvyArtclSn":2,"rspdntAnsCn":"매우 만족"}]}
+            {"srvyVersion":0,"answers":[{"srvyQstnSn":1,"srvyArtclSn":2,"rspdntAnsCn":"매우 만족"}]}
             """;
 
     @Test
@@ -74,6 +103,16 @@ class SurveySubmissionApiControllerTest extends ControllerTestSupport {
                 .andExpect(jsonPath("$.data").value(3));
     }
 
+    @Test
+    @WithMockCustomUser(username = "user01", esntlId = "user01")
+    void rejectSubmissionWithoutReadVersion() throws Exception {
+        mockMvc.perform(post("/api/v1/surveys/7/responses")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(VALID_SUBMISSION.replace("\"srvyVersion\":0,", "")))
+                .andExpect(status().isBadRequest());
+        verify(surveyResultService, never()).submitResponse(anyLong(), any());
+    }
+
     /**
      * 답변이 하나도 없는 제출은 서비스에 도달하면 안 된다 — 응답 행 0개짜리 참여 기록이 생겨
      * 통계의 분모만 늘리고 분자는 늘리지 않는다.
@@ -84,7 +123,7 @@ class SurveySubmissionApiControllerTest extends ControllerTestSupport {
     void submit_rejectsEmptyAnswers() throws Exception {
         mockMvc.perform(post("/api/v1/surveys/7/responses")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"answers\":[]}")
+                        .content("{\"srvyVersion\":0,\"answers\":[]}")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest());
 
@@ -98,7 +137,7 @@ class SurveySubmissionApiControllerTest extends ControllerTestSupport {
     void submit_rejectsNullAnswerItem() throws Exception {
         mockMvc.perform(post("/api/v1/surveys/7/responses")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"answers\":[null]}")
+                        .content("{\"srvyVersion\":0,\"answers\":[null]}")
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isBadRequest());
 

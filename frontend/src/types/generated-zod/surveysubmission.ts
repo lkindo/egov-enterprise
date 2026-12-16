@@ -15,6 +15,7 @@ export const AnswerSchema = /*#__PURE__*/ (() => z.object({
 export type Answer = z.infer<typeof AnswerSchema>;
 
 export const SurveyResponseSubmitDtoSchema = /*#__PURE__*/ (() => z.object({
+  srvyVersion: z.number().int().min(0),
   rspnsNm: z.string().min(0).max(100).optional(),
   answers: z.array(z.lazy(() => AnswerSchema)).min(1),
 }))();
@@ -58,11 +59,13 @@ export const AnswerResponseSchema = /*#__PURE__*/ (() => z.object({
 }))();
 
 export const SurveyResponseSubmitDtoRequestSchema = /*#__PURE__*/ (() => z.object({
+  srvyVersion: z.number().int().min(0),
   rspnsNm: z.string().min(0).max(100).optional(),
   answers: z.array(z.lazy(() => AnswerRequestSchema.strict())).min(1),
 }))();
 
 export const SurveyResponseSubmitDtoResponseSchema = /*#__PURE__*/ (() => z.object({
+  srvyVersion: z.number().int().min(0),
   rspnsNm: z.string().min(0).max(100).optional().nullable(),
   answers: z.array(z.lazy(() => AnswerResponseSchema)).min(1),
 }))();

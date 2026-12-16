@@ -20,6 +20,7 @@ import { useTodayStorageYmd } from '@/lib/hooks/use-today-ymd';
 import { getPollStatus, POLL_STATUS_LABEL, isPollActive } from '@/lib/poll-status';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { surveyKeys } from '@/queries/survey-keys';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 
@@ -205,13 +206,31 @@ export default function OnlinePollParticipateClient() {
 
     setIsVoting(true);
     try {
+      // 목록을 열 때의 버전을 유지한다. 그 뒤 선택지나 제목을 바꿨으면 서버가 재선택을 요구한다.
+      if (selectedPoll.version == null) {
+        toast.error('투표 버전을 확인하지 못했습니다. 목록을 새로고침해 주세요.');
+        setIsVoting(false);
+        return;
+      }
       await pollUserService.participatePoll({
+        version: selectedPoll.version,
         pollSn: selectedPoll.pollSn!,
         pollArtclSn: selectedItemSn
       });
     } catch (error: unknown) {
       if (lifecycle !== lifecycleRef.current) return;
       setIsVoting(false);
+      if (isConflictError(error)) {
+        if (selectionRequestId === selectionRequestRef.current) {
+          selectedPollSnRef.current = undefined;
+          setSelectedItemSn(null);
+          setSelectedPoll(null);
+          setViewMode('list');
+          toast.error('투표가 변경되었습니다. 최신 내용을 확인하고 다시 선택해 주세요.');
+        }
+        void pollListQuery.refetch();
+        return;
+      }
       const msg = (error && typeof error === 'object' && 'response' in error)
         ? (error as { response?: { data?: { message?: string } } }).response?.data?.message || '투표 처리 중 오류가 발생했습니다.'
         : '투표 처리 중 오류가 발생했습니다.';

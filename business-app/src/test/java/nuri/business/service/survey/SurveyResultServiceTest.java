@@ -82,6 +82,7 @@ class SurveyResultServiceTest {
         SurveyInfo survey = SurveyInfo.builder()
                 .srvySn(201L).srvyTtl("만족도 조사").srvyTmpltSn(101L)
                 .srvyBgngYmd(bgng).srvyEndYmd(end).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(survey, "version", 0);
         survey.changeRelease(true);
         return survey;
     }
@@ -93,9 +94,22 @@ class SurveyResultServiceTest {
                 .srvyBgngYmd("20000101").srvyEndYmd("29991231").build();
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(draft));
 
-        assertThatThrownBy(() -> service.submitResponse(201L, new SurveyResponseSubmitDto(null, java.util.List.of())))
+        assertThatThrownBy(() -> service.submitResponse(201L, new SurveyResponseSubmitDto(0, null, java.util.List.of())))
                 .isInstanceOf(BusinessException.class)
                 .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.RESOURCE_NOT_FOUND);
+    }
+
+    @Test
+    void submitResponse_rejectsAnswersToAnOlderQuestionSetBeforeSaving() {
+        var current = openSurvey();
+        org.springframework.test.util.ReflectionTestUtils.setField(current, "version", 4);
+        given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(current));
+        var opened = new SurveyResponseSubmitDto(3, null, java.util.List.of(
+                new SurveyResponseSubmitDto.Answer(1L, 2L, null, null)));
+        assertThatThrownBy(() -> service.submitResponse(201L, opened))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", nuri.foundation.core.exception.CommonErrorCode.CONCURRENT_MODIFICATION);
+        org.mockito.Mockito.verifyNoInteractions(resultRepository);
     }
 
     private static SurveyResultRepository.QuestionRespondentCount respondents(Long qstnSn, long cnt) {
@@ -461,7 +475,7 @@ class SurveyResultServiceTest {
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "예")));
 
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto("홍길동",
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동",
                 List.of(new SurveyResponseSubmitDto.Answer(999L, 401L, "예", null)));
 
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
@@ -486,7 +500,7 @@ class SurveyResultServiceTest {
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "예"), article(402L, 302L, "예")));
 
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto("홍길동",
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동",
                 List.of(new SurveyResponseSubmitDto.Answer(301L, 402L, null, null)));
 
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
@@ -506,7 +520,7 @@ class SurveyResultServiceTest {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
         given(resultRepository.existsBySrvySnAndFrstRgtrId(201L, "user1")).willReturn(true);
 
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto("홍길동",
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동",
                 List.of(new SurveyResponseSubmitDto.Answer(301L, 401L, null, null)));
 
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
@@ -525,7 +539,7 @@ class SurveyResultServiceTest {
     void submitRequiresLogin() {
         given(infoRepository.findByIdForSubmission(201L)).willReturn(java.util.Optional.of(openSurvey()));
 
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto("홍길동",
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동",
                 List.of(new SurveyResponseSubmitDto.Answer(301L, 401L, null, null)));
 
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
@@ -549,7 +563,7 @@ class SurveyResultServiceTest {
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "예"), article(402L, 302L, "아니오")));
 
-        SurveyResponseSubmitDto partial = new SurveyResponseSubmitDto("홍길동",
+        SurveyResponseSubmitDto partial = new SurveyResponseSubmitDto(0, "홍길동",
                 List.of(new SurveyResponseSubmitDto.Answer(301L, 401L, null, null)));
 
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
@@ -581,7 +595,7 @@ class SurveyResultServiceTest {
                     .thenReturn(java.util.Optional.of("user1"));
 
             for (String blank : new String[] {null, "", "   "}) {
-                SurveyResponseSubmitDto empty = new SurveyResponseSubmitDto(null, List.of(
+                SurveyResponseSubmitDto empty = new SurveyResponseSubmitDto(0, null, List.of(
                         new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
                         new SurveyResponseSubmitDto.Answer(302L, 402L, blank, null)));
                 assertThatThrownBy(() -> service.submitResponse(201L, empty))
@@ -591,7 +605,7 @@ class SurveyResultServiceTest {
             }
             verify(resultRepository, never()).saveAll(any());
 
-            service.submitResponse(201L, new SurveyResponseSubmitDto(null, List.of(
+            service.submitResponse(201L, new SurveyResponseSubmitDto(0, null, List.of(
                     new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
                     new SurveyResponseSubmitDto.Answer(302L, 402L, "회의를 줄였으면 합니다", null))));
         }
@@ -617,7 +631,7 @@ class SurveyResultServiceTest {
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "예"), article(402L, 302L, "아니오")));
 
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto("홍길동", List.of(
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동", List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
                 new SurveyResponseSubmitDto.Answer(302L, 402L, null, null)));
 
@@ -648,7 +662,7 @@ class SurveyResultServiceTest {
         given(questionRepository.findBySrvySnOrderByQstnSnAsc(201L)).willReturn(List.of(question(301L, "질문", "1")));
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "예")));
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto("사칭한 이름",
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "사칭한 이름",
                 List.of(new SurveyResponseSubmitDto.Answer(301L, 401L, null, null)));
 
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
@@ -680,7 +694,7 @@ class SurveyResultServiceTest {
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "항목1"), article(402L, 301L, "항목2")));
 
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto("홍길동", List.of(
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동", List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
                 new SurveyResponseSubmitDto.Answer(301L, 402L, null, null)));
 
@@ -708,7 +722,7 @@ class SurveyResultServiceTest {
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "항목1")));
 
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto("홍길동", List.of(
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동", List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
                 new SurveyResponseSubmitDto.Answer(301L, 401L, null, null)));
 
@@ -737,7 +751,7 @@ class SurveyResultServiceTest {
         given(articleRepository.findBySrvyQstnSnInOrderBySrvyQstnSnAscArtclSnAscSrvyArtclSnAsc(any()))
                 .willReturn(List.of(article(401L, 301L, "항목1"), article(402L, 301L, "항목2")));
 
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto("홍길동", List.of(
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, "홍길동", List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 401L, null, null),
                 new SurveyResponseSubmitDto.Answer(301L, 402L, null, null)));
 
@@ -770,7 +784,7 @@ class SurveyResultServiceTest {
     private void assertRejected(String expected, SurveyResponseSubmitDto.Answer... answers) {
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
             mocked.when(nuri.business.security.util.SecurityUtil::getCurrentLoginId).thenReturn(java.util.Optional.of("user1"));
-            assertThatThrownBy(() -> service.submitResponse(201L, new SurveyResponseSubmitDto(null, List.of(answers))))
+            assertThatThrownBy(() -> service.submitResponse(201L, new SurveyResponseSubmitDto(0, null, List.of(answers))))
                     .isInstanceOf(BusinessException.class).hasMessageContaining(expected);
         }
         verify(resultRepository, never()).saveAll(any());
@@ -781,7 +795,7 @@ class SurveyResultServiceTest {
     void choiceQuestionDropsWrittenAnswer() {
         choiceAndFreeText();
         // 옛 호출자는 고른 항목과 함께 글 칸을 채워 보낸다(원본의 실제 DB 시험 고정물도 같다) — 거부하지 않고 고른 항목만 남긴다.
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(null, List.of(
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, null, List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 401L, "임의 글", null),
                 new SurveyResponseSubmitDto.Answer(302L, 403L, "회의를 줄였으면 합니다", null)));
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
@@ -814,7 +828,7 @@ class SurveyResultServiceTest {
     @DisplayName("[2026-11-14] 화면이 보내는 형태(기타 항목의 기타 답, 주관식의 글 답)는 그대로 저장한다")
     void screenShapedAnswersAreSaved() {
         choiceAndFreeText();
-        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(null, List.of(
+        SurveyResponseSubmitDto dto = new SurveyResponseSubmitDto(0, null, List.of(
                 new SurveyResponseSubmitDto.Answer(301L, 402L, null, "저녁"),
                 new SurveyResponseSubmitDto.Answer(302L, 403L, "회의를 줄였으면 합니다", null)));
         try (var mocked = org.mockito.Mockito.mockStatic(nuri.business.security.util.SecurityUtil.class)) {
@@ -834,7 +848,7 @@ class SurveyResultServiceTest {
     // 투표(OnlinePollService.vote)는 막고 있었다. 오늘 날짜에 의존하지 않도록 경계를 멀리 둔다.
 
     private static SurveyResponseSubmitDto oneAnswer() {
-        return new SurveyResponseSubmitDto("홍길동",
+        return new SurveyResponseSubmitDto(0, "홍길동",
                 List.of(new SurveyResponseSubmitDto.Answer(301L, 401L, null, null)));
     }
 

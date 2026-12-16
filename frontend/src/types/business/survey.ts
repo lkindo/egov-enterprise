@@ -48,6 +48,7 @@ export interface SurveyQuestion {
  * 주관식은 '기타' 성격의 단일 항목을 두고 그 ID 를 보낸다(서버 DTO 주석).
  */
 export interface SurveyResponseSubmit {
+  srvyVersion: number;
   rspnsNm?: string;
   answers: {
     srvyQstnSn: number;

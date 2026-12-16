@@ -196,6 +196,7 @@ class SurveySubmissionConcurrencyIntegrationTest {
         var release = new CountDownLatch(1);
         var firstPid = new AtomicInteger();
         String secondApplication = "survey-submit-after-edit-" + survey;
+        SurveyResponseSubmitDto opened = answers(false);
         try (var executor = Executors.newFixedThreadPool(2)) {
             var mutation = executor.submit(() -> heldAction("survey-edit-leading-" + survey,
                     () -> edit(edit), applied, release, firstPid));
@@ -203,7 +204,7 @@ class SurveySubmissionConcurrencyIntegrationTest {
             try {
                 awaitApplied(applied, mutation, "선행 편집이 검증과 변경을 완료");
                 submission = executor.submit(() -> transactionAction(secondApplication, () -> {
-                    assertThat(service.submitResponse(survey, answers(false))).isEqualTo(2);
+                    assertThat(service.submitResponse(survey, opened)).isEqualTo(2);
                     return "saved";
                 }));
                 assertWaitingOnSurvey(secondApplication, firstPid.get());
@@ -212,15 +213,12 @@ class SurveySubmissionConcurrencyIntegrationTest {
             }
             assertThat(mutation.get(20, TimeUnit.SECONDS)).isEqualTo("edited");
             assertThat(submission.get(20, TimeUnit.SECONDS)).isEqualTo(switch (edit) {
-                case QUESTION_DELETE, ARTICLE_DELETE -> "rejected:INVALID_INPUT_VALUE";
                 case UNPUBLISH, SURVEY_DELETE -> "rejected:RESOURCE_NOT_FOUND";
-                default -> "saved";
+                default -> "rejected:CONCURRENT_MODIFICATION";
             });
         }
-        boolean rejected = edit == Edit.QUESTION_DELETE || edit == Edit.ARTICLE_DELETE
-                || edit == Edit.UNPUBLISH || edit == Edit.SURVEY_DELETE;
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_srvy_rslt WHERE srvy_sn=?", Integer.class, survey))
-                .isEqualTo(rejected ? 0 : 2);
+                .isZero();
         if (edit == Edit.QUESTION_TEXT) {
             assertThat(jdbc.queryForObject("SELECT qstn_cn FROM tb_srvy_qstn WHERE srvy_qstn_sn=?", String.class, firstQuestion))
                     .isEqualTo("수정 문항");
@@ -604,7 +602,7 @@ class SurveySubmissionConcurrencyIntegrationTest {
         String other = cancellationUser("B");
         jdbc.update("UPDATE tb_srvy_qstn SET max_chc_cnt=2 WHERE srvy_qstn_sn=?", firstQuestion);
         authenticate(author);
-        assertThat(service.submitResponse(survey, new SurveyResponseSubmitDto("표시명", List.of(
+        assertThat(service.submitResponse(survey, new SurveyResponseSubmitDto(surveyVersion(), "표시명", List.of(
                 new SurveyResponseSubmitDto.Answer(firstQuestion, firstArticle, null, null),
                 new SurveyResponseSubmitDto.Answer(firstQuestion, secondArticle, null, null),
                 new SurveyResponseSubmitDto.Answer(secondQuestion, thirdArticle, null, null))))).isEqualTo(3);
@@ -782,7 +780,7 @@ class SurveySubmissionConcurrencyIntegrationTest {
     }
 
     private SurveyResponseSubmitDto answers(boolean alternative) {
-        return new SurveyResponseSubmitDto("검증 응답자", List.of(
+        return new SurveyResponseSubmitDto(surveyVersion(), "검증 응답자", List.of(
                 new SurveyResponseSubmitDto.Answer(firstQuestion, alternative ? secondArticle : firstArticle, "답변", null),
                 new SurveyResponseSubmitDto.Answer(secondQuestion, alternative ? fourthArticle : thirdArticle, "답변", null)));
     }

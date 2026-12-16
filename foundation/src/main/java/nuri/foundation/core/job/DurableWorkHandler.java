@@ -17,6 +17,9 @@ public interface DurableWorkHandler {
     /** Called in the terminal state transaction, after the current attempt is fenced. No external I/O. */
     default void onTerminal(DurableWork work, boolean succeeded) {}
 
+    /** Called under the job lock in the audited operator retry transaction. No external I/O. */
+    default void onRetry(DurableWork work) {}
+
     /** Sensitive snapshots are retained only while delivery can still be resumed. */
     default boolean discardPayloadOnCompletion() { return false; }
 }
