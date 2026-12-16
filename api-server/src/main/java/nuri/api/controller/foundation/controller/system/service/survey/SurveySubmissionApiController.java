@@ -7,6 +7,8 @@ import lombok.RequiredArgsConstructor;
 import nuri.business.service.survey.SurveyResultService;
 import nuri.business.service.survey.dto.SurveyResponseSubmitDto;
 import nuri.business.service.survey.dto.SurveyStatsDto;
+import nuri.foundation.core.exception.BusinessException;
+import nuri.foundation.core.exception.CommonErrorCode;
 import nuri.foundation.core.response.ApiResponse;
 import nuri.api.support.XlsxExport;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +16,9 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 설문 참여 API — 응답 제출과 결과 통계.
@@ -37,6 +42,13 @@ import java.util.List;
 public class SurveySubmissionApiController {
 
     private final SurveyResultService surveyResultService;
+    private final ConcurrentHashMap<Long, SubmissionQueue> submissions = new ConcurrentHashMap<>();
+
+    // references는 compute 안에서만 바꾼다. 대기자도 세야 같은 설문에 두 잠금이 생기지 않는다.
+    private static final class SubmissionQueue {
+        final ReentrantLock lock = new ReentrantLock(true);
+        int references;
+    }
 
     @Operation(summary = "설문 결과 통계",
             description = "문항 × 항목 단위의 평면 분포를 반환한다. 응답이 0건인 항목도 0% 행으로 포함한다.")
@@ -75,12 +87,29 @@ public class SurveySubmissionApiController {
     }
 
     @Operation(summary = "설문 응답 제출",
-            description = "답변 N건이 응답 행 N개가 된다. 같은 사용자의 재제출은 거부한다.")
+            description = "문항 조회 시 받은 srvyVersion이 다르면 409입니다. 같은 사용자의 재제출은 거부합니다.")
     @PostMapping("/responses")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.foundation.controller.system.service.survey.SurveySubmissionApiController#submit')")
     public ResponseEntity<ApiResponse<Integer>> submit(
             @PathVariable Long srvySn,
             @Valid @RequestBody SurveyResponseSubmitDto dto) {
-        return ResponseEntity.ok(ApiResponse.success(surveyResultService.submitResponse(srvySn, dto)));
+        // 서비스 트랜잭션 전에 기다린다. 노드 간 직렬화와 버전 확인은 DB 행 잠금이 맡는다.
+        SubmissionQueue queue = submissions.compute(srvySn, (key, existing) -> {
+            SubmissionQueue current = existing == null ? new SubmissionQueue() : existing;
+            current.references++;
+            return current;
+        });
+        boolean acquired = false;
+        try {
+            acquired = queue.lock.tryLock(3, TimeUnit.SECONDS);
+            if (!acquired) throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD);
+            return ResponseEntity.ok(ApiResponse.success(surveyResultService.submitResponse(srvySn, dto)));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(CommonErrorCode.SERVER_OVERLOAD);
+        } finally {
+            if (acquired) queue.lock.unlock();
+            submissions.compute(srvySn, (key, current) -> --current.references == 0 ? null : current);
+        }
     }
 }

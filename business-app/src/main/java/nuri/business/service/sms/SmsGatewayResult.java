@@ -7,7 +7,7 @@ public record SmsGatewayResult(State state, String requestId, String messageId, 
     public enum State { PENDING, DELIVERED, REJECTED, UNKNOWN }
     public enum Reason {
         ACCEPTED, DELIVERED, PROVIDER_REJECTED, UNCONFIGURED, INVALID_REQUEST,
-        UNCONFIRMED, LOOKUP_PENDING, LOOKUP_FAILED, EXPIRED
+        UNCONFIRMED, INTERRUPTED, LOOKUP_PENDING, LOOKUP_FAILED, EXPIRED
     }
 
     public SmsGatewayResult {

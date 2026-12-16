@@ -1433,7 +1433,7 @@ export interface paths {
         put?: never;
         /**
          * 설문 응답 제출
-         * @description 답변 N건이 응답 행 N개가 된다. 같은 사용자의 재제출은 거부한다.
+         * @description 문항 조회 시 받은 srvyVersion이 다르면 409입니다. 같은 사용자의 재제출은 거부합니다.
          */
         post: operations["submit"];
         delete?: never;
@@ -1519,7 +1519,7 @@ export interface paths {
         put?: never;
         /**
          * 설문 참여(투표)
-         * @description 특정 설문 항목에 투표합니다.
+         * @description 조회한 투표 버전이 다르면 409입니다.
          */
         post: operations["vote"];
         delete?: never;
@@ -7926,6 +7926,11 @@ export interface components {
         };
         /** @description 설문 응답 제출 요청 */
         SurveyResponseSubmitDto: {
+            /**
+             * Format: int32
+             * @description 응답자가 열람한 문항 목록의 설문 버전
+             */
+            srvyVersion: number;
             /**
              * @description 응답자명
              * @example 홍길동
@@ -24424,7 +24429,9 @@ export interface operations {
     };
     vote: {
         parameters: {
-            query?: never;
+            query: {
+                version: number;
+            };
             header?: never;
             path: {
                 pollSn: number;

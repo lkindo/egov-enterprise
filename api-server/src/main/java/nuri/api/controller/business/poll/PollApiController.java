@@ -75,18 +75,19 @@ public class PollApiController {
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 
-    @Operation(summary = "설문 참여(투표)", description = "특정 설문 항목에 투표합니다.")
+    @Operation(summary = "설문 참여(투표)", description = "조회한 투표 버전이 다르면 409입니다.")
     @PostMapping("/{pollSn}/vote/{pollArtclSn}")
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.poll.PollApiController#vote')")
     public ResponseEntity<ApiResponse<Void>> vote(
             @PathVariable Long pollSn,
-            @PathVariable Long pollArtclSn) {
+            @PathVariable Long pollArtclSn,
+            @RequestParam Integer version) {
         // 투표자 식별은 loginId 로 한다. 감사 컬럼 frst_rgtr_id(=loginId)·이중투표 유니크 제약과
         // 동일한 식별자여야 하므로 getUsername()(=esntlId) 이 아니라 getCurrentLoginId() 를 쓴다.
         String loginId = nuri.business.security.util.SecurityUtil.getCurrentLoginId()
                 .orElseThrow(() -> new nuri.foundation.core.exception.BusinessException(
                         nuri.foundation.core.exception.CommonErrorCode.UNAUTHORIZED, "로그인이 필요합니다."));
-        pollService.vote(pollSn, pollArtclSn, loginId);
+        pollService.vote(pollSn, pollArtclSn, loginId, version);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

@@ -356,10 +356,12 @@ public class OnlinePollService {
     }
 
     @Transactional
-    public void vote(Long pollSn, Long pollArtclSn, String userId) {
+    public void vote(Long pollSn, Long pollArtclSn, String userId, Integer version) {
         OnlinePollManage poll = pollManageRepository.findByIdForShare(pollSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND, "투표를 찾을 수 없습니다."));
 
+        // 편집과 같은 행을 잠근 뒤 대조해야 선택지 이름이 바뀐 표를 막을 수 있다.
+        nuri.foundation.core.util.EntityVersions.assertCurrent(version, poll.getVersion());
         // 참여 화면이 '투표'라 오류도 '투표'라 부른다('설문'이라 하면 문항형 설문조사와 헷갈린다).
         if ("Y".equals(poll.getPollDsuseYn())) {
             throw new BusinessException(CommonErrorCode.INVALID_INPUT_VALUE, "종료되었거나 폐기된 투표입니다.");

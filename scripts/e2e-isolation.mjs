@@ -38,7 +38,8 @@ export function assertCiProject(environment) {
   return project;
 }
 
-function assertIsolatedDatasource(dbEnv, apiEnv, api) {
+function assertIsolatedDatasource(dbEnv, apiEnv, api, root) {
+  const rehearsal = rehearsesAuthorizationContract(root);
   let application;
   try { application = JSON.parse(apiEnv.SPRING_APPLICATION_JSON); } catch { throw failure(); }
   const assertUnambiguousKeys = value => {
@@ -55,8 +56,8 @@ function assertIsolatedDatasource(dbEnv, apiEnv, api) {
   const databaseUrl = 'jdbc:postgresql://db:5432/authz_e2e';
   if (dbEnv.POSTGRES_DB !== 'authz_e2e' || dbEnv.POSTGRES_USER !== 'egov' || !dbEnv.POSTGRES_PASSWORD
       || apiEnv.SPRING_PROFILES_ACTIVE !== 'e2e'
-      || apiEnv.NURI_AUTHORIZATION_ISOLATED_CUTOVER !== 'true'
-      || apiEnv.NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK !== 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE'
+      || apiEnv.NURI_AUTHORIZATION_ISOLATED_CUTOVER !== (rehearsal ? 'true' : undefined)
+      || apiEnv.NURI_AUTHORIZATION_DISPOSABLE_DATABASE_ACK !== (rehearsal ? 'CONFIRMED_DISPOSABLE_AUTHZ_DATABASE' : undefined)
       || datasource?.url !== databaseUrl || datasource?.['jdbc-url'] !== databaseUrl
       || datasource?.hikari?.['jdbc-url'] !== databaseUrl
       || datasource?.username !== dbEnv.POSTGRES_USER || datasource?.password !== dbEnv.POSTGRES_PASSWORD
@@ -115,7 +116,7 @@ function mergedImageEnvironment(image, overrides) {
 }
 
 /** Inspect the rendered plan and actual API image before startup can perform application writes. */
-export function validateComposePlan(plan, environment, apiImage) {
+export function validateComposePlan(plan, environment, apiImage, root = process.cwd()) {
   const project = assertCiProject(environment);
   const db = plan?.services?.db;
   const api = plan?.services?.api;
@@ -147,7 +148,7 @@ export function validateComposePlan(plan, environment, apiImage) {
   assertIsolatedDatasource(db.environment ?? {}, mergedImageEnvironment(apiImage, api.environment ?? {}), {
     // Compose launcher/host overrides are forbidden above; inspect the image defaults before startup.
     Config: apiImage.Config, HostConfig: { ExtraHosts: [] },
-  });
+  }, root);
   return true;
 }
 
@@ -218,7 +219,7 @@ export function assertOwnedVendorDatabase(container, manifest, expected) {
   return bindings[0].HostPort;
 }
 
-export function assertOwnedComposeRuntime(database, api, volume, network, environment, now = Date.now()) {
+export function assertOwnedComposeRuntime(database, api, volume, network, environment, now = Date.now(), root = process.cwd()) {
   const project = assertCiProject(environment);
   for (const [container, service] of [[database, 'db'], [api, 'api']]) {
     const createdAt = Date.parse(container?.Created);
@@ -229,9 +230,7 @@ export function assertOwnedComposeRuntime(database, api, volume, network, enviro
   const toEnvironment = container => Object.fromEntries(container.Config.Env.map(value => {
     const index = value.indexOf('='); return [value.slice(0, index), value.slice(index + 1)];
   }));
-  const dbEnv = toEnvironment(database);
-  const apiEnv = toEnvironment(api);
-  assertIsolatedDatasource(dbEnv, apiEnv, api);
+  assertIsolatedDatasource(toEnvironment(database), toEnvironment(api), api, root);
   const databaseMounts = database.Mounts ?? [];
   if (databaseMounts.length !== 1 || databaseMounts[0].Type !== 'volume'
       || databaseMounts[0].Destination !== '/var/lib/postgresql/data'
@@ -270,12 +269,7 @@ export async function assertIsolatedTarget(environment = process.env) {
 const rehearsalFailure = message => new Error(`Isolated E2E: ${message}`);
 const MIGRATION_DIRECTORIES = Object.freeze(['api-server/src/main/resources/db/migration', 'src/main/resources/db/migration']);
 
-/**
- * 권한 전환 리허설(IsolatedAuthorizationRehearsalConfig)은 V2 체인의 Contract 를 target 2.99 로 일회용 DB 에서 재연한다. 재사용 생성물은 V2 체인 대신
- * 전환을 마친 기준선 번들(V1_0)로 시작해 그 버전이 없다 — 리허설을 켜면 'No migration with a target version 2.99' 로 기동이 멈췄다(GAP-COMPOSE-003).
- * 그런 프로젝트는 리허설 없이 띄운다. 권한 스키마 경계 검사(AuthorizationSchemaBarrierConfig)는 일반 기동에서 그대로 돈다. 둘 중 하나로 정해지지
- * 않으면 멈춘다 — V2 체인에서 V2_99 가 사라졌을 때 리허설이 조용히 꺼지지 않게 한다.
- */
+/** V2_99 체인만 target 2.99를 재연한다. V1_0 번들은 전환을 이미 마쳤고 두 배치 모두 일반 권한 스키마 검사를 거친다. */
 export function rehearsesAuthorizationContract(projectRoot) {
   const directories = MIGRATION_DIRECTORIES.map(relative => path.join(projectRoot, relative)).filter(candidate => existsSync(candidate));
   if (!directories.length) throw rehearsalFailure('Flyway 마이그레이션 폴더를 찾지 못했다.');

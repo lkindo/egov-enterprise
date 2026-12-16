@@ -137,7 +137,7 @@ describe('SMS 발송 건별 결과 수', () => {
       render(<SmsAdminClient initialSmsList={null} />);
       const summary = (text: string) => screen.getAllByText((_content, element) => element?.tagName === 'SPAN'
         && element.parentElement?.tagName !== 'SPAN' && element.textContent === text);
-      expect(summary('4명 · 완료 2 · 실패 1 · 대기 1').length).toBeGreaterThan(0);
+      expect(summary('4명 · 완료 2 · 실패 1 · 대기·미확정 1').length).toBeGreaterThan(0);
       expect(screen.getAllByText('· 실패 1', { exact: false })[0]).toHaveClass('text-destructive-emphasis');
       expect(summary('3명 · 완료 3').length).toBeGreaterThan(0);
     } finally {

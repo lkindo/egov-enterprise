@@ -44,6 +44,8 @@ case "$*" in
   *" ps -a -q db") printf '%s' "\${FAKE_DB_CONTAINER:-}" ;;
   *"config --format json") echo '{"volumes":{"postgres_data":{"name":"egov_postgres_data"}}}' ;;
   "volume ls -q") printf '%s' "\${FAKE_VOLUMES:-}" ;;
+  *" ps -a -q edge") echo edge-id ;;
+  "inspect edge-id "*) [ "$FAKE_EDGE_HEALTH" != error ] || exit 1; echo "\${FAKE_EDGE_HEALTH:-running healthy}" ;;
   inspect*) echo true ;;
   *"exec -T db"*) echo DUMP ;;
   *"--force-recreate --wait edge")
@@ -241,4 +243,15 @@ test('앱은 떴는데 edge 를 다시 만들지 못해도 배포 실패로 보�
   assert.match(migrated.stderr, /마이그레이션이 있어/);
   assert.deepEqual(f.steps().slice(-3), [`deploy.sh ${c5}`, 'edge recreate --wait', `edge template ${c5}`], '가동본을 다시 올리지 않는다');
   assert.equal(f.state().current.revision, f.c3);
+  const before = f.steps().length;
+  for (const health of ['error', 'created -', 'dead -']) {
+    assert.notEqual(f.restore('deployed', { FAKE_EDGE_HEALTH: health }).status, 0);
+    assert.deepEqual(f.steps().slice(before), [], health);
+  }
+  for (const health of ['running unhealthy', 'restarting starting', 'exited -']) {
+    const offset = f.steps().length;
+    const recovered = f.restore('deployed', { FAKE_EDGE_HEALTH: health });
+    assert.equal(recovered.status, 0, recovered.stderr);
+    assert.deepEqual(f.steps().slice(offset), ['edge recreate', `edge template ${f.c3}`, `deploy.sh ${f.c3}`], health);
+  }
 });

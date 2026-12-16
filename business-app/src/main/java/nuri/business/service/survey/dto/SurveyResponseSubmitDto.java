@@ -21,6 +21,10 @@ import java.util.List;
 @Schema(description = "설문 응답 제출 요청")
 public record SurveyResponseSubmitDto(
 
+        @Schema(description = "응답자가 열람한 문항 목록의 설문 버전")
+        @NotNull @jakarta.validation.constraints.Min(0)
+        Integer srvyVersion,
+
         @Schema(description = "응답자명", example = "홍길동")
         @Size(max = 100)
         String rspnsNm,

@@ -231,8 +231,7 @@ svc() { docker ps -aq --filter "label=com.docker.compose.project=egov-service" -
   `docker login ghcr.io` 로 읽기 자격도 준다)
   `gh attestation verify oci://<이미지@digest> --repo <소유자>/<저장소> --signer-workflow <소유자>/<저장소>/.github/workflows/release.yml --bundle-from-oci`
   로 확인한다.
-- 되돌리기(`--restore`)는 앱을 먼저 되돌린 뒤 edge 를 다시 만든다. edge 가 떠 있되 healthy 가 아닌 채로 남아 있으면(마이그레이션이
-  든 전환에서 새 템플릿의 edge 를 다시 만들다 실패해 자동으로 되돌리지 않은 경우) `deploy.sh` 가 edge 헬스에서 멈춰 되돌리기가
-  끝나지 않을 수 있다. 이 경우의 복구 순서는 실제 서버에서 검증하지 않았다
-  ([GAP-DEPLOY-002](../../.agent/memory/known-gaps.md)).
+- 수신기의 `--restore`는 edge가 `unhealthy`, `restarting` 또는 `exited`로 확인될 때만 대상 템플릿으로 먼저 다시 만든다.
+  상태 조회 실패, `created`·`dead` 등 판정 범위 밖의 상태에서는 중단한다. 정상 또는 기동 중인 edge는 앱 전환 후 교체한다.
+  전체 서비스의 최종 헬스는 `deploy.sh`가 확인한다. 마이그레이션이 있으면 4.1절의 DB 복구가 먼저다.
 - 메일·문자 발송은 서버의 `MAIL_HOST`·`NURI_SMS_*` 를 실제 값으로 넣기 전에는 나가지 않는다.

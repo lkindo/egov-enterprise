@@ -76,6 +76,7 @@ export class PollUserService extends ApiService {
   /** 설문 참여(투표) */
   async participatePoll(participation: OnlinePollPartcptnVO, config?: AxiosRequestConfig): Promise<void> {
     return this.executeGenerated(voteOperation, {
+      query: { version: participation.version },
       path: {
         pollSn: participation.pollSn,
         pollArtclSn: participation.pollArtclSn,
