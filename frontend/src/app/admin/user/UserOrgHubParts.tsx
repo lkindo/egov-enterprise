@@ -20,7 +20,7 @@ import { useQuery } from '@tanstack/react-query';
 import { defaultDropAnimationSideEffects, type DropAnimation } from '@dnd-kit/core';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { type LucideIcon, Building2, ChevronRight, GripVertical, Info, RefreshCcw } from 'lucide-react';
+import { type LucideIcon, Building2, ChevronRight, GripVertical, Info, RefreshCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useOverflowRegion } from '@/components/ui/table';
@@ -293,34 +293,50 @@ export function AccessControlLink({ onOpen, onOpenHistory, onOpenLoginLog, onRec
   /** 인증앱을 잃은 사용자의 복구 승인 — 계정 메뉴의 추가 인증 관리 대화상자를 이 대상으로 연다(결정 18). */
   onRecoverMfa?: () => void;
 }) {
+  const baseId = useId();
+  const links = [
+    onOpen ? { key: 'open', label: '이 사용자 권한 배정', description: '소속 권한 그룹을 확인하고 배정합니다.', onClick: onOpen } : null,
+    onOpenHistory ? { key: 'history', label: '권한 변경 이력', description: '권한 변경 내역을 확인합니다.', onClick: onOpenHistory } : null,
+    onOpenLoginLog ? { key: 'loginLog', label: '로그인 이력', description: '접속 시각과 실패 기록을 확인합니다.', onClick: onOpenLoginLog } : null,
+    onRecoverMfa ? { key: 'recoverMfa', label: '추가 인증 복구 승인', description: '인증앱을 잃은 사용자의 복구를 승인합니다.', onClick: onRecoverMfa } : null,
+  ].filter((item): item is { key: string; label: string; description: string; onClick: () => void } => item !== null);
+
+  if (links.length === 0) return null;
+
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-muted/30 px-3 py-2">
-      <p className="min-w-0 text-[length:var(--font-size-body)] text-muted-foreground">
-        사용자별 권한은 <span className="font-medium text-foreground">권한 그룹 관리</span> 화면에서 부여·회수합니다.
-      </p>
-      <div className="flex shrink-0 flex-wrap gap-2">
-        {onOpen && (
-          <Button type="button" variant="outline" size="sm" onClick={onOpen} className="gap-1">
-            이 사용자 권한 배정 <ChevronRight size={14} aria-hidden="true" />
-          </Button>
-        )}
-        {onOpenHistory && (
-          <Button type="button" variant="outline" size="sm" onClick={onOpenHistory} className="gap-1">
-            권한 변경 이력 <ChevronRight size={14} aria-hidden="true" />
-          </Button>
-        )}
-        {onOpenLoginLog && (
-          <Button type="button" variant="outline" size="sm" onClick={onOpenLoginLog} className="gap-1">
-            로그인 이력 <ChevronRight size={14} aria-hidden="true" />
-          </Button>
-        )}
-        {onRecoverMfa && (
-          <Button type="button" variant="outline" size="sm" onClick={onRecoverMfa} className="gap-1">
-            추가 인증 복구 승인 <ChevronRight size={14} aria-hidden="true" />
-          </Button>
-        )}
+    <section aria-labelledby={`${baseId}-heading`} className="space-y-1.5">
+      <div className="space-y-0.5">
+        <h3 id={`${baseId}-heading`} className="text-xs font-semibold text-muted-foreground">
+          권한 · 이력
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          사용자별 권한은 <span className="font-medium text-foreground">권한 그룹 관리</span> 화면에서 부여·회수합니다.
+        </p>
       </div>
-    </div>
+      <ul className="divide-y divide-border rounded-md border border-border bg-card">
+        {links.map((item) => {
+          const descId = `${baseId}-${item.key}-desc`;
+          return (
+            <li key={item.key} className="px-2 py-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-describedby={descId}
+                onClick={item.onClick}
+                className="w-full px-2 font-semibold text-foreground [&>span]:w-full [&>span]:justify-between"
+              >
+                {item.label}
+                <ChevronRight size={14} aria-hidden="true" />
+              </Button>
+              <p id={descId} className="px-2 text-xs text-muted-foreground">
+                {item.description}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -435,9 +451,9 @@ export function DetailScrollArea({ children }: { children: React.ReactNode }) {
   return (
     <div
       {...scrollRegionProps}
-      // [2026-10-05] relative — 안쪽 sr-only(절대 위치) 요소가 이 상자에 잘리지 않고 문서 높이를 늘리지 않게 한다
-      //   (scroll-region-containment 계약).
-      className="relative min-h-0 flex-1 space-y-3 overflow-y-auto p-[var(--filter-pad)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      // relative — 안쪽 sr-only(절대 위치) 요소가 이 상자에 잘리지 않고 문서 높이를 늘리지 않게 한다
+      // (scroll-region-containment 계약).
+      className="relative min-h-0 flex-1 space-y-4 overflow-y-auto p-3 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
     >
       {children}
     </div>
@@ -467,7 +483,7 @@ export function DetailField({
       <dt className="text-xs text-muted-foreground">{label}</dt>
       {/* ⚠ truncate 를 쓰지 않는다 — 선택한 항목의 이름·연락처는 생략이 허용되는 보조 정보가
           아니다(프런트엔드 헌법 제16조 2항). 길면 줄바꿈으로 전부 보인다. */}
-      <dd className="mt-0.5 break-words text-[length:var(--font-size-body)] font-medium text-foreground">
+      <dd className="mt-0.5 break-words [overflow-wrap:anywhere] text-[length:var(--font-size-body)] font-medium text-foreground">
         {value}
       </dd>
     </div>
@@ -574,7 +590,7 @@ export function buildStandardUserColumns(
       header: '잠금',
       className: 'w-24',
       accessor: (user: UserManage) => (user.lckYn === 'Y'
-        ? <span className="whitespace-nowrap rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-semibold text-destructive-emphasis">로그인 잠김</span>
+        ? <span className="whitespace-nowrap rounded border border-destructive/40 bg-destructive/10 px-1.5 py-0.5 text-xs font-semibold text-foreground">로그인 잠김</span>
         : <span className="text-muted-foreground">-</span>),
     },
     {
@@ -669,11 +685,22 @@ export function UserListFilterFields({
   );
 }
 
+export interface UserDetailActionSlots {
+  edit: React.ReactNode;
+  unlock: React.ReactNode;
+  security: React.ReactNode;
+  danger: React.ReactNode;
+}
+
 export function UserOrgDetailPanel({
   isDeptTab,
   selectedItem,
   displayedUser,
   detailActions,
+  userActions,
+  onClose,
+  closeDisabled = false,
+  headingRef,
   selectedDeptParentId,
   departments,
   deptMembersLabel,
@@ -689,7 +716,11 @@ export function UserOrgDetailPanel({
   isDeptTab: boolean;
   selectedItem: Department | UserManage | null;
   displayedUser: UserManage | undefined;
-  detailActions: React.ReactNode;
+  detailActions?: React.ReactNode;
+  userActions?: UserDetailActionSlots | null;
+  onClose?: () => void;
+  closeDisabled?: boolean;
+  headingRef?: React.Ref<HTMLHeadingElement>;
   selectedDeptParentId: string | null;
   departments: ReadonlyArray<Department> | undefined;
   deptMembersLabel: string;
@@ -707,6 +738,8 @@ export function UserOrgDetailPanel({
     onRecoverMfa?: () => void;
   } | null;
 }) {
+  const securityHeadingId = useId();
+  const dangerHeadingId = useId();
   // 조회를 켜지 않는다(enabled: false) — 허브가 켠 상세 조회의 진행·실패 상태만 읽는다.
   const userDetailQuery = useQuery({
     ...userDetailQueryOptions(isDeptTab ? null : (displayedUser?.userId ?? null)),
@@ -732,49 +765,87 @@ export function UserOrgDetailPanel({
 
   return (
     <section className="flex h-full min-h-0 flex-col rounded-md border border-border bg-card">
-      <header className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-[var(--filter-pad)] py-2">
-        <div className="min-w-0">
-          {/* ⚠ 제목에는 이름만 둔다 — 단위 테스트가 `heading level 2` 의 접근 이름을
-              이름 문자열과 정확히 대조한다. 식별자·배지는 아래 줄이 갖는다. */}
-          <h2 className="break-words text-[length:var(--font-size-body)] font-semibold text-foreground">
-            {isDeptTab ? (selectedItem as Department)?.ognzNm : displayedUser?.userNm}
-          </h2>
-          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <span className="tabular-nums">
-              {isDeptTab ? (selectedItem as Department)?.ognzId : displayedUser?.userId}
-            </span>
-            {/* 종전에는 상태와 무관하게 '인증됨' 이 항상, ABSENCES 탭에서는 전원 '자리비움' 이
-                표시됐다. 실제 계정 상태 코드(userSttsCd)에서만 배지를 만든다(감사 P1-5).
-                목록 projection 에는 userSttsCd 가 없다 — 상세 API 데이터로만 그린다. */}
-            {!isDeptTab && displayedUser?.userSttsCd && (
-              <UserStatusBadge code={displayedUser.userSttsCd} />
-            )}
-            {/* [DIP B4 P7] 연속 로그인 실패 잠금은 계정 상태와 따로 보인다 — 사용 중인 계정도 잠길 수 있다. */}
-            {!isDeptTab && displayedUser?.lckYn === 'Y' && (
-              <span className="rounded bg-destructive/10 px-1.5 py-0.5 text-xs font-semibold text-destructive-emphasis">
-                로그인 잠김
+      {isDeptTab ? (
+        <header className="flex flex-wrap items-start justify-between gap-2 border-b border-border p-3">
+          <div className="min-w-0">
+            {/* ⚠ 제목에는 이름만 둔다 — 단위 테스트가 `heading level 2` 의 접근 이름을
+                이름 문자열과 정확히 대조한다. 식별자·배지는 아래 줄이 갖는다. */}
+            <h2
+              ref={headingRef}
+              tabIndex={-1}
+              className="break-words text-[length:var(--font-size-body)] font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
+              {(selectedItem as Department)?.ognzNm}
+            </h2>
+            <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <span className="tabular-nums">
+                {(selectedItem as Department)?.ognzId}
               </span>
+            </p>
+          </div>
+          {detailActions && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {detailActions}
+            </div>
+          )}
+        </header>
+      ) : (
+        <header className="space-y-2 border-b border-border p-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              {/* ⚠ 제목에는 이름만 둔다 — 단위 테스트가 `heading level 2` 의 접근 이름을
+                  이름 문자열과 정확히 대조한다. 식별자·배지는 아래 줄이 갖는다. */}
+              <h2
+                ref={headingRef}
+                tabIndex={-1}
+                className="break-words text-[length:var(--font-size-body)] font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {displayedUser?.userNm}
+              </h2>
+              <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span className="tabular-nums">
+                  {displayedUser?.userId}
+                </span>
+                {displayedUser?.userSttsCd && (
+                  <UserStatusBadge code={displayedUser.userSttsCd} />
+                )}
+                {displayedUser?.lckYn === 'Y' && (
+                  <span className="rounded border border-destructive/40 bg-destructive/10 px-1.5 py-0.5 text-xs font-semibold text-foreground">
+                    로그인 잠김
+                  </span>
+                )}
+                {displayedUser?.passwordChangeRequired && (
+                  <span className="rounded border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-xs font-semibold text-foreground">
+                    비밀번호 변경 필요
+                  </span>
+                )}
+              </p>
+            </div>
+            {onClose && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="상세 닫기"
+                disabled={closeDisabled}
+                onClick={onClose}
+                className="shrink-0"
+              >
+                <X size={16} aria-hidden="true" />
+              </Button>
             )}
-            {/* [결정 18] 관리자가 초기화한 임시 비밀번호이거나 사용 기간이 지난 비밀번호 — 본인이 바꾸기 전까지 다른 기능을 쓸 수 없다. */}
-            {!isDeptTab && displayedUser?.passwordChangeRequired && (
-              <span className="rounded bg-warning/15 px-1.5 py-0.5 text-xs font-semibold text-foreground">
-                비밀번호 변경 필요
-              </span>
-            )}
-          </p>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {detailActions}
-        </div>
-      </header>
+          </div>
+          {userActions?.edit && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {userActions.edit}
+            </div>
+          )}
+        </header>
+      )}
 
       <DetailScrollArea>
-        {/* '근무지: 본사' 는 어떤 데이터로도 뒷받침되지 않는 고정 문구여서 제거했다(감사 P1-5). */}
         {isDeptTab ? (
-          /* 부서 코드·사용자 ID 는 패널 제목 아래 부제가 이미 말한다 — 같은 값을
-             항목으로 한 번 더 두면 여덟 칸 중 한 칸이 중복에 쓰인다. */
           <DetailFieldList>
-            {/* [2026-10-01] ID 대신 이름을 보이고, 저장 전 옮긴 자리도 그대로 보인다. */}
             <DetailField label="상위 부서" value={selectedDeptParentId ? departmentLabel(selectedDeptParentId, departments) : '최상위'} />
             <DetailField
               label="부서 설명"
@@ -795,31 +866,58 @@ export function UserOrgDetailPanel({
           />
         ) : null}
         {isDeptTab ? null : (
-          <DetailFieldList>
-            <DetailField label="사번" value={displayedUser?.emplNo || '미지정'} />
-            <DetailField label="직함" value={displayedUser?.ofcpsNm || '미지정'} />
-            {/* 소속은 목록 행에도 실린다(UserListItemDto.ognzId) — 상세를 기다리지 않고 그린다.
-                [2026-09-26 DIP V9] 부서 ID 대신 이름을 보인다. 목록에 없는 ID 는 원문으로 남겨 잘못된 소속을 찾게 한다. */}
-            <DetailField label="소속 부서" value={departmentLabel(displayedUser?.ognzId, departments)} />
-            <DetailField label="권한 그룹" value={formatUserGroups(userDetailQuery)} />
-            <DetailField label="이메일 주소" value={displayedUser?.emlAddr || '미지정'} />
-            <DetailField label="휴대전화" value={displayedUser?.mblTelno || '미등록'} />
-            <DetailField label="사무실 전화" value={displayedUser?.officeTelno || '미등록'} />
-            <DetailField label="등록일" value={toDisplayYmd(displayedUser?.crtDt?.slice(0, 10))} />
-            {/* [결정 18] 상세 API 만 싣는다 — 값이 없으면(목록 projection) 칸을 두지 않는다. */}
-            {displayedUser?.mfaEnabled !== undefined && displayedUser?.mfaEnabled !== null && (
-              <DetailField label="추가 인증" value={displayedUser.mfaEnabled ? '인증앱 사용 중' : '미등록'} />
+          <>
+            {userActions?.unlock && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2">
+                <p className="min-w-0 text-xs font-medium text-foreground">
+                  계정의 로그인이 잠겨 있습니다.
+                </p>
+                {userActions.unlock}
+              </div>
             )}
-          </DetailFieldList>
-        )}
-
-        {!isDeptTab && accessControlLinks && (
-          <AccessControlLink
-            onOpen={accessControlLinks.onOpen}
-            onOpenHistory={accessControlLinks.onOpenHistory}
-            onOpenLoginLog={accessControlLinks.onOpenLoginLog}
-            onRecoverMfa={accessControlLinks.onRecoverMfa}
-          />
+            <DetailFieldList>
+              <DetailField label="사번" value={displayedUser?.emplNo || '미지정'} />
+              <DetailField label="직함" value={displayedUser?.ofcpsNm || '미지정'} />
+              <DetailField label="소속 부서" span value={departmentLabel(displayedUser?.ognzId, departments)} />
+              <DetailField label="권한 그룹" span value={formatUserGroups(userDetailQuery)} />
+              <DetailField label="이메일 주소" span value={displayedUser?.emlAddr || '미지정'} />
+              <DetailField label="휴대전화" value={displayedUser?.mblTelno || '미등록'} />
+              <DetailField label="사무실 전화" value={displayedUser?.officeTelno || '미등록'} />
+              <DetailField label="등록일" value={toDisplayYmd(displayedUser?.crtDt?.slice(0, 10))} />
+              {displayedUser?.mfaEnabled !== undefined && displayedUser?.mfaEnabled !== null && (
+                <DetailField label="추가 인증" value={displayedUser.mfaEnabled ? '인증앱 사용 중' : '미등록'} />
+              )}
+            </DetailFieldList>
+            {userActions?.security && (
+              <section aria-labelledby={securityHeadingId} className="space-y-2">
+                <h3 id={securityHeadingId} className="text-xs font-semibold text-muted-foreground">
+                  보안 · 세션
+                </h3>
+                <div className="flex flex-wrap gap-2">
+                  {userActions.security}
+                </div>
+              </section>
+            )}
+            {accessControlLinks && (
+              <AccessControlLink
+                onOpen={accessControlLinks.onOpen}
+                onOpenHistory={accessControlLinks.onOpenHistory}
+                onOpenLoginLog={accessControlLinks.onOpenLoginLog}
+                onRecoverMfa={accessControlLinks.onRecoverMfa}
+              />
+            )}
+            {userActions?.danger && (
+              <section aria-labelledby={dangerHeadingId} className="space-y-2 rounded-md border border-destructive/40 p-3">
+                <h3 id={dangerHeadingId} className="text-xs font-semibold text-foreground">
+                  되돌릴 수 없는 작업
+                </h3>
+                <p className="text-xs text-muted-foreground">
+                  계정을 영구히 삭제합니다. 로그인만 막으려면 계정 상태를 비활성으로 변경하세요.
+                </p>
+                {userActions.danger}
+              </section>
+            )}
+          </>
         )}
       </DetailScrollArea>
     </section>

@@ -1,6 +1,6 @@
 'use client';
 
-import { use, useCallback, useId, useMemo, useRef, useState, useTransition } from 'react';
+import { use, useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Activity, Network, UserMinus } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -33,7 +33,13 @@ import type { UserManage } from '@/types/foundation/user';
 import { AbsenceActionCell, absenceStaticColumns, approvalDelegationAvailable, UserOrgAbsenceBanner } from './UserOrgAbsenceColumns';
 import { UserOrgBulkMoveDialog, UserOrgBulkStatusDialog } from './UserOrgBulkDialogs';
 import { UserOrgDeptMaster } from './UserOrgDeptMaster';
-import { DeptDetailActions, UserDetailActions } from './UserOrgDetailActions';
+import {
+  DeptDetailActions,
+  UserDeleteAction,
+  UserEditAction,
+  UserSecurityActions,
+  UserUnlockAction,
+} from './UserOrgDetailActions';
 import {
   buildStandardUserColumns, COMMON_USER_COLUMNS, EMPTY_USER_FILTERS, OrgPolicyPanel,
   UserListFilterFields, UserOrgDetailPanel, type UserListFilters,
@@ -210,6 +216,14 @@ export default function UserOrgHubClient({
 
   const openedUserVersionRef = useRef<number | undefined>(undefined);
   const openedDeptVersionRef = useRef<number | undefined>(undefined);
+  const masterPaneRef = useRef<HTMLDivElement>(null);
+  const detailPaneRef = useRef<HTMLDivElement>(null);
+  const detailHeadingRef = useRef<HTMLHeadingElement>(null);
+  const openedTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const openedUserIdRef = useRef<string | null>(null);
+  const openedRowLabelRef = useRef<string | null>(null);
+  const handledOpenSeqRef = useRef(0);
+  const [detailOpenSeq, setDetailOpenSeq] = useState(0);
 
   const onPasswordResetSubmit = async (newPassword: string) => {
     const operation = 'password-reset' as const;
@@ -304,25 +318,102 @@ export default function UserOrgHubClient({
   const meta = TAB_META[activeTab];
   const isPolicies = activeTab === 'POLICIES';
   const isDeptTab = activeTab === 'DEPTS';
+
+  useEffect(() => {
+    if (detailOpenSeq === 0 || detailOpenSeq === handledOpenSeqRef.current || isDeptTab || !selectedItem) return undefined;
+    const frame = requestAnimationFrame(() => {
+      const masterEl = masterPaneRef.current;
+      const detailEl = detailPaneRef.current;
+      if (!masterEl || !detailEl) return;
+      handledOpenSeqRef.current = detailOpenSeq;
+      const masterRect = masterEl.getBoundingClientRect();
+      const detailRect = detailEl.getBoundingClientRect();
+      if (masterRect.height > 0 && detailRect.height > 0 && detailRect.top >= masterRect.bottom - 1) {
+        detailEl.scrollIntoView?.({ block: 'start' });
+        detailHeadingRef.current?.focus({ preventScroll: true });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [detailOpenSeq, isDeptTab, selectedItem]);
+
+  const handleCloseUserDetail = () => {
+    if (isSaving) return;
+    const trigger = openedTriggerRef.current;
+    const openedUserId = openedUserIdRef.current;
+    const label = openedRowLabelRef.current;
+    openedTriggerRef.current = null;
+    openedUserIdRef.current = null;
+    openedRowLabelRef.current = null;
+    setSelectedItemId(null);
+    requestAnimationFrame(() => {
+      if (trigger?.isConnected) {
+        trigger.focus();
+        return;
+      }
+      const matchedRow = openedUserId
+        ? Array.from(masterPaneRef.current?.querySelectorAll('tr') ?? []).find((row) =>
+            Array.from(row.querySelectorAll('td')).some((cell) => cell.textContent?.trim() === openedUserId),
+          )
+        : undefined;
+      const rowButton = matchedRow && label
+        ? Array.from(matchedRow.querySelectorAll<HTMLButtonElement>('button[aria-label]')).find(
+            (button) => button.getAttribute('aria-label') === label,
+          )
+        : undefined;
+      const matched = rowButton ?? (
+        !openedUserId && label
+          ? Array.from(masterPaneRef.current?.querySelectorAll<HTMLButtonElement>('button[aria-label]') ?? [])
+              .find((button) => button.getAttribute('aria-label') === label)
+          : undefined
+      );
+      (matched ?? masterPaneRef.current)?.focus();
+    });
+  };
   const { toolbarTotalCount, userRowRange } = userOrgToolbarCounts({ activeTab, isDeptsError, deptTotal, isUsersError, usersTotal: usersData?.total, userPage, userPageSize });
 
-  const detailActions = isDeptTab ? (
+  const detailLoaded = Boolean(selectedUserDetail) && !isSelectedUserDetailFetching;
+  const canUnlockUser = displayedUser?.lckYn === 'Y' && canChangeUserStatus;
+  const deptDetailActions = isDeptTab ? (
     // 조직도를 다시 읽지 못했으면 상세는 옛 버전을 들고 있다 — 다시 읽을 때까지 수정·삭제를 잠근다(409 뒤 재조회 실패 포함).
     <DeptDetailActions
       canUpdateDept={canUpdateDept} canDeleteDept={canDeleteDept} locked={isSaving || isDeptsError} deleteBusy={activeWriteOperation === 'delete-dept'}
       onOpenEdit={() => { openedDeptVersionRef.current = (selectedItem as Department | null)?.version; dialogs.handleOpenDeptEdit(); }}
       handleDeleteDept={handleDeleteDept}
     />
-  ) : (
-    <UserDetailActions
-      canUpdateUser={canUpdateUser} canResetPassword={canResetPassword} canUnlock={displayedUser?.lckYn === 'Y' && canChangeUserStatus}
-      canForceLogout={canChangeUserStatus} canDeleteUser={canDeleteUser} locked={isSaving} detailLoaded={Boolean(selectedUserDetail) && !isSelectedUserDetailFetching}
-      unlockBusy={activeWriteOperation === 'unlock-user'} forceLogoutBusy={activeWriteOperation === 'force-logout'} deleteBusy={activeWriteOperation === 'delete-user'}
-      onOpenEdit={() => { openedUserVersionRef.current = (selectedUserDetail as UserManage | undefined)?.version; dialogs.handleOpenUserEdit(); }}
-      onOpenPasswordReset={dialogs.handleOpenPasswordReset} onUnlock={() => void handleUnlockUser()}
-      onForceLogout={() => void handleForceLogout()} handleDeleteUser={handleDeleteUser}
-    />
-  );
+  ) : null;
+  const userDetailActions = !isDeptTab ? {
+    edit: canUpdateUser ? (
+      <UserEditAction
+        locked={isSaving}
+        detailLoaded={detailLoaded}
+        onOpenEdit={() => { openedUserVersionRef.current = (selectedUserDetail as UserManage | undefined)?.version; dialogs.handleOpenUserEdit(); }}
+      />
+    ) : null,
+    unlock: canUnlockUser ? (
+      <UserUnlockAction
+        locked={isSaving}
+        unlockBusy={activeWriteOperation === 'unlock-user'}
+        onUnlock={() => void handleUnlockUser()}
+      />
+    ) : null,
+    security: (canResetPassword || canChangeUserStatus) ? (
+      <UserSecurityActions
+        canResetPassword={canResetPassword}
+        canForceLogout={canChangeUserStatus}
+        locked={isSaving}
+        forceLogoutBusy={activeWriteOperation === 'force-logout'}
+        onOpenPasswordReset={dialogs.handleOpenPasswordReset}
+        onForceLogout={() => void handleForceLogout()}
+      />
+    ) : null,
+    danger: canDeleteUser ? (
+      <UserDeleteAction
+        locked={isSaving}
+        deleteBusy={activeWriteOperation === 'delete-user'}
+        handleDeleteUser={handleDeleteUser}
+      />
+    ) : null,
+  } : null;
 
   const delegation = delegationTarget ? delegationOf(delegationTarget) : null;
   const delegationId = delegation?.sbtAprvrId;
@@ -333,7 +424,7 @@ export default function UserOrgHubClient({
       breadcrumbItems={isDeptTab ? [{ label: '사용자 관리' }, { label: '부서 관리' }] : [{ label: '사용자 관리' }, { label: meta.title }]}
       filterStateKey="user-org-hub" totalCount={toolbarTotalCount}
       actions={<UserOrgHeaderAction isDeptTab={isDeptTab} activeTab={activeTab} canCreateDept={canCreateDept} canCreateUser={canCreateUser} isSaving={isSaving} onCreateDept={dialogs.handleOpenDeptCreate} onCreateUser={dialogs.handleOpenUserCreate} />}
-      navigation={<UserOrgTabNav activeTab={activeTab} onTabChange={handleTabChange} />}
+      navigation={<UserOrgTabNav activeTab={activeTab} onTabChange={(tab) => { openedTriggerRef.current = null; openedUserIdRef.current = null; openedRowLabelRef.current = null; handleTabChange(tab); }} />}
       filter={isPolicies ? undefined : (
         <UserOrgFilterBar isDeptTab={isDeptTab}>
           {/* 보이는 라벨과 접근 이름을 같게 둔다(WCAG 2.5.3). */}
@@ -361,51 +452,62 @@ export default function UserOrgHubClient({
       {isPolicies ? (
         <OrgPolicyPanel onNavigate={(href) => router.push(href)} />
       ) : (
-        <MasterDetailLayout
-          active={activeTab === 'DEPTS'} onSaveShortcut={handleSaveDeptHierarchy} saveShortcutDisabled={!hasDeptChanges || isSaving || isDeptModalOpen}
-          className={cn(!isDeptTab && 'grid min-w-0 gap-4', !isDeptTab && selectedItem && 'lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]', isPending && 'opacity-60 pointer-events-none')}
-        >
-          <div className={cn('flex min-w-0 flex-col gap-3', isDeptTab && 'h-full')}>
-            <UserOrgAbsenceBanner
-              activeTab={activeTab} delegationTarget={delegationTarget} delegation={delegation}
-              delegateName={delegationId ? users.find(candidate => candidate.esntlId === delegationId)?.userNm ?? undefined : undefined}
-              onCloseDelegation={() => setDelegationTarget(null)} isAbsencesError={isAbsencesError} absencesError={absencesError}
-              isLoading={isUsersLoading || isAbsencesLoading} absentCount={users.filter((user) => absenceOf(user) === ABSENT).length}
-              onRetry={() => { void refetchAbsences(); }}
-            />
-            {isDeptTab ? (
-              <UserOrgDeptMaster
-                canCreateDept={canCreateDept} canUpdateDept={canUpdateDept} locked={isSaving}
-                saveBusy={activeWriteOperation === 'dept-hierarchy'} hasSelectedDept={Boolean(selectedDept)}
-                isDeptModalOpen={isDeptModalOpen} handleSaveDeptHierarchy={handleSaveDeptHierarchy}
-                deptTree={deptTree} deptKeyword={deptKeyword} selectedItemId={selectedItemId} onSelectDept={setSelectedItemId}
+        <div className={cn(!isDeptTab && '@container')}>
+          <MasterDetailLayout
+            active={activeTab === 'DEPTS'} onSaveShortcut={handleSaveDeptHierarchy} saveShortcutDisabled={!hasDeptChanges || isSaving || isDeptModalOpen}
+            className={cn(!isDeptTab && 'grid min-w-0 items-start gap-4', !isDeptTab && selectedItem && '@min-[60rem]:grid-cols-[minmax(0,1fr)_20rem]', isPending && 'opacity-60 pointer-events-none')}
+          >
+            <div ref={masterPaneRef} tabIndex={-1} className={cn('flex min-w-0 flex-col gap-3 focus-visible:outline-hidden', isDeptTab && 'h-full')}>
+              <UserOrgAbsenceBanner
+                activeTab={activeTab} delegationTarget={delegationTarget} delegation={delegation}
+                delegateName={delegationId ? users.find(candidate => candidate.esntlId === delegationId)?.userNm ?? undefined : undefined}
+                onCloseDelegation={() => setDelegationTarget(null)} isAbsencesError={isAbsencesError} absencesError={absencesError}
+                isLoading={isUsersLoading || isAbsencesLoading} absentCount={users.filter((user) => absenceOf(user) === ABSENT).length}
+                onRetry={() => { void refetchAbsences(); }}
               />
-            ) : (
-              <StandardDataTable<UserManage>
-                accessibleLabel="사용자 목록"
-                columns={userColumns as Column<UserManage>[]} data={users} loading={isUsersLoading}
-                refreshing={isUsersPlaceholderData && isUsersFetching}
-                error={isUsersError ? (usersError as Error) : null} onRetry={() => refetchUsers()}
-                onRowClick={(item) => { if (item.userId) setSelectedItemId(item.userId); }}
-                rowActionLabel={(item) => `${item.userNm || item.userId || '사용자'} 상세 열기`} rowActionText="상세 열기" keyField="userId"
-                emptyMessage={hasUserFilter && !searchKeyword.trim() ? '조건에 맞는 사용자가 없습니다.' : emptyResultMessage(searchKeyword, '데이터가 존재하지 않습니다.')}
-                enableSelection={canChangeUserStatus || canMoveUserDept || canDeleteUser}
-                bulkActions={userBulkActions} className="border-none shadow-none bg-transparent"
-                serverSort={activeTab === 'USERS' ? { ...userSort, onSortChange: (next) => { setUserSort(next); if (userPage !== 1) goToPage(1); } } : undefined}
-                pagination={{ currentPage: userPage, totalPages: usersData?.totalPage || 1, pageSize: userPageSize, onPageSizeChange: handlePageSizeChange, pageSizeOptions: USER_PAGE_SIZE_OPTIONS, onPageChange: goToPage }}
+              {isDeptTab ? (
+                <UserOrgDeptMaster
+                  canCreateDept={canCreateDept} canUpdateDept={canUpdateDept} locked={isSaving}
+                  saveBusy={activeWriteOperation === 'dept-hierarchy'} hasSelectedDept={Boolean(selectedDept)}
+                  isDeptModalOpen={isDeptModalOpen} handleSaveDeptHierarchy={handleSaveDeptHierarchy}
+                  deptTree={deptTree} deptKeyword={deptKeyword} selectedItemId={selectedItemId} onSelectDept={setSelectedItemId}
+                />
+              ) : (
+                <StandardDataTable<UserManage>
+                  accessibleLabel="사용자 목록"
+                  columns={userColumns as Column<UserManage>[]} data={users} loading={isUsersLoading}
+                  refreshing={isUsersPlaceholderData && isUsersFetching}
+                  error={isUsersError ? (usersError as Error) : null} onRetry={() => refetchUsers()}
+                  onRowClick={(item) => {
+                    if (!item.userId) return;
+                    openedTriggerRef.current = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
+                    openedUserIdRef.current = item.userId;
+                    openedRowLabelRef.current = `${item.userNm || item.userId || '사용자'} 상세 열기`;
+                    setSelectedItemId(item.userId);
+                    setDetailOpenSeq((seq) => seq + 1);
+                  }}
+                  rowActionLabel={(item) => `${item.userNm || item.userId || '사용자'} 상세 열기`} rowActionText="상세 열기" keyField="userId"
+                  emptyMessage={hasUserFilter && !searchKeyword.trim() ? '조건에 맞는 사용자가 없습니다.' : emptyResultMessage(searchKeyword, '데이터가 존재하지 않습니다.')}
+                  enableSelection={canChangeUserStatus || canMoveUserDept || canDeleteUser}
+                  bulkActions={userBulkActions} className="border-none shadow-none bg-transparent"
+                  serverSort={activeTab === 'USERS' ? { ...userSort, onSortChange: (next) => { setUserSort(next); if (userPage !== 1) goToPage(1); } } : undefined}
+                  pagination={{ currentPage: userPage, totalPages: usersData?.totalPage || 1, pageSize: userPageSize, onPageSizeChange: handlePageSizeChange, pageSizeOptions: USER_PAGE_SIZE_OPTIONS, onPageChange: goToPage }}
+                />
+              )}
+            </div>
+            <div ref={detailPaneRef} data-a2-detail={activeTab === 'DEPTS' ? '' : undefined} tabIndex={isDeptTab ? -1 : undefined} className={cn('min-w-0', isDeptTab ? 'h-full' : !selectedItem && 'hidden')}>
+              <UserOrgDetailPanel
+                isDeptTab={isDeptTab} selectedItem={selectedItem} displayedUser={displayedUser}
+                detailActions={deptDetailActions} userActions={userDetailActions}
+                onClose={isDeptTab ? undefined : handleCloseUserDetail} closeDisabled={isSaving} headingRef={detailHeadingRef}
+                selectedDeptParentId={selectedDeptParentId} departments={departments} deptMembersLabel={deptMembersLabel}
+                canUpdateDept={canUpdateDept} selectedFlatDept={selectedFlatDept} flattenedDepts={flattenedDepts}
+                isSaving={isSaving} isDeptModalOpen={isDeptModalOpen} onMoveDeptToParent={deptTree.moveDeptToParent} onShiftDept={deptTree.shiftDept}
+                accessControlLinks={isDeptTab ? null : userAccessControlLinks({ displayedUser, router, canAssignAuthority, canAuditAuthority, canOpenLoginLog, canRecoverMfa })}
               />
-            )}
-          </div>
-          <div data-a2-detail={activeTab === 'DEPTS' ? '' : undefined} tabIndex={isDeptTab ? -1 : undefined} className={cn('min-w-0', isDeptTab ? 'h-full' : !selectedItem && 'hidden')}>
-            <UserOrgDetailPanel
-              isDeptTab={isDeptTab} selectedItem={selectedItem} displayedUser={displayedUser} detailActions={detailActions}
-              selectedDeptParentId={selectedDeptParentId} departments={departments} deptMembersLabel={deptMembersLabel}
-              canUpdateDept={canUpdateDept} selectedFlatDept={selectedFlatDept} flattenedDepts={flattenedDepts}
-              isSaving={isSaving} isDeptModalOpen={isDeptModalOpen} onMoveDeptToParent={deptTree.moveDeptToParent} onShiftDept={deptTree.shiftDept}
-              accessControlLinks={isDeptTab ? null : userAccessControlLinks({ displayedUser, router, canAssignAuthority, canAuditAuthority, canOpenLoginLog, canRecoverMfa })}
-            />
-          </div>
-        </MasterDetailLayout>
+            </div>
+          </MasterDetailLayout>
+        </div>
       )}
       {/* 닫기 처리기는 쓰기가 하나라도 진행 중이면 아무것도 하지 않는다 — 그동안 Esc·배경·X 도 같은 잠금(isSaving)으로 막는다. */}
       <StandardModal isOpen={isUserModalOpen} onClose={requestCloseUserModal} closeDisabled={isSaving} title={formMode === 'create' ? '신규 사용자 등록' : '사용자 정보 수정'} maxWidth="2xl">
