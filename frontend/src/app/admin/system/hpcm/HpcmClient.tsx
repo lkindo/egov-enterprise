@@ -141,7 +141,7 @@ export default function HpcmClient({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const { data, isLoading, isError, error, refetch, isFetching, isPlaceholderData } = useQuery({
+  const { data, isPending: isListPending, isError, error, refetch, isFetching, isPlaceholderData } = useQuery({
     queryKey: ['admin-hpcm', keyword, page, pageSize],
     // 서버는 1부터 세는 page 를 읽는다(ADR-0036).
     queryFn: () => hpcmAdminService.getHpcmList({
@@ -171,7 +171,7 @@ export default function HpcmClient({
   // 서버 렌더의 실패는 화면이 다시 조회해 결과를 얻기 전까지만 쓴다 — 계속 앞세우면 다시 불러온 목록 위에 오류가 남는다.
   const listError = isError
     ? (error as Error)
-    : (data === undefined && !isLoading && fetchError ? new Error(fetchError) : null);
+    : (data === undefined && !isListPending && fetchError ? new Error(fetchError) : null);
   const isWritePending = savePending || deletingSn !== null;
 
   const form = useAppForm(hpcmSchema, {
@@ -385,7 +385,7 @@ export default function HpcmClient({
         accessibleLabel="도움말 콘텐츠 목록"
         columns={columns}
         data={hpcmList}
-        loading={isLoading}
+        loading={isListPending}
         refreshing={isPlaceholderData && isFetching}
         error={listError}
         onRetry={() => { void refetch(); }}

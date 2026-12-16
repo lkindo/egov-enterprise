@@ -299,6 +299,7 @@ export default function IntelligenceHubClient({
   const seriesQuery: StatsPanelQuery = activeTab === 'USER_STATS'
     ? userQuery
     : activePanel?.kind === 'series' && activePanelQuery ? activePanelQuery : connectQuery;
+  const seriesPending = seriesQuery.data === undefined && !seriesQuery.isError;
   // 서버가 날짜 오름차순으로 내고 측정하는 계열은 빈 날을 0 으로 채운다 — 받은 순서·형식 그대로 그린다(정렬·보정을 두지 않는다).
   const points: readonly StatsSeriesPoint[] = activeTab === 'USER_STATS'
     ? (userQuery.data?.[userSeries] ?? [])
@@ -308,7 +309,7 @@ export default function IntelligenceHubClient({
   const emptyMessage = isUninstrumentedTab ? UNINSTRUMENTED_MESSAGE : PERIOD_EMPTY_MESSAGE;
   const summary = isUninstrumentedTab
     ? UNMEASURED_SUMMARY
-    : seriesQuery.isLoading
+    : seriesPending
       ? { total: '…', average: '…', peak: '…' }
       : seriesQuery.isError
         ? { total: '조회 실패', average: '조회 실패', peak: '조회 실패' }
@@ -377,12 +378,12 @@ export default function IntelligenceHubClient({
       }
       basis={`${meta.basis} · ${periodText}`}
       chartTitle="일자별 추이"
-      chart={!seriesQuery.isError && (seriesQuery.isLoading || points.length > 0) ? (
+      chart={!seriesQuery.isError && (seriesPending || points.length > 0) ? (
         <StandardChartWrapper
           type="area"
           data={chartData}
           dataKeys={[meta.name]}
-          loading={seriesQuery.isLoading}
+          loading={seriesPending}
           height={320}
         />
       ) : undefined}
@@ -394,7 +395,7 @@ export default function IntelligenceHubClient({
         columns={columns}
         data={pagedPoints}
         keyField="date"
-        loading={seriesQuery.isLoading}
+        loading={seriesPending}
         error={seriesQuery.isError ? new Error('통계 데이터를 불러오지 못했습니다.') : null}
         onRetry={() => void seriesQuery.refetch()}
         pagination={{

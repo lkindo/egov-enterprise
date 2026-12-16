@@ -170,7 +170,7 @@ export default function LoginPolicyAdminClient() {
    * 목록 조회. 서버는 @ModelAttribute BaseSearchDto(page 1부터 / size / searchKeyword)로 받는다(ADR-0036).
    * 표의 번호를 그대로 보낸다.
    */
-  const { data: pageData, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery({
+  const { data: pageData, isPending: isListPending, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...LOGIN_POLICIES_QUERY_KEY, page, searchKeyword, pageSize],
     queryFn: () => loginPolicyAdminService.getLoginPolicyList({
       page,
@@ -410,7 +410,7 @@ export default function LoginPolicyAdminClient() {
             aria-label="로그인 정책 목록 새로고침"
             className="gap-1.5"
           >
-            <RefreshCcw size={14} aria-hidden="true" className={isLoading ? 'animate-spin' : undefined} />
+            <RefreshCcw size={14} aria-hidden="true" className={isListPending ? 'animate-spin' : undefined} />
             새로고침
           </Button>
         </>
@@ -420,7 +420,7 @@ export default function LoginPolicyAdminClient() {
         accessibleLabel="로그인 정책 목록"
         columns={columns}
         data={data}
-        loading={isLoading}
+        loading={isListPending}
         refreshing={isPlaceholderData && isFetching}
         error={error as Error | null}
         onRetry={() => refetch()}

@@ -37,7 +37,7 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
   // 상태 판정 기준일은 저장 포맷과 같은 'yyyyMMdd' 8자.
   const todayYmd = useTodayStorageYmd();
 
-  const { data, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
+  const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: surveyKeys.adminSurveyStats(page, keyword),
     // [결정 21] 여론조사 통계는 여론조사(유형 001·002)만 센다.
     queryFn: () => pollUserService.getPollList({ searchKeyword: keyword, page, size: PAGE_SIZE, kind: 'SATISFACTION' }),
@@ -153,7 +153,7 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
         accessibleLabel="여론조사별 응답 집계"
         columns={columns}
         data={polls}
-        loading={isLoading}
+        loading={isListPending}
         refreshing={isPlaceholderData && isFetching}
         // 조회 실패를 '통계 데이터가 존재하지 않습니다'로 위장하지 않는다(P1-1).
         error={isError ? error : null}

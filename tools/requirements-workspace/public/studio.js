@@ -692,7 +692,7 @@ async function handle(action, value, shown = {}) {
     case 'issue-answer': { const issue = view.issues.find(entry => entry.id === value);
       if (!issue) break;
       const group = sameQuestions(issue);
-      openDialog('질문에 답변', `<p>${esc(issue.text)}</p>${group.length > 1 ? `<p class="st-small">같은 것을 묻는 질문 ${group.length}건(항목 ${new Set(group.map(entry => entry.itemId)).size}건)에 함께 답합니다.</p>${takenAlong(group, issue)}` : ''}${field('note', '답변', '<textarea name="note" rows="3" required></textarea>', group.length > 1 ? '답변은 질문이 붙은 항목마다 내용에 한 줄로 더해집니다.' : '답변은 이 항목의 내용에 한 줄로 더해집니다.')}`, { onSubmit: async data => decideQuestion(group, { id: value, note: String(data.get('note') ?? '') }, group.length > 1 ? `같은 질문 ${group.length}건에 답변을 기록했습니다.` : '답변을 기록했습니다.') }); break; }
+      openDialog('질문에 답변', `<p>${esc(issue.text)}</p>${group.length > 1 ? `<p class="st-small">같은 것을 묻는 질문 ${group.length}건(항목 ${new Set(group.map(entry => entry.itemId)).size}건)에 함께 답합니다.</p>${takenAlong(group, issue)}` : ''}${field('note', '답변', '<textarea name="note" rows="3" required></textarea>', group.length > 1 ? '400자까지 입력할 수 있습니다. 답변은 질문이 붙은 각 항목에 기록됩니다.' : '400자까지 입력할 수 있습니다. 답변은 이 항목에 기록됩니다.')}`, { onSubmit: async data => decideQuestion(group, { id: value, note: String(data.get('note') ?? '') }, group.length > 1 ? `같은 질문 ${group.length}건에 답변을 기록했습니다.` : '답변을 기록했습니다.') }); break; }
     case 'issue-split': await act('studio.issue.split', { id: value }, '묶음에서 떼었습니다. 이 질문은 따로 답합니다.'); break;
     case 'more-questions': questionLimit += QUESTION_PAGE; render(); break;
     case 'baseline': { const confirmed = requirements().filter(entry => entry.status === 'confirmed').length, drafts = requirements().filter(entry => entry.status === 'draft').length;

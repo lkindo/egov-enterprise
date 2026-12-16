@@ -305,7 +305,7 @@ export function SmartNotificationHub() {
         accessibleLabel="받은 알림 목록"
         columns={columns}
         data={items}
-        loading={listQuery.isLoading}
+        loading={listQuery.isPending}
         error={error}
         onRetry={refresh}
         emptyMessage={emptyResultMessage(

@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAppQueryClient } from '@/lib/query/list-query-defaults';
 
@@ -11,7 +11,7 @@ import { createAppQueryClient } from '@/lib/query/list-query-defaults';
  * 직전 행 위에서 '불러오는 중'을 알린다. 자리표시는 앱 조회 기본값에서 나오므로 실제 기본값(createAppQueryClient)으로 그린다.
  * 이 화면의 쪽 번호는 URL 에 실려 가짜 라우터로는 바뀌지 않으므로, 화면 상태인 페이지당 건수를 바꾼다.
  */
-const mocks = vi.hoisted(() => ({ getPollList: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getPollList: vi.fn(), replace: vi.fn(), query: '' }));
 
 vi.mock('@/services/business/user/poll/PollUserService', () => ({
   pollUserService: { getPollList: mocks.getPollList, createPoll: vi.fn() },
@@ -21,8 +21,8 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/admin/survey/polls',
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(''),
+  useRouter: () => ({ replace: mocks.replace, push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(mocks.query),
 }));
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
@@ -72,6 +72,24 @@ const listTable = () => screen.getByRole('table', { name: '온라인 투표 목�
 describe('온라인 투표 목록 — 쪽 크기를 바꾸는 동안의 갱신 표시', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it('오프라인에서 처음 연 3쪽은 응답 전에 1쪽으로 돌아가지 않는다', async () => {
+    mocks.query = 'page=3';
+    mocks.getPollList.mockResolvedValueOnce({ ...pageOf(10, '세 번째 쪽'), page: 3 });
+    onlineManager.setOnline(false);
+    try {
+      renderList();
+      expect(mocks.getPollList).not.toHaveBeenCalled();
+      expect(mocks.replace).not.toHaveBeenCalled();
+      expect(screen.getByText(BUSY_TEXT)).toBeInTheDocument();
+      onlineManager.setOnline(true);
+      expect(await screen.findByText('세 번째 쪽')).toBeInTheDocument();
+      expect(mocks.getPollList).toHaveBeenCalledWith(expect.objectContaining({ page: 3 }));
+    } finally {
+      mocks.query = '';
+      onlineManager.setOnline(true);
+    }
   });
 
   it('바꾼 쪽 크기의 응답을 기다리는 동안 직전 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {

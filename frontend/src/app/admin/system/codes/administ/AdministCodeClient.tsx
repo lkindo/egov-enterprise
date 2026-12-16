@@ -127,7 +127,7 @@ export default function AdministCodeClient({
  const seedList: AdministCode[] = initialData?.list ?? [];
  const {
  data: pageData,
- isLoading,
+ isPending: isListPending,
  error,
  refetch,
  isPlaceholderData,
@@ -357,7 +357,7 @@ export default function AdministCodeClient({
  accessibleLabel="행정 구역 코드 목록"
  columns={columns}
  data={data}
- loading={isLoading}
+ loading={isListPending}
  refreshing={isPlaceholderData && isFetching}
  error={error}
  onRetry={() => refetch()}

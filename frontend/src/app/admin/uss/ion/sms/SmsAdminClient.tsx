@@ -176,7 +176,7 @@ export default function SmsAdminClient({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const { data, isLoading, isError, error, refetch, isFetching, isPlaceholderData } = useQuery({
+  const { data, isPending: isListPending, isError, error, refetch, isFetching, isPlaceholderData } = useQuery({
     queryKey: [...smsKeys.all, searchCondition, searchKeyword, page, pageSize],
     // 서버는 1부터 세는 page 를 읽는다(ADR-0036).
     queryFn: () => smsAdminService.getSmsList({
@@ -518,7 +518,7 @@ export default function SmsAdminClient({
           accessibleLabel="문자 발송 이력"
           columns={columns}
           data={smsList}
-          loading={isLoading}
+          loading={isListPending}
           refreshing={isPlaceholderData && isFetching}
           error={isError ? (error as Error) : null}
           onRetry={() => refetch()}

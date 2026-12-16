@@ -87,7 +87,7 @@ export default function WorkReportClient({ initialYmd }: WorkReportClientProps) 
 
   const {
     data: reportData,
-    isLoading: isReportLoading,
+    isPending: isReportLoading,
     isError: isReportError,
     error: reportError,
     refetch: refetchReports,

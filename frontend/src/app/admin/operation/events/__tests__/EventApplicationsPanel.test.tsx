@@ -39,6 +39,7 @@ const cancelled = { evntAplySn: 33, evntSn: 7, aplcntId: 'esntl-3', aplcntNm: '�
 function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><EventApplicationsPanel evntSn={7} eventName="가을 워크숍" /></QueryClientProvider>);
+  return client;
 }
 
 describe('EventApplicationsPanel', () => {
@@ -75,7 +76,9 @@ describe('EventApplicationsPanel', () => {
 
   it('승인은 신청에만 있고 읽은 버전으로 보낸다 — 반려는 확인 뒤 보낸다', async () => {
     const user = userEvent.setup();
-    renderPanel();
+    const client = renderPanel();
+    const openPage = ['events', 'open', 2];
+    client.setQueryData(openPage, {});
     const region = await screen.findByRole('region', { name: '가을 워크숍 신청자' });
     await within(region).findByRole('button', { name: '홍신청 승인' });
     expect(within(region).queryByRole('button', { name: '김승인 승인' })).not.toBeInTheDocument();
@@ -88,6 +91,7 @@ describe('EventApplicationsPanel', () => {
     await user.click(within(region).getByRole('button', { name: '김승인 반려' }));
     await waitFor(() => expect(mocks.reject).toHaveBeenCalledWith(7, 32, 5));
     expect(mocks.confirm).toHaveBeenCalledTimes(1);
+    expect(client.getQueryState(openPage)?.isInvalidated).toBe(true);
   });
 
   it('같은 행사에서 다음 쪽을 기다리는 동안 페이지 이동 버튼의 초점을 유지한다', async () => {

@@ -373,7 +373,7 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
    keyForPage: (page) => boardPostKeys.list(bbsId, { ...listParams, page }),
    onPageChange: handlePageChange,
  });
- const loading = boardList.isLoading || recovering;
+ const loading = boardList.isPending || recovering;
 
  const renderTemplate = () => {
    if (loading) {

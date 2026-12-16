@@ -7951,6 +7951,42 @@ export interface components {
             timestamp?: string;
             errors?: components["schemas"]["FieldErrorItem"][];
         };
+        /** @description 온라인 설문 등록 입력 */
+        OnlinePollCreateRequest: {
+            /**
+             * Format: int64
+             * @description 설문 일련번호
+             */
+            pollSn?: number;
+            /** @description 설문 제목 */
+            pollNm: string;
+            /** @description 설문 시작일 */
+            pollBgngYmd?: string;
+            /** @description 설문 종료일 */
+            pollEndYmd?: string;
+            /** @description 설문 종류 코드 */
+            pollKndCd?: string;
+            /** @description 설문 폐기 여부 */
+            pollDsuseYn?: string;
+            /** @description 설문 자동 폐기 여부 */
+            pollAtmcDsuseYn?: string;
+            /** @description 생성자 ID */
+            frstRgtrId?: string;
+            /**
+             * Format: date-time
+             * @description 생성 일시
+             */
+            crtDt?: string;
+            /** @description 설문 항목 목록 */
+            pollArticles: components["schemas"]["OnlinePollArticleDto"][];
+            /** @description 현재 사용자의 투표 참여 여부 */
+            hasVoted?: boolean;
+            /**
+             * Format: int32
+             * @description 낙관적 잠금 버전(V2_149). 조회한 값을 수정 요청에 그대로 돌려보내며 수정할 때 필수다 — 다르면 409. 등록에서는 무시한다.
+             */
+            version?: number;
+        };
         /** @description 사용자 알림 DTO */
         NotificationDto: {
             /**
@@ -24376,7 +24412,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OnlinePollManageRequest"];
+                "application/json": components["schemas"]["OnlinePollCreateRequest"];
             };
         };
         responses: {

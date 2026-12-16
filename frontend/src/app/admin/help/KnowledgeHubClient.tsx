@@ -205,7 +205,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
     }),
   });
 
-  const { data: articlesData, isLoading, isFetching, isError: isArticlesError, error: articlesError, refetch: refetchArticles } = articles;
+  const { data: articlesData, isPending: articlesPending, isFetching, isError: isArticlesError, error: articlesError, refetch: refetchArticles } = articles;
   const recovering = useQueryPageClamp({ query: articles, page, size: PAGE_SIZE, keyForPage, onPageChange: changePage });
 
   // 인기 문서·통계는 보조 패널이다. 실패는 패널 안('인기 문서를 불러오지 못했습니다'·'조회 실패')이 알리고 그 자리의 '다시 시도'가
@@ -431,7 +431,7 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
                 columns={columns}
                 data={displayItems}
                 keyField="pstSn"
-                loading={isLoading || recovering}
+                loading={articlesPending || recovering}
                 accessibleLabel={`${activeTab.label} 문서 목록`}
                 emptyMessage={emptyResultMessage(searchQuery, '등록된 지식 문서가 없습니다.')}
               />
