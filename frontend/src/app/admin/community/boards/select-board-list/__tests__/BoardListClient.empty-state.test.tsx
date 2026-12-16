@@ -136,6 +136,26 @@ describe('BoardListClient empty state (DIP B5 F9 · G15)', () => {
     expect(screen.getByRole('note')).toHaveTextContent('사용 안 함 게시판입니다. 이용자에게 닫혀 있고, 운영자는 글을 정리할 수 있습니다.');
   });
 
+  it('검색 결과의 마지막 쪽이 사라지면 검색 조건을 보존해 마지막 유효 쪽으로 이동한다', async () => {
+    mocks.params.set('page', '3');
+    mocks.params.set('searchWrd', 'test');
+    const result = {
+      ...loadedEmptyList(), isSuccess: true, isPlaceholderData: false, isFetching: false,
+      data: { list: [], total: 18, totalPage: 2 },
+    };
+    mocks.boardList = result;
+    await renderList();
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({
+      queryKey: expect.arrayContaining(['BBS-1', expect.objectContaining({ page: 2, searchWrd: 'test' })]),
+      exact: true,
+    });
+    expect(mocks.replace).toHaveBeenCalledTimes(1);
+    const target = new URL(mocks.replace.mock.calls[0]![0], 'https://example.test');
+    expect(target.searchParams.get('page')).toBe('2');
+    expect(target.searchParams.get('searchWrd')).toBe('test');
+    expect(target.searchParams.get('bbsId')).toBe('BBS-1');
+  });
+
   it('사용 중인 게시판에는 사용 안 함 표지가 없다', async () => {
     await renderList();
     expect(screen.queryByText(/사용 안 함 게시판입니다/)).toBeNull();

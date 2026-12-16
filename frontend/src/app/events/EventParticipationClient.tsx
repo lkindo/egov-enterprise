@@ -10,7 +10,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { extractErrorMessage } from '@/app/actions/actionUtils';
 import { PagePagination } from '@/components/common/PagePagination';
-import { clampPage, usePageClamp } from '@/lib/hooks/use-page-clamp';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import {
   EVENT_APPLICATION_STATUS_LABELS,
   eventParticipationService,
@@ -34,21 +34,12 @@ export default function EventParticipationClient() {
   const requestFlight = useSingleFlight<number>();
   // 같은 프레임의 두 번 누름도 한 번만 보낸다 — 상태 갱신은 다음 렌더에야 보이므로 ref 로 먼저 잠근다.
   const [page, setPage] = useState(1);
+  const keyForPage = (next: number) => [...openEventsKey, next] as const;
   const events = useQuery({
-    queryKey: [...openEventsKey, page],
+    queryKey: keyForPage(page),
     queryFn: () => eventParticipationService.getOpenEvents({ page, size: PAGE_SIZE }),
   });
-  const totalPages = Math.ceil((events.data?.total ?? 0) / PAGE_SIZE);
-  usePageClamp({
-    page,
-    totalPages,
-    ready: events.isSuccess && !events.isFetching && !events.isPlaceholderData,
-    onPageChange: (nextPage) => {
-      // 마지막 페이지가 사라졌다면 돌아갈 페이지의 캐시도 이전 목록일 수 있다.
-      void queryClient.invalidateQueries({ queryKey: [...openEventsKey, nextPage], exact: true });
-      setPage(nextPage);
-    },
-  });
+  const recovering = useQueryPageClamp({ query: events, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
   const refresh = () => queryClient.invalidateQueries({ queryKey: openEventsKey });
   const apply = useMutation({ mutationFn: (evntSn: number) => eventParticipationService.apply(evntSn), onSettled: refresh });
   const cancel = useMutation({ mutationFn: (evntSn: number) => eventParticipationService.cancel(evntSn), onSettled: refresh });
@@ -76,7 +67,7 @@ export default function EventParticipationClient() {
   return (
     <div className="space-y-6">
       <PageHeader title="행사 참가" breadcrumbs={[{ label: '참여' }, { label: '행사 참가' }]} />
-      {events.isPending || (events.isSuccess && clampPage(page, totalPages) !== null) ? (
+      {events.isPending || recovering ? (
         <p role="status" className="text-sm text-muted-foreground">신청을 받는 행사를 불러오는 중입니다.</p>
       ) : events.isError ? (
         <div role="alert" className="space-y-2 rounded-md border border-destructive/30 p-4 text-sm">

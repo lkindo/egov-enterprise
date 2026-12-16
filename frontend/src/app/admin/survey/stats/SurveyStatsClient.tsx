@@ -44,7 +44,8 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
   });
 
   const polls: OnlinePollDto[] = data?.list || [];
-  const totalCount = data?.total || 0;
+  const totalCount = data?.total ?? 0;
+  const showSummary = data?.total != null && !isError && !isPlaceholderData;
   const pageResponseSum = sumVisibleCounts(polls.map(totalResponses));
 
   /** 검색 시 항상 1페이지로 되돌린다 — 3페이지에서 검색하면 빈 화면이 되던 결함(P1-8). */
@@ -121,7 +122,9 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
       description="등록된 여론조사별 응답 수와 진행 상태를 확인합니다."
       breadcrumbItems={[{ label: '설문관리' }, { label: '여론조사 통계' }]}
       // A7 필수 — 값의 범위를 화면에서 밝힌다. 응답 합계는 서버 전체가 아니라 현재 페이지 기준이다.
-      basis={`집계 기준: 등록된 여론조사 ${totalCount.toLocaleString()}건 · 응답 합계는 현재 페이지 ${polls.length}건 기준 · 출처: 여론조사 응답 집계 API`}
+      basis={showSummary
+        ? `집계 기준: 등록된 여론조사 ${totalCount.toLocaleString('ko-KR')}건 · 응답 합계는 현재 페이지 ${polls.length}건 기준 · 출처: 여론조사 응답 집계 API`
+        : '집계 기준: 현재 페이지의 여론조사 응답 합계 · 출처: 여론조사 응답 집계 API'}
       filter={
         <KeywordFilter
           label="여론조사명"
@@ -130,11 +133,11 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
           onSearch={(next) => handleKeywordChange(next)}
         />
       }
-      summary={
+      summary={showSummary && (
         <div className="grid gap-2 sm:grid-cols-2">
           <div className="rounded-md border border-border bg-card px-4 py-3">
             <p className="text-[length:var(--font-size-body)] text-muted-foreground">전체 여론조사</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{totalCount.toLocaleString()}건</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{totalCount.toLocaleString('ko-KR')}건</p>
           </div>
           <div className="rounded-md border border-border bg-card px-4 py-3">
             <p className="text-[length:var(--font-size-body)] text-muted-foreground">현재 페이지 응답 합계</p>
@@ -143,7 +146,7 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
             </p>
           </div>
         </div>
-      }
+      )}
       tableTitle="여론조사별 응답 집계"
     >
       <StandardDataTable

@@ -13,6 +13,7 @@ import { useToast } from '@/app/components/ui/toast';
 import { extractErrorMessage, extractFieldErrors } from '@/app/actions/actionUtils';
 import { FormErrorSummary } from '@/components/ui/form';
 import { PagePagination } from '@/components/common/PagePagination';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { useManualFormValidation } from '@/hooks/useManualFormValidation';
 import { ProfileRequestSchema } from '@/types/generated-zod/community-operator';
 import {
@@ -82,14 +83,17 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
   const validation = useManualFormValidation(profileSchema, { labels: profileLabels });
 
   const membersKey = ['community-operator', cmntySn, 'members'] as const;
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: [...membersKey, filter, page],
+  const keyForPage = (next: number) => [...membersKey, filter, next];
+  const membersQuery = useQuery({
+    queryKey: keyForPage(page),
     queryFn: () => communityOperatorService.getMembers(cmntySn, {
       status: filter === 'ALL' ? undefined : filter,
       page,
       size: PAGE_SIZE,
     }),
   });
+  const { data, isLoading, isError, refetch } = membersQuery;
+  const recovering = useQueryPageClamp({ query: membersQuery, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
   const members = data?.list ?? [];
   const total = data?.total ?? 0;
 
@@ -194,7 +198,7 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
             <span>회원 목록을 불러오지 못했습니다.</span>
             <Button type="button" size="sm" variant="outline" onClick={() => { void refetch(); }}>다시 시도</Button>
           </div>
-        ) : isLoading ? (
+        ) : isLoading || recovering ? (
           <p role="status" className="text-xs text-muted-foreground">회원 목록을 불러오는 중입니다.</p>
         ) : members.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">{EMPTY_MESSAGE[filter]}</p>

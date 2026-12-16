@@ -19,6 +19,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PagePagination } from '@/components/common/PagePagination';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { EmptyStateDisplay, ErrorStateDisplay } from '@/app/components/ui/status-displays';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { z } from 'zod';
@@ -137,8 +138,9 @@ export default function HelpClient() {
     || debouncedQuery.size !== requestSize
     || debouncedQuery.keyword !== searchKeyword;
 
+  const listKey = (params: typeof debouncedQuery) => ['help', 'list', params] as const;
   const listQuery = useQuery<PageResponse<FAQ> | PageResponse<QNA> | PageResponse<HelpGuide>>({
-    queryKey: ['help', 'list', debouncedQuery],
+    queryKey: listKey(debouncedQuery),
     enabled: debouncedQuery !== null,
     retry: false,
     placeholderData: undefined,
@@ -157,17 +159,25 @@ export default function HelpClient() {
     },
   });
 
-  const loading = isWaitingForDebounce || listQuery.isPending || listQuery.isFetching;
+  const pageSize = listQuery.data && listQuery.data.size > 0 ? listQuery.data.size : requestSize;
+  const changePage = (next: number) => {
+    if (next === page) return;
+    setPage(next);
+    setRequestSize(pageSize);
+    setExpandedFaq(null);
+  };
+  const recovering = useQueryPageClamp({
+    query: listQuery, page, size: pageSize, enabled: !isWaitingForDebounce,
+    keyForPage: (next) => listKey({ tab, page: next, size: pageSize, keyword: searchKeyword }),
+    onPageChange: changePage,
+  });
+  const loading = isWaitingForDebounce || listQuery.isPending || listQuery.isFetching || recovering;
   const activeData = !loading && !listQuery.isError && debouncedQuery?.tab === tab ? listQuery.data : null;
   const faqs: FAQ[] = tab === 'faq' && activeData ? ((activeData.list as FAQ[] | undefined) ?? []) : [];
   const qnas: QNA[] = tab === 'qna' && activeData ? ((activeData.list as QNA[] | undefined) ?? []) : [];
   const guides: HelpGuide[] = (tab === 'guide' || tab === 'manual') && activeData
     ? ((activeData.list as HelpGuide[] | undefined) ?? [])
     : [];
-  const pageInfo = {
-    total: activeData?.total ?? 0,
-    size: activeData && activeData.size > 0 ? activeData.size : requestSize,
-  };
 
   const changeTab = (nextTab: HelpTab) => {
     if (nextTab === tab) return;
@@ -528,15 +538,10 @@ export default function HelpClient() {
         )}
         {!loading && !currentLoadError && (
           <PagePagination
-            total={pageInfo.total}
+            total={activeData?.total}
             page={page}
-            size={pageInfo.size}
-            onPageChange={(nextPage) => {
-              if (nextPage === page) return;
-              setPage(nextPage);
-              setRequestSize(pageInfo.size);
-              setExpandedFaq(null);
-            }}
+            size={pageSize}
+            onPageChange={changePage}
           />
         )}
       </TabPanel>

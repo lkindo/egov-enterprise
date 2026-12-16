@@ -29,6 +29,7 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { role: harness.role, permissions: harness.permissions, authorizationVersion: 'v1' } }),
 }));
 vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useQuery: ({ queryKey, select }: { queryKey: string[]; select?: (data: unknown) => unknown }) => {
     const common = { isError: false, error: null, isLoading: false, isFetching: false, refetch: vi.fn() };
     switch (queryKey[0]) {

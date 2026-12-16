@@ -44,6 +44,7 @@ const article = {
 };
 
 vi.mock('@tanstack/react-query', () => ({
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   // [DIP B5 F10] 최근 활동은 기본 목록 조회를 공유하고 select 로 바꾼다 — 모의 구현도 select 를 적용한다.
   useQuery: ({ queryKey, select }: { queryKey: string[]; select?: (data: unknown) => unknown }) => {
     const common = {

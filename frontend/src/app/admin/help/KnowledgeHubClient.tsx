@@ -27,6 +27,7 @@ import { PinnedBadge } from '@/app/admin/community/boards/components/PostingStat
 import { PostStateBadges } from '@/app/admin/community/boards/select-board-list/components/BoardTemplates';
 import { Button } from '@/components/ui/button';
 import { PagePagination } from '@/components/common/PagePagination';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { visibleEntries, type HubTabViews } from '@/extensions/slots';
 import { hubTabsKnowledge } from '@/extensions/generated-hub-tabs-knowledge';
 import { userFacingErrorMessage } from '@/lib/safe-error-log';
@@ -188,15 +189,10 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
   */
 
   // --- Data Fetching ---
-  const {
-    data: articlesData,
-    isLoading,
-    isFetching,
-    isError: isArticlesError,
-    error: articlesError,
-    refetch: refetchArticles,
-  } = useQuery({
-    queryKey: [...knowledgeKeys.articlesRoot, activeCategory, searchQuery, sortBy, page, qnaStatus ?? 'ALL'],
+  const keyForPage = (next: number) => [...knowledgeKeys.articlesRoot, activeCategory, searchQuery, sortBy, next, qnaStatus ?? 'ALL'] as const;
+  const changePage = (next: number) => setPagination({ context: pageContext, page: next });
+  const articles = useQuery({
+    queryKey: keyForPage(page),
     queryFn: () => knowledgeService.getArticles({
       bbsId: currentBbsId,
       category: activeCategory,
@@ -208,6 +204,9 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
       qnaStatus,
     }),
   });
+
+  const { data: articlesData, isLoading, isFetching, isError: isArticlesError, error: articlesError, refetch: refetchArticles } = articles;
+  const recovering = useQueryPageClamp({ query: articles, page, size: PAGE_SIZE, keyForPage, onPageChange: changePage });
 
   // 인기 문서·통계는 보조 패널이다. 실패는 패널 안('인기 문서를 불러오지 못했습니다'·'조회 실패')이 알리고 그 자리의 '다시 시도'가
   //   그 조회만 다시 부른다 — 첫 조회의 5xx 로 주 목록까지 오류 경계로 바꾸지 않는다.
@@ -432,11 +431,11 @@ export default function KnowledgeHubClient({ defaultTab }: { defaultTab?: Knowle
                 columns={columns}
                 data={displayItems}
                 keyField="pstSn"
-                loading={isLoading}
+                loading={isLoading || recovering}
                 accessibleLabel={`${activeTab.label} 문서 목록`}
                 emptyMessage={emptyResultMessage(searchQuery, '등록된 지식 문서가 없습니다.')}
               />
-              <PagePagination total={articlesData?.total ?? 0} page={page} size={PAGE_SIZE} onPageChange={(next) => setPagination({ context: pageContext, page: next })} />
+              <PagePagination total={articlesData?.total ?? 0} page={page} size={PAGE_SIZE} onPageChange={changePage} />
             </>
           )}
         </TabPanel>

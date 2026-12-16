@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useSearchParams, usePathname, useRouter } from 'next/navigation';
 import { useBoardList, type BoardListParams } from '@/hooks/api/use-board-list';
 import { boardPostKeys } from '@/queries/board-post-keys';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { MessageSquare, Plus, Settings2, X, AlertTriangle } from "lucide-react";
@@ -284,10 +285,12 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
 
  // useQuery는 URL 파라미터가 변경될 때만 실행됨 (조회 버튼 클릭 시 router.replace 로 트리거)
  // 감사 P1-1: isError/error/refetch 를 구조분해해 조회 실패를 "게시글 0건"으로 위장하지 않는다.
- const { data, isLoading: loading, isError, error, refetch } = useBoardList(
+ const boardList = useBoardList(
   listParams,
   hasFilter || isCalendar ? undefined : initialData,
  );
+
+ const { data, isError, error, refetch } = boardList;
 
  // 낙관적 업데이트를 적용한 좋아요 뮤테이션
  const likeMutation = useMutation({
@@ -364,6 +367,13 @@ export const BoardListClient = ({ initialData, params: initialParams }: BoardLis
  const listError: string | null = isError
    ? failureMessage(error, '게시글 목록을 불러오지 못했습니다.')
    : ssrFetchError;
+
+ const recovering = useQueryPageClamp({
+   query: boardList, page: queryPage, size: LIST_PAGE_SIZE, enabled: !isCalendar && !listError,
+   keyForPage: (page) => boardPostKeys.list(bbsId, { ...listParams, page }),
+   onPageChange: handlePageChange,
+ });
+ const loading = boardList.isLoading || recovering;
 
  const renderTemplate = () => {
    if (loading) {

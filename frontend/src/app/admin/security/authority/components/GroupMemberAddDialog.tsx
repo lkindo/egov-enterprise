@@ -20,6 +20,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PagePagination } from '@/components/common/PagePagination';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { invalidateMembershipQueries } from './group-member-queries';
 import { authorizationKeys } from '@/queries/authorization-keys';
 
@@ -50,7 +51,11 @@ export function GroupMemberAddDialog({ code, name, onClose }: { code: string; na
   const addRequestRef = useRef(false);
   const requestClose = useDirtyCloseGuard(selected.size > 0, onClose);
 
-  const users = useQuery({ queryKey: [...scope, 'users', keyword, page], queryFn: () => authorizationAdminService.getUsers(keyword, page, PAGE_SIZE), retry: false });
+  const usersKey = (next: number) => [...scope, 'users', keyword, next] as const;
+  const users = useQuery({ queryKey: usersKey(page), queryFn: () => authorizationAdminService.getUsers(keyword, page, PAGE_SIZE), retry: false });
+  const recoveringUsers = useQueryPageClamp({
+    query: users, page: page, size: PAGE_SIZE, keyForPage: usersKey, onPageChange: setPage,
+  });
   // 검색 결과에는 구성원 여부가 없다 — 보이는 사람마다 전체 배정을 읽는다(사용자 배정 화면과 같은 조회·캐시).
   const memberships = useQueries({
     queries: (users.data?.list ?? []).map((entry) => ({
@@ -123,9 +128,9 @@ export function GroupMemberAddDialog({ code, name, onClose }: { code: string; na
           </TabsList>
           <TabsContent value="search" className="space-y-3">
             <KeywordFilter label="추가할 사용자 이름·로그인 ID" value={keyword} onSearch={(next) => { setKeyword(next); setPage(1); }} />
-            {users.isPending && <p role="status">사용자를 불러오는 중입니다…</p>}
+            {(users.isPending || recoveringUsers) && <p role="status">사용자를 불러오는 중입니다…</p>}
             {users.isError && <p role="alert">{extractErrorMessage(users.error, '사용자를 불러오지 못했습니다.')}</p>}
-            {users.isSuccess && users.data.list.length === 0 && <p role="status">{emptyResultMessage(keyword, '조회된 사용자가 없습니다.')}</p>}
+            {users.isSuccess && !recoveringUsers && users.data.list.length === 0 && <p role="status">{emptyResultMessage(keyword, '조회된 사용자가 없습니다.')}</p>}
             {users.isSuccess && users.data.list.length > 0 && <ul aria-label="사용자 검색 결과" className="divide-y divide-border rounded-md border border-border">
               {users.data.list.map((entry, index) => {
                 const membership = memberships[index];

@@ -1,5 +1,7 @@
 import { render, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useQueryPageClamp } from '../use-query-page-clamp';
 import { clampPage, usePageClamp } from '../use-page-clamp';
 import { StandardDataTable, type Column } from '@/app/components/ui/standard-data-table';
 
@@ -34,6 +36,22 @@ describe('usePageClamp', () => {
     rerender({ page: 2, totalPages: 2, ready: true });
     expect(onPageChange).toHaveBeenCalledTimes(1);
   });
+});
+
+it('비활성 목록과 임시 응답은 쪽을 바꾸지 않고, 비활성 목록은 보정 중으로 표시하지 않는다', () => {
+  const client = new QueryClient();
+  const onPageChange = vi.fn();
+  const { result, rerender } = renderHook((enabled: boolean) => useQueryPageClamp({
+    query: { isSuccess: true, isFetching: true, isPlaceholderData: true, data: { total: 10, list: [] } },
+    page: 2, size: 10, enabled, keyForPage: next => ['list', next], onPageChange,
+  }), {
+    initialProps: true,
+    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+  });
+  expect(result.current).toBe(true);
+  rerender(false);
+  expect(result.current).toBe(false);
+  expect(onPageChange).not.toHaveBeenCalled();
 });
 
 interface Row { id: number; name: string }

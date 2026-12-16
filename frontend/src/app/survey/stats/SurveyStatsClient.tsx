@@ -11,6 +11,7 @@ import { SurveyStatsPanel } from '../components/SurveyStatsPanel';
 import { surveyParticipationService } from '@/services/foundation/survey/SurveyParticipationService';
 import { useDebouncedValue } from '@/lib/hooks/use-debounced-value';
 import { PagePagination } from '@/components/common/PagePagination';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { surveyKeys } from '@/queries/survey-keys';
 
 /** 이름으로 설문지를 고르고, 선택한 식별자는 URL에 남겨 결과 링크를 공유한다. */
@@ -23,11 +24,14 @@ function StatsContent() {
   const search = useDebouncedValue(keyword, 300);
   const [selectionPage, setSelectionPage] = useState({ search: '', page: 1 });
   const page = selectionPage.search === search ? selectionPage.page : 1;
+  const keyForPage = (next: number) => surveyKeys.statsSelection(search, next);
+  const changePage = (next: number) => setSelectionPage({ search, page: next });
   const surveys = useQuery({
-    queryKey: surveyKeys.statsSelection(search, page),
+    queryKey: keyForPage(page),
     queryFn: ({ signal }) => surveyParticipationService.getSurveys({ keyword: search, page, size: 10 }, { signal }),
     throwOnError: false,
   });
+  const recovering = useQueryPageClamp({ query: surveys, page, size: 10, keyForPage, onPageChange: changePage });
   const hasSelection = Number.isSafeInteger(initialSrvySn) && initialSrvySn > 0;
 
   return (
@@ -52,11 +56,11 @@ function StatsContent() {
         <CardContent className="pt-6">
           <label htmlFor="survey-stats-keyword" className="mb-2 block text-sm font-medium">설문 제목</label>
           <Input id="survey-stats-keyword" value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="제목 검색" />
-          {surveys.isPending ? <p role="status" className="py-4">설문지를 불러오는 중입니다…</p>
+          {surveys.isPending || recovering ? <p role="status" className="py-4">설문지를 불러오는 중입니다…</p>
             : surveys.isError ? <div role="alert" className="py-4"><p>설문지를 불러오지 못했습니다.</p><Button variant="outline" onClick={() => void surveys.refetch()}>다시 시도</Button></div>
             : <><ul className="my-4 divide-y">{surveys.data.list.map((survey) => <li key={survey.srvySn}><Button variant="ghost" className="h-auto w-full justify-start whitespace-normal py-3 text-left" onClick={() => router.push(`/survey/stats?srvySn=${survey.srvySn}`)} aria-current={survey.srvySn === initialSrvySn ? 'true' : undefined}>{survey.srvyTtl || `제목 없는 설문지 (${survey.srvySn})`}</Button></li>)}</ul>
             {surveys.data.list.length === 0 && <p role="status">{search ? '검색 결과가 없습니다.' : '등록된 설문지가 없습니다.'}</p>}
-            <PagePagination total={surveys.data.total} page={page} size={10} onPageChange={(next) => setSelectionPage({ search, page: next })} /></>}
+            <PagePagination total={surveys.data.total} page={page} size={10} onPageChange={changePage} /></>}
         </CardContent>
       </Card>
       </details>

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { PagePagination } from '@/components/common/PagePagination';
+import { useQueryPageClamp } from '@/lib/hooks/use-query-page-clamp';
 import { MasterDetailPage } from '@/app/components/patterns/master-detail-page';
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
@@ -95,14 +96,9 @@ export default function MailHistoryHubClient() {
   // 대기 이력을 다시 읽는 기한. 화면을 연 때와 다시 보낸 때부터 잰다.
   const pollUntilRef = useRef<number | null>(null);
 
-  const {
-    data: mailData,
-    isLoading,
-    isFetching,
-    isError,
-    refetch,
-  } = useQuery({
-    queryKey: mailHistoryKeys.list(searchField, debouncedKeyword, resultFilter, page),
+  const keyForPage = (next: number) => mailHistoryKeys.list(searchField, debouncedKeyword, resultFilter, next);
+  const history = useQuery({
+    queryKey: keyForPage(page),
     queryFn: () => mailService.getSentMails({
       page,
       size: PAGE_SIZE,
@@ -122,6 +118,7 @@ export default function MailHistoryHubClient() {
     },
   });
 
+  const { data: mailData, isFetching, isError, refetch } = history;
   const mails: SentMail[] = mailData?.list ?? [];
   const totalCount = mailData?.total ?? 0;
   const selectedMail = mails.find((mail) => mail.emlDsptchSn === selectedMailId) ?? null;
@@ -215,6 +212,11 @@ export default function MailHistoryHubClient() {
     setSelectedMailId(null);
   };
 
+  const recovering = useQueryPageClamp({
+    query: history, page, size: PAGE_SIZE, keyForPage, onPageChange: handlePageChange,
+  });
+  const isLoading = history.isPending || recovering;
+
   const closeDetail = () => {
     const currentId = selectedMailId;
     setSelectedMailId(null);
@@ -225,9 +227,11 @@ export default function MailHistoryHubClient() {
 
   const masterDescription = isError
     ? '발신 이력을 불러오지 못했습니다.'
-    : resultFilter
-      ? `${RESULT_FILTER_LABEL[resultFilter]} ${totalCount.toLocaleString()}건`
-      : `전체 ${totalCount.toLocaleString()}건 · 현재 페이지 성공 ${pageSuccess} · 대기 ${pagePending} · 실패 ${pageFailure}`;
+    : isLoading || history.isPlaceholderData
+      ? '발신 이력을 조회하고 있습니다.'
+      : resultFilter
+        ? `${RESULT_FILTER_LABEL[resultFilter]} ${totalCount.toLocaleString()}건`
+        : `전체 ${totalCount.toLocaleString()}건 · 현재 페이지 성공 ${pageSuccess} · 대기 ${pagePending} · 실패 ${pageFailure}`;
 
   return (
     <MasterDetailPage

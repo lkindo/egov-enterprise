@@ -71,8 +71,8 @@ function commit(code: string, change: Partial<Snapshot>): Snapshot {
 function hubTree(client: QueryClient) {
   return <QueryClientProvider client={client}><UnsavedChangesProvider><SecurityHubClient /></UnsavedChangesProvider></QueryClientProvider>;
 }
-function setup() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+function setup(staleTime = 0) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime }, mutations: { retry: false } } });
   const view = render(hubTree(client));
   return { client, ...view };
 }
@@ -691,6 +691,19 @@ describe('SecurityHub: AuthorizationGroupEditor and AuthorizationMembershipEdito
     await userEvent.click(await screen.findByRole('button', { name: /콘텐츠 담당.*ROLE_ADMIN/ }));
     await screen.findByRole('region', { name: '콘텐츠 담당 권한 설정' });
     expect(screen.queryByRole('button', { name: '그룹 삭제', hidden: true })).not.toBeInTheDocument();
+  });
+
+  it('사용자가 21명에서 20명으로 줄면 첫 쪽을 다시 조회한다', async () => {
+    const entry = { id: 'ESNTL_C', userId: 'login-c', userNm: '첫 사용자', departmentId: null };
+    mocks.getUsers
+      .mockResolvedValueOnce(page([entry], 21))
+      .mockResolvedValueOnce({ ...page([], 20), page: 2 })
+      .mockResolvedValue(page([{ ...entry, userNm: '남은 사용자' }], 20));
+    setup(60_000);
+    await userEvent.click(screen.getByRole('button', { name: '사용자 배정' }));
+    await userEvent.click(await screen.findByRole('button', { name: '2' }));
+    expect(await screen.findByText(/남은 사용자/)).toBeInTheDocument();
+    expect(mocks.getUsers.mock.calls.map(([, number]) => number)).toEqual([1, 2, 1]);
   });
 
   it('사용자 전체 배정은 로그인 ID가 아닌 esntlId로 조회하고 복수 그룹을 저장한다', async () => {
