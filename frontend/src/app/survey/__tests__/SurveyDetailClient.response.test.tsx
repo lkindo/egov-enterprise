@@ -218,6 +218,18 @@ describe('설문 응답 제출', () => {
    * [2026-09-05] 기간 가드. 종전에는 "하나 이상 골랐는가" 만 보고 제출을 열어 종료된 설문에도
    * 응답이 저장됐다(서버도 기간을 보지 않았다). 서버와 같은 규칙으로 화면이 먼저 막는다.
    */
+  it('편집자가 기간 안의 작성 중 설문을 열어도 문항은 읽기만 할 수 있다', async () => {
+    mocks.permissions = ['SURVEY_READ', 'SURVEY_UPDATE_ALL', 'SURVEY_SUBMIT'];
+    mocks.getSurvey.mockResolvedValue({ ...OPEN_SURVEY, rlsYn: 'N', responded: false });
+    renderClient();
+
+    expect(await screen.findByRole('radio', { name: '만족' })).toBeDisabled();
+    expect(screen.getByText('작성 중')).toBeInTheDocument();
+    expect(screen.getByText(/작성 중인 설문에는 응답할 수 없습니다/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '응답 제출' })).not.toBeInTheDocument();
+    expect(mocks.submitAnswers).not.toHaveBeenCalled();
+  });
+
   it('종료된 설문은 사유를 보여 주고 입력과 제출을 잠근다 — 통계는 그대로 볼 수 있다', async () => {
     mocks.getSurvey.mockResolvedValue({ ...OPEN_SURVEY, srvyBgngYmd: '20000101', srvyEndYmd: '20000131' });
     renderClient();

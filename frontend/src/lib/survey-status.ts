@@ -4,9 +4,7 @@
  * 투표의 {@link ./poll-status} 와 같은 규칙을 쓴다 — 저장 포맷은 'yyyyMMdd' 8자(varchar(8))이고
  * 8자끼리는 사전식 비교가 시간순 비교와 같으므로 Date 로 바꾸지 않고 문자열로만 비교한다.
  *
- * [2026-09-05] 종전에는 설문 목록이 기간을 표시만 하고 상태를 구분하지 않았고, 응답 화면은
- * "하나 이상 골랐는가" 만 보고 제출을 열어 **종료된 설문에도 응답이 저장**됐다. 서버
- * ({@code SurveyResultService.assertWithinPeriod})와 같은 판정을 화면이 먼저 보여 준다.
+ * 서버는 작성 중인 설문의 응답을 기간과 무관하게 거부한다.
  *
  * 투표와 다른 점: 설문의 시작일·종료일은 물리적으로 NULL 허용이다. 비어 있는 경계는 그쪽이 열린
  * 것으로 본다(시작일 없음 = 즉시, 종료일 없음 = 무기한). 값이 있는데 8자리가 아니면 판정 불가 —
@@ -15,9 +13,10 @@
 
 import { isStorageYmd, todayStorageYmd } from '@/lib/format-date';
 
-export type SurveyStatus = 'scheduled' | 'active' | 'closed' | 'unknown';
+export type SurveyStatus = 'draft' | 'scheduled' | 'active' | 'closed' | 'unknown';
 
 export const SURVEY_STATUS_LABEL: Record<SurveyStatus, string> = {
+  draft: '작성 중',
   scheduled: '예정',
   active: '진행중',
   closed: '종료',
@@ -25,6 +24,7 @@ export const SURVEY_STATUS_LABEL: Record<SurveyStatus, string> = {
 };
 
 export interface SurveyPeriod {
+  rlsYn?: string | null;
   srvyBgngYmd?: string | null;
   srvyEndYmd?: string | null;
 }
@@ -34,10 +34,11 @@ function isBlank(value: string | null | undefined): boolean {
 }
 
 /**
- * @param survey 시작일·종료일(둘 다 선택)
+ * @param survey 공개 여부와 시작일·종료일(모두 선택)
  * @param today  기준일('yyyyMMdd'). 생략하면 로컬 오늘.
  */
 export function getSurveyStatus(survey: SurveyPeriod, today?: string): SurveyStatus {
+  if (survey?.rlsYn === 'N') return 'draft';
   const bgng = survey?.srvyBgngYmd;
   const end = survey?.srvyEndYmd;
   const hasBgng = !isBlank(bgng);
@@ -61,6 +62,8 @@ export function displaySurveyYmd(value: string | null | undefined): string {
  */
 export function describeSurveyAvailability(survey: SurveyPeriod, today?: string): string | null {
   switch (getSurveyStatus(survey, today)) {
+    case 'draft':
+      return '작성 중인 설문에는 응답할 수 없습니다.';
     case 'scheduled':
       return `아직 시작되지 않은 설문입니다. ${displaySurveyYmd(survey.srvyBgngYmd)}부터 응답할 수 있습니다.`;
     case 'closed':

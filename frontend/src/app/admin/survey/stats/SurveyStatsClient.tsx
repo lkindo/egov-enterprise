@@ -15,9 +15,18 @@ import { surveyKeys } from '@/queries/survey-keys';
 
 const PAGE_SIZE = 10;
 
-/** 여론조사 1건의 총 응답 수 = 항목별 득표수 합계. 관리자 목록 API 가 pollArticles.pollIemCo 를 채워 내려준다. */
-function totalResponses(poll: OnlinePollDto): number {
-  return poll.pollArticles?.reduce((sum, item) => sum + (item.pollIemCo || 0), 0) ?? 0;
+/** 비공개 항목이 하나라도 있으면 부분 합계를 전체 응답 수로 표시할 수 없다. */
+function sumVisibleCounts(counts: readonly (number | null | undefined)[]): number | null {
+  let total = 0;
+  for (const count of counts) {
+    if (count == null) return null;
+    total += count;
+  }
+  return total;
+}
+
+function totalResponses(poll: OnlinePollDto): number | null {
+  return poll.pollArticles ? sumVisibleCounts(poll.pollArticles.map(item => item.pollIemCo)) : null;
 }
 
 export default function SurveyStatsClient({ embedded = false }: { embedded?: boolean }) {
@@ -28,8 +37,6 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
   // 상태 판정 기준일은 저장 포맷과 같은 'yyyyMMdd' 8자.
   const todayYmd = useTodayStorageYmd();
 
-  // 응답 수는 관리자 목록 API 만 내려준다(pollArticles.pollIemCo).
-  // 종전 화면은 사용자 API 를 호출하고 '응답 수' 칸에 리터럴 0 을 찍고 있었다 — 거짓 지표(P1-5).
   const { data, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: surveyKeys.adminSurveyStats(page, keyword),
     // [결정 21] 여론조사 통계는 여론조사(유형 001·002)만 센다.
@@ -38,7 +45,7 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
 
   const polls: OnlinePollDto[] = data?.list || [];
   const totalCount = data?.total || 0;
-  const pageResponseSum = polls.reduce((sum, poll) => sum + totalResponses(poll), 0);
+  const pageResponseSum = sumVisibleCounts(polls.map(totalResponses));
 
   /** 검색 시 항상 1페이지로 되돌린다 — 3페이지에서 검색하면 빈 화면이 되던 결함(P1-8). */
   const handleKeywordChange = (value: string) => {
@@ -69,7 +76,7 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
       header: '응답 수',
       accessor: (poll) => (
         <span className="font-mono font-bold text-foreground tabular-nums">
-          {totalResponses(poll).toLocaleString()}
+          {totalResponses(poll)?.toLocaleString('ko-KR') ?? '집계 비공개'}
         </span>
       ),
       className: 'w-32 text-center',
@@ -124,8 +131,6 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
         />
       }
       summary={
-        /* 근거 없는 카드 2개('Response Rate 78.4%', 'Active Analytics: Live')는 삭제됐다(P1-5).
-           남은 두 값은 서버 응답에서 직접 계산된다. */
         <div className="grid gap-2 sm:grid-cols-2">
           <div className="rounded-md border border-border bg-card px-4 py-3">
             <p className="text-[length:var(--font-size-body)] text-muted-foreground">전체 여론조사</p>
@@ -133,7 +138,9 @@ export default function SurveyStatsClient({ embedded = false }: { embedded?: boo
           </div>
           <div className="rounded-md border border-border bg-card px-4 py-3">
             <p className="text-[length:var(--font-size-body)] text-muted-foreground">현재 페이지 응답 합계</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">{pageResponseSum.toLocaleString()}건</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-foreground">
+              {pageResponseSum == null ? '집계 비공개' : `${pageResponseSum.toLocaleString('ko-KR')}건`}
+            </p>
           </div>
         </div>
       }

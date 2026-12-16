@@ -57,7 +57,7 @@ vi.mock('@/app/components/ui/toast', () => ({
   useToast: () => ({ success: mocks.success, error: mocks.error }),
 }));
 // 저장 버튼은 모드의 기능 권한으로 보인다 — 이 계약은 등록·수정 권한을 가진 관리자의 검증 흐름을 본다.
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['POLL_CREATE', 'POLL_UPDATE'], authorizationVersion: 'v1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { permissions: ['POLL_READ', 'POLL_READ_ALL', 'POLL_CREATE', 'POLL_UPDATE'], authorizationVersion: 'v1' } }) }));
 vi.mock('@/components/ui/select', () => ({
   Select: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   SelectTrigger: ({ children, ...props }: React.ComponentProps<'button'>) => <button type="button" {...props}>{children}</button>,

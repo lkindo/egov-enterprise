@@ -52,15 +52,21 @@ function renderList() {
 
 describe('여론조사 목록 — 등록 버튼은 등록 권한으로 보인다', () => {
   it('등록 권한이 없으면 등록 버튼을 보이지 않는다 — 새로고침은 남는다', () => {
-    auth.permissions = ['POLL_READ', 'SURVEY_READ_ALL'];
+    auth.permissions = ['POLL_READ', 'POLL_READ_ALL', 'SURVEY_READ_ALL'];
     renderList();
 
     expect(screen.getByRole('button', { name: '여론조사 목록 새로고침' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '여론조사 등록' })).not.toBeInTheDocument();
   });
 
-  it('등록 권한이 있으면 등록 버튼이 보인다', () => {
-    auth.permissions = ['POLL_READ', 'SURVEY_READ_ALL', 'POLL_CREATE'];
+  it.each(['POLL_READ', 'POLL_READ_ALL'])('%s가 빠지면 등록 권한만으로 등록할 수 없다', (missing) => {
+    auth.permissions = ['POLL_READ', 'POLL_READ_ALL', 'SURVEY_READ_ALL', 'POLL_CREATE'].filter(code => code !== missing);
+    renderList();
+    expect(screen.queryByRole('button', { name: '여론조사 등록' })).not.toBeInTheDocument();
+  });
+
+  it('두 조회 권한과 등록 권한이 있으면 등록 버튼이 보인다', () => {
+    auth.permissions = ['POLL_READ', 'POLL_READ_ALL', 'SURVEY_READ_ALL', 'POLL_CREATE'];
     renderList();
 
     expect(screen.getByRole('button', { name: '여론조사 등록' })).toBeInTheDocument();

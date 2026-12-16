@@ -80,7 +80,7 @@ function renderClient() {
 describe('여론조사 상세 — 폐기와 삭제', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    auth.permissions = ['POLL_UPDATE', 'POLL_DELETE'];
+    auth.permissions = ['POLL_READ', 'POLL_READ_ALL', 'POLL_UPDATE', 'POLL_DELETE'];
     mocks.getPollDetail.mockResolvedValue(POLL);
     mocks.updatePoll.mockResolvedValue(undefined);
     mocks.deletePoll.mockResolvedValue(undefined);
@@ -244,7 +244,7 @@ describe('여론조사 상세 — 폐기와 삭제', () => {
    * 이 상세는 설문 조회 권한만으로 들어올 수 있어, 종전에는 두 버튼이 모두 보였고 누른 뒤에야 403 을 만났다.
    */
   it('수정·삭제 권한이 없으면 두 버튼을 보이지 않는다 — 득표는 그대로 읽힌다', async () => {
-    auth.permissions = [];
+    auth.permissions = ['POLL_READ', 'POLL_READ_ALL'];
     renderClient();
 
     expect(await screen.findByText('3표')).toBeInTheDocument();
@@ -252,8 +252,16 @@ describe('여론조사 상세 — 폐기와 삭제', () => {
     expect(screen.queryByRole('button', { name: '설문 삭제' })).not.toBeInTheDocument();
   });
 
+  it.each(['POLL_READ', 'POLL_READ_ALL'])('%s가 빠지면 수정·삭제를 열지 않는다', async (missing) => {
+    auth.permissions = auth.permissions.filter(code => code !== missing);
+    renderClient();
+    expect(await screen.findByText('3표')).toBeInTheDocument();
+    expect(screen.queryByTestId('poll-edit-button')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '설문 삭제' })).not.toBeInTheDocument();
+  });
+
   it('권한은 동작마다 따로 본다 — 수정 권한만 있으면 삭제 버튼은 없다', async () => {
-    auth.permissions = ['POLL_UPDATE'];
+    auth.permissions = ['POLL_READ', 'POLL_READ_ALL', 'POLL_UPDATE'];
     renderClient();
 
     expect(await screen.findByTestId('poll-edit-button')).toBeInTheDocument();

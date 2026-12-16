@@ -54,7 +54,7 @@ import { adminPollFormSchema } from '../manage/poll-form-validation';
 import { SurveyFormDialog } from '../manage/SurveyFormDialog';
 import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
-import { canPermission } from '@/lib/auth/permissions';
+import { canManagePoll } from '../poll-permissions';
 import { failureMessage } from '@/lib/safe-error-log';
 import { surveyKeys } from '@/queries/survey-keys';
 
@@ -87,10 +87,9 @@ export default function OnlinePollAdminClient() {
   const searchParams = useSearchParams();
   const { success, error: toastError } = useToast();
   const { user } = useAuth();
-  const canCreate = ['POLL_READ', 'POLL_READ_ALL', 'POLL_CREATE'].every(permission => canPermission(user, permission));
-  // 수정·삭제도 서버가 관리 조회 권한 둘과 그 동작의 권한을 함께 요구한다(OnlinePollService). 표시 판정일 뿐이며 인가는 서버가 집행한다.
-  const canUpdate = ['POLL_READ', 'POLL_READ_ALL', 'POLL_UPDATE'].every(permission => canPermission(user, permission));
-  const canDelete = ['POLL_READ', 'POLL_READ_ALL', 'POLL_DELETE'].every(permission => canPermission(user, permission));
+  const canCreate = canManagePoll(user, 'POLL_CREATE');
+  const canUpdate = canManagePoll(user, 'POLL_UPDATE');
+  const canDelete = canManagePoll(user, 'POLL_DELETE');
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -140,7 +139,8 @@ export default function OnlinePollAdminClient() {
   };
 
   // 날짜는 varchar(8) / @Size(max = 8) 라 'yyyyMMdd' 8자로 저장한다(10자 전송은 400).
-  const emptyPoll = (): OnlinePollDto => ({
+  // 등록 폼은 선택지 이름만 입력한다. 서버가 반환하는 비공개 득표수(null)는 입력값에 포함하지 않는다.
+  const emptyPoll = () => ({
     pollNm: '',
     pollBgngYmd: todayStorageYmd(),
     pollEndYmd: toStorageYmd(koreanDaysFromNow(7)),
@@ -148,7 +148,7 @@ export default function OnlinePollAdminClient() {
     pollDsuseYn: 'N',
     pollArticles: [{ pollArtclNm: '' }, { pollArtclNm: '' }],
   });
-  const [newPoll, setNewPoll] = useState<OnlinePollDto>(emptyPoll);
+  const [newPoll, setNewPoll] = useState(emptyPoll);
   const savingRef = useRef(false);
   const validationLabels = {
     pollNm: '설문명',
@@ -156,7 +156,7 @@ export default function OnlinePollAdminClient() {
     pollEndYmd: '종료일',
     pollKndCd: '설문 유형',
     pollDsuseYn: '사용 여부',
-    ...(newPoll.pollArticles ?? []).reduce<Record<string, string>>((labels, _item, index) => {
+    ...newPoll.pollArticles.reduce<Record<string, string>>((labels, _item, index) => {
       labels[`pollArticles.${index}.pollArtclNm`] = `선택 항목 ${index + 1}`;
       return labels;
     }, {}),
@@ -166,14 +166,14 @@ export default function OnlinePollAdminClient() {
   const handleAddItem = () => {
     setNewPoll(prev => ({
       ...prev,
-      pollArticles: [...(prev.pollArticles || []), { pollArtclNm: '' }]
+      pollArticles: [...prev.pollArticles, { pollArtclNm: '' }]
     }));
   };
 
   const handleRemoveItem = (index: number) => {
     setNewPoll(prev => ({
       ...prev,
-      pollArticles: prev.pollArticles?.filter((_, i) => i !== index)
+      pollArticles: prev.pollArticles.filter((_, i) => i !== index)
     }));
   };
 
@@ -185,12 +185,7 @@ export default function OnlinePollAdminClient() {
 
   const handleAdd = async () => {
     if (savingRef.current || !canCreate) return;
-    const validated = validation.validate({
-      ...newPoll,
-      // API 조회 타입은 선택 항목을 optional 로 선언하지만, 신규 등록 계약은 최소 2개를 요구한다.
-      // undefined 를 빈 배열로 정규화해야 검증이 실패로 안내되고 타입 단언으로 우회되지 않는다.
-      pollArticles: newPoll.pollArticles ?? [],
-    });
+    const validated = validation.validate(newPoll);
     if (!validated) return;
 
     savingRef.current = true;
@@ -526,7 +521,7 @@ export default function OnlinePollAdminClient() {
                 </button>
               </div>
               <div className="space-y-2">
-                {newPoll.pollArticles?.map((item, index) => (
+                {newPoll.pollArticles.map((item, index) => (
                   <div
                     key={index}
                     className="flex items-center gap-2"
@@ -547,7 +542,7 @@ export default function OnlinePollAdminClient() {
                           validation.clearError(`pollArticles.${index}.pollArtclNm`);
                           setNewPoll(prev => ({
                             ...prev,
-                            pollArticles: (prev.pollArticles || []).map((article, i) =>
+                            pollArticles: prev.pollArticles.map((article, i) =>
                               i === index ? { ...article, pollArtclNm: value } : article
                             ),
                           }));

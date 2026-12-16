@@ -23,7 +23,7 @@ import type { OnlinePollManageVO } from '@/types/business/poll';
 import { fromDateInputValue } from '@/lib/format-date';
 import { pollFormSchema } from './poll-form-validation';
 import { useAuth } from '@/contexts/AuthContext';
-import { canPermission } from '@/lib/auth/permissions';
+import { canManagePoll } from '../poll-permissions';
 import { isConflictError } from '@/lib/query/list-query-defaults';
 import { failureMessage } from '@/lib/safe-error-log';
 
@@ -83,11 +83,8 @@ export function SurveyFormDialog({
 }) {
   const { success, error: toastError } = useToast();
   const isEdit = mode === 'edit';
-  // [2026-10-01] 이 모달은 두 화면이 서로 다른 모드로 연다(목록은 등록, 상세는 수정). 여는 버튼은 각 화면이 그 권한으로
-  //   가리고, 저장 버튼은 여기서 모드의 권한으로 보인다 — 어느 화면이 열든 저장할 수 없는 폼이 저장 버튼을 갖지 않는다.
-  //   표시 판정일 뿐이며 서버 인가는 그대로 집행된다(H3).
   const { user } = useAuth();
-  const canSave = isEdit ? canPermission(user, 'POLL_UPDATE') : canPermission(user, 'POLL_CREATE');
+  const canSave = canManagePoll(user, isEdit ? 'POLL_UPDATE' : 'POLL_CREATE');
 
   const [formData, setFormData] = useState<OnlinePollManageVO>({
     pollNm: initialValues?.pollNm ?? '',
