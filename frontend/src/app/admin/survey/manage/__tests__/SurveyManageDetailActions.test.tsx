@@ -251,12 +251,16 @@ describe('여론조사 상세 — 폐기와 삭제', () => {
   });
 
   it('삭제에 성공하면 목록으로 돌아간다 — 사라진 설문의 상세에 머무르지 않는다', async () => {
-    renderClient();
+    const { client } = renderClient();
+    const keys = [['admin-polls', 2], ['admin-survey-stats', 1], ['polls', 'participate', 'list']];
+    for (const key of keys) client.setQueryData(key, {});
 
     fireEvent.click(await screen.findByRole('button', { name: '설문 삭제' }));
 
     await waitFor(() => expect(mocks.deletePoll).toHaveBeenCalledWith(7));
     await waitFor(() => expect(mocks.push).toHaveBeenCalledWith('/admin/survey/hub?tab=manage'));
+    for (const key of [...keys, ['poll-detail', 7]]) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    expect(mocks.getPollDetail).toHaveBeenCalledTimes(1);
   });
 
   /*

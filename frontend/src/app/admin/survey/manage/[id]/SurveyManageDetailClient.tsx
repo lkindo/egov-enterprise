@@ -112,8 +112,13 @@ export default function SurveyManageDetailClient() {
             try {
                 await pollUserService.deletePoll(pollSn);
                 success('설문을 삭제했습니다.');
-                await Promise.all(pollListKeys('SATISFACTION').map(queryKey => queryClient.invalidateQueries({ queryKey })));
-                queryClient.removeQueries({ queryKey: surveyKeys.pollDetail(pollSn), exact: true });
+                // 목록으로 이동하기 전에 활성 상세 조회를 제거하면 다시 마운트되며 삭제된 설문을 조회한다.
+                const detail = { queryKey: surveyKeys.pollDetail(pollSn), exact: true };
+                await queryClient.cancelQueries(detail);
+                await Promise.all([
+                    queryClient.invalidateQueries({ ...detail, refetchType: 'none' }),
+                    ...pollListKeys('SATISFACTION').map(queryKey => queryClient.invalidateQueries({ queryKey })),
+                ]);
                 router.push('/admin/survey/hub?tab=manage');
             } catch (e) {
                 const message = failureMessage(e, '설문 삭제에 실패했습니다.');
