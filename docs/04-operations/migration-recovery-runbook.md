@@ -8,6 +8,8 @@
 승인된 실행에만 `--execute`를 추가한다. 미승인·만료·소스/근거/실행 파일 변경은 load 호출 전에 실패한다.
 기존 discover → plan → validate → load 승인과 실제 source/target 재검증은 그대로 필요하다.
 
+2026-12-16 사용자 승인 범위는 격리된 합성 데이터 검증까지다. PostgreSQL의 중단·재개와 Oracle Free·MySQL·MariaDB·SQL Server에서 PostgreSQL로 옮기는 스칼라 적재의 롤백·재개·변조 탐지를 확인했다. CUBRID는 지정 JDBC 드라이버 판정과 합성 행 조회까지 확인했다. Tibero 기동과 기관 데이터 전환은 검증 범위 밖이다. 원천별 공개 COMMIT 자격은 [기존 판정](readiness-followups.md#이관-oracle-free-표준화-리허설)을 유지한다.
+
 ## 대상 고정과 승인
 
 1. 소스 쓰기 중지, 대상 쓰기 중지, DB·첨부·암호화 키의 일관된 백업을 준비한다. 절차는 대상 온라인 애플리케이션 저장소의 [백업·복원 런북](backup-and-restore-runbook.md)(`docs/04-operations/backup-and-restore-runbook.md` — 독립 이관 제품에는 싣지 않는다)을 따른다. 그 런북의 백업·복원은 번들 PostgreSQL·첨부 볼륨 전용이므로 관리형·외부 DB(예: OCI)에는 번들 Compose 절차를 그대로 실행하지 않는다 — DB 는 기관이 승인한 DB 공급자 절차로, 첨부는 그 저장소의 절차로, 암호화 키는 그 시점의 key-id/version 을 기록해 기관 비밀 관리 절차로 따로 받고, 셋을 같은 시점의 한 세트로 묶어 둔다.

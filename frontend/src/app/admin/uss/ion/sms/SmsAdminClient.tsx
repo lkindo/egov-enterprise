@@ -398,7 +398,7 @@ export default function SmsAdminClient({
             {(item.failureCnt ?? 0) > 0 && (
               <span className="font-semibold text-destructive-emphasis">{` · 실패 ${item.failureCnt}`}</span>
             )}
-            {(item.pendingCnt ?? 0) > 0 && ` · 대기 ${item.pendingCnt}`}
+            {(item.pendingCnt ?? 0) > 0 && ` · 대기·미확정 ${item.pendingCnt}`}
           </span>
         )}
         <Button
@@ -419,7 +419,7 @@ export default function SmsAdminClient({
   const describeResult = (rsltCd?: string | null): { label: string; tone: string } => {
     if (rsltCd === 'S') return { label: '전달 완료', tone: 'text-success-emphasis' };
     if (rsltCd === 'F') return { label: '전달 실패', tone: 'text-destructive-emphasis' };
-    if (rsltCd === 'P') return { label: '대기 중', tone: 'text-muted-foreground' };
+    if (rsltCd === 'P') return { label: '대기·미확정', tone: 'text-muted-foreground' };
     return { label: rsltCd || '알 수 없음', tone: 'text-muted-foreground' };
   };
 

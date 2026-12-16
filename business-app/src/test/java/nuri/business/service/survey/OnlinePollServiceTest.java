@@ -774,6 +774,18 @@ class OnlinePollServiceTest {
     }
 
     @Test
+    void voteRejectsAnOlderBallotEvenWhenTheSelectedIdStillExists() {
+        OnlinePollManage poll = OnlinePollManage.builder().pollSn(1L).pollDsuseYn("N")
+                .pollBgngYmd(seoulToday(0)).pollEndYmd(seoulToday(0)).build();
+        org.springframework.test.util.ReflectionTestUtils.setField(poll, "version", 4);
+        given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(poll));
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 3))
+                .isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("errorCode", CommonErrorCode.CONCURRENT_MODIFICATION);
+        org.mockito.Mockito.verifyNoInteractions(pollResultRepository);
+    }
+
+    @Test
     @DisplayName("설문 투표 - 성공")
     void vote_Success() {
         String today = seoulToday(0);
@@ -783,10 +795,11 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(today)
                 .pollEndYmd(today)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         given(pollResultRepository.countByPollSnAndFrstRegisterId(1L, "user1")).willReturn(0L);
 
-        onlinePollService.vote(1L, 11L, "user1");
+        onlinePollService.vote(1L, 11L, "user1", 0);
 
         // 저장 엔티티의 poll_sn/poll_artcl_sn 이 입력과 정확히 일치(필드 스왑 뮤턴트 킬).
         ArgumentCaptor<OnlinePollResult> captor = ArgumentCaptor.forClass(OnlinePollResult.class);
@@ -807,10 +820,11 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(today)
                 .pollEndYmd(today)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         given(pollItemRepository.existsByPollArtclSnAndPollManagePollSn(22L, 1L)).willReturn(false);
 
-        assertThatThrownBy(() -> onlinePollService.vote(1L, 22L, "user1"))
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 22L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("투표 항목을 찾을 수 없습니다");
         verify(pollResultRepository, times(0)).saveAndFlush(any(OnlinePollResult.class));
@@ -826,10 +840,11 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(today)
                 .pollEndYmd(today)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         given(pollResultRepository.countByPollSnAndFrstRegisterId(1L, "VeryLongUserIdExceeding20Chars")).willReturn(0L);
 
-        onlinePollService.vote(1L, 11L, "VeryLongUserIdExceeding20Chars");
+        onlinePollService.vote(1L, 11L, "VeryLongUserIdExceeding20Chars", 0);
 
         // frst_rgtr_id 컬럼 길이(20) 초과분은 절단되어야 한다(절단 로직·경계 20 뮤턴트 킬).
         ArgumentCaptor<OnlinePollResult> captor = ArgumentCaptor.forClass(OnlinePollResult.class);
@@ -842,9 +857,10 @@ class OnlinePollServiceTest {
     @DisplayName("설문 투표 - 실패 (중지됨)")
     void vote_Fail_Disabled() {
         OnlinePollManage entity = OnlinePollManage.builder().pollSn(1L).pollDsuseYn("Y").build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         // [DIP V7] 참여 화면의 오류는 '투표' 로 말한다 — '설문' 은 문항형 설문조사의 이름이다.
-        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1"))
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("종료되었거나 폐기된 투표입니다.");
     }
@@ -859,8 +875,9 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(tomorrow)
                 .pollEndYmd(tomorrow)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
-        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1"))
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("투표 시작 전입니다.");
     }
@@ -875,8 +892,9 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(yesterday)
                 .pollEndYmd(yesterday)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
-        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1"))
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("이미 종료된 투표입니다.");
     }
@@ -891,10 +909,11 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(today)
                 .pollEndYmd(today)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         given(pollResultRepository.countByPollSnAndFrstRegisterId(1L, "user1")).willReturn(1L);
 
-        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1"))
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
                 .hasMessage("이미 참여한 투표입니다.");
     }
@@ -911,12 +930,13 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(today)
                 .pollEndYmd(today)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         given(pollResultRepository.countByPollSnAndFrstRegisterId(1L, "user1")).willReturn(0L);
         given(pollResultRepository.saveAndFlush(any(OnlinePollResult.class)))
                 .willThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint \"uk_tb_onln_poll_rslt_poll_voter\""));
 
-        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1"))
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("이미 참여");
     }
@@ -931,12 +951,13 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(today)
                 .pollEndYmd(today)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         given(pollResultRepository.countByPollSnAndFrstRegisterId(1L, "user1")).willReturn(0L);
         given(pollResultRepository.saveAndFlush(any(OnlinePollResult.class)))
                 .willThrow(new DataIntegrityViolationException("ORA-00001: unique constraint (APP.UK_TB_ONLN_POLL_RSLT_POLL_VOTER) violated"));
 
-        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1"))
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("이미 참여");
     }
@@ -953,12 +974,13 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(today)
                 .pollEndYmd(today)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         given(pollResultRepository.countByPollSnAndFrstRegisterId(1L, "user1")).willReturn(0L);
         given(pollResultRepository.saveAndFlush(any(OnlinePollResult.class)))
                 .willThrow(new DataIntegrityViolationException("ERROR: value too long for type character varying(20)"));
 
-        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1"))
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, "user1", 0))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -1049,14 +1071,15 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(today)
                 .pollEndYmd(today)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         
         // user 파라미터가 null일 때 NullPointerException 이 발생하는 분기 (saveAndFlush 이전에 터짐)
-        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, null))
+        assertThatThrownBy(() -> onlinePollService.vote(1L, 11L, null, 0))
                 .isInstanceOf(NullPointerException.class);
 
         // userId가 빈 문자열이면 예외 없이 저장이 시도된다 — 거동을 pin(무어서션 swallow 제거).
-        onlinePollService.vote(1L, 11L, "");
+        onlinePollService.vote(1L, 11L, "", 0);
         verify(pollResultRepository, times(1)).saveAndFlush(any(OnlinePollResult.class));
     }
     
@@ -1114,10 +1137,11 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(today)
                 .pollEndYmd(today)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         given(pollResultRepository.countByPollSnAndFrstRegisterId(1L, "user1")).willReturn(0L);
 
-        onlinePollService.vote(1L, 11L, "user1");
+        onlinePollService.vote(1L, 11L, "user1", 0);
         verify(pollResultRepository, times(1)).saveAndFlush(any(OnlinePollResult.class));
     }
 
@@ -1130,10 +1154,11 @@ class OnlinePollServiceTest {
                 .pollBgngYmd(null)
                 .pollEndYmd(null)
                 .build();
+        org.springframework.test.util.ReflectionTestUtils.setField(entity, "version", 0);
         given(pollManageRepository.findByIdForShare(1L)).willReturn(Optional.of(entity));
         given(pollResultRepository.countByPollSnAndFrstRegisterId(1L, "user1")).willReturn(0L);
 
-        onlinePollService.vote(1L, 11L, "user1");
+        onlinePollService.vote(1L, 11L, "user1", 0);
         verify(pollResultRepository, times(1)).saveAndFlush(any(OnlinePollResult.class));
     }
 }

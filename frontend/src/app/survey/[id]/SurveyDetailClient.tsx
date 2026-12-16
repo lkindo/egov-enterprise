@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { isConflictError } from '@/lib/query/list-query-defaults';
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft } from 'lucide-react';
@@ -23,6 +24,17 @@ import { SurveyStatsPanel } from '../components/SurveyStatsPanel';
 import { surveyKeys } from '@/queries/survey-keys';
 import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
+
+function sameQuestion(a: SurveyQuestion, b: SurveyQuestion): boolean {
+  const items = a.items ?? [];
+  return a.qstnCn === b.qstnCn && a.qstnTypeCd === b.qstnTypeCd && a.maxChcCnt === b.maxChcCnt
+    && items.length === (b.items ?? []).length
+    && items.every((item, i) => {
+      const other = b.items?.[i];
+      return other && item.srvyArtclSn === other.srvyArtclSn && item.artclCn === other.artclCn
+        && item.etcAnsYn === other.etcAnsYn;
+    });
+}
 
 /**
  * 설문 응답 화면.
@@ -108,7 +120,10 @@ export default function SurveyDetailClient({
   const answered = isSubmitted || alreadyResponded;
   const queryClient = useQueryClient();
 
-  const questionList = useMemo(() => questions ?? [], [questions]);
+  // 답을 쓰기 시작한 문항 묶음을 고정한다. 백그라운드 재조회가 옛 답에 새 버전을 붙이면 안 된다.
+  const [draftQuestions, setDraftQuestions] = useState<SurveyQuestion[]>();
+  const questionList = draftQuestions ?? questions ?? [];
+  const srvyVersion = questionList[0]?.srvyVersion;
   // [2026-09-26 DIP B4 P6, D4] 전 문항 응답이 필수다 — 고를 선택지가 있는 문항에 모두 답해야 제출할 수 있다(서버도 400).
   //   종전에는 한 문항만 골라도 제출돼 통계의 문항별 응답 수가 설문 응답 수와 어긋났다.
   const answerableQuestions = questionList.filter((question) => (question.items ?? []).length > 0);
@@ -122,9 +137,10 @@ export default function SurveyDetailClient({
   //   닫는다 — 표시 판정이며 서버 인가는 그대로 집행된다.
   const { user, loading: authLoading } = useAuth();
   const maySubmit = canPermission(user, 'SURVEY_SUBMIT');
-  const canSubmit = maySubmit && isOpen && answerableQuestions.length > 0 && unansweredCount === 0 && !isSubmitting && !answered;
+  const canSubmit = srvyVersion != null && maySubmit && isOpen && answerableQuestions.length > 0 && unansweredCount === 0 && !isSubmitting && !answered;
 
   const handleSelectOption = (question: SurveyQuestion, articleSn: number) => {
+    setDraftQuestions(questionList);
     const maxChoice = question.maxChcCnt ?? 1;
     const currentList = selected[question.srvyQstnSn] ?? [];
     setSubmitError(null);
@@ -153,13 +169,14 @@ export default function SurveyDetailClient({
   };
 
   const handleSubmit = async () => {
-    if (submitPendingRef.current || !canSubmit) return;
+    if (submitPendingRef.current || !canSubmit || srvyVersion == null) return;
     submitPendingRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
 
     try {
       const payload: SurveyResponseSubmit = {
+        srvyVersion,
         answers: [
           ...answerableQuestions.filter(isFreeText).flatMap((question) => {
             // answerableQuestions 는 항목이 하나 이상인 문항만 남기므로 첫 항목은 늘 있다 — 없으면 보낼 항목 번호가 없어 뺀다.
@@ -196,6 +213,28 @@ export default function SurveyDetailClient({
       invalidateAfterSurveyResponse(queryClient, srvySn);
       toast('설문 응답을 제출했습니다.', 'success');
     } catch (submitException) {
+      if (isConflictError(submitException)) {
+        const latest = await refetch();
+        if (!latest.isSuccess) {
+          setSubmitError('변경된 설문을 불러오지 못했습니다. 다시 시도해 주세요.');
+          return;
+        }
+        const previous = new Map(questionList.map(q => [q.srvyQstnSn, q]));
+        const keep = new Set(latest.data.filter(q => {
+          const before = previous.get(q.srvyQstnSn);
+          return before && sameQuestion(before, q);
+        }).map(q => q.srvyQstnSn));
+        function unchanged<T>(answers: Record<number, T>): Record<number, T> {
+          return Object.fromEntries(Object.entries(answers).filter(([id]) => keep.has(Number(id))));
+        }
+        setSelected(unchanged(selected));
+        setWrittenAnswer(unchanged(writtenAnswer));
+        setEtcText(unchanged(etcText));
+        setDraftQuestions(latest.data);
+        void queryClient.invalidateQueries({ queryKey: surveyKeys.detail(srvySn) });
+        setSubmitError('설문이 변경되었습니다. 변경된 문항을 확인하고 다시 제출해 주세요.');
+        return;
+      }
       /*
        * 서버는 중복 제출·소속 위반을 사유가 담긴 메시지로 돌려준다('이미 응답한 설문입니다.' 등).
        * 일반 문구로 덮으면 사용자가 왜 막혔는지 알 수 없으므로 그대로 보여 준다.
@@ -287,7 +326,7 @@ export default function SurveyDetailClient({
               return (
                 <li key={question.srvyQstnSn} className="rounded-lg border border-border p-6">
                   {/* 기간 밖·판정 불가면 입력을 잠근다 — 골라 놓고 제출에서 거부당하는 경험을 만들지 않는다. */}
-                  <fieldset disabled={answered || !isOpen}>
+                  <fieldset disabled={answered || !isOpen || isSubmitting}>
                     <legend className="mb-4 text-sm font-bold text-foreground flex flex-wrap items-center gap-2">
                       <span>
                         {index + 1}. {question.qstnCn}
@@ -315,6 +354,7 @@ export default function SurveyDetailClient({
                           value={writtenAnswer[question.srvyQstnSn] ?? ''}
                           onChange={(event) => {
                             setSubmitError(null);
+                            setDraftQuestions(questionList);
                             setWrittenAnswer((prev) => ({ ...prev, [question.srvyQstnSn]: event.target.value }));
                           }}
                           maxLength={4000}

@@ -9,6 +9,7 @@ import nuri.business.security.util.SecurityUtil;
 import nuri.foundation.core.audit.SensitiveAuditPort;
 import nuri.foundation.core.exception.BusinessException;
 import nuri.foundation.core.exception.CommonErrorCode;
+import nuri.foundation.core.job.DurableWorkHandler;
 import nuri.foundation.core.util.ServiceTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DurableJobAdministrationService {
     private final DurableJobRepository repository;
     private final SensitiveAuditPort audit;
+    private final java.util.List<DurableWorkHandler> handlers;
 
     /** 처리 상태 어휘 — 이 밖의 값으로 거르면 조용히 0건이 되므로 400 으로 알린다. */
     static final java.util.Set<String> STATUSES = java.util.Set.of("PENDING", "RETRY", "RUNNING", "SUCCEEDED", "FAILED");
@@ -50,6 +52,8 @@ public class DurableJobAdministrationService {
         DurableJob job = repository.findLocked(jobSn)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));
         if (!job.retryable()) throw new BusinessException(CommonErrorCode.INVALID_STATE);
+        handlers.stream().filter(handler -> handler.type().equals(job.getJobSeNm())).findFirst()
+                .ifPresent(handler -> handler.onRetry(job.work()));
         job.retry(ServiceTime.now());
         audit.recordMutation("DURABLE_WORK_RETRY", jobSn.toString());
     }

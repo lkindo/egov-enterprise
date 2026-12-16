@@ -109,6 +109,7 @@ test.describe('Public Engagement & Experience', () => {
         // 빈 결과 행의 문구('"<검색어>"에 대한 검색 결과가 없습니다.')도 제목을 품는다 — 투표 행만 갖는 '설문 번호:' 칸으로 가른다.
         const pollRow = adminMain.getByRole('row').filter({ hasText: title }).filter({ hasText: '설문 번호:' });
         let pollSn: number | undefined;
+        let version: number | undefined;
         // 관리 목록(온라인 투표 종류)의 이 검색어 조회 응답을 기다린다.
         const pollListResponse = (keyword: string) => adminPage.waitForResponse((response) => {
             const url = new URL(response.url());
@@ -144,7 +145,8 @@ test.describe('Public Engagement & Experience', () => {
                 await expect(dialog).toBeHidden();
                 const stored = await adminRequest.get(`/api/v1/polls/${pollSn}`);
                 expect(stored.status()).toBe(200);
-                const storedPoll = (await stored.json()).data as { pollNm: string; pollKndCd: string; pollArticles: { pollArtclNm: string }[] };
+                const storedPoll = (await stored.json()).data as { version: number; pollNm: string; pollKndCd: string; pollArticles: { pollArtclNm: string }[] };
+                version = storedPoll.version;
                 expect(storedPoll.pollNm).toBe(title);
                 expect(storedPoll.pollKndCd).toBe('POLL01');
                 expect(storedPoll.pollArticles.map(article => article.pollArtclNm).sort()).toEqual([...choices].sort());
@@ -194,6 +196,7 @@ test.describe('Public Engagement & Experience', () => {
                         && response.request().method() === 'POST', RESPONSE_WAIT),
                     confirmation.getByRole('button', { name: '투표 제출', exact: true }).click(),
                 ]);
+                expect(new URL(voted.url()).searchParams.get('version')).toBe(String(version));
                 expect(voted.status(), '화면에서 투표 제출이 성공해야 한다').toBe(200);
                 await expect(userMain.getByText('집계 결과', { exact: true })).toBeVisible();
                 const results = userMain.getByRole('list', { name: '집계 결과' });

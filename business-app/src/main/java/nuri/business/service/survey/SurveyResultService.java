@@ -203,6 +203,7 @@ public class SurveyResultService {
         if (!survey.isReleased()) {
             throw new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND);
         }
+        nuri.foundation.core.util.EntityVersions.assertCurrent(dto.srvyVersion(), survey.getVersion());
         assertWithinPeriod(survey);
 
         String submitter = SecurityUtil.getCurrentLoginId()

@@ -33,6 +33,50 @@ class SmsAsyncProcessorTest {
     private static final String PHONE = "01012345678";
     private static final long NOW = 1_800_000_000_000L;
 
+    @Test void exhaustedDeliverySeparatesUnsentFromUnconfirmedAndDoesNotPostEither() {
+        var handler = new SmsDeliveryWorkHandler(null, processor);
+        var work = SmsDeliveryWorkHandler.work(1L, "SENDER-1");
+        SmsRecptn unsent = row(1L, PHONE, "P", null);
+        SmsRecptn claimed = row(1L, "01000000002", "P", SmsReceiptState.claim(NOW - 120_000).encode());
+        String receipt = SmsReceiptState.claim(NOW).submitted(SmsGatewayResult.accepted("request-1"), NOW).encode();
+        SmsRecptn accepted = row(1L, "01000000003", "P", receipt);
+        SmsRecptn rejected = row(1L, "01000000004", "F", "old rejection");
+        when(recipients.findRecipientNumbers(1L)).thenReturn(
+                List.of(PHONE, claimed.getRcptnTelno(), accepted.getRcptnTelno(), rejected.getRcptnTelno()));
+        handler.onTerminal(work, true);
+        assertThat(unsent.getRsltCd()).isEqualTo("P");
+        handler.onTerminal(work, false);
+        assertThat(unsent.getRsltCd()).isEqualTo("F");
+        assertThat(SmsReceiptState.display("F", unsent.getRsltMsg())).contains("미시도", "관리자");
+        assertThat(claimed.getRsltCd()).isEqualTo("P");
+        assertThat(SmsReceiptState.parse(claimed.getRsltMsg()).orElseThrow().stage()).isEqualTo(SmsReceiptState.Stage.UNKNOWN);
+        assertThat(accepted.getRsltMsg()).isEqualTo(receipt);
+        assertThat(rejected.getRsltMsg()).isEqualTo("old rejection");
+        assertThat(processor.claimSending(1L, PHONE)).isEmpty();
+        handler.onRetry(work);
+        assertThat(processor.claimSending(1L, PHONE)).isPresent();
+        assertThat(processor.claimSending(1L, claimed.getRcptnTelno())).isEmpty();
+        assertThat(processor.claimSending(1L, accepted.getRcptnTelno())).isEmpty();
+        assertThat(processor.claimSending(1L, rejected.getRcptnTelno())).isEmpty();
+        verifyNoInteractions(sender);
+    }
+
+    @Test void interruptedLiveClaimCanRecordOnlyItsOwnResult() {
+        var claim = SmsReceiptState.claim(NOW);
+        String interrupted = claim.interrupted(NOW).encode();
+        assertThat(SmsReceiptState.matchesResult(claim.encode(), interrupted, NOW)).isTrue();
+        assertThat(SmsReceiptState.matchesResult(SmsReceiptState.claim(NOW).encode(), interrupted, NOW)).isFalse();
+        assertThat(SmsReceiptState.matchesResult(claim.encode(), interrupted, NOW + 120_000)).isFalse();
+    }
+
+    @Test void missingNoticeOwnerDoesNotRestartExhaustedJob() {
+        doThrow(new IllegalStateException()).when(events).publishEvent(any(NotificationRequestedEvent.class));
+        processor.afterExhaustion(new SmsAsyncProcessor.Exhausted(1L, "SENDER-1"));
+        verify(events).publishEvent(any(NotificationRequestedEvent.class));
+        assertThat(meters.counter("sms.dispatch.exhaustion.notices.lost").count()).isOne();
+        verifyNoInteractions(sender);
+    }
+
     @BeforeEach void prepare() {
         processor = new SmsAsyncProcessor(sender, recipients, meters, events);
         processor.setSelf(processor);

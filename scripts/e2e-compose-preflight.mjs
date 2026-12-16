@@ -26,7 +26,7 @@ try {
   const images = JSON.parse(execFileSync('docker', ['image', 'inspect', '--', plan.services.api.image], options));
   if (!Array.isArray(images) || images.length !== 1) throw failure();
   const [apiImage] = images;
-  validateComposePlan(plan, environment, apiImage);
+  validateComposePlan(plan, environment, apiImage, root);
   console.log('E2E Compose preflight passed; disposable datasource and resources verified before startup.');
 } catch {
   // Rendered configuration and Docker errors may contain credentials. Never print either.

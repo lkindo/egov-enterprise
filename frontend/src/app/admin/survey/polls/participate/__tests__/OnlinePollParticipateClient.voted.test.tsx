@@ -49,7 +49,7 @@ vi.mock('@/app/components/layout/page-header', () => ({
 
 import OnlinePollParticipateClient from '../OnlinePollParticipateClient';
 
-const activePoll = { pollBgngYmd: '20260901', pollEndYmd: '20261031', pollDsuseYn: 'N', pollKndCd: '001' };
+const activePoll = { version: 7, pollBgngYmd: '20260901', pollEndYmd: '20261031', pollDsuseYn: 'N', pollKndCd: '001' };
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -132,7 +132,7 @@ describe('투표 참여 화면의 참여 여부 (DIP V7)', () => {
     fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
     await waitFor(() => expect(mocks.getPollItemList).toHaveBeenCalledTimes(2));
     expect(mocks.participatePoll).toHaveBeenCalledTimes(1);
-    expect(mocks.participatePoll).toHaveBeenCalledWith({ pollSn: 1, pollArtclSn: 11 });
+    expect(mocks.participatePoll).toHaveBeenCalledWith({ version: 7, pollSn: 1, pollArtclSn: 11 });
 
     fireEvent.click(screen.getByRole('button', { name: '목록으로' }));
     fireEvent.click(await screen.findByRole('button', { name: /회의 시간/ }));
@@ -459,7 +459,7 @@ describe('참여 뒤 집계 다시 읽기', () => {
     fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
 
     await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(mocks.participatePoll).toHaveBeenCalledWith({ pollSn: 2, pollArtclSn: 21 }));
+    await waitFor(() => expect(mocks.participatePoll).toHaveBeenCalledWith({ version: 7, pollSn: 2, pollArtclSn: 21 }));
     expect(await screen.findByText('7표')).toBeInTheDocument();
     // 늦게 끝난 첫 투표의 집계는 지금 연 투표 화면에 쓰지 않는다.
     await act(async () => { refresh.resolve(revealed); });
@@ -489,6 +489,16 @@ describe('투표 제출 확인', () => {
     fireEvent.click(await screen.findByRole('button', { name: /점심 메뉴/ }));
     fireEvent.click(await screen.findByRole('radio', { name: '반대' }));
   }
+
+  it('409이면 투표를 자동 재제출하지 않고 최신 목록에서 다시 선택하게 한다', async () => {
+    mocks.participatePoll.mockRejectedValueOnce({ response: { status: 409 } });
+    await chooseOpposition();
+    mocks.getPollList.mockResolvedValue({ list: [{ ...activePoll, version: 8, pollSn: 1, pollNm: '수정된 투표' }], total: 1 });
+    fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /수정된 투표/ }));
+    expect(await screen.findByRole('radio', { name: '반대' })).not.toBeChecked();
+    expect(mocks.participatePoll).toHaveBeenCalledTimes(1);
+  });
 
   it('고른 항목과 되돌릴 수 없다는 사실을 묻고, 취소하면 보내지 않고 선택을 그대로 둔다', async () => {
     mocks.confirm.mockImplementation(async () => false);
@@ -520,7 +530,7 @@ describe('투표 제출 확인', () => {
     await act(async () => { answer.resolve(true); });
 
     await waitFor(() => expect(mocks.participatePoll).toHaveBeenCalledTimes(1));
-    expect(mocks.participatePoll).toHaveBeenCalledWith({ pollSn: 1, pollArtclSn: 12 });
+    expect(mocks.participatePoll).toHaveBeenCalledWith({ version: 7, pollSn: 1, pollArtclSn: 12 });
     expect(await screen.findByText('집계 결과')).toBeInTheDocument();
   });
 

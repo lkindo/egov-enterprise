@@ -19,32 +19,21 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 // 모든 시작 구성(presets.json 의 선언 순서). '모든 시작 구성' 기대는 이름을 열거하지 않고 이것을 쓴다(11단계 C8).
 const PRESET_IDS = presetIds();
 
-test('documentation-only changes run governance without heavy leaves', () => {
-  const result = classifyChangedFiles([
-    'docs/03-guides/testing-guide.md',
-    '.agent/memory/known-gaps.md',
-  ]);
-
-  assert.equal(result.docsOnly, true);
-  assert.equal(result.governance, true);
-  assert.equal(result.secretScan, true);
+test('documentation keeps the deployment fast path and selects frontend for its grammar catalog', () => {
+  const result = classifyChangedFiles(['docs/03-guides/testing-guide.md', '.agent/memory/known-gaps.md']);
+  for (const field of ['docsOnly', 'governance', 'secretScan']) assert.equal(result[field], true, field);
 
   // 스킬 설명 한 줄을 고치면 정본과 regen 이 만든 두 안내 파일이 함께 바뀐다 — 전체 파이프라인을 돌릴 변경이 아니다.
-  const skill = classifyChangedFiles([
-    '.agent/skills/ci-triage/SKILL.md',
-    '.agents/skills/ci-triage/SKILL.md',
-    '.claude/skills/ci-triage/SKILL.md',
-  ]);
+  const skill = classifyChangedFiles(['.agent', '.agents', '.claude'].map(dir => `${dir}/skills/ci-triage/SKILL.md`));
   assert.equal(skill.docsOnly, true, '스킬 안내 파일이 미지 경로로 분류되면 전체 CI 가 돈다');
   assert.deepEqual(skill.unknownFiles ?? [], []);
   // 안내 경로의 다른 파일(훅·설정)은 문서가 아니다.
   assert.equal(classifyChangedFiles(['.agents/hooks.json']).docsOnly, false);
-  assert.equal(result.backend, false);
-  assert.equal(result.migration, false);
-  assert.equal(result.frontend, false);
-  assert.equal(result.schema, false);
-  assert.equal(result.e2e, false);
-  assert.equal(result.mutation, false);
+  for (const field of ['backend', 'migration', 'frontend', 'schema', 'e2e', 'mutation']) assert.equal(result[field], false, field);
+  for (const event of ['pull_request', 'push']) {
+    const catalog = classifyChangedFiles(['docs/02-architecture/work-screen-grammar-catalog.md'], { event });
+    assert.deepEqual([catalog.docsOnly, catalog.frontend, catalog.unknownFiles], [true, true, []], event);
+  }
 });
 
 // 에이전트 하네스만 바꾼 변경은 미분류 전수가 아니다 — 이관·PIT 는 돌지 않고, 읽는 시험의 축과 운영 계약만 돈다.
@@ -53,18 +42,11 @@ test('agent harness guard, skill adapter generator and hook adapters select only
   assert.deepEqual(guard.unknownFiles, []);
   assert.equal(guard.secretScan, true);
   assert.equal(guard.backend, true);
-  assert.equal(guard.migration, false);
-  assert.equal(guard.mutation, false);
-  assert.equal(guard.mutationMigrationTool, false);
-  assert.equal(guard.frontend, false);
+  for (const field of ['migration', 'mutation', 'mutationMigrationTool', 'frontend']) assert.equal(guard[field], false, field);
   const hooks = classifyChangedFiles(['.claude/settings.json', '.codex/hooks.json', '.agents/hooks.json', '.codex/rules/agent-guard.rules']);
   assert.deepEqual(hooks.unknownFiles, []);
-  assert.equal(hooks.backend, false);
-  assert.equal(hooks.migration, false);
-  assert.equal(hooks.mutation, false);
-  // 훅 어댑터를 읽는 시험은 늘 도는 운영 계약뿐이다 — 루트를 가리키는 프런트 시험은 읽기로 세지 않는다(2026-10-27 독립 검토).
-  assert.equal(hooks.frontend, false);
-  assert.equal(hooks.e2e, false);
+  // 훅 어댑터는 운영 계약에서 읽는다. 루트를 가리키는 프런트 시험은 읽기로 세지 않는다.
+  for (const field of ['backend', 'migration', 'mutation', 'frontend', 'e2e']) assert.equal(hooks[field], false, field);
   assert.equal(hooks.secretScan, true);
   // 파이프·프로세스 분류 보조 모듈은 heavy-run-queue.mjs 가 import 하는 실행 경로라 표에 없다 — 미분류 전수로 남는다.
   assert.deepEqual(classifyChangedFiles(['scripts/heavy-run-pipes.mjs']).unknownFiles, ['scripts/heavy-run-pipes.mjs']);
@@ -1296,10 +1278,8 @@ test('pre-push consumes the shared fail-closed classifier before its documentati
   }
   assert.ok(hook.includes('    true|false) ;;'), 'scope values must be checked');
   assert.ok(hook.includes('*) echo "❌ 변경 범위 분류 결과를 읽지 못했습니다'), 'an unreadable scope value must stop the push');
-  assert.ok(
-    hook.indexOf('--stdin --fields docsOnly,backend,migration,frontend') < hook.indexOf('if [ "$SCOPE_DOCS_ONLY" = "true" ]'),
-    'docsOnly must be classified before the fast-pass exit',
-  );
+  const fastPath = hook.indexOf('if [ "$SCOPE_DOCS_ONLY" = "true" ] && [ "$SCOPE_FRONTEND" = "false" ]');
+  assert.ok(fastPath > hook.indexOf('--stdin --fields docsOnly,backend,migration,frontend'), 'classify before skipping checks');
   assert.doesNotMatch(hook, /CODE_CHANGES=/);
   assert.match(hook, /if \[ "\$SCOPE_BACKEND" = "true" \]; then/);
   assert.match(hook, /if \[ "\$SCOPE_FRONTEND" = "true" \] && \[ -f frontend\/package\.json \]; then/);

@@ -273,7 +273,7 @@ class SmsFailureNoticeIntegrationTest {
         verify(sender, times(1)).query("request-owned-second", null, SECOND);
     }
 
-    @Test void expiredClaimDefersEightAttemptsThenExistingReconciliationAndAuditedRetryRecoverOneNotice() {
+    @Test void expiredClaimEndsWithWarningThenAuditedRetryRecoversOneFailureSummary() {
         Instant claimedAt = Instant.parse("2026-10-30T00:00:00Z");
         processorClock(Clock.fixed(claimedAt, ZoneOffset.UTC));
         try {
@@ -288,11 +288,18 @@ class SmsFailureNoticeIntegrationTest {
                 dispatchOwned();
                 assertThat(job().getRtryNmtm().intValueExact()).isEqualTo(attempt);
                 assertThat(job().getPrcsSttsNm()).isEqualTo(attempt < 8 ? "RETRY" : "FAILED");
-                assertThat(rawReceipt(SECOND)).isEqualTo(abandonedClaim);
-                assertThat(inboxCount()).isZero();
-                assertThat(noticeJobCount()).isZero();
+                if (attempt < 8) {
+                    assertThat(rawReceipt(SECOND)).isEqualTo(abandonedClaim);
+                    assertThat(inboxCount()).isZero();
+                    assertThat(noticeJobCount()).isZero();
+                    assertThat(observed).isEmpty();
+                }
             }
-            assertThat(observed).isEmpty();
+            assertThat(inboxCount()).isOne();
+            assertThat(noticeJobCount()).isOne();
+            assertThat(noticeContent()).contains("재시도 한도").doesNotContain(FIRST, SECOND, BODY);
+            assertThat(observed).hasSize(1);
+            assertThat(stored(SECOND).stage()).isEqualTo(SmsReceiptState.Stage.UNKNOWN);
             assertThat(job().retryable()).isTrue();
             verify(sender, times(1)).send(eq(FIRST), anyString(), anyString());
             verify(sender, never()).send(eq(SECOND), anyString(), anyString());
@@ -320,10 +327,15 @@ class SmsFailureNoticeIntegrationTest {
                     Long.class, loginId)).isEqualTo(1L);
             dispatchOwned();
             assertThat(job().getPrcsSttsNm()).isEqualTo("SUCCEEDED");
-            assertOneNotice(2, 1);
+            assertThat(inboxCount()).isEqualTo(2);
+            assertThat(noticeJobCount()).isEqualTo(2);
             handler().execute(job().work());
-            assertOneNotice(2, 1);
-            assertSameEventIdentity(1);
+            assertThat(inboxCount()).isEqualTo(2);
+            assertThat(noticeJobCount()).isEqualTo(2);
+            assertThat(observed).hasSize(3).allSatisfy(event -> assertThat(event.receiverEsntlId()).isEqualTo(receiver));
+            assertThat(observed.get(1).content()).contains("문자 2건 중 1건");
+            assertThat(observed.get(1).eventId()).isEqualTo(observed.get(2).eventId())
+                    .isNotEqualTo(observed.get(0).eventId());
             verify(sender, times(1)).send(anyString(), anyString(), anyString());
             verify(sender, never()).query(any(), any(), any());
         } finally {

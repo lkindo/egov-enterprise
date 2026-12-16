@@ -105,6 +105,12 @@
         "blocks": 1,
         "step": "잔존(사용자 삭제 결과 문장)",
         "reason": "사용자 삭제 확인이 그 사람이 쓴 게시글을 시스템 관리자 계정으로 옮긴다고 밝힌다(BoardUserDeletionCleanupListener). 게시판이 없는 구성에서는 그 항목만 빠진다."
+      },
+      {
+        "file": "e2e/scripts/cleanup-db.ts",
+        "blocks": 2,
+        "step": "E2E 전역 정리",
+        "reason": "격리 E2E 의 Playwright 전역 정리가 시험이 만든 게시판과 고정 게시판의 E2E 게시글을 지운다. 게시판이 빠진 구성에는 그 관리 API 가 없어 정리가 403 으로 실패한다."
       }
     ],
     "commonCodeGroups": [

@@ -12,6 +12,7 @@ import { assertLoopbackUrl, assertOwnedDatabase, assertOwnedComposeRuntime, asse
 export { rehearsesAuthorizationContract, rehearsesAuthorizationMigrations } from './e2e-isolation.mjs';
 import { validatePlaywrightResult } from './playwright-result-contract.mjs';
 import { reusableRuntimePlan, reusableRuntimeProject, runtimeReceiptPath, runtimeTestCases, verifyExcludedMail, verifyRuntimeTestOutcomes } from './reusable-runtime-scenarios.mjs';
+import { normalizeBackendLayout } from './reusable-layout.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const frontend = path.join(root, 'frontend');
@@ -185,6 +186,15 @@ export function assertIsolatedRunnerSupportsProject(projectRoot, { representativ
     if (missing.length) throw fail(`대표 묶음에 필요한 기능이 이 구성에 없다: ${missing.join(', ')}`);
   }
   return vendor;
+}
+
+/** 단일 모듈 생성물은 루트 하나가 Gradle 프로젝트라 bootJar 를 루트에서 만든다. 잠금이 없는 원본은 멀티모듈이다. */
+function backendLayout(projectRoot) {
+  try { return normalizeBackendLayout(JSON.parse(readFileSync(path.join(projectRoot, 'reusable-base-lock.json'), 'utf8')).layout); }
+  catch (error) {
+    if (error.code === 'ENOENT') return 'multi-module';
+    throw error;
+  }
 }
 
 export function resolveVendorEngine(vendor, requested, engines) {
@@ -520,21 +530,21 @@ export async function main(arguments_ = process.argv.slice(2)) {
         const networkName = Object.keys(database.NetworkSettings.Networks ?? {})[0];
         const volume = JSON.parse(docker(['volume', 'inspect', `${environment.COMPOSE_PROJECT_NAME}-database`]))[0];
         const network = JSON.parse(docker(['network', 'inspect', networkName]))[0];
-        return assertOwnedComposeRuntime(database, apiContainer, volume, network, environment);
+        return assertOwnedComposeRuntime(database, apiContainer, volume, network, environment, Date.now(), root);
       };
       const runtime = verifyRuntime();
       manifest.databaseId = runtime.databaseId;
       apiPort = 8080;
     } else {
       const java = clean.JAVA_HOME ? path.join(clean.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java';
-      const singleModule = runtimeProject?.layout === 'single-module';
+      const singleModule = backendLayout(root) === 'single-module';
       const jarDirectory = path.join(root, singleModule ? 'build/libs' : 'api-server/build/libs');
       console.log('Building the backend for a fresh isolated E2E runtime.');
       await run('backend-build', java, ['-classpath', path.join(root, 'gradle/wrapper/gradle-wrapper.jar'),
         'org.gradle.wrapper.GradleWrapperMain', singleModule ? 'bootJar' : ':api-server:bootJar', '--no-daemon'], root, clean);
       const jars = readdirSync(jarDirectory).filter(name => name.endsWith('.jar') && !name.endsWith('-plain.jar'));
       if (jars.length !== 1) throw fail('exactly one bootJar is required.');
-      if (enterpriseTaskLab) backendJarSha256 = safeInputHash(`api-server/build/libs/${jars[0]}`);
+      if (enterpriseTaskLab) backendJarSha256 = safeInputHash(path.join(jarDirectory, jars[0]));
       assertActive();
       let databaseEnvironment;
       if (vendorRuntime) {

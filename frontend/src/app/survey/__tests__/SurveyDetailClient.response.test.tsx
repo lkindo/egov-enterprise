@@ -312,6 +312,28 @@ describe('설문 응답 제출', () => {
     expect(screen.getByRole('button', { name: '응답 제출' })).toBeEnabled();
   });
 
+  it('409 뒤 변경된 문항만 비우고 다시 확인한 답을 새 버전으로 보낸다', async () => {
+    const original = QUESTIONS[0]!;
+    const second = { ...original, srvyQstnSn: 12, qstnCn: '다시 이용하시겠습니까?', qstnSn: 2,
+      items: [{ ...original.items![0]!, srvyQstnSn: 12, srvyArtclSn: 201, artclCn: '예' }] };
+    mocks.getQuestions.mockResolvedValueOnce([original, second]).mockResolvedValue([
+      { ...original, srvyVersion: 1, qstnCn: '변경된 문항' }, { ...second, srvyVersion: 1 },
+    ]);
+    mocks.submitAnswers.mockRejectedValueOnce({ response: { status: 409 } });
+    renderClient();
+    fireEvent.click(await screen.findByRole('radio', { name: '만족' }));
+    fireEvent.click(screen.getByRole('radio', { name: '예' }));
+    fireEvent.click(screen.getByRole('button', { name: '응답 제출' }));
+    await screen.findByText('1. 변경된 문항');
+    expect(screen.getByRole('radio', { name: '만족' })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: '예' })).toBeChecked();
+    expect(screen.getByRole('button', { name: '응답 제출' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('radio', { name: '만족' }));
+    fireEvent.click(screen.getByRole('button', { name: '응답 제출' }));
+    await waitFor(() => expect(mocks.submitAnswers).toHaveBeenCalledTimes(2));
+    expect(mocks.submitAnswers.mock.calls.map(([, body]) => body.srvyVersion)).toEqual([0, 1]);
+  });
+
   it('고른 항목을 문항·항목 일련번호로 보낸다 — 서버가 소속을 검증하는 축이다', async () => {
     renderClient();
 
@@ -321,6 +343,7 @@ describe('설문 응답 제출', () => {
     await waitFor(() => expect(mocks.submitAnswers).toHaveBeenCalledTimes(1));
     expect(mocks.submitAnswers.mock.calls[0]![0]).toBe(1);
     expect(mocks.submitAnswers.mock.calls[0]![1]).toEqual({
+      srvyVersion: 0,
       answers: [{ srvyQstnSn: 11, srvyArtclSn: 101 }],
     });
   });
