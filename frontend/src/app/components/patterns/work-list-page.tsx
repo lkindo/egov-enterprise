@@ -1,7 +1,7 @@
 'use client';
 
 import React, { Suspense, useCallback, useEffect, useId, useRef } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { DynamicBreadcrumb } from '@/app/components/layout/DynamicBreadcrumb';
 import { WORK_FILL_CONTENT_CLASS, WORK_FILL_ROOT_CLASS } from './work-fill';
@@ -29,6 +29,13 @@ import { WORK_FILL_CONTENT_CLASS, WORK_FILL_ROOT_CLASS } from './work-fill';
  * 이 셸은 장식을 소유하지 않는다 — 진입 애니메이션·장식 도트·히어로는 카탈로그 §3 금지 목록이다.
  * 밀도는 전부 토큰(--filter-pad·--font-size-body)에서 오므로 data-density 축이 그대로 관통한다.
  */
+/** 접힌 조회조건 바 아래에 요약으로 보여주는 개별 적용 조건 칩. */
+export interface ActiveFilterChip {
+  readonly id: string;
+  readonly label: string;
+  readonly onClear: () => void;
+}
+
 export interface WorkListPageProps {
   /** 화면 제목. 기본은 h1이며, 상위 허브가 h1을 소유한 활성 패널에서만 h2를 쓴다. */
   title: string;
@@ -94,6 +101,8 @@ export interface WorkListPageProps {
    * 건수를 내지 않는 업무 화면이 빈 줄(24px)과 간격을 쓰지 않게 하는 opt-in 이다. 기본 false 는 지금처럼 빈 줄을 둔다.
    */
   hideEmptyToolbar?: boolean;
+  /** 접힌 상태(<details>가 닫힘)일 때 요약 칩 목록으로 노출할 적용 조건. */
+  activeFilters?: readonly ActiveFilterChip[];
   className?: string;
 }
 
@@ -131,14 +140,45 @@ export function WorkListPage({
   breadcrumbItems,
   fill = false,
   hideEmptyToolbar = false,
+  activeFilters,
   className,
 }: WorkListPageProps) {
   const filterHeadingId = useId();
   const toolbarEmpty = typeof totalCount !== 'number' && !toolbarActions;
   const toolbarVisuallyHidden = hideEmptyToolbar && toolbarEmpty;
   const filterRef = useRef<HTMLDetailsElement>(null);
+  const filterSummaryRef = useRef<HTMLElement>(null);
+  const filterChipsRef = useRef<HTMLUListElement>(null);
   const PageHeading = headingLevel === 1 ? 'h1' : 'h2';
   const FilterHeading = headingLevel === 1 ? 'h2' : 'h3';
+
+  const handleClearChip = useCallback(
+    (chipId: string, onClear: () => void) => {
+      const list = activeFilters ?? [];
+      const removedIndex = list.findIndex((chip) => chip.id === chipId);
+      const remaining = list.filter((chip) => chip.id !== chipId);
+      const nextChipId =
+        remaining.length === 0
+          ? null
+          : remaining[Math.min(removedIndex, remaining.length - 1)]?.id ?? null;
+
+      onClear();
+
+      requestAnimationFrame(() => {
+        if (nextChipId && filterChipsRef.current) {
+          const nextBtn = Array.from(
+            filterChipsRef.current.querySelectorAll<HTMLButtonElement>('button[data-filter-chip-id]'),
+          ).find((btn) => btn.dataset.filterChipId === nextChipId);
+          if (nextBtn) {
+            nextBtn.focus();
+            return;
+          }
+        }
+        filterSummaryRef.current?.focus();
+      });
+    },
+    [activeFilters],
+  );
 
   // 저장된 상태는 마운트 후 DOM 속성으로만 복원한다(렌더 상태를 만들지 않는다).
   useEffect(() => {
@@ -195,28 +235,64 @@ export function WorkListPage({
       {scopeSettings && <div data-testid="work-list-scope-settings">{scopeSettings}</div>}
 
       {filter && (
-        <details
-          ref={filterRef}
-          open={defaultFilterOpen}
-          onToggle={persistFilterOpen}
-          aria-labelledby={filterHeadingId}
-          data-testid="work-list-filter"
-          className="group rounded-md border border-border bg-card"
-        >
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-[var(--filter-pad)] py-2 marker:content-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-            <FilterHeading
-              id={filterHeadingId}
-              className="text-[length:var(--font-size-body)] font-semibold text-foreground"
+        <div className="space-y-2">
+          <details
+            ref={filterRef}
+            open={defaultFilterOpen}
+            onToggle={persistFilterOpen}
+            aria-labelledby={filterHeadingId}
+            data-testid="work-list-filter"
+            className="group peer rounded-md border border-border bg-card"
+          >
+            <summary
+              ref={filterSummaryRef}
+              className="flex cursor-pointer list-none items-center gap-2 px-[var(--filter-pad)] py-2 marker:content-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
-              {filterLabel}
-            </FilterHeading>
-            <ChevronDown
-              aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
-            />
-          </summary>
-          <div className="border-t border-border p-[var(--filter-pad)]">{filter}</div>
-        </details>
+              <FilterHeading
+                id={filterHeadingId}
+                className="text-[length:var(--font-size-body)] font-semibold text-foreground"
+              >
+                {filterLabel}
+              </FilterHeading>
+              {activeFilters && activeFilters.length > 0 && (
+                <span className="text-xs font-medium text-muted-foreground group-open:hidden">
+                  ({activeFilters.length}건 적용)
+                </span>
+              )}
+              <ChevronDown
+                aria-hidden="true"
+                className="ml-auto size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+              />
+            </summary>
+            <div className="border-t border-border p-[var(--filter-pad)]">{filter}</div>
+          </details>
+          {activeFilters && activeFilters.length > 0 && (
+            <ul
+              ref={filterChipsRef}
+              aria-label="적용된 조회 조건"
+              data-testid="work-list-active-filters"
+              className="flex flex-wrap items-center gap-1.5 peer-open:hidden"
+            >
+              {activeFilters.map((chip) => (
+                <li
+                  key={chip.id}
+                  className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border bg-muted/60 py-0.5 pl-2.5 pr-1 text-xs font-medium text-foreground"
+                >
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{chip.label}</span>
+                  <button
+                    type="button"
+                    data-filter-chip-id={chip.id}
+                    onClick={() => handleClearChip(chip.id, chip.onClear)}
+                    aria-label={`${chip.label} 해제`}
+                    className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
 
       {/*

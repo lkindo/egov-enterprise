@@ -328,4 +328,31 @@ describe('UserOrgHubClient — 사용자 목록 조건·열·부서 소속 인�
     await user.click((await screen.findByText('기획팀')).closest('button') as HTMLElement);
     expect(await screen.findByText('불러오지 못했습니다')).toBeInTheDocument();
   });
+
+  it('적용된 조회 조건이 요약 칩으로 노출되고 × 해제 시 1페이지로 재조회한다', async () => {
+    const user = userEvent.setup();
+    renderHub('USERS');
+    await screen.findByText('김대기');
+
+    await user.selectOptions(screen.getByLabelText('계정 상태'), 'A');
+    await user.selectOptions(screen.getByLabelText('로그인 잠금'), 'Y');
+
+    const details = screen.getByTestId('work-list-filter') as HTMLDetailsElement;
+    await user.click(details.querySelector('summary')!);
+    expect(details.open).toBe(false);
+
+    const chipList = screen.getByTestId('work-list-active-filters');
+    expect(within(chipList).getByText('계정 상태: 승인 대기')).toBeInTheDocument();
+    expect(within(chipList).getByText('로그인 잠금: 잠김')).toBeInTheDocument();
+
+    const clearStatusBtn = within(chipList).getByRole('button', { name: '계정 상태: 승인 대기 해제' });
+    await user.click(clearStatusBtn);
+
+    await waitFor(() => {
+      expect(within(screen.getByTestId('work-list-active-filters')).queryByText('계정 상태: 승인 대기')).not.toBeInTheDocument();
+      const query = lastListQuery() as Record<string, unknown>;
+      expect(query).toMatchObject({ page: 1, lckYn: 'Y' });
+      expect(query).not.toHaveProperty('userSttsCd');
+    });
+  });
 });

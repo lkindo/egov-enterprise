@@ -152,10 +152,10 @@ export function Sidebar({
         tabIndex={-1}
       />
 
-      {/* data-app-sidebar — 넓은 화면에서 경계선 단추로 접으면 globals.css 가 이 상자를 좁은 띠
-          (--app-sidebar-rail-width)로 줄이고 안쪽 내용 컨테이너(data-app-sidebar-content)만 display:none 으로 숨긴다 — 메뉴는
-          탭 순서·접근성 트리에서 빠지고, 상자와 그 경계선의 단추(SidebarEdgeToggle)는 남는다. 상자는 overflow 를 자르지 않는다
-          (스크롤은 안쪽 컨테이너가 한다) — 단추가 경계선 밖으로 반쯤 나간다. lg 미만 서랍은 이 표지와 무관하다. */}
+      {/* data-app-sidebar — 넓은 화면에서 도킹 그립으로 접으면 globals.css 가 이 상자를 좁은 레일
+          (--app-sidebar-rail-width, 1.75rem)로 줄이고 안쪽 내용 컨테이너(data-app-sidebar-content)만 display:none 으로 숨긴다 —
+          메뉴는 탭 순서·접근성 트리에서 빠지고, 상자와 우측 상단 안쪽 경계(-right-px)의 도킹 그립(SidebarEdgeToggle)은 남는다.
+          상자는 overflow 를 자르지 않으며(스크롤은 안쪽 nav 컨테이너가 한다) 데스크톱 상단 헤더가 그립과 본문 메뉴가 겹치지 않게 막는다. */}
       <aside
         id="primary-sidebar"
         data-app-sidebar=""
@@ -172,8 +172,13 @@ export function Sidebar({
         <div
           id={SIDEBAR_CONTENT_ID}
           data-app-sidebar-content=""
-          className="relative flex h-full flex-col overflow-y-auto px-5 py-8 no-scrollbar"
+          className="flex h-full flex-col"
         >
+          {/* 데스크톱 상단 헤더 구역(min-h-16)을 스크롤 영역 밖에 고정해 우측 상단 도킹 그립과 본문 메뉴·별표가 겹치지 않게 한다. */}
+          <div className="hidden min-h-16 shrink-0 items-center border-b border-border px-5 pr-9 lg:flex">
+            <p className="truncate text-xs font-bold tracking-tight text-muted-foreground">{t('sidebarLabel')}</p>
+          </div>
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-5 py-8 lg:py-4 no-scrollbar">
           <div className="mb-10 flex items-center justify-between px-2 lg:hidden">
             {/* 이름은 보이는 로고 글자로 시작해야 한다 — 음성 입력은 보이는 글자로 링크를 부른다(WCAG 2.5.3). 그래서 aria-label 대신
                 내용이 이름이 되고, 목적은 끝의 sr-only 덧말로 잇는다. 요소 사이의 공백은 flex 라 그려지지 않지만 보이는 글자를
@@ -285,7 +290,7 @@ export function Sidebar({
               </div>
             )}
 
-            <div className="mb-6 flex items-center justify-between px-2">
+            <div className="mb-4 flex items-center justify-between px-2 lg:mb-3">
               <p className="text-xs font-bold tracking-tight text-muted-foreground">{t('allMenus')}</p>
               {activeTopMenu && (
                 <Badge lang={contentLang(activeTopMenu.menuNm)} variant="secondary" className="border-none px-2 py-0 text-xs">
@@ -331,13 +336,6 @@ export function Sidebar({
             )}
           </nav>
 
-          <div className="mt-auto px-2 pb-10 pt-8">
-            <div className="rounded-[var(--radius-hub-item)] border border-border bg-muted/40 p-4">
-              <p className="text-xs font-bold text-foreground">{t('portalCardTitle')}</p>
-              <p className="mt-1 text-xs font-medium leading-relaxed text-muted-foreground">
-                {t('portalCardDescription')}
-              </p>
-            </div>
           </div>
         </div>
       </aside>

@@ -257,10 +257,10 @@ export function Header({
               const canBrowseChildren = !targetRoute && !!menu.children?.length;
               const itemClassName = cn(
                 "inline-flex items-center justify-center whitespace-nowrap px-3 h-9 text-xs tracking-tight transition-colors rounded-[var(--radius-hub-item)] gap-2.5",
-                // 현재 영역은 연한 primary 틴트 면 + 굵은 글자 + primary 아이콘이다. 두 모드가 같은 토큰이라 다크 짝을 두지 않는다.
+                // 현재 영역은 border + 카드 면 + 굵은 글자 + primary 아이콘으로 표시한다. 두 모드가 같은 토큰이라 다크 짝을 두지 않는다.
                 isActive
-                  ? "bg-primary/10 font-bold text-foreground"
-                  : "font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
+                  ? "border border-primary/40 bg-card font-bold text-foreground shadow-xs"
+                  : "border border-transparent font-medium text-muted-foreground hover:bg-muted hover:text-foreground"
               );
               const itemContent = (
                 <>
@@ -309,19 +309,30 @@ export function Header({
           {/* [2026-10-01] 즐겨찾기·최근 방문이 있는 명령 센터의 보이는 입구 — 종전에는 Ctrl+K 로만 열렸다.
               좁은 화면(md 미만)에서는 숨긴다 — 320px 에서 헤더가 40px 넘쳐 화면이 가로로 밀렸다(WCAG 1.4.10).
               그 폭에서는 사이드바 즐겨찾기 묶음과 통합 검색이 같은 길을 준다. */}
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={requestCommandCenter}
-            aria-label={t('quickNavShortcut')}
-            aria-keyshortcuts="Control+K"
-            title={t('quickNavShortcut')}
-            className="hidden md:inline-flex gap-2 text-muted-foreground"
-          >
-            <Compass size={20} aria-hidden="true" />
-            <span className="hidden lg:inline text-sm font-medium">{t('quickNav')}</span>
-          </Button>
-          <Link href="/search" aria-label={t('integratedSearch')} title={t('integratedSearch')} className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "text-muted-foreground")}><Search size={20} aria-hidden="true" /></Link>
+          <div className="inline-flex items-center md:gap-0.5 md:rounded-[var(--radius-hub-item)] md:border md:border-border md:bg-muted/60 md:p-0.5">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={requestCommandCenter}
+              aria-label={t('quickNavShortcut')}
+              aria-keyshortcuts="Control+K"
+              title={t('quickNavShortcut')}
+              className="hidden gap-1.5 text-muted-foreground hover:bg-card hover:text-foreground md:inline-flex"
+            >
+              <Compass size={16} aria-hidden="true" />
+              <span className="hidden text-xs font-medium lg:inline">{t('quickNav')}</span>
+            </Button>
+            <span aria-hidden="true" className="hidden h-4 w-px bg-border md:inline-block" />
+            <Link
+              href="/search"
+              aria-label={t('integratedSearch')}
+              title={t('integratedSearch')}
+              className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "text-muted-foreground hover:bg-card hover:text-foreground")}
+            >
+              <Search size={18} aria-hidden="true" />
+            </Link>
+          </div>
           {headerShellLinks.map(({ id, href, label, icon: Icon }) => (
             <Link
               key={id}

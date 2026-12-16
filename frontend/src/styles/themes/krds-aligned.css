@@ -89,7 +89,7 @@
     --page-max-w: 80rem;
     --page-pad: 1.5rem;
     --page-pad-md: 3rem;
-    --page-pad-lg: 4rem;
+    --page-pad-lg: 2rem;
     --radius-control: 0.5rem;
     --filter-pad: 2rem;
     --filter-control-h: 3rem; /* 조회조건 바 컨트롤(종전 h-12) — premium 과 동일 등가값 */
@@ -150,7 +150,7 @@
     --page-max-w: 80rem;
     --page-pad: 1.5rem;
     --page-pad-md: 3rem;
-    --page-pad-lg: 4rem;
+    --page-pad-lg: 2rem;
     --radius-control: 0.5rem;
     --filter-pad: 2rem;
     --filter-control-h: 3rem;

@@ -273,14 +273,14 @@ describe('Header account navigation authorization', () => {
     ] }),
   ];
 
-  it('현재 영역 알약은 연한 틴트·굵은 글자·primary 아이콘이고, 나머지 영역은 중립 호버만 갖는다', async () => {
+  it('현재 영역 알약은 카드 면·테두리·굵은 글자·primary 아이콘이고, 나머지 영역은 중립 호버만 갖는다', async () => {
     renderHeader({ id: 'ordinary-user', name: '일반 사용자', role: 'USER', userSe: 'USR' }, locationMenus());
     const current = await screen.findByRole('link', { name: '업무 공간' });
     // 주소가 메뉴 트리 안이라는 알림을 받은 뒤의 모양이다.
     act(() => testState.setLocationInMenu!(true));
     expect(current).toHaveAttribute('aria-current', 'true');
-    expect(current).toHaveClass('bg-primary/10', 'font-bold', 'text-foreground');
-    expect([...current.classList].filter((name) => name.startsWith('dark:') || /surface-inverse|shadow-/.test(name))).toEqual([]);
+    expect(current).toHaveClass('border', 'border-primary/40', 'bg-card', 'font-bold', 'text-foreground', 'shadow-xs');
+    expect([...current.classList].filter((name) => name.startsWith('dark:') || /surface-inverse/.test(name))).toEqual([]);
     // 레거시 경로는 아이콘 규칙에 없어 번호(1000000)와 무관하게 대체 점이다.
     const icon = current.querySelector('[data-testid="icon-circledot"]');
     expect(icon).toHaveClass('text-primary');
@@ -288,7 +288,7 @@ describe('Header account navigation authorization', () => {
     const other = screen.getByRole('button', { name: '참여 메뉴 보기' });
     expect(other).toHaveAttribute('aria-pressed', 'false');
     expect(other).toHaveClass('font-medium', 'text-muted-foreground', 'hover:bg-muted', 'hover:text-foreground');
-    expect(other).not.toHaveClass('bg-primary/10');
+    expect(other).not.toHaveClass('bg-card');
     // 영역 묶음은 불투명 면이다 — 반투명이면 선택 틴트의 바탕이 머리글 아래로 스크롤되는 내용에 따라 바뀌어 아이콘 대비가 3:1 아래로 내려간다.
     const domainGroup = screen.getByRole('navigation', { name: '서비스 영역' });
     expect(domainGroup).toHaveClass('bg-muted');

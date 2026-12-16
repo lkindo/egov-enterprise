@@ -8,7 +8,7 @@ import { extractFieldErrors } from '@/app/actions/actionUtils';
 import { emptyResultMessage } from '@/app/components/patterns/empty-result-message';
 import { KeywordFilter } from '@/app/components/patterns/keyword-filter';
 import { MasterDetailLayout } from '@/app/components/patterns/master-detail-page';
-import { WorkListPage } from '@/app/components/patterns/work-list-page';
+import { WorkListPage, type ActiveFilterChip } from '@/app/components/patterns/work-list-page';
 import { Column, StandardDataTable, type ServerSortState } from '@/app/components/ui/standard-data-table';
 import { StandardModal } from '@/app/components/ui/standard-modal';
 import { useToast } from '@/app/components/ui/toast';
@@ -42,7 +42,7 @@ import {
 } from './UserOrgDetailActions';
 import {
   buildStandardUserColumns, COMMON_USER_COLUMNS, EMPTY_USER_FILTERS, OrgPolicyPanel,
-  UserListFilterFields, UserOrgDetailPanel, type UserListFilters,
+  USER_LOCK_FILTER_OPTIONS, USER_STATUS_LABELS, UserListFilterFields, UserOrgDetailPanel, type UserListFilters,
 } from './UserOrgHubParts';
 import { UserOrgFilterBar, UserOrgTabNav } from './UserOrgListControls';
 import { UserOrgHeaderAction, UserOrgToolbarActions } from './UserOrgToolbarActions';
@@ -431,11 +431,53 @@ export default function UserOrgHubClient({
   const delegation = delegationTarget ? delegationOf(delegationTarget) : null;
   const delegationId = delegation?.sbtAprvrId;
 
+  const activeFilterChips: ActiveFilterChip[] = [];
+  if (!isPolicies) {
+    const trimmedKeyword = searchKeyword.trim();
+    if (trimmedKeyword) {
+      activeFilterChips.push({
+        id: 'keyword',
+        label: `검색: ${trimmedKeyword}`,
+        onClear: () => {
+          setSearchKeyword('');
+          if (isDeptTab) setSelectedItemId(null);
+          if (userPage !== 1) goToPage(1);
+        },
+      });
+    }
+    if (activeTab === 'USERS') {
+      if (userFilters.userSttsCd) {
+        activeFilterChips.push({
+          id: 'status',
+          label: `계정 상태: ${USER_STATUS_LABELS[userFilters.userSttsCd]?.label ?? userFilters.userSttsCd}`,
+          onClear: () => applyUserFilter({ userSttsCd: '' }),
+        });
+      }
+      if (userFilters.ognzId) {
+        const deptName = departments.find((dept) => dept.ognzId === userFilters.ognzId)?.ognzNm || userFilters.ognzId;
+        activeFilterChips.push({
+          id: 'dept',
+          label: `소속 부서: ${deptName}`,
+          onClear: () => applyUserFilter({ ognzId: '' }),
+        });
+      }
+      if (userFilters.lckYn) {
+        const lockLabel = USER_LOCK_FILTER_OPTIONS.find((opt) => opt.value === userFilters.lckYn)?.label ?? userFilters.lckYn;
+        activeFilterChips.push({
+          id: 'lock',
+          label: `로그인 잠금: ${lockLabel}`,
+          onClear: () => applyUserFilter({ lckYn: '' }),
+        });
+      }
+    }
+  }
+
   return (
     <WorkListPage
       title={meta.title} description={meta.description}
       breadcrumbItems={isDeptTab ? [{ label: '사용자 관리' }, { label: '부서 관리' }] : [{ label: '사용자 관리' }, { label: meta.title }]}
       filterStateKey="user-org-hub" totalCount={toolbarTotalCount}
+      activeFilters={isPolicies ? undefined : activeFilterChips}
       actions={<UserOrgHeaderAction isDeptTab={isDeptTab} activeTab={activeTab} canCreateDept={canCreateDept} canCreateUser={canCreateUser} isSaving={isSaving} onCreateDept={dialogs.handleOpenDeptCreate} onCreateUser={dialogs.handleOpenUserCreate} />}
       navigation={<UserOrgTabNav activeTab={activeTab} onTabChange={(tab) => { openedTriggerRef.current = null; openedUserIdRef.current = null; openedRowLabelRef.current = null; handleTabChange(tab); }} />}
       filter={isPolicies ? undefined : (

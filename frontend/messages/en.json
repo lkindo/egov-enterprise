@@ -192,8 +192,6 @@
     "menusLoadError": "Could not load menus.",
     "noOpenableMenus": "There are no available menus in this area.",
     "noAssignedMenus": "No menus are assigned to this account.",
-    "portalCardTitle": "Work portal",
-    "portalCardDescription": "Menus shown here depend on your account permissions.",
     "navToggleSubmenuSuffix": "toggle submenu",
     "navCollapseSuffix": "collapse submenu",
     "navExpandSuffix": "expand submenu",

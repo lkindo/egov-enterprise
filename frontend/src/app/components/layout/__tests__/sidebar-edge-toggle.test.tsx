@@ -103,11 +103,12 @@ describe('사이드바 경계선 접기·펼치기 단추', () => {
     withoutIcons.querySelectorAll('[data-sidebar-icon]').forEach((icon) => icon.remove());
     expect(withoutIcons.textContent?.trim()).toBe('');
     // 서랍(lg 미만)에는 위쪽 '사이드바 닫기'가 있다 — 이 단추는 넓은 화면에서만 보인다(CSS 만, 단일 DOM). 호버로만 나타나지
-    //   않는다(opacity·group-hover 없음). 경계선에 반쯤 걸치는 배치(오른쪽 끝에서 단추 폭의 절반만큼 밖 — top-4)와
-    //   원형·테두리·그림자를 고정한다.
+    //   않는다(opacity·group-hover 없음). 레일 우측 상단 안쪽 경계에 밀착되는 28×44 도킹 그립 배치(-right-px top-3)와
+    //   테두리·카드 배경을 고정한다.
     expect(toggle).toHaveClass(
-      'hidden', 'lg:inline-flex', 'absolute', 'right-0', 'translate-x-1/2', 'top-4',
-      'rounded-full', 'border', 'border-muted-foreground/50', 'bg-card', 'shadow-md',
+      'hidden', 'lg:inline-flex', 'absolute', '-right-px', 'top-3',
+      'h-auto', 'min-h-[2.75rem]', 'w-7', 'rounded-l-[10px]', 'rounded-r-none',
+      'border', 'border-input', 'bg-card', 'p-0', 'text-muted-foreground',
     );
     expect(toggle.className).not.toMatch(/(?:^|\s)(?:opacity-0|group-hover:|hover:opacity)/);
     // 합쳐진 최종 클래스 — 호버는 중립 짝이고 반전 면(surface-inverse)을 쓰지 않는다. 다크 면 덮어쓰기(dark:bg-·dark:border-)가

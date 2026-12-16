@@ -128,11 +128,12 @@ test.describe('Quality & Resilience', () => {
 
     /**
      * 넓은 화면 사이드바 접기(카탈로그 §4 '사이드바 접기') — 위와 같이 구조 사실만 본다.
-     *   접고 펴는 단추는 사이드바 오른쪽 경계선에 반쯤 걸친 원형 아이콘 하나다(머리글 아이콘·사이드바 맨 위 글자 단추·접힘
-     *   막대는 걷었다 — 사용자 결정). 단위 테스트(jsdom)는 CSS 를 적용하지 않아 아래 사실을 보지 못한다.
-     *   ① 단추는 펼침·접힘 모두 보이고(호버 없이), 크기는 28~32px 이며, 중심이 사이드바(접으면 띠)의 오른쪽 경계선 위에 있다.
+     *   접고 펴는 단추는 사이드바 우측 상단 안쪽 경계(-right-px top-3)에 밀착된 28×44 도킹 그립 하나다(머리글 아이콘·
+     *   사이드바 맨 위 글자 단추·접힘 막대는 걷었다 — 사용자 결정). 단위 테스트(jsdom)는 CSS 를 적용하지 않아 아래 사실을 보지 못한다.
+     *   ① 단추는 펼침·접힘 모두 보이고(호버 없이), 폭 27~29px · 높이 44~52px 이며 우측 끝이 사이드바(레일) 오른쪽 경계에 밀착된다.
+     *      펼침 상태에서는 데스크톱 고정 헤더 아래 본문 nav 와 겹치지 않는다.
      *   ② 접어도 펴도 단추의 세로 위치가 같다 — 좌우로만 움직인다. 머리글 아래에 있다.
-     *   ③ 접으면 사이드바 상자는 띠(1.25rem = 20px)로 줄고 안쪽 메뉴만 숨으며, 본문 왼쪽 여백은 띠 폭이고 가로로 넘치지 않는다.
+     *   ③ 접으면 사이드바 상자는 레일(1.75rem = 28px)로 줄고 안쪽 메뉴만 숨으며, 본문 왼쪽 여백은 레일 폭이고 가로로 넘치지 않는다.
      *   ④ 클릭·Enter·Space 뒤에도 포커스가 단추에 남고 aria-expanded 가 바뀐다.
      *   ⑤ 새로고침해도 접힌 채다 — 그리기 전 복원 스크립트가 <html data-sidebar-collapsed> 를 되살린다.
      *   ⑥ 1280px(주메뉴가 있는 폭)에서는 경로 없는 영역의 '메뉴 보기' 단추가 사이드바를 다시 편다. 1024px 에는 주메뉴가 없어
@@ -145,14 +146,14 @@ test.describe('Quality & Resilience', () => {
     test.describe('Wide-screen sidebar collapse (카탈로그 §4)', () => {
         test.use({ storageState: 'playwright/.auth/admin.json' });
         const HEADING = { level: 1, name: '관리자 업무 현황', exact: true } as const;
-        /** 띠 폭(--app-sidebar-rail-width 1.25rem)과 펼친 사이드바 폭(--app-sidebar-width 16rem). */
-        const RAIL_WIDTH = '20px';
+        /** 레일 폭(--app-sidebar-rail-width 1.75rem)과 펼친 사이드바 폭(--app-sidebar-width 16rem). */
+        const RAIL_WIDTH = '28px';
         const SIDEBAR_WIDTH = '256px';
         const TOGGLE_NAME = '사이드바 접기·펼치기';
         const collapsedAttribute = (page: Page) =>
             page.evaluate(() => document.documentElement.getAttribute('data-sidebar-collapsed'));
         /**
-         * 단추 상자와 사이드바(띠) 상자를 재서 경계선에 걸쳤는지 본다. 본문 쪽으로 나간 절반이 본문 제목과 겹치지 않는지도 본다.
+         * 도킹 그립 상자와 사이드바(레일) 상자를 재서 우측 상단 안쪽 경계에 밀착됐는지 보고, 본문 제목과 겹치지 않는지 확인한다.
          * 단추 중심 y 를 돌려준다.
          */
         async function expectToggleOnEdge(
@@ -162,26 +163,31 @@ test.describe('Quality & Resilience', () => {
             expectedSidebarWidth: number,
         ): Promise<number> {
             await expect.poll(async () => Math.round((await sidebar.boundingBox())?.width ?? -1), {
-                message: '사이드바(띠) 폭이 기대와 다르다',
+                message: '사이드바(레일) 폭이 기대와 다르다',
             }).toBe(expectedSidebarWidth);
             const sidebarBox = await sidebar.boundingBox();
             const toggleBox = await toggle.boundingBox();
             expect(sidebarBox, '사이드바 상자가 화면에 없다').not.toBeNull();
-            expect(toggleBox, '경계선 단추가 화면에 없다').not.toBeNull();
+            expect(toggleBox, '도킹 그립 단추가 화면에 없다').not.toBeNull();
             const edge = sidebarBox!.x + sidebarBox!.width;
-            expect(toggleBox!.width, '경계선 단추가 28~32px 이 아니다').toBeGreaterThanOrEqual(28);
-            expect(toggleBox!.width).toBeLessThanOrEqual(32);
-            expect(toggleBox!.height).toBeGreaterThanOrEqual(28);
-            expect(toggleBox!.height).toBeLessThanOrEqual(32);
-            const centerX = toggleBox!.x + toggleBox!.width / 2;
-            expect(Math.abs(centerX - edge), `경계선 단추 중심(${centerX})이 경계선(${edge}) 위에 있지 않다`).toBeLessThanOrEqual(2);
+            expect(toggleBox!.width, '도킹 그립 폭이 27~29px 이 아니다').toBeGreaterThanOrEqual(27);
+            expect(toggleBox!.width).toBeLessThanOrEqual(29);
+            expect(toggleBox!.height, '도킹 그립 높이가 44~52px 범위 밖이다').toBeGreaterThanOrEqual(44);
+            expect(toggleBox!.height).toBeLessThanOrEqual(52);
+            const gripRight = toggleBox!.x + toggleBox!.width;
+            expect(Math.abs(gripRight - edge), `도킹 그립 우측 끝(${gripRight})이 경계선(${edge})에 밀착되지 않았다`).toBeLessThanOrEqual(2);
             // 머리글 바로 아래 위쪽에 있다(머리글과 겹치지 않는다).
-            expect(toggleBox!.y, '경계선 단추가 머리글과 겹친다').toBeGreaterThanOrEqual(sidebarBox!.y);
-            expect(toggleBox!.y - sidebarBox!.y, '경계선 단추가 머리글 바로 아래 위쪽에 있지 않다').toBeLessThanOrEqual(32);
-            // 단추의 절반은 본문 왼쪽 여백 위에 걸친다 — 본문 내용(제목)과 겹치지 않는다.
+            expect(toggleBox!.y, '도킹 그립이 머리글과 겹친다').toBeGreaterThanOrEqual(sidebarBox!.y);
+            expect(toggleBox!.y - sidebarBox!.y, '도킹 그립이 상단에 있지 않다').toBeLessThanOrEqual(24);
+            if (expectedSidebarWidth > 100) {
+                const navBox = await sidebar.getByRole('navigation', { name: '주 메뉴 탐색' }).boundingBox();
+                expect(navBox, '사이드바 주 메뉴가 화면에 없다').not.toBeNull();
+                expect(toggleBox!.y + toggleBox!.height, '도킹 그립이 주 메뉴 스크롤 영역과 겹친다').toBeLessThanOrEqual(navBox!.y);
+            }
+            // 본문 내용(제목)과 겹치지 않는다.
             const headingBox = await heading.boundingBox();
             expect(headingBox, '본문 제목이 화면에 없다').not.toBeNull();
-            expect(toggleBox!.x + toggleBox!.width, '경계선 단추가 본문 제목과 겹친다').toBeLessThanOrEqual(headingBox!.x);
+            expect(toggleBox!.x + toggleBox!.width, '도킹 그립이 본문 제목과 겹친다').toBeLessThanOrEqual(headingBox!.x);
             return toggleBox!.y + toggleBox!.height / 2;
         }
 
@@ -214,7 +220,7 @@ test.describe('Quality & Resilience', () => {
                 await expect(content, '접은 사이드바의 메뉴가 화면에 남아 있다').toBeHidden();
                 await expect(toggle, '접은 뒤 경계선 단추가 사라졌다').toBeVisible();
                 await expect(toggle, '접은 뒤 포커스가 단추를 떠났다').toBeFocused();
-                const collapsedY = await expectToggleOnEdge(sidebar, toggle, main.getByRole('heading', HEADING), 20);
+                const collapsedY = await expectToggleOnEdge(sidebar, toggle, main.getByRole('heading', HEADING), 28);
                 expect(Math.abs(collapsedY - expandedY), '접으면 단추의 높이가 바뀐다').toBeLessThanOrEqual(1);
                 await expect(main).toHaveCSS('padding-left', RAIL_WIDTH);
                 const overflowX = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -250,7 +256,7 @@ test.describe('Quality & Resilience', () => {
                 await expect(toggle, '새로고침 뒤 경계선 단추가 없다').toBeVisible();
                 await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 15000 });
                 await expect(main).toHaveCSS('padding-left', RAIL_WIDTH);
-                expect(Math.abs((await expectToggleOnEdge(sidebar, toggle, main.getByRole('heading', HEADING), 20)) - expandedY)).toBeLessThanOrEqual(1);
+                expect(Math.abs((await expectToggleOnEdge(sidebar, toggle, main.getByRole('heading', HEADING), 28)) - expandedY)).toBeLessThanOrEqual(1);
 
                 if (vp.gnb) {
                     const browse = page
@@ -309,7 +315,7 @@ test.describe('Quality & Resilience', () => {
             await page.setViewportSize({ width: 1280, height: 800 });
             await expect(toggle).toBeVisible();
             await expect(content, '다시 넓힌 화면에 접은 메뉴가 나타났다').toBeHidden();
-            await expect.poll(async () => Math.round((await sidebar.boundingBox())?.width ?? -1)).toBe(20);
+            await expect.poll(async () => Math.round((await sidebar.boundingBox())?.width ?? -1)).toBe(28);
             await expect(main).toHaveCSS('padding-left', RAIL_WIDTH);
         });
     });

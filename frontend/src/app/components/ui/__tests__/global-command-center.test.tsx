@@ -464,7 +464,7 @@ describe('GlobalCommandCenter accessibility contract', () => {
     await openFromTrigger(user);
 
     const results = screen.getByRole('listbox', { name: '빠른 이동 결과' }).parentElement;
-    expect(results).toHaveClass('max-h-[min(500px,max(10rem,calc(100dvh-20rem)))]', 'overflow-y-auto');
+    expect(results).toHaveClass('max-h-[min(460px,max(10rem,calc(100dvh-16rem)))]', 'overflow-y-auto');
   });
 
   it('닫힌 Radix 대화상자(data-state=closed)는 열기를 막지 않는다', async () => {
@@ -702,5 +702,20 @@ describe('GlobalCommandCenter accessibility contract', () => {
 
     await waitFor(() => expect(mocks.logout).toHaveBeenCalledOnce());
     expect(mocks.replace).toHaveBeenCalledWith('/login');
+  });
+
+  it('통합 검색어에 " > " 가 포함돼도 경로 분리를 하지 않고 긴 토큰 줄바꿈 클래스를 유지한다', async () => {
+    const user = userEvent.setup();
+    renderCommandCenter();
+
+    await openFromTrigger(user);
+    const combobox = screen.getByRole('combobox', { name: '빠른 이동 검색어' });
+    await user.type(combobox, 'A > B');
+
+    const searchOption = screen.getByRole('option', { name: /"A > B"/ });
+    const textSpans = Array.from(searchOption.querySelectorAll('span')).filter((el) => !el.hasAttribute('data-testid'));
+    expect(textSpans).toHaveLength(1);
+    expect(textSpans[0]).toHaveTextContent('"A > B"');
+    expect(textSpans[0]).toHaveClass('min-w-0', '[overflow-wrap:anywhere]');
   });
 });
