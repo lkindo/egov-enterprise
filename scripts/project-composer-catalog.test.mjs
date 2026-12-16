@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { compositionDigest, javaDomainReferences as javaDomainReferencesOf, loadProjectComposerCatalog } from './project-composer-catalog.mjs';
+import { compositionDigest, javaDomainReferences as javaDomainReferencesOf, loadProjectComposerCatalog, orphanedSlotContributions } from './project-composer-catalog.mjs';
 import { attachUserReasons, userReasonProblem } from './project-composer-reasons.mjs';
 import { degradationPredicate, deriveEventTriples, derivePortConnections, eventConstructionsIn, eventListenersIn, requiresClosure,
   resolveIntegrations, sourceOwner, stripComments } from './project-composer-integrations.mjs';
@@ -768,6 +768,45 @@ test('a contribution that another feature screen reads as a value is an integrat
     /slot contribution evidences another feature's integration/);
   assert.throws(() => resolveIntegrations({ ...base, declared: [edge], registrationOnlyContributions: registered, slotReaders: readers }), /classified registration-only/);
   assert.throws(() => resolveIntegrations({ ...base, declared: [edge], registrationOnlyContributions: [], slotReaders: new Map() }), /slot contribution has no reader computation/);
+});
+
+/*
+ * 생성물(GAP-COMPOSE-004). 기여를 덮던 연동이 모두 구성에서 빠지면 그 연동 선언은 생성물에 없다 — collaboration 의 알림 채널 기여는 결재·메모
+ * 보고의 연동이 덮는데 둘 다 빠진다. 생성기가 원본 선언으로 그런 기여(orphanedSlotContributions)를 lock 에 적고, 생성물 카탈로그는 읽는 기능이
+ * 남지 않은 그 기여만 분류 없이 둔다. 원본에서 registrationOnly 였던 기여·생성 뒤 더한 기여·읽는 기능이 남은 기여는 원본과 같이 분류를 요구한다.
+ */
+test('the generator lists only the contributions whose covering integrations all leave the composition', () => {
+  const { declarations } = modules;
+  const presetDomains = id => catalog.presets.find(preset => preset.id === id).domains;
+  const always = () => true;
+  assert.deepEqual(orphanedSlotContributions(declarations, presetDomains('collaboration'), always), ['frontend/src/extensions/notification/delivery-channels.ts']);
+  assert.deepEqual(orphanedSlotContributions(declarations, ['addressbook'], always), ['frontend/src/extensions/addressbook/recipient-picker-sources.ts']);
+  assert.deepEqual(orphanedSlotContributions(declarations, ['memoreport'], always), ['frontend/src/extensions/memoreport/shell-links.ts']);
+  // 덮는 연동이 하나라도 남거나, 기여 파일이 실리지 않거나, 원본에서 registrationOnly 로 분류된 기여는 넣지 않는다.
+  assert.deepEqual(orphanedSlotContributions(declarations, presetDomains('demo'), always), []);
+  assert.deepEqual(orphanedSlotContributions(declarations, ['notification', 'informalsanction'], always), []);
+  assert.deepEqual(orphanedSlotContributions(declarations, presetDomains('collaboration'), () => false), []);
+  const registered = declarations.registrationOnlyContributions.map(row => row.path);
+  assert.ok(registered.includes('frontend/src/extensions/notification/header-widgets.ts'));
+  assert.deepEqual(orphanedSlotContributions(declarations, [], always).filter(path => registered.includes(path)), []);
+});
+
+test('a generated tree leaves an orphaned contribution unclassified only while no feature in it reads the contribution', () => {
+  const path = 'frontend/src/extensions/notification/delivery-channels.ts';
+  const consumer = 'frontend/src/lib/delivery-channels.ts';
+  const base = { root: ROOT, registrationOnly: [], domains: ['notification', 'board'], optionalForeignKeys: [], canDegrade: () => true, triples: [],
+    contributions: [{ path, owner: 'notification', slot: 'delivery-channels' }], declared: [], registrationOnlyContributions: [] };
+  const unclassified = /unclassified slot contribution: frontend\/src\/extensions\/notification\/delivery-channels\.ts/;
+  for (const slotReaders of [new Map([[path, []]]), new Map([[path, null]])]) {
+    assert.equal(resolveIntegrations({ ...base, slotReaders, orphanedContributions: [path] }).length, 0);
+    // 원본(목록이 비어 있다)과 목록에 없는 기여(원본의 registrationOnly·생성 뒤 더한 기여)는 분류를 요구한다.
+    assert.throws(() => resolveIntegrations({ ...base, slotReaders }), unclassified);
+    assert.throws(() => resolveIntegrations({ ...base, slotReaders, orphanedContributions: ['frontend/src/extensions/notification/header-widgets.ts'] }), unclassified);
+  }
+  // 남은 기능이 읽으면 그 기능의 연동이 덮어야 한다. 늘 함께 드는 reader 라 연동이 필요 없어도 분류(registrationOnly)는 요구한다.
+  const readers = new Map([[path, [{ feature: 'board', consumers: [consumer], files: ['src/app/board/x.tsx'] }]]]);
+  assert.throws(() => resolveIntegrations({ ...base, slotReaders: readers, orphanedContributions: [path] }), /read by a feature whose integration does not cover it/);
+  assert.throws(() => resolveIntegrations({ ...base, slotReaders: readers, orphanedContributions: [path], canDegrade: () => false }), unclassified);
 });
 
 test('the real repository covers the value-read contributions with integrations and the catalog refuses the old classification', t => {

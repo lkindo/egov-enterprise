@@ -63,9 +63,9 @@ test('카탈로그를 적재하지 못하면 그 실패를 빠진 지점으로, 
   const report = evaluateRegistration(inputs({ catalogError: 'unknown area', controllers: {} }));
   assert.deepEqual(missing(report), ['composer-catalog']);
   assert.equal(report.points.find((entry) => entry.id === 'controllers').status, 'review');
-  // 생성물에서도 낮추지 않는다 — 카탈로그 적재 실패에는 원본 증거 부재와 기능 선언 오류(소유 중복 등)가 섞여 있어, 안내로 두면
-  // 선언 오류가 묻힌다. 생성물에서 카탈로그를 적재하지 못하는 결함은 GAP-COMPOSE-004 가 추적한다.
-  assert.deepEqual(missing(evaluateRegistration(inputs({ catalogError: 'ENOENT: V2_69__board_post_bigint_identity.sql', projectedHarness: true }))),
+  // 생성물에서도 낮추지 않는다 — 생성물도 자기 범위로 카탈로그를 적재하므로(composer-modules.mjs 의 projectionScope) 남는 실패는
+  // 소유 중복 같은 선언 오류다. 안내로 두면 그 오류가 생성물에서 묻힌다.
+  assert.deepEqual(missing(evaluateRegistration(inputs({ catalogError: 'duplicate table owner: tb_probe (core, probe)', projectedHarness: true }))),
     ['composer-catalog']);
   assert.ok(!evaluateRegistration(inputs({ controllers: {}, feature: { id: 'probe', backend: { frontendOnly: true }, owns: { tables: [], routes: [], permissionDomains: [] } } }))
     .points.some((entry) => entry.id === 'controllers'));

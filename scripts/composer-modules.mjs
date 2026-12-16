@@ -93,13 +93,42 @@ export function derivedRemovedGates(extras, domains) {
 }
 
 /**
+ * 생성물 범위. 생성물의 config/modules 에는 구성의 기능 파일만 있고 내용은 원본 선언 그대로라(projectComposerModuleFiles), 구성에서 뺀
+ * 기능을 가리키는 행이 남는다. 그 이름을 생성기 lock 이 적은 '뺀 기능'(java.excludedDomains — 원본 기능 전체에서 구성을 뺀 목록)과 대조해
+ * 뺀 기능만 가리키는 행을 정규형에서 덜어 낸다. lock 에 없는 이름은 원본과 같이 모르는 기능으로 거부한다. 원본이면 null 이다.
+ * 표지 판정(detectGeneratedComposition)이 생성기 구조까지 요구하므로 원본 presets.json 에 표지만 넣어서는 이 범위가 되지 않는다.
+ * `orphanedContributions` 는 덮던 연동이 모두 구성에서 빠진 슬롯 기여 경로다(생성기가 원본 선언으로 계산해 lock 의 frontend.orphanedContributions 에
+ * 적는다, orphanedSlotContributions). 생성물에는 그 연동 선언이 없으므로 카탈로그가 읽는 기능이 남지 않은 그 기여만 분류 없이 둔다. lock 에 없으면
+ * 빈 목록이라 원본과 같이 분류를 요구한다.
+ */
+function projectionScope(root) {
+  const marker = detectGeneratedComposition(root);
+  if (!marker.projection) return null;
+  let lock;
+  try { lock = JSON.parse(readFileSync(join(root, GENERATED_LOCK), 'utf8')); } catch (error) {
+    fail(`생성물 표지(active)가 있는데 ${GENERATED_LOCK} 을 읽지 못해 구성에서 뺀 기능을 알 수 없다: ${error.message}`);
+  }
+  const excluded = lock?.java?.excludedDomains;
+  if (!Array.isArray(excluded) || excluded.some(domain => typeof domain !== 'string')) fail(`${GENERATED_LOCK} 에 구성에서 뺀 기능 목록(java.excludedDomains)이 없다`);
+  const overlap = excluded.filter(domain => marker.domains.includes(domain));
+  if (overlap.length) fail(`${GENERATED_LOCK} 이 구성의 기능을 뺀 기능으로도 적었다: ${overlap.join(', ')}`);
+  const orphaned = lock.frontend?.orphanedContributions;
+  const orphanedContributions = Array.isArray(orphaned) ? [...new Set(orphaned.filter(path => typeof path === 'string'))].sort(byCodeUnits) : [];
+  return { profile: marker.profile, excluded: new Set(excluded), orphanedContributions };
+}
+
+/**
  * 정규형 선언을 만든다. `declarations` 는 카탈로그 빌더 입력, `extras` 는 카탈로그 해시 밖 선언이다.
  * 파일 사이 대조(같은 테이블을 두 기능이 소유, 모르는 기능 참조, 시작 구성 게이트 기대치)는 여기서 하고,
  * 소스와의 대조(엔티티 테이블·화면 경로·간선·연동 근거)는 빌더가 한다.
+ * 생성물(projectionScope)에서는 구성에서 뺀 기능을 가리키는 행 가운데 생성기가 그 기능과 함께 지운 것(선택 외래 키·연동·등록 전용 연결·
+ * 화면 공동 소유·공유 테이블 소비자)만 덜고, 늘 구성에 함께 드는 간선(requires·dependsOn)은 원본과 같이 대조한다 — 시작 구성과 직접
+ * 선택은 그 간선의 폐포에 닫혀 있어 대상이 빠진 생성물은 만들어지지 않는다.
  */
 export function loadComposerModules(root) {
   root = resolve(root);
   const files = readComposerModuleFiles(root);
+  const scope = projectionScope(root);
   const core = files[CORE_FILE];
   const presetsFile = files[PRESETS_FILE];
   const modules = Object.entries(files).filter(([name]) => ![CORE_FILE, PRESETS_FILE].includes(name)).map(([, value]) => value)
@@ -107,6 +136,7 @@ export function loadComposerModules(root) {
   const ids = modules.map(module => module.id);
   const known = new Set(ids);
   const knownTarget = (from, to, what) => { if (!known.has(to) || to === from) fail(`${from}.json ${what} names an unknown or own feature: ${to}`); };
+  const excluded = domain => scope?.excluded.has(domain) === true;
   const tableOwner = new Map(core.owns.tables.map(table => [table, 'core']));
   for (const module of modules) for (const table of module.owns.tables) {
     if (tableOwner.has(table)) fail(`duplicate table owner: ${table} (${tableOwner.get(table)}, ${module.id})`);
@@ -117,8 +147,9 @@ export function loadComposerModules(root) {
     if (tableOwner.get(shared.table) !== module.id || !shared.consumers.includes(module.id)) {
       fail(`${module.id}.json declares a shared table it does not own: ${shared.table}`);
     }
-    for (const consumer of shared.consumers) if (!known.has(consumer)) fail(`${module.id}.json shared table names an unknown feature: ${consumer}`);
-    sharedTables.push({ table: shared.table, consumers: [...shared.consumers], reason: shared.reason });
+    const consumers = shared.consumers.filter(consumer => !excluded(consumer));
+    for (const consumer of consumers) if (!known.has(consumer)) fail(`${module.id}.json shared table names an unknown feature: ${consumer}`);
+    sharedTables.push({ table: shared.table, consumers, reason: shared.reason });
   }
   const userReasons = {};
   const bundleEdges = [];
@@ -144,18 +175,23 @@ export function loadComposerModules(root) {
       else uiDependencies.push({ from: module.id, domain: edge.to, reason: edge.reason, evidence: edge.evidence, symbol: edge.symbol });
     }
     for (const rule of module.owns.frontendAny) {
-      for (const other of rule.with) knownTarget(module.id, other, 'frontendAny');
-      jointFrontend.push({ path: rule.path, domains: [module.id, ...rule.with], mode: 'any' });
+      const others = rule.with.filter(other => !excluded(other));
+      for (const other of others) knownTarget(module.id, other, 'frontendAny');
+      jointFrontend.push({ path: rule.path, domains: [module.id, ...others], mode: 'any' });
     }
     for (const fk of module.foreignKeys) {
+      // 부모 기능이 빠진 선택 외래 키는 생성기가 지웠다. 필수 외래 키는 부모 없이 생성되지 않으므로(FK_CLOSURE) 그대로 대조한다.
+      if (!fk.required && excluded(fk.to)) continue;
       knownTarget(module.id, fk.to, 'foreignKeys');
       (fk.required ? requiredForeignKeys : optionalForeignKeys).push({ name: fk.name, childTable: fk.childTable, parentTable: fk.parentTable,
         sourceDomain: module.id, targetDomain: fk.to, reason: fk.reason, evidence: fk.evidence });
     }
   }
-  const integrationsOf = (from, value) => value.integrates.map(edge => ({ from, ...edge }));
-  const registrationEventsOf = (from, value) => value.registrationOnly.events.map(row => ({ from, ...row }));
-  const registrationPortsOf = (from, value) => value.registrationOnly.ports.map(row => ({ from, ...row }));
+  // 연동·등록 전용 연결의 from 은 그 행을 적은 기능(생성물에 있다)이나 core 다. 상대(to)가 빠진 행은 생성물에서 저하로 끝난 연결이다.
+  const reaches = row => !excluded(row.to);
+  const integrationsOf = (from, value) => value.integrates.map(edge => ({ from, ...edge })).filter(reaches);
+  const registrationEventsOf = (from, value) => value.registrationOnly.events.map(row => ({ from, ...row })).filter(reaches);
+  const registrationPortsOf = (from, value) => value.registrationOnly.ports.map(row => ({ from, ...row })).filter(reaches);
   const presetIds = new Set();
   const presets = presetsFile.presets.map(preset => {
     if (presetIds.has(preset.id)) fail(`duplicate preset: ${preset.id}`);
@@ -170,6 +206,9 @@ export function loadComposerModules(root) {
   const declarations = {
     source: { label: 'module', ownerNoun: 'module', domainsLabel: 'module ids',
       provenance: { modules: MODULES_DIRECTORY, modulesHash: compositionDigest(hashedModuleDeclarations(files)) } },
+    // 생성물이면 활성 구성·뺀 기능·덮던 연동이 모두 빠진 슬롯 기여. 카탈로그 빌더가 원본에만 있는 근거(원본 마이그레이션 경로)를 생성물의 것으로 바꿔 읽고,
+    //   뺀 기능의 선언이 덮던 기여를 가려낸다.
+    projection: scope && { profile: scope.profile, excluded: sorted(scope.excluded), orphanedContributions: scope.orphanedContributions },
     features: Object.fromEntries(modules.map(module => [module.id, { label: module.label, permissions: [...module.owns.permissionDomains],
       paths: [...module.owns.frontend], routes: [...module.owns.routes], exactRoutes: [...module.owns.exactRoutes], menuTabs: [...module.owns.menuTabs],
       requirements: [...module.requirements] }])),
@@ -203,7 +242,8 @@ export function loadComposerModules(root) {
   for (const module of modules) {
     for (const gate of module.owns.gates) {
       if (Object.hasOwn(gateOwners, gate.file)) fail(`gate is owned twice: ${gate.file}`);
-      for (const other of gate.alsoRequires) knownTarget(module.id, other, 'gates');
+      // 빠진 기능을 함께 요구하는 게이트는 생성기가 지웠다. 소유에 그대로 두어 아래 기대치 대조가 지워진 게이트로 센다.
+      for (const other of gate.alsoRequires) if (!excluded(other)) knownTarget(module.id, other, 'gates');
       gateOwners[gate.file] = [module.id, ...gate.alsoRequires];
     }
     for (const surface of module.owns.rbacMatrix?.surfaces ?? []) {
@@ -241,10 +281,15 @@ export function loadComposerModules(root) {
   for (const preset of presetsFile.presets) {
     const expected = sorted(preset.expected.gates.map(row => row.file));
     const derived = derivedRemovedGates(extras, preset.domains);
-    if (JSON.stringify(expected) !== JSON.stringify(derived)) {
+    // 생성물의 기대치는 원본 기준이라 뺀 기능이 소유한 게이트(그 기능 파일은 이 트리에 없다)까지 담는다. 이 트리로 계산한 게이트가
+    //   한 번씩 모두 기대치에 있는지만 본다. 원본은 정렬한 배열 전체가 같아야 한다(같은 게이트가 두 번 계산되는 선언도 거부한다).
+    const differs = scope ? derived.some(file => !expected.includes(file)) || new Set(derived).size !== derived.length
+      : JSON.stringify(expected) !== JSON.stringify(derived);
+    if (differs) {
       const missing = derived.filter(file => !expected.includes(file));
-      const stale = expected.filter(file => !derived.includes(file));
-      fail(`preset ${preset.id} expected gates differ from gate ownership (missing: ${missing.join(', ') || '-'}; stale: ${stale.join(', ') || '-'})`);
+      const stale = scope ? [] : expected.filter(file => !derived.includes(file));
+      const twice = [...new Set(derived.filter((file, index) => derived.indexOf(file) !== index))];
+      fail(`preset ${preset.id} expected gates differ from gate ownership (missing: ${missing.join(', ') || '-'}; stale: ${stale.join(', ') || '-'}${twice.length ? `; derived twice: ${twice.join(', ')}` : ''})`);
     }
   }
   return { files, declarations, extras };
