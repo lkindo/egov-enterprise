@@ -26,6 +26,6 @@ $env:UI_A11Y_ASSISTED_BUILD_ID='<64-hex-build-or-image-id>'
 pnpm -C frontend run ui-quality:assisted-a11y
 ```
 
-preflight는 loopback origin, exact stack classification, 64-hex build ID가 아니면 browser launch 전에 실패한다. 관측 모집단은 [UI quality scenario manifest](../../config/ui-quality-scenarios.json)의 exact 8개 scenario이며, 각 scenario마다 5개 자동 보조 관측을 수행해 40개 aggregate를 만든다. raw URL/path/query, DOM text/HTML, selector/locator, console/network payload, screenshot·trace·video·HAR는 수집하지 않는다.
+preflight는 loopback origin, exact stack classification, 64-hex build ID가 아니면 browser launch 전에 실패한다. 관측 모집단은 [UI quality scenario manifest](../../config/ui-quality-scenarios.json)의 exact scenario 목록(원본 8개, 생성 프로젝트는 기준선 실행기와 같은 구성에 남은 scenario)이며, 각 scenario마다 5개 자동 보조 관측을 수행한다(원본 40개 aggregate). raw URL/path/query, DOM text/HTML, selector/locator, console/network payload, screenshot·trace·video·HAR는 수집하지 않는다.
 
 이 로그는 해당 build의 자동 보조 신호일 뿐 durable reference baseline이 아니다. [ADR-0005](../02-architecture/decisions/ADR-0005-ui-quality-durable-evidence.md)는 `versioned-compact-summary` 정책을 승인했지만 이 stdout aggregate 자체는 승인된 summary 입력이나 수동 평가가 아니다. 출력물을 임의로 Git에 복제하거나 `measured` 승격 근거로 사용하지 않는다. durable evidence가 되려면 closed canonical summary, 사람 redaction review, digest-derived tracked 경로와 index, canonical SHA-256·committed Git blob identity의 clean-checkout readback을 모두 통과해야 한다.

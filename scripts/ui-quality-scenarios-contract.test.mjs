@@ -7,17 +7,22 @@ import { fileURLToPath } from 'node:url';
 
 import { REVIEWED_ON, queryConsumerContractErrors, validateUiQuality } from './ui-quality-scenarios-contract.mjs';
 import { verifyDurableEvidenceFromRepository } from './ui-quality-evidence-durability.mjs';
+import { lockedUiQualityScenarioIds } from './reusable-governance-integrity.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifestPath = join(repoRoot, 'config', 'ui-quality-scenarios.json');
 const routeTruthPath = join(repoRoot, 'config', 'ui-route-capabilities.json');
 const urlStateCensusPath = join(repoRoot, 'config', 'ui-url-state-census.json');
 const e2eRoot = join(repoRoot, 'frontend', 'e2e');
+// 원본은 여덟 시나리오 전부를 본다. 생성물은 잠금 파일에 묶인 투영 범위의 시나리오만 잰다. 원본 결속과 기능 소유 재도출은 생성물
+//   검증의 UI 거버넌스 계약이 본다.
+const isArtifact = existsSync(join(repoRoot, 'reusable-base-lock.json'));
+const scenarioIds = lockedUiQualityScenarioIds(repoRoot) ?? undefined;
 
 // Upstream measured-evidence regression explicitly supplies its eight-scenario reader.
 // Artifact source validation has no runtime evidence reader or import-time plan execution.
 function validateManifest(manifest, routeTruth, artifactRoot = repoRoot, reader = verifyDurableEvidenceFromRepository) {
-  return validateUiQuality(manifest, routeTruth, artifactRoot, reader);
+  return validateUiQuality(manifest, routeTruth, artifactRoot, reader, { scenarioIds });
 }
 
 function readJson(path) {
@@ -113,7 +118,7 @@ test('temporary fixtures prove schema, duplicate ID and route population violati
       mutate: (fixture) => {
         fixture.scenarios = fixture.scenarios.filter(({ id }) => id !== 'first-use-onboarding');
       },
-      expected: /eight baseline archetypes/,
+      expected: isArtifact && scenarioIds.length < 8 ? /applicable baseline archetype/ : /eight baseline archetypes/,
     },
     {
       name: 'duplicate journey step ID',
@@ -141,7 +146,8 @@ test('temporary fixtures prove schema, duplicate ID and route population violati
     {
       name: 'mutation task evidence moved to the wrong scenario-step',
       mutate: (fixture) => {
-        const source = fixture.scenarios.find(({ id }) => id === 'board-maker-wizard').journeySteps[0];
+        const sourceId = isArtifact && !scenarioIds.includes('board-maker-wizard') ? 'user-management-hub' : 'board-maker-wizard';
+        const source = fixture.scenarios.find(({ id }) => id === sourceId).journeySteps[0];
         const target = fixture.scenarios.find(({ id }) => id === 'auth-login').journeySteps[0];
         target.requiredTaskEvidenceId = source.requiredTaskEvidenceId;
         delete source.requiredTaskEvidenceId;
@@ -150,6 +156,7 @@ test('temporary fixtures prove schema, duplicate ID and route population violati
     },
     {
       name: 'stale parallel board route',
+      requires: 'board-article-composer',
       mutate: (fixture) => {
         const scenario = fixture.scenarios.find(({ id }) => id === 'board-article-composer');
         scenario.journeySteps[0].route = '/admin/community/boards/write';
@@ -160,6 +167,7 @@ test('temporary fixtures prove schema, duplicate ID and route population violati
   ];
 
   for (const fixtureCase of cases) {
+    if (isArtifact && fixtureCase.requires && !scenarioIds.includes(fixtureCase.requires)) continue;
     const errors = validateTemporaryFixture(fixtureCase.mutate).join('\n');
     assert.match(errors, fixtureCase.expected, `${fixtureCase.name} fixture did not turn red`);
   }

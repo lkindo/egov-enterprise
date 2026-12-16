@@ -601,11 +601,16 @@ export function prepareCleanBuildContexts({
   if (!SHA1_HEX.test(commitTreeId)) {
     throw new Error('invalid committed Git tree identity');
   }
+  // 업무 기능을 고르지 않은 생성 구성에는 business-app 운영 소스가 없고 도입처가 나중에 더할 수 있다 — 생성물 커밋은 있을 때만 싣는다
+  //   (git archive 는 커밋에 없는 경로에서 실패한다). 원본은 늘 싣는다.
+  const apiArchivePaths = API_ARCHIVE_PATHS.filter((relativePath) => relativePath !== 'business-app/src/main'
+    || !committedPaths.has('reusable-base-lock.json')
+    || treeEntries.some(({ path: committed }) => committed.startsWith('business-app/src/main/')));
   const rootArchivePath = path.join(outputDirectory, 'root-context.tar');
   const frontendArchivePath = path.join(outputDirectory, 'frontend-context.tar');
   sanitizedGit(repositoryRoot, [
     'archive', '--format=tar', `--output=${rootArchivePath}`, buildSha,
-    '--', ...API_ARCHIVE_PATHS,
+    '--', ...apiArchivePaths,
   ]);
   sanitizedGit(repositoryRoot, [
     'archive', '--format=tar', `--output=${frontendArchivePath}`, `${buildSha}:frontend`,

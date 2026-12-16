@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import {
@@ -14,6 +14,10 @@ import {
 const manifest = JSON.parse(
   readFileSync(new URL('../config/ui-quality-scenarios.json', import.meta.url), 'utf8'),
 );
+// 원본은 여덟 시나리오를 그대로 본다. 생성물은 기준선 실행기와 같은 측정 목록(투영된 매니페스트)만 돈다.
+const isArtifact = existsSync(new URL('../reusable-base-lock.json', import.meta.url));
+const scenarioIds = isArtifact ? manifest.scenarios.map(({ id }) => id) : EXPECTED_SCENARIO_IDS;
+const scenarioCount = isArtifact ? scenarioIds.length : 8;
 
 test('assisted accessibility keeps all six checks manual while exposing only bounded simulations', () => {
   assert.deepEqual(
@@ -46,7 +50,7 @@ test('assisted accessibility keeps all six checks manual while exposing only bou
 });
 
 test('assisted accessibility validates the exact eight-scenario population without changing it', () => {
-  assert.deepEqual(validateScenarioManifest(manifest), EXPECTED_SCENARIO_IDS);
+  assert.deepEqual(validateScenarioManifest(manifest), scenarioIds);
 
   const missing = structuredClone(manifest);
   missing.scenarios.pop();
@@ -102,7 +106,7 @@ test('preflight accepts only an explicit isolated loopback stack and a 64-hex bu
 });
 
 test('summary contains aggregate counts only and can never satisfy manual evidence', () => {
-  const observations = EXPECTED_SCENARIO_IDS.flatMap((scenarioId) =>
+  const observations = scenarioIds.flatMap((scenarioId) =>
     AUTOMATION_OBSERVATION_KINDS.map((kind) => ({ scenarioId, kind, findingCount: 0 })),
   );
   const summary = summarizeAssistedObservations({
@@ -114,16 +118,16 @@ test('summary contains aggregate counts only and can never satisfy manual eviden
     schemaVersion: 1,
     evidenceKind: 'automation-assisted-simulation',
     buildId: 'b'.repeat(64),
-    scenarioCount: 8,
-    observationCount: 40,
+    scenarioCount,
+    observationCount: scenarioCount * 5,
     findingCount: 0,
     invalidCount: 0,
     observationsByKind: {
-      'keyboard-smoke': 8,
-      'viewport-640-simulation': 8,
-      'viewport-320-simulation': 8,
-      'forced-colors-simulation': 8,
-      'reduced-motion-simulation': 8,
+      'keyboard-smoke': scenarioCount,
+      'viewport-640-simulation': scenarioCount,
+      'viewport-320-simulation': scenarioCount,
+      'forced-colors-simulation': scenarioCount,
+      'reduced-motion-simulation': scenarioCount,
     },
     manualEvidenceSatisfied: false,
     baselinePromotionEligible: false,
