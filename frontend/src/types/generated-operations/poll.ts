@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { defineGeneratedOperation } from './_define';
 import { ApiResponseLongResponseSchema, ApiResponseVoidResponseSchema } from '../generated-zod/_shared';
-import { ApiResponseListOnlinePollArticleDtoResponseSchema, ApiResponseOnlinePollManageDtoResponseSchema, ApiResponsePageResponseOnlinePollManageDtoResponseSchema, OnlinePollArticleDtoResponseSchema, OnlinePollManageDtoResponseSchema, OnlinePollManageRequestRequestSchema, PageResponseOnlinePollManageDtoResponseSchema } from '../generated-zod/poll';
+import { ApiResponseListOnlinePollArticleDtoResponseSchema, ApiResponseOnlinePollManageDtoResponseSchema, ApiResponsePageResponseOnlinePollManageDtoResponseSchema, OnlinePollArticleDtoResponseSchema, OnlinePollCreateRequestRequestSchema, OnlinePollManageDtoResponseSchema, OnlinePollManageRequestRequestSchema, PageResponseOnlinePollManageDtoResponseSchema } from '../generated-zod/poll';
 
 export const getPollOperation = /*#__PURE__*/ (() => {
   return defineGeneratedOperation({
@@ -95,7 +95,7 @@ export const createPollOperation = /*#__PURE__*/ (() => {
   multipartParts: null,
   pathSchema: null,
   querySchema: null,
-  requestSchema: OnlinePollManageRequestRequestSchema.strict(),
+  requestSchema: OnlinePollCreateRequestRequestSchema.strict(),
   responseSchema: z.number().int(),
   envelopeSchema: ApiResponseLongResponseSchema,
   requestForbiddenPaths: [],

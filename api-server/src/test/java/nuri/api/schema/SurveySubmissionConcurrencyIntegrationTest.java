@@ -19,6 +19,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.aopalliance.intercept.MethodInterceptor;
+import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
@@ -29,6 +31,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
@@ -147,6 +150,46 @@ class SurveySubmissionConcurrencyIntegrationTest {
         authenticate("survey-other-user");
         assertThat(service.submitResponse(survey, answers(false))).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM tb_srvy_rslt WHERE srvy_sn=?", Integer.class, survey)).isEqualTo(4);
+    }
+
+    @Test
+    void statisticsKeepOneSnapshotWhenASubmissionIsCancelled() {
+        String author = cancellationUser("A");
+        authenticate(author);
+        service.submitResponse(survey, answers(false));
+        long anchor = responseAnchor(author);
+        authenticate(cancellationUser("B"));
+        service.submitResponse(survey, answers(false));
+        authenticateEditor();
+
+        // 항목 집계를 읽은 직후 별도 트랜잭션에서 취소를 커밋해 두 집계 사이에 변경을 확정한다.
+        var cancellation = new TransactionTemplate(transactionManager);
+        cancellation.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        MethodInterceptor betweenCounts = invocation -> {
+            Object value = invocation.proceed();
+            if (invocation.getMethod().getName().equals("countGroupedByArticle")) {
+                authenticateCancellation(author);
+                try {
+                    cancellation.executeWithoutResult(status -> service.cancelSubmission(anchor));
+                } finally {
+                    authenticateEditor();
+                }
+            }
+            return value;
+        };
+        Advised repository = (Advised) results;
+        repository.addAdvice(0, betweenCounts);
+        try {
+            var article = service.getStats(survey).stream()
+                    .filter(row -> row.srvyArtclSn().equals(firstArticle)).findFirst().orElseThrow();
+            assertThat(article.count()).isEqualTo(2);
+            assertThat(article.respondentCount()).isEqualTo(2);
+            assertThat(article.percentage()).isEqualTo(100.0);
+        } finally {
+            repository.removeAdvice(betweenCounts);
+        }
+        assertThat(answerCount(author)).isZero();
+        assertThat(service.getStats(survey)).allMatch(row -> row.respondentCount() == 1);
     }
 
     enum Edit {

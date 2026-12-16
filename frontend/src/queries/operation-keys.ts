@@ -4,6 +4,8 @@
 export const operationKeys = {
   rewardsRoot: ['admin-rewards'] as const,
   eventsRoot: ['events-list'] as const,
+  openEvents: ['events', 'open'] as const,
+  eventApplications: (evntSn: number) => ['admin', 'events', evntSn, 'applications'] as const,
   externalHrEventOptions: ['external-hr-event-options'] as const,
   externalHrRoot: ['admin-external-hr'] as const,
 };

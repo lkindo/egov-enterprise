@@ -83,7 +83,7 @@ export default function DurableJobsClient() {
   const retryLockRef = useRef(false);
   const [pendingRetryId, setPendingRetryId] = useState<string | null>(null);
 
-  const { data, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery({
+  const { data, isPending: isListPending, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['admin-durable-jobs', statusFilter ?? 'ALL', page, pageSize],
     queryFn: () => operationsRecordAdminService.getDurableJobs(page, pageSize, statusFilter),
   });
@@ -184,7 +184,7 @@ export default function DurableJobsClient() {
         accessibleLabel="후속 작업 목록"
         columns={columns}
         data={data?.list ?? []}
-        loading={isLoading}
+        loading={isListPending}
         refreshing={isPlaceholderData && isFetching}
         error={error}
         onRetry={() => refetch()}

@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,7 +35,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/app/components/ui/toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/app/components/ui/confirm-modal', () => ({ useConfirm: () => vi.fn() }));
 vi.mock('@/app/components/patterns/work-list-page', () => ({
-  WorkListPage: ({ children }: React.PropsWithChildren) => <main>{children}</main>,
+  WorkListPage: ({ children, toolbarActions }: React.PropsWithChildren<{ toolbarActions?: React.ReactNode }>) => <main>{toolbarActions}{children}</main>,
 }));
 vi.mock('@/components/admin/user/UserManageForm', () => ({ UserManageForm: () => null }));
 vi.mock('@/components/admin/user/DepartmentForm', () => ({ DepartmentForm: () => null }));
@@ -72,14 +72,14 @@ function resolvedThenable<T>(value: T): Promise<T> {
   return thenable;
 }
 
-function renderHub() {
+function renderHub(tab: 'USERS' | 'DEPTS' = 'USERS') {
   const client = createAppQueryClient();
   // 실패한 조회를 1초 뒤 다시 보내는 기본 재시도는 이 시험이 보는 순서와 무관하다.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   return render(
     <QueryClientProvider client={client}>
       <Suspense fallback={<div>loading</div>}>
-        <UserOrgHubClient defaultTab="USERS" usersPromise={resolvedThenable(null)} deptsPromise={resolvedThenable(null)} />
+        <UserOrgHubClient defaultTab={tab} usersPromise={resolvedThenable(null)} deptsPromise={resolvedThenable(null)} />
       </Suspense>
     </QueryClientProvider>,
   );
@@ -91,6 +91,18 @@ describe('사용자 목록 — 쪽을 옮기는 동안의 갱신 표시', () => 
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getDeptTree.mockResolvedValue([]);
+  });
+
+  it('부서 탭으로 바로 들어갈 때 꺼진 사용자 조회가 새로고침 표시를 붙잡지 않는다', async () => {
+    const departments = deferred<never[]>();
+    mocks.getDeptTree.mockReturnValueOnce(departments.promise);
+    renderHub('DEPTS');
+    const refreshIcon = () => within(screen.getByRole('button', { name: '새로고침' })).getByTestId('icon-refreshccw');
+    await waitFor(() => expect(mocks.getDeptTree).toHaveBeenCalled());
+    expect(refreshIcon()).toHaveClass('animate-spin');
+    departments.resolve([]);
+    await waitFor(() => expect(refreshIcon()).not.toHaveClass('animate-spin'));
+    expect(mocks.getUserList).not.toHaveBeenCalled();
   });
 
   it('다음 쪽 응답을 기다리는 동안 직전 쪽 행 위에서 불러오는 중임을 알리고, 응답이 오면 거둔다', async () => {

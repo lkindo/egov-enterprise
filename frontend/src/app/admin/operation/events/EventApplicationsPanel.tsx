@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useSingleFlight } from '@/hooks/use-single-flight';
+import { operationKeys } from '@/queries/operation-keys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCcw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -32,7 +33,7 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
   const { toast } = useToast();
   const askConfirm = useConfirm();
   const queryClient = useQueryClient();
-  const key = ['admin', 'events', evntSn, 'applications'] as const;
+  const key = operationKeys.eventApplications(evntSn);
   const [page, setPage] = useState(1);
   const decisionFlight = useSingleFlight<{ sn: number; approved: boolean }>();
   // 같은 프레임의 두 번 누름도 한 번만 보낸다 — 상태 갱신은 다음 렌더에야 보이므로 ref 로 먼저 잠근다.
@@ -47,7 +48,10 @@ export function EventApplicationsPanel({ evntSn, eventName }: { evntSn: number; 
     mutationFn: ({ application, approved }: { application: EventApplication; approved: boolean }) => approved
       ? eventParticipationService.approve(evntSn, application.evntAplySn as number, application.version as number)
       : eventParticipationService.reject(evntSn, application.evntAplySn as number, application.version as number),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: key }),
+      queryClient.invalidateQueries({ queryKey: operationKeys.openEvents }),
+    ]),
   });
 
   const run = async (application: EventApplication, approved: boolean) => {

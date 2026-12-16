@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -60,6 +60,17 @@ describe('SurveyTemplatesPanel validation contract', () => {
       size: 50,
       totalPage: 0,
     });
+  });
+
+  it('오프라인으로 처음 열면 빈 목록으로 확정하지 않는다', () => {
+    onlineManager.setOnline(false);
+    try {
+      renderPanel();
+      expect(screen.getByText('템플릿 목록을 불러오는 중입니다.')).toBeInTheDocument();
+      expect(screen.queryByText('등록된 템플릿이 없습니다.')).toBeNull();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it('템플릿 목록 조회가 실패하면 "템플릿 없음" 대신 실패와 다시 시도를 보인다', async () => {

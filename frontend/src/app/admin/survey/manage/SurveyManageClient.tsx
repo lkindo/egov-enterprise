@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
-import { surveyKeys } from '@/queries/survey-keys';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
 import { Button } from "@/components/ui/button";
 import { Plus, RefreshCcw } from "lucide-react";
 import { SurveyFormDialog } from './SurveyFormDialog';
@@ -25,6 +25,7 @@ const DEFAULT_PAGE_SIZE = 10;
 
 export default function SurveyManageClient({ embedded = false }: { embedded?: boolean }) {
   const router = useRouter();
+  const queryClient = useQueryClient();
   // [2026-09-26 DIP B4 P1] 상세 라우트는 목록보다 좁다(SURVEY_READ_ALL). 응답 열람 권한만 있는 사람에게 행 이동을
   //   걸면 누르는 순간 홈으로 튕기므로, 라우트 게이트와 같은 판정으로만 행 이동을 둔다.
   const { user } = useAuth();
@@ -47,7 +48,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
   //   조회가 300ms 늦었다(카탈로그 G2).
   const [keyword, setKeyword] = useState('');
 
-  const { data, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
+  const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...surveyKeys.adminPollsRoot, page, keyword, pageSize] as const,
     // [결정 21] 여론조사(유형 001·002)만 — 온라인 투표는 투표 관리 화면이 소유한다.
     queryFn: () => getPollList({ page, size: pageSize, searchKeyword: keyword, kind: 'SATISFACTION' }),
@@ -161,7 +162,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
             aria-label="여론조사 목록 새로고침"
             className="gap-2"
           >
-            <RefreshCcw size={16} className={isLoading ? 'animate-spin' : undefined} aria-hidden="true" />
+            <RefreshCcw size={16} className={isListPending ? 'animate-spin' : undefined} aria-hidden="true" />
             새로고침
           </Button>
           {/* [2026-09-12 §A3-1] 페이지 이동이 아니라 모달이다 — 검색어·페이지가 보존된다. */}
@@ -185,7 +186,7 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
         accessibleLabel="여론조사 목록"
         columns={columns}
         data={polls}
-        loading={isLoading}
+        loading={isListPending}
         refreshing={isPlaceholderData && isFetching}
         // 조회 실패를 '데이터가 없습니다'로 위장하지 않는다(P1-1).
         error={isError ? error : null}
@@ -206,7 +207,9 @@ export default function SurveyManageClient({ embedded = false }: { embedded?: bo
           mode="create"
           onClose={() => setCreateOpen(false)}
           // 등록 후 목록만 다시 읽는다 — 현재 페이지·검색어가 보존되는 것이 이 이행의 실질이다.
-          onSaved={() => { void refetch(); }}
+          onSaved={() => {
+            for (const queryKey of pollListKeys('SATISFACTION')) void queryClient.invalidateQueries({ queryKey });
+          }}
         />
       ) : null}
     </WorkListPage>

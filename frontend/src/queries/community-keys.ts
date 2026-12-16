@@ -3,7 +3,7 @@
  *
  * 조회는 커뮤니티 목록·상세 허브(CommunityHubClient·CommunityDetailHubClient)와 관리 대화상자(CommunityManageDialog·
  * CommunityMembersPanel)가 하고, 무효화는 그 화면들과 운영 패널(CommunityOperatorPanel), 게시판 설정 저장(invalidateBoardCaches)이 한다.
- * 다섯 뿌리는 서로 다른 캐시라 하나의 `all` 아래로 모으지 않는다 — 뿌리 이름을 바꾸면 이미 쓰는 캐시 키가 달라진다.
+ * 각 뿌리는 서로 다른 캐시라 하나의 `all` 아래로 모으지 않는다 — 뿌리 이름을 바꾸면 이미 쓰는 캐시 키가 달라진다.
  * 다른 모듈을 import 하지 않는다(기능을 뺀 생성물의 연쇄 제거에 걸리지 않게).
  */
 export const communityKeys = {
@@ -11,6 +11,7 @@ export const communityKeys = {
   detailRoot: ['community'] as const,
   /** 커뮤니티 한 곳의 상세 — 운영 패널이 소개를 저장한 뒤 무효화한다. */
   detail: (cmntySn: number) => [...communityKeys.detailRoot, cmntySn] as const,
+  operatorMembers: (cmntySn: number) => ['community-operator', cmntySn, 'members'] as const,
   /** 내 멤버십 뿌리. */
   membershipRoot: ['community-membership'] as const,
   /** 커뮤니티 한 곳에서의 내 멤버십 — 가입·탈퇴, 관리자·운영자의 회원 처리 뒤 무효화한다. */
@@ -41,3 +42,11 @@ export const communityKeys = {
   adminMembers: (cmntySn: number, filter: string, page: number) =>
     [...communityKeys.adminMembersOf(cmntySn), filter, page] as const,
 };
+
+/** 회원 상태·역할은 양쪽 회원 목록, 관리자 신청 수, 내 가입 목록과 상세에서 함께 읽는다. */
+export function communityMemberKeys(cmntySn: number) {
+  return [
+    communityKeys.adminListAll(), communityKeys.adminMembersOf(cmntySn),
+    communityKeys.operatorMembers(cmntySn), communityKeys.listRoot, communityKeys.membership(cmntySn),
+  ];
+}

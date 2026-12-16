@@ -1,6 +1,6 @@
 import React, { act } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { pendingApprovalCommits, scheduleApprovalCommit } from '../approval-undo-queue';
 
@@ -196,6 +196,17 @@ describe('ApprovalHubClient handleAction pending contract', () => {
    * [2026-09-05] 종전 '결재 처리 이력' 탭은 신청자 기준(getMyHistory)을 불렀다. 탭 세 개가 각각
    * 이름이 약속하는 서비스를 부르고, '새 결재 기안' 은 페이지 이동이 아니라 다이얼로그를 연다.
    */
+  it('오프라인으로 처음 열면 빈 목록으로 확정하지 않는다', async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderClient();
+      expect(await screen.findByText('결재함을 불러오는 중입니다.')).toBeInTheDocument();
+      expect(screen.queryByText('대기 중인 결재가 없습니다.')).toBeNull();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
   it('🚨 제목은 조회/Enter 로, 요청일 기간·상태는 고르면 바로 서버 조건으로 보낸다 (DIP B5 F4)', async () => {
     renderClient();
     await screen.findByText('휴가 신청');

@@ -114,7 +114,7 @@ export function BoardMasterListClient() {
 
   const queryClient = useQueryClient();
   const canReadAllPosts = canPermission(user, 'BOARD_READ_ALL');
-  const { data: boardData, isLoading, isError, error, refetch, dataUpdatedAt, isPlaceholderData, isFetching } = useQuery({
+  const { data: boardData, isPending: isListPending, isError, error, refetch, dataUpdatedAt, isPlaceholderData, isFetching } = useQuery({
     ...boardMasterQueryOptions.list({ searchKeyword: searchWrd, searchUseYn: useFilter || undefined, page, size }),
   });
   const { menuSource, groupSource } = useBoardAccessSources();
@@ -448,7 +448,7 @@ export function BoardMasterListClient() {
         <StandardDataTable<BoardMasterSummary>
           columns={columns}
           data={rows}
-          loading={isLoading}
+          loading={isListPending}
           refreshing={isPlaceholderData && isFetching}
           error={isError ? error : null}
           onRetry={() => refetch()}

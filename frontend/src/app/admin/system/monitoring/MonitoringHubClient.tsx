@@ -165,7 +165,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
     if (page !== 1) setPage(1);
   };
 
-  const { data: auditData, isLoading: isAuditLoading, isPlaceholderData: isAuditPlaceholder, isFetching: isAuditFetching, error: auditError, refetch: refetchAudit } = useQuery({
+  const { data: auditData, isPending: isAuditLoading, isPlaceholderData: isAuditPlaceholder, isFetching: isAuditFetching, error: auditError, refetch: refetchAudit } = useQuery({
     queryKey: [...monitoringKeys.auditLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => auditAdminService.getAuditLogs({
       page,
@@ -177,7 +177,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   });
   const auditLogs = useMemo(() => auditData?.list || [], [auditData]);
 
-  const { data: systemLogData, isLoading: isSystemLoading, isPlaceholderData: isSystemPlaceholder, isFetching: isSystemFetching, error: systemLogError, refetch: refetchSystemLogs } = useQuery({
+  const { data: systemLogData, isPending: isSystemLoading, isPlaceholderData: isSystemPlaceholder, isFetching: isSystemFetching, error: systemLogError, refetch: refetchSystemLogs } = useQuery({
     queryKey: [...monitoringKeys.systemLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => systemLogAdminService.getSystemLogs({
       page,
@@ -189,7 +189,7 @@ export default function MonitoringHubClient({ defaultTab = 'SECURITY' }: { defau
   });
   const systemLogs = useMemo(() => systemLogData?.list || [], [systemLogData]);
 
-  const { data: loginLogData, isLoading: isLoginLoading, isPlaceholderData: isLoginPlaceholder, isFetching: isLoginFetching, error: loginLogError, refetch: refetchLoginLogs } = useQuery({
+  const { data: loginLogData, isPending: isLoginLoading, isPlaceholderData: isLoginPlaceholder, isFetching: isLoginFetching, error: loginLogError, refetch: refetchLoginLogs } = useQuery({
     queryKey: [...monitoringKeys.loginLogsRoot, searchKeyword, page, pageSize, periodToParams(period)],
     queryFn: () => systemLogAdminService.getLoginLogs({
       page,

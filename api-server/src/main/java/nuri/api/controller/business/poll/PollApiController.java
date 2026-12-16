@@ -5,6 +5,7 @@ import nuri.foundation.core.response.ApiResponse;
 import nuri.foundation.core.response.PageResponse;
 import nuri.business.service.survey.OnlinePollService;
 import nuri.business.service.survey.dto.OnlinePollArticleDto;
+import nuri.business.service.survey.dto.OnlinePollCreateRequest;
 import nuri.business.service.survey.dto.OnlinePollManageDto;
 import nuri.business.service.survey.dto.OnlinePollManageRequest;
 import io.swagger.v3.oas.annotations.Operation;
@@ -51,7 +52,7 @@ public class PollApiController {
     @PostMapping
     @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @org.springframework.security.access.prepost.PreAuthorize("@permissionPolicy.allowed(authentication, 'nuri.api.controller.business.poll.PollApiController#createPoll')")
-    public ResponseEntity<ApiResponse<Long>> createPoll(@Valid @RequestBody OnlinePollManageRequest dto) {
+    public ResponseEntity<ApiResponse<Long>> createPoll(@Valid @RequestBody OnlinePollCreateRequest dto) {
         Long pollSn = pollService.insertPoll(dto);
         return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(ApiResponse.created(pollSn));
     }
