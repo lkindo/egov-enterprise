@@ -19,6 +19,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import UserOrgHubClient from '../UserOrgHubClient';
 import { AbsenceActionCell, approvalDelegationAvailable } from '../UserOrgAbsenceColumns';
+import { inProjection } from '@/test-utils/projection';
 import { userAdminService } from '@/services/foundation/system/UserAdminService';
 import { userAbsenceAdminService } from '@/services/foundation/system/UserAbsenceAdminService';
 
@@ -342,8 +343,12 @@ describe('UserOrgHubClient 부재 관리 배선', () => {
 describe('대리결재 지정 단추', () => {
   const toggle = vi.fn(async () => undefined);
 
-  it('원본은 결재가 있는 구성이라 지정 단추를 둔다', () => {
-    expect(approvalDelegationAvailable).toBe(true);
+  // 표지는 결재 기능의 마커 블록과 함께 남거나 빠진다. 그 블록과 함께 빠지는 결재 소유 파일로 구성을 가른다(가이드 §4.2) — 원본은 늘 있다.
+  it('지정 단추 표지는 결재가 있는 구성에서만 켜진다', () => {
+    expect(approvalDelegationAvailable).toBe(inProjection('frontend/src/app/components/dashboard/ApprovalHome.tsx'));
+  });
+
+  it('지정 처리기가 있으면 지정 단추를 둔다', () => {
     render(<AbsenceActionCell user={ABSENT_USER as never} absenceState="Y" absencePendingId={null} onEditDelegation={vi.fn()} handleToggleAbsence={toggle} />);
     expect(screen.getByRole('button', { name: '김부재 대리결재 지정' })).toBeInTheDocument();
   });

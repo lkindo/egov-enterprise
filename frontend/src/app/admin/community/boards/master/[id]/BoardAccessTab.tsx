@@ -23,7 +23,7 @@ import {
 } from '@/lib/board/board-menu-links';
 import type { BoardMasterDetail } from '@/services/foundation/system/BoardAdminService';
 import { boardOperationsHref } from '../board-operations-tabs';
-import { HOME_CARD_LABELS, boardAudience, boardCommunityOf, helpCenterAvailable, knowledgeTabLabel } from '../board-usage';
+import { HOME_CARD_LABELS, boardAudience, boardCommunityOf, knowledgeTabLabel } from '../board-usage';
 import { useBoardAccessSources } from '../useBoardAccessSources';
 
 /**
@@ -82,8 +82,7 @@ const READ_ALL_EXEMPTS_UNUSED = '(조회 대행 권한이 있으면 사용 안 �
 const OPERATIONS_SCREEN_ONLY = '운영 화면(관리 화면 경로라 관리자 역할도 필요)';
 const POST_PERMISSIONS: readonly { action: string; codes: string[]; condition: string; community: boolean; specialEdit: boolean }[] = [
   { action: '글 보기', codes: ['BOARD_READ'], condition: '게시판 사용 중, 게시 기간 안(시작일 전·종료일 뒤 글은 글쓴이 본인만), 비밀글은 글쓴이 본인만', community: true, specialEdit: false },
-  // 공개 FAQ 는 도움말 센터의 화면이라 도움말이 없는 구성에서는 이 행을 두지 않는다.
-  ...(helpCenterAvailable ? [{ action: '공개 FAQ 보기(FAQ 지정 게시판)', codes: ['BOARD_READ'], condition: 'FAQ 게시판 사용 중, 게시 기간 안, 비밀글이 아닌 글만', community: false, specialEdit: false }] : []),
+  { action: '공개 FAQ 보기(FAQ 지정 게시판)', codes: ['BOARD_READ'], condition: 'FAQ 게시판 사용 중, 게시 기간 안, 비밀글이 아닌 글만', community: false, specialEdit: false },
   { action: '글 쓰기', codes: ['BOARD_CREATE'], condition: `게시판 사용 중${READ_ALL_EXEMPTS_UNUSED}, 시작일이 오늘보다 뒤면 게시판이 예약 게시를 받아야 함, 비밀글 정책이 필수면 비밀글로 저장(고칠 때도)`, community: true, specialEdit: true },
   { action: '내 글 고치기·해결 표시', codes: ['BOARD_UPDATE'], condition: `글쓴이 본인, 게시판 사용 중${READ_ALL_EXEMPTS_UNUSED}, 게시가 시작된 글의 시작일은 게시글 전체 수정 권한(BOARD_UPDATE_ALL)도 있어야 바꿈`, community: true, specialEdit: true },
   { action: '내 글 지우기', codes: ['BOARD_DELETE'], condition: `글쓴이 본인, 게시판 사용 중${READ_ALL_EXEMPTS_UNUSED}`, community: true, specialEdit: true },

@@ -35,7 +35,8 @@ export function absenceStaticColumns({ absenceOf, delegationOf, nameOf }: {
       className: 'w-28',
       accessor: (user: UserManage) => {
         const state = absenceOf(user);
-        const delegation = delegationOf(user);
+        // 결재가 빠진 구성에는 대리결재가 없다 — 남은 지정 기록이 있어도 배지에 보이지 않는다.
+        const delegation = approvalDelegationAvailable ? delegationOf(user) : null;
         return (
           <AbsenceStateBadge
             isUnknown={state === null}

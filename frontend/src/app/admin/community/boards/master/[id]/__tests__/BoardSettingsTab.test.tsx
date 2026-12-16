@@ -43,7 +43,10 @@ vi.mock('../../useBoardAccessSources', () => ({ useBoardAccessSources: () => moc
 import { BoardSettingsTab } from '../BoardSettingsTab';
 import { QNA_BOARD_ID } from '@/config/board-ids';
 import { boardTypeLabel } from '@/lib/board/board-types';
+import { inProjection } from '@/test-utils/projection';
 
+/** 공개 FAQ·1:1 문의는 도움말 센터의 화면이다 — 도움말 마커 블록과 함께 빠지는 도움말 소유 파일로 구성을 가른다(가이드 §4.2). 원본은 늘 있다. */
+const helpInProjection = inProjection('frontend/src/app/help/HelpClient.tsx');
 const BBS_ID = 'BBSMSTR_AAAAAAAAAAAA';
 /** 앱이 쓰지 않는(허브 탭·지정 용도가 없는) 게시판. */
 const PLAIN_BBS_ID = 'BBSMSTR_ZZZZZZZZZZZZ';
@@ -421,7 +424,7 @@ describe('BoardSettingsTab', () => {
     [2026-10-23 ADR-0040 결정 7] FAQ 지정 게시판을 필수로 두면 공개 FAQ 에서 빠지고, 질의응답 게시판은 1:1 문의(비밀)와 공개 질문이
     함께 있어 없음으로 두는 것이 의도다 — 경고는 칸 아래에 바로, 바꾸는 중이면 확인 표 아래에도 보인다(board-usage.ts).
   */
-  it('FAQ 지정 게시판을 필수로 바꾸면 칸 아래와 확인 표 아래에 공개 FAQ 경고를 보인다', async () => {
+  if (helpInProjection) it('FAQ 지정 게시판을 필수로 바꾸면 칸 아래와 확인 표 아래에 공개 FAQ 경고를 보인다', async () => {
     renderTab({ designations: ['FAQ'] });
     const policy = screen.getByRole('combobox', { name: '비밀글 정책' });
     expect(screen.queryByText(/공개 FAQ 에 실리지 않습니다/)).toBeNull();
@@ -432,15 +435,25 @@ describe('BoardSettingsTab', () => {
     expect(within(review).getByRole('note')).toHaveTextContent('공개 FAQ 에 실리지 않습니다');
   });
 
+  if (!helpInProjection) it('도움말이 없는 구성: FAQ 지정 게시판을 필수로 바꿔도 공개 FAQ 경고를 보이지 않는다', () => {
+    renderTab({ designations: ['FAQ'] });
+    fireEvent.change(screen.getByRole('combobox', { name: '비밀글 정책' }), { target: { value: 'REQUIRED' } });
+    expect(screen.queryByText(/공개 FAQ/)).toBeNull();
+  });
+
   // [2026-10-26 ADR-0043 결정 4] Q&A 게시판은 서버가 지정 용도(QNA)로 알려 준다(board-usage isHelpQnaBoard).
   it('질의응답 게시판은 없음이 아니면 1:1 문의와 공개 질문이 함께 있다고 알린다', () => {
+    // 도움말이 없는 구성은 1:1 문의 없이 지식 허브 질의응답만 말한다.
+    const shared = helpInProjection
+      ? /도움말 1:1 문의\(비밀\)와 지식 허브 질의응답\(공개\)이 이 게시판을 함께 씁니다/
+      : /지식 허브 질의응답\(공개\)이 이 게시판을 씁니다/;
     renderTab({ bbsId: QNA_BOARD_ID, tmpltId: 'TMPLT_QNA', designations: ['QNA'] });
     const policy = screen.getByRole('combobox', { name: '비밀글 정책' });
-    expect(screen.queryByText(/지식 허브 질의응답\(공개\)이 이 게시판을 함께 씁니다/)).toBeNull();
+    expect(screen.queryByText(shared)).toBeNull();
     fireEvent.change(policy, { target: { value: 'OPTIONAL' } });
-    expect(policy).toHaveAccessibleDescription(/지식 허브 질의응답\(공개\)이 이 게시판을 함께 씁니다/);
+    expect(policy).toHaveAccessibleDescription(shared);
     fireEvent.change(policy, { target: { value: 'NONE' } });
-    expect(screen.queryByText(/지식 허브 질의응답\(공개\)이 이 게시판을 함께 씁니다/)).toBeNull();
+    expect(screen.queryByText(shared)).toBeNull();
   });
 
   // [2026-10-26 ADR-0043] 비밀 문의 혼재는 지정 용도(Q&A)의 사실이다 — 마법사로 만든 새 질의응답형 게시판에는 없다.
@@ -450,11 +463,18 @@ describe('BoardSettingsTab', () => {
     expect(screen.queryByText(/비밀 문의/)).toBeNull();
   });
 
-  it('지정 용도가 Q&A 인 게시판은 화면 유형과 상관없이 비밀 문의와 공개 질문이 함께 있다고 고정 제약에 보인다', () => {
+  if (helpInProjection) it('지정 용도가 Q&A 인 게시판은 화면 유형과 상관없이 비밀 문의와 공개 질문이 함께 있다고 고정 제약에 보인다', () => {
     renderTab({ bbsId: PLAIN_BBS_ID, tmpltId: 'TMPLT_LIST', designations: ['QNA'] });
     expect(screen.getByRole('heading', { name: '이 게시판의 고정 제약' })).toBeInTheDocument();
     expect(screen.getByText('질의응답 지정 게시판이라 비밀 문의(도움말 1:1 문의)와 공개 질문(지식 허브 질의응답)이 함께 있습니다.'))
       .toBeInTheDocument();
+  });
+
+  if (!helpInProjection) it('도움말이 없는 구성: 지정 용도가 Q&A 여도 고정 제약에 비밀 문의를 말하지 않는다', () => {
+    renderTab({ bbsId: PLAIN_BBS_ID, tmpltId: 'TMPLT_LIST', designations: ['QNA'] });
+    expect(screen.getByRole('heading', { name: '이 게시판의 고정 제약' })).toBeInTheDocument();
+    expect(screen.getByText('Q&A 지정 게시판입니다 — 지식 허브 질의응답 탭이 이 게시판을 씁니다.')).toBeInTheDocument();
+    expect(screen.queryByText(/비밀 문의|1:1 문의/)).toBeNull();
   });
 
   it('생성 스키마 범위를 넘는 고정 상한·비운 기본 일수는 확인으로 넘어가지 않고 필드에 알린다', async () => {
@@ -683,7 +703,7 @@ describe('BoardSettingsTab', () => {
       const trigger = screen.getByRole('button', { name: '게시판 영구 삭제' });
       expect(trigger).toBeDisabled();
       expect(trigger).toHaveAccessibleDescription(
-        '[공지사항] 게시판은 앱이 공지사항(업무 홈 공지 카드), 자주 묻는 질문(공개 FAQ·도움말) 용도로 지정해 쓰고 있어 영구 삭제할 수 없습니다. 쓰지 않으려면 사용 안 함으로 두세요.',
+        `[공지사항] 게시판은 앱이 공지사항(업무 홈 공지 카드), ${helpInProjection ? '자주 묻는 질문(공개 FAQ·도움말)' : '자주 묻는 질문(지식 허브)'} 용도로 지정해 쓰고 있어 영구 삭제할 수 없습니다. 쓰지 않으려면 사용 안 함으로 두세요.`,
       );
       fireEvent.click(trigger);
       expect(mocks.isBoardMasterDeletable).not.toHaveBeenCalled();
