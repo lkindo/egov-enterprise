@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test as baseTest } from '../fixtures/browser-test';
 import { createVisualAdmin } from '../fixtures/visual-admin';
 import { anonymousCsrfRequestState } from '../fixtures/csrf';
@@ -35,6 +36,7 @@ test.describe('커뮤니티 운영자', () => {
     const ownName = `E2E 운영 커뮤니티 ${suffix}`;
     const otherName = `E2E 다른 커뮤니티 ${suffix}`;
     const ids: number[] = [];
+    const openPages: Page[] = [];
     try {
       for (const cmntyNm of [ownName, otherName]) {
         const created = await adminRequest.post(communities, { data: { cmntyNm, cmntyIntroCn: 'e2e 운영자', useYn: 'Y' } });
@@ -55,6 +57,7 @@ test.describe('커뮤니티 운영자', () => {
 
       // 3. 운영자가 상세 화면의 운영 패널에서 신청을 승인한다.
       const { page } = await actorPage({ storageState: operator.storageState });
+      openPages.push(page);
       await page.goto(`/cop/cmy/selectCommunityDetail/${ownId}`);
       await expect(page.getByRole('heading', { name: ownName, exact: true })).toBeVisible();
       const panel = page.getByRole('list', { name: '운영 회원 목록', exact: true });
@@ -69,6 +72,7 @@ test.describe('커뮤니티 운영자', () => {
 
       // 승인된 회원은 목록의 '내 가입 커뮤니티'에서 그 커뮤니티만 본다(서버가 거른다 — 가입하지 않은 다른 커뮤니티는 빠진다).
       const { page: applicantPage } = await actorPage({ storageState: applicant.storageState });
+      openPages.push(applicantPage);
       await applicantPage.goto('/cop/cmy/selectCommunityList');
       const [joinedList] = await Promise.all([
         applicantPage.waitForResponse(response => response.request().method() === 'GET'
@@ -141,6 +145,8 @@ test.describe('커뮤니티 운영자', () => {
       expect((await request.get(`${own}/operator/members`, { headers: applicant.authorization })).status()).toBe(403);
       expect((await request.delete(`${own}/operator/members/${operator.esntlId}`, { headers: applicant.authorization })).status()).toBe(403);
     } finally {
+      // fixture teardown 순서상 applicant/operator dispose 가 actorPage 보다 먼저 돌아 사용자가 지워진 뒤 열린 화면의 알림 폴링이 401 을 내지 않게 먼저 비운다.
+      await Promise.allSettled(openPages.map(openPage => openPage.goto('about:blank')));
       for (const id of ids) expect((await adminRequest.delete(`${communities}/${id}`)).ok()).toBe(true);
     }
   });
