@@ -651,6 +651,37 @@ describe('BoardMakerWizard validation', () => {
     expect(screen.getByRole('heading', { name: '용도·기본정보' })).toBeInTheDocument();
   });
 
+  it('단계 오류는 그 칸을 고치면 다음 단계를 누르지 않아도 사라진다', async () => {
+    render(<BoardMakerWizard />);
+    const title = screen.getByRole('textbox', { name: '게시판 명칭' });
+
+    fireEvent.click(screen.getByRole('button', { name: /다음 단계로/ }));
+    expect(await screen.findByText('게시판 명칭을 2자 이상 입력해 주세요.')).toBeInTheDocument();
+    expect(title).toHaveAttribute('aria-invalid', 'true');
+
+    // 아직 짧으면 오류가 남는다 — 바뀐 칸을 다시 검증하되 오류를 지우기만 하는 것은 아니다.
+    fireEvent.change(title, { target: { value: '가' } });
+    await waitFor(() => expect(title).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.getByText('게시판 명칭을 2자 이상 입력해 주세요.')).toBeInTheDocument();
+
+    fireEvent.change(title, { target: { value: '사내 소식' } });
+    await waitFor(() => expect(screen.queryByText('게시판 명칭을 2자 이상 입력해 주세요.')).toBeNull());
+    expect(title).not.toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText(/입력 오류 1개/)).toBeNull();
+    expect(currentStepTitle()).toBe('용도·기본정보');
+
+    // 2단계의 숫자 칸(setValue 로 채우는 칸)도 같다.
+    await goToStep('화면·기능');
+    fireEvent.click(screen.getByRole('checkbox', { name: /상단 고정 받기/ }));
+    const limit = screen.getByRole('spinbutton', { name: '상단 고정 상한(건)' });
+    fireEvent.change(limit, { target: { value: '101' } });
+    fireEvent.click(screen.getByRole('button', { name: /다음 단계로/ }));
+    expect(await screen.findByText('상단 고정 상한은 100건까지 정할 수 있습니다.')).toBeInTheDocument();
+    fireEvent.change(limit, { target: { value: '3' } });
+    await waitFor(() => expect(screen.queryByText('상단 고정 상한은 100건까지 정할 수 있습니다.')).toBeNull());
+    expect(currentStepTitle()).toBe('화면·기능');
+  });
+
   it('reveals the hidden owning step and preserves values for a server field error', async () => {
     createBoardMaster.mockRejectedValueOnce({
       response: { data: { errors: [{ field: 'bbsTtl', message: '같은 게시판 명칭이 이미 존재합니다.' }] } },

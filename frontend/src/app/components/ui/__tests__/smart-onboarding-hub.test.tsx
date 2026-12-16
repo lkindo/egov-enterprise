@@ -79,6 +79,11 @@ describe('SmartOnboardingHub', () => {
 
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toHaveAccessibleDescription();
+    // 설명 연결의 id 는 하나도 빠짐없이 글이 있는 요소를 가리켜야 한다 — 접근 가능한 설명은 남은 id 로도 계산돼 위 단언만으로는
+    //   끊긴 id 를 놓친다(UI 품질 측정기의 onboarding-description-bound 와 같은 판정).
+    const describedBy = dialog.getAttribute('aria-describedby')?.split(/\s+/).filter(Boolean) ?? [];
+    expect(describedBy.length).toBeGreaterThan(0);
+    for (const id of describedBy) expect(document.getElementById(id)?.textContent?.trim(), id).toBeTruthy();
     expect(dialog).not.toHaveTextContent(/AI|Intelligence|실시간 시스템 관측|고객지원/);
     // 기능 이름은 '사용 안내' 하나다 — 닫기도 같은 이름으로 부르고 다른 이름을 보이지 않는다.
     expect(within(dialog).getByRole('button', { name: '사용 안내 닫기' })).toBeInTheDocument();

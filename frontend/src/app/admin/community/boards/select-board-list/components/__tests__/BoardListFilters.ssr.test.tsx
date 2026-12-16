@@ -46,18 +46,18 @@ describe('BoardListFilters SSR first DOM', () => {
     expect(end.contains(document.activeElement)).toBe(false);
   });
 
-  it('조회 단추는 평상 색을 바꾼 만큼 호버 면·호버 글자도 스스로 정한다 — 변형의 호버 면에 기대지 않는다', () => {
+  it('조회·초기화 단추는 다른 화면의 조회 막대와 같은 버튼 변형을 쓰고, 조회 단추의 이름은 보이는 글자 그대로다', () => {
     render(<BoardListFilters {...props} />);
 
-    const search = screen.getByRole('button', { name: '검색 수행' });
-    // 라이트 평상은 역면 쌍이다 — 글자색을 빼면 변형의 글자(고른 브랜드 색의 전경)가 역면 위에 놓인다.
-    expect(search).toHaveClass('bg-surface-inverse', 'text-surface-inverse-foreground');
-    // 변형의 호버 면(--primary-hover)은 변형의 글자색과만 짝이 맞는다. 역면 글자를 쓰는 단추가 그 면을 받으면 다크에서 대비가 깨진다.
-    expect(search).toHaveClass('hover:bg-primary', 'hover:text-primary-foreground');
-    expect(search).toHaveClass('dark:bg-primary', 'dark:border-primary', 'dark:text-primary-foreground');
-    expect(search).not.toHaveClass('hover:bg-primary-hover');
-    // 라이트 호버의 테두리는 역면 테두리 그대로다 — 고른 브랜드 색으로 바꾸면 밝은 색에서 단추의 경계가 필터 바탕에 묻힌다.
-    expect(search).toHaveClass('border-surface-inverse-border');
-    expect(search).not.toHaveClass('hover:border-primary');
+    const search = screen.getByRole('button', { name: '조회' });
+    expect(search).toHaveAttribute('type', 'submit');
+    // 색·호버 면과 글자는 기본 변형이 짝으로 정한다 — 역면(어두운 면)·큰 그림자를 이 화면만 따로 칠하지 않는다.
+    expect(search).toHaveClass('bg-primary', 'text-primary-foreground', 'hover:bg-primary-hover');
+    expect(search).not.toHaveClass('bg-surface-inverse');
+    expect(search).not.toHaveClass('shadow-xl');
+
+    const reset = screen.getByRole('button', { name: '필터 초기화' });
+    expect(reset).toHaveTextContent('초기화');
+    expect(reset).not.toHaveClass('font-bold');
   });
 });

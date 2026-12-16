@@ -175,7 +175,7 @@ export function BoardSettingsFormSections({
             aria-describedby={['board-settings-private-policy-hint', policyWarnings.length > 0 ? 'board-settings-private-policy-warning' : null]
               .filter(Boolean).join(' ')}
             onChange={(event) => edit('prvtPstPlcyCd', toPrivatePostPolicy(event.target.value))}
-            className="w-full bg-card sm:w-60"
+            className="block w-full bg-card sm:w-60"
           >
             {PRIVATE_POST_POLICIES.map((policy) => <option key={policy} value={policy}>{PRIVATE_POST_POLICY_OPTIONS[policy]}</option>)}
           </NativeSelect>
