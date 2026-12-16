@@ -16,10 +16,10 @@ export function surveyListOptions(page: number, size: number) {
  * 설문 하나에 응답한 뒤 낡는 조회(2026-11-14). 그 설문의 통계·상세와, 응답 여부를 보이는 목록('응답함')·홈의 답할 설문 카드·
  * 내 응답 목록이다. 종전에는 통계·상세만 무효화해 목록과 홈 카드가 최대 60초 동안 제출 전 상태를 보였다.
  */
-export function surveyResponseStaleKeys(srvySn: number) {
+export function surveyResponseStaleKeys(srvySn: number | null) {
   return [
-    surveyKeys.stats(srvySn),
-    surveyKeys.detail(srvySn),
+    srvySn === null ? surveyKeys.statsRoot : surveyKeys.stats(srvySn),
+    srvySn === null ? surveyKeys.detailRoot : surveyKeys.detail(srvySn),
     surveyKeys.listRoot,
     [...homeKeys.all, 'surveys-to-answer'],
     surveyKeys.myResponsesRoot,

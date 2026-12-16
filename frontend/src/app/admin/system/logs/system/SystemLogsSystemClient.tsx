@@ -53,7 +53,7 @@ const SystemLogsSystemClient = () => {
     const [sort, setSort] = useState<ServerSortState>({});
     const { toast } = useToast();
 
-    const { data, isLoading, isError, isPlaceholderData, error, refetch, isFetching } = useQuery<PageResponse<SysLog>>({
+    const { data, isPending: isListPending, isError, isPlaceholderData, error, refetch, isFetching } = useQuery<PageResponse<SysLog>>({
         queryKey: ['admin-logs-system', page, pageSize, searchKeyword, sort, periodToParams(period)],
         queryFn: () => systemLogAdminService.getSystemLogs({
             page,
@@ -242,7 +242,7 @@ const SystemLogsSystemClient = () => {
                 accessibleLabel="시스템 로그 목록"
                 columns={columns}
                 data={logs}
-                loading={isLoading}
+                loading={isListPending}
                 refreshing={isPlaceholderData && isFetching}
                 error={error}
                 onRetry={() => refetch()}

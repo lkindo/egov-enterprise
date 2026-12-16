@@ -1,3 +1,4 @@
+import { homeKeys } from '@/queries/home-keys';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
@@ -37,8 +38,7 @@ function deferred<T>() {
   return { promise, reject, resolve };
 }
 
-function renderSubject() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderSubject(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(<QueryClientProvider client={client}><SurveyResponseClient /></QueryClientProvider>);
 }
 
@@ -309,6 +309,19 @@ describe('SurveyResponseClient destructive boundary', () => {
     expect(await screen.findByRole('link', { name: '홍길동 응답 상세보기' })).toBeVisible();
     expect(screen.queryByRole('button', { name: '홍길동 전체 제출 취소' })).not.toBeInTheDocument();
     expect(mocks.deleteResponse).not.toHaveBeenCalled();
+  });
+
+  it('취소 뒤 참여 목록, 설문 상세, 홈 카드도 제출 전 상태를 다시 읽는다', async () => {
+    const client = new QueryClient();
+    const keys = [['surveys', 1, 10], ['survey', 201], [...homeKeys.all, 'surveys-to-answer']];
+    for (const key of keys) client.setQueryData(key, {});
+    mocks.confirm.mockResolvedValueOnce(true);
+    mocks.deleteResponse.mockResolvedValueOnce(undefined);
+    renderSubject(client);
+    const cancel = await screen.findByRole('button', { name: '홍길동 전체 제출 취소' });
+    await act(async () => cancel.click());
+    await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalled());
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   it('확인된 삭제는 같은 tick 중복 요청을 막고 pending 상태를 안내한다', async () => {

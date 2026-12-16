@@ -16,7 +16,7 @@ export default function SurveyClient() {
   const router = useRouter();
   const [page, setPage] = useState(1); // 1부터 (표·서버 page 와 같은 번호, ADR-0036)
   const [pageSize, setPageSize] = useState(10);
-  const { data, isFetching, isError, error, refetch } = useQuery(surveyListOptions(page, pageSize));
+  const { data, isPending, isFetching, isError, error, refetch } = useQuery(surveyListOptions(page, pageSize));
   // 목록은 클라이언트에서 불러오므로 기준일이 SSR 마크업에 실리지 않는다.
   const [today] = useState(() => todayStorageYmd());
   // 행 동작의 보이는 글자와 접근 이름이 같은 판정을 쓰게 한 곳에서 정한다.
@@ -100,7 +100,7 @@ export default function SurveyClient() {
         columns={columns}
         keyField="srvySn"
         data={data?.list ?? []}
-        loading={isFetching}
+        loading={isPending || isFetching}
         error={isError ? error : null}
         onRetry={() => void refetch()}
         onRowClick={(item) => router.push(`/survey/${item.srvySn}`)}

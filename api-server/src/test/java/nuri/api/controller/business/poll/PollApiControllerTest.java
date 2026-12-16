@@ -85,12 +85,32 @@ class PollApiControllerTest extends ControllerTestSupport {
         // When & Then
         mockMvc.perform(post("/api/v1/polls")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"pollNm\":\"신규 설문\",\"pollBgngYmd\":\"20260520\",\"pollEndYmd\":\"20260525\"}")
+                .content("""
+                        {"pollNm":"신규 설문","pollBgngYmd":"20260520","pollEndYmd":"20260525",
+                         "pollArticles":[{"pollArtclNm":"가"},{"pollArtclNm":"나"}]}
+                        """)
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.success").value(true));
     }
  
+    @Test
+    @DisplayName("등록은 선택지 두 개가 필요하고 수정도 교체할 때는 빈 목록과 null 원소를 거절한다")
+    void invalidChoicesNeverReachTheService() throws Exception {
+        String polls = "/api/v1/polls";
+        String name = "\"pollNm\":\"투표\"";
+        mockMvc.perform(post(polls).contentType(MediaType.APPLICATION_JSON).content("{" + name + "}"))
+                .andExpect(status().isBadRequest());
+        for (String choices : List.of("[]", "[{\"pollArtclNm\":\"가\"}]", "[{\"pollArtclNm\":\"가\"},null]")) {
+            String body = "{" + name + ",\"pollArticles\":" + choices + "}";
+            mockMvc.perform(post(polls).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(put(polls + "/1").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        org.mockito.Mockito.verifyNoInteractions(pollService);
+    }
+
     @Test
     @DisplayName("설문 수정 성공")
     void updatePoll_Success() throws Exception {

@@ -189,6 +189,8 @@ export { SurveyResponseSubmitDtoSchema } from './generated-zod/surveysubmission'
 export type { SurveyResponseSubmitDto } from './generated-zod/surveysubmission';
 export { ApiResponseIntegerSchema } from './generated-zod/_shared';
 export type { ApiResponseInteger } from './generated-zod/_shared';
+export { OnlinePollCreateRequestSchema } from './generated-zod/poll';
+export type { OnlinePollCreateRequest } from './generated-zod/poll';
 export { NotificationDtoSchema } from './generated-zod/notification';
 export type { NotificationDto } from './generated-zod/notification';
 export { NoteDtoSchema } from './generated-zod/note';
@@ -1133,6 +1135,8 @@ export { SurveyResponseSubmitDtoRequestSchema } from './generated-zod/surveysubm
 export { SurveyResponseSubmitDtoResponseSchema } from './generated-zod/surveysubmission';
 export { ApiResponseIntegerRequestSchema } from './generated-zod/_shared';
 export { ApiResponseIntegerResponseSchema } from './generated-zod/_shared';
+export { OnlinePollCreateRequestRequestSchema } from './generated-zod/poll';
+export { OnlinePollCreateRequestResponseSchema } from './generated-zod/poll';
 export { NotificationDtoRequestSchema } from './generated-zod/notification';
 export { NotificationDtoResponseSchema } from './generated-zod/notification';
 export { NoteDtoRequestSchema } from './generated-zod/note';

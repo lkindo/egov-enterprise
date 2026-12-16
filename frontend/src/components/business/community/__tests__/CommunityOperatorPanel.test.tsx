@@ -70,10 +70,13 @@ describe('CommunityOperatorPanel', () => {
       .mockResolvedValueOnce({ list: [applicant], total: 21 })
       .mockResolvedValueOnce({ list: [], total: 20 })
       .mockResolvedValue({ list: [{ ...requested, userNm: '남은신청' }], total: 20 });
-    renderPanel();
+    const client = renderPanel();
+    const adminPage = ['admin-communities', 'manage', 2];
+    client.setQueryData(adminPage, {});
     fireEvent.click(await screen.findByRole('button', { name: '2' }));
     fireEvent.click(await screen.findByRole('button', { name: '마지막신청 가입 승인' }));
     expect(await screen.findByRole('button', { name: '남은신청 가입 승인' })).toBeInTheDocument();
+    expect(client.getQueryState(adminPage)?.isInvalidated).toBe(true);
     expect(mocks.getMembers.mock.calls.map(([, params]) => params.page)).toEqual([1, 2, 2, 1]);
     expect(screen.queryByRole('button', { name: '2' })).not.toBeInTheDocument();
   });
@@ -133,6 +136,33 @@ describe('CommunityOperatorPanel', () => {
     await waitFor(() => expect(mocks.designate).toHaveBeenCalledWith(11, 'esntl-3', false));
     await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith(
       expect.stringContaining('마지막 운영자는 해제할 수 없습니다'), 'error'));
+  });
+
+  it('충돌 뒤에도 입력을 보존하고 최신 소개를 다시 열기 전에는 덮어쓰지 않는다', async () => {
+    const client = new QueryClient();
+    const panel = (version: number, cmntyIntroCn: string) => (
+      <QueryClientProvider client={client}>
+        <CommunityOperatorPanel cmntySn={11} community={{ cmntyNm: '모임', cmntyIntroCn, version }} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(panel(4, '이전 소개'));
+    mocks.updateProfile.mockRejectedValueOnce(new Error('다른 사람이 변경했습니다.'));
+    const name = screen.getByLabelText(/커뮤니티 이름/);
+    fireEvent.change(name, { target: { value: '수정 중' } });
+    const save = screen.getByRole('button', { name: '소개 저장' });
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('다른 사람이 변경했습니다.', 'error'));
+    rerender(panel(5, '새 소개'));
+    expect(name).toHaveValue('수정 중');
+    expect(save).toBeDisabled();
+    fireEvent.submit(save.closest('form')!);
+    expect(mocks.updateProfile).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '입력 취소하고 최신 내용 보기' }));
+    expect(screen.getByLabelText('커뮤니티 소개')).toHaveValue('새 소개');
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenLastCalledWith(11, {
+      cmntyNm: '모임', cmntyIntroCn: '새 소개', version: 5,
+    }));
   });
 
   it('소개 저장은 이름·소개와 읽은 버전을 보내고, 이름이 비면 보내지 않는다', async () => {

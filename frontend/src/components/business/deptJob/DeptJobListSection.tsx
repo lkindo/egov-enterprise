@@ -137,7 +137,7 @@ export function DeptJobListSection({
   //   권한) 이 목록의 대상이 아니다.
   const {
     data: jobData,
-    isLoading: isJobLoading,
+    isPending: isJobLoading,
     isError: isJobError,
     error: jobError,
     refetch: refetchJobs,

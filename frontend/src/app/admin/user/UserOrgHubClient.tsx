@@ -106,7 +106,7 @@ function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, ini
   const appliedUserFilters = activeTab === 'USERS' ? userFilters : EMPTY_USER_FILTERS;
   const appliedUserSort = activeTab === 'USERS' ? userSort : {};
   const hasUserFilter = Boolean(appliedUserFilters.userSttsCd || appliedUserFilters.ognzId || appliedUserFilters.lckYn);
-  const { data: usersData, isLoading: isUsersLoading, isError: isUsersError, error: usersError, refetch: refetchUsers, isPlaceholderData: isUsersPlaceholderData, isFetching: isUsersFetching } = useQuery({
+  const { data: usersData, isPending: isUsersLoading, isError: isUsersError, error: usersError, refetch: refetchUsers, isPlaceholderData: isUsersPlaceholderData, isFetching: isUsersFetching } = useQuery({
     queryKey: [...userOrgKeys.users.all, searchKeyword, userPage, userPageSize, appliedUserFilters, appliedUserSort] as const,
     queryFn: () => userAdminService.getUserList({
       page: userPage, size: userPageSize, searchKeyword,

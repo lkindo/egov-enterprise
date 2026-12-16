@@ -140,7 +140,7 @@ export default function LogDashboardClient({
     row: IntegratedLogRow;
   } | null>(null);
 
-  const { data: queriedData, isLoading, isFetching, isPlaceholderData, error, refetch } = useQuery<PageResponse<IntegratedLogRow>>({
+  const { data: queriedData, isPending: isListPending, isFetching, isPlaceholderData, error, refetch } = useQuery<PageResponse<IntegratedLogRow>>({
     queryKey: ['admin-logs-integrated', activeCategory, page, searchKeyword, pageSize, periodToParams(period)],
     enabled: readableCategory !== null,
     queryFn: async () => {
@@ -393,7 +393,7 @@ export default function LogDashboardClient({
             accessibleLabel={`${activeLabel} 목록`}
             columns={columns}
             data={logs}
-            loading={isLoading}
+            loading={isListPending}
             refreshing={isPlaceholderData && isFetching}
             error={error}
             onRetry={() => refetch()}

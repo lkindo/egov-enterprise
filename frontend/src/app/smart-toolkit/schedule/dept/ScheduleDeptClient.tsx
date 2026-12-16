@@ -25,6 +25,8 @@ import { Textarea } from "@/components/ui/textarea";
 ;
 ;
 import { Loader2, Pencil,  Trash2,  Plus } from "lucide-react";
+import { useQueryClient } from '@tanstack/react-query';
+import { invalidateSchedules } from '../schedule-query-keys';
 import { getDeptScheduleList, createDeptSchedule, updateDeptSchedule, deleteDeptSchedule } from '@/services/business/schedule/deptScheduleService';
 import { DeptSchedule, ScheduleSearchParams } from '@/types/business/schedule';
 import { useToast } from '@/app/components/ui/toast';
@@ -70,6 +72,7 @@ const toError = (value: unknown): Error => {
 };
 
 export default function ScheduleDeptClient() {
+    const queryClient = useQueryClient();
     const toast = useToast();
     const { user } = useAuth();
     // [2026-11-24] 등록 단추는 등록 기능 권한으로 보인다. 수정·삭제는 서버 힌트(editable·deletable)가 기능 권한까지 본다.
@@ -228,7 +231,7 @@ export default function ScheduleDeptClient() {
             });
             if (!ok) return;
             await deleteDeptSchedule(schdlSn);
-            await fetchList();
+            await Promise.all([fetchList(), invalidateSchedules(queryClient)]);
         } catch {
             toast.error('삭제 중 오류가 발생했습니다.');
         } finally {
@@ -261,14 +264,14 @@ export default function ScheduleDeptClient() {
             }
             setIsDialogOpen(false);
             validation.setFormErrors({}, false);
-            fetchList();
+            void Promise.all([fetchList(), invalidateSchedules(queryClient)]);
         } catch (error) {
             const fieldErrors = extractFieldErrors(error);
             if (fieldErrors) validation.setFormErrors(fieldErrors);
             else if (isConflictError(error)) {
                 // 다른 사람이 먼저 고쳤다(409) — 서버 사유를 보이고 목록을 다시 읽는다. 입력한 내용은 창에 남긴다.
                 toast.error(failureMessage(error, '다른 사용자가 먼저 수정했습니다. 최신 내용을 다시 불러온 뒤 고쳐 주세요.'));
-                void fetchList();
+                void Promise.all([fetchList(), invalidateSchedules(queryClient)]);
             } else toast.error('저장 중 오류가 발생했습니다.');
         } finally {
             savingRef.current = false;

@@ -145,6 +145,24 @@ describe('여론조사 상세 — 폐기와 삭제', () => {
     저장 뒤 목록과 상세를 **둘 다** 비우지 않으면, 전역 staleTime(60초) 때문에 방금 고친 값
     대신 예전 값이 최대 1분간 그대로 보인다. 오류가 아니므로 화면은 아무 신호도 주지 않는다.
   */
+  it('충돌로 상세를 다시 읽어도 열린 수정창은 원래 버전을 쓰고 다시 열면 새 값을 쓴다', async () => {
+    mocks.getPollDetail.mockResolvedValueOnce({ ...POLL, version: 4 }).mockResolvedValue({ ...POLL, version: 5, pollNm: '새 제목' });
+    mocks.updatePoll.mockRejectedValue({ response: { status: 409 } });
+    renderClient();
+    fireEvent.click(await screen.findByTestId('poll-edit-button'));
+    fireEvent.change(await screen.findByTestId('poll-name-input'), { target: { value: '입력 중' } });
+    fireEvent.click(screen.getByTestId('poll-submit-button'));
+    expect(await screen.findByText('새 제목')).toBeInTheDocument();
+    expect(screen.getByTestId('poll-name-input')).toHaveValue('입력 중');
+    fireEvent.click(screen.getByTestId('poll-submit-button'));
+    await waitFor(() => expect(mocks.updatePoll).toHaveBeenCalledTimes(2));
+    expect(mocks.updatePoll).toHaveBeenLastCalledWith(expect.objectContaining({ version: 4 }));
+    fireEvent.click(screen.getByRole('button', { name: '취소' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByTestId('poll-edit-button'));
+    expect(await screen.findByTestId('poll-name-input')).toHaveValue('새 제목');
+  });
+
   it('수정 저장 뒤 목록과 이 상세를 함께 다시 읽는다', async () => {
     const { invalidate } = renderClient();
 
@@ -155,6 +173,8 @@ describe('여론조사 상세 — 폐기와 삭제', () => {
     await waitFor(() => {
       const keys = invalidate.mock.calls.map((call) => JSON.stringify(call[0]?.queryKey));
       expect(keys).toContain(JSON.stringify(['admin-polls']));
+      expect(keys).toContain(JSON.stringify(['admin-survey-stats']));
+      expect(keys).toContain(JSON.stringify(['polls', 'participate']));
       expect(keys).toContain(JSON.stringify(['poll-detail', 7]));
     });
   });

@@ -17,7 +17,7 @@ import {
   type CommunityMember,
   type CommunityMemberStatusFilter,
 } from '@/services/foundation/system/CommunityAdminService';
-import { communityKeys } from '@/queries/community-keys';
+import { communityKeys, communityMemberKeys } from '@/queries/community-keys';
 
 const PAGE_SIZE = 20;
 
@@ -87,15 +87,13 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
     }),
   });
 
-  const { data, isLoading, isError, refetch } = membersQuery;
+  const { data, isPending: membersPending, isError, refetch } = membersQuery;
   const recovering = useQueryPageClamp({ query: membersQuery, page, size: PAGE_SIZE, keyForPage, onPageChange: setPage });
   const members = data?.list ?? [];
   const total = data?.total ?? 0;
 
   const invalidate = () => {
-    queryClient.invalidateQueries({ queryKey: communityKeys.adminMembersOf(community.cmntySn) });
-    // 사용자 상세 화면의 '내 멤버십' 도 같은 행을 읽는다.
-    queryClient.invalidateQueries({ queryKey: communityKeys.membership(community.cmntySn) });
+    for (const queryKey of communityMemberKeys(community.cmntySn)) void queryClient.invalidateQueries({ queryKey });
   };
 
   const changeFilter = (next: CommunityMemberStatusFilter) => {
@@ -211,7 +209,7 @@ export function CommunityMembersPanel({ community, onBack }: CommunityMembersPan
           <span>회원 목록을 불러오지 못했습니다.</span>
           <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>다시 시도</Button>
         </div>
-      ) : isLoading || recovering ? (
+      ) : membersPending || recovering ? (
         <p className="text-xs text-muted-foreground">불러오는 중…</p>
       ) : members.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">

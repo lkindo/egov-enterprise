@@ -21,7 +21,7 @@ import { getPollStatus, POLL_STATUS_LABEL, isPollActive } from '@/lib/poll-statu
 import { useToast } from '@/app/components/ui/toast';
 import { useConfirm } from '@/app/components/ui/confirm-modal';
 import { isConflictError } from '@/lib/query/list-query-defaults';
-import { surveyKeys } from '@/queries/survey-keys';
+import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 
 export default function OnlinePollParticipateClient() {
@@ -148,7 +148,9 @@ export default function OnlinePollParticipateClient() {
             }
           : current
       ));
-      void queryClient.invalidateQueries({ queryKey: surveyKeys.pollParticipateList() });
+      for (const queryKey of [...pollListKeys('ALL'), surveyKeys.pollDetail(pollSn)]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
     }
     setSelectedPoll((current) => (current && current.pollSn === pollSn ? { ...current, hasVoted: true } : current));
   };
