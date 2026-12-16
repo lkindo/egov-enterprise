@@ -246,7 +246,7 @@ export function BoardMakerStep2Fields({
                 touch('prvtPstPlcyCd');
                 setValue('prvtPstPlcyCd', event.target.value as PrivatePostPolicy, { shouldDirty: true });
               }}
-              className="w-full bg-card sm:w-60"
+              className="block w-full bg-card sm:w-60"
             >
               {(Object.keys(PRIVATE_POST_POLICY_OPTIONS) as PrivatePostPolicy[]).map((policy) => (
                 <option key={policy} value={policy}>

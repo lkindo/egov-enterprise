@@ -1627,6 +1627,37 @@ describe('UserOrgHubClient CRUD 배선 (m-2)', () => {
       await waitFor(() => expect(screen.getByRole('button', { name: '상세 닫기' })).toBeEnabled());
     });
 
+    it('Escape 는 초점이 상세 안이나 그 상세를 연 행 단추에 있을 때 상세를 닫고, 쓰기 중에는 닫지 않는다', async () => {
+      renderHub();
+      const rowBtn = await screen.findByText('row-user1');
+
+      // 상세 안에서 누른 Escape — 닫고 원래 행 단추로 초점을 되돌린다.
+      rowBtn.focus();
+      fireEvent.click(rowBtn);
+      const closeBtn = await screen.findByRole('button', { name: '상세 닫기' });
+      closeBtn.focus();
+      fireEvent.keyDown(closeBtn, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: '홍길동' })).not.toBeInTheDocument());
+      await waitFor(() => expect(rowBtn).toHaveFocus());
+
+      // 넓은 화면에서는 초점이 상세를 연 행 단추에 남는다 — 거기서 누른 Escape 도 닫는다.
+      fireEvent.click(rowBtn);
+      await screen.findByRole('heading', { level: 2, name: '홍길동' });
+      fireEvent.keyDown(rowBtn, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: '홍길동' })).not.toBeInTheDocument());
+
+      // 쓰기 중에는 닫기 단추와 같은 잠금으로 Escape 도 막는다.
+      const pending = deferred<void>();
+      mockConfirm.mockResolvedValue(true);
+      vi.mocked(userAdminService.deleteUser).mockReturnValueOnce(pending.promise as any);
+      fireEvent.click(rowBtn);
+      fireEvent.click(await screen.findByRole('button', { name: '사용자 삭제' }));
+      await waitFor(() => expect(userAdminService.deleteUser).toHaveBeenCalledTimes(1));
+      fireEvent.keyDown(screen.getByRole('button', { name: '상세 닫기' }), { key: 'Escape' });
+      expect(screen.getByRole('heading', { level: 2, name: '홍길동' })).toBeInTheDocument();
+      await act(async () => pending.reject(new Error('삭제 취소')));
+    });
+
     it('스택 배치에서는 상세 열기 시 상세 제목(h2)으로 포커스를 옮긴다', async () => {
       renderHub();
       const rowBtn = await screen.findByText('row-user1');

@@ -141,7 +141,15 @@ export function BoardMakerWizard() {
       if (targetStep) setCurrentStep(targetStep);
     },
   });
-  const { register, handleSubmit, formState: { errors, isDirty }, watch, setValue } = form;
+  const { register, handleSubmit, formState: { errors, isDirty }, watch, setValue, trigger, getFieldState } = form;
+  // 단계 오류는 제출 전에 trigger 로 띄운 것이라 react-hook-form 이 값이 바뀌어도 다시 검증하지 않는다(재검증은 제출 뒤에만 한다).
+  //   오류가 걸린 칸이 바뀌면 그 칸만 다시 검증해, 고친 칸의 오류가 다음 단계를 누를 때까지 남지 않게 한다.
+  React.useEffect(() => {
+    const subscription = watch((_, { name }) => {
+      if (name && getFieldState(name).invalid) void trigger(name);
+    });
+    return () => subscription.unsubscribe();
+  }, [watch, getFieldState, trigger]);
   useUnsavedChanges(() => ({
     dirty: createdBoard === null && isDirty,
     pending: submittingRef.current || switchingRef.current,

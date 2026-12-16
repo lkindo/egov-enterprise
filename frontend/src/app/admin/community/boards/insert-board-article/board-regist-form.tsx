@@ -175,11 +175,7 @@ export function RichTextFieldControl({
   }, [error, formMessageId, name]);
 
   return (
-    <div
-      ref={containerRef}
-      className="rounded-[2.5rem] overflow-hidden border-2 border-border bg-card shadow-2xl"
-      data-testid="rich-text-editor"
-    >
+    <div ref={containerRef} data-testid="rich-text-editor">
       <FormControl>
         <RichTextEditor
           enableTables
