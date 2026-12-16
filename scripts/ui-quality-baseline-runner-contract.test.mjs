@@ -101,6 +101,18 @@ after(() => {
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(readFileSync(join(repoRoot, 'config', 'ui-quality-scenarios.json'), 'utf8'));
+// 원본은 여덟 시나리오의 고정 모집단을 그대로 단언한다. 생성물은 구성에 남은 시나리오만 재므로 투영된 매니페스트에서 세고
+//   (그 목록이 독립 투영 범위와 같은지는 같은 실행 전 검사의 시나리오 계약이 본다), 구성에 없는 시나리오에 묶인 시험만 건너뛴다.
+const isArtifact = existsSync(join(repoRoot, 'reusable-base-lock.json'));
+const measured = (id) => manifest.scenarios.some((scenario) => scenario.id === id);
+const whenMeasured = (...ids) => ({ skip: isArtifact && !ids.every(measured) && `구성에 없는 시나리오: ${ids.join(', ')}` });
+const POPULATION = isArtifact ? (() => {
+  const steps = manifest.scenarios.flatMap(({ journeySteps }) => journeySteps);
+  const scenarios = manifest.scenarios.length;
+  return { scenarios, renderCases: scenarios * 6, stateCases: steps.length * 6,
+    mutationCases: steps.filter((step) => step.requiredTaskEvidenceId != null).length * 6,
+    sealedArtifacts: 2 + 5 * scenarios + 2 * steps.length * 6 + scenarios * 6 };
+})() : { scenarios: 8, renderCases: 48, stateCases: 96, mutationCases: 36, sealedArtifacts: 282 };
 const frontendPackage = JSON.parse(readFileSync(join(repoRoot, 'frontend', 'package.json'), 'utf8'));
 const runnerPath = join(repoRoot, 'frontend', 'scripts', 'ui-quality-baseline-runner.mjs');
 const runnerSource = readFileSync(runnerPath, 'utf8');
@@ -454,10 +466,10 @@ function assertRuntimeScenarioAggregateBinding(source) {
 test('runner binds all eight scenarios, six render combinations and every declared state', () => {
   const plan = buildExecutionPlan(manifest);
 
-  assert.equal(plan.scenarioCount, 8);
-  assert.equal(plan.renderCases.length, 48);
-  assert.equal(plan.stateCases.length, 96);
-  assert.equal(plan.performanceCases.length, 48);
+  assert.equal(plan.scenarioCount, POPULATION.scenarios);
+  assert.equal(plan.renderCases.length, POPULATION.renderCases);
+  assert.equal(plan.stateCases.length, POPULATION.stateCases);
+  assert.equal(plan.performanceCases.length, POPULATION.renderCases);
   assert.deepEqual(
     [...new Set(plan.renderCases.map(({ scenarioId }) => scenarioId))].sort(),
     manifest.scenarios.map(({ id }) => id).sort(),
@@ -545,7 +557,7 @@ test('runner rejects widened or incomplete render populations instead of produci
   );
 
   const missingMutationRequirement = structuredClone(manifest);
-  delete mutationScenario(missingMutationRequirement, 'board-maker-wizard')
+  delete mutationScenario(missingMutationRequirement, measured('board-maker-wizard') ? 'board-maker-wizard' : 'user-management-hub')
     .journeySteps[0].requiredTaskEvidenceId;
   assert.throws(
     () => buildExecutionPlan(missingMutationRequirement),
@@ -951,7 +963,7 @@ test('all baseline login probes consume the names declared by the actual login f
   }
 });
 
-test('the FAQ composer probe uses the accessible name forwarded by the actual editor', () => {
+test('the FAQ composer probe uses the accessible name forwarded by the actual editor', whenMeasured('faq-admin-user-lifecycle'), () => {
   const boardSource = readFileSync(
     join(repoRoot, 'frontend/src/app/admin/community/boards/insert-board-article/board-regist-form.tsx'), 'utf8',
   );
@@ -1025,7 +1037,7 @@ test('filtered-zero fixture satisfies the actual log page parser and requested p
   }
 });
 
-test('wizard probes follow the actual step heading level and validation message', () => {
+test('wizard probes follow the actual step heading level and validation message', whenMeasured('board-maker-wizard'), () => {
   const source = readFileSync(
     join(repoRoot, 'frontend/src/app/admin/community/boards/maker/components/BoardMakerWizard.tsx'), 'utf8',
   );
@@ -1058,7 +1070,7 @@ test('synthetic user and admin FAQ searches submit the actual KeywordFilter befo
   const paths = [
     ['user', 'frontend/src/app/admin/user/UserOrgHubClient.tsx', /async function selectSyntheticUser\(page, fixture\) \{([\s\S]*?)\n\}/],
     ['admin FAQ', 'frontend/src/app/admin/help/KnowledgeHubClient.tsx', /case 'admin-faq-readback': \{([\s\S]*?)\n      break;/],
-  ];
+  ].filter(([label]) => label === 'user' || !whenMeasured('faq-admin-user-lifecycle').skip);
   for (const [label, producerPath, expression] of paths) {
     const producer = readFileSync(join(repoRoot, producerPath), 'utf8');
     assert.match(producer, /<KeywordFilter\b[\s\S]*?onSearch=/, `${label} must use submit-based search`);
@@ -1080,16 +1092,17 @@ test('readiness headings follow the current login, user and FAQ page title produ
   const loginHeading = siteIdentitySource.match(/siteShortName: '([^']+)'/)?.[1];
   const userSource = readFileSync(join(repoRoot, 'frontend/src/app/admin/user/UserOrgHubClient.tsx'), 'utf8');
   const userConfigSource = readFileSync(join(repoRoot, 'frontend/src/app/admin/user/user-org-hub-config.ts'), 'utf8');
-  const adminFaqSource = readFileSync(join(repoRoot, 'frontend/src/app/admin/help/KnowledgeHubClient.tsx'), 'utf8');
-  const helpSource = readFileSync(join(repoRoot, 'frontend/src/app/help/HelpClient.tsx'), 'utf8');
+  const faq = !whenMeasured('faq-admin-user-lifecycle').skip;
+  const adminFaqSource = faq ? readFileSync(join(repoRoot, 'frontend/src/app/admin/help/KnowledgeHubClient.tsx'), 'utf8') : '';
+  const helpSource = faq ? readFileSync(join(repoRoot, 'frontend/src/app/help/HelpClient.tsx'), 'utf8') : '';
   assert.match(userSource, /const meta = TAB_META\[activeTab\]/);
   assert.match(userSource, /<WorkListPage\s+title=\{meta\.title\}/);
   // 지식 허브 제목은 열린 탭의 이름이다(허브 분해 H2 — 셸 고유 탭과 기여 탭이 같은 모양이다). FAQ 는 셸 고유 탭이다.
-  assert.match(adminFaqSource, /<WorkListPage\s+title=\{activeTab\.label\}/);
+  if (faq) assert.match(adminFaqSource, /<WorkListPage\s+title=\{activeTab\.label\}/);
   const userHeading = userConfigSource.match(/USERS: \{\s*title: '([^']+)'/)?.[1];
   const faqHeading = adminFaqSource.match(/const SHELL_TABS[^=]*= \[[\s\S]*?\{ id: 'FAQ', label: '([^']+)'/)?.[1];
   const helpHeading = helpSource.match(/<WorkListPage\s+title="([^"]+)"/)?.[1];
-  assert.ok(loginHeading && userHeading && faqHeading && helpHeading, 'the actual page titles must remain discoverable');
+  assert.ok(loginHeading && userHeading && (!faq || (faqHeading && helpHeading)), 'the actual page titles must remain discoverable');
   assert.equal(runnerSource.match(/name: READY_HEADINGS\['invalid-credentials'\]/g)?.length, 2,
     'login waits outside the readiness map must reuse its login title');
   const declared = runnerSource.match(/const READY_HEADINGS = Object\.freeze\(\{([\s\S]*?)\n\}\)/)?.[1];
@@ -1099,8 +1112,7 @@ test('readiness headings follow the current login, user and FAQ page title produ
     'invalid-credentials': loginHeading,
     'user-hub-ready': userHeading,
     'mutation-error': userHeading,
-    'admin-faq-readback': faqHeading,
-    'user-faq-search': helpHeading,
+    ...(faq ? { 'admin-faq-readback': faqHeading, 'user-faq-search': helpHeading } : {}),
   })) assert.equal(actual[step], title, `${step} must wait for its actual page title`);
 });
 
@@ -1309,7 +1321,7 @@ function faqNavigationProbe() {
   return { page, baseOrigin, stateCase, fixture, events, listeners, pstSn, emit };
 }
 
-test('FAQ cleanup waits for both exact-post response bodies and departure from the detail page', async () => {
+test('FAQ cleanup waits for both exact-post response bodies and departure from the detail page', whenMeasured('faq-admin-user-lifecycle'), async () => {
   const probe = faqNavigationProbe();
   let finishList;
   let finishAverage;
@@ -1378,7 +1390,7 @@ test('FAQ submit failure removes its observer and cleanup failure retains the ex
   await new Promise((resolve) => setImmediate(resolve));
 });
 
-test('FAQ navigation completion remains bound to the actual detail redirect, heading, and satisfaction GET producers', () => {
+test('FAQ navigation completion remains bound to the actual detail redirect, heading, and satisfaction GET producers', whenMeasured('faq-admin-user-lifecycle'), () => {
   const actions = readFileSync(join(repoRoot, 'frontend/src/app/actions/boardActions.ts'), 'utf8');
   const detail = readFileSync(join(repoRoot, 'frontend/src/app/admin/community/boards/detail/BoardDetailClient.tsx'), 'utf8');
   const satisfaction = readFileSync(join(repoRoot, 'frontend/src/components/features/satisfaction/SatisfactionSection.tsx'), 'utf8');
@@ -1403,7 +1415,7 @@ test('FAQ navigation completion remains bound to the actual detail redirect, hea
   assert.doesNotMatch(body, /await page\.goto\(/, 'return navigation must complete inside execute, before lifecycle cleanup');
 });
 
-test('synthetic board readback and cleanup use the actual title search and paging query contract', () => {
+test('synthetic board readback and cleanup use the actual title search and paging query contract', whenMeasured('board-maker-wizard'), () => {
   const controller = readFileSync(join(repoRoot,
     'api-server/src/main/java/nuri/api/controller/business/admin/content/board/BoardMasterApiController.java'), 'utf8');
   const dto = readFileSync(join(repoRoot,
@@ -1566,27 +1578,31 @@ test('synthetic mutation evidence is closed, redacted and complete only after ro
     caseResults: completeCases('user-management-hub'),
     expectedStateCases: expectedStateCases('user-management-hub'),
   }), true);
-  assert.equal(summarize(
+  if (!whenMeasured('faq-admin-user-lifecycle').skip) assert.equal(summarize(
     'faq-admin-user-lifecycle',
     completeCases('faq-admin-user-lifecycle'),
   ), true);
-  assert.equal(summarize('board-maker-wizard', completeCases('board-maker-wizard')), true);
+  const mutationScenario = whenMeasured('board-maker-wizard').skip ? 'user-management-hub' : 'board-maker-wizard';
+  assert.equal(summarize(mutationScenario, completeCases(mutationScenario)), true);
 
-  const missingMutationCase = completeCases('board-maker-wizard');
+  const missingMutationCase = completeCases(mutationScenario);
   const missingMutationIndex = missingMutationCase.findIndex(({ taskEvidence }) => taskEvidence.length === 1);
   missingMutationCase.splice(missingMutationIndex, 1);
-  assert.equal(summarize('board-maker-wizard', missingMutationCase), false,
+  assert.equal(summarize(mutationScenario, missingMutationCase), false,
     'five-of-six mutation dimensions must never be called complete');
 
-  const missingMutationEvidence = completeCases('board-maker-wizard');
+  const missingMutationEvidence = completeCases(mutationScenario);
   missingMutationEvidence.find(({ taskEvidence }) => taskEvidence.length === 1).taskEvidence = [];
-  assert.equal(summarize('board-maker-wizard', missingMutationEvidence), false,
+  assert.equal(summarize(mutationScenario, missingMutationEvidence), false,
     'a planned mutation dimension without executed evidence must remain incomplete');
 
-  const missingNonMutationCase = completeCases('board-maker-wizard');
+  // 사용자 관리는 모든 단계가 변경 증거를 요구하므로, 게시판 마법사가 없으면 비변경 사례는 로그인 시나리오에서 뺀다.
+  const nonMutationScenario = whenMeasured('board-maker-wizard').skip ? 'auth-login' : 'board-maker-wizard';
+  const missingNonMutationCase = completeCases(nonMutationScenario);
   const missingNonMutationIndex = missingNonMutationCase.findIndex(({ taskEvidence }) => taskEvidence.length === 0);
+  assert.ok(missingNonMutationIndex >= 0);
   missingNonMutationCase.splice(missingNonMutationIndex, 1);
-  assert.equal(summarize('board-maker-wizard', missingNonMutationCase), false,
+  assert.equal(summarize(nonMutationScenario, missingNonMutationCase), false,
     'a truncated scenario case population must never be called complete');
 
   const invalidEvidenceMutations = [
@@ -1600,18 +1616,18 @@ test('synthetic mutation evidence is closed, redacted and complete only after ro
     ['unexpected raw field', (entry) => ({ ...entry, rawUrl: 'redacted-fixture' })],
   ];
   for (const [label, mutateEvidence] of invalidEvidenceMutations) {
-    const cases = completeCases('board-maker-wizard');
+    const cases = completeCases(mutationScenario);
     const target = cases.find(({ taskEvidence }) => taskEvidence.length === 1);
     target.taskEvidence = [mutateEvidence(target.taskEvidence[0])];
-    assert.equal(summarize('board-maker-wizard', cases), false, label);
+    assert.equal(summarize(mutationScenario, cases), false, label);
   }
 
-  const concentratedEvidence = completeCases('board-maker-wizard');
+  const concentratedEvidence = completeCases(mutationScenario);
   const mutationCases = concentratedEvidence.filter(({ taskEvidence }) => taskEvidence.length === 1);
   const allEvidence = mutationCases.flatMap(({ taskEvidence }) => taskEvidence);
   for (const result of mutationCases) result.taskEvidence = [];
   mutationCases[0].taskEvidence = allEvidence;
-  assert.equal(summarize('board-maker-wizard', concentratedEvidence), false,
+  assert.equal(summarize(mutationScenario, concentratedEvidence), false,
     'six records concentrated in one case must not impersonate six dimensions');
 
   const wrongStepEvidence = completeCases('user-management-hub');
@@ -1628,15 +1644,15 @@ test('synthetic mutation evidence is closed, redacted and complete only after ro
   assert.equal(summarize('user-management-hub', wrongStepEvidence), false,
     'task evidence must remain bound to its declared journey step');
 
-  const duplicateCase = completeCases('board-maker-wizard');
+  const duplicateCase = completeCases(mutationScenario);
   const duplicateTargets = duplicateCase.filter(({ taskEvidence }) => taskEvidence.length === 1);
   duplicateTargets[1].caseId = duplicateTargets[0].caseId;
-  assert.equal(summarize('board-maker-wizard', duplicateCase), false,
+  assert.equal(summarize(mutationScenario, duplicateCase), false,
     'duplicate case identities must fail closed');
 
-  const dimensionDrift = structuredClone(expectedStateCases('board-maker-wizard'));
+  const dimensionDrift = structuredClone(expectedStateCases(mutationScenario));
   dimensionDrift[0].identity.viewport = 'unreviewed-1440';
-  assert.equal(summarize('board-maker-wizard', completeCases('board-maker-wizard'), dimensionDrift), false,
+  assert.equal(summarize(mutationScenario, completeCases(mutationScenario), dimensionDrift), false,
     'planned mutation dimensions must remain exact');
 
   assert.equal(summarizeAuthoritativeTaskEvidence({
@@ -1669,7 +1685,7 @@ test('runner binds authoritative mutation completion to the validated per-scenar
 
 test('scenario runtime aggregation keeps declared plan cardinality when observations are missing or substituted', () => {
   const plan = buildExecutionPlan(manifest);
-  const scenarioId = 'board-maker-wizard';
+  const scenarioId = whenMeasured('board-maker-wizard').skip ? 'user-management-hub' : 'board-maker-wizard';
   const plannedStateCases = plan.stateCases.filter((stateCase) => stateCase.scenarioId === scenarioId);
   const plannedPerformanceCases = plan.performanceCases.filter((renderCase) => (
     renderCase.scenarioId === scenarioId
@@ -1707,9 +1723,11 @@ test('scenario runtime aggregation keeps declared plan cardinality when observat
   assert.equal(incompleteSummary.authoritativeTaskReadbackComplete, false);
   assert.equal(incompleteSummary.status, 'partial-automated-evidence');
 
+  // 복사·교환 대상은 같은 과제의 다른 렌더 조합이다(사용자 관리처럼 과제가 둘인 시나리오에서도 화면 크기 사이 이동을 잰다).
+  const firstTaskId = completeStateResults.find(({ taskEvidence }) => taskEvidence.length === 1).taskEvidence[0].id;
   const requiredEvidenceCases = completeStateResults
     .map((result, index) => ({ result, index }))
-    .filter(({ result }) => result.taskEvidence.length === 1);
+    .filter(({ result }) => result.taskEvidence[0]?.id === firstTaskId);
   for (const [label, mutateState, check] of [
     ['substituted caseId', r => { r.at(-1).caseId = r[0].caseId; }, s => s.plannedStateCaseCount === 12 && !s.authoritativeTaskReadbackComplete],
     ['substituted viewport', r => { r.at(-1).identity.viewport = 'unreviewed-1440'; }, s => !s.statePopulationExact && !s.authoritativeTaskReadbackComplete],
@@ -1891,12 +1909,12 @@ test('synthetic mutation diagnostic is a fixed six-step non-baseline slice', () 
     'admin-faq-readback',
     'user-faq-search',
     'wizard-ready',
-  ];
-  assert.equal(selected.length, 6);
+  ].filter((stepId) => !isArtifact || plan.stateCases.some((stateCase) => stateCase.stepId === stepId));
+  assert.equal(selected.length, isArtifact ? expectedStepIds.length : 6);
   assert.deepEqual(selected.map(({ stepId }) => stepId).sort(), expectedStepIds.sort());
-  assert.equal(new Set(selected.map(({ stepId }) => stepId)).size, 6);
+  assert.equal(new Set(selected.map(({ stepId }) => stepId)).size, selected.length);
 
-  const incomplete = plan.stateCases.filter(({ stepId }) => stepId !== 'wizard-ready');
+  const incomplete = plan.stateCases.filter(({ stepId }) => stepId !== expectedStepIds.at(-1));
   assert.throws(
     () => selectSyntheticMutationDiagnosticCases(incomplete),
     /synthetic mutation diagnostic population is incomplete/i,
@@ -3393,10 +3411,10 @@ test('automated projection is derived from the exact state and performance resul
     scenarioSummaries,
   });
 
-  assert.equal(projection.stateCases.length, 96);
-  assert.equal(projection.performance.length, 48);
-  assert.equal(projection.performanceConditionRunCount, 288);
-  assert.equal(projection.mutationRequiredCaseCount, 36);
+  assert.equal(projection.stateCases.length, POPULATION.stateCases);
+  assert.equal(projection.performance.length, POPULATION.renderCases);
+  assert.equal(projection.performanceConditionRunCount, POPULATION.renderCases * 6);
+  assert.equal(projection.mutationRequiredCaseCount, POPULATION.mutationCases);
   assert.ok(projection.scenarios.every(({ status }) => status === 'measured'));
 
   const changedPerformanceResults = structuredClone(performanceResults);
@@ -3459,9 +3477,9 @@ test('automated run seal binds paths, canonical bytes and the compact automated 
     manifestHash: provenance.executionScenarioManifestHash,
     executionPlanHash: provenance.executionPlanHash,
     protocolHash: provenance.protocolHash,
-    scenarioCount: 8,
-    plannedRenderCaseCount: 48,
-    plannedStateCaseCount: 96,
+    scenarioCount: POPULATION.scenarios,
+    plannedRenderCaseCount: POPULATION.renderCases,
+    plannedStateCaseCount: POPULATION.stateCases,
     includePerformance: true,
     scenarios,
   };
@@ -3470,11 +3488,11 @@ test('automated run seal binds paths, canonical bytes and the compact automated 
     runnerVersion: provenance.runnerVersion,
     startedAt: provenance.startedAt,
     phase: 'complete',
-    plannedStateCaseCount: 96,
-    completedStateCaseCount: 96,
+    plannedStateCaseCount: POPULATION.stateCases,
+    completedStateCaseCount: POPULATION.stateCases,
     invalidStateCaseCount: 0,
-    plannedPerformanceCaseCount: 48,
-    completedPerformanceCaseCount: 48,
+    plannedPerformanceCaseCount: POPULATION.renderCases,
+    completedPerformanceCaseCount: POPULATION.renderCases,
     invalidPerformanceCaseCount: 0,
     final: true,
   };
@@ -3537,7 +3555,7 @@ test('automated run seal binds paths, canonical bytes and the compact automated 
       },
     ));
   }
-  assert.equal(entries.length, 282);
+  assert.equal(entries.length, POPULATION.sealedArtifacts);
 
   const stateCases = executionPlan.stateCases.map((stateCase) => ({
     caseId: stateCase.caseId,
@@ -3564,17 +3582,17 @@ test('automated run seal binds paths, canonical bytes and the compact automated 
     requiredTaskEvidenceId !== null
   )).length;
   const automatedProjection = {
-    scenarioCount: 8,
-    renderCaseCount: 48,
-    plannedStateCaseCount: 96,
-    observedStateCaseCount: 96,
+    scenarioCount: POPULATION.scenarios,
+    renderCaseCount: POPULATION.renderCases,
+    plannedStateCaseCount: POPULATION.stateCases,
+    observedStateCaseCount: POPULATION.stateCases,
     invalidStateCaseCount: 0,
-    plannedPerformanceCaseCount: 48,
-    observedPerformanceCaseCount: 48,
+    plannedPerformanceCaseCount: POPULATION.renderCases,
+    observedPerformanceCaseCount: POPULATION.renderCases,
     invalidPerformanceCaseCount: 0,
-    performanceConditionRunCount: 288,
-    assertionCount: 96,
-    passedAssertionCount: 96,
+    performanceConditionRunCount: POPULATION.renderCases * 6,
+    assertionCount: POPULATION.stateCases,
+    passedAssertionCount: POPULATION.stateCases,
     failedAssertionCount: 0,
     mutationRequiredCaseCount: mutationCount,
     mutationExecutedCaseCount: mutationCount,
@@ -3582,7 +3600,7 @@ test('automated run seal binds paths, canonical bytes and the compact automated 
     mutationRollbackCaseCount: mutationCount,
     mutationCleanupCaseCount: mutationCount,
     activeMutationResidueCount: 0,
-    nonMutationEmptyEvidenceCaseCount: 96 - mutationCount,
+    nonMutationEmptyEvidenceCaseCount: POPULATION.stateCases - mutationCount,
     axeViolationCaseCount: 0,
     axeViolationNodeCount: 0,
     horizontalOverflowCaseCount: 0,
@@ -3642,7 +3660,7 @@ test('automated run seal binds paths, canonical bytes and the compact automated 
   assert.equal(seal.runSummaryDigest, sha256(entries[0].bytes));
   assert.equal(seal.runProgressDigest, sha256(entries[1].bytes));
   assert.equal(seal.environmentDigest, aggregateArtifactContentDigest(
-    entries.slice(2, 10).map(({ bytes }) => bytes),
+    entries.slice(2, 2 + POPULATION.scenarios).map(({ bytes }) => bytes),
   ));
   const sealProjection = Object.fromEntries(
     Object.entries(seal).filter(([key]) => key !== 'sealDigest'),

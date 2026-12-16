@@ -1,6 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { lockedUiQualityScenarioIds } from '../../scripts/reusable-governance-integrity.mjs';
+import { MEASURED_SCENARIO_IDS } from './ui-quality-baseline-core.mjs';
+
 export const EXPECTED_SCENARIO_IDS = Object.freeze([
   'auth-login',
   'admin-shell-hub',
@@ -11,6 +14,10 @@ export const EXPECTED_SCENARIO_IDS = Object.freeze([
   'board-maker-wizard',
   'first-use-onboarding',
 ]);
+// 생성 프로젝트는 잠금 파일에 묶인 투영 범위의 시나리오만 돈다. 매니페스트와 기준선 측정 목록이 둘 다 이 목록과 같아야 한다.
+//   쓸 때 읽는다 — 잠금 불일치도 실행 경로의 정제된 실패 출력으로 끝난다.
+const scenarioIdsInScope = () => lockedUiQualityScenarioIds(fileURLToPath(new URL('../..', import.meta.url)))
+  ?? [...EXPECTED_SCENARIO_IDS];
 
 export const AUTOMATION_OBSERVATION_KINDS = Object.freeze([
   'keyboard-smoke',
@@ -106,8 +113,10 @@ export function validateScenarioManifest(manifest) {
   const scenarioIds = Array.isArray(manifest?.scenarios)
     ? manifest.scenarios.map(({ id }) => id)
     : [];
-  const valid = scenarioIds.length === EXPECTED_SCENARIO_IDS.length
-    && scenarioIds.every((id, index) => id === EXPECTED_SCENARIO_IDS[index])
+  const expected = scenarioIdsInScope();
+  const valid = expected.length > 0
+    && [scenarioIds, MEASURED_SCENARIO_IDS].every((ids) => ids.length === expected.length
+      && expected.every((id, index) => ids[index] === id))
     && manifest.scenarios.every(({ journeySteps }) => (
       Array.isArray(journeySteps)
       && journeySteps.length > 0
@@ -118,15 +127,16 @@ export function validateScenarioManifest(manifest) {
   if (!valid) {
     throw new Error('assisted-accessibility-scenario-population-invalid');
   }
-  return [...EXPECTED_SCENARIO_IDS];
+  return expected;
 }
 
 export function summarizeAssistedObservations({ buildId, observations }) {
   if (!/^[a-f0-9]{64}$/u.test(buildId) || !Array.isArray(observations)) {
     throw new Error('assisted-accessibility-observation-population-invalid');
   }
+  const scenarioIds = scenarioIdsInScope();
   const expectedPairs = new Set(
-    EXPECTED_SCENARIO_IDS.flatMap((scenarioId) => (
+    scenarioIds.flatMap((scenarioId) => (
       AUTOMATION_OBSERVATION_KINDS.map((kind) => `${scenarioId}:${kind}`)
     )),
   );
@@ -161,7 +171,7 @@ export function summarizeAssistedObservations({ buildId, observations }) {
     schemaVersion: 1,
     evidenceKind: 'automation-assisted-simulation',
     buildId,
-    scenarioCount: EXPECTED_SCENARIO_IDS.length,
+    scenarioCount: scenarioIds.length,
     observationCount: observations.length,
     findingCount,
     invalidCount,
