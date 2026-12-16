@@ -28,7 +28,7 @@ const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 
 export const clauseKey = (sourceId, clauseId) => `${sourceId}/${clauseId}`;
 export const clauseHash = text => sha(text).slice(0, 12);
-export const meaningHash = item => sha(JSON.stringify([item.name, item.fields])).slice(0, 16);
+export const meaningHash = item => sha(JSON.stringify(item.note ? [item.name, item.fields, item.note] : [item.name, item.fields])).slice(0, 16);
 
 export function initialStudio() {
   return { version: STUDIO_VERSION, enabled: ['function-tree', 'entity-def', 'screen-def'], seq: {}, numbers: {}, tags: {}, items: [], candidates: [], proposals: [], issues: [], baselines: [], plan: null, jobs: [] };
@@ -494,8 +494,8 @@ function withAnswer(item, answer) {
   const spec = fieldsOf(item.kind).find(entry => entry.key === 'details' || entry.key === 'rules');
   const list = spec ? normalizeField(spec, [...item.fields[spec.key], answer]) : [];
   if (list.includes(answer)) return { fields: { ...item.fields, [spec.key]: list } };
-  const note = clean([item.note, answer].filter(Boolean).join(' / '), FIELD_LIMITS.text);
-  return note.endsWith(answer) ? { note } : null;
+  const note = [item.note, answer].filter(Boolean).join(' / ');
+  return note.length <= FIELD_LIMITS.text ? { note } : null;
 }
 /**
  * Closes an issue with a person's decision. `adopt` takes the new document's
@@ -512,7 +512,9 @@ function withAnswer(item, answer) {
 export function resolveIssue(studio, id, { choice, note, group }) {
   const issue = studio.issues.find(entry => entry.id === id && entry.open);
   if (!issue) fail('STUDIO_ISSUE_NOT_FOUND');
-  const item = itemById(studio, issue.itemId), answer = clean(note, FIELD_LIMITS.listItem);
+  const item = itemById(studio, issue.itemId);
+  const answer = clean(note);
+  if (choice !== 'dismiss' && answer.length > FIELD_LIMITS.listItem) fail('STUDIO_ANSWER_TOO_LONG');
   if (issue.kind === 'question') {
     const members = questionGroup(studio, issue);
     if ((members.length > 1 || group !== undefined) && !(Array.isArray(group) && same([...group].sort(), members.map(entry => entry.id).sort()))) fail('STUDIO_GROUP_CHANGED');
@@ -532,7 +534,11 @@ export function resolveIssue(studio, id, { choice, note, group }) {
       const spec = fieldsOf(item.kind).find(entry => entry.key === issue.field && entry.key !== 'category'), rows = spec?.type === 'rows' ? issue.fields?.[spec.key] ?? [] : [];
       // A note offers another wording for the field: the person takes it whatever the field holds by now. A conflict replaces only the statement it quoted.
       if (spec && issue.incoming && spec.type === 'text' && (issue.kind === 'variant' || item.fields[spec.key] === issue.existing)) item.fields[spec.key] = normalizeField(spec, issue.incoming);
-      else if (spec && issue.incoming && spec.type === 'list' && item.fields[spec.key].includes(issue.existing)) item.fields[spec.key] = normalizeField(spec, item.fields[spec.key].map(entry => entry === issue.existing ? issue.incoming : entry));
+      else if (spec && issue.incoming && spec.type === 'list' && item.fields[spec.key].includes(issue.existing)) {
+        const next = item.fields[spec.key].map(entry => entry === issue.existing ? issue.incoming : entry);
+        if (overflowingFields(item.kind, { [spec.key]: next }).length) fail('STUDIO_FIELD_NO_ROOM');
+        item.fields[spec.key] = normalizeField(spec, next);
+      }
       // A table row is replaced by the row of the same key from the new document; rows it does not name stay.
       // A table that cannot hold every new row closes nothing, like an addition below that does not fit.
       else if (rows.length) {
@@ -607,8 +613,8 @@ export function crossChecks(studio) {
 }
 
 /** The confirmed records a baseline freezes. The caller archives this and records the reference. */
-export function baselineItem({ id, kind, number, name, fields, evidence }) {
-  return { id, kind, number, name, fields, evidence };
+export function baselineItem({ id, kind, number, name, fields, evidence, note }) {
+  return { id, kind, number, name, fields, evidence, ...(note ? { note } : {}) };
 }
 export function baselineContent(studio) {
   return studio.items.filter(item => item.status === 'confirmed').map(baselineItem);

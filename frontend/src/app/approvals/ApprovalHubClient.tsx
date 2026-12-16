@@ -139,7 +139,7 @@ function useApprovalQueue({
   };
   // 정렬은 조건이 아니다 — 빈 목록 문구가 '조건에 맞는 문서가 없다' 로 바뀌지 않게 센 수에서 뺀다.
   const hasListFilter = Object.keys(listFilters).some((key) => key !== 'sortDir');
-  const { data: approvalData, dataUpdatedAt, isLoading, isFetching, error: approvalsError, refetch: refetchApprovals } = useQuery(
+  const { data: approvalData, dataUpdatedAt, isPending: isLoading, isFetching, error: approvalsError, refetch: refetchApprovals } = useQuery(
     approvalQueryOptions.list(activeTab, { page, size: PAGE_SIZE, ...listFilters }),
   );
   // 대기 탭의 건수 배지 — 조건과 무관한 전체 대기 건수다. 처리하면 목록 무효화와 함께 다시 읽힌다.

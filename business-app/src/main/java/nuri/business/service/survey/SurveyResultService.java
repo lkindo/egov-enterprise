@@ -12,6 +12,7 @@ import nuri.foundation.core.exception.CommonErrorCode;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
@@ -409,6 +410,8 @@ public class SurveyResultService {
      * <p>문항의 선택 합계를 분모로 쓰지 않는다 — 복수선택 문항에서 응답자 10명이 두 개씩 고르면 합계가 20 이라,
      * 10명 모두 고른 항목도 50% 로 보인다. 단일선택이면 두 분모는 같다.
      */
+    // 두 집계 사이에 제출·취소가 커밋되어도 분자와 분모는 같은 시점의 응답에서 읽는다.
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<SurveyStatsDto> getStats(Long srvySn) {
         SurveyInfo survey = infoRepository.findById(Objects.requireNonNull(srvySn))
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.RESOURCE_NOT_FOUND));

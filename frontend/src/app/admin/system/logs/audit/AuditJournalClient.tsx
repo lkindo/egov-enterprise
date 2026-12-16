@@ -110,7 +110,7 @@ export default function AuditJournalClient() {
   });
   const appliedPeriod = period.from && period.to ? { fromDate: period.from, toDate: period.to } : {};
 
-  const { data, isLoading, error, refetch, isPlaceholderData, isFetching } = useQuery({
+  const { data, isPending: isListPending, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['admin-audit-journal', page, pageSize, actorId, operation, appliedPeriod.fromDate ?? '', appliedPeriod.toDate ?? ''],
     queryFn: () => operationsRecordAdminService.getAuditJournal({
       actorId, ...(operation ? { operation } : {}), ...appliedPeriod, page, size: pageSize,
@@ -235,7 +235,7 @@ export default function AuditJournalClient() {
         accessibleLabel="민감 작업 감사 원장"
         columns={columns}
         data={data?.list ?? []}
-        loading={isLoading}
+        loading={isListPending}
         refreshing={isPlaceholderData && isFetching}
         error={error}
         onRetry={() => refetch()}

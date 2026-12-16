@@ -1,6 +1,13 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SCHEDULE_LIST_ROOT, SCHEDULE_HOME_ROOT } from '../../schedule-query-keys';
+import { act, fireEvent, render as renderView, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+function render(ui: React.ReactElement) {
+  const client = new QueryClient();
+  return { ...renderView(<QueryClientProvider client={client}>{ui}</QueryClientProvider>), client };
+}
 
 const harness = vi.hoisted(() => ({
   getDeptScheduleList: vi.fn(),
@@ -296,7 +303,9 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
   // [2026-10-20] schdlImprtCd 는 일정 중요도(COM019)이지 공개 범위가 아니다. 이 화면은 중요도를 묻지 않으므로 새 일정에 값을
   //   지어 싣지 않는다 — 종전에는 늘 'A' 를 실었다. 공개 범위는 schdlSeCd('1' 부서)가 말한다.
   it('새 부서 일정에 묻지 않은 중요도 코드를 지어 싣지 않는다', async () => {
-    render(<ScheduleDeptClient />);
+    const { client } = render(<ScheduleDeptClient />);
+    const keys = [[...SCHEDULE_LIST_ROOT, 'month'], [...SCHEDULE_HOME_ROOT, 'today']];
+    for (const key of keys) client.setQueryData(key, {});
     await screen.findByText('등록된 부서 일정이 존재하지 않습니다.');
     await userEvent.click(screen.getByRole('button', { name: /일정 등록/ }));
     fireEvent.change(screen.getByRole('textbox', { name: /일정명/ }), { target: { value: '부서 회의' } });
@@ -306,6 +315,7 @@ describe('ScheduleDeptClient 조회 실패 정직성', () => {
     const [body] = harness.createDeptSchedule.mock.calls[0] as [Record<string, unknown>];
     expect(body).toMatchObject({ schdlNm: '부서 회의', schdlSeCd: '1' });
     expect(body.schdlImprtCd).toBeUndefined();
+    for (const key of keys) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
   });
 
   it('저장 중 연속 클릭을 동기적으로 차단한다', async () => {

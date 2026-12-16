@@ -65,3 +65,12 @@ export const surveyKeys = {
   adminTemplatesList: () => [...surveyKeys.adminTemplatesRoot, 'list'] as const,
   adminTemplatesOptions: () => [...surveyKeys.adminTemplatesRoot, 'options'] as const,
 };
+
+/** 참여 목록은 두 종류를 함께 읽는다. 투표한 뒤에는 종류를 모르는 경우도 있어 양쪽 집계를 갱신한다. */
+export function pollListKeys(kind: 'SATISFACTION' | 'POLL' | 'ALL') {
+  return [
+    ...(kind === 'SATISFACTION' ? [] : [surveyKeys.adminOnlinePollsRoot]),
+    ...(kind === 'POLL' ? [] : [surveyKeys.adminPollsRoot, surveyKeys.adminSurveyStatsRoot]),
+    surveyKeys.pollParticipateRoot,
+  ];
+}

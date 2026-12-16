@@ -2,7 +2,7 @@
 // of clauses or one small group of items plus the few records they are compared
 // with. Its size is checked here before it is sent, so a request cannot grow
 // with the number of documents, requirements or deliverable items.
-import { ARTIFACT_IDS, ARTIFACT_TYPES, CATEGORY_CODES, REQUIREMENT_CATEGORIES, REQUIREMENT_KIND, artifactType, fieldGuide, fieldsOf, fieldsSchema, isFilled, kindName, normalizeFields, overflowingFields } from './studio-catalog.mjs';
+import { ARTIFACT_IDS, ARTIFACT_TYPES, CATEGORY_CODES, REQUIREMENT_CATEGORIES, REQUIREMENT_KIND, requirementDetails, artifactType, fieldGuide, fieldsOf, fieldsSchema, isFilled, kindName, normalizeFields, overflowingFields } from './studio-catalog.mjs';
 import { STUDIO_LIMITS, itemText } from './studio-model.mjs';
 
 export const STUDIO_PROMPT_VERSION = '2026-11-14.1';
@@ -254,7 +254,7 @@ export function readEnrich(output, item, batch) {
 /** `entries` are `{ requirement, related: [item] }` for a few confirmed requirements; `epics` are the few existing epics that resemble them. */
 export function planRequest(entries, epics) {
   return build('studio-plan', {
-    requirements: entries.map(({ requirement, related }) => ({ id: requirement.id, number: requirement.number, name: requirement.name, definition: requirement.fields.definition, details: requirement.fields.details, constraints: requirement.fields.constraints,
+    requirements: entries.map(({ requirement, related }) => ({ id: requirement.id, number: requirement.number, name: requirement.name, definition: requirement.fields.definition, details: requirementDetails(requirement), constraints: requirement.fields.constraints,
       related: related.slice(0, 8).map(item => ({ kind: kindName(item.kind), ...compact(item.kind, item, 400).entry })) })),
     epics: epics.map(epic => ({ id: epic.id, name: epic.name })),
   }, object({ stories: { type: 'array', items: object({ requirement: { type: 'string' }, epic: { type: 'string' }, epicName: { type: 'string' }, title: { type: 'string' }, role: { type: 'string' }, want: { type: 'string' }, green: strings, red: strings }) } }));

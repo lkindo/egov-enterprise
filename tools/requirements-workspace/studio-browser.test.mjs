@@ -115,7 +115,13 @@ test('documents become requirements, deliverables and stories through the studio
     await page.getByRole('button', { name: /^예약 현황 통계 초안/ }).click();
     assert.equal(await page.getByRole('button', { name: '확정', exact: true }).isDisabled(), true, 'an open question blocks confirmation');
     await page.getByRole('button', { name: '답변하기', exact: true }).click();
-    await page.getByLabel('답변', { exact: true }).fill('시설 담당자만 조회한다.');
+    const answer = page.getByLabel('답변', { exact: true });
+    await answer.fill('가'.repeat(401));
+    await page.getByRole('button', { name: '저장', exact: true }).click();
+    await page.getByText(/답변은 400자까지/).waitFor();
+    assert.equal(await answer.inputValue(), '가'.repeat(401));
+    assert.deepEqual(errors.splice(0), ['Failed to load resource: the server responded with a status of 400 (Bad Request)']);
+    await answer.fill('시설 담당자만 조회한다.');
     await page.getByRole('button', { name: '저장', exact: true }).click();
     await page.getByText('답변을 기록했습니다.').waitFor();
     // Another window rewrites one of the three drafts before this screen is drawn again. The bulk confirmation names

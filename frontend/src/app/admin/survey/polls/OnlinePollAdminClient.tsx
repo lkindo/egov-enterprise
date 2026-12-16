@@ -56,7 +56,7 @@ import { pickAllowedParams } from '@/lib/navigation/allowlist-params';
 import { useAuth } from '@/contexts/AuthContext';
 import { canManagePoll } from '../poll-permissions';
 import { failureMessage } from '@/lib/safe-error-log';
-import { surveyKeys } from '@/queries/survey-keys';
+import { pollListKeys, surveyKeys } from '@/queries/survey-keys';
 
 /**
  * 이 라우트가 URL 에 싣는 쿼리 키 전수. 페이지 하나만 읽는다.
@@ -118,7 +118,7 @@ export default function OnlinePollAdminClient() {
   // 기간 기준일. 저장 포맷과 동일한 'yyyyMMdd' 문자열로 비교해야 상태 판정이 맞는다.
   const todayYmd = useTodayStorageYmd();
 
-  const { data, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
+  const { data, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: [...surveyKeys.adminOnlinePollsRoot, page, keyword, pageSize],
     // [결정 21] 온라인 투표만 — 여론조사는 여론조사 관리 화면이 소유한다.
     queryFn: () => pollUserService.getPollList({ searchKeyword: keyword, page, size: pageSize, kind: 'POLL' }),
@@ -178,10 +178,9 @@ export default function OnlinePollAdminClient() {
   };
 
   /** 등록·이름·기간·폐기 여부·삭제가 바뀌면 관리 목록과 참여 목록이 함께 낡는다. */
-  const refreshPollLists = () => Promise.all([
-    queryClient.invalidateQueries({ queryKey: surveyKeys.adminOnlinePollsRoot }),
-    queryClient.invalidateQueries({ queryKey: surveyKeys.pollParticipateRoot }),
-  ]);
+  const refreshPollLists = () => Promise.all(
+    pollListKeys('POLL').map(queryKey => queryClient.invalidateQueries({ queryKey })),
+  );
 
   const handleAdd = async () => {
     if (savingRef.current || !canCreate) return;
@@ -359,7 +358,7 @@ export default function OnlinePollAdminClient() {
             aria-label="설문 목록 새로고침"
             className="gap-2"
           >
-            <RefreshCcw size={16} className={cn(isLoading && "animate-spin")} aria-hidden="true" /> 새로고침
+            <RefreshCcw size={16} className={cn(isListPending && "animate-spin")} aria-hidden="true" /> 새로고침
           </Button>
           {canCreate && <Button
             size="sm"
@@ -401,7 +400,7 @@ export default function OnlinePollAdminClient() {
         accessibleLabel="온라인 투표 목록"
         columns={columns}
         data={polls}
-        loading={isLoading}
+        loading={isListPending}
         refreshing={isPlaceholderData && isFetching}
         // 조회 실패를 '등록된 온라인 설문이 없습니다'로 위장하지 않는다(P1-1).
         error={isError ? error : null}

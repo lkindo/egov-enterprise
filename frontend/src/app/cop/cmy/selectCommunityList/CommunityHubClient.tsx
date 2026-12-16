@@ -36,7 +36,7 @@ export default function CommunityHubClient({
   const authorizationScope = `${user?.id ?? ''}:${user?.esntlId ?? ''}:${user?.authorizationVersion ?? ''}`;
   const [initialAuthorizationScope] = useState(authorizationScope);
 
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isPending: isListPending, error, refetch } = useQuery({
     queryKey: [...communityKeys.listRoot, authorizationScope, searchKeyword, page, pageSize, joinedOnly] as const,
     /*
      * [2026-08-25 실측 수정] 종전에는 `pageIndex`·`searchKeyword` 를 보냈는데
@@ -132,7 +132,7 @@ export default function CommunityHubClient({
           onClick={() => queryClient.invalidateQueries({ queryKey: communityKeys.listRoot })}
           className="gap-2"
         >
-          <RefreshCcw size={16} className={cn(isLoading && "animate-spin")} aria-hidden="true" />
+          <RefreshCcw size={16} className={cn(isListPending && "animate-spin")} aria-hidden="true" />
           새로고침
         </Button>
       }
@@ -184,7 +184,7 @@ export default function CommunityHubClient({
         accessibleLabel="커뮤니티 목록"
         columns={columns}
         data={communities}
-        loading={isLoading}
+        loading={isListPending}
         error={error as Error | null}
         onRetry={() => refetch()}
         keyField="cmntySn"

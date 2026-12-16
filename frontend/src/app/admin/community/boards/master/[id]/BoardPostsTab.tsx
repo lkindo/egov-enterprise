@@ -540,7 +540,7 @@ export function BoardPostsTab({ detail }: { detail: BoardMasterDetail }) {
       <StandardDataTable<BoardPost>
         columns={columns}
         data={rows}
-        loading={posts.isLoading}
+        loading={posts.isPending}
         refreshing={posts.isPlaceholderData && posts.isFetching}
         error={posts.isError ? posts.error : null}
         onRetry={() => posts.refetch()}

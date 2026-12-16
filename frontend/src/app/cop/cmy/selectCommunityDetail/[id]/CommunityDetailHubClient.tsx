@@ -27,7 +27,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { canPermission } from '@/lib/auth/permissions';
 import { failureMessage } from '@/lib/safe-error-log';
 import { CommunityOperatorPanel } from '@/components/business/community/CommunityOperatorPanel';
-import { communityKeys } from '@/queries/community-keys';
+import { communityKeys, communityMemberKeys } from '@/queries/community-keys';
 
 export default function CommunityDetailHubClient({ 
   cmntySn,
@@ -72,9 +72,9 @@ export default function CommunityDetailHubClient({
   //   열자마자 가입하면 가입 전에 나간 조회의 NONE 이 최종 결과가 되어 '승인 대기' 대신 신청 버튼이 다시 보였다(PR #973 run
   //   40071454996 trace). 진행 중인 조회를 먼저 취소해 가입·탈퇴 뒤의 조회가 반드시 새로 나가게 한다.
   const refreshMembership = async () => {
-    const queryKey = communityKeys.membership(cmntySn);
-    await queryClient.cancelQueries({ queryKey });
-    await queryClient.invalidateQueries({ queryKey });
+    const keys = communityMemberKeys(cmntySn);
+    await Promise.all(keys.map(queryKey => queryClient.cancelQueries({ queryKey })));
+    await Promise.all(keys.map(queryKey => queryClient.invalidateQueries({ queryKey })));
   };
 
   /*
@@ -331,7 +331,7 @@ export default function CommunityDetailHubClient({
                 description="이 커뮤니티의 가입 신청·회원·소개를 관리합니다. 운영자만 볼 수 있습니다."
                 icon={Settings}
               >
-                <CommunityOperatorPanel cmntySn={cmntySn} community={community} />
+                <CommunityOperatorPanel key={cmntySn} cmntySn={cmntySn} community={community} />
               </HubSectionCard>
             ) : null}
           </div>

@@ -546,6 +546,8 @@ describe('투표 제출 확인', () => {
       { pollSn: 1, pollArtclSn: 12, pollArtclNm: '반대', pollIemCo: null },
     ]);
     const appClient = createAppQueryClient();
+    const keys = [['admin-online-polls', 1], ['admin-polls', 1], ['admin-survey-stats', 1], ['poll-detail', 1]];
+    for (const key of keys) appClient.setQueryData(key, {});
     const firstView = rtlRender(
       <QueryClientProvider client={appClient}>
         <OnlinePollParticipateClient />
@@ -557,6 +559,7 @@ describe('투표 제출 확인', () => {
     fireEvent.click(screen.getByRole('button', { name: /투표 제출하기/ }));
     expect(await screen.findByText('집계 결과')).toBeInTheDocument();
 
+    for (const key of keys) expect(appClient.getQueryState(key)?.isInvalidated).toBe(true);
     firstView.unmount();
 
     const remountView = rtlRender(

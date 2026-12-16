@@ -342,7 +342,7 @@ export default function MemoReportManagementClient() {
   };
 
   // --- Data Fetching ---
-  const { data: reportsData, isLoading, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
+  const { data: reportsData, isPending: isListPending, isError, error, refetch, isPlaceholderData, isFetching } = useQuery({
     queryKey: ['memo-reports', activeTab, searchKeyword, page, pageSize],
     queryFn: () => {
       const params = { searchKeyword, page, size: pageSize };
@@ -428,7 +428,7 @@ export default function MemoReportManagementClient() {
           accessibleLabel="메모 보고 목록"
           columns={columns}
           data={displayItems}
-          loading={isLoading}
+          loading={isListPending}
           refreshing={isPlaceholderData && isFetching}
           error={isError ? (error as Error) : null}
           onRetry={() => refetch()}

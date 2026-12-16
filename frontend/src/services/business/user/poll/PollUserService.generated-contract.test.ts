@@ -24,6 +24,8 @@ const poll = {
   pollKndCd: '001',
   pollDsuseYn: 'N',
 };
+const choices = [{ pollArtclNm: '찬성' }, { pollArtclNm: '반대' }];
+const create = { ...poll, pollArticles: choices };
 const item = { pollSn: 4, pollArtclSn: 8, pollArtclNm: '찬성' };
 
 describe('PollUserService generated contract', () => {
@@ -49,7 +51,7 @@ describe('PollUserService generated contract', () => {
       kind: 'SATISFACTION',
     })).resolves.toMatchObject({ list: [poll], total: 1 });
     await expect(pollUserService.getPollDetail(4)).resolves.toEqual(poll);
-    await expect(pollUserService.createPoll(poll)).resolves.toBeUndefined();
+    await expect(pollUserService.createPoll(create)).resolves.toBeUndefined();
     await expect(pollUserService.updatePoll(poll)).resolves.toBeUndefined();
     await expect(pollUserService.deletePoll(4)).resolves.toBeUndefined();
     await expect(pollUserService.getPollItemList(4)).resolves.toEqual([item]);
@@ -65,7 +67,7 @@ describe('PollUserService generated contract', () => {
     expect(client.requestRaw).toHaveBeenNthCalledWith(1, {
       url: 'polls',
       method: 'post',
-      data: poll,
+      data: create,
     });
     expect(client.requestRaw).toHaveBeenNthCalledWith(2, {
       url: 'polls/4',
@@ -90,8 +92,15 @@ describe('PollUserService generated contract', () => {
     expect(client.requestRaw).not.toHaveBeenCalled();
   });
 
+  it('등록은 선택지가 필수이고 수정도 교체할 때에는 선택지가 두 개 이상이어야 한다', async () => {
+    await expect(pollUserService.createPoll(poll)).rejects.toThrow('생성 API 요청');
+    const singleChoice = { ...poll, pollArticles: choices.slice(0, 1) };
+    await expect(pollUserService.updatePoll(singleChoice)).rejects.toThrow('생성 API 요청');
+    expect(client.requestRaw).not.toHaveBeenCalled();
+  });
+
   it('필수 pollNm이 없는 요청은 generated Zod에서 거부한다', async () => {
-    await expect(pollUserService.createPoll({ pollBgngYmd: '20260801' } as never))
+    await expect(pollUserService.createPoll({ pollBgngYmd: '20260801', pollArticles: choices } as never))
       .rejects.toThrow('생성 API 요청이 OpenAPI 계약과 일치하지 않습니다.');
     expect(client.requestRaw).not.toHaveBeenCalled();
   });

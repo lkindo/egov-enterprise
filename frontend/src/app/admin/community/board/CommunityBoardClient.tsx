@@ -48,7 +48,7 @@ function CommunityBoardContent() {
   // 조회 시점은 `조회` 또는 Enter 다(카탈로그 G2, Phase 2 커뮤니티 후속 C1b). 종전에는 입력을 300ms 디바운스해
   // 타이핑 도중에도 조회했다. searchWrd 는 적용된 검색어이고, 입력 중인 값은 KeywordFilter 가 갖는다.
   // 감사 P1-1: isError/error/refetch 를 구조분해해 조회 실패를 "게시글 0건"으로 위장하지 않는다.
-  const { data: boardData, isLoading, isError, error, refetch, isFetching } = useQuery({
+  const { data: boardData, isPending: boardPending, isError, error, refetch, isFetching } = useQuery({
     queryKey: [...communityKeys.boardPostsRoot, bbsId, searchWrd, page],
     queryFn: () => boardUserService.getPosts(bbsId, {
       page: page,
@@ -160,7 +160,7 @@ function CommunityBoardContent() {
 
       {/* 3. Knowledge Streams Matrix (List) */}
       <div className="px-2">
-        {isLoading ? (
+        {boardPending ? (
           <HubListSkeleton />
         ) : isError ? (
           /* 감사 P1-1: 조회 실패를 빈 목록으로 위장하지 않고, 사유와 재시도를 화면에 노출한다. */
