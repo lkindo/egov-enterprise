@@ -52,7 +52,7 @@ export default function SurveyTemplatesPanel() {
     labels: surveyTemplateValidationLabels,
   });
 
-  const { data, isLoading, isError, refetch } = useQuery<PageResponse<SurveyTemplate>>({
+  const { data, isPending, isError, refetch } = useQuery<PageResponse<SurveyTemplate>>({
     queryKey: surveyKeys.adminTemplatesList(),
     // 선택지는 전부여야 맞다 — 한 쪽만 읽으면 그보다 오래된 항목을 고를 수 없다. 상한 크기로 끝까지 따라간다(건수가 어긋나면 던진다).
     queryFn: async () => {
@@ -240,9 +240,10 @@ export default function SurveyTemplatesPanel() {
 
       {error &&<p role="alert" className="text-sm text-destructive-emphasis">{error}</p>}
 
-      {isLoading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
+      {isPending ? (
+        <div role="status" className="flex justify-center py-16">
+          <Loader2 aria-hidden="true" className="h-6 w-6 animate-spin text-primary" />
+          <span className="sr-only">템플릿 목록을 불러오는 중입니다.</span>
         </div>
       ) : isError ? (
         // 조회 실패를 '템플릿 없음'으로 말하지 않는다 — 전량 조회는 건수가 어긋나거나 상한을 넘으면 실패로 끝난다.

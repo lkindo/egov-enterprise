@@ -106,7 +106,8 @@ function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, ini
   const appliedUserFilters = activeTab === 'USERS' ? userFilters : EMPTY_USER_FILTERS;
   const appliedUserSort = activeTab === 'USERS' ? userSort : {};
   const hasUserFilter = Boolean(appliedUserFilters.userSttsCd || appliedUserFilters.ognzId || appliedUserFilters.lckYn);
-  const { data: usersData, isPending: isUsersLoading, isError: isUsersError, error: usersError, refetch: refetchUsers, isPlaceholderData: isUsersPlaceholderData, isFetching: isUsersFetching } = useQuery({
+  const usersEnabled = activeTab === 'USERS' || activeTab === 'ABSENCES';
+  const { data: usersData, isPending: usersPending, isError: isUsersError, error: usersError, refetch: refetchUsers, isPlaceholderData: isUsersPlaceholderData, isFetching: isUsersFetching } = useQuery({
     queryKey: [...userOrgKeys.users.all, searchKeyword, userPage, userPageSize, appliedUserFilters, appliedUserSort] as const,
     queryFn: () => userAdminService.getUserList({
       page: userPage, size: userPageSize, searchKeyword,
@@ -115,12 +116,13 @@ function useUserOrgUsers({ activeTab, searchKeyword, userPage, userPageSize, ini
       ...(appliedUserFilters.lckYn ? { lckYn: appliedUserFilters.lckYn } : {}),
       ...(appliedUserSort.sortBy ? { sortBy: appliedUserSort.sortBy, sortDir: appliedUserSort.sortDir ?? 'asc' } : {}),
     }),
-    enabled: activeTab === 'USERS' || activeTab === 'ABSENCES',
+    enabled: usersEnabled,
     initialData: (userPage === 1 && userPageSize === 10 && !searchKeyword && !hasUserFilter && !appliedUserSort.sortBy)
       ? (initialUsers ?? undefined) : undefined,
   });
   const users = useMemo(() => (Array.isArray(usersData?.list) ? usersData.list.filter(Boolean) : []) as UserManage[], [usersData]);
 
+  const isUsersLoading = usersEnabled && usersPending;
   return { userFilters, setUserFilters, userSort, setUserSort, hasUserFilter, usersData, isUsersLoading, isUsersPlaceholderData, isUsersFetching, isUsersError, usersError, refetchUsers, users };
 }
 

@@ -74,8 +74,9 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
   const [page, setPage] = useState(1);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const requestPendingRef = useRef(false);
-  const [draft, setProfile] = useState<(ProfileForm & { version: typeof community.version }) | null>(null);
-  const profile = draft ?? {
+  const [draft, setProfile] = useState<(ProfileForm & { version: typeof community.version; saved?: boolean }) | null>(null);
+  // 저장에 성공한 값만 다음 상세 응답으로 교체한다. 미저장 초안은 읽었던 버전과 함께 남긴다.
+  const profile = draft && (!draft.saved || draft.version === community.version) ? draft : {
     version: community.version,
     cmntyNm: community.cmntyNm ?? '',
     cmntyIntroCn: community.cmntyIntroCn ?? '',
@@ -152,7 +153,7 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
         cmntyIntroCn: validated.cmntyIntroCn || undefined,
         version: profile.version,
       });
-      setProfile(null);
+      setProfile({ ...validated, version: profile.version, saved: true });
       toast('커뮤니티 소개를 저장했습니다.', 'success');
       void queryClient.invalidateQueries({ queryKey: communityKeys.listRoot });
       void queryClient.invalidateQueries({ queryKey: communityKeys.adminListAll() });
@@ -286,7 +287,7 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
               maxLength={300}
               disabled={isSavingProfile}
               value={profile.cmntyNm}
-              onChange={event => { validation.clearError('cmntyNm'); setProfile({ ...profile, cmntyNm: event.target.value }); }}
+              onChange={event => { validation.clearError('cmntyNm'); setProfile({ ...profile, saved: false, cmntyNm: event.target.value }); }}
             />
             {validation.errors.cmntyNm ? <p {...validation.messageProps('cmntyNm')} className="text-xs font-bold text-destructive-emphasis" /> : null}
           </div>
@@ -299,7 +300,7 @@ export function CommunityOperatorPanel({ cmntySn, community }: CommunityOperator
               rows={4}
               disabled={isSavingProfile}
               value={profile.cmntyIntroCn ?? ''}
-              onChange={event => { validation.clearError('cmntyIntroCn'); setProfile({ ...profile, cmntyIntroCn: event.target.value }); }}
+              onChange={event => { validation.clearError('cmntyIntroCn'); setProfile({ ...profile, saved: false, cmntyIntroCn: event.target.value }); }}
             />
             {validation.errors.cmntyIntroCn ? <p {...validation.messageProps('cmntyIntroCn')} className="text-xs font-bold text-destructive-emphasis" /> : null}
           </div>

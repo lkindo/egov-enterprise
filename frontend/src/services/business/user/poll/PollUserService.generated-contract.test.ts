@@ -94,7 +94,8 @@ describe('PollUserService generated contract', () => {
 
   it('등록은 선택지가 필수이고 수정도 교체할 때에는 선택지가 두 개 이상이어야 한다', async () => {
     await expect(pollUserService.createPoll(poll)).rejects.toThrow('생성 API 요청');
-    await expect(pollUserService.updatePoll({ ...poll, pollArticles: choices.slice(0, 1) })).rejects.toThrow('생성 API 요청');
+    const singleChoice = { ...poll, pollArticles: choices.slice(0, 1) };
+    await expect(pollUserService.updatePoll(singleChoice)).rejects.toThrow('생성 API 요청');
     expect(client.requestRaw).not.toHaveBeenCalled();
   });
 

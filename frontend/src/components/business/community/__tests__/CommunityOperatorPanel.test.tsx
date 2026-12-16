@@ -165,6 +165,15 @@ describe('CommunityOperatorPanel', () => {
     }));
   });
 
+  it('저장 뒤 상세 응답이 아직 없으면 방금 저장한 소개를 유지한다', async () => {
+    renderPanel();
+    const intro = screen.getByLabelText('커뮤니티 소개');
+    fireEvent.change(intro, { target: { value: '방금 저장한 소개' } });
+    fireEvent.click(screen.getByRole('button', { name: '소개 저장' }));
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('커뮤니티 소개를 저장했습니다.', 'success'));
+    expect(intro).toHaveValue('방금 저장한 소개');
+  });
+
   it('소개 저장은 이름·소개와 읽은 버전을 보내고, 이름이 비면 보내지 않는다', async () => {
     const user = userEvent.setup();
     renderPanel();
