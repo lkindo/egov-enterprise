@@ -97,6 +97,21 @@ export function stripMigrationBaselineArchivePath(text) {
   );
 }
 
+const MEASURED_SCENARIO_LINE = /^export const MEASURED_SCENARIO_IDS = Object\.freeze\(\[\.\.\.EXPECTED_SCENARIO_JOURNEYS\.keys\(\)\]\);(?=\r?\n)/gm;
+
+/** UI 기준선 core 가 구성에 남은 시나리오만 재게 측정 시나리오 줄을 바꾼다. 모두 남으면 원본 그대로 둔다. */
+export function projectBaselineMeasuredScenarios(text, scenarioIds, upstreamScenarioIds) {
+  if ([...text.matchAll(MEASURED_SCENARIO_LINE)].length !== 1) {
+    throw new Error('UI 기준선 core 의 MEASURED_SCENARIO_IDS 줄이 정확히 1건이어야 한다');
+  }
+  if (scenarioIds.length === 0 || new Set(scenarioIds).size !== scenarioIds.length
+    || scenarioIds.some(id => !upstreamScenarioIds.includes(id))) {
+    throw new Error('UI 기준선 측정 시나리오는 원본 시나리오의 비어 있지 않은 부분집합이어야 한다');
+  }
+  if (scenarioIds.length === upstreamScenarioIds.length) return text;
+  return text.replace(MEASURED_SCENARIO_LINE, `export const MEASURED_SCENARIO_IDS = Object.freeze(${JSON.stringify(scenarioIds)});`);
+}
+
 /** Remove stale migration-tool references from active build/container descriptors in generated artifacts. */
 export function stripMigrationBuildReferences(output, layout = 'multi-module') {
   const dockerfile = join(output, 'api-server/Dockerfile');

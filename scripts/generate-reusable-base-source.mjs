@@ -30,7 +30,9 @@ import { adaptGeneratedHarness, assertJavaCascadeAcknowledged, assertRemovedGate
   pruneZeroDowntimeWaivers } from './reusable-source-gates.mjs';
 import { writeHarnessBaseline } from './reusable-source-harness.mjs';
 import { VENDOR_ASSET_RULE, pruneVendorPostgresAssets } from './reusable-vendor-assets.mjs';
-import { PRODUCER_ASSET_RULE, REQUIREMENTS_ASSET_RULE, MIGRATION_ASSET_RULE, isUpstreamRuntimeAlias, pruneProducerTools, pruneRequirementsStudio, pruneMigrationTools, stripMigrationBuildReferences } from './reusable-product-assets.mjs';
+import { PRODUCER_ASSET_RULE, REQUIREMENTS_ASSET_RULE, MIGRATION_ASSET_RULE, isUpstreamRuntimeAlias, pruneProducerTools, pruneRequirementsStudio, pruneMigrationTools, stripMigrationBuildReferences,
+  projectBaselineMeasuredScenarios } from './reusable-product-assets.mjs';
+import { REVIEW_MANIFEST_PATHS, REVIEW_SCOPE_PATH, retainedUiQualityScenarioIds } from './reusable-review-scopes.mjs';
 import {
   SHARED_DB_APPLY_LOG, dropUpstreamOnlyBlocks, expectedGeneratedAliases, generatedReadmeIntro, insertGeneratedReadmeIntro, projectGeneratedDocs,
   projectReadmeLayout, projectSharedDbApplyLog, readmeMentionErrors, upstreamOnlySubjects,
@@ -329,6 +331,12 @@ async function main() {
   const layoutProjection = args.layout === 'single-module' ? applySingleModuleLayout(output, { migration: false }) : null;
   if (args.layout === 'single-module') installSingleModuleRuntime(output, { migration: false });
   stripMigrationBuildReferences(output, args.layout);
+  // UI 기준선 실행기는 구성에 남은 시나리오만 잰다 — 투영된 매니페스트와 같은 판정으로 core 의 측정 시나리오 줄을 맞춘다.
+  const upstreamUiQuality = JSON.parse(readFileSync(join(ROOT, REVIEW_MANIFEST_PATHS.uiQuality), 'utf8'));
+  const baselineCorePath = join(output, 'frontend/scripts/ui-quality-baseline-core.mjs');
+  writeFileSync(baselineCorePath, projectBaselineMeasuredScenarios(readFileSync(baselineCorePath, 'utf8'), retainedUiQualityScenarioIds({
+    contract: JSON.parse(readFileSync(join(ROOT, REVIEW_SCOPE_PATH), 'utf8')), upstreamScenarios: upstreamUiQuality.scenarios,
+    resolvedDomains: composition.resolvedDomains }), upstreamUiQuality.scenarios.map(scenario => scenario.id)), 'utf8');
   // 벤더 투영은 빌드·설정을 바꾸므로 거버넌스가 증거 범위를 재기 전에 한다. 입력은 DB 생성기가 번들 옆에 둔 재적용 결과다.
   const vendorProjection = vendorInput && projectVendorSources(output, { vendorId, layout: args.layout, input: JSON.parse(vendorInput.toString('utf8')), inputText: vendorInput.toString('utf8') });
   // Ordering invariant: all file/alias/build removals MUST finish before projectReusableGovernance computes codeScope.

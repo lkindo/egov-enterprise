@@ -885,7 +885,7 @@ function assertAutomatedRunProjection(projection, executionPlan) {
   if (!Array.isArray(projection.stateCases)
     || !Array.isArray(projection.scenarios)
     || !Array.isArray(projection.performance)
-    || projection.scenarioCount !== 8
+    || projection.scenarioCount !== EXPECTED_UI_QUALITY_POPULATION.scenarios
     || projection.renderCaseCount !== executionPlan.renderCases.length
     || projection.plannedStateCaseCount !== executionPlan.stateCases.length
     || projection.observedStateCaseCount !== executionPlan.stateCases.length
@@ -1077,13 +1077,13 @@ export function createAutomatedRunProjection({
   performanceResults,
   scenarioSummaries,
 } = {}) {
-  if (!executionPlan || executionPlan.scenarioCount !== 8
-    || executionPlan.renderCases?.length !== 48
-    || executionPlan.stateCases?.length !== 96
-    || executionPlan.performanceCases?.length !== 48
-    || !Array.isArray(stateResults) || stateResults.length !== 96
-    || !Array.isArray(performanceResults) || performanceResults.length !== 48
-    || !Array.isArray(scenarioSummaries) || scenarioSummaries.length !== 8) {
+  if (!executionPlan || executionPlan.scenarioCount !== EXPECTED_UI_QUALITY_POPULATION.scenarios
+    || executionPlan.renderCases?.length !== EXPECTED_UI_QUALITY_POPULATION.renderCases
+    || executionPlan.stateCases?.length !== EXPECTED_UI_QUALITY_POPULATION.stateCases
+    || executionPlan.performanceCases?.length !== EXPECTED_UI_QUALITY_POPULATION.performanceCases
+    || !Array.isArray(stateResults) || stateResults.length !== EXPECTED_UI_QUALITY_POPULATION.stateCases
+    || !Array.isArray(performanceResults) || performanceResults.length !== EXPECTED_UI_QUALITY_POPULATION.performanceCases
+    || !Array.isArray(scenarioSummaries) || scenarioSummaries.length !== EXPECTED_UI_QUALITY_POPULATION.scenarios) {
     throw new Error('automated projection requires the exact completed execution population');
   }
   const stateResultById = new Map(stateResults.map((result) => [result?.caseId, result]));
@@ -1093,9 +1093,9 @@ export function createAutomatedRunProjection({
   const scenarioSummaryById = new Map(
     scenarioSummaries.map((summary) => [summary?.scenarioId, summary]),
   );
-  if (stateResultById.size !== 96
-    || performanceResultById.size !== 48
-    || scenarioSummaryById.size !== 8) {
+  if (stateResultById.size !== EXPECTED_UI_QUALITY_POPULATION.stateCases
+    || performanceResultById.size !== EXPECTED_UI_QUALITY_POPULATION.performanceCases
+    || scenarioSummaryById.size !== EXPECTED_UI_QUALITY_POPULATION.scenarios) {
     throw new Error('automated projection contains duplicate or missing execution identities');
   }
 
@@ -1272,14 +1272,14 @@ export function createAutomatedRunSeal({
   provenance,
   executionPlan,
 } = {}) {
-  if (!Array.isArray(artifactEntries) || artifactEntries.length !== 282) {
-    throw new Error('automated run seal requires exactly 282 evidence JSON artifacts');
+  if (!Array.isArray(artifactEntries) || artifactEntries.length !== EXPECTED_UI_QUALITY_POPULATION.sealedArtifacts) {
+    throw new Error(`automated run seal requires exactly ${EXPECTED_UI_QUALITY_POPULATION.sealedArtifacts} evidence JSON artifacts`);
   }
-  if (!executionPlan || executionPlan.scenarioCount !== 8
-    || executionPlan.renderCases?.length !== 48
-    || executionPlan.stateCases?.length !== 96
-    || executionPlan.performanceCases?.length !== 48) {
-    throw new Error('automated run seal requires the exact 8/48/96/48 execution plan');
+  if (!executionPlan || executionPlan.scenarioCount !== EXPECTED_UI_QUALITY_POPULATION.scenarios
+    || executionPlan.renderCases?.length !== EXPECTED_UI_QUALITY_POPULATION.renderCases
+    || executionPlan.stateCases?.length !== EXPECTED_UI_QUALITY_POPULATION.stateCases
+    || executionPlan.performanceCases?.length !== EXPECTED_UI_QUALITY_POPULATION.performanceCases) {
+    throw new Error(`automated run seal requires the exact ${EXPECTED_UI_QUALITY_POPULATION.scenarios}/${EXPECTED_UI_QUALITY_POPULATION.renderCases}/${EXPECTED_UI_QUALITY_POPULATION.stateCases}/${EXPECTED_UI_QUALITY_POPULATION.performanceCases} execution plan`);
   }
   const verifiedAutomatedProjection = assertAutomatedRunProjection(
     automatedProjection,
@@ -1291,8 +1291,8 @@ export function createAutomatedRunSeal({
     throw new Error('automated run seal contains duplicate artifact paths');
   }
   const scenarioIds = [...new Set(executionPlan.stateCases.map(({ scenarioId }) => scenarioId))];
-  if (scenarioIds.length !== 8) {
-    throw new Error('automated run seal requires exactly eight scenario identities');
+  if (scenarioIds.length !== EXPECTED_UI_QUALITY_POPULATION.scenarios) {
+    throw new Error(`automated run seal requires exactly ${EXPECTED_UI_QUALITY_POPULATION.scenarios} scenario identities`);
   }
   const expectedPaths = new Set(['run-summary.json', 'run-progress.json']);
   for (const scenarioId of scenarioIds) {
@@ -1311,7 +1311,7 @@ export function createAutomatedRunSeal({
   for (const performanceCase of executionPlan.performanceCases) {
     expectedPaths.add(`${performanceCase.scenarioId}/performance/${performanceCase.renderCaseId}.json`);
   }
-  if (expectedPaths.size !== 282
+  if (expectedPaths.size !== EXPECTED_UI_QUALITY_POPULATION.sealedArtifacts
     || paths.some((relativePath) => !expectedPaths.has(relativePath))) {
     throw new Error('automated run seal artifact path population is incomplete');
   }
@@ -1370,7 +1370,7 @@ export function createAutomatedRunSeal({
   const runSummary = artifactByPath.get('run-summary.json');
   const runProgress = artifactByPath.get('run-progress.json');
   const environments = artifacts.filter(({ relativePath }) => /^[^/]+\/environment\.json$/.test(relativePath));
-  if (!runSummary || !runProgress || environments.length !== 8) {
+  if (!runSummary || !runProgress || environments.length !== EXPECTED_UI_QUALITY_POPULATION.scenarios) {
     throw new Error('automated run seal final marker population is incomplete');
   }
   const summary = runSummary.value;
@@ -1382,19 +1382,19 @@ export function createAutomatedRunSeal({
     || summary.manifestHash !== provenance.executionScenarioManifestHash
     || summary.executionPlanHash !== provenance.executionPlanHash
     || summary.protocolHash !== provenance.protocolHash
-    || summary.scenarioCount !== 8
-    || summary.plannedRenderCaseCount !== 48
-    || summary.plannedStateCaseCount !== 96
+    || summary.scenarioCount !== EXPECTED_UI_QUALITY_POPULATION.scenarios
+    || summary.plannedRenderCaseCount !== EXPECTED_UI_QUALITY_POPULATION.renderCases
+    || summary.plannedStateCaseCount !== EXPECTED_UI_QUALITY_POPULATION.stateCases
     || summary.includePerformance !== true
     || !Array.isArray(summary.scenarios)
-    || summary.scenarios.length !== 8) {
+    || summary.scenarios.length !== EXPECTED_UI_QUALITY_POPULATION.scenarios) {
     throw new Error('automated run seal run summary is incomplete or mixed');
   }
   const expectedStateCountByScenario = new Map(scenarioIds.map((scenarioId) => [
     scenarioId,
     executionPlan.stateCases.filter((stateCase) => stateCase.scenarioId === scenarioId).length,
   ]));
-  if (new Set(summary.scenarios.map(({ scenarioId }) => scenarioId)).size !== 8
+  if (new Set(summary.scenarios.map(({ scenarioId }) => scenarioId)).size !== EXPECTED_UI_QUALITY_POPULATION.scenarios
     || summary.scenarios.some((scenario) => (
       scenario.plannedCaseCount !== expectedStateCountByScenario.get(scenario.scenarioId)
       || scenario.invalidCaseCount !== 0
@@ -1407,11 +1407,11 @@ export function createAutomatedRunSeal({
   if (progress.runnerVersion !== provenance.runnerVersion
     || progress.startedAt !== provenance.startedAt
     || progress.phase !== 'complete'
-    || progress.plannedStateCaseCount !== 96
-    || progress.completedStateCaseCount !== 96
+    || progress.plannedStateCaseCount !== EXPECTED_UI_QUALITY_POPULATION.stateCases
+    || progress.completedStateCaseCount !== EXPECTED_UI_QUALITY_POPULATION.stateCases
     || progress.invalidStateCaseCount !== 0
-    || progress.plannedPerformanceCaseCount !== 48
-    || progress.completedPerformanceCaseCount !== 48
+    || progress.plannedPerformanceCaseCount !== EXPECTED_UI_QUALITY_POPULATION.performanceCases
+    || progress.completedPerformanceCaseCount !== EXPECTED_UI_QUALITY_POPULATION.performanceCases
     || progress.invalidPerformanceCaseCount !== 0
     || progress.final !== true) {
     throw new Error('automated run seal progress marker is incomplete or mixed');
@@ -1470,11 +1470,11 @@ export function createAutomatedRunSeal({
     backendBuildId: provenance.backendBuildId,
     automatedInventoryDigest: aggregateArtifactPathContentDigest(artifacts),
     automatedProjectionDigest: canonicalSealDigest(verifiedAutomatedProjection),
-    plannedStateCaseCount: 96,
-    completedStateCaseCount: 96,
+    plannedStateCaseCount: EXPECTED_UI_QUALITY_POPULATION.stateCases,
+    completedStateCaseCount: EXPECTED_UI_QUALITY_POPULATION.stateCases,
     invalidStateCaseCount: 0,
-    plannedPerformanceCaseCount: 48,
-    completedPerformanceCaseCount: 48,
+    plannedPerformanceCaseCount: EXPECTED_UI_QUALITY_POPULATION.performanceCases,
+    completedPerformanceCaseCount: EXPECTED_UI_QUALITY_POPULATION.performanceCases,
     invalidPerformanceCaseCount: 0,
     sealDigest: null,
   };
@@ -2310,7 +2310,7 @@ export function selectSyntheticMutationDiagnosticCases(stateCases) {
   if (!Array.isArray(stateCases)) {
     throw new Error('synthetic mutation diagnostic population is incomplete');
   }
-  return [...EXECUTED_SYNTHETIC_MUTATION_TASK_IDS].map((requiredTaskEvidenceId) => {
+  return MEASURED_MUTATION_TASK_IDS.map((requiredTaskEvidenceId) => {
     const matches = stateCases.filter((stateCase) => (
       stateCase?.requiredTaskEvidenceId === requiredTaskEvidenceId
     ));
@@ -2363,12 +2363,6 @@ function requireNonEmptyArray(value, label) {
   }
 }
 
-const EXPECTED_UI_QUALITY_POPULATION = Object.freeze({
-  scenarios: 8,
-  renderCases: 48,
-  stateCases: 96,
-  performanceCases: 48,
-});
 const EXPECTED_BRAND_THEMES = Object.freeze(['current-default']);
 const EXPECTED_COLOR_MODES = Object.freeze(['light', 'dark']);
 const EXPECTED_VIEWPORTS = Object.freeze(['mobile-320', 'tablet-768', 'desktop-1280']);
@@ -2388,6 +2382,7 @@ const EXPECTED_SCENARIO_JOURNEYS = new Map([
   ['user-management-hub', {
     steps: ['user-hub-ready', 'mutation-error'],
     performanceTargetStepId: 'user-hub-ready',
+    mutationTaskEvidenceIds: ['role-status-mutation-readback-executed', 'synthetic-role-status-rollback-complete'],
   }],
   ['board-article-composer', {
     steps: ['composer-ready', 'draft-restoration'],
@@ -2396,16 +2391,41 @@ const EXPECTED_SCENARIO_JOURNEYS = new Map([
   ['faq-admin-user-lifecycle', {
     steps: ['admin-compose-faq', 'admin-faq-readback', 'user-faq-search'],
     performanceTargetStepId: 'user-faq-search',
+    mutationTaskEvidenceIds: ['faq-authoritative-save-readback', 'admin-created-faq-readback', 'cross-role-created-answer-readback'],
   }],
   ['board-maker-wizard', {
     steps: ['wizard-ready', 'wizard-validation'],
     performanceTargetStepId: 'wizard-ready',
+    mutationTaskEvidenceIds: ['single-deploy-authoritative-readback'],
   }],
   ['first-use-onboarding', {
     steps: ['onboarding-first-use'],
     performanceTargetStepId: 'onboarding-first-use',
   }],
 ]);
+// 원본은 여덟 시나리오를 모두 잰다. 생성기는 구성에 없는 기능의 시나리오를 뺀 목록으로 이 줄만 바꾼다(reusable-product-assets).
+//   보조 접근성 도구도 이 목록을 쓴다.
+export const MEASURED_SCENARIO_IDS = Object.freeze([...EXPECTED_SCENARIO_JOURNEYS.keys()]);
+const MEASURED_MUTATION_TASK_IDS = Object.freeze([...EXECUTED_SYNTHETIC_MUTATION_TASK_IDS].filter((taskId) => MEASURED_SCENARIO_IDS
+  .some((scenarioId) => EXPECTED_SCENARIO_JOURNEYS.get(scenarioId)?.mutationTaskEvidenceIds?.includes(taskId))));
+const EXPECTED_UI_QUALITY_POPULATION = (() => {
+  const combinations = EXPECTED_BRAND_THEMES.length * EXPECTED_COLOR_MODES.length * EXPECTED_VIEWPORTS.length;
+  const scenarios = MEASURED_SCENARIO_IDS.length;
+  const stateCases = combinations * MEASURED_SCENARIO_IDS
+    .reduce((sum, scenarioId) => sum + (EXPECTED_SCENARIO_JOURNEYS.get(scenarioId)?.steps.length ?? 0), 0);
+  // 봉인 파일: 실행 요약·진행 2개, 시나리오마다 5개, 상태 사례마다 검사점·axe 2개, 성능 사례마다 1개.
+  return Object.freeze({ scenarios, renderCases: scenarios * combinations, stateCases,
+    performanceCases: scenarios * combinations, sealedArtifacts: 2 + 5 * scenarios + 2 * stateCases + scenarios * combinations });
+})();
+
+function assertMeasuredPopulation() {
+  if (MEASURED_SCENARIO_IDS.length === 0 || new Set(MEASURED_SCENARIO_IDS).size !== MEASURED_SCENARIO_IDS.length
+    || MEASURED_SCENARIO_IDS.some((scenarioId) => !EXPECTED_SCENARIO_JOURNEYS.has(scenarioId))
+    || !exactMembers([...EXPECTED_SCENARIO_JOURNEYS.values()].flatMap((journey) => journey.mutationTaskEvidenceIds ?? []),
+      [...EXECUTED_SYNTHETIC_MUTATION_TASK_IDS])) {
+    throw new Error('measured scenario population must be a non-empty subset of the frozen baseline archetypes');
+  }
+}
 
 /**
  * Converts the manifest into an executable, closed population.
@@ -2417,6 +2437,7 @@ const EXPECTED_SCENARIO_JOURNEYS = new Map([
  */
 export function buildExecutionPlan(manifest) {
   if (!manifest || typeof manifest !== 'object') throw new Error('manifest is required');
+  assertMeasuredPopulation();
   requireNonEmptyArray(manifest.scenarios, 'manifest.scenarios');
   if (manifest.scenarios.length !== EXPECTED_UI_QUALITY_POPULATION.scenarios) {
     throw new Error(`scenario population must contain exactly ${EXPECTED_UI_QUALITY_POPULATION.scenarios} entries; received ${manifest.scenarios.length}`);
@@ -2526,12 +2547,12 @@ export function buildExecutionPlan(manifest) {
 
   const duplicateCaseIds = stateCases.length - new Set(stateCases.map(({ caseId }) => caseId)).size;
   if (duplicateCaseIds > 0) throw new Error(`execution plan contains ${duplicateCaseIds} duplicate case IDs`);
-  if (!exactMembers([...scenarioIds], [...EXPECTED_SCENARIO_JOURNEYS.keys()])) {
+  if (!exactMembers([...scenarioIds], MEASURED_SCENARIO_IDS)) {
     throw new Error('scenario population must exactly match the frozen baseline archetypes');
   }
   if (!exactMembers(
     [...declaredMutationTaskEvidenceIds],
-    [...EXECUTED_SYNTHETIC_MUTATION_TASK_IDS],
+    MEASURED_MUTATION_TASK_IDS,
   )) {
     throw new Error('mutation task evidence population must exactly match the closed baseline contract');
   }

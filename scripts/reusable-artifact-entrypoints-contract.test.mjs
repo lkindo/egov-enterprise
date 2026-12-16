@@ -12,7 +12,7 @@ import {
 } from './reusable-artifact-entrypoints-contract.mjs';
 import { EXCLUDED_ARTIFACT_SKILLS, MIGRATION_ASSET_LEDGER, pruneMigrationTools, pruneProducerTools, pruneRequirementsStudio,
   readMigrationAssetLedger, readProducerAssetLedger, readRequirementsAssetLedger,
-  stripMigrationBaselineArchivePath, stripMigrationBaselineCoreRequired, stripMigrationBuildReferences,
+  projectBaselineMeasuredScenarios, stripMigrationBaselineArchivePath, stripMigrationBaselineCoreRequired, stripMigrationBuildReferences,
   validateAlwaysRemovedAssetsAbsent } from './reusable-product-assets.mjs';
 import { presetIds } from './composition-profiles.mjs';
 
@@ -410,6 +410,13 @@ test('producer tools, requirements studio, offline migration tool, their contrac
   const strippedBuild = stripMigrationBaselineArchivePath(read(ROOT, 'scripts/ui-quality-baseline-build.mjs'));
   assert.doesNotMatch(strippedBuild, /const API_ARCHIVE_PATHS = Object\.freeze\(\[[\s\S]*?'migration-tool\/build\.gradle'[\s\S]*?\]\);/);
   assert.throws(() => stripMigrationBaselineArchivePath('const OTHER = [];\n'), /API_ARCHIVE_PATHS/);
+  // UI 기준선 core 는 구성에 남은 시나리오만 잰다 — 측정 시나리오 줄이 없거나 범위 밖 id 면 생성을 멈춘다.
+  const baselineCore = read(ROOT, 'frontend/scripts/ui-quality-baseline-core.mjs');
+  assert.match(projectBaselineMeasuredScenarios(baselineCore, ['auth-login'], ['auth-login', 'faq']),
+    /^export const MEASURED_SCENARIO_IDS = Object\.freeze\(\["auth-login"\]\);$/m);
+  assert.equal(projectBaselineMeasuredScenarios(baselineCore, ['a', 'b'], ['a', 'b']), baselineCore);
+  assert.throws(() => projectBaselineMeasuredScenarios(baselineCore, ['faq'], ['auth-login']), /부분집합/);
+  assert.throws(() => projectBaselineMeasuredScenarios('const OTHER = [];\n', ['auth-login'], ['auth-login']), /정확히 1건/);
 
   // Codex P1 #3: migrationTool·offline-migration-tool 규칙이 모두 없는 Phase 4 이전 PostgreSQL lock 은 verify:migration 유지를 허용한다.
   write(historyRoot, 'reusable-base-lock.json', JSON.stringify({ profile: 'core', layout: 'multi-module', sourceCommit: '1'.repeat(40) }));
