@@ -505,7 +505,7 @@ export type UserListFilters = { userSttsCd: string; ognzId: string; lckYn: strin
 export const EMPTY_USER_FILTERS: UserListFilters = { userSttsCd: '', ognzId: '', lckYn: '' };
 /** 부서 상세의 소속 인원 목록에 이름을 보이는 최대 인원. 나머지는 '외 N명' 으로 말한다. */
 export const DEPT_MEMBER_PREVIEW = 20;
-const USER_LOCK_FILTER_OPTIONS = [
+export const USER_LOCK_FILTER_OPTIONS = [
   { value: '', label: '전체' },
   { value: 'Y', label: '잠김' },
   { value: 'N', label: '잠기지 않음' },

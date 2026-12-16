@@ -31,6 +31,8 @@ const isCommandCenterLink = (link: ShellLink) => link.placement === 'command-cen
 interface CommandItem {
   id: string;
   name: string;
+  displayName?: string;
+  parentPath?: string;
   url?: string;
   action?: () => void | Promise<void>;
   category: (typeof CATEGORY_ORDER)[number];
@@ -100,6 +102,8 @@ export function GlobalCommandCenter() {
       const item: CommandItem = {
         id: isHead ? `cmd-head-${node.menuNo}` : `cmd-left-${[...ancestors, node].map(menu => menu.menuNo).join('-')}`,
         name: [...ancestors, node].map(menu => menu.menuNm).join(' > '),
+        displayName: node.menuNm,
+        parentPath: ancestors.length > 0 ? ancestors.map(menu => menu.menuNm).join(' > ') : undefined,
         url,
         category: 'menus',
         icon: isHead ? <LayoutDashboard size={16} /> : <ArrowRight size={14} />,
@@ -391,7 +395,7 @@ export function GlobalCommandCenter() {
         data-testid="global-command-backdrop"
         // 다크 모드의 surface-inverse 는 대화상자의 --card 와 같은 값이라 배경과 창이 한 덩어리로 보였다(1.00:1).
         // 다크에서는 card 보다 어두운 background 로 깐다.
-        className="fixed inset-0 bg-surface-inverse dark:bg-background animate-in fade-in duration-300"
+        className="fixed inset-0 bg-surface-inverse dark:bg-background animate-in fade-in duration-200"
         onClick={closeCommandCenter}
       />
 
@@ -401,14 +405,14 @@ export function GlobalCommandCenter() {
         aria-modal="true"
         aria-label={t('commandCenterDialogLabel')}
         tabIndex={-1}
-        className="relative w-full max-w-3xl bg-card border-2 border-primary/20 rounded-lg shadow-2xl overflow-hidden animate-in zoom-in-95 slide-in-from-top-4 duration-500 ring-1 ring-white/30"
+        className="relative w-full max-w-2xl bg-card border border-border rounded-xl shadow-2xl overflow-hidden"
         onKeyDown={handleKeyDown}
       >
         {/* Search Header */}
         {/* 입력칸이 늘 초점을 가진다(열 때 자동 초점, Tab 도 이 칸에 머문다) — 초점 고리는 테두리 없는 입력 대신 이 줄에 그린다. */}
-        <div className="flex items-center px-4 py-4 gap-3 sm:px-10 sm:py-8 sm:gap-6 border-b border-primary/10 focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
-          <div className="p-3 bg-primary/10 rounded-lg text-primary">
-            <Search size={28} />
+        <div className="flex items-center px-4 py-3 gap-3 border-b border-border focus-within:ring-2 focus-within:ring-inset focus-within:ring-ring">
+          <div className="p-2 bg-primary/10 rounded-lg text-primary shrink-0">
+            <Search size={18} aria-hidden="true" />
           </div>
           {/* [2026-09-26 DIP V9] 입력은 결과 목록을 조종하는 combobox 다. 방향키로 옮긴 항목을
               aria-activedescendant 로 보조기술에 알린다 — 종전에는 강조만 바뀌고 무엇이 골라졌는지 말하지 않았다. */}
@@ -424,40 +428,43 @@ export function GlobalCommandCenter() {
             aria-invalid={Boolean(searchQueryError) || undefined}
             aria-describedby={searchQueryError ? 'command-search-query-error' : undefined}
             placeholder={t('commandCenterPlaceholder')}
-            className="flex-1 min-w-0 bg-transparent border-none focus-visible:outline-hidden text-lg sm:text-2xl font-bold placeholder:text-muted-foreground tracking-tight"
+            className="flex-1 min-w-0 bg-transparent border-none focus-visible:outline-hidden text-base sm:text-lg font-semibold placeholder:text-muted-foreground tracking-tight"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               setSelectedIndex(0);
             }}
           />
-          <div className="hidden sm:flex items-center gap-3">
-            <div className="px-3 py-1.5 bg-muted rounded-lg border text-xs font-bold text-muted-foreground tracking-tight">{t('commandCenterEscClose')}</div>
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
+            <div className="px-2 py-1 bg-muted rounded-md border border-border text-xs font-medium text-muted-foreground tracking-tight">{t('commandCenterEscClose')}</div>
           </div>
         </div>
 
         {/* Results Container */}
-        <div className="max-h-[min(500px,max(10rem,calc(100dvh-20rem)))] overflow-y-auto p-6 scrollbar-hide">
+        <div className="max-h-[min(460px,max(10rem,calc(100dvh-16rem)))] overflow-y-auto p-3 scrollbar-hide">
           {searchQueryError ? <p id="command-search-query-error" role="alert" className="text-sm text-destructive-emphasis">{searchQueryError}</p> : null}
           {filteredItems.length > 0 ? (
-            <div id="command-center-results" role="listbox" aria-label={t('commandCenterResultsLabel')} className="space-y-6">
+            <div id="command-center-results" role="listbox" aria-label={t('commandCenterResultsLabel')} className="space-y-3">
               {CATEGORY_ORDER.map(cat => {
                 const catItems = filteredItems.filter(item => item.category === cat);
                 if (catItems.length === 0) return null;
                 const categoryLabel = t(`commandCategory_${cat}`);
 
                 return (
-                  <div key={cat} role="group" aria-label={categoryLabel} className="space-y-2">
-                    <p className="text-xs font-bold text-muted-foreground px-4 mb-3 flex items-center gap-3">
-                      <span className="w-4 h-px bg-muted-foreground/30" />
+                  <div key={cat} role="group" aria-label={categoryLabel} className="space-y-1">
+                    <p className="text-xs font-semibold text-muted-foreground px-2.5 mb-1.5 flex items-center gap-2">
+                      <span className="w-3 h-px bg-muted-foreground/30" />
                       {categoryLabel}
                     </p>
-                    <div className="grid grid-cols-1 gap-1">
+                    <div className="grid grid-cols-1 gap-0.5">
                       {catItems.map((item) => {
                         const globalIndex = filteredItems.indexOf(item);
                         const isFocused = globalIndex === selectedIndex;
                         // option 의 자식은 접근 트리에서 표현용이라 설명 글자가 낭독되지 않는다 — 설명으로 따로 잇는다.
                         const descriptionId = item.description ? `${commandOptionId(item)}-description` : undefined;
+                        // 메뉴 트리에서 온 항목만 말단 이름과 상위 경로를 구조 필드로 분리한다 — 통합 검색어('A > B') 등이 잘리지 않게 한다(aria-label 은 전체 이름 유지).
+                        const leafName = item.displayName ?? item.name;
+                        const parentPath = item.parentPath ?? null;
 
                         return (
                           <button
@@ -470,26 +477,34 @@ export function GlobalCommandCenter() {
                             aria-describedby={descriptionId}
                             lang={contentLang(item.name)}
                             className={cn(
-                              "w-full flex items-center justify-between p-5 rounded-lg transition-colors group text-left",
+                              "w-full min-h-10 flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg transition-colors group text-left",
                               isFocused
-                                ? "bg-primary text-primary-foreground shadow-2xl shadow-primary/30 z-10"
+                                ? "bg-primary text-primary-foreground shadow-sm z-10"
                                 : "hover:bg-primary/5 text-foreground"
                             )}
                             onClick={() => void handleSelect(item)}
                             onMouseEnter={() => setSelectedIndex(globalIndex)}
                           >
-                            <div className="flex items-center gap-5">
+                            <div className="flex min-w-0 flex-1 items-center gap-3">
                               <div className={cn(
-                                "w-12 h-12 rounded-lg flex items-center justify-center transition-all duration-500",
-                                isFocused ? "bg-white/20 rotate-12" : "bg-muted group-hover:bg-primary/10 shadow-inner"
+                                "w-7 h-7 shrink-0 rounded-md flex items-center justify-center transition-colors",
+                                isFocused ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary"
                               )}>
-                                {item.icon || <ShieldCheck size={20} />}
+                                {item.icon || <ShieldCheck size={16} />}
                               </div>
-                              <div className="flex flex-col">
-                                <span lang={contentLang(item.name)} className="font-bold text-lg tracking-tight leading-none mb-1">{item.name}</span>
+                              <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                <span lang={contentLang(leafName)} className="min-w-0 [overflow-wrap:anywhere] font-semibold text-sm tracking-tight">{leafName}</span>
+                                {parentPath && (
+                                  <span lang={contentLang(parentPath)} className={cn(
+                                    "min-w-0 [overflow-wrap:anywhere] text-xs",
+                                    isFocused ? "text-primary-foreground" : "text-muted-foreground"
+                                  )}>
+                                    {parentPath}
+                                  </span>
+                                )}
                                 {item.description && (
                                   <span id={descriptionId} lang={contentLang(item.description)} className={cn(
-                                    "text-sm font-bold",
+                                    "min-w-0 [overflow-wrap:anywhere] text-xs",
                                     isFocused ? "text-primary-foreground" : "text-muted-foreground"
                                   )}>
                                     {item.description}
@@ -498,10 +513,10 @@ export function GlobalCommandCenter() {
                               </div>
                             </div>
                             <div className={cn(
-                              "transition-opacity",
+                              "shrink-0 transition-opacity",
                               isFocused ? "opacity-100" : "opacity-0"
                             )}>
-                              <ArrowRight size={20} />
+                              <ArrowRight size={16} aria-hidden="true" />
                             </div>
                           </button>
                         );
@@ -512,32 +527,32 @@ export function GlobalCommandCenter() {
               })}
             </div>
           ) : (
-            <div className="py-24 text-center space-y-6">
-              <div className="w-24 h-24 bg-muted/30 rounded-lg flex items-center justify-center mx-auto">
+            <div className="py-12 text-center space-y-4">
+              <div className="w-16 h-16 bg-muted/30 rounded-lg flex items-center justify-center mx-auto">
                 <Zap size={32} className="text-muted-foreground/20" aria-hidden="true" />
               </div>
               <div>
-                <p className="text-xl font-bold text-foreground">{t('commandCenterEmptyTitle')}</p>
-                <p className="text-sm text-muted-foreground font-bold mt-1">{t('commandCenterEmptyHint')}</p>
+                <p className="text-base font-bold text-foreground">{t('commandCenterEmptyTitle')}</p>
+                <p className="text-xs text-muted-foreground font-medium mt-1">{t('commandCenterEmptyHint')}</p>
               </div>
             </div>
           )}
         </div>
 
         {/* Intelligence Footer */}
-        <div className="bg-muted px-4 sm:px-10 py-6 border-t border-primary/10 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-8">
-            <div className="flex items-center gap-2">
-              <kbd className="px-2 py-1 bg-background border rounded-lg text-xs font-bold">{t('commandCenterKeyMove')}</kbd>
-              <span className="text-xs font-bold text-muted-foreground">{t('commandCenterActionMove')}</span>
+        <div className="bg-muted/60 px-4 py-2.5 border-t border-border flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-6">
+            <div className="flex items-center gap-1.5">
+              <kbd className="px-1.5 py-0.5 bg-background border border-border rounded text-xs font-semibold">{t('commandCenterKeyMove')}</kbd>
+              <span className="text-xs font-medium text-muted-foreground">{t('commandCenterActionMove')}</span>
             </div>
-            <div className="flex items-center gap-2">
-              <kbd className="px-2 py-1 bg-background border rounded-lg text-xs font-bold">{t('commandCenterKeyEnter')}</kbd>
-              <span className="text-xs font-bold text-muted-foreground">{t('commandCenterActionSelect')}</span>
+            <div className="flex items-center gap-1.5">
+              <kbd className="px-1.5 py-0.5 bg-background border border-border rounded text-xs font-semibold">{t('commandCenterKeyEnter')}</kbd>
+              <span className="text-xs font-medium text-muted-foreground">{t('commandCenterActionSelect')}</span>
             </div>
           </div>
 
-              <span className="text-xs font-bold text-muted-foreground">
+              <span className="text-xs font-medium text-muted-foreground">
                 {t('commandCenterPermissionNotice')}
               </span>
         </div>

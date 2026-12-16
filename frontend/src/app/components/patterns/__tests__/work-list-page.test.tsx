@@ -1,4 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkListPage } from '../work-list-page';
 
@@ -273,6 +275,85 @@ describe('WorkListPage — A1 archetype 문법', () => {
       );
       expect(screen.getByTestId('work-list-toolbar')).not.toHaveClass('sr-only');
       expect(screen.getByRole('button', { name: '내보내기' })).toBeVisible();
+    });
+  });
+
+  describe('접힌 조회 조건 요약 칩(activeFilters)', () => {
+    it('summary 안에 버튼을 넣지 않고 details 형제 ul로 요약 칩을 렌더한다(G1 순서 유지)', () => {
+      renderPage({
+        defaultFilterOpen: false,
+        activeFilters: [
+          { id: 'status', label: '계정 상태: 승인 대기', onClear: vi.fn() },
+          { id: 'lock', label: '로그인 잠금: 잠김', onClear: vi.fn() },
+        ],
+      });
+
+      const details = screen.getByTestId('work-list-filter') as HTMLDetailsElement;
+      const summary = details.querySelector('summary')!;
+      const chipList = screen.getByTestId('work-list-active-filters');
+      const toolbar = screen.getByTestId('work-list-toolbar');
+      const table = screen.getByTestId('result-table');
+      const firstChipItem = chipList.querySelector('li')!;
+      const firstChipText = firstChipItem.querySelector('span')!;
+      const firstChipClear = firstChipItem.querySelector('button')!;
+      expect(firstChipItem).toHaveClass('min-w-0', 'max-w-full');
+      expect(firstChipText).toHaveClass('min-w-0', '[overflow-wrap:anywhere]');
+      expect(firstChipClear).toHaveClass('shrink-0');
+
+      expect(details).toHaveClass('peer');
+      expect(details.open).toBe(false);
+      expect(summary.querySelectorAll('button')).toHaveLength(0);
+      expect(summary).toHaveTextContent('(2건 적용)');
+      expect(summary.querySelector('.group-open\\:hidden')).not.toBeNull();
+
+      expect(chipList.tagName).toBe('UL');
+      expect(chipList).toHaveAttribute('aria-label', '적용된 조회 조건');
+      expect(chipList).toHaveClass('peer-open:hidden');
+      expect(details.contains(chipList)).toBe(false);
+
+      expect(precedes(details, chipList)).toBe(true);
+      expect(precedes(chipList, toolbar)).toBe(true);
+      expect(precedes(toolbar, table)).toBe(true);
+    });
+
+    it('칩 해제 시 다음 칩으로 포커스를 옮기고, 마지막 칩 해제 시 summary로 복귀시킨다', async () => {
+      const user = userEvent.setup();
+
+      function StatefulChips() {
+        const [chips, setChips] = useState([
+          { id: 'status', label: '계정 상태: 승인 대기' },
+          { id: 'lock', label: '로그인 잠금: 잠김' },
+        ]);
+        return (
+          <WorkListPage
+            title="업무 요청 목록"
+            defaultFilterOpen={false}
+            filter={<div>조건 폼</div>}
+            activeFilters={chips.map((c) => ({
+              ...c,
+              onClear: () => setChips((prev) => prev.filter((item) => item.id !== c.id)),
+            }))}
+          >
+            <table data-testid="result-table"><caption>결과</caption><tbody><tr><td>행</td></tr></tbody></table>
+          </WorkListPage>
+        );
+      }
+
+      render(<StatefulChips />);
+      const summary = screen.getByTestId('work-list-filter').querySelector('summary')!;
+
+      const firstClear = screen.getByRole('button', { name: '계정 상태: 승인 대기 해제' });
+      expect(firstClear).toHaveClass('min-h-6', 'min-w-6');
+      await user.click(firstClear);
+
+      const secondClear = screen.getByRole('button', { name: '로그인 잠금: 잠김 해제' });
+      await waitFor(() => expect(secondClear).toHaveFocus());
+
+      await user.click(secondClear);
+      await waitFor(() => {
+        expect(screen.queryByTestId('work-list-active-filters')).toBeNull();
+        expect(summary).toHaveFocus();
+      });
     });
   });
 });

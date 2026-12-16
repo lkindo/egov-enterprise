@@ -139,12 +139,12 @@ describe('app shell accessibility source contract', () => {
   });
 
   it('접기·펼치기 단추는 사이드바 경계선의 하나뿐이고, 사이드바 상자 안·내용 컨테이너 밖에 늘 있다', () => {
-    // 사용자 결정 — 머리글 로고 옆 아이콘·사이드바 맨 위 글자 단추·접힘 막대를 걷고 경계선의 원형
-    //   아이콘 단추 하나만 남긴다.
+    // 사용자 결정 — 머리글 로고 옆 아이콘·사이드바 맨 위 글자 단추·접힘 막대를 걷고 우측 상단 안쪽 경계에 밀착된
+    //   28×44 도킹 그립 단추 하나만 남긴다.
     //   ① 단추는 사이드바 상자(aside '주 메뉴', 랜드마크) 안에서 안쪽 내용 컨테이너보다 앞·밖에 그린다 — 접어도 사라지지 않는다.
     //   ② 머리글에는 접기 단추가 없다(같은 기능의 단추가 둘이 되지 않는다). '메뉴 보기'가 접힌 사이드바를 펴는 일은 남는다.
-    //   ③ 띠 폭 토큰은 :root 에 하나 있고(1.25rem), 띠(줄어든 상자)와 본문 여백이 같은 토큰을 쓴다.
-    //   ④ 사이드바 상자는 overflow 를 자르지 않는다 — 단추가 경계선 밖으로 반쯤 나간다(스크롤은 안쪽 컨테이너가 한다).
+    //   ③ 레일 폭 토큰은 :root 에 하나 있고(1.75rem), 레일(줄어든 상자)과 본문 여백이 같은 토큰을 쓴다.
+    //   ④ 사이드바 상자는 overflow 를 자르지 않으며, 데스크톱 고정 헤더 아래 nav 가 스크롤을 맡는다.
     const sidebar = readAppSource('components', 'layout', 'sidebar.tsx');
     const header = readAppSource('components', 'layout', 'header.tsx');
     const layout = readAppSource('layout.tsx');
@@ -172,7 +172,7 @@ describe('app shell accessibility source contract', () => {
     expect(listSourceFiles(SRC_DIR).filter((file) => /SidebarRail|data-app-sidebar-rail/.test(readFileSync(file, 'utf8'))))
       .toEqual([]);
 
-    expect(globals.match(/--app-sidebar-rail-width:\s*1\.25rem;/g)).toHaveLength(1);
+    expect(globals.match(/--app-sidebar-rail-width:\s*1\.75rem;/g)).toHaveLength(1);
     expect(globals.match(/--app-sidebar-rail-width:/g)).toHaveLength(1);
   });
 

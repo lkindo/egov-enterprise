@@ -7,24 +7,19 @@ import { useSidebarCollapsed } from '@/lib/layout/use-sidebar-collapsed';
 import { SIDEBAR_CONTENT_ID } from '@/lib/layout/sidebar-collapse-script';
 
 /**
- * 넓은 화면(lg 이상)의 사이드바 접기·펼치기 — 사이드바 오른쪽 경계선에 반쯤 걸친 원형 아이콘 단추 하나(2026-10-05).
+ * 넓은 화면(lg 이상)의 사이드바 접기·펼치기 — 사이드바 우측 상단 안쪽 경계에 밀착되는 28×44 도킹 그립 단추 하나.
  *
- * 사용자 결정: 머리글 로고 옆 아이콘은 보지 못했고, 사이드바 맨 위 글자 단추·접힘 막대의 '펼치기'보다 경계선의 아이콘이
- * 직관적이다 — 접기 단추는 이것 하나만 남긴다. 그래서 다음을 지킨다.
- *  - 늘 보인다. 마우스를 올려야 나타나는 방식은 찾기 어렵고 터치 화면에서는 보이지 않는다. 불투명한 카드 배경·그림자와
- *    보조 글자색 50% 의 테두리로 경계선 위에서도 구분된다 — 기본 테두리 토큰은 다크 테마에서 카드와 대비가 약 1.3:1 이라
- *    원이 사라진다. 크기는 --control-h-sm(2rem = 32px, 밀도와 무관 — WCAG 2.5.8 최소 24px. 콘텐츠 가이드의 아이콘 단추
- *    44px 권장보다 작은 것은 사용자와 합의한 예외다 — 카탈로그 §4).
- *  - ghost 변형에 테두리·배경을 직접 준다. outline 변형은 다크 면이 반투명(dark:bg-input-fill/30)이라 경계선이 단추
- *    가운데로 비친다. 호버는 ghost 의 중립 짝(hover:bg-muted hover:text-foreground)이다.
- *  - 접어도 펴도 같은 높이다. 사이드바 상자(fixed, 위쪽 = 머리글 높이)는 접어도 폭만 줄고 위치는 그대로라, 그 안의 top-4 는
- *    늘 머리글 아래 1rem 이다. 단추는 좌우로만 움직이므로 접은 직후 같은 자리를 다시 눌러 편다.
- *  - 경계선에 걸친다. 상자 오른쪽 끝(right-0)에서 단추 폭의 절반(translate-x-1/2 — 토큰 값과 무관)만큼 밖으로 나가 중심이
- *    경계선 위에 온다. 사이드바 상자는
- *    overflow 를 자르지 않고(스크롤은 안쪽 내용 컨테이너가 한다), z-[100] 이라 본문 위에 그려지며 대화상자 오버레이(z-[1000])
- *    아래에 있다.
- *  - 단추는 상태가 바뀌어도 DOM 에서 사라지지 않는다 — 접으면 globals.css 가 사이드바 상자 폭을 좁은 띠로 줄이고 안쪽 내용
- *    컨테이너만 display:none 으로 숨긴다. 그래서 누른 뒤에도 포커스가 이 단추에 그대로 있다(2.4.3). 단추가 늘 사이드바
+ * 사용자 결정: 머리글 로고 옆 아이콘·사이드바 맨 위 글자 단추·접힘 막대 대신 사이드바 우측 상단의 도킹 그립 하나만 남긴다.
+ * 그래서 다음을 지킨다.
+ *  - 늘 보인다. 마우스를 올려야 나타나는 방식은 찾기 어렵고 터치 화면에서는 보이지 않는다. 불투명한 카드 배경과
+ *    input 경계선(`border-input`)으로 레일 위에서도 구분되며 호버는 중립 짝(`hover:bg-muted hover:text-foreground`)이다.
+ *    접힌 상태에서는 `min-h-[2.75rem]`(44px) × `w-7`(28px) 세로 도킹 그립으로 WCAG 2.5.8 목표 크기를 충족한다.
+ *  - 접어도 펴도 같은 높이다. 사이드바 상자(fixed, 위쪽 = 머리글 높이)는 접어도 폭만 줄고 위치는 그대로라, 그 안의 top-3 은
+ *    늘 머리글 아래 0.75rem 이다. 데스크톱 상단 헤더(min-h-16)가 스크롤 영역 밖에 고정돼 메뉴·별표·스크롤바와 겹치지 않는다.
+ *  - 우측 안쪽 경계에 밀착한다(`-right-px`). 사이드바 상자는 overflow 를 자르지 않고(스크롤은 안쪽 nav 컨테이너가 한다),
+ *    z-[100] 이라 본문 위에 그려지며 대화상자 오버레이(z-[1000]) 아래에 있다.
+ *  - 단추는 상태가 바뀌어도 DOM 에서 사라지지 않는다 — 접으면 globals.css 가 사이드바 상자 폭을 1.75rem 레일로 줄이고
+ *    안쪽 내용 컨테이너만 display:none 으로 숨긴다. 그래서 누른 뒤에도 포커스가 이 단추에 그대로 있다(2.4.3). 단추가 늘 사이드바
  *    랜드마크(aside '주 메뉴') 안에 있어 axe region 규칙에도 걸리지 않는다.
  *
  * 이름은 고정하고 상태는 aria-expanded 로만 알린다(이름까지 바꾸면 상태를 두 번 말한다 — APG disclosure). 툴팁(title)도 이름과
@@ -51,7 +46,7 @@ export function SidebarEdgeToggle() {
       aria-expanded={!collapsed}
       aria-controls={SIDEBAR_CONTENT_ID}
       title={toggleLabel}
-      className="absolute right-0 top-4 z-10 hidden translate-x-1/2 rounded-full border border-muted-foreground/50 bg-card shadow-md lg:inline-flex"
+      className="absolute -right-px top-3 z-10 hidden h-auto min-h-[2.75rem] w-7 rounded-l-[10px] rounded-r-none border border-input bg-card p-0 text-muted-foreground hover:border-primary hover:bg-muted hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:inline-flex"
     >
       <ChevronLeft aria-hidden="true" data-sidebar-icon="collapse" className="size-4 sidebar-collapsed:hidden" />
       <ChevronRight aria-hidden="true" data-sidebar-icon="expand" className="hidden size-4 sidebar-collapsed:block" />
