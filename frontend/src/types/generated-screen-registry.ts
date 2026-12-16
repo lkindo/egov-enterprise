@@ -612,6 +612,8 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "entry": {"permissions":["SURVEY_READ_ALL","SURVEY_RSP_READ"],"mode":"ANY"},
     "permissions": [
       {"code":"POLL_CREATE","action":"CREATE","source":"write"},
+      {"code":"POLL_READ","action":"READ","source":"display"},
+      {"code":"POLL_READ_ALL","action":"READ_ALL","source":"display"},
       {"code":"POLL_UPDATE","action":"UPDATE","source":"write"},
       {"code":"SURVEY_CREATE_ALL","action":"CREATE_ALL","source":"write"},
       {"code":"SURVEY_DELETE_ALL","action":"DELETE_ALL","source":"write"},
@@ -631,6 +633,8 @@ const GENERATED_SCREENS: readonly ScreenRegistryEntry[] = [
     "permissions": [
       {"code":"POLL_CREATE","action":"CREATE","source":"write"},
       {"code":"POLL_DELETE","action":"DELETE","source":"write"},
+      {"code":"POLL_READ","action":"READ","source":"display"},
+      {"code":"POLL_READ_ALL","action":"READ_ALL","source":"display"},
       {"code":"POLL_UPDATE","action":"UPDATE","source":"write"},
       {"code":"SURVEY_READ_ALL","action":"READ_ALL","source":"entry"}
     ]
